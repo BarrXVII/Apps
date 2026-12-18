@@ -1,0 +1,323 @@
+// Stato dell'app in memoria, azioni e piccoli eventi per le celebrazioni.
+import { useSyncExternalStore } from 'react';
+import { today, type ISODate } from './dates';
+import { applyRecurring } from './money';
+import { CRAFT_COST, DIFFICULTY, levelOf, openCapsule, TROPHIES, type Pull } from './rewards';
+import { joinState, pickBackend, Saver, type Backend } from './storage';
+import { isDoneOn, isRecurring, tasksForDay } from './tasks';
+import { ITEM_BY_ID } from './catalog';
+import { emptyState, uid, type Capsule, type DayRec, type Recurring, type Settings, type State, type Task, type Tx } from './types';
+
+let state: State = emptyState();
+let backend: Backend | null = null;
+let saver: Saver | null = null;
+const listeners = new Set<() => void>();
+
+/* ---------- eventi (toast, coriandoli) ---------- */
+export type Fx =
+  | { type: 'capsule'; capsule: Capsule; reason: string }
+  | { type: 'xp'; xp: number; reason?: string }
+  | { type: 'level'; level: number }
+  | { type: 'toast'; text: string; emoji?: string };
+const fxListeners = new Set<(e: Fx) => void>();
+export const onFx = (fn: (e: Fx) => void) => {
+  fxListeners.add(fn);
+  return () => void fxListeners.delete(fn);
+};
+const emit = (e: Fx) => fxListeners.forEach((f) => f(e));
+export const toast = (text: string, emoji?: string) => emit({ type: 'toast', text, emoji });
+
+/* ---------- base ---------- */
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function persist() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 250);
+}
+export function flush() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  return saver?.save(state);
+}
+
+export function getState() {
+  return state;
+}
+
+/** Applica una modifica a una copia dello stato. */
+export function act<T>(fn: (s: State) => T): T {
+  const next = structuredClone(state);
+  const lvBefore = levelOf(next.core.xp).level;
+  const out = fn(next);
+  const lvAfter = levelOf(next.core.xp).level;
+  state = next;
+  listeners.forEach((l) => l());
+  persist();
+  if (lvAfter > lvBefore) {
+    // Ogni livello regala una capsula d'argento.
+    state = structuredClone(state);
+    state.core.capsules.silver += lvAfter - lvBefore;
+    listeners.forEach((l) => l());
+    emit({ type: 'level', level: lvAfter });
+  }
+  return out;
+}
+
+export function useStore(): State {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    () => state
+  );
+}
+
+export async function initStore() {
+  backend = await pickBackend();
+  const docs = await backend.load().catch(() => ({}));
+  state = joinState(docs);
+  saver = new Saver(backend, docs);
+  if (applyRecurring(state) > 0) persist();
+  listeners.forEach((l) => l());
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
+    window.addEventListener('pagehide', () => flush());
+  }
+  return backend.kind;
+}
+
+export const storageKind = () => backend?.kind ?? 'memory';
+
+/** Solo per i test. */
+export function __setState(s: State) {
+  state = s;
+}
+
+/* ---------- giorno ---------- */
+function day(s: State, d: ISODate): DayRec {
+  return (s.days[d] ??= { water: 0 });
+}
+
+function giveCapsule(s: State, c: Capsule, reason: string) {
+  s.core.capsules[c]++;
+  emit({ type: 'capsule', capsule: c, reason });
+}
+
+function giveXp(s: State, xp: number, reason?: string) {
+  s.core.xp = Math.max(0, s.core.xp + xp);
+  if (xp > 0) emit({ type: 'xp', xp, reason });
+}
+
+/** Bonus una volta al giorno. */
+function bonusOnce(s: State, d: ISODate, key: string) {
+  const list = (s.core.bonuses[d] ??= []);
+  if (list.includes(key)) return false;
+  list.push(key);
+  // Tiene solo gli ultimi 60 giorni.
+  const keys = Object.keys(s.core.bonuses).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete s.core.bonuses[k];
+  return true;
+}
+
+export function addWater(ml: number, d: ISODate = today()) {
+  if (ml <= 0) return;
+  act((s) => {
+    const rec = day(s, d);
+    const before = rec.water;
+    rec.water += Math.round(ml);
+    rec.sips = [...(rec.sips ?? []), Math.round(ml)].slice(-20);
+    s.core.lastSipAt = Date.now();
+    giveXp(s, 2);
+    const goal = s.core.settings.waterGoal;
+    if (before < goal && rec.water >= goal && bonusOnce(s, d, 'water')) {
+      giveXp(s, 20, 'Obiettivo acqua');
+      giveCapsule(s, 'bronze', 'Obiettivo d’acqua raggiunto');
+    }
+  });
+}
+
+export function undoWater(d: ISODate = today()) {
+  act((s) => {
+    const rec = day(s, d);
+    const last = rec.sips?.pop() ?? Math.min(rec.water, s.core.settings.glassMl);
+    rec.water = Math.max(0, rec.water - last);
+  });
+}
+
+export function setMood(mood: number, note: string | undefined, d: ISODate = today()) {
+  act((s) => {
+    const rec = day(s, d);
+    rec.mood = mood;
+    rec.moodNote = note?.trim() || undefined;
+    if (bonusOnce(s, d, 'mood')) giveXp(s, 10, 'Umore segnato');
+  });
+}
+
+export function addMinutes(kind: 'focusMin' | 'breathMin', min: number, d: ISODate = today()) {
+  if (min <= 0) return;
+  act((s) => {
+    const rec = day(s, d);
+    rec[kind] = (rec[kind] ?? 0) + min;
+    giveXp(s, Math.round(min), kind === 'focusMin' ? 'Focus' : 'Respiro');
+    if (kind === 'focusMin' && rec.focusMin! >= 25 && bonusOnce(s, d, 'focus')) giveCapsule(s, 'bronze', '25 minuti di focus');
+    if (kind === 'breathMin' && bonusOnce(s, d, 'breath')) giveCapsule(s, 'bronze', 'Pausa di respiro');
+  });
+}
+
+export function setSleep(h: number, d: ISODate = today()) {
+  act((s) => {
+    day(s, d).sleepH = h;
+    if (bonusOnce(s, d, 'sleep')) giveXp(s, 5);
+  });
+}
+
+/* ---------- cose da fare ---------- */
+export function saveTask(t: Partial<Task> & Pick<Task, 'title' | 'difficulty' | 'repeat' | 'emoji' | 'category'>) {
+  act((s) => {
+    const i = t.id ? s.tasks.findIndex((x) => x.id === t.id) : -1;
+    if (i >= 0) s.tasks[i] = { ...s.tasks[i], ...t } as Task;
+    else s.tasks.push({ createdAt: today(), doneDates: [], ...t, id: uid() } as Task);
+  });
+}
+
+export function deleteTask(id: string) {
+  act((s) => {
+    s.tasks = s.tasks.filter((t) => t.id !== id);
+  });
+}
+
+/** Spunta o toglie la spunta. Spuntare dà punti e una capsula in base alla difficoltà. */
+export function toggleTask(id: string, d: ISODate = today()) {
+  return act((s) => {
+    const t = s.tasks.find((x) => x.id === id);
+    if (!t) return false;
+    const diff = DIFFICULTY[t.difficulty];
+    const key = `${t.id}@${isRecurring(t) ? d : 'once'}`;
+    if (isDoneOn(t, d)) {
+      t.doneDates = isRecurring(t) ? t.doneDates.filter((x) => x !== d) : [];
+      giveXp(s, -diff.xp);
+      // Toglie la capsula, se non è già stata aperta.
+      const c = s.core.taskRewards[key];
+      if (c && s.core.capsules[c] > 0) s.core.capsules[c]--;
+      delete s.core.taskRewards[key];
+      return false;
+    }
+    t.doneDates = isRecurring(t) ? [...t.doneDates, d] : [d];
+    giveXp(s, diff.xp, t.title);
+    giveCapsule(s, diff.capsule, t.title);
+    s.core.taskRewards[key] = diff.capsule;
+    // Pulisce i riferimenti più vecchi.
+    const keys = Object.keys(s.core.taskRewards);
+    if (keys.length > 400) for (const k of keys.slice(0, keys.length - 400)) delete s.core.taskRewards[k];
+    // Tutto fatto oggi (almeno 3)? Bonus.
+    const list = tasksForDay(s.tasks, d);
+    if (list.length >= 3 && list.every((x) => isDoneOn(x, d)) && bonusOnce(s, d, 'all-tasks')) {
+      giveXp(s, 30, 'Giornata completa');
+      giveCapsule(s, 'gold', 'Hai fatto tutto oggi!');
+    }
+    return true;
+  });
+}
+
+/* ---------- soldi ---------- */
+export function saveTx(t: Omit<Tx, 'id'> & { id?: string }) {
+  act((s) => {
+    const i = t.id ? s.money.findIndex((x) => x.id === t.id) : -1;
+    if (i >= 0) s.money[i] = { ...s.money[i], ...t } as Tx;
+    else {
+      s.money.push({ ...t, id: uid() });
+      if (bonusOnce(s, t.date, 'money')) giveXp(s, 10, 'Conti in ordine');
+    }
+  });
+}
+export function deleteTx(id: string) {
+  act((s) => {
+    s.money = s.money.filter((t) => t.id !== id);
+  });
+}
+export function saveRecurring(r: Omit<Recurring, 'id'> & { id?: string }) {
+  act((s) => {
+    const i = r.id ? s.recurring.findIndex((x) => x.id === r.id) : -1;
+    if (i >= 0) s.recurring[i] = { ...s.recurring[i], ...r } as Recurring;
+    else s.recurring.push({ ...r, id: uid() } as Recurring);
+    applyRecurring(s);
+  });
+}
+export function deleteRecurring(id: string) {
+  act((s) => {
+    s.recurring = s.recurring.filter((r) => r.id !== id);
+  });
+}
+
+/* ---------- collezione ---------- */
+export function openOne(c: Capsule): Pull | null {
+  return act((s) => {
+    if (s.core.capsules[c] <= 0) return null;
+    s.core.capsules[c]--;
+    s.core.opened++;
+    const pull = openCapsule(s.core, c);
+    const o = (s.core.owned[pull.item.id] ??= { count: 0, shiny: 0, first: today() });
+    if (pull.shiny) o.shiny++;
+    else o.count++;
+    s.core.dust += pull.dust;
+    s.core.xp += 3;
+    return pull;
+  });
+}
+
+export function craft(itemId: string, shiny = false) {
+  return act((s) => {
+    const it = ITEM_BY_ID.get(itemId);
+    if (!it) return false;
+    const cost = CRAFT_COST[it.rarity] * (shiny ? 3 : 1);
+    if (s.core.dust < cost) return false;
+    s.core.dust -= cost;
+    const o = (s.core.owned[itemId] ??= { count: 0, shiny: 0, first: today() });
+    if (shiny) o.shiny++;
+    else o.count++;
+    return true;
+  });
+}
+
+export function claimTrophy(id: string) {
+  act((s) => {
+    const t = TROPHIES.find((x) => x.id === id);
+    if (!t || s.core.trophies.includes(id)) return;
+    const [v, max] = t.progress(s);
+    if (v < max) return;
+    s.core.trophies.push(id);
+    giveCapsule(s, t.reward, `Trofeo: ${t.name}`);
+    giveXp(s, 25);
+  });
+}
+
+/* ---------- impostazioni ---------- */
+export function updateSettings(p: Partial<Settings>) {
+  act((s) => {
+    s.core.settings = { ...s.core.settings, ...p };
+  });
+}
+export function setName(name: string) {
+  act((s) => {
+    s.core.name = name.trim();
+  });
+}
+export function finishOnboarding(name: string, p: Partial<Settings>) {
+  act((s) => {
+    s.core.name = name.trim();
+    s.core.settings = { ...s.core.settings, ...p };
+    s.core.onboarded = true;
+  });
+}
+
+export function markReminded() {
+  act((s) => {
+    s.core.lastReminder = Date.now();
+  });
+}
+
+export async function replaceState(next: State) {
+  state = next;
+  listeners.forEach((l) => l());
+  await flush();
+}

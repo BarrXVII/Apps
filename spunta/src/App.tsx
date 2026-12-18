@@ -1,0 +1,122 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getState, initStore, useStore } from './lib/store';
+import { applyTheme } from './lib/themes';
+import { claudeHost } from './lib/platform';
+import { notifyWater, waterDue } from './lib/reminders';
+import { CAPSULES } from './lib/rewards';
+import { isDoneOn, tasksForDay } from './lib/tasks';
+import { today } from './lib/dates';
+import Today from './screens/Today';
+import Tasks, { TaskSheet } from './screens/Tasks';
+import Money from './screens/Money';
+import Games, { GameScreen, type GameId } from './screens/Games';
+import Collection from './screens/Collection';
+import Settings from './screens/Settings';
+import Onboarding from './screens/Onboarding';
+import { FxLayer } from './components/Fx';
+import { IconCollection, IconGames, IconMoney, IconTasks, IconToday } from './components/Icons';
+
+export type Tab = 'today' | 'tasks' | 'games' | 'money' | 'collection';
+export interface Nav {
+  tab: (t: Tab) => void;
+  game: (g: GameId) => void;
+  settings: () => void;
+  newTask: () => void;
+  editTask: (id: string) => void;
+}
+export interface UiState {
+  tab?: Tab;
+}
+
+export default function App({ initial = {} }: { initial?: UiState }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    initStore().then(() => setReady(true));
+  }, []);
+  return ready ? <Main initial={initial} /> : <div className="loading"><div className="bg-blobs"><i /><i /><i /></div>✓</div>;
+}
+
+function Main({ initial }: { initial: UiState }) {
+  const s = useStore();
+  const [tab, setTab] = useState<Tab>(initial.tab ?? 'today');
+  const [game, setGame] = useState<GameId | null>(null);
+  const [settings, setSettings] = useState(false);
+  const [taskSheet, setTaskSheet] = useState<string | null | undefined>(undefined); // undefined = chiuso, null = nuova
+  const [systemDark, setSystemDark] = useState(() => matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
+
+  useEffect(() => {
+    claudeHost()?.hot?.snapshot?.(() => ({ tab }));
+  }, [tab]);
+
+  useEffect(() => {
+    const mq = matchMedia?.('(prefers-color-scheme: dark)');
+    const f = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq?.addEventListener?.('change', f);
+    return () => mq?.removeEventListener?.('change', f);
+  }, []);
+  useEffect(() => applyTheme(s.core.settings, systemDark), [s.core.settings, systemDark]);
+
+  // Promemoria dell'acqua mentre l'app è aperta (anche in secondo piano).
+  const notified = useRef(0);
+  useEffect(() => {
+    const check = () => {
+      const st = getState();
+      if (waterDue(st) && Date.now() - notified.current > st.core.settings.waterReminder.everyMin * 60_000) {
+        notified.current = Date.now();
+        if (document.visibilityState === 'hidden') notifyWater();
+      }
+    };
+    const i = setInterval(check, 60_000);
+    return () => clearInterval(i);
+  }, []);
+
+  const nav: Nav = useMemo(
+    () => ({
+      tab: (t) => { setGame(null); setTab(t); scrollTo({ top: 0 }); },
+      game: (g) => setGame(g),
+      settings: () => setSettings(true),
+      newTask: () => setTaskSheet(null),
+      editTask: (id) => setTaskSheet(id),
+    }),
+    []
+  );
+
+  if (!s.core.onboarded) return (<><div className="bg-blobs"><i /><i /><i /></div><Onboarding /><FxLayer /></>);
+
+  const caps = CAPSULES.reduce((n, c) => n + s.core.capsules[c], 0);
+  const t = today();
+  const todo = tasksForDay(s.tasks, t).filter((x) => !isDoneOn(x, t)).length;
+  const TABS: { id: Tab; label: string; Icon: () => React.ReactElement; badge?: number }[] = [
+    { id: 'today', label: 'Oggi', Icon: IconToday },
+    { id: 'tasks', label: 'Da fare', Icon: IconTasks, badge: todo },
+    { id: 'games', label: 'Giochi', Icon: IconGames },
+    { id: 'money', label: 'Soldi', Icon: IconMoney },
+    { id: 'collection', label: 'Collezione', Icon: IconCollection, badge: caps },
+  ];
+
+  return (
+    <>
+      <div className="bg-blobs"><i /><i /><i /></div>
+      <main className="app" key={tab}>
+        {tab === 'today' && <Today nav={nav} />}
+        {tab === 'tasks' && <Tasks nav={nav} />}
+        {tab === 'games' && <Games nav={nav} />}
+        {tab === 'money' && <Money nav={nav} />}
+        {tab === 'collection' && <Collection nav={nav} />}
+      </main>
+      <nav className="tabbar" aria-label="Sezioni">
+        {TABS.map(({ id, label, Icon, badge }) => (
+          <button key={id} className={`${tab === id ? 'on' : ''} ${id === 'games' ? 'center' : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => nav.tab(id)}>
+            {id === 'games' ? <span className="fab"><Icon /></span> : <Icon />}
+            {label}
+            {!!badge && id !== 'games' && <span className="badge num">{badge > 99 ? '99+' : badge}</span>}
+          </button>
+        ))}
+      </nav>
+      {game && <GameScreen id={game} nav={nav} onClose={() => setGame(null)} />}
+      {settings && <Settings onClose={() => setSettings(false)} />}
+      {taskSheet !== undefined && <TaskSheet id={taskSheet} onClose={() => setTaskSheet(undefined)} />}
+      <FxLayer />
+    </>
+  );
+}

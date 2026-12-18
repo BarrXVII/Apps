@@ -14,8 +14,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // Le altre app dello stesso sito (/garage/, /vero/) hanno il loro service worker.
-  if (url.pathname.includes('/garage/') || url.pathname.includes('/vero/')) return;
+  // Le altre app dello stesso sito (/garage/, /vero/, /spunta/) hanno il loro service worker.
+  if (url.pathname.includes('/garage/') || url.pathname.includes('/vero/') || url.pathname.includes('/spunta/')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

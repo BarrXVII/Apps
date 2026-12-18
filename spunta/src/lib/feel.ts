@@ -1,0 +1,90 @@
+// Suoni brevi (sintetizzati, nessun file) e vibrazione.
+import { getState } from './store';
+
+let ctx: AudioContext | null = null;
+function ac() {
+  if (!ctx) {
+    const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!C) return null;
+    ctx = new C();
+  }
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  return ctx;
+}
+
+function tone(freq: number, start: number, dur: number, type: OscillatorType = 'sine', vol = 0.12) {
+  const c = ac();
+  if (!c) return;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, c.currentTime + start);
+  g.gain.setValueAtTime(0, c.currentTime + start);
+  g.gain.linearRampToValueAtTime(vol, c.currentTime + start + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + start + dur);
+  o.connect(g).connect(c.destination);
+  o.start(c.currentTime + start);
+  o.stop(c.currentTime + start + dur + 0.05);
+}
+
+export type Sound = 'tick' | 'pop' | 'success' | 'coin' | 'water' | 'reveal' | 'legendary' | 'level' | 'error';
+
+export function play(s: Sound) {
+  const st = getState().core.settings;
+  if (st.haptics && 'vibrate' in navigator) {
+    const pat: Record<Sound, number | number[]> = { tick: 8, pop: 15, success: [20, 40, 30], coin: 12, water: 10, reveal: [30, 30, 60], legendary: [40, 40, 40, 40, 120], level: [30, 60, 30, 60, 90], error: [60, 40, 60] };
+    try {
+      navigator.vibrate(pat[s]);
+    } catch {
+      /* */
+    }
+  }
+  if (!st.sounds) return;
+  try {
+    switch (s) {
+      case 'tick': tone(1200, 0, 0.04, 'square', 0.03); break;
+      case 'pop': tone(500, 0, 0.08, 'sine', 0.15); tone(900, 0.03, 0.06, 'sine', 0.08); break;
+      case 'success': tone(660, 0, 0.12); tone(880, 0.09, 0.12); tone(1320, 0.18, 0.2); break;
+      case 'coin': tone(988, 0, 0.08, 'square', 0.05); tone(1319, 0.07, 0.25, 'square', 0.05); break;
+      case 'water': tone(300, 0, 0.15, 'sine', 0.1); tone(520, 0.05, 0.12, 'sine', 0.06); break;
+      case 'reveal': [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.07, 0.25, 'triangle', 0.09)); break;
+      case 'legendary': [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, i * 0.08, 0.5, 'triangle', 0.1)); break;
+      case 'level': [392, 523, 659, 784].forEach((f, i) => tone(f, i * 0.1, 0.3, 'sawtooth', 0.04)); break;
+      case 'error': tone(200, 0, 0.15, 'square', 0.05); break;
+    }
+  } catch {
+    /* audio non disponibile */
+  }
+}
+
+/** Coriandoli su un canvas temporaneo. */
+export function confetti(opts: { x?: number; y?: number; count?: number; colors?: string[] } = {}) {
+  if (getState().core.settings.anim === false || matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas');
+  cv.className = 'confetti-canvas';
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = innerWidth * dpr;
+  cv.height = innerHeight * dpr;
+  document.body.appendChild(cv);
+  const g = cv.getContext('2d')!;
+  g.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement);
+  const colors = opts.colors ?? [css.getPropertyValue('--accent'), css.getPropertyValue('--accent-2'), '#ffd43b', '#69db7c', '#4dabf7'];
+  const x0 = opts.x ?? innerWidth / 2, y0 = opts.y ?? innerHeight / 3;
+  const parts = Array.from({ length: opts.count ?? 90 }, () => {
+    const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 8;
+    return { x: x0, y: y0, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.4, w: 6 + Math.random() * 6, h: 4 + Math.random() * 4, c: colors[(Math.random() * colors.length) | 0], life: 0 };
+  });
+  let frame = 0;
+  const step = () => {
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of parts) {
+      p.vy += 0.28; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.globalAlpha = Math.max(0, 1 - frame / 110);
+      g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore();
+    }
+    if (++frame < 110) requestAnimationFrame(step);
+    else cv.remove();
+  };
+  requestAnimationFrame(step);
+}
