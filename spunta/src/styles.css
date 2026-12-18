@@ -505,10 +505,10 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 .pippo-bird { display: block; overflow: visible; }
 .pp-all, .pp-head, .pp-crest, .pp-eye, .pp-beak-low { transform-box: view-box; }
 .pp-all { transform-origin: 62px 104px; }
-.pp-head { transform-origin: 66px 60px; }
-.pp-crest { transform-origin: 64px 34px; transition: transform .3s; }
-.pp-eye { transform-origin: 74px 44px; }
-.pp-beak-low { transform-origin: 83px 53px; }
+.pp-head { transform-origin: 70px 52px; }
+.pp-crest { transform-origin: 70px 27px; transition: transform .3s; }
+.pp-eye { transform-origin: 76.5px 34.5px; }
+.pp-beak-low { transform-origin: 84px 42px; }
 [data-anim='on'] .pp-all { animation: pp-bob 3.2s ease-in-out infinite; }
 [data-anim='on'] .pp-eye { animation: pp-blink 5s infinite; }
 [data-anim='on'] .pp-crest { animation: pp-crest 4s ease-in-out infinite; }

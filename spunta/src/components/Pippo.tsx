@@ -39,130 +39,146 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear }
   return (
     <svg className={`pippo-bird ${talking ? 'talk' : ''} m-${mood}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
       <defs>
-        <radialGradient id="pp-body" cx="0.62" cy="0.35" r="0.75">
-          <stop offset="0" stopColor="#d7dbe0" />
-          <stop offset="0.55" stopColor="#a8aeb7" />
-          <stop offset="1" stopColor="#6f7680" />
+        <radialGradient id="pp-body" cx="0.68" cy="0.3" r="0.85">
+          <stop offset="0" stopColor="#f1f3f5" />
+          <stop offset="0.35" stopColor="#c9ced4" />
+          <stop offset="0.75" stopColor="#8e959e" />
+          <stop offset="1" stopColor="#5c636c" />
         </radialGradient>
-        <radialGradient id="pp-breast" cx="0.5" cy="0.45" r="0.6">
-          <stop offset="0" stopColor="#eceef0" stopOpacity="0.95" />
-          <stop offset="1" stopColor="#eceef0" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id="pp-head" cx="0.62" cy="0.32" r="0.78">
-          <stop offset="0" stopColor="#eef0f2" />
-          <stop offset="0.5" stopColor="#c4c9cf" />
-          <stop offset="1" stopColor="#8c939c" />
+        <radialGradient id="pp-head" cx="0.66" cy="0.3" r="0.8">
+          <stop offset="0" stopColor="#f6f7f8" />
+          <stop offset="0.45" stopColor="#cdd2d7" />
+          <stop offset="1" stopColor="#7f868f" />
         </radialGradient>
         <linearGradient id="pp-crest" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0" stopColor="#c9ced4" />
-          <stop offset="0.6" stopColor="#959ca5" />
-          <stop offset="1" stopColor="#5f6670" />
+          <stop offset="0" stopColor="#c8cdd3" />
+          <stop offset="0.55" stopColor="#8f969f" />
+          <stop offset="1" stopColor="#555c65" />
         </linearGradient>
-        <linearGradient id="pp-wing" x1="0" y1="0" x2="0.3" y2="1">
-          <stop offset="0" stopColor="#9aa1aa" />
-          <stop offset="1" stopColor="#5b616a" />
+        <linearGradient id="pp-wing" x1="0.2" y1="0" x2="0.5" y2="1">
+          <stop offset="0" stopColor="#a3aab2" />
+          <stop offset="0.6" stopColor="#6c737c" />
+          <stop offset="1" stopColor="#40464e" />
         </linearGradient>
         <linearGradient id="pp-tail" x1="1" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#7d848e" />
-          <stop offset="1" stopColor="#474c54" />
+          <stop offset="0" stopColor="#7a818b" />
+          <stop offset="1" stopColor="#3b4047" />
         </linearGradient>
-        <radialGradient id="pp-cheek" cx="0.45" cy="0.4" r="0.6">
-          <stop offset="0" stopColor="#ffb06a" />
-          <stop offset="0.65" stopColor="#ff8a33" />
-          <stop offset="1" stopColor="#ea6a1c" />
+        <radialGradient id="pp-cheek" cx="0.4" cy="0.35" r="0.65">
+          <stop offset="0" stopColor="#ffc285" />
+          <stop offset="0.55" stopColor="#ff8c35" />
+          <stop offset="1" stopColor="#e2641a" />
         </radialGradient>
         <radialGradient id="pp-iris" cx="0.4" cy="0.35" r="0.7">
-          <stop offset="0" stopColor="#4a3328" />
-          <stop offset="1" stopColor="#0f0a08" />
+          <stop offset="0" stopColor="#5a3c2c" />
+          <stop offset="1" stopColor="#0d0807" />
         </radialGradient>
-        <linearGradient id="pp-beak" x1="0" y1="0" x2="0.6" y2="1">
-          <stop offset="0" stopColor="#e4d6cb" />
-          <stop offset="1" stopColor="#9c897d" />
+        <linearGradient id="pp-beak" x1="0" y1="0" x2="0.7" y2="1">
+          <stop offset="0" stopColor="#ece0d6" />
+          <stop offset="0.6" stopColor="#bba99c" />
+          <stop offset="1" stopColor="#8a776b" />
         </linearGradient>
-        <pattern id="pp-scale" width="5" height="4" patternUnits="userSpaceOnUse">
-          <path d="M0 4 Q2.5 0.6 5 4" fill="none" stroke="#6c737d" strokeWidth="0.45" />
+        <linearGradient id="pp-white" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="1" stopColor="#d9d6cc" />
+        </linearGradient>
+        <pattern id="pp-scale" width="4.6" height="3.6" patternUnits="userSpaceOnUse">
+          <path d="M0 3.6 Q2.3 0.6 4.6 3.6" fill="none" stroke="#5f6670" strokeWidth="0.4" />
         </pattern>
+        <filter id="pp-blur" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="1.6" />
+        </filter>
+        <filter id="pp-blur-s" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="0.7" />
+        </filter>
+        <linearGradient id="pp-fade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0" />
+          <stop offset="0.45" stopColor="#fff" stopOpacity="1" />
+        </linearGradient>
+        <mask id="pp-scale-mask">
+          <rect x="40" y="58" width="50" height="48" fill="url(#pp-fade)" />
+        </mask>
+        <clipPath id="pp-body-clip">
+          <path d="M67 49 C80 50 87 63 86 77 C85 90 77 100 65 101.5 C56 102 49 96 47.5 87 C46 74 49 59 58 51.5 C61 49.5 64 48.8 67 49 Z" />
+        </clipPath>
       </defs>
       <g className="pp-all">
         {/* coda: penne lunghe e affusolate */}
-        <path d="M49 87 C37 97 23 107 5 117 C10 118.5 15 118 19 116.5 C31 110 44 101 56 93 Z" fill="url(#pp-tail)" />
-        <path d="M52 89 C44 100 34 110 21 118.5 C26 119 30 118.5 33.5 117 C43 110 51 102 57.5 95 Z" fill="#6a717b" />
-        <path d="M51 88 C39 99 26 108 10 116.5 M54 91 C46 101 37 110 26 117.5" fill="none" stroke="#3f444b" strokeWidth="0.6" opacity="0.55" />
-        {/* zampe: due dita avanti, due indietro, con le unghiette */}
-        <g stroke="#c4a296" strokeWidth="2.5" strokeLinecap="round" fill="none">
-          <path d="M57 97 C56 100 54 103 51.5 104.5" />
-          <path d="M58 97 C58 100 58.5 103 60 105" />
-          <path d="M67 97 C66 100 64.5 103 62.5 104.5" />
-          <path d="M68 97 C69 100 70.5 103 72.5 104.5" />
+        <path d="M52 88 C40 98 25 108 6 117.5 C11 119 16 118.5 20 117 C33 110 46 102 58 94 Z" fill="url(#pp-tail)" />
+        <path d="M55 90 C46 101 35 111 22 119 C27 119.5 31 119 34.5 117.5 C44 110.5 52 103 59 96 Z" fill="#666d77" />
+        <path d="M54 89 C41 99 27 109 11 116.8 M57 92 C48 102 38 111 27 118" fill="none" stroke="#30353b" strokeWidth="0.55" opacity="0.6" />
+        {/* zampe: due dita avanti, due indietro */}
+        <g stroke="#c6a497" strokeWidth="2.5" strokeLinecap="round" fill="none">
+          <path d="M60 99 C59 101.5 57 103.5 54.5 104.6" />
+          <path d="M61 99 C61 101.5 61.6 103.5 63 105" />
+          <path d="M68 99 C67 101.5 65.6 103.5 63.8 104.6" />
+          <path d="M69 99 C70 101.5 71.4 103.5 73.4 104.6" />
         </g>
         <g fill="#4b4340">
-          <circle cx="51.2" cy="104.8" r="0.9" /><circle cx="60.3" cy="105.4" r="0.9" /><circle cx="62.2" cy="104.8" r="0.9" /><circle cx="72.8" cy="104.8" r="0.9" />
+          <circle cx="54.2" cy="104.8" r="0.85" /><circle cx="63.3" cy="105.3" r="0.85" /><circle cx="63.4" cy="104.8" r="0.85" /><circle cx="73.7" cy="104.8" r="0.85" />
         </g>
-        <path d="M56.5 99.5 h2 M57 101.5 h1.8 M66.5 99.5 h2 M67 101.5 h1.8" stroke="#a6877c" strokeWidth="0.5" />
-        {/* corpo con le piume del petto */}
-        <ellipse cx="62" cy="78" rx="22" ry="25" transform="rotate(-10 62 78)" fill="url(#pp-body)" />
-        <ellipse cx="69" cy="83" rx="13.5" ry="17" transform="rotate(-10 69 83)" fill="url(#pp-breast)" />
-        <ellipse cx="66" cy="82" rx="17" ry="20" transform="rotate(-10 66 82)" fill="url(#pp-scale)" opacity="0.22" />
-        <path d="M80 70 C84 78 83 90 76 98" fill="none" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" opacity="0.35" />
-        {/* ala: remiganti scure, copritrici a scaglie e la macchia bianca delle calopsiti */}
-        <g>
-          <path d="M51 93 C46 103 39 110 28 115.5 C33 115.5 38 114 42 112 C48 107 53 101 57 96 Z" fill="#3f444b" />
-          <path d="M53 95 C49 104 44 110 36 114 C40 113.5 44 112 47.5 110 C52 105 55.5 100 58 97 Z" fill="#50565e" />
-          <path d="M55 97 C52 104 49 109 44 112 C47.5 111 51 109 54 107 C56.5 104 58 101 59 98.5 Z" fill="#5f656e" />
-          <path d="M51 95 C45 104 38 110 30 114.5 M53.5 97 C48.5 105 43 110 38 113 M56 98.5 C53 104.5 50 108.5 46 111" fill="none" stroke="#2c3035" strokeWidth="0.45" opacity="0.7" />
+        {/* corpo affusolato, con luci e ombre per dare volume */}
+        <path d="M67 49 C80 50 87 63 86 77 C85 90 77 100 65 101.5 C56 102 49 96 47.5 87 C46 74 49 59 58 51.5 C61 49.5 64 48.8 67 49 Z" fill="url(#pp-body)" />
+        <g clipPath="url(#pp-body-clip)">
+          <path d="M47 60 C46 78 50 94 60 103 L44 104 L42 58 Z" fill="#3e444c" opacity="0.45" filter="url(#pp-blur)" />
+          <ellipse cx="74" cy="78" rx="9" ry="16" fill="#ffffff" opacity="0.35" filter="url(#pp-blur)" />
+          <rect x="40" y="58" width="50" height="48" fill="url(#pp-scale)" opacity="0.28" mask="url(#pp-scale-mask)" />
+          <path d="M60 52 C66 56 76 56 84 54 L84 46 L58 46 Z" fill="#4b525b" opacity="0.35" filter="url(#pp-blur)" />
         </g>
-        <path d="M44 64 C36 80 42 96 58 104 C63 92 63 76 57 63 C52 58 47 59 44 64 Z" fill="url(#pp-wing)" />
-        <g fill="none" strokeLinecap="round">
-          <path d="M45.5 66 q2 2 4 0 q2 2 4 0 q2 2 4 0" stroke="#c3c9cf" strokeWidth="0.8" />
-          <path d="M45.5 66.8 q2 2 4 0 q2 2 4 0 q2 2 4 0" stroke="#5c626b" strokeWidth="0.45" opacity="0.6" />
-          <path d="M44.5 70 q2.1 2 4.2 0 q2.1 2 4.2 0 q2.1 2 4.2 0" stroke="#c3c9cf" strokeWidth="0.8" />
-          <path d="M44.5 70.8 q2.1 2 4.2 0 q2.1 2 4.2 0 q2.1 2 4.2 0" stroke="#5c626b" strokeWidth="0.45" opacity="0.6" />
+        <path d="M84.5 68 C86 78 84 90 77 97" fill="none" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.4" filter="url(#pp-blur-s)" />
+        {/* ala ripiegata lungo il fianco fino alla coda */}
+        <path d="M58 55 C49 61 46 76 48 89 C46 98 39 106 30 112.5 C41 111 52 105 59 96 C65 84 65 66 58 55 Z" fill="url(#pp-wing)" />
+        <path d="M50 92 C46 100 40 106 33 110.5 M53 94 C49 101 44 106 38 109.5 M56 95 C53 101 49 105 44 108" fill="none" stroke="#2b2f34" strokeWidth="0.45" opacity="0.7" />
+        <g fill="none" strokeLinecap="round" opacity="0.7">
+          <path d="M51 61 q1.8 1.8 3.6 0 q1.8 1.8 3.6 0" stroke="#c9ced4" strokeWidth="0.75" />
+          <path d="M50 64.5 q1.9 1.8 3.8 0 q1.9 1.8 3.8 0 q1.6 1.6 3.2 0" stroke="#c9ced4" strokeWidth="0.75" />
+          <path d="M51 62 q1.8 1.8 3.6 0 q1.8 1.8 3.6 0 M50 65.4 q1.9 1.8 3.8 0 q1.9 1.8 3.8 0 q1.6 1.6 3.2 0" stroke="#4d535b" strokeWidth="0.4" opacity="0.6" />
         </g>
-        <path d="M46 74 C43.5 81 45 88 50 94 C51.5 87 51 80 49 74 Z" fill="#f6f5ef" stroke="#cfcbc0" strokeWidth="0.5" />
-        <path d="M49 73.5 C47.5 81 48.5 89 53 96 C55 88 54.5 80 52.5 73.5 Z" fill="#fbfaf6" stroke="#cfcbc0" strokeWidth="0.5" />
-        <path d="M52 73 C51.5 80 52.5 88 56 95 C57.5 87 57 80 55.5 73 Z" fill="#f1efe8" stroke="#cfcbc0" strokeWidth="0.5" />
-        <path d="M47.8 76 C47 82 48 87 50 91 M51 76 C50.5 83 51.5 89 53.2 93 M54 76 C54 82 55 88 56 92" fill="none" stroke="#d9d5cb" strokeWidth="0.4" />
-        <path d="M57 63 C61 73 62 87 58.5 102" fill="none" stroke="#454a52" strokeWidth="0.8" opacity="0.5" />
-        <ellipse cx="68" cy="63" rx="14" ry="8" fill="#b9bfc6" />
-        <ellipse cx="70" cy="62" rx="9" ry="5" fill="#d3d7dc" opacity="0.8" />
+        {/* la macchia bianca delle calopsiti */}
+        <path d="M51.5 68 C49.5 75 50 82 53 88 C54.5 82 54.5 75 53.8 68 Z" fill="url(#pp-white)" stroke="#c9c5ba" strokeWidth="0.4" />
+        <path d="M54.3 67.5 C53.5 75 54.2 82 56.8 88.5 C58.2 82 58 74.5 57 67.5 Z" fill="url(#pp-white)" stroke="#c9c5ba" strokeWidth="0.4" />
+        <path d="M57.3 67.5 C57 74 57.8 80 60 85.5 C61 79.5 60.8 73.5 59.6 67.5 Z" fill="url(#pp-white)" stroke="#c9c5ba" strokeWidth="0.4" />
+        <path d="M58 55 C64 66 64.5 84 59 96" fill="none" stroke="#ffffff" strokeWidth="0.9" opacity="0.3" />
         {/* testa */}
         <g className="pp-head">
           <g className="pp-crest">
-            <path d="M60 35 C54 24 46 14 33 9 C44 15 51 25 56 37 Z" fill="url(#pp-crest)" />
-            <path d="M63 33 C59 21 53 11 42 4 C51 13 56 23 59 35 Z" fill="url(#pp-crest)" />
-            <path d="M66 31 C64 19 60 10 51 2 C57 12 61 22 62 33 Z" fill="url(#pp-crest)" />
-            <path d="M69 31 C69 21 67 12 61 5 C65 14 66 23 65 33 Z" fill="url(#pp-crest)" />
-            <path d="M72 32 C73 25 72 19 68 13 C70 20 70 26 68.5 33 Z" fill="url(#pp-crest)" />
-            <path d="M58 35 C51 25 44 16 35 10.5 M61.5 33.5 C57 22 51 12.5 44 6 M64.5 32 C62.5 21 59 12 53 4.5 M67.5 32 C67.5 22 65.5 14 62 7.5" fill="none" stroke="#5a616b" strokeWidth="0.45" opacity="0.7" />
+            <path d="M66 28 C60 19 52 12 41 9.5 C50 14 57 21 62.5 30 Z" fill="url(#pp-crest)" />
+            <path d="M68.5 26.5 C65 16 59 8.5 49 4 C57 10 62.5 18 65.5 28 Z" fill="url(#pp-crest)" />
+            <path d="M71 25.5 C70 15 66.5 7 59 1 C64 8 67 16 68 26.5 Z" fill="url(#pp-crest)" />
+            <path d="M73.5 25.5 C74.5 16 73 9 68.5 3 C71 10 71.5 17 70.5 26.5 Z" fill="url(#pp-crest)" />
+            <path d="M76 27 C78 20 78 14 75.5 9 C76.5 15 75.8 21 73.5 27.5 Z" fill="url(#pp-crest)" />
+            <path d="M64.5 28.5 C59 20.5 51.5 14 43 11 M67 27 C63.5 17.5 57.5 10 51 5.5 M69.5 26 C68.5 16.5 65.5 9 60.5 3 M72 26 C72.6 17 71.4 10.5 68.8 5" fill="none" stroke="#4e555e" strokeWidth="0.4" opacity="0.7" />
           </g>
-          <circle cx="70" cy="48" r="19" fill="url(#pp-head)" />
-          <g fill="none" stroke="#7d848e" strokeWidth="0.55" strokeLinecap="round" opacity="0.45">
-            <path d="M58 42 q2.5 -1.6 5 -0.8 M57 47 q2.6 -1.4 5.2 -0.4 M58 52 q2.4 -1.2 5 0 M61 57 q2.2 -1 4.6 0.2" />
-            <path d="M64 37 q2.4 -1.8 5 -1.2 M70 35 q2.6 -1.4 5.2 -0.6 M76 37 q2.2 -1 4.4 0" />
-            <path d="M66 62 q2.4 -0.8 4.8 0.2 M72 63.5 q2.2 -0.6 4.4 0.4" />
+          {/* nuca che scende nel collo */}
+          <path d="M60 33 C55 40 56 50 62 55 C68 58 78 56 83 50 L80 38 Z" fill="#b4bac1" />
+          <ellipse cx="73" cy="38" rx="14.5" ry="13.5" fill="url(#pp-head)" />
+          <path d="M61 33 C58.5 39 59 46 63.5 50.5" fill="none" stroke="#6b727b" strokeWidth="2" opacity="0.25" filter="url(#pp-blur-s)" />
+          <path d="M64 27.5 C69 24.5 77 25 82 29.5" fill="none" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" opacity="0.6" filter="url(#pp-blur-s)" />
+          <g fill="none" stroke="#7b828b" strokeWidth="0.5" strokeLinecap="round" opacity="0.45">
+            <path d="M63 36 q2 -1.4 4 -0.7 M62.5 40.5 q2.2 -1.2 4.4 -0.3 M64 45 q2 -1 4 0 M67 49 q2 -0.8 4 0.2" />
           </g>
-          <path d="M52 50 C50 36 56 30 62 30 C56 38 56 48 60 60 C56 58 53 55 52 50 Z" fill="#8a919b" opacity="0.5" />
-          <path d="M60 33 C66 29.5 75 30 81 35" fill="none" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.45" />
-          <circle cx="77" cy="55" r="7.8" fill="#ff8a33" opacity="0.15" />
-          <circle className="pp-cheek" cx="77" cy="55" r="7" fill="url(#pp-cheek)" />
-          <path d="M72.5 53 Q75 50.5 78 51.5 M73 56 Q76 53.5 80 54.8" fill="none" stroke="#ffd2a8" strokeWidth="0.55" opacity="0.6" />
+          <circle cx="78.5" cy="43.5" r="6.2" fill="#ff8a33" opacity="0.18" filter="url(#pp-blur-s)" />
+          <circle className="pp-cheek" cx="78.5" cy="43.5" r="5.3" fill="url(#pp-cheek)" />
+          <ellipse cx="77" cy="41.8" rx="2" ry="1.3" fill="#ffffff" opacity="0.35" />
           <g className="pp-eye">
-            <circle cx="74" cy="44" r="4.4" fill="#9aa0a8" />
-            <circle cx="74" cy="44" r="3.5" fill="url(#pp-iris)" />
-            <circle cx="74.2" cy="44.2" r="1.5" fill="#050302" />
-            <circle cx="75.2" cy="42.8" r="1" fill="#fff" />
-            <circle cx="72.7" cy="45.6" r="0.5" fill="#fff" opacity="0.8" />
+            <circle cx="76.5" cy="34.5" r="3.6" fill="#9ca2aa" />
+            <circle cx="76.5" cy="34.5" r="2.9" fill="url(#pp-iris)" />
+            <circle cx="76.7" cy="34.7" r="1.25" fill="#040302" />
+            <circle cx="77.5" cy="33.5" r="0.85" fill="#fff" />
+            <circle cx="75.5" cy="35.8" r="0.4" fill="#fff" opacity="0.8" />
           </g>
-          <path className="pp-beak-low" d="M82.5 53.5 C85.5 54 87.5 56 86.8 59.2 C84 59.4 82 57.4 81.8 54.6 Z" fill="#857368" />
-          <path d="M83 44 C90 44 94 50 91.5 55.5 C90.5 57.5 89 58.8 87.5 59.2 C87.5 55.5 85.5 52.5 82 52.2 C81 49 81.3 46 83 44 Z" fill="url(#pp-beak)" />
-          <path d="M88.5 56.5 C89.8 57.3 88.8 59 87.5 59.2 C87.6 58.2 87.9 57.2 88.5 56.5 Z" fill="#7a685e" />
-          <path d="M84.5 45.6 C87.5 45.4 90 47.4 90.8 50.6" fill="none" stroke="#fff" strokeWidth="0.8" strokeLinecap="round" opacity="0.5" />
-          <path d="M81.8 44.6 C83.3 42.6 85.6 42.4 87.2 43.8 C85.4 43.7 83.6 44.1 81.8 44.6 Z" fill="#b5a69c" />
-          <circle cx="84.3" cy="44.6" r="0.6" fill="#6f6159" />
-          {W('eyes')}
-          {W('head')}
+          <path className="pp-beak-low" d="M84 41.5 C86.5 42 88.2 43.8 87.6 46.6 C85.2 46.8 83.6 45 83.4 42.6 Z" fill="#83716a" />
+          <path d="M84.5 33.5 C90.5 33.5 94 38.5 92 43.6 C91.2 45.4 89.8 46.6 88.3 47 C88.4 43.6 86.6 41 83.6 40.7 C82.8 38 83 35.4 84.5 33.5 Z" fill="url(#pp-beak)" />
+          <path d="M89.6 44.4 C90.8 45.2 89.8 46.8 88.3 47 C88.4 46 88.8 45 89.6 44.4 Z" fill="#6e5d54" />
+          <path d="M86 35 C88.6 35 90.8 36.8 91.4 39.6" fill="none" stroke="#fff" strokeWidth="0.75" strokeLinecap="round" opacity="0.6" />
+          <path d="M83.3 34.2 C84.6 32.5 86.6 32.3 88 33.5 C86.4 33.4 84.8 33.7 83.3 34.2 Z" fill="#b2a399" />
+          <circle cx="85.5" cy="34.3" r="0.5" fill="#6a5c55" />
+          <g transform="translate(73 37.5) scale(0.76) translate(-70 -48)">
+            {W('eyes')}
+            {W('head')}
+          </g>
         </g>
-        {W('neck')}
+        <g transform="translate(71 54) scale(0.74) translate(-67 -63)">{W('neck')}</g>
       </g>
     </svg>
   );
