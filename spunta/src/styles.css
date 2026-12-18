@@ -503,27 +503,67 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
   left: 6px; bottom: calc(100% - 10px); filter: drop-shadow(0 4px 6px rgba(0,0,0,.18)); }
 .pippo::before { content: ''; position: absolute; inset: 6px 4px 10px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 38%, transparent), transparent 70%); z-index: -1; }
 .pippo-bird { display: block; overflow: visible; }
-.pp-all, .pp-head, .pp-crest, .pp-eye, .pp-beak-low { transform-box: view-box; }
-.pp-all { transform-origin: 62px 104px; }
-.pp-head { transform-origin: 66px 60px; }
-.pp-crest { transform-origin: 64px 34px; transition: transform .3s; }
-.pp-eye { transform-origin: 74px 44px; }
-.pp-beak-low { transform-origin: 83px 53px; }
-[data-anim='on'] .pp-all { animation: pp-bob 3.2s ease-in-out infinite; }
+.pp-all, .pp-head, .pp-crest, .pp-eye, .pp-beak-low, .pp-beak-up, .pp-wing, .pp-tail { transform-box: view-box; }
+.pp-all { transform-origin: 68px 104px; }
+.pp-head { transform-origin: 74px 50px; }
+.pp-crest { transform-origin: 82.5px 27px; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+.pp-eye { transform-origin: 80.6px 33.6px; }
+.pp-beak-low { transform-origin: 87.6px 44px; }
+.pp-beak-up { transform-origin: 88px 38px; }
+.pp-wing { transform-origin: 66px 52px; }
+.pp-tail { transform-origin: 46px 90px; }
+[data-anim='on'] .pp-all { animation: pp-bob 3.4s ease-in-out infinite; }
 [data-anim='on'] .pp-eye { animation: pp-blink 5s infinite; }
-[data-anim='on'] .pp-crest { animation: pp-crest 4s ease-in-out infinite; }
-[data-anim='on'] .pippo-bird.talk .pp-head { animation: pp-tilt .9s ease-in-out 2; }
-[data-anim='on'] .pippo-bird.talk .pp-beak-low { animation: pp-beak .18s ease-in-out 8; }
-[data-anim='on'] .pippo-bird.talk .pp-crest { animation: none; transform: rotate(-12deg); }
+[data-anim='on'] .pp-crest { animation: pp-crest 4.5s ease-in-out infinite; }
+/* mentre parla: ciuffo dritto, becco che si apre e chiude, testa che annuisce */
+.pippo-bird.talk .pp-crest { transform: rotate(16deg) scaleY(1.08); }
+[data-anim='on'] .pippo-bird.talk .pp-crest { animation: pp-crest-up 1.2s ease-in-out infinite; }
+[data-anim='on'] .pippo-bird.talk .pp-beak-low { animation: pp-chat 1.3s linear infinite; }
+[data-anim='on'] .pippo-bird.talk .pp-beak-up { animation: pp-chat-up 1.3s linear infinite; }
+[data-anim='on'] .pippo-bird.talk .pp-head { animation: pp-talkhead 1.3s ease-in-out infinite; }
 [data-anim='on'] .pippo-bird.talk.m-happy .pp-all { animation: pp-hop .45s ease-in-out 2; }
-.pippo-bird.m-worried .pp-crest { transform: rotate(8deg); }
-/* Le zampe restano sempre sul trespolo: il corpo si muove solo attorno ai piedi. */
-@keyframes pp-bob { 0%, 100% { transform: none; } 50% { transform: scaleY(0.98) rotate(-1.5deg); } }
+.pippo-bird.m-worried .pp-crest { transform: rotate(-14deg) scaleY(.9); }
+/* gesti spontanei quando nessuno lo tocca */
+[data-anim='on'] .pippo-bird.i-look .pp-head { animation: pp-i-look 1.7s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-tilt .pp-head { animation: pp-i-tilt 1.9s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-preen .pp-head { animation: pp-i-preen 2.3s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-preen .pp-wing { animation: pp-i-ruffle 2.3s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-flap .pp-wing { animation: pp-i-flap 1.3s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-flap .pp-crest { animation: pp-crest-up 1.3s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-fluff .pp-all { animation: pp-i-fluff 1s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-crest .pp-crest { animation: pp-i-crest 1.3s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-hop .pp-all { animation: pp-i-hop .9s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-stretch .pp-all { animation: pp-i-lean 2s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-stretch .pp-wing { animation: pp-i-stretch 2s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-stretch .pp-tail { animation: pp-i-fan 2s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-whistle .pp-beak-low { animation: pp-chat .4s linear 4; }
+[data-anim='on'] .pippo-bird.i-whistle .pp-head { animation: pp-i-sing 1.7s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-whistle .pp-crest { animation: pp-crest-up 1.7s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-shuffle .pp-all { animation: pp-i-shuffle 1.4s ease-in-out; }
+[data-anim='on'] .pippo-bird.i-shuffle .pp-tail { animation: pp-i-wag 1.4s ease-in-out; }
+
+@keyframes pp-bob { 0%, 100% { transform: none; } 50% { transform: scaleY(0.985) rotate(-1deg); } }
 @keyframes pp-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
-@keyframes pp-crest { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-5deg); } }
-@keyframes pp-tilt { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-9deg); } 70% { transform: rotate(5deg); } }
-@keyframes pp-beak { 50% { transform: rotate(18deg); } }
+@keyframes pp-crest { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-4deg); } }
+@keyframes pp-crest-up { 0%, 100% { transform: rotate(16deg) scaleY(1.08); } 50% { transform: rotate(22deg) scaleY(1.12); } }
+@keyframes pp-chat { 0%, 100% { transform: rotate(0); } 10% { transform: rotate(22deg); } 22% { transform: rotate(4deg); } 32% { transform: rotate(16deg); } 44% { transform: rotate(0); } 58% { transform: rotate(26deg); } 70% { transform: rotate(6deg); } 80% { transform: rotate(14deg); } 90% { transform: rotate(0); } }
+@keyframes pp-chat-up { 0%, 44%, 90%, 100% { transform: rotate(0); } 10%, 58% { transform: rotate(-4deg); } }
+@keyframes pp-talkhead { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg); } 60% { transform: rotate(3deg) translateY(-0.6px); } }
 @keyframes pp-hop { 50% { transform: scale(1.04, 0.93); } }
+@keyframes pp-i-look { 0%, 100% { transform: none; } 20%, 45% { transform: rotate(-10deg); } 60%, 85% { transform: rotate(7deg) translateY(-1px); } }
+@keyframes pp-i-tilt { 0%, 100% { transform: none; } 20%, 75% { transform: rotate(18deg) translate(1px, 1px); } }
+@keyframes pp-i-preen { 0%, 100% { transform: none; } 25%, 70% { transform: translate(-3px, 7px) rotate(-38deg); } 35%, 55% { transform: translate(-3px, 8px) rotate(-42deg); } 45%, 62% { transform: translate(-2px, 7px) rotate(-36deg); } }
+@keyframes pp-i-ruffle { 0%, 100% { transform: none; } 30%, 60% { transform: rotate(-4deg); } 45% { transform: rotate(-1deg); } }
+@keyframes pp-i-flap { 0%, 100% { transform: none; } 15%, 45%, 75% { transform: rotate(24deg) scaleY(1.06); } 30%, 60% { transform: rotate(6deg); } }
+@keyframes pp-i-fluff { 0%, 100% { transform: none; } 20% { transform: scale(1.06, 1.04); } 35% { transform: scale(1.06, 1.04) rotate(-2deg); } 50% { transform: scale(1.06, 1.04) rotate(2deg); } 65% { transform: scale(1.06, 1.04) rotate(-2deg); } 80% { transform: scale(1.02); } }
+@keyframes pp-i-crest { 0%, 100% { transform: none; } 25%, 65% { transform: rotate(24deg) scaleY(1.12); } 45% { transform: rotate(18deg) scaleY(1.1); } }
+@keyframes pp-i-hop { 0%, 100% { transform: none; } 20% { transform: scale(1.03, 0.94); } 50% { transform: translateY(-7px); } 80% { transform: scale(1.03, 0.95); } }
+@keyframes pp-i-lean { 0%, 100% { transform: none; } 30%, 70% { transform: rotate(6deg); } }
+@keyframes pp-i-stretch { 0%, 100% { transform: none; } 30%, 70% { transform: rotate(14deg) translate(-3px, 4px); } }
+@keyframes pp-i-fan { 0%, 100% { transform: none; } 30%, 70% { transform: rotate(-8deg) scaleY(1.2); } }
+@keyframes pp-i-sing { 0%, 100% { transform: none; } 15%, 45%, 75% { transform: rotate(-8deg) translateY(-1px); } 30%, 60%, 90% { transform: rotate(-2deg); } }
+@keyframes pp-i-shuffle { 0%, 100% { transform: none; } 20% { transform: translateX(-2px) rotate(-2deg); } 45% { transform: translateX(2px) rotate(2deg); } 70% { transform: translateX(-1px) rotate(-1deg); } }
+@keyframes pp-i-wag { 0%, 100% { transform: none; } 25%, 60% { transform: rotate(6deg); } 42%, 80% { transform: rotate(-5deg); } }
 
 .pippo-bubble { position: absolute; z-index: 2; left: 0; bottom: calc(100% + 66px);
   width: min(330px, 100%); display: grid; gap: 8px; padding: 12px 14px 14px; border-radius: 20px 20px 20px 6px;

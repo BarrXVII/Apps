@@ -24,7 +24,7 @@ export function WardrobeSheet({ onClose }: { onClose: () => void }) {
       <Seg value={slot} onChange={setSlot} options={(Object.keys(SLOT_NAME) as WearSlot[]).map((k) => [k, SLOT_NAME[k]])} />
       <div className="wear-grid">
         <button className={`wear-tile ${!on[slot] ? 'on' : ''}`} onClick={() => wearOn(slot, null)}>
-          <PippoBird size={64} wear={{ ...on, [slot]: undefined }} />
+          <PippoBird size={64} idle={false} wear={{ ...on, [slot]: undefined }} />
           <b className="tiny">Niente</b>
         </button>
         {WEAR.filter((w) => w.slot === slot).map((w) => {
@@ -45,7 +45,7 @@ export function WardrobeSheet({ onClose }: { onClose: () => void }) {
                 } else play('error');
               }}
             >
-              <PippoBird size={64} wear={{ ...on, [slot]: w.id }} />
+              <PippoBird size={64} idle={false} wear={{ ...on, [slot]: w.id }} />
               <b className="tiny">{w.emoji} {w.name}</b>
               {!have && (
                 <>
