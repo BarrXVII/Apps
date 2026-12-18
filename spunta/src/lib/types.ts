@@ -1,0 +1,147 @@
+import type { ISODate } from './dates';
+
+export type Difficulty = 'easy' | 'medium' | 'hard' | 'epic';
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type Capsule = 'bronze' | 'silver' | 'gold' | 'diamond';
+
+export type Repeat = { kind: 'none' } | { kind: 'daily' } | { kind: 'weekly'; days: number[] };
+
+export interface Task {
+  id: string;
+  title: string;
+  emoji: string;
+  difficulty: Difficulty;
+  category: string;
+  repeat: Repeat;
+  /** Scadenza (solo per le cose da fare una volta). */
+  due?: ISODate;
+  note?: string;
+  createdAt: ISODate;
+  /** Giorni in cui è stata fatta (per le ripetute) o il giorno in cui è stata fatta (una volta). */
+  doneDates: ISODate[];
+  archived?: boolean;
+}
+
+export interface DayRec {
+  /** Acqua bevuta, in ml. */
+  water: number;
+  /** Ultimi bicchieri, per annullare. */
+  sips?: number[];
+  mood?: number; // 1..5
+  moodNote?: string;
+  focusMin?: number;
+  breathMin?: number;
+  sleepH?: number;
+}
+
+export interface Tx {
+  id: string;
+  date: ISODate;
+  /** In centesimi, sempre positivo. */
+  amount: number;
+  kind: 'in' | 'out';
+  category: string;
+  note?: string;
+  recurringId?: string;
+}
+
+export interface Recurring {
+  id: string;
+  kind: 'in' | 'out';
+  amount: number;
+  category: string;
+  note?: string;
+  /** Giorno del mese (1–28). */
+  day: number;
+  /** Primo mese (AAAA-MM) da cui si applica. */
+  from: string;
+  /** Ultimo mese già aggiunto. */
+  applied?: string;
+}
+
+export type ThemeId = string;
+
+export interface Settings {
+  theme: ThemeId;
+  custom: [string, string];
+  dark: 'auto' | 'on' | 'off';
+  anim: boolean;
+  sounds: boolean;
+  haptics: boolean;
+  waterGoal: number;
+  glassMl: number;
+  waterReminder: { on: boolean; everyMin: number; from: string; to: string };
+  monthlyBudget: number; // centesimi, 0 = nessuno
+}
+
+export interface Owned {
+  count: number;
+  shiny: number;
+  first: ISODate;
+}
+
+export interface Core {
+  name: string;
+  createdAt: ISODate;
+  onboarded: boolean;
+  settings: Settings;
+  xp: number;
+  capsules: Record<Capsule, number>;
+  dust: number;
+  owned: Record<string, Owned>;
+  /** Trofei già riscattati. */
+  trophies: string[];
+  /** Bonus del giorno già dati (chiave giorno → elenco). */
+  bonuses: Record<ISODate, string[]>;
+  /** Capsule date per ogni completamento, per toglierle se si toglie la spunta. */
+  taskRewards: Record<string, Capsule>;
+  opened: number;
+  lastReminder?: number;
+  lastSipAt?: number;
+}
+
+export interface State {
+  core: Core;
+  tasks: Task[];
+  days: Record<ISODate, DayRec>;
+  money: Tx[];
+  recurring: Recurring[];
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'aurora',
+  custom: ['#7c5cff', '#ff6fb1'],
+  dark: 'auto',
+  anim: true,
+  sounds: true,
+  haptics: true,
+  waterGoal: 2000,
+  glassMl: 250,
+  waterReminder: { on: false, everyMin: 90, from: '09:00', to: '21:00' },
+  monthlyBudget: 0,
+};
+
+export function emptyState(): State {
+  return {
+    core: {
+      name: '',
+      createdAt: new Date().toISOString().slice(0, 10),
+      onboarded: false,
+      settings: structuredClone(DEFAULT_SETTINGS),
+      xp: 0,
+      capsules: { bronze: 1, silver: 0, gold: 0, diamond: 0 },
+      dust: 0,
+      owned: {},
+      trophies: [],
+      bonuses: {},
+      taskRewards: {},
+      opened: 0,
+    },
+    tasks: [],
+    days: {},
+    money: [],
+    recurring: [],
+  };
+}
+
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

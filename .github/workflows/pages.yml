@@ -1,12 +1,12 @@
 # Compila le app e le pubblica insieme su GitHub Pages a ogni push su master che le tocca.
-# Luna resta alla radice del sito, Garage va in /garage/ e Vero? in /vero/.
+# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/ e Spunta in /spunta/.
 # Una volta: Settings → Pages → Source: "GitHub Actions".
 name: App su GitHub Pages
 
 on:
   push:
     branches: [master]
-    paths: ['luna/**', 'garage/**', 'vero/**', '.github/workflows/pages.yml']
+    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,7 @@ jobs:
             luna/package-lock.json
             garage/package-lock.json
             vero/package-lock.json
+            spunta/package-lock.json
       - name: Luna
         working-directory: luna
         run: npm ci && npm test && npm run build
@@ -40,6 +41,9 @@ jobs:
       - name: Vero
         working-directory: vero
         run: npm ci && npm test && npm run build
+      - name: Spunta
+        working-directory: spunta
+        run: npm ci && npm test && npm run build
       - name: Unisci le app in un solo sito
         run: |
           mkdir -p site
@@ -48,6 +52,8 @@ jobs:
           cp -r garage/dist/. site/garage/
           mkdir -p site/vero
           cp -r vero/dist/. site/vero/
+          mkdir -p site/spunta
+          cp -r spunta/dist/. site/spunta/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

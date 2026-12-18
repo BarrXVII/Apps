@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { ITEMS, SETS } from './catalog';
+import { CAPSULES, levelOf, ODDS, openCapsule, rollRarity } from './rewards';
+import { applyRecurring, parseAmount, report } from './money';
+import { streakOf, tasksForDay } from './tasks';
+import { joinState, splitState } from './storage';
+import { emptyState, type Task } from './types';
+import { __setState, getState, openOne, toggleTask, saveTask, addWater } from './store';
+
+const task = (p: Partial<Task>): Task => ({ id: 'x', title: 't', emoji: '✅', difficulty: 'easy', category: 'casa', repeat: { kind: 'none' }, createdAt: '2026-01-01', doneDates: [], ...p });
+
+describe('catalogo', () => {
+  it('ha 16 serie da 15 pezzi con id unici', () => {
+    expect(SETS.length).toBe(16);
+    expect(ITEMS.length).toBe(240);
+    expect(new Set(ITEMS.map((i) => i.id)).size).toBe(240);
+  });
+  it('le probabilità di ogni capsula sommano 100', () => {
+    for (const c of CAPSULES) expect(Object.values(ODDS[c]).reduce((a, b) => a + b, 0)).toBe(100);
+  });
+});
+
+describe('capsule', () => {
+  it('bronzo non dà mai epici o leggendari, diamante mai comuni', () => {
+    for (let r = 0; r < 1; r += 0.001) {
+      expect(['epic', 'legendary']).not.toContain(rollRarity('bronze', r));
+      expect(rollRarity('diamond', r)).not.toBe('common');
+    }
+  });
+  it('preferisce i pezzi mancanti e calcola i doppioni', () => {
+    const s = emptyState();
+    const commons = ITEMS.filter((i) => i.rarity === 'common');
+    for (const i of commons.slice(1)) s.core.owned[i.id] = { count: 1, shiny: 0, first: '2026-01-01' };
+    let missing = 0;
+    for (let k = 0; k < 2000; k++) {
+      const p = openCapsule(s.core, 'bronze');
+      if (p.item.id === commons[0].id) missing++;
+      if (p.item.rarity === 'common' && p.item.id !== commons[0].id && !p.shiny) expect(p.duplicate).toBe(true);
+    }
+    // 1 mancante con peso 3 contro 95 con peso 1 → ~3% dei comuni (~2% del totale)
+    expect(missing).toBeGreaterThan(10);
+  });
+});
+
+describe('livelli', () => {
+  it('cresce con gli XP', () => {
+    expect(levelOf(0).level).toBe(1);
+    expect(levelOf(100).level).toBe(2);
+    expect(levelOf(99).level).toBe(1);
+    expect(levelOf(5000).level).toBeGreaterThan(8);
+  });
+});
+
+describe('cose da fare', () => {
+  it('ripetute e serie', () => {
+    const t = task({ repeat: { kind: 'weekly', days: [0, 2, 4] }, doneDates: ['2026-12-14', '2026-12-16'] });
+    // 2026-12-14 è lunedì
+    expect(tasksForDay([t], '2026-12-15')).toHaveLength(0);
+    expect(tasksForDay([t], '2026-12-18')).toHaveLength(1);
+    expect(streakOf(t, '2026-12-18')).toBe(2);
+    expect(streakOf(t, '2026-12-17')).toBe(2);
+  });
+  it('una volta: compare dalla scadenza, poi solo il giorno in cui è fatta', () => {
+    const t = task({ due: '2026-12-20' });
+    expect(tasksForDay([t], '2026-12-18')).toHaveLength(0);
+    expect(tasksForDay([t], '2026-12-21')).toHaveLength(1);
+    const done = { ...t, doneDates: ['2026-12-21'] };
+    expect(tasksForDay([done], '2026-12-22')).toHaveLength(0);
+  });
+});
+
+describe('soldi', () => {
+  it('legge gli importi', () => {
+    expect(parseAmount('12,50')).toBe(1250);
+    expect(parseAmount('1.250,00')).toBe(125000);
+    expect(parseAmount('3')).toBe(300);
+    expect(parseAmount('abc')).toBeNull();
+    expect(parseAmount('0')).toBeNull();
+  });
+  it('resoconto settimanale, mensile e annuale', () => {
+    const tx = [
+      { id: '1', date: '2026-12-14', amount: 1000, kind: 'out' as const, category: 'spesa' },
+      { id: '2', date: '2026-12-16', amount: 500, kind: 'out' as const, category: 'svago' },
+      { id: '3', date: '2026-12-01', amount: 200000, kind: 'in' as const, category: 'stipendio' },
+      { id: '4', date: '2026-11-10', amount: 3000, kind: 'out' as const, category: 'spesa' },
+    ];
+    const w = report(tx, 'week', '2026-12-18');
+    expect(w.expense).toBe(1500);
+    expect(w.series).toHaveLength(7);
+    expect(w.series[0].expense).toBe(1000);
+    const m = report(tx, 'month', '2026-12-18');
+    expect(m.income).toBe(200000);
+    expect(m.balance).toBe(198500);
+    expect(m.prev.expense).toBe(3000);
+    expect(m.byCat[0].id).toBe('spesa');
+    const y = report(tx, 'year', '2026-12-18');
+    expect(y.series).toHaveLength(12);
+    expect(y.series[10].expense).toBe(3000);
+    expect(y.expense).toBe(4500);
+  });
+  it('aggiunge i ricorrenti una sola volta per mese', () => {
+    const s = emptyState();
+    s.recurring.push({ id: 'r', kind: 'out', amount: 50000, category: 'casa', day: 5, from: '2026-10' });
+    expect(applyRecurring(s, '2026-12-04')).toBe(2); // ottobre e novembre; dicembre non ancora
+    expect(applyRecurring(s, '2026-12-04')).toBe(0);
+    expect(applyRecurring(s, '2026-12-05')).toBe(1);
+    expect(s.money.map((t) => t.date)).toEqual(['2026-10-05', '2026-11-05', '2026-12-05']);
+  });
+});
+
+describe('archivio', () => {
+  it('divide e ricompone lo stato', () => {
+    const s = emptyState();
+    s.days['2025-12-31'] = { water: 500 };
+    s.days['2026-01-01'] = { water: 750, mood: 4 };
+    s.money.push({ id: 'a', date: '2025-05-01', amount: 1, kind: 'in', category: 'x' });
+    const docs = splitState(s);
+    expect(Object.keys(docs).sort()).toEqual(['core', 'days-2025', 'days-2026', 'money-2025', 'recurring', 'tasks']);
+    expect(joinState(JSON.parse(JSON.stringify(docs)))).toEqual(s);
+  });
+});
+
+describe('premi', () => {
+  it('spuntare dà una capsula e toglierla la riprende', () => {
+    __setState(emptyState());
+    saveTask({ title: 'Lavatrice', difficulty: 'hard', repeat: { kind: 'none' }, emoji: '🧺', category: 'casa' });
+    const id = getState().tasks[0].id;
+    toggleTask(id, '2026-12-18');
+    expect(getState().core.capsules.gold).toBe(1);
+    expect(getState().core.xp).toBe(50);
+    toggleTask(id, '2026-12-18');
+    expect(getState().core.capsules.gold).toBe(0);
+    expect(getState().core.xp).toBe(0);
+  });
+  it('ogni cosa da fare nuova ha un id diverso', () => {
+    __setState(emptyState());
+    saveTask({ id: undefined, title: 'A', difficulty: 'easy', repeat: { kind: 'none' }, emoji: '✅', category: 'casa' });
+    saveTask({ id: undefined, title: 'B', difficulty: 'easy', repeat: { kind: 'none' }, emoji: '✅', category: 'casa' });
+    const [a, b] = getState().tasks;
+    expect(a.id).toBeTruthy();
+    expect(a.id).not.toBe(b.id);
+    toggleTask(a.id, '2026-12-18');
+    toggleTask(b.id, '2026-12-18');
+    expect(getState().tasks.every((t) => t.doneDates.length === 1)).toBe(true);
+  });
+  it('l’obiettivo acqua dà la capsula una volta sola', () => {
+    __setState(emptyState());
+    const before = getState().core.capsules.bronze;
+    for (let i = 0; i < 12; i++) addWater(250, '2026-12-18');
+    expect(getState().core.capsules.bronze).toBe(before + 1);
+  });
+  it('apre una capsula e aggiunge il pezzo', () => {
+    __setState(emptyState());
+    const p = openOne('bronze')!;
+    const o = getState().core.owned[p.item.id];
+    expect(p.shiny ? o.shiny : o.count).toBe(1);
+    expect(getState().core.capsules.bronze).toBe(0);
+    expect(openOne('bronze')).toBeNull();
+  });
+});

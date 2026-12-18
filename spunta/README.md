@@ -1,0 +1,28 @@
+# Spunta ✅
+
+Le cose di tutti i giorni trasformate in un gioco (PWA, in italiano). Ogni cosa fatta ti regala una capsula con un collezionabile: più è difficile, più è raro. Funziona offline e i dati restano sul telefono (IndexedDB + copia in localStorage), senza account né server.
+
+```bash
+npm install
+npm run dev      # sviluppo
+npm test         # test della logica (premi, ricorrenze, resoconti, archivio)
+npm run build    # build di produzione in dist/
+```
+
+## Funzioni
+- **Oggi**: livello e XP, capsule da aprire, anello dell'acqua, cose da fare di oggi, umore, uscite del mese, focus e riepilogo della settimana.
+- **Cose da fare**: checklist con 4 difficoltà (facile, media, difficile, epica), categorie, scadenze, ripetizione ogni giorno o in alcuni giorni, serie 🔥, vista per giorno, tutte, fatte.
+- **Acqua**: obiettivo e bicchiere personalizzabili, promemoria ogni N minuti in una fascia oraria (avviso con l'app aperta, più l'export `.ics` per il calendario del telefono, che li fa suonare anche ad app chiusa).
+- **Soldi**: entrate e uscite con categorie, movimenti fissi mensili (stipendio, affitto…), budget del mese, resoconto **settimanale, mensile e annuale** con grafico, confronto col periodo prima, categorie, media al giorno e risparmio.
+- **8 minigiochi che segnano qualcosa**: macchina delle capsule (collezione), scoppia le bolle (cose da fare), riempi il bicchiere (acqua), salvadanaio (soldi), ruota dell'umore, piantina del focus (pomodoro), respira (pausa guidata), luna del sonno.
+- **Collezione**: 16 serie × 15 pezzi = 240 collezionabili, ognuno anche in versione ✨ brillante (480 in tutto). 5 rarità; le capsule bronzo/argento/oro/diamante arrivano dalle cose da fare facili/medie/difficili/epiche e hanno probabilità diverse. I doppioni diventano polvere di stelle, che serve a creare i pezzi mancanti. Le serie complete sbloccano temi e titoli.
+- **Trofei**: 22 traguardi (acqua, umore, soldi, focus, collezione…) con capsule in premio. Ogni livello regala una capsula d'argento.
+- **Temi**: 8 temi liberi, 9 da sbloccare con le serie, più il tema "su misura" con due colori a scelta; modalità chiara, scura o automatica; animazioni, suoni e vibrazione disattivabili.
+- **Dati**: backup JSON, ripristino e cancellazione totale.
+
+## Struttura
+- `src/lib/`: logica senza interfaccia (`store.ts` per stato e azioni, `storage.ts` per l'archivio, `rewards.ts` per capsule, livelli e trofei, `catalog.ts` per i collezionabili, `money.ts` per i resoconti, `tasks.ts` per le ricorrenze, `themes.ts` per le palette).
+- `src/screens/`, `src/games/`, `src/components/`: l'interfaccia in React.
+- Pubblicazione: `.github/workflows/pages.yml` la pubblica su GitHub Pages in `/spunta/`, accanto a Luna, Garage e Vero?.
+
+![Oggi](screenshots/oggi.png) ![Giochi](screenshots/giochi.png) ![Capsula](screenshots/capsula.png) ![Soldi](screenshots/soldi.png) ![Tema scuro](screenshots/scuro.png)

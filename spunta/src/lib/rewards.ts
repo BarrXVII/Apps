@@ -1,0 +1,143 @@
+// Punti, livelli, capsule e collezionabili.
+import { ITEMS, RARITIES, SETS, type Item } from './catalog';
+import type { Capsule, Core, Difficulty, Rarity, State } from './types';
+
+export const DIFFICULTY: Record<Difficulty, { label: string; xp: number; capsule: Capsule; color: string }> = {
+  easy: { label: 'Facile', xp: 10, capsule: 'bronze', color: 'var(--d-easy)' },
+  medium: { label: 'Media', xp: 25, capsule: 'silver', color: 'var(--d-medium)' },
+  hard: { label: 'Difficile', xp: 50, capsule: 'gold', color: 'var(--d-hard)' },
+  epic: { label: 'Epica', xp: 100, capsule: 'diamond', color: 'var(--d-epic)' },
+};
+
+export const CAPSULES: Capsule[] = ['bronze', 'silver', 'gold', 'diamond'];
+export const CAPSULE_INFO: Record<Capsule, { label: string; emoji: string; colors: [string, string] }> = {
+  bronze: { label: 'Bronzo', emoji: '🥉', colors: ['#f4a261', '#b5651d'] },
+  silver: { label: 'Argento', emoji: '🥈', colors: ['#e9eef5', '#8d99ae'] },
+  gold: { label: 'Oro', emoji: '🥇', colors: ['#ffe066', '#f4a100'] },
+  diamond: { label: 'Diamante', emoji: '💎', colors: ['#a0f0ff', '#7b5cff'] },
+};
+
+/** Probabilità (in %) di ogni rarità per tipo di capsula. Più è difficile, più è rara. */
+export const ODDS: Record<Capsule, Record<Rarity, number>> = {
+  bronze: { common: 70, uncommon: 25, rare: 5, epic: 0, legendary: 0 },
+  silver: { common: 40, uncommon: 40, rare: 17, epic: 3, legendary: 0 },
+  gold: { common: 15, uncommon: 35, rare: 35, epic: 13, legendary: 2 },
+  diamond: { common: 0, uncommon: 10, rare: 40, epic: 35, legendary: 15 },
+};
+
+export const SHINY_CHANCE = 1 / 20;
+/** Polvere di stelle ottenuta da un doppione e costo per creare un pezzo mancante. */
+export const DUST: Record<Rarity, number> = { common: 5, uncommon: 10, rare: 25, epic: 60, legendary: 150 };
+export const CRAFT_COST: Record<Rarity, number> = { common: 20, uncommon: 50, rare: 120, epic: 300, legendary: 800 };
+
+export function rollRarity(c: Capsule, r = Math.random()): Rarity {
+  let acc = 0;
+  for (const rar of RARITIES) {
+    acc += ODDS[c][rar] / 100;
+    if (r < acc) return rar;
+  }
+  return RARITIES.filter((x) => ODDS[c][x] > 0).at(-1)!;
+}
+
+export interface Pull {
+  item: Item;
+  shiny: boolean;
+  duplicate: boolean;
+  dust: number;
+}
+
+/**
+ * Apre una capsula. I pezzi mancanti hanno più probabilità di uscire (×3),
+ * così la collezione avanza anche quando è quasi completa.
+ */
+export function openCapsule(core: Core, c: Capsule, rnd: () => number = Math.random): Pull {
+  const rarity = rollRarity(c, rnd());
+  const pool = ITEMS.filter((i) => i.rarity === rarity);
+  const weights = pool.map((i) => (core.owned[i.id] ? 1 : 3));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let x = rnd() * total;
+  let item = pool[pool.length - 1];
+  for (let k = 0; k < pool.length; k++) {
+    x -= weights[k];
+    if (x < 0) {
+      item = pool[k];
+      break;
+    }
+  }
+  const shiny = rnd() < SHINY_CHANCE;
+  const had = core.owned[item.id];
+  const duplicate = shiny ? (had?.shiny ?? 0) > 0 : (had?.count ?? 0) > 0;
+  return { item, shiny, duplicate, dust: duplicate ? DUST[rarity] * (shiny ? 2 : 1) : 0 };
+}
+
+/** Livello dagli XP: ogni livello costa un po' più del precedente. */
+export function levelOf(xp: number) {
+  let level = 1;
+  let need = 100;
+  let rest = Math.max(0, xp);
+  while (rest >= need) {
+    rest -= need;
+    level++;
+    need = Math.round(100 + (level - 1) * 40);
+  }
+  return { level, into: rest, need, pct: rest / need };
+}
+
+const LEVEL_TITLES = ['Principiante', 'Apprendista', 'Costante', 'Organizzato', 'Inarrestabile', 'Maestro', 'Leggenda'];
+export const levelTitle = (level: number) => LEVEL_TITLES[Math.min(LEVEL_TITLES.length - 1, Math.floor((level - 1) / 4))];
+
+export function setProgress(core: Core, setId: string) {
+  const items = ITEMS.filter((i) => i.set === setId);
+  const have = items.filter((i) => core.owned[i.id]).length;
+  const shiny = items.filter((i) => (core.owned[i.id]?.shiny ?? 0) > 0).length;
+  return { have, shiny, total: items.length, complete: have === items.length };
+}
+
+export function collectionProgress(core: Core) {
+  const have = ITEMS.filter((i) => core.owned[i.id]).length;
+  const shiny = ITEMS.filter((i) => (core.owned[i.id]?.shiny ?? 0) > 0).length;
+  return { have, shiny, total: ITEMS.length };
+}
+
+/** Temi sbloccati completando le serie. */
+export function unlockedThemes(core: Core): Set<string> {
+  return new Set(SETS.filter((s) => s.reward.theme && setProgress(core, s.id).complete).map((s) => s.reward.theme!));
+}
+
+/* ---------------- Trofei ---------------- */
+export interface Trophy {
+  id: string;
+  emoji: string;
+  name: string;
+  desc: string;
+  reward: Capsule;
+  progress: (s: State) => [number, number];
+}
+
+const doneCount = (s: State) => s.tasks.reduce((n, t) => n + t.doneDates.length, 0);
+const waterGoalDays = (s: State) => Object.values(s.days).filter((d) => d.water >= s.core.settings.waterGoal).length;
+
+export const TROPHIES: Trophy[] = [
+  { id: 'first-task', emoji: '✅', name: 'Primo passo', desc: 'Spunta la prima cosa da fare', reward: 'silver', progress: (s) => [doneCount(s), 1] },
+  { id: 'tasks-25', emoji: '📋', name: 'Ingranaggio', desc: 'Completa 25 cose da fare', reward: 'gold', progress: (s) => [doneCount(s), 25] },
+  { id: 'tasks-100', emoji: '🏗️', name: 'Macchina da guerra', desc: 'Completa 100 cose da fare', reward: 'diamond', progress: (s) => [doneCount(s), 100] },
+  { id: 'tasks-500', emoji: '🗻', name: 'Montagna scalata', desc: 'Completa 500 cose da fare', reward: 'diamond', progress: (s) => [doneCount(s), 500] },
+  { id: 'epic-1', emoji: '🐲', name: 'Impresa epica', desc: 'Completa una cosa da fare epica', reward: 'gold', progress: (s) => [s.tasks.filter((t) => t.difficulty === 'epic').reduce((n, t) => n + t.doneDates.length, 0), 1] },
+  { id: 'water-1', emoji: '💧', name: 'Idratato', desc: 'Raggiungi l’obiettivo d’acqua', reward: 'bronze', progress: (s) => [waterGoalDays(s), 1] },
+  { id: 'water-7', emoji: '🌊', name: 'Fonte', desc: 'Obiettivo d’acqua per 7 giorni', reward: 'silver', progress: (s) => [waterGoalDays(s), 7] },
+  { id: 'water-30', emoji: '🐳', name: 'Oceano', desc: 'Obiettivo d’acqua per 30 giorni', reward: 'gold', progress: (s) => [waterGoalDays(s), 30] },
+  { id: 'mood-7', emoji: '🙂', name: 'Diario del cuore', desc: 'Segna l’umore 7 volte', reward: 'silver', progress: (s) => [Object.values(s.days).filter((d) => d.mood).length, 7] },
+  { id: 'mood-30', emoji: '💖', name: 'Conosci te stesso', desc: 'Segna l’umore 30 volte', reward: 'gold', progress: (s) => [Object.values(s.days).filter((d) => d.mood).length, 30] },
+  { id: 'money-1', emoji: '🐷', name: 'Primo gettone', desc: 'Segna un’entrata o un’uscita', reward: 'bronze', progress: (s) => [s.money.length, 1] },
+  { id: 'money-50', emoji: '📒', name: 'Contabile', desc: 'Segna 50 movimenti', reward: 'gold', progress: (s) => [s.money.length, 50] },
+  { id: 'focus-60', emoji: '🌱', name: 'Concentrato', desc: '60 minuti di focus in totale', reward: 'silver', progress: (s) => [Object.values(s.days).reduce((n, d) => n + (d.focusMin ?? 0), 0), 60] },
+  { id: 'focus-600', emoji: '🌳', name: 'Foresta di focus', desc: '10 ore di focus in totale', reward: 'diamond', progress: (s) => [Object.values(s.days).reduce((n, d) => n + (d.focusMin ?? 0), 0), 600] },
+  { id: 'breath-10', emoji: '🌬️', name: 'Respiro lungo', desc: '10 minuti di respirazione', reward: 'silver', progress: (s) => [Object.values(s.days).reduce((n, d) => n + (d.breathMin ?? 0), 0), 10] },
+  { id: 'open-10', emoji: '🎰', name: 'Collezionista', desc: 'Apri 10 capsule', reward: 'silver', progress: (s) => [s.core.opened, 10] },
+  { id: 'open-100', emoji: '🎁', name: 'Mani d’oro', desc: 'Apri 100 capsule', reward: 'diamond', progress: (s) => [s.core.opened, 100] },
+  { id: 'items-50', emoji: '🗃️', name: 'Mezzo museo', desc: 'Trova 50 pezzi diversi', reward: 'gold', progress: (s) => [collectionProgress(s.core).have, 50] },
+  { id: 'items-all', emoji: '🏛️', name: 'Museo completo', desc: 'Trova tutti i 240 pezzi', reward: 'diamond', progress: (s) => [collectionProgress(s.core).have, ITEMS.length] },
+  { id: 'shiny-1', emoji: '✨', name: 'Luccichio', desc: 'Trova un pezzo brillante', reward: 'gold', progress: (s) => [collectionProgress(s.core).shiny, 1] },
+  { id: 'set-1', emoji: '📚', name: 'Serie completa', desc: 'Completa una serie', reward: 'diamond', progress: (s) => [SETS.filter((x) => setProgress(s.core, x.id).complete).length, 1] },
+  { id: 'level-10', emoji: '🚀', name: 'Livello 10', desc: 'Arriva al livello 10', reward: 'diamond', progress: (s) => [levelOf(s.core.xp).level, 10] },
+];
