@@ -7,11 +7,13 @@ import { setProgress } from '../lib/rewards';
 import { fmtMoney, parseAmount } from '../lib/money';
 import { askNotifications, waterICS } from '../lib/reminders';
 import { saveFile } from '../lib/download';
-import { joinState, splitState } from '../lib/storage';
-import { emptyState, type State } from '../lib/types';
+import { exportBackup, readBackup } from '../lib/transfer';
+import { emptyState } from '../lib/types';
+import { Snapshots } from '../components/Recover';
 import { confirmDialog, Seg, Switch } from '../components/Sheet';
 import { IconBack } from '../components/Icons';
 import { isArtifact } from '../lib/platform';
+import { fmtDay } from '../lib/dates';
 import { GoalsSheet } from '../components/Goals';
 
 export default function Settings({ onClose }: { onClose: () => void }) {
@@ -24,21 +26,12 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const [goalsOpen, setGoalsOpen] = useState(false);
 
-  const exportBackup = async () => {
-    const data = JSON.stringify({ app: 'spunta', version: 1, exportedAt: new Date().toISOString(), state: getState() }, null, 1);
-    const ok = await saveFile(`spunta-backup-${new Date().toISOString().slice(0, 10)}.json`, data, 'application/json');
-    toast(ok ? 'Backup salvato' : 'Non è stato possibile salvare il file', ok ? '💾' : '⚠️');
-  };
   const importBackup = async (f: File) => {
-    try {
-      const raw = JSON.parse(await f.text());
-      if (raw?.app !== 'spunta' || !raw.state?.core) throw new Error();
-      if (!(await confirmDialog('Sostituire tutti i dati attuali con quelli del backup?', 'Ripristina', true))) return;
-      await replaceState(joinState(JSON.parse(JSON.stringify(splitState(raw.state as State)))));
-      toast('Backup ripristinato', '✅');
-    } catch {
-      toast('File di backup non valido', '⚠️');
-    }
+    const next = await readBackup(f);
+    if (!next) return toast('File di backup non valido', '⚠️');
+    if (!(await confirmDialog('Sostituire tutti i dati attuali con quelli del backup?', 'Ripristina', true))) return;
+    await replaceState(next);
+    toast('Backup ripristinato', '✅');
   };
 
   return (
@@ -151,6 +144,8 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             <button className="btn" onClick={() => file.current?.click()}>📂 Ripristina</button>
             <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importBackup(f); e.target.value = ''; }} />
           </div>
+          {s.core.lastExport && <p className="tiny muted">Ultimo backup esportato: {fmtDay(s.core.lastExport)}</p>}
+          <Snapshots />
           <button className="btn danger" onClick={async () => {
             if (await confirmDialog('Cancellare tutto? Cose da fare, soldi, acqua e collezione andranno persi.', 'Cancella tutto', true)) {
               await replaceState(emptyState());

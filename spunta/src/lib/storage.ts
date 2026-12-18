@@ -5,6 +5,7 @@
 // - memoria, se nient'altro è disponibile.
 import { openDB, type IDBPDatabase } from 'idb';
 import { isArtifact, useCapability } from './platform';
+import { keepSnapshot } from './backup';
 import { defaultGoals, emptyState, GOALS_V, MIN_GOALS_ON, type Core, type DayRec, type Goal, type State, type Tx } from './types';
 
 type Docs = Record<string, unknown>;
@@ -106,6 +107,7 @@ async function deviceBackend(): Promise<Backend | null> {
   if (!idb && !ls) return null;
   let docs: Docs = {};
   let fromIdb: { savedAt: number; docs: Docs } | null = null;
+  let idbUnread = !idb;
   if (idb) {
     try {
       const keys = (await withTimeout(idb.getAllKeys('docs'), 4000)) as string[];
@@ -117,6 +119,7 @@ async function deviceBackend(): Promise<Backend | null> {
       if (d.core) fromIdb = { savedAt, docs: d };
     } catch {
       idb = null;
+      idbUnread = true;
     }
   }
   let fromLs: { savedAt: number; docs: Docs } | null = null;
@@ -130,6 +133,7 @@ async function deviceBackend(): Promise<Backend | null> {
   }
   const chosen = [fromIdb, fromLs].filter(Boolean).sort((a, b) => b!.savedAt - a!.savedAt)[0];
   docs = chosen ? { ...chosen.docs } : {};
+  const hadCore = !!docs.core;
   navigator.storage?.persist?.().catch(() => {});
 
   const save = async (changes: Record<string, unknown | null>) => {
@@ -147,6 +151,21 @@ async function deviceBackend(): Promise<Backend | null> {
     }
     if (!idb) idb = await openIDB();
     if (!idb) return;
+    // L'archivio non si era letto all'avvio e l'app è partita vuota: prima di scriverci sopra,
+    // mette da parte in una copia di sicurezza quello che c'era dentro.
+    if (idbUnread && !hadCore) {
+      idbUnread = false;
+      try {
+        const keys = (await withTimeout(idb.getAllKeys('docs'), 4000)) as string[];
+        const old: Docs = {};
+        for (const k of keys) old[k] = await idb.get('docs', k);
+        delete old.__savedAt;
+        if (old.core) await keepSnapshot(joinState(old));
+      } catch {
+        /* */
+      }
+    }
+    idbUnread = false;
     try {
       const tx = idb.transaction('docs', 'readwrite');
       for (const [k, v] of Object.entries(changes)) {

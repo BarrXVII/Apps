@@ -4,6 +4,7 @@ import { CAPSULES, levelOf, ODDS, openCapsule, rollRarity } from './rewards';
 import { applyRecurring, parseAmount, report } from './money';
 import { streakOf, tasksForDay } from './tasks';
 import { joinState, splitState } from './storage';
+import { betterThan, mergeSnapshots, summarize, weigh, type Snapshot } from './backup';
 import { emptyState, type Task } from './types';
 import { __setState, getState, openOne, toggleTask, saveTask, addWater, addGoal, setGoal } from './store';
 
@@ -197,5 +198,44 @@ describe('aggiornamento', () => {
   });
   it('una nuova installazione parte con 4 obiettivi', () => {
     expect(emptyState().core.goals.filter((g) => g.on).length).toBe(4);
+  });
+});
+
+describe('copie di sicurezza', () => {
+  const rich = () => {
+    const s = emptyState();
+    s.core.onboarded = true;
+    s.core.name = 'Giulia';
+    for (let i = 0; i < 10; i++) s.tasks.push(task({ id: `t${i}`, doneDates: ['2026-12-01', '2026-12-02'] }));
+    for (let i = 1; i <= 9; i++) s.days[`2026-12-0${i}`] = { water: 500 };
+    return s;
+  };
+  const snap = (s: ReturnType<typeof emptyState>, day: string, savedAt: number): Snapshot => ({ day, savedAt, weight: weigh(s), summary: summarize(s), state: s });
+
+  it('uno stato vuoto o non iniziato non pesa niente', () => {
+    expect(weigh(emptyState())).toBe(0);
+    expect(weigh(rich())).toBeGreaterThan(30);
+  });
+  it('una partenza vuota non cancella mai la copia più ricca', () => {
+    let list: Snapshot[] = [snap(rich(), '2026-12-10', 1)].map((x) => ({ ...x, best: true }));
+    list = mergeSnapshots(list, snap(rich(), '2026-12-10', 1));
+    const fresh = emptyState();
+    fresh.core.onboarded = true;
+    fresh.tasks.push(task({ id: 'n' }));
+    // Tanti giorni di uso "da capo": le copie giornaliere ruotano, la più ricca resta.
+    for (let d = 11; d < 20; d++) list = mergeSnapshots(list, snap(fresh, `2026-12-${d}`, d));
+    const best = list.find((x) => x.best)!;
+    expect(best.summary.name).toBe('Giulia');
+    expect(list.filter((x) => !x.best).length).toBe(3);
+    expect(betterThan(list, fresh)?.summary.name).toBe('Giulia');
+    expect(betterThan(list, rich())).toBeNull();
+  });
+  it('nello stesso giorno una copia quasi vuota non sostituisce quella piena', () => {
+    const fresh = emptyState();
+    fresh.core.onboarded = true;
+    fresh.tasks.push(task({ id: 'n' }));
+    let list = mergeSnapshots([], snap(rich(), '2026-12-10', 1));
+    list = mergeSnapshots(list, snap(fresh, '2026-12-10', 2));
+    expect(list.every((x) => x.summary.name === 'Giulia')).toBe(true);
   });
 });

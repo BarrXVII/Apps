@@ -21,6 +21,7 @@ npm run build    # build di produzione in dist/
 - **Font**: Unbounded per titoli e numeri, Outfit per il testo, inclusi nell'app.
 - **Temi**: 8 temi liberi, 11 da sbloccare con le serie, più il tema "su misura" con due colori a scelta; modalità chiara, scura o automatica; animazioni, suoni e vibrazione disattivabili.
 - **Dati**: backup JSON, ripristino e cancellazione totale.
+- **Protezione dei dati**: copie di sicurezza automatiche (una al giorno per gli ultimi 3 giorni, più la più completa di sempre) in un archivio separato. Una partenza vuota non può sovrascriverle. Se l'app si apre vuota propone "Recupera i miei dati" e permette di ripristinare un file di backup già dalla schermata di benvenuto; se si ricomincia da capo, in "Oggi" compare l'avviso che c'è una copia più completa. Nel Profilo c'è l'elenco delle copie. Prima di sovrascrivere l'archivio principale, se all'avvio non si era letto, ne salva il contenuto. Consigli in "Oggi": installare l'app sulla Home (spiegando che su iPhone Safari e l'icona hanno dati separati) e fare un backup ogni due settimane.
 
 ## Struttura
 - `src/lib/`: logica senza interfaccia (`store.ts` per stato e azioni, `storage.ts` per l'archivio, `rewards.ts` per capsule, livelli e trofei, `catalog.ts` per i collezionabili, `money.ts` per i resoconti, `tasks.ts` per le ricorrenze, `themes.ts` per le palette).

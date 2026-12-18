@@ -4,12 +4,16 @@ import { THEMES } from '../lib/themes';
 import { confetti, play } from '../lib/feel';
 import { ITEMS } from '../lib/catalog';
 import { GAMES } from './Games';
+import { OnboardingRecover, useSnapshots } from '../components/Recover';
+import { betterThan } from '../lib/backup';
 
 export default function Onboarding() {
   const s = useStore();
   const [name, setName] = useState('');
   const [goal, setGoal] = useState(2000);
   const free = THEMES.filter((t) => !t.lockedBy);
+  const [list] = useSnapshots();
+  const best = list ? betterThan(list, s) : null;
   return (
     <div className="onb">
       <div className="logo">✓</div>
@@ -17,6 +21,7 @@ export default function Onboarding() {
         <h1>Ciao! Questa è Spunta.</h1>
         <p className="muted">Le cose di tutti i giorni, trasformate in un gioco. Ogni cosa fatta ti regala una capsula con un collezionabile.</p>
       </div>
+      {best && <OnboardingRecover best={best} />}
       <div className="feature-list">
         <div><span>✅</span>Cose da fare</div>
         <div><span>🎯</span>Acqua, passi e obiettivi</div>
@@ -40,6 +45,7 @@ export default function Onboarding() {
       </label>
       <button className="btn primary block" onClick={() => { finishOnboarding(name, { waterGoal: goal }); play('success'); confetti({ count: 120 }); }}>Iniziamo 🎉</button>
       <p className="tiny muted" style={{ textAlign: 'center' }}>Ti regaliamo una capsula di bronzo per cominciare. I dati restano sul tuo dispositivo.</p>
+      {list && !best && <OnboardingRecover best={null} />}
     </div>
   );
 }
