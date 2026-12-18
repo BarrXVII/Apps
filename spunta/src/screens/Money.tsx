@@ -9,6 +9,8 @@ import { IconBack, IconNext, IconPlus } from '../components/Icons';
 import { play } from '../lib/feel';
 import type { Nav } from '../App';
 import { LimitsCard } from '../components/Limits';
+import { SubsCard } from '../components/Subs';
+import { TogetherCard } from '../components/Together';
 
 function Delta({ now, prev, lowerIsBetter }: { now: number; prev: number; lowerIsBetter?: boolean }) {
   if (!prev) return null;
@@ -74,6 +76,8 @@ export default function Money({ nav }: { nav: Nav }) {
         <IconNext />
       </button>
       <LimitsCard />
+      <TogetherCard />
+      <SubsCard />
 
       <div className="card col">
         <div className="row between">

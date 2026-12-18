@@ -4,9 +4,12 @@ import { FACT_CATS, FACTS } from './facts';
 import type { FeedItem } from './feed';
 import { fmtMoney, LIMIT_NAME, limitStatus, pctWith } from './money';
 import { isDoneOn, tasksForDay } from './tasks';
+import { isDone, isPlanned, nextMilestone, streakOf } from './habits';
+import { inDaysLabel, subsDue } from './subs';
+import { balanceOf, partnerName } from './couple';
 import type { State } from './types';
 
-export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings';
+export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings' | 'habit' | 'sub' | 'together';
 
 export interface PippoMsg {
   id: string;
@@ -14,7 +17,7 @@ export interface PippoMsg {
   label: string;
   text: string;
   /** Pulsante per andare dove serve. */
-  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; game?: 'water' | 'steps' | 'fruit' | 'balloon' | 'piggy'; arg?: string };
+  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; view?: string; game?: 'water' | 'steps' | 'fruit' | 'balloon' | 'piggy'; arg?: string };
   link?: string;
   mood: 'happy' | 'worried' | 'curious';
 }
@@ -110,6 +113,39 @@ export function compose(s: State, feed: FeedItem[], seen: Set<string>, last?: Pi
         const game = g.id === 'steps' ? 'steps' : g.id === 'fruit' ? 'fruit' : 'balloon';
         return { id: `goal-${g.id}-${t}`, kind: 'goal', label: `${g.emoji} ${g.name}`, text: `Come va con ${g.name.toLowerCase()}? Sei a ${v.toLocaleString('it-IT')} su ${g.target.toLocaleString('it-IT')} ${g.unit}.`, action: { label: 'Segna', game, arg: g.id }, mood: 'curious' };
       });
+  }
+
+  if (!only) {
+    // Abitudini ancora da spuntare (dal pomeriggio), con la serie in gioco.
+    const open = s.habits.filter((h) => !h.archived && isPlanned(h, t) && !isDone(h, t));
+    if (open.length && hour >= 14)
+      add('habit', hour >= 19 ? 4 : 2, () => {
+        const h = [...open].sort((a, b) => streakOf(b, t).count - streakOf(a, t).count)[0];
+        const n = streakOf(h, t).count;
+        const nx = nextMilestone(n);
+        const text = n >= 2
+          ? `${h.emoji} ${quote(h.name)}: sei a ${n} giorni di fila! Non spezzare la serie proprio oggi${nx && nx.days - n <= 3 ? `: mancano solo ${nx.days - n} giorni al prossimo premio` : ''}. 🔥`
+          : `Oggi c’è ancora ${h.emoji} ${quote(h.name)}. Inizia una bella serie: a 3 giorni di fila c’è una capsula!`;
+        return { id: `habit-${h.id}-${t}`, kind: 'habit', label: '🔥 Abitudini', text, action: { label: 'Vai alle abitudini', tab: 'tasks', view: 'habits' }, mood: n >= 2 ? 'worried' : 'curious' };
+      });
+    // Abbonamenti in scadenza.
+    const due = subsDue(s, t);
+    if (due.length)
+      add('sub', 3, () => {
+        const { sub, inDays } = due[0];
+        return { id: `sub-${sub.id}-${sub.next}`, kind: 'sub', label: '📺 Abbonamenti', text: `${sub.emoji} ${sub.name} si rinnova ${inDaysLabel(inDays)}: ${fmtMoney(sub.amount)}. Lo usi ancora? Se no, è il momento di disdirlo!`, action: { label: 'Vai ai soldi', tab: 'money' }, mood: 'curious' };
+      });
+    // Conti in sospeso con l'altra persona.
+    const b = balanceOf(s.couple);
+    if (Math.abs(b) >= 500)
+      add('together', 1, () => ({
+        id: `together-${t}-${b}`,
+        kind: 'together',
+        label: '👫 Insieme',
+        text: b > 0 ? `${partnerName(s.couple)} ti deve ancora ${fmtMoney(b)}. Lo dico piano piano… 🤫` : `Devi ancora ${fmtMoney(-b)} a ${partnerName(s.couple)}. Pareggiamo i conti?`,
+        action: { label: 'Vai ai soldi', tab: 'money' },
+        mood: 'curious',
+      }));
   }
 
   const total = opts.reduce((n, o) => n + o.w, 0);

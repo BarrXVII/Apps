@@ -8,19 +8,22 @@ import { TaskRow } from '../components/TaskRow';
 import { confirmDialog, Seg, Sheet } from '../components/Sheet';
 import { IconBack, IconNext, IconPlus } from '../components/Icons';
 import type { Nav } from '../App';
+import { HabitsView } from '../components/Habits';
 
-type View = 'day' | 'all' | 'done';
+type View = 'day' | 'all' | 'done' | 'habits';
 
-export default function Tasks({ nav }: { nav: Nav }) {
+export default function Tasks({ nav, initialView }: { nav: Nav; initialView?: string }) {
   const s = useStore();
-  const [view, setView] = useState<View>('day');
+  const [view, setView] = useState<View>((initialView as View) ?? 'day');
   const [day, setDay] = useState<ISODate>(today());
   const [cat, setCat] = useState<string>('');
   const t = today();
 
   const byCat = (x: Task) => !cat || x.category === cat;
   let content;
-  if (view === 'day') {
+  if (view === 'habits') {
+    content = <HabitsView />;
+  } else if (view === 'day') {
     const list = tasksForDay(s.tasks, day).filter(byCat).sort((a, b) => Number(isDoneOn(a, day)) - Number(isDoneOn(b, day)));
     const done = list.filter((x) => isDoneOn(x, day)).length;
     content = (
@@ -83,13 +86,13 @@ export default function Tasks({ nav }: { nav: Nav }) {
         <h1>Cose da fare</h1>
         <button className="btn primary sm" onClick={() => nav.newTask()}><IconPlus /> Nuova</button>
       </div>
-      <Seg value={view} onChange={setView} options={[['day', 'Giorno'], ['all', 'Tutte'], ['done', 'Fatte']]} />
-      <div className="chips scroll">
+      <Seg value={view} onChange={setView} options={[['day', 'Giorno'], ['all', 'Tutte'], ['done', 'Fatte'], ['habits', 'Abitudini']]} />
+      {view !== 'habits' && <div className="chips scroll">
         <button className={`chip ${!cat ? 'on' : ''}`} onClick={() => setCat('')}>Tutte</button>
         {CATEGORIES.map((c) => (
           <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(cat === c.id ? '' : c.id)}>{c.emoji} {c.label}</button>
         ))}
-      </div>
+      </div>}
       {content}
       <button className="card tight row" style={{ textAlign: 'left' }} onClick={() => nav.game('bubbles')}>
         <span style={{ fontSize: '1.8rem' }}>🫧</span>

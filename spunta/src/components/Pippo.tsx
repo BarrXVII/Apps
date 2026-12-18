@@ -5,6 +5,8 @@ import { loadFeed } from '../lib/feed';
 import { compose, HELLO, type PippoKind, type PippoMsg } from '../lib/pippo';
 import { play } from '../lib/feel';
 import type { Nav } from '../App';
+import type { WearSlot } from '../lib/types';
+import { WEAR_SVG } from './PippoWear';
 
 const LAST = 'spunta-pippo-last';
 const SEEN = 'spunta-pippo-seen';
@@ -27,7 +29,12 @@ const ls = {
   },
 };
 
-export function PippoBird({ mood = 'curious', talking = false, size = 64 }: { mood?: PippoMsg['mood']; talking?: boolean; size?: number }) {
+export function PippoBird({ mood = 'curious', talking = false, size = 64, wear }: { mood?: PippoMsg['mood']; talking?: boolean; size?: number; wear?: Partial<Record<WearSlot, string>> }) {
+  const W = (slot: WearSlot) => {
+    const id = wear?.[slot];
+    const f = id ? WEAR_SVG[id] : undefined;
+    return f ? f() : null;
+  };
   return (
     <svg className={`pippo-bird ${talking ? 'talk' : ''} m-${mood}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
       <defs>
@@ -76,7 +83,10 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64 }: { mo
           </g>
           <path className="pp-beak-low" d="M84 53 C87 54 88 56 87 58 C84 58 82 56 82 54 Z" fill="#9c8a80" />
           <path d="M84 45 C92 46 93 53 88 57 C87 53 85 52 82 52 C82 49 83 47 84 45 Z" fill="#cdbcb0" />
+          {W('eyes')}
+          {W('head')}
         </g>
+        {W('neck')}
       </g>
     </svg>
   );
@@ -154,7 +164,7 @@ export default function Pippo({ nav }: { nav: Nav }) {
               <button className="btn primary sm" onClick={() => {
                 const a = msg.action!;
                 close();
-                if (a.tab) nav.tab(a.tab);
+                if (a.tab) nav.tab(a.tab, a.view);
                 if (a.game) nav.game(a.game, a.arg);
               }}>{msg.action.label}</button>
             )}
@@ -164,7 +174,7 @@ export default function Pippo({ nav }: { nav: Nav }) {
         </div>
       )}
       <button className={`pippo ${talking ? 'talking' : ''}`} aria-label={msg ? 'Pippo: chiudi il fumetto' : 'Pippo: dimmi qualcosa'} onClick={() => (msg ? close() : speak())}>
-        <PippoBird mood={msg?.mood} talking={talking} />
+        <PippoBird mood={msg?.mood} talking={talking} wear={s.core.wear.on} />
       </button>
     </>
   );

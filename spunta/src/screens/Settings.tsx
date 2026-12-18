@@ -17,6 +17,7 @@ import { fmtDay } from '../lib/dates';
 import { GoalsSheet } from '../components/Goals';
 import { LimitsSheet } from '../components/Limits';
 import { PippoBird } from '../components/Pippo';
+import { WardrobeSheet } from '../components/Wardrobe';
 
 export default function Settings({ onClose }: { onClose: () => void }) {
   const s = useStore();
@@ -24,6 +25,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const unlocked = unlockedThemes(s.core);
   const lv = levelOf(s.core.xp);
   const titles = SETS.filter((x) => setProgress(s.core, x.id).complete).map((x) => x.reward.title);
+  const [wardrobe, setWardrobe] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [goalsOpen, setGoalsOpen] = useState(false);
@@ -137,7 +139,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
 
         <div className="card col">
           <div className="row" style={{ gap: 12 }}>
-            <PippoBird size={56} />
+            <PippoBird size={56} wear={s.core.wear.on} />
             <div className="grow col" style={{ gap: 2 }}>
               <h3>Pippo</h3>
               <span className="small muted">La calopsite di Spunta: curiosità, attualità e promemoria.</span>
@@ -156,7 +158,9 @@ export default function Settings({ onClose }: { onClose: () => void }) {
               <p className="tiny muted">Pippo parla mentre l'app è aperta. Toccalo quando vuoi per sentire qualcosa di nuovo.</p>
             </>
           )}
+          <button className="btn block" onClick={() => setWardrobe(true)}>👒 Guardaroba di Pippo</button>
         </div>
+        {wardrobe && <WardrobeSheet onClose={() => setWardrobe(false)} />}
 
         <div className="card col">
           <h3>🔒 I tuoi dati</h3>

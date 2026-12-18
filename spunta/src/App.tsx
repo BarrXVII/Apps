@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { checkLimitRewards, getState, initStore, useStore } from './lib/store';
+import { checkLimitRewards, dailyChecks, getState, initStore, useStore } from './lib/store';
 import { applyTheme } from './lib/themes';
 import { claudeHost } from './lib/platform';
 import { notifyWater, waterDue } from './lib/reminders';
@@ -20,7 +20,8 @@ import { IconCollection, IconGames, IconMoney, IconTasks, IconToday } from './co
 
 export type Tab = 'today' | 'tasks' | 'games' | 'money' | 'collection';
 export interface Nav {
-  tab: (t: Tab) => void;
+  /** Apre una sezione; per "Da fare" anche la vista (es. abitudini). */
+  tab: (t: Tab, view?: string) => void;
   game: (g: GameId, arg?: string) => void;
   settings: () => void;
   newTask: () => void;
@@ -43,6 +44,7 @@ function Main({ initial }: { initial: UiState }) {
   const [tab, setTab] = useState<Tab>(initial.tab ?? 'today');
   const [game, setGame] = useState<{ id: GameId; arg?: string } | null>(null);
   const [settings, setSettings] = useState(false);
+  const [view, setView] = useState<string | undefined>(undefined);
   const [taskSheet, setTaskSheet] = useState<string | null | undefined>(undefined); // undefined = chiuso, null = nuova
   const [systemDark, setSystemDark] = useState(() => matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
 
@@ -61,7 +63,10 @@ function Main({ initial }: { initial: UiState }) {
   // Premi per i periodi chiusi dentro i limiti di spesa (all'apertura e al cambio di giorno).
   useEffect(() => {
     const t0 = setTimeout(() => checkLimitRewards(), 1500);
-    const i = setInterval(() => checkLimitRewards(), 10 * 60_000);
+    const i = setInterval(() => {
+      checkLimitRewards();
+      dailyChecks();
+    }, 10 * 60_000);
     return () => {
       clearTimeout(t0);
       clearInterval(i);
@@ -84,7 +89,7 @@ function Main({ initial }: { initial: UiState }) {
 
   const nav: Nav = useMemo(
     () => ({
-      tab: (t) => { setGame(null); setTab(t); scrollTo({ top: 0 }); },
+      tab: (t, v) => { setGame(null); setView(v); setTab(t); scrollTo({ top: 0 }); },
       game: (id, arg) => setGame({ id, arg }),
       settings: () => setSettings(true),
       newTask: () => setTaskSheet(null),
@@ -111,7 +116,7 @@ function Main({ initial }: { initial: UiState }) {
       <div className="bg-blobs"><i /><i /><i /></div>
       <main className="app" key={tab}>
         {tab === 'today' && <Today nav={nav} />}
-        {tab === 'tasks' && <Tasks nav={nav} />}
+        {tab === 'tasks' && <Tasks nav={nav} initialView={view} />}
         {tab === 'games' && <Games nav={nav} />}
         {tab === 'money' && <Money nav={nav} />}
         {tab === 'collection' && <Collection nav={nav} />}

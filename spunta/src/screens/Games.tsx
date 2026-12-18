@@ -18,8 +18,10 @@ const Steps = lazy(() => import('../games/Steps'));
 const Fruit = lazy(() => import('../games/Fruit'));
 const Balloon = lazy(() => import('../games/Balloon'));
 const Dice = lazy(() => import('../games/Dice'));
+const Duo = lazy(() => import('../games/Duo'));
 
-export type GameId = 'capsules' | 'bubbles' | 'water' | 'piggy' | 'mood' | 'focus' | 'breathe' | 'sleep' | 'steps' | 'fruit' | 'balloon' | 'dice';
+export type GameId = 'capsules' | 'bubbles' | 'water' | 'piggy' | 'mood' | 'focus' | 'breathe' | 'sleep' | 'steps' | 'fruit' | 'balloon' | 'dice' | 'reflex' | 'tris' | 'memory' | 'wheel';
+export const DUO_GAMES: GameId[] = ['wheel', 'reflex', 'tris', 'memory'];
 
 export const GAMES: { id: GameId; emoji: string; name: string; desc: string; logs: string; colors: [string, string] }[] = [
   { id: 'capsules', emoji: '🎰', name: 'Macchina delle capsule', desc: 'Gira la manovella e scopri i collezionabili', logs: 'Collezione', colors: ['#ff6fb1', '#7c5cff'] },
@@ -34,6 +36,10 @@ export const GAMES: { id: GameId; emoji: string; name: string; desc: string; log
   { id: 'focus', emoji: '🌱', name: 'Piantina del focus', desc: 'Concentrati e falla crescere', logs: 'Focus', colors: ['#51cf66', '#2b8a3e'] },
   { id: 'breathe', emoji: '🌬️', name: 'Respira', desc: 'Un minuto di calma guidata', logs: 'Pausa', colors: ['#63e6be', '#1098ad'] },
   { id: 'sleep', emoji: '🌙', name: 'Luna del sonno', desc: 'Quanto hai dormito?', logs: 'Sonno', colors: ['#7048e8', '#1b1446'] },
+  { id: 'wheel', emoji: '🎡', name: 'Chi tocca?', desc: 'La ruota sceglie chi paga o chi lava i piatti', logs: 'Spese divise e lista', colors: ['#ff6fb1', '#f59f00'] },
+  { id: 'reflex', emoji: '⚡', name: 'Duello dei riflessi', desc: 'Telefono in mezzo: tocca appena diventa verde', logs: 'Spese divise e lista', colors: ['#40c057', '#0b7285'] },
+  { id: 'tris', emoji: '❌', name: 'Tris', desc: 'Tre in fila, a turno sullo stesso telefono', logs: 'Spese divise e lista', colors: ['#748ffc', '#5f3dc4'] },
+  { id: 'memory', emoji: '🃏', name: 'Memory in due', desc: 'Trova le coppie di collezionabili a turno', logs: 'Spese divise e lista', colors: ['#ffa94d', '#d6336c'] },
 ];
 
 export default function Games({ nav }: { nav: Nav }) {
@@ -55,7 +61,7 @@ export default function Games({ nav }: { nav: Nav }) {
         <p className="muted">{GAMES.length} giochi: ognuno segna qualcosa nell’app e ti fa guadagnare punti.</p>
       </div>
       <div className="game-grid">
-        {GAMES.map((g, i) => (
+        {GAMES.filter((g) => !DUO_GAMES.includes(g.id)).map((g, i) => (
           <button key={g.id} className={`game-tile ${i === 0 ? 'wide' : ''}`} style={{ background: `linear-gradient(145deg, ${g.colors[0]}, ${g.colors[1]})` }} onClick={() => nav.game(g.id)}>
             {badge[g.id] && <span className="tag">{badge[g.id]}</span>}
             <span className="ge">{g.emoji}</span>
@@ -67,13 +73,26 @@ export default function Games({ nav }: { nav: Nav }) {
           </button>
         ))}
       </div>
+      <div className="section-title"><h2>In due 👫</h2></div>
+      <p className="muted small" style={{ marginTop: -8 }}>Sullo stesso telefono. Chi perde paga o fa una faccenda: finisce da solo in «Insieme».</p>
+      <div className="game-grid">
+        {GAMES.filter((g) => DUO_GAMES.includes(g.id)).map((g) => (
+          <button key={g.id} className="game-tile" style={{ background: `linear-gradient(145deg, ${g.colors[0]}, ${g.colors[1]})` }} onClick={() => nav.game(g.id)}>
+            <span className="ge">{g.emoji}</span>
+            <div>
+              <h3>{g.name}</h3>
+              <p>{g.desc}</p>
+            </div>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
 
 export function GameScreen({ id, arg, onClose, nav }: { id: GameId; arg?: string; onClose: () => void; nav: Nav }) {
   const g = GAMES.find((x) => x.id === id)!;
-  const C = { water: Water, piggy: Piggy, mood: Mood, breathe: Breathe, focus: Focus, capsules: Capsules, sleep: Sleep, steps: Steps, fruit: Fruit, dice: Dice, bubbles: null, balloon: null }[id];
+  const C = { water: Water, piggy: Piggy, mood: Mood, breathe: Breathe, focus: Focus, capsules: Capsules, sleep: Sleep, steps: Steps, fruit: Fruit, dice: Dice, bubbles: null, balloon: null, reflex: null, tris: null, memory: null, wheel: null }[id];
   return (
     <div className="game-screen" role="dialog" aria-modal="true" aria-label={g.name}>
       <div className="row">
@@ -81,7 +100,7 @@ export function GameScreen({ id, arg, onClose, nav }: { id: GameId; arg?: string
         <h2 className="grow">{g.emoji} {g.name}</h2>
       </div>
       <Suspense fallback={<div className="stage">⏳</div>}>
-        {id === 'bubbles' ? <Bubbles onNewTask={() => nav.newTask()} /> : id === 'balloon' ? <Balloon goalId={arg} /> : C ? <C /> : null}
+        {DUO_GAMES.includes(id) ? <Duo kind={id as 'reflex'} /> : id === 'bubbles' ? <Bubbles onNewTask={() => nav.newTask()} /> : id === 'balloon' ? <Balloon goalId={arg} /> : C ? <C /> : null}
       </Suspense>
     </div>
   );

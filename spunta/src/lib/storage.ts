@@ -6,7 +6,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { isArtifact, useCapability } from './platform';
 import { keepSnapshot } from './backup';
-import { defaultGoals, emptyState, GOALS_V, MAIN_GOALS, MIN_GOALS_ON, type Core, type DayRec, type Goal, type Settings, type State, type Tx } from './types';
+import { defaultGoals, emptyCouple, emptyState, GOALS_V, MAIN_GOALS, MIN_GOALS_ON, type Core, type DayRec, type Goal, type Settings, type State, type Tx } from './types';
 
 type Docs = Record<string, unknown>;
 
@@ -17,7 +17,7 @@ export interface Backend {
 }
 
 export function splitState(s: State): Docs {
-  const docs: Docs = { core: s.core, tasks: s.tasks, recurring: s.recurring };
+  const docs: Docs = { core: s.core, tasks: s.tasks, recurring: s.recurring, habits: s.habits, subs: s.subs, couple: s.couple };
   for (const [d, rec] of Object.entries(s.days)) {
     const k = `days-${d.slice(0, 4)}`;
     ((docs[k] ??= {}) as Record<string, DayRec>)[d] = rec;
@@ -75,11 +75,15 @@ export function joinState(docs: Docs): State {
       savings: { ...base.core.savings, ...(core.savings ?? {}), log: Array.isArray(core.savings?.log) ? core.savings!.log : [] },
       goals: mergeGoals(core.goals, core.goalsV),
       goalsV: GOALS_V,
+      wear: { owned: core.wear?.owned ?? [], on: { ...(core.wear?.on ?? {}) } },
     },
     tasks: Array.isArray(docs.tasks) ? (docs.tasks as State['tasks']) : [],
     recurring: Array.isArray(docs.recurring) ? (docs.recurring as State['recurring']) : [],
     days: {},
     money: [],
+    habits: Array.isArray(docs.habits) ? (docs.habits as State['habits']) : [],
+    subs: Array.isArray(docs.subs) ? (docs.subs as State['subs']) : [],
+    couple: docs.couple && typeof docs.couple === 'object' ? { ...emptyCouple(), ...(docs.couple as State['couple']) } : base.couple,
   };
   for (const [k, v] of Object.entries(docs)) {
     if (k.startsWith('days-') && v && typeof v === 'object') Object.assign(s.days, v);

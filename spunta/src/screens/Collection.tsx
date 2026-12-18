@@ -1,3 +1,6 @@
+import { PippoBird } from '../components/Pippo';
+import { WardrobeSheet } from '../components/Wardrobe';
+import { hasWear, WEAR } from '../lib/wear';
 import { useState } from 'react';
 import { ITEMS, RARITY_LABEL, SETS, type Item } from '../lib/catalog';
 import { CAPSULE_INFO, CAPSULES, collectionProgress, CRAFT_COST, setProgress, TROPHIES } from '../lib/rewards';
@@ -11,6 +14,7 @@ import type { Nav } from '../App';
 export default function Collection({ nav }: { nav: Nav }) {
   const s = useStore();
   const [view, setView] = useState<'sets' | 'trophies'>('sets');
+  const [wardrobe, setWardrobe] = useState(false);
   const [openSet, setOpenSet] = useState<string | null>(null);
   const p = collectionProgress(s.core);
   const caps = CAPSULES.reduce((n, c) => n + s.core.capsules[c], 0);
@@ -40,6 +44,17 @@ export default function Collection({ nav }: { nav: Nav }) {
         </span>
         <span className="btn primary sm">Apri</span>
       </button>
+
+      <button className="card row" style={{ textAlign: 'left' }} onClick={() => setWardrobe(true)}>
+        <PippoBird size={56} wear={s.core.wear.on} />
+        <span className="grow">
+          <b>Guardaroba di Pippo</b>
+          <br />
+          <span className="small muted">{WEAR.filter((w) => hasWear(s, w)).length} accessori su {WEAR.length}: cappelli, occhiali, sciarpe…</span>
+        </span>
+        <span className="btn sm">Vesti</span>
+      </button>
+      {wardrobe && <WardrobeSheet onClose={() => setWardrobe(false)} />}
 
       <Seg value={view} onChange={setView} options={[['sets', `Serie (${SETS.length})`], ['trophies', `Trofei${claimable ? ` · ${claimable} 🎁` : ''}`]]} />
 
