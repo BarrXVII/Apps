@@ -1,6 +1,6 @@
 // Spese divise e lista condivisa tra due telefoni. Senza server: ogni telefono manda all'altro
 // un "codice di aggiornamento" (per messaggio) e i due elenchi si uniscono, vince la modifica più recente.
-import type { Couple, ListItem, SplitItem } from './types';
+import type { Couple, ListItem, Room, SplitItem } from './types';
 
 export const SPLIT_EMOJIS = ['🛒', '🍕', '🍣', '☕', '🎬', '⛽', '🏠', '💡', '🎁', '✈️', '🍻', '🚕', '🛍️', '🐾', '💊', '🎟️'];
 
@@ -40,10 +40,12 @@ export interface SyncPayload {
   list: ListItem[];
   gone: Record<string, number>;
   at: number;
+  /** Solo nel codice di collegamento: il canale in tempo reale. */
+  room?: Pick<Room, 'topic' | 'key'>;
 }
 
 export function payloadOf(c: Couple, myName: string): SyncPayload {
-  return { v: 1, from: { id: c.me, name: myName }, to: { id: c.partner, name: c.partner ? c.names[c.partner] : undefined }, items: c.items, list: c.list, gone: c.gone, at: Date.now() };
+  return { v: 1, from: { id: c.me, name: myName }, to: { id: c.partner, name: c.partner ? c.names[c.partner] : undefined }, items: c.items, list: c.list, gone: c.gone, at: Date.now(), room: c.room ? { topic: c.room.topic, key: c.room.key } : undefined };
 }
 
 function unite<T extends { id: string; at: number }>(a: T[], b: T[], gone: Record<string, number>): T[] {
@@ -81,6 +83,11 @@ export function mergeInto(c: Couple, p: SyncPayload): MergeResult {
   p = { ...p, items: (p.items ?? []).map(fix), list: (p.list ?? []).map(fix) };
   c.partner = p.from.id;
   c.partnerLocal = false;
+  // Canale in tempo reale: se non ne ho uno prendo il suo; se ne abbiamo due diversi,
+  // entrambi tengono quello con il nome "più piccolo", così finiamo sullo stesso.
+  if (p.room?.topic && p.room.key && (!c.room || (c.room.topic !== p.room.topic && p.room.topic < c.room.topic))) {
+    c.room = { topic: p.room.topic, key: p.room.key };
+  }
   if (p.from.name) c.names[p.from.id] = p.from.name;
   const before = new Set([...c.items.map((x) => x.id), ...c.list.map((x) => x.id)]);
   const gone = { ...c.gone };

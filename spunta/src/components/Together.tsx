@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { fmtDay } from '../lib/dates';
 import { fmtMoney, OUT_CATS, parseAmount } from '../lib/money';
 import { balanceOf, decodeSync, encodeSync, myCost, nameOf, owedOf, partnerName, payloadOf, SHARE_OPTIONS, SPLIT_EMOJIS } from '../lib/couple';
-import { addListItem, addSplit, clearDoneList, deleteListItem, deleteSplit, getState, markSent, receiveSync, resetCouple, setAddMine, setPartnerName, settleUp, toast, toggleListItem, useStore } from '../lib/store';
+import { ensureRoom, setLive, addListItem, addSplit, clearDoneList, deleteListItem, deleteSplit, getState, markSent, receiveSync, resetCouple, setAddMine, setPartnerName, settleUp, toast, toggleListItem, useStore } from '../lib/store';
 import { confirmDialog, Seg, Sheet, Switch } from './Sheet';
 import { IconNext } from './Icons';
 import { play } from '../lib/feel';
+import { newRoom } from '../lib/live';
+import { useLiveStatus } from '../lib/liveSync';
 
 function BalanceLine() {
   const s = useStore();
@@ -155,7 +157,7 @@ function SharedList() {
   };
   return (
     <>
-      <p className="small muted">Lista della spesa e faccende in comune. Con «Sincronizza» la vede anche {partnerName(c)}.</p>
+      <p className="small muted">Lista della spesa e faccende in comune{c.partner && !c.partnerLocal ? `: la vede anche ${partnerName(c)}` : ''}.</p>
       <div className="row">
         <input className="input grow" value={text} maxLength={60} placeholder="Latte, lavatrice, regalo per…" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
         <button className="btn primary" onClick={add} disabled={!text.trim()}>+</button>
@@ -189,6 +191,7 @@ function Link() {
   const p = partnerName(c);
 
   const send = async () => {
+    ensureRoom(newRoom);
     const st = getState();
     const code = await encodeSync(payloadOf(st.couple, st.core.name || 'Io'));
     const msg = `🦜 Aggiornamento di Spunta da ${st.core.name || 'me'}.\nCopia tutto questo messaggio, apri Spunta → Soldi → Insieme → ${paired ? 'Sincronizza' : 'Collega'} e tocca «Incolla e ricevi».\n\n${code}`;
@@ -244,16 +247,20 @@ function Link() {
 
   return (
     <>
+      <LiveCard />
       <div className="card col steps-howto">
         <b>{paired ? `Collegato con ${p} ✓` : 'Collega due telefoni'}</b>
-        <ol className="small">
-          <li>Tocca <b>Manda aggiornamento</b> e invialo a {paired ? p : 'l’altra persona'} su WhatsApp o per messaggio.</li>
-          <li>Sull’altro telefono: copia il messaggio, apri Spunta → Soldi → Insieme → {paired ? 'Sincronizza' : 'Collega'} e tocca <b>Incolla e ricevi</b>.</li>
-          <li>{paired ? 'Fate lo stesso al contrario quando aggiungi qualcosa.' : 'Poi l’altra persona fa lo stesso con te: da quel momento siete collegati.'}</li>
-        </ol>
-        <span className="tiny muted">Si sincronizzano spese divise e lista. Non serve internet né un account: viaggia tutto nel messaggio. Vince sempre la modifica più recente.</span>
+        {paired && c.room && c.live ? (
+          <span className="small">Le spese divise e la lista si aggiornano da sole su tutti e due i telefoni mentre Spunta è aperta. Il messaggio qui sotto serve solo se il tempo reale non funziona o è spento.</span>
+        ) : (
+          <ol className="small">
+            <li>Tocca <b>Manda il codice</b> e invialo a {paired ? p : 'l’altra persona'} su WhatsApp o per messaggio.</li>
+            <li>Sull’altro telefono: copia il messaggio, apri Spunta → Soldi → Insieme → Collega e tocca <b>Incolla e ricevi</b>.</li>
+            <li>Fatto: basta una volta. Da lì in poi le novità arrivano da sole, in tempo reale.</li>
+          </ol>
+        )}
       </div>
-      <button className="btn primary block" onClick={send}>📤 Manda aggiornamento</button>
+      <button className="btn primary block" onClick={send}>📤 {paired && c.room ? 'Manda aggiornamento' : 'Manda il codice'}</button>
       <button className="btn block" disabled={busy} onClick={() => receive()}>📥 Incolla e ricevi</button>
       <label className="field">
         <span>Oppure incolla qui il messaggio</span>
@@ -266,5 +273,34 @@ function Link() {
       </div>
       {c.partner && <button className="link danger" onClick={async () => { if (await confirmDialog(`Scollegare ${p}? Spese divise e lista di questo telefono vengono cancellate.`, 'Scollega', true)) resetCouple(); }}>Scollega e ricomincia</button>}
     </>
+  );
+}
+
+const STATUS: Record<string, [string, string]> = {
+  on: ['🟢', 'In tempo reale: connesso'],
+  connecting: ['🟡', 'Mi collego…'],
+  error: ['🟠', 'Senza connessione: riprovo da solo'],
+  off: ['⚪', 'Tempo reale spento'],
+};
+
+/** Stato del tempo reale e interruttore. */
+function LiveCard() {
+  const s = useStore();
+  const st = useLiveStatus();
+  const c = s.couple;
+  const paired = c.partner && !c.partnerLocal;
+  if (!c.room) return null;
+  const [dot, label] = STATUS[c.live ? st : 'off'];
+  return (
+    <div className="card col live-card">
+      <div className="row between">
+        <span className="row" style={{ gap: 8 }}><span aria-hidden>{dot}</span><b>{label}</b></span>
+        <Switch on={c.live} onChange={setLive} label="Sincronizzazione in tempo reale" />
+      </div>
+      <span className="tiny muted">
+        {paired ? `Le novità tra te e ${partnerName(c)} arrivano da sole mentre Spunta è aperta. ` : 'In attesa che l’altra persona riceva il codice. '}
+        I dati passano cifrati da un servizio gratuito (ntfy.sh): senza la vostra chiave nessuno può leggerli. Se un telefono resta chiuso più di 12 ore, al ritorno basta riaprire l’app su tutti e due.
+      </span>
+    </div>
   );
 }

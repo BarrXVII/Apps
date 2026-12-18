@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { checkLimitRewards, dailyChecks, getState, initStore, useStore } from './lib/store';
+import { checkLimitRewards, dailyChecks, getState, initStore, subscribeStore, useStore } from './lib/store';
+import { startLiveSync } from './lib/liveSync';
 import { applyTheme } from './lib/themes';
 import { claudeHost } from './lib/platform';
 import { notifyWater, waterDue } from './lib/reminders';
@@ -34,7 +35,10 @@ export interface UiState {
 export default function App({ initial = {} }: { initial?: UiState }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    initStore().then(() => setReady(true));
+    initStore().then(() => {
+      setReady(true);
+      startLiveSync(subscribeStore);
+    });
   }, []);
   return ready ? <Main initial={initial} /> : <div className="loading"><div className="bg-blobs"><i /><i /><i /></div>✓</div>;
 }

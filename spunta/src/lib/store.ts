@@ -11,7 +11,7 @@ import { streakOf, MILESTONES } from './habits';
 import { applySubs } from './subs';
 import { balanceOf, mergeInto, myCost, type MergeResult, type SyncPayload } from './couple';
 import { WEAR_BY_ID } from './wear';
-import { emptyCouple, emptyState, uid, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
+import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -83,6 +83,12 @@ export function useStore(): State {
     },
     () => state
   );
+}
+
+/** Avvisa a ogni cambio di stato (per i motori fuori da React). */
+export function subscribeStore(f: () => void) {
+  listeners.add(f);
+  return () => void listeners.delete(f);
 }
 
 export async function initStore() {
@@ -722,5 +728,24 @@ export function markRecapSeen(weekFrom: ISODate) {
     if ((s.core.recapSeen ?? '') >= weekFrom) return;
     s.core.recapSeen = weekFrom;
     giveXp(s, 20, 'Riepilogo della settimana');
+  });
+}
+
+/* ---------- tempo reale ---------- */
+export function updateRoom(p: Partial<NonNullable<Couple['room']>>) {
+  act((s) => {
+    if (s.couple.room) s.couple.room = { ...s.couple.room, ...p };
+  });
+}
+/** Prepara il canale in tempo reale (se non c'è) prima di mandare il codice di collegamento. */
+export function ensureRoom(make: () => { topic: string; key: string }) {
+  if (state.couple.room) return;
+  act((s) => {
+    s.couple.room ??= make();
+  });
+}
+export function setLive(on: boolean) {
+  act((s) => {
+    s.couple.live = on;
   });
 }

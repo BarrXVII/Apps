@@ -160,6 +160,23 @@ export interface Couple {
   counted: string[];
   lastSent?: number;
   lastGot?: number;
+  /** Canale per la sincronizzazione in tempo reale (bacheca segreta + chiave di cifratura). */
+  room?: Room;
+  /** Sincronizzazione in tempo reale accesa. */
+  live: boolean;
+}
+
+export interface Room {
+  /** Nome segreto del canale. */
+  topic: string;
+  /** Chiave AES-256 in base64url, la conoscono solo i due telefoni. */
+  key: string;
+  /** Ultimo messaggio ricevuto dal canale. */
+  lastId?: string;
+  /** Fin dove ho già mandato le mie modifiche (ms). */
+  pushedAt?: number;
+  /** Ultimo invio completo (ms). */
+  fullAt?: number;
 }
 
 export interface Recurring {
@@ -328,7 +345,7 @@ export function emptyState(): State {
 }
 
 export function emptyCouple(): Couple {
-  return { me: uid(), names: {}, items: [], list: [], gone: {}, addMine: true, counted: [] };
+  return { me: uid(), names: {}, items: [], list: [], gone: {}, addMine: true, counted: [], live: true };
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
