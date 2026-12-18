@@ -1,0 +1,27 @@
+# Cripta 🗝️
+
+Dungeon a piani in 3D (PWA, in italiano) con vista dall'alto leggermente inclinata. Scendi piano dopo piano con una squadra di 3 eroi, sconfiggi i mostri e i boss, raccogli monete e apri buste di carte per trovare nuovi eroi. Funziona offline e i progressi restano salvati sul telefono.
+
+```bash
+npm install
+npm run dev      # sviluppo
+npm test         # test del motore (buste, dungeon, combattimento con un bot)
+SIM=1 npm test   # simula molte discese e stampa a che piano arriva ogni squadra
+npm run build    # build di produzione in dist/
+```
+
+## Come si gioca
+- **Inizio**: apri la busta di benvenuto, con 3 eroi comuni.
+- **Scendi nella Cripta**: con lo stick a sinistra ti muovi e l'eroe attacca da solo il nemico più vicino. A destra ci sono l'**abilità** (con ricarica) e la **suprema**, che si carica colpendo e venendo colpito. Tocca un ritratto per cambiare eroe. Da tastiera: WASD o frecce, J/Spazio abilità, K/E suprema, 1-3 cambio eroe, Esc pausa.
+- **Piani**: ogni piano è generato a caso, con forzieri, cibo e scale per scendere. Ogni 5 piani c'è un **boss**: battuto, ti dà una busta gratis e un punto di partenza per le discese successive. Se cade tutta la squadra la discesa finisce, ma le monete restano.
+- **Buste**: bronzo (3 carte), argento (4, almeno una rara) e oro (5, almeno un'epica), più una bronzo gratis ogni giorno. Una leggendaria è garantita entro 30 buste.
+- **Eroi**: 17, divisi in **comune, rara, epica e leggendaria**. Ognuno ha statistiche, un attacco, un'abilità, una suprema e un passivo tutti suoi, più 3 **skin**. Le copie doppie fanno salire di **stella** (fino a 5★), cioè più vita e attacco.
+
+## Struttura
+- `src/game/`: il motore, senza grafica e testabile. Contiene `heroes.ts`, `enemies.ts`, `packs.ts`, `dungeon.ts` (generazione dei piani), `combat.ts` (il mondo di gioco) e `save.ts`.
+- `src/render/`: la scena three.js (modelli fatti di forme semplici, luci, effetti, ritratti delle carte).
+- `src/ui/`: menu, carte, apertura delle buste e HUD, in DOM semplice.
+- `src/audio.ts`: suoni sintetizzati con WebAudio, senza file.
+- Pubblicazione: `.github/workflows/pages.yml` la pubblica su GitHub Pages in `/cripta/`.
+
+![Base](screenshots/base.png) ![Busta](screenshots/busta.png) ![Eroe](screenshots/eroe.png) ![Boss](screenshots/boss.png)

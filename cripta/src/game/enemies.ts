@@ -1,0 +1,64 @@
+// Mostri della Cripta e boss. Le statistiche sono quelle del piano 1: crescono con floorScale().
+
+export type EnemyAI = 'mischia' | 'distanza' | 'volante' | 'melma' | 'sciamano' | 'carica' | 'boss';
+
+export interface EnemyDef {
+  id: string;
+  name: string;
+  ai: EnemyAI;
+  hp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  rate: number;
+  range: number;
+  radius: number;
+  coins: number;
+  /** primo piano in cui compare */
+  from: number;
+  weight: number;
+  color: string;
+  accent: string;
+  shape: 'topo' | 'scheletro' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem';
+  boss?: boolean;
+}
+
+export const ENEMIES: EnemyDef[] = [
+  { id: 'topo', name: 'Topo di cripta', ai: 'mischia', hp: 46, atk: 9, def: 4, spd: 3.9, rate: 1.2, range: 1.0, radius: 0.32, coins: 1, from: 1, weight: 10, color: '#7a6a5c', accent: '#f4a6a6', shape: 'topo' },
+  { id: 'scheletro', name: 'Scheletro', ai: 'mischia', hp: 90, atk: 14, def: 10, spd: 2.8, rate: 0.9, range: 1.2, radius: 0.38, coins: 2, from: 1, weight: 8, color: '#e8e2d0', accent: '#5c5346', shape: 'scheletro' },
+  { id: 'melma', name: 'Melma', ai: 'melma', hp: 110, atk: 11, def: 2, spd: 2.2, rate: 0.8, range: 1.1, radius: 0.48, coins: 2, from: 2, weight: 6, color: '#6ad66a', accent: '#2f7a2f', shape: 'melma' },
+  { id: 'arciere', name: 'Arciere d’ossa', ai: 'distanza', hp: 70, atk: 13, def: 6, spd: 2.6, rate: 0.6, range: 6.5, radius: 0.36, coins: 3, from: 2, weight: 6, color: '#d9d1bb', accent: '#7a4e2a', shape: 'scheletro' },
+  { id: 'pipistrello', name: 'Pipistrello', ai: 'volante', hp: 40, atk: 8, def: 2, spd: 4.8, rate: 1.4, range: 0.9, radius: 0.3, coins: 1, from: 3, weight: 7, color: '#4b3a5e', accent: '#ff5d73', shape: 'pipistrello' },
+  { id: 'orco', name: 'Orco', ai: 'carica', hp: 240, atk: 22, def: 16, spd: 2.5, rate: 0.6, range: 1.4, radius: 0.55, coins: 5, from: 4, weight: 4, color: '#5f8d4e', accent: '#8b5a2b', shape: 'orco' },
+  { id: 'sciamano', name: 'Sciamano goblin', ai: 'sciamano', hp: 90, atk: 12, def: 6, spd: 2.8, rate: 0.5, range: 6, radius: 0.36, coins: 4, from: 6, weight: 3, color: '#8ab17d', accent: '#c77dff', shape: 'sciamano' },
+  { id: 'ragno', name: 'Ragno delle volte', ai: 'mischia', hp: 70, atk: 12, def: 6, spd: 4.6, rate: 1.3, range: 1.0, radius: 0.4, coins: 2, from: 7, weight: 6, color: '#3a2e39', accent: '#ff3d3d', shape: 'ragno' },
+  { id: 'fantasma', name: 'Anima errante', ai: 'volante', hp: 100, atk: 15, def: 20, spd: 3.4, rate: 0.9, range: 1.0, radius: 0.4, coins: 4, from: 11, weight: 4, color: '#b8e0ff', accent: '#3d5a80', shape: 'fantasma' },
+];
+
+export const BOSSES: EnemyDef[] = [
+  { id: 'boss-ratto', name: 'Re dei Ratti', ai: 'boss', hp: 2200, atk: 20, def: 14, spd: 3.0, rate: 0.8, range: 1.8, radius: 1.0, coins: 60, from: 5, weight: 1, color: '#6b5b4f', accent: '#ffd166', shape: 'boss-ratto', boss: true },
+  { id: 'boss-cavaliere', name: 'Cavaliere d’Ossa', ai: 'boss', hp: 2600, atk: 24, def: 22, spd: 2.8, rate: 0.7, range: 2.0, radius: 0.95, coins: 80, from: 10, weight: 1, color: '#d8d2c2', accent: '#6a040f', shape: 'boss-cavaliere', boss: true },
+  { id: 'boss-ragno', name: 'Regina delle Volte', ai: 'boss', hp: 2800, atk: 22, def: 16, spd: 3.4, rate: 0.9, range: 1.8, radius: 1.1, coins: 100, from: 15, weight: 1, color: '#2b1d2f', accent: '#ff0054', shape: 'boss-ragno', boss: true },
+  { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 3400, atk: 28, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
+];
+
+export const ENEMY_BY_ID: Record<string, EnemyDef> = Object.fromEntries([...ENEMIES, ...BOSSES].map((e) => [e.id, e]));
+
+/** Moltiplicatore di vita e danni dei mostri per piano. */
+export function floorScale(floor: number): { hp: number; atk: number } {
+  const f = floor - 1;
+  return { hp: Math.pow(1.13, f), atk: Math.pow(1.09, f) };
+}
+
+export function isBossFloor(floor: number): boolean {
+  return floor % 5 === 0;
+}
+
+export function bossForFloor(floor: number): EnemyDef {
+  const i = Math.floor(floor / 5 - 1) % BOSSES.length;
+  return BOSSES[i];
+}
+
+export function enemiesForFloor(floor: number): EnemyDef[] {
+  return ENEMIES.filter((e) => e.from <= floor);
+}
