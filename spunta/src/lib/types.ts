@@ -22,6 +22,15 @@ export interface Task {
   archived?: boolean;
 }
 
+export interface Walk {
+  /** Inizio, in millisecondi. */
+  start: number;
+  min: number;
+  /** Metri percorsi. */
+  m: number;
+  steps: number;
+}
+
 export interface DayRec {
   /** Acqua bevuta, in ml. */
   water: number;
@@ -32,6 +41,8 @@ export interface DayRec {
   focusMin?: number;
   breathMin?: number;
   sleepH?: number;
+  /** Camminate tracciate con la posizione. */
+  walks?: Walk[];
   /** Valori degli obiettivi del giorno (id obiettivo → quantità). */
   goals?: Record<string, number>;
 }
@@ -93,6 +104,8 @@ export interface Settings {
   /** Da quando è attivo ogni limite (per i premi a fine periodo). */
   limitsSince: Partial<Record<LimitPeriod, ISODate>>;
   pippo: PippoSettings;
+  /** Lunghezza del passo, per stimare i passi dalla strada fatta. */
+  strideCm: number;
 }
 
 export type LimitPeriod = 'week' | 'month' | 'year';
@@ -177,6 +190,7 @@ export const DEFAULT_SETTINGS: Settings = {
   limits: { week: 0, month: 0, year: 0 },
   limitsSince: {},
   pippo: { on: true, everyMin: 60, web: true },
+  strideCm: 75,
 };
 
 export function emptyState(): State {
@@ -209,7 +223,9 @@ export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().to
 
 /** Almeno 4 obiettivi attivi di base, come l'acqua. */
 export const MIN_GOALS_ON = 4;
-export const GOALS_V = 2;
+export const GOALS_V = 3;
+/** Obiettivi principali, sempre attivi insieme all'acqua. */
+export const MAIN_GOALS = ['steps'];
 
 export function defaultGoals(): Goal[] {
   return [
@@ -221,5 +237,20 @@ export function defaultGoals(): Goal[] {
     { id: 'study', name: 'Studio', emoji: '🎓', unit: 'min', target: 60, step: 15, color: '#4c6ef5', on: false, preset: true },
     { id: 'outside', name: 'Aria aperta', emoji: '🌳', unit: 'min', target: 30, step: 10, color: '#40c057', on: false, preset: true },
     { id: 'nosocial', name: 'Pause dal telefono', emoji: '📵', unit: 'volte', target: 3, step: 1, color: '#868e96', on: false, preset: true },
+    { id: 'stretch', name: 'Stretching', emoji: '🤸‍♀️', unit: 'min', target: 10, step: 5, color: '#e64980', on: false, preset: true },
+    { id: 'run', name: 'Corsa', emoji: '🏃', unit: 'km', target: 5, step: 1, color: '#fd7e14', on: false, preset: true },
+    { id: 'bike', name: 'Bici', emoji: '🚴', unit: 'km', target: 10, step: 5, color: '#12b886', on: false, preset: true },
+    { id: 'language', name: 'Lingua straniera', emoji: '🗣️', unit: 'min', target: 15, step: 5, color: '#7950f2', on: false, preset: true },
+    { id: 'music', name: 'Strumento musicale', emoji: '🎸', unit: 'min', target: 20, step: 10, color: '#be4bdb', on: false, preset: true },
+    { id: 'journal', name: 'Diario', emoji: '✍️', unit: 'volte', target: 1, step: 1, color: '#495057', on: false, preset: true },
+    { id: 'gratitude', name: 'Cose belle di oggi', emoji: '🙏', unit: 'cose', target: 3, step: 1, color: '#fab005', on: false, preset: true },
+    { id: 'vitamins', name: 'Vitamine e medicine', emoji: '💊', unit: 'volte', target: 1, step: 1, color: '#15aabf', on: false, preset: true },
+    { id: 'skincare', name: 'Skincare', emoji: '🧴', unit: 'volte', target: 2, step: 1, color: '#f783ac', on: false, preset: true },
+    { id: 'cook', name: 'Cucinare a casa', emoji: '🍳', unit: 'pasti', target: 2, step: 1, color: '#e8590c', on: false, preset: true },
+    { id: 'call', name: 'Sentire qualcuno a cui tengo', emoji: '📞', unit: 'volte', target: 1, step: 1, color: '#339af0', on: false, preset: true },
+    { id: 'plants', name: 'Piante', emoji: '🪴', unit: 'volte', target: 1, step: 1, color: '#2f9e44', on: false, preset: true },
+    { id: 'dog', name: 'Passeggiata col cane', emoji: '🐕', unit: 'min', target: 30, step: 10, color: '#a0785a', on: false, preset: true },
+    { id: 'clean', name: 'Pulizie', emoji: '🧹', unit: 'min', target: 15, step: 5, color: '#868e96', on: false, preset: true },
+    { id: 'screen', name: 'Sera senza schermi', emoji: '🌙', unit: 'min', target: 30, step: 15, color: '#5c7cfa', on: false, preset: true },
   ];
 }

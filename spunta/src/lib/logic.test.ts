@@ -5,11 +5,12 @@ import { applyRecurring, crossedThresholds, limitStatus, parseAmount, pctWith, r
 import { compose } from './pippo';
 import { parseFeatured } from './feed';
 import { FACTS } from './facts';
+import { __resetWalk, distance, getWalk, judge, startWalk, stopWalk } from './walk';
 import { streakOf, tasksForDay } from './tasks';
 import { joinState, splitState } from './storage';
 import { betterThan, mergeSnapshots, summarize, weigh, type Snapshot } from './backup';
 import { emptyState, type Task } from './types';
-import { __setState, getState, openOne, toggleTask, saveTask, addWater, addGoal, setGoal, checkLimitRewards, moveSavings, setSavingsGoal } from './store';
+import { __setState, getState, openOne, toggleTask, saveTask, addWater, addGoal, setGoal, checkLimitRewards, moveSavings, setSavingsGoal, goalValue, saveGoalDef } from './store';
 
 const task = (p: Partial<Task>): Task => ({ id: 'x', title: 't', emoji: '✅', difficulty: 'easy', category: 'casa', repeat: { kind: 'none' }, createdAt: '2026-01-01', doneDates: [], ...p });
 
@@ -371,5 +372,72 @@ describe('salvadanaio', () => {
     const old = JSON.parse(JSON.stringify(splitState(emptyState())));
     delete old.core.savings;
     expect(joinState(old).core.savings).toEqual({ balance: 0, log: [] });
+  });
+});
+
+describe('camminata con la posizione', () => {
+  // 0,0001° di latitudine ≈ 11,1 m
+  const fix = (lat: number, t: number, accuracy = 8) => ({ lat, lon: 9.19, t, accuracy });
+  it('misura la distanza', () => {
+    expect(Math.round(distance({ lat: 45.4642, lon: 9.19 }, { lat: 45.4652, lon: 9.19 }))).toBe(111);
+  });
+  it('ignora il rumore del GPS, i punti imprecisi e i tratti in auto', () => {
+    const a = { lat: 45.0, lon: 9.19, t: 0 };
+    expect(judge(null, fix(45, 0)).kind).toBe('first');
+    expect(judge(a, fix(45.00003, 5000)).kind).toBe('jitter'); // 3 m
+    expect(judge(a, fix(45.0001, 10000, 80)).kind).toBe('skip'); // precisione 80 m
+    expect(judge(a, fix(45.0001, 10000)).kind).toBe('move'); // 11 m in 10 s
+    expect(judge(a, fix(45.001, 10000)).kind).toBe('vehicle'); // 111 m in 10 s = 40 km/h
+  });
+  it('conta i passi camminando e li aggiunge all\'obiettivo', () => {
+    __resetWalk();
+    const s = emptyState();
+    s.core.settings.strideCm = 74;
+    __setState(s);
+    let cb: ((p: GeolocationPosition) => void) | null = null;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { watchPosition: (ok: (p: GeolocationPosition) => void) => { cb = ok; return 1; }, clearWatch: () => {} } } });
+    const send = (lat: number, t: number) => cb!({ coords: { latitude: lat, longitude: 9.19, accuracy: 6 }, timestamp: t } as GeolocationPosition);
+    startWalk();
+    expect(getWalk().status).toBe('starting');
+    // 100 punti ogni 10 s, 11,1 m l'uno: ~1,1 km a piedi
+    for (let i = 0; i <= 100; i++) send(45 + i * 0.0001, 1_000_000 + i * 10_000);
+    expect(getWalk().status).toBe('on');
+    expect(Math.round(getWalk().meters / 10)).toBe(111);
+    // un tratto in auto non conta
+    send(45.02, 2_020_000);
+    expect(Math.round(getWalk().meters / 10)).toBe(111);
+    const done = stopWalk()!;
+    expect(done.steps).toBe(Math.round(1111.9 / 0.74));
+    expect(goalValue(getState(), 'steps')).toBe(done.steps);
+    expect(getState().days[new Date().toISOString().slice(0, 10)]?.walks?.length ?? Object.values(getState().days)[0].walks!.length).toBe(1);
+    expect(getWalk().status).toBe('idle');
+  });
+  it('il permesso negato ferma tutto con un messaggio', () => {
+    __resetWalk();
+    let fail: ((e: GeolocationPositionError) => void) | null = null;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { watchPosition: (_: unknown, err: (e: GeolocationPositionError) => void) => { fail = err; return 1; }, clearWatch: () => {} } } });
+    startWalk();
+    fail!({ code: 1 } as GeolocationPositionError);
+    expect(getWalk()).toMatchObject({ status: 'idle', error: 'denied' });
+  });
+});
+
+describe('obiettivi principali', () => {
+  it('i passi sono sempre attivi e arrivano i nuovi obiettivi (spenti)', () => {
+    const old = JSON.parse(JSON.stringify(splitState(emptyState())));
+    old.core.goalsV = 2;
+    old.core.goals = old.core.goals.slice(0, 8).map((g: { id: string; on: boolean }) => ({ ...g, on: g.id === 'fruit' }));
+    const s = joinState(old);
+    const on = s.core.goals.filter((g) => g.on).map((g) => g.id);
+    expect(on).toContain('steps');
+    expect(on).toContain('fruit');
+    expect(s.core.goals.find((g) => g.id === 'run')?.on).toBe(false);
+    expect(s.core.goals.length).toBeGreaterThanOrEqual(23);
+  });
+  it('non si può spegnere il contapassi', () => {
+    __setState(emptyState());
+    const g = getState().core.goals.find((x) => x.id === 'steps')!;
+    saveGoalDef({ ...g, on: false });
+    expect(getState().core.goals.find((x) => x.id === 'steps')!.on).toBe(true);
   });
 });

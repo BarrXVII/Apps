@@ -7,7 +7,7 @@ import { joinState, pickBackend, Saver, type Backend } from './storage';
 import { keepSnapshot } from './backup';
 import { isDoneOn, isRecurring, tasksForDay } from './tasks';
 import { ITEM_BY_ID } from './catalog';
-import { emptyState, uid, type Capsule, type DayRec, type Goal, type Recurring, type LimitPeriod, type Settings, type State, type Task, type Tx } from './types';
+import { emptyState, uid, type Capsule, type DayRec, type Goal, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -209,6 +209,7 @@ export function setGoal(id: string, value: number, d: ISODate = today()) {
   act((s) => setGoalIn(s, id, value, d));
 }
 export function saveGoalDef(g: Omit<Goal, 'id'> & { id?: string }) {
+  if (g.id && MAIN_GOALS.includes(g.id)) g = { ...g, on: true };
   act((s) => {
     const i = g.id ? s.core.goals.findIndex((x) => x.id === g.id) : -1;
     if (i >= 0) s.core.goals[i] = { ...s.core.goals[i], ...g } as Goal;
@@ -450,5 +451,14 @@ export function setSavingsGoal(goal: { name: string; amount: number } | null) {
     const sv = s.core.savings;
     if (!goal) delete sv.goal;
     else sv.goal = { ...goal, reached: sv.goal?.reached && sv.goal.amount === goal.amount ? true : sv.balance >= goal.amount };
+  });
+}
+
+/* ---------- camminate ---------- */
+export function addWalk(w: Walk, d: ISODate = today()) {
+  act((s) => {
+    const rec = day(s, d);
+    rec.walks = [...(rec.walks ?? []), w].slice(-30);
+    if (w.steps >= 500 && bonusOnce(s, d, 'walk')) giveXp(s, 15, 'Bella camminata!');
   });
 }

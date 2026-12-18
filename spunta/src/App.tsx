@@ -15,6 +15,7 @@ import Settings from './screens/Settings';
 import Onboarding from './screens/Onboarding';
 import { FxLayer } from './components/Fx';
 import Pippo from './components/Pippo';
+import { WalkPill } from './components/StepsCard';
 import { IconCollection, IconGames, IconMoney, IconTasks, IconToday } from './components/Icons';
 
 export type Tab = 'today' | 'tasks' | 'games' | 'money' | 'collection';
@@ -127,6 +128,7 @@ function Main({ initial }: { initial: UiState }) {
       {game && <GameScreen id={game.id} arg={game.arg} nav={nav} onClose={() => setGame(null)} />}
       {settings && <Settings onClose={() => setSettings(false)} />}
       {taskSheet !== undefined && <TaskSheet id={taskSheet} onClose={() => setTaskSheet(undefined)} />}
+      <WalkPill nav={nav} />
       <Pippo nav={nav} />
       <FxLayer />
     </>
