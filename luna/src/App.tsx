@@ -22,14 +22,27 @@ import PregnancyHome from './screens/PregnancyHome';
 import PregnancyVisits from './screens/PregnancyVisits';
 import PregnancyTools from './screens/PregnancyTools';
 import PregnancyLogSheet from './components/PregnancyLogSheet';
-import { IconChecklist, IconTimer } from './components/Icons';
+import { IconChecklist, IconGame, IconTimer } from './components/Icons';
+import { FunContext, type FunCtx, type ToolId } from './components/fun/FunContext';
+import { funOf, type FunData } from './lib/fun';
+import { PHASES } from './lib/phases';
+import { infoForDate } from './lib/cycle';
+import { pregnancyStatus, weekInfo } from './lib/pregnancy';
+import FunScreen from './screens/FunScreen';
+import Breathing from './components/fun/Breathing';
+import Quiz from './components/fun/Quiz';
+import Memory from './components/fun/Memory';
+import Bubbles from './components/fun/Bubbles';
+import WordGame from './components/fun/WordGame';
+import { useRef } from 'react';
 
-type Tab = 'home' | 'calendar' | 'stats' | 'settings' | 'visits' | 'tools';
+type Tab = 'home' | 'calendar' | 'stats' | 'settings' | 'visits' | 'tools' | 'fun';
 
 const TABS: { id: Tab; label: string; Icon: () => React.ReactElement }[] = [
   { id: 'home', label: 'Oggi', Icon: IconToday },
   { id: 'calendar', label: 'Calendario', Icon: IconCalendar },
   { id: 'stats', label: 'Analisi', Icon: IconStats },
+  { id: 'fun', label: 'Svago', Icon: IconGame },
   { id: 'settings', label: 'Profilo', Icon: IconProfile },
 ];
 
@@ -37,6 +50,7 @@ const PREG_TABS: typeof TABS = [
   { id: 'home', label: 'Oggi', Icon: IconToday },
   { id: 'visits', label: 'Visite', Icon: IconChecklist },
   { id: 'tools', label: 'Strumenti', Icon: IconTimer },
+  { id: 'fun', label: 'Svago', Icon: IconGame },
   { id: 'settings', label: 'Profilo', Icon: IconProfile },
 ];
 
@@ -95,6 +109,19 @@ export default function App({ initial = {} }: { initial?: UiState }) {
     window.scrollTo(0, 0);
   }
 
+  // Svago: aggiornamenti sempre sull'ultima versione delle impostazioni.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const [tool, setTool] = useState<ToolId | null>(null);
+  const updateFun = useCallback((fn: (f: FunData) => FunData) => {
+    const cur = settingsRef.current;
+    if (!cur) return;
+    const next = { ...cur, fun: fn(funOf(cur)) };
+    settingsRef.current = next;
+    setSettings(next);
+    saveSettings(next);
+  }, []);
+
   const savePregnancy = useCallback(
     async (p: Pregnancy) => {
       if (!settings) return;
@@ -134,7 +161,23 @@ export default function App({ initial = {} }: { initial?: UiState }) {
     };
   }, [settings, stats, logMap]);
 
-  if (!storageReady || !settings || !stats) return <div className="splash"><div className="logo-mark big"><span /></div></div>;
+  const funCtx: FunCtx | null = (() => {
+    if (!settings || !stats) return null;
+    let tip: FunCtx['tip'] = null;
+    if (pregnancy) {
+      const ps = pregnancyStatus(pregnancy);
+      tip = { title: `Settimana ${ps.currentWeek}`, text: weekInfo(Math.max(4, ps.currentWeek)).mom };
+    } else {
+      const ti = infoForDate(today(), stats);
+      if (ti) {
+        const ph = PHASES[ti.phase];
+        tip = { title: `${ph.emoji} ${ph.name}`, text: ph.tips[ti.day % ph.tips.length] };
+      }
+    }
+    return { fun: funOf(settings), update: updateFun, tip, openTool: setTool };
+  })();
+
+  if (!storageReady || !settings || !stats || !funCtx) return <div className="splash"><div className="logo-mark big"><span /></div></div>;
 
   return (
     <>
@@ -143,6 +186,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
         <Blob className="blob b2" color="var(--blob-2)" />
         <Blob className="blob b3" color="var(--blob-3)" />
       </div>
+      <FunContext.Provider value={funCtx}>
       {!settings.onboarded ? (
         <Onboarding onDone={reload} />
       ) : (
@@ -206,6 +250,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
                 {tab === 'stats' && <StatsScreen stats={stats} logs={logs} insights={insights} />}
               </>
             )}
+            {tab === 'fun' && <FunScreen />}
             {tab === 'settings' && <SettingsScreen settings={settings} stats={stats} onChange={reload} />}
           </main>
 
@@ -217,6 +262,12 @@ export default function App({ initial = {} }: { initial?: UiState }) {
               </button>
             ))}
           </nav>
+
+          {tool === 'breathing' && <Breathing onClose={() => setTool(null)} />}
+          {tool === 'quiz' && <Quiz onClose={() => setTool(null)} />}
+          {tool === 'memory' && <Memory onClose={() => setTool(null)} />}
+          {tool === 'bubbles' && <Bubbles onClose={() => setTool(null)} />}
+          {tool === 'word' && <WordGame onClose={() => setTool(null)} />}
 
           {pregnancy && pregLogOpen && (
             <PregnancyLogSheet
@@ -248,6 +299,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
           )}
         </div>
       )}
+      </FunContext.Provider>
     </>
   );
 }

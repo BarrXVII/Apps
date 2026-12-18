@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { HomeWidgets } from '../components/fun/Widgets';
 import CycleRing from '../components/CycleRing';
 import PhaseCard from '../components/PhaseCard';
 import LogSummary from '../components/LogSummary';
@@ -220,6 +221,8 @@ export default function Home(props: {
       ) : (
         <button className="btn ghost preg-entry-btn" onClick={onPregnancy}>🤰 Sono incinta / possibile gravidanza</button>
       )}
+
+      <HomeWidgets />
 
       <p className="disclaimer">{DISCLAIMER}</p>
     </div>

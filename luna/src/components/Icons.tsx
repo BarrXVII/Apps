@@ -76,3 +76,12 @@ export const IconTimer = () => (
     <path d="M12 9v4l2.5 2M9.5 2.5h5" />
   </svg>
 );
+
+export const IconGame = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="2.5" y="7" width="19" height="11" rx="5.5" />
+    <path d="M7.5 10.5v4M5.5 12.5h4" />
+    <circle cx="15.5" cy="11.5" r=".8" fill="currentColor" />
+    <circle cx="17.8" cy="13.8" r=".8" fill="currentColor" />
+  </svg>
+);

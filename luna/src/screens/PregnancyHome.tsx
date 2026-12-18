@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { HomeWidgets } from '../components/fun/Widgets';
 import PregnancyRing from '../components/PregnancyRing';
 import { IconChevron, IconPlus } from '../components/Icons';
 import { formatShort, fromISO, today } from '../lib/dates';
@@ -185,6 +186,8 @@ export default function PregnancyHome(props: {
           <p>{tri.text}</p>
         </div>
       </div>
+
+      <HomeWidgets />
 
       <p className="muted small center">
         Calcolata {p.dueSource === 'lmp' ? `dall'ultimo ciclo (${formatShort(p.lmp)})` : p.dueSource === 'doctor' ? 'dalla data indicata dal medico' : "dall'ecografia"}. Puoi correggerla dal Profilo.

@@ -1,4 +1,5 @@
 import type { ISODate } from './dates';
+import type { FunData } from './fun';
 
 export type Flow = 'spotting' | 'light' | 'medium' | 'heavy';
 
@@ -19,6 +20,8 @@ export interface Settings {
   /** Inizio dell'ultimo ciclo indicato all'onboarding. */
   seedPeriodStart?: ISODate;
   reminders: Reminders;
+  /** Svago: widget e minigiochi. */
+  fun?: Partial<FunData>;
   /** Tema, testo, home e annotazioni. */
   appearance?: Partial<Appearance>;
   /** Gravidanza in corso (modalità gravidanza attiva). */
