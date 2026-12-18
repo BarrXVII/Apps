@@ -15,6 +15,10 @@ export interface Task {
   repeat: Repeat;
   /** Scadenza (solo per le cose da fare una volta). */
   due?: ISODate;
+  /** Orario (HH:MM), facoltativo. */
+  time?: string;
+  /** Promemoria: quanti minuti prima dell'orario (0 = all'ora). Senza orario vale per le 9:00. */
+  remind?: number;
   note?: string;
   createdAt: ISODate;
   /** Giorni in cui è stata fatta (per le ripetute) o il giorno in cui è stata fatta (una volta). */
@@ -160,6 +164,23 @@ export interface Couple {
   counted: string[];
   lastSent?: number;
   lastGot?: number;
+  /** Canale per la sincronizzazione in tempo reale (bacheca segreta + chiave di cifratura). */
+  room?: Room;
+  /** Sincronizzazione in tempo reale accesa. */
+  live: boolean;
+}
+
+export interface Room {
+  /** Nome segreto del canale. */
+  topic: string;
+  /** Chiave AES-256 in base64url, la conoscono solo i due telefoni. */
+  key: string;
+  /** Ultimo messaggio ricevuto dal canale. */
+  lastId?: string;
+  /** Fin dove ho già mandato le mie modifiche (ms). */
+  pushedAt?: number;
+  /** Ultimo invio completo (ms). */
+  fullAt?: number;
 }
 
 export interface Recurring {
@@ -195,6 +216,8 @@ export interface Settings {
   pippo: PippoSettings;
   /** Lunghezza del passo, per stimare i passi dalla strada fatta. */
   strideCm: number;
+  /** Come arrivano i promemoria sull'iPhone: calendario o app Promemoria (con un comando rapido). */
+  remindVia: 'calendar' | 'shortcut';
 }
 
 export type LimitPeriod = 'week' | 'month' | 'year';
@@ -295,6 +318,7 @@ export const DEFAULT_SETTINGS: Settings = {
   limitsSince: {},
   pippo: { on: true, everyMin: 60, web: true },
   strideCm: 75,
+  remindVia: 'calendar',
 };
 
 export function emptyState(): State {
@@ -328,7 +352,7 @@ export function emptyState(): State {
 }
 
 export function emptyCouple(): Couple {
-  return { me: uid(), names: {}, items: [], list: [], gone: {}, addMine: true, counted: [] };
+  return { me: uid(), names: {}, items: [], list: [], gone: {}, addMine: true, counted: [], live: true };
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

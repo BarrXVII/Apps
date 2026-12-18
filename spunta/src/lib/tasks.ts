@@ -66,3 +66,27 @@ export function repeatLabel(t: Task) {
   }
   return '';
 }
+
+/** Cose in calendario in un giorno: con quella data, che si ripetono quel giorno o fatte quel giorno. */
+export function tasksOnDate(tasks: Task[], d: ISODate): Task[] {
+  return tasks.filter((t) => {
+    if (t.archived) return false;
+    if (isRecurring(t)) return scheduledOn(t, d) || t.doneDates.includes(d);
+    if (t.doneDates.length) return t.doneDates[0] === d;
+    return t.due === d;
+  });
+}
+
+/** Griglia del mese (settimane da lunedì); null = casella vuota. */
+export function monthGrid(ym: string): (ISODate | null)[] {
+  const first = `${ym}-01`;
+  const lead = (new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).getDay() + 6) % 7;
+  const n = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
+  const cells: (ISODate | null)[] = Array(lead).fill(null);
+  for (let i = 0; i < n; i++) cells.push(addDays(first, i));
+  while (cells.length % 7) cells.push(null);
+  return cells;
+}
+
+/** Ordina per orario (quelle senza orario in fondo). */
+export const byTime = (a: Task, b: Task) => (a.time ?? '99') < (b.time ?? '99') ? -1 : (a.time ?? '99') > (b.time ?? '99') ? 1 : 0;

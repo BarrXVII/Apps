@@ -716,3 +716,22 @@ b.p0 { color: var(--accent); } b.p1 { color: var(--accent-2); }
 .duo-arrow { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); z-index: 2; font-size: 1.6rem; color: var(--text); }
 .duo-wheel { width: 100%; height: 100%; border-radius: 50%; position: relative; border: 6px solid var(--surface-solid); box-shadow: var(--shadow); transition: transform 4s cubic-bezier(.15,.9,.25,1); }
 .duo-wheel span { position: absolute; left: 50%; top: 50%; width: 90px; margin-left: -45px; margin-top: -10px; text-align: center; color: #fff; font-weight: 800; font-size: .85rem; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+
+/* Calendario delle cose da fare */
+.cal { gap: 10px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-wd { text-align: center; font-size: 0.7rem; font-weight: 800; color: var(--muted); padding-bottom: 2px; }
+.cal-day { position: relative; aspect-ratio: 1; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: var(--surface-2); color: var(--text); font: inherit; transition: transform 0.15s, background 0.2s; }
+.cal-day:active { transform: scale(0.92); }
+.cal-day b { font-size: 0.92rem; line-height: 1; }
+.cal-day.past { opacity: 0.6; }
+.cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); opacity: 1; }
+.cal-day.on { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; opacity: 1; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 40%, transparent); }
+.cal-dots { display: flex; gap: 2px; height: 5px; }
+.cal-dots i { width: 5px; height: 5px; border-radius: 50%; }
+.cal-dots i.ok { background: var(--muted); opacity: 0.5; }
+.cal-dots i.late { background: #ef4444; }
+.cal-day.on .cal-dots i { box-shadow: 0 0 0 1px #fff; }
+.cal-day small { position: absolute; top: 3px; right: 5px; font-size: 0.58rem; font-weight: 800; opacity: 0.8; }
+.remind-card { gap: 10px; }
+.card.empty.tight { padding: 16px; }
