@@ -10,6 +10,8 @@ import { GoalTile, GoalsSheet } from '../components/Goals';
 import { TaskRow } from '../components/TaskRow';
 import { play } from '../lib/feel';
 import type { Nav } from '../App';
+import { MAIN_GOALS } from '../lib/types';
+import { StepsCard } from '../components/StepsCard';
 import { RecoverBanner, SafetyTips } from '../components/Recover';
 
 export const MOODS = [
@@ -42,7 +44,7 @@ export default function Today({ nav }: { nav: Nav }) {
   }, []);
   const due = waterDue(s);
   const [goalsOpen, setGoalsOpen] = useState(false);
-  const goals = s.core.goals.filter((g) => g.on);
+  const goals = s.core.goals.filter((g) => g.on && !MAIN_GOALS.includes(g.id));
   const GOAL_GAME: Record<string, 'steps' | 'fruit'> = { steps: 'steps', fruit: 'fruit' };
   const now = fromISO(t);
   const ws = weekStart(t);
@@ -90,6 +92,7 @@ export default function Today({ nav }: { nav: Nav }) {
         </div>
       )}
 
+      <div className="section-title"><h2>Obiettivi principali</h2></div>
       <div className="card water-card">
         <Ring value={d.water / st.waterGoal} size={112} colors={['#74c0fc', '#3b5bdb']}>
           <div>
@@ -108,16 +111,18 @@ export default function Today({ nav }: { nav: Nav }) {
         </div>
       </div>
 
+      <StepsCard nav={nav} />
+
       <div className="section-title">
-        <h2>Obiettivi</h2>
-        <button className="link" onClick={() => setGoalsOpen(true)}>Imposta</button>
+        <h2>Altri obiettivi</h2>
+        <button className="link" onClick={() => setGoalsOpen(true)}>Scegli</button>
       </div>
       {goals.length ? (
         <div className="goal-grid">
           {goals.map((g) => <GoalTile key={g.id} g={g} onPlay={() => nav.game(GOAL_GAME[g.id] ?? 'balloon', g.id)} />)}
         </div>
       ) : (
-        <button className="card tight row" onClick={() => setGoalsOpen(true)}><span style={{ fontSize: '1.6rem' }}>🎯</span><span className="grow" style={{ textAlign: 'left' }}>Aggiungi obiettivi: passi, frutta, lettura…</span></button>
+        <button className="card tight row" onClick={() => setGoalsOpen(true)}><span style={{ fontSize: '1.6rem' }}>🎯</span><span className="grow" style={{ textAlign: 'left' }}>Scegli altri obiettivi: frutta, lettura, stretching, diario…</span></button>
       )}
       {goalsOpen && <GoalsSheet onClose={() => setGoalsOpen(false)} />}
 

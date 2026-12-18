@@ -6,7 +6,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { isArtifact, useCapability } from './platform';
 import { keepSnapshot } from './backup';
-import { defaultGoals, emptyState, GOALS_V, MIN_GOALS_ON, type Core, type DayRec, type Goal, type Settings, type State, type Tx } from './types';
+import { defaultGoals, emptyState, GOALS_V, MAIN_GOALS, MIN_GOALS_ON, type Core, type DayRec, type Goal, type Settings, type State, type Tx } from './types';
 
 type Docs = Record<string, unknown>;
 
@@ -39,6 +39,8 @@ function mergeGoals(saved: Goal[] | undefined, v = 1): Goal[] {
       if (g && !g.on) g.on = true;
     }
   }
+  // I passi sono un obiettivo principale, come l'acqua: sempre attivi.
+  for (const g of goals) if (MAIN_GOALS.includes(g.id)) g.on = true;
   return goals;
 }
 

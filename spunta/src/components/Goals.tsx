@@ -1,7 +1,7 @@
 // Obiettivi del giorno (passi, frutta e verdura, lettura…) e la finestra per impostarli.
 import { useState } from 'react';
 import { addGoal, deleteGoalDef, goalValue, saveGoalDef, setGoal, useStore } from '../lib/store';
-import type { Goal } from '../lib/types';
+import { MAIN_GOALS, type Goal } from '../lib/types';
 import { Ring } from './Ring';
 import { confirmDialog, Sheet, Switch } from './Sheet';
 import { play } from '../lib/feel';
@@ -40,22 +40,22 @@ export function GoalsSheet({ onClose }: { onClose: () => void }) {
   const [edit, setEdit] = useState<Goal | 'new' | null>(null);
   return (
     <Sheet title="Obiettivi del giorno" onClose={onClose}>
-      <p className="small muted">Accendi quelli che vuoi seguire e scegli quanto fare ogni giorno. Ogni obiettivo raggiunto vale una capsula di bronzo; tutti insieme (acqua compresa), una d’argento.</p>
+      <p className="small muted">Scegli quelli che vuoi seguire e scegli quanto fare ogni giorno. Ogni obiettivo raggiunto vale una capsula di bronzo; tutti insieme (acqua compresa), una d’argento.</p>
       <div className="col" style={{ gap: 0 }}>
-        {s.core.goals.map((g) => (
+        {[...s.core.goals].sort((a, b) => Number(MAIN_GOALS.includes(b.id)) - Number(MAIN_GOALS.includes(a.id)) || Number(b.on) - Number(a.on)).map((g) => (
           <div key={g.id} className="setting">
             <button className="row grow" style={{ textAlign: 'left' }} onClick={() => setEdit(g)}>
               <span className="goal-dot" style={{ background: `color-mix(in srgb, ${g.color} 22%, transparent)` }}>{g.emoji}</span>
               <span className="grow"><b>{g.name}</b><br /><span className="small muted num">{fmtGoal(g.target)} {g.unit} al giorno · modifica</span></span>
             </button>
-            <Switch label={g.name} on={g.on} onChange={(on) => saveGoalDef({ ...g, on })} />
+            {MAIN_GOALS.includes(g.id)
+              ? <span className="pill-main">Principale</span>
+              : <Switch label={g.name} on={g.on} onChange={(on) => saveGoalDef({ ...g, on })} />}
           </div>
         ))}
       </div>
       <button className="btn block" onClick={() => setEdit('new')}>＋ Crea un obiettivo</button>
-      {s.core.goals.find((g) => g.id === 'steps')?.on && (
-        <p className="tiny muted">Un’app web non può leggere il contapassi del telefono: copia il numero dall’app Salute o dal tuo contapassi, con il gioco “Contapassi” è un attimo.</p>
-      )}
+      <p className="tiny muted">Acqua e passi sono gli obiettivi principali, sempre attivi. I passi si contano con la camminata in tempo reale (posizione) o si segnano a mano.</p>
       {edit && <GoalEditor goal={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
     </Sheet>
   );
