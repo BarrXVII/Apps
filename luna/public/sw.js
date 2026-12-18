@@ -11,7 +11,10 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Le altre app dello stesso sito (es. /garage/) hanno il loro service worker.
+  if (url.pathname.includes('/garage/')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
