@@ -424,3 +424,31 @@ export async function replaceState(next: State) {
   listeners.forEach((l) => l());
   await flush();
 }
+
+/* ---------- salvadanaio ---------- */
+/** Mette da parte (positivo) o riprende (negativo) dei soldi. */
+export function moveSavings(amount: number) {
+  if (!amount) return;
+  act((s) => {
+    const sv = s.core.savings;
+    const t = today();
+    const next = Math.max(0, sv.balance + amount);
+    if (next === sv.balance) return;
+    sv.log = [...sv.log, { id: uid(), date: t, amount: next - sv.balance }].slice(-200);
+    sv.balance = next;
+    sv.since ??= t;
+    if (amount > 0 && bonusOnce(s, t, 'save')) giveXp(s, 15, 'Hai messo da parte');
+    if (sv.goal && !sv.goal.reached && sv.balance >= sv.goal.amount) {
+      sv.goal.reached = true;
+      giveCapsule(s, 'gold', `Obiettivo «${sv.goal.name}» raggiunto!`);
+    }
+  });
+}
+
+export function setSavingsGoal(goal: { name: string; amount: number } | null) {
+  act((s) => {
+    const sv = s.core.savings;
+    if (!goal) delete sv.goal;
+    else sv.goal = { ...goal, reached: sv.goal?.reached && sv.goal.amount === goal.amount ? true : sv.balance >= goal.amount };
+  });
+}

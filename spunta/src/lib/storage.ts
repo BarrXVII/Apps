@@ -70,6 +70,7 @@ export function joinState(docs: Docs): State {
       ...core,
       settings: mergeSettings(base.core.settings, core.settings),
       capsules: { ...base.core.capsules, ...(core.capsules ?? {}) },
+      savings: { ...base.core.savings, ...(core.savings ?? {}), log: Array.isArray(core.savings?.log) ? core.savings!.log : [] },
       goals: mergeGoals(core.goals, core.goalsV),
       goalsV: GOALS_V,
     },

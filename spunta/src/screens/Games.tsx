@@ -29,7 +29,7 @@ export const GAMES: { id: GameId; emoji: string; name: string; desc: string; log
   { id: 'fruit', emoji: '🧺', name: 'Cesto della frutta', desc: 'Metti nel cesto quello che hai mangiato', logs: 'Frutta e verdura', colors: ['#8ce99a', '#2f9e44'] },
   { id: 'balloon', emoji: '🎈', name: 'Palloncino', desc: 'Gonfialo fino all’obiettivo e fallo scoppiare', logs: 'Tutti gli obiettivi', colors: ['#f783ac', '#ae3ec9'] },
   { id: 'water', emoji: '🥤', name: 'Riempi il bicchiere', desc: 'Versa e fermati sulla linea', logs: 'Acqua', colors: ['#339af0', '#3b5bdb'] },
-  { id: 'piggy', emoji: '🐷', name: 'Salvadanaio', desc: 'Imbuca monete per segnare spese ed entrate', logs: 'Soldi', colors: ['#ffa8a8', '#f06595'] },
+  { id: 'piggy', emoji: '🐷', name: 'Salvadanaio', desc: 'Metti da parte i risparmi sulla tua carta, o segna spese ed entrate', logs: 'Risparmi e soldi', colors: ['#ffa8a8', '#f06595'] },
   { id: 'mood', emoji: '🎡', name: 'Ruota dell’umore', desc: 'Gira fino a come ti senti', logs: 'Umore', colors: ['#ffd43b', '#ff922b'] },
   { id: 'focus', emoji: '🌱', name: 'Piantina del focus', desc: 'Concentrati e falla crescere', logs: 'Focus', colors: ['#51cf66', '#2b8a3e'] },
   { id: 'breathe', emoji: '🌬️', name: 'Respira', desc: 'Un minuto di calma guidata', logs: 'Pausa', colors: ['#63e6be', '#1098ad'] },

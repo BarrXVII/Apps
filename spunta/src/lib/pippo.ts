@@ -6,7 +6,7 @@ import { fmtMoney, LIMIT_NAME, limitStatus, pctWith } from './money';
 import { isDoneOn, tasksForDay } from './tasks';
 import type { State } from './types';
 
-export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal';
+export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings';
 
 export interface PippoMsg {
   id: string;
@@ -14,7 +14,7 @@ export interface PippoMsg {
   label: string;
   text: string;
   /** Pulsante per andare dove serve. */
-  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; game?: 'water' | 'steps' | 'fruit' | 'balloon'; arg?: string };
+  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; game?: 'water' | 'steps' | 'fruit' | 'balloon' | 'piggy'; arg?: string };
   link?: string;
   mood: 'happy' | 'worried' | 'curious';
 }
@@ -85,6 +85,13 @@ export function compose(s: State, feed: FeedItem[], seen: Set<string>, last?: Pi
         add('limit', 3, () => ({ ...base, id: `limit-${x.period}-warn`, text: `Occhio al portafoglio: hai già speso ${pctWith(x.pct)} del limite ${n.adj}. Restano ${fmtMoney(x.left)}${x.daysLeft > 1 ? `, circa ${fmtMoney(x.perDay)} al giorno` : ''}.`, mood: 'worried' }));
       else
         add('limit', 1, () => ({ ...base, id: `limit-${x.period}-ok`, text: `Il limite ${n.adj} va alla grande: ${fmtMoney(x.spent)} su ${fmtMoney(x.limit)}. Restano ${fmtMoney(x.left)}. Continua così!`, mood: 'happy' }));
+    }
+
+    // Salvadanaio
+    const sv = s.core.savings;
+    if (sv.goal && sv.balance < sv.goal.amount) {
+      const pct = Math.round((sv.balance / sv.goal.amount) * 100);
+      add('savings', 1, () => ({ id: `savings-${t}`, kind: 'savings', label: '🐷 Salvadanaio', text: `Per ${quote(sv.goal!.name)} hai messo da parte ${fmtMoney(sv.balance)}: sei ${pctWith(pct, 'a')}. Mancano ${fmtMoney(sv.goal!.amount - sv.balance)}. Ogni monetina conta!`, action: { label: 'Apri il salvadanaio', game: 'piggy' }, mood: 'happy' }));
     }
 
     // Acqua: quanta ne servirebbe a quest'ora (dalle 8 alle 21).

@@ -9,7 +9,7 @@ import { streakOf, tasksForDay } from './tasks';
 import { joinState, splitState } from './storage';
 import { betterThan, mergeSnapshots, summarize, weigh, type Snapshot } from './backup';
 import { emptyState, type Task } from './types';
-import { __setState, getState, openOne, toggleTask, saveTask, addWater, addGoal, setGoal, checkLimitRewards } from './store';
+import { __setState, getState, openOne, toggleTask, saveTask, addWater, addGoal, setGoal, checkLimitRewards, moveSavings, setSavingsGoal } from './store';
 
 const task = (p: Partial<Task>): Task => ({ id: 'x', title: 't', emoji: '✅', difficulty: 'easy', category: 'casa', repeat: { kind: 'none' }, createdAt: '2026-01-01', doneDates: [], ...p });
 
@@ -337,5 +337,39 @@ describe('percentuali', () => {
   it('usa l\'articolo giusto', () => {
     expect([pctWith(85), pctWith(72), pctWith(11), pctWith(100)]).toEqual(["l'85%", 'il 72%', "l'11%", 'il 100%']);
     expect([pctWith(80, 'a'), pctWith(90, 'a')]).toEqual(["all'80%", 'al 90%']);
+  });
+});
+
+describe('salvadanaio', () => {
+  it('mette da parte, riprende e non va sotto zero', () => {
+    __setState(emptyState());
+    moveSavings(5000);
+    moveSavings(2500);
+    moveSavings(-1000);
+    moveSavings(-99999);
+    const sv = getState().core.savings;
+    expect(sv.balance).toBe(0);
+    expect(sv.log.map((m) => m.amount)).toEqual([5000, 2500, -1000, -6500]);
+    expect(getState().money.length).toBe(0); // non sono uscite
+  });
+  it("l'obiettivo raggiunto dà una capsula d'oro una volta sola", () => {
+    __setState(emptyState());
+    setSavingsGoal({ name: 'Viaggio', amount: 10000 });
+    moveSavings(6000);
+    expect(getState().core.capsules.gold).toBe(0);
+    moveSavings(4000);
+    expect(getState().core.capsules.gold).toBe(1);
+    moveSavings(-5000);
+    moveSavings(5000);
+    expect(getState().core.capsules.gold).toBe(1);
+    // Un obiettivo già raggiunto quando lo imposti non regala niente.
+    setSavingsGoal({ name: 'Bici', amount: 3000 });
+    expect(getState().core.savings.goal?.reached).toBe(true);
+    expect(getState().core.capsules.gold).toBe(1);
+  });
+  it('i dati vecchi senza salvadanaio si caricano', () => {
+    const old = JSON.parse(JSON.stringify(splitState(emptyState())));
+    delete old.core.savings;
+    expect(joinState(old).core.savings).toEqual({ balance: 0, log: [] });
   });
 });

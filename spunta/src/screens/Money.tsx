@@ -64,6 +64,15 @@ export default function Money({ nav }: { nav: Nav }) {
         </div>
       </div>
 
+      <button className="card row savings-tile" onClick={() => nav.game('piggy')}>
+        <span className="savings-mini" aria-hidden>🐷</span>
+        <span className="col grow" style={{ gap: 2, textAlign: 'left' }}>
+          <span className="small muted" style={{ fontWeight: 700 }}>Salvadanaio</span>
+          <b className="num" style={{ fontSize: '1.15rem' }}>{fmtMoney(s.core.savings.balance)} messi da parte</b>
+          {s.core.savings.goal && <span className="tiny muted">🎯 {s.core.savings.goal.name}: {Math.min(100, Math.round((s.core.savings.balance / s.core.savings.goal.amount) * 100))}%</span>}
+        </span>
+        <IconNext />
+      </button>
       <LimitsCard />
 
       <div className="card col">

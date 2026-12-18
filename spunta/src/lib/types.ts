@@ -97,6 +97,22 @@ export interface Settings {
 
 export type LimitPeriod = 'week' | 'month' | 'year';
 
+export interface SavingsMove {
+  id: string;
+  date: ISODate;
+  /** Centesimi: positivo se messi da parte, negativo se ripresi. */
+  amount: number;
+}
+
+export interface Savings {
+  /** Centesimi nel salvadanaio. */
+  balance: number;
+  goal?: { name: string; amount: number; reached?: boolean };
+  /** Ultimi movimenti (al massimo 200). */
+  log: SavingsMove[];
+  since?: ISODate;
+}
+
 export interface PippoSettings {
   on: boolean;
   /** Ogni quanti minuti parla da solo. */
@@ -132,6 +148,8 @@ export interface Core {
   goalsV?: number;
   lastReminder?: number;
   lastSipAt?: number;
+  /** Soldi messi da parte nel salvadanaio (non sono né entrate né uscite). */
+  savings: Savings;
   /** Periodi chiusi nel limite di spesa già premiati. */
   limitWins?: string[];
   /** Ultimo backup esportato in un file. */
@@ -178,6 +196,7 @@ export function emptyState(): State {
       opened: 0,
       goals: defaultGoals(),
       goalsV: GOALS_V,
+      savings: { balance: 0, log: [] },
     },
     tasks: [],
     days: {},
