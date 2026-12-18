@@ -518,12 +518,13 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 [data-anim='on'] .pippo-bird.talk .pp-crest { animation: none; transform: rotate(-12deg); }
 [data-anim='on'] .pippo-bird.talk.m-happy .pp-all { animation: pp-hop .45s ease-in-out 2; }
 .pippo-bird.m-worried .pp-crest { transform: rotate(8deg); }
-@keyframes pp-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px) rotate(-1deg); } }
+/* Le zampe restano sempre sul trespolo: il corpo si muove solo attorno ai piedi. */
+@keyframes pp-bob { 0%, 100% { transform: none; } 50% { transform: scaleY(0.98) rotate(-1.5deg); } }
 @keyframes pp-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
 @keyframes pp-crest { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-5deg); } }
 @keyframes pp-tilt { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-9deg); } 70% { transform: rotate(5deg); } }
 @keyframes pp-beak { 50% { transform: rotate(18deg); } }
-@keyframes pp-hop { 50% { transform: translateY(-7px); } }
+@keyframes pp-hop { 50% { transform: scale(1.04, 0.93); } }
 
 .pippo-bubble { position: absolute; z-index: 2; left: 0; bottom: calc(100% + 66px);
   width: min(330px, 100%); display: grid; gap: 8px; padding: 12px 14px 14px; border-radius: 20px 20px 20px 6px;
