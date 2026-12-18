@@ -114,6 +114,7 @@ export interface Trophy {
   progress: (s: State) => [number, number];
 }
 
+const bestHabit = (s: State) => s.habits.reduce((n, h) => Math.max(n, h.best), 0);
 const doneCount = (s: State) => s.tasks.reduce((n, t) => n + t.doneDates.length, 0);
 const waterGoalDays = (s: State) => Object.values(s.days).filter((d) => d.water >= s.core.settings.waterGoal).length;
 
@@ -151,5 +152,11 @@ export const TROPHIES: Trophy[] = [
   { id: 'items-150', emoji: '🏺', name: 'Grande museo', desc: 'Trova 150 pezzi diversi', reward: 'diamond', progress: (s) => [collectionProgress(s.core).have, 150] },
   { id: 'shiny-1', emoji: '✨', name: 'Luccichio', desc: 'Trova un pezzo brillante', reward: 'gold', progress: (s) => [collectionProgress(s.core).shiny, 1] },
   { id: 'set-1', emoji: '📚', name: 'Serie completa', desc: 'Completa una serie', reward: 'diamond', progress: (s) => [SETS.filter((x) => setProgress(s.core, x.id).complete).length, 1] },
+  { id: 'habit-7', emoji: '🔥', name: 'In fiamme', desc: 'Una serie di 7 giorni in un’abitudine', reward: 'silver', progress: (s) => [bestHabit(s), 7] },
+  { id: 'habit-30', emoji: '☄️', name: 'Abitudine d’acciaio', desc: 'Una serie di 30 giorni in un’abitudine', reward: 'gold', progress: (s) => [bestHabit(s), 30] },
+  { id: 'habit-100', emoji: '🌋', name: 'Cento di fila', desc: 'Una serie di 100 giorni in un’abitudine', reward: 'diamond', progress: (s) => [bestHabit(s), 100] },
+  { id: 'subs-3', emoji: '📺', name: 'Niente sorprese', desc: 'Segna 3 abbonamenti', reward: 'bronze', progress: (s) => [s.subs.length, 3] },
+  { id: 'split-10', emoji: '👫', name: 'Conti chiari', desc: 'Dividi 10 spese', reward: 'silver', progress: (s) => [s.couple.items.filter((x) => !x.settle).length, 10] },
+  { id: 'duo-10', emoji: '🎮', name: 'Coppia di giocatori', desc: 'Gioca 10 partite in due', reward: 'gold', progress: (s) => [s.core.duoPlayed ?? 0, 10] },
   { id: 'level-10', emoji: '🚀', name: 'Livello 10', desc: 'Arriva al livello 10', reward: 'diamond', progress: (s) => [levelOf(s.core.xp).level, 10] },
 ];

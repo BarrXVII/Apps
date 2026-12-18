@@ -120,7 +120,7 @@ describe('archivio', () => {
     s.days['2026-01-01'] = { water: 750, mood: 4 };
     s.money.push({ id: 'a', date: '2025-05-01', amount: 1, kind: 'in', category: 'x' });
     const docs = splitState(s);
-    expect(Object.keys(docs).sort()).toEqual(['core', 'days-2025', 'days-2026', 'money-2025', 'recurring', 'tasks']);
+    expect(Object.keys(docs).sort()).toEqual(['core', 'couple', 'days-2025', 'days-2026', 'habits', 'money-2025', 'recurring', 'subs', 'tasks']);
     expect(joinState(JSON.parse(JSON.stringify(docs)))).toEqual(s);
   });
 });

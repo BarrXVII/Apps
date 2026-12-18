@@ -13,6 +13,9 @@ import type { Nav } from '../App';
 import { MAIN_GOALS } from '../lib/types';
 import { StepsCard } from '../components/StepsCard';
 import { RecoverBanner, SafetyTips } from '../components/Recover';
+import { HabitsToday } from '../components/Habits';
+import { SubsAlerts } from '../components/Subs';
+import { RecapCard } from '../components/Recap';
 
 export const MOODS = [
   { v: 1, e: '😫', l: 'Pessimo' },
@@ -63,6 +66,7 @@ export default function Today({ nav }: { nav: Nav }) {
       </div>
       <RecoverBanner />
       <SafetyTips />
+      <SubsAlerts />
 
       <div className="card grad col" style={{ gap: 12 }}>
         <div className="row between">
@@ -112,6 +116,12 @@ export default function Today({ nav }: { nav: Nav }) {
       </div>
 
       <StepsCard nav={nav} />
+
+      <div className="section-title">
+        <h2>🔥 Abitudini</h2>
+        <button className="link" onClick={() => nav.tab('tasks', 'habits')}>Tutte</button>
+      </div>
+      <HabitsToday onOpen={() => nav.tab('tasks', 'habits')} />
 
       <div className="section-title">
         <h2>Altri obiettivi</h2>
@@ -170,6 +180,8 @@ export default function Today({ nav }: { nav: Nav }) {
           <span className="small muted">Fai crescere la piantina</span>
         </button>
       </div>
+
+      <RecapCard />
 
       <div className="card col">
         <h3>Questa settimana</h3>

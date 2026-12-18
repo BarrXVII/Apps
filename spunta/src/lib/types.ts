@@ -71,6 +71,95 @@ export interface Tx {
   category: string;
   note?: string;
   recurringId?: string;
+  /** Spesa nata da un abbonamento. */
+  subId?: string;
+  /** La mia parte di una spesa divisa. */
+  splitId?: string;
+}
+
+/* ---------- abitudini ---------- */
+export interface Habit {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+  /** Giorni della settimana in cui va fatta (0 = lunedì … 6 = domenica). */
+  days: number[];
+  /** Giorni in cui è stata fatta. */
+  done: ISODate[];
+  createdAt: ISODate;
+  /** Serie più lunga di sempre. */
+  best: number;
+  archived?: boolean;
+}
+
+/* ---------- abbonamenti ---------- */
+export type SubCycle = 'week' | 'month' | 'year';
+export interface Sub {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+  /** Centesimi per ogni rinnovo. */
+  amount: number;
+  cycle: SubCycle;
+  /** Prossimo rinnovo. */
+  next: ISODate;
+  /** Giorno del mese del rinnovo (per i mesi più corti). */
+  day: number;
+  category: string;
+  /** Quanti giorni prima avvisare. */
+  alertDays: number;
+  /** Al rinnovo lo segna da solo tra le uscite. */
+  autoTx: boolean;
+  paused?: boolean;
+}
+
+/* ---------- insieme (spese divise e lista condivisa) ---------- */
+export interface SplitItem {
+  id: string;
+  date: ISODate;
+  desc: string;
+  emoji: string;
+  /** Centesimi. */
+  amount: number;
+  /** Chi ha pagato (id persona). */
+  paidBy: string;
+  /** Quanto tocca a chi ha pagato, in %: 50 = a metà, 0 = tutto per l'altro, 100 = offerto. */
+  share: number;
+  /** Rimborso tra i due. */
+  settle?: boolean;
+  category?: string;
+  /** Ultima modifica (ms), per sincronizzare. */
+  at: number;
+}
+
+export interface ListItem {
+  id: string;
+  text: string;
+  /** A chi tocca (id persona), se a qualcuno. */
+  who?: string;
+  done: boolean;
+  at: number;
+}
+
+export interface Couple {
+  /** Il mio id in questo spazio condiviso. */
+  me: string;
+  partner?: string;
+  /** L'altra persona ha solo un nome scelto qui: non ha ancora mandato un codice. */
+  partnerLocal?: boolean;
+  names: Record<string, string>;
+  items: SplitItem[];
+  list: ListItem[];
+  /** Elementi cancellati (id → quando), per non farli tornare con la sincronizzazione. */
+  gone: Record<string, number>;
+  /** Segna la mia parte di ogni spesa tra le mie uscite. */
+  addMine: boolean;
+  /** Spese divise già segnate tra le mie uscite. */
+  counted: string[];
+  lastSent?: number;
+  lastGot?: number;
 }
 
 export interface Recurring {
@@ -167,7 +256,19 @@ export interface Core {
   limitWins?: string[];
   /** Ultimo backup esportato in un file. */
   lastExport?: ISODate;
+  /** Accessori di Pippo comprati e indossati. */
+  wear: { owned: string[]; on: Partial<Record<WearSlot, string>> };
+  /** Traguardi delle serie già premiati (abitudine:inizio-serie:giorni). */
+  habitWins?: string[];
+  /** Avvisi degli abbonamenti già chiusi (abbonamento:data). */
+  subSeen?: string[];
+  /** Ultima settimana di cui si è visto il riepilogo. */
+  recapSeen?: ISODate;
+  /** Partite in due giocate. */
+  duoPlayed?: number;
 }
+
+export type WearSlot = 'head' | 'eyes' | 'neck';
 
 export interface State {
   core: Core;
@@ -175,6 +276,9 @@ export interface State {
   days: Record<ISODate, DayRec>;
   money: Tx[];
   recurring: Recurring[];
+  habits: Habit[];
+  subs: Sub[];
+  couple: Couple;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -211,12 +315,20 @@ export function emptyState(): State {
       goals: defaultGoals(),
       goalsV: GOALS_V,
       savings: { balance: 0, log: [] },
+      wear: { owned: [], on: {} },
     },
     tasks: [],
     days: {},
     money: [],
     recurring: [],
+    habits: [],
+    subs: [],
+    couple: emptyCouple(),
   };
+}
+
+export function emptyCouple(): Couple {
+  return { me: uid(), names: {}, items: [], list: [], gone: {}, addMine: true, counted: [] };
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

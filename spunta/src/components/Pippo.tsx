@@ -1,10 +1,12 @@
 // Pippo, la calopsite di Spunta: sta appollaiato sulla barra in basso e ogni tanto parla.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getState, useStore } from '../lib/store';
 import { loadFeed } from '../lib/feed';
 import { compose, HELLO, type PippoKind, type PippoMsg } from '../lib/pippo';
 import { play } from '../lib/feel';
 import type { Nav } from '../App';
+import type { WearSlot } from '../lib/types';
+import { WEAR_SVG } from './PippoWear';
 
 const LAST = 'spunta-pippo-last';
 const SEEN = 'spunta-pippo-seen';
@@ -27,7 +29,12 @@ const ls = {
   },
 };
 
-export function PippoBird({ mood = 'curious', talking = false, size = 64 }: { mood?: PippoMsg['mood']; talking?: boolean; size?: number }) {
+export function PippoBird({ mood = 'curious', talking = false, size = 64, wear }: { mood?: PippoMsg['mood']; talking?: boolean; size?: number; wear?: Partial<Record<WearSlot, string>> }) {
+  const W = (slot: WearSlot) => {
+    const id = wear?.[slot];
+    const f = id ? WEAR_SVG[id] : undefined;
+    return f ? f() : null;
+  };
   return (
     <svg className={`pippo-bird ${talking ? 'talk' : ''} m-${mood}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
       <defs>
@@ -76,39 +83,16 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64 }: { mo
           </g>
           <path className="pp-beak-low" d="M84 53 C87 54 88 56 87 58 C84 58 82 56 82 54 Z" fill="#9c8a80" />
           <path d="M84 45 C92 46 93 53 88 57 C87 53 85 52 82 52 C82 49 83 47 84 45 Z" fill="#cdbcb0" />
+          {W('eyes')}
+          {W('head')}
         </g>
+        {W('neck')}
       </g>
     </svg>
   );
 }
 
-/** Distanza tra il fondo dello schermo e il bordo alto della barra delle sezioni. */
-function useTabbarTop() {
-  const [top, setTop] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const bar = document.querySelector('.tabbar');
-    if (!bar) return;
-    const measure = () => setTop(Math.round(window.innerHeight - bar.getBoundingClientRect().top));
-    measure();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ro?.observe(bar, { box: 'border-box' });
-    document.fonts?.ready.then(measure).catch(() => {});
-    // La barra può spostarsi senza cambiare misura (aree sicure, rotazione): un controllo leggero ogni tanto.
-    const i = setInterval(measure, 2000);
-    window.addEventListener('resize', measure);
-    window.visualViewport?.addEventListener('resize', measure);
-    return () => {
-      ro?.disconnect();
-      clearInterval(i);
-      window.removeEventListener('resize', measure);
-      window.visualViewport?.removeEventListener('resize', measure);
-    };
-  }, []);
-  return top;
-}
-
 export default function Pippo({ nav }: { nav: Nav }) {
-  const barTop = useTabbarTop();
   const s = useStore();
   const cfg = s.core.settings.pippo;
   const [msg, setMsg] = useState<PippoMsg | null>(null);
@@ -169,7 +153,7 @@ export default function Pippo({ nav }: { nav: Nav }) {
   return (
     <>
       {msg && (
-        <div className={`pippo-bubble k-${msg.kind}`} role="status" aria-live="polite" style={barTop !== null ? { bottom: barTop + 72 } : undefined}>
+        <div className={`pippo-bubble k-${msg.kind}`} role="status" aria-live="polite">
           <div className="row between">
             <span className="tiny pippo-label">{msg.label}</span>
             <button className="pippo-x" aria-label="Chiudi il fumetto di Pippo" onClick={close}>×</button>
@@ -180,7 +164,7 @@ export default function Pippo({ nav }: { nav: Nav }) {
               <button className="btn primary sm" onClick={() => {
                 const a = msg.action!;
                 close();
-                if (a.tab) nav.tab(a.tab);
+                if (a.tab) nav.tab(a.tab, a.view);
                 if (a.game) nav.game(a.game, a.arg);
               }}>{msg.action.label}</button>
             )}
@@ -189,8 +173,8 @@ export default function Pippo({ nav }: { nav: Nav }) {
           </div>
         </div>
       )}
-      <button className={`pippo ${talking ? 'talking' : ''}`} style={barTop !== null ? { bottom: barTop - 4 } : undefined} aria-label={msg ? 'Pippo: chiudi il fumetto' : 'Pippo: dimmi qualcosa'} onClick={() => (msg ? close() : speak())}>
-        <PippoBird mood={msg?.mood} talking={talking} />
+      <button className={`pippo ${talking ? 'talking' : ''}`} aria-label={msg ? 'Pippo: chiudi il fumetto' : 'Pippo: dimmi qualcosa'} onClick={() => (msg ? close() : speak())}>
+        <PippoBird mood={msg?.mood} talking={talking} wear={s.core.wear.on} />
       </button>
     </>
   );

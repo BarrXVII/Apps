@@ -7,7 +7,11 @@ import { joinState, pickBackend, Saver, type Backend } from './storage';
 import { keepSnapshot } from './backup';
 import { isDoneOn, isRecurring, tasksForDay } from './tasks';
 import { ITEM_BY_ID } from './catalog';
-import { emptyState, uid, type Capsule, type DayRec, type Goal, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
+import { streakOf, MILESTONES } from './habits';
+import { applySubs } from './subs';
+import { balanceOf, mergeInto, myCost, type MergeResult, type SyncPayload } from './couple';
+import { WEAR_BY_ID } from './wear';
+import { emptyCouple, emptyState, uid, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -86,7 +90,7 @@ export async function initStore() {
   const docs = await backend.load().catch(() => ({}));
   state = joinState(docs);
   saver = new Saver(backend, docs);
-  if (applyRecurring(state) > 0) persist();
+  if (applyRecurring(state) + applySubs(state) > 0) persist();
   listeners.forEach((l) => l());
   snapshot(true);
   if (typeof document !== 'undefined') {
@@ -460,5 +464,263 @@ export function addWalk(w: Walk, d: ISODate = today()) {
     const rec = day(s, d);
     rec.walks = [...(rec.walks ?? []), w].slice(-30);
     if (w.steps >= 500 && bonusOnce(s, d, 'walk')) giveXp(s, 15, 'Bella camminata!');
+  });
+}
+
+/* ---------- abitudini ---------- */
+export function saveHabit(h: Partial<Habit> & Pick<Habit, 'name' | 'emoji' | 'color' | 'days'>) {
+  act((s) => {
+    const i = h.id ? s.habits.findIndex((x) => x.id === h.id) : -1;
+    if (i >= 0) s.habits[i] = { ...s.habits[i], ...h } as Habit;
+    else s.habits.push({ done: [], best: 0, createdAt: today(), ...h, id: uid() } as Habit);
+  });
+}
+export function deleteHabit(id: string) {
+  act((s) => {
+    s.habits = s.habits.filter((x) => x.id !== id);
+  });
+}
+export function archiveHabit(id: string, archived = true) {
+  act((s) => {
+    const h = s.habits.find((x) => x.id === id);
+    if (h) h.archived = archived;
+  });
+}
+
+/** Segna (o toglie) un'abitudine; ai traguardi della serie arriva una capsula. */
+export function toggleHabit(id: string, d: ISODate = today()) {
+  act((s) => {
+    const h = s.habits.find((x) => x.id === id);
+    if (!h) return;
+    if (h.done.includes(d)) {
+      h.done = h.done.filter((x) => x !== d);
+      return;
+    }
+    h.done = [...h.done, d].sort();
+    if (d < h.createdAt) h.createdAt = d;
+    if (bonusOnce(s, d, `habit:${id}`)) giveXp(s, 5);
+    const { count, start } = streakOf(h, today() > d ? today() : d);
+    h.best = Math.max(h.best, count);
+    const wins = (s.core.habitWins ??= []);
+    for (const m of MILESTONES) {
+      if (m.days > count || !start) continue;
+      const key = `${id}:${start}:${m.days}`;
+      if (wins.includes(key)) continue;
+      wins.push(key);
+      giveCapsule(s, m.capsule, `${h.emoji} ${h.name}: ${m.days} giorni di fila!`);
+      giveXp(s, m.xp);
+    }
+    if (wins.length > 400) s.core.habitWins = wins.slice(-400);
+  });
+}
+
+/* ---------- abbonamenti ---------- */
+export function saveSub(x: Omit<Sub, 'id'> & { id?: string }) {
+  act((s) => {
+    const i = x.id ? s.subs.findIndex((y) => y.id === x.id) : -1;
+    if (i >= 0) s.subs[i] = { ...s.subs[i], ...x } as Sub;
+    else {
+      s.subs.push({ ...x, id: uid() } as Sub);
+      if (bonusOnce(s, today(), 'sub')) giveXp(s, 10, 'Abbonamento sotto controllo');
+    }
+    applySubs(s);
+  });
+}
+export function deleteSub(id: string) {
+  act((s) => {
+    s.subs = s.subs.filter((x) => x.id !== id);
+  });
+}
+export function dismissSubAlert(id: string) {
+  act((s) => {
+    const x = s.subs.find((y) => y.id === id);
+    if (x) s.core.subSeen = [...(s.core.subSeen ?? []), `${id}:${x.next}`].slice(-100);
+  });
+}
+
+/** Controlli di ogni giorno: rinnovi degli abbonamenti e voci fisse del mese. */
+export function dailyChecks() {
+  const s0 = structuredClone(state);
+  const n = applySubs(s0) + applyRecurring(s0);
+  const moved = s0.subs.some((x, i) => x.next !== state.subs[i]?.next);
+  if (n > 0 || moved) {
+    act((s) => {
+      applySubs(s);
+      applyRecurring(s);
+    });
+  }
+}
+
+/* ---------- insieme: spese divise e lista ---------- */
+/** Tiene allineate le mie uscite con la mia parte delle spese divise. */
+function syncMine(s: State) {
+  const c = s.couple;
+  const ids = new Set(c.items.map((x) => x.id));
+  // Spese cancellate: tolgo anche la mia uscita.
+  const dropped = c.counted.filter((id) => !ids.has(id));
+  if (dropped.length) {
+    s.money = s.money.filter((t) => !t.splitId || !dropped.includes(t.splitId));
+    c.counted = c.counted.filter((id) => ids.has(id));
+  }
+  if (!c.addMine) return;
+  for (const x of c.items) {
+    if (c.counted.includes(x.id)) continue;
+    c.counted.push(x.id);
+    const mine = myCost(c, x);
+    if (mine > 0) s.money.push({ id: uid(), date: x.date, amount: mine, kind: 'out', category: x.category ?? 'altro', note: `👫 ${x.desc}`, splitId: x.id });
+  }
+}
+
+/** Dà un nome all'altra persona (anche prima di collegare i telefoni). */
+export function setPartnerName(name: string) {
+  act((s) => {
+    const c = s.couple;
+    if (!c.partner) {
+      c.partner = uid();
+      c.partnerLocal = true;
+    }
+    c.names[c.partner] = name.trim();
+  });
+}
+
+function ensurePartner(s: State) {
+  const c = s.couple;
+  if (!c.partner) {
+    c.partner = uid();
+    c.partnerLocal = true;
+  }
+  return c.partner;
+}
+
+export function addSplit(x: { desc: string; emoji: string; amount: number; paidBy: 'me' | 'partner'; share: number; category?: string; date?: ISODate; settle?: boolean }) {
+  act((s) => {
+    const c = s.couple;
+    const partner = ensurePartner(s);
+    c.items.unshift({ id: uid(), date: x.date ?? today(), desc: x.desc, emoji: x.emoji, amount: x.amount, paidBy: x.paidBy === 'me' ? c.me : partner, share: x.share, category: x.category, settle: x.settle, at: Date.now() });
+    if (!x.settle && bonusOnce(s, today(), 'split')) giveXp(s, 10, 'Conti chiari, amicizia lunga');
+    syncMine(s);
+  });
+}
+
+export function deleteSplit(id: string) {
+  act((s) => {
+    s.couple.items = s.couple.items.filter((x) => x.id !== id);
+    s.couple.gone[id] = Date.now();
+    syncMine(s);
+  });
+}
+
+/** Pareggia i conti: chi deve paga all'altro quello che manca. */
+export function settleUp() {
+  const b = balanceOf(state.couple);
+  if (!b) return;
+  addSplit({ desc: 'Conti pareggiati', emoji: '🤝', amount: Math.abs(b), paidBy: b > 0 ? 'partner' : 'me', share: 0, settle: true });
+}
+
+export function setAddMine(on: boolean) {
+  act((s) => {
+    s.couple.addMine = on;
+    if (on) syncMine(s);
+  });
+}
+
+export function addListItem(text: string, who?: 'me' | 'partner') {
+  act((s) => {
+    const c = s.couple;
+    const id = who === 'me' ? c.me : who === 'partner' ? ensurePartner(s) : undefined;
+    c.list.push({ id: uid(), text: text.trim(), who: id, done: false, at: Date.now() });
+  });
+}
+export function toggleListItem(id: string) {
+  act((s) => {
+    const x = s.couple.list.find((y) => y.id === id);
+    if (!x) return;
+    x.done = !x.done;
+    x.at = Date.now();
+    if (x.done && bonusOnce(s, today(), `list:${id}`)) giveXp(s, 5);
+  });
+}
+export function deleteListItem(id: string) {
+  act((s) => {
+    s.couple.list = s.couple.list.filter((x) => x.id !== id);
+    s.couple.gone[id] = Date.now();
+  });
+}
+export function clearDoneList() {
+  act((s) => {
+    for (const x of s.couple.list.filter((y) => y.done)) s.couple.gone[x.id] = Date.now();
+    s.couple.list = s.couple.list.filter((y) => !y.done);
+  });
+}
+
+export function markSent() {
+  act((s) => {
+    s.couple.lastSent = Date.now();
+  });
+}
+
+/** Unisce un aggiornamento arrivato dall'altro telefono. */
+export function receiveSync(p: SyncPayload): MergeResult {
+  return act((s) => {
+    const r = mergeInto(s.couple, p);
+    if (r.ok) {
+      syncMine(s);
+      if (bonusOnce(s, today(), 'sync')) giveXp(s, 10, 'Telefoni allineati');
+    }
+    return r;
+  });
+}
+
+/** Ricomincia da capo lo spazio "Insieme" (per collegarsi a un'altra persona). */
+export function resetCouple() {
+  act((s) => {
+    s.money = s.money.filter((t) => !t.splitId);
+    s.couple = emptyCouple();
+  });
+}
+
+/* ---------- giochi in due ---------- */
+export type Stake = { kind: 'fun' } | { kind: 'pay'; desc: string; amount: number; emoji: string } | { kind: 'chore'; text: string };
+
+/** Fine di una partita in due: chi perde paga o fa la faccenda. */
+export function finishDuo(loser: 'me' | 'partner' | null, stake: Stake, partnerName?: string) {
+  if (partnerName?.trim() && partnerName.trim() !== (state.couple.partner ? state.couple.names[state.couple.partner] : '')) setPartnerName(partnerName);
+  act((s) => {
+    s.core.duoPlayed = (s.core.duoPlayed ?? 0) + 1;
+    if (bonusOnce(s, today(), 'duo')) giveCapsule(s, 'bronze', 'Partita in due');
+    giveXp(s, 10);
+  });
+  if (!loser || stake.kind === 'fun') return;
+  if (stake.kind === 'pay' && stake.amount > 0) addSplit({ desc: stake.desc || 'Sfida persa', emoji: stake.emoji, amount: stake.amount, paidBy: loser, share: 100, category: 'svago' });
+  if (stake.kind === 'chore' && stake.text.trim()) {
+    addListItem(stake.text, loser);
+    if (loser === 'me') saveTask({ title: stake.text.trim(), emoji: '🎲', difficulty: 'easy', category: 'casa', repeat: { kind: 'none' }, due: today() });
+  }
+}
+
+/* ---------- Pippo ---------- */
+export function buyWear(id: string) {
+  return act((s) => {
+    const w = WEAR_BY_ID.get(id);
+    if (!w || w.unlock.kind !== 'dust' || s.core.wear.owned.includes(id) || s.core.dust < w.unlock.n) return false;
+    s.core.dust -= w.unlock.n;
+    s.core.wear.owned.push(id);
+    s.core.wear.on[w.slot] = id;
+    return true;
+  });
+}
+export function wearOn(slot: WearSlot, id: string | null) {
+  act((s) => {
+    if (id) s.core.wear.on[slot] = id;
+    else delete s.core.wear.on[slot];
+  });
+}
+
+/* ---------- riepilogo ---------- */
+export function markRecapSeen(weekFrom: ISODate) {
+  act((s) => {
+    if ((s.core.recapSeen ?? '') >= weekFrom) return;
+    s.core.recapSeen = weekFrom;
+    giveXp(s, 20, 'Riepilogo della settimana');
   });
 }
