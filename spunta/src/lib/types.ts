@@ -289,9 +289,49 @@ export interface Core {
   recapSeen?: ISODate;
   /** Partite in due giocate. */
   duoPlayed?: number;
+  /** Cibi usati in tempo e buttati. */
+  food?: { used: number; wasted: number };
 }
 
 export type WearSlot = 'head' | 'eyes' | 'neck';
+
+/* ---------- scadenze in cucina ---------- */
+export type PantryPlace = 'frigo' | 'freezer' | 'dispensa' | 'bevande';
+export interface PantryItem {
+  id: string;
+  name: string;
+  brand?: string;
+  emoji: string;
+  place: PantryPlace;
+  expires: ISODate;
+  /** "preferibilmente entro" (si può ancora consumare dopo, con attenzione). */
+  bestBefore?: boolean;
+  qty: number;
+  barcode?: string;
+  image?: string;
+  addedAt: ISODate;
+}
+
+/* ---------- manutenzioni e scadenze ---------- */
+export type MaintCat = 'auto' | 'casa' | 'documenti' | 'salute' | 'animali' | 'altro';
+export interface Maint {
+  id: string;
+  name: string;
+  emoji: string;
+  cat: MaintCat;
+  due: ISODate;
+  /** Ogni quanto si ripete (assente = una volta sola). */
+  every?: { n: number; unit: 'mesi' | 'anni' };
+  /** Giorni di preavviso. */
+  remind: number;
+  /** Costo previsto, in centesimi. */
+  cost?: number;
+  note?: string;
+  history: { date: ISODate; cost?: number }[];
+  createdAt: ISODate;
+  /** Fatta (solo per quelle che non si ripetono). */
+  done?: boolean;
+}
 
 /* ---------- viaggi e valigia ---------- */
 export type TripKind = 'mare' | 'montagna' | 'neve' | 'citta' | 'lavoro' | 'campeggio';
@@ -326,6 +366,7 @@ export interface Trip {
   stay?: string;
   who?: string;
   booking?: string;
+  /** In centesimi. */
   budget?: number;
   note?: string;
   items: PackItem[];
@@ -346,6 +387,8 @@ export interface State {
   subs: Sub[];
   couple: Couple;
   trips: Trip[];
+  pantry: PantryItem[];
+  maint: Maint[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -393,6 +436,8 @@ export function emptyState(): State {
     subs: [],
     couple: emptyCouple(),
     trips: [],
+    pantry: [],
+    maint: [],
   };
 }
 

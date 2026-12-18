@@ -160,5 +160,8 @@ export const TROPHIES: Trophy[] = [
   { id: 'duo-10', emoji: '🎮', name: 'Coppia di giocatori', desc: 'Gioca 10 partite in due', reward: 'gold', progress: (s) => [s.core.duoPlayed ?? 0, 10] },
   { id: 'trip-1', emoji: '🧳', name: 'Pronti a partire', desc: 'Chiudi una valigia con tutto dentro', reward: 'silver', progress: (s) => [s.trips.filter((t) => t.rewarded).length, 1] },
   { id: 'trip-5', emoji: '🌍', name: 'Giramondo', desc: 'Chiudi 5 valigie', reward: 'gold', progress: (s) => [s.trips.filter((t) => t.rewarded).length, 5] },
+  { id: 'food-10', emoji: '🥫', name: 'Zero sprechi', desc: 'Usa 10 cibi prima che scadano', reward: 'silver', progress: (s) => [s.core.food?.used ?? 0, 10] },
+  { id: 'food-50', emoji: '🌍', name: 'Amico del pianeta', desc: 'Usa 50 cibi prima che scadano', reward: 'gold', progress: (s) => [s.core.food?.used ?? 0, 50] },
+  { id: 'maint-5', emoji: '🔧', name: 'Tutto in regola', desc: 'Fai 5 manutenzioni o rinnovi', reward: 'silver', progress: (s) => [s.maint.reduce((n, m) => n + m.history.length, 0), 5] },
   { id: 'level-10', emoji: '🚀', name: 'Livello 10', desc: 'Arriva al livello 10', reward: 'diamond', progress: (s) => [levelOf(s.core.xp).level, 10] },
 ];

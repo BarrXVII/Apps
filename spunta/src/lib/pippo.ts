@@ -1,5 +1,8 @@
 // Cosa dice Pippo: curiosità, attualità, cose da fare, limiti di spesa, acqua e obiettivi.
 import { fromISO, MONTHS, today } from './dates';
+import { expiringSoon, expiryLabel } from './pantry';
+import { dueLabel, maintDue } from './maint';
+import { countdown, packedCount, tripsSoon } from './trips';
 import { FACT_CATS, FACTS } from './facts';
 import type { FeedItem } from './feed';
 import { fmtMoney, LIMIT_NAME, limitStatus, pctWith } from './money';
@@ -9,7 +12,7 @@ import { inDaysLabel, subsDue } from './subs';
 import { balanceOf, partnerName } from './couple';
 import type { State } from './types';
 
-export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings' | 'habit' | 'sub' | 'together';
+export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings' | 'habit' | 'sub' | 'together' | 'food' | 'maint' | 'trip';
 
 export interface PippoMsg {
   id: string;
@@ -17,7 +20,7 @@ export interface PippoMsg {
   label: string;
   text: string;
   /** Pulsante per andare dove serve. */
-  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; view?: string; game?: 'water' | 'steps' | 'fruit' | 'balloon' | 'piggy'; arg?: string };
+  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; view?: string; game?: 'water' | 'steps' | 'fruit' | 'balloon' | 'piggy' | 'pantry' | 'maint' | 'suitcase'; arg?: string };
   link?: string;
   mood: 'happy' | 'worried' | 'curious';
 }
@@ -96,6 +99,25 @@ export function compose(s: State, feed: FeedItem[], seen: Set<string>, last?: Pi
       const pct = Math.round((sv.balance / sv.goal.amount) * 100);
       add('savings', 1, () => ({ id: `savings-${t}`, kind: 'savings', label: '🐷 Salvadanaio', text: `Per ${quote(sv.goal!.name)} hai messo da parte ${fmtMoney(sv.balance)}: sei ${pctWith(pct, 'a')}. Mancano ${fmtMoney(sv.goal!.amount - sv.balance)}. Ogni monetina conta!`, action: { label: 'Apri il salvadanaio', game: 'piggy' }, mood: 'happy' }));
     }
+
+    // Cibi che scadono
+    const food = expiringSoon(s.pantry, t, 1);
+    if (food.length)
+      add('food', 4, () => {
+        const f = food[0];
+        const more = food.length > 1 ? ` (e altre ${food.length - 1} cose)` : '';
+        return { id: `food-${f.id}-${t}`, kind: 'food', label: '🥫 In cucina', text: `${f.emoji} ${quote(f.name)}: ${expiryLabel(f).toLowerCase()}${more}. Mangialo presto, o buttalo se è andato!`, action: { label: 'Apri le scadenze', game: 'pantry' }, mood: 'worried' };
+      });
+
+    // Manutenzioni e documenti
+    const mt = maintDue(s.maint, t);
+    if (mt.length)
+      add('maint', 3, () => ({ id: `maint-${mt[0].id}-${t}`, kind: 'maint', label: '🔧 Scadenze', text: `${mt[0].emoji} ${quote(mt[0].name)}: ${dueLabel(mt[0]).toLowerCase()}. Meglio non dimenticarlo!`, action: { label: 'Apri le scadenze', game: 'maint' }, mood: 'worried' }));
+
+    // Viaggio in arrivo con la valigia ancora aperta
+    const trip = tripsSoon(s.trips, t, 3)[0];
+    if (trip)
+      add('trip', 3, () => ({ id: `trip-${trip.id}-${t}`, kind: 'trip', label: '🧳 Valigia', text: `${trip.emoji} ${trip.dest}: ${countdown(trip, t).toLowerCase()} e in valigia ci sono ${packedCount(trip)} cose su ${trip.items.length}. Finiamo di prepararla?`, action: { label: 'Apri la valigia', game: 'suitcase' }, mood: 'curious' }));
 
     // Acqua: quanta ne servirebbe a quest'ora (dalle 8 alle 21).
     const st = s.core.settings;

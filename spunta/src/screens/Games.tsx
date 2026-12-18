@@ -20,8 +20,10 @@ const Balloon = lazy(() => import('../games/Balloon'));
 const Dice = lazy(() => import('../games/Dice'));
 const Duo = lazy(() => import('../games/Duo'));
 const Suitcase = lazy(() => import('../games/Suitcase'));
+const Pantry = lazy(() => import('../games/Pantry'));
+const Maint = lazy(() => import('../games/Maint'));
 
-export type GameId = 'capsules' | 'bubbles' | 'water' | 'piggy' | 'mood' | 'focus' | 'breathe' | 'sleep' | 'steps' | 'fruit' | 'balloon' | 'dice' | 'reflex' | 'tris' | 'memory' | 'wheel' | 'suitcase';
+export type GameId = 'capsules' | 'bubbles' | 'water' | 'piggy' | 'mood' | 'focus' | 'breathe' | 'sleep' | 'steps' | 'fruit' | 'balloon' | 'dice' | 'reflex' | 'tris' | 'memory' | 'wheel' | 'suitcase' | 'pantry' | 'maint';
 export const DUO_GAMES: GameId[] = ['wheel', 'reflex', 'tris', 'memory'];
 
 export const GAMES: { id: GameId; emoji: string; name: string; desc: string; logs: string; colors: [string, string] }[] = [
@@ -35,6 +37,8 @@ export const GAMES: { id: GameId; emoji: string; name: string; desc: string; log
   { id: 'piggy', emoji: '🐷', name: 'Salvadanaio', desc: 'Metti da parte i risparmi sulla tua carta, o segna spese ed entrate', logs: 'Risparmi e soldi', colors: ['#ffa8a8', '#f06595'] },
   { id: 'mood', emoji: '🎡', name: 'Ruota dell’umore', desc: 'Gira fino a come ti senti', logs: 'Umore', colors: ['#ffd43b', '#ff922b'] },
   { id: 'suitcase', emoji: '🧳', name: 'Prepara la valigia', desc: 'Riempila fino a chiuderla', logs: 'Viaggi', colors: ['#38d9a9', '#1c7ed6'] },
+  { id: 'pantry', emoji: '🥫', name: 'Scadenze in cucina', desc: 'Fotografa e non buttare niente', logs: 'Cibi e bevande', colors: ['#ffd43b', '#f76707'] },
+  { id: 'maint', emoji: '🔧', name: 'Scadenze e manutenzioni', desc: 'Bollo, revisione, documenti', logs: 'Scadenze', colors: ['#868e96', '#495057'] },
   { id: 'focus', emoji: '🌱', name: 'Piantina del focus', desc: 'Concentrati e falla crescere', logs: 'Focus', colors: ['#51cf66', '#2b8a3e'] },
   { id: 'breathe', emoji: '🌬️', name: 'Respira', desc: 'Un minuto di calma guidata', logs: 'Pausa', colors: ['#63e6be', '#1098ad'] },
   { id: 'sleep', emoji: '🌙', name: 'Luna del sonno', desc: 'Quanto hai dormito?', logs: 'Sonno', colors: ['#7048e8', '#1b1446'] },
@@ -95,7 +99,7 @@ export default function Games({ nav }: { nav: Nav }) {
 
 export function GameScreen({ id, arg, onClose, nav }: { id: GameId; arg?: string; onClose: () => void; nav: Nav }) {
   const g = GAMES.find((x) => x.id === id)!;
-  const C = { water: Water, piggy: Piggy, mood: Mood, breathe: Breathe, focus: Focus, capsules: Capsules, sleep: Sleep, steps: Steps, fruit: Fruit, dice: Dice, suitcase: Suitcase, bubbles: null, balloon: null, reflex: null, tris: null, memory: null, wheel: null }[id];
+  const C = { water: Water, piggy: Piggy, mood: Mood, breathe: Breathe, focus: Focus, capsules: Capsules, sleep: Sleep, steps: Steps, fruit: Fruit, dice: Dice, suitcase: Suitcase, pantry: Pantry, maint: Maint, bubbles: null, balloon: null, reflex: null, tris: null, memory: null, wheel: null }[id];
   return (
     <div className="game-screen" role="dialog" aria-modal="true" aria-label={g.name}>
       <div className="row">

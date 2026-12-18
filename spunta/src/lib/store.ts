@@ -12,7 +12,8 @@ import { applySubs } from './subs';
 import { balanceOf, mergeInto, myCost, type MergeResult, type SyncPayload } from './couple';
 import { WEAR_BY_ID } from './wear';
 import { isFull, tripReward } from './trips';
-import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
+import { MAINT_CATS, nextDue } from './maint';
+import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type PantryItem, type Maint, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -868,5 +869,88 @@ export function reuseTrip(id: string): Trip | undefined {
     transport: t.transport,
     items: t.items.map((i) => ({ id: uid(), name: i.name, emoji: i.emoji, cat: i.cat, qty: i.qty, packed: false })),
     checks: t.checks.map((c) => ({ id: uid(), text: c.text, done: false })),
+  });
+}
+
+/* ---------- scadenze in cucina ---------- */
+export function saveFood(x: Partial<PantryItem> & Pick<PantryItem, 'name' | 'emoji' | 'place' | 'expires'>): PantryItem {
+  let saved!: PantryItem;
+  act((s) => {
+    const i = x.id ? s.pantry.findIndex((y) => y.id === x.id) : -1;
+    if (i >= 0) s.pantry[i] = saved = { ...s.pantry[i], ...x } as PantryItem;
+    else {
+      s.pantry.push((saved = { qty: 1, addedAt: today(), ...x, id: uid() } as PantryItem));
+      giveXp(s, 3);
+    }
+  });
+  return saved;
+}
+
+/** Usato (o bevuto): una confezione in meno. Prima della scadenza vale come "salvato dallo spreco". */
+export function useFood(id: string) {
+  act((s) => {
+    const x = s.pantry.find((y) => y.id === id);
+    if (!x) return;
+    const food = (s.core.food ??= { used: 0, wasted: 0 });
+    if (x.expires >= today()) {
+      food.used++;
+      giveXp(s, 5);
+      if (food.used % 10 === 0) giveCapsule(s, 'silver', `${food.used} cibi salvati dallo spreco!`);
+    }
+    if (x.qty > 1) x.qty--;
+    else s.pantry = s.pantry.filter((y) => y.id !== id);
+  });
+}
+
+export function throwFood(id: string) {
+  act((s) => {
+    const x = s.pantry.find((y) => y.id === id);
+    if (!x) return;
+    (s.core.food ??= { used: 0, wasted: 0 }).wasted++;
+    if (x.qty > 1) x.qty--;
+    else s.pantry = s.pantry.filter((y) => y.id !== id);
+  });
+}
+
+export function deleteFood(id: string) {
+  act((s) => {
+    s.pantry = s.pantry.filter((y) => y.id !== id);
+  });
+}
+
+/* ---------- manutenzioni e scadenze ---------- */
+export function saveMaint(m: Partial<Maint> & Pick<Maint, 'name' | 'emoji' | 'cat' | 'due' | 'remind'>): Maint {
+  let saved!: Maint;
+  act((s) => {
+    const i = m.id ? s.maint.findIndex((x) => x.id === m.id) : -1;
+    if (i >= 0) s.maint[i] = saved = { ...s.maint[i], ...m } as Maint;
+    else s.maint.push((saved = { history: [], createdAt: today(), ...m, id: uid() } as Maint));
+  });
+  return saved;
+}
+
+export function deleteMaint(id: string) {
+  act((s) => {
+    s.maint = s.maint.filter((x) => x.id !== id);
+  });
+}
+
+/** Fatta: va nello storico, la prossima scadenza si sposta da sola. Il costo (centesimi) diventa un'uscita. */
+export function doneMaint(id: string, cost?: number) {
+  act((s) => {
+    const m = s.maint.find((x) => x.id === id);
+    if (!m) return;
+    const d = today();
+    const early = d <= m.due;
+    m.history.push({ date: d, cost });
+    const next = nextDue(m, d);
+    if (next) m.due = next;
+    else m.done = true;
+    if (cost && cost > 0) {
+      s.money.push({ id: uid(), date: d, amount: cost, kind: 'out', category: MAINT_CATS.find((c) => c.id === m.cat)?.tx ?? 'altro', note: `${m.emoji} ${m.name}` });
+      m.cost = cost;
+    }
+    giveXp(s, early ? 15 : 8, early ? 'In tempo!' : undefined);
+    if (early) giveCapsule(s, 'bronze', `${m.name}: fatto in tempo`);
   });
 }

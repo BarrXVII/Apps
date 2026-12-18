@@ -795,3 +795,41 @@ b.p0 { color: var(--accent); } b.p1 { color: var(--accent-2); }
 .case.closed:not(.just) .case-stamp { animation: none; }
 @keyframes stamp { 0% { transform: translate(-50%, -50%) rotate(-10deg) scale(3); opacity: 0; } 100% { transform: translate(-50%, -50%) rotate(-10deg) scale(1); opacity: 1; } }
 [data-anim='off'] .case-lid, [data-anim='off'] .case.closed.just, [data-anim='off'] .case-items span.drop, [data-anim='off'] .case-stamp { animation: none; transition: none; }
+
+/* Scadenze in cucina */
+.pantry-hero { gap: 10px; }
+.pantry-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pantry-stats div { background: var(--surface-2); border-radius: 16px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.pantry-stats b { font-size: 1.5rem; line-height: 1; }
+.pantry-stats span { font-size: 0.7rem; font-weight: 700; color: var(--muted); text-align: center; }
+.pantry-stats .warn { background: color-mix(in srgb, #f59f00 18%, var(--surface)); } .pantry-stats .warn b { color: #e67700; }
+.pantry-stats .bad { background: color-mix(in srgb, #fa5252 16%, var(--surface)); } .pantry-stats .bad b { color: #e03131; }
+.big-photo { padding: 16px; font-size: 1.05rem; }
+.food-row { gap: 8px; padding: 12px; border-left: 5px solid #40c057; }
+.food-row.lv-soon { border-left-color: #f59f00; } .food-row.lv-today { border-left-color: #fd7e14; } .food-row.lv-gone { border-left-color: #fa5252; }
+.food-main { display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; width: 100%; }
+.food-main .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.food-img { width: 50px; height: 50px; border-radius: 14px; object-fit: cover; background: var(--surface-2); display: grid; place-items: center; font-size: 1.6rem; flex: none; }
+.exp-badge { align-self: flex-start; font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, #40c057 18%, var(--surface)); color: #2b8a3e; }
+.exp-badge.soon { background: color-mix(in srgb, #f59f00 20%, var(--surface)); color: #c66a00; }
+.exp-badge.today { background: color-mix(in srgb, #fd7e14 22%, var(--surface)); color: #d9480f; }
+.exp-badge.gone { background: color-mix(in srgb, #fa5252 20%, var(--surface)); color: #c92a2a; }
+.food-acts { display: flex; gap: 6px; } .food-acts .btn:first-child { flex: 1; }
+.photo-box { gap: 8px; }
+.shot { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.scan-line { margin: 0; font-size: 0.85rem; font-weight: 700; }
+.scan-line.busy { color: var(--muted); } .scan-line.ok { color: #2b8a3e; } .scan-line.none { color: #c66a00; }
+
+/* Strumenti in "Da fare" */
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tool { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 10px; border: 0; border-radius: 20px; color: #fff; font: inherit; text-align: left; min-height: 118px; box-shadow: 0 8px 18px rgba(0,0,0,.12); transition: transform .15s; }
+.tool:active { transform: scale(.95); }
+.tool b { font-size: 0.86rem; line-height: 1.15; }
+.tool .tiny { opacity: .9; line-height: 1.2; }
+.tool-e { font-size: 1.8rem; margin-bottom: 2px; }
+.trip-btn { background: linear-gradient(145deg, #38d9a9, #1c7ed6); }
+.pantry-btn { background: linear-gradient(145deg, #fcc419, #f76707); }
+.maint-btn { background: linear-gradient(145deg, #868e96, #343a40); }
+.maint-late { border-left-color: #fa5252; } .maint-now { border-left-color: #f59f00; }
+.home-alerts .row + .row { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); padding-top: 8px; }
+.link-row { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; width: 100%; gap: 12px; }
