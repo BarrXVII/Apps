@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { addDays, fmtDay, today, type ISODate } from '../lib/dates';
+import { addDays, addMonths, fmtDay, fmtMonth, monthKey, today, WEEKDAYS_SHORT, type ISODate } from '../lib/dates';
 import { CAPSULE_INFO, DIFFICULTY, ODDS } from '../lib/rewards';
-import { deleteTask, saveTask, useStore } from '../lib/store';
-import { CATEGORIES, isDoneOn, isOverdue, isRecurring, TASK_EMOJIS, tasksForDay } from '../lib/tasks';
+import { deleteTask, saveTask, toast, updateSettings, useStore } from '../lib/store';
+import { byTime, CATEGORIES, isDoneOn, isOverdue, isRecurring, monthGrid, TASK_EMOJIS, tasksOnDate } from '../lib/tasks';
+import { deliverReminder, exportAllReminders, REMIND_OPTIONS, SHORTCUT_NAME } from '../lib/remind';
+import { askNotifications } from '../lib/reminders';
 import type { Difficulty, Repeat, Task } from '../lib/types';
 import { TaskRow } from '../components/TaskRow';
 import { confirmDialog, Seg, Sheet } from '../components/Sheet';
@@ -10,52 +12,93 @@ import { IconBack, IconNext, IconPlus } from '../components/Icons';
 import type { Nav } from '../App';
 import { HabitsView } from '../components/Habits';
 
-type View = 'day' | 'all' | 'done' | 'habits';
+type View = 'cal' | 'all' | 'done' | 'habits';
 
 export default function Tasks({ nav, initialView }: { nav: Nav; initialView?: string }) {
   const s = useStore();
-  const [view, setView] = useState<View>((initialView as View) ?? 'day');
+  const [view, setView] = useState<View>(initialView === 'habits' || initialView === 'all' || initialView === 'done' ? initialView : 'cal');
   const [day, setDay] = useState<ISODate>(today());
+  const [month, setMonth] = useState(monthKey(today()));
   const [cat, setCat] = useState<string>('');
   const t = today();
 
   const byCat = (x: Task) => !cat || x.category === cat;
+  const open = (x: Task) => nav.editTask(x.id);
   let content;
   if (view === 'habits') {
     content = <HabitsView />;
-  } else if (view === 'day') {
-    const list = tasksForDay(s.tasks, day).filter(byCat).sort((a, b) => Number(isDoneOn(a, day)) - Number(isDoneOn(b, day)));
+  } else if (view === 'cal') {
+    const tasks = s.tasks.filter(byCat);
+    const grid = monthGrid(month);
+    const onDay = (d: ISODate) => tasksOnDate(tasks, d);
+    const overdue = day === t ? tasks.filter((x) => !x.archived && isOverdue(x, t)) : [];
+    const list = [...overdue, ...onDay(day).sort(byTime)].sort((a, b) => Number(isDoneOn(a, day)) - Number(isDoneOn(b, day)));
+    const undated = tasks.filter((x) => !x.archived && !isRecurring(x) && !x.due && !x.doneDates.length);
     const done = list.filter((x) => isDoneOn(x, day)).length;
+    const pick = (d: ISODate) => { setDay(d); if (monthKey(d) !== month) setMonth(monthKey(d)); };
     content = (
       <>
-        <div className="card tight period-nav">
-          <button className="icon-btn" aria-label="Giorno prima" onClick={() => setDay(addDays(day, -1))}><IconBack /></button>
-          <div style={{ textAlign: 'center' }}>
-            <h3>{fmtDay(day)}</h3>
-            <span className="muted small">{list.length ? `${done} su ${list.length} fatte` : 'Niente in programma'}</span>
+        <div className="card cal">
+          <div className="period-nav">
+            <button className="icon-btn" aria-label="Mese prima" onClick={() => setMonth(addMonths(month, -1))}><IconBack /></button>
+            <h3>{fmtMonth(month)}</h3>
+            <button className="icon-btn" aria-label="Mese dopo" onClick={() => setMonth(addMonths(month, 1))}><IconNext /></button>
           </div>
-          <button className="icon-btn" aria-label="Giorno dopo" onClick={() => setDay(addDays(day, 1))}><IconNext /></button>
+          <div className="cal-grid">
+            {WEEKDAYS_SHORT.map((w, i) => <span key={i} className="cal-wd">{w}</span>)}
+            {grid.map((d, i) => {
+              if (!d) return <span key={i} />;
+              const items = onDay(d);
+              const left = items.filter((x) => !isDoneOn(x, d)).length;
+              const late = d === t && tasks.some((x) => !x.archived && isOverdue(x, t));
+              return (
+                <button key={d} className={`cal-day ${d === day ? 'on' : ''} ${d === t ? 'today' : ''} ${d < t ? 'past' : ''}`} onClick={() => pick(d)} aria-label={`${fmtDay(d)}: ${items.length ? `${items.length} cose` : 'niente'}`}>
+                  <b>{Number(d.slice(8))}</b>
+                  <span className="cal-dots">
+                    {items.slice(0, 3).map((x) => <i key={x.id} className={isDoneOn(x, d) ? 'ok' : ''} style={{ background: isDoneOn(x, d) ? undefined : DIFFICULTY[x.difficulty].color }} />)}
+                    {late && <i className="late" />}
+                  </span>
+                  {left > 3 && <small>+{left - 3}</small>}
+                </button>
+              );
+            })}
+          </div>
+          {(month !== monthKey(t) || day !== t) && <button className="link small" onClick={() => { setMonth(monthKey(t)); setDay(t); }}>Torna a oggi</button>}
+        </div>
+        <div className="section-title">
+          <h2 style={{ textTransform: 'capitalize' }}>{day === t ? 'Oggi' : day === addDays(t, 1) ? 'Domani' : fmtDay(day)}</h2>
+          <button className="btn sm" onClick={() => nav.newTask(day >= t ? day : undefined)}><IconPlus /> In questo giorno</button>
         </div>
         {list.length > 0 && <div className="progress"><i style={{ width: `${(done / list.length) * 100}%` }} /></div>}
-        {list.map((x) => <TaskRow key={x.id} t={x} d={day} onOpen={() => nav.editTask(x.id)} />)}
-        {list.length === 0 && (
-          <div className="card empty"><div className="big">🧘</div><p>Giornata libera.</p></div>
+        {list.map((x) => <TaskRow key={x.id} t={x} d={day} onOpen={() => open(x)} />)}
+        {list.length === 0 && <div className="card empty tight"><div className="big">🧘</div><p>Niente in programma.</p></div>}
+        {undated.length > 0 && (
+          <>
+            <div className="section-title"><h2>Senza data</h2><span className="muted small">{undated.length}</span></div>
+            {undated.map((x) => <TaskRow key={x.id} t={x} d={t} onOpen={() => open(x)} />)}
+          </>
         )}
+        <RemindersCard tasks={s.tasks} />
       </>
     );
   } else if (view === 'all') {
     const active = s.tasks.filter((x) => !x.archived && byCat(x) && (isRecurring(x) || !x.doneDates.length));
+    const once = active.filter((x) => !isRecurring(x));
+    const dated = once.filter((x) => x.due && x.due >= t).sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : byTime(a, b)));
+    const days = [...new Set(dated.map((x) => x.due!))];
+    const label = (d: ISODate) => (d === t ? 'Oggi' : d === addDays(t, 1) ? 'Domani' : fmtDay(d));
     const groups: [string, Task[]][] = [
-      ['Scadute', active.filter((x) => isOverdue(x, t))],
-      ['Ogni giorno o settimana', active.filter(isRecurring)],
-      ['Da fare', active.filter((x) => !isRecurring(x) && !isOverdue(x, t)).sort((a, b) => (a.due ?? '9') < (b.due ?? '9') ? -1 : 1)],
+      ['Scadute', once.filter((x) => isOverdue(x, t))],
+      ...days.map((d) => [label(d), dated.filter((x) => x.due === d)] as [string, Task[]]),
+      ['Ogni giorno o settimana', active.filter(isRecurring).sort(byTime)],
+      ['Senza data', once.filter((x) => !x.due)],
     ];
     content = (
       <>
         {groups.map(([title, list]) => list.length > 0 && (
           <div key={title} className="col">
-            <div className="section-title"><h2>{title}</h2><span className="muted small">{list.length}</span></div>
-            {list.map((x) => <TaskRow key={x.id} t={x} onOpen={() => nav.editTask(x.id)} />)}
+            <div className="section-title"><h2 style={{ textTransform: 'capitalize' }}>{title}</h2><span className="muted small">{list.length}</span></div>
+            {list.map((x) => <TaskRow key={x.id} t={x} onOpen={() => open(x)} />)}
           </div>
         ))}
         {active.length === 0 && <div className="card empty"><div className="big">📝</div><p>Ancora nessuna cosa da fare.</p></div>}
@@ -86,7 +129,7 @@ export default function Tasks({ nav, initialView }: { nav: Nav; initialView?: st
         <h1>Cose da fare</h1>
         <button className="btn primary sm" onClick={() => nav.newTask()}><IconPlus /> Nuova</button>
       </div>
-      <Seg value={view} onChange={setView} options={[['day', 'Giorno'], ['all', 'Tutte'], ['done', 'Fatte'], ['habits', 'Abitudini']]} />
+      <Seg value={view} onChange={setView} options={[['cal', 'Calendario'], ['all', 'Per giorno'], ['done', 'Fatte'], ['habits', 'Abitudini']]} />
       {view !== 'habits' && <div className="chips scroll">
         <button className={`chip ${!cat ? 'on' : ''}`} onClick={() => setCat('')}>Tutte</button>
         {CATEGORIES.map((c) => (
@@ -103,9 +146,68 @@ export default function Tasks({ nav, initialView }: { nav: Nav; initialView?: st
   );
 }
 
+/** Riquadro in fondo al calendario: come arrivano i promemoria sull'iPhone. */
+function RemindersCard({ tasks }: { tasks: Task[] }) {
+  const s = useStore();
+  const [help, setHelp] = useState(false);
+  const n = tasks.filter((x) => !x.archived && x.remind !== undefined && (isRecurring(x) || !x.doneDates.length)).length;
+  return (
+    <div className="card col remind-card">
+      <div className="row">
+        <span style={{ fontSize: '1.6rem' }}>⏰</span>
+        <div className="grow">
+          <b>Promemoria sull’iPhone</b>
+          <div className="muted small">{n ? `${n} ${n === 1 ? 'cosa' : 'cose'} con il promemoria` : 'Aggiungi un promemoria quando crei una cosa da fare'}</div>
+        </div>
+      </div>
+      <Seg value={s.core.settings.remindVia} onChange={(v) => updateSettings({ remindVia: v })} options={[['calendar', '📅 Calendario'], ['shortcut', '✅ App Promemoria']]} />
+      <div className="row" style={{ gap: 8 }}>
+        {n > 0 && s.core.settings.remindVia === 'calendar' && (
+          <button className="btn sm grow" onClick={async () => { const k = await exportAllReminders(tasks); toast(`${k} promemoria pronti per il Calendario`, '📅'); }}>Manda tutti al Calendario</button>
+        )}
+        <button className="btn ghost sm grow" onClick={() => setHelp(true)}>Come funziona?</button>
+      </div>
+      {help && <ReminderHelp via={s.core.settings.remindVia} onClose={() => setHelp(false)} />}
+    </div>
+  );
+}
+
+export function ReminderHelp({ via, onClose }: { via: 'calendar' | 'shortcut'; onClose: () => void }) {
+  return (
+    <Sheet title="Promemoria sull’iPhone" onClose={onClose}>
+      <p className="muted">Spunta è un’app web: con l’app chiusa non può suonare da sola. Per questo affida il promemoria a un’app dell’iPhone, che ti avvisa anche a telefono bloccato. Con Spunta aperta ti avvisa lei.</p>
+      {via === 'calendar' ? (
+        <div className="col">
+          <h3>📅 Calendario (nessuna preparazione)</h3>
+          <ol className="steps">
+            <li>Quando salvi una cosa con il promemoria, Spunta apre l’evento.</li>
+            <li>Tocca <b>«Aggiungi tutto»</b> (o «Aggiungi al calendario»).</li>
+            <li>Il Calendario ti avvisa all’ora scelta, anche per le cose che si ripetono.</li>
+          </ol>
+          <p className="tiny muted">Se cambi orario o elimini la cosa, aggiorna o elimina l’evento anche nel Calendario.</p>
+        </div>
+      ) : (
+        <div className="col">
+          <h3>✅ App Promemoria (un comando rapido da creare una volta)</h3>
+          <ol className="steps">
+            <li>Apri l’app <b>Comandi</b> e tocca <b>+</b>. Chiama il comando <b>{SHORTCUT_NAME}</b>.</li>
+            <li>Aggiungi l’azione <b>«Dividi testo»</b> e scegli «Nuove righe». Il testo è l’<b>Input comando</b>.</li>
+            <li>Aggiungi <b>«Ottieni elemento da elenco»</b> → <b>Primo elemento</b>.</li>
+            <li>Aggiungi un altro <b>«Ottieni elemento da elenco»</b> → <b>Ultimo elemento</b> (dall’elenco «Testo diviso»), poi <b>«Ottieni date dall’input»</b>.</li>
+            <li>Aggiungi <b>«Aggiungi nuovo promemoria»</b>: come titolo il primo elemento, attiva <b>Avvisami</b> e scegli la data trovata.</li>
+            <li>Nelle impostazioni del comando attiva <b>«Ricevi input da Condividi/app»</b> con il tipo <b>Testo</b>.</li>
+          </ol>
+          <p className="tiny muted">Da lì, quando salvi una cosa con il promemoria, Spunta apre il comando e il promemoria compare nell’app Promemoria. Le cose che si ripetono vanno aggiunte di nuovo ogni volta: per quelle conviene il Calendario.</p>
+        </div>
+      )}
+      <button className="btn primary block" onClick={onClose}>Ho capito</button>
+    </Sheet>
+  );
+}
+
 const pct = (n: number) => (n ? `${n}%` : '–');
 
-export function TaskSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function TaskSheet({ id, due: due0, onClose }: { id: string | null; due?: ISODate; onClose: () => void }) {
   const s = useStore();
   const existing = id ? s.tasks.find((x) => x.id === id) : undefined;
   const [title, setTitle] = useState(existing?.title ?? '');
@@ -113,15 +215,27 @@ export function TaskSheet({ id, onClose }: { id: string | null; onClose: () => v
   const [difficulty, setDifficulty] = useState<Difficulty>(existing?.difficulty ?? 'easy');
   const [category, setCategory] = useState(existing?.category ?? 'casa');
   const [repeat, setRepeat] = useState<Repeat>(existing?.repeat ?? { kind: 'none' });
-  const [due, setDue] = useState(existing?.due ?? '');
+  const [due, setDue] = useState(existing?.due ?? due0 ?? '');
+  const [time, setTime] = useState(existing?.time ?? '');
+  const [remind, setRemind] = useState<number | null>(existing?.remind ?? null);
+  const [help, setHelp] = useState(false);
+  const via = s.core.settings.remindVia;
   const [note, setNote] = useState(existing?.note ?? '');
   const odds = ODDS[DIFFICULTY[difficulty].capsule];
 
   const save = () => {
     if (!title.trim()) return;
-    saveTask({ id: existing?.id, title: title.trim(), emoji, difficulty, category, repeat, due: repeat.kind === 'none' && due ? due : undefined, note: note.trim() || undefined });
+    const r = remind ?? undefined;
+    const changed = r !== undefined && (!existing || existing.remind !== r || existing.time !== (time || undefined) || existing.due !== (due || undefined) || JSON.stringify(existing.repeat) !== JSON.stringify(repeat) || existing.title !== title.trim());
+    const saved = saveTask({ id: existing?.id, title: title.trim(), emoji, difficulty, category, repeat, due: repeat.kind === 'none' && due ? due : undefined, time: time || undefined, remind: r, note: note.trim() || undefined });
+    if (changed) {
+      // Dentro il tocco: l'iPhone apre il Calendario o il comando rapido.
+      void deliverReminder(saved, via).then((ok) => !ok && toast('Per il promemoria serve una data o una ripetizione', '⏰'));
+      void askNotifications();
+    }
     onClose();
   };
+  const noDay = repeat.kind === 'none' && !due;
   const weekly = repeat.kind === 'weekly' ? repeat.days : [];
 
   return (
@@ -177,11 +291,37 @@ export function TaskSheet({ id, onClose }: { id: string | null; onClose: () => v
         )}
         {repeat.kind === 'none' && (
           <label className="field">
-            <span>Entro quando (facoltativo)</span>
-            <input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+            <span>Giorno (facoltativo)</span>
+            <div className="row" style={{ gap: 8 }}>
+              <input className="input grow" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              {due && <button className="btn ghost sm" onClick={() => setDue('')}>Senza data</button>}
+            </div>
           </label>
         )}
       </div>
+      <div className="field">
+        <span>Orario (facoltativo)</span>
+        <div className="row" style={{ gap: 8 }}>
+          <input className="input grow" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          {time && <button className="btn ghost sm" onClick={() => setTime('')}>Togli</button>}
+        </div>
+      </div>
+      <div className="field">
+        <span>⏰ Promemoria sull’iPhone</span>
+        <select className="input" value={remind ?? ''} disabled={noDay} onChange={(e) => setRemind(e.target.value === '' ? null : Number(e.target.value))}>
+          <option value="">Nessuno</option>
+          {REMIND_OPTIONS.map(([v, l]) => <option key={v} value={v}>{time || v === 1440 ? l : `${l} (rispetto alle 9:00)`}</option>)}
+        </select>
+        {noDay ? (
+          <p className="tiny muted">Scegli un giorno o una ripetizione per poter mettere il promemoria.</p>
+        ) : remind !== null && (
+          <p className="tiny muted">
+            Al salvataggio {via === 'calendar' ? 'si apre l’evento: tocca «Aggiungi» e il Calendario ti avvisa anche ad app chiusa.' : `si apre il comando rapido «${SHORTCUT_NAME}» che lo mette nell’app Promemoria.`}{' '}
+            <button className="link tiny" onClick={() => setHelp(true)}>Come funziona?</button>
+          </p>
+        )}
+      </div>
+      {help && <ReminderHelp via={via} onClose={() => setHelp(false)} />}
       <label className="field">
         <span>Note</span>
         <textarea className="input" value={note} maxLength={400} onChange={(e) => setNote(e.target.value)} />

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { checkLimitRewards, dailyChecks, getState, initStore, subscribeStore, useStore } from './lib/store';
+import { checkLimitRewards, dailyChecks, getState, initStore, subscribeStore, toast, useStore } from './lib/store';
+import { checkTaskAlarms } from './lib/remind';
 import { startLiveSync } from './lib/liveSync';
 import { applyTheme } from './lib/themes';
 import { claudeHost } from './lib/platform';
@@ -25,7 +26,7 @@ export interface Nav {
   tab: (t: Tab, view?: string) => void;
   game: (g: GameId, arg?: string) => void;
   settings: () => void;
-  newTask: () => void;
+  newTask: (due?: string) => void;
   editTask: (id: string) => void;
 }
 export interface UiState {
@@ -50,6 +51,7 @@ function Main({ initial }: { initial: UiState }) {
   const [settings, setSettings] = useState(false);
   const [view, setView] = useState<string | undefined>(undefined);
   const [taskSheet, setTaskSheet] = useState<string | null | undefined>(undefined); // undefined = chiuso, null = nuova
+  const [taskDue, setTaskDue] = useState<string | undefined>();
   const [systemDark, setSystemDark] = useState(() => matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
 
   useEffect(() => {
@@ -91,12 +93,23 @@ function Main({ initial }: { initial: UiState }) {
     return () => clearInterval(i);
   }, []);
 
+  // Promemoria delle cose da fare mentre l'app è aperta (ad app chiusa ci pensa il Calendario o l'app Promemoria).
+  useEffect(() => {
+    const check = () => checkTaskAlarms(getState().tasks, (text) => toast(text, '⏰'));
+    const t0 = setTimeout(check, 3000);
+    const i = setInterval(check, 30_000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(i);
+    };
+  }, []);
+
   const nav: Nav = useMemo(
     () => ({
       tab: (t, v) => { setGame(null); setView(v); setTab(t); scrollTo({ top: 0 }); },
       game: (id, arg) => setGame({ id, arg }),
       settings: () => setSettings(true),
-      newTask: () => setTaskSheet(null),
+      newTask: (due) => { setTaskDue(due); setTaskSheet(null); },
       editTask: (id) => setTaskSheet(id),
     }),
     []
@@ -140,7 +153,7 @@ function Main({ initial }: { initial: UiState }) {
       </div>
       {game && <GameScreen id={game.id} arg={game.arg} nav={nav} onClose={() => setGame(null)} />}
       {settings && <Settings onClose={() => setSettings(false)} />}
-      {taskSheet !== undefined && <TaskSheet id={taskSheet} onClose={() => setTaskSheet(undefined)} />}
+      {taskSheet !== undefined && <TaskSheet id={taskSheet} due={taskDue} onClose={() => setTaskSheet(undefined)} />}
       <WalkPill nav={nav} />
       <FxLayer />
     </>

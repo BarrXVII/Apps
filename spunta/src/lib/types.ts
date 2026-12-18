@@ -15,6 +15,10 @@ export interface Task {
   repeat: Repeat;
   /** Scadenza (solo per le cose da fare una volta). */
   due?: ISODate;
+  /** Orario (HH:MM), facoltativo. */
+  time?: string;
+  /** Promemoria: quanti minuti prima dell'orario (0 = all'ora). Senza orario vale per le 9:00. */
+  remind?: number;
   note?: string;
   createdAt: ISODate;
   /** Giorni in cui è stata fatta (per le ripetute) o il giorno in cui è stata fatta (una volta). */
@@ -212,6 +216,8 @@ export interface Settings {
   pippo: PippoSettings;
   /** Lunghezza del passo, per stimare i passi dalla strada fatta. */
   strideCm: number;
+  /** Come arrivano i promemoria sull'iPhone: calendario o app Promemoria (con un comando rapido). */
+  remindVia: 'calendar' | 'shortcut';
 }
 
 export type LimitPeriod = 'week' | 'month' | 'year';
@@ -312,6 +318,7 @@ export const DEFAULT_SETTINGS: Settings = {
   limitsSince: {},
   pippo: { on: true, everyMin: 60, web: true },
   strideCm: 75,
+  remindVia: 'calendar',
 };
 
 export function emptyState(): State {

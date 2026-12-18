@@ -240,12 +240,14 @@ export function setSleep(h: number, d: ISODate = today()) {
 }
 
 /* ---------- cose da fare ---------- */
-export function saveTask(t: Partial<Task> & Pick<Task, 'title' | 'difficulty' | 'repeat' | 'emoji' | 'category'>) {
+export function saveTask(t: Partial<Task> & Pick<Task, 'title' | 'difficulty' | 'repeat' | 'emoji' | 'category'>): Task {
+  let saved!: Task;
   act((s) => {
     const i = t.id ? s.tasks.findIndex((x) => x.id === t.id) : -1;
-    if (i >= 0) s.tasks[i] = { ...s.tasks[i], ...t } as Task;
-    else s.tasks.push({ createdAt: today(), doneDates: [], ...t, id: uid() } as Task);
+    if (i >= 0) s.tasks[i] = saved = { ...s.tasks[i], ...t } as Task;
+    else s.tasks.push((saved = { createdAt: today(), doneDates: [], ...t, id: uid() } as Task));
   });
+  return saved;
 }
 
 export function deleteTask(id: string) {

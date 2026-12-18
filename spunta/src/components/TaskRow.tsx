@@ -6,6 +6,7 @@ import { fmtDay, today, type ISODate } from '../lib/dates';
 import type { Task } from '../lib/types';
 import { confetti, play } from '../lib/feel';
 import { IconCheck } from './Icons';
+import { remindLabel } from '../lib/remind';
 
 export function TaskRow({ t, d = today(), onOpen }: { t: Task; d?: ISODate; onOpen?: () => void }) {
   const done = isDoneOn(t, d);
@@ -27,6 +28,8 @@ export function TaskRow({ t, d = today(), onOpen }: { t: Task; d?: ISODate; onOp
         <div className="t-title">{t.title}</div>
         <div className="t-meta">
           <span className="diff" style={{ background: diff.color }}>{diff.label}</span>
+          {t.time && <span>🕒 {t.time}</span>}
+          {t.remind !== undefined && <span aria-label={`Promemoria: ${remindLabel(t.remind)}`}>⏰</span>}
           {repeatLabel(t) && <span>🔁 {repeatLabel(t)}</span>}
           {streak > 1 && <span>🔥 {streak}</span>}
           {isOverdue(t, d) ? <span className="overdue">Scaduta {fmtDay(t.due!, false).toLowerCase()}</span> : t.due && !done && t.due !== d ? <span>📅 {fmtDay(t.due)}</span> : null}
