@@ -53,12 +53,13 @@ export function shake(el: Element | null, level: number) {
   (el as HTMLElement).animate([...frames, { transform: 'none' }], { duration: 300 + level * 150, easing: 'ease-out' });
 }
 
-export type Sound = 'tick' | 'pop' | 'success' | 'coin' | 'water' | 'reveal' | 'legendary' | 'level' | 'error' | 'boom' | 'sparkle' | 'rumble';
+export type Sound = 'tick' | 'pop' | 'success' | 'coin' | 'water' | 'reveal' | 'legendary' | 'level' | 'error' | 'boom' | 'sparkle' | 'rumble' | 'chirp';
 
 export function play(s: Sound) {
   const st = getState().core.settings;
-  if (st.haptics && 'vibrate' in navigator) {
-    const pat: Record<Sound, number | number[]> = { tick: 8, pop: 15, success: [20, 40, 30], coin: 12, water: 10, reveal: [30, 30, 60], legendary: [40, 40, 40, 40, 120], level: [30, 60, 30, 60, 90], error: [60, 40, 60], boom: [80, 30, 40], sparkle: 10, rumble: [15, 30, 15, 30, 15] };
+  // Il verso di Pippo non vibra: parla anche da solo, senza che tu tocchi lo schermo.
+  if (st.haptics && s !== 'chirp' && 'vibrate' in navigator) {
+    const pat: Record<Sound, number | number[]> = { tick: 8, pop: 15, success: [20, 40, 30], coin: 12, water: 10, reveal: [30, 30, 60], legendary: [40, 40, 40, 40, 120], level: [30, 60, 30, 60, 90], error: [60, 40, 60], boom: [80, 30, 40], sparkle: 10, rumble: [15, 30, 15, 30, 15], chirp: [8, 40, 8] };
     try {
       navigator.vibrate(pat[s]);
     } catch {
@@ -80,6 +81,7 @@ export function play(s: Sound) {
       case 'boom': sweep(220, 40, 0.45, 0.25); tone(880, 0.02, 0.3, 'triangle', 0.06); break;
       case 'sparkle': [1568, 2093, 2637].forEach((f, i) => tone(f, i * 0.05, 0.18, 'sine', 0.05)); break;
       case 'rumble': sweep(90, 60, 0.25, 0.12); break;
+      case 'chirp': tone(2300, 0, 0.06, 'sine', 0.05); tone(2900, 0.08, 0.07, 'sine', 0.05); tone(2500, 0.18, 0.09, 'sine', 0.04); break;
     }
   } catch {
     /* audio non disponibile */

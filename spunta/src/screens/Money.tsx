@@ -8,6 +8,7 @@ import { confirmDialog, Seg, Sheet } from '../components/Sheet';
 import { IconBack, IconNext, IconPlus } from '../components/Icons';
 import { play } from '../lib/feel';
 import type { Nav } from '../App';
+import { LimitsCard } from '../components/Limits';
 
 function Delta({ now, prev, lowerIsBetter }: { now: number; prev: number; lowerIsBetter?: boolean }) {
   if (!prev) return null;
@@ -27,7 +28,6 @@ export default function Money({ nav }: { nav: Nav }) {
   const [recOpen, setRecOpen] = useState(false);
   const r = useMemo(() => report(s.money, period, anchor), [s.money, period, anchor]);
   const txs = s.money.filter((t) => t.date >= r.from && t.date <= r.to).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  const budget = s.core.settings.monthlyBudget;
   const isCurrent = r.from <= today() && today() <= r.to;
 
   return (
@@ -64,13 +64,16 @@ export default function Money({ nav }: { nav: Nav }) {
         </div>
       </div>
 
-      {period === 'month' && budget > 0 && (
-        <div className="card col">
-          <div className="row between"><h3>Budget del mese</h3><span className="num small">{fmtMoney(r.expense)} / {fmtMoney(budget)}</span></div>
-          <div className="progress"><i style={{ width: `${Math.min(100, (r.expense / budget) * 100)}%`, background: r.expense > budget ? 'var(--out)' : undefined }} /></div>
-          <span className="small muted">{r.expense > budget ? `Superato di ${fmtMoney(r.expense - budget)}` : `Restano ${fmtMoney(budget - r.expense)}`}</span>
-        </div>
-      )}
+      <button className="card row savings-tile" onClick={() => nav.game('piggy')}>
+        <span className="savings-mini" aria-hidden>🐷</span>
+        <span className="col grow" style={{ gap: 2, textAlign: 'left' }}>
+          <span className="small muted" style={{ fontWeight: 700 }}>Salvadanaio</span>
+          <b className="num" style={{ fontSize: '1.15rem' }}>{fmtMoney(s.core.savings.balance)} messi da parte</b>
+          {s.core.savings.goal && <span className="tiny muted">🎯 {s.core.savings.goal.name}: {Math.min(100, Math.round((s.core.savings.balance / s.core.savings.goal.amount) * 100))}%</span>}
+        </span>
+        <IconNext />
+      </button>
+      <LimitsCard />
 
       <div className="card col">
         <div className="row between">

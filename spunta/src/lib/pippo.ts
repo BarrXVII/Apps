@@ -1,0 +1,119 @@
+// Cosa dice Pippo: curiosità, attualità, cose da fare, limiti di spesa, acqua e obiettivi.
+import { fromISO, MONTHS, today } from './dates';
+import { FACT_CATS, FACTS } from './facts';
+import type { FeedItem } from './feed';
+import { fmtMoney, LIMIT_NAME, limitStatus, pctWith } from './money';
+import { isDoneOn, tasksForDay } from './tasks';
+import type { State } from './types';
+
+export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings';
+
+export interface PippoMsg {
+  id: string;
+  kind: PippoKind;
+  label: string;
+  text: string;
+  /** Pulsante per andare dove serve. */
+  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; game?: 'water' | 'steps' | 'fruit' | 'balloon' | 'piggy'; arg?: string };
+  link?: string;
+  mood: 'happy' | 'worried' | 'curious';
+}
+
+const pick = <T,>(a: T[], r = Math.random) => a[Math.floor(r() * a.length)];
+const quote = (s: string) => `«${s}»`;
+
+export const HELLO: PippoMsg = {
+  id: 'hello',
+  kind: 'hello',
+  label: '🦜 Piacere!',
+  text: 'Ciao! Sono Pippo, la calopsite di Spunta. Ogni tanto ti racconto una curiosità sul mondo e ti ricordo le cose da fare e i limiti di spesa. Toccami quando vuoi!',
+  mood: 'happy',
+};
+
+function curiosity(feed: FeedItem[], seen: Set<string>, r: () => number): PippoMsg {
+  const fresh = feed.filter((x) => !seen.has(x.id));
+  if (fresh.length && r() < 0.6) {
+    const x = pick(fresh, r);
+    if (x.kind === 'trend')
+      return { id: x.id, kind: 'trend', label: '📈 Di cosa si parla · Wikipedia', text: `In questi giorni in tanti leggono di ${quote(x.title!)}. ${x.text}`, link: x.url, mood: 'curious' };
+    if (x.kind === 'news') return { id: x.id, kind: 'news', label: '🗞️ Notizie · Wikipedia', text: x.text, mood: 'curious' };
+    const d = fromISO(today());
+    return { id: x.id, kind: 'onthisday', label: '📅 Accadde oggi', text: `Il ${d.getDate()} ${MONTHS[d.getMonth()].toLowerCase()} del ${x.title}: ${x.text}`, mood: 'curious' };
+  }
+  let pool = FACTS.filter((f) => !seen.has(f.id));
+  if (!pool.length) pool = FACTS;
+  const f = pick(pool, r);
+  const c = FACT_CATS[f.cat];
+  const pre = f.cat === 'calopsiti' ? '' : pick(['Lo sapevi? ', 'Senti questa: ', 'Curiosità! ', ''], r);
+  return { id: f.id, kind: 'fact', label: `${c.emoji} ${c.label}`, text: pre + f.text, mood: 'curious' };
+}
+
+/** Sceglie il prossimo messaggio. `only` forza le curiosità (pulsante "Un'altra"). */
+export function compose(s: State, feed: FeedItem[], seen: Set<string>, last?: PippoKind, only?: 'curiosity', r: () => number = Math.random, now = new Date()): PippoMsg {
+  const t = today();
+  const hour = now.getHours();
+  const opts: { w: number; make: () => PippoMsg; kind: PippoKind }[] = [];
+  const add = (kind: PippoKind, w: number, make: () => PippoMsg) => {
+    if (w > 0 && (kind !== last || kind === 'fact')) opts.push({ kind, w, make });
+  };
+
+  add('fact', 4, () => curiosity(feed, seen, r));
+
+  if (!only) {
+    // Cose da fare
+    const list = tasksForDay(s.tasks, t);
+    const left = list.filter((x) => !isDoneOn(x, t));
+    if (left.length && hour >= 8) {
+      add('tasks', hour >= 18 ? 4 : 3, () => {
+        const names = left.slice(0, 2).map((x) => quote(x.title));
+        const text = left.length === 1
+          ? pick([`Ti manca ancora una cosa per oggi: ${names[0]}. Ce la fai! 💪`, `Psst… ${names[0]} ti aspetta ancora. Dopo ti meriti una capsula!`], r)
+          : `Oggi ti mancano ancora ${left.length} cose: ${names.join(' e ')}${left.length > 2 ? ' e altre' : ''}. Una alla volta!`;
+        return { id: `tasks-${t}-${left.length}`, kind: 'tasks', label: '✅ Cose da fare', text, action: { label: 'Vai alle cose da fare', tab: 'tasks' }, mood: 'worried' };
+      });
+    } else if (list.length >= 2) {
+      add('cheer', 1, () => ({ id: `cheer-${t}`, kind: 'cheer', label: '🎉 Grande!', text: pick(['Hai fatto tutto quello che avevi in programma oggi. Fiuuu-fiu, sei un mito!', 'Lista di oggi completata! Io festeggio con un balletto sul trespolo.'], r), mood: 'happy' }));
+    }
+
+    // Limiti di spesa
+    for (const x of limitStatus(s.money, s.core.settings.limits, t)) {
+      const n = LIMIT_NAME[x.period];
+      const base = { kind: 'limit' as const, label: `💶 Limite ${n.adj}`, action: { label: 'Vai ai soldi', tab: 'money' as const } };
+      if (x.pct >= 100)
+        add('limit', 5, () => ({ ...base, id: `limit-${x.period}-over`, text: `Ahia! Hai superato il limite ${n.adj} di ${fmtMoney(-x.left)}. Fino a ${n.end} proviamo a spendere solo il necessario?`, mood: 'worried' }));
+      else if (x.pct >= 70)
+        add('limit', 3, () => ({ ...base, id: `limit-${x.period}-warn`, text: `Occhio al portafoglio: hai già speso ${pctWith(x.pct)} del limite ${n.adj}. Restano ${fmtMoney(x.left)}${x.daysLeft > 1 ? `, circa ${fmtMoney(x.perDay)} al giorno` : ''}.`, mood: 'worried' }));
+      else
+        add('limit', 1, () => ({ ...base, id: `limit-${x.period}-ok`, text: `Il limite ${n.adj} va alla grande: ${fmtMoney(x.spent)} su ${fmtMoney(x.limit)}. Restano ${fmtMoney(x.left)}. Continua così!`, mood: 'happy' }));
+    }
+
+    // Salvadanaio
+    const sv = s.core.savings;
+    if (sv.goal && sv.balance < sv.goal.amount) {
+      const pct = Math.round((sv.balance / sv.goal.amount) * 100);
+      add('savings', 1, () => ({ id: `savings-${t}`, kind: 'savings', label: '🐷 Salvadanaio', text: `Per ${quote(sv.goal!.name)} hai messo da parte ${fmtMoney(sv.balance)}: sei ${pctWith(pct, 'a')}. Mancano ${fmtMoney(sv.goal!.amount - sv.balance)}. Ogni monetina conta!`, action: { label: 'Apri il salvadanaio', game: 'piggy' }, mood: 'happy' }));
+    }
+
+    // Acqua: quanta ne servirebbe a quest'ora (dalle 8 alle 21).
+    const st = s.core.settings;
+    const water = s.days[t]?.water ?? 0;
+    const expected = st.waterGoal * Math.min(1, Math.max(0, (hour - 8) / 13));
+    if (water < st.waterGoal && water + st.glassMl <= expected)
+      add('water', 2, () => ({ id: `water-${t}`, kind: 'water', label: '💧 Acqua', text: `Glu glu! Oggi sei a ${(water / 1000).toLocaleString('it-IT')} L su ${(st.waterGoal / 1000).toLocaleString('it-IT')} L. Un bicchiere d'acqua?`, action: { label: 'Bevo!', game: 'water' }, mood: 'worried' }));
+
+    // Obiettivi del giorno (dal pomeriggio)
+    const behind = s.core.goals.filter((g) => g.on && (s.days[t]?.goals?.[g.id] ?? 0) < g.target);
+    if (behind.length && hour >= 15)
+      add('goal', 1, () => {
+        const g = pick(behind, r);
+        const v = s.days[t]?.goals?.[g.id] ?? 0;
+        const game = g.id === 'steps' ? 'steps' : g.id === 'fruit' ? 'fruit' : 'balloon';
+        return { id: `goal-${g.id}-${t}`, kind: 'goal', label: `${g.emoji} ${g.name}`, text: `Come va con ${g.name.toLowerCase()}? Sei a ${v.toLocaleString('it-IT')} su ${g.target.toLocaleString('it-IT')} ${g.unit}.`, action: { label: 'Segna', game, arg: g.id }, mood: 'curious' };
+      });
+  }
+
+  const total = opts.reduce((n, o) => n + o.w, 0);
+  let x = r() * total;
+  for (const o of opts) if ((x -= o.w) < 0) return o.make();
+  return opts[0].make();
+}

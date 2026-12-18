@@ -88,7 +88,37 @@ export interface Settings {
   waterGoal: number;
   glassMl: number;
   waterReminder: { on: boolean; everyMin: number; from: string; to: string };
-  monthlyBudget: number; // centesimi, 0 = nessuno
+  /** Limiti di spesa in centesimi (0 = nessuno). */
+  limits: Record<LimitPeriod, number>;
+  /** Da quando è attivo ogni limite (per i premi a fine periodo). */
+  limitsSince: Partial<Record<LimitPeriod, ISODate>>;
+  pippo: PippoSettings;
+}
+
+export type LimitPeriod = 'week' | 'month' | 'year';
+
+export interface SavingsMove {
+  id: string;
+  date: ISODate;
+  /** Centesimi: positivo se messi da parte, negativo se ripresi. */
+  amount: number;
+}
+
+export interface Savings {
+  /** Centesimi nel salvadanaio. */
+  balance: number;
+  goal?: { name: string; amount: number; reached?: boolean };
+  /** Ultimi movimenti (al massimo 200). */
+  log: SavingsMove[];
+  since?: ISODate;
+}
+
+export interface PippoSettings {
+  on: boolean;
+  /** Ogni quanti minuti parla da solo. */
+  everyMin: 30 | 60;
+  /** Curiosità di attualità da Wikipedia (serve internet). */
+  web: boolean;
 }
 
 export interface Owned {
@@ -118,6 +148,10 @@ export interface Core {
   goalsV?: number;
   lastReminder?: number;
   lastSipAt?: number;
+  /** Soldi messi da parte nel salvadanaio (non sono né entrate né uscite). */
+  savings: Savings;
+  /** Periodi chiusi nel limite di spesa già premiati. */
+  limitWins?: string[];
   /** Ultimo backup esportato in un file. */
   lastExport?: ISODate;
 }
@@ -140,7 +174,9 @@ export const DEFAULT_SETTINGS: Settings = {
   waterGoal: 2000,
   glassMl: 250,
   waterReminder: { on: false, everyMin: 90, from: '09:00', to: '21:00' },
-  monthlyBudget: 0,
+  limits: { week: 0, month: 0, year: 0 },
+  limitsSince: {},
+  pippo: { on: true, everyMin: 60, web: true },
 };
 
 export function emptyState(): State {
@@ -160,6 +196,7 @@ export function emptyState(): State {
       opened: 0,
       goals: defaultGoals(),
       goalsV: GOALS_V,
+      savings: { balance: 0, log: [] },
     },
     tasks: [],
     days: {},
