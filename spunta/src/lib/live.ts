@@ -2,7 +2,7 @@
 // Passa da una bacheca pubblica gratuita (ntfy.sh) con un nome segreto; i dati partono già cifrati
 // (AES-GCM, chiave che hanno solo i due telefoni), quindi il servizio vede solo caratteri senza senso.
 // Funziona mentre l'app è aperta; i messaggi restano sulla bacheca circa 12 ore.
-import type { Couple, ListItem, SplitItem } from './types';
+import type { Couple, ListItem, SplitItem, CollSummary } from './types';
 import type { SyncPayload } from './couple';
 
 export const LIVE_HOST = 'https://ntfy.sh';
@@ -55,12 +55,13 @@ export async function open<T>(text: string, key: string): Promise<T | null> {
 }
 
 /** Cosa c'è da mandare: tutto, oppure solo quello cambiato dopo `since`. */
-export function changesOf(c: Couple, myName: string, since = 0): SyncPayload | null {
+export function changesOf(c: Couple, myName: string, since = 0, coll?: CollSummary): SyncPayload | null {
   const items = c.items.filter((x) => x.at > since);
   const list = c.list.filter((x) => x.at > since);
   const gone = Object.fromEntries(Object.entries(c.gone).filter(([, t]) => t > since));
-  if (since && !items.length && !list.length && !Object.keys(gone).length) return null;
-  return { v: 1, from: { id: c.me, name: myName }, to: { id: c.partner, name: c.partner ? c.names[c.partner] : undefined }, items, list, gone, at: Date.now() };
+  const trades = (c.trades ?? []).filter((t) => t.at > since);
+  if (since && !items.length && !list.length && !trades.length && !Object.keys(gone).length) return null;
+  return { v: 1, from: { id: c.me, name: myName }, to: { id: c.partner, name: c.partner ? c.names[c.partner] : undefined }, items, list, gone, at: Date.now(), trades, coll };
 }
 
 /** Divide un aggiornamento in pezzi che stanno in un messaggio della bacheca, già cifrati. */

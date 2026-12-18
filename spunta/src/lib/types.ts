@@ -168,6 +168,31 @@ export interface Couple {
   room?: Room;
   /** Sincronizzazione in tempo reale accesa. */
   live: boolean;
+  /** Scambi di collezionabili tra i due telefoni. */
+  trades?: Trade[];
+  /** Cosa ho già fatto, su questo telefono, per ogni scambio ('out' = pezzi messi da parte). */
+  tradeDone?: Record<string, 'out' | 'done'>;
+  /** Collezione dell'altra persona, come l'ha mandata l'ultima volta. */
+  partnerColl?: CollSummary;
+}
+
+export interface CollSummary {
+  /** Pezzi che ha. */
+  have: string[];
+  /** Pezzi che ha almeno due volte (doppioni da scambiare). */
+  extra: string[];
+  at: number;
+}
+
+export interface Trade {
+  id: string;
+  /** Chi propone (dà `give` e riceve `want`). */
+  from: string;
+  to: string;
+  give: string[];
+  want: string[];
+  status: 'open' | 'accepted' | 'declined' | 'cancelled';
+  at: number;
 }
 
 export interface Room {
@@ -238,6 +263,14 @@ export interface Savings {
   since?: ISODate;
 }
 
+/** Un salvadanaio in più, con nome e colori suoi. */
+export interface Jar extends Savings {
+  id: string;
+  name: string;
+  emoji: string;
+  colors: [string, string];
+}
+
 export interface PippoSettings {
   on: boolean;
   /** Ogni quanti minuti parla da solo. */
@@ -275,6 +308,8 @@ export interface Core {
   lastSipAt?: number;
   /** Soldi messi da parte nel salvadanaio (non sono né entrate né uscite). */
   savings: Savings;
+  /** Altri salvadanai. */
+  jars?: Jar[];
   /** Periodi chiusi nel limite di spesa già premiati. */
   limitWins?: string[];
   /** Ultimo backup esportato in un file. */
@@ -289,9 +324,70 @@ export interface Core {
   recapSeen?: ISODate;
   /** Partite in due giocate. */
   duoPlayed?: number;
+  /** Scambi di collezionabili conclusi. */
+  tradesDone?: number;
+  /** Casetta di Pippo: arredi comprati, scelti e collezionabili sulla mensola. */
+  house?: { owned: string[]; on: Record<string, string>; shelf: (string | null)[] };
+  /** Cibi usati in tempo e buttati. */
+  food?: { used: number; wasted: number };
 }
 
 export type WearSlot = 'head' | 'eyes' | 'neck';
+
+/* ---------- scadenze in cucina ---------- */
+export type PantryPlace = 'frigo' | 'freezer' | 'dispensa' | 'bevande';
+export interface PantryItem {
+  id: string;
+  name: string;
+  brand?: string;
+  emoji: string;
+  place: PantryPlace;
+  expires: ISODate;
+  /** "preferibilmente entro" (si può ancora consumare dopo, con attenzione). */
+  bestBefore?: boolean;
+  qty: number;
+  barcode?: string;
+  image?: string;
+  addedAt: ISODate;
+}
+
+/* ---------- manutenzioni e scadenze ---------- */
+export type MaintCat = 'auto' | 'casa' | 'documenti' | 'salute' | 'animali' | 'altro';
+export interface Maint {
+  id: string;
+  name: string;
+  emoji: string;
+  cat: MaintCat;
+  due: ISODate;
+  /** Ogni quanto si ripete (assente = una volta sola). */
+  every?: { n: number; unit: 'mesi' | 'anni' };
+  /** Giorni di preavviso. */
+  remind: number;
+  /** Costo previsto, in centesimi. */
+  cost?: number;
+  note?: string;
+  history: { date: ISODate; cost?: number }[];
+  createdAt: ISODate;
+  /** Fatta (solo per quelle che non si ripetono). */
+  done?: boolean;
+}
+
+/* ---------- lista dei desideri ---------- */
+export interface Wish {
+  id: string;
+  name: string;
+  emoji: string;
+  /** Centesimi. */
+  price: number;
+  link?: string;
+  addedAt: ISODate;
+  /** Giorni da aspettare prima di decidere. */
+  wait: number;
+  status: 'wait' | 'bought' | 'skipped' | 'saving';
+  /** Salvadanaio dove sono finiti (rinuncia) o da cui arrivano (risparmio) i soldi. */
+  jarId?: string;
+  decidedAt?: ISODate;
+}
 
 /* ---------- viaggi e valigia ---------- */
 export type TripKind = 'mare' | 'montagna' | 'neve' | 'citta' | 'lavoro' | 'campeggio';
@@ -326,6 +422,7 @@ export interface Trip {
   stay?: string;
   who?: string;
   booking?: string;
+  /** In centesimi. */
   budget?: number;
   note?: string;
   items: PackItem[];
@@ -346,6 +443,9 @@ export interface State {
   subs: Sub[];
   couple: Couple;
   trips: Trip[];
+  pantry: PantryItem[];
+  maint: Maint[];
+  wishes: Wish[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -383,6 +483,7 @@ export function emptyState(): State {
       goals: defaultGoals(),
       goalsV: GOALS_V,
       savings: { balance: 0, log: [] },
+      jars: [],
       wear: { owned: [], on: {} },
     },
     tasks: [],
@@ -393,6 +494,9 @@ export function emptyState(): State {
     subs: [],
     couple: emptyCouple(),
     trips: [],
+    pantry: [],
+    maint: [],
+    wishes: [],
   };
 }
 

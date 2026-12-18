@@ -1,6 +1,6 @@
 // Motore della sincronizzazione in tempo reale: ascolta il canale e manda le modifiche di "Insieme".
 import { useSyncExternalStore } from 'react';
-import { getState, receiveSync, toast, updateRoom } from './store';
+import { collSummary, getState, receiveSync, toast, updateRoom } from './store';
 import { changesOf, listen, publish, sealChunks, type LiveStatus } from './live';
 import { partnerName } from './couple';
 
@@ -33,7 +33,7 @@ async function push(full = false) {
   if (!room || !s.couple.live || pushing) return;
   const since = full ? 0 : room.pushedAt ?? 0;
   const startedAt = Date.now();
-  const p = changesOf(s.couple, s.core.name || 'Io', since);
+  const p = changesOf(s.couple, s.core.name || 'Io', since, collSummary(s));
   if (!p) return;
   pushing = true;
   try {
@@ -88,7 +88,7 @@ function sync() {
   // Ci sono modifiche mie non ancora mandate?
   if (c.room && c.live) {
     const since = c.room.pushedAt ?? 0;
-    const dirty = c.items.some((x) => x.at > since) || c.list.some((x) => x.at > since) || Object.values(c.gone).some((t) => t > since);
+    const dirty = c.items.some((x) => x.at > since) || c.list.some((x) => x.at > since) || Object.values(c.gone).some((t) => t > since) || (c.trades ?? []).some((t) => t.at > since);
     if (dirty) schedulePush();
   }
 }

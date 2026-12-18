@@ -1,7 +1,8 @@
 // La "carta" del salvadanaio: quanto hai messo da parte, nei colori del tema.
 import { useEffect, useRef, useState } from 'react';
 import { fmtMoney, parseAmount } from '../lib/money';
-import { setSavingsGoal, toast, useStore } from '../lib/store';
+import { MAIN_JAR, setSavingsGoal, toast, useStore } from '../lib/store';
+import type { Jar, Savings } from '../lib/types';
 import { fromISO } from '../lib/dates';
 import { play } from '../lib/feel';
 import { Sheet } from './Sheet';
@@ -32,9 +33,14 @@ function useCountUp(value: number, ms = 700) {
   return shown;
 }
 
-export function SavingsCard() {
+export const useJar = (jarId: string = MAIN_JAR): (Savings & Partial<Jar>) => {
   const s = useStore();
-  const sv = s.core.savings;
+  return (jarId === MAIN_JAR ? s.core.savings : s.core.jars?.find((j) => j.id === jarId)) ?? s.core.savings;
+};
+
+export function SavingsCard({ jarId = MAIN_JAR }: { jarId?: string }) {
+  const s = useStore();
+  const sv = useJar(jarId);
   const shown = useCountUp(sv.balance);
   const [goalOpen, setGoalOpen] = useState(false);
   const [shine, setShine] = useState(0);
@@ -51,11 +57,12 @@ export function SavingsCard() {
 
   return (
     <>
-      <div className="save-card" key={shine} role="group" aria-label={`Salvadanaio: ${fmtMoney(sv.balance)} messi da parte`}>
+      <div className="save-card" key={`${jarId}-${shine}`} role="group" aria-label={`${sv.name ?? 'Salvadanaio'}: ${fmtMoney(sv.balance)} messi da parte`}
+        style={sv.colors ? { background: `linear-gradient(135deg, ${sv.colors[0]}, ${sv.colors[1]})`, boxShadow: `0 18px 40px -14px ${sv.colors[0]}b0` } : undefined}>
         <i className="sc-orb a" /><i className="sc-orb b" /><i className="sc-shine" />
         <div className="row between sc-top">
           <span className="sc-brand"><b>✓</b> Spunta</span>
-          <span className="sc-kind">Salvadanaio
+          <span className="sc-kind">{sv.name ? `${sv.emoji} ${sv.name}` : 'Salvadanaio'}
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M8.5 6.5a8 8 0 0 1 0 11M12 4a11.5 11.5 0 0 1 0 16M15.5 1.5a15 15 0 0 1 0 21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           </span>
         </div>
@@ -77,14 +84,13 @@ export function SavingsCard() {
           <span><small>Dal</small>{since ? `${String(since.getMonth() + 1).padStart(2, '0')}/${String(since.getFullYear()).slice(2)}` : '--/--'}</span>
         </div>
       </div>
-      {goalOpen && <GoalSheet onClose={() => setGoalOpen(false)} />}
+      {goalOpen && <GoalSheet jarId={jarId} onClose={() => setGoalOpen(false)} />}
     </>
   );
 }
 
-function GoalSheet({ onClose }: { onClose: () => void }) {
-  const s = useStore();
-  const g = s.core.savings.goal;
+function GoalSheet({ jarId, onClose }: { jarId: string; onClose: () => void }) {
+  const g = useJar(jarId).goal;
   const [name, setName] = useState(g?.name ?? '');
   const [amount, setAmount] = useState(g ? String(g.amount / 100).replace('.', ',') : '');
   const cents = parseAmount(amount);
@@ -96,8 +102,8 @@ function GoalSheet({ onClose }: { onClose: () => void }) {
         <label className="field"><span>Quanto ti serve</span>
           <div className="input-euro"><input className="input num" inputMode="decimal" placeholder="Es. 1200" value={amount} onChange={(e) => setAmount(e.target.value)} /><span>€</span></div>
         </label>
-        <button className="btn primary block" disabled={!name.trim() || !cents} onClick={() => { setSavingsGoal({ name: name.trim(), amount: cents! }); play('success'); toast('Obiettivo salvato', '🎯'); onClose(); }}>Salva</button>
-        {g && <button className="btn ghost block" onClick={() => { setSavingsGoal(null); onClose(); }}>Togli l'obiettivo</button>}
+        <button className="btn primary block" disabled={!name.trim() || !cents} onClick={() => { setSavingsGoal({ name: name.trim(), amount: cents! }, jarId); play('success'); toast('Obiettivo salvato', '🎯'); onClose(); }}>Salva</button>
+        {g && <button className="btn ghost block" onClick={() => { setSavingsGoal(null, jarId); onClose(); }}>Togli l'obiettivo</button>}
       </div>
     </Sheet>
   );

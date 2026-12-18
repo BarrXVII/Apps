@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { fmtDay } from '../lib/dates';
 import { fmtMoney, OUT_CATS, parseAmount } from '../lib/money';
 import { balanceOf, decodeSync, encodeSync, myCost, nameOf, owedOf, partnerName, payloadOf, SHARE_OPTIONS, SPLIT_EMOJIS } from '../lib/couple';
-import { ensureRoom, setLive, addListItem, addSplit, clearDoneList, deleteListItem, deleteSplit, getState, markSent, receiveSync, resetCouple, setAddMine, setPartnerName, settleUp, toast, toggleListItem, useStore } from '../lib/store';
+import { collSummary, ensureRoom, setLive, addListItem, addSplit, clearDoneList, deleteListItem, deleteSplit, getState, markSent, receiveSync, resetCouple, setAddMine, setPartnerName, settleUp, toast, toggleListItem, useStore } from '../lib/store';
 import { confirmDialog, Seg, Sheet, Switch } from './Sheet';
 import { IconNext } from './Icons';
 import { play } from '../lib/feel';
@@ -193,7 +193,7 @@ function Link() {
   const send = async () => {
     ensureRoom(newRoom);
     const st = getState();
-    const code = await encodeSync(payloadOf(st.couple, st.core.name || 'Io'));
+    const code = await encodeSync(payloadOf(st.couple, st.core.name || 'Io', collSummary(st)));
     const msg = `🦜 Aggiornamento di Spunta da ${st.core.name || 'me'}.\nCopia tutto questo messaggio, apri Spunta → Soldi → Insieme → ${paired ? 'Sincronizza' : 'Collega'} e tocca «Incolla e ricevi».\n\n${code}`;
     let ok = false;
     try {

@@ -17,7 +17,7 @@ export interface Backend {
 }
 
 export function splitState(s: State): Docs {
-  const docs: Docs = { core: s.core, tasks: s.tasks, recurring: s.recurring, habits: s.habits, subs: s.subs, couple: s.couple, trips: s.trips };
+  const docs: Docs = { core: s.core, tasks: s.tasks, recurring: s.recurring, habits: s.habits, subs: s.subs, couple: s.couple, trips: s.trips, pantry: s.pantry, maint: s.maint, wishes: s.wishes };
   for (const [d, rec] of Object.entries(s.days)) {
     const k = `days-${d.slice(0, 4)}`;
     ((docs[k] ??= {}) as Record<string, DayRec>)[d] = rec;
@@ -73,6 +73,7 @@ export function joinState(docs: Docs): State {
       settings: mergeSettings(base.core.settings, core.settings),
       capsules: { ...base.core.capsules, ...(core.capsules ?? {}) },
       savings: { ...base.core.savings, ...(core.savings ?? {}), log: Array.isArray(core.savings?.log) ? core.savings!.log : [] },
+      jars: Array.isArray(core.jars) ? core.jars : [],
       goals: mergeGoals(core.goals, core.goalsV),
       goalsV: GOALS_V,
       wear: { owned: core.wear?.owned ?? [], on: { ...(core.wear?.on ?? {}) } },
@@ -85,6 +86,9 @@ export function joinState(docs: Docs): State {
     subs: Array.isArray(docs.subs) ? (docs.subs as State['subs']) : [],
     couple: docs.couple && typeof docs.couple === 'object' ? { ...emptyCouple(), ...(docs.couple as State['couple']) } : base.couple,
     trips: Array.isArray(docs.trips) ? (docs.trips as State['trips']) : [],
+    pantry: Array.isArray(docs.pantry) ? (docs.pantry as State['pantry']) : [],
+    maint: Array.isArray(docs.maint) ? (docs.maint as State['maint']) : [],
+    wishes: Array.isArray(docs.wishes) ? (docs.wishes as State['wishes']) : [],
   };
   for (const [k, v] of Object.entries(docs)) {
     if (k.startsWith('days-') && v && typeof v === 'object') Object.assign(s.days, v);

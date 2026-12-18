@@ -10,7 +10,7 @@ import {
 import { CAPSULE_INFO } from '../lib/rewards';
 import { confetti, play, shake } from '../lib/feel';
 import { saveFile } from '../lib/download';
-import { fmtMoney } from '../lib/money';
+import { fmtMoney, parseAmount } from '../lib/money';
 import type { Transport, Trip, TripKind } from '../lib/types';
 import { confirmDialog, Sheet } from '../components/Sheet';
 import { IconBack, IconCheck, IconPlus } from '../components/Icons';
@@ -270,7 +270,7 @@ function TripForm({ t, onClose, onSaved }: { t?: Trip; onClose: () => void; onSa
   const [stay, setStay] = useState(t?.stay ?? '');
   const [who, setWho] = useState(t?.who ?? '');
   const [booking, setBooking] = useState(t?.booking ?? '');
-  const [budget, setBudget] = useState(t?.budget ? String(t.budget) : '');
+  const [budget, setBudget] = useState(t?.budget ? String(t.budget / 100).replace('.', ',') : '');
   const [note, setNote] = useState(t?.note ?? '');
   const [suggest, setSuggest] = useState(true);
 
@@ -280,7 +280,7 @@ function TripForm({ t, onClose, onSaved }: { t?: Trip; onClose: () => void; onSa
     const base = {
       id: t?.id, dest: dest.trim(), emoji, from: from || undefined, to: fixedTo || undefined, time: time || undefined, kinds, transport,
       stay: stay.trim() || undefined, who: who.trim() || undefined, booking: booking.trim() || undefined,
-      budget: Number(budget.replace(',', '.')) > 0 ? Number(budget.replace(',', '.')) : undefined, note: note.trim() || undefined,
+      budget: (parseAmount(budget) ?? 0) > 0 ? parseAmount(budget)! : undefined, note: note.trim() || undefined,
     };
     const extra = !t && suggest ? { items: suggestItems(kinds, transport, nightsOf({ from: base.from, to: base.to })), checks: suggestChecks(transport) } : {};
     const saved = saveTrip({ ...base, ...extra });

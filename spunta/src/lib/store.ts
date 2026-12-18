@@ -1,6 +1,6 @@
 // Stato dell'app in memoria, azioni e piccoli eventi per le celebrazioni.
 import { useSyncExternalStore } from 'react';
-import { today, type ISODate } from './dates';
+import { addDays as addDaysISO, today, type ISODate } from './dates';
 import { applyRecurring, crossedThresholds, LIMIT_NAME, LIMIT_PERIODS, limitStatus, periodRange, shiftAnchor, fmtMoney, pctWith } from './money';
 import { CRAFT_COST, DIFFICULTY, levelOf, openCapsule, TROPHIES, type Pull } from './rewards';
 import { joinState, pickBackend, Saver, type Backend } from './storage';
@@ -12,7 +12,9 @@ import { applySubs } from './subs';
 import { balanceOf, mergeInto, myCost, type MergeResult, type SyncPayload } from './couple';
 import { WEAR_BY_ID } from './wear';
 import { isFull, tripReward } from './trips';
-import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
+import { MAINT_CATS, nextDue } from './maint';
+import { DECOR_BY_ID } from './house';
+import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type PantryItem, type Maint, type Jar, type Savings, type Wish, type Trade, type CollSummary, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -439,12 +441,18 @@ export async function replaceState(next: State) {
   await flush();
 }
 
-/* ---------- salvadanaio ---------- */
+/* ---------- salvadanai ---------- */
+export const MAIN_JAR = 'main';
+function jarOf(s: State, id: string = MAIN_JAR): Savings | undefined {
+  return id === MAIN_JAR ? s.core.savings : (s.core.jars ?? []).find((j) => j.id === id);
+}
+
 /** Mette da parte (positivo) o riprende (negativo) dei soldi. */
-export function moveSavings(amount: number) {
+export function moveSavings(amount: number, jarId: string = MAIN_JAR) {
   if (!amount) return;
   act((s) => {
-    const sv = s.core.savings;
+    const sv = jarOf(s, jarId);
+    if (!sv) return;
     const t = today();
     const next = Math.max(0, sv.balance + amount);
     if (next === sv.balance) return;
@@ -459,13 +467,44 @@ export function moveSavings(amount: number) {
   });
 }
 
-export function setSavingsGoal(goal: { name: string; amount: number } | null) {
+export function setSavingsGoal(goal: { name: string; amount: number } | null, jarId: string = MAIN_JAR) {
   act((s) => {
-    const sv = s.core.savings;
+    const sv = jarOf(s, jarId);
+    if (!sv) return;
     if (!goal) delete sv.goal;
     else sv.goal = { ...goal, reached: sv.goal?.reached && sv.goal.amount === goal.amount ? true : sv.balance >= goal.amount };
   });
 }
+
+export function saveJar(j: Partial<Jar> & Pick<Jar, 'name' | 'emoji' | 'colors'>): Jar {
+  let saved!: Jar;
+  act((s) => {
+    const jars = (s.core.jars ??= []);
+    const i = j.id ? jars.findIndex((x) => x.id === j.id) : -1;
+    if (i >= 0) jars[i] = saved = { ...jars[i], ...j } as Jar;
+    else jars.push((saved = { balance: 0, log: [], ...j, id: uid() } as Jar));
+    if (saved.goal && saved.balance >= saved.goal.amount) saved.goal.reached = true;
+  });
+  return saved;
+}
+
+/** Elimina un salvadanaio: i soldi dentro tornano in quello principale. */
+export function deleteJar(id: string) {
+  act((s) => {
+    const j = (s.core.jars ?? []).find((x) => x.id === id);
+    if (!j) return;
+    if (j.balance > 0) {
+      const sv = s.core.savings;
+      sv.log = [...sv.log, { id: uid(), date: today(), amount: j.balance }].slice(-200);
+      sv.balance += j.balance;
+      sv.since ??= today();
+    }
+    s.core.jars = s.core.jars!.filter((x) => x.id !== id);
+  });
+}
+
+/** Tutti i soldi messi da parte. */
+export const savedTotal = (s: State) => s.core.savings.balance + (s.core.jars ?? []).reduce((n, j) => n + j.balance, 0);
 
 /* ---------- camminate ---------- */
 export function addWalk(w: Walk, d: ISODate = today()) {
@@ -674,6 +713,7 @@ export function receiveSync(p: SyncPayload): MergeResult {
     const r = mergeInto(s.couple, p);
     if (r.ok) {
       syncMine(s);
+      settleTrades(s);
       if (bonusOnce(s, today(), 'sync')) giveXp(s, 10, 'Telefoni allineati');
     }
     return r;
@@ -869,4 +909,276 @@ export function reuseTrip(id: string): Trip | undefined {
     items: t.items.map((i) => ({ id: uid(), name: i.name, emoji: i.emoji, cat: i.cat, qty: i.qty, packed: false })),
     checks: t.checks.map((c) => ({ id: uid(), text: c.text, done: false })),
   });
+}
+
+/* ---------- scadenze in cucina ---------- */
+export function saveFood(x: Partial<PantryItem> & Pick<PantryItem, 'name' | 'emoji' | 'place' | 'expires'>): PantryItem {
+  let saved!: PantryItem;
+  act((s) => {
+    const i = x.id ? s.pantry.findIndex((y) => y.id === x.id) : -1;
+    if (i >= 0) s.pantry[i] = saved = { ...s.pantry[i], ...x } as PantryItem;
+    else {
+      s.pantry.push((saved = { qty: 1, addedAt: today(), ...x, id: uid() } as PantryItem));
+      giveXp(s, 3);
+    }
+  });
+  return saved;
+}
+
+/** Usato (o bevuto): una confezione in meno. Prima della scadenza vale come "salvato dallo spreco". */
+export function useFood(id: string) {
+  act((s) => {
+    const x = s.pantry.find((y) => y.id === id);
+    if (!x) return;
+    const food = (s.core.food ??= { used: 0, wasted: 0 });
+    if (x.expires >= today()) {
+      food.used++;
+      giveXp(s, 5);
+      if (food.used % 10 === 0) giveCapsule(s, 'silver', `${food.used} cibi salvati dallo spreco!`);
+    }
+    if (x.qty > 1) x.qty--;
+    else s.pantry = s.pantry.filter((y) => y.id !== id);
+  });
+}
+
+export function throwFood(id: string) {
+  act((s) => {
+    const x = s.pantry.find((y) => y.id === id);
+    if (!x) return;
+    (s.core.food ??= { used: 0, wasted: 0 }).wasted++;
+    if (x.qty > 1) x.qty--;
+    else s.pantry = s.pantry.filter((y) => y.id !== id);
+  });
+}
+
+export function deleteFood(id: string) {
+  act((s) => {
+    s.pantry = s.pantry.filter((y) => y.id !== id);
+  });
+}
+
+/* ---------- manutenzioni e scadenze ---------- */
+export function saveMaint(m: Partial<Maint> & Pick<Maint, 'name' | 'emoji' | 'cat' | 'due' | 'remind'>): Maint {
+  let saved!: Maint;
+  act((s) => {
+    const i = m.id ? s.maint.findIndex((x) => x.id === m.id) : -1;
+    if (i >= 0) s.maint[i] = saved = { ...s.maint[i], ...m } as Maint;
+    else s.maint.push((saved = { history: [], createdAt: today(), ...m, id: uid() } as Maint));
+  });
+  return saved;
+}
+
+export function deleteMaint(id: string) {
+  act((s) => {
+    s.maint = s.maint.filter((x) => x.id !== id);
+  });
+}
+
+/** Fatta: va nello storico, la prossima scadenza si sposta da sola. Il costo (centesimi) diventa un'uscita. */
+export function doneMaint(id: string, cost?: number) {
+  act((s) => {
+    const m = s.maint.find((x) => x.id === id);
+    if (!m) return;
+    const d = today();
+    const early = d <= m.due;
+    m.history.push({ date: d, cost });
+    const next = nextDue(m, d);
+    if (next) m.due = next;
+    else m.done = true;
+    if (cost && cost > 0) {
+      s.money.push({ id: uid(), date: d, amount: cost, kind: 'out', category: MAINT_CATS.find((c) => c.id === m.cat)?.tx ?? 'altro', note: `${m.emoji} ${m.name}` });
+      m.cost = cost;
+    }
+    giveXp(s, early ? 15 : 8, early ? 'In tempo!' : undefined);
+    if (early) giveCapsule(s, 'bronze', `${m.name}: fatto in tempo`);
+  });
+}
+
+/* ---------- lista dei desideri ---------- */
+export function saveWish(w: Partial<Wish> & Pick<Wish, 'name' | 'emoji' | 'price'>): Wish {
+  let saved!: Wish;
+  act((s) => {
+    const i = w.id ? s.wishes.findIndex((x) => x.id === w.id) : -1;
+    if (i >= 0) s.wishes[i] = saved = { ...s.wishes[i], ...w } as Wish;
+    else s.wishes.unshift((saved = { addedAt: today(), wait: 7, status: 'wait', ...w, id: uid() } as Wish));
+  });
+  return saved;
+}
+
+export function deleteWish(id: string) {
+  act((s) => {
+    s.wishes = s.wishes.filter((x) => x.id !== id);
+  });
+}
+
+/** Comprato: diventa un'uscita. Se arrivava da un salvadanaio, i soldi escono da lì. Dopo l'attesa, un premio per la pazienza. */
+export function buyWish(id: string) {
+  act((s) => {
+    const w = s.wishes.find((x) => x.id === id);
+    if (!w) return;
+    const d = today();
+    const patient = wishReady(w, d);
+    if (w.status === 'saving' && w.jarId) {
+      const j = jarOf(s, w.jarId);
+      if (j) {
+        const take = Math.min(j.balance, w.price);
+        j.log = [...j.log, { id: uid(), date: d, amount: -take }].slice(-200);
+        j.balance -= take;
+      }
+    }
+    s.money.push({ id: uid(), date: d, amount: w.price, kind: 'out', category: 'shopping', note: `${w.emoji} ${w.name}` });
+    w.status = 'bought';
+    w.decidedAt = d;
+    if (patient) giveXp(s, 10, 'Hai aspettato prima di comprare');
+  });
+}
+
+/** Ci rinuncio: il prezzo finisce nel salvadanaio scelto, con una capsula d'argento. */
+export function skipWish(id: string, jarId: string = MAIN_JAR) {
+  act((s) => {
+    const w = s.wishes.find((x) => x.id === id);
+    const j = jarOf(s, jarId);
+    if (!w || !j) return;
+    const d = today();
+    j.log = [...j.log, { id: uid(), date: d, amount: w.price }].slice(-200);
+    j.balance += w.price;
+    j.since ??= d;
+    w.status = 'skipped';
+    w.jarId = jarId;
+    w.decidedAt = d;
+    giveXp(s, 20, 'Una spesa in meno');
+    giveCapsule(s, 'silver', `Hai rinunciato a «${w.name}» e messo da parte i soldi`);
+    if (j.goal && !j.goal.reached && j.balance >= j.goal.amount) {
+      j.goal.reached = true;
+      giveCapsule(s, 'gold', `Obiettivo «${j.goal.name}» raggiunto!`);
+    }
+  });
+}
+
+/** Risparmio per questo: nasce un salvadanaio con l'obiettivo del prezzo. */
+export function saveForWish(id: string, jarId: string) {
+  act((s) => {
+    const w = s.wishes.find((x) => x.id === id);
+    if (!w) return;
+    w.status = 'saving';
+    w.jarId = jarId;
+  });
+}
+
+/** Passati i giorni di attesa? */
+export const wishReady = (w: Pick<Wish, 'addedAt' | 'wait'>, d: ISODate = today()) => addDaysISO(w.addedAt, w.wait) <= d;
+
+/* ---------- casetta di Pippo ---------- */
+function house(s: State) {
+  return (s.core.house ??= { owned: [], on: {}, shelf: [] });
+}
+/** Compra un arredo con la polvere di stelle. */
+export function buyDecor(id: string): boolean {
+  return act((s) => {
+    const d = DECOR_BY_ID.get(id);
+    const h = house(s);
+    if (!d || d.unlock.kind !== 'dust' || h.owned.includes(id) || s.core.dust < d.unlock.n) return false;
+    s.core.dust -= d.unlock.n;
+    h.owned.push(id);
+    giveXp(s, 5);
+    return true;
+  });
+}
+export function placeDecor(slot: string, id: string) {
+  act((s) => {
+    house(s).on[slot] = id;
+  });
+}
+/** Mette un collezionabile (o niente) su un posto della mensola. */
+export function placeOnShelf(i: number, itemId: string | null) {
+  act((s) => {
+    const sh = house(s).shelf;
+    while (sh.length <= i) sh.push(null);
+    sh[i] = itemId;
+  });
+}
+
+/* ---------- scambi di doppioni ---------- */
+/** Riassunto della mia collezione da mandare all'altro telefono. */
+export function collSummary(s: State): CollSummary {
+  const ids = Object.keys(s.core.owned).filter((k) => s.core.owned[k].count > 0);
+  return { have: ids, extra: ids.filter((k) => s.core.owned[k].count >= 2), at: Date.now() };
+}
+const spare = (s: State, id: string) => (s.core.owned[id]?.count ?? 0) >= 2;
+function takeItem(s: State, id: string) {
+  const o = s.core.owned[id];
+  if (!o) return;
+  o.count -= 1;
+  o.shiny = Math.min(o.shiny, o.count);
+}
+function giveItem(s: State, id: string) {
+  if (!ITEM_BY_ID.has(id)) return;
+  const o = (s.core.owned[id] ??= { count: 0, shiny: 0, first: today() });
+  o.count += 1;
+}
+function tradeReward(s: State) {
+  s.core.tradesDone = (s.core.tradesDone ?? 0) + 1;
+  giveXp(s, 15, 'Scambio fatto');
+  if (bonusOnce(s, today(), 'trade')) giveCapsule(s, 'bronze', 'Primo scambio di oggi');
+}
+
+/** Propone uno scambio (o un regalo, se `want` è vuoto). I miei doppioni restano da parte finché l'altra persona risponde. */
+export function proposeTrade(give: string[], want: string[]): boolean {
+  return act((s) => {
+    const c = s.couple;
+    if (!c.partner || (!give.length && !want.length) || !give.every((id) => spare(s, id))) return false;
+    const t: Trade = { id: uid(), from: c.me, to: c.partner, give, want, status: 'open', at: Date.now() };
+    for (const id of give) takeItem(s, id);
+    c.trades = [t, ...(c.trades ?? [])];
+    (c.tradeDone ??= {})[t.id] = 'out';
+    return true;
+  });
+}
+
+/** Risponde a una proposta ricevuta. Per accettare servono i doppioni richiesti. */
+export function answerTrade(id: string, yes: boolean): 'ok' | 'missing' | 'gone' {
+  return act((s) => {
+    const c = s.couple;
+    const t = c.trades?.find((x) => x.id === id);
+    if (!t || t.to !== c.me || t.status !== 'open') return 'gone';
+    if (yes && !t.want.every((w) => spare(s, w))) return 'missing';
+    t.status = yes ? 'accepted' : 'declined';
+    t.at = Date.now();
+    (c.tradeDone ??= {})[t.id] = 'done';
+    if (yes) {
+      for (const w of t.want) takeItem(s, w);
+      for (const g of t.give) giveItem(s, g);
+      tradeReward(s);
+    }
+    return 'ok';
+  });
+}
+
+/** Ritira una mia proposta ancora aperta: i doppioni tornano nella collezione. */
+export function cancelTrade(id: string) {
+  act((s) => {
+    const t = s.couple.trades?.find((x) => x.id === id);
+    if (!t || t.from !== s.couple.me || t.status !== 'open') return;
+    t.status = 'cancelled';
+    t.at = Date.now();
+    settleTrades(s);
+  });
+}
+
+/** Chiude le mie proposte a cui è arrivata una risposta. */
+export function settleTrades(s: State) {
+  const c = s.couple;
+  const done = (c.tradeDone ??= {});
+  for (const t of c.trades ?? []) {
+    if (t.from !== c.me || t.status === 'open' || done[t.id] !== 'out') continue;
+    done[t.id] = 'done';
+    if (t.status === 'accepted') {
+      for (const w of t.want) giveItem(s, w);
+      tradeReward(s);
+      emit({ type: 'toast', text: t.want.length ? 'Scambio accettato! I nuovi pezzi sono nella collezione' : 'Il tuo regalo è stato accettato 🎁', emoji: '🔄' });
+    } else {
+      for (const g of t.give) giveItem(s, g);
+      if (t.status === 'declined') emit({ type: 'toast', text: 'Scambio rifiutato: i tuoi doppioni sono tornati nella collezione', emoji: '🔄' });
+    }
+  }
 }

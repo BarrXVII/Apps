@@ -1,6 +1,9 @@
 import { PippoBird } from '../components/Pippo';
 import { WardrobeSheet } from '../components/Wardrobe';
 import { hasWear, WEAR } from '../lib/wear';
+import { DECOR, hasDecor } from '../lib/house';
+import { TradesSheet } from '../components/Trades';
+import { partnerName } from '../lib/couple';
 import { useState } from 'react';
 import { ITEMS, RARITY_LABEL, SETS, type Item } from '../lib/catalog';
 import { CAPSULE_INFO, CAPSULES, collectionProgress, CRAFT_COST, setProgress, TROPHIES } from '../lib/rewards';
@@ -15,6 +18,9 @@ export default function Collection({ nav }: { nav: Nav }) {
   const s = useStore();
   const [view, setView] = useState<'sets' | 'trophies'>('sets');
   const [wardrobe, setWardrobe] = useState(false);
+  const [trades, setTrades] = useState(false);
+  const tradeIn = (s.couple.trades ?? []).filter((t) => t.to === s.couple.me && t.status === 'open').length;
+  const dupes = Object.values(s.core.owned).filter((o) => o.count >= 2).length;
   const [openSet, setOpenSet] = useState<string | null>(null);
   const p = collectionProgress(s.core);
   const caps = CAPSULES.reduce((n, c) => n + s.core.capsules[c], 0);
@@ -54,6 +60,25 @@ export default function Collection({ nav }: { nav: Nav }) {
         </span>
         <span className="btn sm">Vesti</span>
       </button>
+      <button className="card row" style={{ textAlign: 'left' }} onClick={() => nav.game('house')}>
+        <span style={{ fontSize: '2.2rem' }}>🏠</span>
+        <span className="grow">
+          <b>Casetta di Pippo</b>
+          <br />
+          <span className="small muted">{DECOR.filter((d) => hasDecor(s, d)).length} arredi su {DECOR.length} · metti in mostra i tuoi pezzi preferiti</span>
+        </span>
+        <span className="btn sm">Entra</span>
+      </button>
+      <button className="card row" style={{ textAlign: 'left' }} onClick={() => setTrades(true)}>
+        <span style={{ fontSize: '2.2rem' }}>🔄</span>
+        <span className="grow">
+          <b>{tradeIn ? `${tradeIn} ${tradeIn === 1 ? 'proposta' : 'proposte'} di scambio per te` : 'Scambi di doppioni'}</b>
+          <br />
+          <span className="small muted">{s.couple.partner ? `Hai ${dupes} doppioni da scambiare con ${partnerName(s.couple)}` : 'Scambia i doppioni con chi è collegato a «Insieme»'}</span>
+        </span>
+        <span className={`btn sm ${tradeIn ? 'primary' : ''}`}>Scambia</span>
+      </button>
+      {trades && <TradesSheet onClose={() => setTrades(false)} onConnect={() => { setTrades(false); nav.tab('money'); }} />}
       {wardrobe && <WardrobeSheet onClose={() => setWardrobe(false)} />}
 
       <Seg value={view} onChange={setView} options={[['sets', `Serie (${SETS.length})`], ['trophies', `Trofei${claimable ? ` · ${claimable} 🎁` : ''}`]]} />

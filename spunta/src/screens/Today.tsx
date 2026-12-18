@@ -16,6 +16,7 @@ import { RecoverBanner, SafetyTips } from '../components/Recover';
 import { HabitsToday } from '../components/Habits';
 import { SubsAlerts } from '../components/Subs';
 import { RecapCard } from '../components/Recap';
+import { HomeAlerts } from '../components/HomeAlerts';
 
 export const MOODS = [
   { v: 1, e: '😫', l: 'Pessimo' },
@@ -67,6 +68,7 @@ export default function Today({ nav }: { nav: Nav }) {
       <RecoverBanner />
       <SafetyTips />
       <SubsAlerts />
+      <HomeAlerts nav={nav} />
 
       <div className="card grad col" style={{ gap: 12 }}>
         <div className="row between">
