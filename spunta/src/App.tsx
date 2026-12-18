@@ -116,6 +116,7 @@ function Main({ initial }: { initial: UiState }) {
         {tab === 'money' && <Money nav={nav} />}
         {tab === 'collection' && <Collection nav={nav} />}
       </main>
+      <div className="dock">
       <nav className="tabbar" aria-label="Sezioni">
         {TABS.map(({ id, label, Icon, badge }) => (
           <button key={id} className={`${tab === id ? 'on' : ''} ${id === 'games' ? 'center' : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => nav.tab(id)}>
@@ -125,11 +126,13 @@ function Main({ initial }: { initial: UiState }) {
           </button>
         ))}
       </nav>
+      {/* Pippo sta dentro lo stesso blocco della barra: così poggia sempre sul suo bordo, senza misure. */}
+      <Pippo nav={nav} />
+      </div>
       {game && <GameScreen id={game.id} arg={game.arg} nav={nav} onClose={() => setGame(null)} />}
       {settings && <Settings onClose={() => setSettings(false)} />}
       {taskSheet !== undefined && <TaskSheet id={taskSheet} onClose={() => setTaskSheet(undefined)} />}
       <WalkPill nav={nav} />
-      <Pippo nav={nav} />
       <FxLayer />
     </>
   );
