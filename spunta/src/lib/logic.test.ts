@@ -168,6 +168,8 @@ describe('premi', () => {
     for (let i = 0; i < 5; i++) addGoal('fruit', 1, '2026-12-18');
     expect(getState().days['2026-12-18'].goals!.fruit).toBe(5);
     const bonus = () => getState().core.bonuses['2026-12-18'] ?? [];
+    setGoal('read', 20, '2026-12-18');
+    setGoal('move', 30, '2026-12-18');
     expect(bonus()).not.toContain('all-goals'); // manca l'acqua
     for (let i = 0; i < 8; i++) addWater(250, '2026-12-18');
     expect(bonus()).toContain('all-goals');
@@ -180,5 +182,20 @@ describe('aggiornamento', () => {
     delete old.core.goals;
     const s = joinState(JSON.parse(JSON.stringify(old)));
     expect(s.core.goals.find((g) => g.id === 'steps')?.on).toBe(true);
+    expect(s.core.goals.filter((g) => g.on).length).toBeGreaterThanOrEqual(4);
+  });
+  it('chi aveva 2 obiettivi attivi passa a 4, una volta sola', () => {
+    const old = splitState(emptyState()) as Record<string, any>;
+    old.core.goals = old.core.goals.map((g: any) => ({ ...g, on: g.id === 'steps' || g.id === 'fruit' }));
+    delete old.core.goalsV;
+    const s = joinState(JSON.parse(JSON.stringify(old)));
+    expect(s.core.goals.filter((g) => g.on).map((g) => g.id)).toEqual(['steps', 'fruit', 'read', 'move']);
+    // Se poi l'utente ne spegne uno, resta spento.
+    s.core.goals.find((g) => g.id === 'move')!.on = false;
+    const again = joinState(JSON.parse(JSON.stringify(splitState(s))));
+    expect(again.core.goals.find((g) => g.id === 'move')!.on).toBe(false);
+  });
+  it('una nuova installazione parte con 4 obiettivi', () => {
+    expect(emptyState().core.goals.filter((g) => g.on).length).toBe(4);
   });
 });

@@ -1,8 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App, { type UiState } from './App';
-import '@fontsource-variable/bricolage-grotesque';
-import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/unbounded';
+import '@fontsource-variable/outfit';
 import './styles.css';
 import { claudeHost } from './lib/platform';
 

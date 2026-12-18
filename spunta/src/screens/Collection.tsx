@@ -23,7 +23,7 @@ export default function Collection({ nav }: { nav: Nav }) {
         <div className="row between">
           <div>
             <div className="muted small" style={{ fontWeight: 700 }}>Pezzi trovati</div>
-            <h2 className="num" style={{ fontSize: '1.8rem' }}>{p.have} / {p.total}</h2>
+            <h2 className="num" style={{ fontSize: '1.5rem' }}>{p.have} / {p.total}</h2>
             <div className="small muted">✨ {p.shiny} brillanti · {s.core.dust} polvere di stelle</div>
           </div>
           <div style={{ fontSize: '3rem' }}>🗃️</div>

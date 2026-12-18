@@ -59,7 +59,7 @@ export default function Water() {
         </div>
         <div className="glass-line" style={{ bottom: `${(target / CAP) * 100}%` }}><span>{target} ml</span></div>
       </div>
-      <div className="num" style={{ fontFamily: 'var(--display)', fontSize: '2rem', fontWeight: 800, minHeight: 40 }}>{result ?? `${Math.round(ml)} ml`}</div>
+      <div className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.6rem', fontWeight: 800, minHeight: 40 }}>{result ?? `${Math.round(ml)} ml`}</div>
       <button
         className={`hold-btn ${pouring ? 'active' : ''}`}
         onPointerDown={(e) => { e.preventDefault(); if (!result) setPouring(true); }}

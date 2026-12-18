@@ -64,7 +64,7 @@ export default function Piggy() {
     <div className="stage" style={{ justifyContent: 'flex-start' }}>
       <Seg value={kind} onChange={(v) => { setKind(v); setCat((v === 'in' ? IN_CATS : OUT_CATS)[0].id); }} options={[['out', '⬆️ Ho speso'], ['in', '⬇️ Ho ricevuto']]} />
       <div key={bump} className="piggy bump" aria-hidden>🐷</div>
-      <div className={`num ${kind === 'in' ? 'amount-in' : 'amount-out'}`} style={{ fontFamily: 'var(--display)', fontSize: '2.4rem', fontWeight: 800 }}>{done ?? fmtMoney(total)}</div>
+      <div className={`num ${kind === 'in' ? 'amount-in' : 'amount-out'}`} style={{ fontFamily: 'var(--display)', fontSize: '1.9rem', fontWeight: 800 }}>{done ?? fmtMoney(total)}</div>
       <div className="coins">
         {COINS.map((c) => <button key={c.v} className={c.cls} onClick={(e) => add(c.v, e)} aria-label={`Aggiungi ${c.l}`}>{c.l}</button>)}
       </div>

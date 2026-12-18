@@ -27,12 +27,38 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = '
   o.stop(c.currentTime + start + dur + 0.05);
 }
 
-export type Sound = 'tick' | 'pop' | 'success' | 'coin' | 'water' | 'reveal' | 'legendary' | 'level' | 'error';
+function sweep(from: number, to: number, dur: number, vol: number) {
+  const c = ac();
+  if (!c) return;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(from, c.currentTime);
+  o.frequency.exponentialRampToValueAtTime(to, c.currentTime + dur);
+  g.gain.setValueAtTime(vol, c.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur);
+  o.connect(g).connect(c.destination);
+  o.start();
+  o.stop(c.currentTime + dur + 0.05);
+}
+
+/** Fa tremare un elemento (di solito tutto lo schermo). Intensità 0–3. */
+export function shake(el: Element | null, level: number) {
+  if (!el || level <= 0 || getState().core.settings.anim === false || matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const a = [0, 3, 7, 13][Math.min(3, level)];
+  const frames = Array.from({ length: 10 }, (_, i) => {
+    const k = a * (1 - i / 10);
+    return { transform: `translate(${(i % 2 ? -1 : 1) * k}px, ${((i * 7) % 3 - 1) * k * 0.7}px) rotate(${(i % 2 ? -1 : 1) * k * 0.08}deg)` };
+  });
+  (el as HTMLElement).animate([...frames, { transform: 'none' }], { duration: 300 + level * 150, easing: 'ease-out' });
+}
+
+export type Sound = 'tick' | 'pop' | 'success' | 'coin' | 'water' | 'reveal' | 'legendary' | 'level' | 'error' | 'boom' | 'sparkle' | 'rumble';
 
 export function play(s: Sound) {
   const st = getState().core.settings;
   if (st.haptics && 'vibrate' in navigator) {
-    const pat: Record<Sound, number | number[]> = { tick: 8, pop: 15, success: [20, 40, 30], coin: 12, water: 10, reveal: [30, 30, 60], legendary: [40, 40, 40, 40, 120], level: [30, 60, 30, 60, 90], error: [60, 40, 60] };
+    const pat: Record<Sound, number | number[]> = { tick: 8, pop: 15, success: [20, 40, 30], coin: 12, water: 10, reveal: [30, 30, 60], legendary: [40, 40, 40, 40, 120], level: [30, 60, 30, 60, 90], error: [60, 40, 60], boom: [80, 30, 40], sparkle: 10, rumble: [15, 30, 15, 30, 15] };
     try {
       navigator.vibrate(pat[s]);
     } catch {
@@ -51,6 +77,9 @@ export function play(s: Sound) {
       case 'legendary': [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, i * 0.08, 0.5, 'triangle', 0.1)); break;
       case 'level': [392, 523, 659, 784].forEach((f, i) => tone(f, i * 0.1, 0.3, 'sawtooth', 0.04)); break;
       case 'error': tone(200, 0, 0.15, 'square', 0.05); break;
+      case 'boom': sweep(220, 40, 0.45, 0.25); tone(880, 0.02, 0.3, 'triangle', 0.06); break;
+      case 'sparkle': [1568, 2093, 2637].forEach((f, i) => tone(f, i * 0.05, 0.18, 'sine', 0.05)); break;
+      case 'rumble': sweep(90, 60, 0.25, 0.12); break;
     }
   } catch {
     /* audio non disponibile */
