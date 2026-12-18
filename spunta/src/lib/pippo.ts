@@ -12,8 +12,9 @@ import { inDaysLabel, subsDue } from './subs';
 import { balanceOf, partnerName } from './couple';
 import type { State } from './types';
 import { isAsleep, NEEDS, petNeed, petNow } from './pet';
+import { parrot } from './fun';
 
-export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings' | 'habit' | 'sub' | 'together' | 'food' | 'maint' | 'trip' | 'pet';
+export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings' | 'habit' | 'sub' | 'together' | 'food' | 'maint' | 'trip' | 'pet' | 'word';
 
 export interface PippoMsg {
   id: string;
@@ -113,6 +114,11 @@ export function compose(s: State, feed: FeedItem[], seen: Set<string>, last?: Pi
       }[need];
       add('pet', 5, () => ({ id: `pet-${need}-${t}-${hour}`, kind: 'pet', label: `${n.emoji} ${n.low}`, text: pick(lines, r), action: { label: 'Vai da Pippo', game: 'house' }, mood: 'worried' }));
     }
+
+    // Le parole che gli hai insegnato: ogni tanto le ripete.
+    const words = s.core.pet?.words ?? [];
+    if (words.length)
+      add('word', 2, () => ({ id: `word-${t}-${hour}`, kind: 'word', label: '🗣️ Pippo ha imparato', text: parrot(pick(words, r), r), action: { label: 'Insegnagli altro', game: 'house' }, mood: 'happy' }));
 
     const food = expiringSoon(s.pantry, t, 1);
     if (food.length)

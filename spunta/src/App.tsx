@@ -18,6 +18,7 @@ import Onboarding from './screens/Onboarding';
 import { FxLayer } from './components/Fx';
 import Pippo from './components/Pippo';
 import { WalkPill } from './components/StepsCard';
+import { Brief, briefDue } from './components/Brief';
 import { IconCollection, IconGames, IconMoney, IconTasks, IconToday } from './components/Icons';
 
 export type Tab = 'today' | 'tasks' | 'games' | 'money' | 'collection';
@@ -52,6 +53,19 @@ function Main({ initial }: { initial: UiState }) {
   const [view, setView] = useState<string | undefined>(undefined);
   const [taskSheet, setTaskSheet] = useState<string | null | undefined>(undefined); // undefined = chiuso, null = nuova
   const [taskDue, setTaskDue] = useState<string | undefined>();
+  const [brief, setBrief] = useState(false);
+  const closeBrief = useMemo(() => () => setBrief(false), []);
+  // "Oggi in 10 secondi" alla prima apertura del giorno (anche se l'app resta aperta fino a domani).
+  useEffect(() => {
+    if (!s.core.onboarded) return;
+    const check = () => { if (document.visibilityState === 'visible' && briefDue()) setBrief(true); };
+    const t0 = setTimeout(check, 700);
+    const i = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    const show = () => setBrief(true);
+    addEventListener('spunta-brief', show);
+    return () => { clearTimeout(t0); clearInterval(i); document.removeEventListener('visibilitychange', check); removeEventListener('spunta-brief', show); };
+  }, [s.core.onboarded]);
   const [systemDark, setSystemDark] = useState(() => matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
 
   useEffect(() => {
@@ -155,6 +169,7 @@ function Main({ initial }: { initial: UiState }) {
       {settings && <Settings onClose={() => setSettings(false)} />}
       {taskSheet !== undefined && <TaskSheet id={taskSheet} due={taskDue} onClose={() => setTaskSheet(undefined)} />}
       <WalkPill nav={nav} />
+      {brief && !game && <Brief nav={nav} onClose={closeBrief} />}
       <FxLayer />
     </>
   );

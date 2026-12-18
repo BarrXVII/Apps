@@ -243,6 +243,8 @@ export interface Settings {
   strideCm: number;
   /** Come arrivano i promemoria sull'iPhone: calendario o app Promemoria (con un comando rapido). */
   remindVia: 'calendar' | 'shortcut';
+  /** "Oggi in 10 secondi" alla prima apertura del giorno. */
+  brief: boolean;
 }
 
 export type LimitPeriod = 'week' | 'month' | 'year';
@@ -271,8 +273,12 @@ export interface Jar extends Savings {
   colors: [string, string];
 }
 
+export type ScratchPrize = { kind: 'dust'; n: number } | { kind: 'seeds'; n: number } | { kind: 'capsule'; c: Capsule };
+
 export interface PippoSettings {
   on: boolean;
+  /** Fischietta da solo ogni tanto (se i suoni sono attivi). */
+  whistle: boolean;
   /** Ogni quanti minuti parla da solo. */
   everyMin: 30 | 60;
   /** Curiosità di attualità da Wikipedia (serve internet). */
@@ -332,6 +338,12 @@ export interface Core {
   house?: { owned: string[]; on: Record<string, string>; shelf: (string | null)[] };
   /** Cibi usati in tempo e buttati. */
   food?: { used: number; wasted: number };
+  /** Pippo Run: record e semi raccolti oggi. */
+  run?: { best: number; games: number; d?: ISODate; seeds?: number };
+  /** Gratta e vinci del giorno: premio estratto e se è già stato grattato. */
+  scratch?: { d: ISODate; prize: ScratchPrize; done: boolean };
+  /** Gratta e vinci grattati in tutto. */
+  scratched?: number;
 }
 
 export type WearSlot = 'head' | 'eyes' | 'neck';
@@ -462,9 +474,10 @@ export const DEFAULT_SETTINGS: Settings = {
   waterReminder: { on: false, everyMin: 90, from: '09:00', to: '21:00' },
   limits: { week: 0, month: 0, year: 0 },
   limitsSince: {},
-  pippo: { on: true, everyMin: 60, web: true },
+  pippo: { on: true, everyMin: 60, web: true, whistle: true },
   strideCm: 75,
   remindVia: 'calendar',
+  brief: true,
 };
 
 export function emptyState(): State {
@@ -559,4 +572,6 @@ export interface Pet {
   today: { d: string; feed: number; play: number; bath: number; cuddle: number };
   /** Quante volte l'hai nutrito in tutto. */
   fed?: number;
+  /** Parole e frasi che gli hai insegnato. */
+  words?: string[];
 }

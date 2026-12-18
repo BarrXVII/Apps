@@ -15,7 +15,8 @@ import { isFull, tripReward } from './trips';
 import { MAINT_CATS, nextDue } from './maint';
 import { DECOR_BY_ID } from './house';
 import { BOND_CAP, bondLevel, FOODS, giftReady, newPet, petNow } from './pet';
-import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type PantryItem, type Maint, type Jar, type Savings, type Wish, type Trade, type CollSummary, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
+import { cleanWord, drawPrize, runSeedsKept, runXp, scratchUnlocked, wordCap } from './fun';
+import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type PantryItem, type Maint, type Jar, type Savings, type Wish, type Trade, type CollSummary, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type ScratchPrize, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -1266,5 +1267,67 @@ export function claimPetGift(): { dust: number; capsule: boolean } | null {
     p.seeds += 3;
     if (capsule) giveCapsule(s, 'bronze', 'Regalo di Pippo');
     return { dust, capsule };
+  });
+}
+
+/* ---------- parole di Pippo, Pippo Run, gratta e vinci ---------- */
+/** Pippo impara una parola. Restituisce false se la sa già o non ha più posto. */
+export function teachWord(word: string): boolean {
+  return act((s) => {
+    const w = cleanWord(word);
+    const p = pet(s);
+    const list = (p.words ??= []);
+    if (!w || list.some((x) => x.toLowerCase() === w.toLowerCase()) || list.length >= wordCap(p)) return false;
+    list.push(w);
+    giveXp(s, 5);
+    addBond(s, 'cuddle', 2);
+    return true;
+  });
+}
+export function forgetWord(word: string) {
+  act((s) => {
+    const p = pet(s);
+    p.words = (p.words ?? []).filter((x) => x !== word);
+  });
+}
+/** Fine di una partita a Pippo Run: punti esperienza, semi (con un tetto al giorno) e record. */
+export function finishRun(score: number, seeds: number): { record: boolean; seeds: number; xp: number } {
+  return act((s) => {
+    const t = today();
+    const run = (s.core.run ??= { best: 0, games: 0 });
+    const kept = runSeedsKept(run, t, seeds);
+    if (run.d !== t) { run.d = t; run.seeds = 0; }
+    run.seeds = (run.seeds ?? 0) + kept;
+    run.games++;
+    pet(s).seeds += kept;
+    const xp = runXp(score);
+    if (xp) giveXp(s, xp);
+    const record = score > run.best && run.best > 0;
+    if (score > run.best) run.best = score;
+    if (record) s.core.dust += 10;
+    return { record, seeds: kept, xp };
+  });
+}
+/** Il gratta e vinci di oggi (il premio si estrae una volta sola al giorno). */
+export function scratchToday() {
+  return act((s) => {
+    const t = today();
+    if (s.core.scratch?.d !== t) s.core.scratch = { d: t, prize: drawPrize(), done: false };
+    return s.core.scratch;
+  });
+}
+/** Riscuote il premio del gratta e vinci di oggi. */
+export function claimScratch(): ScratchPrize | null {
+  return act((s) => {
+    const sc = s.core.scratch;
+    const t = today();
+    if (!sc || sc.d !== t || sc.done || !scratchUnlocked(s, t)) return null;
+    sc.done = true;
+    s.core.scratched = (s.core.scratched ?? 0) + 1;
+    const pz = sc.prize;
+    if (pz.kind === 'dust') s.core.dust += pz.n;
+    else if (pz.kind === 'seeds') pet(s).seeds += pz.n;
+    else giveCapsule(s, pz.c, 'Gratta e vinci');
+    return pz;
   });
 }

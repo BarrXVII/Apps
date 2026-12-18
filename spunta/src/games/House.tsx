@@ -1,13 +1,14 @@
 // Casetta di Pippo: una stanzetta da arredare con quello che sblocchi, e una mensola per i tuoi collezionabili preferiti.
 import { useEffect, useRef, useState } from 'react';
-import { bathPet, buyDecor, claimPetGift, cuddlePet, feedPet, placeDecor, placeOnShelf, playPet, useStore } from '../lib/store';
+import { bathPet, buyDecor, claimPetGift, cuddlePet, feedPet, forgetWord, placeDecor, placeOnShelf, playPet, teachWord, useStore } from '../lib/store';
+import { cleanWord, parrot, tryWord, WORD_MAX, WORD_REPS, wordCap } from '../lib/fun';
 import { today } from '../lib/dates';
 import { BOND_STEP, bondInLevel, bondLevel, FOODS, giftReady, isAsleep, NEEDS, newPet, petMood, petNow } from '../lib/pet';
 import { confetti } from '../lib/feel';
 import { DECOR, DECOR_BY_ID, DECOR_SLOTS, decorProgress, hasDecor, houseOf, SHELF_SIZE, type DecorSlot } from '../lib/house';
 import { unlockLabel } from '../lib/wear';
 import { ITEM_BY_ID, ITEMS } from '../lib/catalog';
-import { PippoBird } from '../components/Pippo';
+import { PippoBird, whistle } from '../components/Pippo';
 import { CollectibleCard } from '../components/Card';
 import { Sheet } from '../components/Sheet';
 import { WardrobeSheet } from '../components/Wardrobe';
@@ -29,6 +30,8 @@ export default function House() {
   const [wardrobe, setWardrobe] = useState(false);
   const [mode, setMode] = useState<Mode>(null);
   const [fx, setFx] = useState<Fly[]>([]);
+  const [draft, setDraft] = useState('');
+  const [teach, setTeach] = useState<{ w: string; rep: number } | null>(null);
   const [, tick] = useState(0);
   const room = useRef<HTMLDivElement>(null);
   const start = (m: 'play' | 'bath') => {
@@ -64,7 +67,38 @@ export default function House() {
     play('chirp');
     cuddlePet();
     burst('💕', 2);
-    say(asleep ? 'Zzz… cip? 😴' : mood === 'sad' ? NEEDS.find((n) => v[n.id] < 35)?.low ?? 'Cip…' : CHIRPS[Math.floor(Math.random() * CHIRPS.length)]);
+    const words = pet.words ?? [];
+    say(asleep ? 'Zzz… cip? 😴' : mood === 'sad' ? NEEDS.find((n) => v[n.id] < 35)?.low ?? 'Cip…' : words.length && Math.random() < 0.4 ? parrot(words[Math.floor(Math.random() * words.length)]) : CHIRPS[Math.floor(Math.random() * CHIRPS.length)]);
+  };
+  // Insegnare una parola: va ripetuta qualche volta, e Pippo la dice un pezzo alla volta.
+  const words = pet.words ?? [];
+  const cap = wordCap(pet);
+  const startTeach = () => {
+    const w = cleanWord(draft);
+    if (!w) return;
+    if (words.some((x) => x.toLowerCase() === w.toLowerCase())) { play('error'); say(`«${w}» la so già! 😎`); return; }
+    if (words.length >= cap) { play('error'); say('Ho la testa piena! Più amicizia = più parole 💛', 2600); return; }
+    setTeach({ w, rep: 0 });
+    setDraft('');
+    room.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    say('Cip? 👂 Ripetimela!', 2000);
+  };
+  const repeat = () => {
+    if (!teach) return;
+    const rep = teach.rep + 1;
+    if (rep < WORD_REPS) {
+      setTeach({ ...teach, rep });
+      play('chirp');
+      say(tryWord(teach.w, rep), 2000);
+      return;
+    }
+    setTeach(null);
+    if (teachWord(teach.w)) {
+      whistle(true);
+      confetti({ count: 70 });
+      burst('🎶', 3);
+      say(`«${teach.w}!» 🎉 L’ho imparata!`, 3000);
+    } else say('Uffa, non ci riesco… 🙈');
   };
   const feed = (id: string) => {
     const f = FOODS.find((x) => x.id === id)!;
@@ -104,7 +138,7 @@ export default function House() {
         <button className={`h-pippo ${mode === 'play' ? 'playing' : ''}`} aria-label="Accarezza Pippo" onClick={tapPippo}>
           {chirp && mode !== 'bath' && <span className="h-chirp">{chirp}</span>}
           {asleep && !chirp && <span className="h-zzz" aria-hidden>💤</span>}
-          <PippoBird size={92} wear={s.core.wear.on} mood={chirp ? 'happy' : mood === 'sad' ? 'worried' : mood === 'happy' ? 'happy' : 'curious'} talking={!!chirp} />
+          <PippoBird size={92} sing wear={s.core.wear.on} mood={chirp ? 'happy' : mood === 'sad' ? 'worried' : mood === 'happy' ? 'happy' : 'curious'} talking={!!chirp} />
           <span className="h-perch">{d('perch').emoji}</span>
         </button>
         {fx.map((f) => <span key={f.id} className="h-fly" style={{ left: `${f.x}%`, top: `${f.y}%` }} aria-hidden>{f.emoji}</span>)}
@@ -150,6 +184,39 @@ export default function House() {
           {mood === 'happy' ? 'Pippo è felice! ' : mood === 'sad' ? 'Pippo è giù di morale: ha bisogno di te. ' : ''}
           Guadagni 1 seme ogni 10 punti esperienza (cose fatte, acqua, abitudini…). Se fame, gioco e pulizia sono almeno al 60%, una volta al giorno Pippo ti porta un regalo. Di notte dorme e i bisogni calano più piano.
         </p>
+      </div>
+
+      <div className="card col">
+        <div className="row between">
+          <b>🗣️ Parole di Pippo</b>
+          <span className="small muted">{words.length} su {cap}</span>
+        </div>
+        {teach ? (
+          <div className="col teach">
+            <span className="small">Stai insegnando <b>«{teach.w}»</b>: ripetila a Pippo finché non la impara.</span>
+            <div className="teach-dots" aria-label={`${teach.rep} ripetizioni su ${WORD_REPS}`}>{Array.from({ length: WORD_REPS }, (_, i) => <i key={i} className={i < teach.rep ? 'on' : ''} />)}</div>
+            <div className="row">
+              <button className="btn grow" onClick={() => setTeach(null)}>Lascia stare</button>
+              <button className="btn primary grow" onClick={repeat}>🗣️ Ripeti «{teach.w}»</button>
+            </div>
+          </div>
+        ) : (
+          <form className="row" onSubmit={(e) => { e.preventDefault(); startTeach(); }}>
+            <input className="input grow" value={draft} maxLength={WORD_MAX} placeholder="Un nome, un saluto, «Ti amo»…" aria-label="Parola da insegnare" onChange={(e) => setDraft(e.target.value)} />
+            <button className="btn primary" disabled={!cleanWord(draft)}>Insegna</button>
+          </form>
+        )}
+        {words.length > 0 && (
+          <div className="chips">
+            {words.map((w) => (
+              <span key={w} className="chip word-chip">
+                <button className="link" onClick={() => { play('chirp'); say(parrot(w), 2400); }} aria-label={`Fai dire a Pippo ${w}`}>💬 {w}</button>
+                <button className="word-x" aria-label={`Fai dimenticare ${w}`} onClick={() => forgetWord(w)}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+        <p className="tiny muted" style={{ margin: 0 }}>Le parole che impara le ripete da solo ogni tanto, quando parla dalla barra in basso. All’inizio ne ricorda 3: ogni livello di amicizia gliene fa ricordare una in più.</p>
       </div>
 
       <h3 style={{ marginTop: 6 }}>🛋️ Arreda la casetta</h3>

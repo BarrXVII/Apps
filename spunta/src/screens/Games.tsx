@@ -3,6 +3,7 @@ import { useStore } from '../lib/store';
 import { CAPSULES } from '../lib/rewards';
 import { isDoneOn, tasksForDay } from '../lib/tasks';
 import { today } from '../lib/dates';
+import { scratchUnlocked } from '../lib/fun';
 import { IconBack } from '../components/Icons';
 import type { Nav } from '../App';
 
@@ -24,14 +25,18 @@ const Pantry = lazy(() => import('../games/Pantry'));
 const House = lazy(() => import('../games/House'));
 const Maint = lazy(() => import('../games/Maint'));
 const Wishes = lazy(() => import('../games/Wishes'));
+const Run = lazy(() => import('../games/Run'));
+const Scratch = lazy(() => import('../games/Scratch'));
 
-export type GameId = 'capsules' | 'bubbles' | 'water' | 'piggy' | 'mood' | 'focus' | 'breathe' | 'sleep' | 'steps' | 'fruit' | 'balloon' | 'dice' | 'reflex' | 'tris' | 'memory' | 'wheel' | 'suitcase' | 'pantry' | 'maint' | 'wishes' | 'house';
-export const DUO_GAMES: GameId[] = ['wheel', 'reflex', 'tris', 'memory'];
+export type GameId = 'capsules' | 'bubbles' | 'water' | 'piggy' | 'mood' | 'focus' | 'breathe' | 'sleep' | 'steps' | 'fruit' | 'balloon' | 'dice' | 'reflex' | 'tris' | 'memory' | 'wheel' | 'suitcase' | 'pantry' | 'maint' | 'wishes' | 'house' | 'run' | 'runduo' | 'scratch';
+export const DUO_GAMES: GameId[] = ['runduo', 'wheel', 'reflex', 'tris', 'memory'];
 /** Strumenti che si aprono come i giochi ma non compaiono nella griglia. */
 export const TOOLS: GameId[] = ['pantry', 'maint', 'wishes', 'house'];
 
 export const GAMES: { id: GameId; emoji: string; name: string; desc: string; logs: string; colors: [string, string] }[] = [
   { id: 'capsules', emoji: '🎰', name: 'Macchina delle capsule', desc: 'Gira la manovella e scopri i collezionabili', logs: 'Collezione', colors: ['#ff6fb1', '#7c5cff'] },
+  { id: 'scratch', emoji: '🎟️', name: 'Gratta e vinci', desc: 'Un biglietto al giorno: fai una cosa da fare e gratta', logs: 'Premi del giorno', colors: ['#ffd43b', '#e64980'] },
+  { id: 'run', emoji: '🏃', name: 'Pippo Run', desc: 'Salta vasi e gatti, raccogli semi', logs: 'Semi per Pippo', colors: ['#69db7c', '#1971c2'] },
   { id: 'bubbles', emoji: '🫧', name: 'Scoppia le bolle', desc: 'Spunta le cose di oggi', logs: 'Cose da fare', colors: ['#4dabf7', '#22d3ee'] },
   { id: 'dice', emoji: '🎲', name: 'Dado delle sfide', desc: 'Tira e accetta una piccola sfida', logs: 'Cose da fare', colors: ['#ff8787', '#c2255c'] },
   { id: 'steps', emoji: '👟', name: 'Contapassi', desc: 'Gira le rotelle del contachilometri', logs: 'Passi', colors: ['#ffa94d', '#e8590c'] },
@@ -48,6 +53,7 @@ export const GAMES: { id: GameId; emoji: string; name: string; desc: string; log
   { id: 'focus', emoji: '🌱', name: 'Piantina del focus', desc: 'Concentrati e falla crescere', logs: 'Focus', colors: ['#51cf66', '#2b8a3e'] },
   { id: 'breathe', emoji: '🌬️', name: 'Respira', desc: 'Un minuto di calma guidata', logs: 'Pausa', colors: ['#63e6be', '#1098ad'] },
   { id: 'sleep', emoji: '🌙', name: 'Luna del sonno', desc: 'Quanto hai dormito?', logs: 'Sonno', colors: ['#7048e8', '#1b1446'] },
+  { id: 'runduo', emoji: '🏃', name: 'Pippo Run in due', desc: 'Una corsa a testa: vince chi fa più punti', logs: 'Spese divise e lista', colors: ['#69db7c', '#5f3dc4'] },
   { id: 'wheel', emoji: '🎡', name: 'Chi tocca?', desc: 'La ruota sceglie chi paga o chi lava i piatti', logs: 'Spese divise e lista', colors: ['#ff6fb1', '#f59f00'] },
   { id: 'reflex', emoji: '⚡', name: 'Duello dei riflessi', desc: 'Telefono in mezzo: tocca appena diventa verde', logs: 'Spese divise e lista', colors: ['#40c057', '#0b7285'] },
   { id: 'tris', emoji: '❌', name: 'Tris', desc: 'Tre in fila, a turno sullo stesso telefono', logs: 'Spese divise e lista', colors: ['#748ffc', '#5f3dc4'] },
@@ -65,6 +71,8 @@ export default function Games({ nav }: { nav: Nav }) {
     water: `${s.days[t]?.water ?? 0} ml`,
     focus: s.days[t]?.focusMin ? `${s.days[t]!.focusMin} min` : '',
     suitcase: s.trips.filter((x) => x.from && x.from >= t).length ? `${s.trips.filter((x) => x.from && x.from >= t).length} in arrivo` : '',
+    scratch: s.core.scratch?.d === t && s.core.scratch.done ? 'Domani' : scratchUnlocked(s, t) ? 'Pronto! 🎉' : '🔒',
+    run: s.core.run?.best ? `Record ${s.core.run.best}` : '',
     steps: s.days[t]?.goals?.steps ? `${s.days[t]!.goals!.steps.toLocaleString('it-IT')}` : '',
   };
   return (
@@ -105,7 +113,7 @@ export default function Games({ nav }: { nav: Nav }) {
 
 export function GameScreen({ id, arg, onClose, nav }: { id: GameId; arg?: string; onClose: () => void; nav: Nav }) {
   const g = GAMES.find((x) => x.id === id)!;
-  const C = { water: Water, piggy: Piggy, mood: Mood, breathe: Breathe, focus: Focus, capsules: Capsules, sleep: Sleep, steps: Steps, fruit: Fruit, dice: Dice, suitcase: Suitcase, pantry: Pantry, maint: Maint, wishes: Wishes, house: House, bubbles: null, balloon: null, reflex: null, tris: null, memory: null, wheel: null }[id];
+  const C = { water: Water, piggy: Piggy, mood: Mood, breathe: Breathe, focus: Focus, capsules: Capsules, sleep: Sleep, steps: Steps, fruit: Fruit, dice: Dice, suitcase: Suitcase, pantry: Pantry, maint: Maint, wishes: Wishes, house: House, run: Run, scratch: Scratch, runduo: null, bubbles: null, balloon: null, reflex: null, tris: null, memory: null, wheel: null }[id];
   return (
     <div className="game-screen" role="dialog" aria-modal="true" aria-label={g.name}>
       <div className="row">
