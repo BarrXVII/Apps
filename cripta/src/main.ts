@@ -1,3 +1,6 @@
+import '@fontsource/pixelify-sans/400.css';
+import '@fontsource/pixelify-sans/600.css';
+import '@fontsource/pixelify-sans/700.css';
 import './styles.css';
 import { World, makeSlot, restBetweenFloors, type HeroSlot, type GameEvent } from './game/combat';
 import { generateFloor, themeForFloor } from './game/dungeon';

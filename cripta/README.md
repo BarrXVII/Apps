@@ -1,6 +1,6 @@
 # Cripta 🗝️
 
-Dungeon a piani in 3D (PWA, in italiano) con vista dall'alto leggermente inclinata. Scendi piano dopo piano con una squadra di 3 eroi, sconfiggi i mostri e i boss, raccogli monete e apri buste di carte per trovare nuovi eroi. Funziona offline e i progressi restano salvati sul telefono.
+Dungeon a piani in 3D in stile pixel art (PWA, in italiano) con vista dall'alto leggermente inclinata. Scendi piano dopo piano con una squadra di 3 eroi, sconfiggi i mostri e i boss, raccogli monete e apri buste di carte per trovare nuovi eroi. Funziona offline e i progressi restano salvati sul telefono.
 
 ```bash
 npm install
@@ -19,9 +19,10 @@ npm run build    # build di produzione in dist/
 
 ## Struttura
 - `src/game/`: il motore, senza grafica e testabile. Contiene `heroes.ts`, `enemies.ts`, `packs.ts`, `dungeon.ts` (generazione dei piani), `combat.ts` (il mondo di gioco) e `save.ts`.
-- `src/render/`: la scena three.js (modelli fatti di forme semplici, luci, effetti, ritratti delle carte).
+- `src/render/`: la scena three.js (modelli fatti di forme semplici, luci, effetti, ritratti delle carte). `pixel.ts` dà lo stile pixel art: texture a pixel generate dal codice, scena disegnata a bassa risoluzione e ingrandita a blocchi, contorni scuri e palette ridotta con retinatura.
+- Font: Pixelify Sans (licenza SIL OFL), da `@fontsource/pixelify-sans`.
 - `src/ui/`: menu, carte, apertura delle buste e HUD, in DOM semplice.
 - `src/audio.ts`: suoni sintetizzati con WebAudio, senza file.
 - Pubblicazione: `.github/workflows/pages.yml` la pubblica su GitHub Pages in `/cripta/`.
 
-![Base](screenshots/base.png) ![Busta](screenshots/busta.png) ![Eroe](screenshots/eroe.png) ![Boss](screenshots/boss.png)
+![Base](screenshots/base.png) ![Busta](screenshots/busta.png) ![Gioco](screenshots/gioco.png) ![Boss](screenshots/boss.png)

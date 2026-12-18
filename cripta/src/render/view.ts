@@ -5,6 +5,7 @@ import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/c
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { animateRig, buildEnemy, buildHero, buildSummon, type Rig } from './models';
+import { PixelPipeline, pixelTextures, texColor } from './pixel';
 
 interface UnitView {
   rig: Rig;
@@ -43,6 +44,7 @@ const TORCH_LIGHTS = 5;
 
 export class GameView {
   renderer: THREE.WebGLRenderer;
+  private pixel: PixelPipeline;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(48, 1, 0.1, 80);
   private overlay: HTMLElement;
@@ -89,10 +91,10 @@ export class GameView {
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.overlay = overlay;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.pixel = new PixelPipeline(this.renderer);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
 
@@ -136,7 +138,7 @@ export class GameView {
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setSize(w, h, false);
+    this.pixel.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -151,28 +153,31 @@ export class GameView {
     this.hubRigs = [];
     this.scene.background = new THREE.Color('#0e0c16');
     this.scene.fog = new THREE.Fog('#0e0c16', 10, 26);
+    const tex = pixelTextures();
     const floorMat = new THREE.MeshStandardMaterial({ color: '#2a2535', roughness: 0.9, flatShading: true });
     const floor = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.2, 40), floorMat);
     floor.position.y = -0.1;
     floor.receiveShadow = true;
     this.hub.add(floor);
-    const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.05, 0.95), new THREE.MeshStandardMaterial({ color: '#3a3448', roughness: 0.9, flatShading: true }), 400);
+    const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.05, 0.95), new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.9, flatShading: true }), 400);
     let n = 0;
     for (let x = -8; x <= 8; x++)
       for (let z = -8; z <= 8; z++) {
         if (x * x + z * z > 64) continue;
         this.dummy.position.set(x, 0.02, z);
+        this.dummy.rotation.set(0, ((x * 7 + z * 13) & 3) * (Math.PI / 2), 0);
         this.dummy.updateMatrix();
         tiles.setMatrixAt(n, this.dummy.matrix);
-        tiles.setColorAt(n, new THREE.Color().setHSL(0.72, 0.12, 0.2 + ((x + z) & 1) * 0.04 + Math.random() * 0.03));
+        tiles.setColorAt(n, new THREE.Color().setHSL(0.72, 0.14, 0.21 + ((x + z) & 1) * 0.04 + Math.random() * 0.03));
         n++;
       }
     tiles.count = n;
     tiles.receiveShadow = true;
     this.hub.add(tiles);
+    this.dummy.rotation.set(0, 0, 0);
     // pilastri e torce sullo sfondo
     for (const x of [-4.5, 4.5]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 4, 8), new THREE.MeshStandardMaterial({ color: '#4a4358', flatShading: true }));
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 4, 8), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor('#4a4358'), flatShading: true }));
       p.position.set(x, 2, -3.2);
       p.castShadow = true;
       this.hub.add(p);
@@ -183,7 +188,7 @@ export class GameView {
     }
     const slots = [-1.6, 0, 1.6];
     team.forEach((m, i) => {
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.3, 10), new THREE.MeshStandardMaterial({ color: '#544b66', flatShading: true }));
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.3, 10), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
       ped.position.set(slots[i], 0.15, i === 1 ? 0.3 : 0);
       ped.receiveShadow = ped.castShadow = true;
       this.hub.add(ped);
@@ -272,16 +277,17 @@ export class GameView {
         if (t === PILLAR) pillars++;
         if (t === WALL && isEdgeWall(x, y)) walls++;
       }
-    const floorMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.2, 0.98), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, flatShading: true }), floors);
-    const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1.3, 1), new THREE.MeshStandardMaterial({ color: th.wall, roughness: 0.95, flatShading: true }), walls);
-    const capMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 0.12, 1.02), new THREE.MeshStandardMaterial({ color: th.wallTop, roughness: 0.9, flatShading: true }), walls);
-    const pillarMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.42, 1.9, 8), new THREE.MeshStandardMaterial({ color: th.wallTop, roughness: 0.9, flatShading: true }), Math.max(1, pillars));
+    const tex = pixelTextures();
+    const floorMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.2, 1), new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.92, flatShading: true }), floors);
+    const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1.3, 1), new THREE.MeshStandardMaterial({ map: tex.brick, roughness: 0.95, flatShading: true }), walls);
+    const capMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 0.12, 1.02), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), walls);
+    const pillarMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.42, 1.9, 8), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), Math.max(1, pillars));
     floorMesh.receiveShadow = true;
     wallMesh.receiveShadow = wallMesh.castShadow = true;
     capMesh.receiveShadow = true;
     pillarMesh.castShadow = pillarMesh.receiveShadow = true;
-    const c1 = new THREE.Color(th.floor);
-    const c2 = new THREE.Color(th.floor2);
+    const c1 = texColor(th.floor);
+    const c2 = texColor(th.floor2);
     const col = new THREE.Color();
     let fi = 0;
     let wi = 0;
@@ -292,13 +298,14 @@ export class GameView {
       for (let x = 0; x < d.w; x++) {
         const t = tileAt(d, x, y);
         if (t === FLOOR || t === PILLAR) {
-          this.dummy.position.set(x + 0.5, -0.1 - rnd() * 0.03, y + 0.5);
-          this.dummy.rotation.set(0, 0, 0);
+          this.dummy.position.set(x + 0.5, -0.1, y + 0.5);
+          this.dummy.rotation.set(0, Math.floor(rnd() * 4) * (Math.PI / 2), 0);
           this.dummy.scale.set(1, 1, 1);
           this.dummy.updateMatrix();
           floorMesh.setMatrixAt(fi, this.dummy.matrix);
-          col.copy((x + y) & 1 ? c1 : c2).offsetHSL(0, 0, (rnd() - 0.5) * 0.04);
+          col.copy((x + y) & 1 ? c1 : c2).multiplyScalar(0.94 + rnd() * 0.12);
           floorMesh.setColorAt(fi++, col);
+          this.dummy.rotation.set(0, 0, 0);
         }
         if (t === PILLAR) {
           this.dummy.position.set(x + 0.5, 0.95, y + 0.5);
@@ -311,7 +318,7 @@ export class GameView {
           this.dummy.scale.set(1, hgt, 1);
           this.dummy.updateMatrix();
           wallMesh.setMatrixAt(wi, this.dummy.matrix);
-          col.set(th.wall).offsetHSL(0, 0, (rnd() - 0.5) * 0.05);
+          col.copy(texColor(th.wall, 1.5)).multiplyScalar(0.92 + rnd() * 0.16);
           wallMesh.setColorAt(wi, col);
           this.dummy.position.set(x + 0.5, 1.3 * hgt + 0.06, y + 0.5);
           this.dummy.scale.set(1, 1, 1);
@@ -476,7 +483,7 @@ export class GameView {
     if (this.mode === 'hub') this.frameHub(dt);
     else if (world) this.frameGame(dt, world);
     this.updateFx(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.pixel.render(this.scene, this.camera);
     this.updateFloaters(dt);
   }
 

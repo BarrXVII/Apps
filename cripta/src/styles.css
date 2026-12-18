@@ -15,7 +15,8 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --pixel: 'Pixelify Sans', system-ui, sans-serif;
+  font-family: var(--pixel);
   color: var(--text);
   -webkit-tap-highlight-color: transparent;
 }
@@ -66,7 +67,7 @@ button {
 h1,
 h2,
 h3 {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--pixel);
   letter-spacing: 0.02em;
   margin: 0;
 }
@@ -81,7 +82,7 @@ h3 {
   flex-direction: row;
   min-height: 48px;
   padding: 0.6em 1.1em;
-  border-radius: 14px;
+  border-radius: 3px;
   border: 1px solid var(--line);
   background: linear-gradient(180deg, #2e2741, #221c31);
   box-shadow: 0 3px 0 #0a0810, inset 0 1px 0 #ffffff14;
@@ -130,7 +131,7 @@ h3 {
   right: -8px;
   min-width: 24px;
   height: 24px;
-  border-radius: 12px;
+  border-radius: 3px;
   background: #ff3d5a;
   color: #fff;
   font-size: 0.8rem;
@@ -147,7 +148,7 @@ h3 {
 .icon-btn {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 3px;
   border: 1px solid var(--line);
   background: #1b1726cc;
   font-size: 1.4rem;
@@ -205,7 +206,7 @@ h3 {
 }
 .logo {
   flex: 1;
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
   font-weight: 700;
   font-size: 1.7rem;
   letter-spacing: 0.25em;
@@ -310,7 +311,7 @@ h3 {
   touch-action: pan-y;
   background: linear-gradient(180deg, var(--panel2), var(--panel));
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 3px;
   padding: 18px;
   box-shadow: 0 20px 60px #000;
   display: flex;
@@ -339,7 +340,7 @@ h3 {
 }
 .big-num {
   text-align: center;
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
   font-size: 2.4rem;
   margin: 0;
   color: var(--gold);
@@ -368,7 +369,7 @@ h3 {
   background: #000d;
   border: 1px solid var(--line);
   padding: 10px 16px;
-  border-radius: 12px;
+  border-radius: 3px;
   z-index: 40;
   animation: fade 0.2s;
   transition: opacity 0.4s;
@@ -389,7 +390,7 @@ h3 {
   width: 100%;
   aspect-ratio: 5 / 7.2;
   padding: 8px 6px 8px;
-  border-radius: 14px;
+  border-radius: 3px;
   border: 3px solid var(--rc);
   background: radial-gradient(120% 70% at 50% 30%, color-mix(in srgb, var(--rc) 38%, #1b1726), #120f1b 75%);
   box-shadow: 0 6px 16px #0008, 0 0 0 1px #000 inset, 0 0 18px color-mix(in srgb, var(--rc) 35%, transparent);
@@ -457,7 +458,7 @@ h3 {
   opacity: 0.7;
 }
 .card-name {
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
   font-weight: 700;
   font-size: 0.92rem;
   line-height: 1.15;
@@ -481,7 +482,7 @@ h3 {
   left: 6px;
   font-size: 0.58rem;
   padding: 2px 5px;
-  border-radius: 6px;
+  border-radius: 0px;
   background: #0008;
   color: #ddd;
 }
@@ -492,7 +493,7 @@ h3 {
   font-size: 0.62rem;
   font-weight: 800;
   padding: 3px 6px;
-  border-radius: 8px;
+  border-radius: 0px;
   background: #2b6cff;
   color: #fff;
   box-shadow: 0 2px 6px #0008;
@@ -510,7 +511,7 @@ h3 {
 }
 .card.small {
   border-width: 2px;
-  border-radius: 11px;
+  border-radius: 3px;
   padding: 5px 4px;
 }
 .card.small .card-name {
@@ -581,7 +582,7 @@ h3 {
   width: 40%;
   max-width: 170px;
   flex: none;
-  border-radius: 14px;
+  border-radius: 3px;
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rc) 40%, transparent), transparent 70%);
 }
 .detail-art img {
@@ -603,7 +604,7 @@ h3 {
   text-transform: uppercase;
   color: #120f1b;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: 0px;
 }
 .detail-id p {
   margin: 4px 0;
@@ -634,7 +635,7 @@ h3 {
 }
 .stat-bar {
   height: 8px;
-  border-radius: 4px;
+  border-radius: 0px;
   background: #0007;
   overflow: hidden;
 }
@@ -650,7 +651,7 @@ h3 {
 .ability {
   background: #0005;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 3px;
   padding: 8px 10px;
 }
 .ability b {
@@ -670,7 +671,7 @@ h3 {
   font-weight: 800;
   text-transform: uppercase;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: 0px;
 }
 .ab-kind.skill {
   background: #2b6cff;
@@ -693,7 +694,7 @@ h3 {
   flex-direction: column;
   align-items: center;
   padding: 6px;
-  border-radius: 12px;
+  border-radius: 3px;
   border: 2px solid var(--line);
   background: #0005;
   font-size: 0.75rem;
@@ -755,7 +756,7 @@ h3 {
   gap: 6px;
   background: #0005;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 3px;
   padding: 12px;
 }
 .pack-tile h3 {
@@ -791,7 +792,7 @@ h3 {
   gap: 4px;
   background: #0005;
   border: 1px solid #ffcf5a66;
-  border-radius: 16px;
+  border-radius: 3px;
   padding: 10px 14px;
   min-width: 130px;
   font-size: 0.85rem;
@@ -807,7 +808,7 @@ h3 {
   position: relative;
   width: 84px;
   aspect-ratio: 5 / 7.5;
-  border-radius: 8px;
+  border-radius: 0px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--pc) 80%, #fff) 0%, var(--pc) 40%, color-mix(in srgb, var(--pc) 60%, #000) 100%);
   box-shadow: 0 8px 18px #000a, inset 0 0 0 2px #ffffff33;
   display: grid;
@@ -849,7 +850,7 @@ h3 {
 .pack-label {
   position: absolute;
   bottom: 12%;
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
   font-weight: 700;
   font-size: 0.72rem;
   color: #fff;
@@ -1010,7 +1011,7 @@ h3 {
   position: relative;
   width: 100%;
   aspect-ratio: 5 / 7.2;
-  border-radius: 14px;
+  border-radius: 3px;
   border: 3px solid var(--rc);
   background: linear-gradient(135deg, #2a2140, #120f1b);
   box-shadow: 0 0 24px var(--rc), 0 6px 14px #000a;
@@ -1031,7 +1032,7 @@ h3 {
 .back-pattern {
   position: absolute;
   inset: 8px;
-  border-radius: 8px;
+  border-radius: 0px;
   border: 1px solid #ffffff22;
   background: repeating-linear-gradient(45deg, #ffffff08 0 5px, transparent 5px 10px);
 }
@@ -1107,7 +1108,7 @@ h3 {
   flex: 1;
 }
 .hud-floor b {
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
   font-size: 1.15rem;
 }
 .hud-floor span {
@@ -1133,7 +1134,7 @@ h3 {
   pointer-events: none;
 }
 .boss-name {
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
   font-weight: 700;
   text-shadow: 0 2px 4px #000;
   color: #ffd0d0;
@@ -1142,7 +1143,7 @@ h3 {
 .boss-track {
   height: 12px;
   margin-top: 4px;
-  border-radius: 6px;
+  border-radius: 0px;
   background: #000b;
   border: 1px solid #ff4d6d88;
   overflow: hidden;
@@ -1158,7 +1159,7 @@ h3 {
   top: calc(26% + var(--sat));
   left: 50%;
   transform: translate(-50%, -10px);
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
   font-size: 1.4rem;
   font-weight: 700;
   color: #fff;
@@ -1189,7 +1190,7 @@ h3 {
   width: min(440px, 88vw);
   background: #000c;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 3px;
   padding: 10px 14px;
   text-align: center;
   font-size: 0.9rem;
@@ -1279,7 +1280,7 @@ h3 {
   right: 4px;
   bottom: -9px;
   height: 7px;
-  border-radius: 4px;
+  border-radius: 0px;
   background: #000c;
   overflow: hidden;
 }
@@ -1406,7 +1407,7 @@ h3 {
   z-index: 15;
 }
 .floor-intro b {
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
   font-size: clamp(1.8rem, 7vw, 3rem);
   color: #fff3d0;
   text-align: center;
@@ -1453,7 +1454,7 @@ h3 {
 }
 .floater.info {
   font-size: 1rem;
-  font-family: Georgia, serif;
+  font-family: var(--pixel);
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -1488,4 +1489,44 @@ h3 {
   .hub-info {
     margin-top: 0;
   }
+}
+
+/* ───────────── stile pixel art ───────────── */
+img,
+canvas {
+  image-rendering: pixelated;
+}
+button,
+input,
+select {
+  font-family: var(--pixel);
+}
+body {
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+.btn {
+  border: 2px solid #0a0810;
+  box-shadow: 0 4px 0 #0a0810, inset 0 2px 0 #ffffff22, inset 0 -3px 0 #00000055;
+}
+.card {
+  border-width: 3px;
+  box-shadow: 0 5px 0 #000, inset 0 0 0 2px #00000088;
+}
+.card-art {
+  position: relative;
+}
+.card-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(3px 3px 0 #0008) drop-shadow(0 0 0 var(--glow, transparent));
+}
+.detail-art img {
+  image-rendering: pixelated;
+  filter: drop-shadow(4px 4px 0 #0008);
+}
+.floater {
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000;
 }

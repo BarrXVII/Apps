@@ -2,18 +2,20 @@
 import * as THREE from 'three';
 import { heroById, skinOf } from '../game/heroes';
 import { animateRig, buildHero } from './models';
+import { pixelateSprite } from './pixel';
 
 let renderer: THREE.WebGLRenderer | null = null;
 const cache = new Map<string, string>();
-const W = 256;
-const H = 300;
+// Piccoli apposta: la carta li ingrandisce a blocchi (pixel art).
+const W = 64;
+const H = 75;
 
 function setup() {
   if (renderer) return renderer;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -46,7 +48,7 @@ export function portrait(heroId: string, skinId = 'base'): string {
   cam.position.set(0.15, h * 0.72, d);
   cam.lookAt(0, h * 0.52, 0);
   r.render(scene, cam);
-  const url = r.domElement.toDataURL('image/png');
+  const url = pixelateSprite(r.domElement).toDataURL('image/png');
   cache.set(key, url);
   return url;
 }
