@@ -2,6 +2,7 @@ import { PippoBird } from '../components/Pippo';
 import { WardrobeSheet } from '../components/Wardrobe';
 import { hasWear, WEAR } from '../lib/wear';
 import { DECOR, hasDecor } from '../lib/house';
+import { petNeed, petNow } from '../lib/pet';
 import { TradesSheet } from '../components/Trades';
 import { partnerName } from '../lib/couple';
 import { useState } from 'react';
@@ -63,9 +64,9 @@ export default function Collection({ nav }: { nav: Nav }) {
       <button className="card row" style={{ textAlign: 'left' }} onClick={() => nav.game('house')}>
         <span style={{ fontSize: '2.2rem' }}>🏠</span>
         <span className="grow">
-          <b>Casetta di Pippo</b>
+          <b>Casetta di Pippo{s.core.pet && petNeed(petNow(s.core.pet)) ? ' · ha bisogno di te' : ''}</b>
           <br />
-          <span className="small muted">{DECOR.filter((d) => hasDecor(s, d)).length} arredi su {DECOR.length} · metti in mostra i tuoi pezzi preferiti</span>
+          <span className="small muted">{DECOR.filter((d) => hasDecor(s, d)).length} arredi su {DECOR.length} · accudiscilo e metti in mostra i tuoi pezzi</span>
         </span>
         <span className="btn sm">Entra</span>
       </button>

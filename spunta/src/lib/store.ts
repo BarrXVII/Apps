@@ -14,6 +14,7 @@ import { WEAR_BY_ID } from './wear';
 import { isFull, tripReward } from './trips';
 import { MAINT_CATS, nextDue } from './maint';
 import { DECOR_BY_ID } from './house';
+import { BOND_CAP, bondLevel, FOODS, giftReady, newPet, petNow } from './pet';
 import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type PantryItem, type Maint, type Jar, type Savings, type Wish, type Trade, type CollSummary, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
@@ -132,6 +133,13 @@ function giveCapsule(s: State, c: Capsule, reason: string) {
 
 function giveXp(s: State, xp: number, reason?: string) {
   s.core.xp = Math.max(0, s.core.xp + xp);
+  // Ogni 10 punti esperienza, un seme per Pippo (e se i punti si tolgono, tornano indietro anche i semi).
+  if (xp !== 0) {
+    const p = (s.core.pet ??= newPet());
+    const tot = p.xpFrac + xp;
+    p.seeds = Math.max(0, p.seeds + Math.floor(tot / 10));
+    p.xpFrac = ((tot % 10) + 10) % 10;
+  }
   if (xp > 0) emit({ type: 'xp', xp, reason });
 }
 
@@ -1181,4 +1189,82 @@ export function settleTrades(s: State) {
       if (t.status === 'declined') emit({ type: 'toast', text: 'Scambio rifiutato: i tuoi doppioni sono tornati nella collezione', emoji: '🔄' });
     }
   }
+}
+
+/* ---------- Pippo da accudire ---------- */
+/** Porta i bisogni ad adesso e azzera i contatori del giorno. */
+function pet(s: State) {
+  const p = (s.core.pet ??= newPet());
+  const now = Date.now();
+  Object.assign(p, petNow(p, now));
+  p.at = now;
+  if (p.today.d !== today()) p.today = { d: today(), feed: 0, play: 0, bath: 0, cuddle: 0 };
+  return p;
+}
+function addBond(s: State, kind: keyof typeof BOND_CAP, n: number) {
+  const p = s.core.pet!;
+  const k = kind as 'feed' | 'play' | 'bath' | 'cuddle';
+  const take = Math.max(0, Math.min(n, BOND_CAP[k] - p.today[k]));
+  if (!take) return;
+  const before = bondLevel(p.bond);
+  p.today[k] += take;
+  p.bond += take;
+  const after = bondLevel(p.bond);
+  for (let lv = before + 1; lv <= after; lv++) {
+    s.core.dust += 15;
+    giveCapsule(s, lv % 5 === 0 ? 'gold' : 'bronze', `Amicizia con Pippo: livello ${lv}`);
+  }
+}
+const clamp = (n: number) => Math.max(0, Math.min(100, n));
+
+export function feedPet(foodId: string): boolean {
+  return act((s) => {
+    const f = FOODS.find((x) => x.id === foodId);
+    const p = pet(s);
+    if (!f || p.seeds < f.cost || p.food >= 98) return false;
+    p.seeds -= f.cost;
+    p.food = clamp(p.food + f.food);
+    if (f.fun) p.fun = clamp(p.fun + f.fun);
+    p.fed = (p.fed ?? 0) + 1;
+    addBond(s, 'feed', 2);
+    return true;
+  });
+}
+/** Fine di una partita a palla: `caught` palline prese. */
+export function playPet(caught: number) {
+  act((s) => {
+    const p = pet(s);
+    p.fun = clamp(p.fun + caught * 7);
+    p.food = clamp(p.food - 3);
+    addBond(s, 'play', caught);
+  });
+}
+export function bathPet() {
+  act((s) => {
+    const p = pet(s);
+    p.clean = 100;
+    p.fun = clamp(p.fun + 5);
+    addBond(s, 'bath', 4);
+  });
+}
+export function cuddlePet() {
+  act((s) => {
+    const p = pet(s);
+    p.fun = clamp(p.fun + 2);
+    addBond(s, 'cuddle', 1);
+  });
+}
+/** Regalo del giorno quando Pippo sta bene. */
+export function claimPetGift(): { dust: number; capsule: boolean } | null {
+  return act((s) => {
+    const p = pet(s);
+    if (p.gift === today() || !giftReady(p)) return null;
+    p.gift = today();
+    const capsule = Math.random() < 0.35;
+    const dust = 10 + Math.floor(Math.random() * 16);
+    s.core.dust += dust;
+    p.seeds += 3;
+    if (capsule) giveCapsule(s, 'bronze', 'Regalo di Pippo');
+    return { dust, capsule };
+  });
 }

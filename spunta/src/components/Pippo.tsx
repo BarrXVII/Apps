@@ -1,4 +1,5 @@
 // Pippo, la calopsite di Spunta: sta appollaiato sulla barra in basso e ogni tanto parla.
+import { isAsleep, NEEDS, petMood, petNeed, petNow } from '../lib/pet';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getState, useStore } from '../lib/store';
 import { loadFeed } from '../lib/feed';
@@ -142,8 +143,17 @@ export default function Pippo({ nav }: { nav: Nav }) {
   }, [cfg.on, cfg.everyMin, speak, show]);
 
   useEffect(() => () => void (hideTimer.current && clearTimeout(hideTimer.current)), []);
+  // Ridisegna ogni minuto: i bisogni di Pippo calano col tempo.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const i = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(i);
+  }, []);
 
   if (!cfg.on) return null;
+  const pv = s.core.pet ? petNow(s.core.pet) : null;
+  const need = pv && !isAsleep() ? petNeed(pv) : null;
+  const petSad = pv ? petMood(pv) === 'sad' : false;
   const close = () => setMsg(null);
   const curiosity = msg && ['fact', 'trend', 'news', 'onthisday', 'hello'].includes(msg.kind);
 
@@ -171,7 +181,8 @@ export default function Pippo({ nav }: { nav: Nav }) {
         </div>
       )}
       <button className={`pippo ${talking ? 'talking' : ''}`} aria-label={msg ? 'Pippo: chiudi il fumetto' : 'Pippo: dimmi qualcosa'} onClick={() => (msg ? close() : speak())}>
-        <PippoBird mood={msg?.mood} talking={talking} wear={s.core.wear.on} />
+        <PippoBird mood={msg?.mood ?? (petSad ? 'worried' : undefined)} talking={talking} wear={s.core.wear.on} />
+        {need && !msg && <span className="pippo-need" aria-hidden>{NEEDS.find((x) => x.id === need)!.emoji}</span>}
       </button>
     </>
   );

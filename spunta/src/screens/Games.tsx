@@ -41,7 +41,7 @@ export const GAMES: { id: GameId; emoji: string; name: string; desc: string; log
   { id: 'piggy', emoji: '🐷', name: 'Salvadanaio', desc: 'Metti da parte i risparmi sulla tua carta, o segna spese ed entrate', logs: 'Risparmi e soldi', colors: ['#ffa8a8', '#f06595'] },
   { id: 'mood', emoji: '🎡', name: 'Ruota dell’umore', desc: 'Gira fino a come ti senti', logs: 'Umore', colors: ['#ffd43b', '#ff922b'] },
   { id: 'suitcase', emoji: '🧳', name: 'Prepara la valigia', desc: 'Riempila fino a chiuderla', logs: 'Viaggi', colors: ['#38d9a9', '#1c7ed6'] },
-  { id: 'house', emoji: '🏠', name: 'Casetta di Pippo', desc: 'Arreda la casa di Pippo', logs: 'Arredi e mensola', colors: ['#ffd8a8', '#f783ac'] },
+  { id: 'house', emoji: '🏠', name: 'Casetta di Pippo', desc: 'Accudisci Pippo e arreda la sua casa', logs: 'Pippo', colors: ['#ffd8a8', '#f783ac'] },
   { id: 'pantry', emoji: '🥫', name: 'Scadenze in cucina', desc: 'Fotografa e non buttare niente', logs: 'Cibi e bevande', colors: ['#ffd43b', '#f76707'] },
   { id: 'maint', emoji: '🔧', name: 'Scadenze e manutenzioni', desc: 'Bollo, revisione, documenti', logs: 'Scadenze', colors: ['#868e96', '#495057'] },
   { id: 'wishes', emoji: '🎁', name: 'Lista dei desideri', desc: 'Aspetta prima di comprare', logs: 'Soldi', colors: ['#f72585', '#ffd166'] },

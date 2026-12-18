@@ -1,4 +1,5 @@
 // Punti, livelli, capsule e collezionabili.
+import { bondLevel } from './pet';
 import { ITEMS, RARITIES, SETS, type Item } from './catalog';
 import type { Capsule, Core, Difficulty, Rarity, State } from './types';
 
@@ -163,6 +164,8 @@ export const TROPHIES: Trophy[] = [
   { id: 'food-10', emoji: '🥫', name: 'Zero sprechi', desc: 'Usa 10 cibi prima che scadano', reward: 'silver', progress: (s) => [s.core.food?.used ?? 0, 10] },
   { id: 'food-50', emoji: '🌍', name: 'Amico del pianeta', desc: 'Usa 50 cibi prima che scadano', reward: 'gold', progress: (s) => [s.core.food?.used ?? 0, 50] },
   { id: 'maint-5', emoji: '🔧', name: 'Tutto in regola', desc: 'Fai 5 manutenzioni o rinnovi', reward: 'silver', progress: (s) => [s.maint.reduce((n, m) => n + m.history.length, 0), 5] },
+  { id: 'pet-5', emoji: '🦜', name: 'Amici per la piuma', desc: 'Arriva al livello 5 di amicizia con Pippo', reward: 'silver', progress: (s) => [bondLevel(s.core.pet?.bond ?? 0), 5] },
+  { id: 'pet-10', emoji: '💞', name: 'Migliori amici', desc: 'Arriva al livello 10 di amicizia con Pippo', reward: 'gold', progress: (s) => [bondLevel(s.core.pet?.bond ?? 0), 10] },
   { id: 'trade-3', emoji: '🔄', name: 'Scambista', desc: 'Concludi 3 scambi di doppioni in coppia', reward: 'silver', progress: (s) => [s.core.tradesDone ?? 0, 3] },
   { id: 'level-10', emoji: '🚀', name: 'Livello 10', desc: 'Arriva al livello 10', reward: 'diamond', progress: (s) => [levelOf(s.core.xp).level, 10] },
 ];
