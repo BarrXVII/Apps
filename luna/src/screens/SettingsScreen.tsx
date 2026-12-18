@@ -10,6 +10,38 @@ import { DISCLAIMER } from '../lib/phases';
 import { askPermission, notificationsSupported } from '../lib/reminders';
 import { buildICS } from '../lib/ics';
 import type { CycleStats } from '../lib/cycle';
+import { dateDialog, openDialog } from '../components/Dialogs';
+import { formatShort, fromISO } from '../lib/dates';
+import { lmpFromDue, lmpFromUltrasound, dueFromLmp, pregnancyStatus } from '../lib/pregnancy';
+import { activatePregnancy, endPregnancy, undoPregnancy } from '../lib/pregnancyActions';
+
+function UltrasoundForm({ done }: { done: (v: { date: string; w: number; d: number } | null) => void }) {
+  const [date, setDate] = useState(today());
+  const [w, setW] = useState(12);
+  const [d, setD] = useState(0);
+  return (
+    <>
+      <h3 className="dialog-title display">Correggi con l'ecografia</h3>
+      <div className="dialog-body"><p className="small muted">Inserisci il giorno dell'ecografia e l'epoca indicata nel referto (es. 12+3 = 12 settimane e 3 giorni).</p></div>
+      <label className="field">
+        <span>Data dell'ecografia</span>
+        <input type="date" className="date-input" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+      </label>
+      <div className="set-row">
+        <span>Settimane</span>
+        <Stepper compact value={w} min={4} max={42} unit="sett." onChange={setW} />
+      </div>
+      <div className="set-row">
+        <span>Giorni</span>
+        <Stepper compact value={d} min={0} max={6} unit="gg" onChange={setD} />
+      </div>
+      <div className="dialog-actions">
+        <button className="btn" onClick={() => done(null)}>Annulla</button>
+        <button className="btn primary" disabled={!date} onClick={() => done({ date, w, d })}>Salva</button>
+      </div>
+    </>
+  );
+}
 
 function Toggle({ on, onChange, label, sub }: { on: boolean; onChange: (v: boolean) => void; label: string; sub?: string }) {
   return (
@@ -76,6 +108,61 @@ export default function SettingsScreen({ settings, stats, onChange }: { settings
         </div>
       </header>
 
+      {settings.pregnancy ? (
+        <div className="card preg-settings">
+          <h3>🤰 Gravidanza</h3>
+          <div className="set-row">
+            <span>Parto previsto</span>
+            <strong>{fromISO(settings.pregnancy.dueDate).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}</strong>
+          </div>
+          <div className="set-row">
+            <span>Oggi</span>
+            <strong>{(() => { const st = pregnancyStatus(settings.pregnancy); return `${st.weeks}+${st.days} settimane`; })()}</strong>
+          </div>
+          <p className="muted small">
+            {settings.pregnancy.dueSource === 'lmp'
+              ? `Calcolata dall'ultimo ciclo (${formatShort(settings.pregnancy.lmp)}). Se il medico o l'ecografia indicano un'altra data, usa quella: è più precisa.`
+              : settings.pregnancy.dueSource === 'doctor'
+                ? 'Data indicata dal medico.'
+                : "Calcolata dall'ecografia."}
+          </p>
+          <button
+            className="btn"
+            onClick={async () => {
+              const due = await dateDialog({ title: 'Data presunta del parto', body: <p className="small muted">La data che ti ha dato il ginecologo o l'ostetrica.</p>, label: 'Data presunta del parto', confirm: 'Salva', initial: settings.pregnancy!.dueDate });
+              if (due) await update({ pregnancy: { ...settings.pregnancy!, dueDate: due, lmp: lmpFromDue(due), dueSource: 'doctor' } });
+            }}
+          >
+            🩺 Usa la data del medico
+          </button>
+          <button
+            className="btn"
+            onClick={async () => {
+              const r = await openDialog<{ date: string; w: number; d: number } | null>((done) => <UltrasoundForm done={done} />, null);
+              if (r) {
+                const lmp = lmpFromUltrasound(r.date, r.w, r.d);
+                await update({ pregnancy: { ...settings.pregnancy!, lmp, dueDate: dueFromLmp(lmp), dueSource: 'ultrasound' } });
+              }
+            }}
+          >
+            🖥️ Usa l'ecografia
+          </button>
+
+          <h4 className="exit-title">Uscire dalla modalità gravidanza</h4>
+          <button className="btn" onClick={async () => (await undoPregnancy(settings, true)) && onChange()}>↩︎ Ho sbagliato, torna al ciclo</button>
+          <button className="btn" onClick={async () => (await endPregnancy(settings, 'birth')) && onChange()}>🎉 È nato il bambino</button>
+          <button className="btn soft" onClick={async () => (await endPregnancy(settings, 'loss')) && onChange()}>🤍 La gravidanza si è interrotta</button>
+          <p className="muted small">"Ho sbagliato" cancella i dati della gravidanza e torna esattamente a prima. Le altre due opzioni fanno ripartire il calendario del ciclo.</p>
+        </div>
+      ) : (
+        <div className="card">
+          <h3>🤰 Modalità gravidanza</h3>
+          <p className="muted small">Se sei incinta (o pensi di esserlo), Luna cambia colori e si concentra sulla gravidanza: settimane, diario, visite e strumenti. Puoi annullare in qualsiasi momento.</p>
+          <button className="btn" onClick={async () => (await activatePregnancy(settings, stats)) && onChange()}>Attiva la modalità gravidanza</button>
+        </div>
+      )}
+
+      {!settings.pregnancy && (<>
       <div className="card">
         <h3>Il tuo ciclo</h3>
         <p className="muted small">Valori di partenza: Luna li affina con i cicli che registri.</p>
@@ -128,6 +215,8 @@ export default function SettingsScreen({ settings, stats, onChange }: { settings
           Il file contiene solo {['le date previste dei prossimi 6 cicli', r.fertile && 'le finestre fertili', r.pill && 'la pillola giornaliera'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' e $1')}: nessun sintomo o nota. Riesportalo ogni tanto, perché le previsioni migliorano.
         </p>
       </div>
+
+      </>)}
 
       <div className="card">
         <h3 className="with-icon"><IconLock /> Privacy e dati</h3>

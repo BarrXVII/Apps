@@ -80,6 +80,8 @@ export interface CycleStats {
   lutealFromData: boolean;
   confidence: Confidence;
   irregular: boolean;
+  /** Dopo una gravidanza: nessun ciclo ancora registrato, niente previsioni. */
+  awaitingFirst: boolean;
 }
 
 export function cycleStats(logs: DayLog[], s: Settings): CycleStats {
@@ -87,7 +89,9 @@ export function cycleStats(logs: DayLog[], s: Settings): CycleStats {
   const lengths: number[] = [];
   for (let i = 1; i < starts.length; i++) {
     const len = diffDays(starts[i - 1], starts[i]);
-    if (len >= 15 && len <= 90) lengths.push(len);
+    // I "cicli" che contengono una gravidanza non sono cicli veri.
+    const spansPregnancy = (s.pregnancyHistory ?? []).some((h) => h.lmp < starts[i] && h.end >= starts[i - 1]);
+    if (len >= 15 && len <= 90 && !spansPregnancy) lengths.push(len);
   }
 
   const usedLengths = removeOutliers(lengths).slice(-8);
@@ -141,6 +145,7 @@ export function cycleStats(logs: DayLog[], s: Settings): CycleStats {
     lutealFromData: luteals.length > 0,
     confidence,
     irregular,
+    awaitingFirst: !!s.cycleResumeFrom && !starts.some((d) => d >= s.cycleResumeFrom!),
   };
 }
 
@@ -189,6 +194,8 @@ export interface CycleDayInfo {
 export function infoForDate(date: ISODate, st: CycleStats, now: ISODate = today()): CycleDayInfo | null {
   const actual = st.starts;
   if (!actual.length || date < actual[0]) return null;
+  // Dopo una gravidanza, nessuna previsione finché non arriva il primo ciclo.
+  if (st.awaitingFirst && date >= actual[actual.length - 1]) return null;
   const lastStart = actual[actual.length - 1];
   const lateNow = addDays(lastStart, st.avgLength) < now;
   // In ritardo: il ciclo atteso parte al più presto domani, oggi resta "in ritardo".

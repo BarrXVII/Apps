@@ -12,14 +12,30 @@ import StatsScreen from './screens/StatsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import DayLogSheet from './components/DayLogSheet';
 import { Blob, IconCalendar, IconProfile, IconStats, IconToday } from './components/Icons';
-import type { ISODate } from './lib/dates';
+import { today, type ISODate } from './lib/dates';
+import { saveSettings } from './lib/db';
+import { normalizePregnancy } from './lib/pregnancy';
+import { activatePregnancy, undoPregnancy } from './lib/pregnancyActions';
+import type { Pregnancy } from './lib/types';
+import PregnancyHome from './screens/PregnancyHome';
+import PregnancyVisits from './screens/PregnancyVisits';
+import PregnancyTools from './screens/PregnancyTools';
+import PregnancyLogSheet from './components/PregnancyLogSheet';
+import { IconChecklist, IconTimer } from './components/Icons';
 
-type Tab = 'home' | 'calendar' | 'stats' | 'settings';
+type Tab = 'home' | 'calendar' | 'stats' | 'settings' | 'visits' | 'tools';
 
 const TABS: { id: Tab; label: string; Icon: () => React.ReactElement }[] = [
   { id: 'home', label: 'Oggi', Icon: IconToday },
   { id: 'calendar', label: 'Calendario', Icon: IconCalendar },
   { id: 'stats', label: 'Analisi', Icon: IconStats },
+  { id: 'settings', label: 'Profilo', Icon: IconProfile },
+];
+
+const PREG_TABS: typeof TABS = [
+  { id: 'home', label: 'Oggi', Icon: IconToday },
+  { id: 'visits', label: 'Visite', Icon: IconChecklist },
+  { id: 'tools', label: 'Strumenti', Icon: IconTimer },
   { id: 'settings', label: 'Profilo', Icon: IconProfile },
 ];
 
@@ -54,13 +70,44 @@ export default function App({ initial = {} }: { initial?: UiState }) {
     });
   }, [reload]);
 
+  const pregnancy = useMemo(() => (settings?.pregnancy ? normalizePregnancy(settings.pregnancy) : null), [settings]);
+  const [pregLogOpen, setPregLogOpen] = useState(false);
+  const tabs = pregnancy ? PREG_TABS : TABS;
+
+  // Colori della modalità gravidanza su tutta la pagina (anche finestre e fogli).
+  useEffect(() => {
+    document.documentElement.dataset.mode = pregnancy ? 'pregnancy' : 'cycle';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pregnancy ? '#f3f1ff' : '#f7d6d9');
+  }, [pregnancy]);
+  // Cambiando modalità si torna a "Oggi".
+  const mode = pregnancy ? 'p' : 'c';
+  const [lastMode, setLastMode] = useState(mode);
+  if (settings && mode !== lastMode) {
+    setLastMode(mode);
+    setTab('home');
+    window.scrollTo(0, 0);
+  }
+
+  const savePregnancy = useCallback(
+    async (p: Pregnancy) => {
+      if (!settings) return;
+      const next = { ...settings, pregnancy: p };
+      setSettings(next); // subito a schermo, poi su disco
+      await saveSettings(next);
+    },
+    [settings]
+  );
+
   const stats = useMemo(() => (settings ? cycleStats(logs, settings) : null), [logs, settings]);
   const logMap = useMemo(() => new Map(logs.map((l) => [l.date, l])), [logs]);
   const insights = useMemo(() => (stats ? findInsights(logs, stats) : []), [logs, stats]);
 
   // Controlla i promemoria all'apertura, al ritorno sull'app e ogni minuto.
   useEffect(() => {
-    if (!settings?.onboarded || !stats) return;
+    if (!settings?.onboarded || !stats || settings.pregnancy) {
+      setBanners([]);
+      return;
+    }
     const check = async () => {
       const due = dueReminders(settings, stats, logMap);
       const inApp: DueReminder[] = [];
@@ -121,14 +168,40 @@ export default function App({ initial = {} }: { initial?: UiState }) {
             </div>
           ))}
           <main className="content" key={tab}>
-            {tab === 'home' && <Home stats={stats} logMap={logMap} insights={insights} onEdit={setEditing} />}
-            {tab === 'calendar' && <CalendarScreen stats={stats} logMap={logMap} onEdit={setEditing} />}
-            {tab === 'stats' && <StatsScreen stats={stats} logs={logs} insights={insights} />}
+            {pregnancy ? (
+              <>
+                {tab === 'home' && (
+                  <PregnancyHome
+                    pregnancy={pregnancy}
+                    onLog={() => setPregLogOpen(true)}
+                    onUndo={async () => (await undoPregnancy({ ...settings, pregnancy }, false)) && reload()}
+                    onDismissUndo={() => savePregnancy({ ...pregnancy, undoDismissed: true })}
+                    onOpenVisits={() => setTab('visits')}
+                  />
+                )}
+                {tab === 'visits' && <PregnancyVisits pregnancy={pregnancy} onChange={savePregnancy} />}
+                {tab === 'tools' && <PregnancyTools pregnancy={pregnancy} onChange={savePregnancy} />}
+              </>
+            ) : (
+              <>
+                {tab === 'home' && (
+                  <Home
+                    stats={stats}
+                    logMap={logMap}
+                    insights={insights}
+                    onEdit={setEditing}
+                    onPregnancy={async () => (await activatePregnancy(settings, stats)) && reload()}
+                  />
+                )}
+                {tab === 'calendar' && <CalendarScreen stats={stats} logMap={logMap} onEdit={setEditing} />}
+                {tab === 'stats' && <StatsScreen stats={stats} logs={logs} insights={insights} />}
+              </>
+            )}
             {tab === 'settings' && <SettingsScreen settings={settings} stats={stats} onChange={reload} />}
           </main>
 
           <nav className="tabbar">
-            {TABS.map(({ id, label, Icon }) => (
+            {tabs.map(({ id, label, Icon }) => (
               <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)} aria-label={label}>
                 <Icon />
                 <span>{label}</span>
@@ -136,7 +209,22 @@ export default function App({ initial = {} }: { initial?: UiState }) {
             ))}
           </nav>
 
-          {editing && (
+          {pregnancy && pregLogOpen && (
+            <PregnancyLogSheet
+              date={today()}
+              initial={pregnancy.diary[today()]}
+              onClose={() => setPregLogOpen(false)}
+              onSave={async (l) => {
+                setPregLogOpen(false);
+                const diary = { ...pregnancy.diary };
+                if (!l.symptoms.length && !l.moods.length && !l.note) delete diary[l.date];
+                else diary[l.date] = l;
+                await savePregnancy({ ...pregnancy, diary });
+              }}
+            />
+          )}
+
+          {!pregnancy && editing && (
             <DayLogSheet
               date={editing}
               initial={logMap.get(editing)}

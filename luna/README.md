@@ -25,3 +25,13 @@ npm run build    # build di produzione in dist/
 ## Screenshot
 
 ![Oggi](screenshots/home.png) ![Calendario](screenshots/calendario.png) ![Analisi](screenshots/analisi.png) ![Annota](screenshots/annota.png)
+
+## Modalità gravidanza
+
+Da "Oggi" (o dal Profilo) si attiva con "Sono incinta / possibile gravidanza". Luna passa ai colori lavanda e azzurro e mostra:
+
+- **Oggi**: settimana e trimestre, data presunta del parto con conto alla rovescia, grandezza del bambino settimana per settimana, cosa succede al bambino e alla mamma, diario con sintomi della gravidanza.
+- **Visite**: checklist di visite ed esami del percorso tipico in Italia, con data e note.
+- **Strumenti**: conta-movimenti, timer delle contrazioni (regola 5-1-1), grafico del peso, quando chiamare subito.
+
+Le settimane si contano dall'ultimo ciclo e si possono correggere con la data del medico o dell'ecografia. Subito dopo l'attivazione c'è "Annulla" (per 24 ore); dal Profilo si esce con "Ho sbagliato", "È nato il bambino" o "La gravidanza si è interrotta". I dati del ciclo non vengono mai toccati.

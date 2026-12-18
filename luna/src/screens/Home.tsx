@@ -22,8 +22,9 @@ export default function Home(props: {
   logMap: Map<ISODate, DayLog>;
   insights: Insight[];
   onEdit: (d: ISODate) => void;
+  onPregnancy: () => void;
 }) {
-  const { stats, logMap, insights, onEdit } = props;
+  const { stats, logMap, insights, onEdit, onPregnancy } = props;
   const t = today();
   const [selected, setSelected] = useState<ISODate>(t);
   const info = infoForDate(selected, stats);
@@ -88,7 +89,12 @@ export default function Home(props: {
         ovulationDay={info?.ovulationDay ?? stats.ovulationDay}
         day={info?.day ?? null}
       >
-        {!info ? (
+        {!info && stats.awaitingFirst ? (
+          <>
+            <span className="rc-small">Dopo la gravidanza</span>
+            <strong className="rc-mid">Segna il primo giorno del ciclo quando arriva</strong>
+          </>
+        ) : !info ? (
           <>
             <span className="rc-small">Nessun ciclo registrato</span>
             <strong className="rc-mid">Segna il primo giorno di flusso</strong>
@@ -190,6 +196,18 @@ export default function Home(props: {
 
       {todayInfo && selected === t && diffDays(todayInfo.cycleStart, t) >= 0 && (
         <p className="muted small center">Ciclo iniziato il {formatShort(todayInfo.cycleStart)}</p>
+      )}
+
+      {todayInfo?.late ? (
+        <button className="card preg-entry strong" onClick={onPregnancy}>
+          <span className="preg-entry-emoji">🤰</span>
+          <span>
+            <strong>Ritardo di {-todayInfo.daysToNext} {-todayInfo.daysToNext === 1 ? 'giorno' : 'giorni'}: potresti essere incinta?</strong>
+            <span className="block small muted">Un test di gravidanza è affidabile dal primo giorno di ritardo. Se è positivo, attiva la modalità gravidanza.</span>
+          </span>
+        </button>
+      ) : (
+        <button className="btn ghost preg-entry-btn" onClick={onPregnancy}>🤰 Sono incinta / possibile gravidanza</button>
       )}
 
       <p className="disclaimer">{DISCLAIMER}</p>

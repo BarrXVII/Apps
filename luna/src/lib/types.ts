@@ -19,6 +19,59 @@ export interface Settings {
   /** Inizio dell'ultimo ciclo indicato all'onboarding. */
   seedPeriodStart?: ISODate;
   reminders: Reminders;
+  /** Gravidanza in corso (modalità gravidanza attiva). */
+  pregnancy?: Pregnancy;
+  /** Gravidanze concluse: i cicli che le contengono non entrano nelle medie. */
+  pregnancyHistory?: PastPregnancy[];
+  /** Dopo una gravidanza, le previsioni ripartono dal primo ciclo successivo a questa data. */
+  cycleResumeFrom?: ISODate;
+}
+
+export interface PregnancyLog {
+  date: ISODate;
+  symptoms: string[];
+  moods: string[];
+  note?: string;
+}
+
+export interface ChecklistEntry {
+  done: boolean;
+  date?: ISODate;
+  note?: string;
+}
+
+export interface KickSession {
+  /** Inizio (ms). */
+  start: number;
+  /** Fine (ms), assente se in corso. */
+  end?: number;
+  count: number;
+}
+
+export interface Contraction {
+  start: number;
+  end?: number;
+}
+
+export interface Pregnancy {
+  /** Primo giorno dell'ultimo ciclo prima della gravidanza. */
+  lmp: ISODate;
+  dueDate: ISODate;
+  dueSource: 'lmp' | 'doctor' | 'ultrasound';
+  /** Quando è stata attivata la modalità (ms): serve per il pulsante Annulla. */
+  startedAt: number;
+  undoDismissed?: boolean;
+  diary: Record<ISODate, PregnancyLog>;
+  checklist: Record<string, ChecklistEntry>;
+  kicks: KickSession[];
+  contractions: Contraction[];
+  weights: { date: ISODate; kg: number }[];
+}
+
+export interface PastPregnancy {
+  lmp: ISODate;
+  end: ISODate;
+  outcome: 'birth' | 'loss';
 }
 
 export interface Reminders {
