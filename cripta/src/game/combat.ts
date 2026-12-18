@@ -1,0 +1,1850 @@
+// Il motore del combattimento in tempo reale. Stato puro: nessuna grafica, si può testare senza browser.
+import { Rng } from './rng';
+import { type DungeonData, FLOOR, bfs, tileAt } from './dungeon';
+import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
+import { effectiveStats, heroById, type HeroDef, type Stats } from './heroes';
+
+export type Team = 'eroi' | 'mostri';
+export type UnitKind = 'eroe' | 'mostro' | 'evocato';
+
+export interface Buff {
+  id: string;
+  t: number;
+  atk?: number;
+  rate?: number;
+  spd?: number;
+  def?: number;
+  dr?: number;
+  lifesteal?: number;
+  burnOnHit?: boolean;
+  explodeOnHit?: boolean;
+  giant?: boolean;
+  shield?: boolean;
+}
+
+export interface Unit {
+  id: number;
+  team: Team;
+  kind: UnitKind;
+  defId: string;
+  x: number;
+  z: number;
+  r: number;
+  face: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  atk: number;
+  def: number;
+  spd: number;
+  rate: number;
+  range: number;
+  crit: number;
+  ranged: boolean;
+  attackCd: number;
+  stun: number;
+  freeze: number;
+  slow: number;
+  slowAmt: number;
+  burn: number;
+  burnDps: number;
+  bleed: number;
+  bleedDps: number;
+  buffs: Buff[];
+  life: number;
+  dead: boolean;
+  // Intelligenza dei mostri
+  awake: boolean;
+  aiT: number;
+  aiT2: number;
+  state: 'idle' | 'carica-mira' | 'carica' | 'attacco' | 'salto';
+  stateT: number;
+  dirX: number;
+  dirZ: number;
+  small: boolean;
+  boss: boolean;
+  // Animazione
+  moving: boolean;
+  atkAnim: number;
+  castAnim: number;
+  hitFlash: number;
+  scale: number;
+  // Eroe
+  slot: number;
+  hitCount: number;
+  blockT: number;
+  dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number> };
+  channel: null | { kind: 'soffio' | 'lame'; t: number; tick: number };
+  /** per le evocazioni: moltiplicatore danni del padrone */
+  coins: number;
+}
+
+export interface Projectile {
+  id: number;
+  team: Team;
+  kind: 'freccia' | 'dardo' | 'tornado' | 'pugno' | 'gelo' | 'osso' | 'magia' | 'ragnatela' | 'fuoco' | 'stella';
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  r: number;
+  dmg: number;
+  life: number;
+  pierce: boolean;
+  hit: Set<number>;
+  push: number;
+  stun: number;
+  freeze: number;
+  slow: number;
+  src: number;
+  color: string;
+}
+
+export interface Zone {
+  id: number;
+  team: Team;
+  kind: 'pioggia' | 'giardino' | 'esplosione' | 'onda' | 'ragnatela' | 'lava' | 'avviso' | 'supernova' | 'stella' | 'salto';
+  x: number;
+  z: number;
+  r: number;
+  /** secondi prima che diventi attiva (cerchio di avviso) */
+  delay: number;
+  t: number;
+  tick: number;
+  tickT: number;
+  dmg: number;
+  heal: number;
+  slow: number;
+  stun: number;
+  once: boolean;
+  done: boolean;
+  src: number;
+  color: string;
+}
+
+export interface Pickup {
+  id: number;
+  kind: 'moneta' | 'cibo' | 'forziere';
+  x: number;
+  z: number;
+  value: number;
+  t: number;
+  open: boolean;
+}
+
+export type GameEvent =
+  | { k: 'danno'; x: number; z: number; amount: number; crit: boolean; team: Team; heal?: boolean }
+  | { k: 'testo'; x: number; z: number; text: string; color: string }
+  | { k: 'boom'; x: number; z: number; r: number; color: string }
+  | { k: 'fulmine'; pts: [number, number][]; color: string }
+  | { k: 'morte'; id: number; x: number; z: number; color: string; boss: boolean }
+  | { k: 'abilita'; slot: number; ult: boolean; name: string }
+  | { k: 'scambio'; slot: number }
+  | { k: 'caduto'; slot: number }
+  | { k: 'suono'; s: SoundId }
+  | { k: 'scuoti'; amount: number };
+
+export type SoundId =
+  | 'colpo'
+  | 'colpo-critico'
+  | 'freccia'
+  | 'magia'
+  | 'abilita'
+  | 'suprema'
+  | 'moneta'
+  | 'cibo'
+  | 'forziere'
+  | 'morte-mostro'
+  | 'ferito'
+  | 'boss'
+  | 'esplosione'
+  | 'scale'
+  | 'fulmine'
+  | 'gelo';
+
+export interface HeroSlot {
+  def: HeroDef;
+  skin: string;
+  level: number;
+  stats: Stats;
+  hp: number;
+  alive: boolean;
+  skillCd: number;
+  ult: number;
+  faithUsed: boolean;
+}
+
+export interface Input {
+  mx: number;
+  mz: number;
+  skill: boolean;
+  ult: boolean;
+  swap: number | null;
+}
+
+export const ULT_MAX = 100;
+const DEF_K = 60;
+const MAX_SUMMONS = 10;
+
+const ALLY_STATS: Record<string, { hp: number; atk: number; spd: number; r: number; ranged: boolean; range: number; rate: number }> = {
+  lupo: { hp: 0.4, atk: 0.6, spd: 5.2, r: 0.35, ranged: false, range: 1.1, rate: 1.4 },
+  'lupo-feroce': { hp: 0.5, atk: 0.85, spd: 5.4, r: 0.4, ranged: false, range: 1.2, rate: 1.5 },
+  scheletro: { hp: 0.35, atk: 0.5, spd: 3.6, r: 0.36, ranged: false, range: 1.2, rate: 1.1 },
+  torretta: { hp: 0.3, atk: 0.5, spd: 0, r: 0.4, ranged: true, range: 6.5, rate: 2 },
+};
+
+function dist(ax: number, az: number, bx: number, bz: number) {
+  return Math.hypot(ax - bx, az - bz);
+}
+
+export class World {
+  d: DungeonData;
+  rng: Rng;
+  floor: number;
+  units: Unit[] = [];
+  projectiles: Projectile[] = [];
+  zones: Zone[] = [];
+  pickups: Pickup[] = [];
+  events: GameEvent[] = [];
+  team: HeroSlot[];
+  active = 0;
+  hero!: Unit;
+  coins = 0;
+  kills = 0;
+  time = 0;
+  swapCd = 0;
+  state: 'gioco' | 'scale' | 'sconfitta' = 'gioco';
+  stairsOpen: boolean;
+  bossId = -1;
+  bossDefeated = false;
+  input: Input = { mx: 0, mz: 0, skill: false, ult: false, swap: null };
+  private nextId = 1;
+  private flow: Int32Array;
+  private flowT = 0;
+  private aim = { x: 0, z: 1 };
+
+  constructor(d: DungeonData, team: HeroSlot[], seed: number) {
+    this.d = d;
+    this.floor = d.floor;
+    this.rng = new Rng(seed);
+    this.team = team;
+    this.stairsOpen = !d.boss;
+    const first = team.findIndex((s) => s.alive);
+    this.active = Math.max(0, first);
+    this.hero = this.spawnHero(this.active, d.start.x + 0.5, d.start.y + 0.5);
+    this.flow = bfs(d, d.start.x, d.start.y);
+    const sc = floorScale(d.floor);
+    for (const s of d.spawns) {
+      const def = ENEMY_BY_ID[s.enemyId];
+      const u = this.spawnEnemy(def, s.x + 0.5, s.y + 0.5, sc);
+      if (def.boss) this.bossId = u.id;
+    }
+    for (const c of d.chests) {
+      this.pickups.push({ id: this.nextId++, kind: 'forziere', x: c.x + 0.5, z: c.y + 0.5, value: 15 + d.floor * 5, t: 0, open: false });
+    }
+  }
+
+  // ───────────────────────── creazione ─────────────────────────
+
+  private baseUnit(team: Team, kind: UnitKind, defId: string, x: number, z: number): Unit {
+    return {
+      id: this.nextId++,
+      team,
+      kind,
+      defId,
+      x,
+      z,
+      r: 0.38,
+      face: 0,
+      hp: 1,
+      maxHp: 1,
+      shield: 0,
+      atk: 1,
+      def: 0,
+      spd: 3,
+      rate: 1,
+      range: 1.2,
+      crit: 0.05,
+      ranged: false,
+      attackCd: 0.5,
+      stun: 0,
+      freeze: 0,
+      slow: 0,
+      slowAmt: 0,
+      burn: 0,
+      burnDps: 0,
+      bleed: 0,
+      bleedDps: 0,
+      buffs: [],
+      life: Infinity,
+      dead: false,
+      awake: false,
+      aiT: 0,
+      aiT2: 0,
+      state: 'idle',
+      stateT: 0,
+      dirX: 0,
+      dirZ: 0,
+      small: false,
+      boss: false,
+      moving: false,
+      atkAnim: 9,
+      castAnim: 9,
+      hitFlash: 0,
+      scale: 1,
+      slot: -1,
+      hitCount: 0,
+      blockT: 0,
+      dash: null,
+      channel: null,
+      coins: 0,
+    };
+  }
+
+  private spawnHero(slot: number, x: number, z: number): Unit {
+    const s = this.team[slot];
+    const u = this.baseUnit('eroi', 'eroe', s.def.id, x, z);
+    u.slot = slot;
+    u.maxHp = s.stats.hp;
+    u.hp = s.hp;
+    u.atk = s.stats.atk;
+    u.def = s.stats.def;
+    u.spd = s.stats.spd;
+    u.rate = s.stats.rate;
+    u.range = s.stats.range;
+    u.crit = s.stats.crit;
+    u.ranged = s.def.attack !== 'mischia';
+    u.r = s.def.build === 'golem' || s.def.build === 'robusto' ? 0.42 : s.def.build === 'piccolo' ? 0.33 : 0.38;
+    u.awake = true;
+    u.attackCd = 0.2;
+    if (this.hero) u.face = this.hero.face;
+    this.units.push(u);
+    return u;
+  }
+
+  spawnEnemy(def: EnemyDef, x: number, z: number, sc = floorScale(this.floor), small = false): Unit {
+    const u = this.baseUnit('mostri', 'mostro', def.id, x, z);
+    const k = small ? 0.4 : 1;
+    u.maxHp = u.hp = Math.round(def.hp * sc.hp * k);
+    u.atk = def.atk * sc.atk * (small ? 0.6 : 1);
+    u.def = def.def * Math.min(2.5, 1 + (this.floor - 1) * 0.05);
+    u.spd = def.spd * (small ? 1.2 : 1);
+    u.rate = def.rate;
+    u.range = def.range;
+    u.r = def.radius * (small ? 0.65 : 1);
+    u.ranged = def.ai === 'distanza' || def.ai === 'sciamano';
+    u.small = small;
+    u.boss = !!def.boss;
+    u.scale = small ? 0.62 : 1;
+    u.coins = Math.max(1, Math.round(def.coins * (1 + this.floor * 0.08) * k));
+    u.aiT = this.rng.range(0.5, 2.5);
+    u.aiT2 = this.rng.range(2, 4);
+    u.face = this.rng.range(0, Math.PI * 2);
+    if (u.boss) u.awake = false;
+    this.units.push(u);
+    return u;
+  }
+
+  private summon(kind: keyof typeof ALLY_STATS, x: number, z: number, life: number) {
+    const count = this.units.filter((u) => u.kind === 'evocato' && !u.dead).length;
+    if (count >= MAX_SUMMONS) {
+      const oldest = this.units.find((u) => u.kind === 'evocato' && !u.dead);
+      if (oldest) this.kill(oldest, null);
+    }
+    const st = ALLY_STATS[kind];
+    const h = this.hero;
+    const bonus = this.team[h.slot].def.passive.id === 'legame' ? 1.3 : 1;
+    const u = this.baseUnit('eroi', 'evocato', kind, x, z);
+    u.maxHp = u.hp = Math.round(h.maxHp * st.hp);
+    u.atk = h.atk * st.atk * bonus;
+    u.def = h.def * 0.6;
+    u.spd = st.spd;
+    u.r = st.r;
+    u.ranged = st.ranged;
+    u.range = st.range;
+    u.rate = st.rate;
+    u.life = life;
+    u.awake = true;
+    u.castAnim = 0;
+    const p = this.freeSpot(x, z, u.r);
+    u.x = p.x;
+    u.z = p.z;
+    this.units.push(u);
+    this.events.push({ k: 'boom', x: u.x, z: u.z, r: 0.8, color: kind === 'scheletro' ? '#b98cff' : '#9fe7ff' });
+    return u;
+  }
+
+  // ───────────────────────── geometria ─────────────────────────
+
+  solidAt(x: number, z: number): boolean {
+    return tileAt(this.d, Math.floor(x), Math.floor(z)) !== FLOOR;
+  }
+
+  private collides(x: number, z: number, r: number): boolean {
+    const x0 = Math.floor(x - r);
+    const x1 = Math.floor(x + r);
+    const z0 = Math.floor(z - r);
+    const z1 = Math.floor(z + r);
+    for (let tz = z0; tz <= z1; tz++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        if (tileAt(this.d, tx, tz) === FLOOR) continue;
+        const cx = Math.max(tx, Math.min(x, tx + 1));
+        const cz = Math.max(tz, Math.min(z, tz + 1));
+        if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) return true;
+      }
+    }
+    return false;
+  }
+
+  private freeSpot(x: number, z: number, r: number): { x: number; z: number } {
+    if (!this.collides(x, z, r)) return { x, z };
+    for (let ring = 1; ring <= 4; ring++) {
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * Math.PI * 2;
+        const nx = x + Math.cos(ang) * ring * 0.5;
+        const nz = z + Math.sin(ang) * ring * 0.5;
+        if (!this.collides(nx, nz, r)) return { x: nx, z: nz };
+      }
+    }
+    return { x: this.hero.x, z: this.hero.z };
+  }
+
+  /** Muove con scivolamento lungo i muri. */
+  private move(u: Unit, dx: number, dz: number): boolean {
+    let moved = false;
+    if (dx !== 0) {
+      if (!this.collides(u.x + dx, u.z, u.r)) (u.x += dx), (moved = true);
+      else if (Math.abs(dz) < Math.abs(dx) * 0.5) moved = this.nudge(u, 'z', Math.abs(dx)) || moved;
+    }
+    if (dz !== 0) {
+      if (!this.collides(u.x, u.z + dz, u.r)) (u.z += dz), (moved = true);
+      else if (Math.abs(dx) < Math.abs(dz) * 0.5) moved = this.nudge(u, 'x', Math.abs(dz)) || moved;
+    }
+    return moved;
+  }
+
+  /** Bloccato contro uno spigolo: scivola verso il centro della casella per infilarsi nel passaggio. */
+  private nudge(u: Unit, axis: 'x' | 'z', amount: number): boolean {
+    const c = Math.floor(u[axis]) + 0.5;
+    const off = c - u[axis];
+    if (Math.abs(off) < 0.01) return false;
+    const step = Math.sign(off) * Math.min(Math.abs(off), amount);
+    const nx = axis === 'x' ? u.x + step : u.x;
+    const nz = axis === 'z' ? u.z + step : u.z;
+    if (this.collides(nx, nz, u.r)) return false;
+    u.x = nx;
+    u.z = nz;
+    return true;
+  }
+
+  los(ax: number, az: number, bx: number, bz: number): boolean {
+    const d = dist(ax, az, bx, bz);
+    const steps = Math.ceil(d / 0.25);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (this.solidAt(ax + (bx - ax) * t, az + (bz - az) * t)) return false;
+    }
+    return true;
+  }
+
+  // ───────────────────────── statistiche ─────────────────────────
+
+  private buffSum(u: Unit, key: 'atk' | 'rate' | 'spd' | 'def' | 'dr' | 'lifesteal'): number {
+    let s = 0;
+    for (const b of u.buffs) s += b[key] ?? 0;
+    return s;
+  }
+  private hasBuff(u: Unit, pred: (b: Buff) => boolean | undefined): boolean {
+    return u.buffs.some((b) => pred(b));
+  }
+  private passive(u: Unit): string {
+    return u.kind === 'eroe' ? this.team[u.slot].def.passive.id : '';
+  }
+  atkOf(u: Unit) {
+    return u.atk * (1 + this.buffSum(u, 'atk'));
+  }
+  private speedOf(u: Unit) {
+    let s = u.spd * (1 + this.buffSum(u, 'spd'));
+    if (u.slow > 0) s *= 1 - u.slowAmt;
+    if (u.channel?.kind === 'lame') s *= 1.3;
+    return s;
+  }
+  private drOf(u: Unit) {
+    let dr = this.buffSum(u, 'dr');
+    const p = this.passive(u);
+    if (p === 'pelle-dura') dr += 0.1;
+    if (p === 'scaglie') dr += 0.15;
+    return Math.min(0.85, dr);
+  }
+
+  // ───────────────────────── danni e cure ─────────────────────────
+
+  damage(src: Unit | null, tgt: Unit, base: number, opts: { canCrit?: boolean; fromHit?: boolean; color?: string } = {}): number {
+    if (tgt.dead || base <= 0) return 0;
+    if (tgt.kind === 'eroe' && tgt.blockT <= 0 && this.passive(tgt) === 'riparo') {
+      tgt.blockT = 6;
+      this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Bloccato!', color: '#cfe3ff' });
+      return 0;
+    }
+    const def = tgt.def * (1 + this.buffSum(tgt, 'def'));
+    let dmg = (base * DEF_K) / (DEF_K + def);
+    dmg *= this.rng.range(0.9, 1.1);
+    let crit = false;
+    if (src && opts.canCrit !== false) {
+      let chance = src.crit;
+      if (this.passive(src) === 'furtivo' && tgt.hp >= tgt.maxHp) chance = 1;
+      if (this.rng.chance(chance)) {
+        crit = true;
+        dmg *= 1.75;
+      }
+    }
+    dmg *= 1 - this.drOf(tgt);
+    if (tgt.freeze > 0) dmg *= 1.15;
+    dmg = Math.max(1, Math.round(dmg));
+    if (tgt.shield > 0) {
+      const absorbed = Math.min(tgt.shield, dmg);
+      tgt.shield -= absorbed;
+      dmg -= absorbed;
+      if (dmg <= 0) {
+        this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Scudo', color: '#ffe28a' });
+        return 0;
+      }
+    }
+    tgt.hp -= dmg;
+    tgt.hitFlash = 0.15;
+    if (!tgt.awake && tgt.team === 'mostri') this.wake(tgt);
+    this.events.push({ k: 'danno', x: tgt.x, z: tgt.z, amount: dmg, crit, team: tgt.team });
+    if (crit) this.events.push({ k: 'suono', s: 'colpo-critico' });
+
+    if (src && src.team === 'eroi') {
+      const ls = this.buffSum(src, 'lifesteal') + (this.passive(src) === 'vampira' ? 0.1 : 0);
+      if (ls > 0 && src.kind === 'eroe') this.heal(src, dmg * ls, false);
+      if (src.kind === 'eroe') {
+        const slot = this.team[src.slot];
+        slot.ult = Math.min(ULT_MAX, slot.ult + (dmg / Math.max(1, src.atk)) * 6.5);
+      }
+    }
+    if (tgt.kind === 'eroe') {
+      const slot = this.team[tgt.slot];
+      slot.ult = Math.min(ULT_MAX, slot.ult + (dmg / tgt.maxHp) * 70);
+      this.events.push({ k: 'suono', s: 'ferito' });
+      this.events.push({ k: 'scuoti', amount: Math.min(0.35, 0.08 + (dmg / tgt.maxHp) * 2) });
+    }
+    if (tgt.hp <= 0) this.kill(tgt, src);
+    return dmg;
+  }
+
+  heal(u: Unit, amount: number, show = true) {
+    if (u.dead) return;
+    const before = u.hp;
+    u.hp = Math.min(u.maxHp, u.hp + amount);
+    const got = Math.round(u.hp - before);
+    if (show && got > 0) this.events.push({ k: 'danno', x: u.x, z: u.z, amount: got, crit: false, team: u.team, heal: true });
+  }
+
+  /** Cura tutta la squadra: l'eroe in campo e quelli in panchina (non i caduti). */
+  private healTeam(frac: number) {
+    this.team.forEach((s, i) => {
+      if (!s.alive) return;
+      if (i === this.active) this.heal(this.hero, this.hero.maxHp * frac);
+      else s.hp = Math.min(s.stats.hp, s.hp + s.stats.hp * frac);
+    });
+  }
+
+  private stun(u: Unit, t: number) {
+    if (u.boss) t *= 0.4;
+    if (this.passive(u) === 'massiccio') return;
+    u.stun = Math.max(u.stun, t);
+    if (u.state === 'carica' || u.state === 'carica-mira') u.state = 'idle';
+  }
+  private freezeU(u: Unit, t: number) {
+    if (u.boss) t *= 0.4;
+    u.freeze = Math.max(u.freeze, t);
+  }
+  private slowU(u: Unit, t: number, amt: number) {
+    u.slow = Math.max(u.slow, t);
+    u.slowAmt = Math.max(u.slow > 0 ? u.slowAmt : 0, amt);
+  }
+  private burnU(u: Unit, t: number, dps: number) {
+    if (this.passive(u) === 'scaglie') return;
+    u.burn = Math.max(u.burn, t);
+    u.burnDps = Math.max(u.burnDps, dps);
+  }
+  private push(src: { x: number; z: number }, u: Unit, amount: number) {
+    if (u.boss || this.passive(u) === 'massiccio') amount *= u.boss ? 0.2 : 0;
+    const dx = u.x - src.x;
+    const dz = u.z - src.z;
+    const l = Math.hypot(dx, dz) || 1;
+    for (let i = 0; i < 6; i++) this.move(u, ((dx / l) * amount) / 6, ((dz / l) * amount) / 6);
+  }
+
+  private wake(u: Unit) {
+    if (u.awake) return;
+    u.awake = true;
+    if (u.boss) {
+      this.events.push({ k: 'suono', s: 'boss' });
+      this.events.push({ k: 'scuoti', amount: 0.4 });
+    }
+    for (const o of this.units) {
+      if (o.team === 'mostri' && !o.awake && !o.boss && dist(o.x, o.z, u.x, u.z) < 5) o.awake = true;
+    }
+  }
+
+  kill(u: Unit, src: Unit | null) {
+    if (u.dead) return;
+    u.dead = true;
+    u.hp = 0;
+    const color = u.team === 'mostri' ? ENEMY_BY_ID[u.defId]?.color ?? '#fff' : '#9fe7ff';
+    this.events.push({ k: 'morte', id: u.id, x: u.x, z: u.z, color, boss: u.boss });
+
+    if (u.kind === 'eroe') {
+      const slot = this.team[u.slot];
+      if (slot.def.passive.id === 'fede' && !slot.faithUsed) {
+        slot.faithUsed = true;
+        u.dead = false;
+        u.hp = u.maxHp * 0.4;
+        this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Fede!', color: '#fff1a8' });
+        this.events.push({ k: 'boom', x: u.x, z: u.z, r: 2, color: '#fff1a8' });
+        return;
+      }
+      slot.alive = false;
+      slot.hp = 0;
+      this.events.push({ k: 'caduto', slot: u.slot });
+      const next = this.team.findIndex((s) => s.alive);
+      if (next >= 0) this.doSwap(next, true);
+      else this.state = 'sconfitta';
+      return;
+    }
+    if (u.team !== 'mostri') return;
+
+    this.kills += 1;
+    this.events.push({ k: 'suono', s: 'morte-mostro' });
+    const def = ENEMY_BY_ID[u.defId];
+    // Monete
+    let value = u.coins;
+    if (this.passive(this.hero) === 'furtivo') value = Math.round(value * 1.3);
+    const n = Math.min(value, u.boss ? 14 : 4);
+    for (let i = 0; i < n; i++) {
+      const ang = this.rng.range(0, Math.PI * 2);
+      const rr = this.rng.range(0.2, u.boss ? 2 : 0.8);
+      this.pickups.push({
+        id: this.nextId++,
+        kind: 'moneta',
+        x: u.x + Math.cos(ang) * rr,
+        z: u.z + Math.sin(ang) * rr,
+        value: Math.floor(value / n) + (i < value % n ? 1 : 0),
+        t: 0,
+        open: false,
+      });
+    }
+    const foodChance = (this.passive(this.hero) === 'spuntino' ? 0.18 : 0.08) * (u.small ? 0.5 : 1);
+    if (this.rng.chance(foodChance)) {
+      this.pickups.push({ id: this.nextId++, kind: 'cibo', x: u.x, z: u.z, value: 0.14, t: 0, open: false });
+    }
+    // Passive ed effetti dell'eroe
+    if (this.passive(this.hero) === 'anima') this.heal(this.hero, this.hero.maxHp * 0.03);
+    if (this.hasBuff(this.hero, (b) => b.id === 'esercito') && !u.boss) this.summon('scheletro', u.x, u.z, 12);
+    // Melma che si divide
+    if (def.ai === 'melma' && !u.small) {
+      for (let i = 0; i < 2; i++) {
+        const m = this.spawnEnemy(def, u.x + (i ? 0.3 : -0.3), u.z, floorScale(this.floor), true);
+        m.awake = true;
+        m.coins = 1;
+      }
+    }
+    if (u.boss) {
+      this.bossDefeated = true;
+      this.stairsOpen = true;
+      this.events.push({ k: 'scuoti', amount: 0.6 });
+      this.events.push({ k: 'boom', x: u.x, z: u.z, r: 4, color: def.accent });
+      for (const o of this.units) if (o.team === 'mostri' && !o.dead) this.kill(o, null);
+      // Il boss restituisce la squadra: tutti in piedi.
+      this.team.forEach((s) => {
+        if (!s.alive) {
+          s.alive = true;
+          s.hp = s.stats.hp * 0.5;
+        }
+      });
+    }
+    void src;
+  }
+
+  // ───────────────────────── scambio eroe ─────────────────────────
+
+  doSwap(slot: number, forced = false): boolean {
+    if (slot === this.active || slot < 0 || slot >= this.team.length) return false;
+    if (!this.team[slot].alive) return false;
+    if (!forced && this.swapCd > 0) return false;
+    const old = this.hero;
+    const oldSlot = this.team[this.active];
+    if (!old.dead) oldSlot.hp = old.hp;
+    old.dead = true;
+    this.units = this.units.filter((u) => u !== old);
+    this.active = slot;
+    const u = this.spawnHero(slot, old.x, old.z);
+    u.face = old.face;
+    u.castAnim = 0;
+    this.hero = u;
+    this.swapCd = forced ? 0.5 : 1.2;
+    this.events.push({ k: 'scambio', slot });
+    this.events.push({ k: 'boom', x: u.x, z: u.z, r: 1.2, color: '#ffffff' });
+    return true;
+  }
+
+  // ───────────────────────── mira ─────────────────────────
+
+  private nearestFoe(x: number, z: number, maxD: number, team: Team, needLos = true): Unit | null {
+    let best: Unit | null = null;
+    let bd = maxD;
+    for (const u of this.units) {
+      if (u.dead || u.team === team) continue;
+      const d = dist(x, z, u.x, u.z) - u.r;
+      if (d < bd && (!needLos || this.los(x, z, u.x, u.z))) {
+        bd = d;
+        best = u;
+      }
+    }
+    return best;
+  }
+
+  private foesInRadius(x: number, z: number, r: number, team: Team): Unit[] {
+    return this.units.filter((u) => !u.dead && u.team !== team && dist(x, z, u.x, u.z) <= r + u.r);
+  }
+
+  /** Direzione di mira: nemico più vicino, altrimenti dove si cammina, altrimenti davanti. */
+  private aimDir(maxD = 9): { x: number; z: number; target: Unit | null } {
+    const h = this.hero;
+    const t = this.nearestFoe(h.x, h.z, maxD, 'eroi');
+    if (t) {
+      const dx = t.x - h.x;
+      const dz = t.z - h.z;
+      const l = Math.hypot(dx, dz) || 1;
+      return { x: dx / l, z: dz / l, target: t };
+    }
+    return { x: this.aim.x, z: this.aim.z, target: null };
+  }
+
+  // ───────────────────────── abilità ─────────────────────────
+
+  private cooldownMul(slot: HeroSlot) {
+    return slot.def.passive.id === 'ingegno' ? 0.75 : 1;
+  }
+
+  canUseSkill(): boolean {
+    const slot = this.team[this.active];
+    return slot.skillCd <= 0 && this.hero.stun <= 0 && this.hero.freeze <= 0 && !this.hero.dash;
+  }
+  canUseUlt(): boolean {
+    const slot = this.team[this.active];
+    return slot.ult >= ULT_MAX && this.hero.stun <= 0 && this.hero.freeze <= 0;
+  }
+
+  useSkill(): boolean {
+    if (!this.canUseSkill()) return false;
+    const slot = this.team[this.active];
+    const h = this.hero;
+    const atk = this.atkOf(h);
+    const aim = this.aimDir();
+    h.face = Math.atan2(aim.x, aim.z);
+    let ok = true;
+    switch (slot.def.skill.id) {
+      case 'incudine': {
+        for (const f of this.foesInRadius(h.x, h.z, 2.6, 'eroi')) {
+          this.damage(h, f, atk * 1.6);
+          this.stun(f, 1.2);
+        }
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2.6, color: '#ffb35c' });
+        this.events.push({ k: 'scuoti', amount: 0.3 });
+        break;
+      }
+      case 'raffica': {
+        for (let i = -2; i <= 2; i++) {
+          const a = Math.atan2(aim.x, aim.z) + i * 0.16;
+          this.shoot(h, 'freccia', Math.sin(a), Math.cos(a), 15, atk * 0.95, { r: 0.18, life: 0.6 });
+        }
+        break;
+      }
+      case 'carica':
+        h.dash = { vx: aim.x * 13, vz: aim.z * 13, t: 0.32, dmg: atk * 1.3, push: 2.4, bleed: false, hit: new Set() };
+        break;
+      case 'pozione':
+        this.healTeam(0.22);
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.8, color: '#7dff9a' });
+        break;
+      case 'ombra': {
+        const t = aim.target;
+        if (!t || dist(h.x, h.z, t.x, t.z) > 9) {
+          ok = false;
+          break;
+        }
+        const behind = this.freeSpot(t.x + aim.x * (t.r + h.r + 0.15), t.z + aim.z * (t.r + h.r + 0.15), h.r);
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 0.9, color: '#6c63ff' });
+        h.x = behind.x;
+        h.z = behind.z;
+        h.face = Math.atan2(t.x - h.x, t.z - h.z);
+        this.damage(h, t, atk * 2.2);
+        break;
+      }
+      case 'tornado':
+        this.shoot(h, 'tornado', aim.x, aim.z, 7, atk * 1.3, { r: 0.6, life: 1.5, pierce: true, push: 2.5 });
+        break;
+      case 'razzo':
+        this.shoot(h, 'pugno', aim.x, aim.z, 14, atk * 2.3, { r: 0.35, life: 0.7, stun: 1.5 });
+        break;
+      case 'lupo':
+        this.summon('lupo', h.x + aim.x, h.z + aim.z, 12);
+        break;
+      case 'torretta':
+        this.summon('torretta', h.x + aim.x, h.z + aim.z, 10);
+        break;
+      case 'benedizione':
+        h.shield = h.maxHp * 0.35;
+        h.buffs.push({ id: 'benedizione', t: 6, shield: true });
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.4, color: '#ffe28a' });
+        break;
+      case 'squarcio':
+        h.dash = { vx: aim.x * 16, vz: aim.z * 16, t: 0.28, dmg: atk * 1.5, push: 0, bleed: true, hit: new Set() };
+        break;
+      case 'lancia-gelo':
+        this.shoot(h, 'gelo', aim.x, aim.z, 13, atk * 1.6, { r: 0.3, life: 0.8, pierce: true, freeze: 1.5 });
+        this.events.push({ k: 'suono', s: 'gelo' });
+        break;
+      case 'lampo': {
+        let from = { x: h.x, z: h.z };
+        const pts: [number, number][] = [[h.x, h.z]];
+        const hit = new Set<number>();
+        for (let i = 0; i < 3; i++) {
+          const t = this.units
+            .filter((u) => !u.dead && u.team === 'mostri' && !hit.has(u.id) && dist(from.x, from.z, u.x, u.z) < 6.5 && this.los(from.x, from.z, u.x, u.z))
+            .sort((a, b) => dist(from.x, from.z, a.x, a.z) - dist(from.x, from.z, b.x, b.z))[0];
+          if (!t) break;
+          hit.add(t.id);
+          this.damage(h, t, atk * 1.5);
+          pts.push([t.x, t.z]);
+          from = { x: t.x, z: t.z };
+        }
+        if (pts.length === 1) {
+          ok = false;
+          break;
+        }
+        const last = this.freeSpot(from.x - aim.x * 0.8, from.z - aim.z * 0.8, h.r);
+        h.x = last.x;
+        h.z = last.z;
+        this.events.push({ k: 'fulmine', pts, color: '#ffe066' });
+        this.events.push({ k: 'suono', s: 'fulmine' });
+        break;
+      }
+      case 'padella': {
+        this.cone(h, aim, 3.4, Math.PI / 2.4, (f) => {
+          this.damage(h, f, atk * 1.35);
+          this.burnU(f, 3, atk * 0.25);
+        });
+        this.events.push({ k: 'boom', x: h.x + aim.x * 1.6, z: h.z + aim.z * 1.6, r: 1.7, color: '#ff7b00' });
+        break;
+      }
+      case 'risveglio':
+        this.summon('scheletro', h.x + aim.x + aim.z, h.z + aim.z - aim.x, 14);
+        this.summon('scheletro', h.x + aim.x - aim.z, h.z + aim.z + aim.x, 14);
+        break;
+      case 'stella': {
+        const t = aim.target;
+        const x = t ? t.x : h.x + aim.x * 4;
+        const z = t ? t.z : h.z + aim.z * 4;
+        this.addZone({ kind: 'stella', x, z, r: 2.4, delay: 0.6, t: 0.05, dmg: atk * 2.7, once: true, color: '#c8b6ff' });
+        break;
+      }
+      case 'soffio':
+        h.channel = { kind: 'soffio', t: 1.5, tick: 0 };
+        break;
+      default:
+        ok = false;
+    }
+    if (!ok) return false;
+    slot.skillCd = slot.def.skill.cost * this.cooldownMul(slot);
+    h.castAnim = 0;
+    this.events.push({ k: 'abilita', slot: this.active, ult: false, name: slot.def.skill.name });
+    this.events.push({ k: 'suono', s: 'abilita' });
+    return true;
+  }
+
+  useUlt(): boolean {
+    if (!this.canUseUlt()) return false;
+    const slot = this.team[this.active];
+    const h = this.hero;
+    const atk = this.atkOf(h);
+    const aim = this.aimDir(10);
+    h.face = Math.atan2(aim.x, aim.z);
+    switch (slot.def.ultimate.id) {
+      case 'forgia':
+        h.buffs.push({ id: 'forgia', t: 6, def: 0.6, burnOnHit: true });
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2, color: '#ff6a00' });
+        break;
+      case 'pioggia': {
+        const t = aim.target;
+        this.addZone({ kind: 'pioggia', x: t ? t.x : h.x, z: t ? t.z : h.z, r: 3.3, delay: 0, t: 3, tick: 0.25, dmg: atk * 0.5, color: '#d9f99d' });
+        break;
+      }
+      case 'muro':
+        h.buffs.push({ id: 'muro', t: 5, dr: 0.7 });
+        for (const f of this.foesInRadius(h.x, h.z, 8, 'eroi')) {
+          this.wake(f);
+          f.awake = true;
+          if (!f.boss) {
+            const dx = h.x - f.x;
+            const dz = h.z - f.z;
+            const l = Math.hypot(dx, dz) || 1;
+            for (let i = 0; i < 8; i++) this.move(f, (dx / l) * 0.3, (dz / l) * 0.3);
+          }
+        }
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 8, color: '#9fc7ff' });
+        break;
+      case 'giardino':
+        this.addZone({ kind: 'giardino', x: h.x, z: h.z, r: 3.6, delay: 0, t: 6, tick: 0.5, heal: 0.045, slow: 0.5, color: '#7dff9a' });
+        break;
+      case 'lame':
+        h.channel = { kind: 'lame', t: 3, tick: 0 };
+        break;
+      case 'tempesta': {
+        let from = { x: h.x, z: h.z };
+        const pts: [number, number][] = [[h.x, h.z]];
+        const hit = new Set<number>();
+        for (let i = 0; i < 8; i++) {
+          const t = this.units
+            .filter((u) => !u.dead && u.team === 'mostri' && !hit.has(u.id) && dist(from.x, from.z, u.x, u.z) < 7)
+            .sort((a, b) => dist(from.x, from.z, a.x, a.z) - dist(from.x, from.z, b.x, b.z))[0];
+          if (!t) break;
+          hit.add(t.id);
+          this.damage(h, t, atk * 1.7);
+          pts.push([t.x, t.z]);
+          from = t;
+        }
+        this.events.push({ k: 'fulmine', pts, color: '#9ad1ff' });
+        this.events.push({ k: 'suono', s: 'fulmine' });
+        break;
+      }
+      case 'terremoto':
+        [0, 0.45, 0.9].forEach((delay, i) =>
+          this.addZone({ kind: 'onda', x: h.x, z: h.z, r: 2.6 + i * 1.2, delay, t: 0.05, dmg: atk * 1.4, stun: 0.6, once: true, color: '#c2a878' }),
+        );
+        break;
+      case 'branco':
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          this.summon('lupo-feroce', h.x + Math.cos(a), h.z + Math.sin(a), 12);
+        }
+        break;
+      case 'bomba': {
+        const t = aim.target;
+        const x = t ? t.x : h.x + aim.x * 3;
+        const z = t ? t.z : h.z + aim.z * 3;
+        this.addZone({ kind: 'esplosione', x, z, r: 3.8, delay: 1, t: 0.05, dmg: atk * 4.2, once: true, color: '#ffb703' });
+        break;
+      }
+      case 'luce':
+        for (const f of this.foesInRadius(h.x, h.z, 4.2, 'eroi')) this.damage(h, f, atk * 2.1);
+        this.healTeam(0.3);
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 4.2, color: '#fff1a8' });
+        break;
+      case 'sete':
+        h.buffs.push({ id: 'sete', t: 6, lifesteal: 0.5, rate: 0.5 });
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.6, color: '#ff3355' });
+        break;
+      case 'inverno':
+        for (const f of this.foesInRadius(h.x, h.z, 7, 'eroi')) {
+          this.damage(h, f, atk * 1.1);
+          this.freezeU(f, 3);
+        }
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 7, color: '#bde0fe' });
+        this.events.push({ k: 'suono', s: 'gelo' });
+        break;
+      case 'mille-fulmini': {
+        for (const f of this.foesInRadius(h.x, h.z, 9, 'eroi')) {
+          this.damage(h, f, atk * 2.3);
+          this.events.push({ k: 'fulmine', pts: [[f.x, f.z - 0.01], [f.x + this.rng.range(-0.3, 0.3), f.z - 6]], color: '#ffe066' });
+        }
+        this.events.push({ k: 'suono', s: 'fulmine' });
+        this.events.push({ k: 'scuoti', amount: 0.4 });
+        break;
+      }
+      case 'banchetto':
+        this.healTeam(0.5);
+        h.buffs.push({ id: 'banchetto', t: 8, atk: 0.3 });
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2.5, color: '#ffd166' });
+        break;
+      case 'esercito':
+        h.buffs.push({ id: 'esercito', t: 10 });
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2;
+          this.summon('scheletro', h.x + Math.cos(a) * 1.2, h.z + Math.sin(a) * 1.2, 14);
+        }
+        break;
+      case 'supernova':
+        for (const f of this.foesInRadius(h.x, h.z, 10, 'eroi')) this.freezeU(f, 3);
+        this.addZone({ kind: 'supernova', x: h.x, z: h.z, r: 10, delay: 3, t: 0.05, dmg: atk * 3.6, once: true, color: '#f72585' });
+        break;
+      case 'forma-drago': {
+        const extra = h.maxHp * 0.5;
+        h.maxHp += extra;
+        h.hp += extra;
+        h.buffs.push({ id: 'forma-drago', t: 8, atk: 0.6, explodeOnHit: true, giant: true });
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 3, color: '#ff7b00' });
+        this.events.push({ k: 'scuoti', amount: 0.5 });
+        break;
+      }
+    }
+    slot.ult = 0;
+    h.castAnim = 0;
+    this.events.push({ k: 'abilita', slot: this.active, ult: true, name: slot.def.ultimate.name });
+    this.events.push({ k: 'suono', s: 'suprema' });
+    return true;
+  }
+
+  private cone(h: Unit, aim: { x: number; z: number }, range: number, half: number, fn: (u: Unit) => void) {
+    const a0 = Math.atan2(aim.x, aim.z);
+    for (const f of this.foesInRadius(h.x, h.z, range, h.team)) {
+      let da = Math.atan2(f.x - h.x, f.z - h.z) - a0;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) <= half || dist(h.x, h.z, f.x, f.z) < f.r + h.r + 0.3) fn(f);
+    }
+  }
+
+  private shoot(
+    src: Unit,
+    kind: Projectile['kind'],
+    dx: number,
+    dz: number,
+    speed: number,
+    dmg: number,
+    o: { r?: number; life?: number; pierce?: boolean; push?: number; stun?: number; freeze?: number; slow?: number; color?: string } = {},
+  ) {
+    const l = Math.hypot(dx, dz) || 1;
+    this.projectiles.push({
+      id: this.nextId++,
+      team: src.team,
+      kind,
+      x: src.x + (dx / l) * (src.r + 0.1),
+      z: src.z + (dz / l) * (src.r + 0.1),
+      vx: (dx / l) * speed,
+      vz: (dz / l) * speed,
+      r: o.r ?? 0.2,
+      dmg,
+      life: o.life ?? 1,
+      pierce: o.pierce ?? false,
+      hit: new Set(),
+      push: o.push ?? 0,
+      stun: o.stun ?? 0,
+      freeze: o.freeze ?? 0,
+      slow: o.slow ?? 0,
+      src: src.id,
+      color: o.color ?? '#ffffff',
+    });
+  }
+
+  private addZone(z: Partial<Zone> & Pick<Zone, 'kind' | 'x' | 'z' | 'r'>, team: Team = 'eroi') {
+    this.zones.push({
+      id: this.nextId++,
+      team,
+      delay: 0,
+      t: 1,
+      tick: 0.5,
+      tickT: 0,
+      dmg: 0,
+      heal: 0,
+      slow: 0,
+      stun: 0,
+      once: false,
+      done: false,
+      src: this.hero.id,
+      color: '#ffffff',
+      ...z,
+    });
+  }
+
+  // ───────────────────────── attacco base ─────────────────────────
+
+  private basicAttack(u: Unit, t: Unit) {
+    u.face = Math.atan2(t.x - u.x, t.z - u.z);
+    u.atkAnim = 0;
+    const atk = this.atkOf(u);
+    if (u.kind === 'eroe') {
+      const def = this.team[u.slot].def;
+      const p = def.passive.id;
+      if (def.attack === 'mischia') {
+        this.meleeHit(u, t, atk);
+      } else {
+        const dx = t.x - u.x;
+        const dz = t.z - u.z;
+        const kind = def.attack === 'freccia' ? 'freccia' : 'dardo';
+        this.shoot(u, kind, dx, dz, kind === 'freccia' ? 16 : 11, atk, {
+          r: kind === 'freccia' ? 0.16 : 0.24,
+          life: (u.range + 1) / (kind === 'freccia' ? 16 : 11),
+          pierce: p === 'polvere',
+          slow: p === 'brina' ? 0.3 : 0,
+          color: this.dartColor(def.id),
+        });
+        this.events.push({ k: 'suono', s: kind === 'freccia' ? 'freccia' : 'magia' });
+      }
+      u.hitCount += 1;
+      if (p === 'scarica' && u.hitCount % 4 === 0) this.chain(u, t, 3, atk * 0.8);
+    } else if (u.kind === 'evocato') {
+      if (u.ranged) {
+        this.shoot(u, 'dardo', t.x - u.x, t.z - u.z, 11, atk, { r: 0.18, life: 0.8, color: '#9fe7ff' });
+      } else {
+        this.damage(u, t, atk, { fromHit: true });
+      }
+    }
+  }
+
+  private dartColor(id: string) {
+    switch (id) {
+      case 'nina':
+        return '#9bff8a';
+      case 'selene':
+        return '#bfe9ff';
+      case 'pip':
+        return '#ffd166';
+      case 'orso':
+        return '#bde0fe';
+      case 'corvo':
+        return '#b98cff';
+      case 'astra':
+        return '#f0c8ff';
+      default:
+        return '#ffffff';
+    }
+  }
+
+  private meleeHit(u: Unit, t: Unit, atk: number) {
+    this.damage(u, t, atk, { fromHit: true });
+    this.events.push({ k: 'suono', s: 'colpo' });
+    if (this.hasBuff(u, (b) => b.burnOnHit)) this.burnU(t, 3, atk * 0.3);
+    if (this.passive(u) === 'brina') this.slowU(t, 1.5, 0.3);
+    if (this.hasBuff(u, (b) => b.explodeOnHit)) {
+      for (const f of this.foesInRadius(t.x, t.z, 1.6, u.team)) if (f !== t) this.damage(u, f, atk * 0.5, { canCrit: false });
+      this.events.push({ k: 'boom', x: t.x, z: t.z, r: 1.6, color: '#ff7b00' });
+    }
+  }
+
+  private chain(u: Unit, first: Unit, n: number, dmg: number) {
+    let from = { x: first.x, z: first.z };
+    const pts: [number, number][] = [[u.x, u.z], [first.x, first.z]];
+    const hit = new Set([first.id]);
+    for (let i = 0; i < n; i++) {
+      const t = this.units
+        .filter((o) => !o.dead && o.team !== u.team && !hit.has(o.id) && dist(from.x, from.z, o.x, o.z) < 5)
+        .sort((a, b) => dist(from.x, from.z, a.x, a.z) - dist(from.x, from.z, b.x, b.z))[0];
+      if (!t) break;
+      hit.add(t.id);
+      this.damage(u, t, dmg, { canCrit: false });
+      pts.push([t.x, t.z]);
+      from = t;
+    }
+    this.events.push({ k: 'fulmine', pts, color: '#ffe066' });
+  }
+
+  // ───────────────────────── ciclo ─────────────────────────
+
+  step(dt: number) {
+    if (this.state !== 'gioco') return;
+    this.time += dt;
+    this.swapCd = Math.max(0, this.swapCd - dt);
+    const inp = this.input;
+
+    if (inp.swap !== null) {
+      this.doSwap(inp.swap);
+      inp.swap = null;
+    }
+    if (inp.skill) {
+      this.useSkill();
+      inp.skill = false;
+    }
+    if (inp.ult) {
+      this.useUlt();
+      inp.ult = false;
+    }
+
+    // Ricariche delle abilità per tutta la squadra; la panchina recupera vita.
+    this.team.forEach((s, i) => {
+      s.skillCd = Math.max(0, s.skillCd - dt);
+      if (i !== this.active && s.alive) s.hp = Math.min(s.stats.hp, s.hp + s.stats.hp * 0.012 * dt);
+    });
+
+    this.flowT -= dt;
+    if (this.flowT <= 0) {
+      this.flowT = 0.25;
+      this.flow = bfs(this.d, Math.floor(this.hero.x), Math.floor(this.hero.z));
+    }
+
+    this.updateHero(dt);
+    for (const u of [...this.units]) {
+      if (u.dead || u === this.hero) continue;
+      this.tickStatus(u, dt);
+      if (u.dead) continue;
+      if (u.kind === 'evocato') this.updateAlly(u, dt);
+      else this.updateEnemy(u, dt);
+    }
+    this.updateProjectiles(dt);
+    this.updateZones(dt);
+    this.updatePickups(dt);
+    this.separate();
+    this.units = this.units.filter((u) => !u.dead || u === this.hero);
+    if (!this.hero.dead) this.team[this.active].hp = this.hero.hp;
+
+    if (this.state === 'gioco' && this.stairsOpen && dist(this.hero.x, this.hero.z, this.d.stairs.x + 0.5, this.d.stairs.y + 0.5) < 0.75) {
+      this.state = 'scale';
+      this.events.push({ k: 'suono', s: 'scale' });
+    }
+  }
+
+  private tickStatus(u: Unit, dt: number) {
+    u.atkAnim += dt;
+    u.castAnim += dt;
+    u.hitFlash = Math.max(0, u.hitFlash - dt);
+    u.stun = Math.max(0, u.stun - dt);
+    u.freeze = Math.max(0, u.freeze - dt);
+    u.slow = Math.max(0, u.slow - dt);
+    u.blockT = Math.max(0, u.blockT - dt);
+    if (u.burn > 0) {
+      u.burn -= dt;
+      if (Math.floor((u.burn + dt) * 2) !== Math.floor(u.burn * 2)) this.damage(null, u, u.burnDps * 0.5, { canCrit: false });
+    }
+    if (u.bleed > 0 && !u.dead) {
+      u.bleed -= dt;
+      if (Math.floor((u.bleed + dt) * 2) !== Math.floor(u.bleed * 2)) this.damage(null, u, u.bleedDps * 0.5, { canCrit: false });
+    }
+    for (const b of u.buffs) b.t -= dt;
+    if (u.buffs.some((b) => b.t <= 0)) {
+      for (const b of u.buffs) {
+        if (b.t > 0) continue;
+        if (b.shield) u.shield = 0;
+        if (b.giant) {
+          u.maxHp = this.team[u.slot]?.stats.hp ?? u.maxHp;
+          u.hp = Math.min(u.hp, u.maxHp);
+        }
+      }
+      u.buffs = u.buffs.filter((b) => b.t > 0);
+    }
+    u.scale = this.hasBuff(u, (b) => b.giant) ? 1.6 : u.small ? 0.62 : 1;
+    if (u.life !== Infinity) {
+      u.life -= dt;
+      if (u.life <= 0) {
+        u.dead = true;
+        this.events.push({ k: 'boom', x: u.x, z: u.z, r: 0.6, color: '#9fe7ff' });
+      }
+    }
+  }
+
+  private updateHero(dt: number) {
+    const h = this.hero;
+    const slot = this.team[this.active];
+    this.tickStatus(h, dt);
+    if (h.dead) return;
+    if (slot.def.passive.id === 'radici') this.heal(h, h.maxHp * 0.015 * dt, false);
+
+    // Scatto (carica, squarcio)
+    if (h.dash) {
+      const ds = h.dash;
+      ds.t -= dt;
+      const steps = 3;
+      for (let i = 0; i < steps; i++) {
+        this.move(h, (ds.vx * dt) / steps, (ds.vz * dt) / steps);
+        for (const f of this.foesInRadius(h.x, h.z, h.r + 0.5, 'eroi')) {
+          if (ds.hit.has(f.id)) continue;
+          ds.hit.add(f.id);
+          this.damage(h, f, ds.dmg);
+          if (ds.push) this.push(h, f, ds.push);
+          if (ds.bleed) {
+            f.bleed = 3;
+            f.bleedDps = this.atkOf(h) * 0.35;
+          }
+        }
+      }
+      h.moving = true;
+      if (ds.t <= 0) h.dash = null;
+      return;
+    }
+
+    const frozen = h.stun > 0 || h.freeze > 0;
+    const mx = frozen ? 0 : this.input.mx;
+    const mz = frozen ? 0 : this.input.mz;
+    const ml = Math.hypot(mx, mz);
+    h.moving = ml > 0.1;
+    if (h.moving) {
+      const s = (this.speedOf(h) * dt * Math.min(1, ml)) / ml;
+      this.move(h, mx * s, mz * s);
+      this.aim = { x: mx / ml, z: mz / ml };
+      h.face = Math.atan2(mx, mz);
+    }
+
+    // Canalizzazioni
+    if (h.channel && !frozen) {
+      const c = h.channel;
+      c.t -= dt;
+      c.tick -= dt;
+      if (c.tick <= 0) {
+        const atk = this.atkOf(h);
+        if (c.kind === 'soffio') {
+          c.tick = 0.15;
+          const aim = this.aimDir(5);
+          if (!h.moving) h.face = Math.atan2(aim.x, aim.z);
+          const dir = { x: Math.sin(h.face), z: Math.cos(h.face) };
+          this.cone(h, dir, 3.6, Math.PI / 4, (f) => {
+            this.damage(h, f, atk * 0.4, { canCrit: false });
+            this.burnU(f, 2, atk * 0.2);
+          });
+        } else {
+          c.tick = 0.2;
+          for (const f of this.foesInRadius(h.x, h.z, 2.3, 'eroi')) this.damage(h, f, atk * 0.6);
+          this.events.push({ k: 'suono', s: 'colpo' });
+        }
+      }
+      if (c.t <= 0) h.channel = null;
+    }
+
+    // Attacco automatico al nemico più vicino a portata.
+    h.attackCd -= dt;
+    if (!frozen && h.attackCd <= 0 && h.channel?.kind !== 'lame') {
+      const reach = h.range + (h.ranged ? 0 : 0.2);
+      const t = this.nearestFoe(h.x, h.z, reach, 'eroi');
+      if (t) {
+        this.basicAttack(h, t);
+        h.attackCd = 1 / (h.rate * (1 + this.buffSum(h, 'rate')));
+      }
+    }
+  }
+
+  private updateAlly(u: Unit, dt: number) {
+    if (u.stun > 0 || u.freeze > 0) return;
+    const h = this.hero;
+    u.attackCd -= dt;
+    const t = this.nearestFoe(u.x, u.z, u.ranged ? u.range : 7, 'eroi');
+    if (t) {
+      const d = dist(u.x, u.z, t.x, t.z) - t.r - u.r;
+      if (d <= u.range) {
+        u.moving = false;
+        if (u.attackCd <= 0) {
+          this.basicAttack(u, t);
+          u.attackCd = 1 / u.rate;
+        }
+      } else if (u.spd > 0) {
+        this.stepToward(u, t.x, t.z, this.speedOf(u) * dt);
+      }
+    } else if (u.spd > 0) {
+      const d = dist(u.x, u.z, h.x, h.z);
+      if (d > 12) {
+        const p = this.freeSpot(h.x, h.z, u.r);
+        u.x = p.x;
+        u.z = p.z;
+      } else if (d > 2.2) this.stepToward(u, h.x, h.z, this.speedOf(u) * dt);
+      else u.moving = false;
+    }
+  }
+
+  /** Va verso un punto: dritto se lo vede, altrimenti segue il campo di flusso verso l'eroe. */
+  private stepToward(u: Unit, tx: number, tz: number, step: number, useFlow = true) {
+    let dx = tx - u.x;
+    let dz = tz - u.z;
+    if (useFlow && !this.los(u.x, u.z, tx, tz)) {
+      const cx = Math.floor(u.x);
+      const cz = Math.floor(u.z);
+      const here = this.flow[cz * this.d.w + cx];
+      let best = here < 0 ? Infinity : here;
+      let bx = -1;
+      let bz = -1;
+      for (let oz = -1; oz <= 1; oz++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if (!ox && !oz) continue;
+          const nx = cx + ox;
+          const nz = cz + oz;
+          if (tileAt(this.d, nx, nz) !== FLOOR) continue;
+          if (ox && oz && (tileAt(this.d, cx + ox, cz) !== FLOOR || tileAt(this.d, cx, cz + oz) !== FLOOR)) continue;
+          const v = this.flow[nz * this.d.w + nx];
+          if (v >= 0 && v < best) {
+            best = v;
+            bx = nx;
+            bz = nz;
+          }
+        }
+      }
+      if (bx >= 0) {
+        dx = bx + 0.5 - u.x;
+        dz = bz + 0.5 - u.z;
+      }
+    }
+    const l = Math.hypot(dx, dz);
+    if (l < 0.001) return;
+    u.face = Math.atan2(dx, dz);
+    u.moving = this.move(u, (dx / l) * step, (dz / l) * step);
+  }
+
+  private enemyTarget(u: Unit): Unit {
+    const h = this.hero;
+    if (this.hasBuff(h, (b) => b.id === 'muro')) return h;
+    let best = h;
+    let bd = dist(u.x, u.z, h.x, h.z);
+    for (const o of this.units) {
+      if (o.kind !== 'evocato' || o.dead) continue;
+      const d = dist(u.x, u.z, o.x, o.z);
+      if (d < bd - 1) {
+        bd = d;
+        best = o;
+      }
+    }
+    return best;
+  }
+
+  private updateEnemy(u: Unit, dt: number) {
+    const def = ENEMY_BY_ID[u.defId];
+    const h = this.hero;
+    if (!u.awake) {
+      const d = dist(u.x, u.z, h.x, h.z);
+      if (d < (u.boss ? 7.5 : 8) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
+      else return;
+    }
+    if (u.stun > 0 || u.freeze > 0) {
+      u.moving = false;
+      return;
+    }
+    const t = this.enemyTarget(u);
+    const d = dist(u.x, u.z, t.x, t.z);
+    const reach = u.range + u.r + t.r;
+    const spd = this.speedOf(u) * dt;
+    u.attackCd -= dt;
+    u.aiT -= dt;
+    u.aiT2 -= dt;
+
+    if (def.ai === 'boss') {
+      this.updateBoss(u, def, t, dt);
+      return;
+    }
+
+    // Carica dell'orco: mira, poi scatta.
+    if (u.state === 'carica-mira') {
+      u.stateT -= dt;
+      u.moving = false;
+      if (u.stateT <= 0) {
+        u.state = 'carica';
+        u.stateT = 0.55;
+      }
+      return;
+    }
+    if (u.state === 'carica') {
+      u.stateT -= dt;
+      const moved = this.move(u, u.dirX * u.spd * 3.4 * dt, u.dirZ * u.spd * 3.4 * dt);
+      u.moving = true;
+      if (dist(u.x, u.z, t.x, t.z) < u.r + t.r + 0.2) {
+        this.damage(u, t, this.atkOf(u) * 1.6);
+        this.push(u, t, 1.5);
+        u.state = 'idle';
+      }
+      if (u.stateT <= 0 || !moved) u.state = 'idle';
+      return;
+    }
+    if (def.ai === 'carica' && u.aiT2 <= 0 && d > 2.5 && d < 7 && this.los(u.x, u.z, t.x, t.z)) {
+      u.aiT2 = this.rng.range(4, 6);
+      u.state = 'carica-mira';
+      u.stateT = 0.6;
+      const l = d || 1;
+      u.dirX = (t.x - u.x) / l;
+      u.dirZ = (t.z - u.z) / l;
+      u.face = Math.atan2(u.dirX, u.dirZ);
+      this.addZone({ kind: 'avviso', x: u.x + u.dirX * 3, z: u.z + u.dirZ * 3, r: 0.9, delay: 0.6, t: 0.01, once: true, color: '#ff5555' }, 'mostri');
+      return;
+    }
+
+    // Sciamano: cura gli alleati vicini.
+    if (def.ai === 'sciamano' && u.aiT <= 0) {
+      u.aiT = 4.5;
+      let healed = false;
+      for (const o of this.units) {
+        if (o.team !== 'mostri' || o.dead || o === u || dist(o.x, o.z, u.x, u.z) > 6) continue;
+        if (o.hp < o.maxHp) {
+          this.heal(o, o.maxHp * 0.25);
+          healed = true;
+        }
+      }
+      if (healed) {
+        u.castAnim = 0;
+        this.events.push({ k: 'boom', x: u.x, z: u.z, r: 6, color: '#c77dff' });
+      }
+    }
+
+    if (u.ranged) {
+      const sees = this.los(u.x, u.z, t.x, t.z);
+      if (d > u.range - 0.5 || !sees) this.stepToward(u, t.x, t.z, spd);
+      else if (d < 3.2) {
+        // Indietreggia
+        const l = d || 1;
+        u.moving = this.move(u, (-(t.x - u.x) / l) * spd * 0.8, (-(t.z - u.z) / l) * spd * 0.8);
+        u.face = Math.atan2(t.x - u.x, t.z - u.z);
+      } else u.moving = false;
+      if (sees && d <= u.range && u.attackCd <= 0) {
+        u.attackCd = 1 / u.rate;
+        u.atkAnim = 0;
+        u.face = Math.atan2(t.x - u.x, t.z - u.z);
+        if (def.ai === 'sciamano') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 6.5, this.atkOf(u), { r: 0.28, life: 1.3, slow: 0.35, color: '#c77dff' });
+        else this.shoot(u, 'osso', t.x - u.x, t.z - u.z, 9, this.atkOf(u), { r: 0.2, life: 1, color: '#f1e9d2' });
+      }
+      return;
+    }
+
+    // Mischia (topi, scheletri, melme, ragni, pipistrelli, orchi)
+    if (u.state === 'attacco') {
+      u.stateT -= dt;
+      u.moving = false;
+      if (u.stateT <= 0) {
+        u.state = 'idle';
+        if (dist(u.x, u.z, t.x, t.z) <= reach + 0.35) this.damage(u, t, this.atkOf(u));
+      }
+      return;
+    }
+    if (d <= reach) {
+      u.moving = false;
+      u.face = Math.atan2(t.x - u.x, t.z - u.z);
+      if (u.attackCd <= 0) {
+        u.attackCd = 1 / u.rate;
+        u.state = 'attacco';
+        u.stateT = 0.3;
+        u.atkAnim = 0;
+      }
+      return;
+    }
+    if (def.ai === 'volante') {
+      // Volo a zig-zag
+      const l = d || 1;
+      const px = -(t.z - u.z) / l;
+      const pz = (t.x - u.x) / l;
+      const wob = Math.sin(this.time * 5 + u.id) * 0.8;
+      const tx = t.x + px * wob * Math.min(d, 3);
+      const tz = t.z + pz * wob * Math.min(d, 3);
+      this.stepToward(u, tx, tz, spd);
+      return;
+    }
+    this.stepToward(u, t.x, t.z, spd);
+  }
+
+  private updateBoss(u: Unit, def: EnemyDef, t: Unit, dt: number) {
+    const enraged = u.hp < u.maxHp * 0.5;
+    const cdMul = enraged ? 0.65 : 1;
+    const atk = this.atkOf(u);
+    const d = dist(u.x, u.z, t.x, t.z);
+    const reach = u.range + u.r + t.r;
+
+    if (u.state === 'carica-mira' || u.state === 'salto') {
+      u.stateT -= dt;
+      u.moving = false;
+      if (u.stateT <= 0) {
+        if (u.state === 'carica-mira') {
+          u.state = 'carica';
+          u.stateT = 0.8;
+        } else {
+          // Atterraggio del salto (regina ragno)
+          const p = this.freeSpot(u.dirX, u.dirZ, u.r);
+          u.x = p.x;
+          u.z = p.z;
+          u.state = 'idle';
+        }
+      }
+      return;
+    }
+    if (u.state === 'carica') {
+      u.stateT -= dt;
+      const moved = this.move(u, u.dirX * 10 * dt, u.dirZ * 10 * dt);
+      u.moving = true;
+      for (const o of this.units) {
+        if (o.team === 'eroi' && !o.dead && dist(o.x, o.z, u.x, u.z) < u.r + o.r + 0.1) {
+          this.damage(u, o, atk * 1.8);
+          this.push(u, o, 2);
+          u.state = 'idle';
+          break;
+        }
+      }
+      if (u.stateT <= 0 || !moved) {
+        if (!moved) {
+          this.stun(u, 1.2);
+          this.events.push({ k: 'scuoti', amount: 0.3 });
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Stordito!', color: '#ffd166' });
+        }
+        u.state = 'idle';
+      }
+      return;
+    }
+    if (u.state === 'attacco') {
+      u.stateT -= dt;
+      if (u.stateT <= 0) {
+        u.state = 'idle';
+        if (dist(u.x, u.z, t.x, t.z) <= reach + 0.5) this.damage(u, t, atk);
+      }
+      return;
+    }
+
+    // Mosse speciali a turno
+    if (u.aiT <= 0) {
+      u.aiT = this.rng.range(4.5, 6) * cdMul;
+      u.castAnim = 0;
+      const move = u.aiT2 > 0 ? 0 : 1;
+      u.aiT2 = move ? 3 : 0;
+      this.bossSpecial(u, def, t, move, enraged);
+      return;
+    }
+
+    if (d <= reach) {
+      u.moving = false;
+      u.face = Math.atan2(t.x - u.x, t.z - u.z);
+      if (u.attackCd <= 0) {
+        u.attackCd = 1 / u.rate;
+        u.state = 'attacco';
+        u.stateT = 0.4;
+        u.atkAnim = 0;
+      }
+    } else {
+      this.stepToward(u, t.x, t.z, this.speedOf(u) * (enraged ? 1.2 : 1) * dt);
+    }
+  }
+
+  private bossSpecial(u: Unit, def: EnemyDef, t: Unit, move: number, enraged: boolean) {
+    const atk = this.atkOf(u);
+    const aimAt = (x: number, z: number) => {
+      const l = dist(u.x, u.z, x, z) || 1;
+      u.dirX = (x - u.x) / l;
+      u.dirZ = (z - u.z) / l;
+      u.face = Math.atan2(u.dirX, u.dirZ);
+    };
+    const minion = (id: string, n: number) => {
+      const e = ENEMY_BY_ID[id];
+      for (let i = 0; i < n; i++) {
+        const a = this.rng.range(0, Math.PI * 2);
+        const m = this.spawnEnemy(e, u.x + Math.cos(a) * 2, u.z + Math.sin(a) * 2);
+        const p = this.freeSpot(m.x, m.z, m.r);
+        m.x = p.x;
+        m.z = p.z;
+        m.awake = true;
+        m.coins = 0;
+        this.events.push({ k: 'boom', x: m.x, z: m.z, r: 0.8, color: def.accent });
+      }
+    };
+    const ring = (n: number, kind: Projectile['kind'], speed: number, color: string, k = 0.8) => {
+      const off = this.rng.range(0, Math.PI);
+      for (let i = 0; i < n; i++) {
+        const a = off + (i / n) * Math.PI * 2;
+        this.shoot(u, kind, Math.sin(a), Math.cos(a), speed, atk * k, { r: 0.3, life: 2.2, color });
+      }
+    };
+    switch (def.shape) {
+      case 'boss-ratto':
+        if (move === 0) {
+          minion('topo', enraged ? 4 : 3);
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Squitt!', color: def.accent });
+        } else {
+          aimAt(t.x, t.z);
+          u.state = 'carica-mira';
+          u.stateT = 0.8;
+          this.addZone({ kind: 'avviso', x: u.x + u.dirX * 4, z: u.z + u.dirZ * 4, r: 1.3, delay: 0.8, t: 0.01, once: true, color: '#ff5555' }, 'mostri');
+        }
+        break;
+      case 'boss-cavaliere':
+        if (move === 0) {
+          this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 3.2, delay: 0.9, t: 0.05, dmg: atk * 1.6, once: true, color: '#ff4d4d' }, 'mostri');
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Attento!', color: '#ff8080' });
+        } else {
+          ring(enraged ? 16 : 12, 'osso', 6, '#f1e9d2');
+        }
+        break;
+      case 'boss-ragno':
+        if (move === 0) {
+          for (let i = 0; i < (enraged ? 3 : 2); i++) {
+            const x = t.x + this.rng.range(-2, 2);
+            const z = t.z + this.rng.range(-2, 2);
+            this.addZone({ kind: 'ragnatela', x, z, r: 1.6, delay: 0.5, t: 5, tick: 0.25, slow: 0.55, dmg: atk * 0.1, color: '#e0e0ff' }, 'mostri');
+          }
+          minion('ragno', 2);
+        } else {
+          u.state = 'salto';
+          u.stateT = 1.0;
+          u.dirX = t.x;
+          u.dirZ = t.z;
+          this.addZone({ kind: 'salto', x: t.x, z: t.z, r: 2.2, delay: 1.0, t: 0.05, dmg: atk * 1.8, once: true, color: '#ff0054' }, 'mostri');
+        }
+        break;
+      case 'boss-golem':
+        if (move === 0) {
+          for (let i = 0; i < (enraged ? 4 : 3); i++) {
+            const x = t.x + this.rng.range(-2.5, 2.5);
+            const z = t.z + this.rng.range(-2.5, 2.5);
+            this.addZone({ kind: 'lava', x, z, r: 1.5, delay: 1.0, t: 4, tick: 0.5, dmg: atk * 0.35, color: '#ff6b00' }, 'mostri');
+          }
+        } else {
+          this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 4.2, delay: 1.0, t: 0.05, dmg: atk * 1.7, stun: 0.5, once: true, color: '#ff6b00' }, 'mostri');
+          ring(enraged ? 14 : 10, 'fuoco', 5.5, '#ff8c42', 0.7);
+        }
+        break;
+    }
+  }
+
+  private updateProjectiles(dt: number) {
+    for (const p of this.projectiles) {
+      p.life -= dt;
+      const steps = Math.max(1, Math.ceil((Math.hypot(p.vx, p.vz) * dt) / 0.25));
+      for (let s = 0; s < steps && p.life > 0; s++) {
+        p.x += (p.vx * dt) / steps;
+        p.z += (p.vz * dt) / steps;
+        if (this.solidAt(p.x, p.z)) {
+          p.life = 0;
+          if (p.kind === 'pugno' || p.kind === 'fuoco') this.events.push({ k: 'boom', x: p.x, z: p.z, r: 0.6, color: p.color });
+          break;
+        }
+        for (const u of this.units) {
+          if (u.dead || u.team === p.team || p.hit.has(u.id)) continue;
+          if (dist(p.x, p.z, u.x, u.z) > u.r + p.r) continue;
+          p.hit.add(u.id);
+          const src = this.units.find((o) => o.id === p.src) ?? null;
+          this.damage(src && !src.dead ? src : null, u, p.dmg, { fromHit: true, canCrit: p.team === 'eroi' });
+          if (p.push) this.push(p, u, p.push);
+          if (p.stun) this.stun(u, p.stun);
+          if (p.freeze) this.freezeU(u, p.freeze);
+          if (p.slow) this.slowU(u, 1.5, p.slow);
+          if (p.kind === 'pugno') this.events.push({ k: 'boom', x: p.x, z: p.z, r: 0.8, color: '#7ae7ff' });
+          if (!p.pierce) {
+            p.life = 0;
+            break;
+          }
+        }
+      }
+    }
+    this.projectiles = this.projectiles.filter((p) => p.life > 0);
+  }
+
+  private updateZones(dt: number) {
+    for (const z of this.zones) {
+      if (z.delay > 0) {
+        z.delay -= dt;
+        if (z.delay > 0) continue;
+        if (z.kind === 'supernova' || z.kind === 'esplosione' || z.kind === 'stella' || z.kind === 'salto' || z.kind === 'onda') {
+          this.events.push({ k: 'boom', x: z.x, z: z.z, r: z.r, color: z.color });
+          this.events.push({ k: 'suono', s: 'esplosione' });
+          this.events.push({ k: 'scuoti', amount: z.kind === 'supernova' ? 0.7 : z.kind === 'onda' ? 0.3 : 0.45 });
+        }
+      }
+      z.t -= dt;
+      if (z.once) {
+        if (!z.done) {
+          z.done = true;
+          const src = z.team === 'eroi' ? this.hero : this.units.find((u) => u.boss && !u.dead) ?? null;
+          if (z.dmg > 0) {
+            for (const u of this.units) {
+              if (u.dead || u.team === z.team) continue;
+              if (dist(z.x, z.z, u.x, u.z) > z.r + u.r) continue;
+              this.damage(src, u, z.dmg, { canCrit: z.team === 'eroi' });
+              if (z.stun) this.stun(u, z.stun);
+            }
+          }
+        }
+        continue;
+      }
+      z.tickT -= dt;
+      if (z.tickT > 0) continue;
+      z.tickT = z.tick;
+      for (const u of this.units) {
+        if (u.dead) continue;
+        const inside = dist(z.x, z.z, u.x, u.z) <= z.r + u.r * 0.5;
+        if (!inside) continue;
+        if (u.team === z.team) {
+          if (z.heal > 0) this.heal(u, u.maxHp * z.heal);
+        } else {
+          if (z.dmg > 0) this.damage(z.team === 'eroi' ? this.hero : null, u, z.dmg, { canCrit: false });
+          if (z.slow > 0) this.slowU(u, z.tick + 0.3, z.slow);
+        }
+      }
+    }
+    this.zones = this.zones.filter((z) => z.delay > 0 || z.t > 0);
+  }
+
+  private updatePickups(dt: number) {
+    const h = this.hero;
+    for (const p of this.pickups) {
+      p.t += dt;
+      const d = dist(p.x, p.z, h.x, h.z);
+      if (p.kind === 'forziere') {
+        if (!p.open && d < 1.1) {
+          p.open = true;
+          this.events.push({ k: 'suono', s: 'forziere' });
+          this.events.push({ k: 'boom', x: p.x, z: p.z, r: 1.2, color: '#ffd166' });
+          const n = 8;
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2;
+            this.pickups.push({ id: this.nextId++, kind: 'moneta', x: p.x + Math.cos(a) * 0.9, z: p.z + Math.sin(a) * 0.9, value: Math.ceil(p.value / n), t: -0.4, open: false });
+          }
+          if (this.rng.chance(0.35)) this.pickups.push({ id: this.nextId++, kind: 'cibo', x: p.x, z: p.z + 0.9, value: 0.2, t: 0, open: false });
+        }
+        continue;
+      }
+      if (p.t < 0.35) continue;
+      if (d < 2.6) {
+        const k = Math.min(1, (dt * 9) / Math.max(d, 0.2));
+        p.x += (h.x - p.x) * k;
+        p.z += (h.z - p.z) * k;
+      }
+      if (d < 0.55) {
+        p.open = true;
+        if (p.kind === 'moneta') {
+          this.coins += p.value;
+          this.events.push({ k: 'suono', s: 'moneta' });
+        } else {
+          this.heal(h, h.maxHp * p.value);
+          this.events.push({ k: 'suono', s: 'cibo' });
+        }
+      }
+    }
+    this.pickups = this.pickups.filter((p) => p.kind === 'forziere' || !p.open);
+  }
+
+  private separate() {
+    const us = this.units;
+    for (let i = 0; i < us.length; i++) {
+      const a = us[i];
+      if (a.dead) continue;
+      for (let j = i + 1; j < us.length; j++) {
+        const b = us[j];
+        if (b.dead) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const min = a.r + b.r;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= min * min || d2 === 0) continue;
+        const d = Math.sqrt(d2);
+        const over = (min - d) / 2;
+        const nx = dx / d;
+        const nz = dz / d;
+        const wa = a.boss ? 0.1 : a.kind === 'eroe' ? 0.35 : 1;
+        const wb = b.boss ? 0.1 : b.kind === 'eroe' ? 0.35 : 1;
+        this.move(a, -nx * over * wa, -nz * over * wa);
+        this.move(b, nx * over * wb, nz * over * wb);
+      }
+    }
+  }
+
+  // ───────────────────────── interrogazioni per l'interfaccia ─────────────────────────
+
+  aliveFoes(): number {
+    return this.units.filter((u) => u.team === 'mostri' && !u.dead).length;
+  }
+
+  boss(): Unit | null {
+    return this.units.find((u) => u.id === this.bossId && !u.dead) ?? null;
+  }
+}
+
+// ───────────────────────── squadra ─────────────────────────
+
+export function makeSlot(heroId: string, level: number, skin: string): HeroSlot {
+  const def = heroById(heroId);
+  const stats = effectiveStats(def, level);
+  return { def, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false };
+}
+
+/** Tra un piano e l'altro: chi è in piedi recupera un po' di vita. */
+export function restBetweenFloors(team: HeroSlot[]) {
+  for (const s of team) {
+    if (s.alive) s.hp = Math.min(s.stats.hp, s.hp + s.stats.hp * 0.2);
+  }
+}
