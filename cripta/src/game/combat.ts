@@ -1,8 +1,8 @@
 // Il motore del combattimento in tempo reale. Stato puro: nessuna grafica, si può testare senza browser.
 import { Rng } from './rng';
-import { type DungeonData, FLOOR, bfs, tileAt } from './dungeon';
+import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } from './dungeon';
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
-import { effectiveStats, heroById, type HeroDef, type Stats } from './heroes';
+import { type Ability, effectiveStats, equippedSkill, heroById, type HeroDef, type Stats } from './heroes';
 
 export type Team = 'eroi' | 'mostri';
 export type UnitKind = 'eroe' | 'mostro' | 'evocato';
@@ -16,6 +16,7 @@ export interface Buff {
   def?: number;
   dr?: number;
   lifesteal?: number;
+  crit?: number;
   burnOnHit?: boolean;
   explodeOnHit?: boolean;
   giant?: boolean;
@@ -77,6 +78,11 @@ export interface Unit {
   channel: null | { kind: 'soffio' | 'lame'; t: number; tick: number };
   /** per le evocazioni: moltiplicatore danni del padrone */
   coins: number;
+  /** colpo della combo d'attacco base (1, 2, 3 = colpo finale) */
+  combo: number;
+  comboT: number;
+  /** mostro d'élite uscito da una bara maledetta */
+  elite: boolean;
 }
 
 export interface Projectile {
@@ -124,7 +130,7 @@ export interface Zone {
 
 export interface Pickup {
   id: number;
-  kind: 'moneta' | 'cibo' | 'forziere';
+  kind: 'moneta' | 'cibo' | 'forziere' | 'pozione';
   x: number;
   z: number;
   value: number;
@@ -142,7 +148,16 @@ export type GameEvent =
   | { k: 'scambio'; slot: number }
   | { k: 'caduto'; slot: number }
   | { k: 'suono'; s: SoundId }
-  | { k: 'scuoti'; amount: number };
+  | { k: 'scuoti'; amount: number }
+  /** scia di un attacco in mischia: arco davanti a chi colpisce */
+  | { k: 'fendente'; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean }
+  /** scintille dove arriva un colpo */
+  | { k: 'impatto'; x: number; z: number; color: string; big: boolean }
+  /** un oggetto della mappa è stato usato */
+  | { k: 'oggetto'; id: number; kind: PropKind; text: string; color: string }
+  | { k: 'teletrasporto'; x: number; z: number }
+  /** un mostro prepara l'attacco */
+  | { k: 'carica-colpo'; id: number };
 
 export type SoundId =
   | 'colpo'
@@ -160,10 +175,28 @@ export type SoundId =
   | 'esplosione'
   | 'scale'
   | 'fulmine'
-  | 'gelo';
+  | 'gelo'
+  | 'fendente'
+  | 'finale'
+  | 'morso'
+  | 'ossa'
+  | 'melma'
+  | 'ali'
+  | 'tonfo'
+  | 'pozione'
+  | 'altare'
+  | 'terme'
+  | 'vaso'
+  | 'portale'
+  | 'maledizione'
+  | 'campana'
+  | 'fuoco'
+  | 'ruggito';
 
 export interface HeroSlot {
   def: HeroDef;
+  /** abilità equipaggiata (quella di base o una tecnica sbloccata) */
+  skill: Ability;
   skin: string;
   level: number;
   stats: Stats;
@@ -180,7 +213,75 @@ export interface Input {
   skill: boolean;
   ult: boolean;
   swap: number | null;
+  /** usa l'oggetto vicino */
+  use: boolean;
+  potion: boolean;
 }
+
+/** Bonus che durano per tutta la discesa (altari, incudine, tomo...). */
+export interface RunBonus {
+  atk: number;
+  dr: number;
+  rate: number;
+  spd: number;
+  crit: number;
+  lifesteal: number;
+  cdr: number;
+}
+
+/** Ciò che resta da un piano all'altro durante una discesa. */
+export interface RunState {
+  potions: number;
+  springUsed: boolean;
+  bonus: RunBonus;
+  /** nomi dei bonus ottenuti, da mostrare */
+  blessings: string[];
+  /** monete già messe da parte nei piani precedenti */
+  coins: number;
+}
+
+export const MAX_POTIONS = 5;
+export const POTION_HEAL = 0.45;
+
+export function newRunState(): RunState {
+  return { potions: 2, springUsed: false, bonus: { atk: 0, dr: 0, rate: 0, spd: 0, crit: 0, lifesteal: 0, cdr: 0 }, blessings: [], coins: 0 };
+}
+
+export interface Prop {
+  id: number;
+  kind: PropKind;
+  variant?: AltarKind;
+  x: number;
+  z: number;
+  used: boolean;
+  /** costo in monete (pozzo, incudine) */
+  cost: number;
+}
+
+/** Cosa fa ogni oggetto: etichetta del pulsante e breve spiegazione. */
+export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
+  altare: { name: 'Altare', action: 'Prega' },
+  terme: { name: 'Terme naturali', action: 'Immergiti' },
+  vaso: { name: 'Vaso', action: 'Rompi' },
+  fontana: { name: "Fontana dell'anima", action: 'Bevi' },
+  'altare-sangue': { name: 'Altare di sangue', action: 'Offri sangue' },
+  bara: { name: 'Bara maledetta', action: 'Apri' },
+  pozzo: { name: 'Pozzo dei desideri', action: 'Getta monete' },
+  incudine: { name: 'Incudine runica', action: 'Affila' },
+  statua: { name: 'Statua del caduto', action: 'Tocca' },
+  tomo: { name: 'Tomo proibito', action: 'Leggi' },
+  portale: { name: 'Portale runico', action: 'Entra' },
+  calderone: { name: 'Calderone', action: 'Riempi fiala' },
+  braciere: { name: 'Braciere', action: 'Accendi' },
+};
+
+export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: string }> = {
+  forza: { name: 'Altare della Forza', text: 'Attacco +8%', color: '#ff6b5c' },
+  pietra: { name: 'Altare della Pietra', text: 'Danni subiti −6%', color: '#9fb0c4' },
+  furia: { name: 'Altare della Furia', text: 'Velocità d’attacco +8%', color: '#ffb347' },
+  occhio: { name: "Altare dell'Occhio", text: 'Critico +4%', color: '#c77dff' },
+  vento: { name: 'Altare del Vento', text: 'Movimento +6%', color: '#9fe7ff' },
+};
 
 export const ULT_MAX = 100;
 const DEF_K = 60;
@@ -217,14 +318,17 @@ export class World {
   stairsOpen: boolean;
   bossId = -1;
   bossDefeated = false;
-  input: Input = { mx: 0, mz: 0, skill: false, ult: false, swap: null };
+  input: Input = { mx: 0, mz: 0, skill: false, ult: false, swap: null, use: false, potion: false };
+  run: RunState;
+  props: Prop[] = [];
   private nextId = 1;
   private flow: Int32Array;
   private flowT = 0;
   private aim = { x: 0, z: 1 };
 
-  constructor(d: DungeonData, team: HeroSlot[], seed: number) {
+  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState()) {
     this.d = d;
+    this.run = run;
     this.floor = d.floor;
     this.rng = new Rng(seed);
     this.team = team;
@@ -241,6 +345,10 @@ export class World {
     }
     for (const c of d.chests) {
       this.pickups.push({ id: this.nextId++, kind: 'forziere', x: c.x + 0.5, z: c.y + 0.5, value: 15 + d.floor * 5, t: 0, open: false });
+    }
+    for (const p of d.props) {
+      const cost = p.kind === 'pozzo' ? 12 + d.floor * 3 : p.kind === 'incudine' ? 20 + d.floor * 4 : 0;
+      this.props.push({ id: this.nextId++, kind: p.kind, variant: p.variant, x: p.x + 0.5, z: p.y + 0.5, used: p.kind === 'terme' && run.springUsed, cost });
     }
   }
 
@@ -298,6 +406,9 @@ export class World {
       dash: null,
       channel: null,
       coins: 0,
+      combo: 0,
+      comboT: 0,
+      elite: false,
     };
   }
 
@@ -318,6 +429,7 @@ export class World {
     u.awake = true;
     u.attackCd = 0.2;
     if (this.hero) u.face = this.hero.face;
+    this.applyRunBonus(u);
     this.units.push(u);
     return u;
   }
@@ -449,7 +561,13 @@ export class World {
 
   // ───────────────────────── statistiche ─────────────────────────
 
-  private buffSum(u: Unit, key: 'atk' | 'rate' | 'spd' | 'def' | 'dr' | 'lifesteal'): number {
+  /** I bonus della discesa sono un potenziamento che non scade. */
+  private applyRunBonus(u: Unit) {
+    const b = this.run.bonus;
+    u.buffs = u.buffs.filter((x) => x.id !== 'discesa');
+    u.buffs.push({ id: 'discesa', t: Infinity, atk: b.atk, dr: b.dr, rate: b.rate, spd: b.spd, crit: b.crit, lifesteal: b.lifesteal });
+  }
+  private buffSum(u: Unit, key: 'atk' | 'rate' | 'spd' | 'def' | 'dr' | 'lifesteal' | 'crit'): number {
     let s = 0;
     for (const b of u.buffs) s += b[key] ?? 0;
     return s;
@@ -491,7 +609,7 @@ export class World {
     dmg *= this.rng.range(0.9, 1.1);
     let crit = false;
     if (src && opts.canCrit !== false) {
-      let chance = src.crit;
+      let chance = src.crit + this.buffSum(src, 'crit');
       if (this.passive(src) === 'furtivo' && tgt.hp >= tgt.maxHp) chance = 1;
       if (this.rng.chance(chance)) {
         crit = true;
@@ -514,6 +632,7 @@ export class World {
     tgt.hitFlash = 0.15;
     if (!tgt.awake && tgt.team === 'mostri') this.wake(tgt);
     this.events.push({ k: 'danno', x: tgt.x, z: tgt.z, amount: dmg, crit, team: tgt.team });
+    this.events.push({ k: 'impatto', x: tgt.x, z: tgt.z, color: opts.color ?? (tgt.team === 'eroi' ? '#ff4a4a' : crit ? '#fff1a8' : '#ffd8a0'), big: crit || dmg > tgt.maxHp * 0.25 });
     if (crit) this.events.push({ k: 'suono', s: 'colpo-critico' });
 
     if (src && src.team === 'eroi') {
@@ -637,6 +756,16 @@ export class World {
         open: false,
       });
     }
+    if (u.elite || (!u.small && this.rng.chance(0.03))) {
+      this.pickups.push({ id: this.nextId++, kind: 'pozione', x: u.x + 0.4, z: u.z, value: 1, t: 0, open: false });
+    }
+    if (u.elite) {
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        this.pickups.push({ id: this.nextId++, kind: 'moneta', x: u.x + Math.cos(a) * 1.1, z: u.z + Math.sin(a) * 1.1, value: 3 + this.floor, t: -0.3, open: false });
+      }
+      this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Maledizione spezzata!', color: '#c77dff' });
+    }
     const foodChance = (this.passive(this.hero) === 'spuntino' ? 0.18 : 0.08) * (u.small ? 0.5 : 1);
     if (this.rng.chance(foodChance)) {
       this.pickups.push({ id: this.nextId++, kind: 'cibo', x: u.x, z: u.z, value: 0.14, t: 0, open: false });
@@ -727,7 +856,7 @@ export class World {
   // ───────────────────────── abilità ─────────────────────────
 
   private cooldownMul(slot: HeroSlot) {
-    return slot.def.passive.id === 'ingegno' ? 0.75 : 1;
+    return (slot.def.passive.id === 'ingegno' ? 0.75 : 1) * (1 - this.run.bonus.cdr);
   }
 
   canUseSkill(): boolean {
@@ -747,7 +876,7 @@ export class World {
     const aim = this.aimDir();
     h.face = Math.atan2(aim.x, aim.z);
     let ok = true;
-    switch (slot.def.skill.id) {
+    switch (slot.skill.id) {
       case 'incudine': {
         for (const f of this.foesInRadius(h.x, h.z, 2.6, 'eroi')) {
           this.damage(h, f, atk * 1.6);
@@ -857,14 +986,99 @@ export class World {
         h.channel = { kind: 'soffio', t: 1.5, tick: 0 };
         break;
       default:
-        ok = false;
+        ok = this.useTechnique(slot.skill.id, h, aim, atk);
     }
     if (!ok) return false;
-    slot.skillCd = slot.def.skill.cost * this.cooldownMul(slot);
+    slot.skillCd = slot.skill.cost * this.cooldownMul(slot);
     h.castAnim = 0;
-    this.events.push({ k: 'abilita', slot: this.active, ult: false, name: slot.def.skill.name });
+    this.events.push({ k: 'abilita', slot: this.active, ult: false, name: slot.skill.name });
     this.events.push({ k: 'suono', s: 'abilita' });
     return true;
+  }
+
+  /** Le tecniche sbloccabili, comuni a più eroi. */
+  private useTechnique(id: string, h: Unit, aim: { x: number; z: number; target: Unit | null }, atk: number): boolean {
+    const tx = aim.target ? aim.target.x : h.x + aim.x * 4;
+    const tz = aim.target ? aim.target.z : h.z + aim.z * 4;
+    switch (id) {
+      case 'vortice':
+        h.channel = { kind: 'lame', t: 1.2, tick: 0 };
+        return true;
+      case 'balzo': {
+        const t = aim.target && dist(h.x, h.z, aim.target.x, aim.target.z) < 7 ? aim.target : null;
+        if (t) {
+          const spot = this.freeSpot(t.x - aim.x * (t.r + h.r), t.z - aim.z * (t.r + h.r), h.r);
+          this.events.push({ k: 'boom', x: h.x, z: h.z, r: 0.8, color: '#cfc6aa' });
+          h.x = spot.x;
+          h.z = spot.z;
+        }
+        for (const f of this.foesInRadius(h.x, h.z, 2.2, 'eroi')) {
+          this.damage(h, f, atk * 1.8);
+          this.stun(f, 0.8);
+        }
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2.2, color: '#ffb35c' });
+        this.events.push({ k: 'suono', s: 'tonfo' });
+        this.events.push({ k: 'scuoti', amount: 0.35 });
+        return true;
+      }
+      case 'nova':
+        for (const f of this.foesInRadius(h.x, h.z, 3, 'eroi')) {
+          this.damage(h, f, atk * 0.8);
+          this.freezeU(f, 1.4);
+        }
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 3, color: '#bde0fe' });
+        this.events.push({ k: 'suono', s: 'gelo' });
+        return true;
+      case 'grandine':
+        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2.3, delay: 0.2, t: 2.5, tick: 0.3, dmg: atk * 0.45, slow: 0.35, color: '#e8e2d0' });
+        this.events.push({ k: 'suono', s: 'freccia' });
+        return true;
+      case 'catena': {
+        const first = aim.target ?? this.nearestFoe(h.x, h.z, 7, 'eroi');
+        if (!first) return false;
+        this.damage(h, first, atk * 1.2);
+        this.chain(h, first, 4, atk * 1.2);
+        this.events.push({ k: 'suono', s: 'fulmine' });
+        return true;
+      }
+      case 'sanguisuga':
+        h.buffs.push({ id: 'patto', t: 5, lifesteal: 0.35, rate: 0.35 });
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.3, color: '#c1121f' });
+        return true;
+      case 'baluardo':
+        h.shield = Math.max(h.shield, h.maxHp * 0.4);
+        h.buffs.push({ id: 'baluardo', t: 4, dr: 0.35, shield: true });
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.4, color: '#cfe3ff' });
+        this.events.push({ k: 'suono', s: 'campana' });
+        return true;
+      case 'miasma':
+        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2.4, delay: 0.1, t: 4, tick: 0.4, dmg: atk * 0.35, slow: 0.3, color: '#7fd34e' });
+        this.events.push({ k: 'suono', s: 'melma' });
+        return true;
+      case 'dardo-spettrale':
+        this.shoot(h, 'stella', aim.x, aim.z, 12, atk * 2.4, { r: 0.45, life: 0.9, pierce: true, color: '#c8b6ff' });
+        this.events.push({ k: 'suono', s: 'magia' });
+        return true;
+      case 'grido':
+        for (const f of this.foesInRadius(h.x, h.z, 3, 'eroi')) this.stun(f, 1);
+        h.buffs.push({ id: 'grido', t: 6, atk: 0.3 });
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 3, color: '#ff8a3d' });
+        this.events.push({ k: 'suono', s: 'ruggito' });
+        this.events.push({ k: 'scuoti', amount: 0.25 });
+        return true;
+      case 'meteora':
+        this.addZone({ kind: 'esplosione', x: tx, z: tz, r: 2.6, delay: 0.9, t: 0.05, dmg: atk * 3, once: true, color: '#ff6a00' });
+        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2, delay: 0.95, t: 2.5, tick: 0.5, dmg: atk * 0.25, color: '#ff8a3d' });
+        this.events.push({ k: 'suono', s: 'fuoco' });
+        return true;
+      case 'passo-spettrale': {
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 0.9, color: '#9fe7ff' });
+        h.dash = { vx: aim.x * 18, vz: aim.z * 18, t: 0.22, dmg: atk * 0.8, push: 0, bleed: false, hit: new Set() };
+        h.buffs.push({ id: 'spettro', t: 3, atk: 0.5 });
+        return true;
+      }
+    }
+    return false;
   }
 
   useUlt(): boolean {
@@ -1069,8 +1283,35 @@ export class World {
     if (u.kind === 'eroe') {
       const def = this.team[u.slot].def;
       const p = def.passive.id;
+      // combo di tre colpi: il terzo è un colpo finale più forte
+      u.combo = this.time - u.comboT > 1.6 ? 1 : (u.combo % 3) + 1;
+      u.comboT = this.time;
+      const finale = u.combo === 3;
       if (def.attack === 'mischia') {
-        this.meleeHit(u, t, atk);
+        if (finale) {
+          const dir = { x: Math.sin(u.face), z: Math.cos(u.face) };
+          this.cone(u, dir, u.range + 1.1, Math.PI / 2.4, (f) => {
+            this.damage(u, f, atk * 1.5, { fromHit: true });
+            this.push(u, f, 1.1);
+          });
+          this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + 1.1, color: this.dartColor(def.id), big: true, flip: false });
+          this.events.push({ k: 'suono', s: 'finale' });
+          this.events.push({ k: 'scuoti', amount: 0.12 });
+        } else {
+          this.meleeHit(u, t, atk);
+          this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + 0.5, color: this.dartColor(def.id), big: false, flip: u.combo === 2 });
+          this.events.push({ k: 'suono', s: 'fendente' });
+        }
+      } else if (finale) {
+        const dx = t.x - u.x;
+        const dz = t.z - u.z;
+        const base = Math.atan2(dx, dz);
+        if (def.attack === 'freccia') {
+          for (const da of [-0.14, 0, 0.14]) this.shoot(u, 'freccia', Math.sin(base + da), Math.cos(base + da), 18, atk * 0.8, { r: 0.18, life: (u.range + 1.5) / 18, pierce: true, color: '#fff3c0' });
+        } else {
+          this.shoot(u, 'stella', dx, dz, 12, atk * 1.6, { r: 0.38, life: (u.range + 1.5) / 12, pierce: true, color: this.dartColor(def.id) });
+        }
+        this.events.push({ k: 'suono', s: 'finale' });
       } else {
         const dx = t.x - u.x;
         const dz = t.z - u.z;
@@ -1162,6 +1403,15 @@ export class World {
       this.useUlt();
       inp.ult = false;
     }
+    if (inp.potion) {
+      this.usePotion();
+      inp.potion = false;
+    }
+    if (inp.use) {
+      const p = this.nearProp();
+      if (p) this.useProp(p);
+      inp.use = false;
+    }
 
     // Ricariche delle abilità per tutta la squadra; la panchina recupera vita.
     this.team.forEach((s, i) => {
@@ -1186,6 +1436,7 @@ export class World {
     this.updateProjectiles(dt);
     this.updateZones(dt);
     this.updatePickups(dt);
+    this.updateProps();
     this.separate();
     this.units = this.units.filter((u) => !u.dead || u === this.hero);
     if (!this.hero.dead) this.team[this.active].hp = this.hero.hp;
@@ -1494,6 +1745,10 @@ export class World {
       u.moving = false;
       if (u.stateT <= 0) {
         u.state = 'idle';
+        u.atkAnim = 0;
+        const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' ? 'ossa' : def.shape === 'orco' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
+        this.events.push({ k: 'suono', s: sound });
+        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco', flip: u.id % 2 === 0 });
         if (dist(u.x, u.z, t.x, t.z) <= reach + 0.35) this.damage(u, t, this.atkOf(u));
       }
       return;
@@ -1505,7 +1760,9 @@ export class World {
         u.attackCd = 1 / u.rate;
         u.state = 'attacco';
         u.stateT = 0.3;
-        u.atkAnim = 0;
+        // la vera animazione parte al colpo: qui si carica
+        u.castAnim = 0;
+        this.events.push({ k: 'carica-colpo', id: u.id });
       }
       return;
     }
@@ -1759,6 +2016,224 @@ export class World {
     this.zones = this.zones.filter((z) => z.delay > 0 || z.t > 0);
   }
 
+  // ───────────────────────── pozioni e oggetti della mappa ─────────────────────────
+
+  canUsePotion(): boolean {
+    return this.run.potions > 0 && !this.hero.dead && this.hero.hp < this.hero.maxHp;
+  }
+
+  usePotion(): boolean {
+    if (!this.canUsePotion()) return false;
+    const h = this.hero;
+    this.run.potions -= 1;
+    this.heal(h, h.maxHp * POTION_HEAL);
+    h.buffs.push({ id: 'pozione', t: 4, dr: 0.15 });
+    h.burn = 0;
+    h.bleed = 0;
+    this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1, color: '#ff5d73' });
+    this.events.push({ k: 'suono', s: 'pozione' });
+    return true;
+  }
+
+  /** L'oggetto usabile più vicino all'eroe (i vasi si rompono da soli). */
+  nearProp(): Prop | null {
+    const h = this.hero;
+    let best: Prop | null = null;
+    let bd = 1.35;
+    for (const p of this.props) {
+      if (p.used || p.kind === 'vaso') continue;
+      const d = dist(p.x, p.z, h.x, h.z);
+      if (d < bd) (bd = d), (best = p);
+    }
+    return best;
+  }
+
+  /** Testo del pulsante "usa" per un oggetto, con il costo se serve. */
+  propLabel(p: Prop): string {
+    if (p.kind === 'altare' && p.variant) return `${PROP_INFO.altare.action}: ${ALTAR_INFO[p.variant].text}`;
+    if (p.cost) return `${PROP_INFO[p.kind].action} (${p.cost} monete)`;
+    return PROP_INFO[p.kind].action;
+  }
+
+  private bless(name: string, b: Partial<RunBonus>) {
+    const r = this.run.bonus;
+    for (const k of Object.keys(b) as (keyof RunBonus)[]) r[k] = Math.round((r[k] + (b[k] ?? 0)) * 1000) / 1000;
+    r.cdr = Math.min(0.5, r.cdr);
+    this.run.blessings.push(name);
+    this.applyRunBonus(this.hero);
+  }
+
+  private spend(cost: number): boolean {
+    if (this.coins + this.run.coins < cost) return false;
+    const fromFloor = Math.min(this.coins, cost);
+    this.coins -= fromFloor;
+    this.run.coins -= cost - fromFloor;
+    return true;
+  }
+
+  useProp(p: Prop): boolean {
+    if (p.used) return false;
+    const h = this.hero;
+    const say = (text: string, color: string) => this.events.push({ k: 'oggetto', id: p.id, kind: p.kind, text, color });
+    switch (p.kind) {
+      case 'altare': {
+        const a = ALTAR_INFO[p.variant ?? 'forza'];
+        const v = p.variant ?? 'forza';
+        this.bless(a.name, v === 'forza' ? { atk: 0.08 } : v === 'pietra' ? { dr: 0.06 } : v === 'furia' ? { rate: 0.08 } : v === 'occhio' ? { crit: 0.04 } : { spd: 0.06 });
+        say(`${a.text} per questa discesa`, a.color);
+        this.events.push({ k: 'suono', s: 'altare' });
+        break;
+      }
+      case 'terme':
+        if (this.run.springUsed) {
+          say('Le terme sono già fredde: si usano una volta per discesa', '#9fb0c4');
+          return false;
+        }
+        this.run.springUsed = true;
+        for (const s of this.team) if (s.alive) s.hp = s.stats.hp;
+        h.hp = h.maxHp;
+        h.burn = h.bleed = h.slow = 0;
+        say('Vita della squadra al massimo!', '#7dffb0');
+        this.events.push({ k: 'suono', s: 'terme' });
+        this.events.push({ k: 'danno', x: h.x, z: h.z, amount: h.maxHp, crit: false, team: 'eroi', heal: true });
+        break;
+      case 'fontana': {
+        const slot = this.team[this.active];
+        slot.ult = ULT_MAX;
+        say('Suprema pronta!', '#c77dff');
+        this.events.push({ k: 'suono', s: 'magia' });
+        break;
+      }
+      case 'altare-sangue':
+        h.hp = Math.max(1, h.hp - h.maxHp * 0.3);
+        this.events.push({ k: 'danno', x: h.x, z: h.z, amount: Math.round(h.maxHp * 0.3), crit: false, team: 'eroi' });
+        this.bless('Patto di sangue', { atk: 0.12, lifesteal: 0.05 });
+        say('Attacco +12% e furto di vita +5% per questa discesa', '#ff3355');
+        this.events.push({ k: 'suono', s: 'maledizione' });
+        break;
+      case 'bara': {
+        const pool = Object.values(ENEMY_BY_ID).filter((e) => !e.boss && e.from <= Math.max(2, this.floor) && e.ai !== 'melma');
+        const def = pool[Math.floor(this.rng.range(0, pool.length))] ?? ENEMY_BY_ID.scheletro;
+        const spot = this.freeSpot(p.x, p.z + 1, 0.5);
+        const e = this.spawnEnemy(def, spot.x, spot.z);
+        e.elite = true;
+        e.maxHp = e.hp = e.maxHp * 3.2;
+        e.atk *= 1.4;
+        e.scale = 1.4;
+        e.r *= 1.25;
+        e.awake = true;
+        say('Un campione maledetto si risveglia!', '#c77dff');
+        this.events.push({ k: 'suono', s: 'maledizione' });
+        this.events.push({ k: 'scuoti', amount: 0.3 });
+        break;
+      }
+      case 'pozzo': {
+        if (!this.spend(p.cost)) {
+          say(`Servono ${p.cost} monete`, '#ffd166');
+          return false;
+        }
+        const roll = this.rng.range(0, 1);
+        if (roll < 0.3) {
+          this.run.potions = Math.min(MAX_POTIONS, this.run.potions + 2);
+          say('+2 pozioni', '#ff5d73');
+        } else if (roll < 0.55) {
+          this.bless('Desiderio di forza', { atk: 0.06, crit: 0.02 });
+          say('Attacco +6% e critico +2% per questa discesa', '#ffd166');
+        } else if (roll < 0.8) {
+          this.bless('Desiderio di quiete', { cdr: 0.08 });
+          say('Abilità più rapide dell’8% per questa discesa', '#9fe7ff');
+        } else {
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            this.pickups.push({ id: this.nextId++, kind: 'moneta', x: p.x + Math.cos(a) * 1.2, z: p.z + Math.sin(a) * 1.2, value: Math.ceil((p.cost * 2.5) / 12), t: -0.3, open: false });
+          }
+          say('Il pozzo restituisce il doppio!', '#ffd166');
+        }
+        this.events.push({ k: 'suono', s: 'moneta' });
+        break;
+      }
+      case 'incudine':
+        if (!this.spend(p.cost)) {
+          say(`Servono ${p.cost} monete`, '#ffd166');
+          return false;
+        }
+        this.bless('Lama affilata', { atk: 0.1, crit: 0.02 });
+        say('Armi affilate: attacco +10% per questa discesa', '#ffb35c');
+        this.events.push({ k: 'suono', s: 'campana' });
+        break;
+      case 'statua': {
+        const fallen = this.team.filter((s) => !s.alive);
+        if (fallen.length) {
+          for (const s of fallen) {
+            s.alive = true;
+            s.hp = s.stats.hp * 0.5;
+          }
+          say(fallen.length > 1 ? 'Gli eroi caduti tornano in piedi!' : `${fallen[0].def.name} torna in piedi!`, '#fff1a8');
+        } else {
+          this.bless('Benedizione dei caduti', { dr: 0.04 });
+          say('Nessuno da salvare: danni subiti −4% per questa discesa', '#fff1a8');
+        }
+        this.events.push({ k: 'suono', s: 'campana' });
+        break;
+      }
+      case 'tomo':
+        h.hp = Math.max(1, h.hp - h.maxHp * 0.12);
+        this.bless('Sapere proibito', { cdr: 0.12 });
+        say('Abilità più rapide del 12% per questa discesa', '#8a5aff');
+        this.events.push({ k: 'suono', s: 'maledizione' });
+        break;
+      case 'portale': {
+        const sx = this.d.stairs.x + 0.5;
+        const sz = this.d.stairs.y + 0.5;
+        const spot = this.freeSpot(sx + 1.5, sz + 1.5, h.r);
+        this.events.push({ k: 'teletrasporto', x: h.x, z: h.z });
+        h.x = spot.x;
+        h.z = spot.z;
+        this.events.push({ k: 'teletrasporto', x: h.x, z: h.z });
+        say('Il portale ti porta vicino alle scale', '#9fe7ff');
+        this.events.push({ k: 'suono', s: 'portale' });
+        break;
+      }
+      case 'calderone':
+        if (this.run.potions >= MAX_POTIONS) {
+          say('Hai già tutte le pozioni che puoi portare', '#ff5d73');
+          return false;
+        }
+        this.run.potions += 1;
+        say('+1 pozione', '#ff5d73');
+        this.events.push({ k: 'suono', s: 'pozione' });
+        break;
+      case 'braciere':
+        h.buffs.push({ id: 'braciere', t: 30, burnOnHit: true, atk: 0.1 });
+        say('Armi in fiamme per 30 s', '#ff8a3d');
+        this.events.push({ k: 'suono', s: 'fuoco' });
+        break;
+      case 'vaso':
+        break;
+    }
+    p.used = true;
+    this.events.push({ k: 'boom', x: p.x, z: p.z, r: 1.2, color: '#ffe9a8' });
+    return true;
+  }
+
+  /** I vasi si rompono passandoci accanto o colpendoli. */
+  private updateProps() {
+    const h = this.hero;
+    for (const p of this.props) {
+      if (p.used || p.kind !== 'vaso') continue;
+      if (dist(p.x, p.z, h.x, h.z) > 0.8) continue;
+      p.used = true;
+      this.events.push({ k: 'oggetto', id: p.id, kind: 'vaso', text: '', color: '#cfa57a' });
+      this.events.push({ k: 'suono', s: 'vaso' });
+      const roll = this.rng.range(0, 1);
+      if (roll < 0.08) this.pickups.push({ id: this.nextId++, kind: 'pozione', x: p.x, z: p.z, value: 1, t: 0, open: false });
+      else if (roll < 0.7) {
+        const n = 1 + Math.floor(this.rng.range(0, 3));
+        for (let i = 0; i < n; i++) this.pickups.push({ id: this.nextId++, kind: 'moneta', x: p.x + this.rng.range(-0.4, 0.4), z: p.z + this.rng.range(-0.4, 0.4), value: 1 + Math.floor(this.floor / 3), t: -0.2, open: false });
+      }
+    }
+  }
+
   private updatePickups(dt: number) {
     const h = this.hero;
     for (const p of this.pickups) {
@@ -1789,6 +2264,12 @@ export class World {
         if (p.kind === 'moneta') {
           this.coins += p.value;
           this.events.push({ k: 'suono', s: 'moneta' });
+        } else if (p.kind === 'pozione') {
+          if (this.run.potions < MAX_POTIONS) {
+            this.run.potions += 1;
+            this.events.push({ k: 'testo', x: h.x, z: h.z, text: '+1 pozione', color: '#ff5d73' });
+          } else this.heal(h, h.maxHp * 0.2);
+          this.events.push({ k: 'suono', s: 'pozione' });
         } else {
           this.heal(h, h.maxHp * p.value);
           this.events.push({ k: 'suono', s: 'cibo' });
@@ -1836,10 +2317,10 @@ export class World {
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function makeSlot(heroId: string, level: number, skin: string): HeroSlot {
+export function makeSlot(heroId: string, level: number, skin: string, skillId?: string): HeroSlot {
   const def = heroById(heroId);
   const stats = effectiveStats(def, level);
-  return { def, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false };
+  return { def, skill: equippedSkill(def, level, skillId), skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false };
 }
 
 /** Tra un piano e l'altro: chi è in piedi recupera un po' di vita. */

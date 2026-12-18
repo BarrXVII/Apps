@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/game/rng';
-import { HEROES, RARITIES, MAX_LEVEL, effectiveStats, heroById } from '../src/game/heroes';
+import { HEROES, RARITIES, MAX_LEVEL, COPIES_FOR_LEVEL, TECHNIQUES, effectiveStats, heroById, skillOptions } from '../src/game/heroes';
 import { PACKS, openPack, PITY_LEGENDARY } from '../src/game/packs';
 import { newProfile, fixTeam, claimDaily, migrateHero, type OwnedHero } from '../src/game/save';
 import { generateFloor, bfs, FLOOR, allFloorReachable } from '../src/game/dungeon';
-import { World, makeSlot, restBetweenFloors, type HeroSlot } from '../src/game/combat';
+import { World, makeSlot, newRunState, restBetweenFloors, type HeroSlot, type Prop } from '../src/game/combat';
 
 describe('eroi', () => {
   it('hanno id unici, 3 skin e abilità', () => {
@@ -95,10 +95,14 @@ describe('buste', () => {
   it('i vecchi salvataggi con le stelle passano ai livelli senza perdere carte', () => {
     const old = { stars: 5, copies: 2, skins: ['base'], skin: 'base' } as unknown as OwnedHero & { stars?: number };
     migrateHero(old);
-    // 5★ = 11 copie spese, più 2 in corso = 13 copie: livelli 1→2→…→7 costano 1+1+2+2+3+3 = 12, ne resta 1
-    expect(old.level).toBe(7);
-    expect(old.copies).toBe(1);
+    // 5★ = 11 copie spese, più 2 in corso = 13 copie: livelli 1→2→…→5 costano 1+2+3+4 = 10, ne restano 3
+    expect(old.level).toBe(5);
+    expect(old.copies).toBe(3);
     expect(old.stars).toBeUndefined();
+  });
+
+  it('ogni livello chiede più carte uguali del precedente', () => {
+    for (let l = 2; l < MAX_LEVEL; l++) expect(COPIES_FOR_LEVEL[l]).toBeGreaterThan(COPIES_FOR_LEVEL[l - 1]);
   });
 
   it('la busta del giorno arriva una volta al giorno', () => {
@@ -212,5 +216,99 @@ describe('combattimento', () => {
     let total = 0;
     for (let s = 0; s < 6; s++) total += botRun(['bruno', 'lia', 'nina'], 1, 6, s + 100).reached;
     expect(total / 6).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('discesa: pozioni, oggetti e tecniche', () => {
+  const team = () => ['bruno', 'lia', 'nina'].map((id) => makeSlot(id, 6, 'base'));
+
+  it('i piani sono più grandi e hanno almeno 10 tipi di oggetti in giro', () => {
+    const kinds = new Set<string>();
+    for (let f = 1; f <= 12; f++) {
+      const d = generateFloor(f, f * 31);
+      if (!d.boss) expect(d.w).toBeGreaterThanOrEqual(50);
+      for (const p of d.props) {
+        kinds.add(p.kind);
+        expect(d.tiles[p.y * d.w + p.x]).toBe(FLOOR);
+      }
+      if (!d.boss) expect(d.props.some((p) => p.kind === 'altare')).toBe(true);
+    }
+    expect(kinds.size).toBeGreaterThanOrEqual(10);
+  });
+
+  it('la pozione cura e si consuma', () => {
+    const run = newRunState();
+    const w = new World(generateFloor(2, 5), team(), 1, run);
+    w.hero.hp = w.hero.maxHp * 0.3;
+    const before = run.potions;
+    expect(w.usePotion()).toBe(true);
+    expect(run.potions).toBe(before - 1);
+    expect(w.hero.hp).toBeGreaterThan(w.hero.maxHp * 0.7);
+  });
+
+  it('gli altari valgono per tutta la discesa, le terme una sola volta', () => {
+    const run = newRunState();
+    const w1 = new World(generateFloor(2, 9), team(), 1, run);
+    const atk0 = w1.hero.atk;
+    const altar: Prop = { id: 999, kind: 'altare', variant: 'forza', x: w1.hero.x, z: w1.hero.z, used: false, cost: 0 };
+    w1.props.push(altar);
+    expect(w1.useProp(altar)).toBe(true);
+    expect(run.bonus.atk).toBeGreaterThan(0);
+    const spring: Prop = { id: 998, kind: 'terme', x: w1.hero.x, z: w1.hero.z, used: false, cost: 0 };
+    w1.props.push(spring);
+    w1.hero.hp = 1;
+    expect(w1.useProp(spring)).toBe(true);
+    expect(w1.hero.hp).toBe(w1.hero.maxHp);
+    // piano successivo: il bonus resta, le terme sono già usate
+    const w2 = new World(generateFloor(3, 9), team(), 2, run);
+    expect(w2.props.filter((p) => p.kind === 'terme').every((p) => p.used)).toBe(true);
+    const fresh = new World(generateFloor(2, 9), team(), 1, newRunState());
+    expect(fresh.hero.atk).toBe(atk0);
+    // l'attacco effettivo con il bonus dell'altare è maggiore
+    w2.step(1 / 60);
+    expect(w2.hero.buffs.some((b) => b.id === 'discesa')).toBe(true);
+  });
+
+  it('ogni tecnica sbloccabile si può usare senza errori', () => {
+    for (const t of Object.values(TECHNIQUES)) {
+      const hero = HEROES.find((h) => skillOptions(h).some((o) => o.ability.id === t.id))!;
+      expect(hero).toBeTruthy();
+      const slot = makeSlot(hero.id, 6, 'base', t.id);
+      expect(slot.skill.id).toBe(t.id);
+      const w = new World(generateFloor(3, 77), [slot, makeSlot('bruno', 1, 'base')], 3);
+      // un mostro davanti all'eroe come bersaglio
+      const foe = w.units.find((u) => u.team === 'mostri')!;
+      foe.x = w.hero.x + 1.5;
+      foe.z = w.hero.z;
+      foe.awake = true;
+      w.input.skill = true;
+      for (let i = 0; i < 90; i++) {
+        w.step(1 / 60);
+        for (const u of w.units) expect(isFinite(u.x) && isFinite(u.z) && isFinite(u.hp)).toBe(true);
+      }
+    }
+  });
+
+  it('le tecniche si sbloccano ai livelli 3 e 6', () => {
+    const def = heroById('bruno');
+    const tech = skillOptions(def)[1].ability.id;
+    expect(makeSlot('bruno', 2, 'base', tech).skill.id).toBe(def.skill.id);
+    expect(makeSlot('bruno', 3, 'base', tech).skill.id).toBe(tech);
+  });
+
+  it('il terzo colpo della combo è un colpo finale', () => {
+    const w = new World(generateFloor(1, 3), [makeSlot('bruno', 1, 'base')], 4);
+    const foe = w.units.find((u) => u.team === 'mostri')!;
+    foe.x = w.hero.x + 0.9;
+    foe.z = w.hero.z;
+    foe.awake = true;
+    foe.hp = foe.maxHp = 1e6;
+    const sounds: string[] = [];
+    for (let i = 0; i < 60 * 4; i++) {
+      w.step(1 / 60);
+      for (const e of w.events) if (e.k === 'suono') sounds.push(e.s);
+      w.events.length = 0;
+    }
+    expect(sounds).toContain('finale');
   });
 });

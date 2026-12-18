@@ -42,6 +42,31 @@ export interface Spawn {
   room: number;
 }
 
+/** Cose della mappa con cui si interagisce. */
+export type PropKind =
+  | 'altare'
+  | 'terme'
+  | 'vaso'
+  | 'fontana'
+  | 'altare-sangue'
+  | 'bara'
+  | 'pozzo'
+  | 'incudine'
+  | 'statua'
+  | 'tomo'
+  | 'portale'
+  | 'calderone'
+  | 'braciere';
+
+export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
+
+export interface PropSpot {
+  x: number;
+  y: number;
+  kind: PropKind;
+  variant?: AltarKind;
+}
+
 export interface DungeonData {
   floor: number;
   w: number;
@@ -52,6 +77,7 @@ export interface DungeonData {
   stairs: { x: number; y: number };
   torches: { x: number; y: number; nx: number; ny: number }[];
   chests: { x: number; y: number }[];
+  props: PropSpot[];
   spawns: Spawn[];
   boss: boolean;
   theme: Theme;
@@ -193,20 +219,21 @@ export function generateFloor(floor: number, seed: number): DungeonData {
 
 function normalFloor(floor: number, rng: Rng): DungeonData {
   for (let attempt = 0; attempt < 20; attempt++) {
-    const size = 34 + Math.min(floor, 12);
+    // mappe grandi: crescono un po' scendendo
+    const size = 50 + Math.min(floor, 14);
     const w = size;
     const h = size;
     const tiles = new Uint8Array(w * h);
     const rooms: Room[] = [];
-    const want = 6 + Math.min(Math.floor(floor / 2), 4);
-    for (let i = 0; i < 300 && rooms.length < want; i++) {
-      const rw = rng.int(5, 10);
-      const rh = rng.int(5, 9);
+    const want = 10 + Math.min(Math.floor(floor / 2), 4);
+    for (let i = 0; i < 600 && rooms.length < want; i++) {
+      const rw = rng.int(6, 12);
+      const rh = rng.int(6, 10);
       const r = { x: rng.int(2, w - rw - 3), y: rng.int(2, h - rh - 3), w: rw, h: rh };
       if (rooms.some((o) => overlaps(o, r, 3))) continue;
       rooms.push(r);
     }
-    if (rooms.length < 5) continue;
+    if (rooms.length < 8) continue;
     for (const r of rooms) carveRoom(tiles, w, r);
 
     // Albero di copertura minimo (Prim) sui centri, più un anello per non avere solo vicoli ciechi.
@@ -228,7 +255,7 @@ function normalFloor(floor: number, rng: Rng): DungeonData {
       edges.push(best);
       inTree.push(best[1]);
     }
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 4; k++) {
       const a = rng.int(0, rooms.length - 1);
       const b = rng.int(0, rooms.length - 1);
       if (a !== b) edges.push([a, b]);
@@ -247,6 +274,7 @@ function normalFloor(floor: number, rng: Rng): DungeonData {
       stairs: start,
       torches: [],
       chests: [],
+      props: [],
       spawns: [],
       boss: false,
       theme: themeForFloor(floor),
@@ -259,7 +287,7 @@ function normalFloor(floor: number, rng: Rng): DungeonData {
       const dd = dist[c.y * w + c.x];
       if (dd > far) (far = dd), (farRoom = i);
     });
-    if (far < 12) continue;
+    if (far < 20) continue;
     d.stairs = center(rooms[farRoom]);
 
     rooms.forEach((r, i) => {
@@ -288,9 +316,65 @@ function normalFloor(floor: number, rng: Rng): DungeonData {
         if (t) d.chests.push(t);
       }
     });
+    placeProps(d, rng, taken, startRoom, farRoom);
     return d;
   }
   throw new Error('Impossibile generare il piano');
+}
+
+/** Altari, terme, vasi e le altre cose da usare: almeno una decina per piano, sparse nelle stanze. */
+function placeProps(d: DungeonData, rng: Rng, taken: Set<number>, startRoom: number, farRoom: number) {
+  const free = (room: number) => {
+    const r = d.rooms[room];
+    // gli oggetti stanno vicino ai muri per non intralciare i combattimenti
+    for (let tries = 0; tries < 40; tries++) {
+      const edge = rng.int(0, 3);
+      const x = edge === 0 ? r.x + 1 : edge === 1 ? r.x + r.w - 2 : rng.int(r.x + 1, r.x + r.w - 2);
+      const y = edge === 2 ? r.y + 1 : edge === 3 ? r.y + r.h - 2 : rng.int(r.y + 1, r.y + r.h - 2);
+      const i = y * d.w + x;
+      if (d.tiles[i] !== FLOOR || taken.has(i)) continue;
+      if (Math.abs(x - d.stairs.x) + Math.abs(y - d.stairs.y) < 4) continue;
+      if (Math.abs(x - d.start.x) + Math.abs(y - d.start.y) < 2) continue;
+      // niente oggetti attaccati: si lascia un passaggio
+      let near = false;
+      for (const o of taken) if (Math.abs((o % d.w) - x) + Math.abs(((o / d.w) | 0) - y) < 2) near = true;
+      if (near) continue;
+      taken.add(i);
+      return { x, y };
+    }
+    return null;
+  };
+  const rooms = d.rooms.map((_, i) => i).filter((i) => i !== startRoom);
+  rng.shuffle(rooms);
+  let k = 0;
+  const nextRoom = () => rooms[k++ % rooms.length];
+  const put = (kind: PropKind, room = nextRoom(), variant?: AltarKind) => {
+    const t = free(room);
+    if (t) d.props.push({ x: t.x, y: t.y, kind, variant });
+  };
+  const altars: AltarKind[] = ['forza', 'pietra', 'furia', 'occhio', 'vento'];
+  rng.shuffle(altars);
+  put('altare', nextRoom(), altars[0]);
+  if (rng.chance(0.6)) put('altare', nextRoom(), altars[1]);
+  if (rng.chance(0.55)) put('terme');
+  put('fontana');
+  if (rng.chance(0.6)) put('altare-sangue');
+  if (d.floor >= 2 && rng.chance(0.7)) put('bara');
+  if (rng.chance(0.6)) put('pozzo');
+  if (rng.chance(0.55)) put('incudine');
+  if (rng.chance(0.5)) put('statua');
+  if (rng.chance(0.5)) put('tomo');
+  if (rng.chance(0.65)) put('calderone');
+  if (rng.chance(0.6)) put('braciere');
+  // portale runico: lontano dalle scale, porta vicino a loro
+  const portalRoom = rooms.find((i) => i !== farRoom);
+  if (portalRoom !== undefined) put('portale', portalRoom);
+  // vasi a gruppi
+  for (let g = 0; g < 4; g++) {
+    const room = nextRoom();
+    const n = rng.int(2, 4);
+    for (let j = 0; j < n; j++) put('vaso', room);
+  }
 }
 
 function bossFloor(floor: number, rng: Rng): DungeonData {
@@ -312,6 +396,7 @@ function bossFloor(floor: number, rng: Rng): DungeonData {
     stairs: { x: 13, y: 8 },
     torches: [],
     chests: [],
+    props: [],
     spawns: [],
     boss: true,
     theme: themeForFloor(floor),
@@ -324,6 +409,7 @@ function bossFloor(floor: number, rng: Rng): DungeonData {
   ])
     tiles[p.y * w + p.x] = PILLAR;
   placeTorches(d, rng);
+  d.props.push({ x: 11, y: 27, kind: 'fontana' }, { x: 15, y: 27, kind: 'calderone' }, { x: 10, y: 30, kind: 'vaso' }, { x: 16, y: 30, kind: 'vaso' });
   d.spawns.push({ x: 13, y: 9, enemyId: bossForFloor(floor).id, room: 0 });
   return d;
 }

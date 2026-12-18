@@ -1,5 +1,5 @@
 // Interfaccia di gioco: piano, monete, boss, joystick, abilità, suprema e ritratti della squadra.
-import { ULT_MAX, type World } from '../game/combat';
+import { MAX_POTIONS, PROP_INFO, ULT_MAX, type World } from '../game/combat';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { RARITY_COLOR } from '../game/heroes';
 import { portrait } from '../render/portraits';
@@ -35,6 +35,13 @@ export class Hud {
   private ultBtn: HTMLButtonElement;
   private ultName: HTMLElement;
   private ultRing: HTMLElement;
+  private potionBtn: HTMLButtonElement;
+  private potionCount: HTMLElement;
+  private useBtn: HTMLButtonElement;
+  private useText: HTMLElement;
+  private useName: HTMLElement;
+  private blessEl: HTMLElement;
+  private blessKey = '';
   private portraits: { btn: HTMLButtonElement; img: HTMLImageElement; hp: HTMLElement; cd: HTMLElement; key: string }[] = [];
   private stick: HTMLElement;
   private knob: HTMLElement;
@@ -84,6 +91,12 @@ export class Hud {
     this.ultRing = h('span', { class: 'ring' });
     this.ultName = h('span', { class: 'ab-label' });
     this.ultBtn = h('button', { class: 'ab-btn ult', type: 'button', 'aria-label': 'Suprema' }, this.ultRing, h('span', { class: 'sigil' }, h('span', { class: 'ab-icon' }, '✸')), this.ultName);
+    this.potionCount = h('b', { class: 'potion-count' });
+    this.potionBtn = h('button', { class: 'potion-btn', type: 'button', 'aria-label': 'Bevi una pozione' }, h('span', { class: 'flask' }), this.potionCount);
+    this.useName = h('small');
+    this.useText = h('b');
+    this.useBtn = h('button', { class: 'use-btn', type: 'button', hidden: true }, h('span', { class: 'use-key' }, 'F'), h('span', { class: 'use-words' }, this.useName, this.useText));
+    this.blessEl = h('div', { class: 'hud-blessings' });
     this.knob = h('span', { class: 'knob' });
     this.stick = h('div', { class: 'stick', hidden: true }, this.knob);
     this.hint = h('div', { class: 'hud-hint', hidden: true });
@@ -116,19 +129,29 @@ export class Hud {
           this.floorEl,
         ),
       ),
+      this.blessEl,
       this.bossWrap,
       this.banner,
+      this.useBtn,
       this.hint,
       h('div', { class: 'touch-zone' }),
       this.stick,
       team,
-      h('div', { class: 'hud-abilities' }, this.ultBtn, this.skillBtn),
+      h('div', { class: 'hud-abilities' }, this.potionBtn, this.ultBtn, this.skillBtn),
     );
     parent.append(this.el);
 
     this.skillBtn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       if (this.world) this.world.input.skill = true;
+    });
+    this.potionBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (this.world) this.world.input.potion = true;
+    });
+    this.useBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (this.world) this.world.input.use = true;
     });
     this.ultBtn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -176,6 +199,8 @@ export class Hud {
       this.keys.add(k);
       if (k === 'j' || k === ' ' || k === 'q') this.world.input.skill = true;
       if (k === 'k' || k === 'e') this.world.input.ult = true;
+      if (k === 'f' || k === 'enter') this.world.input.use = true;
+      if (k === 'h' || k === 'r') this.world.input.potion = true;
       if (k === '1' || k === '2' || k === '3') this.world.input.swap = Number(k) - 1;
       if (k === 'escape' || k === 'p') handlers.pause();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
@@ -195,8 +220,14 @@ export class Hud {
     this.hpPct = 1;
     this.bossPct = 1;
     this.portraits.forEach((p) => (p.key = ''));
+    this.blessKey = '';
     this.el.hidden = false;
   }
+  /** nasconde l'interfaccia con una dissolvenza (durante il passaggio di piano) */
+  setHidden(off: boolean) {
+    this.el.classList.toggle('fading', off);
+  }
+
   detach() {
     this.world = null;
     this.el.hidden = true;
@@ -253,7 +284,7 @@ export class Hud {
       this.floorEl.append(h('b', null, `Piano ${floor}`), h('span', null, themeName));
       this.floorEl.setAttribute('aria-label', `Piano ${floor}, ${themeName}`);
       this.coinsEl.textContent = fmt(runCoins + w.coins);
-      this.skillName.textContent = slot.def.skill.name;
+      this.skillName.textContent = slot.skill.name;
       this.ultName.textContent = slot.def.ultimate.name;
       this.ultBtn.style.setProperty('--rc', RARITY_COLOR[slot.def.rarity]);
     }
@@ -280,7 +311,7 @@ export class Hud {
     this.soulFill.style.width = `${Math.min(1, slot.ult / ULT_MAX) * 100}%`;
     this.plate.classList.toggle('soul-full', slot.ult >= ULT_MAX);
 
-    const cdTotal = slot.def.skill.cost * (slot.def.passive.id === 'ingegno' ? 0.75 : 1);
+    const cdTotal = slot.skill.cost * (slot.def.passive.id === 'ingegno' ? 0.75 : 1) * (1 - w.run.bonus.cdr);
     const cdk = slot.skillCd > 0 ? slot.skillCd / cdTotal : 0;
     this.skillCd.style.setProperty('--k', String(cdk));
     this.skillBtn.classList.toggle('ready', slot.skillCd <= 0);
@@ -307,6 +338,33 @@ export class Hud {
     });
     for (let i = w.team.length; i < 3; i++) this.portraits[i].btn.hidden = true;
     for (let i = 0; i < w.team.length; i++) this.portraits[i].btn.hidden = false;
+
+    // pozioni
+    this.potionCount.textContent = `${w.run.potions}/${MAX_POTIONS}`;
+    this.potionBtn.classList.toggle('empty', w.run.potions === 0);
+    this.potionBtn.classList.toggle('ready', w.canUsePotion());
+    // oggetto vicino: pulsante "usa"
+    const near = w.nearProp();
+    if (near) {
+      this.useBtn.hidden = false;
+      const name = near.kind === 'altare' && near.variant ? near.variant : near.kind;
+      const label = w.propLabel(near);
+      if (this.useText.textContent !== label) {
+        this.useText.textContent = label;
+        this.useName.textContent = near.kind === 'altare' ? 'Altare' : PROP_INFO[near.kind].name;
+        this.useBtn.dataset.kind = name;
+      }
+      this.useBtn.classList.toggle('off', near.kind === 'terme' && w.run.springUsed);
+    } else this.useBtn.hidden = true;
+    // benedizioni della discesa
+    const bk = w.run.blessings.join('|');
+    if (bk !== this.blessKey) {
+      this.blessKey = bk;
+      this.blessEl.textContent = '';
+      const counts = new Map<string, number>();
+      for (const b of w.run.blessings) counts.set(b, (counts.get(b) ?? 0) + 1);
+      for (const [b, n] of counts) this.blessEl.append(h('span', { class: 'bless' }, n > 1 ? `${b} ×${n}` : b));
+    }
 
     const boss = w.boss();
     if (boss && boss.awake) {

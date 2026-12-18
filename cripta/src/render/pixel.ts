@@ -209,9 +209,9 @@ export class PixelPipeline {
 
   /** Dimensiona il canvas a bassa risoluzione e lo ingrandisce a blocchi via CSS. */
   setSize(cssW: number, cssH: number) {
-    // Scala in pixel del dispositivo: ~300 pixel di gioco sul lato corto, blocchi interi.
+    // Scala in pixel del dispositivo: ~400 pixel di gioco sul lato corto, blocchi interi.
     const dpr = Math.min(window.devicePixelRatio || 1, 4);
-    this.scale = Math.max(2, Math.round((Math.min(cssW, cssH) * dpr) / 300));
+    this.scale = Math.max(2, Math.round((Math.min(cssW, cssH) * dpr) / 400));
     this.width = Math.ceil((cssW * dpr) / this.scale);
     this.height = Math.ceil((cssH * dpr) / this.scale);
     this.renderer.setPixelRatio(1);

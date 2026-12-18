@@ -8,6 +8,8 @@ export interface OwnedHero {
   copies: number;
   skins: string[];
   skin: string;
+  /** abilità scelta (quella di base o una tecnica sbloccata) */
+  skill?: string;
 }
 
 export interface Profile {
