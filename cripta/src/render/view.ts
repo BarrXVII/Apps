@@ -620,12 +620,16 @@ export class GameView {
     const v: UnitView = { rig, tint: '', face: u.face };
     if (u.team === 'mostri' && !u.boss) {
       const bar = new THREE.Group();
-      const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.09), new THREE.MeshBasicMaterial({ color: '#1a1a1a', depthTest: false, transparent: true, opacity: 0.8 }));
-      const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.06), new THREE.MeshBasicMaterial({ color: '#ff4d4d', depthTest: false, toneMapped: false }));
-      fill.position.z = 0.001;
-      bg.renderOrder = 10;
-      fill.renderOrder = 11;
-      bar.add(bg, fill);
+      // cornice di bronzo, fondo nero e sangue
+      const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.15), new THREE.MeshBasicMaterial({ color: '#6b5537', depthTest: false, toneMapped: false }));
+      const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.09), new THREE.MeshBasicMaterial({ color: '#0a0506', depthTest: false, toneMapped: false }));
+      const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.06), new THREE.MeshBasicMaterial({ color: '#d0202e', depthTest: false, toneMapped: false }));
+      bg.position.z = 0.001;
+      fill.position.z = 0.002;
+      frame.renderOrder = 10;
+      bg.renderOrder = 11;
+      fill.renderOrder = 12;
+      bar.add(frame, bg, fill);
       bar.visible = false;
       this.scene.add(bar);
       v.bar = bar;

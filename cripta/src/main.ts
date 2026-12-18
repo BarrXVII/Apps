@@ -1,11 +1,13 @@
 import '@fontsource/pixelify-sans/400.css';
 import '@fontsource/pixelify-sans/600.css';
 import '@fontsource/pixelify-sans/700.css';
+import '@fontsource/jacquard-12/400.css';
 import './styles.css';
 import { World, makeSlot, restBetweenFloors, type HeroSlot, type GameEvent } from './game/combat';
 import { generateFloor, themeForFloor } from './game/dungeon';
 import { bossForFloor, isBossFloor } from './game/enemies';
-import { heroById } from './game/heroes';
+import { HEROES, heroById } from './game/heroes';
+import { portrait } from './render/portraits';
 import { openPack, PACKS, type PackId } from './game/packs';
 import { Rng, randomSeed } from './game/rng';
 import { claimDaily, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
@@ -307,4 +309,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, profile } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, profile, portrait, heroes: HEROES } });

@@ -245,14 +245,14 @@ export function pixelateSprite(src: HTMLCanvasElement, outline = '#0b0812'): HTM
   const alpha = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) alpha[i] = d[i * 4 + 3] > 110 ? 1 : 0;
   const o = [1, 3, 5].map((i) => parseInt(outline.slice(i, i + 2), 16));
-  const L = 12;
+  const L = 16;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       const p = i * 4;
       if (alpha[i]) {
         const b = (((x & 1) ^ (y & 1)) * 2 + (y & 1)) / 4 - 0.375;
-        for (let k = 0; k < 3; k++) d[p + k] = Math.max(0, Math.min(255, Math.round(((d[p + k] / 255) * L + b * 0.4)) * (255 / L)));
+        for (let k = 0; k < 3; k++) d[p + k] = Math.max(0, Math.min(255, Math.round(((d[p + k] / 255) * L + b * 0.25)) * (255 / L)));
         d[p + 3] = 255;
         continue;
       }

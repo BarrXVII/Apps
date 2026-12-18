@@ -21,7 +21,7 @@ function topBar(app: MenuApp, title: string, back = true) {
   return h(
     'header',
     { class: 'topbar' },
-    back ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Indietro', onclick: () => (play('tap'), app.show('hub')) }, '‹') : h('span', { class: 'logo' }, 'CRIPTA'),
+    back ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Indietro', onclick: () => (play('tap'), app.show('hub')) }, '‹') : h('span', { class: 'logo' }, 'Cripta'),
     back ? h('h1', null, title) : null,
     h('div', { class: 'wallet', 'aria-label': `${fmt(app.profile.coins)} monete` }, coinIcon(), h('b', null, fmt(app.profile.coins))),
   );
