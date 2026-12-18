@@ -293,6 +293,49 @@ export interface Core {
 
 export type WearSlot = 'head' | 'eyes' | 'neck';
 
+/* ---------- viaggi e valigia ---------- */
+export type TripKind = 'mare' | 'montagna' | 'neve' | 'citta' | 'lavoro' | 'campeggio';
+export type Transport = 'aereo' | 'treno' | 'auto' | 'nave' | 'bus';
+export type PackCat = 'vestiti' | 'igiene' | 'documenti' | 'tech' | 'salute' | 'extra';
+export interface PackItem {
+  id: string;
+  name: string;
+  emoji: string;
+  cat: PackCat;
+  qty: number;
+  packed: boolean;
+  /** Già messo almeno una volta (i punti si danno una volta sola). */
+  once?: boolean;
+}
+export interface TripCheck {
+  id: string;
+  text: string;
+  done: boolean;
+}
+export interface Trip {
+  id: string;
+  /** Dove si va. */
+  dest: string;
+  emoji: string;
+  from?: ISODate;
+  to?: ISODate;
+  kinds: TripKind[];
+  transport: Transport;
+  /** Orario di partenza (HH:MM). */
+  time?: string;
+  stay?: string;
+  who?: string;
+  booking?: string;
+  budget?: number;
+  note?: string;
+  items: PackItem[];
+  checks: TripCheck[];
+  createdAt: ISODate;
+  /** Giorno in cui la valigia è stata chiusa (tutto dentro). */
+  closedAt?: ISODate;
+  rewarded?: boolean;
+}
+
 export interface State {
   core: Core;
   tasks: Task[];
@@ -302,6 +345,7 @@ export interface State {
   habits: Habit[];
   subs: Sub[];
   couple: Couple;
+  trips: Trip[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -348,6 +392,7 @@ export function emptyState(): State {
     habits: [],
     subs: [],
     couple: emptyCouple(),
+    trips: [],
   };
 }
 

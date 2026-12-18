@@ -51,9 +51,6 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear }
           <stop offset="1" stopColor="#7f8792" />
         </linearGradient>
       </defs>
-      {/* trespolo nei colori del tema */}
-      <rect className="pp-perch" x="14" y="103" width="96" height="9" rx="4.5" />
-      <rect x="20" y="104.5" width="60" height="2.5" rx="1.25" fill="#fff" opacity="0.35" />
       <g className="pp-all">
         {/* coda */}
         <path d="M46 84 C34 96 22 106 8 116 C24 112 40 102 54 92 Z" fill="#6e7580" />

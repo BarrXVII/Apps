@@ -5,6 +5,7 @@ import { deleteTask, saveTask, toast, updateSettings, useStore } from '../lib/st
 import { byTime, CATEGORIES, isDoneOn, isOverdue, isRecurring, monthGrid, TASK_EMOJIS, tasksOnDate } from '../lib/tasks';
 import { deliverReminder, exportAllReminders, REMIND_OPTIONS, SHORTCUT_NAME } from '../lib/remind';
 import { askNotifications } from '../lib/reminders';
+import { countdown, isPast, packedCount } from '../lib/trips';
 import type { Difficulty, Repeat, Task } from '../lib/types';
 import { TaskRow } from '../components/TaskRow';
 import { confirmDialog, Seg, Sheet } from '../components/Sheet';
@@ -22,6 +23,7 @@ export default function Tasks({ nav, initialView }: { nav: Nav; initialView?: st
   const [cat, setCat] = useState<string>('');
   const t = today();
 
+  const soon = s.trips.filter((x) => !isPast(x, t)).sort((a, b) => ((a.from ?? '9') < (b.from ?? '9') ? -1 : 1))[0];
   const byCat = (x: Task) => !cat || x.category === cat;
   const open = (x: Task) => nav.editTask(x.id);
   let content;
@@ -137,6 +139,11 @@ export default function Tasks({ nav, initialView }: { nav: Nav; initialView?: st
         ))}
       </div>}
       {content}
+      <button className="card tight row trip-btn" style={{ textAlign: 'left' }} onClick={() => nav.game('suitcase')}>
+        <span style={{ fontSize: '1.8rem' }}>🧳</span>
+        <span className="grow"><b>Prepara la valigia</b><br /><span className="muted small">{soon ? `${soon.emoji} ${soon.dest}: ${countdown(soon).toLowerCase()} · ${packedCount(soon)}/${soon.items.length} in valigia` : 'Segna il viaggio e cosa portare'}</span></span>
+        <IconNext />
+      </button>
       <button className="card tight row" style={{ textAlign: 'left' }} onClick={() => nav.game('bubbles')}>
         <span style={{ fontSize: '1.8rem' }}>🫧</span>
         <span className="grow"><b>Scoppia le bolle</b><br /><span className="muted small">Spunta le cose di oggi giocando</span></span>
