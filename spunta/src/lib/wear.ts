@@ -1,8 +1,9 @@
 // Accessori di Pippo: si sbloccano con i livelli, con le serie delle abitudini o con la polvere di stelle.
 import { levelOf } from './rewards';
+import { bondLevel } from './pet';
 import type { State, WearSlot } from './types';
 
-export type Unlock = { kind: 'free' } | { kind: 'level'; n: number } | { kind: 'streak'; n: number } | { kind: 'dust'; n: number } | { kind: 'duo'; n: number } | { kind: 'trip'; n: number } | { kind: 'food'; n: number };
+export type Unlock = { kind: 'free' } | { kind: 'level'; n: number } | { kind: 'streak'; n: number } | { kind: 'dust'; n: number } | { kind: 'duo'; n: number } | { kind: 'trip'; n: number } | { kind: 'food'; n: number } | { kind: 'bond'; n: number };
 
 export interface WearItem {
   id: string;
@@ -68,6 +69,7 @@ export function unlockLabel(u: Unlock): string {
     case 'duo': return `${u.n} partite in due`;
     case 'trip': return u.n === 1 ? 'Chiudi una valigia' : `Chiudi ${u.n} valigie`;
     case 'food': return `Salva ${u.n} cibi dallo spreco`;
+    case 'bond': return `Amicizia con Pippo: livello ${u.n}`;
   }
 }
 
@@ -81,6 +83,7 @@ export function hasWear(s: State, w: WearItem): boolean {
     case 'duo': return (s.core.duoPlayed ?? 0) >= u.n;
     case 'trip': return s.trips.filter((t) => t.rewarded).length >= u.n;
     case 'food': return (s.core.food?.used ?? 0) >= u.n;
+    case 'bond': return bondLevel(s.core.pet?.bond ?? 0) >= u.n;
     case 'dust': return s.core.wear.owned.includes(w.id);
   }
 }
@@ -95,6 +98,7 @@ export function wearProgress(s: State, w: WearItem): [number, number] {
     case 'duo': return [s.core.duoPlayed ?? 0, u.n];
     case 'trip': return [s.trips.filter((t) => t.rewarded).length, u.n];
     case 'food': return [s.core.food?.used ?? 0, u.n];
+    case 'bond': return [bondLevel(s.core.pet?.bond ?? 0), u.n];
     case 'dust': return [Math.min(s.core.dust, u.n), u.n];
   }
 }

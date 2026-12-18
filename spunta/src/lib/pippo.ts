@@ -11,8 +11,9 @@ import { isDone, isPlanned, nextMilestone, streakOf } from './habits';
 import { inDaysLabel, subsDue } from './subs';
 import { balanceOf, partnerName } from './couple';
 import type { State } from './types';
+import { isAsleep, NEEDS, petNeed, petNow } from './pet';
 
-export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings' | 'habit' | 'sub' | 'together' | 'food' | 'maint' | 'trip';
+export type PippoKind = 'hello' | 'fact' | 'trend' | 'news' | 'onthisday' | 'tasks' | 'cheer' | 'limit' | 'water' | 'goal' | 'savings' | 'habit' | 'sub' | 'together' | 'food' | 'maint' | 'trip' | 'pet';
 
 export interface PippoMsg {
   id: string;
@@ -20,7 +21,7 @@ export interface PippoMsg {
   label: string;
   text: string;
   /** Pulsante per andare dove serve. */
-  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; view?: string; game?: 'water' | 'steps' | 'fruit' | 'balloon' | 'piggy' | 'pantry' | 'maint' | 'suitcase'; arg?: string };
+  action?: { label: string; tab?: 'tasks' | 'money' | 'today'; view?: string; game?: 'water' | 'steps' | 'fruit' | 'balloon' | 'piggy' | 'pantry' | 'maint' | 'suitcase' | 'house'; arg?: string };
   link?: string;
   mood: 'happy' | 'worried' | 'curious';
 }
@@ -101,6 +102,18 @@ export function compose(s: State, feed: FeedItem[], seen: Set<string>, last?: Pi
     }
 
     // Cibi che scadono
+    // Pippo da accudire
+    const need = s.core.pet && !isAsleep(now) ? petNeed(petNow(s.core.pet, now.getTime())) : null;
+    if (need) {
+      const n = NEEDS.find((x) => x.id === need)!;
+      const lines = {
+        food: ['Ho un buco nello stomaco… mi dai qualche seme? 🌾', 'Cip… ho fame! Mi porti una mela?', 'Il mio pancino brontola. Pappa?'],
+        fun: ['Giochiamo a palla? Mi annoio tantissimo!', 'Uffa, nessuno gioca con me… 🎾', 'Lanciami la pallina, dai!'],
+        clean: ['Ho le piume tutte arruffate… un bagnetto?', 'Mi sento un po’ sporchino. Mi lavi?', 'Splash splash? Mi serve proprio un bagnetto!'],
+      }[need];
+      add('pet', 5, () => ({ id: `pet-${need}-${t}-${hour}`, kind: 'pet', label: `${n.emoji} ${n.low}`, text: pick(lines, r), action: { label: 'Vai da Pippo', game: 'house' }, mood: 'worried' }));
+    }
+
     const food = expiringSoon(s.pantry, t, 1);
     if (food.length)
       add('food', 4, () => {

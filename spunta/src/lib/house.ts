@@ -2,6 +2,7 @@
 import type { State } from './types';
 import { bestStreak, type Unlock } from './wear';
 import { levelOf } from './rewards';
+import { bondLevel } from './pet';
 
 export type DecorSlot = 'wall' | 'floor' | 'left' | 'right' | 'rug' | 'art' | 'ceiling' | 'perch';
 export interface Decor {
@@ -72,6 +73,12 @@ export const DECOR: Decor[] = [
   { id: 'c-lights', slot: 'ceiling', name: 'Lucine', emoji: '✨', unlock: { kind: 'level', n: 5 } },
   { id: 'c-disco', slot: 'ceiling', name: 'Palla da discoteca', emoji: '🪩', unlock: { kind: 'dust', n: 220 } },
   { id: 'c-balloons', slot: 'ceiling', name: 'Palloncini', emoji: '🎈', unlock: { kind: 'duo', n: 1 } },
+  // Sbloccati con l'amicizia di Pippo
+  { id: 'r-toys', slot: 'right', name: 'Orsetto', emoji: '🧸', unlock: { kind: 'bond', n: 2 } },
+  { id: 'l-bath', slot: 'left', name: 'Vasca da bagno', emoji: '🛁', unlock: { kind: 'bond', n: 3 } },
+  { id: 'a-heart', slot: 'art', name: 'Cuore', emoji: '💝', unlock: { kind: 'bond', n: 5 } },
+  { id: 'p-heart', slot: 'perch', name: 'Cuscino a cuore', emoji: '💖', unlock: { kind: 'bond', n: 8 } },
+  { id: 'c-rainbow', slot: 'ceiling', name: 'Arcobaleno', emoji: '🌈', unlock: { kind: 'bond', n: 10 } },
   // Tappeto
   { id: 'g-round', slot: 'rug', name: 'Tappeto tondo', bg: 'radial-gradient(circle,#ffa8a8 0 30%,#ff8787 30% 55%,#fa5252 55%)', unlock: { kind: 'free' } },
   { id: 'g-blue', slot: 'rug', name: 'Tappeto blu', bg: 'repeating-radial-gradient(circle,#74c0fc 0 8px,#4dabf7 8px 16px)', unlock: { kind: 'level', n: 4 } },
@@ -90,6 +97,7 @@ export function hasDecor(s: State, d: Decor): boolean {
     case 'duo': return (s.core.duoPlayed ?? 0) >= u.n;
     case 'trip': return s.trips.filter((t) => t.rewarded).length >= u.n;
     case 'food': return (s.core.food?.used ?? 0) >= u.n;
+    case 'bond': return bondLevel(s.core.pet?.bond ?? 0) >= u.n;
     case 'dust': return (s.core.house?.owned ?? []).includes(d.id);
   }
 }
@@ -106,6 +114,7 @@ export function decorProgress(s: State, d: Decor): [number, number] {
     case 'duo': return [s.core.duoPlayed ?? 0, u.n];
     case 'trip': return [s.trips.filter((t) => t.rewarded).length, u.n];
     case 'food': return [s.core.food?.used ?? 0, u.n];
+    case 'bond': return [bondLevel(s.core.pet?.bond ?? 0), u.n];
     case 'dust': return [s.core.dust, u.n];
   }
 }

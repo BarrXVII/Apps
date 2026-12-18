@@ -324,6 +324,8 @@ export interface Core {
   recapSeen?: ISODate;
   /** Partite in due giocate. */
   duoPlayed?: number;
+  /** Pippo da accudire. */
+  pet?: Pet;
   /** Scambi di collezionabili conclusi. */
   tradesDone?: number;
   /** Casetta di Pippo: arredi comprati, scelti e collezionabili sulla mensola. */
@@ -538,4 +540,23 @@ export function defaultGoals(): Goal[] {
     { id: 'clean', name: 'Pulizie', emoji: '🧹', unit: 'min', target: 15, step: 5, color: '#868e96', on: false, preset: true },
     { id: 'screen', name: 'Sera senza schermi', emoji: '🌙', unit: 'min', target: 30, step: 15, color: '#5c7cfa', on: false, preset: true },
   ];
+}
+
+export interface Pet {
+  /** Valori 0-100 all'istante `at`. */
+  food: number;
+  fun: number;
+  clean: number;
+  at: number;
+  /** Semi da dargli da mangiare (si guadagnano con i punti esperienza). */
+  seeds: number;
+  xpFrac: number;
+  /** Punti amicizia. */
+  bond: number;
+  /** Ultimo regalo ritirato. */
+  gift?: string;
+  /** Punti amicizia presi oggi per tipo di cura. */
+  today: { d: string; feed: number; play: number; bath: number; cuddle: number };
+  /** Quante volte l'hai nutrito in tutto. */
+  fed?: number;
 }

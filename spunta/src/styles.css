@@ -885,3 +885,32 @@ b.p0 { color: var(--accent); } b.p1 { color: var(--accent-2); }
 .trade-pick > .cc { width: 100%; }
 .jar-chips { flex-shrink: 0; min-height: max-content; }
 .jar-chips .chip { flex-shrink: 0; }
+
+/* Pippo da accudire */
+.house.night::after { content: ''; position: absolute; inset: 0; background: rgba(20, 16, 60, .38); pointer-events: none; }
+.house.sad .h-pippo { filter: saturate(.75); }
+.h-zzz { position: absolute; bottom: 92%; right: -6px; font-size: 1.5rem; animation: bob 1.6s ease-in-out infinite alternate; }
+.h-dirt { position: absolute; left: 30%; bottom: 8%; font-size: 1.2rem; letter-spacing: 18px; opacity: .85; pointer-events: none; }
+.h-fly { position: absolute; font-size: 1.8rem; pointer-events: none; animation: h-fly 1.2s ease-out forwards; z-index: 3; }
+@keyframes h-fly { from { transform: translate(-50%, 40px) scale(.6); opacity: 0; } 30% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } to { transform: translate(-50%, -60px) scale(1); opacity: 0; } }
+.h-pippo.playing { pointer-events: none; }
+.ball { position: absolute; transform: translate(-50%, -50%); font-size: 2.3rem; width: 64px; height: 64px; display: grid; place-items: center; background: none; z-index: 4; animation: ball-in .25s ease-out; touch-action: manipulation; }
+.ball.hit { animation: popout .25s forwards; }
+@keyframes ball-in { from { transform: translate(-50%, -50%) scale(0) rotate(-180deg); } }
+.ball-count { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: var(--surface-solid, #fff); color: var(--text); padding: 4px 12px; border-radius: 99px; font-weight: 800; font-size: .8rem; z-index: 5; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+.bath { position: absolute; inset: 0; z-index: 4; touch-action: none; }
+.bubble { position: absolute; font-size: 1.6rem; transition: opacity .2s, transform .2s; cursor: pointer; }
+.bubble.gone { opacity: 0; pointer-events: none; }
+.pet-card { gap: 10px; }
+.pet-bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pet-bar { display: flex; gap: 6px; align-items: center; font-size: 1.3rem; padding: 6px 8px; border-radius: 14px; background: color-mix(in srgb, var(--line) 35%, transparent); }
+.pet-bar.low { animation: jiggle-soft 1.4s ease-in-out infinite; background: color-mix(in srgb, var(--out) 14%, transparent); }
+@keyframes jiggle-soft { 0%, 90%, 100% { transform: none; } 93% { transform: rotate(-2deg); } 96% { transform: rotate(2deg); } }
+.pet-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.pet-actions .btn { flex: 1; }
+.pet-gift { animation: pop 1.2s ease-in-out infinite; }
+.pet-foods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pet-food { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 16px; background: color-mix(in srgb, var(--line) 35%, transparent); }
+.pet-food .em { font-size: 1.8rem; }
+.pet-food.off { opacity: .45; }
+.pippo-need { position: absolute; top: -4px; right: -6px; font-size: .95rem; background: var(--surface-solid, #fff); border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.25); animation: pop 1.4s ease-in-out infinite; }
