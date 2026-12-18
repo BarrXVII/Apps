@@ -13,6 +13,7 @@ export default function PregnancyLogSheet(props: {
   date: ISODate;
   initial?: PregnancyLog;
   onClose: () => void;
+  groupPrefs?: Record<string, 'open' | 'closed' | 'hidden'>;
   onSave: (l: PregnancyLog) => void;
 }) {
   const { date, initial, onClose, onSave } = props;
@@ -43,6 +44,7 @@ export default function PregnancyLogSheet(props: {
 
         <ChipCatalog
           groups={GROUPS}
+          prefs={props.groupPrefs}
           selected={new Set([...moods, ...symptoms])}
           onToggle={(id) => (MOOD_IDS.has(id) ? toggle(moods, setMoods, id) : toggle(symptoms, setSymptoms, id))}
         />

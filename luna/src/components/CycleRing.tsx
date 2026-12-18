@@ -50,8 +50,8 @@ export default function CycleRing(props: {
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="ring" role="img" aria-label="Anello del ciclo">
         <defs>
           <radialGradient id="ringDisc" cx="40%" cy="35%" r="70%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#fdeeea" />
+            <stop offset="0%" style={{ stopColor: 'var(--ring-a)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--ring-b)' }} />
           </radialGradient>
         </defs>
         <circle cx={C} cy={C} r={R - STROKE / 2 - 10} fill="url(#ringDisc)" className="ring-disc" />
@@ -83,13 +83,14 @@ export default function CycleRing(props: {
         <path
           d={arc((fertileFrom - 1) * per + 2, fertileTo * per - 2, R + STROKE / 2 + 12)}
           stroke="var(--c-fertile)"
+          className="ring-fertile"
           strokeWidth={5}
           strokeLinecap="round"
           fill="none"
         />
         {(() => {
           const o = polar((ovulationDay - 0.5) * per, R + STROKE / 2 + 12);
-          return <circle cx={o.x} cy={o.y} r={7} fill="var(--c-fertile)" stroke="var(--bg)" strokeWidth={3} />;
+          return <circle className="ring-fertile" cx={o.x} cy={o.y} r={7} fill="var(--c-fertile)" stroke="var(--bg)" strokeWidth={3} />;
         })()}
         {marker !== null &&
           (() => {
@@ -97,7 +98,7 @@ export default function CycleRing(props: {
             return (
               <g className="ring-knob">
                 <circle cx={m.x} cy={m.y} r={STROKE / 2 + 7} fill="var(--ink)" />
-                <circle cx={m.x} cy={m.y} r={STROKE / 2 - 1} fill="#fff" />
+                <circle cx={m.x} cy={m.y} r={STROKE / 2 - 1} fill="var(--card)" />
               </g>
             );
           })()}

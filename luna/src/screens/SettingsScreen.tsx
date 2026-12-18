@@ -14,6 +14,9 @@ import { dateDialog, openDialog } from '../components/Dialogs';
 import { formatShort, fromISO } from '../lib/dates';
 import { lmpFromDue, lmpFromUltrasound, dueFromLmp, pregnancyStatus } from '../lib/pregnancy';
 import { activatePregnancy, endPregnancy, undoPregnancy } from '../lib/pregnancyActions';
+import AppearanceSheet from '../components/AppearanceSheet';
+import { THEMES } from '../lib/themes';
+import { appearanceOf } from '../lib/types';
 
 function UltrasoundForm({ done }: { done: (v: { date: string; w: number; d: number } | null) => void }) {
   const [date, setDate] = useState(today());
@@ -61,6 +64,8 @@ export default function SettingsScreen({ settings, stats, onChange }: { settings
   const [msg, setMsg] = useState<string | null>(null);
   const [perm, setPerm] = useState(() => ('Notification' in window ? Notification.permission : 'denied'));
   const r = settings.reminders;
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const ap = appearanceOf(settings);
 
   async function update(patch: Partial<Settings>) {
     await saveSettings({ ...settings, ...patch });
@@ -107,6 +112,32 @@ export default function SettingsScreen({ settings, stats, onChange }: { settings
           <h1 className="display">Impostazioni</h1>
         </div>
       </header>
+
+      <button className="card appearance-entry" onClick={() => setAppearanceOpen(true)}>
+        <span className="swatch" aria-hidden>
+          {(THEMES.find((t) => t.id === ap.theme)?.swatch ?? [ap.customColor, ap.customColor, ap.customColor]).map((c, i) => (
+            <i key={i} style={{ background: c }} />
+          ))}
+        </span>
+        <span>
+          <strong>Aspetto e personalizzazione</strong>
+          <span className="block small muted">
+            {ap.theme === 'custom' ? 'Colore a scelta' : THEMES.find((t) => t.id === ap.theme)?.name}
+            {ap.dark === 'on' ? ' · scuro' : ap.dark === 'auto' ? ' · scuro automatico' : ''} · nome, testo, forme, home e annotazioni
+          </span>
+        </span>
+        <span className="cat-arrow" aria-hidden>›</span>
+      </button>
+      {appearanceOpen && (
+        <AppearanceSheet
+          settings={settings}
+          onClose={() => setAppearanceOpen(false)}
+          onSave={async (appearance) => {
+            await saveSettings({ ...settings, appearance });
+            onChange();
+          }}
+        />
+      )}
 
       {settings.pregnancy ? (
         <div className="card preg-settings">

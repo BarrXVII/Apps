@@ -13,6 +13,7 @@ export default function DayLogSheet(props: {
   date: ISODate;
   initial?: DayLog;
   onClose: () => void;
+  groupPrefs?: Record<string, 'open' | 'closed' | 'hidden'>;
   onSaved: () => void;
 }) {
   const { date, initial, onClose, onSaved } = props;
@@ -64,6 +65,7 @@ export default function DayLogSheet(props: {
 
         <ChipCatalog
           groups={GROUPS}
+          prefs={props.groupPrefs}
           selected={new Set([...moods, ...symptoms])}
           onToggle={(id) => (MOOD_IDS.has(id) ? toggle(moods, setMoods, id) : toggle(symptoms, setSymptoms, id))}
         />

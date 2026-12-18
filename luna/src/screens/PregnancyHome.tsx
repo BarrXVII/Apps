@@ -23,6 +23,7 @@ export default function PregnancyHome(props: {
   onUndo: () => void;
   onDismissUndo: () => void;
   onOpenVisits: () => void;
+  name?: string;
 }) {
   const { pregnancy: p, onLog, onUndo, onDismissUndo, onOpenVisits } = props;
   const st = pregnancyStatus(p);
@@ -51,7 +52,7 @@ export default function PregnancyHome(props: {
 
       <header className="top">
         <div>
-          <span className="eyebrow">Gravidanza · {tri.name.toLowerCase()}</span>
+          <span className="eyebrow">{props.name?.trim() ? `Ciao ${props.name.trim()} · ` : 'Gravidanza · '}{tri.name.toLowerCase()}</span>
           <h1 className="display">Settimana {st.currentWeek}</h1>
         </div>
         <div className="logo-mark preg" aria-hidden>

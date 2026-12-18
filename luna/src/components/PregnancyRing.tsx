@@ -35,8 +35,8 @@ export default function PregnancyRing({ gaDays, children }: { gaDays: number; ch
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="ring" role="img" aria-label="Avanzamento della gravidanza">
         <defs>
           <radialGradient id="pregDisc" cx="40%" cy="35%" r="70%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#eef0ff" />
+            <stop offset="0%" style={{ stopColor: 'var(--ring-a)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--ring-b)' }} />
           </radialGradient>
         </defs>
         <circle cx={C} cy={C} r={R - STROKE / 2 - 10} fill="url(#pregDisc)" />
@@ -60,7 +60,7 @@ export default function PregnancyRing({ gaDays, children }: { gaDays: number; ch
           );
         })}
         <g>
-          <circle cx={knob.x} cy={knob.y} r={STROKE / 2 + 5} fill="#fff" />
+          <circle cx={knob.x} cy={knob.y} r={STROKE / 2 + 5} fill="var(--card)" />
           <circle cx={knob.x} cy={knob.y} r={STROKE / 2 - 3} fill="var(--accent)" />
         </g>
       </svg>

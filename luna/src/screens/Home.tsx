@@ -6,7 +6,7 @@ import { IconPlus, IconSparkle } from '../components/Icons';
 import { infoForDate, type CycleStats } from '../lib/cycle';
 import { addDays, diffDays, formatShort, fromISO, today, weekdayLetter, type ISODate } from '../lib/dates';
 import { PHASES, DISCLAIMER } from '../lib/phases';
-import type { DayLog } from '../lib/types';
+import type { Appearance, DayLog } from '../lib/types';
 import { upcoming, type Insight } from '../lib/insights';
 
 const CONF_LABEL = { alta: 'Alta', media: 'Media', bassa: 'Bassa' } as const;
@@ -23,8 +23,11 @@ export default function Home(props: {
   insights: Insight[];
   onEdit: (d: ISODate) => void;
   onPregnancy: () => void;
+  appearance: Appearance;
 }) {
-  const { stats, logMap, insights, onEdit, onPregnancy } = props;
+  const { stats, logMap, insights, onEdit, onPregnancy, appearance: ap } = props;
+  const tiles = { ...ap.tiles, fertile: ap.tiles.fertile && ap.showFertile };
+  const nTiles = Object.values(tiles).filter(Boolean).length;
   const t = today();
   const [selected, setSelected] = useState<ISODate>(t);
   const info = infoForDate(selected, stats);
@@ -48,7 +51,7 @@ export default function Home(props: {
     <div className="home">
       <header className="top">
         <div>
-          <span className="eyebrow">{greeting()}</span>
+          <span className="eyebrow">{greeting()}{ap.name.trim() ? `, ${ap.name.trim()}` : ''}</span>
           <h1 className="display">
             {fromISO(selected).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}
           </h1>
@@ -117,8 +120,9 @@ export default function Home(props: {
         )}
       </CycleRing>
 
-      {todayInfo && (
-        <div className="bento">
+      {todayInfo && nTiles > 0 && (
+        <div className={`bento ${nTiles % 2 ? 'odd' : ''}`}>
+          {tiles.next && (
           <div className="tile tile-coral">
             <span className="tile-label">Prossimo ciclo</span>
             {todayInfo.late ? (
@@ -139,12 +143,16 @@ export default function Home(props: {
             )}
             <span className="shape shape-circle" />
           </div>
+          )}
+          {tiles.fertile && (
           <div className="tile tile-lilac">
             <span className="tile-label">Finestra fertile</span>
             <strong className="tile-mid display">{fertileText}</strong>
             <span className="tile-sub">ovulazione ~{formatShort(addDays(todayInfo.cycleStart, stats.ovulationDay - 1))}</span>
             <span className="shape shape-star">✦</span>
           </div>
+          )}
+          {tiles.confidence && (
           <div className="tile tile-white">
             <span className="tile-label">Affidabilità</span>
             <span className="conf">
@@ -157,6 +165,8 @@ export default function Home(props: {
               {stats.irregular ? 'cicli irregolari: range ampio' : `${stats.usedLengths.length} cicli analizzati`}
             </span>
           </div>
+          )}
+          {tiles.average && (
           <div className="tile tile-mint">
             <span className="tile-label">Ciclo medio</span>
             <strong className="tile-num display">
@@ -166,6 +176,7 @@ export default function Home(props: {
             <span className="tile-sub">mestruazioni ~{stats.periodLength} gg</span>
             <span className="shape shape-pill" />
           </div>
+          )}
         </div>
       )}
 

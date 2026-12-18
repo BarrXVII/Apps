@@ -16,7 +16,8 @@ import { today, type ISODate } from './lib/dates';
 import { saveSettings } from './lib/db';
 import { normalizePregnancy } from './lib/pregnancy';
 import { activatePregnancy, undoPregnancy } from './lib/pregnancyActions';
-import type { Pregnancy } from './lib/types';
+import { appearanceOf, type Pregnancy } from './lib/types';
+import { applyAppearance } from './lib/themes';
 import PregnancyHome from './screens/PregnancyHome';
 import PregnancyVisits from './screens/PregnancyVisits';
 import PregnancyTools from './screens/PregnancyTools';
@@ -74,11 +75,17 @@ export default function App({ initial = {} }: { initial?: UiState }) {
   const [pregLogOpen, setPregLogOpen] = useState(false);
   const tabs = pregnancy ? PREG_TABS : TABS;
 
-  // Colori della modalità gravidanza su tutta la pagina (anche finestre e fogli).
+  // Tema, modalità e preferenze su tutta la pagina (anche finestre e fogli).
+  const appearance = useMemo(() => appearanceOf(settings), [settings]);
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
   useEffect(() => {
-    document.documentElement.dataset.mode = pregnancy ? 'pregnancy' : 'cycle';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pregnancy ? '#f3f1ff' : '#f7d6d9');
-  }, [pregnancy]);
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return;
+    const on = () => setSystemDark(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  useEffect(() => applyAppearance(settings, systemDark), [settings, systemDark]);
   // Cambiando modalità si torna a "Oggi".
   const mode = pregnancy ? 'p' : 'c';
   const [lastMode, setLastMode] = useState(mode);
@@ -177,6 +184,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
                     onUndo={async () => (await undoPregnancy({ ...settings, pregnancy }, false)) && reload()}
                     onDismissUndo={() => savePregnancy({ ...pregnancy, undoDismissed: true })}
                     onOpenVisits={() => setTab('visits')}
+                    name={appearance.name}
                   />
                 )}
                 {tab === 'visits' && <PregnancyVisits pregnancy={pregnancy} onChange={savePregnancy} />}
@@ -191,6 +199,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
                     insights={insights}
                     onEdit={setEditing}
                     onPregnancy={async () => (await activatePregnancy(settings, stats)) && reload()}
+                    appearance={appearance}
                   />
                 )}
                 {tab === 'calendar' && <CalendarScreen stats={stats} logMap={logMap} onEdit={setEditing} />}
@@ -214,6 +223,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
               date={today()}
               initial={pregnancy.diary[today()]}
               onClose={() => setPregLogOpen(false)}
+              groupPrefs={appearance.groupPrefs}
               onSave={async (l) => {
                 setPregLogOpen(false);
                 const diary = { ...pregnancy.diary };
@@ -229,6 +239,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
               date={editing}
               initial={logMap.get(editing)}
               onClose={() => setEditing(null)}
+              groupPrefs={appearance.groupPrefs}
               onSaved={async () => {
                 setEditing(null);
                 await reload();

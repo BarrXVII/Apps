@@ -87,8 +87,8 @@ export default function CalendarScreen(props: {
         <div className="legend">
           <span><i className="lg period" /> Mestruazioni</span>
           <span><i className="lg pred" /> Previste</span>
-          <span><i className="lg fertile" /> Fertile</span>
-          <span><i className="lg ovu" /> Ovulazione</span>
+          <span className="lg-fertile"><i className="lg fertile" /> Fertile</span>
+          <span className="lg-fertile"><i className="lg ovu" /> Ovulazione</span>
         </div>
       </div>
 
@@ -108,7 +108,7 @@ export default function CalendarScreen(props: {
               <span className="phase-pill" style={{ background: PHASES[info.phase].color }}>
                 {PHASES[info.phase].name}
               </span>
-              {info.fertile && <span className="phase-pill lilac">{info.ovulation ? '✦ Ovulazione' : '✿ Fertile'}</span>}
+              {info.fertile && <span className="phase-pill lilac fert-pill">{info.ovulation ? '✦ Ovulazione' : '✿ Fertile'}</span>}
             </div>
           </div>
         ) : (

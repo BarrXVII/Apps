@@ -19,6 +19,8 @@ export interface Settings {
   /** Inizio dell'ultimo ciclo indicato all'onboarding. */
   seedPeriodStart?: ISODate;
   reminders: Reminders;
+  /** Tema, testo, home e annotazioni. */
+  appearance?: Partial<Appearance>;
   /** Gravidanza in corso (modalità gravidanza attiva). */
   pregnancy?: Pregnancy;
   /** Gravidanze concluse: i cicli che le contengono non entrano nelle medie. */
@@ -100,3 +102,43 @@ export const DEFAULT_SETTINGS: Settings = {
   periodLength: 5,
   reminders: DEFAULT_REMINDERS,
 };
+
+export type ThemeId = 'rose' | 'mint' | 'peach' | 'lavender' | 'sky' | 'neutral' | 'custom';
+
+export interface Appearance {
+  theme: ThemeId;
+  /** Colore principale del tema "a scelta" ('#rrggbb'). */
+  customColor: string;
+  dark: 'off' | 'on' | 'auto';
+  /** Nome per il saluto in home. */
+  name: string;
+  textSize: 'normal' | 'large' | 'xl';
+  corners: 'round' | 'soft' | 'square';
+  decorations: boolean;
+  animations: boolean;
+  /** Riquadri della home del ciclo. */
+  tiles: { next: boolean; fertile: boolean; confidence: boolean; average: boolean };
+  /** Nasconde finestra fertile e ovulazione in tutta l'app. */
+  showFertile: boolean;
+  /** Stato dei gruppi di annotazioni: aperto di default o nascosto. */
+  groupPrefs: Record<string, 'open' | 'closed' | 'hidden'>;
+}
+
+export const DEFAULT_APPEARANCE: Appearance = {
+  theme: 'rose',
+  customColor: '#e86a8a',
+  dark: 'off',
+  name: '',
+  textSize: 'normal',
+  corners: 'round',
+  decorations: true,
+  animations: true,
+  tiles: { next: true, fertile: true, confidence: true, average: true },
+  showFertile: true,
+  groupPrefs: {},
+};
+
+export function appearanceOf(s: { appearance?: Partial<Appearance> } | null | undefined): Appearance {
+  const a = s?.appearance ?? {};
+  return { ...DEFAULT_APPEARANCE, ...a, tiles: { ...DEFAULT_APPEARANCE.tiles, ...(a.tiles ?? {}) }, groupPrefs: { ...(a.groupPrefs ?? {}) } };
+}
