@@ -30,78 +30,119 @@ const ls = {
   },
 };
 
-// Sagome di Pippo (spazio 120×120): un'unica forma per testa e corpo, la testa ripetuta sopra per poterla inclinare.
-const BODY = 'M74 25 C68 24.5 62 27 59.5 32 C57 37 56.5 44 55.5 50 C54.6 55 51.2 59 49.5 64 C46.5 73 46.5 84 50 92 C52.5 97 57 100.5 62 101.5 C68 102.5 75 100 80 95 C85.5 89 87.5 80 86.5 71 C86 64 84 58 82.5 54 C81.5 51 82 48 83.8 45.5 L83.5 33 C82 29 78.5 25.5 74 25 Z';
-const HEAD = 'M74 25 C68 24.5 62 27 59.5 32 C57 37 56.5 44 55.5 50 C55 54 58 57 63 58 C70 59 78 58 82.5 54 C81.5 51 82 48 83.8 45.5 L83.5 33 C82 29 78.5 25.5 74 25 Z';
-const WING = 'M56 56 C62 60 65.2 70 64.8 80 C64.4 88 61.4 94.5 57 98.5 C51 103.5 44.5 107.5 37 110.8 C42 105.5 45.6 99.5 47.6 93 C45.8 82 47.6 66 56 56 Z';
+// Sagome di Pippo (spazio 120×120), di profilo come nella foto: testa tonda, petto pieno, schiena inclinata, coda lunga.
+// Il corpo finisce al collo, sotto la testa: così la testa può girarsi senza lasciare un'ombra dietro.
+const BODY = 'M86.6 46 C86.4 48.4 86 50 85.4 51.6 C89.6 56.5 91.6 64.5 90 73 C88.4 82.5 81.5 91 73 95.5 C67 98.6 59 99 52.5 96.6 C48.6 95 45.4 92.6 43.4 90.4 L42.4 88.6 C48.4 78.6 54.6 67 60 57.5 C62.4 52.8 64.2 49.4 65.4 46 C70 40.5 81 40.5 86.6 46 Z';
+const HEAD = 'M77 24.5 C83 24.5 87.6 28.4 88.4 33.5 L88.2 45 C87.8 48 86.6 50 85.4 51.6 C80 54.5 71 54.5 66.4 51 C65 49 64.4 46 64.6 42.5 C64.8 32 70 24.5 77 24.5 Z';
+const WING = 'M67.5 49.5 C73 52 77.5 59 78 67 C78.4 75 73.5 83 64.5 88.8 C54 95.5 38 104 17 111.5 C26 104.5 33 97.5 39.5 89.5 C46 81.5 54 66.5 60 56.5 C62.2 52.6 64.6 50 67.5 49.5 Z';
 
-export function PippoBird({ mood = 'curious', talking = false, size = 64, wear }: { mood?: PippoMsg['mood']; talking?: boolean; size?: number; wear?: Partial<Record<WearSlot, string>> }) {
+/** Una piuma affusolata: dalla base (larga w) alla punta, piegata verso il punto di controllo. */
+const plume = (x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, w: number) =>
+  `M${x0 - w} ${y0} Q${cx - w * 0.6} ${cy} ${x1} ${y1} Q${cx + w * 0.6} ${cy} ${x0 + w} ${y0} Z`;
+// Ciuffo: piume lunghe e sottili che partono dalla fronte, salgono e si piegano all'indietro.
+const CREST: [number, number, number, number, number, number, number][] = [
+  [80, 27, 79.5, 12, 62.5, 2.5, 1.5],
+  [81.2, 26.6, 80.5, 14, 66, 7.5, 1.1],
+  [82.4, 26.6, 83, 13, 70.5, 3.2, 1.5],
+  [84, 27.2, 86.5, 16, 77, 6.5, 1.4],
+  [85.6, 28.4, 89.2, 21, 84, 12.5, 1.2],
+];
+
+/** Gesti che Pippo fa da solo quando nessuno lo tocca (durata in ms). */
+const IDLE: [string, number][] = [
+  ['look', 1700],
+  ['tilt', 1900],
+  ['preen', 2300],
+  ['flap', 1300],
+  ['fluff', 1000],
+  ['crest', 1300],
+  ['hop', 900],
+  ['stretch', 2000],
+  ['whistle', 1700],
+  ['shuffle', 1400],
+];
+
+export function PippoBird({ mood = 'curious', talking = false, size = 64, wear, idle = true }: { mood?: PippoMsg['mood']; talking?: boolean; size?: number; wear?: Partial<Record<WearSlot, string>>; idle?: boolean }) {
   const W = (slot: WearSlot) => {
     const id = wear?.[slot];
     const f = id ? WEAR_SVG[id] : undefined;
     return f ? f() : null;
   };
+  // Ogni tanto, se non sta parlando, Pippo fa un gesto a caso (mai lo stesso due volte di fila).
+  const [act, setAct] = useState('');
+  const talkRef = useRef(talking);
+  talkRef.current = talking;
+  useEffect(() => {
+    if (!idle) return;
+    let t: ReturnType<typeof setTimeout>;
+    let last = '';
+    const next = () => {
+      t = setTimeout(() => {
+        if (talkRef.current || document.hidden) return next();
+        const pool = IDLE.filter(([n]) => n !== last);
+        const [n, ms] = pool[Math.floor(Math.random() * pool.length)];
+        last = n;
+        setAct(n);
+        t = setTimeout(() => {
+          setAct('');
+          next();
+        }, ms);
+      }, 4000 + Math.random() * 7000);
+    };
+    next();
+    return () => clearTimeout(t);
+  }, [idle]);
   return (
-    <svg className={`pippo-bird ${talking ? 'talk' : ''} m-${mood}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
+    <svg className={`pippo-bird ${talking ? 'talk' : act ? `i-${act}` : ''} m-${mood}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
       <defs>
-        {/* Colori in coordinate assolute: testa e corpo usano la stessa luce e si fondono senza bordi */}
-        <radialGradient id="pp-skin" gradientUnits="userSpaceOnUse" cx="79" cy="58" r="52">
-          <stop offset="0" stopColor="#f2f4f6" />
-          <stop offset="0.3" stopColor="#d3d7dc" />
-          <stop offset="0.62" stopColor="#a1a8b0" />
-          <stop offset="1" stopColor="#5f666f" />
+        {/* Una sola luce per testa e corpo: si fondono senza bordi */}
+        <radialGradient id="pp-skin" gradientUnits="userSpaceOnUse" cx="84" cy="52" r="58">
+          <stop offset="0" stopColor="#d4d7db" />
+          <stop offset="0.3" stopColor="#a7acb2" />
+          <stop offset="0.62" stopColor="#80868d" />
+          <stop offset="1" stopColor="#50555c" />
         </radialGradient>
         <linearGradient id="pp-crest" gradientUnits="userSpaceOnUse" x1="0" y1="29" x2="0" y2="2">
-          <stop offset="0" stopColor="#c7ccd2" />
-          <stop offset="0.5" stopColor="#959ca5" />
-          <stop offset="1" stopColor="#5a616a" />
+          <stop offset="0" stopColor="#b3b8be" />
+          <stop offset="0.55" stopColor="#8a9098" />
+          <stop offset="1" stopColor="#5a6068" />
         </linearGradient>
-        <linearGradient id="pp-wing" gradientUnits="userSpaceOnUse" x1="58" y1="56" x2="42" y2="110">
-          <stop offset="0" stopColor="#a6adb5" />
-          <stop offset="0.5" stopColor="#7a818a" />
-          <stop offset="1" stopColor="#40464e" />
+        <linearGradient id="pp-wing" gradientUnits="userSpaceOnUse" x1="72" y1="52" x2="30" y2="104">
+          <stop offset="0" stopColor="#8c929a" />
+          <stop offset="0.5" stopColor="#6a7078" />
+          <stop offset="1" stopColor="#40454c" />
         </linearGradient>
-        <linearGradient id="pp-flight" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#6e757e" />
-          <stop offset="1" stopColor="#353a41" />
+        <linearGradient id="pp-flight" gradientUnits="userSpaceOnUse" x1="62" y1="62" x2="18" y2="110">
+          <stop offset="0" stopColor="#5f656d" />
+          <stop offset="1" stopColor="#2f343a" />
         </linearGradient>
-        <linearGradient id="pp-tail" gradientUnits="userSpaceOnUse" x1="56" y1="92" x2="8" y2="118">
-          <stop offset="0" stopColor="#7c838c" />
-          <stop offset="1" stopColor="#363b42" />
+        <linearGradient id="pp-tail" gradientUnits="userSpaceOnUse" x1="48" y1="90" x2="2" y2="114">
+          <stop offset="0" stopColor="#6a7078" />
+          <stop offset="1" stopColor="#2e3238" />
         </linearGradient>
-        <linearGradient id="pp-white" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="pp-white" gradientUnits="userSpaceOnUse" x1="76" y1="64" x2="46" y2="98">
           <stop offset="0" stopColor="#ffffff" />
-          <stop offset="1" stopColor="#d8d4c9" />
+          <stop offset="1" stopColor="#dedbd2" />
         </linearGradient>
-        <radialGradient id="pp-cheek" gradientUnits="userSpaceOnUse" cx="77" cy="41" r="6.6">
-          <stop offset="0" stopColor="#ffb265" />
-          <stop offset="0.45" stopColor="#ff8a33" />
-          <stop offset="0.78" stopColor="#f2741f" stopOpacity="0.95" />
-          <stop offset="1" stopColor="#f2741f" stopOpacity="0" />
+        <radialGradient id="pp-cheek" gradientUnits="userSpaceOnUse" cx="77.6" cy="41.6" r="6.2">
+          <stop offset="0" stopColor="#ffa64d" />
+          <stop offset="0.5" stopColor="#f2862e" />
+          <stop offset="0.8" stopColor="#de7426" stopOpacity="0.9" />
+          <stop offset="1" stopColor="#de7426" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="pp-iris" cx="0.4" cy="0.35" r="0.7">
-          <stop offset="0" stopColor="#5d3e2d" />
-          <stop offset="1" stopColor="#0c0706" />
+          <stop offset="0" stopColor="#4a3226" />
+          <stop offset="1" stopColor="#070404" />
         </radialGradient>
-        <linearGradient id="pp-beak" gradientUnits="userSpaceOnUse" x1="84" y1="31" x2="91" y2="47">
-          <stop offset="0" stopColor="#efe4da" />
-          <stop offset="0.55" stopColor="#bfaea1" />
-          <stop offset="1" stopColor="#857166" />
+        <linearGradient id="pp-beak" gradientUnits="userSpaceOnUse" x1="88" y1="33" x2="94" y2="48">
+          <stop offset="0" stopColor="#b9b4b2" />
+          <stop offset="0.6" stopColor="#8d8784" />
+          <stop offset="1" stopColor="#5f5a58" />
         </linearGradient>
         <linearGradient id="pp-toe" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#dcbcb0" />
-          <stop offset="1" stopColor="#a88a7f" />
+          <stop offset="0" stopColor="#a3a6ab" />
+          <stop offset="1" stopColor="#7b7f85" />
         </linearGradient>
-        <linearGradient id="pp-fade" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="80">
-          <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset="1" stopColor="#fff" stopOpacity="1" />
-        </linearGradient>
-        <mask id="pp-breast-mask">
-          <rect x="40" y="55" width="50" height="50" fill="url(#pp-fade)" />
-        </mask>
-        <pattern id="pp-scale" width="4.2" height="3.3" patternUnits="userSpaceOnUse">
-          <path d="M0 3.3 Q2.1 0.5 4.2 3.3" fill="none" stroke="#69707a" strokeWidth="0.35" />
-        </pattern>
         <filter id="pp-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2" /></filter>
         <filter id="pp-blur-s" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="0.8" /></filter>
         <clipPath id="pp-sil"><path d={BODY} /></clipPath>
@@ -109,103 +150,89 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear }
         <clipPath id="pp-wing-clip"><path d={WING} /></clipPath>
       </defs>
       <g className="pp-all">
-        {/* coda: tre penne lunghe che escono da sotto l'ala */}
-        <path d="M51 90 C40 99 25 108.5 7 117 C11.5 118.6 16 118.4 20 117 C32 111 44 103 56 95 Z" fill="url(#pp-tail)" />
-        <path d="M54 92 C45 102 34 111 21 118.6 C25.5 119.4 29.5 119 33 117.6 C43 111 51 103.5 58 96.5 Z" fill="#656c75" />
-        <path d="M56 94 C50 102 43 109 35 114.5 C38.5 114.7 41.5 114 44.5 112.6 C50 108 54 103 58.5 97.5 Z" fill="#7c838c" />
-        <path d="M53 91 C41 100.5 27 109.6 11.5 116.6 M55.5 93.4 C47 103 36.5 111.5 26.5 118 M57.4 95.3 C52 102 46 108 39.5 112.8" fill="none" stroke="#2b3035" strokeWidth="0.5" opacity="0.6" />
-        {/* zampe da pappagallo: due dita avanti e due indietro, che stringono il trespolo */}
-        <g fill="none" strokeLinecap="round">
-          <g stroke="url(#pp-toe)" strokeWidth="2.6">
-            <path d="M60 98.5 C59 101.5 57 103.6 54.6 104.6" />
-            <path d="M61.2 98.5 C61.2 101.4 61.8 103.4 63.2 104.8" />
-            <path d="M68.4 98.5 C67.6 101.4 66 103.4 64 104.5" />
-            <path d="M69.6 98.5 C70.6 101.4 72 103.4 74 104.5" />
-          </g>
-          <path d="M58.6 101 l1.6 0.6 M57.4 102.8 l1.4 0.8 M61 101.2 h1.6 M67.6 101.2 l1.4 -0.4 M70.2 101 l1.5 0.6 M71.2 102.8 l1.4 0.8" stroke="#8f7268" strokeWidth="0.45" />
+        {/* coda lunga e scura che esce da sotto l'ala */}
+        <g className="pp-tail">
+          <path d="M44 88 C32 96 18 105 1 113 C5 115 10 115 14 113.5 C26 107 38 99 49 92 Z" fill="url(#pp-tail)" />
+          <path d="M47 91 C37 99 26 107 12 115.5 C16 117 20 116.6 23 115 C33 109 42 102 51 94 Z" fill="#50565e" />
+          <path d="M46 90 C34 98.5 20 106.5 4.5 113.6 M49 93 C39 101 27.5 108.5 16.5 115.6" fill="none" stroke="#9aa0a7" strokeWidth="0.45" opacity="0.5" />
         </g>
-        <g fill="#3f3735"><circle cx="54.3" cy="104.8" r="0.8" /><circle cx="63.5" cy="105.1" r="0.8" /><circle cx="63.7" cy="104.7" r="0.8" /><circle cx="74.3" cy="104.7" r="0.8" /></g>
+        {/* zampe grigie: due dita avanti e due indietro attorno al trespolo */}
+        <g fill="none" strokeLinecap="round" stroke="url(#pp-toe)" strokeWidth="2.3">
+          <path d="M64.2 95.5 L63.6 100.8 C65.2 102.2 67.2 103.4 69.6 103.8 M63.6 100.8 C61.8 102.2 60.2 103.2 58.6 103.7" />
+          <path d="M71.6 93.8 L71.8 100.4 C73.6 101.8 75.6 103 77.8 103.6 M71.8 100.4 C70.2 101.8 68.8 102.9 67.2 103.6" />
+        </g>
+        <g fill="#3d3b3b"><circle cx="69.9" cy="103.9" r="0.7" /><circle cx="58.4" cy="103.8" r="0.7" /><circle cx="78.1" cy="103.6" r="0.7" /><circle cx="67" cy="103.7" r="0.7" /></g>
 
         {/* corpo e testa: un'unica sagoma */}
         <path d={BODY} fill="url(#pp-skin)" />
         <g clipPath="url(#pp-sil)">
-          {/* petto: piumette che sfumano verso l'alto */}
-          <rect x="40" y="55" width="50" height="50" fill="url(#pp-scale)" opacity="0.22" mask="url(#pp-breast-mask)" />
-          {/* ombre e luci morbide che danno volume */}
-          <path d="M46 56 C44 74 47 92 58 104 L40 106 L40 54 Z" fill="#3c424a" opacity="0.5" filter="url(#pp-blur)" />
-          <ellipse cx="78" cy="74" rx="7" ry="13" fill="#ffffff" opacity="0.45" filter="url(#pp-blur)" />
-          <ellipse cx="68" cy="102" rx="16" ry="5" fill="#4a5058" opacity="0.45" filter="url(#pp-blur)" />
-          <path d="M87 66 C88 78 85 90 78 98" fill="none" stroke="#ffffff" strokeWidth="2" opacity="0.5" filter="url(#pp-blur-s)" />
-          <path d="M66 84 q1.6 1.4 3.2 0 M72 88 q1.6 1.4 3.2 0 M64 92 q1.6 1.4 3.2 0 M76 82 q1.6 1.4 3.2 0 M70 95 q1.6 1.4 3.2 0" fill="none" stroke="#7b828b" strokeWidth="0.4" opacity="0.5" />
+          <ellipse cx="84" cy="68" rx="6" ry="12" fill="#ffffff" opacity="0.3" filter="url(#pp-blur)" />
+          <ellipse cx="66" cy="98" rx="20" ry="6" fill="#3e434a" opacity="0.5" filter="url(#pp-blur)" />
+          <path d="M90.5 62 C91 74 86 86 77 94" fill="none" stroke="#e8eaec" strokeWidth="1.8" opacity="0.45" filter="url(#pp-blur-s)" />
+          {/* piumette del petto */}
+          <path d="M80 66 q1.8 1.5 3.6 0 M84 72 q1.8 1.5 3.6 0 M78 76 q1.8 1.5 3.6 0 M82 82 q1.8 1.5 3.6 0 M75 86 q1.8 1.5 3.6 0 M70 91 q1.8 1.5 3.6 0 M86 64 q1.6 1.3 3.2 0 M79 58 q1.6 1.3 3.2 0" fill="none" stroke="#6b7179" strokeWidth="0.4" opacity="0.5" />
         </g>
 
-        {/* ala ripiegata: copritrici a scaglie, macchia bianca e remiganti */}
-        <path d={WING} fill="url(#pp-wing)" />
-        <g clipPath="url(#pp-wing-clip)">
-          {/* remiganti: penne lunghe sovrapposte */}
-          <path d="M60 80 C58 91 51 101 39 109.5 C46 108 52 104 57 99 C61 93 62.5 87 62 80 Z" fill="url(#pp-flight)" />
-          <path d="M57 82 C54.5 92 48 101 37.5 110 C43.5 107.5 49 103.5 53.5 98.5 C57 93 58.5 88 58.6 82 Z" fill="url(#pp-flight)" opacity="0.95" />
-          <path d="M53.5 84 C51 93 46 101 38 109.5 C42 107 46 104 49.5 100 C52.5 95 54.5 90 55 84 Z" fill="url(#pp-flight)" opacity="0.9" />
-          <path d="M61.5 81 C60.5 91 54 101 40 109.4 M58.4 83 C56 93 49 102 38.5 109.8 M54.8 85 C52.5 94 47 102 39 109.4" fill="none" stroke="#b9c0c7" strokeWidth="0.45" opacity="0.6" />
-          {/* macchia bianca: penne lunghe e chiare */}
-          <path d="M49.5 66 C47.5 73 48 80 50.8 87 C52.4 80.5 52.6 73 51.8 66 Z" fill="url(#pp-white)" stroke="#bfbab0" strokeWidth="0.35" />
-          <path d="M52.4 65.5 C51.2 73 51.8 81 54.6 88.5 C56.4 81.5 56.4 73.5 55.2 65.5 Z" fill="url(#pp-white)" stroke="#bfbab0" strokeWidth="0.35" />
-          <path d="M55.6 65.5 C55 72.5 55.8 80 58.4 87 C60 80.5 59.8 72.5 58.6 65.5 Z" fill="url(#pp-white)" stroke="#bfbab0" strokeWidth="0.35" />
-          <path d="M59 66 C58.8 72 59.6 78.5 61.6 84 C62.6 78.5 62.4 72 61.4 66 Z" fill="url(#pp-white)" stroke="#bfbab0" strokeWidth="0.35" opacity="0.9" />
-          <path d="M50.6 68 C50 75 50.4 80.5 51.4 84 M53.8 68 C53.4 75 54 81 55 85.5 M57.1 68 C57 74.5 57.6 79.5 58.6 83.5" fill="none" stroke="#cdc8bd" strokeWidth="0.35" />
-          {/* copritrici: piccole piume a scaglie sulla spalla */}
-          <g fill="#aab1b9" stroke="#59606a" strokeWidth="0.35">
-            {[[53, 59.5], [57, 59], [61, 60]].map(([x, y]) => <path key={`a${x}`} d={`M${x - 2.3} ${y - 3} C${x - 2.3} ${y + 0.8} ${x + 2.3} ${y + 0.8} ${x + 2.3} ${y - 3}`} />)}
-            {[[50.5, 63.5], [54.5, 63], [58.5, 63], [62.3, 63.8]].map(([x, y]) => <path key={`b${x}`} d={`M${x - 2.3} ${y - 3} C${x - 2.3} ${y + 0.9} ${x + 2.3} ${y + 0.9} ${x + 2.3} ${y - 3}`} />)}
-            {[[48.7, 67.2], [52.6, 67], [56.6, 67], [60.6, 67.3]].map(([x, y]) => <path key={`c${x}`} d={`M${x - 2.2} ${y - 3} C${x - 2.2} ${y + 0.9} ${x + 2.2} ${y + 0.9} ${x + 2.2} ${y - 3}`} fill="#9aa1aa" />)}
+        {/* ala ripiegata lungo il fianco: copritrici, banda bianca e remiganti fino alla coda */}
+        <g className="pp-wing">
+          <path d={WING} fill="url(#pp-wing)" />
+          <g clipPath="url(#pp-wing-clip)">
+            {/* remiganti scure lungo la schiena */}
+            <path d="M64 60 C58 74 48 90 30 104 L10 116 L40 80 Z" fill="url(#pp-flight)" />
+            <path d="M66 70 C60 82 48 96 26 108 C40 103 52 96 60 88 C64 83 66 77 67 70 Z" fill="url(#pp-flight)" opacity="0.9" />
+            <path d="M62 64 C56 77 46 91 26 106 M65 71 C59 83 48 96 28 107.5 M60 75 C54 86 44 97 30 106" fill="none" stroke="#8d939a" strokeWidth="0.45" opacity="0.6" />
+            {/* banda bianca lungo il bordo basso dell'ala */}
+            <path d="M78.5 64 C79 74 74 82.6 65 88.6 C58.6 92.8 51.6 95.8 44.5 98.4 C49.5 92.2 54.5 87.2 58 83.2 C65 75.2 70.5 69 73 61 Z" fill="url(#pp-white)" />
+            <path d="M74.5 66 C72 74 66.5 80.5 60.5 86 M76.6 70 C74 77.5 68.5 83 62 87.8 M71.5 70 C68.5 76 64 81 58.5 85.6" fill="none" stroke="#c9c5bb" strokeWidth="0.4" />
+            <path d="M73 61 C70.5 69 65 75.2 58 83.2 C54.5 87.2 49.5 92.2 44.5 98.4" fill="none" stroke="#3b4047" strokeWidth="1.2" opacity="0.45" filter="url(#pp-blur-s)" />
+            {/* copritrici: piccole piume a scaglie sulla spalla */}
+            <g fill="#8e949c" stroke="#5d636b" strokeWidth="0.3" strokeOpacity="0.7">
+              {[[66, 54], [70, 54.5], [74, 56.5]].map(([x, y]) => <path key={`a${x}`} d={`M${x - 2.3} ${y - 3} C${x - 2.3} ${y + 0.8} ${x + 2.3} ${y + 0.8} ${x + 2.3} ${y - 3}`} />)}
+              {[[63, 58.5], [67, 58.5], [71, 59], [75, 60.5]].map(([x, y]) => <path key={`b${x}`} d={`M${x - 2.3} ${y - 3} C${x - 2.3} ${y + 0.9} ${x + 2.3} ${y + 0.9} ${x + 2.3} ${y - 3}`} />)}
+              {[[60.5, 63], [64.5, 63], [68.5, 63.5], [72.4, 64.4]].map(([x, y]) => <path key={`c${x}`} d={`M${x - 2.2} ${y - 3} C${x - 2.2} ${y + 0.9} ${x + 2.2} ${y + 0.9} ${x + 2.2} ${y - 3}`} fill="#7d838b" />)}
+            </g>
           </g>
-          <path d="M44 60 C46 78 48 94 40 112" fill="none" stroke="#2f343a" strokeWidth="3" opacity="0.35" filter="url(#pp-blur-s)" />
+          <path d="M68 50 C73.5 52.6 77.6 59 78 67 C78.3 74 74.5 81 67 86.6" fill="none" stroke="#c4c8cd" strokeWidth="0.7" opacity="0.5" />
         </g>
-        <path d="M56.5 56.5 C62.5 61 65.5 71 64.8 81 C64.3 88 61.6 94 57.4 98.2" fill="none" stroke="#e6e9ec" strokeWidth="0.8" opacity="0.55" />
 
         {/* testa */}
         <g className="pp-head">
           <g className="pp-crest">
-            {/* ciuffo: tre piume sottili e vicine che salgono dalla fronte */}
-            <path d="M71.2 27.6 C70.2 22.4 69.8 17.4 70.4 13 L76.4 14 C77.2 19 77.8 23.2 78 28 Z" fill="url(#pp-crest)" />
-            <path d="M71.4 27.4 C69 19.8 67.4 12.2 66.4 4.8 C69 11 71.2 18.6 74.2 26.8 Z" fill="url(#pp-crest)" />
-            <path d="M73.4 26.8 C72.4 19.2 71.9 12.2 72.4 5.8 C74 12 75 19 76.1 26.8 Z" fill="url(#pp-crest)" />
-            <path d="M75.4 27.2 C76.4 21.6 77.4 17 78.6 12.8 C78.9 17.8 78.3 22.6 77.7 27.6 Z" fill="url(#pp-crest)" />
-            <path d="M72.6 26.6 C70.6 19.6 69 12.4 67.4 6.6 M74.8 26.6 C74 19.4 73.4 12.6 73.2 7.4 M76.6 27.2 C77.2 22 77.8 17.6 78.4 14.4" fill="none" stroke="#4b525b" strokeWidth="0.4" opacity="0.6" />
-            <path d="M72 25 C71 20.5 70.2 16.5 69.6 13" fill="none" stroke="#ffffff" strokeWidth="0.7" strokeLinecap="round" opacity="0.35" />
+            {CREST.map((c, i) => <path key={i} d={plume(...c)} fill="url(#pp-crest)" />)}
+            {CREST.map(([x0, y0, cx, cy, x1, y1], i) => <path key={`s${i}`} d={`M${x0} ${y0} Q${cx} ${cy} ${x1} ${y1}`} fill="none" stroke={i % 2 ? '#4b5159' : '#c4c8cd'} strokeWidth="0.35" opacity="0.55" />)}
           </g>
           <path d={HEAD} fill="url(#pp-skin)" />
           <g clipPath="url(#pp-head-clip)">
-            <ellipse cx="74" cy="28" rx="9" ry="3.5" fill="#ffffff" opacity="0.55" filter="url(#pp-blur-s)" />
-            <path d="M58 30 C56 38 56.5 46 59 52 L52 54 L52 28 Z" fill="#4f565f" opacity="0.4" filter="url(#pp-blur)" />
-            {/* piumette del viso che vanno all'indietro */}
-            <path d="M64 33 q2.2 -1.3 4.4 -0.6 M62.6 37.6 q2.4 -1.1 4.8 -0.3 M63 42 q2.3 -1 4.6 0 M65.5 46.5 q2.2 -0.8 4.4 0.2 M69 31 q2 -1.2 4 -0.8 M70 50.5 q2 -0.6 4 0.3" fill="none" stroke="#8b929a" strokeWidth="0.4" strokeLinecap="round" opacity="0.3" />
-            {/* guancia arancione tonda, sfumata nelle piume grigie */}
-            <circle className="pp-cheek" cx="77" cy="41" r="6.6" fill="url(#pp-cheek)" />
-            <path d="M73.5 40.2 q1.8 -1.2 3.6 -0.5 M74 43 q1.9 -1 3.8 -0.2 M76.5 38.2 q1.6 -1 3.2 -0.3" fill="none" stroke="#ffcf9e" strokeWidth="0.45" strokeLinecap="round" opacity="0.7" />
+            <ellipse cx="82" cy="27" rx="7" ry="3.2" fill="#ffffff" opacity="0.4" filter="url(#pp-blur-s)" />
+            {/* velo giallino sulla fronte, vicino al becco */}
+            <ellipse cx="86" cy="31" rx="4" ry="3.5" fill="#e6d79a" opacity="0.45" filter="url(#pp-blur-s)" />
+            <path d="M66 30 C64 38 64.5 46 67 52 L60 54 L60 28 Z" fill="#3f444b" opacity="0.4" filter="url(#pp-blur)" />
+            <path d="M69 34 q2.2 -1.3 4.4 -0.6 M68 38.6 q2.4 -1.1 4.8 -0.3 M68.6 43 q2.3 -1 4.6 0 M71 47.5 q2.2 -0.8 4.4 0.2 M74 29.5 q2 -1.2 4 -0.8 M76 51 q2 -0.6 4 0.3" fill="none" stroke="#6f757d" strokeWidth="0.4" strokeLinecap="round" opacity="0.35" />
+            {/* guancia arancione tonda */}
+            <circle className="pp-cheek" cx="77.6" cy="41.6" r="6.2" fill="url(#pp-cheek)" />
+            <path d="M74.5 41 q1.8 -1.2 3.6 -0.5 M75 43.8 q1.9 -1 3.8 -0.2 M77.4 39 q1.6 -1 3.2 -0.3" fill="none" stroke="#ffc48a" strokeWidth="0.45" strokeLinecap="round" opacity="0.7" />
           </g>
-          {/* occhio con l'anello di pelle grigia e la palpebra */}
+          {/* occhio nero e lucido con l'anello chiaro */}
           <g className="pp-eye">
-            <ellipse cx="75" cy="33.4" rx="3.7" ry="3.5" fill="#9ea4ab" />
-            <ellipse cx="75" cy="33.5" rx="2.75" ry="2.8" fill="url(#pp-iris)" />
-            <circle cx="75.2" cy="33.7" r="1.2" fill="#030202" />
-            <path d="M71.5 32.4 C72.6 30.2 77.4 30 78.6 32.4 C77 31.4 73.2 31.4 71.5 32.4 Z" fill="#6f767e" opacity="0.8" />
-            <circle cx="76.1" cy="32.6" r="0.85" fill="#fff" />
-            <circle cx="74.2" cy="34.8" r="0.35" fill="#fff" opacity="0.8" />
+            <ellipse cx="80.6" cy="33.6" rx="3.1" ry="3" fill="#c6c9cd" />
+            <circle cx="80.6" cy="33.6" r="2.3" fill="url(#pp-iris)" />
+            <circle cx="81.5" cy="32.7" r="0.8" fill="#fff" />
+            <circle cx="79.9" cy="34.6" r="0.3" fill="#fff" opacity="0.8" />
           </g>
-          {/* becco ricurvo */}
-          <path className="pp-beak-low" d="M83.4 41.2 C85.6 41.1 87.8 42.6 88.6 45.4 C87.4 46.9 85.3 47 83.7 45.6 Z" fill="#7f6d63" />
-          <path d="M83.2 31.6 C87.5 30.8 91.5 33.5 92.2 38.2 C92.8 42 91.5 45.2 89.4 46.8 C89 44.5 88 42.6 86.2 41.6 C85 41 83.9 40.9 83.2 41 C82.6 37.8 82.6 34.4 83.2 31.6 Z" fill="url(#pp-beak)" />
-          <path d="M90.3 44 C91.2 45 90.6 46.3 89.4 46.8 C89.4 45.8 89.7 44.8 90.3 44 Z" fill="#665249" />
-          <path d="M85 32.6 C88 32.4 90.5 34.6 91.2 37.8" fill="none" stroke="#fff" strokeWidth="0.7" strokeLinecap="round" opacity="0.6" />
-          <path d="M82.8 31.9 C84.4 30.2 86.6 30.1 88 31.4 C86.2 31.2 84.5 31.4 82.8 31.9 Z" fill="#b8a99f" />
-          <circle cx="85.3" cy="32.1" r="0.5" fill="#5e5049" />
-          <g transform="translate(72 36.5) scale(0.68) translate(-70 -48)">
+          {/* becco piccolo e ricurvo */}
+          <path className="pp-beak-low" d="M87.6 43.2 C89.8 43 91.6 44.4 91.8 47 C90.6 48.4 88.6 48.4 87.4 47.2 Z" fill="#6c6765" />
+          <g className="pp-beak-up">
+            <path d="M87.6 33.4 C91.6 33 94.6 36 94.9 40.5 C95.1 44 93.7 46.8 91.5 48 C91.3 45.6 90.1 43.8 88.1 43.1 L87.6 43 Z" fill="url(#pp-beak)" />
+            <path d="M93.4 45.2 C94 46.2 93.2 47.4 91.5 48 C91.6 47 92.2 46 93.4 45.2 Z" fill="#4e4a49" />
+            <path d="M89 34.6 C91.6 34.6 93.4 36.6 94 39.4" fill="none" stroke="#fff" strokeWidth="0.6" strokeLinecap="round" opacity="0.5" />
+            <path d="M87.4 33.8 C88.6 32.4 90.4 32.4 91.6 33.4 C90 33.2 88.7 33.4 87.4 33.8 Z" fill="#c9c1a4" />
+          </g>
+          <g transform="translate(77.8 36.6) scale(0.62) translate(-70 -48)">
             {W('eyes')}
             {W('head')}
           </g>
         </g>
-        <g transform="translate(70.5 53) scale(0.76) translate(-67 -63)">{W('neck')}</g>
+        <g transform="translate(77.5 53.5) scale(0.7) translate(-67 -63)">{W('neck')}</g>
       </g>
     </svg>
   );
