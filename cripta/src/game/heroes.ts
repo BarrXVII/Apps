@@ -18,6 +18,10 @@ export const RARITY_COLOR: Record<Rarity, string> = {
 export type Role = 'Guerriero' | 'Difensore' | 'Tiratore' | 'Mago' | 'Supporto' | 'Assassino' | 'Evocatore';
 
 export type Build = 'umano' | 'robusto' | 'piccolo' | 'golem' | 'drago';
+/** taglio dell'abito sul busto: rende ogni eroe riconoscibile a colpo d'occhio */
+export type Chest = 'grembiule' | 'cotta' | 'giaco' | 'corsetto' | 'saio' | 'veste-rune' | 'pelli' | 'kimono' | 'cappotto' | 'regale';
+/** segni sul viso */
+export type Face = 'cicatrice' | 'pittura' | 'trucco' | 'benda' | 'baffi' | 'rughe';
 export type Hat =
   | 'nessuno'
   | 'elmo'
@@ -124,6 +128,10 @@ export interface HeroDef {
   stats: Stats;
   attack: AttackKind;
   build: Build;
+  chest?: Chest;
+  face?: Face[];
+  /** gambe più lunghe (1 = normale) */
+  tall?: number;
   hat: Hat;
   weapon: Weapon;
   cape?: boolean;
@@ -148,6 +156,8 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 520, atk: 34, def: 24, spd: 3.6, rate: 0.9, range: 1.5, crit: 0.05 },
     attack: 'mischia',
     build: 'robusto',
+    chest: 'grembiule',
+    face: ['cicatrice'],
     hat: 'bandana',
     weapon: 'martello',
     outfit: ['tabarro', 'spallacci', 'pelliccia', 'barba'],
@@ -170,6 +180,9 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 360, atk: 30, def: 12, spd: 4.4, rate: 1.4, range: 6.5, crit: 0.2 },
     attack: 'freccia',
     build: 'umano',
+    chest: 'giaco',
+    face: ['pittura'],
+    tall: 1.1,
     hat: 'cappuccio',
     weapon: 'arco',
     outfit: ['mantello', 'faretra'],
@@ -192,6 +205,8 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 640, atk: 24, def: 34, spd: 3.5, rate: 1.0, range: 1.4, crit: 0.05 },
     attack: 'mischia',
     build: 'robusto',
+    chest: 'cotta',
+    face: ['cicatrice'],
     hat: 'elmo',
     weapon: 'spada-scudo',
     outfit: ['spallacci', 'tabarro'],
@@ -214,6 +229,8 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 380, atk: 22, def: 14, spd: 4.1, rate: 1.1, range: 5.5, crit: 0.05 },
     attack: 'dardo',
     build: 'piccolo',
+    chest: 'corsetto',
+    face: ['trucco'],
     hat: 'chignon',
     weapon: 'bastone-fiori',
     outfit: ['gonna', 'fiale'],
@@ -236,6 +253,9 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 340, atk: 30, def: 12, spd: 4.9, rate: 1.8, range: 1.3, crit: 0.15 },
     attack: 'mischia',
     build: 'umano',
+    chest: 'giaco',
+    face: ['benda'],
+    tall: 1.05,
     hat: 'cappuccio',
     weapon: 'pugnali',
     outfit: ['mantello', 'maschera'],
@@ -261,6 +281,9 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 380, atk: 38, def: 14, spd: 4.5, rate: 1.0, range: 6, crit: 0.08 },
     attack: 'dardo',
     build: 'umano',
+    chest: 'veste-rune',
+    face: ['trucco'],
+    tall: 1.08,
     hat: 'cappello-mago',
     weapon: 'bastone-vento',
     outfit: ['gonna', 'mantello'],
@@ -305,6 +328,9 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 420, atk: 26, def: 16, spd: 4.3, rate: 1.2, range: 5.5, crit: 0.08 },
     attack: 'freccia',
     build: 'umano',
+    chest: 'pelli',
+    face: ['pittura'],
+    tall: 1.06,
     hat: 'pelle-lupo',
     weapon: 'lancia',
     outfit: ['pelliccia', 'teschi'],
@@ -327,6 +353,8 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 360, atk: 28, def: 14, spd: 4.2, rate: 1.6, range: 6, crit: 0.08 },
     attack: 'dardo',
     build: 'piccolo',
+    chest: 'cappotto',
+    face: ['baffi'],
     hat: 'occhialoni',
     weapon: 'chiave',
     outfit: ['tabarro', 'fiale'],
@@ -349,6 +377,7 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 520, atk: 26, def: 24, spd: 3.8, rate: 1.0, range: 1.6, crit: 0.05 },
     attack: 'mischia',
     build: 'umano',
+    chest: 'saio',
     hat: 'velo',
     weapon: 'mazza-sacra',
     outfit: ['gonna', 'candele', 'libro'],
@@ -373,6 +402,9 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 430, atk: 40, def: 16, spd: 4.8, rate: 1.5, range: 1.5, crit: 0.12 },
     attack: 'mischia',
     build: 'umano',
+    chest: 'corsetto',
+    face: ['trucco'],
+    tall: 1.12,
     hat: 'chignon',
     weapon: 'falce',
     outfit: ['mantello', 'gonna'],
@@ -396,6 +428,8 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 480, atk: 36, def: 20, spd: 3.8, rate: 0.9, range: 6, crit: 0.06 },
     attack: 'dardo',
     build: 'robusto',
+    chest: 'pelli',
+    face: ['pittura'],
     hat: 'pelle-lupo',
     weapon: 'bastone-ghiaccio',
     outfit: ['pelliccia', 'spallacci', 'barba'],
@@ -418,6 +452,9 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 440, atk: 38, def: 18, spd: 5.0, rate: 1.3, range: 1.6, crit: 0.1 },
     attack: 'mischia',
     build: 'umano',
+    chest: 'kimono',
+    face: ['cicatrice'],
+    tall: 1.05,
     hat: 'bandana',
     weapon: 'katana',
     outfit: ['tabarro', 'maschera'],
@@ -440,6 +477,8 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 560, atk: 30, def: 22, spd: 3.7, rate: 1.0, range: 1.7, crit: 0.06 },
     attack: 'mischia',
     build: 'robusto',
+    chest: 'grembiule',
+    face: ['rughe', 'trucco'],
     hat: 'cuoco',
     weapon: 'padella',
     outfit: ['tabarro', 'teschi'],
@@ -464,6 +503,9 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 470, atk: 34, def: 18, spd: 4.0, rate: 1.0, range: 6, crit: 0.08 },
     attack: 'dardo',
     build: 'umano',
+    chest: 'regale',
+    face: ['rughe', 'baffi'],
+    tall: 1.04,
     hat: 'corona',
     weapon: 'scettro-ossa',
     outfit: ['mantello', 'pelliccia', 'teschi'],
@@ -487,6 +529,9 @@ export const HEROES: HeroDef[] = [
     stats: { hp: 420, atk: 42, def: 16, spd: 4.3, rate: 1.1, range: 6.5, crit: 0.1 },
     attack: 'dardo',
     build: 'umano',
+    chest: 'veste-rune',
+    face: ['pittura'],
+    tall: 1.06,
     hat: 'aureola',
     weapon: 'globo',
     outfit: ['gonna', 'mantello', 'rune'],
@@ -535,21 +580,29 @@ export function skinOf(hero: HeroDef, skinId: string): Skin {
   return hero.skins.find((s) => s.id === skinId) ?? hero.skins[0];
 }
 
-export const MAX_STARS = 5;
-/** copie in più necessarie per passare da n stelle a n+1 */
-export const COPIES_FOR_STAR = [0, 1, 2, 3, 5];
+export const MAX_LEVEL = 10;
+/** carte doppie necessarie per passare dal livello n al n+1 (l'indice è il livello attuale) */
+export const COPIES_FOR_LEVEL = [0, 1, 1, 2, 2, 3, 3, 4, 5, 6];
 
-/** moltiplicatore di vita e attacco per numero di stelle */
-export function starMul(stars: number): number {
-  return 1 + 0.12 * (stars - 1);
+/** carte doppie totali per arrivare a un livello partendo dal livello 1 */
+export function copiesToReach(level: number): number {
+  let n = 0;
+  for (let l = 1; l < Math.min(level, MAX_LEVEL); l++) n += COPIES_FOR_LEVEL[l];
+  return n;
 }
 
-export function effectiveStats(hero: HeroDef, stars: number): Stats {
-  const m = starMul(stars);
+/** moltiplicatore di vita e attacco per livello: +10% a ogni livello */
+export function levelMul(level: number): number {
+  return 1 + 0.1 * (level - 1);
+}
+
+export function effectiveStats(hero: HeroDef, level: number): Stats {
+  const m = levelMul(level);
   const s = { ...hero.stats };
   s.hp = Math.round(s.hp * m);
   s.atk = Math.round(s.atk * m);
-  s.def = Math.round(s.def * (1 + 0.06 * (stars - 1)));
+  s.def = Math.round(s.def * (1 + 0.05 * (level - 1)));
+  s.crit = Math.min(0.5, s.crit + 0.005 * (level - 1));
   if (hero.passive.id === 'brezza') s.spd *= 1.15;
   return s;
 }

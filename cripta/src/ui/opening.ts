@@ -1,6 +1,6 @@
 // Apertura di una busta: la busta trema, si strappa, le carte coperte brillano del colore della rarità e si girano al tocco.
 import { PACKS, type PackCard, type PackId } from '../game/packs';
-import { RARITY_COLOR, heroById, COPIES_FOR_STAR, MAX_STARS } from '../game/heroes';
+import { RARITY_COLOR, heroById, COPIES_FOR_LEVEL, MAX_LEVEL } from '../game/heroes';
 import type { Profile } from '../game/save';
 import { heroCard, skinCard } from './cards';
 import { h } from './dom';
@@ -123,16 +123,18 @@ function renderFace(c: PackCard, profile: Profile): HTMLElement {
     note = 'Nuovo eroe nella collezione';
   } else if (c.coins) {
     badge = `+${c.coins} monete`;
-    note = 'Già a 5 stelle';
-  } else if (c.starUp) {
-    badge = `${c.stars}★!`;
-    note = 'Sale di stella';
+    note = `Già al livello ${MAX_LEVEL}`;
+  } else if (c.levelUp) {
+    badge = `Livello ${c.level}!`;
+    note = 'Vita e attacco +10%';
   } else {
-    badge = '+1 copia';
-    note = owned && owned.stars < MAX_STARS ? `${owned.copies}/${COPIES_FOR_STAR[owned.stars]} per la stella` : '';
+    badge = '+1 carta';
+    note = owned && owned.level < MAX_LEVEL ? `${owned.copies}/${COPIES_FOR_LEVEL[owned.level]} per il livello ${owned.level + 1}` : '';
   }
-  const el = heroCard(c.heroId, { skin: 'base', starsN: c.stars, badge });
-  el.querySelector('.card-badge')?.classList.add(c.isNew ? 'new' : c.starUp ? 'up' : 'dup');
+  const progress = owned ? (owned.level >= MAX_LEVEL ? 1 : owned.copies / COPIES_FOR_LEVEL[owned.level]) : 0;
+  const el = heroCard(c.heroId, { skin: 'base', level: c.level, progress, badge });
+  el.querySelector('.card-badge')?.classList.add(c.isNew ? 'new' : c.levelUp ? 'up' : 'dup');
+  if (c.levelUp) el.classList.add('level-up');
   el.tabIndex = -1;
   return wrap(el, note);
 }

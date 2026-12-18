@@ -209,14 +209,16 @@ export class PixelPipeline {
 
   /** Dimensiona il canvas a bassa risoluzione e lo ingrandisce a blocchi via CSS. */
   setSize(cssW: number, cssH: number) {
-    this.scale = Math.max(2, Math.round(Math.min(cssW, cssH) / 210));
-    this.width = Math.ceil(cssW / this.scale);
-    this.height = Math.ceil(cssH / this.scale);
+    // Scala in pixel del dispositivo: ~300 pixel di gioco sul lato corto, blocchi interi.
+    const dpr = Math.min(window.devicePixelRatio || 1, 4);
+    this.scale = Math.max(2, Math.round((Math.min(cssW, cssH) * dpr) / 300));
+    this.width = Math.ceil((cssW * dpr) / this.scale);
+    this.height = Math.ceil((cssH * dpr) / this.scale);
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(this.width, this.height, false);
     const el = this.renderer.domElement;
-    el.style.width = `${this.width * this.scale}px`;
-    el.style.height = `${this.height * this.scale}px`;
+    el.style.width = `${(this.width * this.scale) / dpr}px`;
+    el.style.height = `${(this.height * this.scale) / dpr}px`;
     this.rt.setSize(this.width, this.height);
     this.mat.uniforms.res.value.set(this.width, this.height);
   }

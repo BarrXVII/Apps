@@ -37,9 +37,16 @@ export function coinIcon(): HTMLSpanElement {
   return h('span', { class: 'coin-icon', 'aria-hidden': 'true' });
 }
 
-export function stars(n: number, max = 5): HTMLSpanElement {
-  return h('span', { class: 'stars', 'aria-label': `${n} stelle su ${max}` }, ...Array.from({ length: max }, (_, i) => h('i', { class: i < n ? 'on' : '' }, '★')));
+/** Livello della carta con la barra delle carte doppie verso il prossimo. */
+export function levelTag(level: number, progress: number | null, max: number): HTMLSpanElement {
+  return h(
+    'span',
+    { class: `lvl${level >= max ? ' max' : ''}`, 'aria-label': `Livello ${level}${level >= max ? ', massimo' : ''}` },
+    h('b', null, `Liv. ${level}`),
+    progress !== null && level < max ? h('span', { class: 'lvl-bar' }, h('i', { style: { width: `${Math.round(Math.min(1, progress) * 100)}%` } })) : null,
+  );
 }
+
 
 export function fmt(n: number): string {
   return Math.round(n).toLocaleString('it-IT');

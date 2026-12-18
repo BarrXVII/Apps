@@ -165,7 +165,7 @@ export type SoundId =
 export interface HeroSlot {
   def: HeroDef;
   skin: string;
-  stars: number;
+  level: number;
   stats: Stats;
   hp: number;
   alive: boolean;
@@ -1836,10 +1836,10 @@ export class World {
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function makeSlot(heroId: string, stars: number, skin: string): HeroSlot {
+export function makeSlot(heroId: string, level: number, skin: string): HeroSlot {
   const def = heroById(heroId);
-  const stats = effectiveStats(def, stars);
-  return { def, skin, stars, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false };
+  const stats = effectiveStats(def, level);
+  return { def, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false };
 }
 
 /** Tra un piano e l'altro: chi è in piedi recupera un po' di vita. */

@@ -1,9 +1,10 @@
 // Profilo del giocatore, salvato in localStorage.
 import type { PackId } from './packs';
+import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 
 export interface OwnedHero {
-  stars: number;
-  /** copie raccolte verso la prossima stella */
+  level: number;
+  /** carte doppie raccolte verso il livello successivo */
   copies: number;
   skins: string[];
   skin: string;
@@ -57,10 +58,29 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.heroes = p.heroes && typeof p.heroes === 'object' ? p.heroes : {};
     p.team = Array.isArray(p.team) ? p.team.filter((id) => p.heroes[id]) : [];
     p.freePacks = Array.isArray(p.freePacks) ? p.freePacks : [];
+    for (const h of Object.values(p.heroes)) migrateHero(h as OwnedHero & { stars?: number });
     return p;
   } catch {
     return newProfile();
   }
+}
+
+/** Copie già spese per arrivare a n stelle nel vecchio sistema (1★…5★). */
+const OLD_STAR_COPIES = [0, 0, 1, 3, 6, 11];
+
+/** I salvataggi con le stelle passano ai livelli: tutte le carte doppie raccolte restano valide. */
+export function migrateHero(h: OwnedHero & { stars?: number }): void {
+  if (typeof h.level === 'number') return;
+  const stars = Math.max(1, Math.min(5, h.stars ?? 1));
+  let pool = OLD_STAR_COPIES[stars] + (h.copies ?? 0);
+  let level = 1;
+  while (level < MAX_LEVEL && pool >= COPIES_FOR_LEVEL[level]) {
+    pool -= COPIES_FOR_LEVEL[level];
+    level++;
+  }
+  h.level = level;
+  h.copies = level >= MAX_LEVEL ? 0 : pool;
+  delete h.stars;
 }
 
 export function saveProfile(p: Profile, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {

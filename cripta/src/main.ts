@@ -1,3 +1,4 @@
+import { ENEMY_BY_ID } from './game/enemies';
 import '@fontsource/pixelify-sans/400.css';
 import '@fontsource/pixelify-sans/600.css';
 import '@fontsource/pixelify-sans/700.css';
@@ -7,7 +8,7 @@ import { World, makeSlot, restBetweenFloors, type HeroSlot, type GameEvent } fro
 import { generateFloor, themeForFloor } from './game/dungeon';
 import { bossForFloor, isBossFloor } from './game/enemies';
 import { HEROES, heroById } from './game/heroes';
-import { portrait } from './render/portraits';
+import { enemyPortrait, portrait } from './render/portraits';
 import { openPack, PACKS, type PackId } from './game/packs';
 import { Rng, randomSeed } from './game/rng';
 import { claimDaily, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
@@ -108,7 +109,7 @@ function startRun(fromFloor: number) {
   fixTeam(profile);
   if (!profile.team.length) return;
   run = {
-    team: profile.team.map((id) => makeSlot(id, profile.heroes[id].stars, profile.heroes[id].skin)),
+    team: profile.team.map((id) => makeSlot(id, profile.heroes[id].level, profile.heroes[id].skin)),
     floor: fromFloor,
     startFloor: fromFloor,
     coins: 0,
@@ -309,4 +310,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, profile, portrait, heroes: HEROES } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, profile, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID } });

@@ -13,6 +13,8 @@ interface UnitView {
   barFill?: THREE.Mesh;
   tint: string;
   face: number;
+  /** secondi da quando è comparso: i mostri emergono dal pavimento */
+  born: number;
   stars?: THREE.Group;
   bubble?: THREE.Mesh;
 }
@@ -516,7 +518,7 @@ export class GameView {
     this.camTarget.z += (h.z - this.camTarget.z) * Math.min(1, dt * 7);
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
-    const distance = Math.min(27, Math.max(13, 9.5 / (2 * Math.tan(hHalf))));
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf))));
     const elev = (55 * Math.PI) / 180;
     const shake = this.trauma * this.trauma * 0.45;
     this.camera.position.set(
@@ -574,16 +576,26 @@ export class GameView {
       if (seen.has(id)) continue;
       this.units.delete(id);
       this.dropExtras(v);
+      v.rig.root.rotation.order = 'YXZ';
       this.dying.push({ rig: v.rig, t: 0 });
     }
+    // morte: crolla all'indietro (chi vola precipita), poi sprofonda nel pavimento
     for (const d of this.dying) {
       d.t += dt;
-      const k = Math.max(0, 1 - d.t / 0.35);
-      d.rig.root.scale.setScalar(Math.max(0.001, k * d.rig.root.scale.x));
-      d.rig.root.position.y -= dt * 0.8;
+      const r = d.rig;
+      const fall = Math.min(1, d.t / 0.35);
+      const ease = 1 - (1 - fall) * (1 - fall);
+      if (r.hover > 0) r.body.position.y = Math.max(0.1, r.hover * (1 - ease));
+      r.root.rotation.x = -ease * (r.kind === 'umano' || r.kind === 'fantasma' ? 1.45 : 0.4);
+      r.root.rotation.z = r.kind === 'quadrupede' || r.kind === 'ragno' ? ease * 2.6 : 0;
+      if (r.legL) r.legL.rotation.x = ease * 0.5;
+      if (r.armL) r.armL.rotation.x = -ease * 1.8;
+      if (r.armR) r.armR.rotation.x = -ease * 1.5;
+      if (d.t > 0.45) r.root.position.y -= dt * 1.2;
+      if (d.t > 0.6) r.root.scale.setScalar(Math.max(0.001, r.root.scale.x * (1 - dt * 6)));
     }
     this.dying = this.dying.filter((d) => {
-      if (d.t < 0.35) return true;
+      if (d.t < 0.85) return true;
       this.disposeRig(d.rig);
       return false;
     });
@@ -617,7 +629,7 @@ export class GameView {
       if ((o as THREE.Mesh).isMesh) o.castShadow = true;
     });
     this.scene.add(rig.root);
-    const v: UnitView = { rig, tint: '', face: u.face };
+    const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0 };
     if (u.team === 'mostri' && !u.boss) {
       const bar = new THREE.Group();
       // cornice di bronzo, fondo nero e sangue
@@ -640,7 +652,10 @@ export class GameView {
 
   private syncUnit(v: UnitView, u: Unit, dt: number, w: World) {
     const rig = v.rig;
-    rig.root.position.set(u.x, 0, u.z);
+    v.born += dt;
+    // comparsa: emerge dal pavimento con un piccolo rimbalzo
+    const rise = Math.min(1, v.born / 0.4);
+    rig.root.position.set(u.x, rise < 1 ? -(1 - rise) * (1 - rise) * rig.height * 0.8 : 0, u.z);
     // rotazione morbida
     let da = u.face - v.face;
     da = Math.atan2(Math.sin(da), Math.cos(da));
@@ -650,7 +665,7 @@ export class GameView {
     const cur = rig.root.scale.x;
     rig.root.scale.setScalar(cur + (sc - cur) * Math.min(1, dt * 6));
     const frozen = u.freeze > 0;
-    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4);
+    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash);
 
     // Colore di stato: colpito, congelato, in fiamme, sotto incantesimo
     let tint = '';

@@ -1,5 +1,5 @@
 // Buste di carte: probabilità per rarità, garanzie, pietà (leggendaria assicurata) e applicazione al profilo.
-import { HEROES, HERO_BY_ID, MAX_STARS, COPIES_FOR_STAR, type Rarity, RARITIES } from './heroes';
+import { HEROES, HERO_BY_ID, MAX_LEVEL, COPIES_FOR_LEVEL, type Rarity, RARITIES } from './heroes';
 import type { Profile } from './save';
 import type { Rng } from './rng';
 
@@ -76,7 +76,7 @@ export const DUPLICATE_MAXED_COINS: Record<Rarity, number> = {
 };
 
 export type PackCard =
-  | { kind: 'eroe'; heroId: string; rarity: Rarity; isNew: boolean; starUp: boolean; stars: number; coins: number }
+  | { kind: 'eroe'; heroId: string; rarity: Rarity; isNew: boolean; levelUp: boolean; level: number; coins: number }
   | { kind: 'skin'; heroId: string; skinId: string; rarity: Rarity }
   | { kind: 'monete'; amount: number; rarity: Rarity };
 
@@ -149,22 +149,23 @@ export function grantHero(profile: Profile, heroId: string): PackCard {
   const def = HERO_BY_ID[heroId];
   const owned = profile.heroes[heroId];
   if (!owned) {
-    profile.heroes[heroId] = { stars: 1, copies: 0, skins: ['base'], skin: 'base' };
-    return { kind: 'eroe', heroId, rarity: def.rarity, isNew: true, starUp: false, stars: 1, coins: 0 };
+    profile.heroes[heroId] = { level: 1, copies: 0, skins: ['base'], skin: 'base' };
+    return { kind: 'eroe', heroId, rarity: def.rarity, isNew: true, levelUp: false, level: 1, coins: 0 };
   }
-  if (owned.stars >= MAX_STARS) {
+  if (owned.level >= MAX_LEVEL) {
     const coins = DUPLICATE_MAXED_COINS[def.rarity];
     profile.coins += coins;
-    return { kind: 'eroe', heroId, rarity: def.rarity, isNew: false, starUp: false, stars: owned.stars, coins };
+    return { kind: 'eroe', heroId, rarity: def.rarity, isNew: false, levelUp: false, level: owned.level, coins };
   }
+  // ogni carta uguale avvicina al livello successivo
   owned.copies += 1;
-  let starUp = false;
-  if (owned.copies >= COPIES_FOR_STAR[owned.stars]) {
+  let levelUp = false;
+  if (owned.copies >= COPIES_FOR_LEVEL[owned.level]) {
     owned.copies = 0;
-    owned.stars += 1;
-    starUp = true;
+    owned.level += 1;
+    levelUp = true;
   }
-  return { kind: 'eroe', heroId, rarity: def.rarity, isNew: false, starUp, stars: owned.stars, coins: 0 };
+  return { kind: 'eroe', heroId, rarity: def.rarity, isNew: false, levelUp, level: owned.level, coins: 0 };
 }
 
 /** Probabilità teorica di almeno una carta di quella rarità in una busta (senza pietà). */

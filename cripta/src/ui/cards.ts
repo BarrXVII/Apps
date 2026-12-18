@@ -1,9 +1,9 @@
-// La carta di un eroe: cornice per rarità, ritratto 3D, nome, ruolo e stelle.
-import { heroById, skinOf, RARITY_LABEL, type Rarity } from '../game/heroes';
+// La carta di un eroe: cornice per rarità, ritratto 3D, nome, ruolo e livello.
+import { heroById, skinOf, RARITY_LABEL, MAX_LEVEL, type Rarity } from '../game/heroes';
 import { portrait } from '../render/portraits';
-import { h, stars } from './dom';
+import { h, levelTag } from './dom';
 
-export function heroCard(heroId: string, o: { skin?: string; owned?: boolean; starsN?: number; small?: boolean; badge?: string; selected?: boolean; onClick?: () => void } = {}) {
+export function heroCard(heroId: string, o: { skin?: string; owned?: boolean; level?: number; progress?: number | null; small?: boolean; badge?: string; selected?: boolean; onClick?: () => void } = {}) {
   const def = heroById(heroId);
   const owned = o.owned ?? true;
   const skin = skinOf(def, o.skin ?? 'base');
@@ -20,7 +20,7 @@ export function heroCard(heroId: string, o: { skin?: string; owned?: boolean; st
     h('span', { class: 'card-art', style: skin.glow ? { '--glow': skin.glow } : undefined }, h('img', { src: portrait(heroId, skin.id), alt: '', draggable: 'false' })),
     h('span', { class: 'card-name' }, owned ? def.name : '???'),
     h('span', { class: 'card-title' }, owned ? def.title : def.role),
-    owned && o.starsN ? stars(o.starsN) : null,
+    owned && o.level ? levelTag(o.level, o.progress ?? null, MAX_LEVEL) : null,
     owned ? h('span', { class: 'card-role' }, def.role) : null,
     o.badge ? h('span', { class: 'card-badge' }, o.badge) : null,
   );

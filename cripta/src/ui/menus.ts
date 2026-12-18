@@ -1,10 +1,15 @@
 // Schermate fuori dal dungeon: campo base, buste, collezione, scheda eroe e squadra.
-import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_STAR, MAX_STARS, effectiveStats, heroById, skinOf, type HeroDef } from '../game/heroes';
+import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, heroById, skinOf, type HeroDef } from '../game/heroes';
 import { PACKS, rarityOdds, type PackId, PITY_LEGENDARY } from '../game/packs';
 import type { Profile } from '../game/save';
 import { portrait } from '../render/portraits';
 import { heroCard } from './cards';
-import { clear, coinIcon, fmt, h, stars } from './dom';
+import { clear, coinIcon, fmt, h, levelTag } from './dom';
+import type { OwnedHero } from '../game/save';
+
+function progressOf(o: OwnedHero) {
+  return o.level >= MAX_LEVEL ? 1 : o.copies / COPIES_FOR_LEVEL[o.level];
+}
 import { play } from '../audio';
 
 export interface MenuApp {
@@ -186,7 +191,7 @@ export function packsScreen(root: HTMLElement, app: MenuApp) {
         h(
           'p',
           { class: 'fine-print' },
-          `Ogni busta di Bronzo è gratis una volta al giorno. Dopo ${PITY_LEGENDARY} buste senza una Leggendaria, la successiva ne contiene una sicura (mancano ${Math.max(0, PITY_LEGENDARY - p.pity)} buste). I doppioni fanno salire di stella l’eroe; a 5 stelle diventano monete. A volte trovi una skin per un eroe che hai già.`,
+          `Ogni busta di Bronzo è gratis una volta al giorno. Dopo ${PITY_LEGENDARY} buste senza una Leggendaria, la successiva ne contiene una sicura (mancano ${Math.max(0, PITY_LEGENDARY - p.pity)} buste). Più carte uguali trovi, più l’eroe sale di livello (fino al ${MAX_LEVEL}): ogni livello dà +10% di vita e attacco. Al livello massimo le carte uguali diventano monete. A volte trovi una skin per un eroe che hai già.`,
         ),
       ),
     ),
@@ -234,7 +239,8 @@ export function collectionScreen(root: HTMLElement, app: MenuApp, filter: string
             return heroCard(d.id, {
               owned: !!o,
               skin: o?.skin,
-              starsN: o?.stars,
+              level: o?.level,
+              progress: o ? progressOf(o) : null,
               badge: o && p.team.includes(d.id) ? 'In squadra' : undefined,
               onClick: o ? () => (play('tap'), heroDetail(root, app, d, () => collectionScreen(root, app, filter))) : () => app.toast('Trovalo in una busta!'),
             });
@@ -251,14 +257,21 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
   const p = app.profile;
   const o = p.heroes[def.id];
   if (!o) return;
-  const st = effectiveStats(def, o.stars);
+  const st = effectiveStats(def, o.level);
+  const nx = o.level < MAX_LEVEL ? effectiveStats(def, o.level + 1) : null;
   const close = () => {
     box.remove();
     onClose();
   };
-  const bar = (label: string, value: number, max: number, text: string) =>
-    h('div', { class: 'stat' }, h('span', null, label), h('span', { class: 'stat-bar' }, h('i', { style: { width: `${Math.min(100, (value / max) * 100)}%` } })), h('b', null, text));
-  const need = o.stars < MAX_STARS ? COPIES_FOR_STAR[o.stars] : 0;
+  const bar = (label: string, value: number, max: number, text: string, gain = '') =>
+    h(
+      'div',
+      { class: 'stat' },
+      h('span', null, label),
+      h('span', { class: 'stat-bar' }, h('i', { style: { width: `${Math.min(100, (value / max) * 100)}%` } })),
+      h('b', null, text, gain ? h('small', { class: 'gain' }, ` +${gain}`) : null),
+    );
+  const need = o.level < MAX_LEVEL ? COPIES_FOR_LEVEL[o.level] : 0;
   const inTeam = p.team.includes(def.id);
   const skin = skinOf(def, o.skin);
 
@@ -279,21 +292,24 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
           h('span', { class: 'rarity-tag', style: { background: RARITY_COLOR[def.rarity] } }, RARITY_LABEL[def.rarity]),
           h('h2', null, def.name, h('small', null, ' ' + def.title)),
           h('p', { class: 'role' }, def.role, ' · ', def.attack === 'mischia' ? 'corpo a corpo' : 'a distanza'),
-          stars(o.stars),
-          o.stars < MAX_STARS ? h('p', { class: 'copies' }, `Copie: ${o.copies}/${need} per la prossima stella`) : h('p', { class: 'copies' }, 'Stelle al massimo'),
+          levelTag(o.level, progressOf(o), MAX_LEVEL),
+          o.level < MAX_LEVEL
+            ? h('p', { class: 'copies' }, `Carte uguali: ${o.copies}/${need} per il livello ${o.level + 1}`)
+            : h('p', { class: 'copies' }, 'Livello massimo: le carte uguali diventano monete'),
           h('p', { class: 'lore' }, def.lore),
         ),
       ),
       h(
         'div',
         { class: 'stats' },
-        bar('Vita', st.hp, STAT_MAX.hp, fmt(st.hp)),
-        bar('Attacco', st.atk, STAT_MAX.atk, fmt(st.atk)),
-        bar('Difesa', st.def, STAT_MAX.def, fmt(st.def)),
+        bar('Vita', st.hp, STAT_MAX.hp, fmt(st.hp), nx ? fmt(nx.hp - st.hp) : ''),
+        bar('Attacco', st.atk, STAT_MAX.atk, fmt(st.atk), nx ? fmt(nx.atk - st.atk) : ''),
+        bar('Difesa', st.def, STAT_MAX.def, fmt(st.def), nx && nx.def > st.def ? fmt(nx.def - st.def) : ''),
         bar('Velocità', st.spd, STAT_MAX.spd, st.spd.toFixed(1)),
         bar('Cadenza', st.rate, STAT_MAX.rate, `${st.rate.toFixed(1)}/s`),
         bar('Portata', st.range, STAT_MAX.range, st.range < 2 ? 'mischia' : `${st.range}`),
-        bar('Critico', st.crit, 0.3, `${Math.round(st.crit * 100)}%`),
+        bar('Critico', st.crit, 0.3, `${(st.crit * 100).toFixed(1).replace('.0', '')}%`),
+        nx ? h('p', { class: 'gain-note' }, `+ = quanto guadagni al livello ${o.level + 1}`) : null,
       ),
       h(
         'div',
@@ -378,7 +394,7 @@ export function teamScreen(root: HTMLElement, app: MenuApp, selected = 0) {
             'div',
             { class: `team-slot${selected === i ? ' sel' : ''}` },
             id
-              ? heroCard(id, { skin: p.heroes[id].skin, starsN: p.heroes[id].stars, small: true, selected: selected === i, onClick: () => teamScreen(root, app, i) })
+              ? heroCard(id, { skin: p.heroes[id].skin, level: p.heroes[id].level, progress: progressOf(p.heroes[id]), small: true, selected: selected === i, onClick: () => teamScreen(root, app, i) })
               : h('button', { class: 'card small empty', type: 'button', onclick: () => teamScreen(root, app, i) }, 'Vuoto'),
           );
         }),
@@ -392,7 +408,8 @@ export function teamScreen(root: HTMLElement, app: MenuApp, selected = 0) {
           owned.map((d) =>
             heroCard(d.id, {
               skin: p.heroes[d.id].skin,
-              starsN: p.heroes[d.id].stars,
+              level: p.heroes[d.id].level,
+              progress: progressOf(p.heroes[d.id]),
               small: true,
               badge: p.team.includes(d.id) ? `Posto ${p.team.indexOf(d.id) + 1}` : undefined,
               onClick: () => {

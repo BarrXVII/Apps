@@ -1861,3 +1861,73 @@ h2 small {
   text-overflow: clip;
   font-size: 1.1rem;
 }
+
+/* ───────────── livello delle carte ───────────── */
+.lvl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.lvl b {
+  font-family: var(--gothic);
+  font-weight: 400;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: #f0d890;
+  padding: 1px 8px 2px;
+  background: #0a0709;
+  border: 2px solid var(--bronze);
+  text-shadow: 1px 1px 0 #000;
+}
+.lvl.max b {
+  color: #fff3c0;
+  border-color: #ffbb33;
+  box-shadow: 0 0 8px #ffbb3388;
+}
+.lvl-bar {
+  display: block;
+  width: 64px;
+  height: 5px;
+  background: #0a0709;
+  outline: 1px solid var(--bronze);
+}
+.lvl-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(180deg, #ffe9a8 0 1px, #c9a227 1px);
+}
+.hero-detail .lvl {
+  align-items: flex-start;
+  margin: 4px 0;
+}
+.hero-detail .lvl b {
+  font-size: 1.4rem;
+}
+.hero-detail .lvl-bar {
+  width: 140px;
+  height: 7px;
+}
+.gain {
+  color: #7ee07a;
+  font-size: 0.75em;
+}
+.gain-note {
+  margin: 4px 0 0;
+  font-size: 0.7rem;
+  color: #7ee07a;
+  text-align: right;
+}
+.card.level-up {
+  animation: levelup 0.9s steps(6) 2;
+}
+@keyframes levelup {
+  50% {
+    filter: brightness(1.5) drop-shadow(0 0 12px #ffd36b);
+    transform: translateY(-6px) scale(1.04);
+  }
+}
+.card-badge.up {
+  background: #c9a227;
+  color: #1a1008;
+}

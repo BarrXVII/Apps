@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/game/rng';
-import { HEROES, RARITIES } from '../src/game/heroes';
+import { HEROES, RARITIES, MAX_LEVEL, effectiveStats, heroById } from '../src/game/heroes';
 import { PACKS, openPack, PITY_LEGENDARY } from '../src/game/packs';
-import { newProfile, fixTeam, claimDaily } from '../src/game/save';
+import { newProfile, fixTeam, claimDaily, migrateHero, type OwnedHero } from '../src/game/save';
 import { generateFloor, bfs, FLOOR, allFloorReachable } from '../src/game/dungeon';
 import { World, makeSlot, restBetweenFloors, type HeroSlot } from '../src/game/combat';
 
@@ -68,17 +68,37 @@ describe('buste', () => {
     expect(maxGap).toBeLessThanOrEqual(PITY_LEGENDARY);
   });
 
-  it('i doppioni fanno salire le stelle e poi diventano monete', () => {
+  it('le carte uguali fanno salire di livello e poi diventano monete', () => {
     const rng = new Rng(11);
     const p = newProfile();
     openPack(p, 'benvenuto', rng);
     for (let i = 0; i < 400; i++) openPack(p, 'oro', rng);
     for (const h of Object.values(p.heroes)) {
-      expect(h.stars).toBeGreaterThanOrEqual(1);
-      expect(h.stars).toBeLessThanOrEqual(5);
+      expect(h.level).toBeGreaterThanOrEqual(1);
+      expect(h.level).toBeLessThanOrEqual(MAX_LEVEL);
       expect(new Set(h.skins).size).toBe(h.skins.length);
     }
     expect(Object.keys(p.heroes).length).toBe(HEROES.length);
+  });
+
+  it('ogni livello alza vita, attacco e difesa', () => {
+    const def = heroById('bruno');
+    for (let l = 1; l < MAX_LEVEL; l++) {
+      const a = effectiveStats(def, l);
+      const b = effectiveStats(def, l + 1);
+      expect(b.hp).toBeGreaterThan(a.hp);
+      expect(b.atk).toBeGreaterThan(a.atk);
+      expect(b.def).toBeGreaterThanOrEqual(a.def);
+    }
+  });
+
+  it('i vecchi salvataggi con le stelle passano ai livelli senza perdere carte', () => {
+    const old = { stars: 5, copies: 2, skins: ['base'], skin: 'base' } as unknown as OwnedHero & { stars?: number };
+    migrateHero(old);
+    // 5★ = 11 copie spese, più 2 in corso = 13 copie: livelli 1→2→…→7 costano 1+1+2+2+3+3 = 12, ne resta 1
+    expect(old.level).toBe(7);
+    expect(old.copies).toBe(1);
+    expect(old.stars).toBeUndefined();
   });
 
   it('la busta del giorno arriva una volta al giorno', () => {
@@ -118,8 +138,8 @@ describe('piani', () => {
 });
 
 /** Un giocatore automatico: va verso le scale, combatte, usa abilità e suprema, cambia eroe se ferito. */
-export function botRun(teamIds: string[], stars: number, floors: number, seed: number) {
-  const team: HeroSlot[] = teamIds.map((id) => makeSlot(id, stars, 'base'));
+export function botRun(teamIds: string[], level: number, floors: number, seed: number) {
+  const team: HeroSlot[] = teamIds.map((id) => makeSlot(id, level, 'base'));
   let reached = 0;
   let coins = 0;
   const rng = new Rng(seed);
