@@ -506,7 +506,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 .pp-all, .pp-head, .pp-crest, .pp-eye, .pp-beak-low, .pp-beak-up, .pp-wing, .pp-tail { transform-box: view-box; }
 .pp-all { transform-origin: 68px 104px; }
 .pp-head { transform-origin: 74px 50px; }
-.pp-crest { transform-origin: 82.5px 27px; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+.pp-crest { transform-origin: 80.5px 28px; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
 .pp-eye { transform-origin: 80.6px 33.6px; }
 .pp-beak-low { transform-origin: 87.6px 44px; }
 .pp-beak-up { transform-origin: 88px 38px; }
