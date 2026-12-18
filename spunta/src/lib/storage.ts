@@ -6,7 +6,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { isArtifact, useCapability } from './platform';
 import { keepSnapshot } from './backup';
-import { defaultGoals, emptyState, GOALS_V, MIN_GOALS_ON, type Core, type DayRec, type Goal, type State, type Tx } from './types';
+import { defaultGoals, emptyState, GOALS_V, MIN_GOALS_ON, type Core, type DayRec, type Goal, type Settings, type State, type Tx } from './types';
 
 type Docs = Record<string, unknown>;
 
@@ -42,6 +42,25 @@ function mergeGoals(saved: Goal[] | undefined, v = 1): Goal[] {
   return goals;
 }
 
+/** Impostazioni salvate + quelle nuove; il vecchio "budget mensile" diventa il limite mensile. */
+function mergeSettings(base: Settings, saved: Partial<Settings> & { monthlyBudget?: number } = {}): Settings {
+  const { monthlyBudget, ...rest } = saved;
+  const limits = { ...base.limits, ...(saved.limits ?? {}) };
+  const limitsSince = { ...(saved.limitsSince ?? {}) };
+  if (!saved.limits && monthlyBudget && monthlyBudget > 0) {
+    limits.month = monthlyBudget;
+    limitsSince.month = new Date().toISOString().slice(0, 10);
+  }
+  return {
+    ...base,
+    ...rest,
+    waterReminder: { ...base.waterReminder, ...(saved.waterReminder ?? {}) },
+    limits,
+    limitsSince,
+    pippo: { ...base.pippo, ...(saved.pippo ?? {}) },
+  };
+}
+
 export function joinState(docs: Docs): State {
   const base = emptyState();
   const core = (docs.core as Partial<Core>) ?? {};
@@ -49,7 +68,7 @@ export function joinState(docs: Docs): State {
     core: {
       ...base.core,
       ...core,
-      settings: { ...base.core.settings, ...(core.settings ?? {}), waterReminder: { ...base.core.settings.waterReminder, ...(core.settings?.waterReminder ?? {}) } },
+      settings: mergeSettings(base.core.settings, core.settings),
       capsules: { ...base.core.capsules, ...(core.capsules ?? {}) },
       goals: mergeGoals(core.goals, core.goalsV),
       goalsV: GOALS_V,

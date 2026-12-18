@@ -166,3 +166,57 @@ export function applyRecurring(s: State, day: ISODate = today()): number {
 }
 
 export const recurringLabel = (r: Recurring) => `Ogni mese il giorno ${r.day}`;
+
+/* ---------- limiti di spesa ---------- */
+export const LIMIT_PERIODS: Period[] = ['week', 'month', 'year'];
+export const LIMIT_NAME: Record<Period, { adj: string; label: string; this: string; end: string }> = {
+  week: { adj: 'settimanale', label: 'Settimana', this: 'questa settimana', end: 'domenica' },
+  month: { adj: 'mensile', label: 'Mese', this: 'questo mese', end: 'fine mese' },
+  year: { adj: 'annuale', label: 'Anno', this: "quest'anno", end: "fine anno" },
+};
+
+export interface LimitInfo {
+  period: Period;
+  limit: number;
+  spent: number;
+  /** Negativo se il limite è superato. */
+  left: number;
+  /** Percentuale spesa (può superare 100). */
+  pct: number;
+  daysLeft: number;
+  /** Quanto si può spendere ancora al giorno, in media. */
+  perDay: number;
+  from: ISODate;
+  to: ISODate;
+}
+
+export function limitStatus(all: Tx[], limits: Record<Period, number>, day: ISODate = today()): LimitInfo[] {
+  return LIMIT_PERIODS.filter((p) => limits[p] > 0).map((p) => {
+    const { from, to } = periodRange(p, day);
+    const spent = all.reduce((n, t) => n + (t.kind === 'out' && t.date >= from && t.date <= to ? t.amount : 0), 0);
+    const limit = limits[p];
+    const left = limit - spent;
+    const daysLeft = Math.max(1, Math.round((fromISO(to).getTime() - fromISO(day).getTime()) / 86_400_000) + 1);
+    return { period: p, limit, spent, left, pct: Math.round((spent / limit) * 100), daysLeft, perDay: Math.max(0, Math.floor(left / daysLeft)), from, to };
+  });
+}
+
+/** Soglie superate passando da "prima" a "dopo" (80% e 100%). */
+export function crossedThresholds(before: LimitInfo[], after: LimitInfo[]) {
+  const out: { period: Period; level: 80 | 100; info: LimitInfo }[] = [];
+  for (const a of after) {
+    const b = before.find((x) => x.period === a.period);
+    const was = b?.pct ?? 0;
+    if (was < 100 && a.pct >= 100) out.push({ period: a.period, level: 100, info: a });
+    else if (was < 80 && a.pct >= 80) out.push({ period: a.period, level: 80, info: a });
+  }
+  return out;
+}
+
+/** Articolo giusto davanti a una percentuale: "l'85%", "il 72%"; con "a": "all'80%", "al 90%". */
+export function pctWith(pct: number, prep: '' | 'a' = '') {
+  const n = String(pct);
+  const vowel = n.startsWith('8') || n === '1' || n === '11';
+  if (prep === 'a') return vowel ? `all'${n}%` : `al ${n}%`;
+  return vowel ? `l'${n}%` : `il ${n}%`;
+}

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ITEMS, SETS } from './catalog';
 import { CAPSULES, levelOf, ODDS, openCapsule, rollRarity } from './rewards';
-import { applyRecurring, parseAmount, report } from './money';
+import { applyRecurring, crossedThresholds, limitStatus, parseAmount, pctWith, report } from './money';
+import { compose } from './pippo';
+import { parseFeatured } from './feed';
+import { FACTS } from './facts';
 import { streakOf, tasksForDay } from './tasks';
 import { joinState, splitState } from './storage';
 import { betterThan, mergeSnapshots, summarize, weigh, type Snapshot } from './backup';
 import { emptyState, type Task } from './types';
-import { __setState, getState, openOne, toggleTask, saveTask, addWater, addGoal, setGoal } from './store';
+import { __setState, getState, openOne, toggleTask, saveTask, addWater, addGoal, setGoal, checkLimitRewards } from './store';
 
 const task = (p: Partial<Task>): Task => ({ id: 'x', title: 't', emoji: '✅', difficulty: 'easy', category: 'casa', repeat: { kind: 'none' }, createdAt: '2026-01-01', doneDates: [], ...p });
 
@@ -237,5 +240,102 @@ describe('copie di sicurezza', () => {
     let list = mergeSnapshots([], snap(rich(), '2026-12-10', 1));
     list = mergeSnapshots(list, snap(fresh, '2026-12-10', 2));
     expect(list.every((x) => x.summary.name === 'Giulia')).toBe(true);
+  });
+});
+
+describe('limiti di spesa', () => {
+  const tx = (date: string, amount: number, kind: 'in' | 'out' = 'out') => ({ id: date + amount, date, amount, kind, category: 'spesa' });
+  it('calcola speso, resto e media al giorno', () => {
+    const money = [tx('2026-12-14', 3000), tx('2026-12-16', 5000), tx('2026-12-16', 99999, 'in'), tx('2026-12-01', 10000)];
+    const [w, m] = limitStatus(money, { week: 10000, month: 20000, year: 0 }, '2026-12-16');
+    expect(w).toMatchObject({ period: 'week', spent: 8000, left: 2000, pct: 80, daysLeft: 5, perDay: 400 });
+    expect(m).toMatchObject({ period: 'month', spent: 18000, left: 2000 });
+  });
+  it('segnala 80% e 100% una volta sola', () => {
+    const before = limitStatus([tx('2026-12-14', 7000)], { week: 10000, month: 0, year: 0 }, '2026-12-16');
+    const at85 = limitStatus([tx('2026-12-14', 8500)], { week: 10000, month: 0, year: 0 }, '2026-12-16');
+    const over = limitStatus([tx('2026-12-14', 12000)], { week: 10000, month: 0, year: 0 }, '2026-12-16');
+    expect(crossedThresholds(before, at85).map((x) => x.level)).toEqual([80]);
+    expect(crossedThresholds(at85, over).map((x) => x.level)).toEqual([100]);
+    expect(crossedThresholds(over, over)).toEqual([]);
+  });
+  it('il vecchio budget mensile diventa il limite mensile', () => {
+    const old = emptyState() as unknown as { core: { settings: Record<string, unknown> } };
+    delete old.core.settings.limits;
+    old.core.settings.monthlyBudget = 80000;
+    const s = joinState(JSON.parse(JSON.stringify(splitState(old as unknown as ReturnType<typeof emptyState>))));
+    expect(s.core.settings.limits).toEqual({ week: 0, month: 80000, year: 0 });
+    expect(s.core.settings.pippo.on).toBe(true);
+    expect('monthlyBudget' in s.core.settings).toBe(false);
+  });
+  it('premia la settimana chiusa nel limite, una volta sola', () => {
+    const s = emptyState();
+    s.core.onboarded = true;
+    s.core.settings.limits.week = 10000;
+    s.core.settings.limitsSince.week = '2026-12-01';
+    s.money.push(tx('2026-12-09', 4000));
+    __setState(s);
+    checkLimitRewards('2026-12-16');
+    expect(getState().core.capsules.bronze).toBe(2);
+    checkLimitRewards('2026-12-17');
+    expect(getState().core.capsules.bronze).toBe(2);
+  });
+  it('non premia chi ha sforato o non ha segnato spese', () => {
+    const s = emptyState();
+    s.core.settings.limits = { week: 10000, month: 10000, year: 0 };
+    s.core.settings.limitsSince = { week: '2026-11-01', month: '2026-10-01' };
+    s.money.push(tx('2026-12-09', 14000));
+    __setState(s);
+    checkLimitRewards('2026-12-16');
+    expect(getState().core.capsules.bronze).toBe(1);
+    expect(getState().core.capsules.silver).toBe(0);
+  });
+});
+
+describe('Pippo', () => {
+  const seq = (vals: number[]) => { let i = 0; return () => vals[i++ % vals.length]; };
+  it('ricorda le cose da fare e il limite superato', () => {
+    const s = emptyState();
+    const t = new Date().toISOString().slice(0, 10);
+    const d = new Date(); d.setHours(19);
+    s.tasks.push(task({ id: 'a', title: 'Chiamare la nonna', createdAt: t, repeat: { kind: 'daily' } as Task['repeat'] }));
+    s.core.settings.limits.week = 1000;
+    s.money.push({ id: 'x', date: t, amount: 5000, kind: 'out', category: 'spesa' });
+    const kinds = new Set<string>();
+    for (let i = 0; i < 60; i++) kinds.add(compose(s, [], new Set(), undefined, undefined, seq([i / 60, 0.3]), d).kind);
+    expect(kinds.has('tasks')).toBe(true);
+    expect(kinds.has('limit')).toBe(true);
+    expect(kinds.has('fact')).toBe(true);
+    const lim = Array.from({ length: 60 }, (_, i) => compose(s, [], new Set(), 'tasks', undefined, seq([i / 60, 0.3]), d)).find((m) => m.kind === 'limit')!;
+    expect(lim.text).toContain('superato il limite settimanale di 40,00');
+  });
+  it('con "Un\'altra" dice solo curiosità, anche dalle notizie', () => {
+    const s = emptyState();
+    s.core.settings.limits.week = 1000;
+    s.money.push({ id: 'x', date: new Date().toISOString().slice(0, 10), amount: 5000, kind: 'out', category: 'spesa' });
+    const feed = [{ id: 't:X', kind: 'trend' as const, title: 'Sanremo', text: 'Il festival della canzone italiana.' }];
+    const m = compose(s, feed, new Set(), undefined, 'curiosity', seq([0.1, 0.1, 0.1]));
+    expect(m.kind).toBe('trend');
+    expect(m.text).toContain('«Sanremo»');
+    for (let i = 0; i < 30; i++) expect(['fact', 'trend']).toContain(compose(s, feed, new Set(), undefined, 'curiosity').kind);
+  });
+  it('legge le notizie di Wikipedia', () => {
+    const items = parseFeatured({
+      mostread: { articles: [{ titles: { normalized: 'Pagina principale' }, extract: 'x' }, { titles: { normalized: 'Festival di Sanremo 2027' }, extract: 'Il Festival di Sanremo 2027 è la settantasettesima edizione del festival. Altro testo.', content_urls: { mobile: { page: 'https://it.m.wikipedia.org/wiki/X' } } }] },
+      onthisday: [{ year: 1989, text: 'Cade il muro di Berlino.' }],
+    });
+    expect(items.map((x) => x.kind)).toEqual(['trend', 'onthisday']);
+    expect(items[0].text).toBe('Il Festival di Sanremo 2027 è la settantasettesima edizione del festival.');
+  });
+  it('ha più di 100 curiosità con id unici', () => {
+    expect(FACTS.length).toBeGreaterThan(100);
+    expect(new Set(FACTS.map((f) => f.id)).size).toBe(FACTS.length);
+  });
+});
+
+describe('percentuali', () => {
+  it('usa l\'articolo giusto', () => {
+    expect([pctWith(85), pctWith(72), pctWith(11), pctWith(100)]).toEqual(["l'85%", 'il 72%', "l'11%", 'il 100%']);
+    expect([pctWith(80, 'a'), pctWith(90, 'a')]).toEqual(["all'80%", 'al 90%']);
   });
 });

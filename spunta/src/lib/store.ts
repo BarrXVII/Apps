@@ -1,13 +1,13 @@
 // Stato dell'app in memoria, azioni e piccoli eventi per le celebrazioni.
 import { useSyncExternalStore } from 'react';
 import { today, type ISODate } from './dates';
-import { applyRecurring } from './money';
+import { applyRecurring, crossedThresholds, LIMIT_NAME, LIMIT_PERIODS, limitStatus, periodRange, shiftAnchor, fmtMoney, pctWith } from './money';
 import { CRAFT_COST, DIFFICULTY, levelOf, openCapsule, TROPHIES, type Pull } from './rewards';
 import { joinState, pickBackend, Saver, type Backend } from './storage';
 import { keepSnapshot } from './backup';
 import { isDoneOn, isRecurring, tasksForDay } from './tasks';
 import { ITEM_BY_ID } from './catalog';
-import { emptyState, uid, type Capsule, type DayRec, type Goal, type Recurring, type Settings, type State, type Task, type Tx } from './types';
+import { emptyState, uid, type Capsule, type DayRec, type Goal, type Recurring, type LimitPeriod, type Settings, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -278,12 +278,56 @@ export function toggleTask(id: string, d: ISODate = today()) {
 
 /* ---------- soldi ---------- */
 export function saveTx(t: Omit<Tx, 'id'> & { id?: string }) {
+  const before = limitStatus(state.money, state.core.settings.limits);
   act((s) => {
     const i = t.id ? s.money.findIndex((x) => x.id === t.id) : -1;
     if (i >= 0) s.money[i] = { ...s.money[i], ...t } as Tx;
     else {
       s.money.push({ ...t, id: uid() });
       if (bonusOnce(s, t.date, 'money')) giveXp(s, 10, 'Conti in ordine');
+    }
+  });
+  for (const c of crossedThresholds(before, limitStatus(state.money, state.core.settings.limits))) {
+    const n = LIMIT_NAME[c.period];
+    if (c.level === 100) toast(`Hai superato il limite ${n.adj} di ${fmtMoney(-c.info.left)}`, '🚨');
+    else toast(`Sei ${pctWith(c.info.pct, 'a')} del limite ${n.adj}: restano ${fmtMoney(c.info.left)}`, '⚠️');
+  }
+}
+
+/** Imposta i limiti di spesa; un limite nuovo o cambiato vale dai periodi che iniziano da oggi. */
+export function setLimits(next: Record<LimitPeriod, number>) {
+  act((s) => {
+    const st = s.core.settings;
+    for (const p of LIMIT_PERIODS) {
+      if (next[p] === st.limits[p]) continue;
+      if (next[p] > 0) st.limitsSince[p] = today();
+      else delete st.limitsSince[p];
+    }
+    st.limits = { ...next };
+  });
+}
+
+/** Premio per ogni settimana, mese o anno chiuso dentro il limite (con almeno una spesa). */
+export function checkLimitRewards(day: ISODate = today()) {
+  const win: Record<LimitPeriod, Capsule> = { week: 'bronze', month: 'silver', year: 'gold' };
+  const todo = LIMIT_PERIODS.filter((p) => {
+    const st = state.core.settings;
+    if (!st.limits[p] || !st.limitsSince[p]) return false;
+    const prev = periodRange(p, shiftAnchor(p, day, -1));
+    return st.limitsSince[p]! <= prev.from && !(state.core.limitWins ?? []).includes(`${p}-${prev.from}`);
+  });
+  if (!todo.length) return;
+  act((s) => {
+    const st = s.core.settings;
+    for (const p of todo) {
+      const prev = periodRange(p, shiftAnchor(p, day, -1));
+      const outs = s.money.filter((t) => t.kind === 'out' && t.date >= prev.from && t.date <= prev.to);
+      const spent = outs.reduce((n, t) => n + t.amount, 0);
+      s.core.limitWins = [...(s.core.limitWins ?? []), `${p}-${prev.from}`].slice(-40);
+      if (outs.length && spent <= st.limits[p]) {
+        giveCapsule(s, win[p], `Limite ${LIMIT_NAME[p].adj} rispettato`);
+        giveXp(s, p === 'week' ? 30 : p === 'month' ? 80 : 300);
+      }
     }
   });
 }

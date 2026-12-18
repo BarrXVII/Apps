@@ -4,7 +4,7 @@ import { THEMES } from '../lib/themes';
 import { levelOf, levelTitle, unlockedThemes } from '../lib/rewards';
 import { SET_BY_ID, SETS } from '../lib/catalog';
 import { setProgress } from '../lib/rewards';
-import { fmtMoney, parseAmount } from '../lib/money';
+import { fmtMoney, LIMIT_NAME, LIMIT_PERIODS } from '../lib/money';
 import { askNotifications, waterICS } from '../lib/reminders';
 import { saveFile } from '../lib/download';
 import { exportBackup, readBackup } from '../lib/transfer';
@@ -15,6 +15,8 @@ import { IconBack } from '../components/Icons';
 import { isArtifact } from '../lib/platform';
 import { fmtDay } from '../lib/dates';
 import { GoalsSheet } from '../components/Goals';
+import { LimitsSheet } from '../components/Limits';
+import { PippoBird } from '../components/Pippo';
 
 export default function Settings({ onClose }: { onClose: () => void }) {
   const s = useStore();
@@ -22,7 +24,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const unlocked = unlockedThemes(s.core);
   const lv = levelOf(s.core.xp);
   const titles = SETS.filter((x) => setProgress(s.core, x.id).complete).map((x) => x.reward.title);
-  const [budget, setBudget] = useState(st.monthlyBudget ? (st.monthlyBudget / 100).toString() : '');
+  const [limitsOpen, setLimitsOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [goalsOpen, setGoalsOpen] = useState(false);
 
@@ -126,12 +128,34 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         </button>
         {goalsOpen && <GoalsSheet onClose={() => setGoalsOpen(false)} />}
 
+        <button className="card row" style={{ textAlign: 'left' }} onClick={() => setLimitsOpen(true)}>
+          <span style={{ fontSize: '1.6rem' }}>💶</span>
+          <span className="grow"><b>Limiti di spesa</b><br /><span className="small muted">{LIMIT_PERIODS.filter((p) => st.limits[p] > 0).map((p) => `${LIMIT_NAME[p].label} ${fmtMoney(st.limits[p], true)}`).join(' · ') || 'Nessun limite impostato'}</span></span>
+          <span className="link">Imposta</span>
+        </button>
+        {limitsOpen && <LimitsSheet onClose={() => setLimitsOpen(false)} />}
+
         <div className="card col">
-          <h3>💶 Soldi</h3>
-          <label className="field"><span>Budget mensile per le uscite (facoltativo)</span>
-            <input className="input" inputMode="decimal" placeholder="Es. 800" value={budget} onChange={(e) => setBudget(e.target.value)} onBlur={() => updateSettings({ monthlyBudget: parseAmount(budget) ?? 0 })} />
-          </label>
-          {st.monthlyBudget > 0 && <p className="small muted">Budget attuale: {fmtMoney(st.monthlyBudget)}</p>}
+          <div className="row" style={{ gap: 12 }}>
+            <PippoBird size={56} />
+            <div className="grow col" style={{ gap: 2 }}>
+              <h3>Pippo</h3>
+              <span className="small muted">La calopsite di Spunta: curiosità, attualità e promemoria.</span>
+            </div>
+            <Switch on={st.pippo.on} label="Pippo attivo" onChange={(on) => updateSettings({ pippo: { ...st.pippo, on } })} />
+          </div>
+          {st.pippo.on && (
+            <>
+              <div className="field"><span>Parla da solo</span>
+                <Seg value={String(st.pippo.everyMin) as '30' | '60'} options={[['30', 'Ogni 30 minuti'], ['60', 'Ogni ora']]} onChange={(v) => updateSettings({ pippo: { ...st.pippo, everyMin: Number(v) as 30 | 60 } })} />
+              </div>
+              <div className="row between">
+                <span className="small"><b>Attualità da Wikipedia</b><br /><span className="muted">Di cosa si parla e "accadde oggi". Serve internet.</span></span>
+                <Switch on={st.pippo.web} label="Attualità da Wikipedia" onChange={(web) => updateSettings({ pippo: { ...st.pippo, web } })} />
+              </div>
+              <p className="tiny muted">Pippo parla mentre l'app è aperta. Toccalo quando vuoi per sentire qualcosa di nuovo.</p>
+            </>
+          )}
         </div>
 
         <div className="card col">

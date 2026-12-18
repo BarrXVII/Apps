@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getState, initStore, useStore } from './lib/store';
+import { checkLimitRewards, getState, initStore, useStore } from './lib/store';
 import { applyTheme } from './lib/themes';
 import { claudeHost } from './lib/platform';
 import { notifyWater, waterDue } from './lib/reminders';
@@ -14,6 +14,7 @@ import Collection from './screens/Collection';
 import Settings from './screens/Settings';
 import Onboarding from './screens/Onboarding';
 import { FxLayer } from './components/Fx';
+import Pippo from './components/Pippo';
 import { IconCollection, IconGames, IconMoney, IconTasks, IconToday } from './components/Icons';
 
 export type Tab = 'today' | 'tasks' | 'games' | 'money' | 'collection';
@@ -55,6 +56,16 @@ function Main({ initial }: { initial: UiState }) {
     return () => mq?.removeEventListener?.('change', f);
   }, []);
   useEffect(() => applyTheme(s.core.settings, systemDark), [s.core.settings, systemDark]);
+
+  // Premi per i periodi chiusi dentro i limiti di spesa (all'apertura e al cambio di giorno).
+  useEffect(() => {
+    const t0 = setTimeout(() => checkLimitRewards(), 1500);
+    const i = setInterval(() => checkLimitRewards(), 10 * 60_000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(i);
+    };
+  }, []);
 
   // Promemoria dell'acqua mentre l'app è aperta (anche in secondo piano).
   const notified = useRef(0);
@@ -116,6 +127,7 @@ function Main({ initial }: { initial: UiState }) {
       {game && <GameScreen id={game.id} arg={game.arg} nav={nav} onClose={() => setGame(null)} />}
       {settings && <Settings onClose={() => setSettings(false)} />}
       {taskSheet !== undefined && <TaskSheet id={taskSheet} onClose={() => setTaskSheet(undefined)} />}
+      <Pippo nav={nav} />
       <FxLayer />
     </>
   );
