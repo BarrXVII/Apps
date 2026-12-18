@@ -1,6 +1,7 @@
 # Compila le app e le pubblica insieme su GitHub Pages a ogni push su master che le tocca.
 # Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/ e Spunta in /spunta/.
 # Una volta: Settings → Pages → Source: "GitHub Actions".
+# Indirizzo: https://barrxvii.github.io/Apps/ (prima era https://barrxvii.github.io/eattheblocks/).
 name: App su GitHub Pages
 
 on:
