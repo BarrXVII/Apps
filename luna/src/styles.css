@@ -408,3 +408,16 @@ textarea { width: 100%; font: inherit; padding: 12px; border-radius: 16px; borde
 .tri-card strong { font-size: 20px; }
 .tri-card p { margin: 8px 0 0; line-height: 1.55; font-size: 15px; color: var(--ink-2); }
 .tri-badge { flex-shrink: 0; width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; background: var(--tri); color: #fff; font-size: 22px; font-weight: 700; }
+
+/* ---------- Catalogo annotazioni ---------- */
+.catalog-search { position: sticky; top: 38px; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 4px 6px 4px 14px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); border: 1.5px solid var(--line); }
+.catalog-search input { flex: 1; border: none; outline: none; background: none; font: inherit; font-size: 16px; padding: 10px 0; color: var(--ink); min-width: 0; }
+.catalog-search .btn.link { padding: 8px 10px; }
+.cat-group { padding: 6px 16px !important; }
+.cat-group.open, .cat-group:has(.chips) { padding-bottom: 16px !important; }
+.cat-head { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: none; padding: 10px 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.cat-head h3 { margin: 0 !important; flex: 1; }
+.cat-emoji { width: 32px; height: 32px; border-radius: 11px; display: grid; place-items: center; background: var(--accent-soft); font-size: 16px; flex-shrink: 0; }
+.cat-count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+.cat-arrow { font-size: 18px; color: var(--muted); transition: transform .2s; line-height: 1; }
+.cat-group.open .cat-arrow { transform: rotate(180deg); }

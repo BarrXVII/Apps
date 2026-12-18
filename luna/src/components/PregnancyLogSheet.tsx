@@ -1,8 +1,13 @@
 import { useState } from 'react';
 import { formatLong, type ISODate } from '../lib/dates';
-import { MOODS } from '../lib/options';
+import { MOODS, type ChipGroup } from '../lib/options';
+import ChipCatalog from './ChipCatalog';
+
 import { PREG_ALERT_IDS, PREG_SYMPTOMS, WHEN_TO_CALL } from '../lib/pregnancy';
 import type { PregnancyLog } from '../lib/types';
+
+const MOOD_IDS = new Set(MOODS.map((m) => m.id));
+const GROUPS: ChipGroup[] = [{ id: 'mood', title: 'Umore', emoji: '😊', open: true, items: MOODS }, ...PREG_SYMPTOMS];
 
 export default function PregnancyLogSheet(props: {
   date: ISODate;
@@ -36,33 +41,11 @@ export default function PregnancyLogSheet(props: {
           </div>
         )}
 
-        <section>
-          <h3>Umore</h3>
-          <div className="chips">
-            {MOODS.map((m) => (
-              <button key={m.id} className={`chip ${moods.includes(m.id) ? 'on' : ''}`} onClick={() => toggle(moods, setMoods, m.id)}>
-                {m.emoji} {m.label}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {PREG_SYMPTOMS.map((g) => (
-          <section key={g.title}>
-            <h3>{g.title}</h3>
-            <div className="chips">
-              {g.items.map((s) => (
-                <button
-                  key={s.id}
-                  className={`chip ${symptoms.includes(s.id) ? 'on' : ''} ${s.alert ? 'alert' : ''}`}
-                  onClick={() => toggle(symptoms, setSymptoms, s.id)}
-                >
-                  {s.emoji} {s.label}
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
+        <ChipCatalog
+          groups={GROUPS}
+          selected={new Set([...moods, ...symptoms])}
+          onToggle={(id) => (MOOD_IDS.has(id) ? toggle(moods, setMoods, id) : toggle(symptoms, setSymptoms, id))}
+        />
 
         <section>
           <h3>Note</h3>

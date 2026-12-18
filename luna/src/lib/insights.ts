@@ -4,7 +4,8 @@ import type { DayLog } from './types';
 import { MOODS, SYMPTOM_GROUPS, type Chip } from './options';
 
 export const ALL_ITEMS: Chip[] = [...SYMPTOM_GROUPS.flatMap((g) => g.items), ...MOODS];
-const IGNORE = new Set(['pill', 'sex', 'sex_protected', 'lh_positive', 'cm_dry', 'cm_sticky', 'cm_creamy', 'cm_eggwhite']);
+// Azioni e abitudini (pillola, test, rapporti, perdite fertili, sport…) non sono sintomi da prevedere.
+const IGNORE = new Set(ALL_ITEMS.filter((i) => i.track).map((i) => i.id));
 
 export const itemById = (id: string) => ALL_ITEMS.find((i) => i.id === id);
 

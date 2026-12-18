@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { saveLog } from '../lib/db';
 import { formatLong, type ISODate } from '../lib/dates';
-import { FLOWS, MOODS, SYMPTOM_GROUPS } from '../lib/options';
+import { FLOWS, MOODS, SYMPTOM_GROUPS, type ChipGroup } from '../lib/options';
+import ChipCatalog from './ChipCatalog';
+
+const MOOD_IDS = new Set(MOODS.map((m) => m.id));
+const ALERT_IDS = new Set(SYMPTOM_GROUPS.flatMap((g) => g.items.filter((i) => i.alert).map((i) => i.id)));
+const GROUPS: ChipGroup[] = [{ id: 'mood', title: 'Umore', emoji: '😊', open: true, items: MOODS }, ...SYMPTOM_GROUPS];
 import type { DayLog, Flow } from '../lib/types';
 
 export default function DayLogSheet(props: {
@@ -50,29 +55,18 @@ export default function DayLogSheet(props: {
           </div>
         </section>
 
-        <section>
-          <h3>Umore</h3>
-          <div className="chips">
-            {MOODS.map((m) => (
-              <button key={m.id} className={`chip ${moods.includes(m.id) ? 'on' : ''}`} onClick={() => toggle(moods, setMoods, m.id)}>
-                {m.emoji} {m.label}
-              </button>
-            ))}
+        {symptoms.some((s) => ALERT_IDS.has(s)) && (
+          <div className="alert-card">
+            <strong>⚠️ Parlane con un medico</strong>
+            <span className="small">Dolore che non passa con gli antidolorifici o un flusso che costringe a cambiarsi ogni ora non sono da sopportare: un ginecologo può aiutarti. Se ti senti svenire o perdi molto sangue, chiama il 112.</span>
           </div>
-        </section>
+        )}
 
-        {SYMPTOM_GROUPS.map((g) => (
-          <section key={g.title}>
-            <h3>{g.title}</h3>
-            <div className="chips">
-              {g.items.map((s) => (
-                <button key={s.id} className={`chip ${symptoms.includes(s.id) ? 'on' : ''}`} onClick={() => toggle(symptoms, setSymptoms, s.id)}>
-                  {s.emoji} {s.label}
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
+        <ChipCatalog
+          groups={GROUPS}
+          selected={new Set([...moods, ...symptoms])}
+          onToggle={(id) => (MOOD_IDS.has(id) ? toggle(moods, setMoods, id) : toggle(symptoms, setSymptoms, id))}
+        />
 
         <section>
           <h3>Note</h3>
