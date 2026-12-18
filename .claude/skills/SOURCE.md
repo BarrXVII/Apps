@@ -1,1 +1,1 @@
-Skill da gamedev-skills/awesome-gamedev-agent-skills (commit 47ad654), licenza Apache-2.0 (vedi LICENSE e NOTICE).
+Skill installate con `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y`: i file stanno in .agents/skills, qui ci sono i link per Claude Code. Versione in skills-lock.json. Licenza Apache-2.0 (vedi LICENSE e NOTICE).
