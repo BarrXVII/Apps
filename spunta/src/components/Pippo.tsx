@@ -44,11 +44,11 @@ const CREST: [number, number, number, number, number, number, number][] = [
   [79.6, 30, 78.4, 14, 63.5, 4, 2.2],
   [81.2, 29.6, 80.4, 13.5, 67.5, 3, 2.1],
   [82.8, 29.6, 82.8, 14, 72, 4.4, 2],
-  [84.4, 30, 85.4, 16, 77, 7.4, 1.8],
-  [85.8, 30.6, 88, 19.5, 82, 11.5, 1.6],
+  [83.8, 30, 84.6, 16.5, 76.6, 7.4, 1.8],
+  [84.8, 30.2, 85.6, 20, 80.8, 11.6, 1.5],
 ];
 /** Ciuffetto alla base del ciuffo: lega le piume lunghe alla fronte. */
-const TUFT = 'M75.6 28.6 C76.8 24.4 80.2 21.4 84 21.6 C86.6 21.8 88.2 24.4 88 27.8 C86.8 30.4 83 31.4 79.4 30.8 C77.8 30.5 76.4 29.8 75.6 28.6 Z';
+const TUFT = 'M75.6 28.6 C76.8 24.4 80.2 21.4 83.6 21.6 C85.2 21.8 85.9 23.6 85.8 25.8 C85.8 26.6 85.9 27.4 86 28.2 C84 30.4 80.6 31.2 77.6 30.6 C76.6 30.2 76 29.5 75.6 28.6 Z';
 
 /** Gesti che Pippo fa da solo quando nessuno lo tocca (durata in ms). */
 const IDLE: [string, number][] = [
@@ -204,8 +204,10 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear, 
             {CREST.map(([x0, y0, cx, cy, x1, y1], i) => <path key={`s${i}`} d={`M${x0} ${y0} Q${cx} ${cy} ${x1} ${y1}`} fill="none" stroke={i % 2 ? '#4b5159' : '#c4c8cd'} strokeWidth="0.35" opacity="0.55" />)}
           </g>
           <path d={HEAD} fill="url(#pp-skin)" />
-          <path d={TUFT} fill="url(#pp-crest)" />
-          <path d="M77.6 27.6 C79 25 81.4 23.4 84 23.2 M79.4 29.4 C81 26.6 83.4 25 86.4 25 M77 26 C78.6 23.6 81 22.4 83.6 22.4" fill="none" stroke="#c2c6cb" strokeWidth="0.4" strokeLinecap="round" opacity="0.6" />
+          <g>
+            <path d={TUFT} fill="url(#pp-crest)" />
+          <path d="M77.6 27.6 C79 25 81.2 23.6 83.6 23.4 M79.4 29.4 C80.8 26.8 82.8 25.2 85.4 25.2 M77 26 C78.6 23.6 80.8 22.6 83.2 22.6" fill="none" stroke="#c2c6cb" strokeWidth="0.4" strokeLinecap="round" opacity="0.6" />
+          </g>
           <g clipPath="url(#pp-head-clip)">
             <ellipse cx="82" cy="27" rx="7" ry="3.2" fill="#ffffff" opacity="0.4" filter="url(#pp-blur-s)" />
             {/* velo giallino sulla fronte, vicino al becco */}
