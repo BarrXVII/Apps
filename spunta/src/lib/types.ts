@@ -238,6 +238,14 @@ export interface Savings {
   since?: ISODate;
 }
 
+/** Un salvadanaio in più, con nome e colori suoi. */
+export interface Jar extends Savings {
+  id: string;
+  name: string;
+  emoji: string;
+  colors: [string, string];
+}
+
 export interface PippoSettings {
   on: boolean;
   /** Ogni quanti minuti parla da solo. */
@@ -275,6 +283,8 @@ export interface Core {
   lastSipAt?: number;
   /** Soldi messi da parte nel salvadanaio (non sono né entrate né uscite). */
   savings: Savings;
+  /** Altri salvadanai. */
+  jars?: Jar[];
   /** Periodi chiusi nel limite di spesa già premiati. */
   limitWins?: string[];
   /** Ultimo backup esportato in un file. */
@@ -333,6 +343,23 @@ export interface Maint {
   done?: boolean;
 }
 
+/* ---------- lista dei desideri ---------- */
+export interface Wish {
+  id: string;
+  name: string;
+  emoji: string;
+  /** Centesimi. */
+  price: number;
+  link?: string;
+  addedAt: ISODate;
+  /** Giorni da aspettare prima di decidere. */
+  wait: number;
+  status: 'wait' | 'bought' | 'skipped' | 'saving';
+  /** Salvadanaio dove sono finiti (rinuncia) o da cui arrivano (risparmio) i soldi. */
+  jarId?: string;
+  decidedAt?: ISODate;
+}
+
 /* ---------- viaggi e valigia ---------- */
 export type TripKind = 'mare' | 'montagna' | 'neve' | 'citta' | 'lavoro' | 'campeggio';
 export type Transport = 'aereo' | 'treno' | 'auto' | 'nave' | 'bus';
@@ -389,6 +416,7 @@ export interface State {
   trips: Trip[];
   pantry: PantryItem[];
   maint: Maint[];
+  wishes: Wish[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -426,6 +454,7 @@ export function emptyState(): State {
       goals: defaultGoals(),
       goalsV: GOALS_V,
       savings: { balance: 0, log: [] },
+      jars: [],
       wear: { owned: [], on: {} },
     },
     tasks: [],
@@ -438,6 +467,7 @@ export function emptyState(): State {
     trips: [],
     pantry: [],
     maint: [],
+    wishes: [],
   };
 }
 

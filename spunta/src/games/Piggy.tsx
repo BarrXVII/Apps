@@ -1,12 +1,13 @@
 // Salvadanaio: tocca monete e banconote per comporre la cifra.
 // "Risparmio" mette da parte i soldi nella carta del salvadanaio; "Speso"/"Ricevuto" li segna tra le uscite o le entrate.
 import { useState } from 'react';
-import { moveSavings, saveTx, toast, useStore } from '../lib/store';
+import { MAIN_JAR, moveSavings, saveTx, toast, useStore } from '../lib/store';
 import { catOf, fmtMoney, IN_CATS, OUT_CATS } from '../lib/money';
 import { fmtDay, today } from '../lib/dates';
 import { confetti, play } from '../lib/feel';
 import { Seg } from '../components/Sheet';
 import { SavingsCard } from '../components/SavingsCard';
+import { JarPicker } from '../components/Jars';
 
 const COINS = [
   { v: 10, l: '10c', cls: 'coin silver' },
@@ -19,13 +20,15 @@ const COINS = [
   { v: 5000, l: '50 €', cls: 'coin note n50' },
 ];
 
-export default function Piggy() {
+export default function Piggy({ jar: jar0 }: { jar?: string }) {
   const st = useStore();
+  const [jar, setJar] = useState(jar0 && (jar0 === MAIN_JAR || st.core.jars?.some((j) => j.id === jar0)) ? jar0 : MAIN_JAR);
+  const jarData = (jar === MAIN_JAR ? st.core.savings : st.core.jars?.find((j) => j.id === jar)) ?? st.core.savings;
   const [kind, setKind] = useState<'save' | 'in' | 'out'>('save');
   const [total, setTotal] = useState(0);
   const [history, setHistory] = useState<number[]>([]);
   const cats = kind === 'in' ? IN_CATS : OUT_CATS;
-  const balance = st.core.savings.balance;
+  const balance = jarData.balance;
   const [cat, setCat] = useState(cats[0].id);
   const [bump, setBump] = useState(0);
   const [done, setDone] = useState<string | null>(null);
@@ -60,7 +63,7 @@ export default function Piggy() {
   const commit = () => {
     if (!total) return;
     if (kind === 'save') {
-      moveSavings(total);
+      moveSavings(total, jar);
       play('coin');
       play('success');
       confetti({ count: 70, colors: ['#ffd43b', '#fcc419', '#69db7c', '#fff'] });
@@ -76,17 +79,18 @@ export default function Piggy() {
   };
   const take = () => {
     if (!total || total > balance) return;
-    moveSavings(-total);
+    moveSavings(-total, jar);
     play('pop');
-    toast(`Hai ripreso ${fmtMoney(total)} dal salvadanaio`, '🐷');
+    toast(`Hai ripreso ${fmtMoney(total)} da «${'name' in jarData && jarData.name ? jarData.name : 'Salvadanaio'}»`, '🐷');
     reset();
   };
-  const recent = [...st.core.savings.log].reverse().slice(0, 4);
+  const recent = [...jarData.log].reverse().slice(0, 4);
 
   return (
     <div className="stage" style={{ justifyContent: 'flex-start' }}>
       <Seg value={kind} onChange={(v) => { setKind(v); if (v !== 'save') setCat((v === 'in' ? IN_CATS : OUT_CATS)[0].id); }} options={[['save', '🐷 Risparmio'], ['out', '⬆️ Speso'], ['in', '⬇️ Ricevuto']]} />
-      {kind === 'save' ? <SavingsCard /> : <div key={bump} className="piggy bump" aria-hidden>🐷</div>}
+      {kind === 'save' && <JarPicker value={jar} onChange={setJar} />}
+      {kind === 'save' ? <SavingsCard jarId={jar} /> : <div key={bump} className="piggy bump" aria-hidden>🐷</div>}
       {kind === 'save' && !total
         ? <div className="piggy-hint small">Tocca monete e banconote per mettere da parte 👇</div>
         : <div className={`num ${kind === 'out' ? 'amount-out' : 'amount-in'}`} style={{ fontFamily: 'var(--display)', fontSize: '1.9rem', fontWeight: 800 }}>{done ?? (kind === 'save' ? '+' : '') + fmtMoney(total)}</div>}

@@ -79,3 +79,29 @@ describe('manutenzioni', () => {
     expect(s.core.capsules.bronze).toBe(b0 + 1);
   });
 });
+
+import { buyWish, deleteJar, moveSavings, saveJar, saveWish, skipWish, savedTotal } from './store';
+describe('salvadanai e desideri', () => {
+  it('più salvadanai: soldi separati, eliminando tornano nel principale', () => {
+    __setState(emptyState());
+    const j = saveJar({ name: 'Vacanza', emoji: '✈️', colors: ['#000', '#fff'], goal: { name: 'Vacanza', amount: 10000 } });
+    moveSavings(2000);
+    moveSavings(5000, j.id);
+    expect(getState().core.jars![0].balance).toBe(5000);
+    expect(savedTotal(getState())).toBe(7000);
+    moveSavings(6000, j.id);
+    expect(getState().core.jars![0].goal!.reached).toBe(true);
+    deleteJar(j.id);
+    expect(getState().core.savings.balance).toBe(13000);
+  });
+  it('desideri: rinuncia nel salvadanaio, acquisto tra le uscite', () => {
+    __setState(emptyState());
+    const a = saveWish({ name: 'Cuffie', emoji: '🎧', price: 8900 });
+    skipWish(a.id);
+    expect(getState().core.savings.balance).toBe(8900);
+    expect(getState().wishes[0].status).toBe('skipped');
+    const b = saveWish({ name: 'Scarpe', emoji: '👟', price: 6000, wait: 0 });
+    buyWish(b.id);
+    expect(getState().money.at(-1)).toMatchObject({ amount: 6000, kind: 'out', category: 'shopping' });
+  });
+});

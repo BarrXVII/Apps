@@ -833,3 +833,10 @@ b.p0 { color: var(--accent); } b.p1 { color: var(--accent-2); }
 .maint-late { border-left-color: #fa5252; } .maint-now { border-left-color: #f59f00; }
 .home-alerts .row + .row { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); padding-top: 8px; }
 .link-row { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; width: 100%; gap: 12px; }
+
+/* Più salvadanai */
+.jar-chips { width: 100%; }
+.swatch { width: 40px; height: 40px; border-radius: 12px; border: 3px solid transparent; }
+.swatch.on { border-color: var(--text); transform: scale(1.08); }
+.jar-preview { min-height: 120px; grid-template-rows: auto auto auto; margin: 0 auto 6px; }
+.wish { gap: 10px; } .wish.ready { box-shadow: 0 0 0 2px #40c057 inset; } .wish-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
