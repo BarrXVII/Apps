@@ -1,12 +1,12 @@
 # Compila le app e le pubblica insieme su GitHub Pages a ogni push su master che le tocca.
-# Luna resta alla radice del sito, Unicorno va in /unicorno/.
+# Luna resta alla radice del sito, Garage va in /garage/.
 # Una volta: Settings → Pages → Source: "GitHub Actions".
 name: App su GitHub Pages
 
 on:
   push:
     branches: [master]
-    paths: ['luna/**', 'unicorno/**', '.github/workflows/pages.yml']
+    paths: ['luna/**', 'garage/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -29,19 +29,19 @@ jobs:
           cache: npm
           cache-dependency-path: |
             luna/package-lock.json
-            unicorno/package-lock.json
+            garage/package-lock.json
       - name: Luna
         working-directory: luna
         run: npm ci && npm test && npm run build
-      - name: Unicorno
-        working-directory: unicorno
+      - name: Garage
+        working-directory: garage
         run: npm ci && npm test && npm run build
       - name: Unisci le app in un solo sito
         run: |
           mkdir -p site
           cp -r luna/dist/. site/
-          mkdir -p site/unicorno
-          cp -r unicorno/dist/. site/unicorno/
+          mkdir -p site/garage
+          cp -r garage/dist/. site/garage/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
