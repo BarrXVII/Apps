@@ -166,15 +166,13 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear }
         {/* testa */}
         <g className="pp-head">
           <g className="pp-crest">
-            {/* ciuffo: un unico ciuffo compatto, con le punte delle piume appena separate */}
-            <path d="M68.5 28.8 C64.5 22 61 15.5 58 9.5 C62 10.6 65.5 8 67.6 3.2 C70 5 72 5.2 73.6 5.4 C75.8 7.4 77.4 9 78.2 10.6 C79.8 16.4 80.2 22.4 79.4 28.6 Z" fill="url(#pp-crest)" />
-            <path d="M69 28.6 C65.2 21.8 61.8 15.2 57.6 9 C61.6 13 65.8 18.6 70.8 26.4 Z" fill="url(#pp-crest)" />
-            <path d="M70.8 27.6 C67.8 19.6 65 11.6 62.2 4.4 C65.4 10.4 68.8 17.4 72.8 26.8 Z" fill="url(#pp-crest)" />
-            <path d="M72.8 26.6 C71.4 18.6 70 10.6 68.2 2.8 C70.8 9.2 72.8 17.2 74.8 26.4 Z" fill="url(#pp-crest)" />
-            <path d="M74.8 26.4 C75.2 18.8 74.8 11.4 73.6 5.2 C75.8 11.2 76.8 18.4 76.8 26.8 Z" fill="url(#pp-crest)" />
-            <path d="M76.8 27.2 C78.2 21.2 78.8 15.4 78.2 10.2 C79.8 15.4 79.8 21.4 78.8 27.8 Z" fill="url(#pp-crest)" />
-            <path d="M69.6 27.4 C66 21 62.6 14.6 59 9.6 M71.6 26.8 C69 19 66.4 11.6 63.4 5.6 M73.6 26.2 C72.6 18.4 71.2 11 69 4.2 M75.6 26.4 C76 19 75.4 12 74.2 6.4 M77.6 27.2 C78.8 21.2 79 15.6 78.6 11.4" fill="none" stroke="#4b525b" strokeWidth="0.4" opacity="0.6" />
-            <path d="M70.5 26 C69 21 67.5 16 66 12" fill="none" stroke="#ffffff" strokeWidth="0.8" strokeLinecap="round" opacity="0.35" />
+            {/* ciuffo: tre piume sottili e vicine che salgono dalla fronte */}
+            <path d="M71.2 27.6 C70.2 22.4 69.8 17.4 70.4 13 L76.4 14 C77.2 19 77.8 23.2 78 28 Z" fill="url(#pp-crest)" />
+            <path d="M71.4 27.4 C69 19.8 67.4 12.2 66.4 4.8 C69 11 71.2 18.6 74.2 26.8 Z" fill="url(#pp-crest)" />
+            <path d="M73.4 26.8 C72.4 19.2 71.9 12.2 72.4 5.8 C74 12 75 19 76.1 26.8 Z" fill="url(#pp-crest)" />
+            <path d="M75.4 27.2 C76.4 21.6 77.4 17 78.6 12.8 C78.9 17.8 78.3 22.6 77.7 27.6 Z" fill="url(#pp-crest)" />
+            <path d="M72.6 26.6 C70.6 19.6 69 12.4 67.4 6.6 M74.8 26.6 C74 19.4 73.4 12.6 73.2 7.4 M76.6 27.2 C77.2 22 77.8 17.6 78.4 14.4" fill="none" stroke="#4b525b" strokeWidth="0.4" opacity="0.6" />
+            <path d="M72 25 C71 20.5 70.2 16.5 69.6 13" fill="none" stroke="#ffffff" strokeWidth="0.7" strokeLinecap="round" opacity="0.35" />
           </g>
           <path d={HEAD} fill="url(#pp-skin)" />
           <g clipPath="url(#pp-head-clip)">
