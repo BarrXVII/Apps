@@ -36,12 +36,12 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64 }: { mo
           <stop offset="1" stopColor="#868d97" />
         </linearGradient>
         <linearGradient id="pp-head" x1="0" y1="0" x2="0.6" y2="1">
-          <stop offset="0" stopColor="#fff1a8" />
-          <stop offset="1" stopColor="#ffd23f" />
+          <stop offset="0" stopColor="#d9dde2" />
+          <stop offset="1" stopColor="#a9afb8" />
         </linearGradient>
         <linearGradient id="pp-crest" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0" stopColor="#ffd84d" />
-          <stop offset="1" stopColor="#d8cf9e" />
+          <stop offset="0" stopColor="#b3b9c1" />
+          <stop offset="1" stopColor="#7f8792" />
         </linearGradient>
       </defs>
       {/* trespolo nei colori del tema */}
@@ -67,8 +67,9 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64 }: { mo
             <path d="M70 30 C70 20 67 12 60 5 C64 14 66 22 65 32 Z" fill="url(#pp-crest)" />
           </g>
           <circle cx="70" cy="48" r="19" fill="url(#pp-head)" />
-          <path d="M52 50 C50 36 56 30 62 30 C56 38 56 48 60 60 C56 58 53 55 52 50 Z" fill="#b9bec6" opacity="0.9" />
-          <circle className="pp-cheek" cx="77" cy="55" r="6.5" fill="#ff8a3d" />
+          <path d="M52 50 C50 36 56 30 62 30 C56 38 56 48 60 60 C56 58 53 55 52 50 Z" fill="#959ca6" opacity="0.55" />
+          <circle className="pp-cheek" cx="77" cy="55" r="7" fill="#ff8a3d" />
+          <circle cx="75.5" cy="53.5" r="2.2" fill="#ffb27a" opacity="0.7" />
           <g className="pp-eye">
             <circle cx="74" cy="44" r="3.7" fill="#1f2430" />
             <circle cx="75.3" cy="42.7" r="1.3" fill="#fff" />

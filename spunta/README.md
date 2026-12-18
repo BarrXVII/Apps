@@ -16,7 +16,7 @@ npm run build    # build di produzione in dist/
 - **Acqua**: obiettivo e bicchiere personalizzabili, promemoria ogni N minuti in una fascia oraria (avviso con l'app aperta, più l'export `.ics` per il calendario del telefono, che li fa suonare anche ad app chiusa).
 - **Soldi**: entrate e uscite con categorie, movimenti fissi mensili (stipendio, affitto…), resoconto **settimanale, mensile e annuale** con grafico, confronto col periodo prima, categorie, media al giorno e risparmio.
 - **Limiti di spesa** settimanale, mensile e annuale (anche tutti insieme): barra colorata, quanto resta e quanto si può spendere al giorno, avvisi all'80% e al 100%. Chi chiude un periodo dentro il limite vince una capsula (bronzo a settimana, argento al mese, oro all'anno). Il vecchio "budget mensile" diventa da solo il limite mensile.
-- **Pippo**, la calopsite di Spunta: sta appollaiato sulla barra in basso (con il trespolo nei colori del tema) e ogni 30 minuti o ogni ora, a scelta, mentre l'app è aperta, dice qualcosa:
+- **Pippo**, la calopsite di Spunta (grigia, con la faccia grigia e le guance arancioni tonde): sta appollaiato sulla barra in basso (con il trespolo nei colori del tema) e ogni 30 minuti o ogni ora, a scelta, mentre l'app è aperta, dice qualcosa:
   - una curiosità tra oltre 100 (storia, scienza, spazio, videogiochi, social, spettacolo, animali, calopsiti, cibo, sport, mondo, parole);
   - attualità da Wikipedia in italiano: gli articoli più letti in questi giorni e "accadde oggi" (una richiesta al giorno, si può spegnere);
   - le cose da fare di oggi ancora aperte, i limiti di spesa, l'acqua e gli obiettivi, con un pulsante per andarci.

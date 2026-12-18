@@ -122,7 +122,7 @@ const F: Record<FactCat, string[]> = {
     'Le calopsiti sono le più piccole della famiglia dei cacatua.',
     'Il nostro nome scientifico è Nymphicus hollandicus. Elegante, vero?',
     'A volte di notte, al buio, noi calopsiti ci spaventiamo all\'improvviso: per questo a molte piace una lucina accesa.',
-    'Nei maschi di calopsite grigia le guance arancioni sono di solito più accese.',
+    'Nei maschi di calopsite grigia le guance arancioni sono di solito più accese. Le mie sono due belle macchie tonde!',
   ],
   cibo: [
     'Veneto e Friuli si contendono da anni l\'invenzione del tiramisù.',
