@@ -878,7 +878,10 @@ b.p0 { color: var(--accent); } b.p1 { color: var(--accent-2); }
 .trade-pieces { display: inline-flex; gap: 2px; font-size: 1.25rem; vertical-align: middle; margin: 0 2px; }
 .trade-card { gap: 10px; }
 .trade-past { gap: 8px; padding: 4px 2px; }
-.trade-pick { position: relative; border-radius: 18px; outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .15s; }
+.trade-pick { position: relative; display: grid; border-radius: 18px; outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .15s; }
 .trade-pick.on { outline-color: var(--accent); }
 .trade-pick.on::after { content: '✓'; position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: .8rem; }
-.trade-tag { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); background: var(--d-hard); color: #fff; font-size: .62rem; font-weight: 800; padding: 2px 7px; border-radius: 99px; white-space: nowrap; }
+.trade-tag { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); background: var(--d-hard); color: #fff; font-size: .62rem; font-weight: 800; padding: 2px 7px; border-radius: 99px; white-space: nowrap; }
+.trade-pick > .cc { width: 100%; }
+.jar-chips { flex-shrink: 0; min-height: max-content; }
+.jar-chips .chip { flex-shrink: 0; }
