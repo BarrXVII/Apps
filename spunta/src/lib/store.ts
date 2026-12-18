@@ -11,7 +11,8 @@ import { streakOf, MILESTONES } from './habits';
 import { applySubs } from './subs';
 import { balanceOf, mergeInto, myCost, type MergeResult, type SyncPayload } from './couple';
 import { WEAR_BY_ID } from './wear';
-import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
+import { isFull, tripReward } from './trips';
+import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -749,5 +750,123 @@ export function ensureRoom(make: () => { topic: string; key: string }) {
 export function setLive(on: boolean) {
   act((s) => {
     s.couple.live = on;
+  });
+}
+
+/* ---------- viaggi e valigia ---------- */
+export function saveTrip(t: Partial<Trip> & Pick<Trip, 'dest'>): Trip {
+  let saved!: Trip;
+  act((s) => {
+    const i = t.id ? s.trips.findIndex((x) => x.id === t.id) : -1;
+    if (i >= 0) s.trips[i] = saved = { ...s.trips[i], ...t } as Trip;
+    else s.trips.unshift((saved = { emoji: '🧳', kinds: [], transport: 'auto', items: [], checks: [], createdAt: today(), ...t, id: uid() } as Trip));
+  });
+  return saved;
+}
+
+export function deleteTrip(id: string) {
+  act((s) => {
+    s.trips = s.trips.filter((t) => t.id !== id);
+  });
+}
+
+function trip(s: State, id: string) {
+  return s.trips.find((t) => t.id === id);
+}
+
+/** Mette o toglie un oggetto dalla valigia. Restituisce true se così la valigia si è chiusa. */
+export function togglePack(tripId: string, itemId: string): boolean {
+  return act((s) => {
+    const t = trip(s, tripId);
+    const it = t?.items.find((x) => x.id === itemId);
+    if (!t || !it) return false;
+    it.packed = !it.packed;
+    if (it.packed && !it.once) {
+      it.once = true;
+      giveXp(s, 2);
+    }
+    if (!isFull(t)) {
+      delete t.closedAt;
+      return false;
+    }
+    t.closedAt = today();
+    if (!t.rewarded) {
+      t.rewarded = true;
+      giveXp(s, 30 + t.items.length, 'Valigia chiusa');
+      giveCapsule(s, tripReward(t), `Valigia pronta per ${t.dest}!`);
+    }
+    return true;
+  });
+}
+
+/** Tutto dentro o tutto fuori (per disfare la valigia al ritorno). */
+export function unpackAll(tripId: string) {
+  act((s) => {
+    const t = trip(s, tripId);
+    if (!t) return;
+    t.items.forEach((i) => (i.packed = false));
+    delete t.closedAt;
+  });
+}
+
+export function addPackItem(tripId: string, x: Pick<PackItem, 'name' | 'emoji' | 'cat'> & { qty?: number }) {
+  act((s) => {
+    const t = trip(s, tripId);
+    if (!t) return;
+    t.items.push({ id: uid(), qty: 1, packed: false, ...x });
+    delete t.closedAt;
+  });
+}
+
+export function updatePackItem(tripId: string, itemId: string, p: Partial<PackItem>) {
+  act((s) => {
+    const it = trip(s, tripId)?.items.find((x) => x.id === itemId);
+    if (it) Object.assign(it, p);
+  });
+}
+
+export function deletePackItem(tripId: string, itemId: string) {
+  act((s) => {
+    const t = trip(s, tripId);
+    if (!t) return;
+    t.items = t.items.filter((x) => x.id !== itemId);
+    if (isFull(t)) t.closedAt ??= today();
+  });
+}
+
+export function toggleTripCheck(tripId: string, checkId: string) {
+  act((s) => {
+    const t = trip(s, tripId);
+    const c = t?.checks.find((x) => x.id === checkId);
+    if (!t || !c) return;
+    c.done = !c.done;
+    if (t.checks.length >= 3 && t.checks.every((x) => x.done) && bonusOnce(s, today(), `trip-checks-${t.id}`)) giveXp(s, 15, 'Casa pronta per partire');
+  });
+}
+
+export function addTripCheck(tripId: string, text: string) {
+  act((s) => {
+    trip(s, tripId)?.checks.push({ id: uid(), text, done: false } as TripCheck);
+  });
+}
+
+export function deleteTripCheck(tripId: string, checkId: string) {
+  act((s) => {
+    const t = trip(s, tripId);
+    if (t) t.checks = t.checks.filter((x) => x.id !== checkId);
+  });
+}
+
+/** Nuovo viaggio con la stessa lista (tutto da rimettere in valigia). */
+export function reuseTrip(id: string): Trip | undefined {
+  const t = state.trips.find((x) => x.id === id);
+  if (!t) return undefined;
+  return saveTrip({
+    dest: t.dest,
+    emoji: t.emoji,
+    kinds: [...t.kinds],
+    transport: t.transport,
+    items: t.items.map((i) => ({ id: uid(), name: i.name, emoji: i.emoji, cat: i.cat, qty: i.qty, packed: false })),
+    checks: t.checks.map((c) => ({ id: uid(), text: c.text, done: false })),
   });
 }
