@@ -297,3 +297,4 @@ textarea { width: 100%; font: inherit; padding: 12px; border-radius: 16px; borde
 .dialog-actions { display: flex; gap: 10px; }
 .dialog-actions .btn { margin: 0; }
 .btn.danger-solid { background: #d64545; border-color: #d64545; color: #fff; }
+.banner.warn { background: #b23a3a; }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getAllLogs, getSettings, initStorage } from './lib/db';
+import { getAllLogs, getSettings, initStorage, storageKind } from './lib/db';
 import { claudeHost } from './lib/platform';
 import type { DayLog, Settings } from './lib/types';
 import { cycleStats } from './lib/cycle';
@@ -93,6 +93,16 @@ export default function App({ initial = {} }: { initial?: UiState }) {
         <Onboarding onDone={reload} />
       ) : (
         <div className="app">
+          {storageKind() === 'memory' && (
+            <div className="banner warn">
+              <span>
+                <strong>⚠️ I dati non vengono salvati</strong>
+                <span className="block small">
+                  Questo browser blocca l'archivio locale (navigazione privata o cookie bloccati). Chiudendo l'app perderai le annotazioni: esporta un backup dal Profilo.
+                </span>
+              </span>
+            </div>
+          )}
           {banners.map((b) => (
             <div key={b.key} className="banner">
               <span>

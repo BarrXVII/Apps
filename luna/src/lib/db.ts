@@ -24,50 +24,176 @@ interface Backend {
   wipe(): Promise<void>;
 }
 
-/* ---------- IndexedDB (dispositivo) ---------- */
-function idbBackend(): Backend {
-  const NAME = 'luna';
-  let dbp: Promise<IDBPDatabase> | null = null;
-  const db = () =>
-    (dbp ??= openDB(NAME, 1, {
-      upgrade(d) {
-        d.createObjectStore('logs', { keyPath: 'date' });
-        d.createObjectStore('kv');
-      },
-    }));
+/* ---------- Dispositivo: IndexedDB + copia in localStorage ---------- */
+// Su iPhone, nelle app aggiunte alla Home, IndexedDB a volte non si apre dopo una
+// chiusura. Ogni modifica viene quindi salvata in entrambi gli archivi: all'avvio
+// si usa il più recente e, se uno manca, l'altro.
+const LS_KEY = 'luna-data-v1';
+
+interface Snapshot {
+  savedAt: number;
+  settings: Settings;
+  logs: DayLog[];
+}
+
+function lsAvailable() {
+  try {
+    localStorage.setItem('luna-test', '1');
+    localStorage.removeItem('luna-test');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readLS(): Snapshot | null {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Snapshot;
+    return s && s.settings && Array.isArray(s.logs) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+}
+
+async function openIDB(): Promise<IDBPDatabase | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await withTimeout(
+        openDB('luna', 2, {
+          upgrade(d) {
+            if (!d.objectStoreNames.contains('logs')) d.createObjectStore('logs', { keyPath: 'date' });
+            if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+          },
+        }),
+        4000
+      );
+    } catch {
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+  return null;
+}
+
+async function deviceBackend(): Promise<Backend | null> {
+  let idb = await openIDB();
+  const ls = lsAvailable();
+  if (!idb && !ls) return null;
+
+  // Carica da IndexedDB.
+  let fromIdb: Snapshot | null = null;
+  if (idb) {
+    try {
+      const [settings, logs, savedAt] = await withTimeout(
+        Promise.all([idb.get('kv', 'settings'), idb.getAll('logs'), idb.get('kv', 'savedAt')]),
+        4000
+      );
+      if (settings) fromIdb = { settings: normalizeSettings(settings), logs, savedAt: savedAt ?? 0 };
+    } catch {
+      idb = null;
+    }
+  }
+  const fromLs = ls ? readLS() : null;
+  // Il più recente vince.
+  const chosen = [fromIdb, fromLs].filter(Boolean).sort((a, b) => b!.savedAt - a!.savedAt)[0] ?? null;
+
+  let settings = chosen ? normalizeSettings(chosen.settings) : normalizeSettings(undefined);
+  const logs = new Map<string, DayLog>((chosen?.logs ?? []).map((l) => [l.date, { ...l, symptoms: l.symptoms ?? [], moods: l.moods ?? [] }]));
+
+  const persistLS = (savedAt: number) => {
+    if (!ls) return;
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({ savedAt, settings, logs: [...logs.values()] }));
+    } catch {
+      /* spazio esaurito o non disponibile */
+    }
+  };
+  const persistIDB = async (fn: (d: IDBPDatabase) => Promise<unknown>, savedAt: number) => {
+    if (!idb) idb = await openIDB();
+    if (!idb) return;
+    try {
+      await fn(idb);
+      await idb.put('kv', savedAt, 'savedAt');
+    } catch {
+      idb = null; // riaprirà alla prossima scrittura
+    }
+  };
+
+  // Riallinea i due archivi se uno era indietro.
+  if (chosen) {
+    if (chosen !== fromLs) persistLS(chosen.savedAt);
+    if (chosen !== fromIdb && idb) {
+      await persistIDB(async (d) => {
+        const tx = d.transaction(['logs', 'kv'], 'readwrite');
+        await tx.objectStore('logs').clear();
+        for (const l of logs.values()) await tx.objectStore('logs').put(l);
+        await tx.objectStore('kv').put(settings, 'settings');
+        await tx.done;
+      }, chosen.savedAt);
+    }
+  }
+
+  // Chiede al browser di non cancellare i dati per spazio.
+  navigator.storage?.persist?.().catch(() => {});
+
   return {
     kind: 'device',
     async getSettings() {
-      return normalizeSettings(await (await db()).get('kv', 'settings'));
+      return settings;
     },
     async saveSettings(s) {
-      await (await db()).put('kv', s, 'settings');
+      settings = normalizeSettings(s);
+      const t = Date.now();
+      persistLS(t);
+      await persistIDB((d) => d.put('kv', settings, 'settings'), t);
     },
     async getAllLogs() {
-      return (await db()).getAll('logs');
+      return [...logs.values()];
     },
     async saveLog(l) {
-      const d = await db();
-      if (isEmptyLog(l)) await d.delete('logs', l.date);
-      else await d.put('logs', l);
+      if (isEmptyLog(l)) logs.delete(l.date);
+      else logs.set(l.date, l);
+      const t = Date.now();
+      persistLS(t);
+      await persistIDB((d) => (isEmptyLog(l) ? d.delete('logs', l.date) : d.put('logs', l)), t);
     },
-    async replaceAll(s, logs) {
-      const d = await db();
-      const tx = d.transaction(['logs', 'kv'], 'readwrite');
-      await tx.objectStore('logs').clear();
-      for (const l of logs) await tx.objectStore('logs').put(l);
-      await tx.objectStore('kv').put(s, 'settings');
-      await tx.done;
+    async replaceAll(s, newLogs) {
+      settings = normalizeSettings(s);
+      logs.clear();
+      for (const l of newLogs) logs.set(l.date, l);
+      const t = Date.now();
+      persistLS(t);
+      await persistIDB(async (d) => {
+        const tx = d.transaction(['logs', 'kv'], 'readwrite');
+        await tx.objectStore('logs').clear();
+        for (const l of newLogs) await tx.objectStore('logs').put(l);
+        await tx.objectStore('kv').put(settings, 'settings');
+        await tx.done;
+      }, t);
     },
     async wipe() {
-      (await db()).close();
-      dbp = null;
-      await new Promise<void>((res, rej) => {
-        const r = indexedDB.deleteDatabase(NAME);
-        r.onsuccess = () => res();
-        r.onerror = () => rej(r.error);
-        r.onblocked = () => res();
-      });
+      settings = normalizeSettings(undefined);
+      logs.clear();
+      try {
+        localStorage.removeItem(LS_KEY);
+      } catch {
+        /* */
+      }
+      if (idb) {
+        try {
+          const tx = idb.transaction(['logs', 'kv'], 'readwrite');
+          await tx.objectStore('logs').clear();
+          await tx.objectStore('kv').clear();
+          await tx.done;
+        } catch {
+          /* */
+        }
+      }
     },
   };
 }
@@ -170,13 +296,7 @@ export async function initStorage(): Promise<Backend['kind']> {
       return backend.kind;
     }
   }
-  try {
-    const b = idbBackend();
-    await b.getSettings();
-    backend = b;
-  } catch {
-    backend = memoryBackend();
-  }
+  backend = (await deviceBackend().catch(() => null)) ?? memoryBackend();
   return backend.kind;
 }
 
