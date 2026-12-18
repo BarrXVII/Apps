@@ -1,6 +1,6 @@
 // Spese divise e lista condivisa tra due telefoni. Senza server: ogni telefono manda all'altro
 // un "codice di aggiornamento" (per messaggio) e i due elenchi si uniscono, vince la modifica più recente.
-import type { Couple, ListItem, Room, SplitItem } from './types';
+import type { CollSummary, Couple, ListItem, Room, SplitItem, Trade } from './types';
 
 export const SPLIT_EMOJIS = ['🛒', '🍕', '🍣', '☕', '🎬', '⛽', '🏠', '💡', '🎁', '✈️', '🍻', '🚕', '🛍️', '🐾', '💊', '🎟️'];
 
@@ -42,10 +42,25 @@ export interface SyncPayload {
   at: number;
   /** Solo nel codice di collegamento: il canale in tempo reale. */
   room?: Pick<Room, 'topic' | 'key'>;
+  trades?: Trade[];
+  /** La collezione di chi manda (per proporre scambi). */
+  coll?: CollSummary;
 }
 
-export function payloadOf(c: Couple, myName: string): SyncPayload {
-  return { v: 1, from: { id: c.me, name: myName }, to: { id: c.partner, name: c.partner ? c.names[c.partner] : undefined }, items: c.items, list: c.list, gone: c.gone, at: Date.now(), room: c.room ? { topic: c.room.topic, key: c.room.key } : undefined };
+export function payloadOf(c: Couple, myName: string, coll?: CollSummary): SyncPayload {
+  return { v: 1, from: { id: c.me, name: myName }, to: { id: c.partner, name: c.partner ? c.names[c.partner] : undefined }, items: c.items, list: c.list, gone: c.gone, at: Date.now(), room: c.room ? { topic: c.room.topic, key: c.room.key } : undefined, trades: c.trades ?? [], coll };
+}
+
+/** Unisce gli scambi: uno chiuso non torna aperto e uno accettato resta accettato. */
+const rank = (t: Trade) => (t.status === 'accepted' ? 2 : t.status === 'open' ? 0 : 1);
+export function uniteTrades(a: Trade[], b: Trade[]): Trade[] {
+  const m = new Map<string, Trade>();
+  for (const t of [...a, ...b]) {
+    const o = m.get(t.id);
+    if (!o) m.set(t.id, t);
+    else if (rank(t) > rank(o) || (rank(t) === rank(o) && t.at > o.at)) m.set(t.id, t);
+  }
+  return [...m.values()].sort((x, y) => y.at - x.at);
 }
 
 function unite<T extends { id: string; at: number }>(a: T[], b: T[], gone: Record<string, number>): T[] {
@@ -80,7 +95,12 @@ export function mergeInto(c: Couple, p: SyncPayload): MergeResult {
     if ('who' in y && y.who === alias) (y as ListItem).who = c.me;
     return y;
   };
-  p = { ...p, items: (p.items ?? []).map(fix), list: (p.list ?? []).map(fix) };
+  const fixT = (t: Trade): Trade => (alias ? { ...t, from: t.from === alias ? c.me : t.from, to: t.to === alias ? c.me : t.to } : t);
+  p = { ...p, items: (p.items ?? []).map(fix), list: (p.list ?? []).map(fix), trades: (p.trades ?? []).map(fixT) };
+  if (c.partner && c.partnerLocal && c.partner !== p.from.id) {
+    const old = c.partner;
+    c.trades = (c.trades ?? []).map((t) => ({ ...t, from: t.from === old ? p.from.id : t.from, to: t.to === old ? p.from.id : t.to }));
+  }
   c.partner = p.from.id;
   c.partnerLocal = false;
   // Canale in tempo reale: se non ne ho uno prendo il suo; se ne abbiamo due diversi,
@@ -95,8 +115,11 @@ export function mergeInto(c: Couple, p: SyncPayload): MergeResult {
   c.gone = gone;
   c.items = unite(c.items, p.items ?? [], gone).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at));
   c.list = unite(c.list, p.list ?? [], gone);
+  const oldTrades = new Map((c.trades ?? []).map((t) => [t.id, t.status]));
+  c.trades = uniteTrades(c.trades ?? [], p.trades ?? []);
+  if (p.coll && (!c.partnerColl || p.coll.at >= c.partnerColl.at)) c.partnerColl = p.coll;
   c.lastGot = Date.now();
-  const added = [...c.items, ...c.list].filter((x) => !before.has(x.id)).length;
+  const added = [...c.items, ...c.list].filter((x) => !before.has(x.id)).length + c.trades.filter((t) => oldTrades.get(t.id) !== t.status).length;
   return { ok: true, added, partnerNew };
 }
 

@@ -168,6 +168,31 @@ export interface Couple {
   room?: Room;
   /** Sincronizzazione in tempo reale accesa. */
   live: boolean;
+  /** Scambi di collezionabili tra i due telefoni. */
+  trades?: Trade[];
+  /** Cosa ho già fatto, su questo telefono, per ogni scambio ('out' = pezzi messi da parte). */
+  tradeDone?: Record<string, 'out' | 'done'>;
+  /** Collezione dell'altra persona, come l'ha mandata l'ultima volta. */
+  partnerColl?: CollSummary;
+}
+
+export interface CollSummary {
+  /** Pezzi che ha. */
+  have: string[];
+  /** Pezzi che ha almeno due volte (doppioni da scambiare). */
+  extra: string[];
+  at: number;
+}
+
+export interface Trade {
+  id: string;
+  /** Chi propone (dà `give` e riceve `want`). */
+  from: string;
+  to: string;
+  give: string[];
+  want: string[];
+  status: 'open' | 'accepted' | 'declined' | 'cancelled';
+  at: number;
 }
 
 export interface Room {
@@ -299,6 +324,10 @@ export interface Core {
   recapSeen?: ISODate;
   /** Partite in due giocate. */
   duoPlayed?: number;
+  /** Scambi di collezionabili conclusi. */
+  tradesDone?: number;
+  /** Casetta di Pippo: arredi comprati, scelti e collezionabili sulla mensola. */
+  house?: { owned: string[]; on: Record<string, string>; shelf: (string | null)[] };
   /** Cibi usati in tempo e buttati. */
   food?: { used: number; wasted: number };
 }

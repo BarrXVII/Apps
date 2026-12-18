@@ -13,7 +13,8 @@ import { balanceOf, mergeInto, myCost, type MergeResult, type SyncPayload } from
 import { WEAR_BY_ID } from './wear';
 import { isFull, tripReward } from './trips';
 import { MAINT_CATS, nextDue } from './maint';
-import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type PantryItem, type Maint, type Jar, type Savings, type Wish, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
+import { DECOR_BY_ID } from './house';
+import { emptyCouple, emptyState, uid, type Couple, type Capsule, type DayRec, type Goal, type Habit, type Sub, type WearSlot, type Trip, type PackItem, type TripCheck, type PantryItem, type Maint, type Jar, type Savings, type Wish, type Trade, type CollSummary, type Recurring, type LimitPeriod, MAIN_GOALS, type Settings, type Walk, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -712,6 +713,7 @@ export function receiveSync(p: SyncPayload): MergeResult {
     const r = mergeInto(s.couple, p);
     if (r.ok) {
       syncMine(s);
+      settleTrades(s);
       if (bonusOnce(s, today(), 'sync')) giveXp(s, 10, 'Telefoni allineati');
     }
     return r;
@@ -1065,3 +1067,118 @@ export function saveForWish(id: string, jarId: string) {
 
 /** Passati i giorni di attesa? */
 export const wishReady = (w: Pick<Wish, 'addedAt' | 'wait'>, d: ISODate = today()) => addDaysISO(w.addedAt, w.wait) <= d;
+
+/* ---------- casetta di Pippo ---------- */
+function house(s: State) {
+  return (s.core.house ??= { owned: [], on: {}, shelf: [] });
+}
+/** Compra un arredo con la polvere di stelle. */
+export function buyDecor(id: string): boolean {
+  return act((s) => {
+    const d = DECOR_BY_ID.get(id);
+    const h = house(s);
+    if (!d || d.unlock.kind !== 'dust' || h.owned.includes(id) || s.core.dust < d.unlock.n) return false;
+    s.core.dust -= d.unlock.n;
+    h.owned.push(id);
+    giveXp(s, 5);
+    return true;
+  });
+}
+export function placeDecor(slot: string, id: string) {
+  act((s) => {
+    house(s).on[slot] = id;
+  });
+}
+/** Mette un collezionabile (o niente) su un posto della mensola. */
+export function placeOnShelf(i: number, itemId: string | null) {
+  act((s) => {
+    const sh = house(s).shelf;
+    while (sh.length <= i) sh.push(null);
+    sh[i] = itemId;
+  });
+}
+
+/* ---------- scambi di doppioni ---------- */
+/** Riassunto della mia collezione da mandare all'altro telefono. */
+export function collSummary(s: State): CollSummary {
+  const ids = Object.keys(s.core.owned).filter((k) => s.core.owned[k].count > 0);
+  return { have: ids, extra: ids.filter((k) => s.core.owned[k].count >= 2), at: Date.now() };
+}
+const spare = (s: State, id: string) => (s.core.owned[id]?.count ?? 0) >= 2;
+function takeItem(s: State, id: string) {
+  const o = s.core.owned[id];
+  if (!o) return;
+  o.count -= 1;
+  o.shiny = Math.min(o.shiny, o.count);
+}
+function giveItem(s: State, id: string) {
+  if (!ITEM_BY_ID.has(id)) return;
+  const o = (s.core.owned[id] ??= { count: 0, shiny: 0, first: today() });
+  o.count += 1;
+}
+function tradeReward(s: State) {
+  s.core.tradesDone = (s.core.tradesDone ?? 0) + 1;
+  giveXp(s, 15, 'Scambio fatto');
+  if (bonusOnce(s, today(), 'trade')) giveCapsule(s, 'bronze', 'Primo scambio di oggi');
+}
+
+/** Propone uno scambio (o un regalo, se `want` è vuoto). I miei doppioni restano da parte finché l'altra persona risponde. */
+export function proposeTrade(give: string[], want: string[]): boolean {
+  return act((s) => {
+    const c = s.couple;
+    if (!c.partner || (!give.length && !want.length) || !give.every((id) => spare(s, id))) return false;
+    const t: Trade = { id: uid(), from: c.me, to: c.partner, give, want, status: 'open', at: Date.now() };
+    for (const id of give) takeItem(s, id);
+    c.trades = [t, ...(c.trades ?? [])];
+    (c.tradeDone ??= {})[t.id] = 'out';
+    return true;
+  });
+}
+
+/** Risponde a una proposta ricevuta. Per accettare servono i doppioni richiesti. */
+export function answerTrade(id: string, yes: boolean): 'ok' | 'missing' | 'gone' {
+  return act((s) => {
+    const c = s.couple;
+    const t = c.trades?.find((x) => x.id === id);
+    if (!t || t.to !== c.me || t.status !== 'open') return 'gone';
+    if (yes && !t.want.every((w) => spare(s, w))) return 'missing';
+    t.status = yes ? 'accepted' : 'declined';
+    t.at = Date.now();
+    (c.tradeDone ??= {})[t.id] = 'done';
+    if (yes) {
+      for (const w of t.want) takeItem(s, w);
+      for (const g of t.give) giveItem(s, g);
+      tradeReward(s);
+    }
+    return 'ok';
+  });
+}
+
+/** Ritira una mia proposta ancora aperta: i doppioni tornano nella collezione. */
+export function cancelTrade(id: string) {
+  act((s) => {
+    const t = s.couple.trades?.find((x) => x.id === id);
+    if (!t || t.from !== s.couple.me || t.status !== 'open') return;
+    t.status = 'cancelled';
+    t.at = Date.now();
+    settleTrades(s);
+  });
+}
+
+/** Chiude le mie proposte a cui è arrivata una risposta. */
+export function settleTrades(s: State) {
+  const c = s.couple;
+  const done = (c.tradeDone ??= {});
+  for (const t of c.trades ?? []) {
+    if (t.from !== c.me || t.status === 'open' || done[t.id] !== 'out') continue;
+    done[t.id] = 'done';
+    if (t.status === 'accepted') {
+      for (const w of t.want) giveItem(s, w);
+      tradeReward(s);
+      emit({ type: 'toast', text: t.want.length ? 'Scambio accettato! I nuovi pezzi sono nella collezione' : 'Il tuo regalo è stato accettato 🎁', emoji: '🔄' });
+    } else {
+      for (const g of t.give) giveItem(s, g);
+      if (t.status === 'declined') emit({ type: 'toast', text: 'Scambio rifiutato: i tuoi doppioni sono tornati nella collezione', emoji: '🔄' });
+    }
+  }
+}

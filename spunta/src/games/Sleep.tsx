@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { setSleep, useStore } from '../lib/store';
 import { addDays, fmtDay, today } from '../lib/dates';
 import { play } from '../lib/feel';
+import { SleepCycles } from '../components/SleepCycles';
 
 export default function Sleep() {
   const s = useStore();
@@ -22,6 +23,7 @@ export default function Sleep() {
       <div className="timer-big">{Math.floor(h)}h{h % 1 ? ' 30' : ''} {face}</div>
       <input type="range" min={3} max={12} step={0.5} value={h} aria-label="Ore di sonno" onChange={(e) => { setH(Number(e.target.value)); setSaved(false); play('tick'); }} />
       <button className="btn primary block" onClick={() => { setSleep(h); setSaved(true); play('success'); }}>{saved ? 'Segnato ✓' : 'Segna il sonno di stanotte'}</button>
+      <SleepCycles />
       <div className="card col" style={{ width: '100%' }}>
         <h3>Ultimi 7 giorni</h3>
         <div className="chart" style={{ height: 110 }}>

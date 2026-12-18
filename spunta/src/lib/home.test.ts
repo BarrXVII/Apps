@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { bedtimesFor, wakeTimesFrom } from './sleep';
 import { expiryLabel, findDates, foodFromOFF, guessFood, isBestBefore } from './pantry';
 import { dueLabel, dueLevel, maintDue, maintICS, nextDue } from './maint';
 import { emptyState, type Maint } from './types';
@@ -103,5 +104,12 @@ describe('salvadanai e desideri', () => {
     const b = saveWish({ name: 'Scarpe', emoji: '👟', price: 6000, wait: 0 });
     buyWish(b.id);
     expect(getState().money.at(-1)).toMatchObject({ amount: 6000, kind: 'out', category: 'shopping' });
+  });
+});
+
+describe('ciclo del sonno', () => {
+  it('orari a fine ciclo', () => {
+    expect(bedtimesFor('07:00').map((o) => o.time)).toEqual(['21:45', '23:15', '00:45']);
+    expect(wakeTimesFrom('23:30').map((o) => o.time)).toEqual(['08:45', '07:15', '05:45']);
   });
 });

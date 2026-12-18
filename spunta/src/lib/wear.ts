@@ -2,7 +2,7 @@
 import { levelOf } from './rewards';
 import type { State, WearSlot } from './types';
 
-export type Unlock = { kind: 'free' } | { kind: 'level'; n: number } | { kind: 'streak'; n: number } | { kind: 'dust'; n: number } | { kind: 'duo'; n: number };
+export type Unlock = { kind: 'free' } | { kind: 'level'; n: number } | { kind: 'streak'; n: number } | { kind: 'dust'; n: number } | { kind: 'duo'; n: number } | { kind: 'trip'; n: number } | { kind: 'food'; n: number };
 
 export interface WearItem {
   id: string;
@@ -33,6 +33,27 @@ export const WEAR: WearItem[] = [
   { id: 'bandana', slot: 'neck', name: 'Bandana', emoji: '🟥', unlock: { kind: 'duo', n: 3 } },
   { id: 'medal', slot: 'neck', name: 'Medaglia', emoji: '🏅', unlock: { kind: 'streak', n: 21 } },
   { id: 'chain', slot: 'neck', name: 'Collana d’oro', emoji: '📿', unlock: { kind: 'dust', n: 400 } },
+  // Nuovi
+  { id: 'santa', slot: 'head', name: 'Cappello di Natale', emoji: '🎅', unlock: { kind: 'level', n: 3 } },
+  { id: 'straw', slot: 'head', name: 'Cappello di paglia', emoji: '👒', unlock: { kind: 'trip', n: 1 } },
+  { id: 'tophat', slot: 'head', name: 'Cilindro', emoji: '🎩', unlock: { kind: 'dust', n: 150 } },
+  { id: 'pirate', slot: 'head', name: 'Cappello da pirata', emoji: '🏴‍☠️', unlock: { kind: 'level', n: 8 } },
+  { id: 'viking', slot: 'head', name: 'Elmo vichingo', emoji: '⚔️', unlock: { kind: 'trip', n: 3 } },
+  { id: 'grad', slot: 'head', name: 'Tocco di laurea', emoji: '🎓', unlock: { kind: 'level', n: 12 } },
+  { id: 'halo', slot: 'head', name: 'Aureola', emoji: '😇', unlock: { kind: 'food', n: 20 } },
+  { id: 'tiara', slot: 'head', name: 'Coroncina di brillanti', emoji: '💎', unlock: { kind: 'dust', n: 300 } },
+  { id: 'bunny', slot: 'head', name: 'Orecchie da coniglio', emoji: '🐰', unlock: { kind: 'streak', n: 50 } },
+  { id: 'heart', slot: 'eyes', name: 'Occhiali a cuore', emoji: '😍', unlock: { kind: 'duo', n: 5 } },
+  { id: 'ski', slot: 'eyes', name: 'Maschera da sci', emoji: '🎿', unlock: { kind: 'trip', n: 2 } },
+  { id: 'nerd', slot: 'eyes', name: 'Occhiali da nerd', emoji: '🤓', unlock: { kind: 'level', n: 7 } },
+  { id: 'vr', slot: 'eyes', name: 'Visore VR', emoji: '🥽', unlock: { kind: 'dust', n: 350 } },
+  { id: 'bib', slot: 'neck', name: 'Bavaglino', emoji: '🍼', unlock: { kind: 'food', n: 5 } },
+  { id: 'bell', slot: 'neck', name: 'Campanellino', emoji: '🔔', unlock: { kind: 'free' } },
+  { id: 'tie', slot: 'neck', name: 'Cravatta', emoji: '👔', unlock: { kind: 'level', n: 9 } },
+  { id: 'lei', slot: 'neck', name: 'Collana di fiori', emoji: '🌺', unlock: { kind: 'trip', n: 1 } },
+  { id: 'pearls', slot: 'neck', name: 'Perle', emoji: '🦪', unlock: { kind: 'dust', n: 200 } },
+  { id: 'fan', slot: 'neck', name: 'Sciarpa a righe', emoji: '🏟️', unlock: { kind: 'food', n: 10 } },
+  { id: 'cape', slot: 'neck', name: 'Mantello da supereroe', emoji: '🦸', unlock: { kind: 'level', n: 15 } },
 ];
 export const WEAR_BY_ID = new Map(WEAR.map((w) => [w.id, w]));
 
@@ -45,6 +66,8 @@ export function unlockLabel(u: Unlock): string {
     case 'streak': return `Serie di ${u.n} giorni in un’abitudine`;
     case 'dust': return `${u.n} ✨ polvere di stelle`;
     case 'duo': return `${u.n} partite in due`;
+    case 'trip': return u.n === 1 ? 'Chiudi una valigia' : `Chiudi ${u.n} valigie`;
+    case 'food': return `Salva ${u.n} cibi dallo spreco`;
   }
 }
 
@@ -56,6 +79,8 @@ export function hasWear(s: State, w: WearItem): boolean {
     case 'level': return levelOf(s.core.xp).level >= u.n;
     case 'streak': return bestStreak(s) >= u.n;
     case 'duo': return (s.core.duoPlayed ?? 0) >= u.n;
+    case 'trip': return s.trips.filter((t) => t.rewarded).length >= u.n;
+    case 'food': return (s.core.food?.used ?? 0) >= u.n;
     case 'dust': return s.core.wear.owned.includes(w.id);
   }
 }
@@ -68,6 +93,8 @@ export function wearProgress(s: State, w: WearItem): [number, number] {
     case 'level': return [levelOf(s.core.xp).level, u.n];
     case 'streak': return [bestStreak(s), u.n];
     case 'duo': return [s.core.duoPlayed ?? 0, u.n];
+    case 'trip': return [s.trips.filter((t) => t.rewarded).length, u.n];
+    case 'food': return [s.core.food?.used ?? 0, u.n];
     case 'dust': return [Math.min(s.core.dust, u.n), u.n];
   }
 }
