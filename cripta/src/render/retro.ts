@@ -1,0 +1,90 @@
+// Aspetto da console 3D anni '90: vertici agganciati a una griglia grossolana
+// (i modelli "tremano" quando si muovono), texture applicate senza correzione
+// prospettica (si deformano un po' avvicinandosi) e una grana sulle superfici
+// senza texture, come i modelli dipinti a mano di allora.
+import * as THREE from 'three';
+
+/** Griglia di aggancio dei vertici, in mezzi pixel di gioco: la aggiorna la pipeline. */
+export const retroSnap = { value: new THREE.Vector2(160, 120) };
+
+let grain: THREE.Texture | null = null;
+/** Grana 16×16 leggermente colorata: dà alle superfici lisce un aspetto "dipinto". */
+function grainTex(): THREE.Texture {
+  if (grain) return grain;
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(16, 16);
+  let s = 7;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 256; i++) {
+    const v = 0.8 + rnd() * 0.2;
+    const tint = (rnd() - 0.5) * 0.04;
+    img.data[i * 4] = Math.round((v + tint) * 255);
+    img.data[i * 4 + 1] = Math.round(v * 255);
+    img.data[i * 4 + 2] = Math.round((v - tint) * 255);
+    img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  grain = new THREE.CanvasTexture(c);
+  grain.magFilter = THREE.NearestFilter;
+  grain.minFilter = THREE.NearestFilter;
+  grain.generateMipmaps = false;
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  grain.colorSpace = THREE.SRGBColorSpace;
+  return grain;
+}
+
+const done = new WeakSet<THREE.Material>();
+
+function patch(m: THREE.Material) {
+  if (done.has(m)) return;
+  done.add(m);
+  if ((m as THREE.ShaderMaterial).isShaderMaterial) return;
+  const std = m as THREE.MeshStandardMaterial;
+  // superfici lisce dei modelli: aggiungi la grana (non a vetri, luci e trasparenze)
+  if (std.isMeshStandardMaterial && !std.map && !std.transparent && !std.vertexColors) {
+    std.map = grainTex();
+    std.needsUpdate = true;
+  }
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.retroSnap = retroSnap;
+    sh.vertexShader =
+      'uniform vec2 retroSnap;\nvarying vec3 vAffine;\n' +
+      sh.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        {
+          // aggancio dei vertici alla griglia dello schermo
+          vec2 ndc = gl_Position.xy / gl_Position.w;
+          ndc = floor(ndc * retroSnap + 0.5) / retroSnap;
+          gl_Position.xy = ndc * gl_Position.w;
+        }
+        #ifdef USE_MAP
+          vAffine = vec3(vMapUv * gl_Position.w, gl_Position.w);
+        #endif`,
+      );
+    sh.fragmentShader =
+      'varying vec3 vAffine;\n' +
+      sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          // mappatura affine: nessuna correzione prospettica, come nel 1996
+          vec4 sampledDiffuseColor = texture2D( map, vAffine.xy / vAffine.z );
+          diffuseColor *= sampledDiffuseColor;
+        #endif`,
+      );
+  };
+  m.customProgramCacheKey = () => 'retro90';
+  m.needsUpdate = true;
+}
+
+/** Applica l'aspetto anni '90 a ogni materiale nuovo della scena (costa poco: una visita per fotogramma). */
+export function retroizeScene(scene: THREE.Object3D) {
+  scene.traverse((o) => {
+    const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (!mat) return;
+    if (Array.isArray(mat)) mat.forEach(patch);
+    else patch(mat);
+  });
+}

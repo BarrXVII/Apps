@@ -23,6 +23,7 @@ interface UnitView {
   /** secondi di bagliore rosso mentre il mostro carica il colpo */
   charge?: number;
   chargeMark?: THREE.Mesh;
+  blob?: THREE.Mesh;
 }
 
 interface Particle {
@@ -115,6 +116,8 @@ export class GameView {
     }
     return new THREE.ShapeGeometry(sh);
   })();
+  private blobGeo = new THREE.CircleGeometry(0.42, 8);
+  private blobMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.5, depthWrite: false });
   private tmp = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
@@ -122,8 +125,8 @@ export class GameView {
     this.overlay = overlay;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.BasicShadowMap;
+    // niente ombre moderne: negli anni '90 sotto i personaggi c'era una macchia scura
+    this.renderer.shadowMap.enabled = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
 
@@ -282,6 +285,7 @@ export class GameView {
     v.bubble?.removeFromParent();
     v.aura?.removeFromParent();
     v.chargeMark?.removeFromParent();
+    v.blob?.removeFromParent();
   }
 
   private disposeRig(rig: Rig) {
@@ -357,7 +361,7 @@ export class GameView {
           this.dummy.scale.set(1, hgt, 1);
           this.dummy.updateMatrix();
           wallMesh.setMatrixAt(wi, this.dummy.matrix);
-          col.copy(texColor(th.wall, 1.5)).multiplyScalar(0.92 + rnd() * 0.16);
+          col.copy(texColor(th.wall, 1.8)).multiplyScalar(0.92 + rnd() * 0.16);
           wallMesh.setColorAt(wi, col);
           this.dummy.position.set(x + 0.5, 1.3 * hgt + 0.06, y + 0.5);
           this.dummy.scale.set(1, 1, 1);
@@ -912,6 +916,10 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0 };
+    v.blob = new THREE.Mesh(this.blobGeo, this.blobMat);
+    v.blob.rotation.x = -Math.PI / 2;
+    v.blob.renderOrder = 1;
+    this.scene.add(v.blob);
     if (u.team === 'mostri' && !u.boss) {
       const bar = new THREE.Group();
       // cornice di bronzo, fondo nero e sangue
@@ -997,6 +1005,13 @@ export class GameView {
       v.stars.position.set(u.x, rig.height * u.scale + 0.2, u.z);
       v.stars.rotation.y = this.time * 6;
     } else if (v.stars) v.stars.visible = false;
+
+    // Macchia d'ombra: si restringe quando chi vola sale
+    if (v.blob) {
+      const lift = rig.hover + Math.max(0, rig.root.position.y);
+      v.blob.position.set(u.x, 0.03, u.z);
+      v.blob.scale.setScalar(u.scale * (u.r / 0.4) * Math.max(0.5, 1 - lift * 0.25));
+    }
 
     // Carica del colpo: un cerchio rosso che si stringe sotto il mostro
     if (v.charge !== undefined && v.charge > 0) {

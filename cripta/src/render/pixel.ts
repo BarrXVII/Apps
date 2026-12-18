@@ -1,29 +1,50 @@
-// Stile pixel art: texture a pixel generate dal codice e un passaggio finale che disegna la scena
-// a bassa risoluzione, aggiunge i contorni scuri e riduce la palette con una retinatura ordinata.
+// Stile low poly anni '90: texture granulose generate dal codice e un passaggio finale che disegna
+// la scena a bassa risoluzione con il colore a 15 bit e la retinatura delle console di allora.
 import * as THREE from 'three';
+import { retroSnap, retroizeScene } from './retro';
 
 // ───────────────────────── texture ─────────────────────────
-
-// Livelli di luminosità della palette (la texture è in scala di grigi e viene tinta dal colore del materiale).
-const LV = [0.42, 0.56, 0.7, 0.84, 1];
+// Texture piccole (32 pixel) ma con tanta grana, sporco e usura, come quelle "fotografate"
+// e ridotte dei giochi 3D di fine anni '90. Sono quasi grigie: il colore lo dà il materiale.
 
 function seeded(seed: number) {
   let s = seed >>> 0 || 1;
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
-function makeTex(w: number, h: number, draw: (px: (x: number, y: number, l: number) => void, rnd: () => number) => void, seed: number) {
+/** Rumore a valori morbido e ripetibile (si ripete ogni `p` celle). */
+function valueNoise(rnd: () => number, p: number) {
+  const g = Array.from({ length: p * p }, () => rnd());
+  return (x: number, y: number) => {
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const fx = x - x0;
+    const fy = y - y0;
+    const at = (i: number, j: number) => g[(((j % p) + p) % p) * p + (((i % p) + p) % p)];
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
+    const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
+    return a + (b - a) * sy;
+  };
+}
+
+type Px = (x: number, y: number, v: number, warm?: number) => void;
+
+function makeTex(w: number, h: number, draw: (px: Px, rnd: () => number) => void, seed: number) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d')!;
   const img = g.createImageData(w, h);
-  const px = (x: number, y: number, l: number) => {
+  const px: Px = (x, y, v, warm = 0) => {
     x = ((x % w) + w) % w;
     y = ((y % h) + h) % h;
-    const v = Math.round(LV[Math.max(0, Math.min(LV.length - 1, l))] * 255);
     const i = (y * w + x) * 4;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    const k = Math.max(0, Math.min(1, v));
+    img.data[i] = Math.round(Math.min(1, k * (1 + warm)) * 255);
+    img.data[i + 1] = Math.round(k * 255);
+    img.data[i + 2] = Math.round(Math.min(1, k * (1 - warm)) * 255);
     img.data[i + 3] = 255;
   };
   draw(px, seeded(seed));
@@ -36,70 +57,86 @@ function makeTex(w: number, h: number, draw: (px: (x: number, y: number, l: numb
   return t;
 }
 
-/** Lastra di pietra: bordo smussato, macchie e qualche crepa. */
+/** Lastroni di pietra: quattro lastre per piastrella, fughe scure, macchie d'umido e crepe. */
 function floorTex() {
-  return makeTex(16, 16, (px, rnd) => {
-    for (let y = 0; y < 16; y++)
-      for (let x = 0; x < 16; x++) {
-        let l = 3;
-        const r = rnd();
-        if (r < 0.18) l = 2;
-        else if (r > 0.92) l = 4;
-        if (x === 0 || y === 0) l = 4;
-        if (x === 15 || y === 15) l = 1;
-        if ((x === 0 && y === 15) || (x === 15 && y === 0)) l = 2;
-        px(x, y, l);
+  const N = 32;
+  return makeTex(N, N, (px, rnd) => {
+    const n1 = valueNoise(rnd, 8);
+    const n2 = valueNoise(rnd, 16);
+    const shade = [0.95, 0.85, 0.9, 0.8];
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const slab = (x < 16 ? 0 : 1) + (y < 16 ? 0 : 2);
+        const lx = x % 16;
+        const ly = y % 16;
+        let v = 0.62 + n1(x / 4, y / 4) * 0.22 + n2(x / 2, y / 2) * 0.12 + (rnd() - 0.5) * 0.12;
+        v *= shade[slab];
+        // umido scuro e muschio verso le fughe
+        const damp = n1(x / 3 + 5, y / 3 + 9);
+        if (damp > 0.7) v *= 0.82;
+        if (lx === 0 || ly === 0) v *= 0.45;
+        else if (lx === 1 || ly === 1) v *= 1.12;
+        else if (lx === 15 || ly === 15) v *= 0.75;
+        px(x, y, v, damp > 0.75 ? -0.08 : 0.04);
       }
-    // crepa
-    let cx = 4 + Math.floor(rnd() * 6);
-    for (let y = 3; y < 10; y++) {
-      px(cx, y, 0);
-      if (rnd() < 0.4) cx += rnd() < 0.5 ? -1 : 1;
-    }
-    // sassolini
-    for (let i = 0; i < 3; i++) {
-      const x = 2 + Math.floor(rnd() * 12);
-      const y = 2 + Math.floor(rnd() * 12);
-      px(x, y, 1);
-      px(x + 1, y, 4);
+    // crepe sottili
+    for (let k = 0; k < 2; k++) {
+      let cx = 3 + Math.floor(rnd() * 26);
+      let cy = 3 + Math.floor(rnd() * 8);
+      for (let i = 0; i < 12; i++) {
+        px(cx, cy, 0.28);
+        cy++;
+        if (rnd() < 0.45) cx += rnd() < 0.5 ? -1 : 1;
+      }
     }
   }, 11);
 }
 
-/** Mattoni sfalsati con la malta scura, alti quanto il muro (1×1,3). */
+/** Mattoni grezzi sfalsati, malta incassata, bordi scheggiati e colature d'umido (1×1,3). */
 function brickTex(seed: number) {
-  return makeTex(16, 21, (px, rnd) => {
-    for (let row = 0; row < 5; row++) {
-      const y0 = row * 4 + 1;
-      const off = row % 2 ? 4 : 0;
-      for (let y = y0; y < y0 + 4 && y < 21; y++)
-        for (let x = 0; x < 16; x++) {
-          const bx = (x + off) % 8;
-          let l = 3;
-          if (y === y0 + 3 || bx === 7) l = 0; // malta
-          else if (y === y0 || bx === 0) l = 4; // spigolo illuminato
-          else if (rnd() < 0.2) l = 2;
-          px(x, y, l);
-        }
-      // qualche mattone più scuro
-      if (rnd() < 0.7) {
-        const bx = Math.floor(rnd() * 2) * 8 + (row % 2 ? 4 : 0);
-        for (let y = y0 + 1; y < y0 + 3; y++) for (let x = bx + 1; x < bx + 7; x++) px(x, y, 2);
+  const W = 32;
+  const H = 42;
+  return makeTex(W, H, (px, rnd) => {
+    const n = valueNoise(rnd, 8);
+    const rows = 6;
+    const rh = H / rows;
+    const tones = Array.from({ length: 40 }, () => 0.75 + rnd() * 0.3);
+    for (let y = 0; y < H; y++) {
+      const row = Math.floor(y / rh);
+      const ly = y - row * rh;
+      const off = row % 2 ? 8 : 0;
+      for (let x = 0; x < W; x++) {
+        const bx = (x + off) % 16;
+        const id = row * 3 + Math.floor((x + off) / 16);
+        let v = (0.55 + n(x / 4, y / 4) * 0.25 + (rnd() - 0.5) * 0.14) * tones[id % tones.length];
+        const mortar = ly < 1.2 || bx === 15 || bx === 0;
+        if (mortar) v = 0.22 + rnd() * 0.08;
+        else if (ly < 2.2 || bx === 1) v *= 1.15;
+        else if (ly > rh - 1.6 || bx === 14) v *= 0.72;
+        // colature verticali d'umido
+        const streak = n(x / 2 + 30, 0.5) > 0.72 ? 1 - (y / H) * 0.5 : 1;
+        v *= streak;
+        px(x, y, v, mortar ? 0 : 0.06);
       }
     }
-    for (let x = 0; x < 16; x++) px(x, 0, 1);
+    // scheggiature
+    for (let i = 0; i < 10; i++) px(Math.floor(rnd() * W), Math.floor(rnd() * H), 0.18);
   }, seed);
 }
 
-/** Cima del muro: pietra grezza con il bordo chiaro. */
+/** Cima del muro: pietra levigata con bordo e venature. */
 function capTex() {
-  return makeTex(16, 16, (px, rnd) => {
-    for (let y = 0; y < 16; y++)
-      for (let x = 0; x < 16; x++) {
-        let l = rnd() < 0.25 ? 3 : 4;
-        if (rnd() < 0.06) l = 2;
-        if (x === 0 || y === 0 || x === 15 || y === 15) l = 2;
-        px(x, y, l);
+  const N = 32;
+  return makeTex(N, N, (px, rnd) => {
+    const n = valueNoise(rnd, 8);
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        let v = 0.72 + n(x / 4, y / 4) * 0.2 + (rnd() - 0.5) * 0.1;
+        const vein = Math.abs(Math.sin((x + n(x / 3, y / 3) * 12) * 0.5));
+        if (vein < 0.08) v *= 0.8;
+        if (x === 0 || y === 0 || x === N - 1 || y === N - 1) v *= 0.55;
+        else if (x === 1 || y === 1) v *= 1.12;
+        px(x, y, v, 0.03);
       }
   }, 23);
 }
@@ -115,8 +152,8 @@ export function pixelTextures() {
   return cached;
 }
 
-/** I colori del tema sono pensati per superfici lisce: con la texture (al massimo 1) servono un po' più chiari. */
-export function texColor(c: string | THREE.Color, boost = 1.35) {
+/** I colori del tema sono pensati per superfici lisce: con la texture (in media più scura) servono più chiari. */
+export function texColor(c: string | THREE.Color, boost = 1.6) {
   return new THREE.Color(c).multiplyScalar(boost);
 }
 
@@ -151,24 +188,13 @@ float bayer4(vec2 p) {
 }
 
 void main() {
-  vec2 px = 1.0 / res;
   vec4 c = texture2D(tColor, vUv);
-  float d = lin(texture2D(tDepth, vUv).x);
-  float dl = lin(texture2D(tDepth, vUv - vec2(px.x, 0.0)).x);
-  float dr = lin(texture2D(tDepth, vUv + vec2(px.x, 0.0)).x);
-  float du = lin(texture2D(tDepth, vUv + vec2(0.0, px.y)).x);
-  float dd = lin(texture2D(tDepth, vUv - vec2(0.0, px.y)).x);
-  float near = min(min(dl, dr), min(du, dd));
-  // Contorno esterno: questo pixel sta dietro a un vicino molto più vicino alla camera.
-  float edge = step(0.25 + d * 0.02, d - near);
-  c.rgb *= mix(1.0, 0.28, edge);
-
   gl_FragColor = vec4(c.rgb, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  // Palette ridotta con retinatura ordinata 4×4.
+  // Colore a 15 bit (32 livelli per canale) con la retinatura 4×4 delle console anni '90.
   float b = bayer4(gl_FragCoord.xy) - 0.5;
-  gl_FragColor.rgb = clamp(floor(gl_FragColor.rgb * levels + 0.5 + b * 0.45) / levels, 0.0, 1.0);
+  gl_FragColor.rgb = clamp(floor(gl_FragColor.rgb * levels + 0.5 + b) / levels, 0.0, 1.0);
 }`;
 
 export class PixelPipeline {
@@ -197,7 +223,7 @@ export class PixelPipeline {
         res: { value: new THREE.Vector2(1, 1) },
         cNear: { value: 0.1 },
         cFar: { value: 100 },
-        levels: { value: 18 },
+        levels: { value: 31 },
       },
       depthTest: false,
       depthWrite: false,
@@ -221,9 +247,12 @@ export class PixelPipeline {
     el.style.height = `${(this.height * this.scale) / dpr}px`;
     this.rt.setSize(this.width, this.height);
     this.mat.uniforms.res.value.set(this.width, this.height);
+    // i vertici si agganciano a una griglia di un pixel e mezzo: tremolio da PlayStation
+    retroSnap.value.set(this.width / 3, this.height / 3);
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    retroizeScene(scene);
     this.mat.uniforms.cNear.value = camera.near;
     this.mat.uniforms.cFar.value = camera.far;
     this.renderer.setRenderTarget(this.rt);
@@ -233,8 +262,8 @@ export class PixelPipeline {
   }
 }
 
-/** Contorno scuro di 1 pixel attorno a una figura su sfondo trasparente e palette ridotta (per i ritratti). */
-export function pixelateSprite(src: HTMLCanvasElement, outline = '#0b0812'): HTMLCanvasElement {
+/** Ritratti delle carte: colore a 15 bit con retinatura, bordi netti, senza contorno (come i render dei giochi anni '90). */
+export function pixelateSprite(src: HTMLCanvasElement): HTMLCanvasElement {
   const w = src.width;
   const h = src.height;
   const c = document.createElement('canvas');
@@ -244,27 +273,18 @@ export function pixelateSprite(src: HTMLCanvasElement, outline = '#0b0812'): HTM
   g.drawImage(src, 0, 0);
   const img = g.getImageData(0, 0, w, h);
   const d = img.data;
-  const alpha = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) alpha[i] = d[i * 4 + 3] > 110 ? 1 : 0;
-  const o = [1, 3, 5].map((i) => parseInt(outline.slice(i, i + 2), 16));
-  const L = 16;
+  const L = 31;
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      const p = i * 4;
-      if (alpha[i]) {
-        const b = (((x & 1) ^ (y & 1)) * 2 + (y & 1)) / 4 - 0.375;
-        for (let k = 0; k < 3; k++) d[p + k] = Math.max(0, Math.min(255, Math.round(((d[p + k] / 255) * L + b * 0.25)) * (255 / L)));
-        d[p + 3] = 255;
+      const p = (y * w + x) * 4;
+      if (d[p + 3] <= 110) {
+        d[p + 3] = 0;
         continue;
       }
-      const n = (x > 0 && alpha[i - 1]) || (x < w - 1 && alpha[i + 1]) || (y > 0 && alpha[i - w]) || (y < h - 1 && alpha[i + w]);
-      if (n) {
-        d[p] = o[0];
-        d[p + 1] = o[1];
-        d[p + 2] = o[2];
-        d[p + 3] = 255;
-      } else d[p + 3] = 0;
+      const b = bayer[(y & 3) * 4 + (x & 3)] / 16 - 0.5;
+      for (let k = 0; k < 3; k++) d[p + k] = Math.max(0, Math.min(255, Math.floor((d[p + k] / 255) * L + 0.5 + b) * (255 / L)));
+      d[p + 3] = 255;
     }
   g.putImageData(img, 0, 0);
   return c;

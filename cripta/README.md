@@ -1,6 +1,6 @@
 # Cripta 🗝️
 
-Dungeon a piani in 3D in stile pixel art dark fantasy (PWA, in italiano) con vista dall'alto leggermente inclinata. Scendi piano dopo piano con una squadra di 3 eroi, sconfiggi i mostri e i boss, raccogli monete e apri buste di carte per trovare nuovi eroi. Funziona offline e i progressi restano salvati sul telefono.
+Dungeon a piani in 3D dark fantasy in stile low poly anni '90 (PWA, in italiano) con vista dall'alto leggermente inclinata. Scendi piano dopo piano con una squadra di 3 eroi, sconfiggi i mostri e i boss, raccogli monete e apri buste di carte per trovare nuovi eroi. Funziona offline e i progressi restano salvati sul telefono.
 
 ```bash
 npm install
@@ -23,7 +23,7 @@ npm run build    # build di produzione in dist/
 
 ## Struttura
 - `src/game/`: il motore, senza grafica e testabile. Contiene `heroes.ts`, `enemies.ts`, `packs.ts`, `dungeon.ts` (generazione dei piani), `combat.ts` (il mondo di gioco) e `save.ts`.
-- `src/render/`: la scena three.js (modelli fatti di forme semplici, luci, effetti, ritratti delle carte). `pixel.ts` dà lo stile pixel art: texture a pixel generate dal codice, scena disegnata a bassa risoluzione e ingrandita a blocchi, contorni scuri e palette ridotta con retinatura.
+- `src/render/`: la scena three.js (modelli fatti di forme semplici, luci, effetti, ritratti delle carte). `pixel.ts` e `retro.ts` danno lo stile low poly anni '90: texture piccole e granulose generate dal codice, vertici che si agganciano a una griglia (il tremolio delle console di allora), texture senza correzione prospettica, colore a 15 bit con retinatura, scena a bassa risoluzione e macchie d'ombra sotto i personaggi.
 - Font: Pixelify Sans e Jacquard 12 (licenza SIL OFL), da `@fontsource/pixelify-sans` e `@fontsource/jacquard-12`.
 - `src/ui/`: menu, carte, apertura delle buste e HUD, in DOM semplice.
 - `src/audio.ts`: suoni e musica sintetizzati con WebAudio, senza file: riverbero da cripta, tre brani dark fantasy (menu, cripta, boss) con bordone, coro, campane e tamburi, e un suono per ogni attacco, mostro e oggetto.
