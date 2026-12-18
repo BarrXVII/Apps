@@ -118,6 +118,8 @@ export interface Core {
   goalsV?: number;
   lastReminder?: number;
   lastSipAt?: number;
+  /** Ultimo backup esportato in un file. */
+  lastExport?: ISODate;
 }
 
 export interface State {

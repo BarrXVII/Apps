@@ -474,3 +474,13 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 [data-anim='on'] .star { animation: twinkle 1.6s ease-in-out infinite alternate; }
 @keyframes twinkle { from { opacity: 0.1; transform: scale(0.6) rotate(0); } to { opacity: 1; transform: scale(1.2) rotate(40deg); } }
 .dust-gain { color: #ffe066; }
+
+/* Recupero dati e consigli */
+.recover { border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
+.tip { gap: 8px; }
+.tip h3, .recover h3 { font-size: 0.95rem; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.steps .link, .tip .link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.snapshots { gap: 8px; }
+.snap { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--accent-soft); }
+.snap .pill { margin-left: 6px; font-size: 0.68rem; padding: 2px 7px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 700; white-space: nowrap; }

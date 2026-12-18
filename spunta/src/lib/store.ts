@@ -4,6 +4,7 @@ import { today, type ISODate } from './dates';
 import { applyRecurring } from './money';
 import { CRAFT_COST, DIFFICULTY, levelOf, openCapsule, TROPHIES, type Pull } from './rewards';
 import { joinState, pickBackend, Saver, type Backend } from './storage';
+import { keepSnapshot } from './backup';
 import { isDoneOn, isRecurring, tasksForDay } from './tasks';
 import { ITEM_BY_ID } from './catalog';
 import { emptyState, uid, type Capsule, type DayRec, type Goal, type Recurring, type Settings, type State, type Task, type Tx } from './types';
@@ -33,9 +34,17 @@ function persist() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 250);
 }
+let lastSnap = 0;
+/** Copia di sicurezza, al massimo una al minuto (o subito se l'app va in secondo piano). */
+function snapshot(now = false) {
+  if (!backend || (!now && Date.now() - lastSnap < 60_000)) return;
+  lastSnap = Date.now();
+  keepSnapshot(state).catch(() => {});
+}
 export function flush() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
+  snapshot();
   return saver?.save(state);
 }
 
@@ -79,9 +88,14 @@ export async function initStore() {
   saver = new Saver(backend, docs);
   if (applyRecurring(state) > 0) persist();
   listeners.forEach((l) => l());
+  snapshot(true);
   if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
-    window.addEventListener('pagehide', () => flush());
+    const away = () => {
+      flush();
+      snapshot(true);
+    };
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && away());
+    window.addEventListener('pagehide', away);
   }
   return backend.kind;
 }
@@ -360,6 +374,8 @@ export function markReminded() {
 }
 
 export async function replaceState(next: State) {
+  // Prima di sostituire tutto, una copia di quello che c'era (si può tornare indietro).
+  await keepSnapshot(state).catch(() => {});
   state = next;
   listeners.forEach((l) => l());
   await flush();

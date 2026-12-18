@@ -10,6 +10,7 @@ import { GoalTile, GoalsSheet } from '../components/Goals';
 import { TaskRow } from '../components/TaskRow';
 import { play } from '../lib/feel';
 import type { Nav } from '../App';
+import { RecoverBanner, SafetyTips } from '../components/Recover';
 
 export const MOODS = [
   { v: 1, e: '😫', l: 'Pessimo' },
@@ -58,6 +59,8 @@ export default function Today({ nav }: { nav: Nav }) {
           <small>Lv {lv.level}</small>
         </button>
       </div>
+      <RecoverBanner />
+      <SafetyTips />
 
       <div className="card grad col" style={{ gap: 12 }}>
         <div className="row between">
