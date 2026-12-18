@@ -12,6 +12,7 @@ import { emptyState, type State } from '../lib/types';
 import { confirmDialog, Seg, Switch } from '../components/Sheet';
 import { IconBack } from '../components/Icons';
 import { isArtifact } from '../lib/platform';
+import { GoalsSheet } from '../components/Goals';
 
 export default function Settings({ onClose }: { onClose: () => void }) {
   const s = useStore();
@@ -21,6 +22,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const titles = SETS.filter((x) => setProgress(s.core, x.id).complete).map((x) => x.reward.title);
   const [budget, setBudget] = useState(st.monthlyBudget ? (st.monthlyBudget / 100).toString() : '');
   const file = useRef<HTMLInputElement>(null);
+  const [goalsOpen, setGoalsOpen] = useState(false);
 
   const exportBackup = async () => {
     const data = JSON.stringify({ app: 'spunta', version: 1, exportedAt: new Date().toISOString(), state: getState() }, null, 1);
@@ -123,6 +125,13 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             </>
           )}
         </div>
+
+        <button className="card row" style={{ textAlign: 'left' }} onClick={() => setGoalsOpen(true)}>
+          <span style={{ fontSize: '1.6rem' }}>🎯</span>
+          <span className="grow"><b>Obiettivi del giorno</b><br /><span className="small muted">{s.core.goals.filter((g) => g.on).map((g) => g.emoji + ' ' + g.name).join(' · ') || 'Nessuno attivo'}</span></span>
+          <span className="link">Imposta</span>
+        </button>
+        {goalsOpen && <GoalsSheet onClose={() => setGoalsOpen(false)} />}
 
         <div className="card col">
           <h3>💶 Soldi</h3>

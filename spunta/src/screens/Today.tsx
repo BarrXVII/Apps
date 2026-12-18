@@ -6,6 +6,7 @@ import { isDoneOn, tasksForDay } from '../lib/tasks';
 import { fmtMoney, report } from '../lib/money';
 import { waterDue } from '../lib/reminders';
 import { Ring } from '../components/Ring';
+import { GoalTile, GoalsSheet } from '../components/Goals';
 import { TaskRow } from '../components/TaskRow';
 import { play } from '../lib/feel';
 import type { Nav } from '../App';
@@ -39,6 +40,9 @@ export default function Today({ nav }: { nav: Nav }) {
     return () => clearInterval(i);
   }, []);
   const due = waterDue(s);
+  const [goalsOpen, setGoalsOpen] = useState(false);
+  const goals = s.core.goals.filter((g) => g.on);
+  const GOAL_GAME: Record<string, 'steps' | 'fruit'> = { steps: 'steps', fruit: 'fruit' };
   const now = fromISO(t);
   const ws = weekStart(t);
 
@@ -100,6 +104,19 @@ export default function Today({ nav }: { nav: Nav }) {
           </div>
         </div>
       </div>
+
+      <div className="section-title">
+        <h2>Obiettivi</h2>
+        <button className="link" onClick={() => setGoalsOpen(true)}>Imposta</button>
+      </div>
+      {goals.length ? (
+        <div className="goal-grid">
+          {goals.map((g) => <GoalTile key={g.id} g={g} onPlay={() => nav.game(GOAL_GAME[g.id] ?? 'balloon', g.id)} />)}
+        </div>
+      ) : (
+        <button className="card tight row" onClick={() => setGoalsOpen(true)}><span style={{ fontSize: '1.6rem' }}>🎯</span><span className="grow" style={{ textAlign: 'left' }}>Aggiungi obiettivi: passi, frutta, lettura…</span></button>
+      )}
+      {goalsOpen && <GoalsSheet onClose={() => setGoalsOpen(false)} />}
 
       <div className="section-title">
         <h2>Da fare oggi {list.length > 0 && <span className="muted small num">{done}/{list.length}</span>}</h2>

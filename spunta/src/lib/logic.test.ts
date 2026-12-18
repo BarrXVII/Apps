@@ -5,15 +5,15 @@ import { applyRecurring, parseAmount, report } from './money';
 import { streakOf, tasksForDay } from './tasks';
 import { joinState, splitState } from './storage';
 import { emptyState, type Task } from './types';
-import { __setState, getState, openOne, toggleTask, saveTask, addWater } from './store';
+import { __setState, getState, openOne, toggleTask, saveTask, addWater, addGoal, setGoal } from './store';
 
 const task = (p: Partial<Task>): Task => ({ id: 'x', title: 't', emoji: '✅', difficulty: 'easy', category: 'casa', repeat: { kind: 'none' }, createdAt: '2026-01-01', doneDates: [], ...p });
 
 describe('catalogo', () => {
-  it('ha 16 serie da 15 pezzi con id unici', () => {
-    expect(SETS.length).toBe(16);
-    expect(ITEMS.length).toBe(240);
-    expect(new Set(ITEMS.map((i) => i.id)).size).toBe(240);
+  it('ha 20 serie da 15 pezzi con id unici', () => {
+    expect(SETS.length).toBe(20);
+    expect(ITEMS.length).toBe(300);
+    expect(new Set(ITEMS.map((i) => i.id)).size).toBe(300);
   });
   it('le probabilità di ogni capsula sommano 100', () => {
     for (const c of CAPSULES) expect(Object.values(ODDS[c]).reduce((a, b) => a + b, 0)).toBe(100);
@@ -156,5 +156,46 @@ describe('premi', () => {
     expect(p.shiny ? o.shiny : o.count).toBe(1);
     expect(getState().core.capsules.bronze).toBe(0);
     expect(openOne('bronze')).toBeNull();
+  });
+  it('obiettivi: capsula una volta al giorno e argento con tutti gli obiettivi', () => {
+    __setState(emptyState());
+    const b0 = getState().core.capsules.bronze;
+    setGoal('steps', 9000, '2026-12-18');
+    expect(getState().core.capsules.bronze).toBe(b0 + 1);
+    setGoal('steps', 0, '2026-12-18');
+    setGoal('steps', 9500, '2026-12-18');
+    expect(getState().core.capsules.bronze).toBe(b0 + 1);
+    for (let i = 0; i < 5; i++) addGoal('fruit', 1, '2026-12-18');
+    expect(getState().days['2026-12-18'].goals!.fruit).toBe(5);
+    const bonus = () => getState().core.bonuses['2026-12-18'] ?? [];
+    setGoal('read', 20, '2026-12-18');
+    setGoal('move', 30, '2026-12-18');
+    expect(bonus()).not.toContain('all-goals'); // manca l'acqua
+    for (let i = 0; i < 8; i++) addWater(250, '2026-12-18');
+    expect(bonus()).toContain('all-goals');
+  });
+});
+
+describe('aggiornamento', () => {
+  it('chi aveva la versione senza obiettivi li riceve', () => {
+    const old = splitState(emptyState()) as Record<string, any>;
+    delete old.core.goals;
+    const s = joinState(JSON.parse(JSON.stringify(old)));
+    expect(s.core.goals.find((g) => g.id === 'steps')?.on).toBe(true);
+    expect(s.core.goals.filter((g) => g.on).length).toBeGreaterThanOrEqual(4);
+  });
+  it('chi aveva 2 obiettivi attivi passa a 4, una volta sola', () => {
+    const old = splitState(emptyState()) as Record<string, any>;
+    old.core.goals = old.core.goals.map((g: any) => ({ ...g, on: g.id === 'steps' || g.id === 'fruit' }));
+    delete old.core.goalsV;
+    const s = joinState(JSON.parse(JSON.stringify(old)));
+    expect(s.core.goals.filter((g) => g.on).map((g) => g.id)).toEqual(['steps', 'fruit', 'read', 'move']);
+    // Se poi l'utente ne spegne uno, resta spento.
+    s.core.goals.find((g) => g.id === 'move')!.on = false;
+    const again = joinState(JSON.parse(JSON.stringify(splitState(s))));
+    expect(again.core.goals.find((g) => g.id === 'move')!.on).toBe(false);
+  });
+  it('una nuova installazione parte con 4 obiettivi', () => {
+    expect(emptyState().core.goals.filter((g) => g.on).length).toBe(4);
   });
 });

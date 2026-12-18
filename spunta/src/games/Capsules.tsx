@@ -4,9 +4,9 @@ import { CAPSULE_INFO, CAPSULES, ODDS } from '../lib/rewards';
 import { openOne, useStore } from '../lib/store';
 import type { Capsule } from '../lib/types';
 import type { Pull } from '../lib/rewards';
-import { RARITY_LABEL, SET_BY_ID } from '../lib/catalog';
-import { CollectibleCard, RarityTag } from '../components/Card';
-import { confetti, play } from '../lib/feel';
+import { RARITY_LABEL } from '../lib/catalog';
+import { Reveal } from '../components/Reveal';
+import { play } from '../lib/feel';
 
 export default function Capsules() {
   const s = useStore();
@@ -15,37 +15,25 @@ export default function Capsules() {
   const [spinning, setSpinning] = useState(false);
   const [turns, setTurns] = useState(0);
   const [pull, setPull] = useState<Pull | null>(null);
-  const [shown, setShown] = useState(false);
+  const [pullCap, setPullCap] = useState<Capsule>(sel);
+  const [opened, setOpened] = useState(0);
   const have = s.core.capsules[sel];
 
-  const spin = () => {
-    if (have <= 0 || spinning) return;
+  const spin = (c: Capsule = sel) => {
+    if (s.core.capsules[c] <= 0 || spinning) return;
     setSpinning(true);
     setTurns((t) => t + 1);
     play('tick');
     setTimeout(() => play('tick'), 250);
     setTimeout(() => play('tick'), 500);
     setTimeout(() => {
-      const p = openOne(sel);
+      const p = openOne(c);
       setSpinning(false);
       if (!p) return;
+      setPullCap(c);
+      setOpened((n) => n + 1);
       setPull(p);
-      setShown(false);
-      play('pop');
     }, 900);
-  };
-
-  const flip = () => {
-    if (!pull || shown) return;
-    setShown(true);
-    const r = pull.item.rarity;
-    if (r === 'legendary' || pull.shiny) {
-      play('legendary');
-      confetti({ count: 220, colors: ['#ffd43b', '#ff922b', '#fff', '#ff6fb1', '#74c0fc'] });
-    } else if (r === 'epic' || r === 'rare') {
-      play('reveal');
-      confetti({ count: 100 });
-    } else play('success');
   };
 
   const balls = Array.from({ length: 14 }, (_, i) => CAPSULE_INFO[CAPSULES[i % 4]].colors);
@@ -67,7 +55,7 @@ export default function Capsules() {
           ))}
         </div>
         <div className="base">
-          <button className="crank" style={{ transform: `rotate(${turns * 360}deg)` }} onClick={spin} disabled={have <= 0} aria-label="Gira la manovella">🔄</button>
+          <button className="crank" style={{ transform: `rotate(${turns * 360}deg)` }} onClick={() => spin()} disabled={have <= 0} aria-label="Gira la manovella">🔄</button>
           <div className="slot" />
         </div>
       </div>
@@ -78,29 +66,7 @@ export default function Capsules() {
       </p>
 
       {pull && (
-        <div className="reveal" onClick={() => (shown ? setPull(null) : flip())}>
-          <div className="rays" />
-          <div className={`flip ${shown ? 'shown' : ''}`} style={{ position: 'relative' }}>
-            <div className="inner">
-              <div className="front" style={{ background: `linear-gradient(160deg, ${CAPSULE_INFO[sel].colors[0]}, ${CAPSULE_INFO[sel].colors[1]})` }}>❔</div>
-              <div className="back"><CollectibleCard item={pull.item} shiny={pull.shiny} big /></div>
-            </div>
-          </div>
-          {shown ? (
-            <div className="col" style={{ alignItems: 'center', position: 'relative', textAlign: 'center' }}>
-              <div className="row"><RarityTag r={pull.item.rarity} />{pull.shiny && <span className="rar" style={{ background: 'linear-gradient(90deg,#ff6b6b,#ffd43b,#69db7c,#4dabf7,#b197fc)' }}>✨ Brillante</span>}</div>
-              <h2 style={{ color: '#fff' }}>{pull.item.name}</h2>
-              <p className="small" style={{ opacity: 0.85 }}>Serie {SET_BY_ID.get(pull.item.set)!.name}</p>
-              {pull.duplicate ? <p className="small">Doppione → +{pull.dust} ✨ polvere di stelle</p> : <p className="small"><b>Nuovo pezzo!</b></p>}
-              <div className="row">
-                {s.core.capsules[sel] > 0 && <button className="btn primary" onClick={(e) => { e.stopPropagation(); setPull(null); setTimeout(spin, 100); }}>Un’altra ({s.core.capsules[sel]})</button>}
-                <button className="btn" onClick={() => setPull(null)}>Chiudi</button>
-              </div>
-            </div>
-          ) : (
-            <p style={{ position: 'relative' }}><b>Tocca per girare la carta</b></p>
-          )}
-        </div>
+        <Reveal key={opened} pull={pull} capsule={pullCap} left={s.core.capsules[pullCap]} onClose={() => setPull(null)} onAgain={() => { setPull(null); setSel(pullCap); setTimeout(() => spin(pullCap), 80); }} />
       )}
     </div>
   );

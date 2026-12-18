@@ -5,7 +5,7 @@
 // - memoria, se nient'altro è disponibile.
 import { openDB, type IDBPDatabase } from 'idb';
 import { isArtifact, useCapability } from './platform';
-import { emptyState, type Core, type DayRec, type State, type Tx } from './types';
+import { defaultGoals, emptyState, GOALS_V, MIN_GOALS_ON, type Core, type DayRec, type Goal, type State, type Tx } from './types';
 
 type Docs = Record<string, unknown>;
 
@@ -25,6 +25,22 @@ export function splitState(s: State): Docs {
   return docs;
 }
 
+/** Obiettivi salvati + quelli predefiniti nuovi (per chi aveva una versione precedente). */
+function mergeGoals(saved: Goal[] | undefined, v = 1): Goal[] {
+  if (!Array.isArray(saved)) return defaultGoals();
+  const have = new Set(saved.map((g) => g.id));
+  const goals = [...saved, ...defaultGoals().filter((g) => !have.has(g.id)).map((g) => ({ ...g, on: false }))];
+  // Aggiornamento alla v2: almeno 4 obiettivi attivi (una volta sola, poi decide l'utente).
+  if (v < 2) {
+    for (const id of ['steps', 'fruit', 'read', 'move']) {
+      if (goals.filter((g) => g.on).length >= MIN_GOALS_ON) break;
+      const g = goals.find((x) => x.id === id);
+      if (g && !g.on) g.on = true;
+    }
+  }
+  return goals;
+}
+
 export function joinState(docs: Docs): State {
   const base = emptyState();
   const core = (docs.core as Partial<Core>) ?? {};
@@ -34,6 +50,8 @@ export function joinState(docs: Docs): State {
       ...core,
       settings: { ...base.core.settings, ...(core.settings ?? {}), waterReminder: { ...base.core.settings.waterReminder, ...(core.settings?.waterReminder ?? {}) } },
       capsules: { ...base.core.capsules, ...(core.capsules ?? {}) },
+      goals: mergeGoals(core.goals, core.goalsV),
+      goalsV: GOALS_V,
     },
     tasks: Array.isArray(docs.tasks) ? (docs.tasks as State['tasks']) : [],
     recurring: Array.isArray(docs.recurring) ? (docs.recurring as State['recurring']) : [],

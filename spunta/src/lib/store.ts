@@ -6,7 +6,7 @@ import { CRAFT_COST, DIFFICULTY, levelOf, openCapsule, TROPHIES, type Pull } fro
 import { joinState, pickBackend, Saver, type Backend } from './storage';
 import { isDoneOn, isRecurring, tasksForDay } from './tasks';
 import { ITEM_BY_ID } from './catalog';
-import { emptyState, uid, type Capsule, type DayRec, type Recurring, type Settings, type State, type Task, type Tx } from './types';
+import { emptyState, uid, type Capsule, type DayRec, type Goal, type Recurring, type Settings, type State, type Task, type Tx } from './types';
 
 let state: State = emptyState();
 let backend: Backend | null = null;
@@ -132,6 +132,8 @@ export function addWater(ml: number, d: ISODate = today()) {
     if (before < goal && rec.water >= goal && bonusOnce(s, d, 'water')) {
       giveXp(s, 20, 'Obiettivo acqua');
       giveCapsule(s, 'bronze', 'Obiettivo d’acqua raggiunto');
+      const allGoals = s.core.goals.filter((x) => x.on).every((x) => (rec.goals?.[x.id] ?? 0) >= x.target);
+      if (s.core.goals.some((x) => x.on) && allGoals && bonusOnce(s, d, 'all-goals')) giveCapsule(s, 'silver', 'Tutti gli obiettivi di oggi!');
     }
   });
 }
@@ -161,6 +163,47 @@ export function addMinutes(kind: 'focusMin' | 'breathMin', min: number, d: ISODa
     giveXp(s, Math.round(min), kind === 'focusMin' ? 'Focus' : 'Respiro');
     if (kind === 'focusMin' && rec.focusMin! >= 25 && bonusOnce(s, d, 'focus')) giveCapsule(s, 'bronze', '25 minuti di focus');
     if (kind === 'breathMin' && bonusOnce(s, d, 'breath')) giveCapsule(s, 'bronze', 'Pausa di respiro');
+  });
+}
+
+/* ---------- obiettivi ---------- */
+export const goalValue = (s: State, id: string, d: ISODate = today()) => s.days[d]?.goals?.[id] ?? 0;
+
+function setGoalIn(s: State, id: string, value: number, d: ISODate) {
+  const g = s.core.goals.find((x) => x.id === id);
+  if (!g) return;
+  const rec = day(s, d);
+  const goals = (rec.goals ??= {});
+  const before = goals[id] ?? 0;
+  const v = Math.max(0, Math.round(value * 100) / 100);
+  if (v === 0) delete goals[id];
+  else goals[id] = v;
+  if (v > before) giveXp(s, Math.min(10, Math.max(1, Math.round(((v - before) / g.target) * 20))));
+  if (before < g.target && v >= g.target && bonusOnce(s, d, `goal-${id}`)) {
+    giveXp(s, 20, `Obiettivo ${g.name.toLowerCase()}`);
+    giveCapsule(s, 'bronze', `${g.emoji} ${g.name}: obiettivo raggiunto`);
+    // Tutti gli obiettivi attivi (acqua compresa) raggiunti? Capsula d'argento.
+    const allGoals = s.core.goals.filter((x) => x.on).every((x) => (rec.goals?.[x.id] ?? 0) >= x.target);
+    if (allGoals && rec.water >= s.core.settings.waterGoal && bonusOnce(s, d, 'all-goals')) giveCapsule(s, 'silver', 'Tutti gli obiettivi di oggi!');
+  }
+}
+
+export function addGoal(id: string, amount: number, d: ISODate = today()) {
+  act((s) => setGoalIn(s, id, (s.days[d]?.goals?.[id] ?? 0) + amount, d));
+}
+export function setGoal(id: string, value: number, d: ISODate = today()) {
+  act((s) => setGoalIn(s, id, value, d));
+}
+export function saveGoalDef(g: Omit<Goal, 'id'> & { id?: string }) {
+  act((s) => {
+    const i = g.id ? s.core.goals.findIndex((x) => x.id === g.id) : -1;
+    if (i >= 0) s.core.goals[i] = { ...s.core.goals[i], ...g } as Goal;
+    else s.core.goals.push({ ...g, id: uid() } as Goal);
+  });
+}
+export function deleteGoalDef(id: string) {
+  act((s) => {
+    s.core.goals = s.core.goals.filter((g) => g.id !== id || g.preset);
   });
 }
 

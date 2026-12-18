@@ -88,6 +88,22 @@ export const SETS: SetDef[] = [
     id: 'uccelli', name: 'Voliera', icon: '🦜', colors: ['#caf0f8', '#48cae4'], reward: { title: 'Ornitologo' },
     items: [['🐤', 'Pulcino'], ['🐦', 'Passerotto'], ['🐔', 'Gallina'], ['🦆', 'Anatra'], ['🕊️', 'Colomba'], ['🐧', 'Pinguino'], ['🦜', 'Pappagallo'], ['🦢', 'Cigno'], ['🦩', 'Fenicottero'], ['🦃', 'Tacchino'], ['🦚', 'Pavone'], ['🦅', 'Aquila'], ['🦤', 'Dodo'], ['🐦‍🔥', 'Fenice'], ['🪶', 'Piuma d’oro']],
   },
+  {
+    id: 'safari', name: 'Safari', icon: '🦁', colors: ['#ffe8a3', '#e9a23b'], reward: { theme: 'savana', title: 'Ranger' },
+    items: [['🐒', 'Scimmietta'], ['🦓', 'Zebra'], ['🐪', 'Cammello'], ['🐫', 'Dromedario'], ['🦘', 'Canguro'], ['🐊', 'Coccodrillo'], ['🦒', 'Giraffa'], ['🦛', 'Ippopotamo'], ['🦏', 'Rinoceronte'], ['🐘', 'Elefante'], ['🐆', 'Leopardo'], ['🐅', 'Tigre'], ['🦍', 'Gorilla'], ['🦧', 'Orango saggio'], ['🦁', 'Re leone']],
+  },
+  {
+    id: 'fattoria', name: 'Fattoria', icon: '🐮', colors: ['#e9f5db', '#b5c99a'], reward: { theme: 'prato', title: 'Contadino' },
+    items: [['🐄', 'Mucca'], ['🐖', 'Maialino'], ['🐑', 'Pecora'], ['🐐', 'Capra'], ['🐓', 'Gallo'], ['🐁', 'Topolino'], ['🐕', 'Cane'], ['🐈', 'Gatto'], ['🐎', 'Cavallo'], ['🐂', 'Toro'], ['🐃', 'Bufalo'], ['🦙', 'Lama'], ['🐈‍⬛', 'Gatto nero'], ['🦮', 'Cane guida'], ['🐏', 'Ariete d’oro']],
+  },
+  {
+    id: 'veicoli', name: 'Motori', icon: '🏎️', colors: ['#dee2e6', '#ff6b6b'], reward: { title: 'Pilota' },
+    items: [['🛴', 'Monopattino'], ['🚲', 'Bicicletta'], ['🛵', 'Scooter'], ['🚗', 'Utilitaria'], ['🚕', 'Taxi'], ['🚌', 'Autobus'], ['🚎', 'Filobus'], ['🏍️', 'Moto'], ['🚜', 'Trattore'], ['🚑', 'Ambulanza'], ['🚒', 'Pompieri'], ['🚓', 'Polizia'], ['🚁', 'Elicottero'], ['🚤', 'Motoscafo'], ['🏎️', 'Bolide da corsa']],
+  },
+  {
+    id: 'street', name: 'Street food', icon: '🍔', colors: ['#ffd6a5', '#ff9f68'], reward: { title: 'Buongustaio' },
+    items: [['🥨', 'Brezel'], ['🥐', 'Cornetto'], ['🥯', 'Bagel'], ['🌭', 'Hot dog'], ['🍟', 'Patatine'], ['🍿', 'Popcorn'], ['🍔', 'Hamburger'], ['🌮', 'Taco'], ['🌯', 'Burrito'], ['🥪', 'Panino'], ['🍣', 'Sushi'], ['🍜', 'Ramen'], ['🥟', 'Raviolo cinese'], ['🍱', 'Bento'], ['🍙', 'Onigiri leggendario']],
+  },
 ];
 
 export const RARITIES: Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];

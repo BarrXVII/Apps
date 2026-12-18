@@ -32,6 +32,23 @@ export interface DayRec {
   focusMin?: number;
   breathMin?: number;
   sleepH?: number;
+  /** Valori degli obiettivi del giorno (id obiettivo → quantità). */
+  goals?: Record<string, number>;
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  emoji: string;
+  /** Unità mostrata dopo il numero (passi, porzioni, min…). */
+  unit: string;
+  target: number;
+  /** Quanto aggiunge un tocco su "+". */
+  step: number;
+  color: string;
+  on: boolean;
+  /** Obiettivo predefinito (non si elimina, si spegne). */
+  preset?: boolean;
 }
 
 export interface Tx {
@@ -96,6 +113,9 @@ export interface Core {
   /** Capsule date per ogni completamento, per toglierle se si toglie la spunta. */
   taskRewards: Record<string, Capsule>;
   opened: number;
+  goals: Goal[];
+  /** Versione degli obiettivi predefiniti già applicata. */
+  goalsV?: number;
   lastReminder?: number;
   lastSipAt?: number;
 }
@@ -136,6 +156,8 @@ export function emptyState(): State {
       bonuses: {},
       taskRewards: {},
       opened: 0,
+      goals: defaultGoals(),
+      goalsV: GOALS_V,
     },
     tasks: [],
     days: {},
@@ -145,3 +167,20 @@ export function emptyState(): State {
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+/** Almeno 4 obiettivi attivi di base, come l'acqua. */
+export const MIN_GOALS_ON = 4;
+export const GOALS_V = 2;
+
+export function defaultGoals(): Goal[] {
+  return [
+    { id: 'steps', name: 'Passi', emoji: '👟', unit: 'passi', target: 8000, step: 1000, color: '#ff922b', on: true, preset: true },
+    { id: 'fruit', name: 'Frutta e verdura', emoji: '🥦', unit: 'porzioni', target: 5, step: 1, color: '#51cf66', on: true, preset: true },
+    { id: 'read', name: 'Lettura', emoji: '📖', unit: 'min', target: 20, step: 5, color: '#845ef7', on: true, preset: true },
+    { id: 'move', name: 'Movimento', emoji: '🤸', unit: 'min', target: 30, step: 10, color: '#f06595', on: true, preset: true },
+    { id: 'meditate', name: 'Meditazione', emoji: '🧘', unit: 'min', target: 10, step: 5, color: '#22b8cf', on: false, preset: true },
+    { id: 'study', name: 'Studio', emoji: '🎓', unit: 'min', target: 60, step: 15, color: '#4c6ef5', on: false, preset: true },
+    { id: 'outside', name: 'Aria aperta', emoji: '🌳', unit: 'min', target: 30, step: 10, color: '#40c057', on: false, preset: true },
+    { id: 'nosocial', name: 'Pause dal telefono', emoji: '📵', unit: 'volte', target: 3, step: 1, color: '#868e96', on: false, preset: true },
+  ];
+}

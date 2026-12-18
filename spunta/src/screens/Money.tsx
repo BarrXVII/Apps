@@ -49,7 +49,7 @@ export default function Money({ nav }: { nav: Nav }) {
       <div className="money-hero">
         <div className="card grad bal">
           <div className="muted small" style={{ fontWeight: 700 }}>Saldo del periodo</div>
-          <div className="num" style={{ fontFamily: 'var(--display)', fontSize: '2.3rem', fontWeight: 800 }}>{r.balance >= 0 ? '+' : ''}{fmtMoney(r.balance)}</div>
+          <div className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.9rem', fontWeight: 800 }}>{r.balance >= 0 ? '+' : ''}{fmtMoney(r.balance)}</div>
           <div className="small muted">{r.income > 0 ? `Hai risparmiato il ${Math.max(0, Math.round((r.balance / r.income) * 100))}% delle entrate` : `${r.count} movimenti`}</div>
         </div>
         <div className="card tight col" style={{ gap: 4 }}>
