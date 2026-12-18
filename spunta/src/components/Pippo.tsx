@@ -41,14 +41,14 @@ const plume = (x0: number, y0: number, cx: number, cy: number, x1: number, y1: n
   `M${x0 - w} ${y0} Q${cx - w * 0.6} ${cy} ${x1} ${y1} Q${cx + w * 0.6} ${cy} ${x0 + w} ${y0} Z`;
 // Ciuffo: piume lunghe e sottili che partono dalla fronte, salgono e si piegano all'indietro.
 const CREST: [number, number, number, number, number, number, number][] = [
-  [78, 30, 76.8, 14, 62, 4, 2.2],
-  [79.6, 29.6, 78.8, 13.5, 66, 3, 2.1],
-  [81.2, 29.6, 81.2, 14, 70.4, 4.4, 2],
-  [82, 30, 82.2, 16.5, 74.8, 7.4, 1.7],
-  [82.6, 30, 83.2, 19.5, 79, 11.8, 1.3],
+  [79.6, 30, 78.4, 14, 63.5, 4, 2.2],
+  [81.2, 29.6, 80.4, 13.5, 67.5, 3, 2.1],
+  [82.8, 29.6, 82.8, 14, 72, 4.4, 2],
+  [84.4, 30, 85.4, 16, 77, 7.4, 1.8],
+  [85.8, 30.6, 88, 19.5, 82, 11.5, 1.6],
 ];
 /** Ciuffetto alla base del ciuffo: lega le piume lunghe alla fronte. */
-const TUFT = 'M74.6 28.4 C75.6 24.6 78.4 22 81.2 21.8 C83 21.8 83.8 23.6 83.6 26.4 C82.4 29.2 79 30.4 76.6 29.8 C75.8 29.5 75.1 29 74.6 28.4 Z';
+const TUFT = 'M75.6 28.6 C76.8 24.4 80.2 21.4 84 21.6 C86.6 21.8 88.2 24.4 88 27.8 C86.8 30.4 83 31.4 79.4 30.8 C77.8 30.5 76.4 29.8 75.6 28.6 Z';
 
 /** Gesti che Pippo fa da solo quando nessuno lo tocca (durata in ms). */
 const IDLE: [string, number][] = [
@@ -204,10 +204,10 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear, 
             {CREST.map(([x0, y0, cx, cy, x1, y1], i) => <path key={`s${i}`} d={`M${x0} ${y0} Q${cx} ${cy} ${x1} ${y1}`} fill="none" stroke={i % 2 ? '#4b5159' : '#c4c8cd'} strokeWidth="0.35" opacity="0.55" />)}
           </g>
           <path d={HEAD} fill="url(#pp-skin)" />
-          <path d={TUFT} fill="url(#pp-skin)" />
-          <path d="M76.6 27.6 C78 25 80 23.6 82.4 23.4 M78.4 29.2 C79.8 26.8 81.4 25.4 83.2 25.2" fill="none" stroke="#c2c6cb" strokeWidth="0.4" strokeLinecap="round" opacity="0.6" />
+          <path d={TUFT} fill="url(#pp-crest)" />
+          <path d="M77.6 27.6 C79 25 81.4 23.4 84 23.2 M79.4 29.4 C81 26.6 83.4 25 86.4 25 M77 26 C78.6 23.6 81 22.4 83.6 22.4" fill="none" stroke="#c2c6cb" strokeWidth="0.4" strokeLinecap="round" opacity="0.6" />
           <g clipPath="url(#pp-head-clip)">
-            <ellipse cx="80" cy="28" rx="6" ry="3" fill="#ffffff" opacity="0.22" filter="url(#pp-blur)" />
+            <ellipse cx="82" cy="27" rx="7" ry="3.2" fill="#ffffff" opacity="0.4" filter="url(#pp-blur-s)" />
             {/* velo giallino sulla fronte, vicino al becco */}
             <ellipse cx="86.5" cy="33" rx="3.5" ry="3.5" fill="#e6d79a" opacity="0.35" filter="url(#pp-blur)" />
             <ellipse cx="64.5" cy="35" rx="4" ry="8.5" fill="#3f444b" opacity="0.35" filter="url(#pp-blur)" />
