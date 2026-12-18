@@ -1,0 +1,106 @@
+{
+  "active_manifest": "urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b",
+  "manifests": {
+    "urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b": {
+      "assertions": [
+        {
+          "created": true,
+          "data": {
+            "actions": [
+              {
+                "action": "c2pa.created",
+                "digitalSourceType": "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
+              }
+            ]
+          },
+          "label": "c2pa.actions.v2"
+        }
+      ],
+      "claim_generator_info": [
+        {
+          "name": "Fotocamera Test",
+          "org.contentauth.c2pa_rs": "0.92.4",
+          "version": "1.0"
+        }
+      ],
+      "claim_version": 2,
+      "instance_id": "xmp.iid:5bf27d15-ab85-4d9b-8fa1-15c64d7f9f62",
+      "label": "urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b",
+      "signature_info": {
+        "alg": "Es256",
+        "cert_serial_number": "337895666535177653079985590397197971223665968416",
+        "common_name": "Vero Test Signer",
+        "issuer": "Vero Test"
+      },
+      "thumbnail": {
+        "format": "image/jpeg",
+        "identifier": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.assertions/c2pa.thumbnail.claim"
+      },
+      "title": "manomessa.jpg"
+    }
+  },
+  "validation_results": {
+    "activeManifest": {
+      "failure": [
+        {
+          "code": "signingCredential.untrusted",
+          "explanation": "signing certificate untrusted",
+          "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.signature"
+        },
+        {
+          "code": "assertion.dataHash.mismatch",
+          "explanation": "asset hash error, name: jumbf manifest, error: hash verification( Hashes do not match )",
+          "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.assertions/c2pa.hash.data"
+        }
+      ],
+      "informational": [
+        {
+          "code": "signingCredential.ocsp.skipped",
+          "explanation": "OCSP fetching skipped",
+          "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.signature"
+        }
+      ],
+      "success": [
+        {
+          "code": "claimSignature.insideValidity",
+          "explanation": "claim signature valid",
+          "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.signature"
+        },
+        {
+          "code": "claimSignature.validated",
+          "explanation": "claim signature valid",
+          "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.signature"
+        },
+        {
+          "code": "assertion.hashedURI.match",
+          "explanation": "hashed uri matched: self#jumbf=c2pa.assertions/c2pa.actions.v2",
+          "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.assertions/c2pa.actions.v2"
+        },
+        {
+          "code": "assertion.hashedURI.match",
+          "explanation": "hashed uri matched: self#jumbf=c2pa.assertions/c2pa.thumbnail.claim",
+          "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.assertions/c2pa.thumbnail.claim"
+        },
+        {
+          "code": "assertion.hashedURI.match",
+          "explanation": "hashed uri matched: self#jumbf=c2pa.assertions/c2pa.hash.data",
+          "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.assertions/c2pa.hash.data"
+        }
+      ]
+    },
+    "specVersion": "2.4.0"
+  },
+  "validation_state": "Invalid",
+  "validation_status": [
+    {
+      "code": "signingCredential.untrusted",
+      "explanation": "signing certificate untrusted",
+      "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.signature"
+    },
+    {
+      "code": "assertion.dataHash.mismatch",
+      "explanation": "asset hash error, name: jumbf manifest, error: hash verification( Hashes do not match )",
+      "url": "self#jumbf=/c2pa/urn:c2pa:bf733cea-b019-4ac5-9a65-3c32fd516d6b/c2pa.assertions/c2pa.hash.data"
+    }
+  ]
+}
