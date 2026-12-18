@@ -12,12 +12,13 @@ npm run build    # build di produzione in dist/
 ## Funzioni
 - **Oggi**: livello e XP, capsule da aprire, anello dell'acqua, cose da fare di oggi, umore, uscite del mese, focus e riepilogo della settimana.
 - **Cose da fare**: checklist con 4 difficoltà (facile, media, difficile, epica), categorie, scadenze, ripetizione ogni giorno o in alcuni giorni, serie 🔥, vista per giorno, tutte, fatte.
+- **Obiettivi del giorno**: passi, frutta e verdura, lettura, movimento, meditazione, studio, aria aperta, pause dal telefono, più quelli che crei tu (nome, icona, unità, quantità, colore). Ognuno raggiunto vale una capsula di bronzo; tutti insieme, acqua compresa, una d'argento. I passi si copiano dall'app Salute o dal contapassi: un'app web non può leggerli da sola.
 - **Acqua**: obiettivo e bicchiere personalizzabili, promemoria ogni N minuti in una fascia oraria (avviso con l'app aperta, più l'export `.ics` per il calendario del telefono, che li fa suonare anche ad app chiusa).
 - **Soldi**: entrate e uscite con categorie, movimenti fissi mensili (stipendio, affitto…), budget del mese, resoconto **settimanale, mensile e annuale** con grafico, confronto col periodo prima, categorie, media al giorno e risparmio.
-- **8 minigiochi che segnano qualcosa**: macchina delle capsule (collezione), scoppia le bolle (cose da fare), riempi il bicchiere (acqua), salvadanaio (soldi), ruota dell'umore, piantina del focus (pomodoro), respira (pausa guidata), luna del sonno.
-- **Collezione**: 16 serie × 15 pezzi = 240 collezionabili, ognuno anche in versione ✨ brillante (480 in tutto). 5 rarità; le capsule bronzo/argento/oro/diamante arrivano dalle cose da fare facili/medie/difficili/epiche e hanno probabilità diverse. I doppioni diventano polvere di stelle, che serve a creare i pezzi mancanti. Le serie complete sbloccano temi e titoli.
-- **Trofei**: 22 traguardi (acqua, umore, soldi, focus, collezione…) con capsule in premio. Ogni livello regala una capsula d'argento.
-- **Temi**: 8 temi liberi, 9 da sbloccare con le serie, più il tema "su misura" con due colori a scelta; modalità chiara, scura o automatica; animazioni, suoni e vibrazione disattivabili.
+- **12 minigiochi che segnano qualcosa**: macchina delle capsule (collezione), scoppia le bolle e dado delle sfide (cose da fare), contapassi (passi), cesto della frutta (frutta e verdura), palloncino (qualsiasi obiettivo), riempi il bicchiere (acqua), salvadanaio (soldi), ruota dell'umore, piantina del focus (pomodoro), respira (pausa guidata), luna del sonno.
+- **Collezione**: 20 serie × 15 pezzi = 300 collezionabili (tra cui Safari, Fattoria, Motori e Street food), ognuno anche in versione ✨ brillante (600 in tutto). 5 rarità; le capsule bronzo/argento/oro/diamante arrivano dalle cose da fare facili/medie/difficili/epiche e hanno probabilità diverse. I doppioni diventano polvere di stelle, che serve a creare i pezzi mancanti. Le serie complete sbloccano temi e titoli.
+- **Trofei**: 28 traguardi (acqua, passi, obiettivi, umore, soldi, focus, collezione…) con capsule in premio. Ogni livello regala una capsula d'argento.
+- **Temi**: 8 temi liberi, 11 da sbloccare con le serie, più il tema "su misura" con due colori a scelta; modalità chiara, scura o automatica; animazioni, suoni e vibrazione disattivabili.
 - **Dati**: backup JSON, ripristino e cancellazione totale.
 
 ## Struttura

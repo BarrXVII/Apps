@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { finishOnboarding, updateSettings, useStore } from '../lib/store';
 import { THEMES } from '../lib/themes';
 import { confetti, play } from '../lib/feel';
+import { ITEMS } from '../lib/catalog';
+import { GAMES } from './Games';
 
 export default function Onboarding() {
   const s = useStore();
@@ -17,10 +19,10 @@ export default function Onboarding() {
       </div>
       <div className="feature-list">
         <div><span>✅</span>Cose da fare</div>
-        <div><span>💧</span>Acqua</div>
+        <div><span>🎯</span>Acqua, passi e obiettivi</div>
         <div><span>💶</span>Entrate e uscite</div>
-        <div><span>🎮</span>8 minigiochi</div>
-        <div><span>🗃️</span>240 collezionabili</div>
+        <div><span>🎮</span>{GAMES.length} minigiochi</div>
+        <div><span>🗃️</span>{ITEMS.length} collezionabili</div>
         <div><span>🎨</span>Temi e colori</div>
       </div>
       <label className="field"><span>Come ti chiami?</span><input className="input" value={name} maxLength={24} placeholder="Il tuo nome" onChange={(e) => setName(e.target.value)} /></label>

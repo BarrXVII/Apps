@@ -28,6 +28,8 @@ export const THEMES: ThemeDef[] = [
   { id: 'neon', name: 'Neon', colors: ['#f72585', '#4cc9f0'], dark: true, lockedBy: 'musica' },
   { id: 'incanto', name: 'Incanto', colors: ['#b5179e', '#7209b7'], lockedBy: 'fantasy' },
   { id: 'tramonto', name: 'Tramonto', colors: ['#f3722c', '#c9184a'], lockedBy: 'viaggi' },
+  { id: 'savana', name: 'Savana', colors: ['#e09f3e', '#9e2a2b'], lockedBy: 'safari' },
+  { id: 'prato', name: 'Prato', colors: ['#6a994e', '#f2b5d4'], lockedBy: 'fattoria' },
   { id: 'oro', name: 'Oro', colors: ['#d4a017', '#b5651d'], lockedBy: 'tesori' },
 ];
 

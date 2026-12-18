@@ -14,12 +14,20 @@ const Breathe = lazy(() => import('../games/Breathe'));
 const Focus = lazy(() => import('../games/Focus'));
 const Capsules = lazy(() => import('../games/Capsules'));
 const Sleep = lazy(() => import('../games/Sleep'));
+const Steps = lazy(() => import('../games/Steps'));
+const Fruit = lazy(() => import('../games/Fruit'));
+const Balloon = lazy(() => import('../games/Balloon'));
+const Dice = lazy(() => import('../games/Dice'));
 
-export type GameId = 'capsules' | 'bubbles' | 'water' | 'piggy' | 'mood' | 'focus' | 'breathe' | 'sleep';
+export type GameId = 'capsules' | 'bubbles' | 'water' | 'piggy' | 'mood' | 'focus' | 'breathe' | 'sleep' | 'steps' | 'fruit' | 'balloon' | 'dice';
 
 export const GAMES: { id: GameId; emoji: string; name: string; desc: string; logs: string; colors: [string, string] }[] = [
   { id: 'capsules', emoji: '🎰', name: 'Macchina delle capsule', desc: 'Gira la manovella e scopri i collezionabili', logs: 'Collezione', colors: ['#ff6fb1', '#7c5cff'] },
   { id: 'bubbles', emoji: '🫧', name: 'Scoppia le bolle', desc: 'Spunta le cose di oggi', logs: 'Cose da fare', colors: ['#4dabf7', '#22d3ee'] },
+  { id: 'dice', emoji: '🎲', name: 'Dado delle sfide', desc: 'Tira e accetta una piccola sfida', logs: 'Cose da fare', colors: ['#ff8787', '#c2255c'] },
+  { id: 'steps', emoji: '👟', name: 'Contapassi', desc: 'Gira le rotelle del contachilometri', logs: 'Passi', colors: ['#ffa94d', '#e8590c'] },
+  { id: 'fruit', emoji: '🧺', name: 'Cesto della frutta', desc: 'Metti nel cesto quello che hai mangiato', logs: 'Frutta e verdura', colors: ['#8ce99a', '#2f9e44'] },
+  { id: 'balloon', emoji: '🎈', name: 'Palloncino', desc: 'Gonfialo fino all’obiettivo e fallo scoppiare', logs: 'Tutti gli obiettivi', colors: ['#f783ac', '#ae3ec9'] },
   { id: 'water', emoji: '🥤', name: 'Riempi il bicchiere', desc: 'Versa e fermati sulla linea', logs: 'Acqua', colors: ['#339af0', '#3b5bdb'] },
   { id: 'piggy', emoji: '🐷', name: 'Salvadanaio', desc: 'Imbuca monete per segnare spese ed entrate', logs: 'Soldi', colors: ['#ffa8a8', '#f06595'] },
   { id: 'mood', emoji: '🎡', name: 'Ruota dell’umore', desc: 'Gira fino a come ti senti', logs: 'Umore', colors: ['#ffd43b', '#ff922b'] },
@@ -38,12 +46,13 @@ export default function Games({ nav }: { nav: Nav }) {
     bubbles: todo ? `${todo} bolle` : '',
     water: `${s.days[t]?.water ?? 0} ml`,
     focus: s.days[t]?.focusMin ? `${s.days[t]!.focusMin} min` : '',
+    steps: s.days[t]?.goals?.steps ? `${s.days[t]!.goals!.steps.toLocaleString('it-IT')}` : '',
   };
   return (
     <div className="screen">
       <div>
         <h1>Giochi</h1>
-        <p className="muted">Ogni gioco segna qualcosa nell’app e ti fa guadagnare punti.</p>
+        <p className="muted">{GAMES.length} giochi: ognuno segna qualcosa nell’app e ti fa guadagnare punti.</p>
       </div>
       <div className="game-grid">
         {GAMES.map((g, i) => (
@@ -62,9 +71,9 @@ export default function Games({ nav }: { nav: Nav }) {
   );
 }
 
-export function GameScreen({ id, onClose, nav }: { id: GameId; onClose: () => void; nav: Nav }) {
+export function GameScreen({ id, arg, onClose, nav }: { id: GameId; arg?: string; onClose: () => void; nav: Nav }) {
   const g = GAMES.find((x) => x.id === id)!;
-  const C = { water: Water, piggy: Piggy, mood: Mood, breathe: Breathe, focus: Focus, capsules: Capsules, sleep: Sleep, bubbles: null }[id];
+  const C = { water: Water, piggy: Piggy, mood: Mood, breathe: Breathe, focus: Focus, capsules: Capsules, sleep: Sleep, steps: Steps, fruit: Fruit, dice: Dice, bubbles: null, balloon: null }[id];
   return (
     <div className="game-screen" role="dialog" aria-modal="true" aria-label={g.name}>
       <div className="row">
@@ -72,7 +81,7 @@ export function GameScreen({ id, onClose, nav }: { id: GameId; onClose: () => vo
         <h2 className="grow">{g.emoji} {g.name}</h2>
       </div>
       <Suspense fallback={<div className="stage">⏳</div>}>
-        {id === 'bubbles' ? <Bubbles onNewTask={() => nav.newTask()} /> : C ? <C /> : null}
+        {id === 'bubbles' ? <Bubbles onNewTask={() => nav.newTask()} /> : id === 'balloon' ? <Balloon goalId={arg} /> : C ? <C /> : null}
       </Suspense>
     </div>
   );

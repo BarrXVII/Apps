@@ -19,7 +19,7 @@ import { IconCollection, IconGames, IconMoney, IconTasks, IconToday } from './co
 export type Tab = 'today' | 'tasks' | 'games' | 'money' | 'collection';
 export interface Nav {
   tab: (t: Tab) => void;
-  game: (g: GameId) => void;
+  game: (g: GameId, arg?: string) => void;
   settings: () => void;
   newTask: () => void;
   editTask: (id: string) => void;
@@ -39,7 +39,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
 function Main({ initial }: { initial: UiState }) {
   const s = useStore();
   const [tab, setTab] = useState<Tab>(initial.tab ?? 'today');
-  const [game, setGame] = useState<GameId | null>(null);
+  const [game, setGame] = useState<{ id: GameId; arg?: string } | null>(null);
   const [settings, setSettings] = useState(false);
   const [taskSheet, setTaskSheet] = useState<string | null | undefined>(undefined); // undefined = chiuso, null = nuova
   const [systemDark, setSystemDark] = useState(() => matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
@@ -73,7 +73,7 @@ function Main({ initial }: { initial: UiState }) {
   const nav: Nav = useMemo(
     () => ({
       tab: (t) => { setGame(null); setTab(t); scrollTo({ top: 0 }); },
-      game: (g) => setGame(g),
+      game: (id, arg) => setGame({ id, arg }),
       settings: () => setSettings(true),
       newTask: () => setTaskSheet(null),
       editTask: (id) => setTaskSheet(id),
@@ -113,7 +113,7 @@ function Main({ initial }: { initial: UiState }) {
           </button>
         ))}
       </nav>
-      {game && <GameScreen id={game} nav={nav} onClose={() => setGame(null)} />}
+      {game && <GameScreen id={game.id} arg={game.arg} nav={nav} onClose={() => setGame(null)} />}
       {settings && <Settings onClose={() => setSettings(false)} />}
       {taskSheet !== undefined && <TaskSheet id={taskSheet} onClose={() => setTaskSheet(undefined)} />}
       <FxLayer />

@@ -117,6 +117,12 @@ export interface Trophy {
 const doneCount = (s: State) => s.tasks.reduce((n, t) => n + t.doneDates.length, 0);
 const waterGoalDays = (s: State) => Object.values(s.days).filter((d) => d.water >= s.core.settings.waterGoal).length;
 
+const goalDays = (s: State, id: string) => {
+  const g = s.core.goals.find((x) => x.id === id);
+  return g ? Object.values(s.days).filter((d) => (d.goals?.[id] ?? 0) >= g.target).length : 0;
+};
+const allGoalHits = (s: State) => s.core.goals.reduce((n, g) => n + Object.values(s.days).filter((d) => (d.goals?.[g.id] ?? 0) >= g.target).length, 0);
+
 export const TROPHIES: Trophy[] = [
   { id: 'first-task', emoji: '✅', name: 'Primo passo', desc: 'Spunta la prima cosa da fare', reward: 'silver', progress: (s) => [doneCount(s), 1] },
   { id: 'tasks-25', emoji: '📋', name: 'Ingranaggio', desc: 'Completa 25 cose da fare', reward: 'gold', progress: (s) => [doneCount(s), 25] },
@@ -136,7 +142,13 @@ export const TROPHIES: Trophy[] = [
   { id: 'open-10', emoji: '🎰', name: 'Collezionista', desc: 'Apri 10 capsule', reward: 'silver', progress: (s) => [s.core.opened, 10] },
   { id: 'open-100', emoji: '🎁', name: 'Mani d’oro', desc: 'Apri 100 capsule', reward: 'diamond', progress: (s) => [s.core.opened, 100] },
   { id: 'items-50', emoji: '🗃️', name: 'Mezzo museo', desc: 'Trova 50 pezzi diversi', reward: 'gold', progress: (s) => [collectionProgress(s.core).have, 50] },
-  { id: 'items-all', emoji: '🏛️', name: 'Museo completo', desc: 'Trova tutti i 240 pezzi', reward: 'diamond', progress: (s) => [collectionProgress(s.core).have, ITEMS.length] },
+  { id: 'items-all', emoji: '🏛️', name: 'Museo completo', desc: `Trova tutti i ${ITEMS.length} pezzi`, reward: 'diamond', progress: (s) => [collectionProgress(s.core).have, ITEMS.length] },
+  { id: 'steps-1', emoji: '👟', name: 'Primi passi', desc: 'Raggiungi l’obiettivo dei passi', reward: 'bronze', progress: (s) => [goalDays(s, 'steps'), 1] },
+  { id: 'steps-30', emoji: '🥾', name: 'Camminatore', desc: 'Obiettivo dei passi per 30 giorni', reward: 'diamond', progress: (s) => [goalDays(s, 'steps'), 30] },
+  { id: 'fruit-7', emoji: '🥕', name: 'Cinque al giorno', desc: 'Obiettivo di frutta e verdura per 7 giorni', reward: 'silver', progress: (s) => [goalDays(s, 'fruit'), 7] },
+  { id: 'goals-20', emoji: '🎯', name: 'Centro!', desc: 'Raggiungi 20 obiettivi in totale', reward: 'gold', progress: (s) => [allGoalHits(s), 20] },
+  { id: 'goals-100', emoji: '🏹', name: 'Infallibile', desc: 'Raggiungi 100 obiettivi in totale', reward: 'diamond', progress: (s) => [allGoalHits(s), 100] },
+  { id: 'items-150', emoji: '🏺', name: 'Grande museo', desc: 'Trova 150 pezzi diversi', reward: 'diamond', progress: (s) => [collectionProgress(s.core).have, 150] },
   { id: 'shiny-1', emoji: '✨', name: 'Luccichio', desc: 'Trova un pezzo brillante', reward: 'gold', progress: (s) => [collectionProgress(s.core).shiny, 1] },
   { id: 'set-1', emoji: '📚', name: 'Serie completa', desc: 'Completa una serie', reward: 'diamond', progress: (s) => [SETS.filter((x) => setProgress(s.core, x.id).complete).length, 1] },
   { id: 'level-10', emoji: '🚀', name: 'Livello 10', desc: 'Arriva al livello 10', reward: 'diamond', progress: (s) => [levelOf(s.core.xp).level, 10] },

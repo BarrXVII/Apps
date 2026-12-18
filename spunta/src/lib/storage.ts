@@ -5,7 +5,7 @@
 // - memoria, se nient'altro è disponibile.
 import { openDB, type IDBPDatabase } from 'idb';
 import { isArtifact, useCapability } from './platform';
-import { emptyState, type Core, type DayRec, type State, type Tx } from './types';
+import { defaultGoals, emptyState, type Core, type DayRec, type Goal, type State, type Tx } from './types';
 
 type Docs = Record<string, unknown>;
 
@@ -25,6 +25,13 @@ export function splitState(s: State): Docs {
   return docs;
 }
 
+/** Obiettivi salvati + quelli predefiniti nuovi (per chi aveva una versione precedente). */
+function mergeGoals(saved: Goal[] | undefined): Goal[] {
+  if (!Array.isArray(saved)) return defaultGoals();
+  const have = new Set(saved.map((g) => g.id));
+  return [...saved, ...defaultGoals().filter((g) => !have.has(g.id)).map((g) => ({ ...g, on: false }))];
+}
+
 export function joinState(docs: Docs): State {
   const base = emptyState();
   const core = (docs.core as Partial<Core>) ?? {};
@@ -34,6 +41,7 @@ export function joinState(docs: Docs): State {
       ...core,
       settings: { ...base.core.settings, ...(core.settings ?? {}), waterReminder: { ...base.core.settings.waterReminder, ...(core.settings?.waterReminder ?? {}) } },
       capsules: { ...base.core.capsules, ...(core.capsules ?? {}) },
+      goals: mergeGoals(core.goals),
     },
     tasks: Array.isArray(docs.tasks) ? (docs.tasks as State['tasks']) : [],
     recurring: Array.isArray(docs.recurring) ? (docs.recurring as State['recurring']) : [],
