@@ -12,6 +12,7 @@ import type { Nav } from '../App';
 import { LimitsCard } from '../components/Limits';
 import { SubsCard } from '../components/Subs';
 import { TogetherCard } from '../components/Together';
+import { Actions, Section } from '../components/Ui';
 
 function Delta({ now, prev, lowerIsBetter }: { now: number; prev: number; lowerIsBetter?: boolean }) {
   if (!prev) return null;
@@ -23,11 +24,11 @@ function Delta({ now, prev, lowerIsBetter }: { now: number; prev: number; lowerI
 
 const PERIOD_PREV: Record<Period, string> = { week: 'settimana scorsa', month: 'mese scorso', year: 'anno scorso' };
 
-export default function Money({ nav }: { nav: Nav }) {
+export default function Money({ nav, initialView }: { nav: Nav; initialView?: string }) {
   const s = useStore();
   const [period, setPeriod] = useState<Period>('month');
   const [anchor, setAnchor] = useState(today());
-  const [edit, setEdit] = useState<Tx | 'in' | 'out' | null>(null);
+  const [edit, setEdit] = useState<Tx | 'in' | 'out' | null>(initialView === 'add' ? 'out' : null);
   const [recOpen, setRecOpen] = useState(false);
   const r = useMemo(() => report(s.money, period, anchor), [s.money, period, anchor]);
   const txs = s.money.filter((t) => t.date >= r.from && t.date <= r.to).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -37,11 +38,19 @@ export default function Money({ nav }: { nav: Nav }) {
     <div className="screen">
       <div className="row between">
         <h1>Soldi</h1>
-        <div className="row">
-          <button className="icon-btn" aria-label="Salvadanaio (gioco)" onClick={() => nav.game('piggy')}>🐷</button>
-          <button className="btn primary sm" onClick={() => setEdit('out')}><IconPlus /> Movimento</button>
-        </div>
+        <button className="btn primary sm" onClick={() => setEdit('out')}><IconPlus /> Movimento</button>
       </div>
+      <Actions
+        cols={4}
+        items={[
+          { id: 'out', emoji: '💸', label: 'Spesa', color: '#fa5252', onClick: () => setEdit('out') },
+          { id: 'in', emoji: '💰', label: 'Entrata', color: '#12b886', onClick: () => setEdit('in') },
+          { id: 'save', emoji: '🐷', label: 'Metti da parte', color: '#f783ac', onClick: () => nav.game('piggy') },
+          { id: 'wish', emoji: '🎁', label: 'Desideri', badge: s.wishes.filter((w) => w.status === 'wait' || w.status === 'saving').length || undefined, color: '#ae3ec9', onClick: () => nav.game('wishes') },
+        ]}
+      />
+
+      <Section icon="📊" title="Resoconto" hint="Scegli il periodo: entrate, uscite e quanto ti resta." />
       <Seg value={period} onChange={(p) => { setPeriod(p); setAnchor(today()); }} options={[['week', 'Settimana'], ['month', 'Mese'], ['year', 'Anno']]} />
       <div className="period-nav">
         <button className="icon-btn" aria-label="Periodo precedente" onClick={() => setAnchor(shiftAnchor(period, anchor, -1))}><IconBack /></button>
@@ -67,6 +76,7 @@ export default function Money({ nav }: { nav: Nav }) {
         </div>
       </div>
 
+      <Section icon="🧰" title="Gestisci" hint="Risparmi, limiti di spesa, spese in due e abbonamenti." />
       <button className="card row savings-tile" onClick={() => nav.game('piggy')}>
         <span className="savings-mini" aria-hidden>🐷</span>
         <span className="col grow" style={{ gap: 2, textAlign: 'left' }}>
@@ -81,9 +91,10 @@ export default function Money({ nav }: { nav: Nav }) {
       <TogetherCard />
       <SubsCard />
 
+      <Section icon="📈" title="Andamento" hint={`Come sono andate le spese: ${r.label.toLowerCase()}.`} />
       <div className="card col">
         <div className="row between">
-          <h3>Andamento</h3>
+          <h3>Entrate e uscite</h3>
           <div className="legend"><span><i style={{ background: 'var(--in)' }} />Entrate</span><span><i style={{ background: 'var(--out)' }} />Uscite</span></div>
         </div>
         <Bars series={r.series} />
@@ -116,7 +127,7 @@ export default function Money({ nav }: { nav: Nav }) {
         </div>
       )}
 
-      <div className="section-title"><h2>Movimenti</h2><button className="link" onClick={() => setRecOpen(true)}>🔁 Fissi ogni mese ({s.recurring.length})</button></div>
+      <Section icon="🧾" title="Movimenti" hint="Tocca un movimento per cambiarlo o eliminarlo." action={{ label: `🔁 Fissi (${s.recurring.length})`, onClick: () => setRecOpen(true) }} />
       {txs.length === 0 ? (
         <div className="card empty">
           <div className="big">🐷</div>

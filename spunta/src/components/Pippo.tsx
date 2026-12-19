@@ -64,7 +64,21 @@ const IDLE: [string, number][] = [
   ['shuffle', 1400],
 ];
 
-export function PippoBird({ mood = 'curious', talking = false, size = 64, wear, idle = true }: { mood?: PippoMsg['mood']; talking?: boolean; size?: number; wear?: Partial<Record<WearSlot, string>>; idle?: boolean }) {
+let lastWhistle = 0;
+/** Pippo fischietta, se i suoni e il fischio sono attivi. Da solo al massimo ogni 2 minuti. */
+export function whistle(force = false) {
+  const st = getState().core.settings;
+  if (!st.pippo.whistle || !st.sounds) return;
+  if (!force && Date.now() - lastWhistle < 120_000) return;
+  lastWhistle = Date.now();
+  play('whistle');
+}
+
+/**
+ * `idle`: fa gesti a caso quando nessuno lo tocca. `sing`: quando fischietta si sente anche il fischio.
+ * `pose`: una posa fissa (per i giochi), al posto dei gesti.
+ */
+export function PippoBird({ mood = 'curious', talking = false, size = 64, wear, idle = true, sing = false, pose }: { mood?: PippoMsg['mood']; talking?: boolean; size?: number; wear?: Partial<Record<WearSlot, string>>; idle?: boolean; sing?: boolean; pose?: string }) {
   const W = (slot: WearSlot) => {
     const id = wear?.[slot];
     const f = id ? WEAR_SVG[id] : undefined;
@@ -74,8 +88,11 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear, 
   const [act, setAct] = useState('');
   const talkRef = useRef(talking);
   talkRef.current = talking;
+  const singRef = useRef(sing);
+  singRef.current = sing;
+  const idleOn = idle && !pose;
   useEffect(() => {
-    if (!idle) return;
+    if (!idleOn) return;
     let t: ReturnType<typeof setTimeout>;
     let last = '';
     const next = () => {
@@ -85,6 +102,7 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear, 
         const [n, ms] = pool[Math.floor(Math.random() * pool.length)];
         last = n;
         setAct(n);
+        if (n === 'whistle' && singRef.current) whistle();
         t = setTimeout(() => {
           setAct('');
           next();
@@ -93,9 +111,9 @@ export function PippoBird({ mood = 'curious', talking = false, size = 64, wear, 
     };
     next();
     return () => clearTimeout(t);
-  }, [idle]);
+  }, [idleOn]);
   return (
-    <svg className={`pippo-bird ${talking ? 'talk' : act ? `i-${act}` : ''} m-${mood}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
+    <svg className={`pippo-bird ${talking ? 'talk' : pose ? `p-${pose}` : act ? `i-${act}` : ''} m-${mood}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
       <defs>
         {/* Una sola luce per testa e corpo: si fondono senza bordi */}
         <radialGradient id="pp-skin" gradientUnits="userSpaceOnUse" cx="84" cy="52" r="58">
@@ -258,7 +276,8 @@ export default function Pippo({ nav }: { nav: Nav }) {
     ls.set(LAST, String(Date.now()));
     const seen: string[] = JSON.parse(ls.get(SEEN) ?? '[]');
     ls.set(SEEN, JSON.stringify([...seen.filter((x) => x !== m.id), m.id].slice(-150)));
-    play('chirp');
+    if (m.kind === 'word') whistle(true);
+    else play('chirp');
     setTimeout(() => setTalking(false), 1800);
     if (hideTimer.current) clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => setMsg(null), 40_000);
@@ -334,7 +353,7 @@ export default function Pippo({ nav }: { nav: Nav }) {
         </div>
       )}
       <button className={`pippo ${talking ? 'talking' : ''}`} aria-label={msg ? 'Pippo: chiudi il fumetto' : 'Pippo: dimmi qualcosa'} onClick={() => (msg ? close() : speak())}>
-        <PippoBird mood={msg?.mood ?? (petSad ? 'worried' : undefined)} talking={talking} wear={s.core.wear.on} />
+        <PippoBird mood={msg?.mood ?? (petSad ? 'worried' : undefined)} talking={talking} wear={s.core.wear.on} sing />
         {need && !msg && <span className="pippo-need" aria-hidden>{NEEDS.find((x) => x.id === need)!.emoji}</span>}
       </button>
     </>

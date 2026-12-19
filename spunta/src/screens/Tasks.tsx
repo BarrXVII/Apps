@@ -1,3 +1,4 @@
+import { Actions, Section } from '../components/Ui';
 import { useState } from 'react';
 import { addDays, addMonths, fmtDay, fmtMonth, monthKey, today, WEEKDAYS_SHORT, type ISODate } from '../lib/dates';
 import { CAPSULE_INFO, DIFFICULTY, ODDS } from '../lib/rewards';
@@ -135,6 +136,16 @@ export default function Tasks({ nav, initialView }: { nav: Nav; initialView?: st
         <h1>Cose da fare</h1>
         <button className="btn primary sm" onClick={() => nav.newTask()}><IconPlus /> Nuova</button>
       </div>
+      <Actions
+        cols={4}
+        items={[
+          { id: 'trip', emoji: '🧳', label: 'Valigia', sub: soon ? `${soon.emoji} ${packedCount(soon)}/${soon.items.length}` : 'Viaggi', color: '#1c7ed6', onClick: () => nav.game('suitcase') },
+          { id: 'food', emoji: '🥫', label: 'Cucina', sub: food ? `${food} da usare` : 'Scadenze cibo', badge: food || undefined, color: '#f76707', onClick: () => nav.game('pantry') },
+          { id: 'maint', emoji: '🔧', label: 'Scadenze', sub: maint ? `${maint} da fare` : 'Bollo, revisione', badge: maint || undefined, color: '#495057', onClick: () => nav.game('maint') },
+          { id: 'bubbles', emoji: '🫧', label: 'Bolle', sub: 'Spunta giocando', color: '#22b8cf', onClick: () => nav.game('bubbles') },
+        ]}
+      />
+      <Section icon="📋" title="Le tue liste" hint="Calendario, giorno per giorno, cose fatte e abitudini." />
       <Seg value={view} onChange={setView} options={[['cal', 'Calendario'], ['all', 'Per giorno'], ['done', 'Fatte'], ['habits', 'Abitudini']]} />
       {view !== 'habits' && <div className="chips scroll">
         <button className={`chip ${!cat ? 'on' : ''}`} onClick={() => setCat('')}>Tutte</button>
@@ -143,25 +154,6 @@ export default function Tasks({ nav, initialView }: { nav: Nav; initialView?: st
         ))}
       </div>}
       {content}
-      <div className="tools">
-        <button className="tool trip-btn" onClick={() => nav.game('suitcase')}>
-          <span className="tool-e">🧳</span><b>Prepara la valigia</b>
-          <span className="tiny">{soon ? `${soon.emoji} ${soon.dest} · ${packedCount(soon)}/${soon.items.length}` : 'Viaggi e cose da portare'}</span>
-        </button>
-        <button className="tool pantry-btn" onClick={() => nav.game('pantry')}>
-          <span className="tool-e">🥫</span><b>Scadenze in cucina</b>
-          <span className="tiny">{food ? `${food} da usare presto` : 'Fotografa cibi e bevande'}</span>
-        </button>
-        <button className="tool maint-btn" onClick={() => nav.game('maint')}>
-          <span className="tool-e">🔧</span><b>Manutenzioni</b>
-          <span className="tiny">{maint ? `${maint} da fare` : 'Bollo, revisione, documenti'}</span>
-        </button>
-      </div>
-      <button className="card tight row" style={{ textAlign: 'left' }} onClick={() => nav.game('bubbles')}>
-        <span style={{ fontSize: '1.8rem' }}>🫧</span>
-        <span className="grow"><b>Scoppia le bolle</b><br /><span className="muted small">Spunta le cose di oggi giocando</span></span>
-        <IconNext />
-      </button>
     </div>
   );
 }

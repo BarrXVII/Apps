@@ -7,8 +7,10 @@ import { partnerName } from '../lib/couple';
 import { ITEMS } from '../lib/catalog';
 import { confetti, play } from '../lib/feel';
 import { Seg } from '../components/Sheet';
+import { RunGame } from './Run';
+import { PippoBird } from '../components/Pippo';
 
-export type DuoKind = 'reflex' | 'tris' | 'memory' | 'wheel';
+export type DuoKind = 'reflex' | 'tris' | 'memory' | 'wheel' | 'runduo';
 type Who = 0 | 1;
 type GameProps = { names: [string, string]; onEnd: (loser: Who | null) => void };
 
@@ -95,8 +97,38 @@ export default function Duo({ kind }: { kind: DuoKind }) {
     );
   }
 
-  const G = { reflex: Reflex, tris: Tris, memory: Memory, wheel: Wheel }[kind];
+  const G = { reflex: Reflex, tris: Tris, memory: Memory, wheel: Wheel, runduo: RunDuo }[kind];
   return <G key={round} names={names} onEnd={end} />;
+}
+
+/* ---------- Pippo Run in due: una corsa a testa, vince chi fa più punti ---------- */
+function RunDuo({ names, onEnd }: GameProps) {
+  const [scores, setScores] = useState<number[]>([]);
+  const [ready, setReady] = useState(false);
+  const turn = scores.length as Who;
+  if (scores.length === 1 && !ready)
+    return (
+      <div className="stage col" style={{ textAlign: 'center', gap: 12 }}>
+        <PippoBird size={90} mood="happy" idle={false} />
+        <h2>{names[0]}: {scores[0]} punti</h2>
+        <p>Passa il telefono a <b>{names[1]}</b>!</p>
+        <button className="btn primary" onClick={() => setReady(true)}>Tocca a {names[1]} ▶</button>
+      </div>
+    );
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <div className="row between small"><span>🏃 {names[0]}: <b>{scores[0] ?? '…'}</b></span><span>{names[1]}: <b>{scores[1] ?? '…'}</b> 🏃</span></div>
+      <RunGame
+        key={turn}
+        who={names[turn]}
+        onOver={(sc) => {
+          const next = [...scores, sc];
+          setScores(next);
+          if (next.length === 2) setTimeout(() => onEnd(next[0] === next[1] ? null : next[0] < next[1] ? 0 : 1), 400);
+        }}
+      />
+    </div>
+  );
 }
 
 /* ---------- Duello dei riflessi ---------- */

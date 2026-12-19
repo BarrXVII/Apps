@@ -155,12 +155,24 @@ export default function Settings({ onClose }: { onClose: () => void }) {
                 <span className="small"><b>Attualità da Wikipedia</b><br /><span className="muted">Di cosa si parla e "accadde oggi". Serve internet.</span></span>
                 <Switch on={st.pippo.web} label="Attualità da Wikipedia" onChange={(web) => updateSettings({ pippo: { ...st.pippo, web } })} />
               </div>
+              <div className="row between">
+                <span className="small"><b>Fischietta</b><br /><span className="muted">Ogni tanto fischia da solo (se i suoni sono attivi).</span></span>
+                <Switch on={st.pippo.whistle} label="Pippo fischietta" onChange={(whistle) => updateSettings({ pippo: { ...st.pippo, whistle } })} />
+              </div>
               <p className="tiny muted">Pippo parla mentre l'app è aperta. Toccalo quando vuoi per sentire qualcosa di nuovo.</p>
             </>
           )}
           <button className="btn block" onClick={() => setWardrobe(true)}>👒 Guardaroba di Pippo</button>
         </div>
         {wardrobe && <WardrobeSheet onClose={() => setWardrobe(false)} />}
+
+        <div className="card col">
+          <div className="row between">
+            <span><b>⚡ Oggi in 10 secondi</b><br /><span className="small muted">Alla prima apertura del giorno, un riassunto veloce: cose da fare, scadenze, abbonamenti, limiti, Pippo.</span></span>
+            <Switch on={st.brief} label="Oggi in 10 secondi" onChange={(brief) => updateSettings({ brief })} />
+          </div>
+          <button className="btn block" onClick={() => dispatchEvent(new Event('spunta-brief'))}>Mostralo adesso</button>
+        </div>
 
         <div className="card col">
           <h3>🔒 I tuoi dati</h3>

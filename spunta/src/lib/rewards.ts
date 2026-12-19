@@ -166,6 +166,9 @@ export const TROPHIES: Trophy[] = [
   { id: 'maint-5', emoji: '🔧', name: 'Tutto in regola', desc: 'Fai 5 manutenzioni o rinnovi', reward: 'silver', progress: (s) => [s.maint.reduce((n, m) => n + m.history.length, 0), 5] },
   { id: 'pet-5', emoji: '🦜', name: 'Amici per la piuma', desc: 'Arriva al livello 5 di amicizia con Pippo', reward: 'silver', progress: (s) => [bondLevel(s.core.pet?.bond ?? 0), 5] },
   { id: 'pet-10', emoji: '💞', name: 'Migliori amici', desc: 'Arriva al livello 10 di amicizia con Pippo', reward: 'gold', progress: (s) => [bondLevel(s.core.pet?.bond ?? 0), 10] },
+  { id: 'words-5', emoji: '🗣️', name: 'Chiacchierone', desc: 'Insegna 5 parole a Pippo', reward: 'silver', progress: (s) => [s.core.pet?.words?.length ?? 0, 5] },
+  { id: 'run-300', emoji: '🏃', name: 'Pippo il velocista', desc: 'Fai 300 punti a Pippo Run', reward: 'gold', progress: (s) => [Math.min(300, s.core.run?.best ?? 0), 300] },
+  { id: 'scratch-7', emoji: '🎟️', name: 'Fortunello', desc: 'Gratta 7 gratta e vinci', reward: 'silver', progress: (s) => [s.core.scratched ?? 0, 7] },
   { id: 'trade-3', emoji: '🔄', name: 'Scambista', desc: 'Concludi 3 scambi di doppioni in coppia', reward: 'silver', progress: (s) => [s.core.tradesDone ?? 0, 3] },
   { id: 'level-10', emoji: '🚀', name: 'Livello 10', desc: 'Arriva al livello 10', reward: 'diamond', progress: (s) => [levelOf(s.core.xp).level, 10] },
 ];

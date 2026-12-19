@@ -17,6 +17,9 @@ import { HabitsToday } from '../components/Habits';
 import { SubsAlerts } from '../components/Subs';
 import { RecapCard } from '../components/Recap';
 import { HomeAlerts } from '../components/HomeAlerts';
+import { Actions, Section } from '../components/Ui';
+import { scratchUnlocked } from '../lib/fun';
+import { newPet, petNeed, petNow } from '../lib/pet';
 
 export const MOODS = [
   { v: 1, e: '😫', l: 'Pessimo' },
@@ -52,6 +55,9 @@ export default function Today({ nav }: { nav: Nav }) {
   const GOAL_GAME: Record<string, 'steps' | 'fruit'> = { steps: 'steps', fruit: 'fruit' };
   const now = fromISO(t);
   const ws = weekStart(t);
+  const scratchOpen = scratchUnlocked(s, t);
+  const scratchDone = s.core.scratch?.d === t && s.core.scratch.done;
+  const petWants = !!petNeed(petNow(s.core.pet ?? newPet()));
 
   return (
     <div className="screen">
@@ -70,24 +76,16 @@ export default function Today({ nav }: { nav: Nav }) {
       <SubsAlerts />
       <HomeAlerts nav={nav} />
 
-      <div className="card grad col" style={{ gap: 12 }}>
-        <div className="row between">
-          <div>
-            <div className="muted small" style={{ fontWeight: 700 }}>Livello {lv.level} · {levelTitle(lv.level)}</div>
-            <h2 className="num">{lv.into} / {lv.need} XP</h2>
-          </div>
-          <button className="btn sm" style={{ background: 'var(--surface-solid)', color: 'var(--text)' }} onClick={() => nav.tab('collection')}>
-            {caps > 0 ? `Apri ${caps} 🎁` : 'Collezione'}
-          </button>
-        </div>
-        <div className="xpbar"><i style={{ width: `${lv.pct * 100}%` }} /></div>
-        <div className="capsule-strip">
-          {CAPSULES.map((c) => (
-            <span key={c} className="capsule-pill" title={CAPSULE_INFO[c].label}>{CAPSULE_INFO[c].emoji} {s.core.capsules[c]}</span>
-          ))}
-          <span className="capsule-pill">✨ {s.core.dust}</span>
-        </div>
-      </div>
+      <Actions
+        items={[
+          { id: 'water', emoji: '💧', label: `Bevi ${st.glassMl} ml`, sub: `${(d.water / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} L su ${(st.waterGoal / 1000).toLocaleString('it-IT')}`, color: '#339af0', onClick: () => { addWater(st.glassMl); play('water'); } },
+          { id: 'task', emoji: '✅', label: 'Nuova cosa da fare', sub: list.length ? `${done}/${list.length} fatte oggi` : 'Niente in lista', color: '#7c5cff', onClick: () => nav.newTask() },
+          { id: 'spend', emoji: '💸', label: 'Segna una spesa', sub: `Mese: ${fmtMoney(month.expense, true)}`, color: '#f06595', onClick: () => nav.tab('money', 'add') },
+          { id: 'mood', emoji: d.mood ? MOODS[d.mood - 1].e : '😊', label: 'Umore', sub: d.mood ? MOODS[d.mood - 1].l : 'Come stai?', color: '#fcc419', onClick: () => nav.game('mood') },
+          { id: 'scratch', emoji: '🎟️', label: 'Gratta e vinci', sub: scratchDone ? 'Torna domani' : scratchOpen ? 'Pronto!' : 'Fai una cosa', badge: scratchOpen && !scratchDone ? '1' : undefined, color: '#e64980', onClick: () => nav.game('scratch') },
+          { id: 'pippo', emoji: '🦜', label: 'Pippo', sub: petWants ? 'Ha bisogno di te' : 'Casetta', badge: petWants ? '!' : undefined, color: '#20c997', onClick: () => nav.game('house') },
+        ]}
+      />
 
       {due && (
         <div className="banner">
@@ -98,7 +96,23 @@ export default function Today({ nav }: { nav: Nav }) {
         </div>
       )}
 
-      <div className="section-title"><h2>Obiettivi principali</h2></div>
+      <Section icon="✅" title={<>Da fare oggi {list.length > 0 && <span className="muted small num">{done}/{list.length}</span>}</>} action={{ label: 'Tutte ›', onClick: () => nav.tab('tasks') }} />
+      {list.length === 0 ? (
+        <div className="card empty">
+          <div className="big">🌤️</div>
+          <p>Niente in lista per oggi.</p>
+          <button className="btn primary sm" onClick={() => nav.newTask()}>Aggiungi una cosa da fare</button>
+        </div>
+      ) : (
+        <div className="col">
+          {list.length > 0 && <div className="progress"><i style={{ width: `${(done / list.length) * 100}%` }} /></div>}
+          {list.slice(0, 6).map((x) => <TaskRow key={x.id} t={x} onOpen={() => nav.editTask(x.id)} />)}
+          {list.length > 6 && <button className="link" onClick={() => nav.tab('tasks')}>Altre {list.length - 6}…</button>}
+        </div>
+      )}
+
+
+      <Section icon="🎯" title="Obiettivi di oggi" hint="Acqua e passi sempre, più quelli che scegli tu." action={{ label: 'Scegli', onClick: () => setGoalsOpen(true) }} />
       <div className="card water-card">
         <Ring value={d.water / st.waterGoal} size={112} colors={['#74c0fc', '#3b5bdb']}>
           <div>
@@ -118,17 +132,6 @@ export default function Today({ nav }: { nav: Nav }) {
       </div>
 
       <StepsCard nav={nav} />
-
-      <div className="section-title">
-        <h2>🔥 Abitudini</h2>
-        <button className="link" onClick={() => nav.tab('tasks', 'habits')}>Tutte</button>
-      </div>
-      <HabitsToday onOpen={() => nav.tab('tasks', 'habits')} />
-
-      <div className="section-title">
-        <h2>Altri obiettivi</h2>
-        <button className="link" onClick={() => setGoalsOpen(true)}>Scegli</button>
-      </div>
       {goals.length ? (
         <div className="goal-grid">
           {goals.map((g) => <GoalTile key={g.id} g={g} onPlay={() => nav.game(GOAL_GAME[g.id] ?? 'balloon', g.id)} />)}
@@ -138,33 +141,39 @@ export default function Today({ nav }: { nav: Nav }) {
       )}
       {goalsOpen && <GoalsSheet onClose={() => setGoalsOpen(false)} />}
 
-      <div className="section-title">
-        <h2>Da fare oggi {list.length > 0 && <span className="muted small num">{done}/{list.length}</span>}</h2>
-        <button className="link" onClick={() => nav.tab('tasks')}>Tutte</button>
-      </div>
-      {list.length === 0 ? (
-        <div className="card empty">
-          <div className="big">🌤️</div>
-          <p>Niente in lista per oggi.</p>
-          <button className="btn primary sm" onClick={() => nav.newTask()}>Aggiungi una cosa da fare</button>
-        </div>
-      ) : (
-        <div className="col">
-          {list.length > 0 && <div className="progress"><i style={{ width: `${(done / list.length) * 100}%` }} /></div>}
-          {list.slice(0, 6).map((x) => <TaskRow key={x.id} t={x} onOpen={() => nav.editTask(x.id)} />)}
-          {list.length > 6 && <button className="link" onClick={() => nav.tab('tasks')}>Altre {list.length - 6}…</button>}
-        </div>
-      )}
+      <Section icon="🔥" title="Abitudini" action={{ label: 'Tutte ›', onClick: () => nav.tab('tasks', 'habits') }} />
+      <HabitsToday onOpen={() => nav.tab('tasks', 'habits')} />
 
       <div className="card col">
         <div className="row between">
-          <h3>Come ti senti?</h3>
+          <h3>😊 Come ti senti oggi?</h3>
           <button className="link" onClick={() => nav.game('mood')}>Ruota 🎡</button>
         </div>
         <div className="mood-row">
           {MOODS.map((m) => (
             <button key={m.v} className={d.mood === m.v ? 'on' : ''} aria-label={m.l} aria-pressed={d.mood === m.v} onClick={() => { setMood(m.v, d.moodNote); play('pop'); }}>{m.e}</button>
           ))}
+        </div>
+      </div>
+
+
+      <Section icon="📈" title="I tuoi progressi" hint="Livello, capsule, soldi e com’è andata la settimana." />
+      <div className="card grad col" style={{ gap: 12 }}>
+        <div className="row between">
+          <div>
+            <div className="muted small" style={{ fontWeight: 700 }}>Livello {lv.level} · {levelTitle(lv.level)}</div>
+            <h2 className="num">{lv.into} / {lv.need} XP</h2>
+          </div>
+          <button className="btn sm" style={{ background: 'var(--surface-solid)', color: 'var(--text)' }} onClick={() => nav.tab('collection')}>
+            {caps > 0 ? `Apri ${caps} 🎁` : 'Collezione'}
+          </button>
+        </div>
+        <div className="xpbar"><i style={{ width: `${lv.pct * 100}%` }} /></div>
+        <div className="capsule-strip">
+          {CAPSULES.map((c) => (
+            <span key={c} className="capsule-pill" title={CAPSULE_INFO[c].label}>{CAPSULE_INFO[c].emoji} {s.core.capsules[c]}</span>
+          ))}
+          <span className="capsule-pill">✨ {s.core.dust}</span>
         </div>
       </div>
 
