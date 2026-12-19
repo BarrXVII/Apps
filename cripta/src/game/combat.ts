@@ -79,6 +79,8 @@ export interface Unit {
   slot: number;
   hitCount: number;
   blockT: number;
+  /** attesa fra due scritte "Immune" */
+  immuneT: number;
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number>; kind?: 'scudo' | 'squarcio' | 'spettro' | 'unico'; color?: string; mods?: UniqueHit };
   /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
   leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number; u?: UniqueDef };
@@ -171,6 +173,7 @@ export interface Pickup {
 export type GameEvent =
   | { k: 'danno'; x: number; z: number; amount: number; crit: boolean; team: Team; heal?: boolean }
   | { k: 'testo'; x: number; z: number; text: string; color: string }
+  | { k: 'immune'; id: number; x: number; z: number; color: string }
   /** un colpo dell'eroe è andato a segno: direzione dall'eroe al bersaglio e forza (1 normale, 2 critico, 3 colpo finale) */
   | { k: 'colpo'; id: number; x: number; z: number; dx: number; dz: number; power: number; color: string }
   | { k: 'boom'; x: number; z: number; r: number; color: string }
@@ -491,6 +494,7 @@ export class World {
       slot: -1,
       hitCount: 0,
       blockT: 0,
+      immuneT: 0,
       dash: null,
       leap: null,
       cast: null,
@@ -751,6 +755,15 @@ export class World {
 
   damage(src: Unit | null, tgt: Unit, base: number, opts: { canCrit?: boolean; fromHit?: boolean; color?: string } = {}): number {
     if (tgt.dead || base <= 0) return 0;
+    // mentre carica un colpo l'eroe è intoccabile
+    if (tgt.cast) {
+      if (tgt.immuneT <= 0) {
+        tgt.immuneT = 0.5;
+        this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Immune', color: '#fff1a8' });
+        this.events.push({ k: 'immune', id: tgt.id, x: tgt.x, z: tgt.z, color: tgt.cast.color });
+      }
+      return 0;
+    }
     if (tgt.kind === 'eroe' && tgt.blockT <= 0 && this.passive(tgt) === 'riparo') {
       tgt.blockT = 6;
       this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Bloccato!', color: '#cfe3ff' });
@@ -833,20 +846,24 @@ export class World {
   }
 
   private stun(u: Unit, t: number) {
+    if (u.cast) return;
     if (u.boss) t *= 0.4;
     if (this.passive(u) === 'massiccio') return;
     u.stun = Math.max(u.stun, t);
     if (u.state === 'carica' || u.state === 'carica-mira') u.state = 'idle';
   }
   private freezeU(u: Unit, t: number) {
+    if (u.cast) return;
     if (u.boss) t *= 0.4;
     u.freeze = Math.max(u.freeze, t);
   }
   private slowU(u: Unit, t: number, amt: number) {
+    if (u.cast) return;
     u.slow = Math.max(u.slow, t);
     u.slowAmt = Math.max(u.slow > 0 ? u.slowAmt : 0, amt);
   }
   private burnU(u: Unit, t: number, dps: number) {
+    if (u.cast) return;
     if (this.passive(u) === 'scaglie') return;
     u.burn = Math.max(u.burn, t);
     u.burnDps = Math.max(u.burnDps, dps);
@@ -1970,6 +1987,7 @@ export class World {
     u.castAnim += dt;
     u.hitFlash = Math.max(0, u.hitFlash - dt);
     u.stun = Math.max(0, u.stun - dt);
+    u.immuneT = Math.max(0, u.immuneT - dt);
     u.freeze = Math.max(0, u.freeze - dt);
     u.slow = Math.max(0, u.slow - dt);
     u.blockT = Math.max(0, u.blockT - dt);

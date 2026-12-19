@@ -1,6 +1,6 @@
 // Finestre del gioco di ruolo: dialogo con gli NPC, Grimorio delle tecniche e Diario con la mappa.
 import { TECHNIQUES, equippedPair, heroById } from '../game/heroes';
-import { GRIMOIRE_COST, NPCS, QUESTS, active, learn, progressLabel, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
+import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
 import type { Profile } from '../game/save';
 import { play } from '../audio';
 import { coinIcon, h } from './dom';
@@ -206,17 +206,30 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
   parent.append(box);
 }
 
-// ───────────────────────── Diario e mappa ─────────────────────────
+// ───────────────────────── Diario delle missioni ─────────────────────────
 
 export interface JournalHooks {
-  /** disegna la mappa intera con i segni nel canvas dato */
-  drawMap(cv: HTMLCanvasElement): void;
   track(id: string): void;
   grimoire(): void;
   armory(): void;
+  map(): void;
   onClose(): void;
 }
 
+/** chip di una ricompensa: icona e valore */
+function rewardChips(q: QuestDef) {
+  const r = q.reward;
+  const chips: [string, string, string][] = [['xp', '✦', `${r.xp} XP`], ['coin', '●', `${r.coins} monete`]];
+  if (r.points) chips.push(['pt', '◆', `${r.points} punt${r.points > 1 ? 'i' : 'o'} abilità`]);
+  if (r.potions) chips.push(['pot', '♥', `${r.potions} pozioni`]);
+  if (r.pack) chips.push(['pack', '▣', `Busta ${r.pack}`]);
+  return h('div', { class: 'jq-rewards' }, chips.map(([k, i, t]) => h('span', { class: `rw ${k}` }, h('i', null, i), t)));
+}
+
+/**
+ * Diario: a sinistra le missioni divise fra storia e secondarie, con lo stato e una barra;
+ * a destra la missione scelta, spiegata per intero, con obiettivo, ricompensa e "Segui".
+ */
 export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHooks) {
   let closed = false;
   const close = () => {
@@ -226,82 +239,218 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
     box.remove();
     hooks.onClose();
   };
-  const cv = h('canvas', { class: 'journal-map', width: 288, height: 224, 'aria-label': 'Mappa delle Terre di Pietranera' });
-  hooks.drawMap(cv);
   const list = active(p);
-  const done = QUESTS.filter((q) => p.quests[q.id]?.s === 'fatta').length;
+  // prima quelle da consegnare, poi la storia, poi le altre
+  const order = (q: QuestDef) => (p.quests[q.id].s === 'pronta' ? 0 : 1) * 10 + (q.main ? 0 : 1);
+  list.sort((a, b) => order(a) - order(b));
+  let sel = list.find((q) => q.id === p.track)?.id ?? list[0]?.id ?? null;
+  const done = QUESTS.filter((q) => p.quests[q.id]?.s === 'fatta');
   const next = p.fame >= FAME_CAP ? 0 : xpToNext(p.fame);
+
+  const listEl = h('div', { class: 'jq-list' });
+  const detail = h('div', { class: 'jq-detail' });
+
+  const row = (q: QuestDef) => {
+    const st = p.quests[q.id];
+    const g = goal(q);
+    const ready = st.s === 'pronta';
+    return h(
+      'button',
+      {
+        class: `jq-row${q.id === sel ? ' sel' : ''}${ready ? ' ready' : ''}${q.main ? ' main' : ''}`,
+        type: 'button',
+        onclick: () => {
+          sel = q.id;
+          play('tap');
+          render();
+        },
+      },
+      h('span', { class: 'jq-ico', 'aria-hidden': 'true' }, ready ? '?' : q.main ? '★' : '!'),
+      h(
+        'span',
+        { class: 'jq-txt' },
+        h('b', null, q.title, p.track === q.id ? h('em', { class: 'jq-on' }, 'seguita') : null),
+        h('span', null, ready ? `Torna da ${NPCS[q.giver].name}` : g > 1 ? `${q.objective.label}` : q.objective.label),
+        h('span', { class: 'jq-bar' }, h('i', { style: `width:${ready ? 100 : Math.round((st.n / g) * 100)}%` })),
+      ),
+    );
+  };
+
+  const render = () => {
+    const main = list.filter((q) => q.main);
+    const side = list.filter((q) => !q.main);
+    listEl.replaceChildren(
+      ...(list.length
+        ? [
+            main.length ? h('h3', { class: 'jq-head' }, 'Storia') : null,
+            ...main.map(row),
+            side.length ? h('h3', { class: 'jq-head' }, 'Secondarie') : null,
+            ...side.map(row),
+          ].filter(Boolean) as HTMLElement[]
+        : [h('p', { class: 'journal-empty' }, 'Nessuna missione in corso. Cerca gli abitanti con il “!” sopra la testa.')]),
+      done.length ? h('p', { class: 'jq-done' }, `✓ ${done.length} completat${done.length > 1 ? 'e' : 'a'}: ${done.map((q) => q.title).join(', ')}`) : '',
+    );
+    const q = list.find((x) => x.id === sel);
+    if (!q) {
+      detail.replaceChildren(h('p', { class: 'jq-none' }, 'Scegli una missione dalla lista.'));
+      return;
+    }
+    const st = p.quests[q.id];
+    const g = goal(q);
+    const ready = st.s === 'pronta';
+    const on = p.track === q.id;
+    detail.replaceChildren(
+      h('div', { class: 'jq-kind' }, q.main ? '★ Storia principale' : 'Missione secondaria', h('span', null, `Fama consigliata ${q.level}`)),
+      h('h3', { class: 'jq-title' }, q.title),
+      h('p', { class: 'jq-giver' }, `Data da ${NPCS[q.giver].name}`),
+      h('p', { class: 'jq-desc' }, `«${ready ? q.done : q.offer}»`),
+      h(
+        'div',
+        { class: `jq-goal${ready ? ' ready' : ''}` },
+        h('small', null, ready ? 'Fatto! Ora:' : 'Obiettivo'),
+        h('b', null, ready ? `Torna da ${NPCS[q.giver].name} per la ricompensa` : q.objective.label),
+        g > 1 || ready ? h('span', { class: 'jq-bar big' }, h('i', { style: `width:${ready ? 100 : Math.round((st.n / g) * 100)}%` }), h('em', null, ready ? 'Completato' : `${st.n} / ${g}`)) : null,
+      ),
+      h('small', { class: 'jq-rw-head' }, 'Ricompensa'),
+      rewardChips(q),
+      h(
+        'div',
+        { class: 'jq-actions' },
+        h(
+          'button',
+          {
+            class: `btn${on ? '' : ' primary'}`,
+            type: 'button',
+            disabled: on,
+            onclick: () => {
+              hooks.track(q.id);
+              play('tap');
+              close();
+            },
+          },
+          on ? '✓ La stai seguendo' : 'Segui questa missione',
+        ),
+        h('button', { class: 'btn', type: 'button', onclick: () => (close(), hooks.map()) }, 'Mostra sulla mappa'),
+      ),
+    );
+    detail.classList.remove('swap-in');
+    void detail.offsetWidth;
+    detail.classList.add('swap-in');
+  };
+
   const box = h(
     'div',
     { class: 'modal-back' },
     h(
       'div',
-      { class: 'modal journal', role: 'dialog', 'aria-label': 'Diario' },
+      { class: 'modal journal', role: 'dialog', 'aria-label': 'Diario delle missioni' },
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
       h(
-        'div',
-        { class: 'journal-cols' },
+        'header',
+        { class: 'jq-top' },
+        h('h2', null, 'Diario'),
         h(
           'div',
-          { class: 'journal-left' },
-          h('h2', null, 'Diario'),
-          h(
-            'p',
-            { class: 'journal-fame' },
-            h('b', null, `Fama ${p.fame}`),
-            next ? ` · ${p.xp}/${next} XP` : ' · massima',
-            ` · ${done}/${QUESTS.length} missioni`,
-          ),
-          h(
-            'div',
-            { class: 'journal-btns' },
-            h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points} punti)`),
-            h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),
-          ),
-          list.length
-            ? h(
-                'ul',
-                { class: 'journal-list' },
-                list.map((q) => {
-                  const st = p.quests[q.id];
-                  const on = p.track === q.id;
-                  return h(
-                    'li',
-                    null,
-                    h(
-                      'button',
-                      {
-                        class: `jq${on ? ' on' : ''}${st.s === 'pronta' ? ' ready' : ''}`,
-                        type: 'button',
-                        'aria-pressed': on ? 'true' : 'false',
-                        onclick: () => {
-                          hooks.track(q.id);
-                          close();
-                        },
-                      },
-                      h('b', null, q.main ? `★ ${q.title}` : q.title),
-                      h('span', null, progressLabel(q, st)),
-                      h('small', null, `da ${NPCS[q.giver].name} · consigliata fama ${q.level}`),
-                    ),
-                  );
-                }),
-              )
-            : h('p', { class: 'journal-empty' }, 'Nessuna missione in corso. Cerca gli NPC con il punto esclamativo “!” sopra la testa.'),
+          { class: 'jq-fame' },
+          h('b', null, `Fama ${p.fame}`),
+          h('span', { class: 'jq-bar xp' }, h('i', { style: `width:${next ? Math.round((p.xp / next) * 100) : 100}%` }), h('em', null, next ? `${p.xp} / ${next} XP` : 'massima')),
         ),
-        h('div', { class: 'journal-right' }, cv, h('p', { class: 'journal-legend' }, h('i', { class: 'lg hero' }), 'tu ', h('i', { class: 'lg goal' }), 'obiettivo ', h('i', { class: 'lg npc' }), 'missione ', h('i', { class: 'lg boss' }), 'boss ', h('i', { class: 'lg chest' }), 'forziere ', h('i', { class: 'lg altar' }), 'altare ', h('i', { class: 'lg trader' }), 'mercante')),
+        h(
+          'div',
+          { class: 'journal-btns' },
+          h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.map()) }, 'Mappa'),
+          h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points})`),
+          h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),
+        ),
       ),
+      h('div', { class: 'jq-cols' }, listEl, detail),
     ),
   );
   const onKey = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
-    if (k === 'escape' || k === 'tab' || k === 'm') {
+    if (k === 'escape' || k === 'tab') {
       e.preventDefault();
       e.stopPropagation();
       close();
     }
   };
   window.addEventListener('keydown', onKey, true);
+  render();
   parent.append(box);
+}
+
+// ───────────────────────── Mappa intera ─────────────────────────
+
+export type MapMode = 'mondo' | 'villaggio';
+
+export interface MapHooks {
+  /** disegna la mappa nel canvas, intera o solo il villaggio */
+  draw(cv: HTMLCanvasElement, mode: MapMode): void;
+  onClose(): void;
+}
+
+/** Mappa a tutto schermo: Mondo o Villaggio, con la legenda dei segni. Si ridisegna da sola. */
+export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
+  let mode: MapMode = 'mondo';
+  let closed = false;
+  let raf = 0;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    cancelAnimationFrame(raf);
+    window.removeEventListener('keydown', onKey, true);
+    box.remove();
+    hooks.onClose();
+  };
+  const cv = h('canvas', { class: 'world-map', width: 864, height: 672, 'aria-label': 'Mappa delle Terre di Pietranera' });
+  const tabs = (['mondo', 'villaggio'] as MapMode[]).map((m) =>
+    h('button', { class: 'btn tiny', type: 'button', role: 'tab', onclick: () => ((mode = m), play('tap'), sync()) }, m === 'mondo' ? 'Mondo' : 'Villaggio'),
+  );
+  const sync = () => {
+    tabs.forEach((t, i) => {
+      const on = (i === 0) === (mode === 'mondo');
+      t.classList.toggle('primary', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    cv.classList.remove('swap-in');
+    void cv.offsetWidth;
+    cv.classList.add('swap-in');
+  };
+  const loop = () => {
+    hooks.draw(cv, mode);
+    raf = requestAnimationFrame(loop);
+  };
+  const lg = (c: string, t: string) => h('span', null, h('i', { class: `lg ${c}` }), t);
+  const box = h(
+    'div',
+    { class: 'modal-back' },
+    h(
+      'div',
+      { class: 'modal map-modal', role: 'dialog', 'aria-label': 'Mappa' },
+      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
+      h('div', { class: 'map-tabs', role: 'tablist' }, h('h2', null, 'Mappa'), ...tabs),
+      h('div', { class: 'map-frame' }, cv),
+      h('p', { class: 'map-legend' }, lg('hero', 'tu'), lg('goal', 'obiettivo'), lg('shop', 'bottega'), lg('trader', 'mercante'), lg('npc', 'missione'), lg('boss', 'boss'), lg('chest', 'forziere'), lg('altar', 'altare'), lg('place', 'luogo')),
+    ),
+  );
+  const onKey = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase();
+    if (k === 'escape' || k === 'm') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+    if (k === 'tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      mode = mode === 'mondo' ? 'villaggio' : 'mondo';
+      sync();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  sync();
+  parent.append(box);
+  loop();
 }
 
 // ───────────────────────── botteghe e casa ─────────────────────────

@@ -8,6 +8,7 @@ import { coinIcon, fmt, h } from './dom';
 export interface HudHandlers {
   pause(): void;
   journal(): void;
+  map(): void;
 }
 
 /** Informazioni del mondo aperto che l'HUD mostra oltre allo stato del combattimento. */
@@ -133,7 +134,7 @@ export class Hud {
     this.questArrow = h('span', { class: 'q-arrow', 'aria-hidden': 'true' }, '➤');
     this.questEl = h('button', { class: 'hud-quest', type: 'button', hidden: true, onclick: () => handlers.journal() }, this.questArrow, h('span', { class: 'q-words' }, this.questTitle, this.questLabel));
     this.journalBtn = h('button', { class: 'icon-btn journal', type: 'button', 'aria-label': 'Diario e mappa', onclick: () => handlers.journal() }, '📜');
-    this.minimap = h('canvas', { class: 'minimap', width: 168, height: 120, 'aria-label': 'Mappa', onclick: () => handlers.journal() });
+    this.minimap = h('canvas', { class: 'minimap', width: 168, height: 120, 'aria-label': 'Apri la mappa', onclick: () => handlers.map() });
     this.potionCount = h('b', { class: 'potion-count' });
     this.potionBtn = h('button', { class: 'potion-btn', type: 'button', 'aria-label': 'Bevi una pozione' }, h('span', { class: 'flask' }), this.potionCount);
     this.useName = h('small');
@@ -271,10 +272,11 @@ export class Hud {
       if (k === 'u' || k === 'r') this.world.input.ult = true;
       if (k === 'f' || k === 'enter') this.world.input.use = true;
       if (k === 'h') this.world.input.potion = true;
-      if (k === 'tab' || k === 'm') {
+      if (k === 'tab') {
         e.preventDefault();
         handlers.journal();
       }
+      if (k === 'm') handlers.map();
       if (k === '1' || k === '2' || k === '3') this.world.input.swap = Number(k) - 1;
       if (k === 'escape' || k === 'p') handlers.pause();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
@@ -514,5 +516,96 @@ export class Hud {
       this.bossPct = bk;
       this.bossWrap.classList.toggle('enraged', boss.hp < boss.maxHp * 0.5);
     } else this.bossWrap.hidden = true;
+    this.declutter(dt);
+  }
+
+  private fixedT = 1;
+  private fixed: DOMRect[] = [];
+
+  /**
+   * Nessuna scritta dell'HUD ne copre un'altra. I pannelli fissi (targa, missione, mappa,
+   * boss, squadra, abilità, pulsante "usa") hanno la precedenza; le scritte di passaggio
+   * (suggerimento, nome del luogo, avvisi) salgono finché trovano posto; i nomi sopra
+   * NPC e botteghe si nascondono se finirebbero sotto un pannello o sopra un altro nome.
+   */
+  private declutter(dt: number) {
+    if (this.el.hidden) return;
+    const vis = (e: Element | null): e is HTMLElement => !!e && !(e as HTMLElement).hidden && (e as HTMLElement).offsetParent !== null;
+    this.fixedT += dt;
+    if (this.fixedT > 0.25) {
+      this.fixedT = 0;
+      const els = [this.plate, this.questEl, this.blessEl, this.bossWrap, this.useBtn, this.el.querySelector('.hud-right'), this.el.querySelector('.hud-team'), this.el.querySelector('.hud-abilities')];
+      this.fixed = els.filter(vis).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+      const placed = [...this.fixed];
+      const W = window.innerWidth;
+      const free = (r: DOMRect, dy: number) => r.top + dy > 2 && !placed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
+      // le scritte di passaggio, dalla più importante: si spostano in su (o in giù) finché non c'è posto
+      const movable = [this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
+      for (const m of movable) {
+        m.style.translate = '';
+        const r = m.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || r.left > W) continue;
+        let dy = 0;
+        if (!free(r, 0)) {
+          dy = NaN;
+          for (let s = 8; s < 260; s += 8) {
+            if (free(r, -s)) {
+              dy = -s;
+              break;
+            }
+            if (r.bottom + s < window.innerHeight - 2 && free(r, s)) {
+              dy = s;
+              break;
+            }
+          }
+        }
+        if (Number.isNaN(dy)) {
+          m.style.visibility = 'hidden';
+          continue;
+        }
+        m.style.visibility = '';
+        if (dy) m.style.translate = `0 ${dy}px`;
+        placed.push(new DOMRect(r.left, r.top + dy, r.width, r.height));
+      }
+      this.fixed = placed;
+    }
+    // nomi sopra NPC e botteghe: i più vicini al centro dello schermo vincono
+    const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label')).filter((e) => !e.hidden);
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight / 2;
+    const rects = labels.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { e, r, d: Math.hypot((r.left + r.right) / 2 - cx, (r.top + r.bottom) / 2 - cy) };
+    });
+    rects.sort((a, b) => a.d - b.d);
+    const taken: DOMRect[] = [...this.fixed];
+    const hits = (r: DOMRect, dy: number, m: number) => taken.some((o) => r.left < o.right + m && r.right > o.left - m && r.top + dy < o.bottom + m && r.bottom + dy > o.top - m);
+    for (const { e, r } of rects) {
+      const hit = hits(r, 0, 4);
+      e.classList.toggle('covered', hit);
+      if (!hit) taken.push(r);
+    }
+    // numeri del danno e scritte nel mondo: i più nuovi salgono sopra gli altri, mai sotto un pannello
+    const floaters = Array.from(document.querySelectorAll<HTMLElement>('.floater')).reverse();
+    for (const f of floaters) {
+      f.style.translate = '';
+      const r = f.getBoundingClientRect();
+      if (r.width === 0) continue;
+      let dy = NaN;
+      for (let i = 0; i < 4; i++) {
+        const d = -i * (r.height * 0.8);
+        if (!hits(r, d, 0)) {
+          dy = d;
+          break;
+        }
+      }
+      if (Number.isNaN(dy)) {
+        f.style.visibility = 'hidden';
+        continue;
+      }
+      f.style.visibility = '';
+      if (dy) f.style.translate = `0 ${dy.toFixed(0)}px`;
+      taken.push(new DOMRect(r.left, r.top + dy, r.width, r.height));
+    }
   }
 }

@@ -1,5 +1,6 @@
 // La vista 3D: dungeon, personaggi, proiettili, zone, raccoglibili ed effetti. Legge lo stato del World e lo disegna.
 import * as THREE from 'three';
+import { animateBeam, buildBeam } from './beams';
 import { SHOPS } from '../game/shops';
 import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
@@ -1033,6 +1034,9 @@ export class GameView {
           break;
         case 'detonazione':
           this.skillFx.detonate(e.kind, e.x, e.z, e.r, e.color, e.team === 'eroi', e.style);
+          break;
+        case 'immune':
+          this.skillFx.immune(e.id, e.x, e.z, e.color);
           break;
         case 'impatto-scudo':
           this.skillFx.shieldImpact(e.x, e.z, e.fx, e.fz, e.color);
@@ -2184,11 +2188,18 @@ export class GameView {
         const lid = o.userData.lid as THREE.Object3D;
         lid.rotation.x += ((p.open ? -1.9 : 0) - lid.rotation.x) * 0.2;
         // forziere con un'arma dentro: un fascio dorato lo segnala da lontano
-        const beam = o.userData.beam as THREE.Mesh | undefined;
+        const beam = o.userData.beam as THREE.Object3D | undefined;
         if (beam) {
           beam.visible = !p.open && !!p.loot;
-          (beam.material as THREE.MeshBasicMaterial).opacity = 0.18 + Math.sin(this.time * 3 + p.id) * 0.06;
-          if (beam.visible && Math.random() < 0.15) this.particles.push({ x: p.x + (Math.random() - 0.5) * 0.6, y: 0.5, z: p.z + (Math.random() - 0.5) * 0.6, vx: 0, vy: 1 + Math.random(), vz: 0, life: 0, max: 0.9, size: 0.05, color: new THREE.Color('#ffe28a'), g: -0.4 });
+          if (beam.visible) {
+            animateBeam(beam, this.time, this.camera);
+            // scintille d'oro che salgono a spirale e qualche moneta di luce
+            if (Math.random() < 0.4) {
+              const a = Math.random() * Math.PI * 2;
+              const r = 0.2 + Math.random() * 0.4;
+              this.particles.push({ x: p.x + Math.cos(a) * r, y: 0.3, z: p.z + Math.sin(a) * r, vx: -Math.sin(a) * 0.6, vy: 1.4 + Math.random() * 1.2, vz: Math.cos(a) * 0.6, life: 0, max: 1.1, size: 0.04 + Math.random() * 0.04, color: new THREE.Color(Math.random() < 0.3 ? '#ffffff' : '#ffe28a'), g: -0.3 });
+            }
+          }
         }
         continue;
       }
@@ -2197,14 +2208,16 @@ export class GameView {
         const w = o.userData.weapon as THREE.Object3D;
         w.position.y = 1.35 + Math.sin(this.time * 2 + p.id) * 0.1;
         w.rotation.y = this.time * 1.2;
-        const beam = o.userData.beam as THREE.Mesh;
-        (beam.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(this.time * 2.5) * 0.07;
-        if (Math.random() < 0.25) {
+        animateBeam(o.userData.beam as THREE.Object3D, this.time, this.camera);
+        // braci di luce che girano attorno all'altare e salgono verso l'arma
+        if (Math.random() < 0.5) {
           const a = Math.random() * Math.PI * 2;
-          this.particles.push({ x: p.x + Math.cos(a) * 0.5, y: 0.6, z: p.z + Math.sin(a) * 0.5, vx: -Math.cos(a) * 0.3, vy: 1.2, vz: -Math.sin(a) * 0.3, life: 0, max: 1, size: 0.06, color: new THREE.Color(o.userData.glow as string), g: -0.3 });
+          const r = 0.6 + Math.random() * 0.3;
+          this.particles.push({ x: p.x + Math.cos(a) * r, y: 0.25, z: p.z + Math.sin(a) * r, vx: -Math.cos(a) * 0.35 - Math.sin(a) * 0.5, vy: 1.3 + Math.random() * 0.8, vz: -Math.sin(a) * 0.35 + Math.cos(a) * 0.5, life: 0, max: 1.1, size: 0.05 + Math.random() * 0.04, color: new THREE.Color(Math.random() < 0.3 ? '#ffffff' : (o.userData.glow as string)), g: -0.2 });
         }
         continue;
       }
+      if (o.userData.beam) animateBeam(o.userData.beam as THREE.Object3D, this.time, this.camera);
       const hop = p.t < 0.35 ? Math.sin((Math.max(0, p.t) / 0.35) * Math.PI) * 0.6 : 0;
       o.position.set(p.x, 0.3 + hop + Math.sin(this.time * 4 + p.id) * 0.06, p.z);
       o.rotation.y = this.time * 3 + p.id;
@@ -2268,8 +2281,7 @@ export class GameView {
       obj.scale.setScalar(1.5);
       holder.add(obj);
       holder.traverse((m) => ((m as THREE.Mesh).isMesh ? (m.castShadow = true) : null));
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 6, 8, 1, true), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-      beam.position.y = 3;
+      const beam = buildBeam({ color: glow, h: 7, r: 0.5, tier: 2 });
       g.add(step, col, top, rune, holder, beam);
       g.userData.weapon = holder;
       g.userData.beam = beam;
@@ -2287,9 +2299,10 @@ export class GameView {
           : new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, flatShading: true }));
       if (p.item === 'osso-antico') core.rotation.z = Math.PI / 2;
       const halo = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false }));
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
-      beam.position.y = 1.1;
+      const beam = buildBeam({ color: col, h: 2.6, r: 0.24, tier: 0 });
+      beam.position.y = -0.3;
       g.add(core, halo, beam);
+      g.userData.beam = beam;
       return g;
     }
     const g = new THREE.Group();
@@ -2310,8 +2323,7 @@ export class GameView {
     g.add(base, band, lid);
     g.userData.lid = lid;
     if (p.loot) {
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 3.2, 8, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-      beam.position.y = 1.7;
+      const beam = buildBeam({ color: '#ffd23f', h: 5, r: 0.42, tier: 1 });
       g.add(beam);
       g.userData.beam = beam;
     }

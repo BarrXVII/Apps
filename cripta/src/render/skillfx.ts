@@ -44,6 +44,10 @@ interface Charging {
   rune: THREE.Group | null;
   anvil: THREE.Group | null;
   spawnT: number;
+  /** bolla di esagoni: mentre carica l'eroe è intoccabile */
+  bubble: THREE.Mesh;
+  /** lampo della bolla quando un colpo ci rimbalza sopra */
+  flashT: number;
 }
 
 interface Chunk {
@@ -67,6 +71,7 @@ interface Fade {
 }
 
 const col = (c: string) => new THREE.Color(c);
+const WHITE = new THREE.Color('#ffffff');
 const add = (color: THREE.ColorRepresentation, opacity = 1) => {
   const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   // gli effetti a terra non devono tremare con l'aggancio dei vertici anni '90
@@ -219,7 +224,16 @@ export class SkillFx {
       anvil.scale.setScalar(0.01);
       this.host.scene.add(anvil);
     }
-    this.charging.set(id, { id, skill, pose, color: col(color), ring, rune, anvil, spawnT: 0 });
+    const bm = add(color, 0);
+    bm.map = hexTexture().clone();
+    bm.map.needsUpdate = true;
+    bm.map.repeat.set(3, 2);
+    bm.side = THREE.DoubleSide;
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), bm);
+    bubble.renderOrder = 3;
+    bubble.scale.setScalar(0.01);
+    this.host.scene.add(bubble);
+    this.charging.set(id, { id, skill, pose, color: col(color), ring, rune, anvil, spawnT: 0, bubble, flashT: 0 });
   }
 
   /** Ogni fotogramma mentre l'eroe carica: k va da 0 a 1. */
@@ -262,6 +276,35 @@ export class SkillFx {
       m.emissiveIntensity = k * k * (0.08 + pulse * 0.18);
     }
     if (c.anvil) this.placeAnvil(c.anvil, rig, x, z, fx, fz, face, k, dt);
+    // la bolla si gonfia con un rimbalzo, gira piano e respira; un colpo la fa lampeggiare
+    const s = rig.root.scale.x;
+    const grow = backOut(clamp01(k * 4), 2);
+    const breathe = 1 + Math.sin(time * 6) * 0.03;
+    c.flashT = Math.max(0, c.flashT - dt);
+    const hit = c.flashT / 0.3;
+    c.bubble.position.set(x, 0.75 * s + rig.body.position.y * s, z);
+    c.bubble.scale.set(1.05 * s * grow * breathe * (1 + hit * 0.12), 1.2 * s * grow * breathe * (1 + hit * 0.12), 1.05 * s * grow * breathe * (1 + hit * 0.12));
+    c.bubble.rotation.y = time * 0.8;
+    const bm = c.bubble.material as THREE.MeshBasicMaterial;
+    bm.opacity = 0.16 + 0.08 * pulse + hit * 0.6;
+    bm.color.copy(c.color).lerp(WHITE, 0.35 + hit * 0.6);
+    if (bm.map) bm.map.offset.y = time * 0.15;
+  }
+
+  /** Un colpo rimbalza sulla bolla di chi carica: lampo, anello e scintille deviate. */
+  immune(id: number, x: number, z: number, color: string) {
+    const c = this.charging.get(id);
+    if (c) c.flashT = 0.3;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 36), add(color, 0.9));
+    ring.position.set(x, 0.75, z);
+    ring.rotation.x = -Math.PI / 2;
+    this.host.scene.add(ring);
+    this.fades.push({ obj: ring, t: 0, max: 0.3, fn: (o, k) => {
+      o.scale.setScalar(0.9 + easeOutCubic(k) * 0.9);
+      setOp(o, 0.9 * (1 - k));
+    } });
+    this.spray(x, 0.9, z, col('#fff1a8'), 10, 4, 6);
+    this.spray(x, 0.9, z, col(color), 8, 3, 4);
   }
 
   /**
@@ -306,6 +349,14 @@ export class SkillFx {
     this.charging.delete(id);
     this.host.scene.remove(c.ring);
     dispose(c.ring);
+    // la bolla scoppia: si gonfia in un attimo e svanisce in schegge
+    const b = c.bubble;
+    const bx = b.position.x, by = b.position.y, bz = b.position.z;
+    this.fades.push({ obj: b, t: 0, max: 0.22, fn: (o, k) => {
+      o.scale.multiplyScalar(1.07);
+      setOp(o, 0.5 * (1 - k));
+    } });
+    if (b.scale.x > 0.3) this.shards(bx, by, bz, 0, 1, '#' + c.color.getHexString(), 6);
     if (c.rune) {
       // il cerchio runico si allarga e svanisce
       this.fades.push({ obj: c.rune, t: 0, max: 0.35, fn: (o, k) => {

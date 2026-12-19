@@ -9,7 +9,7 @@ import { HEROES, heroById } from './game/heroes';
 import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type OverworldData, type RegionId } from './game/overworld';
 import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
 import { minimapImage } from './render/overworld';
-import { dialogueBox, grimoireDialog, homeDialog, journalDialog, shopDialog } from './ui/rpg';
+import { dialogueBox, grimoireDialog, homeDialog, journalDialog, mapDialog, shopDialog, type MapMode } from './ui/rpg';
 import { MERCHANTS, SHOPS, buy, stock, type ShopId } from './game/shops';
 import { armoryDialog, weaponFoundDialog } from './ui/armory';
 import { ARMA_BY_ID, bossWeapon, chestPool, type ArmaDef } from './game/weapons';
@@ -45,7 +45,7 @@ const MAP: OverworldData = overworld();
 let screen: 'hub' | 'buste' | 'collezione' | 'squadra' | 'gioco' = 'hub';
 const menuRoot = h('div', { class: 'menus' });
 ui.append(menuRoot);
-const hud = new Hud(ui, { pause: () => pauseMenu(), journal: () => openJournal() });
+const hud = new Hud(ui, { pause: () => pauseMenu(), journal: () => openJournal(), map: () => openMap() });
 hud.detach();
 
 const app: MenuApp = {
@@ -559,31 +559,215 @@ function drawMinimap() {
   drawMarkers(g, sx, sy, k, false);
 }
 
-function drawFullMap(cv: HTMLCanvasElement) {
+/**
+ * Mappa intera, a tutta finestra. "mondo": regioni, villaggio, luoghi, boss, mercanti, forzieri.
+ * "villaggio": le botteghe con il nome, la casa e gli abitanti. Le scritte non si sovrappongono:
+ * ognuna prova sotto, sopra, a destra e a sinistra del suo segno e salta se non c'è posto.
+ */
+function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode) {
+  if (!world) return;
   const g = cv.getContext('2d')!;
   g.imageSmoothingEnabled = false;
-  g.drawImage(minimapBase, 0, 0, cv.width, cv.height);
-  const k = cv.width / MAP.w;
-  // nomi delle regioni
-  g.font = 'bold 9px "Pixelify Sans", sans-serif';
-  g.textAlign = 'center';
-  const seen = new Set<string>();
-  for (const c of MAP.camps) {
-    if (seen.has(c.region) || c.boss) continue;
-    seen.add(c.region);
-    const cs = MAP.camps.filter((x) => x.region === c.region && !x.boss);
-    const cx = cs.reduce((a, x) => a + x.x, 0) / cs.length;
-    let cy = cs.reduce((a, x) => a + x.y, 0) / cs.length;
-    // il nome della regione non deve finire sopra quello del villaggio
-    if (Math.abs(cx - VILLAGE.x) < 30 && Math.abs(cy - (VILLAGE.y - 9)) < 8) cy = VILLAGE.y - 22;
-    g.fillStyle = 'rgba(0,0,0,0.6)';
-    g.fillText(REGIONS[c.region].name, cx * k + 1, cy * k + 1);
-    g.fillStyle = '#f2e6c8';
-    g.fillText(REGIONS[c.region].name, cx * k, cy * k);
+  const W = cv.width;
+  const H = cv.height;
+  let sx = 0;
+  let sy = 0;
+  let k = W / MAP.w;
+  if (mode === 'villaggio') {
+    k = 16;
+    sx = VILLAGE.x + 0.5 - W / k / 2;
+    sy = VILLAGE.y + 0.5 - H / k / 2;
   }
-  g.fillStyle = '#f2e6c8';
-  g.fillText('Pietranera', (VILLAGE.x + 0.5) * k, (VILLAGE.y - 9) * k);
-  drawMarkers(g, 0, 0, k, true);
+  g.fillStyle = '#0a0709';
+  g.fillRect(0, 0, W, H);
+  g.drawImage(minimapBase, sx, sy, W / k, H / k, 0, 0, W, H);
+  // vignettatura ai bordi, come una pergamena vecchia
+  const vg = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.7);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(10,6,4,0.55)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+  const P = (x: number, z: number) => [(x - sx) * k, (z - sy) * k] as const;
+  const t = performance.now() / 1000;
+  // sullo schermo piccolo la mappa si rimpicciolisce: scritte e segni crescono per restare leggibili
+  const fs = Math.min(2, Math.max(1, (W / (cv.clientWidth || W)) * 0.7));
+  const taken: [number, number, number, number][] = [];
+  const free = (r: [number, number, number, number]) => r[0] > 2 && r[1] > 2 && r[0] + r[2] < W - 2 && r[1] + r[3] < H - 2 && !taken.some((o) => r[0] < o[0] + o[2] && r[0] + r[2] > o[0] && r[1] < o[1] + o[3] && r[1] + r[3] > o[1]);
+  const label = (text: string, x: number, y: number, size0: number, color: string, off = 10, center = false) => {
+    const size = Math.round(size0 * fs);
+    off *= fs;
+    g.font = `700 ${size}px "Pixelify Sans", sans-serif`;
+    const w = g.measureText(text).width + 6;
+    const hh = size + 4;
+    const tries: [number, number][] = center ? [[x - w / 2, y - hh / 2]] : [[x - w / 2, y + off], [x - w / 2, y - off - hh], [x + off, y - hh / 2], [x - off - w, y - hh / 2]];
+    for (const [rx, ry] of tries) {
+      const r: [number, number, number, number] = [rx, ry, w, hh];
+      if (!free(r)) continue;
+      taken.push(r);
+      g.textAlign = 'left';
+      g.textBaseline = 'top';
+      g.lineJoin = 'round';
+      g.lineWidth = Math.max(3, size / 4);
+      g.strokeStyle = 'rgba(8,5,4,0.92)';
+      g.strokeText(text, rx + 3, ry + 2);
+      g.fillStyle = color;
+      g.fillText(text, rx + 3, ry + 2);
+      return true;
+    }
+    return false;
+  };
+  const reserve = (x: number, y: number, r: number) => taken.push([x - r, y - r, r * 2, r * 2]);
+  /** spillo: cerchio con il bordo scuro e un segno dentro */
+  const pin = (x: number, y: number, r0: number, color: string, glyph = '') => {
+    const r = r0 * fs;
+    g.beginPath();
+    g.arc(x, y + 1.5, r + 2, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    g.fill();
+    g.beginPath();
+    g.arc(x, y, r + 1.5, 0, Math.PI * 2);
+    g.fillStyle = '#1a1210';
+    g.fill();
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = color;
+    g.fill();
+    if (glyph) {
+      g.font = `700 ${Math.round(r * 1.5)}px "Pixelify Sans", sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#1a1210';
+      g.fillText(glyph, x, y + 1);
+    }
+    reserve(x, y, r + 2);
+  };
+  const village = mode === 'villaggio';
+  // prima i segni (che riservano il loro posto), poi le scritte, dalla più importante
+  const labels: [string, number, number, number, string, number, boolean?][] = [];
+  // eroe: freccia bianca che pulsa, nella direzione in cui guarda
+  const hh = world.hero;
+  const [hx, hy] = P(hh.x, hh.z);
+  const pulse = 1 + Math.sin(t * 5) * 0.15;
+  g.beginPath();
+  g.arc(hx, hy, 13 * pulse, 0, Math.PI * 2);
+  g.strokeStyle = 'rgba(255,255,255,0.5)';
+  g.lineWidth = 2;
+  g.stroke();
+  g.save();
+  g.translate(hx, hy);
+  g.rotate(-hh.face + Math.PI);
+  g.beginPath();
+  g.moveTo(0, -10);
+  g.lineTo(7, 8);
+  g.lineTo(0, 4);
+  g.lineTo(-7, 8);
+  g.closePath();
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = '#1a1210';
+  g.lineWidth = 3;
+  g.stroke();
+  g.fill();
+  g.restore();
+  reserve(hx, hy, 12);
+  labels.push(['Tu', hx, hy, 15, '#ffffff', 14]);
+  if (target) {
+    const [tx, ty] = P(target.x, target.z);
+    const r = 8 + Math.sin(t * 6) * 2;
+    g.beginPath();
+    g.arc(tx, ty, r + 6, 0, Math.PI * 2);
+    g.strokeStyle = '#ffd23f';
+    g.lineWidth = 3;
+    g.stroke();
+    pin(tx, ty, 7, '#ffd23f', '!');
+    const q = tracked(profile);
+    if (q) labels.push([q.title, tx, ty, 14, '#ffd23f', 14]);
+  }
+  if (village) {
+    for (const ho of MAP.houses) {
+      if (!ho.shop) continue;
+      const [x, y] = P(ho.x + ho.w / 2, ho.y + ho.h / 2);
+      const casa = ho.shop === 'casa';
+      const def = casa ? null : SHOPS[ho.shop as ShopId];
+      pin(x, y, 10, casa ? '#ffffff' : def!.color, casa ? '⌂' : '$');
+      labels.push([casa ? 'Casa tua' : def!.name, x, y, 15, casa ? '#ffffff' : def!.color, 14]);
+    }
+  } else {
+    // regioni: il nome al centro dei loro accampamenti
+    const seen = new Set<string>();
+    for (const c of MAP.camps) {
+      if (seen.has(c.region) || c.boss) continue;
+      seen.add(c.region);
+      const cs = MAP.camps.filter((x) => x.region === c.region && !x.boss);
+      const [x, y] = P(cs.reduce((a, x) => a + x.x, 0) / cs.length, cs.reduce((a, x) => a + x.y, 0) / cs.length);
+      labels.push([REGIONS[c.region].name.toUpperCase(), x, y, 22, '#f2e6c8', 0, true]);
+    }
+    const [vx, vy] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
+    pin(vx, vy - 26, 9, '#ffd166', '♜');
+    labels.unshift(['Pietranera', vx, vy - 26, 20, '#ffd166', 13]);
+    for (const l of MAP.landmarks) {
+      const [x, y] = P(l.x + 0.5, l.y + 0.5);
+      pin(x, y, 5, '#c8c0b0');
+      labels.push([l.name, x, y, 13, '#e0d6c0', 8]);
+    }
+    for (const [id, l] of Object.entries(LAIRS)) {
+      if (profile.bosses.includes(id)) continue;
+      const [x, y] = P(l.x + 0.5, l.y + 0.5);
+      pin(x, y, 8, '#ff3030', '☠');
+      labels.push([ENEMY_BY_ID[id]?.name ?? 'Boss', x, y, 13, '#ff8a80', 11]);
+    }
+    for (const m of MERCHANTS) {
+      const n = MAP.npcs.find((x) => x.id === m.shop);
+      if (!n) continue;
+      const [x, y] = P(n.x + 0.5, n.y + 0.5);
+      pin(x, y, 7, '#5ce1e6', '$');
+      labels.push([SHOPS[m.shop].name, x, y, 13, '#9ff3f5', 10]);
+    }
+    MAP.chests.forEach((c, i) => {
+      if (profile.chests.includes(i)) return;
+      const [x, y] = P(c.x + 0.5, c.y + 0.5);
+      g.fillStyle = '#1a1210';
+      g.fillRect(x - 5, y - 4, 10, 8);
+      g.fillStyle = '#ffd23f';
+      g.fillRect(x - 4, y - 3, 8, 6);
+      g.fillStyle = '#8a5a1a';
+      g.fillRect(x - 4, y - 1, 8, 1);
+      reserve(x, y, 5);
+    });
+    for (const a of MAP.altars) {
+      if (profile.armi.includes(a.arma)) continue;
+      const [x, y] = P(a.x + 0.5, a.y + 0.5);
+      pin(x, y, 6, '#c77dff', '✦');
+    }
+  }
+  // abitanti: "!" missione nuova, "?" da consegnare; nel villaggio anche i loro nomi
+  for (const n of MAP.npcs) {
+    if (MERCHANTS.some((m) => m.shop === n.id)) continue;
+    const [x, y] = P(n.x + 0.5, n.y + 0.5);
+    if (x < 0 || y < 0 || x > W || y > H) continue;
+    const m = npcMark(profile, n.id);
+    if (m) {
+      pin(x, y, village ? 8 : 6, m === '?' ? '#7dff9a' : '#ffd23f', m);
+      if (village) labels.push([NPCS[n.id]?.name ?? '', x, y, 13, m === '?' ? '#9dffb4' : '#ffe27a', 11]);
+    } else if (village) {
+      g.fillStyle = '#1a1210';
+      g.fillRect(x - 3, y - 3, 6, 6);
+      g.fillStyle = '#c8c0b0';
+      g.fillRect(x - 2, y - 2, 4, 4);
+    }
+  }
+  for (const [text, x, y, size, color, off, center] of labels) label(text, x, y, size, color, off, center);
+}
+
+function openMap() {
+  if (!world || modal || paused) return;
+  modal = true;
+  freezeInput();
+  mapDialog(ui, {
+    draw: drawWorldMap,
+    onClose: () => {
+      modal = false;
+    },
+  });
 }
 
 function openJournal() {
@@ -591,7 +775,7 @@ function openJournal() {
   modal = true;
   freezeInput();
   journalDialog(ui, profile, {
-    drawMap: drawFullMap,
+    map: () => openMap(),
     track: (id) => {
       profile.track = id;
       saveProfile(profile);
