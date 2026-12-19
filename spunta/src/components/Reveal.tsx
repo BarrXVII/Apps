@@ -1,20 +1,24 @@
-// Apertura di una capsula: la capsula cade e trema (più è rara, più trema e brilla),
-// poi esplode con lampo, scossa dello schermo e particelle, e la carta si gira.
+// Apertura di una capsula: cade e trema, e il bagliore sale di rarità a ogni tremolio.
+// Le epiche e le leggendarie si alzano, si crepano e si caricano di luce prima di esplodere.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CAPSULE_INFO, type Pull } from '../lib/rewards';
+import { type Pull } from '../lib/rewards';
 import { RARITIES, RARITY_LABEL, SET_BY_ID } from '../lib/catalog';
 import type { Capsule } from '../lib/types';
 import { CollectibleCard, RarityTag } from './Card';
+import { CapsuleBall } from './CapsuleBall';
 import { confetti, play, shake } from '../lib/feel';
 import { getState } from '../lib/store';
 
 export const RARITY_COLOR = { common: '#adb5bd', uncommon: '#3ccf91', rare: '#3b8cff', epic: '#b14cff', legendary: '#ffb800' } as const;
 const RAINBOW = ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc'];
 
-type Stage = 'drop' | 'burst' | 'card';
+type Stage = 'drop' | 'charge' | 'burst' | 'card';
+
+const HINTS = ['', 'Si muove…', 'Sta brillando!', 'Che luce…!', 'È potentissima!', 'Non ci credo…!', '✦ ✦ ✦'];
 
 export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; capsule: Capsule; left: number; onClose: () => void; onAgain: () => void }) {
-  const lvl = RARITIES.indexOf(pull.item.rarity) + (pull.shiny ? 1 : 0); // 0..5
+  const rIdx = RARITIES.indexOf(pull.item.rarity);
+  const lvl = rIdx + (pull.shiny ? 1 : 0); // 0..5
   const color = pull.shiny ? '#ff6fb1' : RARITY_COLOR[pull.item.rarity];
   const colors = pull.shiny ? RAINBOW : [color, '#fff', color];
   const anim = getState().core.settings.anim && !matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -22,7 +26,17 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
   const [wob, setWob] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const wobbles = Math.min(5, 1 + lvl);
+  // Più è rara, più tremolii, più lenti e carichi: comune ~1,5 s, leggendaria ~6 s.
+  const wobbles = [1, 2, 3, 4, 5, 6][lvl];
+  const gap = [420, 450, 500, 540, 600, 620][lvl];
+  const chargeMs = lvl >= 3 ? 900 + (lvl - 3) * 500 : 0;
+  // Il bagliore sale di rarità a ogni tremolio fino a quella vera (comune → … → leggendaria).
+  const glowAt = (i: number) => {
+    if (i <= 0) return 'transparent';
+    if (pull.shiny && i >= wobbles) return RAINBOW[i % RAINBOW.length];
+    return RARITY_COLOR[RARITIES[Math.round((rIdx * i) / wobbles)]];
+  };
+  const gc = stage === 'charge' ? color : glowAt(wob);
 
   // Fase 1: caduta e tremolii (uno per livello di rarità), con il bagliore che cresce.
   useEffect(() => {
@@ -31,33 +45,54 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
     for (let i = 1; i <= wobbles; i++) {
       timers.current.push(setTimeout(() => {
         setWob(i);
-        play(i === wobbles && lvl >= 3 ? 'rumble' : 'tick');
-        if (lvl >= 3) shake(document.querySelector('.game-screen'), 1);
-      }, 450 + i * 420));
+        play(i >= 3 && lvl >= 3 ? 'rumble' : 'tick');
+        if (lvl >= 3 && i >= 2) shake(document.querySelector('.game-screen'), Math.min(3, i - 1));
+        else if (lvl >= 2 && i === wobbles) shake(document.querySelector('.game-screen'), 1);
+      }, 500 + (i - 1) * gap + 300));
     }
-    timers.current.push(setTimeout(() => setStage('burst'), 450 + wobbles * 420 + 380));
+    const end = 500 + wobbles * gap + 400;
+    timers.current.push(setTimeout(() => setStage(chargeMs ? 'charge' : 'burst'), end));
     return () => timers.current.forEach(clearTimeout);
-  }, [stage, wobbles, lvl]);
+  }, [stage, wobbles, gap, lvl, chargeMs]);
 
-  // Fase 2: esplosione.
+  // Fase 2 (solo epiche e leggendarie): la capsula si alza, gira e si carica di luce.
+  useEffect(() => {
+    if (stage !== 'charge') return;
+    const steps = Math.floor(chargeMs / 260);
+    for (let i = 0; i < steps; i++) {
+      timers.current.push(setTimeout(() => {
+        play('rumble');
+        shake(document.querySelector('.game-screen'), i > steps / 2 ? 3 : 2);
+      }, i * 260));
+    }
+    timers.current.push(setTimeout(() => setStage('burst'), chargeMs));
+  }, [stage, chargeMs]);
+
+  // Fase 3: esplosione.
   useEffect(() => {
     if (stage !== 'burst') return;
     play('boom');
+    if (lvl >= 4) setTimeout(() => play('boom'), 160);
     shake(document.querySelector('.game-screen'), lvl <= 1 ? 1 : lvl === 2 ? 2 : 3);
-    if (lvl >= 2) confetti({ count: 60 + lvl * 50, colors });
-    const t = setTimeout(() => setStage('card'), 520);
+    if (lvl >= 4) timers.current.push(setTimeout(() => shake(document.querySelector('.game-screen'), 3), 300));
+    if (lvl >= 1) confetti({ count: 30 + lvl * 60, colors });
+    const t = setTimeout(() => setStage('card'), 520 + lvl * 80);
     return () => clearTimeout(t);
   }, [stage, lvl, colors]);
 
-  // Fase 3: la carta. Suono e coriandoli in base alla rarità.
+  // Fase 4: la carta. Suono e coriandoli in base alla rarità.
   useEffect(() => {
     if (stage !== 'card') return;
     const t = setTimeout(() => {
       if (lvl >= 4) {
         play('legendary');
-        confetti({ count: 240, colors: pull.shiny ? RAINBOW : ['#ffd43b', '#ff922b', '#fff', '#ffe066'] });
-        timers.current.push(setTimeout(() => confetti({ x: innerWidth * 0.15, y: innerHeight * 0.6, count: 90, colors }), 350));
-        timers.current.push(setTimeout(() => confetti({ x: innerWidth * 0.85, y: innerHeight * 0.6, count: 90, colors }), 600));
+        confetti({ count: 260, colors: pull.shiny ? RAINBOW : ['#ffd43b', '#ff922b', '#fff', '#ffe066'] });
+        timers.current.push(setTimeout(() => confetti({ x: innerWidth * 0.15, y: innerHeight * 0.6, count: 100, colors }), 350));
+        timers.current.push(setTimeout(() => confetti({ x: innerWidth * 0.85, y: innerHeight * 0.6, count: 100, colors }), 600));
+        timers.current.push(setTimeout(() => confetti({ x: innerWidth * 0.5, y: innerHeight * 0.2, count: 120, colors }), 1000));
+      } else if (lvl === 3) {
+        play('reveal');
+        timers.current.push(setTimeout(() => confetti({ count: 140, colors }), 200));
       } else if (lvl >= 2) play('reveal');
       else play('success');
       if (!pull.duplicate) setTimeout(() => play('sparkle'), 500);
@@ -71,39 +106,65 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
     setStage('card');
   };
 
-  // Particelle dell'esplosione e stelline intorno alla carta.
-  const burst = useMemo(() => Array.from({ length: 14 + lvl * 10 }, (_, i) => {
-    const a = (i / (14 + lvl * 10)) * Math.PI * 2 + Math.random() * 0.3;
-    const d = 120 + Math.random() * (90 + lvl * 40);
+  // Particelle dell'esplosione, scintille che convergono, stelline e luci che salgono.
+  const burst = useMemo(() => Array.from({ length: 14 + lvl * 12 }, (_, i) => {
+    const a = (i / (14 + lvl * 12)) * Math.PI * 2 + Math.random() * 0.3;
+    const d = 120 + Math.random() * (90 + lvl * 50);
     return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, s: 6 + Math.random() * 8, c: colors[i % colors.length], delay: Math.random() * 0.08 };
   }), [lvl, colors]);
+  const charges = useMemo(() => Array.from({ length: lvl >= 2 ? 8 + lvl * 4 : 0 }, (_, i) => {
+    const a = Math.random() * Math.PI * 2, d = 130 + Math.random() * 80;
+    return { x: Math.cos(a) * d, y: Math.sin(a) * d, delay: (i * 0.09) % 1 };
+  }), [lvl]);
   const stars = useMemo(() => Array.from({ length: lvl >= 2 ? 6 + lvl * 4 : 0 }, () => ({
     x: Math.random() * 100, y: Math.random() * 100, d: 1.2 + Math.random() * 1.8, delay: Math.random() * 2, s: 10 + Math.random() * 14,
   })), [lvl]);
+  const rising = useMemo(() => Array.from({ length: lvl >= 2 ? 6 + lvl * 4 : 0 }, () => ({
+    x: Math.random() * 100, d: 2.5 + Math.random() * 3, delay: Math.random() * 3,
+  })), [lvl]);
 
-  const cap = CAPSULE_INFO[capsule];
   return (
-    <div ref={root} className={`reveal lv${lvl} ${pull.shiny ? 'shiny-rev' : ''}`} style={{ ['--rc' as string]: color }} onClick={stage === 'card' ? undefined : skip}>
+    <div ref={root} className={`reveal lv${lvl} ${pull.shiny ? 'shiny-rev' : ''} ${(stage === 'charge' || (stage === 'drop' && lvl >= 3 && wob >= 3)) ? 'tense' : ''}`} style={{ ['--rc' as string]: color }} onClick={stage === 'card' ? undefined : skip}>
       <div className="rays" />
       {stage !== 'drop' && <div className="aura" />}
 
-      {stage === 'drop' && (
+      {(stage === 'drop' || stage === 'charge') && (
         <div className="cap-drop">
-          <div key={wob} className={`cap-ball ${wob === 0 ? 'drop' : wob % 2 ? 'wobA' : 'wobB'}`} style={{ background: `linear-gradient(160deg, ${cap.colors[0]}, ${cap.colors[1]})`, boxShadow: `0 0 ${10 + wob * 12}px ${wob * 4}px ${wob ? color : 'transparent'}` }}>
-            <i className="cap-top" />
-            {wob >= 2 && lvl >= 3 && <span className="cap-spark">✦</span>}
+          <div
+            key={stage === 'charge' ? 'c' : wob}
+            className={`cap-hero ${stage === 'charge' ? 'charging beaming leaking' : wob === 0 ? 'drop' : wob % 2 ? 'wobA' : 'wobB'} ${stage === 'drop' && lvl >= 2 && wob >= 2 ? 'leaking' : ''} ${stage === 'drop' && lvl >= 3 && wob >= 3 ? 'beaming' : ''}`}
+            style={{ ['--gc' as string]: gc, ['--go' as string]: stage === 'charge' ? 1 : Math.min(1, wob * 0.22), ['--wd' as string]: `${0.36 + lvl * 0.03}s` }}
+          >
+            <div className="beams" />
+            <div className="glow" />
+            {stage === 'charge' || (lvl >= 2 && wob >= 2) ? charges.map((c, i) => <span key={i} className="charge" style={{ ['--cx' as string]: `${c.x}px`, ['--cy' as string]: `${c.y}px`, ['--cd' as string]: `${c.delay}s` }} />) : null}
+            <div className="leak" />
+            <CapsuleBall kind={capsule} size={140} />
+            {(stage === 'charge' || (lvl >= 3 && wob >= 3)) && (
+              <svg className="cracks" viewBox="0 0 150 150" aria-hidden>
+                <g stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" style={{ filter: `drop-shadow(0 0 4px ${gc})` }}>
+                  <path d="M40 75 L52 64 L60 70 L68 58" />
+                  {(stage === 'charge' || wob >= 4) && <path d="M110 75 L98 86 L90 80 L84 92" />}
+                  {(stage === 'charge' || wob >= 5) && <path d="M75 72 L80 52 L74 44 L78 30" />}
+                  {stage === 'charge' && <path d="M75 78 L70 98 L77 108" />}
+                </g>
+              </svg>
+            )}
           </div>
-          <p className="small" style={{ opacity: 0.8 }}>{wob ? '…' : 'Tocca per saltare'}</p>
+          <p className="cap-hint" style={{ ['--gc' as string]: gc === 'transparent' ? '#fff' : gc }}>
+            {stage === 'charge' ? HINTS[6] : wob === 0 ? <span style={{ opacity: 0.7, color: '#fff', textShadow: 'none' }}>Tocca per saltare</span> : lvl >= 2 ? HINTS[Math.min(5, wob)] : '…'}
+          </p>
         </div>
       )}
+      <div className="vignette" />
 
       {stage === 'burst' && (
         <>
           <div className="flash" style={{ opacity: Math.min(1, 0.45 + lvl * 0.15) }} />
-          <div className="shock" />
-          <div className="halves">
-            <i style={{ background: `linear-gradient(160deg, ${cap.colors[0]}, ${cap.colors[1]})` }} />
-            <i style={{ background: 'rgba(255,255,255,.9)' }} />
+          {Array.from({ length: Math.min(4, 1 + Math.floor(lvl * 0.75)) }, (_, i) => <div key={i} className={`shock s${i + 1}`} />)}
+          <div className="halves2">
+            <CapsuleBall kind={capsule} size={140} half="top" className="h-top" />
+            <CapsuleBall kind={capsule} size={140} half="bottom" className="h-bot" />
           </div>
           {burst.map((p, i) => <span key={i} className="pt" style={{ ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, width: p.s, height: p.s, background: p.c, animationDelay: `${p.delay}s` }} />)}
         </>
@@ -111,6 +172,9 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
 
       {stage === 'card' && (
         <>
+          {lvl >= 4 && <div className="pillar" />}
+          {lvl >= 3 && <div className="halo" />}
+          {rising.map((r, i) => <span key={`r${i}`} className="rise-pt" style={{ left: `${r.x}%`, ['--rd' as string]: `${r.d}s`, ['--rdl' as string]: `${r.delay}s` }} />)}
           {stars.map((s, i) => <span key={i} className="star" style={{ left: `${s.x}%`, top: `${s.y}%`, fontSize: s.s, animationDuration: `${s.d}s`, animationDelay: `${s.delay}s` }}>✦</span>)}
           <div className="card-pop">
             <CollectibleCard item={pull.item} shiny={pull.shiny} big />

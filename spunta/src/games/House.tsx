@@ -311,7 +311,7 @@ function BallGame({ onEnd, onCatch }: { onEnd: (caught: number) => void; onCatch
       <span className="ball-count" aria-live="polite">🎾 {caught.current} · {BALLS - i} rimaste</span>
       <button
         key={i}
-        className={`ball ${hit ? 'hit' : ''}`}
+        className={`toy-ball ${hit ? 'hit' : ''}`}
         style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
         aria-label="Prendi la pallina"
         onPointerDown={() => {
@@ -352,7 +352,7 @@ function Bath({ onDone }: { onDone: () => void }) {
         <span
           key={b.id}
           data-bubble={b.id}
-          className={`bubble ${popped.includes(b.id) ? 'gone' : ''}`}
+          className={`foam ${popped.includes(b.id) ? 'gone' : ''}`}
           style={{ left: `${b.x}%`, top: `${b.y}%`, transform: `translate(-50%, -50%) scale(${b.s})` }}
           onPointerDown={() => pop(b.id)}
         >🫧</span>
