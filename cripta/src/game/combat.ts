@@ -1881,8 +1881,31 @@ export class World {
         return '#b98cff';
       case 'astra':
         return '#f0c8ff';
+      // ogni eroe ha il suo colore: scie, onde e scintille non sono mai solo bianche
+      case 'bruno':
+        return '#ff9a3d';
+      case 'lia':
+        return '#8ff0b0';
+      case 'tobia':
+        return '#9fc7ff';
+      case 'grigio':
+        return '#ff5a7a';
+      case 'ferro':
+        return '#e0c88a';
+      case 'mira':
+        return '#ffd27a';
+      case 'ada':
+        return '#fff1a8';
+      case 'vesper':
+        return '#ff4d8a';
+      case 'kaito':
+        return '#7ad7ff';
+      case 'fiamma':
+        return '#ff7a2a';
+      case 'ignazio':
+        return '#ff5a1f';
       default:
-        return '#ffffff';
+        return '#ffe9c0';
     }
   }
 

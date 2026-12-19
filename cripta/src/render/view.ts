@@ -18,6 +18,7 @@ import { buildOverworld, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
+import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 
@@ -80,6 +81,9 @@ interface Particle {
   color: THREE.Color;
   /** gravità: 9 di base, negativa per fumo e vapore che salgono */
   g?: number;
+  /** polvere o fumo (sbuffo opaco) invece di una luce: deciso dal colore la prima volta */
+  puff?: boolean;
+  spin?: number;
 }
 
 interface Floater {
@@ -160,6 +164,8 @@ export class GameView {
   // effetti
   private particles: Particle[] = [];
   private pMesh: THREE.InstancedMesh;
+  private puffMesh: THREE.InstancedMesh;
+  private hsl = { h: 0, s: 0, l: 0 };
   private bolts: { line: THREE.Line; t: number }[] = [];
   private rings: { mesh: THREE.Mesh; t: number; max: number; r: number }[] = [];
   /** cerchi magici a terra: girano, si allargano un poco e svaniscono */
@@ -191,17 +197,6 @@ export class GameView {
   private hubLabels: HTMLElement[] = [];
   mode: 'hub' | 'gioco' = 'hub';
 
-  private starGeo = (() => {
-    // stella a 4 punte per i lampi d'impatto
-    const sh = new THREE.Shape();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const r = i % 2 ? 0.18 : 1;
-      if (i === 0) sh.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else sh.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    return new THREE.ShapeGeometry(sh);
-  })();
   private blobGeo = new THREE.CircleGeometry(0.42, 8);
   private blobMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.5, depthWrite: false });
   private tmp = new THREE.Vector3();
@@ -253,12 +248,21 @@ export class GameView {
 
     this.scene.add(this.level, this.hub);
 
-    const pGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.pMesh = new THREE.InstancedMesh(pGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), MAX_PARTICLES);
-    this.pMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.pMesh.count = 0;
-    this.pMesh.frustumCulled = false;
-    this.scene.add(this.pMesh);
+    // particelle: punti di luce morbidi (additivi) e sbuffi di polvere, sempre rivolti alla camera
+    const glowM = glowMat(glowTex(), '#ffffff');
+    this.pMesh = new THREE.InstancedMesh(quadGeo(), glowM, MAX_PARTICLES);
+    const puffM = new THREE.MeshBasicMaterial({ map: puffTex(), transparent: true, depthWrite: false, toneMapped: false });
+    puffM.userData.steady = true;
+    this.puffMesh = new THREE.InstancedMesh(quadGeo(), puffM, MAX_PARTICLES);
+    for (const pm of [this.pMesh, this.puffMesh]) {
+      pm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      pm.setColorAt(0, new THREE.Color('#ffffff'));
+      pm.count = 0;
+      pm.frustumCulled = false;
+      pm.renderOrder = 6;
+      this.scene.add(pm);
+    }
+    this.puffMesh.renderOrder = 5;
 
     this.heroRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
     this.heroRing.rotation.x = -Math.PI / 2;
@@ -1274,85 +1278,110 @@ export class GameView {
    */
   private slash(x: number, z: number, face: number, r: number, color: string, big: boolean, flip: boolean) {
     const arc = big ? 2.6 : 1.9;
-    const key = `${arc}`;
+    // la testa della scia sta dal lato verso cui spazza: il secondo colpo va al contrario
+    const key = `${arc}:${flip ? 1 : 0}`;
     let geo = this.slashGeo.get(key);
     if (!geo) {
-      geo = new THREE.RingGeometry(0.55, 1, 28, 2, -arc / 2, arc);
-      // spessore che cresce verso il centro dell'arco: sembra una lama in movimento
-      const pos = geo.attributes.position;
-      const cols: number[] = [];
-      for (let i = 0; i < pos.count; i++) {
-        const a = Math.atan2(pos.getY(i), pos.getX(i));
-        const k = 1 - Math.abs(a) / (arc / 2);
-        const rr = Math.hypot(pos.getX(i), pos.getY(i));
-        // bordo esterno pieno, dentro sfuma: una scia di lama, non un anello
-        const outer = rr > 0.95 ? 1 : rr > 0.7 ? 0.45 : 0;
-        cols.push(k * outer, k * outer, k * outer);
+      geo = arcGeometry(arc, 0.42, 40);
+      if (!flip) {
+        // u invertito: la coda resta indietro rispetto al verso del fendente
+        const uv = geo.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
       }
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.userData.shared = true;
       this.slashGeo.set(key, geo);
     }
-    const mat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+    const mat = glowMat(arcTex(), color, 1);
     const m = new THREE.Mesh(geo, mat);
-    // L'anello è nel piano XY con l'arco centrato su +X: lo stendiamo a terra (Rx)
+    mat.userData.base = 1;
+    // L'arco è nel piano XY centrato su +X: lo stendiamo a terra (Rx)
     // e lo giriamo verso lo sguardo (Ry). Il secondo colpo della combo è inclinato al contrario.
     m.rotation.order = 'YXZ';
     m.rotation.set(-Math.PI / 2 + (flip ? -0.3 : 0.3), face - Math.PI / 2, 0);
     m.position.set(x, big ? 0.6 : 0.75, z);
-    // anima bianca dentro la scia colorata: il filo della lama
-    const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
-    core.scale.set(1.02, 1.02, 1);
+    // filo bianco della lama sopra la scia colorata
+    const core = new THREE.Mesh(geo, glowMat(arcTex(), '#ffffff', 0.35));
+    core.scale.set(1.03, 1.03, 1);
     core.position.z = 0.01;
     m.add(core);
     this.scene.add(m);
-    // la scia spazza: parte girata indietro e arriva in posizione, veloce all'inizio
     const sweep = (flip ? 1 : -1) * (big ? 1.4 : 0.8);
-    this.slashes.push({ mesh: m, t: 0, max: big ? 0.3 : 0.2, base: Math.max(0.8, r), yaw: face - Math.PI / 2, sweep });
+    this.slashes.push({ mesh: m, t: 0, max: big ? 0.32 : 0.22, base: Math.max(0.8, r), yaw: face - Math.PI / 2, sweep });
+    // scintille che volano via dal filo, nel verso del colpo
+    const c = new THREE.Color(color);
+    const reach = Math.max(0.8, r);
+    for (let i = 0; i < (big ? 16 : 7); i++) {
+      const a = face + (Math.random() - 0.5) * arc;
+      const d = reach * (0.8 + Math.random() * 0.3);
+      const tx = Math.sin(a);
+      const tz = Math.cos(a);
+      const side = flip ? 1 : -1;
+      const sp = 2 + Math.random() * 3;
+      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+      this.particles.push({ x: x + tx * d, y: 0.6 + Math.random() * 0.4, z: z + tz * d, vx: tx * sp + tz * side * 2, vy: 0.5 + Math.random() * 2, vz: tz * sp - tx * side * 2, life: 0, max: 0.2 + Math.random() * 0.25, size: 0.03 + Math.random() * 0.04, color: i % 3 ? c : new THREE.Color('#ffffff'), g: 6 });
+    }
     if (big) this.burst(x + Math.sin(face) * r * 0.7, 0.7, z + Math.cos(face) * r * 0.7, color, 12, 3.5);
   }
 
-  /** Lampo a stella e scintille dove arriva il colpo. */
+  /** Lampo a stella, alone e schizzi di scintille dove arriva il colpo. */
   private impact(x: number, z: number, color: string, big: boolean) {
-    const m = new THREE.Mesh(this.starGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(quadGeo(), glowMat(flareTex(), color, 1, { depthTest: false }));
     m.position.set(x + (Math.random() - 0.5) * 0.25, 0.75 + Math.random() * 0.25, z + (Math.random() - 0.5) * 0.25);
     m.quaternion.copy(this.camera.quaternion);
     m.rotateZ(Math.random() * Math.PI);
     m.renderOrder = 20;
+    // nucleo bianco più piccolo dentro il lampo colorato
+    const core = new THREE.Mesh(quadGeo(), glowMat(glowTex(), '#ffffff', 1, { depthTest: false }));
+    core.scale.setScalar(0.45);
+    core.renderOrder = 21;
+    m.add(core);
     this.scene.add(m);
-    this.flashes.push({ mesh: m, t: 0, max: big ? 0.16 : 0.1, s: big ? 0.75 : 0.42 });
+    this.flashes.push({ mesh: m, t: 0, max: big ? 0.2 : 0.13, s: big ? 1.9 : 1.1 });
     const c = new THREE.Color(color);
-    for (let i = 0; i < (big ? 10 : 5); i++) {
+    for (let i = 0; i < (big ? 14 : 6); i++) {
       if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
       const a = Math.random() * Math.PI * 2;
       const sp = 3 + Math.random() * (big ? 5 : 3);
-      this.particles.push({ x, y: 0.8, z, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 2.5, vz: Math.sin(a) * sp, life: 0, max: 0.18 + Math.random() * 0.15, size: 0.04 + Math.random() * 0.04, color: c });
+      this.particles.push({ x, y: 0.8, z, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 2.5, vz: Math.sin(a) * sp, life: 0, max: 0.18 + Math.random() * 0.2, size: 0.03 + Math.random() * 0.04, color: i % 3 ? c : new THREE.Color('#fff4d0'), g: 7 });
     }
     if (big) this.trauma = Math.min(1, this.trauma + 0.08);
   }
 
-  /** colonna di luce che sale e svanisce (benedizioni, portali) */
+  /** Colonna di energia: fili di luce che scorrono verso l'alto, base che arde, scintille che salgono. */
   private column(x: number, z: number, color: string) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 4, 12, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-    m.position.set(x, 2, z);
-    this.scene.add(m);
-    this.columns.push({ mesh: m, t: 0 });
+    const g = new THREE.Group();
+    const tex = energyTex();
+    const outer = new THREE.Mesh(columnGeo(0.55, 0.8, 4.2), glowMat(tex, color, 0.9, { vertexColors: true }));
+    const inner = new THREE.Mesh(columnGeo(0.22, 0.35, 4.6), glowMat(tex, '#ffffff', 0.8, { vertexColors: true }));
+    outer.position.y = inner.position.y = 2.1;
+    const base = new THREE.Mesh(discGeo(), glowMat(shockTex(), color, 0.9));
+    base.position.y = 0.06;
+    base.scale.setScalar(1.1);
+    g.add(outer, inner, base);
+    g.position.set(x, 0, z);
+    this.scene.add(g);
+    this.columns.push({ mesh: g as unknown as THREE.Mesh, t: 0 });
+    const c = new THREE.Color(color);
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.2 + Math.random() * 0.6;
+      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+      this.particles.push({ x: x + Math.cos(a) * r, y: 0.2 + Math.random() * 1.5, z: z + Math.sin(a) * r, vx: -Math.sin(a) * 1.2, vy: 2.5 + Math.random() * 2.5, vz: Math.cos(a) * 1.2, life: 0, max: 0.6 + Math.random() * 0.5, size: 0.04 + Math.random() * 0.04, color: i % 4 ? c : new THREE.Color('#ffffff'), g: 0 });
+    }
   }
 
-  /** Cerchio magico a terra: due anelli e una stella a sei punte che girano. */
+  /** Cerchio magico a terra: anelli runici incisi che girano in versi opposti, con un velo di luce. */
   private magicCircle(x: number, z: number, r: number, color: string, max = 0.5) {
     const g = new THREE.Group();
-    const mat = () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
-    const outer = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), mat());
-    const inner = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.6, 6), mat());
-    const star = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.68, 3, 1), mat());
-    const star2 = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.68, 3, 1), mat());
-    star2.rotation.z = Math.PI;
-    for (const m of [outer, inner, star, star2]) {
-      m.rotation.x = -Math.PI / 2;
-      g.add(m);
-    }
-    star.rotation.set(-Math.PI / 2, 0, 0);
-    star2.rotation.set(-Math.PI / 2, 0, Math.PI);
+    const outer = new THREE.Mesh(discGeo(), glowMat(runeTex(), color, 0.95));
+    const inner = new THREE.Mesh(discGeo(), glowMat(runeTex(), '#ffffff', 0.5));
+    inner.scale.setScalar(0.55);
+    inner.userData.counter = true;
+    const veil = new THREE.Mesh(discGeo(), glowMat(glowTex(), color, 0.35));
+    veil.scale.setScalar(0.9);
+    inner.position.y = 0.01;
+    veil.position.y = -0.005;
+    g.add(outer, inner, veil);
     g.position.set(x, 0.07, z);
     g.scale.setScalar(0.01);
     this.scene.add(g);
@@ -1413,12 +1442,21 @@ export class GameView {
     }
   }
 
+  /** Onda d'urto a terra: fronte sfrangiato che corre fuori e si dirada, con braci sul bordo. */
   private ring(x: number, z: number, r: number, color: string) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-    m.rotation.x = -Math.PI / 2;
+    const m = new THREE.Mesh(discGeo(), glowMat(shockTex(), color, 1));
     m.position.set(x, 0.08, z);
+    m.rotation.y = Math.random() * Math.PI * 2;
     this.scene.add(m);
-    this.rings.push({ mesh: m, t: 0, max: 0.45, r });
+    this.rings.push({ mesh: m, t: 0, max: 0.5, r });
+    const c = new THREE.Color(color);
+    const n = Math.min(24, Math.round(6 + r * 5));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
+      const sp = r * (1.6 + Math.random() * 0.8);
+      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+      this.particles.push({ x: x + Math.cos(a) * 0.3, y: 0.12, z: z + Math.sin(a) * 0.3, vx: Math.cos(a) * sp, vy: 0.6 + Math.random() * 1.4, vz: Math.sin(a) * sp, life: 0, max: 0.35 + Math.random() * 0.2, size: 0.03 + Math.random() * 0.03, color: c, g: 4 });
+    }
   }
 
   private bolt(pts: [number, number][], color: string) {
@@ -2035,7 +2073,8 @@ export class GameView {
 
     // Colore di stato: colpito, congelato, in fiamme, sotto incantesimo
     let tint = '';
-    if (u.hitFlash > 0) tint = '#ffffff';
+    // lampo del colpo: chiaro ma non pieno, così si vedono ancora forma e dettagli del mostro
+    if (u.hitFlash > 0) tint = '#fff0d8';
     else if (frozen) tint = '#5ab4ff';
     else if (u.burn > 0) tint = Math.sin(this.time * 20) > 0 ? '#ff5a00' : '';
     else if (u.bleed > 0) tint = '#8b0000';
@@ -2045,7 +2084,7 @@ export class GameView {
       for (const m of rig.mats) {
         if (tint) {
           m.emissive.set(tint);
-          m.emissiveIntensity = tint === '#ffffff' ? 0.9 : 0.6;
+          m.emissiveIntensity = tint === '#fff0d8' ? 0.32 : 0.6;
         } else {
           m.emissive.copy(m.userData.baseEmissive as THREE.Color);
           m.emissiveIntensity = m.userData.baseEI as number;
@@ -2174,7 +2213,7 @@ export class GameView {
       mesh.renderOrder = 5;
       this.scene.add(mesh);
       const s = w.slotOf(u);
-      v.ribbon = { mesh, samples: [], color: new THREE.Color(s?.arma?.glow ?? '#fff4dc') };
+      v.ribbon = { mesh, samples: [], color: new THREE.Color(s?.arma?.glow ?? w.dartColor(s?.def.id ?? '')) };
     }
     const r = v.ribbon;
     for (const smp of r.samples) smp.t += dt;
@@ -2188,6 +2227,8 @@ export class GameView {
       rig.armR.localToWorld(b);
       r.samples.push({ a, b, t: 0 });
       if (r.samples.length > RIBBON_N) r.samples.shift();
+      // scintille che si staccano dalla punta della lama
+      if (Math.random() < 0.5 && this.particles.length < MAX_PARTICLES) this.particles.push({ x: b.x, y: b.y, z: b.z, vx: (Math.random() - 0.5) * 2, vy: 0.5 + Math.random(), vz: (Math.random() - 0.5) * 2, life: 0, max: 0.25, size: 0.03, color: r.color, g: 4 });
     }
     const n = r.samples.length;
     r.mesh.visible = n >= 2;
@@ -2220,17 +2261,24 @@ export class GameView {
       }
       o.position.set(p.x, p.kind === 'tornado' ? 0.1 : 0.75, p.z);
       o.rotation.y = Math.atan2(p.vx, p.vz);
-      if (p.kind === 'tornado') o.children[0].rotation.y += dt * 20;
+      if (p.kind === 'tornado') o.children[0].rotation.y += dt * 14;
+      for (const ch of o.children) if (ch.userData.spin) (ch as THREE.Sprite).material.rotation += ch.userData.spin * dt;
       // scia: ogni proiettile lascia dietro di sé una coda del suo colore
       const magic = p.kind === 'stella' || p.kind === 'magia' || p.kind === 'fuoco' || p.kind === 'dardo' || p.kind === 'pugno' || p.kind === 'gelo';
       if (Math.random() < (magic ? 0.9 : 0.45)) {
         const c = new THREE.Color(p.kind === 'freccia' ? '#e8e0c8' : p.kind === 'osso' ? '#d9ccb0' : p.color);
         this.particles.push({ x: p.x - p.vx * 0.02, y: 0.75 + (Math.random() - 0.5) * 0.08, z: p.z - p.vz * 0.02, vx: -p.vx * 0.05, vy: 0, vz: -p.vz * 0.05, life: 0, max: magic ? 0.3 : 0.14, size: magic ? 0.08 : 0.04, color: c, g: 0 });
+        // le magie perdono anche scintille che cadono di lato
+        if (magic && Math.random() < 0.5) this.particles.push({ x: p.x, y: 0.75, z: p.z, vx: (Math.random() - 0.5) * 2, vy: 0.5 + Math.random(), vz: (Math.random() - 0.5) * 2, life: 0, max: 0.35, size: 0.03, color: Math.random() < 0.4 ? new THREE.Color('#ffffff') : c, g: 5 });
       }
     }
     for (const [id, o] of this.projs) {
       if (seen.has(id)) continue;
       this.scene.remove(o);
+      o.traverse((m) => {
+        const mat = (m as THREE.Mesh).material as THREE.Material | undefined;
+        if (mat && !mat.userData.shared) mat.dispose();
+      });
       this.projs.delete(id);
     }
   }
@@ -2250,25 +2298,38 @@ export class GameView {
         break;
       }
       case 'tornado': {
-        const c = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.4, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#cae9ff', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
-        c.rotation.x = Math.PI;
-        c.position.y = 0.7;
-        g.add(c);
+        // vortice di vento: scie a spirale sovrapposte, più larghe in alto, che girano
+        const spin = new THREE.Group();
+        for (let i = 0; i < 5; i++) {
+          const arm = new THREE.Mesh(arcGeometry(Math.PI * 1.3, 0.6, 24, i * 1.3), glowMat(arcTex(), i % 2 ? '#ffffff' : '#cae9ff', 0.8));
+          arm.rotation.x = -Math.PI / 2;
+          arm.position.y = 0.15 + i * 0.3;
+          arm.scale.setScalar(0.25 + i * 0.12);
+          spin.add(arm);
+        }
+        g.add(spin);
         break;
       }
-      case 'pugno':
-        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.36), new THREE.MeshStandardMaterial({ color: '#8b8c89', emissive: '#7ae7ff', emissiveIntensity: 0.4, flatShading: true })));
+      case 'pugno': {
+        const rock = new THREE.Mesh(jaggedGeo(0.45), new THREE.MeshStandardMaterial({ color: '#8b8c89', emissive: '#7ae7ff', emissiveIntensity: 0.4, flatShading: true }));
+        rock.scale.setScalar(0.22);
+        g.add(rock, glowSprite(glowTex(), '#7ae7ff', 0.9, 0.6));
         break;
+      }
       case 'gelo': {
-        const c = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.8, 5), new THREE.MeshStandardMaterial({ color: '#cdeeff', emissive: '#5ab4ff', emissiveIntensity: 0.9, flatShading: true }));
+        const c = new THREE.Mesh(spireGeo(0.12, 0.8), new THREE.MeshStandardMaterial({ color: '#cdeeff', emissive: '#5ab4ff', emissiveIntensity: 0.9, flatShading: true }));
         c.rotation.x = Math.PI / 2;
-        g.add(c);
+        c.position.z = -0.4;
+        g.add(c, glowSprite(glowTex(), '#9fd8ff', 0.9, 0.7));
         break;
       }
       default: {
-        const s = new THREE.Mesh(new THREE.SphereGeometry(p.r, 8, 6), basic(p.color));
-        const halo = new THREE.Mesh(new THREE.SphereGeometry(p.r * 1.8, 8, 6), basic(p.color, 0.3));
-        g.add(s, halo);
+        // globo di energia: nucleo bianco, alone del suo colore e una stella che ruota
+        const halo = glowSprite(glowTex(), p.color, p.r * 6, 1);
+        const star = glowSprite(flareTex(), p.color, p.r * 7, 0.9);
+        star.userData.spin = 8;
+        const core = glowSprite(glowTex(), '#ffffff', p.r * 2.6, 1);
+        g.add(halo, star, core);
       }
     }
     return g;
@@ -2293,13 +2354,15 @@ export class GameView {
         area.visible = false;
         const k = total > 0 ? 1 - z.delay / total : 1;
         if (z.team === 'eroi' && (z.kind === 'stella' || z.kind === 'esplosione' || z.kind === 'supernova')) this.skillFx.zoneFall(z.id, z.kind, z.x, z.z, z.r, z.color, k);
-        fill.scale.setScalar(Math.max(0.01, k));
-        (fill.material as THREE.MeshBasicMaterial).opacity = 0.25 + k * 0.25;
+        fill.scale.setScalar(Math.max(0.01, k * z.r * 1.15));
+        (fill.material as THREE.MeshBasicMaterial).opacity = 0.3 + k * 0.4;
+        warn.rotation.y += 0.02;
       } else {
         this.skillFx.zoneEnd(z.id);
         warn.visible = fill.visible = false;
         area.visible = !z.once;
-        (area.material as THREE.MeshBasicMaterial).opacity = 0.22 + Math.sin(this.time * 6) * 0.06;
+        (area.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.time * 6) * 0.12;
+        area.rotation.y += (area.userData.spin as number) * 0.016;
         if (z.kind === 'pioggia' && Math.random() < 0.8) {
           const a = Math.random() * Math.PI * 2;
           const r = Math.sqrt(Math.random()) * z.r;
@@ -2325,21 +2388,23 @@ export class GameView {
     g.position.set(z.x, 0.06, z.z);
     const hostile = z.team === 'mostri';
     const wc = hostile ? '#ff3b3b' : z.color;
-    const mk = (geo: THREE.BufferGeometry, color: string, opacity: number) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-      m.rotation.x = -Math.PI / 2;
+    // niente dischi pieni: bordo di luce sfrangiato, velo morbido che si riempie, rune o vapore dentro
+    const disc = (map: THREE.Texture, color: string, opacity: number, r: number) => {
+      const m = new THREE.Mesh(discGeo(), glowMat(map, color, opacity));
+      m.scale.setScalar(r);
       return m;
     };
-    const warn = mk(new THREE.RingGeometry(z.r * 0.94, z.r, 40), wc, 0.85);
-    const fill = mk(new THREE.CircleGeometry(z.r, 40), wc, 0.3);
-    const area = mk(new THREE.CircleGeometry(z.r, 40), z.color, 0.25);
+    const warn = disc(shockTex(), wc, 1, z.r * 1.04);
+    const fill = disc(glowTex(), wc, 0.5, z.r * 1.15);
+    const area = z.team === 'eroi' ? disc(runeTex(), z.color, 0.6, z.r) : disc(puffTex(), z.color, 0.8, z.r * 1.2);
+    area.userData.spin = z.team === 'eroi' ? 0.6 : 0.2;
     fill.position.y = 0.005;
     g.add(warn, fill, area);
     g.userData = { warn, fill, area, delay: z.delay };
     if (z.kind === 'ragnatela') {
       for (let i = 0; i < 6; i++) {
-        const l = mk(new THREE.PlaneGeometry(z.r * 2, 0.03), '#f0f0ff', 0.6);
-        l.rotation.z = (i / 6) * Math.PI;
+        const l = new THREE.Mesh(new THREE.PlaneGeometry(z.r * 2, 0.08), glowMat(glowTex(), '#f0f0ff', 0.6));
+        l.rotation.set(-Math.PI / 2, 0, (i / 6) * Math.PI);
         l.position.y = 0.01;
         g.add(l);
       }
@@ -2511,9 +2576,14 @@ export class GameView {
 
   private updateFx(dt: number) {
     this.skillFx.update(dt);
+    // l'energia di colonne e fasci scorre sempre verso l'alto
+    energyTex().offset.y -= dt * 1.8;
     // particelle
     let n = 0;
+    let np = 0;
     const alive: Particle[] = [];
+    const camQ = this.camera.quaternion;
+    const fade = new THREE.Color();
     for (const p of this.particles) {
       p.life += dt;
       if (p.life >= p.max) continue;
@@ -2523,39 +2593,69 @@ export class GameView {
       p.z += p.vz * dt;
       p.vx *= 0.96;
       p.vz *= 0.96;
+      if (p.puff === undefined) {
+        // colori spenti e scuri = polvere, fumo, terra; tutto il resto è luce
+        p.color.getHSL(this.hsl);
+        p.puff = this.hsl.s < 0.35 && this.hsl.l < 0.72;
+        p.spin = (Math.random() - 0.5) * 4;
+      }
       const k = 1 - p.life / p.max;
       this.dummy.position.set(p.x, p.y, p.z);
-      this.dummy.rotation.set(p.life * 5, p.life * 4, 0);
-      this.dummy.scale.setScalar(p.size * (0.4 + k * 0.6));
-      this.dummy.updateMatrix();
-      this.pMesh.setMatrixAt(n, this.dummy.matrix);
-      this.pMesh.setColorAt(n, p.color);
-      n++;
+      this.dummy.quaternion.copy(camQ);
+      this.dummy.rotateZ(p.life * (p.spin ?? 0));
+      if (p.puff) {
+        // lo sbuffo si allarga mentre si dirada
+        this.dummy.scale.setScalar(p.size * (2.2 + (1 - k) * 1.8));
+        this.dummy.updateMatrix();
+        this.puffMesh.setMatrixAt(np, this.dummy.matrix);
+        this.puffMesh.setColorAt(np, fade.copy(p.color).multiplyScalar(0.55 + k * 0.45));
+        np++;
+      } else {
+        // la luce si spegne e si stringe: brilla forte all'inizio
+        this.dummy.scale.setScalar(p.size * 2.8 * (0.35 + k * 0.65));
+        this.dummy.updateMatrix();
+        this.pMesh.setMatrixAt(n, this.dummy.matrix);
+        this.pMesh.setColorAt(n, fade.copy(p.color).multiplyScalar(0.25 + k * 0.95));
+        n++;
+      }
       alive.push(p);
     }
     this.particles = alive;
     this.pMesh.count = n;
-    this.pMesh.instanceMatrix.needsUpdate = true;
-    if (this.pMesh.instanceColor) this.pMesh.instanceColor.needsUpdate = true;
+    this.puffMesh.count = np;
+    for (const pm of [this.pMesh, this.puffMesh]) {
+      pm.instanceMatrix.needsUpdate = true;
+      if (pm.instanceColor) pm.instanceColor.needsUpdate = true;
+    }
 
     for (const c of this.circles) {
       c.t += dt;
       const k = Math.min(1, c.t / c.max);
       c.mesh.scale.setScalar(c.r * backOut(Math.min(1, k * 3), 1.6) * (1 + k * 0.15));
       c.mesh.rotation.y += c.spin * dt;
-      for (const m of c.mesh.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.85 * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4);
-      if (k >= 1) this.scene.remove(c.mesh);
+      for (const m of c.mesh.children) {
+        const mat = (m as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        mat.userData.base ??= mat.opacity;
+        mat.opacity = (mat.userData.base as number) * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4);
+        // l'anello interno gira al contrario: due ingranaggi di luce
+        if (m.userData.counter) m.rotation.y -= c.spin * 2.4 * dt;
+      }
+      if (k >= 1) {
+        this.scene.remove(c.mesh);
+        c.mesh.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose());
+      }
     }
     this.circles = this.circles.filter((c) => c.t < c.max);
     for (const r of this.rings) {
       r.t += dt;
       const k = r.t / r.max;
-      r.mesh.scale.setScalar(Math.max(0.01, r.r * (0.3 + k * 0.7)));
-      (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k);
+      r.mesh.scale.setScalar(Math.max(0.01, r.r * (0.2 + easeOutCubic(Math.min(1, k)) * 0.85)));
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (1 - k) * 1.6);
     }
     this.rings = this.rings.filter((r) => {
       if (r.t < r.max) return true;
       this.scene.remove(r.mesh);
+      (r.mesh.material as THREE.Material).dispose();
       return false;
     });
     for (const b of this.bolts) {
@@ -2572,7 +2672,7 @@ export class GameView {
       const op = k < 0.35 ? 1 : 1 - (k - 0.35) / 0.65;
       (sl.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * op;
       const core = sl.mesh.children[0] as THREE.Mesh | undefined;
-      if (core) (core.material as THREE.MeshBasicMaterial).opacity = op * op;
+      if (core) (core.material as THREE.MeshBasicMaterial).opacity = 0.35 * op * op;
     }
     this.slashes = this.slashes.filter((sl) => {
       if (sl.t < sl.max) return true;
@@ -2586,23 +2686,40 @@ export class GameView {
       f.t += dt;
       const k = f.t / f.max;
       f.mesh.scale.setScalar(f.s * (k < 0.3 ? 0.4 + k * 2 : 1 - (k - 0.3) * 0.8));
-      (f.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - k * k;
+      const op = 1 - k * k;
+      (f.mesh.material as THREE.MeshBasicMaterial).opacity = op;
+      const core = f.mesh.children[0] as THREE.Mesh | undefined;
+      if (core) (core.material as THREE.MeshBasicMaterial).opacity = op;
     }
     this.flashes = this.flashes.filter((f) => {
       if (f.t < f.max) return true;
       this.scene.remove(f.mesh);
-      (f.mesh.material as THREE.Material).dispose();
+      f.mesh.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose());
       return false;
     });
     for (const c of this.columns) {
       c.t += dt;
       const k = c.t / 0.9;
-      c.mesh.scale.set(1 - k * 0.6, 1 + k * 0.5, 1 - k * 0.6);
-      (c.mesh.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - k);
+      // si accende di scatto, poi si stringe e sale mentre i fili scorrono verso l'alto
+      const up = easeOutCubic(Math.min(1, k * 4));
+      c.mesh.scale.set(1.2 - k * 0.8, up * (1 + k * 0.4), 1.2 - k * 0.8);
+      c.mesh.children.forEach((m, i) => {
+        const mat = (m as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        mat.userData.base ??= mat.opacity;
+        mat.opacity = (mat.userData.base as number) * (1 - k);
+        if (i === 1) m.rotation.y += dt * 3;
+      });
     }
     this.columns = this.columns.filter((c) => {
       if (c.t < 0.9) return true;
       this.scene.remove(c.mesh);
+      c.mesh.traverse((o) => {
+        const mat = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+        if (!mat) return;
+        if (mat.map && !mat.map.userData.shared) mat.map.dispose();
+        mat.dispose();
+        if (!(o as THREE.Mesh).geometry.userData.shared) (o as THREE.Mesh).geometry.dispose();
+      });
       return false;
     });
     this.bolts = this.bolts.filter((b) => {

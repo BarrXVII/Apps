@@ -8,6 +8,7 @@ import type { Rig } from './models';
 import type { CastPose } from '../game/castfx';
 import type { UniqueShape, UniqueStyle } from '../game/uniques';
 import { backOut, easeInOutSine, easeOutCubic, easeOutQuad, clamp01 } from './motion';
+import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, fanTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, moonTex, puffTex, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 
 export interface FxParticle {
   x: number;
@@ -72,6 +73,8 @@ interface Fade {
 
 const col = (c: string) => new THREE.Color(c);
 const WHITE = new THREE.Color('#ffffff');
+/** il colore schiarito verso il bianco: le onde restano luminose ma non diventano mai solo bianche */
+const pale = (c: string, k = 0.45) => '#' + new THREE.Color(c).lerp(WHITE, k).getHexString();
 const add = (color: THREE.ColorRepresentation, opacity = 1) => {
   const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   // gli effetti a terra non devono tremare con l'aggancio dei vertici anni '90
@@ -86,7 +89,10 @@ const setOp = (o: THREE.Object3D, op: number) =>
 const dispose = (o: THREE.Object3D) =>
   o.traverse((m) => {
     const mesh = m as THREE.Mesh;
-    if (mesh.isMesh || (m as THREE.Line).isLine) {
+    if ((m as THREE.Sprite).isSprite) {
+      const mat = (m as THREE.Sprite).material;
+      if (!mat.userData.shared) mat.dispose();
+    } else if (mesh.isMesh || (m as THREE.Line).isLine) {
       const mat = mesh.material as THREE.Material;
       if (!mat.userData.shared) mat.dispose();
       if (!mesh.geometry.userData.shared) mesh.geometry.dispose();
@@ -177,6 +183,7 @@ function hexTexture() {
 }
 
 export class SkillFx {
+  private hsl = { h: 0, s: 0, l: 0 };
   private rushes = new Map<number, Rush>();
   private charging = new Map<number, Charging>();
   private chunks: Chunk[] = [];
@@ -217,20 +224,20 @@ export class SkillFx {
 
   startCharge(id: number, skill: string, pose: CastPose, color: string, ult: boolean) {
     this.endCharge(id, false);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), add(color, 0.8));
-    ring.rotation.x = -Math.PI / 2;
+    // fronte di luce sfrangiato che si stringe verso i piedi
+    const ring = new THREE.Mesh(discGeo(), glowMat(shockTex(), color, 0.8));
     ring.renderOrder = 2;
     this.host.scene.add(ring);
     let rune: THREE.Group | null = null;
     if (pose === 'invoca' || ult) {
+      // cerchio runico inciso a due strati che girano in versi opposti
       rune = new THREE.Group();
-      const outer = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), add(color, 0.8));
-      const inner = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.65, 6), add(color, 0.8));
-      const tri1 = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.72, 3), add(color, 0.8));
-      const tri2 = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.72, 3), add(color, 0.8));
-      tri2.rotation.z = Math.PI;
-      for (const m of [outer, inner, tri1, tri2]) rune.add(m);
-      rune.rotation.x = -Math.PI / 2;
+      const outer = new THREE.Mesh(discGeo(), glowMat(runeTex(), color, 0.9));
+      const inner = new THREE.Mesh(discGeo(), glowMat(runeTex(), '#ffffff', 0.45));
+      inner.scale.setScalar(0.5);
+      inner.position.y = 0.01;
+      inner.rotation.y = 0.4;
+      rune.add(outer, inner);
       rune.scale.setScalar(0.01);
       this.host.scene.add(rune);
     }
@@ -266,7 +273,8 @@ export class SkillFx {
     if (c.rune) {
       c.rune.position.set(x, 0.06, z);
       c.rune.scale.setScalar(backOut(clamp01(k * 1.6), 1.4) * (c.pose === 'invoca' ? 1.7 : 1.4));
-      c.rune.rotation.z = time * (1.5 + k * 4);
+      c.rune.rotation.y = time * (1.5 + k * 4);
+      c.rune.children[1].rotation.y = -time * (4 + k * 8);
       setOp(c.rune, 0.85);
     }
     // luci che arrivano da fuori e si raccolgono sull'eroe, sempre più fitte
@@ -311,12 +319,11 @@ export class SkillFx {
   immune(id: number, x: number, z: number, color: string) {
     const c = this.charging.get(id);
     if (c) c.flashT = 0.3;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 36), add(color, 0.9));
+    const ring = glowSprite(flareTex(), color, 1, 0.9);
     ring.position.set(x, 0.68, z);
-    ring.rotation.x = -Math.PI / 2;
     this.host.scene.add(ring);
     this.fades.push({ obj: ring, t: 0, max: 0.3, fn: (o, k) => {
-      o.scale.setScalar(0.55 + easeOutCubic(k) * 0.6);
+      o.scale.setScalar(1.2 + easeOutCubic(k) * 1.2);
       setOp(o, 0.9 * (1 - k));
     } });
     this.spray(x, 0.9, z, col('#fff1a8'), 10, 4, 6);
@@ -563,26 +570,34 @@ export class SkillFx {
     if (!g) {
       g = new THREE.Group();
       if (kind === 'stella') {
-        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), add('#ffffff'));
-        const halo = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), add(color, 0.55));
-        g.add(core, halo);
+        // stella: un lampo a quattro punte che ruota dentro un alone
+        const halo = glowSprite(glowTex(), color, 2.6, 0.8);
+        const star = glowSprite(flareTex(), '#ffffff', 2.2, 1);
+        star.userData.spin = 4;
+        g.add(halo, star);
       } else if (kind === 'supernova') {
-        const core = new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 14), add(color, 0.35));
-        const inner = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 10), add('#ffffff', 0.8));
-        g.add(core, inner);
+        const core = glowSprite(glowTex(), color, 2.4, 0.9);
+        const star = glowSprite(flareTex(), '#ffffff', 2.8, 1);
+        star.userData.spin = 6;
+        const inner = glowSprite(glowTex(), '#ffffff', 0.9, 1);
+        g.add(core, star, inner);
       } else if (color === '#ffb703') {
         // la bombona: nera, con la miccia accesa
         const bomb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), new THREE.MeshStandardMaterial({ color: '#1d1b22', roughness: 0.4, metalness: 0.5 }));
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 8), new THREE.MeshStandardMaterial({ color: '#5a5048', metalness: 0.6 }));
         cap.position.y = 0.58;
-        const fuse = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), add('#ffd166'));
+        const fuse = glowSprite(flareTex(), '#ffd166', 0.6, 1);
+        fuse.userData.spin = 9;
         fuse.position.y = 0.74;
         g.add(bomb, cap, fuse);
       } else {
         // meteora: roccia rovente avvolta dal fuoco
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: '#3a2a22', emissive: '#ff5a00', emissiveIntensity: 0.8, flatShading: true }));
-        const fire = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 8), add('#ff6a00', 0.45));
-        g.add(rock, fire);
+        const rock = new THREE.Mesh(jaggedGeo(0.5), new THREE.MeshStandardMaterial({ color: '#3a2a22', emissive: '#ff5a00', emissiveIntensity: 0.8, flatShading: true }));
+        rock.scale.setScalar(0.55);
+        const fire = glowSprite(glowTex(), '#ff6a00', 2.6, 0.9);
+        const heat = glowSprite(flareTex(), '#ffb347', 2.2, 0.7);
+        heat.userData.spin = 3;
+        g.add(fire, rock, heat);
       }
       g.userData.kind = kind;
       this.host.scene.add(g);
@@ -594,6 +609,7 @@ export class SkillFx {
       g.position.set(x, 2.2, z);
       g.scale.setScalar(Math.max(0.05, (1.6 - k * 1.2) * pulse));
       g.rotation.y += 0.1;
+      for (const ch of g.children) if (ch.userData.spin) (ch as THREE.Sprite).material.rotation += ch.userData.spin * 0.016;
       if (Math.random() < 0.9) {
         const a = Math.random() * Math.PI * 2;
         const rr = r * (0.6 + Math.random() * 0.4);
@@ -607,6 +623,7 @@ export class SkillFx {
     g.position.set(x - (1 - e) * 4, 0.4 + (1 - e) * h0, z - (1 - e) * 2.5);
     g.rotation.x += 0.2;
     g.rotation.z += 0.13;
+    for (const ch of g.children) if (ch.userData.spin) (ch as THREE.Sprite).material.rotation += ch.userData.spin * 0.016;
     // coda di scintille e fumo
     for (let i = 0; i < 3; i++) this.host.emit({ x: g.position.x + (Math.random() - 0.5) * 0.4, y: g.position.y + (Math.random() - 0.5) * 0.4, z: g.position.z + (Math.random() - 0.5) * 0.4, vx: 1.5, vy: 2, vz: 1, life: 0, max: 0.35, size: 0.1 + Math.random() * 0.06, color: col(i === 0 ? '#ffffff' : kind === 'stella' ? color : i === 1 ? '#ff9a3c' : '#6b5d52'), g: 0 });
   }
@@ -680,16 +697,23 @@ export class SkillFx {
 
   // ───────────────────────── pezzi in più ─────────────────────────
 
-  /** onda di luce a terra larga e lenta */
+  /** onda di luce a terra larga e lenta: fronte sfrangiato e braci che corrono fuori */
   private groundRing(x: number, z: number, r: number, color: string, max: number) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 56), add(color, 0.9));
-    m.rotation.x = -Math.PI / 2;
+    const m = new THREE.Mesh(discGeo(), glowMat(shockTex(), color, 1));
     m.position.set(x, 0.1, z);
+    m.rotation.y = Math.random() * Math.PI * 2;
     this.host.scene.add(m);
     this.fades.push({ obj: m, t: 0, max, fn: (o, k) => {
       o.scale.setScalar(0.3 + easeOutCubic(k) * r);
-      setOp(o, 0.9 * (1 - k));
+      setOp(o, Math.min(1, (1 - k) * 1.5));
     } });
+    const c = col(color);
+    const n = Math.min(30, Math.round(8 + r * 4));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
+      const sp = (r / max) * (0.8 + Math.random() * 0.4);
+      this.host.emit({ x: x + Math.cos(a) * 0.3, y: 0.12, z: z + Math.sin(a) * 0.3, vx: Math.cos(a) * sp, vy: 0.5 + Math.random(), vz: Math.sin(a) * sp, life: 0, max: max * 0.8, size: 0.035 + Math.random() * 0.03, color: c, g: 2 });
+    }
   }
 
   /** luci che salgono a spirale attorno a un punto */
@@ -710,23 +734,27 @@ export class SkillFx {
     }
   }
 
-  /** raggi di luce verticali che si alzano tutt'attorno */
+  /** raggi di luce che si alzano tutt'attorno: lame sottili e sfumate, mai barre piene */
   private rays(x: number, z: number, c: THREE.Color, n: number, r: number) {
+    const tint = c.clone().lerp(new THREE.Color('#ffffff'), 0.4);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
       const d = r * (0.3 + Math.random() * 0.7);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1, 0.12), add(c.clone().lerp(new THREE.Color('#ffffff'), 0.4), 0.8));
-      m.position.set(x + Math.cos(a) * d, 0, z + Math.sin(a) * d);
+      const m = glowSprite(streakTex(), tint, 1, 0.9);
+      m.center.set(0.5, 0);
+      m.position.set(x + Math.cos(a) * d, 0.05, z + Math.sin(a) * d);
       this.host.scene.add(m);
       const hgt = 2.5 + Math.random() * 2.5;
+      const wd = 0.25 + Math.random() * 0.25;
       const delay = Math.random() * 0.2;
       this.fades.push({ obj: m, t: 0, max: 0.7 + delay, fn: (o, k) => {
         const kk = clamp01((k * (0.7 + delay) - delay) / 0.7);
         const up = easeOutCubic(Math.min(1, kk * 3));
-        o.scale.set(1 - kk * 0.7, Math.max(0.01, up * hgt), 1 - kk * 0.7);
-        o.position.y = (up * hgt) / 2;
-        setOp(o, 0.8 * (1 - kk));
+        o.scale.set(wd * (1 - kk * 0.7) + 0.001, Math.max(0.01, up * hgt), 1);
+        setOp(o, 0.9 * (1 - kk));
       } });
+      // una scintilla vola su lungo il raggio
+      this.host.emit({ x: m.position.x, y: 0.2, z: m.position.z, vx: 0, vy: 5 + Math.random() * 3, vz: 0, life: 0, max: 0.5, size: 0.05, color: tint, g: 0 });
     }
   }
 
@@ -739,33 +767,41 @@ export class SkillFx {
     }
   }
 
-  /** taglio lungo e diritto lasciato da uno scatto */
+  /** taglio lungo e diritto lasciato da uno scatto: scia di vento con il filo bianco e scintille */
   private slashLine(x: number, z: number, fx: number, fz: number, len: number, color: string) {
     const g = new THREE.Group();
-    const outer = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.5), add(color, 0.85));
-    const core = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.14), add('#ffffff', 1));
+    // la scia è un arco lunghissimo e piatto: stessa texture di vento dei fendenti
+    const geo = arcGeometry(0.5, 0.86, 24, -0.25);
+    const outer = new THREE.Mesh(geo, glowMat(arcTex(), color, 1));
+    const core = new THREE.Mesh(geo, glowMat(arcTex(), '#ffffff', 0.4));
+    core.scale.set(1.01, 1.01, 1);
     for (const m of [outer, core]) {
       m.rotation.x = -Math.PI / 2;
       g.add(m);
     }
-    g.position.set(x + (fx * len) / 2, 0.6, z + (fz * len) / 2);
-    g.rotation.y = Math.atan2(fx, fz) - Math.PI / 2;
-    g.scale.set(0.01, 1, 1);
+    // arco di raggio R e ampiezza 0.5: la corda (circa mezzo raggio) segue il percorso dello scatto
+    const R = len / 0.5;
+    const sx = -fz;
+    const sz = fx;
+    g.rotation.y = Math.atan2(-fx, -fz);
+    g.position.set(x + fx * len * 0.5 - sx * R * 0.93, 0.6, z + fz * len * 0.5 - sz * R * 0.93);
+    g.scale.set(R, 1, R);
     this.host.scene.add(g);
-    this.fades.push({ obj: g, t: 0, max: 0.45, fn: (o, k) => {
-      o.scale.set(Math.max(0.01, easeOutCubic(Math.min(1, k * 4))), 1 - k * 0.8, 1);
-      setOp(o, 1 - k);
-    } });
+    this.fades.push({ obj: g, t: 0, max: 0.5, fn: (o, k) => setOp(o, k < 0.3 ? 1 : 1 - (k - 0.3) / 0.7) });
+    const c = col(color);
+    for (let i = 0; i < 18; i++) {
+      const d = Math.random() * len;
+      this.host.emit({ x: x + fx * d, y: 0.6, z: z + fz * d, vx: sx * (Math.random() - 0.5) * 3, vy: 0.5 + Math.random() * 1.5, vz: sz * (Math.random() - 0.5) * 3, life: 0, max: 0.35 + Math.random() * 0.3, size: 0.03 + Math.random() * 0.04, color: i % 3 ? c : WHITE, g: 3 });
+    }
   }
 
-  /** punte di ghiaccio che spuntano dal terreno in cerchio, poi si sciolgono */
   private iceSpikes(x: number, z: number, r: number, n: number) {
     const mat = new THREE.MeshStandardMaterial({ color: '#cdeeff', emissive: '#5ab4ff', emissiveIntensity: 0.6, flatShading: true, transparent: true, opacity: 0.95 });
     mat.userData.steady = true;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
       const d = r * (0.35 + Math.random() * 0.65);
-      const m = new THREE.Mesh(new THREE.ConeGeometry(0.16 + Math.random() * 0.1, 0.9 + Math.random() * 0.8, 5), i === 0 ? mat : mat.clone());
+      const m = new THREE.Mesh(spireGeo(0.16 + Math.random() * 0.1, 0.9 + Math.random() * 0.8), i === 0 ? mat : mat.clone());
       m.position.set(x + Math.cos(a) * d, 0, z + Math.sin(a) * d);
       m.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * 3, (Math.random() - 0.5) * 0.5);
       this.host.scene.add(m);
@@ -774,9 +810,10 @@ export class SkillFx {
         const tt = k * (1.2 + delay) - delay;
         const up = tt < 0 ? 0 : backOut(Math.min(1, tt / 0.18), 2);
         o.scale.setScalar(Math.max(0.01, up * (tt > 0.85 ? 1 - (tt - 0.85) / 0.35 : 1)));
-        o.position.y = 0.3 * up;
+        o.position.y = -0.1;
       } });
     }
+    this.snow(x, z, r, 14);
     this.dust(x, z, 0, 0, 10, 2);
   }
 
@@ -874,9 +911,14 @@ export class SkillFx {
   anvilImpact(x: number, z: number, r: number) {
     this.groundBlast(x, z, r, '#ff8a1f', true);
     // anello di fuoco che corre sul terreno
-    const fire = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 48), add('#ff6a00', 0.9));
-    fire.rotation.x = -Math.PI / 2;
+    const fire = new THREE.Mesh(discGeo(), glowMat(shockTex(), '#ff6a00', 1));
     fire.position.set(x, 0.09, z);
+    // lingue di fuoco che corrono fuori insieme all'onda
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      const sp = r * 2 * (0.8 + Math.random() * 0.4);
+      this.host.emit({ x: x + Math.cos(a) * 0.4, y: 0.15, z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 2, vz: Math.sin(a) * sp, life: 0, max: 0.4 + Math.random() * 0.2, size: 0.07 + Math.random() * 0.05, color: col(i % 3 ? '#ff7a1a' : '#ffd166'), g: -1 });
+    }
     this.host.scene.add(fire);
     this.fades.push({ obj: fire, t: 0, max: 0.55, fn: (o, k) => {
       o.scale.setScalar(0.3 + easeOutCubic(k) * r * 1.15);
@@ -944,7 +986,7 @@ export class SkillFx {
     const pz = z + fz * r * 0.65;
     this.sphereFlash(px, 0.35, pz, 0.7, '#ffffff', 0.09);
     this.slashLine(x + fx * 0.3, z + fz * 0.3, fx, fz, r * 1.05, color);
-    h.ring(px, pz, r * 0.7, '#ffffff');
+    h.ring(px, pz, r * 0.7, pale(color));
     this.shockWall(px, pz, r * 0.6, '#bfae92', 0.4);
     this.cracks(px, pz, r * 0.5, color);
     for (let i = 0; i < 6; i++) {
@@ -968,7 +1010,7 @@ export class SkillFx {
   areaHit(x: number, z: number, r: number, color: string, big: boolean) {
     const h = this.host;
     const c = col(color);
-    h.ring(x, z, r, '#ffffff');
+    h.ring(x, z, r, pale(color));
     h.ring(x, z, r * 0.7, color);
     this.shockWall(x, z, r * 0.95, '#bfae92', big ? 0.45 : 0.32);
     if (big) {
@@ -1220,18 +1262,17 @@ export class SkillFx {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
       const d = n <= 3 ? Math.random() * r * 0.5 : r * (0.3 + Math.random() * 0.7);
-      const m = new THREE.Mesh(new THREE.ConeGeometry(w + Math.random() * w, hgt * (0.7 + Math.random() * 0.6), 5), i ? mat.clone() : mat);
+      const m = new THREE.Mesh(spireGeo(w + Math.random() * w, hgt * (0.7 + Math.random() * 0.6)), i ? mat.clone() : mat);
       m.position.set(x + Math.cos(a) * d, 0, z + Math.sin(a) * d);
       m.rotation.set((Math.random() - 0.5) * 0.6, Math.random() * 3, (Math.random() - 0.5) * 0.6);
       m.castShadow = true;
       this.host.scene.add(m);
       const delay = Math.random() * 0.08;
-      const full = m.geometry.parameters.height;
       this.fades.push({ obj: m, t: 0, max: 1.1 + delay, fn: (o, k) => {
         const t = k * (1.1 + delay) - delay;
         const up = t < 0 ? 0 : t < 0.12 ? backOut(t / 0.12, 1.8) : t < 0.8 ? 1 : 1 - (t - 0.8) / 0.3;
         o.scale.set(1, Math.max(0.01, up), 1);
-        o.position.y = (full * Math.max(0.01, up)) / 2 - 0.05;
+        o.position.y = -0.05;
       } });
     }
   }
@@ -1269,42 +1310,45 @@ export class SkillFx {
     this.lightT = 0;
   }
 
-  /** raggio (cilindro, non un nastro piatto): nucleo bianco, alone colorato, anelli che lo percorrono */
+  /**
+   * Fascio di energia: fili di luce che scorrono lungo il raggio, nucleo bianco che pulsa,
+   * bagliore all'uscita e scintille che schizzano via lungo tutto il percorso.
+   */
   private beam(x: number, z: number, fx: number, fz: number, len: number, color: string, style: UniqueStyle) {
     const g = new THREE.Group();
-    const thick = style === 'roccia' ? 0.2 : 0.32;
-    const outer = new THREE.Mesh(new THREE.CylinderGeometry(thick, thick * 1.3, len, 10, 1, true), add(color, 0.7));
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(thick * 0.35, thick * 0.45, len, 8), add('#ffffff', 1));
+    const thick = style === 'roccia' ? 0.22 : 0.34;
+    const outer = new THREE.Mesh(columnGeo(thick, thick * 1.35, len), glowMat(energyTex(), color, 1, { vertexColors: true }));
+    const core = new THREE.Mesh(columnGeo(thick * 0.35, thick * 0.5, len), glowMat(energyTex(), '#ffffff', 1, { vertexColors: true }));
     for (const m of [outer, core]) {
       m.rotation.x = Math.PI / 2;
       m.position.z = len / 2;
       g.add(m);
     }
-    // anelli che corrono lungo il raggio
-    const rings: THREE.Mesh[] = [];
-    for (let i = 0; i < 4; i++) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(thick * 1.8, 0.035, 6, 20), add(color, 0.9));
-      ring.position.z = (i / 4) * len;
-      g.add(ring);
-      rings.push(ring);
-    }
-    // bagliore all'uscita
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(thick * 2.2, 12, 8), add('#ffffff', 0.8));
-    g.add(tip);
+    // bagliore a stella dove nasce il raggio
+    const tip = glowSprite(flareTex(), color, thick * 7, 1);
+    const tipCore = glowSprite(glowTex(), '#ffffff', thick * 3, 1);
+    g.add(tip, tipCore);
     g.position.set(x, style === 'roccia' ? 0.25 : 0.85, z);
     g.rotation.y = Math.atan2(fx, fz);
     this.host.scene.add(g);
-    this.fades.push({ obj: g, t: 0, max: 0.55, fn: (o, k, dt) => {
+    this.fades.push({ obj: g, t: 0, max: 0.6, fn: (o, k) => {
       // si allunga di scatto, poi si assottiglia e sparisce
       const grow = easeOutCubic(Math.min(1, k * 6));
       o.scale.set(1 - k * 0.8, 1 - k * 0.8, Math.max(0.01, grow));
-      for (const r of rings) {
-        r.position.z = (r.position.z + dt * 18) % len;
-        r.scale.setScalar(1 + Math.sin(r.position.z * 2) * 0.3);
-      }
-      tip.scale.setScalar(1 + Math.sin(k * 40) * 0.2);
+      outer.rotation.y += 0.3;
+      tip.material.rotation += 0.2;
+      tip.scale.setScalar(thick * 7 * (1 + Math.sin(k * 40) * 0.2));
       setOp(o, k < 0.3 ? 1 : 1 - (k - 0.3) / 0.7);
     } });
+    // scintille che corrono lungo il fascio e schizzano di lato
+    const c = col(color);
+    const sx = -fz;
+    const sz = fx;
+    for (let i = 0; i < 26; i++) {
+      const d = Math.random() * len;
+      const side = (Math.random() - 0.5) * 4;
+      this.host.emit({ x: x + fx * d, y: g.position.y, z: z + fz * d, vx: fx * 6 + sx * side, vy: (Math.random() - 0.3) * 3, vz: fz * 6 + sz * side, life: 0, max: 0.25 + Math.random() * 0.3, size: 0.035 + Math.random() * 0.04, color: i % 3 ? c : WHITE, g: 2 });
+    }
     if (style === 'fulmine') {
       // scariche che saltano attorno al raggio
       for (let i = 0; i < 6; i++) {
@@ -1316,26 +1360,27 @@ export class SkillFx {
     }
   }
 
-  /** ventaglio luminoso a terra per i coni (un settore di cerchio che si apre) */
+  /** getto a ventaglio: lingue di luce che partono dall'eroe, fronte sfrangiato, braci nel cono */
   private fan(x: number, z: number, fx: number, fz: number, r: number, color: string) {
     const half = 1.05;
-    const geo = new THREE.CircleGeometry(1, 32, -half, half * 2);
-    const m = new THREE.Mesh(geo, add(color, 0.5));
-    // il settore parte dall'asse x locale: lo giro sulla direzione dell'eroe
+    const geo = arcGeometry(half * 2, 0.02, 32);
+    // arcGeometry mette u lungo l'arco e v dal centro al bordo: è proprio come è disegnata fanTex
+    const m = new THREE.Mesh(geo, glowMat(fanTex(), color, 1));
     // dopo la rotazione su x l'asse y locale punta verso -z: l'angolo va preso con z invertita
     m.rotation.set(-Math.PI / 2, 0, Math.atan2(-fz, fx));
     m.position.set(x, 0.07, z);
     this.host.scene.add(m);
-    const edge = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 32, 1, -half, half * 2), add('#ffffff', 0.9));
+    const edge = new THREE.Mesh(geo, glowMat(fanTex(), '#ffffff', 0.55));
     edge.rotation.copy(m.rotation);
     edge.position.set(x, 0.075, z);
     this.host.scene.add(edge);
     for (const o of [m, edge]) {
-      this.fades.push({ obj: o, t: 0, max: 0.5, fn: (ob, k) => {
+      this.fades.push({ obj: o, t: 0, max: 0.55, fn: (ob, k) => {
         ob.scale.setScalar(Math.max(0.01, r * easeOutCubic(Math.min(1, k * 3))));
-        setOp(ob, (ob === edge ? 0.9 : 0.5) * (1 - k));
+        setOp(ob, (ob === edge ? 0.55 : 1) * (k < 0.4 ? 1 : 1 - (k - 0.4) / 0.6));
       } });
     }
+    this.cone(x + fx * 0.3, 0.5, z + fz * 0.3, fx, fz, col(color), 26, r * 2.4);
   }
 
   /** cerchio magico a terra (segno sul bersaglio o sotto l'eroe) */
@@ -1348,8 +1393,10 @@ export class SkillFx {
     const g = new THREE.Group();
     const rings: THREE.Mesh[] = [];
     for (let i = 0; i < 3; i++) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(r * (0.35 + i * 0.25), r * (0.42 + i * 0.25), 40, 1, i, Math.PI * 1.4), add(i === 1 ? '#ffffff' : color, 0.75));
+      // bracci del vortice: scie di vento a spirale che girano sempre più strette
+      const ring = new THREE.Mesh(arcGeometry(Math.PI * 1.4, 0.7, 40, i * 2.1), glowMat(arcTex(), i === 1 ? '#ffffff' : color, 0.9));
       ring.rotation.x = -Math.PI / 2;
+      ring.scale.setScalar(r * (0.45 + i * 0.25));
       ring.position.y = 0.06 + i * 0.01;
       g.add(ring);
       rings.push(ring);
@@ -1357,23 +1404,29 @@ export class SkillFx {
     let core: THREE.Mesh | null = null;
     let disk: THREE.Mesh | null = null;
     if (style === 'vuoto') {
-      core = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 14), new THREE.MeshBasicMaterial({ color: '#05020a' }));
+      // buco nero: ombra morbida al centro, disco di luce sfrangiato che gli gira attorno
+      const dark = new THREE.SpriteMaterial({ map: glowTex(), color: '#000000', transparent: true, depthWrite: false });
+      dark.userData.steady = true;
+      const hole = new THREE.Sprite(dark);
+      hole.scale.setScalar(1.8);
+      core = hole as unknown as THREE.Mesh;
       core.position.y = 1.1;
-      disk = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.4, 40), add(color, 0.85));
+      disk = new THREE.Mesh(discGeo(), glowMat(shockTex(), color, 1));
+      disk.scale.setScalar(1.4);
       disk.position.y = 1.1;
-      disk.rotation.x = -Math.PI / 2 + 0.5;
-      g.add(core, disk);
+      disk.rotation.x = 0.5;
+      g.add(disk, core);
     } else if (style === 'sangue') {
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(r * 0.9, 28), new THREE.MeshBasicMaterial({ color: '#4a0008', transparent: true, opacity: 0.8, depthWrite: false }));
-      (pool.material as THREE.MeshBasicMaterial).userData = { base: 0.8, steady: true };
-      pool.rotation.x = -Math.PI / 2;
+      const pool = new THREE.Mesh(discGeo(), new THREE.MeshBasicMaterial({ map: puffTex(), color: '#7a0010', transparent: true, opacity: 1, depthWrite: false }));
+      (pool.material as THREE.MeshBasicMaterial).userData = { base: 1, steady: true };
+      pool.scale.setScalar(r * 1.1);
       pool.position.y = 0.045;
       g.add(pool);
     } else if (style === 'luna') {
       // la rete d'argento: fili incrociati
       for (let i = -3; i <= 3; i++)
         for (const rot of [0, Math.PI / 2]) {
-          const line = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.8, 0.04), add('#ffffff', 0.85));
+          const line = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, 0.16), glowMat(glowTex(), '#e8f0ff', 0.9));
           line.rotation.set(-Math.PI / 2, 0, rot);
           if (rot) line.position.x = (i / 3) * r * 0.8;
           else line.position.z = (i / 3) * r * 0.8;
@@ -1393,8 +1446,8 @@ export class SkillFx {
       o.scale.setScalar(Math.max(0.01, open * close));
       rings.forEach((rg, i) => (rg.rotation.z += dt * (3 + i * 1.5) * (i % 2 ? -1 : 1)));
       if (core && disk) {
-        disk.rotation.z += dt * 4;
-        core.scale.setScalar(1 + Math.sin(tt * 12) * 0.08);
+        disk.rotation.y += dt * 4;
+        core.scale.setScalar(1.8 * (1 + Math.sin(tt * 12) * 0.08));
       }
       // particelle che spiraleggiano verso il centro
       em += dt;
@@ -1414,15 +1467,16 @@ export class SkillFx {
 
   /** il vuoto: una sfera nera che si gonfia, anelli che si stringono verso il centro, poi un lampo */
   private implode(x: number, z: number, r: number, color: string) {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: '#0a0412', transparent: true, opacity: 0.95, depthWrite: false }));
+    const darkM = new THREE.SpriteMaterial({ map: glowTex(), color: '#000000', transparent: true, depthWrite: false });
+    darkM.userData.steady = true;
+    const ball = new THREE.Sprite(darkM);
     ball.position.set(x, 0.9, z);
     this.host.scene.add(ball);
     this.fades.push({ obj: ball, t: 0, max: 0.5, fn: (o, k) => {
-      o.scale.setScalar(Math.max(0.01, r * 0.45 * Math.sin(Math.min(1, k * 1.2) * Math.PI)));
+      o.scale.setScalar(Math.max(0.01, r * 1.3 * Math.sin(Math.min(1, k * 1.2) * Math.PI)));
     } });
     for (let i = 0; i < 3; i++) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), add(i ? color : '#ffffff', 0.9));
-      ring.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(discGeo(), glowMat(shockTex(), i ? color : '#ffffff', 1));
       ring.position.set(x, 0.1 + i * 0.3, z);
       this.host.scene.add(ring);
       this.fades.push({ obj: ring, t: 0, max: 0.45 + i * 0.08, fn: (o, k) => {
@@ -1469,8 +1523,7 @@ export class SkillFx {
         rang = true;
         for (let i = 0; i < 4; i++) {
           this.later(i * 0.13, () => {
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 40), add(i % 2 ? '#ffffff' : color, 0.9));
-            ring.rotation.x = Math.PI / 2;
+            const ring = new THREE.Mesh(discGeo(), glowMat(shockTex(), i % 2 ? '#ffffff' : color, 1));
             ring.position.set(x, 2.2 - i * 0.5, z);
             this.host.scene.add(ring);
             this.fades.push({ obj: ring, t: 0, max: 0.6, fn: (ob, kk) => {
@@ -1488,65 +1541,68 @@ export class SkillFx {
 
   /** pugno di pietra gigante che esce dal suolo e ricade */
   private stoneFist(x: number, z: number, r: number) {
+    // un pugno di roccia viva: spuntoni storti che erompono insieme, con vene di lava accese
     const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: '#7a6e60', roughness: 0.95, flatShading: true, emissive: '#ffb35c', emissiveIntensity: 0.05 });
+    const mat = new THREE.MeshStandardMaterial({ color: '#7a6e60', roughness: 0.95, flatShading: true, emissive: '#ff7a2a', emissiveIntensity: 0.12 });
     mat.userData.steady = true;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.9), mat);
-    arm.position.y = 0.8;
-    const fist = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 1.2), mat);
-    fist.position.y = 2;
-    g.add(arm, fist);
-    for (let i = 0; i < 4; i++) {
-      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.5), mat);
-      finger.position.set(-0.5 + i * 0.33, 2.55, 0.2);
-      g.add(finger);
-    }
-    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.3), mat);
-    thumb.position.set(0.75, 2.1, 0.3);
-    g.add(thumb);
-    // crepe di lava sulla pietra
-    const lava = add('#ff8a3d', 0.9);
-    for (let i = 0; i < 5; i++) {
-      const v = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5 + Math.random() * 0.5, 0.02), lava);
-      v.position.set((Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 1.6, 0.46);
-      v.rotation.z = (Math.random() - 0.5) * 0.8;
-      g.add(v);
+    const lavaMat = new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: 0.8, flatShading: true, emissive: '#ff6a10', emissiveIntensity: 1.4 });
+    lavaMat.userData.steady = true;
+    const spires = 7;
+    for (let i = 0; i < spires; i++) {
+      const center = i === 0;
+      const a = (i / (spires - 1)) * Math.PI * 2;
+      const d = center ? 0 : 0.45 + Math.random() * 0.25;
+      const h = center ? 2.6 : 1.2 + Math.random() * 1.1;
+      const w = center ? 0.7 : 0.32 + Math.random() * 0.2;
+      const rock = new THREE.Mesh(jaggedGeo(0.45), i % 3 === 2 ? lavaMat : mat);
+      rock.scale.set(w, h / 2, w * (0.8 + Math.random() * 0.4));
+      rock.position.set(Math.cos(a) * d, h / 2 - 0.2, Math.sin(a) * d);
+      rock.rotation.set(Math.sin(a) * d * 0.7, Math.random() * 3, -Math.cos(a) * d * 0.7);
+      g.add(rock);
     }
     g.scale.setScalar(r / 2);
     g.position.set(x, -3, z);
-    g.rotation.y = Math.random() * Math.PI;
     this.host.scene.add(g);
     this.fades.push({ obj: g, t: 0, max: 1.3, fn: (o, k) => {
       const t = k * 1.3;
       o.position.y = t < 0.15 ? -3 + backOut(t / 0.15, 1.4) * 3 : t < 0.9 ? Math.sin((t - 0.15) * 8) * 0.04 : -(t - 0.9) * 7;
+      lavaMat.emissiveIntensity = 1.4 * (1 - k * 0.6) + Math.sin(t * 20) * 0.2;
     } });
     this.spray(x, 0.3, z, col('#8a7d6c'), 30, 6, 12);
+    this.spray(x, 0.6, z, col('#ff9a3d'), 18, 5, 8);
     this.dust(x, z, 0, 0, 24, 3.5);
   }
 
-  /** blocco di ghiaccio che cade sul bersaglio, resta e si frantuma */
+  /** gabbia di cristalli di ghiaccio che spunta attorno al bersaglio, resta e si frantuma */
   private iceBlock(x: number, z: number, r: number) {
-    const mat = new THREE.MeshStandardMaterial({ color: '#cdeeff', emissive: '#5ab4ff', emissiveIntensity: 0.5, transparent: true, opacity: 0.75, roughness: 0.15, metalness: 0.1, flatShading: true });
+    const mat = new THREE.MeshStandardMaterial({ color: '#cdeeff', emissive: '#5ab4ff', emissiveIntensity: 0.55, transparent: true, opacity: 0.8, roughness: 0.15, metalness: 0.1, flatShading: true });
     mat.userData.steady = true;
     const g = new THREE.Group();
-    const block = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, 1.8, r * 0.9), mat);
-    block.position.y = 0.9;
-    g.add(block);
-    for (let i = 0; i < 6; i++) {
-      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 5), mat);
-      const a = (i / 6) * Math.PI * 2;
-      sp.position.set(Math.cos(a) * r * 0.5, 0.35, Math.sin(a) * r * 0.5);
-      sp.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
-      g.add(sp);
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
+      const d = r * (0.25 + Math.random() * 0.25);
+      const h = 0.9 + Math.random() * 1.2;
+      const cr = new THREE.Mesh(jaggedGeo(0.3), mat);
+      cr.scale.set(0.16 + Math.random() * 0.1, h / 2, 0.16 + Math.random() * 0.1);
+      cr.position.set(Math.cos(a) * d, h / 2 - 0.1, Math.sin(a) * d);
+      // i cristalli si piegano verso il centro, come una gabbia che si chiude
+      cr.rotation.set(-Math.sin(a) * 0.35, Math.random() * 3, Math.cos(a) * 0.35);
+      g.add(cr);
     }
+    const heart = glowSprite(glowTex(), '#9fd8ff', r * 1.4, 0.6);
+    heart.position.y = 0.8;
+    g.add(heart);
     g.position.set(x, 0, z);
     g.scale.set(1, 0.01, 1);
     this.host.scene.add(g);
     this.fades.push({ obj: g, t: 0, max: 2.4, fn: (o, k) => {
       const t = k * 2.4;
-      o.scale.set(1, Math.max(0.01, t < 0.12 ? backOut(t / 0.12, 1.6) : 1), 1);
-      mat.opacity = t > 2.1 ? 0.75 * (1 - (t - 2.1) / 0.3) : 0.75;
+      o.scale.set(1, Math.max(0.01, t < 0.14 ? backOut(t / 0.14, 1.6) : 1), 1);
+      mat.opacity = t > 2.1 ? 0.8 * (1 - (t - 2.1) / 0.3) : 0.8;
+      heart.material.opacity = (0.45 + Math.sin(t * 6) * 0.15) * (t > 2.1 ? 1 - (t - 2.1) / 0.3 : 1);
     } });
+    this.snow(x, z, r, 16);
     this.later(2.1, () => {
       this.shards(x, 1, z, 0, 1, '#bde0fe', 18);
       this.snow(x, z, r, 30);
@@ -1559,10 +1615,12 @@ export class SkillFx {
    */
   private crescent(x: number, z: number, fx: number, fz: number, r: number, color: string, spin: boolean) {
     const g = new THREE.Group();
-    const blade = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40, 1, -1.2, 2.4), add(color, 0.7));
-    const core = new THREE.Mesh(new THREE.RingGeometry(0.93, 0.97, 40, 1, -1.1, 2.2), add('#ffffff', 0.95));
-    const trail = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.8, 40, 1, -1.3, 2.6), add(color, 0.2));
-    g.add(trail, blade, core);
+    const geo = arcGeometry(2.4, 0.62, 40, -1.2);
+    const blade = new THREE.Mesh(geo, glowMat(arcTex(), color, 1));
+    const core = new THREE.Mesh(geo, glowMat(arcTex(), '#ffffff', 0.4));
+    core.scale.set(1.02, 1.02, 1);
+    core.position.z = 0.01;
+    g.add(blade, core);
     g.rotation.set(-Math.PI / 2, 0, Math.atan2(-fz, fx));
     g.position.set(x, 0.8, z);
     this.host.scene.add(g);
@@ -1586,15 +1644,34 @@ export class SkillFx {
    * un attimo (anticipazione), poi cade in picchiata e schianta il suolo quando arriva il danno.
    */
   private judgmentHammer(x: number, z: number, r: number, color: string) {
-    const gold = new THREE.MeshStandardMaterial({ color: '#c98f2e', emissive: '#ffb83a', emissiveIntensity: 0.55, metalness: 0.7, roughness: 0.35, flatShading: true });
+    const gold = new THREE.MeshStandardMaterial({ color: '#c98f2e', emissive: '#ffb83a', emissiveIntensity: 0.22, metalness: 0.7, roughness: 0.35, flatShading: true });
     gold.userData.steady = true;
     const g = new THREE.Group();
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.6, 0.6), gold);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.66, 0.66), add('#fff1a8', 0.9));
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.4, 6), gold);
+    // testa del martello di profilo: facce svasate, smussate, con le punte che si allargano
+    const prof = new THREE.Shape();
+    prof.moveTo(-0.6, -0.36);
+    prof.lineTo(-0.42, -0.26);
+    prof.lineTo(0.42, -0.26);
+    prof.lineTo(0.6, -0.36);
+    prof.lineTo(0.6, 0.36);
+    prof.lineTo(0.42, 0.26);
+    prof.lineTo(-0.42, 0.26);
+    prof.lineTo(-0.6, 0.36);
+    prof.closePath();
+    const headGeo = new THREE.ExtrudeGeometry(prof, { depth: 0.44, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2 });
+    headGeo.translate(0, 0, -0.22);
+    const head = new THREE.Mesh(headGeo, gold);
+    // fascia di rune accese al centro della testa
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10, 1, true), glowMat(runeTex(), '#fff1a8', 1));
+    band.rotation.z = Math.PI / 2;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 7), gold);
     handle.position.y = 1;
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 6), add('#fff6c0', 0.25));
-    g.add(head, band, handle, glow);
+    const pommel = new THREE.Mesh(jaggedGeo(0.15), gold);
+    pommel.scale.setScalar(0.13);
+    pommel.position.y = 1.78;
+    const glow = glowSprite(glowTex(), '#fff6c0', 2.2, 0.6);
+    const flare = glowSprite(flareTex(), '#ffe9a0', 2.6, 0.8);
+    g.add(head, band, handle, pommel, glow, flare);
     g.position.set(x, 3.4, z);
     this.host.scene.add(g);
     this.host.column(x, z, color);
@@ -1617,7 +1694,10 @@ export class SkillFx {
         o.scale.set(1.1, 0.88, 1.1);
         setOp(o, 1 - (t - T) / 0.5);
       }
-      glow.scale.setScalar(1 + Math.sin(t * 30) * 0.08);
+      glow.scale.setScalar(2.2 * (1 + Math.sin(t * 30) * 0.08));
+      flare.material.rotation = t * 3;
+      // scia di scintille dorate mentre piomba
+      if (t > 0.18 && t < T) this.host.emit({ x: x + (Math.random() - 0.5) * 0.6, y: o.position.y + 0.3, z: z + (Math.random() - 0.5) * 0.6, vx: (Math.random() - 0.5), vy: 3, vz: (Math.random() - 0.5), life: 0, max: 0.4, size: 0.05, color: col('#ffe28a'), g: 0 });
     } });
     this.later(T - 0.04, () => {
       this.rays(x, z, col('#fff1a8'), 12, r * 1.4);
@@ -1628,18 +1708,20 @@ export class SkillFx {
     });
   }
 
-  /** luna piena che sorge dietro l'evocatrice */
+  /** luna piena che sorge dietro l'evocatrice, con l'alone che respira e polvere di stelle */
   private moon(x: number, z: number, color: string) {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(1.1, 28), add(color, 0.9));
-    const halo = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.6, 32), add('#ffffff', 0.4));
     const g = new THREE.Group();
-    g.add(m, halo);
+    const m = glowSprite(moonTex(), '#ffffff', 2.8, 1);
+    m.material.blending = THREE.NormalBlending;
+    const halo = glowSprite(glowTex(), color, 4.4, 0.55);
+    g.add(halo, m);
     g.position.set(x, 1, z - 1.5);
     this.host.scene.add(g);
     this.fades.push({ obj: g, t: 0, max: 1.6, fn: (o, k) => {
       o.position.y = 1 + easeOutCubic(Math.min(1, k * 2)) * 2.6;
-      halo.scale.setScalar(1 + Math.sin(k * 20) * 0.05);
+      halo.scale.setScalar(4.4 * (1 + Math.sin(k * 20) * 0.06));
       setOp(o, k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
+      if (Math.random() < 0.5) this.host.emit({ x: x + (Math.random() - 0.5) * 2.4, y: o.position.y + (Math.random() - 0.5) * 2, z: z - 1.4, vx: 0, vy: -0.6, vz: 0.4, life: 0, max: 0.8, size: 0.04, color: col('#e8f0ff'), g: 0 });
     } });
   }
 
@@ -1648,7 +1730,8 @@ export class SkillFx {
     const mat = new THREE.MeshStandardMaterial({ color: '#e8e2d0', roughness: 0.8, flatShading: true });
     mat.userData.steady = true;
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.32), mat);
+      const m = new THREE.Mesh(this.chunkGeo, mat);
+      m.scale.set(0.5, 0.5, 1.8);
       const a = Math.random() * Math.PI * 2;
       const sp = 1.5 + Math.random() * 2.5;
       m.position.set(x, 0.2, z);
@@ -1682,13 +1765,14 @@ export class SkillFx {
       if (k >= 1) tex.dispose();
     } });
     if (id === 'aureola') {
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.07, 8, 32), add('#fff1a8', 1));
-      halo.rotation.x = Math.PI / 2;
+      const halo = new THREE.Mesh(discGeo(), glowMat(shockTex(), '#fff1a8', 1));
+      halo.scale.setScalar(0.6);
       halo.position.set(x, 2.3, z);
       this.host.scene.add(halo);
       this.fades.push({ obj: halo, t: 0, max: 1.4, fn: (o, k) => {
         o.position.y = 2.3 + Math.sin(k * 8) * 0.05;
-        o.scale.setScalar(backOut(Math.min(1, k * 4), 2));
+        o.scale.setScalar(0.6 * backOut(Math.min(1, k * 4), 2));
+        o.rotation.y = k * 6;
         setOp(o, k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
       } });
       this.petals(x, z, ['#fff1a8', '#ffffff', '#ffe28a'], 26, 2);
@@ -1726,9 +1810,9 @@ export class SkillFx {
       rimBot.position.y = 0.02;
       // stemma al centro dello scudo: due anelli e un rombo che girano
       const emblem = new THREE.Group();
-      const ringA = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 6), add('#ffffff', 0.9));
-      const ringB = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.4, 24), add(color, 0.8));
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), add('#ffffff', 1));
+      const ringA = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), glowMat(runeTex(), '#ffffff', 0.95));
+      const ringB = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), glowMat(runeTex(), color, 0.8));
+      const gem = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), glowMat(flareTex(), '#ffffff', 1));
       emblem.add(ringA, ringB, gem);
       emblem.position.set(0, 0.85, 1.13);
       shield.add(outer, inner, rimTop, rimBot, emblem);
@@ -1770,14 +1854,14 @@ export class SkillFx {
     if (r.markT > 0.035) {
       r.markT = 0;
       for (const side of [-0.18, 0.18]) {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.5), new THREE.MeshBasicMaterial({ color: '#241c16', transparent: true, opacity: 0.6, depthWrite: false }));
-        (m.material as THREE.MeshBasicMaterial).userData = { base: 0.6, steady: true };
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.6), new THREE.MeshBasicMaterial({ map: puffTex(), color: '#241c16', transparent: true, opacity: 1, depthWrite: false }));
+        (m.material as THREE.MeshBasicMaterial).userData = { base: 1, steady: true };
         m.rotation.set(-Math.PI / 2, 0, -face);
         m.position.set(x + sx * side, 0.047, z + sz * side);
         m.renderOrder = 1;
         this.host.scene.add(m);
         this.fades.push({ obj: m, t: 0, max: 1.6, fn: (o, k) => setOp(o, 1 - k * k) });
-        const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.5), add(color, 0.9));
+        const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.7), glowMat(glowTex(), color, 0.9));
         glow.rotation.set(-Math.PI / 2, 0, -face);
         glow.position.set(x + sx * side, 0.05, z + sz * side);
         this.host.scene.add(glow);
@@ -1815,7 +1899,7 @@ export class SkillFx {
   shieldImpact(x: number, z: number, fx: number, fz: number, color = '#9fc7ff') {
     const c = col(color);
     this.sphereFlash(x, 0.8, z, 0.8, '#ffffff', 0.1);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.85, 32), add(color, 0.95));
+    const ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glowMat(shockTex(), color, 1));
     ring.position.set(x, 0.8, z);
     ring.rotation.y = Math.atan2(fx, fz);
     this.host.scene.add(ring);
@@ -1844,7 +1928,11 @@ export class SkillFx {
   /** schegge piatte di energia (esagoni) che volano, girano e cadono */
   private shards(x: number, y: number, z: number, fx: number, fz: number, color: string, n: number) {
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(0.09 + Math.random() * 0.08, 6), add(i % 3 ? color : '#ffffff', 0.95));
+      // scheggia storta: un triangolo irregolare, come vetro che si rompe
+      const sz = 0.1 + Math.random() * 0.12;
+      const tri = new THREE.BufferGeometry();
+      tri.setAttribute('position', new THREE.Float32BufferAttribute([0, sz, 0, -sz * (0.3 + Math.random() * 0.6), -sz * (0.4 + Math.random() * 0.5), 0, sz * (0.3 + Math.random() * 0.6), -sz * (0.2 + Math.random() * 0.6), 0], 3));
+      const m = new THREE.Mesh(tri, add(i % 3 ? color : '#ffffff', 0.95));
       m.position.set(x + (Math.random() - 0.5) * 1.2, y + (Math.random() - 0.5) * 1, z + (Math.random() - 0.5) * 1.2);
       m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
       const a = Math.atan2(fz, fx) + (Math.random() - 0.5) * 2.2;
@@ -1865,46 +1953,58 @@ export class SkillFx {
 
   // ───────────────────────── pezzi ─────────────────────────
 
+  /** lampo di luce: un bagliore morbido con le punte a stella che ruotano */
   private sphereFlash(x: number, y: number, z: number, r: number, color: string, max: number) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), add(color, 0.9));
-    m.position.set(x, y, z);
-    m.scale.setScalar(0.01);
-    this.host.scene.add(m);
-    this.fades.push({ obj: m, t: 0, max, fn: (o, k) => {
-      o.scale.setScalar(Math.max(0.01, r * easeOutCubic(Math.min(1, k * 1.6))));
-      setOp(o, 0.6 * (1 - k) ** 2);
+    const g = new THREE.Group();
+    const soft = glowSprite(glowTex(), color, 0.01, 1);
+    const star = glowSprite(flareTex(), color, 0.01, 1);
+    star.material.rotation = Math.random() * Math.PI;
+    g.add(soft, star);
+    g.position.set(x, y, z);
+    this.host.scene.add(g);
+    this.fades.push({ obj: g, t: 0, max, fn: (_o, k) => {
+      const e = easeOutCubic(Math.min(1, k * 1.6));
+      soft.scale.setScalar(Math.max(0.01, r * 2.6 * e));
+      star.scale.setScalar(Math.max(0.01, r * 3.4 * e));
+      star.material.rotation += 0.05;
+      setOp(g, (1 - k) ** 2);
     } });
   }
 
-  /** muro di polvere che si allarga dal centro (cilindro aperto) */
+  /** muro di polvere che si allarga dal centro: sbuffi che rotolano fuori e un fronte di luce */
   private shockWall(x: number, z: number, r: number, color: string, max: number) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.6, 32, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
-    m.position.set(x, 0.3, z);
-    this.host.scene.add(m);
-    this.fades.push({ obj: m, t: 0, max, fn: (o, k) => {
-      const e = easeOutCubic(k);
-      o.scale.set(0.3 + e * r, 1 - k * 0.6, 0.3 + e * r);
-      o.position.y = 0.3 * (1 - k * 0.6);
-      setOp(o, 0.5 * (1 - k));
-    } });
+    const n = Math.min(40, Math.round(14 + r * 7));
+    const c = col(color).lerp(col('#a89880'), 0.6);
+    // colori spenti: il sistema delle particelle li disegna come sbuffi di polvere
+    c.getHSL(this.hsl);
+    c.setHSL(this.hsl.h, Math.min(0.3, this.hsl.s), Math.min(0.68, this.hsl.l));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
+      const sp = (r / max) * (0.7 + Math.random() * 0.4);
+      this.host.emit({ x: x + Math.cos(a) * 0.3, y: 0.15 + Math.random() * 0.2, z: z + Math.sin(a) * 0.3, vx: Math.cos(a) * sp, vy: 0.4 + Math.random() * 0.6, vz: Math.sin(a) * sp, life: 0, max: max * (1 + Math.random() * 0.5), size: 0.16 + Math.random() * 0.12, color: c, g: 0.4 });
+    }
+    this.groundRing(x, z, r, color, max);
   }
 
+  /** cupola di luce: un bagliore che si gonfia e una corona di scintille che sale */
   private dome(x: number, z: number, r: number, color: string) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), add(color, 0.45));
-    m.position.set(x, 0, z);
-    this.host.scene.add(m);
-    this.fades.push({ obj: m, t: 0, max: 0.5, fn: (o, k) => {
-      o.scale.setScalar(r * backOut(Math.min(1, k * 2.5), 1.6));
-      setOp(o, 0.45 * (1 - k));
+    const glow = glowSprite(glowTex(), color, 0.01, 0.7);
+    glow.position.set(x, r * 0.4, z);
+    this.host.scene.add(glow);
+    this.fades.push({ obj: glow, t: 0, max: 0.5, fn: (o, k) => {
+      o.scale.setScalar(Math.max(0.01, r * 2.6 * backOut(Math.min(1, k * 2.5), 1.6)));
+      setOp(o, 0.7 * (1 - k));
     } });
+    this.spiral(x, z, col(color), 24, r * 0.8);
   }
 
   /** macchia bruciata a terra che sbiadisce piano */
   private scorch(x: number, z: number, r: number) {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#1c1612', transparent: true, opacity: 0.55, depthWrite: false }));
-    m.material.userData.base = 0.55;
+    // bruciatura dal bordo irregolare (stessa texture degli sbuffi di fumo)
+    const m = new THREE.Mesh(discGeo(), new THREE.MeshBasicMaterial({ map: puffTex(), color: '#000000', transparent: true, opacity: 1, depthWrite: false }));
+    m.material.userData.base = 1;
     m.material.userData.steady = true;
-    m.rotation.x = -Math.PI / 2;
+    m.rotation.y = Math.random() * Math.PI * 2;
     m.position.set(x, 0.045, z);
     m.scale.setScalar(r);
     m.renderOrder = 1;
@@ -1915,8 +2015,9 @@ export class SkillFx {
   /** crepe che partono dal centro: linee spezzate incandescenti che si raffreddano */
   private cracks(x: number, z: number, r: number, color: string) {
     const g = new THREE.Group();
-    const hot = add('#ffd27a', 1);
-    const warm = add(color, 1);
+    // segmenti sfumati e sovrapposti: una crepa che arde, non strisce piene
+    const hot = glowMat(glowTex(), '#ffd27a', 1);
+    const warm = glowMat(glowTex(), color, 1);
     const n = 9;
     for (let i = 0; i < n; i++) {
       let a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
@@ -1930,7 +2031,7 @@ export class SkillFx {
         const nx = px + Math.cos(a) * l;
         const nz = pz + Math.sin(a) * l;
         const w = 0.09 * (1 - s / segs) + 0.025;
-        const seg = new THREE.Mesh(new THREE.PlaneGeometry(l, w), s < 2 ? hot : warm);
+        const seg = new THREE.Mesh(new THREE.PlaneGeometry(l * 1.3, w * 2.6), s < 2 ? hot : warm);
         seg.rotation.set(-Math.PI / 2, 0, -a);
         seg.position.set((px + nx) / 2, 0, (pz + nz) / 2);
         g.add(seg);
