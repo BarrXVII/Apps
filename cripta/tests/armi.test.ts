@@ -95,3 +95,24 @@ describe('nuovi mostri', () => {
     if (same) expect(elite[0].maxHp).toBeGreaterThan(same.maxHp * 2);
   });
 });
+
+describe('balzo devastante', () => {
+  it('salta ad arco e colpisce all’atterraggio, non prima', () => {
+    const w = new World(d, [makeSlot('bruno', 3, 'base', 'balzo')], 1, newRunState());
+    expect(w.team[0].skill.id).toBe('balzo');
+    w.units = w.units.filter((u) => u.team !== 'mostri');
+    const h = w.hero;
+    const foe = w.spawnEnemy(ENEMY_BY_ID.cinghiale, h.x + 3, h.z);
+    foe.awake = true;
+    const hp0 = foe.hp;
+    w.input.skill = true;
+    w.step(1 / 60);
+    w.input.skill = false;
+    expect(h.leap).toBeTruthy();
+    expect(foe.hp).toBe(hp0);
+    for (let i = 0; i < 40 && h.leap; i++) w.step(1 / 60);
+    expect(h.leap).toBeNull();
+    expect(foe.hp).toBeLessThan(hp0);
+    expect(Math.hypot(foe.x - h.x, foe.z - h.z)).toBeLessThan(2);
+  });
+});

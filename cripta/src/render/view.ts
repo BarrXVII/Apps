@@ -45,6 +45,11 @@ interface UnitView {
   jolt?: number;
   /** passi: tempo dall'ultimo sbuffo di polvere */
   step?: number;
+  /** tempo d'attacco visto l'ultima volta: se torna indietro è partito un colpo nuovo */
+  lastAtk?: number;
+  lastCast?: number;
+  /** scia del salto e dello scatto */
+  trail?: number;
 }
 
 interface Particle {
@@ -123,6 +128,8 @@ export class GameView {
   private pMesh: THREE.InstancedMesh;
   private bolts: { line: THREE.Line; t: number }[] = [];
   private rings: { mesh: THREE.Mesh; t: number; max: number; r: number }[] = [];
+  /** cerchi magici a terra: girano, si allargano un poco e svaniscono */
+  private circles: { mesh: THREE.Group; t: number; max: number; r: number; spin: number }[] = [];
   private floaters: Floater[] = [];
   /** il sistema chiede meno movimento: scossa ridotta */
   private calm = reducedMotion();
@@ -308,6 +315,8 @@ export class GameView {
     this.bolts = [];
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
+    for (const c of this.circles) this.scene.remove(c.mesh);
+    this.circles = [];
     for (const c of this.columns) this.scene.remove(c.mesh);
     this.columns = [];
     for (const sl of this.slashes) this.scene.remove(sl.mesh);
@@ -699,6 +708,18 @@ export class GameView {
           if (v) v.charge = 0.45;
           break;
         }
+        case 'atterraggio': {
+          // crepe a stella, polvere e sassi che saltano via
+          this.ring(e.x, e.z, e.r, '#ffd8a0');
+          this.ring(e.x, e.z, e.r * 0.6, '#ffffff');
+          for (let i = 0; i < 26; i++) {
+            const a = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
+            const sp = 2 + Math.random() * 3;
+            this.particles.push({ x: e.x + Math.cos(a) * 0.4, y: 0.1, z: e.z + Math.sin(a) * 0.4, vx: Math.cos(a) * sp, vy: 0.6 + Math.random() * 1.2, vz: Math.sin(a) * sp, life: 0, max: 0.5 + Math.random() * 0.3, size: 0.07 + Math.random() * 0.07, color: new THREE.Color(i % 3 ? '#9a8c78' : '#6a6058'), g: 4 });
+          }
+          this.trauma = Math.min(1, this.trauma + 0.2);
+          break;
+        }
         case 'teletrasporto':
           this.ring(e.x, e.z, 1.6, '#7cf7ff');
           this.burst(e.x, 0.8, e.z, '#7cf7ff', 30, 4);
@@ -800,6 +821,75 @@ export class GameView {
     m.position.set(x, 2, z);
     this.scene.add(m);
     this.columns.push({ mesh: m, t: 0 });
+  }
+
+  /** Cerchio magico a terra: due anelli e una stella a sei punte che girano. */
+  private magicCircle(x: number, z: number, r: number, color: string, max = 0.5) {
+    const g = new THREE.Group();
+    const mat = () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+    const outer = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), mat());
+    const inner = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.6, 6), mat());
+    const star = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.68, 3, 1), mat());
+    const star2 = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.68, 3, 1), mat());
+    star2.rotation.z = Math.PI;
+    for (const m of [outer, inner, star, star2]) {
+      m.rotation.x = -Math.PI / 2;
+      g.add(m);
+    }
+    star.rotation.set(-Math.PI / 2, 0, 0);
+    star2.rotation.set(-Math.PI / 2, 0, Math.PI);
+    g.position.set(x, 0.07, z);
+    g.scale.setScalar(0.01);
+    this.scene.add(g);
+    this.circles.push({ mesh: g, t: 0, max, r, spin: 2.5 });
+  }
+
+  /**
+   * Effetti che accompagnano ogni attacco dell'eroe, diversi per arma e per colpo della combo:
+   * polvere del passo, scintille dalla mano, cerchi magici, onde dei colpi finali.
+   */
+  private attackFx(v: UnitView, u: Unit, w: World) {
+    const s = w.team[u.slot];
+    if (!s) return;
+    const color = s.arma?.glow ?? w.dartColor(s.def.id);
+    const fx = Math.sin(u.face);
+    const fz = Math.cos(u.face);
+    const finale = u.combo === 3;
+    const dust = (n: number, back: number, sp: number) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.particles.push({ x: u.x - fx * back + Math.cos(a) * 0.15, y: 0.06, z: u.z - fz * back + Math.sin(a) * 0.15, vx: -fx * sp + Math.cos(a) * 0.8, vy: 0.4 + Math.random() * 0.6, vz: -fz * sp + Math.sin(a) * 0.8, life: 0, max: 0.35 + Math.random() * 0.2, size: 0.07 + Math.random() * 0.05, color: new THREE.Color('#a89880'), g: 0.8 });
+      }
+    };
+    const hand = () => {
+      const p = new THREE.Vector3();
+      (v.rig.armR ?? v.rig.body).getWorldPosition(p);
+      return p;
+    };
+    if (s.def.attack === 'mischia') {
+      // il piede spinge: polvere dietro; i colpi finali alzano un'onda a terra
+      dust(finale ? 10 : 4, 0.25, finale ? 2.2 : 1.2);
+      if (finale) {
+        this.ring(u.x + fx * 0.8, u.z + fz * 0.8, 2, color);
+        this.burst(u.x + fx * 1.2, 0.3, u.z + fz * 1.2, color, 10, 3);
+      }
+    } else if (s.def.attack === 'freccia') {
+      // lampo e scintille alla mano che scocca, rinculo di polvere
+      const p = hand();
+      this.burst(p.x + fx * 0.3, Math.max(0.6, p.y), p.z + fz * 0.3, color, finale ? 12 : 5, finale ? 3 : 2);
+      dust(finale ? 8 : 2, -0.2, -1);
+      if (finale) this.ring(u.x, u.z, 1.4, color);
+    } else {
+      // incantesimo: un cerchio magico sotto i piedi e luci che salgono alla mano
+      this.magicCircle(u.x, u.z, finale ? 1.6 : 0.9, color, finale ? 0.65 : 0.4);
+      const p = hand();
+      for (let i = 0; i < (finale ? 14 : 6); i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 0.5 + Math.random() * 0.5;
+        this.particles.push({ x: u.x + Math.cos(a) * r, y: 0.15, z: u.z + Math.sin(a) * r, vx: (p.x - u.x - Math.cos(a) * r) * 2.5, vy: 2 + Math.random(), vz: (p.z - u.z - Math.sin(a) * r) * 2.5, life: 0, max: 0.35, size: 0.06, color: new THREE.Color(color), g: 0 });
+      }
+      if (finale) this.burst(u.x + fx * 0.8, 1, u.z + fz * 0.8, color, 14, 3.5);
+    }
   }
 
   private ring(x: number, z: number, r: number, color: string) {
@@ -1229,7 +1319,44 @@ export class GameView {
     const cur = rig.root.scale.x;
     rig.root.scale.setScalar(cur + (sc - cur) * Math.min(1, dt * 6));
     const frozen = u.freeze > 0;
+    // ogni colpo nuovo dell'eroe porta i suoi effetti; gli incantesimi un cerchio magico
+    if (u.kind === 'eroe') {
+      if (u.atkAnim < (v.lastAtk ?? 99)) this.attackFx(v, u, w);
+      if (u.castAnim < (v.lastCast ?? 99)) {
+        const s = w.team[u.slot];
+        const col = s?.arma?.glow ?? w.dartColor(s?.def.id ?? '');
+        this.magicCircle(u.x, u.z, 1.5, col, 0.6);
+        this.burst(u.x, 1.4, u.z, col, 12, 2.5);
+      }
+      v.lastAtk = u.atkAnim;
+      v.lastCast = u.castAnim;
+      // salto e scatti: scia di polvere e di luce
+      if (u.leap || u.dash) {
+        v.trail = (v.trail ?? 0) + dt;
+        if (v.trail > 0.025) {
+          v.trail = 0;
+          const col = u.leap ? '#ffd8a0' : w.dartColor(w.team[u.slot]?.def.id ?? '');
+          this.particles.push({ x: u.x + (Math.random() - 0.5) * 0.3, y: u.leap ? 0.2 + rig.root.position.y : 0.5 + Math.random() * 0.6, z: u.z + (Math.random() - 0.5) * 0.3, vx: 0, vy: 0.3, vz: 0, life: 0, max: 0.3, size: 0.09, color: new THREE.Color(col), g: 0 });
+        }
+      }
+    }
     animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1);
+    // salto ad arco: sale, si raccoglie in avanti e si allunga scendendo
+    if (u.leap) {
+      const k = Math.min(1, u.leap.t / u.leap.max);
+      rig.root.position.y = Math.sin(k * Math.PI) * 1.5;
+      rig.body.rotation.x += Math.sin(k * Math.PI) * 0.6;
+      if (rig.armR) rig.armR.rotation.x = -2.6 + k * 2.2;
+      if (rig.armL) rig.armL.rotation.x = -2.4 + k * 2;
+      const st = 1 + Math.sin(k * Math.PI) * 0.12;
+      rig.body.scale.set(rig.body.scale.x / Math.sqrt(st), rig.body.scale.y * st, rig.body.scale.z / Math.sqrt(st));
+    }
+    // scatto: tutto proteso in avanti, braccia indietro come chi corre a perdifiato
+    if (u.dash) {
+      rig.body.rotation.x += 0.45;
+      if (rig.armR) rig.armR.rotation.x = 0.9;
+      if (rig.armL) rig.armL.rotation.x = 0.7;
+    }
     // appena emerso si schiaccia un attimo, come chi atterra (volume conservato)
     if (v.born > 0.3 && v.born < 0.6) {
       const sq = 1 - Math.sin(((v.born - 0.3) / 0.3) * Math.PI) * 0.12;
@@ -1669,6 +1796,15 @@ export class GameView {
     this.pMesh.instanceMatrix.needsUpdate = true;
     if (this.pMesh.instanceColor) this.pMesh.instanceColor.needsUpdate = true;
 
+    for (const c of this.circles) {
+      c.t += dt;
+      const k = Math.min(1, c.t / c.max);
+      c.mesh.scale.setScalar(c.r * backOut(Math.min(1, k * 3), 1.6) * (1 + k * 0.15));
+      c.mesh.rotation.y += c.spin * dt;
+      for (const m of c.mesh.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.85 * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4);
+      if (k >= 1) this.scene.remove(c.mesh);
+    }
+    this.circles = this.circles.filter((c) => c.t < c.max);
     for (const r of this.rings) {
       r.t += dt;
       const k = r.t / r.max;

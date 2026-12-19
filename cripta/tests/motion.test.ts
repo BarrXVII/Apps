@@ -44,7 +44,8 @@ describe('movimento naturale', () => {
           const pose = [rig.armR!.rotation.x, rig.armL!.rotation.x, rig.body.rotation.x, rig.body.position.z, rig.body.scale.y];
           if (prev) for (let j = 0; j < pose.length; j++) {
             // il giro completo del colpo finale ruota il corpo su Y, qui guardiamo solo braccia e busto
-            expect(Math.abs(pose[j] - prev[j]), `parte ${j} al fotogramma ${i}`).toBeLessThan(0.9);
+            // un colpo vero è veloce (fino a ~70° a fotogramma), ma senza pose che saltano
+            expect(Math.abs(pose[j] - prev[j]), `parte ${j} al fotogramma ${i}`).toBeLessThan(1.2);
           }
           prev = pose;
           const s = rig.body.scale;

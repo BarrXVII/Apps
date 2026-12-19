@@ -78,6 +78,8 @@ export interface Unit {
   hitCount: number;
   blockT: number;
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number> };
+  /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
+  leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number };
   channel: null | { kind: 'soffio' | 'lame'; t: number; tick: number };
   /** per le evocazioni: moltiplicatore danni del padrone */
   coins: number;
@@ -176,6 +178,8 @@ export type GameEvent =
   | { k: 'teletrasporto'; x: number; z: number }
   /** un mostro prepara l'attacco */
   | { k: 'carica-colpo'; id: number }
+  /** l'eroe atterra da un salto: crepe e polvere */
+  | { k: 'atterraggio'; x: number; z: number; r: number }
   /** un mostro è caduto: per missioni ed esperienza */
   | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean }
   /** raccolto un oggetto delle missioni */
@@ -459,6 +463,7 @@ export class World {
       hitCount: 0,
       blockT: 0,
       dash: null,
+      leap: null,
       channel: null,
       coins: 0,
       combo: 0,
@@ -1121,7 +1126,7 @@ export class World {
         const t = aim.target;
         const x = t ? t.x : h.x + aim.x * 4;
         const z = t ? t.z : h.z + aim.z * 4;
-        this.addZone({ kind: 'stella', x, z, r: 2.4, delay: 0.6, t: 0.05, dmg: atk * 2.7, once: true, color: '#c8b6ff' });
+        this.addZone({ kind: 'stella', x, z, r: 2.4, delay: 0.3, t: 0.05, dmg: atk * 2.7, once: true, color: '#c8b6ff' });
         break;
       }
       case 'soffio':
@@ -1148,20 +1153,11 @@ export class World {
         h.channel = { kind: 'lame', t: 1.2, tick: 0 };
         return true;
       case 'balzo': {
+        // salta davvero: parte subito, vola ad arco e schianta il suolo all'atterraggio
         const t = aim.target && dist(h.x, h.z, aim.target.x, aim.target.z) < 7 ? aim.target : null;
-        if (t) {
-          const spot = this.freeSpot(t.x - aim.x * (t.r + h.r), t.z - aim.z * (t.r + h.r), h.r);
-          this.events.push({ k: 'boom', x: h.x, z: h.z, r: 0.8, color: '#cfc6aa' });
-          h.x = spot.x;
-          h.z = spot.z;
-        }
-        for (const f of this.foesInRadius(h.x, h.z, 2.2, 'eroi')) {
-          this.damage(h, f, atk * 1.8);
-          this.stun(f, 0.8);
-        }
-        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2.2, color: '#ffb35c' });
-        this.events.push({ k: 'suono', s: 'tonfo' });
-        this.events.push({ k: 'scuoti', amount: 0.35 });
+        const spot = t ? this.freeSpot(t.x - aim.x * (t.r + h.r), t.z - aim.z * (t.r + h.r), h.r) : { x: h.x, z: h.z };
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 0.8, color: '#cfc6aa' });
+        h.leap = { fx: h.x, fz: h.z, tx: spot.x, tz: spot.z, t: 0, max: t ? 0.34 : 0.26, dmg: atk * 1.8 };
         return true;
       }
       case 'nova':
@@ -1210,8 +1206,8 @@ export class World {
         this.events.push({ k: 'scuoti', amount: 0.25 });
         return true;
       case 'meteora':
-        this.addZone({ kind: 'esplosione', x: tx, z: tz, r: 2.6, delay: 0.9, t: 0.05, dmg: atk * 3, once: true, color: '#ff6a00' });
-        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2, delay: 0.95, t: 2.5, tick: 0.5, dmg: atk * 0.25, color: '#ff8a3d' });
+        this.addZone({ kind: 'esplosione', x: tx, z: tz, r: 2.6, delay: 0.42, t: 0.05, dmg: atk * 3, once: true, color: '#ff6a00' });
+        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2, delay: 0.46, t: 2.5, tick: 0.5, dmg: atk * 0.25, color: '#ff8a3d' });
         this.events.push({ k: 'suono', s: 'fuoco' });
         return true;
       case 'passo-spettrale': {
@@ -1280,7 +1276,7 @@ export class World {
         break;
       }
       case 'terremoto':
-        [0, 0.45, 0.9].forEach((delay, i) =>
+        [0, 0.28, 0.56].forEach((delay, i) =>
           this.addZone({ kind: 'onda', x: h.x, z: h.z, r: 2.6 + i * 1.2, delay, t: 0.05, dmg: atk * 1.4, stun: 0.6, once: true, color: '#c2a878' }),
         );
         break;
@@ -1294,7 +1290,7 @@ export class World {
         const t = aim.target;
         const x = t ? t.x : h.x + aim.x * 3;
         const z = t ? t.z : h.z + aim.z * 3;
-        this.addZone({ kind: 'esplosione', x, z, r: 3.8, delay: 1, t: 0.05, dmg: atk * 4.2, once: true, color: '#ffb703' });
+        this.addZone({ kind: 'esplosione', x, z, r: 3.8, delay: 0.5, t: 0.05, dmg: atk * 4.2, once: true, color: '#ffb703' });
         break;
       }
       case 'luce':
@@ -1337,7 +1333,7 @@ export class World {
         break;
       case 'supernova':
         for (const f of this.foesInRadius(h.x, h.z, 10, 'eroi')) this.freezeU(f, 3);
-        this.addZone({ kind: 'supernova', x: h.x, z: h.z, r: 10, delay: 3, t: 0.05, dmg: atk * 3.6, once: true, color: '#f72585' });
+        this.addZone({ kind: 'supernova', x: h.x, z: h.z, r: 10, delay: 1.4, t: 0.05, dmg: atk * 3.6, once: true, color: '#f72585' });
         break;
       case 'forma-drago': {
         const extra = h.maxHp * 0.5;
@@ -1485,7 +1481,7 @@ export class World {
     }
   }
 
-  private dartColor(id: string) {
+  dartColor(id: string) {
     switch (id) {
       case 'nina':
         return '#9bff8a';
@@ -1652,6 +1648,33 @@ export class World {
     this.tickStatus(h, dt);
     if (h.dead) return;
     if (slot.def.passive.id === 'radici') this.heal(h, h.maxHp * 0.015 * dt, false);
+
+    // Salto ad arco: la posizione segue la parabola, il colpo arriva all'atterraggio
+    if (h.leap) {
+      const lp = h.leap;
+      lp.t += dt;
+      const k = Math.min(1, lp.t / lp.max);
+      // parte veloce e rallenta un poco prima di toccare terra
+      const e = k * (1.5 - 0.5 * k);
+      h.x = lp.fx + (lp.tx - lp.fx) * e;
+      h.z = lp.fz + (lp.tz - lp.fz) * e;
+      h.moving = false;
+      if (k >= 1) {
+        h.x = lp.tx;
+        h.z = lp.tz;
+        h.leap = null;
+        for (const f of this.foesInRadius(h.x, h.z, 2.2, 'eroi')) {
+          this.damage(h, f, lp.dmg, { fromHit: true });
+          this.stun(f, 0.8);
+          this.push(h, f, 0.6);
+        }
+        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2.2, color: '#ffb35c' });
+        this.events.push({ k: 'atterraggio', x: h.x, z: h.z, r: 2.2 });
+        this.events.push({ k: 'suono', s: 'tonfo' });
+        this.events.push({ k: 'scuoti', amount: 0.4 });
+      }
+      return;
+    }
 
     // Scatto (carica, squarcio)
     if (h.dash) {
@@ -1991,6 +2014,8 @@ export class World {
       if (u.stateT <= 0) {
         u.state = 'idle';
         u.atkAnim = 0;
+        // i mostri alternano due colpi diversi (solo l'animazione cambia)
+        u.combo = u.combo === 1 ? 2 : 1;
         const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' ? 'ossa' : def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
         this.events.push({ k: 'suono', s: sound });
         this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });

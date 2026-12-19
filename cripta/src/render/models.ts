@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Extra, HeroDef, Skin, Hat, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
-import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInOutSine } from './motion';
+import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInOutSine, backOut } from './motion';
 
 export interface Rig {
   root: THREE.Group;
@@ -2009,14 +2009,28 @@ function base(o: THREE.Object3D): Base {
  * incantesimo, contraccolpo quando viene colpito, mantelli e code, luci che pulsano.
  */
 export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number, castAnim: number, speed = 1, hit = 0, combo = 1) {
-  // il colpo finale della combo dura di più
-  const atkLen = combo === 3 ? 0.42 : 0.32;
+  // il colpo finale della combo dura di più; il martello è più lento perché pesa
+  const style = rig.style ?? 'fendente';
+  const heavy = style === 'schianto';
+  const atkLen = (combo === 3 ? 0.44 : 0.32) * (heavy ? 1.12 : 1);
   const walk = moving ? Math.sin(t * 11 * speed) : 0;
   const ap = atkAnim < atkLen ? atkAnim / atkLen : 1;
-  // anticipazione lenta, colpo rapido, ritorno morbido (non più un seno simmetrico)
-  const { antic, atk, snap } = swing(ap);
-  const cp = castAnim / 0.45;
-  const cast = cp < 1 ? (cp < 0.35 ? easeOutCubic(cp / 0.35) : 1 - easeInOutSine((cp - 0.35) / 0.65)) : 0;
+  // Il danno arriva quando premi: la carica è un guizzo di pochi fotogrammi, poi il colpo
+  // parte di scatto e la posa torna a riposo con calma (follow-through).
+  const windup = heavy ? 0.18 : 0.12;
+  const strikeLen = 0.24;
+  const { antic, atk, snap } = swing(ap, windup, strikeLen);
+  // env: quanto la posa d'attacco pesa sulla posa di riposo (sale subito, scende piano)
+  const env = ap >= 1 ? 0 : ap < windup ? easeInOutSine(ap / windup) : ap < windup + strikeLen ? 1 : 1 - easeInOutSine((ap - windup - strikeLen) / (1 - windup - strikeLen));
+  // sw: avanzamento della traiettoria dell'arma, da inizio a fine colpo
+  const sw = ap < windup ? 0 : ap < windup + strikeLen ? easeOutQuad((ap - windup) / strikeLen) : 1;
+  /** valore che va da `a` (carica) a `b` (fine colpo) e poi torna a riposo */
+  const arc = (a: number, b: number) => env * (a + (b - a) * sw);
+  // salto dei colpi finali: sale durante la carica, atterra col colpo
+  const jump = (h: number, until = 0.5) => (ap < until ? Math.sin((ap / until) * Math.PI) * h : 0);
+  const cp = castAnim / 0.4;
+  // incantesimo: le braccia scattano in alto con un rimbalzo, poi si abbassano piano
+  const cast = cp < 1 ? (cp < 0.22 ? backOut(cp / 0.22, 1.4) : 1 - easeInOutSine((cp - 0.22) / 0.78)) : 0;
   const breath = Math.sin(t * 2.4);
   // scatto all'indietro e piccolo rimbalzo oltre la posa di riposo
   const recoil = hit > 0 ? recoilCurve(1 - hit / 0.15) : 0;
@@ -2024,7 +2038,6 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   const ud = rig.body.userData as { lt?: number; cape?: number; capeV?: number };
   const dt = Math.min(0.05, Math.max(0, t - (ud.lt ?? t)));
   ud.lt = t;
-  const style = rig.style ?? 'fendente';
 
   if (rig.legL) rig.legL.rotation.x = walk * 0.65;
   if (rig.legR) rig.legR.rotation.x = -walk * 0.65;
@@ -2032,98 +2045,177 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   // braccia: oscillano camminando, a riposo si muovono col respiro
   let lx = -walk * 0.45 - cast * 2.3;
   let rx = walk * 0.45 - cast * 2.3;
-  let lz = moving ? 0 : 0.06 + breath * 0.035;
-  let rz = moving ? 0 : -0.06 - breath * 0.035;
-  let lean = 0;
+  let lz = (moving ? 0 : 0.06 + breath * 0.035) + cast * 0.35;
+  let rz = (moving ? 0 : -0.06 - breath * 0.035) - cast * 0.35;
+  let lean = -cast * 0.12;
   let twist = 0;
   let push = 0;
+  let hop = cast > 0 ? Math.max(0, cast) * 0.06 : 0;
+  let side = 0;
+  let roll = 0;
   let headLunge = 0;
+  let headShake = 0;
   let jawOpen = 0;
+  // gambe in affondo: il piede avanti si piega quando il colpo arriva
+  let stance = 0;
   if (ap < 1) {
     switch (style) {
       case 'fendente': {
-        // carica dietro la spalla con calma, poi il taglio parte di scatto e rallenta alla fine
-        const wind = ap < 0.3 ? easeInOutSine(ap / 0.3) : 1 - easeOutCubic((ap - 0.3) / 0.7);
         if (combo === 3) {
-          // colpo finale: giro completo su sé stessi con la lama tesa
-          const e = ap < 0.2 ? 0 : (ap - 0.2) / 0.8;
-          // alla fine del giro il braccio torna giù con calma, non di scatto
-          rx -= 1.5 * Math.sin(Math.min(1, ap * 3) * Math.PI * 0.5) * (ap > 0.65 ? 1 - easeInOutSine((ap - 0.65) / 0.35) : 1);
-          rz -= 1.1 * atk;
-          lx -= 0.9 * atk;
-          twist = ap < 0.2 ? -(ap / 0.2) * 0.6 : -0.6 + e * (Math.PI * 2 + 0.6) * (1 - (1 - e) * (1 - e) * 0.3);
-          lean = atk * 0.28;
-          push = atk * 0.1;
+          // giravolta completa con la lama tesa, con un saltello e un passo avanti
+          const e = ap < 0.08 ? 0 : easeOutCubic((ap - 0.08) / 0.62);
+          rx += arc(-1.2, -1.5);
+          rz += arc(-0.2, -1.2);
+          lx += arc(-0.4, -0.9);
+          twist = ap < 0.08 ? -(ap / 0.08) * 0.4 : -0.4 + e * (Math.PI * 2 + 0.4);
+          hop = jump(0.22, 0.6);
+          push = env * 0.24;
+          lean = env * 0.22;
+          stance = env;
         } else if (combo === 2) {
-          // rovescio: carica sul fianco opposto e taglia all'indietro
-          rx -= ap < 0.3 ? wind * 1.8 : 1.8 * wind;
-          rz += ap < 0.3 ? wind * 0.9 : 0.9 * wind - (1 - wind) * 0.5;
-          twist = ap < 0.3 ? wind * 0.5 : -0.5 * (1 - wind) * Math.sin(wind * Math.PI);
-          lean = atk * 0.14;
+          // rovescio orizzontale: la lama passa da sinistra a destra davanti al petto
+          rx += arc(-1.5, -1.3);
+          rz += arc(1.3, -1.2);
+          lx += arc(-0.3, 0.3);
+          twist = arc(0.55, -0.65);
+          side = arc(-0.06, 0.08);
+          lean = env * 0.12;
+          push = env * 0.08;
         } else {
-          // carica dietro la spalla, poi taglio di traverso
-          rx -= ap < 0.3 ? wind * 2.6 : 2.6 * wind - (1 - wind) * 0.4;
-          rz -= atk * 0.5;
-          twist = ap < 0.3 ? -wind * 0.45 : 0.45 * (1 - wind) * Math.sin(wind * Math.PI);
-          lean = atk * 0.16;
+          // fendente dall'alto in diagonale: dalla spalla destra al fianco sinistro
+          rx += arc(-2.1, 0.55);
+          rz += arc(-0.35, 0.45);
+          lx += arc(0.2, -0.4);
+          twist = arc(-0.35, 0.45);
+          lean = arc(-0.08, 0.2);
+          push = env * 0.1;
+          stance = env * 0.6;
         }
         break;
       }
-      case 'affondo':
-        // prima si ritrae, poi si lancia in avanti
-        rx -= 1.5 * atk - 0.5 * antic;
-        lx -= 0.6 * atk;
-        lean = atk * (combo === 3 ? 0.45 : 0.3) - antic * 0.14;
-        push = atk * (combo === 3 ? 0.42 : 0.2) - antic * 0.1;
-        twist = combo === 2 ? atk * 0.35 : combo === 3 ? -atk * 0.2 : 0;
-        break;
-      case 'tiro':
-        lx -= 1.55 * Math.min(1, atk * 1.5);
-        rx -= 1.4 * Math.min(1, atk * 1.5);
-        rz += atk * 0.55;
-        lean = -atk * 0.08;
-        twist = atk * 0.25;
-        break;
-      case 'incanto':
-        rx -= 2.4 * atk;
-        lx -= (combo === 3 ? 2.4 : 0.8) * atk;
-        lz += combo === 3 ? atk * 0.6 : 0;
-        rz -= combo === 3 ? atk * 0.6 : 0;
-        lean = -atk * (combo === 3 ? 0.22 : 0.1);
-        twist = combo === 2 ? -atk * 0.3 : 0;
-        break;
-      case 'schianto': {
-        // alza le braccia sopra la testa e le abbatte
-        // salita lenta (anticipazione), discesa velocissima, ritorno morbido
-        const up = ap < 0.5 ? easeInOutSine(ap / 0.5) : 0;
-        const k = ap >= 0.5 ? (ap - 0.5) / 0.5 : 0;
-        const down = ap < 0.5 ? 0 : k < 0.5 ? easeOutQuad(k / 0.5) : 1 - easeInOutSine((k - 0.5) / 0.5);
-        const r = ap < 0.5 ? -2.8 * up : k < 0.5 ? -2.8 + 2.2 * easeOutQuad(k / 0.5) : -0.6 * down;
-        rx += r;
-        lx += r * 0.85;
-        lean = ap < 0.5 ? -up * 0.18 : down * 0.32;
-        push = down * 0.12;
+      case 'affondo': {
+        // la lancia arretra appena e poi si distende tutta in avanti
+        const reach = combo === 3 ? 0.55 : combo === 2 ? 0.34 : 0.26;
+        rx += arc(-0.7, -1.65);
+        lx += arc(-0.5, -1.2);
+        rz += combo === 2 ? arc(0.4, -0.2) : 0;
+        push = arc(-0.1, reach);
+        lean = arc(-0.12, combo === 3 ? 0.5 : 0.32);
+        twist = combo === 2 ? arc(-0.4, 0.45) : combo === 3 ? arc(0.3, -0.25) : arc(0.2, -0.15);
+        hop = combo === 3 ? jump(0.32, 0.55) : 0;
+        stance = env;
         break;
       }
-      case 'morso':
-        // la testa arretra a bocca aperta, poi scatta
-        headLunge = atk - antic * 0.6;
-        jawOpen = Math.max(atk, antic);
-        lean = atk * 0.25;
-        push = atk * 0.18;
+      case 'tiro': {
+        // tende l'arco (il braccio destro tira la corda) e lo rilascia con uno scatto
+        const draw = ap < windup + strikeLen * 0.6 ? 1 : 0;
+        lx += env * -1.6;
+        rx += env * (draw ? -1.35 : -1.05);
+        rz += env * (draw ? 0.75 : 0.2);
+        lean = -snap * 0.12 + env * 0.04;
+        twist = env * 0.35;
+        if (combo === 2) side = arc(0, 0.14) * (1 - sw * 0.3);
+        if (combo === 3) {
+          // salto all'indietro e tre frecce a ventaglio
+          hop = jump(0.3, 0.6);
+          push = arc(0, -0.25);
+          lean = -env * 0.2;
+          lx += env * -0.3;
+          rx += env * -0.3;
+        }
         break;
+      }
+      case 'incanto': {
+        if (combo === 3) {
+          // alza entrambe le braccia, poi le spinge avanti: un'esplosione di luce
+          rx += arc(-2.4, -1.3);
+          lx += arc(-2.4, -1.3);
+          lz += arc(0.6, 0.1);
+          rz += arc(-0.6, -0.1);
+          lean = arc(-0.25, 0.22);
+          hop = jump(0.18, 0.5);
+          push = env * 0.1;
+        } else if (combo === 2) {
+          // il bastone disegna un arco orizzontale
+          rx += arc(-1.4, -1.6);
+          rz += arc(0.9, -0.9);
+          lx += env * -0.6;
+          twist = arc(0.45, -0.5);
+          lean = env * 0.08;
+        } else {
+          // punta il bastone avanti di scatto
+          rx += arc(-1.0, -2.0);
+          lx += arc(-0.4, -0.9);
+          lean = arc(-0.12, 0.14);
+          push = env * 0.06;
+        }
+        break;
+      }
+      case 'schianto': {
+        if (combo === 2) {
+          // colpo di lato a due mani: tutto il corpo gira con l'arma
+          rx += arc(-1.3, -1.1);
+          lx += arc(-1.1, -0.9);
+          rz += arc(1.1, -1.0);
+          twist = arc(0.8, -0.7);
+          lean = env * 0.16;
+          side = arc(-0.08, 0.08);
+          stance = env * 0.7;
+        } else {
+          // dall'alto, con tutto il peso; il finale salta e schianta il suolo
+          const big = combo === 3;
+          rx += arc(-2.6, big ? 0.7 : 0.45);
+          lx += arc(-2.4, big ? 0.6 : 0.35);
+          lean = arc(-0.2, big ? 0.42 : 0.3);
+          push = env * (big ? 0.2 : 0.12);
+          hop = big ? jump(0.4, windup + strikeLen) : jump(0.06, windup + strikeLen);
+          stance = env;
+        }
+        break;
+      }
+      case 'morso': {
+        if (combo === 2) {
+          // morde e scuote la testa
+          headLunge = env * 0.9 - antic * 0.5;
+          jawOpen = Math.max(env, antic);
+          headShake = env * Math.sin(ap * 40) * 0.35;
+          lean = env * 0.2;
+          push = env * 0.14;
+        } else {
+          // la testa arretra a bocca aperta, poi scatta (il finale è un balzo)
+          headLunge = atk - antic * 0.6;
+          jawOpen = Math.max(atk, antic);
+          lean = atk * 0.25;
+          push = atk * (combo === 3 ? 0.4 : 0.18);
+          hop = combo === 3 ? jump(0.3, 0.55) : 0;
+        }
+        break;
+      }
       case 'artiglio': {
-        const a1 = Math.sin(Math.min(1, ap * 2) * Math.PI);
-        const a2 = ap > 0.4 ? Math.sin(((ap - 0.4) / 0.6) * Math.PI) : 0;
-        rx -= a1 * 1.9;
-        lx -= a2 * 1.9;
-        rz -= a1 * 0.3;
-        lz += a2 * 0.3;
-        twist = (a1 - a2) * 0.3;
-        lean = atk * 0.2;
+        // due graffi incrociati; il finale li fa insieme con una piroetta
+        const r = combo === 2 ? 0 : 1;
+        const both = combo === 3;
+        if (r || both) {
+          rx += arc(-2.0, 0.2);
+          rz += arc(-0.5, 0.6);
+        }
+        if (!r || both) {
+          lx += arc(-2.0, 0.2);
+          lz += arc(0.5, -0.6);
+        }
+        twist = both ? (ap < 0.08 ? 0 : easeOutCubic((ap - 0.08) / 0.6) * Math.PI * 2) : arc(r ? -0.4 : 0.4, r ? 0.45 : -0.45);
+        lean = env * 0.22;
+        push = env * (both ? 0.25 : 0.12);
+        hop = both ? jump(0.2, 0.55) : 0;
+        roll = both ? 0 : arc(r ? 0.08 : -0.08, r ? -0.1 : 0.1);
         break;
       }
     }
+  }
+  // affondo delle gambe: la destra avanti piegata, la sinistra indietro tesa
+  if (stance > 0 && !moving) {
+    if (rig.legL) rig.legL.rotation.x += stance * 0.45;
+    if (rig.legR) rig.legR.rotation.x -= stance * 0.55;
   }
   if (rig.armL) {
     rig.armL.rotation.x = lx;
@@ -2150,7 +2242,7 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   // testa: si guarda attorno da ferma, scatta in avanti per mordere
   if (rig.head) {
     const b = base(rig.head);
-    rig.head.rotation.y = b.ry + (moving ? 0 : Math.sin(t * 0.7) * 0.22);
+    rig.head.rotation.y = b.ry + (moving ? 0 : Math.sin(t * 0.7) * 0.22) + headShake;
     rig.head.rotation.x = b.rx + (moving ? 0.05 : Math.sin(t * 1.1) * 0.05) - cast * 0.25 + recoil * -0.3;
     rig.head.position.z = b.pz + headLunge * 0.14;
   }
@@ -2193,8 +2285,9 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   // corpo: respiro, saltello del passo, fluttuazione, inclinazione d'attacco e contraccolpo
   const bb = base(rig.body);
   const bob = rig.kind === 'melma' ? Math.abs(Math.sin(t * 6)) * 0.12 : moving ? Math.abs(walk) * 0.06 : 0;
-  rig.body.position.y = rig.hover + bob + (rig.hover ? Math.sin(t * 3) * 0.08 : 0);
+  rig.body.position.y = rig.hover + bob + (rig.hover ? Math.sin(t * 3) * 0.08 : 0) + hop;
   rig.body.position.z = push - recoil * 0.12;
+  rig.body.position.x = side;
   if (rig.kind === 'melma') {
     const sq = 1 + Math.sin(t * 6) * 0.08 + atk * 0.15;
     rig.body.scale.set(bb.s / sq, bb.s * sq, bb.s / sq);
@@ -2209,5 +2302,5 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   }
   rig.body.rotation.x = lean - recoil * 0.35;
   rig.body.rotation.y = twist;
-  rig.body.rotation.z = rig.kind === 'fantasma' ? Math.sin(t * 1.3) * 0.08 : moving && rig.kind === 'umano' ? walk * 0.04 : 0;
+  rig.body.rotation.z = (rig.kind === 'fantasma' ? Math.sin(t * 1.3) * 0.08 : moving && rig.kind === 'umano' ? walk * 0.04 : 0) + roll;
 }
