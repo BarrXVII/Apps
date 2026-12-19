@@ -20,6 +20,8 @@ export interface MenuApp {
   save(): void;
   show(screen: 'hub' | 'buste' | 'collezione' | 'squadra'): void;
   explore(): void;
+  /** gioco in due */
+  coop(): void;
   openPack(id: PackId, paid: boolean): void;
   refreshHub(): void;
   toast(text: string): void;
@@ -80,6 +82,7 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
           h('button', { class: 'btn', type: 'button', onclick: () => (play('tap'), app.show('buste')) }, 'Buste', free ? h('span', { class: 'badge' }, String(free)) : null),
           h('button', { class: 'btn', type: 'button', onclick: () => (play('tap'), app.show('collezione')) }, 'Collezione', h('small', null, `${owned}/${HEROES.length}`)),
           h('button', { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), app.show('squadra')) }, 'Squadra'),
+          h('button', { class: 'btn coop-btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), app.coop()) }, 'Gioca in 2'),
           h(
             'button',
             { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), grimoireDialog(root, p, { save: app.save, toast: app.toast, onChange: () => hubScreen(root, app) })) },

@@ -355,11 +355,32 @@ export function generateOverworld(): OverworldData {
     }
   });
   // recinto
+  const fence: [number, number][] = [];
   for (let a = 0; a < Math.PI * 2; a += 0.015) {
     const x = Math.round(cx + Math.cos(a) * (VILLAGE_R - 0.5));
     const y = Math.round(cy + Math.sin(a) * (VILLAGE_R - 0.5));
     if (!inside(x, y) || keep[idx(x, y)] || ground[idx(x, y)] === G.ACQUA || obj[idx(x, y)] === O.CASA) continue;
     obj[idx(x, y)] = O.RECINTO;
+    fence.push([x, y]);
+  }
+  // il cerchio disegnato a caselle fa "gradini" doppi: si tolgono le caselle di troppo finché il
+  // recinto resta unito (anche in obliquo), così diventa una linea sola che segue la curva
+  const isF = (x: number, y: number) => inside(x, y) && obj[idx(x, y)] === O.RECINTO;
+  for (const [x, y] of fence) {
+    const n: [number, number][] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && isF(x + dx, y + dy)) n.push([x + dx, y + dy]);
+    if (n.length < 2) continue;
+    const seen = new Set([0]);
+    const stack = [0];
+    while (stack.length) {
+      const i = stack.pop()!;
+      n.forEach((q, j) => {
+        if (!seen.has(j) && Math.abs(q[0] - n[i][0]) <= 1 && Math.abs(q[1] - n[i][1]) <= 1) seen.add(j), stack.push(j);
+      });
+    }
+    // si toglie solo una casella "in mezzo" (due vicini che non si toccano fra loro), mai un capo
+    const span = n.some((a) => n.some((b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) >= 2));
+    if (span && seen.size === n.length) obj[idx(x, y)] = 0;
   }
   const lamps: { x: number; y: number }[] = [];
   for (let a = 0; a < 8; a++) lamps.push({ x: Math.round(cx + Math.cos(a * 0.785 + 0.39) * 8.5), y: Math.round(cy + Math.sin(a * 0.785 + 0.39) * 8.5) });

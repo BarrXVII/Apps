@@ -25,6 +25,8 @@ import { collectionScreen, hubScreen, packsScreen, teamScreen, type MenuApp } fr
 import { openingOverlay } from './ui/opening';
 import { h } from './ui/dom';
 import { play, playMusic, setSound, suspendAudio, unlockAudio } from './audio';
+import { applySnapshot, hostGame, joinGame, packSnapshot, slotFromSpec, smoothMirror, type Link, type Msg, type SlotSpec } from './net/coop';
+import { coopDialog } from './ui/coop';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const fx = document.getElementById('fx') as HTMLElement;
@@ -59,6 +61,7 @@ const app: MenuApp = {
   save: () => saveProfile(profile),
   show,
   explore: startWorld,
+  coop: openCoop,
   openPack: doOpenPack,
   refreshHub: () => view.showHub(teamForHub()),
   toast,
@@ -265,6 +268,7 @@ function saveWorld() {
 function leaveWorld() {
   if (outside) exitHouse();
   saveWorld();
+  endCoop();
   hud.detach();
   world = null;
   run = null;
@@ -420,6 +424,10 @@ function openShop(id: ShopId) {
  */
 function enterHouse() {
   if (!world || !run || outside || modal) return;
+  if (coop) {
+    toast('In due non si entra in casa: fallo quando giochi da solo');
+    return;
+  }
   saveWorld();
   profile.casa = { visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
   saveProfile(profile);
@@ -985,8 +993,20 @@ function pauseMenu() {
   ui.append(box);
 }
 
+/** Eventi che riguardano solo la squadra di un giocatore (scritte dell'HUD, oggetti, porte). */
+const OWN_ONLY = new Set(['abilita', 'caduto', 'scambio', 'casa', 'esci', 'forziere', 'arma', 'raccolto', 'riposo']);
+
 function handleEvents(events: GameEvent[]) {
   if (!world) return;
+  if (coop) {
+    // in due ognuno vede tutti gli effetti, ma le scritte e gli oggetti della squadra solo se sono suoi
+    const mineIsP2 = coop.role === 'guest';
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i] as GameEvent & { p2?: boolean };
+      if (OWN_ONLY.has(e.k) && !!e.p2 !== mineIsP2) events.splice(i, 1);
+      else if (mineIsP2 && (e.k === 'forziere' || e.k === 'arma' || e.k === 'raccolto' || e.k === 'casa' || e.k === 'esci')) events.splice(i, 1);
+    }
+  }
   view.consume(events);
   for (const e of events) {
     if (e.k === 'suono') {
@@ -1025,6 +1045,194 @@ function handleEvents(events: GameEvent[]) {
   events.length = 0;
 }
 
+// ───────────────────────── gioco in due ─────────────────────────
+
+/** La partita in due in corso: chi ospita (il mondo vero) o chi si è unito (il mondo specchio). */
+let coop: { role: 'host' | 'guest'; link: Link } | null = null;
+let coopUi: { close: () => void; status: (t: string) => void } | null = null;
+let snapT = 0;
+let sendT = 0;
+let coinsSeen = 0;
+let hostEvents: GameEvent[] = [];
+let lastSnap: string | null = null;
+let guestStarted = false;
+let wasDown = false;
+let pauseSent = false;
+
+function mySpecs(): SlotSpec[] {
+  return profile.team.map((id) => {
+    const o = profile.heroes[id];
+    return { id, level: o.level, skin: o.skin, skill: o.skill, skill2: o.skill2, arma: o.arma, grimoire: [...profile.grimoire], fame: profile.fame };
+  });
+}
+
+function openCoop() {
+  fixTeam(profile);
+  if (!profile.team.length) return toast('Prima trova una squadra nelle buste');
+  if (coop) endCoop();
+  coopUi = coopDialog(ui, {
+    host: async (shown, fail) => {
+      const h = await hostGame(
+        (link) => {
+          coop = { role: 'host', link };
+          link.onMsg = onHostMsg;
+          link.onClose = () => {
+            world?.removePlayer2();
+            coop = null;
+            hud.flash('L’altro giocatore è uscito dalla partita', 'bad');
+          };
+          coopUi?.status('Collegati! Si parte…');
+        },
+        fail,
+      );
+      shown(h.code);
+      return h.cancel;
+    },
+    join: async (code, fail) => {
+      try {
+        const link = await joinGame(code);
+        coop = { role: 'guest', link };
+        guestStarted = false;
+        lastSnap = null;
+        link.onMsg = onGuestMsg;
+        link.onClose = () => {
+          const was = coop;
+          coop = null;
+          if (was && world) {
+            leaveWorld();
+            toast('La partita in due è finita: l’ospite è uscito');
+          }
+        };
+        link.send({ t: 'ciao', team: mySpecs() });
+        coopUi?.status('Collegati! Aspetto il mondo dell’amico…');
+      } catch (e) {
+        fail((e as Error).message);
+      }
+    },
+  });
+}
+
+function endCoop() {
+  if (!coop) return;
+  const c = coop;
+  coop = null;
+  c.link.close();
+  world?.removePlayer2();
+}
+
+function onHostMsg(m: Msg) {
+  if (m.t === 'ciao') {
+    coopUi?.close();
+    coopUi = null;
+    if (!world) startWorld();
+    if (!world) return;
+    if (outside) exitHouse();
+    world.addPlayer2(m.team.map(slotFromSpec));
+    coinsSeen = profile.coins + world.coins;
+    hostEvents = [];
+    coop?.link.send({ t: 'benvenuto' });
+    hud.flash('Giocatore 2 è entrato nella partita!', 'ult');
+    play('vittoria');
+  } else if (m.t === 'comandi' && world?.p2) {
+    const i = world.p2.input;
+    const n = m.i;
+    i.mx = n.mx;
+    i.mz = n.mz;
+    i.attack = n.attack;
+    // i tasti premuti una volta non si perdono se arrivano due messaggi fra un passo e l'altro
+    i.attackTap ||= n.attackTap;
+    i.skill ||= n.skill;
+    i.skill2 ||= n.skill2;
+    i.ult ||= n.ult;
+    i.potion ||= n.potion;
+    if (n.swap !== null) i.swap = n.swap;
+  }
+}
+
+/** L'ospite manda lo stato del mondo all'altro giocatore 20 volte al secondo. */
+function hostTick(dt: number) {
+  if (!coop || !world?.p2) return;
+  hostEvents.push(...world.events);
+  const still = paused || modal;
+  if (still !== pauseSent) {
+    pauseSent = still;
+    coop.link.send({ t: 'pausa', on: still });
+  }
+  snapT += dt;
+  if (snapT < 0.05) return;
+  snapT = 0;
+  const total = profile.coins + world.coins;
+  const gained = Math.max(0, total - coinsSeen);
+  coinsSeen = total;
+  const s = packSnapshot(world, hostEvents, gained);
+  hostEvents = [];
+  if (s) coop.link.send({ t: 'stato', s });
+}
+
+function onGuestMsg(m: Msg) {
+  if (m.t === 'benvenuto') {
+    coopUi?.close();
+    coopUi = null;
+    startGuestWorld();
+  } else if (m.t === 'stato') lastSnap = m.s;
+  else if (m.t === 'pausa') {
+    if (m.on) hud.showHint('L’altro giocatore è in un menu: il mondo è in pausa', 30);
+    else hud.hideHint();
+  }
+}
+
+/** Il secondo giocatore entra: stessa mappa e la sua squadra, ma il mondo glielo manda l'ospite. */
+function startGuestWorld() {
+  if (world) {
+    saveWorld();
+    hud.detach();
+  }
+  fixTeam(profile);
+  goLandscape();
+  run = newRunState();
+  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests });
+  world.units = world.units.filter((u) => u.kind === 'eroe');
+  screen = 'gioco';
+  menuRoot.hidden = true;
+  view.setOverworld(MAP);
+  hud.attach(world);
+  playMusic('cripta');
+  paused = false;
+  modal = false;
+  region = null;
+  guestStarted = false;
+  wasDown = false;
+  refreshMarks();
+}
+
+function guestTick(dt: number) {
+  if (!world || !coop) return;
+  if (lastSnap) {
+    const s = applySnapshot(world, lastSnap);
+    lastSnap = null;
+    for (const e of s.events) world.events.push(e);
+    if (s.coins > 0) profile.coins += s.coins;
+    if (!guestStarted) {
+      guestStarted = true;
+      view.snapCamera(world.hero.x, world.hero.z);
+      hud.flash('Sei nel mondo del tuo amico!', 'ult');
+    }
+    const down = s.respawn > 0;
+    if (down && !wasDown) hud.flash('La tua squadra è a terra: torni in piedi tra pochi secondi', 'bad');
+    wasDown = down;
+  }
+  smoothMirror(world, dt);
+  sendT += dt;
+  if (sendT >= 1 / 30 && !paused && !modal) {
+    sendT = 0;
+    const i = world.input;
+    coop.link.send({ t: 'comandi', i: { ...i } });
+    // i tasti premuti una volta sono partiti: non si ripetono
+    i.attackTap = i.skill = i.skill2 = i.ult = i.potion = false;
+    i.swap = null;
+  }
+}
+
 // ───────────────────────── ciclo ─────────────────────────
 
 let lastT = performance.now();
@@ -1041,7 +1249,12 @@ function loop(now: number) {
     hud.update(dt, world, hudInfo());
     worldTick(dt);
   }
-  if (world && run && !paused && !modal) {
+  if (world && run && coop?.role === 'guest') {
+    // il secondo giocatore non fa girare il mondo: lo riceve dall'ospite e manda i suoi comandi
+    guestTick(dt);
+    if (hitStop > 0) hitStop -= dt;
+    handleEvents(world.events);
+  } else if (world && run && !paused && !modal) {
     if (hitStop > 0) hitStop -= dt;
     else acc += dt;
     let n = 0;
@@ -1051,13 +1264,17 @@ function loop(now: number) {
       n++;
     }
     if (n === 6) acc = 0;
+    if (coop?.role === 'host') hostTick(dt);
     handleEvents(world.events);
     if (world.state === 'sconfitta') {
       world.state = 'gioco';
       paused = true;
       setTimeout(() => defeated(), 1100);
     }
-  } else acc = 0;
+  } else {
+    acc = 0;
+    if (world && coop?.role === 'host') hostTick(dt);
+  }
   view.frame(live ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   requestAnimationFrame(loop);
 }
@@ -1091,4 +1308,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug, get coop() { return coop; }, openCoop } });

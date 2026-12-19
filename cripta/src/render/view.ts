@@ -1364,7 +1364,7 @@ export class GameView {
    * polvere del passo, scintille dalla mano, cerchi magici, onde dei colpi finali.
    */
   private attackFx(v: UnitView, u: Unit, w: World) {
-    const s = w.team[u.slot];
+    const s = w.slotOf(u);
     if (!s) return;
     const color = s.arma?.glow ?? w.dartColor(s.def.id);
     const fx = Math.sin(u.face);
@@ -1885,7 +1885,7 @@ export class GameView {
   private makeUnitView(u: Unit, w: World): UnitView {
     let rig: Rig;
     if (u.kind === 'eroe') {
-      const s = w.team[u.slot];
+      const s = w.slotOf(u);
       const def = heroById(s.def.id);
       rig = buildHero(def, skinOf(def, s.skin), s.arma);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
@@ -1938,7 +1938,7 @@ export class GameView {
     rig.root.rotation.y = v.face;
     // arma trovata rara o migliore: scintille del suo colore dalla mano
     if (u.kind === 'eroe' && rig.armR) {
-      const arma = w.team[u.slot]?.arma;
+      const arma = w.slotOf(u)?.arma;
       const rate = arma?.glow ? (arma.rarity === 'leggendaria' ? 0.45 : arma.rarity === 'epica' ? 0.3 : arma.rarity === 'rara' ? 0.15 : 0) : 0;
       if (rate && Math.random() < rate) {
         rig.armR.getWorldPosition(this.tmpV);
@@ -1977,7 +1977,7 @@ export class GameView {
     if (u.kind === 'eroe') {
       if (u.atkAnim < (v.lastAtk ?? 99)) this.attackFx(v, u, w);
       if (u.castAnim < (v.lastCast ?? 99) && !u.castPose) {
-        const s = w.team[u.slot];
+        const s = w.slotOf(u);
         const col = s?.arma?.glow ?? w.dartColor(s?.def.id ?? '');
         this.magicCircle(u.x, u.z, 1.5, col, 0.6);
         this.burst(u.x, 1.4, u.z, col, 12, 2.5);
@@ -1989,7 +1989,7 @@ export class GameView {
         v.trail = (v.trail ?? 0) + dt;
         if (v.trail > 0.025) {
           v.trail = 0;
-          const col = u.leap ? '#ffd8a0' : u.dash?.color ?? w.dartColor(w.team[u.slot]?.def.id ?? '');
+          const col = u.leap ? '#ffd8a0' : u.dash?.color ?? w.dartColor(w.slotOf(u)?.def.id ?? '');
           this.particles.push({ x: u.x + (Math.random() - 0.5) * 0.3, y: u.leap ? 0.2 + rig.root.position.y : 0.5 + Math.random() * 0.6, z: u.z + (Math.random() - 0.5) * 0.3, vx: 0, vy: 0.3, vz: 0, life: 0, max: 0.3, size: 0.09, color: new THREE.Color(col), g: 0 });
         }
       }
@@ -2173,7 +2173,7 @@ export class GameView {
       mesh.frustumCulled = false;
       mesh.renderOrder = 5;
       this.scene.add(mesh);
-      const s = w.team[u.slot];
+      const s = w.slotOf(u);
       v.ribbon = { mesh, samples: [], color: new THREE.Color(s?.arma?.glow ?? '#fff4dc') };
     }
     const r = v.ribbon;

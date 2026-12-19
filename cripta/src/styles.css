@@ -3657,3 +3657,64 @@ button.ability.tech {
     display: none;
   }
 }
+
+/* ───────────── Gioca in 2 ───────────── */
+.modal.coop {
+  text-align: center;
+}
+.coop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.coop-tip {
+  margin: 0;
+  color: #d8cdb8;
+}
+.coop-tip.small {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.coop-code {
+  font-family: 'Pixelify Sans', monospace;
+  font-weight: 700;
+  font-size: clamp(2.6rem, 9vw, 4rem);
+  letter-spacing: 0.35em;
+  padding-left: 0.35em;
+  color: #9fe7ff;
+  text-shadow: 0 0 12px rgba(120, 220, 255, 0.6), 0 3px 0 #0b1a24;
+  animation: coop-pulse 1.6s ease-in-out infinite;
+}
+@keyframes coop-pulse {
+  50% {
+    text-shadow: 0 0 22px rgba(120, 220, 255, 0.9), 0 3px 0 #0b1a24;
+  }
+}
+.coop-input {
+  font: inherit;
+  font-size: 2rem;
+  letter-spacing: 0.4em;
+  text-align: center;
+  text-transform: uppercase;
+  padding: 0.3rem 0 0.3rem 0.4em;
+  width: 100%;
+  box-sizing: border-box;
+  background: #120d0a;
+  color: #fff4dc;
+  border: 2px solid #6b5a3a;
+  border-radius: 8px;
+}
+.coop-input:focus {
+  outline: none;
+  border-color: #9fe7ff;
+}
+.coop-status {
+  min-height: 1.3em;
+  margin: 0.6rem 0 0.4rem;
+  color: #ffd166;
+}
+@media (prefers-reduced-motion: reduce) {
+  .coop-code {
+    animation: none;
+  }
+}

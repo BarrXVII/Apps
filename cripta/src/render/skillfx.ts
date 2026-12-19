@@ -1322,7 +1322,8 @@ export class SkillFx {
     const geo = new THREE.CircleGeometry(1, 32, -half, half * 2);
     const m = new THREE.Mesh(geo, add(color, 0.5));
     // il settore parte dall'asse x locale: lo giro sulla direzione dell'eroe
-    m.rotation.set(-Math.PI / 2, 0, Math.atan2(fz, fx));
+    // dopo la rotazione su x l'asse y locale punta verso -z: l'angolo va preso con z invertita
+    m.rotation.set(-Math.PI / 2, 0, Math.atan2(-fz, fx));
     m.position.set(x, 0.07, z);
     this.host.scene.add(m);
     const edge = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 32, 1, -half, half * 2), add('#ffffff', 0.9));
@@ -1558,11 +1559,11 @@ export class SkillFx {
    */
   private crescent(x: number, z: number, fx: number, fz: number, r: number, color: string, spin: boolean) {
     const g = new THREE.Group();
-    const blade = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40, 1, -1.2, 2.4), add(color, 0.95));
-    const core = new THREE.Mesh(new THREE.RingGeometry(0.9, 0.97, 40, 1, -1.1, 2.2), add('#ffffff', 1));
-    const trail = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 40, 1, -1.3, 2.6), add(color, 0.35));
+    const blade = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40, 1, -1.2, 2.4), add(color, 0.7));
+    const core = new THREE.Mesh(new THREE.RingGeometry(0.93, 0.97, 40, 1, -1.1, 2.2), add('#ffffff', 0.95));
+    const trail = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.8, 40, 1, -1.3, 2.6), add(color, 0.2));
     g.add(trail, blade, core);
-    g.rotation.set(-Math.PI / 2, 0, Math.atan2(fz, fx));
+    g.rotation.set(-Math.PI / 2, 0, Math.atan2(-fz, fx));
     g.position.set(x, 0.8, z);
     this.host.scene.add(g);
     const base = g.rotation.z;
@@ -1585,15 +1586,16 @@ export class SkillFx {
    * un attimo (anticipazione), poi cade in picchiata e schianta il suolo quando arriva il danno.
    */
   private judgmentHammer(x: number, z: number, r: number, color: string) {
-    const gold = new THREE.MeshStandardMaterial({ color: '#ffe9a0', emissive: color, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.3, flatShading: true });
+    const gold = new THREE.MeshStandardMaterial({ color: '#c98f2e', emissive: '#ffb83a', emissiveIntensity: 0.55, metalness: 0.7, roughness: 0.35, flatShading: true });
     gold.userData.steady = true;
     const g = new THREE.Group();
-    const head = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, r * 0.5, r * 0.5), gold);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, r * 1.4, 6), gold);
-    handle.position.y = r * 0.7 + r * 0.25;
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(r * 0.6, 12, 8), add('#fff6c0', 0.35));
-    g.add(head, handle, glow);
-    g.position.set(x, 7, z);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.6, 0.6), gold);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.66, 0.66), add('#fff1a8', 0.9));
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.4, 6), gold);
+    handle.position.y = 1;
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 6), add('#fff6c0', 0.25));
+    g.add(head, band, handle, glow);
+    g.position.set(x, 3.4, z);
     this.host.scene.add(g);
     this.host.column(x, z, color);
     const T = 0.5;
@@ -1602,15 +1604,15 @@ export class SkillFx {
       if (t < 0.18) {
         // si solleva e si carica all'indietro
         const a = t / 0.18;
-        o.position.y = 7 + easeOutCubic(a) * 1.2;
+        o.position.y = 3.4 + easeOutCubic(a) * 0.7;
         o.rotation.z = -0.9 * easeOutCubic(a);
       } else if (t < T) {
         // picchiata: accelera fino a terra ruotando in avanti
         const a = (t - 0.18) / (T - 0.18);
-        o.position.y = Math.max(r * 0.25, 8.2 - a * a * 8.2);
+        o.position.y = Math.max(0.3, 4.1 - a * a * 4.1);
         o.rotation.z = -0.9 + a * a * 0.9;
       } else {
-        o.position.y = r * 0.25;
+        o.position.y = 0.3;
         o.rotation.z = 0;
         o.scale.set(1.1, 0.88, 1.1);
         setOp(o, 1 - (t - T) / 0.5);
