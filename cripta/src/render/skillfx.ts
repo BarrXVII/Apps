@@ -80,7 +80,7 @@ const setOp = (o: THREE.Object3D, op: number) =>
 const dispose = (o: THREE.Object3D) =>
   o.traverse((m) => {
     const mesh = m as THREE.Mesh;
-    if (mesh.isMesh) {
+    if (mesh.isMesh || (m as THREE.Line).isLine) {
       const mat = mesh.material as THREE.Material;
       if (!mat.userData.shared) mat.dispose();
       if (!mesh.geometry.userData.shared) mesh.geometry.dispose();
@@ -345,8 +345,325 @@ export class SkillFx {
     if (ult) {
       // le supreme hanno sempre una colonna di luce e un lampo in più
       h.column(x, z, color);
-      this.sphereFlash(x, 1, z, 1.6, color, 0.35);
+      this.sphereFlash(x, 1, z, 1.1, color, 0.3);
     }
+    this.signature(_skill, x, z, fx, fz, c, hand);
+  }
+
+  /** Il tocco proprio di ogni abilità, sopra gli effetti della posa. */
+  private signature(id: string, x: number, z: number, fx: number, fz: number, c: THREE.Color, hand: THREE.Vector3) {
+    const h = this.host;
+    switch (id) {
+      case 'pozione':
+      case 'banchetto':
+      case 'giardino':
+        // spirale di luci che sale attorno all'eroe, petali e bollicine
+        this.spiral(x, z, c, 40, 1.1);
+        this.petals(x, z, id === 'banchetto' ? ['#ffd166', '#ffe9a8', '#ff9a3c'] : ['#7dff9a', '#ffd1e8', '#fff1a8'], 26, 2.2);
+        break;
+      case 'benedizione':
+      case 'baluardo':
+      case 'muro':
+      case 'luce':
+        this.rays(x, z, c, id === 'luce' || id === 'muro' ? 12 : 8, id === 'luce' ? 4.2 : 2.2);
+        this.spiral(x, z, col('#ffffff'), 24, 0.9);
+        if (id === 'luce') this.groundRing(x, z, 4.2, '#fff1a8', 0.6);
+        break;
+      case 'ombra':
+      case 'passo-spettrale':
+        // fumo d'ombra dove sparisce
+        this.smoke(x, z, id === 'ombra' ? '#3a2d6b' : '#6fd3ff', 22);
+        break;
+      case 'squarcio':
+        this.slashLine(x, z, fx, fz, 4.6, '#ff3355');
+        break;
+      case 'carica':
+        this.slashLine(x, z, fx, fz, 4.2, '#9fc7ff');
+        this.dome(x + fx * 0.6, z + fz * 0.6, 0.8, '#cfe3ff');
+        break;
+      case 'lancia-gelo':
+      case 'nova':
+      case 'inverno':
+        this.iceSpikes(x, z, id === 'inverno' ? 6.5 : id === 'nova' ? 3 : 1.6, id === 'inverno' ? 26 : id === 'nova' ? 14 : 6);
+        this.snow(x, z, id === 'inverno' ? 7 : 3, id === 'inverno' ? 70 : 30);
+        break;
+      case 'padella':
+      case 'soffio':
+      case 'forma-drago':
+        this.fire(x + fx * 0.8, z + fz * 0.8, fx, fz, id === 'forma-drago' ? 60 : 36);
+        if (id === 'forma-drago') this.groundBlast(x, z, 3, '#ff7b00', false);
+        break;
+      case 'razzo':
+        this.fire(hand.x, z, fx, fz, 20);
+        break;
+      case 'tornado':
+      case 'vortice':
+      case 'lame':
+        this.dust(x, z, 0, 0, 20, 4);
+        this.spiral(x, z, c, 30, 1.3);
+        break;
+      case 'sanguisuga':
+      case 'sete':
+        this.spiral(x, z, col('#c1121f'), 36, 1.2);
+        this.smoke(x, z, '#5a0a14', 14);
+        break;
+      case 'grido':
+      case 'branco':
+      case 'lupo':
+        this.groundRing(x, z, 3.4, '#ffffff', 0.4);
+        break;
+      case 'lampo':
+      case 'catena':
+      case 'tempesta':
+      case 'mille-fulmini':
+        // scariche attorno all'eroe prima che il fulmine parta
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          this.spark(x, 1, z, x + Math.cos(a) * 1.4, 0.1, z + Math.sin(a) * 1.4, c);
+        }
+        h.shake(0.2, 0.03);
+        break;
+      case 'risveglio':
+      case 'esercito':
+        this.smoke(x, z, '#3d5a2a', 16);
+        break;
+    }
+  }
+
+  // ─────────────── oggetti che cadono dal cielo sulle zone ───────────────
+
+  private fallers = new Map<number, THREE.Group>();
+
+  /**
+   * Mentre una zona aspetta di esplodere (Stella cadente, Meteora, Bombona, Supernova)
+   * dal cielo cade il suo oggetto: tocca terra esattamente quando parte l'esplosione.
+   */
+  zoneFall(id: number, kind: string, x: number, z: number, r: number, color: string, k: number) {
+    let g = this.fallers.get(id);
+    if (!g) {
+      g = new THREE.Group();
+      if (kind === 'stella') {
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), add('#ffffff'));
+        const halo = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), add(color, 0.55));
+        g.add(core, halo);
+      } else if (kind === 'supernova') {
+        const core = new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 14), add(color, 0.35));
+        const inner = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 10), add('#ffffff', 0.8));
+        g.add(core, inner);
+      } else if (color === '#ffb703') {
+        // la bombona: nera, con la miccia accesa
+        const bomb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), new THREE.MeshStandardMaterial({ color: '#1d1b22', roughness: 0.4, metalness: 0.5 }));
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 8), new THREE.MeshStandardMaterial({ color: '#5a5048', metalness: 0.6 }));
+        cap.position.y = 0.58;
+        const fuse = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), add('#ffd166'));
+        fuse.position.y = 0.74;
+        g.add(bomb, cap, fuse);
+      } else {
+        // meteora: roccia rovente avvolta dal fuoco
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: '#3a2a22', emissive: '#ff5a00', emissiveIntensity: 0.8, flatShading: true }));
+        const fire = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 8), add('#ff6a00', 0.45));
+        g.add(rock, fire);
+      }
+      g.userData.kind = kind;
+      this.host.scene.add(g);
+      this.fallers.set(id, g);
+    }
+    if (kind === 'supernova') {
+      // l'energia si raccoglie in un punto: la sfera si stringe e pulsa sempre più forte
+      const pulse = 1 + Math.sin(k * k * 60) * 0.08;
+      g.position.set(x, 2.2, z);
+      g.scale.setScalar(Math.max(0.05, (1.6 - k * 1.2) * pulse));
+      g.rotation.y += 0.1;
+      if (Math.random() < 0.9) {
+        const a = Math.random() * Math.PI * 2;
+        const rr = r * (0.6 + Math.random() * 0.4);
+        this.host.emit({ x: x + Math.cos(a) * rr, y: 0.2 + Math.random() * 2, z: z + Math.sin(a) * rr, vx: -Math.cos(a) * rr * 2.5, vy: 1, vz: -Math.sin(a) * rr * 2.5, life: 0, max: 0.4, size: 0.08, color: col(color), g: 0 });
+      }
+      return;
+    }
+    // cade in diagonale e accelera (ease-in): arriva a terra con k = 1
+    const e = k * k;
+    const h0 = kind === 'stella' ? 11 : 9;
+    g.position.set(x - (1 - e) * 4, 0.4 + (1 - e) * h0, z - (1 - e) * 2.5);
+    g.rotation.x += 0.2;
+    g.rotation.z += 0.13;
+    // coda di scintille e fumo
+    for (let i = 0; i < 3; i++) this.host.emit({ x: g.position.x + (Math.random() - 0.5) * 0.4, y: g.position.y + (Math.random() - 0.5) * 0.4, z: g.position.z + (Math.random() - 0.5) * 0.4, vx: 1.5, vy: 2, vz: 1, life: 0, max: 0.35, size: 0.1 + Math.random() * 0.06, color: col(i === 0 ? '#ffffff' : kind === 'stella' ? color : i === 1 ? '#ff9a3c' : '#6b5d52'), g: 0 });
+  }
+
+  zoneEnd(id: number) {
+    const g = this.fallers.get(id);
+    if (!g) return;
+    this.fallers.delete(id);
+    this.host.scene.remove(g);
+    dispose(g);
+  }
+
+  /** Esplosione di una zona: meteora, stella, bomba, onda del terremoto, supernova. */
+  detonate(kind: string, x: number, z: number, r: number, color: string, hero: boolean) {
+    if (kind === 'onda') {
+      this.shockWall(x, z, r, '#c2a878', 0.45);
+      this.cracks(x, z, r * 0.9, '#ffb35c');
+      this.dust(x, z, 0, 0, 20, r * 1.4);
+      this.host.shake(0.3, 0.03);
+      return;
+    }
+    if (kind === 'stella') {
+      this.groundBlast(x, z, r, color, false);
+      this.rays(x, z, col(color), 10, r);
+      return;
+    }
+    if (kind === 'supernova') {
+      this.groundBlast(x, z, r * 0.35, color, true);
+      this.groundRing(x, z, r, '#ffffff', 0.7);
+      this.groundRing(x, z, r * 0.7, color, 0.9);
+      this.rays(x, z, col(color), 16, r * 0.8);
+      return;
+    }
+    this.groundBlast(x, z, r, color, hero && r >= 2.5);
+  }
+
+  // ───────────────────────── pezzi in più ─────────────────────────
+
+  /** onda di luce a terra larga e lenta */
+  private groundRing(x: number, z: number, r: number, color: string, max: number) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 56), add(color, 0.9));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.1, z);
+    this.host.scene.add(m);
+    this.fades.push({ obj: m, t: 0, max, fn: (o, k) => {
+      o.scale.setScalar(0.3 + easeOutCubic(k) * r);
+      setOp(o, 0.9 * (1 - k));
+    } });
+  }
+
+  /** luci che salgono a spirale attorno a un punto */
+  private spiral(x: number, z: number, c: THREE.Color, n: number, r: number) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 6;
+      const life = 0.6 + (i / n) * 0.4;
+      // velocità tangente: le luci girano mentre salgono
+      this.host.emit({ x: x + Math.cos(a) * r, y: 0.1 + (i / n) * 0.4, z: z + Math.sin(a) * r, vx: -Math.sin(a) * 2.2, vy: 2.4 + Math.random(), vz: Math.cos(a) * 2.2, life: 0, max: life, size: 0.06 + Math.random() * 0.03, color: i % 4 ? c : col('#ffffff'), g: 0 });
+    }
+  }
+
+  private petals(x: number, z: number, cols: string[], n: number, sp: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = sp * (0.4 + Math.random() * 0.6);
+      this.host.emit({ x, y: 1, z, vx: Math.cos(a) * s, vy: 2 + Math.random() * 2, vz: Math.sin(a) * s, life: 0, max: 1 + Math.random() * 0.5, size: 0.06 + Math.random() * 0.04, color: col(cols[i % cols.length]), g: 2.5 });
+    }
+  }
+
+  /** raggi di luce verticali che si alzano tutt'attorno */
+  private rays(x: number, z: number, c: THREE.Color, n: number, r: number) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
+      const d = r * (0.3 + Math.random() * 0.7);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1, 0.12), add(c.clone().lerp(new THREE.Color('#ffffff'), 0.4), 0.8));
+      m.position.set(x + Math.cos(a) * d, 0, z + Math.sin(a) * d);
+      this.host.scene.add(m);
+      const hgt = 2.5 + Math.random() * 2.5;
+      const delay = Math.random() * 0.2;
+      this.fades.push({ obj: m, t: 0, max: 0.7 + delay, fn: (o, k) => {
+        const kk = clamp01((k * (0.7 + delay) - delay) / 0.7);
+        const up = easeOutCubic(Math.min(1, kk * 3));
+        o.scale.set(1 - kk * 0.7, Math.max(0.01, up * hgt), 1 - kk * 0.7);
+        o.position.y = (up * hgt) / 2;
+        setOp(o, 0.8 * (1 - kk));
+      } });
+    }
+  }
+
+  /** fumo che si allarga e sale piano */
+  private smoke(x: number, z: number, color: string, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 0.6 + Math.random() * 1.6;
+      this.host.emit({ x: x + Math.cos(a) * 0.2, y: 0.3 + Math.random() * 0.8, z: z + Math.sin(a) * 0.2, vx: Math.cos(a) * s, vy: 0.4 + Math.random() * 0.8, vz: Math.sin(a) * s, life: 0, max: 0.7 + Math.random() * 0.5, size: 0.14 + Math.random() * 0.12, color: col(color), g: -0.3 });
+    }
+  }
+
+  /** taglio lungo e diritto lasciato da uno scatto */
+  private slashLine(x: number, z: number, fx: number, fz: number, len: number, color: string) {
+    const g = new THREE.Group();
+    const outer = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.5), add(color, 0.85));
+    const core = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.14), add('#ffffff', 1));
+    for (const m of [outer, core]) {
+      m.rotation.x = -Math.PI / 2;
+      g.add(m);
+    }
+    g.position.set(x + (fx * len) / 2, 0.6, z + (fz * len) / 2);
+    g.rotation.y = Math.atan2(fx, fz) - Math.PI / 2;
+    g.scale.set(0.01, 1, 1);
+    this.host.scene.add(g);
+    this.fades.push({ obj: g, t: 0, max: 0.45, fn: (o, k) => {
+      o.scale.set(Math.max(0.01, easeOutCubic(Math.min(1, k * 4))), 1 - k * 0.8, 1);
+      setOp(o, 1 - k);
+    } });
+  }
+
+  /** punte di ghiaccio che spuntano dal terreno in cerchio, poi si sciolgono */
+  private iceSpikes(x: number, z: number, r: number, n: number) {
+    const mat = new THREE.MeshStandardMaterial({ color: '#cdeeff', emissive: '#5ab4ff', emissiveIntensity: 0.6, flatShading: true, transparent: true, opacity: 0.95 });
+    mat.userData.steady = true;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
+      const d = r * (0.35 + Math.random() * 0.65);
+      const m = new THREE.Mesh(new THREE.ConeGeometry(0.16 + Math.random() * 0.1, 0.9 + Math.random() * 0.8, 5), i === 0 ? mat : mat.clone());
+      m.position.set(x + Math.cos(a) * d, 0, z + Math.sin(a) * d);
+      m.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * 3, (Math.random() - 0.5) * 0.5);
+      this.host.scene.add(m);
+      const delay = (d / r) * 0.25;
+      this.fades.push({ obj: m, t: 0, max: 1.2 + delay, fn: (o, k) => {
+        const tt = k * (1.2 + delay) - delay;
+        const up = tt < 0 ? 0 : backOut(Math.min(1, tt / 0.18), 2);
+        o.scale.setScalar(Math.max(0.01, up * (tt > 0.85 ? 1 - (tt - 0.85) / 0.35 : 1)));
+        o.position.y = 0.3 * up;
+      } });
+    }
+    this.dust(x, z, 0, 0, 10, 2);
+  }
+
+  private snow(x: number, z: number, r: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * r;
+      this.host.emit({ x: x + Math.cos(a) * d, y: 0.2 + Math.random() * 1.5, z: z + Math.sin(a) * d, vx: Math.cos(a) * 1.5, vy: 1 + Math.random() * 1.5, vz: Math.sin(a) * 1.5, life: 0, max: 0.8 + Math.random() * 0.5, size: 0.05 + Math.random() * 0.04, color: col(Math.random() < 0.5 ? '#ffffff' : '#bde0fe'), g: 1 });
+    }
+  }
+
+  /** getto di fuoco: fiamme gialle al centro, arancio e rosse ai bordi, fumo in coda */
+  private fire(x: number, z: number, fx: number, fz: number, n: number) {
+    const a0 = Math.atan2(fz, fx);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (Math.random() - 0.5) * 0.8;
+      const s = 4 + Math.random() * 5;
+      const k = Math.random();
+      this.host.emit({ x, y: 0.8, z, vx: Math.cos(a) * s, vy: 0.5 + Math.random() * 1.5, vz: Math.sin(a) * s, life: 0, max: 0.3 + Math.random() * 0.3, size: 0.1 + Math.random() * 0.1, color: col(k < 0.3 ? '#fff3b0' : k < 0.7 ? '#ff9a1f' : '#e2381b'), g: -1.5 });
+    }
+    this.sphereFlash(x, 0.8, z, 0.8, '#ff9a1f', 0.25);
+  }
+
+  /** piccola scarica elettrica fra due punti */
+  private spark(ax: number, ay: number, az: number, bx: number, by: number, bz: number, c: THREE.Color) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 5; i++) {
+      const t = i / 5;
+      const j = i === 0 || i === 5 ? 0 : 0.18;
+      pts.push(new THREE.Vector3(ax + (bx - ax) * t + (Math.random() - 0.5) * j, ay + (by - ay) * t + (Math.random() - 0.5) * j, az + (bz - az) * t + (Math.random() - 0.5) * j));
+    }
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: c.clone().lerp(new THREE.Color('#ffffff'), 0.5), transparent: true, toneMapped: false }));
+    this.host.scene.add(line);
+    this.fades.push({ obj: line, t: 0, max: 0.2, fn: (o, k) => (((o as THREE.Line).material as THREE.LineBasicMaterial).opacity = 1 - k) });
+  }
+
+  /** Un'evocazione entra in scena: cerchio, colonna e scintille che salgono. */
+  summon(x: number, z: number, color: string) {
+    this.host.magicCircle(x, z, 1.2, color, 0.7);
+    this.host.column(x, z, color);
+    this.spiral(x, z, col(color), 20, 0.6);
+    this.dust(x, z, 0, 0, 10, 2);
   }
 
   /** L'incudine cade a terra davanti all'eroe e ci resta piantata, rovente, poi sprofonda. */
@@ -437,7 +754,7 @@ export class SkillFx {
     this.host.scene.add(m);
     this.fades.push({ obj: m, t: 0, max, fn: (o, k) => {
       o.scale.setScalar(Math.max(0.01, r * easeOutCubic(Math.min(1, k * 1.6))));
-      setOp(o, 0.9 * (1 - k) ** 1.5);
+      setOp(o, 0.6 * (1 - k) ** 2);
     } });
   }
 
@@ -603,6 +920,7 @@ export class SkillFx {
     }
     this.chunks = [];
     this.fades = [];
+    for (const id of [...this.fallers.keys()]) this.zoneEnd(id);
     this.lightT = 1;
     this.light.intensity = 0;
   }

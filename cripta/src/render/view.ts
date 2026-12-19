@@ -774,6 +774,9 @@ export class GameView {
         case 'incudine':
           this.skillFx.anvilImpact(e.x, e.z, e.r);
           break;
+        case 'detonazione':
+          this.skillFx.detonate(e.kind, e.x, e.z, e.r, e.color, e.team === 'eroi');
+          break;
         case 'teletrasporto':
           this.ring(e.x, e.z, 1.6, '#7cf7ff');
           this.burst(e.x, 0.8, e.z, '#7cf7ff', 30, 4);
@@ -970,6 +973,19 @@ export class GameView {
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({ color, transparent: true, toneMapped: false }));
     this.scene.add(line);
     this.bolts.push({ line, t: 0 });
+    // anima bianca del fulmine, leggermente spostata: sembra più spesso e vivo
+    const core = new THREE.Line(new THREE.BufferGeometry().setFromPoints(v.map((p) => p.clone().add(new THREE.Vector3(0.03, 0.03, 0)))), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, toneMapped: false }));
+    this.scene.add(core);
+    this.bolts.push({ line: core, t: 0.08 });
+    // lampo e scintille su ogni bersaglio colpito
+    for (let i = 1; i < pts.length; i++) {
+      // i fulmini dal cielo partono dal bersaglio (primo punto) e salgono
+      const sky = Math.abs(pts[i][1] - pts[i - 1][1]) > 4 && Math.abs(pts[i][0] - pts[i - 1][0]) < 1;
+      const [px, pz] = sky ? pts[i - 1] : pts[i];
+      this.impact(px, pz, color, true);
+      this.ring(px, pz, 0.9, color);
+    }
+    this.trauma = Math.min(1, this.trauma + 0.12);
   }
 
   // ───────────────────────── fotogramma ─────────────────────────
@@ -1347,6 +1363,8 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0 };
+    // le evocazioni arrivano con un cerchio magico e una colonna di luce
+    if (u.kind === 'evocato') this.skillFx.summon(u.x, u.z, u.defId.startsWith('lupo') ? '#cfd8e3' : u.defId === 'torretta' ? '#ffb703' : '#b6ff9e');
     v.blob = new THREE.Mesh(this.blobGeo, this.blobMat);
     v.blob.rotation.x = -Math.PI / 2;
     v.blob.renderOrder = 1;
@@ -1597,7 +1615,7 @@ export class GameView {
       o.rotation.y = Math.atan2(p.vx, p.vz);
       if (p.kind === 'tornado') o.children[0].rotation.y += dt * 20;
       // scia: ogni proiettile lascia dietro di sé una coda del suo colore
-      const magic = p.kind === 'stella' || p.kind === 'magia' || p.kind === 'fuoco' || p.kind === 'dardo';
+      const magic = p.kind === 'stella' || p.kind === 'magia' || p.kind === 'fuoco' || p.kind === 'dardo' || p.kind === 'pugno' || p.kind === 'gelo';
       if (Math.random() < (magic ? 0.9 : 0.45)) {
         const c = new THREE.Color(p.kind === 'freccia' ? '#e8e0c8' : p.kind === 'osso' ? '#d9ccb0' : p.color);
         this.particles.push({ x: p.x - p.vx * 0.02, y: 0.75 + (Math.random() - 0.5) * 0.08, z: p.z - p.vz * 0.02, vx: -p.vx * 0.05, vy: 0, vz: -p.vz * 0.05, life: 0, max: magic ? 0.3 : 0.14, size: magic ? 0.08 : 0.04, color: c, g: 0 });
@@ -1667,9 +1685,11 @@ export class GameView {
         warn.visible = fill.visible = true;
         area.visible = false;
         const k = total > 0 ? 1 - z.delay / total : 1;
+        if (z.team === 'eroi' && (z.kind === 'stella' || z.kind === 'esplosione' || z.kind === 'supernova')) this.skillFx.zoneFall(z.id, z.kind, z.x, z.z, z.r, z.color, k);
         fill.scale.setScalar(Math.max(0.01, k));
         (fill.material as THREE.MeshBasicMaterial).opacity = 0.25 + k * 0.25;
       } else {
+        this.skillFx.zoneEnd(z.id);
         warn.visible = fill.visible = false;
         area.visible = !z.once;
         (area.material as THREE.MeshBasicMaterial).opacity = 0.22 + Math.sin(this.time * 6) * 0.06;
@@ -1687,6 +1707,7 @@ export class GameView {
     }
     for (const [id, g] of this.zones) {
       if (seen.has(id)) continue;
+      this.skillFx.zoneEnd(id);
       this.scene.remove(g);
       this.zones.delete(id);
     }

@@ -185,6 +185,8 @@ export type GameEvent =
   | { k: 'carica-colpo'; id: number }
   /** l'eroe atterra da un salto: crepe e polvere */
   | { k: 'atterraggio'; x: number; z: number; r: number }
+  /** una zona ad effetto ritardato esplode adesso (stella, meteora, bomba, onda, supernova) */
+  | { k: 'detonazione'; kind: Zone['kind']; x: number; z: number; r: number; color: string; team: Team }
   /** il Colpo d'incudine si schianta a terra: esplosione, crepe e schegge */
   | { k: 'incudine'; x: number; z: number; r: number }
   /** l'eroe comincia a caricare un'abilità */
@@ -1204,7 +1206,7 @@ export class World {
         const t = aim.target;
         const x = t ? t.x : h.x + aim.x * 4;
         const z = t ? t.z : h.z + aim.z * 4;
-        this.addZone({ kind: 'stella', x, z, r: 2.4, delay: 0.3, t: 0.05, dmg: atk * 2.7, once: true, color: '#c8b6ff' });
+        this.addZone({ kind: 'stella', x, z, r: 2.4, delay: 0.6, t: 0.05, dmg: atk * 2.7, once: true, color: '#c8b6ff' });
         break;
       }
       case 'soffio':
@@ -1278,8 +1280,8 @@ export class World {
         this.events.push({ k: 'scuoti', amount: 0.25 });
         return true;
       case 'meteora':
-        this.addZone({ kind: 'esplosione', x: tx, z: tz, r: 2.6, delay: 0.42, t: 0.05, dmg: atk * 3, once: true, color: '#ff6a00' });
-        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2, delay: 0.46, t: 2.5, tick: 0.5, dmg: atk * 0.25, color: '#ff8a3d' });
+        this.addZone({ kind: 'esplosione', x: tx, z: tz, r: 2.6, delay: 0.7, t: 0.05, dmg: atk * 3, once: true, color: '#ff6a00' });
+        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2, delay: 0.75, t: 2.5, tick: 0.5, dmg: atk * 0.25, color: '#ff8a3d' });
         this.events.push({ k: 'suono', s: 'fuoco' });
         return true;
       case 'passo-spettrale': {
@@ -1368,7 +1370,7 @@ export class World {
         const t = aim.target;
         const x = t ? t.x : h.x + aim.x * 3;
         const z = t ? t.z : h.z + aim.z * 3;
-        this.addZone({ kind: 'esplosione', x, z, r: 3.8, delay: 0.5, t: 0.05, dmg: atk * 4.2, once: true, color: '#ffb703' });
+        this.addZone({ kind: 'esplosione', x, z, r: 3.8, delay: 0.9, t: 0.05, dmg: atk * 4.2, once: true, color: '#ffb703' });
         break;
       }
       case 'luce':
@@ -2336,6 +2338,7 @@ export class World {
         if (z.delay > 0) continue;
         if (z.kind === 'supernova' || z.kind === 'esplosione' || z.kind === 'stella' || z.kind === 'salto' || z.kind === 'onda') {
           this.events.push({ k: 'boom', x: z.x, z: z.z, r: z.r, color: z.color });
+          this.events.push({ k: 'detonazione', kind: z.kind, x: z.x, z: z.z, r: z.r, color: z.color, team: z.team });
           this.events.push({ k: 'suono', s: 'esplosione' });
           this.events.push({ k: 'scuoti', amount: z.kind === 'supernova' ? 0.7 : z.kind === 'onda' ? 0.3 : 0.45 });
         }
