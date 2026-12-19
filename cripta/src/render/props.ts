@@ -426,6 +426,22 @@ export function buildProp(p: Prop): PropView {
       }
       break;
     }
+    case 'casa': {
+      // davanti alla porta di casa: zerbino, cassetta delle lettere e un cristallo che gira
+      v.color = '#9fe7ff';
+      v.mist = '#bdf2ff';
+      root.add(mesh(new THREE.BoxGeometry(0.8, 0.04, 0.5), std('#8a3a2a'), 0, 0.02, 0.2));
+      root.add(mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), std('#4a3020'), 0.55, 0.45, 0));
+      const box = mesh(new THREE.BoxGeometry(0.3, 0.22, 0.2), std('#2f4a6b'), 0.55, 0.98, 0);
+      root.add(box);
+      root.add(mesh(new THREE.BoxGeometry(0.04, 0.12, 0.04), std('#c1121f'), 0.72, 1.06, 0));
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glowMat('#9fe7ff'));
+      gem.position.set(0, 1.35, 0);
+      root.add(gem);
+      v.glow.push(gem);
+      v.spin.push(gem);
+      break;
+    }
   }
   // un po' più grandi degli eroi, così si notano dall'alto
   if (p.kind !== 'vaso') root.scale.setScalar(1.25);

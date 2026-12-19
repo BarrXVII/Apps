@@ -121,6 +121,8 @@ export interface Projectile {
   slow: number;
   src: number;
   color: string;
+  /** esplode all'impatto: raggio e frazione del danno ai nemici vicini */
+  splash?: { r: number; mul: number };
 }
 
 export interface Zone {
@@ -178,6 +180,8 @@ export type GameEvent =
   | { k: 'fendente'; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean }
   /** scintille dove arriva un colpo */
   | { k: 'impatto'; x: number; z: number; color: string; big: boolean }
+  /** onda d'urto dell'attacco base ad area */
+  | { k: 'urto'; x: number; z: number; r: number; color: string; big: boolean }
   /** un oggetto della mappa è stato usato */
   | { k: 'oggetto'; id: number; kind: PropKind; text: string; color: string }
   | { k: 'teletrasporto'; x: number; z: number }
@@ -186,7 +190,7 @@ export type GameEvent =
   /** l'eroe atterra da un salto: crepe e polvere */
   | { k: 'atterraggio'; x: number; z: number; r: number }
   /** una zona ad effetto ritardato esplode adesso (stella, meteora, bomba, onda, supernova) */
-  | { k: 'detonazione'; kind: Zone['kind']; x: number; z: number; r: number; color: string; team: Team }
+  | { k: 'detonazione'; kind: Zone['kind'] | 'lame' | 'palude' | 'anime'; x: number; z: number; r: number; color: string; team: Team }
   /** il Colpo d'incudine si schianta a terra: esplosione, crepe e schegge */
   | { k: 'incudine'; x: number; z: number; r: number }
   /** l'eroe comincia a caricare un'abilità */
@@ -199,6 +203,8 @@ export type GameEvent =
   | { k: 'raccolto'; item: string; x: number; z: number }
   /** aperto un forziere del mondo (indice nella mappa) */
   | { k: 'forziere'; idx: number; x: number; z: number }
+  /** l'eroe entra nella sua casa al villaggio */
+  | { k: 'casa' }
   /** presa un'arma da un altare */
   | { k: 'arma'; id: string; x: number; z: number };
 
@@ -327,6 +333,7 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   portale: { name: 'Portale runico', action: 'Entra' },
   calderone: { name: 'Calderone', action: 'Riempi fiala' },
   braciere: { name: 'Braciere', action: 'Accendi' },
+  casa: { name: 'Casa tua', action: 'Entra' },
 };
 
 export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: string }> = {
@@ -1284,6 +1291,64 @@ export class World {
         this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2, delay: 0.75, t: 2.5, tick: 0.5, dmg: atk * 0.25, color: '#ff8a3d' });
         this.events.push({ k: 'suono', s: 'fuoco' });
         return true;
+      case 'corona-lame': {
+        // dieci lame in cerchio: trapassano tutto, partono dalla stessa posa del vortice
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2 + h.face;
+          this.shoot(h, 'stella', Math.sin(a), Math.cos(a), 13, atk * 1.25, { r: 0.4, life: 0.55, pierce: true, color: '#9fffb0' });
+        }
+        for (const f of this.foesInRadius(h.x, h.z, 1.6, 'eroi')) this.push(h, f, 1.2);
+        this.events.push({ k: 'detonazione', kind: 'lame', x: h.x, z: h.z, r: 3, color: '#9fffb0', team: 'eroi' });
+        this.events.push({ k: 'suono', s: 'fendente' });
+        this.events.push({ k: 'scuoti', amount: 0.35 });
+        return true;
+      }
+      case 'abbraccio-palude': {
+        // tutto ciò che sta nel raggio viene trascinato verso il centro e bloccato
+        for (const f of this.foesInRadius(tx, tz, 5, 'eroi')) {
+          this.wake(f);
+          if (!f.boss) {
+            const dx = tx - f.x;
+            const dz = tz - f.z;
+            const l = Math.hypot(dx, dz) || 1;
+            const pull = Math.max(0, l - 0.8);
+            for (let i = 0; i < 10; i++) this.move(f, (dx / l) * pull * 0.1, (dz / l) * pull * 0.1);
+          }
+          this.damage(h, f, atk * 0.9);
+          this.stun(f, 1.2);
+        }
+        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: 2.2, delay: 0.3, t: 3.5, tick: 0.4, dmg: atk * 0.35, slow: 0.4, color: '#5a8a3a' });
+        this.events.push({ k: 'detonazione', kind: 'palude', x: tx, z: tz, r: 5, color: '#7fd34e', team: 'eroi' });
+        this.events.push({ k: 'suono', s: 'melma' });
+        this.events.push({ k: 'scuoti', amount: 0.3 });
+        return true;
+      }
+      case 'mietitura': {
+        const foes = this.foesInRadius(h.x, h.z, 4.8, 'eroi');
+        if (!foes.length) return false;
+        for (const f of foes) {
+          this.damage(h, f, atk * 1.5);
+          this.events.push({ k: 'fulmine', pts: [[f.x, f.z], [h.x, h.z]], color: '#b98cff' });
+        }
+        this.healTeam(Math.min(0.2, 0.04 * foes.length));
+        this.events.push({ k: 'detonazione', kind: 'anime', x: h.x, z: h.z, r: 4.8, color: '#b98cff', team: 'eroi' });
+        this.events.push({ k: 'suono', s: 'ruggito' });
+        this.events.push({ k: 'scuoti', amount: 0.4 });
+        return true;
+      }
+      case 'sentiero-lava': {
+        // quattro esplosioni in fila, una dopo l'altra, che avanzano verso il nemico
+        for (let i = 0; i < 4; i++) {
+          const d = 1.6 + i * 1.55;
+          const x = h.x + aim.x * d;
+          const z = h.z + aim.z * d;
+          if (this.solidAt(x, z)) break;
+          this.addZone({ kind: 'esplosione', x, z, r: 1.7, delay: 0.08 + i * 0.16, t: 0.05, dmg: atk * 1.35, once: true, color: '#ff5a1a' });
+          this.addZone({ kind: 'pioggia', x, z, r: 1.2, delay: 0.1 + i * 0.16, t: 2, tick: 0.5, dmg: atk * 0.2, color: '#ff8a3d' });
+        }
+        this.events.push({ k: 'suono', s: 'fuoco' });
+        return true;
+      }
       case 'passo-spettrale': {
         this.events.push({ k: 'boom', x: h.x, z: h.z, r: 0.9, color: '#9fe7ff' });
         h.dash = { vx: aim.x * 18, vz: aim.z * 18, t: 0.22, dmg: atk * 0.8, push: 0, bleed: false, hit: new Set() };
@@ -1443,7 +1508,7 @@ export class World {
     dz: number,
     speed: number,
     dmg: number,
-    o: { r?: number; life?: number; pierce?: boolean; push?: number; stun?: number; freeze?: number; slow?: number; color?: string } = {},
+    o: { r?: number; life?: number; pierce?: boolean; push?: number; stun?: number; freeze?: number; slow?: number; color?: string; splash?: { r: number; mul: number } } = {},
   ) {
     const l = Math.hypot(dx, dz) || 1;
     this.projectiles.push({
@@ -1465,6 +1530,7 @@ export class World {
       slow: o.slow ?? 0,
       src: src.id,
       color: o.color ?? '#ffffff',
+      splash: o.splash,
     });
   }
 
@@ -1503,10 +1569,14 @@ export class World {
       u.combo = this.time - u.comboT > 1.6 ? 1 : (u.combo % 3) + 1;
       u.comboT = this.time;
       const finale = u.combo === 3;
+      const area = def.area;
       if (def.attack === 'mischia') {
+        this.swing = { hit: new Set(), at: [] };
         if (finale) {
           const dir = { x: Math.sin(u.face), z: Math.cos(u.face) };
           this.cone(u, dir, u.range + 1.1, Math.PI / 2.4, (f) => {
+            this.swing?.hit.add(f.id);
+            this.swing?.at.push(f);
             this.damage(u, f, atk * 1.5, { fromHit: true });
             this.push(u, f, 1.1);
           });
@@ -1522,6 +1592,8 @@ export class World {
           this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + 0.5, color: this.dartColor(def.id), big: false, flip: u.combo === 2 });
           this.events.push({ k: 'suono', s: 'fendente' });
         }
+        if (area) this.areaSplash(u, area, finale ? atk * 1.5 : atk, finale);
+        this.swing = null;
       } else if (finale) {
         const dx = t.x - u.x;
         const dz = t.z - u.z;
@@ -1529,7 +1601,7 @@ export class World {
         if (def.attack === 'freccia') {
           for (const da of [-0.14, 0, 0.14]) this.shoot(u, 'freccia', Math.sin(base + da), Math.cos(base + da), 18, atk * 0.8, { r: 0.18, life: (u.range + 1.5) / 18, pierce: true, color: '#fff3c0' });
         } else {
-          this.shoot(u, 'stella', dx, dz, 12, atk * 1.6, { r: 0.38, life: (u.range + 1.5) / 12, pierce: true, color: this.dartColor(def.id) });
+          this.shoot(u, 'stella', dx, dz, 12, atk * 1.6, { r: 0.38, life: (u.range + 1.5) / 12, pierce: true, color: this.dartColor(def.id), splash: area ? { r: area.r * 1.3, mul: area.mul } : undefined });
         }
         this.events.push({ k: 'suono', s: 'finale' });
       } else {
@@ -1542,6 +1614,7 @@ export class World {
           pierce: p === 'polvere',
           slow: p === 'brina' ? 0.3 : 0,
           color: this.dartColor(def.id),
+          splash: area,
         });
         this.events.push({ k: 'suono', s: kind === 'freccia' ? 'freccia' : 'magia' });
       }
@@ -1576,6 +1649,8 @@ export class World {
   }
 
   private meleeHit(u: Unit, t: Unit, atk: number) {
+    this.swing?.hit.add(t.id);
+    this.swing?.at.push(t);
     this.damage(u, t, atk, { fromHit: true });
     // ogni colpo dell'eroe sposta un po' il nemico: si sente che lo hai preso
     if (u.kind === 'eroe' && !t.dead) this.push(u, t, 0.32);
@@ -1586,6 +1661,28 @@ export class World {
       for (const f of this.foesInRadius(t.x, t.z, 1.6, u.team)) if (f !== t) this.damage(u, f, atk * 0.5, { canCrit: false });
       this.events.push({ k: 'boom', x: t.x, z: t.z, r: 1.6, color: '#ff7b00' });
     }
+  }
+
+  /**
+   * Attacco base ad area: ogni nemico colpito manda un'onda d'urto che ferisce chi gli sta attorno.
+   * Ogni nemico subisce al massimo un colpo per fendente (diretto o di rimbalzo).
+   */
+  private areaSplash(u: Unit, area: { r: number; mul: number }, atk: number, big: boolean) {
+    const sw = this.swing;
+    if (!sw || !sw.at.length) return;
+    const r = big ? area.r * 1.3 : area.r;
+    const done = new Set(sw.hit);
+    for (const c of sw.at) {
+      for (const f of this.foesInRadius(c.x, c.z, r, u.team)) {
+        if (done.has(f.id)) continue;
+        done.add(f.id);
+        this.damage(u, f, atk * area.mul, { canCrit: false });
+        if (!f.dead) this.push(c, f, big ? 0.9 : 0.5);
+      }
+    }
+    const c = sw.at[0];
+    this.events.push({ k: 'urto', x: c.x, z: c.z, r, color: this.dartColor(this.team[u.slot].def.id), big });
+    if (big) this.events.push({ k: 'scuoti', amount: 0.18 });
   }
 
   private chain(u: Unit, first: Unit, n: number, dmg: number) {
@@ -2298,6 +2395,8 @@ export class World {
     }
   }
 
+  private swing: { hit: Set<number>; at: Unit[] } | null = null;
+
   private updateProjectiles(dt: number) {
     for (const p of this.projectiles) {
       p.life -= dt;
@@ -2321,6 +2420,13 @@ export class World {
           if (p.freeze) this.freezeU(u, p.freeze);
           if (p.slow) this.slowU(u, 1.5, p.slow);
           if (p.kind === 'pugno') this.events.push({ k: 'boom', x: p.x, z: p.z, r: 0.8, color: '#7ae7ff' });
+          if (p.splash) {
+            for (const f of this.foesInRadius(u.x, u.z, p.splash.r, p.team)) {
+              if (f === u || p.hit.has(f.id)) continue;
+              this.damage(src && !src.dead ? src : null, f, p.dmg * p.splash.mul, { canCrit: false });
+            }
+            this.events.push({ k: 'urto', x: u.x, z: u.z, r: p.splash.r, color: p.color, big: p.r > 0.3 });
+          }
           if (!p.pierce) {
             p.life = 0;
             break;
@@ -2571,6 +2677,10 @@ export class World {
         break;
       case 'vaso':
         break;
+      case 'casa':
+        // la casa non si consuma: ogni volta si apre la finestra della casa
+        this.events.push({ k: 'casa' });
+        return false;
     }
     p.used = true;
     this.events.push({ k: 'boom', x: p.x, z: p.z, r: 1.2, color: '#ffe9a8' });

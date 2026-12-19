@@ -65,6 +65,11 @@ export const CAST: Record<string, CastDef> = {
   grido: { pose: 'ruggito', t: S, color: '#ff8a3d' },
   meteora: { pose: 'invoca', t: 0.7, color: '#ff6a00' },
   'passo-spettrale': { pose: 'scatto', t: 0.4, color: '#9fe7ff' },
+  // tecniche dei mercanti erranti
+  'corona-lame': { pose: 'turbine', t: 0.7, color: '#9fffb0' },
+  'abbraccio-palude': { pose: 'invoca', t: 0.75, color: '#7fd34e' },
+  mietitura: { pose: 'ruggito', t: 0.75, color: '#b98cff' },
+  'sentiero-lava': { pose: 'schianto', t: 0.8, color: '#ff5a1a' },
   // supreme
   forgia: { pose: 'schianto', t: U, color: '#ff6a00' },
   pioggia: { pose: 'tiro', t: U, color: '#d9f99d' },

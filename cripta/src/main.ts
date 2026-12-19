@@ -9,7 +9,8 @@ import { HEROES, heroById } from './game/heroes';
 import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type OverworldData, type RegionId } from './game/overworld';
 import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
 import { minimapImage } from './render/overworld';
-import { dialogueBox, grimoireDialog, journalDialog } from './ui/rpg';
+import { dialogueBox, grimoireDialog, homeDialog, journalDialog, shopDialog } from './ui/rpg';
+import { MERCHANTS, SHOPS, buy, stock, type ShopId } from './game/shops';
 import { armoryDialog, weaponFoundDialog } from './ui/armory';
 import { ARMA_BY_ID, bossWeapon, chestPool, type ArmaDef } from './game/weapons';
 import { enemyPortrait, portrait } from './render/portraits';
@@ -346,6 +347,7 @@ function openTalk(id: string) {
       // se c'è il capitolo successivo, il personaggio continua a parlare
       if (npcMark(profile, id) === '!') setTimeout(() => openTalk(id), 450);
     } else if (c.kind === 'grimorio') openGrimoire();
+    else if (c.kind === 'negozio') openShop(c.shop);
     else if (c.kind === 'cura') {
       world.restoreTeam();
       run.potions = Math.max(run.potions, 3);
@@ -355,6 +357,69 @@ function openTalk(id: string) {
     }
     refreshMarks();
     saveWorld();
+  });
+}
+
+/** Bottega o mercante: si compra con le monete del profilo (prima si mettono al sicuro quelle raccolte). */
+function openShop(id: ShopId) {
+  if (!world || !run) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  const bought: string[] = [];
+  shopDialog(ui, SHOPS[id], {
+    coins: () => profile.coins,
+    offers: () => stock(id, profile, { potions: run!.potions }),
+    buy: (offer) => {
+      if (!world || !run) return 'chiuso';
+      const r = buy(id, offer, profile, { potions: run.potions });
+      if (typeof r === 'string') {
+        toast(r);
+        return r;
+      }
+      if (r.potions !== undefined) run.potions = r.potions;
+      if (r.heal) {
+        world.restoreTeam();
+        world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2, color: '#ffd166' });
+      }
+      if (r.weapon) bought.push(r.weapon);
+      if (r.tech) world.refreshTeam(teamSlots());
+      play(r.tech || r.weapon ? 'forziere' : 'moneta');
+      toast(r.msg);
+      saveWorld();
+      return null;
+    },
+    onClose: () => {
+      modal = false;
+      refreshMarks();
+      // le armi comprate si possono dare subito a un eroe, come quelle trovate
+      for (const w of bought) if (ARMA_BY_ID[w]) weaponQueue.push(ARMA_BY_ID[w]);
+      showNextWeapon();
+    },
+  });
+}
+
+/** La casa del giocatore al villaggio. */
+function openHome() {
+  if (!world || !run || modal) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  profile.casa = { visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
+  homeDialog(ui, profile, {
+    rest: () => {
+      if (!world || !run) return;
+      world.restoreTeam();
+      run.potions = Math.max(run.potions, 3);
+      world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2, color: '#9fe7ff' });
+      toast('Una dormita nel tuo letto: la squadra è in piena salute');
+      play('terme');
+    },
+    onClose: () => {
+      modal = false;
+      saveWorld();
+    },
   });
 }
 
@@ -461,7 +526,8 @@ function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: num
   for (const a of MAP.altars) if (!profile.armi.includes(a.arma)) dot(a.x + 0.5, a.y + 0.5, 2.5, '#c77dff');
   for (const n of MAP.npcs) {
     const m = npcMark(profile, n.id);
-    dot(n.x + 0.5, n.y + 0.5, m ? 2.5 : 1.5, m === '?' ? '#7dff9a' : m === '!' ? '#ffd23f' : '#c8c0b0');
+    const trader = MERCHANTS.some((x) => x.shop === n.id);
+    dot(n.x + 0.5, n.y + 0.5, m || trader ? 2.5 : 1.5, m === '?' ? '#7dff9a' : m === '!' ? '#ffd23f' : trader ? '#5ce1e6' : '#c8c0b0');
   }
   if (target) {
     const blink = Math.floor(performance.now() / 300) % 2 === 0;
@@ -692,6 +758,7 @@ function handleEvents(events: GameEvent[]) {
       // Un colpo durante un fermo già in corso non lo allunga (sennò la raffica si inchioda).
       if (hitStop <= 0) hitStop = e.power === 3 ? 0.09 : e.power === 2 ? 0.065 : 0.045;
     } else if (e.k === 'incudine') hitStop = Math.max(hitStop, 0.13);
+    else if (e.k === 'urto' && e.big) hitStop = Math.max(hitStop, 0.06);
     else if (e.k === 'rilascio' && (e.ult || e.pose === 'schianto' || e.pose === 'ruggito')) hitStop = Math.max(hitStop, e.ult ? 0.1 : 0.07);
     else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
     else if (e.k === 'caduto') hud.flash(`${world.team[e.slot].def.name} è a terra!`, 'bad');
@@ -707,6 +774,7 @@ function handleEvents(events: GameEvent[]) {
       questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
     } else if (e.k === 'forziere') lootChest(e.idx);
+    else if (e.k === 'casa') setTimeout(openHome, 0);
     else if (e.k === 'arma') grantWeapon(ARMA_BY_ID[e.id]);
     else if (e.k === 'raccolto') {
       questNews(onCollect(profile, e.item));

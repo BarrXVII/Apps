@@ -28,7 +28,7 @@ export interface ArmaDef {
   slow?: number;
   lore: string;
   /** dove si trova */
-  from: { kind: 'forziere'; region: RegionId } | { kind: 'boss'; boss: string } | { kind: 'altare'; landmark: string };
+  from: { kind: 'forziere'; region: RegionId } | { kind: 'boss'; boss: string } | { kind: 'altare'; landmark: string } | { kind: 'negozio'; price: number; fame: number };
 }
 
 export const CLASS_LABEL: Record<AttackKind, string> = { mischia: 'Mischia', freccia: 'Tiro', dardo: 'Magia' };
@@ -63,6 +63,13 @@ export const ARMI: ArmaDef[] = [
   { id: 'lama-alba', name: 'Lama dell’Alba', cls: 'mischia', look: 'katana', rarity: 'leggendaria', glow: '#ffe9a0', trim: '#c9a227', atk: 0.35, crit: 0.1, rate: 0.1, lore: 'Piantata nella pietra della Torre, aspettava una mano degna.', from: { kind: 'altare', landmark: 'torre' } },
   { id: 'bastone-stelle', name: 'Bastone delle Stelle', cls: 'dardo', look: 'bastone-vento', rarity: 'leggendaria', glow: '#c8b0ff', trim: '#3a2e5c', atk: 0.35, rate: 0.12, hp: 0.1, lore: 'Caduto nel Lago Nero una notte senza luna.', from: { kind: 'altare', landmark: 'lago-nero' } },
   { id: 'arco-vespro', name: 'Arco del Vespro', cls: 'freccia', look: 'arco', rarity: 'leggendaria', glow: '#ffb86b', trim: '#6a3a1a', atk: 0.35, crit: 0.1, lifesteal: 0.05, lore: 'Nascosto nella Quercia Cava dal primo cacciatore di Pietranera.', from: { kind: 'altare', landmark: 'quercia-cava' } },
+  // ───── Bottega di Gualtiero (si comprano) ─────
+  { id: 'spada-pietranera', name: 'Spada di Pietranera', cls: 'mischia', look: 'spada-scudo', rarity: 'rara', glow: '#d8e2ff', trim: '#8a8f98', atk: 0.13, hp: 0.08, lore: 'La spada della guardia del villaggio, battuta da Gualtiero in persona.', from: { kind: 'negozio', price: 380, fame: 1 } },
+  { id: 'arco-guardia', name: 'Arco della guardia', cls: 'freccia', look: 'arco', rarity: 'rara', glow: '#ffe9a8', trim: '#6a4a2a', atk: 0.13, rate: 0.07, lore: 'Tirato dalle mura per vent’anni, non ha mai mancato una gazza.', from: { kind: 'negozio', price: 380, fame: 1 } },
+  { id: 'bastone-mirto', name: 'Bastone di mirto', cls: 'dardo', look: 'bastone-fiori', rarity: 'rara', glow: '#c8ff9a', trim: '#4a6a2a', atk: 0.13, hp: 0.08, lore: 'Mirta ci ha intrecciato le sue erbe migliori. Profuma ancora.', from: { kind: 'negozio', price: 380, fame: 1 } },
+  { id: 'ascia-gualtiero', name: 'Ascia di Gualtiero', cls: 'mischia', look: 'martello', rarity: 'epica', glow: '#ffb35c', trim: '#5a3020', atk: 0.21, crit: 0.06, lore: 'Il capolavoro del fabbro. Non la vende a chiunque.', from: { kind: 'negozio', price: 1100, fame: 8 } },
+  { id: 'balestra-fosco', name: 'Arco a leva di Fosco', cls: 'freccia', look: 'arco', rarity: 'epica', glow: '#9fe7ff', trim: '#3a3020', atk: 0.21, crit: 0.07, lore: 'Disegnato dal cartografo, montato dal fabbro, temuto da tutti.', from: { kind: 'negozio', price: 1100, fame: 8 } },
+  { id: 'globo-ambra', name: 'Globo d’ambra', cls: 'dardo', look: 'globo', rarity: 'epica', glow: '#ffc94a', trim: '#6a4a10', atk: 0.21, rate: 0.09, lore: 'Dentro c’è un insetto di mille anni fa. Ogni tanto si muove.', from: { kind: 'negozio', price: 1100, fame: 8 } },
 ];
 
 export const ARMA_BY_ID: Record<string, ArmaDef> = Object.fromEntries(ARMI.map((a) => [a.id, a]));

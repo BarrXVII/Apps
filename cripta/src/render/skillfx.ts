@@ -501,6 +501,37 @@ export class SkillFx {
 
   /** Esplosione di una zona: meteora, stella, bomba, onda del terremoto, supernova. */
   detonate(kind: string, x: number, z: number, r: number, color: string, hero: boolean) {
+    if (kind === 'lame') {
+      // anello di lame che si apre, polvere e una spirale verde
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        this.slashLine(x, z, Math.sin(a), Math.cos(a), r * 1.1, color);
+      }
+      this.groundRing(x, z, r * 1.3, color, 0.5);
+      this.groundRing(x, z, r * 0.8, '#ffffff', 0.35);
+      this.spiral(x, z, col(color), 30, 1.2);
+      this.dust(x, z, 0, 0, 22, 4);
+      return;
+    }
+    if (kind === 'palude') {
+      // la palude si apre: fango che schizza, tentacoli che escono e si richiudono, nebbia verde
+      this.groundRing(x, z, r, color, 0.6);
+      this.groundRing(x, z, r * 0.5, '#2a3a1a', 0.9);
+      this.tentacles(x, z, r * 0.7, 9);
+      this.spray(x, 0.3, z, col('#4a5a2a'), 36, 5, 9);
+      this.smoke(x, z, '#5a8a3a', 26);
+      this.host.shake(0.25, 0.03);
+      return;
+    }
+    if (kind === 'anime') {
+      // le anime volano verso l'eroe: colonna viola, raggi e fumo
+      this.host.column(x, z, color);
+      this.rays(x, z, col(color), 12, r * 0.8);
+      this.spiral(x, z, col('#e0c8ff'), 44, 1.3);
+      this.smoke(x, z, '#3a2050', 20);
+      this.sphereFlash(x, 1, z, 1.2, color, 0.3);
+      return;
+    }
     if (kind === 'onda') {
       this.shockWall(x, z, r, '#c2a878', 0.45);
       this.cracks(x, z, r * 0.9, '#ffb35c');
@@ -623,6 +654,37 @@ export class SkillFx {
       } });
     }
     this.dust(x, z, 0, 0, 10, 2);
+  }
+
+  /** tentacoli di fango che escono dal suolo curvi verso il centro e poi affondano */
+  private tentacles(x: number, z: number, r: number, n: number) {
+    const mat = new THREE.MeshStandardMaterial({ color: '#3a4a24', emissive: '#2a5a10', emissiveIntensity: 0.4, flatShading: true });
+    mat.userData.steady = true;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+      const d = r * (0.6 + Math.random() * 0.4);
+      const g = new THREE.Group();
+      const segs = 4;
+      let prev: THREE.Object3D = g;
+      for (let k = 0; k < segs; k++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.06 + (segs - k) * 0.03, 0.08 + (segs - k) * 0.035, 0.45, 6), mat);
+        seg.position.y = k === 0 ? 0.22 : 0.42;
+        seg.rotation.x = k === 0 ? 0 : 0.35;
+        prev.add(seg);
+        prev = seg;
+      }
+      g.position.set(x + Math.cos(a) * d, 0, z + Math.sin(a) * d);
+      g.rotation.y = Math.atan2(x - g.position.x, z - g.position.z);
+      this.host.scene.add(g);
+      const delay = Math.random() * 0.2;
+      this.fades.push({ obj: g, t: 0, max: 1.6 + delay, fn: (o, k) => {
+        const tt = k * (1.6 + delay) - delay;
+        const up = tt < 0 ? 0 : backOut(Math.min(1, tt / 0.25), 2.2);
+        const down = tt > 1.1 ? Math.min(1, (tt - 1.1) / 0.45) : 0;
+        o.scale.setScalar(Math.max(0.01, up * (1 - down)));
+        o.rotation.x = Math.sin(tt * 9) * 0.12;
+      } });
+    }
   }
 
   private snow(x: number, z: number, r: number, n: number) {
@@ -773,6 +835,35 @@ export class SkillFx {
     this.cone(px, 0.4, pz, fx, fz, c, 22, 6);
     this.spray(px, 0.3, pz, col('#ffe9a8'), 10, 5, 9);
     this.dust(px, pz, fx, fz, 14, 3);
+  }
+
+  /**
+   * Onda d'urto dell'attacco base ad area (il martello di Bruno, le bombe di Pip...):
+   * anello che si allarga, muro di polvere, sassi che saltano e, sui colpi forti, crepe e lampo.
+   */
+  areaHit(x: number, z: number, r: number, color: string, big: boolean) {
+    const h = this.host;
+    const c = col(color);
+    h.ring(x, z, r, '#ffffff');
+    h.ring(x, z, r * 0.7, color);
+    this.shockWall(x, z, r * 0.95, '#bfae92', big ? 0.45 : 0.32);
+    if (big) {
+      this.sphereFlash(x, 0.3, z, r * 0.35, '#ffffff', 0.08);
+      this.cracks(x, z, r * 0.6, color);
+    }
+    const n = big ? 8 : 4;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+      const sp = 1.6 + Math.random() * 2;
+      const m = new THREE.Mesh(this.chunkGeo, this.chunkMats[i % this.chunkMats.length]);
+      m.position.set(x, 0.1, z);
+      m.scale.setScalar(0.4 + Math.random() * 0.6);
+      h.scene.add(m);
+      this.chunks.push({ mesh: m, vx: Math.cos(a) * sp, vy: 2.5 + Math.random() * 2.5, vz: Math.sin(a) * sp, sx: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12, t: 0, max: 0.9 + Math.random() * 0.3, bounced: false });
+    }
+    this.spray(x, 0.3, z, c, big ? 20 : 10, 4.5, 8);
+    this.dust(x, z, 0, 0, big ? 16 : 9, 2.6);
+    h.shake(big ? 0.22 : 0.1, 0);
   }
 
   /** Colpo finale a distanza: anello di energia alla mano e una spirale di luci. */

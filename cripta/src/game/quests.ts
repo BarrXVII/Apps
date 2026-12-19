@@ -3,6 +3,7 @@
 import type { PackId } from './packs';
 import type { RegionId } from './overworld';
 import type { Hat, Weapon, Extra, Chest, Face } from './heroes';
+import type { ShopId } from './shops';
 
 // ───────────────────────── NPC ─────────────────────────
 
@@ -29,6 +30,8 @@ export interface NpcDef {
   lines: string[];
   /** ruolo speciale oltre alle missioni */
   role?: 'grimorio' | 'guaritrice';
+  /** bottega di cui sta al banco */
+  shop?: ShopId;
 }
 
 export const NPCS: Record<string, NpcDef> = {
@@ -46,6 +49,7 @@ export const NPCS: Record<string, NpcDef> = {
     look: { base: 'nina', hat: 'cappuccio', weapon: 'bastone-fiori', main: '#3d5a3a', second: '#23301f', trim: '#a7d08c', skin: '#c99c7a', extras: ['fiale'] },
     lines: ['Ogni erba cura qualcosa. Anche l’ortica, se sai come prenderla.', 'Torna quando vuoi: le mie pozioni non scadono, al massimo diventano più forti.'],
     role: 'guaritrice',
+    shop: 'erboristeria',
   },
   fabbro: {
     id: 'fabbro',
@@ -53,6 +57,7 @@ export const NPCS: Record<string, NpcDef> = {
     title: 'Fabbro',
     look: { base: 'bruno', hat: 'bandana', weapon: 'martello', main: '#4a3020', second: '#2a2020', trim: '#9a8f88', skin: '#b07d5c', extras: ['barba'] },
     lines: ['L’incudine là fuori affila qualsiasi lama. A pagamento, si capisce.', 'Il ferro dei Picchi di Cenere è il migliore. Peccato per gli orchi.'],
+    shop: 'fabbro',
   },
   capitano: {
     id: 'capitano',
@@ -96,6 +101,93 @@ export const NPCS: Record<string, NpcDef> = {
     title: 'Guardiano del Ponte',
     look: { base: 'tobia', hat: 'elmo-chiuso', weapon: 'lancia', main: '#3d4250', second: '#1c1e24', trim: '#9fb3c8', skin: '#c08a68', extras: ['spallacci'] },
     lines: ['Oltre il ponte comincia la palude. Lì non c’è nessuno da salvare.', 'Il guado è mio da vent’anni. Nessuno passa senza un saluto.'],
+  },
+  // ───── botteghe del villaggio ─────
+  rocco: {
+    id: 'rocco',
+    name: 'Rocco',
+    title: 'Mercante dell’emporio',
+    look: { base: 'pip', hat: 'cilindro', weapon: 'chiave', main: '#7a3a2a', second: '#3a2018', trim: '#ffd166', skin: '#d0a888', face: ['baffi'], extras: ['tabarro'] },
+    lines: ['Buste, pergamene, cianfrusaglie: se esiste, Rocco ce l’ha. Se non esiste, la ordina.', 'Il prezzo delle pergamene sale? Colpa della domanda, amico mio.'],
+    shop: 'emporio',
+  },
+  ginevra: {
+    id: 'ginevra',
+    name: 'Ginevra',
+    title: 'Sarta',
+    look: { base: 'vesper', hat: 'chignon', weapon: 'pugnali', main: '#6a1a3a', second: '#2a1020', trim: '#e0779f', skin: '#e2c8b8', face: ['trucco'], extras: ['gonna'] },
+    lines: ['Questi forbici hanno tagliato mantelli per tre re. Il quarto non pagava.', 'Il nero sfina, ma il rosso spaventa i mostri. Scegli tu.'],
+    shop: 'sarto',
+  },
+  oste: {
+    id: 'oste',
+    name: 'Beppe',
+    title: 'Oste del Corvo Zoppo',
+    look: { base: 'bruno', hat: 'nessuno', weapon: 'padella', main: '#8a6a4a', second: '#4a3020', trim: '#e8dcc0', skin: '#c99c7a', extras: ['barba'] },
+    lines: ['La zuppa di oggi è come quella di ieri. Anche quella di domani.', 'Chi beve da me sente tutte le storie della valle. Alcune sono pure vere.'],
+    shop: 'taverna',
+  },
+  // ───── gente del villaggio ─────
+  bardo: {
+    id: 'bardo',
+    name: 'Lucio',
+    title: 'Cantastorie',
+    look: { base: 'kaito', hat: 'piume', weapon: 'bastone-vento', main: '#3a4a8a', second: '#1a2040', trim: '#ffd166', skin: '#d8b89a', extras: ['mantello'] },
+    lines: ['Sto scrivendo una ballata sulle tue imprese. Per ora fa rima con “disastro”.', 'Le Quattro Ombre meritano una canzone. Triste, però.'],
+  },
+  ortensia: {
+    id: 'ortensia',
+    name: 'Ortensia',
+    title: 'Contadina',
+    look: { base: 'nina', hat: 'velo', weapon: 'falce', main: '#5a6a2a', second: '#3a3018', trim: '#e0c880', skin: '#c99c7a', extras: ['gonna'] },
+    lines: ['I topi mi hanno mangiato le rape. Tutte. Anche quelle piccole.', 'Quando i prati erano tranquilli si poteva dormire con la finestra aperta.'],
+  },
+  tito: {
+    id: 'tito',
+    name: 'Tito',
+    title: 'Ragazzino',
+    look: { base: 'pip', hat: 'nessuno', weapon: 'chiave', main: '#4a6a8a', second: '#2a3a4a', trim: '#e8dcc0', skin: '#e0b898' },
+    lines: ['Da grande voglio essere come te! Ma con meno cicatrici.', 'Ho visto un ragno grosso come un carro! Va bene, come una carriola.'],
+  },
+  vedetta: {
+    id: 'vedetta',
+    name: 'Sandro',
+    title: 'Vedetta',
+    look: { base: 'lia', hat: 'elmo', weapon: 'lancia', main: '#5a6270', second: '#2a2e36', trim: '#c9a227', skin: '#c08a68', extras: ['mantello'] },
+    lines: ['Dalla torretta si vede fino ai Picchi. E i Picchi vedono noi.', 'Se suono la campana, corri. Se non la suono, corri lo stesso.'],
+  },
+  // ───── mercanti erranti ─────
+  ramingo: {
+    id: 'ramingo',
+    name: 'Silvano il Ramingo',
+    title: 'Mercante errante',
+    look: { base: 'grigio', hat: 'cappuccio', weapon: 'katana', main: '#2f4a2a', second: '#1a2a18', trim: '#9fffb0', skin: '#c99c7a', extras: ['mantello', 'faretra'] },
+    lines: ['Ho venduto lame in dieci regni. Il trucco della corona l’ho imparato nell’undicesimo.', 'Il bosco sussurra. Io rispondo con l’acciaio.'],
+    shop: 'ramingo',
+  },
+  melusina: {
+    id: 'melusina',
+    name: 'Melusina',
+    title: 'Strega della palude',
+    look: { base: 'selene', hat: 'cappello-mago', weapon: 'bastone-fiori', main: '#2a3a1a', second: '#1a2010', trim: '#7fd34e', skin: '#a8b890', face: ['rughe'], extras: ['fiale', 'candele'] },
+    lines: ['Il fango ricorda tutto. Anche il tuo nome, ora.', 'Le rane mi portano le notizie. Sono lente, ma precise.'],
+    shop: 'melusina',
+  },
+  collezionista: {
+    id: 'collezionista',
+    name: 'Il Collezionista',
+    title: 'Mercante di anime',
+    look: { base: 'corvo', hat: 'cilindro', weapon: 'scettro-ossa', main: '#2a1a3a', second: '#120a18', trim: '#b98cff', skin: '#c8c0d0', extras: ['catene', 'teschi'] },
+    lines: ['Ogni anima ha un prezzo. La tua, per ora, non è in vendita.', 'I re sepolti qui pagavano bene. Peccato che siano tornati a reclamare il resto.'],
+    shop: 'collezionista',
+  },
+  cinerino: {
+    id: 'cinerino',
+    name: 'Cinerino',
+    title: 'Fabbro dei picchi',
+    look: { base: 'bruno', hat: 'occhialoni', weapon: 'martello', main: '#3a1e18', second: '#1c1517', trim: '#ff7a1a', skin: '#a8734f', extras: ['barba', 'spallacci'] },
+    lines: ['Il fuoco della montagna non si spegne. Io l’ho solo chiuso in una brocca.', 'Gualtiero? Bravo ragazzo. Gli ho insegnato io a non bruciarsi. Quasi.'],
+    shop: 'cinerino',
   },
 };
 
@@ -553,6 +645,7 @@ export type Choice =
   | { kind: 'consegna'; quest: string; label: string }
   | { kind: 'grimorio'; label: string }
   | { kind: 'cura'; label: string }
+  | { kind: 'negozio'; shop: ShopId; label: string }
   | { kind: 'chiudi'; label: string };
 
 export interface Talk {
@@ -571,6 +664,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0): Talk {
   const npc = NPCS[npcId];
   const extra: Choice[] = [];
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
+  if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: 'Vedi la merce' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
   if (ready) return { npc, text: ready.done, quest: ready, choices: [{ kind: 'consegna', quest: ready.id, label: 'Ritira la ricompensa' }, ...extra] };

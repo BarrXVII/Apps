@@ -1,6 +1,7 @@
 // Grafica delle Terre di Pietranera: terreno dipinto in una texture a pixel, alberi, rocce,
 // lapidi, recinti e rupi con mesh istanziate, case del villaggio, lampioni e luoghi notevoli.
 import * as THREE from 'three';
+import { SHOPS } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { barkTex, groundTexture, leafTex, needleTex, plasterTex, rockTex, shingleTex, strataTex, woodTex } from './worldtex';
 
@@ -74,6 +75,8 @@ export interface OverworldScene {
   water: THREE.Texture | null;
   /** punti da cui sale fumo (cratere, comignoli) */
   smoke: { x: number; y: number; z: number; color: string }[];
+  /** case: muri e tetto diventano trasparenti quando coprono l'eroe */
+  houses: { meshes: THREE.Mesh[]; x0: number; x1: number; z0: number; z1: number; fade: number }[];
 }
 
 let cache: { d: OverworldData; scene: OverworldScene } | null = null;
@@ -252,6 +255,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       }
     }
 
+  const lamps: OverworldScene['lamps'] = [];
+  const houseFades: OverworldScene['houses'] = [];
   // case: muri, tetto a due falde, porta e comignolo
   const smoke: OverworldScene['smoke'] = [];
   const plaster = plasterTex();
@@ -286,6 +291,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     roof.scale.set(rh, len, span / 1.732);
     roof.position.set(cx, wallH + rh * 0.5, cz);
     group.add(roof);
+    houseFades.push({ meshes: [walls, roof], x0: hs.x - 0.5, x1: hs.x + hs.w + 0.5, z0: hs.y, z1: hs.y + hs.h, fade: 1 });
     const doorX = hs.door === 1 ? hs.x + hs.w : hs.door === 3 ? hs.x : cx;
     const doorZ = hs.door === 0 ? hs.y + hs.h : hs.door === 2 ? hs.y : cz;
     put(wood, doorX, 0.45, doorZ, 0, hs.door % 2 ? Math.PI / 2 : 0, 0, 0.6, 0.9, 0.06, '#3a2414');
@@ -295,10 +301,37 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     smoke.push({ x: chx, y: wallH + rh * 0.9 + 0.5, z: chz, color: '#b8b0a8' });
     // finestre illuminate
     for (const side of [-1, 1]) put(box, cx + side * (hs.w * 0.25), 0.95, hs.y + hs.h - 0.03, 0, 0, 0, 0.32, 0.3, 0.04, '#ffcf7a', 1.2);
+    if (hs.shop) {
+      // bottega: tenda a strisce sopra la porta, insegna appesa a una trave e una lanterna
+      const color = hs.shop === 'casa' ? '#9fe7ff' : SHOPS[hs.shop].color;
+      const sgn = hs.door === 2 ? -1 : 1;
+      const fz = hs.door === 2 ? hs.y : hs.y + hs.h;
+      const dx = cx;
+      for (let i = 0; i < 5; i++) {
+        const ox = (i - 2) * 0.36;
+        put(box, dx + ox, 1.42, fz + sgn * 0.32, sgn * 0.5, 0, 0, 0.36, 0.05, 0.75, i % 2 ? '#f2e6c8' : color, 0.9);
+      }
+      put(wood, dx + 1.05, 1.7, fz + sgn * 0.45, 0, 0, 0, 0.08, 0.08, 0.9, '#3a2414');
+      put(wood, dx + 1.05, 1.32, fz + sgn * 0.75, 0, 0, 0, 0.5, 0.4, 0.06, '#5a3a20');
+      put(box, dx + 1.05, 1.32, fz + sgn * 0.75 + sgn * 0.04, 0, 0, Math.PI / 4, 0.2, 0.2, 0.03, color, 1.6);
+      for (const ox of [-0.85, 0.85]) put(wood, dx + ox, 0.75, fz + sgn * 0.02, 0, 0, 0, 0.1, 1.5, 0.1, '#3a2414');
+      const f = flame(color);
+      f.scale.setScalar(0.7);
+      f.position.set(dx - 1.1, 1.55, fz + sgn * 0.25);
+      group.add(f);
+      lamps.push({ x: f.position.x, z: f.position.z, flame: f });
+      // merce davanti alla bottega: casse e barili
+      if (hs.shop !== 'casa') {
+        put(wood, dx - 1.6, 0.22, fz + sgn * 0.6, 0, 0.3, 0, 0.45, 0.45, 0.45, '#6a4a2a');
+        put(wood, dx - 1.6, 0.6, fz + sgn * 0.6, 0, 0.7, 0, 0.32, 0.32, 0.32, '#7a5a3a');
+      } else {
+        // giardinetto davanti a casa tua: fiori e una staccionata bassa
+        for (let i = 0; i < 6; i++) put(bush, hs.x + 0.4 + i * ((hs.w - 0.8) / 5), 0.18, fz + 0.55, 0, i, 0, 0.5, 0.45, 0.5, i % 2 ? '#e0779f' : '#ffd166');
+      }
+    }
   }
 
   // lampioni del villaggio
-  const lamps: OverworldScene['lamps'] = [];
   for (const l of d.lamps) {
     const x = l.x + 0.5;
     const z = l.y + 0.5;
@@ -368,5 +401,5 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     if (!m) return;
     for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
   });
-  return { group, lamps, water, smoke };
+  return { group, lamps, water, smoke, houses: houseFades };
 }

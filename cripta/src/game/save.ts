@@ -55,6 +55,10 @@ export interface Profile {
   chests: number[];
   /** versione della mappa del mondo su cui valgono posizione e forzieri */
   mapV?: number;
+  /** acquisti nelle botteghe che cambiano i prezzi */
+  shop?: { pergamene: number; dicerie?: number };
+  /** la casa del giocatore nel villaggio: per ora si visita e si riposa, poi si arrederà */
+  casa?: { visite: number; mobili: string[] };
 }
 
 const KEY = 'cripta-profilo-v1';

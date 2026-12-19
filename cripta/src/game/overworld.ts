@@ -3,13 +3,14 @@
 // Solo dati: il combattimento usa `tiles` (FLOOR = si cammina), la grafica usa `ground` e `obj`.
 import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
+import type { ShopId } from './shops';
 
 /** il mondo è 1,5 volte più grande per lato della prima versione (2,25 volte l'area) */
 const S = 1.5;
 export const OW_W = 216;
 export const OW_H = 168;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 2;
+export const MAP_VERSION = 3;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -102,6 +103,8 @@ export interface House {
   wall: string;
   /** lato della porta: 0 sud, 1 est, 2 nord, 3 ovest */
   door: number;
+  /** bottega con l'insegna, o la casa del giocatore */
+  shop?: ShopId | 'casa';
 }
 
 /** Oggetti da raccogliere per le missioni, compaiono solo a missione attiva. */
@@ -128,11 +131,8 @@ const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7
 
 // Punti fissi della mappa
 export const VILLAGE = { x: 108, y: 123 };
-/** le cose del villaggio restano vicine fra loro: si spostano col villaggio, non si allargano */
-const vx = (x: number) => x + 36;
-const vy = (y: number) => y + 41;
 const sc = (v: number) => Math.round(v * S);
-const VILLAGE_R = 13;
+const VILLAGE_R = 22;
 export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> = {
   'boss-ratto': { x: 30, y: 93, region: 'bosco' },
   'boss-ragno': { x: 189, y: 141, region: 'palude' },
@@ -277,40 +277,66 @@ export function generateOverworld(): OverworldData {
   };
   paths.forEach(carvePath);
 
-  // 4. Villaggio: piazza, case, recinto con le porte sui sentieri, lampioni
-  disk(VILLAGE.x, VILLAGE.y, 5, (x, y) => {
+  // 4. Villaggio di Pietranera: una piazza grande con la fontana, vie lastricate a croce,
+  //    botteghe con l'insegna attorno alla piazza, la taverna, la casa del giocatore e le case
+  const cx = VILLAGE.x;
+  const cy = VILLAGE.y;
+  const pave = (x: number, y: number) => {
+    if (!inside(x, y) || ground[idx(x, y)] === G.ACQUA) return;
     ground[idx(x, y)] = G.PIAZZA;
     keep[idx(x, y)] = 1;
-  });
+  };
+  disk(cx, cy, 7.5, pave);
+  // vie a croce che escono dalla piazza fino al recinto
+  for (let t = -VILLAGE_R; t <= VILLAGE_R; t++)
+    for (let w = -1; w <= 1; w++) {
+      pave(cx + t, cy + w);
+      pave(cx + w, cy + t);
+    }
   const houses: House[] = [];
-  const houseSpots: [number, number, number, number, number][] = [
-    // x, y, w, h, porta
-    [62, 74, 4, 3, 0],
-    [79, 73, 4, 3, 0],
-    [61, 86, 3, 4, 1],
-    [83, 85, 3, 4, 3],
-    [66, 91, 4, 3, 2],
-    [77, 91, 4, 3, 2],
-    [64, 79, 3, 3, 1],
-  ].map(([x, y, w, h, door]) => [vx(x), vy(y), w, h, door] as [number, number, number, number, number]);
-  const roofs = ['#7a2e2a', '#5a3d6b', '#2f4a6b', '#6b4a2a', '#7a2e2a', '#3d5a3a', '#5a3d6b'];
-  houseSpots.forEach(([x, y, w, h, door], i) => {
-    houses.push({ x, y, w, h, roof: roofs[i], wall: i % 2 ? '#a89878' : '#9a8a6e', door });
+  const houseSpots: [number, number, number, number, number, House['shop']?][] = [
+    // x, y, larghezza, profondità, lato della porta, bottega
+    [-12, -10, 5, 4, 0, 'fabbro'],
+    [7, -10, 5, 4, 0, 'erboristeria'],
+    [-12, 5, 5, 4, 2, 'emporio'],
+    [7, 5, 5, 4, 2, 'sarto'],
+    [3, -17, 8, 4, 0, 'taverna'],
+    [-11, -17, 6, 4, 0, 'casa'],
+    // case degli abitanti
+    [14, -13, 4, 3, 3],
+    [-19, -7, 4, 3, 1],
+    [14, 10, 4, 3, 3],
+    [-17, 10, 4, 3, 1],
+    [-7, 15, 4, 3, 2],
+    [3, 15, 4, 3, 2],
+    [15, -7, 3, 4, 3],
+  ];
+  const roofs = ['#7a2e2a', '#3d5a3a', '#6b4a2a', '#5a3d6b', '#8a5a1a', '#2f4a6b', '#7a2e2a', '#5a3d6b', '#3d5a3a', '#6b4a2a', '#2f4a6b', '#7a2e2a', '#5a3d6b'];
+  houseSpots.forEach(([ox, oy, w, h, door, shop], i) => {
+    const x = cx + ox;
+    const y = cy + oy;
+    houses.push({ x, y, w, h, roof: roofs[i % roofs.length], wall: i % 2 ? '#a89878' : '#9a8a6e', door, shop });
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) (obj[idx(xx, yy)] = O.CASA), (keep[idx(xx, yy)] = 0), (ground[idx(xx, yy)] = G.PIETRA);
+    // vialetto lastricato dalla porta alla via più vicina
+    const [dx, dy] = door === 0 ? [Math.floor(w / 2), h] : door === 2 ? [Math.floor(w / 2), -1] : door === 1 ? [w, Math.floor(h / 2)] : [-1, Math.floor(h / 2)];
+    let px = x + dx;
+    let py = y + dy;
+    for (let k = 0; k < 12 && ground[idx(px, py)] !== G.PIAZZA; k++) {
+      pave(px, py);
+      if (Math.abs(px - cx) > 1 && (Math.abs(py - cy) <= 1 || Math.abs(px - cx) < Math.abs(py - cy))) px += px > cx ? -1 : 1;
+      else py += py > cy ? -1 : 1;
+    }
   });
   // recinto
-  for (let a = 0; a < Math.PI * 2; a += 0.02) {
-    const x = Math.round(VILLAGE.x + Math.cos(a) * (VILLAGE_R - 0.5));
-    const y = Math.round(VILLAGE.y + Math.sin(a) * (VILLAGE_R - 0.5));
-    if (!inside(x, y) || keep[idx(x, y)] || ground[idx(x, y)] === G.ACQUA) continue;
+  for (let a = 0; a < Math.PI * 2; a += 0.015) {
+    const x = Math.round(cx + Math.cos(a) * (VILLAGE_R - 0.5));
+    const y = Math.round(cy + Math.sin(a) * (VILLAGE_R - 0.5));
+    if (!inside(x, y) || keep[idx(x, y)] || ground[idx(x, y)] === G.ACQUA || obj[idx(x, y)] === O.CASA) continue;
     obj[idx(x, y)] = O.RECINTO;
   }
   const lamps: { x: number; y: number }[] = [];
-  for (let a = 0; a < 6; a++) {
-    const x = Math.round(VILLAGE.x + Math.cos(a * 1.047 + 0.5) * 6);
-    const y = Math.round(VILLAGE.y + Math.sin(a * 1.047 + 0.5) * 6);
-    lamps.push({ x, y });
-  }
+  for (let a = 0; a < 8; a++) lamps.push({ x: Math.round(cx + Math.cos(a * 0.785 + 0.39) * 8.5), y: Math.round(cy + Math.sin(a * 0.785 + 0.39) * 8.5) });
+  for (const [lx, ly] of [[-2, -15], [2, 13], [-16, -2], [16, 2], [2, -15], [-2, 13]]) lamps.push({ x: cx + lx, y: cy + ly });
 
   // 5. Radure delle tane dei boss e dei luoghi notevoli
   const landmarks: Landmark[] = [
@@ -421,17 +447,48 @@ export function generateOverworld(): OverworldData {
   };
   const near = (x: number, y: number, list: { x: number; y: number }[], r: number) => list.some((p) => Math.hypot(p.x - x, p.y - y) < r);
 
-  // 9. NPC del villaggio e il guardiano del ponte
+  // 9. NPC: i negozianti davanti alla porta della loro bottega, la gente in giro per il villaggio,
+  //    il guardiano del ponte e i mercanti erranti vicino ai luoghi notevoli delle regioni
+  const doorOf = (shop: House['shop']) => {
+    const hs = houses.find((x) => x.shop === shop)!;
+    const mx = hs.x + Math.floor(hs.w / 2);
+    return hs.door === 0 ? { x: mx + 1, y: hs.y + hs.h } : { x: mx + 1, y: hs.y - 1 };
+  };
+  /** casella libera più vicina a un punto, cercando a cerchi */
+  const freeNear = (px: number, py: number) => {
+    for (let r = 0; r <= 10; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const x = px + dx;
+          const y = py + dy;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !free(x, y) || ground[idx(x, y)] === G.ACQUA) continue;
+          return { x, y };
+        }
+    return { x: px, y: py };
+  };
+  const keeper = (id: string, shop: House['shop'], face = 0) => ({ id, ...doorOf(shop), face });
+  const lm = (id: string) => landmarks.find((l) => l.id === id)!;
   const npcs: Npc[] = [
-    { id: 'berta', x: vx(72), y: vy(80), face: 0 },
-    { id: 'mirta', x: vx(65), y: vy(85), face: 1.5 },
-    { id: 'fabbro', x: vx(80), y: vy(80), face: -1.5 },
-    { id: 'capitano', x: vx(72), y: vy(71), face: 0 },
-    { id: 'becchino', x: vx(63), y: vy(77), face: 1 },
-    { id: 'cacciatrice', x: vx(80), y: vy(88), face: -2 },
-    { id: 'cartografo', x: vx(69), y: vy(89), face: 3 },
-    { id: 'maestra', x: vx(76), y: vy(84), face: -1 },
+    keeper('fabbro', 'fabbro'),
+    keeper('mirta', 'erboristeria'),
+    keeper('rocco', 'emporio', 3.1),
+    keeper('ginevra', 'sarto', 3.1),
+    keeper('oste', 'taverna'),
+    { id: 'berta', x: cx - 3, y: cy + 3, face: 0.6 },
+    { id: 'maestra', x: cx + 4, y: cy - 4, face: -0.8 },
+    { id: 'capitano', x: cx + 2, y: cy - 11, face: 0 },
+    { id: 'becchino', x: cx - 16, y: cy - 3, face: 1.5 },
+    { id: 'cacciatrice', x: cx + 12, y: cy + 3, face: -1.5 },
+    { id: 'cartografo', x: cx - 3, y: cy + 11, face: 0 },
+    { id: 'bardo', x: cx + 4, y: cy + 3, face: -0.6 },
+    { id: 'ortensia', x: cx - 13, y: cy + 15, face: 0.5 },
+    { id: 'tito', x: cx - 5, y: cy - 2, face: 1 },
+    { id: 'vedetta', x: cx + 2, y: cy + 19, face: 0 },
     { id: 'guardiano', ...guardSpot(), face: -1.5 },
+    { id: 'ramingo', ...freeNear(lm('quercia-cava').x + 4, lm('quercia-cava').y + 4), face: 0 },
+    { id: 'melusina', ...freeNear(lm('lago-nero').x - 6, lm('lago-nero').y - 14), face: 0 },
+    { id: 'collezionista', ...freeNear(lm('torre').x + 6, lm('torre').y + 3), face: 0 },
+    { id: 'cinerino', ...freeNear(lm('cratere').x - 5, lm('cratere').y + 4), face: 0 },
   ];
   for (const n of npcs) {
     tiles[idx(n.x, n.y)] = FLOOR;
@@ -440,9 +497,10 @@ export function generateOverworld(): OverworldData {
 
   // 10. Oggetti della mappa
   const props: PropSpot[] = [
-    { x: vx(74), y: vy(84), kind: 'pozzo' },
-    { x: vx(82), y: vy(82), kind: 'incudine' },
-    { x: vx(70), y: vy(78), kind: 'fontana' },
+    { x: cx, y: cy, kind: 'fontana' },
+    { x: cx - 5, y: cy - 5, kind: 'pozzo' },
+    { x: cx - 7, y: cy - 5, kind: 'incudine' },
+    { x: doorOf('casa').x - 1, y: doorOf('casa').y, kind: 'casa' },
     ...([
       { x: 78, y: 98, kind: 'terme' },
       { x: 30, y: 70, kind: 'altare', variant: 'forza' },

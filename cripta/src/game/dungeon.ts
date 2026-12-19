@@ -56,7 +56,8 @@ export type PropKind =
   | 'tomo'
   | 'portale'
   | 'calderone'
-  | 'braciere';
+  | 'braciere'
+  | 'casa';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 

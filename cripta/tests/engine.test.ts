@@ -273,9 +273,11 @@ describe('discesa: pozioni, oggetti e tecniche', () => {
 
   it('ogni tecnica sbloccabile si può usare senza errori', () => {
     for (const t of Object.values(TECHNIQUES)) {
-      const hero = HEROES.find((h) => skillOptions(h).some((o) => o.ability.id === t.id))!;
+      // le tecniche dei mercanti non appartengono a nessun eroe: si imparano e le usa chiunque
+      const grimoire = [t.id];
+      const hero = HEROES.find((h) => skillOptions(h, grimoire).some((o) => o.ability.id === t.id))!;
       expect(hero).toBeTruthy();
-      const slot = makeSlot(hero.id, 6, 'base', t.id);
+      const slot = makeSlot(hero.id, 6, 'base', t.id, { grimoire });
       expect(slot.skill.id).toBe(t.id);
       const w = new World(generateFloor(3, 77), [slot, makeSlot('bruno', 1, 'base')], 3);
       // un mostro davanti all'eroe come bersaglio

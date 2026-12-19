@@ -136,6 +136,8 @@ export interface HeroDef {
   weapon: Weapon;
   cape?: boolean;
   outfit?: Extra[];
+  /** l'attacco base colpisce anche i nemici attorno al bersaglio (raggio, frazione del danno) */
+  area?: { r: number; mul: number };
   skill: Ability;
   ultimate: Ability;
   passive: { id: string; name: string; desc: string };
@@ -148,6 +150,7 @@ export const HEROES: HeroDef[] = [
   // ───────────── Comuni ─────────────
   {
     id: 'bruno',
+    area: { r: 1.9, mul: 0.65 },
     name: 'Bruno',
     title: 'Fabbro della Cripta',
     rarity: 'comune',
@@ -197,6 +200,7 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'tobia',
+    area: { r: 1.3, mul: 0.45 },
     name: 'Thorne',
     title: 'lo Scudo Infranto',
     rarity: 'comune',
@@ -299,6 +303,7 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'ferro',
+    area: { r: 1.6, mul: 0.55 },
     name: 'Lapide',
     title: 'il Golem Sepolcrale',
     rarity: 'rara',
@@ -345,6 +350,7 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'pip',
+    area: { r: 1.3, mul: 0.5 },
     name: 'Malachia',
     title: "l'Artefice Folle",
     rarity: 'rara',
@@ -369,6 +375,7 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'ada',
+    area: { r: 1.4, mul: 0.5 },
     name: 'Sorella Morwen',
     title: 'Custode delle Campane',
     rarity: 'rara',
@@ -420,6 +427,7 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'orso',
+    area: { r: 1.4, mul: 0.5 },
     name: 'Hrimgar',
     title: 'il Gelido',
     rarity: 'epica',
@@ -469,6 +477,7 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'fiamma',
+    area: { r: 1.5, mul: 0.5 },
     name: 'Madama Cenere',
     title: 'Cuoca dei Dannati',
     rarity: 'epica',
@@ -625,6 +634,11 @@ export const TECHNIQUES: Record<string, Ability> = {
   grido: { id: 'grido', name: 'Grido di guerra', desc: 'Stordisce i nemici vicini per 1 s e dà +30% di attacco per 6 s.', cost: 9 },
   meteora: { id: 'meteora', name: 'Meteora', desc: 'Dopo un attimo una meteora colpisce il bersaglio: danni enormi e fuoco.', cost: 8 },
   'passo-spettrale': { id: 'passo-spettrale', name: 'Passo spettrale', desc: 'Scatta di 4 caselle attraverso i nemici e ottiene +50% di attacco per 3 s.', cost: 5 },
+  // tecniche uniche, vendute solo dai mercanti erranti
+  'corona-lame': { id: 'corona-lame', name: 'Corona di lame', desc: 'Dieci lame spettrali esplodono in cerchio attorno all’eroe e trapassano tutto.', cost: 8 },
+  'abbraccio-palude': { id: 'abbraccio-palude', name: 'Abbraccio della palude', desc: 'Tentacoli di fango trascinano i nemici in un punto, li bloccano 1,2 s e li avvelenano.', cost: 9 },
+  mietitura: { id: 'mietitura', name: 'Mietitura d’anime', desc: 'Strappa l’anima ai nemici vicini: danni forti e la squadra si cura per ognuno.', cost: 10 },
+  'sentiero-lava': { id: 'sentiero-lava', name: 'Sentiero di lava', desc: 'Il suolo esplode in quattro colonne di fuoco una dopo l’altra, in linea davanti all’eroe.', cost: 9 },
 };
 
 /** Livelli a cui si sbloccano la seconda e la terza tecnica. */

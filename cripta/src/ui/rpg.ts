@@ -4,6 +4,7 @@ import { GRIMOIRE_COST, NPCS, QUESTS, active, learn, progressLabel, xpToNext, FA
 import type { Profile } from '../game/save';
 import { play } from '../audio';
 import { coinIcon, h } from './dom';
+import { MERCHANT_TECHS, type Offer, type ShopDef } from '../game/shops';
 
 // ───────────────────────── dialogo ─────────────────────────
 
@@ -143,7 +144,9 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
   const render = () => {
     pts.textContent = `${p.points} punt${p.points === 1 ? 'o' : 'i'} abilità`;
     list.textContent = '';
-    for (const [id, cost] of Object.entries(GRIMOIRE_COST)) {
+    // le tecniche uniche dei mercanti, una volta comprate, si assegnano da qui come le altre
+    const merchant = p.grimoire.filter((id) => MERCHANT_TECHS.has(id)).map((id) => [id, 0] as [string, number]);
+    for (const [id, cost] of [...merchant, ...Object.entries(GRIMOIRE_COST)]) {
       const a = TECHNIQUES[id];
       if (!a) continue;
       const known = p.grimoire.includes(id);
@@ -152,7 +155,7 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
         h(
           'div',
           { class: `ability tech${known ? ' on' : ''}${can || known ? '' : ' locked'}` },
-          h('span', { class: 'ab-kind skill' }, known ? 'Imparata' : `${cost} punt${cost === 1 ? 'o' : 'i'}`),
+          h('span', { class: 'ab-kind skill' }, MERCHANT_TECHS.has(id) ? 'Unica · dal mercante' : known ? 'Imparata' : `${cost} punt${cost === 1 ? 'o' : 'i'}`),
           h('b', null, a.name),
           h('small', null, `ricarica ${a.cost} s`),
           h('p', null, a.desc),
@@ -278,7 +281,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
               )
             : h('p', { class: 'journal-empty' }, 'Nessuna missione in corso. Cerca gli NPC con il punto esclamativo “!” sopra la testa.'),
         ),
-        h('div', { class: 'journal-right' }, cv, h('p', { class: 'journal-legend' }, h('i', { class: 'lg hero' }), 'tu ', h('i', { class: 'lg goal' }), 'obiettivo ', h('i', { class: 'lg npc' }), 'missione ', h('i', { class: 'lg boss' }), 'boss ', h('i', { class: 'lg chest' }), 'forziere ', h('i', { class: 'lg altar' }), 'altare')),
+        h('div', { class: 'journal-right' }, cv, h('p', { class: 'journal-legend' }, h('i', { class: 'lg hero' }), 'tu ', h('i', { class: 'lg goal' }), 'obiettivo ', h('i', { class: 'lg npc' }), 'missione ', h('i', { class: 'lg boss' }), 'boss ', h('i', { class: 'lg chest' }), 'forziere ', h('i', { class: 'lg altar' }), 'altare ', h('i', { class: 'lg trader' }), 'mercante')),
       ),
     ),
   );
@@ -291,5 +294,133 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
     }
   };
   window.addEventListener('keydown', onKey, true);
+  parent.append(box);
+}
+
+// ───────────────────────── botteghe e casa ─────────────────────────
+
+export interface ShopHooks {
+  /** prova a comprare: testo di errore o risultato */
+  buy(id: string): string | null;
+  coins(): number;
+  offers(): Offer[];
+  onClose(): void;
+}
+
+/** Bottega: le merci in schede, il prezzo e "Compra". Gli acquisti si vedono subito. */
+export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks) {
+  const close = () => {
+    box.remove();
+    window.removeEventListener('keydown', onKey, true);
+    hooks.onClose();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  const coins = h('span', { class: 'shop-coins' });
+  const list = h('div', { class: 'shop-list' });
+  const render = (flash?: string) => {
+    coins.textContent = '';
+    coins.append(coinIcon(), ` ${hooks.coins()}`);
+    list.textContent = '';
+    const offers = hooks.offers();
+    if (!offers.length) list.append(h('p', { class: 'journal-empty' }, 'Per ora non c’è niente per te. Torna più avanti.'));
+    offers.forEach((o, i) => {
+      const can = !o.owned && !o.locked && hooks.coins() >= o.price;
+      const item = h(
+        'div',
+        { class: `shop-item${o.owned ? ' owned' : ''}${flash === o.id ? ' bought' : ''}`, style: `animation-delay:${flash ? 0 : i * 40}ms` },
+        h('span', { class: 'shop-tag' }, o.tag),
+        h('b', null, o.name),
+        h('p', null, o.desc),
+        h(
+          'button',
+          {
+            class: `btn tiny${can ? ' primary' : ''}`,
+            type: 'button',
+            disabled: !can,
+            onclick: () => {
+              const err = hooks.buy(o.id);
+              if (err) {
+                play('tap');
+                return;
+              }
+              render(o.id);
+            },
+          },
+          o.owned ? 'Già tuo' : o.locked ? o.locked : o.price ? h('span', null, 'Compra · ', coinIcon(), ` ${o.price}`) : 'Ascolta',
+        ),
+      );
+      list.append(item);
+    });
+  };
+  const box = h(
+    'div',
+    { class: 'modal-back' },
+    h(
+      'div',
+      { class: 'modal shop', role: 'dialog', 'aria-label': shop.name },
+      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
+      h('h2', { style: `color:${shop.color}` }, shop.name),
+      h('p', { class: 'shop-intro' }, `«${shop.intro}»`),
+      coins,
+      list,
+    ),
+  );
+  render();
+  parent.append(box);
+}
+
+export interface HomeHooks {
+  rest(): void;
+  onClose(): void;
+}
+
+/** La casa del giocatore: per ora ci si riposa; l'arredamento arriverà più avanti. */
+export function homeDialog(parent: HTMLElement, p: Profile, hooks: HomeHooks) {
+  const close = () => {
+    box.remove();
+    window.removeEventListener('keydown', onKey, true);
+    hooks.onClose();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  const visits = p.casa?.visite ?? 0;
+  const box = h(
+    'div',
+    { class: 'modal-back' },
+    h(
+      'div',
+      { class: 'modal casa', role: 'dialog', 'aria-label': 'Casa tua' },
+      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
+      h('h2', null, 'Casa tua'),
+      h('div', { class: 'casa-room', 'aria-hidden': 'true' }),
+      h('p', { class: 'grim-sub' }, visits <= 1 ? 'Il villaggio ti ha dato una casa tutta tua: quattro mura, un camino e un letto che scricchiola. È vuota, ma è tua.' : 'Il camino è acceso e il letto ti aspetta.'),
+      h('p', { class: 'grim-sub' }, 'Presto potrai arredarla e decorarla con quello che trovi nelle tue avventure.'),
+      h(
+        'button',
+        {
+          class: 'btn primary wide',
+          type: 'button',
+          onclick: () => {
+            hooks.rest();
+            close();
+          },
+        },
+        'Riposa (squadra in piena salute, pozioni ricaricate fino a 3)',
+      ),
+    ),
+  );
   parent.append(box);
 }

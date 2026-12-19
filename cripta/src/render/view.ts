@@ -1,5 +1,6 @@
 // La vista 3D: dungeon, personaggi, proiettili, zone, raccoglibili ed effetti. Legge lo stato del World e lo disegna.
 import * as THREE from 'three';
+import { SHOPS } from '../game/shops';
 import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
 import { buildProp, animateProp, type PropView } from './props';
@@ -172,6 +173,7 @@ export class GameView {
   // hub
   private hub = new THREE.Group();
   private hubRigs: Rig[] = [];
+  private shopLabels: { el: HTMLDivElement; x: number; z: number }[] = [];
   private hubBanners: THREE.Mesh[] = [];
   private hubFires: THREE.PointLight[] = [];
   private hubMotes: THREE.Points | null = null;
@@ -726,6 +728,8 @@ export class GameView {
       n.blob.removeFromParent();
       n.label.remove();
     }
+    for (const sl of this.shopLabels) sl.el.remove();
+    this.shopLabels = [];
     this.npcs = [];
     this.ow = null;
     this.owData = null;
@@ -784,10 +788,21 @@ export class GameView {
       const markEl = document.createElement('span');
       markEl.className = 'npc-mark';
       const label = document.createElement('div');
-      label.className = 'npc-label';
+      label.className = def.shop ? 'npc-label shop' : 'npc-label';
       label.append(markEl, document.createTextNode(def.name));
       this.overlay.append(label);
       this.npcs.push({ id: n.id, rig, x, z, face: n.face, label, markEl, mark: '', blob });
+    }
+    // nomi delle botteghe sopra le insegne
+    for (const hs of d.houses) {
+      if (!hs.shop) continue;
+      const el = document.createElement('div');
+      el.className = 'shop-label';
+      el.textContent = hs.shop === 'casa' ? 'Casa tua' : SHOPS[hs.shop].name;
+      el.style.color = hs.shop === 'casa' ? '#9fe7ff' : SHOPS[hs.shop].color;
+      el.hidden = true;
+      this.overlay.append(el);
+      this.shopLabels.push({ el, x: hs.x + hs.w / 2, z: hs.door === 2 ? hs.y : hs.y + hs.h });
     }
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
   }
@@ -835,6 +850,31 @@ export class GameView {
     // NPC: respirano, guardano l'eroe quando è vicino, nome sopra la testa
     const W = window.innerWidth;
     const H = window.innerHeight;
+    // le case davanti all'eroe (tra lui e la camera) diventano trasparenti: non lo nascondono mai
+    for (const hs of this.ow.houses) {
+      const cover = hx > hs.x0 && hx < hs.x1 && hz < hs.z1 && hz > hs.z0 - 4.5;
+      const want = cover ? 0.28 : 1;
+      if (Math.abs(hs.fade - want) < 0.01) continue;
+      hs.fade += (want - hs.fade) * Math.min(1, dt * 8);
+      if (Math.abs(hs.fade - want) < 0.02) hs.fade = want;
+      for (const m of hs.meshes) {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        mat.transparent = hs.fade < 1;
+        mat.opacity = hs.fade;
+        mat.depthWrite = hs.fade >= 1;
+        mat.needsUpdate = true;
+      }
+    }
+    for (const sl of this.shopLabels) {
+      const dd = Math.hypot(sl.x - hx, sl.z - hz);
+      if (dd > 11) {
+        sl.el.hidden = true;
+        continue;
+      }
+      this.tmp.set(sl.x, 2.75, sl.z).project(this.camera);
+      sl.el.hidden = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
+      sl.el.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
+    }
     for (const n of this.npcs) {
       const near = Math.abs(n.x - hx) < 15 && Math.abs(n.z - hz) < 12;
       n.rig.root.visible = near;
@@ -940,6 +980,9 @@ export class GameView {
           break;
         case 'impatto':
           this.impact(e.x, e.z, e.color, e.big);
+          break;
+        case 'urto':
+          this.skillFx.areaHit(e.x, e.z, e.r, e.color, e.big);
           break;
         case 'carica-colpo': {
           const v = this.units.get(e.id);

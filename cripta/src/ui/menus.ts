@@ -294,7 +294,7 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
           { class: 'detail-id' },
           h('span', { class: 'rarity-tag', style: { background: RARITY_COLOR[def.rarity] } }, RARITY_LABEL[def.rarity]),
           h('h2', null, def.name, h('small', null, ' ' + def.title)),
-          h('p', { class: 'role' }, def.role, ' · ', def.attack === 'mischia' ? 'corpo a corpo' : 'a distanza'),
+          h('p', { class: 'role' }, def.role, ' · ', def.attack === 'mischia' ? 'corpo a corpo' : 'a distanza', def.area ? ' · colpi ad area' : ''),
           levelTag(o.level, progressOf(o), MAX_LEVEL),
           o.level < MAX_LEVEL
             ? h('p', { class: 'copies' }, `Carte uguali: ${o.copies}/${need} per il livello ${o.level + 1}`)
