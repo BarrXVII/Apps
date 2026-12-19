@@ -745,6 +745,49 @@ export class SkillFx {
     this.lightT = 0;
   }
 
+  /**
+   * Colpo finale della combo in mischia: la lama spacca il terreno davanti all'eroe.
+   * Più piccolo di un'abilità, ma con crepe, zolle, scintille e una lama di luce che resta un attimo.
+   */
+  meleeFinisher(x: number, z: number, face: number, r: number, color: string) {
+    const h = this.host;
+    const c = col(color);
+    const fx = Math.sin(face);
+    const fz = Math.cos(face);
+    const px = x + fx * r * 0.65;
+    const pz = z + fz * r * 0.65;
+    this.sphereFlash(px, 0.35, pz, 0.7, '#ffffff', 0.09);
+    this.slashLine(x + fx * 0.3, z + fz * 0.3, fx, fz, r * 1.05, color);
+    h.ring(px, pz, r * 0.7, '#ffffff');
+    this.shockWall(px, pz, r * 0.6, '#bfae92', 0.4);
+    this.cracks(px, pz, r * 0.5, color);
+    for (let i = 0; i < 6; i++) {
+      const a = face + (Math.random() - 0.5) * 1.8;
+      const sp = 2 + Math.random() * 2.5;
+      const m = new THREE.Mesh(this.chunkGeo, this.chunkMats[i % this.chunkMats.length]);
+      m.position.set(px, 0.12, pz);
+      m.scale.setScalar(0.5 + Math.random() * 0.8);
+      h.scene.add(m);
+      this.chunks.push({ mesh: m, vx: Math.sin(a) * sp, vy: 3 + Math.random() * 3, vz: Math.cos(a) * sp, sx: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12, t: 0, max: 1 + Math.random() * 0.3, bounced: false });
+    }
+    this.cone(px, 0.4, pz, fx, fz, c, 22, 6);
+    this.spray(px, 0.3, pz, col('#ffe9a8'), 10, 5, 9);
+    this.dust(px, pz, fx, fz, 14, 3);
+  }
+
+  /** Colpo finale a distanza: anello di energia alla mano e una spirale di luci. */
+  rangedFinisher(x: number, z: number, hand: THREE.Vector3, face: number, color: string, magic: boolean) {
+    const c = col(color);
+    this.sphereFlash(hand.x, hand.y, hand.z, 0.45, color, 0.12);
+    this.cone(hand.x, hand.y, hand.z, Math.sin(face), Math.cos(face), c, 18, 7);
+    if (magic) {
+      this.spiral(x, z, c, 18, 0.9);
+      this.groundRing(x, z, 1.8, color, 0.5);
+    } else {
+      this.dust(x, z, -Math.sin(face), -Math.cos(face), 10, 2.5);
+    }
+  }
+
   // ───────────────────────── pezzi ─────────────────────────
 
   private sphereFlash(x: number, y: number, z: number, r: number, color: string, max: number) {

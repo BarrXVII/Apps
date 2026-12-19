@@ -501,7 +501,9 @@ function drawFullMap(cv: HTMLCanvasElement) {
     seen.add(c.region);
     const cs = MAP.camps.filter((x) => x.region === c.region && !x.boss);
     const cx = cs.reduce((a, x) => a + x.x, 0) / cs.length;
-    const cy = cs.reduce((a, x) => a + x.y, 0) / cs.length;
+    let cy = cs.reduce((a, x) => a + x.y, 0) / cs.length;
+    // il nome della regione non deve finire sopra quello del villaggio
+    if (Math.abs(cx - VILLAGE.x) < 30 && Math.abs(cy - (VILLAGE.y - 9)) < 8) cy = VILLAGE.y - 22;
     g.fillStyle = 'rgba(0,0,0,0.6)';
     g.fillText(REGIONS[c.region].name, cx * k + 1, cy * k + 1);
     g.fillStyle = '#f2e6c8';

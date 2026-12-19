@@ -1,4 +1,5 @@
 // Profilo del giocatore, salvato in localStorage.
+import { MAP_VERSION } from './overworld';
 import type { PackId } from './packs';
 import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 import type { QuestState } from './quests';
@@ -52,6 +53,8 @@ export interface Profile {
   armi: string[];
   /** forzieri del mondo già saccheggiati (indice nella mappa): l'arma si trova una volta sola */
   chests: number[];
+  /** versione della mappa del mondo su cui valgono posizione e forzieri */
+  mapV?: number;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -80,6 +83,7 @@ export function newProfile(): Profile {
     potions: 3,
     armi: [],
     chests: [],
+    mapV: MAP_VERSION,
   };
 }
 
@@ -99,6 +103,12 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.bosses = Array.isArray(p.bosses) ? p.bosses.filter((x) => typeof x === 'string') : [];
     p.armi = Array.isArray(p.armi) ? [...new Set(p.armi.filter((x) => typeof x === 'string' && ARMA_BY_ID[x]))] : [];
     p.chests = Array.isArray(p.chests) ? p.chests.filter((x) => typeof x === 'number' && isFinite(x)) : [];
+    // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
+    if (p.mapV !== MAP_VERSION) {
+      delete p.pos;
+      p.chests = [];
+      p.mapV = MAP_VERSION;
+    }
     if (!p.pos || typeof p.pos.x !== 'number' || typeof p.pos.z !== 'number' || !isFinite(p.pos.x) || !isFinite(p.pos.z)) delete p.pos;
     for (const k of ['fame', 'xp', 'points', 'potions'] as const) if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = base[k];
     p.fame = Math.max(1, Math.floor(p.fame));

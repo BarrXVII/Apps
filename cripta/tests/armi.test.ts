@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateOverworld, OW_W, REGION_IDS, REGIONS, regionOf } from '../src/game/overworld';
+import { MAP_VERSION, generateOverworld, OW_W, REGION_IDS, REGIONS, regionOf } from '../src/game/overworld';
 import { bfs } from '../src/game/dungeon';
 import { ARMI, ARMA_BY_ID, chestPool, bossWeapon, withWeapon } from '../src/game/weapons';
 import { ENEMY_BY_ID } from '../src/game/enemies';
@@ -67,7 +67,7 @@ describe('armi nel mondo', () => {
   });
 
   it('il salvataggio scarta armi sconosciute e armi non possedute in mano agli eroi', () => {
-    const raw = JSON.stringify({ armi: ['lama-alba', 'inesistente'], chests: [3, 'x'], heroes: { bruno: { level: 1, copies: 0, skins: ['base'], skin: 'base', arma: 'arco-vespro' } } });
+    const raw = JSON.stringify({ armi: ['lama-alba', 'inesistente'], chests: [3, 'x'], mapV: MAP_VERSION, heroes: { bruno: { level: 1, copies: 0, skins: ['base'], skin: 'base', arma: 'arco-vespro' } } });
     const p = loadProfile({ getItem: () => raw });
     expect(p.armi).toEqual(['lama-alba']);
     expect(p.chests).toEqual([3]);

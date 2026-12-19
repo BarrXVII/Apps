@@ -237,7 +237,7 @@ describe('mondo aperto', () => {
   it('i campi svuotati si ripopolano quando l\'eroe è lontano', () => {
     const w = new World(overworld(), team(), 6);
     const before = w.units.filter((u) => u.team === 'mostri').length;
-    const victim = w.units.find((u) => u.team === 'mostri' && !u.boss && u.camp >= 0)!;
+    const victim = w.units.find((u) => u.team === 'mostri' && !u.boss && u.camp >= 0 && Math.hypot(u.x - w.hero.x, u.z - w.hero.z) > 40)!;
     for (const u of w.units) if (u.camp === victim.camp) w.kill(u, null);
     // le melme si dividono: togliamo anche i pezzi
     for (const u of w.units) if (u.small) w.kill(u, null);

@@ -51,7 +51,15 @@ interface UnitView {
   lastCast?: number;
   /** scia del salto e dello scatto */
   trail?: number;
+  hero?: boolean;
+  /** secondi da quando è uscito dalla nuvola del cambio d'eroe */
+  poofIn?: number;
+  /** scia luminosa dell'arma durante i colpi */
+  ribbon?: { mesh: THREE.Mesh; samples: { a: THREE.Vector3; b: THREE.Vector3; t: number }[]; color: THREE.Color };
 }
+
+const RIBBON_N = 18;
+const RIBBON_LIFE = 0.16;
 
 interface Particle {
   x: number;
@@ -86,6 +94,11 @@ const MAX_PARTICLES = 1000;
 const HERO_SCALE = 1.18;
 const TORCH_LIGHTS = 5;
 
+function at3<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T {
+  o.position.set(x, y, z);
+  return o;
+}
+
 export class GameView {
   renderer: THREE.WebGLRenderer;
   private pixel: PixelPipeline;
@@ -104,7 +117,7 @@ export class GameView {
 
   // dungeon
   private level = new THREE.Group();
-  private torches: { x: number; z: number; flame: THREE.Mesh; phase: number }[] = [];
+  private torches: { x: number; z: number; flame: THREE.Mesh; phase: number; s?: number }[] = [];
   private stairs = new THREE.Group();
   private portal: StairsPortal | null = null;
   /** discesa al piano successivo e arrivo nel nuovo piano */
@@ -114,6 +127,10 @@ export class GameView {
 
   // entità
   private units = new Map<number, UnitView>();
+  /** eroi che spariscono nel fumo al cambio */
+  private poofs: { rig: Rig; t: number; s: number }[] = [];
+  /** secondi rimasti in cui un eroe che compare o sparisce fa parte del cambio */
+  private swapT = 0;
   private dying: { rig: Rig; t: number; vx: number; vz: number; spin: number; lift: number }[] = [];
   /** direzione e forza dell'ultimo colpo ricevuto da ogni mostro: chi muore vola via da lì */
   private lastHit = new Map<number, { dx: number; dz: number; power: number }>();
@@ -155,6 +172,9 @@ export class GameView {
   // hub
   private hub = new THREE.Group();
   private hubRigs: Rig[] = [];
+  private hubBanners: THREE.Mesh[] = [];
+  private hubFires: THREE.PointLight[] = [];
+  private hubMotes: THREE.Points | null = null;
   private hubLabels: HTMLElement[] = [];
   mode: 'hub' | 'gioco' = 'hub';
 
@@ -254,6 +274,8 @@ export class GameView {
     this.level.clear();
     this.hub.clear();
     this.hubRigs = [];
+    this.hubFires = [];
+    this.hubMotes = null;
     this.clearHubLabels();
     this.scene.background = new THREE.Color('#0e0c16');
     this.scene.fog = new THREE.Fog('#0e0c16', 10, 26);
@@ -290,6 +312,7 @@ export class GameView {
       this.hub.add(flame);
       this.torches.push({ x, z: -2.6, flame, phase: Math.random() * 10 });
     }
+    this.buildHubHall(tex);
     const slots = [-1.85, 0, 1.85];
     team.forEach((m, i) => {
       const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.3, 10), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
@@ -325,6 +348,175 @@ export class GameView {
     this.hemi.intensity = 1.6;
   }
 
+  /**
+   * La sala della cripta dietro le statue: muro con archi e vetrata, stendardi, bracieri,
+   * candele, teschi, catene, statue di guardiani, una scala che scende e polvere nella luce della luna.
+   */
+  private buildHubHall(tex: ReturnType<typeof pixelTextures>) {
+    const H = this.hub;
+    const stone = (c: string, map = tex.brick) => new THREE.MeshStandardMaterial({ map, color: texColor(c), roughness: 0.95, flatShading: true });
+    const plain = (c: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, flatShading: true, ...o });
+    const put = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number, ry = 0): T => {
+      o.position.set(x, y, z);
+      o.rotation.y = ry;
+      o.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).castShadow = (c as THREE.Mesh).receiveShadow = true;
+      });
+      H.add(o);
+      return o;
+    };
+    const wallMat = stone('#3e3850');
+    // muro curvo di fondo, fatto a segmenti: ogni segmento ha un arco cieco
+    const segs = 9;
+    for (let i = 0; i < segs; i++) {
+      const a = -1.25 + (i / (segs - 1)) * 2.5;
+      const r = 7.2;
+      const x = Math.sin(a) * r;
+      const z = -Math.cos(a) * r + 1.2;
+      const seg = new THREE.Group();
+      seg.add(at3(new THREE.Mesh(new THREE.BoxGeometry(2.7, 6, 0.6), wallMat), 0, 3, 0));
+      // nicchia ad arco più scura con candela
+      const niche = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.8, 0.2), plain('#14111c'));
+      seg.add(at3(niche, 0, 2.1, 0.32));
+      const archTop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.2, 10, 1, false, 0, Math.PI), plain('#14111c'));
+      archTop.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+      seg.add(at3(archTop, 0, 3.0, 0.32));
+      // lesena tra due archi
+      seg.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.4, 6, 0.4), stone('#4a4360', tex.pillar)), 1.35, 3, 0.25));
+      seg.add(at3(new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.3, 0.8), stone('#544b66', tex.cap)), 0, 6.0, 0.1));
+      if (i % 2 === 0 && i !== 4) {
+        // teschio nella nicchia
+        const skull = new THREE.Group();
+        skull.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), plain('#d8ccb0')));
+        skull.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.12), plain('#d8ccb0')), 0, -0.12, 0.05));
+        for (const ex of [-0.06, 0.06]) skull.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), plain('#120c0c')), ex, 0.0, 0.15));
+        seg.add(at3(skull, 0, 1.36, 0.42));
+      } else if (i !== 4) {
+        const c = this.candle(0.22);
+        seg.add(at3(c, 0, 1.2, 0.42));
+      }
+      put(seg, x, 0, z, -a);
+    }
+    // vetrata centrale con la luna: luce fredda che entra di sbieco
+    const win = new THREE.Group();
+    win.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.6, 0.1), new THREE.MeshBasicMaterial({ color: '#3a5a9a', toneMapped: false })), 0, 0, 0));
+    const winTop = new THREE.Mesh(new THREE.CircleGeometry(0.8, 16, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#3a5a9a', toneMapped: false }));
+    win.add(at3(winTop, 0, 1.3, 0.001));
+    win.add(at3(new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), new THREE.MeshBasicMaterial({ color: '#dfe8ff', toneMapped: false })), 0.15, 0.9, 0.06));
+    for (const x of [-0.4, 0.4]) win.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.9, 0.06), plain('#1a1622')), x, 0.3, 0.07));
+    for (const y of [-0.5, 0.4]) win.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.06), plain('#1a1622')), 0, y, 0.07));
+    put(win, 0, 3.4, -5.65);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.9, 6.5, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#8fb0ff', transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
+    beam.position.set(0, 2.4, -3.2);
+    beam.rotation.x = -0.6;
+    H.add(beam);
+    const moon = new THREE.PointLight('#8fb0ff', 14, 12, 1.6);
+    moon.position.set(0, 3.2, -4.6);
+    H.add(moon);
+    // stendardi appesi ai lati, con un'onda lenta
+    this.hubBanners = [];
+    for (const [x, c] of [[-3.3, '#6a1424'], [3.3, '#6a1424'], [-5.6, '#2a1e4a'], [5.6, '#2a1e4a']] as const) {
+      const g = new THREE.Group();
+      g.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), plain('#2a2018')), 0, 0, 0)).rotation.z = Math.PI / 2;
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.4, 1, 6), plain(c, { side: THREE.DoubleSide }));
+      cloth.position.y = -1.25;
+      g.add(cloth);
+      g.add(at3(new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), plain('#c9a227', { side: THREE.DoubleSide, emissive: '#5a4210' })), 0, -0.9, 0.01));
+      const z = -Math.sqrt(Math.max(0, 6.8 * 6.8 - x * x)) + 1.6;
+      put(g, x, 5.2, z, -Math.asin(x / 7.2));
+      this.hubBanners.push(cloth);
+    }
+    // bracieri accesi davanti al muro
+    for (const x of [-3.2, 3.2]) {
+      const b = new THREE.Group();
+      b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.9, 6), plain('#2a2630', { metalness: 0.4 })), 0, 0.45, 0));
+      b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.32, 8), plain('#3a3440', { metalness: 0.5 })), 0, 1.05, 0));
+      b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 8), plain('#ff8a2a', { emissive: '#ff6a10', emissiveIntensity: 1.5 })), 0, 1.2, 0));
+      put(b, x, 0, -1.9);
+      const flame = this.flame('#ff9a3c');
+      flame.scale.setScalar(1.6);
+      flame.position.set(x, 1.45, -1.9);
+      H.add(flame);
+      this.torches.push({ x, z: -1.9, flame, phase: Math.random() * 10, s: 1.6 });
+      const l = new THREE.PointLight('#ff8a3a', 9, 6, 1.8);
+      l.position.set(x, 1.8, -1.9);
+      H.add(l);
+      this.hubFires.push(l);
+    }
+    // statue dei guardiani incappucciati con la spada, ai due lati
+    for (const sx of [-1, 1]) {
+      const st = new THREE.Group();
+      const m = stone('#5a546a', tex.cap);
+      st.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 1.0), m), 0, 0.3, 0));
+      st.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 1.6, 8), m), 0, 1.4, 0));
+      st.add(at3(new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.6, 8), m), 0, 2.45, 0));
+      st.add(at3(new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), m), 0, 2.32, 0.02));
+      st.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.05), plain('#0a0810')), 0, 2.3, 0.22));
+      st.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.04), m), 0, 1.2, 0.42));
+      st.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.07, 0.07), m), 0, 1.95, 0.42));
+      put(st, sx * 4.9, 0, -2.6, -sx * 0.5);
+    }
+    // scala che scende nella cripta, dietro le statue a sinistra
+    for (let i = 0; i < 5; i++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.18, 0.5), stone('#3a3448', tex.cap));
+      put(step, -6.4 + i * 0.12, 0.09 + (4 - i) * 0.18, 0.2 - i * 0.5, 0.9);
+    }
+    // catene che pendono dall'alto
+    for (const [x, z, n] of [[-2.4, -3.6, 7], [2.6, -3.8, 9], [-6.0, -1.0, 6]] as const) {
+      for (let i = 0; i < n; i++) {
+        const link = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.02, 4, 8), plain('#4a4650', { metalness: 0.6 }));
+        link.position.set(x, 6 - i * 0.12, z);
+        link.rotation.y = (i % 2) * (Math.PI / 2);
+        H.add(link);
+      }
+    }
+    // candele sparse sul pavimento, ossa e qualche teschio
+    for (const [x, z] of [[-2.9, 1.2], [-3.4, 0.6], [3.0, 1.1], [3.5, 0.4], [-1.0, -1.6], [1.1, -1.7], [-4.2, -0.6], [4.3, -0.8]] as const) {
+      const c = this.candle(0.18 + ((x * 13) % 3 + 3) % 3 * 0.08);
+      c.position.set(x, 0, z);
+      H.add(c);
+    }
+    for (const [x, z, r] of [[-3.8, 1.5, 0.4], [3.9, 1.6, 2.2], [-4.6, 0.2, 1.1]] as const) {
+      const skull = new THREE.Group();
+      skull.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), plain('#cfc2a6')));
+      for (const ex of [-0.05, 0.05]) skull.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), plain('#120c0c')), ex, 0, 0.13));
+      skull.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.06), plain('#cfc2a6')), 0.2, -0.1, -0.2)).rotation.y = 0.6;
+      put(skull, x, 0.14, z, r);
+    }
+    // ragnatele negli angoli alti
+    for (const sx of [-1, 1]) {
+      const web = new THREE.Mesh(new THREE.CircleGeometry(1.1, 6, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#c8c8d8', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, wireframe: true }));
+      web.position.set(sx * 1.4, 5.9, -5.4);
+      web.rotation.z = sx > 0 ? Math.PI / 2 : Math.PI;
+      H.add(web);
+    }
+    // polvere che fluttua nella luce
+    const N = 90;
+    const pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 10;
+      pos[i * 3 + 1] = Math.random() * 5;
+      pos[i * 3 + 2] = -4 + Math.random() * 6;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.hubMotes = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffe2b0', size: 0.05, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    H.add(this.hubMotes);
+  }
+
+  /** candela con cera, stoppino e una fiammella che tremola */
+  private candle(h: number) {
+    const g = new THREE.Group();
+    g.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, h, 6), new THREE.MeshStandardMaterial({ color: '#e8dcc0', roughness: 0.7, flatShading: true })), 0, h / 2, 0));
+    g.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.03, 6), new THREE.MeshStandardMaterial({ color: '#d8ccb0', flatShading: true })), 0, 0.015, 0));
+    const f = this.flame('#ffb347');
+    f.scale.setScalar(0.4);
+    f.position.y = h + 0.06;
+    g.add(f);
+    this.torches.push({ x: 0, z: 0, flame: f, phase: Math.random() * 10, s: 0.4 });
+    return g;
+  }
+
   // ───────────────────────── partita ─────────────────────────
 
   private clearGame() {
@@ -342,6 +534,8 @@ export class GameView {
     for (const p of this.props.values()) p.root.removeFromParent();
     this.props.clear();
     for (const d of this.dying) this.disposeRig(d.rig);
+    for (const p of this.poofs) this.disposeRig(p.rig);
+    this.poofs = [];
     this.dying = [];
     for (const b of this.bolts) this.scene.remove(b.line);
     this.bolts = [];
@@ -371,6 +565,12 @@ export class GameView {
     v.aura?.removeFromParent();
     v.chargeMark?.removeFromParent();
     v.blob?.removeFromParent();
+    if (v.ribbon) {
+      v.ribbon.mesh.removeFromParent();
+      v.ribbon.mesh.geometry.dispose();
+      (v.ribbon.mesh.material as THREE.Material).dispose();
+      v.ribbon = undefined;
+    }
   }
 
   private disposeRig(rig: Rig) {
@@ -736,6 +936,7 @@ export class GameView {
         }
         case 'fendente':
           this.slash(e.x, e.z, e.face, e.r, e.color, e.big, e.flip);
+          if (e.big) this.skillFx.meleeFinisher(e.x, e.z, e.face, e.r, e.color);
           break;
         case 'impatto':
           this.impact(e.x, e.z, e.color, e.big);
@@ -777,6 +978,13 @@ export class GameView {
         case 'detonazione':
           this.skillFx.detonate(e.kind, e.x, e.z, e.r, e.color, e.team === 'eroi');
           break;
+        case 'scambio': {
+          this.swapT = 0.25;
+          const hv = [...this.units.values()].find((v) => v.hero);
+          const p = hv?.rig.root.position;
+          if (p) this.smokeCloud(p.x, p.z);
+          break;
+        }
         case 'teletrasporto':
           this.ring(e.x, e.z, 1.6, '#7cf7ff');
           this.burst(e.x, 0.8, e.z, '#7cf7ff', 30, 4);
@@ -784,6 +992,21 @@ export class GameView {
           break;
       }
     }
+  }
+
+  /** Nuvola di fumo del cambio d'eroe: sbuffi grigi che si gonfiano e salgono, con qualche scintilla. */
+  private smokeCloud(x: number, z: number) {
+    for (let i = 0; i < 46; i++) {
+      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 0.6;
+      const sp = 0.8 + Math.random() * 2;
+      const g = 0.55 + Math.random() * 0.35;
+      this.particles.push({ x: x + Math.cos(a) * r, y: 0.2 + Math.random() * 1.3, z: z + Math.sin(a) * r, vx: Math.cos(a) * sp, vy: 0.3 + Math.random() * 1.2, vz: Math.sin(a) * sp, life: 0, max: 0.7 + Math.random() * 0.5, size: 0.2 + Math.random() * 0.2, color: new THREE.Color(g, g, g * 1.05), g: -0.6 });
+    }
+    this.burst(x, 1, z, '#fff3c4', 14, 3);
+    this.ring(x, z, 1.4, '#e8e4dc');
+    this.trauma = Math.min(1, this.trauma + 0.1);
   }
 
   private floatText(x: number, y: number, z: number, text: string, kind: string, color?: string) {
@@ -935,7 +1158,10 @@ export class GameView {
       const p = hand();
       this.burst(p.x + fx * 0.3, Math.max(0.6, p.y), p.z + fz * 0.3, color, finale ? 12 : 5, finale ? 3 : 2);
       dust(finale ? 8 : 2, -0.2, -1);
-      if (finale) this.ring(u.x, u.z, 1.4, color);
+      if (finale) {
+        this.ring(u.x, u.z, 1.4, color);
+        this.skillFx.rangedFinisher(u.x, u.z, p, u.face, color, false);
+      }
     } else {
       // incantesimo: un cerchio magico sotto i piedi e luci che salgono alla mano
       this.magicCircle(u.x, u.z, finale ? 1.6 : 0.9, color, finale ? 0.65 : 0.4);
@@ -945,7 +1171,10 @@ export class GameView {
         const r = 0.5 + Math.random() * 0.5;
         this.particles.push({ x: u.x + Math.cos(a) * r, y: 0.15, z: u.z + Math.sin(a) * r, vx: (p.x - u.x - Math.cos(a) * r) * 2.5, vy: 2 + Math.random(), vz: (p.z - u.z - Math.sin(a) * r) * 2.5, life: 0, max: 0.35, size: 0.06, color: new THREE.Color(color), g: 0 });
       }
-      if (finale) this.burst(u.x + fx * 0.8, 1, u.z + fz * 0.8, color, 14, 3.5);
+      if (finale) {
+        this.burst(u.x + fx * 0.8, 1, u.z + fz * 0.8, color, 14, 3.5);
+        this.skillFx.rangedFinisher(u.x, u.z, p, u.face, color, true);
+      }
     }
   }
 
@@ -1015,7 +1244,28 @@ export class GameView {
     });
     for (const tr of this.torches) {
       const f = 1 + Math.sin(t * 13 + tr.phase) * 0.12 + Math.sin(t * 7.3 + tr.phase) * 0.08;
-      tr.flame.scale.set(f, f * 1.1, f);
+      const k = tr.s ?? 1;
+      tr.flame.scale.set(f * k, f * 1.1 * k, f * k);
+    }
+    this.hubFires.forEach((l, i) => (l.intensity = 9 * (1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 5.7 + i) * 0.1)));
+    this.hubBanners.forEach((b, i) => {
+      const p = b.geometry.attributes.position as THREE.BufferAttribute;
+      for (let j = 0; j < p.count; j++) {
+        const y = p.getY(j);
+        const k = (1.2 - y) / 2.4;
+        p.setZ(j, Math.sin(t * 1.6 + y * 2 + i) * 0.08 * k);
+      }
+      p.needsUpdate = true;
+    });
+    if (this.hubMotes) {
+      const p = this.hubMotes.geometry.attributes.position as THREE.BufferAttribute;
+      for (let j = 0; j < p.count; j++) {
+        let y = p.getY(j) + dt * (0.08 + (j % 5) * 0.03);
+        if (y > 5) y = 0;
+        p.setY(j, y);
+        p.setX(j, p.getX(j) + Math.sin(t * 0.7 + j) * dt * 0.05);
+      }
+      p.needsUpdate = true;
     }
     const aspect = this.camera.aspect;
     // Le tre statue devono stare tutte nell'inquadratura, anche in verticale.
@@ -1101,7 +1351,8 @@ export class GameView {
     });
     for (const tr of this.torches) {
       const f = 1 + Math.sin(t * 13 + tr.phase) * 0.14 + Math.sin(t * 7.3 + tr.phase) * 0.1;
-      tr.flame.scale.set(f, f * 1.15, f);
+      const k = tr.s ?? 1;
+      tr.flame.scale.set(f * k, f * 1.15 * k, f * k);
     }
 
     // Scale: cerchio runico, con particelle che salgono quando è aperto
@@ -1121,6 +1372,18 @@ export class GameView {
       if (u.dead) continue;
       seen.add(u.id);
       let v = this.units.get(u.id);
+      // le unità lontane (fuori dallo schermo con ampio margine) non hanno un modello:
+      // lo si crea quando si avvicinano e lo si toglie quando escono, senza animazione di morte
+      const dx = Math.abs(u.x - this.camTarget.x);
+      const dz = Math.abs(u.z - this.camTarget.z);
+      if (u.kind !== 'eroe' && (v ? dx > 30 || dz > 26 : dx > 27 || dz > 23)) {
+        if (v) {
+          this.disposeRig(v.rig);
+          this.dropExtras(v);
+          this.units.delete(u.id);
+        }
+        continue;
+      }
       if (!v) {
         v = this.makeUnitView(u, w);
         this.units.set(u.id, v);
@@ -1131,6 +1394,11 @@ export class GameView {
       if (seen.has(id)) continue;
       this.units.delete(id);
       this.dropExtras(v);
+      if (v.hero && this.swapT > 0) {
+        // cambio d'eroe: chi esce sparisce nel fumo invece di cadere
+        this.poofs.push({ rig: v.rig, t: 0, s: v.rig.root.scale.x });
+        continue;
+      }
       v.rig.root.rotation.order = 'YXZ';
       // vola via nella direzione dell'ultimo colpo, più lontano se era un colpo finale
       const lh = this.lastHit.get(id);
@@ -1145,6 +1413,20 @@ export class GameView {
       const sp = heavy ? 1 : 3 + pw * 1.6;
       this.dying.push({ rig: v.rig, t: 0, vx: dx * sp, vz: dz * sp, spin: (Math.random() < 0.5 ? -1 : 1) * (heavy ? 0 : 4 + pw * 3), lift: heavy ? 0 : 0.35 + pw * 0.2 });
     }
+    // cambio d'eroe: chi esce gira su sé stesso, si rimpicciolisce e sparisce nel fumo
+    this.swapT = Math.max(0, this.swapT - dt);
+    for (const p of this.poofs) {
+      p.t += dt;
+      const k = Math.min(1, p.t / 0.28);
+      p.rig.root.scale.setScalar(Math.max(0.001, p.s * (1 - easeInQuad(k)) * (1 + Math.sin(k * Math.PI) * 0.15)));
+      p.rig.root.rotation.y += dt * 18;
+      p.rig.root.position.y = Math.sin(k * Math.PI) * 0.3;
+    }
+    this.poofs = this.poofs.filter((p) => {
+      if (p.t < 0.28) return true;
+      this.disposeRig(p.rig);
+      return false;
+    });
     // morte: crolla all'indietro (chi vola precipita), poi sprofonda nel pavimento
     for (const d of this.dying) {
       d.t += dt;
@@ -1335,7 +1617,9 @@ export class GameView {
       // solo gli oggetti vicini si animano e fanno particelle; si vedono sempre
       // (spegnerli a distanza li faceva apparire e sparire ai bordi dello schermo)
       const near = Math.abs(p.x - w.hero.x) < 14 && Math.abs(p.z - w.hero.z) < 12;
-      v.root.visible = !(v.broken !== undefined && v.broken > 1.2);
+      // ben oltre il bordo dello schermo si nascondono: la mappa è grande e disegnarli tutti costa
+      const far = Math.abs(p.x - this.camTarget.x) > 30 || Math.abs(p.z - this.camTarget.z) > 26;
+      v.root.visible = !far && !(v.broken !== undefined && v.broken > 1.2);
       if (!near) continue;
       animateProp(v, this.time, dt);
       if (v.mist && !v.used && Math.random() < 0.35) {
@@ -1362,7 +1646,9 @@ export class GameView {
       if ((o as THREE.Mesh).isMesh) o.castShadow = true;
     });
     this.scene.add(rig.root);
-    const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0 };
+    const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
+    // il nuovo eroe del cambio esce dalla nuvola di fumo
+    if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;
     // le evocazioni arrivano con un cerchio magico e una colonna di luce
     if (u.kind === 'evocato') this.skillFx.summon(u.x, u.z, u.defId.startsWith('lupo') ? '#cfd8e3' : u.defId === 'torretta' ? '#ffb703' : '#b6ff9e');
     v.blob = new THREE.Mesh(this.blobGeo, this.blobMat);
@@ -1428,6 +1714,15 @@ export class GameView {
     const sc = u.scale * (u.kind === 'eroe' ? HERO_SCALE : 1);
     const cur = rig.root.scale.x;
     rig.root.scale.setScalar(cur + (sc - cur) * Math.min(1, dt * 6));
+    // esce dalla nuvola: salta fuori piccolo e cresce con un rimbalzo, girandosi verso la camera
+    if (v.poofIn !== undefined) {
+      v.poofIn += dt;
+      const k = Math.min(1, v.poofIn / 0.45);
+      rig.root.scale.setScalar(sc * Math.max(0.05, backOut(k, 2.2)));
+      rig.root.position.y += Math.sin(k * Math.PI) * 0.45;
+      rig.root.rotation.y = v.face + (1 - easeOutCubic(k)) * Math.PI * 2;
+      if (k >= 1) v.poofIn = undefined;
+    }
     const frozen = u.freeze > 0;
     // ogni colpo nuovo dell'eroe porta i suoi effetti; gli incantesimi un cerchio magico
     if (u.kind === 'eroe') {
@@ -1598,7 +1893,64 @@ export class GameView {
         if (Math.random() < 0.6) this.burst(u.x, 0.6, u.z, '#cfd8e3', 1, 4);
       }
     }
+    if (u.kind === 'eroe') this.weaponTrail(v, u, dt, w);
     void w;
+  }
+
+  /**
+   * Scia dell'arma: un nastro luminoso che segue la lama durante il colpo e sfuma in fretta.
+   * Fa vedere tutta la traiettoria del fendente, non solo la posa finale.
+   */
+  private weaponTrail(v: UnitView, u: Unit, dt: number, w: World) {
+    const rig = v.rig;
+    const melee = rig.style === 'fendente' || rig.style === 'affondo' || rig.style === 'schianto';
+    if (!rig.tip || !rig.armR || !melee) return;
+    if (!v.ribbon) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RIBBON_N * 2 * 3), 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RIBBON_N * 2 * 3), 3));
+      const index: number[] = [];
+      for (let i = 0; i < RIBBON_N - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      geo.setIndex(index);
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      mat.userData.steady = true;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 5;
+      this.scene.add(mesh);
+      const s = w.team[u.slot];
+      v.ribbon = { mesh, samples: [], color: new THREE.Color(s?.arma?.glow ?? '#fff4dc') };
+    }
+    const r = v.ribbon;
+    for (const smp of r.samples) smp.t += dt;
+    r.samples = r.samples.filter((smp) => smp.t < RIBBON_LIFE);
+    const swinging = u.atkAnim < (u.combo === 3 ? 0.42 : 0.3) || (u.cast?.pose === 'turbine') || u.channel?.kind === 'lame';
+    if (swinging) {
+      rig.root.updateMatrixWorld(true);
+      const b = rig.tip.clone();
+      const a = rig.tip.clone().multiplyScalar(0.45);
+      rig.armR.localToWorld(a);
+      rig.armR.localToWorld(b);
+      r.samples.push({ a, b, t: 0 });
+      if (r.samples.length > RIBBON_N) r.samples.shift();
+    }
+    const n = r.samples.length;
+    r.mesh.visible = n >= 2;
+    if (n < 2) return;
+    const pos = r.mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const col = r.mesh.geometry.attributes.color as THREE.BufferAttribute;
+    for (let i = 0; i < n; i++) {
+      const smp = r.samples[i];
+      pos.setXYZ(i * 2, smp.a.x, smp.a.y, smp.a.z);
+      pos.setXYZ(i * 2 + 1, smp.b.x, smp.b.y, smp.b.z);
+      // il bordo esterno è più acceso; più è vecchio, più è spento
+      const k = (1 - smp.t / RIBBON_LIFE) * (i / (n - 1));
+      col.setXYZ(i * 2, r.color.r * k * 0.25, r.color.g * k * 0.25, r.color.b * k * 0.25);
+      col.setXYZ(i * 2 + 1, r.color.r * k, r.color.g * k, r.color.b * k);
+    }
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+    r.mesh.geometry.setDrawRange(0, (n - 1) * 6);
   }
 
   private syncProjectiles(ps: Projectile[], dt: number) {

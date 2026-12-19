@@ -336,18 +336,31 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     }
   }
 
+  // ogni gruppo di oggetti uguali è diviso in riquadri da 24 caselle: così la scheda video
+  // salta i riquadri fuori dallo schermo invece di disegnare tutto il mondo a ogni fotogramma
+  const CELL = 24;
   for (const b of batches.values()) {
     if (!b.items.length) continue;
-    const m = new THREE.InstancedMesh(b.geo, b.mat, b.items.length);
-    b.items.forEach((it, i) => {
-      m.setMatrixAt(i, it.m);
-      m.setColorAt(i, it.c);
-    });
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    m.castShadow = true;
-    m.receiveShadow = true;
-    group.add(m);
+    const cells = new Map<string, typeof b.items>();
+    for (const it of b.items) {
+      const key = Math.floor(it.m.elements[12] / CELL) + ',' + Math.floor(it.m.elements[14] / CELL);
+      let list = cells.get(key);
+      if (!list) cells.set(key, (list = []));
+      list.push(it);
+    }
+    for (const items of cells.values()) {
+      const m = new THREE.InstancedMesh(b.geo, b.mat, items.length);
+      items.forEach((it, i) => {
+        m.setMatrixAt(i, it.m);
+        m.setColorAt(i, it.c);
+      });
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+    }
   }
   // il mondo fermo non trema e non si deforma come i personaggi: niente sfarfallio
   group.traverse((ob) => {

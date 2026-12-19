@@ -30,6 +30,8 @@ export interface Rig {
   pulse?: THREE.MeshStandardMaterial[];
   /** stile dell'attacco */
   style?: AttackStyle;
+  /** punta dell'arma nello spazio del braccio destro: da qui parte la scia dei colpi */
+  tip?: THREE.Vector3;
 }
 
 export type AttackStyle = 'fendente' | 'affondo' | 'tiro' | 'incanto' | 'schianto' | 'morso' | 'artiglio';
@@ -492,7 +494,7 @@ export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
   const sc = tiny ? 0.85 : 1;
   const torsoW = big ? 0.56 : 0.44;
   const legH = (big ? 0.34 : 0.4) * (def.tall ?? 1);
-  const headR = tiny ? 0.26 : 0.23;
+  const headR = tiny ? 0.3 : 0.27;
   const torsoH = 0.46;
   const boot = shade(LEATHER, s.main === s.second ? 1 : 1.1);
 
@@ -726,6 +728,23 @@ export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
   const w = weapon(k, wKind, ws);
   at(w, 0, -0.38, 0.05, Math.PI / 2.4, 0, 0);
   armR.add(w);
+  // il punto dell'arma più lontano dalla spalla: la sua scia disegna il fendente
+  const tip = new THREE.Vector3(0, -0.8, 0);
+  {
+    w.updateMatrixWorld(true);
+    let best = -1;
+    const v = new THREE.Vector3();
+    w.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        const d = v.length();
+        if (d > best) (best = d), tip.copy(v);
+      }
+    });
+  }
   const off = offhand(k, wKind, ws);
   if (off) {
     off.rotation.x = Math.PI / 2.4;
@@ -744,65 +763,131 @@ export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
     }
   }
 
-  // testa: viso con sopracciglia, naso, bocca e occhi (luminosi per alcune skin)
-  const head = new THREE.Group();
-  at(head, 0, legH + torsoH + headR * 0.88, 0);
-  head.add(at(k.cyl(0.07, 0.08, 0.08, s.skin, {}, 6), 0, -headR * 0.85, 0));
-  head.add(k.sph(headR, s.skin, {}, 12));
-  const eyeMat = s.eyes ? { emissive: s.eyes, ei: 2.2 } : {};
-  const eyeC = s.eyes ?? '#140f10';
-  for (const x of [-1, 1]) {
-    head.add(at(k.box(0.055, 0.035, 0.03, eyeC, eyeMat), x * headR * 0.36, headR * 0.06, headR * 0.9));
-    head.add(at(k.box(0.075, 0.02, 0.03, shade(hairColor(s), 0.8)), x * headR * 0.38, headR * 0.3, headR * 0.88, 0, 0, x * -0.3));
-  }
-  head.add(at(k.box(0.035, 0.05, 0.05, shade(s.skin, 0.85)), 0, -headR * 0.1, headR * 0.98));
-  // luce negli occhi, guance e orecchie: il viso sembra vivo anche da lontano
-  for (const x of [-1, 1]) {
-    if (!s.eyes) head.add(at(k.box(0.018, 0.018, 0.02, '#ffffff', { emissive: '#ffffff', ei: 0.6 }), x * headR * 0.36 + 0.012, headR * 0.1, headR * 0.93));
-    head.add(at(k.box(0.05, 0.025, 0.02, '#' + new THREE.Color(s.skin).lerp(new THREE.Color('#d05a5a'), 0.35).getHexString()), x * headR * 0.55, -headR * 0.22, headR * 0.82));
-    head.add(at(k.box(0.04, 0.08, 0.06, shade(s.skin, 0.95)), x * headR * 0.98, -headR * 0.02, 0));
-  }
-  head.add(at(k.box(0.07, 0.014, 0.02, '#3a1e1e'), 0, -headR * 0.42, headR * 0.88));
   const face = new Set(def.face ?? []);
-  const fz = headR * 0.93;
-  if (!s.eyes) for (const x of [-1, 1]) head.add(at(k.box(0.075, 0.035, 0.02, '#e8e2d6'), x * headR * 0.36, headR * 0.06, headR * 0.86));
+  // testa: grande (stile chibi) con occhi grandi, iride colorata, sopracciglia spesse e bocca leggibile.
+  // Ogni eroe ha i suoi capelli (forma e colore) e il colore degli occhi: si riconosce anche da lontano.
+  const look = LOOKS[def.id] ?? { hair: 'corti' as HairStyle, color: hairColor(s), iris: '#4a3020' };
+  const head = new THREE.Group();
+  at(head, 0, legH + torsoH + headR * 0.86, 0);
+  head.add(at(k.cyl(0.07, 0.085, 0.1, s.skin, {}, 6), 0, -headR * 0.85, 0));
+  const skull = k.sph(headR, s.skin, {}, 14);
+  skull.scale.set(1.04, 0.98, 1);
+  head.add(skull);
+  // punto sulla superficie della testa: i pezzi del viso stanno appoggiati sopra, non dentro
+  const surf = (x: number, y: number) => Math.sqrt(Math.max(0, headR * headR - x * x - y * y));
+  const onFace = (o: THREE.Object3D, x: number, y: number, lift = 0.004, rz = 0) => head.add(at(o, x, y, surf(x, y) + lift, 0, 0, rz));
+  const hairC = look.color;
+  const angry = face.has('cicatrice') || face.has('benda');
+  const ex0 = headR * 0.4;
+  const ey0 = headR * 0.0;
+  const ew = headR * 0.36;
+  const eh = headR * 0.44;
+  for (const x of [-1, 1]) {
+    const exx = x * ex0;
+    if (face.has('benda') && x < 0) continue;
+    if (s.eyes) {
+      // occhi luminosi: tutto l'occhio brilla, con una pupilla a fessura più chiara
+      onFace(k.box(ew, eh * 0.8, 0.03, s.eyes, { emissive: s.eyes, ei: 2.4 }), exx, ey0, -0.002);
+      onFace(k.box(ew * 0.25, eh * 0.6, 0.02, '#ffffff', { emissive: '#ffffff', ei: 1.2 }), exx, ey0, 0.012);
+    } else {
+      // bianco, iride, pupilla e riflesso
+      onFace(k.box(ew, eh, 0.03, '#f4efe6'), exx, ey0, -0.006);
+      onFace(k.box(ew * 0.66, eh * 0.74, 0.02, look.iris), exx - x * ew * 0.08, ey0 - eh * 0.06, 0.008);
+      onFace(k.box(ew * 0.34, eh * 0.4, 0.02, '#0c0808'), exx - x * ew * 0.08, ey0 - eh * 0.08, 0.016);
+      onFace(k.box(ew * 0.2, ew * 0.2, 0.02, '#ffffff', { emissive: '#ffffff', ei: 0.8 }), exx + x * ew * 0.12, ey0 + eh * 0.18, 0.022);
+    }
+    // palpebra superiore scura: dà forma all'occhio
+    onFace(k.box(ew * 1.12, eh * 0.16, 0.025, '#1e1412'), exx, ey0 + eh * 0.5, 0.004, x * -0.08);
+    if (face.has('trucco')) onFace(k.box(ew * 0.3, eh * 0.14, 0.02, '#1e1412'), exx + x * ew * 0.6, ey0 + eh * 0.56, 0.004, x * 0.5);
+    // sopracciglia spesse, inclinate se il personaggio è un duro
+    onFace(k.box(ew * 1.15, headR * 0.1, 0.03, shade(hairC, 0.75)), exx, headR * 0.36, 0.006, x * (angry ? 0.28 : -0.12));
+    // guance e orecchie
+    onFace(k.box(headR * 0.24, headR * 0.1, 0.015, '#' + new THREE.Color(s.skin).lerp(new THREE.Color('#e05a5a'), 0.4).getHexString()), x * headR * 0.56, -headR * 0.26, -0.002);
+    head.add(at(k.box(0.045, 0.09, 0.07, shade(s.skin, 0.92)), x * headR * 1.0, -headR * 0.02, 0));
+  }
+  // naso e bocca (un piccolo sorriso)
+  onFace(k.box(headR * 0.14, headR * 0.16, 0.04, shade(s.skin, 0.86)), 0, -headR * 0.16, 0.004);
+  const lip = face.has('trucco') ? '#8a1838' : '#5a2222';
+  onFace(k.box(headR * 0.3, headR * 0.07, 0.02, lip), 0, -headR * 0.44, 0.002);
+  for (const x of [-1, 1]) onFace(k.box(headR * 0.1, headR * 0.06, 0.02, lip), x * headR * 0.17, -headR * 0.4, 0.002, x * (angry ? -0.4 : 0.5));
   if (face.has('cicatrice')) {
-    head.add(at(k.box(0.018, headR * 0.85, 0.02, shade(s.skin, 0.55)), headR * 0.4, headR * 0.08, fz, 0, 0, 0.45));
-    for (const y of [-0.1, 0.1, 0.25]) head.add(at(k.box(0.04, 0.01, 0.02, shade(s.skin, 0.55)), headR * 0.4 - y * 0.4 * headR, headR * y, fz + 0.004, 0, 0, -0.9));
+    const sc = shade(s.skin, 0.5);
+    onFace(k.box(0.02, headR * 0.9, 0.02, sc), headR * 0.42, headR * 0.05, 0.012, 0.45);
+    for (const y of [-0.14, 0.06, 0.24]) onFace(k.box(0.045, 0.012, 0.02, sc), headR * 0.42 - y * 0.45 * headR, headR * y, 0.016, -0.9);
   }
   if (face.has('pittura')) {
-    const pc = s.glow ?? '#7a1a1a';
-    for (const x of [-1, 1]) for (const dy of [0, 0.08]) head.add(at(k.box(0.06, 0.016, 0.02, pc, s.glow ? { emissive: pc, ei: 1.4 } : {}), x * headR * 0.38, -headR * (0.16 + dy * 2.2), fz - 0.01, 0, 0, x * 0.2));
-  }
-  if (face.has('trucco')) {
-    for (const x of [-1, 1]) head.add(at(k.box(0.085, 0.03, 0.02, '#2a0f20'), x * headR * 0.36, headR * 0.17, headR * 0.885));
-    head.add(at(k.box(0.075, 0.025, 0.022, '#6a1030'), 0, -headR * 0.42, headR * 0.9));
+    const pc = s.glow ?? '#8a1a1a';
+    for (const x of [-1, 1]) for (const dy of [0, 0.12]) onFace(k.box(headR * 0.3, headR * 0.06, 0.02, pc, s.glow ? { emissive: pc, ei: 1.4 } : {}), x * headR * 0.48, -headR * (0.22 + dy), 0.008, x * 0.2);
   }
   if (face.has('benda')) {
-    head.add(at(k.box(0.085, 0.075, 0.03, '#0d0809'), -headR * 0.36, headR * 0.06, headR * 0.92));
-    head.add(at(k.box(headR * 2.15, 0.02, headR * 2.1, '#0d0809'), 0, headR * 0.22, 0, 0, 0, 0.3));
+    onFace(k.box(ew * 1.25, eh * 1.15, 0.035, '#0d0809'), -ex0, ey0, 0.006);
+    head.add(at(k.box(headR * 2.2, 0.024, headR * 2.15, '#0d0809'), 0, headR * 0.24, 0, 0, 0, 0.3));
   }
   if (face.has('baffi')) {
-    const hc = shade(hairColor(s), 0.9);
-    head.add(at(k.box(0.12, 0.03, 0.03, hc), 0, -headR * 0.3, headR * 0.95));
-    for (const x of [-1, 1]) head.add(at(k.box(0.05, 0.022, 0.025, hc), x * 0.08, -headR * 0.38, headR * 0.9, 0, 0, x * 0.6));
+    const hc = shade(hairC, 0.9);
+    onFace(k.box(headR * 0.5, headR * 0.12, 0.035, hc), 0, -headR * 0.3, 0.01);
+    for (const x of [-1, 1]) onFace(k.box(headR * 0.22, headR * 0.09, 0.03, hc), x * headR * 0.32, -headR * 0.38, 0.008, x * 0.6);
   }
-  if (face.has('rughe')) for (const y of [0.42, 0.5]) head.add(at(k.box(0.12, 0.01, 0.02, shade(s.skin, 0.7)), 0, headR * y, headR * 0.86));
-  if (ex.has('maschera')) head.add(at(k.box(headR * 1.85, headR * 0.75, headR * 0.6, s.second), 0, -headR * 0.42, headR * 0.6));
+  if (face.has('rughe')) for (const y of [0.5, 0.58]) onFace(k.box(headR * 0.5, 0.01, 0.02, shade(s.skin, 0.7)), 0, headR * y, 0.004);
+  if (ex.has('maschera')) head.add(at(k.box(headR * 1.9, headR * 0.72, headR * 0.6, s.second), 0, -headR * 0.5, headR * 0.62));
   if (ex.has('barba')) {
-    const beard = hairColor(s);
-    head.add(at(k.box(headR * 1.5, headR * 0.7, headR * 0.5, beard), 0, -headR * 0.65, headR * 0.6));
-    head.add(at(k.box(headR * 0.7, headR * 0.5, headR * 0.4, beard), 0, -headR * 1.1, headR * 0.6));
+    head.add(at(k.box(headR * 1.6, headR * 0.72, headR * 0.5, hairC), 0, -headR * 0.68, headR * 0.6));
+    head.add(at(k.box(headR * 0.8, headR * 0.5, headR * 0.4, hairC), 0, -headR * 1.12, headR * 0.6));
+    head.add(at(k.box(headR * 0.5, headR * 0.1, 0.03, shade(hairC, 1.4)), 0, -headR * 0.62, headR * 0.86));
   }
+  // capelli
   const covered = ['cappuccio', 'elmo', 'elmo-chiuso', 'velo', 'chignon', 'pelle-lupo'].includes(hatKind);
-  if (!covered) {
-    const hair = s.second === s.main ? '#2a201c' : hairColor(s);
-    head.add(at(k.sph(headR * 1.04, hair, {}, 8), 0, headR * 0.25, -headR * 0.15));
-    head.add(at(k.box(headR * 1.6, headR * 0.3, headR * 0.5, hair), 0, headR * 0.65, headR * 0.5, -0.2, 0, 0));
-    head.add(at(k.box(headR * 0.35, headR * 0.9, headR * 0.4, hair), -headR * 0.9, 0, -headR * 0.05));
-    head.add(at(k.box(headR * 0.35, headR * 0.9, headR * 0.4, hair), headR * 0.9, 0, -headR * 0.05));
-    // riflesso di luce sulla frangia
-    head.add(at(k.box(headR * 0.9, headR * 0.08, headR * 0.3, shade(hair, 1.6)), -headR * 0.1, headR * 0.82, headR * 0.45, -0.2, 0, 0.1));
+  const closed = hatKind === 'elmo-chiuso' || hatKind === 'elmo';
+  const hi = shade(hairC, 1.5);
+  const style: HairStyle = hatKind === 'chignon' ? 'chignon' : look.hair;
+  if (!covered || hatKind === 'chignon') {
+    if (style !== 'rasati') {
+      head.add(at(k.sph(headR * 1.07, hairC, {}, 10), 0, headR * 0.14, -headR * 0.12));
+      // frangia a ciocche
+      for (const [x, ln, rz] of [[-0.55, 0.42, 0.35], [-0.18, 0.5, 0.12], [0.2, 0.46, -0.15], [0.55, 0.38, -0.35]] as const)
+        head.add(at(k.box(headR * 0.42, headR * ln, headR * 0.3, hairC), x * headR, headR * (0.78 - ln * 0.3), headR * 0.66, -0.35, 0, rz));
+      head.add(at(k.box(headR * 0.7, headR * 0.08, headR * 0.3, hi), -headR * 0.15, headR * 0.92, headR * 0.42, -0.4, 0, 0.1));
+    } else {
+      head.add(at(k.sph(headR * 1.015, hairC, {}, 10), 0, headR * 0.2, -headR * 0.08));
+    }
+    if (style === 'lunghi') {
+      const back = new THREE.Group();
+      at(back, 0, headR * 0.3, -headR * 0.55);
+      back.add(at(k.box(headR * 1.9, headR * 2.2, headR * 0.35, hairC), 0, -headR * 1.0, 0));
+      back.add(at(k.box(headR * 1.5, headR * 0.1, headR * 0.36, hi), 0, -headR * 0.2, 0.01));
+      head.add(back);
+      sway.push(back);
+      for (const x of [-1, 1]) head.add(at(k.box(headR * 0.4, headR * 1.7, headR * 0.4, hairC), x * headR * 0.92, -headR * 0.55, headR * 0.05));
+    } else if (style === 'coda') {
+      const tail = new THREE.Group();
+      at(tail, 0, headR * 0.5, -headR * 0.95);
+      tail.add(at(k.cyl(0.05, 0.05, 0.05, s.trim, {}, 6), 0, 0, 0, Math.PI / 2, 0, 0));
+      tail.add(at(k.cone(headR * 0.42, headR * 2.1, hairC, {}, 7), 0, -headR * 1.0, -0.04, Math.PI, 0, 0));
+      head.add(tail);
+      sway.push(tail);
+    } else if (style === 'spinosi') {
+      for (const [x, y, z, rx, rz] of [[0, 1.0, -0.1, -0.5, 0], [-0.5, 0.85, -0.1, -0.4, 0.6], [0.5, 0.85, -0.1, -0.4, -0.6], [-0.3, 0.7, -0.7, -1.3, 0.4], [0.3, 0.7, -0.7, -1.3, -0.4], [0, 0.4, -0.95, -1.8, 0], [-0.85, 0.5, -0.3, -0.6, 1.1], [0.85, 0.5, -0.3, -0.6, -1.1]] as const)
+        head.add(at(k.cone(headR * 0.3, headR * 0.9, hairC, {}, 5), x * headR, y * headR, z * headR, rx, 0, rz));
+    } else if (style === 'ricci') {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const yy = i % 2 ? 0.55 : 0.2;
+        head.add(at(k.sph(headR * 0.3, i % 3 ? hairC : hi, {}, 6), Math.cos(a) * headR * 0.95, headR * yy + Math.sin(i) * 0.02, Math.sin(a) * headR * 0.9 - headR * 0.15));
+      }
+      head.add(at(k.sph(headR * 0.4, hairC, {}, 6), 0, headR * 1.0, -headR * 0.1));
+    } else if (style === 'selvaggi') {
+      for (const [x, y, z, rx, rz] of [[-0.95, 0.35, -0.2, 0, 0.9], [0.95, 0.35, -0.2, 0, -0.9], [-0.7, 0.85, -0.3, -0.3, 0.6], [0.7, 0.85, -0.3, -0.3, -0.6], [0, 0.9, -0.6, -1.0, 0], [-0.4, 0.1, -0.95, -1.6, 0.3], [0.4, 0.1, -0.95, -1.6, -0.3]] as const)
+        head.add(at(k.box(headR * 0.34, headR * 0.8, headR * 0.26, hairC), x * headR, y * headR, z * headR, rx, 0, rz));
+    } else if (style === 'chignon') {
+      head.add(at(k.sph(headR * 0.5, hairC, {}, 8), 0, headR * 0.95, -headR * 0.55));
+      head.add(at(k.cyl(headR * 0.36, headR * 0.36, 0.04, s.trim, {}, 8), 0, headR * 0.8, -headR * 0.5, -0.6, 0, 0));
+    }
+  } else if (!closed) {
+    // sotto il cappuccio o il velo esce una frangia (e i capelli lunghi davanti)
+    for (const [x, rz] of [[-0.42, 0.3], [0.05, 0], [0.45, -0.35]] as const)
+      head.add(at(k.box(headR * 0.4, headR * 0.34, headR * 0.25, hairC), x * headR, headR * 0.66, headR * 0.72, -0.3, 0, rz));
+    if (look.hair === 'lunghi' || look.hair === 'coda')
+      for (const x of [-1, 1]) head.add(at(k.box(headR * 0.36, headR * 1.6, headR * 0.3, hairC), x * headR * 0.82, -headR * 0.55, headR * 0.45));
   }
   const ht = hat(k, hatKind, s, headR);
   if (ht) head.add(ht);
@@ -855,8 +940,29 @@ export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
 
   body.scale.setScalar(sc);
   const pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
-  return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind] };
+  return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind], tip };
 }
+
+type HairStyle = 'corti' | 'lunghi' | 'coda' | 'spinosi' | 'ricci' | 'selvaggi' | 'rasati' | 'chignon';
+
+/** capelli e occhi di ogni eroe: restano gli stessi con ogni skin, così il viso si riconosce */
+const LOOKS: Record<string, { hair: HairStyle; color: string; iris: string }> = {
+  bruno: { hair: 'corti', color: '#4a2a18', iris: '#5a3a1a' },
+  lia: { hair: 'coda', color: '#c4572a', iris: '#2f7a3a' },
+  tobia: { hair: 'rasati', color: '#2e2018', iris: '#3a5a8a' },
+  nina: { hair: 'chignon', color: '#e2b85a', iris: '#4a8ad0' },
+  grigio: { hair: 'lunghi', color: '#9a9aa2', iris: '#6a7a8a' },
+  selene: { hair: 'lunghi', color: '#dcdcf0', iris: '#7a4ad0' },
+  mira: { hair: 'selvaggi', color: '#6a2c1a', iris: '#c08a20' },
+  pip: { hair: 'ricci', color: '#e0843a', iris: '#3a7a4a' },
+  ada: { hair: 'lunghi', color: '#f0dca0', iris: '#3a8ac8' },
+  vesper: { hair: 'lunghi', color: '#1e1420', iris: '#a01a3a' },
+  orso: { hair: 'selvaggi', color: '#6e4a28', iris: '#4a6a8a' },
+  kaito: { hair: 'spinosi', color: '#1c1c2e', iris: '#c89a20' },
+  fiamma: { hair: 'ricci', color: '#d84a22', iris: '#6a3a1a' },
+  corvo: { hair: 'lunghi', color: '#26262e', iris: '#5a2a7a' },
+  astra: { hair: 'lunghi', color: '#a8baff', iris: '#3a5ad0' },
+};
 
 function hairColor(s: Skin) {
   return shade(s.second, 0.7);
