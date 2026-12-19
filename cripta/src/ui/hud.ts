@@ -520,6 +520,7 @@ export class Hud {
   }
 
   private fixedT = 1;
+  private labelTick = 0;
   private fixed: DOMRect[] = [];
 
   /**
@@ -540,7 +541,7 @@ export class Hud {
       const W = window.innerWidth;
       const free = (r: DOMRect, dy: number) => r.top + dy > 2 && !placed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       // le scritte di passaggio, dalla più importante: si spostano in su (o in giù) finché non c'è posto
-      const movable = [this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
+      const movable = [document.querySelector<HTMLElement>('.floor-intro'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
       for (const m of movable) {
         m.style.translate = '';
         const r = m.getBoundingClientRect();
@@ -569,6 +570,9 @@ export class Hud {
       }
       this.fixed = placed;
     }
+    // nomi e numeri si controllano un fotogramma sì e uno no: misurarli costa
+    this.labelTick = (this.labelTick + 1) % 2;
+    if (this.labelTick) return;
     // nomi sopra NPC e botteghe: i più vicini al centro dello schermo vincono
     const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label')).filter((e) => !e.hidden);
     const cx = window.innerWidth / 2;
@@ -579,6 +583,32 @@ export class Hud {
     });
     rects.sort((a, b) => a.d - b.d);
     const taken: DOMRect[] = [...this.fixed];
+    // il segno della missione ha la precedenza su nomi e numeri
+    // il segno della missione ha la precedenza su nomi e numeri, ma non copre i pannelli
+    // né i nomi dei luoghi: scivola in giù (o in su) finché trova posto, altrimenti si nasconde
+    const pin = document.querySelector<HTMLElement>('.quest-pin');
+    if (pin && !pin.hidden) {
+      pin.style.translate = '';
+      const r = pin.getBoundingClientRect();
+      const clash = (dy: number) => this.fixed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
+      let dy = NaN;
+      for (let s = 0; s < 200; s += 6) {
+        if (!clash(s) && r.bottom + s < window.innerHeight * 0.75) {
+          dy = s;
+          break;
+        }
+        if (s && !clash(-s) && r.top - s > 4) {
+          dy = -s;
+          break;
+        }
+      }
+      if (Number.isNaN(dy)) pin.style.visibility = 'hidden';
+      else {
+        pin.style.visibility = '';
+        if (dy) pin.style.translate = `0 ${dy}px`;
+        taken.push(new DOMRect(r.left, r.top + dy, r.width, r.height));
+      }
+    }
     const hits = (r: DOMRect, dy: number, m: number) => taken.some((o) => r.left < o.right + m && r.right > o.left - m && r.top + dy < o.bottom + m && r.bottom + dy > o.top - m);
     for (const { e, r } of rects) {
       const hit = hits(r, 0, 4);

@@ -1952,7 +1952,10 @@ export class World {
     this.flowT -= dt;
     if (this.flowT <= 0) {
       this.flowT = 0.25;
-      this.flow = bfs(this.d, Math.floor(this.hero.x), Math.floor(this.hero.z));
+      // nel mondo aperto basta la zona attorno all'eroe: i mostri più lontani non lo inseguono
+      const n = this.d.w * this.d.h;
+      if (!this.flowBuf || this.flowBuf.dist.length !== n) this.flowBuf = { dist: new Int32Array(n), q: new Int32Array(n) };
+      this.flow = bfs(this.d, Math.floor(this.hero.x), Math.floor(this.hero.z), this.open ? 60 : Infinity, this.flowBuf);
     }
 
     this.updateHero(dt);
@@ -2984,27 +2987,52 @@ export class World {
     this.pickups = this.pickups.filter((p) => p.kind === 'forziere' || !p.open);
   }
 
+  /** griglia per la separazione: chiave della cella → unità dentro */
+  private sepGrid = new Map<number, Unit[]>();
+  private flowBuf: { dist: Int32Array; q: Int32Array } | null = null;
+
+  /**
+   * Le unità non si compenetrano. Prima si confrontavano tutte con tutte (centinaia di
+   * migliaia di coppie con i campi della mappa grande): ora solo quelle nelle celle vicine.
+   */
   private separate() {
-    const us = this.units;
-    for (let i = 0; i < us.length; i++) {
-      const a = us[i];
-      if (a.dead) continue;
-      for (let j = i + 1; j < us.length; j++) {
-        const b = us[j];
-        if (b.dead) continue;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const min = a.r + b.r;
-        const d2 = dx * dx + dz * dz;
-        if (d2 >= min * min || d2 === 0) continue;
-        const d = Math.sqrt(d2);
-        const over = (min - d) / 2;
-        const nx = dx / d;
-        const nz = dz / d;
-        const wa = a.boss ? 0.1 : a.kind === 'eroe' ? 0.35 : 1;
-        const wb = b.boss ? 0.1 : b.kind === 'eroe' ? 0.35 : 1;
-        this.move(a, -nx * over * wa, -nz * over * wa);
-        this.move(b, nx * over * wb, nz * over * wb);
+    const CELL = 2.5;
+    const grid = this.sepGrid;
+    for (const list of grid.values()) list.length = 0;
+    const key = (cx: number, cz: number) => (cx + 1024) * 4096 + (cz + 1024);
+    for (const u of this.units) {
+      if (u.dead) continue;
+      const k = key(Math.floor(u.x / CELL), Math.floor(u.z / CELL));
+      let list = grid.get(k);
+      if (!list) grid.set(k, (list = []));
+      list.push(u);
+    }
+    const pair = (a: Unit, b: Unit) => {
+      if (a.dead || b.dead) return;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const min = a.r + b.r;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= min * min || d2 === 0) return;
+      const d = Math.sqrt(d2);
+      const over = (min - d) / 2;
+      const nx = dx / d;
+      const nz = dz / d;
+      const wa = a.boss ? 0.1 : a.kind === 'eroe' ? 0.35 : 1;
+      const wb = b.boss ? 0.1 : b.kind === 'eroe' ? 0.35 : 1;
+      this.move(a, -nx * over * wa, -nz * over * wa);
+      this.move(b, nx * over * wb, nz * over * wb);
+    };
+    for (const [k, list] of grid) {
+      if (!list.length) continue;
+      const cx = Math.floor(k / 4096) - 1024;
+      const cz = (k % 4096) - 1024;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) pair(list[i], list[j]);
+      // celle vicine: solo metà dei vicini, così ogni coppia si controlla una volta
+      for (const [ox, oz] of [[1, 0], [-1, 1], [0, 1], [1, 1]]) {
+        const other = grid.get(key(cx + ox, cz + oz));
+        if (!other || !other.length) continue;
+        for (const a of list) for (const b of other) pair(a, b);
       }
     }
   }

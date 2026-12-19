@@ -5,12 +5,15 @@ import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
 import type { ShopId } from './shops';
 
-/** il mondo è 1,5 volte più grande per lato della prima versione (2,25 volte l'area) */
-const S = 1.5;
-export const OW_W = 216;
-export const OW_H = 168;
+/** ingrandimento della terza versione rispetto alla seconda (1,25 per lato) */
+const F = 1.25;
+/** il mondo è 1,875 volte più grande per lato della prima versione (3,5 volte l'area) */
+const S = 1.5 * F;
+const f = (v: number) => Math.round(v * F);
+export const OW_W = 270;
+export const OW_H = 210;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 3;
+export const MAP_VERSION = 4;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -130,14 +133,14 @@ export interface OverworldData extends DungeonData {
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
 
 // Punti fissi della mappa
-export const VILLAGE = { x: 108, y: 123 };
+export const VILLAGE = { x: 135, y: 154 };
 const sc = (v: number) => Math.round(v * S);
 const VILLAGE_R = 22;
 export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> = {
-  'boss-ratto': { x: 30, y: 93, region: 'bosco' },
-  'boss-ragno': { x: 189, y: 141, region: 'palude' },
-  'boss-cavaliere': { x: 33, y: 25, region: 'cimitero' },
-  'boss-golem': { x: 183, y: 22, region: 'cenere' },
+  'boss-ratto': { x: 38, y: 116, region: 'bosco' },
+  'boss-ragno': { x: 236, y: 176, region: 'palude' },
+  'boss-cavaliere': { x: 41, y: 31, region: 'cimitero' },
+  'boss-golem': { x: 229, y: 28, region: 'cenere' },
 };
 
 function idx(x: number, y: number) {
@@ -225,23 +228,25 @@ export function generateOverworld(): OverworldData {
 
   // 2. Fiume: scende da nord, passa a est del villaggio e si getta nel lago della palude
   const river: { x: number; y: number }[] = [];
-  for (let y = 0; y <= 105; y++) river.push({ x: 145.5 + Math.sin(y / 15) * 7.5 + (noise(3, y / 9) - 0.5) * 4, y });
-  for (let t = 1; t <= 24; t++) river.push({ x: 145.5 + Math.sin(7) * 7.5 + t * 1.2, y: 105 + t * 0.35 });
+  for (let y = 0; y <= f(105); y++) river.push({ x: 145.5 * F + Math.sin(y / (15 * F)) * 7.5 * F + (noise(3, y / 9) - 0.5) * 4, y });
+  for (let t = 1; t <= f(24); t++) river.push({ x: 145.5 * F + Math.sin(7) * 7.5 * F + t * 1.2, y: f(105) + t * 0.35 });
   for (const p of river) disk(p.x, p.y, 1.4, (x, y) => setG(x, y, G.ACQUA));
   // lago nero
-  disk(180, 114, 12, (x, y, d) => {
-    if (d + (noise(x / 3, y / 3) - 0.5) * 4 < 10.5) setG(x, y, G.ACQUA);
+  disk(f(180), f(114), 15, (x, y, d) => {
+    if (d + (noise(x / 3, y / 3) - 0.5) * 4 < 13) setG(x, y, G.ACQUA);
   });
   // stagni sparsi nella palude
-  for (let k = 0; k < 18; k++) {
-    const cx = rng.int(153, 207);
-    const cy = rng.int(84, 156);
+  for (let k = 0; k < 28; k++) {
+    const cx = rng.int(f(153), f(207));
+    const cy = rng.int(f(84), f(156));
     if (Math.hypot(cx - LAIRS['boss-ragno'].x, cy - LAIRS['boss-ragno'].y) < 8) continue;
     disk(cx, cy, rng.range(1.5, 3), (x, y) => setG(x, y, G.ACQUA));
   }
   // laghetto nei prati
-  disk(84, 146, 3.6, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3.4 && setG(x, y, G.ACQUA));
-  disk(40, 128, 2.8, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 2.6 && setG(x, y, G.ACQUA));
+  disk(f(84), f(146), 3.6, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3.4 && setG(x, y, G.ACQUA));
+  disk(f(40), f(128), 2.8, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 2.6 && setG(x, y, G.ACQUA));
+  disk(f(176), f(40), 3.2, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3 && setG(x, y, G.ACQUA));
+  disk(f(30), f(70), 2.6, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 2.4 && setG(x, y, G.ACQUA));
 
   // 3. Sentieri: dal villaggio verso ogni regione e ogni tana; sull'acqua diventano ponti
   const paths: [number, number][][] = [
@@ -255,8 +260,29 @@ export function generateOverworld(): OverworldData {
     // sentieri nuovi della mappa grande: un anello esterno che collega le regioni
     [[32, 62], [24, 90], [44, 104], [66, 104]],
     [[126, 94], [110, 104], [80, 106], [66, 104]],
+    // strade della terza mappa: anelli esterni, scorciatoie fra le regioni e verso i luoghi
+    [[20, 62], [14, 44], [16, 28], [22, 17]],
+    [[122, 15], [134, 30], [134, 50], [128, 70], [126, 94]],
+    [[56, 30], [70, 20], [88, 18], [100, 32]],
+    [[72, 82], [90, 92], [106, 98], [118, 102], [126, 94]],
+    [[60, 74], [56, 90], [66, 104]],
+    [[86, 76], [92, 62], [104, 56]],
+    [[110, 82], [120, 72], [128, 70]],
   ].map((path) => path.map(([x, y]) => [sc(x), sc(y)] as [number, number]));
-  const carvePath = (pts: [number, number][]) => {
+  // percorsi stretti di terra battuta che si infilano nei boschi e fra le rovine
+  const trails: [number, number][][] = [
+    [[32, 62], [36, 50], [44, 52]],
+    [[44, 52], [54, 46], [58, 56], [72, 66]],
+    [[24, 90], [34, 80], [46, 66]],
+    [[44, 30], [36, 36], [28, 44], [14, 44]],
+    [[104, 32], [112, 40], [118, 52], [134, 50]],
+    [[100, 72], [108, 86], [110, 82]],
+    [[118, 102], [124, 108], [134, 104], [138, 92], [128, 70]],
+    [[80, 106], [84, 100], [90, 92]],
+    [[16, 28], [26, 32], [36, 26], [44, 30]],
+    [[86, 40], [80, 30], [70, 20]],
+  ].map((path) => path.map(([x, y]) => [sc(x), sc(y)] as [number, number]));
+  const carvePath = (pts: [number, number][], width = 1.05) => {
     for (let s = 0; s < pts.length - 1; s++) {
       const [ax, ay] = pts[s];
       const [bx, by] = pts[s + 1];
@@ -267,7 +293,7 @@ export function generateOverworld(): OverworldData {
         const wob = (noise(ax + t * 7, ay + t * 7) - 0.5) * 2.4 * Math.sin(Math.PI * t);
         const px = ax + (bx - ax) * t + (-(by - ay) / len) * wob;
         const py = ay + (by - ay) * t + ((bx - ax) / len) * wob;
-        disk(px, py, 1.05, (x, y) => {
+        disk(px, py, width, (x, y) => {
           const i2 = idx(x, y);
           ground[i2] = ground[i2] === G.ACQUA || ground[i2] === G.PONTE ? G.PONTE : G.SENTIERO;
           keep[i2] = 1;
@@ -275,7 +301,8 @@ export function generateOverworld(): OverworldData {
       }
     }
   };
-  paths.forEach(carvePath);
+  paths.forEach((p) => carvePath(p));
+  trails.forEach((p) => carvePath(p, 0.6));
 
   // 4. Villaggio di Pietranera: una piazza grande con la fontana, vie lastricate a croce,
   //    botteghe con l'insegna attorno alla piazza, la taverna, la casa del giocatore e le case
@@ -518,7 +545,7 @@ export function generateOverworld(): OverworldData {
     ] as PropSpot[]).map((p) => ({ ...p, x: sc(p.x), y: sc(p.y) })),
   ];
   // vasi sparsi
-  for (let k = 0, tries = 0; k < 80 && tries < 4000; tries++) {
+  for (let k = 0, tries = 0; k < 120 && tries < 6000; tries++) {
     const x = rng.int(4, OW_W - 5);
     const y = rng.int(4, OW_H - 5);
     if (!free(x, y) || near(x, y, props, 3) || near(x, y, npcs, 3)) continue;
@@ -532,10 +559,10 @@ export function generateOverworld(): OverworldData {
 
   // 11. Campi di mostri, lontani dal villaggio e tra loro
   const camps: Camp[] = [];
-  const want: Record<RegionId, number> = { villaggio: 0, prati: 16, bosco: 20, palude: 18, cimitero: 20, cenere: 20 };
+  const want: Record<RegionId, number> = { villaggio: 0, prati: 22, bosco: 27, palude: 24, cimitero: 27, cenere: 27 };
   for (const r of REGION_IDS) {
     const def = REGIONS[r];
-    for (let k = 0, tries = 0; k < want[r] && tries < 8000; tries++) {
+    for (let k = 0, tries = 0; k < want[r] && tries < 12000; tries++) {
       const x = rng.int(4, OW_W - 5);
       const y = rng.int(4, OW_H - 5);
       if (REGION_IDS[region[idx(x, y)]] !== r || !free(x, y)) continue;
@@ -554,13 +581,13 @@ export function generateOverworld(): OverworldData {
 
   // 12. Forzieri: un numero fisso per regione, perché ciascuno custodisce un'arma
   const chests: { x: number; y: number }[] = [];
-  const perRegion: Partial<Record<RegionId, number>> = { prati: 3, bosco: 4, palude: 3, cimitero: 3, cenere: 3 };
+  const perRegion: Partial<Record<RegionId, number>> = { prati: 4, bosco: 5, palude: 4, cimitero: 4, cenere: 4 };
   for (const r of REGION_IDS) {
     for (let k = 0, tries = 0; k < (perRegion[r] ?? 0) && tries < 6000; tries++) {
       const x = rng.int(4, OW_W - 5);
       const y = rng.int(4, OW_H - 5);
       if (REGION_IDS[region[idx(x, y)]] !== r || !free(x, y)) continue;
-      if (near(x, y, chests, tries < 3000 ? 17 : 9) || near(x, y, props, 2) || near(x, y, npcs, 4)) continue;
+      if (near(x, y, chests, tries < 3000 ? 21 : 10) || near(x, y, props, 2) || near(x, y, npcs, 4)) continue;
       chests.push({ x, y });
       k++;
     }
@@ -618,9 +645,9 @@ export function generateOverworld(): OverworldData {
       k++;
     }
   };
-  scatter('fiore-lunare', 'palude', 9);
-  scatter('osso-antico', 'cimitero', 8);
-  scatter('pietra-brace', 'cenere', 7);
+  scatter('fiore-lunare', 'palude', 11);
+  scatter('osso-antico', 'cimitero', 10);
+  scatter('pietra-brace', 'cenere', 9);
 
   const d: OverworldData = {
     floor: 1,

@@ -599,7 +599,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode) {
     g.font = `700 ${size}px "Pixelify Sans", sans-serif`;
     const w = g.measureText(text).width + 6;
     const hh = size + 4;
-    const tries: [number, number][] = center ? [[x - w / 2, y - hh / 2]] : [[x - w / 2, y + off], [x - w / 2, y - off - hh], [x + off, y - hh / 2], [x - off - w, y - hh / 2]];
+    const tries: [number, number][] = center ? [[x - w / 2, y - hh / 2], [x - w / 2, y - hh / 2 - hh], [x - w / 2, y + hh / 2], [x - w / 2 - w / 3, y - hh / 2], [x - w / 2 + w / 3, y - hh / 2], [x - w / 2, y - hh / 2 - 2 * hh], [x - w / 2, y + hh * 1.5]] : [[x - w / 2, y + off], [x - w / 2, y - off - hh], [x + off, y - hh / 2], [x - off - w, y - hh / 2]];
     for (const [rx, ry] of tries) {
       const r: [number, number, number, number] = [rx, ry, w, hh];
       if (!free(r)) continue;
@@ -839,14 +839,17 @@ function hudInfo() {
   const q = tracked(profile, profile.track);
   let quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null = null;
   target = null;
+  view.questGoal = null;
   if (q) {
     target = questTarget(q);
     const st = profile.quests[q.id];
+    if (target) view.questGoal = { x: target.x, z: target.z, ready: st.s === 'pronta', icon: st.s === 'pronta' ? '?' : q.main ? '★' : '◆', title: q.title };
     quest = { title: q.main ? `★ ${q.title}` : q.title, label: progressLabel(q, st), ready: st.s === 'pronta', angle: null, dist: 0 };
   } else {
     const giver = nextGiver(profile);
     if (giver) {
       target = npcPos(giver);
+      if (target) view.questGoal = { x: target.x, z: target.z, ready: false, icon: '!', title: `Parla con ${NPCS[giver].name}` };
       quest = { title: 'Nuova missione', label: `Parla con ${NPCS[giver].name}`, ready: false, angle: null, dist: 0 };
     }
   }

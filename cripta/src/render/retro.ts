@@ -84,10 +84,16 @@ function patch(m: THREE.Material) {
 
 /** Applica l'aspetto anni '90 a ogni materiale nuovo della scena (costa poco: una visita per fotogramma). */
 export function retroizeScene(scene: THREE.Object3D) {
-  scene.traverse((o) => {
+  const visit = (o: THREE.Object3D) => {
+    // i gruppi già sistemati e fermi (il mondo) si saltano: erano migliaia di nodi a fotogramma
+    if (o.userData.retroSkip) return;
     const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-    if (!mat) return;
-    if (Array.isArray(mat)) mat.forEach(patch);
-    else patch(mat);
-  });
+    if (mat) {
+      if (Array.isArray(mat)) mat.forEach(patch);
+      else patch(mat);
+    }
+    const ch = o.children;
+    for (let i = 0; i < ch.length; i++) visit(ch[i]);
+  };
+  visit(scene);
 }

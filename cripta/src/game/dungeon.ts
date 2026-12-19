@@ -131,19 +131,25 @@ function carveCorridor(tiles: Uint8Array, w: number, h: number, a: Room, b: Room
 }
 
 /** Distanze a passi (4 direzioni) da un punto; -1 = irraggiungibile. */
-export function bfs(d: Pick<DungeonData, 'w' | 'h' | 'tiles'>, sx: number, sy: number): Int32Array {
-  const dist = new Int32Array(d.w * d.h).fill(-1);
+/**
+ * Distanze a passi da (sx, sy). `maxD` ferma la ricerca oltre quella distanza (il resto resta -1);
+ * `buf` riusa gli stessi array a ogni chiamata, così non si crea spazzatura per il raccoglitore.
+ */
+export function bfs(d: Pick<DungeonData, 'w' | 'h' | 'tiles'>, sx: number, sy: number, maxD = Infinity, buf?: { dist: Int32Array; q: Int32Array }): Int32Array {
+  const n = d.w * d.h;
+  const dist = buf && buf.dist.length === n ? buf.dist.fill(-1) : new Int32Array(n).fill(-1);
   if (!walkable(d, sx, sy)) return dist;
-  const q = new Int32Array(d.w * d.h);
+  const q = buf && buf.q.length === n ? buf.q : new Int32Array(n);
   let head = 0;
   let tail = 0;
   q[tail++] = sy * d.w + sx;
   dist[sy * d.w + sx] = 0;
   while (head < tail) {
     const i = q[head++];
+    const nd = dist[i] + 1;
+    if (nd > maxD) continue;
     const x = i % d.w;
     const y = (i / d.w) | 0;
-    const nd = dist[i] + 1;
     if (x > 0 && dist[i - 1] < 0 && d.tiles[i - 1] === FLOOR) (dist[i - 1] = nd), (q[tail++] = i - 1);
     if (x < d.w - 1 && dist[i + 1] < 0 && d.tiles[i + 1] === FLOOR) (dist[i + 1] = nd), (q[tail++] = i + 1);
     if (y > 0 && dist[i - d.w] < 0 && d.tiles[i - d.w] === FLOOR) (dist[i - d.w] = nd), (q[tail++] = i - d.w);

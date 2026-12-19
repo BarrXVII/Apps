@@ -197,6 +197,22 @@ export class SkillFx {
     host.scene.add(this.light);
   }
 
+  /**
+   * Un esemplare di ogni tipo di materiale degli effetti: disegnati una volta all'inizio,
+   * la scheda video prepara i loro programmi prima del primo colpo (niente scatti in battaglia).
+   */
+  warmObjects(): THREE.Object3D[] {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const plain = new THREE.Mesh(geo, add('#ffffff', 0.5));
+    const hm = add('#ffffff', 0.5);
+    hm.map = hexTexture();
+    const hex = new THREE.Mesh(geo, hm);
+    const chunk = new THREE.Mesh(this.chunkGeo, this.chunkMats[0]);
+    const anvil = buildAnvil();
+    const basic = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }));
+    return [plain, hex, chunk, anvil, basic];
+  }
+
   // ───────────────────────── carica ─────────────────────────
 
   startCharge(id: number, skill: string, pose: CastPose, color: string, ult: boolean) {
@@ -227,7 +243,7 @@ export class SkillFx {
     const bm = add(color, 0);
     bm.map = hexTexture().clone();
     bm.map.needsUpdate = true;
-    bm.map.repeat.set(3, 2);
+    bm.map.repeat.set(2, 1.5);
     bm.side = THREE.DoubleSide;
     const bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), bm);
     bubble.renderOrder = 3;
@@ -282,8 +298,8 @@ export class SkillFx {
     const breathe = 1 + Math.sin(time * 6) * 0.03;
     c.flashT = Math.max(0, c.flashT - dt);
     const hit = c.flashT / 0.3;
-    c.bubble.position.set(x, 0.75 * s + rig.body.position.y * s, z);
-    c.bubble.scale.set(1.05 * s * grow * breathe * (1 + hit * 0.12), 1.2 * s * grow * breathe * (1 + hit * 0.12), 1.05 * s * grow * breathe * (1 + hit * 0.12));
+    c.bubble.position.set(x, 0.68 * s + rig.body.position.y * s, z);
+    c.bubble.scale.set(0.62 * s * grow * breathe * (1 + hit * 0.12), 0.8 * s * grow * breathe * (1 + hit * 0.12), 0.62 * s * grow * breathe * (1 + hit * 0.12));
     c.bubble.rotation.y = time * 0.8;
     const bm = c.bubble.material as THREE.MeshBasicMaterial;
     bm.opacity = 0.16 + 0.08 * pulse + hit * 0.6;
@@ -296,11 +312,11 @@ export class SkillFx {
     const c = this.charging.get(id);
     if (c) c.flashT = 0.3;
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 36), add(color, 0.9));
-    ring.position.set(x, 0.75, z);
+    ring.position.set(x, 0.68, z);
     ring.rotation.x = -Math.PI / 2;
     this.host.scene.add(ring);
     this.fades.push({ obj: ring, t: 0, max: 0.3, fn: (o, k) => {
-      o.scale.setScalar(0.9 + easeOutCubic(k) * 0.9);
+      o.scale.setScalar(0.55 + easeOutCubic(k) * 0.6);
       setOp(o, 0.9 * (1 - k));
     } });
     this.spray(x, 0.9, z, col('#fff1a8'), 10, 4, 6);

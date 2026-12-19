@@ -1,6 +1,8 @@
 // La vista 3D: dungeon, personaggi, proiettili, zone, raccoglibili ed effetti. Legge lo stato del World e lo disegna.
 import * as THREE from 'three';
 import { animateBeam, buildBeam } from './beams';
+import { retroizeScene } from './retro';
+import { QuestMarker, type QuestGoal } from './questmark';
 import { SHOPS } from '../game/shops';
 import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
@@ -107,6 +109,9 @@ export class GameView {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(48, 1, 0.1, 80);
   private overlay: HTMLElement;
+  /** obiettivo della missione seguita, deciso da main.ts a ogni fotogramma */
+  questGoal: QuestGoal | null = null;
+  private questMark: QuestMarker | null = null;
   private time = 0;
 
   // luci
@@ -737,6 +742,8 @@ export class GameView {
   }
 
   private clearWorld() {
+    this.questMark?.dispose();
+    this.questMark = null;
     for (const n of this.npcs) {
       n.rig.root.removeFromParent();
       n.blob.removeFromParent();
@@ -768,6 +775,15 @@ export class GameView {
     this.owData = d;
     this.ow = buildOverworld(d, (c) => this.flame(c));
     this.level.add(this.ow.group);
+    // il mondo è fermo: le sue matrici si calcolano una volta sola e poi three.js lo salta
+    // (erano migliaia di nodi ricalcolati a ogni fotogramma); le fiamme si aggiornano a mano
+    this.ow.group.matrixWorldAutoUpdate = true;
+    this.ow.group.updateMatrixWorld(true);
+    this.ow.group.matrixWorldAutoUpdate = false;
+    this.ow.group.userData.retroSkip = false;
+    retroizeScene(this.ow.group);
+    this.ow.group.userData.retroSkip = true;
+    this.warmUp(d.start.x + 0.5, d.start.y + 0.5);
     for (const l of this.ow.lamps) this.torches.push({ x: l.x, z: l.z, flame: l.flame, phase: Math.random() * 10 });
     const r = REGIONS[regionOf(d, d.start.x, d.start.y)];
     this.fogColor.set(r.fog).lerp(new THREE.Color('#a8b8c8'), 0.55);
@@ -864,6 +880,9 @@ export class GameView {
     // NPC: respirano, guardano l'eroe quando è vicino, nome sopra la testa
     const W = window.innerWidth;
     const H = window.innerHeight;
+    // segno della missione seguita: fascio, frecce a terra ed etichetta con la distanza
+    this.questMark ??= new QuestMarker(this.scene, this.overlay);
+    this.questMark.update(this.questGoal, hx, hz, this.camera, this.time, W, H);
     // le case davanti all'eroe (tra lui e la camera) diventano trasparenti: non lo nascondono mai
     for (const hs of this.ow.houses) {
       const cover = hx > hs.x0 && hx < hs.x1 && hz < hs.z1 && hz > hs.z0 - 4.5;
@@ -891,8 +910,8 @@ export class GameView {
     }
     for (const n of this.npcs) {
       const near = Math.abs(n.x - hx) < 15 && Math.abs(n.z - hz) < 12;
-      n.rig.root.visible = near;
-      n.blob.visible = near;
+      this.inScene(n.rig.root, near);
+      this.inScene(n.blob, near);
       if (!near) {
         n.label.hidden = true;
         continue;
@@ -911,6 +930,35 @@ export class GameView {
         n.label.classList.toggle('far', dd > 4);
       }
     }
+  }
+
+  private warm: THREE.Group | null = null;
+  private warmFrames = 0;
+
+  /**
+   * Prepara in anticipo i programmi della scheda video: un esemplare minuscolo di ogni mostro,
+   * dei fasci di luce e degli effetti viene disegnato per due fotogrammi e poi tolto.
+   * Così il primo incontro con un mostro nuovo o il primo colpo non fanno scattare il gioco.
+   * I materiali non si distruggono: i loro programmi restano pronti.
+   */
+  private warmUp(x: number, z: number) {
+    if (this.warm) return;
+    const g = new THREE.Group();
+    for (const def of Object.values(ENEMY_BY_ID)) g.add(buildEnemy(def).root);
+    g.add(buildBeam({ color: '#ffd23f', h: 2, r: 0.3, tier: 2 }));
+    for (const o of this.skillFx.warmObjects()) g.add(o);
+    g.children.forEach((c, i) => c.position.set((i % 8) * 0.01, 0, Math.floor(i / 8) * 0.01));
+    g.scale.setScalar(0.002);
+    g.position.set(x, 0.5, z);
+    this.scene.add(g);
+    this.warm = g;
+    this.warmFrames = 2;
+  }
+
+  /** mette o toglie un oggetto dalla scena, senza distruggerlo */
+  private inScene(o: THREE.Object3D, on: boolean, parent: THREE.Object3D = this.scene) {
+    if (on && !o.parent) parent.add(o);
+    else if (!on && o.parent) o.parent.remove(o);
   }
 
   private flame(color: string): THREE.Mesh {
@@ -1290,6 +1338,9 @@ export class GameView {
 
   /** `slow` < 1 durante il fermo-immagine: il mondo quasi si ferma, la camera e i numeri no. */
   frame(dt: number, world: World | null, slow = 1) {
+    if (this.warm && this.warmFrames-- <= 0) {
+      this.warm.removeFromParent();
+    }
     // la tela segue sempre lo schermo: niente bande nere se il browser cambia misura senza avvisare
     const now = performance.now();
     if (now - this.sizeCheck > 500) {
@@ -1429,6 +1480,7 @@ export class GameView {
       const f = 1 + Math.sin(t * 13 + tr.phase) * 0.14 + Math.sin(t * 7.3 + tr.phase) * 0.1;
       const k = tr.s ?? 1;
       tr.flame.scale.set(f * k, f * 1.15 * k, f * k);
+      if (Math.abs(tr.x - this.camTarget.x) < 30 && Math.abs(tr.z - this.camTarget.z) < 26) tr.flame.updateMatrixWorld();
     }
 
     // Scale: cerchio runico, con particelle che salgono quando è aperto
@@ -1695,7 +1747,9 @@ export class GameView {
       const near = Math.abs(p.x - w.hero.x) < 14 && Math.abs(p.z - w.hero.z) < 12;
       // ben oltre il bordo dello schermo si nascondono: la mappa è grande e disegnarli tutti costa
       const far = Math.abs(p.x - this.camTarget.x) > 30 || Math.abs(p.z - this.camTarget.z) > 26;
-      v.root.visible = !far && !(v.broken !== undefined && v.broken > 1.2);
+      v.root.visible = !(v.broken !== undefined && v.broken > 1.2);
+      // lontani escono proprio dalla scena: nascosti costavano lo stesso a ogni fotogramma
+      this.inScene(v.root, !far);
       if (!near) continue;
       animateProp(v, this.time, dt);
       if (v.mist && !v.used && Math.random() < 0.35) {
@@ -2184,6 +2238,10 @@ export class GameView {
         this.picks.set(p.id, o);
         this.scene.add(o);
       }
+      // ben oltre lo schermo escono dalla scena (forzieri e altari hanno decine di pezzi)
+      const far = Math.abs(p.x - this.camTarget.x) > 32 || Math.abs(p.z - this.camTarget.z) > 28;
+      this.inScene(o, !far);
+      if (far) continue;
       if (p.kind === 'forziere') {
         const lid = o.userData.lid as THREE.Object3D;
         lid.rotation.x += ((p.open ? -1.9 : 0) - lid.rotation.x) * 0.2;
