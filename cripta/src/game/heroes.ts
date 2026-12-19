@@ -582,7 +582,8 @@ export function skinOf(hero: HeroDef, skinId: string): Skin {
 
 export const MAX_LEVEL = 10;
 /** carte doppie necessarie per passare dal livello n al n+1 (l'indice è il livello attuale) */
-export const COPIES_FOR_LEVEL = [0, 1, 1, 2, 2, 3, 3, 4, 5, 6];
+// ogni livello chiede più carte del precedente
+export const COPIES_FOR_LEVEL = [0, 1, 2, 3, 4, 5, 7, 9, 11, 14];
 
 /** carte doppie totali per arrivare a un livello partendo dal livello 1 */
 export function copiesToReach(level: number): number {
@@ -605,4 +606,61 @@ export function effectiveStats(hero: HeroDef, level: number): Stats {
   s.crit = Math.min(0.5, s.crit + 0.005 * (level - 1));
   if (hero.passive.id === 'brezza') s.spd *= 1.15;
   return s;
+}
+
+// ───────────────────────── tecniche da sbloccare ─────────────────────────
+
+/** Abilità extra che ogni eroe sblocca salendo di livello e può scegliere al posto della sua. */
+export const TECHNIQUES: Record<string, Ability> = {
+  vortice: { id: 'vortice', name: "Vortice d'acciaio", desc: 'Gira su sé stesso per 1,2 s colpendo tutto attorno.', cost: 7 },
+  balzo: { id: 'balzo', name: 'Balzo devastante', desc: 'Salta sul nemico più vicino e schianta il suolo: danni ad area e stordimento.', cost: 7 },
+  nova: { id: 'nova', name: 'Nova di brina', desc: 'Un anello di gelo congela per 1,4 s i nemici vicini.', cost: 8 },
+  grandine: { id: 'grandine', name: 'Grandine di frecce', desc: 'Per 2,5 s piovono frecce dove mira, rallentando i nemici.', cost: 7 },
+  catena: { id: 'catena', name: 'Catena di fulmini', desc: 'Un fulmine rimbalza fra 5 nemici.', cost: 6 },
+  sanguisuga: { id: 'sanguisuga', name: 'Patto di sangue', desc: 'Per 5 s: furto di vita 35% e velocità d’attacco +35%.', cost: 9 },
+  baluardo: { id: 'baluardo', name: 'Baluardo', desc: 'Scudo pari al 40% della vita e danni subiti −35% per 4 s.', cost: 9 },
+  miasma: { id: 'miasma', name: 'Miasma', desc: 'Una nube velenosa che ferisce e rallenta per 4 s.', cost: 7 },
+  'dardo-spettrale': { id: 'dardo-spettrale', name: 'Dardo spettrale', desc: 'Un enorme dardo che attraversa tutti i nemici in linea.', cost: 6 },
+  grido: { id: 'grido', name: 'Grido di guerra', desc: 'Stordisce i nemici vicini per 1 s e dà +30% di attacco per 6 s.', cost: 9 },
+  meteora: { id: 'meteora', name: 'Meteora', desc: 'Dopo un attimo una meteora colpisce il bersaglio: danni enormi e fuoco.', cost: 8 },
+  'passo-spettrale': { id: 'passo-spettrale', name: 'Passo spettrale', desc: 'Scatta di 4 caselle attraverso i nemici e ottiene +50% di attacco per 3 s.', cost: 5 },
+};
+
+/** Livelli a cui si sbloccano la seconda e la terza tecnica. */
+export const UNLOCK_LEVELS = [3, 6] as const;
+
+const HERO_TECHNIQUES: Record<string, [string, string]> = {
+  bruno: ['balzo', 'grido'],
+  lia: ['grandine', 'dardo-spettrale'],
+  tobia: ['baluardo', 'grido'],
+  nina: ['miasma', 'baluardo'],
+  grigio: ['passo-spettrale', 'vortice'],
+  selene: ['catena', 'meteora'],
+  ferro: ['balzo', 'baluardo'],
+  mira: ['balzo', 'sanguisuga'],
+  pip: ['meteora', 'dardo-spettrale'],
+  ada: ['grido', 'nova'],
+  vesper: ['sanguisuga', 'vortice'],
+  orso: ['nova', 'grandine'],
+  kaito: ['catena', 'passo-spettrale'],
+  fiamma: ['meteora', 'sanguisuga'],
+  corvo: ['miasma', 'dardo-spettrale'],
+  astra: ['dardo-spettrale', 'nova'],
+  ignazio: ['balzo', 'meteora'],
+};
+
+/** Le tre abilità di un eroe con il livello a cui si sbloccano. */
+export function skillOptions(def: HeroDef): { ability: Ability; level: number }[] {
+  const [a, b] = HERO_TECHNIQUES[def.id] ?? ['vortice', 'grido'];
+  return [
+    { ability: def.skill, level: 1 },
+    { ability: TECHNIQUES[a], level: UNLOCK_LEVELS[0] },
+    { ability: TECHNIQUES[b], level: UNLOCK_LEVELS[1] },
+  ];
+}
+
+/** L'abilità equipaggiata, se sbloccata; altrimenti quella di base. */
+export function equippedSkill(def: HeroDef, level: number, id?: string): Ability {
+  const o = skillOptions(def).find((x) => x.ability.id === id && level >= x.level);
+  return o ? o.ability : def.skill;
 }

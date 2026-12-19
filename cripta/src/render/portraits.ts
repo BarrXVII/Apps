@@ -4,6 +4,7 @@ import { heroById, skinOf } from '../game/heroes';
 import { animateRig, buildEnemy, buildHero, type Rig } from './models';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { pixelateSprite } from './pixel';
+import { retroizeScene } from './retro';
 
 let renderer: THREE.WebGLRenderer | null = null;
 const cache = new Map<string, string>();
@@ -77,6 +78,7 @@ function snap(rig: Rig, rimColor: string, fit = false): string {
   const d = 0.75 + h * 2.05;
   cam.position.set(0.12, cy + h * 0.16, d);
   cam.lookAt(0, cy, 0);
+  retroizeScene(scene);
   r.render(scene, cam);
   return pixelateSprite(r.domElement).toDataURL('image/png');
 }

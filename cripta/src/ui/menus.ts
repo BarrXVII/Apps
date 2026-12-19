@@ -1,5 +1,5 @@
 // Schermate fuori dal dungeon: campo base, buste, collezione, scheda eroe e squadra.
-import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, heroById, skinOf, type HeroDef } from '../game/heroes';
+import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedSkill, heroById, skillOptions, skinOf, type HeroDef } from '../game/heroes';
 import { PACKS, rarityOdds, type PackId, PITY_LEGENDARY } from '../game/packs';
 import type { Profile } from '../game/save';
 import { portrait } from '../render/portraits';
@@ -314,7 +314,31 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
       h(
         'div',
         { class: 'abilities' },
-        h('div', { class: 'ability' }, h('span', { class: 'ab-kind skill' }, 'Abilità'), h('b', null, def.skill.name), h('small', null, `ricarica ${def.skill.cost} s`), h('p', null, def.skill.desc)),
+        h('p', { class: 'tech-hint' }, 'Abilità: scegline una. Le altre si sbloccano salendo di livello.'),
+        skillOptions(def).map(({ ability: a, level }) => {
+          const open = o.level >= level;
+          const on = equippedSkill(def, o.level, o.skill).id === a.id;
+          return h(
+            'button',
+            {
+              class: `ability tech${on ? ' on' : ''}${open ? '' : ' locked'}`,
+              type: 'button',
+              'aria-pressed': on ? 'true' : 'false',
+              onclick: () => {
+                if (!open) return app.toast(`Si sblocca al livello ${level}`);
+                play('tap');
+                o.skill = a.id;
+                app.save();
+                box.remove();
+                heroDetail(root, app, def, onClose);
+              },
+            },
+            h('span', { class: 'ab-kind skill' }, on ? 'In uso' : open ? 'Abilità' : `🔒 Liv. ${level}`),
+            h('b', null, a.name),
+            h('small', null, `ricarica ${a.cost} s`),
+            h('p', null, a.desc),
+          );
+        }),
         h('div', { class: 'ability' }, h('span', { class: 'ab-kind ult' }, 'Suprema'), h('b', null, def.ultimate.name), h('small', null, 'si carica combattendo'), h('p', null, def.ultimate.desc)),
         h('div', { class: 'ability' }, h('span', { class: 'ab-kind passive' }, 'Passiva'), h('b', null, def.passive.name), h('p', null, def.passive.desc)),
       ),

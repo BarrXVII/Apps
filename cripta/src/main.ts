@@ -4,7 +4,7 @@ import '@fontsource/pixelify-sans/600.css';
 import '@fontsource/pixelify-sans/700.css';
 import '@fontsource/jacquard-12/400.css';
 import './styles.css';
-import { World, makeSlot, restBetweenFloors, type HeroSlot, type GameEvent } from './game/combat';
+import { World, makeSlot, newRunState, restBetweenFloors, type HeroSlot, type GameEvent, type RunState } from './game/combat';
 import { generateFloor, themeForFloor } from './game/dungeon';
 import { bossForFloor, isBossFloor } from './game/enemies';
 import { HEROES, heroById } from './game/heroes';
@@ -17,13 +17,12 @@ import { Hud } from './ui/hud';
 import { collectionScreen, hubScreen, packsScreen, teamScreen, type MenuApp } from './ui/menus';
 import { openingOverlay } from './ui/opening';
 import { h } from './ui/dom';
-import { play, setSound, unlockAudio } from './audio';
+import { play, playMusic, setSound, suspendAudio, unlockAudio } from './audio';
 
-interface Run {
+interface Run extends RunState {
   team: HeroSlot[];
   floor: number;
   startFloor: number;
-  coins: number;
   kills: number;
   seed: number;
   rewards: PackId[];
@@ -66,6 +65,7 @@ function teamForHub() {
 function show(s: 'hub' | 'buste' | 'collezione' | 'squadra') {
   screen = s;
   menuRoot.hidden = false;
+  playMusic('menu');
   if (s === 'hub') {
     view.showHub(teamForHub());
     hubScreen(menuRoot, app);
@@ -109,10 +109,10 @@ function startRun(fromFloor: number) {
   fixTeam(profile);
   if (!profile.team.length) return;
   run = {
-    team: profile.team.map((id) => makeSlot(id, profile.heroes[id].level, profile.heroes[id].skin)),
+    ...newRunState(),
+    team: profile.team.map((id) => makeSlot(id, profile.heroes[id].level, profile.heroes[id].skin, profile.heroes[id].skill)),
     floor: fromFloor,
     startFloor: fromFloor,
-    coins: 0,
     kills: 0,
     seed: randomSeed(),
     rewards: [],
@@ -127,9 +127,10 @@ function enterFloor() {
   screen = 'gioco';
   menuRoot.hidden = true;
   const d = generateFloor(run.floor, run.seed + run.floor * 7919);
-  world = new World(d, run.team, run.seed ^ run.floor);
+  world = new World(d, run.team, run.seed ^ run.floor, run);
   view.setDungeon(d);
   hud.attach(world);
+  playMusic(isBossFloor(run.floor) ? 'boss' : 'cripta');
   paused = false;
   const theme = themeForFloor(run.floor);
   const title = isBossFloor(run.floor) ? `Piano ${run.floor} · ${bossForFloor(run.floor).name}` : `Piano ${run.floor}`;
@@ -248,7 +249,11 @@ function handleEvents(events: GameEvent[]) {
   if (!world) return;
   view.consume(events);
   for (const e of events) {
-    if (e.k === 'suono') play(e.s);
+    if (e.k === 'suono') {
+      play(e.s);
+      // fermo-immagine di un istante sui colpi pesanti: dà peso all'impatto
+      if (e.s === 'finale' || e.s === 'colpo-critico') hitStop = Math.max(hitStop, e.s === 'finale' ? 0.06 : 0.035);
+    }
     else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
     else if (e.k === 'caduto') hud.flash(`${world.team[e.slot].def.name} è a terra!`, 'bad');
     else if (e.k === 'morte' && e.boss) {
@@ -259,17 +264,65 @@ function handleEvents(events: GameEvent[]) {
   events.length = 0;
 }
 
+// ───────────────────────── passaggio di piano ─────────────────────────
+
+/**
+ * Discesa: l'eroe sale nella colonna di luce, il cerchio di rune accelera,
+ * lo schermo si chiude a iride sull'eroe; nel nuovo piano l'iride si riapre
+ * mentre l'eroe si materializza.
+ */
+let transit: { t: number } | null = null;
+const veil = h('div', { class: 'veil', 'aria-hidden': 'true' });
+veil.hidden = true;
+ui.append(veil);
+
+function iris(from: number, to: number, ms: number) {
+  veil.hidden = false;
+  const a = veil.animate(
+    [
+      { width: `${from}vmax`, height: `${from}vmax` },
+      { width: `${to}vmax`, height: `${to}vmax` },
+    ],
+    { duration: ms, easing: to < from ? 'cubic-bezier(.6,0,.9,.4)' : 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' },
+  );
+  if (to > from) a.onfinish = () => (veil.hidden = true);
+}
+
+function startDescent() {
+  transit = { t: 0 };
+  view.startDescent();
+  hud.setHidden(true);
+  setTimeout(() => iris(180, 0, 520), (GameView.DESCENT - 0.5) * 1000);
+}
+
+function updateTransit(dt: number) {
+  if (!transit) return;
+  transit.t += dt;
+  if (transit.t >= GameView.DESCENT + 0.1) {
+    transit = null;
+    nextFloor();
+    if (!world) return;
+    view.startArrival();
+    hud.setHidden(false);
+    play('arrivo');
+    iris(0, 180, 900);
+  }
+}
+
 // ───────────────────────── ciclo ─────────────────────────
 
 let lastT = performance.now();
 let acc = 0;
+let hitStop = 0;
 const STEP = 1 / 60;
 function loop(now: number) {
   const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000));
   lastT = now;
-  if (world && run && !paused) {
+  if (transit) updateTransit(dt);
+  if (world && run && !paused && !transit) {
     hud.update(dt, world, run.floor, themeForFloor(run.floor).name, run.coins);
-    acc += dt;
+    if (hitStop > 0) hitStop -= dt;
+    else acc += dt;
     let n = 0;
     while (acc >= STEP && n < 6) {
       world.step(STEP);
@@ -278,7 +331,7 @@ function loop(now: number) {
     }
     if (n === 6) acc = 0;
     handleEvents(world.events);
-    if (world.state === 'scale') nextFloor();
+    if (world.state === 'scale' && !transit) startDescent();
     else if (world.state === 'sconfitta') {
       const w = world;
       world.state = 'gioco';
@@ -299,7 +352,8 @@ window.addEventListener('resize', () => view.resize());
 window.addEventListener('pointerdown', unlockAudio, { capture: true });
 window.addEventListener('keydown', unlockAudio, { capture: true });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && world) pauseMenu();
+  if (document.hidden && world && !transit) pauseMenu();
+  suspendAudio(document.hidden);
 });
 
 show('hub');

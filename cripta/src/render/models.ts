@@ -1737,9 +1737,11 @@ function base(o: THREE.Object3D): Base {
  * Aggiorna la posa del modello: respiro, camminata, attacco (diverso per arma o mostro),
  * incantesimo, contraccolpo quando viene colpito, mantelli e code, luci che pulsano.
  */
-export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number, castAnim: number, speed = 1, hit = 0) {
+export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number, castAnim: number, speed = 1, hit = 0, combo = 1) {
+  // il colpo finale della combo dura di più
+  const atkLen = combo === 3 ? 0.42 : 0.32;
   const walk = moving ? Math.sin(t * 11 * speed) : 0;
-  const ap = atkAnim < 0.32 ? atkAnim / 0.32 : 1;
+  const ap = atkAnim < atkLen ? atkAnim / atkLen : 1;
   const atk = ap < 1 ? Math.sin(ap * Math.PI) : 0;
   const cast = castAnim < 0.45 ? Math.sin((castAnim / 0.45) * Math.PI) : 0;
   const breath = Math.sin(t * 2.4);
@@ -1762,19 +1764,37 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   if (ap < 1) {
     switch (style) {
       case 'fendente': {
-        // carica dietro la spalla, poi taglio di traverso
         const wind = ap < 0.3 ? ap / 0.3 : 1 - (ap - 0.3) / 0.7;
-        rx -= ap < 0.3 ? wind * 2.6 : 2.6 * wind - (1 - wind) * 0.4;
-        rz -= atk * 0.5;
-        twist = ap < 0.3 ? -wind * 0.45 : 0.45 * (1 - wind) * Math.sin(wind * Math.PI);
-        lean = atk * 0.16;
+        if (combo === 3) {
+          // colpo finale: giro completo su sé stessi con la lama tesa
+          const e = ap < 0.2 ? 0 : (ap - 0.2) / 0.8;
+          rx -= 1.5 * Math.sin(Math.min(1, ap * 3) * Math.PI * 0.5);
+          rz -= 1.1 * atk;
+          lx -= 0.9 * atk;
+          twist = ap < 0.2 ? -(ap / 0.2) * 0.6 : -0.6 + e * (Math.PI * 2 + 0.6) * (1 - (1 - e) * (1 - e) * 0.3);
+          lean = atk * 0.28;
+          push = atk * 0.1;
+        } else if (combo === 2) {
+          // rovescio: carica sul fianco opposto e taglia all'indietro
+          rx -= ap < 0.3 ? wind * 1.8 : 1.8 * wind;
+          rz += ap < 0.3 ? wind * 0.9 : 0.9 * wind - (1 - wind) * 0.5;
+          twist = ap < 0.3 ? wind * 0.5 : -0.5 * (1 - wind) * Math.sin(wind * Math.PI);
+          lean = atk * 0.14;
+        } else {
+          // carica dietro la spalla, poi taglio di traverso
+          rx -= ap < 0.3 ? wind * 2.6 : 2.6 * wind - (1 - wind) * 0.4;
+          rz -= atk * 0.5;
+          twist = ap < 0.3 ? -wind * 0.45 : 0.45 * (1 - wind) * Math.sin(wind * Math.PI);
+          lean = atk * 0.16;
+        }
         break;
       }
       case 'affondo':
         rx -= 1.5 * atk;
         lx -= 0.6 * atk;
-        lean = atk * 0.3;
-        push = atk * 0.2;
+        lean = atk * (combo === 3 ? 0.45 : 0.3);
+        push = atk * (combo === 3 ? 0.42 : 0.2);
+        twist = combo === 2 ? atk * 0.35 : combo === 3 ? -atk * 0.2 : 0;
         break;
       case 'tiro':
         lx -= 1.55 * Math.min(1, atk * 2);
@@ -1785,8 +1805,11 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
         break;
       case 'incanto':
         rx -= 2.4 * atk;
-        lx -= 0.8 * atk;
-        lean = -atk * 0.1;
+        lx -= (combo === 3 ? 2.4 : 0.8) * atk;
+        lz += combo === 3 ? atk * 0.6 : 0;
+        rz -= combo === 3 ? atk * 0.6 : 0;
+        lean = -atk * (combo === 3 ? 0.22 : 0.1);
+        twist = combo === 2 ? -atk * 0.3 : 0;
         break;
       case 'schianto': {
         // alza le braccia sopra la testa e le abbatte
