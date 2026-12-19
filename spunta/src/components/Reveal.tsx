@@ -6,7 +6,7 @@ import { RARITIES, RARITY_LABEL, SET_BY_ID } from '../lib/catalog';
 import type { Capsule } from '../lib/types';
 import { CollectibleCard, RarityTag } from './Card';
 import { CapsuleBall } from './CapsuleBall';
-import { confetti, play, shake } from '../lib/feel';
+import { confetti, hitStop, play, shake } from '../lib/feel';
 import { getState } from '../lib/store';
 import { bounceDrop, charge as chargeMotion, run, spring, toss, wobble } from '../lib/motion';
 
@@ -98,6 +98,8 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
     const f = 1 + lvl * 0.12;
     run(topHalf.current, toss(-180 * f, -950 * f, -380 - lvl * 60, 1000));
     run(botHalf.current, toss(170 * f, -420 * f, 320 + lvl * 50, 1000));
+    // Fermo immagine allo scoppio: più è rara, più dura (piccolo → grande).
+    requestAnimationFrame(() => hitStop(root.current, lvl <= 1 ? 50 : lvl <= 3 ? 90 : 140));
     const t = setTimeout(() => setStage('card'), 600 + lvl * 90);
     return () => clearTimeout(t);
   }, [stage, lvl, colors]);
@@ -230,6 +232,7 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
             <div className="row" style={{ justifyContent: 'center' }}><RarityTag r={pull.item.rarity} />{pull.shiny && <span className="rar" style={{ background: 'linear-gradient(90deg,#ff6b6b,#ffd43b,#69db7c,#4dabf7,#b197fc)' }}>✨ Brillante</span>}</div>
             <h2 style={{ color: '#fff' }}>{pull.item.name}</h2>
             <p className="small" style={{ opacity: 0.85 }}>Serie {SET_BY_ID.get(pull.item.set)!.name}</p>
+            {pull.duplicate && <span className="num-pop">+{pull.dust} ✨</span>}
             {pull.duplicate ? <p className="small dust-gain">Doppione → +{pull.dust} ✨ polvere di stelle</p> : <p className="small"><b>Nuovo pezzo per la collezione!</b></p>}
             <div className="row" style={{ justifyContent: 'center' }}>
               {left > 0 && <button className="btn primary" onClick={onAgain}>Un’altra ({left})</button>}
