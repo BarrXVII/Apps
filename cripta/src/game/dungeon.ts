@@ -57,7 +57,12 @@ export type PropKind =
   | 'portale'
   | 'calderone'
   | 'braciere'
-  | 'casa';
+  | 'casa'
+  // dentro la casa
+  | 'letto'
+  | 'camino'
+  | 'cucina'
+  | 'uscita';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 

@@ -647,24 +647,91 @@ export const TECHNIQUES: Record<string, Ability> = {
 /** Livelli a cui si sbloccano la seconda e la terza tecnica. */
 export const UNLOCK_LEVELS = [3, 6] as const;
 
+// ───────────────────────── categorie ─────────────────────────
+
+/** Le cinque categorie di eroi: ogni tecnica del Grimorio appartiene a una sola. */
+export type Category = 'assalto' | 'tank' | 'supporto' | 'tiratore' | 'mago';
+
+export const CATEGORIES: { id: Category; name: string; who: string; icon: string; color: string; desc: string }[] = [
+  { id: 'assalto', name: 'Assalto', who: 'gli eroi d’Assalto', icon: '⚔', color: '#ff7a5a', desc: 'In prima linea: tanti danni, colpi veloci e salti nella mischia.' },
+  { id: 'tank', name: 'Tank', who: 'i Tank', icon: '⛨', color: '#7fb2ff', desc: 'Incassano per tutti: scudi, provocazioni e nemici tenuti fermi.' },
+  { id: 'supporto', name: 'Supporto', who: 'gli eroi di Supporto', icon: '✚', color: '#7be08a', desc: 'Curano la squadra, rallentano e indeboliscono i nemici.' },
+  { id: 'tiratore', name: 'Tiratore', who: 'i Tiratori', icon: '➶', color: '#ffd36a', desc: 'Colpiscono da lontano: frecce, pioggia di colpi e precisione.' },
+  { id: 'mago', name: 'Mago', who: 'i Maghi', icon: '✦', color: '#c49bff', desc: 'Magie ad area: fulmini, fuoco e gelo su gruppi di nemici.' },
+];
+export const CATEGORY_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c])) as Record<Category, (typeof CATEGORIES)[number]>;
+
+const HERO_CAT: Record<string, Category> = {
+  bruno: 'assalto',
+  grigio: 'assalto',
+  vesper: 'assalto',
+  kaito: 'assalto',
+  ignazio: 'assalto',
+  tobia: 'tank',
+  ferro: 'tank',
+  nina: 'supporto',
+  ada: 'supporto',
+  fiamma: 'supporto',
+  lia: 'tiratore',
+  pip: 'tiratore',
+  mira: 'tiratore',
+  selene: 'mago',
+  orso: 'mago',
+  corvo: 'mago',
+  astra: 'mago',
+};
+
+export function categoryOf(def: HeroDef): Category {
+  return HERO_CAT[def.id] ?? 'assalto';
+}
+
+/** La categoria di ogni tecnica del Grimorio e dei mercanti. */
+export const TECH_CAT: Record<string, Category> = {
+  vortice: 'assalto',
+  balzo: 'assalto',
+  'passo-spettrale': 'assalto',
+  sanguisuga: 'assalto',
+  'corona-lame': 'assalto',
+  baluardo: 'tank',
+  grido: 'tank',
+  'abbraccio-palude': 'tank',
+  miasma: 'supporto',
+  nova: 'supporto',
+  mietitura: 'supporto',
+  grandine: 'tiratore',
+  'dardo-spettrale': 'tiratore',
+  catena: 'mago',
+  meteora: 'mago',
+  'sentiero-lava': 'mago',
+};
+
+/** Un eroe può usare una tecnica se è della sua categoria (le uniche solo il loro eroe). */
+export function canUseTechnique(def: HeroDef, id: string): boolean {
+  const u = UNIQUE_BY_ID[id];
+  if (u) return u.hero === def.id;
+  const c = TECH_CAT[id];
+  return !c || c === categoryOf(def);
+}
+
+/** Le due tecniche che ogni eroe sblocca salendo di livello: sempre della sua categoria. */
 const HERO_TECHNIQUES: Record<string, [string, string]> = {
-  bruno: ['balzo', 'grido'],
-  lia: ['grandine', 'dardo-spettrale'],
-  tobia: ['baluardo', 'grido'],
-  nina: ['miasma', 'baluardo'],
+  bruno: ['balzo', 'vortice'],
   grigio: ['passo-spettrale', 'vortice'],
-  selene: ['catena', 'meteora'],
-  ferro: ['balzo', 'baluardo'],
-  mira: ['balzo', 'sanguisuga'],
-  pip: ['meteora', 'dardo-spettrale'],
-  ada: ['grido', 'nova'],
   vesper: ['sanguisuga', 'vortice'],
-  orso: ['nova', 'grandine'],
-  kaito: ['catena', 'passo-spettrale'],
-  fiamma: ['meteora', 'sanguisuga'],
-  corvo: ['miasma', 'dardo-spettrale'],
-  astra: ['dardo-spettrale', 'nova'],
-  ignazio: ['balzo', 'meteora'],
+  kaito: ['passo-spettrale', 'sanguisuga'],
+  ignazio: ['balzo', 'sanguisuga'],
+  tobia: ['baluardo', 'grido'],
+  ferro: ['grido', 'baluardo'],
+  nina: ['miasma', 'nova'],
+  ada: ['nova', 'miasma'],
+  fiamma: ['miasma', 'nova'],
+  lia: ['grandine', 'dardo-spettrale'],
+  pip: ['dardo-spettrale', 'grandine'],
+  mira: ['grandine', 'dardo-spettrale'],
+  selene: ['catena', 'meteora'],
+  orso: ['meteora', 'catena'],
+  corvo: ['catena', 'meteora'],
+  astra: ['meteora', 'catena'],
 };
 
 /**
@@ -672,16 +739,15 @@ const HERO_TECHNIQUES: Record<string, [string, string]> = {
  * e quelle imparate dal Grimorio (level 0 = sbloccata dal Grimorio).
  */
 export function skillOptions(def: HeroDef, grimoire: readonly string[] = []): { ability: Ability; level: number; grimoire?: boolean }[] {
-  const [a, b] = HERO_TECHNIQUES[def.id] ?? ['vortice', 'grido'];
+  const [a, b] = HERO_TECHNIQUES[def.id] ?? ['vortice', 'balzo'];
   const out: { ability: Ability; level: number; grimoire?: boolean }[] = [
     { ability: def.skill, level: 1 },
     { ability: TECHNIQUES[a], level: UNLOCK_LEVELS[0] },
     { ability: TECHNIQUES[b], level: UNLOCK_LEVELS[1] },
   ];
   for (const id of grimoire) {
-    // le tecniche uniche le usa solo il loro eroe
-    const u = UNIQUE_BY_ID[id];
-    if (u && u.hero !== def.id) continue;
+    // ogni tecnica la usano solo gli eroi della sua categoria; le uniche solo il loro eroe
+    if (!canUseTechnique(def, id)) continue;
     if (TECHNIQUES[id] && !out.some((o) => o.ability.id === id)) out.push({ ability: TECHNIQUES[id], level: 1, grimoire: true });
   }
   // una tecnica dell'eroe già imparata dal Grimorio si può usare subito

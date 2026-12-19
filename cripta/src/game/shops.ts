@@ -1,6 +1,6 @@
 // Botteghe del villaggio, mercanti erranti e casa del giocatore.
 // Solo dati e regole (niente grafica): cosa si vende, a che prezzo e cosa succede comprando.
-import { HEROES, heroById, TECHNIQUES } from './heroes';
+import { CATEGORY_BY_ID, HEROES, heroById, TECHNIQUES, TECH_CAT } from './heroes';
 import { PACKS } from './packs';
 import type { Profile } from './save';
 import { ARMI, ARMA_BY_ID } from './weapons';
@@ -145,7 +145,8 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
       const m = MERCHANTS.find((x) => x.shop === shop);
       if (m) {
         const t = TECHNIQUES[m.tech];
-        out.push({ id: m.tech, name: t.name, desc: `${t.desc} Tecnica unica: non la insegna nessun altro.`, price: m.price, tag: 'tecnica unica', owned: p.grimoire.includes(m.tech) });
+        const c = CATEGORY_BY_ID[TECH_CAT[m.tech]];
+        out.push({ id: m.tech, name: t.name, desc: `${t.desc} Tecnica unica di ${c.icon} ${c.name}: la possono usare solo ${c.who}.`, price: m.price, tag: `tecnica · ${c.name}`, owned: p.grimoire.includes(m.tech) });
       }
       out.push({ id: 'pozione', name: 'Pozione del viandante', desc: `Più cara che al villaggio, ma sei lontano da casa. Ne hai ${ctx.potions}/${MAX_POTIONS}.`, price: Math.round(POTION_PRICE * 1.6), tag: 'pozione', locked: ctx.potions >= MAX_POTIONS ? 'bisaccia piena' : undefined });
     }

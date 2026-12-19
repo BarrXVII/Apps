@@ -1,5 +1,5 @@
 // Finestre del gioco di ruolo: dialogo con gli NPC, Grimorio delle tecniche e Diario con la mappa.
-import { TECHNIQUES, equippedPair, heroById } from '../game/heroes';
+import { CATEGORIES, CATEGORY_BY_ID, TECHNIQUES, TECH_CAT, canUseTechnique, categoryOf, equippedPair, heroById, type Category } from '../game/heroes';
 import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
 import type { Profile } from '../game/save';
 import { play } from '../audio';
@@ -107,21 +107,43 @@ export interface GrimoireHooks {
   onClose?(): void;
 }
 
-/** Le tecniche si comprano con i punti abilità e da quel momento le può usare ogni eroe. */
+/**
+ * Grimorio diviso per categorie (Assalto, Tank, Supporto, Tiratore, Mago). Una tecnica imparata
+ * la possono usare solo gli eroi della sua categoria; in alto si sceglie l'eroe della squadra
+ * a cui assegnarla, e la scheda si apre sulla sua categoria.
+ */
 export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireHooks) {
   const close = () => {
+    window.removeEventListener('keydown', onKey, true);
     box.remove();
     hooks.onClose?.();
   };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  const team = (p.team.length ? p.team : Object.keys(p.heroes)).filter((id) => p.heroes[id]);
+  let hid = hooks.heroId && p.heroes[hooks.heroId] ? hooks.heroId : team[0];
+  let cat: Category = hid ? categoryOf(heroById(hid)) : 'assalto';
+  const heroes = h('div', { class: 'grim-heroes' });
+  const tabs = h('div', { class: 'grim-tabs', role: 'tablist' });
+  const info = h('p', { class: 'grim-cat' });
   const list = h('div', { class: 'grim-list' });
   const pts = h('b', { class: 'grim-points' });
+
   const equipRow = (id: string) => {
-    const hid = hooks.heroId;
     const o = hid ? p.heroes[hid] : undefined;
     if (!hid || !o) return null;
-    // la tecnica unica di un altro eroe non si assegna a quello in campo
-    if (UNIQUE_BY_ID[id] && UNIQUE_BY_ID[id].hero !== hid) return h('small', { class: 'ab-note' }, `Solo per ${heroById(UNIQUE_BY_ID[id].hero).name}`);
     const def = heroById(hid);
+    if (!canUseTechnique(def, id)) {
+      const u = UNIQUE_BY_ID[id];
+      const c = TECH_CAT[id];
+      return h('small', { class: 'ab-note' }, u ? `Solo per ${heroById(u.hero).name}` : c ? `Solo per ${CATEGORY_BY_ID[c].who}` : '');
+    }
     const [a1, a2] = equippedPair(def, o.level, o.skill, o.skill2, p.grimoire);
     const set = (slot: 1 | 2) => {
       if (slot === 1) {
@@ -144,49 +166,104 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
       h('button', { class: `btn tiny${a2?.id === id ? ' primary' : ''}`, type: 'button', onclick: () => set(2) }, 'Tasto 2'),
     );
   };
+
+  const card = (id: string, cost: number | null) => {
+    const a = TECHNIQUES[id];
+    const known = p.grimoire.includes(id);
+    const can = cost !== null && !known && p.points >= cost;
+    const u = UNIQUE_BY_ID[id];
+    const kind = u ? `Unica di ${heroById(u.hero).name}` : MERCHANT_TECHS.has(id) ? (known ? 'Unica · imparata' : 'Unica · dal mercante') : known ? 'Imparata' : `${cost} punt${cost === 1 ? 'o' : 'i'}`;
+    return h(
+      'div',
+      { class: `ability tech${known ? ' on' : ''}${can || known ? '' : ' locked'}` },
+      h('span', { class: 'ab-kind skill' }, kind),
+      h('b', null, a.name),
+      h('small', null, `ricarica ${a.cost} s`),
+      h('p', null, a.desc),
+      known
+        ? equipRow(id)
+        : cost === null
+          ? h('small', { class: 'ab-note' }, 'Si compra da un mercante errante')
+          : h(
+              'button',
+              {
+                class: `btn tiny${can ? ' primary' : ''}`,
+                type: 'button',
+                disabled: !can,
+                onclick: () => {
+                  if (!learn(p, id)) return;
+                  play('altare');
+                  hooks.save();
+                  hooks.toast(`Hai imparato ${a.name}! Ora la possono usare ${CATEGORY_BY_ID[cat].who}.`);
+                  render();
+                  hooks.onChange?.();
+                },
+              },
+              'Impara',
+            ),
+    );
+  };
+
   const render = () => {
     pts.textContent = `${p.points} punt${p.points === 1 ? 'o' : 'i'} abilità`;
+    // eroi della squadra: toccarne uno apre la sua categoria
+    heroes.replaceChildren(
+      h('small', null, 'Assegna a'),
+      ...team.map((id) => {
+        const d = heroById(id);
+        const c = CATEGORY_BY_ID[categoryOf(d)];
+        return h(
+          'button',
+          {
+            class: `grim-hero${id === hid ? ' on' : ''}`,
+            type: 'button',
+            style: `--cat:${c.color}`,
+            onclick: () => {
+              hid = id;
+              cat = c.id;
+              play('tap');
+              render();
+            },
+          },
+          h('b', null, d.name),
+          h('span', null, c.icon, ' ', c.name),
+        );
+      }),
+    );
+    tabs.replaceChildren(
+      ...CATEGORIES.map((c) => {
+        const mine = team.filter((id) => categoryOf(heroById(id)) === c.id).map((id) => heroById(id).name);
+        return h(
+          'button',
+          {
+            class: `grim-tab${c.id === cat ? ' on' : ''}`,
+            type: 'button',
+            role: 'tab',
+            'aria-selected': c.id === cat ? 'true' : 'false',
+            style: `--cat:${c.color}`,
+            onclick: () => {
+              cat = c.id;
+              play('tap');
+              render();
+            },
+          },
+          h('i', { 'aria-hidden': 'true' }, c.icon),
+          h('b', null, c.name),
+          h('small', null, mine.length ? mine.join(', ') : '—'),
+        );
+      }),
+    );
+    const c = CATEGORY_BY_ID[cat];
+    info.style.setProperty('--cat', c.color);
+    info.textContent = `${c.icon} ${c.name}: ${c.desc}`;
     list.textContent = '';
-    // le tecniche uniche dei mercanti, una volta comprate, si assegnano da qui come le altre
-    const merchant = p.grimoire
-      .filter((id) => MERCHANT_TECHS.has(id) || UNIQUE_BY_ID[id])
-      // prima le uniche dell'eroe in campo
-      .sort((a, b) => Number(UNIQUE_BY_ID[b]?.hero === hooks.heroId) - Number(UNIQUE_BY_ID[a]?.hero === hooks.heroId))
-      .map((id) => [id, 0] as [string, number]);
-    for (const [id, cost] of [...merchant, ...Object.entries(GRIMOIRE_COST)]) {
-      const a = TECHNIQUES[id];
-      if (!a) continue;
-      const known = p.grimoire.includes(id);
-      const can = !known && p.points >= cost;
-      list.append(
-        h(
-          'div',
-          { class: `ability tech${known ? ' on' : ''}${can || known ? '' : ' locked'}` },
-          h('span', { class: 'ab-kind skill' }, UNIQUE_BY_ID[id] ? `Unica di ${heroById(UNIQUE_BY_ID[id].hero).name}` : MERCHANT_TECHS.has(id) ? 'Unica · dal mercante' : known ? 'Imparata' : `${cost} punt${cost === 1 ? 'o' : 'i'}`),
-          h('b', null, a.name),
-          h('small', null, `ricarica ${a.cost} s`),
-          h('p', null, a.desc),
-          known
-            ? equipRow(id)
-            : h(
-                'button',
-                {
-                  class: `btn tiny${can ? ' primary' : ''}`,
-                  type: 'button',
-                  disabled: !can,
-                  onclick: () => {
-                    if (!learn(p, id)) return;
-                    play('altare');
-                    hooks.save();
-                    hooks.toast(hooks.heroId ? `Hai imparato ${a.name}! Assegnala a un tasto qui sotto.` : `Hai imparato ${a.name}! Assegnala a un tasto dalla scheda dell’eroe.`);
-                    render();
-                    hooks.onChange?.();
-                  },
-                },
-                'Impara',
-              ),
-        ),
-      );
+    // prima le tecniche del Grimorio, poi quelle uniche dei mercanti della stessa categoria
+    for (const [id, cost] of Object.entries(GRIMOIRE_COST)) if (TECH_CAT[id] === cat) list.append(card(id, cost));
+    for (const id of MERCHANT_TECHS) if (TECH_CAT[id] === cat) list.append(card(id, null));
+    // le uniche della Scuola d'armi già comprate, degli eroi di questa categoria
+    for (const id of p.grimoire) {
+      const u = UNIQUE_BY_ID[id];
+      if (u && categoryOf(heroById(u.hero)) === cat) list.append(card(id, null));
     }
   };
   const box = h(
@@ -197,8 +274,11 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
       { class: 'modal grimoire', role: 'dialog', 'aria-label': 'Grimorio' },
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
       h('h2', null, 'Grimorio'),
-      h('p', { class: 'grim-sub' }, 'Ogni livello di fama dà un punto abilità, e così alcune missioni. Le tecniche imparate valgono per tutta la squadra.'),
+      h('p', { class: 'grim-sub' }, 'Ogni livello di fama dà un punto abilità, e così alcune missioni. Ogni tecnica la usano solo gli eroi della sua categoria.'),
       pts,
+      heroes,
+      tabs,
+      info,
       list,
     ),
   );
@@ -560,54 +640,5 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
     ),
   );
   render();
-  parent.append(box);
-}
-
-export interface HomeHooks {
-  rest(): void;
-  onClose(): void;
-}
-
-/** La casa del giocatore: per ora ci si riposa; l'arredamento arriverà più avanti. */
-export function homeDialog(parent: HTMLElement, p: Profile, hooks: HomeHooks) {
-  const close = () => {
-    box.remove();
-    window.removeEventListener('keydown', onKey, true);
-    hooks.onClose();
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    }
-  };
-  window.addEventListener('keydown', onKey, true);
-  const visits = p.casa?.visite ?? 0;
-  const box = h(
-    'div',
-    { class: 'modal-back' },
-    h(
-      'div',
-      { class: 'modal casa', role: 'dialog', 'aria-label': 'Casa tua' },
-      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h('h2', null, 'Casa tua'),
-      h('div', { class: 'casa-room', 'aria-hidden': 'true' }),
-      h('p', { class: 'grim-sub' }, visits <= 1 ? 'Il villaggio ti ha dato una casa tutta tua: quattro mura, un camino e un letto che scricchiola. È vuota, ma è tua.' : 'Il camino è acceso e il letto ti aspetta.'),
-      h('p', { class: 'grim-sub' }, 'Presto potrai arredarla e decorarla con quello che trovi nelle tue avventure.'),
-      h(
-        'button',
-        {
-          class: 'btn primary wide',
-          type: 'button',
-          onclick: () => {
-            hooks.rest();
-            close();
-          },
-        },
-        'Riposa (squadra in piena salute, pozioni ricaricate fino a 3)',
-      ),
-    ),
-  );
   parent.append(box);
 }

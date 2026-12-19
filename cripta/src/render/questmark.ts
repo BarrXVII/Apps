@@ -49,7 +49,7 @@ export class QuestMarker {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.85, 32), this.ringMat);
     this.ring.rotation.x = -Math.PI / 2;
     this.root.add(this.gem, this.ring);
-    // frecce a terra: tre chevron che si accendono uno dopo l'altro verso l'obiettivo
+    // frecce a terra: due chevron che si accendono uno dopo l'altro verso l'obiettivo
     const shape = new THREE.Shape();
     shape.moveTo(-0.32, -0.16);
     shape.lineTo(0, 0.16);
@@ -60,7 +60,7 @@ export class QuestMarker {
     shape.closePath();
     const cg = new THREE.ShapeGeometry(shape);
     this.chevMat = steadyMat('#ffd23f', 0.8);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const c = new THREE.Mesh(cg, this.chevMat.clone());
       c.rotation.order = 'YXZ';
       c.renderOrder = 2;
@@ -126,9 +126,10 @@ export class QuestMarker {
       const vis = dist > 4.5;
       c.visible = vis;
       if (!vis) return;
-      const d = 1.3 + i * 0.75;
+      const d = 1.4 + i * 0.8;
       c.position.set(hx + (dx / dist) * d, 0.06, hz + (dz / dist) * d);
-      c.rotation.set(-Math.PI / 2, face, 0);
+      // la punta della freccia (asse +y della forma) va verso l'obiettivo
+      c.rotation.set(-Math.PI / 2, face + Math.PI, 0);
       // si accendono a onda, dalla più vicina alla più lontana
       const wave = (Math.sin(time * 6 - i * 1.3) + 1) / 2;
       const m = c.material as THREE.MeshBasicMaterial;

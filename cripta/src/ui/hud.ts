@@ -1,7 +1,7 @@
 // Interfaccia di gioco: piano, monete, boss, joystick, abilità, suprema e ritratti della squadra.
 import { MAX_POTIONS, PROP_INFO, ULT_MAX, type World } from '../game/combat';
 import { ENEMY_BY_ID } from '../game/enemies';
-import { RARITY_COLOR } from '../game/heroes';
+import { CATEGORY_BY_ID, RARITY_COLOR, categoryOf } from '../game/heroes';
 import { portrait } from '../render/portraits';
 import { coinIcon, fmt, h } from './dom';
 
@@ -401,7 +401,9 @@ export class Hud {
       this.plateKey = pk;
       this.plateImg.src = portrait(slot.def.id, slot.skin);
       this.plateName.textContent = slot.def.name;
-      this.plateTitle.textContent = slot.def.title;
+      const cat = CATEGORY_BY_ID[categoryOf(slot.def)];
+      this.plateTitle.textContent = `${cat.icon} ${cat.name}`;
+      this.plateTitle.style.color = cat.color;
       this.plate.style.setProperty('--rc', RARITY_COLOR[slot.def.rarity]);
       this.hpPct = w.hero.hp / w.hero.maxHp;
       this.hpTrail.style.transition = 'none';

@@ -216,6 +216,10 @@ export type GameEvent =
   | { k: 'forziere'; idx: number; x: number; z: number }
   /** l'eroe entra nella sua casa al villaggio */
   | { k: 'casa' }
+  /** dentro casa: l'eroe esce dalla porta */
+  | { k: 'esci' }
+  /** dentro casa: una dormita nel letto */
+  | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
   | { k: 'arma'; id: string; x: number; z: number };
 
@@ -345,6 +349,10 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   calderone: { name: 'Calderone', action: 'Riempi fiala' },
   braciere: { name: 'Braciere', action: 'Accendi' },
   casa: { name: 'Casa tua', action: 'Entra' },
+  letto: { name: 'Il tuo letto', action: 'Dormi' },
+  camino: { name: 'Camino', action: 'Scaldati' },
+  cucina: { name: 'Cucina', action: 'Cucina una zuppa' },
+  uscita: { name: 'Porta', action: 'Esci' },
 };
 
 export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: string }> = {
@@ -405,7 +413,7 @@ export class World {
   private flowT = 0;
   private aim = { x: 0, z: 1 };
 
-  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[]; chestsLooted?: number[] } = {}) {
+  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[]; chestsLooted?: number[]; active?: number } = {}) {
     this.d = d;
     this.run = run;
     this.floor = d.floor;
@@ -414,7 +422,7 @@ export class World {
     this.open = isOverworld(d);
     this.stairsOpen = !d.boss && !this.open;
     const first = team.findIndex((s) => s.alive);
-    this.active = Math.max(0, first);
+    this.active = opts.active !== undefined && team[opts.active]?.alive ? opts.active : Math.max(0, first);
     this.hero = this.spawnHero(this.active, d.start.x + 0.5, d.start.y + 0.5);
     this.flow = bfs(d, d.start.x, d.start.y);
     const sc = floorScale(d.floor);
@@ -2907,8 +2915,44 @@ export class World {
       case 'vaso':
         break;
       case 'casa':
-        // la casa non si consuma: ogni volta si apre la finestra della casa
+        // la casa non si consuma: ogni volta si entra
         this.events.push({ k: 'casa' });
+        return false;
+      case 'letto': {
+        // una dormita: tutta la squadra in piedi e in piena salute, stati negativi via
+        const fallen = this.team.filter((s) => !s.alive).length;
+        for (const s of this.team) {
+          s.alive = true;
+          s.hp = s.stats.hp;
+          s.faithUsed = false;
+        }
+        h.hp = h.maxHp;
+        h.burn = h.bleed = h.stun = h.freeze = h.slow = 0;
+        this.events.push({ k: 'riposo', x: p.x, z: p.z });
+        say(fallen ? 'Una bella dormita: tutti in piedi e in piena salute' : 'Una bella dormita: la squadra è in piena salute', '#9fe7ff');
+        this.events.push({ k: 'suono', s: 'terme' });
+        return false;
+      }
+      case 'camino':
+        h.buffs = h.buffs.filter((b) => b.id !== 'camino');
+        h.buffs.push({ id: 'camino', t: 120, atk: 0.08, dr: 0.05 });
+        this.events.push({ k: 'boom', x: p.x, z: p.z - 0.6, r: 1.6, color: '#ff9a3d' });
+        say('Ti scaldi al fuoco: attacco +8% e danni subiti −5% per 2 minuti', '#ffb35c');
+        this.events.push({ k: 'suono', s: 'fuoco' });
+        return false;
+      case 'cucina':
+        if (this.run.potions >= MAX_POTIONS) {
+          say('La bisaccia è piena: niente zuppa per ora', '#ff5d73');
+          return false;
+        }
+        this.run.potions += 1;
+        this.events.push({ k: 'boom', x: p.x, z: p.z - 0.6, r: 1.2, color: '#ffe9a8' });
+        say('Zuppa di funghi e radici: +1 pozione', '#ff5d73');
+        this.events.push({ k: 'suono', s: 'pozione' });
+        // una zuppa per visita
+        break;
+      case 'uscita':
+        this.events.push({ k: 'esci' });
         return false;
     }
     p.used = true;
@@ -3100,6 +3144,19 @@ export class World {
   }
 
   /** Riporta la squadra in piedi e in forze (respawn al villaggio, guaritrice). */
+  /** Rientra con l'eroe scelto in un punto (uscendo di casa): vita e stato vengono dalla squadra. */
+  rejoin(active: number, x: number, z: number, face = 0) {
+    const old = this.hero;
+    this.units = this.units.filter((u) => u !== old);
+    const first = this.team.findIndex((s) => s.alive);
+    this.active = this.team[active]?.alive ? active : Math.max(0, first);
+    const u = this.spawnHero(this.active, x, z);
+    u.face = face;
+    this.hero = u;
+    for (const m of this.units) if (m.team === 'mostri' && m.awake && !m.boss) (m.awake = false), (m.returning = 6);
+    this.state = 'gioco';
+  }
+
   restoreTeam(x?: number, z?: number) {
     for (const s of this.team) {
       s.alive = true;

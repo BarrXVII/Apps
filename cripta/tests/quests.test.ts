@@ -139,14 +139,14 @@ describe('Grimorio e abilità', () => {
 
   it('i due tasti abilità sono sempre diversi', () => {
     const def = heroById('bruno');
-    const [a, b] = equippedPair(def, 1, 'incudine', 'incudine', ['meteora']);
+    const [a, b] = equippedPair(def, 1, 'incudine', 'incudine', ['vortice']);
     expect(a.id).toBe('incudine');
-    expect(b?.id).toBe('meteora');
+    expect(b?.id).toBe('vortice');
     // a livello 1 senza Grimorio c'è un solo tasto
     expect(equippedPair(def, 1, undefined, undefined, [])[1]).toBeNull();
-    // una tecnica del Grimorio si equipaggia su qualsiasi eroe
-    const slot = makeSlot('lia', 1, 'base', 'meteora', { skill2: 'raffica', grimoire: ['meteora'] });
-    expect(slot.skill.id).toBe('meteora');
+    // una tecnica del Grimorio si equipaggia sugli eroi della sua categoria
+    const slot = makeSlot('lia', 1, 'base', 'grandine', { skill2: 'raffica', grimoire: ['grandine'] });
+    expect(slot.skill.id).toBe('grandine');
     expect(slot.skill2?.id).toBe('raffica');
   });
 });

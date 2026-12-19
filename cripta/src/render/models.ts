@@ -727,7 +727,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
   const wKind = arma?.look ?? def.weapon;
   const ws: Skin = arma ? { ...s, glow: arma.glow, trim: arma.trim ?? s.trim } : s;
   const w = weapon(k, wKind, ws);
-  at(w, 0, -0.38, 0.05, Math.PI / 2.4, 0, 0);
+  // le armi sono costruite con la lama verso -y: ruotandole di -75° la lama punta in avanti, non dietro la schiena
+  at(w, 0, -0.38, 0.05, -Math.PI / 2.4, 0, 0);
   armR.add(w);
   // il punto dell'arma più lontano dalla spalla: la sua scia disegna il fendente
   const tip = new THREE.Vector3(0, -0.8, 0);
@@ -748,7 +749,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
   }
   const off = offhand(k, wKind, ws);
   if (off) {
-    off.rotation.x = Math.PI / 2.4;
+    // lo scudo resta dritto con la faccia in avanti; pugnale e artigli seguono la mano come l'arma
+    off.rotation.x = wKind === 'spada-scudo' ? 0 : -Math.PI / 2.4;
     off.position.y = -0.38;
     armL.add(off);
   }
@@ -1759,7 +1761,7 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         club.add(at(k.cone(0.03, 0.1, '#8a8a92', METAL, 4), Math.sin(t) * 0.12, -0.55 - (i % 2) * 0.14, Math.cos(t) * 0.12, Math.cos(t) * 1.57, 0, -Math.sin(t) * 1.57));
       }
       club.add(at(k.box(0.27, 0.04, 0.04, '#5a5a60', METAL), 0, -0.45, 0));
-      armR.add(at(club, 0, -0.55, 0.1, Math.PI / 2.4, 0, 0));
+      armR.add(at(club, 0, -0.55, 0.1, -Math.PI / 2.4, 0, 0));
       body.add(armL, armR);
       const head = new THREE.Group();
       head.add(k.sph(0.22, skin, {}, 10));

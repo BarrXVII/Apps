@@ -1,5 +1,5 @@
 // La carta di un eroe: cornice per rarità, ritratto 3D, nome, ruolo e livello.
-import { heroById, skinOf, RARITY_LABEL, MAX_LEVEL, type Rarity } from '../game/heroes';
+import { CATEGORY_BY_ID, categoryOf, heroById, skinOf, RARITY_LABEL, MAX_LEVEL, type Rarity } from '../game/heroes';
 import { portrait } from '../render/portraits';
 import { h, levelTag } from './dom';
 
@@ -21,7 +21,7 @@ export function heroCard(heroId: string, o: { skin?: string; owned?: boolean; le
     h('span', { class: 'card-name' }, owned ? def.name : '???'),
     h('span', { class: 'card-title' }, owned ? def.title : def.role),
     owned && o.level ? levelTag(o.level, o.progress ?? null, MAX_LEVEL) : null,
-    owned ? h('span', { class: 'card-role' }, def.role) : null,
+    owned ? h('span', { class: 'card-role', style: { color: CATEGORY_BY_ID[categoryOf(def)].color } }, `${CATEGORY_BY_ID[categoryOf(def)].icon} ${CATEGORY_BY_ID[categoryOf(def)].name}`) : null,
     o.badge ? h('span', { class: 'card-badge' }, o.badge) : null,
   );
   return card;

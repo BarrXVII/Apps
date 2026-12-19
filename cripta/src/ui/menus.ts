@@ -1,5 +1,5 @@
 // Schermate fuori dal dungeon: campo base, buste, collezione, scheda eroe e squadra.
-import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedPair, skillOptions, skinOf, type HeroDef } from '../game/heroes';
+import { CATEGORY_BY_ID, categoryOf, HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedPair, skillOptions, skinOf, type HeroDef } from '../game/heroes';
 import { grimoireDialog } from './rpg';
 import { armoryDialog } from './armory';
 import { ARMI } from '../game/weapons';
@@ -294,7 +294,7 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
           { class: 'detail-id' },
           h('span', { class: 'rarity-tag', style: { background: RARITY_COLOR[def.rarity] } }, RARITY_LABEL[def.rarity]),
           h('h2', null, def.name, h('small', null, ' ' + def.title)),
-          h('p', { class: 'role' }, def.role, ' · ', def.attack === 'mischia' ? 'corpo a corpo' : 'a distanza', def.area ? ' · colpi ad area' : ''),
+          h('p', { class: 'role' }, h('b', { style: { color: CATEGORY_BY_ID[categoryOf(def)].color } }, `${CATEGORY_BY_ID[categoryOf(def)].icon} ${CATEGORY_BY_ID[categoryOf(def)].name}`), ' · ', def.role, ' · ', def.attack === 'mischia' ? 'corpo a corpo' : 'a distanza', def.area ? ' · colpi ad area' : ''),
           levelTag(o.level, progressOf(o), MAX_LEVEL),
           o.level < MAX_LEVEL
             ? h('p', { class: 'copies' }, `Carte uguali: ${o.copies}/${need} per il livello ${o.level + 1}`)

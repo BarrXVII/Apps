@@ -53,10 +53,10 @@ export const ENEMIES: EnemyDef[] = [
 ];
 
 export const BOSSES: EnemyDef[] = [
-  { id: 'boss-ratto', name: 'Re dei Ratti', ai: 'boss', hp: 2200, atk: 20, def: 14, spd: 3.0, rate: 0.8, range: 1.8, radius: 1.0, coins: 60, from: 5, weight: 1, color: '#6b5b4f', accent: '#ffd166', shape: 'boss-ratto', boss: true },
-  { id: 'boss-cavaliere', name: 'Cavaliere d’Ossa', ai: 'boss', hp: 2600, atk: 24, def: 22, spd: 2.8, rate: 0.7, range: 2.0, radius: 0.95, coins: 80, from: 10, weight: 1, color: '#d8d2c2', accent: '#6a040f', shape: 'boss-cavaliere', boss: true },
-  { id: 'boss-ragno', name: 'Regina delle Volte', ai: 'boss', hp: 2800, atk: 22, def: 16, spd: 3.4, rate: 0.9, range: 1.8, radius: 1.1, coins: 100, from: 15, weight: 1, color: '#2b1d2f', accent: '#ff0054', shape: 'boss-ragno', boss: true },
-  { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 3400, atk: 28, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
+  { id: 'boss-ratto', name: 'Re dei Ratti', ai: 'boss', hp: 2200, atk: 60, def: 14, spd: 3.0, rate: 0.8, range: 1.8, radius: 1.0, coins: 60, from: 5, weight: 1, color: '#6b5b4f', accent: '#ffd166', shape: 'boss-ratto', boss: true },
+  { id: 'boss-cavaliere', name: 'Cavaliere d’Ossa', ai: 'boss', hp: 2600, atk: 64, def: 22, spd: 2.8, rate: 0.7, range: 2.0, radius: 0.95, coins: 80, from: 10, weight: 1, color: '#d8d2c2', accent: '#6a040f', shape: 'boss-cavaliere', boss: true },
+  { id: 'boss-ragno', name: 'Regina delle Volte', ai: 'boss', hp: 2800, atk: 66, def: 16, spd: 3.4, rate: 0.9, range: 1.8, radius: 1.1, coins: 100, from: 15, weight: 1, color: '#2b1d2f', accent: '#ff0054', shape: 'boss-ragno', boss: true },
+  { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 3000, atk: 68, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
 ];
 
 export const ENEMY_BY_ID: Record<string, EnemyDef> = Object.fromEntries([...ENEMIES, ...BOSSES].map((e) => [e.id, e]));

@@ -9,7 +9,7 @@ import { HEROES, heroById } from './game/heroes';
 import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type OverworldData, type RegionId } from './game/overworld';
 import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
 import { minimapImage } from './render/overworld';
-import { dialogueBox, grimoireDialog, homeDialog, journalDialog, mapDialog, shopDialog, type MapMode } from './ui/rpg';
+import { dialogueBox, grimoireDialog, journalDialog, mapDialog, shopDialog, type MapMode } from './ui/rpg';
 import { MERCHANTS, SHOPS, buy, stock, type ShopId } from './game/shops';
 import { armoryDialog, weaponFoundDialog } from './ui/armory';
 import { ARMA_BY_ID, bossWeapon, chestPool, type ArmaDef } from './game/weapons';
@@ -17,6 +17,7 @@ import { enemyPortrait, portrait } from './render/portraits';
 import { openPack, PACKS, type PackId } from './game/packs';
 import { Rng, randomSeed } from './game/rng';
 import { walkable } from './game/dungeon';
+import { generateHouse } from './game/house';
 import { claimDaily, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
@@ -37,6 +38,11 @@ setSound(profile.sound);
 
 const view = new GameView(canvas, fx);
 let world: World | null = null;
+/** il mondo aperto, tenuto da parte mentre si è dentro casa (world è allora l'interno) */
+let outside: World | null = null;
+const HOUSE = generateHouse();
+/** l'eroe nel mondo aperto: dentro casa è quello rimasto davanti alla porta */
+const outHero = () => (outside ?? world)!.hero;
 let run: RunState | null = null;
 let paused = false;
 /** finestra aperta sopra il gioco (dialogo, diario, grimorio): il mondo si ferma */
@@ -143,7 +149,7 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
   const st = profile.quests[q.id];
   if (st.s === 'pronta') return npcPos(q.giver);
   const o = q.objective;
-  const h = world.hero;
+  const h = outHero();
   switch (o.kind) {
     case 'uccidi':
       return nearestCamp(o.enemies, o.region, h.x, h.z);
@@ -251,11 +257,13 @@ function saveWorld() {
   profile.kills += world.kills;
   world.kills = 0;
   profile.potions = run.potions;
-  if (!world.hero.dead) profile.pos = { x: world.hero.x, z: world.hero.z };
+  const oh = outHero();
+  if (!oh.dead) profile.pos = { x: oh.x, z: oh.z };
   saveProfile(profile);
 }
 
 function leaveWorld() {
+  if (outside) exitHouse();
   saveWorld();
   hud.detach();
   world = null;
@@ -406,27 +414,50 @@ function openShop(id: ShopId) {
   });
 }
 
-/** La casa del giocatore al villaggio. */
-function openHome() {
-  if (!world || !run || modal) return;
-  modal = true;
-  freezeInput();
-  hud.hideHint();
+/**
+ * Si entra in casa: il mondo aperto resta da parte (con l'eroe davanti alla porta) e la squadra
+ * passa in una piccola mappa a sé, la casa, dove si gira col personaggio. Si esce dalla porta.
+ */
+function enterHouse() {
+  if (!world || !run || outside || modal) return;
+  saveWorld();
   profile.casa = { visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
-  homeDialog(ui, profile, {
-    rest: () => {
-      if (!world || !run) return;
-      world.restoreTeam();
-      run.potions = Math.max(run.potions, 3);
-      world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2, color: '#9fe7ff' });
-      toast('Una dormita nel tuo letto: la squadra è in piena salute');
-      play('terme');
-    },
-    onClose: () => {
-      modal = false;
-      saveWorld();
-    },
-  });
+  saveProfile(profile);
+  outside = world;
+  const inside = new World(HOUSE, outside.team, randomSeed(), run, { active: outside.active });
+  inside.hero.face = Math.PI;
+  world = inside;
+  nearNpc = null;
+  view.questGoal = null;
+  view.enterHouse(HOUSE);
+  view.snapCamera(HOUSE.start.x + 0.5, HOUSE.start.y + 0.5);
+  hud.attach(inside);
+  // in casa la minimappa del mondo non serve
+  hud.minimap.style.visibility = 'hidden';
+  play('arrivo');
+  regionIntro('Casa tua', 'Letto, camino e cucina');
+  if ((profile.casa?.visite ?? 0) <= 1) hud.showHint('Dormi nel letto per rimettere in sesto la squadra. Il camino ti scalda, in cucina si prepara una zuppa. Esci dalla porta in basso.', 8);
+}
+
+function exitHouse() {
+  if (!outside || !world) return;
+  const inside = world;
+  const keep = inside.hero.buffs.filter((b) => b.id === 'camino');
+  outside.coins += inside.coins;
+  world = outside;
+  outside = null;
+  view.leaveHouse();
+  // fuori, davanti alla porta di casa
+  const door = world.props.find((p) => p.kind === 'casa');
+  const x = door ? door.x + 1 : world.hero.x;
+  const z = door ? door.z + 0.9 : world.hero.z;
+  world.rejoin(inside.active, x, z, 0);
+  world.hero.buffs.push(...keep);
+  view.snapCamera(x, z);
+  hud.attach(world);
+  hud.minimap.style.visibility = '';
+  play('arrivo');
+  saveWorld();
 }
 
 function openGrimoire() {
@@ -540,7 +571,7 @@ function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: num
     dot(target.x, target.z, 3.5, blink ? '#ffd23f' : '#ff9a2a');
   }
   // l'eroe: punto bianco con il muso verso dove guarda
-  const h = world.hero;
+  const h = outHero();
   dot(h.x, h.z, 2.5, '#ffffff');
   dot(h.x + Math.sin(h.face) * (3 / k), h.z + Math.cos(h.face) * (3 / k), 1, '#ffffff');
 }
@@ -553,8 +584,8 @@ function drawMinimap() {
   const k = 3;
   const vw = cv.width / k;
   const vh = cv.height / k;
-  const sx = Math.max(0, Math.min(MAP.w - vw, world.hero.x - vw / 2));
-  const sy = Math.max(0, Math.min(MAP.h - vh, world.hero.z - vh / 2));
+  const sx = Math.max(0, Math.min(MAP.w - vw, outHero().x - vw / 2));
+  const sy = Math.max(0, Math.min(MAP.h - vh, outHero().z - vh / 2));
   g.drawImage(minimapBase, sx, sy, vw, vh, 0, 0, cv.width, cv.height);
   drawMarkers(g, sx, sy, k, false);
 }
@@ -645,7 +676,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode) {
   // prima i segni (che riservano il loro posto), poi le scritte, dalla più importante
   const labels: [string, number, number, number, string, number, boolean?][] = [];
   // eroe: freccia bianca che pulsa, nella direzione in cui guarda
-  const hh = world.hero;
+  const hh = outHero();
   const [hx, hy] = P(hh.x, hh.z);
   const pulse = 1 + Math.sin(t * 5) * 0.15;
   g.beginPath();
@@ -792,6 +823,15 @@ function openJournal() {
 function worldTick(dt: number) {
   if (!world || !run) return;
   const h = world.hero;
+  if (outside) {
+    // dentro casa: niente regioni, NPC o minimappa; si esce anche camminando oltre la porta
+    nearNpc = null;
+    if (h.z > HOUSE.door.y + 0.2) {
+      world.input.mz = 0;
+      exitHouse();
+    }
+    return;
+  }
   // parlare ha la precedenza sull'oggetto vicino
   let best: string | null = null;
   let bd = 2.2;
@@ -859,11 +899,16 @@ function hudInfo() {
     quest.angle = Math.atan2(dx, -dz);
     quest.dist = Math.hypot(dx, dz);
   }
+  if (outside) {
+    // in casa la missione resta scritta, ma niente freccia né segnalino
+    view.questGoal = null;
+    if (quest) quest.angle = null;
+  }
   const r = REGIONS[region ?? 'villaggio'];
   return {
     coins: profile.coins,
-    region: r.name,
-    tier: r.enemies.length ? r.tier : 0,
+    region: outside ? 'Casa tua' : r.name,
+    tier: outside || !r.enemies.length ? 0 : r.tier,
     fame: profile.fame,
     xp: profile.xp,
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
@@ -969,7 +1014,8 @@ function handleEvents(events: GameEvent[]) {
       questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
     } else if (e.k === 'forziere') lootChest(e.idx);
-    else if (e.k === 'casa') setTimeout(openHome, 0);
+    else if (e.k === 'casa') setTimeout(enterHouse, 0);
+    else if (e.k === 'esci') setTimeout(exitHouse, 0);
     else if (e.k === 'arma') grantWeapon(ARMA_BY_ID[e.id]);
     else if (e.k === 'raccolto') {
       questNews(onCollect(profile, e.item));
@@ -1045,4 +1091,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), save: () => saveWorld(), debug } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug } });

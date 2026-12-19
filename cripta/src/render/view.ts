@@ -18,6 +18,8 @@ import { buildOverworld, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
+import { buildHouseView, type HouseView } from './house';
+import type { HouseData } from '../game/house';
 
 interface NpcView {
   id: string;
@@ -112,6 +114,9 @@ export class GameView {
   /** obiettivo della missione seguita, deciso da main.ts a ogni fotogramma */
   questGoal: QuestGoal | null = null;
   private questMark: QuestMarker | null = null;
+  /** dentro casa: l'interno e, da parte, il mondo aperto nascosto (non si ricostruisce all'uscita) */
+  private house: HouseView | null = null;
+  private outside: { ow: OverworldScene; owData: OverworldData; bg: THREE.Scene['background']; fog: THREE.Scene['fog']; far: number } | null = null;
   private time = 0;
 
   // luci
@@ -837,6 +842,107 @@ export class GameView {
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
   }
 
+  /** Entra in casa: il mondo aperto si nasconde (resta pronto per l'uscita) e si accende l'interno. */
+  enterHouse(d: HouseData) {
+    if (!this.ow || !this.owData || this.house) return;
+    this.clearGame();
+    this.questMark?.dispose();
+    this.questMark = null;
+    this.outside = { ow: this.ow, owData: this.owData, bg: this.scene.background, fog: this.scene.fog, far: this.camera.far };
+    this.ow.group.visible = false;
+    for (const n of this.npcs) {
+      n.rig.root.visible = false;
+      n.blob.visible = false;
+      n.label.hidden = true;
+    }
+    for (const sl of this.shopLabels) sl.el.hidden = true;
+    this.ow = null;
+    this.owData = null;
+    this.house = buildHouseView(d, (c) => this.flame(c));
+    this.level.add(this.house.group);
+    for (const f of this.house.flames) this.torches.push({ x: f.x, z: f.z, flame: f.flame, phase: Math.random() * 10, s: f.s });
+    // luce calda e bassa: il fuoco, le lanterne e la luce delle finestre fanno il resto
+    this.scene.background = new THREE.Color('#0a0705');
+    this.scene.fog = new THREE.Fog('#0a0705', 22, 44);
+    this.hemi.color.set('#ffd8b0');
+    this.hemi.groundColor.set('#3a2414');
+    this.hemi.intensity = 0.6;
+    this.sun.color.set('#ffe2b8');
+    this.sun.intensity = 0.45;
+    this.heroLight.color.set('#ffc890');
+    this.heroLight.intensity = 2.2;
+    this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
+  }
+
+  /** Esce di casa: via l'interno, torna il mondo aperto così com'era. */
+  leaveHouse() {
+    if (!this.house || !this.outside) return;
+    this.clearGame();
+    this.house.group.removeFromParent();
+    this.house.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh && !(o as THREE.Points).isPoints) return;
+      m.geometry.dispose();
+      for (const mm of Array.isArray(m.material) ? m.material : [m.material]) {
+        (mm as THREE.MeshStandardMaterial).map?.dispose();
+        mm.dispose();
+      }
+    });
+    this.house = null;
+    const o = this.outside;
+    this.outside = null;
+    this.ow = o.ow;
+    this.owData = o.owData;
+    this.ow.group.visible = true;
+    for (const n of this.npcs) {
+      n.rig.root.visible = true;
+      n.blob.visible = true;
+    }
+    for (const l of this.ow.lamps) this.torches.push({ x: l.x, z: l.z, flame: l.flame, phase: Math.random() * 10 });
+    this.scene.background = o.bg;
+    this.scene.fog = o.fog;
+    this.camera.far = o.far;
+    this.camera.updateProjectionMatrix();
+    this.hemi.color.set('#cfe0ff');
+    this.hemi.groundColor.set('#4a4030');
+    this.hemi.intensity = 0.95;
+    this.sun.color.set('#fff0d0');
+    this.sun.intensity = 1.25;
+    this.heroLight.color.set('#ffd9a0');
+    this.heroLight.intensity = 3;
+  }
+
+  get indoors() {
+    return !!this.house;
+  }
+
+  /** Vita della casa: il fuoco che tremola, braci e vapore che salgono, pulviscolo nella luce. */
+  private frameHouse(dt: number) {
+    const hv = this.house;
+    if (!hv) return;
+    const t = this.time;
+    const flick = 1 + Math.sin(t * 11) * 0.12 + Math.sin(t * 6.3) * 0.1 + Math.sin(t * 23) * 0.05;
+    hv.fire.intensity = 22 * flick;
+    hv.coals.color.setRGB(1, 0.3 + Math.sin(t * 3) * 0.08 + Math.sin(t * 7.1) * 0.05, 0.08);
+    if (Math.random() < dt * 9) {
+      const e = hv.embers;
+      this.particles.push({ x: e.x + (Math.random() - 0.5) * 1.0, y: e.y, z: e.z, vx: (Math.random() - 0.5) * 0.3, vy: 0.9 + Math.random() * 0.8, vz: 0.1 + Math.random() * 0.25, life: 0, max: 0.9 + Math.random() * 0.7, size: 0.035 + Math.random() * 0.03, color: new THREE.Color(Math.random() < 0.6 ? '#ffb03a' : '#ff5a1a'), g: -0.3 });
+    }
+    if (Math.random() < dt * 6) {
+      const s = hv.steam;
+      this.particles.push({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 0.15, vy: 0.5 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.15, life: 0, max: 1.4 + Math.random() * 0.6, size: 0.09 + Math.random() * 0.07, color: new THREE.Color('#f4f0ea'), g: -0.1 });
+    }
+    const p = hv.motes.geometry.attributes.position as THREE.BufferAttribute;
+    for (let j = 0; j < p.count; j++) {
+      let y = p.getY(j) + dt * (0.04 + (j % 5) * 0.015);
+      if (y > 2.8) y = 0.1;
+      p.setY(j, y);
+      p.setX(j, p.getX(j) + Math.sin(t * 0.6 + j) * dt * 0.06);
+    }
+    p.needsUpdate = true;
+    hv.shafts.forEach((m, i) => ((m.material as THREE.MeshBasicMaterial).opacity = 0.11 + Math.sin(t * 0.7 + i) * 0.03));
+  }
+
   /** Segni sopra gli NPC: "!" missione nuova, "?" da consegnare. */
   setNpcMarks(marks: Record<string, string>) {
     for (const n of this.npcs) {
@@ -1102,6 +1208,12 @@ export class GameView {
           if (p) this.smokeCloud(p.x, p.z);
           break;
         }
+        case 'riposo':
+          // una dormita: anelli azzurri, scintille che salgono e le "Z" che volano via dal letto
+          this.ring(e.x - 1, e.z, 2.4, '#9fe7ff');
+          this.burst(e.x - 1, 0.8, e.z, '#bdf2ff', 26, 2.5);
+          for (let i = 0; i < 3; i++) setTimeout(() => this.floatText(e.x - 1 + i * 0.3, 1.4 + i * 0.3, e.z, 'Z', 'heal', '#bdf2ff'), i * 260);
+          break;
         case 'teletrasporto':
           this.ring(e.x, e.z, 1.6, '#7cf7ff');
           this.burst(e.x, 0.8, e.z, '#7cf7ff', 30, 4);
@@ -1601,6 +1713,7 @@ export class GameView {
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
     if (this.ow) this.frameWorld(dt, w);
+    if (this.house) this.frameHouse(dt);
     if (this.descent) this.updateDescent(dt, w);
     if (this.arrival) this.updateArrival(dt, w);
   }
