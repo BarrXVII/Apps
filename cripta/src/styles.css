@@ -2247,8 +2247,8 @@ button.ability.tech {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: min(320px, 40vw);
-  padding: 6px 10px 6px 6px;
+  max-width: min(280px, 30vw);
+  padding: 5px 9px 5px 5px;
   border: 2px solid var(--bronze);
   background: #0a0709d9;
   box-shadow: 0 3px 0 #000a;
@@ -2647,6 +2647,29 @@ button.ability.tech {
   }
   .hud-quest {
     top: calc(84px + var(--sat));
+  }
+  /* sul telefono la missione è una striscia sottile: non copre la visuale */
+  .hud-quest {
+    max-width: min(210px, 26vw);
+    gap: 5px;
+    padding: 3px 7px 3px 3px;
+    border-width: 1px;
+    background: #0a0709b3;
+  }
+  .hud-quest .q-arrow {
+    width: 18px;
+    height: 18px;
+    font-size: 10px;
+  }
+  .hud-quest .q-words b {
+    font-size: 0.66rem;
+  }
+  .hud-quest .q-words span {
+    font-size: 0.6rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .minimap {
     width: 104px;
