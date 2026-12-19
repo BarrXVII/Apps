@@ -1,4 +1,5 @@
 // Gli eroi: statistiche, abilità, passive e skin. Tutti dati: il combattimento li interpreta in combat.ts.
+import { UNIQUES, UNIQUE_BY_ID } from './uniques';
 
 export type Rarity = 'comune' | 'rara' | 'epica' | 'leggendaria';
 export const RARITIES: Rarity[] = ['comune', 'rara', 'epica', 'leggendaria'];
@@ -639,6 +640,8 @@ export const TECHNIQUES: Record<string, Ability> = {
   'abbraccio-palude': { id: 'abbraccio-palude', name: 'Abbraccio della palude', desc: 'Tentacoli di fango trascinano i nemici in un punto, li bloccano 1,2 s e li avvelenano.', cost: 9 },
   mietitura: { id: 'mietitura', name: 'Mietitura d’anime', desc: 'Strappa l’anima ai nemici vicini: danni forti e la squadra si cura per ognuno.', cost: 10 },
   'sentiero-lava': { id: 'sentiero-lava', name: 'Sentiero di lava', desc: 'Il suolo esplode in quattro colonne di fuoco una dopo l’altra, in linea davanti all’eroe.', cost: 9 },
+  // tecniche uniche di ogni eroe (Scuola d'armi)
+  ...Object.fromEntries(UNIQUES.map((u) => [u.id, { id: u.id, name: u.name, desc: u.desc, cost: u.cost }])),
 };
 
 /** Livelli a cui si sbloccano la seconda e la terza tecnica. */
@@ -675,7 +678,12 @@ export function skillOptions(def: HeroDef, grimoire: readonly string[] = []): { 
     { ability: TECHNIQUES[a], level: UNLOCK_LEVELS[0] },
     { ability: TECHNIQUES[b], level: UNLOCK_LEVELS[1] },
   ];
-  for (const id of grimoire) if (TECHNIQUES[id] && !out.some((o) => o.ability.id === id)) out.push({ ability: TECHNIQUES[id], level: 1, grimoire: true });
+  for (const id of grimoire) {
+    // le tecniche uniche le usa solo il loro eroe
+    const u = UNIQUE_BY_ID[id];
+    if (u && u.hero !== def.id) continue;
+    if (TECHNIQUES[id] && !out.some((o) => o.ability.id === id)) out.push({ ability: TECHNIQUES[id], level: 1, grimoire: true });
+  }
   // una tecnica dell'eroe già imparata dal Grimorio si può usare subito
   for (const o of out) if (grimoire.includes(o.ability.id)) o.level = 1;
   return out;

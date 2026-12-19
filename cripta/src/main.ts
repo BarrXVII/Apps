@@ -370,10 +370,10 @@ function openShop(id: ShopId) {
   const bought: string[] = [];
   shopDialog(ui, SHOPS[id], {
     coins: () => profile.coins,
-    offers: () => stock(id, profile, { potions: run!.potions }),
+    offers: () => stock(id, profile, { potions: run!.potions, hero: world?.team[world.active].def.id }),
     buy: (offer) => {
       if (!world || !run) return 'chiuso';
-      const r = buy(id, offer, profile, { potions: run.potions });
+      const r = buy(id, offer, profile, { potions: run.potions, hero: world.team[world.active].def.id });
       if (typeof r === 'string') {
         toast(r);
         return r;
@@ -390,6 +390,12 @@ function openShop(id: ShopId) {
       saveWorld();
       return null;
     },
+    // alla Scuola d'armi si vede (e si cambia) l'eroe in campo: le tecniche sono le sue
+    team:
+      id === 'maestro'
+        ? () => world!.team.map((sl, i) => ({ name: sl.def.name, portrait: portrait(sl.def.id, sl.skin), active: i === world!.active, alive: sl.alive }))
+        : undefined,
+    swap: (i) => !!world && world.doSwap(i, true),
     onClose: () => {
       modal = false;
       refreshMarks();
@@ -759,6 +765,8 @@ function handleEvents(events: GameEvent[]) {
       if (hitStop <= 0) hitStop = e.power === 3 ? 0.09 : e.power === 2 ? 0.065 : 0.045;
     } else if (e.k === 'incudine') hitStop = Math.max(hitStop, 0.13);
     else if (e.k === 'urto' && e.big) hitStop = Math.max(hitStop, 0.06);
+    else if (e.k === 'impatto-scudo') hitStop = Math.max(hitStop, 0.07);
+    else if (e.k === 'unico-colpo') hitStop = Math.max(hitStop, 0.08);
     else if (e.k === 'rilascio' && (e.ult || e.pose === 'schianto' || e.pose === 'ruggito')) hitStop = Math.max(hitStop, e.ult ? 0.1 : 0.07);
     else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
     else if (e.k === 'caduto') hud.flash(`${world.team[e.slot].def.name} è a terra!`, 'bad');

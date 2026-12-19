@@ -7,8 +7,9 @@ import { ARMI, ARMA_BY_ID } from './weapons';
 import { MAX_POTIONS } from './combat';
 import type { RegionId } from './overworld';
 import type { Rarity } from './heroes';
+import { UNIQUE_BY_ID, uniquesOf } from './uniques';
 
-export type ShopId = 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino';
+export type ShopId = 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'maestro' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino';
 
 export interface ShopDef {
   id: ShopId;
@@ -25,6 +26,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
   erboristeria: { id: 'erboristeria', name: 'Erboristeria', keeper: 'mirta', intro: 'Pozioni fresche di giornata. Quella verde non annusarla.', color: '#7dff9a' },
   emporio: { id: 'emporio', name: 'Emporio di Rocco', keeper: 'rocco', intro: 'Di tutto, per tutti, a un prezzo per ognuno.', color: '#ffd166' },
   sarto: { id: 'sarto', name: 'Sartoria Ginevra', keeper: 'ginevra', intro: 'Un eroe si riconosce dal mantello. Il resto è chiacchiera.', color: '#e0779f' },
+  maestro: { id: 'maestro', name: 'Scuola d’armi', keeper: 'corrado', intro: 'Ogni eroe ha un colpo che è solo suo. Fammi vedere chi hai in campo e te lo insegno.', color: '#ff6b6b' },
   taverna: { id: 'taverna', name: 'Taverna del Corvo Zoppo', keeper: 'oste', intro: 'Siediti, mangia qualcosa e ascolta. Qui le notizie arrivano prima dei mostri.', color: '#c9a227' },
   ramingo: { id: 'ramingo', name: 'Carro del Ramingo', keeper: 'ramingo', intro: 'Ho imparato a combattere in dieci regni. Uno di quei trucchi può essere tuo.', color: '#9fffb0' },
   melusina: { id: 'melusina', name: 'Capanna di Melusina', keeper: 'melusina', intro: 'La palude dà e la palude prende. Io prendo solo monete.', color: '#7fd34e' },
@@ -49,6 +51,8 @@ export const MEAL_PRICE = 25;
 /** Stato fuori dal profilo che le botteghe possono cambiare (la partita in corso). */
 export interface ShopCtx {
   potions: number;
+  /** l'eroe in campo: la Scuola d'armi insegna le sue tecniche */
+  hero?: string;
 }
 
 export interface Offer {
@@ -115,6 +119,24 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
       }
       out.sort((a, b) => a.price - b.price);
       break;
+    case 'maestro': {
+      const hid = ctx.hero;
+      if (!hid) break;
+      const name = heroById(hid).name;
+      for (const u of uniquesOf(hid)) {
+        const owned = p.grimoire.includes(u.id);
+        out.push({
+          id: u.id,
+          name: u.name,
+          desc: `${u.desc} Ricarica ${u.cost} s.`,
+          price: u.price,
+          tag: `unica di ${name}`,
+          owned,
+          locked: !owned && p.fame < u.fame ? `serve fama ${u.fame}` : undefined,
+        });
+      }
+      break;
+    }
     case 'taverna':
       out.push({ id: 'pasto', name: 'Pasto caldo', desc: 'Zuppa, pane nero e un boccale: la squadra torna in piena salute.', price: MEAL_PRICE, tag: 'cura' });
       out.push({ id: 'dicerie', name: 'Ascolta le dicerie', desc: 'L’oste sa dove si trovano i mercanti erranti.', price: 0, tag: 'notizie' });
@@ -164,6 +186,17 @@ export function buy(shop: ShopId, id: string, p: Profile, ctx: ShopCtx): Bought 
     const n = p.shop?.dicerie ?? 0;
     p.shop = { pergamene: p.shop?.pergamene ?? 0, dicerie: n + 1 };
     return { msg: RUMORS[n % RUMORS.length] };
+  }
+  const uq = UNIQUE_BY_ID[id];
+  if (uq) {
+    p.grimoire.push(id);
+    // subito sul secondo tasto dell'eroe: si prova appena usciti dalla bottega
+    const o = p.heroes[uq.hero];
+    if (o) {
+      if (o.skill === id) o.skill = undefined;
+      o.skill2 = id;
+    }
+    return { msg: `${heroById(uq.hero).name} ha imparato ${uq.name}! È sul secondo tasto abilità`, tech: id };
   }
   if (MERCHANT_TECHS.has(id)) {
     p.grimoire.push(id);

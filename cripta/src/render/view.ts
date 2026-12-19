@@ -1032,7 +1032,16 @@ export class GameView {
           this.skillFx.anvilImpact(e.x, e.z, e.r);
           break;
         case 'detonazione':
-          this.skillFx.detonate(e.kind, e.x, e.z, e.r, e.color, e.team === 'eroi');
+          this.skillFx.detonate(e.kind, e.x, e.z, e.r, e.color, e.team === 'eroi', e.style);
+          break;
+        case 'impatto-scudo':
+          this.skillFx.shieldImpact(e.x, e.z, e.fx, e.fz, e.color);
+          break;
+        case 'unico':
+          this.skillFx.unique(e);
+          break;
+        case 'unico-colpo':
+          this.skillFx.styleImpact(e.style, e.color, e.x, e.z, e.r);
           break;
         case 'scambio': {
           this.swapT = 0.25;
@@ -1803,7 +1812,7 @@ export class GameView {
         v.trail = (v.trail ?? 0) + dt;
         if (v.trail > 0.025) {
           v.trail = 0;
-          const col = u.leap ? '#ffd8a0' : w.dartColor(w.team[u.slot]?.def.id ?? '');
+          const col = u.leap ? '#ffd8a0' : u.dash?.color ?? w.dartColor(w.team[u.slot]?.def.id ?? '');
           this.particles.push({ x: u.x + (Math.random() - 0.5) * 0.3, y: u.leap ? 0.2 + rig.root.position.y : 0.5 + Math.random() * 0.6, z: u.z + (Math.random() - 0.5) * 0.3, vx: 0, vy: 0.3, vz: 0, life: 0, max: 0.3, size: 0.09, color: new THREE.Color(col), g: 0 });
         }
       }
@@ -1834,6 +1843,12 @@ export class GameView {
       if (rig.armR) rig.armR.rotation.x = 0.9;
       if (rig.armL) rig.armL.rotation.x = 0.7;
     }
+    // carica con lo scudo: braccio dello scudo puntato avanti, cupola di energia che lo segue
+    if (u.dash?.kind === 'scudo') {
+      if (rig.armL) rig.armL.rotation.x = -1.5;
+      rig.body.rotation.x += 0.15;
+      this.skillFx.shieldRush(u.id, u.x, u.z, Math.atan2(u.dash.vx, u.dash.vz), dt);
+    } else if (this.skillFx.hasRush(u.id)) this.skillFx.endRush(u.id);
     // appena emerso si schiaccia un attimo, come chi atterra (volume conservato)
     if (v.born > 0.3 && v.born < 0.6) {
       const sq = 1 - Math.sin(((v.born - 0.3) / 0.3) * Math.PI) * 0.12;

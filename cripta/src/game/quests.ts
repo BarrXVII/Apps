@@ -59,6 +59,14 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['L’incudine là fuori affila qualsiasi lama. A pagamento, si capisce.', 'Il ferro dei Picchi di Cenere è il migliore. Peccato per gli orchi.'],
     shop: 'fabbro',
   },
+  corrado: {
+    id: 'corrado',
+    name: 'Corrado',
+    title: 'Maestro d’armi',
+    look: { base: 'kaito', hat: 'elmo', weapon: 'katana', main: '#5a1a1a', second: '#1a1414', trim: '#ff6b6b', skin: '#c09070', face: ['cicatrice'], extras: ['mantello'] },
+    lines: ['Ogni eroe ha un colpo che è solo suo. Mettimi davanti chi vuoi imparare e cominciamo.', 'Cambia eroe e ti mostro altre tecniche: ognuno ha le sue.'],
+    shop: 'maestro',
+  },
   capitano: {
     id: 'capitano',
     name: 'Capitana Ilde',

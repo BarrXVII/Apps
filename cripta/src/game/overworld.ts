@@ -303,7 +303,7 @@ export function generateOverworld(): OverworldData {
     [3, -17, 8, 4, 0, 'taverna'],
     [-11, -17, 6, 4, 0, 'casa'],
     // case degli abitanti
-    [14, -13, 4, 3, 3],
+    [14, -13, 4, 3, 0, 'maestro'],
     [-19, -7, 4, 3, 1],
     [14, 10, 4, 3, 3],
     [-17, 10, 4, 3, 1],
@@ -474,6 +474,7 @@ export function generateOverworld(): OverworldData {
     keeper('rocco', 'emporio', 3.1),
     keeper('ginevra', 'sarto', 3.1),
     keeper('oste', 'taverna'),
+    keeper('corrado', 'maestro'),
     { id: 'berta', x: cx - 3, y: cy + 3, face: 0.6 },
     { id: 'maestra', x: cx + 4, y: cy - 4, face: -0.8 },
     { id: 'capitano', x: cx + 2, y: cy - 11, face: 0 },

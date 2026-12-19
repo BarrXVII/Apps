@@ -1,4 +1,5 @@
 // Il motore del combattimento in tempo reale. Stato puro: nessuna grafica, si può testare senza browser.
+import { UNIQUE_BY_ID, type UniqueDef, type UniqueHit, type UniqueShape, type UniqueStyle } from './uniques';
 import { castOf, type CastPose } from './castfx';
 import { Rng } from './rng';
 import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } from './dungeon';
@@ -78,9 +79,9 @@ export interface Unit {
   slot: number;
   hitCount: number;
   blockT: number;
-  dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number> };
+  dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number>; kind?: 'scudo' | 'squarcio' | 'spettro' | 'unico'; color?: string; mods?: UniqueHit };
   /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
-  leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number };
+  leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number; u?: UniqueDef };
   /** abilità in preparazione: l'eroe si carica e l'effetto parte quando t arriva a max (which 2 = suprema) */
   cast: null | { id: string; which: 0 | 1 | 2; t: number; max: number; pose: CastPose; color: string };
   /** posa dell'ultima abilità scatenata: guida il movimento che segue (castAnim) */
@@ -145,6 +146,10 @@ export interface Zone {
   done: boolean;
   src: number;
   color: string;
+  /** tecniche uniche: effetti sui colpiti, risucchio verso il centro, elemento dell'esplosione */
+  mods?: UniqueHit;
+  pull?: number;
+  style?: UniqueStyle;
 }
 
 export interface Pickup {
@@ -190,7 +195,10 @@ export type GameEvent =
   /** l'eroe atterra da un salto: crepe e polvere */
   | { k: 'atterraggio'; x: number; z: number; r: number }
   /** una zona ad effetto ritardato esplode adesso (stella, meteora, bomba, onda, supernova) */
-  | { k: 'detonazione'; kind: Zone['kind'] | 'lame' | 'palude' | 'anime'; x: number; z: number; r: number; color: string; team: Team }
+  | { k: 'detonazione'; kind: Zone['kind'] | 'lame' | 'palude' | 'anime'; x: number; z: number; r: number; color: string; team: Team; style?: UniqueStyle }
+  | { k: 'impatto-scudo'; x: number; z: number; fx: number; fz: number; color: string }
+  | { k: 'unico'; id: string; shape: UniqueShape; style: UniqueStyle; color: string; x: number; z: number; tx: number; tz: number; fx: number; fz: number; r: number; n: number; t: number }
+  | { k: 'unico-colpo'; style: UniqueStyle; color: string; x: number; z: number; r: number }
   /** il Colpo d'incudine si schianta a terra: esplosione, crepe e schegge */
   | { k: 'incudine'; x: number; z: number; r: number }
   /** l'eroe comincia a caricare un'abilità */
@@ -1128,7 +1136,7 @@ export class World {
         break;
       }
       case 'carica':
-        h.dash = { vx: aim.x * 13, vz: aim.z * 13, t: 0.32, dmg: atk * 1.3, push: 2.4, bleed: false, hit: new Set() };
+        h.dash = { vx: aim.x * 13, vz: aim.z * 13, t: 0.36, dmg: atk * 1.3, push: 2.4, bleed: false, hit: new Set(), kind: 'scudo' };
         break;
       case 'pozione':
         this.healTeam(0.22);
@@ -1229,6 +1237,8 @@ export class World {
   private useTechnique(id: string, h: Unit, aim: { x: number; z: number; target: Unit | null }, atk: number): boolean {
     const tx = aim.target ? aim.target.x : h.x + aim.x * 4;
     const tz = aim.target ? aim.target.z : h.z + aim.z * 4;
+    const uq = UNIQUE_BY_ID[id];
+    if (uq) return this.useUnique(uq, h, aim, atk, tx, tz);
     switch (id) {
       case 'vortice':
         h.channel = { kind: 'lame', t: 1.2, tick: 0 };
@@ -1357,6 +1367,185 @@ export class World {
       }
     }
     return false;
+  }
+
+  /** Effetti di una tecnica unica su un nemico colpito. */
+  private uniqueHit(h: Unit, f: Unit, m: UniqueHit, dealt = 0) {
+    if (m.stun) this.stun(f, m.stun);
+    if (m.freeze) this.freezeU(f, m.freeze);
+    if (m.burn) this.burnU(f, m.burn, this.atkOf(h) * 0.35);
+    if (m.bleed) {
+      f.bleed = Math.max(f.bleed, m.bleed);
+      f.bleedDps = Math.max(f.bleedDps, this.atkOf(h) * 0.3);
+    }
+    if (m.slow) this.slowU(f, m.slow, 0.45);
+    if (m.push) this.push(h, f, m.push);
+    if (m.drain && dealt > 0 && !h.dead) this.heal(h, dealt * m.drain, true);
+  }
+
+  /**
+   * Le tecniche uniche degli eroi: la forma decide chi viene colpito e come,
+   * l'elemento decide gli effetti visivi (evento 'unico').
+   */
+  private useUnique(u: UniqueDef, h: Unit, aim: { x: number; z: number; target: Unit | null }, atk: number, tx: number, tz: number): boolean {
+    const dmg = atk * u.mul;
+    const fx = aim.x;
+    const fz = aim.z;
+    const hitMany = (foes: Unit[]) => {
+      for (const f of foes) {
+        this.wake(f);
+        const got = this.damage(h, f, dmg, { fromHit: true });
+        this.uniqueHit(h, f, u, typeof got === 'number' ? got : dmg);
+      }
+    };
+    const ev = (x: number, z: number, extra: Partial<{ tx: number; tz: number; r: number; n: number; t: number }> = {}) =>
+      this.events.push({ k: 'unico', id: u.id, shape: u.shape, style: u.style, color: u.color, x, z, tx: extra.tx ?? tx, tz: extra.tz ?? tz, fx, fz, r: extra.r ?? u.r, n: extra.n ?? u.n ?? 0, t: extra.t ?? u.t ?? 0 });
+    switch (u.shape) {
+      case 'cono': {
+        const foes = this.foesInRadius(h.x, h.z, u.r, 'eroi').filter((f) => {
+          const dx = f.x - h.x;
+          const dz = f.z - h.z;
+          const l = Math.hypot(dx, dz) || 1;
+          return (dx * fx + dz * fz) / l > 0.5 || l < f.r + h.r + 0.3;
+        });
+        hitMany(foes);
+        ev(h.x, h.z);
+        break;
+      }
+      case 'anello':
+        hitMany(this.foesInRadius(h.x, h.z, u.r, 'eroi'));
+        ev(h.x, h.z);
+        break;
+      case 'linea': {
+        // la linea si ferma contro i muri
+        let len = u.r;
+        for (let d = 0.5; d <= u.r; d += 0.25)
+          if (this.solidAt(h.x + fx * d, h.z + fz * d)) {
+            len = d;
+            break;
+          }
+        const foes = this.units.filter((f) => {
+          if (f.dead || f.team === 'eroi') return false;
+          const dx = f.x - h.x;
+          const dz = f.z - h.z;
+          const along = dx * fx + dz * fz;
+          const side = Math.abs(dx * fz - dz * fx);
+          return along > -0.3 && along < len + f.r && side < 0.75 + f.r;
+        });
+        hitMany(foes);
+        ev(h.x, h.z, { tx: h.x + fx * len, tz: h.z + fz * len, r: len });
+        break;
+      }
+      case 'meteora':
+        this.addZone({ kind: 'esplosione', x: tx, z: tz, r: u.r, delay: 0.5, t: 0.05, dmg, once: true, color: u.color, mods: u, style: u.style });
+        ev(h.x, h.z);
+        break;
+      case 'grappolo': {
+        const n = u.n ?? 4;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
+          const d = i === 0 ? 0 : 1.3 + Math.random() * 1.2;
+          let x = tx + Math.cos(a) * d;
+          let z = tz + Math.sin(a) * d;
+          if (this.solidAt(x, z)) {
+            x = tx;
+            z = tz;
+          }
+          this.addZone({ kind: 'esplosione', x, z, r: u.r, delay: 0.45 + i * 0.18, t: 0.05, dmg, once: true, color: u.color, mods: u, style: u.style });
+        }
+        ev(h.x, h.z);
+        break;
+      }
+      case 'pioggia':
+        this.addZone({ kind: 'pioggia', x: tx, z: tz, r: u.r, delay: 0.15, t: u.t ?? 3, tick: 0.35, dmg, slow: u.slow ? 0.4 : 0, color: u.color, mods: { drain: u.drain, burn: u.burn, bleed: u.bleed }, pull: u.pull, style: u.style });
+        ev(h.x, h.z);
+        break;
+      case 'raffica': {
+        const n = u.n ?? 5;
+        const spread = n > 6 ? 0.14 : 0.2;
+        for (let i = 0; i < n; i++) {
+          const a = Math.atan2(fx, fz) + (i - (n - 1) / 2) * spread;
+          this.shoot(h, u.proj ?? 'magia', Math.sin(a), Math.cos(a), 13, dmg, { r: 0.28, life: u.r / 13, pierce: u.pierce, push: u.push ?? 0, color: u.color, stun: u.stun, freeze: u.freeze, slow: u.slow ? 0.45 : 0 });
+        }
+        // il veleno e il sangue dei proiettili passano dagli effetti a terra
+        if (u.burn || u.bleed)
+          for (const f of this.units.filter((f) => !f.dead && f.team !== 'eroi' && dist(h.x, h.z, f.x, f.z) < u.r)) {
+            const dx = f.x - h.x;
+            const dz = f.z - h.z;
+            const l = Math.hypot(dx, dz) || 1;
+            if ((dx * fx + dz * fz) / l > 0.75) this.uniqueHit(h, f, { burn: u.burn, bleed: u.bleed });
+          }
+        ev(h.x, h.z);
+        break;
+      }
+      case 'catena': {
+        const hit = new Set<number>();
+        let from: { x: number; z: number } = h;
+        const pts: [number, number][] = [[h.x, h.z]];
+        for (let i = 0; i < (u.n ?? 4); i++) {
+          let best: Unit | null = null;
+          let bd = u.r;
+          for (const f of this.units) {
+            if (f.dead || f.team === 'eroi' || hit.has(f.id)) continue;
+            const d = dist(from.x, from.z, f.x, f.z);
+            if (d < bd && this.los(from.x, from.z, f.x, f.z)) {
+              bd = d;
+              best = f;
+            }
+          }
+          if (!best) break;
+          hit.add(best.id);
+          hitMany([best]);
+          pts.push([best.x, best.z]);
+          from = best;
+        }
+        if (pts.length < 2) return false;
+        this.events.push({ k: 'fulmine', pts, color: u.color });
+        ev(h.x, h.z, { tx: pts[pts.length - 1][0], tz: pts[pts.length - 1][1], n: pts.length - 1 });
+        break;
+      }
+      case 'aura': {
+        const foes = this.foesInRadius(h.x, h.z, u.r, 'eroi');
+        if (u.pull)
+          for (const f of foes) {
+            if (f.boss) continue;
+            const d = dist(h.x, h.z, f.x, f.z) || 1;
+            const k = Math.max(0, d - h.r - f.r - 0.2);
+            for (let i = 0; i < 8; i++) this.move(f, ((h.x - f.x) / d) * k * 0.12, ((h.z - f.z) / d) * k * 0.12);
+          }
+        if (u.mul > 0) hitMany(foes);
+        else for (const f of foes) this.uniqueHit(h, f, u);
+        if (u.heal) this.healTeam(u.heal);
+        if (u.shield) h.shield = Math.max(h.shield, h.maxHp * u.shield);
+        if (u.buff) h.buffs.push({ id: u.id, t: u.t ?? 5, atk: u.buff.atk, spd: u.buff.spd, def: u.buff.def, lifesteal: u.buff.drain } as Buff);
+        ev(h.x, h.z);
+        break;
+      }
+      case 'evoca': {
+        const n = u.n ?? 1;
+        for (let i = 0; i < n; i++) {
+          const a = Math.atan2(fz, fx) + (i - (n - 1) / 2) * 1.1;
+          this.summon(u.summon ?? 'lupo', h.x + Math.cos(a) * 1.2, h.z + Math.sin(a) * 1.2, 14);
+        }
+        if (u.shield) h.shield = Math.max(h.shield, h.maxHp * u.shield);
+        if (u.buff) h.buffs.push({ id: u.id, t: u.t ?? 6, atk: u.buff.atk, spd: u.buff.spd, def: u.buff.def } as Buff);
+        ev(h.x, h.z);
+        break;
+      }
+      case 'scatto':
+        h.dash = { vx: fx * 16, vz: fz * 16, t: u.r / 16, dmg, push: u.push ?? 0.6, bleed: false, hit: new Set(), kind: 'unico', color: u.color, mods: u };
+        ev(h.x, h.z);
+        break;
+      case 'balzo': {
+        const t = aim.target && dist(h.x, h.z, aim.target.x, aim.target.z) < 8 ? aim.target : null;
+        const spot = t ? this.freeSpot(t.x - fx * (t.r + h.r), t.z - fz * (t.r + h.r), h.r) : this.freeSpot(h.x + fx * 3, h.z + fz * 3, h.r);
+        h.leap = { fx: h.x, fz: h.z, tx: spot.x, tz: spot.z, t: 0, max: 0.42, dmg, u };
+        ev(h.x, h.z, { tx: spot.x, tz: spot.z });
+        break;
+      }
+    }
+    this.events.push({ k: 'scuoti', amount: u.shape === 'aura' || u.shape === 'evoca' ? 0.25 : 0.4 });
+    return true;
   }
 
   useUlt(): boolean {
@@ -1835,11 +2024,13 @@ export class World {
         h.x = lp.tx;
         h.z = lp.tz;
         h.leap = null;
-        for (const f of this.foesInRadius(h.x, h.z, 2.2, 'eroi')) {
+        for (const f of this.foesInRadius(h.x, h.z, lp.u ? lp.u.r : 2.2, 'eroi')) {
           this.damage(h, f, lp.dmg, { fromHit: true });
-          this.stun(f, 0.8);
+          if (lp.u) this.uniqueHit(h, f, lp.u, lp.dmg);
+          else this.stun(f, 0.8);
           this.push(h, f, 0.6);
         }
+        if (lp.u) this.events.push({ k: 'unico-colpo', style: lp.u.style, color: lp.u.color, x: h.x, z: h.z, r: lp.u.r });
         this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2.2, color: '#ffb35c' });
         this.events.push({ k: 'atterraggio', x: h.x, z: h.z, r: 2.2 });
         this.events.push({ k: 'suono', s: 'tonfo' });
@@ -1875,6 +2066,11 @@ export class World {
           ds.hit.add(f.id);
           this.damage(h, f, ds.dmg);
           if (ds.push) this.push(h, f, ds.push);
+          if (ds.kind === 'scudo' || ds.kind === 'unico') {
+            const l = Math.hypot(ds.vx, ds.vz) || 1;
+            this.events.push({ k: 'impatto-scudo', x: f.x, z: f.z, fx: ds.vx / l, fz: ds.vz / l, color: ds.color ?? '#9fc7ff' });
+          }
+          if (ds.mods) this.uniqueHit(h, f, ds.mods);
           if (ds.bleed) {
             f.bleed = 3;
             f.bleedDps = this.atkOf(h) * 0.35;
@@ -2444,7 +2640,7 @@ export class World {
         if (z.delay > 0) continue;
         if (z.kind === 'supernova' || z.kind === 'esplosione' || z.kind === 'stella' || z.kind === 'salto' || z.kind === 'onda') {
           this.events.push({ k: 'boom', x: z.x, z: z.z, r: z.r, color: z.color });
-          this.events.push({ k: 'detonazione', kind: z.kind, x: z.x, z: z.z, r: z.r, color: z.color, team: z.team });
+          this.events.push({ k: 'detonazione', kind: z.kind, x: z.x, z: z.z, r: z.r, color: z.color, team: z.team, style: z.style });
           this.events.push({ k: 'suono', s: 'esplosione' });
           this.events.push({ k: 'scuoti', amount: z.kind === 'supernova' ? 0.7 : z.kind === 'onda' ? 0.3 : 0.45 });
         }
@@ -2458,12 +2654,23 @@ export class World {
             for (const u of this.units) {
               if (u.dead || u.team === z.team) continue;
               if (dist(z.x, z.z, u.x, u.z) > z.r + u.r) continue;
-              this.damage(src, u, z.dmg, { canCrit: z.team === 'eroi' });
+              const got = this.damage(src, u, z.dmg, { canCrit: z.team === 'eroi' });
               if (z.stun) this.stun(u, z.stun);
+              if (z.mods && src) this.uniqueHit(src, u, z.mods, typeof got === 'number' ? got : z.dmg);
             }
           }
         }
         continue;
+      }
+      // vortici e buchi neri: i nemici scivolano verso il centro
+      if (z.pull && z.delay <= 0) {
+        for (const u of this.units) {
+          if (u.dead || u.team === z.team || u.boss) continue;
+          const d = dist(z.x, z.z, u.x, u.z);
+          if (d > z.r * 1.7 || d < 0.35) continue;
+          const k = Math.min(d - 0.3, z.pull * dt);
+          this.move(u, ((z.x - u.x) / d) * k, ((z.z - u.z) / d) * k);
+        }
       }
       z.tickT -= dt;
       if (z.tickT > 0) continue;
@@ -2477,6 +2684,7 @@ export class World {
         } else {
           if (z.dmg > 0) this.damage(z.team === 'eroi' ? this.hero : null, u, z.dmg, { canCrit: false });
           if (z.slow > 0) this.slowU(u, z.tick + 0.3, z.slow);
+          if (z.mods && z.team === 'eroi') this.uniqueHit(this.hero, u, z.mods, z.dmg);
         }
       }
     }

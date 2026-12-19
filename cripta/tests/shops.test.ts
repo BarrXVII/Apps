@@ -14,7 +14,7 @@ describe('negozi e mercanti', () => {
       expect(d.npcs.some((n) => n.id === SHOPS[id].keeper) || MERCHANTS.some((m) => m.shop === id), id).toBe(true);
       const p = newProfile();
       p.heroes.bruno = { level: 1, copies: 0, skins: ['base'], skin: 'base' } as never;
-      expect(stock(id, p, { potions: 0 }).length, id).toBeGreaterThan(0);
+      expect(stock(id, p, { potions: 0, hero: 'bruno' }).length, id).toBeGreaterThan(0);
     }
     for (const m of MERCHANTS) {
       expect(TECHNIQUES[m.tech], m.tech).toBeTruthy();
@@ -77,5 +77,69 @@ describe('attacco base ad area', () => {
     for (const f of foes) expect(f.hp).toBeLessThan(99999);
     expect(far.hp).toBe(99999);
     expect(evs).toContain('urto');
+  });
+});
+
+import { UNIQUES, uniquesOf } from '../src/game/uniques';
+import { HEROES, skillOptions, heroById } from '../src/game/heroes';
+
+describe('tecniche uniche', () => {
+  it('ogni eroe ne ha due, e le usa solo lui', () => {
+    for (const hd of HEROES) expect(uniquesOf(hd.id).length, hd.id).toBe(2);
+    const all = UNIQUES.map((u) => u.id);
+    for (const hd of HEROES) {
+      const ids = skillOptions(hd, all).map((o) => o.ability.id);
+      for (const u of UNIQUES) expect(ids.includes(u.id), `${hd.id} ${u.id}`).toBe(u.hero === hd.id);
+    }
+  });
+
+  it('ognuna si carica, parte e colpisce (o protegge, o evoca)', () => {
+    for (const u of UNIQUES) {
+      const w = new World(d, [makeSlot(u.hero, 5, 'base', undefined, { skill2: u.id, grimoire: [u.id] })], 1, newRunState());
+      expect(w.team[0].skill2?.id, u.id).toBe(u.id);
+      w.units = w.units.filter((x) => x.team !== 'mostri');
+      const h = w.hero;
+      h.face = 0;
+      const foes = [
+        [0, 1.6],
+        [0.8, 2.6],
+        [-0.8, 3.2],
+      ].map(([dx, dz]) => {
+        const f = w.spawnEnemy(ENEMY_BY_ID.lupo, h.x + dx, h.z + dz);
+        f.awake = true;
+        f.spd = 0;
+        f.maxHp = f.hp = 99999;
+        f.attackCd = 999;
+        return f;
+      });
+      w.input.skill2 = true;
+      const evs: string[] = [];
+      for (let i = 0; i < 240; i++) {
+        w.step(1 / 60);
+        evs.push(...w.events.map((e) => e.k));
+        w.events.length = 0;
+      }
+      expect(evs, u.id).toContain('unico');
+      expect(w.team[0].skillCd2, u.id).toBeGreaterThan(0);
+      const hurt = foes.some((f) => f.hp < 99999 || f.dead);
+      const helped = w.units.some((x) => x.kind === 'evocato') || h.shield > 0 || h.buffs.length > 0;
+      expect(hurt || helped, `${u.id} (${heroById(u.hero).name})`).toBe(true);
+    }
+  });
+
+  it('la Scuola d’armi mostra le tecniche dell’eroe in campo e le mette sul secondo tasto', () => {
+    const p = newProfile();
+    p.coins = 99999;
+    p.fame = 10;
+    p.heroes.tobia = { level: 1, copies: 0, skins: ['base'], skin: 'base' } as never;
+    p.heroes.lia = { level: 1, copies: 0, skins: ['base'], skin: 'base' } as never;
+    const a = stock('maestro', p, { potions: 0, hero: 'tobia' }).map((o) => o.id);
+    const b = stock('maestro', p, { potions: 0, hero: 'lia' }).map((o) => o.id);
+    expect(a).toEqual(uniquesOf('tobia').map((u) => u.id));
+    expect(b).toEqual(uniquesOf('lia').map((u) => u.id));
+    const r = buy('maestro', a[0], p, { potions: 0, hero: 'tobia' });
+    expect(typeof r).toBe('object');
+    expect(p.heroes.tobia.skill2).toBe(a[0]);
+    expect(d.npcs.some((n) => n.id === 'corrado')).toBe(true);
   });
 });

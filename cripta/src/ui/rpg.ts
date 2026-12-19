@@ -5,6 +5,7 @@ import type { Profile } from '../game/save';
 import { play } from '../audio';
 import { coinIcon, h } from './dom';
 import { MERCHANT_TECHS, type Offer, type ShopDef } from '../game/shops';
+import { UNIQUE_BY_ID } from '../game/uniques';
 
 // ───────────────────────── dialogo ─────────────────────────
 
@@ -118,6 +119,8 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
     const hid = hooks.heroId;
     const o = hid ? p.heroes[hid] : undefined;
     if (!hid || !o) return null;
+    // la tecnica unica di un altro eroe non si assegna a quello in campo
+    if (UNIQUE_BY_ID[id] && UNIQUE_BY_ID[id].hero !== hid) return h('small', { class: 'ab-note' }, `Solo per ${heroById(UNIQUE_BY_ID[id].hero).name}`);
     const def = heroById(hid);
     const [a1, a2] = equippedPair(def, o.level, o.skill, o.skill2, p.grimoire);
     const set = (slot: 1 | 2) => {
@@ -145,7 +148,11 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
     pts.textContent = `${p.points} punt${p.points === 1 ? 'o' : 'i'} abilità`;
     list.textContent = '';
     // le tecniche uniche dei mercanti, una volta comprate, si assegnano da qui come le altre
-    const merchant = p.grimoire.filter((id) => MERCHANT_TECHS.has(id)).map((id) => [id, 0] as [string, number]);
+    const merchant = p.grimoire
+      .filter((id) => MERCHANT_TECHS.has(id) || UNIQUE_BY_ID[id])
+      // prima le uniche dell'eroe in campo
+      .sort((a, b) => Number(UNIQUE_BY_ID[b]?.hero === hooks.heroId) - Number(UNIQUE_BY_ID[a]?.hero === hooks.heroId))
+      .map((id) => [id, 0] as [string, number]);
     for (const [id, cost] of [...merchant, ...Object.entries(GRIMOIRE_COST)]) {
       const a = TECHNIQUES[id];
       if (!a) continue;
@@ -155,7 +162,7 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
         h(
           'div',
           { class: `ability tech${known ? ' on' : ''}${can || known ? '' : ' locked'}` },
-          h('span', { class: 'ab-kind skill' }, MERCHANT_TECHS.has(id) ? 'Unica · dal mercante' : known ? 'Imparata' : `${cost} punt${cost === 1 ? 'o' : 'i'}`),
+          h('span', { class: 'ab-kind skill' }, UNIQUE_BY_ID[id] ? `Unica di ${heroById(UNIQUE_BY_ID[id].hero).name}` : MERCHANT_TECHS.has(id) ? 'Unica · dal mercante' : known ? 'Imparata' : `${cost} punt${cost === 1 ? 'o' : 'i'}`),
           h('b', null, a.name),
           h('small', null, `ricarica ${a.cost} s`),
           h('p', null, a.desc),
@@ -305,6 +312,9 @@ export interface ShopHooks {
   coins(): number;
   offers(): Offer[];
   onClose(): void;
+  /** squadra in campo: la Scuola d'armi mostra le tecniche dell'eroe attivo e si può cambiare da qui */
+  team?(): { name: string; portrait?: string; active: boolean; alive: boolean }[];
+  swap?(i: number): boolean;
 }
 
 /** Bottega: le merci in schede, il prezzo e "Compra". Gli acquisti si vedono subito. */
@@ -314,20 +324,47 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
     window.removeEventListener('keydown', onKey, true);
     hooks.onClose();
   };
+  const doSwap = (i: number) => {
+    if (!hooks.swap?.(i)) return;
+    play('portale');
+    render();
+    list.classList.remove('swap-in');
+    void list.offsetWidth;
+    list.classList.add('swap-in');
+  };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       close();
+    } else if (hooks.team && ['1', '2', '3'].includes(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      doSwap(Number(e.key) - 1);
     }
   };
   window.addEventListener('keydown', onKey, true);
+  const teamBar = h('div', { class: 'shop-team' });
   const coins = h('span', { class: 'shop-coins' });
   const list = h('div', { class: 'shop-list' });
   const render = (flash?: string) => {
     coins.textContent = '';
     coins.append(coinIcon(), ` ${hooks.coins()}`);
     list.textContent = '';
+    if (hooks.team) {
+      teamBar.textContent = '';
+      hooks.team().forEach((m, i) =>
+        teamBar.append(
+          h(
+            'button',
+            { class: `shop-hero${m.active ? ' on' : ''}`, type: 'button', disabled: !m.alive, onclick: () => doSwap(i), title: `Tasto ${i + 1}` },
+            m.portrait ? h('img', { src: m.portrait, alt: '' }) : null,
+            h('span', null, m.name),
+            h('small', null, m.active ? 'in campo' : `tasto ${i + 1}`),
+          ),
+        ),
+      );
+    }
     const offers = hooks.offers();
     if (!offers.length) list.append(h('p', { class: 'journal-empty' }, 'Per ora non c’è niente per te. Torna più avanti.'));
     offers.forEach((o, i) => {
@@ -368,6 +405,7 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
       h('h2', { style: `color:${shop.color}` }, shop.name),
       h('p', { class: 'shop-intro' }, `«${shop.intro}»`),
+      hooks.team ? teamBar : null,
       coins,
       list,
     ),
