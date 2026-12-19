@@ -5,6 +5,7 @@ import { isDoneOn, tasksForDay } from '../lib/tasks';
 import { today } from '../lib/dates';
 import { scratchUnlocked } from '../lib/fun';
 import { IconBack } from '../components/Icons';
+import { Section } from '../components/Ui';
 import type { Nav } from '../App';
 
 const Water = lazy(() => import('../games/Water'));
@@ -75,41 +76,47 @@ export default function Games({ nav }: { nav: Nav }) {
     run: s.core.run?.best ? `Record ${s.core.run.best}` : '',
     steps: s.days[t]?.goals?.steps ? `${s.days[t]!.goals!.steps.toLocaleString('it-IT')}` : '',
   };
+  const tile = (g: (typeof GAMES)[number], wide = false) => (
+    <button key={g.id} className={`game-tile ${wide ? 'wide' : ''}`} style={{ background: `linear-gradient(145deg, ${g.colors[0]}, ${g.colors[1]})` }} onClick={() => nav.game(g.id)}>
+      {badge[g.id] && <span className="tag">{badge[g.id]}</span>}
+      <span className="ge">{g.emoji}</span>
+      <div style={wide ? { flex: 1, marginLeft: 14 } : undefined}>
+        <h3>{g.name}</h3>
+        <p>{g.desc}</p>
+        {g.logs && !DUO_GAMES.includes(g.id) && <p style={{ marginTop: 4, opacity: 0.8 }}>Segna: {g.logs}</p>}
+      </div>
+    </button>
+  );
+  const byId = (id: GameId) => GAMES.find((g) => g.id === id)!;
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
     <div className="screen">
       <div>
         <h1>Giochi</h1>
         <p className="muted">{GAMES.length - TOOLS.length} giochi: ognuno segna qualcosa nell’app e ti fa guadagnare punti.</p>
       </div>
-      <div className="game-grid">
-        {GAMES.filter((g) => !DUO_GAMES.includes(g.id) && !TOOLS.includes(g.id)).map((g, i) => (
-          <button key={g.id} className={`game-tile ${i === 0 ? 'wide' : ''}`} style={{ background: `linear-gradient(145deg, ${g.colors[0]}, ${g.colors[1]})` }} onClick={() => nav.game(g.id)}>
-            {badge[g.id] && <span className="tag">{badge[g.id]}</span>}
-            <span className="ge">{g.emoji}</span>
-            <div style={i === 0 ? { flex: 1, marginLeft: 14 } : undefined}>
-              <h3>{g.name}</h3>
-              <p>{g.desc}</p>
-              <p style={{ marginTop: 4, opacity: 0.8 }}>Segna: {g.logs}</p>
-            </div>
-          </button>
-        ))}
+      <div className="chips scroll game-jump">
+        {GROUPS.map((gr) => <button key={gr.id} className="chip" onClick={() => jump(`g-${gr.id}`)}>{gr.icon} {gr.title}</button>)}
       </div>
-      <div className="section-title"><h2>In due 👫</h2></div>
-      <p className="muted small" style={{ marginTop: -8 }}>Sullo stesso telefono. Chi perde paga o fa una faccenda: finisce da solo in «Insieme».</p>
-      <div className="game-grid">
-        {GAMES.filter((g) => DUO_GAMES.includes(g.id)).map((g) => (
-          <button key={g.id} className="game-tile" style={{ background: `linear-gradient(145deg, ${g.colors[0]}, ${g.colors[1]})` }} onClick={() => nav.game(g.id)}>
-            <span className="ge">{g.emoji}</span>
-            <div>
-              <h3>{g.name}</h3>
-              <p>{g.desc}</p>
-            </div>
-          </button>
-        ))}
-      </div>
+      {GROUPS.map((gr) => (
+        <div key={gr.id} className="col" style={{ gap: 12 }}>
+          <Section id={`g-${gr.id}`} icon={gr.icon} title={gr.title} hint={gr.hint} />
+          <div className="game-grid">{gr.ids.map((id, i) => tile(byId(id), gr.ids.length % 2 === 1 && i === 0))}</div>
+        </div>
+      ))}
     </div>
   );
 }
+
+/** I giochi divisi per cosa servono. */
+const GROUPS: { id: string; icon: string; title: string; hint: string; ids: GameId[] }[] = [
+  { id: 'prizes', icon: '🎁', title: 'Premi', hint: 'Apri le capsule e gratta il biglietto del giorno.', ids: ['capsules', 'scratch'] },
+  { id: 'health', icon: '💧', title: 'Salute', hint: 'Segna acqua, passi, frutta, sonno e gli altri obiettivi.', ids: ['water', 'steps', 'fruit', 'balloon', 'sleep', 'breathe'] },
+  { id: 'mind', icon: '🧠', title: 'Testa e umore', hint: 'Concentrati e racconta come stai.', ids: ['focus', 'mood'] },
+  { id: 'todo', icon: '✅', title: 'Cose da fare e soldi', hint: 'Spunta le cose di oggi, metti da parte, prepara i viaggi.', ids: ['bubbles', 'dice', 'piggy', 'suitcase'] },
+  { id: 'play', icon: '🕹️', title: 'Solo per giocare', hint: 'Corri con Pippo e raccogli semi per la sua pappa.', ids: ['run'] },
+  { id: 'duo', icon: '👫', title: 'In due', hint: 'Sullo stesso telefono. Chi perde paga o fa una faccenda: finisce da solo in «Insieme».', ids: DUO_GAMES },
+];
 
 export function GameScreen({ id, arg, onClose, nav }: { id: GameId; arg?: string; onClose: () => void; nav: Nav }) {
   const g = GAMES.find((x) => x.id === id)!;

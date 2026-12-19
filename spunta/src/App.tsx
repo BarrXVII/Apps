@@ -149,7 +149,7 @@ function Main({ initial }: { initial: UiState }) {
         {tab === 'today' && <Today nav={nav} />}
         {tab === 'tasks' && <Tasks nav={nav} initialView={view} />}
         {tab === 'games' && <Games nav={nav} />}
-        {tab === 'money' && <Money nav={nav} />}
+        {tab === 'money' && <Money nav={nav} initialView={view} />}
         {tab === 'collection' && <Collection nav={nav} />}
       </main>
       <div className="dock">

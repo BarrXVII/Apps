@@ -4,7 +4,6 @@ import { hasWear, WEAR } from '../lib/wear';
 import { DECOR, hasDecor } from '../lib/house';
 import { petNeed, petNow } from '../lib/pet';
 import { TradesSheet } from '../components/Trades';
-import { partnerName } from '../lib/couple';
 import { useState } from 'react';
 import { ITEMS, RARITY_LABEL, SETS, type Item } from '../lib/catalog';
 import { CAPSULE_INFO, CAPSULES, collectionProgress, CRAFT_COST, setProgress, TROPHIES } from '../lib/rewards';
@@ -14,6 +13,7 @@ import { Seg, Sheet } from '../components/Sheet';
 import { THEMES } from '../lib/themes';
 import { confetti, play } from '../lib/feel';
 import type { Nav } from '../App';
+import { Actions, Section } from '../components/Ui';
 
 export default function Collection({ nav }: { nav: Nav }) {
   const s = useStore();
@@ -25,6 +25,7 @@ export default function Collection({ nav }: { nav: Nav }) {
   const [openSet, setOpenSet] = useState<string | null>(null);
   const p = collectionProgress(s.core);
   const caps = CAPSULES.reduce((n, c) => n + s.core.capsules[c], 0);
+  const petWants = !!(s.core.pet && petNeed(petNow(s.core.pet)));
   const claimable = TROPHIES.filter((t) => !s.core.trophies.includes(t.id) && t.progress(s)[0] >= t.progress(s)[1]).length;
 
   return (
@@ -42,46 +43,19 @@ export default function Collection({ nav }: { nav: Nav }) {
         <div className="xpbar"><i style={{ width: `${(p.have / p.total) * 100}%` }} /></div>
       </div>
 
-      <button className="card row" style={{ textAlign: 'left' }} onClick={() => nav.game('capsules')}>
-        <span style={{ fontSize: '2.2rem' }}>🎰</span>
-        <span className="grow">
-          <b>{caps > 0 ? `Hai ${caps} capsule da aprire` : 'Macchina delle capsule'}</b>
-          <br />
-          <span className="small muted">{CAPSULES.map((c) => `${CAPSULE_INFO[c].emoji} ${s.core.capsules[c]}`).join('  ')}</span>
-        </span>
-        <span className="btn primary sm">Apri</span>
-      </button>
-
-      <button className="card row" style={{ textAlign: 'left' }} onClick={() => setWardrobe(true)}>
-        <PippoBird size={56} wear={s.core.wear.on} />
-        <span className="grow">
-          <b>Guardaroba di Pippo</b>
-          <br />
-          <span className="small muted">{WEAR.filter((w) => hasWear(s, w)).length} accessori su {WEAR.length}: cappelli, occhiali, sciarpe…</span>
-        </span>
-        <span className="btn sm">Vesti</span>
-      </button>
-      <button className="card row" style={{ textAlign: 'left' }} onClick={() => nav.game('house')}>
-        <span style={{ fontSize: '2.2rem' }}>🏠</span>
-        <span className="grow">
-          <b>Casetta di Pippo{s.core.pet && petNeed(petNow(s.core.pet)) ? ' · ha bisogno di te' : ''}</b>
-          <br />
-          <span className="small muted">{DECOR.filter((d) => hasDecor(s, d)).length} arredi su {DECOR.length} · accudiscilo e metti in mostra i tuoi pezzi</span>
-        </span>
-        <span className="btn sm">Entra</span>
-      </button>
-      <button className="card row" style={{ textAlign: 'left' }} onClick={() => setTrades(true)}>
-        <span style={{ fontSize: '2.2rem' }}>🔄</span>
-        <span className="grow">
-          <b>{tradeIn ? `${tradeIn} ${tradeIn === 1 ? 'proposta' : 'proposte'} di scambio per te` : 'Scambi di doppioni'}</b>
-          <br />
-          <span className="small muted">{s.couple.partner ? `Hai ${dupes} doppioni da scambiare con ${partnerName(s.couple)}` : 'Scambia i doppioni con chi è collegato a «Insieme»'}</span>
-        </span>
-        <span className={`btn sm ${tradeIn ? 'primary' : ''}`}>Scambia</span>
-      </button>
+      <Actions
+        cols={2}
+        items={[
+          { id: 'caps', emoji: '🎰', label: 'Apri le capsule', sub: caps ? CAPSULES.filter((c) => s.core.capsules[c]).map((c) => `${CAPSULE_INFO[c].emoji} ${s.core.capsules[c]}`).join('  ') : 'Nessuna da aprire', badge: caps || undefined, color: '#7c5cff', onClick: () => nav.game('capsules') },
+          { id: 'house', emoji: '🏠', label: 'Casetta di Pippo', sub: petWants ? 'Ha bisogno di te!' : `${DECOR.filter((d) => hasDecor(s, d)).length}/${DECOR.length} arredi`, badge: petWants ? '!' : undefined, color: '#f783ac', onClick: () => nav.game('house') },
+          { id: 'wear', emoji: <PippoBird size={44} idle={false} wear={s.core.wear.on} />, label: 'Vesti Pippo', sub: `${WEAR.filter((w) => hasWear(s, w)).length}/${WEAR.length} accessori`, color: '#20c997', onClick: () => setWardrobe(true) },
+          { id: 'trade', emoji: '🔄', label: 'Scambi', sub: s.couple.partner ? `${dupes} doppioni` : 'Con «Insieme»', badge: tradeIn || undefined, color: '#fd7e14', onClick: () => setTrades(true) },
+        ]}
+      />
       {trades && <TradesSheet onClose={() => setTrades(false)} onConnect={() => { setTrades(false); nav.tab('money'); }} />}
       {wardrobe && <WardrobeSheet onClose={() => setWardrobe(false)} />}
 
+      <Section icon="🗂️" title="Album" hint="Completa le serie per vincere temi e titoli; i trofei danno capsule." />
       <Seg value={view} onChange={setView} options={[['sets', `Serie (${SETS.length})`], ['trophies', `Trofei${claimable ? ` · ${claimable} 🎁` : ''}`]]} />
 
       {view === 'sets' ? (

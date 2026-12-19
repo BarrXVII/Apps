@@ -1024,3 +1024,24 @@ b.p0 { color: var(--accent); } b.p1 { color: var(--accent-2); }
 .brief-line:disabled { opacity: 1; cursor: default; }
 .brief-line.warn { border-color: color-mix(in srgb, #fa5252 45%, transparent); background: color-mix(in srgb, #fa5252 8%, var(--surface)); }
 .brief-line .em { font-size: 1.3rem; }
+
+/* ---------- sezioni e azioni rapide ---------- */
+.sec { display: flex; flex-direction: column; gap: 2px; margin: 10px 2px -2px; scroll-margin-top: 12px; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sec-head h2 { font-size: 1.08rem; display: flex; align-items: center; gap: 8px; }
+.sec-ic { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; font-size: 1rem; background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.sec-hint { margin: 0 0 0 38px; font-size: .8rem; color: var(--muted); }
+.qa-grid { display: grid; gap: 10px; }
+.qa-grid.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.qa-grid.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.qa-grid.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.qa { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 12px 6px 10px; border-radius: 20px; text-align: center; font: inherit; color: var(--text);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--qa) 16%, var(--surface)), var(--surface)); border: 1px solid color-mix(in srgb, var(--qa) 30%, transparent); box-shadow: var(--shadow); transition: transform .15s; }
+.qa:active { transform: scale(.95); }
+.qa-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; font-size: 1.5rem; background: color-mix(in srgb, var(--qa) 26%, transparent); }
+.qa b { font-size: .84rem; line-height: 1.15; }
+.qa-sub { font-size: .68rem; color: var(--muted); line-height: 1.2; }
+.qa-grid.c4 .qa-ic { width: 40px; height: 40px; font-size: 1.3rem; border-radius: 13px; }
+.qa-grid.c4 .qa b { font-size: .74rem; }
+.qa-badge { position: absolute; top: 6px; right: 6px; min-width: 20px; padding: 2px 6px; border-radius: 99px; background: var(--grad); color: #fff; font-size: .66rem; font-weight: 800; }
+.game-jump { position: sticky; top: 0; z-index: 3; padding: 6px 0; margin: -6px 0; background: linear-gradient(180deg, var(--bg) 70%, transparent); }
