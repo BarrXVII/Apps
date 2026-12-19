@@ -259,9 +259,22 @@ export class GameView {
     this.resize();
   }
 
+  private sizeW = 0;
+  private sizeH = 0;
+  private sizeCheck = 0;
+
+  /** Dimensioni vere dello schermo: dopo lo schermo intero o la rotazione il browser a volte le aggiorna in ritardo. */
+  private screenSize() {
+    const vv = window.visualViewport;
+    const w = Math.max(window.innerWidth, document.documentElement.clientWidth, vv ? Math.round(vv.width * vv.scale) : 0);
+    const h = Math.max(window.innerHeight, document.documentElement.clientHeight, vv ? Math.round(vv.height * vv.scale) : 0);
+    return { w, h };
+  }
+
   resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { w, h } = this.screenSize();
+    this.sizeW = w;
+    this.sizeH = h;
     this.pixel.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -1264,6 +1277,13 @@ export class GameView {
 
   /** `slow` < 1 durante il fermo-immagine: il mondo quasi si ferma, la camera e i numeri no. */
   frame(dt: number, world: World | null, slow = 1) {
+    // la tela segue sempre lo schermo: niente bande nere se il browser cambia misura senza avvisare
+    const now = performance.now();
+    if (now - this.sizeCheck > 500) {
+      this.sizeCheck = now;
+      const { w, h } = this.screenSize();
+      if (w !== this.sizeW || h !== this.sizeH) this.resize();
+    }
     const sdt = dt * slow;
     this.time += sdt;
     this.realTime += dt;

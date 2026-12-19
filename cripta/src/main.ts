@@ -821,7 +821,17 @@ function loop(now: number) {
   requestAnimationFrame(loop);
 }
 
-window.addEventListener('resize', () => view.resize());
+// dopo lo schermo intero, la rotazione o la comparsa delle barre del telefono la misura arriva in ritardo:
+// si ridimensiona subito e di nuovo poco dopo
+const fitScreen = () => {
+  view.resize();
+  setTimeout(() => view.resize(), 250);
+  setTimeout(() => view.resize(), 800);
+};
+window.addEventListener('resize', fitScreen);
+window.addEventListener('orientationchange', fitScreen);
+document.addEventListener('fullscreenchange', fitScreen);
+window.visualViewport?.addEventListener('resize', fitScreen);
 window.addEventListener('pointerdown', unlockAudio, { capture: true });
 window.addEventListener('keydown', unlockAudio, { capture: true });
 document.addEventListener('visibilitychange', () => {
@@ -840,4 +850,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), save: () => saveWorld(), debug } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), save: () => saveWorld(), debug } });

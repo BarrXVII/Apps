@@ -1,5 +1,6 @@
 // Modelli low-poly costruiti con forme semplici: eroi (con skin), mostri, boss ed evocazioni.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Extra, HeroDef, Skin, Hat, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
 import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInQuad, easeInOutSine, backOut, clamp01 } from './motion';
@@ -474,7 +475,7 @@ export function buildWeapon(w: WeaponLook): { obj: THREE.Object3D; mats: THREE.M
   return { obj: g, mats: k.mats };
 }
 
-export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
+function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
   const k = new Kit();
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -1077,7 +1078,7 @@ function buildDragon(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin, hatK
 
 // ───────────────────────── mostri ─────────────────────────
 
-export function buildEnemy(def: EnemyDef): Rig {
+function buildEnemyRaw(def: EnemyDef): Rig {
   const k = new Kit();
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -2073,7 +2074,7 @@ export function buildEnemy(def: EnemyDef): Rig {
 
 // ───────────────────────── evocazioni ─────────────────────────
 
-export function buildSummon(kind: string): Rig {
+function buildSummonRaw(kind: string): Rig {
   const k = new Kit();
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -2086,7 +2087,7 @@ export function buildSummon(kind: string): Rig {
     return { root, body, head, mats: k.mats, height: 0.6, hover: 0, kind: 'torretta' };
   }
   if (kind === 'scheletro') {
-    const r = buildEnemy({ id: 'alleato', name: '', ai: 'mischia', hp: 1, atk: 1, def: 0, spd: 1, rate: 1, range: 1, radius: 0.3, coins: 0, from: 1, weight: 0, color: '#d9c8ff', accent: '#9b5de5', shape: 'scheletro' });
+    const r = buildEnemyRaw({ id: 'alleato', name: '', ai: 'mischia', hp: 1, atk: 1, def: 0, spd: 1, rate: 1, range: 1, radius: 0.3, coins: 0, from: 1, weight: 0, color: '#d9c8ff', accent: '#9b5de5', shape: 'scheletro' });
     for (const m of r.mats)
       if (m.emissive.getHex() === 0) {
         m.emissive.set('#3c1f66');
@@ -2638,4 +2639,126 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   rig.body.rotation.x = lean - recoil * 0.35;
   rig.body.rotation.y = twist;
   rig.body.rotation.z = (rig.kind === 'fantasma' ? Math.sin(t * 1.3) * 0.08 : moving && rig.kind === 'umano' ? walk * 0.04 : 0) + roll;
+}
+
+export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
+  return compactRig(buildHeroRaw(def, skin, arma));
+}
+export function buildEnemy(def: EnemyDef): Rig {
+  return compactRig(buildEnemyRaw(def));
+}
+export function buildSummon(kind: string): Rig {
+  return compactRig(buildSummonRaw(kind));
+}
+
+/**
+ * Un personaggio è fatto di un centinaio di pezzi (occhi, pupille, sopracciglia, fibbie...):
+ * su telefono ogni pezzo è una chiamata di disegno. Qui i pezzi fermi attaccati alla stessa
+ * parte del corpo si fondono in una mesh sola, con il colore nei vertici. Le parti che si
+ * animano (braccia, gambe, testa, mantello, coda, rune) restano separate e si muovono come prima.
+ */
+function compactRig(rig: Rig): Rig {
+  if ((globalThis as { __noCompact?: boolean }).__noCompact) return rig;
+  const keep = new Set<THREE.Object3D>([rig.root, rig.body]);
+  for (const o of [rig.legL, rig.legR, rig.armL, rig.armR, rig.head, rig.jaw, ...(rig.wings ?? []), ...(rig.extraLegs ?? []), ...(rig.sway ?? []), ...(rig.wag ?? []), ...(rig.spin ?? [])]) if (o) keep.add(o);
+  const pulse = new Set(rig.pulse ?? []);
+  const own = new Set(rig.mats);
+  const vcMats = new Map<string, THREE.MeshStandardMaterial>();
+  const parents: THREE.Object3D[] = [];
+  rig.root.traverse((o) => parents.push(o));
+  for (const parent of parents) {
+    const groups = new Map<string, THREE.Mesh[]>();
+    for (const c of parent.children) {
+      const m = c as THREE.Mesh;
+      if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || m.children.length || keep.has(m) || !m.visible) continue;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (Array.isArray(mat) || !mat.isMeshStandardMaterial || mat.map || m.geometry.morphAttributes.position) continue;
+      const vc = own.has(mat) && !pulse.has(mat);
+      const key = vc ? `vc|${mat.emissive.getHex()}|${mat.emissiveIntensity}|${mat.opacity}|${mat.roughness}|${mat.metalness}|${mat.side}|${mat.flatShading}` : mat.uuid;
+      let list = groups.get(key);
+      if (!list) groups.set(key, (list = []));
+      list.push(m);
+    }
+    for (const [key, list] of groups) {
+      if (list.length < 2) continue;
+      const vc = key.startsWith('vc|');
+      const allIndexed = list.every((m) => m.geometry.index);
+      const geos = list.map((m) => {
+        m.updateMatrix();
+        let g = m.geometry.clone();
+        for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+        if (!allIndexed && g.index) g = g.toNonIndexed();
+        g.clearGroups();
+        g.applyMatrix4(m.matrix);
+        // un pezzo specchiato (scala negativa) ha i triangoli girati: si rimettono nel verso giusto
+        if (m.matrix.determinant() < 0) flipWinding(g);
+        if (vc) {
+          const col = (m.material as THREE.MeshStandardMaterial).color;
+          const n = g.attributes.position.count;
+          const arr = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) {
+            arr[i * 3] = col.r;
+            arr[i * 3 + 1] = col.g;
+            arr[i * 3 + 2] = col.b;
+          }
+          g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+        }
+        return g;
+      });
+      const merged = mergeGeometries(geos, false);
+      if (!merged) continue;
+      let mat: THREE.MeshStandardMaterial;
+      if (vc) {
+        const src = list[0].material as THREE.MeshStandardMaterial;
+        let vm = vcMats.get(key);
+        if (!vm) {
+          vm = src.clone();
+          vm.color.set('#ffffff');
+          vm.vertexColors = true;
+          vm.userData = { baseEmissive: src.emissive.clone(), baseEI: src.emissiveIntensity };
+          vcMats.set(key, vm);
+        }
+        mat = vm;
+      } else mat = list[0].material as THREE.MeshStandardMaterial;
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = true;
+      mesh.renderOrder = list[0].renderOrder;
+      for (const m of list) parent.remove(m);
+      parent.add(mesh);
+    }
+  }
+  // l'elenco dei materiali (per lampi, bagliori e tinte) diventa quello davvero in uso
+  const used = new Set<THREE.MeshStandardMaterial>();
+  rig.root.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (m && !Array.isArray(m) && (own.has(m) || [...vcMats.values()].includes(m))) used.add(m);
+  });
+  rig.mats = [...used];
+  return rig;
+}
+
+function flipWinding(g: THREE.BufferGeometry) {
+  if (g.index) {
+    const ix = g.index.array as Uint16Array | Uint32Array;
+    for (let i = 0; i < ix.length; i += 3) {
+      const t = ix[i + 1];
+      ix[i + 1] = ix[i + 2];
+      ix[i + 2] = t;
+    }
+    g.index.needsUpdate = true;
+    return;
+  }
+  for (const name of Object.keys(g.attributes)) {
+    const a = g.attributes[name] as THREE.BufferAttribute;
+    const s = a.itemSize;
+    const arr = a.array as Float32Array;
+    for (let i = 0; i < a.count; i += 3) {
+      for (let k = 0; k < s; k++) {
+        const t = arr[(i + 1) * s + k];
+        arr[(i + 1) * s + k] = arr[(i + 2) * s + k];
+        arr[(i + 2) * s + k] = t;
+      }
+    }
+    a.needsUpdate = true;
+  }
 }
