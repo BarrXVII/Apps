@@ -42,7 +42,7 @@ export function openingOverlay(root: HTMLElement, packId: PackId, cards: PackCar
     let revealed = 0;
     const slots = cards.map((c, i) => {
       const color = RARITY_COLOR[c.rarity];
-      const slot = h('div', { class: `deal-slot r-${c.rarity}`, style: { '--rc': color, animationDelay: `${i * 90}ms` } });
+      const slot = h('div', { class: `deal-slot r-${c.rarity}`, style: { '--rc': color, animationDelay: `${i * 70}ms` } });
       const back = h(
         'button',
         { class: 'card-back', type: 'button', 'aria-label': `Gira la carta ${i + 1}` },

@@ -8,6 +8,7 @@ import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { animateRig, buildEnemy, buildHero, buildSummon, type Rig } from './models';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
+import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
 
 interface UnitView {
   rig: Rig;
@@ -43,6 +44,10 @@ interface Particle {
 
 interface Floater {
   el: HTMLDivElement;
+  /** verso in cui il numero scivola di lato mentre sale (arco) */
+  dir: number;
+  /** quanto rimbalza comparendo: i critici di più */
+  pop: number;
   x: number;
   y: number;
   z: number;
@@ -93,6 +98,8 @@ export class GameView {
   private bolts: { line: THREE.Line; t: number }[] = [];
   private rings: { mesh: THREE.Mesh; t: number; max: number; r: number }[] = [];
   private floaters: Floater[] = [];
+  /** il sistema chiede meno movimento: scossa ridotta */
+  private calm = reducedMotion();
   private columns: { mesh: THREE.Mesh; t: number }[] = [];
   private slashes: { mesh: THREE.Mesh; t: number; max: number; base: number }[] = [];
   private flashes: { mesh: THREE.Mesh; t: number; max: number; s: number }[] = [];
@@ -512,7 +519,8 @@ export class GameView {
     el.textContent = text;
     if (color) el.style.color = color;
     this.overlay.appendChild(el);
-    this.floaters.push({ el, x: x + (Math.random() - 0.5) * 0.4, y, z, t: 0, max: kind === 'info' ? 1.1 : 0.8 });
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    this.floaters.push({ el, dir, pop: kind === 'crit' ? 3 : kind === 'info' ? 1.2 : 2, x: x + dir * 0.15, y, z, t: 0, max: kind === 'info' ? 1.1 : 0.8 });
   }
 
   private burst(x: number, y: number, z: number, color: string, n: number, speed: number) {
@@ -654,11 +662,13 @@ export class GameView {
     const hHalf = Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
     const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom;
     const elev = (55 * Math.PI) / 180;
-    const shake = this.trauma * this.trauma * 0.45;
+    // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
+    const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1);
+    const st = this.time * 34;
     this.camera.position.set(
-      this.camTarget.x + (Math.random() - 0.5) * shake,
-      Math.sin(elev) * distance + (Math.random() - 0.5) * shake,
-      this.camTarget.z + Math.cos(elev) * distance,
+      this.camTarget.x + (Math.sin(st * 1.7) * 0.6 + Math.sin(st * 3.1) * 0.4) * shake * 0.5,
+      Math.sin(elev) * distance + (Math.sin(st * 2.3) * 0.6 + Math.sin(st * 4.3) * 0.4) * shake * 0.5,
+      this.camTarget.z + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
     );
     this.camera.lookAt(this.camTarget.x, 0.5, this.camTarget.z);
     this.trauma = Math.max(0, this.trauma - dt * 1.6);
@@ -720,8 +730,10 @@ export class GameView {
     for (const d of this.dying) {
       d.t += dt;
       const r = d.rig;
+      // cade accelerando (gravità), sbatte a terra e rimbalza appena
       const fall = Math.min(1, d.t / 0.35);
-      const ease = 1 - (1 - fall) * (1 - fall);
+      const bounce = d.t > 0.35 && d.t < 0.53 ? Math.sin(((d.t - 0.35) / 0.18) * Math.PI) * 0.1 : 0;
+      const ease = easeInQuad(fall) - bounce;
       if (r.hover > 0) r.body.position.y = Math.max(0.1, r.hover * (1 - ease));
       r.root.rotation.x = -ease * (r.kind === 'umano' || r.kind === 'fantasma' ? 1.45 : 0.4);
       r.root.rotation.z = r.kind === 'quadrupede' || r.kind === 'ragno' ? ease * 2.6 : 0;
@@ -944,8 +956,9 @@ export class GameView {
     const rig = v.rig;
     v.born += dt;
     // comparsa: emerge dal pavimento con un piccolo rimbalzo
-    const rise = Math.min(1, v.born / 0.4);
-    rig.root.position.set(u.x, rise < 1 ? -(1 - rise) * (1 - rise) * rig.height * 0.8 : 0, u.z);
+    // sale dal pavimento, supera di poco il livello e si posa
+    const rise = Math.min(1, v.born / 0.45);
+    rig.root.position.set(u.x, rise < 1 ? (backOut(rise, 2.2) - 1) * rig.height * 0.8 : 0, u.z);
     // rotazione morbida
     let da = u.face - v.face;
     da = Math.atan2(Math.sin(da), Math.cos(da));
@@ -956,6 +969,12 @@ export class GameView {
     rig.root.scale.setScalar(cur + (sc - cur) * Math.min(1, dt * 6));
     const frozen = u.freeze > 0;
     animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1);
+    // appena emerso si schiaccia un attimo, come chi atterra (volume conservato)
+    if (v.born > 0.3 && v.born < 0.6) {
+      const sq = 1 - Math.sin(((v.born - 0.3) / 0.3) * Math.PI) * 0.12;
+      const side = 1 / Math.sqrt(sq);
+      rig.body.scale.set(rig.body.scale.x * side, rig.body.scale.y * sq, rig.body.scale.z * side);
+    }
 
     // Colore di stato: colpito, congelato, in fiamme, sotto incantesimo
     let tint = '';
@@ -1383,11 +1402,15 @@ export class GameView {
         f.el.remove();
         return false;
       }
-      this.tmp.set(f.x, f.y + f.t * 1.2, f.z).project(this.camera);
+      const k = f.t / f.max;
+      // sale veloce e rallenta, scivolando di lato: un arco, non una linea retta
+      const rise = easeOutCubic(k);
+      this.tmp.set(f.x + f.dir * rise * 0.45, f.y + rise * 1.1, f.z).project(this.camera);
       const x = (this.tmp.x * 0.5 + 0.5) * w;
       const y = (-this.tmp.y * 0.5 + 0.5) * h;
-      const k = f.t / f.max;
-      f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${k < 0.15 ? 0.6 + k * 4 : 1})`;
+      // compare con un rimbalzo oltre la misura, senza scatti
+      const sc = 0.5 + 0.5 * backOut(Math.min(1, k / 0.22), f.pop);
+      f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       f.el.style.opacity = String(k > 0.7 ? (1 - k) / 0.3 : 1);
       return true;
     });

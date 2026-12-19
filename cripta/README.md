@@ -27,6 +27,7 @@ npm run build    # build di produzione in dist/
 - Font: Pixelify Sans e Jacquard 12 (licenza SIL OFL), da `@fontsource/pixelify-sans` e `@fontsource/jacquard-12`.
 - `src/ui/`: menu, carte, apertura delle buste e HUD, in DOM semplice.
 - `src/audio.ts`: suoni e musica sintetizzati con WebAudio, senza file: riverbero da cripta, tre brani dark fantasy (menu, cripta, boss) con bordone, coro, campane e tamburi, e un suono per ogni attacco, mostro e oggetto.
+- `src/render/motion.ts`: curve di movimento (skill `natural-motion`). I colpi hanno anticipazione, scatto e ritorno morbido; i corpi si allungano e si schiacciano conservando il volume; mantelli e code seguono con una molla; i numeri del danno salgono ad arco. `tests/motion.test.ts` controlla che nessuna posa scatti da un fotogramma all'altro. Se il sistema chiede meno movimento, la scossa e le animazioni dei menu si riducono.
 - `src/render/props.ts` (oggetti della mappa) e `src/render/portal.ts` (cerchio di rune delle scale).
 - Pubblicazione: `.github/workflows/pages.yml` la pubblica su GitHub Pages in `/cripta/`.
 

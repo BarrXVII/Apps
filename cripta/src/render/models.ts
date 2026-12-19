@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Extra, HeroDef, Skin, Hat, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
+import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInOutSine } from './motion';
 
 export interface Rig {
   root: THREE.Group;
@@ -1742,10 +1743,17 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   const atkLen = combo === 3 ? 0.42 : 0.32;
   const walk = moving ? Math.sin(t * 11 * speed) : 0;
   const ap = atkAnim < atkLen ? atkAnim / atkLen : 1;
-  const atk = ap < 1 ? Math.sin(ap * Math.PI) : 0;
-  const cast = castAnim < 0.45 ? Math.sin((castAnim / 0.45) * Math.PI) : 0;
+  // anticipazione lenta, colpo rapido, ritorno morbido (non più un seno simmetrico)
+  const { antic, atk, snap } = swing(ap);
+  const cp = castAnim / 0.45;
+  const cast = cp < 1 ? (cp < 0.35 ? easeOutCubic(cp / 0.35) : 1 - easeInOutSine((cp - 0.35) / 0.65)) : 0;
   const breath = Math.sin(t * 2.4);
-  const recoil = Math.min(1, hit / 0.15);
+  // scatto all'indietro e piccolo rimbalzo oltre la posa di riposo
+  const recoil = hit > 0 ? recoilCurve(1 - hit / 0.15) : 0;
+  // tempo trascorso dall'ultimo fotogramma di questo modello (per le molle)
+  const ud = rig.body.userData as { lt?: number; cape?: number; capeV?: number };
+  const dt = Math.min(0.05, Math.max(0, t - (ud.lt ?? t)));
+  ud.lt = t;
   const style = rig.style ?? 'fendente';
 
   if (rig.legL) rig.legL.rotation.x = walk * 0.65;
@@ -1764,11 +1772,13 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   if (ap < 1) {
     switch (style) {
       case 'fendente': {
-        const wind = ap < 0.3 ? ap / 0.3 : 1 - (ap - 0.3) / 0.7;
+        // carica dietro la spalla con calma, poi il taglio parte di scatto e rallenta alla fine
+        const wind = ap < 0.3 ? easeInOutSine(ap / 0.3) : 1 - easeOutCubic((ap - 0.3) / 0.7);
         if (combo === 3) {
           // colpo finale: giro completo su sé stessi con la lama tesa
           const e = ap < 0.2 ? 0 : (ap - 0.2) / 0.8;
-          rx -= 1.5 * Math.sin(Math.min(1, ap * 3) * Math.PI * 0.5);
+          // alla fine del giro il braccio torna giù con calma, non di scatto
+          rx -= 1.5 * Math.sin(Math.min(1, ap * 3) * Math.PI * 0.5) * (ap > 0.65 ? 1 - easeInOutSine((ap - 0.65) / 0.35) : 1);
           rz -= 1.1 * atk;
           lx -= 0.9 * atk;
           twist = ap < 0.2 ? -(ap / 0.2) * 0.6 : -0.6 + e * (Math.PI * 2 + 0.6) * (1 - (1 - e) * (1 - e) * 0.3);
@@ -1790,15 +1800,16 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
         break;
       }
       case 'affondo':
-        rx -= 1.5 * atk;
+        // prima si ritrae, poi si lancia in avanti
+        rx -= 1.5 * atk - 0.5 * antic;
         lx -= 0.6 * atk;
-        lean = atk * (combo === 3 ? 0.45 : 0.3);
-        push = atk * (combo === 3 ? 0.42 : 0.2);
+        lean = atk * (combo === 3 ? 0.45 : 0.3) - antic * 0.14;
+        push = atk * (combo === 3 ? 0.42 : 0.2) - antic * 0.1;
         twist = combo === 2 ? atk * 0.35 : combo === 3 ? -atk * 0.2 : 0;
         break;
       case 'tiro':
-        lx -= 1.55 * Math.min(1, atk * 2);
-        rx -= 1.4 * Math.min(1, atk * 2);
+        lx -= 1.55 * Math.min(1, atk * 1.5);
+        rx -= 1.4 * Math.min(1, atk * 1.5);
         rz += atk * 0.55;
         lean = -atk * 0.08;
         twist = atk * 0.25;
@@ -1813,18 +1824,21 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
         break;
       case 'schianto': {
         // alza le braccia sopra la testa e le abbatte
-        const up = ap < 0.55 ? ap / 0.55 : 0;
-        const down = ap >= 0.55 ? 1 - (ap - 0.55) / 0.45 : 0;
-        const r = up ? -2.8 * up : -0.6 * down;
+        // salita lenta (anticipazione), discesa velocissima, ritorno morbido
+        const up = ap < 0.5 ? easeInOutSine(ap / 0.5) : 0;
+        const k = ap >= 0.5 ? (ap - 0.5) / 0.5 : 0;
+        const down = ap < 0.5 ? 0 : k < 0.5 ? easeOutQuad(k / 0.5) : 1 - easeInOutSine((k - 0.5) / 0.5);
+        const r = ap < 0.5 ? -2.8 * up : k < 0.5 ? -2.8 + 2.2 * easeOutQuad(k / 0.5) : -0.6 * down;
         rx += r;
         lx += r * 0.85;
-        lean = up ? -up * 0.18 : down * 0.32;
+        lean = ap < 0.5 ? -up * 0.18 : down * 0.32;
         push = down * 0.12;
         break;
       }
       case 'morso':
-        headLunge = atk;
-        jawOpen = atk;
+        // la testa arretra a bocca aperta, poi scatta
+        headLunge = atk - antic * 0.6;
+        jawOpen = Math.max(atk, antic);
         lean = atk * 0.25;
         push = atk * 0.18;
         break;
@@ -1876,10 +1890,22 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     rig.jaw.rotation.x = b.rx + chatter + jawOpen * 0.7 + atk * 0.25;
   }
   if (rig.sway) {
+    // follow-through: mantelli e code inseguono il corpo con una molla e oltrepassano un po' la posa
+    const target = (moving ? 0.32 : 0) + atk * 0.3 + Math.max(0, recoil) * 0.4;
+    let x = ud.cape ?? target;
+    let v = ud.capeV ?? 0;
+    for (let s = 0, n = Math.ceil(dt / (1 / 120)); s < n; s++) {
+      const h = dt / n;
+      v += (140 * (target - x) - 9 * v) * h;
+      x += v * h;
+    }
+    ud.cape = x;
+    ud.capeV = v;
     rig.sway.forEach((o, i) => {
       const b = base(o);
-      const flutter = moving ? 0.32 + Math.sin(t * 13 + i * 1.3) * 0.12 : Math.sin(t * 2.1 + i * 0.8) * 0.07;
-      o.rotation.x = b.rx + flutter + atk * 0.15 + recoil * 0.25;
+      const flutter = moving ? Math.sin(t * 13 + i * 1.3) * 0.12 : Math.sin(t * 2.1 + i * 0.8) * 0.07;
+      // le parti più lontane arrivano un po' dopo (overlap)
+      o.rotation.x = b.rx + flutter + x * (1 + i * 0.15);
     });
   }
   if (rig.wag) {
@@ -1903,8 +1929,13 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     const sq = 1 + Math.sin(t * 6) * 0.08 + atk * 0.15;
     rig.body.scale.set(bb.s / sq, bb.s * sq, bb.s / sq);
   } else {
+    // squash & stretch col volume conservato: si accuccia caricando, si allunga nel colpo,
+    // si schiaccia quando viene colpito e appena appoggia il piede camminando
     const br = 1 + breath * (moving ? 0.008 : 0.02);
-    rig.body.scale.set(bb.s, bb.s * br, bb.s);
+    const footfall = moving ? (1 - Math.abs(walk)) ** 4 * 0.035 : 0;
+    const sy = br * (1 - antic * 0.07 + snap * 0.08 - Math.max(0, recoil) * 0.08 - footfall);
+    const sxz = 1 / Math.sqrt(sy / br);
+    rig.body.scale.set(bb.s * sxz, bb.s * sy, bb.s * sxz);
   }
   rig.body.rotation.x = lean - recoil * 0.35;
   rig.body.rotation.y = twist;
