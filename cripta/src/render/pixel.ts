@@ -7,13 +7,13 @@ import { retroSnap, retroizeScene } from './retro';
 // Texture piccole (32 pixel) ma con tanta grana, sporco e usura, come quelle "fotografate"
 // e ridotte dei giochi 3D di fine anni '90. Sono quasi grigie: il colore lo dà il materiale.
 
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let s = seed >>> 0 || 1;
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
 /** Rumore a valori morbido e ripetibile (si ripete ogni `p` celle). */
-function valueNoise(rnd: () => number, p: number) {
+export function valueNoise(rnd: () => number, p: number) {
   const g = Array.from({ length: p * p }, () => rnd());
   return (x: number, y: number) => {
     const x0 = Math.floor(x);
@@ -29,9 +29,9 @@ function valueNoise(rnd: () => number, p: number) {
   };
 }
 
-type Px = (x: number, y: number, v: number, warm?: number) => void;
+export type Px = (x: number, y: number, v: number, warm?: number) => void;
 
-function makeTex(w: number, h: number, draw: (px: Px, rnd: () => number) => void, seed: number) {
+export function makeTex(w: number, h: number, draw: (px: Px, rnd: () => number) => void, seed: number) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -247,8 +247,9 @@ export class PixelPipeline {
     el.style.height = `${(this.height * this.scale) / dpr}px`;
     this.rt.setSize(this.width, this.height);
     this.mat.uniforms.res.value.set(this.width, this.height);
-    // i vertici si agganciano a una griglia di un pixel e mezzo: tremolio da PlayStation
-    retroSnap.value.set(this.width / 3, this.height / 3);
+    // i vertici si agganciano alla griglia dei pixel del gioco: un leggero tremolio da PlayStation
+    // (con passi più grossi i personaggi sfarfallavano)
+    retroSnap.value.set(this.width / 2, this.height / 2);
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {

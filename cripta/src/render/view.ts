@@ -40,6 +40,10 @@ interface UnitView {
   charge?: number;
   chargeMark?: THREE.Mesh;
   blob?: THREE.Mesh;
+  /** secondi di tremolio dopo essere stato colpito (si vede anche durante il fermo-immagine) */
+  jolt?: number;
+  /** passi: tempo dall'ultimo sbuffo di polvere */
+  step?: number;
 }
 
 interface Particle {
@@ -99,7 +103,13 @@ export class GameView {
 
   // entità
   private units = new Map<number, UnitView>();
-  private dying: { rig: Rig; t: number }[] = [];
+  private dying: { rig: Rig; t: number; vx: number; vz: number; spin: number; lift: number }[] = [];
+  /** direzione e forza dell'ultimo colpo ricevuto da ogni mostro: chi muore vola via da lì */
+  private lastHit = new Map<number, { dx: number; dz: number; power: number }>();
+  /** spinta della camera nella direzione del colpo, e un piccolo zoom sui colpi finali */
+  private kick = new THREE.Vector2();
+  private punch = 0;
+  private realTime = 0;
   private projs = new Map<number, THREE.Object3D>();
   private zones = new Map<number, THREE.Group>();
   private picks = new Map<number, THREE.Object3D>();
@@ -116,7 +126,7 @@ export class GameView {
   /** il sistema chiede meno movimento: scossa ridotta */
   private calm = reducedMotion();
   private columns: { mesh: THREE.Mesh; t: number }[] = [];
-  private slashes: { mesh: THREE.Mesh; t: number; max: number; base: number }[] = [];
+  private slashes: { mesh: THREE.Mesh; t: number; max: number; base: number; yaw: number; sweep: number }[] = [];
   private flashes: { mesh: THREE.Mesh; t: number; max: number; s: number }[] = [];
   private slashGeo = new Map<string, THREE.BufferGeometry>();
   private trauma = 0;
@@ -650,6 +660,32 @@ export class GameView {
           if (e.text) this.floatText(x, 2.3, z, e.text, 'info', e.color);
           break;
         }
+        case 'colpo': {
+          this.lastHit.set(e.id, { dx: e.dx, dz: e.dz, power: e.power });
+          const uv = this.units.get(e.id);
+          if (uv) uv.jolt = 0.12 + e.power * 0.03;
+          // la camera fa un piccolo scatto verso dove va il colpo
+          const kk = 0.07 + e.power * 0.05;
+          this.kick.x += e.dx * kk;
+          this.kick.y += e.dz * kk;
+          if (e.power === 3) this.punch = Math.max(this.punch, 0.05);
+          this.trauma = Math.min(1, this.trauma + (e.power === 3 ? 0.22 : e.power === 2 ? 0.16 : 0.07));
+          // scintille e schegge sparate via dal colpo, a cono
+          const c = new THREE.Color(e.color);
+          const n = 6 + e.power * 5;
+          for (let i = 0; i < n; i++) {
+            const a = Math.atan2(e.dz, e.dx) + (Math.random() - 0.5) * 1.3;
+            const sp = 4 + Math.random() * (3 + e.power * 2);
+            this.particles.push({ x: e.x, y: 0.7 + Math.random() * 0.3, z: e.z, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 3, vz: Math.sin(a) * sp, life: 0, max: 0.2 + Math.random() * 0.2, size: 0.035 + Math.random() * 0.045, color: i % 3 ? c : new THREE.Color('#ffffff'), g: 14 });
+          }
+          // sbuffo di polvere a terra sotto il nemico
+          for (let i = 0; i < 3 + e.power * 2; i++) {
+            const a = Math.random() * Math.PI * 2;
+            this.particles.push({ x: e.x, y: 0.08, z: e.z, vx: Math.cos(a) * 1.2 + e.dx * 1.5, vy: 0.4 + Math.random() * 0.6, vz: Math.sin(a) * 1.2 + e.dz * 1.5, life: 0, max: 0.4 + Math.random() * 0.2, size: 0.08 + Math.random() * 0.06, color: new THREE.Color('#9a8c78'), g: 0.5 });
+          }
+          if (e.power >= 2) this.ring(e.x, e.z, e.power === 3 ? 1.8 : 1.2, e.power === 3 ? '#ffe6b8' : '#fff1a8');
+          break;
+        }
         case 'fendente':
           this.slash(e.x, e.z, e.face, e.r, e.color, e.big, e.flip);
           break;
@@ -703,14 +739,16 @@ export class GameView {
     const key = `${arc}`;
     let geo = this.slashGeo.get(key);
     if (!geo) {
-      geo = new THREE.RingGeometry(0.8, 1, 24, 1, -arc / 2, arc);
+      geo = new THREE.RingGeometry(0.55, 1, 28, 2, -arc / 2, arc);
       // spessore che cresce verso il centro dell'arco: sembra una lama in movimento
       const pos = geo.attributes.position;
       const cols: number[] = [];
       for (let i = 0; i < pos.count; i++) {
         const a = Math.atan2(pos.getY(i), pos.getX(i));
         const k = 1 - Math.abs(a) / (arc / 2);
-        const outer = Math.hypot(pos.getX(i), pos.getY(i)) > 0.95 ? 1 : 0.35;
+        const rr = Math.hypot(pos.getX(i), pos.getY(i));
+        // bordo esterno pieno, dentro sfuma: una scia di lama, non un anello
+        const outer = rr > 0.95 ? 1 : rr > 0.7 ? 0.45 : 0;
         cols.push(k * outer, k * outer, k * outer);
       }
       geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -723,8 +761,15 @@ export class GameView {
     m.rotation.order = 'YXZ';
     m.rotation.set(-Math.PI / 2 + (flip ? -0.3 : 0.3), face - Math.PI / 2, 0);
     m.position.set(x, big ? 0.6 : 0.75, z);
+    // anima bianca dentro la scia colorata: il filo della lama
+    const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    core.scale.set(1.02, 1.02, 1);
+    core.position.z = 0.01;
+    m.add(core);
     this.scene.add(m);
-    this.slashes.push({ mesh: m, t: 0, max: big ? 0.26 : 0.18, base: Math.max(0.8, r) });
+    // la scia spazza: parte girata indietro e arriva in posizione, veloce all'inizio
+    const sweep = (flip ? 1 : -1) * (big ? 1.4 : 0.8);
+    this.slashes.push({ mesh: m, t: 0, max: big ? 0.3 : 0.2, base: Math.max(0.8, r), yaw: face - Math.PI / 2, sweep });
     if (big) this.burst(x + Math.sin(face) * r * 0.7, 0.7, z + Math.cos(face) * r * 0.7, color, 12, 3.5);
   }
 
@@ -783,11 +828,14 @@ export class GameView {
 
   // ───────────────────────── fotogramma ─────────────────────────
 
-  frame(dt: number, world: World | null) {
-    this.time += dt;
-    if (this.mode === 'hub') this.frameHub(dt);
-    else if (world) this.frameGame(dt, world);
-    this.updateFx(dt);
+  /** `slow` < 1 durante il fermo-immagine: il mondo quasi si ferma, la camera e i numeri no. */
+  frame(dt: number, world: World | null, slow = 1) {
+    const sdt = dt * slow;
+    this.time += sdt;
+    this.realTime += dt;
+    if (this.mode === 'hub') this.frameHub(sdt);
+    else if (world) this.frameGame(sdt, world, dt);
+    this.updateFx(sdt);
     this.pixel.render(this.scene, this.camera);
     this.updateFloaters(dt);
   }
@@ -812,7 +860,7 @@ export class GameView {
     void dt;
   }
 
-  private frameGame(dt: number, w: World) {
+  private frameGame(dt: number, w: World, real = dt) {
     const h = w.hero;
     const t = this.time;
 
@@ -821,18 +869,23 @@ export class GameView {
     this.camTarget.z += (h.z - this.camTarget.z) * Math.min(1, dt * 7);
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom;
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch);
     const elev = (55 * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1);
     const st = this.time * 34;
+    const kx = this.calm ? 0 : this.kick.x;
+    const kz = this.calm ? 0 : this.kick.y;
     this.camera.position.set(
-      this.camTarget.x + (Math.sin(st * 1.7) * 0.6 + Math.sin(st * 3.1) * 0.4) * shake * 0.5,
+      this.camTarget.x + kx + (Math.sin(st * 1.7) * 0.6 + Math.sin(st * 3.1) * 0.4) * shake * 0.5,
       Math.sin(elev) * distance + (Math.sin(st * 2.3) * 0.6 + Math.sin(st * 4.3) * 0.4) * shake * 0.5,
-      this.camTarget.z + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
+      this.camTarget.z + kz + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
     );
-    this.camera.lookAt(this.camTarget.x, 0.5, this.camTarget.z);
-    this.trauma = Math.max(0, this.trauma - dt * 1.6);
+    this.camera.lookAt(this.camTarget.x + kx, 0.5, this.camTarget.z + kz);
+    // scossa, spinta e zoom si smorzano col tempo vero, anche durante il fermo-immagine
+    this.trauma = Math.max(0, this.trauma - real * 1.6);
+    this.kick.multiplyScalar(Math.exp(-real * 14));
+    this.punch *= Math.exp(-real * 10);
 
     // Luci che seguono l'eroe
     this.sun.position.set(h.x - 5, 12, h.z + 6);
@@ -885,12 +938,30 @@ export class GameView {
       this.units.delete(id);
       this.dropExtras(v);
       v.rig.root.rotation.order = 'YXZ';
-      this.dying.push({ rig: v.rig, t: 0 });
+      // vola via nella direzione dell'ultimo colpo, più lontano se era un colpo finale
+      const lh = this.lastHit.get(id);
+      this.lastHit.delete(id);
+      const hx = v.rig.root.position.x - w.hero.x;
+      const hz = v.rig.root.position.z - w.hero.z;
+      const hl = Math.hypot(hx, hz) || 1;
+      const dx = lh ? lh.dx : hx / hl;
+      const dz = lh ? lh.dz : hz / hl;
+      const pw = lh ? lh.power : 1;
+      const heavy = v.rig.height > 2.2 || v.rig.root.scale.x > 1.3;
+      const sp = heavy ? 1 : 3 + pw * 1.6;
+      this.dying.push({ rig: v.rig, t: 0, vx: dx * sp, vz: dz * sp, spin: (Math.random() < 0.5 ? -1 : 1) * (heavy ? 0 : 4 + pw * 3), lift: heavy ? 0 : 0.35 + pw * 0.2 });
     }
     // morte: crolla all'indietro (chi vola precipita), poi sprofonda nel pavimento
     for (const d of this.dying) {
       d.t += dt;
       const r = d.rig;
+      // lanciato via: rallenta strisciando a terra, con un balzo e una giravolta
+      const fly = Math.max(0, 1 - d.t / 0.45);
+      r.root.position.x += d.vx * dt * fly;
+      r.root.position.z += d.vz * dt * fly;
+      if (d.t < 0.4) r.root.position.y = Math.sin((d.t / 0.4) * Math.PI) * d.lift;
+      r.root.rotation.y += d.spin * dt * fly;
+      if (d.t < 0.45 && Math.random() < 0.5) this.particles.push({ x: r.root.position.x, y: 0.1, z: r.root.position.z, vx: (Math.random() - 0.5) * 0.8, vy: 0.6 + Math.random() * 0.5, vz: (Math.random() - 0.5) * 0.8, life: 0, max: 0.45, size: 0.07 + Math.random() * 0.05, color: new THREE.Color('#a89880'), g: 1.5 });
       // cade accelerando (gravità), sbatte a terra e rimbalza appena
       const fall = Math.min(1, d.t / 0.35);
       const bounce = d.t > 0.35 && d.t < 0.53 ? Math.sin(((d.t - 0.35) / 0.18) * Math.PI) * 0.1 : 0;
@@ -1126,6 +1197,21 @@ export class GameView {
     da = Math.atan2(Math.sin(da), Math.cos(da));
     v.face += da * Math.min(1, dt * 14);
     rig.root.rotation.y = v.face;
+    // colpito: trema sul posto (tempo vero, così si vede anche nel fermo-immagine)
+    if (v.jolt && v.jolt > 0) {
+      v.jolt -= dt;
+      const j = Math.max(0, v.jolt) * 0.5;
+      rig.root.position.x += Math.sin(this.realTime * 90) * j;
+      rig.root.position.z += Math.cos(this.realTime * 70) * j * 0.5;
+    }
+    // sbuffi di polvere ai passi dell'eroe
+    if (u.kind === 'eroe' && u.moving) {
+      v.step = (v.step ?? 0) + dt;
+      if (v.step > 0.24) {
+        v.step = 0;
+        for (let i = 0; i < 2; i++) this.particles.push({ x: u.x - Math.sin(u.face) * 0.2 + (Math.random() - 0.5) * 0.2, y: 0.06, z: u.z - Math.cos(u.face) * 0.2 + (Math.random() - 0.5) * 0.2, vx: (Math.random() - 0.5) * 0.6, vy: 0.3 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.6, life: 0, max: 0.35, size: 0.06 + Math.random() * 0.03, color: new THREE.Color('#b0a088'), g: 0.6 });
+      }
+    }
     const sc = u.scale;
     const cur = rig.root.scale.x;
     rig.root.scale.setScalar(cur + (sc - cur) * Math.min(1, dt * 6));
@@ -1531,13 +1617,20 @@ export class GameView {
       sl.t += dt;
       const k = sl.t / sl.max;
       const e = 1 - (1 - k) * (1 - k);
-      sl.mesh.scale.setScalar(sl.base * (0.6 + e * 0.45));
-      (sl.mesh.material as THREE.MeshBasicMaterial).opacity = 0.85 * (k < 0.35 ? 1 : 1 - (k - 0.35) / 0.65);
+      sl.mesh.scale.setScalar(sl.base * (0.75 + e * 0.35));
+      const sw = Math.min(1, k / 0.45);
+      sl.mesh.rotation.y = sl.yaw + sl.sweep * (1 - (1 - (1 - sw) ** 3));
+      const op = k < 0.35 ? 1 : 1 - (k - 0.35) / 0.65;
+      (sl.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * op;
+      const core = sl.mesh.children[0] as THREE.Mesh | undefined;
+      if (core) (core.material as THREE.MeshBasicMaterial).opacity = op * op;
     }
     this.slashes = this.slashes.filter((sl) => {
       if (sl.t < sl.max) return true;
       this.scene.remove(sl.mesh);
       (sl.mesh.material as THREE.Material).dispose();
+      const core = sl.mesh.children[0] as THREE.Mesh | undefined;
+      if (core) (core.material as THREE.Material).dispose();
       return false;
     });
     for (const f of this.flashes) {

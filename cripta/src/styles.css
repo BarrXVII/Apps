@@ -2650,3 +2650,50 @@ button.ability.tech {
   font-size: 0.72rem;
   color: var(--muted);
 }
+
+/* campo base in orizzontale: squadra al centro, comandi in una riga in basso */
+@media (orientation: landscape) and (max-height: 600px) {
+  .hub-info {
+    position: absolute;
+    top: calc(54px + var(--sat));
+    left: 0;
+    right: 0;
+    margin: 0;
+    pointer-events: none;
+  }
+  .hub-nav {
+    position: absolute;
+    left: 50%;
+    bottom: calc(10px + var(--sab));
+    transform: translateX(-50%);
+    width: min(860px, calc(100vw - 24px - var(--sal) - var(--sar)));
+    max-width: none;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .hub-nav .btn.big {
+    flex: 1.5;
+    min-height: 54px;
+    font-size: 1rem;
+    padding: 0.4em 0.8em;
+  }
+  .hub-row {
+    flex: 2.6;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .hub-row .btn {
+    min-height: 54px;
+    font-size: 0.85rem;
+  }
+  /* le altre schermate scorrono tutte intere: in orizzontale l'altezza è poca */
+  .screen:not(.hub) {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .screen:not(.hub) .scroll {
+    flex: none;
+    overflow: visible;
+  }
+}

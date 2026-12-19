@@ -152,6 +152,8 @@ export interface Pickup {
 export type GameEvent =
   | { k: 'danno'; x: number; z: number; amount: number; crit: boolean; team: Team; heal?: boolean }
   | { k: 'testo'; x: number; z: number; text: string; color: string }
+  /** un colpo dell'eroe è andato a segno: direzione dall'eroe al bersaglio e forza (1 normale, 2 critico, 3 colpo finale) */
+  | { k: 'colpo'; id: number; x: number; z: number; dx: number; dz: number; power: number; color: string }
   | { k: 'boom'; x: number; z: number; r: number; color: string }
   | { k: 'fulmine'; pts: [number, number][]; color: string }
   | { k: 'morte'; id: number; x: number; z: number; color: string; boss: boolean }
@@ -727,6 +729,11 @@ export class World {
     this.events.push({ k: 'danno', x: tgt.x, z: tgt.z, amount: dmg, crit, team: tgt.team });
     this.events.push({ k: 'impatto', x: tgt.x, z: tgt.z, color: opts.color ?? (tgt.team === 'eroi' ? '#ff4a4a' : crit ? '#fff1a8' : '#ffd8a0'), big: crit || dmg > tgt.maxHp * 0.25 });
     if (crit) this.events.push({ k: 'suono', s: 'colpo-critico' });
+    if (src && src.kind === 'eroe' && opts.fromHit && tgt.team === 'mostri') {
+      const l = Math.hypot(tgt.x - src.x, tgt.z - src.z) || 1;
+      const power = src.combo === 3 ? 3 : crit ? 2 : 1;
+      this.events.push({ k: 'colpo', id: tgt.id, x: tgt.x, z: tgt.z, dx: (tgt.x - src.x) / l, dz: (tgt.z - src.z) / l, power, color: opts.color ?? (crit ? '#fff1a8' : '#ffe6b8') });
+    }
 
     if (src && src.team === 'eroi') {
       const ls = this.buffSum(src, 'lifesteal') + (this.passive(src) === 'vampira' ? 0.1 : 0);
@@ -1473,6 +1480,8 @@ export class World {
 
   private meleeHit(u: Unit, t: Unit, atk: number) {
     this.damage(u, t, atk, { fromHit: true });
+    // ogni colpo dell'eroe sposta un po' il nemico: si sente che lo hai preso
+    if (u.kind === 'eroe' && !t.dead) this.push(u, t, 0.32);
     this.events.push({ k: 'suono', s: 'colpo' });
     if (this.hasBuff(u, (b) => b.burnOnHit)) this.burnU(t, 3, atk * 0.3);
     if (this.passive(u) === 'brina') this.slowU(t, 1.5, 0.3);

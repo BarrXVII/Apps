@@ -47,6 +47,9 @@ function patch(m: THREE.Material) {
     std.map = grainTex();
     std.needsUpdate = true;
   }
+  // il mondo fermo (terreno, alberi, case) non trema e non si deforma: con la camera
+  // che si muove, centinaia di vertici agganciati a scatti facevano sfarfallare tutto
+  if (m.userData.steady) return;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.retroSnap = retroSnap;
     sh.vertexShader =

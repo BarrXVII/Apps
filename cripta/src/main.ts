@@ -576,8 +576,10 @@ function handleEvents(events: GameEvent[]) {
   for (const e of events) {
     if (e.k === 'suono') {
       play(e.s);
-      // fermo-immagine di un istante sui colpi pesanti: dà peso all'impatto
-      if (e.s === 'finale' || e.s === 'colpo-critico') hitStop = Math.max(hitStop, e.s === 'finale' ? 0.06 : 0.035);
+    } else if (e.k === 'colpo') {
+      // fermo-immagine solo quando il colpo arriva davvero: più lungo per critici e colpi finali.
+      // Un colpo durante un fermo già in corso non lo allunga (sennò la raffica si inchioda).
+      if (hitStop <= 0) hitStop = e.power === 3 ? 0.09 : e.power === 2 ? 0.065 : 0.045;
     } else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
     else if (e.k === 'caduto') hud.flash(`${world.team[e.slot].def.name} è a terra!`, 'bad');
     else if (e.k === 'uccisione') {
@@ -600,11 +602,13 @@ function handleEvents(events: GameEvent[]) {
 // ───────────────────────── ciclo ─────────────────────────
 
 let lastT = performance.now();
+const debug = { slowmo: 1 };
 let acc = 0;
 let hitStop = 0;
 const STEP = 1 / 60;
 function loop(now: number) {
-  const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000));
+  // `slowmo` serve solo ai test nel browser per guardare un colpo al rallentatore
+  const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)) * debug.slowmo;
   lastT = now;
   const live = !!world && !paused && !modal;
   if (world && run && live) {
@@ -628,7 +632,7 @@ function loop(now: number) {
       setTimeout(() => defeated(), 1100);
     }
   } else acc = 0;
-  view.frame(live ? dt : 0, world);
+  view.frame(live ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   requestAnimationFrame(loop);
 }
 
@@ -651,4 +655,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), save: () => saveWorld() } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), save: () => saveWorld(), debug } });
