@@ -2304,19 +2304,22 @@ export class World {
         } else this.stepToward(u, u.homeX, u.homeZ, this.speedOf(u) * 1.3 * dt, false);
         return;
       }
-      if (u.awake && !u.boss && (dist(u.x, u.z, u.homeX, u.homeZ) > 16 || dist(u.x, u.z, h.x, h.z) > 15 || h.dead)) {
+      // nel villaggio si è al sicuro: nessun mostro, boss compresi, ci insegue dentro.
+      // Il boss poi non lascia la sua arena: oltre un certo raggio dalla tana torna indietro.
+      const safe = this.inVillage(h.x, h.z);
+      const far = u.boss ? dist(u.x, u.z, u.homeX, u.homeZ) > 12 || dist(u.x, u.z, h.x, h.z) > 16 : dist(u.x, u.z, u.homeX, u.homeZ) > 16 || dist(u.x, u.z, h.x, h.z) > 15;
+      if (u.awake && (far || h.dead || safe)) {
         u.awake = false;
-        u.returning = 7;
+        u.returning = u.boss ? 8 : 7;
         u.state = 'idle';
+        u.cast = null;
         return;
       }
-      if (u.awake && u.boss && dist(u.x, u.z, h.x, h.z) > 20) {
-        // il boss non lascia la sua arena: torna al centro e si rigenera
-        u.awake = false;
-        u.returning = 8;
-        u.state = 'idle';
-        return;
-      }
+    } else if (this.open && u.awake && !u.boss && u.kind !== 'evocato' && (this.inVillage(h.x, h.z) || h.dead || dist(u.x, u.z, h.x, h.z) > 18)) {
+      // mostri senza campo (evocati dai boss, melme divise): smettono di inseguire
+      u.awake = false;
+      u.moving = false;
+      return;
     }
     if (!u.awake) {
       const d = dist(u.x, u.z, h.x, h.z);
@@ -3153,6 +3156,11 @@ export class World {
   private heroOf(id: number): Unit {
     const h2 = this.p2?.hero;
     return h2 && h2.id === id ? h2 : this.hero;
+  }
+
+  /** Dentro il villaggio di Pietranera (o al suo recinto): zona sicura. */
+  private inVillage(x: number, z: number): boolean {
+    return isOverworld(this.d) && regionOf(this.d, x, z) === 'villaggio';
   }
 
   /** L'eroe più vicino a un mostro (in due giocatori i mostri scelgono chi inseguire). */

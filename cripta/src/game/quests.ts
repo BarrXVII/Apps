@@ -449,6 +449,8 @@ export interface QuestState {
   n: number;
   /** luoghi già visitati (esplora) */
   seen?: string[];
+  /** l'obiettivo era già stato raggiunto prima di accettare: l'NPC se ne stupisce */
+  early?: boolean;
 }
 
 /** Ciò che serve del profilo: tenuto separato per i test. */
@@ -460,6 +462,8 @@ export interface QuestProfile {
   grimoire: string[];
   quests: Record<string, QuestState>;
   freePacks: PackId[];
+  /** boss già sconfitti (non tornano più) */
+  bosses?: string[];
 }
 
 // ───────────────────────── fama (livello della compagnia) ─────────────────────────
@@ -573,8 +577,40 @@ export function accept(p: QuestProfile, id: string): boolean {
   const q = QUEST_BY_ID[id];
   if (!q || p.quests[id] || !q.requires.every((r) => p.quests[r]?.s === 'fatta')) return false;
   p.quests[id] = { s: 'attiva', n: 0, seen: q.objective.kind === 'esplora' ? [] : undefined };
+  settleDone(p);
   return true;
 }
+
+/**
+ * Missioni il cui obiettivo è già stato raggiunto prima: un boss sconfitto non torna più,
+ * quindi la missione di ucciderlo si completa subito (e chi la dà resta sorpreso).
+ * Sistema anche i salvataggi rimasti bloccati. Restituisce le missioni sistemate.
+ */
+export function settleDone(p: QuestProfile): QuestDef[] {
+  const out: QuestDef[] = [];
+  for (const q of QUESTS) {
+    const st = p.quests[q.id];
+    if (!st || st.s !== 'attiva') continue;
+    const o = q.objective;
+    if (o.kind === 'boss' && p.bosses?.includes(o.enemy)) {
+      st.n = 1;
+      st.s = 'pronta';
+      st.early = true;
+      out.push(q);
+    }
+  }
+  return out;
+}
+
+/** Cosa dice chi ti dà una missione che avevi già portato a termine. */
+export const SURPRISED = [
+  'Aspetta… l’hai già fatto? E io che stavo in pensiero per niente!',
+  'Come sarebbe, è già sistemato? Sei più veloce delle voci in taverna!',
+  'Non ci posso credere: ci avevi già pensato tu, prima ancora che te lo chiedessi!',
+  'Allora le chiacchiere erano vere… qualcuno l’aveva già fatto. Ed eri tu!',
+  'Già fatto?! Beh, un lavoro così merita lo stesso la sua ricompensa.',
+  'Per tutti i santi di Pietranera… mi hai preceduto! Tieni, te la sei guadagnata.',
+];
 
 export function goal(q: QuestDef): number {
   const o = q.objective;
@@ -701,7 +737,11 @@ export function talk(p: QuestProfile, npcId: string, chat = 0): Talk {
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: 'Vedi la merce' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
-  if (ready) return { npc, text: ready.done, quest: ready, choices: [{ kind: 'consegna', quest: ready.id, label: 'Ritira la ricompensa' }, ...extra] };
+  if (ready) {
+    const st = p.quests[ready.id];
+    const text = st.early ? `${SURPRISED[Math.floor(Math.random() * SURPRISED.length)]} ${ready.done}` : ready.done;
+    return { npc, text, quest: ready, choices: [{ kind: 'consegna', quest: ready.id, label: 'Ritira la ricompensa' }, ...extra] };
+  }
   const offer = offers(p, npcId)[0];
   if (offer) return { npc, text: offer.offer, quest: offer, choices: [{ kind: 'accetta', quest: offer.id, label: 'Accetto' }, ...extra, { kind: 'chiudi', label: 'Non ora' }] };
   const doing = openWith(p, npcId)[0];

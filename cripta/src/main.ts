@@ -7,7 +7,7 @@ import './styles.css';
 import { MAX_POTIONS, World, makeSlot, newRunState, type GameEvent, type RunState } from './game/combat';
 import { HEROES, heroById } from './game/heroes';
 import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type OverworldData, type RegionId } from './game/overworld';
-import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
+import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, settleDone, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
 import { minimapImage } from './render/overworld';
 import { dialogueBox, grimoireDialog, journalDialog, mapDialog, shopDialog, type MapMode } from './ui/rpg';
 import { MERCHANTS, SHOPS, buy, stock, type ShopId } from './game/shops';
@@ -225,6 +225,8 @@ function startWorld() {
   run = newRunState();
   run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
   world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests });
+  // salvataggi rimasti bloccati su una missione già fatta (boss sconfitto prima di accettarla)
+  settleDone(profile);
   const sp = spawnPoint();
   world.restoreTeam(sp.x, sp.z);
   syncQuestItems();
@@ -342,6 +344,13 @@ function openTalk(id: string) {
       if (!accept(profile, c.quest)) return;
       profile.track = c.quest;
       syncQuestItems();
+      if (profile.quests[c.quest]?.s === 'pronta') {
+        // l'avevi già fatta (es. il boss era già caduto): te la consegna subito, sorpreso
+        refreshMarks();
+        saveWorld();
+        setTimeout(() => openTalk(id), 350);
+        return;
+      }
       hud.flash(`Nuova missione: ${QUEST_BY_ID[c.quest].title}`, '');
       play('campana');
     } else if (c.kind === 'consegna') {
