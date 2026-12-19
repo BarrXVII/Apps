@@ -1,5 +1,5 @@
 // Macchina delle capsule: scegli la capsula, gira la manovella, scopri il pezzo.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CAPSULE_INFO, CAPSULES, ODDS } from '../lib/rewards';
 import { openOne, useStore } from '../lib/store';
 import type { Capsule } from '../lib/types';
@@ -8,6 +8,7 @@ import { RARITY_LABEL } from '../lib/catalog';
 import { Reveal } from '../components/Reveal';
 import { CapsuleBall } from '../components/CapsuleBall';
 import { play } from '../lib/feel';
+import { bounceDrop, run, spring } from '../lib/motion';
 
 // Mucchio di capsule nella cupola: file sfalsate dal basso, come palline appoggiate.
 const D = 46; // diametro
@@ -40,11 +41,15 @@ export default function Capsules() {
   const [opened, setOpened] = useState(0);
   const have = s.core.capsules[sel];
   const balls = useMemo(pile, []);
+  const knob = useRef<HTMLSpanElement>(null);
 
   const spin = (c: Capsule = sel) => {
     if (s.core.capsules[c] <= 0 || spinning) return;
     setSpinning(true);
+    const from = turns * 360;
     setTurns((t) => t + 1);
+    // La manovella gira con una molla: parte, supera un po' il giro e torna indietro.
+    run(knob.current, spring((p) => ({ transform: `rotate(${(from + p * 360).toFixed(1)}deg)` }), { stiffness: 70, damping: 9 }));
     setOut(null);
     play('tick');
     setTimeout(() => play('tick'), 220);
@@ -68,7 +73,7 @@ export default function Capsules() {
           const n = s.core.capsules[c];
           const [c1, c2] = CAPSULE_INFO[c].colors;
           return (
-            <button key={c} className={`cap-pick ${sel === c ? 'on' : ''} ${n ? '' : 'empty'}`} style={{ ['--c1' as string]: c1, ['--c2' as string]: c2 }} onClick={() => setSel(c)} aria-pressed={sel === c}>
+            <button key={c} className={`cap-pick ${sel === c ? 'on' : ''} ${n ? '' : 'empty'}`} style={{ ['--c1' as string]: c1, ['--c2' as string]: c2 }} onClick={(e) => { setSel(c); run(e.currentTarget.querySelector('.capball'), spring((p) => ({ transform: `scale(${(0.6 + 0.4 * p).toFixed(3)}) rotate(${((1 - p) * -40).toFixed(1)}deg)` }), { stiffness: 260, damping: 11 }), { fill: 'none' }); }} aria-pressed={sel === c}>
               <span className="cap-n">{n}</span>
               <CapsuleBall kind={c} size={50} />
               <span className="cap-name">{CAPSULE_INFO[c].label}</span>
@@ -90,11 +95,11 @@ export default function Capsules() {
         <div className="gacha-base">
           <div className="gacha-plate">{CAPSULE_INFO[sel].label} · {have}</div>
           <button className="gacha-crank" onClick={() => spin()} disabled={have <= 0 || spinning} aria-label="Gira la manovella">
-            <span className="knob" style={{ transform: `rotate(${turns * 360}deg)` }}><i /></span>
+            <span className="knob" ref={knob} style={{ transform: `rotate(${turns * 360}deg)` }}><i /></span>
           </button>
           <div className="gacha-chute">
             <span className="flap" />
-            {out && <CapsuleBall kind={out} size={40} className="pop-out" />}
+            {out && <div className="pop-out" ref={(el) => { if (el && !el.dataset.done) { el.dataset.done = '1'; run(el, bounceDrop(38, { spin: -520, restitution: 0.5 })); } }}><CapsuleBall kind={out} size={40} /></div>}
           </div>
         </div>
       </div>
