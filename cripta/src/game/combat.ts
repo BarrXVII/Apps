@@ -1,4 +1,5 @@
 // Il motore del combattimento in tempo reale. Stato puro: nessuna grafica, si può testare senza browser.
+import { castOf, type CastPose } from './castfx';
 import { Rng } from './rng';
 import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } from './dungeon';
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
@@ -80,6 +81,10 @@ export interface Unit {
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number> };
   /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
   leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number };
+  /** abilità in preparazione: l'eroe si carica e l'effetto parte quando t arriva a max (which 2 = suprema) */
+  cast: null | { id: string; which: 0 | 1 | 2; t: number; max: number; pose: CastPose; color: string };
+  /** posa dell'ultima abilità scatenata: guida il movimento che segue (castAnim) */
+  castPose: CastPose | null;
   channel: null | { kind: 'soffio' | 'lame'; t: number; tick: number };
   /** per le evocazioni: moltiplicatore danni del padrone */
   coins: number;
@@ -180,6 +185,12 @@ export type GameEvent =
   | { k: 'carica-colpo'; id: number }
   /** l'eroe atterra da un salto: crepe e polvere */
   | { k: 'atterraggio'; x: number; z: number; r: number }
+  /** il Colpo d'incudine si schianta a terra: esplosione, crepe e schegge */
+  | { k: 'incudine'; x: number; z: number; r: number }
+  /** l'eroe comincia a caricare un'abilità */
+  | { k: 'preparazione'; id: number; skill: string; pose: CastPose; t: number; color: string; ult: boolean }
+  /** l'abilità caricata parte adesso */
+  | { k: 'rilascio'; id: number; skill: string; pose: CastPose; x: number; z: number; face: number; color: string; ult: boolean }
   /** un mostro è caduto: per missioni ed esperienza */
   | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean }
   /** raccolto un oggetto delle missioni */
@@ -213,6 +224,7 @@ export type SoundId =
   | 'melma'
   | 'ali'
   | 'tonfo'
+  | 'carica'
   | 'pozione'
   | 'altare'
   | 'terme'
@@ -464,6 +476,8 @@ export class World {
       blockT: 0,
       dash: null,
       leap: null,
+      cast: null,
+      castPose: null,
       channel: null,
       coins: 0,
       combo: 0,
@@ -950,6 +964,7 @@ export class World {
     const u = this.spawnHero(slot, old.x, old.z);
     u.face = old.face;
     u.castAnim = 0;
+    u.castPose = 'invoca';
     this.hero = u;
     this.swapCd = forced ? 0.5 : 1.2;
     this.events.push({ k: 'scambio', slot });
@@ -1000,7 +1015,7 @@ export class World {
     const slot = this.team[this.active];
     if (which === 1 && !slot.skill2) return false;
     const cd = which === 1 ? slot.skillCd2 : slot.skillCd;
-    return cd <= 0 && this.hero.stun <= 0 && this.hero.freeze <= 0 && !this.hero.dash;
+    return cd <= 0 && this.hero.stun <= 0 && this.hero.freeze <= 0 && !this.hero.dash && !this.hero.leap && !this.hero.cast;
   }
 
   /** Ricarica totale di un'abilità per questo eroe (per l'interfaccia). */
@@ -1011,26 +1026,89 @@ export class World {
   }
   canUseUlt(): boolean {
     const slot = this.team[this.active];
-    return slot.ult >= ULT_MAX && this.hero.stun <= 0 && this.hero.freeze <= 0;
+    return slot.ult >= ULT_MAX && this.hero.stun <= 0 && this.hero.freeze <= 0 && !this.hero.dash && !this.hero.leap && !this.hero.cast;
   }
 
   useSkill(which: 0 | 1 = 0): boolean {
     if (!this.canUseSkill(which)) return false;
     const slot = this.team[this.active];
     const ab = (which === 1 ? slot.skill2 : slot.skill)!;
+    if (!this.castable(ab.id)) return false;
+    if (which === 1) slot.skillCd2 = ab.cost * this.cooldownMul(slot);
+    else slot.skillCd = ab.cost * this.cooldownMul(slot);
+    this.startCast(ab.id, which, ab.name, false);
+    return true;
+  }
+
+  /** Le abilità che hanno bisogno di un bersaglio non partono a vuoto. */
+  private castable(id: string): boolean {
+    const h = this.hero;
+    if (id === 'ombra') {
+      const t = this.aimDir().target;
+      return !!t && dist(h.x, h.z, t.x, t.z) <= 9;
+    }
+    if (id === 'lampo') return !!this.nearestFoe(h.x, h.z, 6.5, 'eroi');
+    if (id === 'catena') return !!(this.aimDir().target ?? this.nearestFoe(h.x, h.z, 7, 'eroi'));
+    return true;
+  }
+
+  /** L'eroe si ferma, si gira verso il bersaglio e comincia a caricare. */
+  private startCast(id: string, which: 0 | 1 | 2, name: string, ult: boolean) {
+    const h = this.hero;
+    const c = castOf(id, ult);
+    const aim = this.aimDir(ult ? 10 : 9);
+    h.face = Math.atan2(aim.x, aim.z);
+    h.cast = { id, which, t: 0, max: c.t, pose: c.pose, color: c.color };
+    h.moving = false;
+    this.events.push({ k: 'preparazione', id: h.id, skill: id, pose: c.pose, t: c.t, color: c.color, ult });
+    this.events.push({ k: 'abilita', slot: this.active, ult, name });
+    this.events.push({ k: 'suono', s: 'carica' });
+  }
+
+  /** Fine della carica: parte l'effetto vero. */
+  private releaseCast() {
+    const h = this.hero;
+    const c = h.cast!;
+    h.cast = null;
+    h.castPose = c.pose;
+    h.castAnim = 0;
+    const slot = this.team[this.active];
+    this.events.push({ k: 'rilascio', id: h.id, skill: c.id, pose: c.pose, x: h.x, z: h.z, face: h.face, color: c.color, ult: c.which === 2 });
+    if (c.which === 2) {
+      this.releaseUlt(c.id);
+      this.events.push({ k: 'suono', s: 'suprema' });
+      return;
+    }
+    const ok = this.releaseSkill(c.id);
+    if (!ok) {
+      // il bersaglio è sparito durante la carica: la ricarica torna indietro
+      if (c.which === 1) slot.skillCd2 = 0;
+      else slot.skillCd = 0;
+      return;
+    }
+    this.events.push({ k: 'suono', s: 'abilita' });
+  }
+
+  private releaseSkill(id: string): boolean {
     const h = this.hero;
     const atk = this.atkOf(h);
     const aim = this.aimDir();
     h.face = Math.atan2(aim.x, aim.z);
     let ok = true;
-    switch (ab.id) {
+    switch (id) {
       case 'incudine': {
-        for (const f of this.foesInRadius(h.x, h.z, 2.6, 'eroi')) {
-          this.damage(h, f, atk * 1.6);
+        // l'incudine cade davanti all'eroe: l'esplosione parte da lì
+        const cx = h.x + aim.x * 0.9;
+        const cz = h.z + aim.z * 0.9;
+        for (const f of this.foesInRadius(cx, cz, 2.9, 'eroi')) {
+          this.damage(h, f, atk * 1.6, { fromHit: true });
           this.stun(f, 1.2);
+          this.push(h, f, 1.1);
         }
-        this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2.6, color: '#ffb35c' });
-        this.events.push({ k: 'scuoti', amount: 0.3 });
+        this.events.push({ k: 'incudine', x: cx, z: cz, r: 2.9 });
+        this.events.push({ k: 'suono', s: 'esplosione' });
+        this.events.push({ k: 'suono', s: 'tonfo' });
+        this.events.push({ k: 'scuoti', amount: 0.75 });
         break;
       }
       case 'raffica': {
@@ -1133,15 +1211,9 @@ export class World {
         h.channel = { kind: 'soffio', t: 1.5, tick: 0 };
         break;
       default:
-        ok = this.useTechnique(ab.id, h, aim, atk);
+        ok = this.useTechnique(id, h, aim, atk);
     }
-    if (!ok) return false;
-    if (which === 1) slot.skillCd2 = ab.cost * this.cooldownMul(slot);
-    else slot.skillCd = ab.cost * this.cooldownMul(slot);
-    h.castAnim = 0;
-    this.events.push({ k: 'abilita', slot: this.active, ult: false, name: ab.name });
-    this.events.push({ k: 'suono', s: 'abilita' });
-    return true;
+    return ok;
   }
 
   /** Le tecniche sbloccabili, comuni a più eroi. */
@@ -1223,11 +1295,17 @@ export class World {
   useUlt(): boolean {
     if (!this.canUseUlt()) return false;
     const slot = this.team[this.active];
+    slot.ult = 0;
+    this.startCast(slot.def.ultimate.id, 2, slot.def.ultimate.name, true);
+    return true;
+  }
+
+  private releaseUlt(id: string) {
     const h = this.hero;
     const atk = this.atkOf(h);
     const aim = this.aimDir(10);
     h.face = Math.atan2(aim.x, aim.z);
-    switch (slot.def.ultimate.id) {
+    switch (id) {
       case 'forgia':
         h.buffs.push({ id: 'forgia', t: 6, def: 0.6, burnOnHit: true });
         this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2, color: '#ff6a00' });
@@ -1345,11 +1423,6 @@ export class World {
         break;
       }
     }
-    slot.ult = 0;
-    h.castAnim = 0;
-    this.events.push({ k: 'abilita', slot: this.active, ult: true, name: slot.def.ultimate.name });
-    this.events.push({ k: 'suono', s: 'suprema' });
-    return true;
   }
 
   private cone(h: Unit, aim: { x: number; z: number }, range: number, half: number, fn: (u: Unit) => void) {
@@ -1673,6 +1746,21 @@ export class World {
         this.events.push({ k: 'suono', s: 'tonfo' });
         this.events.push({ k: 'scuoti', amount: 0.4 });
       }
+      return;
+    }
+
+    // Carica di un'abilità: fermo, girato verso il bersaglio; alla fine parte l'effetto
+    if (h.cast) {
+      h.cast.t += dt;
+      h.moving = false;
+      const aim = this.aimDir(h.cast.which === 2 ? 10 : 9);
+      if (aim.target) {
+        const want = Math.atan2(aim.x, aim.z);
+        let da = want - h.face;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        h.face += da * Math.min(1, dt * 10);
+      }
+      if (h.cast.t >= h.cast.max) this.releaseCast();
       return;
     }
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Extra, HeroDef, Skin, Hat, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
-import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInOutSine, backOut } from './motion';
+import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInQuad, easeInOutSine, backOut, clamp01 } from './motion';
 
 export interface Rig {
   root: THREE.Group;
@@ -2008,11 +2008,15 @@ function base(o: THREE.Object3D): Base {
  * Aggiorna la posa del modello: respiro, camminata, attacco (diverso per arma o mostro),
  * incantesimo, contraccolpo quando viene colpito, mantelli e code, luci che pulsano.
  */
-export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number, castAnim: number, speed = 1, hit = 0, combo = 1) {
+/**
+ * `castPose` e `charge` guidano le abilità: charge va da 0 a 1 mentre l'eroe si carica
+ * (-1 se non sta caricando); dopo il rilascio castAnim conta i secondi del movimento che segue.
+ */
+export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number, castAnim: number, speed = 1, hit = 0, combo = 1, castPose: string | null = null, charge = -1) {
   // il colpo finale della combo dura di più; il martello è più lento perché pesa
   const style = rig.style ?? 'fendente';
   const heavy = style === 'schianto';
-  const atkLen = (combo === 3 ? 0.44 : 0.32) * (heavy ? 1.12 : 1);
+  const atkLen = (combo === 3 ? 0.6 : 0.42) * (heavy ? 1.12 : 1);
   const walk = moving ? Math.sin(t * 11 * speed) : 0;
   const ap = atkAnim < atkLen ? atkAnim / atkLen : 1;
   // Il danno arriva quando premi: la carica è un guizzo di pochi fotogrammi, poi il colpo
@@ -2030,7 +2034,7 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   const jump = (h: number, until = 0.5) => (ap < until ? Math.sin((ap / until) * Math.PI) * h : 0);
   const cp = castAnim / 0.4;
   // incantesimo: le braccia scattano in alto con un rimbalzo, poi si abbassano piano
-  const cast = cp < 1 ? (cp < 0.22 ? backOut(cp / 0.22, 1.4) : 1 - easeInOutSine((cp - 0.22) / 0.78)) : 0;
+  const cast = castPose || charge >= 0 ? 0 : cp < 1 ? (cp < 0.22 ? backOut(cp / 0.22, 1.4) : 1 - easeInOutSine((cp - 0.22) / 0.78)) : 0;
   const breath = Math.sin(t * 2.4);
   // scatto all'indietro e piccolo rimbalzo oltre la posa di riposo
   const recoil = hit > 0 ? recoilCurve(1 - hit / 0.15) : 0;
@@ -2212,6 +2216,212 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
       }
     }
   }
+  // ── abilità: carica lenta e leggibile, poi il rilascio di scatto e un ritorno morbido ──
+  /** schiacciato (<0) o allungato (>0) per la carica, a volume costante */
+  let castSq = 0;
+  const REL = 0.55;
+  if (charge >= 0 || (castPose && castAnim < REL)) {
+    const c = charge >= 0 ? clamp01(charge) : 1;
+    const r = charge >= 0 ? -1 : castAnim / REL;
+    // rel: 1 appena rilasciato, poi scende piano a 0 (follow-through)
+    const rel = r < 0 ? 0 : 1 - easeInOutSine(r);
+    // tremito che cresce verso la fine della carica: l'energia sta per esplodere
+    const quiver = charge >= 0 ? Math.sin(t * 70) * c * c * 0.05 : 0;
+    const k = (a: number, b: number) => clamp01((c - a) / (b - a));
+    switch (castPose) {
+      case 'schianto': {
+        if (r < 0) {
+          // 1) si china a prendere l'incudine  2) la solleva sopra la testa  3) salta  4) ricade
+          const grab = easeInOutSine(k(0, 0.22));
+          const lift = backOut(k(0.22, 0.55), 1.2);
+          const air = k(0.6, 1);
+          lx = rx = -0.5 * grab * (1 - lift) - 3.05 * lift + quiver;
+          lz = 0.25 * lift;
+          rz = -0.25 * lift;
+          lean = 0.45 * grab * (1 - lift) - 0.3 * lift + 0.2 * easeInQuad(air);
+          stance = grab * (1 - lift);
+          castSq = -0.16 * grab * (1 - lift) + 0.1 * lift * (1 - air) - (c > 0.5 && c < 0.6 ? 0.08 : 0);
+          // sale veloce e ricade accelerando: tocca terra proprio al rilascio
+          hop = air < 0.55 ? easeOutQuad(air / 0.55) * 0.8 : (1 - easeInQuad((air - 0.55) / 0.45)) * 0.8;
+          twist = -0.15 * lift;
+        } else {
+          // schianto: braccia giù di colpo davanti, corpo piegato e schiacciato, poi si rialza
+          lx = rx = -0.85 * rel - 0.1;
+          lz = 0.15 * rel;
+          rz = -0.15 * rel;
+          lean = 0.55 * rel;
+          stance = rel;
+          castSq = -0.22 * (r < 0.25 ? 1 - r / 0.25 : 0) + 0.04 * Math.sin(clamp01(r) * Math.PI) * (r > 0.25 ? 1 : 0);
+          hop = 0;
+        }
+        break;
+      }
+      case 'tiro': {
+        if (r < 0) {
+          // tende l'arco: un braccio avanti, l'altro tira indietro fino alla guancia
+          const draw = easeInOutSine(k(0, 0.8));
+          lx = -1.55 * draw + quiver;
+          rx = -1.5 * draw;
+          rz = -0.5 * draw;
+          twist = -0.55 * draw;
+          lean = -0.1 * draw;
+          stance = draw * 0.8;
+          castSq = -0.06 * draw;
+        } else {
+          // scocca: il busto scatta in avanti, la mano vola indietro per il rinculo
+          lx = -1.5 * rel;
+          rx = -0.9 * rel;
+          rz = 0.4 * rel;
+          twist = 0.3 * rel;
+          lean = -0.18 * rel;
+          push = -0.12 * rel;
+          stance = rel * 0.7;
+          castSq = 0.06 * rel;
+        }
+        break;
+      }
+      case 'invoca': {
+        if (r < 0) {
+          // braccia lente al cielo, il corpo si solleva e galleggia
+          const up = easeInOutSine(k(0, 0.75));
+          lx = rx = -2.9 * up + quiver;
+          lz = 0.55 * up;
+          rz = -0.55 * up;
+          lean = -0.22 * up;
+          hop = 0.28 * easeInOutSine(k(0.2, 1)) + Math.sin(t * 5) * 0.03 * up;
+          castSq = 0.06 * up;
+          twist = Math.sin(t * 3) * 0.06 * up;
+        } else {
+          // spinge l'incantesimo in avanti con tutte e due le mani
+          lx = rx = -1.65 * rel;
+          lz = 0.2 * rel;
+          rz = -0.2 * rel;
+          lean = 0.28 * rel;
+          push = 0.16 * rel;
+          hop = 0.28 * (1 - easeOutQuad(clamp01(r * 2.5)));
+          stance = rel * 0.8;
+          castSq = r < 0.2 ? 0.1 * (1 - r / 0.2) : 0;
+        }
+        break;
+      }
+      case 'scatto': {
+        if (r < 0) {
+          // si comprime come una molla, braccia indietro
+          const crouch = easeInOutSine(k(0, 0.7));
+          lx = rx = 0.95 * crouch;
+          lean = 0.6 * crouch;
+          stance = crouch;
+          castSq = -0.2 * crouch + quiver * 0.5;
+          hop = -0.08 * crouch;
+        } else {
+          castSq = 0.1 * rel;
+          lean = 0.3 * rel;
+        }
+        break;
+      }
+      case 'soffio': {
+        if (r < 0) {
+          // prende fiato: petto in fuori, testa e busto all'indietro
+          const inhale = easeInOutSine(k(0, 0.85));
+          lean = -0.4 * inhale;
+          lx = rx = -0.6 * inhale;
+          lz = 0.9 * inhale;
+          rz = -0.9 * inhale;
+          castSq = 0.09 * inhale + quiver * 0.4;
+        } else {
+          lean = 0.35 * rel;
+          push = 0.12 * rel;
+          lx = rx = -0.4 * rel;
+          castSq = -0.08 * rel;
+        }
+        break;
+      }
+      case 'ruggito': {
+        if (r < 0) {
+          // si raccoglie, pugni stretti al petto
+          const hunch = easeInOutSine(k(0, 0.8));
+          lean = 0.45 * hunch;
+          lx = rx = -0.5 * hunch;
+          lz = -0.35 * hunch;
+          rz = 0.35 * hunch;
+          stance = hunch * 0.6;
+          castSq = -0.14 * hunch + quiver * 0.6;
+        } else {
+          // esplode verso il cielo a braccia larghe
+          lean = -0.35 * rel;
+          lx = rx = -1.9 * rel;
+          lz = 1.2 * rel;
+          rz = -1.2 * rel;
+          hop = 0.2 * Math.sin(clamp01(r * 2) * Math.PI);
+          castSq = 0.12 * rel;
+          headShake = Math.sin(t * 45) * 0.12 * rel;
+        }
+        break;
+      }
+      case 'lancio': {
+        if (r < 0) {
+          // il braccio fa girare il colpo dietro la spalla, sempre più veloce
+          const spin = easeInQuad(c) * Math.PI * 3;
+          rx = -1.6 - Math.sin(spin) * 1.3;
+          rz = -0.4 - Math.cos(spin) * 0.3;
+          lx = -0.9 * easeInOutSine(k(0, 0.4));
+          twist = -0.6 * easeInOutSine(k(0, 0.6));
+          lean = -0.12 * c;
+          stance = c * 0.7;
+          castSq = -0.05 * c;
+        } else {
+          // lancia: braccio teso avanti, busto che segue
+          rx = -1.6 * rel;
+          rz = 0.3 * rel;
+          lx = 0.4 * rel;
+          twist = 0.5 * rel;
+          lean = 0.3 * rel;
+          push = 0.18 * rel;
+          stance = rel;
+          castSq = 0.07 * rel;
+        }
+        break;
+      }
+      case 'guardia': {
+        if (r < 0) {
+          const g = easeInOutSine(k(0, 0.6));
+          lx = rx = -1.4 * g;
+          lz = -0.6 * g;
+          rz = 0.6 * g;
+          lean = 0.2 * g;
+          stance = g;
+          castSq = -0.12 * g + quiver * 0.4;
+        } else {
+          lx = rx = -1.4 * rel;
+          lz = 0.8 * rel;
+          rz = -0.8 * rel;
+          push = 0.1 * rel;
+          castSq = 0.08 * rel;
+        }
+        break;
+      }
+      case 'turbine': {
+        if (r < 0) {
+          // si attorciglia all'indietro: la molla si carica
+          const coil = easeInOutSine(k(0, 0.85));
+          twist = -1.3 * coil;
+          rx = -1.2 * coil;
+          rz = -1 * coil;
+          lx = -0.6 * coil;
+          lean = 0.25 * coil;
+          stance = coil;
+          castSq = -0.12 * coil;
+        } else {
+          twist = -1.3 + easeOutCubic(clamp01(r * 1.4)) * (Math.PI * 2 + 1.3);
+          rx = -1.2 * rel;
+          rz = -1.3 * rel;
+          hop = 0.18 * Math.sin(clamp01(r * 1.6) * Math.PI);
+          castSq = 0.05 * rel;
+        }
+        break;
+      }
+    }
+  }
   // affondo delle gambe: la destra avanti piegata, la sinistra indietro tesa
   if (stance > 0 && !moving) {
     if (rig.legL) rig.legL.rotation.x += stance * 0.45;
@@ -2296,7 +2506,7 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     // si schiaccia quando viene colpito e appena appoggia il piede camminando
     const br = 1 + breath * (moving ? 0.008 : 0.02);
     const footfall = moving ? (1 - Math.abs(walk)) ** 4 * 0.035 : 0;
-    const sy = br * (1 - antic * 0.07 + snap * 0.08 - Math.max(0, recoil) * 0.08 - footfall);
+    const sy = br * (1 - antic * 0.07 + snap * 0.08 - Math.max(0, recoil) * 0.08 - footfall + castSq);
     const sxz = 1 / Math.sqrt(sy / br);
     rig.body.scale.set(bb.s * sxz, bb.s * sy, bb.s * sxz);
   }

@@ -108,11 +108,60 @@ describe('balzo devastante', () => {
     w.input.skill = true;
     w.step(1 / 60);
     w.input.skill = false;
+    // prima si carica sul posto, poi salta
+    expect(h.cast?.id).toBe('balzo');
+    for (let i = 0; i < 60 && !h.leap; i++) w.step(1 / 60);
+    expect(h.cast).toBeNull();
     expect(h.leap).toBeTruthy();
     expect(foe.hp).toBe(hp0);
     for (let i = 0; i < 40 && h.leap; i++) w.step(1 / 60);
     expect(h.leap).toBeNull();
     expect(foe.hp).toBeLessThan(hp0);
     expect(Math.hypot(foe.x - h.x, foe.z - h.z)).toBeLessThan(2);
+  });
+});
+
+describe('carica delle abilità', () => {
+  it('il colpo d’incudine si carica, poi colpisce e stordisce davanti all’eroe', () => {
+    const w = new World(d, [makeSlot('bruno', 1, 'base')], 1, newRunState());
+    expect(w.team[0].skill.id).toBe('incudine');
+    w.units = w.units.filter((u) => u.team !== 'mostri');
+    const h = w.hero;
+    const foe = w.spawnEnemy(ENEMY_BY_ID.lupo, h.x + 1.6, h.z);
+    foe.awake = true;
+    foe.spd = 0;
+    const hp0 = foe.hp;
+    w.input.skill = true;
+    w.step(1 / 60);
+    expect(h.cast?.pose).toBe('schianto');
+    expect(w.team[0].skillCd).toBeGreaterThan(0);
+    // durante la carica nessun danno e l'eroe non si muove
+    const x0 = h.x;
+    w.input.mx = 1;
+    for (let i = 0; i < 30; i++) w.step(1 / 60);
+    expect(foe.hp).toBe(hp0);
+    expect(h.x).toBe(x0);
+    const evs: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      w.step(1 / 60);
+      evs.push(...w.events.map((e) => e.k));
+      w.events.length = 0;
+    }
+    expect(h.cast).toBeNull();
+    expect(evs).toContain('incudine');
+    expect(evs).toContain('rilascio');
+    expect(foe.hp).toBeLessThan(hp0);
+  });
+
+  it('la suprema si carica e svuota la barra subito', () => {
+    const w = new World(d, [makeSlot('bruno', 1, 'base')], 1, newRunState());
+    w.team[0].ult = 999;
+    w.input.ult = true;
+    w.step(1 / 60);
+    expect(w.hero.cast?.which).toBe(2);
+    expect(w.team[0].ult).toBe(0);
+    for (let i = 0; i < 80; i++) w.step(1 / 60);
+    expect(w.hero.cast).toBeNull();
+    expect(w.hero.buffs.some((b) => b.id === 'forgia')).toBe(true);
   });
 });

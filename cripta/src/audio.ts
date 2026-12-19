@@ -332,6 +332,11 @@ export function play(s: SoundId | ExtraSound) {
       for (let i = 0; i < 3; i++) noise(0.07, 0.22, 700, i * 0.06, { type: 'bandpass', q: 1.5, sweep: 300 });
       tone(2400 * v, 0.05, 'square', 0.02, 1.3, 0.04);
       break;
+    case 'carica':
+      // energia che si raccoglie: un fruscio che sale di tono
+      noise(0.5, 0.22, 500, 0, { type: 'bandpass', q: 1.2, sweep: 3200, attack: 0.35 });
+      tone(180, 0.5, 'sawtooth', 0.04, 3, 0, { rev: 0.3 });
+      break;
     case 'tonfo':
       drum(T, 70 * v, 0.45);
       noise(0.2, 0.3, 400);

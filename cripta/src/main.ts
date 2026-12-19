@@ -662,7 +662,9 @@ function handleEvents(events: GameEvent[]) {
       // fermo-immagine solo quando il colpo arriva davvero: più lungo per critici e colpi finali.
       // Un colpo durante un fermo già in corso non lo allunga (sennò la raffica si inchioda).
       if (hitStop <= 0) hitStop = e.power === 3 ? 0.09 : e.power === 2 ? 0.065 : 0.045;
-    } else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
+    } else if (e.k === 'incudine') hitStop = Math.max(hitStop, 0.13);
+    else if (e.k === 'rilascio' && (e.ult || e.pose === 'schianto' || e.pose === 'ruggito')) hitStop = Math.max(hitStop, e.ult ? 0.1 : 0.07);
+    else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
     else if (e.k === 'caduto') hud.flash(`${world.team[e.slot].def.name} è a terra!`, 'bad');
     else if (e.k === 'uccisione') {
       const up = grantXp(profile, e.xp);

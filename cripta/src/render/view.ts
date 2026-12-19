@@ -13,6 +13,7 @@ import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
 import { buildOverworld, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
+import { SkillFx } from './skillfx';
 
 interface NpcView {
   id: string;
@@ -80,7 +81,7 @@ interface Floater {
   max: number;
 }
 
-const MAX_PARTICLES = 400;
+const MAX_PARTICLES = 1000;
 const TORCH_LIGHTS = 5;
 
 export class GameView {
@@ -168,8 +169,25 @@ export class GameView {
   private tmp = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
+  /** carica e rilascio delle abilità: incudine, esplosioni, crepe, schegge */
+  private skillFx: SkillFx;
+
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.overlay = overlay;
+    this.skillFx = new SkillFx({
+      scene: this.scene,
+      emit: (p) => {
+        if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+        this.particles.push(p);
+      },
+      ring: (x, z, r, c) => this.ring(x, z, r, c),
+      magicCircle: (x, z, r, c, m) => this.magicCircle(x, z, r, c, m),
+      column: (x, z, c) => this.column(x, z, c),
+      shake: (tr, pu = 0) => {
+        this.trauma = Math.min(1, this.trauma + tr * (this.calm ? 0.3 : 1));
+        if (pu && !this.calm) this.punch = Math.max(this.punch, pu);
+      },
+    });
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
     // niente ombre moderne: negli anni '90 sotto i personaggi c'era una macchia scura
@@ -324,6 +342,7 @@ export class GameView {
     for (const f of this.flashes) this.scene.remove(f.mesh);
     this.flashes = [];
     this.particles = [];
+    this.skillFx.clear();
     for (const f of this.floaters) f.el.remove();
     this.floaters = [];
     this.torches = [];
@@ -720,6 +739,23 @@ export class GameView {
           this.trauma = Math.min(1, this.trauma + 0.2);
           break;
         }
+        case 'preparazione':
+          this.skillFx.startCharge(e.id, e.skill, e.pose, e.color, e.ult);
+          break;
+        case 'rilascio': {
+          const v = this.units.get(e.id);
+          const hand = new THREE.Vector3(e.x, 1.1, e.z);
+          if (v?.rig.armR) {
+            v.rig.root.updateMatrixWorld(true);
+            v.rig.armR.getWorldPosition(hand);
+          }
+          this.skillFx.release(e.id, e.pose, e.skill, e.x, e.z, e.face, e.color, e.ult, hand);
+          if (v) v.tint = 'x';
+          break;
+        }
+        case 'incudine':
+          this.skillFx.anvilImpact(e.x, e.z, e.r);
+          break;
         case 'teletrasporto':
           this.ring(e.x, e.z, 1.6, '#7cf7ff');
           this.burst(e.x, 0.8, e.z, '#7cf7ff', 30, 4);
@@ -1322,7 +1358,7 @@ export class GameView {
     // ogni colpo nuovo dell'eroe porta i suoi effetti; gli incantesimi un cerchio magico
     if (u.kind === 'eroe') {
       if (u.atkAnim < (v.lastAtk ?? 99)) this.attackFx(v, u, w);
-      if (u.castAnim < (v.lastCast ?? 99)) {
+      if (u.castAnim < (v.lastCast ?? 99) && !u.castPose) {
         const s = w.team[u.slot];
         const col = s?.arma?.glow ?? w.dartColor(s?.def.id ?? '');
         this.magicCircle(u.x, u.z, 1.5, col, 0.6);
@@ -1340,7 +1376,16 @@ export class GameView {
         }
       }
     }
-    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1);
+    const charge = u.cast ? Math.min(1, u.cast.t / u.cast.max) : -1;
+    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, u.cast?.pose ?? u.castPose, charge);
+    if (u.cast) {
+      rig.root.updateMatrixWorld(true);
+      this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);
+    } else if (this.skillFx.isCharging(u.id)) {
+      // carica interrotta (cambio d'eroe, morte): via anello e incudine
+      this.skillFx.endCharge(u.id, false);
+      v.tint = 'x';
+    }
     // salto ad arco: sale, si raccoglie in avanti e si allunga scendendo
     if (u.leap) {
       const k = Math.min(1, u.leap.t / u.leap.max);
@@ -1769,6 +1814,7 @@ export class GameView {
   }
 
   private updateFx(dt: number) {
+    this.skillFx.update(dt);
     // particelle
     let n = 0;
     const alive: Particle[] = [];
