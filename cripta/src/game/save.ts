@@ -1,6 +1,7 @@
 // Profilo del giocatore, salvato in localStorage.
 import type { PackId } from './packs';
 import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
+import type { QuestState } from './quests';
 
 export interface OwnedHero {
   level: number;
@@ -8,8 +9,10 @@ export interface OwnedHero {
   copies: number;
   skins: string[];
   skin: string;
-  /** abilità scelta (quella di base o una tecnica sbloccata) */
+  /** abilità del primo tasto (quella di base o una tecnica sbloccata) */
   skill?: string;
+  /** abilità del secondo tasto */
+  skill2?: string;
 }
 
 export interface Profile {
@@ -27,6 +30,21 @@ export interface Profile {
   runs: number;
   kills: number;
   sound: boolean;
+  /** livello della compagnia (fama), XP verso il successivo e punti abilità da spendere */
+  fame: number;
+  xp: number;
+  points: number;
+  /** tecniche imparate dal Grimorio: le può usare ogni eroe */
+  grimoire: string[];
+  quests: Record<string, QuestState>;
+  /** missione seguita nell'HUD */
+  track?: string;
+  /** boss sconfitti: non tornano più */
+  bosses: string[];
+  /** dove era la squadra nel mondo aperto, per riprendere da lì */
+  pos?: { x: number; z: number };
+  /** pozioni nella bisaccia */
+  potions: number;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -46,6 +64,13 @@ export function newProfile(): Profile {
     runs: 0,
     kills: 0,
     sound: true,
+    fame: 1,
+    xp: 0,
+    points: 0,
+    grimoire: [],
+    quests: {},
+    bosses: [],
+    potions: 3,
   };
 }
 
@@ -60,6 +85,12 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.heroes = p.heroes && typeof p.heroes === 'object' ? p.heroes : {};
     p.team = Array.isArray(p.team) ? p.team.filter((id) => p.heroes[id]) : [];
     p.freePacks = Array.isArray(p.freePacks) ? p.freePacks : [];
+    p.grimoire = Array.isArray(p.grimoire) ? p.grimoire.filter((x) => typeof x === 'string') : [];
+    p.quests = p.quests && typeof p.quests === 'object' ? p.quests : {};
+    p.bosses = Array.isArray(p.bosses) ? p.bosses.filter((x) => typeof x === 'string') : [];
+    if (!p.pos || typeof p.pos.x !== 'number' || typeof p.pos.z !== 'number' || !isFinite(p.pos.x) || !isFinite(p.pos.z)) delete p.pos;
+    for (const k of ['fame', 'xp', 'points', 'potions'] as const) if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = base[k];
+    p.fame = Math.max(1, Math.floor(p.fame));
     for (const h of Object.values(p.heroes)) migrateHero(h as OwnedHero & { stars?: number });
     return p;
   } catch {

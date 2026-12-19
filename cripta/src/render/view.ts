@@ -9,6 +9,21 @@ import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { animateRig, buildEnemy, buildHero, buildSummon, type Rig } from './models';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
+import { buildOverworld, type OverworldScene } from './overworld';
+import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
+import { NPCS } from '../game/quests';
+
+interface NpcView {
+  id: string;
+  rig: Rig;
+  x: number;
+  z: number;
+  face: number;
+  label: HTMLDivElement;
+  markEl: HTMLSpanElement;
+  mark: string;
+  blob: THREE.Mesh;
+}
 
 interface UnitView {
   rig: Rig;
@@ -107,6 +122,13 @@ export class GameView {
   private trauma = 0;
   private camTarget = new THREE.Vector3();
 
+  // mondo aperto
+  private ow: OverworldScene | null = null;
+  private owData: OverworldData | null = null;
+  private npcs: NpcView[] = [];
+  private fogColor = new THREE.Color();
+  private smokeT = 0;
+
   // hub
   private hub = new THREE.Group();
   private hubRigs: Rig[] = [];
@@ -185,6 +207,7 @@ export class GameView {
   // ───────────────────────── hub ─────────────────────────
 
   showHub(team: { def: HeroDef; skin: string }[]) {
+    this.clearWorld();
     this.mode = 'hub';
     this.clearGame();
     this.level.clear();
@@ -302,6 +325,7 @@ export class GameView {
   setDungeon(d: DungeonData) {
     this.mode = 'gioco';
     this.clearGame();
+    this.clearWorld();
     this.hub.clear();
     this.hubRigs = [];
     this.level.clear();
@@ -438,6 +462,143 @@ export class GameView {
     this.level.add(this.stairs);
 
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
+  }
+
+  private clearWorld() {
+    for (const n of this.npcs) {
+      n.rig.root.removeFromParent();
+      n.blob.removeFromParent();
+      n.label.remove();
+    }
+    this.npcs = [];
+    this.ow = null;
+    this.owData = null;
+    this.hemi.color.set('#9fb4ff');
+    this.hemi.groundColor.set('#2a2018');
+    this.sun.color.set('#ffe7c2');
+    this.camera.far = 80;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Mondo aperto: terreno, vegetazione, villaggio e NPC, con la luce del giorno. */
+  setOverworld(d: OverworldData) {
+    this.mode = 'gioco';
+    this.clearGame();
+    this.clearWorld();
+    this.hub.clear();
+    this.hubRigs = [];
+    this.level.clear();
+    this.portal = null;
+    this.stairs = new THREE.Group();
+    this.owData = d;
+    this.ow = buildOverworld(d, (c) => this.flame(c));
+    this.level.add(this.ow.group);
+    for (const l of this.ow.lamps) this.torches.push({ x: l.x, z: l.z, flame: l.flame, phase: Math.random() * 10 });
+    const r = REGIONS[regionOf(d, d.start.x, d.start.y)];
+    this.fogColor.set(r.fog).lerp(new THREE.Color('#a8b8c8'), 0.55);
+    this.scene.background = this.fogColor.clone();
+    this.scene.fog = new THREE.Fog(this.fogColor.clone(), 20, 44);
+    this.camera.far = 60;
+    this.camera.updateProjectionMatrix();
+    this.hemi.color.set('#cfe0ff');
+    this.hemi.groundColor.set('#4a4030');
+    this.hemi.intensity = 0.95;
+    this.sun.color.set('#fff0d0');
+    this.sun.intensity = 1.25;
+    this.heroLight.color.set('#ffd9a0');
+    this.heroLight.intensity = 3;
+    for (const n of d.npcs) {
+      const def = NPCS[n.id];
+      if (!def) continue;
+      const base = heroById(def.look.base);
+      const fake: HeroDef = { ...base, hat: def.look.hat, weapon: def.look.weapon, chest: def.look.chest ?? base.chest, face: def.look.face ?? base.face, cape: false, outfit: [] };
+      const rig = buildHero(fake, { id: 'npc', name: def.name, rarity: 'comune', main: def.look.main, second: def.look.second, trim: def.look.trim, skin: def.look.skin, hat: def.look.hat, extras: def.look.extras });
+      const x = n.x + 0.5;
+      const z = n.y + 0.5;
+      rig.root.position.set(x, 0, z);
+      rig.root.rotation.y = n.face;
+      this.scene.add(rig.root);
+      const blob = new THREE.Mesh(this.blobGeo, this.blobMat);
+      blob.rotation.x = -Math.PI / 2;
+      blob.position.set(x, 0.02, z);
+      blob.renderOrder = 1;
+      this.scene.add(blob);
+      const markEl = document.createElement('span');
+      markEl.className = 'npc-mark';
+      const label = document.createElement('div');
+      label.className = 'npc-label';
+      label.append(markEl, document.createTextNode(def.name));
+      this.overlay.append(label);
+      this.npcs.push({ id: n.id, rig, x, z, face: n.face, label, markEl, mark: '', blob });
+    }
+    this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
+  }
+
+  /** Segni sopra gli NPC: "!" missione nuova, "?" da consegnare. */
+  setNpcMarks(marks: Record<string, string>) {
+    for (const n of this.npcs) {
+      const m = marks[n.id] ?? '';
+      if (m === n.mark) continue;
+      n.mark = m;
+      n.markEl.textContent = m;
+      n.markEl.className = `npc-mark${m === '?' ? ' ready' : m ? ' new' : ''}`;
+    }
+  }
+
+  /** La camera salta subito sull'eroe (dopo un respawn lontano). */
+  snapCamera(x: number, z: number) {
+    this.camTarget.set(x, 0, z);
+  }
+
+  private frameWorld(dt: number, w: World) {
+    const d = this.owData;
+    if (!d || !this.ow) return;
+    const hx = w.hero.x;
+    const hz = w.hero.z;
+    // la nebbia prende il colore della regione in cui sei
+    const r = REGIONS[regionOf(d, hx, hz)];
+    const target = new THREE.Color(r.fog).lerp(new THREE.Color('#a8b8c8'), r.tier >= 6 ? 0.25 : 0.55);
+    this.fogColor.lerp(target, Math.min(1, dt * 1.5));
+    (this.scene.background as THREE.Color).copy(this.fogColor);
+    (this.scene.fog as THREE.Fog).color.copy(this.fogColor);
+    if (this.ow.water) {
+      this.ow.water.offset.x = Math.sin(this.time * 0.4) * 0.002;
+      this.ow.water.offset.y = this.time * 0.0015;
+    }
+    // fumo dai comignoli e dal cratere
+    this.smokeT += dt;
+    if (this.smokeT > 0.12) {
+      this.smokeT = 0;
+      for (const s of this.ow.smoke) {
+        if (Math.abs(s.x - hx) > 16 || Math.abs(s.z - hz) > 13) continue;
+        this.particles.push({ x: s.x, y: s.y, z: s.z, vx: 0.15 + Math.random() * 0.1, vy: 0.6 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.1, life: 0, max: 1.6, size: 0.1 + Math.random() * 0.08, color: new THREE.Color(s.color), g: -0.15 });
+      }
+    }
+    // NPC: respirano, guardano l'eroe quando è vicino, nome sopra la testa
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    for (const n of this.npcs) {
+      const near = Math.abs(n.x - hx) < 15 && Math.abs(n.z - hz) < 12;
+      n.rig.root.visible = near;
+      n.blob.visible = near;
+      if (!near) {
+        n.label.hidden = true;
+        continue;
+      }
+      const dd = Math.hypot(n.x - hx, n.z - hz);
+      const want = dd < 4 ? Math.atan2(hx - n.x, hz - n.z) : n.face;
+      let diff = want - n.rig.root.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      n.rig.root.rotation.y += diff * Math.min(1, dt * 5);
+      animateRig(n.rig, this.time + n.x, false, 9, 9);
+      this.tmp.set(n.x, 2.25, n.z).project(this.camera);
+      const off = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
+      n.label.hidden = off || (dd > 9 && !n.mark);
+      if (!n.label.hidden) {
+        n.label.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
+        n.label.classList.toggle('far', dd > 4);
+      }
+    }
   }
 
   private flame(color: string): THREE.Mesh {
@@ -764,6 +925,7 @@ export class GameView {
     this.syncZones(w.zones);
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
+    if (this.ow) this.frameWorld(dt, w);
     if (this.descent) this.updateDescent(dt, w);
     if (this.arrival) this.updateArrival(dt, w);
   }
@@ -1283,6 +1445,21 @@ export class GameView {
       cork.position.y = 0.25;
       const halo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff5f8a', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
       g.add(glass, neck, cork, halo);
+      return g;
+    }
+    if (p.kind === 'reliquia') {
+      // oggetto di missione: luminoso, con un alone, si vede da lontano
+      const g = new THREE.Group();
+      const col = p.item === 'fiore-lunare' ? '#9ad8ff' : p.item === 'pietra-brace' ? '#ff8a3a' : '#f2ead2';
+      const core =
+        p.item === 'osso-antico'
+          ? new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 5), new THREE.MeshStandardMaterial({ color: col, emissive: '#6a6040', emissiveIntensity: 0.6 }))
+          : new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, flatShading: true }));
+      if (p.item === 'osso-antico') core.rotation.z = Math.PI / 2;
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false }));
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
+      beam.position.y = 1.1;
+      g.add(core, halo, beam);
       return g;
     }
     const g = new THREE.Group();

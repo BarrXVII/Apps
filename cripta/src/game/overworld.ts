@@ -1,0 +1,512 @@
+// Le Terre di Pietranera: una mappa aperta fissa (stesso seme, stessa mappa) con un villaggio,
+// cinque regioni, sentieri, un fiume con i ponti, campi di mostri, tane dei boss e NPC.
+// Solo dati: il combattimento usa `tiles` (FLOOR = si cammina), la grafica usa `ground` e `obj`.
+import { Rng } from './rng';
+import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
+
+export const OW_W = 144;
+export const OW_H = 112;
+const SEED = 0x5eed_c41;
+
+/** Terreno sotto i piedi. */
+export const G = { ERBA: 0, SENTIERO: 1, ACQUA: 2, FANGO: 3, PIETRA: 4, CENERE: 5, PALUDE: 6, PONTE: 7, PIAZZA: 8 } as const;
+/** Cosa c'è sopra la casella. I valori da DECOR in su sono decorazioni su cui si cammina. */
+export const O = {
+  NULLA: 0,
+  QUERCIA: 1,
+  ABETE: 2,
+  SECCO: 3,
+  ROCCIA: 4,
+  LAPIDE: 5,
+  ROVINA: 6,
+  RECINTO: 7,
+  CASA: 8,
+  RUPE: 9,
+  DECOR: 20,
+  CESPUGLIO: 20,
+  FIORI: 21,
+  CANNE: 22,
+  OSSA: 23,
+  FUNGHI: 24,
+} as const;
+
+export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere';
+export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere'];
+
+export interface RegionDef {
+  id: RegionId;
+  name: string;
+  /** livello dei mostri della regione (scala vita e danni come i vecchi piani) */
+  tier: number;
+  enemies: string[];
+  /** colori del terreno: erba e variante */
+  grass: string;
+  grass2: string;
+  fog: string;
+}
+
+export const REGIONS: Record<RegionId, RegionDef> = {
+  villaggio: { id: 'villaggio', name: 'Pietranera', tier: 1, enemies: [], grass: '#5d7a3c', grass2: '#56723a', fog: '#273024' },
+  prati: { id: 'prati', name: 'Prati del Vespro', tier: 1, enemies: ['topo', 'topo', 'melma'], grass: '#62803e', grass2: '#5a773a', fog: '#273024' },
+  bosco: { id: 'bosco', name: 'Bosco dei Sussurri', tier: 2, enemies: ['topo', 'ragno', 'pipistrello'], grass: '#3f5e2f', grass2: '#3a562c', fog: '#16201a' },
+  palude: { id: 'palude', name: 'Palude Grigia', tier: 4, enemies: ['melma', 'sciamano', 'ragno'], grass: '#4f5a3a', grass2: '#485236', fog: '#1d2420' },
+  cimitero: { id: 'cimitero', name: 'Cimitero dei Re', tier: 6, enemies: ['scheletro', 'arciere', 'fantasma'], grass: '#4a5040', grass2: '#43493b', fog: '#1a1a22' },
+  cenere: { id: 'cenere', name: 'Picchi di Cenere', tier: 8, enemies: ['orco', 'pipistrello', 'sciamano'], grass: '#5a4c44', grass2: '#52453e', fog: '#241814' },
+};
+
+export interface Camp {
+  id: number;
+  x: number;
+  y: number;
+  region: RegionId;
+  enemies: string[];
+  tier: number;
+  /** tana di un boss: un solo mostro, che non torna una volta sconfitto */
+  boss?: string;
+}
+
+export interface Npc {
+  id: string;
+  x: number;
+  y: number;
+  face: number;
+}
+
+export interface Landmark {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  region: RegionId;
+}
+
+export interface House {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  roof: string;
+  wall: string;
+  /** lato della porta: 0 sud, 1 est, 2 nord, 3 ovest */
+  door: number;
+}
+
+/** Oggetti da raccogliere per le missioni, compaiono solo a missione attiva. */
+export interface QuestItemSpot {
+  item: string;
+  x: number;
+  y: number;
+}
+
+export interface OverworldData extends DungeonData {
+  ground: Uint8Array;
+  obj: Uint8Array;
+  region: Uint8Array;
+  camps: Camp[];
+  npcs: Npc[];
+  landmarks: Landmark[];
+  houses: House[];
+  lamps: { x: number; y: number }[];
+  items: QuestItemSpot[];
+}
+
+const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
+
+// Punti fissi della mappa
+export const VILLAGE = { x: 72, y: 82 };
+const VILLAGE_R = 13;
+export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> = {
+  'boss-ratto': { x: 20, y: 62, region: 'bosco' },
+  'boss-ragno': { x: 126, y: 94, region: 'palude' },
+  'boss-cavaliere': { x: 22, y: 17, region: 'cimitero' },
+  'boss-golem': { x: 122, y: 15, region: 'cenere' },
+};
+
+function idx(x: number, y: number) {
+  return y * OW_W + x;
+}
+function inside(x: number, y: number, pad = 0) {
+  return x >= pad && y >= pad && x < OW_W - pad && y < OW_H - pad;
+}
+
+/** Rumore a valori morbido, deterministico. */
+function makeNoise(seed: number) {
+  const hash = (x: number, y: number) => {
+    let h = (x * 374761393 + y * 668265263 + seed * 2246822519) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  return (x: number, y: number) => {
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const fx = smooth(x - x0);
+    const fy = smooth(y - y0);
+    const a = hash(x0, y0);
+    const b = hash(x0 + 1, y0);
+    const c = hash(x0, y0 + 1);
+    const d = hash(x0 + 1, y0 + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+}
+
+/** A quale regione appartiene un punto (con bordi irregolari). */
+function regionAt(x: number, y: number, n: (x: number, y: number) => number): RegionId {
+  const wx = x + (n(x / 9, y / 9) - 0.5) * 12;
+  const wy = y + (n(x / 9 + 40, y / 9 + 40) - 0.5) * 12;
+  if (Math.hypot(x - VILLAGE.x, y - VILLAGE.y) < VILLAGE_R) return 'villaggio';
+  if (wy < 46) {
+    if (wx < 60) return 'cimitero';
+    if (wx > 86) return 'cenere';
+    return wy < 30 ? (wx < 73 ? 'cimitero' : 'cenere') : 'prati';
+  }
+  if (wx < 50) return 'bosco';
+  if (wx > 96) return 'palude';
+  return 'prati';
+}
+
+let cached: OverworldData | null = null;
+
+/** La mappa è sempre la stessa: la si genera una volta sola. */
+export function overworld(): OverworldData {
+  return (cached ??= generateOverworld());
+}
+
+export function generateOverworld(): OverworldData {
+  const rng = new Rng(SEED);
+  const noise = makeNoise(SEED);
+  const N = OW_W * OW_H;
+  const ground = new Uint8Array(N);
+  const obj = new Uint8Array(N);
+  const region = new Uint8Array(N);
+  /** caselle da lasciare libere (sentieri, piazze, radure) */
+  const keep = new Uint8Array(N);
+
+  // 1. Regioni e terreno di base
+  for (let y = 0; y < OW_H; y++)
+    for (let x = 0; x < OW_W; x++) {
+      const r = regionAt(x, y, noise);
+      const i = idx(x, y);
+      region[i] = REGION_IDS.indexOf(r);
+      const nv = noise(x / 5, y / 5);
+      ground[i] =
+        r === 'palude' ? (nv > 0.62 ? G.FANGO : G.PALUDE) : r === 'cenere' ? (nv > 0.7 ? G.PIETRA : G.CENERE) : r === 'cimitero' ? (nv > 0.72 ? G.PIETRA : G.ERBA) : nv > 0.8 && r !== 'villaggio' ? G.FANGO : G.ERBA;
+    }
+
+  const setG = (x: number, y: number, g: number) => inside(x, y) && (ground[idx(x, y)] = g);
+  const disk = (cx: number, cy: number, r: number, fn: (x: number, y: number, d: number) => void) => {
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)
+      for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d <= r && inside(x, y)) fn(x, y, d);
+      }
+  };
+
+  // 2. Fiume: scende da nord, passa a est del villaggio e si getta nel lago della palude
+  const river: { x: number; y: number }[] = [];
+  for (let y = 0; y <= 70; y++) river.push({ x: 97 + Math.sin(y / 10) * 5 + (noise(3, y / 6) - 0.5) * 3, y });
+  for (let t = 1; t <= 16; t++) river.push({ x: 97 + Math.sin(7) * 5 + t * 1.2, y: 70 + t * 0.35 });
+  for (const p of river) disk(p.x, p.y, 1.3, (x, y) => setG(x, y, G.ACQUA));
+  // lago nero
+  disk(120, 76, 8, (x, y, d) => {
+    if (d + (noise(x / 3, y / 3) - 0.5) * 4 < 7) setG(x, y, G.ACQUA);
+  });
+  // stagni sparsi nella palude
+  for (let k = 0; k < 9; k++) {
+    const cx = rng.int(102, 138);
+    const cy = rng.int(56, 104);
+    if (Math.hypot(cx - LAIRS['boss-ragno'].x, cy - LAIRS['boss-ragno'].y) < 8) continue;
+    disk(cx, cy, rng.range(1.5, 3), (x, y) => setG(x, y, G.ACQUA));
+  }
+  // laghetto nei prati
+  disk(56, 96, 3.2, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3 && setG(x, y, G.ACQUA));
+
+  // 3. Sentieri: dal villaggio verso ogni regione e ogni tana; sull'acqua diventano ponti
+  const paths: [number, number][][] = [
+    [[72, 82], [60, 74], [46, 66], [32, 62], [20, 62]],
+    [[72, 82], [86, 76], [100, 72], [112, 70], [116, 82], [126, 94]],
+    [[72, 82], [72, 66], [72, 48], [70, 36], [56, 30], [40, 24], [22, 17]],
+    [[72, 48], [86, 40], [100, 32], [112, 22], [122, 15]],
+    [[72, 82], [72, 96], [66, 104]],
+    [[46, 66], [44, 52], [44, 30]],
+    [[100, 72], [104, 56], [104, 32]],
+  ];
+  const carvePath = (pts: [number, number][]) => {
+    for (let s = 0; s < pts.length - 1; s++) {
+      const [ax, ay] = pts[s];
+      const [bx, by] = pts[s + 1];
+      const len = Math.hypot(bx - ax, by - ay);
+      const steps = Math.ceil(len * 2);
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const wob = (noise(ax + t * 7, ay + t * 7) - 0.5) * 2.4 * Math.sin(Math.PI * t);
+        const px = ax + (bx - ax) * t + (-(by - ay) / len) * wob;
+        const py = ay + (by - ay) * t + ((bx - ax) / len) * wob;
+        disk(px, py, 1.05, (x, y) => {
+          const i2 = idx(x, y);
+          ground[i2] = ground[i2] === G.ACQUA || ground[i2] === G.PONTE ? G.PONTE : G.SENTIERO;
+          keep[i2] = 1;
+        });
+      }
+    }
+  };
+  paths.forEach(carvePath);
+
+  // 4. Villaggio: piazza, case, recinto con le porte sui sentieri, lampioni
+  disk(VILLAGE.x, VILLAGE.y, 5, (x, y) => {
+    ground[idx(x, y)] = G.PIAZZA;
+    keep[idx(x, y)] = 1;
+  });
+  const houses: House[] = [];
+  const houseSpots: [number, number, number, number, number][] = [
+    // x, y, w, h, porta
+    [62, 74, 4, 3, 0],
+    [79, 73, 4, 3, 0],
+    [61, 86, 3, 4, 1],
+    [83, 85, 3, 4, 3],
+    [66, 91, 4, 3, 2],
+    [77, 91, 4, 3, 2],
+    [64, 79, 3, 3, 1],
+  ];
+  const roofs = ['#7a2e2a', '#5a3d6b', '#2f4a6b', '#6b4a2a', '#7a2e2a', '#3d5a3a', '#5a3d6b'];
+  houseSpots.forEach(([x, y, w, h, door], i) => {
+    houses.push({ x, y, w, h, roof: roofs[i], wall: i % 2 ? '#a89878' : '#9a8a6e', door });
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) (obj[idx(xx, yy)] = O.CASA), (keep[idx(xx, yy)] = 0), (ground[idx(xx, yy)] = G.PIETRA);
+  });
+  // recinto
+  for (let a = 0; a < Math.PI * 2; a += 0.02) {
+    const x = Math.round(VILLAGE.x + Math.cos(a) * (VILLAGE_R - 0.5));
+    const y = Math.round(VILLAGE.y + Math.sin(a) * (VILLAGE_R - 0.5));
+    if (!inside(x, y) || keep[idx(x, y)] || ground[idx(x, y)] === G.ACQUA) continue;
+    obj[idx(x, y)] = O.RECINTO;
+  }
+  const lamps: { x: number; y: number }[] = [];
+  for (let a = 0; a < 6; a++) {
+    const x = Math.round(VILLAGE.x + Math.cos(a * 1.047 + 0.5) * 6);
+    const y = Math.round(VILLAGE.y + Math.sin(a * 1.047 + 0.5) * 6);
+    lamps.push({ x, y });
+  }
+
+  // 5. Radure delle tane dei boss e dei luoghi notevoli
+  const landmarks: Landmark[] = [
+    { id: 'quercia-cava', name: 'Quercia Cava', x: 36, y: 50, region: 'bosco' },
+    { id: 'torre', name: 'Torre in rovina', x: 44, y: 30, region: 'cimitero' },
+    { id: 'lago-nero', name: 'Lago Nero', x: 110, y: 82, region: 'palude' },
+    { id: 'cratere', name: 'Cratere fumante', x: 104, y: 30, region: 'cenere' },
+    { id: 'ponte', name: 'Ponte del Guado', x: 98, y: 72, region: 'prati' },
+  ];
+  for (const l of Object.values(LAIRS)) disk(l.x, l.y, 5.5, (x, y) => (keep[idx(x, y)] = 1));
+  for (const l of landmarks) disk(l.x, l.y, 3, (x, y) => (keep[idx(x, y)] = 1));
+  // rovine della torre: un anello di muri con un'apertura a sud
+  disk(44, 30, 3.6, (x, y, d) => {
+    if (d > 2.6 && !(y > 30 && Math.abs(x - 44) < 1.5)) obj[idx(x, y)] = O.ROVINA;
+    else ground[idx(x, y)] = G.PIETRA;
+  });
+  // arena del cavaliere: lastricato
+  disk(LAIRS['boss-cavaliere'].x, LAIRS['boss-cavaliere'].y, 5, (x, y) => setG(x, y, G.PIETRA));
+  disk(LAIRS['boss-golem'].x, LAIRS['boss-golem'].y, 5, (x, y) => setG(x, y, G.PIETRA));
+
+  // 6. Bordo del mondo: rupi e boschi fitti
+  for (let y = 0; y < OW_H; y++)
+    for (let x = 0; x < OW_W; x++) {
+      const e = Math.min(x, y, OW_W - 1 - x, OW_H - 1 - y);
+      if (e < 2 + noise(x / 4, y / 4) * 3) {
+        const r = REGION_IDS[region[idx(x, y)]];
+        obj[idx(x, y)] = r === 'bosco' ? O.ABETE : r === 'prati' || r === 'villaggio' ? O.QUERCIA : O.RUPE;
+        keep[idx(x, y)] = 0;
+        if (ground[idx(x, y)] === G.ACQUA) ground[idx(x, y)] = G.FANGO;
+      }
+    }
+
+  // 7. Alberi, rocce, lapidi e decorazioni secondo la regione
+  for (let y = 0; y < OW_H; y++)
+    for (let x = 0; x < OW_W; x++) {
+      const i = idx(x, y);
+      if (obj[i] || keep[i] || ground[i] === G.ACQUA || ground[i] === G.PONTE) continue;
+      const r = REGION_IDS[region[i]];
+      const dens = noise(x / 6 + 11, y / 6 + 7);
+      const roll = rng.next();
+      let o: number = O.NULLA;
+      switch (r) {
+        case 'villaggio':
+          if (roll < 0.03) o = O.FIORI;
+          else if (roll < 0.05) o = O.CESPUGLIO;
+          break;
+        case 'prati':
+          if (roll < 0.03 + dens * 0.05) o = O.QUERCIA;
+          else if (roll < 0.075) o = O.ROCCIA;
+          else if (roll < 0.11) o = O.CESPUGLIO;
+          else if (roll < 0.17) o = O.FIORI;
+          break;
+        case 'bosco':
+          if (roll < 0.1 + dens * 0.2) o = rng.chance(0.55) ? O.QUERCIA : O.ABETE;
+          else if (roll < 0.33) o = O.CESPUGLIO;
+          else if (roll < 0.36) o = O.FUNGHI;
+          else if (roll < 0.375) o = O.ROCCIA;
+          break;
+        case 'palude':
+          if (roll < 0.05 + dens * 0.04) o = O.SECCO;
+          else if (roll < 0.2) o = O.CANNE;
+          else if (roll < 0.23) o = O.FUNGHI;
+          break;
+        case 'cimitero':
+          if ((x % 3 === 0 && y % 3 === 1 && roll < 0.55 && dens > 0.35) || roll < 0.02) o = O.LAPIDE;
+          else if (roll < 0.05 + dens * 0.03) o = O.SECCO;
+          else if (roll < 0.09) o = O.OSSA;
+          else if (dens > 0.75 && roll < 0.2) o = O.ROVINA;
+          break;
+        case 'cenere':
+          if (roll < 0.05 + dens * 0.08) o = O.ROCCIA;
+          else if (roll < 0.15) o = O.SECCO;
+          else if (roll < 0.2) o = O.OSSA;
+          break;
+      }
+      obj[i] = o;
+    }
+
+  // 8. Collisioni: ci si muove solo dove non c'è acqua né ostacoli
+  const tiles = new Uint8Array(N);
+  const rebuild = () => {
+    for (let i = 0; i < N; i++) tiles[i] = ground[i] !== G.ACQUA && (obj[i] === O.NULLA || obj[i] >= O.DECOR) ? FLOOR : WALL;
+  };
+  rebuild();
+  const start = { x: VILLAGE.x, y: VILLAGE.y + 3 };
+  // tutto ciò che non si raggiunge dal villaggio diventa roccia: niente zone irraggiungibili
+  const d0 = bfs({ w: OW_W, h: OW_H, tiles }, start.x, start.y);
+  for (let i = 0; i < N; i++)
+    if (tiles[i] === FLOOR && d0[i] < 0) {
+      obj[i] = ground[i] === G.ACQUA ? obj[i] : O.ROCCIA;
+      tiles[i] = WALL;
+    }
+
+  const free = (x: number, y: number) => inside(x, y, 1) && tiles[idx(x, y)] === FLOOR;
+  const near = (x: number, y: number, list: { x: number; y: number }[], r: number) => list.some((p) => Math.hypot(p.x - x, p.y - y) < r);
+
+  // 9. NPC del villaggio e il guardiano del ponte
+  const npcs: Npc[] = [
+    { id: 'berta', x: 72, y: 80, face: 0 },
+    { id: 'mirta', x: 65, y: 85, face: 1.5 },
+    { id: 'fabbro', x: 80, y: 80, face: -1.5 },
+    { id: 'capitano', x: 72, y: 71, face: 0 },
+    { id: 'becchino', x: 63, y: 77, face: 1 },
+    { id: 'cacciatrice', x: 80, y: 88, face: -2 },
+    { id: 'cartografo', x: 69, y: 89, face: 3 },
+    { id: 'maestra', x: 76, y: 84, face: -1 },
+    { id: 'guardiano', x: 95, y: 74, face: -1.5 },
+  ];
+  for (const n of npcs) {
+    tiles[idx(n.x, n.y)] = FLOOR;
+    obj[idx(n.x, n.y)] = O.NULLA;
+  }
+
+  // 10. Oggetti della mappa
+  const props: PropSpot[] = [
+    { x: 74, y: 84, kind: 'pozzo' },
+    { x: 82, y: 82, kind: 'incudine' },
+    { x: 70, y: 78, kind: 'fontana' },
+    { x: 78, y: 98, kind: 'terme' },
+    { x: 30, y: 70, kind: 'altare', variant: 'forza' },
+    { x: 58, y: 56, kind: 'altare', variant: 'vento' },
+    { x: 112, y: 62, kind: 'altare', variant: 'pietra' },
+    { x: 50, y: 22, kind: 'altare', variant: 'occhio' },
+    { x: 96, y: 22, kind: 'altare', variant: 'furia' },
+    { x: 116, y: 90, kind: 'calderone' },
+    { x: 108, y: 26, kind: 'braciere' },
+    { x: 44, y: 31, kind: 'tomo' },
+    { x: 34, y: 34, kind: 'statua' },
+    { x: 28, y: 22, kind: 'bara' },
+    { x: 130, y: 36, kind: 'altare-sangue' },
+  ];
+  // vasi sparsi
+  for (let k = 0, tries = 0; k < 40 && tries < 2000; tries++) {
+    const x = rng.int(4, OW_W - 5);
+    const y = rng.int(4, OW_H - 5);
+    if (!free(x, y) || near(x, y, props, 3) || near(x, y, npcs, 3)) continue;
+    props.push({ x, y, kind: 'vaso' });
+    k++;
+  }
+  for (const p of props) {
+    tiles[idx(p.x, p.y)] = FLOOR;
+    obj[idx(p.x, p.y)] = O.NULLA;
+  }
+
+  // 11. Campi di mostri, lontani dal villaggio e tra loro
+  const camps: Camp[] = [];
+  const want: Record<RegionId, number> = { villaggio: 0, prati: 7, bosco: 9, palude: 8, cimitero: 9, cenere: 9 };
+  for (const r of REGION_IDS) {
+    const def = REGIONS[r];
+    for (let k = 0, tries = 0; k < want[r] && tries < 4000; tries++) {
+      const x = rng.int(4, OW_W - 5);
+      const y = rng.int(4, OW_H - 5);
+      if (REGION_IDS[region[idx(x, y)]] !== r || !free(x, y)) continue;
+      if (Math.hypot(x - VILLAGE.x, y - VILLAGE.y) < VILLAGE_R + 8) continue;
+      if (near(x, y, camps, 10) || near(x, y, Object.values(LAIRS), 9) || near(x, y, npcs, 8)) continue;
+      const n = rng.int(2, r === 'prati' ? 3 : 4);
+      const enemies: string[] = [];
+      for (let e = 0; e < n; e++) enemies.push(rng.pick(def.enemies));
+      camps.push({ id: camps.length, x, y, region: r, enemies, tier: def.tier });
+      k++;
+    }
+  }
+  for (const [boss, l] of Object.entries(LAIRS)) camps.push({ id: camps.length, x: l.x, y: l.y, region: l.region, enemies: [boss], tier: REGIONS[l.region].tier + 1, boss });
+
+  // 12. Forzieri
+  const chests: { x: number; y: number }[] = [];
+  for (let tries = 0; chests.length < 16 && tries < 3000; tries++) {
+    const x = rng.int(4, OW_W - 5);
+    const y = rng.int(4, OW_H - 5);
+    if (!free(x, y) || REGION_IDS[region[idx(x, y)]] === 'villaggio' || near(x, y, chests, 14) || near(x, y, props, 2)) continue;
+    chests.push({ x, y });
+  }
+
+  // 13. Oggetti delle missioni: fiori lunari nella palude, ossa antiche nel cimitero
+  const items: QuestItemSpot[] = [];
+  const scatter = (item: string, r: RegionId, n: number) => {
+    for (let k = 0, tries = 0; k < n && tries < 3000; tries++) {
+      const x = rng.int(4, OW_W - 5);
+      const y = rng.int(4, OW_H - 5);
+      if (REGION_IDS[region[idx(x, y)]] !== r || !free(x, y) || near(x, y, items, 5)) continue;
+      items.push({ item, x, y });
+      k++;
+    }
+  };
+  scatter('fiore-lunare', 'palude', 9);
+  scatter('osso-antico', 'cimitero', 8);
+  scatter('pietra-brace', 'cenere', 7);
+
+  const d: OverworldData = {
+    floor: 1,
+    w: OW_W,
+    h: OW_H,
+    tiles,
+    rooms: [],
+    start,
+    stairs: { x: -100, y: -100 },
+    torches: [],
+    chests,
+    props,
+    spawns: [],
+    boss: false,
+    theme: OW_THEME,
+    ground,
+    obj,
+    region,
+    camps,
+    npcs,
+    landmarks,
+    houses,
+    lamps,
+    items,
+  };
+  return d;
+}
+
+export function isOverworld(d: DungeonData): d is OverworldData {
+  return 'camps' in d;
+}
+
+export function regionOf(d: OverworldData, x: number, z: number): RegionId {
+  const tx = Math.max(0, Math.min(OW_W - 1, Math.floor(x)));
+  const ty = Math.max(0, Math.min(OW_H - 1, Math.floor(z)));
+  return REGION_IDS[d.region[idx(tx, ty)]];
+}

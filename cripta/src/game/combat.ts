@@ -2,7 +2,9 @@
 import { Rng } from './rng';
 import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } from './dungeon';
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
-import { type Ability, effectiveStats, equippedSkill, heroById, type HeroDef, type Stats } from './heroes';
+import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
+import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
+import { enemyXp } from './quests';
 
 export type Team = 'eroi' | 'mostri';
 export type UnitKind = 'eroe' | 'mostro' | 'evocato';
@@ -83,6 +85,13 @@ export interface Unit {
   comboT: number;
   /** mostro d'élite uscito da una bara maledetta */
   elite: boolean;
+  /** mondo aperto: casa del mostro, campo di provenienza e livello della regione */
+  homeX: number;
+  homeZ: number;
+  camp: number;
+  tier: number;
+  /** torna al campo dopo aver perso di vista l'eroe */
+  returning: number;
 }
 
 export interface Projectile {
@@ -130,7 +139,9 @@ export interface Zone {
 
 export interface Pickup {
   id: number;
-  kind: 'moneta' | 'cibo' | 'forziere' | 'pozione';
+  kind: 'moneta' | 'cibo' | 'forziere' | 'pozione' | 'reliquia';
+  /** oggetto delle missioni (reliquia) */
+  item?: string;
   x: number;
   z: number;
   value: number;
@@ -157,7 +168,11 @@ export type GameEvent =
   | { k: 'oggetto'; id: number; kind: PropKind; text: string; color: string }
   | { k: 'teletrasporto'; x: number; z: number }
   /** un mostro prepara l'attacco */
-  | { k: 'carica-colpo'; id: number };
+  | { k: 'carica-colpo'; id: number }
+  /** un mostro è caduto: per missioni ed esperienza */
+  | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean }
+  /** raccolto un oggetto delle missioni */
+  | { k: 'raccolto'; item: string; x: number; z: number };
 
 export type SoundId =
   | 'colpo'
@@ -195,8 +210,11 @@ export type SoundId =
 
 export interface HeroSlot {
   def: HeroDef;
-  /** abilità equipaggiata (quella di base o una tecnica sbloccata) */
+  /** abilità del primo tasto (quella di base o una tecnica sbloccata) */
   skill: Ability;
+  /** abilità del secondo tasto, se l'eroe ne ha sbloccata più di una */
+  skill2: Ability | null;
+  skillCd2: number;
   skin: string;
   level: number;
   stats: Stats;
@@ -210,7 +228,12 @@ export interface HeroSlot {
 export interface Input {
   mx: number;
   mz: number;
+  /** tasto d'attacco tenuto premuto */
+  attack: boolean;
+  /** tasto d'attacco appena premuto (resta in memoria un attimo se il colpo non è pronto) */
+  attackTap: boolean;
   skill: boolean;
+  skill2: boolean;
   ult: boolean;
   swap: number | null;
   /** usa l'oggetto vicino */
@@ -318,7 +341,14 @@ export class World {
   stairsOpen: boolean;
   bossId = -1;
   bossDefeated = false;
-  input: Input = { mx: 0, mz: 0, skill: false, ult: false, swap: null, use: false, potion: false };
+  input: Input = { mx: 0, mz: 0, attack: false, attackTap: false, skill: false, skill2: false, ult: false, swap: null, use: false, potion: false };
+  /** mondo aperto: niente scale, campi di mostri che tornano, attacco a comando */
+  open: boolean;
+  /** l'eroe attacca da solo (vecchia modalità, usata dai test del bot) */
+  autoAttack = false;
+  private attackBuf = 0;
+  private camps: { camp: Camp; alive: number[]; respawn: number }[] = [];
+  private campT = 0;
   run: RunState;
   props: Prop[] = [];
   private nextId = 1;
@@ -326,13 +356,14 @@ export class World {
   private flowT = 0;
   private aim = { x: 0, z: 1 };
 
-  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState()) {
+  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[] } = {}) {
     this.d = d;
     this.run = run;
     this.floor = d.floor;
     this.rng = new Rng(seed);
     this.team = team;
-    this.stairsOpen = !d.boss;
+    this.open = isOverworld(d);
+    this.stairsOpen = !d.boss && !this.open;
     const first = team.findIndex((s) => s.alive);
     this.active = Math.max(0, first);
     this.hero = this.spawnHero(this.active, d.start.x + 0.5, d.start.y + 0.5);
@@ -344,7 +375,17 @@ export class World {
       if (def.boss) this.bossId = u.id;
     }
     for (const c of d.chests) {
-      this.pickups.push({ id: this.nextId++, kind: 'forziere', x: c.x + 0.5, z: c.y + 0.5, value: 15 + d.floor * 5, t: 0, open: false });
+      const tier = this.open ? REGIONS[regionOf(d as OverworldData, c.x, c.y)].tier : d.floor;
+      this.pickups.push({ id: this.nextId++, kind: 'forziere', x: c.x + 0.5, z: c.y + 0.5, value: 15 + tier * 5, t: 0, open: false });
+    }
+    if (isOverworld(d)) {
+      const down = new Set(opts.bossesDown ?? []);
+      for (const camp of d.camps) {
+        if (camp.boss && down.has(camp.boss)) continue;
+        const c = { camp, alive: [] as number[], respawn: 0 };
+        this.camps.push(c);
+        this.fillCamp(c);
+      }
     }
     for (const p of d.props) {
       const cost = p.kind === 'pozzo' ? 12 + d.floor * 3 : p.kind === 'incudine' ? 20 + d.floor * 4 : 0;
@@ -409,6 +450,11 @@ export class World {
       combo: 0,
       comboT: 0,
       elite: false,
+      homeX: x,
+      homeZ: z,
+      camp: -1,
+      tier: this.floor,
+      returning: 0,
     };
   }
 
@@ -434,12 +480,13 @@ export class World {
     return u;
   }
 
-  spawnEnemy(def: EnemyDef, x: number, z: number, sc = floorScale(this.floor), small = false): Unit {
+  spawnEnemy(def: EnemyDef, x: number, z: number, sc = floorScale(this.floor), small = false, tier = this.floor): Unit {
     const u = this.baseUnit('mostri', 'mostro', def.id, x, z);
+    u.tier = tier;
     const k = small ? 0.4 : 1;
     u.maxHp = u.hp = Math.round(def.hp * sc.hp * k);
     u.atk = def.atk * sc.atk * (small ? 0.6 : 1);
-    u.def = def.def * Math.min(2.5, 1 + (this.floor - 1) * 0.05);
+    u.def = def.def * Math.min(2.5, 1 + (tier - 1) * 0.05);
     u.spd = def.spd * (small ? 1.2 : 1);
     u.rate = def.rate;
     u.range = def.range;
@@ -448,13 +495,59 @@ export class World {
     u.small = small;
     u.boss = !!def.boss;
     u.scale = small ? 0.62 : 1;
-    u.coins = Math.max(1, Math.round(def.coins * (1 + this.floor * 0.08) * k));
+    u.coins = Math.max(1, Math.round(def.coins * (1 + tier * 0.08) * k));
     u.aiT = this.rng.range(0.5, 2.5);
     u.aiT2 = this.rng.range(2, 4);
     u.face = this.rng.range(0, Math.PI * 2);
     if (u.boss) u.awake = false;
     this.units.push(u);
     return u;
+  }
+
+  /** Popola un campo del mondo aperto attorno al suo centro. */
+  private fillCamp(c: { camp: Camp; alive: number[]; respawn: number }) {
+    const { camp } = c;
+    c.alive = [];
+    camp.enemies.forEach((id, i) => {
+      const def = ENEMY_BY_ID[id];
+      const a = (i / camp.enemies.length) * Math.PI * 2 + camp.id;
+      const r = camp.boss ? 0 : 1.2;
+      const p = this.freeSpotNear(camp.x + 0.5 + Math.cos(a) * r, camp.y + 0.5 + Math.sin(a) * r, def.radius);
+      const u = this.spawnEnemy(def, p.x, p.z, floorScale(camp.tier), false, camp.tier);
+      u.camp = camp.id;
+      c.alive.push(u.id);
+    });
+  }
+
+  /** Come freeSpot, ma senza ripiegare sull'eroe (che può essere lontano). */
+  private freeSpotNear(x: number, z: number, r: number): { x: number; z: number } {
+    if (!this.collides(x, z, r)) return { x, z };
+    for (let ring = 1; ring <= 6; ring++)
+      for (let a = 0; a < 8; a++) {
+        const nx = x + Math.cos((a / 8) * Math.PI * 2) * ring * 0.5;
+        const nz = z + Math.sin((a / 8) * Math.PI * 2) * ring * 0.5;
+        if (!this.collides(nx, nz, r)) return { x: nx, z: nz };
+      }
+    return { x, z };
+  }
+
+  /** I campi svuotati tornano a popolarsi dopo un po', quando l'eroe è lontano. */
+  private updateCamps(dt: number) {
+    this.campT -= dt;
+    if (this.campT > 0) return;
+    this.campT = 1;
+    const h = this.hero;
+    for (const c of this.camps) {
+      c.alive = c.alive.filter((id) => this.units.some((u) => u.id === id && !u.dead));
+      if (c.alive.length || c.camp.boss) continue;
+      c.respawn += 1;
+      if (c.respawn >= 75 && dist(h.x, h.z, c.camp.x, c.camp.y) > 26) {
+        c.respawn = 0;
+        this.fillCamp(c);
+      }
+    }
+    // il livello della zona in cui si trova l'eroe: scala vasi, bare e premi
+    if (isOverworld(this.d)) this.floor = REGIONS[regionOf(this.d, h.x, h.z)].tier;
   }
 
   private summon(kind: keyof typeof ALLY_STATS, x: number, z: number, life: number) {
@@ -700,6 +793,7 @@ export class World {
   private wake(u: Unit) {
     if (u.awake) return;
     u.awake = true;
+    u.returning = 0;
     if (u.boss) {
       this.events.push({ k: 'suono', s: 'boss' });
       this.events.push({ k: 'scuoti', amount: 0.4 });
@@ -739,6 +833,8 @@ export class World {
     this.kills += 1;
     this.events.push({ k: 'suono', s: 'morte-mostro' });
     const def = ENEMY_BY_ID[u.defId];
+    const region: RegionId = isOverworld(this.d) ? regionOf(this.d, u.x, u.z) : 'prati';
+    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss), boss: u.boss });
     // Monete
     let value = u.coins;
     if (this.passive(this.hero) === 'furtivo') value = Math.round(value * 1.3);
@@ -776,8 +872,10 @@ export class World {
     // Melma che si divide
     if (def.ai === 'melma' && !u.small) {
       for (let i = 0; i < 2; i++) {
-        const m = this.spawnEnemy(def, u.x + (i ? 0.3 : -0.3), u.z, floorScale(this.floor), true);
+        const m = this.spawnEnemy(def, u.x + (i ? 0.3 : -0.3), u.z, floorScale(u.tier), true, u.tier);
         m.awake = true;
+        m.homeX = u.homeX;
+        m.homeZ = u.homeZ;
         m.coins = 1;
       }
     }
@@ -786,7 +884,8 @@ export class World {
       this.stairsOpen = true;
       this.events.push({ k: 'scuoti', amount: 0.6 });
       this.events.push({ k: 'boom', x: u.x, z: u.z, r: 4, color: def.accent });
-      for (const o of this.units) if (o.team === 'mostri' && !o.dead) this.kill(o, null);
+      // i servitori del boss cadono con lui (nel mondo aperto solo quelli vicini)
+      for (const o of this.units) if (o.team === 'mostri' && !o.dead && (!this.open || dist(o.x, o.z, u.x, u.z) < 12)) this.kill(o, null);
       // Il boss restituisce la squadra: tutti in piedi.
       this.team.forEach((s) => {
         if (!s.alive) {
@@ -859,24 +958,34 @@ export class World {
     return (slot.def.passive.id === 'ingegno' ? 0.75 : 1) * (1 - this.run.bonus.cdr);
   }
 
-  canUseSkill(): boolean {
+  canUseSkill(which: 0 | 1 = 0): boolean {
     const slot = this.team[this.active];
-    return slot.skillCd <= 0 && this.hero.stun <= 0 && this.hero.freeze <= 0 && !this.hero.dash;
+    if (which === 1 && !slot.skill2) return false;
+    const cd = which === 1 ? slot.skillCd2 : slot.skillCd;
+    return cd <= 0 && this.hero.stun <= 0 && this.hero.freeze <= 0 && !this.hero.dash;
+  }
+
+  /** Ricarica totale di un'abilità per questo eroe (per l'interfaccia). */
+  skillCooldown(which: 0 | 1 = 0): number {
+    const slot = this.team[this.active];
+    const ab = which === 1 ? slot.skill2 : slot.skill;
+    return ab ? ab.cost * this.cooldownMul(slot) : 0;
   }
   canUseUlt(): boolean {
     const slot = this.team[this.active];
     return slot.ult >= ULT_MAX && this.hero.stun <= 0 && this.hero.freeze <= 0;
   }
 
-  useSkill(): boolean {
-    if (!this.canUseSkill()) return false;
+  useSkill(which: 0 | 1 = 0): boolean {
+    if (!this.canUseSkill(which)) return false;
     const slot = this.team[this.active];
+    const ab = (which === 1 ? slot.skill2 : slot.skill)!;
     const h = this.hero;
     const atk = this.atkOf(h);
     const aim = this.aimDir();
     h.face = Math.atan2(aim.x, aim.z);
     let ok = true;
-    switch (slot.skill.id) {
+    switch (ab.id) {
       case 'incudine': {
         for (const f of this.foesInRadius(h.x, h.z, 2.6, 'eroi')) {
           this.damage(h, f, atk * 1.6);
@@ -986,12 +1095,13 @@ export class World {
         h.channel = { kind: 'soffio', t: 1.5, tick: 0 };
         break;
       default:
-        ok = this.useTechnique(slot.skill.id, h, aim, atk);
+        ok = this.useTechnique(ab.id, h, aim, atk);
     }
     if (!ok) return false;
-    slot.skillCd = slot.skill.cost * this.cooldownMul(slot);
+    if (which === 1) slot.skillCd2 = ab.cost * this.cooldownMul(slot);
+    else slot.skillCd = ab.cost * this.cooldownMul(slot);
     h.castAnim = 0;
-    this.events.push({ k: 'abilita', slot: this.active, ult: false, name: slot.skill.name });
+    this.events.push({ k: 'abilita', slot: this.active, ult: false, name: ab.name });
     this.events.push({ k: 'suono', s: 'abilita' });
     return true;
   }
@@ -1276,8 +1386,10 @@ export class World {
 
   // ───────────────────────── attacco base ─────────────────────────
 
-  private basicAttack(u: Unit, t: Unit) {
-    u.face = Math.atan2(t.x - u.x, t.z - u.z);
+  private basicAttack(u: Unit, target: Unit | null) {
+    // senza bersaglio si colpisce l'aria davanti a sé (attacco a comando)
+    const t = target ?? ({ x: u.x + Math.sin(u.face) * (u.range + 0.5), z: u.z + Math.cos(u.face) * (u.range + 0.5), r: 0 } as Unit);
+    if (target) u.face = Math.atan2(t.x - u.x, t.z - u.z);
     u.atkAnim = 0;
     const atk = this.atkOf(u);
     if (u.kind === 'eroe') {
@@ -1298,7 +1410,11 @@ export class World {
           this.events.push({ k: 'suono', s: 'finale' });
           this.events.push({ k: 'scuoti', amount: 0.12 });
         } else {
-          this.meleeHit(u, t, atk);
+          if (target) this.meleeHit(u, target, atk);
+          else {
+            const dir = { x: Math.sin(u.face), z: Math.cos(u.face) };
+            this.cone(u, dir, u.range + 0.6, Math.PI / 4, (f) => this.meleeHit(u, f, atk));
+          }
           this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + 0.5, color: this.dartColor(def.id), big: false, flip: u.combo === 2 });
           this.events.push({ k: 'suono', s: 'fendente' });
         }
@@ -1326,7 +1442,7 @@ export class World {
         this.events.push({ k: 'suono', s: kind === 'freccia' ? 'freccia' : 'magia' });
       }
       u.hitCount += 1;
-      if (p === 'scarica' && u.hitCount % 4 === 0) this.chain(u, t, 3, atk * 0.8);
+      if (p === 'scarica' && u.hitCount % 4 === 0 && target) this.chain(u, target, 3, atk * 0.8);
     } else if (u.kind === 'evocato') {
       if (u.ranged) {
         this.shoot(u, 'dardo', t.x - u.x, t.z - u.z, 11, atk, { r: 0.18, life: 0.8, color: '#9fe7ff' });
@@ -1396,8 +1512,12 @@ export class World {
       inp.swap = null;
     }
     if (inp.skill) {
-      this.useSkill();
+      this.useSkill(0);
       inp.skill = false;
+    }
+    if (inp.skill2) {
+      this.useSkill(1);
+      inp.skill2 = false;
     }
     if (inp.ult) {
       this.useUlt();
@@ -1416,6 +1536,7 @@ export class World {
     // Ricariche delle abilità per tutta la squadra; la panchina recupera vita.
     this.team.forEach((s, i) => {
       s.skillCd = Math.max(0, s.skillCd - dt);
+      s.skillCd2 = Math.max(0, s.skillCd2 - dt);
       if (i !== this.active && s.alive) s.hp = Math.min(s.stats.hp, s.hp + s.stats.hp * 0.012 * dt);
     });
 
@@ -1426,8 +1547,13 @@ export class World {
     }
 
     this.updateHero(dt);
+    if (this.open) this.updateCamps(dt);
+    const hx = this.hero.x;
+    const hz = this.hero.z;
     for (const u of [...this.units]) {
       if (u.dead || u === this.hero) continue;
+      // nel mondo aperto i mostri lontani e tranquilli restano fermi: non costano nulla
+      if (this.open && !u.awake && !u.returning && Math.abs(u.x - hx) + Math.abs(u.z - hz) > 30) continue;
       this.tickStatus(u, dt);
       if (u.dead) continue;
       if (u.kind === 'evocato') this.updateAlly(u, dt);
@@ -1441,7 +1567,7 @@ export class World {
     this.units = this.units.filter((u) => !u.dead || u === this.hero);
     if (!this.hero.dead) this.team[this.active].hp = this.hero.hp;
 
-    if (this.state === 'gioco' && this.stairsOpen && dist(this.hero.x, this.hero.z, this.d.stairs.x + 0.5, this.d.stairs.y + 0.5) < 0.75) {
+    if (this.state === 'gioco' && !this.open && this.stairsOpen && dist(this.hero.x, this.hero.z, this.d.stairs.x + 0.5, this.d.stairs.y + 0.5) < 0.75) {
       this.state = 'scale';
       this.events.push({ k: 'suono', s: 'scale' });
     }
@@ -1552,16 +1678,68 @@ export class World {
       if (c.t <= 0) h.channel = null;
     }
 
-    // Attacco automatico al nemico più vicino a portata.
     h.attackCd -= dt;
-    if (!frozen && h.attackCd <= 0 && h.channel?.kind !== 'lame') {
-      const reach = h.range + (h.ranged ? 0 : 0.2);
-      const t = this.nearestFoe(h.x, h.z, reach, 'eroi');
-      if (t) {
-        this.basicAttack(h, t);
-        h.attackCd = 1 / (h.rate * (1 + this.buffSum(h, 'rate')));
+    if (this.autoAttack) {
+      // Attacco automatico al nemico più vicino a portata (vecchia modalità).
+      if (!frozen && h.attackCd <= 0 && h.channel?.kind !== 'lame') {
+        const reach = h.range + (h.ranged ? 0 : 0.2);
+        const t = this.nearestFoe(h.x, h.z, reach, 'eroi');
+        if (t) {
+          this.basicAttack(h, t);
+          h.attackCd = 1 / (h.rate * (1 + this.buffSum(h, 'rate')));
+        }
+      }
+      return;
+    }
+    // Attacco a comando: tenendo premuto continua la combo; una pressione resta in memoria
+    // per 0,3 s se il colpo non è ancora pronto, così nessun tocco va perso.
+    if (this.input.attackTap) {
+      this.attackBuf = 0.3;
+      this.input.attackTap = false;
+    }
+    this.attackBuf = Math.max(0, this.attackBuf - dt);
+    if (!frozen && (this.input.attack || this.attackBuf > 0) && h.attackCd <= 0 && h.channel?.kind !== 'lame') {
+      this.attackBuf = 0;
+      const t = this.softTarget(h);
+      if (t && !h.ranged) {
+        // un piccolo passo verso il bersaglio se è appena fuori portata
+        const gap = dist(h.x, h.z, t.x, t.z) - t.r - h.r - h.range;
+        if (gap > 0) {
+          const l = dist(h.x, h.z, t.x, t.z) || 1;
+          this.move(h, ((t.x - h.x) / l) * Math.min(gap, 0.6), ((t.z - h.z) / l) * Math.min(gap, 0.6));
+        }
+      }
+      this.basicAttack(h, t);
+      h.attackCd = 1 / (h.rate * (1 + this.buffSum(h, 'rate')));
+    }
+  }
+
+  /**
+   * Mira assistita: il nemico a portata più "davanti" all'eroe. Guarda dove sta camminando
+   * o dove guardava, e perdona un po' la distanza (un passo in più per la mischia).
+   */
+  private softTarget(h: Unit): Unit | null {
+    const reach = h.ranged ? h.range + 0.5 : h.range + 1.3;
+    const fx = Math.sin(h.face);
+    const fz = Math.cos(h.face);
+    let best: Unit | null = null;
+    let bs = Infinity;
+    for (const u of this.units) {
+      if (u.dead || u.team === h.team) continue;
+      const dx = u.x - h.x;
+      const dz = u.z - h.z;
+      const d = Math.hypot(dx, dz) - u.r - h.r;
+      if (d > reach) continue;
+      const cos = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1);
+      // dietro le spalle solo se è proprio addosso
+      if (cos < -0.2 && d > 0.6) continue;
+      const score = d + (1 - cos) * 1.6;
+      if (score < bs && this.los(h.x, h.z, u.x, u.z)) {
+        bs = score;
+        best = u;
       }
     }
+    return best;
   }
 
   private updateAlly(u: Unit, dt: number) {
@@ -1647,6 +1825,37 @@ export class World {
   private updateEnemy(u: Unit, dt: number) {
     const def = ENEMY_BY_ID[u.defId];
     const h = this.hero;
+    // Mondo aperto: chi si allontana troppo da casa, o perde l'eroe, rinuncia e torna al campo.
+    if (this.open && u.camp >= 0) {
+      if (u.returning > 0) {
+        u.returning -= dt;
+        const dh = dist(u.x, u.z, u.homeX, u.homeZ);
+        if (dh < 0.6 || u.returning <= 0) {
+          if (dh >= 0.6) {
+            const p = this.freeSpotNear(u.homeX, u.homeZ, u.r);
+            u.x = p.x;
+            u.z = p.z;
+          }
+          u.returning = 0;
+          u.hp = u.maxHp;
+          u.moving = false;
+        } else this.stepToward(u, u.homeX, u.homeZ, this.speedOf(u) * 1.3 * dt, false);
+        return;
+      }
+      if (u.awake && !u.boss && (dist(u.x, u.z, u.homeX, u.homeZ) > 16 || dist(u.x, u.z, h.x, h.z) > 15 || h.dead)) {
+        u.awake = false;
+        u.returning = 7;
+        u.state = 'idle';
+        return;
+      }
+      if (u.awake && u.boss && dist(u.x, u.z, h.x, h.z) > 20) {
+        // il boss non lascia la sua arena: torna al centro e si rigenera
+        u.awake = false;
+        u.returning = 8;
+        u.state = 'idle';
+        return;
+      }
+    }
     if (!u.awake) {
       const d = dist(u.x, u.z, h.x, h.z);
       if (d < (u.boss ? 7.5 : 8) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
@@ -2264,6 +2473,9 @@ export class World {
         if (p.kind === 'moneta') {
           this.coins += p.value;
           this.events.push({ k: 'suono', s: 'moneta' });
+        } else if (p.kind === 'reliquia') {
+          this.events.push({ k: 'raccolto', item: p.item ?? '', x: p.x, z: p.z });
+          this.events.push({ k: 'suono', s: 'altare' });
         } else if (p.kind === 'pozione') {
           if (this.run.potions < MAX_POTIONS) {
             this.run.potions += 1;
@@ -2311,16 +2523,83 @@ export class World {
   }
 
   boss(): Unit | null {
+    if (this.open) return this.units.find((u) => u.boss && !u.dead && u.awake && dist(u.x, u.z, this.hero.x, this.hero.z) < 22) ?? null;
     return this.units.find((u) => u.id === this.bossId && !u.dead) ?? null;
+  }
+
+  /** Mette sulla mappa gli oggetti delle missioni (solo quelli che servono ancora). */
+  addQuestItems(list: { item: string; x: number; y: number }[]) {
+    for (const it of list) {
+      if (this.pickups.some((p) => p.kind === 'reliquia' && p.x === it.x + 0.5 && p.z === it.y + 0.5)) continue;
+      this.pickups.push({ id: this.nextId++, kind: 'reliquia', item: it.item, x: it.x + 0.5, z: it.y + 0.5, value: 0, t: 0, open: false });
+    }
+  }
+
+  /** Toglie gli oggetti di missione che non servono più. */
+  dropQuestItems(item: string) {
+    this.pickups = this.pickups.filter((p) => !(p.kind === 'reliquia' && p.item === item));
+  }
+
+  /**
+   * Aggiorna statistiche e abilità della squadra (nuovo livello di fama, tecnica equipaggiata)
+   * senza perdere vita in proporzione, ricariche e suprema. Con `heal` tutti tornano in forze.
+   */
+  refreshTeam(slots: HeroSlot[], heal = false) {
+    slots.forEach((n, i) => {
+      const s = this.team[i];
+      if (!s || s.def.id !== n.def.id) return;
+      const ratio = i === this.active && !this.hero.dead ? this.hero.hp / this.hero.maxHp : s.hp / s.stats.hp;
+      if (s.skill.id !== n.skill.id) s.skillCd = 0;
+      if (s.skill2?.id !== n.skill2?.id) s.skillCd2 = 0;
+      s.stats = n.stats;
+      s.skill = n.skill;
+      s.skill2 = n.skill2;
+      s.level = n.level;
+      if (heal && s.alive) s.hp = s.stats.hp;
+      else s.hp = Math.max(s.alive ? 1 : 0, Math.round(s.stats.hp * Math.min(1, ratio)));
+    });
+    const old = this.hero;
+    if (old.dead) return;
+    this.units = this.units.filter((u) => u !== old);
+    const u = this.spawnHero(this.active, old.x, old.z);
+    u.face = old.face;
+    u.id = old.id;
+    this.hero = u;
+  }
+
+  /** Riporta la squadra in piedi e in forze (respawn al villaggio, guaritrice). */
+  restoreTeam(x?: number, z?: number) {
+    for (const s of this.team) {
+      s.alive = true;
+      s.hp = s.stats.hp;
+      s.faithUsed = false;
+    }
+    const h = this.hero;
+    const px = x ?? h.x;
+    const pz = z ?? h.z;
+    if (h.dead) {
+      this.units = this.units.filter((u) => u !== h);
+      this.hero = this.spawnHero(this.active, px, pz);
+    } else {
+      h.x = px;
+      h.z = pz;
+      h.hp = h.maxHp;
+      h.burn = h.bleed = h.stun = h.freeze = 0;
+    }
+    this.team[this.active].hp = this.hero.hp;
+    // i mostri che inseguivano tornano a casa
+    for (const u of this.units) if (u.team === 'mostri' && u.awake && !u.boss) (u.awake = false), (u.returning = 6);
+    this.state = 'gioco';
   }
 }
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function makeSlot(heroId: string, level: number, skin: string, skillId?: string): HeroSlot {
+export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number } = {}): HeroSlot {
   const def = heroById(heroId);
-  const stats = effectiveStats(def, level);
-  return { def, skill: equippedSkill(def, level, skillId), skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false };
+  const stats = effectiveStats(def, level, opts.fame ?? 1);
+  const [skill, skill2] = equippedPair(def, level, skillId, opts.skill2, opts.grimoire ?? []);
+  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false };
 }
 
 /** Tra un piano e l'altro: chi è in piedi recupera un po' di vita. */

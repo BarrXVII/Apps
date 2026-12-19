@@ -597,8 +597,9 @@ export function levelMul(level: number): number {
   return 1 + 0.1 * (level - 1);
 }
 
-export function effectiveStats(hero: HeroDef, level: number): Stats {
-  const m = levelMul(level);
+/** Statistiche al livello della carta; `fame` è il livello della compagnia (+4% vita e attacco per livello). */
+export function effectiveStats(hero: HeroDef, level: number, fame = 1): Stats {
+  const m = levelMul(level) * (1 + 0.04 * (Math.max(1, fame) - 1));
   const s = { ...hero.stats };
   s.hp = Math.round(s.hp * m);
   s.atk = Math.round(s.atk * m);
@@ -649,18 +650,40 @@ const HERO_TECHNIQUES: Record<string, [string, string]> = {
   ignazio: ['balzo', 'meteora'],
 };
 
-/** Le tre abilità di un eroe con il livello a cui si sbloccano. */
-export function skillOptions(def: HeroDef): { ability: Ability; level: number }[] {
+/**
+ * Le abilità di un eroe: la sua, le due tecniche che sblocca salendo di livello
+ * e quelle imparate dal Grimorio (level 0 = sbloccata dal Grimorio).
+ */
+export function skillOptions(def: HeroDef, grimoire: readonly string[] = []): { ability: Ability; level: number; grimoire?: boolean }[] {
   const [a, b] = HERO_TECHNIQUES[def.id] ?? ['vortice', 'grido'];
-  return [
+  const out: { ability: Ability; level: number; grimoire?: boolean }[] = [
     { ability: def.skill, level: 1 },
     { ability: TECHNIQUES[a], level: UNLOCK_LEVELS[0] },
     { ability: TECHNIQUES[b], level: UNLOCK_LEVELS[1] },
   ];
+  for (const id of grimoire) if (TECHNIQUES[id] && !out.some((o) => o.ability.id === id)) out.push({ ability: TECHNIQUES[id], level: 1, grimoire: true });
+  // una tecnica dell'eroe già imparata dal Grimorio si può usare subito
+  for (const o of out) if (grimoire.includes(o.ability.id)) o.level = 1;
+  return out;
 }
 
-/** L'abilità equipaggiata, se sbloccata; altrimenti quella di base. */
-export function equippedSkill(def: HeroDef, level: number, id?: string): Ability {
-  const o = skillOptions(def).find((x) => x.ability.id === id && level >= x.level);
-  return o ? o.ability : def.skill;
+/** Abilità disponibili ora (sbloccate). */
+export function unlockedSkills(def: HeroDef, level: number, grimoire: readonly string[] = []): Ability[] {
+  return skillOptions(def, grimoire)
+    .filter((o) => level >= o.level)
+    .map((o) => o.ability);
+}
+
+/** L'abilità equipaggiata, se sbloccata; altrimenti quella di base (o `fallback`). */
+export function equippedSkill(def: HeroDef, level: number, id?: string, grimoire: readonly string[] = [], fallback?: Ability): Ability {
+  const open = unlockedSkills(def, level, grimoire);
+  return open.find((a) => a.id === id) ?? fallback ?? def.skill;
+}
+
+/** Le due abilità dei tasti, sempre diverse: la seconda ripiega sulla prima sbloccata libera. */
+export function equippedPair(def: HeroDef, level: number, id1: string | undefined, id2: string | undefined, grimoire: readonly string[] = []): [Ability, Ability | null] {
+  const open = unlockedSkills(def, level, grimoire);
+  const a = open.find((x) => x.id === id1) ?? def.skill;
+  const b = open.find((x) => x.id === id2 && x.id !== a.id) ?? open.find((x) => x.id !== a.id) ?? null;
+  return [a, b];
 }

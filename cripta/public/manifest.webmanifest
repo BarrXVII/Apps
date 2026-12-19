@@ -1,11 +1,11 @@
 {
   "name": "Cripta",
   "short_name": "Cripta",
-  "description": "Dungeon a piani con eroi da collezionare nelle buste di carte.",
+  "description": "Gioco di ruolo in un mondo aperto con eroi da collezionare nelle buste di carte.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#0e0c16",
   "theme_color": "#0e0c16",
   "lang": "it",

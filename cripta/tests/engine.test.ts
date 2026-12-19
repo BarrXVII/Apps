@@ -156,6 +156,8 @@ export function botRun(teamIds: string[], level: number, floors: number, seed: n
       const h = w.hero;
       // Prima ripulisci ciò che vedi, poi cammina verso le scale.
       const foe = w.units.find((u) => u.team === 'mostri' && !u.dead && u.awake && Math.hypot(u.x - h.x, u.z - h.z) < 7 && w.los(h.x, h.z, u.x, u.z));
+      // l'attacco ora è a comando: il bot tiene premuto quando un nemico è a tiro
+      w.input.attack = !!foe && Math.hypot(foe.x - h.x, foe.z - h.z) < h.range + 1.6;
       let mx = 0;
       let mz = 0;
       if (foe) {
@@ -303,6 +305,8 @@ describe('discesa: pozioni, oggetti e tecniche', () => {
     foe.z = w.hero.z;
     foe.awake = true;
     foe.hp = foe.maxHp = 1e6;
+    // l'attacco è a comando: tenendo premuto parte la combo
+    w.input.attack = true;
     const sounds: string[] = [];
     for (let i = 0; i < 60 * 4; i++) {
       w.step(1 / 60);

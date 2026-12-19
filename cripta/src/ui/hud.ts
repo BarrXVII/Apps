@@ -7,6 +7,21 @@ import { coinIcon, fmt, h } from './dom';
 
 export interface HudHandlers {
   pause(): void;
+  journal(): void;
+}
+
+/** Informazioni del mondo aperto che l'HUD mostra oltre allo stato del combattimento. */
+export interface HudInfo {
+  coins: number;
+  region: string;
+  tier: number;
+  fame: number;
+  xp: number;
+  xpNext: number;
+  points: number;
+  /** NPC abbastanza vicino per parlarci */
+  npc: string | null;
+  quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null;
 }
 
 export class Hud {
@@ -29,6 +44,19 @@ export class Hud {
   private hpPct = 1;
   private plateKey = '';
   private banner: HTMLElement;
+  private atkBtn: HTMLButtonElement;
+  private skill2Btn: HTMLButtonElement;
+  private skill2Cd: HTMLElement;
+  private skill2Name: HTMLElement;
+  private xpFill: HTMLElement;
+  private fameEl: HTMLElement;
+  private questEl: HTMLElement;
+  private questTitle: HTMLElement;
+  private questLabel: HTMLElement;
+  private questArrow: HTMLElement;
+  private questKey = '';
+  private journalBtn: HTMLButtonElement;
+  minimap: HTMLCanvasElement;
   private skillBtn: HTMLButtonElement;
   private skillCd: HTMLElement;
   private skillName: HTMLElement;
@@ -50,10 +78,14 @@ export class Hud {
   private world: World | null = null;
   private keys = new Set<string>();
   private touch: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
+  /** dita o tasti che tengono premuto l'attacco */
+  private holding = new Set<string>();
   private last = '';
 
   constructor(parent: HTMLElement, handlers: HudHandlers) {
     this.floorEl = h('div', { class: 'hud-floor' });
+    this.xpFill = h('i', { class: 'fill' });
+    this.fameEl = h('span', { class: 'fame' });
     this.coinsEl = h('b');
     this.bossName = h('span', { class: 'boss-name' });
     this.bossFill = h('i', { class: 'fill' });
@@ -82,6 +114,7 @@ export class Hud {
         h('div', { class: 'plate-head' }, this.plateName, this.plateTitle),
         h('div', { class: 'hp-bar' }, this.hpTrail, this.hpFill, this.hpText),
         h('div', { class: 'soul-bar' }, this.soulFill),
+        h('div', { class: 'xp-row' }, this.fameEl, h('div', { class: 'xp-bar' }, this.xpFill)),
       ),
     );
     this.banner = h('div', { class: 'hud-banner' });
@@ -91,6 +124,16 @@ export class Hud {
     this.ultRing = h('span', { class: 'ring' });
     this.ultName = h('span', { class: 'ab-label' });
     this.ultBtn = h('button', { class: 'ab-btn ult', type: 'button', 'aria-label': 'Suprema' }, this.ultRing, h('span', { class: 'sigil' }, h('span', { class: 'ab-icon' }, '✸')), this.ultName);
+    this.skill2Cd = h('span', { class: 'cd' });
+    this.skill2Name = h('span', { class: 'ab-label' });
+    this.skill2Btn = h('button', { class: 'ab-btn skill skill2', type: 'button', 'aria-label': 'Seconda abilità' }, h('span', { class: 'stone' }, h('span', { class: 'stone-in' }, h('span', { class: 'ab-icon' }, '✧'), this.skill2Cd)), this.skill2Name);
+    this.atkBtn = h('button', { class: 'atk-btn', type: 'button', 'aria-label': 'Attacca' }, h('span', { class: 'atk-in' }, h('span', { class: 'atk-icon' }, '⚔')));
+    this.questTitle = h('b');
+    this.questLabel = h('span');
+    this.questArrow = h('span', { class: 'q-arrow', 'aria-hidden': 'true' }, '➤');
+    this.questEl = h('button', { class: 'hud-quest', type: 'button', hidden: true, onclick: () => handlers.journal() }, this.questArrow, h('span', { class: 'q-words' }, this.questTitle, this.questLabel));
+    this.journalBtn = h('button', { class: 'icon-btn journal', type: 'button', 'aria-label': 'Diario e mappa', onclick: () => handlers.journal() }, '📜');
+    this.minimap = h('canvas', { class: 'minimap', width: 168, height: 120, 'aria-label': 'Mappa', onclick: () => handlers.journal() });
     this.potionCount = h('b', { class: 'potion-count' });
     this.potionBtn = h('button', { class: 'potion-btn', type: 'button', 'aria-label': 'Bevi una pozione' }, h('span', { class: 'flask' }), this.potionCount);
     this.useName = h('small');
@@ -125,10 +168,12 @@ export class Hud {
         h(
           'div',
           { class: 'hud-right' },
-          h('div', { class: 'hud-row' }, h('div', { class: 'hud-coins' }, coinIcon(), this.coinsEl), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Pausa', onclick: () => handlers.pause() }, '❚❚')),
+          h('div', { class: 'hud-row' }, h('div', { class: 'hud-coins' }, coinIcon(), this.coinsEl), this.journalBtn, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Pausa', onclick: () => handlers.pause() }, '❚❚')),
           this.floorEl,
+          this.minimap,
         ),
       ),
+      this.questEl,
       this.blessEl,
       this.bossWrap,
       this.banner,
@@ -137,7 +182,7 @@ export class Hud {
       h('div', { class: 'touch-zone' }),
       this.stick,
       team,
-      h('div', { class: 'hud-abilities' }, this.potionBtn, this.ultBtn, this.skillBtn),
+      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn),
     );
     parent.append(this.el);
 
@@ -145,6 +190,20 @@ export class Hud {
       e.stopPropagation();
       if (this.world) this.world.input.skill = true;
     });
+    this.skill2Btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (this.world) this.world.input.skill2 = true;
+    });
+    // attacco: tocco = un colpo (ricordato un attimo), tenuto premuto = colpi a ripetizione
+    this.atkBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.atkBtn.setPointerCapture(e.pointerId);
+      this.press(`p${e.pointerId}`);
+    });
+    const atkUp = (e: PointerEvent) => this.release(`p${e.pointerId}`);
+    this.atkBtn.addEventListener('pointerup', atkUp);
+    this.atkBtn.addEventListener('pointercancel', atkUp);
     this.potionBtn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       if (this.world) this.world.input.potion = true;
@@ -160,6 +219,14 @@ export class Hud {
 
     const zone = this.el.querySelector('.touch-zone') as HTMLElement;
     zone.addEventListener('pointerdown', (e) => {
+      // col mouse il clic sullo schermo attacca; col dito si trascina il joystick
+      if (e.pointerType === 'mouse') {
+        if (e.button === 0) {
+          zone.setPointerCapture(e.pointerId);
+          this.press('mouse');
+        }
+        return;
+      }
       if (this.touch) return;
       zone.setPointerCapture(e.pointerId);
       this.touch = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
@@ -186,6 +253,7 @@ export class Hud {
       this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
     });
     const end = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') this.release('mouse');
       if (!this.touch || e.pointerId !== this.touch.id) return;
       this.touch = null;
       this.stick.hidden = true;
@@ -197,23 +265,51 @@ export class Hud {
       if (!this.world) return;
       const k = e.key.toLowerCase();
       this.keys.add(k);
-      if (k === 'j' || k === ' ' || k === 'q') this.world.input.skill = true;
-      if (k === 'k' || k === 'e') this.world.input.ult = true;
+      if ((k === 'j' || k === ' ') && !e.repeat) this.press(`k${k}`);
+      if (k === 'k' || k === 'q') this.world.input.skill = true;
+      if (k === 'l' || k === 'e') this.world.input.skill2 = true;
+      if (k === 'u' || k === 'r') this.world.input.ult = true;
       if (k === 'f' || k === 'enter') this.world.input.use = true;
-      if (k === 'h' || k === 'r') this.world.input.potion = true;
+      if (k === 'h') this.world.input.potion = true;
+      if (k === 'tab' || k === 'm') {
+        e.preventDefault();
+        handlers.journal();
+      }
       if (k === '1' || k === '2' || k === '3') this.world.input.swap = Number(k) - 1;
       if (k === 'escape' || k === 'p') handlers.pause();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      this.keys.delete(k);
+      if (k === 'j' || k === ' ') this.release(`k${k}`);
+    });
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.holding.clear();
+      if (this.world) this.world.input.attack = false;
       this.touch = null;
       this.stick.hidden = true;
     });
   }
 
+  private press(id: string) {
+    this.holding.add(id);
+    this.atkBtn.classList.add('down');
+    if (!this.world) return;
+    this.world.input.attackTap = true;
+    this.world.input.attack = true;
+  }
+  private release(id: string) {
+    this.holding.delete(id);
+    if (this.holding.size) return;
+    this.atkBtn.classList.remove('down');
+    if (this.world) this.world.input.attack = false;
+  }
+
   attach(w: World) {
+    this.holding.clear();
+    this.questKey = '';
     this.world = w;
     this.last = '';
     this.plateKey = '';
@@ -229,6 +325,7 @@ export class Hud {
   }
 
   detach() {
+    this.holding.clear();
     this.world = null;
     this.el.hidden = true;
     this.touch = null;
@@ -242,6 +339,10 @@ export class Hud {
     (this.hint as unknown as { _t: number })._t = window.setTimeout(() => (this.hint.hidden = true), secs * 1000);
   }
 
+  hideHint() {
+    this.hint.hidden = true;
+  }
+
   flash(text: string, cls = '') {
     this.banner.textContent = text;
     this.banner.className = `hud-banner show ${cls}`;
@@ -249,7 +350,7 @@ export class Hud {
   }
 
   /** Legge input da tastiera e joystick e aggiorna i numeri a schermo. */
-  update(dt: number, w: World, floor: number, themeName: string, runCoins: number) {
+  update(dt: number, w: World, info: HudInfo) {
     let mx = 0;
     let mz = 0;
     if (this.keys.has('a') || this.keys.has('arrowleft')) mx -= 1;
@@ -277,14 +378,18 @@ export class Hud {
     }
 
     const slot = w.team[w.active];
-    const key = `${floor}|${themeName}|${runCoins + w.coins}|${w.active}`;
+    const key = `${info.region}|${info.tier}|${info.coins + w.coins}|${w.active}|${slot.skill.id}|${slot.skill2?.id}|${info.fame}|${info.points}`;
     if (key !== this.last) {
       this.last = key;
       this.floorEl.textContent = '';
-      this.floorEl.append(h('b', null, `Piano ${floor}`), h('span', null, themeName));
-      this.floorEl.setAttribute('aria-label', `Piano ${floor}, ${themeName}`);
-      this.coinsEl.textContent = fmt(runCoins + w.coins);
+      this.floorEl.append(h('b', null, info.region), h('span', null, info.tier > 0 ? `Mostri di livello ${info.tier}` : 'Zona sicura'));
+      this.floorEl.setAttribute('aria-label', `${info.region}, ${info.tier > 0 ? `mostri di livello ${info.tier}` : 'zona sicura'}`);
+      this.coinsEl.textContent = fmt(info.coins + w.coins);
+      this.fameEl.textContent = `Fama ${info.fame}`;
+      this.journalBtn.classList.toggle('alert', info.points > 0);
       this.skillName.textContent = slot.skill.name;
+      this.skill2Btn.hidden = !slot.skill2;
+      this.skill2Name.textContent = slot.skill2?.name ?? '';
       this.ultName.textContent = slot.def.ultimate.name;
       this.ultBtn.style.setProperty('--rc', RARITY_COLOR[slot.def.rarity]);
     }
@@ -311,11 +416,33 @@ export class Hud {
     this.soulFill.style.width = `${Math.min(1, slot.ult / ULT_MAX) * 100}%`;
     this.plate.classList.toggle('soul-full', slot.ult >= ULT_MAX);
 
-    const cdTotal = slot.skill.cost * (slot.def.passive.id === 'ingegno' ? 0.75 : 1) * (1 - w.run.bonus.cdr);
+    const cdTotal = w.skillCooldown(0);
     const cdk = slot.skillCd > 0 ? slot.skillCd / cdTotal : 0;
     this.skillCd.style.setProperty('--k', String(cdk));
     this.skillBtn.classList.toggle('ready', slot.skillCd <= 0);
     this.skillCd.textContent = slot.skillCd > 0 ? Math.ceil(slot.skillCd).toString() : '';
+    if (slot.skill2) {
+      const total2 = w.skillCooldown(1);
+      const k2 = slot.skillCd2 > 0 && total2 > 0 ? slot.skillCd2 / total2 : 0;
+      this.skill2Cd.style.setProperty('--k', String(k2));
+      this.skill2Btn.classList.toggle('ready', slot.skillCd2 <= 0);
+      this.skill2Cd.textContent = slot.skillCd2 > 0 ? Math.ceil(slot.skillCd2).toString() : '';
+    }
+    this.xpFill.style.width = `${info.xpNext > 0 ? Math.min(1, info.xp / info.xpNext) * 100 : 100}%`;
+    // missione seguita, con la freccia verso l'obiettivo
+    const q = info.quest;
+    this.questEl.hidden = !q;
+    if (q) {
+      const qk = `${q.title}|${q.label}|${q.ready}`;
+      if (qk !== this.questKey) {
+        this.questKey = qk;
+        this.questTitle.textContent = q.title;
+        this.questLabel.textContent = q.label;
+        this.questEl.classList.toggle('ready', q.ready);
+      }
+      this.questArrow.hidden = q.angle === null || q.dist < 2.5;
+      if (q.angle !== null) this.questArrow.style.transform = `rotate(${(q.angle - Math.PI / 2).toFixed(3)}rad)`;
+    }
     const uk = slot.ult / ULT_MAX;
     this.ultRing.style.setProperty('--k', String(uk));
     this.ultBtn.classList.toggle('ready', uk >= 1);
@@ -345,7 +472,16 @@ export class Hud {
     this.potionBtn.classList.toggle('ready', w.canUsePotion());
     // oggetto vicino: pulsante "usa"
     const near = w.nearProp();
-    if (near) {
+    if (info.npc) {
+      this.useBtn.hidden = false;
+      const label = 'Parla';
+      if (this.useText.textContent !== label || this.useName.textContent !== info.npc) {
+        this.useText.textContent = label;
+        this.useName.textContent = info.npc;
+        this.useBtn.dataset.kind = 'npc';
+      }
+      this.useBtn.classList.remove('off');
+    } else if (near) {
       this.useBtn.hidden = false;
       const name = near.kind === 'altare' && near.variant ? near.variant : near.kind;
       const label = w.propLabel(near);

@@ -1,5 +1,6 @@
 // Schermate fuori dal dungeon: campo base, buste, collezione, scheda eroe e squadra.
-import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedSkill, heroById, skillOptions, skinOf, type HeroDef } from '../game/heroes';
+import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedPair, heroById, skillOptions, skinOf, type HeroDef } from '../game/heroes';
+import { grimoireDialog } from './rpg';
 import { PACKS, rarityOdds, type PackId, PITY_LEGENDARY } from '../game/packs';
 import type { Profile } from '../game/save';
 import { portrait } from '../render/portraits';
@@ -16,7 +17,7 @@ export interface MenuApp {
   profile: Profile;
   save(): void;
   show(screen: 'hub' | 'buste' | 'collezione' | 'squadra'): void;
-  startRun(fromFloor: number): void;
+  explore(): void;
   openPack(id: PackId, paid: boolean): void;
   refreshHub(): void;
   toast(text: string): void;
@@ -47,12 +48,7 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
       app.show('buste');
       return;
     }
-    if (p.checkpoint > 0) {
-      choiceDialog(root, 'Da dove scendi?', [
-        { label: 'Piano 1', sub: 'Tutta la discesa', run: () => app.startRun(1) },
-        { label: `Piano ${p.checkpoint + 1}`, sub: 'Dopo l’ultimo boss sconfitto', run: () => app.startRun(p.checkpoint + 1), primary: true },
-      ]);
-    } else app.startRun(1);
+    app.explore();
   };
 
   root.append(
@@ -73,7 +69,7 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
                 return h('span', { style: { color: RARITY_COLOR[d.rarity] } }, d.name);
               }),
             ),
-        p.bestFloor > 0 ? h('p', { class: 'hub-record' }, `Record: piano ${p.bestFloor}`) : null,
+        firstTime ? null : h('p', { class: 'hub-record' }, `Fama ${p.fame}`, p.points > 0 ? ` · ${p.points} punti abilità da spendere` : ''),
       ),
       h(
         'nav',
@@ -81,7 +77,7 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
         h(
           'button',
           { class: 'btn primary big', type: 'button', onclick: firstTime ? () => (play('tap'), app.openPack('benvenuto', false)) : play1 },
-          firstTime ? 'Apri la busta di benvenuto' : 'Scendi nella Cripta',
+          firstTime ? 'Apri la busta di benvenuto' : p.pos ? 'Continua l’avventura' : 'Esplora le Terre di Pietranera',
         ),
         h(
           'div',
@@ -89,6 +85,12 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
           h('button', { class: 'btn', type: 'button', onclick: () => (play('tap'), app.show('buste')) }, 'Buste', free ? h('span', { class: 'badge' }, String(free)) : null),
           h('button', { class: 'btn', type: 'button', onclick: () => (play('tap'), app.show('collezione')) }, 'Collezione', h('small', null, `${owned}/${HEROES.length}`)),
           h('button', { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), app.show('squadra')) }, 'Squadra'),
+          h(
+            'button',
+            { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), grimoireDialog(root, p, { save: app.save, toast: app.toast, onChange: () => hubScreen(root, app) })) },
+            'Grimorio',
+            p.points > 0 ? h('span', { class: 'badge' }, String(p.points)) : null,
+          ),
         ),
       ),
     ),
@@ -257,8 +259,8 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
   const p = app.profile;
   const o = p.heroes[def.id];
   if (!o) return;
-  const st = effectiveStats(def, o.level);
-  const nx = o.level < MAX_LEVEL ? effectiveStats(def, o.level + 1) : null;
+  const st = effectiveStats(def, o.level, p.fame);
+  const nx = o.level < MAX_LEVEL ? effectiveStats(def, o.level + 1, p.fame) : null;
   const close = () => {
     box.remove();
     onClose();
@@ -314,31 +316,45 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
       h(
         'div',
         { class: 'abilities' },
-        h('p', { class: 'tech-hint' }, 'Abilità: scegline una. Le altre si sbloccano salendo di livello.'),
-        skillOptions(def).map(({ ability: a, level }) => {
-          const open = o.level >= level;
-          const on = equippedSkill(def, o.level, o.skill).id === a.id;
-          return h(
-            'button',
-            {
-              class: `ability tech${on ? ' on' : ''}${open ? '' : ' locked'}`,
-              type: 'button',
-              'aria-pressed': on ? 'true' : 'false',
-              onclick: () => {
-                if (!open) return app.toast(`Si sblocca al livello ${level}`);
-                play('tap');
-                o.skill = a.id;
-                app.save();
-                box.remove();
-                heroDetail(root, app, def, onClose);
-              },
-            },
-            h('span', { class: 'ab-kind skill' }, on ? 'In uso' : open ? 'Abilità' : `🔒 Liv. ${level}`),
-            h('b', null, a.name),
-            h('small', null, `ricarica ${a.cost} s`),
-            h('p', null, a.desc),
-          );
-        }),
+        h('p', { class: 'tech-hint' }, 'Abilità: assegnane due ai tasti. Altre si sbloccano salendo di livello o imparandole dal Grimorio.'),
+        (() => {
+          const [a1, a2] = equippedPair(def, o.level, o.skill, o.skill2, p.grimoire);
+          const assign = (id: string, slot: 1 | 2) => {
+            play('tap');
+            const other = slot === 1 ? a2?.id : a1.id;
+            if (slot === 1) {
+              o.skill = id;
+              if (other === id) o.skill2 = a1.id;
+            } else {
+              o.skill2 = id;
+              if (other === id) o.skill = a2?.id;
+            }
+            app.save();
+            box.remove();
+            heroDetail(root, app, def, onClose);
+          };
+          return skillOptions(def, p.grimoire).map(({ ability: a, level, grimoire }) => {
+            const open = o.level >= level;
+            const on1 = a1.id === a.id;
+            const on2 = a2?.id === a.id;
+            return h(
+              'div',
+              { class: `ability tech${on1 || on2 ? ' on' : ''}${open ? '' : ' locked'}` },
+              h('span', { class: 'ab-kind skill' }, on1 ? 'Tasto 1' : on2 ? 'Tasto 2' : open ? (grimoire ? 'Grimorio' : 'Abilità') : `🔒 Liv. ${level}`),
+              h('b', null, a.name),
+              h('small', null, `ricarica ${a.cost} s`),
+              h('p', null, a.desc),
+              open
+                ? h(
+                    'div',
+                    { class: 'ab-assign' },
+                    h('button', { class: `btn tiny${on1 ? ' primary' : ''}`, type: 'button', 'aria-pressed': on1 ? 'true' : 'false', onclick: () => assign(a.id, 1) }, 'Tasto 1'),
+                    h('button', { class: `btn tiny${on2 ? ' primary' : ''}`, type: 'button', 'aria-pressed': on2 ? 'true' : 'false', onclick: () => assign(a.id, 2) }, 'Tasto 2'),
+                  )
+                : null,
+            );
+          });
+        })(),
         h('div', { class: 'ability' }, h('span', { class: 'ab-kind ult' }, 'Suprema'), h('b', null, def.ultimate.name), h('small', null, 'si carica combattendo'), h('p', null, def.ultimate.desc)),
         h('div', { class: 'ability' }, h('span', { class: 'ab-kind passive' }, 'Passiva'), h('b', null, def.passive.name), h('p', null, def.passive.desc)),
       ),

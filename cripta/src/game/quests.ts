@@ -1,0 +1,589 @@
+// NPC, missioni e progressione della compagnia (fama, punti abilità, Grimorio).
+// Solo dati e regole: nessuna grafica, si testa senza browser.
+import type { PackId } from './packs';
+import type { RegionId } from './overworld';
+import type { Hat, Weapon, Extra, Chest, Face } from './heroes';
+
+// ───────────────────────── NPC ─────────────────────────
+
+export interface NpcLook {
+  /** eroe da cui prende corporatura e abito */
+  base: string;
+  hat: Hat;
+  weapon: Weapon;
+  main: string;
+  second: string;
+  trim: string;
+  skin: string;
+  chest?: Chest;
+  face?: Face[];
+  extras?: Extra[];
+}
+
+export interface NpcDef {
+  id: string;
+  name: string;
+  title: string;
+  look: NpcLook;
+  /** cosa dice quando non ha niente da chiedere */
+  lines: string[];
+  /** ruolo speciale oltre alle missioni */
+  role?: 'grimorio' | 'guaritrice';
+}
+
+export const NPCS: Record<string, NpcDef> = {
+  berta: {
+    id: 'berta',
+    name: 'Nonna Berta',
+    title: 'Anziana del villaggio',
+    look: { base: 'nina', hat: 'velo', weapon: 'bastone-fiori', main: '#4a3b5c', second: '#2a2233', trim: '#c9b37a', skin: '#d8b89a', face: ['rughe'] },
+    lines: ['Pietranera ha resistito a cento inverni. Resisterà anche a questo.', 'Le Quattro Ombre si sono svegliate tutte insieme. Non è un caso.'],
+  },
+  mirta: {
+    id: 'mirta',
+    name: 'Mirta',
+    title: 'Erborista',
+    look: { base: 'nina', hat: 'cappuccio', weapon: 'bastone-fiori', main: '#3d5a3a', second: '#23301f', trim: '#a7d08c', skin: '#c99c7a', extras: ['fiale'] },
+    lines: ['Ogni erba cura qualcosa. Anche l’ortica, se sai come prenderla.', 'Torna quando vuoi: le mie pozioni non scadono, al massimo diventano più forti.'],
+    role: 'guaritrice',
+  },
+  fabbro: {
+    id: 'fabbro',
+    name: 'Gualtiero',
+    title: 'Fabbro',
+    look: { base: 'bruno', hat: 'bandana', weapon: 'martello', main: '#4a3020', second: '#2a2020', trim: '#9a8f88', skin: '#b07d5c', extras: ['barba'] },
+    lines: ['L’incudine là fuori affila qualsiasi lama. A pagamento, si capisce.', 'Il ferro dei Picchi di Cenere è il migliore. Peccato per gli orchi.'],
+  },
+  capitano: {
+    id: 'capitano',
+    name: 'Capitana Ilde',
+    title: 'Guardia del villaggio',
+    look: { base: 'tobia', hat: 'elmo', weapon: 'spada-scudo', main: '#5a6270', second: '#2a2e36', trim: '#c9a227', skin: '#c08a68', extras: ['mantello'] },
+    lines: ['La porta nord resta aperta finché ci sono io.', 'Niente mostri dentro il recinto. È l’unica regola.'],
+  },
+  becchino: {
+    id: 'becchino',
+    name: 'Osvaldo',
+    title: 'Becchino',
+    look: { base: 'corvo', hat: 'cilindro', weapon: 'falce', main: '#2a2a33', second: '#15151a', trim: '#8a8aa0', skin: '#b8a898', face: ['rughe'] },
+    lines: ['Al cimitero i morti non stanno più al loro posto. Pessimo per gli affari.', 'Ho scavato tante buche. Nessuna è rimasta piena.'],
+  },
+  cacciatrice: {
+    id: 'cacciatrice',
+    name: 'Brina',
+    title: 'Cacciatrice',
+    look: { base: 'lia', hat: 'pelle-lupo', weapon: 'arco', main: '#4a3a2a', second: '#2a2218', trim: '#b8b0a0', skin: '#c99c7a', extras: ['faretra', 'pelliccia'] },
+    lines: ['Nel bosco si sente tutto. Anche quello che non vorresti.', 'Un buon arco vale dieci spade. Non dirlo a Gualtiero.'],
+  },
+  cartografo: {
+    id: 'cartografo',
+    name: 'Fosco',
+    title: 'Cartografo',
+    look: { base: 'pip', hat: 'occhialoni', weapon: 'chiave', main: '#6b5a3a', second: '#3a3020', trim: '#d8c08a', skin: '#d0a888', extras: ['libro'] },
+    lines: ['Una mappa senza mostri è una mappa sbagliata.', 'Ho disegnato ogni sasso di queste terre. Quasi ogni sasso.'],
+  },
+  maestra: {
+    id: 'maestra',
+    name: 'Maestra Ofelia',
+    title: 'Custode del Grimorio',
+    look: { base: 'selene', hat: 'cappello-mago', weapon: 'globo', main: '#3a2e5c', second: '#1e1830', trim: '#b98cff', skin: '#d8b89a', extras: ['rune', 'libro'] },
+    lines: ['Il Grimorio insegna a chi ha già combattuto. I punti abilità si guadagnano, non si comprano.', 'Ogni tecnica è un patto con il proprio corpo.'],
+    role: 'grimorio',
+  },
+  guardiano: {
+    id: 'guardiano',
+    name: 'Tancredi',
+    title: 'Guardiano del Ponte',
+    look: { base: 'tobia', hat: 'elmo-chiuso', weapon: 'lancia', main: '#3d4250', second: '#1c1e24', trim: '#9fb3c8', skin: '#c08a68', extras: ['spallacci'] },
+    lines: ['Oltre il ponte comincia la palude. Lì non c’è nessuno da salvare.', 'Il guado è mio da vent’anni. Nessuno passa senza un saluto.'],
+  },
+};
+
+// ───────────────────────── missioni ─────────────────────────
+
+export type Objective =
+  | { kind: 'uccidi'; enemies: string[]; region?: RegionId; count: number; label: string }
+  | { kind: 'raccogli'; item: string; count: number; label: string }
+  | { kind: 'parla'; npc: string; label: string }
+  | { kind: 'esplora'; places: string[]; label: string }
+  | { kind: 'boss'; enemy: string; label: string };
+
+export interface Reward {
+  xp: number;
+  coins: number;
+  points: number;
+  pack?: PackId;
+  potions?: number;
+}
+
+export interface QuestDef {
+  id: string;
+  title: string;
+  giver: string;
+  main?: boolean;
+  requires: string[];
+  /** livello della compagnia consigliato (solo indicazione) */
+  level: number;
+  objective: Objective;
+  reward: Reward;
+  offer: string;
+  progress: string;
+  done: string;
+}
+
+export const ITEM_NAMES: Record<string, string> = {
+  'fiore-lunare': 'Fiore lunare',
+  'osso-antico': 'Osso antico',
+  'pietra-brace': 'Pietra di brace',
+};
+
+export const QUESTS: QuestDef[] = [
+  // ───── storia principale: le Quattro Ombre ─────
+  {
+    id: 'granaio',
+    title: 'Ratti nel granaio',
+    giver: 'berta',
+    main: true,
+    requires: [],
+    level: 1,
+    objective: { kind: 'uccidi', enemies: ['topo'], region: 'prati', count: 6, label: 'Topi nei Prati del Vespro' },
+    reward: { xp: 140, coins: 40, points: 1 },
+    offer: 'Sei arrivato al momento giusto. I topi si sono presi il granaio e i prati qui attorno. Scacciane qualcuno e vediamo di che pasta sei fatto.',
+    progress: 'Ancora topi nei prati, li sento squittire fin da qui.',
+    done: 'Bene! Le Quattro Ombre si sono risvegliate e ogni bestia della zona impazzisce. Ho bisogno di qualcuno come te.',
+  },
+  {
+    id: 'quercia',
+    title: 'Il silenzio del bosco',
+    giver: 'berta',
+    main: true,
+    requires: ['granaio'],
+    level: 2,
+    objective: { kind: 'esplora', places: ['quercia-cava'], label: 'Raggiungi la Quercia Cava nel Bosco dei Sussurri' },
+    reward: { xp: 180, coins: 50, points: 1 },
+    offer: 'Nel Bosco dei Sussurri c’è una quercia cava dove i cacciatori lasciavano le offerte. Da settimane non torna nessuno. Va’ a vedere.',
+    progress: 'La Quercia Cava è a ovest, segui il sentiero oltre il recinto.',
+    done: 'Ossa rosicchiate e una corona di paglia? Allora è vero: il Re dei Ratti è tornato.',
+  },
+  {
+    id: 're-ratti',
+    title: 'Il Re dei Ratti',
+    giver: 'berta',
+    main: true,
+    requires: ['quercia'],
+    level: 3,
+    objective: { kind: 'boss', enemy: 'boss-ratto', label: 'Sconfiggi il Re dei Ratti nella sua tana a ovest' },
+    reward: { xp: 450, coins: 120, points: 2, pack: 'argento' },
+    offer: 'Il Re dei Ratti ha la tana in fondo al bosco. È la prima delle Quattro Ombre. Abbattilo e il bosco tornerà a respirare.',
+    progress: 'La tana è in fondo al bosco, dove finisce il sentiero dell’ovest.',
+    done: 'Ce l’hai fatta! Tieni, è quello che resta del tesoro del villaggio. Ma le Ombre sono quattro.',
+  },
+  {
+    id: 'regina',
+    title: 'La Regina delle Volte',
+    giver: 'berta',
+    main: true,
+    requires: ['re-ratti'],
+    level: 5,
+    objective: { kind: 'boss', enemy: 'boss-ragno', label: 'Sconfiggi la Regina delle Volte nella Palude Grigia' },
+    reward: { xp: 700, coins: 180, points: 2, pack: 'argento' },
+    offer: 'La seconda Ombra tesse le sue tele nella Palude Grigia, oltre il ponte a est. Tancredi, il guardiano, conosce la strada.',
+    progress: 'La palude è a est, oltre il Ponte del Guado. La Regina sta nell’angolo più profondo.',
+    done: 'La palude è libera. Restano due Ombre, e sono le peggiori.',
+  },
+  {
+    id: 'cavaliere',
+    title: 'Il Cavaliere d’Ossa',
+    giver: 'berta',
+    main: true,
+    requires: ['regina'],
+    level: 7,
+    objective: { kind: 'boss', enemy: 'boss-cavaliere', label: 'Sconfiggi il Cavaliere d’Ossa nel Cimitero dei Re' },
+    reward: { xp: 1000, coins: 240, points: 2, pack: 'argento' },
+    offer: 'Il Cavaliere d’Ossa era il re di queste terre, mille anni fa. Ora comanda i morti del cimitero a nord-ovest.',
+    progress: 'Il cimitero è a nord-ovest. Il Cavaliere aspetta sul lastricato in fondo.',
+    done: 'Un re che non voleva restare sepolto. Ne resta solo una: il Cuore di Lava.',
+  },
+  {
+    id: 'cuore',
+    title: 'Il Cuore di Lava',
+    giver: 'berta',
+    main: true,
+    requires: ['cavaliere'],
+    level: 9,
+    objective: { kind: 'boss', enemy: 'boss-golem', label: 'Sconfiggi il Cuore di Lava sui Picchi di Cenere' },
+    reward: { xp: 1500, coins: 400, points: 3, pack: 'oro' },
+    offer: 'L’ultima Ombra è un cuore di roccia fusa sui Picchi di Cenere, a nord-est. Se cade, cadono tutte.',
+    progress: 'I Picchi di Cenere sono a nord-est, dopo il ponte sul fiume.',
+    done: 'Le Quattro Ombre sono cadute. Pietranera ti deve tutto. Le canzoni parleranno della tua squadra.',
+  },
+  // ───── missioni secondarie ─────
+  {
+    id: 'erbe',
+    title: 'Fiori di luna',
+    giver: 'mirta',
+    requires: ['granaio'],
+    level: 4,
+    objective: { kind: 'raccogli', item: 'fiore-lunare', count: 5, label: 'Fiori lunari nella Palude Grigia' },
+    reward: { xp: 320, coins: 80, points: 1, potions: 2 },
+    offer: 'Mi servono i fiori lunari: crescono solo nella Palude Grigia, brillano di azzurro. Cinque mi bastano.',
+    progress: 'I fiori lunari brillano d’azzurro tra le canne della palude.',
+    done: 'Perfetti. Eccoti due pozioni fresche, e qualcosa per il disturbo.',
+  },
+  {
+    id: 'ossa',
+    title: 'I morti non dormono',
+    giver: 'becchino',
+    requires: ['re-ratti'],
+    level: 6,
+    objective: { kind: 'uccidi', enemies: ['scheletro', 'arciere'], region: 'cimitero', count: 10, label: 'Scheletri nel Cimitero dei Re' },
+    reward: { xp: 500, coins: 120, points: 1 },
+    offer: 'Gli scheletri escono dalle tombe e girano per il cimitero. Rimettine a dormire una decina, ti pago bene.',
+    progress: 'Il cimitero è a nord-ovest. Fai attenzione agli arcieri.',
+    done: 'Silenzio, finalmente. Torna quando vuoi: c’è sempre qualcuno da riseppellire.',
+  },
+  {
+    id: 'reliquie',
+    title: 'Ossa antiche',
+    giver: 'becchino',
+    requires: ['ossa'],
+    level: 7,
+    objective: { kind: 'raccogli', item: 'osso-antico', count: 5, label: 'Ossa antiche nel Cimitero dei Re' },
+    reward: { xp: 560, coins: 140, points: 1, pack: 'bronzo' },
+    offer: 'Tra le lapidi ci sono le ossa dei vecchi re, sparpagliate dagli scheletri. Riportamene cinque e le ricomporrò.',
+    progress: 'Le ossa antiche hanno un bagliore dorato. Cercale tra le lapidi.',
+    done: 'Ora possono riposare. Prendi questa busta: l’ho trovata in una cripta, non chiedermi quale.',
+  },
+  {
+    id: 'ali',
+    title: 'Ali nella notte',
+    giver: 'cacciatrice',
+    requires: ['granaio'],
+    level: 3,
+    objective: { kind: 'uccidi', enemies: ['pipistrello'], count: 8, label: 'Pipistrelli (Bosco e Picchi)' },
+    reward: { xp: 260, coins: 70, points: 1 },
+    offer: 'I pipistrelli del bosco attaccano le pecore. Abbattine otto e ti insegno un paio di trucchi.',
+    progress: 'I pipistrelli volano a zig-zag: aspetta che si avvicinino, poi colpisci.',
+    done: 'Bel lavoro. Hai la mano ferma, per essere uno che combatte con… quello.',
+  },
+  {
+    id: 'ragni',
+    title: 'Tele nel bosco',
+    giver: 'cacciatrice',
+    requires: ['ali'],
+    level: 4,
+    objective: { kind: 'uccidi', enemies: ['ragno'], count: 8, label: 'Ragni (Bosco e Palude)' },
+    reward: { xp: 380, coins: 90, points: 1 },
+    offer: 'I ragni hanno coperto di tele mezzo bosco. Non riesco più a seguire una traccia. Pensaci tu.',
+    progress: 'I ragni sono veloci ma fragili. Colpisci per primo.',
+    done: 'Il bosco si vede di nuovo. Grazie.',
+  },
+  {
+    id: 'lettera',
+    title: 'Una lettera per il ponte',
+    giver: 'capitano',
+    requires: ['granaio'],
+    level: 2,
+    objective: { kind: 'parla', npc: 'guardiano', label: 'Porta la lettera a Tancredi, al Ponte del Guado' },
+    reward: { xp: 160, coins: 40, points: 1 },
+    offer: 'Porta questa lettera a Tancredi, il guardiano del Ponte del Guado, a est. Sono ordini: niente deve passare dalla palude.',
+    progress: 'Il Ponte del Guado è appena fuori dalla porta est.',
+    done: 'Tancredi ha risposto? Bene. Uno in meno di cui preoccuparmi.',
+  },
+  {
+    id: 'orchi',
+    title: 'La guerra degli orchi',
+    giver: 'capitano',
+    requires: ['cavaliere'],
+    level: 8,
+    objective: { kind: 'uccidi', enemies: ['orco'], region: 'cenere', count: 6, label: 'Orchi sui Picchi di Cenere' },
+    reward: { xp: 900, coins: 220, points: 2 },
+    offer: 'Gli orchi dei Picchi stanno scendendo verso valle. Abbattine sei prima che arrivino al ponte nord.',
+    progress: 'Gli orchi caricano: quando vedi il cerchio rosso, spostati di lato.',
+    done: 'Sei orchi! Al villaggio ne parleranno per anni.',
+  },
+  {
+    id: 'melme',
+    title: 'Melma ovunque',
+    giver: 'mirta',
+    requires: ['erbe'],
+    level: 5,
+    objective: { kind: 'uccidi', enemies: ['melma'], count: 10, label: 'Melme (Prati e Palude)' },
+    reward: { xp: 420, coins: 100, points: 1 },
+    offer: 'Le melme rovinano le mie erbe. Dieci in meno e il mio orto torna a vivere.',
+    progress: 'Le melme sono lente. Non lasciarti circondare.',
+    done: 'L’orto ringrazia. E anche io.',
+  },
+  {
+    id: 'brace',
+    title: 'Pietre di brace',
+    giver: 'fabbro',
+    requires: ['regina'],
+    level: 8,
+    objective: { kind: 'raccogli', item: 'pietra-brace', count: 4, label: 'Pietre di brace sui Picchi di Cenere' },
+    reward: { xp: 760, coins: 200, points: 2 },
+    offer: 'Per forgiare come si deve mi servono le pietre di brace dei Picchi. Brillano di arancione, non puoi sbagliarti.',
+    progress: 'Le pietre di brace sono calde: le vedrai fumare tra le rocce.',
+    done: 'Che fuoco! Ora posso lavorare. Tieni, te lo sei guadagnato.',
+  },
+  {
+    id: 'mappa',
+    title: 'Ai confini della mappa',
+    giver: 'cartografo',
+    requires: ['quercia'],
+    level: 4,
+    objective: { kind: 'esplora', places: ['torre', 'lago-nero', 'cratere'], label: 'Visita la Torre in rovina, il Lago Nero e il Cratere fumante' },
+    reward: { xp: 600, coins: 150, points: 2 },
+    offer: 'Mi mancano tre posti sulla mappa: la Torre in rovina nel cimitero, il Lago Nero nella palude e il Cratere fumante sui Picchi. Vai a vederli per me.',
+    progress: 'Non serve combattere: basta arrivarci. Ma i mostri non lo sanno.',
+    done: 'Tre segni in più sulla mia mappa. Sei un esploratore nato.',
+  },
+];
+
+export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
+
+/** Stato di una missione nel salvataggio. */
+export interface QuestState {
+  s: 'attiva' | 'pronta' | 'fatta';
+  /** avanzamento: uccisioni o oggetti raccolti */
+  n: number;
+  /** luoghi già visitati (esplora) */
+  seen?: string[];
+}
+
+/** Ciò che serve del profilo: tenuto separato per i test. */
+export interface QuestProfile {
+  xp: number;
+  fame: number;
+  points: number;
+  coins: number;
+  grimoire: string[];
+  quests: Record<string, QuestState>;
+  freePacks: PackId[];
+}
+
+// ───────────────────────── fama (livello della compagnia) ─────────────────────────
+
+export const FAME_CAP = 20;
+
+/** XP per passare dal livello L al successivo: veloce all'inizio, più lento poi. */
+export function xpToNext(level: number): number {
+  return Math.round(90 * Math.pow(level, 1.45) + 60);
+}
+
+/** Bonus di vita e attacco della compagnia: +4% per livello. */
+export function fameMul(fame: number): number {
+  return 1 + 0.04 * (Math.max(1, fame) - 1);
+}
+
+/** Aggiunge XP e restituisce i livelli guadagnati (un punto abilità per livello). */
+export function grantXp(p: QuestProfile, xp: number): number {
+  if (p.fame >= FAME_CAP) return 0;
+  p.xp += Math.max(0, Math.round(xp));
+  let up = 0;
+  while (p.fame < FAME_CAP && p.xp >= xpToNext(p.fame)) {
+    p.xp -= xpToNext(p.fame);
+    p.fame++;
+    p.points++;
+    up++;
+  }
+  if (p.fame >= FAME_CAP) p.xp = 0;
+  return up;
+}
+
+/** XP di un mostro: cresce con la sua forza e con il livello della regione. */
+export function enemyXp(hp: number, atk: number, tier: number, boss = false): number {
+  const base = (hp / 40 + atk / 6) * (1 + 0.3 * (tier - 1)) * 2;
+  return Math.max(2, Math.round(boss ? base * 4 : base));
+}
+
+// ───────────────────────── Grimorio ─────────────────────────
+
+/** Costo in punti abilità delle tecniche del Grimorio. */
+export const GRIMOIRE_COST: Record<string, number> = {
+  vortice: 2,
+  balzo: 2,
+  nova: 2,
+  grandine: 2,
+  catena: 2,
+  sanguisuga: 3,
+  baluardo: 3,
+  miasma: 2,
+  'dardo-spettrale': 2,
+  grido: 3,
+  meteora: 3,
+  'passo-spettrale': 1,
+};
+
+export function learn(p: QuestProfile, id: string): boolean {
+  const cost = GRIMOIRE_COST[id];
+  if (cost === undefined || p.grimoire.includes(id) || p.points < cost) return false;
+  p.points -= cost;
+  p.grimoire.push(id);
+  return true;
+}
+
+// ───────────────────────── regole delle missioni ─────────────────────────
+
+export function questState(p: QuestProfile, id: string): QuestState | undefined {
+  return p.quests[id];
+}
+
+/** Missioni che un NPC può offrire adesso. */
+export function offers(p: QuestProfile, npc: string): QuestDef[] {
+  return QUESTS.filter((q) => q.giver === npc && !p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta'));
+}
+
+/** Missioni di un NPC già accettate e non ancora chiuse. */
+export function openWith(p: QuestProfile, npc: string): QuestDef[] {
+  return QUESTS.filter((q) => q.giver === npc && p.quests[q.id] && p.quests[q.id].s !== 'fatta');
+}
+
+export function active(p: QuestProfile): QuestDef[] {
+  return QUESTS.filter((q) => p.quests[q.id] && p.quests[q.id].s !== 'fatta');
+}
+
+export function accept(p: QuestProfile, id: string): boolean {
+  const q = QUEST_BY_ID[id];
+  if (!q || p.quests[id] || !q.requires.every((r) => p.quests[r]?.s === 'fatta')) return false;
+  p.quests[id] = { s: 'attiva', n: 0, seen: q.objective.kind === 'esplora' ? [] : undefined };
+  return true;
+}
+
+export function goal(q: QuestDef): number {
+  const o = q.objective;
+  return o.kind === 'uccidi' || o.kind === 'raccogli' ? o.count : o.kind === 'esplora' ? o.places.length : 1;
+}
+
+/** Testo dell'avanzamento, es. "Topi 3/6". */
+export function progressLabel(q: QuestDef, st: QuestState): string {
+  if (st.s === 'pronta') return `Torna da ${NPCS[q.giver].name}`;
+  if (st.s === 'fatta') return 'Completata';
+  const g = goal(q);
+  return g > 1 ? `${q.objective.label} ${st.n}/${g}` : q.objective.label;
+}
+
+function bump(p: QuestProfile, q: QuestDef, amount = 1): QuestDef | null {
+  const st = p.quests[q.id];
+  if (!st || st.s !== 'attiva') return null;
+  st.n = Math.min(goal(q), st.n + amount);
+  if (st.n >= goal(q)) st.s = 'pronta';
+  return q;
+}
+
+/** Un mostro è caduto: restituisce le missioni avanzate. */
+export function onKill(p: QuestProfile, enemyId: string, region: RegionId): QuestDef[] {
+  const out: QuestDef[] = [];
+  for (const q of active(p)) {
+    const o = q.objective;
+    if (o.kind === 'uccidi' && o.enemies.includes(enemyId) && (!o.region || o.region === region)) bump(p, q) && out.push(q);
+    if (o.kind === 'boss' && o.enemy === enemyId) bump(p, q) && out.push(q);
+  }
+  return out;
+}
+
+export function onCollect(p: QuestProfile, item: string): QuestDef[] {
+  const out: QuestDef[] = [];
+  for (const q of active(p)) if (q.objective.kind === 'raccogli' && q.objective.item === item) bump(p, q) && out.push(q);
+  return out;
+}
+
+export function onVisit(p: QuestProfile, place: string): QuestDef[] {
+  const out: QuestDef[] = [];
+  for (const q of active(p)) {
+    const o = q.objective;
+    const st = p.quests[q.id];
+    if (o.kind !== 'esplora' || st.s !== 'attiva' || !o.places.includes(place)) continue;
+    st.seen ??= [];
+    if (st.seen.includes(place)) continue;
+    st.seen.push(place);
+    bump(p, q) && out.push(q);
+  }
+  return out;
+}
+
+/** Parlare con un NPC completa le consegne verso di lui. */
+export function onTalk(p: QuestProfile, npc: string): QuestDef[] {
+  const out: QuestDef[] = [];
+  for (const q of active(p)) if (q.objective.kind === 'parla' && q.objective.npc === npc) bump(p, q) && out.push(q);
+  return out;
+}
+
+/** Quanti oggetti di questo tipo servono ancora (per farli comparire sulla mappa). */
+export function itemsNeeded(p: QuestProfile, item: string): number {
+  let n = 0;
+  for (const q of active(p)) if (q.objective.kind === 'raccogli' && q.objective.item === item && p.quests[q.id].s === 'attiva') n = Math.max(n, q.objective.count - p.quests[q.id].n);
+  return n;
+}
+
+export interface TurnIn {
+  quest: QuestDef;
+  levels: number;
+}
+
+/** Consegna una missione pronta: la ricompensa si paga una volta sola, qui. */
+export function turnIn(p: QuestProfile, id: string): TurnIn | null {
+  const q = QUEST_BY_ID[id];
+  const st = p.quests[id];
+  if (!q || !st || st.s !== 'pronta') return null;
+  st.s = 'fatta';
+  p.coins += q.reward.coins;
+  p.points += q.reward.points;
+  if (q.reward.pack) p.freePacks.push(q.reward.pack);
+  const levels = grantXp(p, q.reward.xp);
+  return { quest: q, levels };
+}
+
+/** La missione da mostrare nell'HUD: la principale se c'è, altrimenti la prima attiva. */
+export function tracked(p: QuestProfile, prefer?: string): QuestDef | null {
+  const list = active(p);
+  return list.find((q) => q.id === prefer) ?? list.find((q) => q.main) ?? list[0] ?? null;
+}
+
+/** Il prossimo NPC da cui andare se non ci sono missioni attive. */
+export function nextGiver(p: QuestProfile): string | null {
+  for (const q of QUESTS) if (!p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta')) return q.giver;
+  return null;
+}
+
+// ───────────────────────── conversazioni ─────────────────────────
+
+export type Choice =
+  | { kind: 'accetta'; quest: string; label: string }
+  | { kind: 'consegna'; quest: string; label: string }
+  | { kind: 'grimorio'; label: string }
+  | { kind: 'cura'; label: string }
+  | { kind: 'chiudi'; label: string };
+
+export interface Talk {
+  npc: NpcDef;
+  text: string;
+  /** titolo della missione di cui si parla, se c'è */
+  quest?: QuestDef;
+  choices: Choice[];
+}
+
+/**
+ * Cosa dice un NPC adesso. Ordine: prima le consegne, poi le nuove missioni,
+ * poi i promemoria, infine due chiacchiere. Ogni ramo ha sempre "chiudi": nessun vicolo cieco.
+ */
+export function talk(p: QuestProfile, npcId: string, chat = 0): Talk {
+  const npc = NPCS[npcId];
+  const extra: Choice[] = [];
+  if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
+  if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
+  const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
+  if (ready) return { npc, text: ready.done, quest: ready, choices: [{ kind: 'consegna', quest: ready.id, label: 'Ritira la ricompensa' }, ...extra] };
+  const offer = offers(p, npcId)[0];
+  if (offer) return { npc, text: offer.offer, quest: offer, choices: [{ kind: 'accetta', quest: offer.id, label: 'Accetto' }, ...extra, { kind: 'chiudi', label: 'Non ora' }] };
+  const doing = openWith(p, npcId)[0];
+  if (doing) return { npc, text: doing.progress, quest: doing, choices: [...extra, { kind: 'chiudi', label: 'Ci penso io' }] };
+  return { npc, text: npc.lines[chat % npc.lines.length], choices: [...extra, { kind: 'chiudi', label: 'Arrivederci' }] };
+}
+
+/** Segno sopra la testa: "!" nuova missione, "?" da consegnare, niente altrimenti. */
+export function npcMark(p: QuestProfile, npcId: string): '!' | '?' | '' {
+  if (openWith(p, npcId).some((q) => p.quests[q.id].s === 'pronta')) return '?';
+  if (offers(p, npcId).length) return '!';
+  return '';
+}

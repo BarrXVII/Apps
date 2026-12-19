@@ -4,13 +4,16 @@ import '@fontsource/pixelify-sans/600.css';
 import '@fontsource/pixelify-sans/700.css';
 import '@fontsource/jacquard-12/400.css';
 import './styles.css';
-import { World, makeSlot, newRunState, restBetweenFloors, type HeroSlot, type GameEvent, type RunState } from './game/combat';
-import { generateFloor, themeForFloor } from './game/dungeon';
-import { bossForFloor, isBossFloor } from './game/enemies';
+import { MAX_POTIONS, World, makeSlot, newRunState, type GameEvent, type RunState } from './game/combat';
 import { HEROES, heroById } from './game/heroes';
+import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type OverworldData, type RegionId } from './game/overworld';
+import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
+import { minimapImage } from './render/overworld';
+import { dialogueBox, grimoireDialog, journalDialog } from './ui/rpg';
 import { enemyPortrait, portrait } from './render/portraits';
 import { openPack, PACKS, type PackId } from './game/packs';
 import { Rng, randomSeed } from './game/rng';
+import { walkable } from './game/dungeon';
 import { claimDaily, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
@@ -18,15 +21,6 @@ import { collectionScreen, hubScreen, packsScreen, teamScreen, type MenuApp } fr
 import { openingOverlay } from './ui/opening';
 import { h } from './ui/dom';
 import { play, playMusic, setSound, suspendAudio, unlockAudio } from './audio';
-
-interface Run extends RunState {
-  team: HeroSlot[];
-  floor: number;
-  startFloor: number;
-  kills: number;
-  seed: number;
-  rewards: PackId[];
-}
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const fx = document.getElementById('fx') as HTMLElement;
@@ -40,19 +34,22 @@ setSound(profile.sound);
 
 const view = new GameView(canvas, fx);
 let world: World | null = null;
-let run: Run | null = null;
+let run: RunState | null = null;
 let paused = false;
+/** finestra aperta sopra il gioco (dialogo, diario, grimorio): il mondo si ferma */
+let modal = false;
+const MAP: OverworldData = overworld();
 let screen: 'hub' | 'buste' | 'collezione' | 'squadra' | 'gioco' = 'hub';
 const menuRoot = h('div', { class: 'menus' });
 ui.append(menuRoot);
-const hud = new Hud(ui, { pause: () => pauseMenu() });
+const hud = new Hud(ui, { pause: () => pauseMenu(), journal: () => openJournal() });
 hud.detach();
 
 const app: MenuApp = {
   profile,
   save: () => saveProfile(profile),
   show,
-  startRun,
+  explore: startWorld,
   openPack: doOpenPack,
   refreshHub: () => view.showHub(teamForHub()),
   toast,
@@ -99,124 +96,452 @@ function doOpenPack(id: PackId, paid: boolean) {
     fixTeam(profile);
     saveProfile(profile);
     show(id === 'benvenuto' ? 'hub' : screen === 'gioco' ? 'hub' : (screen as 'buste'));
-    if (id === 'benvenuto') toast('La tua squadra è pronta: scendi nella Cripta!');
+    if (id === 'benvenuto') toast('La tua squadra è pronta: parti all’avventura!');
   });
 }
 
-// ───────────────────────── discesa ─────────────────────────
+// ───────────────────────── mondo aperto ─────────────────────────
 
-function startRun(fromFloor: number) {
-  fixTeam(profile);
-  if (!profile.team.length) return;
-  run = {
-    ...newRunState(),
-    team: profile.team.map((id) => makeSlot(id, profile.heroes[id].level, profile.heroes[id].skin, profile.heroes[id].skill)),
-    floor: fromFloor,
-    startFloor: fromFloor,
-    kills: 0,
-    seed: randomSeed(),
-    rewards: [],
-  };
-  profile.runs += 1;
-  saveProfile(profile);
-  enterFloor();
+const minimapBase = minimapImage(MAP);
+let region: RegionId | null = null;
+let tickT = 0;
+let flushT = 0;
+let nearNpc: string | null = null;
+const chatCount: Record<string, number> = {};
+let target: { x: number; z: number } | null = null;
+
+/** Centro dei campi di una regione: dove andare per le missioni di caccia. */
+function nearestCamp(enemies: string[], reg: RegionId | undefined, x: number, z: number) {
+  let best: { x: number; z: number } | null = null;
+  let bd = Infinity;
+  for (const c of MAP.camps) {
+    if (c.boss || (reg && c.region !== reg) || !c.enemies.some((e) => enemies.includes(e))) continue;
+    const d = (c.x - x) ** 2 + (c.y - z) ** 2;
+    if (d < bd) (bd = d), (best = { x: c.x + 0.5, z: c.y + 0.5 });
+  }
+  return best;
 }
 
-function enterFloor() {
-  if (!run) return;
+function npcPos(id: string) {
+  const n = MAP.npcs.find((n) => n.id === id);
+  return n ? { x: n.x + 0.5, z: n.y + 0.5 } : null;
+}
+
+/** Dove punta la freccia della missione seguita. */
+function questTarget(q: QuestDef): { x: number; z: number } | null {
+  if (!world) return null;
+  const st = profile.quests[q.id];
+  if (st.s === 'pronta') return npcPos(q.giver);
+  const o = q.objective;
+  const h = world.hero;
+  switch (o.kind) {
+    case 'uccidi':
+      return nearestCamp(o.enemies, o.region, h.x, h.z);
+    case 'raccogli': {
+      let best: { x: number; z: number } | null = null;
+      let bd = Infinity;
+      for (const p of world.pickups) {
+        if (p.kind !== 'reliquia' || p.item !== o.item) continue;
+        const d = (p.x - h.x) ** 2 + (p.z - h.z) ** 2;
+        if (d < bd) (bd = d), (best = { x: p.x, z: p.z });
+      }
+      return best;
+    }
+    case 'parla':
+      return npcPos(o.npc);
+    case 'esplora': {
+      const left = o.places.filter((pl) => !st.seen?.includes(pl));
+      const lm = MAP.landmarks.find((l) => l.id === left[0]);
+      return lm ? { x: lm.x + 0.5, z: lm.y + 0.5 } : null;
+    }
+    case 'boss': {
+      const l = LAIRS[o.enemy];
+      return l ? { x: l.x + 0.5, z: l.y + 0.5 } : null;
+    }
+  }
+}
+
+function teamSlots() {
+  return profile.team.map((id) => {
+    const o = profile.heroes[id];
+    return makeSlot(id, o.level, o.skin, o.skill, { skill2: o.skill2, grimoire: profile.grimoire, fame: profile.fame });
+  });
+}
+
+function spawnPoint() {
+  const p = profile.pos;
+  if (p && walkable(MAP, Math.floor(p.x), Math.floor(p.z))) return p;
+  return { x: MAP.start.x + 0.5, z: MAP.start.y + 0.5 };
+}
+
+/** Gli oggetti delle missioni compaiono sulla mappa solo finché servono. */
+function syncQuestItems() {
+  if (!world) return;
+  for (const item of Object.keys(ITEM_NAMES)) {
+    if (itemsNeeded(profile, item) > 0) world.addQuestItems(MAP.items.filter((i) => i.item === item));
+    else world.dropQuestItems(item);
+  }
+}
+
+function refreshMarks() {
+  const marks: Record<string, string> = {};
+  for (const n of MAP.npcs) marks[n.id] = npcMark(profile, n.id);
+  view.setNpcMarks(marks);
+}
+
+/** Sul telefono: schermo intero e blocco in orizzontale, dove il browser lo permette. */
+function goLandscape() {
+  if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
+  const o = window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  document.documentElement
+    .requestFullscreen?.()
+    .then(() => o.lock?.('landscape'))
+    .catch(() => {});
+}
+
+function startWorld() {
+  fixTeam(profile);
+  if (!profile.team.length) return;
+  goLandscape();
+  run = newRunState();
+  run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
+  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses });
+  const sp = spawnPoint();
+  world.restoreTeam(sp.x, sp.z);
+  syncQuestItems();
   screen = 'gioco';
   menuRoot.hidden = true;
-  const d = generateFloor(run.floor, run.seed + run.floor * 7919);
-  world = new World(d, run.team, run.seed ^ run.floor, run);
-  view.setDungeon(d);
+  view.setOverworld(MAP);
+  view.snapCamera(sp.x, sp.z);
   hud.attach(world);
-  playMusic(isBossFloor(run.floor) ? 'boss' : 'cripta');
+  playMusic('cripta');
   paused = false;
-  const theme = themeForFloor(run.floor);
-  const title = isBossFloor(run.floor) ? `Piano ${run.floor} · ${bossForFloor(run.floor).name}` : `Piano ${run.floor}`;
-  floorIntro(title, isBossFloor(run.floor) ? 'Il guardiano del piano ti aspetta' : theme.name);
-  if (run.floor === 1 && profile.runs <= 2) {
+  modal = false;
+  region = null;
+  profile.runs += 1;
+  saveProfile(profile);
+  refreshMarks();
+  if (!Object.keys(profile.quests).length) {
     const touch = matchMedia('(pointer: coarse)').matches;
     hud.showHint(
       touch
-        ? 'Trascina a sinistra per muoverti. L’attacco è automatico. Usa abilità e suprema a destra, tocca un ritratto per cambiare eroe. Trova le scale!'
-        : 'WASD o frecce per muoverti, l’attacco è automatico. J/Spazio abilità, K/E suprema, 1-2-3 cambia eroe. Trova le scale!',
-      9,
+        ? 'Trascina a sinistra per muoverti, tocca il tasto rosso per attaccare (tienilo premuto per la raffica). Parla con Nonna Berta: ha il “!” sopra la testa.'
+        : 'WASD per muoverti, J/Spazio o clic per attaccare, K e L abilità, U suprema, F parla. Tab apre il diario. Parla con Nonna Berta: ha il “!” sopra la testa.',
+      10,
     );
   }
 }
 
-function floorIntro(title: string, sub: string) {
-  const el = h('div', { class: 'floor-intro' }, h('b', null, title), h('span', null, sub));
-  ui.append(el);
-  setTimeout(() => el.classList.add('out'), 1500);
-  setTimeout(() => el.remove(), 2100);
+/** Mette al sicuro monete, pozioni e posizione nel profilo. */
+function saveWorld() {
+  if (!world || !run) return;
+  profile.coins += world.coins;
+  world.coins = 0;
+  profile.kills += world.kills;
+  world.kills = 0;
+  profile.potions = run.potions;
+  if (!world.hero.dead) profile.pos = { x: world.hero.x, z: world.hero.z };
+  saveProfile(profile);
 }
 
-function nextFloor() {
-  if (!run || !world) return;
-  run.coins += world.coins;
-  run.kills += world.kills;
-  if (world.bossDefeated) {
-    const reward: PackId = run.floor >= 20 ? 'oro' : 'argento';
-    run.rewards.push(reward);
-    profile.freePacks.push(reward);
-    profile.checkpoint = Math.max(profile.checkpoint, run.floor);
-    // Dopo il boss la squadra torna in forze.
-    for (const s of run.team) {
-      s.alive = true;
-      s.hp = s.stats.hp;
-    }
-  } else restBetweenFloors(run.team);
-  profile.bestFloor = Math.max(profile.bestFloor, run.floor);
-  saveProfile(profile);
-  run.floor += 1;
-  enterFloor();
-}
-
-function endRun(reason: 'sconfitta' | 'uscita') {
-  if (!run) return;
-  if (world) {
-    run.coins += world.coins;
-    run.kills += world.kills;
-  }
-  const reached = reason === 'sconfitta' ? run.floor : run.floor - 1;
-  profile.bestFloor = Math.max(profile.bestFloor, reached);
-  profile.coins += run.coins;
-  profile.kills += run.kills;
-  saveProfile(profile);
+function leaveWorld() {
+  saveWorld();
   hud.detach();
-  const r = run;
   world = null;
   run = null;
-  play(reason === 'sconfitta' ? 'sconfitta' : 'tap');
+  modal = false;
+  paused = false;
+  show('hub');
+}
+
+function regionIntro(title: string, sub: string) {
+  const el = h('div', { class: 'floor-intro' }, h('b', null, title), h('span', null, sub));
+  ui.append(el);
+  setTimeout(() => el.classList.add('out'), 1700);
+  setTimeout(() => el.remove(), 2300);
+}
+
+/** Nuovo livello di fama: statistiche ricalcolate e squadra in forze. */
+function applyFame(levels: number) {
+  if (!world || levels <= 0) return;
+  world.refreshTeam(teamSlots(), true);
+  world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2.6, color: '#ffd23f' });
+  world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: `FAMA ${profile.fame}!`, color: '#ffd23f' });
+  hud.flash(`Fama ${profile.fame}! +${levels} punt${levels > 1 ? 'i' : 'o'} abilità: apri il Grimorio`, 'ult');
+  play('vittoria');
+}
+
+function questNews(list: QuestDef[]) {
+  for (const q of list) {
+    const st = profile.quests[q.id];
+    if (st.s === 'pronta') {
+      hud.flash(`${q.title}: fatto! Torna da ${NPCS[q.giver].name}`, 'ult');
+      play('campana');
+    } else toast(`${q.title}: ${progressLabel(q, st)}`);
+  }
+  if (list.length) {
+    refreshMarks();
+    saveProfile(profile);
+  }
+}
+
+function freezeInput() {
+  if (!world) return;
+  const i = world.input;
+  i.mx = i.mz = 0;
+  i.attack = i.attackTap = i.skill = i.skill2 = i.ult = i.use = i.potion = false;
+  i.swap = null;
+}
+
+function openTalk(id: string) {
+  if (!world || modal) return;
+  questNews(onTalk(profile, id));
+  hud.hideHint();
+  modal = true;
+  freezeInput();
+  const t = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
+  play('tap');
+  dialogueBox(ui, t, (c) => {
+    modal = false;
+    if (!world || !run) return;
+    if (c.kind === 'accetta') {
+      if (!accept(profile, c.quest)) return;
+      profile.track = c.quest;
+      syncQuestItems();
+      hud.flash(`Nuova missione: ${QUEST_BY_ID[c.quest].title}`, '');
+      play('campana');
+    } else if (c.kind === 'consegna') {
+      const q = QUEST_BY_ID[c.quest];
+      const r = turnIn(profile, c.quest);
+      if (!r) return;
+      if (q.reward.potions) run.potions = Math.min(MAX_POTIONS, run.potions + q.reward.potions);
+      if (profile.track === c.quest) delete profile.track;
+      syncQuestItems();
+      world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: `+${q.reward.xp} XP`, color: '#9fe7ff' });
+      hud.flash(`Ricompensa: ${q.reward.xp} XP e ${q.reward.coins} monete`, 'ult');
+      play('forziere');
+      if (q.reward.pack) setTimeout(() => toast('Hai ricevuto una busta: aprila al campo base'), 600);
+      applyFame(r.levels);
+      // se c'è il capitolo successivo, il personaggio continua a parlare
+      if (npcMark(profile, id) === '!') setTimeout(() => openTalk(id), 450);
+    } else if (c.kind === 'grimorio') openGrimoire();
+    else if (c.kind === 'cura') {
+      world.restoreTeam();
+      run.potions = Math.max(run.potions, 3);
+      world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2, color: '#7dff9a' });
+      toast('Mirta rimette in forze la squadra e ti riempie la bisaccia');
+      play('terme');
+    }
+    refreshMarks();
+    saveWorld();
+  });
+}
+
+function openGrimoire() {
+  modal = true;
+  freezeInput();
+  grimoireDialog(ui, profile, {
+    save: () => saveProfile(profile),
+    toast,
+    heroId: world ? world.team[world.active].def.id : undefined,
+    onChange: () => world?.refreshTeam(teamSlots()),
+    onClose: () => (modal = false),
+  });
+}
+
+function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: number, full: boolean) {
+  if (!world) return;
+  const dot = (x: number, z: number, r: number, c: string) => {
+    g.fillStyle = c;
+    g.fillRect(Math.round((x - sx) * k - r), Math.round((z - sy) * k - r), r * 2, r * 2);
+  };
+  if (!full)
+    for (const u of world.units) {
+      if (u.team !== 'mostri' || u.dead) continue;
+      dot(u.x, u.z, u.boss ? 3 : 1.5, u.boss ? '#ff3030' : '#d04040');
+    }
+  for (const [id, l] of Object.entries(LAIRS)) if (!profile.bosses.includes(id)) dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, '#ff3030');
+  for (const n of MAP.npcs) {
+    const m = npcMark(profile, n.id);
+    dot(n.x + 0.5, n.y + 0.5, m ? 2.5 : 1.5, m === '?' ? '#7dff9a' : m === '!' ? '#ffd23f' : '#c8c0b0');
+  }
+  if (target) {
+    const blink = Math.floor(performance.now() / 300) % 2 === 0;
+    dot(target.x, target.z, 3.5, blink ? '#ffd23f' : '#ff9a2a');
+  }
+  // l'eroe: punto bianco con il muso verso dove guarda
+  const h = world.hero;
+  dot(h.x, h.z, 2.5, '#ffffff');
+  dot(h.x + Math.sin(h.face) * (3 / k), h.z + Math.cos(h.face) * (3 / k), 1, '#ffffff');
+}
+
+function drawMinimap() {
+  if (!world) return;
+  const cv = hud.minimap;
+  const g = cv.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  const k = 3;
+  const vw = cv.width / k;
+  const vh = cv.height / k;
+  const sx = Math.max(0, Math.min(MAP.w - vw, world.hero.x - vw / 2));
+  const sy = Math.max(0, Math.min(MAP.h - vh, world.hero.z - vh / 2));
+  g.drawImage(minimapBase, sx, sy, vw, vh, 0, 0, cv.width, cv.height);
+  drawMarkers(g, sx, sy, k, false);
+}
+
+function drawFullMap(cv: HTMLCanvasElement) {
+  const g = cv.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(minimapBase, 0, 0, cv.width, cv.height);
+  const k = cv.width / MAP.w;
+  // nomi delle regioni
+  g.font = 'bold 9px "Pixelify Sans", sans-serif';
+  g.textAlign = 'center';
+  const seen = new Set<string>();
+  for (const c of MAP.camps) {
+    if (seen.has(c.region) || c.boss) continue;
+    seen.add(c.region);
+    const cs = MAP.camps.filter((x) => x.region === c.region && !x.boss);
+    const cx = cs.reduce((a, x) => a + x.x, 0) / cs.length;
+    const cy = cs.reduce((a, x) => a + x.y, 0) / cs.length;
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    g.fillText(REGIONS[c.region].name, cx * k + 1, cy * k + 1);
+    g.fillStyle = '#f2e6c8';
+    g.fillText(REGIONS[c.region].name, cx * k, cy * k);
+  }
+  g.fillStyle = '#f2e6c8';
+  g.fillText('Pietranera', (VILLAGE.x + 0.5) * k, (VILLAGE.y - 9) * k);
+  drawMarkers(g, 0, 0, k, true);
+}
+
+function openJournal() {
+  if (!world || modal || paused) return;
+  modal = true;
+  freezeInput();
+  journalDialog(ui, profile, {
+    drawMap: drawFullMap,
+    track: (id) => {
+      profile.track = id;
+      saveProfile(profile);
+    },
+    grimoire: () => openGrimoire(),
+    onClose: () => {
+      if (!document.querySelector('.modal.grimoire')) modal = false;
+    },
+  });
+}
+
+/** Controlli del mondo aperto: regione, luoghi, NPC vicini, missione seguita. */
+function worldTick(dt: number) {
+  if (!world || !run) return;
+  const h = world.hero;
+  // parlare ha la precedenza sull'oggetto vicino
+  let best: string | null = null;
+  let bd = 2.2;
+  for (const n of MAP.npcs) {
+    const d = Math.hypot(n.x + 0.5 - h.x, n.y + 0.5 - h.z);
+    if (d < bd) (bd = d), (best = n.id);
+  }
+  nearNpc = h.dead ? null : best;
+  if (nearNpc && world.input.use) {
+    world.input.use = false;
+    openTalk(nearNpc);
+    return;
+  }
+  tickT += dt;
+  flushT += dt;
+  if (flushT > 4) {
+    flushT = 0;
+    saveWorld();
+  }
+  if (tickT < 0.2) return;
+  tickT = 0;
+  const r = regionOf(MAP, h.x, h.z);
+  if (r !== region) {
+    const first = region === null;
+    region = r;
+    const def = REGIONS[r];
+    regionIntro(def.name, def.enemies.length ? `Mostri di livello ${def.tier}${def.tier > profile.fame + 2 ? ' · pericoloso!' : ''}` : 'Zona sicura');
+    if (!first) play('arrivo');
+    playMusic(def.tier >= 6 ? 'boss' : def.enemies.length ? 'cripta' : 'menu');
+  }
+  for (const lm of MAP.landmarks) if (Math.hypot(lm.x + 0.5 - h.x, lm.y + 0.5 - h.z) < 3.5) questNews(onVisit(profile, lm.id));
+  drawMinimap();
+}
+
+function hudInfo() {
+  const q = tracked(profile, profile.track);
+  let quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null = null;
+  target = null;
+  if (q) {
+    target = questTarget(q);
+    const st = profile.quests[q.id];
+    quest = { title: q.main ? `★ ${q.title}` : q.title, label: progressLabel(q, st), ready: st.s === 'pronta', angle: null, dist: 0 };
+  } else {
+    const giver = nextGiver(profile);
+    if (giver) {
+      target = npcPos(giver);
+      quest = { title: 'Nuova missione', label: `Parla con ${NPCS[giver].name}`, ready: false, angle: null, dist: 0 };
+    }
+  }
+  if (quest && target && world) {
+    const dx = target.x - world.hero.x;
+    const dz = target.z - world.hero.z;
+    quest.angle = Math.atan2(dx, -dz);
+    quest.dist = Math.hypot(dx, dz);
+  }
+  const r = REGIONS[region ?? 'villaggio'];
+  return {
+    coins: profile.coins,
+    region: r.name,
+    tier: r.enemies.length ? r.tier : 0,
+    fame: profile.fame,
+    xp: profile.xp,
+    xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
+    points: profile.points,
+    npc: nearNpc ? NPCS[nearNpc].name : null,
+    quest,
+  };
+}
+
+function defeated() {
+  if (!world) return;
+  saveWorld();
+  play('sconfitta');
   const box = h(
     'div',
     { class: 'modal-back' },
     h(
       'div',
-      { class: 'modal result', role: 'dialog' },
-      h('h2', null, reason === 'sconfitta' ? 'La squadra è caduta' : 'Risalita in superficie'),
-      h('p', { class: 'big-num' }, `Piano ${r.floor}`),
+      { class: 'modal small result', role: 'dialog' },
+      h('h2', null, 'La squadra è caduta'),
+      h('p', { class: 'result-tip' }, 'Vi risvegliate a Pietranera, nella casa di Mirta. Monete, esperienza e missioni restano vostre.'),
+      h('p', { class: 'result-tip' }, REGIONS[region ?? 'prati'].tier > profile.fame + 2 ? 'Quella zona è ancora troppo forte: sali di fama con le missioni più vicine.' : 'Usa le abilità e bevi una pozione quando la vita è bassa.'),
       h(
-        'ul',
-        { class: 'result-list' },
-        h('li', null, h('span', null, 'Monete raccolte'), h('b', null, `+${r.coins}`)),
-        h('li', null, h('span', null, 'Mostri sconfitti'), h('b', null, String(r.kills))),
-        h('li', null, h('span', null, 'Record'), h('b', null, `piano ${profile.bestFloor}`)),
-        r.rewards.length ? h('li', null, h('span', null, 'Buste vinte'), h('b', null, r.rewards.map((p) => PACKS[p].name.replace('Busta ', '')).join(', '))) : null,
+        'button',
+        {
+          class: 'btn primary wide',
+          type: 'button',
+          onclick: () => {
+            box.remove();
+            if (!world) return;
+            world.restoreTeam(MAP.start.x + 0.5, MAP.start.y + 0.5);
+            view.snapCamera(MAP.start.x + 0.5, MAP.start.y + 0.5);
+            paused = false;
+            saveWorld();
+          },
+        },
+        'Risvegliati al villaggio',
       ),
-      r.rewards.length || profile.coins >= PACKS.bronzo.price ? h('p', { class: 'result-tip' }, 'Apri nuove buste per trovare eroi più forti.') : null,
-      h('button', { class: 'btn primary wide', type: 'button', onclick: () => (box.remove(), show('hub')) }, 'Torna al campo base'),
-      h('button', { class: 'btn wide', type: 'button', onclick: () => (box.remove(), show('buste')) }, 'Vai alle buste'),
     ),
   );
   ui.append(box);
 }
 
 function pauseMenu() {
-  if (!world || paused) return;
+  if (!world || paused || modal) return;
   paused = true;
+  freezeInput();
   const box = h(
     'div',
     { class: 'modal-back' },
@@ -239,7 +564,7 @@ function pauseMenu() {
         },
         h('span', { class: 'snd' }, profile.sound ? 'Suono: sì' : 'Suono: no'),
       ),
-      h('button', { class: 'btn ghost wide', type: 'button', onclick: () => (box.remove(), (paused = false), endRun('uscita')) }, 'Torna in superficie (tieni le monete)'),
+      h('button', { class: 'btn ghost wide', type: 'button', onclick: () => (box.remove(), leaveWorld()) }, 'Torna al campo base (salva)'),
     ),
   );
   ui.append(box);
@@ -253,60 +578,23 @@ function handleEvents(events: GameEvent[]) {
       play(e.s);
       // fermo-immagine di un istante sui colpi pesanti: dà peso all'impatto
       if (e.s === 'finale' || e.s === 'colpo-critico') hitStop = Math.max(hitStop, e.s === 'finale' ? 0.06 : 0.035);
-    }
-    else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
+    } else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
     else if (e.k === 'caduto') hud.flash(`${world.team[e.slot].def.name} è a terra!`, 'bad');
-    else if (e.k === 'morte' && e.boss) {
-      hud.flash('Boss sconfitto! Le scale sono aperte', 'ult');
-      play('vittoria');
+    else if (e.k === 'uccisione') {
+      const up = grantXp(profile, e.xp);
+      if (e.boss && !profile.bosses.includes(e.defId)) {
+        profile.bosses.push(e.defId);
+        hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, 'ult');
+        play('vittoria');
+      }
+      questNews(onKill(profile, e.defId, e.region));
+      applyFame(up);
+    } else if (e.k === 'raccolto') {
+      questNews(onCollect(profile, e.item));
+      if (itemsNeeded(profile, e.item) === 0) world.dropQuestItems(e.item);
     }
   }
   events.length = 0;
-}
-
-// ───────────────────────── passaggio di piano ─────────────────────────
-
-/**
- * Discesa: l'eroe sale nella colonna di luce, il cerchio di rune accelera,
- * lo schermo si chiude a iride sull'eroe; nel nuovo piano l'iride si riapre
- * mentre l'eroe si materializza.
- */
-let transit: { t: number } | null = null;
-const veil = h('div', { class: 'veil', 'aria-hidden': 'true' });
-veil.hidden = true;
-ui.append(veil);
-
-function iris(from: number, to: number, ms: number) {
-  veil.hidden = false;
-  const a = veil.animate(
-    [
-      { width: `${from}vmax`, height: `${from}vmax` },
-      { width: `${to}vmax`, height: `${to}vmax` },
-    ],
-    { duration: ms, easing: to < from ? 'cubic-bezier(.6,0,.9,.4)' : 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' },
-  );
-  if (to > from) a.onfinish = () => (veil.hidden = true);
-}
-
-function startDescent() {
-  transit = { t: 0 };
-  view.startDescent();
-  hud.setHidden(true);
-  setTimeout(() => iris(180, 0, 520), (GameView.DESCENT - 0.5) * 1000);
-}
-
-function updateTransit(dt: number) {
-  if (!transit) return;
-  transit.t += dt;
-  if (transit.t >= GameView.DESCENT + 0.1) {
-    transit = null;
-    nextFloor();
-    if (!world) return;
-    view.startArrival();
-    hud.setHidden(false);
-    play('arrivo');
-    iris(0, 180, 900);
-  }
 }
 
 // ───────────────────────── ciclo ─────────────────────────
@@ -318,9 +606,12 @@ const STEP = 1 / 60;
 function loop(now: number) {
   const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000));
   lastT = now;
-  if (transit) updateTransit(dt);
-  if (world && run && !paused && !transit) {
-    hud.update(dt, world, run.floor, themeForFloor(run.floor).name, run.coins);
+  const live = !!world && !paused && !modal;
+  if (world && run && live) {
+    hud.update(dt, world, hudInfo());
+    worldTick(dt);
+  }
+  if (world && run && !paused && !modal) {
     if (hitStop > 0) hitStop -= dt;
     else acc += dt;
     let n = 0;
@@ -331,20 +622,13 @@ function loop(now: number) {
     }
     if (n === 6) acc = 0;
     handleEvents(world.events);
-    if (world.state === 'scale' && !transit) startDescent();
-    else if (world.state === 'sconfitta') {
-      const w = world;
+    if (world.state === 'sconfitta') {
       world.state = 'gioco';
       paused = true;
-      setTimeout(() => {
-        if (world === w) {
-          paused = false;
-          endRun('sconfitta');
-        }
-      }, 900);
+      setTimeout(() => defeated(), 1100);
     }
-  }
-  view.frame(paused ? 0 : dt, world);
+  } else acc = 0;
+  view.frame(live ? dt : 0, world);
   requestAnimationFrame(loop);
 }
 
@@ -352,7 +636,10 @@ window.addEventListener('resize', () => view.resize());
 window.addEventListener('pointerdown', unlockAudio, { capture: true });
 window.addEventListener('keydown', unlockAudio, { capture: true });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && world && !transit) pauseMenu();
+  if (document.hidden && world) {
+    saveWorld();
+    if (!modal) pauseMenu();
+  }
   suspendAudio(document.hidden);
 });
 
@@ -364,4 +651,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, profile, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), save: () => saveWorld() } });
