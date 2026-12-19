@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { generateOverworld, OW_W, REGION_IDS, REGIONS, regionOf } from '../src/game/overworld';
+import { bfs } from '../src/game/dungeon';
+import { ARMI, ARMA_BY_ID, chestPool, bossWeapon, withWeapon } from '../src/game/weapons';
+import { ENEMY_BY_ID } from '../src/game/enemies';
+import { World, makeSlot, newRunState } from '../src/game/combat';
+import { effectiveStats, heroById } from '../src/game/heroes';
+import { loadProfile } from '../src/game/save';
+
+const d = generateOverworld();
+const dist = bfs(d, d.start.x, d.start.y);
+
+describe('armi nel mondo', () => {
+  it('ogni regione ha abbastanza forzieri per le sue armi', () => {
+    for (const r of REGION_IDS) {
+      const n = d.chests.filter((c) => regionOf(d, c.x + 0.5, c.y + 0.5) === r).length;
+      expect(n, r).toBeGreaterThanOrEqual(chestPool(r).length);
+    }
+  });
+
+  it('gli altari delle armi leggendarie ci sono e si raggiungono', () => {
+    const altars = ARMI.filter((a) => a.from.kind === 'altare');
+    expect(d.altars.map((a) => a.arma).sort()).toEqual(altars.map((a) => a.id).sort());
+    for (const a of d.altars) expect(dist[a.y * OW_W + a.x], a.arma).toBeGreaterThanOrEqual(0);
+  });
+
+  it('ogni boss lascia un’arma e ogni arma si può trovare', () => {
+    for (const id of ['boss-ratto', 'boss-ragno', 'boss-cavaliere', 'boss-golem']) expect(bossWeapon(id), id).toBeTruthy();
+    const ids = new Set(ARMI.map((a) => a.id));
+    expect(ids.size).toBe(ARMI.length);
+  });
+
+  it('un’arma della classe giusta cambia le statistiche, una sbagliata no', () => {
+    const base = effectiveStats(heroById('bruno'), 1);
+    const s = makeSlot('bruno', 1, 'base', undefined, { arma: 'martello-brace' });
+    expect(s.arma?.id).toBe('martello-brace');
+    expect(s.stats.atk).toBe(withWeapon(base, ARMA_BY_ID['martello-brace']).atk);
+    expect(s.stats.atk).toBeGreaterThan(base.atk);
+    const wrong = makeSlot('bruno', 1, 'base', undefined, { arma: 'arco-frassino' });
+    expect(wrong.arma).toBeUndefined();
+    expect(wrong.stats.atk).toBe(base.atk);
+  });
+
+  it('il primo forziere aperto avvisa con il suo indice e l’altare dà l’arma', () => {
+    const w = new World(d, [makeSlot('bruno', 1, 'base')], 1, newRunState(), { chestsLooted: [] });
+    w.addWeaponAltars(d.altars);
+    const chest = w.pickups.find((p) => p.kind === 'forziere')!;
+    expect(chest.loot).toBe(true);
+    w.hero.x = chest.x;
+    w.hero.z = chest.z + 0.5;
+    w.step(1 / 60);
+    expect(w.events.some((e) => e.k === 'forziere' && e.idx === chest.idx)).toBe(true);
+    w.events.length = 0;
+    const altar = w.pickups.find((p) => p.kind === 'arma')!;
+    for (let i = 0; i < 40 && !w.events.some((e) => e.k === 'arma'); i++) {
+      w.hero.x = altar.x;
+      w.hero.z = altar.z;
+      w.step(1 / 60);
+    }
+    expect(w.events.some((e) => e.k === 'arma' && e.id === altar.item)).toBe(true);
+  });
+
+  it('un forziere già saccheggiato non ha più l’arma', () => {
+    const w = new World(d, [makeSlot('bruno', 1, 'base')], 1, newRunState(), { chestsLooted: [0, 1] });
+    const looted = w.pickups.filter((p) => p.kind === 'forziere' && (p.idx === 0 || p.idx === 1));
+    expect(looted.every((p) => !p.loot)).toBe(true);
+  });
+
+  it('il salvataggio scarta armi sconosciute e armi non possedute in mano agli eroi', () => {
+    const raw = JSON.stringify({ armi: ['lama-alba', 'inesistente'], chests: [3, 'x'], heroes: { bruno: { level: 1, copies: 0, skins: ['base'], skin: 'base', arma: 'arco-vespro' } } });
+    const p = loadProfile({ getItem: () => raw });
+    expect(p.armi).toEqual(['lama-alba']);
+    expect(p.chests).toEqual([3]);
+    expect(p.heroes.bruno.arma).toBeUndefined();
+  });
+});
+
+describe('nuovi mostri', () => {
+  it('ogni regione schiera mostri che esistono, e i nuovi compaiono', () => {
+    const used = new Set<string>();
+    for (const r of REGION_IDS) for (const e of REGIONS[r].enemies) {
+      expect(ENEMY_BY_ID[e], e).toBeTruthy();
+      used.add(e);
+    }
+    for (const e of ['lupo', 'cinghiale', 'annegato', 'rospo', 'ghoul', 'diavoletto', 'golem-roccia']) expect(used.has(e), e).toBe(true);
+  });
+
+  it('ci sono campi con un campione, che nasce più forte', () => {
+    const camp = d.camps.find((c) => c.elite && !c.boss)!;
+    expect(camp).toBeTruthy();
+    const w = new World(d, [makeSlot('bruno', 1, 'base')], 1, newRunState());
+    const elite = w.units.filter((u) => u.camp === camp.id && u.elite);
+    expect(elite.length).toBe(1);
+    const same = w.units.find((u) => u.camp === camp.id && !u.elite && u.defId === elite[0].defId);
+    if (same) expect(elite[0].maxHp).toBeGreaterThan(same.maxHp * 2);
+  });
+});

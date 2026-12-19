@@ -19,7 +19,16 @@ export interface EnemyDef {
   weight: number;
   color: string;
   accent: string;
-  shape: 'topo' | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem';
+  shape:
+    | 'lupo'
+    | 'cinghiale'
+    | 'annegato'
+    | 'rospo'
+    | 'ghoul'
+    | 'diavoletto'
+    | 'golem-roccia'
+    | 'topo'
+    | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem';
   boss?: boolean;
 }
 
@@ -32,6 +41,14 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'orco', name: 'Orco', ai: 'carica', hp: 240, atk: 22, def: 16, spd: 2.5, rate: 0.6, range: 1.4, radius: 0.55, coins: 5, from: 4, weight: 4, color: '#5f8d4e', accent: '#8b5a2b', shape: 'orco' },
   { id: 'sciamano', name: 'Sciamano goblin', ai: 'sciamano', hp: 90, atk: 12, def: 6, spd: 2.8, rate: 0.5, range: 6, radius: 0.36, coins: 4, from: 6, weight: 3, color: '#8ab17d', accent: '#c77dff', shape: 'sciamano' },
   { id: 'ragno', name: 'Ragno delle volte', ai: 'mischia', hp: 70, atk: 12, def: 6, spd: 4.6, rate: 1.3, range: 1.0, radius: 0.4, coins: 2, from: 7, weight: 6, color: '#3a2e39', accent: '#ff3d3d', shape: 'ragno' },
+  // mostri delle Terre di Pietranera (mondo aperto)
+  { id: 'lupo', name: 'Lupo grigio', ai: 'mischia', hp: 60, atk: 10, def: 4, spd: 4.4, rate: 1.3, range: 1.0, radius: 0.36, coins: 2, from: 3, weight: 6, color: '#6e6a66', accent: '#ffcf4a', shape: 'lupo' },
+  { id: 'cinghiale', name: 'Cinghiale zannuto', ai: 'carica', hp: 130, atk: 15, def: 10, spd: 2.9, rate: 0.7, range: 1.2, radius: 0.46, coins: 3, from: 4, weight: 4, color: '#5a4030', accent: '#efe2c0', shape: 'cinghiale' },
+  { id: 'annegato', name: 'Annegato', ai: 'mischia', hp: 160, atk: 15, def: 8, spd: 2.0, rate: 0.7, range: 1.2, radius: 0.4, coins: 3, from: 6, weight: 4, color: '#7d9a86', accent: '#3a5a4a', shape: 'annegato' },
+  { id: 'rospo', name: 'Rospo velenoso', ai: 'distanza', hp: 80, atk: 13, def: 6, spd: 2.6, rate: 0.55, range: 6, radius: 0.4, coins: 3, from: 6, weight: 4, color: '#5f7d2e', accent: '#d6ff4a', shape: 'rospo' },
+  { id: 'ghoul', name: 'Ghoul', ai: 'mischia', hp: 95, atk: 16, def: 8, spd: 4.2, rate: 1.2, range: 1.1, radius: 0.38, coins: 3, from: 9, weight: 5, color: '#8a8f7a', accent: '#ff4a4a', shape: 'ghoul' },
+  { id: 'diavoletto', name: 'Diavoletto di brace', ai: 'volante', hp: 70, atk: 14, def: 6, spd: 4.6, rate: 1.3, range: 0.9, radius: 0.32, coins: 3, from: 12, weight: 5, color: '#b8341c', accent: '#ffb02e', shape: 'diavoletto' },
+  { id: 'golem-roccia', name: 'Golem di roccia', ai: 'carica', hp: 320, atk: 24, def: 24, spd: 2.0, rate: 0.5, range: 1.5, radius: 0.6, coins: 6, from: 12, weight: 3, color: '#6a625a', accent: '#ff7a1a', shape: 'golem-roccia' },
   { id: 'fantasma', name: 'Anima errante', ai: 'volante', hp: 100, atk: 15, def: 20, spd: 3.4, rate: 0.9, range: 1.0, radius: 0.4, coins: 4, from: 11, weight: 4, color: '#b8e0ff', accent: '#3d5a80', shape: 'fantasma' },
 ];
 

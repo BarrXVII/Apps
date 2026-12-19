@@ -2471,6 +2471,8 @@ button.ability.tech {
 .lg.goal { background: #ffd23f; }
 .lg.npc { background: #c8c0b0; }
 .lg.boss { background: #ff3030; }
+.lg.chest { background: #ffd23f; }
+.lg.altar { background: #c77dff; }
 .journal-fame {
   margin: 4px 0 8px;
   font-size: 0.85rem;
@@ -2679,8 +2681,8 @@ button.ability.tech {
     padding: 0.4em 0.8em;
   }
   .hub-row {
-    flex: 2.6;
-    grid-template-columns: repeat(4, 1fr);
+    flex: 3.2;
+    grid-template-columns: repeat(5, 1fr);
     gap: 8px;
   }
   .hub-row .btn {
@@ -2696,4 +2698,92 @@ button.ability.tech {
     flex: none;
     overflow: visible;
   }
+}
+
+/* armi */
+.journal-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.arma-found {
+  text-align: center;
+  border-color: var(--r, #9fb0c4);
+}
+.arma-found.r-rara { --r: #3ea6ff; }
+.arma-found.r-epica { --r: #b45cff; }
+.arma-found.r-leggendaria { --r: #ffbb33; box-shadow: 0 0 40px rgba(255, 187, 51, 0.35); }
+.arma-kicker {
+  margin: 0;
+  font-family: 'Jacquard 12', serif;
+  font-size: 1.6rem;
+  color: #ffd23f;
+}
+.arma-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.arma-head b {
+  font-size: 1.05rem;
+}
+.arma-head span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.arma-lore {
+  margin: 6px 0;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--muted);
+}
+.arma-perks {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  font-size: 0.85rem;
+  color: #bfe8a8;
+}
+.arma-found .arma-perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 12px;
+}
+.arma-equip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 8px 0;
+}
+.arma-equip .btn {
+  flex-direction: column;
+  gap: 0;
+}
+.arma-equip small {
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+.arma-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.arma-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.arma-tabs .btn {
+  flex-direction: column;
+  gap: 0;
+  align-items: flex-start;
+}
+.arma-tabs small {
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+.arma-card.on {
+  outline: 2px solid #ffd23f;
 }

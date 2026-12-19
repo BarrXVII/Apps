@@ -10,6 +10,8 @@ import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type OverworldData, type 
 import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
 import { minimapImage } from './render/overworld';
 import { dialogueBox, grimoireDialog, journalDialog } from './ui/rpg';
+import { armoryDialog, weaponFoundDialog } from './ui/armory';
+import { ARMA_BY_ID, bossWeapon, chestPool, type ArmaDef } from './game/weapons';
 import { enemyPortrait, portrait } from './render/portraits';
 import { openPack, PACKS, type PackId } from './game/packs';
 import { Rng, randomSeed } from './game/rng';
@@ -56,7 +58,7 @@ const app: MenuApp = {
 };
 
 function teamForHub() {
-  return profile.team.map((id) => ({ def: heroById(id), skin: profile.heroes[id].skin }));
+  return profile.team.map((id) => ({ def: heroById(id), skin: profile.heroes[id].skin, arma: profile.heroes[id].arma }));
 }
 
 function show(s: 'hub' | 'buste' | 'collezione' | 'squadra') {
@@ -164,7 +166,7 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
 function teamSlots() {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return makeSlot(id, o.level, o.skin, o.skill, { skill2: o.skill2, grimoire: profile.grimoire, fame: profile.fame });
+    return makeSlot(id, o.level, o.skin, o.skill, { skill2: o.skill2, grimoire: profile.grimoire, fame: profile.fame, arma: o.arma });
   });
 }
 
@@ -205,10 +207,11 @@ function startWorld() {
   goLandscape();
   run = newRunState();
   run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
-  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses });
+  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests });
   const sp = spawnPoint();
   world.restoreTeam(sp.x, sp.z);
   syncQuestItems();
+  world.addWeaponAltars(MAP.altars.filter((a) => !profile.armi.includes(a.arma)));
   screen = 'gioco';
   menuRoot.hidden = true;
   view.setOverworld(MAP);
@@ -349,6 +352,78 @@ function openGrimoire() {
   });
 }
 
+// ───────────────────────── armi ─────────────────────────
+
+const weaponQueue: ArmaDef[] = [];
+
+/** Un'arma trovata: va nell'Armeria e si può dare subito a un eroe della squadra. */
+function grantWeapon(a: ArmaDef | undefined) {
+  if (!a || profile.armi.includes(a.id)) return;
+  profile.armi.push(a.id);
+  saveWorld();
+  weaponQueue.push(a);
+  showNextWeapon();
+}
+
+function showNextWeapon() {
+  if (!world || modal || paused) return;
+  const a = weaponQueue.shift();
+  if (!a) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  weaponFoundDialog(ui, profile, a, (heroId) => {
+    modal = false;
+    if (heroId) equipWeapon(heroId, a.id);
+    else toast(`${a.name} è nell’Armeria`);
+    setTimeout(showNextWeapon, 250);
+  });
+}
+
+function equipWeapon(heroId: string, armaId: string) {
+  for (const id of Object.keys(profile.heroes)) if (profile.heroes[id].arma === armaId) delete profile.heroes[id].arma;
+  profile.heroes[heroId].arma = armaId;
+  saveProfile(profile);
+  if (!world) return;
+  world.refreshTeam(teamSlots());
+  const a = ARMA_BY_ID[armaId];
+  if (world.team[world.active].def.id === heroId) {
+    world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.8, color: a.glow ?? '#ffe9a0' });
+    world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: a.name, color: a.glow ?? '#ffe9a0' });
+  } else toast(`${heroById(heroId).name} impugna ${a.name}`);
+}
+
+/** Primo saccheggio di un forziere del mondo: l'arma della sua regione, in ordine. */
+function lootChest(idx: number) {
+  if (profile.chests.includes(idx)) return;
+  profile.chests.push(idx);
+  const c = MAP.chests[idx];
+  const reg = regionOf(MAP, c.x + 0.5, c.y + 0.5);
+  const rank = MAP.chests.slice(0, idx).filter((o) => regionOf(MAP, o.x + 0.5, o.y + 0.5) === reg).length;
+  const a = chestPool(reg)[rank];
+  if (a) grantWeapon(a);
+  else {
+    run!.potions = Math.min(MAX_POTIONS, run!.potions + 1);
+    toast('Nel forziere c’è anche una pozione');
+    saveWorld();
+  }
+}
+
+function openArmory() {
+  if (!world || modal || paused) return;
+  modal = true;
+  freezeInput();
+  armoryDialog(ui, profile, {
+    save: () => saveProfile(profile),
+    heroId: world.team[world.active].def.id,
+    onChange: () => world?.refreshTeam(teamSlots()),
+    onClose: () => {
+      modal = false;
+      showNextWeapon();
+    },
+  });
+}
+
 function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: number, full: boolean) {
   if (!world) return;
   const dot = (x: number, z: number, r: number, c: string) => {
@@ -361,6 +436,11 @@ function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: num
       dot(u.x, u.z, u.boss ? 3 : 1.5, u.boss ? '#ff3030' : '#d04040');
     }
   for (const [id, l] of Object.entries(LAIRS)) if (!profile.bosses.includes(id)) dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, '#ff3030');
+  // forzieri che custodiscono ancora un'arma (oro) e altari delle armi leggendarie (viola)
+  MAP.chests.forEach((c, i) => {
+    if (!profile.chests.includes(i)) dot(c.x + 0.5, c.y + 0.5, 1.5, '#ffd23f');
+  });
+  for (const a of MAP.altars) if (!profile.armi.includes(a.arma)) dot(a.x + 0.5, a.y + 0.5, 2.5, '#c77dff');
   for (const n of MAP.npcs) {
     const m = npcMark(profile, n.id);
     dot(n.x + 0.5, n.y + 0.5, m ? 2.5 : 1.5, m === '?' ? '#7dff9a' : m === '!' ? '#ffd23f' : '#c8c0b0');
@@ -425,6 +505,7 @@ function openJournal() {
       saveProfile(profile);
     },
     grimoire: () => openGrimoire(),
+    armory: () => openArmory(),
     onClose: () => {
       if (!document.querySelector('.modal.grimoire')) modal = false;
     },
@@ -549,7 +630,8 @@ function pauseMenu() {
       'div',
       { class: 'modal small', role: 'dialog', 'aria-label': 'Pausa' },
       h('h2', null, 'Pausa'),
-      h('button', { class: 'btn primary wide', type: 'button', onclick: () => ((paused = false), box.remove()) }, 'Riprendi'),
+      h('button', { class: 'btn primary wide', type: 'button', onclick: () => ((paused = false), box.remove(), showNextWeapon()) }, 'Riprendi'),
+      h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openArmory()) }, `Armeria (${profile.armi.length})`),
       h(
         'button',
         {
@@ -588,10 +670,14 @@ function handleEvents(events: GameEvent[]) {
         profile.bosses.push(e.defId);
         hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, 'ult');
         play('vittoria');
+        const bw = bossWeapon(e.defId);
+        if (bw) setTimeout(() => grantWeapon(bw), 1200);
       }
       questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
-    } else if (e.k === 'raccolto') {
+    } else if (e.k === 'forziere') lootChest(e.idx);
+    else if (e.k === 'arma') grantWeapon(ARMA_BY_ID[e.id]);
+    else if (e.k === 'raccolto') {
       questNews(onCollect(profile, e.item));
       if (itemsNeeded(profile, e.item) === 0) world.dropQuestItems(e.item);
     }

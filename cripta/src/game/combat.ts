@@ -5,6 +5,7 @@ import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
 import { enemyXp } from './quests';
+import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
 
 export type Team = 'eroi' | 'mostri';
 export type UnitKind = 'eroe' | 'mostro' | 'evocato';
@@ -139,9 +140,13 @@ export interface Zone {
 
 export interface Pickup {
   id: number;
-  kind: 'moneta' | 'cibo' | 'forziere' | 'pozione' | 'reliquia';
-  /** oggetto delle missioni (reliquia) */
+  kind: 'moneta' | 'cibo' | 'forziere' | 'pozione' | 'reliquia' | 'arma';
+  /** oggetto delle missioni (reliquia) o arma sull'altare */
   item?: string;
+  /** indice del forziere nella mappa */
+  idx?: number;
+  /** forziere che custodisce ancora un'arma */
+  loot?: boolean;
   x: number;
   z: number;
   value: number;
@@ -174,7 +179,11 @@ export type GameEvent =
   /** un mostro è caduto: per missioni ed esperienza */
   | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean }
   /** raccolto un oggetto delle missioni */
-  | { k: 'raccolto'; item: string; x: number; z: number };
+  | { k: 'raccolto'; item: string; x: number; z: number }
+  /** aperto un forziere del mondo (indice nella mappa) */
+  | { k: 'forziere'; idx: number; x: number; z: number }
+  /** presa un'arma da un altare */
+  | { k: 'arma'; id: string; x: number; z: number };
 
 export type SoundId =
   | 'colpo'
@@ -225,6 +234,8 @@ export interface HeroSlot {
   skillCd: number;
   ult: number;
   faithUsed: boolean;
+  /** arma trovata nel mondo */
+  arma?: ArmaDef;
 }
 
 export interface Input {
@@ -358,7 +369,7 @@ export class World {
   private flowT = 0;
   private aim = { x: 0, z: 1 };
 
-  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[] } = {}) {
+  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[]; chestsLooted?: number[] } = {}) {
     this.d = d;
     this.run = run;
     this.floor = d.floor;
@@ -376,10 +387,11 @@ export class World {
       const u = this.spawnEnemy(def, s.x + 0.5, s.y + 0.5, sc);
       if (def.boss) this.bossId = u.id;
     }
-    for (const c of d.chests) {
+    d.chests.forEach((c, idx) => {
       const tier = this.open ? REGIONS[regionOf(d as OverworldData, c.x, c.y)].tier : d.floor;
-      this.pickups.push({ id: this.nextId++, kind: 'forziere', x: c.x + 0.5, z: c.y + 0.5, value: 15 + tier * 5, t: 0, open: false });
-    }
+      const loot = this.open && !(opts.chestsLooted ?? []).includes(idx);
+      this.pickups.push({ id: this.nextId++, kind: 'forziere', idx, loot, x: c.x + 0.5, z: c.y + 0.5, value: 15 + tier * 5, t: 0, open: false });
+    });
     if (isOverworld(d)) {
       const down = new Set(opts.bossesDown ?? []);
       for (const camp of d.camps) {
@@ -478,6 +490,7 @@ export class World {
     u.attackCd = 0.2;
     if (this.hero) u.face = this.hero.face;
     this.applyRunBonus(u);
+    if (s.arma?.lifesteal) u.buffs.push({ id: 'arma', t: Infinity, lifesteal: s.arma.lifesteal });
     this.units.push(u);
     return u;
   }
@@ -517,6 +530,14 @@ export class World {
       const p = this.freeSpotNear(camp.x + 0.5 + Math.cos(a) * r, camp.y + 0.5 + Math.sin(a) * r, def.radius);
       const u = this.spawnEnemy(def, p.x, p.z, floorScale(camp.tier), false, camp.tier);
       u.camp = camp.id;
+      if (camp.elite && i === 0) {
+        u.elite = true;
+        u.maxHp = u.hp = Math.round(u.maxHp * 2.6);
+        u.atk *= 1.35;
+        u.scale = 1.35;
+        u.r *= 1.2;
+        u.coins *= 3;
+      }
       c.alive.push(u.id);
     });
   }
@@ -735,6 +756,11 @@ export class World {
       this.events.push({ k: 'colpo', id: tgt.id, x: tgt.x, z: tgt.z, dx: (tgt.x - src.x) / l, dz: (tgt.z - src.z) / l, power, color: opts.color ?? (crit ? '#fff1a8' : '#ffe6b8') });
     }
 
+    if (src && src.kind === 'eroe' && opts.fromHit && !tgt.dead) {
+      const arma = this.team[src.slot]?.arma;
+      if (arma?.burn) this.burnU(tgt, 3, this.atkOf(src) * 0.25);
+      if (arma?.slow) this.slowU(tgt, 1.6, arma.slow);
+    }
     if (src && src.team === 'eroi') {
       const ls = this.buffSum(src, 'lifesteal') + (this.passive(src) === 'vampira' ? 0.1 : 0);
       if (ls > 0 && src.kind === 'eroe') this.heal(src, dmg * ls, false);
@@ -867,7 +893,7 @@ export class World {
         const a = (i / 10) * Math.PI * 2;
         this.pickups.push({ id: this.nextId++, kind: 'moneta', x: u.x + Math.cos(a) * 1.1, z: u.z + Math.sin(a) * 1.1, value: 3 + this.floor, t: -0.3, open: false });
       }
-      this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Maledizione spezzata!', color: '#c77dff' });
+      this.events.push({ k: 'testo', x: u.x, z: u.z, text: this.open ? 'Campione abbattuto!' : 'Maledizione spezzata!', color: '#c77dff' });
     }
     const foodChance = (this.passive(this.hero) === 'spuntino' ? 0.18 : 0.08) * (u.small ? 0.5 : 1);
     if (this.rng.chance(foodChance)) {
@@ -1952,6 +1978,7 @@ export class World {
         u.atkAnim = 0;
         u.face = Math.atan2(t.x - u.x, t.z - u.z);
         if (def.ai === 'sciamano') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 6.5, this.atkOf(u), { r: 0.28, life: 1.3, slow: 0.35, color: '#c77dff' });
+        else if (def.shape === 'rospo') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 7, this.atkOf(u), { r: 0.26, life: 1.1, slow: 0.25, color: '#b6f23a' });
         else this.shoot(u, 'osso', t.x - u.x, t.z - u.z, 9, this.atkOf(u), { r: 0.2, life: 1, color: '#f1e9d2' });
       }
       return;
@@ -1964,9 +1991,9 @@ export class World {
       if (u.stateT <= 0) {
         u.state = 'idle';
         u.atkAnim = 0;
-        const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' ? 'ossa' : def.shape === 'orco' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
+        const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' ? 'ossa' : def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
         this.events.push({ k: 'suono', s: sound });
-        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco', flip: u.id % 2 === 0 });
+        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
         if (dist(u.x, u.z, t.x, t.z) <= reach + 0.35) this.damage(u, t, this.atkOf(u));
       }
       return;
@@ -2460,6 +2487,7 @@ export class World {
       if (p.kind === 'forziere') {
         if (!p.open && d < 1.1) {
           p.open = true;
+          if (p.idx !== undefined && this.open) this.events.push({ k: 'forziere', idx: p.idx, x: p.x, z: p.z });
           this.events.push({ k: 'suono', s: 'forziere' });
           this.events.push({ k: 'boom', x: p.x, z: p.z, r: 1.2, color: '#ffd166' });
           const n = 8;
@@ -2472,12 +2500,12 @@ export class World {
         continue;
       }
       if (p.t < 0.35) continue;
-      if (d < 2.6) {
+      if (d < 2.6 && p.kind !== 'arma') {
         const k = Math.min(1, (dt * 9) / Math.max(d, 0.2));
         p.x += (h.x - p.x) * k;
         p.z += (h.z - p.z) * k;
       }
-      if (d < 0.55) {
+      if (d < (p.kind === 'arma' ? 0.9 : 0.55)) {
         p.open = true;
         if (p.kind === 'moneta') {
           this.coins += p.value;
@@ -2485,6 +2513,10 @@ export class World {
         } else if (p.kind === 'reliquia') {
           this.events.push({ k: 'raccolto', item: p.item ?? '', x: p.x, z: p.z });
           this.events.push({ k: 'suono', s: 'altare' });
+        } else if (p.kind === 'arma') {
+          this.events.push({ k: 'arma', id: p.item ?? '', x: p.x, z: p.z });
+          this.events.push({ k: 'suono', s: 'altare' });
+          this.events.push({ k: 'boom', x: p.x, z: p.z, r: 2, color: ARMA_BY_ID[p.item ?? '']?.glow ?? '#ffe9a0' });
         } else if (p.kind === 'pozione') {
           if (this.run.potions < MAX_POTIONS) {
             this.run.potions += 1;
@@ -2544,6 +2576,14 @@ export class World {
     }
   }
 
+  /** Mette sugli altari le armi leggendarie non ancora prese. */
+  addWeaponAltars(list: { arma: string; x: number; y: number }[]) {
+    for (const it of list) {
+      if (this.pickups.some((p) => p.kind === 'arma' && p.item === it.arma)) continue;
+      this.pickups.push({ id: this.nextId++, kind: 'arma', item: it.arma, x: it.x + 0.5, z: it.y + 0.5, value: 0, t: 0, open: false });
+    }
+  }
+
   /** Toglie gli oggetti di missione che non servono più. */
   dropQuestItems(item: string) {
     this.pickups = this.pickups.filter((p) => !(p.kind === 'reliquia' && p.item === item));
@@ -2554,6 +2594,8 @@ export class World {
    * senza perdere vita in proporzione, ricariche e suprema. Con `heal` tutti tornano in forze.
    */
   refreshTeam(slots: HeroSlot[], heal = false) {
+    // se l'eroe in campo cambia arma il suo modello va rifatto: gli diamo un id nuovo
+    const rebuild = slots[this.active] && slots[this.active].arma?.id !== this.team[this.active]?.arma?.id;
     slots.forEach((n, i) => {
       const s = this.team[i];
       if (!s || s.def.id !== n.def.id) return;
@@ -2564,6 +2606,7 @@ export class World {
       s.skill = n.skill;
       s.skill2 = n.skill2;
       s.level = n.level;
+      s.arma = n.arma;
       if (heal && s.alive) s.hp = s.stats.hp;
       else s.hp = Math.max(s.alive ? 1 : 0, Math.round(s.stats.hp * Math.min(1, ratio)));
     });
@@ -2572,7 +2615,7 @@ export class World {
     this.units = this.units.filter((u) => u !== old);
     const u = this.spawnHero(this.active, old.x, old.z);
     u.face = old.face;
-    u.id = old.id;
+    if (!rebuild) u.id = old.id;
     this.hero = u;
   }
 
@@ -2604,11 +2647,13 @@ export class World {
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number } = {}): HeroSlot {
+export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string } = {}): HeroSlot {
   const def = heroById(heroId);
-  const stats = effectiveStats(def, level, opts.fame ?? 1);
+  const arma = opts.arma ? ARMA_BY_ID[opts.arma] : undefined;
+  const fit = arma && arma.cls === def.attack ? arma : undefined;
+  const stats = withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit);
   const [skill, skill2] = equippedPair(def, level, skillId, opts.skill2, opts.grimoire ?? []);
-  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false };
+  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit };
 }
 
 /** Tra un piano e l'altro: chi è in piedi recupera un po' di vita. */

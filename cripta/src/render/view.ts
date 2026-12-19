@@ -6,7 +6,8 @@ import { buildProp, animateProp, type PropView } from './props';
 import { StairsPortal } from './portal';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
-import { animateRig, buildEnemy, buildHero, buildSummon, type Rig } from './models';
+import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
+import { ARMA_BY_ID } from '../game/weapons';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
 import { buildOverworld, type OverworldScene } from './overworld';
@@ -216,7 +217,7 @@ export class GameView {
 
   // ───────────────────────── hub ─────────────────────────
 
-  showHub(team: { def: HeroDef; skin: string }[]) {
+  showHub(team: { def: HeroDef; skin: string; arma?: string }[]) {
     this.clearWorld();
     this.mode = 'hub';
     this.clearGame();
@@ -269,7 +270,8 @@ export class GameView {
       ring.rotation.x = Math.PI / 2;
       ring.position.set(slots[i], 0.31, ped.position.z);
       this.hub.add(ring);
-      const rig = buildHero(m.def, skinOf(m.def, m.skin));
+      const arma = m.arma ? ARMA_BY_ID[m.arma] : undefined;
+      const rig = buildHero(m.def, skinOf(m.def, m.skin), arma && arma.cls === m.def.attack ? arma : undefined);
       rig.root.position.set(slots[i], 0.3, ped.position.z);
       rig.root.rotation.y = -slots[i] * 0.18;
       this.hub.add(rig.root);
@@ -1147,12 +1149,14 @@ export class GameView {
     }
   }
 
+  private tmpV = new THREE.Vector3();
+
   private makeUnitView(u: Unit, w: World): UnitView {
     let rig: Rig;
     if (u.kind === 'eroe') {
       const s = w.team[u.slot];
       const def = heroById(s.def.id);
-      rig = buildHero(def, skinOf(def, s.skin));
+      rig = buildHero(def, skinOf(def, s.skin), s.arma);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
     else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
     rig.root.position.set(u.x, 0, u.z);
@@ -1197,6 +1201,15 @@ export class GameView {
     da = Math.atan2(Math.sin(da), Math.cos(da));
     v.face += da * Math.min(1, dt * 14);
     rig.root.rotation.y = v.face;
+    // arma trovata rara o migliore: scintille del suo colore dalla mano
+    if (u.kind === 'eroe' && rig.armR) {
+      const arma = w.team[u.slot]?.arma;
+      const rate = arma?.glow ? (arma.rarity === 'leggendaria' ? 0.45 : arma.rarity === 'epica' ? 0.3 : arma.rarity === 'rara' ? 0.15 : 0) : 0;
+      if (rate && Math.random() < rate) {
+        rig.armR.getWorldPosition(this.tmpV);
+        this.particles.push({ x: this.tmpV.x + (Math.random() - 0.5) * 0.4, y: Math.max(0.3, this.tmpV.y - 0.3 + Math.random() * 0.3), z: this.tmpV.z + (Math.random() - 0.5) * 0.4, vx: 0, vy: 0.5 + Math.random() * 0.6, vz: 0, life: 0, max: 0.6, size: 0.045, color: new THREE.Color(arma!.glow), g: -0.2 });
+      }
+    }
     // colpito: trema sul posto (tempo vero, così si vede anche nel fermo-immagine)
     if (v.jolt && v.jolt > 0) {
       v.jolt -= dt;
@@ -1491,6 +1504,26 @@ export class GameView {
       if (p.kind === 'forziere') {
         const lid = o.userData.lid as THREE.Object3D;
         lid.rotation.x += ((p.open ? -1.9 : 0) - lid.rotation.x) * 0.2;
+        // forziere con un'arma dentro: un fascio dorato lo segnala da lontano
+        const beam = o.userData.beam as THREE.Mesh | undefined;
+        if (beam) {
+          beam.visible = !p.open && !!p.loot;
+          (beam.material as THREE.MeshBasicMaterial).opacity = 0.18 + Math.sin(this.time * 3 + p.id) * 0.06;
+          if (beam.visible && Math.random() < 0.15) this.particles.push({ x: p.x + (Math.random() - 0.5) * 0.6, y: 0.5, z: p.z + (Math.random() - 0.5) * 0.6, vx: 0, vy: 1 + Math.random(), vz: 0, life: 0, max: 0.9, size: 0.05, color: new THREE.Color('#ffe28a'), g: -0.4 });
+        }
+        continue;
+      }
+      if (p.kind === 'arma') {
+        // l'arma fluttua sopra l'altare e gira piano
+        const w = o.userData.weapon as THREE.Object3D;
+        w.position.y = 1.35 + Math.sin(this.time * 2 + p.id) * 0.1;
+        w.rotation.y = this.time * 1.2;
+        const beam = o.userData.beam as THREE.Mesh;
+        (beam.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(this.time * 2.5) * 0.07;
+        if (Math.random() < 0.25) {
+          const a = Math.random() * Math.PI * 2;
+          this.particles.push({ x: p.x + Math.cos(a) * 0.5, y: 0.6, z: p.z + Math.sin(a) * 0.5, vx: -Math.cos(a) * 0.3, vy: 1.2, vz: -Math.sin(a) * 0.3, life: 0, max: 1, size: 0.06, color: new THREE.Color(o.userData.glow as string), g: -0.3 });
+        }
         continue;
       }
       const hop = p.t < 0.35 ? Math.sin((Math.max(0, p.t) / 0.35) * Math.PI) * 0.6 : 0;
@@ -1533,6 +1566,38 @@ export class GameView {
       g.add(glass, neck, cork, halo);
       return g;
     }
+    if (p.kind === 'arma') {
+      // altare di pietra con l'arma leggendaria sospesa sopra e un fascio di luce
+      const a = ARMA_BY_ID[p.item ?? ''];
+      const glow = a?.glow ?? '#ffe9a0';
+      const g = new THREE.Group();
+      const stone = new THREE.MeshStandardMaterial({ color: '#6a6660', roughness: 0.9, flatShading: true });
+      const dark = new THREE.MeshStandardMaterial({ color: '#4a4640', roughness: 0.95, flatShading: true });
+      const step = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 1.2), dark);
+      step.position.y = 0.09;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.7, 6), stone);
+      col.position.y = 0.53;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.8), stone);
+      top.position.y = 0.94;
+      for (const m of [step, col, top]) m.castShadow = m.receiveShadow = true;
+      const rune = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.72, 6), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+      rune.rotation.x = -Math.PI / 2;
+      rune.position.y = 0.19;
+      const { obj } = a ? buildWeapon(a) : { obj: new THREE.Group() };
+      const holder = new THREE.Group();
+      obj.rotation.x = Math.PI; // la punta verso il basso, come piantata nell'aria
+      obj.scale.setScalar(1.5);
+      holder.add(obj);
+      holder.traverse((m) => ((m as THREE.Mesh).isMesh ? (m.castShadow = true) : null));
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 6, 8, 1, true), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      beam.position.y = 3;
+      g.add(step, col, top, rune, holder, beam);
+      g.userData.weapon = holder;
+      g.userData.beam = beam;
+      g.userData.glow = glow;
+      g.position.set(p.x, 0, p.z);
+      return g;
+    }
     if (p.kind === 'reliquia') {
       // oggetto di missione: luminoso, con un alone, si vede da lontano
       const g = new THREE.Group();
@@ -1565,6 +1630,12 @@ export class GameView {
     lid.position.set(0, 0.36, -0.24);
     g.add(base, band, lid);
     g.userData.lid = lid;
+    if (p.loot) {
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 3.2, 8, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      beam.position.y = 1.7;
+      g.add(beam);
+      g.userData.beam = beam;
+    }
     g.position.set(p.x, 0, p.z);
     g.rotation.y = Math.PI;
     return g;

@@ -454,7 +454,25 @@ const WEAPON_STYLE: Record<Weapon, AttackStyle> = {
   artigli: 'artiglio',
 };
 
-export function buildHero(def: HeroDef, skin: Skin): Rig {
+/** Aspetto di un'arma trovata nel mondo: quale modello e di che colore brilla. */
+export interface WeaponLook {
+  look: Weapon;
+  glow?: string;
+  trim?: string;
+}
+
+/** Solo l'arma, per gli altari e le schede. */
+export function buildWeapon(w: WeaponLook): { obj: THREE.Object3D; mats: THREE.MeshStandardMaterial[] } {
+  const k = new Kit();
+  const s: Skin = { id: 'arma', name: '', rarity: 'comune', main: '#3a2a1e', second: '#5a4030', trim: w.trim ?? '#c9a227', skin: '#000', glow: w.glow };
+  const g = new THREE.Group();
+  g.add(weapon(k, w.look, s));
+  const off = offhand(k, w.look, s);
+  if (off && w.look === 'spada-scudo') g.add(at(off, 0.3, 0, -0.1));
+  return { obj: g, mats: k.mats };
+}
+
+export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
   const k = new Kit();
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -691,10 +709,13 @@ export function buildHero(def: HeroDef, skin: Skin): Rig {
   };
   const armR = arm(1);
   const armL = arm(-1);
-  const w = weapon(k, def.weapon, s);
+  // un'arma trovata nel mondo prende il posto di quella di serie
+  const wKind = arma?.look ?? def.weapon;
+  const ws: Skin = arma ? { ...s, glow: arma.glow, trim: arma.trim ?? s.trim } : s;
+  const w = weapon(k, wKind, ws);
   at(w, 0, -0.38, 0.05, Math.PI / 2.4, 0, 0);
   armR.add(w);
-  const off = offhand(k, def.weapon, s);
+  const off = offhand(k, wKind, ws);
   if (off) {
     off.rotation.x = Math.PI / 2.4;
     off.position.y = -0.38;
@@ -815,7 +836,7 @@ export function buildHero(def: HeroDef, skin: Skin): Rig {
 
   body.scale.setScalar(sc);
   const pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
-  return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[def.weapon] };
+  return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind] };
 }
 
 function hairColor(s: Skin) {
@@ -1082,6 +1103,255 @@ export function buildEnemy(def: EnemyDef): Rig {
   };
 
   switch (def.shape) {
+    // ─────────── Lupo grigio: muso lungo, criniera irta, coda folta ───────────
+    case 'lupo': {
+      const dark = shade(c, 0.62);
+      const torso = k.box(0.34, 0.3, 0.7, c);
+      body.add(at(torso, 0, 0.5, -0.02));
+      body.add(at(k.box(0.36, 0.2, 0.3, shade(c, 1.2)), 0, 0.42, 0.12));
+      // criniera a punte sul collo e sulla schiena
+      for (let i = 0; i < 6; i++) body.add(at(k.cone(0.06, 0.18, dark, {}, 4), (i % 2 ? 0.06 : -0.06), 0.68 - i * 0.012, 0.3 - i * 0.1, -0.7, 0, (i % 2 ? -0.25 : 0.25)));
+      const head = new THREE.Group();
+      head.add(k.box(0.26, 0.24, 0.26, c));
+      head.add(at(k.box(0.16, 0.13, 0.26, shade(c, 1.1)), 0, -0.05, 0.22));
+      head.add(at(k.box(0.06, 0.05, 0.05, '#141012'), 0, -0.01, 0.36));
+      for (const x of [-1, 1]) {
+        head.add(at(k.cone(0.06, 0.16, dark, {}, 4), x * 0.08, 0.18, -0.04, -0.2, 0, x * 0.1));
+        head.add(at(k.box(0.05, 0.035, 0.03, a, P(a, 2.8)), x * 0.07, 0.04, 0.135));
+      }
+      const jaw = group(at(k.box(0.14, 0.05, 0.22, shade(c, 0.85)), 0, 0, 0.1));
+      for (const x of [-0.04, 0.04]) jaw.add(at(k.cone(0.012, 0.05, '#f4ecd6', {}, 3), x, 0.04, 0.19));
+      at(jaw, 0, -0.12, 0.08);
+      head.add(jaw);
+      at(head, 0, 0.66, 0.42, 0.1, 0, 0);
+      body.add(head);
+      const tailG = group(at(k.cone(0.09, 0.42, c, {}, 5), 0, -0.2, 0, Math.PI, 0, 0), at(k.cone(0.05, 0.12, '#d8d0c0', {}, 5), 0, -0.42, 0, Math.PI, 0, 0));
+      at(tailG, 0, 0.6, -0.36, 2.2, 0, 0);
+      wag.push(tailG);
+      body.add(tailG);
+      const legs = quadLegs(c, dark, [
+        [-0.12, 0.26],
+        [0.12, 0.26],
+        [-0.12, -0.26],
+        [0.12, -0.26],
+      ], 0.36, 0.09);
+      return done({ head, jaw, extraLegs: legs, height: 0.85, hover: 0, kind: 'quadrupede', style: 'morso' });
+    }
+
+    // ─────────── Cinghiale zannuto: gobba di setole, zanne ricurve ───────────
+    case 'cinghiale': {
+      const dark = shade(c, 0.6);
+      const torso = k.sph(0.36, c, {}, 9);
+      torso.scale.set(0.95, 0.9, 1.35);
+      body.add(at(torso, 0, 0.5, -0.02));
+      for (let i = 0; i < 8; i++) body.add(at(k.cone(0.05, 0.2, '#2a1e16', {}, 4), (i % 2 ? 0.05 : -0.05), 0.86 - Math.abs(i - 2) * 0.03, 0.3 - i * 0.09, -0.4, 0, (i % 2 ? -0.2 : 0.2)));
+      const head = new THREE.Group();
+      head.add(k.box(0.3, 0.28, 0.3, c));
+      head.add(at(k.box(0.2, 0.18, 0.18, shade(c, 1.15)), 0, -0.05, 0.2));
+      head.add(at(k.box(0.16, 0.13, 0.04, '#d89a8a'), 0, -0.05, 0.3));
+      for (const x of [-1, 1]) {
+        head.add(at(k.cone(0.03, 0.2, a, {}, 4), x * 0.1, -0.02, 0.27, -0.9, 0, -x * 0.3));
+        head.add(at(k.box(0.04, 0.04, 0.03, '#ff3a2a', P('#ff3a2a', 2.6)), x * 0.1, 0.06, 0.15));
+        head.add(at(k.cone(0.05, 0.12, dark, {}, 4), x * 0.1, 0.17, -0.06, -0.4, 0, x * 0.3));
+      }
+      const jaw = group(at(k.box(0.16, 0.05, 0.14, dark), 0, 0, 0.06));
+      at(jaw, 0, -0.14, 0.1);
+      head.add(jaw);
+      at(head, 0, 0.54, 0.48, 0.25, 0, 0);
+      body.add(head);
+      tail(body, 4, 0.08, 0.02, dark, 0, 0.58, -0.48, 1.9);
+      const legs = quadLegs(dark, '#1e1612', [
+        [-0.17, 0.26],
+        [0.17, 0.26],
+        [-0.17, -0.28],
+        [0.17, -0.28],
+      ], 0.26, 0.1);
+      return done({ head, jaw, extraLegs: legs, height: 0.9, hover: 0, kind: 'quadrupede', style: 'morso' });
+    }
+
+    // ─────────── Annegato: gonfio, verdastro, alghe e catena alla caviglia ───────────
+    case 'annegato': {
+      const skin = c;
+      const rag = '#4a4a3a';
+      const legL = group(at(k.box(0.14, 0.26, 0.15, rag), 0, -0.13, 0), at(k.box(0.13, 0.18, 0.14, skin), 0, -0.34, 0), at(k.box(0.15, 0.06, 0.2, shade(skin, 0.7)), 0, -0.44, 0.03));
+      const legR = legL.clone(true);
+      // catena con una palla di ferro trascinata
+      legL.add(at(k.box(0.17, 0.04, 0.17, IRON, METAL), 0, -0.36, 0), at(k.sph(0.09, IRON, METAL, 7), -0.05, -0.4, -0.3));
+      at(legL, -0.12, 0.46, 0);
+      at(legR, 0.12, 0.46, 0);
+      body.add(legL, legR);
+      const belly = k.sph(0.3, skin, {}, 9);
+      belly.scale.set(1, 1.05, 0.9);
+      body.add(at(belly, 0, 0.78, 0.02));
+      rags(body, 6, 0.5, 0.36, rag, 0, 0.98, 0.18, -0.08);
+      // alghe che pendono
+      for (let i = 0; i < 4; i++) body.add(at(k.box(0.03, 0.26, 0.02, a), -0.2 + i * 0.13, 0.9, 0.27 - (i % 2) * 0.05, 0, 0, (i - 1.5) * 0.2));
+      const arm = (side: number) => at(group(at(k.box(0.12, 0.3, 0.12, skin), 0, -0.15, 0), at(k.box(0.1, 0.26, 0.1, shade(skin, 0.9)), 0, -0.4, 0.03), at(k.box(0.12, 0.08, 0.12, shade(skin, 0.75)), 0, -0.56, 0.05)), side * 0.34, 1.0, 0.04);
+      const armL = arm(-1);
+      const armR = arm(1);
+      body.add(armL, armR);
+      const head = new THREE.Group();
+      const hd = k.sph(0.19, skin, {}, 9);
+      hd.scale.set(1.05, 0.95, 1);
+      head.add(hd);
+      for (const x of [-1, 1]) head.add(at(k.sph(0.05, '#e8f0d8', P('#c8ffe0', 1.6), 6), x * 0.07, 0.02, 0.15));
+      head.add(at(k.box(0.12, 0.03, 0.03, '#1a1410'), 0, -0.09, 0.17));
+      for (let i = 0; i < 5; i++) head.add(at(k.box(0.025, 0.2, 0.025, '#2e3a2a'), -0.12 + i * 0.06, 0.04, -0.12, 0.3, 0, 0));
+      const jaw = group(at(k.box(0.14, 0.05, 0.1, shade(skin, 0.8)), 0, 0, 0.06));
+      at(jaw, 0, -0.14, 0.06);
+      head.add(jaw);
+      at(head, 0, 1.2, 0.06, 0.2, 0, 0.15);
+      body.add(head);
+      return done({ legL, legR, armL, armR, head, jaw, height: 1.4, hover: 0, kind: 'umano', style: 'schianto' });
+    }
+
+    // ─────────── Rospo velenoso: largo, bitorzoluto, sacca gonfia ───────────
+    case 'rospo': {
+      const dark = shade(c, 0.6);
+      const torso = k.sph(0.36, c, {}, 10);
+      torso.scale.set(1.15, 0.7, 1.0);
+      body.add(at(torso, 0, 0.3, 0));
+      body.add(at(k.sph(0.26, '#d8d0a0', {}, 8), 0, 0.22, 0.12));
+      // bitorzoli velenosi luminosi
+      for (let i = 0; i < 9; i++) {
+        const t = i * 2.4;
+        body.add(at(k.sph(0.045, i % 3 ? dark : a, i % 3 ? {} : { emissive: a, ei: 1.2 }, 5), Math.sin(t) * 0.28, 0.44 + (i % 2) * 0.04, Math.cos(t) * 0.2 - 0.04));
+      }
+      const head = new THREE.Group();
+      for (const x of [-1, 1]) {
+        head.add(at(k.sph(0.09, c, {}, 7), x * 0.15, 0.08, 0));
+        head.add(at(k.box(0.08, 0.04, 0.03, '#ffd000', P('#ffd000', 2.4)), x * 0.15, 0.1, 0.08));
+      }
+      const jaw = group(at(k.box(0.42, 0.05, 0.22, dark), 0, 0, 0.08));
+      jaw.add(at(k.sph(0.1, '#f2a0a0', {}, 6), 0, -0.04, 0.12));
+      at(jaw, 0, -0.04, 0.06);
+      head.add(jaw);
+      at(head, 0, 0.42, 0.2);
+      body.add(head);
+      const legs = quadLegs(dark, c, [
+        [-0.26, 0.2],
+        [0.26, 0.2],
+        [-0.3, -0.18],
+        [0.3, -0.18],
+      ], 0.16, 0.1);
+      return done({ head, jaw, extraLegs: legs, height: 0.65, hover: 0, kind: 'quadrupede', style: 'morso' });
+    }
+
+    // ─────────── Ghoul: magro, gobbo, artigli lunghi ───────────
+    case 'ghoul': {
+      const skin = c;
+      const legL = group(at(k.box(0.09, 0.26, 0.1, skin), 0, -0.13, 0), at(k.box(0.08, 0.2, 0.08, shade(skin, 0.8)), 0, -0.34, -0.03), at(k.box(0.11, 0.04, 0.18, shade(skin, 0.7)), 0, -0.44, 0.04));
+      const legR = legL.clone(true);
+      at(legL, -0.11, 0.46, 0);
+      at(legR, 0.11, 0.46, 0);
+      body.add(legL, legR);
+      body.add(at(k.box(0.3, 0.12, 0.2, '#3a2e26'), 0, 0.5, 0));
+      rags(body, 4, 0.3, 0.2, '#3a2e26', 0, 0.48, 0.1);
+      // busto curvo in avanti, costole in vista
+      const chest = group(at(k.box(0.32, 0.36, 0.2, skin), 0, 0.18, 0));
+      for (let i = 0; i < 4; i++) chest.add(at(k.box(0.26, 0.02, 0.02, shade(skin, 0.7)), 0, 0.1 + i * 0.06, 0.11));
+      at(chest, 0, 0.56, 0, 0.45, 0, 0);
+      body.add(chest);
+      const claws = (g: THREE.Object3D) => {
+        for (const x of [-0.03, 0, 0.03]) g.add(at(k.cone(0.014, 0.14, '#1a1410', {}, 3), x, -0.56, 0.06, Math.PI + 0.4, 0, 0));
+        return g;
+      };
+      const arm = (side: number) => at(claws(group(at(k.box(0.07, 0.3, 0.07, skin), 0, -0.15, 0), at(k.box(0.06, 0.24, 0.06, shade(skin, 0.85)), 0, -0.4, 0.04))), side * 0.22, 0.86, 0.14);
+      const armL = arm(-1);
+      const armR = arm(1);
+      body.add(armL, armR);
+      const head = new THREE.Group();
+      head.add(k.box(0.2, 0.22, 0.22, skin));
+      for (const x of [-1, 1]) {
+        head.add(at(k.box(0.06, 0.05, 0.02, '#0d0809'), x * 0.05, 0.03, 0.11));
+        head.add(at(k.box(0.03, 0.03, 0.02, a, P(a, 3)), x * 0.05, 0.03, 0.12));
+        head.add(at(k.cone(0.04, 0.12, skin, {}, 3), x * 0.12, 0.06, -0.02, 0, 0, -x * 1.2));
+      }
+      const jaw = group(at(k.box(0.16, 0.05, 0.14, shade(skin, 0.8)), 0, 0, 0.04));
+      for (let i = 0; i < 4; i++) jaw.add(at(k.cone(0.012, 0.05, '#e8dcc0', {}, 3), -0.045 + i * 0.03, 0.04, 0.1));
+      at(jaw, 0, -0.13, 0.04);
+      head.add(jaw);
+      at(head, 0, 0.98, 0.28);
+      body.add(head);
+      return done({ legL, legR, armL, armR, head, jaw, height: 1.15, hover: 0, kind: 'umano', style: 'artiglio' });
+    }
+
+    // ─────────── Diavoletto di brace: corna, ali a membrana, coda a punta ───────────
+    case 'diavoletto': {
+      const torso = k.sph(0.16, c, {}, 9);
+      torso.scale.set(1, 1.2, 0.9);
+      body.add(torso);
+      body.add(at(k.sph(0.1, a, P(a, 1.6), 7), 0, -0.02, 0.08));
+      const head = new THREE.Group();
+      head.add(k.sph(0.13, c, {}, 9));
+      for (const x of [-1, 1]) {
+        head.add(at(k.cone(0.04, 0.16, '#2a1410', {}, 4), x * 0.08, 0.14, -0.02, -0.3, 0, -x * 0.4));
+        head.add(at(k.box(0.045, 0.035, 0.03, '#fff06a', P('#fff06a', 3)), x * 0.05, 0.02, 0.115));
+        head.add(at(k.cone(0.035, 0.1, c, {}, 4), x * 0.13, 0.02, 0, 0, 0, -x * 1.3));
+      }
+      const jaw = group(at(k.box(0.1, 0.025, 0.06, '#2a0a06'), 0, 0, 0.04));
+      at(jaw, 0, -0.07, 0.07);
+      head.add(jaw);
+      at(head, 0, 0.2, 0.04);
+      body.add(head);
+      const wing = (side: number) => {
+        const g = new THREE.Group();
+        const pos = [0, 0, 0, side * 0.45, 0.22, -0.06, side * 0.42, -0.1, -0.06, 0, 0, 0, side * 0.42, -0.1, -0.06, side * 0.16, -0.16, -0.03];
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.computeVertexNormals();
+        const mem = k.mat('#5a140c', { emissive: '#ff4a10', ei: 0.25 });
+        mem.side = THREE.DoubleSide;
+        const m = new THREE.Mesh(geo, mem);
+        m.castShadow = true;
+        g.add(m);
+        return at(g, side * 0.1, 0.08, -0.06);
+      };
+      const wings = [wing(-1), wing(1)];
+      body.add(...wings);
+      tail(body, 5, 0.08, 0.025, c, 0, -0.12, -0.1, 2.4);
+      // braci che girano attorno
+      const orbit = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        const t = (i / 3) * Math.PI * 2;
+        orbit.add(at(k.box(0.05, 0.05, 0.05, a, P(a, 3)), Math.sin(t) * 0.3, (i % 2) * 0.1, Math.cos(t) * 0.3));
+      }
+      spin.push(orbit);
+      body.add(orbit);
+      return done({ head, jaw, wings, height: 0.6, hover: 0.9, kind: 'volante', style: 'artiglio' });
+    }
+
+    // ─────────── Golem di roccia: massi impilati con crepe di lava ───────────
+    case 'golem-roccia': {
+      const rock = c;
+      const legL = group(at(k.box(0.24, 0.3, 0.26, shade(rock, 0.85)), 0, -0.15, 0), at(k.box(0.28, 0.12, 0.32, shade(rock, 0.7)), 0, -0.36, 0.03));
+      const legR = legL.clone(true);
+      at(legL, -0.2, 0.44, 0);
+      at(legR, 0.2, 0.44, 0);
+      body.add(legL, legR);
+      const torso = k.mesh(new THREE.DodecahedronGeometry(0.46), rock);
+      torso.scale.set(1.15, 0.95, 0.85);
+      body.add(at(torso, 0, 0.92, 0));
+      // crepe di lava sul petto
+      for (let i = 0; i < 4; i++) body.add(at(k.box(0.04, 0.22, 0.03, a, P(a, 2.2)), -0.16 + i * 0.11, 0.9 + (i % 2) * 0.08, 0.38, 0, 0, (i - 1.5) * 0.4));
+      body.add(at(k.mesh(new THREE.DodecahedronGeometry(0.16), shade(rock, 1.15)), -0.3, 1.3, -0.1));
+      body.add(at(k.mesh(new THREE.DodecahedronGeometry(0.12), shade(rock, 0.9)), 0.28, 1.32, -0.12));
+      const arm = (side: number) => {
+        const g = group(at(k.mesh(new THREE.DodecahedronGeometry(0.17), shade(rock, 0.95)), 0, -0.12, 0), at(k.box(0.2, 0.3, 0.2, rock), 0, -0.38, 0.02), at(k.mesh(new THREE.DodecahedronGeometry(0.2), shade(rock, 0.8)), 0, -0.62, 0.04));
+        g.add(at(k.box(0.03, 0.18, 0.03, a, P(a, 2)), side * 0.08, -0.4, 0.1));
+        return at(g, side * 0.56, 1.14, 0);
+      };
+      const armL = arm(-1);
+      const armR = arm(1);
+      body.add(armL, armR);
+      const head = new THREE.Group();
+      head.add(k.mesh(new THREE.DodecahedronGeometry(0.17), shade(rock, 1.05)));
+      for (const x of [-1, 1]) head.add(at(k.box(0.06, 0.035, 0.03, a, P(a, 3)), x * 0.06, 0.0, 0.15));
+      at(head, 0, 1.42, 0.14);
+      body.add(head);
+      return done({ legL, legR, armL, armR, head, height: 1.7, hover: 0, kind: 'umano', style: 'schianto' });
+    }
+
     // ─────────── Topo di cripta: gobbo, spelacchiato, coda nuda ───────────
     case 'topo': {
       const dark = shade(c, 0.6);

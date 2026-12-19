@@ -1,6 +1,8 @@
 // Schermate fuori dal dungeon: campo base, buste, collezione, scheda eroe e squadra.
 import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedPair, heroById, skillOptions, skinOf, type HeroDef } from '../game/heroes';
 import { grimoireDialog } from './rpg';
+import { armoryDialog } from './armory';
+import { ARMI } from '../game/weapons';
 import { PACKS, rarityOdds, type PackId, PITY_LEGENDARY } from '../game/packs';
 import type { Profile } from '../game/save';
 import { portrait } from '../render/portraits';
@@ -90,6 +92,12 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
             { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), grimoireDialog(root, p, { save: app.save, toast: app.toast, onChange: () => hubScreen(root, app) })) },
             'Grimorio',
             p.points > 0 ? h('span', { class: 'badge' }, String(p.points)) : null,
+          ),
+          h(
+            'button',
+            { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), armoryDialog(root, p, { save: app.save, onChange: () => app.refreshHub() })) },
+            'Armeria',
+            h('small', null, `${p.armi.length}/${ARMI.length}`),
           ),
         ),
       ),

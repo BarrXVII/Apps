@@ -47,11 +47,11 @@ export interface RegionDef {
 
 export const REGIONS: Record<RegionId, RegionDef> = {
   villaggio: { id: 'villaggio', name: 'Pietranera', tier: 1, enemies: [], grass: '#5d7a3c', grass2: '#56723a', fog: '#273024' },
-  prati: { id: 'prati', name: 'Prati del Vespro', tier: 1, enemies: ['topo', 'topo', 'melma'], grass: '#62803e', grass2: '#5a773a', fog: '#273024' },
-  bosco: { id: 'bosco', name: 'Bosco dei Sussurri', tier: 2, enemies: ['topo', 'ragno', 'pipistrello'], grass: '#3f5e2f', grass2: '#3a562c', fog: '#16201a' },
-  palude: { id: 'palude', name: 'Palude Grigia', tier: 4, enemies: ['melma', 'sciamano', 'ragno'], grass: '#4f5a3a', grass2: '#485236', fog: '#1d2420' },
-  cimitero: { id: 'cimitero', name: 'Cimitero dei Re', tier: 6, enemies: ['scheletro', 'arciere', 'fantasma'], grass: '#4a5040', grass2: '#43493b', fog: '#1a1a22' },
-  cenere: { id: 'cenere', name: 'Picchi di Cenere', tier: 8, enemies: ['orco', 'pipistrello', 'sciamano'], grass: '#5a4c44', grass2: '#52453e', fog: '#241814' },
+  prati: { id: 'prati', name: 'Prati del Vespro', tier: 1, enemies: ['topo', 'topo', 'melma', 'lupo', 'cinghiale'], grass: '#62803e', grass2: '#5a773a', fog: '#273024' },
+  bosco: { id: 'bosco', name: 'Bosco dei Sussurri', tier: 2, enemies: ['lupo', 'ragno', 'pipistrello', 'cinghiale', 'topo'], grass: '#3f5e2f', grass2: '#3a562c', fog: '#16201a' },
+  palude: { id: 'palude', name: 'Palude Grigia', tier: 4, enemies: ['melma', 'annegato', 'rospo', 'sciamano', 'ragno'], grass: '#4f5a3a', grass2: '#485236', fog: '#1d2420' },
+  cimitero: { id: 'cimitero', name: 'Cimitero dei Re', tier: 6, enemies: ['scheletro', 'arciere', 'fantasma', 'ghoul', 'ghoul'], grass: '#4a5040', grass2: '#43493b', fog: '#1a1a22' },
+  cenere: { id: 'cenere', name: 'Picchi di Cenere', tier: 8, enemies: ['orco', 'diavoletto', 'golem-roccia', 'sciamano', 'diavoletto'], grass: '#5a4c44', grass2: '#52453e', fog: '#241814' },
 };
 
 export interface Camp {
@@ -63,6 +63,15 @@ export interface Camp {
   tier: number;
   /** tana di un boss: un solo mostro, che non torna una volta sconfitto */
   boss?: string;
+  /** il primo mostro del campo è un campione: più grosso, più forte, con un bottino migliore */
+  elite?: boolean;
+}
+
+/** Altare con un'arma leggendaria piantata sopra. */
+export interface WeaponAltar {
+  arma: string;
+  x: number;
+  y: number;
 }
 
 export interface Npc {
@@ -108,6 +117,7 @@ export interface OverworldData extends DungeonData {
   houses: House[];
   lamps: { x: number; y: number }[];
   items: QuestItemSpot[];
+  altars: WeaponAltar[];
 }
 
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
@@ -432,7 +442,7 @@ export function generateOverworld(): OverworldData {
 
   // 11. Campi di mostri, lontani dal villaggio e tra loro
   const camps: Camp[] = [];
-  const want: Record<RegionId, number> = { villaggio: 0, prati: 7, bosco: 9, palude: 8, cimitero: 9, cenere: 9 };
+  const want: Record<RegionId, number> = { villaggio: 0, prati: 9, bosco: 11, palude: 10, cimitero: 11, cenere: 11 };
   for (const r of REGION_IDS) {
     const def = REGIONS[r];
     for (let k = 0, tries = 0; k < want[r] && tries < 4000; tries++) {
@@ -440,23 +450,71 @@ export function generateOverworld(): OverworldData {
       const y = rng.int(4, OW_H - 5);
       if (REGION_IDS[region[idx(x, y)]] !== r || !free(x, y)) continue;
       if (Math.hypot(x - VILLAGE.x, y - VILLAGE.y) < VILLAGE_R + 8) continue;
-      if (near(x, y, camps, 10) || near(x, y, Object.values(LAIRS), 9) || near(x, y, npcs, 8)) continue;
+      if (near(x, y, camps, 8.5) || near(x, y, Object.values(LAIRS), 9) || near(x, y, npcs, 8)) continue;
       const n = rng.int(2, r === 'prati' ? 3 : 4);
       const enemies: string[] = [];
       for (let e = 0; e < n; e++) enemies.push(rng.pick(def.enemies));
-      camps.push({ id: camps.length, x, y, region: r, enemies, tier: def.tier });
+      // un campo su quattro fuori dai prati ha un campione
+      const elite = r !== 'prati' && rng.chance(0.28);
+      camps.push({ id: camps.length, x, y, region: r, enemies, tier: def.tier, elite });
       k++;
     }
   }
   for (const [boss, l] of Object.entries(LAIRS)) camps.push({ id: camps.length, x: l.x, y: l.y, region: l.region, enemies: [boss], tier: REGIONS[l.region].tier + 1, boss });
 
-  // 12. Forzieri
+  // 12. Forzieri: un numero fisso per regione, perché ciascuno custodisce un'arma
   const chests: { x: number; y: number }[] = [];
-  for (let tries = 0; chests.length < 16 && tries < 3000; tries++) {
-    const x = rng.int(4, OW_W - 5);
-    const y = rng.int(4, OW_H - 5);
-    if (!free(x, y) || REGION_IDS[region[idx(x, y)]] === 'villaggio' || near(x, y, chests, 14) || near(x, y, props, 2)) continue;
-    chests.push({ x, y });
+  const perRegion: Partial<Record<RegionId, number>> = { prati: 3, bosco: 4, palude: 3, cimitero: 3, cenere: 3 };
+  for (const r of REGION_IDS) {
+    for (let k = 0, tries = 0; k < (perRegion[r] ?? 0) && tries < 6000; tries++) {
+      const x = rng.int(4, OW_W - 5);
+      const y = rng.int(4, OW_H - 5);
+      if (REGION_IDS[region[idx(x, y)]] !== r || !free(x, y)) continue;
+      if (near(x, y, chests, tries < 3000 ? 12 : 7) || near(x, y, props, 2) || near(x, y, npcs, 4)) continue;
+      chests.push({ x, y });
+      k++;
+    }
+  }
+
+  // 12b. Altari con le armi leggendarie, vicino a tre luoghi notevoli
+  const altars: WeaponAltar[] = [];
+  const altarAt: [string, string][] = [
+    ['lama-alba', 'torre'],
+    ['bastone-stelle', 'lago-nero'],
+    ['arco-vespro', 'quercia-cava'],
+  ];
+  for (const [arma, lid] of altarAt) {
+    // davanti al luogo, verso sud: la camera guarda da sud e niente lo copre
+    const l = landmarks.find((m) => m.id === lid)!;
+    const cx = l.x;
+    const cy = l.y + 5;
+    let best: { x: number; y: number } | null = null;
+    for (let r = 0; r <= 8 && !best; r++)
+      for (let dy = -r; dy <= r && !best; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const x = cx + dx;
+          const y = cy + dy;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !free(x, y) || ground[idx(x, y)] === G.ACQUA) continue;
+          if (near(x, y, props, 1.5) || near(x, y, chests, 2)) continue;
+          best = { x, y };
+          break;
+        }
+    if (best) {
+      altars.push({ arma, ...best });
+      obj[idx(best.x, best.y)] = O.NULLA;
+      // niente alberi o massi tra l'altare e la camera
+      for (let dy = 1; dy <= 3; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const x = best.x + dx;
+          const y = best.y + dy;
+          const o = obj[idx(x, y)];
+          if (!inside(x, y, 1) || ground[idx(x, y)] === G.ACQUA) continue;
+          if (o === O.QUERCIA || o === O.ABETE || o === O.SECCO || o === O.ROCCIA || o >= O.DECOR) {
+            obj[idx(x, y)] = O.NULLA;
+            tiles[idx(x, y)] = FLOOR;
+          }
+        }
+    }
   }
 
   // 13. Oggetti delle missioni: fiori lunari nella palude, ossa antiche nel cimitero
@@ -497,6 +555,7 @@ export function generateOverworld(): OverworldData {
     houses,
     lamps,
     items,
+    altars,
   };
   return d;
 }

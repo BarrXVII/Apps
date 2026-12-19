@@ -2,6 +2,7 @@
 import type { PackId } from './packs';
 import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 import type { QuestState } from './quests';
+import { ARMA_BY_ID } from './weapons';
 
 export interface OwnedHero {
   level: number;
@@ -13,6 +14,8 @@ export interface OwnedHero {
   skill?: string;
   /** abilità del secondo tasto */
   skill2?: string;
+  /** arma trovata nel mondo che l'eroe impugna */
+  arma?: string;
 }
 
 export interface Profile {
@@ -45,6 +48,10 @@ export interface Profile {
   pos?: { x: number; z: number };
   /** pozioni nella bisaccia */
   potions: number;
+  /** armi trovate nel mondo */
+  armi: string[];
+  /** forzieri del mondo già saccheggiati (indice nella mappa): l'arma si trova una volta sola */
+  chests: number[];
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -71,6 +78,8 @@ export function newProfile(): Profile {
     quests: {},
     bosses: [],
     potions: 3,
+    armi: [],
+    chests: [],
   };
 }
 
@@ -88,10 +97,15 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.grimoire = Array.isArray(p.grimoire) ? p.grimoire.filter((x) => typeof x === 'string') : [];
     p.quests = p.quests && typeof p.quests === 'object' ? p.quests : {};
     p.bosses = Array.isArray(p.bosses) ? p.bosses.filter((x) => typeof x === 'string') : [];
+    p.armi = Array.isArray(p.armi) ? [...new Set(p.armi.filter((x) => typeof x === 'string' && ARMA_BY_ID[x]))] : [];
+    p.chests = Array.isArray(p.chests) ? p.chests.filter((x) => typeof x === 'number' && isFinite(x)) : [];
     if (!p.pos || typeof p.pos.x !== 'number' || typeof p.pos.z !== 'number' || !isFinite(p.pos.x) || !isFinite(p.pos.z)) delete p.pos;
     for (const k of ['fame', 'xp', 'points', 'potions'] as const) if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = base[k];
     p.fame = Math.max(1, Math.floor(p.fame));
-    for (const h of Object.values(p.heroes)) migrateHero(h as OwnedHero & { stars?: number });
+    for (const h of Object.values(p.heroes)) {
+      migrateHero(h as OwnedHero & { stars?: number });
+      if (h.arma !== undefined && !p.armi.includes(h.arma)) delete h.arma;
+    }
     return p;
   } catch {
     return newProfile();

@@ -203,6 +203,7 @@ export interface JournalHooks {
   drawMap(cv: HTMLCanvasElement): void;
   track(id: string): void;
   grimoire(): void;
+  armory(): void;
   onClose(): void;
 }
 
@@ -241,7 +242,12 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
             next ? ` · ${p.xp}/${next} XP` : ' · massima',
             ` · ${done}/${QUESTS.length} missioni`,
           ),
-          h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points} punti)`),
+          h(
+            'div',
+            { class: 'journal-btns' },
+            h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points} punti)`),
+            h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),
+          ),
           list.length
             ? h(
                 'ul',
@@ -272,7 +278,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
               )
             : h('p', { class: 'journal-empty' }, 'Nessuna missione in corso. Cerca gli NPC con il punto esclamativo “!” sopra la testa.'),
         ),
-        h('div', { class: 'journal-right' }, cv, h('p', { class: 'journal-legend' }, h('i', { class: 'lg hero' }), 'tu ', h('i', { class: 'lg goal' }), 'obiettivo ', h('i', { class: 'lg npc' }), 'missione ', h('i', { class: 'lg boss' }), 'boss')),
+        h('div', { class: 'journal-right' }, cv, h('p', { class: 'journal-legend' }, h('i', { class: 'lg hero' }), 'tu ', h('i', { class: 'lg goal' }), 'obiettivo ', h('i', { class: 'lg npc' }), 'missione ', h('i', { class: 'lg boss' }), 'boss ', h('i', { class: 'lg chest' }), 'forziere ', h('i', { class: 'lg altar' }), 'altare')),
       ),
     ),
   );
