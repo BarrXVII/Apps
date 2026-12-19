@@ -1,5 +1,5 @@
 // Schermate fuori dal dungeon: campo base, buste, collezione, scheda eroe e squadra.
-import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedPair, heroById, skillOptions, skinOf, type HeroDef } from '../game/heroes';
+import { HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedPair, skillOptions, skinOf, type HeroDef } from '../game/heroes';
 import { grimoireDialog } from './rpg';
 import { armoryDialog } from './armory';
 import { ARMI } from '../game/weapons';
@@ -63,14 +63,7 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
         { class: 'hub-info' },
         firstTime
           ? h('p', { class: 'hub-hint' }, 'Benvenuto nella Cripta! Apri la tua prima busta per trovare la squadra.')
-          : h(
-              'p',
-              { class: 'hub-team-names' },
-              p.team.map((id) => {
-                const d = heroById(id);
-                return h('span', { style: { color: RARITY_COLOR[d.rarity] } }, d.name);
-              }),
-            ),
+          : null,
         firstTime ? null : h('p', { class: 'hub-record' }, `Fama ${p.fame}`, p.points > 0 ? ` · ${p.points} punti abilità da spendere` : ''),
       ),
       h(

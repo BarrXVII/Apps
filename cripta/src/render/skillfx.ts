@@ -66,8 +66,12 @@ interface Fade {
 }
 
 const col = (c: string) => new THREE.Color(c);
-const add = (color: THREE.ColorRepresentation, opacity = 1) =>
-  new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+const add = (color: THREE.ColorRepresentation, opacity = 1) => {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  // gli effetti a terra non devono tremare con l'aggancio dei vertici anni '90
+  m.userData.steady = true;
+  return m;
+};
 const setOp = (o: THREE.Object3D, op: number) =>
   o.traverse((m) => {
     const mat = (m as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
@@ -464,6 +468,7 @@ export class SkillFx {
   private scorch(x: number, z: number, r: number) {
     const m = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#1c1612', transparent: true, opacity: 0.55, depthWrite: false }));
     m.material.userData.base = 0.55;
+    m.material.userData.steady = true;
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, 0.045, z);
     m.scale.setScalar(r);

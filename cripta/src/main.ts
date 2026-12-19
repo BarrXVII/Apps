@@ -74,9 +74,16 @@ function show(s: 'hub' | 'buste' | 'collezione' | 'squadra') {
   menuRoot.dataset.screen = s;
 }
 
+/** Avvisi impilati uno sotto l'altro, al massimo tre: mai uno sopra l'altro. */
 function toast(text: string) {
+  let box = document.querySelector<HTMLElement>('.toasts');
+  if (!box) {
+    box = h('div', { class: 'toasts' });
+    document.body.append(box);
+  }
+  while (box.children.length >= 3) box.firstElementChild?.remove();
   const t = h('div', { class: 'toast', role: 'status' }, text);
-  ui.append(t);
+  box.append(t);
   setTimeout(() => t.classList.add('out'), 1800);
   setTimeout(() => t.remove(), 2200);
 }
@@ -257,12 +264,23 @@ function leaveWorld() {
   show('hub');
 }
 
+/** Una sola scritta del luogo alla volta: una nuova prende il posto della precedente. */
+let introEl: HTMLElement | null = null;
+let introTimers: number[] = [];
 function regionIntro(title: string, sub: string) {
+  introTimers.forEach((t) => clearTimeout(t));
+  introEl?.remove();
   const el = h('div', { class: 'floor-intro' }, h('b', null, title), h('span', null, sub));
+  introEl = el;
   ui.append(el);
-  setTimeout(() => el.classList.add('out'), 1700);
-  setTimeout(() => el.remove(), 2300);
+  introTimers = [window.setTimeout(() => el.classList.add('out'), 1700), window.setTimeout(() => el.remove(), 2300)];
 }
+/** regione in cui si sta entrando: diventa quella vera solo dopo esserci rimasti un attimo */
+let pendingRegion: RegionId | null = null;
+let pendingT = 0;
+/** quando è stata annunciata l'ultima volta ogni regione (secondi di gioco) */
+const announced = new Map<RegionId, number>();
+let clock = 0;
 
 /** Nuovo livello di fama: statistiche ricalcolate e squadra in forze. */
 function applyFame(levels: number) {
@@ -537,13 +555,22 @@ function worldTick(dt: number) {
   }
   if (tickT < 0.2) return;
   tickT = 0;
+  clock += 0.2;
   const r = regionOf(MAP, h.x, h.z);
+  // sul confine fra due regioni non si annuncia nulla finché non ci si entra davvero
   if (r !== region) {
+    if (r === pendingRegion) pendingT += 0.2;
+    else (pendingRegion = r), (pendingT = 0);
+  } else pendingRegion = null;
+  if (r !== region && (region === null || pendingT >= 0.8)) {
     const first = region === null;
     region = r;
+    pendingRegion = null;
     const def = REGIONS[r];
-    regionIntro(def.name, def.enemies.length ? `Mostri di livello ${def.tier}${def.tier > profile.fame + 2 ? ' · pericoloso!' : ''}` : 'Zona sicura');
-    if (!first) play('arrivo');
+    const recent = clock - (announced.get(r) ?? -99) < 20;
+    announced.set(r, clock);
+    if (!recent) regionIntro(def.name, def.enemies.length ? `Mostri di livello ${def.tier}${def.tier > profile.fame + 2 ? ' · pericoloso!' : ''}` : 'Zona sicura');
+    if (!first && !recent) play('arrivo');
     playMusic(def.tier >= 6 ? 'boss' : def.enemies.length ? 'cripta' : 'menu');
   }
   for (const lm of MAP.landmarks) if (Math.hypot(lm.x + 0.5 - h.x, lm.y + 0.5 - h.z) < 3.5) questNews(onVisit(profile, lm.id));

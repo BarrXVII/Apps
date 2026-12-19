@@ -82,6 +82,8 @@ interface Floater {
 }
 
 const MAX_PARTICLES = 1000;
+/** eroi e abitanti un po' più grandi dei mostri comuni, così si leggono meglio */
+const HERO_SCALE = 1.18;
 const TORCH_LIGHTS = 5;
 
 export class GameView {
@@ -97,6 +99,8 @@ export class GameView {
   private sun = new THREE.DirectionalLight('#ffe7c2', 1.4);
   private heroLight = new THREE.PointLight('#ffb766', 14, 10, 1.3);
   private torchLights: THREE.PointLight[] = [];
+  /** quale torcia illumina ogni luce e quanto è accesa (0..1) */
+  private torchSlots: { tr: { x: number; z: number; flame: THREE.Mesh; phase: number } | null; fade: number }[] = Array.from({ length: TORCH_LIGHTS }, () => ({ tr: null, fade: 0 }));
 
   // dungeon
   private level = new THREE.Group();
@@ -151,6 +155,7 @@ export class GameView {
   // hub
   private hub = new THREE.Group();
   private hubRigs: Rig[] = [];
+  private hubLabels: HTMLElement[] = [];
   mode: 'hub' | 'gioco' = 'hub';
 
   private starGeo = (() => {
@@ -249,6 +254,7 @@ export class GameView {
     this.level.clear();
     this.hub.clear();
     this.hubRigs = [];
+    this.clearHubLabels();
     this.scene.background = new THREE.Color('#0e0c16');
     this.scene.fog = new THREE.Fog('#0e0c16', 10, 26);
     const tex = pixelTextures();
@@ -284,14 +290,14 @@ export class GameView {
       this.hub.add(flame);
       this.torches.push({ x, z: -2.6, flame, phase: Math.random() * 10 });
     }
-    const slots = [-1.6, 0, 1.6];
+    const slots = [-1.85, 0, 1.85];
     team.forEach((m, i) => {
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.3, 10), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.3, 10), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
       ped.position.set(slots[i], 0.15, i === 1 ? 0.3 : 0);
       ped.receiveShadow = ped.castShadow = true;
       this.hub.add(ped);
       const ringColor = RARITY_COLOR[m.def.rarity];
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.035, 4, 24), new THREE.MeshBasicMaterial({ color: ringColor, toneMapped: false }));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.035, 4, 24), new THREE.MeshBasicMaterial({ color: ringColor, toneMapped: false }));
       ring.rotation.x = Math.PI / 2;
       ring.position.set(slots[i], 0.31, ped.position.z);
       this.hub.add(ring);
@@ -299,8 +305,16 @@ export class GameView {
       const rig = buildHero(m.def, skinOf(m.def, m.skin), arma && arma.cls === m.def.attack ? arma : undefined);
       rig.root.position.set(slots[i], 0.3, ped.position.z);
       rig.root.rotation.y = -slots[i] * 0.18;
+      rig.root.scale.setScalar(1.28);
       this.hub.add(rig.root);
       this.hubRigs.push(rig);
+      // nome sopra la statua, centrato sulla sua testa
+      const label = document.createElement('div');
+      label.className = 'hub-label';
+      label.textContent = m.def.name;
+      label.style.color = RARITY_COLOR[m.def.rarity];
+      this.overlay.append(label);
+      this.hubLabels.push(label);
     });
     this.sun.position.set(3, 9, 7);
     this.sun.target.position.set(0, 0, 0);
@@ -346,6 +360,7 @@ export class GameView {
     for (const f of this.floaters) f.el.remove();
     this.floaters = [];
     this.torches = [];
+    for (const tl of this.torchSlots) (tl.tr = null), (tl.fade = 0);
     this.heroRing.visible = this.heroArrow.visible = false;
   }
 
@@ -368,6 +383,7 @@ export class GameView {
     this.clearWorld();
     this.hub.clear();
     this.hubRigs = [];
+    this.clearHubLabels();
     this.level.clear();
     const th = d.theme;
     this.scene.background = new THREE.Color(th.fog);
@@ -527,6 +543,7 @@ export class GameView {
     this.clearWorld();
     this.hub.clear();
     this.hubRigs = [];
+    this.clearHubLabels();
     this.level.clear();
     this.portal = null;
     this.stairs = new THREE.Group();
@@ -557,6 +574,7 @@ export class GameView {
       const z = n.y + 0.5;
       rig.root.position.set(x, 0, z);
       rig.root.rotation.y = n.face;
+      rig.root.scale.setScalar(HERO_SCALE);
       this.scene.add(rig.root);
       const blob = new THREE.Mesh(this.blobGeo, this.blobMat);
       blob.rotation.x = -Math.PI / 2;
@@ -631,7 +649,7 @@ export class GameView {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       n.rig.root.rotation.y += diff * Math.min(1, dt * 5);
       animateRig(n.rig, this.time + n.x, false, 9, 9);
-      this.tmp.set(n.x, 2.25, n.z).project(this.camera);
+      this.tmp.set(n.x, 2.5, n.z).project(this.camera);
       const off = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
       n.label.hidden = off || (dd > 9 && !n.mark);
       if (!n.label.hidden) {
@@ -968,6 +986,11 @@ export class GameView {
     this.updateFloaters(dt);
   }
 
+  private clearHubLabels() {
+    for (const l of this.hubLabels) l.remove();
+    this.hubLabels = [];
+  }
+
   private frameHub(dt: number) {
     const t = this.time;
     this.hubRigs.forEach((r, i) => {
@@ -982,9 +1005,19 @@ export class GameView {
     // Le tre statue devono stare tutte nell'inquadratura, anche in verticale.
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * aspect);
-    const dist = Math.max(6.2, 2.6 / Math.tan(hHalf));
+    const dist = Math.max(6.4, 3 / Math.tan(hHalf));
     this.camera.position.set(Math.sin(t * 0.1) * 0.4, 1.6 + dist * 0.12, dist);
     this.camera.lookAt(0, aspect < 0.8 ? 0.2 - dist * 0.03 : 0.75, 0);
+    this.camera.updateMatrixWorld();
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    this.hubRigs.forEach((r, i) => {
+      const l = this.hubLabels[i];
+      if (!l) return;
+      const p = r.root.position;
+      this.tmp.set(p.x, p.y + (r.height + 0.35) * r.root.scale.y, p.z).project(this.camera);
+      l.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
+    });
     void dt;
   }
 
@@ -1019,19 +1052,36 @@ export class GameView {
     this.sun.position.set(h.x - 5, 12, h.z + 6);
     this.sun.target.position.set(h.x, 0, h.z);
     this.heroLight.position.set(h.x, 2.4, h.z + 0.4);
-    const sorted = this.torches
+    // Le luci delle torce restano attaccate alla loro torcia e si accendono e spengono
+    // piano: prima saltavano da una torcia all'altra e il terreno lampeggiava.
+    const want = this.torches
       .map((tr) => ({ tr, d: (tr.x - h.x) ** 2 + (tr.z - h.z) ** 2 }))
+      .filter((a) => a.d < 300)
       .sort((a, b) => a.d - b.d)
-      .slice(0, TORCH_LIGHTS);
+      .slice(0, TORCH_LIGHTS)
+      .map((a) => a.tr);
+    for (const tl of this.torchSlots) {
+      const keep = tl.tr && want.includes(tl.tr);
+      tl.fade = Math.max(0, Math.min(1, tl.fade + (keep ? dt : -dt) * 2.5));
+      if (!keep && tl.fade <= 0) tl.tr = null;
+    }
+    for (const tr of want) {
+      if (this.torchSlots.some((tl) => tl.tr === tr)) continue;
+      const free = this.torchSlots.find((tl) => !tl.tr);
+      if (free) free.tr = tr;
+    }
     this.torchLights.forEach((l, i) => {
-      const s = sorted[i];
-      if (!s || s.d > 260) {
+      const tl = this.torchSlots[i];
+      if (!tl.tr) {
         l.intensity = 0;
         return;
       }
-      l.position.set(s.tr.x, 1.4, s.tr.z);
-      l.color.copy((s.tr.flame.material as THREE.MeshBasicMaterial).color);
-      l.intensity = 7 * (1 + Math.sin(t * 13 + s.tr.phase) * 0.08 + Math.sin(t * 7.7 + s.tr.phase) * 0.06);
+      const d = Math.sqrt((tl.tr.x - h.x) ** 2 + (tl.tr.z - h.z) ** 2);
+      // sfuma anche con la distanza, così nessuna luce si accende di colpo
+      const far = 1 - Math.min(1, Math.max(0, (d - 11) / 6));
+      l.position.set(tl.tr.x, 1.4, tl.tr.z);
+      l.color.copy((tl.tr.flame.material as THREE.MeshBasicMaterial).color);
+      l.intensity = 7 * tl.fade * far * (1 + Math.sin(t * 13 + tl.tr.phase) * 0.08 + Math.sin(t * 7.7 + tl.tr.phase) * 0.06);
     });
     for (const tr of this.torches) {
       const f = 1 + Math.sin(t * 13 + tr.phase) * 0.14 + Math.sin(t * 7.3 + tr.phase) * 0.1;
@@ -1258,12 +1308,18 @@ export class GameView {
         v = buildProp(p);
         v.used = p.used && p.kind !== 'vaso';
         if (p.kind === 'vaso' && p.used) v.root.visible = false;
+        // fermi come il resto del mondo: niente vertici che tremano mentre la camera scorre
+        v.root.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+          if (m) for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
+        });
         this.props.set(p.id, v);
         this.scene.add(v.root);
       }
-      // solo gli oggetti vicini si animano e fanno particelle
+      // solo gli oggetti vicini si animano e fanno particelle; si vedono sempre
+      // (spegnerli a distanza li faceva apparire e sparire ai bordi dello schermo)
       const near = Math.abs(p.x - w.hero.x) < 14 && Math.abs(p.z - w.hero.z) < 12;
-      v.root.visible = near && !(v.broken !== undefined && v.broken > 1.2);
+      v.root.visible = !(v.broken !== undefined && v.broken > 1.2);
       if (!near) continue;
       animateProp(v, this.time, dt);
       if (v.mist && !v.used && Math.random() < 0.35) {
@@ -1351,7 +1407,7 @@ export class GameView {
         for (let i = 0; i < 2; i++) this.particles.push({ x: u.x - Math.sin(u.face) * 0.2 + (Math.random() - 0.5) * 0.2, y: 0.06, z: u.z - Math.cos(u.face) * 0.2 + (Math.random() - 0.5) * 0.2, vx: (Math.random() - 0.5) * 0.6, vy: 0.3 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.6, life: 0, max: 0.35, size: 0.06 + Math.random() * 0.03, color: new THREE.Color('#b0a088'), g: 0.6 });
       }
     }
-    const sc = u.scale;
+    const sc = u.scale * (u.kind === 'eroe' ? HERO_SCALE : 1);
     const cur = rig.root.scale.x;
     rig.root.scale.setScalar(cur + (sc - cur) * Math.min(1, dt * 6));
     const frozen = u.freeze > 0;

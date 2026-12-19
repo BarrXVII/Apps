@@ -503,6 +503,9 @@ export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
       at(k.box(0.165, legH * 0.42, 0.185, boot), 0, -legH * 0.79, 0.005),
       at(k.box(0.185, 0.05, 0.2, shade(boot, 1.5)), 0, -legH * 0.58, 0.005),
       at(k.box(0.15, 0.07, 0.09, boot), 0, -legH + 0.035, 0.12),
+      // toppa sul ginocchio e laccio dello stivale
+      at(k.box(0.1, 0.07, 0.02, shade(s.second, 0.75)), 0, -legH * 0.45, 0.085),
+      at(k.box(0.17, 0.02, 0.19, shade(boot, 0.6)), 0, -legH * 0.8, 0.005),
     );
     if (armored) g.add(at(k.box(0.11, 0.09, 0.04, s.trim, METAL), 0, -legH * 0.55, 0.095));
     return g;
@@ -697,7 +700,15 @@ export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
       at(k.box(0.125, 0.15, 0.13, shade(s.second, 0.9)), 0, -0.29, 0),
       at(k.box(0.13, 0.035, 0.135, s.trim, armored ? METAL : {}), 0, -0.22, 0),
       at(k.box(0.1, 0.08, 0.1, armored ? IRON : s.skin, armored ? METAL : {}), 0, -0.39, 0),
+      // pollice e cucitura della spalla
+      at(k.box(0.035, 0.05, 0.04, armored ? IRON : shade(s.skin, 0.92), armored ? METAL : {}), -side * 0.055, -0.37, 0.04),
+      at(k.box(0.135, 0.02, 0.145, shade(s.main, 0.7)), 0, -0.09, 0),
     );
+    if (!armored) {
+      // bracciale di cuoio con la borchia
+      g.add(at(k.box(0.118, 0.06, 0.128, LEATHER), 0, -0.32, 0));
+      g.add(at(k.box(0.03, 0.03, 0.02, s.trim, METAL), 0, -0.32, 0.068));
+    }
     if (ex.has('spallacci')) {
       g.add(at(k.box(0.21, 0.07, 0.21, s.trim, METAL), side * 0.02, 0.04, 0, 0, 0, -side * 0.35));
       g.add(at(k.box(0.18, 0.06, 0.18, shade(s.trim, 0.7), METAL), side * 0.04, -0.01, 0, 0, 0, -side * 0.45));
@@ -745,6 +756,12 @@ export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
     head.add(at(k.box(0.075, 0.02, 0.03, shade(hairColor(s), 0.8)), x * headR * 0.38, headR * 0.3, headR * 0.88, 0, 0, x * -0.3));
   }
   head.add(at(k.box(0.035, 0.05, 0.05, shade(s.skin, 0.85)), 0, -headR * 0.1, headR * 0.98));
+  // luce negli occhi, guance e orecchie: il viso sembra vivo anche da lontano
+  for (const x of [-1, 1]) {
+    if (!s.eyes) head.add(at(k.box(0.018, 0.018, 0.02, '#ffffff', { emissive: '#ffffff', ei: 0.6 }), x * headR * 0.36 + 0.012, headR * 0.1, headR * 0.93));
+    head.add(at(k.box(0.05, 0.025, 0.02, '#' + new THREE.Color(s.skin).lerp(new THREE.Color('#d05a5a'), 0.35).getHexString()), x * headR * 0.55, -headR * 0.22, headR * 0.82));
+    head.add(at(k.box(0.04, 0.08, 0.06, shade(s.skin, 0.95)), x * headR * 0.98, -headR * 0.02, 0));
+  }
   head.add(at(k.box(0.07, 0.014, 0.02, '#3a1e1e'), 0, -headR * 0.42, headR * 0.88));
   const face = new Set(def.face ?? []);
   const fz = headR * 0.93;
@@ -784,6 +801,8 @@ export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
     head.add(at(k.box(headR * 1.6, headR * 0.3, headR * 0.5, hair), 0, headR * 0.65, headR * 0.5, -0.2, 0, 0));
     head.add(at(k.box(headR * 0.35, headR * 0.9, headR * 0.4, hair), -headR * 0.9, 0, -headR * 0.05));
     head.add(at(k.box(headR * 0.35, headR * 0.9, headR * 0.4, hair), headR * 0.9, 0, -headR * 0.05));
+    // riflesso di luce sulla frangia
+    head.add(at(k.box(headR * 0.9, headR * 0.08, headR * 0.3, shade(hair, 1.6)), -headR * 0.1, headR * 0.82, headR * 0.45, -0.2, 0, 0.1));
   }
   const ht = hat(k, hatKind, s, headR);
   if (ht) head.add(ht);
