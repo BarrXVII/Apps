@@ -3,7 +3,7 @@
  * quanto dura la carica e il colore della luce che raccoglie.
  * L'effetto vero parte solo alla fine della carica (vedi World.releaseCast).
  */
-import { UNIQUE_BY_ID } from './uniques';
+import { TECH_DEF_BY_ID } from './uniques';
 
 export type CastPose =
   /** solleva qualcosa sopra la testa, salta e lo sbatte a terra */
@@ -93,7 +93,7 @@ export const CAST: Record<string, CastDef> = {
 };
 
 export function castOf(id: string, ult = false): CastDef {
-  const u = UNIQUE_BY_ID[id];
+  const u = TECH_DEF_BY_ID[id];
   if (u) return { pose: u.pose, t: u.charge, color: u.color };
   return CAST[id] ?? { pose: 'invoca', t: ult ? U : 0.5, color: '#ffffff' };
 }

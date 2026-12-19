@@ -99,8 +99,8 @@ export const UNIQUES: UniqueDef[] = [
   // Vex, il ladro di tombe
   U({ id: 'ventaglio-pugnali', hero: 'grigio', name: 'Ventaglio di pugnali', desc: 'Sette pugnali avvelenati a ventaglio: trapassano e avvelenano per 4 s.', cost: 6, price: 650, fame: 0, shape: 'raffica', style: 'veleno', color: '#9be15d', pose: 'lancio', charge: 0.55, mul: 1.0, r: 7, n: 7, proj: 'stella', pierce: true, burn: 4 }),
   U({ id: 'bomba-fumo', hero: 'grigio', name: 'Bomba fumogena', desc: 'Sparisce in una nube nera: i nemici vicini restano storditi 1 s e lui ottiene +60% di attacco per 4 s.', cost: 9, price: 1400, fame: 6, shape: 'aura', style: 'ombra', color: '#6c63ff', pose: 'lancio', charge: 0.6, mul: 0.7, r: 3, stun: 1, buff: { atk: 0.6 }, t: 4 }),
-  // Isolde, la strega dei venti neri
-  U({ id: 'occhio-ciclone', hero: 'selene', name: 'Occhio del ciclone', desc: 'Un vortice nero sul bersaglio: risucchia e ferisce i nemici per 3 s.', cost: 9, price: 650, fame: 0, shape: 'pioggia', style: 'vento', color: '#bde0fe', pose: 'invoca', charge: 0.75, mul: 0.55, r: 3, t: 3, pull: 3 }),
+  // Selene, la strega dei venti neri
+  U({ id: 'occhio-ciclone', hero: 'selene', name: 'Cuore del ciclone', desc: 'Un vortice nero sul bersaglio: risucchia e ferisce i nemici per 3 s.', cost: 9, price: 650, fame: 0, shape: 'pioggia', style: 'vento', color: '#bde0fe', pose: 'invoca', charge: 0.75, mul: 0.55, r: 3, t: 3, pull: 3 }),
   U({ id: 'lame-vento', hero: 'selene', name: 'Lame di vento', desc: 'Cinque falci di vento che trapassano tutto e spingono via.', cost: 7, price: 1400, fame: 6, shape: 'raffica', style: 'vento', color: '#e8f4ff', pose: 'lancio', charge: 0.6, mul: 1.3, r: 8, n: 5, proj: 'tornado', pierce: true, push: 1.5 }),
   // Lapide, il golem
   U({ id: 'pugno-tomba', hero: 'ferro', name: 'Pugno della tomba', desc: 'Un pugno di pietra gigante esce dal terreno sotto il bersaglio: danni enormi e stordimento 1,2 s.', cost: 9, price: 650, fame: 0, shape: 'meteora', style: 'roccia', color: '#c2a878', pose: 'schianto', charge: 0.85, mul: 2.8, r: 2.2, stun: 1.2 }),
@@ -138,6 +138,49 @@ export const UNIQUES: UniqueDef[] = [
 ];
 
 export const UNIQUE_BY_ID: Record<string, UniqueDef> = Object.fromEntries(UNIQUES.map((u) => [u.id, u]));
+
+type Cat = 'assalto' | 'tank' | 'supporto' | 'tiratore' | 'mago';
+const C = (cat: Cat, d: Omit<UniqueDef, 'hero' | 'price' | 'fame'>): UniqueDef & { cat: Cat } => ({ ...d, hero: '', price: 0, fame: 0, cat });
+
+/**
+ * Tecniche di categoria, nel Grimorio: le può imparare qualsiasi eroe di quella categoria.
+ * Usano lo stesso motore delle uniche (forma + elemento), quindi carica, posa ed effetti epici.
+ */
+export const CAT_TECHS: (UniqueDef & { cat: Cat })[] = [
+  // ⚔ Assalto
+  C('assalto', { id: 'tempesta-lame', name: 'Tempesta di lame', desc: 'Si avvita su sé stesso e scaglia un uragano d’acciaio attorno: ferisce e fa sanguinare.', cost: 8, shape: 'anello', style: 'acciaio', color: '#e8f1ff', pose: 'turbine', charge: 0.6, mul: 1.7, r: 3.4, bleed: 3, push: 0.8 }),
+  C('assalto', { id: 'carica-toro', name: 'Carica del toro', desc: 'Abbassa la testa e travolge tutto in linea: stordisce 1 s e scaraventa via.', cost: 7, shape: 'scatto', style: 'roccia', color: '#e0a868', pose: 'scatto', charge: 0.55, mul: 1.8, r: 5.5, stun: 1, push: 2 }),
+  C('assalto', { id: 'fendente-luna', name: 'Fendente lunare', desc: 'Un fendente enorme a mezzaluna d’argento davanti a sé: danni altissimi.', cost: 7, shape: 'cono', style: 'luna', color: '#dfe7ff', pose: 'turbine', charge: 0.65, mul: 2.3, r: 4.2 }),
+  C('assalto', { id: 'salto-predatore', name: 'Salto del predatore', desc: 'Balza sulla preda come una belva: sanguinamento e il 30% dei danni torna in vita.', cost: 7, shape: 'balzo', style: 'sangue', color: '#ff3355', pose: 'scatto', charge: 0.5, mul: 2.0, r: 2.6, bleed: 4, drain: 0.3 }),
+  C('assalto', { id: 'furia-berserker', name: 'Furia berserker', desc: 'Un ruggito rosso sangue: attacco +45% e velocità +30% per 6 s, e ferisce chi è vicino.', cost: 12, shape: 'aura', style: 'sangue', color: '#ff2a3a', pose: 'ruggito', charge: 0.7, mul: 0.8, r: 2.6, t: 6, buff: { atk: 0.45, spd: 0.3 } }),
+  // ⛨ Tank
+  C('tank', { id: 'muro-pietra', name: 'Muro di pietra', desc: 'Pesta il suolo: un cerchio di pietre esce dalla terra, stordisce 1,2 s e lo copre con uno scudo del 30%.', cost: 10, shape: 'anello', style: 'roccia', color: '#c9a26b', pose: 'schianto', charge: 0.8, mul: 1.2, r: 3.4, stun: 1.2, shield: 0.3 }),
+  C('tank', { id: 'catene-sacre', name: 'Catene sacre', desc: 'Catene di luce cadono sul bersaglio: trascinano i nemici al centro e li tengono lì per 3 s.', cost: 9, shape: 'pioggia', style: 'sacro', color: '#ffe28a', pose: 'lancio', charge: 0.7, mul: 0.45, r: 3, t: 3, pull: 3.5, slow: 1 }),
+  C('tank', { id: 'scossa-terra', name: 'Scossa tellurica', desc: 'Pianta l’arma nel terreno: una frattura corre in avanti e stordisce 1 s chi incontra.', cost: 8, shape: 'linea', style: 'roccia', color: '#d9a066', pose: 'schianto', charge: 0.75, mul: 1.6, r: 7, stun: 1 }),
+  C('tank', { id: 'sfida', name: 'Sfida del campione', desc: 'Batte sull’armatura e sfida tutti: attira i nemici vicini, difesa +40% e scudo del 35% per 6 s.', cost: 11, shape: 'aura', style: 'acciaio', color: '#9fc7ff', pose: 'guardia', charge: 0.7, mul: 0.5, r: 4.5, t: 6, pull: 3, shield: 0.35, buff: { def: 0.4 } }),
+  C('tank', { id: 'martello-giudizio', name: 'Martello del giudizio', desc: 'Un martello di luce cade dal cielo sul bersaglio: danni forti e stordimento di 1,5 s.', cost: 10, shape: 'meteora', style: 'sacro', color: '#fff1a8', pose: 'invoca', charge: 0.85, mul: 2.0, r: 2.6, stun: 1.5 }),
+  // ✚ Supporto
+  C('supporto', { id: 'sorgente', name: 'Sorgente di luna', desc: 'Una fonte di luce d’argento sgorga ai suoi piedi: cura la squadra del 25% e scudo del 15%.', cost: 12, shape: 'aura', style: 'luna', color: '#cfe0ff', pose: 'invoca', charge: 0.8, mul: 0, r: 3, heal: 0.25, shield: 0.15 }),
+  C('supporto', { id: 'nebbia-veleno', name: 'Nebbia tossica', desc: 'Una nube verde sul bersaglio per 4 s: avvelena, brucia e rallenta tutti dentro.', cost: 9, shape: 'pioggia', style: 'veleno', color: '#8be04e', pose: 'lancio', charge: 0.6, mul: 0.4, r: 3, t: 4, burn: 2, slow: 1.5 }),
+  C('supporto', { id: 'luce-rimbalzante', name: 'Luce rimbalzante', desc: 'Un raggio di luce salta fra 6 nemici: ogni colpo cura chi lo lancia.', cost: 7, shape: 'catena', style: 'sacro', color: '#fff1a8', pose: 'lancio', charge: 0.55, mul: 1.1, r: 6, n: 6, drain: 0.5 }),
+  C('supporto', { id: 'benedizione-alata', name: 'Benedizione alata', desc: 'Ali di luce si aprono sulla squadra: cura del 15%, attacco +25% e difesa +20% per 8 s.', cost: 13, shape: 'aura', style: 'sacro', color: '#ffe9a8', pose: 'invoca', charge: 0.85, mul: 0, r: 3, t: 8, heal: 0.15, buff: { atk: 0.25, def: 0.2 } }),
+  C('supporto', { id: 'gelo-protettivo', name: 'Gelo protettivo', desc: 'Un anello di cristalli di ghiaccio: congela 1,2 s i nemici vicini e copre con uno scudo del 20%.', cost: 10, shape: 'anello', style: 'gelo', color: '#bde0fe', pose: 'guardia', charge: 0.7, mul: 0.9, r: 3.4, freeze: 1.2, shield: 0.2 }),
+  // ➶ Tiratore
+  C('tiratore', { id: 'pioggia-dardi', name: 'Pioggia di dardi', desc: 'Scocca verso il cielo: sei salve di frecce piovono attorno al bersaglio.', cost: 8, shape: 'grappolo', style: 'acciaio', color: '#e8e2d0', pose: 'tiro', charge: 0.75, mul: 1.1, r: 3, n: 6 }),
+  C('tiratore', { id: 'colpo-perforante', name: 'Colpo perforante', desc: 'Tende l’arco al massimo: un colpo di vento lungo 12 caselle che trapassa tutto.', cost: 7, shape: 'linea', style: 'vento', color: '#c8f7ff', pose: 'tiro', charge: 0.9, mul: 2.6, r: 12, push: 1 }),
+  C('tiratore', { id: 'ventaglio-fuoco', name: 'Ventaglio di fuoco', desc: 'Sette frecce infuocate a ventaglio: trapassano i nemici e li incendiano.', cost: 7, shape: 'raffica', style: 'fuoco', color: '#ff8a1f', pose: 'tiro', charge: 0.6, mul: 1.0, r: 8, n: 7, proj: 'fuoco', pierce: true, burn: 3 }),
+  C('tiratore', { id: 'trappola-ghiaccio', name: 'Trappola di ghiaccio', desc: 'Un dardo di ghiaccio esplode sul bersaglio: congela 2 s chi è vicino.', cost: 9, shape: 'meteora', style: 'gelo', color: '#9fd8ff', pose: 'tiro', charge: 0.7, mul: 1.6, r: 2.4, freeze: 2 }),
+  C('tiratore', { id: 'freccia-tuono', name: 'Freccia del tuono', desc: 'Una freccia carica di fulmini che salta fra 5 nemici e li stordisce 0,5 s.', cost: 7, shape: 'catena', style: 'fulmine', color: '#ffe066', pose: 'tiro', charge: 0.65, mul: 1.3, r: 7, n: 5, stun: 0.5 }),
+  // ✦ Mago
+  C('mago', { id: 'pioggia-meteore', name: 'Pioggia di meteore', desc: 'Il cielo si apre: cinque meteore cadono attorno al bersaglio e incendiano tutto.', cost: 11, shape: 'grappolo', style: 'fuoco', color: '#ff6b1a', pose: 'invoca', charge: 0.9, mul: 1.4, r: 3.2, n: 5, burn: 3 }),
+  C('mago', { id: 'tempesta-fulmini', name: 'Tempesta di fulmini', desc: 'Una nube nera sul bersaglio scarica fulmini per 4 s: danni continui e stordimenti.', cost: 10, shape: 'pioggia', style: 'fulmine', color: '#ffe066', pose: 'invoca', charge: 0.8, mul: 0.55, r: 3, t: 4, stun: 0.3 }),
+  C('mago', { id: 'raggio-vuoto', name: 'Raggio del vuoto', desc: 'Un raggio viola lungo 10 caselle che disintegra tutto in linea.', cost: 8, shape: 'linea', style: 'vuoto', color: '#b06cff', pose: 'lancio', charge: 0.8, mul: 2.5, r: 10 }),
+  C('mago', { id: 'soffio-artico', name: 'Soffio artico', desc: 'Una bufera di ghiaccio davanti a sé: congela 1,5 s tutti i nemici nel cono.', cost: 8, shape: 'cono', style: 'gelo', color: '#cfeaff', pose: 'soffio', charge: 0.7, mul: 1.5, r: 5, freeze: 1.5 }),
+  C('mago', { id: 'legione-spettri', name: 'Legione di spettri', desc: 'Un cerchio di rune evoca quattro scheletri che combattono per te.', cost: 14, shape: 'evoca', style: 'spettro', color: '#b9c6ff', pose: 'invoca', charge: 0.9, mul: 0, r: 2, n: 4, summon: 'scheletro' }),
+];
+
+/** Tutte le tecniche col motore delle uniche: quelle degli eroi e quelle di categoria. */
+export const TECH_DEF_BY_ID: Record<string, UniqueDef> = { ...UNIQUE_BY_ID, ...Object.fromEntries(CAT_TECHS.map((u) => [u.id, u])) };
 
 export function uniquesOf(heroId: string) {
   return UNIQUES.filter((u) => u.hero === heroId);

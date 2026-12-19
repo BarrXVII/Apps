@@ -1,5 +1,5 @@
 // Il motore del combattimento in tempo reale. Stato puro: nessuna grafica, si può testare senza browser.
-import { UNIQUE_BY_ID, type UniqueDef, type UniqueHit, type UniqueShape, type UniqueStyle } from './uniques';
+import { TECH_DEF_BY_ID, type UniqueDef, type UniqueHit, type UniqueShape, type UniqueStyle } from './uniques';
 import { castOf, type CastPose } from './castfx';
 import { Rng } from './rng';
 import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } from './dungeon';
@@ -1262,7 +1262,7 @@ export class World {
   private useTechnique(id: string, h: Unit, aim: { x: number; z: number; target: Unit | null }, atk: number): boolean {
     const tx = aim.target ? aim.target.x : h.x + aim.x * 4;
     const tz = aim.target ? aim.target.z : h.z + aim.z * 4;
-    const uq = UNIQUE_BY_ID[id];
+    const uq = TECH_DEF_BY_ID[id];
     if (uq) return this.useUnique(uq, h, aim, atk, tx, tz);
     switch (id) {
       case 'vortice':

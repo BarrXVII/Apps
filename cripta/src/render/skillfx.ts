@@ -1041,6 +1041,9 @@ export class SkillFx {
       }
       case 'anello': {
         if (e.id === 'rintocco') this.bell(x, z, r, color);
+        // muro di pietra: una corona di menhir esce dal terreno tutta attorno
+        if (e.id === 'muro-pietra') this.spikes(x, z, r * 0.95, 14, '#9a8a72', '#3a2a1a', 0.32, 2.1);
+        if (e.id === 'tempesta-lame') for (let k = 0; k < 3; k++) this.later(k * 0.12, () => this.crescent(x, z, Math.cos(k * 2.1), Math.sin(k * 2.1), r * 0.9, color, true));
         this.styleBurst(style, color, x, z, 1.6, true, fx, fz);
         this.shockWall(x, z, r, style === 'fulmine' ? '#fff6c0' : '#bfae92', 0.5);
         this.groundRing(x, z, r * 1.1, color, 0.55);
@@ -1056,6 +1059,10 @@ export class SkillFx {
         break;
       }
       case 'cono': {
+        if (e.id === 'fendente-luna') {
+          this.crescent(x, z, fx, fz, r, color, false);
+          this.later(0.08, () => this.crescent(x, z, fx, fz, r * 0.8, '#ffffff', false));
+        }
         this.fan(x, z, fx, fz, r, color);
         this.cone(x + fx * 0.5, 0.7, z + fz * 0.5, fx, fz, c, 60, r * 2);
         if (style === 'fuoco') for (let k = 0; k < 3; k++) this.later(k * 0.06, () => this.fire(x + fx * 0.6, z + fz * 0.6, fx, fz, 40));
@@ -1079,6 +1086,8 @@ export class SkillFx {
         this.cone(x, 1, z, fx, fz, c, 18, 5);
         if (e.id === 'pugno-tomba') this.later(0.5, () => this.stoneFist(e.tx, e.tz, r));
         if (e.id === 'prigione-ghiaccio') this.later(0.5, () => this.iceBlock(e.tx, e.tz, r));
+        if (e.id === 'martello-giudizio') this.judgmentHammer(e.tx, e.tz, r, color);
+        if (e.id === 'trappola-ghiaccio') this.later(0.5, () => this.iceSpikes(e.tx, e.tz, r, 14));
         break;
       case 'pioggia':
         this.vortex(e.tx, e.tz, r, e.t || 3, color, style);
@@ -1540,6 +1549,80 @@ export class SkillFx {
     this.later(2.1, () => {
       this.shards(x, 1, z, 0, 1, '#bde0fe', 18);
       this.snow(x, z, r, 30);
+    });
+  }
+
+  /**
+   * mezzaluna di luce che spazza davanti all'eroe (o gli gira attorno): parte stretta, si apre
+   * con un'accelerazione e lascia una scia, poi si dissolve — anticipazione, colpo, coda.
+   */
+  private crescent(x: number, z: number, fx: number, fz: number, r: number, color: string, spin: boolean) {
+    const g = new THREE.Group();
+    const blade = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40, 1, -1.2, 2.4), add(color, 0.95));
+    const core = new THREE.Mesh(new THREE.RingGeometry(0.9, 0.97, 40, 1, -1.1, 2.2), add('#ffffff', 1));
+    const trail = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 40, 1, -1.3, 2.6), add(color, 0.35));
+    g.add(trail, blade, core);
+    g.rotation.set(-Math.PI / 2, 0, Math.atan2(fz, fx));
+    g.position.set(x, 0.8, z);
+    this.host.scene.add(g);
+    const base = g.rotation.z;
+    this.fades.push({ obj: g, t: 0, max: 0.55, fn: (o, k) => {
+      const e = easeOutCubic(Math.min(1, k * 2.4));
+      o.scale.setScalar(Math.max(0.01, r * (0.35 + 0.65 * e)));
+      o.rotation.z = base + (spin ? k * Math.PI * 3 : (e - 0.5) * 1.1);
+      o.position.y = 0.8 + Math.sin(k * Math.PI) * 0.2;
+      setOp(o, k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5);
+    } });
+    for (let i = 0; i < 16; i++) {
+      const a = Math.atan2(fz, fx) + (Math.random() - 0.5) * 2.2;
+      const d = r * (0.6 + Math.random() * 0.4);
+      this.host.emit({ x: x + Math.cos(a) * d, y: 0.8, z: z + Math.sin(a) * d, vx: Math.cos(a) * 2.5, vy: 0.8 + Math.random(), vz: Math.sin(a) * 2.5, life: 0, max: 0.4 + Math.random() * 0.3, size: 0.07 + Math.random() * 0.05, color: col(i % 3 ? color : '#ffffff'), g: -1 });
+    }
+  }
+
+  /**
+   * martello del giudizio: un martello d'oro enorme compare in cielo sopra il bersaglio, si alza
+   * un attimo (anticipazione), poi cade in picchiata e schianta il suolo quando arriva il danno.
+   */
+  private judgmentHammer(x: number, z: number, r: number, color: string) {
+    const gold = new THREE.MeshStandardMaterial({ color: '#ffe9a0', emissive: color, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.3, flatShading: true });
+    gold.userData.steady = true;
+    const g = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, r * 0.5, r * 0.5), gold);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, r * 1.4, 6), gold);
+    handle.position.y = r * 0.7 + r * 0.25;
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(r * 0.6, 12, 8), add('#fff6c0', 0.35));
+    g.add(head, handle, glow);
+    g.position.set(x, 7, z);
+    this.host.scene.add(g);
+    this.host.column(x, z, color);
+    const T = 0.5;
+    this.fades.push({ obj: g, t: 0, max: T + 0.5, fn: (o, k) => {
+      const t = k * (T + 0.5);
+      if (t < 0.18) {
+        // si solleva e si carica all'indietro
+        const a = t / 0.18;
+        o.position.y = 7 + easeOutCubic(a) * 1.2;
+        o.rotation.z = -0.9 * easeOutCubic(a);
+      } else if (t < T) {
+        // picchiata: accelera fino a terra ruotando in avanti
+        const a = (t - 0.18) / (T - 0.18);
+        o.position.y = Math.max(r * 0.25, 8.2 - a * a * 8.2);
+        o.rotation.z = -0.9 + a * a * 0.9;
+      } else {
+        o.position.y = r * 0.25;
+        o.rotation.z = 0;
+        o.scale.set(1.1, 0.88, 1.1);
+        setOp(o, 1 - (t - T) / 0.5);
+      }
+      glow.scale.setScalar(1 + Math.sin(t * 30) * 0.08);
+    } });
+    this.later(T - 0.04, () => {
+      this.rays(x, z, col('#fff1a8'), 12, r * 1.4);
+      this.cracks(x, z, r * 1.3, color);
+      this.shockWall(x, z, r * 1.4, '#fff6c0', 0.5);
+      this.dust(x, z, 0, 0, 26, 3.5);
+      this.host.shake(0.7, 0.12);
     });
   }
 

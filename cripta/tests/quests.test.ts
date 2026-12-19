@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { QUESTS, QUEST_BY_ID, NPCS, ITEM_NAMES, GRIMOIRE_COST, accept, talk, turnIn, onKill, onCollect, onVisit, onTalk, offers, grantXp, xpToNext, enemyXp, learn, npcMark, FAME_CAP, type QuestProfile } from '../src/game/quests';
 import { ENEMY_BY_ID } from '../src/game/enemies';
 import { overworld, LAIRS, REGIONS, VILLAGE } from '../src/game/overworld';
-import { TECHNIQUES, heroById, equippedPair, effectiveStats } from '../src/game/heroes';
+import { TECHNIQUES, TECH_CAT, heroById, equippedPair, effectiveStats } from '../src/game/heroes';
 import { World, makeSlot } from '../src/game/combat';
 
 const fresh = (): QuestProfile => ({ xp: 0, fame: 1, points: 0, coins: 0, grimoire: [], quests: {}, freePacks: [] });
@@ -109,10 +109,14 @@ describe('progressione', () => {
     if (process.env.SIM) console.log(rows.join('\n'), `\nmissioni ${total} XP + campi ${kills} XP → fama ${p.fame}, ${p.points} punti`);
     expect(p.fame).toBeGreaterThanOrEqual(10);
     expect(p.fame).toBeLessThan(FAME_CAP);
-    // abbastanza punti (livelli + missioni) per buona parte del Grimorio
+    // abbastanza punti (livelli + missioni) per buona parte del Grimorio di una categoria
+    // (la squadra ne usa due o tre: comprarle tutte non deve essere possibile in un giro solo)
     const allPoints = p.points + QUESTS.reduce((s, q) => s + q.reward.points, 0);
-    const grimoire = Object.values(GRIMOIRE_COST).reduce((a, b) => a + b, 0);
-    expect(allPoints).toBeGreaterThan(grimoire * 0.6);
+    const perCat: Record<string, number> = {};
+    for (const [id, c] of Object.entries(GRIMOIRE_COST)) perCat[TECH_CAT[id]] = (perCat[TECH_CAT[id]] ?? 0) + c;
+    const biggest = Math.max(...Object.values(perCat));
+    expect(allPoints).toBeGreaterThan(biggest * 1.2);
+    expect(allPoints).toBeLessThan(Object.values(GRIMOIRE_COST).reduce((a, b) => a + b, 0));
   });
 
   it('i mostri valgono di più nelle regioni difficili', () => {

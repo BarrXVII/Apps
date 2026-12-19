@@ -859,6 +859,12 @@ export class GameView {
     this.ow = null;
     this.owData = null;
     this.house = buildHouseView(d, (c) => this.flame(c));
+    // l'interno è fermo come il mondo fuori: niente vertici agganciati né texture affini,
+    // che facevano "scivolare" il pavimento a ogni passo
+    this.house.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (m) for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
+    });
     this.level.add(this.house.group);
     for (const f of this.house.flames) this.torches.push({ x: f.x, z: f.z, flame: f.flame, phase: Math.random() * 10, s: f.s });
     // luce calda e bassa: il fuoco, le lanterne e la luce delle finestre fanno il resto

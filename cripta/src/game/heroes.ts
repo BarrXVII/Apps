@@ -1,5 +1,5 @@
 // Gli eroi: statistiche, abilità, passive e skin. Tutti dati: il combattimento li interpreta in combat.ts.
-import { UNIQUES, UNIQUE_BY_ID } from './uniques';
+import { CAT_TECHS, UNIQUES, UNIQUE_BY_ID } from './uniques';
 
 export type Rarity = 'comune' | 'rara' | 'epica' | 'leggendaria';
 export const RARITIES: Rarity[] = ['comune', 'rara', 'epica', 'leggendaria'];
@@ -278,7 +278,7 @@ export const HEROES: HeroDef[] = [
   // ───────────── Rare ─────────────
   {
     id: 'selene',
-    name: 'Isolde',
+    name: 'Selene',
     title: 'Strega dei Venti Neri',
     rarity: 'rara',
     role: 'Mago',
@@ -642,6 +642,8 @@ export const TECHNIQUES: Record<string, Ability> = {
   'sentiero-lava': { id: 'sentiero-lava', name: 'Sentiero di lava', desc: 'Il suolo esplode in quattro colonne di fuoco una dopo l’altra, in linea davanti all’eroe.', cost: 9 },
   // tecniche uniche di ogni eroe (Scuola d'armi)
   ...Object.fromEntries(UNIQUES.map((u) => [u.id, { id: u.id, name: u.name, desc: u.desc, cost: u.cost }])),
+  // tecniche di categoria del Grimorio
+  ...Object.fromEntries(CAT_TECHS.map((u) => [u.id, { id: u.id, name: u.name, desc: u.desc, cost: u.cost }])),
 };
 
 /** Livelli a cui si sbloccano la seconda e la terza tecnica. */
@@ -703,6 +705,7 @@ export const TECH_CAT: Record<string, Category> = {
   catena: 'mago',
   meteora: 'mago',
   'sentiero-lava': 'mago',
+  ...Object.fromEntries(CAT_TECHS.map((u) => [u.id, u.cat])),
 };
 
 /** Un eroe può usare una tecnica se è della sua categoria (le uniche solo il loro eroe). */

@@ -216,10 +216,27 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           break;
         }
         case O.RECINTO: {
-          const along = isObj(x - 1, y, O.RECINTO) || isObj(x + 1, y, O.RECINTO);
-          put(wood, x + 0.5, 0.42, y + 0.5, 0, along ? 0 : Math.PI / 2, 0, 1, 0.08, 0.06, '#7a5a38');
-          put(wood, x + 0.5, 0.22, y + 0.5, 0, along ? 0 : Math.PI / 2, 0, 1, 0.08, 0.06, '#7a5a38');
-          put(wood, x + 0.5, 0.3, y + 0.5, 0, 0, 0, 0.12, 0.6, 0.12, '#5e4228');
+          // un palo per casella; le traverse vanno verso ogni recinto vicino, anche in obliquo
+          // (in diagonale solo se nessun lato dritto chiude già l'angolo: niente triangoli)
+          const F = (dx: number, dy: number) => isObj(x + dx, y + dy, O.RECINTO);
+          const links: [number, number][] = [];
+          if (F(1, 0)) links.push([1, 0]);
+          if (F(0, 1)) links.push([0, 1]);
+          if (F(1, 1) && !F(1, 0) && !F(0, 1)) links.push([1, 1]);
+          if (F(-1, 1) && !F(-1, 0) && !F(0, 1)) links.push([-1, 1]);
+          const lone = !links.length && !F(-1, 0) && !F(0, -1) && !F(-1, -1) && !F(1, -1);
+          if (lone) links.push([0.5, 0]);
+          for (const [dx, dy] of links) {
+            const len = Math.hypot(dx, dy);
+            const ang = -Math.atan2(dy, dx);
+            const mx = x + 0.5 + (lone ? 0 : dx / 2);
+            const mz = y + 0.5 + (lone ? 0 : dy / 2);
+            const l = lone ? 1 : len + 0.04;
+            put(wood, mx, 0.42, mz, 0, ang, 0, l, 0.08, 0.06, '#7a5a38');
+            put(wood, mx, 0.22, mz, 0, ang, 0, l, 0.08, 0.06, '#6e5032');
+          }
+          put(wood, x + 0.5, 0.3, y + 0.5, 0, Math.PI / 4, 0, 0.12, 0.6, 0.12, '#5e4228');
+          put(wood, x + 0.5, 0.62, y + 0.5, 0, Math.PI / 4, 0, 0.16, 0.05, 0.16, '#4e3620');
           break;
         }
         case O.RUPE: {
