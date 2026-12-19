@@ -8,6 +8,7 @@ import { CollectibleCard, RarityTag } from './Card';
 import { CapsuleBall } from './CapsuleBall';
 import { confetti, play, shake } from '../lib/feel';
 import { getState } from '../lib/store';
+import { bounceDrop, charge as chargeMotion, run, spring, toss, wobble } from '../lib/motion';
 
 export const RARITY_COLOR = { common: '#adb5bd', uncommon: '#3ccf91', rare: '#3b8cff', epic: '#b14cff', legendary: '#ffb800' } as const;
 const RAINBOW = ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc'];
@@ -26,10 +27,17 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
   const [wob, setWob] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  // Più è rara, più tremolii, più lenti e carichi: comune ~1,5 s, leggendaria ~6 s.
-  const wobbles = [1, 2, 3, 4, 5, 6][lvl];
-  const gap = [420, 450, 500, 540, 600, 620][lvl];
-  const chargeMs = lvl >= 3 ? 900 + (lvl - 3) * 500 : 0;
+  // Più è rara, più tremolii, più lenti e carichi: comune ~3,5 s, leggendaria ~7-8 s.
+  const wobbles = [2, 3, 3, 4, 5, 6][lvl];
+  const gap = [700, 720, 740, 760, 780, 800][lvl];
+  const chargeMs = lvl >= 3 ? 1100 + (lvl - 3) * 600 : 0;
+  const drop = useMemo(() => bounceDrop(Math.min(560, innerHeight * 0.62)), []);
+  const body = useRef<HTMLDivElement>(null);
+  const shadow = useRef<HTMLDivElement>(null);
+  const topHalf = useRef<HTMLDivElement>(null);
+  const botHalf = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const tilt = useRef<HTMLDivElement>(null);
   // Il bagliore sale di rarità a ogni tremolio fino a quella vera (comune → … → leggendaria).
   const glowAt = (i: number) => {
     if (i <= 0) return 'transparent';
@@ -38,22 +46,32 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
   };
   const gc = stage === 'charge' ? color : glowAt(wob);
 
-  // Fase 1: caduta e tremolii (uno per livello di rarità), con il bagliore che cresce.
+  // Fase 1: caduta con rimbalzi, poi tremolii (più è rara, più sono) con il bagliore che cresce.
   useEffect(() => {
     if (stage !== 'drop') return;
     play('pop');
+    run(body.current, drop);
+    run(shadow.current, { keyframes: [{ transform: 'scale(.15)', opacity: 0 }, { transform: 'scale(1)', opacity: 0.55, offset: 0.45 }, { transform: 'scale(1)', opacity: 0.55 }], duration: drop.duration }, { easing: 'ease-in' });
+    const start = drop.duration + 250;
     for (let i = 1; i <= wobbles; i++) {
       timers.current.push(setTimeout(() => {
         setWob(i);
+        run(body.current, wobble(9 + lvl * 3 + i * 2, i % 2 ? 1 : -1, 6 + i * 3 + lvl * 2, gap - 40));
         play(i >= 3 && lvl >= 3 ? 'rumble' : 'tick');
         if (lvl >= 3 && i >= 2) shake(document.querySelector('.game-screen'), Math.min(3, i - 1));
         else if (lvl >= 2 && i === wobbles) shake(document.querySelector('.game-screen'), 1);
-      }, 500 + (i - 1) * gap + 300));
+      }, start + (i - 1) * gap));
     }
-    const end = 500 + wobbles * gap + 400;
+    const end = start + wobbles * gap + 120;
+    if (!chargeMs) timers.current.push(setTimeout(() => squeeze(), end - 300));
     timers.current.push(setTimeout(() => setStage(chargeMs ? 'charge' : 'burst'), end));
     return () => timers.current.forEach(clearTimeout);
-  }, [stage, wobbles, gap, lvl, chargeMs]);
+  }, [stage, wobbles, gap, lvl, chargeMs, drop]);
+
+  // Anticipazione prima dello scoppio: si schiaccia e si allunga di colpo.
+  const squeeze = () => run(body.current, { keyframes: [
+    { transform: 'scale(1, 1)' }, { transform: 'scale(1.16, 0.8)', offset: 0.55 }, { transform: 'scale(0.86, 1.22)', offset: 0.85 }, { transform: 'scale(1.05, 0.95)' },
+  ], duration: 300 }, { easing: 'cubic-bezier(.5,0,.2,1)' });
 
   // Fase 2 (solo epiche e leggendarie): la capsula si alza, gira e si carica di luce.
   useEffect(() => {
@@ -65,6 +83,7 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
         shake(document.querySelector('.game-screen'), i > steps / 2 ? 3 : 2);
       }, i * 260));
     }
+    run(body.current, chargeMotion(chargeMs, 48));
     timers.current.push(setTimeout(() => setStage('burst'), chargeMs));
   }, [stage, chargeMs]);
 
@@ -76,11 +95,20 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
     shake(document.querySelector('.game-screen'), lvl <= 1 ? 1 : lvl === 2 ? 2 : 3);
     if (lvl >= 4) timers.current.push(setTimeout(() => shake(document.querySelector('.game-screen'), 3), 300));
     if (lvl >= 1) confetti({ count: 30 + lvl * 60, colors });
-    const t = setTimeout(() => setStage('card'), 520 + lvl * 80);
+    const f = 1 + lvl * 0.12;
+    run(topHalf.current, toss(-180 * f, -950 * f, -380 - lvl * 60, 1000));
+    run(botHalf.current, toss(170 * f, -420 * f, 320 + lvl * 50, 1000));
+    const t = setTimeout(() => setStage('card'), 600 + lvl * 90);
     return () => clearTimeout(t);
   }, [stage, lvl, colors]);
 
-  // Fase 4: la carta. Suono e coriandoli in base alla rarità.
+  // Fase 4: la carta entra con una molla (supera un po' la misura e si assesta).
+  useEffect(() => {
+    if (stage !== 'card') return;
+    run(card.current, spring((p) => ({ transform: `perspective(900px) translateY(${((1 - p) * 60).toFixed(1)}px) scale(${(0.3 + 0.7 * p).toFixed(3)}) rotateY(${((1 - p) * 540).toFixed(1)}deg)`, opacity: String(Math.min(1, p * 3)) }), { stiffness: 150 + lvl * 10, damping: 12 }));
+  }, [stage, lvl]);
+
+  // Suono e coriandoli in base alla rarità.
   useEffect(() => {
     if (stage !== 'card') return;
     const t = setTimeout(() => {
@@ -99,6 +127,18 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
     }, 380);
     return () => clearTimeout(t);
   }, [stage, lvl, pull, colors]);
+
+  // La carta si inclina seguendo il dito, con il riflesso che scorre.
+  const onMove = (e: React.PointerEvent) => {
+    if (stage !== 'card' || !tilt.current) return;
+    const r = tilt.current.getBoundingClientRect();
+    const x = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width / 2)));
+    const y = Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height / 2)));
+    tilt.current.style.setProperty('--rx', `${(-y * 12).toFixed(1)}deg`);
+    tilt.current.style.setProperty('--ry', `${(x * 14).toFixed(1)}deg`);
+    tilt.current.style.setProperty('--mx', `${((x + 1) * 50).toFixed(0)}%`);
+  };
+  const onLeave = () => { tilt.current?.style.setProperty('--rx', '0deg'); tilt.current?.style.setProperty('--ry', '0deg'); };
 
   const skip = () => {
     if (stage === 'card') return;
@@ -124,22 +164,23 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
   })), [lvl]);
 
   return (
-    <div ref={root} className={`reveal lv${lvl} ${pull.shiny ? 'shiny-rev' : ''} ${(stage === 'charge' || (stage === 'drop' && lvl >= 3 && wob >= 3)) ? 'tense' : ''}`} style={{ ['--rc' as string]: color }} onClick={stage === 'card' ? undefined : skip}>
+    <div ref={root} className={`reveal lv${lvl} ${pull.shiny ? 'shiny-rev' : ''} ${(stage === 'charge' || (stage === 'drop' && lvl >= 3 && wob >= 3)) ? 'tense' : ''}`} style={{ ['--rc' as string]: color }} onClick={stage === 'card' ? undefined : skip} onPointerMove={onMove} onPointerLeave={onLeave} onPointerUp={onLeave}>
       <div className="rays" />
       {stage !== 'drop' && <div className="aura" />}
 
       {(stage === 'drop' || stage === 'charge') && (
         <div className="cap-drop">
           <div
-            key={stage === 'charge' ? 'c' : wob}
-            className={`cap-hero ${stage === 'charge' ? 'charging beaming leaking' : wob === 0 ? 'drop' : wob % 2 ? 'wobA' : 'wobB'} ${stage === 'drop' && lvl >= 2 && wob >= 2 ? 'leaking' : ''} ${stage === 'drop' && lvl >= 3 && wob >= 3 ? 'beaming' : ''}`}
+            className={`cap-hero ${stage === 'charge' ? 'charging beaming leaking' : ''} ${stage === 'drop' && lvl >= 2 && wob >= 2 ? 'leaking' : ''} ${stage === 'drop' && lvl >= 3 && wob >= 3 ? 'beaming' : ''}`}
             style={{ ['--gc' as string]: gc, ['--go' as string]: stage === 'charge' ? 1 : Math.min(1, wob * 0.22), ['--wd' as string]: `${0.36 + lvl * 0.03}s` }}
           >
             <div className="beams" />
             <div className="glow" />
             {stage === 'charge' || (lvl >= 2 && wob >= 2) ? charges.map((c, i) => <span key={i} className="charge" style={{ ['--cx' as string]: `${c.x}px`, ['--cy' as string]: `${c.y}px`, ['--cd' as string]: `${c.delay}s` }} />) : null}
             <div className="leak" />
-            <CapsuleBall kind={capsule} size={140} />
+            <div className="cap-shadow" ref={shadow} />
+            <div className="cap-body" ref={body}>
+              <CapsuleBall kind={capsule} size={140} />
             {(stage === 'charge' || (lvl >= 3 && wob >= 3)) && (
               <svg className="cracks" viewBox="0 0 150 150" aria-hidden>
                 <g stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" style={{ filter: `drop-shadow(0 0 4px ${gc})` }}>
@@ -150,6 +191,7 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
                 </g>
               </svg>
             )}
+            </div>
           </div>
           <p className="cap-hint" style={{ ['--gc' as string]: gc === 'transparent' ? '#fff' : gc }}>
             {stage === 'charge' ? HINTS[6] : wob === 0 ? <span style={{ opacity: 0.7, color: '#fff', textShadow: 'none' }}>Tocca per saltare</span> : lvl >= 2 ? HINTS[Math.min(5, wob)] : '…'}
@@ -163,8 +205,8 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
           <div className="flash" style={{ opacity: Math.min(1, 0.45 + lvl * 0.15) }} />
           {Array.from({ length: Math.min(4, 1 + Math.floor(lvl * 0.75)) }, (_, i) => <div key={i} className={`shock s${i + 1}`} />)}
           <div className="halves2">
-            <CapsuleBall kind={capsule} size={140} half="top" className="h-top" />
-            <CapsuleBall kind={capsule} size={140} half="bottom" className="h-bot" />
+            <div ref={topHalf} className="h-part"><CapsuleBall kind={capsule} size={140} half="top" /></div>
+            <div ref={botHalf} className="h-part"><CapsuleBall kind={capsule} size={140} half="bottom" /></div>
           </div>
           {burst.map((p, i) => <span key={i} className="pt" style={{ ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, width: p.s, height: p.s, background: p.c, animationDelay: `${p.delay}s` }} />)}
         </>
@@ -176,8 +218,11 @@ export function Reveal({ pull, capsule, left, onClose, onAgain }: { pull: Pull; 
           {lvl >= 3 && <div className="halo" />}
           {rising.map((r, i) => <span key={`r${i}`} className="rise-pt" style={{ left: `${r.x}%`, ['--rd' as string]: `${r.d}s`, ['--rdl' as string]: `${r.delay}s` }} />)}
           {stars.map((s, i) => <span key={i} className="star" style={{ left: `${s.x}%`, top: `${s.y}%`, fontSize: s.s, animationDuration: `${s.d}s`, animationDelay: `${s.delay}s` }}>✦</span>)}
-          <div className="card-pop">
-            <CollectibleCard item={pull.item} shiny={pull.shiny} big />
+          <div className="card-pop" ref={card}>
+            <div className="tilt" ref={tilt}>
+              <CollectibleCard item={pull.item} shiny={pull.shiny} big />
+              {lvl >= 2 && <i className="sheen" />}
+            </div>
             {!pull.duplicate && <span className="new-badge">NUOVO!</span>}
           </div>
           <div className="col reveal-info">
