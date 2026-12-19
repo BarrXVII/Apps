@@ -414,6 +414,11 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
       ),
     ),
   );
+  // la testata resta ferma: scorrono solo statistiche, abilità e skin
+  const dlg = box.firstElementChild as HTMLElement;
+  const body = h('div', { class: 'detail-body' });
+  for (const el of [...dlg.children]) if (!el.classList.contains('close') && !el.classList.contains('detail-head')) body.append(el);
+  dlg.append(body);
   root.append(box);
 }
 
