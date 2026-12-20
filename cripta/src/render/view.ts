@@ -21,6 +21,7 @@ import { buildOverworld, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
+import { animateShot, buildShot } from './basicfx';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
@@ -1632,8 +1633,13 @@ export class GameView {
           break;
         }
         case 'fendente':
-          this.slash(e.x, e.z, e.face, e.r, e.color, e.big, e.flip);
+          // ogni eroe ha la sua scia: affondi e artigli disegnano la loro forma al posto dell'arco
+          if (!e.shape || this.skillFx.swingKeepsArc(e.shape)) this.slash(e.x, e.z, e.face, e.r, e.color, e.big, e.flip);
+          if (e.shape) this.skillFx.basicSwing(e.shape, e.x, e.z, e.face, e.r, e.color, e.big, e.flip);
           if (e.big) this.skillFx.meleeFinisher(e.x, e.z, e.face, e.r, e.color);
+          break;
+        case 'tocco':
+          this.skillFx.basicHit(e.style, e.color, e.x, e.z, e.fx, e.fz, e.big);
           break;
         case 'impatto':
           this.impact(e.x, e.z, e.color, e.big);
@@ -2946,6 +2952,14 @@ export class GameView {
       }
       o.position.set(p.x, p.kind === 'tornado' ? 0.1 : 0.75, p.z);
       o.rotation.y = Math.atan2(p.vx, p.vz);
+      // attacco base con l'aspetto del suo eroe: animazione e scia proprie
+      if (p.look) {
+        animateShot(p, o, dt, (q) => {
+          if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+          this.particles.push(q);
+        });
+        continue;
+      }
       if (p.kind === 'tornado') o.children[0].rotation.y += dt * 14;
       for (const ch of o.children) if (ch.userData.spin) (ch as THREE.Sprite).material.rotation += ch.userData.spin * dt;
       // scia: ogni proiettile lascia dietro di sé una coda del suo colore
@@ -2965,6 +2979,7 @@ export class GameView {
   }
 
   private makeProjectile(p: Projectile): THREE.Object3D {
+    if (p.look) return buildShot(p);
     const g = new THREE.Group();
     const basic = (c: string, opacity = 1) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false, transparent: opacity < 1, opacity });
     switch (p.kind) {

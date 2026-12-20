@@ -2,6 +2,7 @@
 import { TECH_DEF_BY_ID, type UniqueDef, type UniqueHit, type UniqueShape, type UniqueStyle } from './uniques';
 import { castOf, type CastPose } from './castfx';
 import { Rng } from './rng';
+import { basicProfile, type BasicProfile, type ShotLook, type ShotSpec, type SwingShape } from './basicatk';
 import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } from './dungeon';
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
@@ -136,6 +137,12 @@ export interface Projectile {
   color: string;
   /** esplode all'impatto: raggio e frazione del danno ai nemici vicini */
   splash?: { r: number; mul: number };
+  /** attacco base: aspetto, firma dell'impatto e regole del proiettile (vedi basicatk.ts) */
+  look?: ShotLook;
+  style?: UniqueStyle;
+  homing?: number;
+  bounce?: number;
+  wave?: number;
 }
 
 export interface Zone {
@@ -197,7 +204,9 @@ export type GameEvent =
   | { k: 'suono'; s: SoundId }
   | { k: 'scuoti'; amount: number }
   /** scia di un attacco in mischia: arco davanti a chi colpisce */
-  | { k: 'fendente'; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean }
+  | { k: 'fendente'; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
+  /** un attacco base è arrivato: la firma dell'eroe sul bersaglio (ghiaccio, petali, note, braci...) */
+  | { k: 'tocco'; x: number; z: number; style: UniqueStyle; color: string; big: boolean; fx: number; fz: number }
   /** scintille dove arriva un colpo */
   | { k: 'impatto'; x: number; z: number; color: string; big: boolean }
   /** onda d'urto dell'attacco base ad area */
@@ -282,7 +291,13 @@ export type SoundId =
   | 'ruggito'
   | 'sedia'
   | 'freccette'
-  | 'fischio';
+  | 'fischio'
+  | 'pentola'
+  | 'goccia'
+  | 'pizzico'
+  | 'vento'
+  | 'ingranaggio'
+  | 'scintilla';
 
 export interface HeroSlot {
   def: HeroDef;
@@ -1957,7 +1972,7 @@ export class World {
     dz: number,
     speed: number,
     dmg: number,
-    o: { r?: number; life?: number; pierce?: boolean; push?: number; stun?: number; freeze?: number; slow?: number; color?: string; splash?: { r: number; mul: number } } = {},
+    o: { r?: number; life?: number; pierce?: boolean; push?: number; stun?: number; freeze?: number; slow?: number; color?: string; splash?: { r: number; mul: number }; look?: ShotLook; style?: UniqueStyle; homing?: number; bounce?: number; wave?: number } = {},
   ) {
     const l = Math.hypot(dx, dz) || 1;
     this.projectiles.push({
@@ -1980,6 +1995,11 @@ export class World {
       src: src.id,
       color: o.color ?? '#ffffff',
       splash: o.splash,
+      look: o.look,
+      style: o.style,
+      homing: o.homing,
+      bounce: o.bounce,
+      wave: o.wave,
     });
   }
 
@@ -2018,57 +2038,15 @@ export class World {
       u.combo = this.time - u.comboT > 1.6 ? 1 : (u.combo % 3) + 1;
       u.comboT = this.time;
       const finale = u.combo === 3;
-      const area = def.area;
       const fin = finale && def.finisher ? TECH_DEF_BY_ID[def.finisher] : undefined;
+      // ogni eroe ha il suo attacco base (basicatk.ts): stessa classe, colpo diverso
+      const prof = basicProfile(def.id, def.attack);
       if (fin && this.finisherStrike(u, target, t, def, fin, atk)) {
         // il colpo finale tutto suo è già partito
       } else if (def.attack === 'mischia') {
-        this.swing = { hit: new Set(), at: [] };
-        if (finale) {
-          const dir = { x: Math.sin(u.face), z: Math.cos(u.face) };
-          this.cone(u, dir, u.range + 1.1, Math.PI / 2.4, (f) => {
-            this.swing?.hit.add(f.id);
-            this.swing?.at.push(f);
-            this.damage(u, f, atk * 1.5, { fromHit: true });
-            this.push(u, f, 1.1);
-          });
-          this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + 1.1, color: this.dartColor(def.id), big: true, flip: false });
-          this.events.push({ k: 'suono', s: 'finale' });
-          this.events.push({ k: 'scuoti', amount: 0.12 });
-        } else {
-          if (target) this.meleeHit(u, target, atk);
-          else {
-            const dir = { x: Math.sin(u.face), z: Math.cos(u.face) };
-            this.cone(u, dir, u.range + 0.6, Math.PI / 4, (f) => this.meleeHit(u, f, atk));
-          }
-          this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + 0.5, color: this.dartColor(def.id), big: false, flip: u.combo === 2 });
-          this.events.push({ k: 'suono', s: 'fendente' });
-        }
-        if (area) this.areaSplash(u, area, finale ? atk * 1.5 : atk, finale);
-        this.swing = null;
-      } else if (finale) {
-        const dx = t.x - u.x;
-        const dz = t.z - u.z;
-        const base = Math.atan2(dx, dz);
-        if (def.attack === 'freccia') {
-          for (const da of [-0.14, 0, 0.14]) this.shoot(u, 'freccia', Math.sin(base + da), Math.cos(base + da), 18, atk * 0.8, { r: 0.18, life: (u.range + 1.5) / 18, pierce: true, color: '#fff3c0' });
-        } else {
-          this.shoot(u, 'stella', dx, dz, 12, atk * 1.6, { r: 0.38, life: (u.range + 1.5) / 12, pierce: true, color: this.dartColor(def.id), splash: area ? { r: area.r * 1.3, mul: area.mul } : undefined });
-        }
-        this.events.push({ k: 'suono', s: 'finale' });
+        this.basicMelee(u, target, def, prof, finale, atk);
       } else {
-        const dx = t.x - u.x;
-        const dz = t.z - u.z;
-        const kind = def.attack === 'freccia' ? 'freccia' : 'dardo';
-        this.shoot(u, kind, dx, dz, kind === 'freccia' ? 16 : 11, atk, {
-          r: kind === 'freccia' ? 0.16 : 0.24,
-          life: (u.range + 1) / (kind === 'freccia' ? 16 : 11),
-          pierce: p === 'polvere',
-          slow: p === 'brina' ? 0.3 : 0,
-          color: this.dartColor(def.id),
-          splash: area,
-        });
-        this.events.push({ k: 'suono', s: kind === 'freccia' ? 'freccia' : 'magia' });
+        this.basicRanged(u, t, def, prof, finale, atk);
       }
       u.hitCount += 1;
       if (p === 'scarica' && u.hitCount % 4 === 0 && target) this.chain(u, target, 3, atk * 0.8);
@@ -2079,6 +2057,134 @@ export class World {
         this.damage(u, t, atk, { fromHit: true });
       }
     }
+  }
+
+  /** Attacco base in mischia di un eroe, secondo il suo profilo: forma, portata, colpi, effetti. */
+  private basicMelee(u: Unit, target: Unit | null, def: HeroDef, prof: BasicProfile, finale: boolean, atk: number) {
+    const color = this.dartColor(def.id);
+    const mul = prof.mul ?? 1;
+    const reach = prof.reach ?? 0;
+    const hits = finale ? 1 : prof.hits ?? 1;
+    const combo = u.combo;
+    // affondi e katane: un piccolo scatto verso il bersaglio
+    if (prof.lunge && target) {
+      const l = dist(u.x, u.z, target.x, target.z) || 1;
+      const gap = l - target.r - u.r - 0.25;
+      if (gap > 0.05) this.move(u, ((target.x - u.x) / l) * Math.min(gap, prof.lunge), ((target.z - u.z) / l) * Math.min(gap, prof.lunge));
+    }
+    const strike = (k: number, second: boolean) => {
+      if (u.dead) return;
+      const dir = { x: Math.sin(u.face), z: Math.cos(u.face) };
+      let marks = 0;
+      const mark = (f: Unit, big: boolean) => {
+        this.basicEffects(u, f, prof, atk, combo);
+        if (marks++ < 2) this.events.push({ k: 'tocco', x: f.x, z: f.z, style: prof.style, color, big, fx: dir.x, fz: dir.z });
+      };
+      this.swing = { hit: new Set(), at: [] };
+      if (finale) {
+        this.cone(u, dir, u.range + 1.1 + reach, Math.PI / 2.4, (f) => {
+          this.swing?.hit.add(f.id);
+          this.swing?.at.push(f);
+          this.damage(u, f, atk * 1.5, { fromHit: true });
+          this.push(u, f, 1.1 + (prof.push ?? 0));
+          mark(f, true);
+        });
+      } else {
+        const dmg = atk * mul * k;
+        const tgt = target && !target.dead && dist(u.x, u.z, target.x, target.z) < u.range + target.r + u.r + 1.4 ? target : null;
+        if (tgt) {
+          this.meleeHit(u, tgt, dmg);
+          mark(tgt, false);
+        } else {
+          this.cone(u, dir, u.range + 0.6 + reach, Math.PI / 4, (f) => {
+            this.meleeHit(u, f, dmg);
+            mark(f, false);
+          });
+        }
+        // spazzate larghe e affondi che trapassano: anche chi sta accanto o dietro prende il colpo
+        if (prof.cleave) {
+          const cl = prof.cleave;
+          this.cone(u, dir, u.range + 0.5 + reach, cl.arc, (f) => {
+            if (this.swing?.hit.has(f.id)) return;
+            this.swing?.hit.add(f.id);
+            this.swing?.at.push(f);
+            this.damage(u, f, atk * cl.mul * k, { fromHit: true });
+            mark(f, false);
+          });
+        }
+      }
+      if (def.area) this.areaSplash(u, def.area, finale ? atk * 1.5 : atk * mul * k, finale);
+      // la spinta in più arriva dopo l'onda d'urto, così l'onda parte da dove stava il nemico
+      if (prof.push && !finale) for (const f of this.swing.at) if (!f.dead) this.push(u, f, prof.push);
+      this.swing = null;
+      this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + (finale ? 1.1 : 0.5) + reach, color, big: finale, flip: finale ? false : second ? combo !== 2 : combo === 2, shape: prof.swing, style: prof.style });
+      // onda che corre avanti dal colpo (il ventaglio di Zaira)
+      if (prof.wave && !second) {
+        const wv = prof.wave;
+        this.shoot(u, 'dardo', dir.x, dir.z, wv.speed, atk * wv.mul * (finale ? 1.5 : 1), { r: wv.r * (finale ? 1.3 : 1), life: 3 / wv.speed, pierce: wv.pierce, color, look: wv.look, style: prof.style });
+      }
+    };
+    strike(1 / hits, false);
+    // pugnalate doppie: il secondo colpo arriva subito dopo
+    for (let i = 1; i < hits; i++) this.later((prof.gap ?? 0.1) * i, () => strike(1 / hits, true));
+    if (finale) {
+      this.events.push({ k: 'suono', s: prof.finSound ?? 'finale' });
+      this.events.push({ k: 'scuoti', amount: 0.12 });
+    } else this.events.push({ k: 'suono', s: prof.sound });
+  }
+
+  /** Attacco base a distanza: forma, numero e regole dei proiettili dal profilo dell'eroe. */
+  private basicRanged(u: Unit, t: { x: number; z: number }, def: HeroDef, prof: BasicProfile, finale: boolean, atk: number) {
+    const p = def.passive.id;
+    const spec: ShotSpec = (finale ? prof.fin : prof.shot) ?? prof.shot!;
+    const area = def.area;
+    const base = Math.atan2(t.x - u.x, t.z - u.z);
+    const kind: Projectile['kind'] = def.attack === 'freccia' ? 'freccia' : finale ? 'stella' : 'dardo';
+    for (let i = 0; i < spec.n; i++) {
+      const a = base + (spec.n > 1 ? -spec.spread / 2 + (spec.spread * i) / (spec.n - 1) : 0);
+      this.shoot(u, kind, Math.sin(a), Math.cos(a), spec.speed, atk * spec.mul, {
+        r: spec.r,
+        // chi insegue fa un giro più lungo: vive un po' di più
+        life: ((u.range + (finale ? 1.5 : 1)) / spec.speed) * (spec.homing ? 1.35 : 1),
+        pierce: spec.pierce || p === 'polvere',
+        slow: Math.max(spec.slow ?? 0, p === 'brina' ? 0.3 : 0),
+        push: spec.push,
+        freeze: spec.freeze,
+        color: this.dartColor(def.id),
+        splash: def.attack === 'freccia' ? undefined : finale && area ? { r: area.r * 1.3, mul: area.mul } : area,
+        look: spec.look,
+        style: prof.style,
+        homing: spec.homing,
+        bounce: spec.bounce,
+        wave: spec.wave,
+      });
+    }
+    this.events.push({ k: 'suono', s: finale ? prof.finSound ?? 'finale' : prof.sound });
+  }
+
+  /** Gli effetti propri dell'attacco base di un eroe su chi viene colpito. */
+  private basicEffects(u: Unit, f: Unit, prof: BasicProfile, atk: number, combo: number) {
+    if (f.dead) return;
+    const a = this.atkOf(u);
+    if (prof.burn) this.burnU(f, prof.burn[0], a * prof.burn[1]);
+    if (prof.bleed) {
+      f.bleed = Math.max(f.bleed, prof.bleed[0]);
+      f.bleedDps = Math.max(f.bleedDps, a * prof.bleed[1]);
+    }
+    if (prof.slow) this.slowU(f, prof.slow[0], prof.slow[1]);
+    if (prof.stun2 && combo === 2) this.stun(f, prof.stun2);
+    if (prof.heal) {
+      // la cura va all'alleato più ferito fra l'eroe e le sue evocazioni vicine
+      let best = u;
+      for (const o of this.units) if (!o.dead && o.team === u.team && o.hp / o.maxHp < best.hp / best.maxHp && dist(o.x, o.z, u.x, u.z) < 6) best = o;
+      if (best.hp < best.maxHp) this.heal(best, atk * prof.heal, true);
+    }
+  }
+
+  /** Colpi che arrivano un attimo dopo (la seconda pugnalata). */
+  private delayed: { t: number; fn: () => void }[] = [];
+  private later(t: number, fn: () => void) {
+    this.delayed.push({ t, fn });
   }
 
   /** Terzo colpo della combo dei nuovi eroi: una piccola tecnica con la firma dell'eroe, senza carica. */
@@ -2225,6 +2331,12 @@ export class World {
 
     this.updateHero(dt);
     this.stepP2(dt);
+    if (this.delayed.length) {
+      for (const d of this.delayed) d.t -= dt;
+      const due = this.delayed.filter((d) => d.t <= 0);
+      this.delayed = this.delayed.filter((d) => d.t > 0);
+      for (const d of due) d.fn();
+    }
     if (this.open) this.updateCamps(dt);
     const hx = this.hero.x;
     const hz = this.hero.z;
@@ -3060,6 +3172,7 @@ export class World {
   private updateProjectiles(dt: number) {
     for (const p of this.projectiles) {
       p.life -= dt;
+      if (p.homing) this.steer(p, dt);
       const steps = Math.max(1, Math.ceil((Math.hypot(p.vx, p.vz) * dt) / 0.25));
       for (let s = 0; s < steps && p.life > 0; s++) {
         p.x += (p.vx * dt) / steps;
@@ -3087,6 +3200,32 @@ export class World {
             }
             this.events.push({ k: 'urto', x: u.x, z: u.z, r: p.splash.r, color: p.color, big: p.r > 0.3 });
           }
+          if (p.style) {
+            const l = Math.hypot(p.vx, p.vz) || 1;
+            this.events.push({ k: 'tocco', x: u.x, z: u.z, style: p.style, color: p.color, big: p.r > 0.3, fx: p.vx / l, fz: p.vz / l });
+          }
+          // l'ingranaggio rimbalza sul nemico più vicino (danno al 40%)
+          if (p.bounce && p.bounce > 0 && !p.pierce) {
+            // salta su chi l'esplosione non ha già preso
+            const sr = p.splash?.r ?? 0;
+            const next = this.foesInRadius(u.x, u.z, 3.5, p.team)
+              .filter((f) => !p.hit.has(f.id) && dist(u.x, u.z, f.x, f.z) > sr)
+              .sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
+            if (next) {
+              const sp = Math.hypot(p.vx, p.vz);
+              const d = dist(u.x, u.z, next.x, next.z) || 1;
+              p.vx = ((next.x - u.x) / d) * sp;
+              p.vz = ((next.z - u.z) / d) * sp;
+              p.x = u.x;
+              p.z = u.z;
+              p.bounce -= 1;
+              p.dmg *= 0.4;
+              // l'esplosione resta al primo bersaglio: il rimbalzo colpisce solo chi prende in pieno
+              p.splash = undefined;
+              p.life = d / sp + 0.25;
+              break;
+            }
+          }
           if (!p.pierce) {
             p.life = 0;
             break;
@@ -3095,6 +3234,34 @@ export class World {
       }
     }
     this.projectiles = this.projectiles.filter((p) => p.life > 0);
+  }
+
+  /** I proiettili che inseguono piegano piano verso il nemico più vicino davanti a loro. */
+  private steer(p: Projectile, dt: number) {
+    const sp = Math.hypot(p.vx, p.vz) || 1;
+    const fx = p.vx / sp;
+    const fz = p.vz / sp;
+    let best: Unit | null = null;
+    let bs = Infinity;
+    for (const f of this.foesInRadius(p.x, p.z, 4.5, p.team)) {
+      if (p.hit.has(f.id)) continue;
+      const dx = f.x - p.x;
+      const dz = f.z - p.z;
+      const d = Math.hypot(dx, dz) || 1;
+      // solo chi sta davanti: niente giri della morte
+      if ((dx * fx + dz * fz) / d < 0.1) continue;
+      if (d < bs) {
+        bs = d;
+        best = f;
+      }
+    }
+    if (!best) return;
+    const want = Math.atan2(best.x - p.x, best.z - p.z);
+    let da = want - Math.atan2(fx, fz);
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    const a = Math.atan2(fx, fz) + Math.max(-p.homing! * dt, Math.min(p.homing! * dt, da));
+    p.vx = Math.sin(a) * sp;
+    p.vz = Math.cos(a) * sp;
   }
 
   private updateZones(dt: number) {

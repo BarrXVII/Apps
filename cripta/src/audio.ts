@@ -230,7 +230,7 @@ export type ExtraSound = 'tap' | 'busta' | 'fruscio' | 'strappo' | 'scoppio-bust
 export function play(s: SoundId | ExtraSound) {
   if (!ctx || !enabled) return;
   const now = performance.now();
-  const gap = s === 'moneta' ? 45 : s === 'colpo' || s === 'freccia' || s === 'magia' || s === 'fendente' ? 60 : s === 'passo' ? 200 : 30;
+  const gap = s === 'moneta' ? 45 : s === 'colpo' || s === 'freccia' || s === 'magia' || s === 'fendente' || s === 'pizzico' || s === 'goccia' || s === 'vento' || s === 'scintilla' || s === 'ingranaggio' || s === 'pentola' ? 60 : s === 'passo' ? 200 : 30;
   if (now - (last.get(s) ?? 0) < gap) return;
   last.set(s, now);
   const v = 0.9 + Math.random() * 0.2;
@@ -263,6 +263,38 @@ export function play(s: SoundId | ExtraSound) {
     case 'magia':
       tone(520 * v, 0.14, 'sine', 0.08, 1.6, 0, { rev: 0.3 });
       tone(780 * v, 0.12, 'triangle', 0.03, 1.4, 0.02);
+      break;
+    // timbri dell'attacco base dei singoli eroi (basicatk.ts)
+    case 'pentola':
+      // padellata: un clang metallico che rimbomba
+      tone(310 * v, 0.5, 'triangle', 0.09, 0.97, 0, { rev: 0.35 });
+      tone(737 * v, 0.35, 'sine', 0.05, 0.98, 0, { rev: 0.35 });
+      noise(0.05, 0.3, 2600, 0, { type: 'bandpass', q: 3 });
+      break;
+    case 'goccia':
+      // schizzo d'acqua: un plop che sale e qualche goccia
+      tone(260 * v, 0.12, 'sine', 0.1, 3, 0, { rev: 0.2 });
+      noise(0.14, 0.18, 1800, 0.02, { type: 'bandpass', q: 1.2, sweep: 600 });
+      tone(1500 * v, 0.04, 'sine', 0.03, 1.5, 0.08);
+      break;
+    case 'pizzico':
+      // corda pizzicata: nota breve e brillante
+      tone(659.25 * v, 0.28, 'triangle', 0.07, 1, 0, { rev: 0.4 });
+      tone(1318.5 * v, 0.18, 'sine', 0.025, 1, 0.005, { rev: 0.4 });
+      break;
+    case 'vento':
+      // folata: fruscio che sale e scende
+      noise(0.22, 0.24, 500 * v, 0, { type: 'bandpass', q: 1.6, sweep: 2600 * v, attack: 0.05 });
+      break;
+    case 'ingranaggio':
+      // clic di ruote dentate e uno sfrigolio di vapore
+      for (let i = 0; i < 3; i++) noise(0.02, 0.22, 3400 - i * 500, i * 0.03, { type: 'bandpass', q: 5 });
+      noise(0.16, 0.08, 5000, 0.05, { type: 'highpass' });
+      break;
+    case 'scintilla':
+      // lama che scivola fuori dal fodero con una piccola scarica
+      noise(0.12, 0.2, 1800 * v, 0, { type: 'bandpass', q: 3, sweep: 7000, attack: 0.02 });
+      tone(2200 * v, 0.07, 'sawtooth', 0.025, 0.4, 0.03);
       break;
     case 'abilita':
       tone(330, 0.15, 'triangle', 0.15, 2);
