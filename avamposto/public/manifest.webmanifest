@@ -1,0 +1,10 @@
+{
+  "name": "Avamposto",
+  "short_name": "Avamposto",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1b1612",
+  "theme_color": "#1b1612",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
