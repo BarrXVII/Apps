@@ -225,7 +225,10 @@ function drum(at: number, f: number, vol: number, bus: 'sfx' | 'music' = 'sfx') 
   noiseAt(at, 0.12, vol * 0.4, 600, { bus });
 }
 
-export type ExtraSound = 'tap' | 'busta' | 'fruscio' | 'strappo' | 'scoppio-busta' | 'volo-carta' | 'atterra-busta' | 'carta' | 'rara' | 'epica' | 'leggendaria' | 'sconfitta' | 'vittoria' | 'arrivo' | 'passo' | 'tuono' | 'viaggio' | 'abbocca' | 'pescato' | 'scappato' | 'lancio-lenza' | 'evento' | 'pietra' | 'equip' | 'trofeo';
+export type ExtraSound = 'tap' | 'busta' | 'fruscio' | 'strappo' | 'scoppio-busta' | 'volo-carta' | 'atterra-busta' | 'carta' | 'rara' | 'epica' | 'leggendaria' | 'sconfitta' | 'vittoria' | 'arrivo' | 'passo' | 'tuono' | 'viaggio' | 'abbocca' | 'pescato' | 'scappato' | 'lancio-lenza' | 'evento' | 'pietra' | 'equip' | 'trofeo' | MiniSound;
+
+/** Suoni dei giochi della locanda e del mercatino. */
+export type MiniSound = 'dardo' | 'dadi' | 'mazzo' | 'sforzo' | 'glu' | 'rovescio' | 'affare' | 'runa';
 
 export function play(s: SoundId | ExtraSound) {
   if (!ctx || !enabled) return;
@@ -581,6 +584,54 @@ export function play(s: SoundId | ExtraSound) {
     case 'trofeo':
       [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => bell(T + i * 0.1, f, 0.05, 2));
       choir(T + 0.3, 523.25, 1.6, 0.03);
+      break;
+    // ── giochi della locanda e mercatino ──
+    case 'dardo':
+      // fruscio in volo e la punta che si pianta nel sughero
+      noiseAt(T, 0.16, 0.08, 2600, { type: 'bandpass', q: 2, sweep: 900 });
+      noiseAt(T + 0.17, 0.035, 0.22, 1600, { type: 'highpass' });
+      voice(T + 0.17, 380 * v, 0.07, 'triangle', 0.07, 0.55);
+      voice(T + 0.18, 1200, 0.12, 'sine', 0.015, 0.9, { rev: 0.2 });
+      break;
+    case 'dadi':
+      // dadi che rotolano nel bicchiere di cuoio e battono sul tavolo
+      noiseAt(T, 0.35, 0.06, 900, { type: 'bandpass', q: 1.5 });
+      for (let i = 0; i < 7; i++) {
+        const at = T + 0.08 + i * (0.05 + Math.random() * 0.05);
+        noiseAt(at, 0.02, 0.14 / (1 + i * 0.25), 2400 + Math.random() * 1500, { type: 'bandpass', q: 4 });
+        voice(at, 700 + Math.random() * 600, 0.03, 'square', 0.015, 0.8);
+      }
+      break;
+    case 'mazzo':
+      for (let i = 0; i < 8; i++) noiseAt(T + i * 0.035, 0.03, 0.07, 3000 + i * 120, { type: 'highpass' });
+      break;
+    case 'sforzo':
+      // legno del tavolo che scricchiola e un grugnito
+      voice(T, 95 * v, 0.35, 'sawtooth', 0.05, 0.85, { lp: 500 });
+      voice(T + 0.05, 140, 0.25, 'square', 0.02, 0.7, { lp: 700 });
+      noiseAt(T, 0.2, 0.05, 400);
+      break;
+    case 'glu':
+      // tre sorsi: bolle che salgono
+      for (let i = 0; i < 3; i++) {
+        voice(T + i * 0.16, 180 + i * 20, 0.1, 'sine', 0.09, 1.9);
+        noiseAt(T + i * 0.16, 0.06, 0.05, 600);
+      }
+      break;
+    case 'rovescio':
+      // boccale che si rovescia: schizzo e tonfo di legno
+      noiseAt(T, 0.5, 0.2, 2200, { sweep: 400 });
+      voice(T + 0.1, 120, 0.3, 'sine', 0.12, 0.5);
+      break;
+    case 'affare':
+      // stretta di mano e monete che cadono nella borsa
+      [1318.5, 1567.98, 1975.5, 2349.3].forEach((f, i) => voice(T + i * 0.06, f, 0.12, 'triangle', 0.05, 1, { rev: 0.3 }));
+      noiseAt(T + 0.05, 0.25, 0.06, 5000, { type: 'highpass' });
+      break;
+    case 'runa':
+      // la runa del braccio di ferro si accende
+      voice(T, 880, 0.25, 'sine', 0.06, 1.5, { rev: 0.5 });
+      voice(T, 1320, 0.2, 'triangle', 0.03, 1.4, { rev: 0.5 });
       break;
   }
 }

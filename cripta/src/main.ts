@@ -201,6 +201,12 @@ import {
 } from "./net/coop";
 import { coopDialog } from "./ui/coop";
 import { catalogDialog } from "./ui/catalog";
+// --- locanda e mercatino ---
+import { innGames } from "./ui/minigames";
+import { marketDialog } from "./ui/market";
+import { GAME_BY_ID } from "./game/minigames";
+import { awaySales, newMarket } from "./game/market";
+import { xpBonus } from "./game/items";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const fx = document.getElementById("fx") as HTMLElement;
@@ -983,6 +989,8 @@ function openTalk(id: string) {
         hud.flash("Una notte alla locanda: squadra in piena salute e piena di forze", "ult");
       } else hud.flash(`Una stanza costa ${ROOM_PRICE} monete`, "");
     }
+    else if (c.kind === "minigiochi") openInnGames();
+    else if (c.kind === "mercatino") openMarket();
     else if (c.kind === "pesci") openFishMarket("vendi");
     else if (c.kind === "catalogo-pesci") openFishMarket("catalogo");
     else if (c.kind === "cura") {
@@ -3701,6 +3709,83 @@ function openCook() {
   });
 }
 
+// ───────────────────────── locanda e mercatino ─────────────────────────
+
+/** I giochi della locanda (bersaglio delle freccette o Fabio): si scommettono le monete del profilo. */
+function openInnGames() {
+  if (!world || modal) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  const st = profile.stat;
+  innGames(ui, {
+    coins: () => profile.coins,
+    heroes: () => profile.heroes,
+    stake: (n) => {
+      if (profile.coins < n) return false;
+      profile.coins -= n;
+      saveProfile(profile);
+      return true;
+    },
+    settle: (r) => {
+      profile.coins += r.won;
+      st.partiteLocanda = (st.partiteLocanda ?? 0) + 1;
+      if (r.outcome === "vinto") {
+        st.vittorieLocanda = (st.vittorieLocanda ?? 0) + 1;
+        const k = GAME_BY_ID[r.game].stat;
+        st[k] = (st[k] ?? 0) + 1;
+        st.vincitaLocanda = (st.vincitaLocanda ?? 0) + Math.max(0, r.won - r.bet);
+      }
+      if (r.prize) profile.freePacks.push(r.prize);
+      if (r.record !== undefined && r.outcome !== "perso") {
+        const rec = (profile.locanda ??= { record: {} }).record;
+        const old = rec[r.game];
+        // freccette: meno freccette è meglio; bevute: più boccali è meglio
+        if (old === undefined || (r.game === "freccette" ? r.record < old : r.record > old)) rec[r.game] = r.record;
+      }
+      saveProfile(profile);
+    },
+    record: (g) => profile.locanda?.record[g],
+    wins: (g) => st[GAME_BY_ID[g].stat] ?? 0,
+    onClose: () => {
+      modal = false;
+      checkTrophies();
+      saveWorld();
+    },
+  });
+}
+
+/** Il banco del mercatino (dal talk di Rocco): vendi gli oggetti della bisaccia ai passanti. */
+function openMarket() {
+  if (!world || modal) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  const m = (profile.mercato ??= newMarket());
+  const away = awaySales(m, profile.tempo, new Rng(randomSeed()));
+  profile.coins += away.coins;
+  profile.stat.venduteMercato = (profile.stat.venduteMercato ?? 0) + away.sold.length;
+  marketDialog(ui, {
+    market: () => m,
+    inv: () => profile.inv,
+    coins: () => profile.coins,
+    sold: (_id, price) => {
+      profile.coins += price;
+      profile.stat.venduteMercato = (profile.stat.venduteMercato ?? 0) + 1;
+    },
+    save: () => saveProfile(profile),
+    away: { coins: away.coins, n: away.sold.length },
+    onClose: () => {
+      m.visto = profile.tempo;
+      modal = false;
+      checkTrophies();
+      saveWorld();
+    },
+  });
+}
+
 // ───────────────────────── falegname ─────────────────────────
 
 function openCarpenter() {
@@ -4210,7 +4295,8 @@ function handleEvents(events: GameEvent[]) {
     else if (e.k === "caduto")
       hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
     else if (e.k === "uccisione") {
-      const up = grantXp(profile, e.xp);
+      // i piatti "di gloria" danno più esperienza dai mostri
+      const up = grantXp(profile, e.xp * (1 + xpBonus(world.needs.boosts)));
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
       const atNight = isNight && !outside;
       if (atNight) profile.stat.notte = (profile.stat.notte ?? 0) + 1;
@@ -4274,6 +4360,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "carovana") caravanThanks();
         else if (e.what === "albo") openBestiary();
         else if (e.what === "stanza") saveWorld();
+        else if (e.what === "freccette") openInnGames();
       }, 0);
     else if (e.k === "esci") setTimeout(exitHouse, 0);
     else if (e.k === "arma") grantWeapon(ARMA_BY_ID[e.id]);
@@ -5000,6 +5087,8 @@ Object.assign(window, {
       armory: () => openArmory(),
       pause: () => pauseMenu(),
       gear: () => openGear(),
+      inn: () => openInnGames(),
+      market: () => openMarket(),
       bestiary: () => openBestiary(),
       board: () => openBoard(),
       cook: () => openCook(),

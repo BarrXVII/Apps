@@ -88,6 +88,10 @@ export const TROPHIES: Trophy[] = [
   { id: 'pietre-all', name: 'Viandante', desc: 'Attiva tutte le pietre del viaggio', check: (p) => [p.pietre.length, Object.keys(REGIONS).length], coins: 600 },
   { id: 'arredo-6', name: 'Casa dolce casa', desc: 'Sistema 6 mobili in casa', check: (p) => [Object.keys(p.casa?.posti ?? {}).length, 6], coins: 300 },
   { id: 'daily-10', name: 'Bacheca vuota', desc: 'Completa 10 incarichi della bacheca', check: (p) => [p.stat.incarichi ?? 0, 10], coins: 500 },
+  // locanda e mercatino
+  { id: 'locanda-10', name: 'Re della locanda', desc: 'Vinci 10 partite ai giochi della locanda', check: (p) => [p.stat.vittorieLocanda ?? 0, 10], coins: 300, item: 'spezzatino' },
+  { id: 'locanda-tutti', name: 'Asso di ogni tavolo', desc: 'Vinci almeno una volta a ogni gioco della locanda', check: (p) => [['vinteFreccette', 'vinteDadi', 'vinteCarte', 'vinteBraccio', 'vinteBevute'].filter((k) => (p.stat[k] ?? 0) > 0).length, 5], coins: 500 },
+  { id: 'mercato-10', name: 'Mercante nato', desc: 'Vendi 10 oggetti al mercatino', check: (p) => [p.stat.venduteMercato ?? 0, 10], coins: 250 },
 ];
 
 /** Imprese completate e non ancora riscosse. */

@@ -1118,6 +1118,8 @@ export type Choice =
   | { kind: 'stanza'; label: string }
   | { kind: 'pesci'; label: string }
   | { kind: 'catalogo-pesci'; label: string }
+  | { kind: 'minigiochi'; label: string }
+  | { kind: 'mercatino'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
   | { kind: 'chiudi'; label: string };
 
@@ -1141,6 +1143,9 @@ export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now())
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });
   if (npc.role === 'locandiera') extra.push({ kind: 'stanza', label: `Prendi una stanza (${ROOM_PRICE} monete)` }, { kind: 'negozio', shop: 'taverna', label: 'Qualcosa da mangiare' });
+  // giochi della locanda da Fabio, il banco del mercatino da Rocco
+  if (npcId === 'fabio') extra.push({ kind: 'minigiochi', label: 'Giochiamo? (freccette, dadi, carte…)' });
+  if (npcId === 'rocco') extra.push({ kind: 'mercatino', label: 'Il tuo banco al mercatino' });
   if (npc.role === 'pescheria') extra.push({ kind: 'pesci', label: 'Vendi il pescato' }, { kind: 'catalogo-pesci', label: 'Catalogo dei pesci' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
   if (ready) {

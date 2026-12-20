@@ -8,6 +8,7 @@ import { ARMA_BY_ID } from './weapons';
 import { addItem, cleanInv, cleanStash, countItem, removeItem, stashPut, type Stack } from './items';
 import { GEAR_BY_ID, SLOTS, type GearSlot } from './gear';
 import type { DailyState } from './daily';
+import { cleanMarket, type MarketState } from './market';
 
 export interface OwnedHero {
   level: number;
@@ -113,6 +114,11 @@ export interface Profile {
   // --- torre dell'infinito ---
   /** record, ripartenza e classifica della Torre dell'Infinito */
   torre?: TowerRecord;
+  // --- locanda e mercatino ---
+  /** il banco del mercatino in piazza: cosa c'è in vendita e quanto si è incassato */
+  mercato?: MarketState;
+  /** record ai giochi della locanda (freccette: meno freccette per chiudere; bevute: più boccali) */
+  locanda?: { record: Record<string, number> };
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -196,6 +202,12 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.skinNuove = Array.isArray(p.skinNuove) ? p.skinNuove.filter((k: unknown) => typeof k === 'string').slice(0, 200) : [];
     p.cesta = Array.isArray(p.cesta) ? p.cesta.filter((c) => c && typeof c.id === 'string' && typeof c.kg === 'number' && isFinite(c.kg) && c.kg > 0).slice(0, 400) : [];
     p.stat = numMap(p.stat);
+    // --- locanda e mercatino ---
+    const mercato = cleanMarket(p.mercato);
+    if (mercato) p.mercato = mercato;
+    else delete p.mercato;
+    if (p.locanda && typeof p.locanda === 'object') p.locanda = { record: numMap(p.locanda.record) };
+    else delete p.locanda;
     p.gear = Array.isArray(p.gear) ? [...new Set(p.gear.filter((x) => typeof x === 'string' && GEAR_BY_ID[x]))] : [];
     if (typeof p.nome !== 'string') delete p.nome;
     else p.nome = p.nome.replace(/[<>]/g, '').trim().slice(0, 12) || undefined;
