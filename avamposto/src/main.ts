@@ -364,7 +364,7 @@ function drawTitle(dt: number) {
     const spr = charSprites(c.look);
     const f = Math.floor(tt * (c.z ? 9 : 13) + c.ph) % 8;
     const fx = W * 0.15 + ((c.x + tt * 6) % (W + 160)) ;
-    const x = Math.floor(fx) - 14, y = base - 33;
+    const x = Math.floor(fx) - 12, y = base - 39;
     tx.fillStyle = 'rgba(0,0,0,.3)'; tx.beginPath(); tx.ellipse(x + 14, base, 7, 2, 0, 0, 7); tx.fill();
     tx.drawImage(spr.side[f], x, Math.round(y));
   }

@@ -277,7 +277,7 @@ export class Game {
           if (f.sfx) sfx(f.sfx, 0.7);
           if (f.fxKind) this.fx(f.fxKind, f.x, f.y, p.level);
         }
-        if (this.interactT >= f.dur) { this.interactT = 0; this.interactKey = ''; this.doInteraction(f); }
+        if (this.interactT >= f.dur) { this.interactT = 0; this.interactKey = ''; this.input.interact = false; this.doInteraction(f); }
       }
     } else { this.interactT = 0; this.interactKey = ''; }
   }

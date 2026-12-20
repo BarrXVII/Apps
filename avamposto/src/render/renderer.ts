@@ -12,7 +12,7 @@ import { propSprite, shadowSprite } from '../art/props';
 import { charSprites, weaponSprite, W as CW, H as CH } from '../art/characters';
 import { tracerSprite, lightSprite, glowSprite, glintSprite, flameSprite, songSprite, puffSprite } from '../art/fx';
 import { Particles } from './particles';
-import { makeCanvas, ctx2d, type Canvas } from '../art/pix';
+import { makeCanvas, ctx2d, silhouette, type Canvas } from '../art/pix';
 import { hash2, clamp, lerp } from '../core/util';
 
 interface Drawable { y: number; draw: () => void; }
@@ -30,6 +30,9 @@ export class Renderer {
   parts = new Particles();
   dark: Canvas;
   dx: CanvasRenderingContext2D;
+  /** Livello delle ombre proiettate: sagome bianche, poi colorate e fuse in un colpo solo (niente doppie ombre). */
+  shc: Canvas;
+  shx: CanvasRenderingContext2D;
   t = 0;
   reduceShake = false;
   private ambient: { x: number; y: number; vx: number; vy: number; s: number }[] = [];
@@ -39,6 +42,8 @@ export class Renderer {
     this.x = ctx2d(canvas);
     this.dark = makeCanvas(16, 16);
     this.dx = ctx2d(this.dark);
+    this.shc = makeCanvas(16, 16);
+    this.shx = ctx2d(this.shc);
     for (let i = 0; i < 26; i++) this.ambient.push({ x: Math.random() * 500, y: Math.random() * 300, vx: 4 + Math.random() * 6, vy: 2 + Math.random() * 4, s: Math.random() });
   }
 
@@ -55,6 +60,9 @@ export class Renderer {
     this.dark.height = this.VH;
     this.x = ctx2d(this.canvas);
     this.dx = ctx2d(this.dark);
+    this.shc.width = this.VW;
+    this.shc.height = this.VH;
+    this.shx = ctx2d(this.shc);
   }
 
   /** Converte coordinate dello schermo (pixel CSS) in coordinate del mondo. */
@@ -170,6 +178,7 @@ export class Renderer {
       const w = m.wallAt(level, x, y);
       if (w) items.push({ y: y * TILE + 15, draw: () => this.drawWall(g, level, x, y, w) });
     }
+    if (level === 0 && !only) this.drawCastShadows(g, cx, cy, x0, y0, x1, y1);
     // particelle a terra
     for (const pt of this.parts.list) if (pt.floor && pt.level === level) this.drawParticle(pt);
     // attori, oggetti raccoglibili, lanci
@@ -226,6 +235,83 @@ export class Renderer {
     this.blit(spr, pt.x, pt.y - pt.z, pt.rot, pt.scale);
     c.globalCompositeOperation = 'source-over';
     c.globalAlpha = 1;
+  }
+
+  /**
+   * Ombre proiettate dal sole: ogni oggetto proietta la propria sagoma schiacciata e inclinata
+   * verso il basso; la direzione segue l'ora (mattina a sinistra, sera a destra) e si allunga al tramonto.
+   */
+  drawCastShadows(g: Game, cx: number, cy: number, x0: number, y0: number, x1: number, y1: number) {
+    const dk = g.darkness;
+    if (dk >= 0.95) return;
+    const h = clamp(g.hour, 5, 20);
+    const day = clamp((h - 6) / 12, 0, 1);              // 0 alba … 1 tramonto
+    const kx = lerp(-0.85, 0.85, day);                    // inclinazione orizzontale
+    const m = 0.32 + Math.abs(day - 0.5) * 0.5;           // lunghezza: corte a mezzogiorno
+    const s = this.shx, m2 = g.map;
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.clearRect(0, 0, this.VW, this.VH);
+    s.fillStyle = '#fff';
+    // proiezione: un punto alto z sopra la base (bx,by) finisce in (x + kx*z, by + m*z)
+    const proj = (baseY: number) => s.setTransform(1, 0, -kx, -m, kx * baseY - cx, (1 + m) * baseY - cy);
+    // muri e edifici: scatole proiettate timbrando la pianta lungo la direzione del sole
+    const box = (wx: number, wy: number, ww: number, wh: number, hgt: number) => {
+      const steps = Math.max(2, Math.ceil(hgt * Math.max(Math.abs(kx), m) / 2));
+      for (let i = 0; i <= steps; i++) {
+        const z = (hgt * i) / steps;
+        s.fillRect(Math.round(wx + kx * z - cx), Math.round(wy + m * z - cy), ww, wh);
+      }
+    };
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    for (let y = y0 - 2; y <= y1; y++) for (let x = x0 - 3; x <= x1; x++) {
+      const w = m2.wallAt(0, x, y);
+      if (!w) continue;
+      const low = LOW_WALLS.has(w);
+      box(x * TILE, y * TILE, TILE, TILE, low ? (w === Wl.FENCE ? 5 : 8) : WALL_H);
+    }
+    for (const b of m2.buildings) {
+      if (b.floors < 2) continue;
+      if ((b.x + b.w) * TILE < cx - 120 || b.x * TILE > cx + this.VW + 40 || (b.y + b.h) * TILE < cy - 40 || b.y * TILE > cy + this.VH + 40) continue;
+      box(b.x * TILE, b.y * TILE, b.w * TILE, b.h * TILE, b.floors * WALL_H);
+    }
+    // oggetti: la loro sagoma
+    const seen = new Set<Prop>();
+    for (let y = y0 - 2; y <= y1 + 2; y++) for (let x = x0 - 3; x <= x1; x++) {
+      const pr = m2.propAt(0, x, y);
+      if (!pr || seen.has(pr) || FLAT.has(pr.kind) || (pr.state === 1 && (pr.kind === 'tree' || pr.kind === 'pine' || pr.kind === 'deadtree'))) continue;
+      seen.add(pr);
+      let state = pr.state;
+      if (pr.kind === 'falo') state = g.op.lit ? 1 : 0;
+      const spr = propSprite(pr.kind, pr.w, pr.h, pr.v, state);
+      let sil = silCache.get(spr.c);
+      if (!sil) { sil = silhouette(spr.c); silCache.set(spr.c, sil); }
+      const baseY = (pr.y + pr.h) * TILE - 2;
+      proj(baseY);
+      s.drawImage(sil, pr.x * TILE + spr.ox, pr.y * TILE + spr.oy);
+    }
+    // personaggi
+    for (const a of g.actors) {
+      if (a.level !== 0 || a.dead || a.x < cx - 60 || a.x > cx + this.VW + 60 || a.y < cy - 40 || a.y > cy + this.VH + 80) continue;
+      const spr = charSprites(a.look);
+      const fr = a.face === 'side' ? spr.flashSide : a.face === 'down' ? spr.flashDown : spr.flashUp;
+      const f = a.moving ? Math.floor(a.walk * 2) % 8 : 8 + (Math.floor(this.t * 0.9 + a.id * 0.37) % 2);
+      proj(Math.round(a.y));
+      s.translate(Math.round(a.x), Math.round(a.y));
+      s.scale((a.face === 'side' && a.flip ? -1 : 1) * a.scale, a.scale);
+      s.drawImage(fr[f], -CW / 2, -CH + 1);
+    }
+    // colora le sagome e fondile sul terreno
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.globalCompositeOperation = 'source-in';
+    s.fillStyle = '#140e1c';
+    s.fillRect(0, 0, this.VW, this.VH);
+    s.globalCompositeOperation = 'source-over';
+    const c = this.x;
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 0.34 * (1 - dk);
+    c.drawImage(this.shc, 0, 0);
+    c.restore();
   }
 
   drawWall(g: Game, level: number, x: number, y: number, w: number) {
@@ -360,10 +446,11 @@ export class Renderer {
     }
     const spr = propSprite(pr.kind, pr.w, pr.h, pr.v, state);
     const px = pr.x * TILE, py = pr.y * TILE;
-    if (!FLAT.has(pr.kind) && pr.kind !== 'tree' && pr.kind !== 'pine') c.drawImage(shadowSprite(Math.min(48, pr.w * 14)), px + pr.w * 8 - Math.min(48, pr.w * 14) / 2, py + pr.h * TILE - 4);
+    // ombra di contatto sotto la base (l'ombra lunga è nel livello delle ombre proiettate)
+    if (!FLAT.has(pr.kind) && pr.level === 0) { const sw = Math.min(40, pr.w * 12); c.globalAlpha = 0.6; c.drawImage(shadowSprite(sw), px + pr.w * 8 - sw / 2, py + pr.h * TILE - 3); c.globalAlpha = 1; }
     // gli alberi ondeggiano leggermente
     if ((pr.kind === 'tree' || pr.kind === 'pine') && pr.state !== 1) {
-      c.drawImage(shadowSprite(30), px + 8 - 15, py + 10);
+      c.globalAlpha = 0.5; c.drawImage(shadowSprite(14), px + 8 - 7, py + 12); c.globalAlpha = 1;
       const sway = Math.sin(this.t * 1.3 + pr.x * 0.9 + pr.y * 0.4) * 0.6;
       c.save();
       c.translate(px + 8, py + 14);
@@ -430,7 +517,7 @@ export class Renderer {
     if (a.burn > 0 && Math.random() < 0.4) this.parts.fire('flame', a.x + (Math.random() - 0.5) * 8, a.y - Math.random() * 14 * s, a.level);
     // barra della vita dei nemici feriti
     if ((a.team === 'zombie' || a.team === 'hostile') && a.hp < a.maxHp) {
-      const bw = a.boss ? 30 : 14, bx = Math.round(a.x - bw / 2), by = Math.round(a.y - 33 * s - 2);
+      const bw = a.boss ? 30 : 14, bx = Math.round(a.x - bw / 2), by = Math.round(a.y - 40 * s - 2);
       c.fillStyle = '#1b1520'; c.fillRect(bx - 1, by - 1, bw + 2, 4);
       c.fillStyle = '#5a1a1a'; c.fillRect(bx, by, bw, 2);
       c.fillStyle = a.team === 'zombie' ? '#9ad04a' : '#e05a3a'; c.fillRect(bx, by, Math.ceil(bw * a.hp / a.maxHp), 2);
@@ -451,7 +538,7 @@ export class Renderer {
       ang += swing * (Math.cos(a.aim) < 0 ? -1 : 1);
     }
     const recoil = !melee && a.attackAnim > 0.6 ? -2 : 0;
-    const hx = ax + Math.cos(a.aim) * (6 + recoil), hy = ay - 11 * s + Math.sin(a.aim) * 3 + (a.moving && Math.abs(Math.sin(a.walk * Math.PI)) > 0.7 ? -1 : 0);
+    const hx = ax + Math.cos(a.aim) * (6 + recoil), hy = ay - 17 * s + Math.sin(a.aim) * 3 + (a.moving && Math.abs(Math.sin(a.walk * Math.PI)) > 0.7 ? -1 : 0);
     c.save();
     c.translate(Math.round(hx), Math.round(hy));
     c.rotate(ang);
@@ -658,4 +745,5 @@ export class Renderer {
   }
 }
 
+const silCache = new WeakMap<Canvas, Canvas>();
 const FLAT = new Set(['stairs', 'corpse', 'crops', 'spikes', 'papers', 'trash']);

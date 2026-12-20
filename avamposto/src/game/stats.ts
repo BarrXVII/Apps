@@ -1,6 +1,6 @@
 // Le 7 doti dei sopravvissuti (scala 1-10), i talenti unici e la generazione dei personaggi.
 
-import type { Look, HeadGear, HairStyle } from '../art/characters';
+import type { Look, HeadGear, HairStyle, Body, Posture } from '../art/characters';
 import { pick, randInt, type RNG } from '../core/util';
 
 export const STAT_KEYS = ['FOR', 'PER', 'RES', 'CAR', 'INT', 'AGI', 'SOR'] as const;
@@ -105,6 +105,9 @@ export function randomLook(r: RNG, female = r() < 0.5): Look {
     beard: !female && r() < 0.3,
     scarf: r() < 0.2 ? pick(r, ['#8a2a2a', '#d8c070', '#3a6a8a']) : undefined,
     seed: Math.floor(r() * 1000),
+    body: pick(r, ['normal', 'normal', 'slim', 'skinny', 'big', 'fat'] as Body[]),
+    height: Math.floor(r() * 4) - 2,
+    posture: pick(r, ['normal', 'normal', 'upright', 'slouch', 'lean'] as Posture[]),
   };
 }
 

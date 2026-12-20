@@ -21,7 +21,7 @@ export function propSprite(kind: string, w: number, h: number, v = 0, state = 0)
 function mk(w: number, h: number, ox: number, oy: number, fn: (p: Painter, r: () => number) => void, seed = 1, outline = true): PropSprite {
   const p = new Painter(w, h);
   fn(p, mulberry32(seed));
-  if (outline) p.outline(OUT);
+  if (outline) { p.soften(0.12); p.selout(OUT, 0.4); }
   return { c: p.c, ox, oy };
 }
 

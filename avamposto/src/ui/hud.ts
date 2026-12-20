@@ -295,12 +295,22 @@ export class Hud {
 
   // ---------------- avvisi ----------------
   toast(text: string, ic?: string) {
+    // stesso avviso ripetuto: rinfresca quello esistente invece di impilarlo
+    const same = Array.from(this.toasts.children).find((c) => (c as HTMLElement).dataset.text === text) as HTMLElement | undefined;
+    if (same) {
+      same.classList.remove('out');
+      same.style.animation = 'none'; void same.offsetWidth; same.style.animation = '';
+      clearTimeout(Number(same.dataset.timer));
+      same.dataset.timer = String(setTimeout(() => { same.classList.add('out'); setTimeout(() => same.remove(), 300); }, 3200));
+      return;
+    }
     const el = document.createElement('div');
+    el.dataset.text = text;
     el.className = 'toast';
     el.innerHTML = `${ic ? img(ic, 'ico s') : ''}<span>${esc(text)}</span>`;
     this.toasts.prepend(el);
     while (this.toasts.children.length > 3) this.toasts.lastElementChild!.remove();
-    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, 3200);
+    el.dataset.timer = String(setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, 3200));
   }
 
   banner(title: string, sub: string) {
@@ -445,7 +455,7 @@ export class Hud {
     const seen = new Set<number>();
     for (const a of g.actors) {
       if (!a.bark || a.dead || a.level !== g.player.level) continue;
-      const s = this.r.worldToScreen(a.x, a.y - 38 * a.scale);
+      const s = this.r.worldToScreen(a.x, a.y - 45 * a.scale);
       if (s.x < 0 || s.y < 0 || s.x > innerWidth || s.y > innerHeight) continue;
       seen.add(a.id);
       let el = this.barks.get(a.id);

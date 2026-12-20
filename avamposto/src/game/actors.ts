@@ -114,8 +114,18 @@ export function newActor(p: Partial<Actor> & { team: Team; kind: string; look: L
 
 export function enemyActor(kind: string, x: number, y: number, level: number): Actor {
   const d = ENEMIES[kind];
+  // ogni individuo ha corporatura, altezza e postura sue (i boss restano come disegnati)
+  const look: Look = { ...d.look, seed: Math.floor(Math.random() * 60) };
+  if (!d.boss) {
+    const r = Math.random;
+    if (!d.look.body) look.body = (['normal', 'normal', 'slim', 'skinny', 'big', 'fat'] as const)[Math.floor(r() * 6)];
+    if (look.height === undefined) look.height = Math.floor(r() * 4) - 2;
+    if (!look.posture) look.posture = d.team === 'zombie'
+      ? (['hunch', 'hunch', 'slouch', 'lean', 'normal'] as const)[Math.floor(r() * 5)]
+      : (['normal', 'upright', 'upright', 'lean'] as const)[Math.floor(r() * 4)];
+  }
   return newActor({
-    team: d.team, kind, name: d.name, look: { ...d.look, seed: Math.floor(Math.random() * 999) }, x, y, level, hp: d.hp, maxHp: d.hp,
+    team: d.team, kind, name: d.name, look, x, y, level, hp: d.hp, maxHp: d.hp,
     speed: d.speed * (0.9 + Math.random() * 0.2), armor: d.armor, weapon: d.weapon, scale: d.scale, boss: d.boss, special: d.special,
     r: 5 * d.scale, dmg: d.dmg, mag: 99,
   });
