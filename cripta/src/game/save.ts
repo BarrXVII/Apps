@@ -7,6 +7,7 @@ import { ARMA_BY_ID } from './weapons';
 import { addItem, cleanInv, cleanStash, countItem, removeItem, stashPut, type Stack } from './items';
 import { GEAR_BY_ID, SLOTS, type GearSlot } from './gear';
 import type { DailyState } from './daily';
+import { cleanStory, type StoryState } from './story';
 
 export interface OwnedHero {
   level: number;
@@ -109,6 +110,9 @@ export interface Profile {
   bauli: Record<string, number>;
   /** edifici ripuliti dai mostri: id → momento in cui è caduto l'ultimo */
   edifici: Record<string, number>;
+  // --- storia, legami e scelte ---
+  /** il mistero di Pietranera: indizi, bivi morali, amicizie, visioni e finale (src/game/story.ts) */
+  storia?: StoryState;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -197,6 +201,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.trofei = Array.isArray(p.trofei) ? p.trofei.filter((x) => typeof x === 'string') : [];
     p.pietre = Array.isArray(p.pietre) ? p.pietre.filter((x) => typeof x === 'string') : [];
     if (p.daily && (typeof p.daily !== 'object' || !Array.isArray(p.daily.tasks))) delete p.daily;
+    // --- storia, legami e scelte ---
+    p.storia = cleanStory(p.storia);
+    if (!p.storia) delete p.storia;
     if (p.casa) {
       p.casa.mobili = Array.isArray(p.casa.mobili) ? p.casa.mobili.filter((x) => typeof x === 'string') : [];
       const posti = p.casa.posti && typeof p.casa.posti === 'object' ? p.casa.posti : {};

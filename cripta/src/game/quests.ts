@@ -4,6 +4,7 @@ import type { PackId } from './packs';
 import type { RegionId } from './overworld';
 import type { Hat, Weapon, Extra, Chest, Face, HairLook } from './heroes';
 import type { ShopId } from './shops';
+import { STORY_QUESTS } from './storyquests';
 
 // ───────────────────────── NPC ─────────────────────────
 
@@ -358,6 +359,8 @@ export interface QuestDef {
   done: string;
   /** commissione che si ripete: tornata disponibile dopo una pausa */
   repeat?: boolean;
+  /** condizione in più per offrirla (eroe posseduto, finale raggiunto…): missioni della storia */
+  gate?: (p: QuestProfile) => boolean;
 }
 
 export const ITEM_NAMES: Record<string, string> = {
@@ -744,6 +747,9 @@ export const QUESTS: QuestDef[] = [
   },
 ];
 
+// la storia nuova (capitolo finale, missioni personali, eroi leggendari, dopo la guerra): src/game/storyquests.ts
+QUESTS.push(...STORY_QUESTS);
+
 // ───── commissioni di Cecilia: sempre qualcosa da fare, ma non una dopo l'altra ─────
 
 /** pausa fra una commissione e la successiva (millisecondi di tempo vero) */
@@ -953,7 +959,7 @@ export function errandWait(p: QuestProfile, now = Date.now()): number {
 
 /** Missioni che un NPC può offrire adesso. */
 export function offers(p: QuestProfile, npc: string, now = Date.now()): QuestDef[] {
-  const story = QUESTS.filter((q) => q.giver === npc && !p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta'));
+  const story = QUESTS.filter((q) => q.giver === npc && !p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta') && (!q.gate || q.gate(p)));
   const e = nextErrand(p, npc, now);
   return e ? [...story, e] : story;
 }
@@ -969,7 +975,7 @@ export function active(p: QuestProfile): QuestDef[] {
 
 export function accept(p: QuestProfile, id: string): boolean {
   const q = QUEST_BY_ID[id];
-  if (!q || p.quests[id] || !q.requires.every((r) => p.quests[r]?.s === 'fatta')) return false;
+  if (!q || p.quests[id] || !q.requires.every((r) => p.quests[r]?.s === 'fatta') || (q.gate && !q.gate(p))) return false;
   if (q.repeat && nextErrand(p, q.giver)?.id !== id) return false;
   p.quests[id] = { s: 'attiva', n: 0, seen: q.objective.kind === 'esplora' ? [] : undefined };
   settleDone(p);
@@ -1103,7 +1109,7 @@ export function tracked(p: QuestProfile, prefer?: string): QuestDef | null {
 
 /** Il prossimo NPC da cui andare se non ci sono missioni attive. */
 export function nextGiver(p: QuestProfile): string | null {
-  for (const q of QUESTS) if (!p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta')) return q.giver;
+  for (const q of QUESTS) if (!p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta') && (!q.gate || q.gate(p))) return q.giver;
   return null;
 }
 
@@ -1119,7 +1125,9 @@ export type Choice =
   | { kind: 'pesci'; label: string }
   | { kind: 'catalogo-pesci'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
-  | { kind: 'chiudi'; label: string };
+  | { kind: 'chiudi'; label: string }
+  /** scelte della storia (bivi, regali, confidenze): le gestisce src/storydirector.ts */
+  | { kind: 'storia'; id: string; label: string };
 
 export interface Talk {
   npc: NpcDef;
@@ -1127,6 +1135,8 @@ export interface Talk {
   /** titolo della missione di cui si parla, se c'è */
   quest?: QuestDef;
   choices: Choice[];
+  /** cuori dell'amicizia (0-5), mostrati nel dialogo */
+  hearts?: number;
 }
 
 /**

@@ -1,0 +1,460 @@
+/* ───────── storia: visioni, scene dei boss, scelte, indizi, finali, battute ───────── */
+
+/* bande nere da cinema (visioni e scene dei boss) */
+.cine-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 13vh;
+  background: #000;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.3, 1);
+  animation: cineIn 0.5s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.cine-bar.top {
+  top: 0;
+  --from: -100%;
+}
+.cine-bar.bottom {
+  bottom: 0;
+  --from: 100%;
+}
+@keyframes cineIn {
+  from {
+    transform: translateY(var(--from));
+  }
+}
+.out > .cine-bar.top {
+  transform: translateY(-100%);
+}
+.out > .cine-bar.bottom {
+  transform: translateY(100%);
+}
+.cine-skip {
+  position: absolute;
+  right: calc(12px + var(--sar));
+  bottom: calc(3vh + var(--sab));
+  z-index: 2;
+  opacity: 0.85;
+}
+
+/* visione */
+.vis-back {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  cursor: pointer;
+  background: radial-gradient(ellipse at center, transparent 45%, #1a0f0688 100%);
+  animation: fade 0.4s;
+  transition: opacity 0.45s;
+}
+.vis-back.out {
+  opacity: 0;
+}
+.vis-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(13vh + 10px);
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 140px));
+  padding: 10px 16px 8px;
+  background: linear-gradient(180deg, #2a1c0ee6, #140c06ee);
+  border: 2px solid #8a6a3a;
+  box-shadow: 0 0 0 2px #0a0503, 0 4px 0 #000a;
+  color: #f0dcb4;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vis-card small {
+  font-size: 0.68rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: #c8a060;
+}
+.vis-card b {
+  font-family: var(--gothic);
+  font-size: 1.5rem;
+  line-height: 1;
+  color: #ffe2a8;
+}
+.vis-text {
+  min-height: 3em;
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+  line-height: 1.38;
+}
+.vis-hint {
+  align-self: flex-end;
+  font-size: 0.66rem;
+  color: #a88a5a;
+}
+
+/* scena d'ingresso del boss */
+.boss-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  cursor: pointer;
+  transition: opacity 0.38s;
+}
+.boss-intro.out {
+  opacity: 0;
+}
+.boss-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(13vh + 8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 2px 0 #000, 0 0 18px #000;
+  animation: bossCard 0.9s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.35s both;
+}
+@keyframes bossCard {
+  from {
+    opacity: 0;
+    transform: scale(1.5);
+    letter-spacing: 0.4em;
+  }
+}
+.boss-card small {
+  font-size: 0.75rem;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: var(--bc);
+}
+.boss-card b {
+  font-family: var(--gothic);
+  font-size: clamp(2rem, 8vh, 3.4rem);
+  line-height: 1;
+  color: #fff3d0;
+}
+.boss-rule {
+  display: block;
+  width: min(360px, 60vw);
+  height: 2px;
+  margin: 4px 0;
+  background: linear-gradient(90deg, transparent, var(--bc), transparent);
+  animation: rule 0.8s ease-out 0.6s both;
+}
+@keyframes rule {
+  from {
+    transform: scaleX(0);
+  }
+}
+.boss-card em {
+  font-style: normal;
+  font-size: 0.9rem;
+  color: #e8dcc0;
+  max-width: min(560px, 80vw);
+  animation: fade 0.5s 1.1s both;
+}
+
+/* scelte morali */
+.dlg.choice {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 24px - var(--sab));
+}
+.dlg.choice .dlg-text {
+  overflow-y: auto;
+  max-height: 34vh;
+}
+.ch-list {
+  overflow-y: auto;
+  min-height: 0;
+}
+.ch-note {
+  margin: 0 0 6px;
+  font-size: 0.74rem;
+  color: #9fe7ff;
+}
+.ch-vote {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  color: #7dff9a;
+}
+.hearts {
+  font-size: 0.85rem;
+  color: #ff5d7a;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 0 #000;
+}
+.hearts i {
+  font-style: normal;
+  color: #4a3a44;
+}
+
+/* lettura di un indizio: pergamena */
+.modal.parchment {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, #e8d8b0, #cdb688);
+  color: #2a1c10;
+  border: 2px solid #6b5537;
+}
+.modal.parchment h2 {
+  color: #3a2410;
+  font-family: var(--gothic);
+  font-size: 1.7rem;
+  margin: 0;
+}
+.pa-kind {
+  text-align: center;
+  font-size: 0.66rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: #6b4a20;
+}
+.pa-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+.pa-text {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.pa-foot {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #7a2a10;
+  text-align: center;
+}
+
+/* regali */
+.modal.gift {
+  overflow: hidden;
+  max-height: 100%;
+}
+.gift-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+.gift-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  background: #120e1a;
+  color: var(--text);
+  text-align: left;
+}
+.gift-row span {
+  flex: 1;
+}
+.gift-row em {
+  font-style: normal;
+  color: var(--muted);
+}
+.gift-row img {
+  image-rendering: pixelated;
+}
+
+/* finale e titoli di coda */
+.end-back {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #000;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  animation: fade 1.2s;
+  transition: opacity 0.6s;
+  padding: 18px 70px;
+  overflow: hidden;
+}
+.end-back.out {
+  opacity: 0;
+}
+.end-page {
+  max-width: 640px;
+  text-align: center;
+  color: #e8dcc0;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.9s, transform 0.9s;
+}
+.end-page.in {
+  opacity: 1;
+  transform: none;
+}
+.end-page small {
+  display: block;
+  font-size: 0.72rem;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: #a89070;
+}
+.end-title p {
+  font-family: var(--gothic);
+  font-size: clamp(2.2rem, 10vh, 3.6rem);
+  margin: 4px 0 0;
+  color: #ffe2a8;
+}
+.end-scene p,
+.end-epi p {
+  font-size: 1.02rem;
+  line-height: 1.5;
+  margin: 0;
+}
+.end-epi p {
+  color: #c8d8c0;
+}
+.end-credits {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+.credits-roll {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  animation: roll 13s linear forwards;
+}
+@keyframes roll {
+  from {
+    transform: translateY(60vh);
+  }
+  to {
+    transform: translateY(-110%);
+  }
+}
+.cr small {
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #a89070;
+}
+.cr b {
+  font-size: 1rem;
+  color: #fff3d0;
+}
+
+/* diario dei segreti */
+.modal.sj {
+  width: min(640px, 96vw);
+  max-height: 94vh;
+  overflow: hidden;
+  padding: 12px 16px;
+  gap: 8px;
+}
+.modal.sj h2 {
+  margin: 0;
+  padding-right: 44px;
+  text-align: left;
+}
+.sj-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sj-list {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 4px;
+}
+.sj-seal,
+.sj-secret,
+.sj-clue,
+.sj-bond {
+  border: 1px solid var(--line);
+  background: #120e1a;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sj-seal b {
+  color: #7dffcf;
+  letter-spacing: 2px;
+}
+.sj-seal span,
+.sj-clue p,
+.sj-bond p,
+.sj-secret p {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.35;
+}
+.sj-secret {
+  border-color: #ffd23f;
+}
+.sj-secret b {
+  color: #ffd23f;
+}
+.sj-clue small,
+.sj-bond small {
+  font-size: 0.68rem;
+  color: #c8a060;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.sj-clue.locked b {
+  color: #5a5070;
+}
+
+/* battute fra eroi: nuvoletta piccola sotto la riga in alto, centrata */
+.banter {
+  position: fixed;
+  left: 50%;
+  top: calc(52px + var(--sat));
+  transform: translateX(-50%);
+  z-index: 14;
+  max-width: min(420px, 56vw);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  background: #0d0a12e6;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.banter.in {
+  opacity: 1;
+  animation: banterIn 0.35s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+}
+@keyframes banterIn {
+  from {
+    transform: translateX(-50%) translateY(-6px) scale(0.92);
+  }
+}
+.banter.out {
+  opacity: 0;
+}
+.banter img {
+  image-rendering: pixelated;
+  border-radius: 50%;
+  background: #1b1726;
+  flex: none;
+}
+.banter b {
+  display: block;
+  font-size: 0.68rem;
+}
+.banter span {
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: var(--text);
+}

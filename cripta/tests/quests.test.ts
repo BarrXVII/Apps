@@ -5,6 +5,7 @@ import { overworld, LAIRS, REGIONS, VILLAGE, CAVE_BOSSES } from '../src/game/ove
 import { CAVE_POOL } from '../src/game/interiors';
 import { TECHNIQUES, TECH_CAT, heroById, equippedPair, effectiveStats } from '../src/game/heroes';
 import { World, makeSlot } from '../src/game/combat';
+import { SPOT_BY_ID, FINAL_BOSS } from '../src/game/story';
 
 const fresh = (): QuestProfile => ({ xp: 0, fame: 1, points: 0, coins: 0, grimoire: [], quests: {}, freePacks: [] });
 
@@ -17,14 +18,15 @@ describe('dati delle missioni', () => {
       const o = q.objective;
       if (o.kind === 'uccidi') for (const e of o.enemies) expect(ENEMY_BY_ID[e], e).toBeTruthy();
       // i boss hanno una tana nel mondo o una grotta con la loro sala
-      if (o.kind === 'boss') expect(LAIRS[o.enemy] || d.buildings.some((b) => b.boss === o.enemy), o.enemy).toBeTruthy();
+      if (o.kind === 'boss') expect(LAIRS[o.enemy] || d.buildings.some((b) => b.boss === o.enemy) || o.enemy === FINAL_BOSS, o.enemy).toBeTruthy();
       if (o.kind === 'raccogli') {
         expect(ITEM_NAMES[o.item]).toBeTruthy();
         // sulla mappa ce ne sono abbastanza
         expect(d.items.filter((i) => i.item === o.item).length).toBeGreaterThanOrEqual(o.count);
       }
       if (o.kind === 'parla') expect(NPCS[o.npc]).toBeTruthy();
-      if (o.kind === 'esplora') for (const pl of o.places) expect(d.landmarks.some((l) => l.id === pl), pl).toBe(true);
+      // luoghi del mondo o luoghi della storia (agganciati a un luogo del mondo)
+      if (o.kind === 'esplora') for (const pl of o.places) expect(d.landmarks.some((l) => l.id === pl) || !!SPOT_BY_ID[pl], pl).toBe(true);
       // i mostri da uccidere esistono davvero nella regione indicata
       if (o.kind === 'uccidi') {
         const camps = d.camps.filter((c) => !o.region || c.region === o.region);
@@ -39,7 +41,9 @@ describe('dati delle missioni', () => {
   it('si può giocare tutta la storia: ogni conversazione ha un\'uscita, ogni ricompensa si paga una volta', () => {
     const p = fresh();
     let guard = 0;
-    while (Object.values(p.quests).filter((s) => s.s === 'fatta').length < QUESTS.length && guard++ < 200) {
+    // le missioni con una condizione in più (eroi leggendari, dopo il finale) le prova tests/storia.test.ts
+    const plain = QUESTS.filter((q) => !q.gate);
+    while (Object.values(p.quests).filter((s) => s.s === 'fatta').length < plain.length && guard++ < 200) {
       let progressed = false;
       for (const npc of Object.keys(NPCS)) {
         onTalk(p, npc);
@@ -68,7 +72,7 @@ describe('dati delle missioni', () => {
       }
       if (!progressed) break;
     }
-    for (const q of QUESTS) expect(p.quests[q.id]?.s, q.id).toBe('fatta');
+    for (const q of plain) expect(p.quests[q.id]?.s, q.id).toBe('fatta');
     expect(p.freePacks).toContain('oro');
     // a storia finita nessuno ha più nulla da offrire
     for (const npc of Object.keys(NPCS)) {

@@ -10,6 +10,7 @@ import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type Reg
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
 import { GEAR_BY_ID, type GearDef, withGear } from './gear';
+import { vigilioSpecial } from './vigilio';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
 
 export type Team = 'eroi' | 'mostri';
@@ -817,6 +818,15 @@ export class World {
     }
     // il livello della zona in cui si trova l'eroe: scala vasi, bare e premi
     if (isOverworld(this.d)) this.floor = REGIONS[regionOf(this.d, h.x, h.z)].tier;
+  }
+
+  /** un amico del villaggio accorre in battaglia (storia: amicizia al massimo) */
+  callAlly(kind: keyof typeof ALLY_STATS, n: number, life = 14) {
+    const h = this.hero;
+    for (let i = 0; i < n; i++) {
+      const a = (i / Math.max(1, n)) * Math.PI * 2 + 0.6;
+      this.summon(kind, h.x + Math.cos(a) * 1.3, h.z + Math.sin(a) * 1.3, life);
+    }
   }
 
   private summon(kind: keyof typeof ALLY_STATS, x: number, z: number, life: number) {
@@ -2982,6 +2992,11 @@ export class World {
         this.shoot(u, kind, Math.sin(a), Math.cos(a), speed, atk * k, { r: 0.3, life: 2.2, color });
       }
     };
+    if (def.id === 'boss-vigilio') {
+      // boss finale della storia: tre fasi (src/game/vigilio.ts)
+      vigilioSpecial({ atk, u, t, move, enraged, rng: this.rng, zone: (z) => this.addZone(z, 'mostri'), ring, minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
+      return;
+    }
     switch (def.shape) {
       case 'boss-ratto':
         if (move === 0) {

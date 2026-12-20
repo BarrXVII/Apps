@@ -81,6 +81,8 @@ export const BOSSES: EnemyDef[] = [
   { id: 'boss-cristallo', name: 'Colosso di Cristallo', ai: 'boss', hp: 2600, atk: 60, def: 28, spd: 2.3, rate: 0.6, range: 2.1, radius: 1.25, coins: 200, from: 99, weight: 0, color: '#6ab8e8', accent: '#e0b0ff', shape: 'boss-cristallo', boss: true },
   { id: 'boss-verme', name: 'Grande Verme delle Sabbie', ai: 'boss', hp: 2700, atk: 62, def: 22, spd: 3.0, rate: 0.7, range: 2.3, radius: 1.3, coins: 240, from: 99, weight: 0, color: '#b8784a', accent: '#ffd23f', shape: 'boss-verme', boss: true },
   { id: 'boss-ares', name: 'Ares, il Gatto di Brace', ai: 'boss', hp: 2600, atk: 60, def: 22, spd: 3.6, rate: 0.9, range: 2.2, radius: 1.3, coins: 230, from: 99, weight: 0, color: '#d9853b', accent: '#ffb347', shape: 'boss-ares', boss: true },
+  // il boss finale della storia: Vigilio, il Re Senza Sepolcro (Cripta sotto la fontana); tre fasi in vigilio.ts
+  { id: 'boss-vigilio', name: 'Vigilio, il Re Senza Sepolcro', ai: 'boss', hp: 3400, atk: 64, def: 26, spd: 3.0, rate: 0.75, range: 2.2, radius: 1.1, coins: 400, from: 99, weight: 0, color: '#3a3450', accent: '#7dffcf', shape: 'boss-cavaliere', boss: true },
   { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 2500, atk: 60, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
 ];
 

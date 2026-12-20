@@ -13,6 +13,7 @@ import { makeSlot, type GameEvent, type HeroSlot, type Input, type Pickup, type 
 import { heroById, skinOf } from '../game/heroes';
 import { ARMA_BY_ID } from '../game/weapons';
 import type { Needs } from '../game/items';
+import type { StoryNet } from '../game/story';
 
 /** Come ricostruire una carta dall'altra parte. */
 export interface SlotSpec {
@@ -93,7 +94,9 @@ export type Msg =
   | { t: 'fuori' }
   /** chi si è unito ha perso il filo (stato incompleto o luogo sbagliato): chi ospita rimanda tutto */
   | { t: 'rifai' }
-  | { t: 'avviso'; text: string };
+  | { t: 'avviso'; text: string }
+  /** storia: visioni, bivi morali (chi si è unito vota), finale */
+  | { t: 'storia'; d: StoryNet };
 
 const INF = 1e9;
 /** campi che restano solo da chi ospita (riferimenti, insiemi, definizioni intere) */

@@ -173,6 +173,7 @@ uniform vec2 res;
 uniform float cNear;
 uniform float cFar;
 uniform float levels;
+uniform float sepia;
 varying vec2 vUv;
 
 float lin(float d) {
@@ -192,6 +193,14 @@ void main() {
   gl_FragColor = vec4(c.rgb, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  // visioni del passato: il mondo si fa seppia e si scurisce ai bordi
+  if (sepia > 0.0) {
+    float g = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 sp = vec3(g * 1.07, g * 0.9, g * 0.68);
+    vec2 q = vUv - 0.5;
+    float vig = 1.0 - dot(q, q) * 1.4;
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, sp * vig, sepia);
+  }
   // Colore a 15 bit (32 livelli per canale) con la retinatura 4×4 delle console anni '90.
   float b = bayer4(gl_FragCoord.xy) - 0.5;
   gl_FragColor.rgb = clamp(floor(gl_FragColor.rgb * levels + 0.5 + b) / levels, 0.0, 1.0);
@@ -226,6 +235,7 @@ export class PixelPipeline {
         cNear: { value: 0.1 },
         cFar: { value: 100 },
         levels: { value: 31 },
+        sepia: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -233,6 +243,11 @@ export class PixelPipeline {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
     quad.frustumCulled = false;
     this.quadScene.add(quad);
+  }
+
+  /** Seppia delle visioni: 0 colori veri, 1 tutto seppia. */
+  setSepia(k: number) {
+    this.mat.uniforms.sepia.value = Math.max(0, Math.min(1, k));
   }
 
   /** Dimensiona il canvas a bassa risoluzione e lo ingrandisce a blocchi via CSS. */
