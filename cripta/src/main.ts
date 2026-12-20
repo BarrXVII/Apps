@@ -4054,6 +4054,7 @@ function hudInfo() {
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
     points: profile.points,
     npc: nearNpc ? NPCS[nearNpc].name : null,
+    npcVerb: nearNpc && asleepNow.has(nearNpc) ? "Bussa" : undefined,
     quest,
     sky: outside
       ? ""

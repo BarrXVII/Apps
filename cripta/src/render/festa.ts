@@ -82,7 +82,7 @@ export class FestaFx {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.fwPos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.fwCol, 3));
-    const m = new THREE.PointsMaterial({ size: 0.22, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: this.glowTex, toneMapped: false });
+    const m = new THREE.PointsMaterial({ size: 0.5, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: this.glowTex, toneMapped: false });
     this.fw = new THREE.Points(g, m);
     this.fw.frustumCulled = false;
     for (let i = 0; i < FW; i++) this.fwPos[i * 3 + 1] = -99;
@@ -379,6 +379,7 @@ export class FestaFx {
       }
       for (let k = 0; k < 5; k++) {
         const gh = this.ghost();
+        gh.g.scale.setScalar(1.7);
         this.deco.add(gh.g);
         this.ghosts.push({ g: gh.g, ang: (k / 5) * Math.PI * 2, r: 3.2 + (k % 2) * 1.6, ph: k * 1.3, mats: gh.mats });
       }
@@ -481,7 +482,7 @@ export class FestaFx {
         const vis = night > 0.35;
         g.g.visible = vis;
         if (!vis) continue;
-        g.g.position.set(this.cx + Math.cos(a) * g.r, 0.5 + Math.sin(t * 1.5 + g.ph) * 0.25, this.cz + Math.sin(a) * g.r);
+        g.g.position.set(this.cx + Math.cos(a) * g.r, 0.8 + Math.sin(t * 1.5 + g.ph) * 0.3, this.cz + Math.sin(a) * g.r);
         g.g.rotation.y = -a + (g.r > 4 ? Math.PI : 0);
         g.g.rotation.z = Math.sin(t * 1.2 + g.ph) * 0.15;
         const op = Math.min(1, (night - 0.35) * 3);
@@ -493,9 +494,10 @@ export class FestaFx {
         this.fwT -= dt;
         if (this.fwT <= 0) {
           this.fwT = 1.4 + Math.random() * 2.2;
-          const x = this.cx + (Math.random() - 0.5) * 14;
-          const z = this.cz - 4 + (Math.random() - 0.5) * 10;
-          const y = 7 + Math.random() * 3;
+          // sopra la piazza, un po' verso chi guarda: dall'alto si vedono bene anche da vicino
+          const x = (Math.abs(hx - this.cx) < 20 ? hx : this.cx) + (Math.random() - 0.5) * 12;
+          const z = (Math.abs(hz - this.cz) < 20 ? hz : this.cz) + 0.5 + Math.random() * 2.5;
+          const y = 3.4 + Math.random() * 1.4;
           const cols = ['#ff5a8a', '#ffd84a', '#7dd0ff', '#9dff7a', '#ff9a3a', '#c88aff'];
           this.burst(x, y, z, cols[Math.floor(Math.random() * cols.length)], 70, 4.2);
           if (Math.random() < 0.4) this.burst(x, y, z, '#ffffff', 25, 2.4);
