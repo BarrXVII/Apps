@@ -40,6 +40,8 @@ export interface ItemDef {
   sta?: number;
   /** fame saziata (su 100) */
   food?: number;
+  /** sete tolta (su 100) */
+  drink?: number;
   /** rimette in piedi gli eroi caduti della squadra con questa frazione di vita */
   revive?: number;
   boost?: Omit<Boost, 't'>;
@@ -59,7 +61,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'pozione-fiato', name: 'Pozione del fiato', kind: 'pozione', desc: 'Per un po’ si corre senza stancarsi mai.', stack: 5, price: 85, rarity: 1, sta: 100, boost: b('fiato', 'Fiato infinito', 45, '#7dff9a', { staFree: true }) },
   { id: 'elisir-fenice', name: 'Elisir della fenice', kind: 'pozione', desc: 'Brucia di luce: rialza gli eroi caduti e cura tutti.', stack: 3, price: 320, rarity: 3, heal: 0.6, revive: 0.5 },
   // ── cibi: saziano e curano un poco; alcuni danno un piccolo aiuto ──
-  { id: 'mela', name: 'Mela rossa', kind: 'cibo', desc: 'Croccante e succosa.', stack: 10, price: 6, rarity: 0, food: 12, heal: 0.05 },
+  { id: 'mela', name: 'Mela rossa', kind: 'cibo', desc: 'Croccante e succosa: toglie anche un po’ di sete.', stack: 10, price: 6, rarity: 0, food: 12, drink: 6, heal: 0.05 },
   { id: 'pane', name: 'Pagnotta', kind: 'cibo', desc: 'Pane nero del forno di Pietranera.', stack: 10, price: 10, rarity: 0, food: 25, heal: 0.08 },
   { id: 'funghi', name: 'Funghi arrosto', kind: 'cibo', desc: 'Raccolti nel bosco, cotti sulla brace.', stack: 10, price: 9, rarity: 0, food: 18, heal: 0.06 },
   { id: 'formaggio', name: 'Formaggio stagionato', kind: 'cibo', desc: 'Pizzica la lingua e aguzza lo sguardo.', stack: 10, price: 18, rarity: 1, food: 20, heal: 0.06, boost: b('formaggio', 'Occhio fino', 60, '#c77dff', { crit: 0.05 }) },
@@ -68,13 +70,13 @@ export const ITEMS: ItemDef[] = [
   { id: 'carne', name: 'Cosciotto arrosto', kind: 'cibo', desc: 'Grondante di grasso: si combatte meglio a pancia piena.', stack: 10, price: 30, rarity: 2, food: 40, heal: 0.15, boost: b('carne', 'Pancia piena', 90, '#ff6b5c', { atk: 0.1 }) },
   { id: 'stufato', name: 'Stufato del cacciatore', kind: 'cibo', desc: 'Caldo e denso: rimette in sesto piano piano.', stack: 10, price: 36, rarity: 2, food: 55, heal: 0.2, boost: b('stufato', 'Calore', 30, '#ff8a5c', { regen: 0.01 }) },
   // ── bevande: ridanno fiato; alcune danno un piccolo aiuto ──
-  { id: 'acqua', name: 'Borraccia d’acqua', kind: 'bevanda', desc: 'Fresca di fonte.', stack: 10, price: 4, rarity: 0, sta: 40 },
-  { id: 'latte', name: 'Latte di capra', kind: 'bevanda', desc: 'Toglie la sete e un po’ di fame.', stack: 10, price: 8, rarity: 0, sta: 35, food: 8 },
-  { id: 'sidro', name: 'Boccale di sidro', kind: 'bevanda', desc: 'Frizzante e un po’ forte.', stack: 10, price: 14, rarity: 1, sta: 50, boost: b('sidro', 'Coraggio', 60, '#ffb347', { atk: 0.06 }) },
-  { id: 'tisana', name: 'Tisana di menta', kind: 'bevanda', desc: 'Il respiro torna lungo e regolare.', stack: 10, price: 16, rarity: 1, sta: 60, boost: b('tisana', 'Respiro calmo', 90, '#7dff9a', { staRegen: 0.5 }) },
-  { id: 'vino', name: 'Vino rosso', kind: 'bevanda', desc: 'Di una vigna dimenticata.', stack: 10, price: 18, rarity: 1, sta: 40, boost: b('vino', 'Brio', 60, '#c77dff', { crit: 0.06 }) },
-  { id: 'idromele', name: 'Idromele dei nani', kind: 'bevanda', desc: 'Scalda le ossa come un’armatura.', stack: 10, price: 26, rarity: 2, sta: 70, boost: b('idromele', 'Scorza dura', 90, '#9fb0c4', { dr: 0.08 }) },
-  { id: 'infuso', name: 'Infuso di bacche', kind: 'bevanda', desc: 'Amaro e potente: sveglia anche i morti.', stack: 10, price: 30, rarity: 2, sta: 100, boost: b('infuso', 'Gambe svelte', 45, '#9fe7ff', { spd: 0.08 }) },
+  { id: 'acqua', name: 'Borraccia d’acqua', kind: 'bevanda', desc: 'Fresca di fonte.', stack: 10, price: 4, rarity: 0, drink: 45 },
+  { id: 'latte', name: 'Latte di capra', kind: 'bevanda', desc: 'Toglie la sete e un po’ di fame.', stack: 10, price: 8, rarity: 0, drink: 30, food: 8 },
+  { id: 'sidro', name: 'Boccale di sidro', kind: 'bevanda', desc: 'Frizzante e un po’ forte.', stack: 10, price: 14, rarity: 1, drink: 30, sta: 20, boost: b('sidro', 'Coraggio', 60, '#ffb347', { atk: 0.06 }) },
+  { id: 'tisana', name: 'Tisana di menta', kind: 'bevanda', desc: 'Il respiro torna lungo e regolare.', stack: 10, price: 16, rarity: 1, drink: 35, sta: 30, boost: b('tisana', 'Respiro calmo', 90, '#7dff9a', { staRegen: 0.5 }) },
+  { id: 'vino', name: 'Vino rosso', kind: 'bevanda', desc: 'Di una vigna dimenticata.', stack: 10, price: 18, rarity: 1, drink: 20, boost: b('vino', 'Brio', 60, '#c77dff', { crit: 0.06 }) },
+  { id: 'idromele', name: 'Idromele dei nani', kind: 'bevanda', desc: 'Scalda le ossa come un’armatura.', stack: 10, price: 26, rarity: 2, drink: 30, sta: 25, boost: b('idromele', 'Scorza dura', 90, '#9fb0c4', { dr: 0.08 }) },
+  { id: 'infuso', name: 'Infuso di bacche', kind: 'bevanda', desc: 'Amaro e potente: sveglia anche i morti.', stack: 10, price: 30, rarity: 2, drink: 25, sta: 100, boost: b('infuso', 'Gambe svelte', 45, '#9fe7ff', { spd: 0.08 }) },
 ];
 
 export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
@@ -88,6 +90,7 @@ export function effectLines(it: ItemDef): string[] {
   if (it.heal) out.push(`Vita +${Math.round(it.heal * 100)}%`);
   if (it.revive) out.push(`Rialza i caduti (${Math.round(it.revive * 100)}% vita)`);
   if (it.food) out.push(`Fame +${it.food}`);
+  if (it.drink) out.push(`Sete +${it.drink}`);
   if (it.sta) out.push(it.sta >= 100 ? 'Resistenza piena' : `Resistenza +${it.sta}`);
   const bo = it.boost;
   if (bo) {
@@ -98,7 +101,7 @@ export function effectLines(it: ItemDef): string[] {
     if (bo.rate) parts.push(`colpi +${Math.round(bo.rate * 100)}%`);
     if (bo.crit) parts.push(`critico +${Math.round(bo.crit * 100)}%`);
     if (bo.regen) parts.push(`vita +${Math.round(bo.regen * 100)}% al secondo`);
-    if (bo.staRegen) parts.push(`fiato +${Math.round(bo.staRegen * 100)}% più veloce`);
+    if (bo.staRegen) parts.push(`resistenza +${Math.round(bo.staRegen * 100)}% più veloce`);
     if (bo.staFree) parts.push('corsa senza fatica');
     out.push(`${parts.join(', ')} per ${bo.max} s`);
   }
@@ -233,12 +236,15 @@ export const CHEST_NAME: Partial<Record<RegionId, string>> = {
 
 export const STA_MAX = 100;
 export const HUNGER_MAX = 100;
-/** fame persa al secondo camminando (piena → vuota in circa 14 minuti), doppia correndo */
+export const THIRST_MAX = 100;
+/** fame persa al secondo (piena → vuota in circa 14 minuti) */
 export const HUNGER_DRAIN = 0.12;
+/** sete persa al secondo (piena → vuota in circa 9 minuti); correre non la cambia: corsa = resistenza */
+export const THIRST_DRAIN = 0.18;
 /** resistenza consumata al secondo correndo e recuperata da fermi/camminando */
 export const STA_DRAIN = 20;
 export const STA_REGEN = 26;
-/** sotto questa soglia di fame la resistenza torna a metà velocità */
+/** sotto questa soglia di fame o di sete la resistenza torna a metà velocità */
 export const HUNGER_LOW = 25;
 /** quanto più veloce si va correndo */
 export const SPRINT_MUL = 1.6;
@@ -246,17 +252,20 @@ export const SPRINT_MUL = 1.6;
 export interface Needs {
   sta: number;
   hunger: number;
+  thirst: number;
   /** secondi prima che la resistenza riparta dopo aver corso */
   staWait: number;
   /** resistenza finita: non si corre finché non risale */
   exhausted: boolean;
   sprinting: boolean;
   boosts: Boost[];
-  /** quando si è avvisato l'ultima volta della fame (per non ripeterlo) */
+  /** quando si è avvisato l'ultima volta della fame e della sete (per non ripeterlo) */
   warned: number;
+  warnedT: number;
   starveT: number;
 }
 
-export function newNeeds(hunger = HUNGER_MAX): Needs {
-  return { sta: STA_MAX, hunger: Math.max(0, Math.min(HUNGER_MAX, hunger)), staWait: 0, exhausted: false, sprinting: false, boosts: [], warned: 100, starveT: 0 };
+export function newNeeds(hunger = HUNGER_MAX, thirst = THIRST_MAX): Needs {
+  const clamp = (v: number, m: number) => Math.max(0, Math.min(m, Number.isFinite(v) ? v : m));
+  return { sta: STA_MAX, hunger: clamp(hunger, HUNGER_MAX), thirst: clamp(thirst, THIRST_MAX), staWait: 0, exhausted: false, sprinting: false, boosts: [], warned: 100, warnedT: 100, starveT: 0 };
 }

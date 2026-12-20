@@ -8,7 +8,7 @@ import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, typ
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
 import { enemyXp } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
-import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN } from './items';
+import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
 
 export type Team = 'eroi' | 'mostri';
 export type UnitKind = 'eroe' | 'mostro' | 'evocato';
@@ -239,7 +239,7 @@ export type GameEvent =
   /** mangiato, bevuto o bevuta una pozione dalla bisaccia */
   | { k: 'consumo'; id: string; kind: ItemKind; x: number; z: number; color: string; name: string }
   /** la fame si fa sentire */
-  | { k: 'fame'; level: 'bassa' | 'vuota' }
+  | { k: 'fame'; level: 'bassa' | 'vuota' | 'sete' | 'secco' }
   /** resistenza finita */
   | { k: 'stanco'; x: number; z: number };
 
@@ -2949,37 +2949,47 @@ export class World {
     } else {
       n.staWait = Math.max(0, n.staWait - dt);
       if (n.staWait <= 0 && n.sta < STA_MAX) {
-        const regen = STA_REGEN * (1 + n.boosts.reduce((a, b) => a + (b.staRegen ?? 0), 0)) * (n.hunger < HUNGER_LOW ? 0.5 : 1) * (h.moving ? 0.7 : 1);
+        const regen = STA_REGEN * (1 + n.boosts.reduce((a, b) => a + (b.staRegen ?? 0), 0)) * (n.hunger < HUNGER_LOW || n.thirst < HUNGER_LOW ? 0.5 : 1) * (h.moving ? 0.7 : 1);
         n.sta = Math.min(STA_MAX, n.sta + regen * dt);
       }
       if (n.exhausted && n.sta >= 35) n.exhausted = false;
     }
-    // in due la fame la sente solo chi ospita: il secondo giocatore ha la sua bisaccia sul suo telefono
+    // in due fame e sete le sente solo chi ospita: il secondo giocatore ha la sua bisaccia sul suo telefono.
+    // Scendono sempre allo stesso ritmo: correre consuma solo la resistenza.
     if (!this.safe && !h.dead && !this.flipped) {
-      const before = n.hunger;
-      n.hunger = Math.max(0, n.hunger - HUNGER_DRAIN * dt * (sprint ? 2 : 1));
-      if (before >= HUNGER_LOW && n.hunger < HUNGER_LOW && n.warned > HUNGER_LOW) {
+      const bh = n.hunger;
+      const bt = n.thirst;
+      n.hunger = Math.max(0, n.hunger - HUNGER_DRAIN * dt);
+      n.thirst = Math.max(0, n.thirst - THIRST_DRAIN * dt);
+      if (bh >= HUNGER_LOW && n.hunger < HUNGER_LOW && n.warned > HUNGER_LOW) {
         n.warned = HUNGER_LOW;
         this.events.push({ k: 'fame', level: 'bassa' });
       }
-      if (n.hunger <= 0) {
-        // digiuno: si perde un po' di vita, ma la fame da sola non abbatte nessuno
+      if (bt >= HUNGER_LOW && n.thirst < HUNGER_LOW && n.warnedT > HUNGER_LOW) {
+        n.warnedT = HUNGER_LOW;
+        this.events.push({ k: 'fame', level: 'sete' });
+      }
+      if (n.hunger <= 0 || n.thirst <= 0) {
+        // digiuno o sete: si perde un po' di vita, ma da sole non abbattono nessuno
         n.starveT += dt;
         if (n.starveT >= 4) {
           n.starveT = 0;
-          if (n.warned > 0) {
-            n.warned = 0;
-            this.events.push({ k: 'fame', level: 'vuota' });
+          const thirsty = n.thirst <= 0;
+          if (thirsty ? n.warnedT > 0 : n.warned > 0) {
+            if (thirsty) n.warnedT = 0;
+            else n.warned = 0;
+            this.events.push({ k: 'fame', level: thirsty ? 'secco' : 'vuota' });
           }
           const floor = h.maxHp * 0.15;
           if (h.hp > floor) {
             h.hp = Math.max(floor, h.hp - h.maxHp * 0.02);
             h.hitFlash = 0.15;
-            this.events.push({ k: 'testo', x: h.x, z: h.z, text: 'Fame!', color: '#ffb347' });
+            this.events.push({ k: 'testo', x: h.x, z: h.z, text: thirsty ? 'Sete!' : 'Fame!', color: thirsty ? '#7fd6ff' : '#ffb347' });
           }
         }
       }
       if (n.hunger > HUNGER_LOW) n.warned = 100;
+      if (n.thirst > HUNGER_LOW) n.warnedT = 100;
     }
     return n.sprinting;
   }
@@ -2993,8 +3003,8 @@ export class World {
     if (h.dead && !it.revive) return 'L’eroe in campo è a terra';
     const fallen = this.team.some((s) => !s.alive);
     const useful =
-      (it.heal && h.hp < h.maxHp - 1) || (it.revive && fallen) || (it.sta && n.sta < STA_MAX - 1) || (it.food && n.hunger < HUNGER_MAX - 1) || it.boost;
-    if (!useful) return it.kind === 'cibo' ? 'Sei già sazio' : it.kind === 'bevanda' ? 'Hai già tutto il fiato' : 'Non serve adesso';
+      (it.heal && h.hp < h.maxHp - 1) || (it.revive && fallen) || (it.sta && n.sta < STA_MAX - 1) || (it.food && n.hunger < HUNGER_MAX - 1) || (it.drink && n.thirst < THIRST_MAX - 1) || it.boost;
+    if (!useful) return it.kind === 'cibo' ? 'Sei già sazio' : it.kind === 'bevanda' ? 'Non hai sete' : 'Non serve adesso';
     return null;
   }
 
@@ -3024,6 +3034,7 @@ export class World {
       if (n.sta >= 35) n.exhausted = false;
     }
     if (it.food) n.hunger = Math.min(HUNGER_MAX, n.hunger + it.food);
+    if (it.drink) n.thirst = Math.min(THIRST_MAX, n.thirst + it.drink);
     if (it.boost) {
       n.boosts = n.boosts.filter((b) => b.id !== it.boost!.id);
       n.boosts.push({ ...it.boost, t: it.boost.max });

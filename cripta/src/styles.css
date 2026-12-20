@@ -1,21 +1,19 @@
-/* Numeri più leggibili: nel Pixelify il 2 e il 5 sembrano delle S. Solo le cifre usano il VT323,
-   un altro carattere pixel dalle forme nette, un po' ingrandito per stare in riga col resto. */
+/* Cifre: solo i numeri (0-9) usano un gotico leggibile, New Rocker. Il 2 e il 5 hanno forme
+   diverse e nette; il resto del testo resta in pixel. */
 @font-face {
   font-family: 'Cifre';
-  src: url('../node_modules/@fontsource/vt323/files/vt323-latin-400-normal.woff2') format('woff2');
+  src: url('../node_modules/@fontsource/new-rocker/files/new-rocker-latin-400-normal.woff2') format('woff2');
   unicode-range: U+0030-0039;
   font-display: swap;
-  size-adjust: 122%;
-  ascent-override: 80%;
+  size-adjust: 96%;
 }
 @font-face {
   font-family: 'Cifre';
-  src: url('../node_modules/@fontsource/vt323/files/vt323-latin-400-normal.woff2') format('woff2');
+  src: url('../node_modules/@fontsource/new-rocker/files/new-rocker-latin-400-normal.woff2') format('woff2');
   unicode-range: U+0030-0039;
   font-weight: 600 900;
   font-display: swap;
-  size-adjust: 122%;
-  ascent-override: 80%;
+  size-adjust: 96%;
 }
 
 :root {
@@ -40,6 +38,7 @@
   --bronze: #6b5537;
   --bone: #e4d8bc;
   font-family: var(--pixel);
+  font-variant-ligatures: no-common-ligatures;
   color: var(--text);
   -webkit-tap-highlight-color: transparent;
 }
@@ -3410,6 +3409,47 @@ button.ability.tech {
   border: 3px solid var(--bronze);
   box-shadow: 0 0 0 3px #0a0506, 0 10px 30px #000;
 }
+.map-stage {
+  position: relative;
+  min-height: 0;
+  max-width: 100%;
+}
+.world-map {
+  touch-action: none;
+  cursor: grab;
+}
+.world-map.dragging {
+  cursor: grabbing;
+}
+.map-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.map-zoom .icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  background: rgba(20, 12, 10, 0.82);
+  border: 2px solid var(--bronze);
+  color: #f3e3c2;
+  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.map-zoom .icon-btn:active {
+  transform: scale(0.88);
+}
+@media (max-height: 460px) {
+  .map-zoom .icon-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 16px;
+  }
+}
 .world-map.swap-in {
   animation: map-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
@@ -4803,13 +4843,23 @@ button.ability.tech {
 }
 
 
-/* ───────────── Fame e fiato nella targa ───────────── */
+/* ───────────── Resistenza, fame e sete nella targa ───────────── */
+.sta-row,
 .needs-row {
   display: grid;
-  grid-template-columns: 9px 1fr 9px 1fr;
   align-items: center;
   gap: 3px;
   margin-top: 3px;
+}
+.sta-row {
+  grid-template-columns: 9px 1fr;
+}
+.needs-row {
+  grid-template-columns: 9px 1fr 9px 1fr;
+  column-gap: 3px;
+}
+.needs-row .need-ico.thirst {
+  margin-left: 4px;
 }
 .need-ico {
   width: 9px;
@@ -4818,12 +4868,15 @@ button.ability.tech {
   background-size: contain;
   background-repeat: no-repeat;
 }
-/* coscia di pollo e goccia di sudore, disegnate a pixel */
+/* coscia di pollo, goccia d'acqua e scarpa alata, disegnate a pixel */
 .need-ico.hunger {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath fill='%23a8462a' d='M2 1h4v1h1v3H6v1H4V5H3V4H2V3H1V2h1z'/%3E%3Cpath fill='%23ff8a5c' d='M3 2h2v1H3z'/%3E%3Cpath fill='%23f2ead8' d='M5 6h1v1h1v1H6V7H5z'/%3E%3C/svg%3E");
 }
-.need-ico.sta {
+.need-ico.thirst {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath fill='%233aa8d8' d='M4 1h1v1h1v2h1v3H6v1H3V7H2V4h1V2h1z'/%3E%3Cpath fill='%23bff0ff' d='M3 4h1v2H3z'/%3E%3C/svg%3E");
+}
+.need-ico.sta {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath fill='%23b8e05a' d='M5 0h2v1H6v2h2v1H5v1H4v2H3v1H1V7h1V5h1V3h1V1h1z'/%3E%3Cpath fill='%23f4ffd0' d='M5 1h1v1H5z'/%3E%3C/svg%3E");
 }
 .need-bar {
   position: relative;
@@ -4833,6 +4886,9 @@ button.ability.tech {
   box-shadow: 0 0 0 1px #3a2a1c;
   overflow: hidden;
 }
+.sta-row .need-bar {
+  height: 5px;
+}
 .need-bar i {
   position: absolute;
   inset: 0 auto 0 0;
@@ -4841,18 +4897,22 @@ button.ability.tech {
 .need-bar.hunger i {
   background: linear-gradient(#ffc070, #c8642a);
 }
-.need-bar.sta i {
+.need-bar.thirst i {
   background: linear-gradient(#bff0ff, #3aa8d8);
 }
-.needs-row.run .need-bar.sta i {
-  background: linear-gradient(#ffffff, #7fd6ff);
-  box-shadow: 0 0 6px #7fd6ff;
+.need-bar.sta i {
+  background: linear-gradient(#e4ff9a, #7ab82a);
 }
-.needs-row.tired .need-bar.sta i {
+.sta-row.run .need-bar.sta i {
+  background: linear-gradient(#ffffff, #b8e05a);
+  box-shadow: 0 0 6px #b8e05a;
+}
+.sta-row.tired .need-bar.sta i {
   background: linear-gradient(#ff9a9a, #c83a3a);
   animation: need-blink 0.5s steps(2) infinite;
 }
-.needs-row.hungry .need-bar.hunger i {
+.needs-row.hungry .need-bar.hunger i,
+.needs-row.thirsty .need-bar.thirst i {
   animation: need-blink 0.8s steps(2) infinite;
 }
 @keyframes need-blink {
@@ -4990,6 +5050,9 @@ button.ability.tech {
   background: linear-gradient(#ffc070, #c8642a);
 }
 .need.sta em {
+  background: linear-gradient(#e4ff9a, #7ab82a);
+}
+.need.thirst em {
   background: linear-gradient(#bff0ff, #3aa8d8);
 }
 .need.low b {
@@ -5254,6 +5317,112 @@ button.ability.tech {
 @media (prefers-reduced-motion: reduce) {
   .inv-slot,
   .inv-grid.loot .inv-slot {
+    animation: none;
+  }
+}
+
+/* ───────────── Monete spese e guadagnate ───────────── */
+.fly-coin {
+  position: fixed;
+  z-index: 9000;
+  pointer-events: none;
+  font-size: 18px;
+  line-height: 0;
+  filter: drop-shadow(0 0 6px #ffd16699) drop-shadow(0 2px 0 #0008);
+  will-change: transform, opacity;
+}
+.fly-coin .coin-icon {
+  /* un bordo zigrinato e un riflesso: si legge come una moneta che gira */
+  background: radial-gradient(circle at 32% 30%, #fffbe0 0 12%, #ffe27a 22%, #ffbf2e 55%, #a86d08 100%);
+  box-shadow: inset 0 0 0 2px #8a5a0688, inset -2px -2px 0 #7a4c0466;
+}
+.coin-spark {
+  position: fixed;
+  z-index: 9001;
+  pointer-events: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 25%, #ffe27a 45%, #ffb20000 75%);
+  will-change: transform, opacity;
+}
+.coin-spark.star {
+  width: 11px;
+  height: 11px;
+  border-radius: 0;
+  background: radial-gradient(circle, #fff 0 12%, #ffe27a 22%, transparent 60%);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.coin-delta {
+  position: fixed;
+  z-index: 9002;
+  pointer-events: none;
+  font-family: 'Cifre', var(--font, inherit);
+  font-size: 1.15rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 #000, 0 0 8px currentColor;
+}
+.coin-delta.spend {
+  color: #ff6b5a;
+}
+.coin-delta.gain {
+  color: #ffe27a;
+}
+.coin-hit-spend {
+  animation: coin-hit-spend 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.coin-hit-gain {
+  animation: coin-hit-gain 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes coin-hit-spend {
+  0% {
+    transform: scale(1);
+  }
+  20% {
+    transform: scale(0.86, 1.12) translateX(-2px);
+    color: #ff8a7a;
+  }
+  45% {
+    transform: scale(1.08, 0.94) translateX(2px);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes coin-hit-gain {
+  25% {
+    transform: scale(1.22);
+    filter: brightness(1.6);
+  }
+  100% {
+    transform: none;
+  }
+}
+.shop-item.coin-paid {
+  animation: coin-paid 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes coin-paid {
+  0% {
+    box-shadow: 0 0 0 0 #ffd16600, inset 0 0 0 0 #ffd16600;
+  }
+  25% {
+    box-shadow: 0 0 22px 4px #ffd166aa, inset 0 0 18px #ffd16677;
+    transform: scale(1.025);
+  }
+  100% {
+    box-shadow: 0 0 0 0 #ffd16600, inset 0 0 0 0 #ffd16600;
+    transform: none;
+  }
+}
+.shop-item .btn .short {
+  color: #e9a99a;
+  font-size: 0.92em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .coin-hit-spend,
+  .coin-hit-gain,
+  .shop-item.coin-paid {
     animation: none;
   }
 }

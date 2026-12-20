@@ -61,7 +61,7 @@ export function generateInterior(b: Building, withEnemies: boolean): HouseData {
       { kind: 'braciere', x: 16, y: 1, w: 2, h: 1 },
       { kind: 'botti', x: 16, y: 10, w: 2, h: 2 },
       { kind: 'casse', x: 1, y: 10, w: 2, h: 1 },
-      { kind: 'libreria', x: 18, y: 4, w: 1, h: 3, face: -Math.PI / 2 },
+      { kind: 'libreria', x: 18, y: 4, w: 1, h: 3, face: Math.PI },
       { kind: 'macerie', x: 9, y: 9, w: 1, h: 1 },
       { kind: 'macerie', x: 4, y: 11, w: 1, h: 1 },
       { kind: 'macerie', x: 13, y: 11, w: 1, h: 1 },

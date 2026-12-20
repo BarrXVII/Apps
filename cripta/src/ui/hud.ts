@@ -4,6 +4,7 @@ import { ENEMY_BY_ID } from '../game/enemies';
 import { CATEGORY_BY_ID, RARITY_COLOR, categoryOf } from '../game/heroes';
 import { portrait } from '../render/portraits';
 import { coinIcon, fmt, h } from './dom';
+import { deltaPop, rollCounter } from './coinfx';
 
 export interface HudHandlers {
   pause(): void;
@@ -31,6 +32,8 @@ export class Hud {
   el: HTMLElement;
   private floorEl: HTMLElement;
   private coinsEl: HTMLElement;
+  private coinsBox!: HTMLElement;
+  private coinsShown = -1;
   private bossWrap: HTMLElement;
   private bossName: HTMLElement;
   private bossFill: HTMLElement;
@@ -75,6 +78,8 @@ export class Hud {
   private blessKey = '';
   private staFill: HTMLElement;
   private hungerFill: HTMLElement;
+  private thirstFill: HTMLElement;
+  private staRow: HTMLElement;
   private needsRow: HTMLElement;
   private sprintBtn: HTMLButtonElement;
   /** corsa attivata col tasto (sul telefono resta accesa finché non la si spegne o finisce il fiato) */
@@ -114,16 +119,19 @@ export class Hud {
       this.bossName,
       h('div', { class: 'boss-frame' }, h('span', { class: 'skull l' }), h('div', { class: 'boss-track' }, this.bossTrail, this.bossFill), h('span', { class: 'skull r' })),
     );
-    // fame e fiato: due barre sottili sotto l'esperienza, con un'icona ciascuna
+    // le barre della targa, in ordine: il corpo (vita, poi resistenza per correre), i bisogni
+    // (fame e sete affiancate), la crescita (anima per la suprema, fama). Ognuna con la sua icona.
     this.hungerFill = h('i');
+    this.thirstFill = h('i');
     this.staFill = h('i');
+    this.staRow = h('div', { class: 'sta-row' }, h('span', { class: 'need-ico sta', title: 'Resistenza', 'aria-label': 'Resistenza' }), h('div', { class: 'need-bar sta' }, this.staFill));
     this.needsRow = h(
       'div',
       { class: 'needs-row' },
       h('span', { class: 'need-ico hunger', title: 'Fame', 'aria-label': 'Fame' }),
       h('div', { class: 'need-bar hunger' }, this.hungerFill),
-      h('span', { class: 'need-ico sta', title: 'Fiato', 'aria-label': 'Fiato' }),
-      h('div', { class: 'need-bar sta' }, this.staFill),
+      h('span', { class: 'need-ico thirst', title: 'Sete', 'aria-label': 'Sete' }),
+      h('div', { class: 'need-bar thirst' }, this.thirstFill),
     );
     // targa dell'eroe attivo: ritratto nella cornice, nome, vita e anima (la carica della suprema)
     this.plateImg = h('img', { alt: '' });
@@ -142,9 +150,10 @@ export class Hud {
         { class: 'plate-info' },
         h('div', { class: 'plate-head' }, this.plateName, this.plateTitle),
         h('div', { class: 'hp-bar' }, this.hpTrail, this.hpFill, this.hpText),
+        this.staRow,
+        this.needsRow,
         h('div', { class: 'soul-bar' }, this.soulFill),
         h('div', { class: 'xp-row' }, this.fameEl, h('div', { class: 'xp-bar' }, this.xpFill)),
-        this.needsRow,
       ),
     );
     this.banner = h('div', { class: 'hud-banner' });
@@ -201,7 +210,7 @@ export class Hud {
         h(
           'div',
           { class: 'hud-right' },
-          h('div', { class: 'hud-row' }, h('div', { class: 'hud-coins' }, coinIcon(), this.coinsEl), h('button', { class: 'icon-btn bag', type: 'button', 'aria-label': 'Bisaccia (I)', onclick: () => handlers.bag() }, h('span', { class: 'bag-ico' })), this.journalBtn, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Pausa', onclick: () => handlers.pause() }, '❚❚')),
+          h('div', { class: 'hud-row' }, (this.coinsBox = h('div', { class: 'hud-coins' }, coinIcon(), this.coinsEl)), h('button', { class: 'icon-btn bag', type: 'button', 'aria-label': 'Bisaccia (I)', onclick: () => handlers.bag() }, h('span', { class: 'bag-ico' })), this.journalBtn, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Pausa', onclick: () => handlers.pause() }, '❚❚')),
           this.floorEl,
           this.minimap,
         ),
@@ -507,9 +516,11 @@ export class Hud {
     this.sprintBtn.classList.toggle('tired', n.exhausted);
     this.staFill.style.width = `${Math.round(n.sta)}%`;
     this.hungerFill.style.width = `${Math.round(n.hunger)}%`;
-    this.needsRow.classList.toggle('run', n.sprinting);
-    this.needsRow.classList.toggle('tired', n.exhausted);
+    this.thirstFill.style.width = `${Math.round(n.thirst)}%`;
+    this.staRow.classList.toggle('run', n.sprinting);
+    this.staRow.classList.toggle('tired', n.exhausted);
     this.needsRow.classList.toggle('hungry', n.hunger < 25);
+    this.needsRow.classList.toggle('thirsty', n.thirst < 25);
 
     if (this.bannerT > 0) {
       this.bannerT -= dt;
@@ -523,7 +534,16 @@ export class Hud {
       this.floorEl.textContent = '';
       this.floorEl.append(h('b', null, info.region), h('span', null, info.tier > 0 ? `Mostri di livello ${info.tier}` : 'Zona sicura'));
       this.floorEl.setAttribute('aria-label', `${info.region}, ${info.tier > 0 ? `mostri di livello ${info.tier}` : 'zona sicura'}`);
-      this.coinsEl.textContent = fmt(info.coins + w.coins);
+      const nc = info.coins + w.coins;
+      const prev = this.coinsShown;
+      this.coinsShown = nc;
+      if (prev < 0 || prev === nc) this.coinsEl.textContent = fmt(nc);
+      else {
+        // il contatore rotola; una spesa (o un bel guadagno) si vede col suo "-N"/"+N"
+        rollCounter(this.coinsEl, prev, nc, nc < prev ? 650 : 400);
+        const open = !!document.querySelector('.modal-back');
+        if (!open && (nc < prev || nc - prev >= 10)) deltaPop(this.coinsBox, nc - prev);
+      }
       this.fameEl.textContent = `Fama ${info.fame}`;
       this.journalBtn.classList.toggle('alert', info.points > 0);
       this.skillName.textContent = slot.skill.name;
@@ -677,6 +697,9 @@ export class Hud {
     this.fixedT += dt;
     if (this.fixedT > 0.25) {
       this.fixedT = 0;
+      // la missione sta subito sotto la targa (che cresce con le barre), mai sopra la riga della fama
+      const plateBottom = Math.round(this.plate.getBoundingClientRect().bottom + 4);
+      if (this.questEl.style.top !== `${plateBottom}px`) this.questEl.style.top = `${plateBottom}px`;
       // i potenziamenti stanno subito sotto la missione (o sotto la targa), mai sopra
       const above = vis(this.questEl) ? this.questEl : this.plate;
       const top = Math.round(above.getBoundingClientRect().bottom + 4);

@@ -110,7 +110,7 @@ export function generateHouse(): HouseData {
     { kind: 'camino', x: 12, y: 1, w: 3, h: 1 },
     { kind: 'poltrona', x: 11, y: 4, w: 1, h: 1, face: Math.PI * 0.8 },
     { kind: 'poltrona', x: 15, y: 4, w: 1, h: 1, face: -Math.PI * 0.8 },
-    { kind: 'libreria', x: 1, y: 11, w: 1, h: 3, face: Math.PI / 2 },
+    { kind: 'libreria', x: 1, y: 11, w: 1, h: 3 },
     // cucina in alto a destra
     { kind: 'bancone', x: 17, y: 1, w: 5, h: 1 },
     { kind: 'stufa', x: 22, y: 1, w: 2, h: 1 },

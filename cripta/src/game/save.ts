@@ -64,6 +64,7 @@ export interface Profile {
   inv: Stack[];
   /** fame della squadra (0-100) */
   hunger: number;
+  thirst: number;
   /** secondi giocati nel mondo: misura il tempo per bauli e nemici che tornano */
   tempo: number;
   /** bauli svuotati: chiave → momento (in `tempo`) in cui sono stati aperti */
@@ -105,6 +106,7 @@ export function newProfile(): Profile {
       { id: 'acqua', n: 3 },
     ],
     hunger: 100,
+    thirst: 100,
     tempo: 0,
     bauli: {},
     edifici: {},
@@ -129,6 +131,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.chests = Array.isArray(p.chests) ? p.chests.filter((x) => typeof x === 'number' && isFinite(x)) : [];
     p.inv = data.inv === undefined ? base.inv : cleanInv(p.inv);
     p.hunger = typeof p.hunger === 'number' && isFinite(p.hunger) ? Math.max(0, Math.min(100, p.hunger)) : 100;
+    p.thirst = typeof p.thirst === 'number' && isFinite(p.thirst) ? Math.max(0, Math.min(100, p.thirst)) : 100;
     p.tempo = typeof p.tempo === 'number' && isFinite(p.tempo) && p.tempo >= 0 ? p.tempo : 0;
     const numMap = (o: unknown) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? (o as Record<string, unknown>) : {}).filter(([, v]) => typeof v === 'number' && isFinite(v))) as Record<string, number>;
     p.bauli = numMap(p.bauli);

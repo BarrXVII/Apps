@@ -42,8 +42,9 @@ function bars(n: Needs) {
   return h(
     'div',
     { class: 'inv-needs' },
+    bar('sta', 'Resistenza', n.sta),
     bar('hunger', 'Fame', n.hunger),
-    bar('sta', 'Fiato', n.sta),
+    bar('thirst', 'Sete', n.thirst),
     n.boosts.length
       ? h(
           'div',

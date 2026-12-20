@@ -1,6 +1,6 @@
 // Botteghe del villaggio, mercanti erranti e casa del giocatore.
 // Solo dati e regole (niente grafica): cosa si vende, a che prezzo e cosa succede comprando.
-import { CATEGORY_BY_ID, HEROES, heroById, TECHNIQUES, TECH_CAT } from './heroes';
+import { CATEGORY_BY_ID, HEROES, heroById, MAX_LEVEL, TECHNIQUES, TECH_CAT } from './heroes';
 import { PACKS } from './packs';
 import type { Profile } from './save';
 import { ARMI, ARMA_BY_ID } from './weapons';
@@ -92,7 +92,15 @@ export interface Bought {
   weapon?: string;
   heal?: boolean;
   tech?: string;
+  /** l'eroe allenato è salito di livello: la squadra va ricalcolata */
+  level?: string;
 }
+
+/** Allenamento alla Scuola d'armi: un livello in più per l'eroe in campo, senza buste. */
+export function trainPrice(level: number) {
+  return 150 * level * level + 100;
+}
+export const trainFame = (level: number) => Math.max(0, 2 * level - 2);
 
 function scrollPrice(p: Profile) {
   return 500 + 300 * (p.shop?.pergamene ?? 0);
@@ -142,6 +150,20 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
       const hid = ctx.hero;
       if (!hid) break;
       const name = heroById(hid).name;
+      const own = p.heroes[hid];
+      if (own) {
+        const L = own.level;
+        const max = L >= MAX_LEVEL;
+        out.push({
+          id: 'allenamento',
+          name: max ? `${name} è al massimo` : `Allenamento: ${name} al livello ${L + 1}`,
+          desc: max ? 'Non c’è più niente che possa insegnarle. O insegnargli.' : `Corrado fa sudare ${name} fino al tramonto: vita e attacco salgono come con un livello da busta.`,
+          price: max ? 0 : trainPrice(L),
+          tag: `livello ${L} → ${max ? L : L + 1}`,
+          owned: max,
+          locked: !max && p.fame < trainFame(L) ? `serve fama ${trainFame(L)}` : undefined,
+        });
+      }
       for (const u of uniquesOf(hid)) {
         const owned = p.grimoire.includes(u.id);
         out.push({
@@ -212,6 +234,12 @@ export function buy(shop: ShopId, id: string, p: Profile, ctx: ShopCtx): Bought 
     const n = p.shop?.dicerie ?? 0;
     p.shop = { pergamene: p.shop?.pergamene ?? 0, dicerie: n + 1 };
     return { msg: RUMORS[n % RUMORS.length] };
+  }
+  if (id === 'allenamento' && ctx.hero && p.heroes[ctx.hero]) {
+    const o = p.heroes[ctx.hero];
+    o.level = Math.min(MAX_LEVEL, o.level + 1);
+    if (o.level >= MAX_LEVEL) o.copies = 0;
+    return { msg: `${heroById(ctx.hero).name} sale al livello ${o.level}!`, level: ctx.hero };
   }
   const uq = UNIQUE_BY_ID[id];
   if (uq) {

@@ -9,6 +9,7 @@ import {
   ITEMS,
   ITEM_BY_ID,
   STA_DRAIN,
+  THIRST_DRAIN,
   addItem,
   countItem,
   newNeeds,
@@ -18,7 +19,7 @@ import {
   sortInv,
   type Stack,
 } from '../src/game/items';
-import { buy, stock } from '../src/game/shops';
+import { buy, stock, trainPrice } from '../src/game/shops';
 import { newProfile } from '../src/game/save';
 import { Rng } from '../src/game/rng';
 
@@ -75,7 +76,7 @@ describe('bisaccia', () => {
   it('ogni oggetto ha nome, effetto e prezzo', () => {
     for (const it of ITEMS) {
       expect(it.price).toBeGreaterThan(0);
-      expect(it.heal || it.sta || it.food || it.boost || it.revive).toBeTruthy();
+      expect(it.heal || it.drink || it.sta || it.food || it.boost || it.revive).toBeTruthy();
     }
     expect(ITEMS.filter((i) => i.kind === 'pozione').length).toBeGreaterThanOrEqual(6);
     expect(ITEMS.filter((i) => i.kind === 'cibo').length).toBeGreaterThanOrEqual(6);
@@ -108,14 +109,41 @@ describe('fame, fiato e corsa', () => {
     expect(w.needs.exhausted).toBe(false);
   });
 
-  it('la fame scende col tempo, più in fretta correndo', () => {
-    const w = solo();
-    w.input.mx = 1;
-    step(w, 10);
-    const walked = 80 - w.needs.hunger;
-    expect(walked).toBeGreaterThan(HUNGER_DRAIN * 8);
-    // da piena a vuota servono parecchi minuti di gioco
+  it('fame e sete scendono col tempo; correre consuma solo la resistenza', () => {
+    const a = solo();
+    a.input.mx = 1;
+    step(a, 10);
+    const b = solo();
+    b.input.mx = 1;
+    b.input.sprint = true;
+    step(b, 10);
+    expect(80 - a.needs.hunger).toBeGreaterThan(HUNGER_DRAIN * 8);
+    // la corsa non fa venire più fame né più sete: consuma la resistenza
+    expect(b.needs.hunger).toBeCloseTo(a.needs.hunger, 3);
+    expect(b.needs.thirst).toBeCloseTo(a.needs.thirst, 3);
+    expect(b.needs.sta).toBeLessThan(a.needs.sta);
+    // la sete scende un po' più in fretta della fame, ma ci vogliono minuti per svuotarsi
+    expect(THIRST_DRAIN).toBeGreaterThan(HUNGER_DRAIN);
     expect(100 / HUNGER_DRAIN / 60).toBeGreaterThan(10);
+    expect(100 / THIRST_DRAIN / 60).toBeGreaterThan(8);
+  });
+
+  it('bere toglie la sete; acqua a sazietà si rifiuta', () => {
+    const w = solo();
+    w.needs.thirst = 30;
+    expect(w.useItem('acqua')).toBe(true);
+    expect(w.needs.thirst).toBeCloseTo(75, 0);
+    w.needs.thirst = 100;
+    expect(w.itemBlock('acqua')).toBeTruthy();
+  });
+
+  it('a sete zero si perde vita ma mai sotto il 15%', () => {
+    const w = solo();
+    w.needs.thirst = 0;
+    w.needs.hunger = 0;
+    step(w, 120);
+    expect(w.hero.hp).toBeGreaterThanOrEqual(w.hero.maxHp * 0.15 - 1);
+    expect(w.hero.hp).toBeLessThan(w.hero.maxHp);
   });
 
   it('mangiare sazia e cura un poco; bere ridà fiato; i potenziamenti scadono', () => {
@@ -128,8 +156,10 @@ describe('fame, fiato e corsa', () => {
     expect(w.needs.hunger).toBeCloseTo(70, 0);
     expect(h.hp).toBeGreaterThan(h.maxHp * 0.6);
     expect(w.needs.boosts.find((b) => b.id === 'carne')).toBeTruthy();
+    w.needs.thirst = 40;
     expect(w.useItem('idromele')).toBe(true);
-    expect(w.needs.sta).toBeGreaterThanOrEqual(75);
+    expect(w.needs.sta).toBeGreaterThanOrEqual(30);
+    expect(w.needs.thirst).toBeGreaterThanOrEqual(65);
     step(w, 95);
     expect(w.needs.boosts.length).toBe(0);
   });
@@ -238,5 +268,35 @@ describe('botteghe', () => {
     const r = buy('taverna', 'item:stufato', p, { potions: 0 });
     expect(typeof r).not.toBe('string');
     expect(countItem(p.inv, 'stufato')).toBe(before + 1);
+  });
+});
+
+describe('monete', () => {
+  it('la Scuola d’armi allena l’eroe in campo di un livello', () => {
+    const p = newProfile();
+    const hid = 'tobia';
+    p.heroes[hid] = { level: 1, copies: 0, skins: ['base'], skin: 'base' } as never;
+    p.coins = 10000;
+    const offer = stock('maestro', p, { potions: 0, hero: hid }).find((o) => o.id === 'allenamento')!;
+    expect(offer).toBeTruthy();
+    expect(offer.price).toBe(trainPrice(1));
+    const r = buy('maestro', 'allenamento', p, { potions: 0, hero: hid });
+    expect(typeof r).toBe('object');
+    expect(p.heroes[hid].level).toBe(2);
+    expect(p.coins).toBe(10000 - trainPrice(1));
+    // il prezzo cresce e i livelli alti chiedono fama
+    expect(trainPrice(5)).toBeGreaterThan(trainPrice(2) * 3);
+    p.heroes[hid].level = 6;
+    p.fame = 0;
+    expect(stock('maestro', p, { potions: 0, hero: hid }).find((o) => o.id === 'allenamento')!.locked).toBeTruthy();
+  });
+
+  it('senza monete l’acquisto non toglie niente', () => {
+    const p = newProfile();
+    const hid = 'tobia';
+    p.heroes[hid] = { level: 1, copies: 0, skins: ['base'], skin: 'base' } as never;
+    p.coins = 10;
+    expect(buy('maestro', 'allenamento', p, { potions: 0, hero: hid })).toBe('Monete insufficienti');
+    expect(p.coins).toBe(10);
   });
 });

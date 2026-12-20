@@ -4,6 +4,7 @@ import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, xpToNext, FAME_CAP, t
 import type { Profile } from '../game/save';
 import { play } from '../audio';
 import { coinIcon, h } from './dom';
+import { deltaPop, rollCounter, spendCoins } from './coinfx';
 import { MERCHANT_TECHS, type Offer, type ShopDef } from '../game/shops';
 import { UNIQUE_BY_ID } from '../game/uniques';
 
@@ -463,9 +464,17 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
 
 export type MapMode = 'mondo' | 'villaggio';
 
+/** Zoom e centro della mappa (in caselle); `k` lo scrive chi disegna: pixel del canvas per casella. */
+export interface MapView {
+  zoom: number;
+  cx: number | null;
+  cy: number | null;
+  k: number;
+}
+
 export interface MapHooks {
-  /** disegna la mappa nel canvas, intera o solo il villaggio */
-  draw(cv: HTMLCanvasElement, mode: MapMode): void;
+  /** disegna la mappa nel canvas, intera o solo il villaggio, con lo zoom e il centro dati */
+  draw(cv: HTMLCanvasElement, mode: MapMode, view: MapView): void;
   onClose(): void;
 }
 
@@ -496,10 +505,102 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
     void cv.offsetWidth;
     cv.classList.add('swap-in');
   };
+  // ogni scheda ricorda il suo zoom e dove la si è spostata
+  const views: Record<MapMode, MapView> = { mondo: { zoom: 1, cx: null, cy: null, k: 1 }, villaggio: { zoom: 1, cx: null, cy: null, k: 1 } };
+  const ZOOM: Record<MapMode, [number, number]> = { mondo: [1, 6], villaggio: [0.7, 3] };
   const loop = () => {
-    hooks.draw(cv, mode);
+    hooks.draw(cv, mode, views[mode]);
     raf = requestAnimationFrame(loop);
   };
+  /** pixel dello schermo → pixel del canvas */
+  const scale = () => cv.width / (cv.clientWidth || cv.width);
+  const canvasPt = (cx: number, cy: number) => {
+    const r = cv.getBoundingClientRect();
+    return { x: (cx - r.left) * scale(), y: (cy - r.top) * scale() };
+  };
+  /** zoom attorno a un punto del canvas: la casella sotto il dito resta ferma */
+  const zoomAt = (f: number, px = cv.width / 2, py = cv.height / 2) => {
+    const v = views[mode];
+    const [lo, hi] = ZOOM[mode];
+    const nz = Math.max(lo, Math.min(hi, v.zoom * f));
+    if (nz === v.zoom || v.cx === null || v.cy === null) return;
+    const k0 = v.k;
+    const k1 = (v.k / v.zoom) * nz;
+    v.cx += (px - cv.width / 2) / k0 - (px - cv.width / 2) / k1;
+    v.cy += (py - cv.height / 2) / k0 - (py - cv.height / 2) / k1;
+    v.zoom = nz;
+  };
+  const pts = new Map<number, { x: number; y: number }>();
+  let pinch = 0;
+  cv.addEventListener('pointerdown', (e) => {
+    cv.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinch = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+    cv.classList.add('dragging');
+  });
+  cv.addEventListener('pointermove', (e) => {
+    const old = pts.get(e.pointerId);
+    if (!old) return;
+    const v = views[mode];
+    if (pts.size === 1 && v.cx !== null && v.cy !== null) {
+      // trascinare sposta la mappa
+      v.cx -= ((e.clientX - old.x) * scale()) / v.k;
+      v.cy -= ((e.clientY - old.y) * scale()) / v.k;
+    }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) {
+      // due dita: si allarga o si stringe, attorno al punto in mezzo
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch > 0) {
+        const m = canvasPt((a.x + b.x) / 2, (a.y + b.y) / 2);
+        zoomAt(d / pinch, m.x, m.y);
+      }
+      pinch = d;
+    }
+  });
+  const up = (e: PointerEvent) => {
+    pts.delete(e.pointerId);
+    pinch = 0;
+    if (!pts.size) cv.classList.remove('dragging');
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  cv.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const m = canvasPt(e.clientX, e.clientY);
+      zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, m.x, m.y);
+    },
+    { passive: false },
+  );
+  const zoomBtns = h(
+    'div',
+    { class: 'map-zoom' },
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Avvicina', onclick: () => zoomAt(1.4) }, '+'),
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Allontana', onclick: () => zoomAt(1 / 1.4) }, '−'),
+    h(
+      'button',
+      {
+        class: 'icon-btn',
+        type: 'button',
+        'aria-label': 'Torna su di te',
+        onclick: () => {
+          const v = views[mode];
+          v.cx = v.cy = null;
+          v.zoom = mode === 'mondo' ? 2.2 : 1.4;
+          views[mode].cx = null;
+          // il disegno ricentra sull'eroe al prossimo fotogramma
+          (views[mode] as MapView & { onHero?: boolean }).onHero = true;
+        },
+      },
+      '◎',
+    ),
+  );
   const lg = (c: string, t: string) => h('span', null, h('i', { class: `lg ${c}` }), t);
   const box = h(
     'div',
@@ -509,7 +610,7 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
       { class: 'modal map-modal', role: 'dialog', 'aria-label': 'Mappa' },
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
       h('div', { class: 'map-tabs', role: 'tablist' }, h('h2', null, 'Mappa'), ...tabs),
-      h('div', { class: 'map-frame' }, cv),
+      h('div', { class: 'map-frame' }, h('div', { class: 'map-stage' }, cv, zoomBtns)),
       h('p', { class: 'map-legend' }, lg('hero', 'tu'), lg('goal', 'obiettivo'), lg('shop', 'bottega'), lg('trader', 'mercante'), lg('npc', 'missione'), lg('boss', 'boss'), lg('chest', 'forziere'), lg('altar', 'altare'), lg('bld', 'edificio'), lg('place', 'luogo')),
     ),
   );
@@ -520,6 +621,8 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
       e.stopPropagation();
       close();
     }
+    if (k === '+' || k === '=') zoomAt(1.3);
+    if (k === '-') zoomAt(1 / 1.3);
     if (k === 'tab') {
       e.preventDefault();
       e.stopPropagation();
@@ -576,9 +679,11 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
   const teamBar = h('div', { class: 'shop-team' });
   const coins = h('span', { class: 'shop-coins' });
   const list = h('div', { class: 'shop-list' });
-  const render = (flash?: string) => {
-    coins.textContent = '';
-    coins.append(coinIcon(), ` ${hooks.coins()}`);
+  const render = (flash?: string, rollFrom?: number) => {
+    if (rollFrom === undefined) {
+      coins.textContent = '';
+      coins.append(coinIcon(), ` ${hooks.coins()}`);
+    } else rollCounter(coins, rollFrom, hooks.coins(), 700, coinIcon);
     list.textContent = '';
     if (hooks.team) {
       teamBar.textContent = '';
@@ -597,7 +702,8 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
     const offers = hooks.offers();
     if (!offers.length) list.append(h('p', { class: 'journal-empty' }, 'Per ora non c’è niente per te. Torna più avanti.'));
     offers.forEach((o, i) => {
-      const can = !o.owned && !o.locked && hooks.coins() >= o.price;
+      const short = o.price - hooks.coins();
+      const can = !o.owned && !o.locked && short <= 0;
       const item = h(
         'div',
         { class: `shop-item${o.owned ? ' owned' : ''}${flash === o.id ? ' bought' : ''}`, style: `animation-delay:${flash ? 0 : i * 40}ms` },
@@ -611,15 +717,31 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
             type: 'button',
             disabled: !can,
             onclick: () => {
+              const before = hooks.coins();
               const err = hooks.buy(o.id);
               if (err) {
                 play('tap');
                 return;
               }
-              render(o.id);
+              const spent = before - hooks.coins();
+              render(o.id, spent > 0 ? before : undefined);
+              if (spent > 0) {
+                // le monete volano dalla borsa alla merce comprata
+                const target = list.children[i] as HTMLElement | undefined;
+                spendCoins(coins, target ?? null, spent);
+                deltaPop(coins, -spent);
+              }
             },
           },
-          o.owned ? 'Già tuo' : o.locked ? o.locked : o.price ? h('span', null, 'Compra · ', coinIcon(), ` ${o.price}`) : 'Ascolta',
+          o.owned
+            ? 'Già tuo'
+            : o.locked
+              ? o.locked
+              : !o.price
+                ? 'Ascolta'
+                : short > 0
+                  ? h('span', { class: 'short' }, coinIcon(), ` ${o.price} · mancano ${short}`)
+                  : h('span', null, 'Compra · ', coinIcon(), ` ${o.price}`),
         ),
       );
       list.append(item);

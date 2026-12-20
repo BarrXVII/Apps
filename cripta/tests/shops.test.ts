@@ -133,8 +133,9 @@ describe('tecniche uniche', () => {
     p.fame = 10;
     p.heroes.tobia = { level: 1, copies: 0, skins: ['base'], skin: 'base' } as never;
     p.heroes.lia = { level: 1, copies: 0, skins: ['base'], skin: 'base' } as never;
-    const a = stock('maestro', p, { potions: 0, hero: 'tobia' }).map((o) => o.id);
-    const b = stock('maestro', p, { potions: 0, hero: 'lia' }).map((o) => o.id);
+    const techs = (hero: string) => stock('maestro', p, { potions: 0, hero }).map((o) => o.id).filter((id) => id !== 'allenamento');
+    const a = techs('tobia');
+    const b = techs('lia');
     expect(a).toEqual(uniquesOf('tobia').map((u) => u.id));
     expect(b).toEqual(uniquesOf('lia').map((u) => u.id));
     const r = buy('maestro', a[0], p, { potions: 0, hero: 'tobia' });

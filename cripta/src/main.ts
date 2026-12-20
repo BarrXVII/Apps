@@ -9,7 +9,7 @@ import { HEROES, heroById } from './game/heroes';
 import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type Building, type OverworldData, type RegionId } from './game/overworld';
 import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, settleDone, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
 import { minimapImage } from './render/overworld';
-import { dialogueBox, grimoireDialog, journalDialog, mapDialog, shopDialog, type MapMode } from './ui/rpg';
+import { dialogueBox, grimoireDialog, journalDialog, mapDialog, shopDialog, type MapMode, type MapView } from './ui/rpg';
 import { MERCHANTS, SHOPS, buy, stock, type ShopId } from './game/shops';
 import { armoryDialog, weaponFoundDialog } from './ui/armory';
 import { ARMA_BY_ID, bossWeapon, chestPool, type ArmaDef } from './game/weapons';
@@ -410,7 +410,7 @@ function startWorld() {
   goLandscape();
   run = newRunState();
   run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
-  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests, needs: newNeeds(profile.hunger) });
+  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests, needs: newNeeds(profile.hunger, profile.thirst) });
   refreshChests(world);
   world.autoAim = settings.autoTarget;
   // salvataggi rimasti bloccati su una missione già fatta (boss sconfitto prima di accettarla)
@@ -451,6 +451,7 @@ function saveWorld() {
   world.kills = 0;
   profile.potions = run.potions;
   profile.hunger = Math.round(world.needs.hunger * 10) / 10;
+  profile.thirst = Math.round(world.needs.thirst * 10) / 10;
   const oh = outHero();
   if (!oh.dead) profile.pos = { x: oh.x, z: oh.z };
   saveProfile(profile);
@@ -602,7 +603,11 @@ function openShop(id: ShopId) {
         world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2, color: '#ffd166' });
       }
       if (r.weapon) bought.push(r.weapon);
-      if (r.tech) world.refreshTeam(teamSlots());
+      if (r.tech || r.level) world.refreshTeam(teamSlots());
+      if (r.level) {
+        world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2.4, color: '#ffd166' });
+        play('altare');
+      }
       play(r.tech || r.weapon ? 'forziere' : 'moneta');
       toast(r.msg);
       saveWorld();
@@ -984,20 +989,45 @@ function drawMinimap() {
  * "villaggio": le botteghe con il nome, la casa e gli abitanti. Le scritte non si sovrappongono:
  * ognuna prova sotto, sopra, a destra e a sinistra del suo segno e salta se non c'è posto.
  */
-function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode) {
+/** Il riquadro del villaggio: tutte le botteghe e gli abitanti, con un po' di margine. */
+const villageBox = (() => {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const ho of MAP.houses) if (ho.shop) xs.push(ho.x, ho.x + ho.w), ys.push(ho.y, ho.y + ho.h);
+  for (const n of MAP.npcs) if (Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) < 34) xs.push(n.x), ys.push(n.y);
+  const pad = 4;
+  return { x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, y0: Math.min(...ys) - pad, y1: Math.max(...ys) + pad };
+})();
+
+function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
   if (!world) return;
   const g = cv.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   const W = cv.width;
   const H = cv.height;
-  let sx = 0;
-  let sy = 0;
-  let k = W / MAP.w;
-  if (mode === 'villaggio') {
-    k = 16;
-    sx = VILLAGE.x + 0.5 - W / k / 2;
-    sy = VILLAGE.y + 0.5 - H / k / 2;
+  // scala di partenza: il mondo intero in larghezza, o il villaggio intero con tutte le botteghe
+  const vb = villageBox;
+  const k0 = mode === 'villaggio' ? Math.min(W / (vb.x1 - vb.x0), H / (vb.y1 - vb.y0)) : W / MAP.w;
+  const k = k0 * view.zoom;
+  const hero0 = outHero();
+  const v2 = view as MapView & { onHero?: boolean };
+  if (v2.onHero) {
+    view.cx = hero0.x;
+    view.cy = hero0.z;
+    v2.onHero = false;
   }
+  if (view.cx === null || view.cy === null) {
+    view.cx = mode === 'villaggio' ? (vb.x0 + vb.x1) / 2 : W / k0 / 2;
+    view.cy = mode === 'villaggio' ? (vb.y0 + vb.y1) / 2 : H / k0 / 2;
+  }
+  // la mappa non esce mai dal riquadro: il centro resta dove si vede ancora terra
+  const hw = W / k / 2;
+  const hhv = H / k / 2;
+  view.cx = MAP.w > hw * 2 ? Math.max(hw, Math.min(MAP.w - hw, view.cx)) : MAP.w / 2;
+  view.cy = MAP.h > hhv * 2 ? Math.max(hhv, Math.min(MAP.h - hhv, view.cy)) : MAP.h / 2;
+  view.k = k;
+  const sx = view.cx - hw;
+  const sy = view.cy - hhv;
   g.fillStyle = '#0a0709';
   g.fillRect(0, 0, W, H);
   g.drawImage(minimapBase, sx, sy, W / k, H / k, 0, 0, W, H);
@@ -1012,6 +1042,13 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode) {
   // sullo schermo piccolo la mappa si rimpicciolisce: scritte e segni crescono per restare leggibili
   const fs = Math.min(2, Math.max(1, (W / (cv.clientWidth || W)) * 0.7));
   const taken: [number, number, number, number][] = [];
+  // i tasti dello zoom stanno sopra la mappa in basso a destra: lì le scritte non vanno
+  const zb = cv.parentElement?.querySelector('.map-zoom')?.getBoundingClientRect();
+  const cr = cv.getBoundingClientRect();
+  if (zb && cr.width > 0) {
+    const sc = W / cr.width;
+    taken.push([(zb.left - cr.left - 6) * sc, (zb.top - cr.top - 6) * sc, (zb.width + 12) * sc, (zb.height + 12) * sc]);
+  }
   const free = (r: [number, number, number, number]) => r[0] > 2 && r[1] > 2 && r[0] + r[2] < W - 2 && r[1] + r[3] < H - 2 && !taken.some((o) => r[0] < o[0] + o[2] && r[0] + r[2] > o[0] && r[1] < o[1] + o[3] && r[1] + r[3] > o[1]);
   const label = (text: string, x: number, y: number, size0: number, color: string, off = 10, center = false) => {
     const size = Math.round(size0 * fs);
@@ -1020,7 +1057,11 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode) {
     const w = g.measureText(text).width + 6;
     const hh = size + 4;
     const tries: [number, number][] = center ? [[x - w / 2, y - hh / 2], [x - w / 2, y - hh / 2 - hh], [x - w / 2, y + hh / 2], [x - w / 2 - w / 3, y - hh / 2], [x - w / 2 + w / 3, y - hh / 2], [x - w / 2, y - hh / 2 - 2 * hh], [x - w / 2, y + hh * 1.5]] : [[x - w / 2, y + off], [x - w / 2, y - off - hh], [x + off, y - hh / 2], [x - off - w, y - hh / 2]];
-    for (const [rx, ry] of tries) {
+    // l'ancora deve vedersi; la scritta poi si sposta dentro il riquadro, mai tagliata dal bordo
+    if (x < -4 || y < -4 || x > W + 4 || y > H + 4) return false;
+    for (const [tx, ty] of tries) {
+      const rx = Math.max(4, Math.min(W - w - 4, tx));
+      const ry = Math.max(4, Math.min(H - hh - 4, ty));
       const r: [number, number, number, number] = [rx, ry, w, hh];
       if (!free(r)) continue;
       taken.push(r);
@@ -1038,8 +1079,12 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode) {
   };
   const reserve = (x: number, y: number, r: number) => taken.push([x - r, y - r, r * 2, r * 2]);
   /** spillo: cerchio con il bordo scuro e un segno dentro */
-  const pin = (x: number, y: number, r0: number, color: string, glyph = '') => {
+  const pin = (x0: number, y0: number, r0: number, color: string, glyph = '') => {
     const r = r0 * fs;
+    // fuori dal riquadro non si disegna; vicino al bordo entra tutto, mai mezzo tagliato
+    if (x0 < -r || y0 < -r || x0 > W + r || y0 > H + r) return;
+    const x = Math.max(r + 3, Math.min(W - r - 3, x0));
+    const y = Math.max(r + 3, Math.min(H - r - 3, y0));
     g.beginPath();
     g.arc(x, y + 1.5, r + 2, 0, Math.PI * 2);
     g.fillStyle = 'rgba(0,0,0,0.6)';
@@ -1439,7 +1484,11 @@ function handleEvents(events: GameEvent[]) {
     else if (e.k === 'casa') setTimeout(enterHouse, 0);
     else if (e.k === 'edificio') setTimeout(() => enterBuilding(e.id), 0);
     else if (e.k === 'scrigno') setTimeout(() => openChest(e.key, e.tier, e.name, e.rich), 650);
-    else if (e.k === 'fame') hud.flash(e.level === 'vuota' ? 'Stai morendo di fame! Mangia qualcosa' : 'Hai fame: apri la bisaccia e mangia', 'bad');
+    else if (e.k === 'fame')
+      hud.flash(
+        e.level === 'vuota' ? 'Stai morendo di fame! Mangia qualcosa' : e.level === 'secco' ? 'Stai morendo di sete! Bevi qualcosa' : e.level === 'sete' ? 'Hai sete: apri la bisaccia e bevi' : 'Hai fame: apri la bisaccia e mangia',
+        'bad',
+      );
     else if (e.k === 'mobile')
       setTimeout(() => {
         if (e.what === 'armadio') openWardrobe();
@@ -1735,4 +1784,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug, get coop() { return coop; }, openCoop, ui: { bag: () => openInventory(), building: (id: number) => enterBuilding(id), chest: (k: string, t: number, n: string, r: boolean) => openChest(k, t, n, r), exit: () => exitHouse(), shop: (id: ShopId) => openShop(id), journal: () => openJournal(), map: () => openMap(), armory: () => openArmory(), pause: () => pauseMenu() } } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug, get coop() { return coop; }, openCoop, ui: { house: () => enterHouse(), bag: () => openInventory(), building: (id: number) => enterBuilding(id), chest: (k: string, t: number, n: string, r: boolean) => openChest(k, t, n, r), exit: () => exitHouse(), shop: (id: ShopId) => openShop(id), journal: () => openJournal(), map: () => openMap(), armory: () => openArmory(), pause: () => pauseMenu() } } });

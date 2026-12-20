@@ -1670,7 +1670,7 @@ export class GameView {
     this.overlay.appendChild(el);
     const dir = Math.random() < 0.5 ? -1 : 1;
     const slow = kind === 'object';
-    this.floaters.push({ el, dir: slow ? 0 : dir, pop: kind === 'crit' ? 3 : kind === 'info' || slow ? 1.2 : 2, x: slow ? x : x + dir * 0.15, y, z, t: 0, max: slow ? 3.6 : kind === 'info' ? 1.1 : 0.8, rise: slow ? 1.3 : 1.1 });
+    this.floaters.push({ el, dir: slow ? 0 : dir, pop: kind === 'crit' ? 3 : kind === 'info' || slow ? 1.2 : 2, x: slow ? x : x + dir * 0.15, y, z, t: 0, max: slow ? 6.5 : kind === 'info' ? 1.1 : 0.8, rise: slow ? 1.3 : 1.1 });
   }
 
   private burst(x: number, y: number, z: number, color: string, n: number, speed: number) {
@@ -3179,7 +3179,8 @@ export class GameView {
       // compare con un rimbalzo oltre la misura, senza scatti
       const sc = 0.5 + 0.5 * backOut(Math.min(1, k / 0.22), f.pop);
       f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
-      const fadeFrom = f.rise > 1.2 ? 0.45 : 0.7;
+      // le scritte degli oggetti restano piene per circa 4 secondi e poi sfumano piano
+      const fadeFrom = f.rise > 1.2 ? 0.62 : 0.7;
       f.el.style.opacity = String(k > fadeFrom ? (1 - k) / (1 - fadeFrom) : 1);
       return true;
     });
