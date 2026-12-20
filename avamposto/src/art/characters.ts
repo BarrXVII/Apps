@@ -82,7 +82,6 @@ export const FRAMES = 10;
  */
 function paint(l: Look, view: 'side' | 'down' | 'up', f: number): Canvas {
   const p = new Painter(W, H);
-  const rnd = mulberry32((l.seed ?? 7) * 31 + f);
   const side = view === 'side', down = view === 'down', up = view === 'up';
   const zb = !!l.zombie;
   const fat = l.body === 'fat', skinny = l.body === 'skinny', slim = l.body === 'slim' || skinny, big = l.body === 'big';
@@ -207,32 +206,41 @@ function paint(l: Look, view: 'side' | 'down' | 'up', f: number): Canvas {
   if (!side && pos === 'lean') shB.y += 1;
   if (!side && pos === 'slouch') { shA.y += 1; shB.y += 1; }
   const ua = 5.2 + hgt * 0.3, fa = 5;
-  let handA: V, handB: V, bendA: number, bendB: number;
+  // braccia naturali: quasi distese, il gomito si piega poco e sempre verso dietro/fuori
+  const reach = ua + fa;
+  const polar = (o: V, ang: number, len: number): V => ({ x: o.x + Math.cos(ang) * len, y: o.y + Math.sin(ang) * len });
   const swing = moving ? ca : 0;
+  let handA: V, handB: V, elbA: V, elbB: V;
   if (side) {
     if (zb) {
+      // braccia tese in avanti, leggermente divaricate in altezza; una a volte penzola
       const dangling = sd % 5 === 0;
-      handA = { x: shA.x + 9.5, y: shA.y + 1 + (moving ? Math.round(sa) : 0) };
-      handB = dangling ? { x: shB.x + 2 + swing, y: shB.y + 10 } : { x: shB.x + 9, y: shB.y + 3 - (moving ? Math.round(sa) : 0) };
-      bendA = -1; bendB = dangling ? 1 : -1;
+      const wob = moving ? sa * 0.08 : 0;
+      handA = polar(shA, 0.12 + wob, reach - 0.4);
+      elbA = ik(shA, handA, ua, fa, -1);
+      handB = dangling ? polar(shB, Math.PI / 2 - 0.25 + swing * 0.15, reach - 0.6) : polar(shB, 0.32 - wob, reach - 0.4);
+      elbB = ik(shB, handB, ua, fa, -1);
     } else {
-      handA = { x: shA.x + 6.5, y: shA.y + 5.5 };                 // regge l'arma
-      handB = { x: shB.x - 2.5 * swing + 0.5, y: shB.y + 9.5 - Math.abs(swing) };
-      bendA = 1; bendB = -1;
+      // braccio davanti: regge l'arma all'altezza della vita, gomito in basso
+      handA = { x: shA.x + 6, y: shA.y + 6 };
+      elbA = ik(shA, handA, ua, fa, -1);
+      // braccio dietro: pendolo opposto alla gamba, gomito appena piegato
+      handB = polar(shB, Math.PI / 2 - swing * 0.42, reach - 0.7);
+      elbB = ik(shB, handB, ua, fa, -1);
     }
+  } else if (zb && down) {
+    // braccia protese verso chi guarda: avambracci di scorcio, mani più grandi e davanti al petto
+    elbA = { x: shA.x - 0.5, y: shA.y + 3.5 }; handA = { x: shA.x + 0.8, y: shA.y + 5.5 };
+    elbB = { x: shB.x + 0.5, y: shB.y + 3.5 + (sd % 2) * 0.5 }; handB = { x: shB.x - 0.8, y: shB.y + 5.5 + (sd % 2) };
   } else {
-    const ay = zb ? 0 : Math.round(swing);
-    if (zb && down) {
-      handA = { x: cx - SW + 1, y: shY + 7 }; handB = { x: cx + SW - 1, y: shY + 7 + (sd % 2) };
-      bendA = -1; bendB = 1;
-    } else {
-      handA = { x: cx - SW - 0.8 - (fat ? 1 : 0), y: shA.y + 10 + ay };
-      handB = { x: cx + SW + 0.8 + (fat ? 1 : 0), y: shB.y + 10 - ay };
-      bendA = -1; bendB = 1;
-    }
+    // vista frontale/da dietro: braccia lungo i fianchi, oscillano appena
+    const out = fat ? 0.22 : big ? 0.14 : 0.08;
+    const sw2 = zb ? 0 : swing * 0.06;
+    handA = polar(shA, Math.PI / 2 + out + sw2, reach - 0.5);
+    handB = polar(shB, Math.PI / 2 - out + sw2, reach - 0.5);
+    elbA = ik(shA, handA, ua, fa, -0.6);
+    elbB = ik(shB, handB, ua, fa, 0.6);
   }
-  const elbA = ik(shA, handA, ua, fa, side ? bendA : bendA * 0.35);
-  const elbB = ik(shB, handB, ua, fa, side ? bendB : bendB * 0.35);
 
   // ---------- vestiti: chi indossa cosa ----------
   const longSleeve = !(outfit === 'sportivo' || (outfit === 'civile' && sd % 3 === 0) || outfit === 'operaio' && sd % 2 === 0);
@@ -442,97 +450,81 @@ function paint(l: Look, view: 'side' | 'down' | 'up', f: number): Canvas {
   p.x.setTransform(1, 0, 0, 1, hcx - hx, hcy - hy);
   p.fill(hx - (side ? 2 : 1), 12, side ? 3 : 2, 3, skinD); // collo
   if (!side) p.px(hx - 1, 13, skinDD);
-  // cranio: ombra, base, luce; mascella definita
-  p.blob(hx + 1, hy + 1, 5, 5, skinD);
-  p.blob(hx, hy, 5, 5, l.skin);
-  p.fill(hx - 5, hy - 2, 10, 4, l.skin);
-  p.blob(hx - 2, hy - 2, 2, 2, skinL);
-  p.fill(hx + 3, hy - 2, 2, 5, skinD);
-  if (side) { p.fill(hx - 4, hy + 3, 7, 1, skinD); p.px(hx + 4, hy + 3, skinD); p.px(hx + 4, hy + 4, l.skin); }
-  else { p.fill(hx - 4, hy + 4, 8, 1, skinD); p.px(hx - 4, hy + 3, skinD); }
-  if (zb) {
-    for (let i = 0; i < 5; i++) p.px(hx - 4 + Math.floor(rnd() * 8), hy - 3 + Math.floor(rnd() * 7), rnd() < 0.5 ? skinD : skinDD);
-    if (((l.seed ?? 0) + 1) % 3 === 0) { p.fill(hx - 3, hy - 4, 2, 2, '#c8b8a0'); p.px(hx - 3, hy - 4, '#8a1a1a'); }
-    else { p.px(hx + 2, hy - 4, '#7a1414'); p.px(hx + 3, hy - 3, '#a82a1a'); }
-  }
-  if (side) { p.fill(hx - 2, hy, 2, 2, skinD); p.px(hx - 2, hy, skinDD); } // orecchio
+  // cranio tondo ombreggiato (si stringe un poco verso il mento)
+  const HR = zb ? 6 : 5, HRY = zb ? 6.2 : 5.5;
+  const inHead = (x: number, y: number, ex = 0) => {
+    const nx = (x + 0.5 - hx) / (HR + ex), ny = (y + 0.5 - hy) / (HRY + ex);
+    const taper = ny > 0 ? 1 + ny * 0.2 : 1;
+    return (nx * taper) * (nx * taper) + ny * ny <= 1;
+  };
+  const headLit = (x: number, y: number, ex = 0) => -((x + 0.5 - hx) / (HR + ex)) * 0.7 - ((y + 0.5 - hy) / (HRY + ex)) * 0.6;
+  const skinR = ramp(l.skin);
+  for (let y = Math.floor(hy - HRY - 1); y <= Math.ceil(hy + HRY + 1); y++)
+    for (let x = Math.floor(hx - HR - 1); x <= Math.ceil(hx + HR + 1); x++)
+      if (inHead(x, y)) p.px(x, y, skinR[shadeIdx(headLit(x, y), 0)]);
+  if (side) { ball({ x: hx - 1.5, y: hy + 0.8 }, 1.3, 1.6, l.skin, 1); p.px(hx - 2, hy + 1, skinDD); } // orecchio
 
-  // ---------- capelli ----------
-  const hc = l.hair, hD = shade(hc, -0.3), hL = shade(hc, 0.22);
-  if (zb) { /* testa da zombie disegnata più sotto */ }
-  else if (l.hairStyle === 'bald') { if (!up) p.px(hx - 2, hy - 4, shade(l.skin, 0.35)); }
-  else if (up) {
-    p.blob(hx, hy - 1, 5, 5, hc);
-    p.fill(hx - 5, hy - 2, 10, 5, hc);
-    p.blob(hx - 1, hy - 3, 2, 1, hL);
-    for (let i = -4; i <= 4; i += 2) p.px(hx + i, hy + 3, hD);
-    p.px(hx - 2, hy, hD); p.px(hx + 2, hy - 1, hD);
-    if (l.hairStyle === 'long') { p.fill(hx - 5, hy + 2, 10, 6, hc); p.fill(hx - 5, hy + 7, 10, 1, hD); p.px(hx, hy + 4, hD); }
-    if (l.hairStyle === 'bun') { p.blob(hx, hy - 6, 2, 2, hc); p.px(hx - 1, hy - 7, hL); }
-    if (l.hairStyle === 'mohawk') p.fill(hx - 1, hy - 7, 2, 10, hD);
-    if (l.hairStyle === 'curly') for (let i = -4; i <= 4; i += 2) p.px(hx + i, hy - 6, hL);
-  } else if (side) {
-    p.blob(hx - 1, hy - 3, 5, 3, hc);
-    p.fill(hx - 5, hy - 3, 4, 5, hc);
-    p.fill(hx, hy - 5, 4, 2, hc);
-    p.px(hx + 4, hy - 3, hc); // ciuffo
-    p.blob(hx - 1, hy - 5, 2, 1, hL);
-    p.px(hx - 3, hy - 1, hD); p.px(hx - 4, hy + 1, hD);
-    p.px(hx + 1, hy - 1, hc); // basetta
-    if (l.hairStyle === 'long') { p.fill(hx - 5, hy + 1, 4, 7, hD); p.fill(hx - 5, hy + 1, 4, 1, hc); p.px(hx - 3, hy + 4, hc); }
-    if (l.hairStyle === 'mohawk') { p.fill(hx - 4, hy - 7, 8, 2, hc); p.fill(hx - 4, hy - 7, 8, 1, hL); }
-    if (l.hairStyle === 'bun') p.blob(hx - 5, hy - 4, 2, 2, hc);
-    if (l.hairStyle === 'curly') for (let i = -5; i <= 3; i += 2) p.px(hx + i, hy - 6, hc);
-  } else {
-    p.fill(hx - 5, hy - 5, 10, 3, hc);
-    p.blob(hx, hy - 4, 5, 2, hc);
-    p.fill(hx - 6, hy - 3, 2, 5, hc); p.fill(hx + 4, hy - 3, 2, 5, hc);
-    p.fill(hx - 3, hy - 2, 3, 1, hc); p.px(hx + 2, hy - 2, hc); // frangia
-    p.blob(hx - 2, hy - 5, 2, 1, hL);
-    p.px(hx - 6, hy + 1, hD); p.px(hx + 5, hy + 1, hD); p.px(hx, hy - 3, hD);
-    if (l.hairStyle === 'long') { p.fill(hx - 6, hy + 1, 2, 8, hc); p.fill(hx + 4, hy + 1, 2, 8, hD); }
-    if (l.hairStyle === 'mohawk') { p.fill(hx - 1, hy - 8, 2, 3, hc); p.px(hx - 1, hy - 8, hL); }
-    if (l.hairStyle === 'bun') { p.blob(hx, hy - 7, 2, 2, hc); p.px(hx - 1, hy - 8, hL); }
-    if (l.hairStyle === 'curly') for (let i = -5; i <= 4; i += 2) { p.px(hx + i, hy - 6, hc); p.px(hx + i + 1, hy - 6, hL); }
-  }
+  // ---------- capelli: maschera sulla calotta, ombreggiata, con ciocche ----------
+  const hc = l.hair;
+  const hairR = ramp(hc);
+  const fr = (x: number) => (hash2(x, 3, sd) < 0.5 ? 0 : 1); // frangia irregolare
+  const st = l.hairStyle;
+  const hairAt = (x: number, y: number): boolean => {
+    const dx = x + 0.5 - hx;
+    if (st === 'bald' || zb) return false;
+    const shell = inHead(x, y, st === 'curly' ? 1.4 : 0.9);
+    if (st === 'mohawk') return Math.abs(dx) < 1.3 && y < hy - 1 && inHead(x, y, 2);
+    if (st === 'bun' && Math.hypot(dx + (side ? 4 : 0), y + 0.5 - (hy - HRY + (side ? 1 : 0.2))) < 2.8) return true;
+    if (up) return (shell && y < hy + 3) || (st === 'long' && Math.abs(dx) < HR + 1 && y >= hy && y < hy + 8 && y > hy - 1);
+    if (side) {
+      if (st === 'long' && dx < 0.5 && dx > -HR - 1.2 && y >= hy && y < hy + 8) return true;
+      if (!shell) return false;
+      if (dx < -0.5 && y < hy + 2.5 && !(dx > -3 && y >= hy)) return true;   // nuca, l'orecchio resta scoperto
+      return y < hy - 1.6 + fr(x) * (dx > 2.5 ? 1 : 0) && dx < HR - 0.5;
+    }
+    if (st === 'long' && Math.abs(dx) > HR - 1.8 && Math.abs(dx) < HR + 1.2 && y < hy + 8 && y > hy - 3) return true;
+    if (!shell) return false;
+    if (y < hy - 1.8 + fr(x)) return true;                                     // calotta e frangia
+    return Math.abs(dx) > HR - 1.2 && y < hy + 1;                              // basette
+  };
+  for (let y = Math.floor(hy - HRY - 3); y <= Math.ceil(hy + 9); y++)
+    for (let x = Math.floor(hx - HR - 3); x <= Math.ceil(hx + HR + 3); x++) {
+      if (!hairAt(x, y)) continue;
+      let i = shadeIdx(headLit(x, y, 1.2) + 0.1, 0);
+      if (i >= 2 && (x * 2 + y) % 5 === 0) i--;                                  // ciocche
+      p.px(x, y, hairR[i]);
+    }
+  const hD = hairR[1];
 
   // ---------- testa da zombie: cranio grande e spigoloso, occhi ad anello, bocca spalancata ----------
   function zombieHead() {
     const sd = l.seed ?? 0;
     const ring = '#e2cf72', pupil = '#1a1210', gum = '#2a0a0a', lip = '#c23a26', tooth = '#e8e0c0';
     // cranio
-    p.fill(hx - 5, hy - 6, 11, 13, l.skin);
-    p.fill(hx - 6, hy - 5, 13, 11, l.skin);
-    p.fill(hx - 4, hy - 5, 4, 2, skinL); p.px(hx - 5, hy - 3, skinL);
-    p.fill(hx + (side ? 5 : 4), hy - 4, 2, 10, skinD);
-    p.fill(hx - 5, hy + 5, 10, 2, skinD);
-    p.px(hx - 6, hy + 4, skinD);
-    for (let i = 0; i < 6; i++) p.px(hx - 5 + ((sd * 7 + i * 5) % 10), hy - 4 + ((sd * 3 + i * 4) % 9), i % 2 ? skinD : skinDD);
+    // cranio tondo già disegnato sopra: macchie di pelle marcia
+    for (let i = 0; i < 6; i++) { const x = hx - 4 + ((sd * 7 + i * 5) % 9), y = hy - 4 + ((sd * 3 + i * 4) % 9); if (inHead(x, y)) p.px(x, y, i % 2 ? skinD : skinDD); }
     // cuoio capelluto: ciuffi radi o una ferita aperta
-    if (sd % 2) { p.fill(hx - 5, hy - 6, 6, 2, '#8a2418'); p.fill(hx - 4, hy - 6, 3, 1, '#c84a2e'); p.px(hx + 1, hy - 5, '#8a2418'); }
-    else { const hc2 = l.hair; for (let i = -5; i <= 4; i += 2) p.fill(hx + i, hy - 7 + (i % 3 === 0 ? 1 : 0), 1, 2, hc2); }
+    if (sd % 2) { ball({ x: hx - 2, y: hy - 4.6 }, 2.6, 1.4, '#a83222'); p.px(hx - 3, hy - 5, '#d85a3a'); p.px(hx - 1, hy - 4, '#6a1a12'); }
+    else { const hc2 = l.hair; for (let i = -4; i <= 4; i += 2) { const yy = Math.round(hy - HRY + 0.5 + Math.abs(i) * 0.25); p.px(hx + i, yy, hc2); p.px(hx + i, yy - 1, hc2); } }
     if (up) { p.fill(hx - 4, hy - 1, 3, 2, skinDD); p.px(hx + 2, hy + 2, '#8a2418'); return; }
+    const disc = (x: number, y: number, r: number, c: string) => { for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j <= r * r) p.px(x + i, y + j, c); };
     const eye = (x: number, y: number, big: boolean) => {
-      p.fill(x - 2, y - 2, 5, 5, skinDD);                // orbita
-      p.fill(x - 1, y - 1, 3, 3, ring);
-      if (big) { p.fill(x - 2, y - 1, 1, 3, ring); p.fill(x + 2, y - 1, 1, 3, ring); p.fill(x - 1, y - 2, 3, 1, ring); p.fill(x - 1, y + 2, 3, 1, ring); }
+      disc(x, y, big ? 2.6 : 2.1, skinDD);               // orbita
+      disc(x, y, big ? 1.9 : 1.5, ring);
+      p.px(x - 1, y - 1, '#fff6c0');
       p.px(x, y, pupil);
     };
     if (side) {
       p.fill(hx - 3, hy - 1, 2, 3, skinD); p.px(hx - 3, hy, skinDD); // orecchio
       eye(hx + 2, hy - 1, true);
-      p.fill(hx + 6, hy - 2, 1, 3, ring); p.px(hx + 6, hy - 1, pupil); // secondo occhio di scorcio
       // mascella cadente, bocca spalancata
-      p.fill(hx + 1, hy + 3, 6, 5, gum); p.fill(hx + 1, hy + 3, 6, 1, lip); p.fill(hx + 6, hy + 3, 1, 4, lip);
-      p.fill(hx + 1, hy + 7, 6, 1, l.skin); p.fill(hx + 1, hy + 8, 5, 1, skinD);
-      p.px(hx + 2, hy + 4, tooth); p.px(hx + 4, hy + 4, tooth); p.px(hx + 3, hy + 6, tooth);
-      p.px(hx + 4, hy + 6, '#8a1a1a');
+      disc(hx + 2, hy + 3, 1.8, lip); disc(hx + 2, hy + 3, 1.1, gum); p.px(hx + 3, hy + 4, gum);
+      p.px(hx + 1, hy + 2, tooth); p.px(hx + 3, hy + 2, tooth);
     } else {
       const dy2 = sd % 3 === 0 ? 1 : 0;
       eye(hx - 3, hy - 1, true); eye(hx + 3, hy - 1 + dy2, sd % 4 !== 1);
-      p.fill(hx - 2, hy + 3, 5, 5, gum); p.fill(hx - 2, hy + 3, 5, 1, lip); p.fill(hx - 2, hy + 7, 5, 1, lip);
-      p.px(hx - 1, hy + 4, tooth); p.px(hx + 1, hy + 4, tooth); p.px(hx, hy + 6, '#8a1a1a');
-      p.fill(hx - 3, hy + 8, 7, 1, skinD);
+      disc(hx, hy + 3, 1.9, lip); disc(hx, hy + 3, 1.2, gum); p.px(hx, hy + 4, gum);
+      p.px(hx - 1, hy + 2, tooth); p.px(hx + 1, hy + 2, tooth);
     }
   }
 
