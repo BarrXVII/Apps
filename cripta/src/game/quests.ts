@@ -321,6 +321,19 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Il fuoco della montagna non si spegne. Io l’ho solo chiuso in una brocca.', 'Gualtiero? Bravo ragazzo. Gli ho insegnato io a non bruciarsi. Quasi.'],
     shop: 'cinerino',
   },
+  // --- talenti e compagni ---
+  serraglista: {
+    id: 'serraglista',
+    name: 'Ottavia la Serraglista',
+    title: 'Mercante di animali',
+    look: { base: 'mira', hat: 'pelle-lupo', weapon: 'nessuna', main: '#6a4a2a', second: '#2e2418', trim: '#e8b04a', skin: '#c8956e', face: ['sorriso'], extras: ['pelliccia', 'borsa'], hair: { hair: 'coda', color: '#7a3a1a', iris: '#3a5a2a' } },
+    lines: [
+      'Un compagno a quattro zampe vale più di tre spade. E non si arrugginisce.',
+      'Il corvo ruba, il gatto graffia, il lupo morde. Il cinghialetto… beh, il cinghialetto ci prova.',
+      'Accarezzalo ogni tanto: un animale contento combatte il doppio.',
+    ],
+    shop: 'serraglio',
+  },
 };
 
 /** prezzo di una notte alla locanda: tutta la squadra torna in piena salute e piena di forze */

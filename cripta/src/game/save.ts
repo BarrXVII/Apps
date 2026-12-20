@@ -7,6 +7,9 @@ import { ARMA_BY_ID } from './weapons';
 import { addItem, cleanInv, cleanStash, countItem, removeItem, stashPut, type Stack } from './items';
 import { GEAR_BY_ID, SLOTS, type GearSlot } from './gear';
 import type { DailyState } from './daily';
+// --- talenti e compagni ---
+import { cleanTalents } from './talents';
+import { cleanPets, type OwnedPet } from './pets';
 
 export interface OwnedHero {
   level: number;
@@ -26,6 +29,9 @@ export interface OwnedHero {
   guanti?: string;
   stivali?: string;
   anello?: string;
+  // --- talenti e compagni ---
+  /** talenti imparati (id dei nodi dell'albero, vedi talents.ts) */
+  talents?: string[];
 }
 
 export interface Profile {
@@ -109,6 +115,15 @@ export interface Profile {
   bauli: Record<string, number>;
   /** edifici ripuliti dai mostri: id → momento in cui è caduto l'ultimo */
   edifici: Record<string, number>;
+  // --- talenti e compagni ---
+  /** compagni animali comprati da Ottavia */
+  pets?: OwnedPet[];
+  /** indice in `pets` del compagno che segue la squadra (assente: nessuno) */
+  activePet?: number;
+  /** bocconcini per i compagni */
+  petFood?: number;
+  /** collari e bandane comprati */
+  petAccs?: string[];
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -218,6 +233,13 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
       if (h.arma !== undefined && !p.armi.includes(h.arma)) delete h.arma;
       for (const k of SLOTS) if (h[k] !== undefined && (!p.gear.includes(h[k]!) || GEAR_BY_ID[h[k]!]?.slot !== k)) delete h[k];
     }
+    // --- talenti e compagni ---
+    for (const [id, h] of Object.entries(p.heroes)) {
+      if (h.talents === undefined) continue;
+      h.talents = cleanTalents(id, h.talents, h.level, p.fame);
+      if (!h.talents.length) delete h.talents;
+    }
+    cleanPets(p);
     // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
     p.gearInv = data.gearInv === true;
     fixGearPlaces(p);

@@ -1168,6 +1168,26 @@ export function generateOverworld(): OverworldData {
       }
   }
 
+  // --- talenti e compagni ---
+  // Ottavia la Serraglista: aggiunta per ultima (non sposta niente di quello già messo), vicino alla piazza.
+  // Per spostarla basta cambiare il punto di partenza qui sotto.
+  {
+    const taken = [...props, ...chests, ...npcs, ...buildings.map((b) => b.door)];
+    let spot: { x: number; y: number } | null = null;
+    for (let r = 0; r <= 12 && !spot; r++)
+      for (let dy = -r; dy <= r && !spot; dy++)
+        for (let dx = -r; dx <= r && !spot; dx++) {
+          const x = cx - 7 + dx;
+          const y = cy + 2 + dy;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !free(x, y) || ground[idx(x, y)] === G.ACQUA || obj[idx(x, y)] !== O.NULLA || near(x, y, taken, 2)) continue;
+          spot = { x, y };
+        }
+    const s = spot ?? freeNear(cx - 7, cy + 2);
+    npcs.push({ id: 'serraglista', x: s.x, y: s.y, face: 0.5 });
+    tiles[idx(s.x, s.y)] = FLOOR;
+    obj[idx(s.x, s.y)] = O.NULLA;
+  }
+
   const d: OverworldData = {
     floor: 1,
     w: OW_W,
