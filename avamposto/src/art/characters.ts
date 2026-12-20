@@ -2,13 +2,17 @@
 // Tre viste: di lato (specchiata per la sinistra), di fronte e di spalle; 4 pose di camminata.
 
 import { Painter, shade, silhouette, type Canvas } from './pix';
-import { mulberry32 } from '../core/util';
+import { mulberry32, hash2 } from '../core/util';
+
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export type HeadGear =
   | 'none' | 'helmet' | 'cap' | 'beret' | 'bandana' | 'cowboy' | 'gasmask' | 'hood' | 'hardhat'
   | 'police' | 'balaclava' | 'beanie' | 'nurse' | 'goggles' | 'riot' | 'crown';
 
 export type HairStyle = 'short' | 'long' | 'bald' | 'mohawk' | 'bun' | 'curly';
+/** Divisa/abbigliamento: decide i pezzi e i dettagli disegnati sul corpo. */
+export type Outfit = 'civile' | 'soldato' | 'polizia' | 'celere' | 'pompiere' | 'medico' | 'detenuto' | 'operaio' | 'completo' | 'cuoco' | 'motociclista' | 'sportivo' | 'cacciatore' | 'vestito';
 export type Body = 'normal' | 'fat' | 'slim' | 'skinny' | 'big';
 /** Postura: dritta (militare), curva in avanti, spalle cadenti con pancia avanti, sbilanciata su un fianco. */
 export type Posture = 'normal' | 'upright' | 'hunch' | 'slouch' | 'lean';
@@ -27,6 +31,7 @@ export interface Look {
   body?: Body;
   height?: number; // -2..1: più bassi o più alti
   posture?: Posture;
+  outfit?: Outfit;
   beard?: boolean;
   blood?: number; // 0..1 macchie di sangue
   seed?: number;
@@ -34,7 +39,7 @@ export interface Look {
   scarf?: string;
 }
 
-export const W = 24, H = 40;
+export const W = 28, H = 40;
 
 export interface CharSprites {
   side: Canvas[];
@@ -79,192 +84,362 @@ function paint(l: Look, view: 'side' | 'down' | 'up', f: number): Canvas {
   const p = new Painter(W, H);
   const rnd = mulberry32((l.seed ?? 7) * 31 + f);
   const side = view === 'side', down = view === 'down', up = view === 'up';
-  const fat = l.body === 'fat';
-  const slim = l.body === 'slim' || l.body === 'skinny';
-  const skinny = l.body === 'skinny', big = l.body === 'big';
-  const hgt = Math.max(-2, Math.min(1, l.height ?? 0));
-  const U = -hgt; // il busto e la testa salgono se il personaggio è alto
-  const pos = l.posture ?? 'normal';
-  // spostamenti della testa e delle spalle in base alla postura
-  const postHX = side ? (pos === 'hunch' ? 2 : pos === 'slouch' ? 1 : pos === 'upright' ? -1 : pos === 'lean' ? 1 : 0) : (pos === 'lean' ? 1 : 0);
-  const postHY = pos === 'hunch' ? 2 : pos === 'slouch' ? 1 : pos === 'upright' ? -1 : 0;
-  const legW = skinny ? 3 : big || fat ? 5 : 4;
   const zb = !!l.zombie;
-  // ---- ciclo del passo (appoggio basso, passaggio alto, braccia opposte, testa in ritardo) ----
+  const fat = l.body === 'fat', skinny = l.body === 'skinny', slim = l.body === 'slim' || skinny, big = l.body === 'big';
+  const hgt = Math.max(-2, Math.min(1, l.height ?? 0));
+  const pos = l.posture ?? 'normal';
+  const sd = l.seed ?? 7;
+  const outfit: Outfit = l.outfit ?? 'civile';
+  const shoes = l.shoes ?? '#3a2e24';
+  const skinD = shade(l.skin, -0.2), skinDD = shade(l.skin, -0.38), skinL = shade(l.skin, 0.16);
+  const shirtD = shade(l.shirt, -0.3);
+  // ---- ciclo del passo: piedi su un'ellisse, ginocchia risolte con IK a due ossa ----
   const moving = f < 8;
   const ph = (f / 8) * Math.PI * 2;
   const ca = moving ? Math.cos(ph) : 0, sa = moving ? Math.sin(ph) : 0;
-  const offA = Math.round(ca * (side ? (zb ? 4 : 3) : 1)), offB = -offA;
-  let liftA = moving ? Math.round(Math.max(0, -sa) * 2) : 0;
-  let liftB = moving ? Math.round(Math.max(0, sa) * 2) : 0;
-  if (zb) { liftB = 0; liftA = Math.min(liftA, 1); }
-  const bodyY = moving ? -Math.round(Math.abs(sa)) + (zb && ca < -0.7 ? 1 : 0) : (f === 9 ? 1 : 0);
-  const headY = moving ? -Math.round(Math.abs(Math.sin(ph - 0.8))) : (f === 9 ? 1 : 0);
-  const headX = zb && moving ? Math.round(Math.sin(ph)) : 0;
-  const armA = moving ? Math.round(-ca * 2) : 0;
-  const shoes = l.shoes ?? '#3a2e24';
-  const pantsD = shade(l.pants, -0.28), pantsL = shade(l.pants, 0.14), pantsDD = shade(l.pants, -0.42);
-  const shirtD = shade(l.shirt, -0.3), shirtL = shade(l.shirt, 0.18), shirtDD = shade(l.shirt, -0.45);
-  const skinD = shade(l.skin, -0.2), skinDD = shade(l.skin, -0.38), skinL = shade(l.skin, 0.16);
-
-  const LEG_Y = 26 + U, BOOT_Y = 36, LEG_H = BOOT_Y - LEG_Y, THIGH = Math.ceil(LEG_H / 2), CALF = LEG_H - THIGH;
-  // ---------- gambe e stivali ----------
-  const boot = (x: number, y: number, w: number, dark: boolean, toe: number) => {
-    const c = dark ? shade(shoes, -0.2) : shoes;
-    p.fill(x, y, w, 3, c);
-    p.fill(x, y, w, 1, shade(c, 0.22));
-    if (toe) p.fill(toe > 0 ? x + w : x - 1, y + 1, 1, 2, c); // punta
-    p.fill(x - (toe < 0 ? 1 : 0), y + 3, w + (toe ? 1 : 0), 1, '#16120e'); // suola
-    if (!zb) p.px(x + (toe > 0 ? w - 2 : 1), y + 1, shade(c, 0.35)); // lacci
+  const breathe = !moving && f === 9 ? 1 : 0;
+  const crouch = zb ? 2 : pos === 'hunch' ? 1 : 0;           // ginocchia piegate
+  const legLen = 13 + hgt;
+  const l1 = legLen / 2 + 0.3, l2 = legLen / 2 + 0.3;
+  const bob = moving ? Math.round(Math.abs(sa) * 1.2) : 0;      // più alto nel passaggio
+  const hipY = 37 - legLen + crouch - bob + breathe;
+  const torsoLen = 11 + (big ? 1 : 0);
+  const shY = hipY - torsoLen;
+  // misure del corpo (metà larghezze)
+  const SW = fat ? 6 : big ? 6.5 : skinny ? 3.5 : slim ? 4 : 5;  // spalle
+  const WW = fat ? 6.5 : big ? 4.5 : skinny ? 3 : slim ? 3.5 : 4; // vita
+  const HW = fat ? 6 : big ? 5 : skinny ? 3 : slim ? 3.5 : 4.5;   // fianchi
+  const legR = fat || big ? 2.4 : skinny ? 1.5 : slim ? 1.8 : 2.1;
+  const armR = big ? 1.9 : fat ? 1.8 : skinny ? 1.1 : 1.4;
+  const lean = side ? (pos === 'hunch' ? 3 : pos === 'slouch' ? 1 : pos === 'upright' ? -1 : 0) + (zb ? 1 : 0) : 0;
+  const cx = 14;
+  const hipX = side ? 13 : cx;
+  const rnd2 = mulberry32(sd * 17 + 3);
+  // ---- materiali ----
+  const ramps = new Map<string, string[]>();
+  const ramp = (c: string) => { let r = ramps.get(c); if (!r) { r = [shade(c, -0.45), shade(c, -0.24), c, shade(c, 0.17)]; ramps.set(c, r); } return r; };
+  const camo = outfit === 'soldato';
+  const check = outfit === 'cacciatore';
+  const pattern = (x: number, y: number, c: string, i: number): string => {
+    if (camo && (c === l.shirt || c === l.pants)) { const h = hash2(x >> 1, y >> 1, sd); if (h < 0.22) return ramp(shade(c, -0.18))[i]; if (h > 0.86) return ramp(shade(c, 0.12))[i]; }
+    if (check && c === l.shirt) { const a = (x % 4 < 2) !== (y % 4 < 2); if (a) return ramp(shade(c, -0.22))[i]; if (x % 4 === 0 || y % 4 === 0) return ramp(shade(c, 0.1))[i]; }
+    return ramp(c)[i];
   };
-  if (side) {
-    const leg = (x: number, lift: number, dark: boolean, fwd: number) => {
-      const base = dark ? pantsD : l.pants;
-      // coscia + polpaccio: il ginocchio si piega in avanti quando la gamba è in volo
-      p.fill(x, LEG_Y, legW, THIGH, base);
-      p.fill(x + (lift ? 1 : 0), LEG_Y + THIGH, legW - (skinny ? 0 : 1), CALF - lift, base);
-      if (!dark) { p.fill(x + 1, LEG_Y, 1, THIGH - 1, pantsL); p.px(x + legW - 1, LEG_Y + THIGH, pantsD); }
-      else p.fill(x + legW - 1, LEG_Y, 1, LEG_H - 1 - lift, pantsDD);
-      boot(x + (lift ? 1 : 0) - (dark ? 1 : 0), BOOT_Y - lift, legW + 1, dark, fwd);
-    };
-    leg(10 + offB, liftB, true, 1);
-    leg(10 + offA, liftA, false, 1);
-  } else {
-    const ly = -liftA, ry = -liftB;
-    const lx = 11 - legW, rx = 13;
-    const ldy = down ? Math.max(0, offA) : Math.max(0, offB), rdy = down ? Math.max(0, offB) : Math.max(0, offA);
-    const legF = (x: number, yy: number, dy: number, dark: boolean) => {
-      const cw = Math.max(2, legW - 1);
-      p.fill(x, LEG_Y + yy, legW, THIGH, dark ? pantsD : l.pants);
-      p.fill(x + (dark ? 0 : legW - cw), LEG_Y + THIGH + yy, cw, CALF + dy, dark ? pantsD : l.pants);
-      p.fill(x + (dark ? legW - 1 : 0), LEG_Y + yy, 1, THIGH - 1, dark ? pantsDD : pantsL);
-      p.fill(x + (dark ? cw - 1 : legW - cw), LEG_Y + THIGH + yy, 1, CALF + dy, dark ? pantsDD : pantsL);
-      p.fill(x + 1, LEG_Y + THIGH + yy, legW - 2, 1, dark ? pantsDD : pantsD); // ginocchio
-      p.px(x + 2, LEG_Y + 1 + yy, dark ? pantsDD : pantsD); // piega
-    };
-    legF(lx, ly, ldy, false); legF(rx, ry, rdy, up ? false : true);
-    boot(lx - (skinny ? 0 : 1), BOOT_Y + ly + ldy, legW + 1, false, 0); boot(rx, BOOT_Y + ry + rdy, legW + 1, true, 0);
-  }
-  p.x.setTransform(1, 0, 0, 1, 0, bodyY + U);
-
-  const tw = fat ? 14 : big ? 12 : skinny ? 7 : slim ? 8 : 10;
-  const tx = Math.round(12 - tw / 2);
-  const ty = 14, th = 12;
-  const hand = (x: number, y: number) => { p.fill(x, y, 2, 2, l.skin); p.fill(x, y + 2, 2, 1, skinD); p.px(x, y, skinL); p.px(x + (side ? 2 : 0), y + 1, side ? l.skin : skinL); };
-
-  // braccio dietro (vista di lato)
-  if (side && !zb) {
-    const bx = 10 - armA;
-    p.fill(bx, ty + 1, 3, 5, shirtDD);
-    p.fill(bx - (armA > 0 ? 1 : 0), ty + 6, 3, 4, shirtDD);
-    p.fill(bx - (armA > 0 ? 1 : 0), ty + 10, 2, 2, skinD);
-  }
-
-  // ---------- busto ----------
-  p.fill(tx + 2, ty, tw - 4, th, l.shirt);
-  p.fill(tx + 1, ty, tw - 2, th, l.shirt);
-  p.fill(tx, ty + 1, tw, 6, l.shirt);          // torace
-  p.fill(tx + 1, ty + 7, tw - 2, th - 7, l.shirt); // vita più stretta
-  p.fill(tx, ty + th - 3, tw, 3, l.shirt);     // fianchi
-  if (!side) { p.blob(tx, ty + 2, 1, 1, l.shirt); p.blob(tx + tw, ty + 2, 1, 1, shirtD); } // spalle tonde
-  if (side) { p.fill(tx + tw, ty + 2, 1, 4, l.shirt); } // petto
-  if (big) { p.x.clearRect(tx, ty + 6, 1, 3); p.x.clearRect(tx + tw - 1, ty + 6, 1, 3); if (!side) { p.blob(tx - 1, ty + 2, 2, 2, l.shirt); p.blob(tx + tw + 1, ty + 2, 2, 2, shirtD); } }
-  if (pos === 'hunch' && side) { p.blob(tx + 1, ty + 2, 2, 3, l.shirt); p.fill(tx + tw, ty + 1, 2, 3, l.shirt); } // gobba e spalle in avanti
-  if (pos === 'slouch' && side) { p.blob(tx + tw, ty + 8, 2, 2, l.shirt); } // pancia in fuori
-  if (pos === 'upright' && side) { p.fill(tx + tw, ty + 1, 1, 5, l.shirt); p.px(tx + tw + 1, ty + 3, l.shirt); } // petto in fuori
-  if (pos === 'hunch' && !side) { p.blob(tx + 1, ty + 1, 2, 1, l.shirt); p.blob(tx + tw - 1, ty + 1, 2, 1, shirtD); } // spalle alzate
-  if (fat) { p.fill(tx - 1, ty + 5, tw + 2, 5, l.shirt); p.blob(12, ty + 7, 6, 3, shirtL); p.fill(tx - 1, ty + 9, tw + 2, 1, shirtD); }
-  p.fill(tx, ty + 1, 1, th - 2, shirtL);
-  p.fill(tx + tw - 2, ty + 1, 2, th - 1, shirtD);
-  if (side) { p.fill(tx, ty + 1, 3, th - 1, shirtD); p.fill(tx + tw - 1, ty + 2, 1, th - 4, shirtL); }
-  else {
-    // pieghe del tessuto e pettorali
-    p.px(tx + 3, ty + 4, shirtD); p.px(tx + 4, ty + 5, shirtD); p.px(tx + tw - 4, ty + 3, shirtDD); p.px(tx + tw - 5, ty + 7, shirtD);
-    p.fill(tx + 2, ty + 3, tw - 4, 1, shade(l.shirt, -0.12));
-  }
-  // colletto / scollo
-  if (down) { p.fill(11, ty, 2, 2, l.skin); p.px(11, ty + 1, skinD); p.px(10, ty, shirtL); p.px(13, ty, shirtL); p.px(10, ty + 1, shirtD); p.px(13, ty + 1, shirtD); }
-  if (down && !l.vest) for (let i = 0; i < 3; i++) p.px(12, ty + 3 + i * 3, shirtDD); // bottoni
-  // gilet tattico con tasche
-  if (l.vest) {
-    const v = l.vest, vD = shade(v, -0.3), vL = shade(v, 0.2), vDD = shade(v, -0.48);
-    p.fill(tx + 1, ty + 1, tw - 2, th - 3, v);
-    p.fill(tx + 1, ty + 1, tw - 2, 1, vL);
-    p.fill(tx + tw - 2, ty + 1, 1, th - 3, vD);
-    if (down) {
-      p.fill(11, ty + 1, 2, th - 3, vD); p.px(11, ty + 2, vL);
-      p.fill(tx + 2, ty + 5, 3, 3, vD); p.fill(tx + 2, ty + 5, 3, 1, vL); p.px(tx + 3, ty + 6, vDD);
-      p.fill(tx + tw - 5, ty + 5, 3, 3, vD); p.fill(tx + tw - 5, ty + 5, 3, 1, vL); p.px(tx + tw - 4, ty + 6, vDD);
-      p.fill(tx + 1, ty, 2, 2, vD); p.fill(tx + tw - 3, ty, 2, 2, vD); // spallacci
-    } else if (side) {
-      p.fill(tx + 3, ty + 4, 4, 4, vD); p.fill(tx + 3, ty + 4, 4, 1, vL); p.px(tx + 4, ty + 6, vDD);
-      p.fill(tx + 1, ty + 1, 2, th - 3, vDD); // cinghia
-    } else {
-      p.fill(tx + 2, ty + 2, tw - 4, 1, vD); p.fill(tx + 3, ty + 4, tw - 6, 4, vD); p.fill(tx + 3, ty + 4, tw - 6, 1, vL);
+  const shadeIdx = (lit: number, dark: number) => Math.max(0, (lit > 0.38 ? 3 : lit > -0.22 ? 2 : lit > -0.62 ? 1 : 0) - dark);
+  // ---- primitive con volume: capsule (arti) ed ellissi illuminate da in alto a sinistra ----
+  type V = { x: number; y: number };
+  const capsule = (a: V, b: V, ra: number, rb: number, col: string, dark = 0) => {
+    const x0 = Math.floor(Math.min(a.x - ra, b.x - rb)), x1 = Math.ceil(Math.max(a.x + ra, b.x + rb));
+    const y0 = Math.floor(Math.min(a.y - ra, b.y - rb)), y1 = Math.ceil(Math.max(a.y + ra, b.y + rb));
+    const abx = b.x - a.x, aby = b.y - a.y, L2 = abx * abx + aby * aby || 1e-6;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const t = clamp01(((px - a.x) * abx + (py - a.y) * aby) / L2);
+      const qx = a.x + abx * t, qy = a.y + aby * t, r = ra + (rb - ra) * t;
+      const ex = px - qx, ey = py - qy;
+      if (ex * ex + ey * ey > r * r) continue;
+      const rr = Math.max(r, 0.6);
+      p.px(x, y, pattern(x, y, col, shadeIdx(-(ex / rr) * 0.7 - (ey / rr) * 0.5, dark)));
     }
-  }
-  if (l.scarf) {
-    p.fill(tx + 1, ty - 1, tw - 2, 3, l.scarf); p.fill(tx + 1, ty + 1, tw - 2, 1, shade(l.scarf, -0.3));
-    p.px(tx + 3, ty, shade(l.scarf, 0.2));
-    if (down) { p.fill(tx + 2, ty + 2, 2, 4, l.scarf); p.px(tx + 2, ty + 5, shade(l.scarf, -0.3)); }
-    if (side) p.fill(tx, ty + 1, 2, 4, shade(l.scarf, -0.15));
-  }
-  // cintura con fibbia
-  const belt = shade(l.pants, -0.5);
-  p.fill(tx, ty + th - 2, tw, 2, belt);
-  p.fill(tx, ty + th - 2, tw, 1, shade(belt, 0.15));
-  if (down) { p.fill(11, ty + th - 2, 2, 2, '#c9a64a'); p.px(11, ty + th - 2, '#f0d878'); }
-  if (side) { p.fill(tx + tw - 4, ty + th - 3, 3, 3, '#5a4a32'); p.px(tx + tw - 4, ty + th - 3, '#7a6448'); } // fondina
-  // sangue e strappi
-  if (l.blood) {
-    const n = Math.round(l.blood * 5);
-    for (let i = 0; i < n; i++) { const bx = tx + 1 + Math.floor(rnd() * (tw - 3)), by = ty + 1 + Math.floor(rnd() * (th - 3)); p.px(bx, by, '#8a1a1a'); p.px(bx + 1, by, '#6a1010'); p.px(bx, by + 1, '#5f1010'); }
-  }
-  if (zb) {
-    for (let i = 0; i < 3; i++) { const hx0 = tx + 1 + Math.floor(rnd() * (tw - 3)), hy0 = ty + 2 + Math.floor(rnd() * (th - 4)); p.px(hx0, hy0, skinD); p.px(hx0 + 1, hy0, skinDD); }
-    p.px(tx + 1, ty + th - 1, l.shirt); p.px(tx + tw - 3, ty + th, l.shirt);
-  }
+  };
+  const ball = (c0: V, rx: number, ry: number, col: string, dark = 0) => {
+    for (let y = Math.floor(c0.y - ry); y <= Math.ceil(c0.y + ry); y++) for (let x = Math.floor(c0.x - rx); x <= Math.ceil(c0.x + rx); x++) {
+      const nx = (x + 0.5 - c0.x) / rx, ny = (y + 0.5 - c0.y) / ry;
+      if (nx * nx + ny * ny > 1) continue;
+      p.px(x, y, pattern(x, y, col, shadeIdx(-nx * 0.7 - ny * 0.55, dark)));
+    }
+  };
+  const ik = (h: V, a: V, la: number, lb: number, bend: number): V => {
+    const dx = a.x - h.x, dy = a.y - h.y;
+    const d = Math.max(Math.abs(la - lb) + 0.01, Math.min(Math.hypot(dx, dy), la + lb - 0.01));
+    const ang = Math.atan2(dy, dx);
+    const A = Math.acos(Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d))));
+    const k = ang - bend * A;
+    return { x: h.x + Math.cos(k) * la, y: h.y + Math.sin(k) * la };
+  };
 
-  // ---------- braccia ----------
+  // ---------- articolazioni ----------
+  const stride = side ? (zb ? 3.2 : 4.2) : 0;
+  const footA: V = { x: hipX + (side ? stride * ca : -(legR + 0.6)), y: 37 - (moving ? Math.max(0, -sa) * (zb ? 1.2 : 2.6) : 0) };
+  const footB: V = { x: hipX + (side ? -stride * ca : legR + 0.6), y: 37 - (moving ? Math.max(0, sa) * (zb ? 0.4 : 2.6) : 0) };
+  if (!side && fat) { footA.x -= 1; footB.x += 1; }
+  if (!side && zb) { footA.x -= 1; footB.x += 1; }               // gambe larghe e storte
+  const hipA: V = { x: hipX + (side ? 0 : -(HW - legR + 0.2)), y: hipY };
+  const hipB: V = { x: hipX + (side ? 0 : HW - legR + 0.2), y: hipY };
+  const kneeA = ik(hipA, footA, l1, l2, side ? 1 : 0.25);
+  const kneeB = ik(hipB, footB, l1, l2, side ? 1 : -0.25);
+  if (!side) { kneeA.x = Math.min(kneeA.x, (hipA.x + footA.x) / 2); kneeB.x = Math.max(kneeB.x, (hipB.x + footB.x) / 2); }
+
+  // ---------- busto: righe con spalle, vita, fianchi, pancia ----------
+  const rowL: number[] = [], rowR: number[] = [];
+  for (let y = shY; y <= hipY + 1; y++) {
+    const t = (y - shY) / (hipY - shY);
+    let half = t < 0.5 ? SW + (WW - SW) * (t / 0.5) : WW + (HW - WW) * ((t - 0.5) / 0.5);
+    if (t < 0.08) half -= 1.2; else if (t < 0.16) half -= 0.4;   // spalle tonde
+    let c = hipX + lean * (1 - t);
+    let L = c - half, R = c + half;
+    if (side) {
+      // di profilo la larghezza è la profondità: petto, pancia e gobba
+      const depth = fat ? 5 : big ? 4.2 : skinny ? 2.6 : slim ? 3 : 3.6;
+      L = c - depth + (pos === 'hunch' && t < 0.45 ? -1.2 : 0); R = c + depth;
+      if (pos === 'upright' && t > 0.1 && t < 0.45) R += 1;
+      if (fat || pos === 'slouch') R += Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.25) / 0.75))) * (fat ? 2.5 : 1.3);
+    } else if (fat) { const b = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.2) / 0.8))) * 1.5; L -= b; R += b; }
+    rowL[y] = L; rowR[y] = R;
+  }
+  const torso = (y0: number, y1: number, col: string, inset = 0, dark = 0) => {
+    for (let y = Math.max(shY, y0); y <= Math.min(hipY + 1, y1); y++) {
+      const L = rowL[y] + inset, R = rowR[y] - inset, mid = (L + R) / 2, hw = Math.max(0.5, (R - L) / 2);
+      const t = (y - shY) / (hipY - shY);
+      for (let x = Math.round(L); x < Math.round(R); x++) {
+        const nx = (x + 0.5 - mid) / hw;
+        p.px(x, y, pattern(x, y, col, shadeIdx(-nx * 0.7 + (0.28 - t) * 0.9 - (side ? 0.15 : 0), dark)));
+      }
+    }
+  };
+  const tL = (y: number) => Math.round(rowL[Math.max(shY, Math.min(hipY + 1, y))]);
+  const tR = (y: number) => Math.round(rowR[Math.max(shY, Math.min(hipY + 1, y))]);
+  const tM = (y: number) => Math.round((rowL[Math.max(shY, Math.min(hipY + 1, y))] + rowR[Math.max(shY, Math.min(hipY + 1, y))]) / 2);
+
+  // ---------- braccia: spalla → gomito → mano ----------
+  const shA: V = side ? { x: hipX + lean + 0.5, y: shY + 2 } : { x: cx - SW + 0.6, y: shY + 2 };
+  const shB: V = side ? { x: hipX + lean - 1, y: shY + 2 } : { x: cx + SW - 0.6, y: shY + 2 };
+  if (!side && pos === 'lean') shB.y += 1;
+  if (!side && pos === 'slouch') { shA.y += 1; shB.y += 1; }
+  const ua = 5.2 + hgt * 0.3, fa = 5;
+  let handA: V, handB: V, bendA: number, bendB: number;
+  const swing = moving ? ca : 0;
   if (side) {
     if (zb) {
-      const dy = sa > 0 ? 1 : 0;
-      // braccia tese in avanti a altezze diverse, maniche strappate e ferite sugli avambracci
-      p.fill(12, ty + 1 + dy, 5, 3, shirtD); p.fill(17, ty + 1 + dy, 3, 3, skinD); p.px(18, ty + 2 + dy, '#8a2418');
-      hand(20, ty + dy); p.px(22, ty - 1 + dy, skinD);
-      p.fill(13, ty + 4, 4, 3, l.shirt); p.fill(13, ty + 4, 4, 1, shirtL); p.px(16, ty + 6, shirtD);
-      p.fill(17, ty + 4, 3, 3, l.skin); p.px(18, ty + 5, '#c83a22'); p.px(19, ty + 5, '#8a2418');
-      hand(20, ty + 4); p.px(22, ty + 5, skinL);
+      const dangling = sd % 5 === 0;
+      handA = { x: shA.x + 9.5, y: shA.y + 1 + (moving ? Math.round(sa) : 0) };
+      handB = dangling ? { x: shB.x + 2 + swing, y: shB.y + 10 } : { x: shB.x + 9, y: shB.y + 3 - (moving ? Math.round(sa) : 0) };
+      bendA = -1; bendB = dangling ? 1 : -1;
     } else {
-      // braccio che regge l'arma: spalla, gomito piegato, avambraccio in avanti
-      p.fill(12, ty + 1, 3, 5, l.shirt); p.fill(12, ty + 1, 1, 5, shirtL);
-      p.fill(13, ty + 5, 5, 3, l.shirt); p.fill(13, ty + 5, 5, 1, shirtL); p.fill(13, ty + 7, 5, 1, shirtD);
-      p.fill(18, ty + 5, 1, 3, skinD);
-      hand(19, ty + 6);
+      handA = { x: shA.x + 6.5, y: shA.y + 5.5 };                 // regge l'arma
+      handB = { x: shB.x - 2.5 * swing + 0.5, y: shB.y + 9.5 - Math.abs(swing) };
+      bendA = 1; bendB = -1;
     }
   } else {
-    const ay = zb ? 0 : armA > 0 ? 1 : armA < 0 ? -1 : 0;
-    const ax1 = tx - (big ? 4 : 3), ax2 = tx + tw + (big ? 2 : 1);
-    const drop = pos === 'slouch' ? 1 : 0, tilt = pos === 'lean' ? 1 : 0;
-    // braccio con manica, gomito e avambraccio scoperto
-    const arm = (x: number, yy: number, dark: boolean) => {
-      const c = dark ? shirtD : l.shirt;
-      p.fill(x, ty + 1 + yy, 2, 6, c); p.fill(x + (dark ? 1 : 0), ty + 1 + yy, 1, 6, dark ? shirtDD : shirtL);
-      p.fill(x, ty + 7 + yy, 2, 3, dark ? skinD : l.skin); p.px(x + (dark ? 1 : 0), ty + 7 + yy, dark ? skinDD : skinD);
-    };
+    const ay = zb ? 0 : Math.round(swing);
     if (zb && down) {
-      arm(ax1, -2, false); arm(ax2, -2, true);
-      hand(ax1 + 1, ty + 8); hand(ax2 - 1, ty + 8);
-      p.px(ax1 + 1, ty + 10, skinDD); p.px(ax2, ty + 10, skinDD);
+      handA = { x: cx - SW + 1, y: shY + 7 }; handB = { x: cx + SW - 1, y: shY + 7 + (sd % 2) };
+      bendA = -1; bendB = 1;
     } else {
-      arm(ax1, ay + drop, false); arm(ax2, -ay + drop + tilt, true);
-      hand(ax1, ty + 10 + ay + drop); hand(ax2, ty + 10 - ay + drop + tilt);
+      handA = { x: cx - SW - 0.8 - (fat ? 1 : 0), y: shA.y + 10 + ay };
+      handB = { x: cx + SW + 0.8 + (fat ? 1 : 0), y: shB.y + 10 - ay };
+      bendA = -1; bendB = 1;
     }
   }
+  const elbA = ik(shA, handA, ua, fa, side ? bendA : bendA * 0.35);
+  const elbB = ik(shB, handB, ua, fa, side ? bendB : bendB * 0.35);
 
-  // ---------- testa ----------
-  p.x.setTransform(1, 0, 0, 1, headX + postHX, headY + bodyY + U + postHY);
+  // ---------- vestiti: chi indossa cosa ----------
+  const longSleeve = !(outfit === 'sportivo' || (outfit === 'civile' && sd % 3 === 0) || outfit === 'operaio' && sd % 2 === 0);
+  const sleeveless = outfit === 'sportivo';
+  const gloves = outfit === 'soldato' || outfit === 'celere' || outfit === 'pompiere' ? '#2a2a2e' : null;
+  const shorts = outfit === 'sportivo';
+  const coat = outfit === 'medico';
+  const dress = outfit === 'vestito';
+  // zombie: un braccio a volte ha la manica strappata via
+  const tornSleeve = zb && sd % 3 === 1;
+  const arm = (s0: V, e: V, h: V, back: boolean, torn: boolean) => {
+    const dk = back ? 1 : 0;
+    const up = sleeveless ? l.skin : l.shirt;
+    capsule(s0, e, armR + 0.3, armR, torn ? l.skin : up, dk);
+    capsule(e, h, armR, armR - 0.2, longSleeve && !torn && !sleeveless ? l.shirt : l.skin, dk);
+    if (outfit === 'pompiere' && !torn) { const m = { x: (e.x + h.x) / 2, y: (e.y + h.y) / 2 }; p.px(Math.round(m.x), Math.round(m.y), '#e8e040'); p.px(Math.round(m.x) + 1, Math.round(m.y), '#d8d8c8'); }
+    if (torn) { p.px(Math.round(e.x), Math.round(e.y), '#8a2418'); p.px(Math.round(s0.x), Math.round(s0.y) + 1, shirtD); }
+    // mano
+    const hc = gloves && !zb ? gloves : l.skin;
+    ball(h, zb ? 1.7 : 1.3, zb ? 1.5 : 1.3, hc, dk);
+    if (zb) { const dx = Math.sign(h.x - e.x) || 1; p.px(Math.round(h.x + dx * 1.5), Math.round(h.y - 1), skinD); p.px(Math.round(h.x + dx * 1.5), Math.round(h.y + 1), skinDD); }
+  };
+  const leg = (h: V, k: V, ft: V, back: boolean) => {
+    const dk = back ? 1 : 0;
+    if (dress) capsule(h, k, legR + 0.2, legR - 0.1, l.skin, dk);
+    else capsule(h, k, legR + 0.2, legR - 0.1, l.pants, dk);
+    capsule(k, { x: ft.x, y: ft.y - 1.5 }, legR - 0.1, legR - 0.5, shorts || dress ? l.skin : l.pants, dk);
+    if (shorts) capsule(h, { x: (h.x + k.x) / 2, y: (h.y + k.y) / 2 + 1 }, legR + 0.4, legR + 0.2, l.pants, dk);
+    // ginocchiere / strisce
+    if (outfit === 'soldato' || outfit === 'celere') ball({ x: k.x + (side ? 0.6 : 0), y: k.y }, 1.6, 1.4, outfit === 'celere' ? '#2a2e36' : '#3a3a30', dk);
+    if (outfit === 'pompiere') { const m = { x: (k.x + ft.x) / 2, y: (k.y + ft.y) / 2 }; capsule({ x: m.x - 1.5, y: m.y }, { x: m.x + 1.5, y: m.y }, 0.6, 0.6, '#e8e040', dk); }
+    // scarpa / stivale
+    const bc = back ? shade(shoes, -0.2) : shoes;
+    const toe = side ? 1 : 0;
+    const by = Math.round(ft.y) - 2, bx = Math.round(ft.x - 2);
+    if (side) {
+      p.fill(bx, by, 5, 2, bc); p.fill(bx + 1, by - 1, 3, 1, bc); p.fill(bx + 5, by + 1, toe, 1, bc);
+      p.fill(bx, by, 5, 1, shade(bc, 0.2)); p.fill(bx, by + 2, 6, 1, '#16120e');
+    } else {
+      p.fill(bx, by - 1, 4, 3, bc); p.fill(bx, by - 1, 4, 1, shade(bc, 0.2)); p.fill(bx, by + 2, 4, 1, '#16120e');
+    }
+  };
+
+  // ---------- zaino / bombola (dietro) ----------
+  const pack = outfit === 'soldato' || outfit === 'pompiere' || (!zb && outfit !== 'completo' && outfit !== 'medico' && sd % 4 === 2);
+  const packCol = outfit === 'pompiere' ? '#d8c040' : outfit === 'soldato' ? shade(l.shirt, -0.1) : '#5a4a32';
+  const drawPack = () => {
+    if (!pack) return;
+    if (side) {
+      const x = tL(shY + 4) - 3;
+      ball({ x: x + 1.5, y: shY + 6 }, 2.6, 4.5, packCol, 1);
+      if (outfit === 'pompiere') { p.fill(x, shY + 1, 3, 1, '#c8c8c0'); }
+      else { p.fill(x, shY + 8, 3, 1, shade(packCol, -0.4)); p.px(x + 1, shY + 3, shade(packCol, 0.3)); }
+    } else if (up) {
+      ball({ x: cx, y: shY + 6 }, Math.max(3, SW - 1), 4.6, packCol);
+      p.fill(cx - 2, shY + 3, 4, 1, shade(packCol, -0.35)); p.fill(cx - 2, shY + 8, 4, 2, shade(packCol, -0.25)); p.px(cx - 2, shY + 8, shade(packCol, 0.25));
+      if (outfit === 'pompiere') { p.fill(cx - 1, shY + 1, 2, 9, '#c8c8c0'); p.fill(cx - 1, shY + 1, 1, 9, '#f0f0e8'); }
+    }
+  };
+  const drawStraps = () => {
+    if (!pack || !down) return;
+    p.fill(tL(shY + 1) + 1, shY + 1, 1, 6, shade(packCol, -0.35)); p.fill(tR(shY + 1) - 2, shY + 1, 1, 6, shade(packCol, -0.35));
+  };
+
+  // ---------- dettagli del busto per ogni divisa ----------
+  const details = () => {
+    const y0 = shY, y1 = hipY;
+    const m = tM(y0 + 3);
+    const front = down, back = up;
+    // cintura
+    const beltY = y1 - 1;
+    const beltC = outfit === 'detenuto' ? null : shade(l.pants, -0.5);
+    if (beltC && !dress && !coat) { for (let x = tL(beltY); x < tR(beltY); x++) p.px(x, beltY, x === tL(beltY) ? shade(beltC, 0.2) : beltC); if (front) { p.fill(m - 1, beltY, 2, 1, '#c9a64a'); } }
+    switch (outfit) {
+      case 'soldato': case 'celere': {
+        const vc = l.vest ?? shade(l.shirt, -0.15);
+        torso(y0 + 1, y1 - 2, vc, 0.6);
+        if (front) {
+          for (let i = 0; i < 3; i++) { const px0 = tL(y1 - 5) + 1 + i * Math.max(2, Math.floor((tR(y1 - 5) - tL(y1 - 5) - 2) / 3)); p.fill(px0, y1 - 5, 2, 3, shade(vc, -0.3)); p.px(px0, y1 - 5, shade(vc, 0.25)); }
+          p.fill(m - 1, y0 + 2, 2, 2, shade(vc, -0.35)); // radio
+          if (outfit === 'celere') { ball({ x: tL(y0 + 1) - 0.5, y: y0 + 2 }, 2.2, 1.8, vc); ball({ x: tR(y0 + 1) + 0.5, y: y0 + 2 }, 2.2, 1.8, vc, 1); p.fill(m - 2, y0 + 4, 4, 2, shade(vc, 0.15)); }
+        } else if (side) {
+          p.fill(tR(y1 - 5) - 3, y1 - 5, 3, 3, shade(vc, -0.3)); p.px(tR(y1 - 5) - 3, y1 - 5, shade(vc, 0.25));
+          if (outfit === 'celere') ball({ x: tM(y0 + 2), y: y0 + 2 }, 2.4, 1.8, vc);
+        } else { p.fill(tL(y0 + 3) + 1, y0 + 3, tR(y0 + 3) - tL(y0 + 3) - 2, 1, shade(vc, -0.3)); }
+        break;
+      }
+      case 'polizia':
+        if (front) {
+          p.px(tL(y0 + 3) + 2, y0 + 3, '#e3c24a'); p.px(tL(y0 + 3) + 2, y0 + 4, '#b8962a');
+          p.fill(tR(y0 + 4) - 3, y0 + 4, 2, 1, shirtD); p.fill(tR(y0 + 4) - 3, y0 + 5, 2, 1, shade(l.shirt, -0.15));
+          p.fill(tL(y0 + 1) + 1, y0, 1, 2, '#1e2228'); // radio sulla spalla
+          for (let i = 0; i < 4; i++) p.px(m, y0 + 2 + i * 2, shirtD);
+        }
+        if (side || front) { p.fill(side ? tR(y1 - 1) - 2 : tR(y1 - 1) - 1, y1 - 1, 2, 3, '#2a2420'); }
+        break;
+      case 'completo':
+        if (front) {
+          for (let y = y0; y < y0 + 6; y++) { const w2 = Math.max(0, 2 - Math.floor((y - y0) / 3)); p.fill(m - 1 - w2, y, 2 + w2 * 2, 1, '#e8e4dc'); }
+          p.fill(m - 0, y0 + 1, 1, 6, '#9a2a2a'); p.px(m, y0 + 1, '#c84040');
+          p.px(m - 3, y0 + 7, shirtD); p.px(m - 3, y0 + 9, shirtD);
+        } else if (side) { p.fill(tR(y0 + 1) - 2, y0, 2, 4, '#e8e4dc'); p.px(tR(y0 + 2) - 1, y0 + 2, '#9a2a2a'); }
+        break;
+      case 'pompiere': {
+        const stripe = (y: number) => { for (let x = tL(y); x < tR(y); x++) { p.px(x, y, '#e8e040'); p.px(x, y + 1, '#d8d8c8'); } };
+        stripe(y0 + 4); stripe(y1 - 3);
+        if (front) p.fill(m, y0 + 1, 1, y1 - y0 - 1, shirtD);
+        break;
+      }
+      case 'medico': {
+        // camice lungo fin sopra il ginocchio
+        const c = l.shirt;
+        for (let y = y1 - 1; y <= y1 + 5; y++) {
+          const L = tL(y1) - 1 - Math.floor((y - y1) / 3), R = tR(y1) + 1 + Math.floor((y - y1) / 3);
+          for (let x = L; x < R; x++) { if (front && Math.abs(x + 0.5 - m) < 1 + (y - y1) * 0.3) continue; p.px(x, y, ramp(c)[x < (L + R) / 2 ? 3 : x > R - 2 ? 1 : 2]); }
+        }
+        if (front) { p.fill(m - 1, y0, 2, 4, l.skin); p.px(m - 2, y0 + 4, shirtD); p.px(m + 1, y0 + 4, shirtD); p.fill(tL(y0 + 5) + 1, y0 + 5, 2, 2, shirtD); p.px(m + 2, y0 + 3, '#3a3a42'); p.px(m + 2, y0 + 4, '#3a3a42'); p.px(m + 1, y0 + 5, '#9aa0a8'); }
+        break;
+      }
+      case 'detenuto':
+        if (front) { p.fill(tL(y0 + 3) + 1, y0 + 3, 3, 2, '#f0e8d8'); p.px(tL(y0 + 3) + 2, y0 + 3, '#3a3a3a'); }
+        if (back) { p.fill(m - 2, y0 + 3, 4, 3, '#f0e8d8'); p.px(m - 1, y0 + 4, '#3a3a3a'); p.px(m + 1, y0 + 4, '#3a3a3a'); }
+        break;
+      case 'operaio': {
+        const vc = l.vest ?? '#e87a2a';
+        torso(y0 + 1, y1 - 2, vc, 0.5);
+        const stripe = (y: number) => { for (let x = tL(y) + 1; x < tR(y) - 1; x++) p.px(x, y, '#d8d8c8'); };
+        stripe(y0 + 4); stripe(y0 + 7);
+        if (front) p.fill(m, y0 + 1, 1, y1 - y0 - 3, shade(vc, -0.35));
+        if (front || side) { p.fill(tR(y1 - 1) - 2, y1 - 1, 2, 3, '#6a4a2a'); p.px(tR(y1 - 1) - 1, y1 + 2, '#8d939b'); } // borsa attrezzi
+        break;
+      }
+      case 'cuoco':
+        if (front) { for (let i = 0; i < 3; i++) { p.px(m - 2, y0 + 2 + i * 3, '#9a9890'); p.px(m + 1, y0 + 2 + i * 3, '#9a9890'); } p.fill(tL(y1 - 4) + 1, y1 - 4, tR(y1 - 4) - tL(y1 - 4) - 2, 6, '#e8e4dc'); }
+        break;
+      case 'motociclista':
+        if (front) { p.fill(m + 1, y0 + 1, 1, y1 - y0 - 2, '#9aa0a8'); p.px(tL(y0 + 1) + 1, y0 + 1, '#c8ccd0'); p.px(tR(y0 + 1) - 2, y0 + 1, '#c8ccd0'); p.fill(m - 3, y0, 3, 2, shade(l.shirt, 0.15)); }
+        if (back) { ball({ x: m, y: y0 + 5 }, 2.5, 2, '#c8ccd0'); ball({ x: m, y: y0 + 5 }, 1.2, 1, '#8a2a2a'); }
+        break;
+      case 'sportivo':
+        if (front) { p.fill(m - 1, y0 + 4, 3, 2, shade(l.shirt, 0.3)); }
+        break;
+      case 'vestito': {
+        for (let y = y1 - 1; y <= y1 + 5; y++) {
+          const L = tL(y1) - Math.floor((y - y1 + 1) / 2), R = tR(y1) + Math.floor((y - y1 + 1) / 2);
+          for (let x = L; x < R; x++) p.px(x, y, ramp(l.shirt)[x < (L + R) / 2 - 1 ? 3 : x > R - 2 ? 1 : 2]);
+          if (y === y1 + 5) for (let x = L; x < R; x += 2) p.px(x, y, shirtD);
+        }
+        break;
+      }
+      case 'civile': default:
+        if (front) {
+          if (sd % 4 === 0) { ball({ x: m, y: y0 + 5 }, 1.8, 1.5, shade(l.shirt, 0.35)); p.px(m, y0 + 5, shade(l.shirt, -0.3)); } // stampa sulla maglietta
+          else if (sd % 4 === 1) { p.fill(m - 1, y0, 2, 2, l.skin); for (let i = 0; i < 3; i++) p.px(m, y0 + 3 + i * 3, shirtD); } // camicia
+          else if (sd % 4 === 2) { for (let x = tL(y0 + 6); x < tR(y0 + 6); x++) p.px(x, y0 + 6, shade(l.shirt, 0.25)); } // riga
+        }
+    }
+    if (l.scarf) {
+      const c = l.scarf;
+      for (let y = y0 - 1; y <= y0 + 1; y++) for (let x = tL(y0) + 1; x < tR(y0) - 1; x++) p.px(x, y, ramp(c)[y === y0 + 1 ? 1 : x < m ? 3 : 2]);
+      if (front) { p.fill(m - 2, y0 + 2, 2, 4, c); p.px(m - 2, y0 + 5, shade(c, -0.3)); }
+      if (side) p.fill(tL(y0) - 1, y0 + 1, 2, 4, shade(c, -0.15));
+    }
+    // zombie: strappi con pelle sotto, sangue
+    if (zb) {
+      for (let i = 0; i < 4; i++) {
+        const yy = y0 + 2 + Math.floor(rnd2() * (y1 - y0 - 3)); const xx = tL(yy) + 1 + Math.floor(rnd2() * Math.max(1, tR(yy) - tL(yy) - 2));
+        p.px(xx, yy, l.skin); p.px(xx + 1, yy, skinD); if (rnd2() < 0.5) p.px(xx, yy + 1, skinDD);
+      }
+      if (fat && !up) { for (let x = tL(y1 - 2); x < tR(y1 - 2); x++) { p.px(x, y1 - 2, x < tM(y1 - 2) ? skinL : l.skin); p.px(x, y1 - 1, skinD); } if (front) p.px(tM(y1 - 2), y1 - 2, skinDD); }
+      if (sd % 4 === 3 && front) { for (let i = 0; i < 3; i++) p.fill(m - 2, y0 + 3 + i * 2, 4, 1, '#d8d0b8'); p.fill(m - 3, y0 + 2, 1, 6, '#6a1a14'); } // costole
+    }
+    if (l.blood) {
+      const n = Math.round(l.blood * 6);
+      for (let i = 0; i < n; i++) { const yy = y0 + 1 + Math.floor(rnd2() * (y1 - y0 + 2)); const xx = tL(yy) + Math.floor(rnd2() * Math.max(1, tR(yy) - tL(yy))); p.px(xx, yy, '#8a1a1a'); p.px(xx + 1, yy, '#6a1010'); if (rnd2() < 0.5) p.px(xx, yy + 1, '#5f1010'); }
+    }
+  };
+
+  // ---------- ordine di disegno ----------
+  const backArmTorn = tornSleeve && sd % 2 === 0, frontArmTorn = tornSleeve && sd % 2 === 1;
+  if (side) {
+    drawPack();
+    arm(shB, elbB, handB, true, backArmTorn);
+    leg(hipB, kneeB, footB, true);
+    leg(hipA, kneeA, footA, false);
+    torso(shY, hipY - 2, l.shirt); torso(hipY - 1, hipY + 1, dress ? l.shirt : l.pants);
+    details();
+    arm(shA, elbA, handA, false, frontArmTorn);
+  } else if (down) {
+    leg(hipA, kneeA, footA, false); leg(hipB, kneeB, footB, true);
+    torso(shY, hipY - 2, l.shirt); torso(hipY - 1, hipY + 1, dress ? l.shirt : l.pants);
+    details(); drawStraps();
+    arm(shA, elbA, handA, false, frontArmTorn); arm(shB, elbB, handB, true, backArmTorn);
+  } else {
+    leg(hipA, kneeA, footA, false); leg(hipB, kneeB, footB, true);
+    arm(shA, elbA, handA, false, frontArmTorn); arm(shB, elbB, handB, true, backArmTorn);
+    torso(shY, hipY - 2, l.shirt); torso(hipY - 1, hipY + 1, dress ? l.shirt : l.pants);
+    details(); drawPack();
+  }
+
+  // ---------- testa: posizione dal collo e dalla postura ----------
+  const headDX = side ? Math.round(lean + (pos === 'hunch' ? 1 : 0) + (zb ? 1 : 0)) : (pos === 'lean' ? 1 : 0);
+  const headDY = zb ? (pos === 'hunch' ? 0 : -1) : (pos === 'hunch' ? 2 : pos === 'slouch' ? 1 : 0);
+  const headLag = moving ? Math.round(Math.abs(Math.sin(ph - 0.8)) * 0.8) : 0;
+  const hcx = (side ? hipX : cx) + headDX, hcy = shY - (zb ? 7 : 6) + headDY + headLag;
   const hx = side ? 13 : 12, hy = 8;
+  p.x.setTransform(1, 0, 0, 1, hcx - hx, hcy - hy);
   p.fill(hx - (side ? 2 : 1), 12, side ? 3 : 2, 3, skinD); // collo
   if (!side) p.px(hx - 1, 13, skinDD);
   // cranio: ombra, base, luce; mascella definita
@@ -607,7 +782,7 @@ export function portraitURL(look: Look): string {
   if (hit) return hit;
   const spr = charSprites(look).down[0];
   const p = new Painter(20, 20);
-  p.x.drawImage(spr, -2, 0);
+  p.x.drawImage(spr, -4, 0);
   const url = p.c.toDataURL();
   pcache.set(key, url);
   return url;

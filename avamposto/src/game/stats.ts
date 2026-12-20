@@ -1,6 +1,6 @@
 // Le 7 doti dei sopravvissuti (scala 1-10), i talenti unici e la generazione dei personaggi.
 
-import type { Look, HeadGear, HairStyle, Body, Posture } from '../art/characters';
+import type { Look, HeadGear, HairStyle, Body, Posture, Outfit } from '../art/characters';
 import { pick, randInt, type RNG } from '../core/util';
 
 export const STAT_KEYS = ['FOR', 'PER', 'RES', 'CAR', 'INT', 'AGI', 'SOR'] as const;
@@ -108,7 +108,26 @@ export function randomLook(r: RNG, female = r() < 0.5): Look {
     body: pick(r, ['normal', 'normal', 'slim', 'skinny', 'big', 'fat'] as Body[]),
     height: Math.floor(r() * 4) - 2,
     posture: pick(r, ['normal', 'normal', 'upright', 'slouch', 'lean'] as Posture[]),
+    ...survivorOutfit(r, female),
   };
+}
+
+/** Ogni sopravvissuto si porta dietro i vestiti della sua vita di prima. */
+function survivorOutfit(r: RNG, female: boolean): Partial<Look> {
+  const o = pick(r, ['civile', 'civile', 'soldato', 'polizia', 'pompiere', 'medico', 'operaio', 'cacciatore', 'motociclista', 'sportivo', 'completo', female ? 'vestito' : 'cacciatore'] as Outfit[]);
+  switch (o) {
+    case 'soldato': return { outfit: o, shirt: pick(r, ['#5a6340', '#6a6a4a', '#4a5234']), pants: pick(r, ['#4a5234', '#5a5a40']), vest: pick(r, ['#3e4630', '#4a4a3a']), gear: pick(r, ['helmet', 'helmet', 'beret', 'cap'] as HeadGear[]), gearCol: '#4a5234', shoes: '#2a241e' };
+    case 'polizia': return { outfit: o, shirt: '#3f5a7a', pants: '#24324a', gear: 'police', gearCol: '#24324a', shoes: '#141414' };
+    case 'pompiere': return { outfit: o, shirt: '#b08c4a', pants: '#8a703e', gear: 'hardhat', gearCol: '#c23a2a', shoes: '#1a1614' };
+    case 'medico': return { outfit: o, shirt: '#eceae4', pants: pick(r, ['#5a8a8a', '#4a6a8a']), gear: 'none' };
+    case 'operaio': return { outfit: o, shirt: '#5a6a7a', pants: '#3a4a5a', vest: pick(r, ['#e87a2a', '#d8c02a']), gear: pick(r, ['hardhat', 'beanie', 'none'] as HeadGear[]), gearCol: pick(r, ['#d8b02a', '#e8782a']) };
+    case 'cacciatore': return { outfit: o, shirt: pick(r, ['#8a3a2a', '#3a5a3a', '#3a4a6a']), pants: pick(r, ['#4a3e2e', '#3a3a42']), gear: pick(r, ['cap', 'beanie', 'cowboy', 'none'] as HeadGear[]) };
+    case 'motociclista': return { outfit: o, shirt: '#2a2626', pants: '#2a2a32', gear: pick(r, ['bandana', 'none', 'goggles'] as HeadGear[]), shoes: '#1a1614' };
+    case 'sportivo': return { outfit: o, shirt: pick(r, ['#c83a3a', '#3a7ac8', '#e8e0d0', '#3a9a5a']), pants: '#2a2a32', shoes: '#e8e8e0', gear: pick(r, ['bandana', 'none'] as HeadGear[]) };
+    case 'completo': return { outfit: o, shirt: pick(r, ['#2a2a32', '#3a3a44', '#4a3e34']), pants: '#26262c', shoes: '#1a1614', gear: 'none' };
+    case 'vestito': return { outfit: o, shirt: pick(r, ['#8a3a5a', '#3a5a8a', '#6a6a3a', '#a85a3a']), gear: 'none' };
+    default: return { outfit: 'civile' };
+  }
 }
 
 /** Doti casuali: chi è forte in una cosa è più debole in un'altra (totale fisso). */

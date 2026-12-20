@@ -42,7 +42,7 @@ export interface Merchant { id: string; name: string; look: Look; sells: { kind:
 export const MERCHANTS: Record<string, Merchant> = {
   gina: {
     id: 'gina', name: 'Gina l\'Armaiola', greet: 'Ogni proiettile ha un prezzo. Ma il mio è onesto.',
-    look: { skin: '#e0b088', hair: '#c89850', hairStyle: 'bun', gear: 'goggles', gearCol: '#3a3028', shirt: '#5a3a2a', pants: '#2a2a2e', vest: '#6a4a2a' },
+    look: { skin: '#e0b088', hair: '#c89850', hairStyle: 'bun', gear: 'goggles', gearCol: '#3a3028', shirt: '#5a3a2a', pants: '#2a2a2e', vest: '#6a4a2a', outfit: 'motociclista' },
     sells: [
       { kind: 'ammo', id: 'leggere', n: 20, price: 18 }, { kind: 'ammo', id: 'cartucce', n: 8, price: 24 }, { kind: 'ammo', id: 'fucile', n: 20, price: 34 },
       { kind: 'weapon', id: 'revolver', n: 1, price: 180 }, { kind: 'weapon', id: 'shotgun', n: 1, price: 230 }, { kind: 'weapon', id: 'rifle', n: 1, price: 420 }, { kind: 'weapon', id: 'sniper', n: 1, price: 620 }, { kind: 'item', id: 'granata', n: 1, price: 70 },
@@ -51,7 +51,7 @@ export const MERCHANTS: Record<string, Merchant> = {
   },
   tobia: {
     id: 'tobia', name: 'Tobia dell\'Emporio', greet: 'Fame? Sete? Ferite? Tobia ha tutto. Quasi.',
-    look: { skin: '#c8946a', hair: '#6a6a6a', hairStyle: 'bald', gear: 'none', gearCol: '#000', shirt: '#e6e0d0', pants: '#4a3e2e', beard: true, vest: '#7a3a3a' },
+    look: { skin: '#c8946a', hair: '#6a6a6a', hairStyle: 'bald', gear: 'none', gearCol: '#000', shirt: '#e6e0d0', pants: '#4a3e2e', beard: true, vest: '#7a3a3a', outfit: 'cuoco' },
     sells: [
       { kind: 'item', id: 'scatoletta', n: 1, price: 10 }, { kind: 'item', id: 'borraccia', n: 1, price: 8 }, { kind: 'item', id: 'bende', n: 2, price: 22 }, { kind: 'item', id: 'medikit', n: 1, price: 60 },
       { kind: 'res', id: 'cibo', n: 5, price: 20 }, { kind: 'res', id: 'acqua', n: 5, price: 15 }, { kind: 'res', id: 'medicine', n: 2, price: 30 }, { kind: 'item', id: 'molotov', n: 1, price: 35 },
@@ -60,7 +60,7 @@ export const MERCHANTS: Record<string, Merchant> = {
   },
   ferro: {
     id: 'ferro', name: 'Ferro il Rigattiere', greet: 'Tutto ha un valore, ragazzo. Anche la ruggine.',
-    look: { skin: '#a87450', hair: '#1a1a1e', hairStyle: 'short', gear: 'hardhat', gearCol: '#d8b02a', shirt: '#3e4630', pants: '#3a3a42', vest: '#c9a42a' },
+    look: { skin: '#a87450', hair: '#1a1a1e', hairStyle: 'short', gear: 'hardhat', gearCol: '#d8b02a', shirt: '#3e4630', pants: '#3a3a42', vest: '#c9a42a', outfit: 'operaio' },
     sells: [
       { kind: 'res', id: 'legno', n: 10, price: 14 }, { kind: 'res', id: 'rottami', n: 10, price: 16 }, { kind: 'res', id: 'metallo', n: 5, price: 22 }, { kind: 'res', id: 'stoffa', n: 5, price: 14 },
       { kind: 'res', id: 'componenti', n: 2, price: 30 }, { kind: 'res', id: 'carburante', n: 3, price: 24 },

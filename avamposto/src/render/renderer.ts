@@ -538,7 +538,7 @@ export class Renderer {
       ang += swing * (Math.cos(a.aim) < 0 ? -1 : 1);
     }
     const recoil = !melee && a.attackAnim > 0.6 ? -2 : 0;
-    const hx = ax + Math.cos(a.aim) * (6 + recoil), hy = ay - 17 * s + Math.sin(a.aim) * 3 + (a.moving && Math.abs(Math.sin(a.walk * Math.PI)) > 0.7 ? -1 : 0);
+    const hx = ax + Math.cos(a.aim) * (6 + recoil), hy = ay - 18 * s + Math.sin(a.aim) * 3 + (a.moving && Math.abs(Math.sin(a.walk * Math.PI)) > 0.7 ? -1 : 0);
     c.save();
     c.translate(Math.round(hx), Math.round(hy));
     c.rotate(ang);
