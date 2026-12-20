@@ -4036,6 +4036,7 @@ export class World {
       s.arma = n.arma;
       s.gear = n.gear;
       s.skin = n.skin;
+      s.tal = n.tal; // --- talenti e compagni ---
       if (heal && s.alive) s.hp = s.stats.hp;
       else s.hp = Math.max(s.alive ? 1 : 0, Math.round(s.stats.hp * Math.min(1, ratio)));
     });
@@ -4142,6 +4143,7 @@ export class World {
       freeSpot: (x, z, r) => this.freeSpotNear(x, z, r),
       coins: (x, z, value) => this.pickups.push({ id: this.nextId++, kind: 'moneta', x, z, value, t: -0.3, open: false }),
       solid: (x, z) => this.solidAt(x, z),
+      blocked: (x, z, r) => this.collides(x, z, r),
       rand: () => this.rng.next(),
     });
   }

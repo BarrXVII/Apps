@@ -16,6 +16,9 @@ function progressOf(o: OwnedHero) {
   return o.level >= MAX_LEVEL ? 1 : o.copies / COPIES_FOR_LEVEL[o.level];
 }
 import { play } from '../audio';
+// --- talenti e compagni ---
+import { freeTalentPoints, talentScreen } from './talents';
+import { applyTalentStats, talentFx } from '../game/talents';
 
 export interface MenuApp {
   profile: Profile;
@@ -341,8 +344,9 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
   const p = app.profile;
   const o = p.heroes[def.id];
   if (!o) return;
-  const st = effectiveStats(def, o.level, p.fame);
-  const nx = o.level < MAX_LEVEL ? effectiveStats(def, o.level + 1, p.fame) : null;
+  const tfx = talentFx(def.id, o.talents);
+  const st = applyTalentStats(effectiveStats(def, o.level, p.fame), tfx);
+  const nx = o.level < MAX_LEVEL ? applyTalentStats(effectiveStats(def, o.level + 1, p.fame), tfx) : null;
   const close = () => {
     box.remove();
     onClose();
@@ -380,6 +384,29 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
           o.level < MAX_LEVEL
             ? h('p', { class: 'copies' }, `Carte uguali: ${o.copies}/${need} per il livello ${o.level + 1}`)
             : h('p', { class: 'copies' }, 'Livello massimo: le carte uguali diventano monete'),
+          (() => {
+            const free = freeTalentPoints(p, def.id);
+            return h(
+              'button',
+              {
+                class: `btn tal-open${free ? ' primary' : ''}`,
+                type: 'button',
+                onclick: () => {
+                  play('tap');
+                  talentScreen(root, p, def, {
+                    save: () => app.save(),
+                    toast: (t) => app.toast(t),
+                    onClose: () => {
+                      box.remove();
+                      heroDetail(root, app, def, onClose);
+                    },
+                  });
+                },
+              },
+              '✦ Talenti',
+              free ? h('span', { class: 'tal-dot' }, String(free)) : null,
+            );
+          })(),
           h('p', { class: 'lore' }, def.lore),
         ),
       ),

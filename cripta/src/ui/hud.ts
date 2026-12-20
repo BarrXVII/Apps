@@ -30,6 +30,8 @@ export interface HudInfo {
   sky?: string;
   /** acqua a portata di canna (e niente di meglio da usare) */
   fish?: boolean;
+  /** il proprio compagno animale qui accanto: si accarezza */
+  pet?: string | null;
 }
 
 export class Hud {
@@ -756,6 +758,14 @@ export class Hud {
         this.useBtn.dataset.kind = name;
       }
       this.useBtn.classList.toggle('off', near.kind === 'terme' && w.run.springUsed);
+    } else if (info.pet) {
+      this.useBtn.hidden = false;
+      if (this.useText.textContent !== 'Accarezza' || this.useName.textContent !== info.pet) {
+        this.useText.textContent = 'Accarezza';
+        this.useName.textContent = info.pet;
+        this.useBtn.dataset.kind = 'compagno';
+      }
+      this.useBtn.classList.remove('off');
     } else if (info.fish) {
       this.useBtn.hidden = false;
       if (this.useText.textContent !== 'Pesca') {

@@ -187,6 +187,19 @@ import {
 } from "./net/coop";
 import { coopDialog } from "./ui/coop";
 import { catalogDialog } from "./ui/catalog";
+// --- talenti e compagni ---
+import {
+  activePetSpec,
+  cleanPetName,
+  feedPet,
+  patPet,
+  petOf,
+  petPat,
+  spawnPet,
+  PET_BY_ID,
+  type PetSpec,
+} from "./game/pets";
+import { petDialog } from "./ui/pets";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const fx = document.getElementById("fx") as HTMLElement;
@@ -679,7 +692,8 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
 /** La squadra è cambiata (armi, armature, tecniche): in due lo sa anche chi ospita. */
 function teamChanged() {
   if (!world) return;
-  if (coop?.role === "guest") coop.link.send({ t: "squadra", team: mySpecs() });
+  if (coop?.role === "guest")
+    coop.link.send({ t: "squadra", team: mySpecs(), pet: activePetSpec(profile) });
   world.refreshTeam(teamSlots());
 }
 
@@ -696,6 +710,7 @@ function teamSlots() {
         houseBonus(profile.casa?.posti),
       ],
       hideGear: profile.mostraArmatura === false,
+      talents: o.talents,
     });
   });
 }
@@ -759,6 +774,7 @@ function startWorld() {
   settleDone(profile);
   const sp = spawnPoint();
   world.restoreTeam(sp.x, sp.z);
+  syncPet();
   syncQuestItems();
   world.addWeaponAltars(
     MAP.altars.filter((a) => !profile.armi.includes(a.arma)),
@@ -1039,6 +1055,7 @@ function openShop(id: ShopId) {
       }
       if (r.weapon) bought.push(r.weapon);
       if (r.tech || r.level) teamChanged();
+      if (r.pet) syncPet();
       if (r.level) {
         world.events.push({
           k: "boom",
@@ -3288,6 +3305,113 @@ function openMystery() {
 // ───────────────────────── pesca e cucina ─────────────────────────
 
 let fishHere = false;
+// --- talenti e compagni ---
+let nearPet: string | null = null;
+
+/** Il compagno attivo segue la squadra nel mondo aperto (chi si unisce lo riceve da chi ospita). */
+function syncPet() {
+  if (!world || outside || coop?.role === "guest") return;
+  spawnPet(world, world.team, activePetSpec(profile));
+}
+
+/** Il mio compagno, se è qui accanto all'eroe. */
+function petNear(): Unit | null {
+  if (!world || outside) return null;
+  const h = world.hero;
+  let pet: Unit | null = null;
+  if (coop?.role === "guest") {
+    // dall'altra parte non si sa di chi è: si riconosce da specie e nome
+    const spec = activePetSpec(profile);
+    pet =
+      (spec &&
+        world.units.find(
+          (u) =>
+            u.kind === "compagno" &&
+            u.pet?.sp === spec.sp &&
+            u.pet?.name === spec.name,
+        )) ||
+      null;
+  } else pet = petOf(world, world.team);
+  if (!pet || pet.pet?.rest) return null;
+  // solo da fermi e lontano dalla battaglia: il tasto "usa" non resta occupato mentre si cammina
+  if (h.moving) return null;
+  if (
+    world.units.some(
+      (u) =>
+        u.team === "mostri" &&
+        u.awake &&
+        !u.dead &&
+        Math.abs(u.x - h.x) + Math.abs(u.z - h.z) < 10,
+    )
+  )
+    return null;
+  return Math.hypot(pet.x - h.x, pet.z - h.z) < 2 ? pet : null;
+}
+
+/** Il guest manda il suo compagno a chi ospita insieme alla squadra. */
+function petChanged() {
+  saveProfile(profile);
+  if (coop?.role === "guest")
+    coop.link.send({ t: "squadra", team: mySpecs(), pet: activePetSpec(profile) });
+  else syncPet();
+}
+
+function openPetMenu() {
+  if (!world || modal) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  petDialog(ui, {
+    profile,
+    pat: () => {
+      const pet = coop?.role === "guest" ? null : petOf(world!, world!.team);
+      if (pet) petPat(world!, pet);
+      else if (world) {
+        world.events.push({
+          k: "testo",
+          x: world.hero.x,
+          z: world.hero.z,
+          text: "♥",
+          color: "#ff7aa8",
+        });
+      }
+      const up = patPet(profile);
+      play("fischio");
+      if (up) {
+        const o = profile.pets?.[profile.activePet ?? -1];
+        if (o) toast(`${o.name} ti vuole bene: sale di livello!`);
+        petChanged();
+      } else saveProfile(profile);
+    },
+    feed: () => {
+      const r = feedPet(profile);
+      petChanged();
+      return r;
+    },
+    rename: (name) => {
+      const o = profile.pets?.[profile.activePet ?? -1];
+      if (!o) return;
+      o.name = cleanPetName(name, PET_BY_ID[o.sp].defaultName);
+      petChanged();
+    },
+    wear: (acc) => {
+      const o = profile.pets?.[profile.activePet ?? -1];
+      if (!o) return;
+      if (acc) o.acc = acc;
+      else delete o.acc;
+      petChanged();
+    },
+    choose: (i) => {
+      if (i === null) delete profile.activePet;
+      else profile.activePet = i;
+      petChanged();
+    },
+    toast: (t) => toast(t),
+    onClose: () => {
+      modal = false;
+    },
+  });
+}
 let soupDone = false;
 
 function nearWater(x: number, z: number) {
@@ -3522,8 +3646,17 @@ function worldTick(dt: number) {
     openTalk(nearNpc);
     return;
   }
+  // il proprio compagno vicino: si accarezza (e si apre la sua finestra)
+  const myPet = !nearNpc && !h.dead && !world.nearProp() ? petNear() : null;
+  nearPet = myPet?.pet?.name ?? null;
+  if (myPet && world.input.use) {
+    world.input.use = false;
+    openPetMenu();
+    return;
+  }
   fishHere =
     !nearNpc &&
+    !nearPet &&
     !h.dead &&
     !world.nearProp() &&
     nearWater(h.x, h.z);
@@ -3660,6 +3793,7 @@ function hudInfo() {
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
     points: profile.points,
     npc: nearNpc ? NPCS[nearNpc].name : null,
+    pet: nearPet,
     quest,
     sky: outside
       ? ""
@@ -3996,6 +4130,7 @@ function mySpecs(): SlotSpec[] {
       hideGear: profile.mostraArmatura === false,
       grimoire: [...profile.grimoire],
       fame: profile.fame,
+      talents: o.talents,
     };
   });
 }
@@ -4064,7 +4199,12 @@ function openCoop() {
             toast("La partita in due è finita: l’ospite è uscito");
           }
         };
-        link.send({ t: "ciao", team: mySpecs(), name: myName() });
+        link.send({
+          t: "ciao",
+          team: mySpecs(),
+          name: myName(),
+          pet: activePetSpec(profile),
+        });
         coopUi?.status("Collegati! Aspetto il mondo dell’amico…");
       } catch (e) {
         fail((e as Error).message);
@@ -4103,6 +4243,18 @@ function endCoop() {
   dropP2Room();
 }
 
+/** Il compagno mandato dall'altro giocatore, controllato (specie nota, nome pulito). */
+function petSpecOf(raw: unknown): PetSpec | null {
+  const s = raw as Partial<PetSpec> | null | undefined;
+  if (!s || typeof s !== "object" || typeof s.sp !== "string" || !PET_BY_ID[s.sp]) return null;
+  return {
+    sp: s.sp,
+    name: cleanPetName(s.name, PET_BY_ID[s.sp].defaultName),
+    acc: typeof s.acc === "string" ? s.acc : undefined,
+    lvl: typeof s.lvl === "number" && isFinite(s.lvl) ? s.lvl : 1,
+  };
+}
+
 function onHostMsg(m: Msg) {
   if (m.t === "ciao") {
     coopUi?.close();
@@ -4113,6 +4265,8 @@ function onHostMsg(m: Msg) {
     dropP2Room();
     world.removePlayer2(true);
     world.addPlayer2(m.team.map(slotFromSpec));
+    // il compagno di chi si unisce: lo fa vivere chi ospita
+    if (world.p2) spawnPet(world, world.p2.team, petSpecOf(m.pet));
     coinsSeen = profile.coins + world.coins;
     netReset();
     lastNet = null;
@@ -4122,6 +4276,8 @@ function onHostMsg(m: Msg) {
     play("vittoria");
   } else if (m.t === "squadra" && p2World()) {
     p2World()!.refreshTeam2(m.team.map(slotFromSpec));
+    const pw = p2World()!;
+    if (m.pet !== undefined && pw.p2 && pw.open) spawnPet(pw, pw.p2.team, petSpecOf(m.pet));
   } else if (m.t === "comandi" && p2World()) {
     const i = p2World()!.p2!.input;
     const n = m.i;
@@ -4628,6 +4784,7 @@ Object.assign(window, {
         openChest(k, t, n, r),
       exit: () => exitHouse(),
       shop: (id: ShopId) => openShop(id),
+      pet: () => openPetMenu(),
       journal: () => openJournal(),
       map: () => openMap(),
       armory: () => openArmory(),

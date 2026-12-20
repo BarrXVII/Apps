@@ -33,12 +33,12 @@ export interface PetDef {
 }
 
 export const PETS: PetDef[] = [
-  { id: 'lupo', name: 'Lupo grigio', defaultName: 'Zanna', desc: 'Fedele e instancabile, morde e non molla.', perk: 'Il morso rallenta i nemici.', price: 600, fame: 1, hp: 0.55, atk: 0.32, spd: 4.4, r: 0.3, range: 0.45, rate: 1.1, crit: 0.05, fly: false, color: '#9aa5b1' },
-  { id: 'corvo', name: 'Corvo', defaultName: 'Gracchio', desc: 'Vola avanti, becca gli occhi e porta a casa tutto ciò che luccica.', perk: 'Trova monete mentre esplori.', price: 500, fame: 1, hp: 0.3, atk: 0.22, spd: 5, r: 0.22, range: 0.5, rate: 1.4, crit: 0.08, fly: true, color: '#2a2a33' },
-  { id: 'gatto', name: 'Gatto selvatico', defaultName: 'Ombra', desc: 'Silenzioso, sornione, artigli come rasoi.', perk: 'Colpi critici frequenti.', price: 700, fame: 3, hp: 0.4, atk: 0.3, spd: 4.6, r: 0.24, range: 0.4, rate: 1.5, crit: 0.35, fly: false, color: '#8a6a48' },
-  { id: 'cinghiale', name: 'Cinghialetto', defaultName: 'Tartufo', desc: 'Piccolo ma testardo: carica a testa bassa.', perk: 'La carica spinge via i nemici.', price: 800, fame: 4, hp: 0.8, atk: 0.3, spd: 4, r: 0.32, range: 0.4, rate: 0.8, crit: 0.05, fly: false, color: '#6b4a34' },
-  { id: 'gufo', name: 'Gufo reale', defaultName: 'Saggio', desc: 'Vede al buio e sente l’oro sotto terra.', perk: 'Cura piano la squadra e fiuta i tesori.', price: 900, fame: 5, hp: 0.35, atk: 0.18, spd: 4.6, r: 0.24, range: 0.5, rate: 1, crit: 0.05, fly: true, color: '#b08a5a' },
-  { id: 'draghetto', name: 'Draghetto di brace', defaultName: 'Favilla', desc: 'Un cucciolo di drago dei Picchi di Cenere. Sputa scintille.', perk: 'Sputa fuoco che brucia.', price: 1600, fame: 8, hp: 0.5, atk: 0.3, spd: 4.4, r: 0.28, range: 2.6, rate: 0.9, crit: 0.05, fly: true, color: '#c8452a' },
+  { id: 'lupo', name: 'Lupo grigio', defaultName: 'Zanna', desc: 'Fedele e instancabile, morde e non molla.', perk: 'Il morso rallenta i nemici.', price: 600, fame: 1, hp: 0.55, atk: 0.22, spd: 4.4, r: 0.3, range: 0.45, rate: 1.1, crit: 0.05, fly: false, color: '#9aa5b1' },
+  { id: 'corvo', name: 'Corvo', defaultName: 'Gracchio', desc: 'Vola avanti, becca gli occhi e porta a casa tutto ciò che luccica.', perk: 'Trova monete mentre esplori.', price: 500, fame: 1, hp: 0.3, atk: 0.15, spd: 5, r: 0.22, range: 0.5, rate: 1.4, crit: 0.08, fly: true, color: '#2a2a33' },
+  { id: 'gatto', name: 'Gatto selvatico', defaultName: 'Ombra', desc: 'Silenzioso, sornione, artigli come rasoi.', perk: 'Colpi critici frequenti.', price: 700, fame: 3, hp: 0.4, atk: 0.2, spd: 4.6, r: 0.24, range: 0.4, rate: 1.5, crit: 0.35, fly: false, color: '#8a6a48' },
+  { id: 'cinghiale', name: 'Cinghialetto', defaultName: 'Tartufo', desc: 'Piccolo ma testardo: carica a testa bassa.', perk: 'La carica spinge via i nemici.', price: 800, fame: 4, hp: 0.8, atk: 0.22, spd: 4, r: 0.32, range: 0.4, rate: 0.8, crit: 0.05, fly: false, color: '#6b4a34' },
+  { id: 'gufo', name: 'Gufo reale', defaultName: 'Saggio', desc: 'Vede al buio e sente l’oro sotto terra.', perk: 'Cura piano la squadra e fiuta i tesori.', price: 900, fame: 5, hp: 0.35, atk: 0.12, spd: 4.6, r: 0.24, range: 0.5, rate: 1, crit: 0.05, fly: true, color: '#b08a5a' },
+  { id: 'draghetto', name: 'Draghetto di brace', defaultName: 'Favilla', desc: 'Un cucciolo di drago dei Picchi di Cenere. Sputa scintille.', perk: 'Sputa fuoco che brucia.', price: 1600, fame: 8, hp: 0.5, atk: 0.24, spd: 4.4, r: 0.28, range: 2.6, rate: 0.9, crit: 0.05, fly: true, color: '#c8452a' },
 ];
 export const PET_BY_ID = Object.fromEntries(PETS.map((p) => [p.id, p])) as Record<PetSpecies, PetDef>;
 
@@ -214,6 +214,8 @@ export interface PetApi {
   freeSpot(x: number, z: number, r: number): { x: number; z: number };
   coins(x: number, z: number, value: number): void;
   solid(x: number, z: number): boolean;
+  /** un cerchio di raggio r lì tocca un muro */
+  blocked(x: number, z: number, r: number): boolean;
   rand(): number;
 }
 
@@ -356,9 +358,15 @@ export function updatePet(w: World, u: Unit, dt: number) {
   }
   const dl = dist(u.x, u.z, leader.x, leader.z);
   // troppo lontano (salti, pietre del viaggio, porte): ricompare accanto all'eroe
-  if (dl > 14 || (dl > 6 && m.stuckT > 1.6)) {
+  if (dl > 14 || (dl > 6 && m.stuckT > 1.6) || m.stuckT > 2.5) {
     teleport(w, u, leader, d);
     return;
+  }
+  // incastrato in un muro o in un albero (spinte, salti): esce nel posto libero più vicino
+  if (!d.fly && api.blocked(u.x, u.z, u.r)) {
+    const p2 = api.freeSpot(u.x, u.z, u.r);
+    u.x = p2.x;
+    u.z = p2.z;
   }
   // dono passivo: il gufo cura e fiuta tesori, il corvo trova monete
   perkTick(w, u, leader, d, m, dt);

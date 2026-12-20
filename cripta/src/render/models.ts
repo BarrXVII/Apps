@@ -4230,3 +4230,7 @@ function flipWinding(g: THREE.BufferGeometry) {
     a.needsUpdate = true;
   }
 }
+
+// --- talenti e compagni ---
+// I compagni animali (render/pets.ts) si costruiscono con gli stessi attrezzi dei mostri.
+export { Kit, at, group, outline, compactRig };

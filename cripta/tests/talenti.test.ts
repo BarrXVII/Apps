@@ -317,3 +317,33 @@ describe('compagni animali', () => {
     expect(heroById('bruno').name).toBe('Bruno');
   });
 });
+
+import { applySnap, SnapPacker, slotFromSpec } from '../src/net/coop';
+
+describe('compagni in due', () => {
+  it('chi ospita fa vivere anche il compagno dell’altro, e l’altro li vede tutti e due', () => {
+    const w = new World(d, [makeSlot('bruno', 3, 'base')], 1, newRunState());
+    w.units = w.units.filter((u) => u.team !== 'mostri');
+    w.addPlayer2([slotFromSpec({ id: 'lia', level: 3, skin: 'base', grimoire: [], fame: 1, talents: ['offesa1'] })]);
+    expect(w.p2!.team[0].tal?.atk).toBeGreaterThan(0);
+    const mine = spawnPet(w, w.team, { sp: 'lupo', name: 'Zanna', lvl: 1 })!;
+    const his = spawnPet(w, w.p2!.team, { sp: 'gufo', name: 'Saggio', lvl: 2, acc: 'bandana-rossa' })!;
+    expect(mine && his).toBeTruthy();
+    // il compagno dell'altro segue il suo eroe
+    const h2 = w.p2!.hero;
+    for (let i = 0; i < 120; i++) w.step(1 / 60);
+    expect(Math.hypot(his.x - h2.x, his.z - h2.z)).toBeLessThan(3.5);
+    const mirror = new World(d, [makeSlot('lia', 3, 'base')], 2, newRunState());
+    mirror.units = mirror.units.filter((u) => u.kind === 'eroe');
+    const pk = new SnapPacker();
+    applySnap(mirror, pk.pack(w, [], 0, undefined, false, 'o', 100)!);
+    const pets = mirror.units.filter((u) => u.kind === 'compagno');
+    expect(pets.map((u) => u.pet!.name).sort()).toEqual(['Saggio', 'Zanna']);
+    expect(pets.find((u) => u.pet!.sp === 'gufo')!.pet!.acc).toBe('bandana-rossa');
+    // se l'altro se ne va, il suo compagno se ne va con lui
+    w.removePlayer2(true);
+    w.step(1 / 60);
+    expect(w.units.includes(his)).toBe(false);
+    expect(w.units.includes(mine)).toBe(true);
+  });
+});

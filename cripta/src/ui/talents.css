@@ -1,0 +1,391 @@
+/* Talenti: finestra ferma, albero a sinistra, scheda del nodo a destra. */
+.tal-modal {
+  width: min(760px, 100%);
+  height: min(400px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  padding: 10px 12px;
+  gap: 6px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-color: var(--rc, var(--line));
+}
+.tal-modal.r-comune { --rc: var(--comune); }
+.tal-modal.r-rara { --rc: var(--rara); }
+.tal-modal.r-epica { --rc: var(--epica); }
+.tal-modal.r-leggendaria { --rc: var(--leggendaria); }
+.tal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.tal-head h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  text-align: left;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tal-points {
+  flex: none;
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tal-points b {
+  font-size: 1.1rem;
+  color: var(--text);
+}
+.tal-points.has b {
+  color: var(--gold);
+  text-shadow: 0 0 8px #ffb62e88;
+}
+.tal-close {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+.tal-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 35%);
+  gap: 10px;
+  min-height: 0;
+}
+.tal-tree {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr)) 20px;
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 100%, #2a2240 0%, transparent 70%), #120f1c;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 2px 4px 2px;
+}
+.tal-lines {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 2px;
+  bottom: 22px;
+  width: calc(100% - 8px);
+  height: calc(100% - 24px);
+  pointer-events: none;
+}
+.tal-line {
+  stroke: #3a3150;
+  stroke-width: 4;
+  stroke-dasharray: 4 4;
+}
+.tal-line.half {
+  stroke: color-mix(in srgb, var(--c) 45%, #3a3150);
+  stroke-dasharray: none;
+}
+.tal-line.on {
+  stroke: var(--c);
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 3px var(--c));
+}
+.tal-line.grow {
+  stroke-dasharray: 120;
+  animation: tal-grow 0.5s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes tal-grow {
+  from { stroke-dashoffset: 120; }
+  to { stroke-dashoffset: 0; }
+}
+.tal-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  cursor: pointer;
+}
+.tal-gem {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  border-radius: 50%;
+  border: 2px solid #4a4062;
+  background: radial-gradient(circle at 40% 35%, #3a3150, #15111f);
+  box-shadow: 0 3px 0 #000, inset 0 2px 0 #ffffff12;
+  transition: transform 0.15s cubic-bezier(0.2, 1.4, 0.5, 1), box-shadow 0.2s;
+}
+.tal-node.cap .tal-gem {
+  border-radius: 4px;
+  transform: rotate(45deg) scale(0.86);
+}
+.tal-node.cap .tal-gem > * {
+  transform: rotate(-45deg);
+}
+.tal-gemwrap {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.tal-cost {
+  position: absolute;
+  z-index: 2;
+  right: -7px;
+  bottom: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  font-style: normal;
+  font-size: 0.68rem;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 3px;
+  background: #0b0912;
+  border: 1px solid #4a4062;
+  color: var(--muted);
+}
+.tal-node.cap .tal-cost {
+  right: -13px;
+  bottom: 2px;
+}
+.tal-name {
+  position: relative;
+  z-index: 1;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #120f1c;
+  max-width: 100%;
+  font-size: 0.7rem;
+  line-height: 1.1;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tal-node.locked .tal-gem {
+  opacity: 0.45;
+  font-size: 0.8rem;
+}
+.tal-node.locked .tal-name {
+  opacity: 0.5;
+}
+.tal-node.open .tal-gem {
+  border-color: color-mix(in srgb, var(--c) 50%, #4a4062);
+}
+.tal-node.ready .tal-gem {
+  border-color: var(--c);
+  box-shadow: 0 3px 0 #000, 0 0 10px color-mix(in srgb, var(--c) 60%, transparent);
+  animation: tal-ready 1.6s ease-in-out infinite;
+}
+.tal-node.ready .tal-name {
+  color: var(--text);
+}
+@keyframes tal-ready {
+  50% { box-shadow: 0 3px 0 #000, 0 0 18px var(--c); }
+}
+.tal-node.on .tal-gem {
+  border-color: #fff4d0;
+  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--c) 85%, #fff), color-mix(in srgb, var(--c) 55%, #000));
+  box-shadow: 0 3px 0 #000, 0 0 14px var(--c);
+  color: #1a1020;
+}
+.tal-node.on .tal-name {
+  color: var(--c);
+}
+.tal-node.unique .tal-gem {
+  border-color: var(--leggendaria);
+}
+.tal-node.sel .tal-gem {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.tal-node.cap.sel .tal-gem {
+  outline-offset: 4px;
+}
+.tal-node:active .tal-gem {
+  transform: scale(0.92);
+}
+.tal-node.cap:active .tal-gem {
+  transform: rotate(45deg) scale(0.8);
+}
+.tal-node.just .tal-gem {
+  animation: tal-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.tal-node.cap.just .tal-gem {
+  animation: tal-pop-cap 0.6s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.tal-node.just .tal-gem::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+  border: 3px solid var(--c);
+  animation: tal-ring 0.7s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes tal-pop {
+  0% { transform: scale(0.6); filter: brightness(2.2); }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); filter: none; }
+}
+@keyframes tal-pop-cap {
+  0% { transform: rotate(45deg) scale(0.5); filter: brightness(2.2); }
+  60% { transform: rotate(45deg) scale(1.1); }
+  100% { transform: rotate(45deg) scale(0.86); filter: none; }
+}
+@keyframes tal-ring {
+  from { transform: scale(0.8); opacity: 1; }
+  to { transform: scale(2.1); opacity: 0; }
+}
+.tal-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  background: #fff4c0;
+  box-shadow: 0 0 6px var(--c), 0 0 2px #fff;
+  pointer-events: none;
+}
+.tal-branch {
+  grid-row: 5;
+  align-self: center;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tal-side {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+}
+.tal-info {
+  overflow-y: auto;
+  touch-action: pan-y;
+  min-height: 0;
+  padding: 8px 10px;
+  background: #120f1c;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tal-kind {
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.tal-title {
+  font-size: 1.05rem;
+}
+.tal-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+.tal-status {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #ff9a7a;
+}
+.tal-status.ok {
+  color: #7dff9a;
+}
+.tal-sum {
+  margin-top: auto;
+  padding-top: 4px;
+  border-top: 1px dashed var(--line);
+}
+.tal-sum small {
+  font-size: 0.65rem;
+  color: var(--muted);
+}
+.tal-sum p {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: #d8cfee;
+}
+.tal-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.tal-learn {
+  min-height: 42px;
+  padding: 0.4em 0.5em;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.tal-reset {
+  min-height: 42px;
+  padding: 0.3em 0.6em;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.tal-reset.warn {
+  background: linear-gradient(180deg, #8a2a2a, #561616);
+  color: #fff;
+}
+.tal-reset small {
+  display: inline-flex;
+  align-items: center;
+}
+/* pulsante nella scheda dell'eroe */
+.tal-open {
+  min-height: 34px;
+  padding: 0.25em 0.8em;
+  font-size: 0.85rem;
+  margin-top: 4px;
+}
+.tal-open .tal-dot {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #ff3d5a;
+  color: #fff;
+  font-size: 0.7rem;
+}
+@media (max-height: 420px) {
+  .tal-back {
+    padding: 6px;
+  }
+  .tal-modal {
+    padding: 6px 8px;
+  }
+  .tal-head h2 {
+    font-size: 1.1rem;
+  }
+  .tal-gem {
+    width: 34px;
+    height: 34px;
+    font-size: 0.95rem;
+  }
+}
