@@ -17,7 +17,7 @@ import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig }
 import { ARMA_BY_ID } from '../game/weapons';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
-import { buildOverworld, type OverworldScene } from './overworld';
+import { buildOverworld, restoreOverworldGround, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
@@ -284,6 +284,10 @@ export class GameView {
     });
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
+    // Il telefono può perdere la grafica (memoria piena, app in secondo piano). three.js la
+    // ricrea da solo, ma le texture dipinte e poi liberate (il terreno) vanno ridipinte.
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    canvas.addEventListener('webglcontextrestored', () => restoreOverworldGround());
     // niente ombre moderne: negli anni '90 sotto i personaggi c'era una macchia scura
     this.renderer.shadowMap.enabled = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

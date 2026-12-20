@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
-import { barkTex, groundTexture, leafTex, needleTex, plasterTex, rockTex, shingleTex, strataTex, woodTex } from './worldtex';
+import { barkTex, groundChunks, repaintGround, leafTex, needleTex, plasterTex, rockTex, shingleTex, strataTex, woodTex } from './worldtex';
 
 function rngFrom(seed: number) {
   let s = seed >>> 0 || 1;
@@ -101,9 +101,16 @@ export interface OverworldScene {
    * (tetto e muro verso la camera) si sbiadisce anche quando l'eroe è dentro.
    */
   houses: { meshes: THREE.Mesh[]; top: THREE.Mesh[]; x0: number; x1: number; z0: number; z1: number; fade: number; fadeTop: number; open: boolean }[];
+  /** ridipinge il terreno dopo che il telefono ha perso la grafica */
+  restoreGround: () => void;
 }
 
 let cache: { d: OverworldData; scene: OverworldScene } | null = null;
+
+/** Dopo una perdita della grafica (telefono senza memoria, cambio di app) ridipinge il terreno. */
+export function restoreOverworldGround() {
+  cache?.scene.restoreGround();
+}
 
 /** Costruisce il mondo una volta sola (dipingere il terreno costa): poi lo riusa. */
 export function buildOverworld(d: OverworldData, flame: (color: string) => THREE.Mesh): OverworldScene {
@@ -119,13 +126,17 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95, ...extra });
 
   // terreno
-  const tex = groundTexture(d);
-  // tanti quadratini e non due triangoli enormi: la mappatura affine anni '90 deformerebbe tutto
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(d.w, d.h, d.w / 2, d.h / 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(d.w / 2, 0, d.h / 2);
-  ground.receiveShadow = true;
-  group.add(ground);
+  // a riquadri (vedi groundChunks): ognuno con la sua texture piccola
+  const chunks = groundChunks(d);
+  for (const c of chunks) {
+    // tanti quadratini e non due triangoli enormi: la mappatura affine anni '90 deformerebbe tutto
+    const piece = new THREE.Mesh(new THREE.PlaneGeometry(c.tw, c.th, Math.ceil(c.tw / 2), Math.ceil(c.th / 2)), new THREE.MeshStandardMaterial({ map: c.tex, roughness: 1 }));
+    piece.rotation.x = -Math.PI / 2;
+    piece.position.set(c.tx + c.tw / 2, 0, c.ty + c.th / 2);
+    piece.receiveShadow = true;
+    group.add(piece);
+  }
+  const restoreGround = () => repaintGround(d, chunks);
   // bordo del mondo: un prato scuro tutto intorno, così oltre la mappa non c'è il vuoto
   const skirt = new THREE.Mesh(new THREE.PlaneGeometry(d.w + 80, d.h + 80, 28, 24), std('#1d2a18'));
   skirt.rotation.x = -Math.PI / 2;
@@ -1119,7 +1130,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     if (!m) return;
     for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
   });
-  return { group, lamps, water, waterMat, smoke, houses: houseFades };
+  return { group, lamps, water, waterMat, smoke, houses: houseFades, restoreGround };
 }
 
 /**

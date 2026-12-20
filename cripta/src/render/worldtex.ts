@@ -101,14 +101,11 @@ function shadowOf(o: number): number {
  * fili d'erba e sassi con luce e ombra, ciottoli smussati, acqua più scura al largo
  * e ombre morbide sotto alberi, rocce e case (la luce viene da sud-ovest come il sole).
  */
-export function groundTexture(d: OverworldData): THREE.CanvasTexture {
+function groundTexture(d: OverworldData): ImageData {
   const W = d.w * GPX;
   const H = d.h * GPX;
-  const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  const g = cv.getContext('2d')!;
-  const img = g.createImageData(W, H);
+  // niente tela gigante (su iPhone oltre 16 milioni di pixel non si disegna): solo i pixel
+  const img = new ImageData(W, H);
   const px = img.data;
 
   // i colori servono in sRGB (come i byte della texture), non nello spazio lineare di three.js
@@ -327,18 +324,74 @@ export function groundTexture(d: OverworldData): THREE.CanvasTexture {
       px[p + 2] = Math.min(255, bb * k * 255);
       px[p + 3] = 255;
     }
-  g.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  // la mappa è grande (decine di milioni di pixel): appena caricata sulla GPU si libera la tela
-  tex.onUpdate = () => {
-    cv.width = cv.height = 1;
-    tex.onUpdate = null;
-  };
-  return tex;
+  return img;
+}
+
+/** Lato di un riquadro del terreno, in caselle: 128 caselle = 2048 pixel, che ogni telefono sa caricare. */
+export const GROUND_CHUNK = 128;
+
+/** Un riquadro del terreno: la sua texture e le caselle che copre. */
+export interface GroundChunk {
+  tex: THREE.CanvasTexture;
+  tx: number;
+  ty: number;
+  tw: number;
+  th: number;
+}
+
+/**
+ * Il terreno a riquadri. Prima era una texture sola di oltre 5000×5500 pixel: troppo per molti
+ * telefoni (limite 4096, o 16 milioni di pixel per tela su iPhone). E dopo il caricamento la tela
+ * veniva svuotata: se il telefono perdeva la grafica (memoria piena, cambio di app) three.js
+ * ricaricava una tela di 1 pixel e tutto il pavimento diventava di un solo colore scuro.
+ * Ora i riquadri sono piccoli e `repaintGround` li ridipinge quando la grafica torna.
+ */
+/** I rettangoli dei riquadri: coprono tutta la mappa senza buchi né sovrapposizioni. */
+export function chunkRects(w: number, h: number): { tx: number; ty: number; tw: number; th: number }[] {
+  const out: { tx: number; ty: number; tw: number; th: number }[] = [];
+  for (let ty = 0; ty < h; ty += GROUND_CHUNK) for (let tx = 0; tx < w; tx += GROUND_CHUNK) out.push({ tx, ty, tw: Math.min(GROUND_CHUNK, w - tx), th: Math.min(GROUND_CHUNK, h - ty) });
+  return out;
+}
+
+export function groundChunks(d: OverworldData): GroundChunk[] {
+  const out: GroundChunk[] = [];
+  for (const { tx, ty, tw, th } of chunkRects(d.w, d.h)) {
+    const tex = new THREE.CanvasTexture(document.createElement('canvas'));
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    out.push({ tex, tx, ty, tw, th });
+  }
+  repaintGround(d, out);
+  return out;
+}
+
+/** Dipinge (o ridipinge, dopo una perdita della grafica) tutti i riquadri del terreno. */
+export function repaintGround(d: OverworldData, chunks: GroundChunk[]) {
+  const img = groundTexture(d);
+  const W = img.width;
+  for (const c of chunks) {
+    const cw = c.tw * GPX;
+    const ch = c.th * GPX;
+    const cv = document.createElement('canvas');
+    cv.width = cw;
+    cv.height = ch;
+    const part = new ImageData(cw, ch);
+    const src = new Uint32Array(img.data.buffer);
+    const dst = new Uint32Array(part.data.buffer);
+    const x0 = c.tx * GPX;
+    const y0 = c.ty * GPX;
+    for (let y = 0; y < ch; y++) dst.set(src.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + cw), y * cw);
+    cv.getContext('2d')!.putImageData(part, 0, 0);
+    c.tex.image = cv;
+    c.tex.needsUpdate = true;
+    // appena caricata sulla GPU si libera la tela (si ridipinge solo se la grafica va persa)
+    c.tex.onUpdate = () => {
+      cv.width = cv.height = 1;
+      c.tex.onUpdate = null;
+    };
+  }
 }
 
 // ───────────────────────── texture degli oggetti ─────────────────────────

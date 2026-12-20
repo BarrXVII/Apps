@@ -210,8 +210,12 @@ export class PixelPipeline {
   detail = 1;
 
   constructor(private renderer: THREE.WebGLRenderer) {
+    // colori a mezza precisione solo dove la scheda grafica sa disegnarci sopra: su alcuni telefoni
+    // vecchi non può, e lo schermo restava nero
+    const ext = renderer.extensions;
+    const half = renderer.capabilities.isWebGL2 ? ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float') : ext.has('EXT_color_buffer_half_float');
     this.rt = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
+      type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
       magFilter: THREE.NearestFilter,
       minFilter: THREE.NearestFilter,
       depthTexture: new THREE.DepthTexture(1, 1),
