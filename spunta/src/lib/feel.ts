@@ -69,14 +69,41 @@ const TUNES: [number[], number, number][][] = [
 ];
 
 /** Fa tremare un elemento (di solito tutto lo schermo). Intensità 0–3. */
+// Scossa a "trauma" (skill game-feel): ogni evento aggiunge trauma, che cala da solo nel tempo;
+// lo spostamento è trauma² per somme di seni (non un rumore casuale), così i colpi piccoli
+// quasi non si sentono, quelli grandi si sentono tanto, e la scossa finisce sempre a riposo.
+const TRAUMA = new WeakMap<HTMLElement, { t: number; last: number; time: number; raf: number }>();
 export function shake(el: Element | null, level: number) {
   if (!el || level <= 0 || getState().core.settings.anim === false || matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  const a = [0, 3, 7, 13][Math.min(3, level)];
-  const frames = Array.from({ length: 10 }, (_, i) => {
-    const k = a * (1 - i / 10);
-    return { transform: `translate(${(i % 2 ? -1 : 1) * k}px, ${((i * 7) % 3 - 1) * k * 0.7}px) rotate(${(i % 2 ? -1 : 1) * k * 0.08}deg)` };
-  });
-  (el as HTMLElement).animate([...frames, { transform: 'none' }], { duration: 300 + level * 150, easing: 'ease-out' });
+  const h = el as HTMLElement;
+  const add = [0, 0.22, 0.45, 0.8][Math.min(3, level)];
+  const st = TRAUMA.get(h) ?? { t: 0, last: performance.now(), time: Math.random() * 100, raf: 0 };
+  st.t = Math.min(1, st.t + add);
+  TRAUMA.set(h, st);
+  if (st.raf) return;
+  st.last = performance.now();
+  const tick = (now: number) => {
+    const dt = Math.min(0.05, (now - st.last) / 1000);
+    st.last = now;
+    st.t = Math.max(0, st.t - 1.4 * dt);
+    st.time += dt * 30;
+    const k = st.t * st.t;
+    if (k <= 0.0001) { h.style.transform = ''; st.raf = 0; return; }
+    const x = 14 * k * (0.6 * Math.sin(st.time * 1.7) + 0.4 * Math.sin(st.time * 3.1 + 1.3));
+    const y = 10 * k * (0.6 * Math.sin(st.time * 2.3 + 0.7) + 0.4 * Math.sin(st.time * 4.1));
+    const r = 1.6 * k * Math.sin(st.time * 1.1 + 2);
+    h.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${r.toFixed(2)}deg)`;
+    st.raf = requestAnimationFrame(tick);
+  };
+  st.raf = requestAnimationFrame(tick);
+}
+
+/** Fermo immagine (hit-stop): mette in pausa le animazioni di un elemento per un attimo. */
+export function hitStop(el: Element | null, ms: number) {
+  if (!el || ms <= 0 || getState().core.settings.anim === false) return;
+  const list = el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running');
+  list.forEach((a) => a.pause());
+  setTimeout(() => list.forEach((a) => { try { a.play(); } catch { /* finita */ } }), ms);
 }
 
 export type Sound = 'tick' | 'pop' | 'success' | 'coin' | 'water' | 'reveal' | 'legendary' | 'level' | 'error' | 'boom' | 'sparkle' | 'rumble' | 'chirp' | 'whistle';
