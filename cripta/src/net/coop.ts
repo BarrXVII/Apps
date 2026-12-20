@@ -79,14 +79,14 @@ function replacer(key: string, v: unknown) {
 const fixInf = (n: number) => (n >= INF ? Infinity : n);
 
 /** L'ospite prepara lo stato per il secondo giocatore: solo quello che gli sta attorno. */
-export function packSnapshot(w: World, events: GameEvent[], coins: number, sky?: Snapshot['sky']): string | null {
+export function packSnapshot(w: World, events: GameEvent[], coins: number, sky?: Snapshot['sky'], hideHost = false): string | null {
   const p = w.p2;
   if (!p) return null;
   const me = p.hero;
   const R = 30;
   const near = (x: number, z: number) => Math.abs(x - me.x) < R && Math.abs(z - me.z) < R;
   const units = w.units
-    .filter((u) => u.kind === 'eroe' || near(u.x, u.z))
+    .filter((u) => (u.kind === 'eroe' || near(u.x, u.z)) && !(hideHost && u.pteam === w.team))
     .map((u) => {
       if (u.kind !== 'eroe') return u;
       const s = w.slotOf(u);

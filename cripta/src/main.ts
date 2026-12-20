@@ -692,12 +692,13 @@ function enterHouse(guestPlan?: Record<string, string>) {
   home.hero.face = Math.PI;
   // in due si entra insieme: la squadra dell'amico entra accanto, con la vita che aveva
   const p2 = outside.p2;
-  if (coop?.role === 'host' && p2) {
+  if (coop?.role === 'host' && p2 && !mine) {
+    // è l'amico che ci porta nella sua casa: si entra insieme
     home.addPlayer2(p2.team, p2.active, true);
     home.p2Respawn = outside.p2Respawn;
     home.sheltered = new Set([...outside.sheltered].map((t) => (t === p2.team ? p2.team : home.team)));
-    coop.link.send({ t: 'dentro', posti, owner: mine ? 'host' : 'guest' });
-  }
+    coop.link.send({ t: 'dentro', posti, owner: 'guest' });
+  } else if (coop?.role === 'host' && p2) splitFrom(outside, 'in casa');
   world = home;
   houseOwner = mine ? 'mia' : 'amico';
   showHouse(HOME, mine ? (p2 ? 'Casa tua · col tuo amico' : 'Riposa, cucina, cambiati e salva') : 'Sei ospite: forziere e cucina restano i tuoi');
@@ -836,12 +837,12 @@ function enterBuilding(id: number, fromGuest = false) {
   refreshChests(w);
   // in due si entra insieme, come in casa: l'amico ha i suoi bauli e il suo bottino
   const p2 = outside.p2;
-  if (coop?.role === 'host' && p2) {
+  if (coop?.role === 'host' && p2 && fromGuest) {
     w.addPlayer2(p2.team, p2.active, true);
     w.p2Respawn = outside.p2Respawn;
     w.sheltered = new Set([...outside.sheltered].map((t) => (t === p2.team ? p2.team : w.team)));
     coop.link.send({ t: 'dentro', posti: {}, owner: 'host', bld: id, enemies: withEnemies });
-  }
+  } else if (coop?.role === 'host' && p2) splitFrom(outside, `in ${b.name.toLowerCase()}`);
   world = w;
   inside = data;
   insideBld = b;
@@ -855,6 +856,70 @@ function enterBuilding(id: number, fromGuest = false) {
   pickMusic();
   const n = w.enemiesLeft();
   regionIntro(b.name, n ? `${n} mostri · livello ${b.tier}` : 'Per ora è tranquillo');
+}
+
+/**
+ * Chi ospita entra da solo in casa o in un edificio: l'amico resta fuori a esplorare. Il mondo aperto
+ * continua a girare per lui; l'eroe di chi ospita resta sulla soglia, nascosto e al riparo.
+ */
+function splitFrom(out: World, where: string) {
+  out.sheltered.add(out.team);
+  const i = out.input;
+  i.mx = i.mz = 0;
+  i.attack = i.attackTap = i.skill = i.skill2 = i.ult = i.use = i.potion = i.sprint = i.block = false;
+  i.swap = null;
+  coop?.link.send({ t: 'avviso', text: `${myName()} è entrato ${where}: puoi continuare a esplorare` });
+}
+
+/** Il mondo in cui sta l'amico, se non è lo stesso di chi ospita (separati). */
+function splitWorld(): World | null {
+  return coop?.role === 'host' && world && !world.p2 && outside?.p2 ? outside : null;
+}
+
+/** Il mondo che contiene la squadra dell'amico (insieme o separati). */
+function p2World(): World | null {
+  if (world?.p2) return world;
+  return splitWorld();
+}
+
+/** L'amico raggiunge chi ospita dentro (casa o lo stesso edificio). */
+function p2JoinInside() {
+  const out = splitWorld();
+  if (!out || !world || !out.p2) return;
+  const p2 = out.p2;
+  out.removePlayer2(true);
+  out.sheltered.delete(p2.team);
+  world.addPlayer2(p2.team, p2.active, true);
+  world.p2Respawn = out.p2Respawn;
+  world.events.push({ k: 'boom', x: world.p2!.hero.x, z: world.p2!.hero.z, r: 1.4, color: '#9fe7ff' });
+  if (insideBld) coop?.link.send({ t: 'dentro', posti: {}, owner: 'host', bld: insideBld.id, enemies: world.enemiesLeft() > 0 });
+  else coop?.link.send({ t: 'dentro', posti: profile.casa?.posti ?? {}, owner: 'host' });
+  hud.flash(`${peerName || 'Il tuo amico'} è entrato`, 'ult');
+}
+
+/** L'amico esce da solo: torna nel mondo aperto, chi ospita resta dentro. */
+function p2LeaveInside() {
+  if (!outside || !world?.p2) return;
+  const p2 = world.p2;
+  const resp = world.p2Respawn;
+  const paused2 = world.sheltered.has(p2.team);
+  world.removePlayer2(true);
+  outside.addPlayer2(p2.team, p2.active, true);
+  outside.p2Respawn = resp;
+  if (paused2) outside.sheltered.add(p2.team);
+  outside.sheltered.add(outside.team);
+  coop?.link.send({ t: 'fuori' });
+  hud.flash(`${peerName || 'Il tuo amico'} è uscito a esplorare`, 'ult');
+}
+
+/** Separati: gli eventi del mondo aperto dell'amico. Le porte lo portano dentro da chi ospita. */
+function splitEvents(out: World) {
+  for (const e of out.events as (GameEvent & { p2?: boolean })[]) {
+    if (!e.p2 || e.k !== 'edificio') continue;
+    if (insideBld && e.id === insideBld.id) setTimeout(p2JoinInside, 0);
+    else coop?.link.send({ t: 'avviso', text: insideBld ? `${myName()} è in ${insideBld.name.toLowerCase()}: entrate lì insieme` : `${myName()} è in casa: aspetta che esca o raggiungilo` });
+  }
+  out.events.length = 0;
 }
 
 function exitHouse() {
@@ -890,6 +955,11 @@ function exitHouse() {
   region = null;
   world.rejoin(room.active, x, z, 0);
   world.hero.buffs.push(...keep);
+  // eravamo separati: l'amico è già fuori, si torna solo visibili e attaccabili
+  if (!room.p2 && world.p2) {
+    world.sheltered.delete(world.team);
+    coop?.link.send({ t: 'avviso', text: `${myName()} è uscito` });
+  }
   // in due si esce insieme: l'amico ricompare accanto, con la vita che ha adesso
   if (room.p2 && world.p2) {
     const p2 = room.p2;
@@ -2523,6 +2593,10 @@ function endCoop() {
   coop = null;
   c.link.close();
   world?.removePlayer2();
+  if (outside) {
+    outside.removePlayer2(true);
+    outside.sheltered.clear();
+  }
 }
 
 function onHostMsg(m: Msg) {
@@ -2539,10 +2613,10 @@ function onHostMsg(m: Msg) {
     coop?.link.send({ t: 'benvenuto', name: myName() });
     hud.flash(`${peerName} è entrato nella partita!`, 'ult');
     play('vittoria');
-  } else if (m.t === 'squadra' && world?.p2) {
-    world.refreshTeam2(m.team.map(slotFromSpec));
-  } else if (m.t === 'comandi' && world?.p2) {
-    const i = world.p2.input;
+  } else if (m.t === 'squadra' && p2World()) {
+    p2World()!.refreshTeam2(m.team.map(slotFromSpec));
+  } else if (m.t === 'comandi' && p2World()) {
+    const i = p2World()!.p2!.input;
     const n = m.i;
     i.mx = n.mx;
     i.mz = n.mz;
@@ -2557,43 +2631,50 @@ function onHostMsg(m: Msg) {
     i.block = n.block;
     i.use ||= n.use;
     if (n.swap !== null) i.swap = n.swap;
-  } else if (m.t === 'usa' && world?.p2) {
-    world.useItemP2(m.id);
-  } else if (m.t === 'pozioni' && world?.p2) {
+  } else if (m.t === 'usa' && p2World()) {
+    p2World()!.useItemP2(m.id);
+  } else if (m.t === 'pozioni' && p2World()) {
     // l'amico ha trovato pozioni in un suo baule: le pozioni rosse sono in comune
     run && (run.potions = Math.min(MAX_POTIONS, run.potions + Math.max(0, Math.min(3, m.n | 0))));
-  } else if (m.t === 'pausa' && world?.p2) {
+  } else if (m.t === 'pausa' && p2World()) {
     // l'amico è in un menu: il mondo va avanti, la sua squadra resta ferma e al riparo
-    const p2 = world.p2;
+    const pw = p2World()!;
+    const p2 = pw.p2!;
     if (m.on) {
-      world.sheltered.add(p2.team);
+      pw.sheltered.add(p2.team);
       const i = p2.input;
       i.mx = i.mz = 0;
       i.attack = i.attackTap = i.skill = i.skill2 = i.ult = i.use = i.potion = i.sprint = i.block = false;
       i.swap = null;
-    } else world.sheltered.delete(p2.team);
+    } else pw.sheltered.delete(p2.team);
+  } else if (m.t === 'casa' && splitWorld()) {
+    // chi ospita è già dentro da solo: l'amico alla porta di casa lo raggiunge
+    if (insideBld) coop?.link.send({ t: 'avviso', text: `${myName()} è in ${insideBld.name.toLowerCase()}: entrate lì insieme` });
+    else p2JoinInside();
   } else if (m.t === 'casa' && world?.p2) {
     if (outside) coop?.link.send({ t: 'avviso', text: insideBld ? 'Siete in un edificio: uscite prima' : 'Siete già in casa' });
     else enterHouse(m.posti);
   } else if (m.t === 'esci' && world?.p2) {
-    if (outside) {
-      if (modal || paused) coop?.link.send({ t: 'avviso', text: 'Il tuo amico è in un menu: riprova tra un attimo' });
-      else exitHouse();
-    }
+    // l'amico esce da solo: chi ospita resta dentro
+    if (outside) p2LeaveInside();
   }
 }
 
 /** L'ospite manda lo stato del mondo all'altro giocatore 20 volte al secondo. */
 function hostTick(dt: number) {
-  if (!coop || !world?.p2) return;
-  hostEvents.push(...world.events);
+  const net = p2World();
+  if (!coop || !net || !world) return;
+  const split = net !== world;
+  hostEvents.push(...net.events);
+  if (split) splitEvents(net);
   snapT += dt;
   if (snapT < 0.05) return;
   snapT = 0;
-  const total = profile.coins + world.coins;
+  const total = profile.coins + world.coins + (split ? net.coins : 0);
   const gained = Math.max(0, total - coinsSeen);
   coinsSeen = total;
-  const s = packSnapshot(world, hostEvents, gained, { tempo: profile.tempo, weather });
+  // separati: l'eroe di chi ospita (rimasto sulla soglia) non si vede
+  const s = packSnapshot(net, hostEvents, gained, { tempo: profile.tempo, weather }, split);
   hostEvents = [];
   if (s) coop.link.send({ t: 'stato', s });
 }
@@ -2718,8 +2799,10 @@ function loop(now: number) {
     if (hitStop > 0) hitStop -= dt;
     else acc += dt;
     let n = 0;
+    const split = splitWorld();
     while (acc >= STEP && n < 6) {
       world.step(STEP);
+      split?.step(STEP);
       acc -= STEP;
       n++;
     }

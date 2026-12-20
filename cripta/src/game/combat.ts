@@ -1221,6 +1221,8 @@ export class World {
     let bd = maxD;
     for (const u of this.units) {
       if (u.dead || u.team === team) continue;
+      // chi è al riparo (in un menu, o dentro casa mentre l'amico esplora) non si fa inseguire
+      if (u.pteam && this.sheltered.has(u.pteam)) continue;
       const d = dist(x, z, u.x, u.z) - u.r;
       if (d < bd && (!needLos || this.los(x, z, u.x, u.z))) {
         bd = d;
@@ -3466,9 +3468,11 @@ export class World {
         this.flip();
       }
     };
+    // chi è al riparo (in un menu, o dentro casa mentre l'amico esplora) non raccoglie niente
+    const hostAway = this.sheltered.has(this.team);
     for (const p of this.pickups) {
       p.t += dt;
-      const d = dist(p.x, p.z, host.x, host.z);
+      const d = hostAway ? Infinity : dist(p.x, p.z, host.x, host.z);
       if (p.kind === 'forziere') {
         if (!p.open && d < 1.1) {
           p.open = true;
