@@ -215,7 +215,7 @@ function drum(at: number, f: number, vol: number, bus: 'sfx' | 'music' = 'sfx') 
   noiseAt(at, 0.12, vol * 0.4, 600, { bus });
 }
 
-export type ExtraSound = 'tap' | 'busta' | 'carta' | 'rara' | 'epica' | 'leggendaria' | 'sconfitta' | 'vittoria' | 'arrivo' | 'passo';
+export type ExtraSound = 'tap' | 'busta' | 'fruscio' | 'strappo' | 'scoppio-busta' | 'volo-carta' | 'atterra-busta' | 'carta' | 'rara' | 'epica' | 'leggendaria' | 'sconfitta' | 'vittoria' | 'arrivo' | 'passo';
 
 export function play(s: SoundId | ExtraSound) {
   if (!ctx || !enabled) return;
@@ -396,6 +396,29 @@ export function play(s: SoundId | ExtraSound) {
     case 'busta':
       noise(0.35, 0.35, 2500);
       tone(300, 0.3, 'triangle', 0.08, 2.5);
+      break;
+    case 'fruscio':
+      // la plastica della busta che si accartoccia tra le dita
+      for (let i = 0; i < 5; i++) noise(0.03 + Math.random() * 0.03, 0.1 + Math.random() * 0.08, 5000 + Math.random() * 3000, i * 0.035 + Math.random() * 0.02, { type: 'highpass' });
+      break;
+    case 'strappo':
+      // lo strappo: tanti piccoli schiocchi che corrono da sinistra a destra, sopra un fruscio che sale
+      noise(0.6, 0.22, 1800, 0, { type: 'bandpass', q: 1.5, sweep: 6000, attack: 0.05 });
+      for (let i = 0; i < 16; i++) noise(0.012, 0.18 + Math.random() * 0.1, 3500 + i * 220, i * 0.036 + Math.random() * 0.01, { type: 'highpass' });
+      break;
+    case 'scoppio-busta':
+      // soffio d'aria, colpo basso e accordo luminoso che si apre
+      noise(0.7, 0.3, 600, 0, { sweep: 6000, attack: 0.02 });
+      drum(T, 70, 0.35);
+      [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.7, 'triangle', 0.06, 1, 0.05 + i * 0.05, { rev: 0.6 }));
+      noise(1.1, 0.08, 9000, 0.15, { type: 'highpass', attack: 0.2 });
+      break;
+    case 'volo-carta':
+      noise(0.12, 0.12, 2500, 0, { sweep: 700 });
+      break;
+    case 'atterra-busta':
+      drum(T, 110, 0.18);
+      noise(0.08, 0.12, 2200);
       break;
     case 'carta':
       noise(0.08, 0.2, 4000);

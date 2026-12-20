@@ -1123,7 +1123,7 @@ export class GameView {
             this.burst(x, 0.8, z, e.color, 34, 3.5);
             this.column(x, z, e.color);
           }
-          if (e.text) this.floatText(x, 2.3, z, e.text, 'info', e.color);
+          // il testo lo mostra l'HUD in un avviso che resta qualche secondo
           break;
         }
         case 'colpo': {

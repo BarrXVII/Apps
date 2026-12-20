@@ -85,17 +85,17 @@ function show(s: 'hub' | 'buste' | 'collezione' | 'squadra') {
 }
 
 /** Avvisi impilati uno sotto l'altro, al massimo tre: mai uno sopra l'altro. */
-function toast(text: string) {
+function toast(text: string, secs = 2.2, color?: string) {
   let box = document.querySelector<HTMLElement>('.toasts');
   if (!box) {
     box = h('div', { class: 'toasts' });
     document.body.append(box);
   }
   while (box.children.length >= 3) box.firstElementChild?.remove();
-  const t = h('div', { class: 'toast', role: 'status' }, text);
+  const t = h('div', { class: 'toast', role: 'status', style: color ? { borderColor: color, color } : undefined }, text);
   box.append(t);
-  setTimeout(() => t.classList.add('out'), 1800);
-  setTimeout(() => t.remove(), 2200);
+  setTimeout(() => t.classList.add('out'), (secs - 0.4) * 1000);
+  setTimeout(() => t.remove(), secs * 1000);
 }
 
 function doOpenPack(id: PackId, paid: boolean) {
@@ -1043,6 +1043,8 @@ function handleEvents(events: GameEvent[]) {
       questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
     } else if (e.k === 'forziere') lootChest(e.idx);
+    // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
+    else if (e.k === 'oggetto' && e.text) toast(e.text, 4.5, e.color);
     else if (e.k === 'casa') setTimeout(enterHouse, 0);
     else if (e.k === 'esci') setTimeout(exitHouse, 0);
     else if (e.k === 'arma') grantWeapon(ARMA_BY_ID[e.id]);
