@@ -26,6 +26,17 @@ for f, im in frames:
     for y in range(H):
         for x in range(W):
             if a[x, y][3] == 0: qp[x, y] = (0, 0, 0, 0)
+    # pulizia: via i pixel isolati, più stilizzato
+    for _ in range(2):
+        cp = q.copy(); cpp = cp.load()
+        for y in range(H):
+            for x in range(W):
+                c = cpp[x, y]
+                if c[3] == 0: continue
+                nb = [cpp[x+dx, y+dy] for dx, dy in ((1,0),(-1,0),(0,1),(0,-1)) if 0 <= x+dx < W and 0 <= y+dy < H and cpp[x+dx, y+dy][3]]
+                if len(nb) >= 3 and c not in nb:
+                    best = max(set(nb), key=nb.count)
+                    if nb.count(best) >= 2: qp[x, y] = best
     o = q.copy(); op = o.load()
     for y in range(H):
         for x in range(W):

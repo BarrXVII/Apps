@@ -43,26 +43,29 @@ export interface Look {
 
 export type ModelName = 'zombie' | 'cop' | 'nurse' | 'doll' | 'hooded' | 'dog';
 const MODEL_NAMES: ModelName[] = ['zombie', 'cop', 'nurse', 'doll', 'hooded', 'dog'];
-/** dimensioni di un fotogramma dei fogli in public/models: 10 colonne (8 passi + 2 riposo) x 3 righe (lato, fronte, retro) */
+/** dimensioni di un fotogramma dei fogli in public/models: colonne = passi + riposo, righe = lato, fronte, retro */
 export const MW = 34, MH = 40;
 const modelSheets: Partial<Record<ModelName, HTMLImageElement>> = {};
+interface ModelMeta { w: number; h: number; walk: number; idle: number; stride: number; idleDur: number }
+let modelMeta: Partial<Record<ModelName, ModelMeta>> = {};
 
 /** Carica i fogli dei modelli; se un file manca, quel personaggio resta disegnato a codice. */
 export function loadModels(): Promise<void> {
   const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
-  return Promise.all(MODEL_NAMES.map((n) => new Promise<void>((res) => {
+  const meta = fetch(base + 'models/models.json').then((r) => r.json()).then((m) => { modelMeta = m; }).catch(() => undefined);
+  return meta.then(() => Promise.all(MODEL_NAMES.filter((n) => modelMeta[n]).map((n) => new Promise<void>((res) => {
     const im = new Image();
     im.onload = () => { modelSheets[n] = im; res(); };
     im.onerror = () => res();
     im.src = base + 'models/' + n + '.png';
-  }))).then(() => undefined);
+  })))).then(() => undefined);
 }
 
-function modelFrames(im: HTMLImageElement, row: number): Canvas[] {
+function modelFrames(im: HTMLImageElement, row: number, n: number, mw = MW, mh = MH): Canvas[] {
   const out: Canvas[] = [];
-  for (let f = 0; f < FRAMES; f++) {
-    const c = makeCanvas(MW, MH);
-    c.getContext('2d')!.drawImage(im, f * MW, row * MH, MW, MH, 0, 0, MW, MH);
+  for (let f = 0; f < n; f++) {
+    const c = makeCanvas(mw, mh);
+    c.getContext('2d')!.drawImage(im, f * mw, row * mh, mw, mh, 0, 0, mw, mh);
     out.push(c);
   }
   return out;
@@ -77,6 +80,21 @@ export interface CharSprites {
   flashSide: Canvas[];
   flashDown: Canvas[];
   flashUp: Canvas[];
+  /** solo per i modelli: quanti fotogrammi di passo e di riposo, e quanti pixel avanza un ciclo di passi */
+  walkN?: number;
+  idleN?: number;
+  stride?: number;
+  idleDur?: number;
+}
+
+/**
+ * Fotogramma da mostrare. Per i modelli il passo segue la distanza percorsa (dist in pixel),
+ * così il piede appoggiato resta fermo sul terreno invece di scivolare.
+ */
+export function frameIndex(spr: CharSprites, moving: boolean, dist: number, t: number, phase: number, scale = 1): number {
+  if (!spr.walkN) return moving ? Math.floor(dist * 0.22) % 8 : 8 + (Math.floor(t * 0.9 + phase) % 2);
+  if (moving) return Math.floor((dist / ((spr.stride || 12) * scale)) * spr.walkN) % spr.walkN;
+  return spr.walkN + (Math.floor((t / (spr.idleDur || 1)) * spr.idleN! + phase * spr.idleN!) % spr.idleN!);
 }
 
 const cache = new Map<string, CharSprites>();
@@ -86,9 +104,11 @@ export function charSprites(look: Look): CharSprites {
   const hit = cache.get(key);
   if (hit) return hit;
   const sheet = look.model ? modelSheets[look.model] : undefined;
-  if (sheet) {
-    const side = modelFrames(sheet, 0), down = modelFrames(sheet, 1), up = modelFrames(sheet, 2);
-    const m: CharSprites = { side, down, up, flashSide: side.map((c) => silhouette(c)), flashDown: down.map((c) => silhouette(c)), flashUp: up.map((c) => silhouette(c)) };
+  const mm = look.model ? modelMeta[look.model] : undefined;
+  if (sheet && mm) {
+    const n = mm.walk + mm.idle;
+    const side = modelFrames(sheet, 0, n, mm.w, mm.h), down = modelFrames(sheet, 1, n, mm.w, mm.h), up = modelFrames(sheet, 2, n, mm.w, mm.h);
+    const m: CharSprites = { walkN: mm.walk, idleN: mm.idle, stride: mm.stride, idleDur: mm.idleDur, side, down, up, flashSide: side.map((c) => silhouette(c)), flashDown: down.map((c) => silhouette(c)), flashUp: up.map((c) => silhouette(c)) };
     cache.set(key, m);
     return m;
   }

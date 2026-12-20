@@ -10,7 +10,7 @@ import { Menus, statRow } from './ui/menus';
 import { buildTiles } from './art/tiles';
 import { audioUnlock, sfx, setNightMood } from './core/audio';
 import { STAT_KEYS, randomLook, type Stats } from './game/stats';
-import { charSprites, portraitURL, loadModels, type Look } from './art/characters';
+import { charSprites, portraitURL, loadModels, frameIndex, type Look } from './art/characters';
 import { ENEMIES } from './game/actors';
 import { TILE } from './world/defs';
 import { mulberry32 } from './core/util';
@@ -362,7 +362,7 @@ function drawTitle(dt: number) {
   const order = [...crowd].sort((a, b) => a.x - b.x);
   for (const c of order) {
     const spr = charSprites(c.look);
-    const f = Math.floor(tt * (c.z ? 9 : 13) + c.ph) % 8;
+    const f = spr.walkN ? frameIndex(spr, true, tt * 26 + c.ph * 10, tt, 0) : Math.floor(tt * (c.z ? 9 : 13) + c.ph) % 8;
     const fx = W * 0.15 + ((c.x + tt * 6) % (W + 160)) ;
     const fw = spr.side[f].width, x = Math.floor(fx) - (fw >> 1), y = base - spr.side[f].height + 1;
     tx.fillStyle = 'rgba(0,0,0,.3)'; tx.beginPath(); tx.ellipse(x + (fw >> 1), base, 7, 2, 0, 0, 7); tx.fill();
