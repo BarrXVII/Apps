@@ -8,6 +8,23 @@ import { MAX_POTIONS } from './combat';
 import type { RegionId } from './overworld';
 import type { Rarity } from './heroes';
 import { UNIQUE_BY_ID, uniquesOf } from './uniques';
+import { ITEMS, ITEM_BY_ID, addItem, countItem, effectLines, roomFor, type ItemKind } from './items';
+
+/** Oggetti della bisaccia in vendita: la bottega li offre a prezzo pieno, uno alla volta. */
+function itemOffers(out: Offer[], p: Profile, kinds: ItemKind[], maxRarity: number) {
+  for (const it of ITEMS) {
+    if (it.id === 'pozione' || !kinds.includes(it.kind) || it.rarity > maxRarity) continue;
+    const have = countItem(p.inv, it.id);
+    out.push({
+      id: `item:${it.id}`,
+      name: it.name,
+      desc: `${effectLines(it).join(' · ')}${have ? ` · ne hai ${have}` : ''}`,
+      price: it.price,
+      tag: it.kind,
+      locked: roomFor(p.inv, it.id) <= 0 ? 'bisaccia piena' : undefined,
+    });
+  }
+}
 
 export type ShopId = 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'maestro' | 'galleria' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino';
 
@@ -102,6 +119,7 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
       const missing = MAX_POTIONS - ctx.potions;
       out.push({ id: 'pozione', name: 'Pozione curativa', desc: `Cura la squadra in battaglia. Ne hai ${ctx.potions}/${MAX_POTIONS}.`, price: POTION_PRICE, tag: 'pozione', locked: missing <= 0 ? 'bisaccia piena' : undefined });
       if (missing > 1) out.push({ id: 'bisaccia', name: 'Riempi la bisaccia', desc: `${missing} pozioni con lo sconto della casa.`, price: Math.round(POTION_PRICE * missing * 0.8), tag: 'pozioni' });
+      itemOffers(out, p, ['pozione'], p.fame >= 8 ? 3 : 2);
       break;
     }
     case 'emporio':
@@ -141,6 +159,7 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
     case 'taverna':
       out.push({ id: 'pasto', name: 'Pasto caldo', desc: 'Zuppa, pane nero e un boccale: la squadra torna in piena salute.', price: MEAL_PRICE, tag: 'cura' });
       out.push({ id: 'dicerie', name: 'Ascolta le dicerie', desc: 'L’oste sa dove si trovano i mercanti erranti.', price: 0, tag: 'notizie' });
+      itemOffers(out, p, ['cibo', 'bevanda'], 2);
       break;
     default: {
       const m = MERCHANTS.find((x) => x.shop === shop);
@@ -166,6 +185,11 @@ export function buy(shop: ShopId, id: string, p: Profile, ctx: ShopCtx): Bought 
   if (shop === 'fabbro') {
     p.armi.push(id);
     return { msg: `Hai comprato ${offer.name}`, weapon: id };
+  }
+  if (id.startsWith('item:')) {
+    const it = ITEM_BY_ID[id.slice(5)];
+    addItem(p.inv, it.id, 1);
+    return { msg: `${it.name} nella bisaccia` };
   }
   if (id === 'pozione') return { msg: 'Una pozione in più nella bisaccia', potions: Math.min(MAX_POTIONS, ctx.potions + 1) };
   if (id === 'bisaccia') return { msg: 'Bisaccia piena', potions: MAX_POTIONS };

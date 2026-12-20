@@ -19,7 +19,21 @@ export type FurnKind =
   | 'credenza'
   | 'tavolo'
   | 'botti'
-  | 'pianta';
+  | 'pianta'
+  // edifici del mondo
+  | 'panca'
+  | 'altare'
+  | 'candelabro'
+  | 'colonna'
+  | 'casse'
+  | 'scala'
+  | 'rastrelliera'
+  | 'letto-rotto'
+  | 'tavolo-rotto'
+  | 'macerie'
+  | 'braciere'
+  | 'organo'
+  | 'sarcofago';
 
 /** Un mobile: occupa un rettangolo di caselle (pieno, non ci si passa) e guarda verso `face` (0 = sud). */
 export interface Furn {
@@ -33,7 +47,7 @@ export interface Furn {
 
 /** Decorazioni su cui si cammina: tappeti, sedie, finestre sui muri. */
 export interface Deco {
-  kind: 'tappeto' | 'sedia' | 'finestra' | 'lanterna' | 'erbe' | 'quadro';
+  kind: 'tappeto' | 'sedia' | 'finestra' | 'lanterna' | 'erbe' | 'quadro' | 'vetrata' | 'stendardo' | 'ragnatela' | 'ossa' | 'candele';
   x: number;
   y: number;
   w?: number;
@@ -42,8 +56,15 @@ export interface Deco {
   face?: number;
 }
 
+/** Che interno è: la casa del giocatore o un edificio del mondo. */
+export type InteriorStyle = 'casa' | 'rovina' | 'chiesa' | 'torre';
+
 export interface HouseData extends DungeonData {
   house: true;
+  style?: InteriorStyle;
+  /** edifici del mondo: nome e indice nella mappa */
+  name?: string;
+  bld?: number;
   /** caselle di muro vero (i mobili sono pieni ma non sono muri) */
   walls: Uint8Array;
   furniture: Furn[];

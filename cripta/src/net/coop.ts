@@ -11,6 +11,7 @@ import type { DataConnection, Peer } from 'peerjs';
 import { makeSlot, type GameEvent, type HeroSlot, type Input, type Pickup, type Projectile, type Unit, type World, type Zone } from '../game/combat';
 import { heroById, skinOf } from '../game/heroes';
 import { ARMA_BY_ID } from '../game/weapons';
+import type { Needs } from '../game/items';
 
 /** Come ricostruire una carta dall'altra parte. */
 export interface SlotSpec {
@@ -41,6 +42,8 @@ export interface Snapshot {
   coins: number;
   events: (GameEvent & { p2?: boolean })[];
   respawn: number;
+  /** fiato e potenziamenti della squadra del secondo giocatore */
+  needs?: { sta: number; exhausted: boolean; sprinting: boolean; boosts: Needs['boosts'] };
 }
 
 export type Msg =
@@ -49,6 +52,7 @@ export type Msg =
   | { t: 'stato'; s: string }
   | { t: 'comandi'; i: Input }
   | { t: 'pausa'; on: boolean }
+  | { t: 'usa'; id: string }
   | { t: 'ciao-ciao' };
 
 const INF = 1e9;
@@ -86,6 +90,10 @@ export function packSnapshot(w: World, events: GameEvent[], coins: number): stri
     coins,
     events: events.filter((e) => !('x' in e) || near((e as { x: number }).x, (e as { z: number }).z)),
     respawn: w.p2Respawn,
+    needs: (() => {
+      const n = w.needsOf(p.team);
+      return { sta: n.sta, exhausted: n.exhausted, sprinting: n.sprinting, boosts: n.boosts };
+    })(),
   };
   return JSON.stringify(snap, replacer);
 }
@@ -140,6 +148,7 @@ export function applySnapshot(w: World, raw: string): Snapshot {
   w.zones = s.zones;
   w.pickups = s.pickups;
   w.run.potions = s.potions;
+  if (s.needs) Object.assign(w.needs, s.needs);
   return s;
 }
 

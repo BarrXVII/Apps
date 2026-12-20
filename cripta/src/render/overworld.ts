@@ -51,6 +51,7 @@ export function minimapImage(d: OverworldData): HTMLCanvasElement {
     else if (o === O.SECCO) c = '#4a4034';
     else if (o === O.ROCCIA || o === O.RUPE) c = '#3b3732';
     else if (o === O.CASA) c = '#a0503a';
+    else if (o === O.EDIFICIO) c = '#8a7a8a';
     else if (o === O.LAPIDE || o === O.ROVINA) c = '#77736a';
     const rgb = col.set(c).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
     img.data[i * 4] = rgb.r * 255;
@@ -384,6 +385,141 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       group.add(ring, lava);
       for (let k = 0; k < 4; k++) smoke.push({ x: x + (rnd() - 0.5) * 2, y: 0.3, z: z + (rnd() - 0.5) * 2, color: '#6a5a50' });
     }
+  }
+
+  // edifici in cui si entra: case abbandonate, chiese e torri (si sbiadiscono come le case)
+  const rockMap = T.rock;
+  const stoneWall = (w: number, h: number, dd: number, color: string) => {
+    const t = rockMap.clone();
+    t.needsUpdate = true;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(Math.max(1, Math.round(Math.max(w, dd) / 1.2)), Math.max(1, Math.round(h / 1.2)));
+    return new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), std(color, { map: t }));
+  };
+  const darkHole = new THREE.MeshBasicMaterial({ color: '#0a0606' });
+  const glowM = (c: string) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
+  for (const b of d.buildings) {
+    const cx = b.x + b.w / 2;
+    const cz = b.y + b.h / 2;
+    const fz = b.y + b.h;
+    const meshes: THREE.Mesh[] = [];
+    const add = (m: THREE.Mesh, x: number, y: number, z: number, fade = true) => {
+      m.position.set(x, y, z);
+      m.castShadow = m.receiveShadow = true;
+      group.add(m);
+      if (fade) meshes.push(m);
+      return m;
+    };
+    if (b.kind === 'rovina') {
+      // casa abbandonata: muri scrostati, tetto sfondato, travi annerite, finestre buie
+      const wallH = 1.5;
+      const wt = plaster.clone();
+      wt.needsUpdate = true;
+      wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
+      wt.repeat.set(Math.max(1, Math.round(b.w / 1.6)), 1);
+      add(new THREE.Mesh(new THREE.BoxGeometry(b.w - 0.1, wallH, b.h - 0.1), std('#8a7a64', { map: wt })), cx, wallH / 2, cz);
+      const rt = shingles.clone();
+      rt.needsUpdate = true;
+      rt.wrapS = rt.wrapT = THREE.RepeatWrapping;
+      rt.repeat.set(2, 3);
+      // metà tetto: l'altra metà è crollata e si vedono le travi
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, Math.PI / 2), std('#4a3a30', { map: rt }));
+      roof.rotation.order = 'YXZ';
+      roof.rotation.set(0, 0, Math.PI / 2);
+      const span = b.h + 0.4;
+      const rh = span * 0.32;
+      roof.scale.set(rh, b.w * 0.55, span / 1.732);
+      add(roof, b.x + b.w * 0.3, wallH + rh * 0.5, cz);
+      for (let i = 0; i < 4; i++) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, span * 0.62), std('#2a1c12'));
+        beam.rotation.x = i % 2 ? 0.55 : -0.55;
+        add(beam, b.x + b.w * 0.62 + i * 0.45, wallH + rh * 0.45, cz + (i % 2 ? -span * 0.2 : span * 0.2));
+      }
+      // fuliggine sopra le finestre, finestre e porta buie con le assi inchiodate
+      for (const side of [-1, 1]) {
+        add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.05), darkHole), cx + side * (b.w * 0.28), 0.95, fz - 0.03, false);
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.04), std('#5a4030'));
+        plank.rotation.z = side * 0.5;
+        add(plank, cx + side * (b.w * 0.28), 0.95, fz, false);
+      }
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.0, 0.06), darkHole), cx, 0.5, fz - 0.02, false);
+      put(stone, b.x - 0.3, 0.15, fz + 0.3, 0.4, 0.3, 0, 0.5, 0.3, 0.4, '#6a6058');
+      put(stone, b.x + b.w + 0.2, 0.12, b.y + 0.5, 0.2, 1, 0.3, 0.4, 0.25, 0.4, '#6a6058');
+    } else if (b.kind === 'chiesa') {
+      // chiesa di pietra: navata, tetto spiovente di ardesia, campanile con la guglia, rosone acceso
+      const naveH = 2.3;
+      add(stoneWall(b.w - 0.2, naveH, b.h - 2.2, '#9a96a0'), cx, naveH / 2, cz + 1);
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, Math.PI / 2), std('#3a3a4a'));
+      roof.rotation.order = 'YXZ';
+      roof.rotation.set(0, Math.PI / 2, Math.PI / 2);
+      const span = b.w + 0.3;
+      const rh = span * 0.42;
+      roof.scale.set(rh, b.h - 1.9, span / 1.732);
+      add(roof, cx, naveH + rh * 0.5, cz + 1);
+      // campanile in fondo, con la cella campanaria aperta e la guglia
+      const tw = 2;
+      add(stoneWall(tw, 4.6, tw, '#8e8a94'), cx, 2.3, b.y + 1.1);
+      add(new THREE.Mesh(new THREE.BoxGeometry(tw * 0.6, 0.7, tw + 0.02), darkHole), cx, 3.9, b.y + 1.1);
+      const bell = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.4, 8, 1, true), std('#c9a24a', { metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide }));
+      add(bell, cx, 3.9, b.y + 1.1, false);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(tw * 0.8, 2.4, 4), std('#3a3a4a'));
+      spire.rotation.y = Math.PI / 4;
+      add(spire, cx, 4.6 + 1.2, b.y + 1.1);
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), std('#c9a24a', { metalness: 0.7 })), cx, 7.3, b.y + 1.1);
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.08), std('#c9a24a', { metalness: 0.7 })), cx, 7.4, b.y + 1.1);
+      // facciata: portale ad arco, rosone, vetrate colorate sui fianchi
+      add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.3, 0.08), darkHole), cx, 0.65, fz - 0.06, false);
+      const arch = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10, 0, Math.PI), darkHole);
+      add(arch, cx, 1.3, fz - 0.02, false);
+      const rose = new THREE.Mesh(new THREE.CircleGeometry(0.42, 12), glowM('#c77dff'));
+      add(rose, cx, 1.85, fz - 0.05, false);
+      const roseC = new THREE.Mesh(new THREE.CircleGeometry(0.16, 8), glowM('#ffd23f'));
+      add(roseC, cx, 1.85, fz - 0.04, false);
+      const cols = ['#7fd6ff', '#ff6b5c', '#7dff9a', '#ffd23f'];
+      for (let i = 0; i < 3; i++)
+        for (const side of [-1, 1]) {
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.7, 0.34), glowM(cols[(i + (side > 0 ? 1 : 0)) % cols.length]));
+          add(win, cx + side * (b.w / 2 - 0.08), 1.3, b.y + 3 + i * 1.6, false);
+        }
+      for (const side of [-1, 1]) add(stoneWall(0.4, 1.6, 0.4, '#7a7680'), cx + side * (b.w / 2 - 0.1), 0.8, fz - 0.2, false);
+    } else {
+      // torre rotonda: pietra, feritoie accese, merli in cima e un tetto a cono un po' storto
+      const r = Math.min(b.w, b.h) / 2 - 0.1;
+      const hgt = 5.2;
+      const t = rockMap.clone();
+      t.needsUpdate = true;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(5, 4);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, hgt, 14), std('#8a7e70', { map: t })), cx, hgt / 2, cz);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(r + 0.2, r + 0.2, 0.3, 14), std('#7a6e60', { map: t })), cx, hgt + 0.1, cz);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.32), std('#7a6e60'));
+        m.rotation.y = -a;
+        add(m, cx + Math.cos(a) * (r + 0.08), hgt + 0.48, cz + Math.sin(a) * (r + 0.08));
+      }
+      const top = new THREE.Mesh(new THREE.ConeGeometry(r * 0.95, 2.2, 10), std(b.region === 'cenere' ? '#3a2a2a' : '#4a3a5a'));
+      top.rotation.z = 0.06;
+      add(top, cx, hgt + 1.6, cz);
+      // feritoie accese ad altezze diverse
+      for (const [a, y] of [[0.2, 1.6], [-0.5, 2.8], [0.6, 3.8], [-0.1, 4.4]] as const) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.4, 0.06), glowM('#ffb35c'));
+        m.rotation.y = a;
+        add(m, cx + Math.sin(a) * (r + 0.02), y, cz + Math.cos(a) * (r + 0.02), false);
+      }
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.15, 0.1), darkHole), cx, 0.58, cz + r * 0.98, false);
+      const arch = new THREE.Mesh(new THREE.CircleGeometry(0.4, 10, 0, Math.PI), darkHole);
+      add(arch, cx, 1.15, cz + r * 0.99 + 0.02, false);
+      smoke.push({ x: cx, y: hgt + 2.6, z: cz, color: '#8a8078' });
+    }
+    // una torcia accanto alla porta: si vede da lontano che lì si può entrare
+    const f = flame(b.kind === 'chiesa' ? '#c8d8ff' : '#ffb766');
+    f.scale.setScalar(0.8);
+    f.position.set(cx + 0.95, 1.35, (b.kind === 'torre' ? cz + Math.min(b.w, b.h) / 2 : fz) + 0.15);
+    group.add(f);
+    lamps.push({ x: f.position.x, z: f.position.z, flame: f });
+    put(wood, f.position.x, 0.95, f.position.z - 0.05, 0, 0, 0.15, 0.06, 0.6, 0.06, '#3a2414');
+    houseFades.push({ meshes, x0: b.x - 0.5, x1: b.x + b.w + 0.5, z0: b.y - (b.kind === 'chiesa' ? 2 : b.kind === 'torre' ? 2.5 : 0), z1: b.y + b.h, fade: 1 });
   }
 
   // ogni gruppo di oggetti uguali è diviso in riquadri da 24 caselle: così la scheda video

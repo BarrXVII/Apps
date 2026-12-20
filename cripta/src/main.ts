@@ -6,7 +6,7 @@ import '@fontsource/jacquard-12/400.css';
 import './styles.css';
 import { MAX_POTIONS, World, makeSlot, newRunState, type GameEvent, type RunState } from './game/combat';
 import { HEROES, heroById } from './game/heroes';
-import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type OverworldData, type RegionId } from './game/overworld';
+import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type Building, type OverworldData, type RegionId } from './game/overworld';
 import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, settleDone, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
 import { minimapImage } from './render/overworld';
 import { dialogueBox, grimoireDialog, journalDialog, mapDialog, shopDialog, type MapMode } from './ui/rpg';
@@ -17,7 +17,10 @@ import { enemyPortrait, portrait } from './render/portraits';
 import { openPack, PACKS, type PackId } from './game/packs';
 import { Rng, randomSeed } from './game/rng';
 import { walkable } from './game/dungeon';
-import { generateHouse } from './game/house';
+import { generateHouse, type HouseData } from './game/house';
+import { addItem, removeItem, rollLoot, sortInv, newNeeds, type Loot } from './game/items';
+import { RESPAWN_SECS, generateInterior } from './game/interiors';
+import { inventoryDialog, lootDialog } from './ui/inventory';
 import { claimDaily, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
@@ -47,6 +50,12 @@ let world: World | null = null;
 /** il mondo aperto, tenuto da parte mentre si è dentro casa (world è allora l'interno) */
 let outside: World | null = null;
 const HOUSE = generateHouse();
+/** L'interno in cui si trova la squadra (casa o edificio del mondo) e l'edificio, se non è casa. */
+let inside: HouseData = HOUSE;
+let insideBld: Building | null = null;
+/** bauli rimasti a metà (quello che non entrava nella bisaccia), finché il baule non si riempie di nuovo */
+const lootLeft = new Map<string, Loot>();
+let chestT = 0;
 /** l'eroe nel mondo aperto: dentro casa è quello rimasto davanti alla porta */
 const outHero = () => (outside ?? world)!.hero;
 let run: RunState | null = null;
@@ -57,7 +66,7 @@ const MAP: OverworldData = overworld();
 let screen: 'hub' | 'buste' | 'collezione' | 'squadra' | 'gioco' = 'hub';
 const menuRoot = h('div', { class: 'menus' });
 ui.append(menuRoot);
-const hud = new Hud(ui, { pause: () => pauseMenu(), journal: () => openJournal(), map: () => openMap() });
+const hud = new Hud(ui, { pause: () => pauseMenu(), journal: () => openJournal(), map: () => openMap(), bag: () => openInventory() });
 hud.detach();
 
 const app: MenuApp = {
@@ -401,7 +410,8 @@ function startWorld() {
   goLandscape();
   run = newRunState();
   run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
-  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests });
+  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests, needs: newNeeds(profile.hunger) });
+  refreshChests(world);
   world.autoAim = settings.autoTarget;
   // salvataggi rimasti bloccati su una missione già fatta (boss sconfitto prima di accettarla)
   settleDone(profile);
@@ -425,8 +435,8 @@ function startWorld() {
     const touch = matchMedia('(pointer: coarse)').matches;
     hud.showHint(
       touch
-        ? 'Trascina a sinistra per muoverti, tocca il tasto rosso per attaccare (tienilo premuto per la raffica). Parla con Nonna Berta: ha il “!” sopra la testa.'
-        : 'WASD per muoverti, J/Spazio o clic per attaccare, K e L abilità, U suprema, F parla. Tab apre il diario. Parla con Nonna Berta: ha il “!” sopra la testa.',
+        ? 'Trascina a sinistra per muoverti (tasto Corri per correre), tocca il tasto rosso per attaccare (tienilo premuto per la raffica). Lo zaino in alto apre la bisaccia. Parla con Nonna Berta: ha il “!” sopra la testa.'
+        : 'WASD per muoverti, Maiusc per correre, J/Spazio o clic per attaccare, K e L abilità, U suprema, B para, F parla, I bisaccia. Tab apre il diario. Parla con Nonna Berta: ha il “!” sopra la testa.',
       10,
     );
   }
@@ -440,6 +450,7 @@ function saveWorld() {
   profile.kills += world.kills;
   world.kills = 0;
   profile.potions = run.potions;
+  profile.hunger = Math.round(world.needs.hunger * 10) / 10;
   const oh = outHero();
   if (!oh.dead) profile.pos = { x: oh.x, z: oh.z };
   saveProfile(profile);
@@ -627,15 +638,17 @@ function enterHouse() {
   profile.casa = { visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
   saveProfile(profile);
   outside = world;
-  const inside = new World(HOUSE, outside.team, randomSeed(), run, { active: outside.active });
-  inside.autoAim = settings.autoTarget;
-  inside.hero.face = Math.PI;
-  world = inside;
+  const home = new World(HOUSE, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, safe: true });
+  home.autoAim = settings.autoTarget;
+  home.hero.face = Math.PI;
+  world = home;
+  inside = HOUSE;
+  insideBld = null;
   nearNpc = null;
   view.questGoal = null;
   view.enterHouse(HOUSE);
   view.snapCamera(HOUSE.start.x + 0.5, HOUSE.start.y + 0.5);
-  hud.attach(inside);
+  hud.attach(home);
   // in casa la minimappa del mondo non serve
   hud.minimap.style.visibility = 'hidden';
   play('arrivo');
@@ -643,25 +656,189 @@ function enterHouse() {
   if ((profile.casa?.visite ?? 0) <= 1) hud.showHint('Letto: squadra in salute. Camino e sidro: bonus. Cucina: pozione. Armadio: vestiti. Baule: armi. Libreria: esperienza. Diario: salvataggi.', 9);
 }
 
+/**
+ * Si entra in un edificio del mondo (rovina, chiesa, torre): come la casa, ma con mostri e bauli.
+ * I mostri tornano dopo un po' (RESPAWN_SECS) da quando l'edificio è stato ripulito.
+ */
+function enterBuilding(id: number) {
+  if (!world || !run || outside || modal) return;
+  const b = MAP.buildings[id];
+  if (!b) return;
+  if (coop) {
+    toast('In due si resta all’aperto: gli edifici si esplorano da soli');
+    return;
+  }
+  saveWorld();
+  const cleared = profile.edifici[String(id)];
+  const withEnemies = !(cleared !== undefined && profile.tempo - cleared < RESPAWN_SECS);
+  if (!withEnemies) {
+    /* ancora vuoto */
+  } else if (cleared !== undefined) delete profile.edifici[String(id)];
+  const data = generateInterior(b, withEnemies);
+  outside = world;
+  const w = new World(data, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, region: b.region });
+  w.autoAim = settings.autoTarget;
+  w.hero.face = Math.PI;
+  if (withEnemies && b.kind !== 'rovina') w.promoteElite();
+  refreshChests(w);
+  world = w;
+  inside = data;
+  insideBld = b;
+  nearNpc = null;
+  view.questGoal = null;
+  view.enterHouse(data);
+  view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
+  hud.attach(w);
+  hud.minimap.style.visibility = 'hidden';
+  play('arrivo');
+  const n = w.enemiesLeft();
+  regionIntro(b.name, n ? `${n} mostri · livello ${b.tier}` : 'Per ora è tranquillo');
+}
+
 function exitHouse() {
   if (!outside || !world) return;
-  const inside = world;
-  const keep = inside.hero.buffs.filter((b) => b.id === 'camino');
-  outside.coins += inside.coins;
+  const room = world;
+  const keep = room.hero.buffs.filter((b) => b.id === 'camino');
+  outside.coins += room.coins;
+  outside.kills += room.kills;
   world = outside;
   outside = null;
   view.leaveHouse();
-  // fuori, davanti alla porta di casa
-  const door = world.props.find((p) => p.kind === 'casa');
-  const x = door ? door.x + 1 : world.hero.x;
-  const z = door ? door.z + 0.9 : world.hero.z;
-  world.rejoin(inside.active, x, z, 0);
+  // fuori, davanti alla porta da cui si è entrati
+  let x: number;
+  let z: number;
+  if (insideBld) {
+    x = insideBld.door.x + 0.5;
+    z = insideBld.door.y + 1.4;
+  } else {
+    const door = world.props.find((p) => p.kind === 'casa');
+    x = door ? door.x + 1 : world.hero.x;
+    z = door ? door.z + 0.9 : world.hero.z;
+  }
+  inside = HOUSE;
+  insideBld = null;
+  region = null;
+  world.rejoin(room.active, x, z, 0);
   world.hero.buffs.push(...keep);
   view.snapCamera(x, z);
   hud.attach(world);
   hud.minimap.style.visibility = '';
   play('arrivo');
   saveWorld();
+}
+
+/** Chiude i bauli aperti da poco e riapre quelli il cui tempo è passato (vale per mondo ed edifici). */
+function refreshChests(w: World) {
+  for (const p of w.props) {
+    if (p.kind !== 'scrigno' || !p.key) continue;
+    const t = profile.bauli[p.key];
+    const shut = t !== undefined && profile.tempo - t < RESPAWN_SECS;
+    if (t !== undefined && !shut) {
+      delete profile.bauli[p.key];
+      lootLeft.delete(p.key);
+    }
+    // un baule lasciato a metà resta aperto (e si può riaprire per prendere il resto)
+    p.used = shut && !lootLeft.has(p.key);
+  }
+}
+
+function hashKey(k: string) {
+  let x = 2166136261;
+  for (let i = 0; i < k.length; i++) x = Math.imul(x ^ k.charCodeAt(i), 16777619);
+  return x >>> 0;
+}
+
+/** Baule aperto: bottino accanto alla bisaccia. Quello che non entra resta dentro. */
+function openChest(key: string, tier: number, name: string, rich: boolean) {
+  if (!world || !run || modal) return;
+  const w = world;
+  const r = run;
+  let loot = lootLeft.get(key);
+  if (!loot) {
+    const rng = new Rng(hashKey(key) ^ Math.floor(profile.tempo));
+    loot = rollLoot(tier, () => rng.next(), rich);
+    if (profile.bauli[key] === undefined) profile.bauli[key] = profile.tempo;
+  }
+  const l = loot;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  lootDialog(ui, {
+    name,
+    loot: l,
+    inv: () => profile.inv,
+    potions: () => r.potions,
+    maxPotions: MAX_POTIONS,
+    take: (id, n) => {
+      if (id === 'monete') {
+        w.coins += n;
+        return n;
+      }
+      if (id === 'pozione') {
+        const k = Math.max(0, Math.min(n, MAX_POTIONS - r.potions));
+        r.potions += k;
+        return k;
+      }
+      return addItem(profile.inv, id, n);
+    },
+    onClose: () => {
+      modal = false;
+      if (l.coins || l.potions || l.items.length) {
+        lootLeft.set(key, l);
+        toast('Quello che hai lasciato resta nel baule');
+      } else lootLeft.delete(key);
+      refreshChests(w);
+      saveWorld();
+    },
+  });
+}
+
+/** La bisaccia: usa e getta oggetti; il gioco resta fermo mentre è aperta. */
+function openInventory() {
+  if (!world || !run || modal || paused) return;
+  const r = run;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  inventoryDialog(ui, {
+    inv: () => profile.inv,
+    potions: () => r.potions,
+    maxPotions: MAX_POTIONS,
+    needs: () => world!.needs,
+    use: (id) => {
+      const w = world;
+      if (!w) return 'chiuso';
+      if (id === 'pozione') {
+        if (coop?.role === 'guest') {
+          w.input.potion = true;
+          return null;
+        }
+        return w.usePotion() ? null : 'Non serve adesso';
+      }
+      const why = w.itemBlock(id);
+      if (why) return why;
+      if (!removeItem(profile.inv, id, 1)) return 'Non ne hai più';
+      // in due chi si è unito manda l'oggetto a chi ospita, che lo applica alla sua squadra
+      if (coop?.role === 'guest') {
+        coop.link.send({ t: 'usa', id });
+        saveProfile(profile);
+        return null;
+      }
+      w.useItem(id);
+      // gli effetti si vedono subito anche se il gioco è fermo
+      handleEvents(w.events);
+      return null;
+    },
+    drop: (id) => {
+      removeItem(profile.inv, id, 1);
+      saveProfile(profile);
+    },
+    sort: () => sortInv(profile.inv),
+    onClose: () => {
+      modal = false;
+      saveWorld();
+    },
+  });
 }
 
 function openGrimoire() {
@@ -765,6 +942,14 @@ function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: num
     if (!profile.chests.includes(i)) dot(c.x + 0.5, c.y + 0.5, 1.5, '#ffd23f');
   });
   for (const a of MAP.altars) if (!profile.armi.includes(a.arma)) dot(a.x + 0.5, a.y + 0.5, 2.5, '#c77dff');
+  // edifici esplorabili: azzurro se ci sono mostri, grigio se ripuliti da poco
+  for (const b of MAP.buildings) {
+    const t = profile.edifici[String(b.id)];
+    const calm = t !== undefined && profile.tempo - t < RESPAWN_SECS;
+    const r = full ? 3.5 : 2.5;
+    dot(b.door.x + 0.5, b.door.y - b.h / 2, r + 1, '#000000');
+    dot(b.door.x + 0.5, b.door.y - b.h / 2, r, calm ? '#8a8a96' : '#7fb8ff');
+  }
   for (const n of MAP.npcs) {
     const m = npcMark(profile, n.id);
     const trader = MERCHANTS.some((x) => x.shop === n.id);
@@ -1027,10 +1212,23 @@ function openJournal() {
 function worldTick(dt: number) {
   if (!world || !run) return;
   const h = world.hero;
+  profile.tempo += dt;
+  // i bauli si riempiono di nuovo col tempo: si controlla ogni tanto
+  chestT += dt;
+  if (chestT > 3) {
+    chestT = 0;
+    refreshChests(world);
+  }
   if (outside) {
-    // dentro casa: niente regioni, NPC o minimappa; si esce anche camminando oltre la porta
+    // dentro casa o in un edificio: niente regioni, NPC o minimappa; si esce anche camminando oltre la porta
     nearNpc = null;
-    if (h.z > HOUSE.door.y + 0.2) {
+    if (insideBld && profile.edifici[String(insideBld.id)] === undefined && world.enemiesLeft() === 0) {
+      profile.edifici[String(insideBld.id)] = profile.tempo;
+      hud.flash(`${insideBld.name}: ripulita!`, 'ult');
+      play('vittoria');
+      saveProfile(profile);
+    }
+    if (h.z > inside.door.y + 0.2) {
       world.input.mz = 0;
       exitHouse();
     }
@@ -1111,8 +1309,8 @@ function hudInfo() {
   const r = REGIONS[region ?? 'villaggio'];
   return {
     coins: profile.coins,
-    region: outside ? 'Casa tua' : r.name,
-    tier: outside || !r.enemies.length ? 0 : r.tier,
+    region: insideBld ? insideBld.name : outside ? 'Casa tua' : r.name,
+    tier: insideBld ? insideBld.tier : outside || !r.enemies.length ? 0 : r.tier,
     fame: profile.fame,
     xp: profile.xp,
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
@@ -1143,6 +1341,7 @@ function defeated() {
           onclick: () => {
             box.remove();
             if (!world) return;
+            if (outside) exitHouse();
             world.restoreTeam(MAP.start.x + 0.5, MAP.start.y + 0.5);
             view.snapCamera(MAP.start.x + 0.5, MAP.start.y + 0.5);
             paused = false;
@@ -1192,7 +1391,7 @@ function pauseMenu() {
 }
 
 /** Eventi che riguardano solo la squadra di un giocatore (scritte dell'HUD, oggetti, porte). */
-const OWN_ONLY = new Set(['abilita', 'caduto', 'scambio', 'casa', 'esci', 'forziere', 'arma', 'raccolto', 'riposo', 'mobile']);
+const OWN_ONLY = new Set(['abilita', 'caduto', 'scambio', 'casa', 'esci', 'forziere', 'arma', 'raccolto', 'riposo', 'mobile', 'scrigno', 'edificio', 'fame', 'consumo', 'stanco']);
 
 function handleEvents(events: GameEvent[]) {
   if (!world) return;
@@ -1202,7 +1401,7 @@ function handleEvents(events: GameEvent[]) {
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i] as GameEvent & { p2?: boolean };
       if (OWN_ONLY.has(e.k) && !!e.p2 !== mineIsP2) events.splice(i, 1);
-      else if (mineIsP2 && (e.k === 'forziere' || e.k === 'arma' || e.k === 'raccolto' || e.k === 'casa' || e.k === 'esci')) events.splice(i, 1);
+      else if (mineIsP2 && (e.k === 'forziere' || e.k === 'arma' || e.k === 'raccolto' || e.k === 'casa' || e.k === 'esci' || e.k === 'scrigno' || e.k === 'edificio')) events.splice(i, 1);
     }
   }
   view.consume(events);
@@ -1238,6 +1437,9 @@ function handleEvents(events: GameEvent[]) {
     } else if (e.k === 'forziere') lootChest(e.idx);
     // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
     else if (e.k === 'casa') setTimeout(enterHouse, 0);
+    else if (e.k === 'edificio') setTimeout(() => enterBuilding(e.id), 0);
+    else if (e.k === 'scrigno') setTimeout(() => openChest(e.key, e.tier, e.name, e.rich), 650);
+    else if (e.k === 'fame') hud.flash(e.level === 'vuota' ? 'Stai morendo di fame! Mangia qualcosa' : 'Hai fame: apri la bisaccia e mangia', 'bad');
     else if (e.k === 'mobile')
       setTimeout(() => {
         if (e.what === 'armadio') openWardrobe();
@@ -1356,7 +1558,11 @@ function onHostMsg(m: Msg) {
     i.skill2 ||= n.skill2;
     i.ult ||= n.ult;
     i.potion ||= n.potion;
+    i.sprint = n.sprint;
+    i.block = n.block;
     if (n.swap !== null) i.swap = n.swap;
+  } else if (m.t === 'usa' && world?.p2) {
+    world.useItemP2(m.id);
   }
 }
 
@@ -1529,4 +1735,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug, get coop() { return coop; }, openCoop, ui: { shop: (id: ShopId) => openShop(id), journal: () => openJournal(), map: () => openMap(), armory: () => openArmory(), pause: () => pauseMenu() } } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug, get coop() { return coop; }, openCoop, ui: { bag: () => openInventory(), building: (id: number) => enterBuilding(id), chest: (k: string, t: number, n: string, r: boolean) => openChest(k, t, n, r), exit: () => exitHouse(), shop: (id: ShopId) => openShop(id), journal: () => openJournal(), map: () => openMap(), armory: () => openArmory(), pause: () => pauseMenu() } } });

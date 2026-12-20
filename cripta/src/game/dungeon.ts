@@ -68,7 +68,10 @@ export type PropKind =
   | 'mappe'
   | 'diario'
   | 'botti'
-  | 'uscita';
+  | 'uscita'
+  // nel mondo e negli edifici: bauli da saccheggiare e porte degli edifici
+  | 'scrigno'
+  | 'ingresso';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 
@@ -77,6 +80,12 @@ export interface PropSpot {
   y: number;
   kind: PropKind;
   variant?: AltarKind;
+  /** bauli: chiave del salvataggio, livello del bottino e nome; porte: edificio */
+  key?: string;
+  tier?: number;
+  name?: string;
+  bld?: number;
+  rich?: boolean;
 }
 
 export interface DungeonData {

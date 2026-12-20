@@ -20,6 +20,9 @@ export interface HouseView {
   shafts: THREE.Mesh[];
   /** braci che brillano sul fondo del camino */
   coals: THREE.MeshBasicMaterial;
+  style: NonNullable<HouseData['style']>;
+  /** c'è una pentola che fuma (solo in casa) */
+  hasSteam: boolean;
 }
 
 // ───────────────────────── texture in pixel art ─────────────────────────
@@ -118,6 +121,94 @@ function stoneTex() {
         x += w;
       }
     }
+  });
+}
+
+/** Lastre di pietra del pavimento di chiese e torri: grandi, irregolari, con muschio nelle fughe. */
+function flagsTex(base: string) {
+  return canvasTex(64, 64, (g) => {
+    const r = rnd(17);
+    const c = new THREE.Color(base);
+    g.fillStyle = '#1c1a1e';
+    g.fillRect(0, 0, 64, 64);
+    for (let row = 0; row < 4; row++) {
+      let x = row % 2 ? -8 : 0;
+      while (x < 64) {
+        const w = 12 + Math.floor(r() * 10);
+        const k = 0.82 + r() * 0.3;
+        g.fillStyle = '#' + c.clone().multiplyScalar(k).getHexString();
+        g.fillRect(x + 1, row * 16 + 1, w - 1, 15);
+        g.fillStyle = '#ffffff1c';
+        g.fillRect(x + 1, row * 16 + 1, w - 1, 1);
+        g.fillRect(x + 1, row * 16 + 1, 1, 15);
+        g.fillStyle = '#00000038';
+        g.fillRect(x + 1, row * 16 + 15, w - 1, 1);
+        // crepe e macchie
+        for (let i = 0; i < 3; i++) {
+          g.fillStyle = r() < 0.5 ? '#00000026' : '#ffffff10';
+          g.fillRect(x + 2 + Math.floor(r() * (w - 4)), row * 16 + 3 + Math.floor(r() * 10), 1 + Math.floor(r() * 3), 1);
+        }
+        if (r() < 0.25) {
+          g.fillStyle = '#4a6a3a88';
+          g.fillRect(x + 1, row * 16 + 14, Math.floor(r() * 6) + 2, 2);
+        }
+        x += w;
+      }
+    }
+  });
+}
+
+/** Muro di conci di pietra, per chiese e torri. */
+function blocksTex(base: string) {
+  return canvasTex(32, 32, (g) => {
+    const r = rnd(23);
+    const c = new THREE.Color(base);
+    g.fillStyle = '#' + c.clone().multiplyScalar(0.45).getHexString();
+    g.fillRect(0, 0, 32, 32);
+    for (let row = 0; row < 4; row++) {
+      let x = row % 2 ? -6 : 0;
+      while (x < 32) {
+        const w = 9 + Math.floor(r() * 6);
+        g.fillStyle = '#' + c.clone().multiplyScalar(0.8 + r() * 0.35).getHexString();
+        g.fillRect(x + 1, row * 8 + 1, w - 1, 7);
+        g.fillStyle = '#ffffff24';
+        g.fillRect(x + 1, row * 8 + 1, w - 1, 1);
+        g.fillStyle = '#00000040';
+        g.fillRect(x + 1, row * 8 + 7, w - 1, 1);
+        if (r() < 0.15) {
+          g.fillStyle = '#4a6a3a99';
+          g.fillRect(x + 2, row * 8 + 6, 3, 2);
+        }
+        x += w;
+      }
+    }
+  });
+}
+
+/** Intonaco scrostato delle case abbandonate: chiazze, mattoni a vista e muffa. */
+function ruinTex() {
+  return canvasTex(32, 32, (g) => {
+    const r = rnd(29);
+    g.fillStyle = '#a8987a';
+    g.fillRect(0, 0, 32, 32);
+    for (let i = 0; i < 110; i++) {
+      g.fillStyle = r() < 0.5 ? '#968668' : '#b4a486';
+      g.fillRect(Math.floor(r() * 32), Math.floor(r() * 32), 1 + Math.floor(r() * 2), 1);
+    }
+    // intonaco caduto: mattoni rossi sotto
+    for (let k = 0; k < 3; k++) {
+      const x0 = Math.floor(r() * 24);
+      const y0 = Math.floor(r() * 22);
+      for (let y = 0; y < 3; y++)
+        for (let x = 0; x < 2; x++) {
+          g.fillStyle = (x + y) % 2 ? '#7a3a2a' : '#8a4a32';
+          g.fillRect(x0 + x * 4 + (y % 2) * 2, y0 + y * 3, 3, 2);
+        }
+    }
+    g.fillStyle = '#3a4a2a66';
+    g.fillRect(0, 26, 32, 6);
+    g.fillStyle = '#5a4a3a';
+    g.fillRect(0, 30, 32, 2);
   });
 }
 
@@ -480,6 +571,225 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
       }
       break;
     }
+    case 'panca': {
+      // panca da chiesa: seduta, schienale con la cornice, fianchi intagliati
+      g.add(box(w - 0.1, 0.08, 0.44, wood, 0, 0.44, 0.05));
+      g.add(box(w - 0.1, 0.6, 0.07, wood, 0, 0.78, -0.22));
+      g.add(box(w - 0.05, 0.06, 0.12, light, 0, 1.1, -0.22));
+      for (const px of [-w / 2 + 0.08, w / 2 - 0.08]) {
+        g.add(box(0.1, 1.0, 0.6, dark, px, 0.5, -0.02));
+        g.add(cyl(0.07, 0.07, 0.1, dark, px, 1.06, -0.22));
+      }
+      g.add(box(w - 0.3, 0.05, 0.12, dark, 0, 0.12, 0.2));
+      // un libro di preghiere dimenticato
+      if ((f.x + f.y) % 3 === 0) g.add(box(0.22, 0.05, 0.3, mat('#5a1a22'), w / 4, 0.51, 0.05).rotateY(0.4) as THREE.Mesh);
+      break;
+    }
+    case 'altare': {
+      // altare di marmo con la tovaglia ricamata, il reliquiario d'oro e i ceri
+      const marble = mat('#d8d0c4', { roughness: 0.4 });
+      g.add(box(w - 0.4, 1.0, d - 0.6, marble, 0, 0.5, 0));
+      g.add(box(w - 0.1, 0.12, d - 0.3, mat('#c8c0b4', { roughness: 0.4 }), 0, 1.06, 0));
+      g.add(box(w - 0.2, 0.02, d - 0.5, mat('#f0e8d8'), 0, 1.13, 0));
+      g.add(box(w - 0.5, 0.5, 0.02, mat('#8a1a22'), 0, 0.82, d / 2 - 0.29));
+      g.add(box(0.5, 0.3, 0.03, mat(BRASS, { metalness: 0.7, roughness: 0.3 }), 0, 0.85, d / 2 - 0.27));
+      for (let i = 0; i < 3; i++) g.add(box(w - 0.3 + i * 0.3, 0.12, d + i * 0.25, mat('#a8a094'), 0, -0.04 + i * 0.0, 0.1 + i * 0.12).translateY(0.06 - i * 0.04) as THREE.Mesh);
+      // reliquiario con la gemma che brilla
+      const gold = mat(BRASS, { metalness: 0.8, roughness: 0.25 });
+      g.add(box(0.5, 0.4, 0.34, gold, 0, 1.34, -0.1));
+      g.add(cyl(0.02, 0.2, 0.3, gold, 0, 1.68, -0.1, 4));
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), glow('#c77dff'));
+      gem.position.set(0, 1.9, -0.1);
+      g.add(gem);
+      // croce alta dietro l'altare
+      g.add(box(0.14, 1.9, 0.1, gold, 0, 2.3, -d / 2 + 0.1));
+      g.add(box(0.9, 0.14, 0.1, gold, 0, 2.75, -d / 2 + 0.1));
+      for (const x of [-1.6, -1.1, 1.1, 1.6]) {
+        const hgt = x * x > 2 ? 0.5 : 0.35;
+        g.add(cyl(0.06, 0.06, hgt, mat('#efe6cc'), x, 1.12 + hgt / 2, 0.15));
+        addFlame(x, 1.18 + hgt, 0.15, 0.6);
+      }
+      g.userData.coals = glow('#ffcf8a');
+      break;
+    }
+    case 'candelabro': {
+      // candelabro di ferro alto come un uomo, con tre bracci e ceri colanti
+      const iron = mat(IRON, { metalness: 0.6, roughness: 0.4 });
+      g.add(cyl(0.28, 0.34, 0.08, iron, 0, 0.04, 0, 6));
+      g.add(cyl(0.04, 0.05, 1.7, iron, 0, 0.9, 0, 6));
+      for (const a of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
+        const x = Math.cos(a) * 0.3;
+        const z = Math.sin(a) * 0.3;
+        const arm = box(0.32, 0.03, 0.03, iron, x / 2, 1.62, z / 2);
+        arm.rotation.y = -a;
+        g.add(arm);
+        g.add(cyl(0.06, 0.04, 0.05, iron, x, 1.66, z, 6));
+        g.add(cyl(0.04, 0.04, 0.22, mat('#efe6cc'), x, 1.8, z));
+        addFlame(x, 1.98, z, 0.55);
+      }
+      g.add(cyl(0.04, 0.04, 0.3, mat('#efe6cc'), 0, 1.86, 0));
+      addFlame(0, 2.06, 0, 0.65);
+      break;
+    }
+    case 'colonna': {
+      // colonna di pietra con base, fusto scanalato e capitello, che sale fin sopra la vista
+      const st = new THREE.MeshStandardMaterial({ map: stone, color: '#b8b4c0', roughness: 0.9 });
+      g.add(box(0.9, 0.3, 0.9, st, 0, 0.15, 0));
+      g.add(cyl(0.34, 0.38, 3.4, st, 0, 2.0, 0, 12));
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        g.add(box(0.05, 3.3, 0.05, mat('#7a7680'), Math.cos(a) * 0.36, 2.0, Math.sin(a) * 0.36));
+      }
+      g.add(box(0.95, 0.3, 0.95, st, 0, 3.8, 0));
+      g.add(cyl(0.5, 0.36, 0.25, st, 0, 3.55, 0, 8));
+      // edera che si arrampica
+      for (let i = 0; i < 5; i++) g.add(box(0.14, 0.14, 0.05, mat(i % 2 ? '#3a6a2a' : '#4a7a32'), Math.sin(i * 1.3) * 0.36, 0.5 + i * 0.5, Math.cos(i * 1.3) * 0.36 + 0.04));
+      break;
+    }
+    case 'casse': {
+      // casse di legno inchiodate, impilate un po' storte
+      const crate = (cx: number, cy: number, cz: number, s: number, rot: number) => {
+        const c = new THREE.Group();
+        c.add(box(s, s, s, wood, 0, 0, 0));
+        for (const yy of [-s / 2 + 0.05, s / 2 - 0.05]) c.add(box(s + 0.02, 0.07, s + 0.02, dark, 0, yy, 0));
+        const diag = box(s * 1.3, 0.07, 0.03, light, 0, 0, s / 2 + 0.01);
+        diag.rotation.z = 0.78;
+        c.add(diag);
+        c.position.set(cx, cy, cz);
+        c.rotation.y = rot;
+        g.add(c);
+      };
+      for (let i = 0; i < w; i++) {
+        const x = -w / 2 + 0.5 + i;
+        crate(x, 0.32, 0, 0.64, (i * 0.37) % 0.3);
+        if (i % 2 === 0) crate(x + 0.05, 0.9, 0.02, 0.52, 0.25);
+      }
+      for (let j = 1; j < d; j++) crate(0, 0.32, -d / 2 + 0.5 + j, 0.64, 0.15);
+      break;
+    }
+    case 'scala': {
+      // scala a chiocciola di pietra attorno a un pilastro, che sale verso il piano di sopra
+      const st = new THREE.MeshStandardMaterial({ map: stone, color: '#a8a098', roughness: 0.9 });
+      g.add(cyl(0.3, 0.34, 4.2, st, 0, 2.1, 0, 10));
+      const n = 16;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2.4;
+        const step = box(1.2, 0.14, 0.42, st, Math.cos(a) * 0.75, 0.12 + i * 0.24, Math.sin(a) * 0.75);
+        step.rotation.y = -a;
+        g.add(step);
+        if (i % 3 === 0) {
+          const post = cyl(0.03, 0.03, 0.7, mat(IRON, { metalness: 0.5 }), Math.cos(a) * 1.32, 0.5 + i * 0.24, Math.sin(a) * 1.32, 5);
+          g.add(post);
+        }
+      }
+      // botola buia in cima
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(1.3, 16), new THREE.MeshBasicMaterial({ color: '#050404' }));
+      hole.rotation.x = Math.PI / 2;
+      hole.position.y = 4.3;
+      g.add(hole);
+      break;
+    }
+    case 'rastrelliera': {
+      // rastrelliera con lance, spade e uno scudo appoggiato
+      g.add(box(w - 0.1, 0.1, 0.4, dark, 0, 0.3, 0));
+      g.add(box(w - 0.1, 0.1, 0.3, dark, 0, 1.3, -0.1));
+      for (const px of [-w / 2 + 0.1, w / 2 - 0.1]) g.add(box(0.1, 1.5, 0.4, wood, px, 0.75, 0));
+      const steel = mat('#c8ccd4', { metalness: 0.7, roughness: 0.3 });
+      for (let i = 0; i < 4; i++) {
+        const x = -w / 2 + 0.35 + i * ((w - 0.7) / 3);
+        const spear = new THREE.Group();
+        spear.add(cyl(0.025, 0.025, 1.8, mat(WOOD_L), 0, 0.9, 0, 5));
+        spear.add(cyl(0, 0.06, 0.25, steel, 0, 1.9, 0, 4));
+        spear.position.set(x, 0.1, -0.05);
+        spear.rotation.z = (i - 1.5) * 0.06;
+        g.add(spear);
+      }
+      g.add(cyl(0.32, 0.32, 0.06, mat('#6a1a22'), w / 2 - 0.4, 0.45, 0.25, 10).rotateX(1.3));
+      g.add(box(0.12, 0.42, 0.04, mat(BRASS), w / 2 - 0.4, 0.46, 0.3).rotateX(-0.27) as THREE.Mesh);
+      break;
+    }
+    case 'letto-rotto': {
+      // letto sfondato: una gamba spezzata, materasso strappato, paglia per terra
+      const frame = new THREE.Group();
+      frame.add(box(w - 0.1, 0.25, d - 0.1, dark, 0, 0.2, 0));
+      frame.add(box(w - 0.3, 0.12, d - 0.5, mat('#a89878'), 0, 0.38, 0.1));
+      frame.add(box(w, 0.9, 0.12, wood, 0, 0.5, -d / 2 + 0.05));
+      frame.rotation.z = 0.12;
+      frame.position.y = -0.04;
+      g.add(frame);
+      for (let i = 0; i < 9; i++) g.add(box(0.3, 0.02, 0.04, mat('#c8a860'), Math.sin(i * 2.1) * 0.9, 0.02, d / 2 + 0.2 + Math.cos(i * 1.7) * 0.3).rotateY(i) as THREE.Mesh);
+      break;
+    }
+    case 'tavolo-rotto': {
+      // tavolo ribaltato su un fianco, con le stoviglie rotte attorno
+      const top = box(w - 0.2, 0.1, d - 0.2, light, 0, 0.5, 0);
+      top.rotation.x = 1.1;
+      g.add(top);
+      g.add(box(0.12, 0.7, 0.12, dark, -w / 2 + 0.3, 0.35, 0.4));
+      g.add(box(0.12, 0.7, 0.12, dark, w / 2 - 0.3, 0.06, 0.6).rotateZ(Math.PI / 2) as THREE.Mesh);
+      for (let i = 0; i < 6; i++) g.add(box(0.12, 0.02, 0.1, mat('#e8e0d0'), Math.sin(i * 2.3) * 1.2, 0.02, 0.8 + Math.cos(i * 1.9) * 0.4).rotateY(i) as THREE.Mesh);
+      break;
+    }
+    case 'macerie': {
+      // mucchio di pietre e travi crollate dal soffitto
+      const st = new THREE.MeshStandardMaterial({ map: stone, color: '#a89888', roughness: 1, flatShading: true });
+      for (let i = 0; i < 6; i++) {
+        const r = 0.14 + ((i * 37) % 10) / 50;
+        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), st);
+        m.position.set(Math.sin(i * 2.4) * 0.3, r * 0.8 + (i > 3 ? 0.2 : 0), Math.cos(i * 1.7) * 0.3);
+        m.rotation.set(i, i * 2, 0);
+        m.castShadow = m.receiveShadow = true;
+        g.add(m);
+      }
+      const beam = box(1.4, 0.16, 0.16, dark, 0, 0.35, 0);
+      beam.rotation.set(0.3, 0.6, 0.4);
+      g.add(beam);
+      break;
+    }
+    case 'braciere': {
+      // braciere di ferro su tre zampe, con le braci vive e il fuoco alto
+      const iron = mat(IRON, { metalness: 0.5, roughness: 0.5 });
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const leg = box(0.06, 0.8, 0.06, iron, Math.cos(a) * 0.3, 0.38, Math.sin(a) * 0.3);
+        leg.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
+        g.add(leg);
+      }
+      g.add(cyl(0.5, 0.3, 0.3, iron, 0, 0.85, 0, 10));
+      const coals = glow('#ff5a1a');
+      g.add(cyl(0.44, 0.44, 0.04, coals, 0, 0.99, 0, 10));
+      for (const [x, z, s] of [[0, 0, 1.8], [-0.2, 0.1, 1.2], [0.2, -0.1, 1.3]] as const) addFlame(x, 1.2, z, s);
+      g.userData.coals = coals;
+      break;
+    }
+    case 'organo': {
+      // organo a canne: le canne d'ottone a scalare, la tastiera, uno sgabello
+      const brass = mat(BRASS, { metalness: 0.7, roughness: 0.35 });
+      g.add(box(w - 0.1, 1.1, d - 0.6, wood, 0, 0.55, -0.2));
+      for (let i = 0; i < 9; i++) {
+        const x = -w / 2 + 0.3 + i * ((w - 0.6) / 8);
+        const hgt = 1.4 + Math.sin((i / 8) * Math.PI) * 1.4;
+        g.add(cyl(0.09, 0.09, hgt, brass, x, 1.1 + hgt / 2, -0.4, 8));
+      }
+      g.add(box(w - 0.4, 0.06, 0.3, mat('#efe6cc'), 0, 0.9, 0.2));
+      g.add(box(w - 0.4, 0.03, 0.12, mat('#1a1a1a'), 0, 0.95, 0.18));
+      g.add(box(0.7, 0.06, 0.36, dark, 0, 0.5, 0.6));
+      break;
+    }
+    case 'sarcofago': {
+      // sarcofago di pietra con il coperchio scolpito, socchiuso: dentro solo buio
+      const st = new THREE.MeshStandardMaterial({ map: stone, color: '#b0aab8', roughness: 0.9 });
+      g.add(box(w - 0.2, 0.8, d - 0.3, st, 0, 0.4, 0));
+      const lid = new THREE.Group();
+      lid.add(box(w - 0.1, 0.16, d - 0.2, st, 0, 0, 0));
+      lid.add(box(w * 0.5, 0.12, 0.5, mat('#9a94a2'), 0, 0.12, -0.1));
+      lid.add(cyl(0.16, 0.16, 0.14, mat('#9a94a2'), w * 0.3, 0.12, -0.1, 8));
+      lid.position.set(0.25, 0.88, 0.1);
+      lid.rotation.y = 0.15;
+      g.add(lid);
+      g.add(box(w - 0.4, 0.02, 0.2, mat('#050404'), -0.2, 0.81, -d / 2 + 0.35));
+      break;
+    }
   }
   g.position.set(f.x + w / 2, 0, f.y + d / 2);
   if (f.face) g.rotation.y = f.face;
@@ -579,6 +889,87 @@ function decoration(dc: Deco, flames: HouseView['flames'], flameFn: (c: string) 
       g.rotation.y = face;
       return g;
     }
+    case 'vetrata': {
+      // vetrata gotica: arco a sesto acuto con i vetri colorati e un fascio di luce del suo colore
+      const c = dc.color ?? '#c77dff';
+      const lead = mat('#1a1a20');
+      g.add(box(1.2, 1.8, 0.14, mat('#4a4650'), 0, 2.2, 0));
+      const cols = [c, '#ffd23f', '#7fd6ff', '#ff6b5c', c, '#7dff9a'];
+      for (let yy = 0; yy < 3; yy++)
+        for (let xx = 0; xx < 2; xx++) g.add(box(0.42, 0.42, 0.04, glow(cols[(yy * 2 + xx + Math.round(dc.x)) % cols.length], 0.9), -0.22 + xx * 0.44, 1.65 + yy * 0.44, 0.08));
+      const top = new THREE.Mesh(new THREE.CircleGeometry(0.44, 3), glow(c, 0.9));
+      top.position.set(0, 2.96, 0.08);
+      top.rotation.z = Math.PI / 2;
+      g.add(top);
+      g.add(box(0.05, 1.5, 0.06, lead, 0, 2.05, 0.1));
+      g.add(box(0.95, 0.05, 0.06, lead, 0, 1.87, 0.1));
+      g.add(box(0.95, 0.05, 0.06, lead, 0, 2.31, 0.1));
+      const shaft = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.1, 4),
+        new THREE.MeshBasicMaterial({ color: c, alphaMap: shaftTex(), transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }),
+      );
+      shaft.position.set(0, 1.2, 1.5);
+      shaft.rotation.x = -0.9;
+      g.add(shaft);
+      shafts.push(shaft);
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.6), new THREE.MeshBasicMaterial({ color: c, alphaMap: shaftTex(), transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(0, 0.02, 2.6);
+      g.add(pool);
+      const face = dc.face ?? 0;
+      g.position.set(dc.x + (face > 0 ? 0.62 : face < 0 ? 0.38 : 0), 0, dc.y + (face === 0 ? 0.62 : 0.5));
+      g.rotation.y = face;
+      return g;
+    }
+    case 'stendardo': {
+      // stendardo appeso con l'emblema e la frangia d'oro
+      const c = dc.color ?? '#6a1a22';
+      g.add(cyl(0.03, 0.03, 1.2, mat(WOOD_D), 0, 2.9, 0.1, 5).rotateZ(Math.PI / 2));
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.6, 1, 4), mat(c, { side: THREE.DoubleSide }));
+      const pos = cloth.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getY(i) * 3) * 0.04);
+      cloth.position.set(0, 2.1, 0.12);
+      g.add(cloth);
+      g.add(box(0.36, 0.36, 0.02, mat(BRASS, { metalness: 0.6 }), 0, 2.3, 0.15).rotateZ(Math.PI / 4) as THREE.Mesh);
+      g.add(box(0.9, 0.06, 0.02, mat(BRASS), 0, 1.3, 0.13));
+      g.position.set(dc.x, 0, dc.y + 0.5);
+      return g;
+    }
+    case 'ragnatela': {
+      const web = new THREE.Mesh(new THREE.CircleGeometry(0.8, 7, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e8e8f0', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+      web.position.set(dc.x + (dc.x < 3 ? 0 : 1), 2.4, dc.y);
+      web.rotation.set(0, 0, dc.x < 3 ? -Math.PI / 2 : Math.PI);
+      return web;
+    }
+    case 'ossa': {
+      // un teschio e qualche osso sparso
+      const bone = mat('#d9ccb0');
+      const skull = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 1), bone);
+      skull.position.set(0, 0.12, 0);
+      skull.scale.set(1, 0.9, 1.1);
+      g.add(skull);
+      for (const sx of [-0.05, 0.05]) g.add(box(0.04, 0.04, 0.02, mat('#1a1410'), sx, 0.14, 0.14));
+      for (let i = 0; i < 4; i++) g.add(cyl(0.025, 0.025, 0.36, bone, Math.sin(i * 2) * 0.3, 0.03, Math.cos(i * 1.4) * 0.25, 5).rotateZ(Math.PI / 2).rotateX(i) as THREE.Mesh);
+      g.position.set(dc.x, 0, dc.y);
+      return g;
+    }
+    case 'candele': {
+      // ceri accesi per terra, di altezze diverse, con la cera colata
+      for (let i = 0; i < 5; i++) {
+        const x = Math.sin(i * 2.2) * 0.3;
+        const z = Math.cos(i * 1.6) * 0.25;
+        const hgt = 0.15 + ((i * 7) % 5) * 0.06;
+        g.add(cyl(0.05, 0.06, hgt, mat('#efe6cc'), x, hgt / 2, z, 6));
+        const fl = flameFn('#ffc060');
+        fl.scale.setScalar(0.45);
+        fl.position.set(x, hgt + 0.1, z);
+        g.add(fl);
+        flames.push({ flame: fl, x: dc.x + x, z: dc.y + z, s: 0.45 });
+      }
+      g.add(cyl(0.4, 0.4, 0.01, mat('#e8dcc0'), 0, 0.005, 0, 10));
+      g.position.set(dc.x, 0, dc.y);
+      return g;
+    }
   }
   return g;
 }
@@ -591,8 +982,12 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   const W = d.w;
   const H = d.h;
 
-  // pavimento di assi, con un bordo di pietra sotto i muri
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 2, H - 2), new THREE.MeshStandardMaterial({ map: planksTex(W - 2, H - 2), roughness: 0.9 }));
+  const style = d.style ?? 'casa';
+  const stoneFloor = style === 'chiesa' || style === 'torre';
+  // pavimento: assi nelle case, lastre di pietra in chiese e torri
+  const ftex = stoneFloor ? flagsTex(style === 'chiesa' ? '#8a8690' : '#86786a') : planksTex(W - 2, H - 2);
+  ftex.repeat.set(stoneFloor ? (W - 2) / 4 : 1, stoneFloor ? (H - 2) / 4 : 1);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 2, H - 2), new THREE.MeshStandardMaterial({ map: ftex, roughness: 0.9, color: style === 'rovina' ? '#9a8a7a' : '#ffffff' }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(W / 2, 0, H / 2);
   floor.receiveShadow = true;
@@ -604,22 +999,41 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   group.add(under);
 
   // muri: alti dietro e ai lati, bassi davanti (vista in sezione), con travi a graticcio
-  const plaster = new THREE.MeshStandardMaterial({ map: plasterTex(), roughness: 0.95 });
-  const beam = mat(WOOD_D);
-  const front = mat('#5a3a24');
+  const plaster = new THREE.MeshStandardMaterial({ map: style === 'rovina' ? ruinTex() : stoneFloor ? blocksTex(style === 'chiesa' ? '#9a96a2' : '#8a7c6c') : plasterTex(), roughness: 0.95 });
+  const beam = mat(stoneFloor ? '#3a3640' : WOOD_D);
+  const front = mat(stoneFloor ? '#4a4650' : '#5a3a24');
+  const wrnd = rnd(41 + (d.bld ?? 0));
+  const tall = style === 'chiesa' ? 4 : style === 'torre' ? 3.4 : 3.0;
+  // muri "in sezione": quelli in basso (verso la camera) restano bassi
   const wallH = (x: number, y: number) => {
+    if (style === 'torre') return y >= H / 2 + 1 ? 0.45 : tall;
     if (y === H - 1) return 0.45;
     if (x > 0 && x < W - 1 && y > 0) return 1.25; // tramezzi
-    return 3.0;
+    // le case abbandonate hanno muri sbrecciati, di altezze diverse
+    if (style === 'rovina') return tall * (0.55 + wrnd() * 0.45);
+    return tall;
   };
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (!d.walls[y * W + x]) continue;
+      // nella torre si disegna solo il muro che tocca l'interno
+      if (style === 'torre') {
+        let edge = false;
+        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (!d.walls[(y + oy) * W + x + ox] && y + oy >= 0 && y + oy < H && x + ox >= 0 && x + ox < W) edge = true;
+        if (!edge) continue;
+      }
       const h = wallH(x, y);
       const m = box(1, h, 1, h < 0.5 ? front : plaster, x + 0.5, h / 2, y + 0.5);
       group.add(m);
-      // cimasa di legno in cima a ogni muro
+      // cimasa in cima a ogni muro (di legno nelle case, di pietra altrove); merli in cima alla torre
       group.add(box(1.02, 0.1, 1.02, beam, x + 0.5, h + 0.05, y + 0.5));
+      if (style === 'torre' && h > 1 && (x + y) % 2 === 0) group.add(box(0.5, 0.4, 1.02, front, x + 0.5, h + 0.3, y + 0.5));
+      if (style === 'rovina' && h > 1 && wrnd() < 0.3) group.add(box(0.4, 0.2, 0.4, front, x + 0.3 + wrnd() * 0.4, 0.1, y + 0.5 + (y === 0 ? 0.7 : 0)));
+      if (stoneFloor && h > 1) {
+        // contrafforti ogni tanto
+        if ((x + y) % 4 === 0) group.add(box(1.06, h, 1.06, front, x + 0.5, h / 2, y + 0.5).translateY(0) as THREE.Mesh);
+        continue;
+      }
       // zoccolo scuro alla base dei muri alti
       if (h > 1) {
         // travi verticali ogni tre caselle, sulla faccia che guarda dentro
@@ -631,7 +1045,12 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   // stipiti e architrave della porta d'ingresso, con lo zerbino
   const door = d.door;
   for (const x of [door.x - 0.08, door.x + 2.08]) group.add(box(0.16, 0.9, 1.0, beam, x, 0.45, door.y + 0.5));
-  const mat0 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.7), new THREE.MeshStandardMaterial({ map: rugTex('#8a5a2a'), roughness: 1 }));
+  // un riquadro di luce che entra dalla porta aperta
+  const dl = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.6), new THREE.MeshBasicMaterial({ color: style === 'casa' ? '#ffe8b8' : '#cfe0ff', alphaMap: shaftTex(), transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  dl.rotation.x = Math.PI / 2;
+  dl.position.set(door.x + 1, 0.02, door.y - 0.6);
+  group.add(dl);
+  const mat0 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.7), new THREE.MeshStandardMaterial({ map: rugTex(style === 'casa' ? '#8a5a2a' : '#4a3a2a'), roughness: 1 }));
   mat0.rotation.x = -Math.PI / 2;
   mat0.position.set(door.x + 1, 0.016, door.y - 0.2);
   group.add(mat0);
@@ -659,7 +1078,7 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   web.rotation.set(0, 0, Math.PI);
   group.add(web);
 
-  const fire = new THREE.PointLight('#ff8a3a', 22, 14, 1.4);
+  const fire = new THREE.PointLight(style === 'chiesa' ? '#ffd8a0' : '#ff8a3a', 22, 14, 1.4);
   fire.position.copy(fireAt).add(new THREE.Vector3(0, 0.6, 0.6));
   fire.castShadow = false;
   group.add(fire);
@@ -677,5 +1096,5 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   const motes = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffe8b8', size: 0.05, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   group.add(motes);
 
-  return { group, flames, fire, fireAt, embers: fireAt.clone().add(new THREE.Vector3(0, -0.2, 0.1)), steam, motes, shafts, coals };
+  return { group, flames, fire, fireAt, embers: fireAt.clone().add(new THREE.Vector3(0, -0.2, 0.1)), steam, motes, shafts, coals, style, hasSteam: steam.lengthSq() > 0 };
 }

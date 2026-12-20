@@ -510,7 +510,7 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
       h('div', { class: 'map-tabs', role: 'tablist' }, h('h2', null, 'Mappa'), ...tabs),
       h('div', { class: 'map-frame' }, cv),
-      h('p', { class: 'map-legend' }, lg('hero', 'tu'), lg('goal', 'obiettivo'), lg('shop', 'bottega'), lg('trader', 'mercante'), lg('npc', 'missione'), lg('boss', 'boss'), lg('chest', 'forziere'), lg('altar', 'altare'), lg('place', 'luogo')),
+      h('p', { class: 'map-legend' }, lg('hero', 'tu'), lg('goal', 'obiettivo'), lg('shop', 'bottega'), lg('trader', 'mercante'), lg('npc', 'missione'), lg('boss', 'boss'), lg('chest', 'forziere'), lg('altar', 'altare'), lg('bld', 'edificio'), lg('place', 'luogo')),
     ),
   );
   const onKey = (e: KeyboardEvent) => {

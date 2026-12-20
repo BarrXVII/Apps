@@ -207,6 +207,9 @@ export class GameView {
   private hubBanners: THREE.Mesh[] = [];
   private hubFires: THREE.PointLight[] = [];
   private hubMotes: THREE.Points | null = null;
+  /** cerchio di rune sotto le statue e monete del tesoro che luccicano */
+  private hubRunes: THREE.Object3D[] = [];
+  private hubGlints: THREE.Mesh[] = [];
   private hubLabels: HTMLElement[] = [];
   mode: 'hub' | 'gioco' = 'hub';
 
@@ -326,6 +329,8 @@ export class GameView {
     this.hubRigs = [];
     this.hubFires = [];
     this.hubMotes = null;
+    this.hubRunes = [];
+    this.hubGlints = [];
     this.clearHubLabels();
     this.scene.background = new THREE.Color('#0e0c16');
     this.scene.fog = new THREE.Fog('#0e0c16', 10, 26);
@@ -540,6 +545,7 @@ export class GameView {
       web.rotation.z = sx > 0 ? Math.PI / 2 : Math.PI;
       H.add(web);
     }
+    this.buildHubTreasures(put, plain, stone, tex);
     // polvere che fluttua nella luce
     const N = 90;
     const pos = new Float32Array(N * 3);
@@ -552,6 +558,205 @@ export class GameView {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.hubMotes = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffe2b0', size: 0.05, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     H.add(this.hubMotes);
+  }
+
+  /**
+   * Il bottino della compagnia ai lati della sala: un baule aperto pieno d'oro, una rastrelliera
+   * d'armi, botti, casse e sacchi, un leggio col grimorio, un tappeto e il cerchio di rune sotto le statue.
+   */
+  private buildHubTreasures(
+    put: <T extends THREE.Object3D>(o: T, x: number, y: number, z: number, ry?: number) => T,
+    plain: (c: string, o?: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial,
+    stone: (c: string, map?: THREE.Texture) => THREE.MeshStandardMaterial,
+    tex: ReturnType<typeof pixelTextures>,
+  ) {
+    const H = this.hub;
+    const gold = plain('#ffcf4a', { metalness: 0.7, roughness: 0.35, emissive: '#5a3a08', emissiveIntensity: 0.6 });
+    const wood = plain('#7a4a24');
+    const darkWood = plain('#4a2c14');
+    const iron = plain('#6a6a76', { metalness: 0.6, roughness: 0.4 });
+    // ── baule del tesoro, aperto, con un mucchio d'oro e gioielli (a sinistra) ──
+    const chest = new THREE.Group();
+    chest.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.7), wood), 0, 0.28, 0));
+    for (const x of [-0.42, 0.42]) chest.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.57, 0.72), iron), x, 0.28, 0));
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.1, 10, 1, false, 0, Math.PI), wood);
+    lid.rotation.set(-0.35, 0, Math.PI / 2);
+    chest.add(at3(lid, 0, 0.62, -0.42));
+    // mucchio d'oro che trabocca
+    const heap = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), gold);
+    heap.scale.set(1, 0.45, 0.65);
+    chest.add(at3(heap, 0, 0.52, 0));
+    for (let i = 0; i < 18; i++) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 8), gold);
+      const a = i * 2.4;
+      const r = 0.55 + (i % 4) * 0.12;
+      c.position.set(Math.cos(a) * r, 0.02 + (i % 3) * 0.01, Math.sin(a) * r * 0.7 + 0.35);
+      c.rotation.set((i % 5) * 0.4, a, (i % 3) * 0.5);
+      chest.add(c);
+      if (i % 3 === 0) {
+        c.material = gold.clone();
+        this.hubGlints.push(c);
+      }
+    }
+    // gemme
+    for (const [x, z, col] of [[-0.2, 0.05, '#ff3a5c'], [0.18, -0.08, '#3ae0ff'], [0.05, 0.12, '#7dff9a']] as const) {
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.8, roughness: 0.2 }));
+      chest.add(at3(gem, x, 0.72, z));
+      this.hubGlints.push(gem);
+    }
+    put(chest, -5.7, 0, -0.4, 0.7);
+    const goldLight = new THREE.PointLight('#ffc34a', 3, 3, 2);
+    goldLight.position.set(-5.6, 1, -0.2);
+    H.add(goldLight);
+    // ── rastrelliera d'armi con spade, ascia e scudo tondo (a destra) ──
+    const rack = new THREE.Group();
+    for (const x of [-0.6, 0.6]) rack.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 0.1), darkWood), x, 0.75, 0));
+    for (const y of [0.4, 1.3]) rack.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 0.12), darkWood), 0, y, 0));
+    for (const x of [-0.35, 0, 0.35]) {
+      const sword = new THREE.Group();
+      sword.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9, 0.02), plain('#d8dce8', { metalness: 0.8, roughness: 0.25 })), 0, 0.55, 0));
+      sword.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.05), gold), 0, 0.08, 0));
+      sword.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.05), darkWood), 0, -0.06, 0));
+      sword.rotation.z = x * 0.15;
+      rack.add(at3(sword, x, 0.32, 0.07));
+    }
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 12), plain('#6a1424'));
+    shield.rotation.x = Math.PI / 2 - 0.2;
+    rack.add(at3(shield, 0.85, 0.55, 0.2));
+    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), gold);
+    rack.add(at3(boss, 0.85, 0.56, 0.25));
+    put(rack, 5.8, 0, -0.9, -0.75);
+    // ── botti, casse e sacchi vicino al muro ──
+    const barrel = (x: number, z: number, s = 1) => {
+      const b = new THREE.Group();
+      b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.8, 10), wood), 0, 0.4, 0));
+      const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.4, 10), wood);
+      b.add(at3(mid, 0, 0.4, 0));
+      for (const y of [0.12, 0.68]) b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 10), iron), 0, y, 0));
+      b.scale.setScalar(s);
+      put(b, x, 0, z);
+    };
+    barrel(-6.6, -1.6);
+    barrel(-6.1, -2.2, 0.9);
+    barrel(6.6, -1.9);
+    const crate = (x: number, z: number, y = 0, ry = 0) => {
+      const c = new THREE.Group();
+      c.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.7), plain('#8a5a2c')), 0, 0.3, 0));
+      for (const sx of [-1, 1]) c.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.72), darkWood), sx * 0.32, 0.3, 0));
+      c.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.06), darkWood), 0, 0.3, 0.36)).rotation.z = 0.7;
+      put(c, x, y, z, ry);
+    };
+    crate(6.1, -2.6, 0, 0.3);
+    crate(6.2, -2.55, 0.6, 0.9);
+    for (const [x, z] of [[-6.9, -0.6], [7.0, -0.3]] as const) {
+      const sack = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), plain('#b89a6a'));
+      sack.scale.set(1, 1.2, 0.9);
+      put(sack, x, 0.32, z);
+      put(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 6), plain('#8a6a3a')), x, 0.72, z);
+    }
+    // ── leggio con il grimorio aperto che brilla ──
+    const lect = new THREE.Group();
+    lect.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 1.0, 6), darkWood), 0, 0.5, 0));
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 0.45), darkWood);
+    top.rotation.x = -0.5;
+    lect.add(at3(top, 0, 1.02, 0));
+    for (const sx of [-1, 1]) {
+      const page = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.02, 0.36), plain('#f2e6c8', { emissive: '#ffd890', emissiveIntensity: 0.4 }));
+      page.rotation.set(-0.5, 0, sx * 0.12);
+      lect.add(at3(page, sx * 0.13, 1.07, 0.02));
+    }
+    put(lect, -4.4, 0, -2.4, 0.5);
+    const bookLight = new THREE.PointLight('#c8a0ff', 2.5, 2.5, 2);
+    bookLight.position.set(-4.4, 1.4, -2.2);
+    H.add(bookLight);
+    // ── tappeto rosso con bordo d'oro davanti alle statue ──
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 5.2), plain('#6a1424'));
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(0, 0.055, 2.4);
+    rug.receiveShadow = true;
+    H.add(rug);
+    for (const sx of [-1, 1]) {
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 5.2), plain('#c9a227', { emissive: '#3a2a08' }));
+      edge.rotation.x = -Math.PI / 2;
+      edge.position.set(sx * 0.9, 0.058, 2.4);
+      H.add(edge);
+    }
+    // ── cerchio di rune sotto le statue: gira piano e respira ──
+    const runeTex = (() => {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 256;
+      const g = cv.getContext('2d')!;
+      g.translate(128, 128);
+      g.strokeStyle = '#9fd8ff';
+      g.lineWidth = 3;
+      for (const r of [118, 100, 60]) {
+        g.beginPath();
+        g.arc(0, 0, r, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.fillStyle = '#9fd8ff';
+      g.font = 'bold 18px serif';
+      g.textAlign = 'center';
+      const glyphs = 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ';
+      for (let i = 0; i < 24; i++) {
+        g.save();
+        g.rotate((i / 24) * Math.PI * 2);
+        g.fillText(glyphs[i], 0, -104);
+        g.restore();
+      }
+      // stella a sei punte nel mezzo
+      g.beginPath();
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const b = a + Math.PI / 6;
+        if (i === 0) g.moveTo(Math.sin(a) * 96, -Math.cos(a) * 96);
+        else g.lineTo(Math.sin(a) * 96, -Math.cos(a) * 96);
+        g.lineTo(Math.sin(b) * 62, -Math.cos(b) * 62);
+      }
+      g.stroke();
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const runes = new THREE.Mesh(
+      new THREE.CircleGeometry(3.4, 48),
+      new THREE.MeshBasicMaterial({ map: runeTex, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    );
+    runes.rotation.x = -Math.PI / 2;
+    runes.position.set(0, 0.06, 0.15);
+    H.add(runes);
+    this.hubRunes.push(runes);
+    // ── lanterne appese alle catene ──
+    for (const [x, z] of [[-2.4, -3.6], [2.6, -3.8]] as const) {
+      const lan = new THREE.Group();
+      lan.add(at3(new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.15, 6), iron), 0, 0.2, 0));
+      lan.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 6), new THREE.MeshBasicMaterial({ color: '#ffcf7a', toneMapped: false })), 0, 0, 0));
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        lan.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.32, 0.025), iron), Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14));
+      }
+      lan.position.set(x, z === -3.6 ? 5.0 : 4.75, z);
+      H.add(lan);
+      const l = new THREE.PointLight('#ffb35a', 3, 4, 2);
+      l.position.copy(lan.position);
+      H.add(l);
+      this.hubFires.push(l);
+    }
+    // ── muschio e calcinacci lungo il muro ──
+    for (let i = 0; i < 16; i++) {
+      const a = -1.3 + (i / 15) * 2.6;
+      const r = 6.4 + (i % 3) * 0.2;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.1 + (i % 4) * 0.05), stone('#4a4358', tex.cap));
+      rock.position.set(Math.sin(a) * r, 0.06, -Math.cos(a) * r + 1.2);
+      rock.rotation.set(i, i * 2, 0);
+      H.add(rock);
+      if (i % 2 === 0) {
+        const moss = new THREE.Mesh(new THREE.CircleGeometry(0.22 + (i % 3) * 0.1, 7), plain('#2a4a2a'));
+        moss.rotation.x = -Math.PI / 2;
+        moss.position.set(Math.sin(a + 0.08) * (r - 0.3), 0.054, -Math.cos(a + 0.08) * (r - 0.3) + 1.2);
+        H.add(moss);
+      }
+    }
   }
 
   /** candela con cera, stoppino e una fiammella che tremola */
@@ -893,16 +1098,24 @@ export class GameView {
     });
     this.level.add(this.house.group);
     for (const f of this.house.flames) this.torches.push({ x: f.x, z: f.z, flame: f.flame, phase: Math.random() * 10, s: f.s });
-    // luce calda e bassa: il fuoco, le lanterne e la luce delle finestre fanno il resto
-    this.scene.background = new THREE.Color('#0a0705');
-    this.scene.fog = new THREE.Fog('#0a0705', 22, 44);
-    this.hemi.color.set('#ffd8b0');
-    this.hemi.groundColor.set('#3a2414');
-    this.hemi.intensity = 0.6;
-    this.sun.color.set('#ffe2b8');
-    this.sun.intensity = 0.45;
-    this.heroLight.color.set('#ffc890');
-    this.heroLight.intensity = 2.2;
+    // luce calda e bassa: il fuoco, le lanterne e la luce delle finestre fanno il resto.
+    // Le chiese sono fredde e azzurrine, le torri e le case abbandonate più buie.
+    const st = d.style ?? 'casa';
+    const L = {
+      casa: { bg: '#0a0705', hemi: '#ffd8b0', ground: '#3a2414', hi: 0.6, sun: '#ffe2b8', si: 0.45, hero: '#ffc890', he: 2.2 },
+      rovina: { bg: '#070504', hemi: '#c8b090', ground: '#2a1c10', hi: 0.62, sun: '#d8c8b0', si: 0.45, hero: '#ffc890', he: 3.8 },
+      chiesa: { bg: '#05060a', hemi: '#a8b8e8', ground: '#1c1a2a', hi: 0.5, sun: '#c8d8ff', si: 0.35, hero: '#e0e8ff', he: 3 },
+      torre: { bg: '#060504', hemi: '#d8c0a0', ground: '#241a12', hi: 0.4, sun: '#e8d0b0', si: 0.3, hero: '#ffc080', he: 3.4 },
+    }[st];
+    this.scene.background = new THREE.Color(L.bg);
+    this.scene.fog = new THREE.Fog(L.bg, 22, 44);
+    this.hemi.color.set(L.hemi);
+    this.hemi.groundColor.set(L.ground);
+    this.hemi.intensity = L.hi;
+    this.sun.color.set(L.sun);
+    this.sun.intensity = L.si;
+    this.heroLight.color.set(L.hero);
+    this.heroLight.intensity = L.he;
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
   }
 
@@ -954,13 +1167,13 @@ export class GameView {
     if (!hv) return;
     const t = this.time;
     const flick = 1 + Math.sin(t * 11) * 0.12 + Math.sin(t * 6.3) * 0.1 + Math.sin(t * 23) * 0.05;
-    hv.fire.intensity = 22 * flick;
+    hv.fire.intensity = (hv.style === 'chiesa' ? 9 : hv.style === 'casa' ? 22 : 14) * flick;
     hv.coals.color.setRGB(1, 0.3 + Math.sin(t * 3) * 0.08 + Math.sin(t * 7.1) * 0.05, 0.08);
-    if (Math.random() < dt * 9) {
+    if (hv.style !== 'chiesa' && Math.random() < dt * 9) {
       const e = hv.embers;
       this.particles.push({ x: e.x + (Math.random() - 0.5) * 1.0, y: e.y, z: e.z, vx: (Math.random() - 0.5) * 0.3, vy: 0.9 + Math.random() * 0.8, vz: 0.1 + Math.random() * 0.25, life: 0, max: 0.9 + Math.random() * 0.7, size: 0.035 + Math.random() * 0.03, color: new THREE.Color(Math.random() < 0.6 ? '#ffb03a' : '#ff5a1a'), g: -0.3 });
     }
-    if (Math.random() < dt * 6) {
+    if (hv.hasSteam && Math.random() < dt * 6) {
       const s = hv.steam;
       this.particles.push({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 0.15, vy: 0.5 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.15, life: 0, max: 1.4 + Math.random() * 0.6, size: 0.09 + Math.random() * 0.07, color: new THREE.Color('#f4f0ea'), g: -0.1 });
     }
@@ -1131,6 +1344,46 @@ export class GameView {
           break;
         case 'scuoti':
           this.trauma = Math.min(1, this.trauma + e.amount);
+          break;
+        case 'scrigno': {
+          // il coperchio si spalanca: lampo, raggi d'oro, monete che saltano fuori e ricadono
+          const p = this.props.get(e.propId);
+          if (p) p.used = true;
+          const gold = e.rich ? '#c77dff' : '#ffd23f';
+          this.ring(e.x, e.z, 1.6, gold);
+          this.burst(e.x, 0.6, e.z, '#fff3c4', 14, 2);
+          for (let i = 0; i < (e.rich ? 26 : 16); i++) {
+            if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+            const a = Math.random() * Math.PI * 2;
+            const sp = 0.6 + Math.random() * 1.4;
+            this.particles.push({ x: e.x, y: 0.6, z: e.z, vx: Math.cos(a) * sp, vy: 3.2 + Math.random() * 2.2, vz: Math.sin(a) * sp, life: 0, max: 0.9 + Math.random() * 0.5, size: 0.07 + Math.random() * 0.05, color: new THREE.Color(i % 3 ? gold : '#fff1a8'), g: 9 });
+          }
+          // scintille che salgono a colonna, come luce che esce dal baule
+          for (let i = 0; i < 22; i++) {
+            if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+            this.particles.push({ x: e.x + (Math.random() - 0.5) * 0.5, y: 0.5, z: e.z + (Math.random() - 0.5) * 0.4, vx: 0, vy: 1.5 + Math.random() * 2.5, vz: 0, life: 0, max: 0.8 + Math.random() * 0.6, size: 0.05 + Math.random() * 0.05, color: new THREE.Color(gold), g: -0.5 });
+          }
+          this.floatText(e.x, 1.6, e.z, e.name, 'object', gold);
+          this.trauma = Math.min(1, this.trauma + 0.15);
+          break;
+        }
+        case 'consumo': {
+          // mangiato o bevuto: briciole o gocce, un anello del colore dell'effetto, scintille che salgono
+          const c = new THREE.Color(e.color);
+          this.ring(e.x, e.z, 1.1, e.color);
+          for (let i = 0; i < 18; i++) {
+            if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+            const a = (i / 18) * Math.PI * 2;
+            this.particles.push({ x: e.x + Math.cos(a) * 0.5, y: 0.2 + Math.random() * 0.3, z: e.z + Math.sin(a) * 0.5, vx: -Math.cos(a) * 0.3, vy: 1.2 + Math.random() * 1.4, vz: -Math.sin(a) * 0.3, life: 0, max: 0.7 + Math.random() * 0.5, size: 0.05 + Math.random() * 0.05, color: c, g: -0.4 });
+          }
+          const crumbs = e.kind === 'cibo' ? '#d8a860' : e.kind === 'bevanda' ? '#bfe8ff' : '#ff8aa0';
+          this.burst(e.x, 1.1, e.z, crumbs, 8, 1.4);
+          this.floatText(e.x, 1.9, e.z, e.name, 'info', e.color);
+          break;
+        }
+        case 'stanco':
+          this.floatText(e.x, 1.9, e.z, 'Senza fiato!', 'info', '#9fe7ff');
+          this.burst(e.x, 1.4, e.z, '#e8f4ff', 6, 0.8);
           break;
         case 'oggetto': {
           const p = this.props.get(e.id);
@@ -1688,7 +1941,16 @@ export class GameView {
       const k = tr.s ?? 1;
       tr.flame.scale.set(f * k, f * 1.1 * k, f * k);
     }
-    this.hubFires.forEach((l, i) => (l.intensity = 9 * (1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 5.7 + i) * 0.1)));
+    this.hubFires.forEach((l, i) => (l.intensity = (i < 2 ? 9 : 3) * (1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 5.7 + i) * 0.1)));
+    for (const r of this.hubRunes) {
+      r.rotation.z = t * 0.08;
+      ((r as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.22 + Math.sin(t * 1.3) * 0.08;
+    }
+    this.hubGlints.forEach((g, i) => {
+      const m = g.material as THREE.MeshStandardMaterial;
+      // un luccichio che passa sulle monete, una alla volta
+      m.emissiveIntensity = 0.6 + Math.max(0, Math.sin(t * 2.2 - i * 0.9)) ** 8 * 2.5;
+    });
     this.hubBanners.forEach((b, i) => {
       const p = b.geometry.attributes.position as THREE.BufferAttribute;
       for (let j = 0; j < p.count; j++) {
@@ -2065,9 +2327,11 @@ export class GameView {
       v.root.visible = !(v.broken !== undefined && v.broken > 1.2);
       // lontani escono proprio dalla scena: nascosti costavano lo stesso a ogni fotogramma
       this.inScene(v.root, !far);
+      // il baule si riempie di nuovo col tempo: il coperchio torna giù
+      if (p.kind === 'scrigno') v.used = p.used;
       if (!near) continue;
       animateProp(v, this.time, dt);
-      if (v.mist && !v.used && Math.random() < 0.35) {
+      if (v.mist && !v.used && Math.random() < (p.kind === 'scrigno' ? 0.15 : 0.35)) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * 0.6;
         const base = p.kind === 'braciere' ? 1.2 : p.kind === 'calderone' ? 0.95 : p.kind === 'portale' ? 0.3 + Math.random() * 1.6 : 0.3;

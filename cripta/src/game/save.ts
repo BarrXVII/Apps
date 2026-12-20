@@ -4,6 +4,7 @@ import type { PackId } from './packs';
 import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 import type { QuestState } from './quests';
 import { ARMA_BY_ID } from './weapons';
+import { cleanInv, type Stack } from './items';
 
 export interface OwnedHero {
   level: number;
@@ -59,6 +60,16 @@ export interface Profile {
   shop?: { pergamene: number; dicerie?: number };
   /** la casa del giocatore nel villaggio: per ora si visita e si riposa, poi si arrederà */
   casa?: { visite: number; mobili: string[]; libro?: string };
+  /** la bisaccia: pozioni speciali, cibi e bevande (la pozione rossa resta in `potions`) */
+  inv: Stack[];
+  /** fame della squadra (0-100) */
+  hunger: number;
+  /** secondi giocati nel mondo: misura il tempo per bauli e nemici che tornano */
+  tempo: number;
+  /** bauli svuotati: chiave → momento (in `tempo`) in cui sono stati aperti */
+  bauli: Record<string, number>;
+  /** edifici ripuliti dai mostri: id → momento in cui è caduto l'ultimo */
+  edifici: Record<string, number>;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -88,6 +99,15 @@ export function newProfile(): Profile {
     armi: [],
     chests: [],
     mapV: MAP_VERSION,
+    inv: [
+      { id: 'pane', n: 3 },
+      { id: 'mela', n: 3 },
+      { id: 'acqua', n: 3 },
+    ],
+    hunger: 100,
+    tempo: 0,
+    bauli: {},
+    edifici: {},
   };
 }
 
@@ -107,10 +127,18 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.bosses = Array.isArray(p.bosses) ? p.bosses.filter((x) => typeof x === 'string') : [];
     p.armi = Array.isArray(p.armi) ? [...new Set(p.armi.filter((x) => typeof x === 'string' && ARMA_BY_ID[x]))] : [];
     p.chests = Array.isArray(p.chests) ? p.chests.filter((x) => typeof x === 'number' && isFinite(x)) : [];
+    p.inv = data.inv === undefined ? base.inv : cleanInv(p.inv);
+    p.hunger = typeof p.hunger === 'number' && isFinite(p.hunger) ? Math.max(0, Math.min(100, p.hunger)) : 100;
+    p.tempo = typeof p.tempo === 'number' && isFinite(p.tempo) && p.tempo >= 0 ? p.tempo : 0;
+    const numMap = (o: unknown) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? (o as Record<string, unknown>) : {}).filter(([, v]) => typeof v === 'number' && isFinite(v))) as Record<string, number>;
+    p.bauli = numMap(p.bauli);
+    p.edifici = numMap(p.edifici);
     // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
     if (p.mapV !== MAP_VERSION) {
       delete p.pos;
       p.chests = [];
+      p.bauli = {};
+      p.edifici = {};
       p.mapV = MAP_VERSION;
     }
     if (!p.pos || typeof p.pos.x !== 'number' || typeof p.pos.z !== 'number' || !isFinite(p.pos.x) || !isFinite(p.pos.z)) delete p.pos;

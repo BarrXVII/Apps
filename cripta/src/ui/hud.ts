@@ -9,6 +9,8 @@ export interface HudHandlers {
   pause(): void;
   journal(): void;
   map(): void;
+  /** apre la bisaccia */
+  bag(): void;
 }
 
 /** Informazioni del mondo aperto che l'HUD mostra oltre allo stato del combattimento. */
@@ -71,6 +73,12 @@ export class Hud {
   private useName: HTMLElement;
   private blessEl: HTMLElement;
   private blessKey = '';
+  private staFill: HTMLElement;
+  private hungerFill: HTMLElement;
+  private needsRow: HTMLElement;
+  private sprintBtn: HTMLButtonElement;
+  /** corsa attivata col tasto (sul telefono resta accesa finché non la si spegne o finisce il fiato) */
+  private sprintOn = false;
   private portraits: { btn: HTMLButtonElement; img: HTMLImageElement; hp: HTMLElement; cd: HTMLElement; key: string }[] = [];
   private stick: HTMLElement;
   private knob: HTMLElement;
@@ -106,6 +114,17 @@ export class Hud {
       this.bossName,
       h('div', { class: 'boss-frame' }, h('span', { class: 'skull l' }), h('div', { class: 'boss-track' }, this.bossTrail, this.bossFill), h('span', { class: 'skull r' })),
     );
+    // fame e fiato: due barre sottili sotto l'esperienza, con un'icona ciascuna
+    this.hungerFill = h('i');
+    this.staFill = h('i');
+    this.needsRow = h(
+      'div',
+      { class: 'needs-row' },
+      h('span', { class: 'need-ico hunger', title: 'Fame', 'aria-label': 'Fame' }),
+      h('div', { class: 'need-bar hunger' }, this.hungerFill),
+      h('span', { class: 'need-ico sta', title: 'Fiato', 'aria-label': 'Fiato' }),
+      h('div', { class: 'need-bar sta' }, this.staFill),
+    );
     // targa dell'eroe attivo: ritratto nella cornice, nome, vita e anima (la carica della suprema)
     this.plateImg = h('img', { alt: '' });
     this.plateName = h('b', { class: 'plate-name' });
@@ -125,6 +144,7 @@ export class Hud {
         h('div', { class: 'hp-bar' }, this.hpTrail, this.hpFill, this.hpText),
         h('div', { class: 'soul-bar' }, this.soulFill),
         h('div', { class: 'xp-row' }, this.fameEl, h('div', { class: 'xp-bar' }, this.xpFill)),
+        this.needsRow,
       ),
     );
     this.banner = h('div', { class: 'hud-banner' });
@@ -140,6 +160,7 @@ export class Hud {
     this.atkBtn = h('button', { class: 'atk-btn', type: 'button', 'aria-label': 'Attacca' }, h('span', { class: 'atk-in' }, h('span', { class: 'atk-icon' }, '⚔')));
     this.blockBtn = h('button', { class: 'block-btn', type: 'button', 'aria-label': 'Para' }, h('span', { class: 'block-in' }, h('span', { class: 'block-icon' }, '🛡')), h('span', { class: 'ab-label' }, 'Para'));
     this.fpsEl = h('div', { class: 'hud-fps', hidden: true });
+    this.sprintBtn = h('button', { class: 'sprint-btn', type: 'button', 'aria-label': 'Corri' }, h('span', { class: 'sprint-in' }, h('span', { class: 'sprint-icon' })), h('span', { class: 'ab-label' }, 'Corri'));
     this.questTitle = h('b');
     this.questLabel = h('span');
     this.questArrow = h('span', { class: 'q-arrow', 'aria-hidden': 'true' }, '➤');
@@ -180,7 +201,7 @@ export class Hud {
         h(
           'div',
           { class: 'hud-right' },
-          h('div', { class: 'hud-row' }, h('div', { class: 'hud-coins' }, coinIcon(), this.coinsEl), this.journalBtn, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Pausa', onclick: () => handlers.pause() }, '❚❚')),
+          h('div', { class: 'hud-row' }, h('div', { class: 'hud-coins' }, coinIcon(), this.coinsEl), h('button', { class: 'icon-btn bag', type: 'button', 'aria-label': 'Bisaccia (I)', onclick: () => handlers.bag() }, h('span', { class: 'bag-ico' })), this.journalBtn, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Pausa', onclick: () => handlers.pause() }, '❚❚')),
           this.floorEl,
           this.minimap,
         ),
@@ -194,7 +215,7 @@ export class Hud {
       h('div', { class: 'touch-zone' }),
       this.stick,
       team,
-      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn),
+      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn, this.sprintBtn),
       this.fpsEl,
     );
     parent.append(this.el);
@@ -232,6 +253,11 @@ export class Hud {
     this.blockBtn.addEventListener('pointerdown', blockDown);
     this.blockBtn.addEventListener('pointerup', blockUp);
     this.blockBtn.addEventListener('pointercancel', blockUp);
+    this.sprintBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.sprintOn = !this.sprintOn;
+    });
     this.potionBtn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       if (this.world) this.world.input.potion = true;
@@ -294,7 +320,8 @@ export class Hud {
       if (k === 'u' || k === 'r') this.world.input.ult = true;
       if (k === 'f' || k === 'enter') this.world.input.use = true;
       if (k === 'h') this.world.input.potion = true;
-      if (k === 'shift' || k === 'b') this.world.input.block = true;
+      if (k === 'b') this.world.input.block = true;
+      if (k === 'i') handlers.bag();
       if (k === 'tab') {
         e.preventDefault();
         handlers.journal();
@@ -308,7 +335,7 @@ export class Hud {
       const k = e.key.toLowerCase();
       this.keys.delete(k);
       if (k === 'j' || k === ' ') this.release(`k${k}`);
-      if ((k === 'shift' || k === 'b') && this.world) this.world.input.block = false;
+      if (k === 'b' && this.world) this.world.input.block = false;
     });
     window.addEventListener('blur', () => {
       this.keys.clear();
@@ -472,6 +499,17 @@ export class Hud {
     }
     w.input.mx = mx;
     w.input.mz = mz;
+    // corsa: Maiusc tenuto, o il tasto Corri acceso (si spegne da solo quando ci si ferma a lungo o finisce il fiato)
+    const n = w.needs;
+    if (n.exhausted) this.sprintOn = false;
+    w.input.sprint = this.keys.has('shift') || this.sprintOn;
+    this.sprintBtn.classList.toggle('on', this.sprintOn || n.sprinting);
+    this.sprintBtn.classList.toggle('tired', n.exhausted);
+    this.staFill.style.width = `${Math.round(n.sta)}%`;
+    this.hungerFill.style.width = `${Math.round(n.hunger)}%`;
+    this.needsRow.classList.toggle('run', n.sprinting);
+    this.needsRow.classList.toggle('tired', n.exhausted);
+    this.needsRow.classList.toggle('hungry', n.hunger < 25);
 
     if (this.bannerT > 0) {
       this.bannerT -= dt;
@@ -596,13 +634,16 @@ export class Hud {
       this.useBtn.classList.toggle('off', near.kind === 'terme' && w.run.springUsed);
     } else this.useBtn.hidden = true;
     // benedizioni della discesa
-    const bk = w.run.blessings.join('|');
+    // e i potenziamenti di cibi, bevande e pozioni, con i secondi che restano
+    const boosts = w.needs.boosts;
+    const bk = w.run.blessings.join('|') + '#' + boosts.map((b) => `${b.id}${Math.ceil(b.t)}`).join('|');
     if (bk !== this.blessKey) {
       this.blessKey = bk;
       this.blessEl.textContent = '';
       const counts = new Map<string, number>();
       for (const b of w.run.blessings) counts.set(b, (counts.get(b) ?? 0) + 1);
       for (const [b, n] of counts) this.blessEl.append(h('span', { class: 'bless' }, n > 1 ? `${b} ×${n}` : b));
+      for (const b of boosts) this.blessEl.append(h('span', { class: `bless boost${b.t < 6 ? ' ending' : ''}`, style: `--c:${b.color}` }, `${b.name} ${Math.ceil(b.t)}s`));
     }
 
     const boss = w.boss();
@@ -636,6 +677,18 @@ export class Hud {
     this.fixedT += dt;
     if (this.fixedT > 0.25) {
       this.fixedT = 0;
+      // i potenziamenti stanno subito sotto la missione (o sotto la targa), mai sopra
+      const above = vis(this.questEl) ? this.questEl : this.plate;
+      const top = Math.round(above.getBoundingClientRect().bottom + 4);
+      if (this.blessEl.style.top !== `${top}px`) this.blessEl.style.top = `${top}px`;
+      // tasto Corri: se sugli schermi bassi tocca la minimappa scende accanto a Para
+      const right = this.el.querySelector('.hud-right');
+      if (right && vis(this.sprintBtn)) {
+        this.sprintBtn.classList.remove('low');
+        const a = this.sprintBtn.getBoundingClientRect();
+        const b = right.getBoundingClientRect();
+        if (a.left < b.right && a.right > b.left && a.top < b.bottom + 4 && a.bottom > b.top) this.sprintBtn.classList.add('low');
+      }
       const els = [this.plate, this.questEl, this.blessEl, this.bossWrap, this.useBtn, this.el.querySelector('.hud-right'), this.el.querySelector('.hud-team'), this.el.querySelector('.hud-abilities')];
       this.fixed = els.filter(vis).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       const placed = [...this.fixed];

@@ -1,6 +1,7 @@
 // Le Terre di Pietranera: una mappa aperta fissa (stesso seme, stessa mappa) con un villaggio,
 // cinque regioni, sentieri, un fiume con i ponti, campi di mostri, tane dei boss e NPC.
 // Solo dati: il combattimento usa `tiles` (FLOOR = si cammina), la grafica usa `ground` e `obj`.
+import { CHEST_NAME } from './items';
 import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
 import type { ShopId } from './shops';
@@ -13,7 +14,7 @@ const f = (v: number) => Math.round(v * F);
 export const OW_W = 324;
 export const OW_H = 252;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 5;
+export const MAP_VERSION = 6;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -30,6 +31,8 @@ export const O = {
   RECINTO: 7,
   CASA: 8,
   RUPE: 9,
+  /** edificio esplorabile del mondo (casa abbandonata, chiesa, torre): lo disegna la sua lista */
+  EDIFICIO: 10,
   DECOR: 20,
   CESPUGLIO: 20,
   FIORI: 21,
@@ -110,6 +113,23 @@ export interface House {
   shop?: ShopId | 'casa';
 }
 
+export type BuildingKind = 'rovina' | 'chiesa' | 'torre';
+
+/** Un edificio del mondo in cui si entra: dentro ci sono mostri e bauli, che tornano col tempo. */
+export interface Building {
+  id: number;
+  kind: BuildingKind;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** casella davanti alla porta (a sud), dove sta l'oggetto "Entra" */
+  door: { x: number; y: number };
+  region: RegionId;
+  tier: number;
+}
+
 /** Oggetti da raccogliere per le missioni, compaiono solo a missione attiva. */
 export interface QuestItemSpot {
   item: string;
@@ -128,6 +148,7 @@ export interface OverworldData extends DungeonData {
   lamps: { x: number; y: number }[];
   items: QuestItemSpot[];
   altars: WeaponAltar[];
+  buildings: Building[];
 }
 
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
@@ -663,6 +684,115 @@ export function generateOverworld(): OverworldData {
     }
   }
 
+  // 12c. Edifici in cui si entra: case abbandonate, chiese e torri, sparsi nelle regioni.
+  //      Hanno un generatore a parte, così il resto della mappa resta com'era.
+  const brng = new Rng(SEED ^ 0x0b1d);
+  const buildings: Building[] = [];
+  const BSIZE: Record<BuildingKind, [number, number]> = { rovina: [5, 4], chiesa: [6, 8], torre: [4, 4] };
+  const BNAMES: Record<BuildingKind, string[]> = {
+    rovina: ['Casa abbandonata', 'Fattoria in rovina', 'Casale bruciato', 'Rifugio del boscaiolo', 'Mulino diroccato', 'Locanda sventrata'],
+    chiesa: ['Cappella del Vespro', 'Chiesa sconsacrata', 'Santuario dei Re', 'Pieve dimenticata'],
+    torre: ['Torre di guardia', 'Torre dello stregone', 'Faro della palude', 'Torre di cenere'],
+  };
+  const plan: [RegionId, BuildingKind][] = [
+    ['prati', 'rovina'], ['prati', 'rovina'], ['prati', 'chiesa'],
+    ['bosco', 'rovina'], ['bosco', 'rovina'], ['bosco', 'torre'],
+    ['palude', 'rovina'], ['palude', 'torre'], ['palude', 'chiesa'],
+    ['cimitero', 'chiesa'], ['cimitero', 'rovina'], ['cimitero', 'torre'],
+    ['cenere', 'torre'], ['cenere', 'rovina'],
+  ];
+  const used: Record<BuildingKind, number> = { rovina: 0, chiesa: 0, torre: 0 };
+  for (const [r, kind] of plan) {
+    const [w, h] = BSIZE[kind];
+    for (let tries = 0; tries < 9000; tries++) {
+      const x = brng.int(6, OW_W - w - 7);
+      const y = brng.int(6, OW_H - h - 9);
+      const dx = x + Math.floor(w / 2);
+      const dy = y + h;
+      if (REGION_IDS[region[idx(dx, dy)]] !== r) continue;
+      if (Math.hypot(dx - VILLAGE.x, dy - VILLAGE.y) < VILLAGE_R + 10) continue;
+      let ok = true;
+      // niente acqua, ponti, rupi o sentieri sotto l'edificio; gli alberi in mezzo si tolgono
+      for (let yy = y - 1; yy <= y + h + 2 && ok; yy++)
+        for (let xx = x - 1; xx <= x + w; xx++) {
+          const i = idx(xx, yy);
+          const o = obj[i];
+          if (!inside(xx, yy, 2) || ground[i] === G.ACQUA || ground[i] === G.PONTE || o === O.RUPE || o === O.CASA || o === O.EDIFICIO || o === O.RECINTO) ok = false;
+          else if (yy < y + h && xx >= x && xx < x + w && keep[i]) ok = false;
+        }
+      if (!ok) continue;
+      // la porta deve dare su una zona già raggiungibile dal villaggio
+      let reach = false;
+      for (let yy = y + h; yy <= y + h + 3 && !reach; yy++) for (let xx = x - 1; xx <= x + w; xx++) if (inside(xx, yy) && d0[idx(xx, yy)] >= 0 && tiles[idx(xx, yy)] === FLOOR) reach = true;
+      if (!reach) continue;
+      const c = { x: dx, y: dy };
+      if (near(c.x, c.y, buildings.map((b) => b.door), 26) || near(c.x, c.y, Object.values(LAIRS), 12) || near(c.x, c.y, chests, 4) || near(c.x, c.y, props, 3) || near(c.x, c.y, npcs, 8) || near(c.x, c.y, altars, 6)) continue;
+      const b: Building = { id: buildings.length, kind, name: BNAMES[kind][used[kind]++ % BNAMES[kind].length], x, y, w, h, door: c, region: r, tier: REGIONS[r].tier };
+      buildings.push(b);
+      for (let yy = y; yy < y + h; yy++)
+        for (let xx = x; xx < x + w; xx++) {
+          const i = idx(xx, yy);
+          obj[i] = O.EDIFICIO;
+          tiles[i] = WALL;
+          ground[i] = G.PIETRA;
+        }
+      // un bordo libero attorno ai muri, e il sagrato: terra battuta davanti alla porta, senza alberi
+      for (let yy = y - 1; yy <= y + h; yy++)
+        for (const xx of [x - 1, x + w]) {
+          const i = idx(xx, yy);
+          if (obj[i] < O.DECOR && obj[i] !== O.NULLA) obj[i] = O.NULLA;
+          tiles[i] = ground[i] === G.ACQUA ? WALL : FLOOR;
+        }
+      for (let xx = x - 1; xx <= x + w; xx++) {
+        const i = idx(xx, y - 1);
+        if (obj[i] < O.DECOR && obj[i] !== O.NULLA) obj[i] = O.NULLA;
+        tiles[i] = FLOOR;
+      }
+      for (let yy = y + h; yy <= y + h + 2; yy++)
+        for (let xx = x - 1; xx <= x + w; xx++) {
+          const i = idx(xx, yy);
+          if (obj[i] && obj[i] !== O.EDIFICIO) obj[i] = O.NULLA;
+          tiles[i] = FLOOR;
+          if (yy <= y + h + 1 && Math.abs(xx - dx) <= 1) ground[i] = G.SENTIERO;
+        }
+      props.push({ x: dx, y: dy, kind: 'ingresso', bld: b.id, name: b.name });
+      break;
+    }
+  }
+  // niente campi di mostri attaccati alla porta di un edificio: i mostri stanno dentro
+  for (let i = camps.length - 1; i >= 0; i--) if (!camps[i].boss && near(camps[i].x, camps[i].y, buildings.map((b) => b.door), 5)) camps.splice(i, 1);
+  camps.forEach((c, i) => (c.id = i));
+
+  // 12d. Bauli da saccheggiare: molti vicino ai campi (sorvegliati), altri nascosti in giro.
+  //      Si svuotano e dopo un po' si riempiono di nuovo.
+  const chestN: Partial<Record<RegionId, number>> = { prati: 11, bosco: 13, palude: 11, cimitero: 12, cenere: 12 };
+  let wk = 0;
+  for (const r of REGION_IDS) {
+    const n = chestN[r] ?? 0;
+    const regionCamps = camps.filter((c) => c.region === r && !c.boss);
+    for (let k = 0, tries = 0; k < n && tries < 8000; tries++) {
+      let x: number;
+      let y: number;
+      let rich = false;
+      const camp = k % 5 < 3 && regionCamps.length ? regionCamps[brng.int(0, regionCamps.length - 1)] : null;
+      if (camp) {
+        const a = brng.range(0, Math.PI * 2);
+        x = Math.round(camp.x + Math.cos(a) * 2.5);
+        y = Math.round(camp.y + Math.sin(a) * 2.5);
+        rich = !!camp.elite;
+      } else {
+        x = brng.int(4, OW_W - 5);
+        y = brng.int(4, OW_H - 5);
+      }
+      if (!inside(x, y, 3) || REGION_IDS[region[idx(x, y)]] !== r || !free(x, y) || ground[idx(x, y)] === G.ACQUA || ground[idx(x, y)] === G.PONTE) continue;
+      const loot = props.filter((p) => p.kind === 'scrigno');
+      if (near(x, y, loot, camp ? 9 : 13) || near(x, y, props, 2) || near(x, y, chests, 3) || near(x, y, npcs, 4) || near(x, y, buildings.map((b) => b.door), 3)) continue;
+      props.push({ x, y, kind: 'scrigno', key: `w${wk++}`, tier: REGIONS[r].tier, rich, name: rich ? 'Scrigno del campione' : CHEST_NAME[r] });
+      obj[idx(x, y)] = O.NULLA;
+      k++;
+    }
+  }
+
   // 13. Oggetti delle missioni: fiori lunari nella palude, ossa antiche nel cimitero
   const items: QuestItemSpot[] = [];
   const scatter = (item: string, r: RegionId, n: number) => {
@@ -702,6 +832,7 @@ export function generateOverworld(): OverworldData {
     lamps,
     items,
     altars,
+    buildings,
   };
   return d;
 }

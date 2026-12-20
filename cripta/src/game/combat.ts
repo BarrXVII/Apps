@@ -8,6 +8,7 @@ import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, typ
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
 import { enemyXp } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
+import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN } from './items';
 
 export type Team = 'eroi' | 'mostri';
 export type UnitKind = 'eroe' | 'mostro' | 'evocato';
@@ -230,7 +231,17 @@ export type GameEvent =
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
-  | { k: 'arma'; id: string; x: number; z: number };
+  | { k: 'arma'; id: string; x: number; z: number }
+  /** aperto un baule da saccheggiare */
+  | { k: 'scrigno'; key: string; tier: number; name: string; rich: boolean; x: number; z: number; propId: number }
+  /** l'eroe entra in un edificio del mondo */
+  | { k: 'edificio'; id: number }
+  /** mangiato, bevuto o bevuta una pozione dalla bisaccia */
+  | { k: 'consumo'; id: string; kind: ItemKind; x: number; z: number; color: string; name: string }
+  /** la fame si fa sentire */
+  | { k: 'fame'; level: 'bassa' | 'vuota' }
+  /** resistenza finita */
+  | { k: 'stanco'; x: number; z: number };
 
 export type SoundId =
   | 'colpo'
@@ -313,6 +324,8 @@ export interface Input {
   potion: boolean;
   /** tasto della parata tenuto premuto */
   block?: boolean;
+  /** corsa: consuma resistenza */
+  sprint?: boolean;
 }
 
 /** Bonus che durano per tutta la discesa (altari, incudine, tomo...). */
@@ -353,6 +366,11 @@ export interface Prop {
   used: boolean;
   /** costo in monete (pozzo, incudine) */
   cost: number;
+  key?: string;
+  tier?: number;
+  name?: string;
+  bld?: number;
+  rich?: boolean;
 }
 
 /** Cosa fa ogni oggetto: etichetta del pulsante e breve spiegazione. */
@@ -381,6 +399,8 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   diario: { name: 'Diario di viaggio', action: 'Salva o carica' },
   botti: { name: 'Botti di sidro', action: 'Spilla un boccale' },
   uscita: { name: 'Porta', action: 'Esci' },
+  scrigno: { name: 'Baule', action: 'Apri il baule' },
+  ingresso: { name: 'Porta', action: 'Entra' },
 };
 
 export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: string }> = {
@@ -449,14 +469,40 @@ export class World {
   private aim = { x: 0, z: 1 };
   /** opzioni: gli attacchi si girano da soli verso il nemico più vicino */
   autoAim = true;
+  /** dentro un edificio: la regione a cui appartiene (missioni ed esperienza) */
+  regionHint: RegionId | null = null;
+  /** casa propria: niente fame */
+  safe = false;
+  /** fame, resistenza e piccoli aiuti di ogni giocatore (legati alla sua squadra) */
+  private needsByTeam = new WeakMap<HeroSlot[], Needs>();
 
-  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[]; chestsLooted?: number[]; active?: number } = {}) {
+  needsOf(team: HeroSlot[] = this.team): Needs {
+    let n = this.needsByTeam.get(team);
+    if (!n) {
+      n = newNeeds();
+      this.needsByTeam.set(team, n);
+    }
+    return n;
+  }
+  /** Fame e resistenza del giocatore che si sta muovendo (o del primo). */
+  get needs(): Needs {
+    return this.needsOf(this.team);
+  }
+  /** Un altro mondo (casa, edificio) usa le stesse barre di questo. */
+  adoptNeeds(n: Needs) {
+    this.needsByTeam.set(this.team, n);
+  }
+
+  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[]; chestsLooted?: number[]; active?: number; needs?: Needs; region?: RegionId; safe?: boolean } = {}) {
     this.d = d;
     this.run = run;
     this.floor = d.floor;
     this.rng = new Rng(seed);
     this.team = team;
     this.open = isOverworld(d);
+    this.regionHint = opts.region ?? null;
+    this.safe = !!opts.safe;
+    if (opts.needs) this.needsByTeam.set(team, opts.needs);
     this.stairsOpen = !d.boss && !this.open;
     const first = team.findIndex((s) => s.alive);
     this.active = opts.active !== undefined && team[opts.active]?.alive ? opts.active : Math.max(0, first);
@@ -484,7 +530,7 @@ export class World {
     }
     for (const p of d.props) {
       const cost = p.kind === 'pozzo' ? 12 + d.floor * 3 : p.kind === 'incudine' ? 20 + d.floor * 4 : 0;
-      this.props.push({ id: this.nextId++, kind: p.kind, variant: p.variant, x: p.x + 0.5, z: p.y + 0.5, used: p.kind === 'terme' && run.springUsed, cost });
+      this.props.push({ id: this.nextId++, kind: p.kind, variant: p.variant, x: p.x + 0.5, z: p.y + 0.5, used: p.kind === 'terme' && run.springUsed, cost, key: p.key, tier: p.tier, name: p.name, bld: p.bld, rich: p.rich });
     }
   }
 
@@ -631,6 +677,25 @@ export class World {
     });
   }
 
+  /** Il primo mostro vivo diventa un campione (chiese e torri hanno un guardiano più forte). */
+  promoteElite() {
+    const u = this.units.find((e) => e.kind === 'mostro' && !e.dead && !e.boss);
+    if (!u) return;
+    u.elite = true;
+    u.maxHp = u.hp = Math.round(u.maxHp * 2.6);
+    u.atk *= 1.35;
+    u.scale = 1.35;
+    u.r *= 1.2;
+    u.coins *= 3;
+  }
+
+  /** Mostri ancora in piedi (negli edifici: quando sono zero l'edificio è ripulito). */
+  enemiesLeft(): number {
+    let n = 0;
+    for (const u of this.units) if (u.kind === 'mostro' && !u.dead) n++;
+    return n;
+  }
+
   /** Come freeSpot, ma senza ripiegare sull'eroe (che può essere lontano). */
   private freeSpotNear(x: number, z: number, r: number): { x: number; z: number } {
     if (!this.collides(x, z, r)) return { x, z };
@@ -775,6 +840,8 @@ export class World {
   private buffSum(u: Unit, key: 'atk' | 'rate' | 'spd' | 'def' | 'dr' | 'lifesteal' | 'crit'): number {
     let s = 0;
     for (const b of u.buffs) s += b[key] ?? 0;
+    // cibi, bevande e pozioni valgono per tutta la squadra di quel giocatore
+    if (u.kind === 'eroe' && u.pteam && key !== 'def' && key !== 'lifesteal') for (const b of this.needsOf(u.pteam).boosts) s += b[key] ?? 0;
     return s;
   }
   private hasBuff(u: Unit, pred: (b: Buff) => boolean | undefined): boolean {
@@ -998,7 +1065,7 @@ export class World {
     this.kills += 1;
     this.events.push({ k: 'suono', s: 'morte-mostro' });
     const def = ENEMY_BY_ID[u.defId];
-    const region: RegionId = isOverworld(this.d) ? regionOf(this.d, u.x, u.z) : 'prati';
+    const region: RegionId = isOverworld(this.d) ? regionOf(this.d, u.x, u.z) : (this.regionHint ?? 'prati');
     this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss), boss: u.boss });
     // Monete
     let value = u.coins;
@@ -2149,6 +2216,8 @@ export class World {
     this.tickStatus(h, dt);
     if (h.dead) return;
     if (slot.def.passive.id === 'radici' || slot.def.passive.id === 'acqua-viva') this.heal(h, h.maxHp * 0.015 * dt, false);
+    // mentre salta, carica o scatta la corsa si ferma, ma fame e fiato vanno avanti
+    if (h.leap || h.cast || h.dash) this.tickNeeds(dt, false);
 
     // Salto ad arco: la posizione segue la parabola, il colpo arriva all'atterraggio
     if (h.leap) {
@@ -2243,8 +2312,9 @@ export class World {
     const mz = frozen ? 0 : this.input.mz;
     const ml = Math.hypot(mx, mz);
     h.moving = ml > 0.1;
+    const sprint = this.tickNeeds(dt, h.moving && !!this.input.sprint && h.guard <= 0 && !h.channel);
     if (h.moving) {
-      const s = ((this.speedOf(h) * dt * Math.min(1, ml)) / ml) * (h.guard > 0 ? 0.45 : 1);
+      const s = ((this.speedOf(h) * dt * Math.min(1, ml)) / ml) * (h.guard > 0 ? 0.45 : sprint ? SPRINT_MUL : 1);
       this.move(h, mx * s, mz * s);
       this.aim = { x: mx / ml, z: mz / ml };
       h.face = Math.atan2(mx, mz);
@@ -2852,6 +2922,122 @@ export class World {
 
   // ───────────────────────── pozioni e oggetti della mappa ─────────────────────────
 
+  /**
+   * Fame e resistenza del giocatore che si sta muovendo. Restituisce true se in questo istante
+   * sta correndo davvero (c'è fiato e la fame non lo blocca).
+   */
+  private tickNeeds(dt: number, wantSprint: boolean): boolean {
+    const n = this.needs;
+    const h = this.hero;
+    for (const b of n.boosts) {
+      b.t -= dt;
+      if (b.regen && !h.dead) this.heal(h, h.maxHp * b.regen * dt, false);
+    }
+    if (n.boosts.some((b) => b.t <= 0)) n.boosts = n.boosts.filter((b) => b.t > 0);
+    const free = n.boosts.some((b) => b.staFree);
+    const sprint = wantSprint && !n.exhausted && (n.sta > 0 || free);
+    if (sprint && !n.sprinting) this.events.push({ k: 'atterraggio', x: h.x, z: h.z, r: 0.6 });
+    n.sprinting = sprint;
+    if (sprint) {
+      if (!free) n.sta = Math.max(0, n.sta - STA_DRAIN * dt);
+      n.staWait = 0.8;
+      if (n.sta <= 0 && !free) {
+        n.exhausted = true;
+        n.sprinting = false;
+        this.events.push({ k: 'stanco', x: h.x, z: h.z });
+      }
+    } else {
+      n.staWait = Math.max(0, n.staWait - dt);
+      if (n.staWait <= 0 && n.sta < STA_MAX) {
+        const regen = STA_REGEN * (1 + n.boosts.reduce((a, b) => a + (b.staRegen ?? 0), 0)) * (n.hunger < HUNGER_LOW ? 0.5 : 1) * (h.moving ? 0.7 : 1);
+        n.sta = Math.min(STA_MAX, n.sta + regen * dt);
+      }
+      if (n.exhausted && n.sta >= 35) n.exhausted = false;
+    }
+    // in due la fame la sente solo chi ospita: il secondo giocatore ha la sua bisaccia sul suo telefono
+    if (!this.safe && !h.dead && !this.flipped) {
+      const before = n.hunger;
+      n.hunger = Math.max(0, n.hunger - HUNGER_DRAIN * dt * (sprint ? 2 : 1));
+      if (before >= HUNGER_LOW && n.hunger < HUNGER_LOW && n.warned > HUNGER_LOW) {
+        n.warned = HUNGER_LOW;
+        this.events.push({ k: 'fame', level: 'bassa' });
+      }
+      if (n.hunger <= 0) {
+        // digiuno: si perde un po' di vita, ma la fame da sola non abbatte nessuno
+        n.starveT += dt;
+        if (n.starveT >= 4) {
+          n.starveT = 0;
+          if (n.warned > 0) {
+            n.warned = 0;
+            this.events.push({ k: 'fame', level: 'vuota' });
+          }
+          const floor = h.maxHp * 0.15;
+          if (h.hp > floor) {
+            h.hp = Math.max(floor, h.hp - h.maxHp * 0.02);
+            h.hitFlash = 0.15;
+            this.events.push({ k: 'testo', x: h.x, z: h.z, text: 'Fame!', color: '#ffb347' });
+          }
+        }
+      }
+      if (n.hunger > HUNGER_LOW) n.warned = 100;
+    }
+    return n.sprinting;
+  }
+
+  /** Si può usare questo oggetto adesso? (null = sì, altrimenti il perché) */
+  itemBlock(id: string): string | null {
+    const it = ITEM_BY_ID[id];
+    if (!it) return 'Oggetto sconosciuto';
+    const h = this.hero;
+    const n = this.needs;
+    if (h.dead && !it.revive) return 'L’eroe in campo è a terra';
+    const fallen = this.team.some((s) => !s.alive);
+    const useful =
+      (it.heal && h.hp < h.maxHp - 1) || (it.revive && fallen) || (it.sta && n.sta < STA_MAX - 1) || (it.food && n.hunger < HUNGER_MAX - 1) || it.boost;
+    if (!useful) return it.kind === 'cibo' ? 'Sei già sazio' : it.kind === 'bevanda' ? 'Hai già tutto il fiato' : 'Non serve adesso';
+    return null;
+  }
+
+  /** Usa un oggetto della bisaccia (chi chiama lo toglie dall'inventario se va a buon fine). */
+  useItem(id: string): boolean {
+    if (this.itemBlock(id)) return false;
+    const it = ITEM_BY_ID[id];
+    const h = this.hero;
+    const n = this.needs;
+    if (it.revive) {
+      for (const s of this.team) {
+        if (s.alive) continue;
+        s.alive = true;
+        s.hp = Math.round(s.stats.hp * it.revive);
+      }
+      if (h.dead) {
+        this.units = this.units.filter((u) => u !== h);
+        this.hero = this.spawnHero(this.active, h.x, h.z);
+      }
+      this.events.push({ k: 'boom', x: this.hero.x, z: this.hero.z, r: 3, color: '#ffb347' });
+      this.events.push({ k: 'scuoti', amount: 0.3 });
+    }
+    const hero = this.hero;
+    if (it.heal) this.heal(hero, hero.maxHp * it.heal);
+    if (it.sta) {
+      n.sta = Math.min(STA_MAX, n.sta + it.sta);
+      if (n.sta >= 35) n.exhausted = false;
+    }
+    if (it.food) n.hunger = Math.min(HUNGER_MAX, n.hunger + it.food);
+    if (it.boost) {
+      n.boosts = n.boosts.filter((b) => b.id !== it.boost!.id);
+      n.boosts.push({ ...it.boost, t: it.boost.max });
+    }
+    if (it.kind === 'pozione') {
+      hero.burn = 0;
+      hero.bleed = 0;
+    }
+    const color = it.boost?.color ?? (it.kind === 'cibo' ? '#ffcf6a' : it.kind === 'bevanda' ? '#9fe7ff' : '#ff5d73');
+    this.events.push({ k: 'consumo', id, kind: it.kind, x: hero.x, z: hero.z, color, name: it.name });
+    this.events.push({ k: 'suono', s: it.kind === 'cibo' ? 'cibo' : 'pozione' });
+    return true;
+  }
+
   canUsePotion(): boolean {
     return this.run.potions > 0 && !this.hero.dead && this.hero.hp < this.hero.maxHp;
   }
@@ -2885,6 +3071,8 @@ export class World {
   /** Testo del pulsante "usa" per un oggetto, con il costo se serve. */
   propLabel(p: Prop): string {
     if (p.kind === 'altare' && p.variant) return `${PROP_INFO.altare.action}: ${ALTAR_INFO[p.variant].text}`;
+    if (p.kind === 'ingresso' && p.name) return `Entra: ${p.name}`;
+    if (p.kind === 'scrigno') return 'Apri il baule';
     if (p.cost) return `${PROP_INFO[p.kind].action} (${p.cost} monete)`;
     return PROP_INFO[p.kind].action;
   }
@@ -3099,6 +3287,15 @@ export class World {
       }
       case 'uscita':
         this.events.push({ k: 'esci' });
+        return false;
+      case 'scrigno':
+        // il bottino lo decide chi gioca (inventario e salvataggio): qui si apre il coperchio
+        p.used = true;
+        this.events.push({ k: 'scrigno', key: p.key ?? `p${p.id}`, tier: p.tier ?? this.floor, name: p.name ?? 'Baule', rich: !!p.rich, x: p.x, z: p.z, propId: p.id });
+        this.events.push({ k: 'suono', s: 'forziere' });
+        return true;
+      case 'ingresso':
+        this.events.push({ k: 'edificio', id: p.bld ?? 0 });
         return false;
     }
     p.used = true;
@@ -3350,6 +3547,17 @@ export class World {
     } else {
       this.flipped = false;
       for (let i = this.flipMark; i < this.events.length; i++) (this.events[i] as GameEvent & { p2?: boolean }).p2 = true;
+    }
+  }
+
+  /** Il secondo giocatore mangia o beve qualcosa della sua bisaccia (arriva come messaggio). */
+  useItemP2(id: string): boolean {
+    if (!this.p2) return false;
+    this.flip();
+    try {
+      return this.useItem(id);
+    } finally {
+      this.flip();
     }
   }
 

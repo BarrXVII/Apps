@@ -1,0 +1,357 @@
+// Bisaccia: griglia di caselle che scorre (solo lei), dettaglio fisso a destra con Usa/Getta,
+// barre di fame e resistenza e i potenziamenti attivi. E il baule: bottino accanto alla bisaccia.
+import { INV_SLOTS, ITEM_BY_ID, KIND_LABEL, RARITY_ITEM_COLOR, effectLines, type ItemKind, type Loot, type Needs, type Stack } from '../game/items';
+import { play } from '../audio';
+import { coinIcon, h } from './dom';
+import { itemIcon } from './icons';
+
+export interface InvHooks {
+  inv: () => Stack[];
+  /** pozioni rosse (tasto della pozione) */
+  potions: () => number;
+  maxPotions: number;
+  needs: () => Needs;
+  /** null se va bene, sennò il motivo */
+  use: (id: string) => string | null;
+  drop: (id: string) => void;
+  sort: () => void;
+  onClose: () => void;
+}
+
+type Tab = 'tutto' | ItemKind;
+const TABS: [Tab, string][] = [
+  ['tutto', 'Tutto'],
+  ['pozione', 'Pozioni'],
+  ['cibo', 'Cibo'],
+  ['bevanda', 'Bevande'],
+];
+
+function slotEl(id: string, n: number, on: boolean, onclick: () => void, delay = 0) {
+  const it = ITEM_BY_ID[id];
+  return h(
+    'button',
+    { class: `inv-slot r${it.rarity}${on ? ' on' : ''}`, type: 'button', onclick, title: it.name, style: `animation-delay:${delay}ms` },
+    h('img', { src: itemIcon(id), alt: '' }),
+    n > 1 ? h('b', null, String(n)) : null,
+  );
+}
+
+function bars(n: Needs) {
+  const bar = (cls: string, label: string, v: number) =>
+    h('div', { class: `need ${cls}${v < 25 ? ' low' : ''}` }, h('span', null, label), h('i', null, h('em', { style: `width:${Math.round(v)}%` })), h('b', null, String(Math.round(v))));
+  return h(
+    'div',
+    { class: 'inv-needs' },
+    bar('hunger', 'Fame', n.hunger),
+    bar('sta', 'Fiato', n.sta),
+    n.boosts.length
+      ? h(
+          'div',
+          { class: 'inv-boosts' },
+          n.boosts.map((b) => h('span', { style: `--c:${b.color}` }, `${b.name} ${Math.ceil(b.t)}s`)),
+        )
+      : null,
+  );
+}
+
+function detailEl(id: string | null, count: number, actions: Node | null) {
+  if (!id) return h('div', { class: 'inv-detail empty' }, h('p', null, 'Tocca un oggetto per vederlo.'));
+  const it = ITEM_BY_ID[id];
+  return h(
+    'div',
+    { class: 'inv-detail', style: `--rc:${RARITY_ITEM_COLOR[it.rarity]}` },
+    h('div', { class: 'inv-detail-head' }, h('img', { src: itemIcon(id), alt: '' }), h('div', null, h('b', null, it.name), h('small', null, `${KIND_LABEL[it.kind]} · ×${count}`))),
+    h('p', { class: 'inv-desc' }, it.desc),
+    h('ul', { class: 'inv-fx' }, effectLines(it).map((l) => h('li', null, l))),
+    actions,
+  );
+}
+
+/** La bisaccia. */
+export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
+  let tab: Tab = 'tutto';
+  let sel: string | null = null;
+  const close = () => {
+    box.remove();
+    window.removeEventListener('keydown', onKey, true);
+    clearInterval(timer);
+    hooks.onClose();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' || e.key.toLowerCase() === 'i') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  const tabs = h('div', { class: 'inv-tabs' });
+  const grid = h('div', { class: 'inv-grid' });
+  const side = h('div', { class: 'inv-side' });
+  const needsWrap = h('div', null);
+  const count = h('span', { class: 'inv-count' });
+  const items = (): Stack[] => {
+    const list: Stack[] = [];
+    if (hooks.potions() > 0) list.push({ id: 'pozione', n: hooks.potions() });
+    for (const s of hooks.inv()) list.push(s);
+    return list;
+  };
+  const total = (id: string) => items().reduce((a, s) => a + (s.id === id ? s.n : 0), 0);
+  const render = (anim = false) => {
+    tabs.textContent = '';
+    for (const [t, label] of TABS)
+      tabs.append(
+        h(
+          'button',
+          {
+            class: `inv-tab${tab === t ? ' on' : ''}`,
+            type: 'button',
+            onclick: () => {
+              tab = t;
+              play('tap');
+              render(true);
+            },
+          },
+          label,
+        ),
+      );
+    const all = items();
+    if (sel && !total(sel)) sel = null;
+    grid.textContent = '';
+    const shown = all.filter((s) => tab === 'tutto' || ITEM_BY_ID[s.id].kind === tab);
+    shown.forEach((s, i) =>
+      grid.append(
+        slotEl(
+          s.id,
+          s.n,
+          sel === s.id,
+          () => {
+            sel = s.id;
+            play('tap');
+            render();
+          },
+          anim ? i * 18 : 0,
+        ),
+      ),
+    );
+    // caselle vuote: si vede quanto spazio resta
+    const free = tab === 'tutto' ? Math.max(0, INV_SLOTS - hooks.inv().length) : 0;
+    for (let i = 0; i < free; i++) grid.append(h('span', { class: 'inv-slot void' }));
+    if (!shown.length && tab !== 'tutto') grid.append(h('p', { class: 'journal-empty' }, 'Niente di questo tipo.'));
+    count.textContent = `${hooks.inv().length}/${INV_SLOTS} caselle · pozioni ${hooks.potions()}/${hooks.maxPotions}`;
+    side.textContent = '';
+    let actions: HTMLElement | null = null;
+    if (sel) {
+      const id = sel;
+      const it = ITEM_BY_ID[id];
+      actions = h(
+        'div',
+        { class: 'inv-actions' },
+        h(
+          'button',
+          {
+            class: 'btn primary',
+            type: 'button',
+            onclick: () => {
+              const err = hooks.use(id);
+              if (err) {
+                flash(err);
+                play('tap');
+                return;
+              }
+              render();
+            },
+          },
+          it.kind === 'cibo' ? 'Mangia' : 'Bevi',
+        ),
+        id === 'pozione'
+          ? null
+          : h(
+              'button',
+              {
+                class: 'btn ghost',
+                type: 'button',
+                onclick: () => {
+                  hooks.drop(id);
+                  play('tap');
+                  render();
+                },
+              },
+              'Getta',
+            ),
+      );
+    }
+    side.append(detailEl(sel, sel ? total(sel) : 0, actions));
+    needsWrap.textContent = '';
+    needsWrap.append(bars(hooks.needs()));
+  };
+  const note = h('div', { class: 'inv-note' });
+  let noteT = 0;
+  const flash = (t: string) => {
+    note.textContent = t;
+    note.classList.add('show');
+    clearTimeout(noteT);
+    noteT = window.setTimeout(() => note.classList.remove('show'), 1600);
+  };
+  // fame, fiato e potenziamenti cambiano anche a finestra aperta (il gioco è in pausa, ma i numeri si aggiornano dopo l'uso)
+  const timer = window.setInterval(() => {
+    needsWrap.textContent = '';
+    needsWrap.append(bars(hooks.needs()));
+  }, 500);
+  const box = h(
+    'div',
+    { class: 'modal-back' },
+    h(
+      'div',
+      { class: 'modal inventory', role: 'dialog', 'aria-label': 'Bisaccia' },
+      h(
+        'div',
+        { class: 'inv-head' },
+        h('h2', null, 'Bisaccia'),
+        count,
+        h(
+          'button',
+          {
+            class: 'btn tiny',
+            type: 'button',
+            onclick: () => {
+              hooks.sort();
+              play('tap');
+              render(true);
+            },
+          },
+          'Riordina',
+        ),
+        h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕'),
+      ),
+      needsWrap,
+      h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, tabs, grid), side),
+      note,
+    ),
+  );
+  parent.append(box);
+  render(true);
+}
+
+export interface LootHooks {
+  name: string;
+  loot: Loot;
+  inv: () => Stack[];
+  potions: () => number;
+  maxPotions: number;
+  /** prende n oggetti (o 'pozione' / 'monete'); restituisce quanti ne ha presi */
+  take: (id: string, n: number) => number;
+  onClose: () => void;
+}
+
+/** Il baule aperto: a sinistra cosa c'è dentro, a destra la bisaccia. Quello che non entra resta nel baule. */
+export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
+  const loot = hooks.loot;
+  const close = () => {
+    box.remove();
+    window.removeEventListener('keydown', onKey, true);
+    hooks.onClose();
+  };
+  const takeAll = () => {
+    let got = 0;
+    if (loot.coins) got += hooks.take('monete', loot.coins) ? 1 : 0;
+    loot.coins = 0;
+    if (loot.potions) loot.potions -= hooks.take('pozione', loot.potions);
+    for (const s of loot.items) s.n -= hooks.take(s.id, s.n);
+    loot.items = loot.items.filter((s) => s.n > 0);
+    const left = loot.potions + loot.items.length;
+    play(got || !left ? 'moneta' : 'tap');
+    if (!left) close();
+    else {
+      render();
+      flash('La bisaccia è piena: il resto rimane nel baule');
+    }
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === 'Enter' || e.key.toLowerCase() === 'f' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      takeAll();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  const chest = h('div', { class: 'inv-grid loot' });
+  const bag = h('div', { class: 'inv-grid mini' });
+  const note = h('div', { class: 'inv-note' });
+  let noteT = 0;
+  const flash = (t: string) => {
+    note.textContent = t;
+    note.classList.add('show');
+    clearTimeout(noteT);
+    noteT = window.setTimeout(() => note.classList.remove('show'), 1800);
+  };
+  const render = (anim = false) => {
+    chest.textContent = '';
+    let i = 0;
+    if (loot.coins)
+      chest.append(
+        h(
+          'button',
+          {
+            class: 'inv-slot coins',
+            type: 'button',
+            style: `animation-delay:${anim ? i++ * 70 : 0}ms`,
+            onclick: () => {
+              hooks.take('monete', loot.coins);
+              loot.coins = 0;
+              play('moneta');
+              render();
+            },
+          },
+          coinIcon(),
+          h('b', null, String(loot.coins)),
+        ),
+      );
+    const one = (id: string, n: number, after: (took: number) => void) =>
+      chest.append(
+        slotEl(
+          id,
+          n,
+          false,
+          () => {
+            const took = hooks.take(id, n);
+            if (!took) {
+              flash(id === 'pozione' ? 'Hai già tutte le pozioni che puoi portare' : 'La bisaccia è piena');
+              play('tap');
+              return;
+            }
+            after(took);
+            play('cibo');
+            if (!loot.coins && !loot.potions && !loot.items.length) close();
+            else render();
+          },
+          anim ? i++ * 70 : 0,
+        ),
+      );
+    if (loot.potions) one('pozione', loot.potions, (t) => (loot.potions -= t));
+    for (const s of loot.items) one(s.id, s.n, (t) => ((s.n -= t), (loot.items = loot.items.filter((x) => x.n > 0))));
+    if (!chest.childElementCount) chest.append(h('p', { class: 'journal-empty' }, 'Il baule è vuoto.'));
+    bag.textContent = '';
+    if (hooks.potions()) bag.append(slotEl('pozione', hooks.potions(), false, () => {}));
+    for (const s of hooks.inv()) bag.append(slotEl(s.id, s.n, false, () => {}));
+    for (let k = hooks.inv().length; k < INV_SLOTS; k++) bag.append(h('span', { class: 'inv-slot void' }));
+  };
+  const box = h(
+    'div',
+    { class: 'modal-back' },
+    h(
+      'div',
+      { class: 'modal inventory loot-box', role: 'dialog', 'aria-label': hooks.name },
+      h('div', { class: 'inv-head' }, h('h2', null, hooks.name), h('span', { class: 'inv-count' }, 'Tocca un oggetto per prenderlo'), h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, h('h3', null, 'Nel baule'), chest), h('div', { class: 'inv-left' }, h('h3', null, 'Bisaccia'), bag)),
+      h('div', { class: 'loot-actions' }, h('button', { class: 'btn primary wide', type: 'button', onclick: takeAll }, 'Prendi tutto')),
+      note,
+    ),
+  );
+  parent.append(box);
+  render(true);
+}
