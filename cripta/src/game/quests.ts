@@ -2,7 +2,7 @@
 // Solo dati e regole: nessuna grafica, si testa senza browser.
 import type { PackId } from './packs';
 import type { RegionId } from './overworld';
-import type { Hat, Weapon, Extra, Chest, Face } from './heroes';
+import type { Hat, Weapon, Extra, Chest, Face, HairLook } from './heroes';
 import type { ShopId } from './shops';
 
 // ───────────────────────── NPC ─────────────────────────
@@ -19,6 +19,8 @@ export interface NpcLook {
   chest?: Chest;
   face?: Face[];
   extras?: Extra[];
+  /** capelli e occhi suoi, invece di quelli dell'eroe base */
+  hair?: HairLook;
 }
 
 export interface NpcDef {
@@ -227,6 +229,31 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Un tavolo ben fatto dura più di un regno. Ne ho visti cadere tre.', 'Porta a casa un trofeo di quei mostri: te lo monto su uno scudo di quercia.'],
     role: 'falegname',
   },
+  cecilia: {
+    id: 'cecilia',
+    name: 'Cecilia',
+    title: 'Viandante dei monti',
+    // parka scuro col cappuccio di pelliccia, riccioli neri, jeans chiari, borsa a tracolla e un gran sorriso
+    look: {
+      base: 'lia',
+      hat: 'parka',
+      weapon: 'nessuna',
+      chest: 'piumino',
+      main: '#1c1f2b',
+      second: '#7d8a86',
+      trim: '#c9a46e',
+      skin: '#e2b896',
+      face: ['sorriso'],
+      extras: ['borsa'],
+      hair: { hair: 'ricci', color: '#1a1210', iris: '#3a2416' },
+    },
+    lines: [
+      'Che sole oggi! Lassù sui monti c’è già la neve, ma qui si sta da re.',
+      'Appoggiati al muretto con me: da qui si vedono le nuvole scivolare giù dai picchi.',
+      'Il freddo non mi spaventa: con questo cappuccio potrei dormire nella neve.',
+      'Ogni paese di montagna ha una strada che sale e un muretto per guardare. Questo è il mio preferito.',
+    ],
+  },
   cinerino: {
     id: 'cinerino',
     name: 'Cinerino',
@@ -267,6 +294,8 @@ export interface QuestDef {
   offer: string;
   progress: string;
   done: string;
+  /** commissione che si ripete: tornata disponibile dopo una pausa */
+  repeat?: boolean;
 }
 
 export const ITEM_NAMES: Record<string, string> = {
@@ -641,7 +670,75 @@ export const QUESTS: QuestDef[] = [
   },
 ];
 
-export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
+// ───── commissioni di Cecilia: sempre qualcosa da fare, ma non una dopo l'altra ─────
+
+/** pausa fra una commissione e la successiva (millisecondi di tempo vero) */
+export const ERRAND_PAUSE = 6 * 60 * 1000;
+
+const errand = (id: string, level: number, title: string, objective: Objective, xp: number, coins: number, offer: string, progress: string, done: string, potions?: number): QuestDef => ({
+  id: `cecilia-${id}`,
+  title,
+  giver: 'cecilia',
+  requires: [],
+  level,
+  objective,
+  reward: { xp, coins, points: 0, potions },
+  offer,
+  progress,
+  done,
+  repeat: true,
+});
+
+/** Cecilia le propone a giro, scegliendo fra quelle adatte alla fama della compagnia. */
+export const ERRANDS: QuestDef[] = [
+  errand('topi', 1, 'Il muretto dei topi', { kind: 'uccidi', enemies: ['topo'], region: 'prati', count: 5, label: 'Topi nei Prati del Vespro' }, 70, 30,
+    'Ehi, tu! Mi daresti una mano? I topi rosicchiano il muretto dove mi siedo a guardare i monti. Cinque in meno e torno a sorridere tranquilla.',
+    'Sento ancora squittire là sotto… dai, che ce la fai!',
+    'Grazie mille! Il mio muretto è salvo. Tieni, te lo sei proprio meritato.'),
+  errand('lupi', 2, 'Ululati sul sentiero', { kind: 'uccidi', enemies: ['lupo'], count: 4, label: 'Lupi grigi (Prati e Bosco)' }, 110, 45,
+    'Stanotte i lupi ululavano così forte che non ho chiuso occhio. Ne scacci un po’? Io intanto ti preparo qualcosa di caldo.',
+    'Ancora ululati… ma meno di ieri, giuro!',
+    'Stanotte dormo come un sasso, finalmente. Grazie, sei un tesoro!', 1),
+  errand('cinghiali', 2, 'Cinghiali nell’orto', { kind: 'uccidi', enemies: ['cinghiale'], count: 4, label: 'Cinghiali (Prati e Bosco)' }, 120, 50,
+    'I cinghiali hanno scavato tutto l’orto di Ortensia. Lei è troppo orgogliosa per chiedertelo… quindi te lo chiedo io!',
+    'Ortensia continua a brontolare: qualche cinghiale c’è ancora.',
+    'Ortensia mi ha detto “grazie” due volte. Due! È un record, credimi.'),
+  errand('quercia', 3, 'Una passeggiata fino alla Quercia', { kind: 'esplora', places: ['quercia-cava'], label: 'Raggiungi la Quercia Cava' }, 130, 40,
+    'Mi racconti com’è la Quercia Cava? Dicono che d’inverno sembri coperta di zucchero. Vai a vederla per me?',
+    'La Quercia è nel Bosco dei Sussurri. Vai, e guarda bene i rami!',
+    'Coperta di brina, eh? Lo sapevo! Un giorno ci vengo anch’io, promesso.'),
+  errand('ragni', 4, 'Ragnatele sui balconi', { kind: 'uccidi', enemies: ['ragno'], count: 6, label: 'Ragni (Bosco e Palude)' }, 190, 70,
+    'Ho trovato una ragnatela grande come un lenzuolo sul balcone! Se ne togli un po’ dal bosco, forse smettono di venire fin qui.',
+    'Stamattina un altro ragno sulla ringhiera. Brr!',
+    'Niente più ragnatele! Il balcone è di nuovo mio. Grazie davvero!', 1),
+  errand('melme', 4, 'Scarpe infangate', { kind: 'uccidi', enemies: ['melma'], count: 8, label: 'Melme (Prati e Palude)' }, 200, 75,
+    'Le melme lasciano scie appiccicose dappertutto, e io ci ho appena rovinato gli stivali. Me ne togli otto di torno?',
+    'Ancora scie verdi sul sentiero… che schifo!',
+    'Sentiero pulito, stivali salvi! Sei il mio eroe preferito, non dirlo agli altri.'),
+  errand('lago', 5, 'Il Lago Nero', { kind: 'esplora', places: ['lago-nero'], label: 'Raggiungi il Lago Nero' }, 220, 70,
+    'Mia nonna diceva che nel Lago Nero si specchiano le stelle anche di giorno. Ci vai a vedere se è vero?',
+    'Il Lago Nero è oltre la palude. Stai attento all’acqua!',
+    'Le stelle di giorno… allora la nonna aveva ragione! Grazie per avermelo detto.'),
+  errand('scheletri', 7, 'Ossa che camminano', { kind: 'uccidi', enemies: ['scheletro', 'arciere'], region: 'cimitero', count: 8, label: 'Scheletri nel Cimitero dei Re' }, 340, 110,
+    'Osvaldo il becchino è disperato: gli scheletri gli rubano le pale. Gli diamo una mano? Cioè… gliela dai tu, io faccio il tifo!',
+    'Osvaldo dice che manca ancora qualche scheletro all’appello.',
+    'Osvaldo ha ritrovato tutte le sue pale. E io ho una storia nuova da raccontare!', 2),
+  errand('cratere', 8, 'Fumo sui Picchi', { kind: 'esplora', places: ['cratere'], label: 'Raggiungi il Cratere fumante' }, 360, 100,
+    'Dal mio muretto vedo il fumo del Cratere salire sopra le nuvole. Vai a vedere da vicino e poi mi racconti tutto?',
+    'Il Cratere è su per i Picchi di Cenere. Copriti, lassù brucia!',
+    'Caldo come un forno, eh? E io che ho freddo col cappuccio! Grazie del racconto.'),
+  errand('diavoletti', 9, 'Scintille dispettose', { kind: 'uccidi', enemies: ['diavoletto'], region: 'cenere', count: 6, label: 'Diavoletti sui Picchi di Cenere' }, 440, 140,
+    'I diavoletti dei Picchi lanciano scintille fin giù al villaggio. Una mi ha quasi bruciato la pelliccia del cappuccio!',
+    'Altre scintille stanotte… ne restano ancora.',
+    'La mia pelliccia è salva! Prendi, e grazie di cuore.', 2),
+];
+
+export const ERRAND_BY_ID: Record<string, QuestDef> = Object.fromEntries(ERRANDS.map((q) => [q.id, q]));
+
+/** tutte le missioni: la storia, le secondarie e le commissioni ripetibili */
+const ALL: QuestDef[] = [...QUESTS, ...ERRANDS];
+
+export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(ALL.map((q) => [q.id, q]));
 
 /** Stato di una missione nel salvataggio. */
 export interface QuestState {
@@ -665,6 +762,8 @@ export interface QuestProfile {
   freePacks: PackId[];
   /** boss già sconfitti (non tornano più) */
   bosses?: string[];
+  /** commissioni ripetibili: quante fatte e quando torna disponibile la prossima */
+  errands?: { n: number; next: number };
 }
 
 // ───────────────────────── fama (livello della compagnia) ─────────────────────────
@@ -760,23 +859,44 @@ export function questState(p: QuestProfile, id: string): QuestState | undefined 
   return p.quests[id];
 }
 
+/**
+ * La prossima commissione ripetibile di un NPC, se è il momento: una sola alla volta,
+ * dopo la pausa dall'ultima consegnata, a giro fra quelle adatte alla fama.
+ */
+export function nextErrand(p: QuestProfile, npc: string, now = Date.now()): QuestDef | null {
+  const mine = ERRANDS.filter((q) => q.giver === npc);
+  if (!mine.length || mine.some((q) => p.quests[q.id] && p.quests[q.id].s !== 'fatta')) return null;
+  if (now < (p.errands?.next ?? 0)) return null;
+  const fit = mine.filter((q) => q.level <= Math.max(1, p.fame) + 1);
+  const pool = fit.length ? fit : mine.slice(0, 1);
+  return pool[(p.errands?.n ?? 0) % pool.length];
+}
+
+/** Millisecondi che mancano alla prossima commissione (0 se è già pronta). */
+export function errandWait(p: QuestProfile, now = Date.now()): number {
+  return Math.max(0, (p.errands?.next ?? 0) - now);
+}
+
 /** Missioni che un NPC può offrire adesso. */
-export function offers(p: QuestProfile, npc: string): QuestDef[] {
-  return QUESTS.filter((q) => q.giver === npc && !p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta'));
+export function offers(p: QuestProfile, npc: string, now = Date.now()): QuestDef[] {
+  const story = QUESTS.filter((q) => q.giver === npc && !p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta'));
+  const e = nextErrand(p, npc, now);
+  return e ? [...story, e] : story;
 }
 
 /** Missioni di un NPC già accettate e non ancora chiuse. */
 export function openWith(p: QuestProfile, npc: string): QuestDef[] {
-  return QUESTS.filter((q) => q.giver === npc && p.quests[q.id] && p.quests[q.id].s !== 'fatta');
+  return ALL.filter((q) => q.giver === npc && p.quests[q.id] && p.quests[q.id].s !== 'fatta');
 }
 
 export function active(p: QuestProfile): QuestDef[] {
-  return QUESTS.filter((q) => p.quests[q.id] && p.quests[q.id].s !== 'fatta');
+  return ALL.filter((q) => p.quests[q.id] && p.quests[q.id].s !== 'fatta');
 }
 
 export function accept(p: QuestProfile, id: string): boolean {
   const q = QUEST_BY_ID[id];
   if (!q || p.quests[id] || !q.requires.every((r) => p.quests[r]?.s === 'fatta')) return false;
+  if (q.repeat && nextErrand(p, q.giver)?.id !== id) return false;
   p.quests[id] = { s: 'attiva', n: 0, seen: q.objective.kind === 'esplora' ? [] : undefined };
   settleDone(p);
   return true;
@@ -789,7 +909,7 @@ export function accept(p: QuestProfile, id: string): boolean {
  */
 export function settleDone(p: QuestProfile): QuestDef[] {
   const out: QuestDef[] = [];
-  for (const q of QUESTS) {
+  for (const q of ALL) {
     const st = p.quests[q.id];
     if (!st || st.s !== 'attiva') continue;
     const o = q.objective;
@@ -885,11 +1005,15 @@ export interface TurnIn {
 }
 
 /** Consegna una missione pronta: la ricompensa si paga una volta sola, qui. */
-export function turnIn(p: QuestProfile, id: string): TurnIn | null {
+export function turnIn(p: QuestProfile, id: string, now = Date.now()): TurnIn | null {
   const q = QUEST_BY_ID[id];
   const st = p.quests[id];
   if (!q || !st || st.s !== 'pronta') return null;
-  st.s = 'fatta';
+  if (q.repeat) {
+    // la commissione torna nel mazzo: la prossima arriva dopo la pausa
+    delete p.quests[id];
+    p.errands = { n: (p.errands?.n ?? 0) + 1, next: now + ERRAND_PAUSE };
+  } else st.s = 'fatta';
   p.coins += q.reward.coins;
   p.points += q.reward.points;
   if (q.reward.pack) p.freePacks.push(q.reward.pack);
@@ -932,7 +1056,7 @@ export interface Talk {
  * Cosa dice un NPC adesso. Ordine: prima le consegne, poi le nuove missioni,
  * poi i promemoria, infine due chiacchiere. Ogni ramo ha sempre "chiudi": nessun vicolo cieco.
  */
-export function talk(p: QuestProfile, npcId: string, chat = 0): Talk {
+export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now()): Talk {
   const npc = NPCS[npcId];
   const extra: Choice[] = [];
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
@@ -945,16 +1069,22 @@ export function talk(p: QuestProfile, npcId: string, chat = 0): Talk {
     const text = st.early ? `${SURPRISED[Math.floor(Math.random() * SURPRISED.length)]} ${ready.done}` : ready.done;
     return { npc, text, quest: ready, choices: [{ kind: 'consegna', quest: ready.id, label: 'Ritira la ricompensa' }, ...extra] };
   }
-  const offer = offers(p, npcId)[0];
+  const offer = offers(p, npcId, now)[0];
   if (offer) return { npc, text: offer.offer, quest: offer, choices: [{ kind: 'accetta', quest: offer.id, label: 'Accetto' }, ...extra, { kind: 'chiudi', label: 'Non ora' }] };
   const doing = openWith(p, npcId)[0];
   if (doing) return { npc, text: doing.progress, quest: doing, choices: [...extra, { kind: 'chiudi', label: 'Ci penso io' }] };
-  return { npc, text: npc.lines[chat % npc.lines.length], choices: [...extra, { kind: 'chiudi', label: 'Arrivederci' }] };
+  let text = npc.lines[chat % npc.lines.length];
+  if (ERRANDS.some((q) => q.giver === npcId)) {
+    // chi dà commissioni dice quando ripassare
+    const min = Math.ceil(errandWait(p, now) / 60000);
+    if (min > 0) text += min <= 1 ? ' Ripassa tra un attimo: ho già in mente un’altra cosa da chiederti!' : ` Ripassa tra ${min} minuti: avrò sicuramente un altro favore da chiederti!`;
+  }
+  return { npc, text, choices: [...extra, { kind: 'chiudi', label: 'Arrivederci' }] };
 }
 
 /** Segno sopra la testa: "!" nuova missione, "?" da consegnare, niente altrimenti. */
-export function npcMark(p: QuestProfile, npcId: string): '!' | '?' | '' {
+export function npcMark(p: QuestProfile, npcId: string, now = Date.now()): '!' | '?' | '' {
   if (openWith(p, npcId).some((q) => p.quests[q.id].s === 'pronta')) return '?';
-  if (offers(p, npcId).length) return '!';
+  if (offers(p, npcId, now).length) return '!';
   return '';
 }

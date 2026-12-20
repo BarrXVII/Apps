@@ -20,9 +20,9 @@ export type Role = 'Guerriero' | 'Difensore' | 'Tiratore' | 'Mago' | 'Supporto' 
 
 export type Build = 'umano' | 'robusto' | 'piccolo' | 'golem' | 'drago';
 /** taglio dell'abito sul busto: rende ogni eroe riconoscibile a colpo d'occhio */
-export type Chest = 'grembiule' | 'cotta' | 'giaco' | 'corsetto' | 'saio' | 'veste-rune' | 'pelli' | 'kimono' | 'cappotto' | 'regale';
+export type Chest = 'grembiule' | 'cotta' | 'giaco' | 'corsetto' | 'saio' | 'veste-rune' | 'pelli' | 'kimono' | 'cappotto' | 'regale' | 'piumino';
 /** segni sul viso */
-export type Face = 'cicatrice' | 'pittura' | 'trucco' | 'benda' | 'baffi' | 'rughe';
+export type Face = 'cicatrice' | 'pittura' | 'trucco' | 'benda' | 'baffi' | 'rughe' | 'sorriso';
 export type Hat =
   | 'nessuno'
   | 'elmo'
@@ -42,7 +42,8 @@ export type Hat =
   | 'elmo-chiuso'
   | 'corona-spine'
   | 'pelle-lupo'
-  | 'cilindro';
+  | 'cilindro'
+  | 'parka';
 
 /** Pezzi di equipaggiamento in più, per rendere ogni eroe e skin riconoscibile. */
 export type Extra =
@@ -61,7 +62,8 @@ export type Extra =
   | 'fiale'
   | 'faretra'
   | 'ali-ossa'
-  | 'barba';
+  | 'barba'
+  | 'borsa';
 export type Weapon =
   | 'martello'
   | 'arco'
@@ -84,7 +86,9 @@ export type Weapon =
   | 'ascia'
   | 'liuto'
   | 'balestra'
-  | 'ventaglio';
+  | 'ventaglio'
+  /** a mani nude (solo per gli NPC) */
+  | 'nessuna';
 
 export type AttackKind = 'mischia' | 'freccia' | 'dardo';
 
@@ -124,6 +128,15 @@ export interface Skin {
   extras?: Extra[];
 }
 
+/** forma dei capelli */
+export type HairStyle = 'corti' | 'lunghi' | 'coda' | 'spinosi' | 'ricci' | 'selvaggi' | 'rasati' | 'chignon';
+/** capelli e colore degli occhi: chi non li ha prende quelli fissi del suo eroe */
+export interface HairLook {
+  hair: HairStyle;
+  color: string;
+  iris: string;
+}
+
 export interface HeroDef {
   id: string;
   name: string;
@@ -138,6 +151,8 @@ export interface HeroDef {
   face?: Face[];
   /** gambe più lunghe (1 = normale) */
   tall?: number;
+  /** capelli e occhi propri (per gli NPC costruiti su un eroe) */
+  look?: HairLook;
   hat: Hat;
   weapon: Weapon;
   cape?: boolean;

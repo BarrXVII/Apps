@@ -54,6 +54,8 @@ export interface Profile {
   track?: string;
   /** boss sconfitti: non tornano più */
   bosses: string[];
+  /** commissioni ripetibili di Cecilia: quante fatte e quando arriva la prossima */
+  errands?: { n: number; next: number };
   /** dove era la squadra nel mondo aperto, per riprendere da lì */
   pos?: { x: number; z: number };
   /** pozioni nella bisaccia */
@@ -162,6 +164,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.freePacks = Array.isArray(p.freePacks) ? p.freePacks : [];
     p.grimoire = Array.isArray(p.grimoire) ? p.grimoire.filter((x) => typeof x === 'string') : [];
     p.quests = p.quests && typeof p.quests === 'object' ? p.quests : {};
+    p.errands = p.errands && typeof p.errands.n === 'number' && typeof p.errands.next === 'number' && isFinite(p.errands.next) ? { n: Math.max(0, Math.floor(p.errands.n)), next: p.errands.next } : undefined;
     p.bosses = Array.isArray(p.bosses) ? p.bosses.filter((x) => typeof x === 'string') : [];
     p.armi = Array.isArray(p.armi) ? [...new Set(p.armi.filter((x) => typeof x === 'string' && ARMA_BY_ID[x]))] : [];
     p.chests = Array.isArray(p.chests) ? p.chests.filter((x) => typeof x === 'number' && isFinite(x)) : [];
