@@ -36,6 +36,8 @@ export interface HudInfo {
   fish?: boolean;
   /** il proprio compagno animale qui accanto: si accarezza */
   pet?: string | null;
+  /** azione del mondo aperto senza oggetto (es. "Scava" sul punto di una mappa del tesoro) */
+  act?: { label: string; name: string; kind: string } | null;
 }
 
 export class Hud {
@@ -773,12 +775,21 @@ export class Hud {
       this.useBtn.hidden = false;
       const name = near.kind === 'altare' && near.variant ? near.variant : near.kind;
       const label = w.propLabel(near);
-      if (this.useText.textContent !== label) {
+      const shown = near.kind === 'altare' ? 'Altare' : near.kind === 'sedia' && near.name ? near.name : PROP_INFO[near.kind].name;
+      if (this.useText.textContent !== label || this.useName.textContent !== shown) {
         this.useText.textContent = label;
-        this.useName.textContent = near.kind === 'altare' ? 'Altare' : PROP_INFO[near.kind].name;
+        this.useName.textContent = shown;
         this.useBtn.dataset.kind = name;
       }
       this.useBtn.classList.toggle('off', near.kind === 'terme' && w.run.springUsed);
+    } else if (info.act) {
+      this.useBtn.hidden = false;
+      if (this.useText.textContent !== info.act.label || this.useName.textContent !== info.act.name) {
+        this.useText.textContent = info.act.label;
+        this.useName.textContent = info.act.name;
+        this.useBtn.dataset.kind = info.act.kind;
+      }
+      this.useBtn.classList.remove('off');
     } else if (info.pet) {
       this.useBtn.hidden = false;
       if (this.useText.textContent !== 'Accarezza' || this.useName.textContent !== info.pet) {

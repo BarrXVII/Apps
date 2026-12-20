@@ -169,6 +169,14 @@ export class GameView {
   private overlay: HTMLElement;
   /** obiettivo della missione seguita, deciso da main.ts a ogni fotogramma */
   questGoal: QuestGoal | null = null;
+  /** --- mondo: panchine e scavi (vedi src/mondo.ts) ---
+   * `panorama` 0..1: seduti su una panchina la camera si allontana e si abbassa piano verso il
+   * paesaggio, nella direzione `panoDir` (radianti, come `face`); `poseHook` ritocca la posa
+   * dell'eroe (lo scavo) dopo l'animazione normale. */
+  panorama = 0;
+  panoDir = 0;
+  private panoK = 0;
+  poseHook: ((u: Unit, rig: Rig, dt: number) => void) | null = null;
   private questMark: QuestMarker | null = null;
   /** dentro casa: l'interno e, da parte, il mondo aperto nascosto (non si ricostruisce all'uscita) */
   private house: HouseView | null = null;
@@ -1441,6 +1449,8 @@ export class GameView {
     else this.night += ((1 - day) - this.night) * Math.min(1, dt * 2);
     const n = this.night;
     this.sky.update(dt, this.camTarget.x, this.camTarget.z, this.time, false);
+    this.ow.ground.tick(this.camTarget.x, this.camTarget.z);
+    this.ow.mondo.animate(this.time, dt, this.camTarget.x, this.camTarget.z);
     const L = this.sky.look();
     // colori riusati: nessun oggetto nuovo a ogni fotogramma
     const C = (this.skyCols ??= { t: new THREE.Color(), a: new THREE.Color(), haze: new THREE.Color('#a8b8c8'), dusk: new THREE.Color('#d8865a'), night: new THREE.Color('#0a0f1e'), flash: new THREE.Color('#e8f0ff'), hemiN: new THREE.Color('#5a6ab0'), sunD: new THREE.Color('#ff9a5a') });
@@ -1460,8 +1470,9 @@ export class GameView {
       fog.far = L.fogFar * (1 - n * 0.05);
       this.skySnap = false;
     }
-    fog.near += (L.fogNear * (1 - n * 0.1) - fog.near) * Math.min(1, dt);
-    fog.far += (L.fogFar * (1 - n * 0.05) - fog.far) * Math.min(1, dt);
+    fog.near += (L.fogNear * (1 - n * 0.1) + this.panoK * 10 - fog.near) * Math.min(1, dt);
+    fog.far += (L.fogFar * (1 - n * 0.05) + this.panoK * 30 - fog.far) * Math.min(1, dt);
+    this.camera.far = 60 + this.panoK * 40;
     // luce: il sole cala e si scalda al tramonto, la volta si fa blu; l'eroe porta una lanterna
     const dim = 1 - L.dim;
     // di notte solo un po' più scuro: la luna illumina tutto, appena più blu
@@ -2404,8 +2415,11 @@ export class GameView {
     this.camTarget.z += ((cine ? cine.z : h.z) - this.camTarget.z) * follow;
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (cine ? cine.zoom : 1);
-    const elev = (55 * Math.PI) / 180;
+    // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
+    this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
+    const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1);
+    const elev = ((55 - pk * 24) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
     const st = this.time * 34;
@@ -2414,9 +2428,9 @@ export class GameView {
     // la camera si muove a passi di un pixel della grafica a bassa risoluzione: così bordi sottili,
     // recinti e fili d'erba non tremolano mentre cammini (a ogni mezzo pixel cambiavano forma)
     const px = (2 * distance * Math.tan(vfov / 2)) / Math.max(1, this.pixel.height);
-    const ctx = Math.round((this.camTarget.x + kx) / px) * px;
+    const ctx = Math.round((this.camTarget.x + kx + Math.sin(this.panoDir) * pk * 7) / px) * px;
     const pz = px / Math.sin(elev);
-    const ctz = Math.round((this.camTarget.z + kz) / pz) * pz;
+    const ctz = Math.round((this.camTarget.z + kz + Math.cos(this.panoDir) * pk * 7) / pz) * pz;
     this.camera.position.set(
       ctx + (Math.sin(st * 1.7) * 0.6 + Math.sin(st * 3.1) * 0.4) * shake * 0.5,
       Math.sin(elev) * distance + (Math.sin(st * 2.3) * 0.6 + Math.sin(st * 4.3) * 0.4) * shake * 0.5,
@@ -2922,6 +2936,7 @@ export class GameView {
       if (rig.armL) rig.armL.rotation.x = -0.75;
       if (rig.armR) rig.armR.rotation.x = -0.7;
     }
+    this.poseHook?.(u, rig, dt);
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);

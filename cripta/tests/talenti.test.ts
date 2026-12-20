@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateOverworld } from '../src/game/overworld';
+import { generateOverworld, VILLAGE_R } from '../src/game/overworld';
 import { ENEMY_BY_ID } from '../src/game/enemies';
 import { World, makeSlot, newRunState } from '../src/game/combat';
 import { loadProfile, newProfile } from '../src/game/save';
@@ -168,7 +168,7 @@ describe('compagni animali', () => {
     expect(NPCS.serraglista.shop).toBe('serraglio');
     const n = d.npcs.find((x) => x.id === 'serraglista')!;
     expect(n).toBeTruthy();
-    expect(Math.hypot(n.x - d.start.x, n.y - d.start.y)).toBeLessThan(40);
+    expect(Math.hypot(n.x - d.start.x, n.y - d.start.y)).toBeLessThan(VILLAGE_R);
     const p = newProfile();
     p.coins = 5000;
     p.fame = 10;

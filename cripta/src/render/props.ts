@@ -797,6 +797,42 @@ export function buildProp(p: Prop): PropView {
       v.spin.push(gem);
       break;
     }
+    case 'sedia': {
+      // panchina del villaggio o dei punti panoramici (le sedie della locanda le disegna la casa)
+      if (!p.name?.startsWith('Panchina')) break;
+      const pano = p.name !== 'Panchina';
+      root.rotation.y = p.face ?? 0;
+      const wood = std('#8a5a32');
+      const woodD = std('#5a3a20');
+      const stone = std(pano ? '#8a8578' : STONE);
+      // due piedi di pietra squadrata
+      for (const x of [-0.42, 0.42]) {
+        root.add(mesh(new THREE.BoxGeometry(0.16, 0.3, 0.36), stone, x, 0.15, 0));
+        root.add(mesh(new THREE.BoxGeometry(0.2, 0.05, 0.4), stone, x, 0.29, 0));
+      }
+      // assi della seduta con le fughe
+      for (let i = 0; i < 3; i++) root.add(mesh(new THREE.BoxGeometry(1.12, 0.05, 0.11), i === 1 ? woodD : wood, 0, 0.335, -0.12 + i * 0.12));
+      // schienale: due assi su montanti
+      for (const x of [-0.42, 0.42]) root.add(mesh(new THREE.BoxGeometry(0.06, 0.42, 0.06), woodD, x, 0.52, -0.2));
+      for (let i = 0; i < 2; i++) {
+        const b = mesh(new THREE.BoxGeometry(1.1, 0.09, 0.04), wood, 0, 0.5 + i * 0.16, -0.21);
+        b.rotation.x = -0.12;
+        root.add(b);
+      }
+      if (pano) {
+        // punto panoramico: un cippo di pietra con un occhio inciso che brilla, e un vaso di fiori
+        root.add(mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.62, 6), stone, 0.72, 0.31, -0.1));
+        root.add(mesh(new THREE.ConeGeometry(0.11, 0.12, 6), stone, 0.72, 0.68, -0.1));
+        const eye = mesh(new THREE.OctahedronGeometry(0.06, 0), glowMat('#ffe7a8'), 0.72, 0.5, -0.01);
+        eye.scale.set(1.4, 0.8, 0.4);
+        root.add(eye);
+        v.glow.push(eye);
+        root.add(mesh(new THREE.CylinderGeometry(0.1, 0.07, 0.16, 6), std('#9a5a3a'), -0.72, 0.08, -0.05));
+        for (let i = 0; i < 4; i++) root.add(mesh(new THREE.IcosahedronGeometry(0.05, 0), std(['#e05a7a', '#f2d24a', '#b07ae8', '#f2f2f2'][i]), -0.72 + Math.cos(i * 1.6) * 0.05, 0.2 + (i % 2) * 0.03, -0.05 + Math.sin(i * 1.6) * 0.05));
+        v.color = '#ffe7a8';
+      }
+      break;
+    }
     case 'scrigno': {
       // baule vero: cassa di assi dritte con angolari e cerchiature di ferro, maniglie ai lati,
       // piedini, serratura sul davanti; coperchio a botte che ruota sul cardine posteriore.

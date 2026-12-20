@@ -71,6 +71,11 @@ export const GEAR: GearDef[] = [
   { id: 'anello-lava', name: 'Cuore di lava', slot: 'anello', rarity: 'epica', tier: 0, boss: 'boss-golem', atk: 0.1, hp: 0.06, color: '#3a2a26', trim: '#ff7a2a', lore: 'Una goccia del golem, chiusa nell’oro.' },
   { id: 'sigillo-re', name: 'Sigillo dell’imperatore', slot: 'anello', rarity: 'leggendaria', tier: 0, boss: 'boss-scorpione', atk: 0.12, crit: 0.06, rate: 0.06, color: '#ffd23f', trim: '#c8302a', lore: 'Il pungiglione lo portava al posto della coda.' },
   { id: 'anello-luna', name: 'Anello della luna', slot: 'anello', rarity: 'leggendaria', tier: 0, atk: 0.1, hp: 0.1, crit: 0.04, color: '#d8e0f0', trim: '#b98cff', lore: 'Lo lascia solo chi cammina di notte: un mini-boss antico.' },
+  // ── posti segreti (settima mappa): non escono nei bauli ──
+  { id: 'guanti-contrabbandiere', name: 'Guanti del contrabbandiere', slot: 'guanti', rarity: 'rara', tier: 0, def: 6, rate: 0.07, crit: 0.03, color: '#4a3a2a', trim: '#c8a060', lore: 'Dita sottili per aprire casse che non sono tue.' },
+  { id: 'stivali-radura', name: 'Stivali della radura', slot: 'stivali', rarity: 'epica', tier: 0, def: 8, spd: 0.1, hp: 0.06, color: '#3a5a2a', trim: '#d8f08a', lore: 'Non lasciano impronte. I fiori si rialzano dopo il passo.' },
+  { id: 'anello-sommerso', name: 'Anello sommerso', slot: 'anello', rarity: 'epica', tier: 0, hp: 0.1, atk: 0.06, color: '#2a5a6a', trim: '#8affd0', lore: 'Ha passato cento anni sott’acqua e non ha perso il suo verde.' },
+  { id: 'elmo-miraggio', name: 'Elmo del miraggio', slot: 'elmo', rarity: 'epica', tier: 0, def: 12, crit: 0.05, color: '#c9a86a', trim: '#7cf0ff', lore: 'A guardarlo bene, non c’è. A colpirlo, sì.' },
 ];
 
 export const GEAR_BY_ID: Record<string, GearDef> = Object.fromEntries(GEAR.map((g) => [g.id, g]));

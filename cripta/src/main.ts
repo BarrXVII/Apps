@@ -259,6 +259,7 @@ import {
   type PetSpec,
 } from "./game/pets";
 import { petDialog } from "./ui/pets";
+import { Mondo } from "./mondo";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const fx = document.getElementById("fx") as HTMLElement;
@@ -1134,6 +1135,7 @@ function openShop(id: ShopId) {
       stock(id, profile, {
         potions: run!.potions,
         hero: world?.team[world.active].def.id,
+        duel: mondo().dueling,
       }),
     buy: (offer) => {
       if (!world || !run) return "chiuso";
@@ -1141,6 +1143,7 @@ function openShop(id: ShopId) {
       const r = buy(id, offer, profile, {
         potions: run.potions,
         hero: world.team[world.active].def.id,
+        duel: mondo().dueling,
       });
       if (typeof r === "string") {
         toast(r);
@@ -1174,6 +1177,7 @@ function openShop(id: ShopId) {
       toast(r.msg);
       const friend = story.onBuy(id, spent - profile.coins);
       if (friend) toast(friend, 3, "#ff8aa0");
+      mondo().bought(r);
       saveWorld();
       return null;
     },
@@ -1438,6 +1442,13 @@ let tower: { floor: number; start: number; seed: number; data: DungeonData; next
 const towerRec = () => (profile.torre = cleanTowerRecord(profile.torre));
 
 /** Il portone della torre: record, classifica e da che piano partire. */
+/** davanti al portone della Torre dell'Infinito (fuori dal villaggio, a nord-est) */
+function towerDoorNear(): boolean {
+  const door = MAP.tower?.door;
+  if (!door || !world || outside || tower || world.d !== MAP || world.hero.dead) return false;
+  return Math.hypot(world.hero.x - (door.x + 0.5), world.hero.z - (door.y + 0.5)) < 1.8;
+}
+
 function openTowerGate() {
   if (!world || modal || outside) return;
   if (coop?.role === "guest") {
@@ -1626,9 +1637,9 @@ function exitTower(fallen = false) {
   world = outside;
   outside = null;
   view.leaveTower();
-  const gate = (MAP as { tower?: { x: number; y: number } }).tower;
+  const gate = MAP.tower?.door;
   const x = gate ? gate.x + 0.5 : world.hero.x;
-  const z = gate ? gate.y + 1.6 : world.hero.z;
+  const z = gate ? gate.y + 0.9 : world.hero.z;
   world.rejoin(room.active, x, z, 0);
   world.sheltered.delete(world.team);
   // i forzieri della torre non restano nel salvataggio
@@ -2099,6 +2110,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
       if (!outside || insideBld) daily({ kind: "baule" });
     }
     gear = rollGear(tier, profile.gear, () => rng.next(), rich);
+    mondo().chestOpened(rich);
   }
   const l = loot;
   modal = true;
@@ -2908,6 +2920,21 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       }
       pin(x, y, 7, on ? "#5ef0ff" : "#6a7078", "◆");
     }
+    // mondo: Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro
+    for (const m of mondo().mapMarks()) {
+      const [x, y] = P(m.x, m.z);
+      if (m.ring) {
+        g.beginPath();
+        g.arc(x, y, m.ring * k, 0, Math.PI * 2);
+        g.setLineDash([5, 4]);
+        g.strokeStyle = "rgba(255,106,90,0.8)";
+        g.lineWidth = 2;
+        g.stroke();
+        g.setLineDash([]);
+      }
+      pin(x, y, m.r, m.color, m.glyph);
+      if (m.label) labels.push([m.label, x, y, 12, m.labelColor ?? "#f2e6c8", 9]);
+    }
     if (wevent) {
       const [x, y] = P(wevent.x, wevent.z);
       g.beginPath();
@@ -2978,6 +3005,7 @@ function openJournal() {
     armory: () => openArmory(),
     calendar: () => calendarLine(worldTempo()),
     secrets: () => setTimeout(() => story.openJournal(), 0),
+    treasure: () => setTimeout(() => mondo().showMaps(), 0),
     onClose: () => {
       if (!document.querySelector(".modal.grimoire")) modal = false;
     },
@@ -4463,6 +4491,18 @@ function worldTick(dt: number) {
   // il proprio compagno vicino: si accarezza (e si apre la sua finestra)
   const myPet = !nearNpc && !h.dead && !world.nearProp() ? petNear() : null;
   nearPet = myPet?.pet?.name ?? null;
+  // il portone della Torre dell'Infinito
+  if (!nearNpc && world.input.use && !world.nearProp() && towerDoorNear()) {
+    world.input.use = false;
+    if (coop?.role === "guest") toast("La Torre la apre chi ospita: chiediglielo!", 3);
+    else openTowerGate();
+    return;
+  }
+  // mondo: scavare sulla croce di una mappa del tesoro (prima della pesca)
+  if (!nearNpc && !world.nearProp() && world.input.use && mondo().use()) {
+    world.input.use = false;
+    return;
+  }
   if (myPet && world.input.use) {
     world.input.use = false;
     openPetMenu();
@@ -4473,6 +4513,7 @@ function worldTick(dt: number) {
     !nearPet &&
     !h.dead &&
     !world.nearProp() &&
+    !mondo().act() &&
     nearWater(h.x, h.z);
   if (fishHere && world.input.use) {
     world.input.use = false;
@@ -4619,6 +4660,7 @@ function hudInfo() {
       ? ""
       : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""} · ${seasonBadge(worldTempo())}`,
     fish: fishHere,
+    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : mondo().act(),
   };
 }
 
@@ -5493,6 +5535,36 @@ function guestTick(dt: number) {
   }
 }
 
+// ───────────────────────── mondo: panchine, segreti, tesori, duelli ─────────────────────────
+
+let mondoObj: Mondo | null = null;
+function mondo(): Mondo {
+  return (mondoObj ??= new Mondo({
+    map: MAP,
+    profile,
+    view,
+    ui,
+    world: () => world,
+    busy: () => modal || paused || !!outside,
+    setModal: (on) => (modal = on),
+    guest: () => coop?.role === "guest",
+    night: () => isNight,
+    weather: () => weather,
+    toast,
+    flash: (t, c) => hud.flash(t, c),
+    play: (s) => play(s as Parameters<typeof play>[0]),
+    save: () => saveWorld(),
+    grantWeapon: (id) => grantWeapon(ARMA_BY_ID[id]),
+    grantGear: (id) => grantGear(GEAR_BY_ID[id]),
+    addItem: (id, n) => addItem(profile.inv, id, n),
+    addCoins: (n) => {
+      if (coop?.role === "guest" || !world) profile.coins += n;
+      else world.coins += n;
+    },
+    freezeInput,
+  }));
+}
+
 // ───────────────────────── ciclo ─────────────────────────
 
 let lastT = performance.now();
@@ -5570,6 +5642,7 @@ function frame(now: number) {
     acc = 0;
     if (world && coop?.role === "host") hostTick(dt);
   }
+  if (world && run) mondo().tick(live || coop ? dt : 0);
   view.frame(live || coop || story.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
@@ -5721,5 +5794,6 @@ Object.assign(window, {
       return lanternGame;
     },
     story: { ...story.debug(), use: (id: string) => story.useSpot(id), refresh: () => (story.refreshVillage(), refreshMarks()) },
+    mondo: () => mondo(),
   },
 });

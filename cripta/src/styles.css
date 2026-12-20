@@ -7078,3 +7078,175 @@ button.x-trophy { cursor: pointer; width: 100%; }
   font-size: 0.8rem;
   min-height: 2.2em;
 }
+/* --- mondo: esplorazione nel diario --- */
+.jq-explore {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 8px 2px 2px;
+  font-size: 12px;
+  color: #cdb98a;
+}
+.jq-explore span {
+  white-space: nowrap;
+}
+
+/* --- mondo: mappa del tesoro strappata e luogo segreto --- */
+.modal.torn-map {
+  width: min(620px, 100%);
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+.tm-art {
+  flex: none;
+  width: min(240px, 42vh, 40vw);
+  aspect-ratio: 1;
+}
+.tm-canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+  filter: drop-shadow(0 6px 10px #000a);
+}
+.tm-canvas.tm-in {
+  animation: tm-unfold 0.45s cubic-bezier(0.2, 1.3, 0.5, 1);
+}
+@keyframes tm-unfold {
+  0% {
+    transform: rotate(-8deg) scale(0.6, 0.2);
+    opacity: 0;
+  }
+  60% {
+    transform: rotate(2deg) scale(1.04, 1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-1.5deg) scale(1);
+  }
+}
+.tm-side {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tm-side h2 {
+  text-align: left;
+  margin: 0;
+}
+.tm-region {
+  color: #cdb98a;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+}
+.tm-hint {
+  font-style: italic;
+  line-height: 1.35;
+}
+.tm-tip {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.tm-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tm-nav [hidden] {
+  display: none;
+}
+.tm-count {
+  font-size: 12px;
+  opacity: 0.8;
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .modal.torn-map {
+    padding: 12px 14px;
+  }
+  .tm-side h2 {
+    font-size: 1.15rem;
+  }
+  .tm-hint {
+    font-size: 13px;
+  }
+  .tm-tip {
+    font-size: 11px;
+  }
+}
+.modal.secret-found {
+  text-align: center;
+  align-items: center;
+}
+.sf-rune {
+  font-size: 34px;
+  color: #9fe7ff;
+  text-shadow: 0 0 12px #5ad0ff, 0 0 28px #2a7aff;
+  animation: sf-glow 1.6s ease-in-out infinite alternate;
+}
+@keyframes sf-glow {
+  from {
+    transform: scale(0.92) rotate(-6deg);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.08) rotate(6deg);
+    opacity: 1;
+  }
+}
+.sf-kind {
+  color: #9fe7ff;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+}
+.sf-lore {
+  font-style: italic;
+  line-height: 1.35;
+}
+.sf-gifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.sf-gifts span {
+  background: #0006;
+  border: 1px solid #c9a24a66;
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-size: 13px;
+  color: #ffd98a;
+}
+/* seduti in panchina: l'interfaccia si fa da parte per lasciar vedere il paesaggio */
+body.mondo-panorama .hud > :not(.use-btn):not(.touch-zone) {
+  transition: opacity 1.4s ease;
+  opacity: 0.06;
+}
+body.mondo-panorama .hud .use-btn {
+  opacity: 0.55;
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .modal.secret-found {
+    width: min(520px, 100%);
+    gap: 4px;
+    padding: 10px 14px;
+  }
+  .modal.secret-found h2 {
+    font-size: 1.1rem;
+    margin: 0;
+  }
+  .sf-rune {
+    font-size: 22px;
+  }
+  .sf-lore {
+    font-size: 13px;
+    margin: 0;
+  }
+  .sf-gifts span {
+    font-size: 12px;
+    padding: 1px 6px;
+  }
+}

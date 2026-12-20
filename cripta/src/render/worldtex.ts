@@ -96,18 +96,22 @@ function shadowOf(o: number): number {
   }
 }
 
+/** caselle per lato di un pezzo di terreno (texture da al massimo 64×16 = 1024 pixel) */
+export const CHUNK = 64;
+/** pixel per casella della versione sfocata, mostrata finché il pezzo vero non è dipinto */
+const LOW = 4;
+
 /**
- * Il terreno intero: 16 pixel per casella. Bordi tra terreni sfrangiati (non a quadretti),
+ * Il terreno: 16 pixel per casella. Bordi tra terreni sfrangiati (non a quadretti),
  * fili d'erba e sassi con luce e ombra, ciottoli smussati, acqua più scura al largo
  * e ombre morbide sotto alberi, rocce e case (la luce viene da sud-ovest come il sole).
+ * Si dipinge a pezzi (CHUNK caselle): ogni pixel dipende solo dalle coordinate globali,
+ * quindi i pezzi combaciano senza cuciture. `paint` dipinge un rettangolo con passo `step`
+ * pixel (16 = la texture vera, 4 = l'anteprima leggera).
  */
-function groundTexture(d: OverworldData): ImageData {
+export function groundPainter(d: OverworldData) {
   const W = d.w * GPX;
   const H = d.h * GPX;
-  // niente tela gigante (su iPhone oltre 16 milioni di pixel non si disegna): solo i pixel
-  const img = new ImageData(W, H);
-  const px = img.data;
-
   // i colori servono in sRGB (come i byte della texture), non nello spazio lineare di three.js
   const cols = Array.from({ length: d.w * d.h }, (_, i) => baseColor(d, i).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace));
   // distanza dalla riva per l'acqua (in caselle, fino a 4)
@@ -133,266 +137,268 @@ function groundTexture(d: OverworldData): ImageData {
       }
     }
   }
-
-  // ombre a terra
-  const shade = new Float32Array(W * H);
-  for (let ty = 0; ty < d.h; ty++)
-    for (let tx = 0; tx < d.w; tx++) {
-      const r = shadowOf(d.obj[ty * d.w + tx]);
-      if (!r) continue;
-      // il sole sta a sud-ovest: l'ombra cade verso nord-est
-      const cx = (tx + 0.5 + 0.35) * GPX;
-      const cy = (ty + 0.5 - 0.3) * GPX;
-      const R = r * GPX;
-      for (let y = Math.floor(cy - R); y <= cy + R; y++)
-        for (let x = Math.floor(cx - R * 1.2); x <= cx + R * 1.2; x++) {
-          if (x < 0 || y < 0 || x >= W || y >= H) continue;
-          const e = ((x - cx) / (R * 1.2)) ** 2 + ((y - cy) / R) ** 2;
-          if (e >= 1) continue;
-          const k = (1 - e) * 0.6 + 0.25;
-          const p = y * W + x;
-          shade[p] = Math.max(shade[p], Math.min(0.55, k));
-        }
-    }
-
   const tileAt = (x: number, y: number) => {
     const tx = Math.max(0, Math.min(d.w - 1, x >> 4));
     const ty = Math.max(0, Math.min(d.h - 1, y >> 4));
     return ty * d.w + tx;
   };
 
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const own = tileAt(x, y);
-      // bordo sfrangiato: si guarda un pixel spostato un po' a caso
-      const jx = x + Math.floor((hash(x, y, 1) - 0.5) * 7);
-      const jy = y + Math.floor((hash(x, y, 2) - 0.5) * 7);
-      let t = tileAt(jx, jy);
-      if (d.ground[own] === G.PONTE || d.ground[t] === G.PONTE || d.ground[own] === G.TAVOLATO || d.ground[t] === G.TAVOLATO) t = own;
-      const gt = d.ground[t];
-      const c = cols[t];
-      let v = 0.9 + (smooth(x, y, 24, 3) - 0.5) * 0.18 + (hash(x, y, 4) - 0.5) * 0.08;
-      let rr = c.r;
-      let gg = c.g;
-      let bb = c.b;
-      switch (gt) {
-        case G.ERBA: {
-          // fili d'erba: pixel chiaro con l'ombra sotto
-          if (hash(x, y, 5) < 0.09) v *= 1.28;
-          else if (hash(x, y - 1, 5) < 0.09) v *= 0.72;
-          // ciuffi più scuri e chiazze secche
-          const m = smooth(x, y, 10, 6);
-          if (m > 0.72) v *= 0.86;
-          if (smooth(x, y, 40, 7) > 0.78) {
-            rr += 0.05;
-            gg += 0.02;
+  /**
+   * Dipinge le righe [ly0, ly1) del rettangolo di caselle (tx0, ty0, nw×nh) in `px`
+   * (larghezza nw*GPX/step). Le ombre a terra vanno calcolate prima con `shadeFor`.
+   */
+  const paintRows = (tx0: number, ty0: number, nw: number, step: number, shade: Float32Array, px: Uint8ClampedArray, ly0: number, ly1: number) => {
+    const OW = (nw * GPX) / step;
+    const X0 = tx0 * GPX;
+    const Y0 = ty0 * GPX;
+    for (let ly = ly0; ly < ly1; ly++)
+      for (let lx = 0; lx < OW; lx++) {
+        const x = X0 + lx * step;
+        const y = Y0 + ly * step;
+        const own = tileAt(x, y);
+        // bordo sfrangiato: si guarda un pixel spostato un po' a caso
+        const jx = x + Math.floor((hash(x, y, 1) - 0.5) * 7);
+        const jy = y + Math.floor((hash(x, y, 2) - 0.5) * 7);
+        let t = tileAt(jx, jy);
+        if (d.ground[own] === G.PONTE || d.ground[t] === G.PONTE || d.ground[own] === G.TAVOLATO || d.ground[t] === G.TAVOLATO) t = own;
+        const gt = d.ground[t];
+        const c = cols[t];
+        let v = 0.9 + (smooth(x, y, 24, 3) - 0.5) * 0.18 + (hash(x, y, 4) - 0.5) * 0.08;
+        let rr = c.r;
+        let gg = c.g;
+        let bb = c.b;
+        switch (gt) {
+          case G.ERBA: {
+            // fili d'erba: pixel chiaro con l'ombra sotto
+            if (hash(x, y, 5) < 0.09) v *= 1.28;
+            else if (hash(x, y - 1, 5) < 0.09) v *= 0.72;
+            // ciuffi più scuri e chiazze secche
+            const m = smooth(x, y, 10, 6);
+            if (m > 0.72) v *= 0.86;
+            if (smooth(x, y, 40, 7) > 0.78) {
+              rr += 0.05;
+              gg += 0.02;
+            }
+            break;
           }
-          break;
-        }
-        case G.SENTIERO:
-        case G.FANGO: {
-          // sassolini: luce in alto a sinistra, ombra in basso a destra
-          if (hash(x, y, 8) < 0.035) v *= 1.35;
-          else if (hash(x - 1, y - 1, 8) < 0.035) v *= 0.68;
-          // solchi delle ruote
-          const ly = y & 15;
-          if (gt === G.SENTIERO && (ly === 5 || ly === 11) && hash(x >> 2, y, 9) < 0.6) v *= 0.88;
-          if (gt === G.FANGO && smooth(x, y, 8, 10) > 0.68) {
-            v *= 0.75;
-            if (hash(x, y, 11) < 0.05) v *= 1.6;
+          case G.SENTIERO:
+          case G.FANGO: {
+            // sassolini: luce in alto a sinistra, ombra in basso a destra
+            if (hash(x, y, 8) < 0.035) v *= 1.35;
+            else if (hash(x - 1, y - 1, 8) < 0.035) v *= 0.68;
+            // solchi delle ruote
+            const ly = y & 15;
+            if (gt === G.SENTIERO && (ly === 5 || ly === 11) && hash(x >> 2, y, 9) < 0.6) v *= 0.88;
+            if (gt === G.FANGO && smooth(x, y, 8, 10) > 0.68) {
+              v *= 0.75;
+              if (hash(x, y, 11) < 0.05) v *= 1.6;
+            }
+            break;
           }
-          break;
-        }
-        case G.PIETRA:
-        case G.PIAZZA: {
-          // ciottoli smussati: fuga scura, bordo alto chiaro, bordo basso scuro
-          const row = Math.floor(y / 6);
-          const cxp = (x + (row % 2) * 3) % 6;
-          const cyp = y % 6;
-          const cell = hash(Math.floor((x + (row % 2) * 3) / 6), row, 12);
-          v *= 0.92 + cell * 0.16;
-          if (cxp === 0 || cyp === 0) v *= 0.55;
-          else if (cyp === 1 || cxp === 1) v *= 1.16;
-          else if (cyp === 5 || cxp === 5) v *= 0.82;
-          break;
-        }
-        case G.ACQUA: {
-          const dp = deep[t] === 255 ? 4 : deep[t];
-          v *= 1.12 - dp * 0.08;
-          // creste delle onde: tratti chiari orizzontali
-          const wave = hash(Math.floor((x + Math.floor(y / 5) * 3) / 5), Math.floor(y / 3), 13);
-          if (wave < 0.07 && y % 3 === 0) v *= 1.55;
-          // schiuma vicino a riva
-          if (dp <= 1 && hash(x, y, 14) < 0.18) {
-            rr = gg = bb = 0.75;
+          case G.PIETRA:
+          case G.PIAZZA: {
+            // ciottoli smussati: fuga scura, bordo alto chiaro, bordo basso scuro
+            const row = Math.floor(y / 6);
+            const cxp = (x + (row % 2) * 3) % 6;
+            const cyp = y % 6;
+            const cell = hash(Math.floor((x + (row % 2) * 3) / 6), row, 12);
+            v *= 0.92 + cell * 0.16;
+            if (cxp === 0 || cyp === 0) v *= 0.55;
+            else if (cyp === 1 || cxp === 1) v *= 1.16;
+            else if (cyp === 5 || cxp === 5) v *= 0.82;
+            break;
           }
-          break;
-        }
-        case G.CENERE: {
-          // crepe con un filo di brace
-          const n = smooth(x, y, 12, 15);
-          const crack = Math.abs(Math.sin(x * 0.21 + n * 9) + Math.sin(y * 0.17 - n * 7));
-          if (crack < 0.035 && smooth(x, y, 30, 23) > 0.45) {
-            rr = 0.9;
-            gg = 0.35;
-            bb = 0.1;
-            v = 0.8 + hash(x, y, 16) * 0.3;
-          } else if (crack < 0.16) v *= 0.7;
-          if (hash(x, y, 17) < 0.03) v *= 1.3;
-          break;
-        }
-        case G.PALUDE: {
-          // pozze d'acqua scura con un riflesso
-          const m = smooth(x, y, 14, 18);
-          if (m > 0.63) {
-            rr = 0.16;
-            gg = 0.22;
-            bb = 0.2;
-            if (hash(x, y, 19) < 0.04) v *= 1.9;
-            else if (m < 0.66) v *= 1.25;
-          } else if (hash(x, y, 20) < 0.08) v *= 1.22;
-          else if (hash(x, y - 1, 20) < 0.08) v *= 0.75;
-          break;
-        }
-        case G.SABBIA: {
-          // increspature del vento: onde lunghe con il lato in ombra, granelli chiari
-          const n = smooth(x, y, 30, 24);
-          const rip = Math.sin(y * 0.55 + x * 0.12 + n * 6);
-          if (rip > 0.82) v *= 1.12;
-          else if (rip < -0.86) v *= 0.84;
-          if (hash(x, y, 25) < 0.05) v *= 1.18;
-          else if (hash(x, y, 26) < 0.02) v *= 0.8;
-          break;
-        }
-        case G.NEVE: {
-          // neve soffice: avvallamenti morbidi in ombra azzurrina, brillii
-          const m = smooth(x, y, 16, 27);
-          if (m > 0.7) {
-            rr *= 0.9;
-            gg *= 0.95;
-            v *= 0.94;
+          case G.ACQUA: {
+            const dp = deep[t] === 255 ? 4 : deep[t];
+            v *= 1.12 - dp * 0.08;
+            // creste delle onde: tratti chiari orizzontali
+            const wave = hash(Math.floor((x + Math.floor(y / 5) * 3) / 5), Math.floor(y / 3), 13);
+            if (wave < 0.07 && y % 3 === 0) v *= 1.55;
+            // schiuma vicino a riva
+            if (dp <= 1 && hash(x, y, 14) < 0.18) {
+              rr = gg = bb = 0.75;
+            }
+            break;
           }
-          if (hash(x, y, 28) < 0.012) v *= 1.25;
-          else if (hash(x, y - 1, 29) < 0.03) v *= 0.93;
-          break;
-        }
-        case G.GHIACCIO: {
-          // lastra lucida: crepe bianche sottili e riflessi diagonali
-          const n = smooth(x, y, 14, 30);
-          const crack = Math.abs(Math.sin(x * 0.19 - n * 8) + Math.sin(y * 0.23 + n * 6));
-          if (crack < 0.04) {
-            rr = gg = bb = 0.95;
-            v = 1;
-          } else {
-            const shine = (x + y) % 22;
-            if (shine < 2 && smooth(x, y, 40, 31) > 0.5) v *= 1.22;
-            v *= 0.95 + n * 0.12;
+          case G.CENERE: {
+            // crepe con un filo di brace
+            const n = smooth(x, y, 12, 15);
+            const crack = Math.abs(Math.sin(x * 0.21 + n * 9) + Math.sin(y * 0.17 - n * 7));
+            if (crack < 0.035 && smooth(x, y, 30, 23) > 0.45) {
+              rr = 0.9;
+              gg = 0.35;
+              bb = 0.1;
+              v = 0.8 + hash(x, y, 16) * 0.3;
+            } else if (crack < 0.16) v *= 0.7;
+            if (hash(x, y, 17) < 0.03) v *= 1.3;
+            break;
           }
-          break;
-        }
-        case G.MUSCHIO: {
-          // tappeto di muschio a cuscinetti, con puntini di spore che brillano
-          if (hash(x, y, 32) < 0.1) v *= 1.22;
-          else if (hash(x, y - 1, 32) < 0.1) v *= 0.75;
-          if (smooth(x, y, 12, 33) > 0.72) v *= 0.82;
-          if (hash(x, y, 34) < 0.006) {
-            rr = 0.5;
-            gg = 1;
-            bb = 0.7;
-            v = 1;
+          case G.PALUDE: {
+            // pozze d'acqua scura con un riflesso
+            const m = smooth(x, y, 14, 18);
+            if (m > 0.63) {
+              rr = 0.16;
+              gg = 0.22;
+              bb = 0.2;
+              if (hash(x, y, 19) < 0.04) v *= 1.9;
+              else if (m < 0.66) v *= 1.25;
+            } else if (hash(x, y, 20) < 0.08) v *= 1.22;
+            else if (hash(x, y - 1, 20) < 0.08) v *= 0.75;
+            break;
           }
-          break;
+          case G.SABBIA: {
+            // increspature del vento: onde lunghe con il lato in ombra, granelli chiari
+            const n = smooth(x, y, 30, 24);
+            const rip = Math.sin(y * 0.55 + x * 0.12 + n * 6);
+            if (rip > 0.82) v *= 1.12;
+            else if (rip < -0.86) v *= 0.84;
+            if (hash(x, y, 25) < 0.05) v *= 1.18;
+            else if (hash(x, y, 26) < 0.02) v *= 0.8;
+            break;
+          }
+          case G.NEVE: {
+            // neve soffice: avvallamenti morbidi in ombra azzurrina, brillii
+            const m = smooth(x, y, 16, 27);
+            if (m > 0.7) {
+              rr *= 0.9;
+              gg *= 0.95;
+              v *= 0.94;
+            }
+            if (hash(x, y, 28) < 0.012) v *= 1.25;
+            else if (hash(x, y - 1, 29) < 0.03) v *= 0.93;
+            break;
+          }
+          case G.GHIACCIO: {
+            // lastra lucida: crepe bianche sottili e riflessi diagonali
+            const n = smooth(x, y, 14, 30);
+            const crack = Math.abs(Math.sin(x * 0.19 - n * 8) + Math.sin(y * 0.23 + n * 6));
+            if (crack < 0.04) {
+              rr = gg = bb = 0.95;
+              v = 1;
+            } else {
+              const shine = (x + y) % 22;
+              if (shine < 2 && smooth(x, y, 40, 31) > 0.5) v *= 1.22;
+              v *= 0.95 + n * 0.12;
+            }
+            break;
+          }
+          case G.MUSCHIO: {
+            // tappeto di muschio a cuscinetti, con puntini di spore che brillano
+            if (hash(x, y, 32) < 0.1) v *= 1.22;
+            else if (hash(x, y - 1, 32) < 0.1) v *= 0.75;
+            if (smooth(x, y, 12, 33) > 0.72) v *= 0.82;
+            if (hash(x, y, 34) < 0.006) {
+              rr = 0.5;
+              gg = 1;
+              bb = 0.7;
+              v = 1;
+            }
+            break;
+          }
+          case G.TAVOLATO:
+          case G.PONTE: {
+            // assi con le fughe e i chiodi
+            const ly = y % 5;
+            v = 0.92 + hash(x >> 3, Math.floor(y / 5), 21) * 0.16;
+            if (ly === 0) v *= 0.5;
+            else if (ly === 1) v *= 1.15;
+            else if (ly === 4) v *= 0.85;
+            if ((x & 7) === 2 && ly === 2) v *= 0.55;
+            if (hash(x, y, 22) < 0.12) v *= 0.9;
+            break;
+          }
         }
-        case G.TAVOLATO:
-        case G.PONTE: {
-          // assi con le fughe e i chiodi
-          const ly = y % 5;
-          v = 0.92 + hash(x >> 3, Math.floor(y / 5), 21) * 0.16;
-          if (ly === 0) v *= 0.5;
-          else if (ly === 1) v *= 1.15;
-          else if (ly === 4) v *= 0.85;
-          if ((x & 7) === 2 && ly === 2) v *= 0.55;
-          if (hash(x, y, 22) < 0.12) v *= 0.9;
-          break;
-        }
+        const s = 1 - shade[ly * OW + lx];
+        const k = Math.max(0, v * s);
+        const p = (ly * OW + lx) * 4;
+        px[p] = Math.min(255, rr * k * 255);
+        px[p + 1] = Math.min(255, gg * k * 255);
+        px[p + 2] = Math.min(255, bb * k * 255);
+        px[p + 3] = 255;
       }
-      const s = 1 - shade[y * W + x];
-      const k = Math.max(0, v * s);
-      const p = (y * W + x) * 4;
-      px[p] = Math.min(255, rr * k * 255);
-      px[p + 1] = Math.min(255, gg * k * 255);
-      px[p + 2] = Math.min(255, bb * k * 255);
-      px[p + 3] = 255;
-    }
-  return img;
-}
+  };
 
-/** Lato di un riquadro del terreno, in caselle: 128 caselle = 2048 pixel, che ogni telefono sa caricare. */
-export const GROUND_CHUNK = 128;
+  /** ombre a terra del rettangolo (il sole sta a sud-ovest: l'ombra cade verso nord-est) */
+  const shadeFor = (tx0: number, ty0: number, nw: number, nh: number, step: number) => {
+    const OW = (nw * GPX) / step;
+    const OH = (nh * GPX) / step;
+    const shade = new Float32Array(OW * OH);
+    const X0 = tx0 * GPX;
+    const Y0 = ty0 * GPX;
+    for (let ty = Math.max(0, ty0 - 3); ty < Math.min(d.h, ty0 + nh + 3); ty++)
+      for (let tx = Math.max(0, tx0 - 3); tx < Math.min(d.w, tx0 + nw + 3); tx++) {
+        const r = shadowOf(d.obj[ty * d.w + tx]);
+        if (!r) continue;
+        const cx = (tx + 0.5 + 0.35) * GPX;
+        const cy = (ty + 0.5 - 0.3) * GPX;
+        const R = r * GPX;
+        const ly0 = Math.max(0, Math.ceil((cy - R - Y0) / step));
+        const ly1 = Math.min(OH - 1, Math.floor((cy + R - Y0) / step));
+        const lx0 = Math.max(0, Math.ceil((cx - R * 1.2 - X0) / step));
+        const lx1 = Math.min(OW - 1, Math.floor((cx + R * 1.2 - X0) / step));
+        for (let ly = ly0; ly <= ly1; ly++)
+          for (let lx = lx0; lx <= lx1; lx++) {
+            const x = X0 + lx * step;
+            const y = Y0 + ly * step;
+            const e = ((x - cx) / (R * 1.2)) ** 2 + ((y - cy) / R) ** 2;
+            if (e >= 1) continue;
+            const k = (1 - e) * 0.6 + 0.25;
+            const p = ly * OW + lx;
+            shade[p] = Math.max(shade[p], Math.min(0.55, k));
+          }
+      }
+    return shade;
+  };
 
-/** Un riquadro del terreno: la sua texture e le caselle che copre. */
-export interface GroundChunk {
-  tex: THREE.CanvasTexture;
-  tx: number;
-  ty: number;
-  tw: number;
-  th: number;
-}
-
-/**
- * Il terreno a riquadri. Prima era una texture sola di oltre 5000×5500 pixel: troppo per molti
- * telefoni (limite 4096, o 16 milioni di pixel per tela su iPhone). E dopo il caricamento la tela
- * veniva svuotata: se il telefono perdeva la grafica (memoria piena, cambio di app) three.js
- * ricaricava una tela di 1 pixel e tutto il pavimento diventava di un solo colore scuro.
- * Ora i riquadri sono piccoli e `repaintGround` li ridipinge quando la grafica torna.
- */
-/** I rettangoli dei riquadri: coprono tutta la mappa senza buchi né sovrapposizioni. */
-export function chunkRects(w: number, h: number): { tx: number; ty: number; tw: number; th: number }[] {
-  const out: { tx: number; ty: number; tw: number; th: number }[] = [];
-  for (let ty = 0; ty < h; ty += GROUND_CHUNK) for (let tx = 0; tx < w; tx += GROUND_CHUNK) out.push({ tx, ty, tw: Math.min(GROUND_CHUNK, w - tx), th: Math.min(GROUND_CHUNK, h - ty) });
-  return out;
-}
-
-export function groundChunks(d: OverworldData): GroundChunk[] {
-  const out: GroundChunk[] = [];
-  for (const { tx, ty, tw, th } of chunkRects(d.w, d.h)) {
-    const tex = new THREE.CanvasTexture(document.createElement('canvas'));
+  const toTex = (cv: HTMLCanvasElement) => {
+    const tex = new THREE.CanvasTexture(cv);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.generateMipmaps = false;
     tex.colorSpace = THREE.SRGBColorSpace;
-    out.push({ tex, tx, ty, tw, th });
-  }
-  repaintGround(d, out);
-  return out;
+    // appena caricata sulla GPU si libera la tela
+    tex.onUpdate = () => {
+      cv.width = cv.height = 1;
+      tex.onUpdate = null;
+    };
+    return tex;
+  };
+
+  /**
+   * Un lavoro di pittura a fette: `run(ms)` dipinge righe finché non scade il tempo e
+   * restituisce la texture quando ha finito (niente scatti mentre si cammina).
+   */
+  const job = (tx0: number, ty0: number, nw: number, nh: number, step: number) => {
+    const OW = (nw * GPX) / step;
+    const OH = (nh * GPX) / step;
+    const cv = document.createElement('canvas');
+    cv.width = OW;
+    cv.height = OH;
+    const g = cv.getContext('2d')!;
+    const img = g.createImageData(OW, OH);
+    let shade: Float32Array | null = null;
+    let row = 0;
+    return {
+      run(ms: number): THREE.CanvasTexture | null {
+        const t0 = performance.now();
+        shade ??= shadeFor(tx0, ty0, nw, nh, step);
+        while (row < OH) {
+          const r1 = Math.min(OH, row + 16);
+          paintRows(tx0, ty0, nw, step, shade, img.data, row, r1);
+          row = r1;
+          if (performance.now() - t0 > ms) break;
+        }
+        if (row < OH) return null;
+        g.putImageData(img, 0, 0);
+        return toTex(cv);
+      },
+    };
+  };
+  return { W, H, job };
 }
 
-/** Dipinge (o ridipinge, dopo una perdita della grafica) tutti i riquadri del terreno. */
-export function repaintGround(d: OverworldData, chunks: GroundChunk[]) {
-  const img = groundTexture(d);
-  const W = img.width;
-  for (const c of chunks) {
-    const cw = c.tw * GPX;
-    const ch = c.th * GPX;
-    const cv = document.createElement('canvas');
-    cv.width = cw;
-    cv.height = ch;
-    const part = new ImageData(cw, ch);
-    const src = new Uint32Array(img.data.buffer);
-    const dst = new Uint32Array(part.data.buffer);
-    const x0 = c.tx * GPX;
-    const y0 = c.ty * GPX;
-    for (let y = 0; y < ch; y++) dst.set(src.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + cw), y * cw);
-    cv.getContext('2d')!.putImageData(part, 0, 0);
-    c.tex.image = cv;
-    c.tex.needsUpdate = true;
-    // appena caricata sulla GPU si libera la tela (si ridipinge solo se la grafica va persa)
-    c.tex.onUpdate = () => {
-      cv.width = cv.height = 1;
-      c.tex.onUpdate = null;
-    };
-  }
-}
+export type GroundPainter = ReturnType<typeof groundPainter>;
+export const GROUND_LOW = LOW;
 
 // ───────────────────────── texture degli oggetti ─────────────────────────
 // Quasi grigie: il colore lo dà ogni istanza. Valore medio vicino a 1, così i colori restano quelli.

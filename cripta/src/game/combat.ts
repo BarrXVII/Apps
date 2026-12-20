@@ -110,6 +110,8 @@ export interface Unit {
   stagger?: number;
   /** seduto su una sedia della locanda (posa da seduto) */
   sit?: boolean;
+  /** avversario di un duello nell'arena del villaggio: combatte anche dentro le mura */
+  arena?: boolean;
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number>; kind?: 'scudo' | 'squarcio' | 'spettro' | 'unico'; color?: string; mods?: UniqueHit };
   /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
   leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number; u?: UniqueDef };
@@ -3043,7 +3045,7 @@ export class World {
         u.cast = null;
         return;
       }
-    } else if (this.open && u.awake && !u.boss && u.kind !== 'evocato' && (this.inVillage(h.x, h.z) || h.dead || dist(u.x, u.z, h.x, h.z) > 18)) {
+    } else if (this.open && u.awake && !u.boss && u.kind !== 'evocato' && ((this.inVillage(h.x, h.z) && !u.arena) || h.dead || dist(u.x, u.z, h.x, h.z) > 18)) {
       // mostri senza campo (evocati dai boss, melme divise): smettono di inseguire
       u.awake = false;
       u.moving = false;
