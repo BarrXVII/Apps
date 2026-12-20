@@ -20,9 +20,9 @@ export type Role = 'Guerriero' | 'Difensore' | 'Tiratore' | 'Mago' | 'Supporto' 
 
 export type Build = 'umano' | 'robusto' | 'piccolo' | 'golem' | 'drago';
 /** taglio dell'abito sul busto: rende ogni eroe riconoscibile a colpo d'occhio */
-export type Chest = 'grembiule' | 'cotta' | 'giaco' | 'corsetto' | 'saio' | 'veste-rune' | 'pelli' | 'kimono' | 'cappotto' | 'regale' | 'piumino';
+export type Chest = 'grembiule' | 'cotta' | 'giaco' | 'corsetto' | 'saio' | 'veste-rune' | 'pelli' | 'kimono' | 'cappotto' | 'regale' | 'piumino' | 'felpa';
 /** segni sul viso */
-export type Face = 'cicatrice' | 'pittura' | 'trucco' | 'benda' | 'baffi' | 'rughe' | 'sorriso';
+export type Face = 'cicatrice' | 'pittura' | 'trucco' | 'benda' | 'baffi' | 'rughe' | 'sorriso' | 'barbetta' | 'orecchini';
 export type Hat =
   | 'nessuno'
   | 'elmo'
@@ -43,7 +43,9 @@ export type Hat =
   | 'corona-spine'
   | 'pelle-lupo'
   | 'cilindro'
-  | 'parka';
+  | 'parka'
+  /** occhiali da vista alzati sulla testa (il colore della montatura è trim) */
+  | 'occhiali';
 
 /** Pezzi di equipaggiamento in più, per rendere ogni eroe e skin riconoscibile. */
 export type Extra =
@@ -63,7 +65,9 @@ export type Extra =
   | 'faretra'
   | 'ali-ossa'
   | 'barba'
-  | 'borsa';
+  | 'borsa'
+  /** lacci bianchi del cappuccio della felpa */
+  | 'lacci';
 export type Weapon =
   | 'martello'
   | 'arco'
@@ -126,6 +130,9 @@ export interface Skin {
   /** occhi luminosi */
   eyes?: string;
   extras?: Extra[];
+  /** montatura degli occhiali (cappello "occhiali") e stemma della felpa */
+  specs?: string;
+  badge?: string;
 }
 
 /** forma dei capelli */

@@ -6,7 +6,7 @@ import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } f
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
-import { enemyXp } from './quests';
+import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
 import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
@@ -87,6 +87,8 @@ export interface Unit {
   guard: number;
   parryT: number;
   parryCd: number;
+  /** seduto su una sedia della locanda (posa da seduto) */
+  sit?: boolean;
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number>; kind?: 'scudo' | 'squarcio' | 'spettro' | 'unico'; color?: string; mods?: UniqueHit };
   /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
   leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number; u?: UniqueDef };
@@ -228,7 +230,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -277,7 +279,10 @@ export type SoundId =
   | 'maledizione'
   | 'campana'
   | 'fuoco'
-  | 'ruggito';
+  | 'ruggito'
+  | 'sedia'
+  | 'freccette'
+  | 'fischio';
 
 export interface HeroSlot {
   def: HeroDef;
@@ -379,6 +384,8 @@ export interface Prop {
   name?: string;
   bld?: number;
   rich?: boolean;
+  /** sedie: da che parte guarda chi si siede */
+  face?: number;
 }
 
 /** Cosa fa ogni oggetto: etichetta del pulsante e breve spiegazione. */
@@ -409,6 +416,9 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   libreria: { name: 'Libreria', action: 'Leggi un libro' },
   mappe: { name: 'Tavolo delle mappe', action: 'Studia la mappa' },
   albo: { name: 'Albo degli eroi', action: 'Sfoglia' },
+  sedia: { name: 'Sedia', action: 'Siediti' },
+  stanza: { name: 'Stanza della locanda', action: 'Prendi una stanza e riposa' },
+  freccette: { name: 'Bersaglio', action: 'Tira le freccette' },
   diario: { name: 'Diario di viaggio', action: 'Salva o carica' },
   forziere: { name: 'Forziere senza fondo', action: 'Deposita o riprendi' },
   botti: { name: 'Botti di sidro', action: 'Spilla un boccale' },
@@ -554,8 +564,8 @@ export class World {
       }
     }
     for (const p of d.props) {
-      const cost = p.kind === 'pozzo' ? 12 + d.floor * 3 : p.kind === 'incudine' ? 20 + d.floor * 4 : 0;
-      this.props.push({ id: this.nextId++, kind: p.kind, variant: p.variant, x: p.x + 0.5, z: p.y + 0.5, used: p.kind === 'terme' && run.springUsed, cost, key: p.key, tier: p.tier, name: p.name, bld: p.bld, rich: p.rich });
+      const cost = p.kind === 'pozzo' ? 12 + d.floor * 3 : p.kind === 'incudine' ? 20 + d.floor * 4 : p.kind === 'stanza' ? ROOM_PRICE : 0;
+      this.props.push({ id: this.nextId++, kind: p.kind, variant: p.variant, x: p.x + 0.5, z: p.y + 0.5, used: p.kind === 'terme' && run.springUsed, cost, key: p.key, tier: p.tier, name: p.name, bld: p.bld, rich: p.rich, face: p.face });
     }
   }
 
@@ -2362,6 +2372,23 @@ export class World {
       return;
     }
 
+    // seduti a un tavolo: si resta fermi finché non ci si muove, si attacca o si para
+    if (this.seat) {
+      const inp = this.input;
+      if (Math.hypot(inp.mx, inp.mz) > 0.1 || inp.attack || inp.attackTap || inp.block || h.dead || h.stun > 0) this.standUp();
+      else {
+        h.x = this.seat.x;
+        h.z = this.seat.z;
+        h.face = this.seat.face;
+        h.moving = false;
+        // ci si riposa: la resistenza torna in fretta e la vita sale piano
+        const n = this.needs;
+        n.sta = Math.min(STA_MAX, n.sta + STA_MAX * 0.12 * dt);
+        if (n.exhausted && n.sta >= 35) n.exhausted = false;
+        this.heal(h, h.maxHp * 0.015 * dt, false);
+        return;
+      }
+    }
     const frozen = h.stun > 0 || h.freeze > 0;
     // Parata: tenendo premuto si alza la guardia; i primi istanti valgono una parata perfetta.
     // Dopo averla abbassata serve un attimo prima che torni la finestra perfetta (niente pressioni a raffica).
@@ -3244,6 +3271,43 @@ export class World {
     return true;
   }
 
+  /** seduti su una sedia della locanda: posto e direzione */
+  seat: { x: number; z: number; face: number; propId: number } | null = null;
+
+  /** Ci si alza dalla sedia (muovendosi, attaccando o parando). */
+  standUp() {
+    if (!this.seat) return;
+    const s = this.seat;
+    this.seat = null;
+    this.hero.sit = false;
+    // un passo avanti, così non si resta dentro la sedia
+    this.hero.x = s.x + Math.sin(s.face) * 0.15;
+    this.hero.z = s.z + Math.cos(s.face) * 0.15;
+    this.events.push({ k: 'atterraggio', x: this.hero.x, z: this.hero.z, r: 0.4 });
+  }
+
+  /**
+   * Una dormita: tutta la squadra in piedi e in piena salute, stati negativi via, resistenza piena.
+   * Con un prezzo (la stanza della locanda) paga prima: false se non bastano le monete.
+   */
+  rest(cost = 0, x = this.hero.x, z = this.hero.z): boolean {
+    if (cost > 0 && !this.spend(cost)) return false;
+    const h = this.hero;
+    for (const s of this.team) {
+      s.alive = true;
+      s.hp = s.stats.hp;
+      s.faithUsed = false;
+    }
+    h.hp = h.maxHp;
+    h.burn = h.bleed = h.stun = h.freeze = h.slow = 0;
+    const n = this.needs;
+    n.sta = STA_MAX;
+    n.exhausted = false;
+    this.events.push({ k: 'riposo', x, z });
+    this.events.push({ k: 'suono', s: 'terme' });
+    return true;
+  }
+
   /** L'oggetto usabile più vicino all'eroe (i vasi si rompono da soli). */
   nearProp(): Prop | null {
     const h = this.hero;
@@ -3252,6 +3316,8 @@ export class World {
     for (const p of this.props) {
       // i bauli del secondo giocatore li tiene il suo salvataggio: per lui un baule aperto da chi ospita è ancora chiuso
       if ((p.used && !(this.flipped && p.kind === 'scrigno')) || p.kind === 'vaso') continue;
+      // seduti, le sedie non chiedono di sedersi di nuovo: ci si alza muovendosi
+      if (this.seat && p.kind === 'sedia') continue;
       const d = dist(p.x, p.z, h.x, h.z);
       if (d < bd) (bd = d), (best = p);
     }
@@ -3437,16 +3503,49 @@ export class World {
       case 'letto': {
         // una dormita: tutta la squadra in piedi e in piena salute, stati negativi via
         const fallen = this.team.filter((s) => !s.alive).length;
-        for (const s of this.team) {
-          s.alive = true;
-          s.hp = s.stats.hp;
-          s.faithUsed = false;
-        }
-        h.hp = h.maxHp;
-        h.burn = h.bleed = h.stun = h.freeze = h.slow = 0;
-        this.events.push({ k: 'riposo', x: p.x, z: p.z });
+        this.rest(0, p.x, p.z);
         say(fallen ? 'Una bella dormita: tutti in piedi e in piena salute' : 'Una bella dormita: la squadra è in piena salute', '#9fe7ff');
-        this.events.push({ k: 'suono', s: 'terme' });
+        return false;
+      }
+      case 'stanza': {
+        // la stanza della locanda: si paga ad Antonella e ci si sveglia come nuovi
+        if (!this.rest(p.cost, p.x, p.z)) {
+          say(`Una stanza costa ${p.cost} monete`, '#ff5d73');
+          return false;
+        }
+        say('Lenzuola pulite e un sonno profondo: squadra in piena salute e piena di forze', '#9fe7ff');
+        this.events.push({ k: 'mobile', what: 'stanza', propId: p.id });
+        return false;
+      }
+      case 'sedia': {
+        if (this.seat || h.dead) return false;
+        const face = p.face ?? 0;
+        this.seat = { x: p.x, z: p.z, face, propId: p.id };
+        h.sit = true;
+        h.x = p.x;
+        h.z = p.z;
+        h.face = face;
+        h.moving = false;
+        h.dash = null;
+        this.events.push({ k: 'suono', s: 'sedia' });
+        return false;
+      }
+      case 'freccette': {
+        // tre freccette: il punteggio dipende un po' dalla mira dell'eroe (critico)
+        const throws = [0, 1, 2].map(() => {
+          const r = this.rng.range(0, 1);
+          const sector = 1 + Math.floor(this.rng.range(0, 20));
+          if (r < 0.04 + h.crit * 0.5) return { pts: 50, txt: 'centro!' };
+          if (r < 0.14 + h.crit) return { pts: sector * 3, txt: `triplo ${sector}` };
+          if (r < 0.26) return { pts: sector * 2, txt: `doppio ${sector}` };
+          if (r < 0.9) return { pts: sector, txt: `${sector}` };
+          return { pts: 0, txt: 'fuori' };
+        });
+        const tot = throws.reduce((a, t) => a + t.pts, 0);
+        const best = tot >= 120 ? ' Un tiro da campione!' : tot >= 80 ? ' Niente male!' : tot < 20 ? ' Fabio ride sotto i baffi.' : '';
+        say(`Freccette: ${throws.map((t) => t.txt).join(', ')} = ${tot} punti.${best}`, tot >= 120 ? '#ffd166' : '#f2e6c8');
+        this.events.push({ k: 'suono', s: 'freccette' });
+        if (tot >= 120) this.events.push({ k: 'suono', s: 'campana' });
         return false;
       }
       case 'camino':

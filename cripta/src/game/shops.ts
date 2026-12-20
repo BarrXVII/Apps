@@ -46,7 +46,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
   sarto: { id: 'sarto', name: 'Sartoria Ginevra', keeper: 'ginevra', intro: 'Un eroe si riconosce dal mantello. Il resto è chiacchiera.', color: '#e0779f' },
   maestro: { id: 'maestro', name: 'Scuola d’armi', keeper: 'corrado', intro: 'Ogni eroe ha un colpo che è solo suo. Fammi vedere chi hai in campo e te lo insegno.', color: '#ff6b6b' },
   galleria: { id: 'galleria', name: 'Galleria dei Ritratti', keeper: 'aurelio', intro: 'Ogni eroe, ogni veste: li ho dipinti tutti. Guarda pure, guardare è gratis.', color: '#7fd6ff' },
-  taverna: { id: 'taverna', name: 'Taverna del Corvo Zoppo', keeper: 'oste', intro: 'Siediti, mangia qualcosa e ascolta. Qui le notizie arrivano prima dei mostri.', color: '#c9a227' },
+  taverna: { id: 'taverna', name: 'Locanda del Focolare', keeper: 'fabio', intro: 'Benvenuto alla Locanda del Focolare! Da mangiare, da bere e un posto caldo vicino al camino.', color: '#c9a227' },
   ramingo: { id: 'ramingo', name: 'Carro del Ramingo', keeper: 'ramingo', intro: 'Ho imparato a combattere in dieci regni. Uno di quei trucchi può essere tuo.', color: '#9fffb0' },
   melusina: { id: 'melusina', name: 'Capanna di Melusina', keeper: 'melusina', intro: 'La palude dà e la palude prende. Io prendo solo monete.', color: '#7fd34e' },
   collezionista: { id: 'collezionista', name: 'Banco del Collezionista', keeper: 'collezionista', intro: 'Raccolgo anime. Le vendo anche, se il prezzo è giusto.', color: '#b98cff' },
@@ -192,7 +192,7 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
     }
     case 'taverna':
       out.push({ id: 'pasto', name: 'Pasto caldo', desc: 'Zuppa, pane nero e un boccale: la squadra torna in piena salute.', price: MEAL_PRICE, tag: 'cura' });
-      out.push({ id: 'dicerie', name: 'Ascolta le dicerie', desc: 'L’oste sa dove si trovano i mercanti erranti.', price: 0, tag: 'notizie' });
+      out.push({ id: 'dicerie', name: 'Ascolta le dicerie', desc: 'Fabio sa dove si trovano i mercanti erranti.', price: 0, tag: 'notizie' });
       itemOffers(out, p, ['cibo', 'bevanda'], 2);
       break;
     default: {

@@ -455,6 +455,118 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         }
         break;
       }
+      case 'camino': {
+        // camino di pietra contro il muro di fondo: bocca annerita, ciocchi, fuoco vivo, mensola con boccali
+        const z = f.y + 0.28;
+        put(stone, fx, 0.8, z, 0, 0, 0, f.w - 0.3, 1.6, 0.62, '#7a7066');
+        put(stone, fx, 2.1, z - 0.06, 0, 0, 0, f.w * 0.45, 1.1, 0.5, '#6a6058');
+        put(box, fx, 0.48, z + 0.32, 0, 0, 0, f.w * 0.48, 0.78, 0.02, '#140c08');
+        put(stone, fx, 0.06, z + 0.5, 0, 0, 0, f.w - 0.1, 0.12, 0.4, '#5a524a');
+        put(wood, fx, 1.62, z + 0.12, 0, 0, 0, f.w + 0.1, 0.12, 0.85, '#5a3a20');
+        for (const [ox, rz] of [[-0.18, 0.2], [0.16, -0.25], [0, 0]] as const) put(cyl, fx + ox, 0.18 + (ox === 0 ? 0.1 : 0), z + 0.22, 0, 0, Math.PI / 2 + rz, 0.13, 0.62, 0.13, '#4a2e18');
+        put(glowB, fx, 0.22, z + 0.26, 0, 0, 0, 0.95, 0.2, 0.36, '#ff6a1a', 1.8);
+        // bagliore del fuoco sulla bocca del camino e sul pavimento davanti
+        put(glowB, fx, 0.5, z + 0.3, 0, 0, 0, 1.0, 0.7, 0.05, '#ff8a2a', 0.9);
+        put(box, fx, 0.015, z + 0.95, 0, 0, 0, 1.8, 0.01, 0.9, '#ff9a3a', 0.55);
+        for (const ox of [-0.3, 0, 0.3]) {
+          const fl = flame(ox === 0 ? '#ffb030' : '#ff7a1a');
+          fl.scale.setScalar(ox === 0 ? 3.4 : 2.6);
+          fl.position.set(fx + ox, 0.55 + (ox === 0 ? 0.1 : 0), z + 0.3);
+          group.add(fl);
+          lamps.push({ x: fl.position.x, z: fl.position.z, flame: fl });
+        }
+        // sulla mensola: boccali, una candela e un piatto appeso
+        for (let i = 0; i < 3; i++) put(cyl, fx - 0.7 + i * 0.18, 1.76, z + 0.15, 0, 0, 0, 0.1, 0.16, 0.1, '#c9a227');
+        put(cyl, fx + 0.75, 1.8, z + 0.15, 0, 0, 0, 0.06, 0.22, 0.06, '#f2ead8');
+        put(glowB, fx + 0.75, 1.95, z + 0.15, 0, 0, 0, 0.05, 0.08, 0.05, '#ffcf6a', 1.4);
+        put(cyl, fx, 2.2, z + 0.2, Math.PI / 2, 0, 0, 0.42, 0.03, 0.42, '#e8dcc0');
+        smoke.push({ x: fx, y: 3.6, z: z - 0.1, color: '#9a928a' });
+        break;
+      }
+      case 'tavola': {
+        // tavolo apparecchiato: piatti, boccali di sidro con la schiuma, pane e una candela
+        put(wood, fx, 0.7, fz, 0, 0, 0, f.w - 0.15, 0.08, f.h - 0.2, '#7a4e2a');
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(wood, fx + sx * (f.w / 2 - 0.2), 0.34, fz + sz * (f.h / 2 - 0.2), 0, 0, 0, 0.08, 0.68, 0.08, '#4a2e18');
+        for (const sx of [-1, 1]) {
+          put(cyl, fx + sx * 0.5, 0.755, fz, 0, 0, 0, 0.34, 0.025, 0.34, '#efe6d2');
+          put(cyl, fx + sx * 0.5, 0.78, fz, 0, 0, 0, 0.2, 0.03, 0.2, ['#b85a2a', '#8a6a3a'][(f.x + (sx > 0 ? 1 : 0)) % 2]);
+          put(cyl, fx + sx * 0.5, 0.84, fz - 0.24, 0, 0, 0, 0.1, 0.17, 0.1, '#c9a227');
+          put(cyl, fx + sx * 0.5, 0.93, fz - 0.24, 0, 0, 0, 0.1, 0.03, 0.1, '#f8f0d8', 1.1);
+        }
+        put(ball, fx, 0.8, fz + 0.18, 0, 0.4, 0, 0.26, 0.14, 0.18, '#c8904a');
+        put(cyl, fx, 0.84, fz - 0.05, 0, 0, 0, 0.05, 0.18, 0.05, '#f2ead8');
+        put(glowB, fx, 0.97, fz - 0.05, 0, 0, 0, 0.05, 0.08, 0.05, '#ffcf6a', 1.4);
+        break;
+      }
+      case 'sedia':
+      case 'sgabello': {
+        const face = f.face ?? 0;
+        const sx = Math.sin(face);
+        const sz = Math.cos(face);
+        if (f.kind === 'sgabello') {
+          put(cyl, fx, 0.56, fz, 0, 0, 0, 0.36, 0.06, 0.36, '#8a5a32');
+          for (let i = 0; i < 3; i++) put(wood, fx + Math.cos(i * 2.1) * 0.12, 0.28, fz + Math.sin(i * 2.1) * 0.12, 0, 0, 0, 0.05, 0.56, 0.05, '#4a2e18');
+        } else {
+          // sedia di legno con lo schienale dalla parte opposta a dove si guarda
+          put(wood, fx, 0.42, fz, 0, face, 0, 0.44, 0.06, 0.44, '#8a5a32');
+          for (const a of [-1, 1]) for (const b2 of [-1, 1]) put(wood, fx + a * 0.18, 0.21, fz + b2 * 0.18, 0, 0, 0, 0.05, 0.42, 0.05, '#4a2e18');
+          put(wood, fx - sx * 0.2, 0.74, fz - sz * 0.2, 0, face, 0, 0.44, 0.6, 0.05, '#7a4e2a');
+          put(wood, fx - sx * 0.2, 0.98, fz - sz * 0.2, 0, face, 0, 0.5, 0.07, 0.07, '#5a3a20');
+        }
+        break;
+      }
+      case 'letto': {
+        // letto delle stanze: testiera, materasso, cuscino e coperta a quadri
+        const z0 = f.y;
+        put(wood, fx, 0.22, fz, 0, 0, 0, f.w - 0.12, 0.3, f.h - 0.15, '#5a3a20');
+        put(box, fx, 0.42, fz + 0.05, 0, 0, 0, f.w - 0.2, 0.14, f.h - 0.3, '#efe8da');
+        put(box, fx, 0.5, fz + 0.3, 0, 0, 0, f.w - 0.16, 0.08, f.h * 0.55, f.x % 2 ? '#8a3a3a' : '#3a5a8a');
+        for (let i = 0; i < 3; i++) put(box, fx, 0.545, fz + 0.05 + i * 0.3, 0, 0, 0, f.w - 0.15, 0.01, 0.06, '#e8d8b0');
+        put(box, fx, 0.55, z0 + 0.35, 0, 0, 0, f.w - 0.35, 0.12, 0.3, '#ffffff');
+        put(wood, fx, 0.6, z0 + 0.1, 0, 0, 0, f.w - 0.05, 0.9, 0.1, '#4a2e18');
+        break;
+      }
+      case 'botti': {
+        // botti di sidro sdraiate sul cavalletto, con la spina d'ottone
+        for (let i = 0; i < f.w; i++) {
+          const bx = f.x + 0.5 + i;
+          put(wood, bx, 0.12, fz, 0, 0, 0, 0.7, 0.24, 0.6, '#4a2e18');
+          put(cyl, bx, 0.55, fz, Math.PI / 2, 0, 0, 0.62, 0.8, 0.62, '#7a5030');
+          for (const dz of [-0.28, 0.28]) put(cyl, bx, 0.55, fz + dz, Math.PI / 2, 0, 0, 0.65, 0.05, 0.65, '#3a3a40');
+          put(cyl, bx, 0.45, fz + 0.43, Math.PI / 2, 0, 0, 0.06, 0.12, 0.06, '#c9a24a');
+        }
+        break;
+      }
+      case 'bersaglio': {
+        // bersaglio delle freccette appeso al muro, con le freccette piantate
+        const x = f.x + 0.75;
+        put(wood, x + 0.1, 1.3, fz, 0, 0, 0, 0.05, 0.9, 0.9, '#3a2414');
+        const rings = ['#1a1a1a', '#e8dcc0', '#c0302a', '#2a7a3a', '#c0302a'];
+        rings.forEach((c, i) => put(cyl, x, 1.3, fz, 0, 0, Math.PI / 2, 0.72 - i * 0.14, 0.04 + i * 0.006, 0.72 - i * 0.14, c));
+        for (const [dy, dz] of [[0.05, -0.08], [-0.12, 0.1], [0.18, 0.15]] as const) put(stick, x - 0.08, 1.3 + dy, fz + dz, 0, 0, Math.PI / 2, 1, 0.2, 1, '#ffd166');
+        put(box, x - 0.05, 0.75, fz, 0, 0, 0, 0.02, 0.25, 0.35, '#2a2a2a');
+        break;
+      }
+      case 'fornello': {
+        // fornello di mattoni con la pentola che bolle
+        put(stone, fx, 0.45, fz, 0, 0, 0, f.w - 0.15, 0.9, f.h - 0.2, '#8a5a4a');
+        put(box, fx + 0.36, 0.3, fz, 0, 0, 0, 0.02, 0.3, 0.5, '#140c08');
+        put(glowB, fx + 0.37, 0.25, fz, 0, 0, 0, 0.04, 0.16, 0.36, '#ff7a1a', 1.5);
+        put(cyl, fx, 1.05, fz - 0.35, 0, 0, 0, 0.42, 0.3, 0.42, '#2a2a30');
+        put(glowB, fx, 1.2, fz - 0.35, 0, 0, 0, 0.34, 0.03, 0.34, '#e8c890', 0.9);
+        put(cyl, fx, 0.95, fz + 0.4, 0, 0, 0, 0.36, 0.1, 0.36, '#3a3a40');
+        smoke.push({ x: fx, y: 1.4, z: fz - 0.35, color: '#e8e4dc' });
+        break;
+      }
+      case 'paravento': {
+        // paravento a tre ante di legno e tela: separa l'angolo delle stanze
+        for (let i = 0; i < f.h; i++) {
+          const z = f.y + 0.5 + i;
+          put(wood, fx, 0.85, z, 0, (i % 2 ? 0.25 : -0.25), 0, 0.06, 1.7, 0.9, '#5a3a20');
+          put(box, fx + 0.035, 0.85, z, 0, (i % 2 ? 0.25 : -0.25), 0, 0.02, 1.4, 0.75, '#d8c8a0');
+        }
+        break;
+      }
       case 'espositore': {
         const x = fx;
         const z = fz;
@@ -605,6 +717,17 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       lf.position.set(cx, wallH - 0.45, cz);
       group.add(lf);
       lamps.push({ x: cx, z: cz, flame: lf });
+      if (hs.shop === 'taverna') {
+        // la locanda è grande: lanterne appese sopra i tavoli
+        for (const [lx, lz] of [[5, 7], [14, 7], [5, 4], [14, 4]]) {
+          const l = flame('#ffb766');
+          l.scale.setScalar(0.55);
+          l.position.set(hs.x + lx, wallH - 0.5, hs.y + lz);
+          group.add(l);
+          lamps.push({ x: l.position.x, z: l.position.z, flame: l });
+          put(stick, l.position.x, wallH - 0.2, l.position.z, 0, 0, 0, 1, 0.5, 1, '#2a2622');
+        }
+      }
       put(box, cx, 0.012, (hs.door === 0 ? hs.y + hs.h - 2.2 : hs.y + 2.2), 0, 0, 0, Math.min(4, hs.w - 3), 0.01, 1.6, accent, 0.55);
     } else {
       // muri pieni (a graticcio, di pietra o di assi) con la texture ripetuta per lato, non stirata

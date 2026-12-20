@@ -527,6 +527,22 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
         at(k.box(r * 2.1, r * 1.6, r * 0.3, fur), 0, -r * 0.5, -r * 1.0),
       );
     }
+    case 'occhiali': {
+      // occhiali da vista alzati sulla testa: due lenti trasparenti sopra la fronte e le stanghette sui capelli
+      const frame = s.specs ?? s.trim;
+      const g = new THREE.Group();
+      for (const x of [-1, 1]) {
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(r * 0.62, r * 0.4, 0.02), new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.2 }));
+        g.add(at(lens, x * r * 0.38, r * 0.98, r * 0.42, -1.0, 0, 0));
+        // montatura attorno alla lente
+        g.add(at(k.box(r * 0.66, r * 0.07, 0.035, frame), x * r * 0.38, r * 1.1, r * 0.3, -1.0, 0, 0));
+        g.add(at(k.box(r * 0.66, r * 0.05, 0.03, frame), x * r * 0.38, r * 0.86, r * 0.56, -1.0, 0, 0));
+        // stanghetta che corre sui capelli verso l'orecchio
+        g.add(at(k.box(0.025, 0.025, r * 1.2, frame), x * r * 0.86, r * 0.72, -r * 0.1, -0.35, 0, 0));
+      }
+      g.add(at(k.box(r * 0.16, r * 0.06, 0.03, frame), 0, r * 0.98, r * 0.44, -1.0, 0, 0));
+      return g;
+    }
     case 'parka': {
       // cappuccio del parka: guscio imbottito dietro la testa e una corona di pelliccia folta
       // attorno al viso, a ciuffi chiari e scuri come una vera pelliccia di volpe
@@ -654,7 +670,10 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   const sc = tiny ? 0.85 : 1;
   const torsoW = big ? 0.56 : 0.44;
   const legH = (big ? 0.34 : 0.4) * (def.tall ?? 1);
-  const headR = tiny ? 0.3 : 0.27;
+  // gli abitanti (skin "npc") hanno la faccia "da lontano": testa e occhi più grandi, tratti più marcati,
+  // perché il gioco si vede dall'alto e a bassa risoluzione
+  const readable = s.id === 'npc';
+  const headR = (tiny ? 0.3 : 0.27) * (readable ? 1.12 : 1);
   const torsoH = 0.46;
   const boot = shade(LEATHER, s.main === s.second ? 1 : 1.1);
 
@@ -783,6 +802,39 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       body.add(at(k.cyl(0.04, 0.04, 0.02, '#c9a227', METAL, 8), -torsoW * 0.28, top - 0.1, zf + 0.01, Math.PI / 2, 0, 0));
       break;
     }
+    case 'felpa': {
+      // felpa: zip che scende fino all'orlo, taschino, cappuccio floscio dietro il collo,
+      // collo del colore di trim (il pile blu di Fabio, i lacci bianchi della felpa di Antonella)
+      const dk = shade(s.main, 0.7);
+      body.add(at(k.box(0.02, torsoH * 0.98, 0.02, '#8a8a90', METAL), 0.012, torsoY, zf + 0.004));
+      body.add(at(k.box(0.035, 0.05, 0.025, '#b8bec8', METAL), 0.012, top - 0.1, zf + 0.012));
+      // tasca a marsupio
+      body.add(at(k.box(torsoW * 0.7, torsoH * 0.28, 0.02, dk), 0, torsoY - torsoH * 0.26, zf + 0.006));
+      body.add(at(k.box(torsoW * 0.68, 0.018, 0.024, shade(s.main, 0.5)), 0, torsoY - torsoH * 0.13, zf + 0.012));
+      // collo e cappuccio dietro
+      body.add(at(k.box(torsoW * 0.66, 0.07, 0.24, s.trim), 0, top + 0.015, -0.01));
+      body.add(at(k.box(torsoW * 0.62, 0.16, 0.08, dk), 0, top - 0.04, -0.17, 0.3, 0, 0));
+      // risvolti del collo sul davanti, ai lati della zip
+      for (const x of [-1, 1]) body.add(at(k.box(0.09, 0.08, 0.03, s.trim), x * 0.07, top - 0.02, zf + 0.012, 0, 0, x * 0.5));
+      // lacci bianchi del cappuccio
+      if (ex.has('lacci')) for (const x of [-1, 1]) body.add(at(k.box(0.018, torsoH * 0.55, 0.012, '#ece8e0'), x * 0.055, top - torsoH * 0.28, zf + 0.016));
+      // stemma: toppa piccola sul petto, oppure (con i lacci) un grande disegno bianco al centro
+      const bc = s.badge ?? s.trim;
+      if (ex.has('lacci')) {
+        for (const x of [-1, 1]) {
+          body.add(at(k.box(0.07, 0.02, 0.02, bc), x * 0.06, torsoY + 0.06, zf + 0.01));
+          body.add(at(k.box(0.02, 0.08, 0.02, bc), x * 0.03 + x * 0.06, torsoY + 0.03, zf + 0.01));
+          body.add(at(k.box(0.07, 0.02, 0.02, bc), x * 0.06, torsoY, zf + 0.01));
+        }
+        body.add(at(k.box(torsoW * 0.62, 0.035, 0.02, bc), 0, torsoY - 0.07, zf + 0.01));
+      } else {
+        body.add(at(k.box(0.09, 0.1, 0.02, '#ece8e0'), torsoW * 0.26, top - 0.11, zf + 0.008));
+        body.add(at(k.box(0.09, 0.05, 0.022, bc), torsoW * 0.26, top - 0.18, zf + 0.012));
+      }
+      // orlo a coste
+      body.add(at(k.box(torsoW + 0.02, 0.05, 0.3, shade(s.main, 0.8)), 0, legH + 0.03, 0));
+      break;
+    }
     case 'piumino': {
       // parka imbottito: trapuntature orizzontali, zip, tasche e l'orlo che scende sui fianchi
       const dk = shade(s.main, 0.62);
@@ -888,7 +940,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   }
 
   const shoulderY = legH + torsoH - 0.05;
-  const puffy = chest === 'piumino';
+  const puffy = chest === 'piumino' || chest === 'felpa';
   const arm = (side: number) => {
     const g = group(
       at(k.box(0.13, 0.12, 0.14, s.main), 0, -0.04, 0),
@@ -979,8 +1031,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   const angry = face.has('cicatrice') || face.has('benda');
   const ex0 = headR * 0.4;
   const ey0 = headR * 0.0;
-  const ew = headR * 0.4;
-  const eh = headR * 0.5;
+  const ew = headR * (readable ? 0.46 : 0.4);
+  const eh = headR * (readable ? 0.58 : 0.5);
   for (const x of [-1, 1]) {
     const exx = x * ex0;
     if (face.has('benda') && x < 0) continue;
@@ -991,15 +1043,15 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
     } else {
       // bianco, iride, pupilla e riflesso
       onFace(k.box(ew, eh, 0.03, '#f4efe6'), exx, ey0, -0.006);
-      onFace(k.box(ew * 0.66, eh * 0.74, 0.02, look.iris), exx - x * ew * 0.08, ey0 - eh * 0.06, 0.008);
-      onFace(k.box(ew * 0.34, eh * 0.4, 0.02, '#0c0808'), exx - x * ew * 0.08, ey0 - eh * 0.08, 0.016);
-      onFace(k.box(ew * 0.2, ew * 0.2, 0.02, '#ffffff', { emissive: '#ffffff', ei: 0.8 }), exx + x * ew * 0.12, ey0 + eh * 0.18, 0.022);
+      onFace(k.box(ew * (readable ? 0.74 : 0.66), eh * (readable ? 0.82 : 0.74), 0.02, readable ? shade(look.iris, 0.7) : look.iris), exx - x * ew * 0.08, ey0 - eh * 0.06, 0.008);
+      onFace(k.box(ew * (readable ? 0.44 : 0.34), eh * (readable ? 0.52 : 0.4), 0.02, '#0c0808'), exx - x * ew * 0.08, ey0 - eh * 0.08, 0.016);
+      onFace(k.box(ew * (readable ? 0.26 : 0.2), ew * (readable ? 0.26 : 0.2), 0.02, '#ffffff', { emissive: '#ffffff', ei: readable ? 1.2 : 0.8 }), exx + x * ew * 0.12, ey0 + eh * 0.18, 0.022);
     }
     // palpebra superiore scura: dà forma all'occhio
     onFace(k.box(ew * 1.12, eh * 0.16, 0.025, '#1e1412'), exx, ey0 + eh * 0.5, 0.004, x * -0.08);
     if (face.has('trucco')) onFace(k.box(ew * 0.3, eh * 0.14, 0.02, '#1e1412'), exx + x * ew * 0.6, ey0 + eh * 0.56, 0.004, x * 0.5);
     // sopracciglia spesse, inclinate se il personaggio è un duro
-    onFace(k.box(ew * 1.05, headR * 0.08, 0.03, shade(hairC, 0.75)), exx, headR * 0.4, 0.006, x * (angry ? 0.28 : -0.12));
+    onFace(k.box(ew * 1.05, headR * (readable ? 0.12 : 0.08), 0.03, shade(hairC, readable ? 0.55 : 0.75)), exx, headR * (readable ? 0.44 : 0.4), 0.006, x * (angry ? 0.28 : -0.12));
     // guance e orecchie
     onFace(k.box(headR * 0.24, headR * 0.1, 0.015, '#' + new THREE.Color(s.skin).lerp(new THREE.Color('#e05a5a'), 0.4).getHexString()), x * headR * 0.56, -headR * 0.26, -0.002);
     head.add(at(k.box(0.045, 0.09, 0.07, shade(s.skin, 0.92)), x * headR * 1.0, -headR * 0.02, 0));
@@ -1018,8 +1070,9 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       onFace(k.box(ew * 1.05, eh * 0.18, 0.02, shade(s.skin, 0.9)), x * ex0, ey0 - eh * 0.42, 0.024, x * 0.12);
     }
   } else {
-    onFace(k.box(headR * 0.3, headR * 0.07, 0.02, lip), 0, -headR * 0.44, 0.002);
-    for (const x of [-1, 1]) onFace(k.box(headR * 0.1, headR * 0.06, 0.02, lip), x * headR * 0.17, -headR * 0.4, 0.002, x * (angry ? -0.4 : 0.5));
+    const mw = readable ? 1.35 : 1;
+    onFace(k.box(headR * 0.3 * mw, headR * 0.07 * mw, 0.02, readable ? '#3e1414' : lip), 0, -headR * 0.44, 0.002);
+    for (const x of [-1, 1]) onFace(k.box(headR * 0.1 * mw, headR * 0.06 * mw, 0.02, readable ? '#3e1414' : lip), x * headR * 0.17 * mw, -headR * 0.4, 0.002, x * (angry ? -0.4 : 0.5));
   }
   if (face.has('cicatrice')) {
     const sc = shade(s.skin, 0.5);
@@ -1039,6 +1092,14 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
     onFace(k.box(headR * 0.5, headR * 0.12, 0.035, hc), 0, -headR * 0.3, 0.01);
     for (const x of [-1, 1]) onFace(k.box(headR * 0.22, headR * 0.09, 0.03, hc), x * headR * 0.32, -headR * 0.38, 0.008, x * 0.6);
   }
+  if (face.has('barbetta')) {
+    // barba corta brizzolata: puntini sul mento, sulle guance e baffetti
+    const bc = shade(hairC, 1.15);
+    for (const [x, y] of [[-0.5, -0.3], [-0.38, -0.5], [-0.2, -0.62], [0, -0.66], [0.2, -0.62], [0.38, -0.5], [0.5, -0.3], [-0.6, -0.12], [0.6, -0.12], [-0.12, -0.78], [0.12, -0.78]] as const)
+      onFace(k.box(headR * 0.13, headR * 0.1, 0.02, bc), x * headR, y * headR, 0.006);
+    onFace(k.box(headR * 0.44, headR * 0.07, 0.02, bc), 0, -headR * 0.32, 0.01);
+  }
+  if (face.has('orecchini')) for (const x of [-1, 1]) head.add(at(k.sph(0.022, '#d8dce4', METAL, 5), x * headR * 1.02, -headR * 0.18, 0.02));
   if (face.has('rughe')) for (const y of [0.5, 0.58]) onFace(k.box(headR * 0.5, 0.01, 0.02, shade(s.skin, 0.7)), 0, headR * y, 0.004);
   if (ex.has('maschera')) {
     head.add(at(k.box(headR * 1.86, headR * 0.56, headR * 0.6, s.second), 0, -headR * 0.6, headR * 0.6));
