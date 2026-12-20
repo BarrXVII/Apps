@@ -940,6 +940,40 @@ export function generateOverworld(): OverworldData {
   const tullio = spotNear(doorOf('casa').x + 3, doorOf('casa').y + 1, 2.5);
   if (tullio) npcs.push({ id: 'falegname', x: tullio.x, y: tullio.y, face: 0 });
 
+  // 15. Strade e sentieri sempre liberi: ogni oggetto che ci sta sopra (o la tocca) si sposta
+  //     di lato, sulla casella libera più vicina accanto alla strada. Restano dove sono solo i pezzi
+  //     della piazza (fontana, pozzo, incudine) e le porte di case ed edifici.
+  {
+    const ROAD = (x: number, y: number) => inside(x, y) && (ground[idx(x, y)] === G.SENTIERO || ground[idx(x, y)] === G.PONTE);
+    const touchesRoad = (x: number, y: number) => ROAD(x, y) || ROAD(x + 1, y) || ROAD(x - 1, y) || ROAD(x, y + 1) || ROAD(x, y - 1);
+    const stays = new Set(['fontana', 'pozzo', 'incudine', 'casa', 'ingresso']);
+    const all: { x: number; y: number }[] = [...props, ...chests, ...npcs];
+    const okSpot = (x: number, y: number, self: { x: number; y: number }) =>
+      free(x, y) && !touchesRoad(x, y) && ground[idx(x, y)] !== G.ACQUA && ground[idx(x, y)] !== G.PIAZZA && !all.some((o) => o !== self && Math.abs(o.x - x) <= 1 && Math.abs(o.y - y) <= 1);
+    const moveOff = (it: { x: number; y: number }) => {
+      for (let r = 1; r <= 8; r++)
+        for (let dy = -r; dy <= r; dy++)
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const x = it.x + dx, y = it.y + dy;
+            if (!okSpot(x, y, it)) continue;
+            it.x = x;
+            it.y = y;
+            tiles[idx(x, y)] = FLOOR;
+            obj[idx(x, y)] = O.NULLA;
+            return;
+          }
+    };
+    // alberi, rocce, recinti e cespugli rimasti sulla strada si tolgono (case ed edifici no)
+    for (let i = 0; i < ground.length; i++)
+      if ((ground[i] === G.SENTIERO || ground[i] === G.PONTE) && obj[i] !== O.NULLA && obj[i] !== O.CASA && obj[i] !== O.EDIFICIO) {
+        obj[i] = O.NULLA;
+        tiles[i] = FLOOR;
+      }
+    for (const p of props) if (!stays.has(p.kind) && touchesRoad(p.x, p.y)) moveOff(p);
+    for (const c of chests) if (touchesRoad(c.x, c.y)) moveOff(c);
+  }
+
   const d: OverworldData = {
     floor: 1,
     w: OW_W,

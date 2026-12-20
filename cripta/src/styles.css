@@ -4777,12 +4777,15 @@ button.ability.tech {
   filter: grayscale(0.85) brightness(0.55);
 }
 .cat-card:not(.owned) .cat-frame::after {
-  content: '🔒';
+  content: '';
   position: absolute;
   right: 4px;
   bottom: 3px;
-  font-size: 0.8rem;
-  opacity: 0.8;
+  width: 12px;
+  height: 12px;
+  background: var(--pxi-lock) center / contain no-repeat;
+  image-rendering: pixelated;
+  opacity: 0.9;
 }
 .cat-cat {
   position: absolute;
@@ -5721,4 +5724,17 @@ button.x-trophy { cursor: pointer; width: 100%; }
 .needs-row.hungry .need-ico.hunger,
 .needs-row.thirsty .need-ico.thirst {
   animation: need-blink 0.8s steps(2) infinite;
+}
+
+/* icone pixel al posto delle emoji del sistema: grandi come il testo, nitide */
+.pxi {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.14em;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  image-rendering: pixelated;
+  font-style: normal;
 }
