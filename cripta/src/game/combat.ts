@@ -8,6 +8,7 @@ import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, typ
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
 import { enemyXp } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
+import { type GearDef, withGear } from './gear';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
 
 export type Team = 'eroi' | 'mostri';
@@ -227,7 +228,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -391,7 +392,11 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   casa: { name: 'Casa tua', action: 'Entra' },
   letto: { name: 'Il tuo letto', action: 'Dormi' },
   camino: { name: 'Camino', action: 'Scaldati' },
-  cucina: { name: 'Cucina', action: 'Cucina una zuppa' },
+  cucina: { name: 'Cucina', action: 'Ai fornelli' },
+  pietra: { name: 'Pietra del viaggio', action: 'Viaggia' },
+  bacheca: { name: 'Bacheca degli incarichi', action: 'Leggi gli incarichi' },
+  carovana: { name: 'Carovana', action: 'Parla col carovaniere' },
+  misterioso: { name: 'Mercante misterioso', action: 'Guarda la merce' },
   armadio: { name: 'Armadio', action: 'Cambia vestito' },
   baule: { name: 'Baule delle armi', action: 'Apri' },
   libreria: { name: 'Libreria', action: 'Leggi un libro' },
@@ -677,6 +682,46 @@ export class World {
     });
   }
 
+  /** Un oggetto che compare durante la partita (eventi, carovane, mercanti): restituisce l'oggetto. */
+  addProp(kind: PropKind, x: number, z: number, extra: Partial<Prop> = {}): Prop {
+    const p: Prop = { id: this.nextId++, kind, x, z, used: false, cost: 0, ...extra };
+    this.props.push(p);
+    return p;
+  }
+
+  removeProp(id: number) {
+    this.props = this.props.filter((p) => p.id !== id);
+  }
+
+  /**
+   * Un mostro degli eventi casuali (assalto alla carovana, mostro antico). `mult` > 1 lo rende un
+   * campione enorme: più vita, più forza, più grande, più monete.
+   */
+  spawnAt(defId: string, x: number, z: number, tier: number, mult = 1): Unit {
+    const def = ENEMY_BY_ID[defId];
+    const p = this.freeSpotNear(x, z, def.radius);
+    const u = this.spawnEnemy(def, p.x, p.z, floorScale(tier), false, tier);
+    if (mult > 1) {
+      u.elite = true;
+      u.maxHp = u.hp = Math.round(u.maxHp * mult);
+      u.atk *= 1.4;
+      u.scale = 1.6;
+      u.r *= 1.3;
+      u.coins *= 5;
+    }
+    return u;
+  }
+
+  /** Casella libera vicina a un punto (per far comparire mostri e oggetti degli eventi). */
+  spotNear(x: number, z: number, r = 0.5): { x: number; z: number } {
+    return this.freeSpotNear(x, z, r);
+  }
+
+  /** È una casella su cui si cammina (dentro la mappa e non un muro)? */
+  walkable(x: number, z: number, r = 0.45): boolean {
+    return !this.collides(x, z, r);
+  }
+
   /** Il primo mostro vivo diventa un campione (chiese e torri hanno un guardiano più forte). */
   promoteElite() {
     const u = this.units.find((e) => e.kind === 'mostro' && !e.dead && !e.boss);
@@ -850,8 +895,10 @@ export class World {
   private passive(u: Unit): string {
     return u.kind === 'eroe' ? this.slotOf(u).def.passive.id : '';
   }
+  /** Di notte i mostri picchiano più forte (e lasciano più monete ed esperienza). */
+  nightBoost = 1;
   atkOf(u: Unit) {
-    return u.atk * (1 + this.buffSum(u, 'atk'));
+    return u.atk * (1 + this.buffSum(u, 'atk')) * (u.team === 'mostri' ? this.nightBoost : 1);
   }
   private speedOf(u: Unit) {
     let s = u.spd * (1 + this.buffSum(u, 'spd'));
@@ -1066,9 +1113,9 @@ export class World {
     this.events.push({ k: 'suono', s: 'morte-mostro' });
     const def = ENEMY_BY_ID[u.defId];
     const region: RegionId = isOverworld(this.d) ? regionOf(this.d, u.x, u.z) : (this.regionHint ?? 'prati');
-    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss), boss: u.boss });
+    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: Math.round((u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss)) * (this.nightBoost > 1 ? 1.25 : 1)), boss: u.boss });
     // Monete
-    let value = u.coins;
+    let value = Math.round(u.coins * (this.nightBoost > 1 ? 1.3 : 1));
     if (this.passive(this.hero) === 'furtivo') value = Math.round(value * 1.3);
     const n = Math.min(value, u.boss ? 14 : 4);
     for (let i = 0; i < n; i++) {
@@ -3324,16 +3371,13 @@ export class World {
         this.events.push({ k: 'suono', s: 'fuoco' });
         return false;
       case 'cucina':
-        if (this.run.potions >= MAX_POTIONS) {
-          say('La bisaccia è piena: niente zuppa per ora', '#ff5d73');
-          return false;
-        }
-        this.run.potions += 1;
-        this.events.push({ k: 'boom', x: p.x, z: p.z - 0.6, r: 1.2, color: '#ffe9a8' });
-        say('Zuppa di funghi e radici: +1 pozione', '#ff5d73');
-        this.events.push({ k: 'suono', s: 'pozione' });
-        // una zuppa per visita
-        break;
+      case 'pietra':
+      case 'bacheca':
+      case 'misterioso':
+      case 'carovana':
+        // fornelli, pietre del viaggio, bacheca e incontri: li gestisce il gioco (finestre e premi)
+        this.events.push({ k: 'mobile', what: p.kind, name: p.name, propId: p.id });
+        return false;
       case 'armadio':
       case 'baule':
       case 'libreria':
@@ -3768,11 +3812,11 @@ export class World {
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string } = {}): HeroSlot {
+export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string; gear?: (GearDef | undefined)[] } = {}): HeroSlot {
   const def = heroById(heroId);
   const arma = opts.arma ? ARMA_BY_ID[opts.arma] : undefined;
   const fit = arma && arma.cls === def.attack ? arma : undefined;
-  const stats = withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit);
+  const stats = withGear(withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit), opts.gear ?? []);
   const [skill, skill2] = equippedPair(def, level, skillId, opts.skill2, opts.grimoire ?? []);
   return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit };
 }

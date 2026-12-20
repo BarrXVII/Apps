@@ -5,6 +5,8 @@ import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 import type { QuestState } from './quests';
 import { ARMA_BY_ID } from './weapons';
 import { cleanInv, type Stack } from './items';
+import { GEAR_BY_ID } from './gear';
+import type { DailyState } from './daily';
 
 export interface OwnedHero {
   level: number;
@@ -18,6 +20,10 @@ export interface OwnedHero {
   skill2?: string;
   /** arma trovata nel mondo che l'eroe impugna */
   arma?: string;
+  /** armature e accessori indossati */
+  elmo?: string;
+  armatura?: string;
+  anello?: string;
 }
 
 export interface Profile {
@@ -59,7 +65,21 @@ export interface Profile {
   /** acquisti nelle botteghe che cambiano i prezzi */
   shop?: { pergamene: number; dicerie?: number };
   /** la casa del giocatore nel villaggio: per ora si visita e si riposa, poi si arrederà */
-  casa?: { visite: number; mobili: string[]; libro?: string };
+  casa?: { visite: number; mobili: string[]; libro?: string; posti?: Record<string, string> };
+  /** armature e accessori trovati */
+  gear: string[];
+  /** bestiario: uccisioni per tipo di mostro */
+  bestiario: Record<string, number>;
+  /** pesci pescati per tipo */
+  pesca: Record<string, number>;
+  /** imprese già riscosse */
+  trofei: string[];
+  /** pietre del viaggio attivate */
+  pietre: string[];
+  /** incarichi della bacheca di oggi */
+  daily?: DailyState;
+  /** contatori per le imprese e gli incarichi */
+  stat: Record<string, number>;
   /** la bisaccia: pozioni speciali, cibi e bevande (la pozione rossa resta in `potions`) */
   inv: Stack[];
   /** fame della squadra (0-100) */
@@ -110,6 +130,12 @@ export function newProfile(): Profile {
     tempo: 0,
     bauli: {},
     edifici: {},
+    gear: [],
+    bestiario: {},
+    pesca: {},
+    trofei: [],
+    pietre: [],
+    stat: {},
   };
 }
 
@@ -136,6 +162,18 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     const numMap = (o: unknown) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? (o as Record<string, unknown>) : {}).filter(([, v]) => typeof v === 'number' && isFinite(v))) as Record<string, number>;
     p.bauli = numMap(p.bauli);
     p.edifici = numMap(p.edifici);
+    p.bestiario = numMap(p.bestiario);
+    p.pesca = numMap(p.pesca);
+    p.stat = numMap(p.stat);
+    p.gear = Array.isArray(p.gear) ? [...new Set(p.gear.filter((x) => typeof x === 'string' && GEAR_BY_ID[x]))] : [];
+    p.trofei = Array.isArray(p.trofei) ? p.trofei.filter((x) => typeof x === 'string') : [];
+    p.pietre = Array.isArray(p.pietre) ? p.pietre.filter((x) => typeof x === 'string') : [];
+    if (p.daily && (typeof p.daily !== 'object' || !Array.isArray(p.daily.tasks))) delete p.daily;
+    if (p.casa) {
+      p.casa.mobili = Array.isArray(p.casa.mobili) ? p.casa.mobili.filter((x) => typeof x === 'string') : [];
+      const posti = p.casa.posti && typeof p.casa.posti === 'object' ? p.casa.posti : {};
+      p.casa.posti = Object.fromEntries(Object.entries(posti).filter(([, v]) => typeof v === 'string' && p.casa!.mobili.includes(v)));
+    }
     // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
     if (p.mapV !== MAP_VERSION) {
       delete p.pos;
@@ -150,6 +188,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     for (const h of Object.values(p.heroes)) {
       migrateHero(h as OwnedHero & { stars?: number });
       if (h.arma !== undefined && !p.armi.includes(h.arma)) delete h.arma;
+      for (const k of ['elmo', 'armatura', 'anello'] as const) if (h[k] !== undefined && (!p.gear.includes(h[k]!) || GEAR_BY_ID[h[k]!]?.slot !== k)) delete h[k];
     }
     return p;
   } catch {

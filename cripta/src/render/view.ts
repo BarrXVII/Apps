@@ -1,5 +1,6 @@
 // La vista 3D: dungeon, personaggi, proiettili, zone, raccoglibili ed effetti. Legge lo stato del World e lo disegna.
 import * as THREE from 'three';
+import { Sky, daylight } from './sky';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { QuestMarker, type QuestGoal } from './questmark';
@@ -137,6 +138,11 @@ export class GameView {
   private sun = new THREE.DirectionalLight('#ffe7c2', 1.4);
   private heroLight = new THREE.PointLight('#ffb766', 14, 10, 1.3);
   private torchLights: THREE.PointLight[] = [];
+  /** cielo del mondo aperto: ora del giorno (0-1, 0 = mezzanotte) e meteo */
+  sky = new Sky();
+  dayPhase = 0.4;
+  /** quanto è notte adesso (0 giorno, 1 notte fonda): lo usano anche le luci delle torce */
+  night = 0;
   /** quale torcia illumina ogni luce e quanto è accesa (0..1) */
   private torchSlots: { tr: { x: number; z: number; flame: THREE.Mesh; phase: number } | null; fade: number }[] = Array.from({ length: TORCH_LIGHTS }, () => ({ tr: null, fade: 0 }));
 
@@ -248,6 +254,8 @@ export class GameView {
     this.renderer.toneMappingExposure = 1.15;
 
     this.scene.add(this.hemi, this.sun, this.sun.target, this.heroLight);
+    this.scene.add(this.sky.group);
+    this.sky.group.visible = false;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     const sc = this.sun.shadow.camera;
@@ -324,6 +332,7 @@ export class GameView {
   // ───────────────────────── hub ─────────────────────────
 
   showHub(team: { def: HeroDef; skin: string; arma?: string }[]) {
+    this.sky.group.visible = false;
     this.clearWorld();
     this.mode = 'hub';
     this.clearGame();
@@ -838,6 +847,7 @@ export class GameView {
   }
 
   setDungeon(d: DungeonData) {
+    this.sky.group.visible = false;
     this.mode = 'gioco';
     this.clearGame();
     this.clearWorld();
@@ -1078,6 +1088,7 @@ export class GameView {
 
   /** Entra in casa: il mondo aperto si nasconde (resta pronto per l'uscita) e si accende l'interno. */
   enterHouse(d: HouseData) {
+    this.sky.group.visible = false;
     if (!this.ow || !this.owData || this.house) return;
     this.clearGame();
     this.questMark?.dispose();
@@ -1189,6 +1200,14 @@ export class GameView {
     }
     p.needsUpdate = true;
     hv.shafts.forEach((m, i) => ((m.material as THREE.MeshBasicMaterial).opacity = 0.11 + Math.sin(t * 0.7 + i) * 0.03));
+    // i pesci dell'acquario nuotano avanti e indietro, girandosi alle pareti del vetro
+    for (const f of hv.fishes) {
+      const ph = (f.userData.phase as number) + t * 0.5;
+      const L = 0.32;
+      f.position.x = (f.userData.x0 ??= f.position.x) * 0 + Math.sin(ph) * L;
+      f.position.y = (f.userData.y0 ??= f.position.y) + Math.sin(ph * 2.3) * 0.05;
+      f.rotation.y = Math.cos(ph) > 0 ? 0 : Math.PI;
+    }
   }
 
   /** Segni sopra gli NPC: "!" missione nuova, "?" da consegnare. */
@@ -1212,12 +1231,34 @@ export class GameView {
     if (!d || !this.ow) return;
     const hx = w.hero.x;
     const hz = w.hero.z;
-    // la nebbia prende il colore della regione in cui sei
+    // la nebbia prende il colore della regione in cui sei, poi l'ora del giorno e il meteo la cambiano
     const r = REGIONS[regionOf(d, hx, hz)];
+    const day = daylight(this.dayPhase);
+    this.night += ((1 - day) - this.night) * Math.min(1, dt * 2);
+    const n = this.night;
+    this.sky.update(dt, this.camTarget.x, this.camTarget.z, this.time, false);
+    const L = this.sky.look();
     const target = new THREE.Color(r.fog).lerp(new THREE.Color('#a8b8c8'), r.tier >= 6 ? 0.25 : 0.55);
-    this.fogColor.lerp(target, Math.min(1, dt * 1.5));
+    if (L.fogTint) target.lerp(new THREE.Color(L.fogTint), L.fogMix);
+    // alba e tramonto tingono il cielo d'arancio, la notte di blu profondo
+    const dusk = Math.max(0, 1 - Math.abs(day - 0.5) * 2) * (day < 1 ? 1 : 0);
+    target.lerp(new THREE.Color('#d8865a'), dusk * 0.35);
+    target.lerp(new THREE.Color('#0a0f1e'), n * 0.82);
+    if (this.sky.flash > 0) target.lerp(new THREE.Color('#e8f0ff'), this.sky.flash * 0.8);
+    this.fogColor.lerp(target, Math.min(1, dt * (this.sky.flash > 0 ? 12 : 1.5)));
     (this.scene.background as THREE.Color).copy(this.fogColor);
-    (this.scene.fog as THREE.Fog).color.copy(this.fogColor);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(this.fogColor);
+    fog.near += (L.fogNear * (1 - n * 0.35) - fog.near) * Math.min(1, dt);
+    fog.far += (L.fogFar * (1 - n * 0.2) - fog.far) * Math.min(1, dt);
+    // luce: il sole cala e si scalda al tramonto, la volta si fa blu; l'eroe porta una lanterna
+    const dim = 1 - L.dim;
+    this.hemi.intensity = 0.95 * (0.3 + 0.7 * day) * dim + this.sky.flash * 1.6;
+    this.hemi.color.set('#cfe0ff').lerp(new THREE.Color('#5a6ab0'), n);
+    this.sun.intensity = 1.25 * day * dim;
+    this.sun.color.set('#fff0d0').lerp(new THREE.Color('#ff9a5a'), dusk * 0.7);
+    this.heroLight.intensity = 3 + 26 * n;
+    this.heroLight.distance = 10 + 4 * n;
     if (this.ow.water) {
       // il riflesso resta fermo sopra l'acqua (se scorre finisce sui prati come chiazze bianche):
       // luccica cambiando piano intensità
@@ -2061,7 +2102,7 @@ export class GameView {
       const far = 1 - Math.min(1, Math.max(0, (d - 11) / 6));
       l.position.set(tl.tr.x, 1.4, tl.tr.z);
       l.color.copy((tl.tr.flame.material as THREE.MeshBasicMaterial).color);
-      l.intensity = 7 * tl.fade * far * (1 + Math.sin(t * 13 + tl.tr.phase) * 0.08 + Math.sin(t * 7.7 + tl.tr.phase) * 0.06);
+      l.intensity = 7 * (1 + this.night * 1.6) * tl.fade * far * (1 + Math.sin(t * 13 + tl.tr.phase) * 0.08 + Math.sin(t * 7.7 + tl.tr.phase) * 0.06);
     });
     for (const tr of this.torches) {
       const f = 1 + Math.sin(t * 13 + tr.phase) * 0.14 + Math.sin(t * 7.3 + tr.phase) * 0.1;
@@ -2316,6 +2357,15 @@ export class GameView {
   }
 
   private syncProps(w: World, dt: number) {
+    // oggetti tolti dal mondo (eventi finiti): via anche dalla scena
+    if (this.props.size > w.props.length) {
+      const live = new Set(w.props.map((p) => p.id));
+      for (const [id, v] of this.props)
+        if (!live.has(id)) {
+          this.scene.remove(v.root);
+          this.props.delete(id);
+        }
+    }
     for (const p of w.props) {
       let v = this.props.get(p.id);
       if (!v) {

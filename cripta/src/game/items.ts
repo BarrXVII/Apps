@@ -45,6 +45,10 @@ export interface ItemDef {
   /** rimette in piedi gli eroi caduti della squadra con questa frazione di vita */
   revive?: number;
   boost?: Omit<Boost, 't'>;
+  /** pesce crudo: si pesca, si cucina (mangiato così sazia poco) */
+  raw?: boolean;
+  /** piatto cucinato a casa: non si trova nei bauli né nelle botteghe */
+  cooked?: boolean;
 }
 
 const b = (id: string, name: string, secs: number, color: string, extra: Partial<Boost>): Omit<Boost, 't'> => ({ id, name, max: secs, color, ...extra });
@@ -76,6 +80,25 @@ export const ITEMS: ItemDef[] = [
   { id: 'tisana', name: 'Tisana di menta', kind: 'bevanda', desc: 'Il respiro torna lungo e regolare.', stack: 10, price: 16, rarity: 1, drink: 35, sta: 30, boost: b('tisana', 'Respiro calmo', 90, '#7dff9a', { staRegen: 0.5 }) },
   { id: 'vino', name: 'Vino rosso', kind: 'bevanda', desc: 'Di una vigna dimenticata.', stack: 10, price: 18, rarity: 1, drink: 20, boost: b('vino', 'Brio', 60, '#c77dff', { crit: 0.06 }) },
   { id: 'idromele', name: 'Idromele dei nani', kind: 'bevanda', desc: 'Scalda le ossa come un’armatura.', stack: 10, price: 26, rarity: 2, drink: 30, sta: 25, boost: b('idromele', 'Scorza dura', 90, '#9fb0c4', { dr: 0.08 }) },
+  // ── pesci crudi: si pescano nei laghi e nei fiumi, si cucinano a casa ──
+  { id: 'trota', name: 'Trota di torrente', kind: 'cibo', raw: true, desc: 'Guizza nei fiumi dei prati e del bosco. Meglio cotta.', stack: 10, price: 12, rarity: 0, food: 8, heal: 0.03 },
+  { id: 'carpa', name: 'Carpa', kind: 'cibo', raw: true, desc: 'Grassa e pigra, vive negli stagni.', stack: 10, price: 10, rarity: 0, food: 8, heal: 0.03 },
+  { id: 'luccio', name: 'Luccio dentato', kind: 'cibo', raw: true, desc: 'Il re del Lago Nero: morde anche fuori dall’acqua.', stack: 10, price: 30, rarity: 1, food: 10, heal: 0.04 },
+  { id: 'anguilla', name: 'Anguilla di palude', kind: 'cibo', raw: true, desc: 'Viscida e scura come l’acqua da cui esce.', stack: 10, price: 22, rarity: 1, food: 9, heal: 0.03 },
+  { id: 'pesce-oasi', name: 'Pesce dell’oasi', kind: 'cibo', raw: true, desc: 'Scaglie color sabbia, carne dolcissima.', stack: 10, price: 28, rarity: 1, food: 9, heal: 0.04 },
+  { id: 'salmone-brina', name: 'Salmone di brina', kind: 'cibo', raw: true, desc: 'Pescato sotto il ghiaccio: freddo come una lama.', stack: 10, price: 34, rarity: 2, food: 10, heal: 0.04 },
+  { id: 'pesce-lanterna', name: 'Pesce lanterna', kind: 'cibo', raw: true, desc: 'Brilla nelle pozze della selva. Anche nella pancia.', stack: 10, price: 34, rarity: 2, food: 9, heal: 0.04 },
+  { id: 'carpa-dorata', name: 'Carpa dorata', kind: 'cibo', raw: true, desc: 'Leggendaria: dicono porti fortuna a chi la mangia.', stack: 5, price: 160, rarity: 3, food: 12, heal: 0.06 },
+  // ── piatti di casa: si cucinano ai fornelli, saziano tanto e danno aiuti più forti ──
+  { id: 'trota-brace', name: 'Trota alla brace', kind: 'cibo', cooked: true, desc: 'Pelle croccante, limone e rosmarino.', stack: 10, price: 40, rarity: 1, food: 35, heal: 0.2, boost: b('trota-brace', 'Passo leggero', 150, '#9fe7ff', { spd: 0.12 }) },
+  { id: 'spiedini', name: 'Spiedini di carpa', kind: 'cibo', cooked: true, desc: 'Infilzati e girati sul fuoco: si mangiano correndo.', stack: 10, price: 45, rarity: 1, food: 40, heal: 0.2, boost: b('spiedini', 'Mani rapide', 150, '#ffb347', { rate: 0.14 }) },
+  { id: 'zuppa-pesce', name: 'Zuppa di pesce', kind: 'cibo', cooked: true, desc: 'Densa e fumante: rimette in piedi un esercito.', stack: 10, price: 60, rarity: 2, food: 55, drink: 15, heal: 0.3, boost: b('zuppa-pesce', 'Pancia calda', 120, '#ff8a5c', { regen: 0.012 }) },
+  { id: 'anguilla-fumo', name: 'Anguilla affumicata', kind: 'cibo', cooked: true, desc: 'Affumicata nel camino: la pelle si fa dura.', stack: 10, price: 55, rarity: 2, food: 40, heal: 0.2, boost: b('anguilla-fumo', 'Pelle di cuoio', 180, '#9fb0c4', { dr: 0.14 }) },
+  { id: 'luccio-erbe', name: 'Luccio alle erbe', kind: 'cibo', cooked: true, desc: 'Funghi del bosco e il re del lago: un piatto da guerrieri.', stack: 10, price: 70, rarity: 2, food: 50, heal: 0.25, boost: b('luccio-erbe', 'Zanne del lago', 180, '#ff6b5c', { atk: 0.18 }) },
+  { id: 'tajine-oasi', name: 'Pesce dell’oasi in umido', kind: 'cibo', cooked: true, desc: 'Spezie del deserto e pane per la scarpetta.', stack: 10, price: 70, rarity: 2, food: 55, heal: 0.25, boost: b('tajine-oasi', 'Spezie', 180, '#ffd166', { atk: 0.1, spd: 0.1 }) },
+  { id: 'salmone-latte', name: 'Salmone al latte', kind: 'cibo', cooked: true, desc: 'Cremoso e freddo come i ghiacci da cui viene.', stack: 10, price: 80, rarity: 3, food: 55, heal: 0.3, boost: b('salmone-latte', 'Sangue freddo', 180, '#c77dff', { crit: 0.1, dr: 0.08 }) },
+  { id: 'lanterna-fritta', name: 'Pesce lanterna fritto', kind: 'cibo', cooked: true, desc: 'Brilla ancora nel piatto. E poi dentro di te.', stack: 10, price: 80, rarity: 3, food: 45, heal: 0.25, boost: b('lanterna-fritta', 'Luce interiore', 150, '#d6ff7a', { crit: 0.08, regen: 0.01 }) },
+  { id: 'piatto-reale', name: 'Banchetto della carpa d’oro', kind: 'cibo', cooked: true, desc: 'Un piatto da re: vino rosso, oro e fortuna.', stack: 5, price: 300, rarity: 3, food: 80, drink: 20, heal: 0.6, boost: b('piatto-reale', 'Banchetto reale', 240, '#ffd23f', { atk: 0.2, dr: 0.15, regen: 0.012 }) },
   { id: 'infuso', name: 'Infuso di bacche', kind: 'bevanda', desc: 'Amaro e potente: sveglia anche i morti.', stack: 10, price: 30, rarity: 2, drink: 25, sta: 100, boost: b('infuso', 'Gambe svelte', 45, '#9fe7ff', { spd: 0.08 }) },
 ];
 
@@ -203,7 +226,7 @@ export function rollLoot(tier: number, rnd: () => number, rich = false): Loot {
   const t = Math.max(1, tier);
   const loot: Loot = { coins: Math.round((8 + t * 6) * (0.7 + rnd() * 0.6) * (rich ? 2 : 1)), potions: 0, items: [] };
   const pick = (kind: ItemKind | null) => {
-    const pool = ITEMS.filter((i) => i.id !== 'pozione' && (!kind || i.kind === kind));
+    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && (!kind || i.kind === kind));
     // le cose rare escono più spesso andando avanti
     const w = pool.map((i) => [6, 2.2 + t * 0.25, 0.6 + t * 0.18, 0.08 + t * 0.04][i.rarity] * (i.kind === 'pozione' ? 0.7 : 1));
     let r = rnd() * w.reduce((a, x) => a + x, 0);
@@ -271,4 +294,110 @@ export interface Needs {
 export function newNeeds(hunger = HUNGER_MAX, thirst = THIRST_MAX): Needs {
   const clamp = (v: number, m: number) => Math.max(0, Math.min(m, Number.isFinite(v) ? v : m));
   return { sta: STA_MAX, hunger: clamp(hunger, HUNGER_MAX), thirst: clamp(thirst, THIRST_MAX), staWait: 0, exhausted: false, sprinting: false, boosts: [], warned: 100, warnedT: 100, starveT: 0 };
+}
+
+// ───────────────────────── pesca e cucina ─────────────────────────
+
+/** Che pesci abboccano in ogni regione, con il loro peso (più alto = più comune). */
+export const FISH_BY_REGION: Partial<Record<RegionId, [string, number][]>> = {
+  villaggio: [['carpa', 6], ['trota', 3]],
+  prati: [['carpa', 5], ['trota', 5], ['luccio', 1]],
+  bosco: [['trota', 6], ['luccio', 2.5], ['carpa', 2]],
+  palude: [['anguilla', 6], ['carpa', 3]],
+  cimitero: [['anguilla', 4], ['luccio', 2], ['carpa', 2]],
+  cenere: [['anguilla', 3], ['luccio', 3]],
+  dune: [['pesce-oasi', 6], ['carpa', 2]],
+  gelo: [['salmone-brina', 6], ['trota', 2]],
+  selva: [['pesce-lanterna', 6], ['anguilla', 2]],
+};
+
+/** Peschi un pesce: `rnd` in [0,1). Raramente abbocca la carpa dorata, ovunque. */
+export function rollFish(region: RegionId, rnd: () => number): string {
+  if (rnd() < 0.025) return 'carpa-dorata';
+  const pool = FISH_BY_REGION[region] ?? FISH_BY_REGION.prati!;
+  let r = rnd() * pool.reduce((a, [, w]) => a + w, 0);
+  for (const [id, w] of pool) if ((r -= w) <= 0) return id;
+  return pool[pool.length - 1][0];
+}
+
+/** Quanto è largo il punto giusto del minigioco (0-1): i pesci rari sono più difficili. */
+export function fishWindow(id: string): number {
+  return [0.26, 0.19, 0.14, 0.09][ITEM_BY_ID[id]?.rarity ?? 0];
+}
+
+export interface Recipe {
+  id: string;
+  name: string;
+  /** cosa serve: oggetto → quantità; `pesce` = un pesce crudo qualsiasi */
+  inputs: Record<string, number>;
+  out: string;
+  n: number;
+}
+
+export const RECIPES: Recipe[] = [
+  { id: 'trota-brace', name: 'Trota alla brace', inputs: { trota: 1 }, out: 'trota-brace', n: 1 },
+  { id: 'spiedini', name: 'Spiedini di carpa', inputs: { carpa: 2 }, out: 'spiedini', n: 1 },
+  { id: 'anguilla-fumo', name: 'Anguilla affumicata', inputs: { anguilla: 1 }, out: 'anguilla-fumo', n: 1 },
+  { id: 'zuppa-pesce', name: 'Zuppa di pesce', inputs: { pesce: 2, acqua: 1 }, out: 'zuppa-pesce', n: 1 },
+  { id: 'luccio-erbe', name: 'Luccio alle erbe', inputs: { luccio: 1, funghi: 1 }, out: 'luccio-erbe', n: 1 },
+  { id: 'tajine-oasi', name: 'Pesce dell’oasi in umido', inputs: { 'pesce-oasi': 1, pane: 1 }, out: 'tajine-oasi', n: 1 },
+  { id: 'salmone-latte', name: 'Salmone al latte', inputs: { 'salmone-brina': 1, latte: 1 }, out: 'salmone-latte', n: 1 },
+  { id: 'lanterna-fritta', name: 'Pesce lanterna fritto', inputs: { 'pesce-lanterna': 1 }, out: 'lanterna-fritta', n: 1 },
+  { id: 'piatto-reale', name: 'Banchetto della carpa d’oro', inputs: { 'carpa-dorata': 1, vino: 1 }, out: 'piatto-reale', n: 1 },
+  { id: 'stufato', name: 'Stufato del cacciatore', inputs: { carne: 1, funghi: 1 }, out: 'stufato', n: 2 },
+  { id: 'torta', name: 'Torta di miele', inputs: { pane: 1, mela: 2 }, out: 'torta', n: 1 },
+];
+
+export const RAW_FISH = ITEMS.filter((i) => i.raw).map((i) => i.id);
+
+/** Quanti ingredienti di quel tipo ci sono (per `pesce` conta tutti i pesci crudi). */
+export function haveFor(inv: Stack[], id: string): number {
+  if (id === 'pesce') return RAW_FISH.reduce((a, f) => a + countItem(inv, f), 0);
+  return countItem(inv, id);
+}
+
+/** I pesci "qualsiasi" da usare: prima i più comuni, la carpa dorata mai. */
+function anyFish(inv: Stack[], n: number, reserved: Record<string, number>): [string, number][] | null {
+  const out: [string, number][] = [];
+  let left = n;
+  const order = RAW_FISH.filter((f) => f !== 'carpa-dorata').sort((a, b) => ITEM_BY_ID[a].rarity - ITEM_BY_ID[b].rarity);
+  for (const f of order) {
+    if (left <= 0) break;
+    const k = Math.min(left, countItem(inv, f) - (reserved[f] ?? 0));
+    if (k > 0) out.push([f, k]), (left -= k);
+  }
+  return left > 0 ? null : out;
+}
+
+/** Cosa toglierebbe la ricetta dalla bisaccia, o null se manca qualcosa. */
+export function recipeCost(inv: Stack[], r: Recipe): [string, number][] | null {
+  const cost: [string, number][] = [];
+  const reserved: Record<string, number> = {};
+  for (const [id, n] of Object.entries(r.inputs)) {
+    if (id === 'pesce') continue;
+    if (countItem(inv, id) < n) return null;
+    cost.push([id, n]);
+    reserved[id] = n;
+  }
+  if (r.inputs.pesce) {
+    const f = anyFish(inv, r.inputs.pesce, reserved);
+    if (!f) return null;
+    cost.push(...f);
+  }
+  return cost;
+}
+
+/**
+ * Cucina in un colpo solo: controlla ingredienti e spazio (contando le caselle che si liberano),
+ * poi toglie e aggiunge. Se qualcosa non va non tocca nulla.
+ */
+export function cook(inv: Stack[], r: Recipe): 'ok' | 'mancano' | 'piena' {
+  const cost = recipeCost(inv, r);
+  if (!cost) return 'mancano';
+  const trial = inv.map((s) => ({ ...s }));
+  for (const [id, n] of cost) removeItem(trial, id, n);
+  if (roomFor(trial, r.out) < r.n) return 'piena';
+  for (const [id, n] of cost) removeItem(inv, id, n);
+  addItem(inv, r.out, r.n);
+  return 'ok';
 }

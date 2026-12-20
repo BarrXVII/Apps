@@ -890,6 +890,56 @@ export function generateOverworld(): OverworldData {
   scatter('cristallo-brina', 'gelo', 9);
   scatter('spora-lucente', 'selva', 9);
 
+  // 13. Aggiunte che non usano il generatore casuale (così mappa, bauli e salvataggi restano uguali):
+  //     una pietra del viaggio per regione, la bacheca degli incarichi e il falegname al villaggio.
+  const taken = () => [...props, ...npcs, ...chests, ...buildings.map((b) => b.door)];
+  const spotNear = (px: number, py: number, clear: number) => {
+    const busy = taken();
+    for (let r = 0; r <= 24; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = Math.round(px) + dx;
+          const y = Math.round(py) + dy;
+          if (!free(x, y) || ground[idx(x, y)] === G.ACQUA || near(x, y, busy, clear)) continue;
+          // tutt'intorno libero: ci si gira attorno
+          let ok = true;
+          for (let oy = -1; oy <= 1 && ok; oy++) for (let ox = -1; ox <= 1 && ok; ox++) if (!free(x + ox, y + oy)) ok = false;
+          if (ok) return { x, y };
+        }
+    return null;
+  };
+  // centro di ogni regione, poi la casella di sentiero più vicina (le pietre stanno lungo le strade)
+  const sums = REGION_IDS.map(() => ({ x: 0, y: 0, n: 0 }));
+  for (let y = 0; y < OW_H; y += 2)
+    for (let x = 0; x < OW_W; x += 2) {
+      const sm = sums[region[idx(x, y)]];
+      sm.x += x;
+      sm.y += y;
+      sm.n++;
+    }
+  REGION_IDS.forEach((rid, ri) => {
+    const sm = sums[ri];
+    if (!sm.n) return;
+    let ax = sm.x / sm.n;
+    let ay = sm.y / sm.n;
+    if (rid === 'villaggio') (ax = cx + 6), (ay = cy + 4);
+    let best: { x: number; y: number } | null = null;
+    let bd = 1e9;
+    for (let y = Math.max(2, Math.floor(ay - 30)); y < Math.min(OW_H - 2, ay + 30); y++)
+      for (let x = Math.max(2, Math.floor(ax - 30)); x < Math.min(OW_W - 2, ax + 30); x++) {
+        if (region[idx(x, y)] !== ri || ground[idx(x, y)] !== G.SENTIERO) continue;
+        const dd = Math.hypot(x - ax, y - ay);
+        if (dd < bd) (bd = dd), (best = { x, y });
+      }
+    const at = spotNear(best ? best.x + 1 : ax, best ? best.y + 1 : ay, 3);
+    if (at) props.push({ x: at.x, y: at.y, kind: 'pietra', name: rid });
+  });
+  const board = spotNear(cx + 3, cy - 3, 2.5);
+  if (board) props.push({ x: board.x, y: board.y, kind: 'bacheca' });
+  const tullio = spotNear(doorOf('casa').x + 3, doorOf('casa').y + 1, 2.5);
+  if (tullio) npcs.push({ id: 'falegname', x: tullio.x, y: tullio.y, face: 0 });
+
   const d: OverworldData = {
     floor: 1,
     w: OW_W,

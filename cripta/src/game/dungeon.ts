@@ -44,6 +44,10 @@ export interface Spawn {
 
 /** Cose della mappa con cui si interagisce. */
 export type PropKind =
+  | 'pietra'
+  | 'bacheca'
+  | 'carovana'
+  | 'misterioso'
   | 'altare'
   | 'terme'
   | 'vaso'

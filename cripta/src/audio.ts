@@ -225,7 +225,7 @@ function drum(at: number, f: number, vol: number, bus: 'sfx' | 'music' = 'sfx') 
   noiseAt(at, 0.12, vol * 0.4, 600, { bus });
 }
 
-export type ExtraSound = 'tap' | 'busta' | 'fruscio' | 'strappo' | 'scoppio-busta' | 'volo-carta' | 'atterra-busta' | 'carta' | 'rara' | 'epica' | 'leggendaria' | 'sconfitta' | 'vittoria' | 'arrivo' | 'passo';
+export type ExtraSound = 'tap' | 'busta' | 'fruscio' | 'strappo' | 'scoppio-busta' | 'volo-carta' | 'atterra-busta' | 'carta' | 'rara' | 'epica' | 'leggendaria' | 'sconfitta' | 'vittoria' | 'arrivo' | 'passo' | 'tuono' | 'viaggio' | 'abbocca' | 'pescato' | 'scappato' | 'lancio-lenza' | 'evento' | 'pietra' | 'equip' | 'trofeo';
 
 export function play(s: SoundId | ExtraSound) {
   if (!ctx || !enabled) return;
@@ -452,6 +452,58 @@ export function play(s: SoundId | ExtraSound) {
     case 'vittoria':
       [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.22, 'square', 0.06, 1, i * 0.11, { rev: 0.3 }));
       break;
+    case 'tuono':
+      // tuono: schiocco secco, poi un rombo basso che rotola lontano
+      noiseAt(T, 0.25, 0.35, 3500, { sweep: 400, rev: 0.6 });
+      noiseAt(T + 0.05, 3.2, 0.4, 260, { sweep: 60, attack: 0.15, rev: 0.8 });
+      voice(T + 0.1, 48, 2.6, 'sine', 0.18, 0.6, { attack: 0.2, rev: 0.7 });
+      break;
+    case 'viaggio':
+      // teletrasporto: rune che salgono, risucchio d'aria, campana e un tonfo di luce
+      [293.66, 369.99, 440, 587.33, 739.99, 880, 1174.66].forEach((f, i) => voice(T + i * 0.08, f, 0.6, 'triangle', 0.05, 1, { rev: 0.8 }));
+      noiseAt(T, 1.1, 0.25, 400, { type: 'bandpass', q: 4, sweep: 6000, attack: 0.7, rev: 0.6 });
+      bell(T + 0.9, 587.33, 0.08, 3);
+      voice(T + 1.0, 60, 0.8, 'sine', 0.2, 0.5, { rev: 0.5 });
+      break;
+    case 'pietra':
+      // pietra del viaggio attivata: accordo cristallino che si apre
+      [587.33, 739.99, 880, 1174.66].forEach((f, i) => bell(T + i * 0.12, f, 0.05, 2.5));
+      choir(T + 0.2, 293.66, 1.6, 0.03);
+      break;
+    case 'lancio-lenza':
+      noiseAt(T, 0.35, 0.12, 2000, { type: 'bandpass', q: 2, sweep: 600 });
+      voice(T + 0.38, 900, 0.12, 'sine', 0.06, 0.4, { rev: 0.4 });
+      noiseAt(T + 0.4, 0.4, 0.1, 1200, { sweep: 300, rev: 0.4 });
+      break;
+    case 'abbocca':
+      // il galleggiante va sotto: plop e mulinello che fischia
+      voice(T, 420, 0.1, 'sine', 0.12, 0.3, { rev: 0.3 });
+      noiseAt(T, 0.25, 0.14, 1400, { sweep: 300 });
+      for (let i = 0; i < 6; i++) voice(T + 0.1 + i * 0.04, 2200 + i * 150, 0.03, 'square', 0.02, 1);
+      break;
+    case 'pescato':
+      noiseAt(T, 0.5, 0.2, 1800, { sweep: 500, rev: 0.4 });
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.18, 'triangle', 0.07, 1, 0.15 + i * 0.08, { rev: 0.4 }));
+      break;
+    case 'scappato':
+      noiseAt(T, 0.3, 0.12, 900, { sweep: 300 });
+      [392, 330, 262].forEach((f, i) => tone(f, 0.16, 'triangle', 0.06, 0.98, i * 0.1, { rev: 0.3 }));
+      break;
+    case 'evento':
+      // un corno lontano: qualcosa succede nei dintorni
+      voice(T, 196, 0.9, 'sawtooth', 0.05, 1, { lp: 900, attack: 0.08, rev: 0.7, vib: 5 });
+      voice(T + 0.5, 261.63, 1.2, 'sawtooth', 0.05, 1, { lp: 900, attack: 0.08, rev: 0.7, vib: 5 });
+      drum(T, 70, 0.15);
+      break;
+    case 'equip':
+      noiseAt(T, 0.12, 0.12, 3000, { type: 'bandpass', q: 3 });
+      voice(T + 0.05, 880, 0.15, 'triangle', 0.05, 1.2, { rev: 0.3 });
+      voice(T + 0.08, 220, 0.2, 'square', 0.04, 0.8, { lp: 900 });
+      break;
+    case 'trofeo':
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => bell(T + i * 0.1, f, 0.05, 2));
+      choir(T + 0.3, 523.25, 1.6, 0.03);
+      break;
   }
 }
 
@@ -486,36 +538,113 @@ function arrivalSound(T: number) {
 }
 
 // ───────────────────────── musica ─────────────────────────
+//
+// Ogni zona ha il suo brano, generato al volo: una scala (modo), un giro di accordi, il tempo e una
+// manciata di "strumenti" sintetizzati (coro, liuto pizzicato, flauto, campane, tamburi, versi della
+// natura). Tutto passa dal bus della musica, così il cursore del volume vale per ogni brano.
+// Cambiando zona il vecchio brano sfuma in 1,2 s mentre il nuovo entra in 2 s.
 
-export type Track = 'menu' | 'cripta' | 'boss';
+export type Track =
+  | 'menu'
+  | 'cripta'
+  | 'boss'
+  | 'villaggio'
+  | 'prati'
+  | 'bosco'
+  | 'palude'
+  | 'cimitero'
+  | 'cenere'
+  | 'dune'
+  | 'gelo'
+  | 'selva'
+  | 'casa';
 
 let wantTrack: Track | null = null;
-let current: { track: Track; gain: GainNode; drones: OscillatorNode[]; timer: number; nextAt: number; step: number; seed: number } | null = null;
+let current: { track: Track; gain: GainNode; drones: OscillatorNode[]; timer: number; nextAt: number; step: number; seed: number; melody: number } | null = null;
+/** di notte i brani all'aperto si fanno più radi e arrivano i grilli */
+let nightMode = false;
 
-// D minore / frigio: re, mi bemolle, fa, sol, la, si bemolle, do
-const D_MINOR = [146.83, 155.56, 174.61, 196, 220, 233.08, 261.63];
+// modi in semitoni dalla tonica
+const AEOLIO = [0, 2, 3, 5, 7, 8, 10];
+const FRIGIO = [0, 1, 3, 5, 7, 8, 10];
+const DORICO = [0, 2, 3, 5, 7, 9, 10];
+const IONICO = [0, 2, 4, 5, 7, 9, 11];
+const LIDIO = [0, 2, 4, 6, 7, 9, 11];
+const HIJAZ = [0, 1, 4, 5, 7, 8, 10];
+const ARMONICA = [0, 2, 3, 5, 7, 8, 11];
 
 interface TrackDef {
   bpm: number;
-  /** accordi in note di D_MINOR (indice), un accordo ogni `bars` battiti */
+  /** tonica in Hz (ottava del coro) e modo */
+  root: number;
+  mode: number[];
+  /** accordi in gradi della scala (0 = tonica), uno ogni battuta */
   chords: number[][];
   beats: number;
   drone: number[];
   droneVol: number;
+  /** volume del coro (0 = niente) e suo timbro */
   pad: number;
+  padWave?: OscillatorType;
+  /** probabilità di una campana a ogni battito pari */
   bells: number;
-  drums: boolean;
-  pulse: boolean;
+  /** tamburi: guerra (boss), cornice (dune), mano (prati/villaggio) */
+  drums?: 'guerra' | 'cornice' | 'mano';
+  /** battito sordo come un cuore lontano */
+  pulse?: boolean;
+  /** arpeggio pizzicato: volume e note per battito */
+  arp?: number;
+  arpPer?: number;
+  arpWave?: OscillatorType;
+  /** melodia di flauto generata sulla scala */
+  flute?: number;
+  /** carillon (casa) */
+  musicBox?: boolean;
+  /** suoni d'ambiente */
+  drips?: boolean;
+  birds?: boolean;
+  frogs?: boolean;
+  wind?: boolean;
+  sparkle?: boolean;
+  /** ostinato di bassi (boss, cenere) */
+  ostinato?: number;
 }
 
 const TRACKS: Record<Track, TrackDef> = {
   // menu: coro lento e campane lontane
-  menu: { bpm: 56, chords: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [73.42], droneVol: 0.05, pad: 0.022, bells: 0.35, drums: false, pulse: false },
-  // cripta: bordone basso, accordi frigi, gocce di campana e battito sordo
-  cripta: { bpm: 66, chords: [[0, 2, 4], [1, 3, 5], [0, 2, 4], [6, 1, 3]], beats: 8, drone: [36.71, 55], droneVol: 0.07, pad: 0.016, bells: 0.22, drums: false, pulse: true },
+  menu: { bpm: 56, root: 146.83, mode: AEOLIO, chords: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [73.42], droneVol: 0.05, pad: 0.022, bells: 0.35 },
+  // cripta (edifici): bordone basso, accordi frigi, gocce e battito sordo
+  cripta: { bpm: 66, root: 146.83, mode: FRIGIO, chords: [[0, 2, 4], [1, 3, 5], [0, 2, 4], [6, 1, 3]], beats: 8, drone: [36.71, 55], droneVol: 0.07, pad: 0.016, bells: 0.22, pulse: true, drips: true },
   // boss: tamburi di guerra, ostinato di bassi e coro con il tritono
-  boss: { bpm: 104, chords: [[0, 2, 4], [1, 3, 5], [5, 0, 2], [1, 4, 6]], beats: 8, drone: [36.71], droneVol: 0.08, pad: 0.022, bells: 0.1, drums: true, pulse: false },
+  boss: { bpm: 104, root: 146.83, mode: ARMONICA, chords: [[0, 2, 4], [1, 3, 5], [5, 0, 2], [1, 4, 6]], beats: 8, drone: [36.71], droneVol: 0.08, pad: 0.022, bells: 0.1, drums: 'guerra', ostinato: 0.045 },
+  // villaggio: sol maggiore, liuto che arpeggia, flauto allegro e tamburello
+  villaggio: { bpm: 88, root: 196, mode: IONICO, chords: [[0, 2, 4], [3, 5, 0], [4, 6, 1], [0, 2, 4], [5, 0, 2], [3, 5, 0], [1, 3, 5], [4, 6, 1]], beats: 4, drone: [98], droneVol: 0.025, pad: 0.008, padWave: 'triangle', bells: 0.05, drums: 'mano', arp: 0.05, arpPer: 2, arpWave: 'triangle', flute: 0.035, birds: true },
+  // prati: re dorico, aperto e in cammino
+  prati: { bpm: 78, root: 146.83, mode: DORICO, chords: [[0, 2, 4], [6, 1, 3], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [73.42], droneVol: 0.035, pad: 0.012, bells: 0.08, drums: 'mano', arp: 0.04, arpPer: 1, arpWave: 'triangle', flute: 0.03, birds: true, wind: true },
+  // bosco: mi eolio, flauto lontano nella nebbia, uccelli e vento fra i rami
+  bosco: { bpm: 64, root: 164.81, mode: AEOLIO, chords: [[0, 2, 4], [5, 0, 2], [6, 1, 3], [0, 2, 4], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [41.2, 82.41], droneVol: 0.05, pad: 0.014, bells: 0.12, arp: 0.03, arpPer: 1, flute: 0.032, birds: true, wind: true },
+  // palude: do frigio, bordone che ondeggia, gocce e rane
+  palude: { bpm: 56, root: 130.81, mode: FRIGIO, chords: [[0, 2, 4], [1, 3, 5], [6, 1, 3], [0, 2, 4]], beats: 8, drone: [32.7, 49], droneVol: 0.07, pad: 0.013, padWave: 'triangle', bells: 0.06, drips: true, frogs: true },
+  // cimitero: re minore armonico, campane funebri e battito
+  cimitero: { bpm: 60, root: 146.83, mode: ARMONICA, chords: [[0, 2, 4], [3, 5, 0], [4, 6, 1], [0, 2, 4], [5, 0, 2], [4, 6, 1]], beats: 8, drone: [36.71, 55], droneVol: 0.065, pad: 0.018, bells: 0.4, pulse: true, wind: true },
+  // picchi di cenere: la frigio, ostinato di bassi e tamburi che rimbombano
+  cenere: { bpm: 92, root: 110, mode: HIJAZ, chords: [[0, 2, 4], [1, 3, 5], [0, 2, 4], [6, 1, 3]], beats: 8, drone: [27.5, 41.2], droneVol: 0.075, pad: 0.016, bells: 0.06, drums: 'guerra', ostinato: 0.035 },
+  // dune: mi hijaz, oud pizzicato con abbellimenti, tamburo a cornice
+  dune: { bpm: 90, root: 164.81, mode: HIJAZ, chords: [[0, 2, 4], [1, 3, 5], [0, 2, 4], [6, 1, 3], [3, 5, 0], [1, 3, 5]], beats: 8, drone: [41.2, 82.41], droneVol: 0.05, pad: 0.009, bells: 0.04, drums: 'cornice', arp: 0.05, arpPer: 2, arpWave: 'sawtooth', flute: 0.03, wind: true },
+  // ghiacci: si lidio, campane di vetro altissime e vento
+  gelo: { bpm: 52, root: 123.47, mode: LIDIO, chords: [[0, 2, 4], [1, 3, 5], [4, 6, 1], [0, 2, 4], [5, 0, 2], [1, 3, 5]], beats: 8, drone: [61.74], droneVol: 0.04, pad: 0.016, padWave: 'triangle', bells: 0.5, wind: true, sparkle: true },
+  // selva delle spore: fa diesis dorico, marimba di legno e scintille
+  selva: { bpm: 72, root: 185, mode: DORICO, chords: [[0, 2, 4], [3, 5, 0], [6, 1, 3], [4, 6, 1]], beats: 8, drone: [46.25, 92.5], droneVol: 0.045, pad: 0.012, bells: 0.08, arp: 0.045, arpPer: 2, arpWave: 'sine', frogs: true, sparkle: true },
+  // casa: fa maggiore, carillon e coro caldo
+  casa: { bpm: 70, root: 174.61, mode: IONICO, chords: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [87.31], droneVol: 0.025, pad: 0.012, padWave: 'triangle', bells: 0, musicBox: true },
 };
+
+/** Frequenza del grado `deg` della scala del brano (oltre 6 sale d'ottava). */
+function note(def: TrackDef, deg: number, oct = 0): number {
+  const o = Math.floor(deg / 7);
+  const i = ((deg % 7) + 7) % 7;
+  return def.root * Math.pow(2, (def.mode[i] + 12 * (o + oct)) / 12);
+}
 
 function rnd(c: NonNullable<typeof current>) {
   c.seed = (c.seed * 1664525 + 1013904223) >>> 0;
@@ -528,6 +657,16 @@ export function playMusic(track: Track | null) {
   if (current?.track === track) return;
   stopTrack();
   if (track) startTrack(track);
+}
+
+/** Notte: grilli, meno arpeggi e niente uccelli nei brani all'aperto. */
+export function setNightMusic(on: boolean) {
+  nightMode = on;
+}
+
+/** Il brano che sta suonando (per i test e il debug). */
+export function currentTrack(): Track | null {
+  return current?.track ?? wantTrack;
 }
 
 function stopTrack() {
@@ -558,7 +697,7 @@ function startTrack(track: Track) {
   lp.Q.value = 3;
   const lfo = ctx.createOscillator();
   const lfoG = ctx.createGain();
-  lfo.frequency.value = 0.07;
+  lfo.frequency.value = track === 'palude' ? 0.18 : 0.07;
   lfoG.gain.value = 140;
   lfo.connect(lfoG).connect(lp.frequency);
   lfo.start();
@@ -578,7 +717,7 @@ function startTrack(track: Track) {
       drones.push(o);
     }
   }
-  current = { track, gain, drones, timer: 0, nextAt: ctx.currentTime + 0.1, step: 0, seed: 12345 };
+  current = { track, gain, drones, timer: 0, nextAt: ctx.currentTime + 0.1, step: 0, seed: 12345 + track.length * 977, melody: 4 };
   const c = current;
   // pianificatore con anticipo: programma le note dei prossimi 300 ms
   c.timer = window.setInterval(() => schedule(c, def), 100);
@@ -588,53 +727,111 @@ function startTrack(track: Track) {
 function schedule(c: NonNullable<typeof current>, def: TrackDef) {
   if (!ctx || current !== c) return;
   const beat = 60 / def.bpm;
+  const outdoor = c.track !== 'menu' && c.track !== 'cripta' && c.track !== 'casa' && c.track !== 'boss';
+  const night = nightMode && outdoor;
   while (c.nextAt < ctx.currentTime + 0.3) {
     const at = c.nextAt;
     const step = c.step;
     const bar = Math.floor(step / def.beats);
     const inBar = step % def.beats;
     const chord = def.chords[bar % def.chords.length];
-    const voiceOpts = { bus: 'music' as const };
+    const mo = { bus: 'music' as const };
     // accordo del coro all'inizio della battuta
-    if (inBar === 0) {
+    if (inBar === 0 && def.pad > 0) {
       const len = beat * def.beats * 1.05;
       chord.forEach((n, i) => {
-        const f = D_MINOR[n] * (i === 0 ? 1 : 2) * (track(c) === 'menu' ? 1 : 0.5) * 2;
-        for (const d of [-8, 7]) voice(at, f, len, 'sawtooth', def.pad, 0, { ...voiceOpts, detune: d, lp: 900, attack: len * 0.4, rev: 0.7, vib: 4.5 });
+        const f = note(def, n, i === 0 ? 0 : 1);
+        for (const d of [-8, 7]) voice(at, f, len, def.padWave ?? 'sawtooth', def.pad * (night ? 0.8 : 1), 0, { ...mo, detune: d, lp: 900, attack: len * 0.4, rev: 0.7, vib: 4.5 });
       });
       // basso sulla fondamentale
-      voice(at, D_MINOR[chord[0]] / 2, beat * def.beats, 'triangle', 0.06, 0, { ...voiceOpts, attack: 0.3, lp: 400 });
+      voice(at, note(def, chord[0], -1), beat * def.beats, 'triangle', 0.06, 0, { ...mo, attack: 0.3, lp: 400 });
+    }
+    // arpeggio pizzicato (liuto, oud, marimba): sale e scende sull'accordo
+    if (def.arp && !(night && inBar % 2 === 1)) {
+      const per = def.arpPer ?? 1;
+      for (let k = 0; k < per; k++) {
+        const idx = (step * per + k) % 6;
+        const pat = [0, 1, 2, 3, 2, 1][idx];
+        const deg = chord[pat % 3] + (pat === 3 ? 7 : 0);
+        const t0 = at + (k * beat) / per;
+        const w = def.arpWave ?? 'triangle';
+        voice(t0, note(def, deg, 1), w === 'sine' ? 0.22 : 0.32, w, def.arp * (night ? 0.6 : 1) * (k === 0 ? 1 : 0.75), 0, { ...mo, attack: 0.004, lp: w === 'sawtooth' ? 1800 : 3000, rev: 0.35 });
+        // abbellimento dell'oud: una nota di passaggio velocissima
+        if (c.track === 'dune' && rnd(c) < 0.18) voice(t0 + beat / per / 2, note(def, deg + 1, 1), 0.12, 'sawtooth', def.arp * 0.6, 0, { ...mo, attack: 0.003, lp: 1800, rev: 0.3 });
+      }
+    }
+    // flauto: una melodia che passeggia sulla scala, con pause, a frasi di 4 battiti
+    if (def.flute && !night && inBar % 2 === 0 && rnd(c) < 0.7) {
+      const moveR = rnd(c);
+      c.melody += moveR < 0.35 ? 1 : moveR < 0.7 ? -1 : moveR < 0.85 ? 2 : -2;
+      if (c.melody < 2) c.melody = 3;
+      if (c.melody > 11) c.melody = 9;
+      // a fine frase si torna su una nota dell'accordo
+      if (inBar === def.beats - 2) c.melody = chord[0] + 7;
+      const len = beat * (rnd(c) < 0.3 ? 2 : 1) * 0.95;
+      voice(at, note(def, c.melody, 1), len, 'sine', def.flute, 0, { ...mo, attack: 0.06, vib: 5.5, rev: 0.6 });
+      voice(at, note(def, c.melody, 2), len, 'sine', def.flute * 0.15, 0, { ...mo, attack: 0.08, rev: 0.6 });
+    }
+    // carillon di casa: arpeggio alto e cristallino
+    if (def.musicBox) {
+      const deg = chord[step % 3] + (step % 6 >= 3 ? 7 : 0);
+      bell(at, note(def, deg, 2), 0.02, 1.6, 'music', 0.5);
+      if (inBar % 4 === 2) bell(at + beat * 0.5, note(def, chord[1] + 7, 2), 0.012, 1.2, 'music', 0.5);
     }
     // campane: note sparse dell'accordo o della scala, molto riverbero
     if (rnd(c) < def.bells && inBar % 2 === 0) {
       const pick = rnd(c) < 0.7 ? chord[Math.floor(rnd(c) * chord.length)] : Math.floor(rnd(c) * 7);
-      const oct = rnd(c) < 0.5 ? 4 : 8;
-      bell(at, D_MINOR[pick] * oct * 0.5, 0.025, 3, 'music', 0.9);
+      const oct = c.track === 'gelo' ? 3 : rnd(c) < 0.5 ? 1 : 2;
+      bell(at, note(def, pick, oct), c.track === 'gelo' ? 0.018 : 0.025, 3, 'music', 0.9);
     }
-    // battito sordo della cripta (come un cuore lontano)
+    // battito sordo (come un cuore lontano)
     if (def.pulse && (inBar === 0 || inBar === 1)) {
-      voice(at + (inBar === 1 ? -beat * 0.6 : 0), 55, 0.35, 'sine', inBar === 0 ? 0.09 : 0.06, 0.6, voiceOpts);
+      voice(at + (inBar === 1 ? -beat * 0.6 : 0), 55, 0.35, 'sine', inBar === 0 ? 0.09 : 0.06, 0.6, mo);
     }
-    // gocce d'acqua che cadono ogni tanto
-    if (track(c) === 'cripta' && rnd(c) < 0.06) {
+    // gocce d'acqua
+    if (def.drips && rnd(c) < 0.08) {
       const f = 1400 + rnd(c) * 1200;
-      voice(at + beat * 0.5, f, 0.12, 'sine', 0.02, 1.8, { ...voiceOpts, rev: 0.9 });
+      voice(at + beat * 0.5, f, 0.12, 'sine', 0.02, 1.8, { ...mo, rev: 0.9 });
     }
-    // boss: tamburi di guerra e ostinato
-    if (def.drums) {
+    // uccelli: due fischi rapidi che salgono (solo di giorno)
+    if (def.birds && !night && rnd(c) < 0.07) {
+      const f = 2200 + rnd(c) * 1400;
+      const t0 = at + rnd(c) * beat;
+      voice(t0, f, 0.09, 'sine', 0.012, 1.3, { ...mo, rev: 0.5, pan: rnd(c) * 2 - 1 });
+      voice(t0 + 0.12, f * 1.1, 0.07, 'sine', 0.01, 1.25, { ...mo, rev: 0.5 });
+    }
+    // rane: gracidio basso che scende
+    if (def.frogs && rnd(c) < (night ? 0.16 : 0.08)) {
+      const t0 = at + rnd(c) * beat;
+      for (let k = 0; k < 2; k++) voice(t0 + k * 0.09, 180 + rnd(c) * 60, 0.08, 'square', 0.008, 0.6, { ...mo, lp: 700, rev: 0.4, pan: rnd(c) * 2 - 1 });
+    }
+    // vento: soffio filtrato che sale e scende
+    if (def.wind && inBar === 0 && bar % 2 === 0) noiseAt(at, beat * def.beats * 0.9, c.track === 'gelo' ? 0.05 : 0.03, 500, { bus: 'music', sweep: 1400, attack: beat * 2, rev: 0.5 });
+    // scintille: note altissime brevissime (ghiaccio, spore)
+    if (def.sparkle && rnd(c) < 0.18) voice(at + rnd(c) * beat, note(def, Math.floor(rnd(c) * 7), 4), 0.15, 'sine', 0.008, 0, { ...mo, rev: 0.9, pan: rnd(c) * 2 - 1 });
+    // grilli di notte: frinire a impulsi
+    if (night && rnd(c) < 0.35) {
+      const t0 = at + rnd(c) * beat;
+      const pan = rnd(c) * 2 - 1;
+      for (let k = 0; k < 4; k++) voice(t0 + k * 0.045, 4200 + rnd(c) * 300, 0.03, 'sine', 0.006, 0, { ...mo, pan, rev: 0.3 });
+    }
+    // tamburi
+    if (def.drums === 'guerra' && !(night && c.track !== 'boss' && inBar % 2 === 1)) {
       if (inBar === 0 || inBar === 3 || inBar === 6) drum(at, inBar === 0 ? 55 : 65, 0.22, 'music');
       if (inBar === 4) noiseAt(at, 0.15, 0.12, 2500, { bus: 'music', type: 'bandpass', q: 1 });
-      for (let k = 0; k < 2; k++) {
-        const f = D_MINOR[chord[0]] / 2;
-        voice(at + k * beat * 0.5, f, beat * 0.4, 'sawtooth', 0.04, 0, { ...voiceOpts, lp: 600 });
-      }
-      if (inBar === 0 && bar % 2 === 1) choir(at, D_MINOR[0] * 2 * 1.4142, beat * 4, 0.012, 'music', 0.7);
+    } else if (def.drums === 'cornice') {
+      // doum (grave) e tek (secco), ritmo maqsum
+      if (inBar % 4 === 0 || inBar % 4 === 3) drum(at, 70, 0.12, 'music');
+      if (inBar % 4 === 1 || inBar % 4 === 2) noiseAt(at + (inBar % 4 === 2 ? beat * 0.5 : 0), 0.06, 0.06, 3200, { bus: 'music', type: 'bandpass', q: 3 });
+    } else if (def.drums === 'mano' && !night) {
+      if (inBar % 2 === 0) drum(at, 120, 0.05, 'music');
+      noiseAt(at + beat * 0.5, 0.04, 0.03, 5000, { bus: 'music', type: 'bandpass', q: 2 });
     }
+    if (def.ostinato) {
+      for (let k = 0; k < 2; k++) voice(at + k * beat * 0.5, note(def, chord[0], -1), beat * 0.4, 'sawtooth', def.ostinato, 0, { ...mo, lp: 600 });
+    }
+    if (c.track === 'boss' && inBar === 0 && bar % 2 === 1) choir(at, note(def, 0, 1) * 1.4142, beat * 4, 0.012, 'music', 0.7);
     c.nextAt += beat;
     c.step++;
   }
-}
-
-function track(c: NonNullable<typeof current>): Track {
-  return c.track;
 }

@@ -13,7 +13,7 @@ import { ITEMS, ITEM_BY_ID, addItem, countItem, effectLines, roomFor, type ItemK
 /** Oggetti della bisaccia in vendita: la bottega li offre a prezzo pieno, uno alla volta. */
 function itemOffers(out: Offer[], p: Profile, kinds: ItemKind[], maxRarity: number) {
   for (const it of ITEMS) {
-    if (it.id === 'pozione' || !kinds.includes(it.kind) || it.rarity > maxRarity) continue;
+    if (it.id === 'pozione' || it.raw || it.cooked || !kinds.includes(it.kind) || it.rarity > maxRarity) continue;
     const have = countItem(p.inv, it.id);
     out.push({
       id: `item:${it.id}`,

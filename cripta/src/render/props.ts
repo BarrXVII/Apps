@@ -430,6 +430,146 @@ export function buildProp(p: Prop): PropView {
       }
       break;
     }
+    case 'pietra': {
+      // pietra del viaggio: un menhir scolpito con rune azzurre, un cristallo che fluttua sopra e un
+      // cerchio di rune incise per terra, da cui sale una polvere di luce
+      v.color = '#8fd8ff';
+      v.mist = '#bdeaff';
+      const rock = std('#6e6a78');
+      const rockD = std('#4e4a58');
+      root.add(mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.14, 8), rockD, 0, 0.07, 0));
+      const men = mesh(new THREE.CylinderGeometry(0.22, 0.36, 1.7, 6), rock, 0, 0.95, 0);
+      men.rotation.y = 0.3;
+      root.add(men);
+      root.add(mesh(new THREE.ConeGeometry(0.24, 0.35, 6), rock, 0, 1.97, 0));
+      for (let i = 0; i < 4; i++) {
+        const r = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.16), glowMat('#8fd8ff'));
+        r.position.set(0, 0.5 + i * 0.32, 0.31 - i * 0.03);
+        root.add(r);
+        v.glow.push(r);
+      }
+      // anello di rune per terra
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 24), new THREE.MeshBasicMaterial({ color: '#8fd8ff', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      root.add(ring);
+      v.glow.push(ring);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rr = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.14), glowMat('#dff4ff'));
+        rr.rotation.x = -Math.PI / 2;
+        rr.rotation.z = a;
+        rr.position.set(Math.cos(a) * 0.95, 0.035, Math.sin(a) * 0.95);
+        root.add(rr);
+        v.glow.push(rr);
+      }
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), glowMat('#c8f0ff'));
+      gem.position.set(0, 2.45, 0);
+      gem.scale.y = 1.5;
+      root.add(gem);
+      v.glow.push(gem);
+      v.spin.push(gem);
+      break;
+    }
+    case 'bacheca': {
+      // bacheca degli incarichi: due pali, tettoia di tegole, fogli appuntati e una lanterna
+      v.color = '#ffd166';
+      const wood = std('#6a4428');
+      const woodD = std('#3e2616');
+      for (const x of [-0.7, 0.7]) root.add(mesh(new THREE.BoxGeometry(0.12, 1.9, 0.12), woodD, x, 0.95, 0));
+      root.add(mesh(new THREE.BoxGeometry(1.4, 0.9, 0.08), wood, 0, 1.25, 0));
+      const roof = mesh(new THREE.BoxGeometry(1.7, 0.08, 0.6), std('#8a3a2a'), 0, 1.98, 0.05);
+      roof.rotation.x = 0.35;
+      root.add(roof);
+      const papers = ['#f2ead8', '#ffe8a8', '#e8f0ff', '#f2ead8'];
+      papers.forEach((c, i) => {
+        const pp = mesh(new THREE.BoxGeometry(0.34, 0.4, 0.01), std(c), -0.45 + i * 0.3, 1.25 + (i % 2 ? 0.08 : -0.06), 0.05);
+        pp.rotation.z = (i - 1.5) * 0.08;
+        root.add(pp);
+        const pin = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 4), glowMat(i % 2 ? '#ff5d73' : '#ffd166'));
+        pin.position.set(-0.45 + i * 0.3, 1.43 + (i % 2 ? 0.08 : -0.06), 0.07);
+        root.add(pin);
+        v.glow.push(pin);
+      });
+      // sigillo dorato: c'è qualcosa da riscuotere
+      const seal = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), glowMat('#ffd23f'));
+      seal.position.set(0, 2.35, 0);
+      root.add(seal);
+      v.glow.push(seal);
+      v.spin.push(seal);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), glowMat('#ffb04a'));
+      lamp.position.set(0.85, 1.6, 0.15);
+      root.add(lamp);
+      v.flames.push(lamp);
+      break;
+    }
+    case 'carovana': {
+      // carro della carovana: ruote a raggi, cassone, telone a botte, casse e una lanterna appesa
+      v.color = '#ffcf6a';
+      const wood = std('#7a5030');
+      const woodD = std('#4a2e1a');
+      root.add(mesh(new THREE.BoxGeometry(1.0, 0.4, 1.9), wood, 0, 0.6, 0));
+      for (const sx of [-0.55, 0.55])
+        for (const sz of [-0.62, 0.62]) {
+          const wh = mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 10), woodD, sx, 0.36, sz);
+          wh.rotation.z = Math.PI / 2;
+          root.add(wh);
+          for (let k = 0; k < 4; k++) {
+            const sp = mesh(new THREE.BoxGeometry(0.02, 0.66, 0.04), std('#c8a070'), sx * 1.04, 0.36, sz);
+            sp.rotation.x = (k / 4) * Math.PI;
+            root.add(sp);
+          }
+        }
+      const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.7, 10, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ color: '#e8dcc0', side: THREE.DoubleSide, roughness: 0.95, flatShading: true }));
+      cover.rotation.z = Math.PI / 2;
+      cover.rotation.y = Math.PI / 2;
+      cover.position.set(0, 0.8, -0.05);
+      cover.castShadow = true;
+      root.add(cover);
+      for (let i = 0; i < 3; i++) root.add(mesh(new THREE.TorusGeometry(0.55, 0.025, 4, 10, Math.PI), woodD, 0, 0.8, -0.75 + i * 0.7).rotateY(Math.PI / 2).rotateY(-Math.PI / 2));
+      root.add(mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), std('#8a6a3a'), 0.75, 0.2, 1.0));
+      root.add(mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), std('#6a5a3a'), 0.85, 0.55, 1.05));
+      root.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.9), woodD, 0, 0.5, 1.35));
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), glowMat('#ffb04a'));
+      lamp.position.set(-0.5, 1.2, 0.9);
+      root.add(lamp);
+      v.flames.push(lamp);
+      break;
+    }
+    case 'misterioso': {
+      // mercante misterioso: figura incappucciata viola, occhi che brillano, tappeto con la merce e
+      // tre sfere che gli girano attorno
+      v.color = '#c77dff';
+      v.mist = '#b98cff';
+      root.add(mesh(new THREE.BoxGeometry(1.6, 0.03, 1.0), std('#5a2a6a'), 0, 0.015, 0.5));
+      const robe = mesh(new THREE.ConeGeometry(0.42, 1.3, 8), std('#3a2448'), 0, 0.65, -0.1);
+      root.add(robe);
+      const hood = mesh(new THREE.SphereGeometry(0.26, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.7), std('#2a1838'), 0, 1.38, -0.1);
+      root.add(hood);
+      root.add(mesh(new THREE.SphereGeometry(0.19, 8, 6), std('#0a0610'), 0, 1.33, -0.02));
+      for (const sx of [-0.07, 0.07]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 4), glowMat('#ffd23f'));
+        eye.position.set(sx, 1.36, 0.15);
+        root.add(eye);
+        v.glow.push(eye);
+      }
+      for (let i = 0; i < 4; i++) {
+        const c = ['#ff5d73', '#7fd6ff', '#7dff9a', '#ffd23f'][i];
+        const bot = mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.2, 6), std(c, { emissive: c, emissiveIntensity: 0.4 }), -0.55 + i * 0.36, 0.13, 0.65);
+        root.add(bot);
+      }
+      const orbit = new THREE.Group();
+      orbit.position.y = 1.1;
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), glowMat(['#c77dff', '#7fd6ff', '#ffd23f'][i]));
+        o.position.set(Math.cos(a) * 0.65, Math.sin(a * 2) * 0.15, Math.sin(a) * 0.65);
+        orbit.add(o);
+      }
+      root.add(orbit);
+      v.spin.push(orbit);
+      break;
+    }
     case 'casa': {
       // davanti alla porta di casa: zerbino, cassetta delle lettere e un cristallo che gira
       v.color = '#9fe7ff';

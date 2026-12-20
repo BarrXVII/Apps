@@ -33,7 +33,12 @@ export type FurnKind =
   | 'macerie'
   | 'braciere'
   | 'organo'
-  | 'sarcofago';
+  | 'sarcofago'
+  // mobili del falegname
+  | 'trofeo'
+  | 'manichino'
+  | 'acquario'
+  | 'statua';
 
 /** Un mobile: occupa un rettangolo di caselle (pieno, non ci si passa) e guarda verso `face` (0 = sud). */
 export interface Furn {
@@ -43,6 +48,10 @@ export interface Furn {
   w: number;
   h: number;
   face?: number;
+  /** colore del dettaglio (trofei) */
+  color?: string;
+  /** mobile comprato dal falegname */
+  tag?: string;
 }
 
 /** Decorazioni su cui si cammina: tappeti, sedie, finestre sui muri. */

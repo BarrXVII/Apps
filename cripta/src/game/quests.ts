@@ -29,7 +29,7 @@ export interface NpcDef {
   /** cosa dice quando non ha niente da chiedere */
   lines: string[];
   /** ruolo speciale oltre alle missioni */
-  role?: 'grimorio' | 'guaritrice';
+  role?: 'grimorio' | 'guaritrice' | 'falegname';
   /** bottega di cui sta al banco */
   shop?: ShopId;
 }
@@ -203,6 +203,14 @@ export const NPCS: Record<string, NpcDef> = {
     look: { base: 'corvo', hat: 'cilindro', weapon: 'scettro-ossa', main: '#2a1a3a', second: '#120a18', trim: '#b98cff', skin: '#c8c0d0', extras: ['catene', 'teschi'] },
     lines: ['Ogni anima ha un prezzo. La tua, per ora, non è in vendita.', 'I re sepolti qui pagavano bene. Peccato che siano tornati a reclamare il resto.'],
     shop: 'collezionista',
+  },
+  falegname: {
+    id: 'falegname',
+    name: 'Mastro Tullio',
+    title: 'Falegname di Pietranera',
+    look: { base: 'bruno', hat: 'cappuccio', weapon: 'martello', main: '#6a4428', second: '#3e2616', trim: '#d8b878', skin: '#c89a74', extras: ['barba'] },
+    lines: ['Un tavolo ben fatto dura più di un regno. Ne ho visti cadere tre.', 'Porta a casa un trofeo di quei mostri: te lo monto su uno scudo di quercia.'],
+    role: 'falegname',
   },
   cinerino: {
     id: 'cinerino',
@@ -832,6 +840,7 @@ export type Choice =
   | { kind: 'consegna'; quest: string; label: string }
   | { kind: 'grimorio'; label: string }
   | { kind: 'cura'; label: string }
+  | { kind: 'falegname'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
   | { kind: 'chiudi'; label: string };
 
@@ -853,6 +862,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0): Talk {
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
+  if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
   if (ready) {
     const st = p.quests[ready.id];

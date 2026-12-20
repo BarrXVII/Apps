@@ -1,0 +1,99 @@
+// Il bestiario: ogni mostro incontrato nel mondo, con quante volte l'hai sconfitto, dove vive e cosa
+// lascia. Più ne sconfiggi, più il libro ti racconta (3 gradi di conoscenza). In fondo, le imprese:
+// traguardi che si riscuotono una volta sola con un premio.
+import { BOSSES, ENEMIES, ENEMY_BY_ID, floorScale, type EnemyDef } from './enemies';
+import { LAIRS, REGIONS, type RegionId } from './overworld';
+import type { Profile } from './save';
+
+/** In che regioni vive un mostro (i boss nella loro tana). */
+export function homesOf(id: string): RegionId[] {
+  const lair = LAIRS[id];
+  if (lair) return [lair.region];
+  return (Object.keys(REGIONS) as RegionId[]).filter((r) => REGIONS[r].enemies.includes(id));
+}
+
+/** I mostri del mondo aperto, in ordine di zona (dal più facile al più duro), poi i boss. */
+export const BESTIARY: EnemyDef[] = (() => {
+  const tierOf = (e: EnemyDef) => Math.min(...homesOf(e.id).map((r) => REGIONS[r].tier), 99);
+  const world = ENEMIES.filter((e) => homesOf(e.id).length).sort((a, b) => tierOf(a) - tierOf(b));
+  const bosses = BOSSES.filter((b) => LAIRS[b.id]).sort((a, b) => tierOf(a) - tierOf(b));
+  return [...world, ...bosses];
+})();
+
+/** Quanto sai di un mostro: 0 mai visto, 1 nome e zona, 2 statistiche, 3 tutto (curiosità). */
+export function knowledge(kills: number, boss: boolean): 0 | 1 | 2 | 3 {
+  if (kills <= 0) return 0;
+  if (boss) return 3;
+  return kills >= 25 ? 3 : kills >= 5 ? 2 : 1;
+}
+
+/** Vita e attacco di un mostro nella sua zona più facile. */
+export function statsAt(e: EnemyDef): { hp: number; atk: number; tier: number } {
+  const tier = Math.min(...homesOf(e.id).map((r) => REGIONS[r].tier));
+  const sc = floorScale(tier);
+  const k = Math.min(2.5, 1 + (tier - 1) * 0.05);
+  return { hp: Math.round(e.hp * sc.hp * k), atk: Math.round(e.atk * sc.atk), tier };
+}
+
+const AI_TEXT: Record<string, string> = {
+  mischia: 'Corre addosso e morde.',
+  volante: 'Vola a scatti: colpiscilo quando si abbassa.',
+  melma: 'Lento ma si divide: finisci anche i pezzi.',
+  distanza: 'Colpisce da lontano: chiudi le distanze.',
+  carica: 'Prende la rincorsa e carica: scansati di lato.',
+  sciamano: 'Lancia magie e cura gli alleati: abbattilo per primo.',
+  boss: 'Un’Ombra: ha attacchi speciali. Parali o scansali.',
+};
+
+export function lore(e: EnemyDef): string {
+  return AI_TEXT[e.ai] ?? AI_TEXT[e.boss ? 'boss' : 'mischia'] ?? '';
+}
+
+// ───────────────────────── imprese ─────────────────────────
+
+export interface Trophy {
+  id: string;
+  name: string;
+  desc: string;
+  /** progresso attuale e obiettivo */
+  check: (p: Profile) => [number, number];
+  coins: number;
+  item?: string;
+  gear?: string;
+}
+
+const totalKills = (p: Profile) => Object.values(p.bestiario).reduce((a, n) => a + n, 0);
+const species = (p: Profile) => BESTIARY.filter((e) => !e.boss && (p.bestiario[e.id] ?? 0) > 0).length;
+const worldSpecies = BESTIARY.filter((e) => !e.boss).length;
+const worldBosses = BESTIARY.filter((e) => e.boss).length;
+
+export const TROPHIES: Trophy[] = [
+  { id: 'kill-50', name: 'Primo sangue', desc: 'Sconfiggi 50 mostri', check: (p) => [totalKills(p), 50], coins: 120 },
+  { id: 'kill-300', name: 'Flagello', desc: 'Sconfiggi 300 mostri', check: (p) => [totalKills(p), 300], coins: 400, item: 'pozione-grande' },
+  { id: 'kill-1000', name: 'Leggenda vivente', desc: 'Sconfiggi 1000 mostri', check: (p) => [totalKills(p), 1000], coins: 1200, item: 'elisir-fenice' },
+  { id: 'specie-10', name: 'Naturalista', desc: 'Scopri 10 specie di mostri', check: (p) => [species(p), 10], coins: 200 },
+  { id: 'specie-all', name: 'Il grande bestiario', desc: `Scopri tutte le ${worldSpecies} specie del mondo`, check: (p) => [species(p), worldSpecies], coins: 1000, gear: 'anello-falco' },
+  { id: 'boss-4', name: 'Le Quattro Ombre', desc: 'Sconfiggi i quattro boss del nord', check: (p) => [p.bosses.filter((b) => ['boss-ratto', 'boss-ragno', 'boss-cavaliere', 'boss-golem'].includes(b)).length, 4], coins: 600 },
+  { id: 'boss-all', name: 'Ammazzaombre', desc: `Sconfiggi tutti i ${worldBosses} boss`, check: (p) => [p.bosses.filter((b) => LAIRS[b]).length, worldBosses], coins: 2000, item: 'elisir-fenice' },
+  { id: 'pesca-10', name: 'Lenza paziente', desc: 'Pesca 10 pesci', check: (p) => [Object.values(p.pesca).reduce((a, n) => a + n, 0), 10], coins: 150, item: 'zuppa-pesce' },
+  { id: 'pesca-oro', name: 'Fortuna d’oro', desc: 'Pesca una carpa dorata', check: (p) => [Math.min(1, p.pesca['carpa-dorata'] ?? 0), 1], coins: 500 },
+  { id: 'pesca-tutti', name: 'Maestro pescatore', desc: 'Pesca ogni tipo di pesce', check: (p) => [Object.keys(p.pesca).filter((k) => (p.pesca[k] ?? 0) > 0).length, 8], coins: 800 },
+  { id: 'cuoco-10', name: 'Mestolo d’oro', desc: 'Cucina 10 piatti a casa', check: (p) => [p.stat.cucinati ?? 0, 10], coins: 250 },
+  { id: 'notte-50', name: 'Figlio della notte', desc: 'Sconfiggi 50 mostri di notte', check: (p) => [p.stat.notte ?? 0, 50], coins: 400, gear: 'cappuccio-ombra' },
+  { id: 'eventi-5', name: 'Buon samaritano', desc: 'Completa 5 eventi casuali', check: (p) => [p.stat.eventi ?? 0, 5], coins: 500 },
+  { id: 'pietre-all', name: 'Viandante', desc: 'Attiva tutte le pietre del viaggio', check: (p) => [p.pietre.length, Object.keys(REGIONS).length], coins: 600 },
+  { id: 'arredo-6', name: 'Casa dolce casa', desc: 'Sistema 6 mobili in casa', check: (p) => [Object.keys(p.casa?.posti ?? {}).length, 6], coins: 300 },
+  { id: 'daily-10', name: 'Bacheca vuota', desc: 'Completa 10 incarichi della bacheca', check: (p) => [p.stat.incarichi ?? 0, 10], coins: 500 },
+];
+
+/** Imprese completate e non ancora riscosse. */
+export function trophiesReady(p: Profile): Trophy[] {
+  return TROPHIES.filter((t) => !p.trofei.includes(t.id) && (() => {
+    const [n, g] = t.check(p);
+    return n >= g;
+  })());
+}
+
+export function bossName(id: string) {
+  return ENEMY_BY_ID[id]?.name ?? id;
+}

@@ -475,6 +475,10 @@ export interface MapView {
 export interface MapHooks {
   /** disegna la mappa nel canvas, intera o solo il villaggio, con lo zoom e il centro dati */
   draw(cv: HTMLCanvasElement, mode: MapMode, view: MapView): void;
+  /** tocco sulla mappa (senza trascinare), in caselle del mondo: true se ha fatto qualcosa */
+  tap?(mode: MapMode, x: number, y: number, close: () => void): boolean;
+  /** riga in cima alla mappa (es. "Tocca una pietra per viaggiare") */
+  banner?: string;
   onClose(): void;
 }
 
@@ -532,8 +536,11 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
   };
   const pts = new Map<number, { x: number; y: number }>();
   let pinch = 0;
+  let downAt: { x: number; y: number; moved: number; multi: boolean } | null = null;
   cv.addEventListener('pointerdown', (e) => {
     cv.setPointerCapture(e.pointerId);
+    if (!pts.size) downAt = { x: e.clientX, y: e.clientY, moved: 0, multi: false };
+    else if (downAt) downAt.multi = true;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2) {
       const [a, b] = [...pts.values()];
@@ -545,6 +552,7 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
     const old = pts.get(e.pointerId);
     if (!old) return;
     const v = views[mode];
+    if (downAt) downAt.moved = Math.max(downAt.moved, Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y));
     if (pts.size === 1 && v.cx !== null && v.cy !== null) {
       // trascinare sposta la mappa
       v.cx -= ((e.clientX - old.x) * scale()) / v.k;
@@ -563,7 +571,16 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
     }
   });
   const up = (e: PointerEvent) => {
+    const was = pts.has(e.pointerId);
     pts.delete(e.pointerId);
+    if (was && !pts.size && downAt && !downAt.multi && downAt.moved < 10 && e.type === 'pointerup' && hooks.tap) {
+      const v = views[mode];
+      if (v.cx !== null && v.cy !== null) {
+        const m = canvasPt(e.clientX, e.clientY);
+        hooks.tap(mode, v.cx + (m.x - cv.width / 2) / v.k, v.cy + (m.y - cv.height / 2) / v.k, close);
+      }
+    }
+    if (!pts.size) downAt = null;
     pinch = 0;
     if (!pts.size) cv.classList.remove('dragging');
   };
@@ -609,9 +626,9 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
       'div',
       { class: 'modal map-modal', role: 'dialog', 'aria-label': 'Mappa' },
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h('div', { class: 'map-tabs', role: 'tablist' }, h('h2', null, 'Mappa'), ...tabs),
+      h('div', { class: 'map-tabs', role: 'tablist' }, h('h2', null, 'Mappa'), ...tabs, hooks.banner ? h('span', { class: 'map-banner' }, hooks.banner) : ''),
       h('div', { class: 'map-frame' }, h('div', { class: 'map-stage' }, cv, zoomBtns)),
-      h('p', { class: 'map-legend' }, lg('hero', 'tu'), lg('goal', 'obiettivo'), lg('shop', 'bottega'), lg('trader', 'mercante'), lg('npc', 'missione'), lg('boss', 'boss'), lg('chest', 'forziere'), lg('altar', 'altare'), lg('bld', 'edificio'), lg('place', 'luogo')),
+      h('p', { class: 'map-legend' }, lg('hero', 'tu'), lg('goal', 'obiettivo'), lg('shop', 'bottega'), lg('trader', 'mercante'), lg('npc', 'missione'), lg('boss', 'boss'), lg('chest', 'forziere'), lg('altar', 'altare'), lg('bld', 'edificio'), lg('stone', 'pietra'), lg('event', 'evento'), lg('place', 'luogo')),
     ),
   );
   const onKey = (e: KeyboardEvent) => {

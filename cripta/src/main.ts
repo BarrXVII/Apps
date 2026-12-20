@@ -27,7 +27,16 @@ import { Hud } from './ui/hud';
 import { collectionScreen, hubScreen, packsScreen, teamScreen, type MenuApp } from './ui/menus';
 import { openingOverlay } from './ui/opening';
 import { h } from './ui/dom';
-import { play, playMusic, setSound, setVolumes, suspendAudio, unlockAudio } from './audio';
+import { GEAR, GEAR_BY_ID, bossGear, gearPerks, rollGear, type GearDef, type GearSlot } from './game/gear';
+import { FURN_BY_ID, houseBonus, furnishedHouse } from './game/furniture';
+import { play, playMusic, setNightMusic, currentTrack, setSound, setVolumes, suspendAudio, unlockAudio, type Track } from './audio';
+import { ITEMS, ITEM_BY_ID, cook, fishWindow, rollFish } from './game/items';
+import { dailyProgress, ensureDaily, taskText, type DailyEvent } from './game/daily';
+import { TROPHIES, trophiesReady } from './game/bestiary';
+import { WEATHER_ICON, clockText, daylight, type WeatherKind } from './render/sky';
+import { bestiaryDialog, boardDialog, carpenterDialog, cookDialog, fishingGame, gearDialog, gearFoundDialog, offerDialog, type Offer2 } from './ui/extras';
+import { gearIcon, itemIcon } from './ui/icons';
+import { G } from './game/overworld';
 import { QUALITY_DETAIL, loadSettings, optionsDialog, type Settings } from './ui/settings';
 import { savesDialog } from './ui/saves';
 import { today } from './game/save';
@@ -369,7 +378,7 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
 function teamSlots() {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return makeSlot(id, o.level, o.skin, o.skill, { skill2: o.skill2, grimoire: profile.grimoire, fame: profile.fame, arma: o.arma });
+    return makeSlot(id, o.level, o.skin, o.skill, { skill2: o.skill2, grimoire: profile.grimoire, fame: profile.fame, arma: o.arma, gear: [GEAR_BY_ID[o.elmo ?? ''], GEAR_BY_ID[o.armatura ?? ''], GEAR_BY_ID[o.anello ?? ''], houseBonus(profile.casa?.posti)] });
   });
 }
 
@@ -424,13 +433,22 @@ function startWorld() {
   view.setOverworld(MAP);
   view.snapCamera(sp.x, sp.z);
   hud.attach(world);
-  playMusic('cripta');
+  playMusic(regionOf(MAP, sp.x, sp.z));
   paused = false;
   modal = false;
   region = null;
   profile.runs += 1;
+  profile.daily = ensureDaily(profile.daily, today(), profile.fame);
   saveProfile(profile);
   refreshMarks();
+  for (const t of trophiesReady(profile)) trophySeen.add(t.id);
+  wevent = null;
+  eventCd = 120 + Math.random() * 90;
+  weatherReg = null;
+  isNight = daylight(dayPhase()) < 0.3;
+  world.nightBoost = isNight ? NIGHT_BOOST : 1;
+  setNightMusic(isNight);
+  view.dayPhase = dayPhase();
   if (!Object.keys(profile.quests).length) {
     const touch = matchMedia('(pointer: coarse)').matches;
     hud.showHint(
@@ -559,6 +577,7 @@ function openTalk(id: string) {
       if (npcMark(profile, id) === '!') setTimeout(() => openTalk(id), 450);
     } else if (c.kind === 'grimorio') openGrimoire();
     else if (c.kind === 'negozio') openShop(c.shop);
+    else if (c.kind === 'falegname') openCarpenter();
     else if (c.kind === 'cura') {
       world.restoreTeam();
       run.potions = Math.max(run.potions, 3);
@@ -640,25 +659,28 @@ function enterHouse() {
     return;
   }
   saveWorld();
-  profile.casa = { visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
+  profile.casa = { ...profile.casa, visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
   saveProfile(profile);
+  soupDone = false;
+  const HOME = furnishedHouse(profile.casa.posti);
   outside = world;
-  const home = new World(HOUSE, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, safe: true });
+  const home = new World(HOME, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, safe: true });
   home.autoAim = settings.autoTarget;
   home.hero.face = Math.PI;
   world = home;
-  inside = HOUSE;
+  inside = HOME;
   insideBld = null;
   nearNpc = null;
   view.questGoal = null;
-  view.enterHouse(HOUSE);
-  view.snapCamera(HOUSE.start.x + 0.5, HOUSE.start.y + 0.5);
+  view.enterHouse(HOME);
+  view.snapCamera(HOME.start.x + 0.5, HOME.start.y + 0.5);
+  pickMusic();
   hud.attach(home);
   // in casa la minimappa del mondo non serve
   hud.minimap.style.visibility = 'hidden';
   play('arrivo');
   regionIntro('Casa tua', 'Riposa, cucina, cambiati e salva');
-  if ((profile.casa?.visite ?? 0) <= 1) hud.showHint('Letto: squadra in salute. Camino e sidro: bonus. Cucina: pozione. Armadio: vestiti. Baule: armi. Libreria: esperienza. Diario: salvataggi.', 9);
+  if ((profile.casa?.visite ?? 0) <= 1) hud.showHint('Letto: squadra in salute. Camino e sidro: bonus. Cucina: zuppa e piatti col pescato. Armadio: vestiti. Baule: armi. Libreria: esperienza. Diario: salvataggi.', 9);
 }
 
 /**
@@ -696,6 +718,7 @@ function enterBuilding(id: number) {
   hud.attach(w);
   hud.minimap.style.visibility = 'hidden';
   play('arrivo');
+  pickMusic();
   const n = w.enemiesLeft();
   regionIntro(b.name, n ? `${n} mostri · livello ${b.tier}` : 'Per ora è tranquillo');
 }
@@ -729,6 +752,7 @@ function exitHouse() {
   hud.attach(world);
   hud.minimap.style.visibility = '';
   play('arrivo');
+  pickMusic();
   saveWorld();
 }
 
@@ -759,10 +783,15 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
   const w = world;
   const r = run;
   let loot = lootLeft.get(key);
+  let gear: GearDef | null = null;
   if (!loot) {
     const rng = new Rng(hashKey(key) ^ Math.floor(profile.tempo));
     loot = rollLoot(tier, () => rng.next(), rich);
-    if (profile.bauli[key] === undefined) profile.bauli[key] = profile.tempo;
+    if (profile.bauli[key] === undefined) {
+      profile.bauli[key] = profile.tempo;
+      if (!outside || insideBld) daily({ kind: 'baule' });
+    }
+    gear = rollGear(tier, profile.gear, () => rng.next(), rich);
   }
   const l = loot;
   modal = true;
@@ -794,6 +823,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
       } else lootLeft.delete(key);
       refreshChests(w);
       saveWorld();
+      if (gear) setTimeout(() => grantGear(gear), 300);
     },
   });
 }
@@ -874,7 +904,10 @@ function grantWeapon(a: ArmaDef | undefined) {
 function showNextWeapon() {
   if (!world || modal || paused) return;
   const a = weaponQueue.shift();
-  if (!a) return;
+  if (!a) {
+    showNextGear();
+    return;
+  }
   modal = true;
   freezeInput();
   hud.hideHint();
@@ -960,6 +993,8 @@ function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: num
     const trader = MERCHANTS.some((x) => x.shop === n.id);
     dot(n.x + 0.5, n.y + 0.5, m || trader ? 2.5 : 1.5, m === '?' ? '#7dff9a' : m === '!' ? '#ffd23f' : trader ? '#5ce1e6' : '#c8c0b0');
   }
+  for (const st of stones()) dot(st.x, st.z, 2, profile.pietre.includes(st.name!) ? '#5ef0ff' : '#6a7078');
+  if (wevent) dot(wevent.x, wevent.z, 3, Math.floor(performance.now() / 250) % 2 ? '#ff5a8a' : '#ffffff');
   if (target) {
     const blink = Math.floor(performance.now() / 300) % 2 === 0;
     dot(target.x, target.z, 3.5, blink ? '#ffd23f' : '#ff9a2a');
@@ -1026,6 +1061,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
   view.cx = MAP.w > hw * 2 ? Math.max(hw, Math.min(MAP.w - hw, view.cx)) : MAP.w / 2;
   view.cy = MAP.h > hhv * 2 ? Math.max(hhv, Math.min(MAP.h - hhv, view.cy)) : MAP.h / 2;
   view.k = k;
+  if (mode === 'mondo') mapK = k;
   const sx = view.cx - hw;
   const sy = view.cy - hhv;
   g.fillStyle = '#0a0709';
@@ -1156,6 +1192,12 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       pin(x, y, 10, casa ? '#ffffff' : def!.color, casa ? '⌂' : '$');
       labels.push([casa ? 'Casa tua' : def!.name, x, y, 15, casa ? '#ffffff' : def!.color, 14]);
     }
+    for (const b of (outside ?? world).props) {
+      if (b.kind !== 'bacheca' && b.kind !== 'pietra') continue;
+      const [x, y] = P(b.x, b.z);
+      pin(x, y, 8, b.kind === 'bacheca' ? '#e8c890' : '#5ef0ff', b.kind === 'bacheca' ? '✎' : '◆');
+      labels.push([b.kind === 'bacheca' ? 'Bacheca' : 'Pietra del viaggio', x, y, 13, b.kind === 'bacheca' ? '#f0d8a8' : '#9ff8ff', 11]);
+    }
   } else {
     // regioni: il nome al centro dei loro accampamenti
     const seen = new Set<string>();
@@ -1203,6 +1245,29 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       const [x, y] = P(a.x + 0.5, a.y + 0.5);
       pin(x, y, 6, '#c77dff', '✦');
     }
+    // pietre del viaggio: azzurre e pulsanti se attive (si toccano per viaggiare), grigie se no
+    for (const st of stones()) {
+      const [x, y] = P(st.x, st.z);
+      const on = profile.pietre.includes(st.name!);
+      if (on) {
+        g.beginPath();
+        g.arc(x, y, (11 + Math.sin(t * 4 + st.x) * 2) * fs, 0, Math.PI * 2);
+        g.strokeStyle = 'rgba(94,240,255,0.55)';
+        g.lineWidth = 2;
+        g.stroke();
+      }
+      pin(x, y, 7, on ? '#5ef0ff' : '#6a7078', '◆');
+    }
+    if (wevent) {
+      const [x, y] = P(wevent.x, wevent.z);
+      g.beginPath();
+      g.arc(x, y, (12 + Math.sin(t * 7) * 3) * fs, 0, Math.PI * 2);
+      g.strokeStyle = '#ff5a8a';
+      g.lineWidth = 3;
+      g.stroke();
+      pin(x, y, 8, '#ff5a8a', '!');
+      labels.unshift([EVENT_NAME[wevent.kind], x, y, 14, '#ff9ab8', 13]);
+    }
   }
   // abitanti: "!" missione nuova, "?" da consegnare; nel villaggio anche i loro nomi
   for (const n of MAP.npcs) {
@@ -1229,6 +1294,8 @@ function openMap() {
   freezeInput();
   mapDialog(ui, {
     draw: drawWorldMap,
+    tap: (mode, x, y, close) => mapTap(mode, x, y, close),
+    banner: !outside && !coop && profile.pietre.length > 1 ? 'Tocca una pietra azzurra per viaggiare' : undefined,
     onClose: () => {
       modal = false;
     },
@@ -1254,10 +1321,610 @@ function openJournal() {
 }
 
 /** Controlli del mondo aperto: regione, luoghi, NPC vicini, missione seguita. */
+// ───────────────────────── musica, giorno e notte, meteo ─────────────────────────
+
+/** Un giorno dura 20 minuti di gioco; si parte di mattina. */
+const DAY_SECS = 1200;
+const NIGHT_BOOST = 1.2;
+const dayPhase = () => (profile.tempo / DAY_SECS + 0.3) % 1;
+let isNight = false;
+let weather: WeatherKind = 'sereno';
+let weatherT = 0;
+let weatherReg: RegionId | null = null;
+let trophyT = 0;
+const trophySeen = new Set<string>();
+view.sky.onThunder = () => play('tuono');
+
+/** La musica giusta: casa, edificio, boss sveglio vicino, oppure quella della regione. */
+function pickMusic() {
+  if (!world || screen !== 'gioco') return;
+  let t: Track;
+  if (outside) t = insideBld ? 'cripta' : 'casa';
+  else {
+    const h = world.hero;
+    const big = world.units.some((u) => u.team === 'mostri' && !u.dead && (u.boss || (u.elite && wevent?.kind === 'antico')) && u.awake !== false && Math.hypot(u.x - h.x, u.z - h.z) < 20);
+    t = big ? 'boss' : (region ?? regionOf(MAP, h.x, h.z));
+  }
+  if (currentTrack() !== t) playMusic(t);
+}
+
+function rollWeather(r: RegionId): WeatherKind {
+  const x = Math.random();
+  switch (r) {
+    case 'villaggio':
+    case 'prati':
+      return x < 0.55 ? 'sereno' : x < 0.85 ? 'pioggia' : 'temporale';
+    case 'bosco':
+      return x < 0.45 ? 'sereno' : x < 0.7 ? 'nebbia' : x < 0.9 ? 'pioggia' : 'temporale';
+    case 'palude':
+      return x < 0.3 ? 'sereno' : x < 0.7 ? 'nebbia' : 'pioggia';
+    case 'cimitero':
+      return x < 0.4 ? 'sereno' : x < 0.85 ? 'nebbia' : 'temporale';
+    case 'cenere':
+      return x < 0.45 ? 'sereno' : 'cenere';
+    case 'dune':
+      return x < 0.55 ? 'sereno' : 'sabbia';
+    case 'gelo':
+      return x < 0.3 ? 'sereno' : x < 0.75 ? 'neve' : 'tormenta';
+    case 'selva':
+      return x < 0.4 ? 'sereno' : x < 0.8 ? 'spore' : 'nebbia';
+  }
+}
+
+/** Notte e meteo: ogni 0,2 s all'aperto. */
+function skyTick(dt: number) {
+  if (!world || outside) return;
+  const night = daylight(dayPhase()) < 0.3;
+  if (night !== isNight) {
+    isNight = night;
+    world.nightBoost = night ? NIGHT_BOOST : 1;
+    setNightMusic(night);
+    hud.flash(night ? 'Cala la notte: mostri più forti, ma più monete ed esperienza' : 'Sorge il sole', night ? 'bad' : '');
+  }
+  const r = region ?? regionOf(MAP, world.hero.x, world.hero.z);
+  weatherT -= dt;
+  if (r !== weatherReg || weatherT <= 0) {
+    weatherReg = r;
+    weatherT = 120 + Math.random() * 120;
+    weather = rollWeather(r);
+    view.sky.set(weather);
+  }
+}
+
+// ───────────────────────── imprese e incarichi ─────────────────────────
+
+function daily(e: DailyEvent) {
+  profile.daily = ensureDaily(profile.daily, today(), profile.fame);
+  for (const t of dailyProgress(profile.daily, e)) {
+    hud.flash(`Incarico fatto: ${taskText(t)}. Riscuoti alla bacheca`, 'ult');
+    play('campana');
+  }
+}
+
+function checkTrophies() {
+  for (const t of trophiesReady(profile)) {
+    if (trophySeen.has(t.id)) continue;
+    trophySeen.add(t.id);
+    hud.flash(`Impresa: ${t.name}! Riscuotila nel Bestiario (pausa)`, 'ult');
+    play('trofeo');
+  }
+}
+
+function openBestiary() {
+  if (!world || modal) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  bestiaryDialog(ui, profile, {
+    claim: (id) => {
+      const t = TROPHIES.find((x) => x.id === id);
+      if (!t || profile.trofei.includes(id)) return '';
+      const [n, goal] = t.check(profile);
+      if (n < goal) return 'Non ancora';
+      profile.trofei.push(id);
+      profile.coins += t.coins;
+      const parts = [`+${t.coins} monete`];
+      if (t.item && addItem(profile.inv, t.item, 1)) parts.push(ITEM_BY_ID[t.item]?.name ?? t.item);
+      if (t.gear && !profile.gear.includes(t.gear)) {
+        profile.gear.push(t.gear);
+        gearQueue.push(GEAR_BY_ID[t.gear]);
+        parts.push(GEAR_BY_ID[t.gear].name);
+      }
+      saveProfile(profile);
+      return `${t.name}: ${parts.join(', ')}`;
+    },
+    onClose: () => {
+      modal = false;
+      setTimeout(showNextGear, 200);
+    },
+  });
+}
+
+function openBoard() {
+  if (!world || modal) return;
+  saveWorld();
+  profile.daily = ensureDaily(profile.daily, today(), profile.fame);
+  modal = true;
+  freezeInput();
+  let up = 0;
+  boardDialog(ui, {
+    state: () => (profile.daily = ensureDaily(profile.daily, today(), profile.fame)),
+    claim: (t) => {
+      if (t.claimed || t.n < t.goal) return '';
+      t.claimed = true;
+      profile.coins += t.coins;
+      up += grantXp(profile, t.xp);
+      const extra = t.item && addItem(profile.inv, t.item, 1) ? `, ${ITEM_BY_ID[t.item]?.name}` : '';
+      profile.stat.incarichi = (profile.stat.incarichi ?? 0) + 1;
+      saveProfile(profile);
+      return `+${t.coins} monete, +${t.xp} XP${extra}`;
+    },
+    onClose: () => {
+      modal = false;
+      applyFame(up);
+      checkTrophies();
+    },
+  });
+}
+
+// ───────────────────────── armature e accessori ─────────────────────────
+
+const gearQueue: GearDef[] = [];
+
+function grantGear(g: GearDef | null | undefined) {
+  if (!g || profile.gear.includes(g.id)) return;
+  profile.gear.push(g.id);
+  saveProfile(profile);
+  gearQueue.push(g);
+  showNextGear();
+}
+
+function showNextGear() {
+  if (!world || modal || paused) return;
+  const g = gearQueue.shift();
+  if (!g) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  gearFoundDialog(ui, profile, g, (heroId) => {
+    modal = false;
+    if (heroId) equipGear(heroId, g.slot, g.id);
+    else toast(`${g.name}: lo trovi in Equipaggiamento (pausa)`);
+    setTimeout(showNextGear, 250);
+  });
+}
+
+function equipGear(heroId: string, slot: GearSlot, id: string | null) {
+  if (id) for (const o of Object.values(profile.heroes)) if (o[slot] === id) delete o[slot];
+  if (id) profile.heroes[heroId][slot] = id;
+  else delete profile.heroes[heroId][slot];
+  saveProfile(profile);
+  if (!world) return;
+  world.refreshTeam(teamSlots());
+  const g = id ? GEAR_BY_ID[id] : null;
+  if (g && world.team[world.active].def.id === heroId) {
+    world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.6, color: g.trim });
+    world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: g.name, color: g.trim });
+  }
+}
+
+function openGear() {
+  if (!world || modal) return;
+  modal = true;
+  freezeInput();
+  gearDialog(ui, profile, {
+    equip: equipGear,
+    onClose: () => {
+      modal = false;
+      handleEvents(world?.events ?? []);
+    },
+  });
+}
+
+// ───────────────────────── viaggio rapido ─────────────────────────
+
+/** Le pietre del viaggio del mondo (una per regione), col nome della regione in `name`. */
+const stones = () => (outside ?? world)?.props.filter((p) => p.kind === 'pietra' && p.name) ?? [];
+let mapK = 1;
+
+function stonesTick() {
+  if (!world || outside) return;
+  const h = world.hero;
+  for (const p of world.props) {
+    if (p.kind !== 'pietra' || !p.name || profile.pietre.includes(p.name)) continue;
+    if (Math.hypot(p.x - h.x, p.z - h.z) > 3) continue;
+    profile.pietre.push(p.name);
+    world.events.push({ k: 'teletrasporto', x: p.x, z: p.z });
+    world.events.push({ k: 'boom', x: p.x, z: p.z, r: 3.2, color: '#5ef0ff' });
+    world.events.push({ k: 'scuoti', amount: 0.35 });
+    world.events.push({ k: 'testo', x: p.x, z: p.z, text: 'Pietra del viaggio attivata', color: '#9ff8ff' });
+    play('pietra');
+    hud.flash(`Pietra di ${REGIONS[p.name as RegionId]?.name ?? p.name} attivata: toccala sulla mappa per tornarci`, 'ult');
+    saveProfile(profile);
+  }
+}
+
+/** Tocco sulla mappa del mondo: se è su una pietra attiva (non quella dove sei) ci si viaggia. */
+function mapTap(mode: MapMode, x: number, y: number, close: () => void, from?: string): boolean {
+  if (mode !== 'mondo' || !world || outside || coop) return false;
+  const reach = Math.max(2.5, 22 / mapK);
+  let best: (typeof world.props)[number] | null = null;
+  let bd = reach;
+  for (const p of stones()) {
+    if (!profile.pietre.includes(p.name!)) continue;
+    const d = Math.hypot(p.x - x, p.z - y);
+    if (d < bd) (bd = d), (best = p);
+  }
+  if (!best) return false;
+  if (best.name === from || Math.hypot(best.x - world.hero.x, best.z - world.hero.z) < 4) {
+    toast('Sei già qui');
+    return true;
+  }
+  close();
+  travelTo(best.x, best.z, REGIONS[best.name as RegionId]?.name ?? '');
+  return true;
+}
+
+function openTravel(from?: string) {
+  if (!world || modal || paused || outside) return;
+  if (coop) {
+    toast('In due non si viaggia con le pietre');
+    return;
+  }
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  mapDialog(ui, {
+    draw: drawWorldMap,
+    banner: profile.pietre.length > 1 ? 'Tocca una pietra azzurra per viaggiare' : 'Attiva altre pietre nelle regioni per viaggiare',
+    tap: (mode, x, y, close) => mapTap(mode, x, y, close, from),
+    onClose: () => (modal = false),
+  });
+}
+
+/** Il viaggio: colonna di luce e rune, lampo bianco, e si riappare accanto all'altra pietra. */
+function travelTo(x: number, z: number, name: string) {
+  if (!world) return;
+  const w = world;
+  const hero = w.hero;
+  modal = true;
+  freezeInput();
+  w.events.push({ k: 'preparazione', id: hero.id, skill: 'viaggio', pose: 'invoca', t: 0.9, color: '#5ef0ff', ult: true });
+  w.events.push({ k: 'teletrasporto', x: hero.x, z: hero.z });
+  play('viaggio');
+  const veil = h('div', { class: 'travel-veil' }, h('div', { class: 'travel-runes' }, '᚛ ᚠ ᚱ ᛟ ᛞ ᚨ ᛉ ᚜'), h('b', null, name));
+  ui.append(veil);
+  handleEvents(w.events);
+  setTimeout(() => {
+    if (world !== w) {
+      veil.remove();
+      modal = false;
+      return;
+    }
+    w.events.push({ k: 'rilascio', id: hero.id, skill: 'viaggio', pose: 'invoca', x: hero.x, z: hero.z, face: hero.face, color: '#5ef0ff', ult: true });
+    handleEvents(w.events);
+  }, 800);
+  setTimeout(() => {
+    if (world !== w) return;
+    const spot = w.spotNear(x, z + 1.6, 0.45);
+    w.rejoin(w.active, spot.x, spot.z, Math.PI);
+    view.snapCamera(spot.x, spot.z);
+    region = null;
+    w.events.push({ k: 'teletrasporto', x: spot.x, z: spot.z });
+    w.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 2.6, color: '#5ef0ff' });
+    w.events.push({ k: 'atterraggio', x: spot.x, z: spot.z, r: 2 });
+    w.events.push({ k: 'scuoti', amount: 0.4 });
+    handleEvents(w.events);
+    veil.classList.add('out');
+    saveWorld();
+  }, 1250);
+  setTimeout(() => {
+    veil.remove();
+    modal = false;
+  }, 2000);
+}
+
+// ───────────────────────── eventi casuali ─────────────────────────
+
+interface WorldEvent {
+  kind: 'carovana' | 'misterioso' | 'antico';
+  x: number;
+  z: number;
+  region: RegionId;
+  propId?: number;
+  units: number[];
+  until: number;
+  cleared: boolean;
+  thanked?: boolean;
+  stock?: Offer2[];
+  bought?: boolean;
+}
+let wevent: WorldEvent | null = null;
+let eventCd = 150;
+const EVENT_NAME = { carovana: 'Carovana assalita', misterioso: 'Viandante misterioso', antico: 'Mostro antico' } as const;
+
+function eventTick(dt: number) {
+  if (!world || outside || coop) return;
+  const w = world;
+  const h = w.hero;
+  if (wevent) {
+    const ev = wevent;
+    if (!ev.cleared && ev.units.length && !w.units.some((u) => ev.units.includes(u.id) && !u.dead)) {
+      ev.cleared = true;
+      ev.until = Math.max(ev.until, clock + 60);
+      if (ev.kind === 'carovana') {
+        hud.flash('Carovana salva! Parla col carovaniere per la ricompensa', 'ult');
+        play('vittoria');
+      } else if (ev.kind === 'antico') {
+        hud.flash('Il mostro antico è caduto!', 'ult');
+        play('vittoria');
+        const g = !profile.gear.includes('anello-luna') ? GEAR_BY_ID['anello-luna'] : rollGear(REGIONS[ev.region].tier + 2, profile.gear, Math.random, true);
+        w.coins += 60 + REGIONS[ev.region].tier * 25;
+        finishEvent();
+        setTimeout(() => grantGear(g), 1200);
+      }
+    }
+    if (clock > ev.until) {
+      if (ev.propId !== undefined) {
+        const p = w.props.find((x) => x.id === ev.propId);
+        if (p) w.events.push({ k: 'teletrasporto', x: p.x, z: p.z });
+        w.removeProp(ev.propId);
+      }
+      // i mostri rimasti tornano da dove sono venuti
+      for (const u of w.units) if (ev.units.includes(u.id) && !u.dead && Math.hypot(u.x - h.x, u.z - h.z) > 14) u.dead = true;
+      if (!ev.cleared && ev.kind !== 'misterioso') hud.flash(`${EVENT_NAME[ev.kind]}: troppo tardi…`, '');
+      wevent = null;
+      eventCd = 150 + Math.random() * 150;
+    }
+    return;
+  }
+  eventCd -= dt;
+  const r = region;
+  if (eventCd > 0 || !r || r === 'villaggio' || h.dead) return;
+  // un posto a 10-16 caselle, nella stessa regione, dove si cammina
+  for (let i = 0; i < 24; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 10 + Math.random() * 6;
+    const x = h.x + Math.cos(a) * d;
+    const z = h.z + Math.sin(a) * d;
+    if (x < 3 || z < 3 || x > MAP.w - 3 || z > MAP.h - 3) continue;
+    if (regionOf(MAP, x, z) !== r || !w.walkable(x, z, 0.9)) continue;
+    spawnEvent(x, z, r);
+    return;
+  }
+  eventCd = 10;
+}
+
+function spawnEvent(x: number, z: number, r: RegionId) {
+  if (!world) return;
+  const w = world;
+  const def = REGIONS[r];
+  const roll = Math.random();
+  const pool = [...new Set(def.enemies)];
+  const kind: WorldEvent['kind'] = !pool.length ? 'misterioso' : roll < 0.45 ? 'carovana' : roll < 0.75 ? 'misterioso' : 'antico';
+  const ev: WorldEvent = { kind, x, z, region: r, units: [], until: clock + (kind === 'misterioso' ? 150 : 240), cleared: false };
+  if (kind === 'carovana') {
+    ev.propId = w.addProp('carovana', x, z, { name: 'Carovana assalita' }).id;
+    const n = 4 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      ev.units.push(w.spawnAt(pool[i % pool.length], x + Math.cos(a) * 2.2, z + Math.sin(a) * 2.2, def.tier).id);
+    }
+    hud.flash('Una carovana è sotto attacco! È segnata sulla mappa', 'bad');
+  } else if (kind === 'misterioso') {
+    ev.propId = w.addProp('misterioso', x, z, { name: 'Viandante misterioso' }).id;
+    ev.cleared = true;
+    ev.stock = mysteryStock(def.tier);
+    hud.flash('Un viandante misterioso vende rarità qui vicino, per poco', 'ult');
+  } else {
+    const id = pool[Math.floor(Math.random() * pool.length)];
+    const u = w.spawnAt(id, x, z, def.tier + 1, 4);
+    ev.units.push(u.id);
+    w.events.push({ k: 'boom', x: u.x, z: u.z, r: 3, color: '#ff5a8a' });
+    hud.flash(`Un ${ENEMY_BY_ID[id].name} antico si è risvegliato! È segnato sulla mappa`, 'bad');
+  }
+  play('evento');
+  wevent = ev;
+}
+
+function finishEvent() {
+  profile.stat.eventi = (profile.stat.eventi ?? 0) + 1;
+  daily({ kind: 'evento' });
+  saveProfile(profile);
+}
+
+function caravanThanks() {
+  const ev = wevent;
+  if (!world || !ev || ev.kind !== 'carovana') return;
+  if (!ev.cleared) {
+    toast('«Aiuto! Prima scaccia quei mostri!»');
+    return;
+  }
+  if (ev.thanked) {
+    toast('«Grazie ancora, viandante. Che la strada ti sia lieve.»');
+    return;
+  }
+  ev.thanked = true;
+  const tier = REGIONS[ev.region].tier;
+  const coins = 50 + tier * 20;
+  world.coins += coins;
+  const food = ['pane', 'mela', 'formaggio', 'borraccia', 'sidro'].filter((id) => ITEM_BY_ID[id]);
+  const gift = food[Math.floor(Math.random() * food.length)];
+  if (gift) addItem(profile.inv, gift, 2);
+  world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: `+${coins} monete`, color: '#ffd166' });
+  toast(`«Ci hai salvato!» Ricevi ${coins} monete${gift ? ` e 2 ${ITEM_BY_ID[gift].name.toLowerCase()}` : ''}`, 3);
+  play('forziere');
+  finishEvent();
+  if (Math.random() < 0.35) setTimeout(() => grantGear(rollGear(tier, profile.gear, Math.random, true)), 900);
+}
+
+/** Le rarità del viandante: pozioni e piatti rari, e a volte un pezzo d'armatura. */
+function mysteryStock(tier: number): Offer2[] {
+  const pick = <T,>(a: T[]) => a.splice(Math.floor(Math.random() * a.length), 1)[0];
+  const rare = ITEMS.filter((i) => i.rarity >= 2 && !i.raw);
+  const out: Offer2[] = [];
+  for (let i = 0; i < 3 && rare.length; i++) {
+    const it = pick(rare);
+    out.push({ id: `i:${it.id}`, name: it.name, desc: it.desc, price: Math.round(it.price * 1.6), icon: itemIcon(it.id) });
+  }
+  const g = rollGear(tier + 1, profile.gear, Math.random, true) ?? rollGear(tier + 3, profile.gear, Math.random, true);
+  if (g) out.push({ id: `g:${g.id}`, name: g.name, desc: gearPerks(g).join(' · '), price: 300 + g.tier * 90, icon: gearIcon(g.slot, g.color, g.trim) });
+  return out;
+}
+
+function openMystery() {
+  const ev = wevent;
+  if (!world || !ev || ev.kind !== 'misterioso' || !ev.stock) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  offerDialog(ui, 'Viandante misterioso', 'Cose che non troverai in nessuna bottega. Ma non resto a lungo…', {
+    offers: () => ev.stock!,
+    coins: () => profile.coins,
+    buy: (id) => {
+      const o = ev.stock!.find((x) => x.id === id);
+      if (!o || o.sold) return 'Venduto';
+      if (profile.coins < o.price) return 'Non hai abbastanza monete';
+      if (id.startsWith('i:') && !addItem(profile.inv, id.slice(2), 1)) return 'La bisaccia è piena';
+      profile.coins -= o.price;
+      o.sold = true;
+      play('forziere');
+      if (id.startsWith('g:')) setTimeout(() => grantGear(GEAR_BY_ID[id.slice(2)]), 300);
+      if (!ev.bought) {
+        ev.bought = true;
+        finishEvent();
+      }
+      saveProfile(profile);
+      return null;
+    },
+    onClose: () => (modal = false),
+  });
+}
+
+// ───────────────────────── pesca e cucina ─────────────────────────
+
+let fishHere = false;
+let soupDone = false;
+
+function nearWater(x: number, z: number) {
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = Math.floor(x + dx * 1.1);
+      const ty = Math.floor(z + dy * 1.1);
+      if (tx < 0 || ty < 0 || tx >= MAP.w || ty >= MAP.h) continue;
+      if (MAP.ground[ty * MAP.w + tx] === G.ACQUA) return true;
+    }
+  return false;
+}
+
+function startFishing() {
+  if (!world || modal) return;
+  const reg = region ?? regionOf(MAP, world.hero.x, world.hero.z);
+  const fish = rollFish(reg, Math.random);
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  fishingGame(ui, {
+    fish,
+    window: fishWindow(fish),
+    done: (ok) => {
+      modal = false;
+      if (!ok || !world) return;
+      if (!addItem(profile.inv, fish, 1)) {
+        toast('La bisaccia è piena: il pesce torna in acqua');
+        return;
+      }
+      profile.pesca[fish] = (profile.pesca[fish] ?? 0) + 1;
+      const it = ITEM_BY_ID[fish];
+      world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: it.name, color: it.rarity >= 2 ? '#ffd166' : '#9fe7ff' });
+      world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.2, color: '#9fe7ff' });
+      daily({ kind: 'pesca' });
+      checkTrophies();
+      saveProfile(profile);
+    },
+  });
+}
+
+function openCook() {
+  if (!world || !run || modal) return;
+  const r = run;
+  modal = true;
+  freezeInput();
+  cookDialog(ui, {
+    inv: () => profile.inv,
+    cook: (rec) => {
+      const res = cook(profile.inv, rec);
+      if (res === 'mancano') return 'Mancano ingredienti';
+      if (res === 'piena') return 'La bisaccia è piena';
+      profile.stat.cucinati = (profile.stat.cucinati ?? 0) + 1;
+      daily({ kind: 'cucina' });
+      play('forziere');
+      saveProfile(profile);
+      return null;
+    },
+    soup: () => {
+      if (soupDone) return 'Già fatta in questa visita';
+      if (r.potions >= MAX_POTIONS) return 'Hai già tutte le pozioni';
+      r.potions += 1;
+      soupDone = true;
+      play('terme');
+      return null;
+    },
+    soupLeft: () => !soupDone,
+    onClose: () => {
+      modal = false;
+      checkTrophies();
+      saveWorld();
+    },
+  });
+}
+
+// ───────────────────────── falegname ─────────────────────────
+
+function openCarpenter() {
+  if (!world || modal) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  const casa = () => (profile.casa ??= { visite: 0, mobili: [], posti: {} });
+  carpenterDialog(ui, profile, {
+    coins: () => profile.coins,
+    buy: (f) => {
+      const c = casa();
+      if (c.mobili.includes(f.id)) return 'È già tuo';
+      if (f.boss && !profile.bosses.includes(f.boss)) return 'Prima sconfiggi il suo boss';
+      if (profile.coins < f.price) return 'Non hai abbastanza monete';
+      profile.coins -= f.price;
+      c.mobili.push(f.id);
+      // va subito nel primo posto libero (si sposta da "Sistema in casa")
+      const posti = (c.posti ??= {});
+      const free = ['camera', 'camino-sx', 'camino-dx', 'cucina-est', 'sala-est-1', 'sala-est-2', 'sala-ovest', 'ingresso-sx-1', 'ingresso-sx-2', 'ingresso-dx-1', 'ingresso-dx-2', 'centro'].find((s) => !posti[s]);
+      if (free) posti[free] = f.id;
+      play('forziere');
+      saveProfile(profile);
+      return null;
+    },
+    place: (spot, furn) => {
+      const posti = (casa().posti ??= {});
+      for (const k of Object.keys(posti)) if (posti[k] === furn) delete posti[k];
+      if (furn && FURN_BY_ID[furn]) posti[spot] = furn;
+      else delete posti[spot];
+      saveProfile(profile);
+    },
+    onClose: () => {
+      modal = false;
+      world?.refreshTeam(teamSlots());
+      checkTrophies();
+    },
+  });
+}
+
 function worldTick(dt: number) {
   if (!world || !run) return;
   const h = world.hero;
   profile.tempo += dt;
+  view.dayPhase = dayPhase();
+  fishHere = false;
   // i bauli si riempiono di nuovo col tempo: si controlla ogni tanto
   chestT += dt;
   if (chestT > 3) {
@@ -1292,6 +1959,12 @@ function worldTick(dt: number) {
     openTalk(nearNpc);
     return;
   }
+  fishHere = !nearNpc && !h.dead && coop?.role !== 'guest' && !world.nearProp() && nearWater(h.x, h.z);
+  if (fishHere && world.input.use) {
+    world.input.use = false;
+    startFishing();
+    return;
+  }
   tickT += dt;
   flushT += dt;
   if (flushT > 4) {
@@ -1316,7 +1989,14 @@ function worldTick(dt: number) {
     announced.set(r, clock);
     if (!recent) regionIntro(def.name, def.enemies.length ? `Mostri di livello ${def.tier}${def.tier > profile.fame + 2 ? ' · pericoloso!' : ''}` : 'Zona sicura');
     if (!first && !recent) play('arrivo');
-    playMusic(def.tier >= 6 ? 'boss' : def.enemies.length ? 'cripta' : 'menu');
+  }
+  pickMusic();
+  skyTick(0.2);
+  stonesTick();
+  eventTick(0.2);
+  if ((trophyT += 0.2) > 1) {
+    trophyT = 0;
+    checkTrophies();
   }
   for (const lm of MAP.landmarks) if (Math.hypot(lm.x + 0.5 - h.x, lm.y + 0.5 - h.z) < 3.5) questNews(onVisit(profile, lm.id));
   drawMinimap();
@@ -1362,6 +2042,8 @@ function hudInfo() {
     points: profile.points,
     npc: nearNpc ? NPCS[nearNpc].name : null,
     quest,
+    sky: outside ? '' : `${isNight ? '☾' : '☀'} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ''}`,
+    fish: fishHere,
   };
 }
 
@@ -1413,6 +2095,8 @@ function pauseMenu() {
       h('h2', null, 'Pausa'),
       h('button', { class: 'btn primary wide', type: 'button', onclick: () => ((paused = false), box.remove(), showNextWeapon()) }, 'Riprendi'),
       h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openArmory()) }, `Armeria (${profile.armi.length})`),
+      h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openGear()) }, `Equipaggiamento (${profile.gear.length}/${GEAR.length})`),
+      h('button', { class: `btn wide${trophiesReady(profile).length ? ' glow' : ''}`, type: 'button', onclick: () => ((paused = false), box.remove(), openBestiary()) }, trophiesReady(profile).length ? `Bestiario (${trophiesReady(profile).length} imprese!)` : 'Bestiario e imprese'),
       h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openSaves()) }, 'Salvataggi'),
       h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openOptions()) }, 'Opzioni'),
       h(
@@ -1470,12 +2154,18 @@ function handleEvents(events: GameEvent[]) {
     else if (e.k === 'caduto') hud.flash(`${world.team[e.slot].def.name} è a terra!`, 'bad');
     else if (e.k === 'uccisione') {
       const up = grantXp(profile, e.xp);
+      profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
+      const atNight = isNight && !outside;
+      if (atNight) profile.stat.notte = (profile.stat.notte ?? 0) + 1;
+      daily({ kind: 'uccisione', enemy: e.defId, region: e.region, night: atNight });
       if (e.boss && !profile.bosses.includes(e.defId)) {
         profile.bosses.push(e.defId);
         hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, 'ult');
         play('vittoria');
         const bw = bossWeapon(e.defId);
         if (bw) setTimeout(() => grantWeapon(bw), 1200);
+        const bg = bossGear(e.defId);
+        if (bg) setTimeout(() => grantGear(bg), 1500);
       }
       questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
@@ -1496,6 +2186,11 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === 'libreria') readBook();
         else if (e.what === 'mappe') openMap();
         else if (e.what === 'diario') openSaves();
+        else if (e.what === 'cucina') openCook();
+        else if (e.what === 'pietra') openTravel(e.name);
+        else if (e.what === 'bacheca') openBoard();
+        else if (e.what === 'misterioso') openMystery();
+        else if (e.what === 'carovana') caravanThanks();
       }, 0);
     else if (e.k === 'esci') setTimeout(exitHouse, 0);
     else if (e.k === 'arma') grantWeapon(ARMA_BY_ID[e.id]);
@@ -1524,7 +2219,7 @@ let pauseSent = false;
 function mySpecs(): SlotSpec[] {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return { id, level: o.level, skin: o.skin, skill: o.skill, skill2: o.skill2, arma: o.arma, grimoire: [...profile.grimoire], fame: profile.fame };
+    return { id, level: o.level, skin: o.skin, skill: o.skill, skill2: o.skill2, arma: o.arma, gear: [o.elmo, o.armatura, o.anello].filter((g): g is string => !!g), grimoire: [...profile.grimoire], fame: profile.fame };
   });
 }
 
@@ -1784,4 +2479,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug, get coop() { return coop; }, openCoop, ui: { house: () => enterHouse(), bag: () => openInventory(), building: (id: number) => enterBuilding(id), chest: (k: string, t: number, n: string, r: boolean) => openChest(k, t, n, r), exit: () => exitHouse(), shop: (id: ShopId) => openShop(id), journal: () => openJournal(), map: () => openMap(), armory: () => openArmory(), pause: () => pauseMenu() } } });
+Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug, get coop() { return coop; }, openCoop, ui: { house: () => enterHouse(), bag: () => openInventory(), building: (id: number) => enterBuilding(id), chest: (k: string, t: number, n: string, r: boolean) => openChest(k, t, n, r), exit: () => exitHouse(), shop: (id: ShopId) => openShop(id), journal: () => openJournal(), map: () => openMap(), armory: () => openArmory(), pause: () => pauseMenu(), gear: () => openGear(), bestiary: () => openBestiary(), board: () => openBoard(), cook: () => openCook(), carpenter: () => openCarpenter(), travel: () => openTravel(), fish: () => startFishing(), event: (x: number, z: number) => spawnEvent(x, z, regionOf(MAP, x, z)), grantGear: (id: string) => grantGear(GEAR_BY_ID[id]) }, get wevent() { return wevent; } } });

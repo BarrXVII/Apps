@@ -26,6 +26,10 @@ export interface HudInfo {
   /** NPC abbastanza vicino per parlarci */
   npc: string | null;
   quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null;
+  /** ora e tempo atmosferico, es. "☾ 22:10 ☂" (vuoto al chiuso) */
+  sky?: string;
+  /** acqua a portata di canna (e niente di meglio da usare) */
+  fish?: boolean;
 }
 
 export class Hud {
@@ -546,11 +550,11 @@ export class Hud {
     }
 
     const slot = w.team[w.active];
-    const key = `${info.region}|${info.tier}|${info.coins + w.coins}|${w.active}|${slot.skill.id}|${slot.skill2?.id}|${info.fame}|${info.points}`;
+    const key = `${info.region}|${info.tier}|${info.sky ?? ''}|${info.coins + w.coins}|${w.active}|${slot.skill.id}|${slot.skill2?.id}|${info.fame}|${info.points}`;
     if (key !== this.last) {
       this.last = key;
       this.floorEl.textContent = '';
-      this.floorEl.append(h('b', null, info.region), h('span', null, info.tier > 0 ? `Mostri di livello ${info.tier}` : 'Zona sicura'));
+      this.floorEl.append(h('b', null, info.region), h('span', null, info.tier > 0 ? `Mostri di livello ${info.tier}` : 'Zona sicura', info.sky ? h('i', { class: 'hud-sky' }, ` · ${info.sky}`) : ''));
       this.floorEl.setAttribute('aria-label', `${info.region}, ${info.tier > 0 ? `mostri di livello ${info.tier}` : 'zona sicura'}`);
       const nc = info.coins + w.coins;
       const prev = this.coinsShown;
@@ -670,6 +674,14 @@ export class Hud {
         this.useBtn.dataset.kind = name;
       }
       this.useBtn.classList.toggle('off', near.kind === 'terme' && w.run.springUsed);
+    } else if (info.fish) {
+      this.useBtn.hidden = false;
+      if (this.useText.textContent !== 'Pesca') {
+        this.useText.textContent = 'Pesca';
+        this.useName.textContent = 'Acqua';
+        this.useBtn.dataset.kind = 'pesca';
+      }
+      this.useBtn.classList.remove('off');
     } else this.useBtn.hidden = true;
     // benedizioni della discesa
     // e i potenziamenti di cibi, bevande e pozioni, con i secondi che restano

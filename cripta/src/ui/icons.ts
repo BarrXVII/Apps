@@ -65,7 +65,62 @@ function flask(px: Px, drink: string) {
   for (let x = 3; x <= 12; x++) px(x, 4, '#5a3a1c');
 }
 
+/** Un pesce crudo di profilo: corpo, coda, pinna, occhio e qualche scaglia lucida. */
+function fish(px: Px, body: string, fin: string, spots?: string, glow?: string) {
+  blob(px, [[5, 5, 9], [6, 3, 11], [7, 2, 12], [8, 2, 12], [9, 3, 11], [10, 5, 9]], body);
+  blob(px, [[5, 13, 15], [6, 12, 14], [7, 12, 13], [8, 12, 13], [9, 12, 14], [10, 13, 15]], fin);
+  blob(px, [[3, 6, 8], [4, 5, 9]], fin);
+  blob(px, [[11, 7, 8], [12, 7, 8]], fin);
+  px(4, 7, '#ffffff');
+  px(4, 8, '#101018');
+  for (const x of [6, 8, 10]) px(x, 9, shade(body, -0.25));
+  if (spots) for (const [x, y] of [[6, 7], [9, 6], [10, 8], [7, 8]]) px(x, y, spots);
+  if (glow) {
+    px(3, 5, glow);
+    px(2, 4, glow);
+    px(1, 3, shade(glow, 0.5));
+  }
+}
+
+/** Un piatto di coccio con sopra la pietanza e il vapore. */
+function plate(px: Px, food: string, garnish: string) {
+  blob(px, [[10, 1, 14], [11, 1, 14], [12, 2, 13], [13, 4, 11]], '#d8c8a8');
+  blob(px, [[6, 4, 11], [7, 3, 12], [8, 3, 12], [9, 4, 11]], food);
+  for (const [x, y] of [[5, 7], [8, 6], [10, 8]]) px(x, y, garnish);
+  for (const [x, y] of [[5, 4], [6, 3], [9, 4], [10, 2], [8, 1]]) px(x, y, '#ffffffaa');
+}
+
 const DRAW: Record<string, (px: Px) => void> = {
+  trota: (px) => fish(px, '#8aa86a', '#6a7a4a', '#d84a4a'),
+  carpa: (px) => fish(px, '#c8a04a', '#a8783a'),
+  luccio: (px) => fish(px, '#5a7a4a', '#3a5a2a', '#c8d88a'),
+  anguilla: (px) => {
+    blob(px, [[6, 1, 4], [7, 2, 8], [8, 6, 11], [9, 10, 14], [10, 13, 15]], '#3a4a2a');
+    px(2, 6, '#ffd166');
+  },
+  'pesce-oasi': (px) => fish(px, '#e8c88a', '#c8a060', '#ffffff'),
+  'salmone-brina': (px) => fish(px, '#e88a7a', '#9fd6ff', '#ffffff'),
+  'pesce-lanterna': (px) => fish(px, '#3a5a6a', '#2a3a4a', '#d6ff7a', '#d6ff7a'),
+  'carpa-dorata': (px) => fish(px, '#ffd23f', '#ff9a3c', '#fff6c0'),
+  'trota-brace': (px) => plate(px, '#b8783a', '#5caf4a'),
+  spiedini: (px) => {
+    plate(px, '#c8904a', '#e8384f');
+    for (let x = 2; x <= 13; x++) px(x, 7, '#8a5a2c');
+  },
+  'zuppa-pesce': (px) => {
+    blob(px, [[6, 1, 14], [7, 1, 14], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 4, 11], [12, 5, 10]], '#8a5a3a');
+    for (let x = 3; x <= 12; x++) px(x, 6, x % 3 === 0 ? '#ffd166' : '#e8784a');
+    for (const [x, y] of [[5, 4], [6, 3], [9, 4], [10, 2], [8, 1]]) px(x, y, '#ffffffaa');
+  },
+  'anguilla-fumo': (px) => plate(px, '#5a3a2a', '#c8a060'),
+  'luccio-erbe': (px) => plate(px, '#8aa86a', '#4caf50'),
+  'tajine-oasi': (px) => plate(px, '#e8a04a', '#ff6b2c'),
+  'salmone-latte': (px) => plate(px, '#f2c0a8', '#ffffff'),
+  'lanterna-fritta': (px) => plate(px, '#c8a04a', '#d6ff7a'),
+  'piatto-reale': (px) => {
+    plate(px, '#ffd23f', '#e8384f');
+    px(7, 5, '#ffffff');
+  },
   pozione: (px) => bottle(px, '#e8384f', false),
   'pozione-grande': (px) => bottle(px, '#c41e3a', true),
   'pozione-forza': (px) => bottle(px, '#ff6b2c', false, '#3a2a2a'),
@@ -152,5 +207,40 @@ export function itemIcon(id: string): string {
   (DRAW[id] ?? ((p: Px) => bottle(p, ITEM_BY_ID[id]?.boost?.color ?? '#cccccc', false)))(px);
   const url = cv.toDataURL();
   cache.set(id, url);
+  return url;
+}
+
+/** Icona di un pezzo d'equipaggiamento (elmo, armatura, anello) nei suoi colori. */
+export function gearIcon(slot: 'elmo' | 'armatura' | 'anello', color: string, trim: string): string {
+  const key = `gear:${slot}:${color}:${trim}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 16;
+  const g = cv.getContext('2d')!;
+  const px: Px = (x, y, c) => {
+    g.fillStyle = c;
+    g.fillRect(x, y, 1, 1);
+  };
+  if (slot === 'elmo') {
+    blob(px, [[2, 5, 10], [3, 3, 12], [4, 2, 13], [5, 2, 13], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 3, 12], [12, 3, 5], [12, 10, 12], [13, 3, 5], [13, 10, 12]], color);
+    for (let x = 4; x <= 11; x++) px(x, 8, '#101018');
+    px(7, 9, '#101018');
+    px(8, 9, '#101018');
+    for (let y = 1; y <= 7; y++) px(7 + (y % 2), y, trim);
+    blob(px, [[0, 7, 8], [1, 7, 8]], trim);
+  } else if (slot === 'armatura') {
+    blob(px, [[2, 2, 5], [2, 10, 13], [3, 1, 14], [4, 1, 14], [5, 2, 13], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 3, 12], [11, 3, 12], [12, 4, 11], [13, 4, 11]], color);
+    for (let y = 4; y <= 12; y++) px(7, y, trim), px(8, y, trim);
+    for (const x of [4, 11]) px(x, 3, trim);
+    for (let x = 4; x <= 11; x++) px(x, 9, shade(color, -0.35));
+  } else {
+    // anello con la gemma
+    blob(px, [[6, 4, 11], [7, 3, 12], [8, 3, 5], [8, 10, 12], [9, 3, 5], [9, 10, 12], [10, 3, 5], [10, 10, 12], [11, 3, 12], [12, 4, 11]], color);
+    blob(px, [[2, 6, 9], [3, 5, 10], [4, 5, 10], [5, 6, 9]], trim);
+    px(6, 3, '#ffffff');
+  }
+  const url = cv.toDataURL();
+  cache.set(key, url);
   return url;
 }

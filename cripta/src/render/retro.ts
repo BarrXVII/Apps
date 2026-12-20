@@ -41,6 +41,8 @@ function patch(m: THREE.Material) {
   if (done.has(m)) return;
   done.add(m);
   if ((m as THREE.ShaderMaterial).isShaderMaterial) return;
+  // punti (neve, sabbia, spore) e linee (pioggia) non hanno le coordinate di texture dei modelli
+  if ((m as THREE.PointsMaterial).isPointsMaterial || (m as THREE.LineBasicMaterial).isLineBasicMaterial) return;
   const std = m as THREE.MeshStandardMaterial;
   // superfici lisce dei modelli: aggiungi la grana (non a vetri, luci e trasparenze)
   if (std.isMeshStandardMaterial && !std.map && !std.transparent && !std.vertexColors) {

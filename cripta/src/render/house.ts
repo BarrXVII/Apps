@@ -21,6 +21,8 @@ export interface HouseView {
   /** braci che brillano sul fondo del camino */
   coals: THREE.MeshBasicMaterial;
   style: NonNullable<HouseData['style']>;
+  /** pesci dell'acquario, che nuotano avanti e indietro */
+  fishes: THREE.Object3D[];
   /** c'è una pentola che fuma (solo in casa) */
   hasSteam: boolean;
 }
@@ -332,8 +334,22 @@ const BRASS = '#c9a24a';
 
 function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: THREE.Texture, flames: HouseView['flames'], flameFn: (c: string) => THREE.Mesh): THREE.Group {
   const g = new THREE.Group();
-  const w = f.w;
-  const d = f.h;
+  let w = f.w;
+  let d = f.h;
+  let rot = f.face ?? 0;
+  // i mobili comprati si girano verso la stanza: sui muri laterali il lato lungo va lungo il muro
+  if (f.tag) {
+    const long = Math.max(f.w, f.h);
+    const short = Math.min(f.w, f.h);
+    if (f.kind === 'libreria') {
+      w = short;
+      d = long;
+      rot -= Math.PI / 2;
+    } else if (Math.abs(Math.sin(rot)) > 0.5) {
+      w = f.h;
+      d = f.w;
+    }
+  }
   const wood = mat(WOOD);
   const dark = mat(WOOD_D);
   const light = mat(WOOD_L);
@@ -776,6 +792,145 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
       g.add(box(0.7, 0.06, 0.36, dark, 0, 0.5, 0.6));
       break;
     }
+    case 'trofeo': {
+      // trofeo del boss: piedistallo di legno scuro, targa d'ottone e la testa del mostro montata su
+      // uno scudo, con corna e occhi che brillano del colore del boss
+      const col = f.color ?? '#8a6a4a';
+      const brass = mat(BRASS, { metalness: 0.75, roughness: 0.3 });
+      g.add(box(Math.min(w, 1.2) - 0.2, 0.9, 0.6, dark, 0, 0.45, -0.1));
+      g.add(box(Math.min(w, 1.2) - 0.1, 0.1, 0.7, light, 0, 0.95, -0.1));
+      g.add(box(0.5, 0.16, 0.02, brass, 0, 0.6, 0.21));
+      const shield = cyl(0.42, 0.42, 0.08, wood, 0, 1.6, -0.3, 10);
+      shield.rotation.x = Math.PI / 2;
+      g.add(shield);
+      g.add(cyl(0.44, 0.44, 0.04, brass, 0, 1.6, -0.34, 10).rotateX(Math.PI / 2));
+      const head = mat(col, { roughness: 0.7 });
+      const skull = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 0), head);
+      skull.position.set(0, 1.62, -0.1);
+      skull.scale.set(1, 0.9, 1.1);
+      skull.castShadow = true;
+      g.add(skull);
+      g.add(box(0.26, 0.12, 0.22, head, 0, 1.48, 0.1));
+      for (const sx of [-1, 1]) {
+        const horn = cyl(0.0, 0.07, 0.4, mat('#e8dcc0'), sx * 0.24, 1.86, -0.1, 5);
+        horn.rotation.z = -sx * 0.6;
+        g.add(horn);
+        const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), glow('#ffd23f'));
+        eye.position.set(sx * 0.09, 1.66, 0.13);
+        g.add(eye);
+      }
+      // corona d'oro sopra la testa
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        g.add(cyl(0, 0.04, 0.12, brass, Math.cos(a) * 0.14, 1.9, -0.1 + Math.sin(a) * 0.14, 4));
+      }
+      break;
+    }
+    case 'manichino': {
+      // manichino con armatura: base a treppiede, corazza a piastre, spallacci, elmo con pennacchio
+      const steel = mat('#b8bec8', { metalness: 0.75, roughness: 0.32 });
+      const steelD = mat('#7a828e', { metalness: 0.7, roughness: 0.4 });
+      g.add(cyl(0.3, 0.36, 0.08, dark, 0, 0.04, 0, 8));
+      g.add(cyl(0.04, 0.05, 0.9, wood, 0, 0.5, 0, 6));
+      // gambali e cosciali
+      for (const sx of [-0.12, 0.12]) g.add(box(0.14, 0.42, 0.16, steelD, sx, 0.62, 0));
+      g.add(box(0.5, 0.2, 0.3, steelD, 0, 0.9, 0));
+      // corazza a piastre sovrapposte
+      g.add(box(0.56, 0.62, 0.34, steel, 0, 1.28, 0));
+      for (let i = 0; i < 3; i++) g.add(box(0.6, 0.06, 0.36, steelD, 0, 1.04 + i * 0.12, 0.01));
+      g.add(box(0.1, 0.5, 0.02, mat(BRASS, { metalness: 0.8, roughness: 0.3 }), 0, 1.3, 0.18));
+      // spallacci arrotondati
+      for (const sx of [-0.36, 0.36]) {
+        const sp = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), steel);
+        sp.position.set(sx, 1.54, 0);
+        sp.castShadow = true;
+        g.add(sp);
+        g.add(box(0.14, 0.36, 0.16, steelD, sx * 1.05, 1.32, 0));
+      }
+      // elmo con visiera e pennacchio rosso
+      g.add(cyl(0.16, 0.18, 0.32, steel, 0, 1.78, 0, 10));
+      g.add(box(0.26, 0.04, 0.02, mat('#1a1a1a'), 0, 1.8, 0.17));
+      const plume = cyl(0.02, 0.07, 0.36, mat('#c41e3a'), 0, 2.05, -0.06, 6);
+      plume.rotation.x = -0.5;
+      g.add(plume);
+      // spada appoggiata
+      const sw = new THREE.Group();
+      sw.add(box(0.06, 0.9, 0.02, steel, 0, 0.6, 0));
+      sw.add(box(0.26, 0.04, 0.06, mat(BRASS), 0, 0.15, 0));
+      sw.add(cyl(0.025, 0.025, 0.2, mat(WOOD_D), 0, 0.03, 0, 5));
+      sw.position.set(0.5, 0.05, 0.1);
+      sw.rotation.z = 0.12;
+      g.add(sw);
+      break;
+    }
+    case 'acquario': {
+      // acquario su un mobiletto: vetro, acqua azzurra che brilla, alghe, sassi e pesci colorati
+      const L = Math.max(w, 1) - 0.2;
+      g.add(box(L, 0.7, 0.6, wood, 0, 0.35, 0));
+      g.add(box(L + 0.06, 0.06, 0.66, light, 0, 0.72, 0));
+      const water = new THREE.Mesh(new THREE.BoxGeometry(L - 0.08, 0.66, 0.5), new THREE.MeshStandardMaterial({ color: '#3a9ad8', transparent: true, opacity: 0.45, roughness: 0.1, emissive: '#1a5a8a', emissiveIntensity: 0.6 }));
+      water.position.set(0, 1.08, 0);
+      g.add(water);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(L, 0.76, 0.56), new THREE.MeshStandardMaterial({ color: '#dff4ff', transparent: true, opacity: 0.18, roughness: 0.05, depthWrite: false }));
+      glass.position.set(0, 1.12, 0);
+      g.add(glass);
+      g.add(box(L + 0.04, 0.05, 0.6, dark, 0, 1.52, 0));
+      // sassi e alghe
+      const r = rnd(7);
+      for (let i = 0; i < 7; i++) g.add(cyl(0.05, 0.07, 0.06, mat(['#8a8070', '#c8b890', '#6a6a72'][i % 3]), -L / 2 + 0.15 + r() * (L - 0.3), 0.78, -0.15 + r() * 0.3, 5));
+      for (let i = 0; i < 5; i++) {
+        const weed = cyl(0.0, 0.04, 0.3 + r() * 0.25, mat('#3aaa5a', { emissive: '#0a3a1a' }), -L / 2 + 0.2 + i * ((L - 0.4) / 4), 0.95, -0.12 + r() * 0.1, 4);
+        weed.rotation.z = (r() - 0.5) * 0.5;
+        g.add(weed);
+      }
+      // pesci: corpo a goccia e coda
+      const fishes: THREE.Object3D[] = [];
+      for (let i = 0; i < 4; i++) {
+        const fish = new THREE.Group();
+        const col = ['#ffb347', '#ff5d73', '#ffd23f', '#9fe7ff'][i];
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), glow(col));
+        body.scale.set(1.6, 1, 0.6);
+        fish.add(body);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.08, 4), glow(col));
+        tail.rotation.z = Math.PI / 2;
+        tail.position.x = -0.12;
+        fish.add(tail);
+        fish.position.set(-L / 2 + 0.25 + r() * (L - 0.5), 0.95 + r() * 0.35, -0.1 + r() * 0.2);
+        fish.userData.phase = r() * 6;
+        g.add(fish);
+        fishes.push(fish);
+      }
+      g.userData.fishes = fishes;
+      g.userData.tankL = L;
+      break;
+    }
+    case 'statua': {
+      // statua di marmo dell'eroe: piedistallo a gradoni, figura con mantello e spada alzata
+      const marble = mat('#e8e4dc', { roughness: 0.45 });
+      const marbleD = mat('#c8c0b4', { roughness: 0.5 });
+      g.add(box(0.9, 0.2, 0.8, marbleD, 0, 0.1, 0));
+      g.add(box(0.7, 0.5, 0.6, marble, 0, 0.45, 0));
+      g.add(box(0.4, 0.08, 0.02, mat(BRASS, { metalness: 0.8, roughness: 0.3 }), 0, 0.5, 0.31));
+      // gambe, busto, mantello, testa
+      for (const sx of [-0.09, 0.09]) g.add(box(0.12, 0.5, 0.14, marble, sx, 0.95, 0));
+      g.add(box(0.36, 0.5, 0.22, marble, 0, 1.45, 0));
+      const cape = box(0.4, 0.8, 0.06, marbleD, 0, 1.3, -0.14);
+      cape.rotation.x = 0.15;
+      g.add(cape);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), marble);
+      head.position.set(0, 1.85, 0);
+      head.castShadow = true;
+      g.add(head);
+      // braccio alzato con la spada verso il cielo
+      const arm = box(0.1, 0.42, 0.1, marble, 0.24, 1.82, 0);
+      arm.rotation.z = -0.3;
+      g.add(arm);
+      g.add(box(0.06, 0.8, 0.03, marble, 0.34, 2.4, 0));
+      g.add(box(0.22, 0.04, 0.06, marbleD, 0.32, 2.02, 0));
+      // l'altro braccio regge lo scudo
+      g.add(cyl(0.16, 0.16, 0.05, marbleD, -0.26, 1.42, 0.06, 10).rotateZ(Math.PI / 2));
+      break;
+    }
     case 'sarcofago': {
       // sarcofago di pietra con il coperchio scolpito, socchiuso: dentro solo buio
       const st = new THREE.MeshStandardMaterial({ map: stone, color: '#b0aab8', roughness: 0.9 });
@@ -791,8 +946,8 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
       break;
     }
   }
-  g.position.set(f.x + w / 2, 0, f.y + d / 2);
-  if (f.face) g.rotation.y = f.face;
+  g.position.set(f.x + f.w / 2, 0, f.y + f.h / 2);
+  if (rot) g.rotation.y = rot;
   return g;
 }
 
@@ -1061,14 +1216,18 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   let coals: THREE.MeshBasicMaterial = glow('#ff5a1a');
   let fireAt = new THREE.Vector3();
   let steam = new THREE.Vector3();
+  let fireSet = false;
+  const fishes: THREE.Object3D[] = [];
   for (const f of d.furniture) {
     const g = furniture(f, quilt, books, stone, flames, flameFn);
     group.add(g);
-    if (g.userData.coals) {
+    if (g.userData.coals && (f.kind === 'camino' || !fireSet)) {
+      fireSet = f.kind === 'camino';
       coals = g.userData.coals as THREE.MeshBasicMaterial;
       fireAt = new THREE.Vector3(f.x + f.w / 2, 0.6, f.y + f.h / 2 + 0.3);
     }
     if (g.userData.steam) steam = (g.userData.steam as THREE.Vector3).clone().add(g.position);
+    if (g.userData.fishes) fishes.push(...(g.userData.fishes as THREE.Object3D[]));
   }
   for (const dc of d.decor) group.add(decoration(dc, flames, flameFn, shafts));
 
@@ -1096,5 +1255,5 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   const motes = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffe8b8', size: 0.05, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   group.add(motes);
 
-  return { group, flames, fire, fireAt, embers: fireAt.clone().add(new THREE.Vector3(0, -0.2, 0.1)), steam, motes, shafts, coals, style, hasSteam: steam.lengthSq() > 0 };
+  return { group, fishes, flames, fire, fireAt, embers: fireAt.clone().add(new THREE.Vector3(0, -0.2, 0.1)), steam, motes, shafts, coals, style, hasSteam: steam.lengthSq() > 0 };
 }

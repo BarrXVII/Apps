@@ -7,6 +7,7 @@
  * Il collegamento è diretto fra i due dispositivi (WebRTC, tramite PeerJS): serve internet solo
  * per trovarsi all'inizio.
  */
+import { GEAR_BY_ID } from '../game/gear';
 import type { DataConnection, Peer } from 'peerjs';
 import { makeSlot, type GameEvent, type HeroSlot, type Input, type Pickup, type Projectile, type Unit, type World, type Zone } from '../game/combat';
 import { heroById, skinOf } from '../game/heroes';
@@ -21,11 +22,13 @@ export interface SlotSpec {
   skill?: string;
   skill2?: string;
   arma?: string;
+  /** armature e accessori indossati */
+  gear?: string[];
   grimoire: string[];
   fame: number;
 }
 
-export const slotFromSpec = (s: SlotSpec): HeroSlot => makeSlot(s.id, s.level, s.skin, s.skill, { skill2: s.skill2, grimoire: s.grimoire, fame: s.fame, arma: s.arma });
+export const slotFromSpec = (s: SlotSpec): HeroSlot => makeSlot(s.id, s.level, s.skin, s.skill, { skill2: s.skill2, grimoire: s.grimoire, fame: s.fame, arma: s.arma, gear: (Array.isArray(s.gear) ? s.gear : []).slice(0, 3).map((g) => GEAR_BY_ID[g]) });
 
 /** Stato del mondo che l'ospite manda all'altro giocatore. */
 export interface Snapshot {
