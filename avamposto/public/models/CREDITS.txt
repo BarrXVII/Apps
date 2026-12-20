@@ -1,0 +1,3 @@
+Personaggi in pixel art ricavati dai modelli 3D "Free PSX Horror NPCs" di Lowbit Lab
+(https://lowbitlab.itch.io/free-psx-horror-npcs-sampler), licenza CC0 1.0 (pubblico dominio).
+Convertiti in pixel art 34x40 (vista di tre quarti, fronte, retro; camminata e riposo).

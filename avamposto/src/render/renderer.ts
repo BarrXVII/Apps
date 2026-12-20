@@ -9,7 +9,7 @@ import { CORE, PLOTS, type Building, type Prop } from '../world/map';
 import { G, TILE, WALL_H, Wl, LOW_WALLS, PLAYER_WALLS } from '../world/defs';
 import { groundTile, waterTile, wallArt, roofTile, fringeTile, GROUND_LAYER } from '../art/tiles';
 import { propSprite, shadowSprite } from '../art/props';
-import { charSprites, weaponSprite, W as CW, H as CH } from '../art/characters';
+import { charSprites, weaponSprite } from '../art/characters';
 import { tracerSprite, lightSprite, glowSprite, glintSprite, flameSprite, songSprite, puffSprite } from '../art/fx';
 import { Particles } from './particles';
 import { makeCanvas, ctx2d, silhouette, type Canvas } from '../art/pix';
@@ -298,7 +298,7 @@ export class Renderer {
       proj(Math.round(a.y));
       s.translate(Math.round(a.x), Math.round(a.y));
       s.scale((a.face === 'side' && a.flip ? -1 : 1) * a.scale, a.scale);
-      s.drawImage(fr[f], -CW / 2, -CH + 1);
+      s.drawImage(fr[f], -fr[f].width / 2, -fr[f].height + 1);
     }
     // colora le sagome e fondile sul terreno
     s.setTransform(1, 0, 0, 1, 0, 0);
@@ -490,7 +490,7 @@ export class Renderer {
       const fall = Math.min(1, a.deadT * 5);
       c.rotate((a.flip ? -1 : 1) * Math.PI / 2 * (1 - Math.pow(1 - fall, 3)));
       c.scale(s, s);
-      c.drawImage(spr.side[8], -CW / 2, -CH + 4);
+      c.drawImage(spr.side[8], -spr.side[8].width / 2, -spr.side[8].height + 4);
       c.restore();
       c.globalAlpha = 1;
       return;
@@ -510,7 +510,7 @@ export class Renderer {
     c.save();
     c.translate(ax, ay);
     c.scale(a.face === 'side' && a.flip ? -sx : sx, sy);
-    c.drawImage(frames[f], -CW / 2, -CH + 1);
+    c.drawImage(frames[f], -frames[f].width / 2, -frames[f].height + 1);
     c.restore();
     if (!weaponBehind && w && w.art !== 'fists' && a.weapon !== 'claw') this.drawWeapon(a, w.art, ax, ay, s);
     // bruciature
