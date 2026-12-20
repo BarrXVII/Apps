@@ -620,3 +620,39 @@ export const waveTex = () =>
     },
     true,
   );
+
+/** ruota dentata luminosa con il mozzo vuoto e i denti smussati (l'ingranaggio di Malachia) */
+export const gearTex = () =>
+  make('gear', 128, 128, (g, w) => {
+    const r = w / 2;
+    const halo = g.createRadialGradient(r, r, r * 0.3, r, r, r);
+    halo.addColorStop(0, 'rgba(255,255,255,0.35)');
+    halo.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = halo;
+    g.fillRect(0, 0, w, w);
+    g.translate(r, r);
+    g.shadowColor = 'rgba(255,255,255,0.9)';
+    g.shadowBlur = 8;
+    g.fillStyle = 'rgba(255,255,255,0.95)';
+    g.beginPath();
+    const teeth = 9;
+    for (let i = 0; i < teeth * 4; i++) {
+      const a = (i / (teeth * 4)) * Math.PI * 2;
+      const out = i % 4 === 1 || i % 4 === 2;
+      const rr = out ? r * 0.62 : r * 0.48;
+      if (i) g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    g.closePath();
+    // mozzo e quattro fori: la luce passa attraverso
+    g.moveTo(r * 0.16, 0);
+    g.arc(0, 0, r * 0.16, 0, Math.PI * 2, true);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const cx = Math.cos(a) * r * 0.32;
+      const cy = Math.sin(a) * r * 0.32;
+      g.moveTo(cx + r * 0.07, cy);
+      g.arc(cx, cy, r * 0.07, 0, Math.PI * 2, true);
+    }
+    g.fill('evenodd');
+  });

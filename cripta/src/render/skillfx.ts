@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Rig } from './models';
 import type { CastPose } from '../game/castfx';
 import type { UniqueShape, UniqueStyle } from '../game/uniques';
+import type { SwingShape } from '../game/basicatk';
 import { backOut, easeInOutSine, easeOutCubic, easeOutQuad, clamp01 } from './motion';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, fanTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, moonTex, noteTex, puffTex, runeTex, shockTex, spireGeo, streakTex, waveTex } from './fxtex';
 
@@ -1080,6 +1081,254 @@ export class SkillFx {
       this.groundRing(x, z, 1.8, color, 0.5);
     } else {
       this.dust(x, z, -Math.sin(face), -Math.cos(face), 10, 2.5);
+    }
+  }
+
+  // ───────────────────────── attacco base di ogni eroe ─────────────────────────
+
+  /** le forme che si appoggiano all'arco classico del fendente (le altre lo sostituiscono) */
+  swingKeepsArc(shape: SwingShape) {
+    return shape === 'arco' || shape === 'scudo' || shape === 'falce';
+  }
+
+  /**
+   * La scia dell'attacco base in mischia, diversa per ogni eroe (basicatk.ts):
+   * martellate dall'alto, pugnalate a X, affondi, artigli, ventagli, pugni di pietra...
+   */
+  basicSwing(shape: SwingShape, x: number, z: number, face: number, r: number, color: string, big: boolean, flip: boolean) {
+    const fx = Math.sin(face);
+    const fz = Math.cos(face);
+    const c = col(color);
+    const k = big ? 1.35 : 1;
+    const px = x + fx * r * 0.75;
+    const pz = z + fz * r * 0.75;
+    switch (shape) {
+      case 'arco':
+        break;
+      case 'scudo':
+        // il secondo colpo è una botta di scudo: lampo di esagoni e schegge davanti
+        if (flip && !big) {
+          this.sphereFlash(x + fx * 0.8, 0.8, z + fz * 0.8, 0.5, '#ffffff', 0.08);
+          this.shards(x + fx * 0.9, 0.8, z + fz * 0.9, fx, fz, color, 4);
+          this.cone(x + fx * 0.8, 0.8, z + fz * 0.8, fx, fz, c, 12, 5);
+          this.host.ring(x + fx * 0.9, z + fz * 0.9, 0.8, pale(color));
+        }
+        break;
+      case 'schianto':
+        // martello dall'alto: arco verticale che cade, poi crepe, polvere e braci dove batte
+        this.verticalArc(x, z, face, r * 1.05 * k, color, 0, 0.26);
+        this.later(0.07, () => {
+          this.cracks(px, pz, 0.6 * k, color);
+          this.dust(px, pz, 0, 0, big ? 14 : 8, 1.8);
+          this.spray(px, 0.3, pz, col('#ffb35c'), big ? 16 : 9, 3.5, 8);
+          this.sphereFlash(px, 0.25, pz, 0.45 * k, color, 0.12);
+        });
+        break;
+      case 'mazza':
+        // mazza benedetta dall'alto: l'arco è dorato e dove batte salgono due raggi di luce
+        this.verticalArc(x, z, face, r * k, color, 0.15, 0.24);
+        this.later(0.06, () => {
+          this.rays(px, pz, c, big ? 5 : 2, 0.5 * k);
+          this.sphereFlash(px, 0.5, pz, 0.5 * k, '#fff6d0', 0.14);
+          this.spray(px, 0.5, pz, col('#fff1a8'), 8, 3, 4);
+        });
+        break;
+      case 'padella':
+        // padellata: arco corto dall'alto, stella di "clang" e sbuffi di vapore
+        this.verticalArc(x, z, face, r * 0.9 * k, color, flip ? -0.5 : 0.5, 0.2);
+        this.later(0.05, () => {
+          this.sphereFlash(px, 0.85, pz, 0.6 * k, '#fff3d0', 0.12);
+          this.smoke(px, pz, '#d8d0c8', big ? 8 : 4);
+          this.spray(px, 0.8, pz, col('#ffd166'), 8, 4, 9);
+        });
+        break;
+      case 'ascia':
+        // accettata: arco inclinato pesante e schegge di legno che saltano
+        this.verticalArc(x, z, face, r * 1.05 * k, color, flip ? -0.7 : 0.7, 0.26);
+        this.later(0.07, () => {
+          this.splinters(px, pz, fx, fz, big ? 5 : 3);
+          this.dust(px, pz, fx, fz, 6, 1.5);
+        });
+        break;
+      case 'incrocio':
+        // due pugnalate a X, la seconda incrociata, e fumo d'ombra dove passano
+        this.verticalArc(x + fx * 0.1, z + fz * 0.1, face, r * 0.85 * k, color, flip ? 0.85 : -0.85, 0.16);
+        this.smoke(px, pz, '#2a1f4a', big ? 8 : 3);
+        this.cone(px, 0.75, pz, fx, fz, c, 6, 4);
+        break;
+      case 'falce':
+        // falciata: una mezzaluna cremisi larghissima che resta un attimo e petali di sangue
+        this.crescent(x, z, fx, fz, r * 1.1 * k, color, false);
+        this.spray(px, 0.8, pz, col('#c1121f'), big ? 14 : 6, 3, 8);
+        break;
+      case 'affondo': {
+        // estrazione fulminea: un taglio dritto lungo, con scariche che corrono sulla lama
+        const len = r * 1.25 * k;
+        this.slashLine(x + fx * 0.2, z + fz * 0.2, fx, fz, len, color);
+        for (let i = 0; i < (big ? 3 : 2); i++) {
+          const d0 = 0.4 + Math.random() * len * 0.5;
+          const d1 = d0 + 0.4 + Math.random() * 0.5;
+          this.spark(x + fx * d0, 0.75, z + fz * d0, x + fx * d1 + (Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.4, z + fz * d1 + (Math.random() - 0.5) * 0.4, c);
+        }
+        this.dust(x, z, -fx, -fz, 5, 1.6);
+        break;
+      }
+      case 'tridente': {
+        // tre punte: tre tagli dritti a ventaglio stretto e spruzzi d'acqua sulle punte
+        const len = r * 1.15 * k;
+        for (const da of [-0.2, 0, 0.2]) {
+          const ax = Math.sin(face + da);
+          const az = Math.cos(face + da);
+          this.slashLine(x + ax * 0.2, z + az * 0.2, ax, az, len * (da ? 0.85 : 1), color);
+          this.spray(x + ax * len, 0.7, z + az * len, col(da ? color : '#ffffff'), 5, 3, 9);
+        }
+        break;
+      }
+      case 'artigli': {
+        // tre artigli roventi paralleli, uno dopo l'altro, che lasciano lingue di fuoco
+        const sx = -fz;
+        const sz = fx;
+        [-0.22, 0, 0.22].forEach((o, i) =>
+          this.later(i * 0.035, () => {
+            this.slashLine(x + sx * o - fx * 0.1, z + sz * o - fz * 0.1, fx, fz, r * 1.05 * k, i === 1 ? '#ffd166' : color);
+          }),
+        );
+        this.fire(px, pz, fx, fz, big ? 14 : 7);
+        break;
+      }
+      case 'ventaglio':
+        // colpo di ventaglio: un getto a ventaglio dorato e sabbia che vola avanti
+        this.fan(x, z, fx, fz, r * 1.1 * k, '#c8802a');
+        this.sand(px, pz, 0.6, big ? 22 : 10, fx, fz);
+        break;
+      case 'pugno':
+        // pugno di pietra: un'onda di polvere e sassi corre avanti a cuneo
+        this.sphereFlash(x + fx * 0.7, 0.7, z + fz * 0.7, 0.45 * k, color, 0.1);
+        this.shockWall(px, pz, r * 0.55 * k, '#bfae92', 0.4);
+        this.dust(px, pz, fx, fz, big ? 16 : 10, 2.4);
+        this.cone(x + fx * 0.6, 0.5, z + fz * 0.6, fx, fz, c, big ? 18 : 10, 6);
+        for (let i = 0; i < (big ? 5 : 3); i++) {
+          const a = face + (Math.random() - 0.5) * 0.9;
+          const sp = 2.5 + Math.random() * 2;
+          const m = new THREE.Mesh(this.chunkGeo, this.chunkMats[i % this.chunkMats.length]);
+          m.position.set(x + fx * 0.6, 0.4, z + fz * 0.6);
+          m.scale.setScalar(0.5 + Math.random() * 0.6);
+          this.host.scene.add(m);
+          this.chunks.push({ mesh: m, vx: Math.sin(a) * sp, vy: 2 + Math.random() * 2, vz: Math.cos(a) * sp, sx: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12, t: 0, max: 0.9, bounced: false });
+        }
+        break;
+    }
+  }
+
+  /**
+   * Arco di luce in verticale davanti all'eroe che cala dall'alto verso terra (martello, mazza, ascia).
+   * `roll` lo inclina di lato (le pugnalate a X, le accettate di traverso).
+   */
+  private verticalArc(x: number, z: number, face: number, r: number, color: string, roll: number, max: number) {
+    let geo = this.vArcGeo;
+    if (!geo) {
+      geo = arcGeometry(2.3, 0.55, 32, -0.75);
+      // la testa della scia sta in basso: è lì che arriva il colpo
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+      geo.userData.shared = true;
+      this.vArcGeo = geo;
+    }
+    const g = new THREE.Group();
+    const spinner = new THREE.Group();
+    const blade = new THREE.Mesh(geo, glowMat(arcTex(), color, 1));
+    const edge = new THREE.Mesh(geo, glowMat(arcTex(), '#ffffff', 0.45));
+    edge.scale.setScalar(1.03);
+    spinner.add(blade, edge);
+    const tilt = new THREE.Group();
+    // un filo inclinato anche quando colpisce verso la camera: non diventa mai una riga
+    tilt.rotation.x = roll + (roll >= 0 ? 0.3 : -0.3);
+    tilt.add(spinner);
+    g.add(tilt);
+    g.rotation.y = face - Math.PI / 2;
+    g.position.set(x, 0.45, z);
+    g.scale.setScalar(Math.max(0.8, r));
+    this.host.scene.add(g);
+    this.fades.push({ obj: g, t: 0, max, fn: (_o, k) => {
+      // cala con un'accelerazione secca e si ferma contro il terreno
+      spinner.rotation.z = 1.6 - easeOutCubic(Math.min(1, k * 1.8)) * 1.1;
+      setOp(g, k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55);
+    } });
+    const c = col(color);
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * 1.4 - 0.3;
+      const d = r * (0.8 + Math.random() * 0.25);
+      this.host.emit({ x: x + Math.sin(face) * Math.cos(a) * d, y: 0.35 + Math.sin(a) * d, z: z + Math.cos(face) * Math.cos(a) * d, vx: Math.sin(face) * 2, vy: -1.5 - Math.random() * 2, vz: Math.cos(face) * 2, life: 0, max: 0.25, size: 0.035 + Math.random() * 0.03, color: i % 3 ? c : WHITE, g: 6 });
+    }
+  }
+  private vArcGeo: THREE.BufferGeometry | null = null;
+
+  /** La firma dell'eroe sul bersaglio di un attacco base: piccola, ma diversa per ogni elemento. */
+  basicHit(style: UniqueStyle, color: string, x: number, z: number, fx: number, fz: number, big: boolean) {
+    const c = col(color);
+    if (big) {
+      this.styleBurst(style, color, x, z, 0.9, false, fx, fz);
+      this.sphereFlash(x, 0.75, z, 0.6, color, 0.14);
+      return;
+    }
+    switch (style) {
+      case 'fuoco':
+        for (let i = 0; i < 7; i++) {
+          const k = Math.random();
+          this.host.emit({ x: x + (Math.random() - 0.5) * 0.4, y: 0.4 + Math.random() * 0.4, z: z + (Math.random() - 0.5) * 0.4, vx: fx + (Math.random() - 0.5), vy: 1.5 + Math.random() * 2, vz: fz + (Math.random() - 0.5), life: 0, max: 0.35 + Math.random() * 0.3, size: 0.07 + Math.random() * 0.06, color: col(k < 0.3 ? '#fff3b0' : k < 0.7 ? '#ff9a1f' : '#e2381b'), g: -2 });
+        }
+        break;
+      case 'acciaio':
+        this.cone(x, 0.8, z, fx, fz, col('#e8f0ff'), 8, 5);
+        break;
+      case 'ombra':
+        this.smoke(x, z, '#2a1f4a', 4);
+        this.spray(x, 0.8, z, c, 4, 2.5, 2);
+        break;
+      case 'roccia':
+        this.dust(x, z, fx, fz, 5, 1.6);
+        this.spray(x, 0.5, z, col('#a08c74'), 6, 3, 10);
+        break;
+      case 'sacro':
+        this.rays(x, z, c, 1, 0.3);
+        this.spray(x, 0.8, z, col('#fff1a8'), 6, 2.5, 3);
+        break;
+      case 'sangue':
+        this.cone(x, 0.8, z, fx, fz, col('#c1121f'), 8, 4);
+        break;
+      case 'fulmine':
+        this.spark(x, 1.4, z, x + (Math.random() - 0.5) * 0.6, 0.3, z + (Math.random() - 0.5) * 0.6, c);
+        this.spray(x, 0.7, z, WHITE, 5, 4, 10);
+        break;
+      case 'natura':
+        this.petals(x, z, ['#7fd34e', '#ffb3e6', '#fff1a8'], 6, 1.6);
+        break;
+      case 'sabbia':
+        this.sand(x, z, 0.4, 8, fx, fz);
+        break;
+      case 'acqua':
+        this.splash(x, z, 0.4, false, color);
+        break;
+      case 'vento':
+        this.spiral(x, z, WHITE, 6, 0.35);
+        break;
+      case 'gelo':
+        this.snow(x, z, 0.4, 8);
+        this.spray(x, 0.8, z, col('#bde0fe'), 5, 3, 6);
+        break;
+      case 'ossa':
+        this.smoke(x, z, '#5a8a4a', 3);
+        this.spray(x, 0.8, z, col('#e8e2d0'), 5, 3, 8);
+        break;
+      case 'suono':
+        this.notes(x, z, 1, color, 0.3);
+        break;
+      case 'stelle':
+        this.stars(x, z, 0.3, 1, color);
+        break;
+      default:
+        this.spiral(x, z, c, 6, 0.35);
+        this.spray(x, 0.8, z, WHITE, 3, 2.5, 2);
     }
   }
 
