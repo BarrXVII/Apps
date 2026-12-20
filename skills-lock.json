@@ -1,5 +1,12 @@
 {
   "skills": {
+    "3d-spatial": {
+      "commit": "83597134ba8ff59838270f94d7ac7282ffa3b54d",
+      "computedHash": "17bd8a51820243cbfd7392fde77f563a3e38d373f711a2cdf49a4c239caff1ff",
+      "skillPath": "skills/01-by-domain/3d-spatial/SKILL.md",
+      "source": "dylantarre/animation-principles",
+      "sourceType": "github"
+    },
     "ai-behavior-trees-utility-ai": {
       "commit": "47ad654288b1dfa9056d8109af64e0e337e9e4d9",
       "computedHash": "cf907aa8e339ca034ebd30a868148f7fa678dd3058f17636002772835612724a",
@@ -75,6 +82,20 @@
       "computedHash": "f8e19076e9f79447fc94b553c656d15e8461e21d896e7d22b53c45a18c6e6bc6",
       "skillPath": "skills/disciplines/game-ai/SKILL.md",
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "game-designer": {
+      "commit": "83597134ba8ff59838270f94d7ac7282ffa3b54d",
+      "computedHash": "9bc79f449c5099f80842bb7b30ada92e77c325d8275c65e88e9a3542fef00c74",
+      "skillPath": "skills/03-by-role-persona/game-designer/SKILL.md",
+      "source": "dylantarre/animation-principles",
+      "sourceType": "github"
+    },
+    "game-development": {
+      "commit": "83597134ba8ff59838270f94d7ac7282ffa3b54d",
+      "computedHash": "0a4a4d5ffba3d5ef71e2e12519b785075bf3ce64ed4f3cd42ff1900a7265dab3",
+      "skillPath": "skills/01-by-domain/game-development/SKILL.md",
+      "source": "dylantarre/animation-principles",
       "sourceType": "github"
     },
     "game-docs": {
@@ -280,6 +301,13 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "physics-intuition": {
+      "commit": "83597134ba8ff59838270f94d7ac7282ffa3b54d",
+      "computedHash": "e4bef59ce275e3c207c3b55665c54d0cf3e566fefebd06dee50a5200ef588159",
+      "skillPath": "skills/02-by-thinking-style/physics-intuition/SKILL.md",
+      "source": "dylantarre/animation-principles",
+      "sourceType": "github"
+    },
     "physics-tuning": {
       "commit": "47ad654288b1dfa9056d8109af64e0e337e9e4d9",
       "computedHash": "0fa871a891dffab28e1a04e55e9f9f3caadfebfe143cc431f0b36faeb70bbd10",
@@ -432,6 +460,13 @@
       "computedHash": "92be358e06dd4cf07b26394147a5a84b391ab18a9011da5c2f2af90bd6915588",
       "skillPath": "skills/genres/survival-crafting/SKILL.md",
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "threejs-animation": {
+      "commit": "0e181866f095b5f06d005133876e926515390d95",
+      "computedHash": "2686d953e17a59121254760b34b3af59c861a29fac28cd5f40f9b054e916ccfb",
+      "skillPath": "skills/threejs-animation/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
       "sourceType": "github"
     },
     "threejs-gltf-loading": {
