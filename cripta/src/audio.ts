@@ -397,6 +397,34 @@ export function play(s: SoundId | ExtraSound) {
     case 'passo':
       noise(0.04, 0.05, 350 * v);
       break;
+    case 'sedia':
+      // scricchiolio di legno quando ci si siede
+      tone(150, 0.12, 'sawtooth', 0.035, 0.7);
+      tone(210, 0.08, 'square', 0.02, 0.8, 0.07);
+      noise(0.06, 0.06, 500);
+      break;
+    case 'freccette':
+      // tre freccette che si piantano nel sughero: toc, toc, toc
+      for (let i = 0; i < 3; i++) {
+        noise(0.03, 0.12, 1800, i * 0.22, { type: 'highpass' });
+        tone(420 + i * 30, 0.05, 'triangle', 0.05, 0.6, i * 0.22);
+      }
+      break;
+    case 'fischio': {
+      // Pippo la calopsite: un motivetto fischiato che sale e scende, ogni volta un po' diverso
+      const notes = [1760, 2093, 2349, 2637, 2093, 1976, 2637, 3136];
+      let at = 0;
+      const n = 4 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) {
+        const f = notes[Math.floor(Math.random() * notes.length)];
+        const d = 0.08 + Math.random() * 0.14;
+        tone(f, d, 'sine', 0.05, Math.random() < 0.4 ? 1.25 : 1, at);
+        at += d + 0.03;
+      }
+      // il classico fischio finale che sale
+      tone(1900, 0.32, 'sine', 0.05, 1.6, at + 0.05);
+      break;
+    }
     case 'arrivo':
       arrivalSound(T);
       break;

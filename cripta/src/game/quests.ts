@@ -21,6 +21,9 @@ export interface NpcLook {
   extras?: Extra[];
   /** capelli e occhi suoi, invece di quelli dell'eroe base */
   hair?: HairLook;
+  /** montatura degli occhiali e stemma della felpa */
+  specs?: string;
+  badge?: string;
 }
 
 export interface NpcDef {
@@ -31,7 +34,7 @@ export interface NpcDef {
   /** cosa dice quando non ha niente da chiedere */
   lines: string[];
   /** ruolo speciale oltre alle missioni */
-  role?: 'grimorio' | 'guaritrice' | 'falegname' | 'pescheria';
+  role?: 'grimorio' | 'guaritrice' | 'falegname' | 'pescheria' | 'locandiera';
   /** bottega di cui sta al banco */
   shop?: ShopId;
 }
@@ -144,13 +147,61 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Ho dipinto ogni eroe della valle, in ogni veste. Anche quelli che non hai ancora incontrato.', 'Un buon ritratto dice chi sei. Un ottimo ritratto dice chi potresti diventare.'],
     shop: 'galleria',
   },
-  oste: {
-    id: 'oste',
-    name: 'Beppe',
-    title: 'Oste del Corvo Zoppo',
-    look: { base: 'bruno', hat: 'nessuno', weapon: 'padella', main: '#8a6a4a', second: '#4a3020', trim: '#e8dcc0', skin: '#c99c7a', extras: ['barba'] },
-    lines: ['La zuppa di oggi è come quella di ieri. Anche quella di domani.', 'Chi beve da me sente tutte le storie della valle. Alcune sono pure vere.'],
+  // ───── la locanda ─────
+  fabio: {
+    id: 'fabio',
+    name: 'Fabio',
+    title: 'Oste della Locanda del Focolare',
+    // capelli grigi corti, occhiali alzati sulla testa, barba corta brizzolata, felpa scura con la zip e il collo blu
+    look: {
+      base: 'kaito',
+      hat: 'occhiali',
+      weapon: 'nessuna',
+      chest: 'felpa',
+      main: '#3a3436',
+      second: '#33353c',
+      trim: '#3f7fd0',
+      skin: '#c99878',
+      specs: '#d8dde4',
+      badge: '#d02a2a',
+      face: ['barbetta', 'rughe'],
+      hair: { hair: 'rasati', color: '#55504c', iris: '#5a3a1e' },
+    },
+    lines: [
+      'Siediti dove vuoi, il camino scalda tutti allo stesso modo.',
+      'Pippo! Scendi dalla trave, che spaventi i clienti!',
+      'Qui si mangia bene, si beve meglio e si dorme come sassi. Parola di Fabio.',
+      'Le freccette? Se fai più di cento punti, ti offro un sorriso. La birra la paghi.',
+    ],
     shop: 'taverna',
+  },
+  antonella: {
+    id: 'antonella',
+    name: 'Antonella',
+    title: 'Locandiera',
+    // capelli lunghi scuri, occhiali rossi alzati sulla testa, felpa nera col cappuccio e i lacci bianchi, orecchini
+    look: {
+      base: 'vesper',
+      hat: 'occhiali',
+      weapon: 'nessuna',
+      chest: 'felpa',
+      main: '#141214',
+      second: '#1e1a1c',
+      trim: '#1a1618',
+      skin: '#d0a07e',
+      specs: '#c0202a',
+      badge: '#e8e4dc',
+      face: ['orecchini'],
+      extras: ['lacci'],
+      hair: { hair: 'lunghi', color: '#24180f', iris: '#4a2a14' },
+    },
+    lines: [
+      'Le stanze sono sopra la cucina: lenzuola pulite tutte le mattine, garantito.',
+      'Se sei stanco, una notte qui e ti rimetto in piedi tutta la squadra.',
+      'Pippo fischia sempre la stessa canzone. L’ha imparata da Fabio, purtroppo.',
+      'Mangia qualcosa, che sei sciupato. Gli eroi a stomaco vuoto non salvano nessuno.',
+    ],
+    role: 'locandiera',
   },
   // ───── municipio ─────
   sindaco: {
@@ -271,6 +322,9 @@ export const NPCS: Record<string, NpcDef> = {
     shop: 'cinerino',
   },
 };
+
+/** prezzo di una notte alla locanda: tutta la squadra torna in piena salute e piena di forze */
+export const ROOM_PRICE = 25;
 
 // ───────────────────────── missioni ─────────────────────────
 
@@ -1061,6 +1115,7 @@ export type Choice =
   | { kind: 'grimorio'; label: string }
   | { kind: 'cura'; label: string }
   | { kind: 'falegname'; label: string }
+  | { kind: 'stanza'; label: string }
   | { kind: 'pesci'; label: string }
   | { kind: 'catalogo-pesci'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
@@ -1085,6 +1140,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now())
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });
+  if (npc.role === 'locandiera') extra.push({ kind: 'stanza', label: `Prendi una stanza (${ROOM_PRICE} monete)` }, { kind: 'negozio', shop: 'taverna', label: 'Qualcosa da mangiare' });
   if (npc.role === 'pescheria') extra.push({ kind: 'pesci', label: 'Vendi il pescato' }, { kind: 'catalogo-pesci', label: 'Catalogo dei pesci' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
   if (ready) {

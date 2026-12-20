@@ -78,7 +78,11 @@ export type PropKind =
   | 'scrigno'
   | 'ingresso'
   // nel municipio: l'albo degli eroi (mostri e boss sconfitti)
-  | 'albo';
+  | 'albo'
+  // nella locanda: sedie e sgabelli, il letto delle stanze, il bersaglio delle freccette
+  | 'sedia'
+  | 'stanza'
+  | 'freccette';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 
@@ -93,6 +97,8 @@ export interface PropSpot {
   name?: string;
   bld?: number;
   rich?: boolean;
+  /** sedie: da che parte guarda chi si siede */
+  face?: number;
 }
 
 export interface DungeonData {

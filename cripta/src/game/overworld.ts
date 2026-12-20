@@ -15,7 +15,7 @@ export const OW_W = 324;
 /** la sesta mappa si allunga verso sud: dune, ghiacci e la selva delle spore */
 export const OW_H = 348;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 8;
+export const MAP_VERSION = 9;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -136,13 +136,19 @@ export interface House {
   garden?: boolean;
 }
 
+/** mobili della locanda: sedie e sgabelli non bloccano il passaggio (ci si siede sopra) */
+export type LocandaFurn = 'camino' | 'tavola' | 'sedia' | 'sgabello' | 'letto' | 'botti' | 'bersaglio' | 'fornello' | 'paravento';
+const SEATS = new Set<string>(['sedia', 'sgabello']);
+
 /** Un mobile dentro una bottega aperta. */
 export interface ShopFurn {
-  kind: 'banco' | 'scaffale' | 'espositore' | 'tavolo';
+  kind: 'banco' | 'scaffale' | 'espositore' | 'tavolo' | LocandaFurn;
   x: number;
   y: number;
   w: number;
   h: number;
+  /** sedie e sgabelli: da che parte guarda chi si siede */
+  face?: number;
 }
 
 export type BuildingKind = 'rovina' | 'chiesa' | 'torre' | 'grotta';
@@ -407,7 +413,8 @@ export function generateOverworld(): OverworldData {
     [16, -21, 9, 7, 0, 'erboristeria'],
     [-25, 14, 9, 7, 2, 'emporio'],
     [16, 14, 9, 7, 2, 'sarto'],
-    [3, -33, 10, 7, 0, 'taverna'],
+    // la locanda di Fabio e Antonella: l'edificio più grande del villaggio
+    [3, -32, 19, 11, 0, 'taverna'],
     [28, -11, 9, 7, 0, 'maestro'],
     [-37, -11, 9, 7, 0, 'galleria'],
     [-37, 3, 9, 7, 2, 'falegname'],
@@ -420,7 +427,6 @@ export function generateOverworld(): OverworldData {
     [-22, -30, 5, 4, 0, 'pietra', 1, false],
     [-33, -18, 4, 3, 0, 'legno', 1, true],
     [-13, -20, 5, 4, 0, 'graticcio', 1, false],
-    [16, -32, 5, 4, 0, 'pietra', 2, false],
     [28, -20, 4, 3, 0, 'legno', 1, false],
     [5, -20, 5, 4, 0, 'graticcio', 1, true],
     [-14, 14, 5, 4, 2, 'pietra', 1, false],
@@ -445,6 +451,8 @@ export function generateOverworld(): OverworldData {
       if (obj[idx(px, py)] === O.CASA) break;
     }
   };
+  /** angolo in alto a sinistra della locanda (per mettere al loro posto gente e oggetti) */
+  let inn = { x: 0, y: 0 };
   openSpots.forEach(([ox, oy, w, h, door, shop], i) => {
     const x = cx + ox;
     const y = cy + oy;
@@ -462,8 +470,29 @@ export function generateOverworld(): OverworldData {
     // il bancone a due caselle dal muro di fondo, il negoziante dietro, scaffali alle sue spalle
     const back = door === 0 ? y + 1 : y + h - 2;
     const counter = door === 0 ? y + 2 : y + h - 3;
-    const big = shop === 'municipio';
-    if (big) {
+    const big = shop === 'municipio' || shop === 'taverna';
+    if (shop === 'taverna') {
+      // locanda: bancone con gli sgabelli, botti, camino sul muro di fondo, l'angolo delle stanze
+      // dietro un paravento, i fornelli della cucina, quattro tavoli con le sedie e il bersaglio delle freccette.
+      // Il corridoio dalla porta al camino resta libero.
+      inn = { x, y };
+      const E = Math.PI / 2;
+      const W = -Math.PI / 2;
+      const N = Math.PI;
+      furn.push({ kind: 'scaffale', x: x + 1, y: y + 1, w: 4, h: 1 });
+      furn.push({ kind: 'banco', x: x + 2, y: y + 3, w: 5, h: 1 });
+      furn.push({ kind: 'sgabello', x: x + 3, y: y + 4, w: 1, h: 1, face: N }, { kind: 'sgabello', x: x + 5, y: y + 4, w: 1, h: 1, face: N });
+      furn.push({ kind: 'botti', x: x + 6, y: y + 1, w: 2, h: 1 });
+      furn.push({ kind: 'camino', x: x + 9, y: y + 1, w: 3, h: 1 });
+      furn.push({ kind: 'paravento', x: x + 13, y: y + 1, w: 1, h: 3 });
+      furn.push({ kind: 'letto', x: x + 14, y: y + 1, w: 1, h: 2 }, { kind: 'letto', x: x + 16, y: y + 1, w: 1, h: 2 });
+      furn.push({ kind: 'fornello', x: x + 1, y: y + 8, w: 1, h: 2 });
+      for (const [tx, ty] of [[4, 6], [4, 8], [13, 6], [13, 8]]) {
+        furn.push({ kind: 'tavola', x: x + tx, y: y + ty, w: 2, h: 1 });
+        furn.push({ kind: 'sedia', x: x + tx - 1, y: y + ty, w: 1, h: 1, face: E }, { kind: 'sedia', x: x + tx + 2, y: y + ty, w: 1, h: 1, face: W });
+      }
+      furn.push({ kind: 'bersaglio', x: x + 17, y: y + 7, w: 1, h: 1 });
+    } else if (big) {
       furn.push({ kind: 'banco', x: x + 5, y: counter, w: 5, h: 1 }, { kind: 'banco', x: x + 1, y: counter, w: 3, h: 1 });
       furn.push({ kind: 'scaffale', x: x + w - 4, y: back, w: 3, h: 1 });
       furn.push({ kind: 'tavolo', x: x + 6, y: y + 3, w: 3, h: 2 });
@@ -475,7 +504,7 @@ export function generateOverworld(): OverworldData {
       const mid = door === 0 ? y + 4 : y + 2;
       furn.push({ kind: 'espositore', x: x + 1, y: mid, w: 1, h: 1 }, { kind: 'espositore', x: x + w - 2, y: mid, w: 1, h: 1 });
     }
-    for (const f of furn) for (let yy = f.y; yy < f.y + f.h; yy++) for (let xx = f.x; xx < f.x + f.w; xx++) obj[idx(xx, yy)] = O.BANCO;
+    for (const f of furn) if (!SEATS.has(f.kind)) for (let yy = f.y; yy < f.y + f.h; yy++) for (let xx = f.x; xx < f.x + f.w; xx++) obj[idx(xx, yy)] = O.BANCO;
     houses.push({ x, y, w, h, roof: roofs[i % roofs.length], wall: walls.graticcio[i % 2], door, shop, open: true, furn, style: big ? 'pietra' : 'graticcio', floors: big ? 2 : 1 });
     walkway(gap + 1, door === 0 ? y + h : y - 1);
   });
@@ -714,7 +743,9 @@ export function generateOverworld(): OverworldData {
     keeper('mirta', 'erboristeria'),
     keeper('rocco', 'emporio'),
     keeper('ginevra', 'sarto'),
-    keeper('oste', 'taverna'),
+    // nella locanda: Fabio al bancone, Antonella vicino alle stanze
+    { id: 'fabio', x: inn.x + 4, y: inn.y + 2, face: 0 },
+    { id: 'antonella', x: inn.x + 15, y: inn.y + 4, face: -0.4 },
     keeper('corrado', 'maestro'),
     keeper('aurelio', 'galleria'),
     keeper('falegname', 'falegname'),
@@ -757,7 +788,17 @@ export function generateOverworld(): OverworldData {
   }
 
   // 10. Oggetti della mappa
+  // oggetti della locanda: sedie e sgabelli dove sedersi, camino, botti, letti delle stanze, freccette
+  const innFurn = houses.find((hs) => hs.shop === 'taverna')?.furn ?? [];
+  const innProps: PropSpot[] = [
+    ...innFurn.filter((f) => SEATS.has(f.kind)).map((f) => ({ x: f.x, y: f.y, kind: 'sedia' as const, face: f.face, name: f.kind === 'sgabello' ? 'Sgabello' : 'Sedia' })),
+    { x: inn.x + 10, y: inn.y + 2, kind: 'camino' },
+    { x: inn.x + 7, y: inn.y + 2, kind: 'botti' },
+    { x: inn.x + 15, y: inn.y + 2, kind: 'stanza' },
+    { x: inn.x + 16, y: inn.y + 7, kind: 'freccette' },
+  ];
   const props: PropSpot[] = [
+    ...innProps,
     { x: cx, y: cy, kind: 'fontana' },
     { x: cx - 5, y: cy - 5, kind: 'pozzo' },
     { x: cx - 7, y: cy - 5, kind: 'incudine' },

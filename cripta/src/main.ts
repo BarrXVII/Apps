@@ -38,6 +38,7 @@ import {
   itemsNeeded,
   npcMark,
   errandWait,
+  ROOM_PRICE,
   nextGiver,
   onCollect,
   onKill,
@@ -958,6 +959,13 @@ function openTalk(id: string) {
     } else if (c.kind === "grimorio") openGrimoire();
     else if (c.kind === "negozio") openShop(c.shop);
     else if (c.kind === "falegname") openCarpenter();
+    else if (c.kind === "stanza") {
+      // una notte alla locanda: Antonella prepara la stanza, la squadra si sveglia come nuova
+      if (world.rest(ROOM_PRICE)) {
+        saveWorld();
+        hud.flash("Una notte alla locanda: squadra in piena salute e piena di forze", "ult");
+      } else hud.flash(`Una stanza costa ${ROOM_PRICE} monete`, "");
+    }
     else if (c.kind === "pesci") openFishMarket("vendi");
     else if (c.kind === "catalogo-pesci") openFishMarket("catalogo");
     else if (c.kind === "cura") {
@@ -3763,6 +3771,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "misterioso") openMystery();
         else if (e.what === "carovana") caravanThanks();
         else if (e.what === "albo") openBestiary();
+        else if (e.what === "stanza") saveWorld();
       }, 0);
     else if (e.k === "esci") setTimeout(exitHouse, 0);
     else if (e.k === "arma") grantWeapon(ARMA_BY_ID[e.id]);
@@ -4190,6 +4199,8 @@ function loop(now: number) {
     if (world && coop?.role === "host") hostTick(dt);
   }
   view.frame(live || coop ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
+  // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
+  if (view.takePippoWhistle()) play("fischio");
   if (world) {
     const hz = world.hero;
     const live2 = !modal && !paused;

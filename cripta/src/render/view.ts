@@ -24,6 +24,7 @@ import { SkillFx } from './skillfx';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
+import { Pippo } from './pippo';
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
 const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
@@ -232,6 +233,10 @@ export class GameView {
   private ow: OverworldScene | null = null;
   private owData: OverworldData | null = null;
   private npcs: NpcView[] = [];
+  /** Pippo, la calopsite della locanda, con il suo nome sopra e le note che fischietta */
+  private pippo: { bird: Pippo; stand: THREE.Group; label: HTMLDivElement; notes: { s: THREE.Sprite; t: number }[]; x: number; z: number } | null = null;
+  private noteTex: THREE.CanvasTexture | null = null;
+  private pippoSang = false;
   private fogColor = new THREE.Color();
   private smokeT = 0;
 
@@ -1032,6 +1037,13 @@ export class GameView {
     for (const sl of this.shopLabels) sl.el.remove();
     this.shopLabels = [];
     this.npcs = [];
+    if (this.pippo) {
+      this.pippo.bird.root.removeFromParent();
+      this.pippo.stand.removeFromParent();
+      this.pippo.label.remove();
+      for (const n of this.pippo.notes) n.s.removeFromParent();
+      this.pippo = null;
+    }
     this.ow = null;
     this.owData = null;
     this.hemi.color.set('#9fb4ff');
@@ -1086,12 +1098,13 @@ export class GameView {
       if (!def) continue;
       const base = heroById(def.look.base);
       const fake: HeroDef = { ...base, hat: def.look.hat, weapon: def.look.weapon, chest: def.look.chest ?? base.chest, face: def.look.face ?? base.face, look: def.look.hair, cape: false, outfit: [] };
-      const rig = buildHero(fake, { id: 'npc', name: def.name, rarity: 'comune', main: def.look.main, second: def.look.second, trim: def.look.trim, skin: def.look.skin, hat: def.look.hat, extras: def.look.extras });
+      const rig = buildHero(fake, { id: 'npc', name: def.name, rarity: 'comune', main: def.look.main, second: def.look.second, trim: def.look.trim, skin: def.look.skin, hat: def.look.hat, extras: def.look.extras, specs: def.look.specs, badge: def.look.badge });
       const x = n.x + 0.5;
       const z = n.y + 0.5;
       rig.root.position.set(x, 0, z);
       rig.root.rotation.y = n.face;
-      rig.root.scale.setScalar(HERO_SCALE);
+      // gli abitanti un po' più grandi degli eroi: si riconoscono meglio dall'alto
+      rig.root.scale.setScalar(HERO_SCALE * 1.12);
       this.scene.add(rig.root);
       const blob = new THREE.Mesh(this.blobGeo, this.blobMat);
       blob.rotation.x = -Math.PI / 2;
@@ -1105,6 +1118,20 @@ export class GameView {
       label.append(markEl, document.createTextNode(def.name));
       this.overlay.append(label);
       this.npcs.push({ id: n.id, rig, x, z, face: n.face, label, markEl, mark: '', blob });
+    }
+    // Pippo, la calopsite della locanda: i suoi posti preferiti sui mobili, lontani dal muro
+    // di fondo (lì la parete lo nasconderebbe alla telecamera dall'alto)
+    const inn = d.houses.find((hs) => hs.shop === 'taverna' && hs.open);
+    if (inn) {
+      const P = (x: number, y: number, z: number) => ({ x: inn.x + x, y, z: inn.y + z });
+      const stand = Pippo.buildStand(inn.x + 2.5, 0.92, inn.y + 3.5);
+      const bird = new Pippo([P(2.5, 1.47, 3.5), P(5, 0.76, 6.5), P(14, 0.76, 8.5), P(13.5, 1.72, 2.5), P(4.5, 0.76, 8.5), P(14, 0.76, 6.5), P(6.5, 0.94, 3.5)]);
+      this.scene.add(stand, bird.root);
+      const label = document.createElement('div');
+      label.className = 'npc-label';
+      label.textContent = 'Pippo';
+      this.overlay.append(label);
+      this.pippo = { bird, stand, label, notes: [], x: inn.x + inn.w / 2, z: inn.y + inn.h / 2 };
     }
     // nomi delle botteghe sopra le insegne
     for (const hs of d.houses) {
@@ -1326,6 +1353,7 @@ export class GameView {
     // NPC: respirano, guardano l'eroe quando è vicino, nome sopra la testa
     const W = window.innerWidth;
     const H = window.innerHeight;
+    this.updatePippo(dt, hx, hz, W, H);
     // segno della missione seguita: fascio, frecce a terra ed etichetta con la distanza
     this.questMark ??= new QuestMarker(this.scene, this.overlay);
     this.questMark.update(this.questGoal, hx, hz, this.camera, this.time, W, H);
@@ -1385,6 +1413,76 @@ export class GameView {
         n.label.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
         n.label.classList.toggle('far', dd > 4);
       }
+    }
+  }
+
+  /** true una volta per ogni fischio di Pippo sentito da vicino: chi gioca suona il fischio */
+  takePippoWhistle(): boolean {
+    const w = this.pippoSang;
+    this.pippoSang = false;
+    return w;
+  }
+
+  /** Pippo vola, fischietta e lascia note musicali che salgono e svaniscono. */
+  private updatePippo(dt: number, hx: number, hz: number, W: number, H: number) {
+    const p = this.pippo;
+    if (!p) return;
+    const near = Math.abs(p.x - hx) < 18 && Math.abs(p.z - hz) < 14;
+    this.inScene(p.bird.root, near);
+    this.inScene(p.stand, near);
+    if (!near) {
+      p.label.hidden = true;
+      p.bird.takeWhistle();
+      return;
+    }
+    p.bird.update(dt, this.time);
+    const b = p.bird.root.position;
+    if (p.bird.takeWhistle()) {
+      if (Math.hypot(b.x - hx, b.z - hz) < 12) this.pippoSang = true;
+      if (!this.noteTex) {
+        const c = document.createElement('canvas');
+        c.width = c.height = 32;
+        const g = c.getContext('2d')!;
+        g.font = 'bold 26px serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.lineWidth = 4;
+        g.strokeStyle = '#1a1410';
+        g.strokeText('♪', 16, 17);
+        g.fillStyle = '#fff3d0';
+        g.fillText('♪', 16, 17);
+        this.noteTex = new THREE.CanvasTexture(c);
+        this.noteTex.magFilter = THREE.NearestFilter;
+      }
+      for (let i = 0; i < 3; i++) {
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.noteTex, transparent: true, depthWrite: false }));
+        s.scale.setScalar(0.32);
+        s.position.set(b.x + 0.1, b.y + 0.45, b.z);
+        this.scene.add(s);
+        p.notes.push({ s, t: -i * 0.35 });
+      }
+    }
+    for (const n of p.notes) {
+      n.t += dt;
+      const k = Math.max(0, n.t);
+      n.s.visible = n.t >= 0;
+      n.s.position.y += k > 0 ? dt * 0.7 : 0;
+      n.s.position.x += Math.sin(n.t * 6) * dt * 0.5;
+      (n.s.material as THREE.SpriteMaterial).opacity = Math.max(0, 1 - k / 1.4);
+    }
+    for (const n of p.notes.filter((x) => x.t > 1.4)) {
+      n.s.removeFromParent();
+      n.s.material.dispose();
+    }
+    p.notes = p.notes.filter((x) => x.t <= 1.4);
+    // il nome sopra la testa, come gli abitanti, solo da vicino
+    const dd = Math.hypot(b.x - hx, b.z - hz);
+    this.tmp.set(b.x, b.y + 1.5, b.z).project(this.camera);
+    const off = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
+    p.label.hidden = off || dd > 6;
+    if (!p.label.hidden) {
+      p.label.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
+      p.label.classList.toggle('far', dd > 3.5);
     }
   }
 
@@ -2610,6 +2708,16 @@ export class GameView {
     const charge = u.cast ? Math.min(1, u.cast.t / u.cast.max) : guarding ? Math.min(0.98, 0.4 + u.guard * 4) : -1;
     animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge);
     if (u.kind === 'eroe') this.updateGuard(u, rig, dt);
+    if (u.sit) {
+      // seduto: gambe in avanti, bacino giù sulla sedia, braccia appoggiate davanti, respiro tranquillo
+      if (rig.legL) rig.legL.rotation.x = -1.45;
+      if (rig.legR) rig.legR.rotation.x = -1.4;
+      rig.body.position.y -= 0.3;
+      rig.body.position.z = -0.05;
+      rig.body.rotation.x = -0.06 + Math.sin(this.time * 1.8) * 0.02;
+      if (rig.armL) rig.armL.rotation.x = -0.75;
+      if (rig.armR) rig.armR.rotation.x = -0.7;
+    }
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);
