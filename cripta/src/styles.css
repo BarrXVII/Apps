@@ -6881,6 +6881,7 @@ button.x-trophy { cursor: pointer; width: 100%; }
   .tower-best {
     font-size: 1.2rem;
   }
+}
 /* ───────── calendario, orari del villaggio e feste ───────── */
 .npc-label.sleep::after {
   content: 'z z z · dorme';
