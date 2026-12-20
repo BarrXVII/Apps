@@ -92,6 +92,13 @@ export const ITEMS: ItemDef[] = [
   { id: 'salmone-brina', name: 'Salmone di brina', kind: 'cibo', raw: true, desc: 'Pescato sotto il ghiaccio: freddo come una lama.', stack: 10, price: 34, rarity: 2, food: 10, heal: 0.04 },
   { id: 'pesce-lanterna', name: 'Pesce lanterna', kind: 'cibo', raw: true, desc: 'Brilla nelle pozze della selva. Anche nella pancia.', stack: 10, price: 34, rarity: 2, food: 9, heal: 0.04 },
   { id: 'carpa-dorata', name: 'Carpa dorata', kind: 'cibo', raw: true, desc: 'Leggendaria: dicono porti fortuna a chi la mangia.', stack: 5, price: 160, rarity: 3, food: 12, heal: 0.06 },
+  { id: 'persico', name: 'Persico reale', kind: 'cibo', raw: true, desc: 'Righe verdi e pinne arancio: il primo pesce di ogni bambino del villaggio.', stack: 10, price: 9, rarity: 0, food: 7, heal: 0.03 },
+  { id: 'pesce-gatto', name: 'Pesce gatto', kind: 'cibo', raw: true, desc: 'Baffi lunghi e muso piatto: fruga nel fango della palude.', stack: 10, price: 14, rarity: 0, food: 9, heal: 0.03 },
+  { id: 'pesce-brace', name: 'Pesce di brace', kind: 'cibo', raw: true, desc: 'Vive nelle pozze bollenti dei picchi: si cuoce da solo, quasi.', stack: 10, price: 32, rarity: 1, food: 10, heal: 0.05 },
+  { id: 'storione', name: 'Storione corazzato', kind: 'cibo', raw: true, desc: 'Antico come le montagne, con placche d’osso sul dorso.', stack: 5, price: 60, rarity: 2, food: 14, heal: 0.06 },
+  { id: 'pesce-spettro', name: 'Pesce spettro', kind: 'cibo', raw: true, desc: 'Si vede attraverso. Nuota negli stagni dove riposano i re.', stack: 5, price: 58, rarity: 2, food: 9, heal: 0.05 },
+  { id: 'luccio-antico', name: 'Luccio antico', kind: 'cibo', raw: true, desc: 'Leggendario: dicono abbia ingoiato una barca intera, con il pescatore.', stack: 3, price: 220, rarity: 3, food: 16, heal: 0.08 },
+  { id: 'pesce-drago', name: 'Pesce drago', kind: 'cibo', raw: true, desc: 'Squame rosse e oro, sbuffa vapore: pochissimi l’hanno visto davvero.', stack: 3, price: 320, rarity: 3, food: 18, heal: 0.1 },
   // ── piatti di casa: si cucinano ai fornelli, saziano tanto e danno aiuti più forti ──
   { id: 'trota-brace', name: 'Trota alla brace', kind: 'cibo', cooked: true, desc: 'Pelle croccante, limone e rosmarino.', stack: 10, price: 40, rarity: 1, food: 35, heal: 0.2, boost: b('trota-brace', 'Passo leggero', 150, '#9fe7ff', { spd: 0.12 }) },
   { id: 'spiedini', name: 'Spiedini di carpa', kind: 'cibo', cooked: true, desc: 'Infilzati e girati sul fuoco: si mangiano correndo.', stack: 10, price: 45, rarity: 1, food: 40, heal: 0.2, boost: b('spiedini', 'Mani rapide', 150, '#ffb347', { rate: 0.14 }) },
@@ -345,14 +352,14 @@ export function newNeeds(hunger = HUNGER_MAX, thirst = THIRST_MAX): Needs {
 
 /** Che pesci abboccano in ogni regione, con il loro peso (più alto = più comune). */
 export const FISH_BY_REGION: Partial<Record<RegionId, [string, number][]>> = {
-  villaggio: [['carpa', 6], ['trota', 3]],
-  prati: [['carpa', 5], ['trota', 5], ['luccio', 1]],
-  bosco: [['trota', 6], ['luccio', 2.5], ['carpa', 2]],
-  palude: [['anguilla', 6], ['carpa', 3]],
-  cimitero: [['anguilla', 4], ['luccio', 2], ['carpa', 2]],
-  cenere: [['anguilla', 3], ['luccio', 3]],
+  villaggio: [['carpa', 6], ['trota', 3], ['persico', 5]],
+  prati: [['carpa', 5], ['trota', 5], ['persico', 4], ['luccio', 1], ['storione', 0.3]],
+  bosco: [['trota', 6], ['luccio', 2.5], ['carpa', 2], ['storione', 0.5], ['luccio-antico', 0.06]],
+  palude: [['anguilla', 6], ['pesce-gatto', 5], ['carpa', 3], ['luccio-antico', 0.08]],
+  cimitero: [['anguilla', 4], ['luccio', 2], ['carpa', 2], ['pesce-spettro', 1]],
+  cenere: [['anguilla', 3], ['luccio', 3], ['pesce-brace', 4], ['pesce-drago', 0.05]],
   dune: [['pesce-oasi', 6], ['carpa', 2]],
-  gelo: [['salmone-brina', 6], ['trota', 2]],
+  gelo: [['salmone-brina', 6], ['trota', 2], ['pesce-drago', 0.05]],
   selva: [['pesce-lanterna', 6], ['anguilla', 2]],
 };
 
@@ -365,10 +372,6 @@ export function rollFish(region: RegionId, rnd: () => number): string {
   return pool[pool.length - 1][0];
 }
 
-/** Quanto è largo il punto giusto del minigioco (0-1): i pesci rari sono più difficili. */
-export function fishWindow(id: string): number {
-  return [0.26, 0.19, 0.14, 0.09][ITEM_BY_ID[id]?.rarity ?? 0];
-}
 
 export interface Recipe {
   id: string;

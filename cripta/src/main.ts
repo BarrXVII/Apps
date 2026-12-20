@@ -9,6 +9,7 @@ import {
   MAX_POTIONS,
   World,
   makeSlot,
+  setCoinBank,
   newRunState,
   type GameEvent,
   type RunState,
@@ -132,7 +133,8 @@ import {
   unlockAudio,
   type Track,
 } from "./audio";
-import { ITEMS, ITEM_BY_ID, cook, fishWindow, rollFish } from "./game/items";
+import { ITEMS, ITEM_BY_ID, cook, rollFish } from "./game/items";
+import { fishValue, fishWindow, rollWeight, reconcileBag, sizeK, type Catch } from "./game/fish";
 import {
   dailyProgress,
   ensureDaily,
@@ -150,7 +152,9 @@ import {
   bestiaryDialog,
   boardDialog,
   carpenterDialog,
+  catchReveal,
   cookDialog,
+  fishMarketDialog,
   fishingGame,
   gearFoundDialog,
   offerDialog,
@@ -186,6 +190,14 @@ const ui = document.getElementById("ui") as HTMLElement;
 installPixelIcons(document.body);
 
 const profile: Profile = loadProfile();
+// incudini, pozzi e altri oggetti a pagamento usano anche le monete del borsello (non solo quelle raccolte)
+setCoinBank({
+  coins: () => profile.coins,
+  take: (n) => {
+    profile.coins = Math.max(0, profile.coins - n);
+    saveProfile(profile);
+  },
+});
 claimDaily(profile);
 fixTeam(profile);
 saveProfile(profile);
@@ -460,9 +472,12 @@ function teamForHub() {
     def: heroById(id),
     skin: profile.heroes[id].skin,
     arma: profile.heroes[id].arma,
-    gear: SLOTS.map((s) => GEAR_BY_ID[profile.heroes[id][s] ?? ""]).filter(
-      Boolean,
-    ),
+    gear:
+      profile.mostraArmatura === false
+        ? []
+        : SLOTS.map((s) => GEAR_BY_ID[profile.heroes[id][s] ?? ""]).filter(
+            Boolean,
+          ),
   }));
 }
 
@@ -480,13 +495,26 @@ function show(s: "hub" | "buste" | "collezione" | "squadra") {
 }
 
 /** Avvisi impilati uno sotto l'altro, al massimo tre: mai uno sopra l'altro. */
-function toast(text: string, secs = 2.2, color?: string) {
+/** Messaggi in basso: in fila, al massimo 2 alla volta, ognuno resta il tempo di leggerlo. */
+const toastQueue: { text: string; secs: number; color?: string }[] = [];
+function toast(text: string, secs = 3, color?: string) {
   let box = document.querySelector<HTMLElement>(".toasts");
   if (!box) {
     box = h("div", { class: "toasts" });
     document.body.append(box);
   }
-  while (box.children.length >= 3) box.firstElementChild?.remove();
+  // lo stesso messaggio già a schermo o in fila non si ripete
+  if (
+    [...box.children].some((c) => c.textContent === text && !c.classList.contains("out")) ||
+    toastQueue.some((q) => q.text === text)
+  )
+    return;
+  secs = Math.max(secs, 2.4, 1.2 + text.length / 18);
+  if (box.querySelectorAll(".toast:not(.out)").length >= 2) {
+    toastQueue.push({ text, secs, color });
+    if (toastQueue.length > 4) toastQueue.shift();
+    return;
+  }
   const t = h(
     "div",
     {
@@ -497,7 +525,11 @@ function toast(text: string, secs = 2.2, color?: string) {
     text,
   );
   box.append(t);
-  setTimeout(() => t.classList.add("out"), (secs - 0.4) * 1000);
+  setTimeout(() => {
+    t.classList.add("out");
+    const n = toastQueue.shift();
+    if (n) toast(n.text, n.secs, n.color);
+  }, (secs - 0.4) * 1000);
   setTimeout(() => t.remove(), secs * 1000);
 }
 
@@ -622,6 +654,7 @@ function teamSlots() {
         ...SLOTS.map((k) => GEAR_BY_ID[o[k] ?? ""]),
         houseBonus(profile.casa?.posti),
       ],
+      hideGear: profile.mostraArmatura === false,
     });
   });
 }
@@ -879,6 +912,8 @@ function openTalk(id: string) {
     } else if (c.kind === "grimorio") openGrimoire();
     else if (c.kind === "negozio") openShop(c.shop);
     else if (c.kind === "falegname") openCarpenter();
+    else if (c.kind === "pesci") openFishMarket("vendi");
+    else if (c.kind === "catalogo-pesci") openFishMarket("catalogo");
     else if (c.kind === "cura") {
       world.restoreTeam();
       run.potions = Math.max(run.potions, 3);
@@ -1556,6 +1591,13 @@ function openInventory(start: "bag" | "equip" = "bag") {
       const err = equipGear(heroId, slot, id);
       if (!err) handleEvents(world?.events ?? []);
       return err;
+    },
+    showGear: () => profile.mostraArmatura !== false,
+    setShowGear: (on) => {
+      profile.mostraArmatura = on;
+      saveProfile(profile);
+      // solo l'aspetto cambia: le statistiche dei pezzi restano le stesse
+      teamChanged();
     },
     onClose: () => {
       modal = false;
@@ -2672,10 +2714,6 @@ function mapTap(
 
 function openTravel(from?: string) {
   if (!world || modal || paused || outside) return;
-  if (coop) {
-    toast("In due non si viaggia con le pietre");
-    return;
-  }
   modal = true;
   freezeInput();
   hud.hideHint();
@@ -2737,6 +2775,14 @@ function travelTo(x: number, z: number, name: string) {
   }, 800);
   setTimeout(() => {
     if (world !== w) return;
+    if (coop?.role === "guest") {
+      // il mondo lo muove chi ospita: gli chiediamo di portare qui la nostra squadra
+      coop.link.send({ t: "viaggio", x, z: z + 1.6 });
+      view.snapCamera(x, z + 1.6);
+      region = null;
+      veil.classList.add("out");
+      return;
+    }
     const spot = w.spotNear(x, z + 1.6, 0.45);
     w.rejoin(w.active, spot.x, spot.z, Math.PI);
     view.snapCamera(spot.x, spot.z);
@@ -3050,28 +3096,33 @@ function startFishing() {
   if (!world || modal) return;
   const reg = region ?? regionOf(MAP, world.hero.x, world.hero.z);
   const fish = rollFish(reg, Math.random);
+  // il peso si decide prima: un pesce grosso tira di più e la zona verde è più stretta
+  const kg = rollWeight(fish, Math.random);
   modal = true;
   freezeInput();
   hud.hideHint();
   fishingGame(ui, {
     fish,
-    window: fishWindow(fish),
+    window: fishWindow(fish, kg),
+    big: sizeK(fish, kg),
     done: (ok) => {
-      modal = false;
-      if (!ok || !world) return;
+      if (!ok || !world) {
+        modal = false;
+        return;
+      }
+      const before = reconcileBag(profile.cesta ?? [], profile.inv);
       if (!addItem(profile.inv, fish, 1)) {
+        modal = false;
         toast("La bisaccia è piena: il pesce torna in acqua");
         return;
       }
+      const first = !(profile.pesca[fish] > 0);
       profile.pesca[fish] = (profile.pesca[fish] ?? 0) + 1;
-      const it = ITEM_BY_ID[fish];
-      world.events.push({
-        k: "testo",
-        x: world.hero.x,
-        z: world.hero.z,
-        text: it.name,
-        color: it.rarity >= 2 ? "#ffd166" : "#9fe7ff",
-      });
+      const recs = (profile.recordPesci ??= {});
+      const record = kg > (recs[fish] ?? 0);
+      if (record) recs[fish] = kg;
+      const c: Catch = { id: fish, kg };
+      profile.cesta = [...before, c];
       world.events.push({
         k: "boom",
         x: world.hero.x,
@@ -3082,8 +3133,48 @@ function startFishing() {
       daily({ kind: "pesca" });
       checkTrophies();
       saveProfile(profile);
+      catchReveal(ui, { c, record, first }, () => {
+        modal = false;
+      });
     },
   });
+}
+
+function openFishMarket(tab: "vendi" | "catalogo") {
+  if (!world || modal) return;
+  modal = true;
+  freezeInput();
+  const bag = () => (profile.cesta = reconcileBag(profile.cesta ?? [], profile.inv));
+  fishMarketDialog(
+    ui,
+    {
+      bag,
+      sell: (list) => {
+        let got = 0;
+        const cesta = [...bag()];
+        for (const c of list) {
+          const i = cesta.findIndex((x) => x.id === c.id && x.kg === c.kg);
+          if (i < 0 || !removeItem(profile.inv, c.id, 1)) continue;
+          cesta.splice(i, 1);
+          got += fishValue(c.id, c.kg);
+        }
+        profile.cesta = cesta;
+        if (got > 0) {
+          profile.coins += got;
+          play("moneta");
+          setTimeout(() => play("moneta"), 90);
+        }
+        saveProfile(profile);
+        return got;
+      },
+      records: () => profile.recordPesci ?? {},
+      caught: () => profile.pesca,
+      onClose: () => {
+        modal = false;
+      },
+    },
+    tab,
+  );
 }
 
 function openCook() {
@@ -3213,6 +3304,9 @@ function worldTick(dt: number) {
     const d = Math.hypot(n.x + 0.5 - h.x, n.y + 0.5 - h.z);
     if (d < bd) ((bd = d), (best = n.id));
   }
+  // un oggetto (incudine, pozzo, porta…) più vicino del mercante ha la precedenza
+  const np = world.nearProp();
+  if (np && Math.hypot(np.x - h.x, np.z - h.z) < bd) best = null;
   nearNpc = h.dead ? null : best;
   if (nearNpc && world.input.use) {
     world.input.use = false;
@@ -3222,7 +3316,6 @@ function worldTick(dt: number) {
   fishHere =
     !nearNpc &&
     !h.dead &&
-    coop?.role !== "guest" &&
     !world.nearProp() &&
     nearWater(h.x, h.z);
   if (fishHere && world.input.use) {
@@ -3664,6 +3757,7 @@ function mySpecs(): SlotSpec[] {
       skill2: o.skill2,
       arma: o.arma,
       gear: SLOTS.map((k) => o[k]).filter((g): g is string => !!g),
+      hideGear: profile.mostraArmatura === false,
       grimoire: [...profile.grimoire],
       fame: profile.fame,
     };
@@ -3684,6 +3778,16 @@ function openCoop() {
       const h = await hostGame((link) => {
         coop = { role: "host", link };
         link.onMsg = onHostMsg;
+        link.onWobble = (lost) => {
+          // l'amico non risponde: la sua squadra resta ferma e al riparo finché torna
+          const pw = p2World();
+          if (pw?.p2) {
+            if (lost) pw.sheltered.add(pw.p2.team);
+            else pw.sheltered.delete(pw.p2.team);
+          }
+          if (lost) hud.flash(`${peerName || "L’amico"} ha la rete instabile: lo aspetto…`, "bad");
+          else hud.flash(`${peerName || "L’amico"} è di nuovo collegato`, "ult");
+        };
         link.onClose = () => {
           world?.removePlayer2();
           outside?.removePlayer2(true);
@@ -3702,6 +3806,13 @@ function openCoop() {
         guestStarted = false;
         lastSnap = null;
         link.onMsg = onGuestMsg;
+        link.onWobble = (lost) => {
+          if (lost) hud.flash("Rete instabile: mi ricollego…", "bad");
+          else {
+            hud.flash("Di nuovo collegati!", "ult");
+            pauseSent = !pauseSent; // al prossimo giro si rimanda se si è in un menu
+          }
+        };
         link.onClose = () => {
           const was = coop;
           coop = null;
@@ -3780,6 +3891,8 @@ function onHostMsg(m: Msg) {
     i.block = n.block;
     i.use ||= n.use;
     if (n.swap !== null) i.swap = n.swap;
+  } else if (m.t === "viaggio" && p2World()) {
+    p2World()!.teleportP2(Number(m.x) || 0, Number(m.z) || 0);
   } else if (m.t === "usa" && p2World()) {
     p2World()!.useItemP2(m.id);
   } else if (m.t === "pozioni" && p2World()) {
@@ -3846,6 +3959,12 @@ function hostTick(dt: number) {
   const gained = Math.max(0, total - coinsSeen);
   coinsSeen = total;
   // separati: l'eroe di chi ospita (rimasto sulla soglia) non si vede
+  // rete lenta: questo stato si salta (gli effetti restano in coda per il prossimo)
+  if (coop.link.busy) {
+    if (hostEvents.length > 300) hostEvents.splice(0, hostEvents.length - 300);
+    coinsSeen -= gained;
+    return;
+  }
   const s = packSnapshot(
     net,
     hostEvents,
@@ -3907,6 +4026,29 @@ function startGuestWorld() {
   refreshMarks();
 }
 
+/** Il secondo giocatore usa un oggetto a pagamento (incudine, pozzo): paga dal SUO borsello. */
+function guestPays(): boolean {
+  if (!world) return false;
+  const p = world.nearProp();
+  if (!p || p.used || !p.cost || p.cost <= 0) return true;
+  if (profile.coins < p.cost) {
+    world.events.push({
+      k: "oggetto",
+      id: p.id,
+      kind: p.kind,
+      text: `Servono ${p.cost} monete`,
+      color: "#ffd166",
+      x: p.x,
+      z: p.z,
+    });
+    play("tap");
+    return false;
+  }
+  profile.coins -= p.cost;
+  saveProfile(profile);
+  return true;
+}
+
 function guestTick(dt: number) {
   if (!world || !coop) return;
   if (lastSnap) {
@@ -3946,6 +4088,7 @@ function guestTick(dt: number) {
   if (sendT >= 1 / 30 && !paused && !modal) {
     sendT = 0;
     const i = world.input;
+    if (i.use && !guestPays()) i.use = false;
     coop.link.send({ t: "comandi", i: { ...i } });
     // i tasti premuti una volta sono partiti: non si ripetono
     i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = false;

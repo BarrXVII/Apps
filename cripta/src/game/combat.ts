@@ -426,7 +426,13 @@ export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: 
 };
 
 /** Gli oggetti che può usare anche il secondo giocatore, in due. */
-export const P2_PROPS = new Set<PropKind>(['casa', 'uscita', 'letto', 'camino', 'botti', 'forziere', 'cucina', 'mappe', 'scrigno', 'ingresso']);
+/** Il borsello del giocatore (le monete salvate nel profilo): incudini e pozzi pagano anche da lì. */
+export let coinBank: { coins: () => number; take: (n: number) => void } | null = null;
+export function setCoinBank(b: typeof coinBank) {
+  coinBank = b;
+}
+/** Oggetti che restano di chi ospita: gli incontri e le loro ricompense li gestisce il suo gioco. */
+export const HOST_ONLY_PROPS = new Set<PropKind>(['misterioso', 'carovana']);
 
 export const ULT_MAX = 100;
 const DEF_K = 60;
@@ -3270,10 +3276,18 @@ export class World {
   }
 
   private spend(cost: number): boolean {
-    if (this.coins + this.run.coins < cost) return false;
-    const fromFloor = Math.min(this.coins, cost);
+    // il secondo giocatore paga dal suo borsello, sul suo telefono, prima di mandare il comando
+    if (this.flipped) return true;
+    const bank = coinBank ? Math.max(0, coinBank.coins()) : 0;
+    if (this.coins + this.run.coins + bank < cost) return false;
+    let left = cost;
+    const fromFloor = Math.min(this.coins, left);
     this.coins -= fromFloor;
-    this.run.coins -= cost - fromFloor;
+    left -= fromFloor;
+    const fromRun = Math.min(Math.max(0, this.run.coins), left);
+    this.run.coins -= fromRun;
+    left -= fromRun;
+    if (left > 0 && coinBank) coinBank.take(left);
     return true;
   }
 
@@ -3842,6 +3856,19 @@ export class World {
     this.p2 = null;
   }
 
+  /** Il secondo giocatore ha viaggiato con una pietra: riappare accanto a quella di arrivo. */
+  teleportP2(x: number, z: number) {
+    const p = this.p2;
+    if (!p || p.hero.dead) return;
+    const h = p.hero;
+    this.events.push({ k: 'teletrasporto', x: h.x, z: h.z });
+    const spot = this.freeSpotNear(x, z, h.r);
+    h.x = spot.x;
+    h.z = spot.z;
+    this.events.push({ k: 'teletrasporto', x: h.x, z: h.z });
+    this.events.push({ k: 'boom', x: h.x, z: h.z, r: 2.6, color: '#5ef0ff' });
+  }
+
   /** Comandi, ricariche e panchina del giocatore che si sta muovendo. */
   private stepPlayer(dt: number) {
     this.swapCd = Math.max(0, this.swapCd - dt);
@@ -3867,10 +3894,10 @@ export class World {
       inp.potion = false;
     }
     if (inp.use) {
-      // gli oggetti del mondo (forzieri, altari) li usa chi ospita la partita; porte e mobili di casa
-      // anche il secondo giocatore (ognuno coi suoi: forziere, cucina, vestiti)
+      // anche il secondo giocatore usa tutto (ognuno coi suoi: forziere, cucina, vestiti, monete);
+      // solo gli incontri sulla strada restano di chi ospita
       const near = this.nearProp();
-      const p = !this.flipped || (near && P2_PROPS.has(near.kind)) ? near : null;
+      const p = !this.flipped || (near && !HOST_ONLY_PROPS.has(near.kind)) ? near : null;
       if (p) this.useProp(p);
       inp.use = false;
     }
@@ -3949,13 +3976,13 @@ export class World {
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string; gear?: (GearDef | undefined)[] } = {}): HeroSlot {
+export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string; gear?: (GearDef | undefined)[]; hideGear?: boolean } = {}): HeroSlot {
   const def = heroById(heroId);
   const arma = opts.arma ? ARMA_BY_ID[opts.arma] : undefined;
   const fit = arma && arma.cls === def.attack ? arma : undefined;
   const stats = withGear(withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit), opts.gear ?? []);
   const [skill, skill2] = equippedPair(def, level, skillId, opts.skill2, opts.grimoire ?? []);
-  const gear = (opts.gear ?? []).filter((g): g is GearDef => !!g && !!GEAR_BY_ID[g.id]);
+  const gear = opts.hideGear ? [] : (opts.gear ?? []).filter((g): g is GearDef => !!g && !!GEAR_BY_ID[g.id]);
   return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit, gear };
 }
 

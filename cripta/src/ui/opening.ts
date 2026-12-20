@@ -340,9 +340,12 @@ export function openingOverlay(root: HTMLElement, packId: PackId, cards: PackCar
 
 function renderFace(c: PackCard, profile: Profile): HTMLElement {
   if (c.kind === 'skin') {
+    // una skin si deve capire al volo: titolo grande sopra la carta e cornice luminosa
     const el = skinCard(c.heroId, c.skinId, c.rarity);
-    el.append(h('span', { class: 'card-badge new' }, 'Nuova skin!'));
-    return wrap(el, `Skin per ${heroById(c.heroId).name}`);
+    const face = wrap(el, `Nuovo aspetto per ${heroById(c.heroId).name}`);
+    face.classList.add('face-skin');
+    face.prepend(h('b', { class: 'face-head' }, 'NUOVA SKIN!'));
+    return face;
   }
   if (c.kind === 'monete') return wrap(h('div', { class: 'card r-comune' }, `+${c.amount} monete`), '');
   const owned = profile.heroes[c.heroId];

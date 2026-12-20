@@ -436,60 +436,107 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function teamScreen(root: HTMLElement, app: MenuApp, selected = 0) {
+export function teamScreen(root: HTMLElement, app: MenuApp, selected = 0, filter: string = 'tutti') {
   const p = app.profile;
   clear(root);
-  const owned = HEROES.filter((d) => p.heroes[d.id]);
+  const again = (sel = selected, f = filter) => teamScreen(root, app, sel, f);
+  const pick = (d: HeroDef) => {
+    play('tap');
+    const cur = p.team.indexOf(d.id);
+    if (cur >= 0 && p.team[selected]) {
+      [p.team[cur], p.team[selected]] = [p.team[selected], p.team[cur]];
+    } else if (cur < 0) {
+      if (selected < p.team.length) p.team[selected] = d.id;
+      else p.team.push(d.id);
+    }
+    app.save();
+    app.refreshHub();
+    again(Math.min(2, selected + 1));
+  };
+  // a sinistra i tre posti della squadra, ognuno con quello che serve sapere a colpo d'occhio
+  const slots = h(
+    'div',
+    { class: 'tm-slots' },
+    h('b', { class: 'tm-title' }, 'La tua squadra'),
+    [0, 1, 2].map((i) => {
+      const id = p.team[i];
+      const on = selected === i;
+      if (!id)
+        return h(
+          'button',
+          { class: `tm-slot empty${on ? ' sel' : ''}`, type: 'button', onclick: () => (play('tap'), again(i)) },
+          h('span', { class: 'tm-num' }, String(i + 1)),
+          h('span', { class: 'tm-empty' }, on ? 'Scegli un eroe a destra' : 'Posto libero'),
+        );
+      const d = HEROES.find((x) => x.id === id)!;
+      const o = p.heroes[id];
+      const cat = CATEGORY_BY_ID[categoryOf(d)];
+      return h(
+        'button',
+        { class: `tm-slot r-${d.rarity}${on ? ' sel' : ''}`, type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick: () => (play('tap'), again(i)) },
+        h('span', { class: 'tm-num' }, String(i + 1)),
+        h('span', { class: 'tm-face' }, h('img', { src: portrait(id, o.skin), alt: '', draggable: 'false' })),
+        h(
+          'span',
+          { class: 'tm-info' },
+          h('b', null, d.name),
+          h('small', { style: `color:${cat.color}` }, `${cat.icon} ${cat.name}`),
+          h('small', { class: 'tm-lv' }, `Liv. ${o.level} · ${RARITY_LABEL[d.rarity]}`),
+        ),
+        on ? h('span', { class: 'tm-swap' }, '⇄') : null,
+      );
+    }),
+    h('p', { class: 'tm-tip' }, 'Tocca un posto, poi un eroe. In battaglia li cambi quando vuoi.'),
+  );
+  // a destra tutti gli eroi: quelli trovati si scelgono, gli altri si vedono in ombra (da trovare nelle buste)
+  const cats = ['tutti', ...Object.keys(CATEGORY_BY_ID)];
+  const shown = HEROES.filter((d) => filter === 'tutti' || categoryOf(d) === filter);
+  const ownedN = HEROES.filter((d) => p.heroes[d.id]).length;
+  const chips = h(
+    'div',
+    { class: 'tm-chips', role: 'tablist' },
+    cats.map((c) => {
+      const cat = c === 'tutti' ? null : CATEGORY_BY_ID[c as keyof typeof CATEGORY_BY_ID];
+      return h(
+        'button',
+        { class: `tm-chip${filter === c ? ' on' : ''}`, type: 'button', role: 'tab', style: cat ? `--c:${cat.color}` : undefined, onclick: () => (play('tap'), again(selected, c)) },
+        cat ? `${cat.icon} ${cat.name}` : `Tutti ${ownedN}/${HEROES.length}`,
+      );
+    }),
+  );
+  const grid = h(
+    'div',
+    { class: 'tm-grid' },
+    [...shown]
+      .sort((a, b) => Number(!!p.heroes[b.id]) - Number(!!p.heroes[a.id]))
+      .map((d) => {
+        const o = p.heroes[d.id];
+        const cat = CATEGORY_BY_ID[categoryOf(d)];
+        if (!o)
+          return h(
+            'div',
+            { class: `tm-hero locked r-${d.rarity}`, title: 'Da trovare nelle buste' },
+            h('span', { class: 'tm-pic' }, h('img', { src: portrait(d.id, 'base'), alt: '', draggable: 'false' })),
+            h('b', null, '???'),
+            h('small', { style: `color:${cat.color}` }, cat.icon),
+          );
+        const slot = p.team.indexOf(d.id);
+        return h(
+          'button',
+          { class: `tm-hero r-${d.rarity}${slot >= 0 ? ' in' : ''}`, type: 'button', onclick: () => pick(d) },
+          h('span', { class: 'tm-pic' }, h('img', { src: portrait(d.id, o.skin), alt: '', draggable: 'false' })),
+          slot >= 0 ? h('span', { class: 'tm-badge' }, String(slot + 1)) : null,
+          h('b', null, d.name),
+          h('small', null, h('span', { style: `color:${cat.color}` }, cat.icon), ` Liv. ${o.level}`),
+        );
+      }),
+  );
   root.append(
     h(
       'div',
-      { class: 'screen team' },
+      { class: 'screen team2' },
       topBar(app, 'Squadra'),
-      h('p', { class: 'hint' }, 'Tocca un posto, poi scegli l’eroe. In combattimento ne controlli uno alla volta e puoi cambiarlo quando vuoi.'),
-      h(
-        'div',
-        { class: 'team-slots' },
-        [0, 1, 2].map((i) => {
-          const id = p.team[i];
-          return h(
-            'div',
-            { class: `team-slot${selected === i ? ' sel' : ''}` },
-            id
-              ? heroCard(id, { skin: p.heroes[id].skin, level: p.heroes[id].level, progress: progressOf(p.heroes[id]), small: true, selected: selected === i, onClick: () => teamScreen(root, app, i) })
-              : h('button', { class: 'card small empty', type: 'button', onclick: () => teamScreen(root, app, i) }, 'Vuoto'),
-          );
-        }),
-      ),
-      h(
-        'div',
-        { class: 'scroll' },
-        h(
-          'div',
-          { class: 'card-grid' },
-          owned.map((d) =>
-            heroCard(d.id, {
-              skin: p.heroes[d.id].skin,
-              level: p.heroes[d.id].level,
-              progress: progressOf(p.heroes[d.id]),
-              small: true,
-              badge: p.team.includes(d.id) ? `Posto ${p.team.indexOf(d.id) + 1}` : undefined,
-              onClick: () => {
-                play('tap');
-                const cur = p.team.indexOf(d.id);
-                if (cur >= 0 && p.team[selected]) {
-                  [p.team[cur], p.team[selected]] = [p.team[selected], p.team[cur]];
-                } else if (cur < 0) {
-                  if (selected < p.team.length) p.team[selected] = d.id;
-                  else p.team.push(d.id);
-                }
-                app.save();
-                app.refreshHub();
-                teamScreen(root, app, Math.min(2, selected + 1));
-              },
-            }),
-          ),
-        ),
-      ),
+      h('div', { class: 'tm-body' }, slots, h('div', { class: 'tm-roster' }, chips, h('div', { class: 'tm-scroll' }, grid))),
     ),
   );
 }

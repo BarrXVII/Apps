@@ -12,6 +12,8 @@ import { taskText, type DailyState, type DailyTask } from '../game/daily';
 import { FURNITURE, FURN_BY_ID, SPOTS, bonusLines, type FurnDef } from '../game/furniture';
 import { HOUSE_W, HOUSE_H, generateHouse } from '../game/house';
 import { coinIcon, fmt, h } from './dom';
+import { FISH, FISH_DEF, FISH_RARITY, fishValue, fmtKg, sizeLabel, type Catch } from '../game/fish';
+import { catchPreview } from '../render/fishmodel';
 import { gearIcon, itemIcon } from './icons';
 
 // ───────────────────────── cornice comune ─────────────────────────
@@ -536,6 +538,8 @@ export interface FishHooks {
   /** il pesce che abboccherà (deciso prima, per sapere quanto è difficile) */
   fish: string;
   window: number;
+  /** quanto è grosso per la sua specie (0-1): sopra 0,6 si sente che tira forte */
+  big?: number;
   done(ok: boolean): void;
 }
 
@@ -593,7 +597,7 @@ export function fishingGame(parent: HTMLElement, hooks: FishHooks) {
       phase = 'barra';
       t = 0;
       meter.hidden = false;
-      tip.textContent = 'Fermalo nel verde!';
+      tip.textContent = (hooks.big ?? 0) > 0.6 ? 'Tira fortissimo, è grosso! Fermalo nel verde!' : 'Fermalo nel verde!';
       play('tap');
     } else if (phase === 'barra') {
       end(pos >= z0 && pos <= z0 + w);
@@ -678,8 +682,9 @@ export function fishingGame(parent: HTMLElement, hooks: FishHooks) {
       }
     } else if (phase === 'barra') {
       tip.classList.remove('alert');
-      by += 5 + Math.sin(t * 18) * 3;
-      bx += Math.sin(t * 5) * 8;
+      const pullK = 1 + (hooks.big ?? 0) * 1.6;
+      by += 5 + Math.sin(t * 18) * 3 * pullK;
+      bx += Math.sin(t * 5) * 8 * pullK;
       pos += dir * speed * dt;
       if (pos > 1) (pos = 1), (dir = -1);
       if (pos < 0) (pos = 0), (dir = 1);
@@ -744,6 +749,164 @@ function fishImg(id: string): HTMLImageElement {
     fishImgs.set(id, im);
   }
   return im;
+}
+
+// ───────────────────────── pesce preso ─────────────────────────
+
+export interface CatchInfo {
+  c: Catch;
+  record: boolean;
+  first: boolean;
+}
+
+/** Il pesce appena preso, appeso all'amo in 3D, con nome, rarità, peso e due righe su di lui. */
+export function catchReveal(parent: HTMLElement, info: CatchInfo, done: () => void) {
+  const it = ITEM_BY_ID[info.c.id];
+  const col = RARITY_ITEM_COLOR[it.rarity];
+  const prev = catchPreview(info.c.id, info.c.kg, col, 200, 150);
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    window.removeEventListener('keydown', onKey, true);
+    prev?.dispose();
+    box.remove();
+    done();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (['Escape', 'Enter', ' ', 'f', 'F', 'j', 'J'].includes(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  // i tasti del minigioco appena finito non devono chiudere subito la scheda
+  setTimeout(() => !closed && window.addEventListener('keydown', onKey, true), 450);
+  const badges = [info.record && !info.first ? h('span', { class: 'catch-badge rec' }, 'Nuovo record!') : null, info.first ? h('span', { class: 'catch-badge new' }, 'Nuovo nel catalogo!') : null].filter(Boolean);
+  const box = h(
+    'div',
+    { class: 'modal-back catch-back' },
+    h(
+      'div',
+      { class: `modal catch-card r-${it.rarity}`, role: 'dialog', 'aria-label': `Pescato: ${it.name}`, style: `--rc:${col}` },
+      h('div', { class: 'catch-stage' }, prev ? prev.canvas : h('img', { class: 'catch-img', src: itemIcon(info.c.id), alt: '' })),
+      h(
+        'div',
+        { class: 'catch-info' },
+        h('p', { class: 'catch-kicker' }, info.record && !info.first ? 'Che pesce!' : 'Preso!'),
+        h('h2', { class: 'catch-name' }, it.name),
+        h('span', { class: 'catch-rar' }, FISH_RARITY[it.rarity]),
+        h('div', { class: 'catch-kg' }, h('b', null, fmtKg(info.c.kg)), h('small', null, sizeLabel(info.c.id, info.c.kg))),
+        badges.length ? h('div', { class: 'catch-badges' }, badges) : null,
+        h('p', { class: 'catch-desc' }, it.desc),
+        h('p', { class: 'catch-hint' }, `Da Nerino il pescivendolo vale ${fishValue(info.c.id, info.c.kg)} monete`),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => (play('tap'), close()) }, 'Nella cesta'),
+      ),
+    ),
+  );
+  parent.append(box);
+  play(it.rarity >= 3 ? 'leggendaria' : it.rarity >= 2 ? 'epica' : 'rara');
+}
+
+// ───────────────────────── pescivendolo ─────────────────────────
+
+export interface FishMarketHooks {
+  /** i pesci nella cesta, già in pari con la bisaccia */
+  bag(): Catch[];
+  /** vende i pesci indicati (per posizione nella cesta); ritorna le monete guadagnate */
+  sell(list: Catch[]): number;
+  records(): Record<string, number>;
+  caught(): Record<string, number>;
+  onClose(): void;
+}
+
+/** Nerino: vende il pescato (più pesa più vale) e tiene il catalogo dei pesci, solo da lui. */
+export function fishMarketDialog(parent: HTMLElement, hooks: FishMarketHooks, start: 'vendi' | 'catalogo' = 'vendi') {
+  let tab = start;
+  let sel = 0;
+  let selFish: string = FISH[0].id;
+  const P = panel(parent, 'Pescheria di Nerino', 'fish-market', hooks.onClose);
+  const render = () => {
+    tabBar(P.tabs, [['vendi', `Vendi il pescato (${hooks.bag().length})`], ['catalogo', `Catalogo (${FISH.filter((f) => hooks.caught()[f.id]).length}/${FISH.length})`]], tab, (k) => ((tab = k as typeof tab), render()));
+    P.left.textContent = '';
+    P.right.textContent = '';
+    if (tab === 'vendi') {
+      P.sub.textContent = 'Più è pesante, più lo pago: tocca un pesce per vederlo, poi vendilo';
+      const bag = [...hooks.bag()].sort((a, b) => fishValue(b.id, b.kg) - fishValue(a.id, a.kg));
+      if (!bag.length) {
+        P.left.append(h('p', { class: 'x-empty' }, 'La cesta è vuota.'));
+        P.right.append(h('p', { class: 'inv-desc' }, 'Vai a pescare in un lago o in un fiume e torna qui: Nerino paga bene i pesci grossi.'));
+        return;
+      }
+      sel = Math.min(sel, bag.length - 1);
+      bag.forEach((c, i) => {
+        const it = ITEM_BY_ID[c.id];
+        P.left.append(row({ icon: itemIcon(c.id), name: it.name, sub: `${fmtKg(c.kg)} · ${sizeLabel(c.id, c.kg)}`, tag: coins(fishValue(c.id, c.kg)), color: RARITY_ITEM_COLOR[it.rarity], on: i === sel, onclick: () => (play('tap'), (sel = i), render()), delay: i * 12 }));
+      });
+      const c = bag[sel];
+      const it = ITEM_BY_ID[c.id];
+      const total = bag.reduce((n, x) => n + fishValue(x.id, x.kg), 0);
+      const rec = hooks.records()[c.id] ?? 0;
+      P.right.append(
+        h('div', { class: 'x-big', style: `--rc:${RARITY_ITEM_COLOR[it.rarity]}` }, h('img', { src: itemIcon(c.id), alt: '' }), h('div', null, h('b', null, it.name), h('small', null, `${FISH_RARITY[it.rarity]} · ${fmtKg(c.kg)}`))),
+        h('p', { class: 'inv-desc' }, `${sizeLabel(c.id, c.kg)} per la sua specie (da ${fmtKg(FISH_DEF[c.id].min)} a ${fmtKg(FISH_DEF[c.id].max)}).${rec ? ` Il tuo record: ${fmtKg(rec)}.` : ''}`),
+        h(
+          'div',
+          { class: 'inv-actions' },
+          h('button', { class: 'btn primary', type: 'button', onclick: () => {
+            const got = hooks.sell([c]);
+            P.note(`+${got} monete`, true);
+            render();
+          } }, 'Vendi ', coins(fishValue(c.id, c.kg))),
+          h('button', { class: 'btn', type: 'button', onclick: () => {
+            const got = hooks.sell(bag);
+            P.note(`Tutto venduto: +${got} monete`, true);
+            render();
+          } }, 'Vendi tutti ', coins(total)),
+        ),
+      );
+      return;
+    }
+    P.sub.textContent = 'Ogni specie che peschi viene segnata qui col suo peso record';
+    const caught = hooks.caught();
+    const recs = hooks.records();
+    for (let r = 0; r < 4; r++) {
+      const list = FISH.filter((f) => ITEM_BY_ID[f.id].rarity === r);
+      if (!list.length) continue;
+      P.left.append(h('p', { class: 'x-section', style: `--rc:${RARITY_ITEM_COLOR[r]}` }, `${FISH_RARITY[r]} · ${list.filter((f) => caught[f.id]).length}/${list.length}`));
+      for (const f of list) {
+        const it = ITEM_BY_ID[f.id];
+        const got = (caught[f.id] ?? 0) > 0;
+        P.left.append(
+          row({
+            icon: got ? itemIcon(f.id) : h('img', { src: itemIcon(f.id), alt: '', class: 'shadow' }),
+            name: got ? it.name : '???',
+            sub: got ? `Record ${recs[f.id] ? fmtKg(recs[f.id]) : '—'} · presi ${caught[f.id]}` : f.where,
+            color: RARITY_ITEM_COLOR[r],
+            on: selFish === f.id,
+            dim: !got,
+            onclick: () => (play('tap'), (selFish = f.id), render()),
+          }),
+        );
+      }
+    }
+    const f = FISH_DEF[selFish];
+    const it = ITEM_BY_ID[f.id];
+    const got = (caught[f.id] ?? 0) > 0;
+    P.right.append(
+      h('div', { class: 'x-big', style: `--rc:${RARITY_ITEM_COLOR[it.rarity]}` }, h('img', { src: itemIcon(f.id), alt: '', class: got ? '' : 'shadow' }), h('div', null, h('b', null, got ? it.name : '???'), h('small', null, FISH_RARITY[it.rarity]))),
+      h('p', { class: 'inv-desc' }, got ? it.desc : 'Non l’hai ancora pescato. Nerino ti dice solo dove cercarlo.'),
+      h(
+        'ul',
+        { class: 'inv-fx' },
+        h('li', null, `Dove: ${f.where}`),
+        h('li', null, `Peso: da ${fmtKg(f.min)} a ${fmtKg(f.max)}`),
+        got ? h('li', null, `Il tuo record: ${recs[f.id] ? fmtKg(recs[f.id]) : '—'} · presi: ${caught[f.id]}`) : null,
+        h('li', null, `Valore: da ${fishValue(f.id, f.min)} a ${fishValue(f.id, f.max)} monete`),
+      ),
+    );
+  };
+  render();
 }
 
 export { GEAR };

@@ -489,10 +489,34 @@ export class Hud {
     this.hint.hidden = true;
   }
 
+  /**
+   * Avviso grande al centro. Gli avvisi non si cancellano più a vicenda: vanno in fila e ognuno
+   * resta almeno il tempo di leggerlo (circa 1 s ogni 18 lettere, mai meno di 2,4 s).
+   */
   flash(text: string, cls = '') {
-    this.banner.textContent = text;
-    this.banner.className = `hud-banner show ${cls}`;
-    this.bannerT = 1.4;
+    if (this.bannerNow === text || this.bannerQueue.some((q) => q.text === text)) return;
+    this.bannerQueue.push({ text, cls });
+    // troppi avvisi in fila: si tengono gli ultimi, quello a schermo finisce il suo tempo minimo
+    if (this.bannerQueue.length > 3) this.bannerQueue.splice(0, this.bannerQueue.length - 3);
+    if (this.bannerT <= 0) this.nextBanner();
+  }
+  private bannerQueue: { text: string; cls: string }[] = [];
+  private bannerNow = '';
+  private bannerShown = 0;
+  private nextBanner() {
+    const n = this.bannerQueue.shift();
+    if (!n) {
+      this.bannerNow = '';
+      this.banner.classList.remove('show');
+      return;
+    }
+    this.bannerNow = n.text;
+    this.banner.textContent = n.text;
+    this.banner.className = `hud-banner show ${n.cls}`;
+    // riparte l'animazione d'entrata anche se la classe era già "show"
+    void this.banner.offsetWidth;
+    this.bannerT = Math.max(2.4, Math.min(4.5, 1.2 + n.text.length / 18));
+    this.bannerShown = 0;
   }
 
   /** Legge input da tastiera e joystick e aggiorna i numeri a schermo. */
@@ -601,7 +625,10 @@ export class Hud {
 
     if (this.bannerT > 0) {
       this.bannerT -= dt;
-      if (this.bannerT <= 0) this.banner.classList.remove('show');
+      this.bannerShown += dt;
+      // c'è un altro avviso in fila: quello a schermo cede dopo 1,8 s invece di aspettare tutto
+      if (this.bannerQueue.length && this.bannerShown > 1.8) this.bannerT = 0;
+      if (this.bannerT <= 0) this.nextBanner();
     }
 
     const slot = w.team[w.active];

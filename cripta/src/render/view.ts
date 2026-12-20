@@ -1764,7 +1764,9 @@ export class GameView {
 
   private floatText(x: number, y: number, z: number, text: string, kind: string, color?: string) {
     if (this.floaters.length > 40) {
-      const old = this.floaters.shift();
+      // si toglie prima un numero di danno: le scritte da leggere (oggetti, avvisi) restano
+      const i = Math.max(0, this.floaters.findIndex((f) => f.rise <= 1.2 || f.t > 2));
+      const [old] = this.floaters.splice(i, 1);
       old?.el.remove();
     }
     const el = document.createElement('div');
@@ -1774,7 +1776,9 @@ export class GameView {
     this.overlay.appendChild(el);
     const dir = Math.random() < 0.5 ? -1 : 1;
     const slow = kind === 'object';
-    this.floaters.push({ el, dir: slow ? 0 : dir, pop: kind === 'crit' ? 3 : kind === 'info' || slow ? 1.2 : 2, x: slow ? x : x + dir * 0.15, y, z, t: 0, max: slow ? 6.5 : kind === 'info' ? 1.1 : 0.8, rise: slow ? 1.3 : 1.1 });
+    // avvisi a parole ("+2 pozioni", il pesce preso…): fermi sullo schermo e leggibili per 3 s
+    const info = kind === 'info';
+    this.floaters.push({ el, dir: slow || info ? 0 : dir, pop: kind === 'crit' ? 3 : info || slow ? 1.2 : 2, x: slow || info ? x : x + dir * 0.15, y, z, t: 0, max: slow ? 6.5 : info ? Math.max(3, 1.5 + text.length / 14) : 0.8, rise: slow || info ? 1.3 : 1.1 });
   }
 
   private burst(x: number, y: number, z: number, color: string, n: number, speed: number) {

@@ -720,6 +720,18 @@ export function generateOverworld(): OverworldData {
     keeper('falegname', 'falegname'),
     keeper('sindaco', 'municipio', 0),
     keeper('archivista', 'municipio', -5),
+    // il pescivendolo sta sulla riva dell'acqua più vicina alla piazza
+    { id: 'pescivendolo', ...(() => {
+      for (let r = 6; r <= 40; r++)
+        for (let dy = -r; dy <= r; dy++)
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const x = cx + dx;
+            const y = cy + dy;
+            if (inside(x, y, 2) && ground[idx(x, y)] === G.ACQUA) return freeNear(x, y + 2);
+          }
+      return freeNear(cx - 9, cy + 9);
+    })(), face: 0 },
     { id: 'berta', ...freeNear(cx - 3, cy + 3), face: 0.6 },
     { id: 'maestra', ...freeNear(cx + 4, cy - 4), face: -0.8 },
     { id: 'capitano', ...freeNear(cx + 3, cy - 16), face: 0 },

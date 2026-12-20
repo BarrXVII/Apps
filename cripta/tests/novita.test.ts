@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { makeSlot } from '../src/game/combat';
 import { GEAR, GEAR_BY_ID, bossGear, rollGear, withGear } from '../src/game/gear';
-import { ITEM_BY_ID, RECIPES, RAW_FISH, FISH_BY_REGION, addItem, cook, countItem, fishWindow, recipeCost, rollFish, rollLoot, type Stack } from '../src/game/items';
+import { ITEM_BY_ID, RECIPES, RAW_FISH, FISH_BY_REGION, addItem, cook, countItem, recipeCost, rollFish, rollLoot, type Stack } from '../src/game/items';
 import { dailyProgress, dailyTasks, ensureDaily } from '../src/game/daily';
 import { BESTIARY, TROPHIES, knowledge, trophiesReady } from '../src/game/bestiary';
 import { FURNITURE, SPOTS, furnishedHouse, houseBonus } from '../src/game/furniture';
 import { generateHouse } from '../src/game/house';
 import { LAIRS, REGIONS, overworld } from '../src/game/overworld';
 import { loadProfile, newProfile } from '../src/game/save';
+import { fishWindow } from '../src/game/fish';
 import { bfs } from '../src/game/dungeon';
 
 const seq = (xs: number[]) => {
@@ -186,5 +187,16 @@ describe('mondo e salvataggi', () => {
     expect(loaded.bestiario).toEqual({});
     expect(loaded.pietre).toEqual([]);
     expect(loaded.heroes[hero].elmo).toBeUndefined();
+  });
+});
+
+describe('armatura nascosta', () => {
+  it('solo la skin: il modello non ha pezzi addosso ma le statistiche restano', () => {
+    const gear = GEAR.slice(0, 3);
+    const on = makeSlot('bruno', 10, 'base', undefined, { gear });
+    const off = makeSlot('bruno', 10, 'base', undefined, { gear, hideGear: true });
+    expect(on.gear!.length).toBe(3);
+    expect(off.gear).toEqual([]);
+    expect(off.stats).toEqual(on.stats);
   });
 });

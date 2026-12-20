@@ -34,6 +34,9 @@ export interface InvHooks {
   activeHero: () => string;
   /** indossa (id) o toglie (null): null se va bene, sennò il motivo */
   equip: (heroId: string, slot: GearSlot, id: string | null) => string | null;
+  /** l'armatura si vede addosso all'eroe mentre giochi (gli effetti restano comunque) */
+  showGear: () => boolean;
+  setShowGear: (on: boolean) => void;
   onClose: () => void;
 }
 
@@ -315,7 +318,8 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     eqHero = hero.id;
     if (!count.classList.contains('hot')) count.textContent = `${hero.def.name} · tocca un posto o un pezzo`;
     if (!preview) preview = heroPreview();
-    const wornGear = SLOTS.map((s) => GEAR_BY_ID[hero.worn[s] ?? '']).filter(Boolean);
+    const shown = hooks.showGear();
+    const wornGear = shown ? SLOTS.map((s) => GEAR_BY_ID[hero.worn[s] ?? '']).filter(Boolean) : [];
     const key = `${hero.id}|${hero.skin}|${hero.arma ?? ''}|${wornGear.map((g) => g.id).join(',')}`;
     if (preview && shownHero !== key) {
       shownHero = key;
@@ -367,6 +371,27 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
       );
     };
     const fig = h('div', { class: 'eq-figure' });
+    // sopra il modello: armatura visibile o solo la skin (gli effetti dei pezzi restano)
+    fig.append(
+      h(
+        'button',
+        {
+          class: `eq-look${shown ? ' on' : ''}`,
+          type: 'button',
+          role: 'switch',
+          'aria-checked': String(shown),
+          title: shown ? 'Si vede l’armatura: tocca per mostrare solo la skin' : 'Si vede solo la skin: tocca per mostrare l’armatura',
+          onclick: () => {
+            play('tap');
+            hooks.setShowGear(!shown);
+            flash(!shown ? 'Armatura visibile mentre giochi' : 'Solo la skin: gli effetti dei pezzi restano');
+            render();
+          },
+        },
+        h('i', null),
+        shown ? 'Armatura visibile' : 'Solo skin',
+      ),
+    );
     if (preview) fig.append(preview.canvas);
     else fig.append(h('div', { class: 'eq-noprev' }, hero.def.name));
     const stats = h(

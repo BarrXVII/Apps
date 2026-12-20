@@ -4,6 +4,18 @@ import type { Profile } from '../game/save';
 import { ARMI, ARMA_BY_ID, CLASS_LABEL, weaponPerks, weaponScore, type ArmaDef } from '../game/weapons';
 import { play } from '../audio';
 import { h } from './dom';
+import { weaponPreview } from '../render/preview';
+import { REGIONS } from '../game/overworld';
+import { ENEMY_BY_ID } from '../game/enemies';
+
+/** Dove si trova un'arma ancora da scoprire: un indizio, non la soluzione. */
+function whereHint(a: ArmaDef): string {
+  const f = a.from;
+  if (f.kind === 'forziere') return `Forziere dorato · ${REGIONS[f.region]?.name ?? 'da qualche parte'}`;
+  if (f.kind === 'boss') return `La lascia ${ENEMY_BY_ID[f.boss]?.name ?? 'un boss'}`;
+  if (f.kind === 'altare') return 'Un altare nascosto';
+  return `In bottega · fama ${f.fame}`;
+}
 
 function perksList(a: ArmaDef) {
   return h('ul', { class: 'arma-perks' }, weaponPerks(a).map((t) => h('li', null, t)));
@@ -31,8 +43,10 @@ function compare(p: Profile, heroId: string, a: ArmaDef): string {
  * `onEquip(null)` la lascia nella bisaccia.
  */
 export function weaponFoundDialog(parent: HTMLElement, p: Profile, a: ArmaDef, onEquip: (heroId: string | null) => void) {
+  const view3d = weaponPreview(a, RARITY_COLOR[a.rarity]);
   const close = (id: string | null) => {
     window.removeEventListener('keydown', onKey, true);
+    view3d?.dispose();
     box.remove();
     onEquip(id);
   };
@@ -44,9 +58,12 @@ export function weaponFoundDialog(parent: HTMLElement, p: Profile, a: ArmaDef, o
       'div',
       { class: `modal small arma-found r-${a.rarity}`, role: 'dialog', 'aria-label': `Nuova arma: ${a.name}` },
       h('p', { class: 'arma-kicker' }, 'Nuova arma!'),
-      weaponHead(a),
-      h('p', { class: 'arma-lore' }, a.lore),
-      perksList(a),
+      h(
+        'div',
+        { class: 'arma-found-top' },
+        view3d ? h('div', { class: 'arma-stage' }, view3d.canvas) : null,
+        h('div', { class: 'arma-found-info' }, weaponHead(a), h('p', { class: 'arma-lore' }, a.lore), perksList(a)),
+      ),
       fit.length
         ? h(
             'div',
@@ -115,7 +132,7 @@ export function armoryDialog(parent: HTMLElement, p: Profile, hooks: ArmoryHooks
     const o = p.heroes[hero];
     const mine = p.armi.map((id) => ARMA_BY_ID[id]).filter((a) => a && a.cls === def.attack);
     mine.sort((a, b) => weaponScore(b) - weaponScore(a));
-    if (!mine.length) list.append(h('p', { class: 'journal-empty' }, `${def.name} usa armi da ${CLASS_LABEL[def.attack].toLowerCase()} e non ne hai ancora trovate. Cerca i forzieri con il fascio dorato, sconfiggi i boss e trova gli altari nascosti.`));
+    if (!mine.length) list.append(h('p', { class: 'arma-none' }, `${def.name} usa armi da ${CLASS_LABEL[def.attack].toLowerCase()} e non ne hai ancora trovate: qui sotto ci sono tutte, con un indizio su dove cercarle.`));
     for (const a of mine) {
       const on = o?.arma === a.id;
       const holder = p.team.find((id) => id !== hero && p.heroes[id]?.arma === a.id);
@@ -145,6 +162,25 @@ export function armoryDialog(parent: HTMLElement, p: Profile, hooks: ArmoryHooks
               },
             },
             on ? 'Riponi (torna all’arma di serie)' : holder ? `Prendila a ${heroById(holder).name}` : 'Impugna',
+          ),
+        ),
+      );
+    }
+    // le armi della sua classe ancora da trovare: in ombra, con rarità e un indizio
+    const missing = ARMI.filter((a) => a.cls === def.attack && !p.armi.includes(a.id));
+    if (missing.length) {
+      list.append(h('b', { class: 'arma-sec' }, `Da trovare (${missing.length})`));
+      list.append(
+        h(
+          'div',
+          { class: 'arma-locked-grid' },
+          missing.map((a) =>
+            h(
+              'div',
+              { class: `arma-locked r-${a.rarity}` },
+              h('span', { class: 'arma-lk-ico' }, '?'),
+              h('span', { class: 'arma-lk-txt' }, h('b', { style: `color:${RARITY_COLOR[a.rarity]}` }, RARITY_LABEL[a.rarity]), h('small', null, whereHint(a))),
+            ),
           ),
         ),
       );

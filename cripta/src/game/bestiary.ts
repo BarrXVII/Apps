@@ -1,6 +1,7 @@
 // Il bestiario: ogni mostro incontrato nel mondo, con quante volte l'hai sconfitto, dove vive e cosa
 // lascia. Più ne sconfiggi, più il libro ti racconta (3 gradi di conoscenza). In fondo, le imprese:
 // traguardi che si riscuotono una volta sola con un premio.
+import { FISH } from './fish';
 import { BOSSES, ENEMIES, ENEMY_BY_ID, floorScale, type EnemyDef } from './enemies';
 import { CAVE_BOSSES, LAIRS, REGIONS, type RegionId } from './overworld';
 import { CAVE_POOL } from './interiors';
@@ -80,7 +81,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'boss-all', name: 'Ammazzaombre', desc: `Sconfiggi tutti i ${worldBosses} boss`, check: (p) => [p.bosses.filter((b) => LAIRS[b]).length, worldBosses], coins: 2000, item: 'elisir-fenice' },
   { id: 'pesca-10', name: 'Lenza paziente', desc: 'Pesca 10 pesci', check: (p) => [Object.values(p.pesca).reduce((a, n) => a + n, 0), 10], coins: 150, item: 'zuppa-pesce' },
   { id: 'pesca-oro', name: 'Fortuna d’oro', desc: 'Pesca una carpa dorata', check: (p) => [Math.min(1, p.pesca['carpa-dorata'] ?? 0), 1], coins: 500 },
-  { id: 'pesca-tutti', name: 'Maestro pescatore', desc: 'Pesca ogni tipo di pesce', check: (p) => [Object.keys(p.pesca).filter((k) => (p.pesca[k] ?? 0) > 0).length, 8], coins: 800 },
+  { id: 'pesca-tutti', name: 'Maestro pescatore', desc: 'Pesca ogni tipo di pesce', check: (p) => [Object.keys(p.pesca).filter((k) => (p.pesca[k] ?? 0) > 0).length, FISH.length], coins: 800 },
   { id: 'cuoco-10', name: 'Mestolo d’oro', desc: 'Cucina 10 piatti a casa', check: (p) => [p.stat.cucinati ?? 0, 10], coins: 250 },
   { id: 'notte-50', name: 'Figlio della notte', desc: 'Sconfiggi 50 mostri di notte', check: (p) => [p.stat.notte ?? 0, 50], coins: 400, gear: 'cappuccio-ombra' },
   { id: 'eventi-5', name: 'Buon samaritano', desc: 'Completa 5 eventi casuali', check: (p) => [p.stat.eventi ?? 0, 5], coins: 500 },

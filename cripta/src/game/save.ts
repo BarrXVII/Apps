@@ -78,6 +78,12 @@ export interface Profile {
   bestiario: Record<string, number>;
   /** pesci pescati per tipo */
   pesca: Record<string, number>;
+  /** i pesci nella bisaccia col loro peso (per il pescivendolo) */
+  cesta?: { id: string; kg: number }[];
+  /** il pesce più pesante preso per ogni specie (kg) */
+  recordPesci?: Record<string, number>;
+  /** false: mentre giochi l'eroe mostra solo la skin, senza i pezzi d'armatura (gli effetti restano) */
+  mostraArmatura?: boolean;
   /** imprese già riscosse */
   trofei: string[];
   /** pietre del viaggio attivate */
@@ -175,6 +181,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.edifici = numMap(p.edifici);
     p.bestiario = numMap(p.bestiario);
     p.pesca = numMap(p.pesca);
+    p.recordPesci = numMap(p.recordPesci);
+    if (typeof p.mostraArmatura !== 'boolean') delete p.mostraArmatura;
+    p.cesta = Array.isArray(p.cesta) ? p.cesta.filter((c) => c && typeof c.id === 'string' && typeof c.kg === 'number' && isFinite(c.kg) && c.kg > 0).slice(0, 400) : [];
     p.stat = numMap(p.stat);
     p.gear = Array.isArray(p.gear) ? [...new Set(p.gear.filter((x) => typeof x === 'string' && GEAR_BY_ID[x]))] : [];
     if (typeof p.nome !== 'string') delete p.nome;

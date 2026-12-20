@@ -29,7 +29,7 @@ export interface NpcDef {
   /** cosa dice quando non ha niente da chiedere */
   lines: string[];
   /** ruolo speciale oltre alle missioni */
-  role?: 'grimorio' | 'guaritrice' | 'falegname';
+  role?: 'grimorio' | 'guaritrice' | 'falegname' | 'pescheria';
   /** bottega di cui sta al banco */
   shop?: ShopId;
 }
@@ -218,6 +218,14 @@ export const NPCS: Record<string, NpcDef> = {
     look: { base: 'corvo', hat: 'cilindro', weapon: 'scettro-ossa', main: '#2a1a3a', second: '#120a18', trim: '#b98cff', skin: '#c8c0d0', extras: ['catene', 'teschi'] },
     lines: ['Ogni anima ha un prezzo. La tua, per ora, non è in vendita.', 'I re sepolti qui pagavano bene. Peccato che siano tornati a reclamare il resto.'],
     shop: 'collezionista',
+  },
+  pescivendolo: {
+    id: 'pescivendolo',
+    name: 'Nerino',
+    title: 'Pescivendolo',
+    look: { base: 'bruno', hat: 'bandana', weapon: 'lancia', main: '#2e5a6a', second: '#1c3440', trim: '#e8d8a0', skin: '#c08a64', extras: ['barba'] },
+    lines: ['Più è grosso, più lo pago. Un luccio da venti chili mi fa ballare per una settimana.', 'Il catalogo lo tengo io: ogni pesce che mi porti, lo segno col suo peso record.', 'La carpa dorata? L’ho vista una volta sola. Mi è scappata. Ci penso ancora.'],
+    role: 'pescheria',
   },
   falegname: {
     id: 'falegname',
@@ -917,6 +925,8 @@ export type Choice =
   | { kind: 'grimorio'; label: string }
   | { kind: 'cura'; label: string }
   | { kind: 'falegname'; label: string }
+  | { kind: 'pesci'; label: string }
+  | { kind: 'catalogo-pesci'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
   | { kind: 'chiudi'; label: string };
 
@@ -939,6 +949,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0): Talk {
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });
+  if (npc.role === 'pescheria') extra.push({ kind: 'pesci', label: 'Vendi il pescato' }, { kind: 'catalogo-pesci', label: 'Catalogo dei pesci' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
   if (ready) {
     const st = p.quests[ready.id];
