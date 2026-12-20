@@ -93,7 +93,7 @@ export interface OverworldScene {
   lamps: { x: number; z: number; flame: THREE.Mesh }[];
   /** acqua: il velo dei riflessi, che luccica */
   water: THREE.Texture | null;
-  waterMat: THREE.MeshBasicMaterial | null;
+  waterMat: THREE.ShaderMaterial | null;
   /** punti da cui sale fumo (cratere, comignoli) */
   smoke: { x: number; y: number; z: number; color: string }[];
   /**
@@ -132,34 +132,113 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   skirt.position.set(d.w / 2, -0.02, d.h / 2);
   group.add(skirt);
 
-  // riflesso dell'acqua: un velo che scorre piano sopra fiume e laghi
+  // superficie dell'acqua e delle pozzanghere: increspature che si muovono, il cielo riflesso e
+  // il luccichio del sole o della luna (con la scia lunga sul lago). Una maschera dice dove:
+  // R = acqua, G = pozzanghere sul fango e qua e là sui sentieri, B = rumore per i brillii.
   let water: THREE.Texture | null = null;
-  let waterMat: THREE.MeshBasicMaterial | null = null;
+  let waterMat: THREE.ShaderMaterial | null = null;
   {
+    // 4 pixel per quadretto: le pozzanghere sono macchie tonde, non quadretti
+    const S = 4;
     const cv = document.createElement('canvas');
-    cv.width = d.w * 2;
-    cv.height = d.h * 2;
+    cv.width = d.w * S;
+    cv.height = d.h * S;
     const g = cv.getContext('2d')!;
+    const img = g.createImageData(cv.width, cv.height);
+    const D = img.data;
     const wr = rngFrom(7);
+    for (let i = 0; i < D.length; i += 4) {
+      D[i + 2] = Math.floor(wr() * 255);
+      D[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = '#ff0000';
+    for (let y = 0; y < d.h; y++)
+      for (let x = 0; x < d.w; x++) if (d.ground[y * d.w + x] === G.ACQUA) g.fillRect(x * S, y * S, S, S);
+    g.fillStyle = '#00ff00';
+    // dove serve la superficie: solo i quadretti d'acqua e quelli con una pozzanghera
+    const surf = new Uint8Array(d.w * d.h);
+    for (let i = 0; i < surf.length; i++) surf[i] = d.ground[i] === G.ACQUA ? 1 : 0;
     for (let y = 0; y < d.h; y++)
       for (let x = 0; x < d.w; x++) {
-        if (d.ground[y * d.w + x] !== G.ACQUA) continue;
-        // velo leggero: troppo chiaro faceva sembrare il fiume una striscia bianca
-        g.fillStyle = 'rgba(90,140,190,0.12)';
-        g.fillRect(x * 2, y * 2, 2, 2);
-        if (wr() < 0.1) {
-          g.fillStyle = 'rgba(200,230,255,0.35)';
-          g.fillRect(x * 2 + Math.floor(wr() * 2), y * 2, 1, 1);
+        const k = d.ground[y * d.w + x];
+        const chance = k === G.FANGO ? 0.4 : k === G.SENTIERO ? 0.04 : 0;
+        if (!chance || wr() >= chance) continue;
+        surf[y * d.w + x] = 1;
+        // la macchia può sbordare nel quadretto accanto
+        if (x + 1 < d.w) surf[y * d.w + x + 1] = 1;
+        if (x > 0) surf[y * d.w + x - 1] = 1;
+        if (y + 1 < d.h) surf[(y + 1) * d.w + x] = 1;
+        if (y > 0) surf[(y - 1) * d.w + x] = 1;
+        // una o due macchie tonde, a volte unite in una pozza allungata
+        const n = wr() < 0.4 ? 2 : 1;
+        let px = x * S + 1 + wr() * (S - 2);
+        let py = y * S + 1 + wr() * (S - 2);
+        for (let i = 0; i < n; i++) {
+          g.beginPath();
+          g.ellipse(px, py, 0.9 + wr() * 0.9, 0.7 + wr() * 0.6, wr() * Math.PI, 0, Math.PI * 2);
+          g.fill();
+          px += (wr() - 0.5) * 2.4;
+          py += (wr() - 0.5) * 1.6;
         }
       }
     water = new THREE.CanvasTexture(cv);
-    water.magFilter = water.minFilter = THREE.NearestFilter;
+    water.magFilter = water.minFilter = THREE.LinearFilter;
     water.generateMipmaps = false;
-    water.wrapS = water.wrapT = THREE.RepeatWrapping;
-    waterMat = new THREE.MeshBasicMaterial({ map: water, transparent: true, depthWrite: false });
-    const wm = new THREE.Mesh(new THREE.PlaneGeometry(d.w, d.h, d.w / 2, d.h / 2), waterMat);
-    wm.rotation.x = -Math.PI / 2;
-    wm.position.set(d.w / 2, 0.015, d.h / 2);
+    water.colorSpace = THREE.NoColorSpace;
+    waterMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        {
+          tMask: { value: null },
+          time: { value: 0 },
+          lDir: { value: new THREE.Vector3(0, 1, 0) },
+          lCol: { value: new THREE.Color(1, 1, 1) },
+          glint: { value: 2 },
+          glintPow: { value: 200 },
+          skyCol: { value: new THREE.Color('#a4c0ff') },
+          wet: { value: 0 },
+        },
+      ]),
+      vertexShader: WATER_VERT,
+      fragmentShader: WATER_FRAG,
+      transparent: true,
+      premultipliedAlpha: true,
+      depthWrite: false,
+      fog: true,
+    });
+    waterMat.uniforms.tMask.value = water;
+    waterMat.userData.steady = true;
+    // un rettangolo per ogni tratto di riga con acqua o pozzanghere, non un velo su tutta la
+    // mappa: il resto del prato non paga il disegno dell'acqua
+    const pos: number[] = [];
+    const uvs: number[] = [];
+    const idx: number[] = [];
+    for (let y = 0; y < d.h; y++) {
+      let x = 0;
+      while (x < d.w) {
+        if (!surf[y * d.w + x]) {
+          x++;
+          continue;
+        }
+        const x0 = x;
+        while (x < d.w && surf[y * d.w + x]) x++;
+        const b = pos.length / 3;
+        for (const [px, pz] of [[x0, y], [x, y], [x, y + 1], [x0, y + 1]]) {
+          pos.push(px, 0.015, pz);
+          uvs.push(px / d.w, 1 - pz / d.h);
+        }
+        idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+      }
+    }
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    wg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    wg.setIndex(idx);
+    wg.computeBoundingSphere();
+    const wm = new THREE.Mesh(wg, waterMat);
+    wm.receiveShadow = false;
     group.add(wm);
   }
 
@@ -1167,3 +1246,70 @@ export function blitMap(g: CanvasRenderingContext2D, px: Uint32Array, mw: number
   }
   g.putImageData(cache.img!, 0, 0);
 }
+
+const WATER_VERT = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vW;
+#include <fog_pars_vertex>
+void main() {
+  vUv = uv;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  vec4 mvPosition = viewMatrix * w;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+
+const WATER_FRAG = /* glsl */ `
+uniform sampler2D tMask;
+uniform float time;
+uniform vec3 lDir;
+uniform vec3 lCol;
+uniform float glint;
+uniform float glintPow;
+uniform vec3 skyCol;
+uniform float wet;
+varying vec2 vUv;
+varying vec3 vW;
+#include <fog_pars_fragment>
+
+void main() {
+  vec3 m = texture2D(tMask, vUv).rgb;
+  float water = smoothstep(0.3, 0.62, m.r);
+  // le pozzanghere crescono quando piove e si restringono asciugandosi
+  float pud = smoothstep(0.55 - 0.3 * wet, 0.72 - 0.3 * wet, m.g) * (1.0 - water);
+  float a = water + pud;
+  // increspature: somma di onde che scorrono (derivate già calcolate: 4 coseni, leggero)
+  vec2 p = vW.xz;
+  float c1 = cos(p.x * 1.7 + time * 1.3);
+  float c2 = cos(p.y * 2.3 - time * 1.1);
+  float c3 = cos((p.x + p.y) * 3.1 + time * 2.0);
+  float c4 = cos((p.x - p.y) * 5.3 - time * 2.6);
+  float dx = 0.85 * c1 + 0.78 * c3 + 0.8 * c4;
+  float dz = 1.6 * c2 + 0.78 * c3 - 0.8 * c4;
+  // onde basse e allungate verso la camera: il riflesso si stira in una scia verticale
+  float k = mix(0.025, 0.06, water);
+  vec3 N = normalize(vec3(-dx * k * 0.3, 1.0, -dz * k));
+  vec3 V = normalize(cameraPosition - vW);
+  vec3 R = reflect(-V, N);
+  // il riflesso del sole o della luna: la luce "specchiata" sta davanti alla camera, così la scia
+  // si vede sull'acqua a metà schermo; spostata a destra o sinistra col sole
+  vec3 L = normalize(vec3(lDir.x * 0.55, 0.62 + 0.25 * lDir.y, -0.62));
+  float rl = max(dot(R, L), 0.0);
+  float spec = pow(rl, glintPow) * glint;
+  // brillii che si accendono e spengono, solo dove arriva il riflesso largo
+  vec2 cell = floor(p * 8.0);
+  float h = fract(sin(dot(cell, vec2(12.9898, 78.233)) + floor(time * 2.5 + m.b * 7.0)) * 43758.5453);
+  float sparkle = step(0.94, h) * pow(rl, glintPow * 0.25) * glint * 0.45 * water;
+  float s = spec * (water + pud * 0.45) + sparkle;
+  // corpo: il cielo riflesso; nelle pozzanghere un fondo scuro di fango bagnato sotto
+  float fres = 0.25 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 2.0);
+  vec3 body = mix(vec3(0.02, 0.025, 0.03), skyCol * mix(0.18, 0.5, water), fres);
+  float bodyA = water * 0.22 + pud * 0.55;
+  vec3 col = body * bodyA + lCol * s;
+  float ff = 0.0;
+  #ifdef USE_FOG
+    ff = smoothstep(fogNear, fogFar, vFogDepth);
+  #endif
+  gl_FragColor = vec4(col * (1.0 - ff), bodyA * (1.0 - ff));
+}`;

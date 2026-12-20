@@ -1,7 +1,8 @@
 // La vista 3D: dungeon, personaggi, proiettili, zone, raccoglibili ed effetti. Legge lo stato del World e lo disegna.
 import * as THREE from 'three';
 import type { GearDef } from '../game/gear';
-import { Sky, daylight } from './sky';
+import { Sky, daylight, lightAt, newLightRig } from './sky';
+import type { PostLook } from './pixel';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { QuestMarker, type QuestGoal } from './questmark';
@@ -260,6 +261,20 @@ export class GameView {
   /** orientamento fisso del sole (dalla direzione -5, 12, 6) e il suo inverso, per allineare l'ombra ai texel */
   private sunRot = new THREE.Matrix4().lookAt(new THREE.Vector3(-5, 12, 6), new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
   private sunInv = this.sunRot.clone().transpose();
+  /** verso il sole (o la luna): fisso nei sotterranei, segue l'ora nel mondo aperto */
+  private sunDir = new THREE.Vector3(-5, 12, 6).normalize();
+  private sunDirSet = new THREE.Vector3(-5, 12, 6).normalize();
+  private rig = newLightRig();
+  private post: PostLook = { bloom: 0, bloomThr: 1, rays: 0, rayCol: new THREE.Color(), rayDir: new THREE.Vector2(0, 1), grade: new THREE.Color(1, 1, 1), lift: new THREE.Color() };
+  private lookSet = false;
+  private shadowAge = 0;
+  private shadowDirty = true;
+  /** qualità bassa: niente ombre, bagliore e raggi */
+  private lowFx = false;
+  /** quanto sono bagnati strade e fango (pioggia), si asciuga piano */
+  private wet = 0;
+  private projA = new THREE.Vector3();
+  private projB = new THREE.Vector3();
   private sunSnap = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
@@ -284,23 +299,26 @@ export class GameView {
     });
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
-    // niente ombre moderne: negli anni '90 sotto i personaggi c'era una macchia scura
-    this.renderer.shadowMap.enabled = false;
+    // ombre del sole e della luna solo nel mondo aperto, per alberi, case e rocce: sotto i
+    // personaggi resta la macchia scura degli anni '90
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
 
     this.scene.add(this.hemi, this.sun, this.sun.target, this.heroLight);
     this.scene.add(this.sky.group);
     this.sky.group.visible = false;
-    this.sun.castShadow = true;
+    this.sun.castShadow = false;
     this.sun.shadow.mapSize.set(1024, 1024);
     const sc = this.sun.shadow.camera;
-    sc.left = -14;
-    sc.right = 14;
-    sc.top = 14;
-    sc.bottom = -14;
+    sc.left = -21;
+    sc.right = 21;
+    sc.top = 21;
+    sc.bottom = -21;
     sc.near = 1;
-    sc.far = 40;
+    sc.far = 90;
     this.sun.shadow.bias = -0.0015;
     this.sun.shadow.normalBias = 0.03;
     for (let i = 0; i < TORCH_LIGHTS; i++) {
@@ -351,6 +369,8 @@ export class GameView {
 
   /** qualità dalle opzioni: cambia la grandezza dei pixel del gioco */
   setDetail(d: number) {
+    this.lowFx = d < 0.9;
+    this.pixel.fx = !this.lowFx;
     if (this.pixel.detail === d) return;
     this.pixel.detail = d;
     this.resize();
@@ -1293,6 +1313,7 @@ export class GameView {
   }
 
   private skySnap = false;
+  private torchWarm = new THREE.Color('#ff8a38');
 
   private frameWorld(dt: number, w: World) {
     const d = this.owData;
@@ -1311,9 +1332,9 @@ export class GameView {
     const C = (this.skyCols ??= { t: new THREE.Color(), a: new THREE.Color(), haze: new THREE.Color('#a8b8c8'), dusk: new THREE.Color('#d8865a'), night: new THREE.Color('#0a0f1e'), flash: new THREE.Color('#e8f0ff'), hemiN: new THREE.Color('#5a6ab0'), sunD: new THREE.Color('#ff9a5a') });
     const target = C.t.set(r.fog).lerp(C.haze, r.tier >= 6 ? 0.25 : 0.55);
     if (L.fogTint) target.lerp(C.a.set(L.fogTint), L.fogMix);
-    // alba e tramonto tingono il cielo d'arancio, la notte di blu profondo
-    const dusk = Math.max(0, 1 - Math.abs(day - 0.5) * 2) * (day < 1 ? 1 : 0);
-    target.lerp(C.dusk, dusk * 0.35);
+    // luce dell'ora: arco del sole (oro all'alba e al tramonto, bianco a mezzogiorno), poi la luna
+    const R = lightAt(this.dayPhase, this.rig);
+    target.lerp(C.dusk, R.golden * 0.4);
     target.lerp(C.night, n * 0.38);
     if (this.sky.flash > 0) target.lerp(C.flash, this.sky.flash * 0.8);
     this.fogColor.lerp(target, this.skySnap ? 1 : Math.min(1, dt * (this.sky.flash > 0 ? 12 : 1.5)));
@@ -1327,20 +1348,56 @@ export class GameView {
     }
     fog.near += (L.fogNear * (1 - n * 0.1) - fog.near) * Math.min(1, dt);
     fog.far += (L.fogFar * (1 - n * 0.05) - fog.far) * Math.min(1, dt);
-    // luce: il sole cala e si scalda al tramonto, la volta si fa blu; l'eroe porta una lanterna
-    const dim = 1 - L.dim;
-    // di notte solo un po' più scuro: la luna illumina tutto, appena più blu
-    this.hemi.intensity = 0.95 * (0.78 + 0.22 * day) * dim + this.sky.flash * 1.6;
-    this.hemi.color.set('#cfe0ff').lerp(C.hemiN, n * 0.45);
-    this.sun.intensity = 1.25 * (0.55 + 0.45 * day) * dim;
-    this.sun.color.set('#fff0d0').lerp(C.sunD, dusk * 0.7).lerp(C.hemiN, n * 0.35);
+    // il cielo (luce ambiente) è sempre un po' blu: le ombre del sole caldo si leggono bluastre
+    // il brutto tempo toglie soprattutto il sole: il cielo resta, così l'ombra non diventa nera
+    this.hemi.intensity = R.hemiI * (1 - L.dim * 0.5) + this.sky.flash * 1.6;
+    this.hemi.color.copy(R.sky);
+    this.hemi.groundColor.copy(R.ground);
+    // con le nuvole il sole si vede meno: la luce diretta cala più di quella del cielo
+    this.sun.intensity = R.keyI * Math.max(0.15, 1 - L.dim * 1.6);
+    this.sun.color.copy(R.key);
+    // l'ombra cambia direzione a piccoli passi (lightAt è già a gradini)
+    if (!this.sunDir.equals(R.dir)) {
+      this.sunDir.copy(R.dir);
+      this.sunRot.lookAt(this.sunDir, this.projA.set(0, 0, 0), THREE.Object3D.DEFAULT_UP);
+      this.sunInv.copy(this.sunRot).transpose();
+      this.shadowDirty = true;
+    }
+    if (this.sun.castShadow !== !this.lowFx) this.shadowDirty = true;
+    this.sun.castShadow = !this.lowFx;
     this.heroLight.intensity = 3 + 8 * n;
     this.heroLight.distance = 10 + 4 * n;
-    if (this.ow.water) {
-      // il riflesso resta fermo sopra l'acqua (se scorre finisce sui prati come chiazze bianche):
-      // luccica cambiando piano intensità
-      this.ow.water.offset.set(0, 0);
-      if (this.ow.waterMat) this.ow.waterMat.opacity = 0.75 + Math.sin(this.time * 1.3) * 0.25;
+    // raggi, bagliore e tonalità per l'ultimo passaggio
+    const P = this.post;
+    // con pioggia e nuvole i raggi quasi spariscono
+    const clouds = Math.max(0, 1 - L.dim * 4);
+    P.rays = R.rays * clouds;
+    P.rayCol.copy(R.key);
+    P.bloom = R.bloom;
+    P.bloomThr = R.bloomThr;
+    P.grade.copy(R.grade);
+    P.lift.copy(R.lift);
+    // direzione dei raggi sullo schermo: la proiezione della direzione della luce
+    this.camera.updateMatrixWorld();
+    this.projA.copy(this.camTarget).project(this.camera);
+    this.projB.copy(this.camTarget).addScaledVector(R.dir, 6).project(this.camera);
+    const rx = (this.projB.x - this.projA.x) * this.camera.aspect;
+    const ry = this.projB.y - this.projA.y;
+    const rl = Math.hypot(rx, ry);
+    if (rl > 1e-3) P.rayDir.set(rx / rl / this.camera.aspect, ry / rl);
+    this.pixel.setLook(P);
+    this.lookSet = true;
+    // pozzanghere: si riempiono con la pioggia e si asciugano piano
+    this.wet = Math.max(0, Math.min(1, this.wet + (L.rain > 0.3 ? dt / 25 : -dt / 120)));
+    if (this.ow.waterMat) {
+      const u = this.ow.waterMat.uniforms;
+      u.time.value = this.time;
+      u.lDir.value.copy(R.dir);
+      u.lCol.value.copy(R.key).multiplyScalar(Math.max(0.15, 1 - L.dim * 1.6));
+      u.glint.value = R.glint * clouds + 0.4;
+      u.glintPow.value = R.glintPow;
+      u.skyCol.value.copy(R.sky).multiplyScalar(R.hemiI * (1 - L.dim * 0.5));
+      u.wet.value = this.wet;
     }
     // fumo dai comignoli e dal cratere
     this.smokeT += dt;
@@ -2154,7 +2211,14 @@ export class GameView {
     if (this.mode === 'hub') this.frameHub(sdt);
     else if (world) this.frameGame(sdt, world, dt);
     this.updateFx(sdt);
-    this.pixel.render(this.scene, this.camera);
+    if (!this.lookSet) {
+      // fuori dal mondo aperto: luce fissa dei sotterranei e delle case, niente ombre del sole
+      this.pixel.setLook(null);
+      this.sun.castShadow = false;
+      this.sunDir.copy(this.sunDirSet);
+    }
+    this.lookSet = false;
+    this.pixel.render(this.scene, this.camera, dt);
     this.updateFloaters(dt);
   }
 
@@ -2259,13 +2323,23 @@ export class GameView {
     // Luci che seguono l'eroe
     // l'ombra del sole segue l'eroe a passi di un texel della mappa d'ombra: se scivola di
     // frazioni di texel i bordi delle ombre tremolano mentre cammini
+    // Le ombre vengono solo da cose ferme (case, alberi, rocce): la mappa d'ombra si ridisegna
+    // quando il riquadro si sposta di un passo grosso (~2 unità, sempre un numero intero di
+    // texel) o quando il sole cambia posizione, non a ogni fotogramma.
     const snap = this.sunSnap.set(h.x, 0, h.z).applyMatrix4(this.sunInv);
     const tex = (this.sun.shadow.camera.right - this.sun.shadow.camera.left) / this.sun.shadow.mapSize.x;
-    snap.x = Math.round(snap.x / tex) * tex;
-    snap.y = Math.round(snap.y / tex) * tex;
+    const step = Math.max(1, Math.round(2 / tex)) * tex;
+    snap.x = Math.round(snap.x / step) * step;
+    snap.y = Math.round(snap.y / step) * step;
     snap.applyMatrix4(this.sunRot);
+    this.shadowAge += real;
+    if (this.sun.castShadow && (this.shadowAge > 1 || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowAge = 0;
+      this.shadowDirty = false;
+    }
     this.sun.target.position.copy(snap);
-    this.sun.position.set(snap.x - 5, snap.y + 12, snap.z + 6);
+    this.sun.position.copy(snap).addScaledVector(this.sunDir, 40);
     this.heroLight.position.set(h.x, 2.4, h.z + 0.4);
     // Le luci delle torce restano attaccate alla loro torcia e si accendono e spengono
     // piano: prima saltavano da una torcia all'altra e il terreno lampeggiava.
@@ -2295,8 +2369,9 @@ export class GameView {
       // sfuma anche con la distanza, così nessuna luce si accende di colpo
       const far = 1 - Math.min(1, Math.max(0, (d - 11) / 6));
       l.position.set(tl.tr.x, 1.4, tl.tr.z);
-      l.color.copy((tl.tr.flame.material as THREE.MeshBasicMaterial).color);
-      l.intensity = 7 * (1 + this.night * 1.6) * tl.fade * far * (1 + Math.sin(t * 13 + tl.tr.phase) * 0.08 + Math.sin(t * 7.7 + tl.tr.phase) * 0.06);
+      // di notte più calde e più forti: spiccano sul blu
+      l.color.copy((tl.tr.flame.material as THREE.MeshBasicMaterial).color).lerp(this.torchWarm, 0.35 + 0.3 * this.night);
+      l.intensity = 7 * (1 + this.night * 2.3) * tl.fade * far * (1 + Math.sin(t * 13 + tl.tr.phase) * 0.08 + Math.sin(t * 7.7 + tl.tr.phase) * 0.06);
     });
     for (const tr of this.torches) {
       const f = 1 + Math.sin(t * 13 + tr.phase) * 0.14 + Math.sin(t * 7.3 + tr.phase) * 0.1;
@@ -2607,7 +2682,8 @@ export class GameView {
     else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh && !o.userData.contorno) o.castShadow = true;
+      // niente ombra vera: sotto i personaggi c'è già la macchia scura (due ombre si vedrebbero doppie)
+      if ((o as THREE.Mesh).isMesh) o.castShadow = false;
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };

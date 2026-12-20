@@ -42,6 +42,136 @@ export function daylight(phase: number): number {
   return 1 - s(0.72, 0.81, p);
 }
 
+/**
+ * Tutta la luce del mondo aperto in un momento del giorno: sole che fa il suo arco da est a ovest
+ * (giallo e caldo, arancio e oro basso sull'orizzonte, quasi bianco a mezzogiorno), poi la luna
+ * fredda, azzurra e argentata. Il cielo (luce ambiente) è sempre un po' blu, così le ombre del
+ * sole caldo si leggono bluastre. Di notte il buio non arriva mai al nero: `lift` è il pavimento
+ * di luce blu aggiunto nell'ultimo passaggio.
+ * Pura e senza oggetti nuovi: riusa `out` a ogni fotogramma.
+ */
+export interface LightRig {
+  /** verso la sorgente (sole o luna), già a piccoli passi così le ombre non strisciano */
+  dir: THREE.Vector3;
+  key: THREE.Color;
+  keyI: number;
+  sky: THREE.Color;
+  ground: THREE.Color;
+  hemiI: number;
+  /** 0 = il sole, 1 = la luna */
+  moon: number;
+  /** 0..1 quanto è alba o tramonto */
+  golden: number;
+  /** forza dei raggi di luce nell'aria */
+  rays: number;
+  grade: THREE.Color;
+  lift: THREE.Color;
+  bloomThr: number;
+  bloom: number;
+  /** luccichio sull'acqua e sulle pozzanghere */
+  glint: number;
+  glintPow: number;
+}
+
+const K = {
+  noon: new THREE.Color('#fff3dc'),
+  warm: new THREE.Color('#ffd98a'),
+  gold: new THREE.Color('#ff9a45'),
+  moon: new THREE.Color('#a9c2ff'),
+  skyD: new THREE.Color('#b2caff'),
+  skyG: new THREE.Color('#dcb2c4'),
+  skyN: new THREE.Color('#6f86d4'),
+  grD: new THREE.Color('#5c4c3a'),
+  grN: new THREE.Color('#283258'),
+  gradeD: new THREE.Color(1.02, 1.0, 0.97),
+  gradeG: new THREE.Color(1.12, 0.97, 0.8),
+  gradeN: new THREE.Color(0.84, 0.93, 1.14),
+  liftN: new THREE.Color(0.011, 0.018, 0.045),
+  black: new THREE.Color(0, 0, 0),
+};
+const ss = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+export function newLightRig(): LightRig {
+  return {
+    dir: new THREE.Vector3(0, 1, 0), key: new THREE.Color(), keyI: 1, sky: new THREE.Color(), ground: new THREE.Color(), hemiI: 1,
+    moon: 0, golden: 0, rays: 0, grade: new THREE.Color(1, 1, 1), lift: new THREE.Color(), bloomThr: 1, bloom: 0, glint: 0, glintPow: 200,
+  };
+}
+
+/** Passi dell'arco del sole e della luna: ~2,5 secondi veri l'uno, un salto d'ombra quasi invisibile. */
+const ARC_STEPS = 480;
+
+export function lightAt(phase: number, out: LightRig = newLightRig()): LightRig {
+  const p = ((phase % 1) + 1) % 1;
+  const q = Math.round(p * ARC_STEPS) / ARC_STEPS;
+  const day = daylight(p);
+  // arco del sole: sorge a est (+x), a mezzogiorno è a sud (verso la camera), tramonta a ovest
+  const ts = Math.max(0, Math.min(1, (q - 0.215) / 0.59));
+  const up = Math.sin(Math.PI * ts);
+  // arco della luna: da est a ovest passando un po' a nord, più bassa e morbida
+  const tm = Math.max(0, Math.min(1, (((q - 0.785 + 1) % 1)) / 0.45));
+  const upM = Math.sin(Math.PI * tm);
+  const sunW = ss(0.42, 0.85, day);
+  const moonW = 1 - ss(0.15, 0.58, day);
+  const useMoon = moonW > sunW;
+  out.moon = useMoon ? 1 : 0;
+  {
+    const e = useMoon ? ((26 + 26 * upM) * Math.PI) / 180 : ((13 + 47 * up) * Math.PI) / 180;
+    const a = useMoon ? Math.PI * tm : Math.PI * ts;
+    let hx = Math.cos(a);
+    let hz = useMoon ? -0.35 : 0.25 + 0.5 * Math.sin(a);
+    const hl = Math.hypot(hx, hz) || 1;
+    hx /= hl;
+    hz /= hl;
+    out.dir.set(hx * Math.cos(e), Math.sin(e), hz * Math.cos(e)).normalize();
+  }
+  // alba e tramonto: il sole basso si fa arancio e oro
+  const golden = day > 0.02 ? (1 - ss(0.06, 0.5, up)) * ss(0.15, 0.55, day) : 0;
+  out.golden = golden;
+  if (useMoon) {
+    out.key.copy(K.moon);
+    out.keyI = 0.95 * moonW;
+  } else {
+    // mezzogiorno quasi bianco, mattina e pomeriggio gialli e caldi, poi oro e arancio
+    out.key.copy(K.warm).lerp(K.noon, ss(0.55, 0.95, up)).lerp(K.gold, golden);
+    out.keyI = (1.1 + 0.65 * up) * sunW;
+  }
+  const n = 1 - day;
+  out.sky.copy(K.skyD).lerp(K.skyG, golden * 0.55).lerp(K.skyN, n);
+  out.ground.copy(K.grD).lerp(K.grN, n);
+  // al crepuscolo né sole né luna: il cielo chiaro tiene su la luce
+  out.hemiI = 1.08 + 0.3 * Math.max(0, 1 - Math.abs(day - 0.5) * 2.5);
+  out.grade.copy(K.gradeD).lerp(K.gradeG, golden).lerp(K.gradeN, n);
+  out.lift.copy(K.black).lerp(K.liftN, n);
+  // raggi: forti con il sole basso, deboli a mezzogiorno, un filo d'argento con la luna
+  // i raggi restano finché il sole non tocca l'orizzonte: è lì che sono più belli
+  out.rays = useMoon ? 0.14 * moonW : ss(0.2, 0.6, day) * (0.3 + 0.75 * golden);
+  out.bloomThr = 0.95 - 0.4 * n;
+  out.bloom = 0.55 + 0.45 * n;
+  out.glint = useMoon ? 2.2 * moonW : 3.0 * sunW;
+  out.glintPow = useMoon ? 420 : 600;
+  return out;
+}
+
+/**
+ * Luminosità che il terreno più scuro (erba scura in ombra, albedo ~0,18) raggiunge dopo
+ * la luce e il pavimento della notte, in scala 0-1 dopo l'esposizione: serve al controllo
+ * che la notte più buia resti leggibile.
+ */
+export function darkGroundLuma(r: LightRig, dim = 0, albedo = 0.18, exposure = 1.15): number {
+  const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  // in ombra arriva solo il cielo: per una superficie piana conta la luce dall'alto
+  const hemi = lum(r.sky) * r.hemiI * (1 - dim * 0.5);
+  const lin = (albedo / Math.PI) * hemi * lum(r.grade) + lum(r.lift);
+  // ACES approssimata, poi sRGB
+  const x = lin * exposure;
+  const t = Math.min(1, (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+  return t <= 0.0031308 ? t * 12.92 : 1.055 * Math.pow(t, 1 / 2.4) - 0.055;
+}
+
 /** Ora del giorno come "hh:mm". */
 export function clockText(phase: number): string {
   const m = Math.floor((((phase % 1) + 1) % 1) * 24 * 60);
