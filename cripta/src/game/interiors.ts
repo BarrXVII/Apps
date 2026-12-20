@@ -19,6 +19,7 @@ export const CAVE_POOL: Record<string, string[]> = {
   'boss-troll': ['goblin', 'goblin', 'pipistrello', 'troll'],
   'boss-cristallo': ['cristallino', 'goblin', 'cristallino', 'golem-roccia'],
   'boss-verme': ['verme', 'scorpione', 'verme', 'goblin'],
+  'boss-ares': ['diavoletto', 'scheletro', 'diavoletto', 'ghoul'],
 };
 
 /**

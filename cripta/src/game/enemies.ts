@@ -30,7 +30,7 @@ export interface EnemyDef {
     | 'topo'
     | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem'
     | 'scorpione' | 'mummia' | 'avvoltoio' | 'yeti' | 'fungo' | 'falena' | 'boss-scorpione' | 'boss-wyrm' | 'boss-spore'
-    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme';
+    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares';
   boss?: boolean;
 }
 
@@ -73,14 +73,15 @@ export const BOSSES: EnemyDef[] = [
   { id: 'boss-ratto', name: 'Re dei Ratti', ai: 'boss', hp: 2200, atk: 60, def: 14, spd: 3.0, rate: 0.8, range: 1.8, radius: 1.0, coins: 60, from: 5, weight: 1, color: '#6b5b4f', accent: '#ffd166', shape: 'boss-ratto', boss: true },
   { id: 'boss-cavaliere', name: 'Cavaliere d’Ossa', ai: 'boss', hp: 2600, atk: 64, def: 22, spd: 2.8, rate: 0.7, range: 2.0, radius: 0.95, coins: 80, from: 10, weight: 1, color: '#d8d2c2', accent: '#6a040f', shape: 'boss-cavaliere', boss: true },
   { id: 'boss-ragno', name: 'Regina delle Volte', ai: 'boss', hp: 2800, atk: 66, def: 16, spd: 3.4, rate: 0.9, range: 1.8, radius: 1.1, coins: 100, from: 15, weight: 1, color: '#2b1d2f', accent: '#ff0054', shape: 'boss-ragno', boss: true },
-  { id: 'boss-scorpione', name: 'Imperatore delle Sabbie', ai: 'boss', hp: 3200, atk: 70, def: 24, spd: 3.2, rate: 0.8, range: 2.1, radius: 1.25, coins: 160, from: 22, weight: 1, color: '#a8742a', accent: '#ffd23f', shape: 'boss-scorpione', boss: true },
-  { id: 'boss-wyrm', name: 'Wyrm di Brina', ai: 'boss', hp: 3000, atk: 62, def: 22, spd: 2.8, rate: 0.7, range: 2.3, radius: 1.3, coins: 190, from: 24, weight: 1, color: '#4f86b8', accent: '#e8fbff', shape: 'boss-wyrm', boss: true },
-  { id: 'boss-spore', name: 'Madre delle Spore', ai: 'boss', hp: 2900, atk: 64, def: 20, spd: 2.2, rate: 0.7, range: 2.1, radius: 1.3, coins: 220, from: 26, weight: 1, color: '#6a3a8a', accent: '#7dffb0', shape: 'boss-spore', boss: true },
+  { id: 'boss-scorpione', name: 'Imperatore delle Sabbie', ai: 'boss', hp: 2600, atk: 62, def: 24, spd: 3.2, rate: 0.8, range: 2.1, radius: 1.25, coins: 160, from: 22, weight: 1, color: '#a8742a', accent: '#ffd23f', shape: 'boss-scorpione', boss: true },
+  { id: 'boss-wyrm', name: 'Wyrm di Brina', ai: 'boss', hp: 2500, atk: 56, def: 22, spd: 2.8, rate: 0.7, range: 2.3, radius: 1.3, coins: 190, from: 24, weight: 1, color: '#4f86b8', accent: '#e8fbff', shape: 'boss-wyrm', boss: true },
+  { id: 'boss-spore', name: 'Madre delle Spore', ai: 'boss', hp: 2300, atk: 56, def: 20, spd: 2.2, rate: 0.7, range: 2.1, radius: 1.3, coins: 220, from: 26, weight: 1, color: '#6a3a8a', accent: '#7dffb0', shape: 'boss-spore', boss: true },
   // i boss delle grotte
   { id: 'boss-troll', name: 'Re Troll Grumolo', ai: 'boss', hp: 2500, atk: 60, def: 18, spd: 2.8, rate: 0.7, range: 2.0, radius: 1.2, coins: 140, from: 99, weight: 0, color: '#4f6a4a', accent: '#ffd23f', shape: 'boss-troll', boss: true },
-  { id: 'boss-cristallo', name: 'Colosso di Cristallo', ai: 'boss', hp: 3000, atk: 66, def: 28, spd: 2.3, rate: 0.6, range: 2.1, radius: 1.25, coins: 200, from: 99, weight: 0, color: '#6ab8e8', accent: '#e0b0ff', shape: 'boss-cristallo', boss: true },
-  { id: 'boss-verme', name: 'Grande Verme delle Sabbie', ai: 'boss', hp: 3300, atk: 70, def: 22, spd: 3.0, rate: 0.7, range: 2.3, radius: 1.3, coins: 240, from: 99, weight: 0, color: '#b8784a', accent: '#ffd23f', shape: 'boss-verme', boss: true },
-  { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 3000, atk: 68, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
+  { id: 'boss-cristallo', name: 'Colosso di Cristallo', ai: 'boss', hp: 2600, atk: 60, def: 28, spd: 2.3, rate: 0.6, range: 2.1, radius: 1.25, coins: 200, from: 99, weight: 0, color: '#6ab8e8', accent: '#e0b0ff', shape: 'boss-cristallo', boss: true },
+  { id: 'boss-verme', name: 'Grande Verme delle Sabbie', ai: 'boss', hp: 2700, atk: 62, def: 22, spd: 3.0, rate: 0.7, range: 2.3, radius: 1.3, coins: 240, from: 99, weight: 0, color: '#b8784a', accent: '#ffd23f', shape: 'boss-verme', boss: true },
+  { id: 'boss-ares', name: 'Ares, il Gatto di Brace', ai: 'boss', hp: 2600, atk: 60, def: 22, spd: 3.6, rate: 0.9, range: 2.2, radius: 1.3, coins: 230, from: 99, weight: 0, color: '#d9853b', accent: '#ffb347', shape: 'boss-ares', boss: true },
+  { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 2500, atk: 60, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
 ];
 
 export const ENEMY_BY_ID: Record<string, EnemyDef> = Object.fromEntries([...ENEMIES, ...BOSSES].map((e) => [e.id, e]));

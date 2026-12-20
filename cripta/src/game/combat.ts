@@ -2877,6 +2877,36 @@ export class World {
           this.addZone({ kind: 'salto', x: t.x, z: t.z, r: 2.2, delay: 1.0, t: 0.05, dmg: atk * 1.8, once: true, color: '#ff0054' }, 'mostri');
         }
         break;
+      case 'boss-ares':
+        if (move === 0) {
+          // si acquatta, scodinzola e balza sopra di te: atterra in un'esplosione di brace
+          // e lascia una corona di pozze di fuoco tutt'intorno
+          u.state = 'salto';
+          u.stateT = 1.1;
+          u.face = Math.atan2(t.x - u.x, t.z - u.z);
+          u.dirX = t.x;
+          u.dirZ = t.z;
+          this.addZone({ kind: 'salto', x: t.x, z: t.z, r: 2.3, delay: 1.1, t: 0.05, dmg: atk * 1.8, stun: 0.4, once: true, color: '#ff8a1e' }, 'mostri');
+          const n = enraged ? 6 : 4;
+          for (let i = 0; i < n; i++) {
+            const an = (i / n) * Math.PI * 2 + this.rng.range(0, 0.6);
+            this.addZone({ kind: 'lava', x: t.x + Math.cos(an) * 2.9, z: t.z + Math.sin(an) * 2.9, r: 1.0, delay: 1.3, t: 3.5, tick: 0.5, dmg: atk * 0.3, color: '#ff6a1a' }, 'mostri');
+          }
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Ares si acquatta…', color: def.accent });
+        } else {
+          // ruggito di brace: un ventaglio di palle di fuoco, poi un'onda di calore che ti respinge
+          aimAt(t.x, t.z);
+          const base = Math.atan2(t.x - u.x, t.z - u.z);
+          const n = enraged ? 9 : 7;
+          for (let i = 0; i < n; i++) {
+            const an = base + (i / (n - 1) - 0.5) * 1.3;
+            this.shoot(u, 'fuoco', Math.sin(an), Math.cos(an), 6.5, atk * 0.75, { r: 0.32, life: 1.8, color: '#ff8a1e' });
+          }
+          this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 3.8, delay: 1.0, t: 0.05, dmg: atk * 1.4, once: true, color: '#ffb347' }, 'mostri');
+          if (enraged) minion('diavoletto', 2);
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'ROOOAAAR!', color: '#ffe066' });
+        }
+        break;
       case 'boss-golem':
         if (move === 0) {
           for (let i = 0; i < (enraged ? 4 : 3); i++) {

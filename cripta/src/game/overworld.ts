@@ -204,7 +204,7 @@ export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> =
 };
 
 /** I boss delle grotte e la regione della loro grotta. */
-export const CAVE_BOSSES: Record<string, RegionId> = { 'boss-troll': 'bosco', 'boss-cristallo': 'cenere', 'boss-verme': 'dune' };
+export const CAVE_BOSSES: Record<string, RegionId> = { 'boss-troll': 'bosco', 'boss-cristallo': 'cenere', 'boss-verme': 'dune', 'boss-ares': 'cimitero' };
 
 function idx(x: number, y: number) {
   return y * OW_W + x;
@@ -888,12 +888,13 @@ export function generateOverworld(): OverworldData {
     ['gelo', 'torre'], ['gelo', 'rovina'],
     ['selva', 'rovina'], ['selva', 'torre'],
     // grotte: un dedalo di caverne con un boss nella sala in fondo
-    ['bosco', 'grotta'], ['cenere', 'grotta'], ['dune', 'grotta'],
+    ['bosco', 'grotta'], ['cenere', 'grotta'], ['dune', 'grotta'], ['cimitero', 'grotta'],
   ];
   const CAVES: Partial<Record<RegionId, { name: string; boss: string }>> = {
     bosco: { name: 'Antro del Troll', boss: 'boss-troll' },
     cenere: { name: 'Miniera dei Cristalli', boss: 'boss-cristallo' },
     dune: { name: 'Tana del Grande Verme', boss: 'boss-verme' },
+    cimitero: { name: 'Crematorio di Ares', boss: 'boss-ares' },
   };
   /** nel sud gli edifici hanno nomi del posto */
   const SOUTH_NAME: Partial<Record<RegionId, Partial<Record<BuildingKind, string>>>> = {

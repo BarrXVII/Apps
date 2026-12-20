@@ -676,6 +676,18 @@ export const QUESTS: QuestDef[] = [
     progress: 'La Tana del Grande Verme è nelle Dune di Sale. Quando la sabbia trema, spostati.',
     done: 'Il Grande Verme non mangerà più carovane. Il sud è aperto, e il municipio ha un eroe ufficiale.',
   },
+  {
+    id: 'crematorio-ares',
+    title: 'Ares, il Gatto di Brace',
+    giver: 'sindaco',
+    requires: ['cavaliere', 'miniera-cristalli'],
+    level: 10,
+    objective: { kind: 'boss', enemy: 'boss-ares', label: 'Sconfiggi Ares nel Crematorio sotto il Cimitero dei Re' },
+    reward: { xp: 1500, coins: 460, points: 2, pack: 'oro' },
+    offer: 'Sotto il Cimitero dei Re c’è un vecchio crematorio. Ci dorme un gatto arancione grande come una casa, con il pelo che brucia: si chiama Ares. Ogni volta che sbadiglia, le lapidi si sciolgono.',
+    progress: 'Il Crematorio di Ares è nel Cimitero dei Re. Quando si acquatta, sta per balzare: spostati.',
+    done: 'Ares è sconfitto e fa le fusa tra la cenere. Il cimitero torna fresco, e qualcuno giura di averlo sentito miagolare.',
+  },
 ];
 
 // ───── commissioni di Cecilia: sempre qualcosa da fare, ma non una dopo l'altra ─────

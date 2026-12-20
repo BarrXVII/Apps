@@ -1286,26 +1286,27 @@ export class GameView {
     // alba e tramonto tingono il cielo d'arancio, la notte di blu profondo
     const dusk = Math.max(0, 1 - Math.abs(day - 0.5) * 2) * (day < 1 ? 1 : 0);
     target.lerp(C.dusk, dusk * 0.35);
-    target.lerp(C.night, n * 0.82);
+    target.lerp(C.night, n * 0.38);
     if (this.sky.flash > 0) target.lerp(C.flash, this.sky.flash * 0.8);
     this.fogColor.lerp(target, this.skySnap ? 1 : Math.min(1, dt * (this.sky.flash > 0 ? 12 : 1.5)));
     (this.scene.background as THREE.Color).copy(this.fogColor);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(this.fogColor);
     if (this.skySnap) {
-      fog.near = L.fogNear * (1 - n * 0.35);
-      fog.far = L.fogFar * (1 - n * 0.2);
+      fog.near = L.fogNear * (1 - n * 0.1);
+      fog.far = L.fogFar * (1 - n * 0.05);
       this.skySnap = false;
     }
-    fog.near += (L.fogNear * (1 - n * 0.35) - fog.near) * Math.min(1, dt);
-    fog.far += (L.fogFar * (1 - n * 0.2) - fog.far) * Math.min(1, dt);
+    fog.near += (L.fogNear * (1 - n * 0.1) - fog.near) * Math.min(1, dt);
+    fog.far += (L.fogFar * (1 - n * 0.05) - fog.far) * Math.min(1, dt);
     // luce: il sole cala e si scalda al tramonto, la volta si fa blu; l'eroe porta una lanterna
     const dim = 1 - L.dim;
-    this.hemi.intensity = 0.95 * (0.3 + 0.7 * day) * dim + this.sky.flash * 1.6;
-    this.hemi.color.set('#cfe0ff').lerp(C.hemiN, n);
-    this.sun.intensity = 1.25 * day * dim;
-    this.sun.color.set('#fff0d0').lerp(C.sunD, dusk * 0.7);
-    this.heroLight.intensity = 3 + 26 * n;
+    // di notte solo un po' più scuro: la luna illumina tutto, appena più blu
+    this.hemi.intensity = 0.95 * (0.78 + 0.22 * day) * dim + this.sky.flash * 1.6;
+    this.hemi.color.set('#cfe0ff').lerp(C.hemiN, n * 0.45);
+    this.sun.intensity = 1.25 * (0.55 + 0.45 * day) * dim;
+    this.sun.color.set('#fff0d0').lerp(C.sunD, dusk * 0.7).lerp(C.hemiN, n * 0.35);
+    this.heroLight.intensity = 3 + 8 * n;
     this.heroLight.distance = 10 + 4 * n;
     if (this.ow.water) {
       // il riflesso resta fermo sopra l'acqua (se scorre finisce sui prati come chiazze bianche):

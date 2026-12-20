@@ -50,7 +50,7 @@ import {
   xpToNext,
   type QuestDef,
 } from "./game/quests";
-import { minimapImage } from "./render/overworld";
+import { blitMap, mapPixels, type MapBlit } from "./render/overworld";
 import {
   dialogueBox,
   grimoireDialog,
@@ -599,7 +599,10 @@ function doOpenPack(id: PackId, paid: boolean) {
 
 // ───────────────────────── mondo aperto ─────────────────────────
 
-const minimapBase = minimapImage(MAP);
+// colori della mappa in memoria normale: niente canvas fuori schermo che su iPhone si rovina
+const mapPx = mapPixels(MAP);
+const miniBlit: MapBlit = { key: "", img: null };
+const bigBlit: MapBlit = { key: "", img: null };
 let region: RegionId | null = null;
 let tickT = 0;
 let flushT = 0;
@@ -1880,17 +1883,7 @@ function drawMinimap() {
   const vh = cv.height / k;
   const sx = Math.max(0, Math.min(MAP.w - vw, outHero().x - vw / 2));
   const sy = Math.max(0, Math.min(MAP.h - vh, outHero().z - vh / 2));
-  g.drawImage(
-    minimapBase,
-    sx,
-    sy,
-    Math.min(vw, MAP.w - sx),
-    Math.min(vh, MAP.h - sy),
-    0,
-    0,
-    Math.min(vw, MAP.w - sx) * k,
-    Math.min(vh, MAP.h - sy) * k,
-  );
+  blitMap(g, mapPx, MAP.w, MAP.h, cv.width, cv.height, sx, sy, k, miniBlit);
   drawMarkers(g, sx, sy, k, false);
 }
 
@@ -2005,28 +1998,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
   if (mode === "mondo") mapK = k;
   const sx = view.cx - hw;
   const sy = view.cy - hhv;
-  g.fillStyle = "#0a0709";
-  g.fillRect(0, 0, W, H);
-  // solo la parte di mappa che esiste: Safari (iPhone) non disegna NIENTE se il ritaglio esce
-  // dall'immagine, e la mappa restava nera con le sole scritte
-  {
-    const x0 = Math.max(0, sx),
-      y0 = Math.max(0, sy);
-    const x1 = Math.min(MAP.w, sx + W / k),
-      y1 = Math.min(MAP.h, sy + H / k);
-    if (x1 > x0 && y1 > y0)
-      g.drawImage(
-        minimapBase,
-        x0,
-        y0,
-        x1 - x0,
-        y1 - y0,
-        (x0 - sx) * k,
-        (y0 - sy) * k,
-        (x1 - x0) * k,
-        (y1 - y0) * k,
-      );
-  }
+  blitMap(g, mapPx, MAP.w, MAP.h, W, H, sx, sy, k, bigBlit);
   // di notte la mappa si vede uguale, appena più scura e fredda
   if (isNight) {
     g.fillStyle = "rgba(12,16,40,0.22)";

@@ -932,3 +932,49 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   });
   return { group, lamps, water, waterMat, smoke, houses: houseFades };
 }
+
+/**
+ * Colori della mappa tenuti in memoria normale (non in un canvas): su iPhone un canvas fuori
+ * schermo può essere buttato o rovinato dalla memoria grafica (mappa nera, minimappa a macchie).
+ * Da qui la mappa si copia pixel per pixel con putImageData, che non dipende da nessuna texture.
+ */
+export function mapPixels(d: OverworldData): Uint32Array {
+  const cv = minimapImage(d);
+  const data = cv.getContext('2d')!.getImageData(0, 0, d.w, d.h).data;
+  return new Uint32Array(data.buffer.slice(0));
+}
+
+export interface MapBlit {
+  key: string;
+  img: ImageData | null;
+}
+
+/** Disegna nel canvas la parte di mappa che parte da (sx, sy) a scala k (pixel per casella). */
+export function blitMap(g: CanvasRenderingContext2D, px: Uint32Array, mw: number, mh: number, W: number, H: number, sx: number, sy: number, k: number, cache: MapBlit, bg = 0xff09070a): void {
+  const key = `${W},${H},${sx.toFixed(3)},${sy.toFixed(3)},${k.toFixed(4)}`;
+  if (cache.key !== key || !cache.img || cache.img.width !== W || cache.img.height !== H) {
+    const img = cache.img && cache.img.width === W && cache.img.height === H ? cache.img : g.createImageData(W, H);
+    const out = new Uint32Array(img.data.buffer);
+    const cols = new Int32Array(W);
+    for (let x = 0; x < W; x++) {
+      const tx = Math.floor(sx + x / k);
+      cols[x] = tx >= 0 && tx < mw ? tx : -1;
+    }
+    for (let y = 0; y < H; y++) {
+      const ty = Math.floor(sy + y / k);
+      const row = y * W;
+      if (ty < 0 || ty >= mh) {
+        out.fill(bg, row, row + W);
+        continue;
+      }
+      const base = ty * mw;
+      for (let x = 0; x < W; x++) {
+        const c = cols[x];
+        out[row + x] = c < 0 ? bg : px[base + c];
+      }
+    }
+    cache.img = img;
+    cache.key = key;
+  }
+  g.putImageData(cache.img!, 0, 0);
+}

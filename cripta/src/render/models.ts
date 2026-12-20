@@ -2429,6 +2429,135 @@ function buildEnemyRaw(def: EnemyDef): Rig {
     }
 
     // ─────────── Cuore di Lava: rocce con crepe incandescenti e nucleo fuso ───────────
+    // ─────────── Ares, il Gatto di Brace: un gatto rosso tigrato vero (zenzero, strisce morbide,
+    // muso crema, occhi nocciola), con fiammelle sulla schiena, sulle orecchie e in punta alla coda ───────────
+    case 'boss-ares': {
+      const fur = '#d9853b';
+      const stripe = '#b0602a';
+      const light = '#efbf86';
+      const cream = '#f6dcb4';
+      const fire = (ei = 2.4) => P(a, ei);
+      const ember = (ei = 3) => P('#ff5a14', ei);
+      const flame = (h: number, w: number) =>
+        group(
+          at(k.cone(w, h, '#ff6a1a', fire(2.2), 5), 0, h / 2, 0),
+          at(k.cone(w * 0.7, h * 0.75, a, fire(2.8), 5), 0, h * 0.4, 0.01),
+          at(k.cone(w * 0.4, h * 0.45, '#fff2a8', P('#fff2a8', 3.2), 5), 0, h * 0.25, 0.02),
+        );
+      // corpo acquattato da gatto: busto lungo e morbido, petto chiaro, strisce tigrate leggere
+      const torso = k.sph(0.4, fur, {}, 12);
+      torso.scale.set(0.92, 0.82, 1.4);
+      body.add(at(torso, 0, 0.55, -0.06));
+      const chest = k.sph(0.27, light, {}, 10);
+      chest.scale.set(0.9, 1, 0.8);
+      body.add(at(chest, 0, 0.58, 0.34));
+      for (let i = 0; i < 6; i++) {
+        const z = 0.3 - i * 0.14;
+        for (const x of [-1, 1]) {
+          if (i % 2) continue;
+          const st = k.box(0.014, 0.18, 0.06, '#c06a30');
+          body.add(at(st, x * 0.35, 0.64, z - 0.05, 0.35, 0, x * 0.3));
+        }
+        body.add(at(k.box(0.2, 0.02, 0.05, stripe), 0, 0.885 - Math.abs(i - 2.5) * 0.02, z));
+      }
+      // fiammelle lungo la schiena e sulle spalle, che ondeggiano
+      for (let i = 0; i < 5; i++) {
+        const f = flame(0.16 + (i % 2) * 0.06, 0.05);
+        at(f, (i % 2 ? 0.07 : -0.07), 0.86, 0.2 - i * 0.15, -0.25, 0, (i % 2 ? -0.15 : 0.15));
+        sway.push(f);
+        body.add(f);
+      }
+      for (const x of [-1, 1]) {
+        const f = flame(0.2, 0.06);
+        at(f, x * 0.28, 0.82, 0.26, -0.2, 0, -x * 0.4);
+        sway.push(f);
+        body.add(f);
+      }
+      // la testa: tonda e larga, orecchie grandi, la "M" sulla fronte, muso e mento crema
+      const head = new THREE.Group();
+      const skull = k.sph(0.28, fur, {}, 12);
+      skull.scale.set(1.12, 0.96, 1);
+      head.add(skull);
+      for (const x of [-1, 1]) {
+        const cheek = k.sph(0.12, light, {}, 9);
+        cheek.scale.set(1.1, 0.8, 0.8);
+        head.add(at(cheek, x * 0.15, -0.11, 0.16));
+        // orecchie grandi e dritte, interno rosa chiaro con i ciuffetti, fiammella in punta
+        head.add(at(k.cone(0.12, 0.28, fur, {}, 4), x * 0.17, 0.28, -0.02, -0.08, Math.PI / 4, x * 0.22));
+        head.add(at(k.cone(0.075, 0.18, '#f2c2b0', {}, 4), x * 0.168, 0.26, 0.025, -0.08, Math.PI / 4, x * 0.22));
+        head.add(at(k.box(0.012, 0.08, 0.012, '#fff4e0'), x * 0.16, 0.25, 0.05, 0, 0, x * 0.3));
+        const tip = flame(0.12, 0.03);
+        at(tip, x * 0.22, 0.42, -0.02, 0, 0, x * 0.25);
+        sway.push(tip);
+        head.add(tip);
+        // occhi nocciola-verdi con la pupilla tonda e grande, un riflesso di luce e il contorno scuro
+        head.add(at(k.sph(0.068, '#2a1a0e', {}, 8), x * 0.115, 0.03, 0.235));
+        head.add(at(k.sph(0.06, '#8f9a58', {}, 8), x * 0.115, 0.03, 0.25));
+        head.add(at(k.sph(0.036, '#140a06', {}, 8), x * 0.115, 0.03, 0.29));
+        head.add(at(k.sph(0.012, '#ffffff', P('#ffffff', 2), 5), x * 0.115 + 0.02, 0.05, 0.31));
+        // strisce sulle guance
+        for (const dy of [0, -0.05]) head.add(at(k.box(0.1, 0.022, 0.02, stripe), x * 0.25, -0.02 + dy, 0.12, 0, x * 0.6, x * 0.2));
+        // tanti baffi bianchi lunghi
+        for (let j = 0; j < 4; j++) {
+          const dy = -0.07 - j * 0.022;
+          head.add(at(k.box(0.36, 0.006, 0.006, '#fffaf0'), x * 0.33, dy, 0.24, 0, x * (0.2 + j * 0.06), x * (0.1 - j * 0.08)));
+        }
+      }
+      // la "M" del soriano sulla fronte
+      for (const [x, rz] of [[-0.07, 0.35], [-0.025, -0.35], [0.025, 0.35], [0.07, -0.35]] as const) head.add(at(k.box(0.014, 0.075, 0.012, stripe), x, 0.15, 0.262, 0.25, 0, rz));
+      head.add(at(k.box(0.018, 0.07, 0.012, stripe), 0, 0.235, 0.225, 0.7, 0, 0));
+      const muzzle = k.sph(0.1, cream, {}, 9);
+      muzzle.scale.set(1.35, 0.8, 0.9);
+      head.add(at(muzzle, 0, -0.11, 0.24));
+      // naso rosa a triangolo
+      head.add(at(k.cone(0.035, 0.04, '#e89a9a', {}, 3), 0, -0.065, 0.33, Math.PI, 0, 0));
+      // la bocca si apre per il ruggito: zanne e la gola che brucia
+      const jaw = group(at(k.box(0.13, 0.045, 0.1, cream), 0, 0, 0.05), at(k.box(0.08, 0.02, 0.07, a, ember(3.2)), 0, 0.03, 0.05));
+      for (const x of [-0.04, 0.04]) jaw.add(at(k.cone(0.012, 0.05, '#fff8ec', {}, 3), x, 0.045, 0.09));
+      at(jaw, 0, -0.18, 0.2);
+      head.add(jaw);
+      at(head, 0, 0.98, 0.48, 0.1, 0, 0);
+      body.add(head);
+      // la coda tigrata, ad arco, con la punta che arde
+      let prev: THREE.Object3D = body;
+      for (let i = 0; i < 6; i++) {
+        const len = 0.17;
+        const r1 = 0.075 * (1 - i * 0.08);
+        const seg = group(at(k.cyl(r1 * 0.9, r1, len, i % 2 ? stripe : fur, {}, 6), 0, len / 2, 0));
+        if (i === 0) at(seg, 0, 0.66, -0.6, -0.9, 0, 0);
+        else at(seg, 0, len, 0, 0.28, 0, 0);
+        prev.add(seg);
+        prev = seg;
+        wag.push(seg);
+      }
+      const torch = flame(0.36, 0.1);
+      at(torch, 0, 0.15, 0);
+      sway.push(torch);
+      prev.add(torch);
+      // zampe con i cuscinetti chiari e gli artigli che brillano di brace
+      const legs = quadLegs(fur, light, [
+        [-0.2, 0.32],
+        [0.2, 0.32],
+        [-0.2, -0.34],
+        [0.2, -0.34],
+      ], 0.42, 0.12);
+      for (const l of legs) {
+        l.add(at(k.box(0.13, 0.04, 0.05, stripe), 0, -0.16, 0.0));
+        for (const x of [-0.035, 0, 0.035]) l.add(at(k.cone(0.01, 0.05, '#fff2c8', P('#ffb347', 2.2), 3), x, -0.4, 0.1, Math.PI / 2, 0, 0));
+      }
+      // braci e scintille che gli girano attorno
+      const embers = new THREE.Group();
+      for (let i = 0; i < 7; i++) {
+        const t = (i / 7) * Math.PI * 2;
+        const e = k.mesh(new THREE.OctahedronGeometry(0.03 + (i % 3) * 0.01, 0), i % 2 ? '#ffb347' : '#ff6a1a', ember(3));
+        embers.add(at(e, Math.sin(t) * 0.8, 0.4 + (i % 4) * 0.22, Math.cos(t) * 0.8));
+      }
+      spin.push(embers);
+      body.add(embers);
+      body.scale.setScalar(2.1);
+      return done({ head, jaw, extraLegs: legs, height: 2.6, hover: 0, kind: 'quadrupede', style: 'morso' });
+    }
+
     case 'boss-golem': {
       const lava = (ei = 2) => P(a, ei);
       const rock = (r: number, col = c) => k.mesh(new THREE.DodecahedronGeometry(r), col);
