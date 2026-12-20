@@ -228,7 +228,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -402,6 +402,7 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   libreria: { name: 'Libreria', action: 'Leggi un libro' },
   mappe: { name: 'Tavolo delle mappe', action: 'Studia la mappa' },
   diario: { name: 'Diario di viaggio', action: 'Salva o carica' },
+  forziere: { name: 'Forziere senza fondo', action: 'Deposita o riprendi' },
   botti: { name: 'Botti di sidro', action: 'Spilla un boccale' },
   uscita: { name: 'Porta', action: 'Esci' },
   scrigno: { name: 'Baule', action: 'Apri il baule' },
@@ -415,6 +416,9 @@ export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: 
   occhio: { name: "Altare dell'Occhio", text: 'Critico +4%', color: '#c77dff' },
   vento: { name: 'Altare del Vento', text: 'Movimento +6%', color: '#9fe7ff' },
 };
+
+/** Gli oggetti che può usare anche il secondo giocatore, in due. */
+export const P2_PROPS = new Set<PropKind>(['casa', 'uscita', 'letto', 'camino', 'botti', 'forziere', 'cucina', 'mappe']);
 
 export const ULT_MAX = 100;
 const DEF_K = 60;
@@ -459,6 +463,8 @@ export class World {
   private attackBuf = 0;
   /** secondo giocatore (in due): la sua squadra, il suo eroe e i suoi comandi */
   p2: PlayerCtx | null = null;
+  /** in due: le squadre dei giocatori che sono in un menu (non prendono danni) */
+  sheltered = new Set<HeroSlot[]>();
   /** secondi prima che il secondo giocatore, caduto con tutta la squadra, torni in piedi */
   p2Respawn = 0;
   /** true mentre il mondo sta facendo muovere il secondo giocatore */
@@ -921,6 +927,8 @@ export class World {
 
   damage(src: Unit | null, tgt: Unit, base: number, opts: { canCrit?: boolean; fromHit?: boolean; color?: string } = {}): number {
     if (tgt.dead || base <= 0) return 0;
+    // in due: chi è in un menu (pausa, dialogo, bottega) resta al riparo finché non torna a giocare
+    if (tgt.kind === 'eroe' && tgt.pteam && this.sheltered.has(tgt.pteam)) return 0;
     // mentre carica un colpo l'eroe è intoccabile
     if (tgt.cast) {
       if (tgt.immuneT <= 0) {
@@ -3383,6 +3391,7 @@ export class World {
       case 'libreria':
       case 'mappe':
       case 'diario':
+      case 'forziere':
         // questi mobili aprono una finestra del gioco (vestiti, armi, libri, mappa, salvataggi)
         this.events.push({ k: 'mobile', what: p.kind });
         return false;
@@ -3683,27 +3692,30 @@ export class World {
   }
 
   /** Il secondo giocatore entra in partita accanto al primo, con la sua squadra. */
-  addPlayer2(team: HeroSlot[]) {
-    if (this.p2) this.removePlayer2();
-    const first = Math.max(0, team.findIndex((s) => s.alive));
+  addPlayer2(team: HeroSlot[], active?: number, quiet = false) {
+    if (this.p2) this.removePlayer2(true);
+    const first = active !== undefined && team[active]?.alive ? active : Math.max(0, team.findIndex((s) => s.alive));
     this.p2 = { team, active: first, hero: null as unknown as Unit, input: { mx: 0, mz: 0, attack: false, attackTap: false, skill: false, skill2: false, ult: false, swap: null, use: false, potion: false, block: false }, swapCd: 0, attackBuf: 0, aim: { x: 0, z: 1 } };
     const host = this.hero;
     const spot = this.freeSpotNear(host.x + 1, host.z + 0.6, 0.4);
     this.flip();
     this.hero = this.spawnHero(this.active, spot.x, spot.z);
     this.hero.face = host.face;
-    this.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 1.6, color: '#9fe7ff' });
-    this.events.push({ k: 'testo', x: spot.x, z: spot.z, text: 'Giocatore 2!', color: '#9fe7ff' });
+    if (!quiet) {
+      this.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 1.6, color: '#9fe7ff' });
+      this.events.push({ k: 'testo', x: spot.x, z: spot.z, text: 'Giocatore 2!', color: '#9fe7ff' });
+    }
     this.flip();
     return this.p2.hero;
   }
 
-  removePlayer2() {
+  removePlayer2(quiet = false) {
     if (!this.p2) return;
     const h = this.p2.hero;
     h.dead = true;
     this.units = this.units.filter((u) => u !== h);
-    this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.2, color: '#ffffff' });
+    if (!quiet) this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.2, color: '#ffffff' });
+    this.sheltered.delete(this.p2.team);
     this.p2 = null;
   }
 
@@ -3732,8 +3744,10 @@ export class World {
       inp.potion = false;
     }
     if (inp.use) {
-      // gli oggetti del mondo (forzieri, porte, letto) li usa chi ospita la partita
-      const p = this.flipped ? null : this.nearProp();
+      // gli oggetti del mondo (forzieri, altari) li usa chi ospita la partita; porte e mobili di casa
+      // anche il secondo giocatore (ognuno coi suoi: forziere, cucina, vestiti)
+      const near = this.nearProp();
+      const p = !this.flipped || (near && P2_PROPS.has(near.kind)) ? near : null;
       if (p) this.useProp(p);
       inp.use = false;
     }

@@ -417,8 +417,19 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
       lid.position.set(0, 0.5, 0);
       lid.castShadow = true;
       g.add(lid);
-      for (const px of [-0.55, 0, 0.55]) g.add(box(0.08, 0.86, 0.74, mat(IRON, { metalness: 0.5 }), px, 0.42, 0));
+      const forz = f.tag === 'forziere';
+      // il forziere senza fondo: cerchiature d'oro, rune azzurre che pulsano e una gemma sulla serratura
+      const band = forz ? mat(BRASS, { metalness: 0.75, roughness: 0.35 }) : mat(IRON, { metalness: 0.5 });
+      for (const px of [-0.55, 0, 0.55]) g.add(box(0.08, 0.86, 0.74, band, px, 0.42, 0));
       g.add(box(0.16, 0.18, 0.06, mat(BRASS, { metalness: 0.6 }), 0, 0.42, 0.37));
+      if (forz) {
+        g.add(box(w - 0.12, 0.06, 0.76, band, 0, 0.04, 0));
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), glow('#7ae7ff'));
+        gem.position.set(0, 0.44, 0.42);
+        g.add(gem);
+        for (const px of [-0.28, 0.28]) g.add(box(0.14, 0.03, 0.02, glow('#5ad8ff', 0.85), px, 0.3, 0.36));
+        for (const px of [-0.28, 0.28]) g.add(box(0.03, 0.14, 0.02, glow('#5ad8ff', 0.85), px, 0.3, 0.36));
+      }
       break;
     }
     case 'camino': {

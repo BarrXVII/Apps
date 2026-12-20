@@ -384,3 +384,122 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
   parent.append(box);
   render(true);
 }
+
+export interface StashHooks {
+  stash: () => Stack[];
+  inv: () => Stack[];
+  /** sposta un'intera pila dalla bisaccia al forziere; restituisce quanti ne ha messi */
+  deposit: (id: string) => number;
+  /** riprende quanti ne entrano nella bisaccia */
+  take: (id: string) => number;
+  onClose: () => void;
+}
+
+/**
+ * Il forziere di casa, senza fondo: a sinistra quello che c'è dentro, a destra la bisaccia.
+ * Un tocco mostra l'oggetto, il secondo tocco lo sposta dall'altra parte; "Deposita tutto" svuota la bisaccia.
+ */
+export function stashDialog(parent: HTMLElement, hooks: StashHooks) {
+  const close = () => {
+    box.remove();
+    window.removeEventListener('keydown', onKey, true);
+    hooks.onClose();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  const chest = h('div', { class: 'inv-grid loot' });
+  const bag = h('div', { class: 'inv-grid mini' });
+  const pickLine = h('div', { class: 'stash-pick' });
+  const count = h('span', { class: 'inv-count' });
+  // i messaggi compaiono nella riga fissa in basso (niente scritte sopra altre scritte)
+  let msg = '';
+  let noteT = 0;
+  const flash = (t: string) => {
+    msg = t;
+    clearTimeout(noteT);
+    noteT = window.setTimeout(() => {
+      msg = '';
+      if (!sel) render();
+    }, 1800);
+  };
+  let sel: { id: string; from: 'forziere' | 'bisaccia' } | null = null;
+  const move = (id: string, from: 'forziere' | 'bisaccia') => {
+    const n = from === 'bisaccia' ? hooks.deposit(id) : hooks.take(id);
+    if (!n) {
+      flash(from === 'forziere' ? 'La bisaccia è piena' : 'Non si può depositare');
+      play('tap');
+      sel = null;
+      render();
+      return;
+    }
+    play(from === 'bisaccia' ? 'forziere' : 'cibo');
+    flash(`${ITEM_BY_ID[id].name} ×${n} ${from === 'bisaccia' ? 'nel forziere' : 'nella bisaccia'}`);
+    sel = null;
+    render();
+  };
+  const pick = (id: string, from: 'forziere' | 'bisaccia') => {
+    if (sel && sel.id === id && sel.from === from) move(id, from);
+    else {
+      sel = { id, from };
+      play('tap');
+      render();
+    }
+  };
+  const depositAll = () => {
+    const ids = [...new Set(hooks.inv().map((s) => s.id))];
+    let moved = 0;
+    for (const id of ids) moved += hooks.deposit(id);
+    sel = null;
+    if (moved) {
+      play('forziere');
+      flash(`${moved} oggetti nel forziere`);
+    } else flash('La bisaccia è già vuota');
+    render();
+  };
+  const render = (anim = false) => {
+    const stash = hooks.stash();
+    chest.textContent = '';
+    stash.forEach((s, i) => chest.append(slotEl(s.id, s.n, sel?.from === 'forziere' && sel.id === s.id, () => pick(s.id, 'forziere'), anim ? i * 50 : 0)));
+    if (!stash.length) chest.append(h('p', { class: 'journal-empty' }, 'Il forziere è vuoto. Tocca un oggetto della bisaccia per metterlo qui.'));
+    bag.textContent = '';
+    for (const s of hooks.inv()) bag.append(slotEl(s.id, s.n, sel?.from === 'bisaccia' && sel.id === s.id, () => pick(s.id, 'bisaccia')));
+    for (let k = hooks.inv().length; k < INV_SLOTS; k++) bag.append(h('span', { class: 'inv-slot void' }));
+    const total = stash.reduce((a, s) => a + s.n, 0);
+    count.textContent = `${total} oggetti custoditi · un tocco per vederlo, due per spostarlo`;
+    pickLine.textContent = '';
+    if (sel) {
+      const it = ITEM_BY_ID[sel.id];
+      const n = (sel.from === 'forziere' ? stash : hooks.inv()).filter((x) => x.id === sel!.id).reduce((a, x) => a + x.n, 0);
+      const s = sel;
+      pickLine.append(
+        h('img', { src: itemIcon(s.id), alt: '' }),
+        h('div', null, h('b', { style: `color:${RARITY_ITEM_COLOR[it.rarity]}` }, `${it.name} ×${n}`), h('small', null, `${KIND_LABEL[it.kind]} · ${effectLines(it).join(' · ') || it.desc}`)),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => move(s.id, s.from) }, s.from === 'forziere' ? 'Prendi' : 'Deposita'),
+      );
+      pickLine.classList.add('show');
+    } else {
+      pickLine.classList.toggle('show', !!msg);
+      pickLine.append(msg ? h('b', { class: 'stash-msg' }, msg) : h('small', null, 'Tocca un oggetto per vederlo: nel forziere non c’è limite di spazio.'));
+    }
+  };
+  const box = h(
+    'div',
+    { class: 'modal-back' },
+    h(
+      'div',
+      { class: 'modal inventory loot-box stash-box', role: 'dialog', 'aria-label': 'Forziere senza fondo' },
+      h('div', { class: 'inv-head' }, h('h2', null, 'Forziere senza fondo'), count, h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, h('h3', null, 'Nel forziere'), chest), h('div', { class: 'inv-left loot-side' }, h('h3', null, 'Bisaccia'), bag)),
+      pickLine,
+      h('div', { class: 'loot-actions' }, h('button', { class: 'btn primary wide', type: 'button', onclick: depositAll }, 'Deposita tutto')),
+    ),
+  );
+  parent.append(box);
+  render(true);
+}

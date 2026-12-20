@@ -212,6 +212,42 @@ export function cleanInv(raw: unknown): Stack[] {
   return out;
 }
 
+// ───────────────────────── forziere di casa (senza fondo) ─────────────────────────
+
+/** Il forziere di casa non ha limiti: una sola pila per oggetto, grande quanto serve. */
+export function stashPut(stash: Stack[], id: string, n: number): number {
+  if (!ITEM_BY_ID[id] || id === 'pozione' || n <= 0) return 0;
+  const s = stash.find((x) => x.id === id);
+  if (s) s.n += n;
+  else stash.push({ id, n });
+  return n;
+}
+
+/** Mette nel forziere un'intera pila della bisaccia; restituisce quanti ne ha spostati. */
+export function stashDeposit(stash: Stack[], inv: Stack[], id: string): number {
+  const n = countItem(inv, id);
+  if (!n || !removeItem(inv, id, n)) return 0;
+  return stashPut(stash, id, n);
+}
+
+/** Riprende dal forziere quanti `id` entrano nella bisaccia. */
+export function stashTake(stash: Stack[], inv: Stack[], id: string): number {
+  const s = stash.find((x) => x.id === id);
+  if (!s) return 0;
+  const k = addItem(inv, id, s.n);
+  s.n -= k;
+  if (s.n <= 0) stash.splice(stash.indexOf(s), 1);
+  return k;
+}
+
+/** Forziere letto dal salvataggio: oggetti che esistono, pile unite, niente limiti. */
+export function cleanStash(raw: unknown): Stack[] {
+  const out: Stack[] = [];
+  if (!Array.isArray(raw)) return out;
+  for (const s of raw) if (s && typeof s.id === 'string' && typeof s.n === 'number' && s.n > 0) stashPut(out, s.id, Math.floor(s.n));
+  return out;
+}
+
 // ───────────────────────── bottino dei bauli ─────────────────────────
 
 export interface Loot {

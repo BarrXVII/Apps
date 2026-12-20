@@ -58,7 +58,14 @@ export type Msg =
   | { t: 'comandi'; i: Input }
   | { t: 'pausa'; on: boolean }
   | { t: 'usa'; id: string }
-  | { t: 'ciao-ciao' };
+  | { t: 'ciao-ciao' }
+  /** chi si è unito vuole entrare in casa sua (con la sua disposizione dei mobili) o uscirne */
+  | { t: 'casa'; posti: Record<string, string> }
+  | { t: 'esci' }
+  /** chi ospita porta tutti e due in una casa (di chi è) o di nuovo fuori */
+  | { t: 'dentro'; posti: Record<string, string>; owner: 'host' | 'guest' }
+  | { t: 'fuori' }
+  | { t: 'avviso'; text: string };
 
 const INF = 1e9;
 /** numeri arrotondati, niente Set né definizioni intere: lo stato pesa poco */

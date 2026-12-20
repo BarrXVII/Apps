@@ -18,9 +18,9 @@ import { openPack, PACKS, type PackId } from './game/packs';
 import { Rng, randomSeed } from './game/rng';
 import { walkable } from './game/dungeon';
 import { generateHouse, type HouseData } from './game/house';
-import { addItem, removeItem, rollLoot, sortInv, newNeeds, type Loot } from './game/items';
+import { addItem, removeItem, rollLoot, sortInv, newNeeds, stashDeposit, stashTake, type Loot } from './game/items';
 import { RESPAWN_SECS, generateInterior } from './game/interiors';
-import { inventoryDialog, lootDialog } from './ui/inventory';
+import { inventoryDialog, lootDialog, stashDialog } from './ui/inventory';
 import { claimDaily, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
@@ -62,6 +62,9 @@ const HOUSE = generateHouse();
 /** L'interno in cui si trova la squadra (casa o edificio del mondo) e l'edificio, se non è casa. */
 let inside: HouseData = HOUSE;
 let insideBld: Building | null = null;
+/** di chi è la casa in cui si è (in due si può entrare in quella dell'amico) */
+let houseOwner: 'mia' | 'amico' = 'mia';
+let exitAsked = 0;
 /** bauli rimasti a metà (quello che non entrava nella bisaccia), finché il baule non si riempie di nuovo */
 const lootLeft = new Map<string, Loot>();
 let chestT = 0;
@@ -118,7 +121,7 @@ function openOptions(after?: () => void) {
 }
 
 function placeName() {
-  if (outside) return 'Casa tua';
+  if (outside) return houseOwner === 'mia' ? 'Casa tua' : 'Casa del tuo amico';
   if (!world || !profile.pos) return 'Campo base';
   const r = regionOf(MAP, profile.pos.x, profile.pos.z);
   return r ? REGIONS[r].name : 'Pietranera';
@@ -476,7 +479,10 @@ function saveWorld() {
 }
 
 function leaveWorld() {
-  if (outside) exitHouse();
+  if (outside) {
+    if (coop?.role === 'guest') guestLeaveHouse();
+    else exitHouse();
+  }
   saveWorld();
   endCoop();
   hud.detach();
@@ -652,35 +658,117 @@ function openShop(id: ShopId) {
  * Si entra in casa: il mondo aperto resta da parte (con l'eroe davanti alla porta) e la squadra
  * passa in una piccola mappa a sé, la casa, dove si gira col personaggio. Si esce dalla porta.
  */
-function enterHouse() {
-  if (!world || !run || outside || modal) return;
-  if (coop) {
-    toast('In due non si entra in casa: fallo quando giochi da solo');
+function enterHouse(guestPlan?: Record<string, string>) {
+  if (!world || !run || outside) return;
+  if (coop?.role === 'guest') {
+    // chi si è unito chiede di entrare: è chi ospita a portare dentro tutti e due, nella sua casa
+    coop.link.send({ t: 'casa', posti: profile.casa?.posti ?? {} });
+    return;
+  }
+  if (modal && !guestPlan) return;
+  if (guestPlan && (modal || paused)) {
+    coop?.link.send({ t: 'avviso', text: 'Il tuo amico è in un menu: riprova tra un attimo' });
     return;
   }
   saveWorld();
-  profile.casa = { ...profile.casa, visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
+  const mine = !guestPlan;
+  if (mine) profile.casa = { ...profile.casa, visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
   saveProfile(profile);
   soupDone = false;
-  const HOME = furnishedHouse(profile.casa.posti);
+  const posti = guestPlan ?? profile.casa?.posti ?? {};
+  const HOME = furnishedHouse(posti);
   outside = world;
   const home = new World(HOME, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, safe: true });
   home.autoAim = settings.autoTarget;
   home.hero.face = Math.PI;
+  // in due si entra insieme: la squadra dell'amico entra accanto, con la vita che aveva
+  const p2 = outside.p2;
+  if (coop?.role === 'host' && p2) {
+    home.addPlayer2(p2.team, p2.active, true);
+    home.p2Respawn = outside.p2Respawn;
+    home.sheltered = new Set([...outside.sheltered].map((t) => (t === p2.team ? p2.team : home.team)));
+    coop.link.send({ t: 'dentro', posti, owner: mine ? 'host' : 'guest' });
+  }
   world = home;
+  houseOwner = mine ? 'mia' : 'amico';
+  showHouse(HOME, mine ? (p2 ? 'Casa tua · col tuo amico' : 'Riposa, cucina, cambiati e salva') : 'Sei ospite: forziere e cucina restano i tuoi');
+  if (mine && (profile.casa?.visite ?? 0) <= 1) hud.showHint('Letto: squadra in salute. Camino e sidro: bonus. Cucina: zuppa e piatti col pescato. Armadio: vestiti. Baule: armi. Forziere all’ingresso: deposita tutto, senza limiti. Diario: salvataggi.', 9);
+}
+
+/** Mostra l'interno della casa (per chi ospita e per chi si è unito). */
+function showHouse(HOME: HouseData, sub: string) {
+  if (!world) return;
   inside = HOME;
   insideBld = null;
   nearNpc = null;
   view.questGoal = null;
   view.enterHouse(HOME);
-  view.snapCamera(HOME.start.x + 0.5, HOME.start.y + 0.5);
+  view.snapCamera(world.hero.x, world.hero.z);
   pickMusic();
-  hud.attach(home);
+  hud.attach(world);
   // in casa la minimappa del mondo non serve
   hud.minimap.style.visibility = 'hidden';
   play('arrivo');
-  regionIntro('Casa tua', 'Riposa, cucina, cambiati e salva');
-  if ((profile.casa?.visite ?? 0) <= 1) hud.showHint('Letto: squadra in salute. Camino e sidro: bonus. Cucina: zuppa e piatti col pescato. Armadio: vestiti. Baule: armi. Libreria: esperienza. Diario: salvataggi.', 9);
+  regionIntro(houseOwner === 'mia' ? 'Casa tua' : 'Casa del tuo amico', sub);
+}
+
+/** Il forziere senza fondo di casa: ognuno ha il suo (anche in due). */
+function openStash() {
+  if (!world || modal) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  stashDialog(ui, {
+    stash: () => profile.stash,
+    inv: () => profile.inv,
+    deposit: (id) => {
+      const n = stashDeposit(profile.stash, profile.inv, id);
+      if (n) saveProfile(profile);
+      return n;
+    },
+    take: (id) => {
+      const n = stashTake(profile.stash, profile.inv, id);
+      if (n) saveProfile(profile);
+      return n;
+    },
+    onClose: () => {
+      modal = false;
+      saveProfile(profile);
+    },
+  });
+}
+
+/** Chi si è unito: chi ospita ci ha portati in una casa. Il mondo specchio diventa la casa. */
+function guestEnterHouse(posti: Record<string, string>, owner: 'host' | 'guest') {
+  if (!world || !run || coop?.role !== 'guest') return;
+  if (outside) guestLeaveHouse();
+  const HOME = furnishedHouse(posti);
+  outside = world;
+  const home = new World(HOME, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, safe: true });
+  home.autoAim = settings.autoTarget;
+  home.units = home.units.filter((u) => u.kind === 'eroe');
+  world = home;
+  lastSnap = null;
+  guestStarted = false;
+  soupDone = false;
+  houseOwner = owner === 'guest' ? 'mia' : 'amico';
+  showHouse(HOME, houseOwner === 'mia' ? 'Il tuo amico è entrato con te' : 'Sei ospite: forziere e cucina restano i tuoi');
+}
+
+function guestLeaveHouse() {
+  if (!outside || !world) return;
+  world = outside;
+  outside = null;
+  view.leaveHouse();
+  inside = HOUSE;
+  insideBld = null;
+  region = null;
+  lastSnap = null;
+  guestStarted = false;
+  hud.attach(world);
+  hud.minimap.style.visibility = '';
+  play('arrivo');
+  pickMusic();
 }
 
 /**
@@ -725,6 +813,14 @@ function enterBuilding(id: number) {
 
 function exitHouse() {
   if (!outside || !world) return;
+  if (coop?.role === 'guest') {
+    // lo chiede a chi ospita (una volta al secondo, anche se resta sulla soglia)
+    if (performance.now() - exitAsked > 1000) {
+      exitAsked = performance.now();
+      coop.link.send({ t: 'esci' });
+    }
+    return;
+  }
   const room = world;
   const keep = room.hero.buffs.filter((b) => b.id === 'camino');
   outside.coins += room.coins;
@@ -748,6 +844,15 @@ function exitHouse() {
   region = null;
   world.rejoin(room.active, x, z, 0);
   world.hero.buffs.push(...keep);
+  // in due si esce insieme: l'amico ricompare accanto, con la vita che ha adesso
+  if (room.p2 && world.p2) {
+    const p2 = room.p2;
+    world.addPlayer2(p2.team, p2.active, true);
+    world.p2Respawn = room.p2Respawn;
+    world.sheltered = new Set([...room.sheltered].map((t) => (t === room.team ? world!.team : t)));
+    coop?.link.send({ t: 'fuori' });
+  }
+  houseOwner = 'mia';
   view.snapCamera(x, z);
   hud.attach(world);
   hud.minimap.style.visibility = '';
@@ -2054,7 +2159,7 @@ function hudInfo() {
   const r = REGIONS[region ?? 'villaggio'];
   return {
     coins: profile.coins,
-    region: insideBld ? insideBld.name : outside ? 'Casa tua' : r.name,
+    region: insideBld ? insideBld.name : outside ? (houseOwner === 'mia' ? 'Casa tua' : 'Casa del tuo amico') : r.name,
     tier: insideBld ? insideBld.tier : outside || !r.enemies.length ? 0 : r.tier,
     fame: profile.fame,
     xp: profile.xp,
@@ -2113,6 +2218,7 @@ function pauseMenu() {
       'div',
       { class: 'modal small pause', role: 'dialog', 'aria-label': 'Pausa' },
       h('h2', null, 'Pausa'),
+      coop ? h('p', { class: 'coop-tip small' }, 'In due il mondo va avanti: la tua squadra resta ferma e al riparo finché non riprendi.') : null,
       h('button', { class: 'btn primary wide', type: 'button', onclick: () => ((paused = false), box.remove(), showNextWeapon()) }, 'Riprendi'),
       h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openArmory()) }, `Armeria (${profile.armi.length})`),
       h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openGear()) }, `Equipaggiamento (${profile.gear.length}/${GEAR.length})`),
@@ -2150,7 +2256,7 @@ function handleEvents(events: GameEvent[]) {
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i] as GameEvent & { p2?: boolean };
       if (OWN_ONLY.has(e.k) && !!e.p2 !== mineIsP2) events.splice(i, 1);
-      else if (mineIsP2 && (e.k === 'forziere' || e.k === 'arma' || e.k === 'raccolto' || e.k === 'casa' || e.k === 'esci' || e.k === 'scrigno' || e.k === 'edificio')) events.splice(i, 1);
+      else if (mineIsP2 && (e.k === 'forziere' || e.k === 'arma' || e.k === 'raccolto' || e.k === 'scrigno' || e.k === 'edificio')) events.splice(i, 1);
     }
   }
   view.consume(events);
@@ -2206,6 +2312,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === 'libreria') readBook();
         else if (e.what === 'mappe') openMap();
         else if (e.what === 'diario') openSaves();
+        else if (e.what === 'forziere') openStash();
         else if (e.what === 'cucina') openCook();
         else if (e.what === 'pietra') openTravel(e.name);
         else if (e.what === 'bacheca') openBoard();
@@ -2255,6 +2362,7 @@ function openCoop() {
           link.onMsg = onHostMsg;
           link.onClose = () => {
             world?.removePlayer2();
+            outside?.removePlayer2(true);
             coop = null;
             hud.flash('L’altro giocatore è uscito dalla partita', 'bad');
           };
@@ -2324,9 +2432,28 @@ function onHostMsg(m: Msg) {
     i.potion ||= n.potion;
     i.sprint = n.sprint;
     i.block = n.block;
+    i.use ||= n.use;
     if (n.swap !== null) i.swap = n.swap;
   } else if (m.t === 'usa' && world?.p2) {
     world.useItemP2(m.id);
+  } else if (m.t === 'pausa' && world?.p2) {
+    // l'amico è in un menu: il mondo va avanti, la sua squadra resta ferma e al riparo
+    const p2 = world.p2;
+    if (m.on) {
+      world.sheltered.add(p2.team);
+      const i = p2.input;
+      i.mx = i.mz = 0;
+      i.attack = i.attackTap = i.skill = i.skill2 = i.ult = i.use = i.potion = i.sprint = i.block = false;
+      i.swap = null;
+    } else world.sheltered.delete(p2.team);
+  } else if (m.t === 'casa' && world?.p2) {
+    if (outside) coop?.link.send({ t: 'avviso', text: insideBld ? 'Il tuo amico è in un edificio' : 'Siete già in casa' });
+    else enterHouse(m.posti);
+  } else if (m.t === 'esci' && world?.p2) {
+    if (outside && !insideBld) {
+      if (modal || paused) coop?.link.send({ t: 'avviso', text: 'Il tuo amico è in un menu: riprova tra un attimo' });
+      else exitHouse();
+    }
   }
 }
 
@@ -2334,11 +2461,6 @@ function onHostMsg(m: Msg) {
 function hostTick(dt: number) {
   if (!coop || !world?.p2) return;
   hostEvents.push(...world.events);
-  const still = paused || modal;
-  if (still !== pauseSent) {
-    pauseSent = still;
-    coop.link.send({ t: 'pausa', on: still });
-  }
   snapT += dt;
   if (snapT < 0.05) return;
   snapT = 0;
@@ -2356,14 +2478,17 @@ function onGuestMsg(m: Msg) {
     coopUi = null;
     startGuestWorld();
   } else if (m.t === 'stato') lastSnap = m.s;
-  else if (m.t === 'pausa') {
-    if (m.on) hud.showHint('L’altro giocatore è in un menu: il mondo è in pausa', 30);
-    else hud.hideHint();
-  }
+  else if (m.t === 'dentro') guestEnterHouse(m.posti, m.owner);
+  else if (m.t === 'fuori') guestLeaveHouse();
+  else if (m.t === 'avviso') toast(m.text);
 }
 
 /** Il secondo giocatore entra: stessa mappa e la sua squadra, ma il mondo glielo manda l'ospite. */
 function startGuestWorld() {
+  // se era in casa da solo, esce prima (il mondo specchio parte dalla mappa aperta)
+  if (outside) guestLeaveHouse();
+  pauseSent = false;
+  houseOwner = 'mia';
   if (world) {
     saveWorld();
     hud.detach();
@@ -2412,13 +2537,19 @@ function guestTick(dt: number) {
     wasDown = down;
   }
   smoothMirror(world, dt);
+  // in un menu: chi ospita tiene ferma e al riparo la nostra squadra, il mondo va avanti
+  const busy = paused || modal;
+  if (busy !== pauseSent) {
+    pauseSent = busy;
+    coop.link.send({ t: 'pausa', on: busy });
+  }
   sendT += dt;
   if (sendT >= 1 / 30 && !paused && !modal) {
     sendT = 0;
     const i = world.input;
     coop.link.send({ t: 'comandi', i: { ...i } });
     // i tasti premuti una volta sono partiti: non si ripetono
-    i.attackTap = i.skill = i.skill2 = i.ult = i.potion = false;
+    i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = false;
     i.swap = null;
   }
 }
@@ -2430,6 +2561,7 @@ const debug = { slowmo: 1 };
 let acc = 0;
 let hitStop = 0;
 const STEP = 1 / 60;
+const hostCoop = () => coop?.role === 'host' && !!world?.p2;
 function loop(now: number) {
   // `slowmo` serve solo ai test nel browser per guardare un colpo al rallentatore
   const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)) * debug.slowmo;
@@ -2444,7 +2576,13 @@ function loop(now: number) {
     guestTick(dt);
     if (hitStop > 0) hitStop -= dt;
     handleEvents(world.events);
-  } else if (world && run && !paused && !modal) {
+  } else if (world && run && (!paused && !modal || hostCoop())) {
+    // in due il mondo non si ferma mai: chi è in un menu resta fermo e al riparo
+    if (paused || modal) {
+      freezeInput();
+      world.input.sprint = world.input.block = false;
+      world.sheltered.add(world.team);
+    } else world.sheltered.delete(world.team);
     if (hitStop > 0) hitStop -= dt;
     else acc += dt;
     let n = 0;
@@ -2465,7 +2603,7 @@ function loop(now: number) {
     acc = 0;
     if (world && coop?.role === 'host') hostTick(dt);
   }
-  view.frame(live ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
+  view.frame(live || coop ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   requestAnimationFrame(loop);
 }
 

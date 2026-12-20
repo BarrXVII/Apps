@@ -4,7 +4,7 @@ import type { PackId } from './packs';
 import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 import type { QuestState } from './quests';
 import { ARMA_BY_ID } from './weapons';
-import { cleanInv, type Stack } from './items';
+import { cleanInv, cleanStash, type Stack } from './items';
 import { GEAR_BY_ID } from './gear';
 import type { DailyState } from './daily';
 
@@ -82,6 +82,8 @@ export interface Profile {
   stat: Record<string, number>;
   /** la bisaccia: pozioni speciali, cibi e bevande (la pozione rossa resta in `potions`) */
   inv: Stack[];
+  /** il forziere di casa: tutto quello che si deposita, senza limiti */
+  stash: Stack[];
   /** fame della squadra (0-100) */
   hunger: number;
   thirst: number;
@@ -125,6 +127,7 @@ export function newProfile(): Profile {
       { id: 'mela', n: 3 },
       { id: 'acqua', n: 3 },
     ],
+    stash: [],
     hunger: 100,
     thirst: 100,
     tempo: 0,
@@ -156,6 +159,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.armi = Array.isArray(p.armi) ? [...new Set(p.armi.filter((x) => typeof x === 'string' && ARMA_BY_ID[x]))] : [];
     p.chests = Array.isArray(p.chests) ? p.chests.filter((x) => typeof x === 'number' && isFinite(x)) : [];
     p.inv = data.inv === undefined ? base.inv : cleanInv(p.inv);
+    p.stash = cleanStash(p.stash);
     p.hunger = typeof p.hunger === 'number' && isFinite(p.hunger) ? Math.max(0, Math.min(100, p.hunger)) : 100;
     p.thirst = typeof p.thirst === 'number' && isFinite(p.thirst) ? Math.max(0, Math.min(100, p.thirst)) : 100;
     p.tempo = typeof p.tempo === 'number' && isFinite(p.tempo) && p.tempo >= 0 ? p.tempo : 0;

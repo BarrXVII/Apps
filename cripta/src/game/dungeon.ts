@@ -71,6 +71,7 @@ export type PropKind =
   | 'libreria'
   | 'mappe'
   | 'diario'
+  | 'forziere'
   | 'botti'
   | 'uscita'
   // nel mondo e negli edifici: bauli da saccheggiare e porte degli edifici
