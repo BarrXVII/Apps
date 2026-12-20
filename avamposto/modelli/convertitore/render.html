@@ -1,0 +1,54 @@
+<!DOCTYPE html><html><body style="margin:0;background:#000">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+// Renderizza un modello GLB di lato, a bassa risoluzione, per ogni animazione.
+// opzioni: url, px (altezza in pixel del personaggio), frames per clip, ss (supersampling)
+window.renderModel = async (o) => {
+  const { url, px = 44, frames = 8, ss = 4, yaw = Math.PI / 2, wpp = 0, cw = 0, ch = 0 } = o;
+  let root, clips = [];
+  if (url === 'test') {
+    root = new THREE.Group();
+    const m = (c) => new THREE.MeshLambertMaterial({ color: c });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), m(0x8fae6a)); head.position.y = 1.62; root.add(head);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 0.18), m(0xd9d2c4)); body.position.y = 1.2; root.add(body);
+    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.85, 0.16), m(0x5a4a3a)); legs.position.y = 0.45; root.add(legs);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.09, 0.09), m(0x8fae6a)); arm.position.set(0.0, 1.38, 0.25); root.add(arm);
+  } else {
+    const g = await new GLTFLoader().loadAsync(url);
+    root = g.scene; clips = g.animations;
+  }
+  root.traverse(n => { if (n.isMesh) { const ms = Array.isArray(n.material) ? n.material : [n.material];
+    for (const mt of ms) { if (mt.map) { mt.map.magFilter = THREE.NearestFilter; mt.map.minFilter = THREE.NearestFilter; mt.map.generateMipmaps = false; mt.map.needsUpdate = true; } } n.frustumCulled = false; } });
+  root.rotation.y = yaw;
+  const scene = new THREE.Scene(); scene.add(root);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x50505a, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-2, 3, 3); scene.add(sun);
+  const mixer = new THREE.AnimationMixer(root);
+  // misura in posa di riposo
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root, true); const h = box.max.y - box.min.y;
+  const worldPerPx = wpp || h / px; const Wpx = cw || Math.ceil(px * 1.1), Hpx = ch || px + 4;
+  const cam = new THREE.OrthographicCamera(-Wpx / 2 * worldPerPx, Wpx / 2 * worldPerPx, Hpx * worldPerPx, 0, -50, 50);
+  const cx = 0, cz = 0; box.min.y = 0;
+  cam.position.set(cx, box.min.y - 2 * worldPerPx, cz + 10); cam.lookAt(cx, box.min.y - 2 * worldPerPx, cz);
+  const r = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
+  r.setSize(Wpx * ss, Hpx * ss); r.setClearColor(0x000000, 0); r.outputColorSpace = THREE.SRGBColorSpace;
+  const out = {};
+  const list = clips.length ? clips : [null];
+  for (const clip of list) {
+    const name = clip ? clip.name : 'still'; out[name] = [];
+    mixer.stopAllAction();
+    const act = clip ? mixer.clipAction(clip) : null; if (act) act.play();
+    const n = clip ? frames : 1;
+    for (let f = 0; f < n; f++) {
+      if (clip) { mixer.setTime(clip.duration * f / n); }
+      root.updateMatrixWorld(true);
+      r.render(scene, cam); out[name].push(r.domElement.toDataURL('image/png'));
+    }
+  }
+  return { size: [Wpx, Hpx], ss, clips: out };
+};
+window.ready = true;
+</script></body></html>

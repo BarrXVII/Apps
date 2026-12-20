@@ -501,7 +501,7 @@ function house(m: WorldMap, r: RNG, x: number, y: number, door: 'n' | 's', zone:
   if (r() < 0.6) m.addProp({ kind: pick(r, ['bush', 'trash', 'barrel']), x: x + randInt(r, 0, w - 1), y: gy, w: 1, h: 1, level: 0, bld: -1, blocks: true, v: randInt(r, 0, 3) });
   // zombie dentro
   const n = randInt(r, 0, 2);
-  for (let i = 0; i < n; i++) m.spawns.push({ x: x + randInt(r, 1, w - 2), y: y + randInt(r, 1, h - 2), level: floors > 1 && r() < 0.5 ? 1 : 0, kind: r() < 0.8 ? 'vagante' : 'corridore' });
+  for (let i = 0; i < n; i++) m.spawns.push({ x: x + randInt(r, 1, w - 2), y: y + randInt(r, 1, h - 2), level: floors > 1 && r() < 0.5 ? 1 : 0, kind: ((k) => k < 0.7 ? 'vagante' : k < 0.86 ? 'corridore' : k < 0.95 ? 'cane' : 'bambola')(r()) });
   return b;
 }
 

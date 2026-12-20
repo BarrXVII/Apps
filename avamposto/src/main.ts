@@ -10,7 +10,7 @@ import { Menus, statRow } from './ui/menus';
 import { buildTiles } from './art/tiles';
 import { audioUnlock, sfx, setNightMood } from './core/audio';
 import { STAT_KEYS, randomLook, type Stats } from './game/stats';
-import { charSprites, portraitURL, type Look } from './art/characters';
+import { charSprites, portraitURL, loadModels, type Look } from './art/characters';
 import { ENEMIES } from './game/actors';
 import { TILE } from './world/defs';
 import { mulberry32 } from './core/util';
@@ -329,7 +329,7 @@ const crowd = (() => {
   const r = mulberry32(77);
   const list: { look: Look; x: number; z: boolean; sp: number; ph: number }[] = [];
   for (let i = 0; i < 5; i++) list.push({ look: randomLook(r), x: 40 + i * 26, z: false, sp: 16, ph: r() * 6 });
-  const zs = [ENEMIES.vagante, ENEMIES.corridore, ENEMIES.vagante, ENEMIES.gonfio, ENEMIES.vagante, ENEMIES.urlatore];
+  const zs = [ENEMIES.vagante, ENEMIES.cane, ENEMIES.corazzato, ENEMIES.urlatore, ENEMIES.vagante, ENEMIES.bambola];
   zs.forEach((e, i) => list.push({ look: { ...e.look, seed: i }, x: -40 - i * 22 - r() * 10, z: true, sp: 12 + r() * 4, ph: r() * 6 }));
   return list;
 })();
@@ -364,8 +364,8 @@ function drawTitle(dt: number) {
     const spr = charSprites(c.look);
     const f = Math.floor(tt * (c.z ? 9 : 13) + c.ph) % 8;
     const fx = W * 0.15 + ((c.x + tt * 6) % (W + 160)) ;
-    const x = Math.floor(fx) - 14, y = base - 39;
-    tx.fillStyle = 'rgba(0,0,0,.3)'; tx.beginPath(); tx.ellipse(x + 14, base, 7, 2, 0, 0, 7); tx.fill();
+    const fw = spr.side[f].width, x = Math.floor(fx) - (fw >> 1), y = base - spr.side[f].height + 1;
+    tx.fillStyle = 'rgba(0,0,0,.3)'; tx.beginPath(); tx.ellipse(x + (fw >> 1), base, 7, 2, 0, 0, 7); tx.fill();
     tx.drawImage(spr.side[f], x, Math.round(y));
   }
   // polvere
@@ -373,4 +373,4 @@ function drawTitle(dt: number) {
   for (let i = 0; i < 30; i++) { const px = (i * 53 + tt * (8 + (i % 5) * 3)) % W, py = (i * 37 + Math.sin(tt + i) * 6) % H; tx.fillRect(Math.floor(px), Math.floor(py), 1, 1); }
 }
 
-titleMain();
+loadModels().finally(titleMain);

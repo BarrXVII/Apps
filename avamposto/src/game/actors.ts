@@ -1,6 +1,6 @@
 // Attori: giocatore, compagni, sopravvissuti dell'avamposto, zombie e umani ostili.
 
-import type { Look } from '../art/characters';
+import type { Look, ModelName } from '../art/characters';
 import type { Survivor } from './stats';
 
 export type Team = 'player' | 'ally' | 'zombie' | 'hostile' | 'neutral';
@@ -34,6 +34,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
   corazzato: { name: 'Celerino', team: 'zombie', hp: 120, speed: 24, dmg: 12, weapon: 'claw', armor: 0.45, scale: 1.05, xp: 22, loot: 'umano', sight: 120, look: Z('#8fa86a', '#2a2e36', '#2a2a2e', { gear: 'riot', gearCol: '#2a2e36', vest: '#1e2228' , outfit: 'celere' }) },
   soldato_z: { name: 'Soldato caduto', team: 'zombie', hp: 70, speed: 30, dmg: 11, weapon: 'claw', armor: 0.25, scale: 1, xp: 15, loot: 'umano', sight: 130, look: Z('#90a870', '#5a6340', '#3e4630', { gear: 'helmet', gearCol: '#4a5234', vest: '#3e4630' , outfit: 'soldato' }) },
   bruto: { name: 'Bruto', team: 'zombie', hp: 700, speed: 30, dmg: 34, weapon: 'claw', armor: 0.2, scale: 2.1, xp: 160, loot: 'militare', sight: 160, boss: true, special: 'charge', look: Z('#7a8a6a', '#4a4a42', '#2a2a2e', { body: 'fat', hairStyle: 'bald', blood: 1 , outfit: 'civile' }) },
+  cane: { name: 'Cane infetto', team: 'zombie', hp: 26, speed: 78, dmg: 6, weapon: 'claw', armor: 0, scale: 1, xp: 10, loot: 'zombie', sight: 170, look: Z('#7a5a3a', '#7a5a3a', '#7a5a3a', { model: 'dog' }) },
+  bambola: { name: 'Bambola', team: 'zombie', hp: 34, speed: 46, dmg: 10, weapon: 'claw', armor: 0, scale: 1, xp: 20, loot: 'zombie', sight: 140, look: Z('#e8d8d0', '#e8b8c8', '#e8b8c8', { model: 'doll' }) },
   // umani
   predone: { name: 'Corvo', team: 'hostile', hp: 60, speed: 40, dmg: 0, weapon: 'bat', armor: 0, scale: 1, xp: 18, loot: 'umano', sight: 150, look: { skin: '#e0b088', hair: '#1a1a1e', hairStyle: 'mohawk', gear: 'bandana', gearCol: '#1a1a1e', shirt: '#3a3a3e', pants: '#4a3e2e', vest: '#6a4a2a', scarf: '#8a2a2a' , outfit: 'motociclista' } },
   pistolero: { name: 'Corvo pistolero', team: 'hostile', hp: 55, speed: 38, dmg: 0, weapon: 'pistol', armor: 0, scale: 1, xp: 20, loot: 'umano', sight: 190, look: { skin: '#c8946a', hair: '#4a3020', hairStyle: 'short', gear: 'balaclava', gearCol: '#2a2a2e', shirt: '#5a3a2a', pants: '#2a2a2e', vest: '#3a3a3e' , outfit: 'cacciatore' } },
@@ -48,6 +50,10 @@ export const ENEMIES: Record<string, EnemyDef> = {
   kira: { name: 'Kira', team: 'neutral', hp: 80, speed: 40, dmg: 0, weapon: 'sniper', armor: 0, scale: 1, xp: 0, loot: '', sight: 0, look: { skin: '#c8946a', hair: '#1a1a1e', hairStyle: 'long', gear: 'goggles', gearCol: '#3a3028', shirt: '#4a5234', pants: '#3a3a42', vest: '#5a4a30' , outfit: 'cacciatore' } },
   rifugiato: { name: 'Sopravvissuto', team: 'neutral', hp: 70, speed: 40, dmg: 0, weapon: 'pipe', armor: 0, scale: 1, xp: 0, loot: '', sight: 0, look: { skin: '#e0b088', hair: '#4a3020', hairStyle: 'short', gear: 'cap', gearCol: '#7a3a2a', shirt: '#6a5a4a', pants: '#3a3a42' , outfit: 'civile' } },
 };
+
+// personaggi ricavati dai modelli 3D convertiti in pixel art
+const MODEL_OF: Record<string, ModelName> = { vagante: 'zombie', corridore: 'zombie', gonfio: 'zombie', soldato_z: 'zombie', bruto: 'zombie', urlatore: 'nurse', corazzato: 'cop', agente: 'hooded' };
+for (const k in MODEL_OF) ENEMIES[k].look.model = MODEL_OF[k];
 
 export interface Actor {
   id: number;
@@ -137,6 +143,9 @@ export function enemyActor(kind: string, x: number, y: number, level: number): A
   if (!d.boss) {
     const r = Math.random;
     if (d.team === 'zombie' && !d.look.outfit) Object.assign(look, zombieOutfit(r));
+    // chi era infermiere o poliziotto torna col modello giusto
+    if (look.model === 'zombie' && look.outfit === 'medico') look.model = 'nurse';
+    if (look.model === 'zombie' && look.outfit === 'polizia') look.model = 'cop';
     if (!d.look.body) look.body = (['normal', 'normal', 'slim', 'skinny', 'big', 'fat'] as const)[Math.floor(r() * 6)];
     if (look.height === undefined) look.height = Math.floor(r() * 4) - 2;
     if (!look.posture) look.posture = d.team === 'zombie'

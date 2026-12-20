@@ -1,7 +1,7 @@
 // Personaggi in pixel art con proporzioni bilanciate, disegnati via codice.
 // Tre viste: di lato (specchiata per la sinistra), di fronte e di spalle; 4 pose di camminata.
 
-import { Painter, shade, silhouette, type Canvas } from './pix';
+import { Painter, shade, silhouette, makeCanvas, type Canvas } from './pix';
 import { mulberry32, hash2 } from '../core/util';
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -37,6 +37,35 @@ export interface Look {
   seed?: number;
   lens?: string; // colore delle lenti della maschera
   scarf?: string;
+  /** personaggio ricavato da un modello 3D convertito in pixel art (public/models) */
+  model?: ModelName;
+}
+
+export type ModelName = 'zombie' | 'cop' | 'nurse' | 'doll' | 'hooded' | 'dog';
+const MODEL_NAMES: ModelName[] = ['zombie', 'cop', 'nurse', 'doll', 'hooded', 'dog'];
+/** dimensioni di un fotogramma dei fogli in public/models: 10 colonne (8 passi + 2 riposo) x 3 righe (lato, fronte, retro) */
+export const MW = 34, MH = 40;
+const modelSheets: Partial<Record<ModelName, HTMLImageElement>> = {};
+
+/** Carica i fogli dei modelli; se un file manca, quel personaggio resta disegnato a codice. */
+export function loadModels(): Promise<void> {
+  const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
+  return Promise.all(MODEL_NAMES.map((n) => new Promise<void>((res) => {
+    const im = new Image();
+    im.onload = () => { modelSheets[n] = im; res(); };
+    im.onerror = () => res();
+    im.src = base + 'models/' + n + '.png';
+  }))).then(() => undefined);
+}
+
+function modelFrames(im: HTMLImageElement, row: number): Canvas[] {
+  const out: Canvas[] = [];
+  for (let f = 0; f < FRAMES; f++) {
+    const c = makeCanvas(MW, MH);
+    c.getContext('2d')!.drawImage(im, f * MW, row * MH, MW, MH, 0, 0, MW, MH);
+    out.push(c);
+  }
+  return out;
 }
 
 export const W = 28, H = 40;
@@ -56,6 +85,13 @@ export function charSprites(look: Look): CharSprites {
   const key = JSON.stringify(look);
   const hit = cache.get(key);
   if (hit) return hit;
+  const sheet = look.model ? modelSheets[look.model] : undefined;
+  if (sheet) {
+    const side = modelFrames(sheet, 0), down = modelFrames(sheet, 1), up = modelFrames(sheet, 2);
+    const m: CharSprites = { side, down, up, flashSide: side.map((c) => silhouette(c)), flashDown: down.map((c) => silhouette(c)), flashUp: up.map((c) => silhouette(c)) };
+    cache.set(key, m);
+    return m;
+  }
   const side: Canvas[] = [], down: Canvas[] = [], up: Canvas[] = [];
   for (let f = 0; f < FRAMES; f++) {
     side.push(paint(look, 'side', f));

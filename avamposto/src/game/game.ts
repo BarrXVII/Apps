@@ -1469,7 +1469,7 @@ export class Game {
     for (let i = 0; i < r.size; i++) {
       const a = ang + (this.rng() - 0.5) * 1.2;
       let kind = 'vagante';
-      if (r.kind === 'orda') kind = pick(this.rng, ['vagante', 'vagante', 'corridore', this.day > 5 ? 'gonfio' : 'vagante', this.day > 8 ? 'corazzato' : 'corridore']);
+      if (r.kind === 'orda') kind = pick(this.rng, ['vagante', 'vagante', 'corridore', 'cane', this.day > 5 ? 'gonfio' : 'vagante', this.day > 8 ? 'corazzato' : 'corridore']);
       if (r.kind === 'corvi') kind = i === 0 ? 'pistolero' : pick(this.rng, ['predone', 'predone', 'pistolero']);
       if (r.kind === 'mercenari') kind = pick(this.rng, ['mercenario', 'mercenario', 'mercenario_pesante']);
       if (r.kind === 'sabotaggio') kind = i < 2 ? 'agente' : pick(this.rng, ['vagante', 'corridore', 'gonfio', 'urlatore']);
@@ -1780,7 +1780,7 @@ export class Game {
       const near = this.actors.filter((a) => !a.dead && a.team === 'zombie' && dist(a.x, a.y, p.x, p.y) < 400).length;
       if (near < cap && this.rng() < 0.35) {
         const ang = this.rng() * Math.PI * 2, d = 230 + this.rng() * 60;
-        const e = enemyActor(pick(this.rng, ['vagante', 'vagante', 'corridore', (z?.danger ?? 0) > 2 ? 'gonfio' : 'vagante']), p.x + Math.cos(ang) * d, p.y + Math.sin(ang) * d, 0);
+        const e = enemyActor(pick(this.rng, ['vagante', 'vagante', 'corridore', 'cane', (z?.danger ?? 0) > 2 ? 'gonfio' : 'vagante']), p.x + Math.cos(ang) * d, p.y + Math.sin(ang) * d, 0);
         if (!this.collides(e, false) && p.level === 0) { e.alert = 4; e.homeX = p.x; e.homeY = p.y; e.state = 'noise'; this.actors.push(e); }
       }
     }
