@@ -10,10 +10,13 @@ import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type Reg
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
 import { GEAR_BY_ID, type GearDef, withGear } from './gear';
+// --- talenti e compagni ---
+import { applyTalentStats, talentFx, type TalentFx } from './talents';
+import { petDown, petResting, updatePet, type PetApi, type PetState } from './pets';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
 
 export type Team = 'eroi' | 'mostri';
-export type UnitKind = 'eroe' | 'mostro' | 'evocato';
+export type UnitKind = 'eroe' | 'mostro' | 'evocato' | 'compagno';
 
 export interface Buff {
   id: string;
@@ -130,6 +133,8 @@ export interface Unit {
   returning: number;
   /** eroe: la squadra a cui appartiene (in due giocatori ognuno ha la sua) */
   pteam?: HeroSlot[];
+  /** compagno animale: specie, nome, riposo (pets.ts) */
+  pet?: PetState;
 }
 
 export interface Projectile {
@@ -341,6 +346,8 @@ export interface HeroSlot {
   arma?: ArmaDef;
   /** pezzi d'armatura indossati (solo quelli veri, per il modello 3D) */
   gear?: GearDef[];
+  /** effetti dei talenti dell'eroe (talents.ts) */
+  tal?: TalentFx;
 }
 
 /** Chiave dei pezzi indossati: quando cambia, il modello dell'eroe va rifatto. */
@@ -1014,6 +1021,7 @@ export class World {
       }
       return 0;
     }
+    if (tgt.kind === 'compagno' && petResting(tgt)) return 0;
     // mentre carica un colpo l'eroe è intoccabile
     if (tgt.cast) {
       if (tgt.immuneT <= 0) {
@@ -1040,6 +1048,7 @@ export class World {
         this.events.push({ k: 'rallenta', t: 0.4 });
         const slot = this.slotOf(tgt);
         if (slot) slot.ult = Math.min(ULT_MAX, slot.ult + 12);
+        this.talentParry(tgt);
         this.events.push({ k: 'parata', id: tgt.id, x: tgt.x, z: tgt.z, fx: dx / l, fz: dz / l, perfect: true });
         this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Parata perfetta!', color: '#ffe28a' });
         this.events.push({ k: 'suono', s: 'colpo-critico' });
@@ -1056,6 +1065,7 @@ export class World {
       this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Bloccato!', color: '#cfe3ff' });
       return 0;
     }
+    base *= 1 + this.talentExecute(src, tgt);
     const def = tgt.def * (1 + this.buffSum(tgt, 'def'));
     let dmg = (base * DEF_K) / (DEF_K + def);
     dmg *= this.rng.range(0.9, 1.1);
@@ -1130,6 +1140,7 @@ export class World {
       this.events.push({ k: 'suono', s: 'ferito' });
       this.events.push({ k: 'scuoti', amount: Math.min(0.35, 0.08 + (dmg / tgt.maxHp) * 2) });
     }
+    this.talentHit(src, tgt, dmg, opts);
     if (tgt.hp <= 0) this.kill(tgt, src);
     return dmg;
   }
@@ -1284,6 +1295,7 @@ export class World {
 
   kill(u: Unit, src: Unit | null) {
     if (u.dead) return;
+    if (u.kind === 'compagno') return petDown(this, u);
     u.dead = true;
     u.hp = 0;
     const color = u.team === 'mostri' ? ENEMY_BY_ID[u.defId]?.color ?? '#fff' : '#9fe7ff';
@@ -1533,7 +1545,7 @@ export class World {
 
   private cooldownMul(slot: HeroSlot) {
     const pid = slot.def.passive.id;
-    return (pid === 'ingegno' ? 0.75 : pid === 'armonia' ? 0.85 : 1) * (1 - this.run.bonus.cdr);
+    return (pid === 'ingegno' ? 0.75 : pid === 'armonia' ? 0.85 : 1) * (1 - this.run.bonus.cdr) * (1 - (slot.tal?.cdr ?? 0));
   }
 
   canUseSkill(which: 0 | 1 = 0): boolean {
@@ -2595,7 +2607,8 @@ export class World {
       if (this.open && !u.awake && !u.returning && Math.abs(u.x - hx) + Math.abs(u.z - hz) > 30 && (!h2 || Math.abs(u.x - h2.x) + Math.abs(u.z - h2.z) > 30)) continue;
       this.tickStatus(u, dt);
       if (u.dead) continue;
-      if (u.kind === 'evocato') this.updateAlly(u, dt);
+      if (u.kind === 'compagno') updatePet(this, u, dt);
+      else if (u.kind === 'evocato') this.updateAlly(u, dt);
       else this.updateEnemy(u, dt);
     }
     this.updateProjectiles(dt);
@@ -2979,7 +2992,7 @@ export class World {
     let best = h;
     let bd = dist(u.x, u.z, h.x, h.z);
     for (const o of this.units) {
-      if (o.kind !== 'evocato' || o.dead) continue;
+      if ((o.kind !== 'evocato' && o.kind !== 'compagno') || o.dead || petResting(o)) continue;
       const d = dist(u.x, u.z, o.x, o.z);
       if (d < bd - 1) {
         bd = d;
@@ -4287,7 +4300,8 @@ export class World {
     const key = (cx: number, cz: number) => (cx + 1024) * 4096 + (cz + 1024);
     for (const u of this.units) {
       // un eroe al riparo (nascosto sulla soglia) non fa da ostacolo invisibile
-      if (u.dead || (u.kind === 'eroe' && u.pteam && this.sheltered.has(u.pteam))) continue;
+      // i compagni animali non spingono nessuno: non bloccano mai l'eroe né la strada
+      if (u.dead || u.kind === 'compagno' || (u.kind === 'eroe' && u.pteam && this.sheltered.has(u.pteam))) continue;
       const k = key(Math.floor(u.x / CELL), Math.floor(u.z / CELL));
       let list = grid.get(k);
       if (!list) grid.set(k, (list = []));
@@ -4375,6 +4389,7 @@ export class World {
       s.arma = n.arma;
       s.gear = n.gear;
       s.skin = n.skin;
+      s.tal = n.tal; // --- talenti e compagni ---
       if (heal && s.alive) s.hp = s.stats.hp;
       else s.hp = Math.max(s.alive ? 1 : 0, Math.round(s.stats.hp * Math.min(1, ratio)));
     });
@@ -4424,6 +4439,69 @@ export class World {
   }
 
   /** La carta (squadra) di un eroe: in due giocatori ognuno ha la sua. */
+  // ───────────────────────── talenti e compagni ─────────────────────────
+  // --- talenti e compagni --- (le regole stanno in talents.ts e pets.ts: qui solo gli agganci)
+
+  /** Talento "finitura": danni in più ai nemici quasi a terra. */
+  private talentExecute(src: Unit | null, tgt: Unit): number {
+    if (!src || src.kind !== 'eroe' || tgt.team !== 'mostri' || tgt.hp > tgt.maxHp * 0.35) return 0;
+    return this.slotOf(src)?.tal?.execute ?? 0;
+  }
+
+  /** Talento: la parata perfetta cura. */
+  private talentParry(tgt: Unit) {
+    const f = this.slotOf(tgt)?.tal?.parryHeal ?? 0;
+    if (f > 0) this.heal(tgt, tgt.maxHp * f);
+  }
+
+  /** Effetti dei talenti dopo un colpo andato a segno (dato o preso da un eroe). */
+  private talentHit(src: Unit | null, tgt: Unit, dmg: number, opts: { fromHit?: boolean }) {
+    if (dmg <= 0) return;
+    if (src && src.kind === 'eroe' && tgt.team === 'mostri') {
+      const tal = this.slotOf(src)?.tal;
+      if (!tal) return;
+      if (tal.lifesteal > 0) this.heal(src, dmg * tal.lifesteal, false);
+      if (tal.ult > 0) {
+        const slot = this.slotOf(src);
+        slot.ult = Math.min(ULT_MAX, slot.ult + (dmg / Math.max(1, src.atk)) * 6.5 * tal.ult);
+      }
+      if (tgt.hp > 0) {
+        // il terzo colpo della combo stordisce
+        if (tal.stun3 > 0 && opts.fromHit && src.combo === 3) this.stun(tgt, tal.stun3);
+        // i colpi delle abilità (tutto ciò che non è l'attacco base) incendiano
+        if (tal.skillBurn > 0 && !opts.fromHit) this.burnU(tgt, 3, src.atk * tal.skillBurn);
+      } else if (tal.killHeal > 0) this.heal(src, src.maxHp * tal.killHeal);
+    } else if (tgt.kind === 'eroe' && src && src.team === 'mostri') {
+      const tal = this.slotOf(tgt)?.tal;
+      if (!tal) return;
+      if (tal.ult > 0) {
+        const slot = this.slotOf(tgt);
+        slot.ult = Math.min(ULT_MAX, slot.ult + (dmg / tgt.maxHp) * 70 * tal.ult);
+      }
+      // spine: chi colpisce si prende una parte del danno (senza padrone: niente catene di effetti)
+      if (tal.thorns > 0 && !src.dead) this.damage(null, src, dmg * tal.thorns, { canCrit: false, color: '#b6c8ff' });
+    }
+  }
+
+  private petApiCache: PetApi | null = null;
+  /** Accesso ristretto al motore per i compagni animali (pets.ts). */
+  get petApi(): PetApi {
+    return (this.petApiCache ??= {
+      newUnit: (defId, x, z) => this.baseUnit('eroi', 'compagno', defId, x, z),
+      move: (u, dx, dz) => this.move(u, dx, dz),
+      stun: (u, t) => this.stun(u, t),
+      slow: (u, t, amt) => this.slowU(u, t, amt),
+      burn: (u, t, dps) => this.burnU(u, t, dps),
+      push: (src, u, amount) => this.push(src, u, amount),
+      freeSpot: (x, z, r) => this.freeSpotNear(x, z, r),
+      coins: (x, z, value) => this.pickups.push({ id: this.nextId++, kind: 'moneta', x, z, value, t: -0.3, open: false }),
+      solid: (x, z) => this.solidAt(x, z),
+      blocked: (x, z, r) => this.collides(x, z, r),
+      rand: () => this.rng.next(),
+    });
+  }
+  // --- fine talenti e compagni ---
+
   slotOf(u: Unit): HeroSlot {
     return (u.pteam ?? this.team)[u.slot];
   }
@@ -4634,14 +4712,16 @@ export class World {
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string; gear?: (GearDef | undefined)[]; hideGear?: boolean } = {}): HeroSlot {
+export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string; gear?: (GearDef | undefined)[]; hideGear?: boolean; talents?: readonly string[] } = {}): HeroSlot {
   const def = heroById(heroId);
   const arma = opts.arma ? ARMA_BY_ID[opts.arma] : undefined;
   const fit = arma && arma.cls === def.attack ? arma : undefined;
-  const stats = withGear(withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit), opts.gear ?? []);
+  const tal = opts.talents?.length ? talentFx(heroId, opts.talents) : undefined;
+  const raw = withGear(withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit), opts.gear ?? []);
+  const stats = tal ? applyTalentStats(raw, tal) : raw;
   const [skill, skill2] = equippedPair(def, level, skillId, opts.skill2, opts.grimoire ?? []);
   const gear = opts.hideGear ? [] : (opts.gear ?? []).filter((g): g is GearDef => !!g && !!GEAR_BY_ID[g.id]);
-  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit, gear };
+  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit, gear, ...(tal ? { tal } : {}) };
 }
 
 /** Tra un piano e l'altro: chi è in piedi recupera un po' di vita. */

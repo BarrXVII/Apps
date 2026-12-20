@@ -14,6 +14,8 @@ import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
 import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
+// --- talenti e compagni ---
+import { animatePet, buildPet, type PetRig } from './pets';
 import { ARMA_BY_ID } from '../game/weapons';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
@@ -82,6 +84,8 @@ interface UnitView {
   poofIn?: number;
   /** scia luminosa dell'arma durante i colpi */
   ribbon?: { mesh: THREE.Mesh; samples: { a: THREE.Vector3; b: THREE.Vector3; t: number }[]; color: THREE.Color };
+  /** compagno animale: specie e accessorio (se cambiano, il modello si rifà) */
+  petKey?: string;
 }
 
 const RIBBON_N = 18;
@@ -2492,6 +2496,13 @@ export class GameView {
         }
         continue;
       }
+      // compagno con un collare o una bandana nuovi: il modello si rifà
+      if (v && u.kind === 'compagno' && v.petKey !== `${u.pet?.sp}|${u.pet?.acc ?? ''}`) {
+        this.disposeRig(v.rig);
+        this.dropExtras(v);
+        this.units.delete(u.id);
+        v = undefined;
+      }
       if (!v) {
         v = this.makeUnitView(u, w);
         this.units.set(u.id, v);
@@ -2502,6 +2513,11 @@ export class GameView {
       if (seen.has(id)) continue;
       this.units.delete(id);
       this.dropExtras(v);
+      if (v.petKey !== undefined) {
+        // il compagno cambiato o mandato a casa sparisce in uno sbuffo
+        this.poofs.push({ rig: v.rig, t: 0, s: v.rig.root.scale.x });
+        continue;
+      }
       if (v.hero && this.swapT > 0) {
         // cambio d'eroe: chi esce sparisce nel fumo invece di cadere
         this.poofs.push({ rig: v.rig, t: 0, s: v.rig.root.scale.x });
@@ -2764,6 +2780,7 @@ export class GameView {
       const def = heroById(s.def.id);
       rig = buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
+    else if (u.kind === 'compagno' && u.pet) rig = buildPet(u.pet.sp, u.pet.acc);
     else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
@@ -2771,6 +2788,7 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
+    if (u.kind === 'compagno') v.petKey = `${u.pet?.sp}|${u.pet?.acc ?? ''}`;
     // il nuovo eroe del cambio esce dalla nuvola di fumo
     if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;
     // le evocazioni arrivano con un cerchio magico e una colonna di luce
@@ -2881,7 +2899,8 @@ export class GameView {
     const guarding = u.kind === 'eroe' && u.guard > 0 && !u.cast;
     // in guardia l'eroe resta nella posa "guardia" a braccia chiuse, con un tremito quando para
     const charge = u.cast ? Math.min(1, u.cast.t / u.cast.max) : guarding ? Math.min(0.98, 0.4 + u.guard * 4) : -1;
-    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge);
+    if (v.petKey !== undefined) animatePet(rig as PetRig, u, this.time, frozen ? 0 : dt);
+    else animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge);
     if (u.kind === 'eroe') this.updateGuard(u, rig, dt);
     if (u.sit) {
       // seduto: gambe in avanti, bacino giù sulla sedia, braccia appoggiate davanti, respiro tranquillo

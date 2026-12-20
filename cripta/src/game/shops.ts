@@ -10,6 +10,7 @@ import type { RegionId } from './overworld';
 import type { Rarity } from './heroes';
 import { UNIQUE_BY_ID, uniquesOf } from './uniques';
 import { SEASON_FOODS, seasonAt } from './calendar';
+import { buyPetOffer, petOffers } from './pets';
 import { ITEMS, ITEM_BY_ID, addItem, countItem, effectLines, roomFor, type ItemKind } from './items';
 
 /** Oggetti della bisaccia in vendita: la bottega li offre a prezzo pieno, uno alla volta. */
@@ -28,7 +29,7 @@ function itemOffers(out: Offer[], p: Profile, kinds: ItemKind[], maxRarity: numb
   }
 }
 
-export type ShopId = 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'maestro' | 'galleria' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino';
+export type ShopId = 'serraglio' | 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'maestro' | 'galleria' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino';
 
 export interface ShopDef {
   id: ShopId;
@@ -52,6 +53,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
   melusina: { id: 'melusina', name: 'Capanna di Melusina', keeper: 'melusina', intro: 'La palude dà e la palude prende. Io prendo solo monete.', color: '#7fd34e' },
   collezionista: { id: 'collezionista', name: 'Banco del Collezionista', keeper: 'collezionista', intro: 'Raccolgo anime. Le vendo anche, se il prezzo è giusto.', color: '#b98cff' },
   cinerino: { id: 'cinerino', name: 'Fucina di Cinerino', keeper: 'cinerino', intro: 'Ho rubato il fuoco ai picchi. Te ne vendo un po’.', color: '#ff5a1a' },
+  serraglio: { id: 'serraglio', name: 'Serraglio di Ottavia', keeper: 'serraglista', intro: 'Ogni bestia ha un carattere. Scegli quella che ti somiglia, o quella che ti salverà la pelle.', color: '#e8b04a' },
 };
 
 /** Cosa c'è in un edificio del villaggio: una bottega, la casa del giocatore, il falegname o il municipio. */
@@ -107,6 +109,8 @@ export interface Bought {
   tech?: string;
   /** l'eroe allenato è salito di livello: la squadra va ricalcolata */
   level?: string;
+  /** compagni animali: il compagno nel mondo va rifatto */
+  pet?: boolean;
 }
 
 /** Allenamento alla Scuola d'armi: un livello in più per l'eroe in campo, senza buste. */
@@ -122,6 +126,9 @@ function scrollPrice(p: Profile) {
 export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
   const out: Offer[] = [];
   switch (shop) {
+    case 'serraglio':
+      out.push(...petOffers(p));
+      break;
     case 'fabbro':
       for (const a of ARMI) {
         if (a.from.kind !== 'negozio') continue;
@@ -224,6 +231,11 @@ export function buy(shop: ShopId, id: string, p: Profile, ctx: ShopCtx): Bought 
   if (offer.locked) return offer.locked;
   if (p.coins < offer.price) return 'Monete insufficienti';
   p.coins -= offer.price;
+  if (shop === 'serraglio') {
+    const r = buyPetOffer(id, p);
+    if (typeof r === 'string') p.coins += offer.price;
+    return r;
+  }
   if (shop === 'fabbro') {
     p.armi.push(id);
     return { msg: `Hai comprato ${offer.name}`, weapon: id };
