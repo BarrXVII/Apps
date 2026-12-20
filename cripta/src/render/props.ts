@@ -30,6 +30,10 @@ const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
 const glowMat = (color: string, opacity = 1) =>
   new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
 
+function shadeHex(hex: string, f: number): string {
+  return '#' + new THREE.Color(hex).multiplyScalar(f).getHexString();
+}
+
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -443,49 +447,90 @@ export function buildProp(p: Prop): PropView {
       break;
     }
     case 'scrigno': {
-      // baule di legno cerchiato di ferro, con la serratura d'oro e il coperchio a botte sul cardine.
-      // Chiuso brilla piano; aperto mostra il fondo vuoto. Quelli ricchi hanno le borchie viola.
+      // baule vero: cassa di assi dritte con angolari e cerchiature di ferro, maniglie ai lati,
+      // piedini, serratura sul davanti; coperchio a botte che ruota sul cardine posteriore.
+      // Chiuso filtra luce dalla fessura; aperto mostra il fondo che brilla. I ricchi sono viola e argento.
       const rich = !!p.rich;
-      const trim = rich ? '#b48cff' : GOLD;
+      const trim = rich ? '#c8b8ff' : GOLD;
       v.color = rich ? '#c77dff' : '#ffd98a';
       v.mist = rich ? '#d8b8ff' : '#ffe7a8';
-      const wood = std(rich ? '#7a3e6a' : '#a0682e');
-      const iron = std('#8a8a98', { metalness: 0.5, roughness: 0.4 });
-      root.add(mesh(new THREE.BoxGeometry(0.8, 0.42, 0.52), wood, 0, 0.21, 0));
-      // assi in rilievo e cerchiature
-      for (const y of [0.1, 0.32]) root.add(mesh(new THREE.BoxGeometry(0.82, 0.03, 0.54), std(rich ? '#4a2440' : '#5a3a1c'), 0, y, 0));
-      for (const x of [-0.3, 0.3]) root.add(mesh(new THREE.BoxGeometry(0.06, 0.44, 0.55), iron, x, 0.22, 0));
-      // fondo dorato che si vede da aperto
-      root.add(mesh(new THREE.BoxGeometry(0.7, 0.02, 0.42), glowMat(rich ? '#9a6aff' : '#ffcf6a', 0.9), 0, 0.4, 0));
-      // coperchio: perno sul bordo posteriore
-      const hinge = new THREE.Group();
-      hinge.position.set(0, 0.42, -0.26);
-      const lidMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.8, 10, 1, false, 0, Math.PI), wood);
-      lidMesh.rotation.z = Math.PI / 2;
-      lidMesh.rotation.y = Math.PI / 2;
-      lidMesh.position.set(0, 0, 0.26);
-      lidMesh.castShadow = true;
-      hinge.add(lidMesh);
-      for (const x of [-0.3, 0.3]) {
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.275, 0.275, 0.06, 10, 1, false, 0, Math.PI), iron);
-        band.rotation.z = Math.PI / 2;
-        band.rotation.y = Math.PI / 2;
-        band.position.set(x, 0, 0.26);
-        hinge.add(band);
+      const W = 0.8;
+      const H = 0.4;
+      const D = 0.5;
+      const woodC = rich ? '#6e3a62' : '#9a6230';
+      const wood = std(woodC);
+      const woodD = std(rich ? '#4a2440' : '#6a4020');
+      const iron = std('#7c7c8a', { metalness: 0.6, roughness: 0.35 });
+      const gold = std(trim, { metalness: 0.85, roughness: 0.25 });
+      // piedini
+      for (const x of [-1, 1]) for (const z of [-1, 1]) root.add(mesh(new THREE.BoxGeometry(0.09, 0.05, 0.09), iron, x * (W / 2 - 0.05), 0.025, z * (D / 2 - 0.05)));
+      // cassa: tre assi orizzontali per lato con le fughe scure
+      const y0 = 0.05;
+      root.add(mesh(new THREE.BoxGeometry(W - 0.02, H, D - 0.02), woodD, 0, y0 + H / 2, 0));
+      for (let i = 0; i < 3; i++) {
+        const py = y0 + (i + 0.5) * (H / 3);
+        root.add(mesh(new THREE.BoxGeometry(W, H / 3 - 0.018, D), i % 2 ? wood : std(shadeHex(woodC, 1.08)), 0, py, 0));
       }
-      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), std(trim, { metalness: 0.8, roughness: 0.3 }));
-      lock.position.set(0, -0.02, 0.53);
-      hinge.add(lock);
+      // angolari di ferro sui quattro spigoli verticali
+      for (const x of [-1, 1]) for (const z of [-1, 1]) root.add(mesh(new THREE.BoxGeometry(0.05, H + 0.01, 0.05), iron, x * (W / 2), y0 + H / 2, z * (D / 2)));
+      // cerchiature che girano attorno alla cassa
+      for (const x of [-0.24, 0.24]) root.add(mesh(new THREE.BoxGeometry(0.05, H + 0.005, D + 0.012), iron, x, y0 + H / 2, 0));
+      // maniglie ad anello sui fianchi
+      for (const x of [-1, 1]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 5, 10, Math.PI), iron);
+        ring.rotation.set(Math.PI, Math.PI / 2, 0);
+        ring.position.set(x * (W / 2 + 0.015), y0 + H * 0.62, 0);
+        root.add(ring);
+      }
+      // piastra della serratura sulla cassa, col buco della chiave
+      root.add(mesh(new THREE.BoxGeometry(0.15, 0.13, 0.025), gold, 0, y0 + H - 0.08, D / 2 + 0.012));
+      root.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.01), std('#1a1208'), 0, y0 + H - 0.085, D / 2 + 0.026));
+      // fondo dorato che si vede da aperto (dentro la cassa, sotto il bordo)
+      root.add(mesh(new THREE.BoxGeometry(W - 0.1, 0.02, D - 0.1), glowMat(rich ? '#9a6aff' : '#ffcf6a', 0.9), 0, y0 + H - 0.04, 0));
+      // monete ammucchiate dentro
+      for (let i = 0; i < 7; i++) root.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 8), gold, -0.22 + (i % 4) * 0.14, y0 + H - 0.025 + Math.floor(i / 4) * 0.012, -0.08 + Math.floor(i / 4) * 0.12));
+      // coperchio: mezzo cilindro con l'asse lungo la larghezza, perno sul bordo posteriore alto
+      const hinge = new THREE.Group();
+      hinge.position.set(0, y0 + H, -D / 2);
+      const lid = new THREE.Group();
+      lid.position.set(0, 0, D / 2);
+      const R = D / 2;
+      const dome = new THREE.Mesh(new THREE.CylinderGeometry(R, R, W, 12, 1, false, 0, Math.PI), wood);
+      dome.rotation.z = Math.PI / 2;
+      dome.scale.set(0.62, 1, 1);
+      dome.castShadow = true;
+      lid.add(dome);
+      // i due fianchi del coperchio (mezzi dischi) e il bordo
+      for (const x of [-1, 1]) {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.005, R + 0.005, 0.03, 12, 1, false, 0, Math.PI), woodD);
+        cap.rotation.z = Math.PI / 2;
+        cap.scale.set(0.64, 1, 1);
+        cap.position.x = x * (W / 2 - 0.015);
+        lid.add(cap);
+      }
+      lid.add(mesh(new THREE.BoxGeometry(W + 0.01, 0.03, D + 0.01), woodD, 0, 0.015, 0));
+      // fasce di ferro sul coperchio, allineate alle cerchiature della cassa
+      for (const x of [-0.24, 0.24]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.012, R + 0.012, 0.05, 12, 1, false, 0, Math.PI), iron);
+        band.rotation.z = Math.PI / 2;
+        band.scale.set(0.64, 1, 1);
+        band.position.x = x;
+        lid.add(band);
+      }
+      // linguetta della serratura che scende sul davanti
+      lid.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 0.02), gold, 0, -0.02, R + 0.014));
+      // borchie lungo il bordo
+      for (const x of [-0.34, -0.12, 0.12, 0.34]) lid.add(mesh(new THREE.OctahedronGeometry(0.022), gold, x, 0.03, R + 0.008));
+      hinge.add(lid);
       root.add(hinge);
-      // borchie agli angoli
-      for (const x of [-0.38, 0.38]) for (const z of [-0.24, 0.24]) root.add(mesh(new THREE.OctahedronGeometry(0.04), std(trim, { metalness: 0.8, roughness: 0.3 }), x, 0.4, z));
       // bagliore che filtra dalla fessura del coperchio
-      const crack = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.02, 0.02), glowMat(v.color));
-      crack.position.set(0, 0.43, 0.27);
+      const crack = new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 0.012, 0.012), glowMat(v.color));
+      crack.position.set(0, y0 + H + 0.004, D / 2 + 0.004);
       root.add(crack);
       v.glow.push(crack);
       root.userData.hinge = hinge;
-      root.rotation.y = ((p.x * 7 + p.z * 13) % 6) * 0.12 - 0.3;
+      // dritto, rivolto verso la camera
+      root.rotation.y = 0;
       break;
     }
   }
@@ -528,7 +573,19 @@ export function animateProp(v: PropView, t: number, dt: number) {
   // baule: il coperchio si spalanca con un rimbalzo; quando il baule si riempie di nuovo si richiude
   const hinge = v.root.userData.hinge as THREE.Object3D | undefined;
   if (hinge) {
-    const want = v.used ? -1.95 : 0;
+    // anticipazione: appena aperto il coperchio trema e si solleva appena, poi si spalanca
+    if (hinge.userData.wasUsed === undefined) hinge.userData.wasUsed = v.used;
+    if (v.used && !hinge.userData.wasUsed) hinge.userData.rattle = 0.22;
+    hinge.userData.wasUsed = v.used;
+    const rattle = (hinge.userData.rattle as number | undefined) ?? 0;
+    if (rattle > 0) {
+      hinge.userData.rattle = rattle - dt;
+      hinge.rotation.x = -0.06 - Math.abs(Math.sin(rattle * 70)) * 0.08;
+      hinge.position.x = Math.sin(rattle * 90) * 0.012;
+      return;
+    }
+    hinge.position.x = 0;
+    const want = v.used ? -1.85 : 0;
     const vel = (hinge.userData.vel as number | undefined) ?? 0;
     // molla smorzata: va un po' oltre e torna (natural-motion: follow-through)
     const nv = (vel + (want - hinge.rotation.x) * 90 * dt) * Math.max(0, 1 - 9 * dt);

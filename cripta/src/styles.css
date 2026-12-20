@@ -5432,3 +5432,32 @@ button.ability.tech {
     animation: none;
   }
 }
+
+/* baule: scheda dell'oggetto scelto al posto della bisaccia */
+.loot-side .inv-detail {
+  animation: loot-detail-in 0.18s ease-out;
+}
+.loot-side .inv-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.inv-hint {
+  text-align: center;
+  font-size: 0.62rem;
+  color: var(--muted, #b8ab90);
+}
+.loot-side .inv-detail-head .coin-icon {
+  width: 40px;
+  height: 40px;
+}
+@keyframes loot-detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loot-side .inv-detail {
+    animation: none;
+  }
+}

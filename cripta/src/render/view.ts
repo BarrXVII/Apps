@@ -103,6 +103,9 @@ interface Floater {
   z: number;
   t: number;
   max: number;
+  /** scritte degli oggetti: punto fisso sullo schermo da cui salgono piano */
+  sx?: number;
+  sy?: number;
 }
 
 const MAX_PARTICLES = 1000;
@@ -1216,8 +1219,10 @@ export class GameView {
     (this.scene.background as THREE.Color).copy(this.fogColor);
     (this.scene.fog as THREE.Fog).color.copy(this.fogColor);
     if (this.ow.water) {
-      this.ow.water.offset.x = Math.sin(this.time * 0.4) * 0.002;
-      this.ow.water.offset.y = this.time * 0.0015;
+      // il riflesso resta fermo sopra l'acqua (se scorre finisce sui prati come chiazze bianche):
+      // luccica cambiando piano intensità
+      this.ow.water.offset.set(0, 0);
+      if (this.ow.waterMat) this.ow.waterMat.opacity = 0.75 + Math.sin(this.time * 1.3) * 0.25;
     }
     // fumo dai comignoli e dal cratere
     this.smokeT += dt;
@@ -2006,12 +2011,18 @@ export class GameView {
     const st = this.time * 34;
     const kx = this.calm ? 0 : this.kick.x;
     const kz = this.calm ? 0 : this.kick.y;
+    // la camera si muove a passi di un pixel della grafica a bassa risoluzione: così bordi sottili,
+    // recinti e fili d'erba non tremolano mentre cammini (a ogni mezzo pixel cambiavano forma)
+    const px = (2 * distance * Math.tan(vfov / 2)) / Math.max(1, this.pixel.height);
+    const ctx = Math.round((this.camTarget.x + kx) / px) * px;
+    const pz = px / Math.sin(elev);
+    const ctz = Math.round((this.camTarget.z + kz) / pz) * pz;
     this.camera.position.set(
-      this.camTarget.x + kx + (Math.sin(st * 1.7) * 0.6 + Math.sin(st * 3.1) * 0.4) * shake * 0.5,
+      ctx + (Math.sin(st * 1.7) * 0.6 + Math.sin(st * 3.1) * 0.4) * shake * 0.5,
       Math.sin(elev) * distance + (Math.sin(st * 2.3) * 0.6 + Math.sin(st * 4.3) * 0.4) * shake * 0.5,
-      this.camTarget.z + kz + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
+      ctz + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
     );
-    this.camera.lookAt(this.camTarget.x + kx, 0.5, this.camTarget.z + kz);
+    this.camera.lookAt(ctx, 0.5, ctz);
     // scossa, spinta e zoom si smorzano col tempo vero, anche durante il fermo-immagine
     this.trauma = Math.max(0, this.trauma - real * 1.6);
     this.kick.multiplyScalar(Math.exp(-real * 14));
@@ -2509,7 +2520,8 @@ export class GameView {
       for (const m of rig.mats) {
         if (tint) {
           m.emissive.set(tint);
-          m.emissiveIntensity = tint === '#fff0d8' ? 0.32 : 0.6;
+          // sull'eroe il lampo è più tenue: con tanti colpi di fila sembrava un fantasma bianco che lampeggia
+          m.emissiveIntensity = tint === '#fff0d8' ? (u.team === 'eroi' ? 0.14 : 0.32) : 0.6;
         } else {
           m.emissive.copy(m.userData.baseEmissive as THREE.Color);
           m.emissiveIntensity = m.userData.baseEI as number;
@@ -3171,6 +3183,19 @@ export class GameView {
         return false;
       }
       const k = f.t / f.max;
+      if (f.rise > 1.2) {
+        // scritte degli oggetti: ferme sullo schermo dove sono nate, salgono piano solo verso l'alto
+        if (f.sx === undefined || f.sy === undefined) {
+          this.tmp.set(f.x, f.y, f.z).project(this.camera);
+          f.sx = (this.tmp.x * 0.5 + 0.5) * w;
+          f.sy = (-this.tmp.y * 0.5 + 0.5) * h;
+        }
+        const up = k * Math.min(70, h * 0.16);
+        const sc = 0.85 + 0.15 * Math.min(1, k / 0.06);
+        f.el.style.transform = `translate(${f.sx.toFixed(1)}px, ${(f.sy - up).toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+        f.el.style.opacity = String(k < 0.04 ? k / 0.04 : k > 0.62 ? (1 - k) / 0.38 : 1);
+        return true;
+      }
       // sale veloce e rallenta, scivolando di lato: un arco, non una linea retta
       const rise = f.rise > 1.2 ? k : easeOutCubic(k);
       this.tmp.set(f.x + f.dir * rise * 0.45, f.y + rise * f.rise, f.z).project(this.camera);

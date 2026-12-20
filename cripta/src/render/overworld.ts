@@ -88,8 +88,9 @@ interface Batch {
 export interface OverworldScene {
   group: THREE.Group;
   lamps: { x: number; z: number; flame: THREE.Mesh }[];
-  /** acqua: si anima facendo scorrere la texture */
+  /** acqua: il velo dei riflessi, che luccica */
   water: THREE.Texture | null;
+  waterMat: THREE.MeshBasicMaterial | null;
   /** punti da cui sale fumo (cratere, comignoli) */
   smoke: { x: number; y: number; z: number; color: string }[];
   /** case: muri e tetto diventano trasparenti quando coprono l'eroe */
@@ -127,6 +128,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
 
   // riflesso dell'acqua: un velo che scorre piano sopra fiume e laghi
   let water: THREE.Texture | null = null;
+  let waterMat: THREE.MeshBasicMaterial | null = null;
   {
     const cv = document.createElement('canvas');
     cv.width = d.w * 2;
@@ -136,10 +138,11 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     for (let y = 0; y < d.h; y++)
       for (let x = 0; x < d.w; x++) {
         if (d.ground[y * d.w + x] !== G.ACQUA) continue;
-        g.fillStyle = 'rgba(120,170,210,0.25)';
+        // velo leggero: troppo chiaro faceva sembrare il fiume una striscia bianca
+        g.fillStyle = 'rgba(90,140,190,0.12)';
         g.fillRect(x * 2, y * 2, 2, 2);
-        if (wr() < 0.3) {
-          g.fillStyle = 'rgba(220,240,255,0.6)';
+        if (wr() < 0.1) {
+          g.fillStyle = 'rgba(200,230,255,0.35)';
           g.fillRect(x * 2 + Math.floor(wr() * 2), y * 2, 1, 1);
         }
       }
@@ -147,7 +150,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     water.magFilter = water.minFilter = THREE.NearestFilter;
     water.generateMipmaps = false;
     water.wrapS = water.wrapT = THREE.RepeatWrapping;
-    const wm = new THREE.Mesh(new THREE.PlaneGeometry(d.w, d.h, d.w / 2, d.h / 2), new THREE.MeshBasicMaterial({ map: water, transparent: true, depthWrite: false }));
+    waterMat = new THREE.MeshBasicMaterial({ map: water, transparent: true, depthWrite: false });
+    const wm = new THREE.Mesh(new THREE.PlaneGeometry(d.w, d.h, d.w / 2, d.h / 2), waterMat);
     wm.rotation.x = -Math.PI / 2;
     wm.position.set(d.w / 2, 0.015, d.h / 2);
     group.add(wm);
@@ -620,5 +624,5 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     if (!m) return;
     for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
   });
-  return { group, lamps, water, smoke, houses: houseFades };
+  return { group, lamps, water, waterMat, smoke, houses: houseFades };
 }

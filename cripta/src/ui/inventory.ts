@@ -261,6 +261,7 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
     for (const s of loot.items) s.n -= hooks.take(s.id, s.n);
     loot.items = loot.items.filter((s) => s.n > 0);
     const left = loot.potions + loot.items.length;
+    sel = null;
     play(got || !left ? 'moneta' : 'tap');
     if (!left) close();
     else {
@@ -282,6 +283,7 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
   window.addEventListener('keydown', onKey, true);
   const chest = h('div', { class: 'inv-grid loot' });
   const bag = h('div', { class: 'inv-grid mini' });
+  const side = h('div', { class: 'inv-left loot-side' });
   const note = h('div', { class: 'inv-note' });
   let noteT = 0;
   const flash = (t: string) => {
@@ -289,6 +291,42 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
     note.classList.add('show');
     clearTimeout(noteT);
     noteT = window.setTimeout(() => note.classList.remove('show'), 1800);
+  };
+  // un tocco: scheda dell'oggetto (descrizione, effetti); un secondo tocco sullo stesso: nella bisaccia
+  let sel: string | null = null;
+  const takeOne = (id: string) => {
+    if (id === 'monete') {
+      hooks.take('monete', loot.coins);
+      loot.coins = 0;
+      play('moneta');
+    } else {
+      const have = id === 'pozione' ? loot.potions : (loot.items.find((x) => x.id === id)?.n ?? 0);
+      const took = hooks.take(id, have);
+      if (!took) {
+        flash(id === 'pozione' ? 'Hai già tutte le pozioni che puoi portare' : 'La bisaccia è piena');
+        play('tap');
+        return;
+      }
+      if (id === 'pozione') loot.potions -= took;
+      else {
+        const st = loot.items.find((x) => x.id === id)!;
+        st.n -= took;
+        loot.items = loot.items.filter((x) => x.n > 0);
+      }
+      play('cibo');
+      flash(`${ITEM_BY_ID[id].name} ×${took} nella bisaccia`);
+    }
+    sel = null;
+    if (!loot.coins && !loot.potions && !loot.items.length) close();
+    else render();
+  };
+  const pick = (id: string) => {
+    if (sel === id) takeOne(id);
+    else {
+      sel = id;
+      play('tap');
+      render();
+    }
   };
   const render = (anim = false) => {
     chest.textContent = '';
@@ -298,48 +336,38 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
         h(
           'button',
           {
-            class: 'inv-slot coins',
+            class: `inv-slot coins${sel === 'monete' ? ' on' : ''}`,
             type: 'button',
             style: `animation-delay:${anim ? i++ * 70 : 0}ms`,
-            onclick: () => {
-              hooks.take('monete', loot.coins);
-              loot.coins = 0;
-              play('moneta');
-              render();
-            },
+            onclick: () => pick('monete'),
           },
           coinIcon(),
           h('b', null, String(loot.coins)),
         ),
       );
-    const one = (id: string, n: number, after: (took: number) => void) =>
-      chest.append(
-        slotEl(
-          id,
-          n,
-          false,
-          () => {
-            const took = hooks.take(id, n);
-            if (!took) {
-              flash(id === 'pozione' ? 'Hai già tutte le pozioni che puoi portare' : 'La bisaccia è piena');
-              play('tap');
-              return;
-            }
-            after(took);
-            play('cibo');
-            if (!loot.coins && !loot.potions && !loot.items.length) close();
-            else render();
-          },
-          anim ? i++ * 70 : 0,
-        ),
-      );
-    if (loot.potions) one('pozione', loot.potions, (t) => (loot.potions -= t));
-    for (const s of loot.items) one(s.id, s.n, (t) => ((s.n -= t), (loot.items = loot.items.filter((x) => x.n > 0))));
+    const one = (id: string, n: number) => chest.append(slotEl(id, n, sel === id, () => pick(id), anim ? i++ * 70 : 0));
+    if (loot.potions) one('pozione', loot.potions);
+    for (const s of loot.items) one(s.id, s.n);
     if (!chest.childElementCount) chest.append(h('p', { class: 'journal-empty' }, 'Il baule è vuoto.'));
-    bag.textContent = '';
-    if (hooks.potions()) bag.append(slotEl('pozione', hooks.potions(), false, () => {}));
-    for (const s of hooks.inv()) bag.append(slotEl(s.id, s.n, false, () => {}));
-    for (let k = hooks.inv().length; k < INV_SLOTS; k++) bag.append(h('span', { class: 'inv-slot void' }));
+    // a destra: la scheda dell'oggetto scelto, altrimenti la bisaccia
+    side.textContent = '';
+    if (sel) {
+      const take = h('div', { class: 'inv-actions' }, h('button', { class: 'btn primary', type: 'button', onclick: () => takeOne(sel!) }, 'Prendi'), h('small', { class: 'inv-hint' }, 'oppure tocca di nuovo l’oggetto'));
+      if (sel === 'monete')
+        side.append(
+          h('div', { class: 'inv-detail', style: '--rc:#ffd23f' }, h('div', { class: 'inv-detail-head' }, coinIcon(), h('div', null, h('b', null, `${loot.coins} monete`), h('small', null, 'Monete d’oro'))), h('p', { class: 'inv-desc' }, 'Si spendono nelle botteghe del villaggio e dai mercanti.'), take),
+        );
+      else {
+        const n = sel === 'pozione' ? loot.potions : (loot.items.find((x) => x.id === sel)?.n ?? 0);
+        side.append(detailEl(sel, n, take));
+      }
+    } else {
+      bag.textContent = '';
+      if (hooks.potions()) bag.append(slotEl('pozione', hooks.potions(), false, () => {}));
+      for (const s of hooks.inv()) bag.append(slotEl(s.id, s.n, false, () => {}));
+      for (let k = hooks.inv().length; k < INV_SLOTS; k++) bag.append(h('span', { class: 'inv-slot void' }));
+      side.append(h('h3', null, 'Bisaccia'), bag);
+    }
   };
   const box = h(
     'div',
@@ -347,8 +375,8 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
     h(
       'div',
       { class: 'modal inventory loot-box', role: 'dialog', 'aria-label': hooks.name },
-      h('div', { class: 'inv-head' }, h('h2', null, hooks.name), h('span', { class: 'inv-count' }, 'Tocca un oggetto per prenderlo'), h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
-      h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, h('h3', null, 'Nel baule'), chest), h('div', { class: 'inv-left' }, h('h3', null, 'Bisaccia'), bag)),
+      h('div', { class: 'inv-head' }, h('h2', null, hooks.name), h('span', { class: 'inv-count' }, 'Un tocco per vederlo, due per prenderlo'), h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, h('h3', null, 'Nel baule'), chest), side),
       h('div', { class: 'loot-actions' }, h('button', { class: 'btn primary wide', type: 'button', onclick: takeAll }, 'Prendi tutto')),
       note,
     ),

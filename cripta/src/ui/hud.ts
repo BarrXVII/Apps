@@ -247,6 +247,12 @@ export class Hud {
     const atkUp = (e: PointerEvent) => this.release(`p${e.pointerId}`);
     this.atkBtn.addEventListener('pointerup', atkUp);
     this.atkBtn.addEventListener('pointercancel', atkUp);
+    // il dito può alzarsi altrove (una finestra che si apre, il tasto che si sposta, la cattura persa):
+    // senza questi l'eroe continuava ad attaccare da solo
+    this.atkBtn.addEventListener('lostpointercapture', atkUp);
+    window.addEventListener('pointerup', (e) => this.holding.has(`p${e.pointerId}`) && atkUp(e), true);
+    window.addEventListener('pointercancel', (e) => this.holding.has(`p${e.pointerId}`) && atkUp(e), true);
+    document.addEventListener('visibilitychange', () => document.hidden && this.releaseAll());
     // parata: tenuto premuto alza la guardia
     const blockDown = (e: PointerEvent) => {
       e.stopPropagation();
@@ -419,6 +425,18 @@ export class Hud {
     if (!this.world) return;
     this.world.input.attackTap = true;
     this.world.input.attack = true;
+  }
+  /** Lascia tutto: attacco, parata, joystick. */
+  releaseAll() {
+    this.holding.clear();
+    this.atkBtn.classList.remove('down');
+    this.blockBtn.classList.remove('down');
+    if (this.world) {
+      this.world.input.attack = false;
+      this.world.input.block = false;
+    }
+    this.touch = null;
+    this.resetStick();
   }
   private release(id: string) {
     this.holding.delete(id);
@@ -769,7 +787,9 @@ export class Hud {
       const r = pin.getBoundingClientRect();
       const clash = (dy: number) => this.fixed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       let dy = NaN;
-      for (let s = 0; s < 200; s += 6) {
+      const prev = Number(pin.dataset.dy ?? 0);
+      if (prev && !clash(prev) && r.bottom + prev < window.innerHeight * 0.75 && r.top + prev > 4) dy = prev;
+      for (let s = 0; s < 200 && Number.isNaN(dy); s += 6) {
         if (!clash(s) && r.bottom + s < window.innerHeight * 0.75) {
           dy = s;
           break;
@@ -779,6 +799,7 @@ export class Hud {
           break;
         }
       }
+      pin.dataset.dy = Number.isNaN(dy) ? '0' : String(dy);
       if (Number.isNaN(dy)) pin.style.visibility = 'hidden';
       else {
         pin.style.visibility = '';
@@ -788,13 +809,28 @@ export class Hud {
     }
     const hits = (r: DOMRect, dy: number, m: number) => taken.some((o) => r.left < o.right + m && r.right > o.left - m && r.top + dy < o.bottom + m && r.bottom + dy > o.top - m);
     for (const { e, r } of rects) {
-      const hit = hits(r, 0, 4);
-      e.classList.toggle('covered', hit);
-      if (!hit) taken.push(r);
+      // isteresi: un nome cambia stato solo se lo stesso esito si ripete, così non lampeggia
+      // mentre la camera si muove e i rettangoli si sfiorano
+      const hit = hits(r, 0, e.classList.contains('covered') ? 0 : 4);
+      const was = e.classList.contains('covered');
+      if (hit !== was) {
+        const n = Number(e.dataset.flip ?? 0) + 1;
+        e.dataset.flip = String(n);
+        if (n >= 3) {
+          e.classList.toggle('covered', hit);
+          e.dataset.flip = '0';
+        }
+      } else e.dataset.flip = '0';
+      if (!e.classList.contains('covered')) taken.push(r);
     }
     // numeri del danno e scritte nel mondo: i più nuovi salgono sopra gli altri, mai sotto un pannello
     const floaters = Array.from(document.querySelectorAll<HTMLElement>('.floater')).reverse();
     for (const f of floaters) {
+      // le scritte degli oggetti si piazzano una volta sola: poi restano ferme e salgono piano
+      if (f.dataset.off) {
+        taken.push(f.getBoundingClientRect());
+        continue;
+      }
       f.style.translate = '';
       const r = f.getBoundingClientRect();
       if (r.width === 0) continue;
@@ -833,6 +869,7 @@ export class Hud {
       }
       f.style.visibility = '';
       if (dy || dx) f.style.translate = `${dx.toFixed(0)}px ${dy.toFixed(0)}px`;
+      if (f.classList.contains('object')) f.dataset.off = `${dx},${dy}`;
       taken.push(new DOMRect(r.left + dx, r.top + dy, r.width, r.height));
     }
   }

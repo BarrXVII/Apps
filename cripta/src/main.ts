@@ -1483,7 +1483,7 @@ function handleEvents(events: GameEvent[]) {
     // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
     else if (e.k === 'casa') setTimeout(enterHouse, 0);
     else if (e.k === 'edificio') setTimeout(() => enterBuilding(e.id), 0);
-    else if (e.k === 'scrigno') setTimeout(() => openChest(e.key, e.tier, e.name, e.rich), 650);
+    else if (e.k === 'scrigno') setTimeout(() => openChest(e.key, e.tier, e.name, e.rich), 1000);
     else if (e.k === 'fame')
       hud.flash(
         e.level === 'vuota' ? 'Stai morendo di fame! Mangia qualcosa' : e.level === 'secco' ? 'Stai morendo di sete! Bevi qualcosa' : e.level === 'sete' ? 'Hai sete: apri la bisaccia e bevi' : 'Hai fame: apri la bisaccia e mangia',
