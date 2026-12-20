@@ -806,6 +806,13 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       // toppa sul ginocchio e laccio dello stivale
       at(k.box(0.1, 0.07, 0.02, shade(s.second, 0.75)), 0, -legH * 0.45, 0.085),
       at(k.box(0.17, 0.02, 0.19, shade(boot, 0.6)), 0, -legH * 0.8, 0.005),
+      // suola scura che sporge appena, tacco dietro e punta lucida: il piede si legge da ogni lato
+      at(k.box(0.172, 0.026, 0.262, shade(boot, 0.45)), 0, -legH + 0.01, 0.044),
+      at(k.box(0.15, 0.05, 0.05, shade(boot, 0.55)), 0, -legH + 0.03, -0.072),
+      at(k.box(0.12, 0.03, 0.05, shade(boot, 1.35)), 0, -legH + 0.058, 0.142),
+      // piega dei calzoni sopra lo stivale e cucitura laterale
+      at(k.box(0.157, 0.035, 0.166, shade(s.second, 0.82)), 0, -legH * 0.6 + 0.03, 0),
+      at(k.box(0.012, legH * 0.5, 0.012, shade(s.second, 0.65)), 0.078, -legH * 0.3, 0),
     );
     if (armored) g.add(at(k.box(0.11, 0.09, 0.04, s.trim, METAL), 0, -legH * 0.55, 0.095));
     return g;
@@ -818,6 +825,10 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
 
   const torsoY = legH + torsoH / 2;
   body.add(at(k.box(torsoW, torsoH, 0.28, s.main), 0, torsoY, 0));
+  // luce e ombra sul busto: i fianchi più scuri, la linea delle spalle più chiara, la cucitura sulla schiena
+  for (const x of [-1, 1]) body.add(at(k.box(0.012, torsoH * 0.86, 0.236, shade(s.main, 0.78)), x * (torsoW / 2 + 0.005), torsoY - torsoH * 0.04, 0));
+  body.add(at(k.box(torsoW * 0.94, 0.03, 0.252, shade(s.main, 1.18)), 0, torsoY + torsoH / 2 + 0.008, -0.004));
+  body.add(at(k.box(0.014, torsoH * 0.8, 0.012, shade(s.main, 0.66)), 0, torsoY, -0.146));
   // petto: ogni eroe ha il suo taglio d'abito
   const zf = 0.145;
   const top = torsoY + torsoH / 2;
@@ -996,7 +1007,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   // cintura con fibbia e borsello
   body.add(at(k.box(torsoW + 0.03, 0.075, 0.31, LEATHER), 0, legH + 0.07, 0));
   body.add(at(k.box(0.08, 0.07, 0.03, s.trim, METAL), 0, legH + 0.07, 0.16));
-  body.add(at(k.box(0.045, 0.035, 0.03, shade(LEATHER, 0.7)), 0, legH + 0.07, 0.165));
+  body.add(at(k.box(0.045, 0.035, 0.026, shade(LEATHER, 0.7)), 0, legH + 0.07, 0.167));
   body.add(at(k.box(0.012, 0.05, 0.02, s.trim, METAL), 0, legH + 0.07, 0.18));
   body.add(at(k.box(0.09, 0.1, 0.07, shade(LEATHER, 1.3)), -torsoW / 2 + 0.03, legH + 0.0, 0.127));
   body.add(at(k.box(0.095, 0.045, 0.075, shade(LEATHER, 1.05)), -torsoW / 2 + 0.03, legH + 0.04, 0.13));
@@ -1089,6 +1100,11 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       // pollice e cucitura della spalla
       at(k.box(0.035, 0.05, 0.04, armored ? IRON : shade(s.skin, 0.92), armored ? METAL : {}), -side * 0.055, -0.37, 0.04),
       at(k.box(0.135, 0.02, 0.145, shade(s.main, 0.7)), 0, -0.09, 0),
+      // dita: nocche più chiare e tre solchi, così la mano non è un cubetto
+      at(k.box(0.104, 0.02, 0.06, armored ? shade(IRON, 1.3) : shade(s.skin, 1.06), armored ? METAL : {}), 0, -0.37, 0.024),
+      at(k.box(0.006, 0.04, 0.008, armored ? '#1c1c20' : shade(s.skin, 0.72)), -0.025, -0.41, 0.051),
+      at(k.box(0.006, 0.04, 0.008, armored ? '#1c1c20' : shade(s.skin, 0.72)), 0, -0.41, 0.051),
+      at(k.box(0.006, 0.04, 0.008, armored ? '#1c1c20' : shade(s.skin, 0.72)), 0.025, -0.41, 0.051),
     );
     if (puffy) {
       // polsino a coste della manica imbottita
