@@ -530,6 +530,8 @@ export class World {
   private attackBuf = 0;
   /** secondo giocatore (in due): la sua squadra, il suo eroe e i suoi comandi */
   p2: PlayerCtx | null = null;
+  /** duello amichevole fra i due giocatori (solo in due): al meglio dei tre round */
+  duel: { round: number; score: [number, number]; phase: 'conta' | 'via' | 'pausa' | 'fine'; t: number; said: number } | null = null;
   /** in due: le squadre dei giocatori che sono in un menu (non prendono danni) */
   sheltered = new Set<HeroSlot[]>();
   /** secondi prima che il secondo giocatore, caduto con tutta la squadra, torni in piedi */
@@ -1088,6 +1090,10 @@ export class World {
         return 0;
       }
     }
+    if (this.duel && src && this.duelFoe(tgt, src)) {
+      dmg = this.duelHit(src, tgt, dmg);
+      if (dmg <= 0) return 0;
+    }
     tgt.hp -= dmg;
     tgt.hitFlash = 0.15;
     // gli eroi consumano l'equilibrio dei mostri: più il colpo è pesante, più li sbilancia
@@ -1402,7 +1408,7 @@ export class World {
     let best: Unit | null = null;
     let bd = maxD;
     for (const u of this.units) {
-      if (u.dead || u.team === team) continue;
+      if (u.dead || (u.team === team && !this.duelFoe(u, this.hero))) continue;
       // chi è al riparo (in un menu, o dentro casa mentre l'amico esplora) non si fa inseguire
       if (u.pteam && this.sheltered.has(u.pteam)) continue;
       const d = dist(x, z, u.x, u.z) - u.r;
@@ -1415,7 +1421,98 @@ export class World {
   }
 
   private foesInRadius(x: number, z: number, r: number, team: Team): Unit[] {
-    return this.units.filter((u) => !u.dead && u.team !== team && dist(x, z, u.x, u.z) <= r + u.r);
+    return this.units.filter((u) => !u.dead && (u.team !== team || this.duelFoe(u, this.hero)) && dist(x, z, u.x, u.z) <= r + u.r);
+  }
+
+  // ───────────────────────── duello amichevole (solo in due) ─────────────────────────
+
+  /** In duello l'eroe dell'altro giocatore conta come avversario (solo per i colpi degli eroi). */
+  private duelFoe(u: Unit, attacker: Unit | null): boolean {
+    const d = this.duel;
+    if (!d || d.phase !== 'via' || !attacker || attacker.kind !== 'eroe' || u.kind !== 'eroe' || u === attacker) return false;
+    return !!u.pteam && !!attacker.pteam && u.pteam !== attacker.pteam;
+  }
+
+  /** Sfida l'amico: serve essere in due e vicini. Restituisce il motivo se non si può. */
+  startDuel(): string | null {
+    if (!this.p2) return 'Serve un amico nella partita';
+    if (this.duel && this.duel.phase !== 'fine') return 'C’è già un duello in corso';
+    const a = this.hero;
+    const b = this.p2.hero;
+    if (a.dead || b.dead) return 'Uno dei due eroi è a terra';
+    if (dist(a.x, a.z, b.x, b.z) > 10) return 'Avvicinatevi per sfidarvi';
+    this.duel = { round: 1, score: [0, 0], phase: 'conta', t: 3.2, said: 4 };
+    this.events.push({ k: 'testo', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, text: 'Duello! Round 1', color: '#ffd166' });
+    this.events.push({ k: 'suono', s: 'campana' });
+    return null;
+  }
+
+  stopDuel() {
+    if (!this.duel) return;
+    this.duel = null;
+  }
+
+  private duelTick(dt: number) {
+    const d = this.duel;
+    if (!d) return;
+    if (!this.p2) {
+      this.duel = null;
+      return;
+    }
+    const a = this.hero;
+    const b = this.p2.hero;
+    const mx = (a.x + b.x) / 2;
+    const mz = (a.z + b.z) / 2;
+    d.t -= dt;
+    if (d.phase === 'conta') {
+      const n = Math.ceil(d.t);
+      if (n < d.said && n >= 1) {
+        d.said = n;
+        this.events.push({ k: 'testo', x: mx, z: mz, text: String(n), color: '#ffe28a' });
+        this.events.push({ k: 'suono', s: 'freccette' });
+      }
+      if (d.t <= 0) {
+        d.phase = 'via';
+        this.events.push({ k: 'testo', x: mx, z: mz, text: 'Via!', color: '#ff6b4a' });
+        this.events.push({ k: 'suono', s: 'ruggito' });
+      }
+    } else if (d.phase === 'via') {
+      // troppo lontani: il duello finisce senza vincitori
+      if (dist(a.x, a.z, b.x, b.z) > 22 || a.dead || b.dead) {
+        this.events.push({ k: 'testo', x: mx, z: mz, text: 'Duello interrotto', color: '#c8d0d8' });
+        this.duel = null;
+      }
+    } else if (d.phase === 'pausa' && d.t <= 0) {
+      d.round++;
+      d.phase = 'conta';
+      d.t = 3.2;
+      d.said = 4;
+      this.events.push({ k: 'testo', x: mx, z: mz, text: `Round ${d.round}`, color: '#ffd166' });
+    } else if (d.phase === 'fine' && d.t <= 0) {
+      this.duel = null;
+    }
+  }
+
+  /** Un colpo di duello: danni ridotti, e chi scende sotto un ottavo di vita perde il round. */
+  private duelHit(src: Unit, tgt: Unit, dmg: number): number {
+    const d = this.duel!;
+    dmg = Math.max(1, Math.round(dmg * 0.35));
+    if (tgt.hp - dmg > tgt.maxHp * 0.125) return dmg;
+    // round finito: si torna in salute e ci si allontana un poco
+    const hostTeam = this.flipped ? this.p2!.team : this.team;
+    const hostWon = src.pteam === hostTeam;
+    d.score[hostWon ? 0 : 1]++;
+    tgt.hp = tgt.maxHp;
+    src.hp = src.maxHp;
+    this.push(src, tgt, 2);
+    const done = d.score[0] >= 2 || d.score[1] >= 2;
+    const name = this.slotOf(src)?.def.name ?? 'Eroe';
+    this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: done ? `${name} vince il duello! ${d.score[0]}–${d.score[1]}` : `Round a ${name} · ${d.score[0]}–${d.score[1]}`, color: '#ffd166' });
+    this.events.push({ k: 'suono', s: done ? 'campana' : 'colpo-critico' });
+    this.events.push({ k: 'rallenta', t: 0.5 });
+    d.phase = done ? 'fine' : 'pausa';
+    d.t = done ? 2.5 : 2.2;
+    return 0;
   }
 
   /** Direzione di mira: nemico più vicino, altrimenti dove si cammina, altrimenti davanti. */
@@ -2481,6 +2578,7 @@ export class World {
 
     this.updateHero(dt);
     this.stepP2(dt);
+    if (this.duel) this.duelTick(dt);
     if (this.delayed.length) {
       for (const d of this.delayed) d.t -= dt;
       const due = this.delayed.filter((d) => d.t <= 0);
@@ -2794,7 +2892,7 @@ export class World {
     let best: Unit | null = null;
     let bs = Infinity;
     for (const u of this.units) {
-      if (u.dead || u.team === h.team) continue;
+      if (u.dead || (u.team === h.team && !this.duelFoe(u, h))) continue;
       const dx = u.x - h.x;
       const dz = u.z - h.z;
       const d = Math.hypot(dx, dz) - u.r - h.r;
@@ -3401,7 +3499,8 @@ export class World {
           break;
         }
         for (const u of this.units) {
-          if (u.dead || u.team === p.team || p.hit.has(u.id)) continue;
+          if (u.dead || p.hit.has(u.id)) continue;
+          if (u.team === p.team && !(this.duel && u.kind === 'eroe' && u.id !== p.src && this.duelFoe(u, this.units.find((o) => o.id === p.src) ?? null))) continue;
           if (dist(p.x, p.z, u.x, u.z) > u.r + p.r) continue;
           p.hit.add(u.id);
           const src = this.units.find((o) => o.id === p.src) ?? null;

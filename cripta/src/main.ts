@@ -3977,6 +3977,28 @@ function pauseMenu() {
         },
         "Riprendi",
       ),
+      coop && !tower
+        ? h(
+            "button",
+            {
+              class: "btn wide",
+              type: "button",
+              onclick: () => {
+                paused = false;
+                box.remove();
+                if (coop?.role === "guest") {
+                  coop.link.send({ t: "duello" });
+                  toast("Sfida mandata: preparati!");
+                  return;
+                }
+                const why = world && p2World() === world ? world.startDuel() : "Per il duello dovete essere nello stesso posto";
+                if (why) toast(why);
+                else coop?.link.send({ t: "avviso", text: `${myName()} ti sfida a duello!` });
+              },
+            },
+            "Sfida l’amico a duello",
+          )
+        : null,
       tower
         ? h(
             "button",
@@ -4401,6 +4423,11 @@ function onHostMsg(m: Msg) {
     i.use ||= n.use;
     i.dodge ||= !!n.dodge;
     if (n.swap !== null) i.swap = n.swap;
+  } else if (m.t === "duello") {
+    const w = p2World();
+    const why = w && w === world ? w.startDuel() : "Per il duello dovete essere nello stesso posto";
+    if (why) coop?.link.send({ t: "avviso", text: why });
+    else hud.flash(`${peerName} ti sfida a duello!`, "ult");
   } else if (m.t === "viaggio" && p2World()) {
     p2World()!.teleportP2(Number(m.x) || 0, Number(m.z) || 0);
   } else if (m.t === "usa" && p2World()) {

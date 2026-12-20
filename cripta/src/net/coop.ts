@@ -93,7 +93,9 @@ export type Msg =
   | { t: 'fuori' }
   /** chi si è unito ha perso il filo (stato incompleto o luogo sbagliato): chi ospita rimanda tutto */
   | { t: 'rifai' }
-  | { t: 'avviso'; text: string };
+  | { t: 'avviso'; text: string }
+  /** chi si è unito sfida chi ospita a duello */
+  | { t: 'duello' };
 
 const INF = 1e9;
 /** campi che restano solo da chi ospita (riferimenti, insiemi, definizioni intere) */
