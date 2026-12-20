@@ -47,6 +47,8 @@ export interface Snapshot {
   respawn: number;
   /** fiato e potenziamenti della squadra del secondo giocatore */
   needs?: { sta: number; exhausted: boolean; sprinting: boolean; boosts: Needs['boosts'] };
+  /** ora del giorno e meteo di chi ospita: i due giocatori vedono lo stesso cielo */
+  sky?: { tempo: number; weather: string };
 }
 
 export type Msg =
@@ -68,7 +70,7 @@ function replacer(key: string, v: unknown) {
 const fixInf = (n: number) => (n >= INF ? Infinity : n);
 
 /** L'ospite prepara lo stato per il secondo giocatore: solo quello che gli sta attorno. */
-export function packSnapshot(w: World, events: GameEvent[], coins: number): string | null {
+export function packSnapshot(w: World, events: GameEvent[], coins: number, sky?: Snapshot['sky']): string | null {
   const p = w.p2;
   if (!p) return null;
   const me = p.hero;
@@ -93,6 +95,7 @@ export function packSnapshot(w: World, events: GameEvent[], coins: number): stri
     coins,
     events: events.filter((e) => !('x' in e) || near((e as { x: number }).x, (e as { z: number }).z)),
     respawn: w.p2Respawn,
+    sky,
     needs: (() => {
       const n = w.needsOf(p.team);
       return { sta: n.sta, exhausted: n.exhausted, sprinting: n.sprinting, boosts: n.boosts };

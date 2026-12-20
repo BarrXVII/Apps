@@ -994,7 +994,7 @@ function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: num
     dot(n.x + 0.5, n.y + 0.5, m || trader ? 2.5 : 1.5, m === '?' ? '#7dff9a' : m === '!' ? '#ffd23f' : trader ? '#5ce1e6' : '#c8c0b0');
   }
   for (const st of stones()) dot(st.x, st.z, 2, profile.pietre.includes(st.name!) ? '#5ef0ff' : '#6a7078');
-  if (wevent) dot(wevent.x, wevent.z, 3, Math.floor(performance.now() / 250) % 2 ? '#ff5a8a' : '#ffffff');
+  if (wevent) dot(wevent.x, wevent.z, 3, Math.floor(performance.now() / 600) % 2 ? '#ff5a8a' : '#ffffff');
   if (target) {
     const blink = Math.floor(performance.now() / 300) % 2 === 0;
     dot(target.x, target.z, 3.5, blink ? '#ffd23f' : '#ff9a2a');
@@ -1326,14 +1326,19 @@ function openJournal() {
 /** Un giorno dura 20 minuti di gioco; si parte di mattina. */
 const DAY_SECS = 1200;
 const NIGHT_BOOST = 1.2;
-const dayPhase = () => (profile.tempo / DAY_SECS + 0.3) % 1;
+/** chi si unisce a una partita usa l'ora di chi ospita (arriva con lo stato) */
+let hostTempo: number | null = null;
+const dayPhase = () => ((coop?.role === 'guest' && hostTempo != null ? hostTempo : profile.tempo) / DAY_SECS + 0.3) % 1;
 let isNight = false;
 let weather: WeatherKind = 'sereno';
-let weatherT = 0;
 let weatherReg: RegionId | null = null;
+let hostWeather: WeatherKind | null = null;
+const weatherOf = new Map<RegionId, { kind: WeatherKind; until: number }>();
 let trophyT = 0;
 const trophySeen = new Set<string>();
-view.sky.onThunder = () => play('tuono');
+view.sky.onThunder = () => {
+  if (screen === 'gioco' && !outside) play('tuono');
+};
 
 /** La musica giusta: casa, edificio, boss sveglio vicino, oppure quella della regione. */
 function pickMusic() {
@@ -1342,7 +1347,7 @@ function pickMusic() {
   if (outside) t = insideBld ? 'cripta' : 'casa';
   else {
     const h = world.hero;
-    const big = world.units.some((u) => u.team === 'mostri' && !u.dead && (u.boss || (u.elite && wevent?.kind === 'antico')) && u.awake !== false && Math.hypot(u.x - h.x, u.z - h.z) < 20);
+    const big = world.units.some((u) => u.team === 'mostri' && !u.dead && (u.boss || (u.elite && wevent?.kind === 'antico')) && u.awake !== false && Math.hypot(u.x - h.x, u.z - h.z) < (currentTrack() === 'boss' ? 26 : 20));
     t = big ? 'boss' : (region ?? regionOf(MAP, h.x, h.z));
   }
   if (currentTrack() !== t) playMusic(t);
@@ -1372,21 +1377,34 @@ function rollWeather(r: RegionId): WeatherKind {
 }
 
 /** Notte e meteo: ogni 0,2 s all'aperto. */
-function skyTick(dt: number) {
+function skyTick() {
   if (!world || outside) return;
   const night = daylight(dayPhase()) < 0.3;
   if (night !== isNight) {
     isNight = night;
     world.nightBoost = night ? NIGHT_BOOST : 1;
     setNightMusic(night);
-    hud.flash(night ? 'Cala la notte: mostri più forti, ma più monete ed esperienza' : 'Sorge il sole', night ? 'bad' : '');
+    if (coop?.role !== 'guest')
+      hud.flash(night ? 'Cala la notte: mostri più forti, ma più monete ed esperienza' : 'Sorge il sole', night ? 'bad' : '');
+  }
+  if (coop?.role === 'guest') {
+    if (hostWeather && hostWeather !== weather) {
+      weather = hostWeather;
+      view.sky.set(weather);
+    }
+    return;
   }
   const r = region ?? regionOf(MAP, world.hero.x, world.hero.z);
-  weatherT -= dt;
-  if (r !== weatherReg || weatherT <= 0) {
+  // ogni regione tiene il suo tempo per qualche minuto: tornando indietro sul confine non
+  // si ritira a sorte (pioggia e nebbia si accendevano e spegnevano a ogni passo)
+  let cur = weatherOf.get(r);
+  if (!cur || clock > cur.until) {
+    cur = { kind: rollWeather(r), until: clock + 120 + Math.random() * 120 };
+    weatherOf.set(r, cur);
+  }
+  if (r !== weatherReg || cur.kind !== weather) {
     weatherReg = r;
-    weatherT = 120 + Math.random() * 120;
-    weather = rollWeather(r);
+    weather = cur.kind;
     view.sky.set(weather);
   }
 }
@@ -1750,9 +1768,9 @@ function caravanThanks() {
   world.coins += coins;
   const food = ['pane', 'mela', 'formaggio', 'borraccia', 'sidro'].filter((id) => ITEM_BY_ID[id]);
   const gift = food[Math.floor(Math.random() * food.length)];
-  if (gift) addItem(profile.inv, gift, 2);
+  const gave = !!gift && addItem(profile.inv, gift, 2);
   world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: `+${coins} monete`, color: '#ffd166' });
-  toast(`«Ci hai salvato!» Ricevi ${coins} monete${gift ? ` e 2 ${ITEM_BY_ID[gift].name.toLowerCase()}` : ''}`, 3);
+  toast(`«Ci hai salvato!» Ricevi ${coins} monete${gave ? ` e 2 ${ITEM_BY_ID[gift].name.toLowerCase()}` : ''}`, 3);
   play('forziere');
   finishEvent();
   if (Math.random() < 0.35) setTimeout(() => grantGear(rollGear(tier, profile.gear, Math.random, true)), 900);
@@ -1991,12 +2009,14 @@ function worldTick(dt: number) {
     if (!first && !recent) play('arrivo');
   }
   pickMusic();
-  skyTick(0.2);
+  skyTick();
   stonesTick();
   eventTick(0.2);
   if ((trophyT += 0.2) > 1) {
     trophyT = 0;
     checkTrophies();
+    // un pezzo trovato mentre era aperta una finestra (viandante, falegname, cucina…) si mostra appena si chiude
+    if (gearQueue.length) showNextGear();
   }
   for (const lm of MAP.landmarks) if (Math.hypot(lm.x + 0.5 - h.x, lm.y + 0.5 - h.z) < 3.5) questNews(onVisit(profile, lm.id));
   drawMinimap();
@@ -2325,7 +2345,7 @@ function hostTick(dt: number) {
   const total = profile.coins + world.coins;
   const gained = Math.max(0, total - coinsSeen);
   coinsSeen = total;
-  const s = packSnapshot(world, hostEvents, gained);
+  const s = packSnapshot(world, hostEvents, gained, { tempo: profile.tempo, weather });
   hostEvents = [];
   if (s) coop.link.send({ t: 'stato', s });
 }
@@ -2364,6 +2384,10 @@ function startGuestWorld() {
   region = null;
   guestStarted = false;
   wasDown = false;
+  wevent = null;
+  hostTempo = null;
+  hostWeather = null;
+  weatherReg = null;
   refreshMarks();
 }
 
@@ -2372,6 +2396,10 @@ function guestTick(dt: number) {
   if (lastSnap) {
     const s = applySnapshot(world, lastSnap);
     lastSnap = null;
+    if (s.sky) {
+      hostTempo = s.sky.tempo;
+      hostWeather = s.sky.weather as WeatherKind;
+    }
     for (const e of s.events) world.events.push(e);
     if (s.coins > 0) profile.coins += s.coins;
     if (!guestStarted) {

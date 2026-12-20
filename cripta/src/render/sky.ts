@@ -147,17 +147,24 @@ export class Sky {
 
   set(kind: WeatherKind) {
     if (kind === this.kind) return;
+    // si parte da com'è il cielo adesso (anche a metà di un altro cambio): niente salti
+    this.from = this.look();
     this.prev = this.kind;
     this.kind = kind;
     this.mix = 0;
   }
 
+  private from: Look = { ...LOOKS.sereno };
+  private tintA = new THREE.Color();
+  private tintB = new THREE.Color();
+
   /** Aspetto mescolato fra il meteo di prima e quello nuovo. */
   look(): Look {
-    const a = LOOKS[this.prev];
+    const a = this.from;
     const b = LOOKS[this.kind];
     const m = this.mix;
     const l = (x: number, y: number) => x + (y - x) * m;
+    const fa = !b.flakes ? a : !a.flakes ? b : m < 0.5 ? a : b;
     return {
       ...b,
       rain: l(a.rain, b.rain),
@@ -166,13 +173,15 @@ export class Sky {
       fogFar: l(a.fogFar, b.fogFar),
       fogMix: l(a.fogMix, b.fogMix),
       dim: l(a.dim, b.dim),
-      color: m < 0.5 && a.flakes ? a.color : b.color,
-      size: m < 0.5 && a.flakes ? a.size : b.size,
-      fall: m < 0.5 && a.flakes ? a.fall : b.fall,
-      wind: m < 0.5 && a.flakes ? a.wind : b.wind,
-      sway: m < 0.5 && a.flakes ? a.sway : b.sway,
-      additive: m < 0.5 && a.flakes ? a.additive : b.additive,
-      fogTint: b.fogTint ?? a.fogTint,
+      // i fiocchi che stanno sparendo continuano a muoversi come prima (non restano sospesi a mezz'aria)
+      color: fa.color,
+      size: fa.size,
+      fall: fa.fall,
+      wind: fa.wind,
+      sway: fa.sway,
+      additive: fa.additive,
+      // anche il colore della nebbia sfuma, invece di cambiare di colpo
+      fogTint: '#' + this.tintA.set(a.fogTint ?? b.fogTint ?? '#ffffff').lerp(this.tintB.set(b.fogTint ?? a.fogTint ?? '#ffffff'), m).getHexString(),
     };
   }
 

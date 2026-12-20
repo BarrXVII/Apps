@@ -119,6 +119,29 @@ function at3<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T
   return o;
 }
 
+/** Segna una risorsa come condivisa: `disposeTree` non la libera. */
+function shared<T extends { userData: Record<string, unknown> }>(r: T): T {
+  r.userData.shared = true;
+  return r;
+}
+
+/** Toglie un oggetto dalla scena e libera geometrie, materiali e texture che non sono condivisi. */
+function disposeTree(root: THREE.Object3D) {
+  root.removeFromParent();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
+    const mats = m.material as THREE.Material | THREE.Material[] | undefined;
+    if (!mats) return;
+    for (const mat of Array.isArray(mats) ? mats : [mats]) {
+      if (mat.userData.shared) continue;
+      const map = (mat as THREE.MeshBasicMaterial).map;
+      if (map && !map.userData.shared) map.dispose();
+      mat.dispose();
+    }
+  });
+}
+
 export class GameView {
   renderer: THREE.WebGLRenderer;
   private pixel: PixelPipeline;
@@ -141,6 +164,7 @@ export class GameView {
   /** cielo del mondo aperto: ora del giorno (0-1, 0 = mezzanotte) e meteo */
   sky = new Sky();
   dayPhase = 0.4;
+  private skyCols: Record<'t' | 'a' | 'haze' | 'dusk' | 'night' | 'flash' | 'hemiN' | 'sunD', THREE.Color> | null = null;
   /** quanto è notte adesso (0 giorno, 1 notte fonda): lo usano anche le luci delle torce */
   night = 0;
   /** quale torcia illumina ogni luce e quanto è accesa (0..1) */
@@ -222,8 +246,8 @@ export class GameView {
   private hubLabels: HTMLElement[] = [];
   mode: 'hub' | 'gioco' = 'hub';
 
-  private blobGeo = new THREE.CircleGeometry(0.42, 8);
-  private blobMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.5, depthWrite: false });
+  private blobGeo = shared(new THREE.CircleGeometry(0.42, 8));
+  private blobMat = shared(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.5, depthWrite: false }));
   private tmp = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
@@ -792,29 +816,29 @@ export class GameView {
       this.dropExtras(v);
     }
     this.units.clear();
-    for (const o of this.projs.values()) this.scene.remove(o);
+    for (const o of this.projs.values()) disposeTree(o);
     this.projs.clear();
-    for (const o of this.zones.values()) this.scene.remove(o);
+    for (const o of this.zones.values()) disposeTree(o);
     this.zones.clear();
-    for (const o of this.picks.values()) this.scene.remove(o);
+    for (const o of this.picks.values()) disposeTree(o);
     this.picks.clear();
-    for (const p of this.props.values()) p.root.removeFromParent();
+    for (const p of this.props.values()) disposeTree(p.root);
     this.props.clear();
     for (const d of this.dying) this.disposeRig(d.rig);
     for (const p of this.poofs) this.disposeRig(p.rig);
     this.poofs = [];
     this.dying = [];
-    for (const b of this.bolts) this.scene.remove(b.line);
+    for (const b of this.bolts) disposeTree(b.line);
     this.bolts = [];
-    for (const r of this.rings) this.scene.remove(r.mesh);
+    for (const r of this.rings) disposeTree(r.mesh);
     this.rings = [];
-    for (const c of this.circles) this.scene.remove(c.mesh);
+    for (const c of this.circles) disposeTree(c.mesh);
     this.circles = [];
-    for (const c of this.columns) this.scene.remove(c.mesh);
+    for (const c of this.columns) disposeTree(c.mesh);
     this.columns = [];
-    for (const sl of this.slashes) this.scene.remove(sl.mesh);
+    for (const sl of this.slashes) disposeTree(sl.mesh);
     this.slashes = [];
-    for (const f of this.flashes) this.scene.remove(f.mesh);
+    for (const f of this.flashes) disposeTree(f.mesh);
     this.flashes = [];
     this.particles = [];
     this.skillFx.clear();
@@ -828,12 +852,8 @@ export class GameView {
   }
 
   private dropExtras(v: UnitView) {
-    v.bar?.removeFromParent();
-    v.stars?.removeFromParent();
-    v.bubble?.removeFromParent();
-    v.aura?.removeFromParent();
-    v.chargeMark?.removeFromParent();
-    v.blob?.removeFromParent();
+    // tolti dalla scena E liberati: prima restavano in memoria (barre, stelline, bolle…)
+    for (const o of [v.bar, v.stars, v.bubble, v.aura, v.chargeMark, v.blob]) if (o) disposeTree(o);
     if (v.ribbon) {
       v.ribbon.mesh.removeFromParent();
       v.ribbon.mesh.geometry.dispose();
@@ -843,7 +863,9 @@ export class GameView {
   }
 
   private disposeRig(rig: Rig) {
-    rig.root.removeFromParent();
+    // ogni modello ha geometrie e materiali suoi: vanno liberati, altrimenti ogni mostro
+    // ucciso (o uscito dallo schermo) lasciava qualche geometria in memoria per sempre
+    disposeTree(rig.root);
   }
 
   setDungeon(d: DungeonData) {
@@ -860,8 +882,11 @@ export class GameView {
     this.scene.fog = new THREE.Fog(th.fog, 12, 30);
     this.hemi.intensity = 1.15;
     this.sun.intensity = 1.5;
+    this.hemi.color.set('#9fb4ff');
+    this.sun.color.set('#ffe7c2');
     this.heroLight.color.set(th.light);
     this.heroLight.intensity = 16;
+    this.heroLight.distance = 10;
 
     let floors = 0;
     let walls = 0;
@@ -1006,6 +1031,7 @@ export class GameView {
     this.hemi.color.set('#9fb4ff');
     this.hemi.groundColor.set('#2a2018');
     this.sun.color.set('#ffe7c2');
+    this.heroLight.distance = 10;
     this.camera.far = 80;
     this.camera.updateProjectionMatrix();
   }
@@ -1047,6 +1073,8 @@ export class GameView {
     this.sun.intensity = 1.25;
     this.heroLight.color.set('#ffd9a0');
     this.heroLight.intensity = 3;
+    // il primo fotogramma prende subito luce e nebbia dell'ora giusta (di notte niente schermo chiaro che poi scurisce)
+    this.skySnap = true;
     for (const n of d.npcs) {
       const def = NPCS[n.id];
       if (!def) continue;
@@ -1130,6 +1158,7 @@ export class GameView {
     this.sun.intensity = L.si;
     this.heroLight.color.set(L.hero);
     this.heroLight.intensity = L.he;
+    this.heroLight.distance = 10;
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
   }
 
@@ -1169,6 +1198,7 @@ export class GameView {
     this.sun.intensity = 1.25;
     this.heroLight.color.set('#ffd9a0');
     this.heroLight.intensity = 3;
+    this.skySnap = true;
   }
 
   get indoors() {
@@ -1226,6 +1256,8 @@ export class GameView {
     this.camTarget.set(x, 0, z);
   }
 
+  private skySnap = false;
+
   private frameWorld(dt: number, w: World) {
     const d = this.owData;
     if (!d || !this.ow) return;
@@ -1234,29 +1266,37 @@ export class GameView {
     // la nebbia prende il colore della regione in cui sei, poi l'ora del giorno e il meteo la cambiano
     const r = REGIONS[regionOf(d, hx, hz)];
     const day = daylight(this.dayPhase);
-    this.night += ((1 - day) - this.night) * Math.min(1, dt * 2);
+    if (this.skySnap) this.night = 1 - day;
+    else this.night += ((1 - day) - this.night) * Math.min(1, dt * 2);
     const n = this.night;
     this.sky.update(dt, this.camTarget.x, this.camTarget.z, this.time, false);
     const L = this.sky.look();
-    const target = new THREE.Color(r.fog).lerp(new THREE.Color('#a8b8c8'), r.tier >= 6 ? 0.25 : 0.55);
-    if (L.fogTint) target.lerp(new THREE.Color(L.fogTint), L.fogMix);
+    // colori riusati: nessun oggetto nuovo a ogni fotogramma
+    const C = (this.skyCols ??= { t: new THREE.Color(), a: new THREE.Color(), haze: new THREE.Color('#a8b8c8'), dusk: new THREE.Color('#d8865a'), night: new THREE.Color('#0a0f1e'), flash: new THREE.Color('#e8f0ff'), hemiN: new THREE.Color('#5a6ab0'), sunD: new THREE.Color('#ff9a5a') });
+    const target = C.t.set(r.fog).lerp(C.haze, r.tier >= 6 ? 0.25 : 0.55);
+    if (L.fogTint) target.lerp(C.a.set(L.fogTint), L.fogMix);
     // alba e tramonto tingono il cielo d'arancio, la notte di blu profondo
     const dusk = Math.max(0, 1 - Math.abs(day - 0.5) * 2) * (day < 1 ? 1 : 0);
-    target.lerp(new THREE.Color('#d8865a'), dusk * 0.35);
-    target.lerp(new THREE.Color('#0a0f1e'), n * 0.82);
-    if (this.sky.flash > 0) target.lerp(new THREE.Color('#e8f0ff'), this.sky.flash * 0.8);
-    this.fogColor.lerp(target, Math.min(1, dt * (this.sky.flash > 0 ? 12 : 1.5)));
+    target.lerp(C.dusk, dusk * 0.35);
+    target.lerp(C.night, n * 0.82);
+    if (this.sky.flash > 0) target.lerp(C.flash, this.sky.flash * 0.8);
+    this.fogColor.lerp(target, this.skySnap ? 1 : Math.min(1, dt * (this.sky.flash > 0 ? 12 : 1.5)));
     (this.scene.background as THREE.Color).copy(this.fogColor);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(this.fogColor);
+    if (this.skySnap) {
+      fog.near = L.fogNear * (1 - n * 0.35);
+      fog.far = L.fogFar * (1 - n * 0.2);
+      this.skySnap = false;
+    }
     fog.near += (L.fogNear * (1 - n * 0.35) - fog.near) * Math.min(1, dt);
     fog.far += (L.fogFar * (1 - n * 0.2) - fog.far) * Math.min(1, dt);
     // luce: il sole cala e si scalda al tramonto, la volta si fa blu; l'eroe porta una lanterna
     const dim = 1 - L.dim;
     this.hemi.intensity = 0.95 * (0.3 + 0.7 * day) * dim + this.sky.flash * 1.6;
-    this.hemi.color.set('#cfe0ff').lerp(new THREE.Color('#5a6ab0'), n);
+    this.hemi.color.set('#cfe0ff').lerp(C.hemiN, n);
     this.sun.intensity = 1.25 * day * dim;
-    this.sun.color.set('#fff0d0').lerp(new THREE.Color('#ff9a5a'), dusk * 0.7);
+    this.sun.color.set('#fff0d0').lerp(C.sunD, dusk * 0.7);
     this.heroLight.intensity = 3 + 26 * n;
     this.heroLight.distance = 10 + 4 * n;
     if (this.ow.water) {
@@ -2362,7 +2402,7 @@ export class GameView {
       const live = new Set(w.props.map((p) => p.id));
       for (const [id, v] of this.props)
         if (!live.has(id)) {
-          this.scene.remove(v.root);
+          disposeTree(v.root);
           this.props.delete(id);
         }
     }
@@ -2761,11 +2801,7 @@ export class GameView {
     }
     for (const [id, o] of this.projs) {
       if (seen.has(id)) continue;
-      this.scene.remove(o);
-      o.traverse((m) => {
-        const mat = (m as THREE.Mesh).material as THREE.Material | undefined;
-        if (mat && !mat.userData.shared) mat.dispose();
-      });
+      disposeTree(o);
       this.projs.delete(id);
     }
   }
@@ -2871,7 +2907,7 @@ export class GameView {
     for (const [id, g] of this.zones) {
       if (seen.has(id)) continue;
       this.skillFx.zoneEnd(id);
-      this.scene.remove(g);
+      disposeTree(g);
       this.zones.delete(id);
     }
   }
@@ -2959,7 +2995,7 @@ export class GameView {
     }
     for (const [id, o] of this.picks) {
       if (seen.has(id)) continue;
-      this.scene.remove(o);
+      disposeTree(o);
       this.picks.delete(id);
     }
   }
@@ -3135,8 +3171,7 @@ export class GameView {
         if (m.userData.counter) m.rotation.y -= c.spin * 2.4 * dt;
       }
       if (k >= 1) {
-        this.scene.remove(c.mesh);
-        c.mesh.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose());
+        disposeTree(c.mesh);
       }
     }
     this.circles = this.circles.filter((c) => c.t < c.max);
@@ -3148,8 +3183,7 @@ export class GameView {
     }
     this.rings = this.rings.filter((r) => {
       if (r.t < r.max) return true;
-      this.scene.remove(r.mesh);
-      (r.mesh.material as THREE.Material).dispose();
+      disposeTree(r.mesh);
       return false;
     });
     for (const b of this.bolts) {
@@ -3170,10 +3204,7 @@ export class GameView {
     }
     this.slashes = this.slashes.filter((sl) => {
       if (sl.t < sl.max) return true;
-      this.scene.remove(sl.mesh);
-      (sl.mesh.material as THREE.Material).dispose();
-      const core = sl.mesh.children[0] as THREE.Mesh | undefined;
-      if (core) (core.material as THREE.Material).dispose();
+      disposeTree(sl.mesh);
       return false;
     });
     for (const f of this.flashes) {
@@ -3187,8 +3218,7 @@ export class GameView {
     }
     this.flashes = this.flashes.filter((f) => {
       if (f.t < f.max) return true;
-      this.scene.remove(f.mesh);
-      f.mesh.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose());
+      disposeTree(f.mesh);
       return false;
     });
     for (const c of this.columns) {
@@ -3218,7 +3248,7 @@ export class GameView {
     });
     this.bolts = this.bolts.filter((b) => {
       if (b.t < 0.3) return true;
-      this.scene.remove(b.line);
+      disposeTree(b.line);
       return false;
     });
   }
