@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Extra, HeroDef, Skin, Hat, Weapon } from '../game/heroes';
+import type { Extra, HeroDef, Skin, Hat, Weapon, HairStyle } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
 import type { GearDef } from '../game/gear';
 import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInQuad, easeInOutSine, backOut, clamp01 } from './motion';
@@ -123,6 +123,8 @@ function weapon(k: Kit, w: Weapon, s: Skin): THREE.Object3D {
   const glow = glowOf(s, 0.9);
   const blade = s.glow ? shade(s.trim, 0.9) : '#b8bec8';
   switch (w) {
+    case 'nessuna':
+      return new THREE.Group();
     case 'martello': {
       // mazza da forgia: manico fasciato, testa di ferro con punta e fascia runica
       const g = group(
@@ -525,6 +527,40 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
         at(k.box(r * 2.1, r * 1.6, r * 0.3, fur), 0, -r * 0.5, -r * 1.0),
       );
     }
+    case 'parka': {
+      // cappuccio del parka: guscio imbottito dietro la testa e una corona di pelliccia folta
+      // attorno al viso, a ciuffi chiari e scuri come una vera pelliccia di volpe
+      const shell = k.sph(r * 1.2, s.main, {}, 10);
+      shell.scale.set(1.04, 1.06, 1.05);
+      const g = group(at(shell, 0, r * 0.12, -r * 0.3));
+      // cucitura centrale e imbottitura del guscio
+      g.add(at(k.box(r * 0.08, r * 1.5, r * 0.08, shade(s.main, 0.6)), 0, r * 0.95, -r * 0.55, -0.9, 0, 0));
+      g.add(at(k.box(r * 2.2, r * 1.3, r * 0.4, s.main), 0, -r * 0.55, -r * 0.95));
+      const furs = [s.trim, shade(s.trim, 1.3), shade(s.trim, 0.75), '#efe2c4', shade(s.trim, 1.1), '#3a2a1c'];
+      const n = 26;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const cx = Math.cos(a);
+        const cy = Math.sin(a);
+        // l'apertura è più alta che larga e scende fin sotto il mento
+        const rx = r * 1.14;
+        const ry = r * (cy > 0 ? 1.16 : 1.5);
+        const len = r * (cy < -0.3 ? 0.38 : 0.5 + ((i * 7) % 5) * 0.07);
+        const c = furs[(i * 5) % furs.length];
+        const tuft = k.cone(r * 0.2, len, c, {}, 5);
+        // il ciuffo punta verso l'esterno e un po' in avanti
+        g.add(at(tuft, cx * rx, cy * ry + r * 0.05, r * 0.62, -0.35 * cy, 0.35 * cx, -a + Math.PI / 2));
+        if (i % 2 === 0) g.add(at(k.sph(r * 0.2, shade(c, 0.9), {}, 5), cx * rx * 0.96, cy * ry * 0.96 + r * 0.05, r * 0.52));
+        // punte scure sparse, come la pelliccia della foto
+        if (i % 4 === 1) g.add(at(k.cone(r * 0.08, len * 0.6, '#2a1e14', {}, 4), cx * (rx + len * 0.55), cy * (ry + len * 0.55) + r * 0.05, r * 0.66, 0, 0, -a + Math.PI / 2));
+      }
+      // seconda fila più folta dietro, così di lato il cappuccio sembra gonfio
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        g.add(at(k.sph(r * 0.26, furs[(i * 3) % 5], {}, 5), Math.cos(a) * r * 1.22, Math.sin(a) * r * (Math.sin(a) < 0 ? 1.5 : 1.3) + r * 0.05, r * 0.32));
+      }
+      return g;
+    }
     case 'occhialoni':
       return group(
         at(k.cyl(r * 1.04, r * 1.04, r * 0.16, LEATHER), 0, r * 0.66, 0),
@@ -576,6 +612,7 @@ const WEAPON_STYLE: Record<Weapon, AttackStyle> = {
   liuto: 'incanto',
   balestra: 'tiro',
   ventaglio: 'fendente',
+  nessuna: 'artiglio',
 };
 
 /** Aspetto di un'arma trovata nel mondo: quale modello e di che colore brilla. */
@@ -746,6 +783,24 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       body.add(at(k.cyl(0.04, 0.04, 0.02, '#c9a227', METAL, 8), -torsoW * 0.28, top - 0.1, zf + 0.01, Math.PI / 2, 0, 0));
       break;
     }
+    case 'piumino': {
+      // parka imbottito: trapuntature orizzontali, zip, tasche e l'orlo che scende sui fianchi
+      const dk = shade(s.main, 0.62);
+      for (let i = 0; i < 4; i++) body.add(at(k.box(torsoW + 0.02, 0.018, 0.3, dk), 0, top - 0.08 - i * 0.1, 0));
+      body.add(at(k.box(0.022, torsoH * 0.95, 0.02, shade(s.main, 1.6)), 0.015, torsoY, zf + 0.004));
+      body.add(at(k.box(0.05, 0.03, 0.025, '#b8bec8', METAL), 0.015, top - 0.08, zf + 0.01));
+      for (const x of [-1, 1]) {
+        body.add(at(k.box(0.11, 0.022, 0.03, dk), x * torsoW * 0.27, torsoY - 0.1, zf + 0.006));
+        body.add(at(k.box(0.02, 0.02, 0.025, '#b8bec8', METAL), x * torsoW * 0.27, torsoY - 0.07, zf + 0.012));
+      }
+      // la giacca copre i fianchi
+      const hem = group(at(k.box(torsoW + 0.03, 0.16, 0.31, s.main), 0, -0.08, 0), at(k.box(torsoW + 0.035, 0.025, 0.315, dk), 0, -0.15, 0));
+      at(hem, 0, legH + 0.02, 0);
+      body.add(hem);
+      // collo alto
+      body.add(at(k.box(torsoW * 0.7, 0.08, 0.26, shade(s.main, 0.85)), 0, top + 0.02, -0.01));
+      break;
+    }
     case 'regale': {
       // farsetto regale con catene d'oro e medaglione
       for (let i = 0; i < 2; i++)
@@ -806,6 +861,21 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
     ])
       body.add(at(k.box(w, hh, 0.012, c, { emissive: c, ei: 1.8 }), x, legH + y + 0.08, 0.172));
   }
+  if (ex.has('borsa')) {
+    // borsa a tracolla: cinghia nera di traverso con le borchie d'argento e la borsetta sul fianco
+    const len = Math.hypot(torsoW * 0.8, torsoH * 1.05);
+    const ang = Math.atan2(torsoW * 0.8, torsoH * 1.05);
+    const mid = legH + torsoH * 0.5;
+    body.add(at(k.box(0.04, len, 0.02, '#141212'), 0, mid, zf + 0.022, 0, 0, ang));
+    for (let i = 0; i < 4; i++) {
+      const t = (i + 0.5) / 4 - 0.5;
+      body.add(at(k.sph(0.012, '#d8dce4', METAL, 4), -Math.sin(ang) * len * t, mid + Math.cos(ang) * len * t, zf + 0.035));
+    }
+    body.add(at(k.box(0.04, torsoH * 0.9, 0.02, '#141212'), torsoW / 2 + 0.01, mid, -0.02, 0, 0, -0.2));
+    const bag = group(at(k.box(0.16, 0.13, 0.06, '#181414'), 0, 0, 0), at(k.box(0.165, 0.05, 0.065, '#221c1c'), 0, 0.045, 0.002), at(k.box(0.03, 0.025, 0.02, '#d8dce4', METAL), 0, 0.02, 0.035));
+    at(bag, -torsoW / 2 - 0.03, legH - 0.02, 0.06, 0, 0.3, 0);
+    body.add(bag);
+  }
   if (ex.has('faretra')) {
     const q = group(at(k.cyl(0.06, 0.055, 0.38, LEATHER, {}, 6), 0, 0, 0), at(k.cyl(0.065, 0.065, 0.04, s.trim, METAL, 6), 0, 0.176, 0));
     for (const [x, z] of [
@@ -818,18 +888,22 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   }
 
   const shoulderY = legH + torsoH - 0.05;
+  const puffy = chest === 'piumino';
   const arm = (side: number) => {
     const g = group(
       at(k.box(0.13, 0.12, 0.14, s.main), 0, -0.04, 0),
       at(k.box(0.11, 0.16, 0.12, s.main), 0, -0.16, 0),
-      at(k.box(0.125, 0.15, 0.13, shade(s.second, 0.9)), 0, -0.29, 0),
-      at(k.box(0.13, 0.035, 0.135, s.trim, armored ? METAL : {}), 0, -0.22, 0),
+      at(k.box(0.125, 0.15, 0.13, puffy ? s.main : shade(s.second, 0.9)), 0, -0.29, 0),
+      at(k.box(0.13, 0.035, 0.135, puffy ? shade(s.main, 0.62) : s.trim, armored ? METAL : {}), 0, -0.22, 0),
       at(k.box(0.1, 0.08, 0.1, armored ? IRON : s.skin, armored ? METAL : {}), 0, -0.39, 0),
       // pollice e cucitura della spalla
       at(k.box(0.035, 0.05, 0.04, armored ? IRON : shade(s.skin, 0.92), armored ? METAL : {}), -side * 0.055, -0.37, 0.04),
       at(k.box(0.135, 0.02, 0.145, shade(s.main, 0.7)), 0, -0.09, 0),
     );
-    if (!armored) {
+    if (puffy) {
+      // polsino a coste della manica imbottita
+      g.add(at(k.box(0.115, 0.05, 0.125, shade(s.main, 0.8)), 0, -0.345, 0));
+    } else if (!armored) {
       // bracciale di cuoio con la borchia
       g.add(at(k.box(0.118, 0.06, 0.128, LEATHER), 0, -0.32, 0));
       g.add(at(k.box(0.03, 0.03, 0.02, s.trim, METAL), 0, -0.32, 0.068));
@@ -891,7 +965,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   const face = new Set(def.face ?? []);
   // testa: grande (stile chibi) con occhi grandi, iride colorata, sopracciglia spesse e bocca leggibile.
   // Ogni eroe ha i suoi capelli (forma e colore) e il colore degli occhi: si riconosce anche da lontano.
-  const look = LOOKS[def.id] ?? { hair: 'corti' as HairStyle, color: hairColor(s), iris: '#4a3020' };
+  const look = def.look ?? LOOKS[def.id] ?? { hair: 'corti' as HairStyle, color: hairColor(s), iris: '#4a3020' };
   const head = new THREE.Group();
   at(head, 0, legH + torsoH + headR * 0.86, 0);
   head.add(at(k.cyl(0.07, 0.085, 0.1, s.skin, {}, 6), 0, -headR * 0.85, 0));
@@ -933,8 +1007,20 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   // naso e bocca (un piccolo sorriso)
   onFace(k.box(headR * 0.14, headR * 0.16, 0.04, shade(s.skin, 0.86)), 0, -headR * 0.16, 0.004);
   const lip = face.has('trucco') ? '#8a1838' : '#5a2222';
-  onFace(k.box(headR * 0.3, headR * 0.07, 0.02, lip), 0, -headR * 0.44, 0.002);
-  for (const x of [-1, 1]) onFace(k.box(headR * 0.1, headR * 0.06, 0.02, lip), x * headR * 0.17, -headR * 0.4, 0.002, x * (angry ? -0.4 : 0.5));
+  if (face.has('sorriso')) {
+    // gran sorriso a bocca aperta con i denti, angoli all'insù e guance piene
+    onFace(k.box(headR * 0.46, headR * 0.16, 0.02, '#3a1416'), 0, -headR * 0.45, 0.002);
+    onFace(k.box(headR * 0.4, headR * 0.07, 0.02, '#f6f2ea'), 0, -headR * 0.41, 0.008);
+    for (const x of [-1, 1]) {
+      onFace(k.box(headR * 0.12, headR * 0.06, 0.02, lip), x * headR * 0.25, -headR * 0.38, 0.006, x * 0.6);
+      onFace(k.box(headR * 0.2, headR * 0.12, 0.02, '#' + new THREE.Color(s.skin).lerp(new THREE.Color('#e86a6a'), 0.35).getHexString()), x * headR * 0.5, -headR * 0.3, 0.004);
+      // occhi socchiusi dalla risata
+      onFace(k.box(ew * 1.05, eh * 0.18, 0.02, shade(s.skin, 0.9)), x * ex0, ey0 - eh * 0.42, 0.024, x * 0.12);
+    }
+  } else {
+    onFace(k.box(headR * 0.3, headR * 0.07, 0.02, lip), 0, -headR * 0.44, 0.002);
+    for (const x of [-1, 1]) onFace(k.box(headR * 0.1, headR * 0.06, 0.02, lip), x * headR * 0.17, -headR * 0.4, 0.002, x * (angry ? -0.4 : 0.5));
+  }
   if (face.has('cicatrice')) {
     const sc = shade(s.skin, 0.5);
     onFace(k.box(0.02, headR * 0.9, 0.02, sc), headR * 0.42, headR * 0.05, 0.012, 0.45);
@@ -967,7 +1053,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   }
   // capelli
   const helm = worn.get('elmo');
-  const covered = ['cappuccio', 'elmo', 'elmo-chiuso', 'velo', 'chignon', 'pelle-lupo'].includes(hatKind) || (!!helm && !helm.id.startsWith('corona'));
+  const covered = ['cappuccio', 'elmo', 'elmo-chiuso', 'velo', 'chignon', 'pelle-lupo', 'parka'].includes(hatKind) || (!!helm && !helm.id.startsWith('corona'));
   const closed = hatKind === 'elmo-chiuso' || hatKind === 'elmo';
   const hi = shade(hairC, 1.5);
   const style: HairStyle = hatKind === 'chignon' ? 'chignon' : look.hair;
@@ -1017,8 +1103,13 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
     }
   } else if (!closed) {
     // sotto il cappuccio o il velo esce una frangia (e i capelli lunghi davanti)
-    for (const [x, rz] of [[-0.42, 0.3], [0.05, 0], [0.45, -0.35]] as const)
-      head.add(at(k.box(headR * 0.4, headR * 0.26, headR * 0.25, hairC), x * headR, headR * 0.72, headR * 0.66, -0.4, 0, rz));
+    if (look.hair === 'ricci') {
+      // riccioli che scappano dal cappuccio: sulla fronte e giù lungo le guance
+      for (const [x, y, z, rr] of [[-0.5, 0.7, 0.62, 0.22], [-0.15, 0.82, 0.62, 0.24], [0.22, 0.8, 0.62, 0.22], [0.55, 0.66, 0.6, 0.2], [-0.82, 0.3, 0.5, 0.2], [0.84, 0.32, 0.48, 0.2], [-0.86, -0.08, 0.42, 0.18], [0.88, -0.05, 0.4, 0.17]] as const)
+        head.add(at(k.sph(headR * rr, Math.round(x * 10) % 3 ? hairC : hi, {}, 6), x * headR, y * headR, z * headR));
+    } else
+      for (const [x, rz] of [[-0.42, 0.3], [0.05, 0], [0.45, -0.35]] as const)
+        head.add(at(k.box(headR * 0.4, headR * 0.26, headR * 0.25, hairC), x * headR, headR * 0.72, headR * 0.66, -0.4, 0, rz));
     if (look.hair === 'lunghi')
       for (const x of [-1, 1]) head.add(at(k.box(headR * 0.3, headR * 1.5, headR * 0.3, hairC), x * headR * 1.02, -headR * 0.55, headR * 0.12));
   }
@@ -1079,7 +1170,6 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind], tip };
 }
 
-type HairStyle = 'corti' | 'lunghi' | 'coda' | 'spinosi' | 'ricci' | 'selvaggi' | 'rasati' | 'chignon';
 
 /** capelli e occhi di ogni eroe: restano gli stessi con ogni skin, così il viso si riconosce */
 const LOOKS: Record<string, { hair: HairStyle; color: string; iris: string }> = {

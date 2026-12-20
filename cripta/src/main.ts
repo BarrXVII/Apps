@@ -37,6 +37,7 @@ import {
   grantXp,
   itemsNeeded,
   npcMark,
+  errandWait,
   nextGiver,
   onCollect,
   onKill,
@@ -715,6 +716,13 @@ function refreshMarks() {
   for (const n of MAP.npcs) marks[n.id] = npcMark(profile, n.id);
   view.setNpcMarks(marks);
 }
+// le commissioni di Cecilia tornano dopo una pausa: quando scade, compare il "!" senza dover rientrare
+let errandWasWaiting = false;
+setInterval(() => {
+  const waiting = errandWait(profile) > 0;
+  if (errandWasWaiting && !waiting) refreshMarks();
+  errandWasWaiting = waiting;
+}, 3000);
 
 /** Sul telefono: schermo intero e blocco in orizzontale, dove il browser lo permette. */
 function goLandscape() {

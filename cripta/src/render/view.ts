@@ -1085,7 +1085,7 @@ export class GameView {
       const def = NPCS[n.id];
       if (!def) continue;
       const base = heroById(def.look.base);
-      const fake: HeroDef = { ...base, hat: def.look.hat, weapon: def.look.weapon, chest: def.look.chest ?? base.chest, face: def.look.face ?? base.face, cape: false, outfit: [] };
+      const fake: HeroDef = { ...base, hat: def.look.hat, weapon: def.look.weapon, chest: def.look.chest ?? base.chest, face: def.look.face ?? base.face, look: def.look.hair, cape: false, outfit: [] };
       const rig = buildHero(fake, { id: 'npc', name: def.name, rarity: 'comune', main: def.look.main, second: def.look.second, trim: def.look.trim, skin: def.look.skin, hat: def.look.hat, extras: def.look.extras });
       const x = n.x + 0.5;
       const z = n.y + 0.5;

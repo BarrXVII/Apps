@@ -741,6 +741,7 @@ export function generateOverworld(): OverworldData {
     { id: 'bardo', ...freeNear(cx + 5, cy + 4), face: -0.6 },
     { id: 'ortensia', ...freeNear(cx - 18, cy + 24), face: 0.5 },
     { id: 'tito', ...freeNear(cx - 6, cy - 3), face: 1 },
+    { id: 'cecilia', ...freeNear(cx + 8, cy + 9), face: 0.2 },
     { id: 'vedetta', ...freeNear(cx + 3, cy + 38), face: 0 },
     { id: 'guardiano', ...guardSpot(), face: -1.5 },
     { id: 'ramingo', ...freeNear(lm('quercia-cava').x + 4, lm('quercia-cava').y + 4), face: 0 },
