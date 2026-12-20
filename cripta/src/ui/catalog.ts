@@ -1,6 +1,6 @@
 // Galleria dei Ritratti: il catalogo di tutte le skin di tutti gli eroi, posseduti o no.
 // L'intestazione e i filtri restano fermi, scorre solo la griglia dei ritratti.
-import { CATEGORY_BY_ID, HEROES, RARITIES, RARITY_COLOR, RARITY_LABEL, categoryOf, type HeroDef, type Rarity } from '../game/heroes';
+import { CATEGORIES, CATEGORY_BY_ID, type Category, HEROES, RARITIES, RARITY_COLOR, RARITY_LABEL, categoryOf, type HeroDef, type Rarity } from '../game/heroes';
 import { SKIN_PRICE } from '../game/shops';
 import type { Profile } from '../game/save';
 import { portrait } from '../render/portraits';
@@ -8,7 +8,7 @@ import { play } from '../audio';
 import { h } from './dom';
 import { isNewSkin, seenSkins } from '../game/skins';
 
-type Filter = 'tutti' | 'miei' | Rarity;
+type Filter = 'tutti' | 'miei' | Rarity | Category;
 
 /** come si ottiene una skin, in poche parole */
 function howToGet(p: Profile, def: HeroDef, skinId: string): string {
@@ -96,7 +96,7 @@ export function catalogDialog(root: HTMLElement, p: Profile, opts: { onClose: ()
   const d2new = (d: HeroDef) => d.skins.some((s) => isNewSkin(p, d.id, s.id));
   const paint = () => {
     grid.textContent = '';
-    const list = HEROES.filter((d) => (filter === 'tutti' ? true : filter === 'miei' ? !!p.heroes[d.id] : d.rarity === filter)).sort(
+    const list = HEROES.filter((d) => (filter === 'tutti' ? true : filter === 'miei' ? !!p.heroes[d.id] : filter in CATEGORY_BY_ID ? categoryOf(d) === filter : d.rarity === filter)).sort(
       (a, b) => Number(d2new(b)) - Number(d2new(a)) || Number(!!p.heroes[b.id]) - Number(!!p.heroes[a.id]),
     );
     let have = 0;
@@ -116,13 +116,13 @@ export function catalogDialog(root: HTMLElement, p: Profile, opts: { onClose: ()
   const chips = h(
     'div',
     { class: 'opt-chips cat-filters' },
-    ...(['tutti', 'miei', ...RARITIES] as Filter[]).map((f) =>
+    ...(['tutti', 'miei', ...RARITIES, ...CATEGORIES.map((c) => c.id)] as Filter[]).map((f) =>
       h(
         'button',
         {
           class: `opt-chip${f === filter ? ' on' : ''}`,
           type: 'button',
-          style: f in RARITY_COLOR ? `--chip:${RARITY_COLOR[f as Rarity]}` : '',
+          style: f in RARITY_COLOR ? `--chip:${RARITY_COLOR[f as Rarity]}` : f in CATEGORY_BY_ID ? `--chip:${CATEGORY_BY_ID[f as Category].color}` : '',
           onclick: (ev: Event) => {
             filter = f;
             for (const b of chips.children) b.classList.toggle('on', b === ev.currentTarget);
@@ -130,7 +130,7 @@ export function catalogDialog(root: HTMLElement, p: Profile, opts: { onClose: ()
             paint();
           },
         },
-        f === 'tutti' ? 'Tutti' : f === 'miei' ? 'I miei' : RARITY_LABEL[f as Rarity],
+        f === 'tutti' ? 'Tutti' : f === 'miei' ? 'I miei' : f in CATEGORY_BY_ID ? `${CATEGORY_BY_ID[f as Category].icon} ${CATEGORY_BY_ID[f as Category].name}` : RARITY_LABEL[f as Rarity],
       ),
     ),
   );

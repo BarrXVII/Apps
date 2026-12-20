@@ -316,6 +316,8 @@ export function openingOverlay(root: HTMLElement, packId: PackId, cards: PackCar
 
   function showContinue() {
     footer.textContent = '';
+    if (cards.some((c) => c.kind === 'skin'))
+      footer.append(h('p', { class: 'opening-skin-tip' }, 'Le skin nuove si indossano da Collezione › Skin, dall’armadio di casa o da Bisaccia › Equipaggiamento'));
     footer.append(
       h(
         'button',
@@ -342,7 +344,9 @@ function renderFace(c: PackCard, profile: Profile): HTMLElement {
   if (c.kind === 'skin') {
     // una skin si deve capire al volo: titolo grande sopra la carta e cornice luminosa
     const el = skinCard(c.heroId, c.skinId, c.rarity);
-    const face = wrap(el, `Nuovo aspetto per ${heroById(c.heroId).name} · indossala da Collezione, dall’armadio di casa o da Bisaccia › Equipaggiamento`);
+    // la striscia trasparente al centro della carta: si capisce che è una skin e la si vede sotto
+    el.append(h('span', { class: 'skin-ribbon' }, h('span', null, 'SKIN')));
+    const face = wrap(el, `Nuovo aspetto per ${heroById(c.heroId).name}`);
     face.classList.add('face-skin');
     face.prepend(h('b', { class: 'face-head' }, 'NUOVA SKIN!'));
     return face;

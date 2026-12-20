@@ -6668,3 +6668,46 @@ button.x-trophy { cursor: pointer; width: 100%; }
 .cat-dots { display: none; }
 .skins-chip { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; border-color: #c98ae0 !important; color: #f0d8ff; }
 .skins-chip.hot { box-shadow: 0 0 8px #ff9ae088; }
+
+/* ── apertura buste: tutto entra nello schermo, la striscia "SKIN" sulle carte skin ── */
+.opening { justify-content: safe center; }
+.deal-slot { max-width: min(160px, calc((100dvh - 200px) / 1.5)); }
+.face-skin { position: relative; }
+.face-skin .face-head { position: absolute; bottom: calc(100% + 2px); left: 50%; translate: -50% 0; font-size: clamp(0.8rem, 3.4vh, 1.2rem); z-index: 2; }
+.face-skin .face-note { font-size: 0.72rem; }
+.skin-card { position: relative; }
+.skin-ribbon {
+  position: absolute; left: -6%; right: -6%; top: 32%; z-index: 3; display: grid; place-items: center; height: 1.7em;
+  background: linear-gradient(90deg, transparent, rgba(150, 60, 200, 0.42) 12%, rgba(150, 60, 200, 0.42) 88%, transparent);
+  border-top: 1px solid rgba(255, 190, 250, 0.45); border-bottom: 1px solid rgba(255, 190, 250, 0.45);
+  transform: rotate(-8deg); pointer-events: none; overflow: hidden;
+  animation: ribbonIn 0.5s 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.skin-ribbon span {
+  font-family: var(--pixel); font-size: clamp(0.8rem, 3vh, 1.1rem); letter-spacing: 0.35em; padding-left: 0.35em;
+  color: rgba(255, 255, 255, 0.92); text-shadow: 0 1px 0 #3a0a4a, 0 0 8px #ff6bd6;
+}
+.skin-ribbon::after {
+  content: ''; position: absolute; inset: 0; width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: ribbonShine 2.4s 0.9s ease-in-out infinite;
+}
+@keyframes ribbonIn { from { transform: rotate(-8deg) scaleX(0); opacity: 0; } }
+@keyframes ribbonShine { from { transform: translateX(-120%); } 60%, to { transform: translateX(420%); } }
+.opening-skin-tip { margin: 0 0 4px; font-size: 0.66rem; color: #ffd2f2; text-align: center; }
+.opening-footer { display: flex; flex-direction: column; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .skin-ribbon, .skin-ribbon::after { animation: none; } }
+
+/* ── collezione: ordine per rarità o per categoria, con i gruppi titolati ── */
+.sort-chip { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1; gap: 1px; padding-block: 2px; border-style: dashed; flex: none; }
+.sort-chip small { font-size: 0.5rem; opacity: 0.7; }
+.card-grid .coll-group {
+  grid-column: 1 / -1; margin: 4px 0 -2px; display: flex; align-items: center; gap: 6px;
+  font-family: var(--pixel); font-size: 0.8rem; letter-spacing: 0.06em; color: var(--chip);
+  border-bottom: 1px solid color-mix(in srgb, var(--chip) 45%, transparent); padding-bottom: 2px;
+}
+.card-grid .coll-group:first-child { margin-top: 0; }
+.coll-group small { margin-left: auto; font-size: 0.62rem; color: #a89cb0; font-family: inherit; }
+.coll-gico { font-size: 0.9rem; }
+.cat-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 2px; }
+.cat-filters .opt-chip { flex: none; }

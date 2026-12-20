@@ -1,5 +1,5 @@
 // Schermate fuori dal dungeon: campo base, buste, collezione, scheda eroe e squadra.
-import { CATEGORY_BY_ID, categoryOf, HEROES, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedPair, skillOptions, skinOf, type HeroDef } from '../game/heroes';
+import { CATEGORIES, CATEGORY_BY_ID, categoryOf, HEROES, type Category, RARITIES, RARITY_LABEL, RARITY_COLOR, COPIES_FOR_LEVEL, MAX_LEVEL, effectiveStats, equippedPair, skillOptions, skinOf, type HeroDef } from '../game/heroes';
 import { grimoireDialog } from './rpg';
 import { armoryDialog } from './armory';
 import { ARMI } from '../game/weapons';
@@ -220,11 +220,53 @@ export function packsScreen(root: HTMLElement, app: MenuApp) {
 
 // ───────────────────────── collezione ─────────────────────────
 
+/** Come si ordina la collezione: per rarità o per categoria (resta scelto finché il gioco è aperto). */
+let collSort: 'rarita' | 'categoria' = 'rarita';
+
 export function collectionScreen(root: HTMLElement, app: MenuApp, filter: string = 'tutti') {
   const p = app.profile;
   clear(root);
-  const heroes = HEROES.filter((d) => filter === 'tutti' || d.rarity === filter);
+  const byCat = collSort === 'categoria';
+  const keys: string[] = byCat ? CATEGORIES.map((c) => c.id) : [...RARITIES];
+  if (filter !== 'tutti' && !keys.includes(filter)) filter = 'tutti';
+  const groupOf = (d: HeroDef): string => (byCat ? categoryOf(d) : d.rarity);
+  const heroes = HEROES.filter((d) => filter === 'tutti' || groupOf(d) === filter)
+    .map((d, i) => ({ d, i }))
+    .sort((a, b) => keys.indexOf(groupOf(a.d)) - keys.indexOf(groupOf(b.d)) || (byCat ? RARITIES.indexOf(a.d.rarity) - RARITIES.indexOf(b.d.rarity) : 0) || a.i - b.i)
+    .map((x) => x.d);
   const owned = Object.keys(p.heroes).length;
+  const labelOf = (k: string) => (byCat ? CATEGORY_BY_ID[k as Category].name : RARITY_LABEL[k as keyof typeof RARITY_LABEL]);
+  const colorOf = (k: string) => (byCat ? CATEGORY_BY_ID[k as Category].color : RARITY_COLOR[k as keyof typeof RARITY_COLOR]);
+  // con "Tutti" la griglia è divisa in gruppi, ognuno col suo titolo
+  const gridItems: HTMLElement[] = [];
+  let last = '';
+  for (const d of heroes) {
+    const g = groupOf(d);
+    if (filter === 'tutti' && g !== last) {
+      last = g;
+      const n = HEROES.filter((x) => groupOf(x) === g);
+      gridItems.push(
+        h(
+          'p',
+          { class: 'coll-group', style: { '--chip': colorOf(g) } },
+          byCat ? h('span', { class: 'coll-gico' }, CATEGORY_BY_ID[g as Category].icon) : null,
+          labelOf(g),
+          h('small', null, `${n.filter((x) => p.heroes[x.id]).length}/${n.length}`),
+        ),
+      );
+    }
+    const o = p.heroes[d.id];
+    gridItems.push(
+      heroCard(d.id, {
+        owned: !!o,
+        skin: o?.skin,
+        level: o?.level,
+        progress: o ? progressOf(o) : null,
+        badge: o && newSkinCount(p, d.id) ? 'Skin nuova!' : o && p.team.includes(d.id) ? 'In squadra' : undefined,
+        onClick: o ? () => (play('tap'), heroDetail(root, app, d, () => collectionScreen(root, app, filter))) : () => app.toast('Trovalo in una busta!'),
+      }),
+    );
+  }
   root.append(
     h(
       'div',
@@ -233,7 +275,23 @@ export function collectionScreen(root: HTMLElement, app: MenuApp, filter: string
       h(
         'div',
         { class: 'filters', role: 'tablist' },
-        ['tutti', ...RARITIES].map((r) =>
+        // ordina per rarità o per categoria: i filtri accanto cambiano di conseguenza
+        h(
+          'button',
+          {
+            class: 'chip sort-chip',
+            type: 'button',
+            title: 'Cambia ordine',
+            onclick: () => {
+              play('tap');
+              collSort = byCat ? 'rarita' : 'categoria';
+              collectionScreen(root, app, 'tutti');
+            },
+          },
+          h('small', null, 'Ordina per'),
+          byCat ? 'Categoria' : 'Rarità',
+        ),
+        ['tutti', ...keys].map((r) =>
           h(
             'button',
             {
@@ -241,10 +299,10 @@ export function collectionScreen(root: HTMLElement, app: MenuApp, filter: string
               type: 'button',
               role: 'tab',
               'aria-selected': filter === r ? 'true' : 'false',
-              style: r !== 'tutti' ? { '--chip': RARITY_COLOR[r as keyof typeof RARITY_COLOR] } : undefined,
+              style: r !== 'tutti' ? { '--chip': colorOf(r) } : undefined,
               onclick: () => collectionScreen(root, app, r),
             },
-            r === 'tutti' ? 'Tutti' : RARITY_LABEL[r as keyof typeof RARITY_LABEL],
+            r === 'tutti' ? 'Tutti' : byCat ? `${CATEGORY_BY_ID[r as Category].icon} ${labelOf(r)}` : labelOf(r),
           ),
         ),
         // tutte le skin, eroe per eroe: si indossano da qui
@@ -272,25 +330,7 @@ export function collectionScreen(root: HTMLElement, app: MenuApp, filter: string
           newSkinCount(p) ? h('em', { class: 'skin-new' }, `${newSkinCount(p)} nuove`) : null,
         ),
       ),
-      h(
-        'div',
-        { class: 'scroll' },
-        h(
-          'div',
-          { class: 'card-grid' },
-          heroes.map((d) => {
-            const o = p.heroes[d.id];
-            return heroCard(d.id, {
-              owned: !!o,
-              skin: o?.skin,
-              level: o?.level,
-              progress: o ? progressOf(o) : null,
-              badge: o && newSkinCount(p, d.id) ? 'Skin nuova!' : o && p.team.includes(d.id) ? 'In squadra' : undefined,
-              onClick: o ? () => (play('tap'), heroDetail(root, app, d, () => collectionScreen(root, app, filter))) : () => app.toast('Trovalo in una busta!'),
-            });
-          }),
-        ),
-      ),
+      h('div', { class: 'scroll' }, h('div', { class: 'card-grid' }, gridItems)),
     ),
   );
 }
