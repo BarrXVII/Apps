@@ -34,7 +34,13 @@ export const slotFromSpec = (s: SlotSpec): HeroSlot => makeSlot(s.id, s.level, s
 
 /** Stato del mondo che l'ospite manda all'altro giocatore. */
 export interface Snapshot {
-  units: (Unit & { look?: { id: string; skin: string; arma?: string; gear?: string[] } })[];
+  /**
+   * Gli eroi e i mostri qui attorno. Un'unità mai vista (o dopo un azzeramento) arriva intera; poi
+   * arrivano solo i campi cambiati (`del`: campi spariti). Così lo stato pesa pochissimo.
+   */
+  units: UnitRec[];
+  /** unità rimaste uguali dall'ultimo invio (solo l'id) */
+  keep?: number[];
   projectiles: Projectile[];
   zones: Zone[];
   pickups: Pickup[];
@@ -53,7 +59,18 @@ export interface Snapshot {
   sky?: { tempo: number; weather: string };
   /** oggetti già usati qui attorno (incudini, pozzi, altari): così non si paga due volte */
   used?: number[];
+  /** dove si trova il secondo giocatore: mondo aperto, un edificio o una casa (vedi `locOf`) */
+  loc?: string;
+  /** stato intero (tutte le unità complete): chi lo riceve può buttare quello che aveva */
+  key?: boolean;
 }
+
+type Look = { id: string; skin: string; arma?: string; gear?: string[] };
+/** un'unità nello stato: intera (con `kind`) oppure solo i campi cambiati */
+export type UnitRec = Partial<Unit> & { id: number; look?: Look; del?: string[] };
+
+/** Dove sta il secondo giocatore: "o" mondo aperto, "b<id>" edificio ("e" se coi mostri), "hg"/"hh" casa sua o dell'ospite. */
+export type Loc = string;
 
 export type Msg =
   | { t: 'ciao'; team: SlotSpec[]; name?: string }
@@ -71,93 +88,251 @@ export type Msg =
   /** chi si è unito vuole entrare in casa sua (con la sua disposizione dei mobili) o uscirne */
   | { t: 'casa'; posti: Record<string, string> }
   | { t: 'esci' }
-  /** chi ospita porta tutti e due in una casa (di chi è) o di nuovo fuori */
+  /** chi ospita porta il secondo giocatore in una casa (di chi è) o in un edificio, o di nuovo fuori */
   | { t: 'dentro'; posti: Record<string, string>; owner: 'host' | 'guest'; bld?: number; enemies?: boolean }
   | { t: 'fuori' }
+  /** chi si è unito ha perso il filo (stato incompleto o luogo sbagliato): chi ospita rimanda tutto */
+  | { t: 'rifai' }
   | { t: 'avviso'; text: string };
 
 const INF = 1e9;
+/** campi che restano solo da chi ospita (riferimenti, insiemi, definizioni intere) */
+const DROP = new Set(['pteam', 'hit', 'u', 'mods']);
 /** numeri arrotondati, niente Set né definizioni intere: lo stato pesa poco */
 function replacer(key: string, v: unknown) {
-  if (key === 'pteam' || key === 'hit' || key === 'u' || key === 'mods') return undefined;
+  if (DROP.has(key)) return undefined;
   if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : INF;
   return v;
 }
 const fixInf = (n: number) => (n >= INF ? Infinity : n);
+const q3 = (v: number) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : INF);
 
-/** L'ospite prepara lo stato per il secondo giocatore: solo quello che gli sta attorno. */
-export function packSnapshot(w: World, events: GameEvent[], coins: number, sky?: Snapshot['sky'], hideHost = false): string | null {
-  const p = w.p2;
-  if (!p) return null;
-  const me = p.hero;
-  const R = 30;
-  const near = (x: number, z: number) => Math.abs(x - me.x) < R && Math.abs(z - me.z) < R;
-  const units = w.units
-    .filter((u) => (u.kind === 'eroe' || near(u.x, u.z)) && !(hideHost && u.pteam === w.team))
-    .map((u) => {
-      if (u.kind !== 'eroe') return u;
-      const s = w.slotOf(u);
-      return { ...u, look: { id: s.def.id, skin: s.skin, arma: s.arma?.id, gear: s.gear?.map((g) => g.id) } };
-    });
-  const snap: Snapshot = {
-    units,
-    projectiles: w.projectiles.filter((q) => near(q.x, q.z)),
-    zones: w.zones.filter((z) => near(z.x, z.z)),
-    pickups: w.pickups.filter((q) => near(q.x, q.z)),
-    team: p.team.map((s) => ({ hp: s.hp, alive: s.alive, skillCd: s.skillCd, skillCd2: s.skillCd2, ult: s.ult })),
-    active: p.active,
-    hero: me.id,
-    potions: w.run.potions,
-    coins,
-    events: events.filter((e) => !('x' in e) || near((e as { x: number }).x, (e as { z: number }).z)),
-    respawn: w.p2Respawn,
-    sky,
-    used: w.props.filter((q) => q.used && near(q.x, q.z)).map((q) => q.id),
-    needs: (() => {
-      const n = w.needsOf(p.team);
-      return { sta: n.sta, exhausted: n.exhausted, sprinting: n.sprinting, boosts: n.boosts };
-    })(),
-  };
-  return JSON.stringify(snap, replacer);
+/** contatori dell'intelligenza dei mostri: all'altro giocatore non servono (arrivano solo interi) */
+const QUIET = new Set(['aiT', 'aiT2', 'stateT', 'blockT', 'comboT', 'attackCd', 'homeX', 'homeZ', 'dirX', 'dirZ', 'returning', 'camp', 'hitCount', 'parryCd']);
+/** tempi che l'altro giocatore fa avanzare da solo: si mandano solo quando ripartono da capo */
+const CLOCKS = new Set(['atkAnim', 'castAnim']);
+
+/** come si confronta un campo con l'ultimo mandato (stringa per gli oggetti, numero arrotondato) */
+function sig(k: string, v: unknown): unknown {
+  if (typeof v === 'number') return q3(v);
+  if (v === null || typeof v !== 'object') return v;
+  // i potenziamenti scendono di continuo: basta il secondo intero; la carica avanza da sola dall'altra parte
+  if (k === 'buffs') return JSON.stringify((v as { t: number }[]).map((b) => ({ ...b, t: Math.ceil(Math.min(b.t, INF)) })), replacer);
+  if (k === 'cast') return JSON.stringify({ ...(v as object), t: 0 }, replacer);
+  return JSON.stringify(v, replacer);
 }
 
-type Smooth = Unit & { _tx?: number; _tz?: number; _tf?: number; look?: { id: string; skin: string; arma?: string; gear?: string[] } };
+/**
+ * Chi ospita prepara lo stato per il secondo giocatore: solo quello che gli sta attorno e, delle
+ * unità già mandate, solo i campi cambiati. Ogni tanto (o dopo `reset`) manda tutto intero.
+ */
+export class SnapPacker {
+  private sent = new Map<number, Map<string, unknown>>();
+  /** ultimo valore visto dei tempi che l'altro fa avanzare da solo */
+  private clock = new Map<number, { atkAnim: number; castAnim: number }>();
+  private keyT = 0;
+  /** il prossimo stato sarà intero (cambio di mondo, ricollegamento, richiesta dell'altro) */
+  reset() {
+    this.sent.clear();
+    this.clock.clear();
+  }
+
+  pack(w: World, events: GameEvent[], coins: number, sky?: Snapshot['sky'], hideHost = false, loc?: Loc, now = performance.now() / 1000): string | null {
+    const p = w.p2;
+    if (!p) return null;
+    const me = p.hero;
+    const R = 30;
+    const near = (x: number, z: number) => Math.abs(x - me.x) < R && Math.abs(z - me.z) < R;
+    // un intero ogni 8 secondi: se qualcosa si fosse perso per strada, si rimette a posto da solo
+    const key = this.sent.size === 0 || now - this.keyT > 8;
+    if (key) {
+      this.keyT = now;
+      this.reset();
+    }
+    const seen = new Set<number>();
+    const units: UnitRec[] = [];
+    const keep: number[] = [];
+    for (const u of w.units) {
+      if (!(u.kind === 'eroe' || near(u.x, u.z)) || (hideHost && u.pteam === w.team)) continue;
+      seen.add(u.id);
+      let look: Look | undefined;
+      if (u.kind === 'eroe') {
+        const s = w.slotOf(u);
+        look = { id: s.def.id, skin: s.skin, arma: s.arma?.id, gear: s.gear?.map((g) => g.id) };
+      }
+      const prev = this.sent.get(u.id);
+      const raw = u as unknown as Record<string, unknown>;
+      if (!prev) {
+        // mai vista: intera
+        const rec = new Map<string, unknown>();
+        for (const k of Object.keys(raw)) if (!DROP.has(k) && raw[k] !== undefined) rec.set(k, sig(k, raw[k]));
+        if (look) rec.set('look', sig('look', look));
+        this.sent.set(u.id, rec);
+        this.clock.set(u.id, { atkAnim: u.atkAnim, castAnim: u.castAnim });
+        units.push(look ? { ...u, look } : u);
+        continue;
+      }
+      const d: UnitRec = { id: u.id };
+      const out = d as unknown as Record<string, unknown>;
+      let n = 0;
+      const clk = this.clock.get(u.id)!;
+      for (const k of Object.keys(raw)) {
+        if (DROP.has(k) || QUIET.has(k)) continue;
+        const v = raw[k];
+        if (v === undefined) continue;
+        if (CLOCKS.has(k)) {
+          // l'altro lo fa avanzare da solo: si manda solo quando riparte da capo (un nuovo colpo)
+          const last = clk[k as 'atkAnim'];
+          clk[k as 'atkAnim'] = v as number;
+          if ((v as number) < last - 1e-4) {
+            out[k] = v;
+            n++;
+          }
+          continue;
+        }
+        const sv = sig(k, v);
+        if (prev.get(k) !== sv) {
+          prev.set(k, sv);
+          out[k] = v;
+          n++;
+        }
+      }
+      // campi spariti (es. "seduto")
+      for (const k of prev.keys()) {
+        if (k !== 'look' && raw[k] === undefined && !QUIET.has(k)) {
+          (d.del ??= []).push(k);
+          prev.delete(k);
+          n++;
+        }
+      }
+      if (look) {
+        const sl = sig('look', look);
+        if (prev.get('look') !== sl) {
+          prev.set('look', sl);
+          d.look = look;
+          n++;
+        }
+      }
+      if (n) units.push(d);
+      else keep.push(u.id);
+    }
+    // chi è uscito dalla zona: se torna, arriva di nuovo intero
+    for (const id of this.sent.keys()) if (!seen.has(id)) (this.sent.delete(id), this.clock.delete(id));
+    const snap: Snapshot = {
+      units,
+      keep: keep.length ? keep : undefined,
+      projectiles: w.projectiles.filter((q) => near(q.x, q.z)),
+      zones: w.zones.filter((z) => near(z.x, z.z)),
+      pickups: w.pickups.filter((q) => near(q.x, q.z)),
+      team: p.team.map((s) => ({ hp: s.hp, alive: s.alive, skillCd: s.skillCd, skillCd2: s.skillCd2, ult: s.ult })),
+      active: p.active,
+      hero: me.id,
+      potions: w.run.potions,
+      coins,
+      events: packEvents(events, near),
+      respawn: w.p2Respawn,
+      sky,
+      used: w.props.filter((q) => q.used && near(q.x, q.z)).map((q) => q.id),
+      needs: (() => {
+        const n = w.needsOf(p.team);
+        return { sta: n.sta, exhausted: n.exhausted, sprinting: n.sprinting, boosts: n.boosts };
+      })(),
+      loc,
+      key: key || undefined,
+    };
+    return JSON.stringify(snap, replacer);
+  }
+}
+
+/** eventi vicini, senza doppioni (stesso suono nello stesso invio) e al massimo 60 per invio */
+function packEvents(events: GameEvent[], near: (x: number, z: number) => boolean): GameEvent[] {
+  const out: GameEvent[] = [];
+  const sounds = new Set<string>();
+  for (const e of events) {
+    if ('x' in e && 'z' in e && !near((e as { x: number }).x, (e as { z: number }).z)) continue;
+    if (e.k === 'suono') {
+      if (sounds.has(e.s)) continue;
+      sounds.add(e.s);
+    }
+    out.push(e);
+  }
+  // in una mischia enorme si tengono gli ultimi (i più recenti), suoni compresi
+  return out.length > 60 ? out.slice(out.length - 60) : out;
+}
+
+/** Stato intero, senza memoria (per i test e per chi vuole solo una fotografia). */
+export function packSnapshot(w: World, events: GameEvent[], coins: number, sky?: Snapshot['sky'], hideHost = false): string | null {
+  return new SnapPacker().pack(w, events, coins, sky, hideHost);
+}
+
+type Smooth = Unit & { _tx?: number; _tz?: number; _tf?: number; look?: Look; del?: string[] };
+
+/** Esito dell'applicazione: lo stato e se mancava qualcosa (allora serve uno stato intero). */
+export interface Applied {
+  s: Snapshot;
+  missing: boolean;
+}
 
 /**
  * Il secondo giocatore applica lo stato ricevuto al suo mondo "specchio": stessi oggetti per gli
  * stessi id (così le animazioni continuano), posizioni che poi `smoothMirror` raggiunge piano.
  */
 export function applySnapshot(w: World, raw: string): Snapshot {
-  const s = JSON.parse(raw) as Snapshot;
+  return applySnap(w, raw).s;
+}
+
+export function applySnap(w: World, raw: string | Snapshot): Applied {
+  const s = typeof raw === 'string' ? (JSON.parse(raw) as Snapshot) : raw;
+  let missing = false;
   if (Array.isArray(s.used)) {
     const used = new Set(s.used);
     for (const q of w.props) if (Math.abs(q.x - w.hero.x) < 30 && Math.abs(q.z - w.hero.z) < 30) q.used = used.has(q.id);
   }
   const old = new Map(w.units.map((u) => [u.id, u as Smooth]));
   const units: Unit[] = [];
+  if (Array.isArray(s.keep))
+    for (const id of s.keep) {
+      const u = old.get(id);
+      if (u) units.push(u);
+      else missing = true;
+    }
   for (const nu of s.units as Smooth[]) {
-    nu.life = fixInf(nu.life);
-    for (const b of nu.buffs) b.t = fixInf(b.t);
-    if (nu.dash) nu.dash.hit = new Set();
     let u = old.get(nu.id);
+    const full = nu.kind !== undefined;
+    if (!u && !full) {
+      // solo i cambiamenti di un'unità che qui non c'è: si chiede uno stato intero
+      missing = true;
+      continue;
+    }
+    if (nu.life !== undefined) nu.life = fixInf(nu.life);
+    if (Array.isArray(nu.buffs)) for (const b of nu.buffs) b.t = fixInf(b.t);
+    if (nu.dash) nu.dash.hit = new Set();
+    const del = nu.del;
+    delete nu.del;
     if (u) {
       const { x, z, face } = u;
       Object.assign(u, nu);
       u.x = x;
       u.z = z;
       u.face = face;
+      if (del) for (const k of del) delete (u as unknown as Record<string, unknown>)[k];
     } else u = nu;
-    u._tx = nu.x;
-    u._tz = nu.z;
-    u._tf = nu.face;
+    if (nu.x !== undefined) u._tx = nu.x;
+    if (nu.z !== undefined) u._tz = nu.z;
+    if (nu.face !== undefined) u._tf = nu.face;
+    if (u._tx === undefined) u._tx = u.x;
+    if (u._tz === undefined) u._tz = u.z;
     if (u.id === s.hero) u.pteam = w.team;
     else if (nu.look) {
       // un eroe dell'altro giocatore: basta una carta finta per disegnarlo con la sua skin e la sua arma
       const def = heroById(nu.look.id);
       const slot = { def, skin: skinOf(def, nu.look.skin) ? nu.look.skin : 'base', arma: nu.look.arma ? ARMA_BY_ID[nu.look.arma] : undefined, gear: (nu.look.gear ?? []).map((id) => GEAR_BY_ID[id]).filter(Boolean) } as unknown as HeroSlot;
       const arr: HeroSlot[] = [];
-      arr[nu.slot] = slot;
+      arr[u.slot] = slot;
       u.pteam = arr;
+    } else if (full) {
+      // stesso id di un oggetto di prima (altro mondo): niente carta rimasta appiccicata
+      delete (u as Partial<Unit>).pteam;
     }
     delete u.look;
     units.push(u);
@@ -176,7 +351,7 @@ export function applySnapshot(w: World, raw: string): Snapshot {
   w.pickups = s.pickups;
   w.run.potions = s.potions;
   if (s.needs) Object.assign(w.needs, s.needs);
-  return s;
+  return { s, missing };
 }
 
 /** Fra uno stato e l'altro le posizioni scivolano verso quelle vere; i proiettili avanzano da soli. */
@@ -223,7 +398,8 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export interface Link {
   code: string;
-  send(m: Msg): void;
+  /** false se non è partito (rete piena o chiusa) */
+  send(m: Msg): boolean;
   onMsg: (m: Msg) => void;
   onClose: () => void;
   /** il collegamento si è interrotto e si sta riprovando (true) o è tornato (false) */
@@ -293,11 +469,13 @@ function wrap(peer: Peer, code: string, redial: (() => void) | null): Wire {
   const link: Wire = {
     code,
     send: (m) => {
-      if (!open || !conn?.open) return;
+      if (!open || !conn?.open) return false;
       try {
         conn.send(m);
+        return true;
       } catch {
         /* rete momentaneamente piena: il prossimo stato del mondo sostituisce questo */
+        return false;
       }
     },
     onMsg: () => {},

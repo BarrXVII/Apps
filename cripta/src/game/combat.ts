@@ -334,6 +334,8 @@ export interface PlayerCtx {
   swapCd: number;
   attackBuf: number;
   aim: { x: number; z: number };
+  /** seduto su una sedia: ognuno ha la sua (chi si siede è solo chi ha premuto "usa") */
+  seat?: { x: number; z: number; face: number; propId: number } | null;
 }
 
 export interface Input {
@@ -3715,7 +3717,8 @@ export class World {
         return false;
       }
       case 'sedia': {
-        if (this.seat || h.dead) return false;
+        // la sedia dell'altro giocatore è occupata
+        if (this.seat || h.dead || this.p2?.seat?.propId === p.id) return false;
         const face = p.face ?? 0;
         this.seat = { x: p.x, z: p.z, face, propId: p.id };
         h.sit = true;
@@ -3930,7 +3933,8 @@ export class World {
     for (const list of grid.values()) list.length = 0;
     const key = (cx: number, cz: number) => (cx + 1024) * 4096 + (cz + 1024);
     for (const u of this.units) {
-      if (u.dead) continue;
+      // un eroe al riparo (nascosto sulla soglia) non fa da ostacolo invisibile
+      if (u.dead || (u.kind === 'eroe' && u.pteam && this.sheltered.has(u.pteam))) continue;
       const k = key(Math.floor(u.x / CELL), Math.floor(u.z / CELL));
       let list = grid.get(k);
       if (!list) grid.set(k, (list = []));
@@ -4059,8 +4063,10 @@ export class World {
   private nearHero(u: Unit): Unit {
     const a = this.hero;
     const b = this.p2?.hero;
-    if (!b || b.dead) return a;
-    if (a.dead) return b;
+    // chi è al riparo (in un menu, o rimasto sulla soglia mentre l'amico è altrove) non si insegue
+    const away = (h: Unit) => h.dead || (!!h.pteam && this.sheltered.has(h.pteam));
+    if (!b || away(b)) return a;
+    if (away(a)) return b;
     return dist(u.x, u.z, a.x, a.z) <= dist(u.x, u.z, b.x, b.z) ? a : b;
   }
 
@@ -4076,7 +4082,7 @@ export class World {
    */
   private flip() {
     const p = this.p2!;
-    const me = { team: this.team, active: this.active, hero: this.hero, input: this.input, swapCd: this.swapCd, attackBuf: this.attackBuf, aim: this.aim };
+    const me = { team: this.team, active: this.active, hero: this.hero, input: this.input, swapCd: this.swapCd, attackBuf: this.attackBuf, aim: this.aim, seat: this.seat };
     this.team = p.team;
     this.active = p.active;
     this.hero = p.hero;
@@ -4084,6 +4090,7 @@ export class World {
     this.swapCd = p.swapCd;
     this.attackBuf = p.attackBuf;
     this.aim = p.aim;
+    this.seat = p.seat ?? null;
     Object.assign(p, me);
     if (!this.flipped) {
       this.flipped = true;
@@ -4147,6 +4154,7 @@ export class World {
     if (!this.p2) return;
     const h = this.p2.hero;
     h.dead = true;
+    h.sit = false;
     this.units = this.units.filter((u) => u !== h);
     if (!quiet) this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.2, color: '#ffffff' });
     this.sheltered.delete(this.p2.team);
