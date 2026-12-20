@@ -146,7 +146,8 @@ export class GameView {
   renderer: THREE.WebGLRenderer;
   private pixel: PixelPipeline;
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(48, 1, 0.1, 80);
+  // piano vicino a 0.5 (la camera non scende mai così vicino): profondità più precisa, niente superfici che si contendono il pixel
+  camera = new THREE.PerspectiveCamera(48, 1, 0.5, 80);
   private overlay: HTMLElement;
   /** obiettivo della missione seguita, deciso da main.ts a ogni fotogramma */
   questGoal: QuestGoal | null = null;
@@ -249,6 +250,10 @@ export class GameView {
   private blobGeo = shared(new THREE.CircleGeometry(0.42, 8));
   private blobMat = shared(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.5, depthWrite: false }));
   private tmp = new THREE.Vector3();
+  /** orientamento fisso del sole (dalla direzione -5, 12, 6) e il suo inverso, per allineare l'ombra ai texel */
+  private sunRot = new THREE.Matrix4().lookAt(new THREE.Vector3(-5, 12, 6), new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+  private sunInv = this.sunRot.clone().transpose();
+  private sunSnap = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
   /** carica e rilascio delle abilità: incudine, esplosioni, crepe, schegge */
@@ -1990,6 +1995,14 @@ export class GameView {
   // ───────────────────────── fotogramma ─────────────────────────
 
   /** `slow` < 1 durante il fermo-immagine: il mondo quasi si ferma, la camera e i numeri no. */
+  /** Punto dello schermo (in pixel CSS) di un punto del mondo; null se fuori campo. */
+  screenAt(x: number, y: number, z: number): { x: number; y: number } | null {
+    this.tmp.set(x, y, z).project(this.camera);
+    if (this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.05 || Math.abs(this.tmp.y) > 1.05) return null;
+    const W = this.renderer.domElement.clientWidth, H = this.renderer.domElement.clientHeight;
+    return { x: (this.tmp.x * 0.5 + 0.5) * W, y: (-this.tmp.y * 0.5 + 0.5) * H };
+  }
+
   frame(dt: number, world: World | null, slow = 1) {
     if (this.warm && this.warmFrames-- <= 0) {
       this.warm.removeFromParent();
@@ -2110,8 +2123,15 @@ export class GameView {
     this.punch *= Math.exp(-real * 10);
 
     // Luci che seguono l'eroe
-    this.sun.position.set(h.x - 5, 12, h.z + 6);
-    this.sun.target.position.set(h.x, 0, h.z);
+    // l'ombra del sole segue l'eroe a passi di un texel della mappa d'ombra: se scivola di
+    // frazioni di texel i bordi delle ombre tremolano mentre cammini
+    const snap = this.sunSnap.set(h.x, 0, h.z).applyMatrix4(this.sunInv);
+    const tex = (this.sun.shadow.camera.right - this.sun.shadow.camera.left) / this.sun.shadow.mapSize.x;
+    snap.x = Math.round(snap.x / tex) * tex;
+    snap.y = Math.round(snap.y / tex) * tex;
+    snap.applyMatrix4(this.sunRot);
+    this.sun.target.position.copy(snap);
+    this.sun.position.set(snap.x - 5, snap.y + 12, snap.z + 6);
     this.heroLight.position.set(h.x, 2.4, h.z + 0.4);
     // Le luci delle torce restano attaccate alla loro torcia e si accendono e spengono
     // piano: prima saltavano da una torcia all'altra e il terreno lampeggiava.

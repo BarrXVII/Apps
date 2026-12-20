@@ -99,6 +99,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
   };
   const total = (id: string) => items().reduce((a, s) => a + (s.id === id ? s.n : 0), 0);
   const render = (anim = false) => {
+    grid.classList.toggle('still', !anim);
     tabs.textContent = '';
     for (const [t, label] of TABS)
       tabs.append(
@@ -329,6 +330,8 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
     }
   };
   const render = (anim = false) => {
+    chest.classList.toggle('still', !anim);
+    bag.classList.toggle('still', !anim);
     chest.textContent = '';
     let i = 0;
     if (loot.coins)
@@ -463,6 +466,8 @@ export function stashDialog(parent: HTMLElement, hooks: StashHooks) {
     render();
   };
   const render = (anim = false) => {
+    chest.classList.toggle('still', !anim);
+    bag.classList.toggle('still', !anim);
     const stash = hooks.stash();
     chest.textContent = '';
     stash.forEach((s, i) => chest.append(slotEl(s.id, s.n, sel?.from === 'forziere' && sel.id === s.id, () => pick(s.id, 'forziere'), anim ? i * 50 : 0)));

@@ -5199,11 +5199,11 @@ button.ability.tech {
 }
 @keyframes loot-pop {
   0% {
-    transform: translateY(30px) scale(0.3) rotate(-20deg);
+    transform: translateY(18px) scale(0.5) rotate(-6deg);
     opacity: 0;
   }
   60% {
-    transform: translateY(-6px) scale(1.1) rotate(4deg);
+    transform: translateY(-3px) scale(1.05) rotate(1deg);
     opacity: 1;
   }
 }
@@ -5655,4 +5655,70 @@ button.x-trophy { cursor: pointer; width: 100%; }
 .stash-msg {
   color: #ffd166;
   font-size: 0.78rem;
+}
+
+/* Dopo la prima apertura le caselle non rifanno l'entrata: niente caselle ruotate o tagliate a metà animazione */
+.inv-grid.still .inv-slot {
+  animation: none;
+}
+.inv-grid {
+  padding: 5px;
+}
+.inv-slot.on {
+  z-index: 1;
+  animation: slot-pick 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.inv-grid.still .inv-slot.on {
+  animation: slot-pick 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes slot-pick {
+  from {
+    transform: translateY(0) scale(0.92);
+  }
+  60% {
+    transform: translateY(-3px) scale(1.06);
+  }
+}
+
+/* Avviso di fame e sete sopra l'eroe: due iconcine che lampeggiano piano, senza riquadro */
+.need-alert {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 3px;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 0 3px #000) drop-shadow(0 1px 0 #000);
+}
+.need-alert .need-ico {
+  width: 16px;
+  height: 16px;
+  animation: need-pulse 1.1s ease-in-out infinite;
+}
+.need-alert .need-ico.thirst {
+  animation-delay: 0.55s;
+}
+.need-alert.urgent .need-ico {
+  animation-duration: 0.6s;
+}
+@keyframes need-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 0.25;
+    transform: translateY(-2px) scale(0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .need-alert .need-ico {
+    animation: none;
+  }
+}
+.needs-row.hungry .need-ico.hunger,
+.needs-row.thirsty .need-ico.thirst {
+  animation: need-blink 0.8s steps(2) infinite;
 }

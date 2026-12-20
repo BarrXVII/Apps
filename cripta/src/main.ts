@@ -2604,6 +2604,10 @@ function loop(now: number) {
     if (world && coop?.role === 'host') hostTick(dt);
   }
   view.frame(live || coop ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
+  if (world) {
+    const hz = world.hero;
+    hud.placeNeedAlert(view.screenAt(hz.x, 2.35 * (hz.scale || 1), hz.z), world.needs.hunger, world.needs.thirst, !modal && !paused && hz.hp > 0);
+  } else hud.placeNeedAlert(null, 100, 100, false);
   requestAnimationFrame(loop);
 }
 

@@ -85,6 +85,7 @@ export class Hud {
   private thirstFill: HTMLElement;
   private staRow: HTMLElement;
   private needsRow: HTMLElement;
+  private needAlert = h('div', { class: 'need-alert', hidden: true });
   private sprintBtn: HTMLButtonElement;
   /** corsa attivata col tasto (sul telefono resta accesa finché non la si spegne o finisce il fiato) */
   private sprintOn = false;
@@ -230,6 +231,7 @@ export class Hud {
       team,
       h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn, this.sprintBtn),
       this.fpsEl,
+      this.needAlert,
     );
     parent.append(this.el);
 
@@ -494,6 +496,31 @@ export class Hud {
   }
 
   /** Legge input da tastiera e joystick e aggiorna i numeri a schermo. */
+  /**
+   * Avviso piccolo sopra la testa dell'eroe: l'icona della fame e/o della sete lampeggia
+   * quando la barra scende sotto il 25%. Segue l'eroe, non copre il centro dello schermo.
+   */
+  placeNeedAlert(pos: { x: number; y: number } | null, hunger: number, thirst: number, show: boolean) {
+    const hu = hunger < 25, th = thirst < 25;
+    const on = show && !!pos && (hu || th);
+    if (!on) {
+      if (!this.needAlert.hidden) this.needAlert.hidden = true;
+      this.needAlertKey = '';
+      return;
+    }
+    const key = `${hu ? 1 : 0}${th ? 1 : 0}${hunger < 10 || thirst < 10 ? 1 : 0}`;
+    if (key !== this.needAlertKey) {
+      this.needAlertKey = key;
+      this.needAlert.textContent = '';
+      if (hu) this.needAlert.append(h('span', { class: 'need-ico hunger' }));
+      if (th) this.needAlert.append(h('span', { class: 'need-ico thirst' }));
+      this.needAlert.classList.toggle('urgent', hunger < 10 || thirst < 10);
+    }
+    this.needAlert.hidden = false;
+    this.needAlert.style.transform = `translate(${Math.round(pos!.x)}px, ${Math.round(pos!.y)}px) translate(-50%, -100%)`;
+  }
+  private needAlertKey = '';
+
   update(dt: number, w: World, info: HudInfo) {
     if (!this.fpsEl.hidden) {
       this.fpsAcc += dt;

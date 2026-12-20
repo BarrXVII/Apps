@@ -105,12 +105,15 @@ export function buildProp(p: Prop): PropView {
       water.position.y = 0.12;
       root.add(water);
       v.liquid.push(water);
-      const shine = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 16), glowMat('#c8fff7', 0.5));
-      shine.rotation.x = -Math.PI / 2;
-      shine.position.y = 0.13;
-      root.add(shine);
-      v.glow.push(shine);
-      v.spin.push(shine);
+      // riflessi di luce sull'acqua: piccole schegge che brillano, non un anello piatto
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.9 + 0.3, r = 0.2 + (i % 3) * 0.22;
+        const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), glowMat('#c8fff7', 0.85));
+        sp.position.set(Math.cos(a) * r, 0.16, Math.sin(a) * r);
+        sp.scale.y = 0.4;
+        root.add(sp);
+        v.glow.push(sp);
+      }
       // muschio e un piccolo teschio sul bordo
       root.add(mesh(new THREE.SphereGeometry(0.12, 6, 5), std(BONE), 0.9, 0.3, 0.55));
       break;
@@ -131,27 +134,84 @@ export function buildProp(p: Prop): PropView {
       break;
     }
     case 'fontana': {
+      // Fontana dell'anima, un pezzo unico di pietra scolpita: vasca torniata con il bordo rialzato,
+      // l'acqua viola ferma DENTRO la vasca (sotto il bordo, mai appoggiata sopra), colonna con anelli,
+      // coppa alta che trabocca in quattro getti curvi e un teschio in cima. Niente si muove da solo:
+      // brillano solo l'acqua e gli occhi.
       v.color = '#a77dff';
       v.mist = '#c9a8ff';
-      root.add(mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.3, 10), std(STONE), 0, 0.15, 0));
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(0.64, 14), new THREE.MeshStandardMaterial({ color: '#6a3fd0', emissive: '#7a4dff', emissiveIntensity: 0.9, flatShading: true }));
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.y = 0.31;
+      const V = (x: number, y: number) => new THREE.Vector2(x, y);
+      const stone = std(STONE, { roughness: 0.92 });
+      const stoneD = std(STONE_D, { roughness: 0.95 });
+      // vasca: zoccolo, parete esterna che si allarga, labbro arrotondato, parete interna, fondo
+      const basin = mesh(
+        new THREE.LatheGeometry([V(0, 0.02), V(0.94, 0.02), V(0.96, 0.08), V(0.88, 0.12), V(0.86, 0.34), V(0.92, 0.38), V(0.93, 0.44), V(0.88, 0.48), V(0.76, 0.48), V(0.72, 0.44), V(0.7, 0.22), V(0.0, 0.2)], 20),
+        stone,
+      );
+      root.add(basin);
+      // gradino di pietra scura intorno, con i lastroni rotti
+      const step = mesh(new THREE.LatheGeometry([V(1.18, 0), V(1.18, 0.05), V(1.0, 0.07), V(0.95, 0.07)], 16), stoneD);
+      root.add(step);
+      const water = (r: number, y: number, seg: number) => {
+        const m = new THREE.Mesh(
+          new THREE.CircleGeometry(r, seg),
+          new THREE.MeshStandardMaterial({ color: '#5a34c0', emissive: '#7a4dff', emissiveIntensity: 0.9, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.92 }),
+        );
+        m.rotation.x = -Math.PI / 2;
+        m.position.y = y;
+        m.renderOrder = 1;
+        return m;
+      };
+      const pool = water(0.71, 0.38, 20);
       root.add(pool);
-      v.liquid.push(pool);
       v.glow.push(pool);
-      root.add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.8, 6), std(STONE_D), 0, 0.7, 0));
-      root.add(mesh(new THREE.CylinderGeometry(0.32, 0.12, 0.14, 8), std(STONE), 0, 1.1, 0));
-      // teschio da cui sgorga l'acqua dell'anima
-      root.add(mesh(new THREE.SphereGeometry(0.13, 7, 6), std(BONE), 0, 1.27, 0));
-      const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.02), glowMat('#d9b8ff'));
-      eyes.position.set(0, 1.29, 0.12);
-      root.add(eyes);
-      v.glow.push(eyes);
-      const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.85, 5), glowMat('#b48cff', 0.7));
-      stream.position.set(0, 0.75, 0.16);
-      root.add(stream);
-      v.glow.push(stream);
+      // colonna torniata con due anelli e una base a cipolla
+      const pillar = mesh(
+        new THREE.LatheGeometry([V(0.0, 0.2), V(0.2, 0.2), V(0.22, 0.3), V(0.14, 0.42), V(0.12, 0.6), V(0.17, 0.64), V(0.12, 0.68), V(0.1, 0.88), V(0.16, 0.92), V(0.12, 0.96), V(0.0, 0.96)], 10),
+        stoneD,
+      );
+      root.add(pillar);
+      // coppa alta con l'acqua dentro
+      const cup = mesh(new THREE.LatheGeometry([V(0.1, 0.94), V(0.26, 1.0), V(0.38, 1.1), V(0.4, 1.15), V(0.36, 1.16), V(0.33, 1.12), V(0.0, 1.06)], 14), stone);
+      root.add(cup);
+      const top = water(0.335, 1.12, 14);
+      root.add(top);
+      v.glow.push(top);
+      // quattro getti che traboccano dal bordo della coppa e cadono in vasca
+      const streamMat = glowMat('#c9a8ff', 0.8);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const c = Math.cos(a), sn = Math.sin(a);
+        const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(c * 0.38, 1.14, sn * 0.38), new THREE.Vector3(c * 0.62, 1.12, sn * 0.62), new THREE.Vector3(c * 0.6, 0.39, sn * 0.6));
+        const jet = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.036, 5, false), streamMat);
+        root.add(jet);
+        v.glow.push(jet);
+        // schiuma dove il getto tocca l'acqua: piccole gocce, non un disco
+        for (let k = 0; k < 3; k++) {
+          const dr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035 - k * 0.006, 0), glowMat('#e2d0ff', 0.8));
+          dr.position.set(c * 0.6 + (k - 1) * 0.05 * -sn, 0.41 + k * 0.012, sn * 0.6 + (k - 1) * 0.05 * c);
+          root.add(dr);
+        }
+      }
+      // teschio da cui sgorga l'acqua dell'anima, con le orbite accese
+      const skull = new THREE.Group();
+      skull.add(mesh(new THREE.SphereGeometry(0.13, 8, 6), std(BONE), 0, 0, 0));
+      skull.add(mesh(new THREE.BoxGeometry(0.15, 0.07, 0.1), std(BONE), 0, -0.1, 0.03));
+      for (const ex of [-0.045, 0.045]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 5, 4), glowMat('#d9b8ff'));
+        eye.position.set(ex, 0.01, 0.115);
+        skull.add(eye);
+        v.glow.push(eye);
+      }
+      skull.position.set(0, 1.3, 0);
+      root.add(skull);
+      // muschio e crepe sul bordo della vasca
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.07 + 0.4;
+        const moss = mesh(new THREE.IcosahedronGeometry(0.07 + (i % 3) * 0.02, 0), std('#3d5a2a', { roughness: 1 }), Math.cos(a) * 0.9, 0.1 + (i % 2) * 0.05, Math.sin(a) * 0.9);
+        moss.scale.y = 0.5;
+        root.add(moss);
+      }
       break;
     }
     case 'altare-sangue': {
@@ -231,12 +291,14 @@ export function buildProp(p: Prop): PropView {
       dark.rotation.x = -Math.PI / 2;
       dark.position.y = 0.3;
       root.add(dark);
-      const coins = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.3, 10), glowMat('#ffd25a', 0.55));
-      coins.rotation.x = -Math.PI / 2;
-      coins.position.y = 0.31;
-      root.add(coins);
-      v.glow.push(coins);
-      v.spin.push(coins);
+      // monete vere sul fondo del pozzo, ferme: luccicano soltanto
+      const coinMat = std('#ffd25a', { metalness: 0.8, roughness: 0.3, emissive: '#7a5a10', emissiveIntensity: 0.6 });
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4, r = 0.08 + (i % 4) * 0.07;
+        const c = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.015, 8), coinMat, Math.cos(a) * r, 0.315 + (i % 3) * 0.006, Math.sin(a) * r);
+        c.rotation.set((i % 3) * 0.25, a, (i % 2) * 0.3);
+        root.add(c);
+      }
       for (const sx of [-0.55, 0.55]) root.add(mesh(new THREE.BoxGeometry(0.08, 1.1, 0.08), std('#4a3426'), sx, 0.75, 0));
       root.add(mesh(new THREE.BoxGeometry(1.25, 0.09, 0.12), std('#4a3426'), 0, 1.3, 0));
       root.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 6), std('#5a4030'), 0, 1.15, 0));
@@ -448,20 +510,21 @@ export function buildProp(p: Prop): PropView {
         root.add(r);
         v.glow.push(r);
       }
-      // anello di rune per terra
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 24), new THREE.MeshBasicMaterial({ color: '#8fd8ff', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.03;
-      root.add(ring);
-      v.glow.push(ring);
+      // cerchio di otto pietre runiche piantate nel terreno, con la runa accesa sul lato rivolto al menhir
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
-        const rr = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.14), glowMat('#dff4ff'));
-        rr.rotation.x = -Math.PI / 2;
-        rr.rotation.z = a;
-        rr.position.set(Math.cos(a) * 0.95, 0.035, Math.sin(a) * 0.95);
-        root.add(rr);
+        const st = new THREE.Group();
+        st.add(mesh(new THREE.DodecahedronGeometry(0.13, 0), rockD, 0, 0.06, 0));
+        const up = mesh(new THREE.BoxGeometry(0.16, 0.26 + (i % 3) * 0.05, 0.11), rock, 0, 0.17, 0);
+        up.rotation.z = ((i % 3) - 1) * 0.08;
+        st.add(up);
+        const rr = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.012), glowMat('#dff4ff'));
+        rr.position.set(0, 0.2, -0.062);
+        st.add(rr);
         v.glow.push(rr);
+        st.position.set(Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95);
+        st.lookAt(st.position.x * 2, 0, st.position.z * 2);
+        root.add(st);
       }
       const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), glowMat('#c8f0ff'));
       gem.position.set(0, 2.45, 0);
@@ -676,6 +739,13 @@ export function buildProp(p: Prop): PropView {
   }
   // un po' più grandi degli eroi, così si notano dall'alto
   if (p.kind !== 'vaso') root.scale.setScalar(p.kind === 'scrigno' ? 1.5 : 1.25);
+  // le superfici dei liquidi vincono sempre sul bordo che toccano: niente tremolio dove si incontrano
+  for (const l of v.liquid) {
+    const m = l.material as THREE.Material;
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -2;
+    m.polygonOffsetUnits = -2;
+  }
   return v;
 }
 
@@ -704,7 +774,7 @@ export function animateProp(v: PropView, t: number, dt: number) {
   }
   const swirl = v.root.userData.swirl as THREE.Mesh | undefined;
   if (swirl) swirl.rotation.z -= dt * (v.used ? 0.5 : 3);
-  for (const l of v.liquid) l.position.y += Math.sin(t * 2 + ph) * 0.0006;
+  // i liquidi restano fermi nel loro contenitore (prima salivano e scendevano a scatti e bucavano il bordo): brillano soltanto
   const eye = v.root.userData.eye as THREE.Mesh | undefined;
   if (eye) {
     eye.position.y = 1.35 + Math.sin(t * 1.7 + ph) * 0.06;
