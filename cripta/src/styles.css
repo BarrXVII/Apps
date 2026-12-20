@@ -4208,6 +4208,12 @@ button.ability.tech {
   text-align: center;
   line-height: 1.15;
 }
+@media (max-height: 500px) {
+  .floater.object {
+    font-size: 0.82rem;
+    max-width: min(260px, 38vw);
+  }
+}
 
 /* ───────────── Campo base riordinato ───────────── */
 .screen.hub2 {

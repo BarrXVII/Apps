@@ -799,6 +799,7 @@ export class Hud {
       const r = f.getBoundingClientRect();
       if (r.width === 0) continue;
       let dy = NaN;
+      let dx = 0;
       for (let i = 0; i < 4; i++) {
         const d = -i * (r.height * 0.8);
         if (!hits(r, d, 0)) {
@@ -806,13 +807,33 @@ export class Hud {
           break;
         }
       }
+      // le scritte degli oggetti con cui interagisci non spariscono mai: cercano un posto libero
+      // (su, giù, di lato) e, se non c'è, restano dove sono finché non sfumano da sole
+      if (Number.isNaN(dy) && f.classList.contains('object')) {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const sx = (x: number) => Math.max(4 - r.left, Math.min(W - 4 - r.right, x));
+        search: for (let step = 1; step <= 10; step++) {
+          for (const [ox, oy] of [[0, -step * 14], [0, step * 14], [-step * 22, 0], [step * 22, 0], [-step * 22, -step * 14], [step * 22, -step * 14]]) {
+            const cx = sx(ox);
+            const rr = new DOMRect(r.left + cx, r.top + oy, r.width, r.height);
+            if (rr.top < 2 || rr.bottom > H - 2) continue;
+            if (!hits(rr, 0, 0)) {
+              dx = cx;
+              dy = oy;
+              break search;
+            }
+          }
+        }
+        if (Number.isNaN(dy)) dy = 0;
+      }
       if (Number.isNaN(dy)) {
         f.style.visibility = 'hidden';
         continue;
       }
       f.style.visibility = '';
-      if (dy) f.style.translate = `0 ${dy.toFixed(0)}px`;
-      taken.push(new DOMRect(r.left, r.top + dy, r.width, r.height));
+      if (dy || dx) f.style.translate = `${dx.toFixed(0)}px ${dy.toFixed(0)}px`;
+      taken.push(new DOMRect(r.left + dx, r.top + dy, r.width, r.height));
     }
   }
 }
