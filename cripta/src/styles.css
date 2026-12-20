@@ -6768,22 +6768,26 @@ button.x-trophy { cursor: pointer; width: 100%; }
 .atk-exec {
   position: absolute;
   left: 50%;
-  top: -16px;
-  transform: translateX(-50%) scale(0);
-  padding: 2px 8px;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  padding: 3px 7px;
   border-radius: 6px;
-  background: #3a0a06;
-  border: 2px solid #ff6b4a;
+  background: #3a0a06ee;
+  border: 2px solid #ff8a5a;
   font-family: var(--pixel);
-  font-size: 0.7rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  color: #ffe0c8;
+  color: #fff0e0;
+  text-shadow: 0 2px 0 #000;
   white-space: nowrap;
   pointer-events: none;
   transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .atk-btn.exec .atk-exec {
-  transform: translateX(-50%) scale(1);
+  transform: translate(-50%, -50%) scale(1);
+}
+.atk-btn.exec .atk-icon {
+  opacity: 0.25;
 }
 .atk-btn.exec {
   animation: exec-pulse 0.5s ease-in-out infinite alternate;
@@ -6799,5 +6803,82 @@ button.x-trophy { cursor: pointer; width: 100%; }
 @media (pointer: fine) {
   .hud-abilities .dodge-btn .ab-label::after {
     content: ' (C)';
+  }
+}
+
+/* ───────────── Torre dell'Infinito: il portone ───────────── */
+.modal.tower-gate {
+  width: min(720px, 96vw);
+  max-height: min(92vh, 560px);
+  background: linear-gradient(180deg, #2a2016, #15100a);
+  border: 2px solid #c8a858;
+  box-shadow: 0 0 0 4px #1a120a, 0 0 40px #ffd27a33, 0 20px 60px #000;
+}
+.tower-gate h2 {
+  color: #ffe2a0;
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 0 #000, 0 0 12px #ffb34766;
+}
+.tower-lore {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #d8c8a8;
+}
+.tower-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden;
+}
+.tower-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.tower-col h3 {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  color: #c8a858;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.tower-best {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #fff1c8;
+}
+.tower-sub {
+  margin: 0;
+  font-size: 0.74rem;
+  color: #b8a888;
+}
+.tower-log {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.76rem;
+  color: #e8dcc0;
+}
+.tower-log li {
+  margin: 2px 0;
+}
+.tower-starts .btn {
+  margin: 0;
+}
+@media (max-height: 430px) {
+  .modal.tower-gate {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .tower-lore {
+    font-size: 0.72rem;
+  }
+  .tower-best {
+    font-size: 1.2rem;
   }
 }

@@ -1,5 +1,6 @@
 // Profilo del giocatore, salvato in localStorage.
 import { MAP_VERSION } from './overworld';
+import { cleanTowerRecord, type TowerRecord } from './tower';
 import type { PackId } from './packs';
 import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 import type { QuestState } from './quests';
@@ -109,6 +110,9 @@ export interface Profile {
   bauli: Record<string, number>;
   /** edifici ripuliti dai mostri: id → momento in cui è caduto l'ultimo */
   edifici: Record<string, number>;
+  // --- torre dell'infinito ---
+  /** record, ripartenza e classifica della Torre dell'Infinito */
+  torre?: TowerRecord;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -184,6 +188,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     const numMap = (o: unknown) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? (o as Record<string, unknown>) : {}).filter(([, v]) => typeof v === 'number' && isFinite(v))) as Record<string, number>;
     p.bauli = numMap(p.bauli);
     p.edifici = numMap(p.edifici);
+    if (p.torre !== undefined) p.torre = cleanTowerRecord(p.torre);
     p.bestiario = numMap(p.bestiario);
     p.pesca = numMap(p.pesca);
     p.recordPesci = numMap(p.recordPesci);

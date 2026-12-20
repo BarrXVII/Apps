@@ -80,7 +80,21 @@ import { enemyPortrait, portrait } from "./render/portraits";
 import { isNewSkin, newSkinCount, seenSkins } from "./game/skins";
 import { openPack, PACKS, type PackId } from "./game/packs";
 import { Rng, randomSeed } from "./game/rng";
-import { walkable } from "./game/dungeon";
+import { walkable, type DungeonData } from "./game/dungeon";
+import {
+  cleanTowerRecord,
+  floorReward,
+  floorXp,
+  guardianChestTier,
+  guardianDown,
+  isGuardianFloor,
+  logClimb,
+  reachFloor,
+  startFloors,
+  towerFloor,
+  towerGuardian,
+  towerTheme,
+} from "./game/tower";
 import { generateHouse, type HouseData } from "./game/house";
 import {
   addItem,
@@ -279,6 +293,7 @@ function openOptions(after?: () => void) {
 }
 
 function placeName() {
+  if (tower) return `Torre dell’Infinito, piano ${tower.floor}`;
   if (outside) return houseOwner === "mia" ? "Casa tua" : "Casa del tuo amico";
   if (!world || !profile.pos) return "Campo base";
   const r = regionOf(MAP, profile.pos.x, profile.pos.z);
@@ -811,6 +826,7 @@ function saveWorld() {
 }
 
 function leaveWorld() {
+  if (tower) exitTower();
   if (outside) {
     if (coop?.role === "guest") guestLeaveHouse();
     else exitHouse();
@@ -1298,6 +1314,216 @@ function enterBuilding(id: number) {
     splitFrom(outside, `in ${b.name.toLowerCase()}`);
   world = w;
   showBuilding(b, data, data.start.x + 0.5, data.start.y + 0.5);
+}
+
+
+// ───────────────────────── Torre dell'Infinito ─────────────────────────
+
+/** La salita in corso: piano, seme dei piani e monete raccolte dentro. */
+let tower: { floor: number; start: number; seed: number; data: DungeonData; next: number } | null = null;
+
+const towerRec = () => (profile.torre = cleanTowerRecord(profile.torre));
+
+/** Il portone della torre: record, classifica e da che piano partire. */
+function openTowerGate() {
+  if (!world || modal || outside) return;
+  if (coop?.role === "guest") {
+    toast("In due la Torre la apre chi ospita: tu resti a esplorare fuori");
+    return;
+  }
+  const rec = towerRec();
+  modal = true;
+  freezeInput();
+  const close = () => {
+    box.remove();
+    modal = false;
+  };
+  const starts = startFloors(rec);
+  const box = h(
+    "div",
+    { class: "modal-back" },
+    h(
+      "div",
+      { class: "modal tower-gate", role: "dialog", "aria-label": "Torre dell’Infinito" },
+      h("h2", null, "Torre dell’Infinito"),
+      h(
+        "p",
+        { class: "tower-lore" },
+        "Una torre di pietra e oro che nessuno ha mai visto finire. Ogni piano è diverso; ogni cinque, un custode. Sconfitto un custode, puoi ripartire dal piano dopo.",
+      ),
+      h(
+        "div",
+        { class: "tower-cols" },
+        h(
+          "div",
+          { class: "tower-col" },
+          h("h3", null, "Il tuo record"),
+          h("p", { class: "tower-best" }, rec.best ? `Piano ${rec.best}` : "Nessuna salita"),
+          h("p", { class: "tower-sub" }, `Salite: ${rec.runs} · Prossimo custode: ${towerGuardian(Math.max(5, Math.ceil((rec.checkpoint + 1) / 5) * 5)).name}`),
+          h("h3", null, "Classifica"),
+          rec.log.length
+            ? h(
+                "ol",
+                { class: "tower-log" },
+                ...rec.log.map((e) =>
+                  h("li", null, h("b", null, `Piano ${e.floor}`), h("span", null, ` ${e.date} · ${e.team.map((id) => heroById(id)?.name ?? id).join(", ")}`)),
+                ),
+              )
+            : h("p", { class: "tower-sub" }, "Ancora vuota: sali e lascia il tuo nome."),
+        ),
+        h(
+          "div",
+          { class: "tower-col tower-starts" },
+          h("h3", null, "Parti dal piano"),
+          ...starts
+            .slice()
+            .reverse()
+            .slice(0, 6)
+            .map((f, i) =>
+              h(
+                "button",
+                {
+                  class: `btn wide${i === 0 ? " primary" : ""}`,
+                  type: "button",
+                  onclick: () => {
+                    close();
+                    enterTower(f);
+                  },
+                },
+                `Piano ${f} · ${towerTheme(f).name}`,
+              ),
+            ),
+          h("button", { class: "btn ghost wide", type: "button", onclick: close }, "Non ora"),
+        ),
+      ),
+    ),
+  );
+  ui.append(box);
+}
+
+function makeTowerWorld(floor: number, from: World): { w: World; data: DungeonData } {
+  const data = towerFloor(floor, tower!.seed);
+  const w = new World(data, from.team, randomSeed() ^ floor, run!, {
+    active: from.active,
+    needs: from.needs,
+  });
+  w.autoAim = settings.autoTarget;
+  w.hero.face = Math.PI;
+  return { w, data };
+}
+
+function enterTower(floor: number) {
+  if (!world || !run || outside || tower) return;
+  if (coop?.role === "guest") return;
+  saveWorld();
+  const rec = towerRec();
+  rec.runs++;
+  tower = { floor, start: floor, seed: randomSeed(), data: MAP as unknown as DungeonData, next: 0 };
+  const { w, data } = makeTowerWorld(floor, world);
+  tower.data = data;
+  outside = world;
+  if (coop?.role === "host" && outside.p2) splitFrom(outside, "nella Torre dell’Infinito");
+  world = w;
+  insideBld = null;
+  nearNpc = null;
+  view.questGoal = null;
+  view.enterTower(data);
+  view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
+  view.startArrival();
+  hud.attach(world);
+  hud.minimap.style.visibility = "hidden";
+  play("portale");
+  pickMusic();
+  towerIntro();
+  saveProfile(profile);
+}
+
+function towerIntro() {
+  if (!tower || !world) return;
+  const f = tower.floor;
+  regionIntro(
+    `Torre · Piano ${f}`,
+    isGuardianFloor(f) ? `Il custode ti aspetta: ${towerGuardian(f).name}` : `${towerTheme(f).name} · ${world.enemiesLeft()} mostri`,
+  );
+}
+
+/** Le scale si aprono: salita animata, poi il piano dopo con premio e record. */
+function towerTick(dt: number) {
+  if (!tower || !world) return;
+  if (tower.next > 0) {
+    tower.next -= dt;
+    if (tower.next <= 0) nextTowerFloor();
+    return;
+  }
+  if (world.state === "scale") {
+    tower.next = 1.6;
+    view.startDescent();
+  }
+}
+
+function nextTowerFloor() {
+  if (!tower || !world || !run) return;
+  const done = tower.floor;
+  const rec = towerRec();
+  const coins = floorReward(done);
+  world.coins += coins;
+  const up = grantXp(profile, floorXp(done));
+  if (up) applyFame(up);
+  if (isGuardianFloor(done)) guardianDown(rec, done);
+  tower.floor++;
+  const record = reachFloor(rec, tower.floor);
+  const old = world;
+  const { w, data } = makeTowerWorld(tower.floor, old);
+  w.coins = old.coins;
+  w.kills = old.kills;
+  const keep = old.hero.buffs.filter((b) => b.id === "camino");
+  w.hero.buffs.push(...keep);
+  tower.data = data;
+  world = w;
+  view.enterTower(data);
+  view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
+  view.startArrival();
+  hud.attach(world);
+  hud.minimap.style.visibility = "hidden";
+  towerIntro();
+  toast(`Piano ${done} superato: +${coins} monete${record ? " · nuovo record!" : ""}`, 3, record ? "#ffd166" : undefined);
+  saveWorld();
+}
+
+/** Esce dalla torre (a piedi o perché la squadra è caduta): fuori, davanti al portone. */
+function exitTower(fallen = false) {
+  if (!tower || !outside || !world) return;
+  const rec = towerRec();
+  const reached = tower.floor - (fallen ? 0 : 0);
+  logClimb(rec, reached, world.team.map((s) => s.def.id), today());
+  const room = world;
+  outside.coins += room.coins;
+  outside.kills += room.kills;
+  room.coins = room.kills = 0;
+  world = outside;
+  outside = null;
+  view.leaveTower();
+  const gate = (MAP as { tower?: { x: number; y: number } }).tower;
+  const x = gate ? gate.x + 0.5 : world.hero.x;
+  const z = gate ? gate.y + 1.6 : world.hero.z;
+  world.rejoin(room.active, x, z, 0);
+  world.sheltered.delete(world.team);
+  // i forzieri della torre non restano nel salvataggio
+  for (const k of Object.keys(profile.bauli)) if (k.startsWith("torre:")) delete profile.bauli[k];
+  tower = null;
+  view.snapCamera(x, z);
+  hud.attach(world);
+  hud.minimap.style.visibility = "";
+  play("arrivo");
+  pickMusic();
+  regionIntro("Torre dell’Infinito", `Sei arrivato al piano ${reached}`);
+  saveWorld();
+}
+
+/** Forziere di un piano della torre: bottino del livello del piano. */
+function towerChest(idx: number) {
+  if (!tower) return;
+  setTimeout(() => openChest(`torre:${tower!.seed}:${tower!.floor}:${idx}`, guardianChestTier(tower!.floor), "Forziere della Torre", isGuardianFloor(tower!.floor)), 300);
 }
 
 /** Chi ospita si ritrova dentro un edificio (entrando o raggiungendo l'amico). */
@@ -3487,6 +3713,11 @@ function worldTick(dt: number) {
     chestT = 0;
     refreshChests(world);
   }
+  if (outside && tower) {
+    // nella torre: niente regioni né NPC; si esce dalla pausa o cadendo
+    nearNpc = null;
+    return;
+  }
   if (outside) {
     // dentro casa o in un edificio: niente regioni, NPC o minimappa; si esce anche camminando oltre la porta
     nearNpc = null;
@@ -3643,14 +3874,18 @@ function hudInfo() {
   const r = REGIONS[region ?? "villaggio"];
   return {
     coins: profile.coins,
-    region: insideBld
+    region: tower
+      ? `Torre · Piano ${tower.floor}`
+      : insideBld
       ? insideBld.name
       : outside
         ? houseOwner === "mia"
           ? "Casa tua"
           : "Casa del tuo amico"
         : r.name,
-    tier: insideBld
+    tier: tower
+      ? tower.floor
+      : insideBld
       ? insideBld.tier
       : outside || !r.enemies.length
         ? 0
@@ -3679,6 +3914,7 @@ function defeated() {
       "div",
       { class: "modal small result", role: "dialog" },
       h("h2", null, "La squadra è caduta"),
+      tower ? h("p", { class: "result-tip" }, `Torre dell’Infinito: sei arrivato al piano ${tower.floor}.`) : null,
       h(
         "p",
         { class: "result-tip" },
@@ -3699,7 +3935,8 @@ function defeated() {
           onclick: () => {
             box.remove();
             if (!world) return;
-            if (outside) exitHouse();
+            if (tower) exitTower(true);
+            else if (outside) exitHouse();
             world.restoreTeam(MAP.start.x + 0.5, MAP.start.y + 0.5);
             view.snapCamera(MAP.start.x + 0.5, MAP.start.y + 0.5);
             paused = false;
@@ -3740,6 +3977,17 @@ function pauseMenu() {
         },
         "Riprendi",
       ),
+      tower
+        ? h(
+            "button",
+            {
+              class: "btn wide",
+              type: "button",
+              onclick: () => ((paused = false), box.remove(), exitTower()),
+            },
+            `Esci dalla Torre (piano ${tower.floor})`,
+          )
+        : null,
       h(
         "button",
         {
@@ -3895,7 +4143,13 @@ function handleEvents(events: GameEvent[]) {
         region: e.region,
         night: atNight,
       });
-      if (e.boss && !profile.bosses.includes(e.defId)) {
+      if (e.boss && tower) {
+        hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
+        play("vittoria");
+        guardianDown(towerRec(), tower.floor);
+        toast(`Da ora puoi ripartire dal piano ${tower.floor + 1}`, 4, "#ffd166");
+        setTimeout(() => openChest(`torre:${tower?.seed}:${tower?.floor}:custode`, guardianChestTier(tower?.floor ?? 5), "Scrigno del Custode", true), 1600);
+      } else if (e.boss && !profile.bosses.includes(e.defId)) {
         profile.bosses.push(e.defId);
         hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult");
         play("vittoria");
@@ -3904,9 +4158,12 @@ function handleEvents(events: GameEvent[]) {
         const bg = bossGear(e.defId);
         if (bg) setTimeout(() => grantGear(bg), 1500);
       }
-      questNews(onKill(profile, e.defId, e.region));
+      if (!(tower && e.boss)) questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
-    } else if (e.k === "forziere") lootChest(e.idx);
+    } else if (e.k === "forziere") {
+      if (tower) towerChest(e.idx);
+      else lootChest(e.idx);
+    }
     // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
     else if (e.k === "casa") setTimeout(enterHouse, 0);
     else if (e.k === "edificio") setTimeout(() => enterBuilding(e.id), 0);
@@ -4512,6 +4769,7 @@ function frame(now: number) {
     if (n === 6) acc = 0;
     if (coop?.role === "host") hostTick(dt);
     handleEvents(world.events);
+    towerTick(dt);
     if (world.state === "sconfitta") {
       world.state = "gioco";
       paused = true;
@@ -4653,6 +4911,12 @@ Object.assign(window, {
       fish: () => startFishing(),
       event: (x: number, z: number) => spawnEvent(x, z, regionOf(MAP, x, z)),
       grantGear: (id: string) => grantGear(GEAR_BY_ID[id]),
+      towerGate: () => openTowerGate(),
+      tower: (f = 1) => enterTower(f),
+      towerExit: () => exitTower(),
+    },
+    get tower() {
+      return tower;
     },
     get wevent() {
       return wevent;

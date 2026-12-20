@@ -160,6 +160,7 @@ export class GameView {
   private questMark: QuestMarker | null = null;
   /** dentro casa: l'interno e, da parte, il mondo aperto nascosto (non si ricostruisce all'uscita) */
   private house: HouseView | null = null;
+  private tower: THREE.Group | null = null;
   private outside: { ow: OverworldScene; owData: OverworldData; bg: THREE.Scene['background']; fog: THREE.Scene['fog']; far: number } | null = null;
   private time = 0;
 
@@ -907,6 +908,14 @@ export class GameView {
     this.heroLight.intensity = 16;
     this.heroLight.distance = 10;
 
+    this.buildLevel(d, this.level);
+
+    this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
+  }
+
+  /** Pavimento, muri, colonne, torce e scale di un piano (dentro `parent`). */
+  private buildLevel(d: DungeonData, parent: THREE.Object3D) {
+    const th = d.theme;
     let floors = 0;
     let walls = 0;
     let pillars = 0;
@@ -970,8 +979,8 @@ export class GameView {
           capMesh.setMatrixAt(wi++, this.dummy.matrix);
         }
       }
-    this.level.add(floorMesh, wallMesh, capMesh);
-    if (pillars) this.level.add(pillarMesh);
+    parent.add(floorMesh, wallMesh, capMesh);
+    if (pillars) parent.add(pillarMesh);
 
     // Detriti, ossa e funghi qua e là
     const debris = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.09), new THREE.MeshStandardMaterial({ color: th.wallTop, flatShading: true }), 300);
@@ -988,7 +997,7 @@ export class GameView {
       }
     debris.count = di;
     debris.receiveShadow = true;
-    this.level.add(debris);
+    parent.add(debris);
 
     // Torce
     for (const t of d.torches) {
@@ -999,7 +1008,7 @@ export class GameView {
       stick.rotation.set(t.ny * 0.4, 0, -t.nx * 0.4);
       const flame = this.flame(th.light);
       flame.position.set(x + t.nx * 0.07, 1.2, z + t.ny * 0.07);
-      this.level.add(stick, flame);
+      parent.add(stick, flame);
       this.torches.push({ x, z, flame, phase: rnd() * 10 });
     }
 
@@ -1029,9 +1038,71 @@ export class GameView {
     this.portal = new StairsPortal(th.wallTop, d.boss);
     this.stairs.add(this.portal.root);
     this.stairs.position.set(sx, 0, sz);
-    this.level.add(this.stairs);
+    parent.add(this.stairs);
+  }
 
+  /** Torre dell'Infinito: il mondo aperto resta da parte, come entrando in un edificio. */
+  enterTower(d: DungeonData) {
+    this.sky.group.visible = false;
+    if (this.tower) {
+      // piano nuovo: via quello vecchio
+      this.clearGame();
+      this.disposeGroup(this.tower);
+      this.tower = null;
+    } else {
+      if (!this.ow || !this.owData || this.house) return;
+      this.clearGame();
+      this.questMark?.dispose();
+      this.questMark = null;
+      this.outside = { ow: this.ow, owData: this.owData, bg: this.scene.background, fog: this.scene.fog, far: this.camera.far };
+      this.ow.group.visible = false;
+      for (const n of this.npcs) {
+        n.rig.root.visible = false;
+        n.blob.visible = false;
+        n.label.hidden = true;
+      }
+      for (const sl of this.shopLabels) sl.el.hidden = true;
+      this.ow = null;
+      this.owData = null;
+    }
+    this.tower = new THREE.Group();
+    this.buildLevel(d, this.tower);
+    this.tower.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (m) for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
+    });
+    this.level.add(this.tower);
+    const th = d.theme;
+    this.scene.background = new THREE.Color(th.fog);
+    this.scene.fog = new THREE.Fog(th.fog, 14, 34);
+    this.hemi.color.set('#d8d0ff');
+    this.hemi.groundColor.set('#2a2018');
+    this.hemi.intensity = 1.1;
+    this.sun.color.set('#ffe7c2');
+    this.sun.intensity = 1.2;
+    this.heroLight.color.set(th.light);
+    this.heroLight.intensity = 9;
+    this.heroLight.distance = 11;
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
+  }
+
+  private disposeGroup(g: THREE.Object3D) {
+    g.removeFromParent();
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const mm of Array.isArray(m.material) ? m.material : [m.material]) mm.dispose();
+    });
+  }
+
+  /** Esce dalla torre: torna il mondo aperto. */
+  leaveTower() {
+    if (!this.tower || !this.outside) return;
+    this.clearGame();
+    this.disposeGroup(this.tower);
+    this.tower = null;
+    this.restoreOutside();
   }
 
   private clearWorld() {
@@ -1220,6 +1291,12 @@ export class GameView {
       }
     });
     this.house = null;
+    this.restoreOutside();
+  }
+
+  /** Rimette il mondo aperto com'era prima di entrare (casa, edificio o torre). */
+  private restoreOutside() {
+    if (!this.outside) return;
     const o = this.outside;
     this.outside = null;
     this.ow = o.ow;
@@ -1245,7 +1322,7 @@ export class GameView {
   }
 
   get indoors() {
-    return !!this.house;
+    return !!this.house || !!this.tower;
   }
 
   /** Vita della casa: il fuoco che tremola, braci e vapore che salgono, pulviscolo nella luce. */
