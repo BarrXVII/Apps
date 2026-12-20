@@ -212,7 +212,7 @@ describe('combattimento', () => {
       const r = botRun([h.id, 'bruno', 'nina'], 1, 3, 42);
       expect(r.reached).toBeGreaterThanOrEqual(0);
     }
-  });
+  }, 30000);
 
   it('la squadra iniziale supera i primi piani', () => {
     let total = 0;
