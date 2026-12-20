@@ -10,6 +10,7 @@ import { buildProp, animateProp, type PropView } from './props';
 import { StairsPortal } from './portal';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
+import { HERO_KITS } from '../game/uniques';
 import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
 import { ARMA_BY_ID } from '../game/weapons';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
@@ -21,6 +22,9 @@ import { SkillFx } from './skillfx';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
+
+/** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
+const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
 
 interface NpcView {
   id: string;
@@ -2510,7 +2514,13 @@ export class GameView {
         warn.visible = fill.visible = true;
         area.visible = false;
         const k = total > 0 ? 1 - z.delay / total : 1;
-        if (z.team === 'eroi' && (z.kind === 'stella' || z.kind === 'esplosione' || z.kind === 'supernova')) this.skillFx.zoneFall(z.id, z.kind, z.x, z.z, z.r, z.color, k);
+        if (z.team === 'eroi' && (z.kind === 'stella' || z.kind === 'esplosione' || z.kind === 'supernova')) {
+          // cosa cade dal cielo: una meteora solo per il fuoco, una stella per le stelle;
+          // le altre tecniche (e le mosse dei nuovi eroi) hanno già il loro effetto di arrivo
+          const tech = (z.mods as { id?: string } | undefined)?.id;
+          const fall = z.kind !== 'esplosione' || !z.style ? z.kind : z.style === 'stelle' ? 'stella' : z.style === 'fuoco' && !(tech && KIT_IDS.has(tech)) ? 'esplosione' : null;
+          if (fall) this.skillFx.zoneFall(z.id, fall, z.x, z.z, z.r, z.color, k);
+        }
         fill.scale.setScalar(Math.max(0.01, k * z.r * 1.15));
         (fill.material as THREE.MeshBasicMaterial).opacity = 0.3 + k * 0.4;
         warn.rotation.y += 0.02;

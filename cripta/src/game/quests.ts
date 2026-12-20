@@ -127,6 +127,14 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Questi forbici hanno tagliato mantelli per tre re. Il quarto non pagava.', 'Il nero sfina, ma il rosso spaventa i mostri. Scegli tu.'],
     shop: 'sarto',
   },
+  aurelio: {
+    id: 'aurelio',
+    name: 'Aurelio',
+    title: 'Ritrattista della Galleria',
+    look: { base: 'vesper', hat: 'piume', weapon: 'bastone-fiori', main: '#2f4a6b', second: '#1a2638', trim: '#7fd6ff', skin: '#e0c0a0', face: ['baffi'], extras: ['tabarro'] },
+    lines: ['Ho dipinto ogni eroe della valle, in ogni veste. Anche quelli che non hai ancora incontrato.', 'Un buon ritratto dice chi sei. Un ottimo ritratto dice chi potresti diventare.'],
+    shop: 'galleria',
+  },
   oste: {
     id: 'oste',
     name: 'Beppe',
@@ -734,7 +742,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0): Talk {
   const npc = NPCS[npcId];
   const extra: Choice[] = [];
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
-  if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: 'Vedi la merce' });
+  if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
   if (ready) {

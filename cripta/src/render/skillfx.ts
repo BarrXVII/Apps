@@ -8,7 +8,7 @@ import type { Rig } from './models';
 import type { CastPose } from '../game/castfx';
 import type { UniqueShape, UniqueStyle } from '../game/uniques';
 import { backOut, easeInOutSine, easeOutCubic, easeOutQuad, clamp01 } from './motion';
-import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, fanTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, moonTex, puffTex, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
+import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, fanTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, moonTex, noteTex, puffTex, runeTex, shockTex, spireGeo, streakTex, waveTex } from './fxtex';
 
 export interface FxParticle {
   x: number;
@@ -93,8 +93,8 @@ const dispose = (o: THREE.Object3D) =>
       const mat = (m as THREE.Sprite).material;
       if (!mat.userData.shared) mat.dispose();
     } else if (mesh.isMesh || (m as THREE.Line).isLine) {
-      const mat = mesh.material as THREE.Material;
-      if (!mat.userData.shared) mat.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material as THREE.Material];
+      for (const mat of new Set(mats)) if (!mat.userData.shared) mat.dispose();
       if (!mesh.geometry.userData.shared) mesh.geometry.dispose();
     }
   });
@@ -1065,6 +1065,7 @@ export class SkillFx {
   unique(e: { id: string; shape: UniqueShape; style: UniqueStyle; color: string; x: number; z: number; tx: number; tz: number; fx: number; fz: number; r: number; n: number; t: number }) {
     const { x, z, fx, fz, r, style, color } = e;
     const c = col(color);
+    this.kitFx(e);
     switch (e.shape) {
       case 'linea': {
         const len = Math.max(1, Math.hypot(e.tx - x, e.tz - z));
@@ -1252,6 +1253,21 @@ export class SkillFx {
         this.spray(x, 0.8, z, col('#ffffff'), big ? 14 : 5, 3, 2);
         if (big) h.column(x, z, color);
         break;
+      case 'acqua':
+        this.splash(x, z, r, big, color);
+        break;
+      case 'suono':
+        this.notes(x, z, big ? 10 : 3, color, r);
+        this.soundRings(x, z, r * (big ? 1.2 : 0.7), color, big ? 3 : 1);
+        break;
+      case 'stelle':
+        this.stars(x, z, r, big ? 9 : 3, color);
+        if (big) this.rays(x, z, c, 6, r * 0.8);
+        break;
+      case 'sabbia':
+        this.sand(x, z, r, big ? 46 : 14, fx, fz);
+        if (big) this.cracks(x, z, r, '#e8b060');
+        break;
     }
   }
 
@@ -1403,7 +1419,28 @@ export class SkillFx {
     }
     let core: THREE.Mesh | null = null;
     let disk: THREE.Mesh | null = null;
-    if (style === 'vuoto') {
+    if (style === 'acqua' || style === 'sabbia') {
+      // gorgo d'acqua o colonna di sabbia: una tromba che gira, più larga in alto, con la texture che scorre
+      const tex = waveTex().clone();
+      tex.needsUpdate = true;
+      tex.repeat.set(3, 1);
+      const funnel = new THREE.Mesh(columnGeo(r * (style === 'sabbia' ? 0.8 : 0.6), r * 0.15, style === 'sabbia' ? 3.2 : 1.1), glowMat(tex, style === 'sabbia' ? '#e8c890' : color, style === 'sabbia' ? 0.7 : 0.45, { vertexColors: true }));
+      funnel.userData.tex = tex;
+      funnel.position.y = style === 'sabbia' ? 1.6 : 0.4;
+      if (style === 'acqua') funnel.scale.y = -1;
+      g.add(funnel);
+      core = funnel;
+      const pool = new THREE.Mesh(discGeo(), glowMat(shockTex(), style === 'sabbia' ? '#c8a070' : '#1a6a9a', 0.8));
+      pool.scale.setScalar(r * 1.1);
+      pool.position.y = 0.05;
+      g.add(pool);
+    } else if (style === 'stelle') {
+      // pezzo di cielo notturno sul terreno: buio morbido con dentro le stelle
+      const sky = glowSprite(glowTex(), '#0a1030', r * 2.6, 0.9);
+      sky.material.blending = THREE.NormalBlending;
+      sky.position.y = 0.1;
+      g.add(sky);
+    } else if (style === 'vuoto') {
       // buco nero: ombra morbida al centro, disco di luce sfrangiato che gli gira attorno
       const dark = new THREE.SpriteMaterial({ map: glowTex(), color: '#000000', transparent: true, depthWrite: false });
       dark.userData.steady = true;
@@ -1448,6 +1485,11 @@ export class SkillFx {
       if (core && disk) {
         disk.rotation.y += dt * 4;
         core.scale.setScalar(1.8 * (1 + Math.sin(tt * 12) * 0.08));
+      } else if (core?.userData.tex) {
+        core.rotation.y += dt * 6;
+        (core.userData.tex as THREE.Texture).offset.x += dt * 1.5;
+        (core.userData.tex as THREE.Texture).offset.y -= dt * 0.8;
+        if (k >= 1) (core.userData.tex as THREE.Texture).dispose();
       }
       // particelle che spiraleggiano verso il centro
       em += dt;
@@ -1459,6 +1501,19 @@ export class SkillFx {
         const pz = z + Math.sin(a) * d;
         const tang = a + Math.PI / 2;
         this.host.emit({ x: px, y: 0.2 + Math.random() * 1.4, z: pz, vx: (x - px) * 1.8 + Math.cos(tang) * 2, vy: style === 'vuoto' ? 0.8 : 0.2, vz: (z - pz) * 1.8 + Math.sin(tang) * 2, life: 0, max: 0.45, size: 0.05 + Math.random() * 0.05, color: Math.random() < 0.3 ? col('#ffffff') : c, g: 0 });
+        if (style === 'sabbia') {
+          // tempesta: granelli e sbuffi di sabbia che salgono a spirale fino in alto
+          const sa = Math.random() * Math.PI * 2;
+          const sd = Math.random() * r;
+          const k = Math.random();
+          this.host.emit({ x: x + Math.cos(sa) * sd, y: 0.1 + Math.random() * 2.6, z: z + Math.sin(sa) * sd, vx: -Math.sin(sa) * 4, vy: 0.8 + Math.random(), vz: Math.cos(sa) * 4, life: 0, max: 0.6, size: k < 0.3 ? 0.18 + Math.random() * 0.14 : 0.04, color: col(k < 0.3 ? '#c8a070' : k < 0.7 ? '#e8c890' : '#fff0c8'), g: k < 0.3 ? -0.2 : 0.4 });
+        } else if (style === 'acqua') {
+          const sa = Math.random() * Math.PI * 2;
+          this.host.emit({ x: x + Math.cos(sa) * r * 0.9, y: 0.15, z: z + Math.sin(sa) * r * 0.9, vx: -Math.sin(sa) * 3 + (x - px) * 0.6, vy: 1.5 + Math.random() * 2, vz: Math.cos(sa) * 3 + (z - pz) * 0.6, life: 0, max: 0.5, size: 0.05 + Math.random() * 0.04, color: col(Math.random() < 0.4 ? '#ffffff' : '#7ad8ff'), g: 6 });
+        } else if (style === 'stelle' && Math.random() < 0.35) {
+          // stelle che cadono dentro il pezzo di cielo
+          this.stars(x + (Math.random() - 0.5) * r * 1.6, z + (Math.random() - 0.5) * r * 1.6, 0.4, 1, color);
+        }
       }
       setOp(o, close);
     } });
@@ -2078,6 +2133,642 @@ export class SkillFx {
   }
 
   // ───────────────────────── fotogramma ─────────────────────────
+
+  // ───────────────────────── firme dei nuovi eroi ─────────────────────────
+
+  /** effetti unici per le mosse dei nuovi eroi, sopra a quelli della forma */
+  private kitFx(e: { id: string; color: string; x: number; z: number; tx: number; tz: number; fx: number; fz: number; r: number; n: number }) {
+    const { x, z, fx, fz, r, color } = e;
+    switch (e.id) {
+      case 'onda-risacca':
+      case 'colpo-marea':
+        this.waveFront(x, z, fx, fz, r, color, e.id === 'colpo-marea' ? 0.5 : 0.75);
+        break;
+      case 'maremoto':
+        this.tidalWave(x, z, r, color);
+        this.later(0.15, () => this.tidalWave(x, z, r * 0.7, '#9fe7ff'));
+        break;
+      case 'zampillo':
+      case 'geyser':
+        // il getto parte quando esplode la zona: qui solo il gorgoglio a terra
+        this.later(e.id === 'zampillo' ? 0.45 : 0.4, () => this.geyser(e.tx, e.tz, e.id === 'zampillo' ? 1.6 : 2.6, color));
+        break;
+      case 'tronco-rotante':
+        this.rollingLog(x, z, fx, fz, Math.hypot(e.tx - x, e.tz - z));
+        break;
+      case 'caduta-quercia':
+        this.fallingOak(x, z, e.tx, e.tz, r);
+        break;
+      case 'scheggia':
+        this.splinters(x + fx * 0.8, z + fz * 0.8, fx, fz, 16);
+        break;
+      case 'ballata-ferro':
+      case 'serenata':
+        this.notes(x, z, 14, color, 1.4);
+        break;
+      case 'crescendo':
+        this.notes(x, z, 26, color, r * 0.8);
+        for (let i = 0; i < 5; i++) this.later(i * 0.1, () => this.soundRings(x, z, r * (0.5 + i * 0.15), i % 2 ? '#ffffff' : color, 1, true));
+        break;
+      case 'accordo':
+      case 'nota-stridula':
+        this.notes(x + fx * 0.6, z + fz * 0.6, 6, color, 0.5);
+        break;
+      case 'salva-catapulta':
+        for (let i = 0; i < Math.max(1, e.n || 8); i++) {
+          const a = (i / 8) * Math.PI * 2 + Math.random() * 0.5;
+          const d = i === 0 ? 0 : 1.3 + Math.random() * 1.2;
+          this.boulder(x - fx * 6, z - fz * 6, e.tx + Math.cos(a) * d, e.tz + Math.sin(a) * d, 0.45 + i * 0.18);
+        }
+        break;
+      case 'dardo-esplosivo':
+        this.boulder(x, z, e.tx, e.tz, 0.45, true);
+        break;
+      case 'quadrello':
+        this.shards(x + fx, 0.9, z + fz, fx, fz, '#e8ecff', 6);
+        break;
+      case 'costellazione':
+        this.constellation(e.tx, e.tz, 2.4, color, 6);
+        break;
+      case 'cometa':
+        this.comet(x, z, fx, fz, Math.hypot(e.tx - x, e.tz - z), color);
+        break;
+      case 'stella-cadente':
+        this.fallingStar(e.tx, e.tz, color, 0.45);
+        break;
+      case 'orbita':
+        this.planets(x, z, r, color);
+        break;
+      case 'turbine-sabbia':
+        this.sand(x, z, r, 60, 0, 0);
+        this.spiral(x, z, col('#ffe0a0'), 30, r * 0.7);
+        break;
+      case 'lama-duna':
+        this.sand(x + fx * r * 0.5, z + fz * r * 0.5, r * 0.6, 30, fx, fz);
+        break;
+      case 'passo-miraggio':
+        this.sand(x, z, 1, 40, 0, 0);
+        break;
+      case 'colonna-sabbia':
+        this.later(0.45, () => this.sandPillar(e.tx, e.tz, r));
+        break;
+      case 'kraken':
+        this.kraken(x, z, r, color);
+        break;
+      case 'muro-acqua':
+        this.tidalWave(x, z, r, color);
+        break;
+      case 'raggio-solare':
+        this.sunFlare(x + fx * 0.8, 1, z + fz * 0.8, color, 1.2);
+        break;
+      case 'sole-nascente':
+        this.risingSun(e.tx, e.tz, r, color);
+        break;
+      case 'freccia-alba':
+        this.sunFlare(x + fx * 0.6, 1, z + fz * 0.6, color, 0.7);
+        break;
+    }
+  }
+
+  /** schizzi d'acqua: gocce che salgono e ricadono, anello di schiuma e spruzzo bianco */
+  private splash(x: number, z: number, r: number, big: boolean, color: string) {
+    const n = big ? 46 : 14;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1 + Math.random() * 2.5 * (big ? 1.3 : 0.8);
+      const k = Math.random();
+      this.host.emit({ x: x + Math.cos(a) * 0.2, y: 0.15, z: z + Math.sin(a) * 0.2, vx: Math.cos(a) * sp, vy: 3 + Math.random() * (big ? 5 : 3), vz: Math.sin(a) * sp, life: 0, max: 0.6 + Math.random() * 0.4, size: 0.04 + Math.random() * 0.05, color: col(k < 0.35 ? '#ffffff' : k < 0.7 ? '#9fe7ff' : color), g: 11 });
+    }
+    this.groundRing(x, z, r, '#bfefff', big ? 0.6 : 0.4);
+    if (big) {
+      this.groundRing(x, z, r * 0.6, color, 0.5);
+      this.sphereFlash(x, 0.5, z, r * 0.5, '#dff8ff', 0.2);
+    }
+  }
+
+  /** onda che avanza a ventaglio: una cresta d'acqua curva che si alza, corre e si rompe in schiuma */
+  private waveFront(x: number, z: number, fx: number, fz: number, r: number, color: string, max: number) {
+    const tex = waveTex().clone();
+    tex.needsUpdate = true;
+    const arc = 1.6;
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true, -arc / 2, arc);
+    geo.translate(0, 0.5, 0);
+    const m = new THREE.Mesh(geo, glowMat(tex, color, 0.85));
+    m.position.set(x, 0, z);
+    m.rotation.y = Math.atan2(fx, fz);
+    this.host.scene.add(m);
+    this.fades.push({ obj: m, t: 0, max, fn: (o, k, dt) => {
+      const d = 0.4 + easeOutCubic(k) * r;
+      const hgt = Math.sin(Math.min(1, k * 1.4) * Math.PI) * 1.3 + 0.05;
+      o.scale.set(d, hgt, d);
+      tex.offset.x += dt * 2;
+      setOp(o, 0.85 * (1 - k * k));
+      // schiuma sulla cresta
+      if (Math.random() < 0.8) {
+        const a = Math.atan2(fx, fz) + (Math.random() - 0.5) * arc;
+        this.host.emit({ x: x + Math.sin(a) * d, y: hgt, z: z + Math.cos(a) * d, vx: Math.sin(a) * 2, vy: 1 + Math.random() * 2, vz: Math.cos(a) * 2, life: 0, max: 0.5, size: 0.05 + Math.random() * 0.05, color: col(Math.random() < 0.6 ? '#ffffff' : '#9fe7ff'), g: 8 });
+      }
+      if (k >= 1) tex.dispose();
+    } });
+    this.splash(x + fx * r * 0.7, z + fz * r * 0.7, r * 0.4, false, color);
+  }
+
+  /** muro d'acqua che si alza tutt'attorno, si allarga e ricade in una pioggia di gocce */
+  private tidalWave(x: number, z: number, r: number, color: string) {
+    const tex = waveTex().clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(4, 1);
+    const geo = new THREE.CylinderGeometry(1, 1.15, 1, 48, 1, true);
+    geo.translate(0, 0.5, 0);
+    // cresta irregolare: l'onda è più alta in alcuni punti, come acqua vera che si gonfia
+    const pos = geo.attributes.position;
+    const seed = Math.random() * 10;
+    for (let i = 0; i < pos.count; i++)
+      if (pos.getY(i) > 0.5) {
+        const a = Math.atan2(pos.getZ(i), pos.getX(i));
+        pos.setY(i, 0.75 + 0.25 * Math.sin(a * 5 + seed) + 0.15 * Math.sin(a * 11 + seed * 2));
+        pos.setX(i, pos.getX(i) * 0.9);
+        pos.setZ(i, pos.getZ(i) * 0.9);
+      }
+    const m = new THREE.Mesh(geo, glowMat(tex, color, 0.9));
+    m.position.set(x, 0, z);
+    this.host.scene.add(m);
+    this.fades.push({ obj: m, t: 0, max: 1.1, fn: (o, k, dt) => {
+      const d = 0.5 + easeOutCubic(k) * r;
+      const hgt = k < 0.35 ? backOut(k / 0.35, 1.6) * 2.4 : 2.4 * (1 - (k - 0.35) / 0.65) ** 1.5;
+      o.scale.set(d, Math.max(0.02, hgt), d);
+      tex.offset.x += dt * 1.2;
+      tex.offset.y = -k * 0.3;
+      setOp(o, k < 0.6 ? 0.9 : 0.9 * (1 - (k - 0.6) / 0.4));
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.host.emit({ x: x + Math.cos(a) * d, y: hgt * (0.6 + Math.random() * 0.4), z: z + Math.sin(a) * d, vx: Math.cos(a) * 2.5, vy: 1.5 + Math.random() * 2.5, vz: Math.sin(a) * 2.5, life: 0, max: 0.6, size: 0.05 + Math.random() * 0.06, color: col(Math.random() < 0.5 ? '#ffffff' : '#7ad8ff'), g: 9 });
+      }
+      if (k >= 1) tex.dispose();
+    } });
+    this.groundRing(x, z, r * 1.1, '#bfefff', 0.9);
+    this.host.shake(0.45, 0.06);
+  }
+
+  /** geyser: getto d'acqua bollente che sale di colpo, si apre in alto e ricade in gocce e vapore */
+  private geyser(x: number, z: number, hgt: number, color: string) {
+    const tex = waveTex().clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(2, 1);
+    const jet = new THREE.Mesh(columnGeo(0.42, 0.22, 1), glowMat(tex, color, 0.9, { vertexColors: true }));
+    jet.position.set(x, 0, z);
+    this.host.scene.add(jet);
+    this.fades.push({ obj: jet, t: 0, max: 0.8, fn: (o, k, dt) => {
+      const up = k < 0.25 ? backOut(k / 0.25, 1.8) : 1 - Math.max(0, (k - 0.55) / 0.45);
+      o.scale.set(1 + Math.sin(k * 30) * 0.06, Math.max(0.02, up * hgt), 1 + Math.cos(k * 27) * 0.06);
+      o.position.y = (up * hgt) / 2;
+      tex.offset.y -= dt * 4;
+      setOp(o, 0.9 * (1 - Math.max(0, (k - 0.6) / 0.4)));
+      if (k < 0.6)
+        for (let i = 0; i < 3; i++) {
+          const a = Math.random() * Math.PI * 2;
+          this.host.emit({ x, y: up * hgt, z, vx: Math.cos(a) * (1 + Math.random() * 2), vy: 2 + Math.random() * 3, vz: Math.sin(a) * (1 + Math.random() * 2), life: 0, max: 0.7, size: 0.05 + Math.random() * 0.05, color: col(Math.random() < 0.5 ? '#ffffff' : '#9fe7ff'), g: 10 });
+        }
+      if (k >= 1) tex.dispose();
+    } });
+    this.smoke(x, z, '#d8eef8', 10);
+    this.splash(x, z, 1.2, true, color);
+  }
+
+  /** note musicali che salgono ondeggiando, ognuna del colore della canzone */
+  private notes(x: number, z: number, n: number, color: string, r: number) {
+    for (let i = 0; i < n; i++) {
+      const sp = glowSprite(noteTex(i % 2), i % 3 ? color : '#ffffff', 0.5, 1);
+      sp.material.blending = THREE.NormalBlending;
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.random() * r;
+      const sx = x + Math.cos(a) * d;
+      const sz = z + Math.sin(a) * d;
+      const delay = Math.random() * 0.3;
+      const sway = Math.random() * Math.PI * 2;
+      sp.position.set(sx, 0.6, sz);
+      this.host.scene.add(sp);
+      this.fades.push({ obj: sp, t: 0, max: 1.3 + delay, fn: (o, k) => {
+        const t = Math.max(0, k * (1.3 + delay) - delay);
+        o.position.set(sx + Math.sin(t * 6 + sway) * 0.25, 0.6 + t * 1.9, sz + Math.cos(t * 5 + sway) * 0.1);
+        o.scale.setScalar(Math.max(0.01, 0.5 * backOut(Math.min(1, t * 4), 2)));
+        (o as THREE.Sprite).material.rotation = Math.sin(t * 8 + sway) * 0.35;
+        setOp(o, t <= 0 ? 0 : t > 0.9 ? Math.max(0, 1 - (t - 0.9) / 0.4) : 1);
+      } });
+    }
+  }
+
+  /** onde sonore: anelli che si allargano a terra e, se alte, anche in verticale attorno all'eroe */
+  private soundRings(x: number, z: number, r: number, color: string, n: number, tall = false) {
+    for (let i = 0; i < n; i++) {
+      this.later(i * 0.08, () => {
+        this.groundRing(x, z, r, i % 2 ? '#ffffff' : color, 0.5);
+        if (!tall) return;
+        const ring = new THREE.Mesh(discGeo(), glowMat(shockTex(), color, 0.9));
+        ring.position.set(x, 1, z);
+        ring.rotation.x = Math.PI / 2 - 0.25;
+        this.host.scene.add(ring);
+        this.fades.push({ obj: ring, t: 0, max: 0.55, fn: (o, k) => {
+          o.scale.setScalar(0.5 + easeOutCubic(k) * r * 1.3);
+          setOp(o, 0.9 * (1 - k));
+        } });
+      });
+    }
+  }
+
+  /** stelle che si accendono, brillano e svaniscono: punte a quattro raggi e un alone */
+  private stars(x: number, z: number, r: number, n: number, color: string) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = n === 1 ? 0 : Math.random() * r;
+      const sx = x + Math.cos(a) * d;
+      const sz = z + Math.sin(a) * d;
+      const y0 = 0.4 + Math.random() * 1.6;
+      const star = glowSprite(flareTex(), i % 3 ? color : '#ffffff', 0.01, 1);
+      const halo = glowSprite(glowTex(), color, 0.01, 0.5);
+      const g = new THREE.Group();
+      g.add(halo, star);
+      g.position.set(sx, y0, sz);
+      this.host.scene.add(g);
+      const size = 0.35 + Math.random() * 0.5;
+      const delay = Math.random() * 0.25;
+      this.fades.push({ obj: g, t: 0, max: 0.8 + delay, fn: (o, k) => {
+        const t = clamp01((k * (0.8 + delay) - delay) / 0.8);
+        const tw = t < 0.2 ? backOut(t / 0.2, 2.2) : 1 - (t - 0.2) / 0.8;
+        star.scale.setScalar(Math.max(0.01, size * tw * (1 + Math.sin(t * 40) * 0.15)));
+        halo.scale.setScalar(Math.max(0.01, size * 1.8 * tw));
+        star.material.rotation = t * 2;
+        o.position.y = y0 - t * 0.3;
+        setOp(o, t <= 0 ? 0 : 1);
+      } });
+    }
+  }
+
+  /** costellazione: stelle sul bersaglio unite da fili di luce che si disegnano uno dopo l'altro */
+  private constellation(x: number, z: number, r: number, color: string, n: number) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+      const d = i === 0 ? 0 : r * (0.5 + Math.random() * 0.5);
+      pts.push(new THREE.Vector3(x + Math.cos(a) * d, 2.2 + Math.random() * 0.8, z + Math.sin(a) * d));
+    }
+    pts.forEach((p, i) => this.later(i * 0.07, () => this.stars(p.x, p.z, 0, 1, color)));
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0, toneMapped: false, blending: THREE.AdditiveBlending }));
+    (line.material as THREE.LineBasicMaterial).userData.steady = true;
+    this.host.scene.add(line);
+    this.fades.push({ obj: line, t: 0, max: 1.2, fn: (o, k) => {
+      const shown = Math.min(n, Math.floor(k * 3 * n) + 1);
+      geo.setDrawRange(0, shown);
+      ((o as THREE.Line).material as THREE.LineBasicMaterial).opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+    } });
+    this.magicCircleAt(x, z, r, color, 0.9);
+  }
+
+  /** stella cadente: una scia di luce che piomba dall'alto sul bersaglio */
+  private fallingStar(x: number, z: number, color: string, time: number) {
+    const head = new THREE.Group();
+    head.add(glowSprite(glowTex(), color, 1.1, 0.8), glowSprite(flareTex(), '#ffffff', 0.9, 1));
+    const sx = x - 3;
+    const sy = 7;
+    head.position.set(sx, sy, z);
+    this.host.scene.add(head);
+    this.fades.push({ obj: head, t: 0, max: time, fn: (o, k) => {
+      const e = k * k;
+      o.position.set(sx + (x - sx) * e, sy * (1 - e) + 0.3, z);
+      this.host.emit({ x: o.position.x, y: o.position.y, z, vx: (Math.random() - 0.5) * 0.6, vy: 0.4, vz: (Math.random() - 0.5) * 0.6, life: 0, max: 0.4, size: 0.07, color: col(Math.random() < 0.5 ? '#ffffff' : color), g: 0 });
+    } });
+  }
+
+  /** cometa: testa incandescente che corre radente lungo la linea, coda di stelle e scia bruciata */
+  private comet(x: number, z: number, fx: number, fz: number, len: number, color: string) {
+    const head = new THREE.Group();
+    const core = glowSprite(flareTex(), '#ffffff', 1.6, 1);
+    head.add(glowSprite(glowTex(), color, 2.6, 0.9), core);
+    head.position.set(x, 1.1, z);
+    this.host.scene.add(head);
+    const time = 0.55;
+    this.fades.push({ obj: head, t: 0, max: time + 0.2, fn: (o, k) => {
+      const t = Math.min(1, (k * (time + 0.2)) / time);
+      const d = easeInOutSine(t) * len;
+      o.position.set(x + fx * d, 1.1 + Math.sin(t * Math.PI) * 0.4, z + fz * d);
+      core.material.rotation += 0.3;
+      setOp(o, t >= 1 ? 1 - (k * (time + 0.2) - time) / 0.2 : 1);
+      for (let i = 0; i < 4; i++)
+        this.host.emit({ x: o.position.x + (Math.random() - 0.5) * 0.4, y: o.position.y + (Math.random() - 0.5) * 0.4, z: o.position.z + (Math.random() - 0.5) * 0.4, vx: -fx * (2 + Math.random() * 3), vy: Math.random() * 0.8, vz: -fz * (2 + Math.random() * 3), life: 0, max: 0.5 + Math.random() * 0.4, size: 0.06 + Math.random() * 0.08, color: col(i === 0 ? '#ffffff' : i === 1 ? '#ffe9a0' : color), g: 0 });
+      if (Math.random() < 0.3) this.stars(o.position.x, o.position.z, 0.6, 1, color);
+    } });
+    for (let i = 1; i <= 6; i++) this.later((i / 6) * time, () => this.scorch(x + fx * (i / 6) * len, z + fz * (i / 6) * len, 0.9));
+    this.later(time, () => {
+      this.sphereFlash(x + fx * len, 1, z + fz * len, 1.4, color, 0.3);
+      this.stars(x + fx * len, z + fz * len, 1.5, 10, color);
+    });
+    this.host.shake(0.5, 0.08);
+  }
+
+  /** pianeti di luce che girano attorno all'eroe allargandosi, poi esplodono uno a uno */
+  private planets(x: number, z: number, r: number, color: string) {
+    const n = 5;
+    const g = new THREE.Group();
+    const balls: THREE.Group[] = [];
+    for (let i = 0; i < n; i++) {
+      const b = new THREE.Group();
+      b.add(glowSprite(glowTex(), i % 2 ? '#ffffff' : color, 0.9, 0.9), glowSprite(flareTex(), color, 0.6, 1));
+      g.add(b);
+      balls.push(b);
+    }
+    g.position.set(x, 0, z);
+    this.host.scene.add(g);
+    this.fades.push({ obj: g, t: 0, max: 0.75, fn: (_o, k) => {
+      balls.forEach((b, i) => {
+        const a = (i / n) * Math.PI * 2 + k * 9;
+        const d = 0.6 + easeOutCubic(k) * r * 0.8;
+        b.position.set(Math.cos(a) * d, 0.9 + Math.sin(k * 10 + i) * 0.2, Math.sin(a) * d);
+        if (Math.random() < 0.5) this.host.emit({ x: x + b.position.x, y: b.position.y, z: z + b.position.z, vx: 0, vy: 0.3, vz: 0, life: 0, max: 0.35, size: 0.06, color: col(color), g: 0 });
+      });
+    } });
+    for (let i = 0; i < n; i++)
+      this.later(0.7, () => {
+        const a = (i / n) * Math.PI * 2 + 0.75 * 9;
+        const d = 0.6 + r * 0.8;
+        this.sphereFlash(x + Math.cos(a) * d, 0.9, z + Math.sin(a) * d, 0.8, color, 0.25);
+        this.stars(x + Math.cos(a) * d, z + Math.sin(a) * d, 0.8, 3, color);
+      });
+  }
+
+  /** sabbia: granelli dorati e sbuffi che rotolano via, a ventaglio se c'è una direzione */
+  private sand(x: number, z: number, r: number, n: number, fx: number, fz: number) {
+    const dir = fx || fz ? Math.atan2(fz, fx) : null;
+    for (let i = 0; i < n; i++) {
+      const a = dir === null ? Math.random() * Math.PI * 2 : dir + (Math.random() - 0.5) * 1.4;
+      const sp = 1.5 + Math.random() * 3.5;
+      const k = Math.random();
+      const puff = k < 0.3;
+      this.host.emit({ x: x + (Math.random() - 0.5) * r * 0.6, y: 0.1 + Math.random() * 0.5, z: z + (Math.random() - 0.5) * r * 0.6, vx: Math.cos(a) * sp, vy: puff ? 0.6 + Math.random() : 1.5 + Math.random() * 3, vz: Math.sin(a) * sp, life: 0, max: puff ? 0.9 + Math.random() * 0.5 : 0.5 + Math.random() * 0.4, size: puff ? 0.18 + Math.random() * 0.16 : 0.035 + Math.random() * 0.03, color: col(puff ? '#c8a070' : k < 0.7 ? '#f0c878' : '#fff0c8'), g: puff ? -0.2 : 7 });
+    }
+  }
+
+  /** colonna di sabbia che erompe dal terreno, gira e si sfalda */
+  private sandPillar(x: number, z: number, r: number) {
+    const tex = waveTex().clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(3, 1);
+    const m = new THREE.Mesh(columnGeo(r * 0.75, r * 0.45, 1), glowMat(tex, '#f0c878', 0.85, { vertexColors: true }));
+    m.position.set(x, 0, z);
+    this.host.scene.add(m);
+    this.fades.push({ obj: m, t: 0, max: 1, fn: (o, k, dt) => {
+      const up = k < 0.2 ? backOut(k / 0.2, 1.8) : 1;
+      o.scale.set(1, Math.max(0.02, up * 4), 1);
+      o.position.y = up * 2;
+      o.rotation.y += dt * 8;
+      tex.offset.y -= dt * 3;
+      setOp(o, 0.85 * (1 - Math.max(0, (k - 0.5) / 0.5)));
+      if (k > 0.4) this.sand(x, z, r, 3, 0, 0);
+      if (k >= 1) tex.dispose();
+    } });
+    this.sand(x, z, r, 50, 0, 0);
+    this.cracks(x, z, r, '#e8b060');
+  }
+
+  /** tronco che rotola in linea retta: corteccia, cerchi chiari alle estremità, foglie e polvere */
+  private rollingLog(x: number, z: number, fx: number, fz: number, len: number) {
+    const bark = new THREE.MeshStandardMaterial({ color: '#6a4a2a', roughness: 1, flatShading: true });
+    const ring = new THREE.MeshStandardMaterial({ color: '#d8b880', roughness: 0.9, flatShading: true });
+    bark.userData.steady = ring.userData.steady = true;
+    const geo = new THREE.CylinderGeometry(0.42, 0.46, 2.2, 9, 3);
+    // corteccia irregolare: i vertici vengono spostati un poco
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (Math.abs(y) < 1.09) {
+        const f = 1 + (Math.sin(i * 12.9) * 0.5 + 0.5) * 0.12;
+        pos.setX(i, pos.getX(i) * f);
+        pos.setZ(i, pos.getZ(i) * f);
+      }
+    }
+    geo.computeVertexNormals();
+    const log = new THREE.Mesh(geo, [bark, ring, ring]);
+    log.castShadow = true;
+    const g = new THREE.Group();
+    g.add(log);
+    log.rotation.z = Math.PI / 2;
+    g.position.set(x, 0.45, z);
+    g.rotation.y = Math.atan2(fx, fz) + Math.PI / 2;
+    this.host.scene.add(g);
+    const time = 0.7;
+    this.fades.push({ obj: g, t: 0, max: time + 0.25, fn: (o, k) => {
+      const t = Math.min(1, (k * (time + 0.25)) / time);
+      const d = t * len;
+      o.position.set(x + fx * d, 0.45 + Math.abs(Math.sin(t * 14)) * 0.08, z + fz * d);
+      log.rotation.y = -d / 0.44;
+      o.scale.setScalar(t >= 1 ? Math.max(0.01, 1 - (k * (time + 0.25) - time) / 0.25) : 1);
+      if (Math.random() < 0.7) this.dust(o.position.x, o.position.z, -fx, -fz, 2, 1.5);
+      if (Math.random() < 0.3) this.petals(o.position.x, o.position.z, ['#5a8a2a', '#8ab84a', '#c8a04a'], 2, 1.5);
+    } });
+  }
+
+  /** schegge di legno che volano via davanti all'ascia */
+  private splinters(x: number, z: number, fx: number, fz: number, n: number) {
+    const mat = new THREE.MeshStandardMaterial({ color: '#c8a070', roughness: 0.9, flatShading: true });
+    mat.userData.steady = true;
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(this.chunkGeo, mat);
+      m.scale.set(0.25, 0.25, 1.4);
+      const a = Math.atan2(fz, fx) + (Math.random() - 0.5) * 1.6;
+      const sp = 2 + Math.random() * 3;
+      m.position.set(x, 0.7, z);
+      this.host.scene.add(m);
+      this.chunks.push({ mesh: m, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 3, vz: Math.sin(a) * sp, sx: (Math.random() - 0.5) * 20, sz: (Math.random() - 0.5) * 20, t: 0, max: 0.9, bounced: false });
+    }
+    this.petals(x, z, ['#5a8a2a', '#8ab84a'], 8, 2);
+  }
+
+  /** una quercia intera spunta dietro al bersaglio, scricchiola e crolla sopra di lui */
+  private fallingOak(hx: number, hz: number, x: number, z: number, r: number) {
+    const tree = new THREE.Group();
+    const bark = new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 1, flatShading: true, transparent: true });
+    const leafA = new THREE.MeshStandardMaterial({ color: '#3a7a2a', roughness: 0.9, flatShading: true, transparent: true });
+    const leafB = new THREE.MeshStandardMaterial({ color: '#5a9a3a', roughness: 0.9, flatShading: true, transparent: true });
+    for (const m of [bark, leafA, leafB]) m.userData.steady = true;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 4.2, 8, 4), bark);
+    trunk.position.y = 2.1;
+    tree.add(trunk);
+    for (const [bx, by, rot] of [[0.5, 2.8, -0.8], [-0.5, 3.2, 0.9], [0.2, 3.6, -0.4]] as const) {
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 1.3, 6), bark);
+      br.position.set(bx, by, 0);
+      br.rotation.z = rot;
+      tree.add(br);
+    }
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const crown = new THREE.Mesh(jaggedGeo(0.3, i * 31), i % 2 ? leafA : leafB);
+      const s = 0.9 + Math.random() * 0.6;
+      crown.scale.setScalar(s);
+      crown.position.set(Math.cos(a) * 1.0, 4.4 + Math.sin(i * 2.3) * 0.5, Math.sin(a) * 1.0);
+      crown.castShadow = true;
+      tree.add(crown);
+    }
+    const top = new THREE.Mesh(jaggedGeo(0.3, 99), leafB);
+    top.scale.setScalar(1.5);
+    top.position.y = 4.9;
+    tree.add(top);
+    trunk.castShadow = true;
+    // la quercia cade dalla parte opposta all'eroe, verso il bersaglio
+    let dx = x - hx;
+    let dz = z - hz;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l;
+    dz /= l;
+    const pivot = new THREE.Group();
+    pivot.position.set(x - dx * 3.3, 0, z - dz * 3.3);
+    pivot.rotation.y = Math.atan2(dx, dz);
+    tree.scale.setScalar(0.72);
+    pivot.add(tree);
+    this.host.scene.add(pivot);
+    let landed = false;
+    this.fades.push({ obj: pivot, t: 0, max: 1.8, fn: (_o, k) => {
+      const t = k * 1.8;
+      // spunta dal terreno con un rimbalzo, trema, poi crolla accelerando fino a terra
+      const grow = backOut(Math.min(1, t / 0.18), 1.6) * 0.72;
+      tree.scale.set(grow, Math.max(0.01, grow), grow);
+      const fall = t < 0.2 ? 0 : t < 0.5 ? Math.sin(t * 60) * 0.03 : Math.min(1, ((t - 0.5) / 0.32) ** 2);
+      tree.rotation.x = fall * (Math.PI / 2 - 0.08);
+      if (!landed && t >= 0.82) {
+        landed = true;
+        // foglie che esplodono basse e ricadono: niente particelle che volano contro la camera
+        const leaves = ['#3a7a2a', '#5a9a3a', '#8ab84a', '#c8a04a'];
+        for (let i = 0; i < 46; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 1 + Math.random() * 3.5;
+          this.host.emit({ x: x + Math.cos(a) * 0.6, y: 0.6 + Math.random() * 0.8, z: z + Math.sin(a) * 0.6, vx: Math.cos(a) * sp, vy: 0.8 + Math.random() * 1.6, vz: Math.sin(a) * sp, life: 0, max: 0.9 + Math.random() * 0.6, size: 0.05 + Math.random() * 0.03, color: col(leaves[i % 4]), g: 3 });
+        }
+        this.splinters(x, z, dx, dz, 14);
+        this.shockWall(x, z, r, '#9a8a6a', 0.6);
+        this.cracks(x, z, r, '#c8a070');
+        this.dust(x, z, 0, 0, 40, 5);
+        this.host.shake(0.8, 0.12);
+      }
+      const fade = t > 1.15 ? Math.max(0, 1 - (t - 1.15) / 0.5) : 1;
+      bark.opacity = leafA.opacity = leafB.opacity = fade;
+    } });
+  }
+
+  /** masso infuocato lanciato ad arco: cade sul punto quando esplode la zona */
+  private boulder(sx: number, sz: number, x: number, z: number, time: number, small = false) {
+    // roccia scura con le crepe accese: il fuoco è nell'alone e nella scia, non nel sasso
+    const mat = new THREE.MeshStandardMaterial({ color: small ? '#3a3a40' : '#4a4038', emissive: '#ff5a00', emissiveIntensity: 0.12, roughness: 0.95, flatShading: true });
+    mat.userData.steady = true;
+    const g = new THREE.Group();
+    const rock = new THREE.Mesh(jaggedGeo(0.35), mat);
+    rock.scale.setScalar(small ? 0.16 : 0.3);
+    rock.castShadow = true;
+    g.add(glowSprite(glowTex(), '#ff8a1f', small ? 0.5 : 1.1, 0.55), rock);
+    g.position.set(sx, 1.2, sz);
+    this.host.scene.add(g);
+    const peak = small ? 1.5 : 3.5;
+    this.fades.push({ obj: g, t: 0, max: time, fn: (o, k) => {
+      o.position.set(sx + (x - sx) * k, 1.2 * (1 - k) + Math.sin(k * Math.PI) * peak + 0.2, sz + (z - sz) * k);
+      rock.rotation.x += 0.2;
+      rock.rotation.z += 0.13;
+      // scia di fuoco e fumo
+      const p = o.position;
+      this.host.emit({ x: p.x, y: p.y, z: p.z, vx: (Math.random() - 0.5) * 0.5, vy: 0.5, vz: (Math.random() - 0.5) * 0.5, life: 0, max: 0.35, size: small ? 0.06 : 0.14, color: col(Math.random() < 0.5 ? '#ffb000' : '#ff5a1a'), g: -1 });
+      if (!small && Math.random() < 0.5) this.host.emit({ x: p.x, y: p.y, z: p.z, vx: 0, vy: 0.4, vz: 0, life: 0, max: 0.8, size: 0.2, color: col('#5a5048'), g: -0.3 });
+    } });
+  }
+
+  /** il Kraken: tentacoli giganti che erompono in cerchio dall'acqua, sferzano e rientrano */
+  private kraken(x: number, z: number, r: number, color: string) {
+    const skin = new THREE.MeshStandardMaterial({ color: '#2a4a6a', emissive: color, emissiveIntensity: 0.25, roughness: 0.6, flatShading: true });
+    const belly = new THREE.MeshStandardMaterial({ color: '#d8a8b8', roughness: 0.7, flatShading: true });
+    skin.userData.steady = belly.userData.steady = true;
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
+      const d = r * (0.55 + Math.random() * 0.35);
+      const g = new THREE.Group();
+      const segs = 6;
+      let prev: THREE.Object3D = g;
+      const parts: THREE.Object3D[] = [];
+      for (let k = 0; k < segs; k++) {
+        const w = 0.34 - k * 0.05;
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(Math.max(0.04, w - 0.05), w, 0.62, 7), skin);
+        seg.position.y = k === 0 ? 0.31 : 0.58;
+        seg.castShadow = true;
+        // ventose chiare sul lato interno
+        const sucker = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.035, w * 0.32), 6, 4), belly);
+        sucker.position.set(0, 0, w * 0.85);
+        seg.add(sucker);
+        prev.add(seg);
+        parts.push(seg);
+        prev = seg;
+      }
+      g.position.set(x + Math.cos(a) * d, -0.1, z + Math.sin(a) * d);
+      g.rotation.y = Math.atan2(x - g.position.x, z - g.position.z);
+      this.host.scene.add(g);
+      const delay = i * 0.05 + Math.random() * 0.08;
+      const phase = Math.random() * Math.PI * 2;
+      this.fades.push({ obj: g, t: 0, max: 1.9 + delay, fn: (o, k) => {
+        const t = k * (1.9 + delay) - delay;
+        const up = t < 0 ? 0 : backOut(Math.min(1, t / 0.3), 2);
+        const down = t > 1.4 ? Math.min(1, (t - 1.4) / 0.5) : 0;
+        o.scale.setScalar(Math.max(0.01, up * (1 - down) * 1.25));
+        // il tentacolo si arriccia verso il centro e sferza
+        parts.forEach((p, j) => (p.rotation.x = j ? 0.18 + Math.sin(t * 5 + phase + j * 0.6) * 0.22 + (t > 0.35 && t < 0.6 ? 0.25 : 0) : 0));
+      } });
+      this.later(delay + 0.05, () => this.splash(g.position.x, g.position.z, 1, true, color));
+    }
+    this.groundRing(x, z, r * 1.15, '#1a5a8a', 1);
+    this.later(0.35, () => this.host.shake(0.7, 0.1));
+  }
+
+  /** riflesso di luce solare: stella abbagliante con raggi lunghi */
+  private sunFlare(x: number, y: number, z: number, color: string, size: number) {
+    const g = new THREE.Group();
+    const a = glowSprite(flareTex(), '#ffffff', 0.01, 1);
+    const b = glowSprite(flareTex(), color, 0.01, 1);
+    b.material.rotation = Math.PI / 4;
+    g.add(glowSprite(glowTex(), color, size * 2, 0.7), a, b);
+    g.position.set(x, y, z);
+    this.host.scene.add(g);
+    this.fades.push({ obj: g, t: 0, max: 0.45, fn: (o, k) => {
+      const e = backOut(Math.min(1, k * 3), 2);
+      a.scale.set(size * 3 * e, size * 0.8 * e, 1);
+      b.scale.set(size * 2 * e, size * 2 * e, 1);
+      setOp(o, (1 - k) ** 1.5);
+    } });
+  }
+
+  /** un piccolo sole scende dal cielo sul bersaglio: corona che ruota, raggi, e l'aria che trema */
+  private risingSun(x: number, z: number, r: number, color: string) {
+    const g = new THREE.Group();
+    const halo = glowSprite(glowTex(), '#ff9a1f', 4, 0.8);
+    const core = glowSprite(glowTex(), '#fff8d0', 1.6, 1);
+    const crown1 = glowSprite(flareTex(), color, 3.2, 0.9);
+    const crown2 = glowSprite(flareTex(), '#ffffff', 2.4, 0.8);
+    g.add(halo, crown1, crown2, core);
+    g.position.set(x, 9, z);
+    this.host.scene.add(g);
+    this.magicCircleAt(x, z, r, color, 0.6);
+    this.fades.push({ obj: g, t: 0, max: 0.55, fn: (o, k) => {
+      o.position.y = 9 - easeOutQuad(k) * 8.2;
+      crown1.material.rotation += 0.08;
+      crown2.material.rotation -= 0.11;
+      const pulse = 1 + Math.sin(k * 40) * 0.08;
+      halo.scale.setScalar(4 * pulse);
+      for (let i = 0; i < 4; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.host.emit({ x: x + Math.cos(a) * 0.8, y: o.position.y, z: z + Math.sin(a) * 0.8, vx: Math.cos(a) * 2, vy: 1.5, vz: Math.sin(a) * 2, life: 0, max: 0.5, size: 0.1, color: col(i % 2 ? '#ffe066' : '#ff7a1a'), g: -1 });
+      }
+    } });
+    this.later(0.55, () => {
+      this.rays(x, z, col(color), 16, r);
+      this.host.column(x, z, color);
+      this.sphereFlash(x, 1, z, r * 0.8, '#fff3b0', 0.4);
+      this.scorch(x, z, r);
+      this.host.shake(0.9, 0.12);
+    });
+  }
 
   update(dt: number) {
     for (const c of this.chunks) {

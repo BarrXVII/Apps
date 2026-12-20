@@ -5,15 +5,15 @@ import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
 import type { ShopId } from './shops';
 
-/** ingrandimento della terza versione rispetto alla seconda (1,25 per lato) */
-const F = 1.25;
-/** il mondo è 1,875 volte più grande per lato della prima versione (3,5 volte l'area) */
+/** ingrandimento rispetto alla seconda versione: 1,25 per lato nella terza, poi ancora 1,2 nella quinta */
+const F = 1.25 * 1.2;
+/** il mondo è 2,25 volte più grande per lato della prima versione (circa 5 volte l'area) */
 const S = 1.5 * F;
 const f = (v: number) => Math.round(v * F);
-export const OW_W = 270;
-export const OW_H = 210;
+export const OW_W = 324;
+export const OW_H = 252;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 4;
+export const MAP_VERSION = 5;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -133,14 +133,14 @@ export interface OverworldData extends DungeonData {
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
 
 // Punti fissi della mappa
-export const VILLAGE = { x: 135, y: 154 };
+export const VILLAGE = { x: 162, y: 185 };
 const sc = (v: number) => Math.round(v * S);
-const VILLAGE_R = 22;
+const VILLAGE_R = 30;
 export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> = {
-  'boss-ratto': { x: 38, y: 116, region: 'bosco' },
-  'boss-ragno': { x: 236, y: 176, region: 'palude' },
-  'boss-cavaliere': { x: 41, y: 31, region: 'cimitero' },
-  'boss-golem': { x: 229, y: 28, region: 'cenere' },
+  'boss-ratto': { x: 46, y: 139, region: 'bosco' },
+  'boss-ragno': { x: 283, y: 211, region: 'palude' },
+  'boss-cavaliere': { x: 49, y: 37, region: 'cimitero' },
+  'boss-golem': { x: 275, y: 34, region: 'cenere' },
 };
 
 function idx(x: number, y: number) {
@@ -313,7 +313,7 @@ export function generateOverworld(): OverworldData {
     ground[idx(x, y)] = G.PIAZZA;
     keep[idx(x, y)] = 1;
   };
-  disk(cx, cy, 7.5, pave);
+  disk(cx, cy, 9.5, pave);
   // vie a croce che escono dalla piazza fino al recinto
   for (let t = -VILLAGE_R; t <= VILLAGE_R; t++)
     for (let w = -1; w <= 1; w++) {
@@ -323,22 +323,29 @@ export function generateOverworld(): OverworldData {
   const houses: House[] = [];
   const houseSpots: [number, number, number, number, number, House['shop']?][] = [
     // x, y, larghezza, profondità, lato della porta, bottega
-    [-12, -10, 5, 4, 0, 'fabbro'],
-    [7, -10, 5, 4, 0, 'erboristeria'],
-    [-12, 5, 5, 4, 2, 'emporio'],
-    [7, 5, 5, 4, 2, 'sarto'],
-    [3, -17, 8, 4, 0, 'taverna'],
-    [-11, -17, 6, 4, 0, 'casa'],
+    [-15, -13, 5, 4, 0, 'fabbro'],
+    [10, -13, 5, 4, 0, 'erboristeria'],
+    [-15, 8, 5, 4, 2, 'emporio'],
+    [10, 8, 5, 4, 2, 'sarto'],
+    [3, -21, 8, 4, 0, 'taverna'],
+    [-13, -22, 6, 4, 0, 'casa'],
+    [18, -17, 4, 3, 0, 'maestro'],
+    // galleria dei ritratti: il catalogo di tutte le skin
+    [-25, -9, 5, 4, 1, 'galleria'],
     // case degli abitanti
-    [14, -13, 4, 3, 0, 'maestro'],
-    [-19, -7, 4, 3, 1],
-    [14, 10, 4, 3, 3],
-    [-17, 10, 4, 3, 1],
-    [-7, 15, 4, 3, 2],
-    [3, 15, 4, 3, 2],
-    [15, -7, 3, 4, 3],
+    [18, 13, 4, 3, 3],
+    [-22, 13, 4, 3, 1],
+    [-9, 19, 4, 3, 2],
+    [5, 19, 4, 3, 2],
+    [20, -7, 3, 4, 3],
+    [-26, 2, 4, 3, 1],
+    [23, 3, 4, 3, 3],
+    [-7, -27, 4, 3, 0],
+    [12, -25, 4, 3, 0],
+    [-17, 21, 4, 3, 2],
+    [14, 21, 4, 3, 2],
   ];
-  const roofs = ['#7a2e2a', '#3d5a3a', '#6b4a2a', '#5a3d6b', '#8a5a1a', '#2f4a6b', '#7a2e2a', '#5a3d6b', '#3d5a3a', '#6b4a2a', '#2f4a6b', '#7a2e2a', '#5a3d6b'];
+  const roofs = ['#7a2e2a', '#3d5a3a', '#6b4a2a', '#5a3d6b', '#8a5a1a', '#2f4a6b', '#7a2e2a', '#8a3a6a', '#3d5a3a', '#6b4a2a', '#2f4a6b', '#7a2e2a', '#5a3d6b', '#6b4a2a', '#3d5a3a', '#2f4a6b', '#8a5a1a', '#5a3d6b', '#7a2e2a'];
   houseSpots.forEach(([ox, oy, w, h, door, shop], i) => {
     const x = cx + ox;
     const y = cy + oy;
@@ -383,8 +390,8 @@ export function generateOverworld(): OverworldData {
     if (span && seen.size === n.length) obj[idx(x, y)] = 0;
   }
   const lamps: { x: number; y: number }[] = [];
-  for (let a = 0; a < 8; a++) lamps.push({ x: Math.round(cx + Math.cos(a * 0.785 + 0.39) * 8.5), y: Math.round(cy + Math.sin(a * 0.785 + 0.39) * 8.5) });
-  for (const [lx, ly] of [[-2, -15], [2, 13], [-16, -2], [16, 2], [2, -15], [-2, 13]]) lamps.push({ x: cx + lx, y: cy + ly });
+  for (let a = 0; a < 8; a++) lamps.push({ x: Math.round(cx + Math.cos(a * 0.785 + 0.39) * 10.5), y: Math.round(cy + Math.sin(a * 0.785 + 0.39) * 10.5) });
+  for (const [lx, ly] of [[-2, -18], [2, 16], [-20, -2], [20, 2], [2, -18], [-2, 16], [-2, 25], [2, -27], [-28, 6], [27, -2]]) lamps.push({ x: cx + lx, y: cy + ly });
 
   // 5. Radure delle tane dei boss e dei luoghi notevoli
   const landmarks: Landmark[] = [
@@ -523,16 +530,17 @@ export function generateOverworld(): OverworldData {
     keeper('ginevra', 'sarto', 3.1),
     keeper('oste', 'taverna'),
     keeper('corrado', 'maestro'),
-    { id: 'berta', x: cx - 3, y: cy + 3, face: 0.6 },
-    { id: 'maestra', x: cx + 4, y: cy - 4, face: -0.8 },
-    { id: 'capitano', x: cx + 2, y: cy - 11, face: 0 },
-    { id: 'becchino', x: cx - 16, y: cy - 3, face: 1.5 },
-    { id: 'cacciatrice', x: cx + 12, y: cy + 3, face: -1.5 },
-    { id: 'cartografo', x: cx - 3, y: cy + 11, face: 0 },
-    { id: 'bardo', x: cx + 4, y: cy + 3, face: -0.6 },
-    { id: 'ortensia', x: cx - 13, y: cy + 15, face: 0.5 },
-    { id: 'tito', x: cx - 5, y: cy - 2, face: 1 },
-    { id: 'vedetta', x: cx + 2, y: cy + 19, face: 0 },
+    keeper('aurelio', 'galleria', 1.57),
+    { id: 'berta', ...freeNear(cx - 3, cy + 3), face: 0.6 },
+    { id: 'maestra', ...freeNear(cx + 4, cy - 4), face: -0.8 },
+    { id: 'capitano', ...freeNear(cx + 2, cy - 14), face: 0 },
+    { id: 'becchino', ...freeNear(cx - 20, cy - 3), face: 1.5 },
+    { id: 'cacciatrice', ...freeNear(cx + 15, cy + 3), face: -1.5 },
+    { id: 'cartografo', ...freeNear(cx - 3, cy + 14), face: 0 },
+    { id: 'bardo', ...freeNear(cx + 4, cy + 3), face: -0.6 },
+    { id: 'ortensia', ...freeNear(cx - 16, cy + 18), face: 0.5 },
+    { id: 'tito', ...freeNear(cx - 5, cy - 2), face: 1 },
+    { id: 'vedetta', ...freeNear(cx + 2, cy + 26), face: 0 },
     { id: 'guardiano', ...guardSpot(), face: -1.5 },
     { id: 'ramingo', ...freeNear(lm('quercia-cava').x + 4, lm('quercia-cava').y + 4), face: 0 },
     { id: 'melusina', ...freeNear(lm('lago-nero').x - 6, lm('lago-nero').y - 14), face: 0 },
@@ -566,7 +574,7 @@ export function generateOverworld(): OverworldData {
     ] as PropSpot[]).map((p) => ({ ...p, x: sc(p.x), y: sc(p.y) })),
   ];
   // vasi sparsi
-  for (let k = 0, tries = 0; k < 120 && tries < 6000; tries++) {
+  for (let k = 0, tries = 0; k < 170 && tries < 8000; tries++) {
     const x = rng.int(4, OW_W - 5);
     const y = rng.int(4, OW_H - 5);
     if (!free(x, y) || near(x, y, props, 3) || near(x, y, npcs, 3)) continue;
@@ -580,7 +588,7 @@ export function generateOverworld(): OverworldData {
 
   // 11. Campi di mostri, lontani dal villaggio e tra loro
   const camps: Camp[] = [];
-  const want: Record<RegionId, number> = { villaggio: 0, prati: 22, bosco: 27, palude: 24, cimitero: 27, cenere: 27 };
+  const want: Record<RegionId, number> = { villaggio: 0, prati: 30, bosco: 38, palude: 34, cimitero: 38, cenere: 38 };
   for (const r of REGION_IDS) {
     const def = REGIONS[r];
     for (let k = 0, tries = 0; k < want[r] && tries < 12000; tries++) {

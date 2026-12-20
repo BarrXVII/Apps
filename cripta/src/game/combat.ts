@@ -797,6 +797,9 @@ export class World {
     const p = this.passive(u);
     if (p === 'pelle-dura') dr += 0.1;
     if (p === 'scaglie') dr += 0.15;
+    if (p === 'corteccia') dr += 0.12;
+    if (p === 'abisso') dr += 0.15;
+    if (p === 'miraggio') dr += 0.08;
     return Math.min(0.85, dr);
   }
 
@@ -1119,7 +1122,8 @@ export class World {
   // ───────────────────────── abilità ─────────────────────────
 
   private cooldownMul(slot: HeroSlot) {
-    return (slot.def.passive.id === 'ingegno' ? 0.75 : 1) * (1 - this.run.bonus.cdr);
+    const pid = slot.def.passive.id;
+    return (pid === 'ingegno' ? 0.75 : pid === 'armonia' ? 0.85 : 1) * (1 - this.run.bonus.cdr);
   }
 
   canUseSkill(which: 0 | 1 = 0): boolean {
@@ -1638,6 +1642,11 @@ export class World {
         break;
       }
     }
+    // anelli, meteore e linee che proteggono o curano (Muro di pietra, Crescendo, Kraken...)
+    if (u.shape !== 'aura' && u.shape !== 'evoca') {
+      if (u.heal) this.healTeam(u.heal);
+      if (u.shield) h.shield = Math.max(h.shield, h.maxHp * u.shield);
+    }
     this.events.push({ k: 'scuoti', amount: u.shape === 'aura' || u.shape === 'evoca' ? 0.25 : 0.4 });
     return true;
   }
@@ -1655,6 +1664,15 @@ export class World {
     const atk = this.atkOf(h);
     const aim = this.aimDir(10);
     h.face = Math.atan2(aim.x, aim.z);
+    // le supreme dei nuovi eroi girano sul motore delle tecniche
+    const kit = TECH_DEF_BY_ID[id];
+    if (kit) {
+      const tx = aim.target ? aim.target.x : h.x + aim.x * 4;
+      const tz = aim.target ? aim.target.z : h.z + aim.z * 4;
+      if (!this.useUnique(kit, h, aim, atk, tx, tz) && kit.shape === 'catena') this.healTeam(0.05);
+      this.events.push({ k: 'scuoti', amount: 0.6 });
+      return;
+    }
     switch (id) {
       case 'forgia':
         h.buffs.push({ id: 'forgia', t: 6, def: 0.6, burnOnHit: true });
@@ -1853,7 +1871,10 @@ export class World {
       u.comboT = this.time;
       const finale = u.combo === 3;
       const area = def.area;
-      if (def.attack === 'mischia') {
+      const fin = finale && def.finisher ? TECH_DEF_BY_ID[def.finisher] : undefined;
+      if (fin && this.finisherStrike(u, target, t, def, fin, atk)) {
+        // il colpo finale tutto suo è già partito
+      } else if (def.attack === 'mischia') {
         this.swing = { hit: new Set(), at: [] };
         if (finale) {
           const dir = { x: Math.sin(u.face), z: Math.cos(u.face) };
@@ -1912,6 +1933,20 @@ export class World {
     }
   }
 
+  /** Terzo colpo della combo dei nuovi eroi: una piccola tecnica con la firma dell'eroe, senza carica. */
+  private finisherStrike(u: Unit, target: Unit | null, t: { x: number; z: number }, def: HeroDef, fin: UniqueDef, atk: number): boolean {
+    const fx = Math.sin(u.face);
+    const fz = Math.cos(u.face);
+    const aim = { x: fx, z: fz, target };
+    const tx = target ? t.x : u.x + fx * Math.min(4, fin.r + 1);
+    const tz = target ? t.z : u.z + fz * Math.min(4, fin.r + 1);
+    if (!this.useUnique(fin, u, aim, atk, tx, tz)) return false;
+    if (def.attack === 'mischia') this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + 1.1, color: this.dartColor(def.id), big: true, flip: false });
+    this.events.push({ k: 'suono', s: 'finale' });
+    this.events.push({ k: 'scuoti', amount: 0.15 });
+    return true;
+  }
+
   dartColor(id: string) {
     switch (id) {
       case 'nina':
@@ -1949,6 +1984,22 @@ export class World {
         return '#ff7a2a';
       case 'ignazio':
         return '#ff5a1f';
+      case 'nerea':
+        return '#5ad8ff';
+      case 'brando':
+        return '#a8d870';
+      case 'cassio':
+        return '#ffd060';
+      case 'dagna':
+        return '#ffb35c';
+      case 'sirio':
+        return '#ffe9a0';
+      case 'zaira':
+        return '#ffcf7a';
+      case 'thalassa':
+        return '#3ad8ff';
+      case 'elios':
+        return '#ffe066';
       default:
         return '#ffe9c0';
     }
@@ -2097,7 +2148,7 @@ export class World {
     const slot = this.team[this.active];
     this.tickStatus(h, dt);
     if (h.dead) return;
-    if (slot.def.passive.id === 'radici') this.heal(h, h.maxHp * 0.015 * dt, false);
+    if (slot.def.passive.id === 'radici' || slot.def.passive.id === 'acqua-viva') this.heal(h, h.maxHp * 0.015 * dt, false);
 
     // Salto ad arco: la posizione segue la parabola, il colpo arriva all'atterraggio
     if (h.leap) {

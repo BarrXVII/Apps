@@ -675,7 +675,7 @@ export class Hud {
     this.labelTick = (this.labelTick + 1) % 2;
     if (this.labelTick) return;
     // nomi sopra NPC e botteghe: i più vicini al centro dello schermo vincono
-    const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label')).filter((e) => !e.hidden);
+    const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label, .shop-label')).filter((e) => !e.hidden);
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
     const rects = labels.map((e) => {

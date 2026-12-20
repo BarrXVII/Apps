@@ -30,6 +30,7 @@ import { savesDialog } from './ui/saves';
 import { today } from './game/save';
 import { applySnapshot, hostGame, joinGame, packSnapshot, slotFromSpec, smoothMirror, type Link, type Msg, type SlotSpec } from './net/coop';
 import { coopDialog } from './ui/coop';
+import { catalogDialog } from './ui/catalog';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const fx = document.getElementById('fx') as HTMLElement;
@@ -565,6 +566,14 @@ function openShop(id: ShopId) {
   modal = true;
   freezeInput();
   hud.hideHint();
+  if (id === 'galleria') {
+    catalogDialog(ui, profile, {
+      onClose: () => {
+        modal = false;
+      },
+    });
+    return;
+  }
   const bought: string[] = [];
   shopDialog(ui, SHOPS[id], {
     coins: () => profile.coins,

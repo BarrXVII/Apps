@@ -390,7 +390,7 @@ export function columnGeo(rTop: number, rBot: number, h: number): THREE.BufferGe
   const pos = geo.attributes.position;
   const cols: number[] = [];
   for (let i = 0; i < pos.count; i++) {
-    const t = pos.getY(i) / h + 0.5;
+    const t = Math.min(1, Math.max(0, pos.getY(i) / h + 0.5)); // oltre 1 la potenza darebbe NaN (bordo nero)
     const k = Math.min(1, t * 5) * (1 - t) ** 1.4;
     cols.push(k, k, k);
   }
@@ -526,7 +526,7 @@ export function guardGeo(r = 0.78, h = 1.3, arc = 1.9): THREE.BufferGeometry {
   const pos = geo.attributes.position;
   const cols: number[] = [];
   for (let i = 0; i < pos.count; i++) {
-    const t = pos.getY(i) / h + 0.5;
+    const t = Math.min(1, Math.max(0, pos.getY(i) / h + 0.5)); // oltre 1 la potenza darebbe NaN (bordo nero)
     const ang = Math.atan2(pos.getX(i), pos.getZ(i));
     const side = 1 - Math.min(1, Math.abs(ang) / (arc / 2)) ** 2;
     const vert = Math.min(1, t * 3.5) * Math.min(1, (1 - t) * 2.2);
@@ -538,3 +538,85 @@ export function guardGeo(r = 0.78, h = 1.3, arc = 1.9): THREE.BufferGeometry {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   return geo;
 }
+
+/** nota musicale bianca con alone: le colora il materiale (Cassio) */
+export const noteTex = (k = 0) =>
+  make(`note${k}`, 64, 64, (g, w, h) => {
+    const glow = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+    glow.addColorStop(0, 'rgba(255,255,255,0.45)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 4;
+    g.lineCap = 'round';
+    // testa ovale inclinata, gambo e coda (croma) o due teste unite (biscroma)
+    const head = (x: number, y: number) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(-0.45);
+      g.beginPath();
+      g.ellipse(0, 0, 8, 5.5, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    };
+    if (k === 0) {
+      head(26, 46);
+      g.beginPath();
+      g.moveTo(33, 44);
+      g.lineTo(33, 14);
+      g.quadraticCurveTo(44, 22, 44, 32);
+      g.stroke();
+    } else {
+      head(20, 48);
+      head(42, 42);
+      g.beginPath();
+      g.moveTo(27, 46);
+      g.lineTo(27, 18);
+      g.lineTo(49, 12);
+      g.lineTo(49, 40);
+      g.stroke();
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(27, 22);
+      g.lineTo(49, 16);
+      g.stroke();
+    }
+  });
+
+/** fascia d'acqua che si ripete: fondo trasparente in basso, cresta chiara e schiuma in alto */
+export const waveTex = () =>
+  make(
+    'wave',
+    128,
+    64,
+    (g, w, h) => {
+      const r = rng(77);
+      const grad = g.createLinearGradient(0, h, 0, 0);
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(0.45, 'rgba(255,255,255,0.35)');
+      grad.addColorStop(0.8, 'rgba(255,255,255,0.75)');
+      grad.addColorStop(1, 'rgba(255,255,255,0.15)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+      // venature d'acqua che salgono
+      g.strokeStyle = 'rgba(255,255,255,0.5)';
+      g.lineWidth = 1.5;
+      for (let i = 0; i < 14; i++) {
+        const x = r() * w;
+        g.beginPath();
+        g.moveTo(x, h);
+        g.bezierCurveTo(x + 6, h * 0.7, x - 6, h * 0.4, x + r() * 8, h * 0.15);
+        g.stroke();
+      }
+      // schiuma sulla cresta
+      for (let i = 0; i < 40; i++) {
+        g.fillStyle = `rgba(255,255,255,${0.6 + r() * 0.4})`;
+        g.beginPath();
+        g.arc(r() * w, 4 + r() * 10, 1 + r() * 3, 0, Math.PI * 2);
+        g.fill();
+      }
+    },
+    true,
+  );

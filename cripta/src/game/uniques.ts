@@ -32,7 +32,7 @@ export type UniqueShape =
   /** salto ad arco che schianta il suolo */
   | 'balzo';
 
-export type UniqueStyle = 'fuoco' | 'gelo' | 'roccia' | 'natura' | 'fulmine' | 'sangue' | 'vuoto' | 'sacro' | 'ombra' | 'veleno' | 'vento' | 'acciaio' | 'ossa' | 'luna' | 'spettro';
+export type UniqueStyle = 'fuoco' | 'gelo' | 'roccia' | 'natura' | 'fulmine' | 'sangue' | 'vuoto' | 'sacro' | 'ombra' | 'veleno' | 'vento' | 'acciaio' | 'ossa' | 'luna' | 'spettro' | 'acqua' | 'suono' | 'stelle' | 'sabbia';
 
 /** effetti su ogni nemico colpito */
 export interface UniqueHit {
@@ -134,6 +134,30 @@ export const UNIQUES: UniqueDef[] = [
   U({ id: 'lancia-stellare', hero: 'astra', name: 'Lancia stellare', desc: 'Una lancia di stelle lunga 10 caselle che attraversa ogni nemico.', cost: 8, price: 1400, fame: 6, shape: 'linea', style: 'vuoto', color: '#f72585', pose: 'lancio', charge: 0.7, mul: 2.4, r: 10 }),
   // Ignavar, il drago cinereo
   U({ id: 'ali-cenere', hero: 'ignazio', name: 'Ali di cenere', desc: 'Spicca il volo e piomba sul nemico: esplosione di fuoco che incendia.', cost: 8, price: 650, fame: 0, shape: 'balzo', style: 'fuoco', color: '#ff7b00', pose: 'scatto', charge: 0.55, mul: 2.0, r: 2.6, burn: 3 }),
+  // Nerea, la pescatrice del Lago Nero
+  U({ id: 'bolla-prigione', hero: 'nerea', name: 'Bolla prigione', desc: 'Una bolla d’acqua enorme sul bersaglio: risucchia i nemici dentro e li annega per 3 s.', cost: 9, price: 650, fame: 0, shape: 'pioggia', style: 'acqua', color: '#5ad8ff', pose: 'invoca', charge: 0.7, mul: 0.45, r: 2.8, t: 3, pull: 3, slow: 1.5 }),
+  U({ id: 'geyser', hero: 'nerea', name: 'Geyser', desc: 'Quattro geyser bollenti esplodono dal terreno attorno al bersaglio e scagliano via i nemici.', cost: 9, price: 1400, fame: 6, shape: 'grappolo', style: 'acqua', color: '#9fe7ff', pose: 'schianto', charge: 0.75, mul: 1.4, r: 1.7, n: 4, push: 2 }),
+  // Brando, il taglialegna
+  U({ id: 'radici-ancora', hero: 'brando', name: 'Radici d’ancora', desc: 'Pianta l’ascia: radici enormi escono attorno a lui, bloccano i nemici 1,4 s e lo coprono con uno scudo del 25%.', cost: 9, price: 650, fame: 0, shape: 'anello', style: 'natura', color: '#8ad04e', pose: 'schianto', charge: 0.8, mul: 1.0, r: 3.4, stun: 1.4, shield: 0.25 }),
+  U({ id: 'ruggito-bosco', hero: 'brando', name: 'Ruggito del bosco', desc: 'Un grido che scuote gli alberi: attira i nemici vicini, difesa +50% e scudo del 30% per 5 s.', cost: 11, price: 1400, fame: 6, shape: 'aura', style: 'natura', color: '#a8e070', pose: 'ruggito', charge: 0.75, mul: 0.5, r: 4.2, t: 5, pull: 3, shield: 0.3, buff: { def: 0.5 } }),
+  // Cassio, il menestrello errante
+  U({ id: 'nota-stridula', hero: 'cassio', name: 'Nota stridula', desc: 'Una nota così acuta che diventa un’onda: corre in linea retta per 9 caselle e stordisce 0,8 s.', cost: 7, price: 650, fame: 0, shape: 'linea', style: 'suono', color: '#ffd060', pose: 'tiro', charge: 0.6, mul: 1.8, r: 9, stun: 0.8 }),
+  U({ id: 'serenata', hero: 'cassio', name: 'Serenata', desc: 'Una melodia dolce: cura la squadra del 22% e la copre con uno scudo del 15%.', cost: 12, price: 1400, fame: 6, shape: 'aura', style: 'suono', color: '#ffb0e0', pose: 'invoca', charge: 0.8, mul: 0, r: 3, heal: 0.22, shield: 0.15 }),
+  // Dagna, la balestriera dei monti
+  U({ id: 'arpione', hero: 'dagna', name: 'Arpione a catena', desc: 'Un arpione che rimbalza fra 4 nemici e li stordisce 0,5 s ciascuno.', cost: 7, price: 650, fame: 0, shape: 'catena', style: 'acciaio', color: '#d8e2ff', pose: 'tiro', charge: 0.6, mul: 1.4, r: 6.5, n: 4, stun: 0.5 }),
+  U({ id: 'mina-chiodata', hero: 'dagna', name: 'Mine chiodate', desc: 'Sei mine piene di chiodi attorno al bersaglio: esplodono a catena e fanno sanguinare.', cost: 9, price: 1400, fame: 6, shape: 'grappolo', style: 'acciaio', color: '#ffb35c', pose: 'lancio', charge: 0.65, mul: 1.1, r: 1.5, n: 6, bleed: 3 }),
+  // Sirio, l'astronomo cieco
+  U({ id: 'orbita', hero: 'sirio', name: 'Orbita', desc: 'Pianeti di luce girano attorno a lui ed esplodono: stordisce 1 s i nemici vicini.', cost: 9, price: 650, fame: 0, shape: 'anello', style: 'stelle', color: '#ffe9a0', pose: 'invoca', charge: 0.75, mul: 1.5, r: 3.6, stun: 1 }),
+  U({ id: 'via-lattea', hero: 'sirio', name: 'Via lattea', desc: 'Apre un pezzo di cielo sul bersaglio: le stelle piovono per 3 s e risucchiano i nemici.', cost: 10, price: 1400, fame: 6, shape: 'pioggia', style: 'stelle', color: '#c8d8ff', pose: 'invoca', charge: 0.8, mul: 0.55, r: 3, t: 3, pull: 2.4 }),
+  // Zaira, la danzatrice delle sabbie
+  U({ id: 'passo-miraggio', hero: 'zaira', name: 'Passo del miraggio', desc: 'Si dissolve in sabbia e riappare oltre i nemici: li taglia e li fa sanguinare.', cost: 6, price: 650, fame: 0, shape: 'scatto', style: 'sabbia', color: '#ffd080', pose: 'scatto', charge: 0.45, mul: 1.6, r: 5, bleed: 3 }),
+  U({ id: 'colonna-sabbia', hero: 'zaira', name: 'Colonna di sabbia', desc: 'Una colonna di sabbia erompe sotto il bersaglio: lo scaglia in aria e stordisce 1,2 s.', cost: 8, price: 1400, fame: 6, shape: 'meteora', style: 'sabbia', color: '#e8b060', pose: 'turbine', charge: 0.65, mul: 2.2, r: 2.4, stun: 1.2 }),
+  // Thalassa, la regina degli abissi
+  U({ id: 'muro-acqua', hero: 'thalassa', name: 'Muro d’acqua', desc: 'Alza un muro d’acqua attorno a sé: respinge i nemici e scudo del 45%.', cost: 10, price: 650, fame: 0, shape: 'aura', style: 'acqua', color: '#5ad8ff', pose: 'guardia', charge: 0.8, mul: 0.7, r: 3.5, push: 2.2, shield: 0.45 }),
+  U({ id: 'tridente-tempesta', hero: 'thalassa', name: 'Tridente della tempesta', desc: 'Il tridente chiama il fulmine: salta fra 5 nemici e li stordisce 0,6 s.', cost: 8, price: 1400, fame: 6, shape: 'catena', style: 'fulmine', color: '#9fe7ff', pose: 'lancio', charge: 0.65, mul: 1.5, r: 6.5, n: 5, stun: 0.6 }),
+  // Elios, l'arciere del sole
+  U({ id: 'corona-solare', hero: 'elios', name: 'Corona solare', desc: 'Una corona di fuoco solare esplode attorno a lui e incendia tutto per 3 s.', cost: 8, price: 650, fame: 0, shape: 'anello', style: 'fuoco', color: '#ffb000', pose: 'invoca', charge: 0.7, mul: 1.5, r: 3.4, burn: 3, push: 1 }),
+  U({ id: 'eclisse', hero: 'elios', name: 'Eclissi', desc: 'Oscura il sole sul bersaglio: un disco nero risucchia i nemici per 3 s e poi esplode di luce.', cost: 10, price: 1400, fame: 6, shape: 'pioggia', style: 'vuoto', color: '#ffcc33', pose: 'invoca', charge: 0.8, mul: 0.55, r: 3, t: 3, pull: 3.5 }),
   U({ id: 'ruggito-drago', hero: 'ignazio', name: 'Ruggito del drago', desc: 'Un ruggito di fuoco davanti a sé: incendia e stordisce 0,6 s.', cost: 9, price: 1400, fame: 6, shape: 'cono', style: 'fuoco', color: '#ff5a00', pose: 'ruggito', charge: 0.75, mul: 1.8, r: 5, burn: 3, stun: 0.6 }),
 ];
 
@@ -179,8 +203,49 @@ export const CAT_TECHS: (UniqueDef & { cat: Cat })[] = [
   C('mago', { id: 'legione-spettri', name: 'Legione di spettri', desc: 'Un cerchio di rune evoca quattro scheletri che combattono per te.', cost: 14, shape: 'evoca', style: 'spettro', color: '#b9c6ff', pose: 'invoca', charge: 0.9, mul: 0, r: 2, n: 4, summon: 'scheletro' }),
 ];
 
-/** Tutte le tecniche col motore delle uniche: quelle degli eroi e quelle di categoria. */
-export const TECH_DEF_BY_ID: Record<string, UniqueDef> = { ...UNIQUE_BY_ID, ...Object.fromEntries(CAT_TECHS.map((u) => [u.id, u])) };
+const K = (hero: string, d: Omit<UniqueDef, 'hero' | 'price' | 'fame' | 'cost'> & { cost?: number }): UniqueDef => ({ cost: 0, ...d, hero, price: 0, fame: 0 });
+
+/**
+ * Le mosse di serie dei nuovi eroi: abilità, suprema e colpo finale della combo.
+ * Girano sul motore delle uniche, ma ognuna ha anche una firma visiva tutta sua (skillfx.ts).
+ */
+export const HERO_KITS: UniqueDef[] = [
+  // Nerea
+  K('nerea', { id: 'onda-risacca', name: 'Onda di risacca', desc: '', shape: 'cono', style: 'acqua', color: '#5ad8ff', pose: 'lancio', charge: 0.55, mul: 1.3, r: 4.5, push: 2, slow: 2 }),
+  K('nerea', { id: 'maremoto', name: 'Maremoto', desc: '', shape: 'aura', style: 'acqua', color: '#3ac8ff', pose: 'invoca', charge: 1.0, mul: 1.6, r: 4.5, push: 2.6, slow: 2, heal: 0.3 }),
+  K('nerea', { id: 'zampillo', name: 'Zampillo', desc: '', shape: 'meteora', style: 'acqua', color: '#9fe7ff', pose: 'lancio', charge: 0, mul: 1.5, r: 1.5, slow: 1 }),
+  // Brando
+  K('brando', { id: 'tronco-rotante', name: 'Tronco rotante', desc: '', shape: 'linea', style: 'natura', color: '#c89a5a', pose: 'schianto', charge: 0.6, mul: 1.6, r: 7, stun: 1, push: 1.2 }),
+  K('brando', { id: 'caduta-quercia', name: 'Caduta della quercia', desc: '', shape: 'meteora', style: 'natura', color: '#9cd060', pose: 'schianto', charge: 1.0, mul: 3.2, r: 3.2, stun: 1.8, shield: 0.3 }),
+  K('brando', { id: 'scheggia', name: 'Schegge', desc: '', shape: 'cono', style: 'natura', color: '#d8b070', pose: 'schianto', charge: 0, mul: 1.6, r: 2.8, push: 1 }),
+  // Cassio
+  K('cassio', { id: 'ballata-ferro', name: 'Ballata di ferro', desc: '', shape: 'aura', style: 'suono', color: '#ffd060', pose: 'invoca', charge: 0.7, mul: 0.5, r: 3, t: 6, heal: 0.1, buff: { atk: 0.3, spd: 0.2 } }),
+  K('cassio', { id: 'crescendo', name: 'Crescendo', desc: '', shape: 'anello', style: 'suono', color: '#ffd060', pose: 'ruggito', charge: 1.0, mul: 2.0, r: 4.8, stun: 1.5, heal: 0.15 }),
+  K('cassio', { id: 'accordo', name: 'Accordo', desc: '', shape: 'catena', style: 'suono', color: '#ffe9a0', pose: 'tiro', charge: 0, mul: 0.9, r: 6, n: 3 }),
+  // Dagna
+  K('dagna', { id: 'dardo-esplosivo', name: 'Dardo esplosivo', desc: '', shape: 'meteora', style: 'fuoco', color: '#ff8a3a', pose: 'tiro', charge: 0.6, mul: 2.0, r: 2.2, burn: 2 }),
+  K('dagna', { id: 'salva-catapulta', name: 'Salva di catapulta', desc: '', shape: 'grappolo', style: 'roccia', color: '#ff9a3a', pose: 'invoca', charge: 1.0, mul: 1.5, r: 2, n: 8, stun: 0.6, burn: 2 }),
+  K('dagna', { id: 'quadrello', name: 'Quadrello', desc: '', shape: 'linea', style: 'acciaio', color: '#e8ecff', pose: 'tiro', charge: 0, mul: 1.4, r: 8 }),
+  // Sirio
+  K('sirio', { id: 'costellazione', name: 'Costellazione', desc: '', shape: 'grappolo', style: 'stelle', color: '#ffe9a0', pose: 'invoca', charge: 0.7, mul: 1.4, r: 1.7, n: 5 }),
+  K('sirio', { id: 'cometa', name: 'Cometa', desc: '', shape: 'linea', style: 'stelle', color: '#9fd0ff', pose: 'lancio', charge: 1.0, mul: 3.2, r: 12, burn: 3 }),
+  K('sirio', { id: 'stella-cadente', name: 'Stella cadente', desc: '', shape: 'meteora', style: 'stelle', color: '#ffe9a0', pose: 'lancio', charge: 0, mul: 1.6, r: 1.6 }),
+  // Zaira
+  K('zaira', { id: 'turbine-sabbia', name: 'Turbine di sabbia', desc: '', shape: 'anello', style: 'sabbia', color: '#ffd080', pose: 'turbine', charge: 0.5, mul: 1.6, r: 3.1, slow: 2 }),
+  K('zaira', { id: 'tempesta-deserto', name: 'Tempesta del deserto', desc: '', shape: 'pioggia', style: 'sabbia', color: '#e8b060', pose: 'turbine', charge: 1.0, mul: 0.75, r: 4.2, t: 4, pull: 2.2, slow: 2 }),
+  K('zaira', { id: 'lama-duna', name: 'Lama di duna', desc: '', shape: 'cono', style: 'sabbia', color: '#ffe0a0', pose: 'turbine', charge: 0, mul: 1.5, r: 3, bleed: 2 }),
+  // Thalassa
+  K('thalassa', { id: 'vortice-abissale', name: 'Vortice abissale', desc: '', shape: 'pioggia', style: 'acqua', color: '#2ab8ff', pose: 'invoca', charge: 0.7, mul: 0.5, r: 3, t: 3, pull: 4, slow: 1 }),
+  K('thalassa', { id: 'kraken', name: 'Risveglio del Kraken', desc: '', shape: 'anello', style: 'acqua', color: '#3ad8ff', pose: 'schianto', charge: 1.0, mul: 2.4, r: 5, stun: 1.6, shield: 0.4 }),
+  K('thalassa', { id: 'colpo-marea', name: 'Colpo di marea', desc: '', shape: 'cono', style: 'acqua', color: '#7ae8ff', pose: 'schianto', charge: 0, mul: 1.6, r: 3.2, push: 1.5 }),
+  // Elios
+  K('elios', { id: 'raggio-solare', name: 'Raggio solare', desc: '', shape: 'linea', style: 'sacro', color: '#ffe066', pose: 'tiro', charge: 0.7, mul: 2.4, r: 11, burn: 2 }),
+  K('elios', { id: 'sole-nascente', name: 'Sole nascente', desc: '', shape: 'meteora', style: 'fuoco', color: '#ffcc33', pose: 'invoca', charge: 1.1, mul: 3.4, r: 3.8, burn: 3, stun: 1 }),
+  K('elios', { id: 'freccia-alba', name: 'Frecce dell’alba', desc: '', shape: 'raffica', style: 'sacro', color: '#fff3b0', pose: 'tiro', charge: 0, mul: 0.9, r: 9, n: 3, proj: 'freccia', pierce: true }),
+];
+
+/** Tutte le tecniche col motore delle uniche: quelle degli eroi, quelle di categoria e le mosse di serie dei nuovi eroi. */
+export const TECH_DEF_BY_ID: Record<string, UniqueDef> = { ...Object.fromEntries(HERO_KITS.map((u) => [u.id, u])), ...UNIQUE_BY_ID, ...Object.fromEntries(CAT_TECHS.map((u) => [u.id, u])) };
 
 export function uniquesOf(heroId: string) {
   return UNIQUES.filter((u) => u.hero === heroId);

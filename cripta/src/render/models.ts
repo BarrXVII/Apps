@@ -254,6 +254,104 @@ function weapon(k: Kit, w: Weapon, s: Skin): THREE.Object3D {
         at(k.cone(0.03, 0.18, BONE, {}, 4), 0, -0.25, 0.06, Math.PI, 0, 0),
         at(k.cone(0.03, 0.16, BONE, {}, 4), 0.04, -0.24, 0.05, Math.PI, 0, -0.15),
       );
+    case 'tridente': {
+      // asta lunga con anelli, tre rebbi a uncino e una perla che brilla alla base
+      const c = s.glow ?? s.trim;
+      const g = group(at(k.cyl(0.022, 0.026, 1.12, shade(s.second, 1.4)), 0, -0.14, 0));
+      for (const y of [-0.5, -0.2, 0.18]) g.add(at(k.cyl(0.032, 0.032, 0.035, s.trim, METAL, 8), 0, y, 0));
+      g.add(at(k.cyl(0.03, 0.06, 0.08, s.trim, METAL, 6), 0, 0.42, 0));
+      g.add(at(k.box(0.24, 0.035, 0.035, s.trim, METAL), 0, 0.47, 0));
+      for (const x of [-0.11, 0, 0.11]) {
+        const len = x === 0 ? 0.26 : 0.2;
+        g.add(at(k.cyl(0.014, 0.018, len, blade, METAL, 5), x, 0.47 + len / 2, 0));
+        g.add(at(k.cone(0.03, 0.09, blade, { ...METAL, ...glow }, 4), x, 0.47 + len + 0.04, 0));
+        // uncino sul retro dei rebbi esterni
+        if (x) g.add(at(k.cone(0.016, 0.06, blade, METAL, 3), x + Math.sign(x) * 0.025, 0.47 + len - 0.03, 0, 0, 0, -Math.sign(x) * 2.4));
+      }
+      g.add(at(k.sph(0.04, c, { emissive: c, ei: 1.4 }, 8), 0, 0.42, 0.035));
+      return g;
+    }
+    case 'ascia': {
+      // ascia da boscaiolo: manico curvo fasciato, lama a mezzaluna con filo chiaro e sperone dietro
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0.07);
+      sh.quadraticCurveTo(0.12, 0.15, 0.2, 0.2);
+      sh.quadraticCurveTo(0.27, 0.02, 0.2, -0.18);
+      sh.quadraticCurveTo(0.12, -0.12, 0, -0.06);
+      sh.lineTo(0, 0.07);
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 1, curveSegments: 6 });
+      geo.translate(0, 0, -0.015);
+      const head = k.mesh(geo, blade, METAL);
+      const edge = new THREE.Shape();
+      edge.moveTo(0.2, 0.2);
+      edge.quadraticCurveTo(0.27, 0.02, 0.2, -0.18);
+      edge.quadraticCurveTo(0.24, 0.02, 0.2, 0.2);
+      const eg = new THREE.ExtrudeGeometry(edge, { depth: 0.044, bevelEnabled: false, curveSegments: 6 });
+      eg.translate(0, 0, -0.022);
+      return group(
+        at(k.cyl(0.026, 0.03, 0.78, WOOD), 0, -0.22, 0, 0, 0, 0.05),
+        at(k.box(0.06, 0.16, 0.06, LEATHER), 0, 0.02, 0),
+        at(k.box(0.07, 0.12, 0.07, IRON, METAL), 0, -0.6, 0),
+        at(head, 0.02, -0.6, 0),
+        at(k.mesh(eg, s.glow ?? '#e8ecf0', { ...METAL, ...glow }), 0.02, -0.6, 0),
+        at(k.cone(0.04, 0.12, IRON, METAL, 4), -0.08, -0.6, 0, 0, 0, Math.PI / 2),
+        at(k.box(0.075, 0.03, 0.075, s.trim, METAL), 0, -0.52, 0),
+      );
+    }
+    case 'liuto': {
+      // cassa a goccia, rosa intagliata, manico con le chiavi piegate all'indietro e corde tese
+      const prof: THREE.Vector2[] = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        prof.push(new THREE.Vector2(Math.sin(t * Math.PI) * (0.16 - t * 0.06) + 0.001, -t * 0.42));
+      }
+      const bodyGeo = new THREE.LatheGeometry(prof, 12);
+      bodyGeo.scale(1, 1, 0.45);
+      const body = k.mesh(bodyGeo, shade(s.second, 1.6), {});
+      const g = group(
+        at(body, 0, -0.18, -0.02),
+        at(k.cyl(0.05, 0.05, 0.012, '#120a06', {}, 12), 0, -0.36, 0.05, Math.PI / 2, 0, 0),
+        at(k.cyl(0.056, 0.056, 0.008, s.trim, glow, 12), 0, -0.36, 0.045, Math.PI / 2, 0, 0),
+        at(k.box(0.05, 0.36, 0.03, WOOD), 0, 0.0, 0.02),
+        at(k.box(0.06, 0.12, 0.03, shade(WOOD, 0.8)), 0, 0.22, -0.01, -0.5, 0, 0),
+        at(k.box(0.12, 0.025, 0.04, s.trim, METAL), 0, -0.5, 0.05),
+      );
+      for (let i = 0; i < 4; i++) g.add(at(k.box(0.003, 0.62, 0.003, '#f0e8d0'), -0.015 + i * 0.01, -0.2, 0.045));
+      for (let i = 0; i < 3; i++) for (const x of [-0.04, 0.04]) g.add(at(k.cyl(0.008, 0.008, 0.04, BONE, {}, 4), x, 0.18 + i * 0.035, -0.02 - i * 0.02, 0, 0, Math.PI / 2));
+      return g;
+    }
+    case 'balestra': {
+      // calcio di legno con staffa, archi d'acciaio piegati, corda tesa e quadrello incoccato
+      const limb = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.018, 4, 12, Math.PI * 0.62), k.mat(s.trim, { ...METAL, ...glow }));
+      limb.castShadow = true;
+      return group(
+        at(k.box(0.06, 0.5, 0.06, WOOD), 0, -0.2, 0.04),
+        at(k.box(0.07, 0.12, 0.09, shade(WOOD, 0.8)), 0, 0.02, 0.0),
+        at(k.box(0.05, 0.08, 0.05, LEATHER), 0, -0.05, -0.02),
+        at(limb, 0, -0.48, 0.13, Math.PI / 2, 0, Math.PI * 0.69),
+        at(k.box(0.36, 0.004, 0.004, '#d8d0c0'), 0, -0.33, 0.04),
+        at(k.box(0.012, 0.32, 0.012, WOOD), 0, -0.45, 0.08),
+        at(k.cone(0.022, 0.06, s.glow ?? blade, { ...METAL, ...glow }, 4), 0, -0.63, 0.08, Math.PI, 0, 0),
+        at(k.box(0.05, 0.05, 0.03, IRON, METAL), 0, -0.47, 0.08),
+      );
+    }
+    case 'ventaglio': {
+      // ventaglio da guerra: stecche d'acciaio a raggiera e seta dipinta, punte affilate
+      const c = s.glow ?? s.trim;
+      const g = group(at(k.cyl(0.03, 0.03, 0.05, s.trim, METAL, 8), 0, -0.14, 0, Math.PI / 2, 0, 0));
+      const silk = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.36, 12, 1, Math.PI * 0.22, Math.PI * 0.56), k.mat(s.main, { ...glowOf(s, 0.35) }));
+      silk.material.side = THREE.DoubleSide;
+      g.add(at(silk, 0, -0.14, 0.01, 0, 0, Math.PI));
+      const stripe = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.31, 12, 1, Math.PI * 0.22, Math.PI * 0.56), k.mat(c, { emissive: c, ei: 0.8 }));
+      stripe.material.side = THREE.DoubleSide;
+      g.add(at(stripe, 0, -0.14, 0.015, 0, 0, Math.PI));
+      for (let i = 0; i < 7; i++) {
+        const a = Math.PI * 1.22 + (i / 6) * Math.PI * 0.56;
+        g.add(at(k.box(0.014, 0.38, 0.012, '#c8ccd4', METAL), Math.cos(a) * 0.19, -0.14 + Math.sin(a) * 0.19, 0.02, 0, 0, a - Math.PI / 2));
+        g.add(at(k.cone(0.014, 0.05, blade, { ...METAL, ...glow }, 3), Math.cos(a) * 0.39, -0.14 + Math.sin(a) * 0.39, 0.02, 0, 0, a - Math.PI / 2));
+      }
+      return g;
+    }
   }
 }
 
@@ -283,6 +381,7 @@ function offhand(k: Kit, w: Weapon, s: Skin): THREE.Object3D | null {
   if (w === 'pugnali') return dagger(k, s, s.glow ? shade(s.trim, 0.9) : '#b8bec8');
   if (w === 'pugni') return at(k.box(0.26, 0.24, 0.26, s.second, glowOf(s, 0.8)), 0, -0.32, 0);
   if (w === 'artigli') return weapon(k, 'artigli', s);
+  if (w === 'ventaglio') return at(weapon(k, 'ventaglio', s), 0, -0.05, 0);
   return null;
 }
 
@@ -465,6 +564,11 @@ const WEAPON_STYLE: Record<Weapon, AttackStyle> = {
   'scettro-ossa': 'incanto',
   globo: 'incanto',
   artigli: 'artiglio',
+  tridente: 'affondo',
+  ascia: 'schianto',
+  liuto: 'incanto',
+  balestra: 'tiro',
+  ventaglio: 'fendente',
 };
 
 /** Aspetto di un'arma trovata nel mondo: quale modello e di che colore brilla. */
@@ -982,6 +1086,14 @@ const LOOKS: Record<string, { hair: HairStyle; color: string; iris: string }> = 
   fiamma: { hair: 'ricci', color: '#d84a22', iris: '#6a3a1a' },
   corvo: { hair: 'lunghi', color: '#26262e', iris: '#5a2a7a' },
   astra: { hair: 'lunghi', color: '#a8baff', iris: '#3a5ad0' },
+  nerea: { hair: 'coda', color: '#2a6a7a', iris: '#2aa8c8' },
+  brando: { hair: 'selvaggi', color: '#7a3a1a', iris: '#4a6a2a' },
+  cassio: { hair: 'ricci', color: '#3a2418', iris: '#8a5a20' },
+  dagna: { hair: 'coda', color: '#d86a2a', iris: '#4a7aa8' },
+  sirio: { hair: 'lunghi', color: '#e8e8f0', iris: '#e8e0c0' },
+  zaira: { hair: 'lunghi', color: '#1a1008', iris: '#c88a20' },
+  thalassa: { hair: 'lunghi', color: '#1a7a8a', iris: '#3ad8ff' },
+  elios: { hair: 'corti', color: '#f0d070', iris: '#e8a020' },
 };
 
 function hairColor(s: Skin) {

@@ -9,7 +9,7 @@ import type { RegionId } from './overworld';
 import type { Rarity } from './heroes';
 import { UNIQUE_BY_ID, uniquesOf } from './uniques';
 
-export type ShopId = 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'maestro' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino';
+export type ShopId = 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'maestro' | 'galleria' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino';
 
 export interface ShopDef {
   id: ShopId;
@@ -27,6 +27,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
   emporio: { id: 'emporio', name: 'Emporio di Rocco', keeper: 'rocco', intro: 'Di tutto, per tutti, a un prezzo per ognuno.', color: '#ffd166' },
   sarto: { id: 'sarto', name: 'Sartoria Ginevra', keeper: 'ginevra', intro: 'Un eroe si riconosce dal mantello. Il resto è chiacchiera.', color: '#e0779f' },
   maestro: { id: 'maestro', name: 'Scuola d’armi', keeper: 'corrado', intro: 'Ogni eroe ha un colpo che è solo suo. Fammi vedere chi hai in campo e te lo insegno.', color: '#ff6b6b' },
+  galleria: { id: 'galleria', name: 'Galleria dei Ritratti', keeper: 'aurelio', intro: 'Ogni eroe, ogni veste: li ho dipinti tutti. Guarda pure, guardare è gratis.', color: '#7fd6ff' },
   taverna: { id: 'taverna', name: 'Taverna del Corvo Zoppo', keeper: 'oste', intro: 'Siediti, mangia qualcosa e ascolta. Qui le notizie arrivano prima dei mostri.', color: '#c9a227' },
   ramingo: { id: 'ramingo', name: 'Carro del Ramingo', keeper: 'ramingo', intro: 'Ho imparato a combattere in dieci regni. Uno di quei trucchi può essere tuo.', color: '#9fffb0' },
   melusina: { id: 'melusina', name: 'Capanna di Melusina', keeper: 'melusina', intro: 'La palude dà e la palude prende. Io prendo solo monete.', color: '#7fd34e' },
