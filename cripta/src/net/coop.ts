@@ -14,6 +14,7 @@ import { heroById, skinOf } from '../game/heroes';
 import { ARMA_BY_ID } from '../game/weapons';
 import type { Needs } from '../game/items';
 import type { PetSpec } from '../game/pets';
+import type { StoryNet } from '../game/story';
 
 /** Come ricostruire una carta dall'altra parte. */
 export interface SlotSpec {
@@ -100,7 +101,9 @@ export type Msg =
   /** chi ospita porta l'amico nella Torre dell'Infinito (o al piano dopo) */
   | { t: 'torre'; floor: number; seed: number }
   /** chi si è unito sfida chi ospita a duello */
-  | { t: 'duello' };
+  | { t: 'duello' }
+  /** storia: visioni, bivi morali (chi si è unito vota), finale */
+  | { t: 'storia'; d: StoryNet };
 
 const INF = 1e9;
 /** campi che restano solo da chi ospita (riferimenti, insiemi, definizioni intere) */

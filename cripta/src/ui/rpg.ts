@@ -1,4 +1,5 @@
 // Finestre del gioco di ruolo: dialogo con gli NPC, Grimorio delle tecniche e Diario con la mappa.
+import { heartsEl } from './story';
 import { CATEGORIES, CATEGORY_BY_ID, TECHNIQUES, TECH_CAT, canUseTechnique, categoryOf, equippedPair, heroById, type Category } from '../game/heroes';
 import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
 import type { Profile } from '../game/save';
@@ -52,7 +53,7 @@ export function dialogueBox(parent: HTMLElement, t: Talk, onChoice: (c: Choice) 
     h(
       'div',
       { class: 'dlg', role: 'dialog', 'aria-label': `${t.npc.name}, ${t.npc.title}` },
-      h('div', { class: 'dlg-head' }, h('b', null, t.npc.name), h('span', null, t.npc.title), t.quest ? h('em', { class: t.quest.main ? 'main' : '' }, t.quest.main ? `★ ${t.quest.title}` : t.quest.title) : null),
+      h('div', { class: 'dlg-head' }, h('b', null, t.npc.name), h('span', null, t.npc.title), t.hearts !== undefined ? heartsEl(t.hearts) : null, t.quest ? h('em', { class: t.quest.main ? 'main' : '' }, t.quest.main ? `★ ${t.quest.title}` : t.quest.title) : null),
       text,
       t.quest && t.choices.some((c) => c.kind === 'accetta' || c.kind === 'consegna') ? rewardLine(t.quest) : null,
       choices,
@@ -294,6 +295,8 @@ export interface JournalHooks {
   grimoire(): void;
   armory(): void;
   map(): void;
+  /** diario dei segreti: indizi, amicizie e scelte della storia */
+  secrets?(): void;
   onClose(): void;
   /** riga del calendario (stagione, giorno, prossima festa) */
   calendar?(): string;
@@ -444,6 +447,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.map()) }, 'Mappa'),
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points})`),
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),
+          hooks.secrets ? h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.secrets!()) }, 'Segreti') : null,
         ),
         hooks.calendar ? h('div', { class: 'jq-cal' }, hooks.calendar()) : null,
       ),

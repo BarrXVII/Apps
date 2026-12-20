@@ -27,6 +27,8 @@ export interface HudInfo {
   npc: string | null;
   /** cosa fa il tasto con l'NPC vicino (di base "Parla"; "Bussa" se dorme in casa) */
   npcVerb?: string;
+  /** testo del pulsante "usa" vicino a un luogo della storia (default: "Parla") */
+  useLabel?: string;
   quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null;
   /** ora e tempo atmosferico, es. "☾ 22:10 ☂" (vuoto al chiuso) */
   sky?: string;
@@ -760,11 +762,11 @@ export class Hud {
     const near = w.nearProp();
     if (info.npc) {
       this.useBtn.hidden = false;
-      const label = info.npcVerb ?? 'Parla';
+      const label = info.useLabel ?? info.npcVerb ?? 'Parla';
       if (this.useText.textContent !== label || this.useName.textContent !== info.npc) {
         this.useText.textContent = label;
         this.useName.textContent = info.npc;
-        this.useBtn.dataset.kind = 'npc';
+        this.useBtn.dataset.kind = info.useLabel ? 'storia' : 'npc';
       }
       this.useBtn.classList.remove('off');
     } else if (near) {
@@ -860,7 +862,7 @@ export class Hud {
       const W = window.innerWidth;
       const free = (r: DOMRect, dy: number) => r.top + dy > 2 && !placed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       // le scritte di passaggio, dalla più importante: si spostano in su (o in giù) finché non c'è posto
-      const movable = [document.querySelector<HTMLElement>('.floor-intro'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
+      const movable = [document.querySelector<HTMLElement>('.floor-intro'), document.querySelector<HTMLElement>('.banter'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
       for (const m of movable) {
         m.style.translate = '';
         const r = m.getBoundingClientRect();

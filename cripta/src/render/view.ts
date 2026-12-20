@@ -1414,6 +1414,14 @@ export class GameView {
     }
   }
 
+  // --- storia: scene dei boss e visioni ---
+  /** camera da cinema: guarda qui invece che l'eroe, più o meno vicina (null = segue l'eroe) */
+  cine: { x: number; z: number; zoom: number } | null = null;
+  /** seppia delle visioni (0-1) */
+  setSepia(k: number) {
+    this.pixel.setSepia(k);
+  }
+
   /** La camera salta subito sull'eroe (dopo un respawn lontano). */
   snapCamera(x: number, z: number) {
     this.camTarget.set(x, 0, z);
@@ -2390,11 +2398,13 @@ export class GameView {
     const t = this.time;
 
     // Camera dall'alto, un po' inclinata; si allontana sugli schermi stretti.
-    this.camTarget.x += (h.x - this.camTarget.x) * Math.min(1, dt * 7);
-    this.camTarget.z += (h.z - this.camTarget.z) * Math.min(1, dt * 7);
+    const cine = this.cine;
+    const follow = cine ? Math.min(1, real * 2.2) : Math.min(1, dt * 7);
+    this.camTarget.x += ((cine ? cine.x : h.x) - this.camTarget.x) * follow;
+    this.camTarget.z += ((cine ? cine.z : h.z) - this.camTarget.z) * follow;
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (cine ? cine.zoom : 1);
     const elev = (55 * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;

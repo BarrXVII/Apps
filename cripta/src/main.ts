@@ -236,6 +236,9 @@ import {
 import { ambienceMix, closeness } from "./game/ambience";
 import { danceGame, pumpkinContest as pumpkinContestDialog } from "./ui/feste";
 import type { Choice } from "./game/quests";
+import { StoryDirector } from "./storydirector";
+import { CRYPT_ID, FINAL_BOSS } from "./game/story";
+import { cryptBuilding, spotPos, storyBuilding } from "./game/storymap";
 import { catalogDialog } from "./ui/catalog";
 // --- locanda e mercatino ---
 import { innGames } from "./ui/minigames";
@@ -307,6 +310,36 @@ const hud = new Hud(ui, {
   bag: () => openInventory(),
 });
 hud.detach();
+
+// ───────────────────────── storia, legami e scelte ─────────────────────────
+const story = new StoryDirector({
+  profile,
+  map: MAP,
+  view,
+  ui,
+  world: () => world,
+  inside: () => !!outside,
+  inCrypt: () => insideBld?.id === CRYPT_ID,
+  isBusy: () => modal || paused,
+  setModal: (on) => {
+    modal = on;
+    if (on) freezeInput();
+  },
+  toast,
+  flash: (text, cls = "") => hud.flash(text, cls),
+  save: () => saveWorld(),
+  refreshMarks: () => refreshMarks(),
+  questNews: (list) => questNews(list),
+  grantGear: (id) => grantGear(GEAR_BY_ID[id]),
+  addPotions: (n) => {
+    if (run) run.potions = Math.min(MAX_POTIONS, run.potions + n);
+  },
+  enterCrypt: () => enterBuilding(CRYPT_ID),
+  coop: () =>
+    coop
+      ? { role: coop.role, send: (d) => coop?.link.send({ t: "storia", d }) }
+      : null,
+});
 
 const app: MenuApp = {
   profile,
@@ -734,13 +767,13 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
     case "esplora": {
       const left = o.places.filter((pl) => !st.seen?.includes(pl));
       const lm = MAP.landmarks.find((l) => l.id === left[0]);
-      return lm ? { x: lm.x + 0.5, z: lm.y + 0.5 } : null;
+      return lm ? { x: lm.x + 0.5, z: lm.y + 0.5 } : (left[0] ? spotPos(MAP, left[0]) : null);
     }
     case "boss": {
       const l = LAIRS[o.enemy];
       if (l) return { x: l.x + 0.5, z: l.y + 0.5 };
       // boss delle grotte: si va alla bocca della grotta
-      const cave = MAP.buildings.find((b) => b.boss === o.enemy);
+      const cave = MAP.buildings.find((b) => b.boss === o.enemy) ?? (o.enemy === FINAL_BOSS ? cryptBuilding(MAP) : undefined);
       return cave ? { x: cave.door.x + 0.5, z: cave.door.y + 0.5 } : null;
     }
   }
@@ -790,7 +823,7 @@ function syncQuestItems() {
 
 function refreshMarks() {
   const marks: Record<string, string> = {};
-  for (const n of MAP.npcs) marks[n.id] = npcMark(profile, n.id);
+  for (const n of MAP.npcs) marks[n.id] = npcMark(profile, n.id) || story.mark(n.id);
   view.setNpcMarks(marks);
 }
 // le commissioni di Cecilia tornano dopo una pausa: quando scade, compare il "!" senza dover rientrare
@@ -839,6 +872,7 @@ function startWorld() {
   screen = "gioco";
   menuRoot.hidden = true;
   view.setOverworld(MAP);
+  story.refreshVillage();
   view.snapCamera(sp.x, sp.z);
   hud.attach(world);
   playMusic(regionOf(MAP, sp.x, sp.z));
@@ -987,13 +1021,17 @@ function openTalk(id: string) {
   hud.hideHint();
   modal = true;
   freezeInput();
-  const t = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
-  scheduleTalk(id, t);
+  const t0 = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
+  scheduleTalk(id, t0);
   play("tap");
+  // storia: bivi morali al posto della chiacchierata, cuori e regali dell'amicizia nel dialogo
+  if (story.interceptTalk(id, t0)) return;
+  const t = story.decorate(id, t0);
   dialogueBox(ui, t, (c) => {
     modal = false;
     if (!world || !run) return;
-    if (c.kind === "accetta") {
+    if (c.kind === "storia") story.choice(id, c.id);
+    else if (c.kind === "accetta") {
       if (!accept(profile, c.quest)) return;
       profile.track = c.quest;
       syncQuestItems();
@@ -1032,6 +1070,7 @@ function openTalk(id: string) {
           600,
         );
       applyFame(r.levels);
+      story.afterTurnIn(q);
       // se c'è il capitolo successivo, il personaggio continua a parlare
       if (npcMark(profile, id) === "!") setTimeout(() => openTalk(id), 450);
     } else if (c.kind === "grimorio") openGrimoire();
@@ -1098,6 +1137,7 @@ function openShop(id: ShopId) {
       }),
     buy: (offer) => {
       if (!world || !run) return "chiuso";
+      const spent = profile.coins;
       const r = buy(id, offer, profile, {
         potions: run.potions,
         hero: world.team[world.active].def.id,
@@ -1132,6 +1172,8 @@ function openShop(id: ShopId) {
       }
       play(r.tech || r.weapon ? "forziere" : "moneta");
       toast(r.msg);
+      const friend = story.onBuy(id, spent - profile.coins);
+      if (friend) toast(friend, 3, "#ff8aa0");
       saveWorld();
       return null;
     },
@@ -1280,10 +1322,13 @@ function guestEnterHouse(
   );
 }
 
+/** Un edificio della mappa, o la Cripta della storia (che nella mappa non c'è). */
+const bldById = (id: number) => MAP.buildings[id] ?? storyBuilding(MAP, id);
+
 /** Chi si è unito: chi ospita ci ha portati in un edificio. Stessa pianta, i mostri arrivano con lo stato. */
 function guestEnterBuilding(id: number, enemies: boolean) {
   if (!world || !run || coop?.role !== "guest") return;
-  const b = MAP.buildings[id];
+  const b = bldById(id);
   if (!b) return;
   if (outside) guestLeaveHouse();
   const data = generateInterior(
@@ -1370,7 +1415,7 @@ function enterBuilding(id: number) {
   if (!world || !run || outside) return;
   if (coop?.role === "guest") return;
   if (modal || paused) return;
-  const b = MAP.buildings[id];
+  const b = bldById(id);
   if (!b) return;
   saveWorld();
   // l'amico è già lì dentro da solo: lo si raggiunge
@@ -1702,7 +1747,7 @@ function p2EnterAlone(where: { bld: number } | { posti: Record<string, string> }
   if (!world || !run || coop?.role !== "host" || p2Room) return;
   const ow = openWorld();
   if (!ow.p2) return;
-  const b = "bld" in where ? MAP.buildings[where.bld] : null;
+  const b = "bld" in where ? bldById(where.bld) ?? null : null;
   if ("bld" in where && !b) return;
   // chi ospita è già lì dentro: l'amico lo raggiunge
   if (outside && !world.p2 && (b ? insideBld?.id === b.id : !insideBld))
@@ -2932,6 +2977,7 @@ function openJournal() {
     grimoire: () => openGrimoire(),
     armory: () => openArmory(),
     calendar: () => calendarLine(worldTempo()),
+    secrets: () => setTimeout(() => story.openJournal(), 0),
     onClose: () => {
       if (!document.querySelector(".modal.grimoire")) modal = false;
     },
@@ -4361,6 +4407,8 @@ function openCarpenter() {
 
 function worldTick(dt: number) {
   if (!world || !run) return;
+  // storia: luoghi da toccare, visioni, la Cripta, battute della squadra
+  if (story.tick(dt)) return;
   const h = world.hero;
   profile.tempo += dt;
   view.dayPhase = dayPhase();
@@ -4562,8 +4610,9 @@ function hudInfo() {
     xp: profile.xp,
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
     points: profile.points,
-    npc: nearNpc ? NPCS[nearNpc].name : null,
+    npc: nearNpc ? NPCS[nearNpc].name : (story.nearSpot()?.name ?? null),
     npcVerb: nearNpc && asleepNow.has(nearNpc) ? "Bussa" : undefined,
+    useLabel: nearNpc ? undefined : story.nearSpot()?.action,
     pet: nearPet,
     quest,
     sky: outside
@@ -4853,6 +4902,7 @@ function handleEvents(events: GameEvent[]) {
         if (bw) setTimeout(() => grantWeapon(bw), 1200);
         const bg = bossGear(e.defId);
         if (bg) setTimeout(() => grantGear(bg), 1500);
+        story.onBossKilled(e.defId);
       }
       if (!((tower || guestTower) && e.boss)) questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
@@ -5081,6 +5131,7 @@ function petSpecOf(raw: unknown): PetSpec | null {
 }
 
 function onHostMsg(m: Msg) {
+  if (m.t === "storia") return story.onNet(m.d);
   if (m.t === "ciao") {
     coopUi?.close();
     coopUi = null;
@@ -5262,6 +5313,7 @@ function onGuestMsg(m: Msg) {
     if (outside) guestLeaveHouse();
     snapQ = [];
   } else if (m.t === "avviso") toast(m.text);
+  else if (m.t === "storia") story.onNet(m.d);
 }
 
 /** Il secondo giocatore entra: stessa mappa e la sua squadra, ma il mondo glielo manda l'ospite. */
@@ -5286,6 +5338,7 @@ function startGuestWorld() {
   screen = "gioco";
   menuRoot.hidden = true;
   view.setOverworld(MAP);
+  story.refreshVillage();
   hud.attach(world);
   playMusic("cripta");
   paused = false;
@@ -5342,7 +5395,7 @@ function guestFixLoc(loc: string): boolean {
     return true;
   }
   const m = /^b(\d+)$/.exec(loc);
-  if (m && MAP.buildings[Number(m[1])]) {
+  if (m && bldById(Number(m[1]))) {
     guestEnterBuilding(Number(m[1]), true);
     return true;
   }
@@ -5517,7 +5570,7 @@ function frame(now: number) {
     acc = 0;
     if (world && coop?.role === "host") hostTick(dt);
   }
-  view.frame(live || coop ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
+  view.frame(live || coop || story.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
   if (world) {
@@ -5667,5 +5720,6 @@ Object.assign(window, {
     get lanterns() {
       return lanternGame;
     },
+    story: { ...story.debug(), use: (id: string) => story.useSpot(id), refresh: () => (story.refreshVillage(), refreshMarks()) },
   },
 });

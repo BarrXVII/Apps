@@ -2606,7 +2606,9 @@ function buildEnemyRaw(def: EnemyDef): Rig {
 
     // ─────────── Cavaliere d'Ossa: elmo cornuto, spadone, mantello rosso ───────────
     case 'boss-cavaliere': {
-      const steel = '#2e2f36';
+      // Vigilio, il Re Senza Sepolcro, usa la stessa sagoma: acciaio livido, mantello d'anime e corona rovesciata
+      const king = def.id === 'boss-vigilio';
+      const steel = king ? '#2a2638' : '#2e2f36';
       const legL = group(at(k.box(0.13, 0.22, 0.14, steel, METAL), 0, -0.11, 0), at(k.box(0.15, 0.08, 0.16, '#6a6a72', METAL), 0, -0.23, 0.02), at(k.box(0.12, 0.18, 0.13, steel, METAL), 0, -0.34, 0), at(k.box(0.14, 0.06, 0.22, steel, METAL), 0, -0.44, 0.04));
       const legR = legL.clone(true);
       at(legL, -0.11, 0.46, 0);
@@ -2622,7 +2624,7 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       body.add(at(k.box(0.48, 0.07, 0.3, LEATHER), 0, 0.6, 0), at(k.box(0.08, 0.07, 0.04, '#9a7a3a', METAL), 0, 0.6, 0.16));
       body.add(at(k.box(0.38, 0.12, 0.24, '#3e3f48', METAL), 0, 0.51, 0));
       // mantello lacero
-      rags(body, 7, 0.62, 0.95, '#3a060c', 0, 1.02, -0.18, 0.12);
+      rags(body, 7, 0.62, 0.95, king ? '#14202a' : '#3a060c', 0, 1.02, -0.18, 0.12);
       const arm = (side: number) => {
         const g = group(at(k.box(0.12, 0.2, 0.12, steel, METAL), 0, -0.12, 0), at(k.box(0.11, 0.2, 0.11, steel, METAL), 0, -0.32, 0.02), at(k.box(0.13, 0.08, 0.13, '#5a5a62', METAL), 0, -0.45, 0.03));
         g.add(at(k.box(0.26, 0.1, 0.24, '#3e3f48', METAL), side * 0.03, 0.02, 0, 0, 0, -side * 0.35));
@@ -2654,6 +2656,25 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       body.add(at(k.cyl(0.06, 0.08, 0.08, steel, METAL, 6), 0, 1.05, 0));
       at(head, 0, 1.18, 0.02);
       body.add(head);
+      if (king) {
+        // corona rovesciata d'oro vecchio che fluttua sopra l'elmo, con le punte in giù
+        const crown = new THREE.Group();
+        for (let i = 0; i < 7; i++) {
+          const an = (i / 7) * Math.PI * 2;
+          crown.add(at(k.cone(0.035, 0.12, '#b8963a', { ...METAL, emissive: '#5a4210', ei: 0.6 }, 4), Math.cos(an) * 0.17, 0, Math.sin(an) * 0.17, Math.PI, 0, 0));
+        }
+        crown.add(at(k.cyl(0.18, 0.18, 0.04, '#9a7a2a', METAL, 10), 0, 0.06, 0));
+        head.add(at(crown, 0, 0.42, 0));
+        spin.push(crown);
+        // sette anime (le catene spezzate) che gli girano attorno
+        const souls = new THREE.Group();
+        for (let i = 0; i < 7; i++) {
+          const an = (i / 7) * Math.PI * 2;
+          souls.add(at(k.sph(0.05, a, P(a, 3), 5), Math.cos(an) * 0.6, 0.7 + Math.sin(i * 1.7) * 0.25, Math.sin(an) * 0.6));
+        }
+        spin.push(souls);
+        body.add(souls);
+      }
       body.scale.setScalar(1.75);
       return done({ legL, legR, armL, armR, head, jaw, height: 2.3, hover: 0, kind: 'umano', style: 'fendente' });
     }
