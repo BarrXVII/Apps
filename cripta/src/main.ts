@@ -1007,7 +1007,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
   const H = cv.height;
   // scala di partenza: il mondo intero in larghezza, o il villaggio intero con tutte le botteghe
   const vb = villageBox;
-  const k0 = mode === 'villaggio' ? Math.min(W / (vb.x1 - vb.x0), H / (vb.y1 - vb.y0)) : W / MAP.w;
+  const k0 = mode === 'villaggio' ? Math.min(W / (vb.x1 - vb.x0), H / (vb.y1 - vb.y0)) : Math.min(W / MAP.w, H / MAP.h);
   const k = k0 * view.zoom;
   const hero0 = outHero();
   const v2 = view as MapView & { onHero?: boolean };
@@ -1164,7 +1164,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       seen.add(c.region);
       const cs = MAP.camps.filter((x) => x.region === c.region && !x.boss);
       const [x, y] = P(cs.reduce((a, x) => a + x.x, 0) / cs.length, cs.reduce((a, x) => a + x.y, 0) / cs.length);
-      labels.push([REGIONS[c.region].name.toUpperCase(), x, y, 22, '#f2e6c8', 0, true]);
+      labels.push([REGIONS[c.region].name.toUpperCase(), x, y, Math.max(12, Math.min(22, Math.round(k * 9))), '#f2e6c8', 0, true]);
     }
     const [vx, vy] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
     pin(vx, vy - 26, 9, '#ffd166', '♜');

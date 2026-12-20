@@ -230,6 +230,9 @@ export const CHEST_NAME: Partial<Record<RegionId, string>> = {
   palude: 'Scrigno muschioso',
   cimitero: 'Cassa funebre',
   cenere: 'Scrigno di ferro nero',
+  dune: 'Forziere del carovaniere',
+  gelo: 'Baule incrostato di brina',
+  selva: 'Cassa coperta di muffa',
 };
 
 // ───────────────────────── fame e resistenza ─────────────────────────

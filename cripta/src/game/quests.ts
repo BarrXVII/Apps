@@ -88,6 +88,13 @@ export const NPCS: Record<string, NpcDef> = {
     look: { base: 'lia', hat: 'pelle-lupo', weapon: 'arco', main: '#4a3a2a', second: '#2a2218', trim: '#b8b0a0', skin: '#c99c7a', extras: ['faretra', 'pelliccia'] },
     lines: ['Nel bosco si sente tutto. Anche quello che non vorresti.', 'Un buon arco vale dieci spade. Non dirlo a Gualtiero.'],
   },
+  esploratrice: {
+    id: 'esploratrice',
+    name: 'Selvaggia',
+    title: 'Esploratrice delle terre del sud',
+    look: { base: 'lia', hat: 'cappuccio', weapon: 'lancia', main: '#b8862e', second: '#5a3a1a', trim: '#f0d890', skin: '#a8724e', extras: ['faretra'] },
+    lines: ['Oltre i prati la terra cambia: sabbia, ghiaccio, funghi alti come torri.', 'Ho visto tre Ombre nuove al sud. Più vecchie delle altre quattro.'],
+  },
   cartografo: {
     id: 'cartografo',
     name: 'Fosco',
@@ -243,6 +250,8 @@ export const ITEM_NAMES: Record<string, string> = {
   'fiore-lunare': 'Fiore lunare',
   'osso-antico': 'Osso antico',
   'pietra-brace': 'Pietra di brace',
+  'cristallo-brina': 'Cristallo di brina',
+  'spora-lucente': 'Spora lucente',
 };
 
 export const QUESTS: QuestDef[] = [
@@ -324,6 +333,46 @@ export const QUESTS: QuestDef[] = [
     offer: 'L’ultima Ombra è un cuore di roccia fusa sui Picchi di Cenere, a nord-est. Se cade, cadono tutte.',
     progress: 'I Picchi di Cenere sono a nord-est, dopo il ponte sul fiume.',
     done: 'Le Quattro Ombre sono cadute. Pietranera ti deve tutto. Le canzoni parleranno della tua squadra.',
+  },
+  // ───── le terre del sud: le Tre Ombre antiche ─────
+  {
+    id: 'sabbie',
+    title: 'L’Imperatore delle Sabbie',
+    giver: 'esploratrice',
+    main: true,
+    requires: ['cuore'],
+    level: 10,
+    objective: { kind: 'boss', enemy: 'boss-scorpione', label: 'Sconfiggi l’Imperatore delle Sabbie al centro delle Dune di Sale' },
+    reward: { xp: 2000, coins: 500, points: 3, pack: 'oro' },
+    offer: 'Le Quattro Ombre erano solo le figlie. Al sud dormono le madri. La prima è uno scorpione grande come una casa, sepolto sotto le Dune di Sale.',
+    progress: 'Le Dune di Sale sono a sud del villaggio. L’Imperatore aspetta in mezzo alle rocce, dove la sabbia trema.',
+    done: 'Il suo pungiglione era lungo quanto la mia lancia. Ne mancano due, e fa sempre più freddo.',
+  },
+  {
+    id: 'brina',
+    title: 'Il Wyrm di Brina',
+    giver: 'esploratrice',
+    main: true,
+    requires: ['sabbie'],
+    level: 11,
+    objective: { kind: 'boss', enemy: 'boss-wyrm', label: 'Sconfiggi il Wyrm di Brina nei Ghiacci di Brinamorta' },
+    reward: { xp: 2400, coins: 600, points: 3, pack: 'oro' },
+    offer: 'A sud-ovest c’è un drago di ghiaccio che dorme sotto la neve dei Ghiacci di Brinamorta. Il suo respiro congela il sangue. Copriti bene.',
+    progress: 'I Ghiacci sono a sud-ovest. Il Wyrm sta sulla lastra di ghiaccio in fondo, oltre il lago gelato.',
+    done: 'Un drago! Un drago vero! Ne resta una sola, ed è la più antica di tutte.',
+  },
+  {
+    id: 'madre',
+    title: 'La Madre delle Spore',
+    giver: 'esploratrice',
+    main: true,
+    requires: ['brina'],
+    level: 13,
+    objective: { kind: 'boss', enemy: 'boss-spore', label: 'Sconfiggi la Madre delle Spore nella Selva delle Spore' },
+    reward: { xp: 3200, coins: 900, points: 4, pack: 'oro' },
+    offer: 'L’ultima è a sud-est, nella Selva delle Spore. È lei che ha seminato tutte le Ombre. Se cade, la terra smette di avere incubi.',
+    progress: 'La Selva è a sud-est, oltre il Fungo Antico. La Madre sta nel cuore del bosco, dove il muschio brilla.',
+    done: 'È finita. Sette Ombre, tutte cadute. Scriverò il tuo nome su ogni mappa che disegnerò.',
   },
   // ───── missioni secondarie ─────
   {
@@ -446,6 +495,66 @@ export const QUESTS: QuestDef[] = [
     progress: 'Non serve combattere: basta arrivarci. Ma i mostri non lo sanno.',
     done: 'Tre segni in più sulla mia mappa. Sei un esploratore nato.',
   },
+  {
+    id: 'cristalli',
+    title: 'Cristalli di brina',
+    giver: 'fabbro',
+    requires: ['sabbie'],
+    level: 11,
+    objective: { kind: 'raccogli', item: 'cristallo-brina', count: 5, label: 'Cristalli di brina nei Ghiacci di Brinamorta' },
+    reward: { xp: 1300, coins: 320, points: 2 },
+    offer: 'Una lama temprata nella brina non si spezza mai. Mi servono cinque cristalli dei Ghiacci, quelli che brillano d’azzurro.',
+    progress: 'I cristalli spuntano dalla neve nei Ghiacci. Attento agli yeti, non amano chi ruba.',
+    done: 'Freddi come la morte. Perfetti. Questi valgono una fortuna.',
+  },
+  {
+    id: 'spore',
+    title: 'Spore lucenti',
+    giver: 'mirta',
+    requires: ['brina'],
+    level: 12,
+    objective: { kind: 'raccogli', item: 'spora-lucente', count: 5, label: 'Spore lucenti nella Selva delle Spore' },
+    reward: { xp: 1500, coins: 360, points: 2, potions: 3 },
+    offer: 'Nella Selva al sud crescono spore che brillano di verde. Con quelle faccio pozioni che resuscitano un mulo. Me ne porti cinque?',
+    progress: 'Le spore lucenti brillano verdi sul muschio. Non respirarle troppo.',
+    done: 'Guarda come brillano! Tieni queste pozioni, sono le prime che ci faccio.',
+  },
+  {
+    id: 'scorpioni',
+    title: 'Code velenose',
+    giver: 'cacciatrice',
+    requires: ['cuore'],
+    level: 10,
+    objective: { kind: 'uccidi', enemies: ['scorpione'], region: 'dune', count: 12, label: 'Scorpioni nelle Dune di Sale' },
+    reward: { xp: 1100, coins: 280, points: 2 },
+    offer: 'Le carovane del sud non passano più: gli scorpioni le assaltano. Dodici code e la strada torna libera.',
+    progress: 'Gli scorpioni si nascondono tra le rocce delle dune. Occhio alla coda.',
+    done: 'Dodici code! Le appenderò sopra il camino.',
+  },
+  {
+    id: 'yeti',
+    title: 'Caccia allo yeti',
+    giver: 'capitano',
+    requires: ['sabbie'],
+    level: 11,
+    objective: { kind: 'uccidi', enemies: ['yeti'], region: 'gelo', count: 6, label: 'Yeti nei Ghiacci di Brinamorta' },
+    reward: { xp: 1400, coins: 340, points: 2 },
+    offer: 'Gli yeti scendono dai ghiacci e spaventano le pattuglie. Sei bestioni in meno e le mie guardie tornano a dormire.',
+    progress: 'Gli yeti caricano a testa bassa. Spostati di lato e colpisci.',
+    done: 'Sei yeti! Le guardie parleranno di te per un anno.',
+  },
+  {
+    id: 'sud',
+    title: 'Le meraviglie del sud',
+    giver: 'cartografo',
+    requires: ['cuore'],
+    level: 10,
+    objective: { kind: 'esplora', places: ['oasi', 'lago-gelato', 'fungo-antico'], label: 'Visita l’Oasi di Sale, il Lago Ghiacciato e il Fungo Antico' },
+    reward: { xp: 1600, coins: 400, points: 2 },
+    offer: 'Le terre del sud sono ancora bianche sulla mia mappa. Un’oasi tra le dune, un lago di ghiaccio, un fungo più vecchio del villaggio. Portami i dettagli.',
+    progress: 'Basta arrivarci. Selvaggia, all’oasi, conosce la strada.',
+    done: 'Tre meraviglie in più! La mia mappa ora arriva fino al mare… quasi.',
+  },
 ];
 
 export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
@@ -476,7 +585,7 @@ export interface QuestProfile {
 
 // ───────────────────────── fama (livello della compagnia) ─────────────────────────
 
-export const FAME_CAP = 20;
+export const FAME_CAP = 25;
 
 /** XP per passare dal livello L al successivo: veloce all'inizio, più lento poi. */
 export function xpToNext(level: number): number {

@@ -48,6 +48,14 @@ function baseColor(d: OverworldData, i: number): THREE.Color {
       return new THREE.Color('#86603a');
     case G.PIAZZA:
       return new THREE.Color('#938b7e');
+    case G.SABBIA:
+      return new THREE.Color('#cfae70');
+    case G.NEVE:
+      return new THREE.Color('#e2eaf2');
+    case G.GHIACCIO:
+      return new THREE.Color('#9ccbe8');
+    case G.MUSCHIO:
+      return new THREE.Color('#41385a');
     default:
       return new THREE.Color(r.grass);
   }
@@ -73,6 +81,14 @@ function shadowOf(o: number): number {
       return 0.4;
     case O.CESPUGLIO:
       return 0.4;
+    case O.CACTUS:
+      return 0.4;
+    case O.PINO_NEVE:
+      return 0.8;
+    case O.GHIACCIOLO:
+      return 0.35;
+    case O.FUNGO_GIGANTE:
+      return 1.0;
     default:
       return 0;
   }
@@ -239,6 +255,55 @@ export function groundTexture(d: OverworldData): THREE.CanvasTexture {
           else if (hash(x, y - 1, 20) < 0.08) v *= 0.75;
           break;
         }
+        case G.SABBIA: {
+          // increspature del vento: onde lunghe con il lato in ombra, granelli chiari
+          const n = smooth(x, y, 30, 24);
+          const rip = Math.sin(y * 0.55 + x * 0.12 + n * 6);
+          if (rip > 0.82) v *= 1.12;
+          else if (rip < -0.86) v *= 0.84;
+          if (hash(x, y, 25) < 0.05) v *= 1.18;
+          else if (hash(x, y, 26) < 0.02) v *= 0.8;
+          break;
+        }
+        case G.NEVE: {
+          // neve soffice: avvallamenti morbidi in ombra azzurrina, brillii
+          const m = smooth(x, y, 16, 27);
+          if (m > 0.7) {
+            rr *= 0.9;
+            gg *= 0.95;
+            v *= 0.94;
+          }
+          if (hash(x, y, 28) < 0.012) v *= 1.25;
+          else if (hash(x, y - 1, 29) < 0.03) v *= 0.93;
+          break;
+        }
+        case G.GHIACCIO: {
+          // lastra lucida: crepe bianche sottili e riflessi diagonali
+          const n = smooth(x, y, 14, 30);
+          const crack = Math.abs(Math.sin(x * 0.19 - n * 8) + Math.sin(y * 0.23 + n * 6));
+          if (crack < 0.04) {
+            rr = gg = bb = 0.95;
+            v = 1;
+          } else {
+            const shine = (x + y) % 22;
+            if (shine < 2 && smooth(x, y, 40, 31) > 0.5) v *= 1.22;
+            v *= 0.95 + n * 0.12;
+          }
+          break;
+        }
+        case G.MUSCHIO: {
+          // tappeto di muschio a cuscinetti, con puntini di spore che brillano
+          if (hash(x, y, 32) < 0.1) v *= 1.22;
+          else if (hash(x, y - 1, 32) < 0.1) v *= 0.75;
+          if (smooth(x, y, 12, 33) > 0.72) v *= 0.82;
+          if (hash(x, y, 34) < 0.006) {
+            rr = 0.5;
+            gg = 1;
+            bb = 0.7;
+            v = 1;
+          }
+          break;
+        }
         case G.PONTE: {
           // assi con le fughe e i chiodi
           const ly = y % 5;
@@ -265,6 +330,11 @@ export function groundTexture(d: OverworldData): THREE.CanvasTexture {
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.colorSpace = THREE.SRGBColorSpace;
+  // la mappa è grande (decine di milioni di pixel): appena caricata sulla GPU si libera la tela
+  tex.onUpdate = () => {
+    cv.width = cv.height = 1;
+    tex.onUpdate = null;
+  };
   return tex;
 }
 

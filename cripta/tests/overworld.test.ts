@@ -31,7 +31,7 @@ describe('mondo aperto', () => {
     const regions = new Set(Array.from(d.region).map((r) => REGION_IDS[r]));
     expect(regions.size).toBe(REGION_IDS.length);
     expect(d.camps.filter((c) => !c.boss).length).toBeGreaterThanOrEqual(35);
-    expect(d.camps.filter((c) => c.boss).length).toBe(4);
+    expect(d.camps.filter((c) => c.boss).length).toBe(Object.keys(LAIRS).length);
     expect(d.ground.filter((g) => g === G.PONTE).length).toBeGreaterThan(4);
     expect(d.ground.filter((g) => g === G.ACQUA).length).toBeGreaterThan(200);
     // nessun campo dentro il villaggio

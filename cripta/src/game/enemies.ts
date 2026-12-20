@@ -28,7 +28,8 @@ export interface EnemyDef {
     | 'diavoletto'
     | 'golem-roccia'
     | 'topo'
-    | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem';
+    | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem'
+    | 'scorpione' | 'mummia' | 'avvoltoio' | 'yeti' | 'fungo' | 'falena' | 'boss-scorpione' | 'boss-wyrm' | 'boss-spore';
   boss?: boolean;
 }
 
@@ -49,6 +50,16 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'ghoul', name: 'Ghoul', ai: 'mischia', hp: 95, atk: 16, def: 8, spd: 4.2, rate: 1.2, range: 1.1, radius: 0.38, coins: 3, from: 9, weight: 5, color: '#8a8f7a', accent: '#ff4a4a', shape: 'ghoul' },
   { id: 'diavoletto', name: 'Diavoletto di brace', ai: 'volante', hp: 70, atk: 14, def: 6, spd: 4.6, rate: 1.3, range: 0.9, radius: 0.32, coins: 3, from: 12, weight: 5, color: '#b8341c', accent: '#ffb02e', shape: 'diavoletto' },
   { id: 'golem-roccia', name: 'Golem di roccia', ai: 'carica', hp: 320, atk: 24, def: 24, spd: 2.0, rate: 0.5, range: 1.5, radius: 0.6, coins: 6, from: 12, weight: 3, color: '#6a625a', accent: '#ff7a1a', shape: 'golem-roccia' },
+  // mostri delle terre del sud
+  { id: 'scorpione', name: 'Scorpione delle dune', ai: 'mischia', hp: 120, atk: 18, def: 12, spd: 4.0, rate: 1.1, range: 1.1, radius: 0.45, coins: 4, from: 13, weight: 5, color: '#b8862e', accent: '#ff5a2a', shape: 'scorpione' },
+  { id: 'mummia', name: 'Mummia del deserto', ai: 'mischia', hp: 210, atk: 19, def: 14, spd: 2.2, rate: 0.8, range: 1.2, radius: 0.42, coins: 4, from: 13, weight: 4, color: '#d8c8a0', accent: '#7cf0ff', shape: 'mummia' },
+  { id: 'avvoltoio', name: 'Avvoltoio', ai: 'volante', hp: 85, atk: 15, def: 6, spd: 5.0, rate: 1.3, range: 0.9, radius: 0.36, coins: 3, from: 13, weight: 4, color: '#4a3a30', accent: '#e8c8a8', shape: 'avvoltoio' },
+  { id: 'yeti', name: 'Yeti', ai: 'carica', hp: 340, atk: 26, def: 18, spd: 2.6, rate: 0.6, range: 1.4, radius: 0.6, coins: 6, from: 14, weight: 3, color: '#e8eef4', accent: '#4ab8ff', shape: 'yeti' },
+  { id: 'lupo-bianco', name: 'Lupo della brina', ai: 'mischia', hp: 95, atk: 16, def: 8, spd: 4.6, rate: 1.3, range: 1.0, radius: 0.36, coins: 3, from: 14, weight: 6, color: '#d8dee6', accent: '#6ad8ff', shape: 'lupo' },
+  { id: 'spirito-gelo', name: 'Spirito del gelo', ai: 'volante', hp: 115, atk: 17, def: 18, spd: 3.6, rate: 0.9, range: 1.0, radius: 0.4, coins: 4, from: 14, weight: 4, color: '#a8dcff', accent: '#e8fbff', shape: 'fantasma' },
+  { id: 'fungo', name: 'Fungo ambulante', ai: 'melma', hp: 150, atk: 16, def: 8, spd: 2.1, rate: 0.8, range: 1.1, radius: 0.46, coins: 4, from: 15, weight: 5, color: '#8a4ab8', accent: '#7dffb0', shape: 'fungo' },
+  { id: 'falena', name: 'Falena delle spore', ai: 'volante', hp: 90, atk: 17, def: 8, spd: 4.8, rate: 1.2, range: 0.9, radius: 0.36, coins: 3, from: 15, weight: 5, color: '#5a4a7a', accent: '#c8ff6a', shape: 'falena' },
+  { id: 'ragno-spore', name: 'Ragno muffito', ai: 'mischia', hp: 115, atk: 18, def: 10, spd: 4.6, rate: 1.3, range: 1.0, radius: 0.42, coins: 3, from: 15, weight: 5, color: '#33402a', accent: '#b46aff', shape: 'ragno' },
   { id: 'fantasma', name: 'Anima errante', ai: 'volante', hp: 100, atk: 15, def: 20, spd: 3.4, rate: 0.9, range: 1.0, radius: 0.4, coins: 4, from: 11, weight: 4, color: '#b8e0ff', accent: '#3d5a80', shape: 'fantasma' },
 ];
 
@@ -56,6 +67,9 @@ export const BOSSES: EnemyDef[] = [
   { id: 'boss-ratto', name: 'Re dei Ratti', ai: 'boss', hp: 2200, atk: 60, def: 14, spd: 3.0, rate: 0.8, range: 1.8, radius: 1.0, coins: 60, from: 5, weight: 1, color: '#6b5b4f', accent: '#ffd166', shape: 'boss-ratto', boss: true },
   { id: 'boss-cavaliere', name: 'Cavaliere d’Ossa', ai: 'boss', hp: 2600, atk: 64, def: 22, spd: 2.8, rate: 0.7, range: 2.0, radius: 0.95, coins: 80, from: 10, weight: 1, color: '#d8d2c2', accent: '#6a040f', shape: 'boss-cavaliere', boss: true },
   { id: 'boss-ragno', name: 'Regina delle Volte', ai: 'boss', hp: 2800, atk: 66, def: 16, spd: 3.4, rate: 0.9, range: 1.8, radius: 1.1, coins: 100, from: 15, weight: 1, color: '#2b1d2f', accent: '#ff0054', shape: 'boss-ragno', boss: true },
+  { id: 'boss-scorpione', name: 'Imperatore delle Sabbie', ai: 'boss', hp: 3200, atk: 70, def: 24, spd: 3.2, rate: 0.8, range: 2.1, radius: 1.25, coins: 160, from: 22, weight: 1, color: '#a8742a', accent: '#ffd23f', shape: 'boss-scorpione', boss: true },
+  { id: 'boss-wyrm', name: 'Wyrm di Brina', ai: 'boss', hp: 3000, atk: 62, def: 22, spd: 2.8, rate: 0.7, range: 2.3, radius: 1.3, coins: 190, from: 24, weight: 1, color: '#4f86b8', accent: '#e8fbff', shape: 'boss-wyrm', boss: true },
+  { id: 'boss-spore', name: 'Madre delle Spore', ai: 'boss', hp: 2900, atk: 64, def: 20, spd: 2.2, rate: 0.7, range: 2.1, radius: 1.3, coins: 220, from: 26, weight: 1, color: '#6a3a8a', accent: '#7dffb0', shape: 'boss-spore', boss: true },
   { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 3000, atk: 68, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
 ];
 

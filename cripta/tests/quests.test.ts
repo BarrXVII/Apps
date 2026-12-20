@@ -162,7 +162,7 @@ describe('mondo aperto', () => {
     const w = new World(overworld(), team(), 1);
     const foes = w.units.filter((u) => u.team === 'mostri');
     expect(foes.length).toBeGreaterThan(80);
-    expect(foes.filter((u) => u.boss).length).toBe(4);
+    expect(foes.filter((u) => u.boss).length).toBe(7);
     for (const f of foes) expect(Math.hypot(f.x - VILLAGE.x, f.z - VILLAGE.y)).toBeGreaterThan(15);
     for (let i = 0; i < 600; i++) w.step(1 / 60);
     expect(w.state).toBe('gioco');
@@ -171,7 +171,7 @@ describe('mondo aperto', () => {
   it('i boss già sconfitti non tornano', () => {
     const w = new World(overworld(), team(), 1, undefined, { bossesDown: ['boss-ratto', 'boss-golem'] });
     const ids = w.units.filter((u) => u.boss).map((u) => u.defId).sort();
-    expect(ids).toEqual(['boss-cavaliere', 'boss-ragno']);
+    expect(ids).toEqual(['boss-cavaliere', 'boss-ragno', 'boss-scorpione', 'boss-spore', 'boss-wyrm']);
   });
 
   it('senza premere, l\'eroe non attacca; premendo colpisce il nemico davanti e conta l\'uccisione', () => {

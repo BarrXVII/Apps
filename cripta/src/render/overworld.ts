@@ -11,6 +11,10 @@ function rngFrom(seed: number) {
 }
 
 
+function shade(hex: string, f: number): string {
+  return '#' + new THREE.Color(hex).multiplyScalar(f).getHexString();
+}
+
 /** Colore base del terreno di una casella. */
 function groundColor(d: OverworldData, i: number): string {
   const r = REGIONS[REGION_IDS[d.region[i]] ?? 'prati'];
@@ -31,6 +35,14 @@ function groundColor(d: OverworldData, i: number): string {
       return '#7a5532';
     case G.PIAZZA:
       return '#8b8478';
+    case G.SABBIA:
+      return '#c9a86a';
+    case G.NEVE:
+      return '#dfe8f0';
+    case G.GHIACCIO:
+      return '#9cc8e4';
+    case G.MUSCHIO:
+      return '#3e3456';
     default:
       return (i * 7) % 3 ? r.grass : r.grass2;
   }
@@ -53,6 +65,10 @@ export function minimapImage(d: OverworldData): HTMLCanvasElement {
     else if (o === O.CASA) c = '#a0503a';
     else if (o === O.EDIFICIO) c = '#8a7a8a';
     else if (o === O.LAPIDE || o === O.ROVINA) c = '#77736a';
+    else if (o === O.CACTUS) c = '#4a7a3a';
+    else if (o === O.PINO_NEVE) c = '#3a5a52';
+    else if (o === O.GHIACCIOLO) c = '#bfe8ff';
+    else if (o === O.FUNGO_GIGANTE) c = '#7a3a9a';
     const rgb = col.set(c).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
     img.data[i * 4] = rgb.r * 255;
     img.data[i * 4 + 1] = rgb.g * 255;
@@ -203,7 +219,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           put(trunk, cx - 0.18, 1.05 * s, cz, 0, ry, -0.8, s * 0.3, s * 0.55, s * 0.3, '#4d4338');
           break;
         case O.ROCCIA: {
-          const c = reg === 'cenere' ? '#4a403a' : reg === 'cimitero' ? '#6a6a70' : '#77756c';
+          const c = reg === 'cenere' ? '#4a403a' : reg === 'cimitero' ? '#6a6a70' : reg === 'dune' ? '#a8865a' : reg === 'gelo' ? '#8a96a4' : reg === 'selva' ? '#4e4660' : '#77756c';
           put(rock, cx, 0.3 * s, cz, rnd() * 3, ry, rnd() * 3, s * 1.1, s * 0.8, s, c, 0.8 + rnd() * 0.3);
           break;
         }
@@ -242,7 +258,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         }
         case O.RUPE: {
           const edge = !isObj(x - 1, y, O.RUPE) || !isObj(x + 1, y, O.RUPE) || !isObj(x, y - 1, O.RUPE) || !isObj(x, y + 1, O.RUPE);
-          const c = reg === 'cenere' ? '#5a4a42' : reg === 'cimitero' ? '#555560' : reg === 'palude' ? '#4a4e44' : '#66625a';
+          const c = reg === 'cenere' ? '#5a4a42' : reg === 'cimitero' ? '#555560' : reg === 'palude' ? '#4a4e44' : reg === 'dune' ? '#a07a4e' : reg === 'gelo' ? '#7a8898' : reg === 'selva' ? '#463e58' : '#66625a';
           const hgt = edge ? 1.4 + rnd() * 0.9 : 2 + rnd() * 0.6;
           put(cliff, x + 0.5, hgt / 2, y + 0.5, 0, 0, 0, 1.02, hgt, 1.02, c, 0.85 + rnd() * 0.25);
           if (edge && rnd() < 0.5) put(rock, cx, 0.2, cz, rnd() * 3, ry, rnd() * 3, 0.6, 0.5, 0.6, c, 0.9);
@@ -261,6 +277,56 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           break;
         case O.OSSA:
           for (let k = 0; k < 3; k++) put(stick, x + 0.2 + rnd() * 0.6, 0.03, y + 0.2 + rnd() * 0.6, Math.PI / 2, rnd() * 3, 0, 1.4, 0.22, 1.4, '#e8e0c8');
+          break;
+        case O.CACTUS: {
+          // fusto a costole con due bracci che salgono e un fiore in cima
+          const g = '#4a7a3a';
+          const h = 1.1 + rnd() * 0.6;
+          put(stick, cx, h / 2, cz, 0, ry, 0, 6, h, 6, g, 0.85 + rnd() * 0.25);
+          put(stick, cx, h / 2, cz, 0, ry + 0.5, 0, 6.6, h * 0.96, 3, shade(g, 0.8));
+          for (const sd of [-1, 1]) {
+            if (rnd() < 0.25) continue;
+            const ay = h * (0.35 + rnd() * 0.25);
+            put(stick, cx + sd * 0.18, ay, cz, 0, 0, Math.PI / 2, 4, 0.22, 4, g, 0.9);
+            put(stick, cx + sd * 0.28, ay + 0.2, cz, 0, 0, 0, 4, 0.42, 4, g, 0.9);
+          }
+          put(tiny, cx, h + 0.03, cz, 0, ry, 0, 1.2, 1.2, 1.2, rnd() < 0.5 ? '#ff6a8a' : '#ffd23f', 1.2);
+          break;
+        }
+        case O.PINO_NEVE:
+          put(trunk, cx, 0.3 * s, cz, 0, ry, 0, s * 0.8, s * 0.6, s * 0.8, '#4a3a2a');
+          put(cone, cx, 1.2 * s, cz, 0, ry, 0, s, s * 1.15, s, '#2a4a46', 0.8 + rnd() * 0.3);
+          put(cone, cx, 1.42 * s, cz, 0, ry, 0, s * 0.78, s * 0.5, s * 0.78, '#eef4fa', 1.05);
+          put(cone, cx, 1.95 * s, cz, 0, ry + 0.5, 0, s * 0.65, s * 0.7, s * 0.65, '#30524c', 0.85);
+          put(cone, cx, 2.12 * s, cz, 0, ry + 0.5, 0, s * 0.45, s * 0.34, s * 0.45, '#f4f8fc', 1.1);
+          break;
+        case O.GHIACCIOLO:
+          // grappolo di cristalli di ghiaccio che spuntano dal terreno in angoli diversi
+          for (let k = 0; k < 4; k++) {
+            const h = 0.5 + rnd() * 1.1;
+            const a = rnd() * Math.PI * 2;
+            const tilt = (rnd() - 0.5) * 0.6;
+            put(cone, cx + Math.cos(a) * 0.18 * (k ? 1 : 0), h * 0.45, cz + Math.sin(a) * 0.18 * (k ? 1 : 0), tilt, a, -tilt, 0.18 + rnd() * 0.08, h * 0.62, 0.18 + rnd() * 0.08, '#bfe8ff', 1.25);
+          }
+          break;
+        case O.FUNGO_GIGANTE: {
+          // gambo chiaro, cappello largo con le macchie che brillano
+          const h = (1.2 + rnd() * 0.8) * s;
+          const cap = rnd() < 0.5 ? '#7a3a9a' : '#3a6a9a';
+          put(trunk, cx, h / 2, cz, (rnd() - 0.5) * 0.15, ry, (rnd() - 0.5) * 0.15, s * 1.6, h, s * 1.6, '#e0d4c4', 0.9);
+          put(crown, cx, h, cz, 0, ry, 0, s * 1.35, s * 0.38, s * 1.35, cap, 0.9 + rnd() * 0.2);
+          for (let k = 0; k < 4; k++) {
+            const a = rnd() * Math.PI * 2;
+            put(tiny, cx + Math.cos(a) * 0.55 * s, h + 0.18 * s, cz + Math.sin(a) * 0.55 * s, 0, a, 0, 1.3, 0.8, 1.3, '#7dffb0', 1.6);
+          }
+          break;
+        }
+        case O.CUMULO:
+          put(bush, cx, 0.1, cz, 0, ry, 0, s * 1.5, s * 0.45, s * 1.3, '#f2f6fa', 1);
+          if (rnd() < 0.5) put(bush, cx + 0.2, 0.08, cz - 0.15, 0, ry, 0, s * 0.8, s * 0.3, s * 0.8, '#e6eef6', 1);
+          break;
+        case O.SPORE:
+          for (let k = 0; k < 5; k++) put(tiny, x + 0.15 + rnd() * 0.7, 0.06 + rnd() * 0.5, y + 0.15 + rnd() * 0.7, rnd() * 3, rnd() * 3, 0, 0.6, 0.6, 0.6, rnd() < 0.6 ? '#7dffb0' : '#c88aff', 1.8);
           break;
         case O.FUNGHI:
           for (let k = 0; k < 3; k++) {

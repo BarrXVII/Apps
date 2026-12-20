@@ -7,7 +7,7 @@ import { HERO_BY_ID } from '../src/game/heroes';
 
 // Bot contro i quattro boss: tempo per ucciderli, colpi presi, morti. Gira con SIM=1.
 const d = generateOverworld();
-const REG: Record<string, string> = { 'boss-ratto': 'prati', 'boss-ragno': 'bosco', 'boss-cavaliere': 'cimitero', 'boss-golem': 'cenere' };
+const REG: Record<string, string> = { 'boss-ratto': 'prati', 'boss-ragno': 'bosco', 'boss-cavaliere': 'cimitero', 'boss-golem': 'cenere', 'boss-scorpione': 'dune', 'boss-wyrm': 'gelo', 'boss-spore': 'selva' };
 
 export function bossFight(boss: string, team: string[], level: number, fame: number, armed: boolean, seed: number) {
   const region = REG[boss];
@@ -53,7 +53,7 @@ export function bossFight(boss: string, team: string[], level: number, fame: num
 }
 
 it.skipIf(!process.env.SIM)('boss', () => {
-  const plans: [string, number][] = [['boss-ratto', 4], ['boss-ragno', 7], ['boss-cavaliere', 12], ['boss-golem', 16]];
+  const plans: [string, number][] = (process.env.BOSSES ?? 'boss-ratto:4,boss-ragno:7,boss-cavaliere:12,boss-golem:16,boss-scorpione:17,boss-wyrm:19,boss-spore:21').split(',').map((s) => { const [b, f] = s.split(':'); return [b, +f]; });
   const teams = [['bruno', 'lia', 'nina'], ['tobia', 'selene', 'ada'], ['kaito', 'vesper', 'fiamma']];
   for (const [boss, fame] of plans) {
     for (const level of [1, 3, 5]) {

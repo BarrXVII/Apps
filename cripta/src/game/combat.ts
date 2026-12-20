@@ -2817,6 +2817,60 @@ export class World {
           ring(enraged ? 14 : 10, 'fuoco', 5.5, '#ff8c42', 0.7);
         }
         break;
+      case 'boss-scorpione':
+        if (move === 0) {
+          // il pungiglione si pianta nella sabbia: geyser di sabbia in fila verso di te
+          aimAt(t.x, t.z);
+          const n = enraged ? 7 : 5;
+          for (let i = 1; i <= n; i++) {
+            const d = 1.2 + i * 1.25;
+            this.addZone({ kind: 'esplosione', x: u.x + u.dirX * d, z: u.z + u.dirZ * d, r: 1.35, delay: 0.7 + i * 0.13, t: 0.05, dmg: atk * 1.3, stun: 0.25, once: true, color: '#e8c070', style: 'sabbia' }, 'mostri');
+          }
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'La sabbia trema!', color: def.accent });
+        } else {
+          // spruzzo di aculei d'oro tutto attorno, e dalla sabbia escono i suoi figli
+          ring(enraged ? 16 : 12, 'dardo', 6, '#ffd23f', 0.7);
+          if (enraged) minion('scorpione', 2);
+          this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 3, delay: 0.8, t: 0.05, dmg: atk * 1.4, once: true, color: '#ffb347', style: 'sabbia' }, 'mostri');
+        }
+        break;
+      case 'boss-wyrm':
+        if (move === 0) {
+          // soffio di brina: un ventaglio di schegge di ghiaccio che congelano
+          aimAt(t.x, t.z);
+          const n = enraged ? 9 : 7;
+          const base = Math.atan2(u.dirX, u.dirZ);
+          for (let i = 0; i < n; i++) {
+            const a = base + (i / (n - 1) - 0.5) * 1.1;
+            this.shoot(u, 'gelo', Math.sin(a), Math.cos(a), 6.5, atk * 0.75, { r: 0.32, life: 1.6, freeze: 0.9, color: '#bfe8ff' });
+          }
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Soffio di brina!', color: def.accent });
+        } else {
+          // pioggia di stalattiti attorno a te, poi un'onda di gelo
+          for (let i = 0; i < (enraged ? 5 : 4); i++) {
+            const x = t.x + this.rng.range(-2.6, 2.6);
+            const z = t.z + this.rng.range(-2.6, 2.6);
+            this.addZone({ kind: 'esplosione', x, z, r: 1.3, delay: 1.0 + i * 0.12, t: 0.05, dmg: atk * 1.2, stun: 0.4, once: true, color: '#bfe8ff', style: 'gelo' }, 'mostri');
+          }
+          if (enraged) this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 3.6, delay: 1.1, t: 0.05, dmg: atk * 1.3, once: true, color: '#9fe7ff', style: 'gelo' }, 'mostri');
+        }
+        break;
+      case 'boss-spore':
+        if (move === 0) {
+          // nubi di spore velenose che restano a terra e rallentano
+          for (let i = 0; i < (enraged ? 4 : 3); i++) {
+            const x = t.x + this.rng.range(-2.4, 2.4);
+            const z = t.z + this.rng.range(-2.4, 2.4);
+            this.addZone({ kind: 'lava', x, z, r: 1.6, delay: 0.9, t: 5, tick: 0.5, slow: 0.4, dmg: atk * 0.3, color: '#7dffb0' }, 'mostri');
+          }
+          minion('fungo', enraged ? 3 : 2);
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Respira, piccolo…', color: def.accent });
+        } else {
+          // le radici esplodono dal terreno tutto attorno, e una corona di spore parte a raggiera
+          this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 4, delay: 1.0, t: 0.05, dmg: atk * 1.6, stun: 0.5, once: true, color: '#b46aff', style: 'veleno' }, 'mostri');
+          ring(enraged ? 14 : 10, 'magia', 5, '#7dffb0', 0.65);
+        }
+        break;
     }
   }
 

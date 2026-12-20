@@ -2965,7 +2965,7 @@ export class GameView {
     if (p.kind === 'reliquia') {
       // oggetto di missione: luminoso, con un alone, si vede da lontano
       const g = new THREE.Group();
-      const col = p.item === 'fiore-lunare' ? '#9ad8ff' : p.item === 'pietra-brace' ? '#ff8a3a' : '#f2ead2';
+      const col = p.item === 'fiore-lunare' ? '#9ad8ff' : p.item === 'pietra-brace' ? '#ff8a3a' : p.item === 'cristallo-brina' ? '#bfeaff' : p.item === 'spora-lucente' ? '#7dffb0' : '#f2ead2';
       const core =
         p.item === 'osso-antico'
           ? new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 5), new THREE.MeshStandardMaterial({ color: col, emissive: '#6a6040', emissiveIntensity: 0.6 }))
