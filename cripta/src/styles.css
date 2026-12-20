@@ -6711,3 +6711,93 @@ button.x-trophy { cursor: pointer; width: 100%; }
 .coll-gico { font-size: 0.9rem; }
 .cat-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 2px; }
 .cat-filters .opt-chip { flex: none; }
+
+/* ───────────── Capriola, contrattacco ed esecuzione ───────────── */
+.hud-abilities .dodge-btn {
+  right: 112px;
+  bottom: 172px;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+.dodge-btn .dodge-in {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 3px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 32%, #3c5a4a, #142018 64%, #070b08);
+  box-shadow: inset 0 0 0 3px #9fd8b0, inset 0 0 0 5px #0a120c, 0 4px 0 #000a, 0 0 14px #7dffb033;
+  transition: transform 90ms cubic-bezier(0.2, 0.8, 0.3, 1.4), filter 0.2s, box-shadow 0.2s;
+}
+.dodge-icon {
+  width: 26px;
+  height: 26px;
+  image-rendering: pixelated;
+  /* figurina che rotola: arco di movimento e scia */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%237dffb0' d='M1 8h1v1H1zM2 9h2v1H2zM1 6h1v1H1z'/%3E%3Cpath fill='%23e8fff0' d='M6 2h2v2H6zM5 4h4v1h1v2H9v1H8v1H6V8H5V7H4V5h1z'/%3E%3Cpath fill='%2390c8a0' d='M6 9h2v1h1v1H5v-1h1z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dodge-btn .ab-label {
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-50%);
+  font-family: var(--pixel);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #d8ffe4;
+  text-shadow: 0 1px 0 #000, 0 0 3px #000;
+}
+.dodge-btn:active .dodge-in {
+  transform: scale(0.88);
+}
+.dodge-btn.cool .dodge-in {
+  filter: brightness(0.6) saturate(0.5);
+}
+.dodge-btn.tired .dodge-in {
+  box-shadow: inset 0 0 0 3px #c83a3a, inset 0 0 0 5px #0a120c, 0 4px 0 #000a;
+  filter: saturate(0.4);
+}
+.atk-btn {
+  position: absolute;
+}
+.atk-exec {
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  transform: translateX(-50%) scale(0);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #3a0a06;
+  border: 2px solid #ff6b4a;
+  font-family: var(--pixel);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #ffe0c8;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.atk-btn.exec .atk-exec {
+  transform: translateX(-50%) scale(1);
+}
+.atk-btn.exec {
+  animation: exec-pulse 0.5s ease-in-out infinite alternate;
+  box-shadow: inset 0 0 0 4px #ff8a5a, inset 0 0 0 7px #2a0e08, 0 5px 0 #000a, 0 0 34px #ff4a2acc;
+}
+.atk-btn.riposte {
+  box-shadow: inset 0 0 0 4px #ffe28a, inset 0 0 0 7px #2a0e08, 0 5px 0 #000a, 0 0 30px #ffd166cc;
+}
+@keyframes exec-pulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.35); }
+}
+@media (pointer: fine) {
+  .hud-abilities .dodge-btn .ab-label::after {
+    content: ' (C)';
+  }
+}

@@ -46,6 +46,9 @@ interface UnitView {
   rig: Rig;
   bar?: THREE.Group;
   barFill?: THREE.Mesh;
+  /** equilibrio: barra sottile sotto la vita, gialla; lampeggia quando il mostro barcolla */
+  poiseFill?: THREE.Mesh;
+  poiseBg?: THREE.Mesh;
   tint: string;
   face: number;
   /** secondi da quando è comparso: i mostri emergono dal pavimento */
@@ -1701,6 +1704,21 @@ export class GameView {
         case 'parata':
           this.parryFx(e.id, e.x, e.z, e.fx, e.fz, e.perfect);
           break;
+        case 'capriola':
+          // sbuffo di polvere alla partenza, dietro l'eroe
+          this.burst(e.x - e.fx * 0.3, 0.12, e.z - e.fz * 0.3, '#b8a890', 10, 1.6);
+          break;
+        case 'barcolla':
+          this.ring(e.x, e.z, 1.4, '#ffc14a');
+          this.burst(e.x, 1.2, e.z, '#ffe28a', 16, 2.2);
+          break;
+        case 'esecuzione':
+          // lampo rosso, anello che si allarga e una pioggia di scintille sul bersaglio
+          this.ring(e.tx, e.tz, 2.6, '#ff4a2a');
+          this.burst(e.tx, 1.0, e.tz, '#ff6b4a', 40, 4.5);
+          this.burst(e.tx, 1.2, e.tz, '#fff1a8', 18, 3);
+          this.column(e.tx, e.tz, '#ff6b4a');
+          break;
         case 'impatto-scudo':
           this.skillFx.shieldImpact(e.x, e.z, e.fx, e.fz, e.color);
           break;
@@ -2568,8 +2586,8 @@ export class GameView {
       let v = this.props.get(p.id);
       if (!v) {
         v = buildProp(p);
-        v.used = p.used && p.kind !== 'vaso';
-        if (p.kind === 'vaso' && p.used) v.root.visible = false;
+        v.used = p.used && p.kind !== 'vaso' && p.kind !== 'barile';
+        if ((p.kind === 'vaso' || p.kind === 'barile') && p.used) v.root.visible = false;
         // fermi come il resto del mondo: niente vertici che tremano mentre la camera scorre
         v.root.traverse((o) => {
           const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -2635,10 +2653,19 @@ export class GameView {
       bg.renderOrder = 11;
       fill.renderOrder = 12;
       bar.add(frame, bg, fill);
+      const pbg = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.05), new THREE.MeshBasicMaterial({ color: '#0a0506', depthTest: false, toneMapped: false }));
+      const pfill = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.03), new THREE.MeshBasicMaterial({ color: '#ffc14a', depthTest: false, toneMapped: false }));
+      pbg.position.set(0, -0.11, 0.001);
+      pfill.position.set(0, -0.11, 0.002);
+      pbg.renderOrder = 11;
+      pfill.renderOrder = 12;
+      bar.add(pbg, pfill);
       bar.visible = false;
       this.scene.add(bar);
       v.bar = bar;
       v.barFill = fill;
+      v.poiseFill = pfill;
+      v.poiseBg = pbg;
     }
     return v;
   }
@@ -2752,6 +2779,29 @@ export class GameView {
       if (rig.armR) rig.armR.rotation.x = 0.9;
       if (rig.armL) rig.armL.rotation.x = 0.7;
     }
+    // capriola: si raccoglie, fa un giro completo in avanti e si rialza schiacciandosi un poco
+    if (u.roll) {
+      const k = Math.min(1, u.roll.t / u.roll.max);
+      const e = 1 - Math.pow(1 - k, 2.2);
+      rig.body.rotation.x += e * Math.PI * 2;
+      rig.root.position.y += Math.sin(k * Math.PI) * 0.22;
+      if (rig.legL) rig.legL.rotation.x = -1.3 * Math.sin(k * Math.PI);
+      if (rig.legR) rig.legR.rotation.x = -1.2 * Math.sin(k * Math.PI);
+      if (rig.armL) rig.armL.rotation.x = -1.1;
+      if (rig.armR) rig.armR.rotation.x = -1.0;
+      const sq = 1 - Math.sin(k * Math.PI) * 0.18;
+      rig.body.scale.set(rig.body.scale.x / Math.sqrt(sq), rig.body.scale.y * sq, rig.body.scale.z / Math.sqrt(sq));
+      v.trail = (v.trail ?? 0) + dt;
+      if (v.trail > 0.03) {
+        v.trail = 0;
+        this.particles.push({ x: u.x + (Math.random() - 0.5) * 0.3, y: 0.08, z: u.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 0.8, vy: 0.4 + Math.random() * 0.4, vz: (Math.random() - 0.5) * 0.8, life: 0, max: 0.4, size: 0.07, color: new THREE.Color('#b0a088'), g: 0.6 });
+      }
+    }
+    // barcolla: ondeggia sul posto, la testa ciondola
+    if ((u.stagger ?? 0) > 0 && !u.dead) {
+      rig.body.rotation.z += Math.sin(this.time * 7 + u.id) * 0.22;
+      rig.body.rotation.x += 0.18 + Math.sin(this.time * 4.3) * 0.08;
+    }
     // carica con lo scudo: braccio dello scudo puntato avanti, cupola di energia che lo segue
     if (u.dash?.kind === 'scudo') {
       if (rig.armL) rig.armL.rotation.x = -1.5;
@@ -2789,7 +2839,9 @@ export class GameView {
 
     // Barra della vita dei mostri
     if (v.bar && v.barFill) {
-      const show = u.hp < u.maxHp;
+      const staggered = (u.stagger ?? 0) > 0;
+      const poiseK = u.poiseMax ? Math.max(0, (u.poise ?? u.poiseMax) / u.poiseMax) : 1;
+      const show = u.hp < u.maxHp || poiseK < 1 || staggered;
       v.bar.visible = show;
       if (show) {
         v.bar.position.set(u.x, rig.height * u.scale + 0.35 + rig.hover, u.z);
@@ -2797,6 +2849,14 @@ export class GameView {
         const k = Math.max(0, u.hp / u.maxHp);
         v.barFill.scale.x = Math.max(0.001, k);
         v.barFill.position.x = -0.33 * (1 - k);
+        if (v.poiseFill && v.poiseBg) {
+          const pk = staggered ? 1 : poiseK;
+          const showP = staggered || poiseK < 1;
+          v.poiseFill.visible = v.poiseBg.visible = showP;
+          v.poiseFill.scale.x = Math.max(0.001, pk);
+          v.poiseFill.position.x = -0.29 * (1 - pk);
+          (v.poiseFill.material as THREE.MeshBasicMaterial).color.set(staggered ? (Math.sin(this.realTime * 18) > 0 ? '#ffffff' : '#ff6b4a') : '#ffc14a');
+        }
       }
     }
 

@@ -118,6 +118,32 @@ export function buildProp(p: Prop): PropView {
       root.add(mesh(new THREE.SphereGeometry(0.12, 6, 5), std(BONE), 0.9, 0.3, 0.55));
       break;
     }
+    case 'barile': {
+      // barile di polvere nera: doghe scure, cerchi di ferro, miccia e un teschio dipinto
+      v.color = '#ff8c2a';
+      const wood = std('#5a3a1e');
+      const iron = std('#3a3a40');
+      const body = mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.6, 10), wood, 0, 0.3, 0);
+      const belly = mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.3, 10), wood, 0, 0.3, 0);
+      root.add(body, belly);
+      for (const y of [0.08, 0.3, 0.52]) {
+        const ring = mesh(new THREE.TorusGeometry(y === 0.3 ? 0.295 : 0.265, 0.02, 4, 12), iron, 0, y, 0);
+        ring.rotation.x = Math.PI / 2;
+        root.add(ring);
+      }
+      const skull = mesh(new THREE.CircleGeometry(0.09, 8), std('#e8dcc0'), 0, 0.32, 0.292);
+      root.add(skull);
+      const fuse = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 4), std('#c8b088'), 0.06, 0.66, 0);
+      fuse.rotation.z = -0.4;
+      root.add(fuse);
+      const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), glowMat('#ffb347'));
+      spark.position.set(0.1, 0.74, 0);
+      root.add(spark);
+      v.glow.push(spark);
+      root.rotation.y = p.id * 1.3;
+      v.shards = [body, belly, skull];
+      break;
+    }
     case 'vaso': {
       v.color = '#b07a4a';
       const clay = std('#9a6238');
@@ -860,7 +886,7 @@ export function buildProp(p: Prop): PropView {
     }
   }
   // un po' più grandi degli eroi, così si notano dall'alto
-  if (p.kind !== 'vaso') root.scale.setScalar(p.kind === 'scrigno' ? 1.5 : 1.25);
+  if (p.kind !== 'vaso' && p.kind !== 'barile') root.scale.setScalar(p.kind === 'scrigno' ? 1.5 : 1.25);
   // le superfici dei liquidi vincono sempre sul bordo che toccano: niente tremolio dove si incontrano
   for (const l of v.liquid) {
     const m = l.material as THREE.Material;

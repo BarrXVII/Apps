@@ -282,6 +282,24 @@ export function play(s: SoundId | ExtraSound) {
       tone(659.25 * v, 0.28, 'triangle', 0.07, 1, 0, { rev: 0.4 });
       tone(1318.5 * v, 0.18, 'sine', 0.025, 1, 0.005, { rev: 0.4 });
       break;
+    case 'capriola':
+      // fruscio veloce di stoffa e un tonfo leggero all'atterraggio
+      noise(0.16, 0.22, 900 * v, 0, { type: 'bandpass', q: 1.2, sweep: 3200, attack: 0.02 });
+      noise(0.06, 0.18, 260, 0.26);
+      break;
+    case 'barcolla':
+      // colpo sordo e un gemito metallico che cala
+      tone(180 * v, 0.25, 'triangle', 0.1, 0.5);
+      tone(520 * v, 0.3, 'sawtooth', 0.03, 0.45, 0.02);
+      noise(0.08, 0.2, 700);
+      break;
+    case 'esecuzione':
+      // fendente che fischia, impatto pesante e coda che risuona
+      noise(0.1, 0.35, 1600 * v, 0, { type: 'bandpass', q: 2, sweep: 6000, attack: 0.01 });
+      tone(90 * v, 0.4, 'square', 0.14, 0.3, 0.08);
+      noise(0.25, 0.45, 500, 0.08);
+      tone(880 * v, 0.6, 'sine', 0.05, 1, 0.1, { rev: 0.5 });
+      break;
     case 'vento':
       // folata: fruscio che sale e scende
       noise(0.22, 0.24, 500 * v, 0, { type: 'bandpass', q: 1.6, sweep: 2600 * v, attack: 0.05 });

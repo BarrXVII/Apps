@@ -134,6 +134,8 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
           locked: p.fame < a.from.fame ? `serve Fama ${a.from.fame}` : undefined,
         });
       }
+      // arnesi da lanciare in battaglia
+      itemOffers(out, p, ['arnese'], 1);
       break;
     case 'erboristeria': {
       const missing = MAX_POTIONS - ctx.potions;

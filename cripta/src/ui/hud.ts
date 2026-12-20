@@ -93,6 +93,8 @@ export class Hud {
   private stick: HTMLElement;
   private knob: HTMLElement;
   private blockBtn: HTMLButtonElement;
+  private dodgeBtn: HTMLButtonElement;
+  private atkLabel: HTMLElement;
   private fpsEl: HTMLElement;
   private fpsAcc = 0;
   private fpsN = 0;
@@ -171,7 +173,9 @@ export class Hud {
     this.skill2Cd = h('span', { class: 'cd' });
     this.skill2Name = h('span', { class: 'ab-label' });
     this.skill2Btn = h('button', { class: 'ab-btn skill skill2', type: 'button', 'aria-label': 'Seconda abilità' }, h('span', { class: 'stone' }, h('span', { class: 'stone-in' }, h('span', { class: 'ab-icon' }, '✧'), this.skill2Cd)), this.skill2Name);
-    this.atkBtn = h('button', { class: 'atk-btn', type: 'button', 'aria-label': 'Attacca' }, h('span', { class: 'atk-in' }, h('span', { class: 'atk-icon' }, '⚔')));
+    this.atkLabel = h('span', { class: 'atk-exec', 'aria-hidden': 'true' }, 'Esegui!');
+    this.atkBtn = h('button', { class: 'atk-btn', type: 'button', 'aria-label': 'Attacca' }, h('span', { class: 'atk-in' }, h('span', { class: 'atk-icon' }, '⚔')), this.atkLabel);
+    this.dodgeBtn = h('button', { class: 'dodge-btn', type: 'button', 'aria-label': 'Capriola' }, h('span', { class: 'dodge-in' }, h('span', { class: 'dodge-icon' })), h('span', { class: 'ab-label' }, 'Schiva'));
     this.blockBtn = h('button', { class: 'block-btn', type: 'button', 'aria-label': 'Para' }, h('span', { class: 'block-in' }, h('span', { class: 'block-icon' }, '🛡')), h('span', { class: 'ab-label' }, 'Para'));
     this.fpsEl = h('div', { class: 'hud-fps', hidden: true });
     this.sprintBtn = h('button', { class: 'sprint-btn', type: 'button', 'aria-label': 'Corri' }, h('span', { class: 'sprint-in' }, h('span', { class: 'sprint-icon' })), h('span', { class: 'ab-label' }, 'Corri'));
@@ -229,7 +233,7 @@ export class Hud {
       h('div', { class: 'touch-zone' }),
       this.stick,
       team,
-      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn, this.sprintBtn),
+      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn, this.sprintBtn, this.dodgeBtn),
       this.fpsEl,
       this.needAlert,
     );
@@ -271,6 +275,11 @@ export class Hud {
       this.blockBtn.classList.remove('down');
       if (this.world) this.world.input.block = false;
     };
+    this.dodgeBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (this.world) this.world.input.dodge = true;
+    });
     this.blockBtn.addEventListener('pointerdown', blockDown);
     this.blockBtn.addEventListener('pointerup', blockUp);
     this.blockBtn.addEventListener('pointercancel', blockUp);
@@ -342,6 +351,7 @@ export class Hud {
       if (k === 'f' || k === 'enter') this.world.input.use = true;
       if (k === 'h') this.world.input.potion = true;
       if (k === 'b') this.world.input.block = true;
+      if ((k === 'c' || k === 'x') && !e.repeat) this.world.input.dodge = true;
       if (k === 'i') handlers.bag();
       if (k === 'tab') {
         e.preventDefault();
@@ -589,6 +599,13 @@ export class Hud {
       this.lastHp = w.hero.hp;
     }
     this.blockBtn.classList.toggle('guarding', !!w.hero && w.hero.guard > 0);
+    // capriola in ricarica o senza fiato; contrattacco pronto; un mostro che barcolla si può giustiziare
+    const hero = w.hero;
+    this.dodgeBtn.classList.toggle('cool', !!hero && ((hero.dodgeCd ?? 0) > 0 || !!hero.roll));
+    this.dodgeBtn.classList.toggle('tired', w.needs.exhausted || w.needs.sta < 22);
+    const exec = !!hero && !hero.dead && !!w.executionTarget();
+    this.atkBtn.classList.toggle('exec', exec);
+    this.atkBtn.classList.toggle('riposte', !exec && !!hero && (hero.riposte ?? 0) > 0);
     let mx = 0;
     let mz = 0;
     if (this.keys.has('a') || this.keys.has('arrowleft')) mx -= 1;

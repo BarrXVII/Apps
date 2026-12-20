@@ -3867,7 +3867,12 @@ function handleEvents(events: GameEvent[]) {
     } else if (e.k === "incudine") hitStop = Math.max(hitStop, 0.13);
     else if (e.k === "urto" && e.big) hitStop = Math.max(hitStop, 0.06);
     else if (e.k === "impatto-scudo") hitStop = Math.max(hitStop, 0.07);
-    else if (e.k === "parata") {
+    else if (e.k === "rallenta") {
+      if (!coop) slowMo = Math.max(slowMo, e.t);
+    } else if (e.k === "esecuzione") {
+      hitStop = Math.max(hitStop, 0.1);
+      if (settings.vibrate) navigator.vibrate?.([40, 30, 80]);
+    } else if (e.k === "parata") {
       hitStop = Math.max(hitStop, e.perfect ? 0.12 : 0.04);
       if (settings.vibrate) navigator.vibrate?.(e.perfect ? [30, 30, 60] : 20);
     } else if (e.k === "unico-colpo") hitStop = Math.max(hitStop, 0.08);
@@ -4137,6 +4142,7 @@ function onHostMsg(m: Msg) {
     i.sprint = n.sprint;
     i.block = n.block;
     i.use ||= n.use;
+    i.dodge ||= !!n.dodge;
     if (n.swap !== null) i.swap = n.swap;
   } else if (m.t === "viaggio" && p2World()) {
     p2World()!.teleportP2(Number(m.x) || 0, Number(m.z) || 0);
@@ -4434,7 +4440,7 @@ function guestTick(dt: number) {
     if (i.use && !guestPays()) i.use = false;
     coop.link.send({ t: "comandi", i: { ...i } });
     // i tasti premuti una volta sono partiti: non si ripetono
-    i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = false;
+    i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = i.dodge = false;
     i.swap = null;
   }
 }
@@ -4445,6 +4451,8 @@ let lastT = performance.now();
 const debug = { slowmo: 1 };
 let acc = 0;
 let hitStop = 0;
+/** rallentatore dopo parate e schivate perfette ed esecuzioni (solo da soli: in due il tempo è di tutti) */
+let slowMo = 0;
 const STEP = 1 / 60;
 // in due il mondo dell'amico non si ferma mai (anche se è separato da quello di chi ospita)
 const hostCoop = () => coop?.role === "host" && !!p2World();
@@ -4488,7 +4496,11 @@ function frame(now: number) {
       world.sheltered.add(world.team);
     } else world.sheltered.delete(world.team);
     if (hitStop > 0) hitStop -= dt;
-    else acc += dt;
+    else if (slowMo > 0) {
+      slowMo -= dt;
+      // entra e esce morbido: più lento a metà
+      acc += dt * 0.35;
+    } else acc += dt;
     let n = 0;
     const split = splitWorld();
     while (acc >= STEP && n < 6) {

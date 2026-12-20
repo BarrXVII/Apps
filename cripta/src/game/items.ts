@@ -3,7 +3,7 @@
 import type { RegionId } from './overworld';
 import { GEAR, gearPerks, type GearDef } from './gear';
 
-export type ItemKind = 'pozione' | 'cibo' | 'bevanda' | 'equip';
+export type ItemKind = 'pozione' | 'cibo' | 'bevanda' | 'equip' | 'arnese';
 
 /** Un piccolo potenziamento a tempo, per tutta la squadra del giocatore. */
 export interface Boost {
@@ -52,6 +52,8 @@ export interface ItemDef {
   cooked?: boolean;
   /** pezzo d'equipaggiamento: occupa una casella, si indossa dalla schermata dell'equipaggiamento */
   gear?: GearDef;
+  /** arnese da combattimento: si lancia davanti all'eroe */
+  lancio?: 'bomba' | 'olio' | 'fumo' | 'tagliola';
 }
 
 const b = (id: string, name: string, secs: number, color: string, extra: Partial<Boost>): Omit<Boost, 't'> => ({ id, name, max: secs, color, ...extra });
@@ -66,6 +68,11 @@ export const ITEMS: ItemDef[] = [
   { id: 'pozione-vento', name: 'Pozione del vento', kind: 'pozione', desc: 'Leggera come una piuma: si corre più veloci.', stack: 5, price: 80, rarity: 1, boost: b('vento', 'Passo di vento', 60, '#9fe7ff', { spd: 0.2 }) },
   { id: 'pozione-furia', name: 'Pozione della furia', kind: 'pozione', desc: 'Il cuore batte forte: colpi a raffica.', stack: 5, price: 100, rarity: 2, boost: b('furia', 'Furia', 45, '#ffb347', { rate: 0.25 }) },
   { id: 'pozione-fiato', name: 'Pozione del fiato', kind: 'pozione', desc: 'Per un po’ si corre senza stancarsi mai.', stack: 5, price: 85, rarity: 1, sta: 100, boost: b('fiato', 'Fiato infinito', 45, '#7dff9a', { staFree: true }) },
+  // ── arnesi da combattimento: si lanciano davanti all'eroe ──
+  { id: 'bomba', name: 'Bomba di polvere nera', kind: 'arnese', desc: 'Si accende, si lancia, si scappa. Esplode dopo un attimo e stordisce.', stack: 5, price: 40, rarity: 1, lancio: 'bomba' },
+  { id: 'olio', name: 'Fiasca d’olio infuocato', kind: 'arnese', desc: 'Si rompe a terra e lascia una pozza di fiamme che brucia i mostri.', stack: 5, price: 35, rarity: 1, lancio: 'olio' },
+  { id: 'fumogeno', name: 'Sacchetto di cenere', kind: 'arnese', desc: 'Una nube grigia: i mostri dentro restano storditi e confusi.', stack: 5, price: 30, rarity: 1, lancio: 'fumo' },
+  { id: 'tagliola', name: 'Tagliola da caccia', kind: 'arnese', desc: 'Si posa a terra: il primo mostro che ci passa resta inchiodato.', stack: 5, price: 25, rarity: 0, lancio: 'tagliola' },
   { id: 'elisir-fenice', name: 'Elisir della fenice', kind: 'pozione', desc: 'Brucia di luce: rialza gli eroi caduti e cura tutti.', stack: 3, price: 320, rarity: 3, heal: 0.6, revive: 0.5 },
   // ── cibi: saziano e curano un poco; alcuni danno un piccolo aiuto ──
   { id: 'mela', name: 'Mela rossa', kind: 'cibo', desc: 'Croccante e succosa: toglie anche un po’ di sete.', stack: 10, price: 6, rarity: 0, food: 12, drink: 6, heal: 0.05 },
@@ -120,7 +127,7 @@ export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(
 export const isGearItem = (id: string) => !!ITEM_BY_ID[id]?.gear;
 
 export const RARITY_ITEM_COLOR = ['#c8c0b0', '#7fd6ff', '#c77dff', '#ffd23f'];
-export const KIND_LABEL: Record<ItemKind, string> = { pozione: 'Pozione', cibo: 'Cibo', bevanda: 'Bevanda', equip: 'Equipaggiamento' };
+export const KIND_LABEL: Record<ItemKind, string> = { pozione: 'Pozione', cibo: 'Cibo', bevanda: 'Bevanda', equip: 'Equipaggiamento', arnese: 'Arnese' };
 
 /** Le righe con l'effetto, da mostrare nell'inventario e nelle botteghe. */
 export function effectLines(it: ItemDef): string[] {
@@ -131,6 +138,7 @@ export function effectLines(it: ItemDef): string[] {
   if (it.food) out.push(`Fame +${it.food}`);
   if (it.drink) out.push(`Sete +${it.drink}`);
   if (it.sta) out.push(it.sta >= 100 ? 'Resistenza piena' : `Resistenza +${it.sta}`);
+  if (it.lancio) out.push(it.lancio === 'bomba' ? 'Esplode e stordisce' : it.lancio === 'olio' ? 'Pozza di fuoco' : it.lancio === 'fumo' ? 'Stordisce e rallenta' : 'Inchioda un mostro');
   const bo = it.boost;
   if (bo) {
     const parts: string[] = [];
