@@ -9,7 +9,7 @@ import { CORE, PLOTS, type Building, type Prop } from '../world/map';
 import { G, TILE, WALL_H, Wl, LOW_WALLS, PLAYER_WALLS } from '../world/defs';
 import { groundTile, waterTile, wallArt, roofTile, fringeTile, GROUND_LAYER } from '../art/tiles';
 import { propSprite, shadowSprite } from '../art/props';
-import { charSprites, weaponSprite } from '../art/characters';
+import { charSprites, weaponSprite, frameIndex } from '../art/characters';
 import { tracerSprite, lightSprite, glowSprite, glintSprite, flameSprite, songSprite, puffSprite } from '../art/fx';
 import { Particles } from './particles';
 import { makeCanvas, ctx2d, silhouette, type Canvas } from '../art/pix';
@@ -294,7 +294,7 @@ export class Renderer {
       if (a.level !== 0 || a.dead || a.x < cx - 60 || a.x > cx + this.VW + 60 || a.y < cy - 40 || a.y > cy + this.VH + 80) continue;
       const spr = charSprites(a.look);
       const fr = a.face === 'side' ? spr.flashSide : a.face === 'down' ? spr.flashDown : spr.flashUp;
-      const f = a.moving ? Math.floor(a.walk * 2) % 8 : 8 + (Math.floor(this.t * 0.9 + a.id * 0.37) % 2);
+      const f = frameIndex(spr, a.moving, a.walk / 0.11, this.t, a.id * 0.37, a.scale);
       proj(Math.round(a.y));
       s.translate(Math.round(a.x), Math.round(a.y));
       s.scale((a.face === 'side' && a.flip ? -1 : 1) * a.scale, a.scale);
@@ -480,7 +480,7 @@ export class Renderer {
     const c = this.x;
     const spr = charSprites(a.look);
     const frames = a.face === 'side' ? (a.hitFlash > 0 ? spr.flashSide : spr.side) : a.face === 'down' ? (a.hitFlash > 0 ? spr.flashDown : spr.down) : (a.hitFlash > 0 ? spr.flashUp : spr.up);
-    const f = a.moving ? Math.floor(a.walk * 2) % 8 : 8 + (Math.floor(this.t * 0.9 + a.id * 0.37) % 2);
+    const f = frameIndex(spr, a.moving, a.walk / 0.11, this.t, a.id * 0.37, a.scale);
     const s = a.scale;
     if (a.dead) {
       // a terra, ruotato: svanisce lentamente
@@ -490,7 +490,8 @@ export class Renderer {
       const fall = Math.min(1, a.deadT * 5);
       c.rotate((a.flip ? -1 : 1) * Math.PI / 2 * (1 - Math.pow(1 - fall, 3)));
       c.scale(s, s);
-      c.drawImage(spr.side[8], -spr.side[8].width / 2, -spr.side[8].height + 4);
+      const rest = spr.side[spr.walkN ?? 8];
+      c.drawImage(rest, -rest.width / 2, -rest.height + 4);
       c.restore();
       c.globalAlpha = 1;
       return;
@@ -517,7 +518,7 @@ export class Renderer {
     if (a.burn > 0 && Math.random() < 0.4) this.parts.fire('flame', a.x + (Math.random() - 0.5) * 8, a.y - Math.random() * 14 * s, a.level);
     // barra della vita dei nemici feriti
     if ((a.team === 'zombie' || a.team === 'hostile') && a.hp < a.maxHp) {
-      const bw = a.boss ? 30 : 14, bx = Math.round(a.x - bw / 2), by = Math.round(a.y - 40 * s - 2);
+      const bw = a.boss ? 30 : 14, bx = Math.round(a.x - bw / 2), by = Math.round(a.y - frames[f].height * s - 2);
       c.fillStyle = '#1b1520'; c.fillRect(bx - 1, by - 1, bw + 2, 4);
       c.fillStyle = '#5a1a1a'; c.fillRect(bx, by, bw, 2);
       c.fillStyle = a.team === 'zombie' ? '#9ad04a' : '#e05a3a'; c.fillRect(bx, by, Math.ceil(bw * a.hp / a.maxHp), 2);
