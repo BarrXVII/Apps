@@ -6,6 +6,8 @@ import { ARMI } from '../game/weapons';
 import { PACKS, rarityOdds, type PackId, PITY_LEGENDARY } from '../game/packs';
 import type { Profile } from '../game/save';
 import { portrait } from '../render/portraits';
+import { catalogDialog } from './catalog';
+import { isNewSkin, newSkinCount, seenSkins } from '../game/skins';
 import { heroCard } from './cards';
 import { clear, coinIcon, fmt, h, levelTag } from './dom';
 import type { OwnedHero } from '../game/save';
@@ -102,7 +104,7 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
           'nav',
           { class: 'hub-grid' },
           tile('🎴', 'Buste', null, () => app.show('buste'), { badge: free }),
-          tile('📖', 'Collezione', `${owned}/${HEROES.length}`, () => app.show('collezione')),
+          tile('📖', 'Collezione', `${owned}/${HEROES.length}`, () => app.show('collezione'), { badge: newSkinCount(p) }),
           tile('🛡', 'Squadra', null, () => app.show('squadra'), { disabled: none }),
           tile('✦', 'Grimorio', null, () => grimoireDialog(root, p, { save: app.save, toast: app.toast, onChange: () => hubScreen(root, app) }), { disabled: none, badge: p.points }),
           tile('⚔', 'Armeria', `${p.armi.length}/${ARMI.length}`, () => armoryDialog(root, p, { save: app.save, onChange: () => app.refreshHub() }), { disabled: none }),
@@ -245,6 +247,30 @@ export function collectionScreen(root: HTMLElement, app: MenuApp, filter: string
             r === 'tutti' ? 'Tutti' : RARITY_LABEL[r as keyof typeof RARITY_LABEL],
           ),
         ),
+        // tutte le skin, eroe per eroe: si indossano da qui
+        h(
+          'button',
+          {
+            class: `chip skins-chip${newSkinCount(p) ? ' hot' : ''}`,
+            type: 'button',
+            onclick: () => {
+              play('tap');
+              catalogDialog(root, p, {
+                wear: (hid, sk) => {
+                  p.heroes[hid].skin = sk;
+                  app.save();
+                  app.refreshHub();
+                },
+                onClose: () => {
+                  app.save();
+                  collectionScreen(root, app, filter);
+                },
+              });
+            },
+          },
+          'Skin ',
+          newSkinCount(p) ? h('em', { class: 'skin-new' }, `${newSkinCount(p)} nuove`) : null,
+        ),
       ),
       h(
         'div',
@@ -259,7 +285,7 @@ export function collectionScreen(root: HTMLElement, app: MenuApp, filter: string
               skin: o?.skin,
               level: o?.level,
               progress: o ? progressOf(o) : null,
-              badge: o && p.team.includes(d.id) ? 'In squadra' : undefined,
+              badge: o && newSkinCount(p, d.id) ? 'Skin nuova!' : o && p.team.includes(d.id) ? 'In squadra' : undefined,
               onClick: o ? () => (play('tap'), heroDetail(root, app, d, () => collectionScreen(root, app, filter))) : () => app.toast('Trovalo in una busta!'),
             });
           }),
@@ -374,7 +400,7 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
         h('div', { class: 'ability' }, h('span', { class: 'ab-kind ult' }, 'Suprema'), h('b', null, def.ultimate.name), h('small', null, 'si carica combattendo'), h('p', null, def.ultimate.desc)),
         h('div', { class: 'ability' }, h('span', { class: 'ab-kind passive' }, 'Passiva'), h('b', null, def.passive.name), h('p', null, def.passive.desc)),
       ),
-      h('h3', null, 'Skin'),
+      h('h3', { class: 'skins-title' }, 'Skin', newSkinCount(p, def.id) ? h('em', { class: 'skin-new' }, 'Nuova!') : null),
       h(
         'div',
         { class: 'skins' },
@@ -399,6 +425,7 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
             },
             h('img', { src: portrait(def.id, s.id), alt: '' }),
             h('span', null, s.name),
+            isNewSkin(p, def.id, s.id) ? h('em', { class: 'skin-new' }, 'Nuova!') : null,
             h('small', { style: { color: RARITY_COLOR[s.rarity] } }, has ? RARITY_LABEL[s.rarity] : '🔒 ' + RARITY_LABEL[s.rarity]),
           );
         }),
@@ -432,6 +459,12 @@ export function heroDetail(root: HTMLElement, app: MenuApp, def: HeroDef, onClos
   for (const el of [...dlg.children]) if (!el.classList.contains('close') && !el.classList.contains('detail-head')) body.append(el);
   dlg.append(body);
   root.append(box);
+  // una skin nuova: la scheda scorre da sola fino ai vestiti, poi non è più "nuova"
+  if (newSkinCount(p, def.id)) {
+    requestAnimationFrame(() => body.querySelector('.skins-title')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    seenSkins(p, def.id);
+    app.save();
+  }
 }
 
 // ───────────────────────── squadra ─────────────────────────

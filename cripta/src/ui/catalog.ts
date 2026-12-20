@@ -6,6 +6,7 @@ import type { Profile } from '../game/save';
 import { portrait } from '../render/portraits';
 import { play } from '../audio';
 import { h } from './dom';
+import { isNewSkin, seenSkins } from '../game/skins';
 
 type Filter = 'tutti' | 'miei' | Rarity;
 
@@ -18,53 +19,86 @@ function howToGet(p: Profile, def: HeroDef, skinId: string): string {
   return `Dal Sarto: ${SKIN_PRICE[sk.rarity]} monete, o nelle buste`;
 }
 
-export function catalogDialog(root: HTMLElement, p: Profile, opts: { onClose: () => void }) {
+export function catalogDialog(root: HTMLElement, p: Profile, opts: { onClose: () => void; wear?: (heroId: string, skinId: string) => void }) {
   let filter: Filter = 'tutti';
   const chosen = new Map<string, string>();
   const grid = h('div', { class: 'cat-grid' });
   const count = h('span', { class: 'cat-count' });
 
+  /**
+   * Uno scaffale per eroe: a sinistra il suo nome e il ritratto grande, a destra TUTTE le sue skin
+   * in fila, ognuna col suo nome. Così si vede subito di chi è ogni skin e quali hai già.
+   */
   const card = (def: HeroDef, i: number) => {
     const own = p.heroes[def.id];
     const skinId = chosen.get(def.id) ?? own?.skin ?? 'base';
     const sk = def.skins.find((s) => s.id === skinId) ?? def.skins[0];
     const cat = CATEGORY_BY_ID[categoryOf(def)];
     const owned = !!own?.skins.includes(sk.id);
-    const img = h('img', { class: `cat-face${owned ? '' : ' locked'}`, src: portrait(def.id, sk.id), alt: `${def.name}, ${sk.name}` });
+    const nHave = def.skins.filter((s) => own?.skins.includes(s.id)).length;
     const el: HTMLElement = h(
       'article',
-      { class: `cat-card${owned ? ' owned' : ''}`, style: `--rc:${RARITY_COLOR[def.rarity]};--sc:${RARITY_COLOR[sk.rarity]};--i:${i}` },
-      h('div', { class: 'cat-frame' }, img, h('span', { class: 'cat-cat', title: cat.name, style: `color:${cat.color}` }, cat.icon)),
-      h('b', { class: 'cat-name' }, def.name),
-      h('span', { class: 'cat-skin', style: `color:${RARITY_COLOR[sk.rarity]}` }, `${sk.name} · ${RARITY_LABEL[sk.rarity]}`),
+      { class: `cat-card${own ? ' owned' : ''}`, style: `--rc:${RARITY_COLOR[def.rarity]};--sc:${RARITY_COLOR[sk.rarity]};--i:${i}` },
       h(
         'div',
-        { class: 'cat-dots', role: 'tablist', 'aria-label': `Skin di ${def.name}` },
-        ...def.skins.map((s) =>
-          h('button', {
-            class: `cat-dot${s.id === sk.id ? ' on' : ''}${own?.skins.includes(s.id) ? ' have' : ''}`,
-            type: 'button',
-            style: `--dc:${s.main};--dr:${RARITY_COLOR[s.rarity]}`,
-            title: s.name,
-            'aria-label': s.name,
-            onclick: () => {
-              chosen.set(def.id, s.id);
-              play('tap');
-              const fresh = card(def, 0);
-              fresh.classList.add('flip');
-              el.replaceWith(fresh);
-            },
+        { class: 'cat-hero' },
+        h('div', { class: 'cat-frame' }, h('img', { class: `cat-face${owned ? '' : ' locked'}`, src: portrait(def.id, sk.id), alt: `${def.name}, ${sk.name}` }), h('span', { class: 'cat-cat', title: cat.name, style: `color:${cat.color}` }, cat.icon)),
+        h('b', { class: 'cat-name' }, def.name),
+        h('small', { class: 'cat-have' }, own ? `${nHave}/${def.skins.length} skin` : 'Eroe da trovare'),
+      ),
+      h(
+        'div',
+        { class: 'cat-side' },
+        h(
+          'div',
+          { class: 'cat-thumbs', role: 'list', 'aria-label': `Skin di ${def.name}` },
+          ...def.skins.map((s) => {
+            const have = !!own?.skins.includes(s.id);
+            const worn = own?.skin === s.id;
+            return h(
+              'button',
+              {
+                class: `cat-thumb${s.id === sk.id ? ' on' : ''}${have ? ' have' : ' locked'}`,
+                type: 'button',
+                role: 'listitem',
+                style: `--dr:${RARITY_COLOR[s.rarity]}`,
+                title: `${def.name}: ${s.name}`,
+                onclick: () => {
+                  play('tap');
+                  chosen.set(def.id, s.id);
+                  // una skin tua si indossa subito
+                  if (have && opts.wear && !worn) {
+                    opts.wear(def.id, s.id);
+                    play('equip');
+                  }
+                  const fresh = card(def, 0);
+                  fresh.classList.add('flip');
+                  el.replaceWith(fresh);
+                },
+              },
+              h('img', { src: portrait(def.id, s.id), alt: '' }),
+              h('small', null, s.name),
+              worn ? h('em', { class: 'cat-tag worn' }, 'Indossata') : isNewSkin(p, def.id, s.id) ? h('em', { class: 'cat-tag new' }, 'Nuova!') : null,
+            );
           }),
         ),
+        h(
+          'div',
+          { class: 'cat-info' },
+          h('span', { class: 'cat-skin', style: `color:${RARITY_COLOR[sk.rarity]}` }, `${sk.name} · ${RARITY_LABEL[sk.rarity]}`),
+          h('small', { class: `cat-how${owned ? ' ok' : ''}` }, owned && opts.wear ? (own?.skin === sk.id ? 'Indossata' : 'Tocca per indossarla') : howToGet(p, def, sk.id)),
+        ),
       ),
-      h('small', { class: 'cat-how' }, howToGet(p, def, sk.id)),
     );
     return el;
   };
 
+  const d2new = (d: HeroDef) => d.skins.some((s) => isNewSkin(p, d.id, s.id));
   const paint = () => {
     grid.textContent = '';
-    const list = HEROES.filter((d) => (filter === 'tutti' ? true : filter === 'miei' ? !!p.heroes[d.id] : d.rarity === filter));
+    const list = HEROES.filter((d) => (filter === 'tutti' ? true : filter === 'miei' ? !!p.heroes[d.id] : d.rarity === filter)).sort(
+      (a, b) => Number(d2new(b)) - Number(d2new(a)) || Number(!!p.heroes[b.id]) - Number(!!p.heroes[a.id]),
+    );
     let have = 0;
     let all = 0;
     for (const d of HEROES) for (const s of d.skins) {
@@ -104,6 +138,8 @@ export function catalogDialog(root: HTMLElement, p: Profile, opts: { onClose: ()
   const close = () => {
     window.removeEventListener('keydown', onKey, true);
     box.remove();
+    // le skin nuove sono state viste nel catalogo
+    for (const id of Object.keys(p.heroes)) seenSkins(p, id);
     opts.onClose();
   };
   const onKey = (e: KeyboardEvent) => {

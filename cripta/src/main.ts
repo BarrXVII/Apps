@@ -75,6 +75,7 @@ import {
   type ArmaDef,
 } from "./game/weapons";
 import { enemyPortrait, portrait } from "./render/portraits";
+import { isNewSkin, newSkinCount, seenSkins } from "./game/skins";
 import { openPack, PACKS, type PackId } from "./game/packs";
 import { Rng, randomSeed } from "./game/rng";
 import { walkable } from "./game/dungeon";
@@ -318,39 +319,70 @@ function openWardrobe() {
   const list = h("div", { class: "wardrobe-list" });
   const paint = () => {
     list.textContent = "";
-    for (const id of profile.team) {
+    // tutti gli eroi con più di un vestito: prima la squadra, poi chi ha skin nuove, poi gli altri
+    const ids = Object.keys(profile.heroes)
+      .filter((id) => profile.heroes[id].skins.length > 1)
+      .sort(
+        (a, b) =>
+          Number(profile.team.includes(b)) - Number(profile.team.includes(a)) ||
+          newSkinCount(profile, b) - newSkinCount(profile, a) ||
+          heroById(a).name.localeCompare(heroById(b).name),
+      );
+    if (!ids.length)
+      list.append(
+        h(
+          "p",
+          { class: "save-sub" },
+          "Per ora hai solo i vestiti di base. Le skin si trovano nelle buste e dal Sarto del villaggio.",
+        ),
+      );
+    for (const id of ids) {
       const def = heroById(id);
       const own = profile.heroes[id];
+      const fresh = newSkinCount(profile, id) > 0;
       list.append(
         h(
           "div",
-          { class: "wardrobe-row" },
+          { class: `wardrobe-row${fresh ? " fresh" : ""}` },
           h("img", {
             class: "wardrobe-face",
             src: portrait(def.id, own.skin),
             alt: "",
           }),
-          h("b", null, def.name),
           h(
             "div",
-            { class: "opt-chips" },
+            { class: "wardrobe-who" },
+            h("b", null, def.name),
+            h(
+              "small",
+              null,
+              profile.team.includes(id) ? "In squadra" : "Fuori squadra",
+            ),
+          ),
+          h(
+            "div",
+            { class: "wardrobe-skins" },
             ...def.skins
               .filter((sk) => own.skins.includes(sk.id))
               .map((sk) =>
                 h(
                   "button",
                   {
-                    class: `opt-chip${own.skin === sk.id ? " on" : ""}`,
+                    class: `wardrobe-skin${own.skin === sk.id ? " on" : ""}`,
                     type: "button",
+                    title: sk.name,
                     onclick: () => {
                       own.skin = sk.id;
+                      seenSkins(profile, id);
                       saveProfile(profile);
                       teamChanged();
-                      play("tap");
+                      play("equip");
                       paint();
                     },
                   },
-                  sk.name,
+                  h("img", { src: portrait(def.id, sk.id), alt: "" }),
+                  h("small", null, sk.name),
+                  isNewSkin(profile, id, sk.id) ? h("em", null, "Nuova!") : null,
                 ),
               ),
           ),
@@ -362,13 +394,16 @@ function openWardrobe() {
   const close = () => {
     box.remove();
     modal = false;
+    // aperto l'armadio, le skin degli eroi mostrati sono state viste
+    for (const id of Object.keys(profile.heroes)) seenSkins(profile, id);
+    saveProfile(profile);
   };
   const box = h(
     "div",
     { class: "modal-back" },
     h(
       "div",
-      { class: "modal saves", role: "dialog", "aria-label": "Armadio" },
+      { class: "modal saves wardrobe", role: "dialog", "aria-label": "Armadio" },
       h(
         "button",
         {
@@ -383,7 +418,7 @@ function openWardrobe() {
       h(
         "p",
         { class: "save-sub" },
-        "Scegli il vestito di ogni eroe. Altre skin si trovano nelle buste e dal Sarto.",
+        "Il vestito di ogni eroe, anche di chi non è in squadra. Le skin nuove hanno il segno Nuova!",
       ),
       list,
     ),
@@ -941,8 +976,14 @@ function openShop(id: ShopId) {
   hud.hideHint();
   if (id === "galleria") {
     catalogDialog(ui, profile, {
+      wear: (hid, sk) => {
+        profile.heroes[hid].skin = sk;
+        saveProfile(profile);
+        teamChanged();
+      },
       onClose: () => {
         modal = false;
+        saveProfile(profile);
       },
     });
     return;
@@ -1591,6 +1632,27 @@ function openInventory(start: "bag" | "equip" = "bag") {
       const err = equipGear(heroId, slot, id);
       if (!err) handleEvents(world?.events ?? []);
       return err;
+    },
+    skins: (hid) => {
+      const def = heroById(hid);
+      const own = profile.heroes[hid];
+      return def.skins
+        .filter((sk) => own.skins.includes(sk.id))
+        .map((sk) => ({
+          id: sk.id,
+          name: sk.name,
+          rarity: sk.rarity,
+          isNew: isNewSkin(profile, hid, sk.id),
+        }));
+    },
+    setSkin: (hid, sk) => {
+      profile.heroes[hid].skin = sk;
+      saveProfile(profile);
+      teamChanged();
+    },
+    seenSkins: (hid) => {
+      seenSkins(profile, hid);
+      saveProfile(profile);
     },
     showGear: () => profile.mostraArmatura !== false,
     setShowGear: (on) => {

@@ -1,5 +1,6 @@
 // Botteghe del villaggio, mercanti erranti e casa del giocatore.
 // Solo dati e regole (niente grafica): cosa si vende, a che prezzo e cosa succede comprando.
+import { markNewSkin } from './skins';
 import { CATEGORY_BY_ID, HEROES, heroById, MAX_LEVEL, TECHNIQUES, TECH_CAT } from './heroes';
 import { PACKS } from './packs';
 import type { Profile } from './save';
@@ -238,7 +239,8 @@ export function buy(shop: ShopId, id: string, p: Profile, ctx: ShopCtx): Bought 
   if (shop === 'sarto') {
     const [hid, sk] = id.split(':');
     p.heroes[hid].skins.push(sk);
-    return { msg: `${offer.name} è tua: la trovi nella scheda di ${heroById(hid).name}` };
+    markNewSkin(p, hid, sk);
+    return { msg: `${offer.name} è tua: indossala dall'armadio di casa o dalla bisaccia (Equipaggiamento)` };
   }
   if (id === 'pasto') return { msg: 'La squadra mangia e si rimette in forze', heal: true };
   if (id === 'dicerie') {

@@ -342,7 +342,7 @@ function renderFace(c: PackCard, profile: Profile): HTMLElement {
   if (c.kind === 'skin') {
     // una skin si deve capire al volo: titolo grande sopra la carta e cornice luminosa
     const el = skinCard(c.heroId, c.skinId, c.rarity);
-    const face = wrap(el, `Nuovo aspetto per ${heroById(c.heroId).name}`);
+    const face = wrap(el, `Nuovo aspetto per ${heroById(c.heroId).name} · indossala da Collezione, dall’armadio di casa o da Bisaccia › Equipaggiamento`);
     face.classList.add('face-skin');
     face.prepend(h('b', { class: 'face-head' }, 'NUOVA SKIN!'));
     return face;

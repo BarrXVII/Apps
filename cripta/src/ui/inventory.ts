@@ -4,6 +4,7 @@ import { INV_SLOTS, ITEM_BY_ID, KIND_LABEL, RARITY_ITEM_COLOR, effectLines, type
 import { GEAR_BY_ID, SLOTS, SLOT_NAME, gearScore, type GearSlot } from '../game/gear';
 import { RARITY_COLOR, type HeroDef, type Stats } from '../game/heroes';
 import { heroPreview, type HeroPreview } from '../render/preview';
+import { portrait } from '../render/portraits';
 import { play } from '../audio';
 import { coinIcon, h, guideLine } from './dom';
 import { gearIcon, itemIcon } from './icons';
@@ -37,6 +38,11 @@ export interface InvHooks {
   /** l'armatura si vede addosso all'eroe mentre giochi (gli effetti restano comunque) */
   showGear: () => boolean;
   setShowGear: (on: boolean) => void;
+  /** le skin possedute di un eroe (le nuove segnate) e il cambio */
+  skins: (heroId: string) => { id: string; name: string; rarity: string; isNew: boolean }[];
+  setSkin: (heroId: string, skinId: string) => void;
+  /** le skin dell'eroe sono state viste: non più "Nuova!" */
+  seenSkins: (heroId: string) => void;
   onClose: () => void;
 }
 
@@ -311,6 +317,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     const el = eqBody.querySelector(`[data-slot="${slot}"]`);
     el?.classList.add('flash');
   };
+  let skinOpen = false;
   const renderEquip = (anim: boolean) => {
     const team = hooks.team();
     const hero = team.find((x) => x.id === eqHero) ?? team[0];
@@ -346,6 +353,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
             },
           },
           x.def.name,
+          hooks.skins(x.id).some((k) => k.isNew) ? h('i', { class: 'eq-newdot', 'aria-label': 'skin nuova' }) : null,
         ),
       ),
     );
@@ -392,6 +400,62 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
         shown ? 'Armatura visibile' : 'Solo skin',
       ),
     );
+    // skin: un tasto con il conto delle nuove, che apre la fila dei vestiti sopra il modello
+    const skins = hooks.skins(hero.id);
+    const nNew = skins.filter((k) => k.isNew).length;
+    const top = fig.lastElementChild as HTMLElement;
+    fig.removeChild(top);
+    fig.append(
+      h(
+        'div',
+        { class: 'eq-figtop' },
+        top,
+        h(
+          'button',
+          {
+            class: `eq-skinbtn${skinOpen ? ' on' : ''}${nNew ? ' hot' : ''}`,
+            type: 'button',
+            onclick: () => {
+              play('tap');
+              skinOpen = !skinOpen;
+              render();
+            },
+          },
+          `Skin ${skins.length}`,
+          nNew ? h('b', null, 'Nuova!') : null,
+        ),
+      ),
+    );
+    if (skinOpen) {
+      fig.append(
+        h(
+          'div',
+          { class: 'eq-skins' },
+          skins.map((k) =>
+            h(
+              'button',
+              {
+                class: `eq-skin r-${k.rarity}${hero.skin === k.id ? ' on' : ''}`,
+                type: 'button',
+                title: k.name,
+                onclick: () => {
+                  play('equip');
+                  hooks.setSkin(hero.id, k.id);
+                  flash(`${hero.def.name} indossa ${k.name}`);
+                  render();
+                  preview?.cheer('#ffd166');
+                },
+              },
+              h('img', { src: portrait(hero.id, k.id), alt: '' }),
+              h('small', null, k.name),
+              k.isNew ? h('em', null, 'Nuova!') : null,
+            ),
+          ),
+        ),
+      );
+      // guardate: la prossima volta non sono più nuove (il segno resta finché la fila è aperta)
+      if (nNew) setTimeout(() => hooks.seenSkins(hero.id), 0);
+    }
     if (preview) fig.append(preview.canvas);
     else fig.append(h('div', { class: 'eq-noprev' }, hero.def.name));
     const stats = h(

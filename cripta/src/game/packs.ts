@@ -1,4 +1,5 @@
 // Buste di carte: probabilità per rarità, garanzie, pietà (leggendaria assicurata) e applicazione al profilo.
+import { markNewSkin } from './skins';
 import { HEROES, HERO_BY_ID, MAX_LEVEL, COPIES_FOR_LEVEL, type Rarity, RARITIES } from './heroes';
 import type { Profile } from './save';
 import type { Rng } from './rng';
@@ -132,6 +133,7 @@ export function openPack(profile: Profile, packId: PackId, rng: Rng): PackCard[]
       if (options.length) {
         const pick = rng.pick(options);
         profile.heroes[pick.heroId].skins.push(pick.skinId);
+        markNewSkin(profile, pick.heroId, pick.skinId);
         cards.push({ kind: 'skin', heroId: pick.heroId, skinId: pick.skinId, rarity });
         continue;
       }

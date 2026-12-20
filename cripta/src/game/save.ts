@@ -84,6 +84,8 @@ export interface Profile {
   recordPesci?: Record<string, number>;
   /** false: mentre giochi l'eroe mostra solo la skin, senza i pezzi d'armatura (gli effetti restano) */
   mostraArmatura?: boolean;
+  /** skin trovate e non ancora guardate, come "eroe:skin" */
+  skinNuove?: string[];
   /** imprese già riscosse */
   trofei: string[];
   /** pietre del viaggio attivate */
@@ -183,6 +185,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.pesca = numMap(p.pesca);
     p.recordPesci = numMap(p.recordPesci);
     if (typeof p.mostraArmatura !== 'boolean') delete p.mostraArmatura;
+    p.skinNuove = Array.isArray(p.skinNuove) ? p.skinNuove.filter((k: unknown) => typeof k === 'string').slice(0, 200) : [];
     p.cesta = Array.isArray(p.cesta) ? p.cesta.filter((c) => c && typeof c.id === 'string' && typeof c.kg === 'number' && isFinite(c.kg) && c.kg > 0).slice(0, 400) : [];
     p.stat = numMap(p.stat);
     p.gear = Array.isArray(p.gear) ? [...new Set(p.gear.filter((x) => typeof x === 'string' && GEAR_BY_ID[x]))] : [];

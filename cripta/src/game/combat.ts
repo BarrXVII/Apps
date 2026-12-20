@@ -301,8 +301,8 @@ export interface HeroSlot {
 }
 
 /** Chiave dei pezzi indossati: quando cambia, il modello dell'eroe va rifatto. */
-export function gearKey(s: { arma?: { id: string }; gear?: readonly { id: string }[] } | undefined): string {
-  return s ? (s.arma?.id ?? '') + '|' + (s.gear ?? []).map((g) => g.id).join(',') : '';
+export function gearKey(s: { arma?: { id: string }; gear?: readonly { id: string }[]; skin?: string } | undefined): string {
+  return s ? (s.skin ?? '') + '|' + (s.arma?.id ?? '') + '|' + (s.gear ?? []).map((g) => g.id).join(',') : '';
 }
 
 /** Quello che distingue un giocatore dall'altro: squadra, eroe in campo, comandi e mira. */
@@ -3721,6 +3721,7 @@ export class World {
       s.level = n.level;
       s.arma = n.arma;
       s.gear = n.gear;
+      s.skin = n.skin;
       if (heal && s.alive) s.hp = s.stats.hp;
       else s.hp = Math.max(s.alive ? 1 : 0, Math.round(s.stats.hp * Math.min(1, ratio)));
     });
