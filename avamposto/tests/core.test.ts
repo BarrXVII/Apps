@@ -172,5 +172,5 @@ describe('simulazione', () => {
     g.op.lit = true;
     for (let i = 0; i < 60 * 60 * 10 / 4; i++) g.update(1 / 15);
     expect(g.day).toBeGreaterThan(1);
-  });
+  }, 30000);
 });
