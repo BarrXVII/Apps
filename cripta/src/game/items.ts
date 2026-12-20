@@ -56,6 +56,8 @@ export interface ItemDef {
   gear?: GearDef;
   /** arnese da combattimento: si lancia davanti all'eroe */
   lancio?: 'bomba' | 'olio' | 'fumo' | 'tagliola';
+  /** cose delle feste e piatti di stagione: si vendono solo alla festa o alla locanda nella loro stagione */
+  festa?: boolean;
 }
 
 const b = (id: string, name: string, secs: number, color: string, extra: Partial<Boost>): Omit<Boost, 't'> => ({ id, name, max: secs, color, ...extra });
@@ -142,6 +144,23 @@ export const ITEMS: ItemDef[] = [
   { id: 'brace-piccante', name: 'Pesce di brace piccante', kind: 'cibo', cooked: true, desc: 'Già caldo di suo, con le spezie diventa un incendio.', stack: 10, price: 70, rarity: 2, food: 45, heal: 0.22, boost: b('brace-piccante', 'Lingua di fuoco', 180, '#ff7a2c', { atk: 0.15, rate: 0.1 }) },
   { id: 'persico-fritto', name: 'Persico fritto', kind: 'cibo', cooked: true, desc: 'Filetti dorati come si fanno alla sagra del villaggio.', stack: 10, price: 32, rarity: 1, food: 35, heal: 0.15, boost: b('persico-fritto', 'Sagra', 150, '#ffe08a', { rate: 0.1, spd: 0.06 }) },
   { id: 'drago-fiammeggiante', name: 'Pesce drago fiammeggiante', kind: 'cibo', cooked: true, desc: 'Fuma ancora nel piatto. Chi lo mangia diventa leggenda.', stack: 5, price: 420, rarity: 3, food: 70, heal: 0.5, boost: b('drago-fiammeggiante', 'Cuore di drago', 300, '#ff3d2e', { atk: 0.25, crit: 0.1, xp: 0.25 }) },
+  // ── feste del villaggio e piatti di stagione ──
+  { id: 'frittelle-fiori', name: 'Frittelle di sambuco', kind: 'cibo', festa: true, desc: 'Fiori fritti nella pastella, solo alla Festa del Disgelo.', stack: 10, price: 22, rarity: 1, food: 25, heal: 0.12, boost: b('frittelle-fiori', 'Primavera', 120, '#ffb8d8', { spd: 0.08, staRegen: 0.3 }) },
+  { id: 'sciroppo-sambuco', name: 'Sciroppo di sambuco', kind: 'bevanda', festa: true, desc: 'Dolce e fresco come un mattino di aprile.', stack: 10, price: 16, rarity: 1, drink: 40, sta: 30 },
+  { id: 'ghirlanda-fiori', name: 'Ghirlanda del Disgelo', kind: 'pozione', festa: true, desc: 'Intrecciata in piazza: il suo profumo rimette in forze piano piano.', stack: 5, price: 60, rarity: 2, boost: b('ghirlanda-fiori', 'Profumo di fiori', 180, '#ff9ad0', { regen: 0.01 }) },
+  { id: 'lanterna-carta', name: 'Lanterna di carta', kind: 'pozione', festa: true, desc: 'Si lascia volare con un desiderio: e il desiderio aguzza lo sguardo.', stack: 5, price: 55, rarity: 2, boost: b('lanterna-carta', 'Desiderio', 180, '#ffb84a', { crit: 0.08 }) },
+  { id: 'gelato-more', name: 'Gelato di more', kind: 'cibo', festa: true, desc: 'Fatto con la neve dei ghiacci e le more del bosco.', stack: 10, price: 18, rarity: 1, food: 15, drink: 15, heal: 0.08, boost: b('gelato-more', 'Fresco', 90, '#c77dff', { rate: 0.06 }) },
+  { id: 'limonata', name: 'Limonata', kind: 'bevanda', festa: true, desc: 'Aspra e gelata: la sete sparisce.', stack: 10, price: 10, rarity: 0, drink: 55 },
+  { id: 'caldarroste', name: 'Caldarroste', kind: 'cibo', festa: true, desc: 'Castagne bollenti in un cartoccio di giornale.', stack: 10, price: 14, rarity: 1, food: 22, heal: 0.08, boost: b('caldarroste', 'Mani calde', 90, '#ff9a4a', { dr: 0.05 }) },
+  { id: 'torta-zucca', name: 'Torta di zucca', kind: 'cibo', festa: true, desc: 'Cannella, miele e la zucca più grossa del raccolto.', stack: 10, price: 30, rarity: 2, food: 40, heal: 0.18, boost: b('torta-zucca', 'Raccolto', 150, '#ffa040', { atk: 0.1, regen: 0.006 }) },
+  { id: 'sidro-nuovo', name: 'Sidro nuovo', kind: 'bevanda', festa: true, desc: 'Il primo sidro dell’anno, torbido e frizzante.', stack: 10, price: 18, rarity: 1, drink: 35, sta: 30, boost: b('sidro-nuovo', 'Allegria', 90, '#ffd166', { atk: 0.08 }) },
+  { id: 'dolcetti-ossa', name: 'Dolcetti a forma d’osso', kind: 'cibo', festa: true, desc: 'Biscotti di mandorla della Notte delle Zucche: croccano come ossa vere.', stack: 10, price: 16, rarity: 1, food: 18, heal: 0.08, boost: b('dolcetti-ossa', 'Brivido', 120, '#ff7a1a', { crit: 0.05, spd: 0.05 }) },
+  { id: 'zucca-intagliata', name: 'Zucca intagliata', kind: 'pozione', festa: true, desc: 'Ghigna nel buio: i mostri ci pensano due volte prima di colpire.', stack: 3, price: 70, rarity: 2, boost: b('zucca-intagliata', 'Ghigno di zucca', 150, '#ff7a1a', { dr: 0.15 }) },
+  { id: 'cioccolata-calda', name: 'Cioccolata calda', kind: 'bevanda', festa: true, desc: 'Densa da starci in piedi il cucchiaio.', stack: 10, price: 20, rarity: 1, drink: 30, food: 10, heal: 0.08, boost: b('cioccolata-calda', 'Calduccio', 120, '#a0603a', { staRegen: 0.4 }) },
+  { id: 'frittata-asparagi', name: 'Frittata di asparagi', kind: 'cibo', festa: true, desc: 'Piatto di primavera della locanda: asparagi selvatici del bosco.', stack: 10, price: 20, rarity: 1, food: 30, heal: 0.12, boost: b('frittata-asparagi', 'Germoglio', 90, '#9fe07a', { regen: 0.005 }) },
+  { id: 'anguria', name: 'Fetta d’anguria', kind: 'cibo', festa: true, desc: 'Piatto d’estate della locanda: toglie fame e sete.', stack: 10, price: 12, rarity: 0, food: 15, drink: 35, heal: 0.06 },
+  { id: 'zuppa-castagne', name: 'Zuppa di castagne', kind: 'cibo', festa: true, desc: 'Piatto d’autunno della locanda: densa e dolce.', stack: 10, price: 26, rarity: 1, food: 45, heal: 0.15, boost: b('zuppa-castagne', 'Pancia d’autunno', 120, '#c08040', { dr: 0.06 }) },
+  { id: 'vin-brule-festa', name: 'Vin brulé della locanda', kind: 'bevanda', festa: true, desc: 'Piatto d’inverno della locanda: vino caldo con chiodi di garofano.', stack: 10, price: 22, rarity: 1, drink: 30, sta: 25, boost: b('vin-brule', 'Caldo dentro', 120, '#c04050', { atk: 0.06, dr: 0.04 }) },
 ];
 
 // i pezzi d'equipaggiamento sono oggetti come gli altri: uno per casella, unici
@@ -312,7 +331,7 @@ export function rollLoot(tier: number, rnd: () => number, rich = false): Loot {
   const t = Math.max(1, tier);
   const loot: Loot = { coins: Math.round((8 + t * 6) * (0.7 + rnd() * 0.6) * (rich ? 2 : 1)), potions: 0, items: [] };
   const pick = (kind: ItemKind | null) => {
-    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && !i.gear && (!kind || i.kind === kind));
+    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && !i.festa && !i.gear && (!kind || i.kind === kind));
     // le cose rare escono più spesso andando avanti
     const w = pool.map((i) => [6, 2.2 + t * 0.25, 0.6 + t * 0.18, 0.08 + t * 0.04][i.rarity] * (i.kind === 'pozione' ? 0.7 : 1));
     let r = rnd() * w.reduce((a, x) => a + x, 0);

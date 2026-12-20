@@ -25,6 +25,8 @@ export interface HudInfo {
   points: number;
   /** NPC abbastanza vicino per parlarci */
   npc: string | null;
+  /** cosa fa il tasto con l'NPC vicino (di base "Parla"; "Bussa" se dorme in casa) */
+  npcVerb?: string;
   quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null;
   /** ora e tempo atmosferico, es. "☾ 22:10 ☂" (vuoto al chiuso) */
   sky?: string;
@@ -756,7 +758,7 @@ export class Hud {
     const near = w.nearProp();
     if (info.npc) {
       this.useBtn.hidden = false;
-      const label = 'Parla';
+      const label = info.npcVerb ?? 'Parla';
       if (this.useText.textContent !== label || this.useName.textContent !== info.npc) {
         this.useText.textContent = label;
         this.useName.textContent = info.npc;

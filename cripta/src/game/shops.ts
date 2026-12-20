@@ -9,12 +9,13 @@ import { MAX_POTIONS } from './combat';
 import type { RegionId } from './overworld';
 import type { Rarity } from './heroes';
 import { UNIQUE_BY_ID, uniquesOf } from './uniques';
+import { SEASON_FOODS, seasonAt } from './calendar';
 import { ITEMS, ITEM_BY_ID, addItem, countItem, effectLines, roomFor, type ItemKind } from './items';
 
 /** Oggetti della bisaccia in vendita: la bottega li offre a prezzo pieno, uno alla volta. */
 function itemOffers(out: Offer[], p: Profile, kinds: ItemKind[], maxRarity: number) {
   for (const it of ITEMS) {
-    if (it.id === 'pozione' || it.raw || it.cooked || !kinds.includes(it.kind) || it.rarity > maxRarity) continue;
+    if (it.id === 'pozione' || it.raw || it.cooked || it.festa || !kinds.includes(it.kind) || it.rarity > maxRarity) continue;
     const have = countItem(p.inv, it.id);
     out.push({
       id: `item:${it.id}`,
@@ -196,6 +197,11 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
       out.push({ id: 'pasto', name: 'Pasto caldo', desc: 'Zuppa, pane nero e un boccale: la squadra torna in piena salute.', price: MEAL_PRICE, tag: 'cura' });
       out.push({ id: 'dicerie', name: 'Ascolta le dicerie', desc: 'Fabio sa dove si trovano i mercanti erranti.', price: 0, tag: 'notizie' });
       itemOffers(out, p, ['cibo', 'bevanda'], 2);
+      // il piatto della stagione
+      for (const id of SEASON_FOODS[seasonAt(p.tempo ?? 0)]) {
+        const it = ITEM_BY_ID[id];
+        if (it) out.push({ id: `item:${id}`, name: it.name, desc: `${effectLines(it).join(' · ')} · solo in questa stagione`, price: it.price, tag: 'stagione', locked: roomFor(p.inv, id) <= 0 ? 'bisaccia piena' : undefined });
+      }
       break;
     default: {
       const m = MERCHANTS.find((x) => x.shop === shop);

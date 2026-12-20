@@ -148,6 +148,9 @@ import {
   setVolumes,
   suspendAudio,
   unlockAudio,
+  setAmbience,
+  villageBells,
+  fireworkSound,
   type Track,
 } from "./audio";
 import { ITEMS, ITEM_BY_ID, cook, rollFish } from "./game/items";
@@ -200,6 +203,39 @@ import {
   type SlotSpec,
 } from "./net/coop";
 import { coopDialog } from "./ui/coop";
+import {
+  FESTA_BY_ID,
+  SEASONS,
+  calendarAt,
+  calendarLine,
+  clockPhase,
+  festaAt,
+  festaKey,
+  festaTomorrow,
+  seasonAt,
+  seasonBadge,
+  seasonFish,
+  seasonWeather,
+  snowCover,
+  type FestaDef,
+} from "./game/calendar";
+import { FESTAIOLO, VillageSchedule } from "./game/schedule";
+import {
+  HUNT_N,
+  LANTERN_GOAL,
+  LanternGame,
+  buyFesta,
+  countBits,
+  festaOffers,
+  festaWon,
+  giveReward,
+  huntKey,
+  pumpkinContest,
+  pumpkinSpots,
+} from "./game/feste";
+import { ambienceMix, closeness } from "./game/ambience";
+import { danceGame, pumpkinContest as pumpkinContestDialog } from "./ui/feste";
+import type { Choice } from "./game/quests";
 import { catalogDialog } from "./ui/catalog";
 // --- locanda e mercatino ---
 import { innGames } from "./ui/minigames";
@@ -839,6 +875,7 @@ function leaveWorld() {
   }
   saveWorld();
   endCoop();
+  setAmbience(null);
   hud.detach();
   world = null;
   run = null;
@@ -929,11 +966,13 @@ function freezeInput() {
 
 function openTalk(id: string) {
   if (!world || modal) return;
+  if (id === FESTAIOLO) return openFestaiolo();
   questNews(onTalk(profile, id));
   hud.hideHint();
   modal = true;
   freezeInput();
   const t = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
+  scheduleTalk(id, t);
   play("tap");
   dialogueBox(ui, t, (c) => {
     modal = false;
@@ -2874,6 +2913,7 @@ function openJournal() {
     },
     grimoire: () => openGrimoire(),
     armory: () => openArmory(),
+    calendar: () => calendarLine(worldTempo()),
     onClose: () => {
       if (!document.querySelector(".modal.grimoire")) modal = false;
     },
@@ -2888,11 +2928,17 @@ const DAY_SECS = 1200;
 const NIGHT_BOOST = 1.2;
 /** chi si unisce a una partita usa l'ora di chi ospita (arriva con lo stato) */
 let hostTempo: number | null = null;
-const dayPhase = () =>
-  ((coop?.role === "guest" && hostTempo != null ? hostTempo : profile.tempo) /
-    DAY_SECS +
-    0.3) %
-  1;
+/** quando è arrivata l'ora di chi ospita: in mezzo fra due stati si va avanti da soli */
+let hostTempoAt = 0;
+/** Il tempo del mondo: il nostro, o quello di chi ospita se siamo ospiti (stagione, feste, orari uguali). */
+function worldTempo(): number {
+  if (coop?.role === "guest" && hostTempo != null)
+    return hostTempo + Math.min(0.3, (performance.now() - hostTempoAt) / 1000);
+  return profile.tempo;
+}
+/** Ora dell'orologio: la notte d'inverno dura di più (vedi game/calendar.ts). */
+const dayPhase = () => clockPhase(worldTempo());
+void DAY_SECS;
 let isNight = false;
 let weather: WeatherKind = "sereno";
 let weatherReg: RegionId | null = null;
@@ -2920,7 +2966,7 @@ function pickMusic() {
         Math.hypot(u.x - h.x, u.z - h.z) <
           (currentTrack() === "boss" ? 26 : 20),
     );
-    t = big ? "boss" : (region ?? regionOf(MAP, h.x, h.z));
+    t = big ? "boss" : (festaMusic() ?? region ?? regionOf(MAP, h.x, h.z));
   }
   if (currentTrack() !== t) playMusic(t);
 }
@@ -2982,7 +3028,10 @@ function skyTick() {
   // si ritira a sorte (pioggia e nebbia si accendevano e spegnevano a ogni passo)
   let cur = weatherOf.get(r);
   if (!cur || clock > cur.until) {
-    cur = { kind: rollWeather(r), until: clock + 120 + Math.random() * 120 };
+    cur = {
+      kind: seasonWeather(seasonAt(worldTempo()), r, rollWeather(r), Math.random) as WeatherKind,
+      until: clock + 120 + Math.random() * 120,
+    };
     weatherOf.set(r, cur);
   }
   if (r !== weatherReg || cur.kind !== weather) {
@@ -2991,6 +3040,350 @@ function skyTick() {
     view.sky.set(weather);
   }
 }
+
+// ───────────────────────── calendario, orari del villaggio, feste, suoni d'ambiente ─────────────────────────
+// Tutto si ricava dal tempo del mondo (worldTempo): in due si vedono la stessa stagione, la stessa
+// festa e gli abitanti negli stessi posti senza mandarsi niente.
+
+// la festaiola sta in mappa come gli altri abitanti, ma lontano finché non c'è una festa
+if (!MAP.npcs.some((n) => n.id === FESTAIOLO))
+  MAP.npcs.push({ id: FESTAIOLO, x: -99, y: -99, face: 0 });
+/** orari del villaggio: posti di sempre presi PRIMA di spostare chiunque */
+const village = new VillageSchedule(
+  MAP,
+  MAP.npcs.map((n) => ({ ...n })),
+  VILLAGE,
+);
+const npcById = new Map(MAP.npcs.map((n) => [n.id, n]));
+const asleepNow = new Set<string>();
+/** bottega → chi ci sta al banco (per scrivere "chiuso" sull'insegna) */
+const SHOP_KEEPER: Record<string, string> = {
+  ...Object.fromEntries(Object.values(SHOPS).map((s) => [s.id, s.keeper])),
+  falegname: "falegname",
+};
+let calDay = -1;
+let calPhase = -1;
+let shopT = 0;
+let ambT = 0;
+let lanternGame: LanternGame | null = null;
+let lanternWarn = 0;
+const innHouse = MAP.houses.find((hs) => hs.shop === "taverna" && hs.open);
+const innFire = (() => {
+  const f = innHouse?.furn?.find((x) => x.kind === "camino");
+  return f ? { x: f.x + f.w / 2, z: f.y + 1 } : null;
+})();
+const smithy = MAP.houses.find((hs) => hs.shop === "fabbro");
+/** il falò della festa (stesso posto delle decorazioni in render/festa.ts) */
+const bonfire = {
+  x: VILLAGE.x + 0.5 + Math.cos((Math.PI * 3) / 4) * 9.3,
+  z: VILLAGE.y + 0.5 + Math.sin((Math.PI * 3) / 4) * 9.3,
+};
+view.festaFx.onFirework = (dist) => {
+  if (!outside) fireworkSound(dist);
+};
+
+/** La musica della festa in piazza (dalle 9 di mattina, solo nel villaggio). */
+function festaMusic(): Track | null {
+  if (!world) return null;
+  const f = festaAt(worldTempo());
+  if (!f || dayPhase() * 24 < 9) return null;
+  const h = world.hero;
+  const r = region ?? regionOf(MAP, h.x, h.z);
+  return r === "villaggio" && Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < 30
+    ? "festa"
+    : null;
+}
+
+/** Ogni fotogramma nel mondo: stagione, abitanti, annunci, campane, sfide, suoni d'ambiente. */
+function villageTick(dt: number) {
+  if (!world) return;
+  const t = worldTempo();
+  const cal = calendarAt(t);
+  const festa = festaAt(t);
+  view.seasonFx.set(cal.season, snowCover(t));
+  view.festaFx.set(festa?.id ?? null);
+  view.festaFx.fireworks = festa?.id === "lanterne";
+  // abitanti: dove sono adesso (anche la posizione "vera" per parlare, mappa e missioni)
+  asleepNow.clear();
+  for (const pl of village.places(t)) {
+    const n = npcById.get(pl.id);
+    if (n) {
+      n.x = pl.x - 0.5;
+      n.y = pl.z - 0.5;
+      n.face = pl.face;
+    }
+    if (pl.asleep) asleepNow.add(pl.id);
+    view.placeNpc(pl.id, pl.x, pl.z, pl.face, pl.moving, pl.asleep, pl.sit);
+  }
+  // un giorno nuovo: festa di oggi o di domani, stagione nuova
+  if (cal.day !== calDay) {
+    const first = calDay < 0;
+    calDay = cal.day;
+    announceDay(first);
+  }
+  // campane dell'alba (alle 6), se si è dalle parti del villaggio
+  const ph = dayPhase();
+  const h = world.hero;
+  const nearVillage = Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < 60;
+  if (calPhase >= 0 && calPhase < 0.25 && ph >= 0.25 && nearVillage && !outside)
+    villageBells(festa ? 6 : 4);
+  calPhase = ph;
+  // insegne delle botteghe: chiuse quando il negoziante non c'è
+  if ((shopT += dt) > 0.5) {
+    shopT = 0;
+    const closed = new Set<string>();
+    for (const [shop, keeper] of Object.entries(SHOP_KEEPER))
+      if (village.plans[keeper] && !village.atWork(keeper, t)) closed.add(shop);
+    view.setClosedShops(closed);
+  }
+  festaChallengeTick(dt, festa, t);
+  if ((ambT += dt) > 0.25) {
+    ambT = 0;
+    ambienceTick(t, festa);
+  }
+}
+
+function announceDay(first: boolean) {
+  const t = worldTempo();
+  const cal = calendarAt(t);
+  const today = festaAt(t);
+  const tomorrow = festaTomorrow(t);
+  if (!first && cal.dayInSeason === 1) {
+    const s = SEASONS[cal.season];
+    const arrivo = { primavera: "È arrivata la primavera", estate: "È arrivata l’estate", autunno: "È arrivato l’autunno", inverno: "È arrivato l’inverno" }[cal.season];
+    hud.flash(`${s.icon} ${arrivo}`, "");
+  }
+  if (today) {
+    hud.flash(`${today.name}! ${cap(today.desc)}: vieni in piazza`, "ult");
+    if (!first) villageBells(5, 0.07);
+  } else if (tomorrow)
+    setTimeout(
+      () => toast(`Domani a Pietranera: ${tomorrow.name}, con ${tomorrow.desc}!`, 6, tomorrow.color),
+      first ? 2500 : 600,
+    );
+}
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Dialogo con la festaiola: il banco della festa e la sfida. */
+function openFestaiolo() {
+  if (!world || modal) return;
+  const t = worldTempo();
+  const f = festaAt(t);
+  if (!f) return;
+  hud.hideHint();
+  modal = true;
+  freezeInput();
+  const won = festaWon(profile, f, t);
+  const tried = f.activity === "zucca-gigante" && profile.feste?.[festaKey(f, t)] === -1;
+  const hunt = f.activity === "caccia-zucche" ? countBits(profile.feste?.[huntKey(f, t)] ?? 0) : 0;
+  const merce: Choice = { kind: "chiudi", label: "Vedi il banco della festa" };
+  const sfida: Choice = {
+    kind: "chiudi",
+    label:
+      f.activity === "caccia-zucche"
+        ? `${f.challenge} (${hunt}/${HUNT_N})`
+        : lanternGame && !lanternGame.over
+          ? `${f.challenge} (in corso)`
+          : `Sfida: ${f.challenge}`,
+  };
+  const bye: Choice = { kind: "chiudi", label: "Arrivederci" };
+  const text = won
+    ? `Hai già vinto “${f.challenge}” quest’anno, bravo! Ma il banco è sempre aperto. Ci vediamo alla prossima festa!`
+    : tried
+      ? `Alla gara della zucca si gioca una volta sola, mi spiace! Però il banco è aperto: assaggia qualcosa.`
+      : `Benvenuto alla ${f.name}! ${f.rules}`;
+  dialogueBox(
+    ui,
+    { npc: NPCS[FESTAIOLO], text, choices: won || tried ? [merce, bye] : [merce, sfida, bye] },
+    (c) => {
+      modal = false;
+      if (c === merce) openFestaShop(f);
+      else if (c === sfida) startChallenge(f);
+    },
+  );
+}
+
+function openFestaShop(f: FestaDef) {
+  if (!world) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  shopDialog(
+    ui,
+    { id: "taverna", name: `Banco della ${f.name}`, keeper: FESTAIOLO, intro: "Cose buone che trovi solo oggi!", color: f.color },
+    {
+      coins: () => profile.coins,
+      offers: () => festaOffers(profile, f),
+      buy: (offer) => {
+        const r = buyFesta(profile, f, offer);
+        toast(r);
+        play(r.includes("bisaccia") && !r.includes("piena") ? "moneta" : "tap");
+        saveProfile(profile);
+        return r.includes("nella bisaccia") ? null : r;
+      },
+      onClose: () => {
+        modal = false;
+      },
+    },
+  );
+}
+
+/** Premio della sfida vinta: monete, oggetti della festa, scintille e fanfara. */
+function festaWin(f: FestaDef) {
+  if (!world) return;
+  const msg = giveReward(profile, f, worldTempo());
+  if (!msg) return;
+  const h = world.hero;
+  view.festaFx.burst(h.x, 1.4, h.z, f.color, 60, 3.4);
+  view.festaFx.burst(h.x, 1.4, h.z, "#ffffff", 30, 2.2);
+  hud.flash(msg, "ult");
+  play("vittoria");
+  saveWorld();
+}
+
+function startChallenge(f: FestaDef) {
+  if (!world) return;
+  const t = worldTempo();
+  const year = calendarAt(t).year;
+  if (f.activity === "danza") {
+    modal = true;
+    freezeInput();
+    danceGame(ui, year * 13 + calDay, (score) => {
+      modal = false;
+      if (score >= 12) festaWin(f);
+      else hud.flash(`Danza: ${score} passi giusti su 20. Riprova, ne servono 12!`, "");
+    });
+  } else if (f.activity === "zucca-gigante") {
+    modal = true;
+    freezeInput();
+    pumpkinContestDialog(ui, pumpkinContest(year), (won) => {
+      modal = false;
+      if (won) festaWin(f);
+      else {
+        profile.feste = { ...(profile.feste ?? {}), [festaKey(f, t)]: -1 };
+        profile.coins += 30;
+        hud.flash("Premio di consolazione: 30 monete", "");
+        saveWorld();
+      }
+    });
+  } else if (f.activity === "lanterne") {
+    if (!lanternGame || lanternGame.over) {
+      lanternGame = new LanternGame(MAP, VILLAGE, calDay * 977 + Math.floor(t));
+      lanternWarn = 0;
+    }
+    hud.flash(`Acchiappa le lanterne: prendine ${LANTERN_GOAL} in 2 minuti!`, "ult");
+  } else if (f.activity === "caccia-zucche") {
+    hud.flash(`Caccia alle zucche: cercale per il villaggio (${countBits(profile.feste?.[huntKey(f, t)] ?? 0)}/${HUNT_N})`, "ult");
+  }
+}
+
+/** Lanterne volanti e zucche nascoste: si prendono passandoci vicino. */
+function festaChallengeTick(dt: number, festa: FestaDef | null, t: number) {
+  if (!world) return;
+  const h = world.hero;
+  if (lanternGame && (!festa || festa.id !== "lanterne")) lanternGame = null;
+  if (festa?.activity === "lanterne" && lanternGame && !lanternGame.over && !outside) {
+    for (const l of lanternGame.update(dt, h.x, h.z)) {
+      view.festaFx.burst(l.x, 1.6, l.z, "#ffb84a", 36, 2.6);
+      play("moneta");
+      toast(`Lanterna presa! ${lanternGame.caught}/${LANTERN_GOAL}`, 1.6, "#ffb84a");
+    }
+    if (lanternGame.left < 30 && lanternWarn === 0) {
+      lanternWarn = 1;
+      hud.flash("Lanterne: mancano 30 secondi!", "bad");
+    }
+    if (lanternGame.over) {
+      if (lanternGame.won) festaWin(festa);
+      else hud.flash(`Le lanterne sono volate via (${lanternGame.caught}/${LANTERN_GOAL}). Riprova da Gelsomina!`, "");
+    }
+    view.festaFx.setTargets(
+      lanternGame.lanterns.filter((l) => !l.caught).map((l) => ({ x: l.x, z: l.z, kind: "lanterna" as const })),
+      performance.now() / 1000,
+    );
+    return;
+  }
+  if (festa?.activity === "caccia-zucche" && !festaWon(profile, festa, t)) {
+    const key = huntKey(festa, t);
+    let mask = profile.feste?.[key] ?? 0;
+    const spots = pumpkinSpots(MAP, VILLAGE, calendarAt(t).year);
+    if (!outside)
+      spots.forEach((s, i) => {
+        if (mask & (1 << i)) return;
+        if (Math.hypot(s.x + 0.5 - h.x, s.y + 0.5 - h.z) < 1.3) {
+          mask |= 1 << i;
+          profile.feste = { ...(profile.feste ?? {}), [key]: mask };
+          view.festaFx.burst(s.x + 0.5, 0.6, s.y + 0.5, "#ff7a1a", 40, 2.4);
+          play("forziere");
+          const n = countBits(mask);
+          if (n >= HUNT_N) festaWin(festa);
+          else toast(`Zucca trovata! ${n}/${HUNT_N}`, 2, "#ff9a3a");
+        }
+      });
+    view.festaFx.setTargets(
+      spots.filter((_, i) => !(mask & (1 << i))).map((s) => ({ x: s.x + 0.5, z: s.y + 0.5, kind: "zucca" as const })),
+      performance.now() / 1000,
+    );
+    return;
+  }
+  view.festaFx.setTargets([], performance.now() / 1000);
+}
+
+/** Orari nel dialogo: chi dorme risponde dalla porta, le botteghe di notte sono chiuse. */
+function scheduleTalk(id: string, t: { text: string; choices: Choice[]; quest?: unknown }) {
+  const tempo = worldTempo();
+  if (!village.plans[id]) return;
+  const asleep = asleepNow.has(id);
+  const shopKinds = new Set(["negozio", "falegname", "pesci"]);
+  const essentials = id === "fabio" || id === "antonella";
+  const closed = !essentials && !village.atWork(id, tempo) && t.choices.some((c) => shopKinds.has(c.kind));
+  if (closed) t.choices = t.choices.filter((c) => !shopKinds.has(c.kind));
+  const pre = asleep ? "(Bussi alla porta. Una voce assonnata risponde da dentro.) " : "";
+  const shut = closed ? (asleep ? "«Chi è a quest’ora? La bottega è chiusa: torna domattina!» " : "«La bottega è chiusa: torna domattina!» ") : asleep ? "«Mmh… chi è? Va bene, dimmi pure, ma fai presto.» " : "";
+  if (pre || shut) t.text = `${pre}${shut}${t.quest ? t.text : closed ? "" : t.text}`.trim();
+}
+
+/** Mix dei suoni d'ambiente: dove sei, che ore sono, che tempo fa. */
+function ambienceTick(t: number, festa: FestaDef | null) {
+  if (!world) return;
+  const h = outHero();
+  const x = h.x;
+  const z = h.z;
+  // acqua vicina (si guarda ogni due caselle)
+  let wd = 99;
+  for (let dy = -7; dy <= 7; dy += 2)
+    for (let dx = -7; dx <= 7; dx += 2) {
+      const tx = Math.floor(x) + dx;
+      const ty = Math.floor(z) + dy;
+      if (tx < 0 || ty < 0 || tx >= MAP.w || ty >= MAP.h) continue;
+      if (MAP.ground[ty * MAP.w + tx] === G.ACQUA) wd = Math.min(wd, Math.hypot(dx, dy));
+    }
+  let fire = 0;
+  for (const l of MAP.lamps) {
+    const d = Math.hypot(l.x + 0.5 - x, l.y + 0.5 - z);
+    if (d < 4) fire = Math.max(fire, closeness(d, 0.8, 4) * 0.35);
+  }
+  if (innFire) fire = Math.max(fire, closeness(Math.hypot(innFire.x - x, innFire.z - z), 1.5, 7) * 0.8);
+  if (festa && festa.id !== "lanterne") fire = Math.max(fire, closeness(Math.hypot(bonfire.x - x, bonfire.z - z), 1.2, 8));
+  const inHouse = !!outside && !insideBld;
+  const smithD = smithy ? Math.hypot(smithy.x + smithy.w / 2 - x, smithy.y + smithy.h / 2 - z) : 99;
+  setAmbience(
+    ambienceMix({
+      region: outside ? null : (region ?? regionOf(MAP, x, z)),
+      daylight: daylight(dayPhase()),
+      phase: dayPhase(),
+      weather,
+      season: seasonAt(t),
+      water: outside ? 0 : closeness(wd, 1.5, 7.5),
+      fire: inHouse ? 0.6 : outside ? 0 : fire,
+      village: outside ? 0 : closeness(Math.hypot(x - VILLAGE.x, z - VILLAGE.y), festa ? 10 : 6, festa ? 34 : 28),
+      smithy: closeness(smithD, 3, 15),
+      smithAtWork: village.atWork("fabbro", t),
+      festa: !!festa && dayPhase() * 24 >= 9,
+      indoors: !!outside,
+    }),
+  );
+}
+void FESTA_BY_ID;
 
 // ───────────────────────── imprese e incarichi ─────────────────────────
 
@@ -3593,7 +3986,7 @@ function nearWater(x: number, z: number) {
 function startFishing() {
   if (!world || modal) return;
   const reg = region ?? regionOf(MAP, world.hero.x, world.hero.z);
-  const fish = rollFish(reg, Math.random);
+  const fish = seasonFish(seasonAt(worldTempo()), reg, rollFish(reg, Math.random), Math.random);
   // il peso si decide prima: un pesce grosso tira di più e la zona verde è più stretta
   const kg = rollWeight(fish, Math.random);
   modal = true;
@@ -3846,6 +4239,7 @@ function worldTick(dt: number) {
   const h = world.hero;
   profile.tempo += dt;
   view.dayPhase = dayPhase();
+  villageTick(dt);
   fishHere = false;
   // i bauli si riempiono di nuovo col tempo: si controlla ogni tanto
   chestT += dt;
@@ -4035,10 +4429,11 @@ function hudInfo() {
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
     points: profile.points,
     npc: nearNpc ? NPCS[nearNpc].name : null,
+    npcVerb: nearNpc && asleepNow.has(nearNpc) ? "Bussa" : undefined,
     quest,
     sky: outside
       ? ""
-      : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""}`,
+      : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""} · ${seasonBadge(worldTempo())}`,
     fish: fishHere,
   };
 }
@@ -4101,6 +4496,7 @@ function pauseMenu() {
       "div",
       { class: "modal small pause", role: "dialog", "aria-label": "Pausa" },
       h("h2", null, "Pausa"),
+      h("p", { class: "cal-line" }, calendarLine(worldTempo())),
       coop
         ? h(
             "p",
@@ -4819,6 +5215,7 @@ function guestApply(raw: string): boolean {
   if (r.missing) askResync();
   if (s.sky) {
     hostTempo = s.sky.tempo;
+    hostTempoAt = performance.now();
     hostWeather = s.sky.weather as WeatherKind;
   }
   for (const e of s.events) world.events.push(e);
@@ -5106,6 +5503,11 @@ Object.assign(window, {
     },
     get wevent() {
       return wevent;
+    },
+    village,
+    calendar: () => calendarAt(worldTempo()),
+    get lanterns() {
+      return lanternGame;
     },
   },
 });

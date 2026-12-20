@@ -134,6 +134,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     piece.rotation.x = -Math.PI / 2;
     piece.position.set(c.tx + c.tw / 2, 0, c.ty + c.th / 2);
     piece.receiveShadow = true;
+    piece.userData.season = 'terreno';
     group.add(piece);
   }
   const restoreGround = () => repaintGround(d, chunks);
@@ -178,6 +179,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const batch = (key: string, geo: () => THREE.BufferGeometry, mat: () => THREE.Material) => {
     let b = batches.get(key);
     if (!b) batches.set(key, (b = { geo: geo(), mat: mat(), items: [] }));
+    b.mat.userData.batch = key; // le stagioni ricolorano chiome, coni, ciuffi e cespugli
     return b;
   };
   const dummy = new THREE.Object3D();
@@ -717,6 +719,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     roof.scale.set(rh, len, span / 1.732);
     roof.position.set(cx, wallH + rh * 0.5, cz);
     roof.castShadow = true;
+    roof.userData.season = 'tetto';
     group.add(roof);
     if (hs.open) {
       // bottega aperta: quattro muri sottili con il varco della porta, tetto che si sbiadisce

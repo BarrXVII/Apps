@@ -119,6 +119,12 @@ export interface Profile {
   mercato?: MarketState;
   /** record ai giochi della locanda (freccette: meno freccette per chiudere; bevute: più boccali) */
   locanda?: { record: Record<string, number> };
+  // --- calendario e feste ---
+  /**
+   * feste del villaggio: "festa:anno" → 1 sfida vinta (0 o assente = da fare);
+   * "festa:anno:zucche" → zucche trovate nella caccia (una per bit)
+   */
+  feste?: Record<string, number>;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -195,6 +201,8 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.bauli = numMap(p.bauli);
     p.edifici = numMap(p.edifici);
     if (p.torre !== undefined) p.torre = cleanTowerRecord(p.torre);
+    // --- calendario e feste ---
+    p.feste = numMap(p.feste);
     p.bestiario = numMap(p.bestiario);
     p.pesca = numMap(p.pesca);
     p.recordPesci = numMap(p.recordPesci);

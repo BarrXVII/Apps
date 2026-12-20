@@ -72,6 +72,7 @@ export function unlockAudio() {
     verbOut.gain.value = 0.55;
     reverbIn.connect(verb).connect(verbOut).connect(master);
     if (wantTrack) startTrack(wantTrack);
+    if (ambWant) startAmbience();
   }
   if (ctx.state === 'suspended') void ctx.resume();
 }
@@ -686,7 +687,8 @@ export type Track =
   | 'dune'
   | 'gelo'
   | 'selva'
-  | 'casa';
+  | 'casa'
+  | 'festa';
 
 let wantTrack: Track | null = null;
 let current: { track: Track; gain: GainNode; drones: OscillatorNode[]; timer: number; nextAt: number; step: number; seed: number; melody: number } | null = null;
@@ -766,6 +768,8 @@ const TRACKS: Record<Track, TrackDef> = {
   selva: { bpm: 72, root: 185, mode: DORICO, chords: [[0, 2, 4], [3, 5, 0], [6, 1, 3], [4, 6, 1]], beats: 8, drone: [46.25, 92.5], droneVol: 0.045, pad: 0.012, bells: 0.08, arp: 0.045, arpPer: 2, arpWave: 'sine', frogs: true, sparkle: true },
   // casa: fa maggiore, carillon e coro caldo
   casa: { bpm: 70, root: 174.61, mode: IONICO, chords: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [87.31], droneVol: 0.025, pad: 0.012, padWave: 'triangle', bells: 0, musicBox: true },
+  // festa del villaggio: la maggiore saltellante, liuto veloce, flauto, tamburello e campanelli
+  festa: { bpm: 126, root: 220, mode: IONICO, chords: [[0, 2, 4], [4, 6, 1], [5, 0, 2], [3, 5, 0], [0, 2, 4], [3, 5, 0], [4, 6, 1], [0, 2, 4]], beats: 4, drone: [110], droneVol: 0.02, pad: 0.006, padWave: 'triangle', bells: 0.14, drums: 'mano', arp: 0.055, arpPer: 2, arpWave: 'triangle', flute: 0.042 },
 };
 
 /** Frequenza del grado `deg` della scala del brano (oltre 6 sale d'ottava). */
@@ -856,7 +860,7 @@ function startTrack(track: Track) {
 function schedule(c: NonNullable<typeof current>, def: TrackDef) {
   if (!ctx || current !== c) return;
   const beat = 60 / def.bpm;
-  const outdoor = c.track !== 'menu' && c.track !== 'cripta' && c.track !== 'casa' && c.track !== 'boss';
+  const outdoor = c.track !== 'menu' && c.track !== 'cripta' && c.track !== 'casa' && c.track !== 'boss' && c.track !== 'festa';
   const night = nightMode && outdoor;
   while (c.nextAt < ctx.currentTime + 0.3) {
     const at = c.nextAt;
@@ -963,4 +967,176 @@ function schedule(c: NonNullable<typeof current>, def: TrackDef) {
     c.nextAt += beat;
     c.step++;
   }
+}
+
+// ───────────────────────── ambiente ─────────────────────────
+//
+// Strati d'ambiente sotto la musica, sul bus degli effetti (valgono il cursore degli effetti e il
+// tasto del suono): quattro fruscii continui (vento, acqua, pioggia, voci della piazza) che usano
+// tutti lo stesso buffer di rumore, più versi brevi programmati (grilli, gufi, uccelli, rane,
+// scoppiettio del fuoco, martello del fabbro, campane dell'alba). Ogni strato sale e scende piano.
+
+export interface AmbienceLevels {
+  crickets: number;
+  owls: number;
+  birds: number;
+  wind: number;
+  frogs: number;
+  water: number;
+  fire: number;
+  murmur: number;
+  smith: number;
+  rain: number;
+}
+
+interface Bed {
+  src: AudioBufferSourceNode;
+  filter: BiquadFilterNode;
+  gain: GainNode;
+  /** volume massimo dello strato */
+  max: number;
+}
+
+let amb: { out: GainNode; beds: Record<'wind' | 'water' | 'rain' | 'murmur' | 'fire', Bed>; timer: number } | null = null;
+let ambWant: AmbienceLevels | null = null;
+const AMB_VOL = 0.75;
+
+function makeBed(out: GainNode, type: BiquadFilterType, freq: number, q: number, max: number): Bed {
+  const c = ctx!;
+  const src = c.createBufferSource();
+  src.buffer = noiseBuffer();
+  src.loop = true;
+  const filter = c.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.value = freq;
+  filter.Q.value = q;
+  const gain = c.createGain();
+  gain.gain.value = 0;
+  src.connect(filter).connect(gain).connect(out);
+  src.start(0, Math.random() * 1.8);
+  return { src, filter, gain, max };
+}
+
+function startAmbience() {
+  if (!ctx || !sfx || amb) return;
+  const out = ctx.createGain();
+  out.gain.value = AMB_VOL;
+  out.connect(sfx);
+  amb = {
+    out,
+    beds: {
+      wind: makeBed(out, 'bandpass', 520, 0.8, 0.16),
+      water: makeBed(out, 'bandpass', 1500, 0.6, 0.07),
+      rain: makeBed(out, 'highpass', 1800, 0.4, 0.09),
+      murmur: makeBed(out, 'bandpass', 420, 1.6, 0.05),
+      fire: makeBed(out, 'lowpass', 320, 0.7, 0.07),
+    },
+    timer: window.setInterval(ambienceTick, 250),
+  };
+}
+
+let ambT = 0;
+let smithBurst = 0;
+/** Ogni 250 ms: i fruscii seguono il mix (con dondolio), e partono i versi a caso. */
+function ambienceTick() {
+  if (!ctx || !amb || !ambWant) return;
+  const L = ambWant;
+  const T = ctx.currentTime;
+  ambT += 0.25;
+  const b = amb.beds;
+  // il vento soffia a raffiche, l'acqua gorgoglia, le voci vanno e vengono
+  const gust = 0.65 + 0.35 * Math.sin(ambT * 0.37) * Math.sin(ambT * 0.13 + 1);
+  const set = (bed: Bed, v: number, tc = 1.2) => bed.gain.gain.setTargetAtTime(Math.max(0, v) * bed.max, T, tc);
+  set(b.wind, L.wind * gust, 0.9);
+  b.wind.filter.frequency.setTargetAtTime(380 + gust * 520, T, 0.8);
+  set(b.water, L.water * (0.8 + Math.random() * 0.25), 0.5);
+  b.water.filter.frequency.setTargetAtTime(1100 + Math.random() * 900, T, 0.3);
+  set(b.rain, L.rain, 1.5);
+  set(b.murmur, L.murmur * (0.6 + Math.random() * 0.5), 0.4);
+  b.murmur.filter.frequency.setTargetAtTime(330 + Math.random() * 220, T, 0.25);
+  set(b.fire, L.fire * (0.75 + Math.random() * 0.3), 0.3);
+  if (!enabled) return;
+  const o = (pan: number): VoiceOpts => ({ pan, rev: 0.35 });
+  const r = Math.random;
+  // grilli: frinire a impulsi, da più parti
+  if (r() < L.crickets * 0.9) {
+    const t0 = T + r() * 0.25;
+    const f = 4100 + r() * 500;
+    const pan = r() * 1.6 - 0.8;
+    for (let k = 0; k < 3 + Math.floor(r() * 3); k++) voice(t0 + k * 0.05, f, 0.028, 'sine', 0.007 * AMB_VOL, 0, o(pan));
+  }
+  // gufo: "uuh... uh-uuh", basso e morbido
+  if (r() < L.owls * 0.035) {
+    const t0 = T + r() * 0.2;
+    const f = 360 + r() * 50;
+    const pan = r() * 1.4 - 0.7;
+    voice(t0, f, 0.45, 'sine', 0.03 * AMB_VOL, 0.92, { ...o(pan), attack: 0.08, rev: 0.7 });
+    voice(t0 + 0.75, f * 0.98, 0.18, 'sine', 0.022 * AMB_VOL, 0.95, { ...o(pan), attack: 0.04, rev: 0.7 });
+    voice(t0 + 1.0, f, 0.55, 'sine', 0.028 * AMB_VOL, 0.9, { ...o(pan), attack: 0.08, rev: 0.7 });
+  }
+  // uccelli: trilli e fischi che salgono
+  if (r() < L.birds * 0.4) {
+    const t0 = T + r() * 0.25;
+    const f = 2300 + r() * 1800;
+    const pan = r() * 1.8 - 0.9;
+    const n = 1 + Math.floor(r() * 4);
+    for (let k = 0; k < n; k++) voice(t0 + k * 0.09, f * (1 + (k % 2) * 0.12), 0.07, 'sine', 0.011 * AMB_VOL, 1.25, o(pan));
+  }
+  // rane: gracidii bassi a coppie
+  if (r() < L.frogs * 0.45) {
+    const t0 = T + r() * 0.25;
+    const pan = r() * 1.6 - 0.8;
+    const f = 150 + r() * 80;
+    for (let k = 0; k < 2 + Math.floor(r() * 2); k++) voice(t0 + k * 0.1, f, 0.08, 'square', 0.007 * AMB_VOL, 0.6, { ...o(pan), lp: 650 });
+  }
+  // fuoco: scoppiettii secchi
+  if (r() < L.fire * 0.8) {
+    const n = 1 + Math.floor(r() * 3);
+    for (let k = 0; k < n; k++) noiseAt(T + r() * 0.25, 0.012 + r() * 0.02, 0.05 * L.fire * AMB_VOL, 2500 + r() * 3000, { type: 'highpass', pan: r() * 0.6 - 0.3 });
+  }
+  // fabbro: colpi di martello a gruppi sull'incudine, metallo che suona
+  if (smithBurst <= 0 && r() < L.smith * 0.08) smithBurst = 3 + Math.floor(r() * 4);
+  if (smithBurst > 0 && L.smith > 0.02) {
+    if (ambT % 0.5 < 0.25) {
+      smithBurst--;
+      const t0 = T + 0.02;
+      const v = 0.05 * L.smith * AMB_VOL;
+      noiseAt(t0, 0.03, v * 1.6, 3500, { type: 'bandpass', q: 2, rev: 0.3 });
+      [1, 2.76, 5.4].forEach((m, i) => voice(t0, 820 * m, 0.35 / (1 + i), 'sine', v / (1 + i), 0, { rev: 0.3, attack: 0.002 }));
+    }
+  } else smithBurst = Math.max(0, smithBurst);
+  // voci della piazza: qualche sillaba indistinta, una risata lontana
+  if (r() < L.murmur * 0.25) {
+    const t0 = T + r() * 0.2;
+    const f = 160 + r() * 140;
+    const pan = r() * 1.4 - 0.7;
+    for (let k = 0; k < 2 + Math.floor(r() * 3); k++) voice(t0 + k * 0.13, f * (0.9 + r() * 0.25), 0.11, 'sawtooth', 0.006 * AMB_VOL, 0.95, { pan, lp: 900, rev: 0.4, attack: 0.02 });
+  }
+}
+
+/** Mix degli strati d'ambiente (0-1 ciascuno): sfumano da soli in un paio di secondi. */
+export function setAmbience(levels: AmbienceLevels | null) {
+  ambWant = levels;
+  if (!ctx) return;
+  if (!amb && levels) startAmbience();
+  if (amb && !levels) {
+    for (const bed of Object.values(amb.beds)) bed.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.6);
+  }
+}
+
+/** Campane del villaggio: rintocchi lenti (all'alba, o per annunciare la festa). */
+export function villageBells(n = 3, vol = 0.06) {
+  if (!ctx || !enabled) return;
+  const T = ctx.currentTime;
+  for (let k = 0; k < n; k++) bell(T + k * 1.6, k % 2 ? 174.6 : 196, vol, 4.5, 'sfx', 0.8);
+}
+
+/** Fuochi d'artificio: fischio che sale e scoppio con la pioggia di scintille. */
+export function fireworkSound(dist = 0) {
+  if (!ctx || !enabled) return;
+  const T = ctx.currentTime;
+  const v = Math.max(0.15, 1 - dist / 30);
+  voice(T, 900, 0.7, 'sine', 0.02 * v, 2.4, { rev: 0.4 });
+  noiseAt(T + 0.75, 0.6, 0.22 * v, 900, { rev: 0.7, sweep: 200 });
+  for (let i = 0; i < 8; i++) noiseAt(T + 0.85 + Math.random() * 0.7, 0.02, 0.06 * v, 5000, { type: 'highpass' });
 }
