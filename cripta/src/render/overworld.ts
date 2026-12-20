@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
-import { barkTex, groundTexture, leafTex, needleTex, plasterTex, rockTex, shingleTex, strataTex, woodTex } from './worldtex';
+import { buildMondoScene, type MondoScene } from './mondo';
+import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, plasterTex, rockTex, shingleTex, strataTex, woodTex } from './worldtex';
 
 function rngFrom(seed: number) {
   let s = seed >>> 0 || 1;
@@ -100,10 +101,98 @@ export interface OverworldScene {
    * case: muri e tetto diventano trasparenti quando coprono l'eroe. Nelle botteghe aperte `top`
    * (tetto e muro verso la camera) si sbiadisce anche quando l'eroe è dentro.
    */
+  /** il terreno a pezzi: `tick(x, z)` a ogni fotogramma dipinge i pezzi vicini alla camera */
+  ground: GroundChunks;
+  /** parti vive del mondo nuovo (acqua della cascata, rune della torre, lucciole, pale) */
+  mondo: MondoScene;
   houses: { meshes: THREE.Mesh[]; top: THREE.Mesh[]; x0: number; x1: number; z0: number; z1: number; fade: number; fadeTop: number; open: boolean }[];
 }
 
 let cache: { d: OverworldData; scene: OverworldScene } | null = null;
+
+/** pezzi di terreno dipinti a piena risoluzione tenuti in memoria */
+const MAX_SHARP = 9;
+
+export interface GroundChunks {
+  group: THREE.Group;
+  /** dipinge (a fette, entro un tempo) i pezzi vicini a (x, z); libera quelli lontani */
+  tick(x: number, z: number, radius?: number): void;
+  /** quanti pezzi sono dipinti a piena risoluzione */
+  sharp(): number;
+}
+
+/**
+ * Il terreno diviso in pezzi: subito un'anteprima leggera (4 pixel per casella) per tutti,
+ * poi la texture vera solo per i pezzi vicini alla camera, dipinta un po' per fotogramma.
+ */
+function groundChunks(d: OverworldData): GroundChunks {
+  const painter = groundPainter(d);
+  const group = new THREE.Group();
+  type Chunk = { x0: number; y0: number; nw: number; nh: number; mat: THREE.MeshStandardMaterial; low: THREE.Texture; hi: THREE.Texture | null; used: number };
+  const chunks: Chunk[] = [];
+  for (let y0 = 0; y0 < d.h; y0 += CHUNK)
+    for (let x0 = 0; x0 < d.w; x0 += CHUNK) {
+      const nw = Math.min(CHUNK, d.w - x0);
+      const nh = Math.min(CHUNK, d.h - y0);
+      const low = painter.job(x0, y0, nw, nh, GROUND_LOW).run(Infinity)!;
+      const mat = new THREE.MeshStandardMaterial({ map: low, roughness: 1 });
+      // tanti quadratini e non due triangoli enormi: la mappatura affine anni '90 deformerebbe tutto
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(nw, nh, Math.ceil(nw / 2), Math.ceil(nh / 2)), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x0 + nw / 2, 0, y0 + nh / 2);
+      m.receiveShadow = true;
+      group.add(m);
+      chunks.push({ x0, y0, nw, nh, mat, low, hi: null, used: 0 });
+    }
+  let busy: { c: Chunk; job: ReturnType<typeof painter.job> } | null = null;
+  let clock = 0;
+  let first = true;
+  const dist = (c: Chunk, x: number, z: number) => {
+    const dx = Math.max(c.x0 - x, 0, x - (c.x0 + c.nw));
+    const dz = Math.max(c.y0 - z, 0, z - (c.y0 + c.nh));
+    return Math.hypot(dx, dz);
+  };
+  return {
+    group,
+    sharp: () => chunks.filter((c) => c.hi).length,
+    tick(x, z, radius = 34) {
+      clock++;
+      for (const c of chunks) if (c.hi && dist(c, x, z) <= radius) c.used = clock;
+      if (!busy) {
+        // il pezzo più vicino ancora sfocato
+        let best: Chunk | null = null;
+        let bd = radius;
+        for (const c of chunks) {
+          if (c.hi) continue;
+          const dd = dist(c, x, z);
+          if (dd <= bd) (bd = dd), (best = c);
+        }
+        if (best) busy = { c: best, job: painter.job(best.x0, best.y0, best.nw, best.nh, 1) };
+      }
+      if (busy) {
+        // al primo fotogramma il pezzo sotto i piedi si dipinge tutto: niente terreno sfocato all'avvio
+        const ms = first && dist(busy.c, x, z) === 0 ? Infinity : 5;
+        const tex = busy.job.run(ms);
+        if (tex) {
+          const c = busy.c;
+          c.hi = tex;
+          c.used = clock;
+          c.mat.map = tex;
+          busy = null;
+          // troppi pezzi nitidi: si libera quello usato meno di recente (torna l'anteprima)
+          const sharp = chunks.filter((k) => k.hi);
+          if (sharp.length > MAX_SHARP) {
+            const old = sharp.reduce((a, b) => (a.used <= b.used ? a : b));
+            old.hi!.dispose();
+            old.hi = null;
+            old.mat.map = old.low;
+          }
+        }
+      }
+      first = false;
+    },
+  };
+}
 
 /** Costruisce il mondo una volta sola (dipingere il terreno costa): poi lo riusa. */
 export function buildOverworld(d: OverworldData, flame: (color: string) => THREE.Mesh): OverworldScene {
@@ -118,14 +207,9 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const rnd = rngFrom(97);
   const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95, ...extra });
 
-  // terreno
-  const tex = groundTexture(d);
-  // tanti quadratini e non due triangoli enormi: la mappatura affine anni '90 deformerebbe tutto
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(d.w, d.h, d.w / 2, d.h / 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(d.w / 2, 0, d.h / 2);
-  ground.receiveShadow = true;
-  group.add(ground);
+  // terreno: a pezzi di CHUNK caselle (una texture unica sarebbe troppo grande per i telefoni)
+  const ground = groundChunks(d);
+  group.add(ground.group);
   // bordo del mondo: un prato scuro tutto intorno, così oltre la mappa non c'è il vuoto
   const skirt = new THREE.Mesh(new THREE.PlaneGeometry(d.w + 80, d.h + 80, 28, 24), std('#1d2a18'));
   skirt.rotation.x = -Math.PI / 2;
@@ -1119,7 +1203,9 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     if (!m) return;
     for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
   });
-  return { group, lamps, water, waterMat, smoke, houses: houseFades };
+  // mondo nuovo: Torre dell'Infinito, mercato, arena, monumenti e luoghi segreti
+  const mondo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
+  return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, mondo };
 }
 
 /**

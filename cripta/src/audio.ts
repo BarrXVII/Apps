@@ -895,3 +895,45 @@ function schedule(c: NonNullable<typeof current>, def: TrackDef) {
     c.step++;
   }
 }
+
+// ───────────────────────── mondo: panchine, scavi, segreti ─────────────────────────
+
+let duck = 1;
+/** Seduti su una panchina la musica si abbassa piano (1 = normale, 0.35 = sottovoce). */
+export function setMusicDuck(k: number) {
+  if (Math.abs(k - duck) < 0.01) return;
+  duck = k;
+  if (ctx && music) music.gain.setTargetAtTime(MUSIC_VOL * musicVol * k, ctx.currentTime, 0.8);
+}
+
+/** Suoni del mondo: colpo di pala, scrigno che esce dalla buca, posto segreto, panorama. */
+export function playWorld(s: 'pala' | 'scrigno' | 'segreto' | 'panorama') {
+  if (!ctx || !enabled) return;
+  const v = 0.9 + Math.random() * 0.2;
+  const T = ctx.currentTime;
+  switch (s) {
+    case 'pala':
+      // la lama entra nella terra: tonfo sordo e terra che frana
+      noise(0.09, 0.4, 420 * v, 0, { type: 'lowpass' });
+      tone(95 * v, 0.12, 'sine', 0.18, 0.5);
+      noise(0.22, 0.12, 1600, 0.06, { type: 'bandpass', q: 0.8, sweep: 500 });
+      break;
+    case 'scrigno':
+      // legno che urta, poi un accordo che sale con lo scintillio
+      drum(T, 70, 0.35);
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.7, 'triangle', 0.05, 1, 0.18 + i * 0.09, { rev: 0.5 }));
+      for (let i = 0; i < 6; i++) tone(2093 + i * 260, 0.18, 'sine', 0.02, 1, 0.5 + i * 0.05, { rev: 0.6 });
+      break;
+    case 'segreto':
+      // arpeggio misterioso in minore, lungo riverbero
+      [440, 523.25, 659.25, 830.61, 987.77].forEach((f, i) => tone(f, 1.1, 'sine', 0.045, 1, i * 0.12, { rev: 0.8 }));
+      noise(1.2, 0.05, 3000, 0.1, { type: 'bandpass', q: 1, sweep: 6000, attack: 0.4 });
+      break;
+    case 'panorama':
+      // un respiro di vento e due note calme
+      noise(1.4, 0.08, 500, 0, { type: 'bandpass', q: 1.2, sweep: 1400, attack: 0.5 });
+      tone(392, 1.4, 'sine', 0.04, 1, 0.3, { rev: 0.7 });
+      tone(587.33, 1.6, 'sine', 0.03, 1, 0.7, { rev: 0.7 });
+      break;
+  }
+}

@@ -732,6 +732,27 @@ export function generateOverworld(): OverworldData {
   ].map((l) => ({ ...l, x: sc(l.x), y: sc(l.y) })) as Landmark[];
   for (const l of Object.values(LAIRS)) disk(l.x, l.y, 5.5, (x, y) => (keep[idx(x, y)] = 1));
   for (const l of landmarks) disk(l.x, l.y, 3, (x, y) => (keep[idx(x, y)] = 1));
+  // monumenti dei luoghi nuovi: pietre ritte, relitto, gigante, statue dei re, mulino. Le caselle
+  // MENHIR bloccano il passo; l'aspetto lo decide chi disegna (render/mondo.ts). Mai sulle strade.
+  {
+    const solid = (x: number, y: number) => {
+      const g = ground[idx(x, y)];
+      if (g === G.SENTIERO || g === G.PONTE || g === G.PIAZZA || g === G.ACQUA) return;
+      obj[idx(x, y)] = O.MENHIR;
+      keep[idx(x, y)] = 1;
+    };
+    const L = (id: string) => landmarks.find((l) => l.id === id)!;
+    const mh = L('menhir');
+    for (let k = 0; k < 7; k++) solid(Math.round(mh.x + Math.cos((k / 7) * Math.PI * 2 + 0.3) * 3.4), Math.round(mh.y + Math.sin((k / 7) * Math.PI * 2 + 0.3) * 3.4));
+    const rl = L('relitto');
+    for (let x = rl.x - 3; x <= rl.x + 3; x++) for (let y = rl.y - 2; y <= rl.y - 1; y++) solid(x, y);
+    const gi = L('gigante');
+    for (let x = gi.x - 1; x <= gi.x + 1; x++) for (let y = gi.y - 2; y <= gi.y - 1; y++) solid(x, y);
+    const rr = L('rupe-re');
+    for (const dx of [-3, 0, 3]) solid(rr.x + dx, rr.y - (dx ? 1 : 2));
+    const cv = L('colle-vento');
+    for (let x = cv.x; x <= cv.x + 1; x++) for (let y = cv.y - 2; y <= cv.y - 1; y++) solid(x, y);
+  }
   // rovine della torre: un anello di muri con un'apertura a sud
   const tw = landmarks.find((l) => l.id === 'torre')!;
   disk(tw.x, tw.y, 3.6, (x, y, d) => {
@@ -1147,7 +1168,7 @@ export function generateOverworld(): OverworldData {
     const views: [string, string, number, number, number, number][] = [
       ['lago-nero', 'Riva del Lago Nero', L('lago-nero').x, L('lago-nero').y, f(180), f(114)],
       ['colle-vento', 'Colle del Vento', L('colle-vento').x, L('colle-vento').y, L('colle-vento').x, L('colle-vento').y + 30],
-      ['cascata', 'Vasca della cascata', cs.x, cs.y + 4, cs.x, cs.y - 3],
+      ['cascata', 'Vasca della cascata', cs.x + 3, cs.y + 4, cs.x, cs.y - 3],
       ['rupe-re', 'Rupe dei Re', L('rupe-re').x, L('rupe-re').y, L('rupe-re').x - 30, L('rupe-re').y - 20],
       ['cratere', 'Orlo del Cratere', L('cratere').x, L('cratere').y + 5, L('cratere').x, L('cratere').y],
       ['oasi', 'Palme dell’Oasi', oa.x, oa.y + 2, oa.x + 4, oa.y - 1],

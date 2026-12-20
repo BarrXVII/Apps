@@ -1,4 +1,5 @@
 // Finestre del gioco di ruolo: dialogo con gli NPC, Grimorio delle tecniche e Diario con la mappa.
+import { worldCounts } from '../game/mondo';
 import { CATEGORIES, CATEGORY_BY_ID, TECHNIQUES, TECH_CAT, canUseTechnique, categoryOf, equippedPair, heroById, type Category } from '../game/heroes';
 import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
 import type { Profile } from '../game/save';
@@ -294,6 +295,8 @@ export interface JournalHooks {
   grimoire(): void;
   armory(): void;
   map(): void;
+  /** mondo: le mappe del tesoro in mano */
+  treasure?(): void;
   onClose(): void;
 }
 
@@ -311,6 +314,18 @@ function rewardChips(q: QuestDef) {
  * Diario: a sinistra le missioni divise fra storia e secondarie, con lo stato e una barra;
  * a destra la missione scelta, spiegata per intero, con obiettivo, ricompensa e "Segui".
  */
+/** Esplorazione del mondo: luoghi segreti, punti panoramici e tesori trovati. */
+function exploreLine(p: Profile) {
+  const c = worldCounts(p);
+  return h(
+    'p',
+    { class: 'jq-explore' },
+    h('span', null, `◇ Segreti ${c.segreti}/${c.segretiTot}`),
+    h('span', null, `◉ Panorami ${c.panorami}/${c.panoramiTot}`),
+    h('span', null, `✕ Tesori ${c.tesori}${c.mappe ? ` · mappe ${c.mappe}` : ''}`),
+  );
+}
+
 export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHooks) {
   let closed = false;
   const close = () => {
@@ -369,6 +384,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
             ...side.map(row),
           ].filter(Boolean) as HTMLElement[]
         : [h('p', { class: 'journal-empty' }, 'Nessuna missione in corso. Cerca gli abitanti con il “!” sopra la testa.')]),
+      exploreLine(p),
       done.length ? h('p', { class: 'jq-done' }, `✓ ${done.length} completat${done.length > 1 ? 'e' : 'a'}: ${done.map((q) => q.title).join(', ')}`) : '',
     );
     const q = list.find((x) => x.id === sel);
@@ -442,6 +458,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.map()) }, 'Mappa'),
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points})`),
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),
+          hooks.treasure && p.tesori?.mappe.length ? h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.treasure!()) }, `Tesori (${p.tesori.mappe.length})`) : null,
         ),
       ),
       h('div', { class: 'jq-cols' }, listEl, detail),
