@@ -39,6 +39,59 @@ export interface Rig {
 
 export type AttackStyle = 'fendente' | 'affondo' | 'tiro' | 'incanto' | 'schianto' | 'morso' | 'artiglio';
 
+/**
+ * Scatola con gli spigoli smussati: 24 vertici, 44 triangoli. Con l'ombreggiatura piatta lo
+ * smusso dà ai pezzi un bordo di luce (non sembrano più mattoncini incollati) e le normali
+ * morbide fanno gonfiare il contorno scuro senza crepe sugli angoli.
+ */
+function chamferBox(w: number, h: number, d: number, c: number): THREE.BufferGeometry {
+  const hx = w / 2, hy = h / 2, hz = d / 2;
+  const pos: number[] = [];
+  // per ogni angolo tre vertici: sulla faccia x, sulla faccia y e sulla faccia z
+  const vi = (sx: number, sy: number, sz: number, axis: number) => ((((sx > 0 ? 1 : 0) * 2 + (sy > 0 ? 1 : 0)) * 2 + (sz > 0 ? 1 : 0)) * 3 + axis);
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1])
+      for (const sz of [-1, 1]) {
+        pos.push(sx * hx, sy * (hy - c), sz * (hz - c));
+        pos.push(sx * (hx - c), sy * hy, sz * (hz - c));
+        pos.push(sx * (hx - c), sy * (hy - c), sz * hz);
+      }
+  const polys: number[][] = [];
+  const S = [-1, 1];
+  const corner = (a: number, sa: number, b: number, sb: number, cc: number, sc: number, axis: number) => {
+    const v = [0, 0, 0];
+    v[a] = sa;
+    v[b] = sb;
+    v[cc] = sc;
+    return vi(v[0], v[1], v[2], axis);
+  };
+  for (let a = 0; a < 3; a++) {
+    const b = (a + 1) % 3, cc = (a + 2) % 3;
+    for (const sa of S) polys.push([corner(a, sa, b, -1, cc, -1, a), corner(a, sa, b, 1, cc, -1, a), corner(a, sa, b, 1, cc, 1, a), corner(a, sa, b, -1, cc, 1, a)]);
+    // spigoli paralleli all'asse a
+    for (const sb of S) for (const sc of S) polys.push([corner(a, -1, b, sb, cc, sc, b), corner(a, -1, b, sb, cc, sc, cc), corner(a, 1, b, sb, cc, sc, cc), corner(a, 1, b, sb, cc, sc, b)]);
+  }
+  for (const sx of S) for (const sy of S) for (const sz of S) polys.push([vi(sx, sy, sz, 0), vi(sx, sy, sz, 1), vi(sx, sy, sz, 2)]);
+  const idx: number[] = [];
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  for (const p of polys)
+    for (let i = 1; i < p.length - 1; i++) {
+      let t = [p[0], p[i], p[i + 1]];
+      A.fromArray(pos, t[0] * 3);
+      B.fromArray(pos, t[1] * 3);
+      C.fromArray(pos, t[2] * 3);
+      const n = B.clone().sub(A).cross(C.clone().sub(A));
+      // solido convesso centrato nell'origine: la normale deve puntare verso l'esterno
+      if (n.dot(A.add(B).add(C)) < 0) t = [t[0], t[2], t[1]];
+      idx.push(...t);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 class Kit {
   mats: THREE.MeshStandardMaterial[] = [];
   private cache = new Map<string, THREE.MeshStandardMaterial>();
@@ -74,9 +127,12 @@ class Kit {
     // due pezzi con una faccia sullo stesso piano tremolano (z-fighting) mentre l'eroe si muove:
     // ognuno è più grosso di 0,6–3 mm, a turno, così le facce non coincidono mai esattamente
     const e = 0.0006 * (((this.nBox++ * 3) % 5) + 1);
-    return this.mesh(new THREE.BoxGeometry(w + e, h + e, d + e), color, o);
+    // i pezzi grandi hanno gli spigoli smussati; i dettagli minuti restano scatole semplici
+    const m = Math.min(w, h, d);
+    const geo = m >= 0.045 ? chamferBox(w + e, h + e, d + e, Math.min(0.03, m * 0.2)) : new THREE.BoxGeometry(w + e, h + e, d + e);
+    return this.mesh(geo, color, o);
   }
-  sph(r: number, color: string, o?: Parameters<Kit['mat']>[1], seg = 10) {
+  sph(r: number, color: string, o?: Parameters<Kit['mat']>[1], seg = 12) {
     return this.mesh(new THREE.SphereGeometry(r, seg, Math.max(6, seg - 2)), color, o);
   }
   cyl(rt: number, rb: number, h: number, color: string, o?: Parameters<Kit['mat']>[1], seg = 8) {
@@ -97,6 +153,14 @@ function group(...children: THREE.Object3D[]) {
   const g = new THREE.Group();
   for (const c of children) g.add(c);
   return g;
+}
+
+/** Un'asta dritta (box) da un punto all'altro: per corde, stanghette, archi fatti a segmenti. */
+function seg(k: Kit, a: THREE.Vector3, b: THREE.Vector3, t: number, color: string, o?: Parameters<Kit['mat']>[1]) {
+  const m = k.box(t, t, a.distanceTo(b) + t * 0.8, color, o);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.clone().sub(a).normalize());
+  return m;
 }
 
 // ───────────────────────── colori ─────────────────────────
@@ -138,18 +202,20 @@ function weapon(k: Kit, w: Weapon, s: Skin): THREE.Object3D {
       return g;
     }
     case 'arco': {
-      const limb = (y: number, flip: number) => {
-        const m = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 4, 8, Math.PI * 0.6), k.mat(s.second));
-        m.castShadow = true;
-        return at(m, 0, y, 0.08, 0, Math.PI / 2, flip > 0 ? Math.PI * 0.2 : Math.PI * 1.2);
-      };
-      return group(
-        limb(-0.12, 1),
-        limb(-0.38, -1),
-        at(k.box(0.05, 0.12, 0.05, LEATHER), 0, -0.25, 0.08),
-        at(k.box(0.008, 0.58, 0.008, '#d8d0c0'), 0, -0.25, -0.06),
-        at(k.cone(0.03, 0.06, s.trim, glow, 4), 0, 0.06, 0.08),
-      );
+      // l'impugnatura sta nella mano; i flettenti curvano in avanti e tornano indietro fino alle punte,
+      // dove si lega la corda: niente pezzi staccati
+      const g = new THREE.Group();
+      const V = (y: number, z: number) => new THREE.Vector3(0, y, z);
+      const cy = -0.06;
+      g.add(at(k.box(0.05, 0.13, 0.05, LEATHER), 0, cy, 0.08));
+      for (const sy of [1, -1]) {
+        const pts = [V(cy + sy * 0.05, 0.08), V(cy + sy * 0.15, 0.085), V(cy + sy * 0.24, 0.05), V(cy + sy * 0.29, -0.05)];
+        for (let i = 0; i < pts.length - 1; i++) g.add(seg(k, pts[i], pts[i + 1], 0.034 - i * 0.005, s.second));
+        g.add(at(k.box(0.03, 0.03, 0.03, s.trim, METAL), 0, cy + sy * 0.29, -0.05));
+      }
+      g.add(at(k.box(0.008, 0.58, 0.008, '#d8d0c0'), 0, cy, -0.05));
+      g.add(at(k.cone(0.03, 0.06, s.trim, glow, 4), 0, cy + 0.33, -0.05));
+      return g;
     }
     case 'spada-scudo':
       return group(
@@ -234,7 +300,7 @@ function weapon(k: Kit, w: Weapon, s: Skin): THREE.Object3D {
     case 'padella':
       // la mannaia della cuoca dei dannati
       return group(
-        at(k.box(0.035, 0.18, 0.035, WOOD), 0, -0.18, 0.04),
+        at(k.box(0.035, 0.28, 0.035, WOOD), 0, -0.13, 0.03),
         at(k.box(0.2, 0.26, 0.025, blade, METAL), 0.06, -0.4, 0.04),
         at(k.box(0.2, 0.03, 0.03, shade(blade, 0.6)), 0.06, -0.27, 0.04),
         at(k.box(0.06, 0.08, 0.03, '#6a0f14'), 0.12, -0.5, 0.05),
@@ -366,10 +432,11 @@ function weapon(k: Kit, w: Weapon, s: Skin): THREE.Object3D {
 
 function dagger(k: Kit, s: Skin, blade: string) {
   return group(
-    at(k.box(0.045, 0.26, 0.014, blade, METAL), 0, -0.36, 0.05, 0, 0, 0.08),
-    at(k.cone(0.023, 0.06, blade, METAL, 4), 0.01, -0.52, 0.05, Math.PI, 0, 0.08),
-    at(k.box(0.12, 0.025, 0.04, s.trim, METAL), 0, -0.22, 0.05),
-    at(k.box(0.035, 0.09, 0.035, LEATHER), 0, -0.16, 0.05),
+    at(k.box(0.045, 0.26, 0.014, blade, METAL), 0, -0.26, 0.05, 0, 0, 0.08),
+    at(k.cone(0.023, 0.06, blade, METAL, 4), 0.01, -0.42, 0.05, Math.PI, 0, 0.08),
+    at(k.box(0.12, 0.025, 0.04, s.trim, METAL), 0, -0.125, 0.05),
+    // l'impugnatura sale dentro il pugno
+    at(k.box(0.035, 0.12, 0.035, LEATHER), 0, -0.055, 0.05),
   );
 }
 
@@ -396,7 +463,38 @@ function offhand(k: Kit, w: Weapon, s: Skin): THREE.Object3D | null {
 
 // ───────────────────────── cappelli ─────────────────────────
 
-function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
+/** La "calotta" della testa (capelli o cranio): centro e raggio, nelle coordinate della testa. */
+interface Shell {
+  c: THREE.Vector3;
+  R: number;
+}
+
+/** Mette un pezzo sulla calotta: appoggiato alla superficie nella direzione `dir`, con la faccia +z verso l'esterno. */
+function onShell<T extends THREE.Object3D>(o: T, sh: Shell, dir: THREE.Vector3, lift = 0): T {
+  const d = dir.clone().normalize();
+  o.position.copy(sh.c).addScaledVector(d, sh.R + lift);
+  o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
+  return o;
+}
+
+/** Una stanghetta, un laccio o una ciocca che corre sulla calotta da una direzione all'altra, a segmenti. */
+function alongShell(k: Kit, g: THREE.Object3D, sh: Shell, from: THREE.Vector3, to: THREE.Vector3, lift: number, thick: number, color: string, n = 4) {
+  const a = from.clone().normalize();
+  const b = to.clone().normalize();
+  let prev = sh.c.clone().addScaledVector(a, sh.R + lift);
+  for (let i = 1; i <= n; i++) {
+    const d = a.clone().lerp(b, i / n).normalize();
+    const p = sh.c.clone().addScaledVector(d, sh.R + lift);
+    const len = p.distanceTo(prev);
+    const seg = k.box(thick, thick, len + thick * 0.9, color);
+    seg.position.copy(p).add(prev).multiplyScalar(0.5);
+    seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), p.clone().sub(prev).normalize());
+    g.add(seg);
+    prev = p;
+  }
+}
+
+function hat(k: Kit, h: Hat, s: Skin, r: number, shell?: Shell): THREE.Object3D | null {
   const glow = glowOf(s, 0.9);
   switch (h) {
     case 'nessuno':
@@ -490,12 +588,12 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
         at(k.cyl(r * 0.25, r * 0.25, 0.04, s.glow ?? s.trim, glowOf(s, 1.6)), r * 0.45, r * 0.3, r * 0.85, Math.PI / 2, 0, 0),
       );
     case 'chignon':
+      // i capelli (calotta e crocchia) li disegna già la testa, col colore dell'eroe:
+      // qui solo lo spillone che attraversa la crocchia e il nastro alla sua base
       return group(
-        at(k.sph(r * 1.06, s.second, {}, 8), 0, r * 0.2, -r * 0.12),
-        at(k.sph(r * 0.48, s.second, {}, 8), 0, r * 0.95, -r * 0.55),
-        at(k.box(r * 0.08, r * 0.08, r * 1.4, s.trim, glow), 0, r * 1.0, -r * 0.55, 0, 0.6, 0),
-        at(k.box(r * 0.5, r * 1.6, r * 0.3, s.second), -r * 0.8, -r * 0.3, -r * 0.3),
-        at(k.box(r * 0.5, r * 1.6, r * 0.3, s.second), r * 0.8, -r * 0.3, -r * 0.3),
+        at(k.box(r * 0.08, r * 0.08, r * 1.3, s.trim, glow), 0, r * 0.98, -r * 0.55, 0, 0.6, 0),
+        at(k.sph(r * 0.08, s.trim, glow, 8), -r * 0.36, r * 0.98, -r * 1.05),
+        at(k.cyl(r * 0.4, r * 0.44, r * 0.12, s.second, {}, 12), 0, r * 0.74, -r * 0.5, -0.6, 0, 0),
       );
     case 'velo':
       return group(
@@ -528,19 +626,30 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
       );
     }
     case 'occhiali': {
-      // occhiali da vista alzati sulla testa: due lenti trasparenti sopra la fronte e le stanghette sui capelli
+      // occhiali da vista alzati sulla testa: le lenti poggiano sulla calotta (capelli o cranio) sopra la fronte,
+      // inclinate come lei, e le stanghette corrono sui capelli fino sopra le orecchie
+      const sh: Shell = shell ?? { c: new THREE.Vector3(0, 0, 0), R: r };
       const frame = s.specs ?? s.trim;
       const g = new THREE.Group();
+      const lensM = new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.2 });
+      const lw = r * 0.5;
+      const lh = r * 0.32;
+      const el = 0.88; // quanto in alto sulla testa: angolo sopra l'orizzonte
+      const dirAt = (x: number) => new THREE.Vector3(x, Math.sin(el), Math.cos(el));
       for (const x of [-1, 1]) {
-        const lens = new THREE.Mesh(new THREE.BoxGeometry(r * 0.62, r * 0.4, 0.02), new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.2 }));
-        g.add(at(lens, x * r * 0.38, r * 0.98, r * 0.42, -1.0, 0, 0));
-        // montatura attorno alla lente
-        g.add(at(k.box(r * 0.66, r * 0.07, 0.035, frame), x * r * 0.38, r * 1.1, r * 0.3, -1.0, 0, 0));
-        g.add(at(k.box(r * 0.66, r * 0.05, 0.03, frame), x * r * 0.38, r * 0.86, r * 0.56, -1.0, 0, 0));
-        // stanghetta che corre sui capelli verso l'orecchio
-        g.add(at(k.box(0.025, 0.025, r * 1.2, frame), x * r * 0.86, r * 0.72, -r * 0.1, -0.35, 0, 0));
+        const lens = new THREE.Group();
+        lens.add(new THREE.Mesh(new THREE.BoxGeometry(lw, lh, 0.012), lensM));
+        // montatura: quattro bordi attorno alla lente
+        lens.add(at(k.box(lw + 0.03, 0.022, 0.02, frame), 0, lh / 2 + 0.006, 0));
+        lens.add(at(k.box(lw + 0.03, 0.018, 0.02, frame), 0, -lh / 2 - 0.004, 0));
+        for (const sx of [-1, 1]) lens.add(at(k.box(0.02, lh + 0.02, 0.02, frame), sx * (lw / 2 + 0.006), 0, 0));
+        // la lente segue la curva della testa: un po' girata verso l'esterno
+        g.add(onShell(lens, sh, dirAt(x * 0.36), 0.012));
       }
-      g.add(at(k.box(r * 0.16, r * 0.06, 0.03, frame), 0, r * 0.98, r * 0.44, -1.0, 0, 0));
+      // ponte sul naso degli occhiali, al centro
+      g.add(onShell(k.box(r * 0.2, 0.02, 0.02, frame), sh, dirAt(0), 0.014));
+      // stanghette: dal bordo esterno delle lenti giù lungo i capelli fino sopra le orecchie
+      for (const x of [-1, 1]) alongShell(k, g, sh, dirAt(x * 0.68), new THREE.Vector3(x * 0.95, 0.12, -0.32), 0.01, 0.022, frame, 5);
       return g;
     }
     case 'parka': {
@@ -767,7 +876,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       const rc = s.glow ?? s.trim;
       body.add(at(k.box(torsoW * 0.9, 0.16, 0.06, shade(s.main, 0.75)), 0, top + 0.06, -0.1));
       body.add(at(k.box(0.06, torsoH * 1.1, 0.025, s.second), 0, torsoY, zf + 0.004, 0, 0, 0.55));
-      for (let i = 0; i < 3; i++) body.add(at(k.box(0.025, 0.025, 0.03, rc, { emissive: rc, ei: 1.8 }), -0.08 + i * 0.08, torsoY + 0.12 - i * 0.12, zf + 0.018));
+      for (let i = 0; i < 3; i++) body.add(at(k.box(0.025, 0.025, 0.03, rc, { emissive: rc, ei: 1.8 }), -0.08 + i * 0.08, torsoY + 0.12 - i * 0.12, zf + 0.008));
       break;
     }
     case 'pelli': {
@@ -780,7 +889,14 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
         body.add(at(k.sph(r, shade(s.second, 1.3), {}, 6), x, torsoY + y, zf - r * 0.5));
       for (let i = 0; i < 5; i++) {
         const t = -0.9 + i * 0.45;
-        body.add(at(k.cone(0.018, 0.07, BONE, {}, 4), Math.sin(t) * 0.13, top - 0.06 - Math.cos(t) * 0.05, zf + 0.03, Math.PI, 0, 0));
+        body.add(at(k.cone(0.018, 0.07, BONE, {}, 4), Math.sin(t) * 0.13, top - 0.06 - Math.cos(t) * 0.05, zf + 0.014, Math.PI, 0, 0));
+      }
+      // il laccio di cuoio da cui pendono le zanne, che gira attorno al collo
+      for (let i = 0; i < 6; i++) {
+        const t0 = -1.15 + i * 0.46;
+        const t1 = t0 + 0.46;
+        const P = (t: number) => new THREE.Vector3(Math.sin(t) * 0.14, top - 0.025 - Math.cos(t) * 0.05, zf + 0.012);
+        body.add(seg(k, P(t0), P(t1), 0.014, LEATHER));
       }
       break;
     }
@@ -799,7 +915,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       at(tails, 0, legH + 0.04, -0.15);
       body.add(tails);
       sway.push(tails);
-      body.add(at(k.cyl(0.04, 0.04, 0.02, '#c9a227', METAL, 8), -torsoW * 0.28, top - 0.1, zf + 0.01, Math.PI / 2, 0, 0));
+      body.add(at(k.cyl(0.04, 0.04, 0.02, '#c9a227', METAL, 10), -torsoW * 0.28, top - 0.1, zf + 0.004, Math.PI / 2, 0, 0));
       break;
     }
     case 'felpa': {
@@ -858,10 +974,10 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       for (let i = 0; i < 2; i++)
         for (let j = 0; j < 7; j++) {
           const t = -1 + (j / 6) * 2;
-          body.add(at(k.box(0.035, 0.022, 0.02, '#c9a227', METAL), t * torsoW * 0.36, top - 0.08 - i * 0.07 - (1 - t * t) * 0.07, zf + 0.01));
+          body.add(at(k.box(0.035, 0.022, 0.02, '#c9a227', METAL), t * torsoW * 0.36, top - 0.08 - i * 0.07 - (1 - t * t) * 0.07, zf + 0.002));
         }
       const gem = s.glow ?? '#b0203a';
-      body.add(at(k.cyl(0.05, 0.05, 0.02, '#c9a227', METAL, 8), 0, top - 0.25, zf + 0.012, Math.PI / 2, 0, 0), at(k.box(0.035, 0.035, 0.03, gem, { emissive: gem, ei: 1.6 }), 0, top - 0.25, zf + 0.025));
+      body.add(at(k.cyl(0.05, 0.05, 0.02, '#c9a227', METAL, 10), 0, top - 0.25, zf + 0.004, Math.PI / 2, 0, 0), at(k.box(0.035, 0.035, 0.03, gem, { emissive: gem, ei: 1.6 }), 0, top - 0.25, zf + 0.016));
       break;
     }
   }
@@ -900,7 +1016,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   if (ex.has('catene')) {
     for (let i = 0; i < 8; i++) {
       const t = i / 7;
-      body.add(at(k.box(0.035, 0.025, 0.02, IRON, METAL), -torsoW / 2 + 0.04 + t * (torsoW - 0.08), legH + torsoH - 0.06 - t * (torsoH - 0.14), 0.16, 0, 0, i % 2 ? 0.6 : -0.6));
+      body.add(at(k.box(0.035, 0.025, 0.02, IRON, METAL), -torsoW / 2 + 0.04 + t * (torsoW - 0.08), legH + torsoH - 0.06 - t * (torsoH - 0.14), zf + 0.004, 0, 0, i % 2 ? 0.6 : -0.6));
     }
   }
   if (ex.has('rune')) {
@@ -911,7 +1027,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       [0, 0.2, 0.1, 0.022],
       [0, 0.06, 0.022, 0.07],
     ])
-      body.add(at(k.box(w, hh, 0.012, c, { emissive: c, ei: 1.8 }), x, legH + y + 0.08, 0.172));
+      body.add(at(k.box(w, hh, 0.014, c, { emissive: c, ei: 1.8 }), x, legH + y + 0.08, zf + 0.004));
   }
   if (ex.has('borsa')) {
     // borsa a tracolla: cinghia nera di traverso con le borchie d'argento e la borsetta sul fianco
@@ -943,6 +1059,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   const puffy = chest === 'piumino' || chest === 'felpa';
   const arm = (side: number) => {
     const g = group(
+      // giunto della spalla arrotondato: quando il braccio oscilla non si apre una fessura col busto
+      at(k.sph(0.074, s.main, {}, 12), 0, -0.03, 0),
       at(k.box(0.13, 0.12, 0.14, s.main), 0, -0.04, 0),
       at(k.box(0.11, 0.16, 0.12, s.main), 0, -0.16, 0),
       at(k.box(0.125, 0.15, 0.13, puffy ? s.main : shade(s.second, 0.9)), 0, -0.29, 0),
@@ -1009,8 +1127,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       [-0.05, 0.1],
       [0.03, 0.07],
     ]) {
-      armL.add(at(k.cyl(0.02, 0.02, hh, '#e8e0c8', {}, 5), x, 0.06 + hh / 2, 0));
-      armL.add(at(k.cone(0.015, 0.04, '#ffcc55', { emissive: '#ffaa22', ei: 2 }, 4), x, 0.08 + hh, 0));
+      armL.add(at(k.cyl(0.02, 0.02, hh, '#e8e0c8', {}, 5), x, 0.015 + hh / 2, 0));
+      armL.add(at(k.cone(0.015, 0.04, '#ffcc55', { emissive: '#ffaa22', ei: 2 }, 4), x, 0.03 + hh, 0));
     }
   }
 
@@ -1026,7 +1144,14 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   head.add(skull);
   // punto sulla superficie della testa: i pezzi del viso stanno appoggiati sopra, non dentro
   const surf = (x: number, y: number) => Math.sqrt(Math.max(0, headR * headR - x * x - y * y));
-  const onFace = (o: THREE.Object3D, x: number, y: number, lift = 0.004, rz = 0) => head.add(at(o, x, y, surf(x, y) + lift, 0, 0, rz));
+  // sotto la maschera (naso, bocca, guance) non si disegna niente: spunterebbe attraverso la stoffa
+  const masked = ex.has('maschera');
+  const onFace = (o: THREE.Object3D, x: number, y: number, lift = 0.004, rz = 0) => {
+    if (masked && y < -headR * 0.1) return;
+    // il pezzo si gira come la superficie della testa in quel punto: occhi e bocca restano
+    // appoggiati anche visti di tre quarti, invece di sporgere come targhette piatte
+    head.add(at(o, x, y, surf(x, y) + lift, -Math.asin(Math.max(-0.9, Math.min(0.9, y / headR))) * 0.85, Math.asin(Math.max(-0.9, Math.min(0.9, x / headR))) * 0.85, rz));
+  };
   const hairC = look.color;
   const angry = face.has('cicatrice') || face.has('benda');
   const ex0 = headR * 0.4;
@@ -1102,8 +1227,14 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   if (face.has('orecchini')) for (const x of [-1, 1]) head.add(at(k.sph(0.022, '#d8dce4', METAL, 5), x * headR * 1.02, -headR * 0.18, 0.02));
   if (face.has('rughe')) for (const y of [0.5, 0.58]) onFace(k.box(headR * 0.5, 0.01, 0.02, shade(s.skin, 0.7)), 0, headR * y, 0.004);
   if (ex.has('maschera')) {
-    head.add(at(k.box(headR * 1.86, headR * 0.56, headR * 0.6, s.second), 0, -headR * 0.6, headR * 0.6));
-    head.add(at(k.box(headR * 1.88, headR * 0.06, headR * 0.6, shade(s.second, 1.5)), 0, -headR * 0.33, headR * 0.6));
+    // maschera di stoffa che fascia naso e mento seguendo la testa (non un blocco davanti alla faccia)
+    const mk = (r: number, t0: number, t1: number, col: string) => {
+      const m = k.mesh(new THREE.SphereGeometry(r, 18, 4, Math.PI / 2 - 1.75, 3.5, t0, t1 - t0), col);
+      m.scale.set(1.04, 0.98, 1);
+      head.add(m);
+    };
+    mk(headR * 1.045, 1.72, 2.75, s.second);
+    mk(headR * 1.06, 1.68, 1.8, shade(s.second, 1.5));
   }
   if (ex.has('barba')) {
     // barba sotto la bocca, baffi a parte: si vedono naso e sorriso
@@ -1118,21 +1249,47 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   const closed = hatKind === 'elmo-chiuso' || hatKind === 'elmo';
   const hi = shade(hairC, 1.5);
   const style: HairStyle = hatKind === 'chignon' ? 'chignon' : look.hair;
+  // calotta dei capelli: ci poggiano sopra occhiali e cappelli
+  const hairShell: Shell = style === 'rasati' ? { c: new THREE.Vector3(0, headR * 0.1, -headR * 0.1), R: headR * 1.04 } : { c: new THREE.Vector3(0, headR * 0.14, -headR * 0.12), R: headR * 1.07 };
+  const bald = covered && !(hatKind === 'chignon' && !helm);
   if (!covered || (hatKind === 'chignon' && !helm)) {
     if (style !== 'rasati') {
-      head.add(at(k.sph(headR * 1.07, hairC, {}, 10), 0, headR * 0.14, -headR * 0.12));
-      // frangia a ciocche
-      for (const [x, ln, rz] of [[-0.55, 0.42, 0.35], [-0.18, 0.5, 0.12], [0.2, 0.46, -0.15], [0.55, 0.38, -0.35]] as const)
-        head.add(at(k.box(headR * 0.42, headR * ln, headR * 0.3, hairC), x * headR, headR * (0.86 - ln * 0.2), headR * 0.62, -0.42, 0, rz));
-      head.add(at(k.box(headR * 0.7, headR * 0.08, headR * 0.3, hi), -headR * 0.15, headR * 0.92, headR * 0.42, -0.4, 0, 0.1));
+      // calotta larga come il cranio (che è un po' schiacciato ai lati)
+      const cap = at(k.sph(hairShell.R, hairC, {}, 18), hairShell.c.x, hairShell.c.y, hairShell.c.z);
+      cap.scale.set(1.04, 1, 1);
+      head.add(cap);
+      // frangia a ciocche affusolate che scendono aderenti alla fronte (non alette che sporgono)
+      for (const [x, ln, tw] of [[-0.62, 0.42, 0.25], [-0.3, 0.5, 0.1], [0.02, 0.46, -0.05], [0.34, 0.5, -0.12], [0.62, 0.4, -0.25]] as const) {
+        const d = new THREE.Vector3(x, 0.62, 0.78).normalize();
+        const base = hairShell.c.clone().addScaledVector(d, hairShell.R - 0.004);
+        // tangente alla calotta, verso il basso e in avanti
+        const tan = new THREE.Vector3(0, -1, 0).addScaledVector(d, d.y).normalize();
+        const len = headR * ln;
+        const lock = k.cone(headR * 0.24, len, hairC, {}, 4);
+        // asse della ciocca lungo la tangente (punta in giù), lato piatto sulla testa
+        lock.scale.set(1, 1, 0.45);
+        lock.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(tan, d), tan, d));
+        lock.position.copy(base).addScaledVector(tan, len * 0.42).addScaledVector(d, 0.004);
+        lock.rotateOnWorldAxis(d, tw);
+        head.add(lock);
+      }
+      // riflesso di luce sui capelli
+      head.add(onShell(k.box(headR * 0.62, headR * 0.07, 0.012, hi), hairShell, new THREE.Vector3(-0.2, 0.92, 0.42), 0.002));
     } else {
-      head.add(at(k.sph(headR * 1.015, hairC, {}, 10), 0, headR * 0.2, -headR * 0.08));
+      // capelli rasati: una calotta corta che copre anche la nuca, con l'attaccatura alta sulla fronte
+      const cap = at(k.sph(hairShell.R, hairC, {}, 18), hairShell.c.x, hairShell.c.y, hairShell.c.z);
+      cap.scale.set(1.04, 1, 1);
+      head.add(cap);
     }
     if (style === 'lunghi') {
+      // la massa dietro: un volume arrotondato che esce da sotto la calotta e scende sulla schiena,
+      // con le punte in fondo (prima era una lastra con gli spigoli che bucavano i capelli)
       const back = new THREE.Group();
-      at(back, 0, headR * 0.3, -headR * 0.55);
-      back.add(at(k.box(headR * 1.9, headR * 2.2, headR * 0.35, hairC), 0, -headR * 1.0, 0));
-      back.add(at(k.box(headR * 1.5, headR * 0.1, headR * 0.36, hi), 0, -headR * 0.2, 0.01));
+      at(back, 0, headR * 0.2, -headR * 0.6);
+      const mass = at(k.sph(headR, hairC, {}, 14), 0, -headR * 0.8, -headR * 0.14);
+      mass.scale.set(0.92, 1.1, 0.34);
+      back.add(mass);
+      for (let i = 0; i < 5; i++) back.add(at(k.cone(headR * 0.2, headR * 0.42, i % 2 ? hairC : shade(hairC, 0.85), {}, 4), -headR * 0.56 + i * headR * 0.28, -headR * 1.86 + Math.abs(i - 2) * headR * 0.1, -headR * 0.14, Math.PI, Math.PI / 4, 0));
       head.add(back);
       sway.push(back);
       for (const x of [-1, 1]) head.add(at(k.box(headR * 0.4, headR * 1.7, headR * 0.4, hairC), x * headR * 0.92, -headR * 0.55, headR * 0.05));
@@ -1175,7 +1332,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       for (const x of [-1, 1]) head.add(at(k.box(headR * 0.3, headR * 1.5, headR * 0.3, hairC), x * headR * 1.02, -headR * 0.55, headR * 0.12));
   }
   // con un elmo indossato il cappello di serie lascia il posto all'elmo
-  const ht = worn.has('elmo') ? null : hat(k, hatKind, s, headR);
+  const ht = worn.has('elmo') ? null : hat(k, hatKind, s, headR, bald ? { c: new THREE.Vector3(0, 0, 0), R: headR * 1.02 } : hairShell);
   if (ht) head.add(ht);
   body.add(head);
 
@@ -1349,6 +1506,8 @@ function buildGolem(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin): Rig 
   at(legR, 0.17, 0.36, 0);
   body.add(legL, legR);
   body.add(at(k.box(0.7, 0.55, 0.44, s.main), 0, 0.66, 0));
+  // bacino: lega il busto alle gambe (prima tra i due c'era una fessura)
+  body.add(at(k.box(0.5, 0.12, 0.34, shade(s.second, 0.9)), 0, 0.37, 0));
   // lapide sul petto con la croce che brilla
   body.add(at(k.box(0.36, 0.42, 0.06, shade(s.main, 1.25)), 0, 0.68, 0.23));
   body.add(at(k.cyl(0.18, 0.18, 0.06, shade(s.main, 1.25), {}, 8), 0, 0.89, 0.23, Math.PI / 2, 0, 0));
@@ -1783,12 +1942,19 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       const legR = legL.clone(true);
       // catena con una palla di ferro trascinata
       legL.add(at(k.box(0.17, 0.04, 0.17, IRON, METAL), 0, -0.36, 0), at(k.sph(0.09, IRON, METAL, 7), -0.05, -0.4, -0.3));
+      for (let i = 0; i < 3; i++) {
+        const t0 = i / 3, t1 = (i + 1) / 3;
+        const P0 = new THREE.Vector3(-0.05 * t0, -0.36 - 0.06 * t0 - Math.sin(t0 * Math.PI) * 0.03, -0.08 - 0.15 * t0);
+        const P1 = new THREE.Vector3(-0.05 * t1, -0.36 - 0.06 * t1 - Math.sin(t1 * Math.PI) * 0.03, -0.08 - 0.15 * t1);
+        legL.add(seg(k, P0, P1, 0.025, IRON, METAL));
+      }
       at(legL, -0.12, 0.46, 0);
       at(legR, 0.12, 0.46, 0);
       body.add(legL, legR);
       const belly = k.sph(0.3, skin, {}, 9);
       belly.scale.set(1, 1.05, 0.9);
       body.add(at(belly, 0, 0.78, 0.02));
+      body.add(at(k.box(0.36, 0.14, 0.26, rag), 0, 0.5, 0.01));
       rags(body, 6, 0.5, 0.36, rag, 0, 0.98, 0.18, -0.08);
       // alghe che pendono
       for (let i = 0; i < 4; i++) body.add(at(k.box(0.03, 0.26, 0.02, a), -0.2 + i * 0.13, 0.9, 0.27 - (i % 2) * 0.05, 0, 0, (i - 1.5) * 0.2));
@@ -1862,7 +2028,7 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         for (const x of [-0.03, 0, 0.03]) g.add(at(k.cone(0.014, 0.14, '#1a1410', {}, 3), x, -0.56, 0.06, Math.PI + 0.4, 0, 0));
         return g;
       };
-      const arm = (side: number) => at(claws(group(at(k.box(0.07, 0.3, 0.07, skin), 0, -0.15, 0), at(k.box(0.06, 0.24, 0.06, shade(skin, 0.85)), 0, -0.4, 0.04))), side * 0.22, 0.86, 0.14);
+      const arm = (side: number) => at(claws(group(at(k.box(0.07, 0.3, 0.07, skin), 0, -0.15, 0), at(k.box(0.06, 0.24, 0.06, shade(skin, 0.85)), 0, -0.4, 0.04))), side * 0.19, 0.86, 0.12);
       const armL = arm(-1);
       const armR = arm(1);
       body.add(armL, armR);
@@ -1938,6 +2104,7 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       const torso = k.mesh(new THREE.DodecahedronGeometry(0.46), rock);
       torso.scale.set(1.15, 0.95, 0.85);
       body.add(at(torso, 0, 0.92, 0));
+      body.add(at(k.box(0.56, 0.16, 0.36, shade(rock, 0.8)), 0, 0.47, 0));
       // crepe di lava sul petto
       for (let i = 0; i < 4; i++) body.add(at(k.box(0.04, 0.22, 0.03, a, P(a, 2.2)), -0.16 + i * 0.11, 0.9 + (i % 2) * 0.08, 0.38, 0, 0, (i - 1.5) * 0.4));
       body.add(at(k.mesh(new THREE.DodecahedronGeometry(0.16), shade(rock, 1.15)), -0.3, 1.3, -0.1));
@@ -2071,6 +2238,7 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       at(legR, 0.09, 0.46, 0);
       body.add(legL, legR);
       body.add(at(k.box(0.26, 0.08, 0.13, c), 0, 0.47, 0));
+      body.add(at(k.box(0.05, 0.1, 0.05, c), 0, 0.53, -0.05));
       body.add(at(ribcage(0.28, c), 0, 0.75, 0));
       // mantellina sulle spalle e mantello lungo a brandelli
       body.add(at(k.cyl(0.18, 0.26, 0.2, cloak, {}, 8), 0, 0.92, 0));
@@ -2452,6 +2620,7 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       // emblema col teschio
       body.add(at(k.box(0.1, 0.1, 0.03, BONE), 0, 0.88, 0.17), at(k.box(0.025, 0.025, 0.02, a, P(a, 2.4)), -0.025, 0.9, 0.19), at(k.box(0.025, 0.025, 0.02, a, P(a, 2.4)), 0.025, 0.9, 0.19));
       body.add(at(k.box(0.48, 0.07, 0.3, LEATHER), 0, 0.6, 0), at(k.box(0.08, 0.07, 0.04, '#9a7a3a', METAL), 0, 0.6, 0.16));
+      body.add(at(k.box(0.38, 0.12, 0.24, '#3e3f48', METAL), 0, 0.51, 0));
       // mantello lacero
       rags(body, 7, 0.62, 0.95, '#3a060c', 0, 1.02, -0.18, 0.12);
       const arm = (side: number) => {
@@ -2701,6 +2870,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       torso.scale.set(1.05, 1.05, 0.85);
       body.add(at(torso, 0, 0.82, 0.02));
       body.add(at(k.cyl(0.28, 0.3, 0.12, cloth, {}, 10), 0, 0.6, 0));
+      // calzoni: dalla cintura alle cosce (prima tra le gambe e il busto si vedeva il vuoto)
+      body.add(at(k.box(0.42, 0.14, 0.24, shade(cloth, 0.9)), 0, 0.5, 0.01));
       body.add(at(k.box(0.09, 0.08, 0.04, '#c9a24a', { metal: 0.6, rough: 0.3 }), 0, 0.6, 0.29));
       if (!goblin) {
         // schiena muschiosa con funghetti e sassi incastrati
@@ -2922,18 +3093,23 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       const armR = claw(1);
       body.add(armL, armR);
       // coda: sei segmenti che salgono ad arco sopra la schiena
+      // ogni segmento parte dal fondo della sua sfera e il successivo si innesta dentro la cima:
+      // la coda resta un pezzo unico anche dove si assottiglia
       let prev: THREE.Object3D = body;
+      let prevLen = 0;
       for (let i = 0; i < 6; i++) {
-        const seg = group(at(k.sph(0.08 - i * 0.006, i % 2 ? c : shade(c, 0.88), {}, 7), 0, 0.08, 0));
-        seg.add(at(k.box(0.12 - i * 0.01, 0.02, 0.03, light), 0, 0.1, 0.03));
+        const r = 0.08 - i * 0.006;
+        const seg = group(at(k.sph(r, i % 2 ? c : shade(c, 0.88), {}, 7), 0, r, 0));
+        seg.add(at(k.box(0.12 - i * 0.01, 0.02, 0.03, light), 0, r + 0.02, 0.03));
         if (i === 0) at(seg, 0, 0.36, -0.48, -0.9, 0, 0);
-        else at(seg, 0, 0.15, 0, -0.42, 0, 0);
+        else at(seg, 0, prevLen, 0, -0.42, 0, 0);
         prev.add(seg);
         prev = seg;
+        prevLen = 2 * r - 0.014;
         wag.push(seg);
       }
       const sting = group(at(k.sph(0.07, a, P(a, 1.4), 7), 0, 0.06, 0), at(k.cone(0.03, 0.18, '#1a0e08', { rough: 0.3, metal: 0.4 }, 5), 0, 0.12, 0.08, 1.1, 0, 0));
-      at(sting, 0, 0.15, 0);
+      at(sting, 0, prevLen - 0.01, 0);
       prev.add(sting);
       const legs: THREE.Object3D[] = [];
       for (let i = 0; i < 8; i++) {
@@ -2977,6 +3153,7 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       at(legR, 0.1, 0.48, 0);
       body.add(legL, legR);
       body.add(at(wrap(0.3, 0.42, 0.2), 0, 0.72, 0));
+      body.add(at(k.box(0.28, 0.06, 0.2, bandD), 0, 0.5, 0));
       // bende sciolte che penzolano
       rags(body, 4, 0.28, 0.3, band, 0, 0.6, 0.11);
       rags(body, 3, 0.2, 0.36, bandD, 0, 0.9, -0.11);
@@ -2999,6 +3176,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       head.add(jaw);
       at(head, 0, 1.08, 0.03);
       body.add(head);
+      // collo bendato: la testa non galleggia sopra il busto
+      body.add(at(wrap(0.11, 0.08, 0.11), 0, 0.95, 0.02));
       return done({ legL, legR, armL, armR, head, jaw, height: 1.25, hover: 0, kind: 'umano', style: 'artiglio' });
     }
 
@@ -3057,6 +3236,7 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       at(legL, -0.2, 0.46, 0);
       at(legR, 0.2, 0.46, 0);
       body.add(legL, legR);
+      body.add(at(k.box(0.58, 0.16, 0.36, furD), 0, 0.5, 0));
       const torso = k.sph(0.46, fur, {}, 10);
       torso.scale.set(1.05, 1, 0.85);
       body.add(at(torso, 0, 0.98, 0));

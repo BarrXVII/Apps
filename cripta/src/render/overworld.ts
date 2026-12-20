@@ -225,8 +225,14 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           break;
         case O.SECCO:
           put(trunk, cx, 0.8 * s, cz, (rnd() - 0.5) * 0.25, ry, (rnd() - 0.5) * 0.25, s * 0.7, s * 1.6, s * 0.7, '#4d4338', 0.8 + rnd() * 0.3);
-          put(trunk, cx + 0.2, 1.3 * s, cz, 0, ry, 0.9, s * 0.35, s * 0.7, s * 0.35, '#4d4338');
-          put(trunk, cx - 0.18, 1.05 * s, cz, 0, ry, -0.8, s * 0.3, s * 0.55, s * 0.3, '#4d4338');
+          // i rami partono dal tronco: la loro base è infilata nel fusto, non sospesa accanto
+          for (const [yb, rz, sw, sl] of [[1.15, 0.9, 0.35, 0.7], [0.9, -0.8, 0.3, 0.55]] as const) {
+            const half = s * sl * 0.5;
+            const dxr = -Math.sin(rz) * Math.cos(ry);
+            const dzr = Math.sin(rz) * Math.sin(ry);
+            const dyr = Math.cos(rz);
+            put(trunk, cx + dxr * half * 0.85, yb * s + dyr * half * 0.85, cz + dzr * half * 0.85, 0, ry, rz, s * sw, s * sl, s * sw, '#4d4338');
+          }
           break;
         case O.ROCCIA: {
           const c = reg === 'cenere' ? '#4a403a' : reg === 'cimitero' ? '#6a6a70' : reg === 'dune' ? '#a8865a' : reg === 'gelo' ? '#8a96a4' : reg === 'selva' ? '#4e4660' : '#77756c';
@@ -353,6 +359,30 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const houseFades: OverworldScene['houses'] = [];
   // case: muri, tetto a due falde, porta e comignolo
   const smoke: OverworldScene['smoke'] = [];
+  /**
+   * Lanterna di ferro attorno a una fiamma: base, coperchio, quattro montanti e l'anello in cima.
+   * `hang` = quota della trave/del soffitto da cui pende con una catenella; senza, la lanterna
+   * poggia sul supporto che le sta sotto (palo, mensola). Restituisce la quota del suo anello.
+   */
+  const lantern = (x: number, y: number, z: number, color: string, scale = 0.7, hang?: number) => {
+    const f = flame(color);
+    f.scale.setScalar(scale);
+    f.position.set(x, y, z);
+    group.add(f);
+    lamps.push({ x, z, flame: f });
+    const hh = 0.26 * scale;
+    const w = 0.1 + scale * 0.1;
+    const y0 = y - hh / 2 - 0.03;
+    const y1 = y + hh / 2 + 0.02;
+    put(box, x, y0, z, 0, 0, 0, w, 0.03, w, '#2a2622');
+    put(box, x, y1, z, 0, Math.PI / 4, 0, w * 0.95, 0.035, w * 0.95, '#2a2622');
+    put(box, x, y1 + 0.04, z, 0, Math.PI / 4, 0, w * 0.5, 0.05, w * 0.5, '#2a2622');
+    for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(box, x + (ox * w) / 2.2, (y0 + y1) / 2, z + (oz * w) / 2.2, 0, 0, 0, 0.018, y1 - y0, 0.018, '#2a2622');
+    const top = y1 + 0.065;
+    put(stick, x, top + 0.02, z, Math.PI / 2, 0, 0, 1.2, 0.05, 1.2, '#2a2622');
+    if (hang !== undefined && hang > top + 0.02) put(stick, x, (top + hang) / 2, z, 0, 0, 0, 0.5, hang - top, 0.5, '#2a2622');
+    return top;
+  };
   const plaster = plasterTex();
   const shingles = shingleTex();
   const rockWall = T.rock;
@@ -378,14 +408,14 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       switch (shop) {
         case 'erboristeria': {
           const c = ['#7dff9a', '#ff5d73', '#7fd6ff', '#ffd166', '#c77dff'][r];
-          put(cyl, gx, y + 0.09, gz, 0, 0, 0, 0.11, 0.16, 0.11, c, 0.8);
-          put(glowB, gx, y + 0.12, gz, 0, 0, 0, 0.07, 0.07, 0.07, c, 1.2);
-          put(cyl, gx, y + 0.2, gz, 0, 0, 0, 0.04, 0.06, 0.04, '#c8a878');
+          put(cyl, gx, y + 0.08, gz, 0, 0, 0, 0.11, 0.16, 0.11, c, 0.8);
+          put(glowB, gx, y + 0.11, gz, 0, 0, 0, 0.07, 0.07, 0.07, c, 1.2);
+          put(cyl, gx, y + 0.18, gz, 0, 0, 0, 0.04, 0.06, 0.04, '#c8a878');
           break;
         }
         case 'fabbro':
         case 'maestro':
-          if (r % 2) put(box, gx, y + 0.03, gz, 0, along ? 0 : Math.PI / 2, 0, 0.26, 0.05, 0.1, '#9aa0aa', 1.1);
+          if (r % 2) put(box, gx, y + 0.025, gz, 0, along ? 0 : Math.PI / 2, 0, 0.26, 0.05, 0.1, '#9aa0aa', 1.1);
           else put(box, gx, y + 0.06, gz, 0, r, 0, 0.14, 0.12, 0.14, '#5a5a62');
           break;
         case 'emporio':
@@ -399,13 +429,13 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           put(cyl, gx, y + 0.17, gz, 0, 0, 0, 0.1, 0.03, 0.1, '#f8f0d8', 1.1);
           break;
         case 'galleria':
-          put(box, gx, y + 0.13, gz, -0.15, along ? 0 : Math.PI / 2, 0, 0.24, 0.24, 0.03, ['#7fd6ff', '#e0779f', '#ffd166', '#7dff9a', '#c77dff'][r], 0.9);
+          put(box, gx, y + 0.12, gz, -0.15, along ? 0 : Math.PI / 2, 0, 0.24, 0.24, 0.03, ['#7fd6ff', '#e0779f', '#ffd166', '#7dff9a', '#c77dff'][r], 0.9);
           break;
         case 'falegname':
-          put(wood, gx, y + 0.06, gz, 0, r * 0.5, 0, 0.26, 0.1, 0.12, '#a87a48');
+          put(wood, gx, y + 0.05, gz, 0, r * 0.5, 0, 0.26, 0.1, 0.12, '#a87a48');
           break;
         default:
-          put(box, gx, y + 0.02, gz, 0, r * 0.3, 0, 0.22, 0.03, 0.3, '#f2ead8');
+          put(box, gx, y + 0.015, gz, 0, r * 0.3, 0, 0.22, 0.03, 0.3, '#f2ead8');
       }
     }
   };
@@ -439,7 +469,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         for (let i = 0; i < 3; i++) {
           const yy = 0.35 + i * 0.55;
           put(wood, fx, yy, z, 0, 0, 0, f.w - 0.12, 0.05, 0.38, '#7a5030');
-          goods(shop, fx, yy + 0.03, z, f.w - 0.3, true, i + f.x);
+          goods(shop, fx, yy + 0.025, z, f.w - 0.3, true, i + f.x);
         }
         break;
       }
@@ -519,6 +549,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         // letto delle stanze: testiera, materasso, cuscino e coperta a quadri
         const z0 = f.y;
         put(wood, fx, 0.22, fz, 0, 0, 0, f.w - 0.12, 0.3, f.h - 0.15, '#5a3a20');
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(wood, fx + sx * (f.w / 2 - 0.12), 0.05, fz + sz * (f.h / 2 - 0.13), 0, 0, 0, 0.08, 0.1, 0.08, '#3a2414');
         put(box, fx, 0.42, fz + 0.05, 0, 0, 0, f.w - 0.2, 0.14, f.h - 0.3, '#efe8da');
         put(box, fx, 0.5, fz + 0.3, 0, 0, 0, f.w - 0.16, 0.08, f.h * 0.55, f.x % 2 ? '#8a3a3a' : '#3a5a8a');
         for (let i = 0; i < 3; i++) put(box, fx, 0.545, fz + 0.05 + i * 0.3, 0, 0, 0, f.w - 0.15, 0.01, 0.06, '#e8d8b0');
@@ -539,12 +570,15 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       }
       case 'bersaglio': {
         // bersaglio delle freccette appeso al muro, con le freccette piantate
-        const x = f.x + 0.75;
-        put(wood, x + 0.1, 1.3, fz, 0, 0, 0, 0.05, 0.9, 0.9, '#3a2414');
+        // il muro della locanda è a 0,3 caselle oltre il mobile: la tavola ci sta appesa contro
+        const wallX = f.x + f.w + 0.3;
+        const x = wallX - 0.1;
+        put(wood, wallX - 0.025, 1.3, fz, 0, 0, 0, 0.05, 0.9, 0.9, '#3a2414');
         const rings = ['#1a1a1a', '#e8dcc0', '#c0302a', '#2a7a3a', '#c0302a'];
-        rings.forEach((c, i) => put(cyl, x, 1.3, fz, 0, 0, Math.PI / 2, 0.72 - i * 0.14, 0.04 + i * 0.006, 0.72 - i * 0.14, c));
+        rings.forEach((c, i) => put(cyl, wallX - 0.05 - (0.04 + i * 0.006) / 2, 1.3, fz, 0, 0, Math.PI / 2, 0.72 - i * 0.14, 0.04 + i * 0.006, 0.72 - i * 0.14, c));
         for (const [dy, dz] of [[0.05, -0.08], [-0.12, 0.1], [0.18, 0.15]] as const) put(stick, x - 0.08, 1.3 + dy, fz + dz, 0, 0, Math.PI / 2, 1, 0.2, 1, '#ffd166');
-        put(box, x - 0.05, 0.75, fz, 0, 0, 0, 0.02, 0.25, 0.35, '#2a2a2a');
+        put(box, wallX - 0.01, 0.62, fz, 0, 0, 0, 0.02, 0.25, 0.35, '#2a2a2a');
+        put(box, wallX - 0.03, 0.47, fz, 0, 0, 0, 0.05, 0.04, 0.3, '#5a3a20');
         break;
       }
       case 'fornello': {
@@ -575,7 +609,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           case 'maestro': {
             // rastrelliera con spade, asce e una lancia in piedi
             put(wood, x, 0.1, z, 0, 0, 0, 0.8, 0.12, 0.4, '#4a2e18');
-            put(wood, x, 0.85, z - 0.12, 0, 0, 0, 0.8, 0.08, 0.08, '#5a3a20');
+            put(wood, x, 0.85, z - 0.045, 0, 0, 0, 0.8, 0.08, 0.07, '#5a3a20');
+            for (const sx of [-1, 1]) put(wood, x + sx * 0.38, 0.5, z - 0.045, 0, 0, 0, 0.06, 0.8, 0.06, '#4a2e18');
             for (let i = 0; i < 3; i++) {
               const ox = -0.26 + i * 0.26;
               put(box, x + ox, 0.62, z, 0, 0, 0, 0.06, 0.95, 0.02, '#c8ccd4', 1.15);
@@ -594,7 +629,13 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
             put(cyl, x, 0.32, z, 0, 0, 0, 0.55, 0.42, 0.55, '#2a2a30');
             put(glowB, x, 0.54, z, 0, 0, 0, 0.42, 0.06, 0.42, '#7dff9a', 1.2);
             for (let i = 0; i < 3; i++) put(stick, x + Math.cos(i * 2.1) * 0.3, 0.3, z + Math.sin(i * 2.1) * 0.3, Math.cos(i * 2.1) * 0.3, 0, -Math.sin(i * 2.1) * 0.3, 1.5, 0.6, 1.5, '#3a2414');
-            for (let i = 0; i < 4; i++) put(bush, x - 0.2 + i * 0.13, 1.3, z, 0, i, 0, 0.18, 0.4, 0.18, i % 2 ? '#6a9a4a' : '#9ab84a');
+            for (let i = 0; i < 4; i++) {
+              put(bush, x - 0.2 + i * 0.13, 1.3, z - 0.35, 0, i, 0, 0.18, 0.4, 0.18, i % 2 ? '#6a9a4a' : '#9ab84a');
+              put(stick, x - 0.2 + i * 0.13, 1.48, z - 0.35, 0, 0, 0, 0.4, 0.17, 0.4, '#c8b080');
+            }
+            // la pertica delle erbe, appoggiata su due pali
+            put(wood, x, 1.57, z - 0.35, 0, 0, 0, 0.86, 0.05, 0.05, '#3a2414');
+            for (const sx of [-1, 1]) put(wood, x + sx * 0.4, 0.8, z - 0.35, 0, 0, 0, 0.05, 1.6, 0.05, '#3a2414');
             break;
           }
           case 'emporio':
@@ -633,6 +674,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           default: {
             // municipio: armatura del capitano su un supporto e lo stendardo del villaggio
             put(cyl, x, 0.06, z, 0, 0, 0, 0.36, 0.08, 0.36, '#4a4650');
+            put(cyl, x, 0.3, z, 0, 0, 0, 0.06, 0.42, 0.06, '#3a2414');
             put(cyl, x, 0.75, z, 0, 0, 0, 0.32, 0.55, 0.26, '#9aa0aa');
             put(ball, x, 1.18, z, 0, 0, 0, 0.26, 0.28, 0.26, '#9aa0aa');
             put(box, x, 1.2, z + 0.12, 0, 0, 0, 0.16, 0.04, 0.02, '#1a1a20');
@@ -712,21 +754,12 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       // dentro: i mobili, una lanterna appesa e un tappeto
       const accent = info?.color ?? '#ffd166';
       for (const f of hs.furn ?? []) shopFurn(hs.shop ?? '', f, hs.door, accent);
-      const lf = flame(accent);
-      lf.scale.setScalar(0.6);
-      lf.position.set(cx, wallH - 0.45, cz);
-      group.add(lf);
-      lamps.push({ x: cx, z: cz, flame: lf });
+      // lanterne appese con la catenella al tetto (niente travi di traverso: coprirebbero la bottega vista dall'alto)
+      const hangY = wallH + 0.05;
+      lantern(cx, wallH - 0.45, cz, accent, 0.6, hangY);
       if (hs.shop === 'taverna') {
         // la locanda è grande: lanterne appese sopra i tavoli
-        for (const [lx, lz] of [[5, 7], [14, 7], [5, 4], [14, 4]]) {
-          const l = flame('#ffb766');
-          l.scale.setScalar(0.55);
-          l.position.set(hs.x + lx, wallH - 0.5, hs.y + lz);
-          group.add(l);
-          lamps.push({ x: l.position.x, z: l.position.z, flame: l });
-          put(stick, l.position.x, wallH - 0.2, l.position.z, 0, 0, 0, 1, 0.5, 1, '#2a2622');
-        }
+        for (const [lx, lz] of [[5, 7], [14, 7], [5, 4], [14, 4]]) lantern(hs.x + lx, wallH - 0.55, hs.y + lz, '#ffb766', 0.55, hangY);
       }
       put(box, cx, 0.012, (hs.door === 0 ? hs.y + hs.h - 2.2 : hs.y + 2.2), 0, 0, 0, Math.min(4, hs.w - 3), 0.01, 1.6, accent, 0.55);
     } else {
@@ -774,20 +807,47 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       const sgn = hs.door === 2 ? -1 : 1;
       const fz = hs.door === 2 ? hs.y : hs.y + hs.h;
       const dx = cx;
-      const ay = Math.min(wallH - 0.05, 1.42);
+      // la faccia esterna del muro con la porta: le botteghe aperte hanno il muro mezza casella più indietro
+      const wz = fz - sgn * (hs.open ? 0.3 : 0.05);
+      // tenda a strisce: il bordo di dietro è inchiodato a un listello sul muro (sopra la porta),
+      // il bordo davanti scende ed è retto da due tiranti di ferro che partono dal muro
+      const tilt = 0.5;
+      const depth = 0.75;
+      const backY = wallH - (hs.open ? 0.24 : 0.1);
+      const ty = backY - Math.sin(tilt) * depth * 0.5;
+      const tz = wz + sgn * Math.cos(tilt) * depth * 0.5;
       for (let i = 0; i < 5; i++) {
         const ox = (i - 2) * 0.36;
-        put(box, dx + ox, ay + (hs.open ? 0.4 : 0), fz + sgn * 0.32, sgn * 0.5, 0, 0, 0.36, 0.05, 0.75, i % 2 ? '#f2e6c8' : color, 0.9);
+        put(box, dx + ox, ty, tz, sgn * tilt, 0, 0, 0.36, 0.05, depth, i % 2 ? '#f2e6c8' : color, 0.9);
       }
+      put(wood, dx, backY + 0.02, wz + sgn * 0.03, 0, 0, 0, 1.9, 0.08, 0.06, '#3a2414');
+      // orlo a frange sul davanti
+      const frontY = backY - Math.sin(tilt) * depth;
+      const frontZ = wz + sgn * Math.cos(tilt) * depth;
+      for (let i = 0; i < 9; i++) put(box, dx - 0.8 + i * 0.2, frontY - 0.05, frontZ, 0, 0, 0, 0.16, 0.1, 0.03, i % 2 ? '#f2e6c8' : color, 0.85);
+      for (const sx of [-1, 1]) {
+        const ay = backY - 0.7;
+        const len = Math.hypot(frontZ - wz, frontY - 0.04 - ay);
+        put(stick, dx + sx * 0.86, (ay + frontY - 0.04) / 2, (wz + frontZ) / 2, Math.atan2(frontZ - wz, frontY - 0.04 - ay), 0, 0, 0.6, len, 0.6, '#2a2622');
+        put(box, dx + sx * 0.86, ay, wz + sgn * 0.02, 0, 0, 0, 0.06, 0.08, 0.04, '#2a2622');
+      }
+      // insegna: trave infilata nel muro con il saettone sotto, l'insegna appesa a due catenelle
       const sx = dx + (hs.open ? 2.2 : 1.05);
-      put(wood, sx, 1.9, fz + sgn * 0.45, 0, 0, 0, 0.08, 0.08, 0.9, '#3a2414');
-      put(wood, sx, 1.52, fz + sgn * 0.75, 0, 0, 0, 0.5, 0.4, 0.06, '#5a3a20');
-      put(box, sx, 1.52, fz + sgn * 0.75 + sgn * 0.04, 0, 0, Math.PI / 4, 0.2, 0.2, 0.03, color, 1.6);
-      const f = flame(color);
-      f.scale.setScalar(0.7);
-      f.position.set(dx - (hs.open ? 2.2 : 1.1), 1.55, fz + sgn * 0.25);
-      group.add(f);
-      lamps.push({ x: f.position.x, z: f.position.z, flame: f });
+      const by = Math.min(1.9, wallH - 0.1);
+      put(wood, sx, by, wz + sgn * 0.5, 0, 0, 0, 0.08, 0.08, 1.0, '#3a2414');
+      put(wood, sx, by - 0.22, wz + sgn * 0.2, -sgn * Math.PI / 4, 0, 0, 0.06, 0.06, 0.58, '#3a2414');
+      const signY = by - 0.36;
+      put(wood, sx, signY, wz + sgn * 0.8, 0, 0, 0, 0.5, 0.4, 0.06, '#5a3a20');
+      put(box, sx, signY, wz + sgn * 0.8 + sgn * 0.04, 0, 0, Math.PI / 4, 0.2, 0.2, 0.03, color, 1.6);
+      put(wood, sx, by - 0.02, wz + sgn * 0.8, 0, 0, 0, 0.46, 0.05, 0.05, '#3a2414');
+      for (const ox of [-0.18, 0.18]) put(stick, sx + ox, (signY + 0.2 + by - 0.04) / 2, wz + sgn * 0.8, 0, 0, 0, 0.5, by - 0.04 - signY - 0.2 + 0.02, 0.5, '#2a2622');
+      // lanterna sul braccio di ferro piantato nel muro
+      const lx = dx - (hs.open ? 2.2 : 1.1);
+      const lz = wz + sgn * 0.32;
+      const armY = 1.82;
+      put(box, lx, armY, (wz + lz) / 2 + sgn * 0.02, 0, 0, 0, 0.04, 0.04, 0.36, '#2a2622');
+      put(box, lx, armY - 0.12, wz + sgn * 0.02, 0, 0, 0, 0.08, 0.3, 0.04, '#2a2622');
+      lantern(lx, 1.55, lz, color, 0.7, armY - 0.02);
       if (hs.shop === 'casa') {
         // giardinetto davanti a casa tua: fiori
         for (let i = 0; i < 6; i++) put(bush, hs.x + 0.4 + i * ((hs.w - 0.8) / 5), 0.18, fz + 0.55, 0, i, 0, 0.5, 0.45, 0.5, i % 2 ? '#e0779f' : '#ffd166');
@@ -926,6 +986,9 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       add(rose, cx, 1.85, fz - 0.05, false);
       const roseC = new THREE.Mesh(new THREE.CircleGeometry(0.16, 8), glowM('#ffd23f'));
       add(roseC, cx, 1.85, fz - 0.04, false);
+      // cornice di pietra del rosone, incastrata nella facciata
+      add(new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.07, 4, 14), std('#7a7680')), cx, 1.85, fz - 0.07, false);
+      add(new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.06, 4, 10, Math.PI), std('#7a7680')), cx, 1.3, fz - 0.06, false);
       const cols = ['#7fd6ff', '#ff6b5c', '#7dff9a', '#ffd23f'];
       for (let i = 0; i < 3; i++)
         for (const side of [-1, 1]) {
@@ -1017,7 +1080,10 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     f.position.set(cx + (b.kind === 'grotta' ? 1.35 : 0.95), 1.35, (b.kind === 'torre' ? cz + Math.min(b.w, b.h) / 2 : fz) + 0.15);
     group.add(f);
     lamps.push({ x: f.position.x, z: f.position.z, flame: f });
-    put(wood, f.position.x, 0.95, f.position.z - 0.05, 0, 0, 0.15, 0.06, 0.6, 0.06, '#3a2414');
+    // il palo della torcia è piantato in terra, con il fascio di stracci sotto la fiamma
+    put(wood, f.position.x, 0.62, f.position.z, 0, 0, 0, 0.07, 1.24, 0.07, '#3a2414');
+    put(cyl, f.position.x, 1.24, f.position.z, 0, 0, 0, 0.12, 0.1, 0.12, '#4a3a2a');
+    put(stone, f.position.x, 0.05, f.position.z, 0, 0.4, 0, 0.22, 0.1, 0.22, '#6a6058');
     houseFades.push({ meshes: [], top: meshes, x0: b.x - 0.5, x1: b.x + b.w + 0.5, z0: b.y - (b.kind === 'chiesa' ? 2 : b.kind === 'torre' ? 2.5 : b.kind === 'grotta' ? 2 : 0), z1: b.y + b.h, fade: 1, fadeTop: 1, open: false });
   }
 

@@ -416,7 +416,7 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
       }
       // cuore intagliato sulla testiera
       g.add(box(0.3, 0.24, 0.04, mat('#a83a3a'), 0, 0.78, -d / 2 + 0.14));
-      g.add(box(0.12, 0.04, 0.1, light, 0, 0.32, d / 2 + 0.02));
+      g.add(box(0.12, 0.04, 0.06, light, 0, 0.32, d / 2 - 0.03));
       break;
     }
     case 'comodino': {
@@ -539,7 +539,7 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
       // un teschio e una candela sullo scaffale in alto
       g.add(cyl(0.1, 0.12, 0.2, mat('#d9ccb0'), 0.0, 2.24, -0.6));
       g.add(cyl(0.04, 0.04, 0.2, mat('#efe6cc'), 0.0, 2.24, 0.6));
-      addFlame(0.0, 2.42, 0.6, 0.5);
+      addFlame(0.0, 2.39, 0.6, 0.5);
       break;
     }
     case 'bancone': {
@@ -562,7 +562,8 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
       for (let i = 0; i < 6; i++) g.add(cyl(0.15, 0.15, 0.03, mat('#e8e0d0'), -1.6 + i * 0.62, 1.88, -0.38, 10).rotateX(Math.PI / 2 - 0.25));
       // pentole appese
       for (const [x, s] of [[-0.6, 0.18], [0.2, 0.14], [0.9, 0.2]] as const) {
-        g.add(box(0.02, 0.3, 0.02, mat(IRON), x, 1.45, -0.3));
+        // il gancio sale fino alla mensola: la pentola non resta sospesa nel vuoto
+        g.add(box(0.02, 0.38, 0.02, mat(IRON), x, 1.48, -0.3));
         g.add(cyl(s, s * 0.9, s * 0.9, mat('#8a5a3a', { metalness: 0.6, roughness: 0.4 }), x, 1.22, -0.28, 10));
       }
       break;
@@ -607,8 +608,8 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
       g.add(cyl(0.08, 0.1, 0.04, mat(BRASS, { metalness: 0.6 }), 0, 0.87, 0));
       g.add(cyl(0.05, 0.05, 0.3, mat('#efe6cc'), 0, 1.03, 0));
       addFlame(0, 1.25, 0, 0.65);
-      g.add(cyl(0.2, 0.22, 0.12, mat('#c89a5a'), -0.8, 0.91, 0.2, 10));
-      g.add(cyl(0.1, 0.13, 0.3, mat('#a86a4a'), 0.8, 1.0, -0.1, 8));
+      g.add(cyl(0.2, 0.22, 0.12, mat('#c89a5a'), -0.8, 0.89, 0.2, 10));
+      g.add(cyl(0.1, 0.13, 0.3, mat('#a86a4a'), 0.8, 0.98, -0.1, 8));
       for (const [x, z] of [[-0.6, -0.5], [0.6, 0.5], [0.5, -0.55]] as const) g.add(cyl(0.18, 0.16, 0.03, mat('#e8e0d0'), x, 0.87, z, 10));
       g.add(cyl(0.08, 0.06, 0.14, mat('#8a8a92', { metalness: 0.6 }), -0.3, 0.92, 0.5, 8));
       break;
@@ -643,7 +644,7 @@ function furniture(f: Furn, quilt: THREE.Texture, books: THREE.Texture, stone: T
         g.add(box(0.1, 1.0, 0.6, dark, px, 0.5, -0.02));
         g.add(cyl(0.07, 0.07, 0.1, dark, px, 1.06, -0.22));
       }
-      g.add(box(w - 0.3, 0.05, 0.12, dark, 0, 0.12, 0.2));
+      g.add(box(w - 0.2, 0.05, 0.12, dark, 0, 0.12, 0.2));
       // un libro di preghiere dimenticato
       if ((f.x + f.y) % 3 === 0) g.add(box(0.22, 0.05, 0.3, mat('#5a1a22'), w / 4, 0.51, 0.05).rotateY(0.4) as THREE.Mesh);
       break;
@@ -1074,7 +1075,7 @@ function decoration(dc: Deco, flames: HouseView['flames'], flameFn: (c: string) 
       for (let i = 0; i < 6; i++) {
         const x = -0.9 + i * 0.36;
         g.add(box(0.015, 0.3, 0.015, mat('#c8b08a'), x, 2.25, 0.1));
-        if (i % 2) for (let k = 0; k < 3; k++) g.add(cyl(0.06, 0.05, 0.08, mat('#ece4d0'), x, 2.05 - k * 0.1, 0.1, 6));
+        if (i % 2) for (let k = 0; k < 3; k++) g.add(cyl(0.06, 0.05, 0.08, mat('#ece4d0'), x, 2.065 - k * 0.07, 0.1, 6));
         else g.add(cyl(0.02, 0.1, 0.34, mat(i % 4 ? '#5a8a3a' : '#8a6a3a'), x, 1.98, 0.1, 6));
       }
       g.position.set(dc.x, 0, dc.y + 0.5);
@@ -1164,7 +1165,7 @@ function decoration(dc: Deco, flames: HouseView['flames'], flameFn: (c: string) 
         g.add(cyl(0.05, 0.06, hgt, mat('#efe6cc'), x, hgt / 2, z, 6));
         const fl = flameFn('#ffc060');
         fl.scale.setScalar(0.45);
-        fl.position.set(x, hgt + 0.1, z);
+        fl.position.set(x, hgt + 0.05, z);
         g.add(fl);
         flames.push({ flame: fl, x: dc.x + x, z: dc.y + z, s: 0.45 });
       }
@@ -1260,6 +1261,7 @@ function caveWalls(d: HouseData, group: THREE.Group, flames: HouseView['flames']
   }
   // funghi luminosi e pozze d'acqua sul pavimento, lontano dai passaggi stretti
   const mushM = new THREE.MeshStandardMaterial({ color: '#c8a0ff', emissive: '#9a6aff', emissiveIntensity: 0.9, flatShading: true });
+  const stemM = new THREE.MeshStandardMaterial({ color: '#e8dcf0', emissive: '#4a3a6a', emissiveIntensity: 0.5, flatShading: true });
   const puddleM = new THREE.MeshStandardMaterial({ color: '#203040', roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.8 });
   for (let y = 2; y < H - 3; y++)
     for (let x = 2; x < W - 2; x++) {
@@ -1267,9 +1269,12 @@ function caveWalls(d: HouseData, group: THREE.Group, flames: HouseView['flames']
       const v = r();
       if (v < 0.025 && floorNear(x, y)) {
         for (let k = 0; k < 3; k++) {
+          // cappello e gambo: il fungo nasce dal pavimento
           const m = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.07, 6), mushM);
           m.position.set(x + 0.2 + r() * 0.6, 0.1, y + 0.2 + r() * 0.6);
-          group.add(m);
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.075, 5), stemM);
+          stem.position.set(m.position.x, 0.0375, m.position.z);
+          group.add(m, stem);
         }
       } else if (v < 0.035) {
         const p = new THREE.Mesh(new THREE.CircleGeometry(0.35 + r() * 0.3, 9), puddleM);

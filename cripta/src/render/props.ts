@@ -563,6 +563,13 @@ export function buildProp(p: Prop): PropView {
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), glowMat('#ffb04a'));
       lamp.position.set(0.85, 1.6, 0.15);
       root.add(lamp);
+      // la lanterna pende da un braccio di ferro piantato nel palo
+      const ironM = std(IRON, { metalness: 0.5, roughness: 0.5 });
+      root.add(mesh(new THREE.BoxGeometry(0.2, 0.03, 0.03), ironM, 0.82, 1.82, 0.15));
+      root.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.11, 4), ironM, 0.88, 1.765, 0.15));
+      root.add(mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.05, 6), ironM, 0.85, 1.7, 0.15));
+      root.add(mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.03, 6), ironM, 0.85, 1.5, 0.15));
+      for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) root.add(mesh(new THREE.BoxGeometry(0.012, 0.2, 0.012), ironM, 0.85 + ox * 0.055, 1.6, 0.15 + oz * 0.055));
       v.flames.push(lamp);
       break;
     }
@@ -696,10 +703,21 @@ export function buildProp(p: Prop): PropView {
       for (let i = 0; i < 3; i++) root.add(mesh(new THREE.TorusGeometry(0.55, 0.025, 4, 10, Math.PI), woodD, 0, 0.8, -0.75 + i * 0.7).rotateY(Math.PI / 2).rotateY(-Math.PI / 2));
       root.add(mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), std('#8a6a3a'), 0.75, 0.2, 1.0));
       root.add(mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), std('#6a5a3a'), 0.85, 0.55, 1.05));
-      root.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.9), woodD, 0, 0.5, 1.35));
+      // timone: parte da sotto il cassone e appoggia la punta per terra
+      const shaft = mesh(new THREE.BoxGeometry(0.06, 0.06, 1.12), woodD, 0, 0.25, 1.43);
+      shaft.rotation.x = 0.36;
+      root.add(shaft);
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), glowMat('#ffb04a'));
-      lamp.position.set(-0.5, 1.2, 0.9);
+      lamp.position.set(-0.5, 1.2, 1.06);
       root.add(lamp);
+      // la lanterna pende da un'asta piantata nell'angolo del cassone
+      const ironM = std(IRON, { metalness: 0.5, roughness: 0.5 });
+      root.add(mesh(new THREE.BoxGeometry(0.05, 0.75, 0.05), woodD, -0.47, 1.15, 0.92));
+      root.add(mesh(new THREE.BoxGeometry(0.03, 0.03, 0.2), ironM, -0.48, 1.5, 1.0));
+      root.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 4), ironM, -0.5, 1.43, 1.06));
+      root.add(mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.05, 6), ironM, -0.5, 1.35, 1.06));
+      root.add(mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.03, 6), ironM, -0.5, 1.1, 1.06));
+      for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) root.add(mesh(new THREE.BoxGeometry(0.012, 0.24, 0.012), ironM, -0.5 + ox * 0.05, 1.22, 1.06 + oz * 0.05));
       v.flames.push(lamp);
       break;
     }
