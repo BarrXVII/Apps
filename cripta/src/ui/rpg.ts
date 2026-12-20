@@ -628,7 +628,7 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
       h('div', { class: 'map-tabs', role: 'tablist' }, h('h2', null, 'Mappa'), ...tabs, hooks.banner ? h('span', { class: 'map-banner' }, hooks.banner) : ''),
       h('div', { class: 'map-frame' }, h('div', { class: 'map-stage' }, cv, zoomBtns)),
-      h('p', { class: 'map-legend' }, lg('hero', 'tu'), lg('goal', 'obiettivo'), lg('shop', 'bottega'), lg('trader', 'mercante'), lg('npc', 'missione'), lg('boss', 'boss'), lg('chest', 'forziere'), lg('altar', 'altare'), lg('bld', 'edificio'), lg('stone', 'pietra'), lg('event', 'evento'), lg('place', 'luogo')),
+      h('p', { class: 'map-legend' }, lg('hero', 'tu'), lg('goal', 'obiettivo'), lg('shop', 'bottega'), lg('trader', 'mercante'), lg('npc', 'missione'), lg('boss', 'boss'), lg('chest', 'forziere'), lg('altar', 'altare'), lg('bld', 'edificio'), lg('runestone', 'pietra'), lg('event', 'evento'), lg('place', 'luogo')),
     ),
   );
   const onKey = (e: KeyboardEvent) => {

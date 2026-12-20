@@ -4,7 +4,7 @@
 import { play } from '../audio';
 import { RARITY_COLOR, RARITY_LABEL, heroById } from '../game/heroes';
 import type { Profile } from '../game/save';
-import { GEAR, GEAR_BY_ID, SLOTS, SLOT_NAME, gearPerks, gearScore, type GearDef, type GearSlot } from '../game/gear';
+import { GEAR, GEAR_BY_ID, gearPerks, gearScore, type GearDef } from '../game/gear';
 import { BESTIARY, TROPHIES, homesOf, knowledge, lore, statsAt } from '../game/bestiary';
 import { REGIONS } from '../game/overworld';
 import { ITEM_BY_ID, RARITY_ITEM_COLOR, RECIPES, effectLines, haveFor, recipeCost, type Recipe, type Stack } from '../game/items';
@@ -97,90 +97,7 @@ function bar(n: number, goal: number) {
 
 // ───────────────────────── equipaggiamento ─────────────────────────
 
-export interface GearHooks {
-  equip(heroId: string, slot: GearSlot, id: string | null): void;
-  onClose(): void;
-}
-
 const gIcon = (g: GearDef) => gearIcon(g.slot, g.color, g.trim);
-
-/** Chi indossa un pezzo (fra tutti gli eroi posseduti). */
-function wearer(p: Profile, id: string): string | null {
-  for (const [hid, o] of Object.entries(p.heroes)) if (o.elmo === id || o.armatura === id || o.anello === id) return hid;
-  return null;
-}
-
-export function gearDialog(parent: HTMLElement, p: Profile, hooks: GearHooks) {
-  let hero = p.team[0];
-  let slot: GearSlot = 'elmo';
-  let sel: string | null = null;
-  const P = panel(parent, 'Equipaggiamento', 'gear-panel', hooks.onClose);
-  const render = () => {
-    P.sub.textContent = `${p.gear.length}/${GEAR.length} pezzi trovati`;
-    tabBar(
-      P.tabs,
-      p.team.map((id) => [id, heroById(id).name]),
-      hero,
-      (k) => ((hero = k), (sel = null), render()),
-    );
-    const o = p.heroes[hero];
-    P.left.textContent = '';
-    // i tre posti dell'eroe
-    const slots = h('div', { class: 'gear-slots' });
-    for (const s of SLOTS) {
-      const cur = GEAR_BY_ID[o[s] ?? ''];
-      slots.append(
-        h(
-          'button',
-          { class: `gear-slot${slot === s ? ' on' : ''}`, type: 'button', style: cur ? `--rc:${RARITY_COLOR[cur.rarity]}` : '', onclick: () => (play('tap'), (slot = s), (sel = o[s] ?? null), render()) },
-          cur ? h('img', { src: gIcon(cur), alt: '' }) : h('span', { class: 'gear-empty' }, s === 'elmo' ? '⛑' : s === 'armatura' ? '⛨' : '◯'),
-          h('small', null, SLOT_NAME[s]),
-        ),
-      );
-    }
-    P.left.append(slots);
-    const owned = p.gear.map((id) => GEAR_BY_ID[id]).filter((g) => g && g.slot === slot).sort((a, b) => gearScore(b) - gearScore(a));
-    if (!owned.length) P.left.append(h('p', { class: 'journal-empty' }, `Nessun ${SLOT_NAME[slot].toLowerCase()} trovato: aprili nei bauli e sconfiggi i boss.`));
-    owned.forEach((g, i) => {
-      const who = wearer(p, g.id);
-      const curScore = gearScore(GEAR_BY_ID[o[slot] ?? '']);
-      const d = gearScore(g) - curScore;
-      P.left.append(
-        row({
-          icon: gIcon(g),
-          name: g.name,
-          sub: gearPerks(g).join(' · '),
-          tag: who === hero ? 'indossato' : who ? heroById(who).name : d > 0.004 ? '▲' : d < -0.004 ? '▼' : '',
-          color: RARITY_COLOR[g.rarity],
-          on: sel === g.id,
-          onclick: () => (play('tap'), (sel = g.id), render()),
-          delay: i * 20,
-        }),
-      );
-    });
-    P.right.textContent = '';
-    const g = GEAR_BY_ID[sel ?? ''];
-    if (!g) {
-      P.right.append(h('p', { class: 'x-hint' }, 'Scegli un posto a sinistra, poi un pezzo da indossare.'));
-      return;
-    }
-    const who = wearer(p, g.id);
-    P.right.append(
-      h('div', { class: 'x-big', style: `--rc:${RARITY_COLOR[g.rarity]}` }, h('img', { src: gIcon(g), alt: '' }), h('div', null, h('b', null, g.name), h('small', null, `${RARITY_LABEL[g.rarity]} · ${SLOT_NAME[g.slot]}`))),
-      h('p', { class: 'inv-desc' }, g.lore),
-      h('ul', { class: 'inv-fx' }, gearPerks(g).map((l) => h('li', null, l))),
-      who && who !== hero ? h('p', { class: 'x-hint' }, `Ora lo indossa ${heroById(who).name}: passa a ${heroById(hero).name}.`) : '',
-      h(
-        'div',
-        { class: 'inv-actions' },
-        who === hero
-          ? h('button', { class: 'btn ghost', type: 'button', onclick: () => (hooks.equip(hero, g.slot, null), play('equip'), P.note('Tolto'), render()) }, 'Togli')
-          : h('button', { class: 'btn primary', type: 'button', onclick: () => (hooks.equip(hero, g.slot, g.id), play('equip'), P.note(`${heroById(hero).name} indossa ${g.name}`, true), render()) }, 'Indossa'),
-      ),
-    );
-  };
-  render();
-}
 
 /** "Nuovo pezzo!": come per le armi, con chi può indossarlo subito. */
 export function gearFoundDialog(parent: HTMLElement, p: Profile, g: GearDef, onPick: (heroId: string | null) => void) {
@@ -195,7 +112,7 @@ export function gearFoundDialog(parent: HTMLElement, p: Profile, g: GearDef, onP
     h(
       'div',
       { class: `modal small arma-found r-${g.rarity}`, role: 'dialog', 'aria-label': `Nuovo equipaggiamento: ${g.name}` },
-      h('p', { class: 'arma-kicker' }, `Nuovo ${SLOT_NAME[g.slot].toLowerCase()}!`),
+      h('p', { class: 'arma-kicker' }, { elmo: 'Nuovo elmo!', armatura: 'Nuova armatura!', guanti: 'Nuovi guanti!', stivali: 'Nuovi stivali!', anello: 'Nuovo anello!' }[g.slot]),
       h('div', { class: 'x-big', style: `--rc:${RARITY_COLOR[g.rarity]}` }, h('img', { src: gIcon(g), alt: '' }), h('div', null, h('b', { style: `color:${RARITY_COLOR[g.rarity]}` }, g.name), h('small', null, RARITY_LABEL[g.rarity]))),
       h('p', { class: 'arma-lore' }, g.lore),
       h('ul', { class: 'arma-perks' }, gearPerks(g).map((t) => h('li', null, t))),
@@ -208,7 +125,7 @@ export function gearFoundDialog(parent: HTMLElement, p: Profile, g: GearDef, onP
           return h('button', { class: `btn${i === 0 ? ' primary' : ''}`, type: 'button', onclick: () => (play('equip'), close(id)) }, `Dallo a ${heroById(id).name}`, h('small', null, d > 0.004 ? '▲ meglio' : d < -0.004 ? '▼ peggio' : ''));
         }),
       ),
-      h('button', { class: 'btn ghost wide', type: 'button', onclick: () => (play('tap'), close(null)) }, 'Tienilo per dopo'),
+      h('button', { class: 'btn ghost wide', type: 'button', onclick: () => (play('tap'), close(null)) }, 'Mettilo nella bisaccia'),
     ),
   );
   const onKey = (e: KeyboardEvent) => {

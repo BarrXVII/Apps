@@ -1,10 +1,10 @@
-// Armature e accessori: un elmo, un'armatura e un anello per ogni eroe. Si trovano nei bauli (più
+// Armature e accessori: elmo, armatura, guanti, stivali e anello per ogni eroe. Si trovano nei bauli (più
 // ricchi nelle zone pericolose), li lasciano i boss e qualche mini-boss raro. Come per le armi, i
 // bonus sono modificatori che si sommano alle statistiche dell'eroe e si tolgono esattamente
 // quando il pezzo viene tolto: le statistiche base non vengono mai toccate.
 import type { Stats, Rarity } from './heroes';
 
-export type GearSlot = 'elmo' | 'armatura' | 'anello';
+export type GearSlot = 'elmo' | 'armatura' | 'guanti' | 'stivali' | 'anello';
 
 export interface GearDef {
   id: string;
@@ -49,6 +49,18 @@ export const GEAR: GearDef[] = [
   { id: 'piastre-cenere', name: 'Piastre di cenere', slot: 'armatura', rarity: 'epica', tier: 8, def: 22, hp: 0.1, atk: 0.05, color: '#3a2a26', trim: '#ff5a1a', lore: 'Forgiate nella lava, ancora tiepide.' },
   { id: 'manto-sabbia', name: 'Manto delle dune', slot: 'armatura', rarity: 'epica', tier: 9, def: 14, spd: 0.08, rate: 0.06, color: '#d8b878', trim: '#8a5a2a', lore: 'Leggero come il vento caldo del sud.' },
   { id: 'corazza-wyrm', name: 'Corazza del Wyrm', slot: 'armatura', rarity: 'leggendaria', tier: 0, boss: 'boss-wyrm', def: 28, hp: 0.18, color: '#5a86b8', trim: '#dff4ff', lore: 'Ogni scaglia è un pezzo di inverno.' },
+  // ── guanti ──
+  { id: 'guanti-cuoio', name: 'Guanti di cuoio', slot: 'guanti', rarity: 'comune', tier: 1, def: 2, rate: 0.03, color: '#8a5a3a', trim: '#c8a070', lore: 'Consumati sul palmo a forza di stringere.' },
+  { id: 'guanti-ferro', name: 'Manopole di ferro', slot: 'guanti', rarity: 'comune', tier: 3, def: 5, atk: 0.03, color: '#8a94a0', trim: '#c8d0d8', lore: 'Pesanti: ogni pugno vale doppio.' },
+  { id: 'guanti-arciere', name: 'Guanti dell’arciere', slot: 'guanti', rarity: 'rara', tier: 4, rate: 0.07, crit: 0.02, color: '#4a6a3a', trim: '#e8d8a0', lore: 'Due dita scoperte, per sentire la corda.' },
+  { id: 'guanti-brace', name: 'Guanti di brace', slot: 'guanti', rarity: 'epica', tier: 8, def: 6, atk: 0.07, rate: 0.04, color: '#3a2a26', trim: '#ff7a2a', lore: 'Fumano appena li togli.' },
+  { id: 'guanti-spettro', name: 'Mani dello spettro', slot: 'guanti', rarity: 'epica', tier: 10, rate: 0.1, crit: 0.04, color: '#5a5a7a', trim: '#b98cff', lore: 'Trapassano le armature come nebbia.' },
+  // ── stivali ──
+  { id: 'stivali-cuoio', name: 'Stivali da viandante', slot: 'stivali', rarity: 'comune', tier: 1, def: 2, spd: 0.04, color: '#6a4a2a', trim: '#c8a070', lore: 'Hanno visto più strade del loro padrone.' },
+  { id: 'schinieri-ferro', name: 'Schinieri di ferro', slot: 'stivali', rarity: 'comune', tier: 3, def: 6, hp: 0.03, color: '#8a94a0', trim: '#c8d0d8', lore: 'Fanno rumore, ma nessuno ti morde le caviglie.' },
+  { id: 'stivali-palude', name: 'Stivali di giunco', slot: 'stivali', rarity: 'rara', tier: 5, def: 4, spd: 0.08, color: '#4a5a3a', trim: '#9fbf6a', lore: 'Asciutti anche nel fango più nero.' },
+  { id: 'stivali-sabbia', name: 'Sandali delle dune', slot: 'stivali', rarity: 'epica', tier: 9, spd: 0.12, rate: 0.04, color: '#d8b878', trim: '#8a5a2a', lore: 'Non lasciano impronte sulla sabbia.' },
+  { id: 'stivali-brina', name: 'Passi di brina', slot: 'stivali', rarity: 'leggendaria', tier: 11, def: 8, spd: 0.12, hp: 0.06, color: '#9fc8e8', trim: '#ffffff', lore: 'Dove passano, l’erba si copre di gelo.' },
   // ── anelli ──
   { id: 'anello-rame', name: 'Anello di rame', slot: 'anello', rarity: 'comune', tier: 1, atk: 0.04, color: '#c87a3a', trim: '#ffd8a0', lore: 'Lascia il dito verde. E i nemici a terra.' },
   { id: 'anello-vita', name: 'Anello della vita', slot: 'anello', rarity: 'comune', tier: 2, hp: 0.08, color: '#c8c8d0', trim: '#ff5d73', lore: 'Un rubino che batte come un cuore.' },
@@ -62,8 +74,8 @@ export const GEAR: GearDef[] = [
 ];
 
 export const GEAR_BY_ID: Record<string, GearDef> = Object.fromEntries(GEAR.map((g) => [g.id, g]));
-export const SLOTS: GearSlot[] = ['elmo', 'armatura', 'anello'];
-export const SLOT_NAME: Record<GearSlot, string> = { elmo: 'Elmo', armatura: 'Armatura', anello: 'Anello' };
+export const SLOTS: GearSlot[] = ['elmo', 'armatura', 'guanti', 'stivali', 'anello'];
+export const SLOT_NAME: Record<GearSlot, string> = { elmo: 'Elmo', armatura: 'Armatura', guanti: 'Guanti', stivali: 'Stivali', anello: 'Anello' };
 
 /** Applica i pezzi indossati alle statistiche (si sommano tra loro, poi si applicano una volta). */
 export function withGear(s: Stats, pieces: (GearDef | undefined)[]): Stats {

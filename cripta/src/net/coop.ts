@@ -52,12 +52,13 @@ export interface Snapshot {
 }
 
 export type Msg =
-  | { t: 'ciao'; team: SlotSpec[] }
-  | { t: 'benvenuto' }
+  | { t: 'ciao'; team: SlotSpec[]; name?: string }
+  | { t: 'benvenuto'; name?: string }
   | { t: 'stato'; s: string }
   | { t: 'comandi'; i: Input }
   | { t: 'pausa'; on: boolean }
   | { t: 'usa'; id: string }
+  | { t: 'squadra'; team: SlotSpec[] }
   | { t: 'ciao-ciao' }
   /** chi si è unito vuole entrare in casa sua (con la sua disposizione dei mobili) o uscirne */
   | { t: 'casa'; posti: Record<string, string> }

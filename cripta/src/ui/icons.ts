@@ -204,14 +204,16 @@ export function itemIcon(id: string): string {
     g.fillStyle = c;
     g.fillRect(x, y, 1, 1);
   };
+  const gear = ITEM_BY_ID[id]?.gear;
+  if (gear) return gearIcon(gear.slot, gear.color, gear.trim);
   (DRAW[id] ?? ((p: Px) => bottle(p, ITEM_BY_ID[id]?.boost?.color ?? '#cccccc', false)))(px);
   const url = cv.toDataURL();
   cache.set(id, url);
   return url;
 }
 
-/** Icona di un pezzo d'equipaggiamento (elmo, armatura, anello) nei suoi colori. */
-export function gearIcon(slot: 'elmo' | 'armatura' | 'anello', color: string, trim: string): string {
+/** Icona di un pezzo d'equipaggiamento (elmo, armatura, guanti, stivali, anello) nei suoi colori. */
+export function gearIcon(slot: 'elmo' | 'armatura' | 'guanti' | 'stivali' | 'anello', color: string, trim: string): string {
   const key = `gear:${slot}:${color}:${trim}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -234,6 +236,20 @@ export function gearIcon(slot: 'elmo' | 'armatura' | 'anello', color: string, tr
     for (let y = 4; y <= 12; y++) px(7, y, trim), px(8, y, trim);
     for (const x of [4, 11]) px(x, 3, trim);
     for (let x = 4; x <= 11; x++) px(x, 9, shade(color, -0.35));
+  } else if (slot === 'guanti') {
+    // guanto aperto: quattro dita, pollice, polsino col bordo
+    blob(px, [[2, 4, 5], [2, 7, 8], [2, 10, 11], [3, 4, 5], [3, 7, 8], [3, 10, 11], [4, 3, 12], [5, 3, 12], [6, 2, 12], [7, 1, 12], [8, 1, 12], [9, 2, 12], [10, 3, 12], [11, 4, 11]], color);
+    blob(px, [[12, 4, 11], [13, 4, 11]], trim);
+    for (const x of [6, 9]) px(x, 4, shade(color, -0.45));
+    for (let x = 5; x <= 10; x++) px(x, 7, shade(color, 0.3));
+  } else if (slot === 'stivali') {
+    // stivale di profilo: gambale, collo col risvolto, piede con la suola
+    blob(px, [[1, 4, 9], [2, 4, 9]], trim);
+    blob(px, [[3, 4, 9], [4, 4, 9], [5, 4, 9], [6, 4, 9], [7, 4, 9], [8, 4, 10], [9, 4, 12], [10, 3, 13], [11, 3, 13]], color);
+    for (let x = 3; x <= 13; x++) px(x, 12, '#2a1e18');
+    for (let x = 3; x <= 13; x++) px(x, 13, '#1a1210');
+    px(5, 9, trim);
+    px(6, 9, trim);
   } else {
     // anello con la gemma
     blob(px, [[6, 4, 11], [7, 3, 12], [8, 3, 5], [8, 10, 12], [9, 3, 5], [9, 10, 12], [10, 3, 5], [10, 10, 12], [11, 3, 12], [12, 4, 11]], color);

@@ -520,6 +520,34 @@ export class Hud {
     this.needAlert.style.transform = `translate(${Math.round(pos!.x)}px, ${Math.round(pos!.y)}px) translate(-50%, -100%)`;
   }
   private needAlertKey = '';
+  private myTag = h('div', { class: 'coop-tag me', hidden: true });
+  private mateTag = h('div', { class: 'coop-tag mate', hidden: true });
+  private matePin = h('div', { class: 'mate-pin', hidden: true }, h('img', { alt: '' }), h('i', { class: 'mp-arrow' }));
+  /** Gioco in due: i nomi sopra gli eroi e, se l'altro è fuori campo, il suo ritratto sul bordo con la freccia. */
+  placeCoop(me: { x: number; y: number } | null, myName: string, mate: { x: number; y: number } | null, mateName: string, pin: { x: number; y: number; ang: number; img: string } | null) {
+    if (!this.myTag.isConnected) this.el.append(this.myTag, this.mateTag, this.matePin);
+    const put = (el: HTMLElement, at: { x: number; y: number } | null, text: string) => {
+      if (!at) {
+        if (!el.hidden) el.hidden = true;
+        return;
+      }
+      if (el.textContent !== text) el.textContent = text;
+      el.hidden = false;
+      el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, -100%)`;
+    };
+    put(this.myTag, me, myName);
+    put(this.mateTag, mate, mateName);
+    if (!pin) {
+      if (!this.matePin.hidden) this.matePin.hidden = true;
+      return;
+    }
+    const img = this.matePin.querySelector('img')!;
+    if (pin.img && img.getAttribute('src') !== pin.img) img.src = pin.img;
+    this.matePin.hidden = false;
+    this.matePin.title = mateName;
+    this.matePin.style.transform = `translate(${Math.round(pin.x)}px, ${Math.round(pin.y)}px) translate(-50%, -50%)`;
+    (this.matePin.lastElementChild as HTMLElement).style.transform = `rotate(${(pin.ang + Math.PI / 2).toFixed(3)}rad)`;
+  }
 
   update(dt: number, w: World, info: HudInfo) {
     if (!this.fpsEl.hidden) {
@@ -750,7 +778,8 @@ export class Hud {
    */
   private declutter(dt: number) {
     if (this.el.hidden) return;
-    const vis = (e: Element | null): e is HTMLElement => !!e && !(e as HTMLElement).hidden && (e as HTMLElement).offsetParent !== null;
+    // offsetParent è null anche per gli elementi in position: fixed (il nome della regione): si guardano i rettangoli
+    const vis = (e: Element | null): e is HTMLElement => !!e && !(e as HTMLElement).hidden && e.getClientRects().length > 0;
     this.fixedT += dt;
     if (this.fixedT > 0.25) {
       this.fixedT = 0;

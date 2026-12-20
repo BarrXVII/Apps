@@ -1,8 +1,9 @@
 // Oggetti della bisaccia: pozioni, cibi e bevande, con i loro effetti. Solo dati e regole,
 // niente grafica: l'inventario è una lista di caselle con pile, come nei giochi di sopravvivenza.
 import type { RegionId } from './overworld';
+import { GEAR, gearPerks, type GearDef } from './gear';
 
-export type ItemKind = 'pozione' | 'cibo' | 'bevanda';
+export type ItemKind = 'pozione' | 'cibo' | 'bevanda' | 'equip';
 
 /** Un piccolo potenziamento a tempo, per tutta la squadra del giocatore. */
 export interface Boost {
@@ -49,6 +50,8 @@ export interface ItemDef {
   raw?: boolean;
   /** piatto cucinato a casa: non si trova nei bauli né nelle botteghe */
   cooked?: boolean;
+  /** pezzo d'equipaggiamento: occupa una casella, si indossa dalla schermata dell'equipaggiamento */
+  gear?: GearDef;
 }
 
 const b = (id: string, name: string, secs: number, color: string, extra: Partial<Boost>): Omit<Boost, 't'> => ({ id, name, max: secs, color, ...extra });
@@ -102,13 +105,19 @@ export const ITEMS: ItemDef[] = [
   { id: 'infuso', name: 'Infuso di bacche', kind: 'bevanda', desc: 'Amaro e potente: sveglia anche i morti.', stack: 10, price: 30, rarity: 2, drink: 25, sta: 100, boost: b('infuso', 'Gambe svelte', 45, '#9fe7ff', { spd: 0.08 }) },
 ];
 
+// i pezzi d'equipaggiamento sono oggetti come gli altri: uno per casella, unici
+const GEAR_RARITY = { comune: 0, rara: 1, epica: 2, leggendaria: 3 } as const;
+for (const g of GEAR) ITEMS.push({ id: g.id, name: g.name, kind: 'equip', desc: g.lore, stack: 1, price: [80, 180, 360, 700][GEAR_RARITY[g.rarity]], rarity: GEAR_RARITY[g.rarity], gear: g });
+
 export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+export const isGearItem = (id: string) => !!ITEM_BY_ID[id]?.gear;
 
 export const RARITY_ITEM_COLOR = ['#c8c0b0', '#7fd6ff', '#c77dff', '#ffd23f'];
-export const KIND_LABEL: Record<ItemKind, string> = { pozione: 'Pozione', cibo: 'Cibo', bevanda: 'Bevanda' };
+export const KIND_LABEL: Record<ItemKind, string> = { pozione: 'Pozione', cibo: 'Cibo', bevanda: 'Bevanda', equip: 'Equipaggiamento' };
 
 /** Le righe con l'effetto, da mostrare nell'inventario e nelle botteghe. */
 export function effectLines(it: ItemDef): string[] {
+  if (it.gear) return gearPerks(it.gear);
   const out: string[] = [];
   if (it.heal) out.push(`Vita +${Math.round(it.heal * 100)}%`);
   if (it.revive) out.push(`Rialza i caduti (${Math.round(it.revive * 100)}% vita)`);
@@ -195,7 +204,7 @@ export function sortInv(inv: Stack[]): void {
   const counts = new Map<string, number>();
   for (const s of inv) counts.set(s.id, (counts.get(s.id) ?? 0) + s.n);
   const ids = [...counts.keys()].filter((id) => ITEM_BY_ID[id]);
-  const order: ItemKind[] = ['pozione', 'cibo', 'bevanda'];
+  const order: ItemKind[] = ['equip', 'pozione', 'cibo', 'bevanda'];
   ids.sort((a, b) => {
     const A = ITEM_BY_ID[a];
     const B = ITEM_BY_ID[b];
@@ -262,7 +271,7 @@ export function rollLoot(tier: number, rnd: () => number, rich = false): Loot {
   const t = Math.max(1, tier);
   const loot: Loot = { coins: Math.round((8 + t * 6) * (0.7 + rnd() * 0.6) * (rich ? 2 : 1)), potions: 0, items: [] };
   const pick = (kind: ItemKind | null) => {
-    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && (!kind || i.kind === kind));
+    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && !i.gear && (!kind || i.kind === kind));
     // le cose rare escono più spesso andando avanti
     const w = pool.map((i) => [6, 2.2 + t * 0.25, 0.6 + t * 0.18, 0.08 + t * 0.04][i.rarity] * (i.kind === 'pozione' ? 0.7 : 1));
     let r = rnd() * w.reduce((a, x) => a + x, 0);

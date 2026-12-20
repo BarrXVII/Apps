@@ -1995,6 +1995,29 @@ export class GameView {
   // ───────────────────────── fotogramma ─────────────────────────
 
   /** `slow` < 1 durante il fermo-immagine: il mondo quasi si ferma, la camera e i numeri no. */
+  /**
+   * Dove mettere sul bordo un segno per qualcosa fuori campo: punto sul bordo del riquadro sicuro
+   * (lontano dai pannelli dell'HUD) nella direzione della cosa, e l'angolo della freccia.
+   * Come per le missioni, un punto lontano si proietta a distanza visibile (oltre il fondo si capovolgeva).
+   */
+  edgeAt(hx: number, hz: number, x: number, z: number): { x: number; y: number; ang: number } {
+    const dx = x - hx, dz = z - hz;
+    const d = Math.hypot(dx, dz) || 1;
+    const f = Math.min(d, 22) / d;
+    this.tmp.set(hx + dx * f, 2, hz + dz * f).project(this.camera);
+    const W = this.renderer.domElement.clientWidth, H = this.renderer.domElement.clientHeight;
+    let sx = (this.tmp.x * 0.5 + 0.5) * W;
+    let sy = (-this.tmp.y * 0.5 + 0.5) * H;
+    if (this.tmp.z > 1) (sx = W - sx), (sy = H - sy);
+    const x0 = W * 0.22, x1 = W * 0.78, y0 = H * 0.24, y1 = H * 0.66;
+    const cx = W / 2, cy = (y0 + y1) / 2;
+    const ang = Math.atan2(sy - cy, sx - cx);
+    const tx = (Math.cos(ang) > 0 ? x1 - cx : x0 - cx) / (Math.cos(ang) || 1e-6);
+    const ty = (Math.sin(ang) > 0 ? y1 - cy : y0 - cy) / (Math.sin(ang) || 1e-6);
+    const t = Math.min(Math.abs(tx), Math.abs(ty));
+    return { x: cx + Math.cos(ang) * t, y: cy + Math.sin(ang) * t, ang };
+  }
+
   /** Punto dello schermo (in pixel CSS) di un punto del mondo; null se fuori campo. */
   screenAt(x: number, y: number, z: number): { x: number; y: number } | null {
     this.tmp.set(x, y, z).project(this.camera);

@@ -3709,6 +3709,14 @@ export class World {
     return this.p2.hero;
   }
 
+  /** La squadra del secondo giocatore cambia (armi, armature): stessa regola di refreshTeam. */
+  refreshTeam2(slots: HeroSlot[]) {
+    if (!this.p2) return;
+    this.flip();
+    this.refreshTeam(slots);
+    this.flip();
+  }
+
   removePlayer2(quiet = false) {
     if (!this.p2) return;
     const h = this.p2.hero;

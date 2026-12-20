@@ -1,9 +1,21 @@
 // Bisaccia: griglia di caselle che scorre (solo lei), dettaglio fisso a destra con Usa/Getta,
 // barre di fame e resistenza e i potenziamenti attivi. E il baule: bottino accanto alla bisaccia.
 import { INV_SLOTS, ITEM_BY_ID, KIND_LABEL, RARITY_ITEM_COLOR, effectLines, type ItemKind, type Loot, type Needs, type Stack } from '../game/items';
+import { GEAR_BY_ID, SLOTS, SLOT_NAME, gearScore, type GearSlot } from '../game/gear';
+import { RARITY_COLOR, type HeroDef, type Stats } from '../game/heroes';
+import { heroPreview, type HeroPreview } from '../render/preview';
 import { play } from '../audio';
 import { coinIcon, h } from './dom';
-import { itemIcon } from './icons';
+import { gearIcon, itemIcon } from './icons';
+
+export interface EquipHero {
+  id: string;
+  def: HeroDef;
+  skin: string;
+  arma?: string;
+  worn: Partial<Record<GearSlot, string>>;
+  stats?: Stats;
+}
 
 export interface InvHooks {
   inv: () => Stack[];
@@ -15,12 +27,20 @@ export interface InvHooks {
   use: (id: string) => string | null;
   drop: (id: string) => void;
   sort: () => void;
+  /** da che scheda si apre */
+  start?: 'bag' | 'equip';
+  team: () => EquipHero[];
+  /** l'eroe in campo (si parte da lui) */
+  activeHero: () => string;
+  /** indossa (id) o toglie (null): null se va bene, sennò il motivo */
+  equip: (heroId: string, slot: GearSlot, id: string | null) => string | null;
   onClose: () => void;
 }
 
 type Tab = 'tutto' | ItemKind;
 const TABS: [Tab, string][] = [
   ['tutto', 'Tutto'],
+  ['equip', 'Armature'],
   ['pozione', 'Pozioni'],
   ['cibo', 'Cibo'],
   ['bevanda', 'Bevande'],
@@ -72,10 +92,19 @@ function detailEl(id: string | null, count: number, actions: Node | null) {
 export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
   let tab: Tab = 'tutto';
   let sel: string | null = null;
+  let mode: 'bag' | 'equip' = hooks.start ?? 'bag';
+  // equipaggiamento: eroe scelto, posto scelto, pezzo della bisaccia scelto
+  let eqHero = hooks.activeHero();
+  let eqSlot: GearSlot | null = null;
+  let eqItem: string | null = null;
+  let preview: HeroPreview | null = null;
+  let shownHero = '';
   const close = () => {
     box.remove();
     window.removeEventListener('keydown', onKey, true);
     clearInterval(timer);
+    preview?.dispose();
+    preview = null;
     hooks.onClose();
   };
   const onKey = (e: KeyboardEvent) => {
@@ -98,7 +127,42 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     return list;
   };
   const total = (id: string) => items().reduce((a, s) => a + (s.id === id ? s.n : 0), 0);
+  const modeBar = h('div', { class: 'inv-modes' });
+  const sortBtn = h(
+    'button',
+    {
+      class: 'btn tiny',
+      type: 'button',
+      onclick: () => {
+        hooks.sort();
+        play('tap');
+        render(true);
+      },
+    },
+    'Riordina',
+  );
+  const bagBody = h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, tabs, grid), side);
+  const eqBody = h('div', { class: 'eq-body' });
+  const setMode = (m: 'bag' | 'equip') => {
+    if (mode === m) return;
+    mode = m;
+    play('tap');
+    render(true);
+  };
   const render = (anim = false) => {
+    modeBar.textContent = '';
+    modeBar.append(
+      h('button', { class: `inv-mode${mode === 'bag' ? ' on' : ''}`, type: 'button', onclick: () => setMode('bag') }, 'Bisaccia'),
+      h('button', { class: `inv-mode${mode === 'equip' ? ' on' : ''}`, type: 'button', onclick: () => setMode('equip') }, 'Equipaggiamento'),
+    );
+    bagBody.hidden = mode !== 'bag';
+    needsWrap.hidden = mode !== 'bag';
+    sortBtn.hidden = mode !== 'bag';
+    eqBody.hidden = mode !== 'equip';
+    if (mode === 'equip') {
+      renderEquip(anim);
+      return;
+    }
     grid.classList.toggle('still', !anim);
     tabs.textContent = '';
     for (const [t, label] of TABS)
@@ -140,10 +204,30 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     const free = tab === 'tutto' ? Math.max(0, INV_SLOTS - hooks.inv().length) : 0;
     for (let i = 0; i < free; i++) grid.append(h('span', { class: 'inv-slot void' }));
     if (!shown.length && tab !== 'tutto') grid.append(h('p', { class: 'journal-empty' }, 'Niente di questo tipo.'));
+    count.classList.remove('hot');
     count.textContent = `${hooks.inv().length}/${INV_SLOTS} caselle · pozioni ${hooks.potions()}/${hooks.maxPotions}`;
     side.textContent = '';
     let actions: HTMLElement | null = null;
-    if (sel) {
+    if (sel && ITEM_BY_ID[sel].gear) {
+      const g = ITEM_BY_ID[sel].gear!;
+      actions = h(
+        'div',
+        { class: 'inv-actions' },
+        h(
+          'button',
+          {
+            class: 'btn primary',
+            type: 'button',
+            onclick: () => {
+              eqItem = g.id;
+              eqSlot = g.slot;
+              setMode('equip');
+            },
+          },
+          'Indossa…',
+        ),
+      );
+    } else if (sel) {
       const id = sel;
       const it = ITEM_BY_ID[id];
       actions = h(
@@ -187,12 +271,175 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     needsWrap.textContent = '';
     needsWrap.append(bars(hooks.needs()));
   };
+  // ───── equipaggiamento: l'eroe in 3D al centro, i cinque posti attorno, i pezzi della bisaccia a destra ─────
+  const fmt = (st: Stats | undefined) =>
+    st
+      ? [
+          ['Vita', String(st.hp)],
+          ['Attacco', String(st.atk)],
+          ['Difesa', String(st.def)],
+          ['Critico', `${Math.round(st.crit * 100)}%`],
+        ]
+      : [];
+  const doEquip = (heroId: string, slot: GearSlot, id: string | null, label: string) => {
+    const err = hooks.equip(heroId, slot, id);
+    if (err) {
+      flash(err);
+      play('tap');
+      return;
+    }
+    play('equip');
+    const g = id ? GEAR_BY_ID[id] : null;
+    if (g) preview?.cheer(g.trim);
+    flash(label);
+    eqItem = null;
+    render();
+    // il posto appena cambiato fa un piccolo lampo
+    const el = eqBody.querySelector(`[data-slot="${slot}"]`);
+    el?.classList.add('flash');
+  };
+  const renderEquip = (anim: boolean) => {
+    const team = hooks.team();
+    const hero = team.find((x) => x.id === eqHero) ?? team[0];
+    if (!hero) return;
+    eqHero = hero.id;
+    if (!count.classList.contains('hot')) count.textContent = `${hero.def.name} · tocca un posto o un pezzo`;
+    if (!preview) preview = heroPreview();
+    if (preview && shownHero !== `${hero.id}|${hero.skin}|${hero.arma ?? ''}`) {
+      shownHero = `${hero.id}|${hero.skin}|${hero.arma ?? ''}`;
+      preview.show(hero.def, hero.skin, hero.arma);
+    }
+    eqBody.textContent = '';
+    // schede degli eroi della squadra
+    const heroes = h(
+      'div',
+      { class: 'eq-heroes' },
+      team.map((x) =>
+        h(
+          'button',
+          {
+            class: `inv-tab${x.id === hero.id ? ' on' : ''}`,
+            type: 'button',
+            style: `--hc:${RARITY_COLOR[x.def.rarity]}`,
+            onclick: () => {
+              if (eqHero === x.id) return;
+              eqHero = x.id;
+              eqItem = null;
+              play('tap');
+              render(true);
+            },
+          },
+          x.def.name,
+        ),
+      ),
+    );
+    const slotBtn = (s: GearSlot) => {
+      const g = GEAR_BY_ID[hero.worn[s] ?? ''];
+      const pickable = eqItem ? GEAR_BY_ID[eqItem]?.slot === s : false;
+      return h(
+        'button',
+        {
+          class: `eq-slot${eqSlot === s ? ' on' : ''}${g ? ` r${ITEM_BY_ID[g.id].rarity}` : ' empty'}${pickable ? ' target' : ''}`,
+          type: 'button',
+          'data-slot': s,
+          title: SLOT_NAME[s],
+          onclick: () => {
+            play('tap');
+            eqSlot = eqSlot === s && !eqItem ? null : s;
+            eqItem = null;
+            render();
+          },
+        },
+        h('img', { src: g ? gearIcon(g.slot, g.color, g.trim) : gearIcon(s, '#3a3640', '#5a5664'), alt: '' }),
+        h('small', null, SLOT_NAME[s]),
+      );
+    };
+    const fig = h('div', { class: 'eq-figure' });
+    if (preview) fig.append(preview.canvas);
+    else fig.append(h('div', { class: 'eq-noprev' }, hero.def.name));
+    const stats = h(
+      'div',
+      { class: 'eq-stats' },
+      fmt(hero.stats).map(([k, v]) => h('span', null, h('small', null, k), h('b', null, v))),
+    );
+    const doll = h(
+      'div',
+      { class: 'eq-doll' },
+      h('div', { class: 'eq-col' }, slotBtn('elmo'), slotBtn('armatura'), slotBtn('stivali')),
+      h('div', { class: 'eq-mid' }, fig, stats),
+      h('div', { class: 'eq-col' }, slotBtn('guanti'), slotBtn('anello')),
+    );
+    // a destra: i pezzi nella bisaccia (del posto scelto, o tutti) e la scheda
+    const owned = hooks
+      .inv()
+      .filter((st) => ITEM_BY_ID[st.id]?.gear && (!eqSlot || ITEM_BY_ID[st.id].gear!.slot === eqSlot))
+      .map((st) => ITEM_BY_ID[st.id].gear!)
+      .sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || gearScore(b) - gearScore(a));
+    const list = h('div', { class: 'inv-grid mini eq-list' });
+    list.classList.toggle('still', !anim);
+    owned.forEach((g, i) => {
+      const cur = GEAR_BY_ID[hero.worn[g.slot] ?? ''];
+      const d = gearScore(g) - gearScore(cur);
+      const b = slotEl(
+        g.id,
+        1,
+        eqItem === g.id,
+        () => {
+          if (eqItem === g.id) doEquip(hero.id, g.slot, g.id, `${hero.def.name} indossa ${g.name}`);
+          else {
+            eqItem = g.id;
+            play('tap');
+            render();
+          }
+        },
+        anim ? i * 25 : 0,
+      );
+      if (d > 0.004) b.append(h('i', { class: 'eq-up' }, '▲'));
+      list.append(b);
+    });
+    if (!owned.length) list.append(h('p', { class: 'eq-none' }, eqSlot ? `Nessun pezzo per ${SLOT_NAME[eqSlot].toLowerCase()} nella bisaccia.` : 'Nessun pezzo nella bisaccia: si trovano nei bauli e dai boss.'));
+    const detail = (() => {
+      const g = eqItem ? GEAR_BY_ID[eqItem] : eqSlot ? GEAR_BY_ID[hero.worn[eqSlot] ?? ''] : undefined;
+      if (!g) return h('div', { class: 'inv-detail empty' }, h('p', null, eqSlot ? `${SLOT_NAME[eqSlot]}: vuoto. Scegli un pezzo qui sopra.` : 'Tocca un posto attorno all’eroe o un pezzo: due tocchi su un pezzo lo indossano.'));
+      const worn = hero.worn[g.slot] === g.id;
+      const cur = GEAR_BY_ID[hero.worn[g.slot] ?? ''];
+      const d = gearScore(g) - gearScore(cur);
+      const it = ITEM_BY_ID[g.id];
+      return h(
+        'div',
+        { class: 'inv-detail', style: `--rc:${RARITY_ITEM_COLOR[it.rarity]}` },
+        h('div', { class: 'inv-detail-head' }, h('img', { src: gearIcon(g.slot, g.color, g.trim), alt: '' }), h('div', null, h('b', null, g.name), h('small', null, `${SLOT_NAME[g.slot]}${worn ? ' · indossato' : cur ? (d > 0.004 ? ' · ▲ meglio' : d < -0.004 ? ' · ▼ peggio' : ' · uguale') : ''}`))),
+        h('ul', { class: 'inv-fx' }, effectLines(it).map((l) => h('li', null, l))),
+        h(
+          'div',
+          { class: 'inv-actions' },
+          worn
+            ? h('button', { class: 'btn ghost', type: 'button', onclick: () => doEquip(hero.id, g.slot, null, `${g.name} torna nella bisaccia`) }, 'Togli')
+            : h('button', { class: 'btn primary', type: 'button', onclick: () => doEquip(hero.id, g.slot, g.id, `${hero.def.name} indossa ${g.name}`) }, cur ? 'Sostituisci' : 'Indossa'),
+        ),
+      );
+    })();
+    eqBody.append(
+      h('div', { class: 'eq-left' }, heroes, doll),
+      h('div', { class: 'eq-right' }, h('h3', null, eqSlot ? `Pezzi: ${SLOT_NAME[eqSlot]}` : 'Pezzi nella bisaccia'), list, detail),
+    );
+  };
   const note = h('div', { class: 'inv-note' });
   let noteT = 0;
   const flash = (t: string) => {
+    clearTimeout(noteT);
+    // nell'equipaggiamento il messaggio prende il posto della riga in alto: niente sopra l'eroe
+    if (mode === 'equip') {
+      count.textContent = t;
+      count.classList.add('hot');
+      noteT = window.setTimeout(() => {
+        count.classList.remove('hot');
+        if (mode === 'equip') render();
+      }, 1800);
+      return;
+    }
     note.textContent = t;
     note.classList.add('show');
-    clearTimeout(noteT);
     noteT = window.setTimeout(() => note.classList.remove('show'), 1600);
   };
   // fame, fiato e potenziamenti cambiano anche a finestra aperta (il gioco è in pausa, ma i numeri si aggiornano dopo l'uso)
@@ -206,28 +453,10 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     h(
       'div',
       { class: 'modal inventory', role: 'dialog', 'aria-label': 'Bisaccia' },
-      h(
-        'div',
-        { class: 'inv-head' },
-        h('h2', null, 'Bisaccia'),
-        count,
-        h(
-          'button',
-          {
-            class: 'btn tiny',
-            type: 'button',
-            onclick: () => {
-              hooks.sort();
-              play('tap');
-              render(true);
-            },
-          },
-          'Riordina',
-        ),
-        h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕'),
-      ),
+      h('div', { class: 'inv-head' }, modeBar, count, sortBtn, h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
       needsWrap,
-      h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, tabs, grid), side),
+      bagBody,
+      eqBody,
       note,
     ),
   );

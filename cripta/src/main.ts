@@ -5,7 +5,7 @@ import '@fontsource/pixelify-sans/600.css';
 import '@fontsource/pixelify-sans/700.css';
 import '@fontsource/jacquard-12/400.css';
 import './styles.css';
-import { MAX_POTIONS, World, makeSlot, newRunState, type GameEvent, type RunState } from './game/combat';
+import { MAX_POTIONS, World, makeSlot, newRunState, type GameEvent, type RunState, type Unit } from './game/combat';
 import { HEROES, heroById } from './game/heroes';
 import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type Building, type OverworldData, type RegionId } from './game/overworld';
 import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, settleDone, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
@@ -19,23 +19,23 @@ import { openPack, PACKS, type PackId } from './game/packs';
 import { Rng, randomSeed } from './game/rng';
 import { walkable } from './game/dungeon';
 import { generateHouse, type HouseData } from './game/house';
-import { addItem, removeItem, rollLoot, sortInv, newNeeds, stashDeposit, stashTake, type Loot } from './game/items';
+import { addItem, removeItem, rollLoot, sortInv, newNeeds, stashDeposit, stashPut, stashTake, type Loot } from './game/items';
 import { RESPAWN_SECS, generateInterior } from './game/interiors';
 import { inventoryDialog, lootDialog, stashDialog } from './ui/inventory';
-import { claimDaily, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
+import { claimDaily, equipPiece, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
 import { collectionScreen, hubScreen, packsScreen, teamScreen, type MenuApp } from './ui/menus';
 import { openingOverlay } from './ui/opening';
 import { h } from './ui/dom';
-import { GEAR, GEAR_BY_ID, bossGear, gearPerks, rollGear, type GearDef, type GearSlot } from './game/gear';
+import { GEAR, GEAR_BY_ID, SLOTS, bossGear, gearPerks, rollGear, type GearDef, type GearSlot } from './game/gear';
 import { FURN_BY_ID, houseBonus, furnishedHouse } from './game/furniture';
 import { play, playMusic, setNightMusic, currentTrack, setSound, setVolumes, suspendAudio, unlockAudio, type Track } from './audio';
 import { ITEMS, ITEM_BY_ID, cook, fishWindow, rollFish } from './game/items';
 import { dailyProgress, ensureDaily, taskText, type DailyEvent } from './game/daily';
 import { TROPHIES, trophiesReady } from './game/bestiary';
 import { WEATHER_ICON, clockText, daylight, type WeatherKind } from './render/sky';
-import { bestiaryDialog, boardDialog, carpenterDialog, cookDialog, fishingGame, gearDialog, gearFoundDialog, offerDialog, type Offer2 } from './ui/extras';
+import { bestiaryDialog, boardDialog, carpenterDialog, cookDialog, fishingGame, gearFoundDialog, offerDialog, type Offer2 } from './ui/extras';
 import { gearIcon, itemIcon } from './ui/icons';
 import { G } from './game/overworld';
 import { QUALITY_DETAIL, loadSettings, optionsDialog, type Settings } from './ui/settings';
@@ -383,7 +383,7 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
 function teamSlots() {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return makeSlot(id, o.level, o.skin, o.skill, { skill2: o.skill2, grimoire: profile.grimoire, fame: profile.fame, arma: o.arma, gear: [GEAR_BY_ID[o.elmo ?? ''], GEAR_BY_ID[o.armatura ?? ''], GEAR_BY_ID[o.anello ?? ''], houseBonus(profile.casa?.posti)] });
+    return makeSlot(id, o.level, o.skin, o.skill, { skill2: o.skill2, grimoire: profile.grimoire, fame: profile.fame, arma: o.arma, gear: [...SLOTS.map((k) => GEAR_BY_ID[o[k] ?? '']), houseBonus(profile.casa?.posti)] });
   });
 }
 
@@ -936,7 +936,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
 }
 
 /** La bisaccia: usa e getta oggetti; il gioco resta fermo mentre è aperta. */
-function openInventory() {
+function openInventory(start: 'bag' | 'equip' = 'bag') {
   if (!world || !run || modal || paused) return;
   const r = run;
   modal = true;
@@ -976,6 +976,14 @@ function openInventory() {
       saveProfile(profile);
     },
     sort: () => sortInv(profile.inv),
+    start,
+    team: () => profile.team.map((id) => ({ id, def: heroById(id), skin: profile.heroes[id].skin, arma: profile.heroes[id].arma, worn: Object.fromEntries(SLOTS.map((k) => [k, profile.heroes[id][k]])) as Partial<Record<GearSlot, string>>, stats: teamSlots().find((s) => s.def.id === id)?.stats })),
+    activeHero: () => world?.team[world.active]?.def.id ?? profile.team[0],
+    equip: (heroId, slot, id) => {
+      const err = equipGear(heroId, slot, id);
+      if (!err) handleEvents(world?.events ?? []);
+      return err;
+    },
     onClose: () => {
       modal = false;
       saveWorld();
@@ -1105,6 +1113,12 @@ function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: num
   if (target) {
     const blink = Math.floor(performance.now() / 300) % 2 === 0;
     dot(target.x, target.z, 3.5, blink ? '#ffd23f' : '#ff9a2a');
+  }
+  // l'altro giocatore: punto azzurro, più grande, sotto il mio
+  const ph = outside ? null : partnerHero();
+  if (ph) {
+    dot(ph.x, ph.z, 3.5, '#1a1210');
+    dot(ph.x, ph.z, 2.5, '#5ab0ff');
   }
   // l'eroe: punto bianco con il muso verso dove guarda
   const h = outHero();
@@ -1296,6 +1310,12 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
   g.restore();
   reserve(hx, hy, 12);
   labels.push(['Tu', hx, hy, 15, '#ffffff', 14]);
+  const mate = outside ? null : partnerHero();
+  if (mate) {
+    const [mx, my] = P(mate.x, mate.z);
+    pin(mx, my, 9, '#5ab0ff', '👥');
+    labels.unshift([peerName || 'Compagno', mx, my, 15, '#9fd0ff', 14]);
+  }
   if (target) {
     const [tx, ty] = P(target.x, target.z);
     const r = 8 + Math.sin(t * 6) * 2;
@@ -1614,9 +1634,14 @@ function openBoard() {
 
 const gearQueue: GearDef[] = [];
 
+/** Un pezzo trovato: entra nella bisaccia (o nel forziere di casa, se è piena) e si può indossare subito. */
 function grantGear(g: GearDef | null | undefined) {
   if (!g || profile.gear.includes(g.id)) return;
   profile.gear.push(g.id);
+  if (!addItem(profile.inv, g.id, 1)) {
+    stashPut(profile.stash, g.id, 1);
+    toast(`${g.name}: la bisaccia è piena, è finito nel forziere di casa`);
+  }
   saveProfile(profile);
   gearQueue.push(g);
   showNextGear();
@@ -1631,37 +1656,35 @@ function showNextGear() {
   hud.hideHint();
   gearFoundDialog(ui, profile, g, (heroId) => {
     modal = false;
-    if (heroId) equipGear(heroId, g.slot, g.id);
-    else toast(`${g.name}: lo trovi in Equipaggiamento (pausa)`);
+    const err = heroId ? equipGear(heroId, g.slot, g.id) : null;
+    if (!heroId) toast(`${g.name} è nella bisaccia: lo indossi da Equipaggiamento`);
+    else if (err) toast(err);
     setTimeout(showNextGear, 250);
   });
 }
 
-function equipGear(heroId: string, slot: GearSlot, id: string | null) {
-  if (id) for (const o of Object.values(profile.heroes)) if (o[slot] === id) delete o[slot];
-  if (id) profile.heroes[heroId][slot] = id;
-  else delete profile.heroes[heroId][slot];
+/**
+ * Indossa o toglie un pezzo. Indossarlo lo prende dalla bisaccia (o dal forziere) e rimette nella
+ * bisaccia quello di prima; toglierlo vuole una casella libera. Restituisce il motivo se non si può.
+ */
+function equipGear(heroId: string, slot: GearSlot, id: string | null): string | null {
+  const err = equipPiece(profile, heroId, slot, id);
+  if (err) return err;
   saveProfile(profile);
-  if (!world) return;
+  if (!world) return null;
+  if (coop?.role === 'guest') coop.link.send({ t: 'squadra', team: mySpecs() });
   world.refreshTeam(teamSlots());
   const g = id ? GEAR_BY_ID[id] : null;
   if (g && world.team[world.active].def.id === heroId) {
     world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.6, color: g.trim });
     world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: g.name, color: g.trim });
   }
+  return null;
 }
 
+/** L'equipaggiamento sta nella bisaccia, nella sua scheda. */
 function openGear() {
-  if (!world || modal) return;
-  modal = true;
-  freezeInput();
-  gearDialog(ui, profile, {
-    equip: equipGear,
-    onClose: () => {
-      modal = false;
-      handleEvents(world?.events ?? []);
-    },
-  });
+  openInventory('equip');
 }
 
 // ───────────────────────── viaggio rapido ─────────────────────────
@@ -1904,7 +1927,7 @@ function caravanThanks() {
 /** Le rarità del viandante: pozioni e piatti rari, e a volte un pezzo d'armatura. */
 function mysteryStock(tier: number): Offer2[] {
   const pick = <T,>(a: T[]) => a.splice(Math.floor(Math.random() * a.length), 1)[0];
-  const rare = ITEMS.filter((i) => i.rarity >= 2 && !i.raw);
+  const rare = ITEMS.filter((i) => i.rarity >= 2 && !i.raw && !i.gear);
   const out: Offer2[] = [];
   for (let i = 0; i < 3 && rare.length; i++) {
     const it = pick(rare);
@@ -2366,7 +2389,7 @@ let pauseSent = false;
 function mySpecs(): SlotSpec[] {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return { id, level: o.level, skin: o.skin, skill: o.skill, skill2: o.skill2, arma: o.arma, gear: [o.elmo, o.armatura, o.anello].filter((g): g is string => !!g), grimoire: [...profile.grimoire], fame: profile.fame };
+    return { id, level: o.level, skin: o.skin, skill: o.skill, skill2: o.skill2, arma: o.arma, gear: SLOTS.map((k) => o[k]).filter((g): g is string => !!g), grimoire: [...profile.grimoire], fame: profile.fame };
   });
 }
 
@@ -2375,6 +2398,11 @@ function openCoop() {
   if (!profile.team.length) return toast('Prima trova una squadra nelle buste');
   if (coop) endCoop();
   coopUi = coopDialog(ui, {
+    name: profile.nome ?? '',
+    setName: (n) => {
+      profile.nome = n;
+      saveProfile(profile);
+    },
     host: async (shown, fail) => {
       const h = await hostGame(
         (link) => {
@@ -2408,13 +2436,24 @@ function openCoop() {
             toast('La partita in due è finita: l’ospite è uscito');
           }
         };
-        link.send({ t: 'ciao', team: mySpecs() });
+        link.send({ t: 'ciao', team: mySpecs(), name: myName() });
         coopUi?.status('Collegati! Aspetto il mondo dell’amico…');
       } catch (e) {
         fail((e as Error).message);
       }
     },
   });
+}
+
+/** nomi del gioco in due: il mio (scelto all'inizio) e quello dell'altro giocatore */
+let peerName = '';
+const cleanName = (n: unknown) => (typeof n === 'string' ? n.replace(/[<>]/g, '').trim().slice(0, 12) : '');
+const myName = () => profile.nome || 'Giocatore';
+/** l'eroe in campo dell'altro giocatore (per i segni su mappa e schermo) */
+function partnerHero(): Unit | null {
+  if (!coop || !world) return null;
+  if (coop.role === 'host') return world.p2?.hero && !world.p2.hero.dead ? world.p2.hero : null;
+  return world.units.find((u) => u.kind === 'eroe' && !u.dead && u.pteam && u.pteam !== world!.team) ?? null;
 }
 
 function endCoop() {
@@ -2435,9 +2474,12 @@ function onHostMsg(m: Msg) {
     world.addPlayer2(m.team.map(slotFromSpec));
     coinsSeen = profile.coins + world.coins;
     hostEvents = [];
-    coop?.link.send({ t: 'benvenuto' });
-    hud.flash('Giocatore 2 è entrato nella partita!', 'ult');
+    peerName = cleanName(m.name) || 'Giocatore 2';
+    coop?.link.send({ t: 'benvenuto', name: myName() });
+    hud.flash(`${peerName} è entrato nella partita!`, 'ult');
     play('vittoria');
+  } else if (m.t === 'squadra' && world?.p2) {
+    world.refreshTeam2(m.team.map(slotFromSpec));
   } else if (m.t === 'comandi' && world?.p2) {
     const i = world.p2.input;
     const n = m.i;
@@ -2494,6 +2536,7 @@ function hostTick(dt: number) {
 
 function onGuestMsg(m: Msg) {
   if (m.t === 'benvenuto') {
+    peerName = cleanName(m.name) || 'Giocatore 1';
     coopUi?.close();
     coopUi = null;
     startGuestWorld();
@@ -2626,8 +2669,28 @@ function loop(now: number) {
   view.frame(live || coop ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   if (world) {
     const hz = world.hero;
-    hud.placeNeedAlert(view.screenAt(hz.x, 2.35 * (hz.scale || 1), hz.z), world.needs.hunger, world.needs.thirst, !modal && !paused && hz.hp > 0);
-  } else hud.placeNeedAlert(null, 100, 100, false);
+    const live2 = !modal && !paused;
+    const mate = coop ? partnerHero() : null;
+    // in due: il nome di ciascuno sopra il proprio eroe, e l'altro giocatore segnato sul bordo se è lontano
+    const myTag = coop && !hz.dead ? view.screenAt(hz.x, 2.25 * (hz.scale || 1), hz.z) : null;
+    let mateTag: { x: number; y: number } | null = null;
+    let matePin: { x: number; y: number; ang: number; img: string } | null = null;
+    if (mate) {
+      mateTag = view.screenAt(mate.x, 2.25 * (mate.scale || 1), mate.z);
+      if (!mateTag) {
+        const e = view.edgeAt(hz.x, hz.z, mate.x, mate.z);
+        const sl = mate.pteam?.[mate.slot];
+        matePin = { ...e, img: sl ? portrait(sl.def.id, sl.skin) : '' };
+      }
+    }
+    hud.placeCoop(live2 ? myTag : null, myName(), live2 ? mateTag : null, peerName || 'Compagno', live2 ? matePin : null);
+    const alertAt = view.screenAt(hz.x, 2.35 * (hz.scale || 1), hz.z);
+    if (alertAt && myTag) alertAt.y -= 14;
+    hud.placeNeedAlert(alertAt, world.needs.hunger, world.needs.thirst, live2 && hz.hp > 0);
+  } else {
+    hud.placeNeedAlert(null, 100, 100, false);
+    hud.placeCoop(null, '', null, '', null);
+  }
   requestAnimationFrame(loop);
 }
 

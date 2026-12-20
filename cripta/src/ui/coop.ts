@@ -4,6 +4,9 @@ import { play } from '../audio';
 export interface CoopHooks {
   /** crea la partita; mostra il codice con `shown`, gli errori con `fail`; restituisce come annullare */
   host(shown: (code: string) => void, fail: (msg: string) => void): Promise<() => void>;
+  /** nome già scelto (si ricorda fra una partita e l'altra) */
+  name: string;
+  setName(n: string): void;
   /** si collega col codice di un amico */
   join(code: string, fail: (msg: string) => void): void;
 }
@@ -28,11 +31,25 @@ export function coopDialog(root: HTMLElement, hooks: CoopHooks): { close: () => 
     h('div', { class: 'modal small coop', role: 'dialog', 'aria-label': 'Gioca in 2' }, h('h2', null, 'Gioca in 2'), body, status, h('button', { class: 'btn ghost wide', type: 'button', onclick: close }, 'Chiudi')),
   );
 
+  const nameIn = h('input', { class: 'coop-input coop-name', type: 'text', maxlength: '12', autocomplete: 'off', spellcheck: 'false', placeholder: 'Il tuo nome', 'aria-label': 'Il tuo nome', value: hooks.name }) as HTMLInputElement;
+  nameIn.addEventListener('keydown', (e) => e.stopPropagation());
+  /** il nome serve per entrambe le scelte: senza nome non si parte */
+  const named = (go: () => void) => () => {
+    const v = nameIn.value.replace(/[<>]/g, '').trim().slice(0, 12);
+    if (!v) {
+      status.textContent = 'Scrivi il tuo nome: lo vedrà l’altro giocatore sopra il tuo eroe.';
+      nameIn.focus();
+      return;
+    }
+    hooks.setName(v);
+    go();
+  };
   const start = () => {
     body.replaceChildren(
+      h('label', { class: 'coop-name-row' }, h('span', null, 'Il tuo nome'), nameIn),
       h('p', { class: 'coop-tip' }, 'Giocate insieme nello stesso mondo, ognuno dal suo telefono o computer, con la propria squadra.'),
-      h('button', { class: 'btn primary wide', type: 'button', onclick: hostStep }, 'Crea una partita', h('small', null, 'ospiti tu: il mondo e i progressi sono i tuoi')),
-      h('button', { class: 'btn wide', type: 'button', onclick: joinStep }, 'Entra con un codice', h('small', null, 'ti unisci alla partita di un amico')),
+      h('button', { class: 'btn primary wide', type: 'button', onclick: named(hostStep) }, 'Crea una partita', h('small', null, 'ospiti tu: il mondo e i progressi sono i tuoi')),
+      h('button', { class: 'btn wide', type: 'button', onclick: named(joinStep) }, 'Entra con un codice', h('small', null, 'ti unisci alla partita di un amico')),
     );
     status.textContent = '';
   };

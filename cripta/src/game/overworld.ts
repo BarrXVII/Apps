@@ -972,6 +972,34 @@ export function generateOverworld(): OverworldData {
       }
     for (const p of props) if (!stays.has(p.kind) && touchesRoad(p.x, p.y)) moveOff(p);
     for (const c of chests) if (touchesRoad(c.x, c.y)) moveOff(c);
+    // niente che si incastra: attorno a oggetti, forzieri e abitanti non crescono alberi né rocce
+    // (le chiome sono larghe più di una casella), e gli alberi non entrano nei muri delle case
+    const BIG = new Set<number>([O.QUERCIA, O.ABETE, O.SECCO, O.ROCCIA, O.RUPE, O.CACTUS, O.PINO_NEVE, O.GHIACCIOLO, O.FUNGO_GIGANTE, O.LAPIDE, O.ROVINA, O.RECINTO]);
+    const clearAround = (cx0: number, cy0: number, r: number) => {
+      for (let y = cy0 - r; y <= cy0 + r; y++)
+        for (let x = cx0 - r; x <= cx0 + r; x++) {
+          if (!inside(x, y)) continue;
+          const i = idx(x, y);
+          if (BIG.has(obj[i]) || obj[i] >= O.DECOR) {
+            obj[i] = O.NULLA;
+            if (ground[i] !== G.ACQUA) tiles[i] = FLOOR;
+          }
+        }
+    };
+    for (const p of props) clearAround(p.x, p.y, p.kind === 'fontana' || p.kind === 'pietra' || p.kind === 'bacheca' ? 2 : 1);
+    for (const c of chests) clearAround(c.x, c.y, 1);
+    for (const n of npcs) clearAround(n.x, n.y, 1);
+    for (let y = 1; y < OW_H - 1; y++)
+      for (let x = 1; x < OW_W - 1; x++) {
+        const i = idx(x, y);
+        if (obj[i] !== O.QUERCIA && obj[i] !== O.ABETE && obj[i] !== O.SECCO && obj[i] !== O.PINO_NEVE && obj[i] !== O.FUNGO_GIGANTE) continue;
+        let wall = false;
+        for (let oy = -1; oy <= 1 && !wall; oy++) for (let ox = -1; ox <= 1 && !wall; ox++) if (obj[idx(x + ox, y + oy)] === O.CASA || obj[idx(x + ox, y + oy)] === O.EDIFICIO) wall = true;
+        if (wall) {
+          obj[i] = O.NULLA;
+          tiles[i] = FLOOR;
+        }
+      }
   }
 
   const d: OverworldData = {

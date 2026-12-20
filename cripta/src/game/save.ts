@@ -4,8 +4,8 @@ import type { PackId } from './packs';
 import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 import type { QuestState } from './quests';
 import { ARMA_BY_ID } from './weapons';
-import { cleanInv, cleanStash, type Stack } from './items';
-import { GEAR_BY_ID } from './gear';
+import { addItem, cleanInv, cleanStash, countItem, removeItem, stashPut, type Stack } from './items';
+import { GEAR_BY_ID, SLOTS, type GearSlot } from './gear';
 import type { DailyState } from './daily';
 
 export interface OwnedHero {
@@ -23,6 +23,8 @@ export interface OwnedHero {
   /** armature e accessori indossati */
   elmo?: string;
   armatura?: string;
+  guanti?: string;
+  stivali?: string;
   anello?: string;
 }
 
@@ -66,8 +68,12 @@ export interface Profile {
   shop?: { pergamene: number; dicerie?: number };
   /** la casa del giocatore nel villaggio: per ora si visita e si riposa, poi si arrederà */
   casa?: { visite: number; mobili: string[]; libro?: string; posti?: Record<string, string> };
-  /** armature e accessori trovati */
+  /** nome scelto per il gioco in due */
+  nome?: string;
+  /** armature e accessori trovati (per la collezione: dove stanno lo dicono bisaccia, forziere ed eroi) */
   gear: string[];
+  /** i pezzi sono già passati nella bisaccia come oggetti */
+  gearInv?: boolean;
   /** bestiario: uccisioni per tipo di mostro */
   bestiario: Record<string, number>;
   /** pesci pescati per tipo */
@@ -134,6 +140,7 @@ export function newProfile(): Profile {
     bauli: {},
     edifici: {},
     gear: [],
+    gearInv: true,
     bestiario: {},
     pesca: {},
     trofei: [],
@@ -170,6 +177,8 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.pesca = numMap(p.pesca);
     p.stat = numMap(p.stat);
     p.gear = Array.isArray(p.gear) ? [...new Set(p.gear.filter((x) => typeof x === 'string' && GEAR_BY_ID[x]))] : [];
+    if (typeof p.nome !== 'string') delete p.nome;
+    else p.nome = p.nome.replace(/[<>]/g, '').trim().slice(0, 12) || undefined;
     p.trofei = Array.isArray(p.trofei) ? p.trofei.filter((x) => typeof x === 'string') : [];
     p.pietre = Array.isArray(p.pietre) ? p.pietre.filter((x) => typeof x === 'string') : [];
     if (p.daily && (typeof p.daily !== 'object' || !Array.isArray(p.daily.tasks))) delete p.daily;
@@ -192,12 +201,82 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     for (const h of Object.values(p.heroes)) {
       migrateHero(h as OwnedHero & { stars?: number });
       if (h.arma !== undefined && !p.armi.includes(h.arma)) delete h.arma;
-      for (const k of ['elmo', 'armatura', 'anello'] as const) if (h[k] !== undefined && (!p.gear.includes(h[k]!) || GEAR_BY_ID[h[k]!]?.slot !== k)) delete h[k];
+      for (const k of SLOTS) if (h[k] !== undefined && (!p.gear.includes(h[k]!) || GEAR_BY_ID[h[k]!]?.slot !== k)) delete h[k];
     }
+    // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
+    p.gearInv = data.gearInv === true;
+    fixGearPlaces(p);
     return p;
   } catch {
     return newProfile();
   }
+}
+
+/**
+ * Ogni pezzo d'equipaggiamento sta in un posto solo: addosso a un eroe, nella bisaccia o nel
+ * forziere. Qui si tolgono i doppioni e, la prima volta, i pezzi trovati e non indossati
+ * passano nella bisaccia (o nel forziere, se è piena).
+ */
+export function fixGearPlaces(p: Profile): void {
+  const seen = new Set<string>();
+  for (const h of Object.values(p.heroes))
+    for (const k of SLOTS) {
+      const id = h[k];
+      if (id === undefined) continue;
+      if (seen.has(id)) delete h[k];
+      else seen.add(id);
+    }
+  const keepOnce = (list: Stack[]) => {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const s = list[i];
+      if (!GEAR_BY_ID[s.id]) continue;
+      if (seen.has(s.id)) list.splice(i, 1);
+      else {
+        seen.add(s.id);
+        s.n = 1;
+        if (!p.gear.includes(s.id)) p.gear.push(s.id);
+      }
+    }
+  };
+  keepOnce(p.inv);
+  keepOnce(p.stash);
+  if (!p.gearInv) {
+    for (const id of p.gear) {
+      if (seen.has(id)) continue;
+      if (!addItem(p.inv, id, 1)) stashPut(p.stash, id, 1);
+      seen.add(id);
+    }
+    p.gearInv = true;
+  }
+}
+
+/**
+ * Indossa (id) o toglie (null) un pezzo. Indossarlo lo prende dalla bisaccia, dal forziere o da un
+ * altro eroe e rimette nella bisaccia quello di prima (la casella che si libera basta sempre);
+ * toglierlo vuole una casella libera. Restituisce il motivo se non si può, e allora non cambia nulla.
+ */
+export function equipPiece(p: Profile, heroId: string, slot: GearSlot, id: string | null): string | null {
+  const o = p.heroes[heroId];
+  if (!o) return 'Eroe sconosciuto';
+  const prev = o[slot];
+  if (id === prev) return null;
+  if (id) {
+    if (GEAR_BY_ID[id]?.slot !== slot) return 'Non va in questo posto';
+    const fromInv = countItem(p.inv, id) > 0;
+    const st = fromInv ? undefined : p.stash.find((s) => s.id === id);
+    const wornBy = fromInv || st ? undefined : Object.values(p.heroes).find((x) => x !== o && x[slot] === id);
+    if (!fromInv && !st && !wornBy) return 'Non hai questo pezzo';
+    if (fromInv) removeItem(p.inv, id, 1);
+    else if (st) p.stash.splice(p.stash.indexOf(st), 1);
+    else delete wornBy![slot];
+    if (prev && !addItem(p.inv, prev, 1)) stashPut(p.stash, prev, 1);
+    o[slot] = id;
+    return null;
+  }
+  if (!prev) return null;
+  if (!addItem(p.inv, prev, 1)) return 'La bisaccia è piena: libera una casella';
+  delete o[slot];
+  return null;
 }
 
 /** Copie già spese per arrivare a n stelle nel vecchio sistema (1★…5★). */

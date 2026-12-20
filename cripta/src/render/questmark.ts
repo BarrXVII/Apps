@@ -138,7 +138,10 @@ export class QuestMarker {
       c.scale.setScalar(0.8 + wave * 0.25);
     });
     // sullo schermo: icona e distanza sopra l'obiettivo, o sul bordo con la freccia
-    this.tmp.set(goal.x, 3.2, goal.z).project(camera);
+    // un obiettivo lontano oltre il piano di fondo della camera veniva proiettato capovolto (la
+    // freccia indicava il lato opposto): si proietta un punto nella sua direzione, a distanza visibile
+    const far = Math.min(dist, 22) / (dist || 1);
+    this.tmp.set(hx + dx * far, 3.2, hz + dz * far).project(camera);
     let sx = (this.tmp.x * 0.5 + 0.5) * W;
     let sy = (-this.tmp.y * 0.5 + 0.5) * H;
     const behind = this.tmp.z > 1;

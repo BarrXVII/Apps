@@ -11,6 +11,7 @@ import {
   STA_DRAIN,
   THIRST_DRAIN,
   addItem,
+  effectLines,
   countItem,
   newNeeds,
   removeItem,
@@ -76,7 +77,7 @@ describe('bisaccia', () => {
   it('ogni oggetto ha nome, effetto e prezzo', () => {
     for (const it of ITEMS) {
       expect(it.price).toBeGreaterThan(0);
-      expect(it.heal || it.drink || it.sta || it.food || it.boost || it.revive).toBeTruthy();
+      expect(it.heal || it.drink || it.sta || it.food || it.boost || it.revive || (it.gear && effectLines(it).length)).toBeTruthy();
     }
     expect(ITEMS.filter((i) => i.kind === 'pozione').length).toBeGreaterThanOrEqual(6);
     expect(ITEMS.filter((i) => i.kind === 'cibo').length).toBeGreaterThanOrEqual(6);
