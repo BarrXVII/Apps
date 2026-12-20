@@ -1,5 +1,5 @@
 # Compila le app e le pubblica insieme su GitHub Pages a ogni push su master che le tocca.
-# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/ e Cripta in /cripta/.
+# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/ e Avamposto in /avamposto/.
 # Una volta: Settings → Pages → Source: "GitHub Actions".
 # Indirizzo: https://barrxvii.github.io/Apps/ (prima era https://barrxvii.github.io/eattheblocks/).
 name: App su GitHub Pages
@@ -7,7 +7,7 @@ name: App su GitHub Pages
 on:
   push:
     branches: [master]
-    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', '.github/workflows/pages.yml']
+    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,7 @@ jobs:
             vero/package-lock.json
             spunta/package-lock.json
             cripta/package-lock.json
+            avamposto/package-lock.json
       - name: Luna
         working-directory: luna
         run: npm ci && npm test && npm run build
@@ -49,6 +50,9 @@ jobs:
       - name: Cripta
         working-directory: cripta
         run: npm ci && npm test && npm run build
+      - name: Avamposto
+        working-directory: avamposto
+        run: npm ci && npm test && npm run build
       - name: Unisci le app in un solo sito
         run: |
           mkdir -p site
@@ -61,6 +65,8 @@ jobs:
           cp -r spunta/dist/. site/spunta/
           mkdir -p site/cripta
           cp -r cripta/dist/. site/cripta/
+          mkdir -p site/avamposto
+          cp -r avamposto/dist/. site/avamposto/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

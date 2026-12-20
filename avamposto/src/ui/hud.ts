@@ -46,7 +46,7 @@ export class Hud {
     this.root = root;
     this.fx = fx;
     root.innerHTML = `
-      <div class="hud-tl panel">
+      <div class="hud-left"><div class="hud-tl panel">
         <img class="pp" alt="">
         <div class="pinfo">
           <div class="pname"><b class="nm"></b><span class="lv"></span></div>
@@ -55,10 +55,10 @@ export class Hud {
           <div class="bar xp"><i></i></div>
         </div>
       </div>
-      <div class="quest panel"><small class="qch"></small><div class="qgoal"></div><div class="qhint"></div></div>
-      <div class="clock panel"><img class="ico s ci" alt=""><span class="ct"></span></div>
+      <div class="quest panel"><small class="qch"></small><div class="qgoal"></div><div class="qhint"></div></div></div>
+      <div class="hud-center"><div class="clock panel"><img class="ico s ci" alt=""><span class="ct"></span></div>
       <div class="raid hidden"></div>
-      <div class="toasts"></div>
+      <div class="toasts"></div></div>
       <div class="hud-tr">
         <div class="btncol">
           <button class="rb b-pause" aria-label="Pausa">${img('pause')}</button>

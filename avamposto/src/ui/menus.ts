@@ -336,7 +336,7 @@ export class Menus {
         const owned = it.kind === 'weapon' && g.pd.weapons.includes(it.id);
         const name = it.kind === 'weapon' ? WEAPONS[it.id].name : it.kind === 'item' ? CONSUMABLES[it.id].name : it.kind === 'ammo' ? AMMO_NAME[it.id as AmmoType] : RES_INFO[it.id as Res].name;
         const ic = it.kind === 'weapon' ? `<img class="ico w" src="${weaponIcon(WEAPONS[it.id].art)}" alt="">` : img(it.kind === 'ammo' ? 'ammo_' + it.id : it.id, 'ico l');
-        return `<div class="card">${ic}<div><b>${name}${it.n > 1 ? ' ×' + it.n : ''}</b><small>${it.kind === 'weapon' ? `Danno ${WEAPONS[it.id].dmg}` : it.kind === 'item' ? CONSUMABLES[it.id].desc : 'Va nel magazzino'}</small></div>
+        return `<div class="card">${ic}<div><b>${name}${it.n > 1 ? ' ×' + it.n : ''}</b><small>${it.kind === 'weapon' ? `Danno ${WEAPONS[it.id].dmg}${WEAPONS[it.id].pellets ? '×' + WEAPONS[it.id].pellets : ''}` : it.kind === 'item' ? CONSUMABLES[it.id].desc : it.kind === 'ammo' ? 'Nello zaino' : 'Va nel magazzino'}</small></div>
           <button class="btn ${owned || bos < price ? 'off' : ''}" data-act="buy:${i}" data-why="${owned ? 'Ce l\'hai già' : 'Non hai abbastanza bossoli'}">${img('bossoli', 'ico s')}${price}</button></div>`;
       }).join('')}</div>`;
       this.acts((a) => g.buy(id, +a.split(':')[1]));
