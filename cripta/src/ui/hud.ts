@@ -74,6 +74,15 @@ export class Hud {
   private portraits: { btn: HTMLButtonElement; img: HTMLImageElement; hp: HTMLElement; cd: HTMLElement; key: string }[] = [];
   private stick: HTMLElement;
   private knob: HTMLElement;
+  private blockBtn: HTMLButtonElement;
+  private fpsEl: HTMLElement;
+  private fpsAcc = 0;
+  private fpsN = 0;
+  private joyMode: 'segue' | 'tocco' | 'fisso' = 'segue';
+  private joySize = 1;
+  /** opzioni: vibra quando si viene colpiti o si para */
+  vibrate = true;
+  private lastHp = -1;
   private hint: HTMLElement;
   private bannerT = 0;
   private world: World | null = null;
@@ -129,6 +138,8 @@ export class Hud {
     this.skill2Name = h('span', { class: 'ab-label' });
     this.skill2Btn = h('button', { class: 'ab-btn skill skill2', type: 'button', 'aria-label': 'Seconda abilità' }, h('span', { class: 'stone' }, h('span', { class: 'stone-in' }, h('span', { class: 'ab-icon' }, '✧'), this.skill2Cd)), this.skill2Name);
     this.atkBtn = h('button', { class: 'atk-btn', type: 'button', 'aria-label': 'Attacca' }, h('span', { class: 'atk-in' }, h('span', { class: 'atk-icon' }, '⚔')));
+    this.blockBtn = h('button', { class: 'block-btn', type: 'button', 'aria-label': 'Para' }, h('span', { class: 'block-in' }, h('span', { class: 'block-icon' }, '🛡')), h('span', { class: 'ab-label' }, 'Para'));
+    this.fpsEl = h('div', { class: 'hud-fps', hidden: true });
     this.questTitle = h('b');
     this.questLabel = h('span');
     this.questArrow = h('span', { class: 'q-arrow', 'aria-hidden': 'true' }, '➤');
@@ -183,7 +194,8 @@ export class Hud {
       h('div', { class: 'touch-zone' }),
       this.stick,
       team,
-      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn),
+      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn),
+      this.fpsEl,
     );
     parent.append(this.el);
 
@@ -205,6 +217,21 @@ export class Hud {
     const atkUp = (e: PointerEvent) => this.release(`p${e.pointerId}`);
     this.atkBtn.addEventListener('pointerup', atkUp);
     this.atkBtn.addEventListener('pointercancel', atkUp);
+    // parata: tenuto premuto alza la guardia
+    const blockDown = (e: PointerEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.blockBtn.setPointerCapture(e.pointerId);
+      this.blockBtn.classList.add('down');
+      if (this.world) this.world.input.block = true;
+    };
+    const blockUp = () => {
+      this.blockBtn.classList.remove('down');
+      if (this.world) this.world.input.block = false;
+    };
+    this.blockBtn.addEventListener('pointerdown', blockDown);
+    this.blockBtn.addEventListener('pointerup', blockUp);
+    this.blockBtn.addEventListener('pointercancel', blockUp);
     this.potionBtn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       if (this.world) this.world.input.potion = true;
@@ -229,35 +256,30 @@ export class Hud {
         return;
       }
       if (this.touch) return;
+      if (this.joyMode === 'fisso') {
+        // joystick fisso: lo comanda un dito sulla metà sinistra, rispetto al suo centro
+        if (e.clientX > window.innerWidth * 0.5) return;
+        zone.setPointerCapture(e.pointerId);
+        const c = this.fixedCenter();
+        this.touch = { id: e.pointerId, x: c.x, y: c.y, dx: 0, dy: 0 };
+        this.moveStick(e.clientX, e.clientY);
+        return;
+      }
       zone.setPointerCapture(e.pointerId);
       this.touch = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
       this.stick.hidden = false;
-      this.stick.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+      this.placeStick(e.clientX, e.clientY);
       this.knob.style.transform = '';
     });
     zone.addEventListener('pointermove', (e) => {
       if (!this.touch || e.pointerId !== this.touch.id) return;
-      let dx = e.clientX - this.touch.x;
-      let dy = e.clientY - this.touch.y;
-      const r = 52;
-      const l = Math.hypot(dx, dy);
-      if (l > r) {
-        // la base segue il dito, così non serve tornare indietro
-        this.touch.x += (dx / l) * (l - r);
-        this.touch.y += (dy / l) * (l - r);
-        dx = (dx / l) * r;
-        dy = (dy / l) * r;
-        this.stick.style.transform = `translate(${this.touch.x}px, ${this.touch.y}px)`;
-      }
-      this.touch.dx = dx / r;
-      this.touch.dy = dy / r;
-      this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.moveStick(e.clientX, e.clientY);
     });
     const end = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') this.release('mouse');
       if (!this.touch || e.pointerId !== this.touch.id) return;
       this.touch = null;
-      this.stick.hidden = true;
+      this.resetStick();
     };
     zone.addEventListener('pointerup', end);
     zone.addEventListener('pointercancel', end);
@@ -272,6 +294,7 @@ export class Hud {
       if (k === 'u' || k === 'r') this.world.input.ult = true;
       if (k === 'f' || k === 'enter') this.world.input.use = true;
       if (k === 'h') this.world.input.potion = true;
+      if (k === 'shift' || k === 'b') this.world.input.block = true;
       if (k === 'tab') {
         e.preventDefault();
         handlers.journal();
@@ -285,14 +308,73 @@ export class Hud {
       const k = e.key.toLowerCase();
       this.keys.delete(k);
       if (k === 'j' || k === ' ') this.release(`k${k}`);
+      if ((k === 'shift' || k === 'b') && this.world) this.world.input.block = false;
     });
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.holding.clear();
       if (this.world) this.world.input.attack = false;
       this.touch = null;
-      this.stick.hidden = true;
+      if (this.world) this.world.input.block = false;
+      this.blockBtn.classList.remove('down');
+      this.resetStick();
     });
+    window.addEventListener('resize', () => {
+      if (!this.touch) this.resetStick();
+    });
+  }
+
+  /** Opzioni: come si comporta il joystick e quanto è grande. */
+  setJoystick(mode: 'segue' | 'tocco' | 'fisso', size: number) {
+    this.joyMode = mode;
+    this.joySize = size;
+    this.touch = null;
+    this.resetStick();
+  }
+  setFps(on: boolean) {
+    this.fpsEl.hidden = !on;
+  }
+  private fixedCenter() {
+    const r = 60 * this.joySize;
+    const safeL = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sal')) || 0;
+    return { x: safeL + 30 + r, y: window.innerHeight - 30 - r };
+  }
+  private placeStick(x: number, y: number) {
+    this.stick.style.transform = `translate(${x}px, ${y}px) scale(${this.joySize})`;
+  }
+  private moveStick(cx: number, cy: number) {
+    if (!this.touch) return;
+    let dx = cx - this.touch.x;
+    let dy = cy - this.touch.y;
+    const r = 52 * this.joySize;
+    const l = Math.hypot(dx, dy);
+    if (l > r) {
+      // "segue il dito": la base insegue il dito, così non serve tornare indietro;
+      // negli altri modi resta ferma e il pomello si ferma al bordo
+      if (this.joyMode === 'segue') {
+        this.touch.x += (dx / l) * (l - r);
+        this.touch.y += (dy / l) * (l - r);
+        this.placeStick(this.touch.x, this.touch.y);
+      }
+      dx = (dx / l) * r;
+      dy = (dy / l) * r;
+    }
+    this.touch.dx = dx / r;
+    this.touch.dy = dy / r;
+    this.knob.style.transform = `translate(${dx / this.joySize}px, ${dy / this.joySize}px)`;
+  }
+  /** Joystick a riposo: nascosto, oppure fermo al suo posto se è fisso. */
+  private resetStick() {
+    this.knob.style.transform = '';
+    if (this.joyMode === 'fisso' && this.world && !this.el.hidden) {
+      const c = this.fixedCenter();
+      this.stick.hidden = false;
+      this.stick.classList.add('fixed');
+      this.placeStick(c.x, c.y);
+    } else {
+      this.stick.hidden = true;
+      this.stick.classList.remove('fixed');
+    }
   }
 
   private press(id: string) {
@@ -320,6 +402,8 @@ export class Hud {
     this.portraits.forEach((p) => (p.key = ''));
     this.blessKey = '';
     this.el.hidden = false;
+    this.lastHp = -1;
+    this.resetStick();
   }
   /** nasconde l'interfaccia con una dissolvenza (durante il passaggio di piano) */
   setHidden(off: boolean) {
@@ -331,7 +415,7 @@ export class Hud {
     this.world = null;
     this.el.hidden = true;
     this.touch = null;
-    this.stick.hidden = true;
+    this.resetStick();
   }
 
   showHint(text: string, secs = 5) {
@@ -353,6 +437,21 @@ export class Hud {
 
   /** Legge input da tastiera e joystick e aggiorna i numeri a schermo. */
   update(dt: number, w: World, info: HudInfo) {
+    if (!this.fpsEl.hidden) {
+      this.fpsAcc += dt;
+      this.fpsN++;
+      if (this.fpsAcc >= 0.5) {
+        this.fpsEl.textContent = `${Math.round(this.fpsN / this.fpsAcc)} FPS`;
+        this.fpsAcc = 0;
+        this.fpsN = 0;
+      }
+    }
+    // vibrazione breve quando l'eroe perde vita
+    if (this.vibrate && w.hero && !w.hero.dead) {
+      if (this.lastHp >= 0 && w.hero.hp < this.lastHp - w.hero.maxHp * 0.03) navigator.vibrate?.(40);
+      this.lastHp = w.hero.hp;
+    }
+    this.blockBtn.classList.toggle('guarding', !!w.hero && w.hero.guard > 0);
     let mx = 0;
     let mz = 0;
     if (this.keys.has('a') || this.keys.has('arrowleft')) mx -= 1;

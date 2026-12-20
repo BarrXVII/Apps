@@ -516,3 +516,25 @@ export function spireGeo(w: number, h: number, seed = Math.random() * 1e9): THRE
   g.userData.height = h;
   return g;
 }
+
+/**
+ * Barriera curva della parata: un arco di cilindro davanti all'eroe, che sfuma in alto, in basso
+ * e ai lati (niente bordi netti), con una nervatura a esagoni appena accennata nei colori dei vertici.
+ */
+export function guardGeo(r = 0.78, h = 1.3, arc = 1.9): THREE.BufferGeometry {
+  const geo = new THREE.CylinderGeometry(r, r * 0.92, h, 22, 10, true, -arc / 2, arc);
+  const pos = geo.attributes.position;
+  const cols: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getY(i) / h + 0.5;
+    const ang = Math.atan2(pos.getX(i), pos.getZ(i));
+    const side = 1 - Math.min(1, Math.abs(ang) / (arc / 2)) ** 2;
+    const vert = Math.min(1, t * 3.5) * Math.min(1, (1 - t) * 2.2);
+    // un motivo a celle che pulsa con l'energia: più chiaro sulle "cuciture"
+    const cell = 0.75 + 0.25 * Math.abs(Math.sin(ang * 9) * Math.sin(t * 12));
+    const k = side * vert * cell;
+    cols.push(k, k, k);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  return geo;
+}

@@ -18,7 +18,7 @@ import { buildOverworld, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
-import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo } from './fxtex';
+import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 
@@ -88,6 +88,8 @@ interface Particle {
 
 interface Floater {
   el: HTMLDivElement;
+  /** quanto sale (le scritte degli oggetti salgono lente e lontano) */
+  rise: number;
   /** verso in cui il numero scivola di lato mentre sale (arco) */
   dir: number;
   /** quanto rimbalza comparendo: i critici di più */
@@ -171,8 +173,15 @@ export class GameView {
   /** cerchi magici a terra: girano, si allargano un poco e svaniscono */
   private circles: { mesh: THREE.Group; t: number; max: number; r: number; spin: number }[] = [];
   private floaters: Floater[] = [];
+  /** barriere della parata, una per eroe in guardia */
+  private guards = new Map<number, { g: THREE.Group; fade: number; flash: number; spin: number }>();
+  /** piccoli effetti animati a funzione: restituiscono false quando hanno finito */
+  private tickers: ((dt: number) => boolean)[] = [];
   /** il sistema chiede meno movimento: scossa ridotta */
-  private calm = reducedMotion();
+  calm = reducedMotion();
+  /** opzioni: forza della scossa (0-1) e numeri del danno */
+  shakeMul = 1;
+  showNumbers = true;
   private columns: { mesh: THREE.Mesh; t: number }[] = [];
   private slashes: { mesh: THREE.Mesh; t: number; max: number; base: number; yaw: number; sweep: number }[] = [];
   private flashes: { mesh: THREE.Mesh; t: number; max: number; s: number }[] = [];
@@ -217,7 +226,7 @@ export class GameView {
       magicCircle: (x, z, r, c, m) => this.magicCircle(x, z, r, c, m),
       column: (x, z, c) => this.column(x, z, c),
       shake: (tr, pu = 0) => {
-        this.trauma = Math.min(1, this.trauma + tr * (this.calm ? 0.3 : 1));
+        this.trauma = Math.min(1, this.trauma + tr * (this.calm ? 0.3 : 1) * this.shakeMul);
         if (pu && !this.calm) this.punch = Math.max(this.punch, pu);
       },
     });
@@ -284,6 +293,13 @@ export class GameView {
     const w = Math.max(window.innerWidth, document.documentElement.clientWidth, vv ? Math.round(vv.width * vv.scale) : 0);
     const h = Math.max(window.innerHeight, document.documentElement.clientHeight, vv ? Math.round(vv.height * vv.scale) : 0);
     return { w, h };
+  }
+
+  /** qualità dalle opzioni: cambia la grandezza dei pixel del gioco */
+  setDetail(d: number) {
+    if (this.pixel.detail === d) return;
+    this.pixel.detail = d;
+    this.resize();
   }
 
   resize() {
@@ -583,6 +599,8 @@ export class GameView {
     this.skillFx.clear();
     for (const f of this.floaters) f.el.remove();
     this.floaters = [];
+    for (const gv of this.guards.values()) gv.g.removeFromParent();
+    this.guards.clear();
     this.torches = [];
     for (const tl of this.torchSlots) (tl.tr = null), (tl.fade = 0);
     this.heroRing.visible = this.heroArrow.visible = false;
@@ -1091,7 +1109,7 @@ export class GameView {
     for (const e of events) {
       switch (e.k) {
         case 'danno':
-          this.floatText(e.x, 1.4, e.z, e.heal ? `+${e.amount}` : `${e.amount}`, e.heal ? 'heal' : e.team === 'eroi' ? 'hurt' : e.crit ? 'crit' : 'dmg');
+          if (this.showNumbers || e.team === 'eroi') this.floatText(e.x, 1.4, e.z, e.heal ? `+${e.amount}` : `${e.amount}`, e.heal ? 'heal' : e.team === 'eroi' ? 'hurt' : e.crit ? 'crit' : 'dmg');
           if (!e.heal) this.burst(e.x, 0.7, e.z, e.team === 'eroi' ? '#ff5d5d' : '#ffe0a3', e.crit ? 9 : 4, 2.5);
           break;
         case 'testo':
@@ -1112,6 +1130,8 @@ export class GameView {
           break;
         case 'oggetto': {
           const p = this.props.get(e.id);
+          // la scritta compare sopra l'oggetto, sale piano e svanisce (anche in casa, dove l'oggetto non è un prop del mondo)
+          if (e.text && e.x !== undefined && e.z !== undefined) this.floatText(e.x, 1.7, e.z, e.text, 'object', e.color);
           if (!p) break;
           const { x, z } = p.root.position;
           if (e.kind === 'vaso') {
@@ -1123,7 +1143,6 @@ export class GameView {
             this.burst(x, 0.8, z, e.color, 34, 3.5);
             this.column(x, z, e.color);
           }
-          // il testo lo mostra l'HUD in un avviso che resta qualche secondo
           break;
         }
         case 'colpo': {
@@ -1202,6 +1221,16 @@ export class GameView {
         case 'immune':
           this.skillFx.immune(e.id, e.x, e.z, e.color);
           break;
+        case 'guardia': {
+          // la guardia si alza con un piccolo lampo e polvere ai piedi
+          const gv = this.guardOf(e.id);
+          gv.flash = Math.max(gv.flash, 0.5);
+          this.burst(e.x, 0.15, e.z, '#bcd6f0', 5, 1.2);
+          break;
+        }
+        case 'parata':
+          this.parryFx(e.id, e.x, e.z, e.fx, e.fz, e.perfect);
+          break;
         case 'impatto-scudo':
           this.skillFx.shieldImpact(e.x, e.z, e.fx, e.fz, e.color);
           break;
@@ -1248,6 +1277,130 @@ export class GameView {
     this.trauma = Math.min(1, this.trauma + 0.1);
   }
 
+  // ───────────────────────── parata ─────────────────────────
+
+  private guardOf(id: number) {
+    let gv = this.guards.get(id);
+    if (!gv) {
+      const g = new THREE.Group();
+      const col = '#9fd0ff';
+      // barriera d'energia curva che scorre, con un secondo strato più stretto e chiaro
+      const shell = new THREE.Mesh(guardGeo(), glowMat(energyTex(), col, 0.55, { vertexColors: true }));
+      const inner = new THREE.Mesh(guardGeo(0.7, 1.05, 1.3), glowMat(glowTex(), '#e6f4ff', 0.35, { vertexColors: true }));
+      shell.position.y = inner.position.y = 0.72;
+      // cerchio runico a terra davanti ai piedi e un bagliore al centro della barriera
+      const rune = new THREE.Mesh(discGeo(), glowMat(runeTex(), col, 0.5));
+      rune.scale.setScalar(0.7);
+      rune.position.set(0, 0.03, 0.45);
+      const core = glowSprite(flareTex(), '#cfe8ff', 0.9, 0.55);
+      core.position.set(0, 0.85, 0.72);
+      g.add(shell, inner, rune, core);
+      g.userData = { shell, inner, rune, core };
+      g.visible = false;
+      this.scene.add(g);
+      gv = { g, fade: 0, flash: 0, spin: 0 };
+      this.guards.set(id, gv);
+    }
+    return gv;
+  }
+
+  private updateGuard(u: Unit, rig: Rig, dt: number) {
+    const on = u.guard > 0 && !u.cast && !u.dead;
+    if (!on && !this.guards.has(u.id)) return;
+    const gv = this.guardOf(u.id);
+    // si alza con un piccolo rimbalzo, si abbassa sfumando
+    gv.fade = on ? Math.min(1, gv.fade + dt * 9) : Math.max(0, gv.fade - dt * 5);
+    gv.flash = Math.max(0, gv.flash - dt * 2.5);
+    gv.spin += dt;
+    const g = gv.g;
+    g.visible = gv.fade > 0.01;
+    if (!g.visible) return;
+    const p = rig.root.position;
+    g.position.set(p.x, 0, p.z);
+    g.rotation.y = u.face;
+    const k = backOut(gv.fade, 2.2);
+    const pulse = 1 + Math.sin(gv.spin * 10) * 0.03;
+    g.scale.set(k * pulse, 0.6 + 0.4 * k, k * pulse);
+    const { shell, inner, rune, core } = g.userData as Record<string, THREE.Mesh | THREE.Sprite>;
+    const bright = gv.fade * (1 + gv.flash * 1.6);
+    (shell.material as THREE.MeshBasicMaterial).opacity = 0.5 * bright;
+    (inner.material as THREE.MeshBasicMaterial).opacity = 0.25 * bright;
+    (rune.material as THREE.MeshBasicMaterial).opacity = 0.45 * gv.fade;
+    rune.rotation.z = gv.spin * 1.4;
+    (core.material as THREE.SpriteMaterial).opacity = 0.35 * bright;
+    core.scale.setScalar(0.7 + gv.flash * 1.2);
+    // piccole scintille che salgono lungo la barriera
+    if (on && Math.random() < dt * 14) {
+      const a = (Math.random() - 0.5) * 1.6 + u.face;
+      this.particles.push({ x: p.x + Math.sin(a) * 0.75, y: 0.2 + Math.random() * 0.9, z: p.z + Math.cos(a) * 0.75, vx: 0, vy: 0.9, vz: 0, life: 0, max: 0.45, size: 0.05, color: new THREE.Color('#cfe8ff'), g: 0 });
+    }
+  }
+
+  /** Il colpo sulla guardia: scintille. La parata perfetta esplode in luce dorata, onda d'urto e camera che sobbalza. */
+  private parryFx(id: number, x: number, z: number, fx: number, fz: number, perfect: boolean) {
+    const gv = this.guardOf(id);
+    gv.flash = 1;
+    const hx = x + fx * 0.75;
+    const hz = z + fz * 0.75;
+    const col = perfect ? '#ffe28a' : '#bfe0ff';
+    // scintille che schizzano verso chi ha colpito, a ventaglio
+    const c = new THREE.Color(col);
+    const n = perfect ? 40 : 14;
+    for (let i = 0; i < n; i++) {
+      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+      const a = Math.atan2(fx, fz) + (Math.random() - 0.5) * (perfect ? 2.6 : 1.6);
+      const sp = (perfect ? 5 : 3) * (0.4 + Math.random() * 0.8);
+      this.particles.push({ x: hx, y: 0.9 + (Math.random() - 0.5) * 0.4, z: hz, vx: Math.sin(a) * sp, vy: 1 + Math.random() * 3, vz: Math.cos(a) * sp, life: 0, max: 0.3 + Math.random() * 0.35, size: 0.04 + Math.random() * 0.05, color: i % 3 ? c : new THREE.Color('#ffffff') });
+    }
+    const flare = glowSprite(flareTex(), col, perfect ? 2.6 : 1.2, 1);
+    flare.position.set(hx, 0.9, hz);
+    this.scene.add(flare);
+    const life = perfect ? 0.45 : 0.25;
+    let t = 0;
+    const tick = (dt: number) => {
+      t += dt;
+      const k = t / life;
+      flare.scale.setScalar((perfect ? 2.6 : 1.2) * (1 + k * 0.8));
+      (flare.material as THREE.SpriteMaterial).opacity = 1 - k;
+      if (k >= 1) {
+        flare.removeFromParent();
+        flare.material.dispose();
+        return false;
+      }
+      return true;
+    };
+    this.tickers.push(tick);
+    if (perfect) {
+      // onda d'urto verticale verso l'attaccante, anello a terra, raggi e una scossa decisa
+      this.skillFx.shieldImpact(hx, hz, fx, fz, col);
+      this.ring(x, z, 2.2, col);
+      for (let i = 0; i < 6; i++) {
+        const ray = glowSprite(streakTex(), '#fff1c0', 1, 0.9);
+        ray.center.set(0.5, 0);
+        ray.position.set(hx, 0.9, hz);
+        ray.material.rotation = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+        this.scene.add(ray);
+        let rt = 0;
+        this.tickers.push((dt) => {
+          rt += dt;
+          const k = rt / 0.35;
+          ray.scale.set(0.18 * (1 - k), 1.6 * easeOutCubic(Math.min(1, k * 1.5)), 1);
+          (ray.material as THREE.SpriteMaterial).opacity = 0.9 * (1 - k);
+          if (k >= 1) {
+            ray.removeFromParent();
+            ray.material.dispose();
+            return false;
+          }
+          return true;
+        });
+      }
+      this.trauma = Math.min(1, this.trauma + 0.35 * this.shakeMul);
+      this.punch = Math.max(this.punch, 0.05);
+    } else {
+      this.trauma = Math.min(1, this.trauma + 0.1 * this.shakeMul);
+    }
+  }
+
   private floatText(x: number, y: number, z: number, text: string, kind: string, color?: string) {
     if (this.floaters.length > 40) {
       const old = this.floaters.shift();
@@ -1259,7 +1412,8 @@ export class GameView {
     if (color) el.style.color = color;
     this.overlay.appendChild(el);
     const dir = Math.random() < 0.5 ? -1 : 1;
-    this.floaters.push({ el, dir, pop: kind === 'crit' ? 3 : kind === 'info' ? 1.2 : 2, x: x + dir * 0.15, y, z, t: 0, max: kind === 'info' ? 1.1 : 0.8 });
+    const slow = kind === 'object';
+    this.floaters.push({ el, dir: slow ? 0 : dir, pop: kind === 'crit' ? 3 : kind === 'info' || slow ? 1.2 : 2, x: slow ? x : x + dir * 0.15, y, z, t: 0, max: slow ? 3.6 : kind === 'info' ? 1.1 : 0.8, rise: slow ? 1.3 : 1.1 });
   }
 
   private burst(x: number, y: number, z: number, color: string, n: number, speed: number) {
@@ -1582,7 +1736,7 @@ export class GameView {
     const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch);
     const elev = (55 * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
-    const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1);
+    const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
     const st = this.time * 34;
     const kx = this.calm ? 0 : this.kick.x;
     const kz = this.calm ? 0 : this.kick.y;
@@ -2032,8 +2186,11 @@ export class GameView {
         }
       }
     }
-    const charge = u.cast ? Math.min(1, u.cast.t / u.cast.max) : -1;
-    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, u.cast?.pose ?? u.castPose, charge);
+    const guarding = u.kind === 'eroe' && u.guard > 0 && !u.cast;
+    // in guardia l'eroe resta nella posa "guardia" a braccia chiuse, con un tremito quando para
+    const charge = u.cast ? Math.min(1, u.cast.t / u.cast.max) : guarding ? Math.min(0.98, 0.4 + u.guard * 4) : -1;
+    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge);
+    if (u.kind === 'eroe') this.updateGuard(u, rig, dt);
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);
@@ -2575,6 +2732,7 @@ export class GameView {
   }
 
   private updateFx(dt: number) {
+    if (this.tickers.length) this.tickers = this.tickers.filter((f) => f(dt));
     this.skillFx.update(dt);
     // l'energia di colonne e fasci scorre sempre verso l'alto
     energyTex().offset.y -= dt * 1.8;
@@ -2740,14 +2898,15 @@ export class GameView {
       }
       const k = f.t / f.max;
       // sale veloce e rallenta, scivolando di lato: un arco, non una linea retta
-      const rise = easeOutCubic(k);
-      this.tmp.set(f.x + f.dir * rise * 0.45, f.y + rise * 1.1, f.z).project(this.camera);
+      const rise = f.rise > 1.2 ? k : easeOutCubic(k);
+      this.tmp.set(f.x + f.dir * rise * 0.45, f.y + rise * f.rise, f.z).project(this.camera);
       const x = (this.tmp.x * 0.5 + 0.5) * w;
       const y = (-this.tmp.y * 0.5 + 0.5) * h;
       // compare con un rimbalzo oltre la misura, senza scatti
       const sc = 0.5 + 0.5 * backOut(Math.min(1, k / 0.22), f.pop);
       f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
-      f.el.style.opacity = String(k > 0.7 ? (1 - k) / 0.3 : 1);
+      const fadeFrom = f.rise > 1.2 ? 0.45 : 0.7;
+      f.el.style.opacity = String(k > fadeFrom ? (1 - k) / (1 - fadeFrom) : 1);
       return true;
     });
   }

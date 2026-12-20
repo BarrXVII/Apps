@@ -81,6 +81,10 @@ export interface Unit {
   blockT: number;
   /** attesa fra due scritte "Immune" */
   immuneT: number;
+  /** parata: da quanto tiene la guardia alzata, finestra della parata perfetta e attesa prima della prossima */
+  guard: number;
+  parryT: number;
+  parryCd: number;
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number>; kind?: 'scudo' | 'squarcio' | 'spettro' | 'unico'; color?: string; mods?: UniqueHit };
   /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
   leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number; u?: UniqueDef };
@@ -176,6 +180,8 @@ export type GameEvent =
   | { k: 'danno'; x: number; z: number; amount: number; crit: boolean; team: Team; heal?: boolean }
   | { k: 'testo'; x: number; z: number; text: string; color: string }
   | { k: 'immune'; id: number; x: number; z: number; color: string }
+  | { k: 'guardia'; id: number; x: number; z: number }
+  | { k: 'parata'; id: number; x: number; z: number; fx: number; fz: number; perfect: boolean }
   /** un colpo dell'eroe è andato a segno: direzione dall'eroe al bersaglio e forza (1 normale, 2 critico, 3 colpo finale) */
   | { k: 'colpo'; id: number; x: number; z: number; dx: number; dz: number; power: number; color: string }
   | { k: 'boom'; x: number; z: number; r: number; color: string }
@@ -193,7 +199,7 @@ export type GameEvent =
   /** onda d'urto dell'attacco base ad area */
   | { k: 'urto'; x: number; z: number; r: number; color: string; big: boolean }
   /** un oggetto della mappa è stato usato */
-  | { k: 'oggetto'; id: number; kind: PropKind; text: string; color: string }
+  | { k: 'oggetto'; id: number; kind: PropKind; text: string; color: string; x?: number; z?: number }
   | { k: 'teletrasporto'; x: number; z: number }
   /** un mostro prepara l'attacco */
   | { k: 'carica-colpo'; id: number }
@@ -220,6 +226,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -304,6 +311,8 @@ export interface Input {
   /** usa l'oggetto vicino */
   use: boolean;
   potion: boolean;
+  /** tasto della parata tenuto premuto */
+  block?: boolean;
 }
 
 /** Bonus che durano per tutta la discesa (altari, incudine, tomo...). */
@@ -365,6 +374,12 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   letto: { name: 'Il tuo letto', action: 'Dormi' },
   camino: { name: 'Camino', action: 'Scaldati' },
   cucina: { name: 'Cucina', action: 'Cucina una zuppa' },
+  armadio: { name: 'Armadio', action: 'Cambia vestito' },
+  baule: { name: 'Baule delle armi', action: 'Apri' },
+  libreria: { name: 'Libreria', action: 'Leggi un libro' },
+  mappe: { name: 'Tavolo delle mappe', action: 'Studia la mappa' },
+  diario: { name: 'Diario di viaggio', action: 'Salva o carica' },
+  botti: { name: 'Botti di sidro', action: 'Spilla un boccale' },
   uscita: { name: 'Porta', action: 'Esci' },
 };
 
@@ -432,6 +447,8 @@ export class World {
   private flow: Int32Array;
   private flowT = 0;
   private aim = { x: 0, z: 1 };
+  /** opzioni: gli attacchi si girano da soli verso il nemico più vicino */
+  autoAim = true;
 
   constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[]; chestsLooted?: number[]; active?: number } = {}) {
     this.d = d;
@@ -523,6 +540,9 @@ export class World {
       hitCount: 0,
       blockT: 0,
       immuneT: 0,
+      guard: 0,
+      parryT: 0,
+      parryCd: 0,
       dash: null,
       leap: null,
       cast: null,
@@ -792,6 +812,30 @@ export class World {
         this.events.push({ k: 'immune', id: tgt.id, x: tgt.x, z: tgt.z, color: tgt.cast.color });
       }
       return 0;
+    }
+    // guardia alzata: un colpo preso appena alzata la guardia si annulla e stordisce chi l'ha dato,
+    // altrimenti la guardia ne assorbe gran parte
+    if (tgt.kind === 'eroe' && tgt.guard > 0 && src && src.team !== tgt.team) {
+      const dx = src.x - tgt.x;
+      const dz = src.z - tgt.z;
+      const l = Math.hypot(dx, dz) || 1;
+      tgt.face = Math.atan2(dx, dz);
+      if (tgt.parryT > 0) {
+        tgt.parryT = 0;
+        this.stun(src, 1.5);
+        this.push(tgt, src, 1.1);
+        const slot = this.slotOf(tgt);
+        if (slot) slot.ult = Math.min(ULT_MAX, slot.ult + 12);
+        this.events.push({ k: 'parata', id: tgt.id, x: tgt.x, z: tgt.z, fx: dx / l, fz: dz / l, perfect: true });
+        this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Parata perfetta!', color: '#ffe28a' });
+        this.events.push({ k: 'suono', s: 'colpo-critico' });
+        return 0;
+      }
+      base *= 0.3;
+      if (tgt.blockT <= 0) {
+        tgt.blockT = 0.25;
+        this.events.push({ k: 'parata', id: tgt.id, x: tgt.x, z: tgt.z, fx: dx / l, fz: dz / l, perfect: false });
+      }
     }
     if (tgt.kind === 'eroe' && tgt.blockT <= 0 && this.passive(tgt) === 'riparo') {
       tgt.blockT = 6;
@@ -1066,7 +1110,8 @@ export class World {
       const dx = t.x - h.x;
       const dz = t.z - h.z;
       const l = Math.hypot(dx, dz) || 1;
-      return { x: dx / l, z: dz / l, target: t };
+      // senza mira automatica il colpo va dove guardi: il nemico conta solo se è davanti
+      if (this.autoAim || (dx / l) * this.aim.x + (dz / l) * this.aim.z > 0.55) return { x: dx / l, z: dz / l, target: t };
     }
     return { x: this.aim.x, z: this.aim.z, target: null };
   }
@@ -2127,12 +2172,28 @@ export class World {
     }
 
     const frozen = h.stun > 0 || h.freeze > 0;
+    // Parata: tenendo premuto si alza la guardia; i primi istanti valgono una parata perfetta.
+    // Dopo averla abbassata serve un attimo prima che torni la finestra perfetta (niente pressioni a raffica).
+    h.parryT = Math.max(0, h.parryT - dt);
+    h.parryCd = Math.max(0, h.parryCd - dt);
+    if (this.input.block && !frozen && !h.cast && !h.channel) {
+      if (h.guard <= 0) {
+        if (h.parryCd <= 0) h.parryT = 0.26;
+        this.events.push({ k: 'guardia', id: h.id, x: h.x, z: h.z });
+      }
+      h.guard += dt;
+      this.input.attackTap = false;
+      this.attackBuf = 0;
+    } else if (h.guard > 0) {
+      h.guard = 0;
+      h.parryCd = 0.4;
+    }
     const mx = frozen ? 0 : this.input.mx;
     const mz = frozen ? 0 : this.input.mz;
     const ml = Math.hypot(mx, mz);
     h.moving = ml > 0.1;
     if (h.moving) {
-      const s = (this.speedOf(h) * dt * Math.min(1, ml)) / ml;
+      const s = ((this.speedOf(h) * dt * Math.min(1, ml)) / ml) * (h.guard > 0 ? 0.45 : 1);
       this.move(h, mx * s, mz * s);
       this.aim = { x: mx / ml, z: mz / ml };
       h.face = Math.atan2(mx, mz);
@@ -2183,7 +2244,7 @@ export class World {
       this.input.attackTap = false;
     }
     this.attackBuf = Math.max(0, this.attackBuf - dt);
-    if (!frozen && (this.input.attack || this.attackBuf > 0) && h.attackCd <= 0 && h.channel?.kind !== 'lame') {
+    if (!frozen && h.guard <= 0 && (this.input.attack || this.attackBuf > 0) && h.attackCd <= 0 && h.channel?.kind !== 'lame') {
       this.attackBuf = 0;
       const t = this.softTarget(h);
       if (t && !h.ranged) {
@@ -2796,7 +2857,7 @@ export class World {
   useProp(p: Prop): boolean {
     if (p.used) return false;
     const h = this.hero;
-    const say = (text: string, color: string) => this.events.push({ k: 'oggetto', id: p.id, kind: p.kind, text, color });
+    const say = (text: string, color: string) => this.events.push({ k: 'oggetto', id: p.id, kind: p.kind, text, color, x: p.x, z: p.z });
     switch (p.kind) {
       case 'altare': {
         const a = ALTAR_INFO[p.variant ?? 'forza'];
@@ -2969,6 +3030,22 @@ export class World {
         this.events.push({ k: 'suono', s: 'pozione' });
         // una zuppa per visita
         break;
+      case 'armadio':
+      case 'baule':
+      case 'libreria':
+      case 'mappe':
+      case 'diario':
+        // questi mobili aprono una finestra del gioco (vestiti, armi, libri, mappa, salvataggi)
+        this.events.push({ k: 'mobile', what: p.kind });
+        return false;
+      case 'botti': {
+        h.buffs = h.buffs.filter((b) => b.id !== 'sidro');
+        h.buffs.push({ id: 'sidro', t: 120, spd: 0.08, rate: 0.06 });
+        this.events.push({ k: 'boom', x: p.x, z: p.z - 0.4, r: 1.2, color: '#ffcf6a' });
+        say('Un boccale di sidro: velocità +8% e attacchi più rapidi per 2 minuti', '#ffcf6a');
+        this.events.push({ k: 'suono', s: 'pozione' });
+        return false;
+      }
       case 'uscita':
         this.events.push({ k: 'esci' });
         return false;
@@ -3241,7 +3318,7 @@ export class World {
   addPlayer2(team: HeroSlot[]) {
     if (this.p2) this.removePlayer2();
     const first = Math.max(0, team.findIndex((s) => s.alive));
-    this.p2 = { team, active: first, hero: null as unknown as Unit, input: { mx: 0, mz: 0, attack: false, attackTap: false, skill: false, skill2: false, ult: false, swap: null, use: false, potion: false }, swapCd: 0, attackBuf: 0, aim: { x: 0, z: 1 } };
+    this.p2 = { team, active: first, hero: null as unknown as Unit, input: { mx: 0, mz: 0, attack: false, attackTap: false, skill: false, skill2: false, ult: false, swap: null, use: false, potion: false, block: false }, swapCd: 0, attackBuf: 0, aim: { x: 0, z: 1 } };
     const host = this.hero;
     const spot = this.freeSpotNear(host.x + 1, host.z + 0.6, 0.4);
     this.flip();

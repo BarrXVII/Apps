@@ -62,6 +62,12 @@ export type PropKind =
   | 'letto'
   | 'camino'
   | 'cucina'
+  | 'armadio'
+  | 'baule'
+  | 'libreria'
+  | 'mappe'
+  | 'diario'
+  | 'botti'
   | 'uscita';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';

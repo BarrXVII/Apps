@@ -14,6 +14,16 @@ const last = new Map<string, number>();
 const MASTER_VOL = 0.55;
 const MUSIC_VOL = 0.32;
 
+let musicVol = 1;
+let sfxVol = 1;
+/** Volumi separati di musica ed effetti, da 0 a 1 (opzioni). */
+export function setVolumes(m: number, s: number) {
+  musicVol = m;
+  sfxVol = s;
+  if (ctx && music) music.gain.setTargetAtTime(MUSIC_VOL * m, ctx.currentTime, 0.05);
+  if (ctx && sfx) sfx.gain.setTargetAtTime(s, ctx.currentTime, 0.05);
+}
+
 export function setSound(on: boolean) {
   enabled = on;
   if (master && ctx) master.gain.setTargetAtTime(on ? MASTER_VOL : 0, ctx.currentTime, 0.05);
@@ -49,10 +59,10 @@ export function unlockAudio() {
     comp.release.value = 0.2;
     master.connect(comp).connect(ctx.destination);
     sfx = ctx.createGain();
-    sfx.gain.value = 1;
+    sfx.gain.value = sfxVol;
     sfx.connect(master);
     music = ctx.createGain();
-    music.gain.value = MUSIC_VOL;
+    music.gain.value = MUSIC_VOL * musicVol;
     music.connect(master);
     const verb = ctx.createConvolver();
     verb.buffer = makeImpulse(ctx, 3.2, 3);

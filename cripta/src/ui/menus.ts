@@ -25,6 +25,8 @@ export interface MenuApp {
   openPack(id: PackId, paid: boolean): void;
   refreshHub(): void;
   toast(text: string): void;
+  options(): void;
+  saves(): void;
 }
 
 function topBar(app: MenuApp, title: string, back = true) {
@@ -55,46 +57,56 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
     app.explore();
   };
 
+  const tile = (icon: string, label: string, sub: string | null, run: () => void, opts: { disabled?: boolean; badge?: number } = {}) =>
+    h(
+      'button',
+      { class: 'hub-tile', type: 'button', disabled: !!opts.disabled, onclick: () => (play('tap'), run()) },
+      h('span', { class: 'hub-ico', 'aria-hidden': 'true' }, icon),
+      h('span', { class: 'hub-lbl' }, label),
+      sub ? h('small', null, sub) : null,
+      opts.badge ? h('span', { class: 'badge' }, String(opts.badge)) : null,
+    );
+  const none = owned === 0;
   root.append(
     h(
       'div',
-      { class: 'screen hub' },
-      topBar(app, '', false),
+      { class: 'screen hub hub2' },
       h(
-        'div',
-        { class: 'hub-info' },
-        firstTime
-          ? h('p', { class: 'hub-hint' }, 'Benvenuto nella Cripta! Apri la tua prima busta per trovare la squadra.')
-          : null,
-        firstTime ? null : h('p', { class: 'hub-record' }, `Fama ${p.fame}`, p.points > 0 ? ` · ${p.points} punti abilità da spendere` : ''),
-      ),
-      h(
-        'nav',
-        { class: 'hub-nav' },
-        h(
-          'button',
-          { class: 'btn primary big', type: 'button', onclick: firstTime ? () => (play('tap'), app.openPack('benvenuto', false)) : play1 },
-          firstTime ? 'Apri la busta di benvenuto' : p.pos ? 'Continua l’avventura' : 'Esplora le Terre di Pietranera',
-        ),
+        'header',
+        { class: 'topbar hub-top' },
+        h('div', { class: 'hub-brand' }, h('span', { class: 'logo' }, 'Cripta'), h('small', { class: 'hub-sub' }, firstTime ? 'Le Terre di Pietranera ti aspettano' : `Fama ${p.fame}${p.points > 0 ? ` · ${p.points} punti abilità` : ''}`)),
         h(
           'div',
-          { class: 'hub-row' },
-          h('button', { class: 'btn', type: 'button', onclick: () => (play('tap'), app.show('buste')) }, 'Buste', free ? h('span', { class: 'badge' }, String(free)) : null),
-          h('button', { class: 'btn', type: 'button', onclick: () => (play('tap'), app.show('collezione')) }, 'Collezione', h('small', null, `${owned}/${HEROES.length}`)),
-          h('button', { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), app.show('squadra')) }, 'Squadra'),
-          h('button', { class: 'btn coop-btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), app.coop()) }, 'Gioca in 2'),
+          { class: 'hub-actions' },
+          h('div', { class: 'wallet', 'aria-label': `${fmt(p.coins)} monete` }, coinIcon(), h('b', null, fmt(p.coins))),
+          h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Salvataggi', title: 'Salvataggi', onclick: () => (play('tap'), app.saves()) }, '💾'),
+          h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Opzioni', title: 'Opzioni', onclick: () => (play('tap'), app.options()) }, '⚙'),
+        ),
+      ),
+      firstTime ? h('p', { class: 'hub-hint' }, 'Apri la busta di benvenuto per trovare la tua prima squadra.') : null,
+      h(
+        'div',
+        { class: 'hub-bottom' },
+        h(
+          'div',
+          { class: 'hub-main' },
           h(
             'button',
-            { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), grimoireDialog(root, p, { save: app.save, toast: app.toast, onChange: () => hubScreen(root, app) })) },
-            'Grimorio',
-            p.points > 0 ? h('span', { class: 'badge' }, String(p.points)) : null,
+            { class: 'btn primary big hub-play', type: 'button', onclick: firstTime ? () => (play('tap'), app.openPack('benvenuto', false)) : play1 },
+            h('span', { class: 'hub-play-t' }, firstTime ? 'Apri la busta' : p.pos ? 'Continua' : 'Inizia l’avventura'),
+            h('small', null, firstTime ? 'di benvenuto' : 'Terre di Pietranera'),
           ),
-          h(
-            'button',
-            { class: 'btn', type: 'button', disabled: owned === 0, onclick: () => (play('tap'), armoryDialog(root, p, { save: app.save, onChange: () => app.refreshHub() })) },
-            'Armeria',
-            h('small', null, `${p.armi.length}/${ARMI.length}`),
-          ),
+          h('button', { class: 'btn coop-btn', type: 'button', disabled: none, onclick: () => (play('tap'), app.coop()) }, '👥 Gioca in 2'),
+        ),
+        h(
+          'nav',
+          { class: 'hub-grid' },
+          tile('🎴', 'Buste', null, () => app.show('buste'), { badge: free }),
+          tile('📖', 'Collezione', `${owned}/${HEROES.length}`, () => app.show('collezione')),
+          tile('🛡', 'Squadra', null, () => app.show('squadra'), { disabled: none }),
+          tile('✦', 'Grimorio', null, () => grimoireDialog(root, p, { save: app.save, toast: app.toast, onChange: () => hubScreen(root, app) }), { disabled: none, badge: p.points }),
+          tile('⚔', 'Armeria', `${p.armi.length}/${ARMI.length}`, () => armoryDialog(root, p, { save: app.save, onChange: () => app.refreshHub() }), { disabled: none }),
+          tile('💾', 'Salvataggi', null, () => app.saves()),
         ),
       ),
     ),

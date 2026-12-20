@@ -24,7 +24,10 @@ import { Hud } from './ui/hud';
 import { collectionScreen, hubScreen, packsScreen, teamScreen, type MenuApp } from './ui/menus';
 import { openingOverlay } from './ui/opening';
 import { h } from './ui/dom';
-import { play, playMusic, setSound, suspendAudio, unlockAudio } from './audio';
+import { play, playMusic, setSound, setVolumes, suspendAudio, unlockAudio } from './audio';
+import { QUALITY_DETAIL, loadSettings, optionsDialog, type Settings } from './ui/settings';
+import { savesDialog } from './ui/saves';
+import { today } from './game/save';
 import { applySnapshot, hostGame, joinGame, packSnapshot, slotFromSpec, smoothMirror, type Link, type Msg, type SlotSpec } from './net/coop';
 import { coopDialog } from './ui/coop';
 
@@ -65,7 +68,180 @@ const app: MenuApp = {
   openPack: doOpenPack,
   refreshHub: () => view.showHub(teamForHub()),
   toast,
+  options: () => openOptions(),
+  saves: () => openSaves(),
 };
+
+// ───────────────────────── opzioni e salvataggi ─────────────────────────
+
+const settings: Settings = loadSettings();
+function applySettings() {
+  setVolumes(settings.music, settings.sfx);
+  view.shakeMul = settings.shake;
+  view.calm = settings.calm;
+  view.showNumbers = settings.numbers;
+  view.setDetail(QUALITY_DETAIL[settings.quality]);
+  hud.setJoystick(settings.joystick, settings.joySize);
+  hud.setFps(settings.fps);
+  hud.vibrate = settings.vibrate;
+  if (world) world.autoAim = settings.autoTarget;
+  if (outside) outside.autoAim = settings.autoTarget;
+}
+
+function openOptions(after?: () => void) {
+  if (modal) return;
+  modal = true;
+  freezeInput();
+  optionsDialog(ui, settings, applySettings, () => {
+    modal = false;
+    after?.();
+  });
+}
+
+function placeName() {
+  if (outside) return 'Casa tua';
+  if (!world || !profile.pos) return 'Campo base';
+  const r = regionOf(MAP, profile.pos.x, profile.pos.z);
+  return r ? REGIONS[r].name : 'Pietranera';
+}
+
+function openSaves(after?: () => void) {
+  if (modal) return;
+  modal = true;
+  freezeInput();
+  if (world) saveWorld();
+  savesDialog(ui, {
+    current: () => {
+      if (world) saveWorld();
+      return profile;
+    },
+    place: placeName,
+    canSave: Object.keys(profile.heroes).length > 0,
+    load: (p) => {
+      // la partita caricata diventa quella in corso: si riparte dal campo base con quel profilo
+      saveProfile(p);
+      try {
+        sessionStorage.setItem('cripta-caricata', '1');
+      } catch {
+        /* niente */
+      }
+      location.reload();
+    },
+    onClose: () => {
+      modal = false;
+      after?.();
+    },
+  });
+}
+
+/** L'armadio di casa: si sceglie il vestito di ogni eroe della squadra. */
+function openWardrobe() {
+  if (!world || modal) return;
+  modal = true;
+  freezeInput();
+  const list = h('div', { class: 'wardrobe-list' });
+  const paint = () => {
+    list.textContent = '';
+    for (const id of profile.team) {
+      const def = heroById(id);
+      const own = profile.heroes[id];
+      list.append(
+        h(
+          'div',
+          { class: 'wardrobe-row' },
+          h('img', { class: 'wardrobe-face', src: portrait(def.id, own.skin), alt: '' }),
+          h('b', null, def.name),
+          h(
+            'div',
+            { class: 'opt-chips' },
+            ...def.skins
+              .filter((sk) => own.skins.includes(sk.id))
+              .map((sk) =>
+                h(
+                  'button',
+                  {
+                    class: `opt-chip${own.skin === sk.id ? ' on' : ''}`,
+                    type: 'button',
+                    onclick: () => {
+                      own.skin = sk.id;
+                      saveProfile(profile);
+                      world?.refreshTeam(teamSlots());
+                      play('tap');
+                      paint();
+                    },
+                  },
+                  sk.name,
+                ),
+              ),
+          ),
+        ),
+      );
+    }
+  };
+  paint();
+  const close = () => {
+    box.remove();
+    modal = false;
+  };
+  const box = h(
+    'div',
+    { class: 'modal-back' },
+    h(
+      'div',
+      { class: 'modal saves', role: 'dialog', 'aria-label': 'Armadio' },
+      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
+      h('h2', null, 'Armadio'),
+      h('p', { class: 'save-sub' }, 'Scegli il vestito di ogni eroe. Altre skin si trovano nelle buste e dal Sarto.'),
+      list,
+    ),
+  );
+  ui.append(box);
+}
+
+const BOOKS: { title: string; text: string }[] = [
+  { title: 'Cronache di Pietranera', text: 'Le Quattro Ombre dormivano sotto le colline da trecento inverni. Il primo a svegliarsi fu il più piccolo, e il più affamato.' },
+  { title: 'Manuale del cacciatore', text: 'Un colpo parato al momento giusto lascia il nemico stordito: è allora che si colpisce, e forte.' },
+  { title: 'Ricettario di nonna Berta', text: 'Funghi neri, radici di palude e un pizzico di cenere: la zuppa che rimette in piedi anche un orco.' },
+  { title: 'Bestiario dei picchi', text: 'Il Cuore di Lava non teme il fuoco. Teme il ghiaccio, e chi non smette di muoversi.' },
+  { title: 'Diario di un mercante', text: 'Nella palude c’è chi vende tecniche che nessun maestro insegna. Il prezzo è alto, ma lo vale.' },
+  { title: 'Leggende del cimitero', text: 'Il Cavaliere d’Ossa giurò di proteggere il villaggio. Poi dimenticò quale.' },
+  { title: 'Trattato sulle armi', text: 'Ogni regione nasconde un’arma. Chi le trova tutte, dicono, non teme più nessuna Ombra.' },
+];
+
+function readBook() {
+  if (!world || modal) return;
+  const b = BOOKS[Math.floor(Math.random() * BOOKS.length)];
+  const casa = (profile.casa ??= { visite: 1, mobili: [] });
+  let bonus = '';
+  if (casa.libro !== today() && profile.fame < FAME_CAP) {
+    // una lettura al giorno insegna qualcosa: un po' di esperienza per la compagnia
+    casa.libro = today();
+    const xp = Math.round(xpToNext(profile.fame) * 0.2);
+    const up = grantXp(profile, xp);
+    bonus = `Hai imparato qualcosa: +${xp} esperienza`;
+    saveProfile(profile);
+    if (up) applyFame(up);
+  }
+  modal = true;
+  freezeInput();
+  const close = () => {
+    box.remove();
+    modal = false;
+  };
+  const box = h(
+    'div',
+    { class: 'modal-back' },
+    h(
+      'div',
+      { class: 'modal small book', role: 'dialog', 'aria-label': b.title },
+      h('h2', null, b.title),
+      h('p', { class: 'book-text' }, b.text),
+      bonus ? h('p', { class: 'book-bonus' }, bonus) : h('p', { class: 'save-sub' }, 'Per oggi hai già studiato: torna domani per imparare ancora.'),
+      h('button', { class: 'btn primary wide', type: 'button', onclick: close }, 'Chiudi il libro'),
+    ),
+  );
+  ui.append(box);
+}
 
 function teamForHub() {
   return profile.team.map((id) => ({ def: heroById(id), skin: profile.heroes[id].skin, arma: profile.heroes[id].arma }));
@@ -225,6 +401,7 @@ function startWorld() {
   run = newRunState();
   run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
   world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests });
+  world.autoAim = settings.autoTarget;
   // salvataggi rimasti bloccati su una missione già fatta (boss sconfitto prima di accettarla)
   settleDone(profile);
   const sp = spawnPoint();
@@ -442,6 +619,7 @@ function enterHouse() {
   saveProfile(profile);
   outside = world;
   const inside = new World(HOUSE, outside.team, randomSeed(), run, { active: outside.active });
+  inside.autoAim = settings.autoTarget;
   inside.hero.face = Math.PI;
   world = inside;
   nearNpc = null;
@@ -452,8 +630,8 @@ function enterHouse() {
   // in casa la minimappa del mondo non serve
   hud.minimap.style.visibility = 'hidden';
   play('arrivo');
-  regionIntro('Casa tua', 'Letto, camino e cucina');
-  if ((profile.casa?.visite ?? 0) <= 1) hud.showHint('Dormi nel letto per rimettere in sesto la squadra. Il camino ti scalda, in cucina si prepara una zuppa. Esci dalla porta in basso.', 8);
+  regionIntro('Casa tua', 'Riposa, cucina, cambiati e salva');
+  if ((profile.casa?.visite ?? 0) <= 1) hud.showHint('Letto: squadra in salute. Camino e sidro: bonus. Cucina: pozione. Armadio: vestiti. Baule: armi. Libreria: esperienza. Diario: salvataggi.', 9);
 }
 
 function exitHouse() {
@@ -978,10 +1156,12 @@ function pauseMenu() {
     { class: 'modal-back' },
     h(
       'div',
-      { class: 'modal small', role: 'dialog', 'aria-label': 'Pausa' },
+      { class: 'modal small pause', role: 'dialog', 'aria-label': 'Pausa' },
       h('h2', null, 'Pausa'),
       h('button', { class: 'btn primary wide', type: 'button', onclick: () => ((paused = false), box.remove(), showNextWeapon()) }, 'Riprendi'),
       h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openArmory()) }, `Armeria (${profile.armi.length})`),
+      h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openSaves()) }, 'Salvataggi'),
+      h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openOptions()) }, 'Opzioni'),
       h(
         'button',
         {
@@ -1003,7 +1183,7 @@ function pauseMenu() {
 }
 
 /** Eventi che riguardano solo la squadra di un giocatore (scritte dell'HUD, oggetti, porte). */
-const OWN_ONLY = new Set(['abilita', 'caduto', 'scambio', 'casa', 'esci', 'forziere', 'arma', 'raccolto', 'riposo']);
+const OWN_ONLY = new Set(['abilita', 'caduto', 'scambio', 'casa', 'esci', 'forziere', 'arma', 'raccolto', 'riposo', 'mobile']);
 
 function handleEvents(events: GameEvent[]) {
   if (!world) return;
@@ -1027,6 +1207,10 @@ function handleEvents(events: GameEvent[]) {
     } else if (e.k === 'incudine') hitStop = Math.max(hitStop, 0.13);
     else if (e.k === 'urto' && e.big) hitStop = Math.max(hitStop, 0.06);
     else if (e.k === 'impatto-scudo') hitStop = Math.max(hitStop, 0.07);
+    else if (e.k === 'parata') {
+      hitStop = Math.max(hitStop, e.perfect ? 0.12 : 0.04);
+      if (settings.vibrate) navigator.vibrate?.(e.perfect ? [30, 30, 60] : 20);
+    }
     else if (e.k === 'unico-colpo') hitStop = Math.max(hitStop, 0.08);
     else if (e.k === 'rilascio' && (e.ult || e.pose === 'schianto' || e.pose === 'ruggito')) hitStop = Math.max(hitStop, e.ult ? 0.1 : 0.07);
     else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
@@ -1044,8 +1228,15 @@ function handleEvents(events: GameEvent[]) {
       applyFame(up);
     } else if (e.k === 'forziere') lootChest(e.idx);
     // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
-    else if (e.k === 'oggetto' && e.text) toast(e.text, 4.5, e.color);
     else if (e.k === 'casa') setTimeout(enterHouse, 0);
+    else if (e.k === 'mobile')
+      setTimeout(() => {
+        if (e.what === 'armadio') openWardrobe();
+        else if (e.what === 'baule') openArmory();
+        else if (e.what === 'libreria') readBook();
+        else if (e.what === 'mappe') openMap();
+        else if (e.what === 'diario') openSaves();
+      }, 0);
     else if (e.k === 'esci') setTimeout(exitHouse, 0);
     else if (e.k === 'arma') grantWeapon(ARMA_BY_ID[e.id]);
     else if (e.k === 'raccolto') {
@@ -1202,6 +1393,7 @@ function startGuestWorld() {
   goLandscape();
   run = newRunState();
   world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests });
+  world.autoAim = settings.autoTarget;
   world.units = world.units.filter((u) => u.kind === 'eroe');
   screen = 'gioco';
   menuRoot.hidden = true;
@@ -1311,7 +1503,16 @@ document.addEventListener('visibilitychange', () => {
   suspendAudio(document.hidden);
 });
 
+applySettings();
 show('hub');
+try {
+  if (sessionStorage.getItem('cripta-caricata')) {
+    sessionStorage.removeItem('cripta-caricata');
+    toast('Partita caricata', 3);
+  }
+} catch {
+  /* niente */
+}
 requestAnimationFrame(loop);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

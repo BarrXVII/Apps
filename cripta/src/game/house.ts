@@ -99,6 +99,8 @@ export function generateHouse(): HouseData {
     { kind: 'pianta', x: 10, y: 16, w: 1, h: 1 },
     { kind: 'pianta', x: 15, y: 16, w: 1, h: 1 },
     { kind: 'pianta', x: 8, y: 9, w: 1, h: 1 },
+    // scrittoio col diario dei salvataggi, in camera
+    { kind: 'comodino', x: 7, y: 6, w: 1, h: 1 },
   ];
   for (const f of furniture) for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) tiles[y * W + x] = WALL;
 
@@ -127,6 +129,12 @@ export function generateHouse(): HouseData {
     { x: 3, y: 2, kind: 'letto' },
     { x: 13, y: 2, kind: 'camino' },
     { x: 19, y: 2, kind: 'cucina' },
+    { x: 6, y: 2, kind: 'armadio' },
+    { x: 3, y: 5, kind: 'baule' },
+    { x: 2, y: 12, kind: 'libreria' },
+    { x: 20, y: 11, kind: 'mappe' },
+    { x: 6, y: 6, kind: 'diario' },
+    { x: 22, y: 16, kind: 'botti' },
     { x: 12, y: 17, kind: 'uscita' },
   ];
 

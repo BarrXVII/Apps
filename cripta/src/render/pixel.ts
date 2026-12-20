@@ -206,6 +206,8 @@ export class PixelPipeline {
   height = 1;
   /** Quanti pixel dello schermo (CSS) per ogni pixel del gioco. */
   scale = 3;
+  /** qualità scelta nelle opzioni: più alta = pixel più piccoli (più nitido, più pesante) */
+  detail = 1;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.rt = new THREE.WebGLRenderTarget(1, 1, {
@@ -237,7 +239,7 @@ export class PixelPipeline {
   setSize(cssW: number, cssH: number) {
     // Scala in pixel del dispositivo: ~400 pixel di gioco sul lato corto, blocchi interi.
     const dpr = Math.min(window.devicePixelRatio || 1, 4);
-    this.scale = Math.max(2, Math.round((Math.min(cssW, cssH) * dpr) / 400));
+    this.scale = Math.max(2, Math.round((Math.min(cssW, cssH) * dpr) / (400 * this.detail)));
     this.width = Math.ceil((cssW * dpr) / this.scale);
     this.height = Math.ceil((cssH * dpr) / this.scale);
     this.renderer.setPixelRatio(1);

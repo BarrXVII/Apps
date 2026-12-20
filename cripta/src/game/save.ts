@@ -58,7 +58,7 @@ export interface Profile {
   /** acquisti nelle botteghe che cambiano i prezzi */
   shop?: { pergamene: number; dicerie?: number };
   /** la casa del giocatore nel villaggio: per ora si visita e si riposa, poi si arrederà */
-  casa?: { visite: number; mobili: string[] };
+  casa?: { visite: number; mobili: string[]; libro?: string };
 }
 
 const KEY = 'cripta-profilo-v1';
