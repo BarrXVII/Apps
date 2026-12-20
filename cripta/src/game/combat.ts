@@ -228,7 +228,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -408,6 +408,7 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   baule: { name: 'Baule delle armi', action: 'Apri' },
   libreria: { name: 'Libreria', action: 'Leggi un libro' },
   mappe: { name: 'Tavolo delle mappe', action: 'Studia la mappa' },
+  albo: { name: 'Albo degli eroi', action: 'Sfoglia' },
   diario: { name: 'Diario di viaggio', action: 'Salva o carica' },
   forziere: { name: 'Forziere senza fondo', action: 'Deposita o riprendi' },
   botti: { name: 'Botti di sidro', action: 'Spilla un boccale' },
@@ -2677,6 +2678,7 @@ export class World {
         u.atkAnim = 0;
         u.face = Math.atan2(t.x - u.x, t.z - u.z);
         if (def.ai === 'sciamano') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 6.5, this.atkOf(u), { r: 0.28, life: 1.3, slow: 0.35, color: '#c77dff' });
+        else if (def.shape === 'cristallino') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 8, this.atkOf(u), { r: 0.26, life: 1.1, slow: 0.2, color: '#9fe7ff' });
         else if (def.shape === 'rospo') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 7, this.atkOf(u), { r: 0.26, life: 1.1, slow: 0.25, color: '#b6f23a' });
         else this.shoot(u, 'osso', t.x - u.x, t.z - u.z, 9, this.atkOf(u), { r: 0.2, life: 1, color: '#f1e9d2' });
       }
@@ -2917,6 +2919,58 @@ export class World {
             this.addZone({ kind: 'esplosione', x, z, r: 1.3, delay: 1.0 + i * 0.12, t: 0.05, dmg: atk * 1.2, stun: 0.4, once: true, color: '#bfe8ff', style: 'gelo' }, 'mostri');
           }
           if (enraged) this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 3.6, delay: 1.1, t: 0.05, dmg: atk * 1.3, once: true, color: '#9fe7ff', style: 'gelo' }, 'mostri');
+        }
+        break;
+      case 'boss-troll':
+        if (move === 0) {
+          // la clava si abbatte: tre onde d'urto in fila davanti a lui, e la volta perde massi
+          aimAt(t.x, t.z);
+          for (let i = 1; i <= (enraged ? 4 : 3); i++) {
+            const d = i * 1.6;
+            this.addZone({ kind: 'esplosione', x: u.x + u.dirX * d, z: u.z + u.dirZ * d, r: 1.5, delay: 0.75 + i * 0.16, t: 0.05, dmg: atk * 1.35, stun: 0.45, once: true, color: '#c8a878', style: 'sabbia' }, 'mostri');
+          }
+          for (let i = 0; i < (enraged ? 4 : 2); i++) this.addZone({ kind: 'esplosione', x: t.x + this.rng.range(-3, 3), z: t.z + this.rng.range(-3, 3), r: 1.1, delay: 1.3 + i * 0.15, t: 0.05, dmg: atk, stun: 0.3, once: true, color: '#8a7a6a', style: 'sabbia' }, 'mostri');
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'GRUMOLO SCHIACCIA!', color: def.accent });
+        } else {
+          // ruggito: chiama i goblin e fa tremare la grotta tutt'intorno
+          minion('goblin', enraged ? 3 : 2);
+          this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 4, delay: 1.0, t: 0.05, dmg: atk * 1.5, stun: 0.5, once: true, color: '#d8c878' }, 'mostri');
+        }
+        break;
+      case 'boss-cristallo':
+        if (move === 0) {
+          // pioggia di schegge: una raggiera di cristalli taglienti, poi spuntoni dal pavimento
+          ring(enraged ? 16 : 12, 'magia', 6, '#9fe7ff', 0.65);
+          for (let i = 0; i < (enraged ? 5 : 3); i++) {
+            this.addZone({ kind: 'esplosione', x: t.x + this.rng.range(-2.4, 2.4), z: t.z + this.rng.range(-2.4, 2.4), r: 1.2, delay: 1.0 + i * 0.14, t: 0.05, dmg: atk * 1.2, stun: 0.3, once: true, color: '#c8a8ff', style: 'gelo' }, 'mostri');
+          }
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Il cristallo canta…', color: def.accent });
+        } else {
+          // si richiude e risplende: nasce un cristallo vivente, un'onda di luce ti spinge via
+          minion('cristallino', enraged ? 2 : 1);
+          this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 4.4, delay: 1.1, t: 0.05, dmg: atk * 1.6, slow: 0.4, once: true, color: '#e0b0ff', style: 'gelo' }, 'mostri');
+        }
+        break;
+      case 'boss-verme':
+        if (move === 0) {
+          // si inabissa e riemerge sotto di te: la sabbia si gonfia, poi esplode
+          aimAt(t.x, t.z);
+          this.addZone({ kind: 'esplosione', x: t.x, z: t.z, r: 2, delay: 1.1, t: 0.05, dmg: atk * 1.8, stun: 0.6, once: true, color: '#e8c070', style: 'sabbia' }, 'mostri');
+          for (let i = 0; i < (enraged ? 6 : 4); i++) {
+            const a = (i / (enraged ? 6 : 4)) * Math.PI * 2;
+            this.addZone({ kind: 'esplosione', x: t.x + Math.cos(a) * 2.6, z: t.z + Math.sin(a) * 2.6, r: 1.1, delay: 1.5, t: 0.05, dmg: atk, once: true, color: '#d8a860', style: 'sabbia' }, 'mostri');
+          }
+          this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'La terra si apre!', color: def.accent });
+        } else {
+          // sputa acido a ventaglio e lascia pozze che bruciano
+          const base = Math.atan2(t.x - u.x, t.z - u.z);
+          const n = enraged ? 7 : 5;
+          for (let i = 0; i < n; i++) {
+            const a = base + (i / (n - 1) - 0.5) * 1.0;
+            this.shoot(u, 'magia', Math.sin(a), Math.cos(a), 6.5, atk * 0.7, { r: 0.3, life: 1.5, slow: 0.3, color: '#d6ff4a' });
+          }
+          for (let i = 0; i < 2; i++) this.addZone({ kind: 'lava', x: t.x + this.rng.range(-2, 2), z: t.z + this.rng.range(-2, 2), r: 1.4, delay: 0.9, t: 4, tick: 0.5, dmg: atk * 0.3, color: '#b6f23a' }, 'mostri');
+          if (enraged) minion('verme', 1);
         }
         break;
       case 'boss-spore':
@@ -3393,6 +3447,7 @@ export class World {
       case 'bacheca':
       case 'misterioso':
       case 'carovana':
+      case 'albo':
         // fornelli, pietre del viaggio, bacheca e incontri: li gestisce il gioco (finestre e premi)
         this.events.push({ k: 'mobile', what: p.kind, name: p.name, propId: p.id });
         return false;

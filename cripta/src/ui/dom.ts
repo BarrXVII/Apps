@@ -51,3 +51,27 @@ export function levelTag(level: number, progress: number | null, max: number): H
 export function fmt(n: number): string {
   return Math.round(n).toLocaleString('it-IT');
 }
+
+/**
+ * Riga guida: un suggerimento sul passo successivo, che cambia con quello che si sta facendo
+ * (non è un tutorial: dice solo "cosa puoi fare adesso"). Quando il testo cambia, si riaccende.
+ */
+export function guideLine(): { el: HTMLDivElement; set(text: string, step?: number): void } {
+  const txt = h('span', { class: 'guide-txt' });
+  const num = h('b', { class: 'guide-step' });
+  const el = h('div', { class: 'guide', role: 'status' }, num, txt);
+  let last = '';
+  return {
+    el,
+    set(text: string, step?: number) {
+      num.textContent = step ? String(step) : '›';
+      num.classList.toggle('n', !!step);
+      if (text === last) return;
+      last = text;
+      txt.textContent = text;
+      el.classList.remove('pop');
+      void el.offsetWidth;
+      el.classList.add('pop');
+    },
+  };
+}

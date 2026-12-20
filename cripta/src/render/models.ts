@@ -1,5 +1,6 @@
 // Modelli low-poly costruiti con forme semplici: eroi (con skin), mostri, boss ed evocazioni.
 import * as THREE from 'three';
+import { retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Extra, HeroDef, Skin, Hat, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
@@ -67,8 +68,13 @@ class Kit {
     m.castShadow = true;
     return m;
   }
+  /** contatore dei pezzi: dà a ognuno uno spessore appena diverso (vedi `box`) */
+  private nBox = 0;
   box(w: number, h: number, d: number, color: string, o?: Parameters<Kit['mat']>[1]) {
-    return this.mesh(new THREE.BoxGeometry(w, h, d), color, o);
+    // due pezzi con una faccia sullo stesso piano tremolano (z-fighting) mentre l'eroe si muove:
+    // ognuno è più grosso di 0,6–3 mm, a turno, così le facce non coincidono mai esattamente
+    const e = 0.0006 * (((this.nBox++ * 3) % 5) + 1);
+    return this.mesh(new THREE.BoxGeometry(w + e, h + e, d + e), color, o);
   }
   sph(r: number, color: string, o?: Parameters<Kit['mat']>[1], seg = 10) {
     return this.mesh(new THREE.SphereGeometry(r, seg, Math.max(6, seg - 2)), color, o);
@@ -757,7 +763,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   // cintura con fibbia e borsello
   body.add(at(k.box(torsoW + 0.03, 0.075, 0.31, LEATHER), 0, legH + 0.07, 0));
   body.add(at(k.box(0.08, 0.07, 0.03, s.trim, METAL), 0, legH + 0.07, 0.16));
-  body.add(at(k.box(0.09, 0.1, 0.07, shade(LEATHER, 1.3)), -torsoW / 2 + 0.03, legH + 0.0, 0.12));
+  body.add(at(k.box(0.09, 0.1, 0.07, shade(LEATHER, 1.3)), -torsoW / 2 + 0.03, legH + 0.0, 0.127));
 
   if (ex.has('tabarro')) {
     body.add(at(k.box(torsoW * 0.5, 0.3, 0.03, s.second), 0, legH - 0.1, 0.16));
@@ -801,7 +807,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       body.add(at(k.box(w, hh, 0.012, c, { emissive: c, ei: 1.8 }), x, legH + y + 0.08, 0.172));
   }
   if (ex.has('faretra')) {
-    const q = group(at(k.cyl(0.06, 0.055, 0.38, LEATHER, {}, 6), 0, 0, 0), at(k.cyl(0.065, 0.065, 0.04, s.trim, METAL, 6), 0, 0.17, 0));
+    const q = group(at(k.cyl(0.06, 0.055, 0.38, LEATHER, {}, 6), 0, 0, 0), at(k.cyl(0.065, 0.065, 0.04, s.trim, METAL, 6), 0, 0.176, 0));
     for (const [x, z] of [
       [-0.02, 0.01],
       [0.02, -0.01],
@@ -2393,6 +2399,205 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       return done({ legL, legR, armL, armR, head, jaw, height: 2.9, hover: 0, kind: 'umano', style: 'schianto' });
     }
 
+    // ─────────── Goblin minatore: orecchie a punta, elmetto con la candela, piccone ───────────
+    // ─────────── Troll delle caverne / Re Troll: gobbo, braccia lunghe, clava, muschio sulla schiena ───────────
+    case 'goblin':
+    case 'troll':
+    case 'boss-troll': {
+      const goblin = def.shape === 'goblin';
+      const boss = def.shape === 'boss-troll';
+      const skin = c;
+      const skinD = shade(c, 0.78);
+      const cloth = goblin ? '#5a4030' : '#4a3a2a';
+      const leg = () =>
+        group(at(k.box(0.14, 0.22, 0.15, cloth), 0, -0.11, 0), at(k.box(0.12, 0.2, 0.13, skinD), 0, -0.3, 0.01), at(k.box(0.17, 0.07, 0.24, '#2a1c12'), 0, -0.42, 0.05));
+      const legL = leg();
+      const legR = leg();
+      at(legL, -0.14, 0.46, 0);
+      at(legR, 0.14, 0.46, 0);
+      body.add(legL, legR);
+      // busto: gobbo in avanti, pancia, cintura con la fibbia
+      const torso = k.sph(0.3, skin, {}, 10);
+      torso.scale.set(1.05, 1.05, 0.85);
+      body.add(at(torso, 0, 0.82, 0.02));
+      body.add(at(k.cyl(0.28, 0.3, 0.12, cloth, {}, 10), 0, 0.6, 0));
+      body.add(at(k.box(0.09, 0.08, 0.04, '#c9a24a', { metal: 0.6, rough: 0.3 }), 0, 0.6, 0.29));
+      if (!goblin) {
+        // schiena muschiosa con funghetti e sassi incastrati
+        for (let i = 0; i < 7; i++) body.add(at(k.sph(0.08 + (i % 3) * 0.02, i % 2 ? '#4a7a3a' : '#5a8a48', {}, 6), -0.18 + (i % 4) * 0.12, 0.96 + Math.floor(i / 4) * 0.12, -0.2));
+        body.add(at(k.mesh(new THREE.DodecahedronGeometry(0.08), '#6a6460'), 0.12, 1.05, -0.24));
+        body.add(at(k.cone(0.05, 0.05, '#e84a3a', {}, 6), -0.1, 1.12, -0.24));
+      } else {
+        // bretelle e borsa degli attrezzi
+        for (const x of [-0.12, 0.12]) body.add(at(k.box(0.04, 0.4, 0.02, '#3a2414'), x, 0.85, 0.27));
+        body.add(at(k.box(0.14, 0.12, 0.08, '#6a4a2a'), -0.24, 0.62, 0.16));
+      }
+      const arm = (side: number) => {
+        const g = group(at(k.sph(0.09, skin, {}, 7), 0, -0.02, 0), at(k.box(0.11, 0.3, 0.11, skin), 0, -0.2, 0), at(k.box(0.1, 0.28, 0.1, skinD), 0, -0.46, 0.02), at(k.sph(0.08, skin, {}, 7), 0, -0.62, 0.03));
+        return at(g, side * 0.34, 1.0, 0.04);
+      };
+      const armL = arm(-1);
+      const armR = arm(1);
+      body.add(armL, armR);
+      // arma: piccone del minatore o clava di pietra
+      let tip: THREE.Vector3;
+      if (goblin) {
+        armR.add(at(k.cyl(0.02, 0.02, 0.6, '#5a3a20', {}, 5), 0, -0.6, 0.14, Math.PI / 2, 0, 0));
+        armR.add(at(k.box(0.36, 0.05, 0.05, '#8a8a92', { metal: 0.7, rough: 0.3 }), 0, -0.6, 0.42, 0, 0, 0));
+        tip = new THREE.Vector3(0.18, -0.6, 0.42);
+      } else {
+        const club = group(at(k.cyl(0.04, 0.06, 0.55, '#5a3a20', {}, 6), 0, 0.27, 0), at(k.mesh(new THREE.DodecahedronGeometry(0.16), '#7a7068'), 0, 0.6, 0));
+        for (let i = 0; i < 4; i++) club.add(at(k.cone(0.03, 0.1, '#e8e0c8', {}, 4), Math.cos(i * 1.6) * 0.14, 0.62 + (i % 2) * 0.06, Math.sin(i * 1.6) * 0.14, Math.sin(i * 1.6) * 1.2, 0, -Math.cos(i * 1.6) * 1.2));
+        armR.add(at(club, 0, -0.64, 0.06, Math.PI / 2 + 0.2, 0, 0));
+        tip = new THREE.Vector3(0, -0.64, 0.7);
+      }
+      const head = new THREE.Group();
+      const skull = k.sph(goblin ? 0.17 : 0.19, skin, {}, 10);
+      skull.scale.set(1.05, 0.95, 1);
+      head.add(skull);
+      // occhi gialli luminosi, sopracciglia, naso a patata
+      for (const x of [-1, 1]) {
+        head.add(at(k.sph(0.035, '#fff4a0', P(a, 2.6), 6), x * 0.07, 0.03, goblin ? 0.15 : 0.16));
+        head.add(at(k.box(0.08, 0.025, 0.03, skinD), x * 0.07, 0.08, 0.16, 0, 0, -x * 0.3));
+        // orecchie: lunghe e a punta nei goblin, piccole nei troll
+        head.add(at(k.cone(0.05, goblin ? 0.26 : 0.1, skin, {}, 4), x * 0.18, 0.04, -0.02, 0, 0, -x * (Math.PI / 2 - 0.25)));
+      }
+      head.add(at(k.sph(goblin ? 0.05 : 0.07, skinD, {}, 7), 0, -0.02, 0.18));
+      const jaw = group(at(k.box(goblin ? 0.16 : 0.2, 0.06, 0.1, skinD), 0, 0, 0.04));
+      for (const x of [-1, 1]) jaw.add(at(k.cone(0.02, goblin ? 0.04 : 0.09, '#f4ecd6', {}, 4), x * (goblin ? 0.04 : 0.07), 0.06, 0.08));
+      at(jaw, 0, -0.1, 0.1);
+      head.add(jaw);
+      if (goblin) {
+        // elmetto da minatore con la candela accesa
+        const helm = k.sph(0.18, '#8a6a3a', { metal: 0.4, rough: 0.5 }, 10);
+        helm.scale.set(1, 0.6, 1);
+        head.add(at(helm, 0, 0.09, -0.01));
+        head.add(at(k.cyl(0.025, 0.025, 0.08, '#f2ead8', {}, 6), 0, 0.2, 0.08));
+        head.add(at(k.cone(0.025, 0.07, '#ffd23f', P('#ffb04a', 3), 6), 0, 0.27, 0.08));
+      } else if (boss) {
+        // corona di sassi e ossa del re troll
+        for (let i = 0; i < 6; i++) {
+          const t = (i / 6) * Math.PI * 2;
+          head.add(at(k.cone(0.04, 0.12 + (i % 2) * 0.06, i % 2 ? '#e8e0c8' : a, i % 2 ? {} : P(a, 1.4), 4), Math.sin(t) * 0.14, 0.17, Math.cos(t) * 0.14));
+        }
+      }
+      at(head, 0, goblin ? 1.18 : 1.2, 0.12);
+      body.add(head);
+      if (!goblin) body.scale.setScalar(boss ? 2.1 : 1.45);
+      return done({ legL, legR, armL, armR, head, jaw, height: goblin ? 1.35 : boss ? 2.9 : 2, hover: 0, kind: 'umano', style: goblin ? 'fendente' : 'schianto', tip });
+    }
+
+    // ─────────── Cristallo vivente / Colosso di Cristallo: corpo di prismi che brillano e ruotano ───────────
+    case 'cristallino':
+    case 'boss-cristallo': {
+      const boss = def.shape === 'boss-cristallo';
+      const glass = (col: string, ei = 1.2) => ({ ...P(col, ei), rough: 0.15, metal: 0.2 });
+      const prism = (r: number, h: number, col: string, ei = 1.2) => {
+        const m = k.mesh(new THREE.OctahedronGeometry(r, 0), col, glass(col, ei));
+        m.scale.y = h / r / 2;
+        return m;
+      };
+      if (!boss) {
+        // un grappolo di cristalli che fluttua, con un nucleo che pulsa e schegge in orbita
+        body.add(at(prism(0.22, 0.8, c, 1.4), 0, 0.75, 0));
+        for (let i = 0; i < 5; i++) {
+          const t = (i / 5) * Math.PI * 2;
+          body.add(at(prism(0.1, 0.45, i % 2 ? a : c, 1.1), Math.sin(t) * 0.18, 0.6, Math.cos(t) * 0.18, Math.cos(t) * 0.5, 0, -Math.sin(t) * 0.5));
+        }
+        body.add(at(k.sph(0.09, '#ffffff', P('#ffffff', 3), 8), 0, 0.78, 0.12));
+        const orbit = new THREE.Group();
+        for (let i = 0; i < 4; i++) {
+          const t = (i / 4) * Math.PI * 2;
+          orbit.add(at(prism(0.05, 0.16, a, 2), Math.sin(t) * 0.42, 0.75 + (i % 2) * 0.12, Math.cos(t) * 0.42));
+        }
+        spin.push(orbit);
+        body.add(orbit);
+        const head = new THREE.Group();
+        body.add(at(head, 0, 1.1, 0));
+        return done({ head, height: 1.3, hover: 0.25, kind: 'fantasma', style: 'incanto' });
+      }
+      // il colosso: gambe di roccia con vene di cristallo, busto di prismi, braccia a spuntoni
+      const rock = (r: number) => k.mesh(new THREE.DodecahedronGeometry(r), '#4a4250');
+      const leg = () => group(at(rock(0.17), 0, -0.12, 0), at(rock(0.15), 0, -0.32, 0.02), at(prism(0.06, 0.24, c, 1.6), 0.08, -0.2, 0.12));
+      const legL = leg();
+      const legR = leg();
+      at(legL, -0.22, 0.46, 0);
+      at(legR, 0.22, 0.46, 0);
+      body.add(legL, legR);
+      const torso = rock(0.46);
+      torso.scale.set(1.1, 1, 0.85);
+      body.add(at(torso, 0, 0.95, 0));
+      // cristalli che spuntano da spalle e schiena
+      for (let i = 0; i < 9; i++) {
+        const t = -1.2 + (i / 8) * 2.4;
+        body.add(at(prism(0.09 + (i % 3) * 0.03, 0.5 + (i % 3) * 0.2, i % 2 ? a : c, 1.5), Math.sin(t) * 0.42, 1.28 + Math.cos(t) * 0.12, -0.18 - (i % 2) * 0.08, -0.4, 0, -Math.sin(t) * 0.6));
+      }
+      // il cuore: una gemma che pulsa nel petto
+      body.add(at(prism(0.16, 0.36, '#ffffff', 3), 0, 1.0, 0.36));
+      const arm = (side: number) => {
+        const g = group(at(rock(0.15), 0, -0.12, 0), at(rock(0.14), 0, -0.36, 0.02));
+        // l'avambraccio è un enorme cristallo
+        g.add(at(prism(0.16, 0.7, c, 1.6), 0, -0.72, 0.04));
+        return at(g, side * 0.64, 1.2, 0);
+      };
+      const armL = arm(-1);
+      const armR = arm(1);
+      body.add(armL, armR);
+      const head = new THREE.Group();
+      head.add(rock(0.18));
+      for (const x of [-1, 1]) head.add(at(k.box(0.06, 0.04, 0.03, '#ffffff', P(a, 3.4)), x * 0.07, 0.02, 0.17));
+      head.add(at(prism(0.07, 0.4, a, 2), 0, 0.26, 0));
+      for (const x of [-1, 1]) head.add(at(prism(0.05, 0.28, c, 1.6), x * 0.12, 0.2, -0.02, 0, 0, -x * 0.5));
+      at(head, 0, 1.5, 0.1);
+      body.add(head);
+      const shards = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const t = (i / 6) * Math.PI * 2;
+        shards.add(at(prism(0.06, 0.2, i % 2 ? a : c, 2.4), Math.sin(t) * 0.85, 0.7 + (i % 3) * 0.3, Math.cos(t) * 0.85));
+      }
+      spin.push(shards);
+      body.add(shards);
+      body.scale.setScalar(1.7);
+      return done({ legL, legR, armL, armR, head, height: 2.9, hover: 0, kind: 'umano', style: 'schianto', tip: new THREE.Vector3(0, -1.0, 0.1) });
+    }
+
+    // ─────────── Verme scavatore / Grande Verme: anelli carnosi, bocca a petali piena di denti ───────────
+    case 'verme':
+    case 'boss-verme': {
+      const boss = def.shape === 'boss-verme';
+      const n = boss ? 7 : 5;
+      // il corpo esce dal terreno: anelli sempre più piccoli verso l'alto, piegati in avanti
+      for (let i = 0; i < n; i++) {
+        const r = 0.3 - i * 0.025;
+        const seg = k.sph(r, i % 2 ? c : shade(c, 0.86), {}, 9);
+        seg.scale.set(1, 0.7, 1);
+        body.add(at(seg, 0, 0.12 + i * 0.2, i * i * 0.012));
+        body.add(at(k.cyl(r * 1.02, r * 1.02, 0.03, shade(c, 0.65), {}, 9), 0, 0.12 + i * 0.2 + 0.08, i * i * 0.012));
+      }
+      // terra smossa alla base
+      for (let i = 0; i < 6; i++) {
+        const t = (i / 6) * Math.PI * 2;
+        body.add(at(k.mesh(new THREE.DodecahedronGeometry(0.1), '#8a6a4a'), Math.sin(t) * 0.36, 0.04, Math.cos(t) * 0.36));
+      }
+      const head = new THREE.Group();
+      head.add(k.sph(0.26, shade(c, 1.05), {}, 10));
+      // bocca a petali che si apre (la mandibola), con l'anello di denti e la gola che brilla
+      const jaw = new THREE.Group();
+      for (let i = 0; i < 5; i++) {
+        const t = (i / 5) * Math.PI * 2;
+        const petal = k.cone(0.1, 0.26, shade(c, 0.9), {}, 5);
+        jaw.add(at(petal, Math.sin(t) * 0.14, 0.02, 0.22 + Math.cos(t) * 0.0, Math.PI / 2 + Math.cos(t) * 0.5, 0, -Math.sin(t) * 0.5));
+        jaw.add(at(k.cone(0.02, 0.07, '#f4ecd6', {}, 3), Math.sin(t) * 0.09, Math.cos(t) * 0.09, 0.24, -Math.PI / 2, 0, 0));
+      }
+      jaw.add(at(k.sph(0.08, '#ffb04a', P(a, 2.4), 8), 0, 0, 0.2));
+      head.add(jaw);
+      at(head, 0, 0.12 + n * 0.2, n * n * 0.014);
+      body.add(head);
+      wag.push(head);
+      if (boss) body.scale.setScalar(2.4);
+      return done({ head, jaw, height: boss ? 3.4 : 1.45, hover: 0, kind: 'melma', style: 'morso' });
+    }
+
     // ─────────── Scorpione delle dune: corazza a placche, chele, coda segmentata col pungiglione ───────────
     case 'scorpione':
     case 'boss-scorpione': {
@@ -3397,11 +3602,58 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   rig.body.rotation.z = (rig.kind === 'fantasma' ? Math.sin(t * 1.3) * 0.08 : moving && rig.kind === 'umano' ? walk * 0.04 : 0) + roll;
 }
 
+/**
+ * Contorno scuro di un pixel attorno ai personaggi (tecnica "inverted hull"): una copia del
+ * modello gonfiata lungo le normali e vista dal dietro. Stacca eroi e mostri dal terreno e
+ * rende le sagome ordinate. Aggancia i vertici alla stessa griglia del modello, così il bordo
+ * non scivola rispetto al corpo.
+ */
+const outlineMat = (() => {
+  const m = new THREE.MeshBasicMaterial({ color: '#140c0a', side: THREE.BackSide });
+  m.userData.steady = true;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.retroSnap = retroSnap;
+    sh.vertexShader =
+      'uniform vec2 retroSnap;\n' +
+      sh.vertexShader
+        .replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(normal) * 0.014;')
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          {
+            vec2 ndc = gl_Position.xy / gl_Position.w;
+            ndc = floor(ndc * retroSnap + 0.5) / retroSnap;
+            gl_Position.xy = ndc * gl_Position.w;
+          }`,
+        );
+  };
+  m.customProgramCacheKey = () => 'contorno';
+  return m;
+})();
+
+function outline(rig: Rig): Rig {
+  const add: [THREE.Object3D, THREE.Mesh][] = [];
+  rig.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || m.userData.contorno) return;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    // solo i pezzi pieni: niente vetri, ali trasparenti, aure e luci
+    if (Array.isArray(mat) || !mat.isMeshStandardMaterial || mat.transparent || mat.side === THREE.DoubleSide || m.geometry.morphAttributes.position) return;
+    const hull = new THREE.Mesh(m.geometry, outlineMat);
+    hull.userData.contorno = true;
+    hull.castShadow = false;
+    hull.receiveShadow = false;
+    add.push([m, hull]);
+  });
+  for (const [m, hull] of add) m.add(hull);
+  return rig;
+}
+
 export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook, gear?: readonly GearDef[]): Rig {
-  return compactRig(buildHeroRaw(def, skin, arma, gear));
+  return outline(compactRig(buildHeroRaw(def, skin, arma, gear)));
 }
 export function buildEnemy(def: EnemyDef): Rig {
-  return compactRig(buildEnemyRaw(def));
+  return outline(compactRig(buildEnemyRaw(def)));
 }
 export function buildSummon(kind: string): Rig {
   return compactRig(buildSummonRaw(kind));

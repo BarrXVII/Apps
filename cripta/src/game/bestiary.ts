@@ -2,21 +2,24 @@
 // lascia. Più ne sconfiggi, più il libro ti racconta (3 gradi di conoscenza). In fondo, le imprese:
 // traguardi che si riscuotono una volta sola con un premio.
 import { BOSSES, ENEMIES, ENEMY_BY_ID, floorScale, type EnemyDef } from './enemies';
-import { LAIRS, REGIONS, type RegionId } from './overworld';
+import { CAVE_BOSSES, LAIRS, REGIONS, type RegionId } from './overworld';
+import { CAVE_POOL } from './interiors';
 import type { Profile } from './save';
 
 /** In che regioni vive un mostro (i boss nella loro tana). */
 export function homesOf(id: string): RegionId[] {
   const lair = LAIRS[id];
   if (lair) return [lair.region];
-  return (Object.keys(REGIONS) as RegionId[]).filter((r) => REGIONS[r].enemies.includes(id));
+  if (CAVE_BOSSES[id]) return [CAVE_BOSSES[id]];
+  const caves = Object.entries(CAVE_POOL).filter(([, pool]) => pool.includes(id)).map(([b]) => CAVE_BOSSES[b]);
+  return [...new Set([...(Object.keys(REGIONS) as RegionId[]).filter((r) => REGIONS[r].enemies.includes(id)), ...caves])];
 }
 
 /** I mostri del mondo aperto, in ordine di zona (dal più facile al più duro), poi i boss. */
 export const BESTIARY: EnemyDef[] = (() => {
   const tierOf = (e: EnemyDef) => Math.min(...homesOf(e.id).map((r) => REGIONS[r].tier), 99);
   const world = ENEMIES.filter((e) => homesOf(e.id).length).sort((a, b) => tierOf(a) - tierOf(b));
-  const bosses = BOSSES.filter((b) => LAIRS[b.id]).sort((a, b) => tierOf(a) - tierOf(b));
+  const bosses = BOSSES.filter((b) => LAIRS[b.id] || CAVE_BOSSES[b.id]).sort((a, b) => tierOf(a) - tierOf(b));
   return [...world, ...bosses];
 })();
 

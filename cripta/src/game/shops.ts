@@ -52,6 +52,17 @@ export const SHOPS: Record<ShopId, ShopDef> = {
   cinerino: { id: 'cinerino', name: 'Fucina di Cinerino', keeper: 'cinerino', intro: 'Ho rubato il fuoco ai picchi. Te ne vendo un po’.', color: '#ff5a1a' },
 };
 
+/** Cosa c'è in un edificio del villaggio: una bottega, la casa del giocatore, il falegname o il municipio. */
+export type HouseShop = ShopId | 'casa' | 'falegname' | 'municipio';
+
+/** Nome e colore dell'insegna di un edificio del villaggio. */
+export function houseShopInfo(s: HouseShop): { name: string; color: string } {
+  if (s === 'casa') return { name: 'Casa tua', color: '#9fe7ff' };
+  if (s === 'falegname') return { name: 'Bottega del falegname', color: '#e0b878' };
+  if (s === 'municipio') return { name: 'Municipio', color: '#f0d8a8' };
+  return SHOPS[s];
+}
+
 /** Mercanti erranti: dove stanno e la tecnica unica che vendono. */
 export const MERCHANTS: { shop: ShopId; region: RegionId; tech: string; price: number }[] = [
   { shop: 'ramingo', region: 'bosco', tech: 'corona-lame', price: 900 },

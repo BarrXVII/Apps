@@ -11,13 +11,154 @@ const THEMES = {
   rovina: { id: 'rovina', name: 'Casa abbandonata', floor: '#5a4030', floor2: '#4e382a', wall: '#8a7a62', wallTop: '#3a2a1c', fog: '#0c0907', light: '#ffb070' },
   chiesa: { id: 'chiesa', name: 'Chiesa', floor: '#5c5a62', floor2: '#504e56', wall: '#7a7480', wallTop: '#3a3640', fog: '#08080c', light: '#c8d8ff' },
   torre: { id: 'torre', name: 'Torre', floor: '#56504a', floor2: '#4a4540', wall: '#6e665c', wallTop: '#352f2a', fog: '#0a0806', light: '#ffc080' },
+  grotta: { id: 'grotta', name: 'Grotta', floor: '#3a3430', floor2: '#332e2a', wall: '#4a4440', wallTop: '#24201c', fog: '#050404', light: '#9fd0ff' },
 };
+
+/** Mostri delle grotte, per boss: goblin e troll nell'antro, cristalli viventi in miniera, vermi nella tana. */
+export const CAVE_POOL: Record<string, string[]> = {
+  'boss-troll': ['goblin', 'goblin', 'pipistrello', 'troll'],
+  'boss-cristallo': ['cristallino', 'goblin', 'cristallino', 'golem-roccia'],
+  'boss-verme': ['verme', 'scorpione', 'verme', 'goblin'],
+};
+
+/**
+ * Una grotta: una catena di caverne tonde collegate da gallerie tortuose, dalla bocca in basso fino
+ * alla sala del boss in alto, con due caverne laterali per i tesori. Stessa grotta a ogni visita
+ * (seme fisso); il boss non torna una volta sconfitto, i mostri sì.
+ */
+export function generateCave(b: Building, withEnemies: boolean, bossDown: boolean): HouseData {
+  const rng = new Rng(0xca7e + b.id * 104729);
+  const W = 38;
+  const H = 46;
+  const tiles = new Uint8Array(W * H).fill(WALL);
+  const walls = new Uint8Array(W * H).fill(1);
+  const open = (x: number, y: number) => {
+    if (x < 2 || y < 2 || x >= W - 2 || y >= H - 1) return;
+    tiles[y * W + x] = FLOOR;
+    walls[y * W + x] = 0;
+  };
+  const blob = (cx: number, cy: number, r: number) => {
+    for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++)
+      for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) {
+        // bordo irregolare: il raggio cambia con l'angolo
+        const a = Math.atan2(y - cy, x - cx);
+        const rr = r * (0.85 + 0.15 * Math.sin(a * 3 + cx) + 0.08 * Math.sin(a * 5 + cy));
+        if (Math.hypot(x - cx, y - cy) <= rr) open(x, y);
+      }
+  };
+  const tunnel = (ax: number, ay: number, bx: number, by: number, w = 1.3) => {
+    const len = Math.hypot(bx - ax, by - ay);
+    const steps = Math.ceil(len * 2);
+    const bend = rng.range(-3, 3);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const off = Math.sin(t * Math.PI) * bend;
+      const px = ax + (bx - ax) * t + (-(by - ay) / len) * off;
+      const py = ay + (by - ay) * t + ((bx - ax) / len) * off;
+      blob(px, py, w);
+    }
+  };
+  // la catena principale: bocca, quattro caverne a zig-zag, la sala del boss
+  const rooms: { x: number; y: number; r: number }[] = [{ x: W / 2, y: H - 5, r: 3.4 }];
+  for (let i = 0; i < 4; i++) rooms.push({ x: i % 2 ? rng.range(W * 0.62, W - 8) : rng.range(8, W * 0.38), y: H - 12 - i * 7.2, r: rng.range(3.4, 4.6) });
+  const bossRoom = { x: W / 2, y: 8, r: 6 };
+  rooms.push(bossRoom);
+  rooms.forEach((r) => blob(r.x, r.y, r.r));
+  for (let i = 0; i < rooms.length - 1; i++) tunnel(rooms[i].x, rooms[i].y, rooms[i + 1].x, rooms[i + 1].y);
+  // due caverne laterali col tesoro, dal lato opposto
+  const sides: { x: number; y: number; r: number }[] = [];
+  for (const k of [1, 3]) {
+    const from = rooms[k];
+    const sx = from.x < W / 2 ? W - 7 : 7;
+    const side = { x: sx, y: from.y + rng.range(-2, 2), r: 2.6 };
+    sides.push(side);
+    blob(side.x, side.y, side.r);
+    tunnel(from.x, from.y, side.x, side.y, 1.1);
+  }
+  // la bocca si apre in basso, larga due caselle
+  const cx = Math.floor(W / 2);
+  const door = { x: cx - 1, y: H - 1 };
+  for (let y = H - 3; y < H; y++) for (const x of [cx - 1, cx]) (tiles[y * W + x] = FLOOR), (walls[y * W + x] = 0);
+  // pareti rosicchiate: qualche casella di muro accanto al pavimento si apre (allargare non divide mai)
+  for (let y = 3; y < H - 3; y++)
+    for (let x = 3; x < W - 3; x++) {
+      if (tiles[y * W + x] !== WALL) continue;
+      const nb = (tiles[y * W + x - 1] === FLOOR ? 1 : 0) + (tiles[y * W + x + 1] === FLOOR ? 1 : 0) + (tiles[(y - 1) * W + x] === FLOOR ? 1 : 0) + (tiles[(y + 1) * W + x] === FLOOR ? 1 : 0);
+      if (nb >= 2 && rng.chance(0.35)) walls[y * W + x] = 2; // segnata: si apre dopo il giro
+    }
+  for (let i = 0; i < W * H; i++) if (walls[i] === 2) (tiles[i] = FLOOR), (walls[i] = 0);
+  // stalagmiti nelle caverne grandi (mai nelle gallerie né nella sala del boss)
+  for (const r of rooms.slice(1, -1)) {
+    const n = rng.int(1, 2);
+    for (let k = 0; k < n; k++) {
+      const a = rng.range(0, Math.PI * 2);
+      const x = Math.round(r.x + Math.cos(a) * r.r * 0.55);
+      const y = Math.round(r.y + Math.sin(a) * r.r * 0.55);
+      // non chiude passaggi: tutt'attorno dev'essere pavimento
+      let ok = true;
+      for (let oy = -1; oy <= 1 && ok; oy++) for (let ox = -1; ox <= 1 && ok; ox++) if (tiles[(y + oy) * W + x + ox] !== FLOOR) ok = false;
+      if (ok) (tiles[y * W + x] = WALL), (walls[y * W + x] = 1);
+    }
+  }
+
+  const props: PropSpot[] = [];
+  const chest = (x: number, y: number, i: number, rich: boolean) => {
+    const fx = Math.round(x);
+    const fy = Math.round(y);
+    tiles[fy * W + fx] = FLOOR;
+    walls[fy * W + fx] = 0;
+    props.push({ x: fx, y: fy, kind: 'scrigno', key: bldChestKey(b.id, i), tier: b.tier, rich, name: rich ? 'Tesoro della grotta' : 'Forziere del minatore' });
+  };
+  sides.forEach((sd, i) => chest(sd.x, sd.y, i, false));
+  chest(bossRoom.x, bossRoom.y - 4, 2, true);
+  props.push({ x: cx, y: H - 2, kind: 'uscita' });
+
+  const spawns: Spawn[] = [];
+  const pool = CAVE_POOL[b.boss ?? ''] ?? REGIONS[b.region].enemies;
+  if (withEnemies)
+    rooms.slice(1, -1).forEach((r, ri) => {
+      const n = 2 + (ri >= 2 ? 1 : 0);
+      for (let k = 0, tries = 0; k < n && tries < 60; tries++) {
+        const x = Math.round(r.x + rng.range(-r.r * 0.6, r.r * 0.6));
+        const y = Math.round(r.y + rng.range(-r.r * 0.6, r.r * 0.6));
+        if (tiles[y * W + x] !== FLOOR || spawns.some((s) => Math.abs(s.x - x) + Math.abs(s.y - y) < 2)) continue;
+        spawns.push({ x, y, enemyId: rng.pick(pool), room: ri });
+        k++;
+      }
+    });
+  if (b.boss && !bossDown) spawns.push({ x: Math.round(bossRoom.x), y: Math.round(bossRoom.y), enemyId: b.boss, room: 9 });
+
+  return {
+    house: true,
+    style: 'grotta',
+    name: b.name,
+    bld: b.id,
+    floor: b.tier,
+    w: W,
+    h: H,
+    tiles,
+    walls,
+    rooms: [{ x: 1, y: 1, w: W - 2, h: H - 2 }],
+    start: { x: cx, y: H - 3 },
+    stairs: { x: -50, y: -50 },
+    torches: [],
+    chests: [],
+    props,
+    spawns,
+    boss: !!(b.boss && !bossDown),
+    theme: { ...THEMES.grotta, name: b.name },
+    furniture: [],
+    decor: [],
+    door,
+  };
+}
 
 /** Chiave del baule numero i dell'edificio (per il salvataggio). */
 export const bldChestKey = (b: number, i: number) => `b${b}-${i}`;
 
 /** La pianta di un edificio. `withEnemies` false se è stato ripulito da poco. */
-export function generateInterior(b: Building, withEnemies: boolean): HouseData {
+export function generateInterior(b: Building, withEnemies: boolean, bossDown = false): HouseData {
+  if (b.kind === 'grotta') return generateCave(b, withEnemies, bossDown);
   const rng = new Rng(0x1e7 + b.id * 7919);
   const W = b.kind === 'chiesa' ? 19 : b.kind === 'torre' ? 17 : 20;
   const H = b.kind === 'chiesa' ? 24 : b.kind === 'torre' ? 17 : 15;
@@ -149,7 +290,7 @@ export function generateInterior(b: Building, withEnemies: boolean): HouseData {
   const theme = THEMES[b.kind];
   return {
     house: true,
-    style: b.kind,
+    style: b.kind as 'rovina' | 'chiesa' | 'torre',
     name: b.name,
     bld: b.id,
     floor: b.tier,

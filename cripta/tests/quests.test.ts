@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { QUESTS, QUEST_BY_ID, NPCS, ITEM_NAMES, GRIMOIRE_COST, accept, talk, turnIn, onKill, onCollect, onVisit, onTalk, offers, grantXp, xpToNext, enemyXp, learn, npcMark, FAME_CAP, type QuestProfile } from '../src/game/quests';
 import { ENEMY_BY_ID } from '../src/game/enemies';
-import { overworld, LAIRS, REGIONS, VILLAGE } from '../src/game/overworld';
+import { overworld, LAIRS, REGIONS, VILLAGE, CAVE_BOSSES } from '../src/game/overworld';
+import { CAVE_POOL } from '../src/game/interiors';
 import { TECHNIQUES, TECH_CAT, heroById, equippedPair, effectiveStats } from '../src/game/heroes';
 import { World, makeSlot } from '../src/game/combat';
 
@@ -15,7 +16,8 @@ describe('dati delle missioni', () => {
       for (const r of q.requires) expect(QUEST_BY_ID[r], `${q.id} richiede ${r}`).toBeTruthy();
       const o = q.objective;
       if (o.kind === 'uccidi') for (const e of o.enemies) expect(ENEMY_BY_ID[e], e).toBeTruthy();
-      if (o.kind === 'boss') expect(LAIRS[o.enemy], o.enemy).toBeTruthy();
+      // i boss hanno una tana nel mondo o una grotta con la loro sala
+      if (o.kind === 'boss') expect(LAIRS[o.enemy] || d.buildings.some((b) => b.boss === o.enemy), o.enemy).toBeTruthy();
       if (o.kind === 'raccogli') {
         expect(ITEM_NAMES[o.item]).toBeTruthy();
         // sulla mappa ce ne sono abbastanza
@@ -26,7 +28,8 @@ describe('dati delle missioni', () => {
       // i mostri da uccidere esistono davvero nella regione indicata
       if (o.kind === 'uccidi') {
         const camps = d.camps.filter((c) => !o.region || c.region === o.region);
-        expect(camps.some((c) => c.enemies.some((e) => o.enemies.includes(e))), q.id).toBe(true);
+        const inCave = d.buildings.some((b) => b.boss && (!o.region || b.region === o.region) && CAVE_POOL[b.boss].some((e) => o.enemies.includes(e)));
+        expect(inCave || camps.some((c) => c.enemies.some((e) => o.enemies.includes(e))), q.id).toBe(true);
       }
     }
     // ogni NPC sta sulla mappa
@@ -58,7 +61,7 @@ describe('dati delle missioni', () => {
         if (!st || st.s !== 'attiva') continue;
         const o = q.objective;
         if (o.kind === 'uccidi') for (let i = 0; i < o.count; i++) onKill(p, o.enemies[0], o.region ?? 'bosco');
-        if (o.kind === 'boss') onKill(p, o.enemy, LAIRS[o.enemy].region);
+        if (o.kind === 'boss') onKill(p, o.enemy, LAIRS[o.enemy]?.region ?? CAVE_BOSSES[o.enemy]);
         if (o.kind === 'raccogli') for (let i = 0; i < o.count; i++) onCollect(p, o.item);
         if (o.kind === 'esplora') for (const pl of o.places) onVisit(p, pl);
         progressed = true;

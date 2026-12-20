@@ -99,6 +99,44 @@ const dispose = (o: THREE.Object3D) =>
     }
   });
 
+/** Percorso spezzato fra due punti, con i gomiti spostati di lato (fulmini e scariche). */
+export function jaggedPath(a: THREE.Vector3, b: THREE.Vector3, n: number, jitter: number): THREE.Vector3[] {
+  const out: THREE.Vector3[] = [];
+  const dir = new THREE.Vector3().subVectors(b, a);
+  // due assi perpendicolari al percorso per spostare i gomiti
+  const up = Math.abs(dir.clone().normalize().y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const s1 = new THREE.Vector3().crossVectors(dir, up).normalize();
+  const s2 = new THREE.Vector3().crossVectors(dir, s1).normalize();
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const p = a.clone().addScaledVector(dir, t);
+    if (i > 0 && i < n) {
+      // più frastagliato al centro, preciso alle due estremità
+      const k = jitter * Math.sin(t * Math.PI) * (0.6 + Math.random() * 0.8);
+      p.addScaledVector(s1, (Math.random() - 0.5) * 2 * k).addScaledVector(s2, (Math.random() - 0.5) * 2 * k);
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+/** Un canale del fulmine: tubo bianco al centro, alone colorato e foschia larga attorno. */
+function addChannel(g: THREE.Group, pts: THREE.Vector3[], r: number, color: string) {
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  for (let i = 0; i < pts.length - 1; i++) path.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+  const segs = (pts.length - 1) * 2;
+  for (const [rr, c, op] of [
+    [r, '#ffffff', 1],
+    [r * 2.8, color, 0.75],
+    [r * 6.5, color, 0.24],
+  ] as [number, string, number][]) {
+    const m = add(c, op);
+    m.userData.base = op;
+    m.side = THREE.FrontSide;
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(path, segs, rr, 5, false), m));
+  }
+}
+
 /** L'incudine: base larga, collo stretto, piano con il corno, rune che si scaldano. */
 export function buildAnvil(): THREE.Group {
   const g = new THREE.Group();
@@ -868,17 +906,17 @@ export class SkillFx {
     this.sphereFlash(x, 0.8, z, 0.8, '#ff9a1f', 0.25);
   }
 
-  /** piccola scarica elettrica fra due punti */
+  /** piccola scarica elettrica fra due punti: un filo frastagliato con spessore e un bagliore */
   private spark(ax: number, ay: number, az: number, bx: number, by: number, bz: number, c: THREE.Color) {
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 5; i++) {
-      const t = i / 5;
-      const j = i === 0 || i === 5 ? 0 : 0.18;
-      pts.push(new THREE.Vector3(ax + (bx - ax) * t + (Math.random() - 0.5) * j, ay + (by - ay) * t + (Math.random() - 0.5) * j, az + (bz - az) * t + (Math.random() - 0.5) * j));
-    }
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: c.clone().lerp(new THREE.Color('#ffffff'), 0.5), transparent: true, toneMapped: false }));
-    this.host.scene.add(line);
-    this.fades.push({ obj: line, t: 0, max: 0.2, fn: (o, k) => (((o as THREE.Line).material as THREE.LineBasicMaterial).opacity = 1 - k) });
+    const g = new THREE.Group();
+    const a = new THREE.Vector3(ax, ay, az);
+    const b = new THREE.Vector3(bx, by, bz);
+    addChannel(g, jaggedPath(a, b, 5, a.distanceTo(b) * 0.16), 0.012, '#' + c.getHexString());
+    const tip = glowSprite(glowTex(), '#' + c.getHexString(), 0.35, 0.8);
+    tip.position.copy(b);
+    g.add(tip);
+    this.host.scene.add(g);
+    this.fades.push({ obj: g, t: 0, max: 0.22, fn: (o, k) => setOp(o, k < 0.5 ? 0.6 + Math.random() * 0.4 : 1 - (k - 0.5) * 2) });
   }
 
   /** Un'evocazione entra in scena: cerchio, colonna e scintille che salgono. */
@@ -1295,35 +1333,102 @@ export class SkillFx {
 
   /** fulmine che cade dal cielo e colpisce un punto */
   private skyBolt(x: number, z: number, color: string) {
-    const pts: THREE.Vector3[] = [];
-    let px = x + (Math.random() - 0.5) * 1.5;
-    let pz = z + (Math.random() - 0.5) * 1.5;
-    for (let i = 0; i <= 8; i++) {
-      const y = 7 - (i / 8) * 7;
-      const t = i / 8;
-      pts.push(new THREE.Vector3(px + (x - px) * t, y, pz + (z - pz) * t));
-      px += (Math.random() - 0.5) * 0.7;
-      pz += (Math.random() - 0.5) * 0.7;
-    }
-    pts[pts.length - 1].set(x, 0, z);
+    const top = new THREE.Vector3(x + (Math.random() - 0.5) * 2.2, 9, z + (Math.random() - 0.5) * 2.2);
+    this.lightning(top, new THREE.Vector3(x, 0, z), color, { width: 1, branches: 5, ground: true });
+  }
+
+  /**
+   * Fulmine vero: un canale frastagliato con spessore (nucleo bianco, alone colorato, foschia),
+   * rami che si staccano e si biforcano, bagliori sui gomiti, due "colpi" che si alternano
+   * come un fulmine che ricade sullo stesso punto. A terra: lampo, scintille che rimbalzano,
+   * bruciatura, onda di polvere e una luce che illumina la scena.
+   */
+  lightning(from: THREE.Vector3, to: THREE.Vector3, color: string, o: { width?: number; branches?: number; ground?: boolean } = {}) {
+    const w = o.width ?? 1;
+    const len = from.distanceTo(to);
     const g = new THREE.Group();
-    for (let w = 0; w < 3; w++) {
-      const geo = new THREE.BufferGeometry().setFromPoints(pts.map((p) => p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.06 * w, 0, (Math.random() - 0.5) * 0.06 * w))));
-      g.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: w ? color : '#ffffff', transparent: true, toneMapped: false })));
+    const strikes: THREE.Group[] = [];
+    // due varianti del canale: si alternano nei primi istanti (ricaduta del fulmine)
+    for (let v = 0; v < 2; v++) {
+      const sg = new THREE.Group();
+      const main = jaggedPath(from, to, Math.max(6, Math.round(len * 2.2)), len * 0.09);
+      addChannel(sg, main, 0.05 * w, color);
+      const nb = o.branches ?? Math.round(2 + len * 0.4);
+      for (let i = 0; i < nb; i++) {
+        const at = 1 + Math.floor(Math.random() * (main.length - 3));
+        const p = main[at];
+        const dir = new THREE.Vector3().subVectors(main[at + 1], p).normalize();
+        dir.add(new THREE.Vector3((Math.random() - 0.5) * 1.6, (Math.random() - 0.6) * 0.8, (Math.random() - 0.5) * 1.6)).normalize();
+        const bl = len * (0.18 + Math.random() * 0.22);
+        const end = p.clone().addScaledVector(dir, bl);
+        end.y = Math.max(0.15, end.y);
+        const br = jaggedPath(p, end, 5, bl * 0.14);
+        addChannel(sg, br, 0.026 * w, color);
+        // un ramo su due si biforca ancora
+        if (Math.random() < 0.5) {
+          const q = br[2];
+          const d2 = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.4, -0.2, (Math.random() - 0.5) * 1.4)).normalize();
+          const e2 = q.clone().addScaledVector(d2, bl * 0.5);
+          e2.y = Math.max(0.12, e2.y);
+          addChannel(sg, jaggedPath(q, e2, 4, bl * 0.1), 0.016 * w, color);
+        }
+      }
+      // bagliori sui gomiti del canale principale
+      for (let i = 1; i < main.length - 1; i += 2) {
+        const sp = glowSprite(glowTex(), color, 0.5 * w + Math.random() * 0.3, 0.8);
+        sp.position.copy(main[i]);
+        sg.add(sp);
+      }
+      sg.visible = v === 0;
+      g.add(sg);
+      strikes.push(sg);
     }
+    // alone attorno a tutto il fulmine
+    const halo = glowSprite(glowTex(), color, len * 0.55, 0.35);
+    halo.position.lerpVectors(from, to, 0.5);
+    g.add(halo);
     this.host.scene.add(g);
-    this.fades.push({ obj: g, t: 0, max: 0.25, fn: (o, k) => {
-      o.traverse((m) => {
-        const mat = (m as THREE.Line).material as THREE.LineBasicMaterial | undefined;
-        if (mat) mat.opacity = k < 0.5 ? (Math.random() < 0.7 ? 1 : 0.2) : 1 - (k - 0.5) * 2;
-      });
+    this.fades.push({ obj: g, t: 0, max: 1.0, fn: (_o, k) => {
+      if (k < 0.45) {
+        // sfarfallio e ricaduta: le due varianti si alternano, l'intensità salta
+        const which = Math.random() < 0.5 ? 0 : 1;
+        strikes[0].visible = which === 0;
+        strikes[1].visible = which === 1;
+        setOp(g, 0.55 + Math.random() * 0.45);
+      } else {
+        strikes[0].visible = true;
+        strikes[1].visible = false;
+        setOp(g, (1 - (k - 0.45) / 0.55) ** 1.5);
+      }
     } });
-    this.sphereFlash(x, 0.3, z, 0.6, '#ffffff', 0.12);
+    // lampo della scena
     this.light.color.set(color);
-    this.light.position.set(x, 2, z);
-    this.light.distance = 8;
-    this.lightPeak = Math.max(this.lightPeak * (1 - this.lightT), 40);
+    this.light.position.set(to.x, 2.5, to.z);
+    this.light.distance = 10 + len;
+    this.lightPeak = Math.max(this.lightPeak * (1 - this.lightT), 55);
     this.lightT = 0;
+    if (!o.ground) {
+      this.sphereFlash(to.x, to.y, to.z, 0.45 * w, color, 0.18);
+      return;
+    }
+    // impatto a terra: lampo bianco, stella, bruciatura, polvere, scintille che rimbalzano
+    this.sphereFlash(to.x, 0.35, to.z, 0.9 * w, '#ffffff', 0.16);
+    this.sphereFlash(to.x, 0.25, to.z, 1.3 * w, color, 0.35);
+    this.scorch(to.x, to.z, 1.1 * w);
+    this.shockWall(to.x, to.z, 1.6 * w, color, 0.45);
+    const c = col(color);
+    for (let i = 0; i < 34; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 2 + Math.random() * 4.5;
+      this.host.emit({ x: to.x, y: 0.15, z: to.z, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 5, vz: Math.sin(a) * sp, life: 0, max: 0.35 + Math.random() * 0.45, size: 0.03 + Math.random() * 0.04, color: i % 3 ? c : WHITE, g: 14 });
+    }
+    // archi residui che strisciano a terra attorno al punto colpito
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.6 + Math.random() * 0.8;
+      this.later(0.05 + i * 0.06, () => this.spark(to.x, 0.08, to.z, to.x + Math.cos(a) * r, 0.05, to.z + Math.sin(a) * r, c));
+    }
+    this.host.shake(0.28 * w, 0.03);
   }
 
   /**
@@ -2413,14 +2518,21 @@ export class SkillFx {
       pts.push(new THREE.Vector3(x + Math.cos(a) * d, 2.2 + Math.random() * 0.8, z + Math.sin(a) * d));
     }
     pts.forEach((p, i) => this.later(i * 0.07, () => this.stars(p.x, p.z, 0, 1, color)));
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0, toneMapped: false, blending: THREE.AdditiveBlending }));
-    (line.material as THREE.LineBasicMaterial).userData.steady = true;
-    this.host.scene.add(line);
-    this.fades.push({ obj: line, t: 0, max: 1.2, fn: (o, k) => {
-      const shown = Math.min(n, Math.floor(k * 3 * n) + 1);
-      geo.setDrawRange(0, shown);
-      ((o as THREE.Line).material as THREE.LineBasicMaterial).opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+    // fili di luce con spessore fra una stella e l'altra, che si accendono uno dopo l'altro
+    const g = new THREE.Group();
+    const links: THREE.Group[] = [];
+    for (let i = 0; i < n - 1; i++) {
+      const lg = new THREE.Group();
+      addChannel(lg, jaggedPath(pts[i], pts[i + 1], 3, 0.04), 0.014, color);
+      lg.visible = false;
+      g.add(lg);
+      links.push(lg);
+    }
+    this.host.scene.add(g);
+    this.fades.push({ obj: g, t: 0, max: 1.2, fn: (o, k) => {
+      const shown = Math.min(n - 1, Math.floor(k * 3 * n));
+      links.forEach((l, i) => (l.visible = i < shown));
+      setOp(o, k < 0.7 ? 0.85 + Math.sin(k * 60) * 0.15 : 1 - (k - 0.7) / 0.3);
     } });
     this.magicCircleAt(x, z, r, color, 0.9);
   }

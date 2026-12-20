@@ -566,6 +566,110 @@ export function buildProp(p: Prop): PropView {
       v.flames.push(lamp);
       break;
     }
+    case 'mappe': {
+      // nel municipio: tavolo con una grande mappa srotolata, pesi d'ottone, candela e bussola
+      // (in casa il tavolo lo disegna già l'arredamento: lì niente doppione)
+      if (!p.name) break;
+      v.color = '#9fe7ff';
+      const wood = std('#6a4428');
+      const woodD = std('#3e2616');
+      root.add(mesh(new THREE.BoxGeometry(1.7, 0.1, 1.1), wood, 0, 0.82, 0));
+      root.add(mesh(new THREE.BoxGeometry(1.76, 0.05, 1.16), woodD, 0, 0.76, 0));
+      for (const [x, z] of [[-0.75, -0.45], [0.75, -0.45], [-0.75, 0.45], [0.75, 0.45]]) {
+        const leg = mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.76, 6), woodD, x, 0.38, z);
+        root.add(leg);
+      }
+      // la mappa: pergamena con le regioni dipinte
+      const cv = document.createElement('canvas');
+      cv.width = 64;
+      cv.height = 40;
+      const g = cv.getContext('2d')!;
+      g.fillStyle = '#e8d6a8';
+      g.fillRect(0, 0, 64, 40);
+      const blots: [string, number, number, number][] = [['#7fae5a', 18, 14, 10], ['#4f7a3a', 40, 10, 9], ['#c9a46a', 50, 28, 9], ['#9a8aa8', 14, 30, 8], ['#cfe8f0', 32, 24, 6]];
+      for (const [c, x, y, r] of blots) {
+        g.fillStyle = c;
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.strokeStyle = '#8a5a2a';
+      g.lineWidth = 1;
+      g.setLineDash([2, 2]);
+      g.beginPath();
+      g.moveTo(8, 20);
+      g.lineTo(30, 18);
+      g.lineTo(46, 30);
+      g.stroke();
+      g.fillStyle = '#c0392b';
+      g.fillRect(45, 29, 3, 3);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.magFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const map = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.88), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+      map.rotation.x = -Math.PI / 2;
+      map.position.y = 0.875;
+      root.add(map);
+      // rotoli ai bordi
+      for (const x of [-0.72, 0.72]) {
+        const roll = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.92, 8), std('#d8c494'), x, 0.9, 0);
+        roll.rotation.x = Math.PI / 2;
+        root.add(roll);
+      }
+      // pesi d'ottone e bussola
+      for (const [x, z] of [[-0.5, -0.3], [0.45, 0.32]]) root.add(mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.07, 8), std(GOLD, { metalness: 0.6, roughness: 0.4 }), x, 0.91, z));
+      const comp = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 12), std(GOLD, { metalness: 0.6, roughness: 0.4 }), 0.25, 0.9, -0.25);
+      root.add(comp);
+      const needle = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.16, 4), glowMat('#ff5d73'));
+      needle.rotation.x = Math.PI / 2;
+      needle.position.set(0.25, 0.925, -0.25);
+      root.add(needle);
+      v.spin.push(needle);
+      // candela accesa
+      root.add(mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.16, 8), std('#f2ead8'), -0.6, 0.95, 0.35));
+      const fl = flame('#ffb04a', 0.6);
+      fl.position.set(-0.6, 1.1, 0.35);
+      root.add(fl);
+      v.flames.push(fl);
+      break;
+    }
+    case 'albo': {
+      // albo degli eroi: leggio intagliato con un grosso libro aperto e i nomi che brillano
+      v.color = '#ffd166';
+      const woodD = std('#3e2616');
+      root.add(mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.12, 8), std(STONE), 0, 0.06, 0));
+      root.add(mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.95, 8), woodD, 0, 0.6, 0));
+      const top = new THREE.Group();
+      top.position.set(0, 1.1, 0);
+      top.rotation.x = -0.55;
+      top.add(mesh(new THREE.BoxGeometry(0.8, 0.05, 0.56), woodD, 0, 0, 0));
+      // libro aperto: due pagine leggermente incurvate e la copertina rossa sotto
+      top.add(mesh(new THREE.BoxGeometry(0.74, 0.04, 0.5), std('#7a1f2a'), 0, 0.045, 0));
+      for (const x of [-0.18, 0.18]) {
+        const page = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.46), std('#f2ead8'), x, 0.08, 0);
+        page.rotation.z = x < 0 ? 0.07 : -0.07;
+        top.add(page);
+        for (let i = 0; i < 4; i++) {
+          const line = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.025), glowMat(i === 0 ? '#ffd166' : '#a88a5a'));
+          line.rotation.x = -Math.PI / 2;
+          line.rotation.z = x < 0 ? 0.07 : -0.07;
+          line.position.set(x, 0.1, -0.15 + i * 0.09);
+          top.add(line);
+          if (i === 0) v.glow.push(line);
+        }
+      }
+      // nastro segnalibro
+      top.add(mesh(new THREE.BoxGeometry(0.03, 0.01, 0.3), std('#c0392b'), 0, 0.1, 0.32));
+      root.add(top);
+      // stella dorata che gira sopra
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), glowMat('#ffd23f'));
+      star.position.set(0, 1.62, 0);
+      root.add(star);
+      v.glow.push(star);
+      v.spin.push(star);
+      v.mist = '#ffd166';
+      break;
+    }
     case 'carovana': {
       // carro della carovana: ruote a raggi, cassone, telone a botte, casse e una lanterna appesa
       v.color = '#ffcf6a';

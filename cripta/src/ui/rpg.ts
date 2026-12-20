@@ -3,7 +3,7 @@ import { CATEGORIES, CATEGORY_BY_ID, TECHNIQUES, TECH_CAT, canUseTechnique, cate
 import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
 import type { Profile } from '../game/save';
 import { play } from '../audio';
-import { coinIcon, h } from './dom';
+import { coinIcon, h, guideLine } from './dom';
 import { deltaPop, rollCounter, spendCoins } from './coinfx';
 import { MERCHANT_TECHS, type Offer, type ShopDef } from '../game/shops';
 import { UNIQUE_BY_ID } from '../game/uniques';
@@ -696,6 +696,7 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
   const teamBar = h('div', { class: 'shop-team' });
   const coins = h('span', { class: 'shop-coins' });
   const list = h('div', { class: 'shop-list' });
+  const guide = guideLine();
   const render = (flash?: string, rollFrom?: number) => {
     if (rollFrom === undefined) {
       coins.textContent = '';
@@ -718,6 +719,14 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
     }
     const offers = hooks.offers();
     if (!offers.length) list.append(h('p', { class: 'journal-empty' }, 'Per ora non c’è niente per te. Torna più avanti.'));
+    {
+      const open = offers.filter((o) => !o.owned && !o.locked);
+      const can = open.filter((o) => o.price <= hooks.coins());
+      if (flash) guide.set('Comprato! Lo trovi nella bisaccia, nell’armeria o tra le tecniche dell’eroe');
+      else if (!open.length) guide.set('Hai già tutto quello che vende: torna quando avrai fatto strada');
+      else if (!can.length) guide.set(`Ti servono altre monete (la cosa più economica costa ${Math.min(...open.map((o) => o.price))}): le danno bauli, mostri e missioni`);
+      else guide.set(hooks.team ? 'Le tecniche cambiano con l’eroe in campo: toccane uno sopra per vedere le sue' : 'Il pulsante dorato vuol dire che puoi permettertelo');
+    }
     offers.forEach((o, i) => {
       const short = o.price - hooks.coins();
       const can = !o.owned && !o.locked && short <= 0;
@@ -775,6 +784,7 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
       h('p', { class: 'shop-intro' }, `«${shop.intro}»`),
       hooks.team ? teamBar : null,
       coins,
+      guide.el,
       list,
     ),
   );

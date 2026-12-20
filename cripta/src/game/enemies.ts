@@ -29,7 +29,8 @@ export interface EnemyDef {
     | 'golem-roccia'
     | 'topo'
     | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem'
-    | 'scorpione' | 'mummia' | 'avvoltoio' | 'yeti' | 'fungo' | 'falena' | 'boss-scorpione' | 'boss-wyrm' | 'boss-spore';
+    | 'scorpione' | 'mummia' | 'avvoltoio' | 'yeti' | 'fungo' | 'falena' | 'boss-scorpione' | 'boss-wyrm' | 'boss-spore'
+    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme';
   boss?: boolean;
 }
 
@@ -60,6 +61,11 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'fungo', name: 'Fungo ambulante', ai: 'melma', hp: 150, atk: 16, def: 8, spd: 2.1, rate: 0.8, range: 1.1, radius: 0.46, coins: 4, from: 15, weight: 5, color: '#8a4ab8', accent: '#7dffb0', shape: 'fungo' },
   { id: 'falena', name: 'Falena delle spore', ai: 'volante', hp: 90, atk: 17, def: 8, spd: 4.8, rate: 1.2, range: 0.9, radius: 0.36, coins: 3, from: 15, weight: 5, color: '#5a4a7a', accent: '#c8ff6a', shape: 'falena' },
   { id: 'ragno-spore', name: 'Ragno muffito', ai: 'mischia', hp: 115, atk: 18, def: 10, spd: 4.6, rate: 1.3, range: 1.0, radius: 0.42, coins: 3, from: 15, weight: 5, color: '#33402a', accent: '#b46aff', shape: 'ragno' },
+  // mostri delle grotte
+  { id: 'goblin', name: 'Goblin minatore', ai: 'mischia', hp: 72, atk: 13, def: 6, spd: 4.3, rate: 1.3, range: 1.0, radius: 0.33, coins: 3, from: 99, weight: 0, color: '#6a8a3a', accent: '#ffd23f', shape: 'goblin' },
+  { id: 'troll', name: 'Troll delle caverne', ai: 'carica', hp: 300, atk: 24, def: 14, spd: 2.4, rate: 0.55, range: 1.5, radius: 0.6, coins: 6, from: 99, weight: 0, color: '#5a6e58', accent: '#d8c878', shape: 'troll' },
+  { id: 'cristallino', name: 'Cristallo vivente', ai: 'distanza', hp: 115, atk: 16, def: 20, spd: 2.4, rate: 0.6, range: 6, radius: 0.4, coins: 4, from: 99, weight: 0, color: '#7fd6ff', accent: '#d8a8ff', shape: 'cristallino' },
+  { id: 'verme', name: 'Verme scavatore', ai: 'mischia', hp: 165, atk: 18, def: 10, spd: 3.3, rate: 1.0, range: 1.3, radius: 0.45, coins: 4, from: 99, weight: 0, color: '#c88a6a', accent: '#ffb04a', shape: 'verme' },
   { id: 'fantasma', name: 'Anima errante', ai: 'volante', hp: 100, atk: 15, def: 20, spd: 3.4, rate: 0.9, range: 1.0, radius: 0.4, coins: 4, from: 11, weight: 4, color: '#b8e0ff', accent: '#3d5a80', shape: 'fantasma' },
 ];
 
@@ -70,6 +76,10 @@ export const BOSSES: EnemyDef[] = [
   { id: 'boss-scorpione', name: 'Imperatore delle Sabbie', ai: 'boss', hp: 3200, atk: 70, def: 24, spd: 3.2, rate: 0.8, range: 2.1, radius: 1.25, coins: 160, from: 22, weight: 1, color: '#a8742a', accent: '#ffd23f', shape: 'boss-scorpione', boss: true },
   { id: 'boss-wyrm', name: 'Wyrm di Brina', ai: 'boss', hp: 3000, atk: 62, def: 22, spd: 2.8, rate: 0.7, range: 2.3, radius: 1.3, coins: 190, from: 24, weight: 1, color: '#4f86b8', accent: '#e8fbff', shape: 'boss-wyrm', boss: true },
   { id: 'boss-spore', name: 'Madre delle Spore', ai: 'boss', hp: 2900, atk: 64, def: 20, spd: 2.2, rate: 0.7, range: 2.1, radius: 1.3, coins: 220, from: 26, weight: 1, color: '#6a3a8a', accent: '#7dffb0', shape: 'boss-spore', boss: true },
+  // i boss delle grotte
+  { id: 'boss-troll', name: 'Re Troll Grumolo', ai: 'boss', hp: 2500, atk: 60, def: 18, spd: 2.8, rate: 0.7, range: 2.0, radius: 1.2, coins: 140, from: 99, weight: 0, color: '#4f6a4a', accent: '#ffd23f', shape: 'boss-troll', boss: true },
+  { id: 'boss-cristallo', name: 'Colosso di Cristallo', ai: 'boss', hp: 3000, atk: 66, def: 28, spd: 2.3, rate: 0.6, range: 2.1, radius: 1.25, coins: 200, from: 99, weight: 0, color: '#6ab8e8', accent: '#e0b0ff', shape: 'boss-cristallo', boss: true },
+  { id: 'boss-verme', name: 'Grande Verme delle Sabbie', ai: 'boss', hp: 3300, atk: 70, def: 22, spd: 3.0, rate: 0.7, range: 2.3, radius: 1.3, coins: 240, from: 99, weight: 0, color: '#b8784a', accent: '#ffd23f', shape: 'boss-verme', boss: true },
   { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 3000, atk: 68, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
 ];
 

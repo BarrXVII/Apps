@@ -1,7 +1,7 @@
 // Grafica delle Terre di Pietranera: terreno dipinto in una texture a pixel, alberi, rocce,
 // lapidi, recinti e rupi con mesh istanziate, case del villaggio, lampioni e luoghi notevoli.
 import * as THREE from 'three';
-import { SHOPS } from '../game/shops';
+import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { barkTex, groundTexture, leafTex, needleTex, plasterTex, rockTex, shingleTex, strataTex, woodTex } from './worldtex';
 
@@ -43,6 +43,8 @@ function groundColor(d: OverworldData, i: number): string {
       return '#9cc8e4';
     case G.MUSCHIO:
       return '#3e3456';
+    case G.TAVOLATO:
+      return '#7a5a38';
     default:
       return (i * 7) % 3 ? r.grass : r.grass2;
   }
@@ -63,6 +65,7 @@ export function minimapImage(d: OverworldData): HTMLCanvasElement {
     else if (o === O.SECCO) c = '#4a4034';
     else if (o === O.ROCCIA || o === O.RUPE) c = '#3b3732';
     else if (o === O.CASA) c = '#a0503a';
+    else if (o === O.BANCO) c = '#5a3a22';
     else if (o === O.EDIFICIO) c = '#8a7a8a';
     else if (o === O.LAPIDE || o === O.ROVINA) c = '#77736a';
     else if (o === O.CACTUS) c = '#4a7a3a';
@@ -93,8 +96,11 @@ export interface OverworldScene {
   waterMat: THREE.MeshBasicMaterial | null;
   /** punti da cui sale fumo (cratere, comignoli) */
   smoke: { x: number; y: number; z: number; color: string }[];
-  /** case: muri e tetto diventano trasparenti quando coprono l'eroe */
-  houses: { meshes: THREE.Mesh[]; x0: number; x1: number; z0: number; z1: number; fade: number }[];
+  /**
+   * case: muri e tetto diventano trasparenti quando coprono l'eroe. Nelle botteghe aperte `top`
+   * (tetto e muro verso la camera) si sbiadisce anche quando l'eroe è dentro.
+   */
+  houses: { meshes: THREE.Mesh[]; top: THREE.Mesh[]; x0: number; x1: number; z0: number; z1: number; fade: number; fadeTop: number; open: boolean }[];
 }
 
 let cache: { d: OverworldData; scene: OverworldScene } | null = null;
@@ -209,7 +215,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         case O.QUERCIA: {
           put(trunk, cx, 0.5 * s, cz, 0, ry, 0, s, s, s, '#5a3e26');
           const leaf = reg === 'palude' ? '#4a5a2a' : reg === 'cenere' ? '#6a5a30' : rnd() < 0.15 ? '#5f7a2a' : '#3f6a2a';
-          put(crown, cx, 1.35 * s, cz, rnd(), ry, rnd(), s * (0.9 + rnd() * 0.3), s * 0.85, s * (0.9 + rnd() * 0.3), leaf, 0.85 + rnd() * 0.3);
+          put(crown, cx, 1.35 * s, cz, rnd(), ry, rnd(), s * (0.85 + rnd() * 0.15), s * 0.85, s * (0.85 + rnd() * 0.15), leaf, 0.85 + rnd() * 0.3);
           break;
         }
         case O.ABETE:
@@ -349,21 +355,192 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const smoke: OverworldScene['smoke'] = [];
   const plaster = plasterTex();
   const shingles = shingleTex();
+  const rockWall = T.rock;
+  const cyl = batch('cilindro', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 8), white);
+  const ball = batch('sfera', () => new THREE.IcosahedronGeometry(0.5, 1), white);
+  const glowB = batch('luce', () => new THREE.IcosahedronGeometry(0.5, 1), () => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+  const wallTex = (style: string, w: number, h: number) => {
+    const base = style === 'pietra' ? rockWall : style === 'legno' ? T.wood : plaster;
+    const t = base.clone();
+    t.needsUpdate = true;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(Math.max(1, Math.round(w / 1.6)), Math.max(1, Math.round(h / 1.5)));
+    return t;
+  };
+  /** merce sopra banchi e scaffali, diversa per ogni bottega */
+  const goods = (shop: string, x: number, y: number, z: number, len: number, along: boolean, k: number) => {
+    const n = Math.max(2, Math.floor(len / 0.32));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n - 0.5;
+      const gx = along ? x + t * len : x;
+      const gz = along ? z : z + t * len;
+      const r = (i * 7 + k * 3) % 5;
+      switch (shop) {
+        case 'erboristeria': {
+          const c = ['#7dff9a', '#ff5d73', '#7fd6ff', '#ffd166', '#c77dff'][r];
+          put(cyl, gx, y + 0.09, gz, 0, 0, 0, 0.11, 0.16, 0.11, c, 0.8);
+          put(glowB, gx, y + 0.12, gz, 0, 0, 0, 0.07, 0.07, 0.07, c, 1.2);
+          put(cyl, gx, y + 0.2, gz, 0, 0, 0, 0.04, 0.06, 0.04, '#c8a878');
+          break;
+        }
+        case 'fabbro':
+        case 'maestro':
+          if (r % 2) put(box, gx, y + 0.03, gz, 0, along ? 0 : Math.PI / 2, 0, 0.26, 0.05, 0.1, '#9aa0aa', 1.1);
+          else put(box, gx, y + 0.06, gz, 0, r, 0, 0.14, 0.12, 0.14, '#5a5a62');
+          break;
+        case 'emporio':
+          put(r % 2 ? wood : box, gx, y + 0.09, gz, 0, r * 0.4, 0, 0.18, 0.18, 0.18, r % 2 ? '#8a6a3a' : '#d8c8a0');
+          break;
+        case 'sarto':
+          put(box, gx, y + 0.04, gz, 0, r * 0.2, 0, 0.24, 0.08, 0.18, ['#e0779f', '#7fd6ff', '#f2e6c8', '#8a3a6a', '#ffd166'][r]);
+          break;
+        case 'taverna':
+          put(cyl, gx, y + 0.08, gz, 0, 0, 0, 0.1, 0.16, 0.1, '#c9a227');
+          put(cyl, gx, y + 0.17, gz, 0, 0, 0, 0.1, 0.03, 0.1, '#f8f0d8', 1.1);
+          break;
+        case 'galleria':
+          put(box, gx, y + 0.13, gz, -0.15, along ? 0 : Math.PI / 2, 0, 0.24, 0.24, 0.03, ['#7fd6ff', '#e0779f', '#ffd166', '#7dff9a', '#c77dff'][r], 0.9);
+          break;
+        case 'falegname':
+          put(wood, gx, y + 0.06, gz, 0, r * 0.5, 0, 0.26, 0.1, 0.12, '#a87a48');
+          break;
+        default:
+          put(box, gx, y + 0.02, gz, 0, r * 0.3, 0, 0.22, 0.03, 0.3, '#f2ead8');
+      }
+    }
+  };
+  /** un mobile dentro la bottega aperta */
+  const shopFurn = (shop: string, f: NonNullable<OverworldData['houses'][number]['furn']>[number], door: number, accent: string) => {
+    const fx = f.x + f.w / 2;
+    const fz = f.y + f.h / 2;
+    const along = f.w >= f.h;
+    const len = (along ? f.w : f.h) - 0.1;
+    const dep = (along ? f.h : f.w) - 0.25;
+    const front = door === 0 ? 1 : -1;
+    switch (f.kind) {
+      case 'banco': {
+        // bancone: corpo di assi, piano più largo, pannelli e una striscia del colore della bottega
+        put(wood, fx, 0.42, fz, 0, along ? 0 : Math.PI / 2, 0, len, 0.84, dep * 0.8, '#6a4428');
+        put(wood, fx, 0.88, fz, 0, along ? 0 : Math.PI / 2, 0, len + 0.12, 0.08, dep + 0.05, '#8a5a32');
+        put(box, fx, 0.62, fz + front * (dep * 0.4 + 0.01), 0, 0, 0, len - 0.1, 0.07, 0.02, accent, 0.85);
+        for (let i = 0; i <= Math.round(len); i++) put(wood, f.x + 0.05 + (i / Math.max(1, Math.round(len))) * (len - 0.1) + 0.05, 0.42, fz + front * (dep * 0.4 + 0.015), 0, 0, 0, 0.06, 0.8, 0.03, '#4a2e18');
+        goods(shop, fx, 0.92, fz, len * 0.7, along, 1);
+        if (shop !== 'municipio') {
+          // la bilancia o la cassa dei soldi, a un capo del banco
+          put(box, f.x + len - 0.2, 1.0, fz, 0, 0.3, 0, 0.22, 0.14, 0.16, '#c9a24a', 1.1);
+        }
+        break;
+      }
+      case 'scaffale': {
+        // scaffale contro il muro di fondo: fianchi, tre ripiani carichi
+        const z = door === 0 ? f.y + 0.3 : f.y + f.h - 0.3;
+        put(wood, fx, 0.9, z - front * 0.12, 0, 0, 0, f.w - 0.1, 1.8, 0.06, '#4a2e18');
+        for (const sx of [-1, 1]) put(wood, fx + (sx * (f.w - 0.12)) / 2, 0.9, z, 0, 0, 0, 0.07, 1.8, 0.38, '#5a3a20');
+        for (let i = 0; i < 3; i++) {
+          const yy = 0.35 + i * 0.55;
+          put(wood, fx, yy, z, 0, 0, 0, f.w - 0.12, 0.05, 0.38, '#7a5030');
+          goods(shop, fx, yy + 0.03, z, f.w - 0.3, true, i + f.x);
+        }
+        break;
+      }
+      case 'tavolo': {
+        // tavolo delle mappe del municipio: gambe, piano, la mappa stesa e le candele
+        put(wood, fx, 0.74, fz, 0, 0, 0, f.w - 0.2, 0.08, f.h - 0.2, '#7a4e2a');
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(wood, fx + sx * (f.w / 2 - 0.25), 0.36, fz + sz * (f.h / 2 - 0.25), 0, 0, 0, 0.1, 0.72, 0.1, '#4a2e18');
+        put(box, fx, 0.79, fz, 0, 0.04, 0, f.w - 0.6, 0.01, f.h - 0.5, '#e8d8b0');
+        for (let i = 0; i < 6; i++) put(box, fx - 0.8 + i * 0.32, 0.8, fz - 0.2 + ((i * 3) % 4) * 0.12, 0, i, 0, 0.18, 0.012, 0.06, ['#6a8a5a', '#4a6a8a', '#8a5a3a'][i % 3]);
+        for (const sx of [-1, 1]) {
+          put(cyl, fx + sx * (f.w / 2 - 0.4), 0.86, fz - f.h / 2 + 0.4, 0, 0, 0, 0.06, 0.16, 0.06, '#f2ead8');
+          put(glowB, fx + sx * (f.w / 2 - 0.4), 0.98, fz - f.h / 2 + 0.4, 0, 0, 0, 0.05, 0.08, 0.05, '#ffcf6a', 1.4);
+        }
+        break;
+      }
+      case 'espositore': {
+        const x = fx;
+        const z = fz;
+        switch (shop) {
+          case 'fabbro':
+          case 'maestro': {
+            // rastrelliera con spade, asce e una lancia in piedi
+            put(wood, x, 0.1, z, 0, 0, 0, 0.8, 0.12, 0.4, '#4a2e18');
+            put(wood, x, 0.85, z - 0.12, 0, 0, 0, 0.8, 0.08, 0.08, '#5a3a20');
+            for (let i = 0; i < 3; i++) {
+              const ox = -0.26 + i * 0.26;
+              put(box, x + ox, 0.62, z, 0, 0, 0, 0.06, 0.95, 0.02, '#c8ccd4', 1.15);
+              put(box, x + ox, 0.2, z, 0, 0, 0, 0.18, 0.04, 0.05, '#c9a24a');
+              put(cyl, x + ox, 0.1, z, 0, 0, 0, 0.04, 0.16, 0.04, '#3a2414');
+            }
+            if (shop === 'maestro') {
+              // manichino d'allenamento di paglia
+              put(cyl, x, 0.55, z + 0.1, 0, 0, 0, 0.18, 0.5, 0.18, '#d8b868');
+              put(ball, x, 0.95, z + 0.1, 0, 0, 0, 0.26, 0.26, 0.26, '#d8b868');
+            }
+            break;
+          }
+          case 'erboristeria': {
+            // calderone che ribolle sul treppiede e un mazzo d'erbe appeso
+            put(cyl, x, 0.32, z, 0, 0, 0, 0.55, 0.42, 0.55, '#2a2a30');
+            put(glowB, x, 0.54, z, 0, 0, 0, 0.42, 0.06, 0.42, '#7dff9a', 1.2);
+            for (let i = 0; i < 3; i++) put(stick, x + Math.cos(i * 2.1) * 0.3, 0.3, z + Math.sin(i * 2.1) * 0.3, Math.cos(i * 2.1) * 0.3, 0, -Math.sin(i * 2.1) * 0.3, 1.5, 0.6, 1.5, '#3a2414');
+            for (let i = 0; i < 4; i++) put(bush, x - 0.2 + i * 0.13, 1.3, z, 0, i, 0, 0.18, 0.4, 0.18, i % 2 ? '#6a9a4a' : '#9ab84a');
+            break;
+          }
+          case 'emporio':
+          case 'taverna': {
+            // botti con il cerchio di ferro e sacchi di farina
+            for (const [ox, oz, s2] of [[-0.2, 0, 1], [0.22, 0.1, 0.85]]) {
+              put(cyl, x + ox, 0.32 * s2, z + oz, 0, 0, 0, 0.4 * s2, 0.64 * s2, 0.4 * s2, '#7a5030');
+              for (const yy of [0.14, 0.5]) put(cyl, x + ox, yy * s2, z + oz, 0, 0, 0, 0.42 * s2, 0.04, 0.42 * s2, '#3a3a40');
+            }
+            put(ball, x + 0.05, 0.12, z - 0.26, 0, 0, 0, 0.3, 0.24, 0.24, '#e8dcc0');
+            break;
+          }
+          case 'sarto': {
+            // manichino con l'abito e il rotolo di stoffa
+            put(cyl, x, 0.08, z, 0, 0, 0, 0.3, 0.06, 0.3, '#3a2414');
+            put(cyl, x, 0.5, z, 0, 0, 0, 0.04, 0.9, 0.04, '#3a2414');
+            put(cyl, x, 0.75, z, 0, 0, 0, 0.3, 0.6, 0.24, accent);
+            put(ball, x, 1.12, z, 0, 0, 0, 0.32, 0.2, 0.24, '#d8c8b0');
+            put(cyl, x + 0.3, 0.2, z + 0.15, 0, 0, Math.PI / 2, 0.16, 0.5, 0.16, '#7fd6ff');
+            break;
+          }
+          case 'galleria': {
+            // cavalletto con un ritratto
+            for (const sx of [-1, 1]) put(stick, x + sx * 0.18, 0.6, z, -0.1, 0, sx * 0.12, 1.4, 1.2, 1.4, '#5a3a20');
+            put(wood, x, 0.85, z + 0.05, -0.12, 0, 0, 0.6, 0.72, 0.04, '#c9a24a');
+            put(box, x, 0.85, z + 0.08, -0.12, 0, 0, 0.5, 0.6, 0.02, ['#7fd6ff', '#e0779f'][Math.round(x) % 2], 0.9);
+            break;
+          }
+          case 'falegname': {
+            // una sedia e un piccolo armadio finiti, in vendita
+            put(wood, x, 0.6, z, 0, 0, 0, 0.6, 1.2, 0.45, '#8a5a32');
+            put(wood, x, 0.6, z + 0.23, 0, 0, 0, 0.02, 1.1, 0.02, '#4a2e18');
+            put(box, x + 0.06, 0.62, z + 0.235, 0, 0, 0, 0.05, 0.05, 0.02, '#c9a24a');
+            break;
+          }
+          default: {
+            // municipio: armatura del capitano su un supporto e lo stendardo del villaggio
+            put(cyl, x, 0.06, z, 0, 0, 0, 0.36, 0.08, 0.36, '#4a4650');
+            put(cyl, x, 0.75, z, 0, 0, 0, 0.32, 0.55, 0.26, '#9aa0aa');
+            put(ball, x, 1.18, z, 0, 0, 0, 0.26, 0.28, 0.26, '#9aa0aa');
+            put(box, x, 1.2, z + 0.12, 0, 0, 0, 0.16, 0.04, 0.02, '#1a1a20');
+            put(box, x, 0.75, z + 0.14, 0, 0, 0, 0.1, 0.4, 0.02, accent);
+          }
+        }
+        break;
+      }
+    }
+  };
   for (const hs of d.houses) {
     const cx = hs.x + hs.w / 2;
     const cz = hs.y + hs.h / 2;
-    const wallH = 1.5;
-    // muri a graticcio con la texture ripetuta per lato, non stirata
-    const wt = plaster.clone();
-    wt.needsUpdate = true;
-    wt.repeat.set(Math.max(1, Math.round(Math.max(hs.w, hs.h) / 1.6)), 1);
-    wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(hs.w - 0.1, wallH, hs.h - 0.1), std(hs.wall, { map: wt }));
-    walls.position.set(cx, wallH / 2, cz);
-    group.add(walls);
-    // travi scure agli angoli
-    for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]])
-      put(wood, cx + (ox * (hs.w - 0.1)) / 2, wallH / 2, cz + (oz * (hs.h - 0.1)) / 2, 0, 0, 0, 0.14, wallH + 0.02, 0.14, '#4a3020');
+    const style = hs.style ?? 'graticcio';
+    const wallH = (hs.floors ?? 1) > 1 ? 2.6 : hs.open ? 1.9 : 1.5;
+    const along = hs.w >= hs.h;
+    const span = (along ? hs.h : hs.w) + 0.4;
+    const len = (along ? hs.w : hs.h) + 0.3;
+    const rh = span * 0.32;
+    const info = hs.shop ? houseShopInfo(hs.shop) : null;
     // prisma triangolare sdraiato, con lo spigolo in alto
     const rt = shingles.clone();
     rt.needsUpdate = true;
@@ -371,50 +548,131 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     rt.repeat.set(2, Math.max(2, Math.round(Math.max(hs.w, hs.h) / 1.2)));
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, Math.PI / 2), std(hs.roof, { map: rt }));
     roof.rotation.order = 'YXZ';
-    const along = hs.w >= hs.h;
     roof.rotation.set(0, along ? 0 : Math.PI / 2, Math.PI / 2);
-    const span = (along ? hs.h : hs.w) + 0.4;
-    const len = (along ? hs.w : hs.h) + 0.3;
-    const rh = span * 0.32;
     roof.scale.set(rh, len, span / 1.732);
     roof.position.set(cx, wallH + rh * 0.5, cz);
+    roof.castShadow = true;
     group.add(roof);
-    houseFades.push({ meshes: [walls, roof], x0: hs.x - 0.5, x1: hs.x + hs.w + 0.5, z0: hs.y, z1: hs.y + hs.h, fade: 1 });
-    const doorX = hs.door === 1 ? hs.x + hs.w : hs.door === 3 ? hs.x : cx;
-    const doorZ = hs.door === 0 ? hs.y + hs.h : hs.door === 2 ? hs.y : cz;
-    put(wood, doorX, 0.45, doorZ, 0, hs.door % 2 ? Math.PI / 2 : 0, 0, 0.6, 0.9, 0.06, '#3a2414');
-    const chx = cx + (along ? hs.w * 0.25 : 0.3);
-    const chz = cz + (along ? -0.3 : hs.h * 0.25);
-    put(stone, chx, wallH + rh * 0.9, chz, 0, 0, 0, 0.3, 0.9, 0.3, '#6a5a50');
-    smoke.push({ x: chx, y: wallH + rh * 0.9 + 0.5, z: chz, color: '#b8b0a8' });
-    // finestre illuminate
-    for (const side of [-1, 1]) put(box, cx + side * (hs.w * 0.25), 0.95, hs.y + hs.h - 0.03, 0, 0, 0, 0.32, 0.3, 0.04, '#ffcf7a', 1.2);
+    if (hs.open) {
+      // bottega aperta: quattro muri sottili con il varco della porta, tetto che si sbiadisce
+      const T2 = 0.4;
+      const wallM = std(hs.wall, { map: wallTex(style, hs.w, wallH) });
+      const frontM = std(hs.wall, { map: wallTex(style, hs.w, wallH) });
+      const meshes: THREE.Mesh[] = [];
+      const top: THREE.Mesh[] = [roof];
+      const seg = (x0: number, x1: number, z0: number, z1: number, m: THREE.Material, isTop: boolean) => {
+        const w = x1 - x0;
+        const dd = z1 - z0;
+        if (w <= 0.01 || dd <= 0.01) return;
+        const me = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, dd), m);
+        me.position.set(x0 + w / 2, wallH / 2, z0 + dd / 2);
+        me.castShadow = me.receiveShadow = true;
+        group.add(me);
+        (isTop ? top : meshes).push(me);
+      };
+      const nz0 = hs.y + 0.5 - T2 / 2;
+      const sz0 = hs.y + hs.h - 0.5 - T2 / 2;
+      const wx0 = hs.x + 0.5 - T2 / 2;
+      const ex0 = hs.x + hs.w - 0.5 - T2 / 2;
+      const gap0 = hs.x + Math.floor(hs.w / 2) - 1;
+      const gap1 = gap0 + 3;
+      // muro nord (in fondo per la camera) e muro sud (davanti: si sbiadisce quando sei dentro)
+      for (const [z0, isSouth] of [[nz0, false], [sz0, true]] as [number, boolean][]) {
+        const hasDoor = (hs.door === 0) === isSouth;
+        const m = isSouth ? frontM : wallM;
+        if (hasDoor) {
+          seg(wx0, gap0, z0, z0 + T2, m, isSouth);
+          seg(gap1, ex0 + T2, z0, z0 + T2, m, isSouth);
+          // architrave sopra il varco
+          const lintel = new THREE.Mesh(new THREE.BoxGeometry(gap1 - gap0, 0.4, T2), m);
+          lintel.position.set((gap0 + gap1) / 2, wallH - 0.2, z0 + T2 / 2);
+          group.add(lintel);
+          (isSouth ? top : meshes).push(lintel);
+        } else seg(wx0, ex0 + T2, z0, z0 + T2, m, isSouth);
+      }
+      seg(wx0, wx0 + T2, nz0 + T2, sz0, wallM, false);
+      seg(ex0, ex0 + T2, nz0 + T2, sz0, wallM, false);
+      // pilastri di legno agli angoli e ai lati del varco
+      for (const [px, pz] of [[wx0, nz0], [ex0, nz0], [wx0, sz0], [ex0, sz0]]) put(wood, px + T2 / 2, wallH / 2, pz + T2 / 2, 0, 0, 0, 0.5, wallH + 0.04, 0.5, '#4a3020');
+      const dz = hs.door === 0 ? sz0 + T2 / 2 : nz0 + T2 / 2;
+      for (const px of [gap0, gap1]) put(wood, px, wallH / 2, dz, 0, 0, 0, 0.16, wallH, T2 + 0.1, '#3a2414');
+      houseFades.push({ meshes, top, x0: hs.x - 0.5, x1: hs.x + hs.w + 0.5, z0: hs.y, z1: hs.y + hs.h, fade: 1, fadeTop: 1, open: true });
+      // dentro: i mobili, una lanterna appesa e un tappeto
+      const accent = info?.color ?? '#ffd166';
+      for (const f of hs.furn ?? []) shopFurn(hs.shop ?? '', f, hs.door, accent);
+      const lf = flame(accent);
+      lf.scale.setScalar(0.6);
+      lf.position.set(cx, wallH - 0.45, cz);
+      group.add(lf);
+      lamps.push({ x: cx, z: cz, flame: lf });
+      put(box, cx, 0.012, (hs.door === 0 ? hs.y + hs.h - 2.2 : hs.y + 2.2), 0, 0, 0, Math.min(4, hs.w - 3), 0.01, 1.6, accent, 0.55);
+    } else {
+      // muri pieni (a graticcio, di pietra o di assi) con la texture ripetuta per lato, non stirata
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(hs.w - 0.1, wallH, hs.h - 0.1), std(hs.wall, { map: wallTex(style, Math.max(hs.w, hs.h), wallH) }));
+      walls.position.set(cx, wallH / 2, cz);
+      walls.castShadow = walls.receiveShadow = true;
+      group.add(walls);
+      houseFades.push({ meshes: [], top: [walls, roof], x0: hs.x - 0.5, x1: hs.x + hs.w + 0.5, z0: hs.y, z1: hs.y + hs.h, fade: 1, fadeTop: 1, open: false });
+      const beamC = style === 'pietra' ? '#4a4650' : '#4a3020';
+      for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]])
+        put(style === 'pietra' ? stone : wood, cx + (ox * (hs.w - 0.1)) / 2, wallH / 2, cz + (oz * (hs.h - 0.1)) / 2, 0, 0, 0, 0.16, wallH + 0.02, 0.16, beamC);
+      // due piani: una trave che segna il solaio e una seconda fila di finestre
+      if ((hs.floors ?? 1) > 1) put(wood, cx, wallH * 0.5, hs.y + hs.h - 0.04, 0, 0, 0, hs.w - 0.05, 0.12, 0.06, '#4a3020');
+      const doorX = hs.door === 1 ? hs.x + hs.w : hs.door === 3 ? hs.x : cx;
+      const doorZ = hs.door === 0 ? hs.y + hs.h : hs.door === 2 ? hs.y : cz;
+      put(wood, doorX, 0.45, doorZ, 0, hs.door % 2 ? Math.PI / 2 : 0, 0, 0.6, 0.9, 0.06, '#3a2414');
+      const chx = cx + (along ? hs.w * 0.25 : 0.3);
+      const chz = cz + (along ? -0.3 : hs.h * 0.25);
+      put(stone, chx, wallH + rh * 0.9, chz, 0, 0, 0, 0.3, 0.9, 0.3, '#6a5a50');
+      smoke.push({ x: chx, y: wallH + rh * 0.9 + 0.5, z: chz, color: '#b8b0a8' });
+      // finestre illuminate con il davanzale, una o due file
+      for (let fl = 0; fl < (hs.floors ?? 1); fl++)
+        for (const side of [-1, 1]) {
+          const wy = 0.95 + fl * 1.25;
+          put(box, cx + side * (hs.w * 0.25), wy, hs.y + hs.h - 0.03, 0, 0, 0, 0.32, 0.3, 0.04, '#ffcf7a', 1.2);
+          put(wood, cx + side * (hs.w * 0.25), wy - 0.19, hs.y + hs.h + 0.02, 0, 0, 0, 0.42, 0.05, 0.12, '#4a3020');
+        }
+      // orticello recintato davanti alla porta: file di cavoli e fiori, paletti
+      if (hs.garden) {
+        const gz = hs.door === 0 ? hs.y + hs.h + 0.6 : hs.y - 1.6;
+        const gx0 = hs.x + 0.2;
+        const gx1 = hs.x + Math.max(1.4, Math.floor(hs.w / 2) - 0.6);
+        for (let gx = gx0; gx <= gx1; gx += 0.36) {
+          put(bush, gx + 0.18, 0.12, gz + 0.3, 0, gx, 0, 0.42, 0.3, 0.42, '#5a8a3a');
+          put(bush, gx + 0.18, 0.12, gz + 0.75, 0, gx, 0, 0.36, 0.3, 0.36, (Math.round(gx * 3) % 2) ? '#e0779f' : '#ffd166');
+        }
+        for (let gx = gx0; gx <= gx1 + 0.4; gx += 0.45) put(wood, gx, 0.18, gz + 1.05, 0, 0, 0, 0.06, 0.36, 0.06, '#6a4a2a');
+        put(wood, (gx0 + gx1 + 0.4) / 2, 0.28, gz + 1.05, 0, 0, 0, gx1 - gx0 + 0.4, 0.05, 0.04, '#6a4a2a');
+      }
+    }
     if (hs.shop) {
       // bottega: tenda a strisce sopra la porta, insegna appesa a una trave e una lanterna
-      const color = hs.shop === 'casa' ? '#9fe7ff' : SHOPS[hs.shop].color;
+      const color = info!.color;
       const sgn = hs.door === 2 ? -1 : 1;
       const fz = hs.door === 2 ? hs.y : hs.y + hs.h;
       const dx = cx;
+      const ay = Math.min(wallH - 0.05, 1.42);
       for (let i = 0; i < 5; i++) {
         const ox = (i - 2) * 0.36;
-        put(box, dx + ox, 1.42, fz + sgn * 0.32, sgn * 0.5, 0, 0, 0.36, 0.05, 0.75, i % 2 ? '#f2e6c8' : color, 0.9);
+        put(box, dx + ox, ay + (hs.open ? 0.4 : 0), fz + sgn * 0.32, sgn * 0.5, 0, 0, 0.36, 0.05, 0.75, i % 2 ? '#f2e6c8' : color, 0.9);
       }
-      put(wood, dx + 1.05, 1.7, fz + sgn * 0.45, 0, 0, 0, 0.08, 0.08, 0.9, '#3a2414');
-      put(wood, dx + 1.05, 1.32, fz + sgn * 0.75, 0, 0, 0, 0.5, 0.4, 0.06, '#5a3a20');
-      put(box, dx + 1.05, 1.32, fz + sgn * 0.75 + sgn * 0.04, 0, 0, Math.PI / 4, 0.2, 0.2, 0.03, color, 1.6);
-      for (const ox of [-0.85, 0.85]) put(wood, dx + ox, 0.75, fz + sgn * 0.02, 0, 0, 0, 0.1, 1.5, 0.1, '#3a2414');
+      const sx = dx + (hs.open ? 2.2 : 1.05);
+      put(wood, sx, 1.9, fz + sgn * 0.45, 0, 0, 0, 0.08, 0.08, 0.9, '#3a2414');
+      put(wood, sx, 1.52, fz + sgn * 0.75, 0, 0, 0, 0.5, 0.4, 0.06, '#5a3a20');
+      put(box, sx, 1.52, fz + sgn * 0.75 + sgn * 0.04, 0, 0, Math.PI / 4, 0.2, 0.2, 0.03, color, 1.6);
       const f = flame(color);
       f.scale.setScalar(0.7);
-      f.position.set(dx - 1.1, 1.55, fz + sgn * 0.25);
+      f.position.set(dx - (hs.open ? 2.2 : 1.1), 1.55, fz + sgn * 0.25);
       group.add(f);
       lamps.push({ x: f.position.x, z: f.position.z, flame: f });
-      // merce davanti alla bottega: casse e barili
-      if (hs.shop !== 'casa') {
-        put(wood, dx - 1.6, 0.22, fz + sgn * 0.6, 0, 0.3, 0, 0.45, 0.45, 0.45, '#6a4a2a');
-        put(wood, dx - 1.6, 0.6, fz + sgn * 0.6, 0, 0.7, 0, 0.32, 0.32, 0.32, '#7a5a3a');
-      } else {
-        // giardinetto davanti a casa tua: fiori e una staccionata bassa
+      if (hs.shop === 'casa') {
+        // giardinetto davanti a casa tua: fiori
         for (let i = 0; i < 6; i++) put(bush, hs.x + 0.4 + i * ((hs.w - 0.8) / 5), 0.18, fz + 0.55, 0, i, 0, 0.5, 0.45, 0.5, i % 2 ? '#e0779f' : '#ffd166');
+      } else {
+        // merce davanti alla bottega: casse e barili ai lati del varco
+        put(wood, dx - 3, 0.22, fz + sgn * 0.6, 0, 0.3, 0, 0.45, 0.45, 0.45, '#6a4a2a');
+        put(wood, dx - 3, 0.6, fz + sgn * 0.6, 0, 0.7, 0, 0.32, 0.32, 0.32, '#7a5a3a');
+        put(cyl, dx + 3, 0.3, fz + sgn * 0.6, 0, 0, 0, 0.4, 0.6, 0.4, '#7a5030');
       }
     }
   }
@@ -552,6 +810,54 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           add(win, cx + side * (b.w / 2 - 0.08), 1.3, b.y + 3 + i * 1.6, false);
         }
       for (const side of [-1, 1]) add(stoneWall(0.4, 1.6, 0.4, '#7a7680'), cx + side * (b.w / 2 - 0.1), 0.8, fz - 0.2, false);
+    } else if (b.kind === 'grotta') {
+      // bocca della grotta: una collina di massi, l'apertura buia ad arco con le zanne di roccia,
+      // i puntelli di legno della vecchia miniera e (nella miniera) cristalli che brillano
+      const rc = b.region === 'dune' ? '#a88a5a' : b.region === 'cenere' ? '#5a4c44' : '#5e6a58';
+      const rt = rockMap.clone();
+      rt.needsUpdate = true;
+      rt.wrapS = rt.wrapT = THREE.RepeatWrapping;
+      rt.repeat.set(2, 2);
+      const rockM = std(rc, { map: rt });
+      const lumps: [number, number, number, number, number][] = [
+        [0, 1.2, -0.2, 2.1, 1.5], [-1.5, 0.8, 0.2, 1.4, 1.1], [1.6, 0.9, 0.1, 1.5, 1.2], [-0.6, 2.1, -0.6, 1.3, 0.9], [0.9, 2.0, -0.7, 1.2, 0.9], [0, 0.5, -1.2, 2.2, 0.8],
+      ];
+      lumps.forEach(([ox, oy, oz, sx, sy], i) => {
+        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM);
+        m.scale.set(sx, sy, sx * 0.9);
+        m.rotation.set(i * 0.7, i * 1.3, i * 0.4);
+        add(m, cx + ox, oy, cz + oz);
+      });
+      // l'apertura: un mezzo disco buio con la soglia scura
+      const mouthR = 0.95;
+      const mouth = new THREE.Mesh(new THREE.CircleGeometry(mouthR, 14, 0, Math.PI), darkHole);
+      add(mouth, cx, 0.02, fz + 0.12, false);
+      mouth.scale.y = 1.35;
+      const hole = new THREE.Mesh(new THREE.PlaneGeometry(mouthR * 2, 0.04), darkHole);
+      add(hole, cx, 0.01, fz + 0.13, false);
+      // zanne di roccia attorno all'arco
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 6) * Math.PI;
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 5), rockM);
+        tooth.rotation.z = a - Math.PI / 2 + Math.PI;
+        add(tooth, cx + Math.cos(a) * (mouthR + 0.05), Math.sin(a) * mouthR * 1.35, fz + 0.2, false);
+      }
+      // puntelli e architrave di legno
+      for (const sx of [-1, 1]) put(wood, cx + sx * (mouthR + 0.1), 0.65, fz + 0.3, 0, 0, sx * 0.05, 0.16, 1.3, 0.16, '#5a3a20');
+      put(wood, cx, 1.34, fz + 0.3, 0, 0, 0, mouthR * 2 + 0.6, 0.16, 0.18, '#4a2e18');
+      // un cartello di pericolo con il teschio, ossa e sassi davanti
+      put(wood, cx - 1.9, 0.45, fz + 0.8, 0, 0, 0.08, 0.08, 0.9, 0.08, '#4a2e18');
+      put(wood, cx - 1.9, 0.82, fz + 0.84, 0, 0.2, 0.08, 0.6, 0.36, 0.05, '#7a5030');
+      put(box, cx - 1.9, 0.82, fz + 0.88, 0, 0.2, 0.08, 0.14, 0.14, 0.02, '#e8e0c8');
+      for (let i = 0; i < 4; i++) put(rock, cx + 1.4 + (i % 2) * 0.4, 0.12, fz + 0.5 + i * 0.25, i, i, 0, 0.3, 0.2, 0.3, rc);
+      if (b.region === 'cenere') {
+        for (let i = 0; i < 5; i++) {
+          const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), glowM(i % 2 ? '#7fd6ff' : '#c77dff'));
+          cr.scale.set(0.6, 1.6, 0.6);
+          cr.rotation.z = (i - 2) * 0.3;
+          add(cr, cx - 1.2 + i * 0.6, 0.4 + (i % 3) * 0.5, fz - 0.1 - (i % 2) * 0.4, false);
+        }
+      }
     } else {
       // torre rotonda: pietra, feritoie accese, merli in cima e un tetto a cono un po' storto
       const r = Math.min(b.w, b.h) / 2 - 0.1;
@@ -585,11 +891,11 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     // una torcia accanto alla porta: si vede da lontano che lì si può entrare
     const f = flame(b.kind === 'chiesa' ? '#c8d8ff' : '#ffb766');
     f.scale.setScalar(0.8);
-    f.position.set(cx + 0.95, 1.35, (b.kind === 'torre' ? cz + Math.min(b.w, b.h) / 2 : fz) + 0.15);
+    f.position.set(cx + (b.kind === 'grotta' ? 1.35 : 0.95), 1.35, (b.kind === 'torre' ? cz + Math.min(b.w, b.h) / 2 : fz) + 0.15);
     group.add(f);
     lamps.push({ x: f.position.x, z: f.position.z, flame: f });
     put(wood, f.position.x, 0.95, f.position.z - 0.05, 0, 0, 0.15, 0.06, 0.6, 0.06, '#3a2414');
-    houseFades.push({ meshes, x0: b.x - 0.5, x1: b.x + b.w + 0.5, z0: b.y - (b.kind === 'chiesa' ? 2 : b.kind === 'torre' ? 2.5 : 0), z1: b.y + b.h, fade: 1 });
+    houseFades.push({ meshes: [], top: meshes, x0: b.x - 0.5, x1: b.x + b.w + 0.5, z0: b.y - (b.kind === 'chiesa' ? 2 : b.kind === 'torre' ? 2.5 : b.kind === 'grotta' ? 2 : 0), z1: b.y + b.h, fade: 1, fadeTop: 1, open: false });
   }
 
   // ogni gruppo di oggetti uguali è diviso in riquadri da 24 caselle: così la scheda video

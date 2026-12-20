@@ -56,6 +56,8 @@ function baseColor(d: OverworldData, i: number): THREE.Color {
       return new THREE.Color('#9ccbe8');
     case G.MUSCHIO:
       return new THREE.Color('#41385a');
+    case G.TAVOLATO:
+      return new THREE.Color('#8a6440');
     default:
       return new THREE.Color(r.grass);
   }
@@ -169,7 +171,7 @@ export function groundTexture(d: OverworldData): THREE.CanvasTexture {
       const jx = x + Math.floor((hash(x, y, 1) - 0.5) * 7);
       const jy = y + Math.floor((hash(x, y, 2) - 0.5) * 7);
       let t = tileAt(jx, jy);
-      if (d.ground[own] === G.PONTE || d.ground[t] === G.PONTE) t = own;
+      if (d.ground[own] === G.PONTE || d.ground[t] === G.PONTE || d.ground[own] === G.TAVOLATO || d.ground[t] === G.TAVOLATO) t = own;
       const gt = d.ground[t];
       const c = cols[t];
       let v = 0.9 + (smooth(x, y, 24, 3) - 0.5) * 0.18 + (hash(x, y, 4) - 0.5) * 0.08;
@@ -304,6 +306,7 @@ export function groundTexture(d: OverworldData): THREE.CanvasTexture {
           }
           break;
         }
+        case G.TAVOLATO:
         case G.PONTE: {
           // assi con le fughe e i chiodi
           const ly = y % 5;

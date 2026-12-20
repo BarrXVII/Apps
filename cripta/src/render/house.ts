@@ -127,6 +127,42 @@ function stoneTex() {
 }
 
 /** Lastre di pietra del pavimento di chiese e torri: grandi, irregolari, con muschio nelle fughe. */
+/** Pavimento di roccia viva: chiazze irregolari, ghiaia, crepe e qualche ciuffo di muschio. */
+function caveFloorTex(base: string) {
+  return canvasTex(64, 64, (g) => {
+    const r = rnd(29);
+    const c = new THREE.Color(base);
+    g.fillStyle = '#' + c.getHexString();
+    g.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 46; i++) {
+      const k = 0.78 + r() * 0.36;
+      g.fillStyle = '#' + c.clone().multiplyScalar(k).getHexString();
+      const x = Math.floor(r() * 64);
+      const y = Math.floor(r() * 64);
+      const w = 3 + Math.floor(r() * 9);
+      const h = 2 + Math.floor(r() * 6);
+      // si ripete senza giunture: la parte che esce a destra o in basso rientra dall'altro lato
+      for (const ox of [0, -64]) for (const oy of [0, -64]) g.fillRect(x + ox, y + oy, w, h);
+    }
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = r() < 0.5 ? '#00000030' : '#ffffff18';
+      g.fillRect(Math.floor(r() * 64), Math.floor(r() * 64), 1, 1);
+    }
+    g.fillStyle = '#00000040';
+    for (let i = 0; i < 5; i++) {
+      let x = Math.floor(r() * 64);
+      let y = Math.floor(r() * 64);
+      for (let k = 0; k < 7; k++) {
+        g.fillRect(x & 63, y & 63, 1, 1);
+        x += r() < 0.5 ? 1 : 0;
+        y += 1;
+      }
+    }
+    g.fillStyle = '#4a6a3a66';
+    for (let i = 0; i < 4; i++) g.fillRect(Math.floor(r() * 60), Math.floor(r() * 60), 2 + Math.floor(r() * 3), 1);
+  });
+}
+
 function flagsTex(base: string) {
   return canvasTex(64, 64, (g) => {
     const r = rnd(17);
@@ -1140,6 +1176,110 @@ function decoration(dc: Deco, flames: HouseView['flames'], flameFn: (c: string) 
   return g;
 }
 
+/**
+ * Pareti della grotta: massi irregolari (istanziati) solo dove toccano il pavimento, alti dietro e
+ * bassi verso la camera; stalattiti, grappoli di cristalli che brillano, funghi, pozze e torce
+ * dei minatori. Tutto da un seme fisso: la grotta è sempre uguale.
+ */
+function caveWalls(d: HouseData, group: THREE.Group, flames: HouseView['flames'], flameFn: (c: string) => THREE.Mesh) {
+  const W = d.w;
+  const H = d.h;
+  const r = rnd(977 + (d.bld ?? 0) * 13);
+  const isWall = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || d.walls[y * W + x] === 1;
+  const floorNear = (x: number, y: number) => {
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (!isWall(x + ox, y + oy)) return true;
+    return false;
+  };
+  const tint = d.name?.includes('Cristalli') ? '#a49cb4' : d.name?.includes('Verme') ? '#c4a882' : '#a0a492';
+  const crystalC = d.name?.includes('Cristalli') ? ['#7fd6ff', '#c77dff'] : d.name?.includes('Verme') ? ['#ffb04a', '#ffd23f'] : ['#7dffb0', '#7fd6ff'];
+  const spots: { x: number; y: number; h: number; front: boolean }[] = [];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (!isWall(x, y) || !floorNear(x, y)) continue;
+      // la camera guarda da sud: una roccia con pavimento appena a nord (fino a 3 caselle) sta
+      // tra la camera e l'eroe, quindi resta un sasso basso; alte solo le pareti in fondo e ai lati
+      let front = false;
+      for (let oy = 1; oy <= 3 && !front; oy++) for (let ox = -1; ox <= 1; ox++) if (!isWall(x + ox, y - oy)) front = true;
+      const side = !front && (!isWall(x - 1, y) || !isWall(x + 1, y));
+      spots.push({ x, y, h: front ? 0.25 + r() * 0.3 : side ? 1.2 + r() * 0.8 : 1.9 + r() * 1.4, front });
+    }
+  const rockM = new THREE.MeshStandardMaterial({ color: '#ffffff', map: stoneTex(), roughness: 0.95, flatShading: true });
+  const lump = new THREE.DodecahedronGeometry(0.62, 0);
+  const inst = new THREE.InstancedMesh(lump, rockM, spots.length * 2);
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  let n = 0;
+  for (const sp of spots) {
+    for (let k = 0; k < 2; k++) {
+      const hh = k === 0 ? sp.h : sp.h * (0.45 + r() * 0.3);
+      dummy.position.set(sp.x + 0.5 + (r() - 0.5) * 0.3, hh * 0.5 * (k ? 1.6 : 1), sp.y + 0.5 + (r() - 0.5) * 0.3);
+      dummy.rotation.set(r() * 3, r() * 3, r() * 3);
+      // larghi poco più di una casella: i massi non debordano sul pavimento
+      const wd = sp.front ? 0.8 + r() * 0.25 : 0.9 + r() * 0.2;
+      dummy.scale.set(wd, k === 0 ? hh / 1.1 : hh / 1.6, wd);
+      dummy.updateMatrix();
+      inst.setMatrixAt(n, dummy.matrix);
+      inst.setColorAt(n, col.set(tint).multiplyScalar(0.85 + r() * 0.3));
+      n++;
+    }
+  }
+  inst.count = n;
+  inst.castShadow = inst.receiveShadow = true;
+  group.add(inst);
+  // stalattiti dalle pareti alte, cristalli, funghi luminosi e torce
+  const coneM = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.9, flatShading: true });
+  const tall = spots.filter((s) => !s.front);
+  for (const sp of tall) {
+    const v = r();
+    if (v < 0.12) {
+      const st = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9 + r() * 0.6, 5), coneM);
+      st.rotation.x = Math.PI;
+      st.position.set(sp.x + 0.5, sp.h - 0.2, sp.y + 0.9);
+      group.add(st);
+    } else if (v < 0.22) {
+      // grappolo di cristalli che spunta dalla roccia verso la grotta
+      const c = crystalC[Math.floor(r() * 2)];
+      const gm = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.4, roughness: 0.2, flatShading: true });
+      for (let k = 0; k < 3; k++) {
+        const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.12 + r() * 0.08, 0), gm);
+        cr.scale.y = 2.2 + r();
+        cr.rotation.set((r() - 0.5) * 0.9, r() * 3, (r() - 0.5) * 0.9);
+        cr.position.set(sp.x + 0.3 + r() * 0.4, 0.25 + r() * 0.9, sp.y + 0.85 + r() * 0.15);
+        group.add(cr);
+      }
+    } else if (v < 0.25) {
+      // torcia dei minatori su un puntello di legno
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.3, 0.1), new THREE.MeshStandardMaterial({ color: '#4a2e18', roughness: 0.9 }));
+      post.position.set(sp.x + 0.5, 0.65, sp.y + 1.0);
+      group.add(post);
+      const fl = flameFn('#ffb766');
+      fl.position.set(sp.x + 0.5, 1.4, sp.y + 1.0);
+      group.add(fl);
+      flames.push({ flame: fl, x: sp.x + 0.5, z: sp.y + 1.0, s: 0.8 });
+    }
+  }
+  // funghi luminosi e pozze d'acqua sul pavimento, lontano dai passaggi stretti
+  const mushM = new THREE.MeshStandardMaterial({ color: '#c8a0ff', emissive: '#9a6aff', emissiveIntensity: 0.9, flatShading: true });
+  const puddleM = new THREE.MeshStandardMaterial({ color: '#203040', roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.8 });
+  for (let y = 2; y < H - 3; y++)
+    for (let x = 2; x < W - 2; x++) {
+      if (isWall(x, y)) continue;
+      const v = r();
+      if (v < 0.025 && floorNear(x, y)) {
+        for (let k = 0; k < 3; k++) {
+          const m = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.07, 6), mushM);
+          m.position.set(x + 0.2 + r() * 0.6, 0.1, y + 0.2 + r() * 0.6);
+          group.add(m);
+        }
+      } else if (v < 0.035) {
+        const p = new THREE.Mesh(new THREE.CircleGeometry(0.35 + r() * 0.3, 9), puddleM);
+        p.rotation.x = -Math.PI / 2;
+        p.position.set(x + 0.5, 0.012, y + 0.5);
+        group.add(p);
+      }
+    }
+}
+
 /** Costruisce tutta la casa. `flameFn` è la stessa fiamma usata dalle torce del mondo. */
 export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh): HouseView {
   const group = new THREE.Group();
@@ -1149,9 +1289,9 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   const H = d.h;
 
   const style = d.style ?? 'casa';
-  const stoneFloor = style === 'chiesa' || style === 'torre';
+  const stoneFloor = style === 'chiesa' || style === 'torre' || style === 'grotta';
   // pavimento: assi nelle case, lastre di pietra in chiese e torri
-  const ftex = stoneFloor ? flagsTex(style === 'chiesa' ? '#8a8690' : '#86786a') : planksTex(W - 2, H - 2);
+  const ftex = style === 'grotta' ? caveFloorTex(d.name?.includes('Verme') ? '#8a7458' : d.name?.includes('Cristalli') ? '#6e6a78' : '#706a5a') : stoneFloor ? flagsTex(style === 'chiesa' ? '#8a8690' : '#86786a') : planksTex(W - 2, H - 2);
   ftex.repeat.set(stoneFloor ? (W - 2) / 4 : 1, stoneFloor ? (H - 2) / 4 : 1);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 2, H - 2), new THREE.MeshStandardMaterial({ map: ftex, roughness: 0.9, color: style === 'rovina' ? '#9a8a7a' : '#ffffff' }));
   floor.rotation.x = -Math.PI / 2;
@@ -1179,7 +1319,8 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
     if (style === 'rovina') return tall * (0.55 + wrnd() * 0.45);
     return tall;
   };
-  for (let y = 0; y < H; y++) {
+  if (style === 'grotta') caveWalls(d, group, flames, flameFn);
+  else for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (!d.walls[y * W + x]) continue;
       // nella torre si disegna solo il muro che tocca l'interno

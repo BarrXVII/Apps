@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateOverworld, OW_W, OW_H, G, O, REGION_IDS, LAIRS, VILLAGE } from '../src/game/overworld';
+import { generateOverworld, OW_W, OW_H, G, O, REGION_IDS, LAIRS, VILLAGE, SOLID_NATURE } from '../src/game/overworld';
 import { bfs, FLOOR } from '../src/game/dungeon';
 
 const d = generateOverworld();
@@ -25,6 +25,18 @@ describe('mondo aperto', () => {
     for (const c of d.chests) expect(reach(c.x, c.y)).toBe(true);
     for (const it of d.items) expect(reach(it.x, it.y), it.item).toBe(true);
     for (const l of d.landmarks) expect(reach(l.x, l.y), l.id).toBe(true);
+  });
+
+  it('alberi ordinati: due alberi non si toccano mai, nemmeno in diagonale (fuori dal bosco di confine)', () => {
+    const trees = new Set([...SOLID_NATURE].filter((o) => o !== O.ROCCIA));
+    const bad: string[] = [];
+    for (let y = 8; y < OW_H - 8; y++)
+      for (let x = 8; x < OW_W - 8; x++) {
+        const o = d.obj[y * OW_W + x];
+        if (!trees.has(o)) continue;
+        for (const [ox, oy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) if (trees.has(d.obj[(y + oy) * OW_W + x + ox])) bad.push(`${x},${y}`);
+      }
+    expect(bad).toEqual([]);
   });
 
   it('ha tutte le regioni, abbastanza campi e un fiume con i ponti', () => {

@@ -76,7 +76,9 @@ export type PropKind =
   | 'uscita'
   // nel mondo e negli edifici: bauli da saccheggiare e porte degli edifici
   | 'scrigno'
-  | 'ingresso';
+  | 'ingresso'
+  // nel municipio: l'albo degli eroi (mostri e boss sconfitti)
+  | 'albo';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 

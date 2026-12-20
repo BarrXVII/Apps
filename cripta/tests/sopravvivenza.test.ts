@@ -200,7 +200,7 @@ describe('bauli ed edifici', () => {
 
   it('nel mondo ci sono chiese, torri e rovine raggiungibili, con bauli raggiungibili', () => {
     const kinds = new Set(d.buildings.map((b) => b.kind));
-    expect(kinds).toEqual(new Set(['rovina', 'chiesa', 'torre']));
+    expect(kinds).toEqual(new Set(['rovina', 'chiesa', 'torre', 'grotta']));
     const dist = bfs(d, d.start.x, d.start.y);
     for (const b of d.buildings) {
       const near = [
@@ -241,7 +241,8 @@ describe('bauli ed edifici', () => {
         ].some(([dx, dy]) => dist[(c.y + dy) * inside.w + c.x + dx] >= 0);
         expect(ok, `${b.name} baule`).toBe(true);
       }
-      expect(generateInterior(b, false).spawns.length).toBe(0);
+      // ripulito (e col boss già sconfitto) resta vuoto
+      expect(generateInterior(b, false, true).spawns.length).toBe(0);
     }
   });
 

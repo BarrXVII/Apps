@@ -1,53 +1,188 @@
-import { ENEMY_BY_ID } from './game/enemies';
-import { installPixelIcons, pxIconImage } from './ui/pxicons';
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/600.css';
-import '@fontsource/pixelify-sans/700.css';
-import '@fontsource/jacquard-12/400.css';
-import './styles.css';
-import { MAX_POTIONS, World, makeSlot, newRunState, type GameEvent, type RunState, type Unit } from './game/combat';
-import { HEROES, heroById } from './game/heroes';
-import { LAIRS, REGIONS, VILLAGE, overworld, regionOf, type Building, type OverworldData, type RegionId } from './game/overworld';
-import { FAME_CAP, ITEM_NAMES, NPCS, QUEST_BY_ID, settleDone, accept, grantXp, itemsNeeded, npcMark, nextGiver, onCollect, onKill, onTalk, onVisit, progressLabel, talk, tracked, turnIn, xpToNext, type QuestDef } from './game/quests';
-import { minimapImage } from './render/overworld';
-import { dialogueBox, grimoireDialog, journalDialog, mapDialog, shopDialog, type MapMode, type MapView } from './ui/rpg';
-import { MERCHANTS, SHOPS, buy, stock, type ShopId } from './game/shops';
-import { armoryDialog, weaponFoundDialog } from './ui/armory';
-import { ARMA_BY_ID, bossWeapon, chestPool, type ArmaDef } from './game/weapons';
-import { enemyPortrait, portrait } from './render/portraits';
-import { openPack, PACKS, type PackId } from './game/packs';
-import { Rng, randomSeed } from './game/rng';
-import { walkable } from './game/dungeon';
-import { generateHouse, type HouseData } from './game/house';
-import { addItem, removeItem, rollLoot, sortInv, newNeeds, stashDeposit, stashPut, stashTake, type Loot } from './game/items';
-import { RESPAWN_SECS, generateInterior } from './game/interiors';
-import { inventoryDialog, lootDialog, stashDialog } from './ui/inventory';
-import { claimDaily, equipPiece, fixTeam, loadProfile, saveProfile, type Profile } from './game/save';
-import { GameView } from './render/view';
-import { Hud } from './ui/hud';
-import { collectionScreen, hubScreen, packsScreen, teamScreen, type MenuApp } from './ui/menus';
-import { openingOverlay } from './ui/opening';
-import { h } from './ui/dom';
-import { GEAR, GEAR_BY_ID, SLOTS, bossGear, gearPerks, rollGear, type GearDef, type GearSlot } from './game/gear';
-import { FURN_BY_ID, houseBonus, furnishedHouse } from './game/furniture';
-import { play, playMusic, setNightMusic, currentTrack, setSound, setVolumes, suspendAudio, unlockAudio, type Track } from './audio';
-import { ITEMS, ITEM_BY_ID, cook, fishWindow, rollFish } from './game/items';
-import { dailyProgress, ensureDaily, taskText, type DailyEvent } from './game/daily';
-import { TROPHIES, trophiesReady } from './game/bestiary';
-import { WEATHER_ICON, clockText, daylight, type WeatherKind } from './render/sky';
-import { bestiaryDialog, boardDialog, carpenterDialog, cookDialog, fishingGame, gearFoundDialog, offerDialog, type Offer2 } from './ui/extras';
-import { gearIcon, itemIcon } from './ui/icons';
-import { G } from './game/overworld';
-import { QUALITY_DETAIL, loadSettings, optionsDialog, type Settings } from './ui/settings';
-import { savesDialog } from './ui/saves';
-import { today } from './game/save';
-import { applySnapshot, hostGame, joinGame, packSnapshot, slotFromSpec, smoothMirror, type Link, type Msg, type SlotSpec } from './net/coop';
-import { coopDialog } from './ui/coop';
-import { catalogDialog } from './ui/catalog';
+import { ENEMY_BY_ID } from "./game/enemies";
+import { installPixelIcons, pxIconImage } from "./ui/pxicons";
+import "@fontsource/pixelify-sans/400.css";
+import "@fontsource/pixelify-sans/600.css";
+import "@fontsource/pixelify-sans/700.css";
+import "@fontsource/jacquard-12/400.css";
+import "./styles.css";
+import {
+  MAX_POTIONS,
+  World,
+  makeSlot,
+  newRunState,
+  type GameEvent,
+  type RunState,
+  type Unit,
+} from "./game/combat";
+import { HEROES, heroById } from "./game/heroes";
+import {
+  LAIRS,
+  REGIONS,
+  VILLAGE,
+  overworld,
+  regionOf,
+  type Building,
+  type OverworldData,
+  type RegionId,
+  REGION_IDS,
+} from "./game/overworld";
+import {
+  FAME_CAP,
+  ITEM_NAMES,
+  NPCS,
+  QUEST_BY_ID,
+  settleDone,
+  accept,
+  grantXp,
+  itemsNeeded,
+  npcMark,
+  nextGiver,
+  onCollect,
+  onKill,
+  onTalk,
+  onVisit,
+  progressLabel,
+  talk,
+  tracked,
+  turnIn,
+  xpToNext,
+  type QuestDef,
+} from "./game/quests";
+import { minimapImage } from "./render/overworld";
+import {
+  dialogueBox,
+  grimoireDialog,
+  journalDialog,
+  mapDialog,
+  shopDialog,
+  type MapMode,
+  type MapView,
+} from "./ui/rpg";
+import {
+  MERCHANTS,
+  SHOPS,
+  buy,
+  houseShopInfo,
+  stock,
+  type ShopId,
+} from "./game/shops";
+import { armoryDialog, weaponFoundDialog } from "./ui/armory";
+import {
+  ARMA_BY_ID,
+  bossWeapon,
+  chestPool,
+  type ArmaDef,
+} from "./game/weapons";
+import { enemyPortrait, portrait } from "./render/portraits";
+import { openPack, PACKS, type PackId } from "./game/packs";
+import { Rng, randomSeed } from "./game/rng";
+import { walkable } from "./game/dungeon";
+import { generateHouse, type HouseData } from "./game/house";
+import {
+  addItem,
+  removeItem,
+  rollLoot,
+  sortInv,
+  newNeeds,
+  stashDeposit,
+  stashPut,
+  stashTake,
+  type Loot,
+} from "./game/items";
+import { RESPAWN_SECS, generateInterior } from "./game/interiors";
+import { inventoryDialog, lootDialog, stashDialog } from "./ui/inventory";
+import {
+  claimDaily,
+  equipPiece,
+  fixTeam,
+  loadProfile,
+  saveProfile,
+  type Profile,
+} from "./game/save";
+import { GameView } from "./render/view";
+import { Hud } from "./ui/hud";
+import {
+  collectionScreen,
+  hubScreen,
+  packsScreen,
+  teamScreen,
+  type MenuApp,
+} from "./ui/menus";
+import { openingOverlay } from "./ui/opening";
+import { h } from "./ui/dom";
+import {
+  GEAR,
+  GEAR_BY_ID,
+  SLOTS,
+  bossGear,
+  gearPerks,
+  rollGear,
+  type GearDef,
+  type GearSlot,
+} from "./game/gear";
+import { FURN_BY_ID, houseBonus, furnishedHouse } from "./game/furniture";
+import {
+  play,
+  playMusic,
+  setNightMusic,
+  currentTrack,
+  setSound,
+  setVolumes,
+  suspendAudio,
+  unlockAudio,
+  type Track,
+} from "./audio";
+import { ITEMS, ITEM_BY_ID, cook, fishWindow, rollFish } from "./game/items";
+import {
+  dailyProgress,
+  ensureDaily,
+  taskText,
+  type DailyEvent,
+} from "./game/daily";
+import { TROPHIES, trophiesReady } from "./game/bestiary";
+import {
+  WEATHER_ICON,
+  clockText,
+  daylight,
+  type WeatherKind,
+} from "./render/sky";
+import {
+  bestiaryDialog,
+  boardDialog,
+  carpenterDialog,
+  cookDialog,
+  fishingGame,
+  gearFoundDialog,
+  offerDialog,
+  type Offer2,
+} from "./ui/extras";
+import { gearIcon, itemIcon } from "./ui/icons";
+import { G } from "./game/overworld";
+import {
+  QUALITY_DETAIL,
+  loadSettings,
+  optionsDialog,
+  type Settings,
+} from "./ui/settings";
+import { savesDialog } from "./ui/saves";
+import { today } from "./game/save";
+import {
+  applySnapshot,
+  hostGame,
+  joinGame,
+  packSnapshot,
+  slotFromSpec,
+  smoothMirror,
+  type Link,
+  type Msg,
+  type SlotSpec,
+} from "./net/coop";
+import { coopDialog } from "./ui/coop";
+import { catalogDialog } from "./ui/catalog";
 
-const canvas = document.getElementById('scene') as HTMLCanvasElement;
-const fx = document.getElementById('fx') as HTMLElement;
-const ui = document.getElementById('ui') as HTMLElement;
+const canvas = document.getElementById("scene") as HTMLCanvasElement;
+const fx = document.getElementById("fx") as HTMLElement;
+const ui = document.getElementById("ui") as HTMLElement;
 installPixelIcons(document.body);
 
 const profile: Profile = loadProfile();
@@ -65,7 +200,7 @@ const HOUSE = generateHouse();
 let inside: HouseData = HOUSE;
 let insideBld: Building | null = null;
 /** di chi è la casa in cui si è (in due si può entrare in quella dell'amico) */
-let houseOwner: 'mia' | 'amico' = 'mia';
+let houseOwner: "mia" | "amico" = "mia";
 let exitAsked = 0;
 /** bauli rimasti a metà (quello che non entrava nella bisaccia), finché il baule non si riempie di nuovo */
 const lootLeft = new Map<string, Loot>();
@@ -77,10 +212,15 @@ let paused = false;
 /** finestra aperta sopra il gioco (dialogo, diario, grimorio): il mondo si ferma */
 let modal = false;
 const MAP: OverworldData = overworld();
-let screen: 'hub' | 'buste' | 'collezione' | 'squadra' | 'gioco' = 'hub';
-const menuRoot = h('div', { class: 'menus' });
+let screen: "hub" | "buste" | "collezione" | "squadra" | "gioco" = "hub";
+const menuRoot = h("div", { class: "menus" });
 ui.append(menuRoot);
-const hud = new Hud(ui, { pause: () => pauseMenu(), journal: () => openJournal(), map: () => openMap(), bag: () => openInventory() });
+const hud = new Hud(ui, {
+  pause: () => pauseMenu(),
+  journal: () => openJournal(),
+  map: () => openMap(),
+  bag: () => openInventory(),
+});
 hud.detach();
 
 const app: MenuApp = {
@@ -123,10 +263,10 @@ function openOptions(after?: () => void) {
 }
 
 function placeName() {
-  if (outside) return houseOwner === 'mia' ? 'Casa tua' : 'Casa del tuo amico';
-  if (!world || !profile.pos) return 'Campo base';
+  if (outside) return houseOwner === "mia" ? "Casa tua" : "Casa del tuo amico";
+  if (!world || !profile.pos) return "Campo base";
   const r = regionOf(MAP, profile.pos.x, profile.pos.z);
-  return r ? REGIONS[r].name : 'Pietranera';
+  return r ? REGIONS[r].name : "Pietranera";
 }
 
 function openSaves(after?: () => void) {
@@ -145,7 +285,7 @@ function openSaves(after?: () => void) {
       // la partita caricata diventa quella in corso: si riparte dal campo base con quel profilo
       saveProfile(p);
       try {
-        sessionStorage.setItem('cripta-caricata', '1');
+        sessionStorage.setItem("cripta-caricata", "1");
       } catch {
         /* niente */
       }
@@ -163,34 +303,38 @@ function openWardrobe() {
   if (!world || modal) return;
   modal = true;
   freezeInput();
-  const list = h('div', { class: 'wardrobe-list' });
+  const list = h("div", { class: "wardrobe-list" });
   const paint = () => {
-    list.textContent = '';
+    list.textContent = "";
     for (const id of profile.team) {
       const def = heroById(id);
       const own = profile.heroes[id];
       list.append(
         h(
-          'div',
-          { class: 'wardrobe-row' },
-          h('img', { class: 'wardrobe-face', src: portrait(def.id, own.skin), alt: '' }),
-          h('b', null, def.name),
+          "div",
+          { class: "wardrobe-row" },
+          h("img", {
+            class: "wardrobe-face",
+            src: portrait(def.id, own.skin),
+            alt: "",
+          }),
+          h("b", null, def.name),
           h(
-            'div',
-            { class: 'opt-chips' },
+            "div",
+            { class: "opt-chips" },
             ...def.skins
               .filter((sk) => own.skins.includes(sk.id))
               .map((sk) =>
                 h(
-                  'button',
+                  "button",
                   {
-                    class: `opt-chip${own.skin === sk.id ? ' on' : ''}`,
-                    type: 'button',
+                    class: `opt-chip${own.skin === sk.id ? " on" : ""}`,
+                    type: "button",
                     onclick: () => {
                       own.skin = sk.id;
                       saveProfile(profile);
                       teamChanged();
-                      play('tap');
+                      play("tap");
                       paint();
                     },
                   },
@@ -208,14 +352,27 @@ function openWardrobe() {
     modal = false;
   };
   const box = h(
-    'div',
-    { class: 'modal-back' },
+    "div",
+    { class: "modal-back" },
     h(
-      'div',
-      { class: 'modal saves', role: 'dialog', 'aria-label': 'Armadio' },
-      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h('h2', null, 'Armadio'),
-      h('p', { class: 'save-sub' }, 'Scegli il vestito di ogni eroe. Altre skin si trovano nelle buste e dal Sarto.'),
+      "div",
+      { class: "modal saves", role: "dialog", "aria-label": "Armadio" },
+      h(
+        "button",
+        {
+          class: "icon-btn close",
+          type: "button",
+          "aria-label": "Chiudi",
+          onclick: close,
+        },
+        "×",
+      ),
+      h("h2", null, "Armadio"),
+      h(
+        "p",
+        { class: "save-sub" },
+        "Scegli il vestito di ogni eroe. Altre skin si trovano nelle buste e dal Sarto.",
+      ),
       list,
     ),
   );
@@ -223,20 +380,41 @@ function openWardrobe() {
 }
 
 const BOOKS: { title: string; text: string }[] = [
-  { title: 'Cronache di Pietranera', text: 'Le Quattro Ombre dormivano sotto le colline da trecento inverni. Il primo a svegliarsi fu il più piccolo, e il più affamato.' },
-  { title: 'Manuale del cacciatore', text: 'Un colpo parato al momento giusto lascia il nemico stordito: è allora che si colpisce, e forte.' },
-  { title: 'Ricettario di nonna Berta', text: 'Funghi neri, radici di palude e un pizzico di cenere: la zuppa che rimette in piedi anche un orco.' },
-  { title: 'Bestiario dei picchi', text: 'Il Cuore di Lava non teme il fuoco. Teme il ghiaccio, e chi non smette di muoversi.' },
-  { title: 'Diario di un mercante', text: 'Nella palude c’è chi vende tecniche che nessun maestro insegna. Il prezzo è alto, ma lo vale.' },
-  { title: 'Leggende del cimitero', text: 'Il Cavaliere d’Ossa giurò di proteggere il villaggio. Poi dimenticò quale.' },
-  { title: 'Trattato sulle armi', text: 'Ogni regione nasconde un’arma. Chi le trova tutte, dicono, non teme più nessuna Ombra.' },
+  {
+    title: "Cronache di Pietranera",
+    text: "Le Quattro Ombre dormivano sotto le colline da trecento inverni. Il primo a svegliarsi fu il più piccolo, e il più affamato.",
+  },
+  {
+    title: "Manuale del cacciatore",
+    text: "Un colpo parato al momento giusto lascia il nemico stordito: è allora che si colpisce, e forte.",
+  },
+  {
+    title: "Ricettario di nonna Berta",
+    text: "Funghi neri, radici di palude e un pizzico di cenere: la zuppa che rimette in piedi anche un orco.",
+  },
+  {
+    title: "Bestiario dei picchi",
+    text: "Il Cuore di Lava non teme il fuoco. Teme il ghiaccio, e chi non smette di muoversi.",
+  },
+  {
+    title: "Diario di un mercante",
+    text: "Nella palude c’è chi vende tecniche che nessun maestro insegna. Il prezzo è alto, ma lo vale.",
+  },
+  {
+    title: "Leggende del cimitero",
+    text: "Il Cavaliere d’Ossa giurò di proteggere il villaggio. Poi dimenticò quale.",
+  },
+  {
+    title: "Trattato sulle armi",
+    text: "Ogni regione nasconde un’arma. Chi le trova tutte, dicono, non teme più nessuna Ombra.",
+  },
 ];
 
 function readBook() {
   if (!world || modal) return;
   const b = BOOKS[Math.floor(Math.random() * BOOKS.length)];
   const casa = (profile.casa ??= { visite: 1, mobili: [] });
-  let bonus = '';
+  let bonus = "";
   if (casa.libro !== today() && profile.fame < FAME_CAP) {
     // una lettura al giorno insegna qualcosa: un po' di esperienza per la compagnia
     casa.libro = today();
@@ -253,54 +431,79 @@ function readBook() {
     modal = false;
   };
   const box = h(
-    'div',
-    { class: 'modal-back' },
+    "div",
+    { class: "modal-back" },
     h(
-      'div',
-      { class: 'modal small book', role: 'dialog', 'aria-label': b.title },
-      h('h2', null, b.title),
-      h('p', { class: 'book-text' }, b.text),
-      bonus ? h('p', { class: 'book-bonus' }, bonus) : h('p', { class: 'save-sub' }, 'Per oggi hai già studiato: torna domani per imparare ancora.'),
-      h('button', { class: 'btn primary wide', type: 'button', onclick: close }, 'Chiudi il libro'),
+      "div",
+      { class: "modal small book", role: "dialog", "aria-label": b.title },
+      h("h2", null, b.title),
+      h("p", { class: "book-text" }, b.text),
+      bonus
+        ? h("p", { class: "book-bonus" }, bonus)
+        : h(
+            "p",
+            { class: "save-sub" },
+            "Per oggi hai già studiato: torna domani per imparare ancora.",
+          ),
+      h(
+        "button",
+        { class: "btn primary wide", type: "button", onclick: close },
+        "Chiudi il libro",
+      ),
     ),
   );
   ui.append(box);
 }
 
 function teamForHub() {
-  return profile.team.map((id) => ({ def: heroById(id), skin: profile.heroes[id].skin, arma: profile.heroes[id].arma, gear: SLOTS.map((s) => GEAR_BY_ID[profile.heroes[id][s] ?? '']).filter(Boolean) }));
+  return profile.team.map((id) => ({
+    def: heroById(id),
+    skin: profile.heroes[id].skin,
+    arma: profile.heroes[id].arma,
+    gear: SLOTS.map((s) => GEAR_BY_ID[profile.heroes[id][s] ?? ""]).filter(
+      Boolean,
+    ),
+  }));
 }
 
-function show(s: 'hub' | 'buste' | 'collezione' | 'squadra') {
+function show(s: "hub" | "buste" | "collezione" | "squadra") {
   screen = s;
   menuRoot.hidden = false;
-  playMusic('menu');
-  if (s === 'hub') {
+  playMusic("menu");
+  if (s === "hub") {
     view.showHub(teamForHub());
     hubScreen(menuRoot, app);
-  } else if (s === 'buste') packsScreen(menuRoot, app);
-  else if (s === 'collezione') collectionScreen(menuRoot, app);
+  } else if (s === "buste") packsScreen(menuRoot, app);
+  else if (s === "collezione") collectionScreen(menuRoot, app);
   else teamScreen(menuRoot, app);
   menuRoot.dataset.screen = s;
 }
 
 /** Avvisi impilati uno sotto l'altro, al massimo tre: mai uno sopra l'altro. */
 function toast(text: string, secs = 2.2, color?: string) {
-  let box = document.querySelector<HTMLElement>('.toasts');
+  let box = document.querySelector<HTMLElement>(".toasts");
   if (!box) {
-    box = h('div', { class: 'toasts' });
+    box = h("div", { class: "toasts" });
     document.body.append(box);
   }
   while (box.children.length >= 3) box.firstElementChild?.remove();
-  const t = h('div', { class: 'toast', role: 'status', style: color ? { borderColor: color, color } : undefined }, text);
+  const t = h(
+    "div",
+    {
+      class: "toast",
+      role: "status",
+      style: color ? { borderColor: color, color } : undefined,
+    },
+    text,
+  );
   box.append(t);
-  setTimeout(() => t.classList.add('out'), (secs - 0.4) * 1000);
+  setTimeout(() => t.classList.add("out"), (secs - 0.4) * 1000);
   setTimeout(() => t.remove(), secs * 1000);
 }
 
 function doOpenPack(id: PackId, paid: boolean) {
   if (paid) {
-    if (profile.coins < PACKS[id].price) return toast('Monete insufficienti');
+    if (profile.coins < PACKS[id].price) return toast("Monete insufficienti");
     profile.coins -= PACKS[id].price;
   } else {
     const i = profile.freePacks.indexOf(id);
@@ -308,14 +511,21 @@ function doOpenPack(id: PackId, paid: boolean) {
     profile.freePacks.splice(i, 1);
   }
   const cards = openPack(profile, id, new Rng(randomSeed()));
-  if (id === 'benvenuto') fixTeam(profile);
+  if (id === "benvenuto") fixTeam(profile);
   claimDaily(profile);
   saveProfile(profile);
   openingOverlay(ui, id, cards, profile, () => {
     fixTeam(profile);
     saveProfile(profile);
-    show(id === 'benvenuto' ? 'hub' : screen === 'gioco' ? 'hub' : (screen as 'buste'));
-    if (id === 'benvenuto') toast('La tua squadra è pronta: parti all’avventura!');
+    show(
+      id === "benvenuto"
+        ? "hub"
+        : screen === "gioco"
+          ? "hub"
+          : (screen as "buste"),
+    );
+    if (id === "benvenuto")
+      toast("La tua squadra è pronta: parti all’avventura!");
   });
 }
 
@@ -330,13 +540,23 @@ const chatCount: Record<string, number> = {};
 let target: { x: number; z: number } | null = null;
 
 /** Centro dei campi di una regione: dove andare per le missioni di caccia. */
-function nearestCamp(enemies: string[], reg: RegionId | undefined, x: number, z: number) {
+function nearestCamp(
+  enemies: string[],
+  reg: RegionId | undefined,
+  x: number,
+  z: number,
+) {
   let best: { x: number; z: number } | null = null;
   let bd = Infinity;
   for (const c of MAP.camps) {
-    if (c.boss || (reg && c.region !== reg) || !c.enemies.some((e) => enemies.includes(e))) continue;
+    if (
+      c.boss ||
+      (reg && c.region !== reg) ||
+      !c.enemies.some((e) => enemies.includes(e))
+    )
+      continue;
     const d = (c.x - x) ** 2 + (c.y - z) ** 2;
-    if (d < bd) (bd = d), (best = { x: c.x + 0.5, z: c.y + 0.5 });
+    if (d < bd) ((bd = d), (best = { x: c.x + 0.5, z: c.y + 0.5 }));
   }
   return best;
 }
@@ -350,32 +570,35 @@ function npcPos(id: string) {
 function questTarget(q: QuestDef): { x: number; z: number } | null {
   if (!world) return null;
   const st = profile.quests[q.id];
-  if (st.s === 'pronta') return npcPos(q.giver);
+  if (st.s === "pronta") return npcPos(q.giver);
   const o = q.objective;
   const h = outHero();
   switch (o.kind) {
-    case 'uccidi':
+    case "uccidi":
       return nearestCamp(o.enemies, o.region, h.x, h.z);
-    case 'raccogli': {
+    case "raccogli": {
       let best: { x: number; z: number } | null = null;
       let bd = Infinity;
       for (const p of world.pickups) {
-        if (p.kind !== 'reliquia' || p.item !== o.item) continue;
+        if (p.kind !== "reliquia" || p.item !== o.item) continue;
         const d = (p.x - h.x) ** 2 + (p.z - h.z) ** 2;
-        if (d < bd) (bd = d), (best = { x: p.x, z: p.z });
+        if (d < bd) ((bd = d), (best = { x: p.x, z: p.z }));
       }
       return best;
     }
-    case 'parla':
+    case "parla":
       return npcPos(o.npc);
-    case 'esplora': {
+    case "esplora": {
       const left = o.places.filter((pl) => !st.seen?.includes(pl));
       const lm = MAP.landmarks.find((l) => l.id === left[0]);
       return lm ? { x: lm.x + 0.5, z: lm.y + 0.5 } : null;
     }
-    case 'boss': {
+    case "boss": {
       const l = LAIRS[o.enemy];
-      return l ? { x: l.x + 0.5, z: l.y + 0.5 } : null;
+      if (l) return { x: l.x + 0.5, z: l.y + 0.5 };
+      // boss delle grotte: si va alla bocca della grotta
+      const cave = MAP.buildings.find((b) => b.boss === o.enemy);
+      return cave ? { x: cave.door.x + 0.5, z: cave.door.y + 0.5 } : null;
     }
   }
 }
@@ -383,14 +606,23 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
 /** La squadra è cambiata (armi, armature, tecniche): in due lo sa anche chi ospita. */
 function teamChanged() {
   if (!world) return;
-  if (coop?.role === 'guest') coop.link.send({ t: 'squadra', team: mySpecs() });
+  if (coop?.role === "guest") coop.link.send({ t: "squadra", team: mySpecs() });
   world.refreshTeam(teamSlots());
 }
 
 function teamSlots() {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return makeSlot(id, o.level, o.skin, o.skill, { skill2: o.skill2, grimoire: profile.grimoire, fame: profile.fame, arma: o.arma, gear: [...SLOTS.map((k) => GEAR_BY_ID[o[k] ?? '']), houseBonus(profile.casa?.posti)] });
+    return makeSlot(id, o.level, o.skin, o.skill, {
+      skill2: o.skill2,
+      grimoire: profile.grimoire,
+      fame: profile.fame,
+      arma: o.arma,
+      gear: [
+        ...SLOTS.map((k) => GEAR_BY_ID[o[k] ?? ""]),
+        houseBonus(profile.casa?.posti),
+      ],
+    });
   });
 }
 
@@ -404,7 +636,8 @@ function spawnPoint() {
 function syncQuestItems() {
   if (!world) return;
   for (const item of Object.keys(ITEM_NAMES)) {
-    if (itemsNeeded(profile, item) > 0) world.addQuestItems(MAP.items.filter((i) => i.item === item));
+    if (itemsNeeded(profile, item) > 0)
+      world.addQuestItems(MAP.items.filter((i) => i.item === item));
     else world.dropQuestItems(item);
   }
 }
@@ -417,11 +650,14 @@ function refreshMarks() {
 
 /** Sul telefono: schermo intero e blocco in orizzontale, dove il browser lo permette. */
 function goLandscape() {
-  if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
-  const o = window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  if (!matchMedia("(pointer: coarse)").matches || document.fullscreenElement)
+    return;
+  const o = window.screen.orientation as ScreenOrientation & {
+    lock?: (o: string) => Promise<void>;
+  };
   document.documentElement
     .requestFullscreen?.()
-    .then(() => o.lock?.('landscape'))
+    .then(() => o.lock?.("landscape"))
     .catch(() => {});
 }
 
@@ -431,7 +667,11 @@ function startWorld() {
   goLandscape();
   run = newRunState();
   run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
-  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests, needs: newNeeds(profile.hunger, profile.thirst) });
+  world = new World(MAP, teamSlots(), randomSeed(), run, {
+    bossesDown: profile.bosses,
+    chestsLooted: profile.chests,
+    needs: newNeeds(profile.hunger, profile.thirst),
+  });
   refreshChests(world);
   world.autoAim = settings.autoTarget;
   // salvataggi rimasti bloccati su una missione già fatta (boss sconfitto prima di accettarla)
@@ -439,8 +679,10 @@ function startWorld() {
   const sp = spawnPoint();
   world.restoreTeam(sp.x, sp.z);
   syncQuestItems();
-  world.addWeaponAltars(MAP.altars.filter((a) => !profile.armi.includes(a.arma)));
-  screen = 'gioco';
+  world.addWeaponAltars(
+    MAP.altars.filter((a) => !profile.armi.includes(a.arma)),
+  );
+  screen = "gioco";
   menuRoot.hidden = true;
   view.setOverworld(MAP);
   view.snapCamera(sp.x, sp.z);
@@ -462,11 +704,11 @@ function startWorld() {
   setNightMusic(isNight);
   view.dayPhase = dayPhase();
   if (!Object.keys(profile.quests).length) {
-    const touch = matchMedia('(pointer: coarse)').matches;
+    const touch = matchMedia("(pointer: coarse)").matches;
     hud.showHint(
       touch
-        ? 'Trascina a sinistra per muoverti (tasto Corri per correre), tocca il tasto rosso per attaccare (tienilo premuto per la raffica). Lo zaino in alto apre la bisaccia. Parla con Nonna Berta: ha il “!” sopra la testa.'
-        : 'WASD per muoverti, Maiusc per correre, J/Spazio o clic per attaccare, K e L abilità, U suprema, B para, F parla, I bisaccia. Tab apre il diario. Parla con Nonna Berta: ha il “!” sopra la testa.',
+        ? "Trascina a sinistra per muoverti (tasto Corri per correre), tocca il tasto rosso per attaccare (tienilo premuto per la raffica). Lo zaino in alto apre la bisaccia. Parla con Nonna Berta: ha il “!” sopra la testa."
+        : "WASD per muoverti, Maiusc per correre, J/Spazio o clic per attaccare, K e L abilità, U suprema, B para, F parla, I bisaccia. Tab apre il diario. Parla con Nonna Berta: ha il “!” sopra la testa.",
       10,
     );
   }
@@ -489,7 +731,7 @@ function saveWorld() {
 
 function leaveWorld() {
   if (outside) {
-    if (coop?.role === 'guest') guestLeaveHouse();
+    if (coop?.role === "guest") guestLeaveHouse();
     else exitHouse();
   }
   saveWorld();
@@ -499,7 +741,7 @@ function leaveWorld() {
   run = null;
   modal = false;
   paused = false;
-  show('hub');
+  show("hub");
 }
 
 /** Una sola scritta del luogo alla volta: una nuova prende il posto della precedente. */
@@ -508,10 +750,18 @@ let introTimers: number[] = [];
 function regionIntro(title: string, sub: string) {
   introTimers.forEach((t) => clearTimeout(t));
   introEl?.remove();
-  const el = h('div', { class: 'floor-intro' }, h('b', null, title), h('span', null, sub));
+  const el = h(
+    "div",
+    { class: "floor-intro" },
+    h("b", null, title),
+    h("span", null, sub),
+  );
   introEl = el;
   ui.append(el);
-  introTimers = [window.setTimeout(() => el.classList.add('out'), 1700), window.setTimeout(() => el.remove(), 2300)];
+  introTimers = [
+    window.setTimeout(() => el.classList.add("out"), 1700),
+    window.setTimeout(() => el.remove(), 2300),
+  ];
 }
 /** regione in cui si sta entrando: diventa quella vera solo dopo esserci rimasti un attimo */
 let pendingRegion: RegionId | null = null;
@@ -524,18 +774,33 @@ let clock = 0;
 function applyFame(levels: number) {
   if (!world || levels <= 0) return;
   world.refreshTeam(teamSlots(), true);
-  world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2.6, color: '#ffd23f' });
-  world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: `FAMA ${profile.fame}!`, color: '#ffd23f' });
-  hud.flash(`Fama ${profile.fame}! +${levels} punt${levels > 1 ? 'i' : 'o'} abilità: apri il Grimorio`, 'ult');
-  play('vittoria');
+  world.events.push({
+    k: "boom",
+    x: world.hero.x,
+    z: world.hero.z,
+    r: 2.6,
+    color: "#ffd23f",
+  });
+  world.events.push({
+    k: "testo",
+    x: world.hero.x,
+    z: world.hero.z,
+    text: `FAMA ${profile.fame}!`,
+    color: "#ffd23f",
+  });
+  hud.flash(
+    `Fama ${profile.fame}! +${levels} punt${levels > 1 ? "i" : "o"} abilità: apri il Grimorio`,
+    "ult",
+  );
+  play("vittoria");
 }
 
 function questNews(list: QuestDef[]) {
   for (const q of list) {
     const st = profile.quests[q.id];
-    if (st.s === 'pronta') {
-      hud.flash(`${q.title}: fatto! Torna da ${NPCS[q.giver].name}`, 'ult');
-      play('campana');
+    if (st.s === "pronta") {
+      hud.flash(`${q.title}: fatto! Torna da ${NPCS[q.giver].name}`, "ult");
+      play("campana");
     } else toast(`${q.title}: ${progressLabel(q, st)}`);
   }
   if (list.length) {
@@ -548,7 +813,14 @@ function freezeInput() {
   if (!world) return;
   const i = world.input;
   i.mx = i.mz = 0;
-  i.attack = i.attackTap = i.skill = i.skill2 = i.ult = i.use = i.potion = false;
+  i.attack =
+    i.attackTap =
+    i.skill =
+    i.skill2 =
+    i.ult =
+    i.use =
+    i.potion =
+      false;
   i.swap = null;
 }
 
@@ -559,46 +831,66 @@ function openTalk(id: string) {
   modal = true;
   freezeInput();
   const t = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
-  play('tap');
+  play("tap");
   dialogueBox(ui, t, (c) => {
     modal = false;
     if (!world || !run) return;
-    if (c.kind === 'accetta') {
+    if (c.kind === "accetta") {
       if (!accept(profile, c.quest)) return;
       profile.track = c.quest;
       syncQuestItems();
-      if (profile.quests[c.quest]?.s === 'pronta') {
+      if (profile.quests[c.quest]?.s === "pronta") {
         // l'avevi già fatta (es. il boss era già caduto): te la consegna subito, sorpreso
         refreshMarks();
         saveWorld();
         setTimeout(() => openTalk(id), 350);
         return;
       }
-      hud.flash(`Nuova missione: ${QUEST_BY_ID[c.quest].title}`, '');
-      play('campana');
-    } else if (c.kind === 'consegna') {
+      hud.flash(`Nuova missione: ${QUEST_BY_ID[c.quest].title}`, "");
+      play("campana");
+    } else if (c.kind === "consegna") {
       const q = QUEST_BY_ID[c.quest];
       const r = turnIn(profile, c.quest);
       if (!r) return;
-      if (q.reward.potions) run.potions = Math.min(MAX_POTIONS, run.potions + q.reward.potions);
+      if (q.reward.potions)
+        run.potions = Math.min(MAX_POTIONS, run.potions + q.reward.potions);
       if (profile.track === c.quest) delete profile.track;
       syncQuestItems();
-      world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: `+${q.reward.xp} XP`, color: '#9fe7ff' });
-      hud.flash(`Ricompensa: ${q.reward.xp} XP e ${q.reward.coins} monete`, 'ult');
-      play('forziere');
-      if (q.reward.pack) setTimeout(() => toast('Hai ricevuto una busta: aprila al campo base'), 600);
+      world.events.push({
+        k: "testo",
+        x: world.hero.x,
+        z: world.hero.z,
+        text: `+${q.reward.xp} XP`,
+        color: "#9fe7ff",
+      });
+      hud.flash(
+        `Ricompensa: ${q.reward.xp} XP e ${q.reward.coins} monete`,
+        "ult",
+      );
+      play("forziere");
+      if (q.reward.pack)
+        setTimeout(
+          () => toast("Hai ricevuto una busta: aprila al campo base"),
+          600,
+        );
       applyFame(r.levels);
       // se c'è il capitolo successivo, il personaggio continua a parlare
-      if (npcMark(profile, id) === '!') setTimeout(() => openTalk(id), 450);
-    } else if (c.kind === 'grimorio') openGrimoire();
-    else if (c.kind === 'negozio') openShop(c.shop);
-    else if (c.kind === 'falegname') openCarpenter();
-    else if (c.kind === 'cura') {
+      if (npcMark(profile, id) === "!") setTimeout(() => openTalk(id), 450);
+    } else if (c.kind === "grimorio") openGrimoire();
+    else if (c.kind === "negozio") openShop(c.shop);
+    else if (c.kind === "falegname") openCarpenter();
+    else if (c.kind === "cura") {
       world.restoreTeam();
       run.potions = Math.max(run.potions, 3);
-      world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2, color: '#7dff9a' });
-      toast('Mirta rimette in forze la squadra e ti riempie la bisaccia');
-      play('terme');
+      world.events.push({
+        k: "boom",
+        x: world.hero.x,
+        z: world.hero.z,
+        r: 2,
+        color: "#7dff9a",
+      });
+      toast("Mirta rimette in forze la squadra e ti riempie la bisaccia");
+      play("terme");
     }
     refreshMarks();
     saveWorld();
@@ -612,7 +904,7 @@ function openShop(id: ShopId) {
   modal = true;
   freezeInput();
   hud.hideHint();
-  if (id === 'galleria') {
+  if (id === "galleria") {
     catalogDialog(ui, profile, {
       onClose: () => {
         modal = false;
@@ -623,41 +915,67 @@ function openShop(id: ShopId) {
   const bought: string[] = [];
   shopDialog(ui, SHOPS[id], {
     coins: () => profile.coins,
-    offers: () => stock(id, profile, { potions: run!.potions, hero: world?.team[world.active].def.id }),
+    offers: () =>
+      stock(id, profile, {
+        potions: run!.potions,
+        hero: world?.team[world.active].def.id,
+      }),
     buy: (offer) => {
-      if (!world || !run) return 'chiuso';
-      const r = buy(id, offer, profile, { potions: run.potions, hero: world.team[world.active].def.id });
-      if (typeof r === 'string') {
+      if (!world || !run) return "chiuso";
+      const r = buy(id, offer, profile, {
+        potions: run.potions,
+        hero: world.team[world.active].def.id,
+      });
+      if (typeof r === "string") {
         toast(r);
         return r;
       }
       if (r.potions !== undefined) run.potions = r.potions;
       if (r.heal) {
         world.restoreTeam();
-        world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2, color: '#ffd166' });
+        world.events.push({
+          k: "boom",
+          x: world.hero.x,
+          z: world.hero.z,
+          r: 2,
+          color: "#ffd166",
+        });
       }
       if (r.weapon) bought.push(r.weapon);
       if (r.tech || r.level) teamChanged();
       if (r.level) {
-        world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2.4, color: '#ffd166' });
-        play('altare');
+        world.events.push({
+          k: "boom",
+          x: world.hero.x,
+          z: world.hero.z,
+          r: 2.4,
+          color: "#ffd166",
+        });
+        play("altare");
       }
-      play(r.tech || r.weapon ? 'forziere' : 'moneta');
+      play(r.tech || r.weapon ? "forziere" : "moneta");
       toast(r.msg);
       saveWorld();
       return null;
     },
     // alla Scuola d'armi si vede (e si cambia) l'eroe in campo: le tecniche sono le sue
     team:
-      id === 'maestro'
-        ? () => world!.team.map((sl, i) => ({ name: sl.def.name, portrait: portrait(sl.def.id, sl.skin), active: i === world!.active, alive: sl.alive }))
+      id === "maestro"
+        ? () =>
+            world!.team.map((sl, i) => ({
+              name: sl.def.name,
+              portrait: portrait(sl.def.id, sl.skin),
+              active: i === world!.active,
+              alive: sl.alive,
+            }))
         : undefined,
     swap: (i) => !!world && world.doSwap(i, true),
     onClose: () => {
       modal = false;
       refreshMarks();
       // le armi comprate si possono dare subito a un eroe, come quelle trovate
-      for (const w of bought) if (ARMA_BY_ID[w]) weaponQueue.push(ARMA_BY_ID[w]);
+      for (const w of bought)
+        if (ARMA_BY_ID[w]) weaponQueue.push(ARMA_BY_ID[w]);
       showNextWeapon();
     },
   });
@@ -669,40 +987,65 @@ function openShop(id: ShopId) {
  */
 function enterHouse(guestPlan?: Record<string, string>) {
   if (!world || !run || outside) return;
-  if (coop?.role === 'guest') {
+  if (coop?.role === "guest") {
     // chi si è unito chiede di entrare: è chi ospita a portare dentro tutti e due, nella sua casa
-    coop.link.send({ t: 'casa', posti: profile.casa?.posti ?? {} });
+    coop.link.send({ t: "casa", posti: profile.casa?.posti ?? {} });
     return;
   }
   if (modal && !guestPlan) return;
   if (guestPlan && (modal || paused)) {
-    coop?.link.send({ t: 'avviso', text: 'Il tuo amico è in un menu: riprova tra un attimo' });
+    coop?.link.send({
+      t: "avviso",
+      text: "Il tuo amico è in un menu: riprova tra un attimo",
+    });
     return;
   }
   saveWorld();
   const mine = !guestPlan;
-  if (mine) profile.casa = { ...profile.casa, visite: (profile.casa?.visite ?? 0) + 1, mobili: profile.casa?.mobili ?? [] };
+  if (mine)
+    profile.casa = {
+      ...profile.casa,
+      visite: (profile.casa?.visite ?? 0) + 1,
+      mobili: profile.casa?.mobili ?? [],
+    };
   saveProfile(profile);
   soupDone = false;
   const posti = guestPlan ?? profile.casa?.posti ?? {};
   const HOME = furnishedHouse(posti);
   outside = world;
-  const home = new World(HOME, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, safe: true });
+  const home = new World(HOME, outside.team, randomSeed(), run, {
+    active: outside.active,
+    needs: outside.needs,
+    safe: true,
+  });
   home.autoAim = settings.autoTarget;
   home.hero.face = Math.PI;
   // in due si entra insieme: la squadra dell'amico entra accanto, con la vita che aveva
   const p2 = outside.p2;
-  if (coop?.role === 'host' && p2 && !mine) {
+  if (coop?.role === "host" && p2 && !mine) {
     // è l'amico che ci porta nella sua casa: si entra insieme
     home.addPlayer2(p2.team, p2.active, true);
     home.p2Respawn = outside.p2Respawn;
-    home.sheltered = new Set([...outside.sheltered].map((t) => (t === p2.team ? p2.team : home.team)));
-    coop.link.send({ t: 'dentro', posti, owner: 'guest' });
-  } else if (coop?.role === 'host' && p2) splitFrom(outside, 'in casa');
+    home.sheltered = new Set(
+      [...outside.sheltered].map((t) => (t === p2.team ? p2.team : home.team)),
+    );
+    coop.link.send({ t: "dentro", posti, owner: "guest" });
+  } else if (coop?.role === "host" && p2) splitFrom(outside, "in casa");
   world = home;
-  houseOwner = mine ? 'mia' : 'amico';
-  showHouse(HOME, mine ? (p2 ? 'Casa tua · col tuo amico' : 'Riposa, cucina, cambiati e salva') : 'Sei ospite: forziere e cucina restano i tuoi');
-  if (mine && (profile.casa?.visite ?? 0) <= 1) hud.showHint('Letto: squadra in salute. Camino e sidro: bonus. Cucina: zuppa e piatti col pescato. Armadio: vestiti. Baule: armi. Forziere all’ingresso: deposita tutto, senza limiti. Diario: salvataggi.', 9);
+  houseOwner = mine ? "mia" : "amico";
+  showHouse(
+    HOME,
+    mine
+      ? p2
+        ? "Casa tua · col tuo amico"
+        : "Riposa, cucina, cambiati e salva"
+      : "Sei ospite: forziere e cucina restano i tuoi",
+  );
+  if (mine && (profile.casa?.visite ?? 0) <= 1)
+    hud.showHint(
+      "Letto: squadra in salute. Camino e sidro: bonus. Cucina: zuppa e piatti col pescato. Armadio: vestiti. Baule: armi. Forziere all’ingresso: deposita tutto, senza limiti. Diario: salvataggi.",
+      9,
+    );
 }
 
 /** Mostra l'interno della casa (per chi ospita e per chi si è unito). */
@@ -717,9 +1060,9 @@ function showHouse(HOME: HouseData, sub: string) {
   pickMusic();
   hud.attach(world);
   // in casa la minimappa del mondo non serve
-  hud.minimap.style.visibility = 'hidden';
-  play('arrivo');
-  regionIntro(houseOwner === 'mia' ? 'Casa tua' : 'Casa del tuo amico', sub);
+  hud.minimap.style.visibility = "hidden";
+  play("arrivo");
+  regionIntro(houseOwner === "mia" ? "Casa tua" : "Casa del tuo amico", sub);
 }
 
 /** Il forziere senza fondo di casa: ognuno ha il suo (anche in due). */
@@ -749,33 +1092,53 @@ function openStash() {
 }
 
 /** Chi si è unito: chi ospita ci ha portati in una casa. Il mondo specchio diventa la casa. */
-function guestEnterHouse(posti: Record<string, string>, owner: 'host' | 'guest') {
-  if (!world || !run || coop?.role !== 'guest') return;
+function guestEnterHouse(
+  posti: Record<string, string>,
+  owner: "host" | "guest",
+) {
+  if (!world || !run || coop?.role !== "guest") return;
   if (outside) guestLeaveHouse();
   const HOME = furnishedHouse(posti);
   outside = world;
-  const home = new World(HOME, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, safe: true });
+  const home = new World(HOME, outside.team, randomSeed(), run, {
+    active: outside.active,
+    needs: outside.needs,
+    safe: true,
+  });
   home.autoAim = settings.autoTarget;
-  home.units = home.units.filter((u) => u.kind === 'eroe');
+  home.units = home.units.filter((u) => u.kind === "eroe");
   world = home;
   lastSnap = null;
   guestStarted = false;
   soupDone = false;
-  houseOwner = owner === 'guest' ? 'mia' : 'amico';
-  showHouse(HOME, houseOwner === 'mia' ? 'Il tuo amico è entrato con te' : 'Sei ospite: forziere e cucina restano i tuoi');
+  houseOwner = owner === "guest" ? "mia" : "amico";
+  showHouse(
+    HOME,
+    houseOwner === "mia"
+      ? "Il tuo amico è entrato con te"
+      : "Sei ospite: forziere e cucina restano i tuoi",
+  );
 }
 
 /** Chi si è unito: chi ospita ci ha portati in un edificio. Stessa pianta, i mostri arrivano con lo stato. */
 function guestEnterBuilding(id: number, enemies: boolean) {
-  if (!world || !run || coop?.role !== 'guest') return;
+  if (!world || !run || coop?.role !== "guest") return;
   const b = MAP.buildings[id];
   if (!b) return;
   if (outside) guestLeaveHouse();
-  const data = generateInterior(b, enemies);
+  const data = generateInterior(
+    b,
+    enemies,
+    !!b.boss && profile.bosses.includes(b.boss),
+  );
   outside = world;
-  const w = new World(data, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, region: b.region });
+  const w = new World(data, outside.team, randomSeed(), run, {
+    active: outside.active,
+    needs: outside.needs,
+    region: b.region,
+  });
   w.autoAim = settings.autoTarget;
-  w.units = w.units.filter((u) => u.kind === 'eroe');
+  w.units = w.units.filter((u) => u.kind === "eroe");
   refreshChests(w);
   world = w;
   inside = data;
@@ -787,10 +1150,10 @@ function guestEnterBuilding(id: number, enemies: boolean) {
   view.enterHouse(data);
   view.snapCamera(w.hero.x, w.hero.z);
   hud.attach(w);
-  hud.minimap.style.visibility = 'hidden';
-  play('arrivo');
+  hud.minimap.style.visibility = "hidden";
+  play("arrivo");
   pickMusic();
-  regionIntro(b.name, 'Insieme al tuo amico: i bauli che apri sono tuoi');
+  regionIntro(b.name, "Insieme al tuo amico: i bauli che apri sono tuoi");
 }
 
 function guestLeaveHouse() {
@@ -804,8 +1167,8 @@ function guestLeaveHouse() {
   lastSnap = null;
   guestStarted = false;
   hud.attach(world);
-  hud.minimap.style.visibility = '';
-  play('arrivo');
+  hud.minimap.style.visibility = "";
+  play("arrivo");
   pickMusic();
 }
 
@@ -815,34 +1178,58 @@ function guestLeaveHouse() {
  */
 function enterBuilding(id: number, fromGuest = false) {
   if (!world || !run || outside) return;
-  if (coop?.role === 'guest') return;
+  if (coop?.role === "guest") return;
   if (modal || paused) {
-    if (fromGuest) coop?.link.send({ t: 'avviso', text: 'Il tuo amico è in un menu: riprova tra un attimo' });
+    if (fromGuest)
+      coop?.link.send({
+        t: "avviso",
+        text: "Il tuo amico è in un menu: riprova tra un attimo",
+      });
     return;
   }
   const b = MAP.buildings[id];
   if (!b) return;
   saveWorld();
   const cleared = profile.edifici[String(id)];
-  const withEnemies = !(cleared !== undefined && profile.tempo - cleared < RESPAWN_SECS);
+  const withEnemies = !(
+    cleared !== undefined && profile.tempo - cleared < RESPAWN_SECS
+  );
   if (!withEnemies) {
     /* ancora vuoto */
   } else if (cleared !== undefined) delete profile.edifici[String(id)];
-  const data = generateInterior(b, withEnemies);
+  const data = generateInterior(
+    b,
+    withEnemies,
+    !!b.boss && profile.bosses.includes(b.boss),
+  );
   outside = world;
-  const w = new World(data, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, region: b.region });
+  const w = new World(data, outside.team, randomSeed(), run, {
+    active: outside.active,
+    needs: outside.needs,
+    region: b.region,
+  });
   w.autoAim = settings.autoTarget;
   w.hero.face = Math.PI;
-  if (withEnemies && b.kind !== 'rovina') w.promoteElite();
+  if (withEnemies && b.kind !== "rovina" && b.kind !== "grotta")
+    w.promoteElite();
   refreshChests(w);
   // in due si entra insieme, come in casa: l'amico ha i suoi bauli e il suo bottino
   const p2 = outside.p2;
-  if (coop?.role === 'host' && p2 && fromGuest) {
+  if (coop?.role === "host" && p2 && fromGuest) {
     w.addPlayer2(p2.team, p2.active, true);
     w.p2Respawn = outside.p2Respawn;
-    w.sheltered = new Set([...outside.sheltered].map((t) => (t === p2.team ? p2.team : w.team)));
-    coop.link.send({ t: 'dentro', posti: {}, owner: 'host', bld: id, enemies: withEnemies });
-  } else if (coop?.role === 'host' && p2) splitFrom(outside, `in ${b.name.toLowerCase()}`);
+    w.sheltered = new Set(
+      [...outside.sheltered].map((t) => (t === p2.team ? p2.team : w.team)),
+    );
+    coop.link.send({
+      t: "dentro",
+      posti: {},
+      owner: "host",
+      bld: id,
+      enemies: withEnemies,
+    });
+  } else if (coop?.role === "host" && p2)
+    splitFrom(outside, `in ${b.name.toLowerCase()}`);
   world = w;
   inside = data;
   insideBld = b;
@@ -851,11 +1238,14 @@ function enterBuilding(id: number, fromGuest = false) {
   view.enterHouse(data);
   view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
   hud.attach(w);
-  hud.minimap.style.visibility = 'hidden';
-  play('arrivo');
+  hud.minimap.style.visibility = "hidden";
+  play("arrivo");
   pickMusic();
   const n = w.enemiesLeft();
-  regionIntro(b.name, n ? `${n} mostri · livello ${b.tier}` : 'Per ora è tranquillo');
+  regionIntro(
+    b.name,
+    n ? `${n} mostri · livello ${b.tier}` : "Per ora è tranquillo",
+  );
 }
 
 /**
@@ -866,14 +1256,28 @@ function splitFrom(out: World, where: string) {
   out.sheltered.add(out.team);
   const i = out.input;
   i.mx = i.mz = 0;
-  i.attack = i.attackTap = i.skill = i.skill2 = i.ult = i.use = i.potion = i.sprint = i.block = false;
+  i.attack =
+    i.attackTap =
+    i.skill =
+    i.skill2 =
+    i.ult =
+    i.use =
+    i.potion =
+    i.sprint =
+    i.block =
+      false;
   i.swap = null;
-  coop?.link.send({ t: 'avviso', text: `${myName()} è entrato ${where}: puoi continuare a esplorare` });
+  coop?.link.send({
+    t: "avviso",
+    text: `${myName()} è entrato ${where}: puoi continuare a esplorare`,
+  });
 }
 
 /** Il mondo in cui sta l'amico, se non è lo stesso di chi ospita (separati). */
 function splitWorld(): World | null {
-  return coop?.role === 'host' && world && !world.p2 && outside?.p2 ? outside : null;
+  return coop?.role === "host" && world && !world.p2 && outside?.p2
+    ? outside
+    : null;
 }
 
 /** Il mondo che contiene la squadra dell'amico (insieme o separati). */
@@ -891,10 +1295,28 @@ function p2JoinInside() {
   out.sheltered.delete(p2.team);
   world.addPlayer2(p2.team, p2.active, true);
   world.p2Respawn = out.p2Respawn;
-  world.events.push({ k: 'boom', x: world.p2!.hero.x, z: world.p2!.hero.z, r: 1.4, color: '#9fe7ff' });
-  if (insideBld) coop?.link.send({ t: 'dentro', posti: {}, owner: 'host', bld: insideBld.id, enemies: world.enemiesLeft() > 0 });
-  else coop?.link.send({ t: 'dentro', posti: profile.casa?.posti ?? {}, owner: 'host' });
-  hud.flash(`${peerName || 'Il tuo amico'} è entrato`, 'ult');
+  world.events.push({
+    k: "boom",
+    x: world.p2!.hero.x,
+    z: world.p2!.hero.z,
+    r: 1.4,
+    color: "#9fe7ff",
+  });
+  if (insideBld)
+    coop?.link.send({
+      t: "dentro",
+      posti: {},
+      owner: "host",
+      bld: insideBld.id,
+      enemies: world.enemiesLeft() > 0,
+    });
+  else
+    coop?.link.send({
+      t: "dentro",
+      posti: profile.casa?.posti ?? {},
+      owner: "host",
+    });
+  hud.flash(`${peerName || "Il tuo amico"} è entrato`, "ult");
 }
 
 /** L'amico esce da solo: torna nel mondo aperto, chi ospita resta dentro. */
@@ -908,32 +1330,38 @@ function p2LeaveInside() {
   outside.p2Respawn = resp;
   if (paused2) outside.sheltered.add(p2.team);
   outside.sheltered.add(outside.team);
-  coop?.link.send({ t: 'fuori' });
-  hud.flash(`${peerName || 'Il tuo amico'} è uscito a esplorare`, 'ult');
+  coop?.link.send({ t: "fuori" });
+  hud.flash(`${peerName || "Il tuo amico"} è uscito a esplorare`, "ult");
 }
 
 /** Separati: gli eventi del mondo aperto dell'amico. Le porte lo portano dentro da chi ospita. */
 function splitEvents(out: World) {
   for (const e of out.events as (GameEvent & { p2?: boolean })[]) {
-    if (!e.p2 || e.k !== 'edificio') continue;
+    if (!e.p2 || e.k !== "edificio") continue;
     if (insideBld && e.id === insideBld.id) setTimeout(p2JoinInside, 0);
-    else coop?.link.send({ t: 'avviso', text: insideBld ? `${myName()} è in ${insideBld.name.toLowerCase()}: entrate lì insieme` : `${myName()} è in casa: aspetta che esca o raggiungilo` });
+    else
+      coop?.link.send({
+        t: "avviso",
+        text: insideBld
+          ? `${myName()} è in ${insideBld.name.toLowerCase()}: entrate lì insieme`
+          : `${myName()} è in casa: aspetta che esca o raggiungilo`,
+      });
   }
   out.events.length = 0;
 }
 
 function exitHouse() {
   if (!outside || !world) return;
-  if (coop?.role === 'guest') {
+  if (coop?.role === "guest") {
     // lo chiede a chi ospita (una volta al secondo, anche se resta sulla soglia)
     if (performance.now() - exitAsked > 1000) {
       exitAsked = performance.now();
-      coop.link.send({ t: 'esci' });
+      coop.link.send({ t: "esci" });
     }
     return;
   }
   const room = world;
-  const keep = room.hero.buffs.filter((b) => b.id === 'camino');
+  const keep = room.hero.buffs.filter((b) => b.id === "camino");
   outside.coins += room.coins;
   outside.kills += room.kills;
   world = outside;
@@ -946,7 +1374,7 @@ function exitHouse() {
     x = insideBld.door.x + 0.5;
     z = insideBld.door.y + 1.4;
   } else {
-    const door = world.props.find((p) => p.kind === 'casa');
+    const door = world.props.find((p) => p.kind === "casa");
     x = door ? door.x + 1 : world.hero.x;
     z = door ? door.z + 0.9 : world.hero.z;
   }
@@ -958,21 +1386,23 @@ function exitHouse() {
   // eravamo separati: l'amico è già fuori, si torna solo visibili e attaccabili
   if (!room.p2 && world.p2) {
     world.sheltered.delete(world.team);
-    coop?.link.send({ t: 'avviso', text: `${myName()} è uscito` });
+    coop?.link.send({ t: "avviso", text: `${myName()} è uscito` });
   }
   // in due si esce insieme: l'amico ricompare accanto, con la vita che ha adesso
   if (room.p2 && world.p2) {
     const p2 = room.p2;
     world.addPlayer2(p2.team, p2.active, true);
     world.p2Respawn = room.p2Respawn;
-    world.sheltered = new Set([...room.sheltered].map((t) => (t === room.team ? world!.team : t)));
-    coop?.link.send({ t: 'fuori' });
+    world.sheltered = new Set(
+      [...room.sheltered].map((t) => (t === room.team ? world!.team : t)),
+    );
+    coop?.link.send({ t: "fuori" });
   }
-  houseOwner = 'mia';
+  houseOwner = "mia";
   view.snapCamera(x, z);
   hud.attach(world);
-  hud.minimap.style.visibility = '';
-  play('arrivo');
+  hud.minimap.style.visibility = "";
+  play("arrivo");
   pickMusic();
   saveWorld();
 }
@@ -980,7 +1410,7 @@ function exitHouse() {
 /** Chiude i bauli aperti da poco e riapre quelli il cui tempo è passato (vale per mondo ed edifici). */
 function refreshChests(w: World) {
   for (const p of w.props) {
-    if (p.kind !== 'scrigno' || !p.key) continue;
+    if (p.kind !== "scrigno" || !p.key) continue;
     const t = profile.bauli[p.key];
     const shut = t !== undefined && profile.tempo - t < RESPAWN_SECS;
     if (t !== undefined && !shut) {
@@ -994,7 +1424,8 @@ function refreshChests(w: World) {
 
 function hashKey(k: string) {
   let x = 2166136261;
-  for (let i = 0; i < k.length; i++) x = Math.imul(x ^ k.charCodeAt(i), 16777619);
+  for (let i = 0; i < k.length; i++)
+    x = Math.imul(x ^ k.charCodeAt(i), 16777619);
   return x >>> 0;
 }
 
@@ -1006,8 +1437,12 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
   let loot = lootLeft.get(key);
   let gear: GearDef | null = null;
   // già svuotato (da chi gioca su questo telefono): torna pieno dopo un po'
-  if (!loot && profile.bauli[key] !== undefined && profile.tempo - profile.bauli[key] < RESPAWN_SECS) {
-    toast('Hai già svuotato questo baule: torna più tardi');
+  if (
+    !loot &&
+    profile.bauli[key] !== undefined &&
+    profile.tempo - profile.bauli[key] < RESPAWN_SECS
+  ) {
+    toast("Hai già svuotato questo baule: torna più tardi");
     refreshChests(w);
     return;
   }
@@ -1016,7 +1451,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
     loot = rollLoot(tier, () => rng.next(), rich);
     if (profile.bauli[key] === undefined) {
       profile.bauli[key] = profile.tempo;
-      if (!outside || insideBld) daily({ kind: 'baule' });
+      if (!outside || insideBld) daily({ kind: "baule" });
     }
     gear = rollGear(tier, profile.gear, () => rng.next(), rich);
   }
@@ -1031,8 +1466,8 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
     potions: () => r.potions,
     maxPotions: MAX_POTIONS,
     take: (id, n) => {
-      const guest = coop?.role === 'guest';
-      if (id === 'monete') {
+      const guest = coop?.role === "guest";
+      if (id === "monete") {
         // in due le monete del proprio baule vanno nel proprio borsello
         if (guest) {
           profile.coins += n;
@@ -1040,10 +1475,10 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
         } else w.coins += n;
         return n;
       }
-      if (id === 'pozione') {
+      if (id === "pozione") {
         const k = Math.max(0, Math.min(n, MAX_POTIONS - r.potions));
         r.potions += k;
-        if (guest && k) coop!.link.send({ t: 'pozioni', n: k });
+        if (guest && k) coop!.link.send({ t: "pozioni", n: k });
         return k;
       }
       const k = addItem(profile.inv, id, n);
@@ -1054,7 +1489,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
       modal = false;
       if (l.coins || l.potions || l.items.length) {
         lootLeft.set(key, l);
-        toast('Quello che hai lasciato resta nel baule');
+        toast("Quello che hai lasciato resta nel baule");
       } else lootLeft.delete(key);
       refreshChests(w);
       saveWorld();
@@ -1064,7 +1499,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
 }
 
 /** La bisaccia: usa e getta oggetti; il gioco resta fermo mentre è aperta. */
-function openInventory(start: 'bag' | 'equip' = 'bag') {
+function openInventory(start: "bag" | "equip" = "bag") {
   if (!world || !run || modal || paused) return;
   const r = run;
   modal = true;
@@ -1077,20 +1512,20 @@ function openInventory(start: 'bag' | 'equip' = 'bag') {
     needs: () => world!.needs,
     use: (id) => {
       const w = world;
-      if (!w) return 'chiuso';
-      if (id === 'pozione') {
-        if (coop?.role === 'guest') {
+      if (!w) return "chiuso";
+      if (id === "pozione") {
+        if (coop?.role === "guest") {
           w.input.potion = true;
           return null;
         }
-        return w.usePotion() ? null : 'Non serve adesso';
+        return w.usePotion() ? null : "Non serve adesso";
       }
       const why = w.itemBlock(id);
       if (why) return why;
-      if (!removeItem(profile.inv, id, 1)) return 'Non ne hai più';
+      if (!removeItem(profile.inv, id, 1)) return "Non ne hai più";
       // in due chi si è unito manda l'oggetto a chi ospita, che lo applica alla sua squadra
-      if (coop?.role === 'guest') {
-        coop.link.send({ t: 'usa', id });
+      if (coop?.role === "guest") {
+        coop.link.send({ t: "usa", id });
         saveProfile(profile);
         return null;
       }
@@ -1105,7 +1540,17 @@ function openInventory(start: 'bag' | 'equip' = 'bag') {
     },
     sort: () => sortInv(profile.inv),
     start,
-    team: () => profile.team.map((id) => ({ id, def: heroById(id), skin: profile.heroes[id].skin, arma: profile.heroes[id].arma, worn: Object.fromEntries(SLOTS.map((k) => [k, profile.heroes[id][k]])) as Partial<Record<GearSlot, string>>, stats: teamSlots().find((s) => s.def.id === id)?.stats })),
+    team: () =>
+      profile.team.map((id) => ({
+        id,
+        def: heroById(id),
+        skin: profile.heroes[id].skin,
+        arma: profile.heroes[id].arma,
+        worn: Object.fromEntries(
+          SLOTS.map((k) => [k, profile.heroes[id][k]]),
+        ) as Partial<Record<GearSlot, string>>,
+        stats: teamSlots().find((s) => s.def.id === id)?.stats,
+      })),
     activeHero: () => world?.team[world.active]?.def.id ?? profile.team[0],
     equip: (heroId, slot, id) => {
       const err = equipGear(heroId, slot, id);
@@ -1163,15 +1608,28 @@ function showNextWeapon() {
 }
 
 function equipWeapon(heroId: string, armaId: string) {
-  for (const id of Object.keys(profile.heroes)) if (profile.heroes[id].arma === armaId) delete profile.heroes[id].arma;
+  for (const id of Object.keys(profile.heroes))
+    if (profile.heroes[id].arma === armaId) delete profile.heroes[id].arma;
   profile.heroes[heroId].arma = armaId;
   saveProfile(profile);
   if (!world) return;
   teamChanged();
   const a = ARMA_BY_ID[armaId];
   if (world.team[world.active].def.id === heroId) {
-    world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.8, color: a.glow ?? '#ffe9a0' });
-    world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: a.name, color: a.glow ?? '#ffe9a0' });
+    world.events.push({
+      k: "boom",
+      x: world.hero.x,
+      z: world.hero.z,
+      r: 1.8,
+      color: a.glow ?? "#ffe9a0",
+    });
+    world.events.push({
+      k: "testo",
+      x: world.hero.x,
+      z: world.hero.z,
+      text: a.name,
+      color: a.glow ?? "#ffe9a0",
+    });
   } else toast(`${heroById(heroId).name} impugna ${a.name}`);
 }
 
@@ -1181,13 +1639,15 @@ function lootChest(idx: number) {
   profile.chests.push(idx);
   const c = MAP.chests[idx];
   const reg = regionOf(MAP, c.x + 0.5, c.y + 0.5);
-  const rank = MAP.chests.slice(0, idx).filter((o) => regionOf(MAP, o.x + 0.5, o.y + 0.5) === reg).length;
+  const rank = MAP.chests
+    .slice(0, idx)
+    .filter((o) => regionOf(MAP, o.x + 0.5, o.y + 0.5) === reg).length;
   const a = chestPool(reg)[rank];
   if (a) grantWeapon(a);
   else {
     run!.potions = Math.min(MAX_POTIONS, run!.potions + 1);
-    if (coop?.role === 'guest') coop.link.send({ t: 'pozioni', n: 1 });
-    toast('Nel forziere c’è anche una pozione');
+    if (coop?.role === "guest") coop.link.send({ t: "pozioni", n: 1 });
+    toast("Nel forziere c’è anche una pozione");
     saveWorld();
   }
 }
@@ -1207,65 +1667,118 @@ function openArmory() {
   });
 }
 
-function drawMarkers(g: CanvasRenderingContext2D, sx: number, sy: number, k: number, full: boolean) {
+function drawMarkers(
+  g: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  k: number,
+  full: boolean,
+) {
   if (!world) return;
   const dot = (x: number, z: number, r: number, c: string) => {
     g.fillStyle = c;
-    g.fillRect(Math.round((x - sx) * k - r), Math.round((z - sy) * k - r), r * 2, r * 2);
+    g.fillRect(
+      Math.round((x - sx) * k - r),
+      Math.round((z - sy) * k - r),
+      r * 2,
+      r * 2,
+    );
   };
   if (!full)
     for (const u of world.units) {
-      if (u.team !== 'mostri' || u.dead) continue;
-      dot(u.x, u.z, u.boss ? 3 : 1.5, u.boss ? '#ff3030' : '#d04040');
+      if (u.team !== "mostri" || u.dead) continue;
+      dot(u.x, u.z, u.boss ? 3 : 1.5, u.boss ? "#ff3030" : "#d04040");
     }
-  for (const [id, l] of Object.entries(LAIRS)) if (!profile.bosses.includes(id)) dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, '#ff3030');
+  for (const [id, l] of Object.entries(LAIRS))
+    if (!profile.bosses.includes(id))
+      dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, "#ff3030");
   // forzieri che custodiscono ancora un'arma (oro) e altari delle armi leggendarie (viola)
   MAP.chests.forEach((c, i) => {
-    if (!profile.chests.includes(i)) dot(c.x + 0.5, c.y + 0.5, 1.5, '#ffd23f');
+    if (!profile.chests.includes(i)) dot(c.x + 0.5, c.y + 0.5, 1.5, "#ffd23f");
   });
-  for (const a of MAP.altars) if (!profile.armi.includes(a.arma)) dot(a.x + 0.5, a.y + 0.5, 2.5, '#c77dff');
+  for (const a of MAP.altars)
+    if (!profile.armi.includes(a.arma))
+      dot(a.x + 0.5, a.y + 0.5, 2.5, "#c77dff");
   // edifici esplorabili: azzurro se ci sono mostri, grigio se ripuliti da poco
   for (const b of MAP.buildings) {
     const t = profile.edifici[String(b.id)];
     const calm = t !== undefined && profile.tempo - t < RESPAWN_SECS;
     const r = full ? 3.5 : 2.5;
-    dot(b.door.x + 0.5, b.door.y - b.h / 2, r + 1, '#000000');
-    dot(b.door.x + 0.5, b.door.y - b.h / 2, r, calm ? '#8a8a96' : '#7fb8ff');
+    dot(b.door.x + 0.5, b.door.y - b.h / 2, r + 1, "#000000");
+    dot(b.door.x + 0.5, b.door.y - b.h / 2, r, calm ? "#8a8a96" : "#7fb8ff");
   }
   for (const n of MAP.npcs) {
     const m = npcMark(profile, n.id);
     const trader = MERCHANTS.some((x) => x.shop === n.id);
-    dot(n.x + 0.5, n.y + 0.5, m || trader ? 2.5 : 1.5, m === '?' ? '#7dff9a' : m === '!' ? '#ffd23f' : trader ? '#5ce1e6' : '#c8c0b0');
+    dot(
+      n.x + 0.5,
+      n.y + 0.5,
+      m || trader ? 2.5 : 1.5,
+      m === "?"
+        ? "#7dff9a"
+        : m === "!"
+          ? "#ffd23f"
+          : trader
+            ? "#5ce1e6"
+            : "#c8c0b0",
+    );
   }
-  for (const st of stones()) dot(st.x, st.z, 2, profile.pietre.includes(st.name!) ? '#5ef0ff' : '#6a7078');
-  if (wevent) dot(wevent.x, wevent.z, 3, Math.floor(performance.now() / 600) % 2 ? '#ff5a8a' : '#ffffff');
+  for (const st of stones())
+    dot(
+      st.x,
+      st.z,
+      2,
+      profile.pietre.includes(st.name!) ? "#5ef0ff" : "#6a7078",
+    );
+  if (wevent)
+    dot(
+      wevent.x,
+      wevent.z,
+      3,
+      Math.floor(performance.now() / 600) % 2 ? "#ff5a8a" : "#ffffff",
+    );
   if (target) {
     const blink = Math.floor(performance.now() / 300) % 2 === 0;
-    dot(target.x, target.z, 3.5, blink ? '#ffd23f' : '#ff9a2a');
+    dot(target.x, target.z, 3.5, blink ? "#ffd23f" : "#ff9a2a");
   }
   // l'altro giocatore: punto azzurro, più grande, sotto il mio
   const ph = outside ? null : partnerHero();
   if (ph) {
-    dot(ph.x, ph.z, 3.5, '#1a1210');
-    dot(ph.x, ph.z, 2.5, '#5ab0ff');
+    dot(ph.x, ph.z, 3.5, "#1a1210");
+    dot(ph.x, ph.z, 2.5, "#5ab0ff");
   }
   // l'eroe: punto bianco con il muso verso dove guarda
   const h = outHero();
-  dot(h.x, h.z, 2.5, '#ffffff');
-  dot(h.x + Math.sin(h.face) * (3 / k), h.z + Math.cos(h.face) * (3 / k), 1, '#ffffff');
+  dot(h.x, h.z, 2.5, "#ffffff");
+  dot(
+    h.x + Math.sin(h.face) * (3 / k),
+    h.z + Math.cos(h.face) * (3 / k),
+    1,
+    "#ffffff",
+  );
 }
 
 function drawMinimap() {
   if (!world) return;
   const cv = hud.minimap;
-  const g = cv.getContext('2d')!;
+  const g = cv.getContext("2d")!;
   g.imageSmoothingEnabled = false;
   const k = 3;
   const vw = cv.width / k;
   const vh = cv.height / k;
   const sx = Math.max(0, Math.min(MAP.w - vw, outHero().x - vw / 2));
   const sy = Math.max(0, Math.min(MAP.h - vh, outHero().z - vh / 2));
-  g.drawImage(minimapBase, sx, sy, Math.min(vw, MAP.w - sx), Math.min(vh, MAP.h - sy), 0, 0, Math.min(vw, MAP.w - sx) * k, Math.min(vh, MAP.h - sy) * k);
+  g.drawImage(
+    minimapBase,
+    sx,
+    sy,
+    Math.min(vw, MAP.w - sx),
+    Math.min(vh, MAP.h - sy),
+    0,
+    0,
+    Math.min(vw, MAP.w - sx) * k,
+    Math.min(vh, MAP.h - sy) * k,
+  );
   drawMarkers(g, sx, sy, k, false);
 }
 
@@ -1275,24 +1788,88 @@ function drawMinimap() {
  * ognuna prova sotto, sopra, a destra e a sinistra del suo segno e salta se non c'è posto.
  */
 /** Il riquadro del villaggio: tutte le botteghe e gli abitanti, con un po' di margine. */
+/** "Bottega del fabbro" → "Fabbro", "Galleria delle skin" → "Galleria": il nome breve per la mappa. */
+function shortShop(name: string): string {
+  const m = name.match(
+    /^(?:Bottega|Banco|Negozio)\s+(?:del(?:la|l'|lo)?|di)\s*(.+)$/i,
+  );
+  const n = m ? m[1] : name;
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+
+/** Centro di ogni regione (media delle sue caselle, spostata sulla casella della regione più vicina). */
+let regionCentersCache: [RegionId, { x: number; y: number }][] | null = null;
+function regionCenters() {
+  if (regionCentersCache) return regionCentersCache;
+  const acc = new Map<number, { x: number; y: number; n: number }>();
+  for (let y = 0; y < MAP.h; y += 2)
+    for (let x = 0; x < MAP.w; x += 2) {
+      const r = MAP.region[y * MAP.w + x];
+      const a = acc.get(r) ?? { x: 0, y: 0, n: 0 };
+      a.x += x;
+      a.y += y;
+      a.n++;
+      acc.set(r, a);
+    }
+  const out: [RegionId, { x: number; y: number }][] = [];
+  for (const [r, a] of acc) {
+    const id = REGION_IDS[r];
+    if (!id || id === "villaggio") continue;
+    let cx = a.x / a.n;
+    let cy = a.y / a.n;
+    // una regione a "C" può avere il centro fuori da sé: si prende la sua casella più vicina
+    if (MAP.region[Math.round(cy) * MAP.w + Math.round(cx)] !== r) {
+      let best = Infinity;
+      for (let y = 0; y < MAP.h; y += 2)
+        for (let x = 0; x < MAP.w; x += 2)
+          if (MAP.region[y * MAP.w + x] === r) {
+            const d = (x - cx) ** 2 + (y - cy) ** 2;
+            if (d < best) ((best = d), (cx = x), (cy = y));
+          }
+    }
+    out.push([id, { x: cx, y: cy }]);
+  }
+  return (regionCentersCache = out);
+}
+
+const MAP_SHORT: Partial<Record<string, string>> = {
+  taverna: "Taverna",
+  emporio: "Emporio",
+  sarto: "Sartoria",
+  galleria: "Galleria",
+  maestro: "Scuola d’armi",
+  erboristeria: "Erboristeria",
+};
+
 const villageBox = (() => {
   const xs: number[] = [];
   const ys: number[] = [];
-  for (const ho of MAP.houses) if (ho.shop) xs.push(ho.x, ho.x + ho.w), ys.push(ho.y, ho.y + ho.h);
-  for (const n of MAP.npcs) if (Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) < 34) xs.push(n.x), ys.push(n.y);
+  for (const ho of MAP.houses)
+    if (ho.shop) (xs.push(ho.x, ho.x + ho.w), ys.push(ho.y, ho.y + ho.h));
+  for (const n of MAP.npcs)
+    if (Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) < 44)
+      (xs.push(n.x), ys.push(n.y));
   const pad = 4;
-  return { x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, y0: Math.min(...ys) - pad, y1: Math.max(...ys) + pad };
+  return {
+    x0: Math.min(...xs) - pad,
+    x1: Math.max(...xs) + pad,
+    y0: Math.min(...ys) - pad,
+    y1: Math.max(...ys) + pad,
+  };
 })();
 
 function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
   if (!world) return;
-  const g = cv.getContext('2d')!;
+  const g = cv.getContext("2d")!;
   g.imageSmoothingEnabled = false;
   const W = cv.width;
   const H = cv.height;
   // scala di partenza: il mondo intero in larghezza, o il villaggio intero con tutte le botteghe
   const vb = villageBox;
-  const k0 = mode === 'villaggio' ? Math.min(W / (vb.x1 - vb.x0), H / (vb.y1 - vb.y0)) : Math.min(W / MAP.w, H / MAP.h);
+  const k0 =
+    mode === "villaggio"
+      ? Math.min(W / (vb.x1 - vb.x0), H / (vb.y1 - vb.y0))
+      : Math.min(W / MAP.w, H / MAP.h);
   const k = k0 * view.zoom;
   const hero0 = outHero();
   const v2 = view as MapView & { onHero?: boolean };
@@ -1302,36 +1879,58 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
     v2.onHero = false;
   }
   if (view.cx === null || view.cy === null) {
-    view.cx = mode === 'villaggio' ? (vb.x0 + vb.x1) / 2 : W / k0 / 2;
-    view.cy = mode === 'villaggio' ? (vb.y0 + vb.y1) / 2 : H / k0 / 2;
+    view.cx = mode === "villaggio" ? (vb.x0 + vb.x1) / 2 : W / k0 / 2;
+    view.cy = mode === "villaggio" ? (vb.y0 + vb.y1) / 2 : H / k0 / 2;
   }
   // la mappa non esce mai dal riquadro: il centro resta dove si vede ancora terra
   const hw = W / k / 2;
   const hhv = H / k / 2;
-  view.cx = MAP.w > hw * 2 ? Math.max(hw, Math.min(MAP.w - hw, view.cx)) : MAP.w / 2;
-  view.cy = MAP.h > hhv * 2 ? Math.max(hhv, Math.min(MAP.h - hhv, view.cy)) : MAP.h / 2;
+  view.cx =
+    MAP.w > hw * 2 ? Math.max(hw, Math.min(MAP.w - hw, view.cx)) : MAP.w / 2;
+  view.cy =
+    MAP.h > hhv * 2 ? Math.max(hhv, Math.min(MAP.h - hhv, view.cy)) : MAP.h / 2;
   view.k = k;
-  if (mode === 'mondo') mapK = k;
+  if (mode === "mondo") mapK = k;
   const sx = view.cx - hw;
   const sy = view.cy - hhv;
-  g.fillStyle = '#0a0709';
+  g.fillStyle = "#0a0709";
   g.fillRect(0, 0, W, H);
   // solo la parte di mappa che esiste: Safari (iPhone) non disegna NIENTE se il ritaglio esce
   // dall'immagine, e la mappa restava nera con le sole scritte
   {
-    const x0 = Math.max(0, sx), y0 = Math.max(0, sy);
-    const x1 = Math.min(MAP.w, sx + W / k), y1 = Math.min(MAP.h, sy + H / k);
-    if (x1 > x0 && y1 > y0) g.drawImage(minimapBase, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * k, (y0 - sy) * k, (x1 - x0) * k, (y1 - y0) * k);
+    const x0 = Math.max(0, sx),
+      y0 = Math.max(0, sy);
+    const x1 = Math.min(MAP.w, sx + W / k),
+      y1 = Math.min(MAP.h, sy + H / k);
+    if (x1 > x0 && y1 > y0)
+      g.drawImage(
+        minimapBase,
+        x0,
+        y0,
+        x1 - x0,
+        y1 - y0,
+        (x0 - sx) * k,
+        (y0 - sy) * k,
+        (x1 - x0) * k,
+        (y1 - y0) * k,
+      );
   }
   // di notte la mappa si vede uguale, appena più scura e fredda
   if (isNight) {
-    g.fillStyle = 'rgba(12,16,40,0.22)';
+    g.fillStyle = "rgba(12,16,40,0.22)";
     g.fillRect(0, 0, W, H);
   }
   // vignettatura ai bordi, come una pergamena vecchia
-  const vg = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.7);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(10,6,4,0.55)');
+  const vg = g.createRadialGradient(
+    W / 2,
+    H / 2,
+    H * 0.35,
+    W / 2,
+    H / 2,
+    W * 0.7,
+  );
+  vg.addColorStop(0, "rgba(0,0,0,0)");
+  vg.addColorStop(1, "rgba(10,6,4,0.55)");
   g.fillStyle = vg;
   g.fillRect(0, 0, W, H);
   const P = (x: number, z: number) => [(x - sx) * k, (z - sy) * k] as const;
@@ -1340,43 +1939,118 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
   const fs = Math.min(2, Math.max(1, (W / (cv.clientWidth || W)) * 0.7));
   const taken: [number, number, number, number][] = [];
   // i tasti dello zoom stanno sopra la mappa in basso a destra: lì le scritte non vanno
-  const zb = cv.parentElement?.querySelector('.map-zoom')?.getBoundingClientRect();
+  const zb = cv.parentElement
+    ?.querySelector(".map-zoom")
+    ?.getBoundingClientRect();
   const cr = cv.getBoundingClientRect();
   if (zb && cr.width > 0) {
     const sc = W / cr.width;
-    taken.push([(zb.left - cr.left - 6) * sc, (zb.top - cr.top - 6) * sc, (zb.width + 12) * sc, (zb.height + 12) * sc]);
+    taken.push([
+      (zb.left - cr.left - 6) * sc,
+      (zb.top - cr.top - 6) * sc,
+      (zb.width + 12) * sc,
+      (zb.height + 12) * sc,
+    ]);
   }
-  const free = (r: [number, number, number, number]) => r[0] > 2 && r[1] > 2 && r[0] + r[2] < W - 2 && r[1] + r[3] < H - 2 && !taken.some((o) => r[0] < o[0] + o[2] && r[0] + r[2] > o[0] && r[1] < o[1] + o[3] && r[1] + r[3] > o[1]);
-  const label = (text: string, x: number, y: number, size0: number, color: string, off = 10, center = false) => {
+  const free = (r: [number, number, number, number]) =>
+    r[0] > 2 &&
+    r[1] > 2 &&
+    r[0] + r[2] < W - 2 &&
+    r[1] + r[3] < H - 2 &&
+    !taken.some(
+      (o) =>
+        r[0] < o[0] + o[2] &&
+        r[0] + r[2] > o[0] &&
+        r[1] < o[1] + o[3] &&
+        r[1] + r[3] > o[1],
+    );
+  const label = (
+    text: string,
+    x: number,
+    y: number,
+    size0: number,
+    color: string,
+    off = 10,
+    center = false,
+    inRegion = -1,
+  ) => {
     const size = Math.round(size0 * fs);
     off *= fs;
     g.font = `700 ${size}px "Pixelify Sans", sans-serif`;
     const w = g.measureText(text).width + 6;
     const hh = size + 4;
-    const tries: [number, number][] = center ? [[x - w / 2, y - hh / 2], [x - w / 2, y - hh / 2 - hh], [x - w / 2, y + hh / 2], [x - w / 2 - w / 3, y - hh / 2], [x - w / 2 + w / 3, y - hh / 2], [x - w / 2, y - hh / 2 - 2 * hh], [x - w / 2, y + hh * 1.5]] : [[x - w / 2, y + off], [x - w / 2, y - off - hh], [x + off, y - hh / 2], [x - off - w, y - hh / 2]];
+    const tries: [number, number][] = center
+      ? [
+          [x - w / 2, y - hh / 2],
+          [x - w / 2, y - hh / 2 - hh],
+          [x - w / 2, y + hh / 2],
+          [x - w / 2 - w / 3, y - hh / 2],
+          [x - w / 2 + w / 3, y - hh / 2],
+          [x - w / 2, y - hh / 2 - 2 * hh],
+          [x - w / 2, y + hh * 1.5],
+        ]
+      : [
+          [x - w / 2, y + off],
+          [x - w / 2, y - off - hh],
+          [x + off, y - hh / 2],
+          [x - off - w, y - hh / 2],
+        ];
+    // se i posti vicini sono occupati, si cerca più in là a spirale (i nomi delle zone devono esserci sempre)
+    const spiral = center ? 18 : 8;
+    for (let i = 1; i <= spiral; i++) {
+      const a = i * 2.4;
+      const d = (center ? hh * 0.9 : off + hh * 0.5) * (1 + i * 0.28);
+      tries.push([
+        x - w / 2 + Math.cos(a) * d * 1.6,
+        y - hh / 2 + Math.sin(a) * d,
+      ]);
+    }
     // l'ancora deve vedersi; la scritta poi si sposta dentro il riquadro, mai tagliata dal bordo
     if (x < -4 || y < -4 || x > W + 4 || y > H + 4) return false;
-    for (const [tx, ty] of tries) {
-      const rx = Math.max(4, Math.min(W - w - 4, tx));
-      const ry = Math.max(4, Math.min(H - hh - 4, ty));
-      const r: [number, number, number, number] = [rx, ry, w, hh];
-      if (!free(r)) continue;
-      taken.push(r);
-      g.textAlign = 'left';
-      g.textBaseline = 'top';
-      g.lineJoin = 'round';
-      g.lineWidth = Math.max(3, size / 4);
-      g.strokeStyle = 'rgba(8,5,4,0.92)';
-      g.strokeText(text, rx + 3, ry + 2);
-      g.fillStyle = color;
-      g.fillText(text, rx + 3, ry + 2);
-      return true;
-    }
+    // per i nomi delle zone: prima solo sopra la loro terra, poi (se non c'è posto) appena accanto
+    const passes = inRegion >= 0 ? [tries, tries.slice(0, 7)] : [tries];
+    for (let pass = 0; pass < passes.length; pass++)
+      for (const [tx, ty] of passes[pass]) {
+        const rx = Math.max(4, Math.min(W - w - 4, tx));
+        const ry = Math.max(4, Math.min(H - hh - 4, ty));
+        const r: [number, number, number, number] = [rx, ry, w, hh];
+        if (!free(r)) continue;
+        // il nome di una zona sta sopra la sua terra: il centro della scritta deve cadere nella regione
+        if (inRegion >= 0 && pass === 0) {
+          const mx = Math.floor((rx + w / 2) / k + sx);
+          const my = Math.floor((ry + hh / 2) / k + sy);
+          if (
+            mx < 0 ||
+            my < 0 ||
+            mx >= MAP.w ||
+            my >= MAP.h ||
+            MAP.region[my * MAP.w + mx] !== inRegion
+          )
+            continue;
+        }
+        taken.push(r);
+        g.textAlign = "left";
+        g.textBaseline = "top";
+        g.lineJoin = "round";
+        g.lineWidth = Math.max(3, size / 4);
+        g.strokeStyle = "rgba(8,5,4,0.92)";
+        g.strokeText(text, rx + 3, ry + 2);
+        g.fillStyle = color;
+        g.fillText(text, rx + 3, ry + 2);
+        return true;
+      }
     return false;
   };
-  const reserve = (x: number, y: number, r: number) => taken.push([x - r, y - r, r * 2, r * 2]);
+  const reserve = (x: number, y: number, r: number) =>
+    taken.push([x - r, y - r, r * 2, r * 2]);
   /** spillo: cerchio con il bordo scuro e un segno dentro */
-  const pin = (x0: number, y0: number, r0: number, color: string, glyph = '') => {
+  const pin = (
+    x0: number,
+    y0: number,
+    r0: number,
+    color: string,
+    glyph = "",
+  ) => {
     const r = r0 * fs;
     // fuori dal riquadro non si disegna; vicino al bordo entra tutto, mai mezzo tagliato
     if (x0 < -r || y0 < -r || x0 > W + r || y0 > H + r) return;
@@ -1384,18 +2058,22 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
     const y = Math.max(r + 3, Math.min(H - r - 3, y0));
     g.beginPath();
     g.arc(x, y + 1.5, r + 2, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(0,0,0,0.6)';
+    g.fillStyle = "rgba(0,0,0,0.6)";
     g.fill();
     g.beginPath();
     g.arc(x, y, r + 1.5, 0, Math.PI * 2);
-    g.fillStyle = '#1a1210';
+    g.fillStyle = "#1a1210";
     g.fill();
     g.beginPath();
     g.arc(x, y, r, 0, Math.PI * 2);
     g.fillStyle = color;
     g.fill();
     const icon = glyph ? pxIconImage(glyph) : null;
-    if (glyph && !icon && /[\u2600-\u27BF]|\p{Extended_Pictographic}/u.test(glyph)) {
+    if (
+      glyph &&
+      !icon &&
+      /[\u2600-\u27BF]|\p{Extended_Pictographic}/u.test(glyph)
+    ) {
       // icona pixel non ancora pronta (si caricano all'avvio): meglio niente che l'emoji del sistema
     } else if (icon) {
       const sz = Math.round(r * 1.5);
@@ -1403,23 +2081,32 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       g.drawImage(icon, Math.round(x - sz / 2), Math.round(y - sz / 2), sz, sz);
     } else if (glyph) {
       g.font = `700 ${Math.round(r * 1.5)}px "Pixelify Sans", sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillStyle = '#1a1210';
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = "#1a1210";
       g.fillText(glyph, x, y + 1);
     }
     reserve(x, y, r + 2);
   };
-  const village = mode === 'villaggio';
+  const village = mode === "villaggio";
   // prima i segni (che riservano il loro posto), poi le scritte, dalla più importante
-  const labels: [string, number, number, number, string, number, boolean?][] = [];
+  const labels: [
+    string,
+    number,
+    number,
+    number,
+    string,
+    number,
+    boolean?,
+    number?,
+  ][] = [];
   // eroe: freccia bianca che pulsa, nella direzione in cui guarda
   const hh = outHero();
   const [hx, hy] = P(hh.x, hh.z);
   const pulse = 1 + Math.sin(t * 5) * 0.15;
   g.beginPath();
   g.arc(hx, hy, 13 * pulse, 0, Math.PI * 2);
-  g.strokeStyle = 'rgba(255,255,255,0.5)';
+  g.strokeStyle = "rgba(255,255,255,0.5)";
   g.lineWidth = 2;
   g.stroke();
   g.save();
@@ -1431,93 +2118,140 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
   g.lineTo(0, 4);
   g.lineTo(-7, 8);
   g.closePath();
-  g.fillStyle = '#ffffff';
-  g.strokeStyle = '#1a1210';
+  g.fillStyle = "#ffffff";
+  g.strokeStyle = "#1a1210";
   g.lineWidth = 3;
   g.stroke();
   g.fill();
   g.restore();
   reserve(hx, hy, 12);
-  labels.push(['Tu', hx, hy, 15, '#ffffff', 14]);
+  labels.push(["Tu", hx, hy, 15, "#ffffff", 14]);
   const mate = outside ? null : partnerHero();
   if (mate) {
     const [mx, my] = P(mate.x, mate.z);
-    pin(mx, my, 9, '#5ab0ff', '👥');
-    labels.unshift([peerName || 'Compagno', mx, my, 15, '#9fd0ff', 14]);
+    pin(mx, my, 9, "#5ab0ff", "👥");
+    labels.unshift([peerName || "Compagno", mx, my, 15, "#9fd0ff", 14]);
   }
   if (target) {
     const [tx, ty] = P(target.x, target.z);
     const r = 8 + Math.sin(t * 6) * 2;
     g.beginPath();
     g.arc(tx, ty, r + 6, 0, Math.PI * 2);
-    g.strokeStyle = '#ffd23f';
+    g.strokeStyle = "#ffd23f";
     g.lineWidth = 3;
     g.stroke();
-    pin(tx, ty, 7, '#ffd23f', '!');
+    pin(tx, ty, 7, "#ffd23f", "!");
     const q = tracked(profile);
-    if (q) labels.push([q.title, tx, ty, 14, '#ffd23f', 14]);
+    if (q) labels.push([q.title, tx, ty, 14, "#ffd23f", 14]);
   }
   if (village) {
     for (const ho of MAP.houses) {
       if (!ho.shop) continue;
       const [x, y] = P(ho.x + ho.w / 2, ho.y + ho.h / 2);
-      const casa = ho.shop === 'casa';
-      const def = casa ? null : SHOPS[ho.shop as ShopId];
-      pin(x, y, 10, casa ? '#ffffff' : def!.color, casa ? '⌂' : '$');
-      labels.push([casa ? 'Casa tua' : def!.name, x, y, 15, casa ? '#ffffff' : def!.color, 14]);
+      const casa = ho.shop === "casa";
+      const def = houseShopInfo(ho.shop);
+      const glyph = casa
+        ? "⌂"
+        : ho.shop === "municipio"
+          ? "♜"
+          : ho.shop === "falegname"
+            ? "⌂"
+            : "$";
+      pin(
+        x,
+        y,
+        ho.shop === "municipio" ? 11 : 10,
+        casa ? "#ffffff" : def.color,
+        glyph,
+      );
+      // nomi corti sulla mappa: "Bottega del fabbro" → "Fabbro", così stanno dentro e non si accavallano
+      labels.push([
+        casa ? "Casa tua" : (MAP_SHORT[ho.shop] ?? shortShop(def.name)),
+        x,
+        y,
+        14,
+        casa ? "#ffffff" : def.color,
+        14,
+      ]);
     }
     for (const b of (outside ?? world).props) {
-      if (b.kind !== 'bacheca' && b.kind !== 'pietra') continue;
+      if (b.kind !== "bacheca" && b.kind !== "pietra") continue;
       const [x, y] = P(b.x, b.z);
-      pin(x, y, 8, b.kind === 'bacheca' ? '#e8c890' : '#5ef0ff', b.kind === 'bacheca' ? '✎' : '◆');
-      labels.push([b.kind === 'bacheca' ? 'Bacheca' : 'Pietra del viaggio', x, y, 13, b.kind === 'bacheca' ? '#f0d8a8' : '#9ff8ff', 11]);
+      pin(
+        x,
+        y,
+        8,
+        b.kind === "bacheca" ? "#e8c890" : "#5ef0ff",
+        b.kind === "bacheca" ? "✎" : "◆",
+      );
+      labels.push([
+        b.kind === "bacheca" ? "Bacheca" : "Pietra del viaggio",
+        x,
+        y,
+        13,
+        b.kind === "bacheca" ? "#f0d8a8" : "#9ff8ff",
+        11,
+      ]);
     }
   } else {
-    // regioni: il nome al centro dei loro accampamenti
-    const seen = new Set<string>();
-    for (const c of MAP.camps) {
-      if (seen.has(c.region) || c.boss) continue;
-      seen.add(c.region);
-      const cs = MAP.camps.filter((x) => x.region === c.region && !x.boss);
-      const [x, y] = P(cs.reduce((a, x) => a + x.x, 0) / cs.length, cs.reduce((a, x) => a + x.y, 0) / cs.length);
-      labels.push([REGIONS[c.region].name.toUpperCase(), x, y, Math.max(12, Math.min(22, Math.round(k * 9))), '#f2e6c8', 0, true]);
+    // regioni: il nome al centro della loro terra, prima di ogni altra scritta (solo il villaggio viene prima)
+    for (const [rid, c] of regionCenters()) {
+      const [x, y] = P(c.x, c.y);
+      labels.splice(1, 0, [
+        REGIONS[rid].name.toUpperCase(),
+        x,
+        y,
+        Math.max(12, Math.min(22, Math.round(k * 9))),
+        "#f2e6c8",
+        0,
+        true,
+        REGION_IDS.indexOf(rid),
+      ]);
     }
     const [vx, vy] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
-    pin(vx, vy - 26, 9, '#ffd166', '♜');
-    labels.unshift(['Pietranera', vx, vy - 26, 20, '#ffd166', 13]);
+    pin(vx, vy - 26, 9, "#ffd166", "♜");
+    labels.unshift(["Pietranera", vx, vy - 26, 20, "#ffd166", 13]);
     for (const l of MAP.landmarks) {
       const [x, y] = P(l.x + 0.5, l.y + 0.5);
-      pin(x, y, 5, '#c8c0b0');
-      labels.push([l.name, x, y, 13, '#e0d6c0', 8]);
+      pin(x, y, 5, "#c8c0b0");
+      labels.push([l.name, x, y, 13, "#e0d6c0", 8]);
+    }
+    // grotte: ingresso scuro con il nome; teschio rosso finché il loro boss è vivo
+    for (const b of MAP.buildings) {
+      if (b.kind !== "grotta") continue;
+      const [x, y] = P(b.x + b.w / 2, b.y + b.h / 2);
+      const alive = !!b.boss && !profile.bosses.includes(b.boss);
+      pin(x, y, 8, alive ? "#ff6a3a" : "#8a7a6a", alive ? "☠" : "∩");
+      labels.push([b.name, x, y, 13, alive ? "#ffb08a" : "#c8b8a8", 11]);
     }
     for (const [id, l] of Object.entries(LAIRS)) {
       if (profile.bosses.includes(id)) continue;
       const [x, y] = P(l.x + 0.5, l.y + 0.5);
-      pin(x, y, 8, '#ff3030', '☠');
-      labels.push([ENEMY_BY_ID[id]?.name ?? 'Boss', x, y, 13, '#ff8a80', 11]);
+      pin(x, y, 8, "#ff3030", "☠");
+      labels.push([ENEMY_BY_ID[id]?.name ?? "Boss", x, y, 13, "#ff8a80", 11]);
     }
     for (const m of MERCHANTS) {
       const n = MAP.npcs.find((x) => x.id === m.shop);
       if (!n) continue;
       const [x, y] = P(n.x + 0.5, n.y + 0.5);
-      pin(x, y, 7, '#5ce1e6', '$');
-      labels.push([SHOPS[m.shop].name, x, y, 13, '#9ff3f5', 10]);
+      pin(x, y, 7, "#5ce1e6", "$");
+      labels.push([SHOPS[m.shop].name, x, y, 13, "#9ff3f5", 10]);
     }
     MAP.chests.forEach((c, i) => {
       if (profile.chests.includes(i)) return;
       const [x, y] = P(c.x + 0.5, c.y + 0.5);
-      g.fillStyle = '#1a1210';
+      g.fillStyle = "#1a1210";
       g.fillRect(x - 5, y - 4, 10, 8);
-      g.fillStyle = '#ffd23f';
+      g.fillStyle = "#ffd23f";
       g.fillRect(x - 4, y - 3, 8, 6);
-      g.fillStyle = '#8a5a1a';
+      g.fillStyle = "#8a5a1a";
       g.fillRect(x - 4, y - 1, 8, 1);
       reserve(x, y, 5);
     });
     for (const a of MAP.altars) {
       if (profile.armi.includes(a.arma)) continue;
       const [x, y] = P(a.x + 0.5, a.y + 0.5);
-      pin(x, y, 6, '#c77dff', '✦');
+      pin(x, y, 6, "#c77dff", "✦");
     }
     // pietre del viaggio: azzurre e pulsanti se attive (si toccano per viaggiare), grigie se no
     for (const st of stones()) {
@@ -1526,21 +2260,21 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       if (on) {
         g.beginPath();
         g.arc(x, y, (11 + Math.sin(t * 4 + st.x) * 2) * fs, 0, Math.PI * 2);
-        g.strokeStyle = 'rgba(94,240,255,0.55)';
+        g.strokeStyle = "rgba(94,240,255,0.55)";
         g.lineWidth = 2;
         g.stroke();
       }
-      pin(x, y, 7, on ? '#5ef0ff' : '#6a7078', '◆');
+      pin(x, y, 7, on ? "#5ef0ff" : "#6a7078", "◆");
     }
     if (wevent) {
       const [x, y] = P(wevent.x, wevent.z);
       g.beginPath();
       g.arc(x, y, (12 + Math.sin(t * 7) * 3) * fs, 0, Math.PI * 2);
-      g.strokeStyle = '#ff5a8a';
+      g.strokeStyle = "#ff5a8a";
       g.lineWidth = 3;
       g.stroke();
-      pin(x, y, 8, '#ff5a8a', '!');
-      labels.unshift([EVENT_NAME[wevent.kind], x, y, 14, '#ff9ab8', 13]);
+      pin(x, y, 8, "#ff5a8a", "!");
+      labels.unshift([EVENT_NAME[wevent.kind], x, y, 14, "#ff9ab8", 13]);
     }
   }
   // abitanti: "!" missione nuova, "?" da consegnare; nel villaggio anche i loro nomi
@@ -1550,16 +2284,25 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
     if (x < 0 || y < 0 || x > W || y > H) continue;
     const m = npcMark(profile, n.id);
     if (m) {
-      pin(x, y, village ? 8 : 6, m === '?' ? '#7dff9a' : '#ffd23f', m);
-      if (village) labels.push([NPCS[n.id]?.name ?? '', x, y, 13, m === '?' ? '#9dffb4' : '#ffe27a', 11]);
+      pin(x, y, village ? 8 : 6, m === "?" ? "#7dff9a" : "#ffd23f", m);
+      if (village)
+        labels.push([
+          NPCS[n.id]?.name ?? "",
+          x,
+          y,
+          13,
+          m === "?" ? "#9dffb4" : "#ffe27a",
+          11,
+        ]);
     } else if (village) {
-      g.fillStyle = '#1a1210';
+      g.fillStyle = "#1a1210";
       g.fillRect(x - 3, y - 3, 6, 6);
-      g.fillStyle = '#c8c0b0';
+      g.fillStyle = "#c8c0b0";
       g.fillRect(x - 2, y - 2, 4, 4);
     }
   }
-  for (const [text, x, y, size, color, off, center] of labels) label(text, x, y, size, color, off, center);
+  for (const [text, x, y, size, color, off, center, reg] of labels)
+    label(text, x, y, size, color, off, center, reg ?? -1);
 }
 
 function openMap() {
@@ -1569,7 +2312,10 @@ function openMap() {
   mapDialog(ui, {
     draw: drawWorldMap,
     tap: (mode, x, y, close) => mapTap(mode, x, y, close),
-    banner: !outside && !coop && profile.pietre.length > 1 ? 'Tocca una pietra azzurra per viaggiare' : undefined,
+    banner:
+      !outside && !coop && profile.pietre.length > 1
+        ? "Tocca una pietra azzurra per viaggiare"
+        : undefined,
     onClose: () => {
       modal = false;
     },
@@ -1589,7 +2335,7 @@ function openJournal() {
     grimoire: () => openGrimoire(),
     armory: () => openArmory(),
     onClose: () => {
-      if (!document.querySelector('.modal.grimoire')) modal = false;
+      if (!document.querySelector(".modal.grimoire")) modal = false;
     },
   });
 }
@@ -1602,27 +2348,39 @@ const DAY_SECS = 1200;
 const NIGHT_BOOST = 1.2;
 /** chi si unisce a una partita usa l'ora di chi ospita (arriva con lo stato) */
 let hostTempo: number | null = null;
-const dayPhase = () => ((coop?.role === 'guest' && hostTempo != null ? hostTempo : profile.tempo) / DAY_SECS + 0.3) % 1;
+const dayPhase = () =>
+  ((coop?.role === "guest" && hostTempo != null ? hostTempo : profile.tempo) /
+    DAY_SECS +
+    0.3) %
+  1;
 let isNight = false;
-let weather: WeatherKind = 'sereno';
+let weather: WeatherKind = "sereno";
 let weatherReg: RegionId | null = null;
 let hostWeather: WeatherKind | null = null;
 const weatherOf = new Map<RegionId, { kind: WeatherKind; until: number }>();
 let trophyT = 0;
 const trophySeen = new Set<string>();
 view.sky.onThunder = () => {
-  if (screen === 'gioco' && !outside) play('tuono');
+  if (screen === "gioco" && !outside) play("tuono");
 };
 
 /** La musica giusta: casa, edificio, boss sveglio vicino, oppure quella della regione. */
 function pickMusic() {
-  if (!world || screen !== 'gioco') return;
+  if (!world || screen !== "gioco") return;
   let t: Track;
-  if (outside) t = insideBld ? 'cripta' : 'casa';
+  if (outside) t = insideBld ? "cripta" : "casa";
   else {
     const h = world.hero;
-    const big = world.units.some((u) => u.team === 'mostri' && !u.dead && (u.boss || (u.elite && wevent?.kind === 'antico')) && u.awake !== false && Math.hypot(u.x - h.x, u.z - h.z) < (currentTrack() === 'boss' ? 26 : 20));
-    t = big ? 'boss' : (region ?? regionOf(MAP, h.x, h.z));
+    const big = world.units.some(
+      (u) =>
+        u.team === "mostri" &&
+        !u.dead &&
+        (u.boss || (u.elite && wevent?.kind === "antico")) &&
+        u.awake !== false &&
+        Math.hypot(u.x - h.x, u.z - h.z) <
+          (currentTrack() === "boss" ? 26 : 20),
+    );
+    t = big ? "boss" : (region ?? regionOf(MAP, h.x, h.z));
   }
   if (currentTrack() !== t) playMusic(t);
 }
@@ -1630,23 +2388,29 @@ function pickMusic() {
 function rollWeather(r: RegionId): WeatherKind {
   const x = Math.random();
   switch (r) {
-    case 'villaggio':
-    case 'prati':
-      return x < 0.55 ? 'sereno' : x < 0.85 ? 'pioggia' : 'temporale';
-    case 'bosco':
-      return x < 0.45 ? 'sereno' : x < 0.7 ? 'nebbia' : x < 0.9 ? 'pioggia' : 'temporale';
-    case 'palude':
-      return x < 0.3 ? 'sereno' : x < 0.7 ? 'nebbia' : 'pioggia';
-    case 'cimitero':
-      return x < 0.4 ? 'sereno' : x < 0.85 ? 'nebbia' : 'temporale';
-    case 'cenere':
-      return x < 0.45 ? 'sereno' : 'cenere';
-    case 'dune':
-      return x < 0.55 ? 'sereno' : 'sabbia';
-    case 'gelo':
-      return x < 0.3 ? 'sereno' : x < 0.75 ? 'neve' : 'tormenta';
-    case 'selva':
-      return x < 0.4 ? 'sereno' : x < 0.8 ? 'spore' : 'nebbia';
+    case "villaggio":
+    case "prati":
+      return x < 0.55 ? "sereno" : x < 0.85 ? "pioggia" : "temporale";
+    case "bosco":
+      return x < 0.45
+        ? "sereno"
+        : x < 0.7
+          ? "nebbia"
+          : x < 0.9
+            ? "pioggia"
+            : "temporale";
+    case "palude":
+      return x < 0.3 ? "sereno" : x < 0.7 ? "nebbia" : "pioggia";
+    case "cimitero":
+      return x < 0.4 ? "sereno" : x < 0.85 ? "nebbia" : "temporale";
+    case "cenere":
+      return x < 0.45 ? "sereno" : "cenere";
+    case "dune":
+      return x < 0.55 ? "sereno" : "sabbia";
+    case "gelo":
+      return x < 0.3 ? "sereno" : x < 0.75 ? "neve" : "tormenta";
+    case "selva":
+      return x < 0.4 ? "sereno" : x < 0.8 ? "spore" : "nebbia";
   }
 }
 
@@ -1658,10 +2422,15 @@ function skyTick() {
     isNight = night;
     world.nightBoost = night ? NIGHT_BOOST : 1;
     setNightMusic(night);
-    if (coop?.role !== 'guest')
-      hud.flash(night ? 'Cala la notte: mostri più forti, ma più monete ed esperienza' : 'Sorge il sole', night ? 'bad' : '');
+    if (coop?.role !== "guest")
+      hud.flash(
+        night
+          ? "Cala la notte: mostri più forti, ma più monete ed esperienza"
+          : "Sorge il sole",
+        night ? "bad" : "",
+      );
   }
-  if (coop?.role === 'guest') {
+  if (coop?.role === "guest") {
     if (hostWeather && hostWeather !== weather) {
       weather = hostWeather;
       view.sky.set(weather);
@@ -1688,8 +2457,8 @@ function skyTick() {
 function daily(e: DailyEvent) {
   profile.daily = ensureDaily(profile.daily, today(), profile.fame);
   for (const t of dailyProgress(profile.daily, e)) {
-    hud.flash(`Incarico fatto: ${taskText(t)}. Riscuoti alla bacheca`, 'ult');
-    play('campana');
+    hud.flash(`Incarico fatto: ${taskText(t)}. Riscuoti alla bacheca`, "ult");
+    play("campana");
   }
 }
 
@@ -1697,8 +2466,8 @@ function checkTrophies() {
   for (const t of trophiesReady(profile)) {
     if (trophySeen.has(t.id)) continue;
     trophySeen.add(t.id);
-    hud.flash(`Impresa: ${t.name}! Riscuotila nel Bestiario (pausa)`, 'ult');
-    play('trofeo');
+    hud.flash(`Impresa: ${t.name}! Riscuotila nel Bestiario (pausa)`, "ult");
+    play("trofeo");
   }
 }
 
@@ -1710,20 +2479,21 @@ function openBestiary() {
   bestiaryDialog(ui, profile, {
     claim: (id) => {
       const t = TROPHIES.find((x) => x.id === id);
-      if (!t || profile.trofei.includes(id)) return '';
+      if (!t || profile.trofei.includes(id)) return "";
       const [n, goal] = t.check(profile);
-      if (n < goal) return 'Non ancora';
+      if (n < goal) return "Non ancora";
       profile.trofei.push(id);
       profile.coins += t.coins;
       const parts = [`+${t.coins} monete`];
-      if (t.item && addItem(profile.inv, t.item, 1)) parts.push(ITEM_BY_ID[t.item]?.name ?? t.item);
+      if (t.item && addItem(profile.inv, t.item, 1))
+        parts.push(ITEM_BY_ID[t.item]?.name ?? t.item);
       if (t.gear && !profile.gear.includes(t.gear)) {
         profile.gear.push(t.gear);
         gearQueue.push(GEAR_BY_ID[t.gear]);
         parts.push(GEAR_BY_ID[t.gear].name);
       }
       saveProfile(profile);
-      return `${t.name}: ${parts.join(', ')}`;
+      return `${t.name}: ${parts.join(", ")}`;
     },
     onClose: () => {
       modal = false;
@@ -1740,13 +2510,17 @@ function openBoard() {
   freezeInput();
   let up = 0;
   boardDialog(ui, {
-    state: () => (profile.daily = ensureDaily(profile.daily, today(), profile.fame)),
+    state: () =>
+      (profile.daily = ensureDaily(profile.daily, today(), profile.fame)),
     claim: (t) => {
-      if (t.claimed || t.n < t.goal) return '';
+      if (t.claimed || t.n < t.goal) return "";
       t.claimed = true;
       profile.coins += t.coins;
       up += grantXp(profile, t.xp);
-      const extra = t.item && addItem(profile.inv, t.item, 1) ? `, ${ITEM_BY_ID[t.item]?.name}` : '';
+      const extra =
+        t.item && addItem(profile.inv, t.item, 1)
+          ? `, ${ITEM_BY_ID[t.item]?.name}`
+          : "";
       profile.stat.incarichi = (profile.stat.incarichi ?? 0) + 1;
       saveProfile(profile);
       return `+${t.coins} monete, +${t.xp} XP${extra}`;
@@ -1786,7 +2560,8 @@ function showNextGear() {
   gearFoundDialog(ui, profile, g, (heroId) => {
     modal = false;
     const err = heroId ? equipGear(heroId, g.slot, g.id) : null;
-    if (!heroId) toast(`${g.name} è nella bisaccia: lo indossi da Equipaggiamento`);
+    if (!heroId)
+      toast(`${g.name} è nella bisaccia: lo indossi da Equipaggiamento`);
     else if (err) toast(err);
     setTimeout(showNextGear, 250);
   });
@@ -1796,7 +2571,11 @@ function showNextGear() {
  * Indossa o toglie un pezzo. Indossarlo lo prende dalla bisaccia (o dal forziere) e rimette nella
  * bisaccia quello di prima; toglierlo vuole una casella libera. Restituisce il motivo se non si può.
  */
-function equipGear(heroId: string, slot: GearSlot, id: string | null): string | null {
+function equipGear(
+  heroId: string,
+  slot: GearSlot,
+  id: string | null,
+): string | null {
   const err = equipPiece(profile, heroId, slot, id);
   if (err) return err;
   saveProfile(profile);
@@ -1804,65 +2583,97 @@ function equipGear(heroId: string, slot: GearSlot, id: string | null): string | 
   teamChanged();
   const g = id ? GEAR_BY_ID[id] : null;
   if (g && world.team[world.active].def.id === heroId) {
-    world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.6, color: g.trim });
-    world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: g.name, color: g.trim });
+    world.events.push({
+      k: "boom",
+      x: world.hero.x,
+      z: world.hero.z,
+      r: 1.6,
+      color: g.trim,
+    });
+    world.events.push({
+      k: "testo",
+      x: world.hero.x,
+      z: world.hero.z,
+      text: g.name,
+      color: g.trim,
+    });
   }
   return null;
 }
 
 /** L'equipaggiamento sta nella bisaccia, nella sua scheda. */
 function openGear() {
-  openInventory('equip');
+  openInventory("equip");
 }
 
 // ───────────────────────── viaggio rapido ─────────────────────────
 
 /** Le pietre del viaggio del mondo (una per regione), col nome della regione in `name`. */
-const stones = () => (outside ?? world)?.props.filter((p) => p.kind === 'pietra' && p.name) ?? [];
+const stones = () =>
+  (outside ?? world)?.props.filter((p) => p.kind === "pietra" && p.name) ?? [];
 let mapK = 1;
 
 function stonesTick() {
   if (!world || outside) return;
   const h = world.hero;
   for (const p of world.props) {
-    if (p.kind !== 'pietra' || !p.name || profile.pietre.includes(p.name)) continue;
+    if (p.kind !== "pietra" || !p.name || profile.pietre.includes(p.name))
+      continue;
     if (Math.hypot(p.x - h.x, p.z - h.z) > 3) continue;
     profile.pietre.push(p.name);
-    world.events.push({ k: 'teletrasporto', x: p.x, z: p.z });
-    world.events.push({ k: 'boom', x: p.x, z: p.z, r: 3.2, color: '#5ef0ff' });
-    world.events.push({ k: 'scuoti', amount: 0.35 });
-    world.events.push({ k: 'testo', x: p.x, z: p.z, text: 'Pietra del viaggio attivata', color: '#9ff8ff' });
-    play('pietra');
-    hud.flash(`Pietra di ${REGIONS[p.name as RegionId]?.name ?? p.name} attivata: toccala sulla mappa per tornarci`, 'ult');
+    world.events.push({ k: "teletrasporto", x: p.x, z: p.z });
+    world.events.push({ k: "boom", x: p.x, z: p.z, r: 3.2, color: "#5ef0ff" });
+    world.events.push({ k: "scuoti", amount: 0.35 });
+    world.events.push({
+      k: "testo",
+      x: p.x,
+      z: p.z,
+      text: "Pietra del viaggio attivata",
+      color: "#9ff8ff",
+    });
+    play("pietra");
+    hud.flash(
+      `Pietra di ${REGIONS[p.name as RegionId]?.name ?? p.name} attivata: toccala sulla mappa per tornarci`,
+      "ult",
+    );
     saveProfile(profile);
   }
 }
 
 /** Tocco sulla mappa del mondo: se è su una pietra attiva (non quella dove sei) ci si viaggia. */
-function mapTap(mode: MapMode, x: number, y: number, close: () => void, from?: string): boolean {
-  if (mode !== 'mondo' || !world || outside || coop) return false;
+function mapTap(
+  mode: MapMode,
+  x: number,
+  y: number,
+  close: () => void,
+  from?: string,
+): boolean {
+  if (mode !== "mondo" || !world || outside || coop) return false;
   const reach = Math.max(2.5, 22 / mapK);
   let best: (typeof world.props)[number] | null = null;
   let bd = reach;
   for (const p of stones()) {
     if (!profile.pietre.includes(p.name!)) continue;
     const d = Math.hypot(p.x - x, p.z - y);
-    if (d < bd) (bd = d), (best = p);
+    if (d < bd) ((bd = d), (best = p));
   }
   if (!best) return false;
-  if (best.name === from || Math.hypot(best.x - world.hero.x, best.z - world.hero.z) < 4) {
-    toast('Sei già qui');
+  if (
+    best.name === from ||
+    Math.hypot(best.x - world.hero.x, best.z - world.hero.z) < 4
+  ) {
+    toast("Sei già qui");
     return true;
   }
   close();
-  travelTo(best.x, best.z, REGIONS[best.name as RegionId]?.name ?? '');
+  travelTo(best.x, best.z, REGIONS[best.name as RegionId]?.name ?? "");
   return true;
 }
 
 function openTravel(from?: string) {
   if (!world || modal || paused || outside) return;
   if (coop) {
-    toast('In due non si viaggia con le pietre');
+    toast("In due non si viaggia con le pietre");
     return;
   }
   modal = true;
@@ -1870,7 +2681,10 @@ function openTravel(from?: string) {
   hud.hideHint();
   mapDialog(ui, {
     draw: drawWorldMap,
-    banner: profile.pietre.length > 1 ? 'Tocca una pietra azzurra per viaggiare' : 'Attiva altre pietre nelle regioni per viaggiare',
+    banner:
+      profile.pietre.length > 1
+        ? "Tocca una pietra azzurra per viaggiare"
+        : "Attiva altre pietre nelle regioni per viaggiare",
     tap: (mode, x, y, close) => mapTap(mode, x, y, close, from),
     onClose: () => (modal = false),
   });
@@ -1883,10 +2697,23 @@ function travelTo(x: number, z: number, name: string) {
   const hero = w.hero;
   modal = true;
   freezeInput();
-  w.events.push({ k: 'preparazione', id: hero.id, skill: 'viaggio', pose: 'invoca', t: 0.9, color: '#5ef0ff', ult: true });
-  w.events.push({ k: 'teletrasporto', x: hero.x, z: hero.z });
-  play('viaggio');
-  const veil = h('div', { class: 'travel-veil' }, h('div', { class: 'travel-runes' }, '᚛ ᚠ ᚱ ᛟ ᛞ ᚨ ᛉ ᚜'), h('b', null, name));
+  w.events.push({
+    k: "preparazione",
+    id: hero.id,
+    skill: "viaggio",
+    pose: "invoca",
+    t: 0.9,
+    color: "#5ef0ff",
+    ult: true,
+  });
+  w.events.push({ k: "teletrasporto", x: hero.x, z: hero.z });
+  play("viaggio");
+  const veil = h(
+    "div",
+    { class: "travel-veil" },
+    h("div", { class: "travel-runes" }, "᚛ ᚠ ᚱ ᛟ ᛞ ᚨ ᛉ ᚜"),
+    h("b", null, name),
+  );
   ui.append(veil);
   handleEvents(w.events);
   setTimeout(() => {
@@ -1895,7 +2722,17 @@ function travelTo(x: number, z: number, name: string) {
       modal = false;
       return;
     }
-    w.events.push({ k: 'rilascio', id: hero.id, skill: 'viaggio', pose: 'invoca', x: hero.x, z: hero.z, face: hero.face, color: '#5ef0ff', ult: true });
+    w.events.push({
+      k: "rilascio",
+      id: hero.id,
+      skill: "viaggio",
+      pose: "invoca",
+      x: hero.x,
+      z: hero.z,
+      face: hero.face,
+      color: "#5ef0ff",
+      ult: true,
+    });
     handleEvents(w.events);
   }, 800);
   setTimeout(() => {
@@ -1904,12 +2741,18 @@ function travelTo(x: number, z: number, name: string) {
     w.rejoin(w.active, spot.x, spot.z, Math.PI);
     view.snapCamera(spot.x, spot.z);
     region = null;
-    w.events.push({ k: 'teletrasporto', x: spot.x, z: spot.z });
-    w.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 2.6, color: '#5ef0ff' });
-    w.events.push({ k: 'atterraggio', x: spot.x, z: spot.z, r: 2 });
-    w.events.push({ k: 'scuoti', amount: 0.4 });
+    w.events.push({ k: "teletrasporto", x: spot.x, z: spot.z });
+    w.events.push({
+      k: "boom",
+      x: spot.x,
+      z: spot.z,
+      r: 2.6,
+      color: "#5ef0ff",
+    });
+    w.events.push({ k: "atterraggio", x: spot.x, z: spot.z, r: 2 });
+    w.events.push({ k: "scuoti", amount: 0.4 });
     handleEvents(w.events);
-    veil.classList.add('out');
+    veil.classList.add("out");
     saveWorld();
   }, 1250);
   setTimeout(() => {
@@ -1921,7 +2764,7 @@ function travelTo(x: number, z: number, name: string) {
 // ───────────────────────── eventi casuali ─────────────────────────
 
 interface WorldEvent {
-  kind: 'carovana' | 'misterioso' | 'antico';
+  kind: "carovana" | "misterioso" | "antico";
   x: number;
   z: number;
   region: RegionId;
@@ -1935,7 +2778,11 @@ interface WorldEvent {
 }
 let wevent: WorldEvent | null = null;
 let eventCd = 150;
-const EVENT_NAME = { carovana: 'Carovana assalita', misterioso: 'Viandante misterioso', antico: 'Mostro antico' } as const;
+const EVENT_NAME = {
+  carovana: "Carovana assalita",
+  misterioso: "Viandante misterioso",
+  antico: "Mostro antico",
+} as const;
 
 function eventTick(dt: number) {
   if (!world || outside || coop) return;
@@ -1943,16 +2790,30 @@ function eventTick(dt: number) {
   const h = w.hero;
   if (wevent) {
     const ev = wevent;
-    if (!ev.cleared && ev.units.length && !w.units.some((u) => ev.units.includes(u.id) && !u.dead)) {
+    if (
+      !ev.cleared &&
+      ev.units.length &&
+      !w.units.some((u) => ev.units.includes(u.id) && !u.dead)
+    ) {
       ev.cleared = true;
       ev.until = Math.max(ev.until, clock + 60);
-      if (ev.kind === 'carovana') {
-        hud.flash('Carovana salva! Parla col carovaniere per la ricompensa', 'ult');
-        play('vittoria');
-      } else if (ev.kind === 'antico') {
-        hud.flash('Il mostro antico è caduto!', 'ult');
-        play('vittoria');
-        const g = !profile.gear.includes('anello-luna') ? GEAR_BY_ID['anello-luna'] : rollGear(REGIONS[ev.region].tier + 2, profile.gear, Math.random, true);
+      if (ev.kind === "carovana") {
+        hud.flash(
+          "Carovana salva! Parla col carovaniere per la ricompensa",
+          "ult",
+        );
+        play("vittoria");
+      } else if (ev.kind === "antico") {
+        hud.flash("Il mostro antico è caduto!", "ult");
+        play("vittoria");
+        const g = !profile.gear.includes("anello-luna")
+          ? GEAR_BY_ID["anello-luna"]
+          : rollGear(
+              REGIONS[ev.region].tier + 2,
+              profile.gear,
+              Math.random,
+              true,
+            );
         w.coins += 60 + REGIONS[ev.region].tier * 25;
         finishEvent();
         setTimeout(() => grantGear(g), 1200);
@@ -1961,12 +2822,19 @@ function eventTick(dt: number) {
     if (clock > ev.until) {
       if (ev.propId !== undefined) {
         const p = w.props.find((x) => x.id === ev.propId);
-        if (p) w.events.push({ k: 'teletrasporto', x: p.x, z: p.z });
+        if (p) w.events.push({ k: "teletrasporto", x: p.x, z: p.z });
         w.removeProp(ev.propId);
       }
       // i mostri rimasti tornano da dove sono venuti
-      for (const u of w.units) if (ev.units.includes(u.id) && !u.dead && Math.hypot(u.x - h.x, u.z - h.z) > 14) u.dead = true;
-      if (!ev.cleared && ev.kind !== 'misterioso') hud.flash(`${EVENT_NAME[ev.kind]}: troppo tardi…`, '');
+      for (const u of w.units)
+        if (
+          ev.units.includes(u.id) &&
+          !u.dead &&
+          Math.hypot(u.x - h.x, u.z - h.z) > 14
+        )
+          u.dead = true;
+      if (!ev.cleared && ev.kind !== "misterioso")
+        hud.flash(`${EVENT_NAME[ev.kind]}: troppo tardi…`, "");
       wevent = null;
       eventCd = 150 + Math.random() * 150;
     }
@@ -1974,7 +2842,7 @@ function eventTick(dt: number) {
   }
   eventCd -= dt;
   const r = region;
-  if (eventCd > 0 || !r || r === 'villaggio' || h.dead) return;
+  if (eventCd > 0 || !r || r === "villaggio" || h.dead) return;
   // un posto a 10-16 caselle, nella stessa regione, dove si cammina
   for (let i = 0; i < 24; i++) {
     const a = Math.random() * Math.PI * 2;
@@ -1995,104 +2863,171 @@ function spawnEvent(x: number, z: number, r: RegionId) {
   const def = REGIONS[r];
   const roll = Math.random();
   const pool = [...new Set(def.enemies)];
-  const kind: WorldEvent['kind'] = !pool.length ? 'misterioso' : roll < 0.45 ? 'carovana' : roll < 0.75 ? 'misterioso' : 'antico';
-  const ev: WorldEvent = { kind, x, z, region: r, units: [], until: clock + (kind === 'misterioso' ? 150 : 240), cleared: false };
-  if (kind === 'carovana') {
-    ev.propId = w.addProp('carovana', x, z, { name: 'Carovana assalita' }).id;
+  const kind: WorldEvent["kind"] = !pool.length
+    ? "misterioso"
+    : roll < 0.45
+      ? "carovana"
+      : roll < 0.75
+        ? "misterioso"
+        : "antico";
+  const ev: WorldEvent = {
+    kind,
+    x,
+    z,
+    region: r,
+    units: [],
+    until: clock + (kind === "misterioso" ? 150 : 240),
+    cleared: false,
+  };
+  if (kind === "carovana") {
+    ev.propId = w.addProp("carovana", x, z, { name: "Carovana assalita" }).id;
     const n = 4 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      ev.units.push(w.spawnAt(pool[i % pool.length], x + Math.cos(a) * 2.2, z + Math.sin(a) * 2.2, def.tier).id);
+      ev.units.push(
+        w.spawnAt(
+          pool[i % pool.length],
+          x + Math.cos(a) * 2.2,
+          z + Math.sin(a) * 2.2,
+          def.tier,
+        ).id,
+      );
     }
-    hud.flash('Una carovana è sotto attacco! È segnata sulla mappa', 'bad');
-  } else if (kind === 'misterioso') {
-    ev.propId = w.addProp('misterioso', x, z, { name: 'Viandante misterioso' }).id;
+    hud.flash("Una carovana è sotto attacco! È segnata sulla mappa", "bad");
+  } else if (kind === "misterioso") {
+    ev.propId = w.addProp("misterioso", x, z, {
+      name: "Viandante misterioso",
+    }).id;
     ev.cleared = true;
     ev.stock = mysteryStock(def.tier);
-    hud.flash('Un viandante misterioso vende rarità qui vicino, per poco', 'ult');
+    hud.flash(
+      "Un viandante misterioso vende rarità qui vicino, per poco",
+      "ult",
+    );
   } else {
     const id = pool[Math.floor(Math.random() * pool.length)];
     const u = w.spawnAt(id, x, z, def.tier + 1, 4);
     ev.units.push(u.id);
-    w.events.push({ k: 'boom', x: u.x, z: u.z, r: 3, color: '#ff5a8a' });
-    hud.flash(`Un ${ENEMY_BY_ID[id].name} antico si è risvegliato! È segnato sulla mappa`, 'bad');
+    w.events.push({ k: "boom", x: u.x, z: u.z, r: 3, color: "#ff5a8a" });
+    hud.flash(
+      `Un ${ENEMY_BY_ID[id].name} antico si è risvegliato! È segnato sulla mappa`,
+      "bad",
+    );
   }
-  play('evento');
+  play("evento");
   wevent = ev;
 }
 
 function finishEvent() {
   profile.stat.eventi = (profile.stat.eventi ?? 0) + 1;
-  daily({ kind: 'evento' });
+  daily({ kind: "evento" });
   saveProfile(profile);
 }
 
 function caravanThanks() {
   const ev = wevent;
-  if (!world || !ev || ev.kind !== 'carovana') return;
+  if (!world || !ev || ev.kind !== "carovana") return;
   if (!ev.cleared) {
-    toast('«Aiuto! Prima scaccia quei mostri!»');
+    toast("«Aiuto! Prima scaccia quei mostri!»");
     return;
   }
   if (ev.thanked) {
-    toast('«Grazie ancora, viandante. Che la strada ti sia lieve.»');
+    toast("«Grazie ancora, viandante. Che la strada ti sia lieve.»");
     return;
   }
   ev.thanked = true;
   const tier = REGIONS[ev.region].tier;
   const coins = 50 + tier * 20;
   world.coins += coins;
-  const food = ['pane', 'mela', 'formaggio', 'borraccia', 'sidro'].filter((id) => ITEM_BY_ID[id]);
+  const food = ["pane", "mela", "formaggio", "borraccia", "sidro"].filter(
+    (id) => ITEM_BY_ID[id],
+  );
   const gift = food[Math.floor(Math.random() * food.length)];
   const gave = !!gift && addItem(profile.inv, gift, 2);
-  world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: `+${coins} monete`, color: '#ffd166' });
-  toast(`«Ci hai salvato!» Ricevi ${coins} monete${gave ? ` e 2 ${ITEM_BY_ID[gift].name.toLowerCase()}` : ''}`, 3);
-  play('forziere');
+  world.events.push({
+    k: "testo",
+    x: world.hero.x,
+    z: world.hero.z,
+    text: `+${coins} monete`,
+    color: "#ffd166",
+  });
+  toast(
+    `«Ci hai salvato!» Ricevi ${coins} monete${gave ? ` e 2 ${ITEM_BY_ID[gift].name.toLowerCase()}` : ""}`,
+    3,
+  );
+  play("forziere");
   finishEvent();
-  if (Math.random() < 0.35) setTimeout(() => grantGear(rollGear(tier, profile.gear, Math.random, true)), 900);
+  if (Math.random() < 0.35)
+    setTimeout(
+      () => grantGear(rollGear(tier, profile.gear, Math.random, true)),
+      900,
+    );
 }
 
 /** Le rarità del viandante: pozioni e piatti rari, e a volte un pezzo d'armatura. */
 function mysteryStock(tier: number): Offer2[] {
-  const pick = <T,>(a: T[]) => a.splice(Math.floor(Math.random() * a.length), 1)[0];
+  const pick = <T>(a: T[]) =>
+    a.splice(Math.floor(Math.random() * a.length), 1)[0];
   const rare = ITEMS.filter((i) => i.rarity >= 2 && !i.raw && !i.gear);
   const out: Offer2[] = [];
   for (let i = 0; i < 3 && rare.length; i++) {
     const it = pick(rare);
-    out.push({ id: `i:${it.id}`, name: it.name, desc: it.desc, price: Math.round(it.price * 1.6), icon: itemIcon(it.id) });
+    out.push({
+      id: `i:${it.id}`,
+      name: it.name,
+      desc: it.desc,
+      price: Math.round(it.price * 1.6),
+      icon: itemIcon(it.id),
+    });
   }
-  const g = rollGear(tier + 1, profile.gear, Math.random, true) ?? rollGear(tier + 3, profile.gear, Math.random, true);
-  if (g) out.push({ id: `g:${g.id}`, name: g.name, desc: gearPerks(g).join(' · '), price: 300 + g.tier * 90, icon: gearIcon(g.slot, g.color, g.trim) });
+  const g =
+    rollGear(tier + 1, profile.gear, Math.random, true) ??
+    rollGear(tier + 3, profile.gear, Math.random, true);
+  if (g)
+    out.push({
+      id: `g:${g.id}`,
+      name: g.name,
+      desc: gearPerks(g).join(" · "),
+      price: 300 + g.tier * 90,
+      icon: gearIcon(g.slot, g.color, g.trim),
+    });
   return out;
 }
 
 function openMystery() {
   const ev = wevent;
-  if (!world || !ev || ev.kind !== 'misterioso' || !ev.stock) return;
+  if (!world || !ev || ev.kind !== "misterioso" || !ev.stock) return;
   saveWorld();
   modal = true;
   freezeInput();
-  offerDialog(ui, 'Viandante misterioso', 'Cose che non troverai in nessuna bottega. Ma non resto a lungo…', {
-    offers: () => ev.stock!,
-    coins: () => profile.coins,
-    buy: (id) => {
-      const o = ev.stock!.find((x) => x.id === id);
-      if (!o || o.sold) return 'Venduto';
-      if (profile.coins < o.price) return 'Non hai abbastanza monete';
-      if (id.startsWith('i:') && !addItem(profile.inv, id.slice(2), 1)) return 'La bisaccia è piena';
-      profile.coins -= o.price;
-      o.sold = true;
-      play('forziere');
-      if (id.startsWith('g:')) setTimeout(() => grantGear(GEAR_BY_ID[id.slice(2)]), 300);
-      if (!ev.bought) {
-        ev.bought = true;
-        finishEvent();
-      }
-      saveProfile(profile);
-      return null;
+  offerDialog(
+    ui,
+    "Viandante misterioso",
+    "Cose che non troverai in nessuna bottega. Ma non resto a lungo…",
+    {
+      offers: () => ev.stock!,
+      coins: () => profile.coins,
+      buy: (id) => {
+        const o = ev.stock!.find((x) => x.id === id);
+        if (!o || o.sold) return "Venduto";
+        if (profile.coins < o.price) return "Non hai abbastanza monete";
+        if (id.startsWith("i:") && !addItem(profile.inv, id.slice(2), 1))
+          return "La bisaccia è piena";
+        profile.coins -= o.price;
+        o.sold = true;
+        play("forziere");
+        if (id.startsWith("g:"))
+          setTimeout(() => grantGear(GEAR_BY_ID[id.slice(2)]), 300);
+        if (!ev.bought) {
+          ev.bought = true;
+          finishEvent();
+        }
+        saveProfile(profile);
+        return null;
+      },
+      onClose: () => (modal = false),
     },
-    onClose: () => (modal = false),
-  });
+  );
 }
 
 // ───────────────────────── pesca e cucina ─────────────────────────
@@ -2125,14 +3060,26 @@ function startFishing() {
       modal = false;
       if (!ok || !world) return;
       if (!addItem(profile.inv, fish, 1)) {
-        toast('La bisaccia è piena: il pesce torna in acqua');
+        toast("La bisaccia è piena: il pesce torna in acqua");
         return;
       }
       profile.pesca[fish] = (profile.pesca[fish] ?? 0) + 1;
       const it = ITEM_BY_ID[fish];
-      world.events.push({ k: 'testo', x: world.hero.x, z: world.hero.z, text: it.name, color: it.rarity >= 2 ? '#ffd166' : '#9fe7ff' });
-      world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.2, color: '#9fe7ff' });
-      daily({ kind: 'pesca' });
+      world.events.push({
+        k: "testo",
+        x: world.hero.x,
+        z: world.hero.z,
+        text: it.name,
+        color: it.rarity >= 2 ? "#ffd166" : "#9fe7ff",
+      });
+      world.events.push({
+        k: "boom",
+        x: world.hero.x,
+        z: world.hero.z,
+        r: 1.2,
+        color: "#9fe7ff",
+      });
+      daily({ kind: "pesca" });
       checkTrophies();
       saveProfile(profile);
     },
@@ -2148,20 +3095,20 @@ function openCook() {
     inv: () => profile.inv,
     cook: (rec) => {
       const res = cook(profile.inv, rec);
-      if (res === 'mancano') return 'Mancano ingredienti';
-      if (res === 'piena') return 'La bisaccia è piena';
+      if (res === "mancano") return "Mancano ingredienti";
+      if (res === "piena") return "La bisaccia è piena";
       profile.stat.cucinati = (profile.stat.cucinati ?? 0) + 1;
-      daily({ kind: 'cucina' });
-      play('forziere');
+      daily({ kind: "cucina" });
+      play("forziere");
       saveProfile(profile);
       return null;
     },
     soup: () => {
-      if (soupDone) return 'Già fatta in questa visita';
-      if (r.potions >= MAX_POTIONS) return 'Hai già tutte le pozioni';
+      if (soupDone) return "Già fatta in questa visita";
+      if (r.potions >= MAX_POTIONS) return "Hai già tutte le pozioni";
       r.potions += 1;
       soupDone = true;
-      play('terme');
+      play("terme");
       return null;
     },
     soupLeft: () => !soupDone,
@@ -2185,22 +3132,37 @@ function openCarpenter() {
     coins: () => profile.coins,
     buy: (f) => {
       const c = casa();
-      if (c.mobili.includes(f.id)) return 'È già tuo';
-      if (f.boss && !profile.bosses.includes(f.boss)) return 'Prima sconfiggi il suo boss';
-      if (profile.coins < f.price) return 'Non hai abbastanza monete';
+      if (c.mobili.includes(f.id)) return "È già tuo";
+      if (f.boss && !profile.bosses.includes(f.boss))
+        return "Prima sconfiggi il suo boss";
+      if (profile.coins < f.price) return "Non hai abbastanza monete";
       profile.coins -= f.price;
       c.mobili.push(f.id);
       // va subito nel primo posto libero (si sposta da "Sistema in casa")
       const posti = (c.posti ??= {});
-      const free = ['camera', 'camino-sx', 'camino-dx', 'cucina-est', 'sala-est-1', 'sala-est-2', 'sala-ovest', 'ingresso-sx-1', 'ingresso-sx-2', 'ingresso-dx-1', 'ingresso-dx-2', 'centro'].find((s) => !posti[s]);
+      const free = [
+        "camera",
+        "camino-sx",
+        "camino-dx",
+        "cucina-est",
+        "sala-est-1",
+        "sala-est-2",
+        "sala-ovest",
+        "ingresso-sx-1",
+        "ingresso-sx-2",
+        "ingresso-dx-1",
+        "ingresso-dx-2",
+        "centro",
+      ].find((s) => !posti[s]);
       if (free) posti[free] = f.id;
-      play('forziere');
+      play("forziere");
       saveProfile(profile);
       return null;
     },
     place: (spot, furn) => {
       const posti = (casa().posti ??= {});
-      for (const k of Object.keys(posti)) if (posti[k] === furn) delete posti[k];
+      for (const k of Object.keys(posti))
+        if (posti[k] === furn) delete posti[k];
       if (furn && FURN_BY_ID[furn]) posti[spot] = furn;
       else delete posti[spot];
       saveProfile(profile);
@@ -2228,10 +3190,14 @@ function worldTick(dt: number) {
   if (outside) {
     // dentro casa o in un edificio: niente regioni, NPC o minimappa; si esce anche camminando oltre la porta
     nearNpc = null;
-    if (insideBld && profile.edifici[String(insideBld.id)] === undefined && world.enemiesLeft() === 0) {
+    if (
+      insideBld &&
+      profile.edifici[String(insideBld.id)] === undefined &&
+      world.enemiesLeft() === 0
+    ) {
       profile.edifici[String(insideBld.id)] = profile.tempo;
-      hud.flash(`${insideBld.name}: ripulita!`, 'ult');
-      play('vittoria');
+      hud.flash(`${insideBld.name}: ripulita!`, "ult");
+      play("vittoria");
       saveProfile(profile);
     }
     if (h.z > inside.door.y + 0.2) {
@@ -2245,7 +3211,7 @@ function worldTick(dt: number) {
   let bd = 2.2;
   for (const n of MAP.npcs) {
     const d = Math.hypot(n.x + 0.5 - h.x, n.y + 0.5 - h.z);
-    if (d < bd) (bd = d), (best = n.id);
+    if (d < bd) ((bd = d), (best = n.id));
   }
   nearNpc = h.dead ? null : best;
   if (nearNpc && world.input.use) {
@@ -2253,7 +3219,12 @@ function worldTick(dt: number) {
     openTalk(nearNpc);
     return;
   }
-  fishHere = !nearNpc && !h.dead && coop?.role !== 'guest' && !world.nearProp() && nearWater(h.x, h.z);
+  fishHere =
+    !nearNpc &&
+    !h.dead &&
+    coop?.role !== "guest" &&
+    !world.nearProp() &&
+    nearWater(h.x, h.z);
   if (fishHere && world.input.use) {
     world.input.use = false;
     startFishing();
@@ -2272,7 +3243,7 @@ function worldTick(dt: number) {
   // sul confine fra due regioni non si annuncia nulla finché non ci si entra davvero
   if (r !== region) {
     if (r === pendingRegion) pendingT += 0.2;
-    else (pendingRegion = r), (pendingT = 0);
+    else ((pendingRegion = r), (pendingT = 0));
   } else pendingRegion = null;
   if (r !== region && (region === null || pendingT >= 0.8)) {
     const first = region === null;
@@ -2281,8 +3252,14 @@ function worldTick(dt: number) {
     const def = REGIONS[r];
     const recent = clock - (announced.get(r) ?? -99) < 20;
     announced.set(r, clock);
-    if (!recent) regionIntro(def.name, def.enemies.length ? `Mostri di livello ${def.tier}${def.tier > profile.fame + 2 ? ' · pericoloso!' : ''}` : 'Zona sicura');
-    if (!first && !recent) play('arrivo');
+    if (!recent)
+      regionIntro(
+        def.name,
+        def.enemies.length
+          ? `Mostri di livello ${def.tier}${def.tier > profile.fame + 2 ? " · pericoloso!" : ""}`
+          : "Zona sicura",
+      );
+    if (!first && !recent) play("arrivo");
   }
   pickMusic();
   skyTick();
@@ -2294,26 +3271,60 @@ function worldTick(dt: number) {
     // un pezzo trovato mentre era aperta una finestra (viandante, falegname, cucina…) si mostra appena si chiude
     if (gearQueue.length) showNextGear();
   }
-  for (const lm of MAP.landmarks) if (Math.hypot(lm.x + 0.5 - h.x, lm.y + 0.5 - h.z) < 3.5) questNews(onVisit(profile, lm.id));
+  for (const lm of MAP.landmarks)
+    if (Math.hypot(lm.x + 0.5 - h.x, lm.y + 0.5 - h.z) < 3.5)
+      questNews(onVisit(profile, lm.id));
   drawMinimap();
 }
 
 function hudInfo() {
   const q = tracked(profile, profile.track);
-  let quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null = null;
+  let quest: {
+    title: string;
+    label: string;
+    ready: boolean;
+    angle: number | null;
+    dist: number;
+  } | null = null;
   target = null;
   view.questGoal = null;
   if (q) {
     target = questTarget(q);
     const st = profile.quests[q.id];
-    if (target) view.questGoal = { x: target.x, z: target.z, ready: st.s === 'pronta', icon: st.s === 'pronta' ? '?' : q.main ? '★' : '◆', title: q.title };
-    quest = { title: q.main ? `★ ${q.title}` : q.title, label: progressLabel(q, st), ready: st.s === 'pronta', angle: null, dist: 0 };
+    if (target)
+      view.questGoal = {
+        x: target.x,
+        z: target.z,
+        ready: st.s === "pronta",
+        icon: st.s === "pronta" ? "?" : q.main ? "★" : "◆",
+        title: q.title,
+      };
+    quest = {
+      title: q.main ? `★ ${q.title}` : q.title,
+      label: progressLabel(q, st),
+      ready: st.s === "pronta",
+      angle: null,
+      dist: 0,
+    };
   } else {
     const giver = nextGiver(profile);
     if (giver) {
       target = npcPos(giver);
-      if (target) view.questGoal = { x: target.x, z: target.z, ready: false, icon: '!', title: `Parla con ${NPCS[giver].name}` };
-      quest = { title: 'Nuova missione', label: `Parla con ${NPCS[giver].name}`, ready: false, angle: null, dist: 0 };
+      if (target)
+        view.questGoal = {
+          x: target.x,
+          z: target.z,
+          ready: false,
+          icon: "!",
+          title: `Parla con ${NPCS[giver].name}`,
+        };
+      quest = {
+        title: "Nuova missione",
+        label: `Parla con ${NPCS[giver].name}`,
+        ready: false,
+        angle: null,
+        dist: 0,
+      };
     }
   }
   if (quest && target && world) {
@@ -2327,18 +3338,30 @@ function hudInfo() {
     view.questGoal = null;
     if (quest) quest.angle = null;
   }
-  const r = REGIONS[region ?? 'villaggio'];
+  const r = REGIONS[region ?? "villaggio"];
   return {
     coins: profile.coins,
-    region: insideBld ? insideBld.name : outside ? (houseOwner === 'mia' ? 'Casa tua' : 'Casa del tuo amico') : r.name,
-    tier: insideBld ? insideBld.tier : outside || !r.enemies.length ? 0 : r.tier,
+    region: insideBld
+      ? insideBld.name
+      : outside
+        ? houseOwner === "mia"
+          ? "Casa tua"
+          : "Casa del tuo amico"
+        : r.name,
+    tier: insideBld
+      ? insideBld.tier
+      : outside || !r.enemies.length
+        ? 0
+        : r.tier,
     fame: profile.fame,
     xp: profile.xp,
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
     points: profile.points,
     npc: nearNpc ? NPCS[nearNpc].name : null,
     quest,
-    sky: outside ? '' : `${isNight ? '☾' : '☀'} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ''}`,
+    sky: outside
+      ? ""
+      : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""}`,
     fish: fishHere,
   };
 }
@@ -2346,21 +3369,31 @@ function hudInfo() {
 function defeated() {
   if (!world) return;
   saveWorld();
-  play('sconfitta');
+  play("sconfitta");
   const box = h(
-    'div',
-    { class: 'modal-back' },
+    "div",
+    { class: "modal-back" },
     h(
-      'div',
-      { class: 'modal small result', role: 'dialog' },
-      h('h2', null, 'La squadra è caduta'),
-      h('p', { class: 'result-tip' }, 'Vi risvegliate a Pietranera, nella casa di Mirta. Monete, esperienza e missioni restano vostre.'),
-      h('p', { class: 'result-tip' }, REGIONS[region ?? 'prati'].tier > profile.fame + 2 ? 'Quella zona è ancora troppo forte: sali di fama con le missioni più vicine.' : 'Usa le abilità e bevi una pozione quando la vita è bassa.'),
+      "div",
+      { class: "modal small result", role: "dialog" },
+      h("h2", null, "La squadra è caduta"),
       h(
-        'button',
+        "p",
+        { class: "result-tip" },
+        "Vi risvegliate a Pietranera, nella casa di Mirta. Monete, esperienza e missioni restano vostre.",
+      ),
+      h(
+        "p",
+        { class: "result-tip" },
+        REGIONS[region ?? "prati"].tier > profile.fame + 2
+          ? "Quella zona è ancora troppo forte: sali di fama con le missioni più vicine."
+          : "Usa le abilità e bevi una pozione quando la vita è bassa.",
+      ),
+      h(
+        "button",
         {
-          class: 'btn primary wide',
-          type: 'button',
+          class: "btn primary wide",
+          type: "button",
           onclick: () => {
             box.remove();
             if (!world) return;
@@ -2371,7 +3404,7 @@ function defeated() {
             saveWorld();
           },
         },
-        'Risvegliati al villaggio',
+        "Risvegliati al villaggio",
       ),
     ),
   );
@@ -2383,85 +3416,180 @@ function pauseMenu() {
   paused = true;
   freezeInput();
   const box = h(
-    'div',
-    { class: 'modal-back' },
+    "div",
+    { class: "modal-back" },
     h(
-      'div',
-      { class: 'modal small pause', role: 'dialog', 'aria-label': 'Pausa' },
-      h('h2', null, 'Pausa'),
-      coop ? h('p', { class: 'coop-tip small' }, 'In due il mondo va avanti: la tua squadra resta ferma e al riparo finché non riprendi.') : null,
-      h('button', { class: 'btn primary wide', type: 'button', onclick: () => ((paused = false), box.remove(), showNextWeapon()) }, 'Riprendi'),
-      h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openArmory()) }, `Armeria (${profile.armi.length})`),
-      h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openGear()) }, `Equipaggiamento (${profile.gear.length}/${GEAR.length})`),
-      h('button', { class: `btn wide${trophiesReady(profile).length ? ' glow' : ''}`, type: 'button', onclick: () => ((paused = false), box.remove(), openBestiary()) }, trophiesReady(profile).length ? `Bestiario (${trophiesReady(profile).length} imprese!)` : 'Bestiario e imprese'),
-      h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openSaves()) }, 'Salvataggi'),
-      h('button', { class: 'btn wide', type: 'button', onclick: () => ((paused = false), box.remove(), openOptions()) }, 'Opzioni'),
+      "div",
+      { class: "modal small pause", role: "dialog", "aria-label": "Pausa" },
+      h("h2", null, "Pausa"),
+      coop
+        ? h(
+            "p",
+            { class: "coop-tip small" },
+            "In due il mondo va avanti: la tua squadra resta ferma e al riparo finché non riprendi.",
+          )
+        : null,
       h(
-        'button',
+        "button",
         {
-          class: 'btn wide',
-          type: 'button',
+          class: "btn primary wide",
+          type: "button",
+          onclick: () => ((paused = false), box.remove(), showNextWeapon()),
+        },
+        "Riprendi",
+      ),
+      h(
+        "button",
+        {
+          class: "btn wide",
+          type: "button",
+          onclick: () => ((paused = false), box.remove(), openArmory()),
+        },
+        `Armeria (${profile.armi.length})`,
+      ),
+      h(
+        "button",
+        {
+          class: "btn wide",
+          type: "button",
+          onclick: () => ((paused = false), box.remove(), openGear()),
+        },
+        `Equipaggiamento (${profile.gear.length}/${GEAR.length})`,
+      ),
+      h(
+        "button",
+        {
+          class: `btn wide${trophiesReady(profile).length ? " glow" : ""}`,
+          type: "button",
+          onclick: () => ((paused = false), box.remove(), openBestiary()),
+        },
+        trophiesReady(profile).length
+          ? `Bestiario (${trophiesReady(profile).length} imprese!)`
+          : "Bestiario e imprese",
+      ),
+      h(
+        "button",
+        {
+          class: "btn wide",
+          type: "button",
+          onclick: () => ((paused = false), box.remove(), openSaves()),
+        },
+        "Salvataggi",
+      ),
+      h(
+        "button",
+        {
+          class: "btn wide",
+          type: "button",
+          onclick: () => ((paused = false), box.remove(), openOptions()),
+        },
+        "Opzioni",
+      ),
+      h(
+        "button",
+        {
+          class: "btn wide",
+          type: "button",
           onclick: () => {
             profile.sound = !profile.sound;
             setSound(profile.sound);
             saveProfile(profile);
-            (box.querySelector('.snd') as HTMLElement).textContent = profile.sound ? 'Suono: sì' : 'Suono: no';
+            (box.querySelector(".snd") as HTMLElement).textContent =
+              profile.sound ? "Suono: sì" : "Suono: no";
           },
         },
-        h('span', { class: 'snd' }, profile.sound ? 'Suono: sì' : 'Suono: no'),
+        h("span", { class: "snd" }, profile.sound ? "Suono: sì" : "Suono: no"),
       ),
-      h('button', { class: 'btn ghost wide', type: 'button', onclick: () => (box.remove(), leaveWorld()) }, 'Torna al campo base (salva)'),
+      h(
+        "button",
+        {
+          class: "btn ghost wide",
+          type: "button",
+          onclick: () => (box.remove(), leaveWorld()),
+        },
+        "Torna al campo base (salva)",
+      ),
     ),
   );
   ui.append(box);
 }
 
 /** Eventi che riguardano solo la squadra di un giocatore (scritte dell'HUD, oggetti, porte). */
-const OWN_ONLY = new Set(['abilita', 'caduto', 'scambio', 'casa', 'esci', 'forziere', 'arma', 'raccolto', 'riposo', 'mobile', 'scrigno', 'edificio', 'fame', 'consumo', 'stanco']);
+const OWN_ONLY = new Set([
+  "abilita",
+  "caduto",
+  "scambio",
+  "casa",
+  "esci",
+  "forziere",
+  "arma",
+  "raccolto",
+  "riposo",
+  "mobile",
+  "scrigno",
+  "edificio",
+  "fame",
+  "consumo",
+  "stanco",
+]);
 
 function handleEvents(events: GameEvent[]) {
   if (!world) return;
   if (coop) {
     // l'amico è davanti a una porta: chi ospita porta dentro tutti e due
-    if (coop.role === 'host') for (const e of events as (GameEvent & { p2?: boolean })[]) if (e.p2 && e.k === 'edificio') setTimeout(() => enterBuilding(e.id, true), 0);
+    if (coop.role === "host")
+      for (const e of events as (GameEvent & { p2?: boolean })[])
+        if (e.p2 && e.k === "edificio")
+          setTimeout(() => enterBuilding(e.id, true), 0);
     // in due ognuno vede tutti gli effetti, ma le scritte e gli oggetti della squadra solo se sono suoi
-    const mineIsP2 = coop.role === 'guest';
+    const mineIsP2 = coop.role === "guest";
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i] as GameEvent & { p2?: boolean };
       if (OWN_ONLY.has(e.k) && !!e.p2 !== mineIsP2) events.splice(i, 1);
       // forzieri, bauli e armi arrivati col segno del secondo giocatore sono i suoi; gli edifici li apre chi ospita
-      else if (mineIsP2 && (e.k === 'raccolto' || e.k === 'edificio')) events.splice(i, 1);
+      else if (mineIsP2 && (e.k === "raccolto" || e.k === "edificio"))
+        events.splice(i, 1);
     }
   }
   view.consume(events);
   for (const e of events) {
-    if (e.k === 'suono') {
+    if (e.k === "suono") {
       play(e.s);
-    } else if (e.k === 'colpo') {
+    } else if (e.k === "colpo") {
       // fermo-immagine solo quando il colpo arriva davvero: più lungo per critici e colpi finali.
       // Un colpo durante un fermo già in corso non lo allunga (sennò la raffica si inchioda).
-      if (hitStop <= 0) hitStop = e.power === 3 ? 0.09 : e.power === 2 ? 0.065 : 0.045;
-    } else if (e.k === 'incudine') hitStop = Math.max(hitStop, 0.13);
-    else if (e.k === 'urto' && e.big) hitStop = Math.max(hitStop, 0.06);
-    else if (e.k === 'impatto-scudo') hitStop = Math.max(hitStop, 0.07);
-    else if (e.k === 'parata') {
+      if (hitStop <= 0)
+        hitStop = e.power === 3 ? 0.09 : e.power === 2 ? 0.065 : 0.045;
+    } else if (e.k === "incudine") hitStop = Math.max(hitStop, 0.13);
+    else if (e.k === "urto" && e.big) hitStop = Math.max(hitStop, 0.06);
+    else if (e.k === "impatto-scudo") hitStop = Math.max(hitStop, 0.07);
+    else if (e.k === "parata") {
       hitStop = Math.max(hitStop, e.perfect ? 0.12 : 0.04);
       if (settings.vibrate) navigator.vibrate?.(e.perfect ? [30, 30, 60] : 20);
-    }
-    else if (e.k === 'unico-colpo') hitStop = Math.max(hitStop, 0.08);
-    else if (e.k === 'rilascio' && (e.ult || e.pose === 'schianto' || e.pose === 'ruggito')) hitStop = Math.max(hitStop, e.ult ? 0.1 : 0.07);
-    else if (e.k === 'abilita') hud.flash(e.name, e.ult ? 'ult' : '');
-    else if (e.k === 'caduto') hud.flash(`${world.team[e.slot].def.name} è a terra!`, 'bad');
-    else if (e.k === 'uccisione') {
+    } else if (e.k === "unico-colpo") hitStop = Math.max(hitStop, 0.08);
+    else if (
+      e.k === "rilascio" &&
+      (e.ult || e.pose === "schianto" || e.pose === "ruggito")
+    )
+      hitStop = Math.max(hitStop, e.ult ? 0.1 : 0.07);
+    else if (e.k === "abilita") hud.flash(e.name, e.ult ? "ult" : "");
+    else if (e.k === "caduto")
+      hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
+    else if (e.k === "uccisione") {
       const up = grantXp(profile, e.xp);
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
       const atNight = isNight && !outside;
       if (atNight) profile.stat.notte = (profile.stat.notte ?? 0) + 1;
-      daily({ kind: 'uccisione', enemy: e.defId, region: e.region, night: atNight });
+      daily({
+        kind: "uccisione",
+        enemy: e.defId,
+        region: e.region,
+        night: atNight,
+      });
       if (e.boss && !profile.bosses.includes(e.defId)) {
         profile.bosses.push(e.defId);
-        hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, 'ult');
-        play('vittoria');
+        hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult");
+        play("vittoria");
         const bw = bossWeapon(e.defId);
         if (bw) setTimeout(() => grantWeapon(bw), 1200);
         const bg = bossGear(e.defId);
@@ -2469,33 +3597,41 @@ function handleEvents(events: GameEvent[]) {
       }
       questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
-    } else if (e.k === 'forziere') lootChest(e.idx);
+    } else if (e.k === "forziere") lootChest(e.idx);
     // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
-    else if (e.k === 'casa') setTimeout(enterHouse, 0);
-    else if (e.k === 'edificio') setTimeout(() => enterBuilding(e.id), 0);
-    else if (e.k === 'scrigno') setTimeout(() => openChest(e.key, e.tier, e.name, e.rich), 1000);
-    else if (e.k === 'fame')
+    else if (e.k === "casa") setTimeout(enterHouse, 0);
+    else if (e.k === "edificio") setTimeout(() => enterBuilding(e.id), 0);
+    else if (e.k === "scrigno")
+      setTimeout(() => openChest(e.key, e.tier, e.name, e.rich), 1000);
+    else if (e.k === "fame")
       hud.flash(
-        e.level === 'vuota' ? 'Stai morendo di fame! Mangia qualcosa' : e.level === 'secco' ? 'Stai morendo di sete! Bevi qualcosa' : e.level === 'sete' ? 'Hai sete: apri la bisaccia e bevi' : 'Hai fame: apri la bisaccia e mangia',
-        'bad',
+        e.level === "vuota"
+          ? "Stai morendo di fame! Mangia qualcosa"
+          : e.level === "secco"
+            ? "Stai morendo di sete! Bevi qualcosa"
+            : e.level === "sete"
+              ? "Hai sete: apri la bisaccia e bevi"
+              : "Hai fame: apri la bisaccia e mangia",
+        "bad",
       );
-    else if (e.k === 'mobile')
+    else if (e.k === "mobile")
       setTimeout(() => {
-        if (e.what === 'armadio') openWardrobe();
-        else if (e.what === 'baule') openArmory();
-        else if (e.what === 'libreria') readBook();
-        else if (e.what === 'mappe') openMap();
-        else if (e.what === 'diario') openSaves();
-        else if (e.what === 'forziere') openStash();
-        else if (e.what === 'cucina') openCook();
-        else if (e.what === 'pietra') openTravel(e.name);
-        else if (e.what === 'bacheca') openBoard();
-        else if (e.what === 'misterioso') openMystery();
-        else if (e.what === 'carovana') caravanThanks();
+        if (e.what === "armadio") openWardrobe();
+        else if (e.what === "baule") openArmory();
+        else if (e.what === "libreria") readBook();
+        else if (e.what === "mappe") openMap();
+        else if (e.what === "diario") openSaves();
+        else if (e.what === "forziere") openStash();
+        else if (e.what === "cucina") openCook();
+        else if (e.what === "pietra") openTravel(e.name);
+        else if (e.what === "bacheca") openBoard();
+        else if (e.what === "misterioso") openMystery();
+        else if (e.what === "carovana") caravanThanks();
+        else if (e.what === "albo") openBestiary();
       }, 0);
-    else if (e.k === 'esci') setTimeout(exitHouse, 0);
-    else if (e.k === 'arma') grantWeapon(ARMA_BY_ID[e.id]);
-    else if (e.k === 'raccolto') {
+    else if (e.k === "esci") setTimeout(exitHouse, 0);
+    else if (e.k === "arma") grantWeapon(ARMA_BY_ID[e.id]);
+    else if (e.k === "raccolto") {
       questNews(onCollect(profile, e.item));
       if (itemsNeeded(profile, e.item) === 0) world.dropQuestItems(e.item);
     }
@@ -2506,7 +3642,7 @@ function handleEvents(events: GameEvent[]) {
 // ───────────────────────── gioco in due ─────────────────────────
 
 /** La partita in due in corso: chi ospita (il mondo vero) o chi si è unito (il mondo specchio). */
-let coop: { role: 'host' | 'guest'; link: Link } | null = null;
+let coop: { role: "host" | "guest"; link: Link } | null = null;
 let coopUi: { close: () => void; status: (t: string) => void } | null = null;
 let snapT = 0;
 let sendT = 0;
@@ -2520,42 +3656,49 @@ let pauseSent = false;
 function mySpecs(): SlotSpec[] {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return { id, level: o.level, skin: o.skin, skill: o.skill, skill2: o.skill2, arma: o.arma, gear: SLOTS.map((k) => o[k]).filter((g): g is string => !!g), grimoire: [...profile.grimoire], fame: profile.fame };
+    return {
+      id,
+      level: o.level,
+      skin: o.skin,
+      skill: o.skill,
+      skill2: o.skill2,
+      arma: o.arma,
+      gear: SLOTS.map((k) => o[k]).filter((g): g is string => !!g),
+      grimoire: [...profile.grimoire],
+      fame: profile.fame,
+    };
   });
 }
 
 function openCoop() {
   fixTeam(profile);
-  if (!profile.team.length) return toast('Prima trova una squadra nelle buste');
+  if (!profile.team.length) return toast("Prima trova una squadra nelle buste");
   if (coop) endCoop();
   coopUi = coopDialog(ui, {
-    name: profile.nome ?? '',
+    name: profile.nome ?? "",
     setName: (n) => {
       profile.nome = n;
       saveProfile(profile);
     },
     host: async (shown, fail) => {
-      const h = await hostGame(
-        (link) => {
-          coop = { role: 'host', link };
-          link.onMsg = onHostMsg;
-          link.onClose = () => {
-            world?.removePlayer2();
-            outside?.removePlayer2(true);
-            coop = null;
-            hud.flash('L’altro giocatore è uscito dalla partita', 'bad');
-          };
-          coopUi?.status('Collegati! Si parte…');
-        },
-        fail,
-      );
+      const h = await hostGame((link) => {
+        coop = { role: "host", link };
+        link.onMsg = onHostMsg;
+        link.onClose = () => {
+          world?.removePlayer2();
+          outside?.removePlayer2(true);
+          coop = null;
+          hud.flash("L’altro giocatore è uscito dalla partita", "bad");
+        };
+        coopUi?.status("Collegati! Si parte…");
+      }, fail);
       shown(h.code);
       return h.cancel;
     },
     join: async (code, fail) => {
       try {
         const link = await joinGame(code);
-        coop = { role: 'guest', link };
+        coop = { role: "guest", link };
         guestStarted = false;
         lastSnap = null;
         link.onMsg = onGuestMsg;
@@ -2564,11 +3707,11 @@ function openCoop() {
           coop = null;
           if (was && world) {
             leaveWorld();
-            toast('La partita in due è finita: l’ospite è uscito');
+            toast("La partita in due è finita: l’ospite è uscito");
           }
         };
-        link.send({ t: 'ciao', team: mySpecs(), name: myName() });
-        coopUi?.status('Collegati! Aspetto il mondo dell’amico…');
+        link.send({ t: "ciao", team: mySpecs(), name: myName() });
+        coopUi?.status("Collegati! Aspetto il mondo dell’amico…");
       } catch (e) {
         fail((e as Error).message);
       }
@@ -2577,14 +3720,20 @@ function openCoop() {
 }
 
 /** nomi del gioco in due: il mio (scelto all'inizio) e quello dell'altro giocatore */
-let peerName = '';
-const cleanName = (n: unknown) => (typeof n === 'string' ? n.replace(/[<>]/g, '').trim().slice(0, 12) : '');
-const myName = () => profile.nome || 'Giocatore';
+let peerName = "";
+const cleanName = (n: unknown) =>
+  typeof n === "string" ? n.replace(/[<>]/g, "").trim().slice(0, 12) : "";
+const myName = () => profile.nome || "Giocatore";
 /** l'eroe in campo dell'altro giocatore (per i segni su mappa e schermo) */
 function partnerHero(): Unit | null {
   if (!coop || !world) return null;
-  if (coop.role === 'host') return world.p2?.hero && !world.p2.hero.dead ? world.p2.hero : null;
-  return world.units.find((u) => u.kind === 'eroe' && !u.dead && u.pteam && u.pteam !== world!.team) ?? null;
+  if (coop.role === "host")
+    return world.p2?.hero && !world.p2.hero.dead ? world.p2.hero : null;
+  return (
+    world.units.find(
+      (u) => u.kind === "eroe" && !u.dead && u.pteam && u.pteam !== world!.team,
+    ) ?? null
+  );
 }
 
 function endCoop() {
@@ -2600,7 +3749,7 @@ function endCoop() {
 }
 
 function onHostMsg(m: Msg) {
-  if (m.t === 'ciao') {
+  if (m.t === "ciao") {
     coopUi?.close();
     coopUi = null;
     if (!world) startWorld();
@@ -2609,13 +3758,13 @@ function onHostMsg(m: Msg) {
     world.addPlayer2(m.team.map(slotFromSpec));
     coinsSeen = profile.coins + world.coins;
     hostEvents = [];
-    peerName = cleanName(m.name) || 'Giocatore 2';
-    coop?.link.send({ t: 'benvenuto', name: myName() });
-    hud.flash(`${peerName} è entrato nella partita!`, 'ult');
-    play('vittoria');
-  } else if (m.t === 'squadra' && p2World()) {
+    peerName = cleanName(m.name) || "Giocatore 2";
+    coop?.link.send({ t: "benvenuto", name: myName() });
+    hud.flash(`${peerName} è entrato nella partita!`, "ult");
+    play("vittoria");
+  } else if (m.t === "squadra" && p2World()) {
     p2World()!.refreshTeam2(m.team.map(slotFromSpec));
-  } else if (m.t === 'comandi' && p2World()) {
+  } else if (m.t === "comandi" && p2World()) {
     const i = p2World()!.p2!.input;
     const n = m.i;
     i.mx = n.mx;
@@ -2631,12 +3780,16 @@ function onHostMsg(m: Msg) {
     i.block = n.block;
     i.use ||= n.use;
     if (n.swap !== null) i.swap = n.swap;
-  } else if (m.t === 'usa' && p2World()) {
+  } else if (m.t === "usa" && p2World()) {
     p2World()!.useItemP2(m.id);
-  } else if (m.t === 'pozioni' && p2World()) {
+  } else if (m.t === "pozioni" && p2World()) {
     // l'amico ha trovato pozioni in un suo baule: le pozioni rosse sono in comune
-    run && (run.potions = Math.min(MAX_POTIONS, run.potions + Math.max(0, Math.min(3, m.n | 0))));
-  } else if (m.t === 'pausa' && p2World()) {
+    run &&
+      (run.potions = Math.min(
+        MAX_POTIONS,
+        run.potions + Math.max(0, Math.min(3, m.n | 0)),
+      ));
+  } else if (m.t === "pausa" && p2World()) {
     // l'amico è in un menu: il mondo va avanti, la sua squadra resta ferma e al riparo
     const pw = p2World()!;
     const p2 = pw.p2!;
@@ -2644,17 +3797,36 @@ function onHostMsg(m: Msg) {
       pw.sheltered.add(p2.team);
       const i = p2.input;
       i.mx = i.mz = 0;
-      i.attack = i.attackTap = i.skill = i.skill2 = i.ult = i.use = i.potion = i.sprint = i.block = false;
+      i.attack =
+        i.attackTap =
+        i.skill =
+        i.skill2 =
+        i.ult =
+        i.use =
+        i.potion =
+        i.sprint =
+        i.block =
+          false;
       i.swap = null;
     } else pw.sheltered.delete(p2.team);
-  } else if (m.t === 'casa' && splitWorld()) {
+  } else if (m.t === "casa" && splitWorld()) {
     // chi ospita è già dentro da solo: l'amico alla porta di casa lo raggiunge
-    if (insideBld) coop?.link.send({ t: 'avviso', text: `${myName()} è in ${insideBld.name.toLowerCase()}: entrate lì insieme` });
+    if (insideBld)
+      coop?.link.send({
+        t: "avviso",
+        text: `${myName()} è in ${insideBld.name.toLowerCase()}: entrate lì insieme`,
+      });
     else p2JoinInside();
-  } else if (m.t === 'casa' && world?.p2) {
-    if (outside) coop?.link.send({ t: 'avviso', text: insideBld ? 'Siete in un edificio: uscite prima' : 'Siete già in casa' });
+  } else if (m.t === "casa" && world?.p2) {
+    if (outside)
+      coop?.link.send({
+        t: "avviso",
+        text: insideBld
+          ? "Siete in un edificio: uscite prima"
+          : "Siete già in casa",
+      });
     else enterHouse(m.posti);
-  } else if (m.t === 'esci' && world?.p2) {
+  } else if (m.t === "esci" && world?.p2) {
     // l'amico esce da solo: chi ospita resta dentro
     if (outside) p2LeaveInside();
   }
@@ -2674,24 +3846,29 @@ function hostTick(dt: number) {
   const gained = Math.max(0, total - coinsSeen);
   coinsSeen = total;
   // separati: l'eroe di chi ospita (rimasto sulla soglia) non si vede
-  const s = packSnapshot(net, hostEvents, gained, { tempo: profile.tempo, weather }, split);
+  const s = packSnapshot(
+    net,
+    hostEvents,
+    gained,
+    { tempo: profile.tempo, weather },
+    split,
+  );
   hostEvents = [];
-  if (s) coop.link.send({ t: 'stato', s });
+  if (s) coop.link.send({ t: "stato", s });
 }
 
 function onGuestMsg(m: Msg) {
-  if (m.t === 'benvenuto') {
-    peerName = cleanName(m.name) || 'Giocatore 1';
+  if (m.t === "benvenuto") {
+    peerName = cleanName(m.name) || "Giocatore 1";
     coopUi?.close();
     coopUi = null;
     startGuestWorld();
-  } else if (m.t === 'stato') lastSnap = m.s;
-  else if (m.t === 'dentro') {
+  } else if (m.t === "stato") lastSnap = m.s;
+  else if (m.t === "dentro") {
     if (m.bld !== undefined) guestEnterBuilding(m.bld, !!m.enemies);
     else guestEnterHouse(m.posti, m.owner);
-  }
-  else if (m.t === 'fuori') guestLeaveHouse();
-  else if (m.t === 'avviso') toast(m.text);
+  } else if (m.t === "fuori") guestLeaveHouse();
+  else if (m.t === "avviso") toast(m.text);
 }
 
 /** Il secondo giocatore entra: stessa mappa e la sua squadra, ma il mondo glielo manda l'ospite. */
@@ -2699,7 +3876,7 @@ function startGuestWorld() {
   // se era in casa da solo, esce prima (il mondo specchio parte dalla mappa aperta)
   if (outside) guestLeaveHouse();
   pauseSent = false;
-  houseOwner = 'mia';
+  houseOwner = "mia";
   if (world) {
     saveWorld();
     hud.detach();
@@ -2707,14 +3884,17 @@ function startGuestWorld() {
   fixTeam(profile);
   goLandscape();
   run = newRunState();
-  world = new World(MAP, teamSlots(), randomSeed(), run, { bossesDown: profile.bosses, chestsLooted: profile.chests });
+  world = new World(MAP, teamSlots(), randomSeed(), run, {
+    bossesDown: profile.bosses,
+    chestsLooted: profile.chests,
+  });
   world.autoAim = settings.autoTarget;
-  world.units = world.units.filter((u) => u.kind === 'eroe');
-  screen = 'gioco';
+  world.units = world.units.filter((u) => u.kind === "eroe");
+  screen = "gioco";
   menuRoot.hidden = true;
   view.setOverworld(MAP);
   hud.attach(world);
-  playMusic('cripta');
+  playMusic("cripta");
   paused = false;
   modal = false;
   region = null;
@@ -2739,14 +3919,20 @@ function guestTick(dt: number) {
     for (const e of s.events) world.events.push(e);
     if (s.coins > 0) profile.coins += s.coins;
     // i forzieri delle armi: aperti o chiusi secondo il NOSTRO salvataggio (ognuno ha il suo premio)
-    for (const p of world.pickups) if (p.kind === 'forziere' && p.idx !== undefined) p.open = profile.chests.includes(p.idx);
+    for (const p of world.pickups)
+      if (p.kind === "forziere" && p.idx !== undefined)
+        p.open = profile.chests.includes(p.idx);
     if (!guestStarted) {
       guestStarted = true;
       view.snapCamera(world.hero.x, world.hero.z);
-      hud.flash('Sei nel mondo del tuo amico!', 'ult');
+      hud.flash("Sei nel mondo del tuo amico!", "ult");
     }
     const down = s.respawn > 0;
-    if (down && !wasDown) hud.flash('La tua squadra è a terra: torni in piedi tra pochi secondi', 'bad');
+    if (down && !wasDown)
+      hud.flash(
+        "La tua squadra è a terra: torni in piedi tra pochi secondi",
+        "bad",
+      );
     wasDown = down;
   }
   smoothMirror(world, dt);
@@ -2754,13 +3940,13 @@ function guestTick(dt: number) {
   const busy = paused || modal;
   if (busy !== pauseSent) {
     pauseSent = busy;
-    coop.link.send({ t: 'pausa', on: busy });
+    coop.link.send({ t: "pausa", on: busy });
   }
   sendT += dt;
   if (sendT >= 1 / 30 && !paused && !modal) {
     sendT = 0;
     const i = world.input;
-    coop.link.send({ t: 'comandi', i: { ...i } });
+    coop.link.send({ t: "comandi", i: { ...i } });
     // i tasti premuti una volta sono partiti: non si ripetono
     i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = false;
     i.swap = null;
@@ -2774,7 +3960,7 @@ const debug = { slowmo: 1 };
 let acc = 0;
 let hitStop = 0;
 const STEP = 1 / 60;
-const hostCoop = () => coop?.role === 'host' && !!world?.p2;
+const hostCoop = () => coop?.role === "host" && !!world?.p2;
 function loop(now: number) {
   // `slowmo` serve solo ai test nel browser per guardare un colpo al rallentatore
   const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)) * debug.slowmo;
@@ -2784,12 +3970,12 @@ function loop(now: number) {
     hud.update(dt, world, hudInfo());
     worldTick(dt);
   }
-  if (world && run && coop?.role === 'guest') {
+  if (world && run && coop?.role === "guest") {
     // il secondo giocatore non fa girare il mondo: lo riceve dall'ospite e manda i suoi comandi
     guestTick(dt);
     if (hitStop > 0) hitStop -= dt;
     handleEvents(world.events);
-  } else if (world && run && (!paused && !modal || hostCoop())) {
+  } else if (world && run && ((!paused && !modal) || hostCoop())) {
     // in due il mondo non si ferma mai: chi è in un menu resta fermo e al riparo
     if (paused || modal) {
       freezeInput();
@@ -2807,16 +3993,16 @@ function loop(now: number) {
       n++;
     }
     if (n === 6) acc = 0;
-    if (coop?.role === 'host') hostTick(dt);
+    if (coop?.role === "host") hostTick(dt);
     handleEvents(world.events);
-    if (world.state === 'sconfitta') {
-      world.state = 'gioco';
+    if (world.state === "sconfitta") {
+      world.state = "gioco";
       paused = true;
       setTimeout(() => defeated(), 1100);
     }
   } else {
     acc = 0;
-    if (world && coop?.role === 'host') hostTick(dt);
+    if (world && coop?.role === "host") hostTick(dt);
   }
   view.frame(live || coop ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   if (world) {
@@ -2824,24 +4010,39 @@ function loop(now: number) {
     const live2 = !modal && !paused;
     const mate = coop ? partnerHero() : null;
     // in due: il nome di ciascuno sopra il proprio eroe, e l'altro giocatore segnato sul bordo se è lontano
-    const myTag = coop && !hz.dead ? view.screenAt(hz.x, 2.25 * (hz.scale || 1), hz.z) : null;
+    const myTag =
+      coop && !hz.dead
+        ? view.screenAt(hz.x, 2.25 * (hz.scale || 1), hz.z)
+        : null;
     let mateTag: { x: number; y: number } | null = null;
-    let matePin: { x: number; y: number; ang: number; img: string } | null = null;
+    let matePin: { x: number; y: number; ang: number; img: string } | null =
+      null;
     if (mate) {
       mateTag = view.screenAt(mate.x, 2.25 * (mate.scale || 1), mate.z);
       if (!mateTag) {
         const e = view.edgeAt(hz.x, hz.z, mate.x, mate.z);
         const sl = mate.pteam?.[mate.slot];
-        matePin = { ...e, img: sl ? portrait(sl.def.id, sl.skin) : '' };
+        matePin = { ...e, img: sl ? portrait(sl.def.id, sl.skin) : "" };
       }
     }
-    hud.placeCoop(live2 ? myTag : null, myName(), live2 ? mateTag : null, peerName || 'Compagno', live2 ? matePin : null);
+    hud.placeCoop(
+      live2 ? myTag : null,
+      myName(),
+      live2 ? mateTag : null,
+      peerName || "Compagno",
+      live2 ? matePin : null,
+    );
     const alertAt = view.screenAt(hz.x, 2.35 * (hz.scale || 1), hz.z);
     if (alertAt && myTag) alertAt.y -= 14;
-    hud.placeNeedAlert(alertAt, world.needs.hunger, world.needs.thirst, live2 && hz.hp > 0);
+    hud.placeNeedAlert(
+      alertAt,
+      world.needs.hunger,
+      world.needs.thirst,
+      live2 && hz.hp > 0,
+    );
   } else {
     hud.placeNeedAlert(null, 100, 100, false);
-    hud.placeCoop(null, '', null, '', null);
+    hud.placeCoop(null, "", null, "", null);
   }
   requestAnimationFrame(loop);
 }
@@ -2853,13 +4054,13 @@ const fitScreen = () => {
   setTimeout(() => view.resize(), 250);
   setTimeout(() => view.resize(), 800);
 };
-window.addEventListener('resize', fitScreen);
-window.addEventListener('orientationchange', fitScreen);
-document.addEventListener('fullscreenchange', fitScreen);
-window.visualViewport?.addEventListener('resize', fitScreen);
-window.addEventListener('pointerdown', unlockAudio, { capture: true });
-window.addEventListener('keydown', unlockAudio, { capture: true });
-document.addEventListener('visibilitychange', () => {
+window.addEventListener("resize", fitScreen);
+window.addEventListener("orientationchange", fitScreen);
+document.addEventListener("fullscreenchange", fitScreen);
+window.visualViewport?.addEventListener("resize", fitScreen);
+window.addEventListener("pointerdown", unlockAudio, { capture: true });
+window.addEventListener("keydown", unlockAudio, { capture: true });
+document.addEventListener("visibilitychange", () => {
   if (document.hidden && world) {
     saveWorld();
     if (!modal) pauseMenu();
@@ -2868,20 +4069,75 @@ document.addEventListener('visibilitychange', () => {
 });
 
 applySettings();
-show('hub');
+show("hub");
 try {
-  if (sessionStorage.getItem('cripta-caricata')) {
-    sessionStorage.removeItem('cripta-caricata');
-    toast('Partita caricata', 3);
+  if (sessionStorage.getItem("cripta-caricata")) {
+    sessionStorage.removeItem("cripta-caricata");
+    toast("Partita caricata", 3);
   }
 } catch {
   /* niente */
 }
 requestAnimationFrame(loop);
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
 // Per i test nel browser
-Object.assign(window, { __cripta: { get world() { return world; }, get run() { return run; }, get modal() { return modal; }, view, profile, map: MAP, portrait, enemyPortrait, heroes: HEROES, enemies: ENEMY_BY_ID, talkTo: (id: string) => openTalk(id), grimoire: () => openGrimoire(), get outside() { return outside; }, save: () => saveWorld(), debug, get coop() { return coop; }, openCoop, ui: { house: () => enterHouse(), bag: () => openInventory(), building: (id: number) => enterBuilding(id), chest: (k: string, t: number, n: string, r: boolean) => openChest(k, t, n, r), exit: () => exitHouse(), shop: (id: ShopId) => openShop(id), journal: () => openJournal(), map: () => openMap(), armory: () => openArmory(), pause: () => pauseMenu(), gear: () => openGear(), bestiary: () => openBestiary(), board: () => openBoard(), cook: () => openCook(), carpenter: () => openCarpenter(), travel: () => openTravel(), fish: () => startFishing(), event: (x: number, z: number) => spawnEvent(x, z, regionOf(MAP, x, z)), grantGear: (id: string) => grantGear(GEAR_BY_ID[id]) }, get wevent() { return wevent; } } });
+Object.assign(window, {
+  __cripta: {
+    get world() {
+      return world;
+    },
+    get run() {
+      return run;
+    },
+    get modal() {
+      return modal;
+    },
+    view,
+    profile,
+    map: MAP,
+    portrait,
+    enemyPortrait,
+    heroes: HEROES,
+    enemies: ENEMY_BY_ID,
+    talkTo: (id: string) => openTalk(id),
+    grimoire: () => openGrimoire(),
+    get outside() {
+      return outside;
+    },
+    save: () => saveWorld(),
+    debug,
+    get coop() {
+      return coop;
+    },
+    openCoop,
+    ui: {
+      house: () => enterHouse(),
+      bag: () => openInventory(),
+      building: (id: number) => enterBuilding(id),
+      chest: (k: string, t: number, n: string, r: boolean) =>
+        openChest(k, t, n, r),
+      exit: () => exitHouse(),
+      shop: (id: ShopId) => openShop(id),
+      journal: () => openJournal(),
+      map: () => openMap(),
+      armory: () => openArmory(),
+      pause: () => pauseMenu(),
+      gear: () => openGear(),
+      bestiary: () => openBestiary(),
+      board: () => openBoard(),
+      cook: () => openCook(),
+      carpenter: () => openCarpenter(),
+      travel: () => openTravel(),
+      fish: () => startFishing(),
+      event: (x: number, z: number) => spawnEvent(x, z, regionOf(MAP, x, z)),
+      grantGear: (id: string) => grantGear(GEAR_BY_ID[id]),
+    },
+    get wevent() {
+      return wevent;
+    },
+  },
+});

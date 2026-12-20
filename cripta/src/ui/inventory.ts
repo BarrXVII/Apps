@@ -5,7 +5,7 @@ import { GEAR_BY_ID, SLOTS, SLOT_NAME, gearScore, type GearSlot } from '../game/
 import { RARITY_COLOR, type HeroDef, type Stats } from '../game/heroes';
 import { heroPreview, type HeroPreview } from '../render/preview';
 import { play } from '../audio';
-import { coinIcon, h } from './dom';
+import { coinIcon, h, guideLine } from './dom';
 import { gearIcon, itemIcon } from './icons';
 
 export interface EquipHero {
@@ -128,6 +128,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
   };
   const total = (id: string) => items().reduce((a, s) => a + (s.id === id ? s.n : 0), 0);
   const modeBar = h('div', { class: 'inv-modes' });
+  const guide = guideLine();
   const sortBtn = h(
     'button',
     {
@@ -161,6 +162,10 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     eqBody.hidden = mode !== 'equip';
     if (mode === 'equip') {
       renderEquip(anim);
+      const pick = eqItem ? GEAR_BY_ID[eqItem] : null;
+      if (pick) guide.set(`Premi «Indossa» (o tocca di nuovo ${pick.name}) per metterlo addosso`, 3);
+      else if (eqSlot) guide.set(`Scegli un pezzo per ${SLOT_NAME[eqSlot].toLowerCase()}: ▲ vuol dire che è migliore di quello che porta`, 2);
+      else guide.set('Tocca un posto attorno all’eroe (elmo, armatura…) per vedere i pezzi adatti', 1);
       return;
     }
     grid.classList.toggle('still', !anim);
@@ -268,6 +273,10 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
       );
     }
     side.append(detailEl(sel, sel ? total(sel) : 0, actions));
+    if (!items().length) guide.set('La bisaccia è vuota: bauli, mostri e botteghe ti daranno cibo, bevande e pozioni');
+    else if (!sel) guide.set('Tocca un oggetto per vedere cosa fa');
+    else if (ITEM_BY_ID[sel].gear) guide.set('È un pezzo d’armatura: «Indossa…» ti porta all’equipaggiamento');
+    else guide.set(`Premi «${ITEM_BY_ID[sel].kind === 'cibo' ? 'Mangia' : 'Bevi'}» per usarlo · «Getta» se ti serve spazio`);
     needsWrap.textContent = '';
     needsWrap.append(bars(hooks.needs()));
   };
@@ -457,6 +466,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
       'div',
       { class: 'modal inventory', role: 'dialog', 'aria-label': 'Bisaccia' },
       h('div', { class: 'inv-head' }, modeBar, count, sortBtn, h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      guide.el,
       needsWrap,
       bagBody,
       eqBody,
@@ -561,6 +571,7 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
       render();
     }
   };
+  const lootGuide = guideLine();
   const render = (anim = false) => {
     chest.classList.toggle('still', !anim);
     bag.classList.toggle('still', !anim);
@@ -584,6 +595,11 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
     if (loot.potions) one('pozione', loot.potions);
     for (const s of loot.items) one(s.id, s.n);
     if (!chest.childElementCount) chest.append(h('p', { class: 'journal-empty' }, 'Il baule è vuoto.'));
+    const empty = !loot.coins && !loot.potions && !loot.items.length;
+    if (empty) lootGuide.set('Hai preso tutto: puoi chiudere');
+    else if (sel) lootGuide.set('Premi «Prendi» o tocca di nuovo l’oggetto per metterlo nella bisaccia', 2);
+    else if (hooks.inv().length >= INV_SLOTS) lootGuide.set('Bisaccia piena: le monete entrano sempre, per il resto lascia qualcosa o portalo al forziere di casa');
+    else lootGuide.set('Tocca un oggetto per vederlo · «Prendi tutto» per svuotare il baule', 1);
     // a destra: la scheda dell'oggetto scelto, altrimenti la bisaccia
     side.textContent = '';
     if (sel) {
@@ -610,7 +626,8 @@ export function lootDialog(parent: HTMLElement, hooks: LootHooks) {
     h(
       'div',
       { class: 'modal inventory loot-box', role: 'dialog', 'aria-label': hooks.name },
-      h('div', { class: 'inv-head' }, h('h2', null, hooks.name), h('span', { class: 'inv-count' }, 'Un tocco per vederlo, due per prenderlo'), h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      h('div', { class: 'inv-head' }, h('h2', null, hooks.name), h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      lootGuide.el,
       h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, h('h3', null, 'Nel baule'), chest), side),
       h('div', { class: 'loot-actions' }, h('button', { class: 'btn primary wide', type: 'button', onclick: takeAll }, 'Prendi tutto')),
       note,
@@ -697,6 +714,7 @@ export function stashDialog(parent: HTMLElement, hooks: StashHooks) {
     } else flash('La bisaccia è già vuota');
     render();
   };
+  const stashGuide = guideLine();
   const render = (anim = false) => {
     chest.classList.toggle('still', !anim);
     bag.classList.toggle('still', !anim);
@@ -710,6 +728,9 @@ export function stashDialog(parent: HTMLElement, hooks: StashHooks) {
     const total = stash.reduce((a, s) => a + s.n, 0);
     count.textContent = `${total} oggetti custoditi · un tocco per vederlo, due per spostarlo`;
     pickLine.textContent = '';
+    if (sel) stashGuide.set(sel.from === 'forziere' ? 'Premi «Prendi» o tocca di nuovo l’oggetto per riportarlo nella bisaccia' : 'Premi «Deposita» o tocca di nuovo l’oggetto per metterlo al sicuro nel forziere', 2);
+    else if (!stash.length && !hooks.inv().length) stashGuide.set('Forziere e bisaccia sono vuoti: qui puoi lasciare tutto quello che trovi, senza limiti');
+    else stashGuide.set('Tocca un oggetto a sinistra per riprenderlo, a destra per depositarlo · «Deposita tutto» svuota la bisaccia', 1);
     if (sel) {
       const it = ITEM_BY_ID[sel.id];
       const n = (sel.from === 'forziere' ? stash : hooks.inv()).filter((x) => x.id === sel!.id).reduce((a, x) => a + x.n, 0);
@@ -732,6 +753,7 @@ export function stashDialog(parent: HTMLElement, hooks: StashHooks) {
       'div',
       { class: 'modal inventory loot-box stash-box', role: 'dialog', 'aria-label': 'Forziere senza fondo' },
       h('div', { class: 'inv-head' }, h('h2', null, 'Forziere senza fondo'), count, h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      stashGuide.el,
       h('div', { class: 'inv-body' }, h('div', { class: 'inv-left' }, h('h3', null, 'Nel forziere'), chest), h('div', { class: 'inv-left loot-side' }, h('h3', null, 'Bisaccia'), bag)),
       pickLine,
       h('div', { class: 'loot-actions' }, h('button', { class: 'btn primary wide', type: 'button', onclick: depositAll }, 'Deposita tutto')),

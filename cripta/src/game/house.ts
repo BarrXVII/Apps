@@ -66,7 +66,7 @@ export interface Deco {
 }
 
 /** Che interno è: la casa del giocatore o un edificio del mondo. */
-export type InteriorStyle = 'casa' | 'rovina' | 'chiesa' | 'torre';
+export type InteriorStyle = 'casa' | 'rovina' | 'chiesa' | 'torre' | 'grotta';
 
 export interface HouseData extends DungeonData {
   house: true;

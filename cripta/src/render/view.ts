@@ -5,7 +5,7 @@ import { Sky, daylight } from './sky';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { QuestMarker, type QuestGoal } from './questmark';
-import { SHOPS } from '../game/shops';
+import { houseShopInfo } from '../game/shops';
 import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
 import { buildProp, animateProp, type PropView } from './props';
@@ -1111,8 +1111,8 @@ export class GameView {
       if (!hs.shop) continue;
       const el = document.createElement('div');
       el.className = 'shop-label';
-      el.textContent = hs.shop === 'casa' ? 'Casa tua' : SHOPS[hs.shop].name;
-      el.style.color = hs.shop === 'casa' ? '#9fe7ff' : SHOPS[hs.shop].color;
+      el.textContent = houseShopInfo(hs.shop).name;
+      el.style.color = houseShopInfo(hs.shop).color;
       el.hidden = true;
       this.overlay.append(el);
       this.shopLabels.push({ el, x: hs.x + hs.w / 2, z: hs.door === 2 ? hs.y : hs.y + hs.h });
@@ -1154,6 +1154,8 @@ export class GameView {
       rovina: { bg: '#070504', hemi: '#c8b090', ground: '#2a1c10', hi: 0.62, sun: '#d8c8b0', si: 0.45, hero: '#ffc890', he: 3.8 },
       chiesa: { bg: '#05060a', hemi: '#a8b8e8', ground: '#1c1a2a', hi: 0.5, sun: '#c8d8ff', si: 0.35, hero: '#e0e8ff', he: 3 },
       torre: { bg: '#060504', hemi: '#d8c0a0', ground: '#241a12', hi: 0.4, sun: '#e8d0b0', si: 0.3, hero: '#ffc080', he: 3.4 },
+      // grotta: buio blu-verde, i cristalli e le torce fanno la luce; la lanterna dell'eroe conta
+      grotta: { bg: '#050506', hemi: '#a8c4dc', ground: '#2a2218', hi: 0.78, sun: '#c0d4ee', si: 0.5, hero: '#ffc890', he: 5.2 },
     }[st];
     this.scene.background = new THREE.Color(L.bg);
     this.scene.fog = new THREE.Fog(L.bg, 22, 44);
@@ -1327,19 +1329,29 @@ export class GameView {
     this.questMark ??= new QuestMarker(this.scene, this.overlay);
     this.questMark.update(this.questGoal, hx, hz, this.camera, this.time, W, H);
     // le case davanti all'eroe (tra lui e la camera) diventano trasparenti: non lo nascondono mai
-    for (const hs of this.ow.houses) {
-      const cover = hx > hs.x0 && hx < hs.x1 && hz < hs.z1 && hz > hs.z0 - 4.5;
-      const want = cover ? 0.28 : 1;
-      if (Math.abs(hs.fade - want) < 0.01) continue;
-      hs.fade += (want - hs.fade) * Math.min(1, dt * 8);
-      if (Math.abs(hs.fade - want) < 0.02) hs.fade = want;
-      for (const m of hs.meshes) {
+    // le botteghe aperte, quando ci entri, sbiadiscono tetto e muro davanti: si vede tutto l'interno
+    const setFade = (list: THREE.Mesh[], f: number) => {
+      for (const m of list) {
         const mat = m.material as THREE.MeshStandardMaterial;
-        mat.transparent = hs.fade < 1;
-        mat.opacity = hs.fade;
-        mat.depthWrite = hs.fade >= 1;
+        if (mat.opacity === f && mat.transparent === f < 1) continue;
+        mat.transparent = f < 1;
+        mat.opacity = f;
+        mat.depthWrite = f >= 1;
         mat.needsUpdate = true;
       }
+    };
+    const step = (cur: number, want: number) => {
+      if (Math.abs(cur - want) < 0.01) return want;
+      const n = cur + (want - cur) * Math.min(1, dt * 8);
+      return Math.abs(n - want) < 0.02 ? want : n;
+    };
+    for (const hs of this.ow.houses) {
+      const inShop = hs.open && hx > hs.x0 + 0.5 && hx < hs.x1 - 0.5 && hz > hs.z0 && hz < hs.z1;
+      const cover = !inShop && hx > hs.x0 && hx < hs.x1 && hz < hs.z1 && hz > hs.z0 - 4.5;
+      const wantTop = inShop ? 0.1 : cover ? 0.28 : 1;
+      const wantRest = cover ? 0.28 : 1;
+      if (hs.fadeTop !== wantTop) setFade(hs.top, (hs.fadeTop = step(hs.fadeTop, wantTop)));
+      if (hs.fade !== wantRest) setFade(hs.meshes, (hs.fade = step(hs.fade, wantRest)));
     }
     for (const sl of this.shopLabels) {
       const dd = Math.hypot(sl.x - hx, sl.z - hz);
@@ -1963,25 +1975,14 @@ export class GameView {
   }
 
   private bolt(pts: [number, number][], color: string) {
-    const v: THREE.Vector3[] = [];
+    // fulmini veri, con spessore, rami e bagliori (vedi SkillFx.lightning)
     for (let i = 0; i < pts.length - 1; i++) {
       const [ax, az] = pts[i];
       const [bx, bz] = pts[i + 1];
       const vertical = Math.abs(bz - az) > 4 && Math.abs(bx - ax) < 1;
-      for (let s = 0; s <= 6; s++) {
-        const t = s / 6;
-        const j = s === 0 || s === 6 ? 0 : 0.25;
-        if (vertical) v.push(new THREE.Vector3(ax + (Math.random() - 0.5) * j, 0.6 + t * 7, az + (Math.random() - 0.5) * j));
-        else v.push(new THREE.Vector3(ax + (bx - ax) * t + (Math.random() - 0.5) * j, 0.7 + (Math.random() - 0.5) * j, az + (bz - az) * t + (Math.random() - 0.5) * j));
-      }
+      if (vertical) this.skillFx.lightning(new THREE.Vector3(ax + (Math.random() - 0.5) * 1.5, 9, az + (Math.random() - 0.5) * 1.5), new THREE.Vector3(ax, 0, az), color, { width: 0.9, branches: 4, ground: true });
+      else this.skillFx.lightning(new THREE.Vector3(ax, 0.75, az), new THREE.Vector3(bx, 0.75, bz), color, { width: 0.75, branches: 2 });
     }
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({ color, transparent: true, toneMapped: false }));
-    this.scene.add(line);
-    this.bolts.push({ line, t: 0 });
-    // anima bianca del fulmine, leggermente spostata: sembra più spesso e vivo
-    const core = new THREE.Line(new THREE.BufferGeometry().setFromPoints(v.map((p) => p.clone().add(new THREE.Vector3(0.03, 0.03, 0)))), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, toneMapped: false }));
-    this.scene.add(core);
-    this.bolts.push({ line: core, t: 0.08 });
     // lampo e scintille su ogni bersaglio colpito
     for (let i = 1; i < pts.length; i++) {
       // i fulmini dal cielo partono dal bersaglio (primo punto) e salgono
@@ -2497,7 +2498,7 @@ export class GameView {
     else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+      if ((o as THREE.Mesh).isMesh && !o.userData.contorno) o.castShadow = true;
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
