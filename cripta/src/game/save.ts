@@ -7,6 +7,7 @@ import { ARMA_BY_ID } from './weapons';
 import { addItem, cleanInv, cleanStash, countItem, removeItem, stashPut, type Stack } from './items';
 import { GEAR_BY_ID, SLOTS, type GearSlot } from './gear';
 import type { DailyState } from './daily';
+import { cleanHunt } from './treasure';
 
 export interface OwnedHero {
   level: number;
@@ -109,6 +110,13 @@ export interface Profile {
   bauli: Record<string, number>;
   /** edifici ripuliti dai mostri: id → momento in cui è caduto l'ultimo */
   edifici: Record<string, number>;
+  // --- mondo: segreti, panorami, tesori ---
+  /** posti segreti scoperti (id) */
+  segreti?: string[];
+  /** punti panoramici scoperti (id) */
+  panorami?: string[];
+  /** caccia al tesoro: mappe in mano e posti già scavati (indici in `treasureSpots`), mappe comprate */
+  tesori?: { mappe: number[]; scavati: number[]; comprate: number };
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -202,6 +210,14 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
       const posti = p.casa.posti && typeof p.casa.posti === 'object' ? p.casa.posti : {};
       p.casa.posti = Object.fromEntries(Object.entries(posti).filter(([, v]) => typeof v === 'string' && p.casa!.mobili.includes(v)));
     }
+    // --- mondo: segreti, panorami, tesori ---
+    const ids = (a: unknown) => (Array.isArray(a) ? [...new Set(a.filter((x): x is string => typeof x === 'string'))].slice(0, 100) : undefined);
+    p.segreti = ids(p.segreti);
+    p.panorami = ids(p.panorami);
+    p.tesori = cleanHunt(p.tesori);
+    if (!p.segreti) delete p.segreti;
+    if (!p.panorami) delete p.panorami;
+    if (!p.tesori) delete p.tesori;
     // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
     if (p.mapV !== MAP_VERSION) {
       delete p.pos;

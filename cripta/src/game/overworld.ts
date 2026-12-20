@@ -6,16 +6,18 @@ import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
 import type { HouseShop } from './shops';
 
-/** ingrandimento rispetto alla seconda versione: 1,25 per lato nella terza, poi ancora 1,2 nella quinta */
-const F = 1.25 * 1.2;
+/** settima mappa: ancora 1,3 per lato (più spazio in ogni regione, villaggio più grande) */
+const K = 1.3;
+/** ingrandimento rispetto alla seconda versione: 1,25 per lato nella terza, 1,2 nella quinta, 1,3 nella settima */
+const F = 1.25 * 1.2 * K;
 /** il mondo è 2,25 volte più grande per lato della prima versione (circa 5 volte l'area) */
 const S = 1.5 * F;
 const f = (v: number) => Math.round(v * F);
-export const OW_W = 324;
+export const OW_W = 421;
 /** la sesta mappa si allunga verso sud: dune, ghiacci e la selva delle spore */
-export const OW_H = 348;
+export const OW_H = 452;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 9;
+export const MAP_VERSION = 10;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -40,6 +42,8 @@ export const O = {
   FUNGO_GIGANTE: 14,
   /** banchi, scaffali ed espositori dentro le botteghe aperte: li disegna la casa */
   BANCO: 15,
+  /** pietre ritte del cerchio lunare (le disegna il posto segreto) */
+  MENHIR: 16,
   DECOR: 20,
   CESPUGLIO: 20,
   FIORI: 21,
@@ -170,6 +174,41 @@ export interface Building {
   boss?: string;
 }
 
+/** Bancarella della piazza del mercato: caselle piene (il banco), il mercante sta dietro. */
+export interface Stall {
+  kind: 'ambulante' | 'mercatino' | 'dispensa' | 'frutta';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** colore del tendone */
+  color: string;
+}
+
+/** Punto panoramico: una panchina con la vista (si siede e la camera mostra il paesaggio). */
+export interface Panorama {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  /** dove guarda chi si siede (come le sedie) */
+  face: number;
+  region: RegionId;
+}
+
+export type SecretKind = 'cascata' | 'cantina' | 'radura' | 'santuario' | 'eremita' | 'cerchio' | 'miraggio';
+
+/** Posto segreto: si scopre entrandoci a piedi. */
+export interface SecretSpot {
+  id: string;
+  kind: SecretKind;
+  name: string;
+  /** casella del cuore del posto (dove si scopre) */
+  x: number;
+  y: number;
+  region: RegionId;
+}
+
 /** Oggetti da raccogliere per le missioni, compaiono solo a missione attiva. */
 export interface QuestItemSpot {
   item: string;
@@ -189,24 +228,35 @@ export interface OverworldData extends DungeonData {
   items: QuestItemSpot[];
   altars: WeaponAltar[];
   buildings: Building[];
+  // --- settima mappa ---
+  /** la Torre dell'Infinito, appena fuori dal villaggio a nord-est: centro, angolo, misure e casella davanti alla porta */
+  tower: { x: number; y: number; x0: number; y0: number; w: number; h: number; door: { x: number; y: number } };
+  /** bancarelle della piazza del mercato */
+  stalls: Stall[];
+  /** piazza del mercato (caselle, estremi compresi) */
+  market: { x0: number; y0: number; x1: number; y1: number };
+  /** arena dei duelli amichevoli: centro e raggio del recinto */
+  arena: { x: number; y: number; r: number };
+  panoramas: Panorama[];
+  secrets: SecretSpot[];
 }
 
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
 
 // Punti fissi della mappa
-export const VILLAGE = { x: 162, y: 185 };
+export const VILLAGE = { x: 211, y: 240 };
 const sc = (v: number) => Math.round(v * S);
-const VILLAGE_R = 42;
+export const VILLAGE_R = 56;
 /** Alberi e rocce: ingombrano più di una casella, quindi due di loro non stanno mai vicini. */
 export const SOLID_NATURE = new Set<number>([O.QUERCIA, O.ABETE, O.SECCO, O.ROCCIA, O.CACTUS, O.PINO_NEVE, O.GHIACCIOLO, O.FUNGO_GIGANTE]);
 export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> = {
-  'boss-ratto': { x: 46, y: 139, region: 'bosco' },
-  'boss-ragno': { x: 283, y: 211, region: 'palude' },
-  'boss-cavaliere': { x: 49, y: 37, region: 'cimitero' },
-  'boss-golem': { x: 275, y: 34, region: 'cenere' },
-  'boss-scorpione': { x: 168, y: 322, region: 'dune' },
-  'boss-wyrm': { x: 46, y: 318, region: 'gelo' },
-  'boss-spore': { x: 282, y: 320, region: 'selva' },
+  'boss-ratto': { x: 60, y: 181, region: 'bosco' },
+  'boss-ragno': { x: 368, y: 274, region: 'palude' },
+  'boss-cavaliere': { x: 64, y: 48, region: 'cimitero' },
+  'boss-golem': { x: 358, y: 44, region: 'cenere' },
+  'boss-scorpione': { x: 218, y: 419, region: 'dune' },
+  'boss-wyrm': { x: 60, y: 413, region: 'gelo' },
+  'boss-spore': { x: 367, y: 416, region: 'selva' },
 };
 
 /** I boss delle grotte e la regione della loro grotta. */
@@ -307,21 +357,24 @@ export function generateOverworld(): OverworldData {
   for (let t = 1; t <= f(24); t++) river.push({ x: 145.5 * F + Math.sin(7) * 7.5 * F + t * 1.2, y: f(105) + t * 0.35 });
   for (const p of river) disk(p.x, p.y, 1.4, (x, y) => setG(x, y, G.ACQUA));
   // lago nero
-  disk(f(180), f(114), 15, (x, y, d) => {
-    if (d + (noise(x / 3, y / 3) - 0.5) * 4 < 13) setG(x, y, G.ACQUA);
+  disk(f(180), f(114), 19, (x, y, d) => {
+    if (d + (noise(x / 3, y / 3) - 0.5) * 4 < 17) setG(x, y, G.ACQUA);
   });
   // stagni sparsi nella palude
-  for (let k = 0; k < 28; k++) {
+  for (let k = 0; k < 46; k++) {
     const cx = rng.int(f(153), f(207));
     const cy = rng.int(f(84), f(156));
     if (Math.hypot(cx - LAIRS['boss-ragno'].x, cy - LAIRS['boss-ragno'].y) < 8) continue;
     disk(cx, cy, rng.range(1.5, 3), (x, y) => setG(x, y, G.ACQUA));
   }
   // laghetto nei prati
-  disk(f(84), f(146), 3.6, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3.4 && setG(x, y, G.ACQUA));
-  disk(f(40), f(128), 2.8, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 2.6 && setG(x, y, G.ACQUA));
-  disk(f(176), f(40), 3.2, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3 && setG(x, y, G.ACQUA));
-  disk(f(30), f(70), 2.6, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 2.4 && setG(x, y, G.ACQUA));
+  disk(f(84), f(146), 4.4, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 4.2 && setG(x, y, G.ACQUA));
+  disk(f(40), f(128), 3.4, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3.2 && setG(x, y, G.ACQUA));
+  disk(f(176), f(40), 3.8, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3.6 && setG(x, y, G.ACQUA));
+  disk(f(30), f(70), 3.2, (x, y, d) => d + (noise(x, y) - 0.5) * 2 < 3 && setG(x, y, G.ACQUA));
+  // stagni nuovi della settima mappa: nei prati a ovest, nel bosco, ai piedi dei picchi
+  disk(f(50), f(150), 3.6, (x, y, d) => d + (noise(x / 2, y / 2) - 0.5) * 2 < 3.4 && setG(x, y, G.ACQUA));
+  disk(f(122), f(60), 3, (x, y, d) => d + (noise(x / 2, y / 2) - 0.5) * 2 < 2.8 && setG(x, y, G.ACQUA));
 
   // 3. Sentieri: dal villaggio verso ogni regione e ogni tana; sull'acqua diventano ponti
   const paths: [number, number][][] = [
@@ -399,13 +452,23 @@ export function generateOverworld(): OverworldData {
     ground[idx(x, y)] = G.PIAZZA;
     keep[idx(x, y)] = 1;
   };
-  disk(cx, cy, 11, pave);
+  disk(cx, cy, 12, pave);
   // vie a croce che escono dalla piazza fino al recinto
   for (let t = -VILLAGE_R; t <= VILLAGE_R; t++)
     for (let w = -1; w <= 1; w++) {
       pave(cx + t, cy + w);
       pave(cx + w, cy + t);
     }
+  // dentro il recinto i sentieri di terra non tagliano più fra le case: restano le vie lastricate e
+  // un anello lastricato lungo il recinto, dove ogni strada che arriva da fuori trova la sua porta
+  const RING0 = VILLAGE_R - 3;
+  disk(cx, cy, VILLAGE_R - 1.6, (x, y, dd) => {
+    const i = idx(x, y);
+    if (dd < RING0 && ground[i] === G.SENTIERO) {
+      ground[i] = G.ERBA;
+      keep[i] = 0;
+    } else if (dd >= RING0) pave(x, y);
+  });
   const houses: House[] = [];
   // botteghe aperte (ci si entra a piedi): x, y, larghezza, profondità, lato della porta (0 sud, 2 nord)
   const openSpots: [number, number, number, number, 0 | 2, NonNullable<House['shop']>][] = [
@@ -419,6 +482,9 @@ export function generateOverworld(): OverworldData {
     [-37, -11, 9, 7, 0, 'galleria'],
     [-37, 3, 9, 7, 2, 'falegname'],
     [3, 24, 15, 10, 2, 'municipio'],
+    // settima mappa: il Serraglio (animali) a nord-est e la bottega di Fosco il cartografo a sud
+    [38, -24, 9, 7, 0, 'serraglio'],
+    [8, 38, 9, 7, 2, 'cartografo'],
   ];
   // case chiuse: la casa del giocatore e quelle degli abitanti, di forme e materiali diversi
   const homeSpots: [number, number, number, number, number, House['style'], number, boolean, House['shop']?][] = [
@@ -437,18 +503,59 @@ export function generateOverworld(): OverworldData {
     [28, 14, 4, 3, 2, 'legno', 1, true],
     [22, 25, 4, 3, 2, 'pietra', 1, false],
     [5, 14, 5, 4, 2, 'legno', 1, false],
+    // il villaggio cresciuto: case nuove in un anello più largo, dentro il recinto
+    [-30, -44, 5, 4, 0, 'pietra', 1, true],
+    [-21, -47, 6, 4, 0, 'graticcio', 2, false],
+    [-10, -49, 5, 4, 0, 'legno', 1, true],
+    [-40, -33, 5, 4, 0, 'graticcio', 1, false],
+    [-47, -23, 5, 4, 0, 'legno', 1, true],
+    [-50, 12, 4, 3, 2, 'pietra', 1, false],
+    [-46, 22, 5, 4, 2, 'graticcio', 2, true],
+    [-38, 30, 4, 3, 2, 'legno', 1, false],
+    [-30, 37, 5, 4, 2, 'pietra', 2, false],
+    [-20, 41, 6, 4, 2, 'graticcio', 1, true],
+    [-9, 45, 5, 4, 2, 'legno', 1, false],
+    [22, 41, 5, 4, 2, 'graticcio', 1, true],
+    [30, 32, 4, 3, 2, 'pietra', 1, false],
+    [30, -35, 5, 4, 0, 'legno', 2, false],
   ];
   const roofs = ['#7a2e2a', '#3d5a3a', '#6b4a2a', '#5a3d6b', '#8a5a1a', '#2f4a6b', '#8a3a6a'];
   const walls = { graticcio: ['#a89878', '#9a8a6e'], pietra: ['#8a8478', '#7c776c'], legno: ['#7a5a3a', '#6a4c30'] };
-  /** vialetto lastricato dalla porta alla via più vicina */
+  /**
+   * vialetto lastricato dalla porta alla via più vicina: il percorso più corto (a croce) fra le
+   * caselle libere, fino alla prima casella lastricata. Così ogni porta dà su una strada.
+   */
   const walkway = (sx: number, sy: number) => {
-    let px = sx;
-    let py = sy;
-    for (let k = 0; k < 16 && ground[idx(px, py)] !== G.PIAZZA; k++) {
-      if (ground[idx(px, py)] !== G.TAVOLATO && obj[idx(px, py)] !== O.CASA) pave(px, py);
-      if (Math.abs(px - cx) > 1 && (Math.abs(py - cy) <= 1 || Math.abs(px - cx) < Math.abs(py - cy))) px += px > cx ? -1 : 1;
-      else py += py > cy ? -1 : 1;
-      if (obj[idx(px, py)] === O.CASA) break;
+    if (!inside(sx, sy)) return;
+    const prev = new Map<number, number>();
+    const start = idx(sx, sy);
+    prev.set(start, -1);
+    const q = [start];
+    let goal = -1;
+    for (let h = 0; h < q.length && goal < 0; h++) {
+      const i = q[h];
+      const x = i % OW_W;
+      const y = (i - x) / OW_W;
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (!inside(nx, ny, 1) || Math.hypot(nx - cx, ny - cy) > VILLAGE_R + 18) continue;
+        const j = idx(nx, ny);
+        if (prev.has(j)) continue;
+        const o = obj[j];
+        if (ground[j] === G.ACQUA || ground[j] === G.TAVOLATO || (o && o < O.DECOR)) continue;
+        prev.set(j, i);
+        if (ground[j] === G.PIAZZA || (ground[j] === G.SENTIERO && Math.hypot(nx - cx, ny - cy) > VILLAGE_R)) {
+          goal = j;
+          break;
+        }
+        q.push(j);
+      }
+    }
+    if (ground[start] === G.PIAZZA) return;
+    for (let i = goal >= 0 ? prev.get(goal)! : -1; i >= 0; i = prev.get(i)!) {
+      const x = i % OW_W;
+      pave(x, (i - x) / OW_W);
     }
   };
   /** angolo in alto a sinistra della locanda (per mettere al loro posto gente e oggetti) */
@@ -516,6 +623,53 @@ export function generateOverworld(): OverworldData {
     const [dx, dy] = door === 0 ? [Math.floor(w / 2), h] : door === 2 ? [Math.floor(w / 2), -1] : door === 1 ? [w, Math.floor(h / 2)] : [-1, Math.floor(h / 2)];
     walkway(x + dx, y + dy);
   });
+  // 4b. Il villaggio della settima mappa: la piazza del mercato con le bancarelle a nord-est,
+  //     l'arena dei duelli (un recinto tondo) a est e la Torre dell'Infinito appena fuori, a nord-est.
+  const stalls: Stall[] = [];
+  const market = { x0: cx + 2, y0: cy - 47, x1: cx + 24, y1: cy - 38 };
+  for (let y = market.y0; y <= market.y1; y++) for (let x = market.x0; x <= market.x1; x++) pave(x, y);
+  (
+    [
+      ['ambulante', '#c9502a'],
+      ['mercatino', '#3a7a5a'],
+      ['dispensa', '#c9a227'],
+      ['frutta', '#7a3a6a'],
+    ] as const
+  ).forEach(([kind, color], k) => {
+    const x = market.x0 + 4 + k * 5;
+    const y = market.y0 + 1;
+    stalls.push({ kind, x, y, w: 2, h: 1, color });
+    for (let xx = x; xx < x + 2; xx++) obj[idx(xx, y)] = O.BANCO;
+  });
+  const arena = { x: cx + 42, y: cy + 18, r: 6.4 };
+  disk(arena.x, arena.y, arena.r + 0.6, (x, y, d) => {
+    const i = idx(x, y);
+    keep[i] = 1;
+    obj[i] = O.NULLA;
+    if (d < arena.r - 0.5) ground[i] = G.SABBIA;
+    // il recinto con l'entrata a nord, verso la via dell'est
+    else if (!(y < arena.y && Math.abs(x - arena.x) <= 1)) obj[i] = O.RECINTO;
+  });
+  walkway(arena.x, Math.round(arena.y - arena.r - 1));
+  // la Torre dell'Infinito: pianta 7×7, porta a sud, sagrato lastricato con la scalinata
+  const tw7 = 7;
+  const tower = { x: cx + 48, y: cy - 59, x0: cx + 45, y0: cy - 62, w: tw7, h: tw7, door: { x: cx + 48, y: cy - 55 } };
+  for (let y = tower.y0 - 2; y <= tower.door.y + 4; y++)
+    for (let x = tower.x0 - 3; x <= tower.x0 + tw7 + 2; x++) {
+      const i = idx(x, y);
+      obj[i] = O.NULLA;
+      keep[i] = 1;
+      ground[i] = G.PIETRA;
+    }
+  for (let y = tower.y0; y < tower.y0 + tw7; y++)
+    for (let x = tower.x0; x < tower.x0 + tw7; x++) {
+      const i = idx(x, y);
+      obj[i] = O.EDIFICIO;
+      keep[i] = 0;
+    }
+  // la strada della torre: dal mercato verso est, su fino alla porta, poi giù fino alla strada dei prati
+  carvePath([[market.x1, cy - 42], [tower.door.x, cy - 42], [tower.door.x, tower.door.y + 1]]);
+  carvePath([[tower.door.x, cy - 42], [cx + 62, cy - 25]]);
   // recinto
   const fence: [number, number][] = [];
   for (let a = 0; a < Math.PI * 2; a += 0.015) {
@@ -568,6 +722,13 @@ export function generateOverworld(): OverworldData {
     { id: 'oasi', name: 'Oasi di Sale', x: 90, y: 128, region: 'dune' },
     { id: 'lago-gelato', name: 'Lago Ghiacciato', x: 32, y: 124, region: 'gelo' },
     { id: 'fungo-antico', name: 'Il Fungo Antico', x: 112, y: 130, region: 'selva' },
+    // luoghi nuovi della settima mappa
+    { id: 'cascata', name: 'Cascata dei Sussurri', x: 16, y: 96, region: 'bosco' },
+    { id: 'menhir', name: 'Cerchio dei Menhir', x: 84, y: 58, region: 'prati' },
+    { id: 'colle-vento', name: 'Colle del Vento', x: 62, y: 112, region: 'prati' },
+    { id: 'relitto', name: 'Relitto di Sale', x: 58, y: 134, region: 'dune' },
+    { id: 'gigante', name: 'Gigante di Ghiaccio', x: 42, y: 132, region: 'gelo' },
+    { id: 'rupe-re', name: 'Rupe dei Re', x: 56, y: 40, region: 'cimitero' },
   ].map((l) => ({ ...l, x: sc(l.x), y: sc(l.y) })) as Landmark[];
   for (const l of Object.values(LAIRS)) disk(l.x, l.y, 5.5, (x, y) => (keep[idx(x, y)] = 1));
   for (const l of landmarks) disk(l.x, l.y, 3, (x, y) => (keep[idx(x, y)] = 1));
@@ -590,6 +751,124 @@ export function generateOverworld(): OverworldData {
     disk(oa.x + 4, oa.y - 1, 2.8, (x, y, d) => d + (noise(x, y) - 0.5) * 1.6 < 2.6 && setG(x, y, G.ACQUA));
     const lg = landmarks.find((l) => l.id === 'lago-gelato')!;
     disk(lg.x, lg.y - 6, 8, (x, y, d) => d + (noise(x / 3, y / 3) - 0.5) * 3 < 7 && setG(x, y, G.GHIACCIO));
+  }
+
+  // 5b. Posti segreti: si scoprono entrandoci. Una grotta dietro la cascata, una cantina sotto una
+  //     casa diroccata, una radura chiusa da rocce, un santuario sommerso, la capanna dell'eremita,
+  //     un cerchio di pietre che si apre solo di notte o con la pioggia e una pozza tra le dune.
+  const secrets: SecretSpot[] = [];
+  {
+    const setT = (x: number, y: number, g: number | null, o: number | null, k: 0 | 1) => {
+      if (!inside(x, y, 3)) return;
+      const i = idx(x, y);
+      if (g !== null) ground[i] = g;
+      if (o !== null) obj[i] = o;
+      keep[i] = k;
+    };
+    const clear = (ax: number, ay: number, r: number) => disk(ax, ay, r, (x, y) => {
+      const i = idx(x, y);
+      if (!obj[i] && ground[i] !== G.ACQUA) keep[i] = 1;
+    });
+    const lmk = (id: string) => landmarks.find((l) => l.id === id)!;
+    const ring = (ax: number, ay: number, r0: number, r1: number, gap: (x: number, y: number) => boolean) =>
+      disk(ax, ay, r1, (x, y, dd) => {
+        if (dd >= r0 && !gap(x, y)) setT(x, y, null, O.RUPE, 0);
+      });
+    const add = (id: string, kind: SecretKind, name: string, x: number, y: number) => secrets.push({ id, kind, name, x, y, region: regionAt(x, y, noise) });
+    /** il posto più vicino al punto voluto dove il segreto non tocca strade, acqua, tane e luoghi notevoli */
+    const findSpot = (px: number, py: number, r: number) => {
+      const want = regionAt(px, py, noise);
+      const bad = (ax: number, ay: number) => {
+        if (!inside(ax, ay, r + 6) || regionAt(ax, ay, noise) !== want) return true;
+        if (Object.values(LAIRS).some((l) => Math.hypot(l.x - ax, l.y - ay) < r + 9)) return true;
+        if (landmarks.some((l) => l.id !== 'cascata' && Math.hypot(l.x - ax, l.y - ay) < r + 6)) return true;
+        if (secrets.some((q) => Math.hypot(q.x - ax, q.y - ay) < r + 16)) return true;
+        let hit = false;
+        disk(ax, ay, r + 2, (x, y) => {
+          const g = ground[idx(x, y)];
+          if (g === G.SENTIERO || g === G.PONTE || g === G.PIAZZA || g === G.ACQUA || g === G.TAVOLATO || obj[idx(x, y)] === O.CASA || obj[idx(x, y)] === O.EDIFICIO) hit = true;
+        });
+        return hit;
+      };
+      for (let rr = 0; rr <= 40; rr++)
+        for (let dy = -rr; dy <= rr; dy++)
+          for (let dx = -rr; dx <= rr; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== rr) continue;
+            if (!bad(px + dx, py + dy)) return { x: px + dx, y: py + dy };
+          }
+      return { x: px, y: py };
+    };
+    // la cascata: una parete di roccia, la vasca davanti e la grotta nascosta dietro l'acqua
+    {
+      const L = lmk('cascata');
+      const at = findSpot(L.x, L.y, 8);
+      L.x = at.x;
+      L.y = at.y + 3;
+      const { x: lx, y: ly } = L;
+      clear(lx, ly + 2, 7);
+      for (let y = ly - 7; y <= ly - 2; y++) for (let x = lx - 5; x <= lx + 5; x++) setT(x, y, G.PIETRA, O.RUPE, 0);
+      for (let y = ly - 5; y <= ly - 4; y++) for (let x = lx - 1; x <= lx + 1; x++) setT(x, y, G.PIETRA, O.NULLA, 1);
+      setT(lx, ly - 3, G.PIETRA, O.NULLA, 1);
+      setT(lx, ly - 2, G.PIETRA, O.NULLA, 1);
+      for (let y = ly - 1; y <= ly + 1; y++) for (let x = lx - 3; x <= lx + 3; x++) setT(x, y, x === lx ? G.PIETRA : G.ACQUA, O.NULLA, 1);
+      add('grotta-cascata', 'cascata', 'Grotta dietro la cascata', lx, ly - 4);
+    }
+    // la cantina: i muri di una casa crollata nei prati, con la botola in mezzo
+    {
+      const { x: ax, y: ay } = findSpot(sc(90), sc(98), 6);
+      clear(ax, ay, 6);
+      for (let y = ay - 2; y <= ay + 2; y++)
+        for (let x = ax - 3; x <= ax + 3; x++) {
+          const edge = Math.abs(x - ax) === 3 || Math.abs(y - ay) === 2;
+          setT(x, y, G.PIETRA, edge && !(y === ay + 2 && x === ax) ? O.ROVINA : O.NULLA, 1);
+        }
+      add('cantina', 'cantina', 'Cantina del contrabbandiere', ax, ay);
+    }
+    // la radura nascosta: un anello di rocce muschiose con una sola fessura a sud
+    {
+      const { x: ax, y: ay } = findSpot(sc(12), sc(72), 9);
+      clear(ax, ay, 9);
+      disk(ax, ay, 4.4, (x, y) => setT(x, y, G.ERBA, (x + y) % 3 === 0 && (x !== ax || y < ay) ? O.FIORI : O.NULLA, 1));
+      ring(ax, ay, 4.5, 6.4, (x, y) => x === ax && y > ay);
+      for (let y = ay + 4; y <= ay + 10; y++) setT(ax, y, null, O.NULLA, 1);
+      add('radura', 'radura', 'Radura nascosta', ax, ay);
+    }
+    // il santuario sommerso: un'isola in uno stagno, si arriva sulle pietre affioranti
+    {
+      const { x: ax, y: ay } = findSpot(sc(106), sc(112), 8);
+      clear(ax, ay, 8);
+      disk(ax, ay, 5, (x, y, dd) => setT(x, y, dd < 1.8 ? G.PIETRA : G.ACQUA, O.NULLA, 1));
+      for (let y = ay + 1; y <= ay + 6; y++) setT(ax, y, G.PIETRA, O.NULLA, 1);
+      add('santuario', 'santuario', 'Santuario sommerso', ax, ay);
+    }
+    // la capanna dell'eremita: su un pianoro chiuso dalle rocce dei picchi
+    {
+      const { x: ax, y: ay } = findSpot(sc(92), sc(8) + 4, 8);
+      clear(ax, ay, 8);
+      disk(ax, ay, 4.9, (x, y) => setT(x, y, G.CENERE, O.NULLA, 1));
+      ring(ax, ay, 5, 6.5, (x, y) => x === ax && y > ay);
+      for (let y = ay - 3; y <= ay - 2; y++) for (let x = ax - 1; x <= ax + 1; x++) setT(x, y, G.PIETRA, O.CASA, 0);
+      for (let y = ay + 5; y <= ay + 10; y++) setT(ax, y, null, O.NULLA, 1);
+      add('eremita', 'eremita', 'Capanna dell’eremita', ax, ay);
+    }
+    // il cerchio lunare: otto pietre ritte nella selva; si apre solo di notte o sotto la pioggia
+    {
+      const { x: ax, y: ay } = findSpot(sc(136), sc(124), 7);
+      clear(ax, ay, 7);
+      disk(ax, ay, 4.6, (x, y) => setT(x, y, G.MUSCHIO, O.NULLA, 1));
+      for (let k = 0; k < 8; k++) setT(Math.round(ax + Math.cos((k / 8) * Math.PI * 2) * 3.6), Math.round(ay + Math.sin((k / 8) * Math.PI * 2) * 3.6), null, O.MENHIR, 0);
+      add('cerchio-lunare', 'cerchio', 'Cerchio lunare', ax, ay);
+    }
+    // la pozza del miraggio: tra le rocce delle dune, con l'entrata a est
+    {
+      const { x: ax, y: ay } = findSpot(sc(84), sc(150) - 4, 8);
+      clear(ax, ay, 8);
+      disk(ax, ay, 3.9, (x, y) => setT(x, y, G.SABBIA, O.NULLA, 1));
+      disk(ax, ay - 1.5, 1.5, (x, y) => setT(x, y, G.ACQUA, O.NULLA, 1));
+      ring(ax, ay, 4, 5.5, (x, y) => y === ay && x > ax);
+      for (let x = ax + 4; x <= ax + 10; x++) setT(x, ay, null, O.NULLA, 1);
+      add('pozza-miraggio', 'miraggio', 'Pozza del miraggio', ax, ay + 1);
+    }
   }
 
   // 6. Bordo del mondo: rupi e boschi fitti
@@ -697,14 +976,17 @@ export function generateOverworld(): OverworldData {
     }
 
   const free = (x: number, y: number) => inside(x, y, 1) && tiles[idx(x, y)] === FLOOR;
-  /** il guardiano sta sul sentiero, a ovest del ponte */
+  /** il guardiano sta a bordo del sentiero, a ovest del ponte */
   const guardSpot = () => {
     const pl = landmarks.find((l) => l.id === 'ponte')!;
     let best = { x: pl.x - 4, y: pl.y + 2 };
     let bd = Infinity;
     for (let y = pl.y - 8; y <= pl.y + 8; y++)
       for (let x = pl.x - 12; x <= pl.x; x++) {
-        if (!inside(x, y, 1) || ground[idx(x, y)] !== G.SENTIERO || tiles[idx(x, y)] !== FLOOR) continue;
+        // accanto al sentiero, non sopra: la strada resta libera
+        const g0 = ground[idx(x, y)];
+        if (!inside(x, y, 1) || g0 === G.SENTIERO || g0 === G.PONTE || g0 === G.ACQUA || tiles[idx(x, y)] !== FLOOR) continue;
+        if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ax, ay]) => ground[idx(x + ax, y + ay)] === G.SENTIERO)) continue;
         const d = Math.hypot(x - (pl.x - 4), y - pl.y);
         if (d < bd) (bd = d), (best = { x, y });
       }
@@ -768,12 +1050,19 @@ export function generateOverworld(): OverworldData {
     { id: 'capitano', ...freeNear(cx + 3, cy - 16), face: 0 },
     { id: 'becchino', ...freeNear(cx - 24, cy - 4), face: 1.5 },
     { id: 'cacciatrice', ...freeNear(cx + 20, cy + 4), face: -1.5 },
-    { id: 'cartografo', ...freeNear(cx - 4, cy + 18), face: 0 },
+    keeper('cartografo', 'cartografo'),
+    // settima mappa: i mercanti della piazza del mercato dietro le loro bancarelle, la custode del
+    // Serraglio e il maestro d'arena all'entrata del recinto
+    { id: 'ambulante', x: stalls[0].x, y: stalls[0].y - 1, face: 0 },
+    { id: 'mercante', x: stalls[1].x + 1, y: stalls[1].y - 1, face: 0 },
+    { id: 'cuoca', x: stalls[2].x, y: stalls[2].y - 1, face: 0 },
+    keeper('serragliera', 'serraglio'),
+    { id: 'arena', ...freeNear(arena.x - 3, Math.round(arena.y - arena.r - 2)), face: 0 },
     { id: 'bardo', ...freeNear(cx + 5, cy + 4), face: -0.6 },
     { id: 'ortensia', ...freeNear(cx - 18, cy + 24), face: 0.5 },
     { id: 'tito', ...freeNear(cx - 6, cy - 3), face: 1 },
     { id: 'cecilia', ...freeNear(cx + 8, cy + 9), face: 0.2 },
-    { id: 'vedetta', ...freeNear(cx + 3, cy + 38), face: 0 },
+    { id: 'vedetta', ...freeNear(cx + 3, cy + VILLAGE_R - 4), face: 0 },
     { id: 'guardiano', ...guardSpot(), face: -1.5 },
     { id: 'ramingo', ...freeNear(lm('quercia-cava').x + 4, lm('quercia-cava').y + 4), face: 0 },
     { id: 'melusina', ...freeNear(lm('lago-nero').x - 6, lm('lago-nero').y - 14), face: 0 },
@@ -818,6 +1107,64 @@ export function generateOverworld(): OverworldData {
       { x: 130, y: 36, kind: 'altare-sangue' },
     ] as PropSpot[]).map((p) => ({ ...p, x: sc(p.x), y: sc(p.y) })),
   ];
+  // panchine del villaggio (attorno alla piazza, al mercato, all'arena) e dei punti panoramici
+  const look = (x: number, y: number, tx: number, ty: number) => Math.atan2(tx - x, ty - y);
+  const benchOk = (x: number, y: number) => {
+    if (!free(x, y) || ground[idx(x, y)] === G.ACQUA || ground[idx(x, y)] === G.TAVOLATO) return false;
+    for (let oy = -1; oy <= 1; oy++)
+      for (let ox = -1; ox <= 1; ox++) {
+        if (!free(x + ox, y + oy)) return false;
+        const g = ground[idx(x + ox, y + oy)];
+        if ((ox === 0 || oy === 0) && (g === G.SENTIERO || g === G.PONTE)) return false;
+      }
+    return !near(x, y, props, 2.2) && !near(x, y, npcs, 2.2);
+  };
+  const benchNear = (px: number, py: number, maxR = 10) => {
+    for (let r = 0; r <= maxR; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && benchOk(px + dx, py + dy)) return { x: px + dx, y: py + dy };
+    return null;
+  };
+  for (const [bx, by, tx, ty] of [
+    [cx - 9, cy + 7, cx, cy],
+    [cx + 9, cy - 7, cx, cy],
+    [cx - 9, cy - 7, cx, cy],
+    [cx + 10, cy + 4, cx, cy],
+    [market.x0 + 7, market.y1, market.x0 + 7, market.y0],
+    [market.x0 + 15, market.y1, market.x0 + 15, market.y0],
+    [arena.x - 9, arena.y - 2, arena.x, arena.y],
+    [arena.x - 9, arena.y + 3, arena.x, arena.y],
+  ] as const) {
+    const at = benchNear(bx, by, 3);
+    if (at) props.push({ x: at.x, y: at.y, kind: 'sedia', name: 'Panchina', face: look(at.x, at.y, tx, ty) });
+  }
+  const panoramas: Panorama[] = [];
+  {
+    const L = (id: string) => landmarks.find((l) => l.id === id)!;
+    const oa = L('oasi');
+    const lg = L('lago-gelato');
+    const cs = L('cascata');
+    const views: [string, string, number, number, number, number][] = [
+      ['lago-nero', 'Riva del Lago Nero', L('lago-nero').x, L('lago-nero').y, f(180), f(114)],
+      ['colle-vento', 'Colle del Vento', L('colle-vento').x, L('colle-vento').y, L('colle-vento').x, L('colle-vento').y + 30],
+      ['cascata', 'Vasca della cascata', cs.x, cs.y + 4, cs.x, cs.y - 3],
+      ['rupe-re', 'Rupe dei Re', L('rupe-re').x, L('rupe-re').y, L('rupe-re').x - 30, L('rupe-re').y - 20],
+      ['cratere', 'Orlo del Cratere', L('cratere').x, L('cratere').y + 5, L('cratere').x, L('cratere').y],
+      ['oasi', 'Palme dell’Oasi', oa.x, oa.y + 2, oa.x + 4, oa.y - 1],
+      ['lago-gelato', 'Sponda del Lago Ghiacciato', lg.x, lg.y + 3, lg.x, lg.y - 6],
+      ['fungo-antico', 'Ombra del Fungo Antico', L('fungo-antico').x, L('fungo-antico').y + 5, L('fungo-antico').x, L('fungo-antico').y],
+      ['guado', 'Ponte del Guado', L('ponte').x - 5, L('ponte').y + 3, L('ponte').x, L('ponte').y],
+      ['bastioni', 'Spalti della Torre', tower.door.x - 6, tower.door.y + 3, cx, cy],
+      ['menhir', 'Cerchio dei Menhir', L('menhir').x, L('menhir').y + 5, L('menhir').x, L('menhir').y],
+    ];
+    for (const [id, name, ax, ay, tx, ty] of views) {
+      const at = benchNear(ax, ay, 12);
+      if (!at) continue;
+      const face = look(at.x, at.y, tx, ty);
+      panoramas.push({ id, name, x: at.x, y: at.y, face, region: REGION_IDS[region[idx(at.x, at.y)]] });
+      props.push({ x: at.x, y: at.y, kind: 'sedia', name: 'Panchina panoramica', face, key: `pan:${id}` });
+    }
+  }
   // vasi sparsi
   for (let k = 0, tries = 0; k < 170 && tries < 8000; tries++) {
     const x = rng.int(4, OW_W - 5);
@@ -833,10 +1180,10 @@ export function generateOverworld(): OverworldData {
 
   // 11. Campi di mostri, lontani dal villaggio e tra loro
   const camps: Camp[] = [];
-  const want: Record<RegionId, number> = { villaggio: 0, prati: 30, bosco: 38, palude: 34, cimitero: 38, cenere: 38, dune: 30, gelo: 30, selva: 30 };
+  const want: Record<RegionId, number> = { villaggio: 0, prati: 42, bosco: 54, palude: 48, cimitero: 54, cenere: 54, dune: 43, gelo: 43, selva: 43 };
   for (const r of REGION_IDS) {
     const def = REGIONS[r];
-    for (let k = 0, tries = 0; k < want[r] && tries < 12000; tries++) {
+    for (let k = 0, tries = 0; k < want[r] && tries < 16000; tries++) {
       const x = rng.int(4, OW_W - 5);
       const y = rng.int(4, OW_H - 5);
       if (REGION_IDS[region[idx(x, y)]] !== r || !free(x, y)) continue;
@@ -914,9 +1261,9 @@ export function generateOverworld(): OverworldData {
   const buildings: Building[] = [];
   const BSIZE: Record<BuildingKind, [number, number]> = { rovina: [5, 4], chiesa: [6, 8], torre: [4, 4], grotta: [5, 3] };
   const BNAMES: Record<BuildingKind, string[]> = {
-    rovina: ['Casa abbandonata', 'Fattoria in rovina', 'Casale bruciato', 'Rifugio del boscaiolo', 'Mulino diroccato', 'Locanda sventrata'],
-    chiesa: ['Cappella del Vespro', 'Chiesa sconsacrata', 'Santuario dei Re', 'Pieve dimenticata'],
-    torre: ['Torre di guardia', 'Torre dello stregone', 'Faro della palude', 'Torre di cenere'],
+    rovina: ['Casa abbandonata', 'Fattoria in rovina', 'Casale bruciato', 'Rifugio del boscaiolo', 'Mulino diroccato', 'Locanda sventrata', 'Granaio crollato', 'Cascina dei corvi'],
+    chiesa: ['Cappella del Vespro', 'Chiesa sconsacrata', 'Santuario dei Re', 'Pieve dimenticata', 'Oratorio dei pellegrini', 'Abbazia in rovina', 'Eremo del silenzio'],
+    torre: ['Torre di guardia', 'Torre dello stregone', 'Faro della palude', 'Torre di cenere', 'Torre del corvo', 'Torre spezzata'],
     grotta: ['Grotta'],
   };
   const plan: [RegionId, BuildingKind][] = [
@@ -930,6 +1277,10 @@ export function generateOverworld(): OverworldData {
     ['selva', 'rovina'], ['selva', 'torre'],
     // grotte: un dedalo di caverne con un boss nella sala in fondo
     ['bosco', 'grotta'], ['cenere', 'grotta'], ['dune', 'grotta'], ['cimitero', 'grotta'],
+    // settima mappa: più rovine, torri e chiese, e grotte senza boss da esplorare
+    ['prati', 'torre'], ['bosco', 'chiesa'], ['palude', 'rovina'], ['cimitero', 'rovina'], ['cenere', 'chiesa'],
+    ['dune', 'torre'], ['gelo', 'chiesa'], ['selva', 'chiesa'], ['prati', 'rovina'],
+    ['prati', 'grotta'], ['palude', 'grotta'], ['gelo', 'grotta'], ['selva', 'grotta'],
   ];
   const CAVES: Partial<Record<RegionId, { name: string; boss: string }>> = {
     bosco: { name: 'Antro del Troll', boss: 'boss-troll' },
@@ -937,6 +1288,8 @@ export function generateOverworld(): OverworldData {
     dune: { name: 'Tana del Grande Verme', boss: 'boss-verme' },
     cimitero: { name: 'Crematorio di Ares', boss: 'boss-ares' },
   };
+  /** grotte senza boss: un dedalo di caverne con i mostri della regione e i loro tesori */
+  const OPEN_CAVES: Partial<Record<RegionId, string>> = { prati: 'Caverna del Vespro', palude: 'Grotta Allagata', gelo: 'Caverna di Brina', selva: 'Antro delle Spore' };
   /** nel sud gli edifici hanno nomi del posto */
   const SOUTH_NAME: Partial<Record<RegionId, Partial<Record<BuildingKind, string>>>> = {
     dune: { rovina: 'Carovanserraglio sepolto', chiesa: 'Tempio delle Sabbie' },
@@ -963,16 +1316,18 @@ export function generateOverworld(): OverworldData {
           else if (yy < y + h && xx >= x && xx < x + w && keep[i]) ok = false;
         }
       // niente vasi, NPC o forzieri murati dentro l'edificio
-      if (ok && [...props, ...npcs, ...chests].some((p) => p.x >= x - 1 && p.x <= x + w && p.y >= y - 1 && p.y <= y + h + 2)) ok = false;
+      if (ok && [...props, ...npcs, ...chests, ...camps].some((p) => p.x >= x - 1 && p.x <= x + w && p.y >= y - 1 && p.y <= y + h + 2)) ok = false;
       if (!ok) continue;
       // la porta deve dare su una zona già raggiungibile dal villaggio
       let reach = false;
       for (let yy = y + h; yy <= y + h + 3 && !reach; yy++) for (let xx = x - 1; xx <= x + w; xx++) if (inside(xx, yy) && d0[idx(xx, yy)] >= 0 && tiles[idx(xx, yy)] === FLOOR) reach = true;
       if (!reach) continue;
       const c = { x: dx, y: dy };
-      if (near(c.x, c.y, buildings.map((b) => b.door), 26) || near(c.x, c.y, Object.values(LAIRS), 12) || near(c.x, c.y, chests, 4) || near(c.x, c.y, props, 3) || near(c.x, c.y, npcs, 8) || near(c.x, c.y, altars, 6)) continue;
+      if (near(c.x, c.y, buildings.map((b) => b.door), 30) || near(c.x, c.y, secrets, 12) || near(c.x, c.y, landmarks, 7) || near(c.x, c.y, Object.values(LAIRS), 12) || near(c.x, c.y, chests, 4) || near(c.x, c.y, props, 3) || near(c.x, c.y, npcs, 8) || near(c.x, c.y, altars, 6)) continue;
       const cave = kind === 'grotta' ? CAVES[r] : undefined;
-      const b: Building = { id: buildings.length, kind, name: cave?.name ?? SOUTH_NAME[r]?.[kind] ?? BNAMES[kind][used[kind]++ % BNAMES[kind].length], x, y, w, h, door: c, region: r, tier: REGIONS[r].tier + (cave ? 1 : 0), boss: cave?.boss };
+      const openCave = kind === 'grotta' && !cave ? OPEN_CAVES[r] : undefined;
+      const southName = SOUTH_NAME[r]?.[kind];
+      const b: Building = { id: buildings.length, kind, name: cave?.name ?? openCave ?? (southName && !buildings.some((o) => o.name === southName) ? southName : undefined) ?? BNAMES[kind][used[kind]++ % BNAMES[kind].length], x, y, w, h, door: c, region: r, tier: REGIONS[r].tier + (cave ? 1 : 0), boss: cave?.boss };
       buildings.push(b);
       for (let yy = y; yy < y + h; yy++)
         for (let xx = x; xx < x + w; xx++) {
@@ -1010,7 +1365,7 @@ export function generateOverworld(): OverworldData {
 
   // 12d. Bauli da saccheggiare: molti vicino ai campi (sorvegliati), altri nascosti in giro.
   //      Si svuotano e dopo un po' si riempiono di nuovo.
-  const chestN: Partial<Record<RegionId, number>> = { prati: 11, bosco: 13, palude: 11, cimitero: 12, cenere: 12, dune: 10, gelo: 10, selva: 10 };
+  const chestN: Partial<Record<RegionId, number>> = { prati: 15, bosco: 18, palude: 15, cimitero: 17, cenere: 17, dune: 14, gelo: 14, selva: 14 };
   let wk = 0;
   for (const r of REGION_IDS) {
     const n = chestN[r] ?? 0;
@@ -1112,6 +1467,8 @@ export function generateOverworld(): OverworldData {
   {
     const ROAD = (x: number, y: number) => inside(x, y) && (ground[idx(x, y)] === G.SENTIERO || ground[idx(x, y)] === G.PONTE);
     const touchesRoad = (x: number, y: number) => ROAD(x, y) || ROAD(x + 1, y) || ROAD(x - 1, y) || ROAD(x, y + 1) || ROAD(x, y - 1);
+    /** vie lastricate del villaggio (fuori dalla piazza della fontana): anche lì niente oggetti in mezzo */
+    const street = (x: number, y: number) => ground[idx(x, y)] === G.PIAZZA && Math.hypot(x - cx, y - cy) > 12.5 && (Math.abs(x - cx) <= 1 || Math.abs(y - cy) <= 1 || Math.hypot(x - cx, y - cy) >= RING0 - 0.5);
     const stays = new Set(['fontana', 'pozzo', 'incudine', 'casa', 'ingresso', 'bacheca', 'mappe', 'albo']);
     const all: { x: number; y: number }[] = [...props, ...chests, ...npcs];
     const okSpot = (x: number, y: number, self: { x: number; y: number }) =>
@@ -1136,8 +1493,24 @@ export function generateOverworld(): OverworldData {
         obj[i] = O.NULLA;
         tiles[i] = FLOOR;
       }
-    for (const p of props) if (!stays.has(p.kind) && touchesRoad(p.x, p.y)) moveOff(p);
+    for (const p of props) if (!stays.has(p.kind) && (touchesRoad(p.x, p.y) || street(p.x, p.y))) moveOff(p);
     for (const c of chests) if (touchesRoad(c.x, c.y)) moveOff(c);
+    // nessun abitante fermo in mezzo alla strada: un passo di lato, sul bordo
+    for (const n of npcs) {
+      if (!ROAD(n.x, n.y)) continue;
+      let done = false;
+      for (let r = 1; r <= 6 && !done; r++)
+        for (let dy = -r; dy <= r && !done; dy++)
+          for (let dx = -r; dx <= r && !done; dx++) {
+            const x = n.x + dx, y = n.y + dy;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !free(x, y) || ROAD(x, y) || ground[idx(x, y)] === G.ACQUA) continue;
+            if (all.some((o) => o !== n && o.x === x && o.y === y)) continue;
+            n.x = x;
+            n.y = y;
+            obj[idx(x, y)] = O.NULLA;
+            done = true;
+          }
+    }
     // niente che si incastra: attorno a oggetti, forzieri e abitanti non crescono alberi né rocce
     // (le chiome sono larghe più di una casella), e gli alberi non entrano nei muri delle case
     const BIG = new Set<number>([O.QUERCIA, O.ABETE, O.SECCO, O.ROCCIA, O.RUPE, O.CACTUS, O.PINO_NEVE, O.GHIACCIOLO, O.FUNGO_GIGANTE, O.LAPIDE, O.ROVINA, O.RECINTO]);
@@ -1168,6 +1541,12 @@ export function generateOverworld(): OverworldData {
       }
   }
 
+  // le panchine panoramiche spostate dalle strade portano con sé il loro punto
+  for (const pv of panoramas) {
+    const b = props.find((p) => p.key === `pan:${pv.id}`);
+    if (b) (pv.x = b.x), (pv.y = b.y);
+  }
+
   const d: OverworldData = {
     floor: 1,
     w: OW_W,
@@ -1193,6 +1572,12 @@ export function generateOverworld(): OverworldData {
     items,
     altars,
     buildings,
+    tower,
+    stalls,
+    market,
+    arena,
+    panoramas,
+    secrets,
   };
   return d;
 }

@@ -35,7 +35,7 @@ describe('i mostri non inseguono nel villaggio', () => {
       expect(maxFromHome).toBeLessThan(14);
       // alla fine è tornato a casa
       expect(Math.hypot(b.x - home.x, b.z - home.z)).toBeLessThan(2);
-    });
+    }, 20000); // mappa più grande: più mostri da simulare
   }
 
   it('un mostro che insegue si ferma quando entri nel villaggio', () => {

@@ -14,6 +14,7 @@ function whereHint(a: ArmaDef): string {
   if (f.kind === 'forziere') return `Forziere dorato · ${REGIONS[f.region]?.name ?? 'da qualche parte'}`;
   if (f.kind === 'boss') return `La lascia ${ENEMY_BY_ID[f.boss]?.name ?? 'un boss'}`;
   if (f.kind === 'altare') return 'Un altare nascosto';
+  if (f.kind === 'segreto') return 'Un posto segreto del mondo';
   return `In bottega · fama ${f.fame}`;
 }
 
