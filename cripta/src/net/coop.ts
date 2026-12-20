@@ -94,6 +94,8 @@ export type Msg =
   /** chi si è unito ha perso il filo (stato incompleto o luogo sbagliato): chi ospita rimanda tutto */
   | { t: 'rifai' }
   | { t: 'avviso'; text: string }
+  /** chi ospita porta l'amico nella Torre dell'Infinito (o al piano dopo) */
+  | { t: 'torre'; floor: number; seed: number }
   /** chi si è unito sfida chi ospita a duello */
   | { t: 'duello' };
 

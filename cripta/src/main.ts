@@ -1256,7 +1256,10 @@ function guestLeaveHouse() {
   if (!outside || !world) return;
   world = outside;
   outside = null;
-  view.leaveHouse();
+  if (guestTower) {
+    guestTower = null;
+    view.leaveTower();
+  } else view.leaveHouse();
   inside = HOUSE;
   insideBld = null;
   region = null;
@@ -1422,8 +1425,9 @@ function enterTower(floor: number) {
   const { w, data } = makeTowerWorld(floor, world);
   tower.data = data;
   outside = world;
-  if (coop?.role === "host" && outside.p2) splitFrom(outside, "nella Torre dell’Infinito");
   world = w;
+  // in due si sale insieme: l'amico entra con noi
+  if (coop?.role === "host" && outside.p2) towerBringP2(outside, w);
   insideBld = null;
   nearNpc = null;
   view.questGoal = null;
@@ -1480,6 +1484,7 @@ function nextTowerFloor() {
   w.hero.buffs.push(...keep);
   tower.data = data;
   world = w;
+  if (coop?.role === "host" && old.p2) towerBringP2(old, w);
   view.enterTower(data);
   view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
   view.startArrival();
@@ -1500,6 +1505,14 @@ function exitTower(fallen = false) {
   outside.coins += room.coins;
   outside.kills += room.kills;
   room.coins = room.kills = 0;
+  // l'amico esce con noi
+  if (coop?.role === "host" && room.p2) {
+    const p2 = room.p2;
+    room.removePlayer2(true);
+    outside.addPlayer2(p2.team, p2.active, true);
+    netReset();
+    coop.link.send({ t: "fuori" });
+  }
   world = outside;
   outside = null;
   view.leaveTower();
@@ -1518,6 +1531,47 @@ function exitTower(fallen = false) {
   pickMusic();
   regionIntro("Torre dell’Infinito", `Sei arrivato al piano ${reached}`);
   saveWorld();
+}
+
+/** In due: l'amico passa dal mondo di prima a quello del piano, e gli si dice dove costruirlo. */
+function towerBringP2(from: World, to: World) {
+  if (!from.p2 || !tower) return;
+  const p2 = from.p2;
+  from.removePlayer2(true);
+  from.sheltered.delete(p2.team);
+  to.addPlayer2(p2.team, p2.active, true);
+  to.p2Respawn = from.p2Respawn;
+  netReset();
+  coop?.link.send({ t: "torre", floor: tower.floor, seed: tower.seed });
+}
+
+/** Chi si è unito: il piano della torre in cui l'ha portato chi ospita (null se è fuori). */
+let guestTower: { floor: number; seed: number } | null = null;
+
+function guestEnterTower(floor: number, seed: number) {
+  if (!world || !run || coop?.role !== "guest") return;
+  if (outside && !guestTower) guestLeaveHouse();
+  const out = outside ?? world;
+  const data = towerFloor(floor, seed);
+  const w = new World(data, out.team, randomSeed(), run, { active: world.active, needs: world.needs });
+  w.autoAim = settings.autoTarget;
+  w.units = w.units.filter((u) => u.kind === "eroe");
+  outside = out;
+  world = w;
+  guestTower = { floor, seed };
+  nearNpc = null;
+  snapQ = [];
+  guestLoc = `t${floor}:${seed}`;
+  guestStarted = false;
+  view.questGoal = null;
+  view.enterTower(data);
+  view.snapCamera(w.hero.x, w.hero.z);
+  view.startArrival();
+  hud.attach(w);
+  hud.minimap.style.visibility = "hidden";
+  play("portale");
+  pickMusic();
+  regionIntro(`Torre · Piano ${floor}`, isGuardianFloor(floor) ? `Il custode: ${towerGuardian(floor).name}` : towerTheme(floor).name);
 }
 
 /** Forziere di un piano della torre: bottino del livello del piano. */
@@ -1694,6 +1748,7 @@ function hostJoinRoom() {
 
 /** Dove sta l'amico, per lo stato del mondo (chi si è unito controlla di essere nel posto giusto). */
 function p2Loc(): string {
+  if (tower && world?.p2) return `t${tower.floor}:${tower.seed}`;
   if (p2Room) return p2Room.bld ? `b${p2Room.bld.id}` : p2Room.owner === "guest" ? "hg" : "hh";
   if (world?.p2 && outside) return insideBld ? `b${insideBld.id}` : "hh";
   return "o";
@@ -3874,8 +3929,8 @@ function hudInfo() {
   const r = REGIONS[region ?? "villaggio"];
   return {
     coins: profile.coins,
-    region: tower
-      ? `Torre · Piano ${tower.floor}`
+    region: tower || guestTower
+      ? `Torre · Piano ${(tower ?? guestTower)!.floor}`
       : insideBld
       ? insideBld.name
       : outside
@@ -3883,8 +3938,8 @@ function hudInfo() {
           ? "Casa tua"
           : "Casa del tuo amico"
         : r.name,
-    tier: tower
-      ? tower.floor
+    tier: tower || guestTower
+      ? (tower ?? guestTower)!.floor
       : insideBld
       ? insideBld.tier
       : outside || !r.enemies.length
@@ -4165,7 +4220,9 @@ function handleEvents(events: GameEvent[]) {
         region: e.region,
         night: atNight,
       });
-      if (e.boss && tower) {
+      if (e.boss && guestTower && !tower) {
+        hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
+      } else if (e.boss && tower) {
         hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
         play("vittoria");
         guardianDown(towerRec(), tower.floor);
@@ -4180,7 +4237,7 @@ function handleEvents(events: GameEvent[]) {
         const bg = bossGear(e.defId);
         if (bg) setTimeout(() => grantGear(bg), 1500);
       }
-      if (!(tower && e.boss)) questNews(onKill(profile, e.defId, e.region));
+      if (!((tower || guestTower) && e.boss)) questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
     } else if (e.k === "forziere") {
       if (tower) towerChest(e.idx);
@@ -4553,6 +4610,14 @@ function onGuestMsg(m: Msg) {
         m.owner === "guest" ? (profile.casa?.posti ?? {}) : (m.posti ?? {}),
         m.owner,
       );
+  } else if (m.t === "torre") {
+    if (!world) return;
+    const loc = `t${m.floor | 0}:${m.seed >>> 0}`;
+    if (loc === guestLoc && outside) {
+      snapQ = [];
+      return;
+    }
+    guestEnterTower(m.floor | 0, m.seed >>> 0);
   } else if (m.t === "fuori") {
     if (outside) guestLeaveHouse();
     snapQ = [];
@@ -4629,6 +4694,11 @@ function guestFixLoc(loc: string): boolean {
   }
   if (loc === "hg") {
     guestEnterHouse(profile.casa?.posti ?? {}, "guest");
+    return true;
+  }
+  const t = /^t(\d+):(\d+)$/.exec(loc);
+  if (t) {
+    guestEnterTower(Number(t[1]), Number(t[2]));
     return true;
   }
   const m = /^b(\d+)$/.exec(loc);
