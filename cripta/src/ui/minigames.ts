@@ -255,10 +255,12 @@ export function innGames(parent: HTMLElement, hooks: InnHooks, start?: GameId) {
       shake(frame, 0.6);
     }
     if (cur) {
-      // a partita finita: invio rigioca, M torna ai giochi
+      // a partita finita: invio rigioca (non lo spazio, che si stava premendo a raffica), M torna ai giochi
+      const t0 = performance.now();
       cur.key = (e) => {
         const k = e.key.toLowerCase();
-        if (k === 'enter' || k === ' ') {
+        if (performance.now() - t0 < 900) return true;
+        if (k === 'enter') {
           if (!(again as HTMLButtonElement).disabled) startGame();
           return true;
         }
@@ -1122,8 +1124,8 @@ function armScreen(ctx: GameCtx): Screen {
       const cx = w / 2;
       const cy = hh * 0.7;
       const len = Math.min(hh * 0.5, w * 0.22);
-      // la mano stretta si piega verso chi perde (−m: verso destra = rivale giù)
-      const ang = -s.m * 1.1 + Math.sin(t * 22) * 0.012 * (started && !ended ? 1 : 0);
+      // la mano stretta si piega verso chi perde: vinci tu (m>0) e il braccio del rivale va giù a destra
+      const ang = s.m * 1.1 + Math.sin(t * 22) * 0.012 * (started && !ended ? 1 : 0);
       const hx = cx + Math.sin(ang) * len;
       const hy = cy - Math.cos(ang) * len;
       const arm = (ex: number, color: string, skin: string) => {
@@ -1217,10 +1219,10 @@ function drinkScreen(ctx: GameCtx): Screen {
 
   const renderMugs = () => {
     mugsEl.textContent = '';
-    const row = (who: string, n: number, fell: boolean) =>
-      h('div', { class: 'mg-mug-row' }, h('small', null, who), h('span', null, Array.from({ length: DRINK_MAX }, (_, i) => h('i', { class: `mg-mug${i < n ? ' full' : ''}` }))), fell ? h('b', { class: 'bad' }, 'crollato!') : null);
-    const rvShown = Math.min(rivalCap, s.mugs + (rivalFell ? 0 : 0));
-    mugsEl.append(row('Tu', s.mugs, s.spilled), row(ctx.rival.name, rivalFell ? rivalCap : rvShown, rivalFell));
+    const row = (who: string, n: number, bad: string | null) =>
+      h('div', { class: 'mg-mug-row' }, h('small', null, who), h('span', null, Array.from({ length: DRINK_MAX }, (_, i) => h('i', { class: `mg-mug${i < n ? ' full' : ''}` }))), bad ? h('b', { class: 'bad' }, bad) : null);
+    // il rivale beve insieme a te: si vedono i suoi boccali finché regge
+    mugsEl.append(row('Tu', s.mugs, s.spilled ? 'rovesciato!' : null), row(ctx.rival.name, Math.min(rivalCap, s.mugs), rivalFell ? 'crollato!' : null));
   };
   renderMugs();
 
@@ -1286,6 +1288,7 @@ function drinkScreen(ctx: GameCtx): Screen {
           play('rovescio');
           shake(ctx.frame, 1.2);
           popText(el, 'ROVESCIATO!', '#ff5d73', 50, 45, true);
+          tip.textContent = s.mugs > rivalCap ? '' : s.mugs === rivalCap ? 'Pari: anche lui era al limite!' : `${ctx.rival.name} regge ancora…`;
           renderMugs();
           end(drinkOutcome(s.mugs, rivalCap));
         }

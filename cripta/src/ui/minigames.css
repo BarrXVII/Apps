@@ -78,7 +78,7 @@
 .mg-stage { position: relative; flex: 1; min-width: 0; min-height: 0; border: 1px solid #3a2a18; border-radius: 6px; overflow: hidden; background: #0a0604; }
 .mg-stage.tap { touch-action: none; cursor: pointer; }
 .mg-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.mg-side { flex: 0 0 min(36%, 250px); min-width: 0; display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
+.mg-side { flex: 0 0 min(36%, 250px); min-width: 0; display: flex; flex-direction: column; gap: 5px; overflow: hidden; padding-top: 3px; }
 .mg-hint { margin: 0; font-size: 0.74rem; color: #f2e6c8; min-height: 1.2em; line-height: 1.2; }
 .mg-help { font-size: 0.58rem; color: #8a7a60; line-height: 1.2; }
 .mg-big-btn { min-height: 52px; font-size: 1.15rem; letter-spacing: 0.1em; flex: none; }
@@ -86,8 +86,8 @@
 .mg-tally { display: flex; align-items: center; gap: 8px; font-size: 0.66rem; color: var(--muted); white-space: nowrap; }
 .mg-tally b { font-size: 1rem; color: #ffd98a; }
 .mg-spark { position: absolute; width: 6px; height: 6px; border-radius: 1px; pointer-events: none; z-index: 6; box-shadow: 0 0 6px currentColor; }
-.mg-pop { position: absolute; z-index: 7; pointer-events: none; font-family: var(--gothic); font-weight: 400; font-size: 1.4rem; white-space: nowrap; text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 0 0 14px currentColor; }
-.mg-pop.big { font-size: 2.1rem; }
+.mg-pop { position: absolute; z-index: 7; pointer-events: none; font-family: var(--pixel); font-weight: 700; font-size: 1.15rem; white-space: nowrap; text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 0 0 14px currentColor; }
+.mg-pop.big { font-size: 1.6rem; letter-spacing: 0.04em; }
 
 /* freccette */
 .mg-scores { display: flex; gap: 6px; flex: none; }
@@ -235,7 +235,7 @@
   .mg-score { font-size: 1.25rem; }
   .mg-dice-btns .btn, .mg-go .btn, .mg-result-btns .btn { min-height: 36px; padding: 0.3em 0.9em; }
   .mg-chip { min-height: 30px; }
-  .mg-pop.big { font-size: 1.6rem; }
+  .mg-pop.big { font-size: 1.35rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mg-frame, .mg-row, .mg-card, .mg-die.roll, .mg-result { animation: none; }
@@ -288,3 +288,7 @@
   .mk-step { min-height: 28px; }
   .mk-btns .btn { min-height: 32px; }
 }
+/* il tavolo dei dadi: panno verde sotto i bicchieri */
+.mg-dice-mid { background: radial-gradient(ellipse at 50% 50%, #1f4a2c 0%, #12301c 55%, transparent 80%); border-radius: 50% / 40%; }
+.mg-dice-mid .mg-tally { padding-left: 10px; }
+.mg-dice-mid .mg-hint { padding-right: 10px; }

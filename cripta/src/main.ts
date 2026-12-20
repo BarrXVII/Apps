@@ -4720,6 +4720,8 @@ Object.assign(window, {
       armory: () => openArmory(),
       pause: () => pauseMenu(),
       gear: () => openGear(),
+      inn: () => openInnGames(),
+      market: () => openMarket(),
       bestiary: () => openBestiary(),
       board: () => openBoard(),
       cook: () => openCook(),
