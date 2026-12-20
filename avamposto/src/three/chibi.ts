@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PAL, PixTex, toonOwn } from './toon';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mulberry32 } from '../core/util';
 
 /**
@@ -72,8 +73,7 @@ function sideTex(kind: ChibiKind, r: () => number, hair: string): THREE.CanvasTe
   const skin = kind === 'zombie' ? PAL.zskin : PAL.skin, skinD = kind === 'zombie' ? PAL.zskinD : PAL.skinD;
   const p = new PixTex(16, 16, Math.floor(r() * 1e6)).fill(skin).speckle([skinD], 8);
   if (kind === 'zombie') { p.fill(hair, 0, 0, 16, 4); p.fill(hair, 0, 0, 4, 8); } // capelli radi; i sopravvissuti hanno il casco
-  else p.fill(hair, 0, 0, 3, 6);
-  p.fill(skinD, 9, 6, 3, 4); p.px(10, 7, skin);         // orecchio
+  p.px(10, 9, skinD); p.px(11, 10, skinD);               // guancia
   if (kind === 'zombie' && r() < 0.5) p.fill(PAL.blood, 3, 10, 3, 2);
   return p.tex();
 }
@@ -141,10 +141,6 @@ export class Chibi {
     this.stride = zb ? 1.05 : 1.45;
     this.limp = zb ? 0.15 + r() * 0.2 : 0;
     const M = (c: string, map?: THREE.Texture) => { const m = toonOwn(c, map); this.mats.push(m); return m; };
-    const box = (w: number, h: number, d: number, m: THREE.Material | THREE.Material[], y = 0, x = 0, z = 0) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      mesh.position.set(x, y, z); mesh.castShadow = true; return mesh;
-    };
     const skin = zb ? PAL.zskin : PAL.skin;
     const pants = o.pants ?? (zb ? ['#3a3a42', '#2e3a4e', '#4a3e2e', '#5a5040'][Math.floor(r() * 4)] : PAL.khaki);
     const shirt = o.shirt ?? (zb ? ['#5a6a7a', '#7a4a3a', '#4a6a4a', '#8a7a5a', '#6a5a7a', '#c8c0b0'][Math.floor(r() * 6)] : PAL.olive);
@@ -153,45 +149,64 @@ export class Chibi {
     this.root.add(this.body);
     this.body.position.y = HIP;
 
+    // forme arrotondate: blocchi smussati, capsule e sfere a pochi lati
+    const rbox = (w: number, h: number, d: number, rad: number, m: THREE.Material | THREE.Material[], y = 0, x = 0, z = 0, taper = 1) => {
+      const g = new RoundedBoxGeometry(w, h, d, 3, Math.min(rad, w / 2, h / 2, d / 2));
+      if (taper !== 1) { // più largo in alto (spalle) e più stretto in basso (vita)
+        const pa = g.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < pa.count; i++) { const k = taper + (1 - taper) * ((pa.getY(i) + h / 2) / h); pa.setX(i, pa.getX(i) * k); pa.setZ(i, pa.getZ(i) * (0.5 + 0.5 * k)); }
+        g.computeVertexNormals();
+      }
+      const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); return mesh;
+    };
+    const cap = (rad: number, len: number, m: THREE.Material, y = 0, x = 0, z = 0) => {
+      const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(rad, len, 3, 8), m); mesh.position.set(x, y, z); return mesh;
+    };
+    const ball = (rad: number, m: THREE.Material, y = 0, x = 0, z = 0, sy = 1) => {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(rad, 9, 7), m); mesh.position.set(x, y, z); mesh.scale.y = sy; return mesh;
+    };
+
     // gambe: anca -> coscia -> ginocchio -> stinco + scarpone
     const legMat = M(pants), bootMat = M(PAL.boot), padMat = M('#2e3420');
     for (const [hip, kn, sx] of [[this.hipL, this.knL, 1], [this.hipR, this.knR, -1]] as const) {
       hip.position.set(0.15 * sx, 0, 0);
-      hip.add(box(0.25, THIGH + 0.04, 0.27, legMat, -THIGH / 2));
+      hip.add(cap(0.135, THIGH - 0.12, legMat, -THIGH / 2 + 0.02));
       kn.position.y = -THIGH; hip.add(kn);
-      kn.add(box(0.23, SHIN, 0.25, zb && sx < 0 && r() < 0.6 ? M(skin) : legMat, -SHIN / 2 + 0.02));
-      kn.add(box(0.26, 0.1, 0.36, bootMat, -SHIN + 0.0, 0, 0.05));
-      if (!zb) kn.add(box(0.2, 0.1, 0.06, padMat, -0.04, 0, 0.14)); // ginocchiere
+      kn.add(cap(0.12, SHIN - 0.14, zb && sx < 0 && r() < 0.6 ? M(skin) : legMat, -SHIN / 2 + 0.03));
+      kn.add(rbox(0.27, 0.15, 0.38, 0.07, bootMat, -SHIN + 0.02, 0, 0.05));
+      if (!zb) kn.add(rbox(0.2, 0.13, 0.1, 0.05, padMat, -0.03, 0, 0.11)); // ginocchiere
       this.body.add(hip);
     }
 
-    // busto e cintura
+    // busto arrotondato: spalle larghe, vita più stretta
     this.body.add(this.torso);
     const tTex = torsoTex(o, r);
     const sideM = M(zb ? shirt : (o.vest ?? PAL.oliveD));
-    const tw = zb ? 0.56 : 0.62;
-    this.torso.add(box(tw, 0.56, 0.4, [sideM, sideM, sideM, sideM, M('#fff', tTex), sideM], 0.3));
+    const tw = zb ? 0.58 : 0.66;
+    this.torso.add(rbox(tw, 0.6, 0.44, 0.16, [sideM, sideM, sideM, sideM, M('#fff', tTex), sideM], 0.3, 0, 0, 0.8));
     if (!zb) {
-      this.torso.add(box(tw + 0.04, 0.08, 0.44, M('#2a2420'), 0.04));     // cintura
-      this.torso.add(box(0.1, 0.07, 0.02, M(PAL.metalL), 0.04, 0, 0.225)); // fibbia
-      this.torso.add(box(0.36, 0.42, 0.14, M('#3e4626'), 0.32, 0, -0.26)); // zaino
+      this.torso.add(rbox(tw * 0.84 + 0.05, 0.09, 0.44, 0.04, M('#2a2420'), 0.05));       // cintura
+      this.torso.add(rbox(0.1, 0.07, 0.04, 0.015, M(PAL.metalL), 0.05, 0, 0.22));          // fibbia
+      this.torso.add(rbox(0.38, 0.42, 0.18, 0.08, M('#3e4626'), 0.33, 0, -0.27));          // zaino
+      this.torso.add(rbox(0.16, 0.12, 0.08, 0.04, M('#3a4226'), 0.06, 0.24, 0.16));        // tasca alla cintura
     }
 
     // braccia: spalla -> braccio -> gomito -> avambraccio + mano
     const sleeve = M(zb ? shirt : PAL.olive), arm = M(skin), glove = M(zb ? skin : '#26221e');
     for (const [sh, el, sx] of [[this.shL, this.elL, 1], [this.shR, this.elR, -1]] as const) {
-      sh.position.set((tw / 2 + 0.1) * sx, 0.5, 0);
+      sh.position.set((tw / 2 + 0.06) * sx, 0.5, 0);
       const torn = zb && r() < 0.4;
-      sh.add(box(0.2, 0.28, 0.21, torn ? arm : sleeve, -0.12));
+      sh.add(ball(0.14, torn ? arm : (zb ? sleeve : M(o.vest ?? PAL.oliveD)), -0.01));   // spalla
+      sh.add(cap(0.1, 0.14, torn ? arm : sleeve, -0.13));
       el.position.y = -0.26; sh.add(el);
-      el.add(box(0.18, 0.24, 0.19, zb ? arm : sleeve, -0.1));
-      el.add(box(0.19, 0.15, 0.19, glove, -0.27));
-      if (zb && torn) el.add(box(0.06, 0.06, 0.2, M(PAL.blood), -0.05, 0.07 * sx, 0));
+      el.add(cap(0.09, 0.12, zb ? arm : sleeve, -0.1));
+      el.add(ball(0.105, glove, -0.27, 0, 0, 1.1));
+      if (zb && torn) el.add(ball(0.05, M(PAL.blood), -0.06, 0.07 * sx, 0.03));
       this.torso.add(sh);
     }
     this.handR.position.y = -0.28; this.elR.add(this.handR);
 
-    // testa grande con viso a pixel
+    // testa grande e tonda con viso a pixel, naso e orecchie
     this.head.position.y = 0.58; this.torso.add(this.head);
     const st = sideTex(o.kind, r, hair);
     const sideHead = M('#fff', st);
@@ -201,15 +216,20 @@ export class Chibi {
     const backT = new PixTex(16, 16, Math.floor(r() * 1e6)).fill(zb ? PAL.zskin : hair);
     if (zb) backT.fill(hair, 0, 0, 16, 6).clumps([hair], 4, 3); else backT.fill(PAL.skin, 0, 12, 16, 4);
     const backM = M('#fff', backT.tex());
-    this.head.add(box(0.8, 0.74, 0.72, [sideHead, sideHead, topM, M(skin), M('#fff', faceTex(o.kind, r)), backM], 0.37));
+    const skinM = M(skin);
+    this.head.add(rbox(0.82, 0.76, 0.76, 0.26, [sideHead, sideHead, topM, skinM, M('#fff', faceTex(o.kind, r)), backM], 0.38));
+    this.head.add(rbox(0.11, 0.1, 0.08, 0.04, skinM, 0.3, 0, 0.39));                     // naso
+    for (const sx of [1, -1]) this.head.add(ball(0.08, skinM, 0.36, 0.41 * sx, 0, 1.3)); // orecchie
     if (o.helmet !== null && !zb) {
       const hm = M(o.helmet ?? PAL.olive);
-      this.head.add(box(0.9, 0.28, 0.84, hm, 0.75));                // casco
-      this.head.add(box(0.92, 0.05, 0.12, hm, 0.62, 0, 0.44));     // bordo del casco
-      this.head.add(box(0.05, 0.3, 0.05, M('#2a2420'), 0.48, 0.43, 0.12)); // cinghie
-      this.head.add(box(0.05, 0.3, 0.05, M('#2a2420'), 0.48, -0.43, 0.12));
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), hm);
+      dome.position.y = 0.6; dome.scale.set(1, 0.72, 1.02); this.head.add(dome);        // casco a cupola
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.53, 0.54, 0.06, 12), hm);
+      rim.position.y = 0.6; this.head.add(rim);                                          // bordo
+      this.head.add(rbox(0.05, 0.28, 0.05, 0.02, M('#2a2420'), 0.46, 0.43, 0.12));      // cinghie
+      this.head.add(rbox(0.05, 0.28, 0.05, 0.02, M('#2a2420'), 0.46, -0.43, 0.12));
     } else if (zb && r() < 0.5) {
-      this.head.add(box(0.3, 0.12, 0.3, topM, 0.78, (r() - 0.5) * 0.3, -0.1)); // ciuffo
+      this.head.add(ball(0.16, topM, 0.76, (r() - 0.5) * 0.3, -0.1, 0.6));               // ciuffo
     }
 
     if (!zb) this.weapon = this.makeRifle();
