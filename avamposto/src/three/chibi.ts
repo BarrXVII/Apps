@@ -18,7 +18,7 @@ export interface ChibiOpts {
   helmet?: string | null;
 }
 
-const HIP = 0.58, THIGH = 0.29, SHIN = 0.21;
+const HIP = 0.84, THIGH = 0.42, SHIN = 0.34;
 const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 const easeIn = (t: number) => t * t * t;
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -170,9 +170,9 @@ export class Chibi {
     const legMat = M(pants), bootMat = M(PAL.boot), padMat = M('#2e3420');
     for (const [hip, kn, sx] of [[this.hipL, this.knL, 1], [this.hipR, this.knR, -1]] as const) {
       hip.position.set(0.15 * sx, 0, 0);
-      hip.add(cap(0.135, THIGH - 0.12, legMat, -THIGH / 2 + 0.02));
+      hip.add(cap(0.13, THIGH - 0.16, legMat, -THIGH / 2 + 0.02));
       kn.position.y = -THIGH; hip.add(kn);
-      kn.add(cap(0.12, SHIN - 0.14, zb && sx < 0 && r() < 0.6 ? M(skin) : legMat, -SHIN / 2 + 0.03));
+      kn.add(cap(0.115, SHIN - 0.16, zb && sx < 0 && r() < 0.6 ? M(skin) : legMat, -SHIN / 2 + 0.03));
       kn.add(rbox(0.27, 0.15, 0.38, 0.07, bootMat, -SHIN + 0.02, 0, 0.05));
       if (!zb) kn.add(rbox(0.2, 0.13, 0.1, 0.05, padMat, -0.03, 0, 0.11)); // ginocchiere
       this.body.add(hip);
@@ -183,31 +183,31 @@ export class Chibi {
     const tTex = torsoTex(o, r);
     const sideM = M(zb ? shirt : (o.vest ?? PAL.oliveD));
     const tw = zb ? 0.58 : 0.66;
-    this.torso.add(rbox(tw, 0.6, 0.44, 0.16, [sideM, sideM, sideM, sideM, M('#fff', tTex), sideM], 0.3, 0, 0, 0.8));
+    this.torso.add(rbox(tw, 0.74, 0.42, 0.16, [sideM, sideM, sideM, sideM, M('#fff', tTex), sideM], 0.37, 0, 0, 0.78));
     if (!zb) {
       this.torso.add(rbox(tw * 0.84 + 0.05, 0.09, 0.44, 0.04, M('#2a2420'), 0.05));       // cintura
       this.torso.add(rbox(0.1, 0.07, 0.04, 0.015, M(PAL.metalL), 0.05, 0, 0.22));          // fibbia
-      this.torso.add(rbox(0.38, 0.42, 0.18, 0.08, M('#3e4626'), 0.33, 0, -0.27));          // zaino
+      this.torso.add(rbox(0.38, 0.48, 0.18, 0.08, M('#3e4626'), 0.42, 0, -0.27));          // zaino
       this.torso.add(rbox(0.16, 0.12, 0.08, 0.04, M('#3a4226'), 0.06, 0.24, 0.16));        // tasca alla cintura
     }
 
     // braccia: spalla -> braccio -> gomito -> avambraccio + mano
     const sleeve = M(zb ? shirt : PAL.olive), arm = M(skin), glove = M(zb ? skin : '#26221e');
     for (const [sh, el, sx] of [[this.shL, this.elL, 1], [this.shR, this.elR, -1]] as const) {
-      sh.position.set((tw / 2 + 0.06) * sx, 0.5, 0);
+      sh.position.set((tw / 2 + 0.06) * sx, 0.64, 0);
       const torn = zb && r() < 0.4;
       sh.add(ball(0.14, torn ? arm : (zb ? sleeve : M(o.vest ?? PAL.oliveD)), -0.01));   // spalla
-      sh.add(cap(0.1, 0.14, torn ? arm : sleeve, -0.13));
-      el.position.y = -0.26; sh.add(el);
-      el.add(cap(0.09, 0.12, zb ? arm : sleeve, -0.1));
-      el.add(ball(0.105, glove, -0.27, 0, 0, 1.1));
+      sh.add(cap(0.095, 0.22, torn ? arm : sleeve, -0.17));
+      el.position.y = -0.34; sh.add(el);
+      el.add(cap(0.085, 0.18, zb ? arm : sleeve, -0.13));
+      el.add(ball(0.1, glove, -0.33, 0, 0, 1.1));
       if (zb && torn) el.add(ball(0.05, M(PAL.blood), -0.06, 0.07 * sx, 0.03));
       this.torso.add(sh);
     }
-    this.handR.position.y = -0.28; this.elR.add(this.handR);
+    this.handR.position.y = -0.34; this.elR.add(this.handR);
 
     // testa grande e tonda con viso a pixel, naso e orecchie
-    this.head.position.y = 0.58; this.torso.add(this.head);
+    this.head.position.y = 0.72; this.head.scale.setScalar(0.72); this.torso.add(this.head);
     const st = sideTex(o.kind, r, hair);
     const sideHead = M('#fff', st);
     const topT = new PixTex(16, 16, Math.floor(r() * 1e6)).fill(zb ? PAL.zskin : hair);
