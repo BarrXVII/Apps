@@ -295,9 +295,9 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
       return null;
     case 'elmo':
       return group(
-        at(k.sph(r * 1.1, s.trim, METAL, 9), 0, r * 0.2, -r * 0.02),
-        at(k.box(r * 2.3, r * 0.25, r * 2.3, shade(s.trim, 0.7), METAL), 0, r * 0.02, 0),
-        at(k.box(r * 0.18, r * 0.9, r * 0.3, shade(s.trim, 0.7), METAL), 0, r * 0.2, r * 1.0),
+        at(k.sph(r * 1.1, s.trim, METAL, 9), 0, r * 0.42, -r * 0.12),
+        at(k.cyl(r * 1.16, r * 1.16, r * 0.16, shade(s.trim, 0.7), { ...METAL }, 12), 0, r * 0.58, -r * 0.05),
+        at(k.box(r * 0.12, r * 0.42, r * 0.12, shade(s.trim, 0.7), METAL), 0, r * 0.42, r * 1.02),
         at(k.box(r * 0.25, r * 0.7, r * 1.3, s.second), 0, r * 1.25, -r * 0.1),
       );
     case 'elmo-chiuso': {
@@ -315,9 +315,9 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
       const shell = k.sph(r * 1.18, s.main, {}, 9);
       shell.scale.set(1, 1.08, 1);
       const tip = k.cone(r * 0.6, r * 1.3, s.main, {}, 5);
-      const g = group(at(shell, 0, r * 0.12, -r * 0.18), at(tip, 0, r * 0.75, -r * 0.85, -1.05, 0, 0));
-      // ombra dentro il cappuccio
-      g.add(at(k.box(r * 1.6, r * 0.35, r * 0.3, shade(s.main, 0.45)), 0, r * 0.75, r * 0.78));
+      const g = group(at(shell, 0, r * 0.16, -r * 0.4), at(tip, 0, r * 0.8, -r * 1.05, -1.05, 0, 0));
+      // orlo del cappuccio sopra la fronte
+      g.add(at(k.box(r * 1.7, r * 0.22, r * 0.3, shade(s.main, 0.7)), 0, r * 0.86, r * 0.62, -0.25, 0, 0));
       g.add(at(k.box(r * 2.0, r * 0.2, r * 1.5, s.trim), 0, -r * 0.75, -r * 0.2));
       return g;
     }
@@ -350,10 +350,10 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
     }
     case 'bandana':
       return group(
-        at(k.cyl(r * 1.05, r * 1.05, r * 0.38, s.second), 0, r * 0.38, 0),
+        at(k.cyl(r * 1.05, r * 1.05, r * 0.3, s.second), 0, r * 0.64, -r * 0.02),
         at(k.box(0.05, 0.24, 0.03, s.second), -0.03, r * 0.1, -r * 1.05, 0.5, 0, 0.2),
         at(k.box(0.05, 0.2, 0.03, s.second), 0.04, r * 0.12, -r * 1.05, 0.4, 0, -0.25),
-        at(k.box(r * 0.6, r * 0.12, 0.03, s.trim, glow), 0, r * 0.38, r * 1.04),
+        at(k.box(r * 0.6, r * 0.12, 0.03, s.trim, glow), 0, r * 0.64, r * 0.82),
       );
     case 'corna':
       return group(
@@ -363,7 +363,17 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
         at(k.cone(r * 0.13, r * 0.6, s.trim, glow, 5), r * 1.1, r * 1.35, 0, 0, 0, -0.2),
       );
     case 'cuoco':
-      return group(at(k.cyl(r * 0.8, r * 0.75, r * 0.6, '#d8d0c0'), 0, r * 1.05, 0), at(k.sph(r * 0.85, '#d8d0c0', {}, 8), 0, r * 1.5, 0), at(k.box(r * 1.5, r * 0.12, 0.03, '#6a0f14'), 0, r * 0.9, r * 0.74));
+    {
+      const g = group(at(k.cyl(r * 0.92, r * 0.95, r * 0.36, '#d8d0c0', {}, 10), 0, r * 0.82, -r * 0.04), at(k.cyl(r * 0.94, r * 0.94, r * 0.1, '#6a0f14', {}, 10), 0, r * 0.72, -r * 0.04));
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const puff = k.sph(r * 0.5, i % 2 ? '#e6dfd0' : '#d0c8b6', {}, 7);
+        puff.scale.set(1, 0.8, 1);
+        g.add(at(puff, Math.sin(a) * r * 0.5, r * 1.24, Math.cos(a) * r * 0.5 - r * 0.04));
+      }
+      g.add(at(k.sph(r * 0.55, '#e6dfd0', {}, 7), 0, r * 1.42, -r * 0.04));
+      return g;
+    }
     case 'cilindro':
       return group(
         at(k.cyl(r * 1.4, r * 1.4, 0.03, '#141014'), 0, r * 0.75, 0),
@@ -399,23 +409,23 @@ function hat(k: Kit, h: Hat, s: Skin, r: number): THREE.Object3D | null {
       const fur = s.main;
       return group(
         at(k.sph(r * 1.15, fur, {}, 8), 0, r * 0.25, -r * 0.2),
-        at(k.box(r * 0.9, r * 0.6, r * 1.1, fur), 0, r * 0.85, r * 0.55),
-        at(k.box(r * 0.5, r * 0.35, r * 0.4, shade(fur, 0.6)), 0, r * 0.75, r * 1.2),
-        at(k.box(r * 0.2, r * 0.15, r * 0.1, '#0e0c0c'), 0, r * 0.85, r * 1.42),
+        at(k.box(r * 0.9, r * 0.5, r * 1.0, fur), 0, r * 1.04, r * 0.36),
+        at(k.box(r * 0.5, r * 0.32, r * 0.36, shade(fur, 0.6)), 0, r * 0.96, r * 0.98),
+        at(k.box(r * 0.2, r * 0.15, r * 0.1, '#0e0c0c'), 0, r * 1.06, r * 1.18),
         at(k.cone(r * 0.25, r * 0.55, fur, {}, 4), -r * 0.5, r * 1.35, r * 0.2, 0, 0, 0.25),
         at(k.cone(r * 0.25, r * 0.55, fur, {}, 4), r * 0.5, r * 1.35, r * 0.2, 0, 0, -0.25),
-        at(k.box(r * 0.14, r * 0.1, 0.02, s.eyes ?? '#e0c040', { emissive: s.eyes ?? '#e0c040', ei: 1.4 }), -r * 0.3, r * 1.0, r * 1.1),
-        at(k.box(r * 0.14, r * 0.1, 0.02, s.eyes ?? '#e0c040', { emissive: s.eyes ?? '#e0c040', ei: 1.4 }), r * 0.3, r * 1.0, r * 1.1),
+        at(k.box(r * 0.14, r * 0.1, 0.02, s.eyes ?? '#e0c040', { emissive: s.eyes ?? '#e0c040', ei: 1.4 }), -r * 0.3, r * 1.2, r * 0.87),
+        at(k.box(r * 0.14, r * 0.1, 0.02, s.eyes ?? '#e0c040', { emissive: s.eyes ?? '#e0c040', ei: 1.4 }), r * 0.3, r * 1.2, r * 0.87),
         at(k.box(r * 2.1, r * 1.6, r * 0.3, fur), 0, -r * 0.5, -r * 1.0),
       );
     }
     case 'occhialoni':
       return group(
-        at(k.cyl(r * 1.04, r * 1.04, r * 0.18, LEATHER), 0, r * 0.3, 0),
-        at(k.cyl(r * 0.28, r * 0.28, 0.07, s.trim, METAL), -r * 0.36, r * 0.3, r * 0.9, Math.PI / 2, 0, 0),
-        at(k.cyl(r * 0.2, r * 0.2, 0.075, s.glow ?? '#ffb040', { emissive: s.glow ?? '#ffb040', ei: 1.2 }), -r * 0.36, r * 0.3, r * 0.92, Math.PI / 2, 0, 0),
-        at(k.cyl(r * 0.28, r * 0.28, 0.07, s.trim, METAL), r * 0.36, r * 0.3, r * 0.9, Math.PI / 2, 0, 0),
-        at(k.cyl(r * 0.2, r * 0.2, 0.075, s.glow ?? '#ffb040', { emissive: s.glow ?? '#ffb040', ei: 1.2 }), r * 0.36, r * 0.3, r * 0.92, Math.PI / 2, 0, 0),
+        at(k.cyl(r * 1.04, r * 1.04, r * 0.16, LEATHER), 0, r * 0.66, 0),
+        at(k.cyl(r * 0.26, r * 0.26, 0.07, s.trim, METAL), -r * 0.34, r * 0.68, r * 0.78, Math.PI / 2 - 0.5, 0, 0),
+        at(k.cyl(r * 0.18, r * 0.18, 0.075, s.glow ?? '#ffb040', { emissive: s.glow ?? '#ffb040', ei: 1.2 }), -r * 0.34, r * 0.69, r * 0.8, Math.PI / 2 - 0.5, 0, 0),
+        at(k.cyl(r * 0.26, r * 0.26, 0.07, s.trim, METAL), r * 0.34, r * 0.68, r * 0.78, Math.PI / 2 - 0.5, 0, 0),
+        at(k.cyl(r * 0.18, r * 0.18, 0.075, s.glow ?? '#ffb040', { emissive: s.glow ?? '#ffb040', ei: 1.2 }), r * 0.34, r * 0.69, r * 0.8, Math.PI / 2 - 0.5, 0, 0),
       );
     case 'piume':
       return group(
@@ -783,8 +793,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
   const angry = face.has('cicatrice') || face.has('benda');
   const ex0 = headR * 0.4;
   const ey0 = headR * 0.0;
-  const ew = headR * 0.36;
-  const eh = headR * 0.44;
+  const ew = headR * 0.4;
+  const eh = headR * 0.5;
   for (const x of [-1, 1]) {
     const exx = x * ex0;
     if (face.has('benda') && x < 0) continue;
@@ -803,7 +813,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
     onFace(k.box(ew * 1.12, eh * 0.16, 0.025, '#1e1412'), exx, ey0 + eh * 0.5, 0.004, x * -0.08);
     if (face.has('trucco')) onFace(k.box(ew * 0.3, eh * 0.14, 0.02, '#1e1412'), exx + x * ew * 0.6, ey0 + eh * 0.56, 0.004, x * 0.5);
     // sopracciglia spesse, inclinate se il personaggio è un duro
-    onFace(k.box(ew * 1.15, headR * 0.1, 0.03, shade(hairC, 0.75)), exx, headR * 0.36, 0.006, x * (angry ? 0.28 : -0.12));
+    onFace(k.box(ew * 1.05, headR * 0.08, 0.03, shade(hairC, 0.75)), exx, headR * 0.4, 0.006, x * (angry ? 0.28 : -0.12));
     // guance e orecchie
     onFace(k.box(headR * 0.24, headR * 0.1, 0.015, '#' + new THREE.Color(s.skin).lerp(new THREE.Color('#e05a5a'), 0.4).getHexString()), x * headR * 0.56, -headR * 0.26, -0.002);
     head.add(at(k.box(0.045, 0.09, 0.07, shade(s.skin, 0.92)), x * headR * 1.0, -headR * 0.02, 0));
@@ -832,11 +842,16 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
     for (const x of [-1, 1]) onFace(k.box(headR * 0.22, headR * 0.09, 0.03, hc), x * headR * 0.32, -headR * 0.38, 0.008, x * 0.6);
   }
   if (face.has('rughe')) for (const y of [0.5, 0.58]) onFace(k.box(headR * 0.5, 0.01, 0.02, shade(s.skin, 0.7)), 0, headR * y, 0.004);
-  if (ex.has('maschera')) head.add(at(k.box(headR * 1.9, headR * 0.72, headR * 0.6, s.second), 0, -headR * 0.5, headR * 0.62));
+  if (ex.has('maschera')) {
+    head.add(at(k.box(headR * 1.86, headR * 0.56, headR * 0.6, s.second), 0, -headR * 0.6, headR * 0.6));
+    head.add(at(k.box(headR * 1.88, headR * 0.06, headR * 0.6, shade(s.second, 1.5)), 0, -headR * 0.33, headR * 0.6));
+  }
   if (ex.has('barba')) {
-    head.add(at(k.box(headR * 1.6, headR * 0.72, headR * 0.5, hairC), 0, -headR * 0.68, headR * 0.6));
-    head.add(at(k.box(headR * 0.8, headR * 0.5, headR * 0.4, hairC), 0, -headR * 1.12, headR * 0.6));
-    head.add(at(k.box(headR * 0.5, headR * 0.1, 0.03, shade(hairC, 1.4)), 0, -headR * 0.62, headR * 0.86));
+    // barba sotto la bocca, baffi a parte: si vedono naso e sorriso
+    head.add(at(k.box(headR * 1.5, headR * 0.5, headR * 0.5, hairC), 0, -headR * 0.82, headR * 0.56));
+    head.add(at(k.box(headR * 0.8, headR * 0.42, headR * 0.4, hairC), 0, -headR * 1.18, headR * 0.56));
+    for (const x of [-1, 1]) head.add(at(k.box(headR * 0.36, headR * 0.12, 0.04, shade(hairC, 1.15)), x * headR * 0.2, -headR * 0.33, headR * 0.93, 0, 0, x * -0.25));
+    head.add(at(k.box(headR * 0.4, headR * 0.06, 0.03, shade(hairC, 1.5)), 0, -headR * 0.72, headR * 0.82));
   }
   // capelli
   const covered = ['cappuccio', 'elmo', 'elmo-chiuso', 'velo', 'chignon', 'pelle-lupo'].includes(hatKind);
@@ -848,7 +863,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
       head.add(at(k.sph(headR * 1.07, hairC, {}, 10), 0, headR * 0.14, -headR * 0.12));
       // frangia a ciocche
       for (const [x, ln, rz] of [[-0.55, 0.42, 0.35], [-0.18, 0.5, 0.12], [0.2, 0.46, -0.15], [0.55, 0.38, -0.35]] as const)
-        head.add(at(k.box(headR * 0.42, headR * ln, headR * 0.3, hairC), x * headR, headR * (0.78 - ln * 0.3), headR * 0.66, -0.35, 0, rz));
+        head.add(at(k.box(headR * 0.42, headR * ln, headR * 0.3, hairC), x * headR, headR * (0.86 - ln * 0.2), headR * 0.62, -0.42, 0, rz));
       head.add(at(k.box(headR * 0.7, headR * 0.08, headR * 0.3, hi), -headR * 0.15, headR * 0.92, headR * 0.42, -0.4, 0, 0.1));
     } else {
       head.add(at(k.sph(headR * 1.015, hairC, {}, 10), 0, headR * 0.2, -headR * 0.08));
@@ -875,6 +890,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2;
         const yy = i % 2 ? 0.55 : 0.2;
+        // i riccioli davanti al viso lo coprirebbero: lì restano solo quelli alti, sulla fronte
+        if (Math.sin(a) > 0.35 && Math.abs(Math.cos(a)) < 0.8 && i % 2 === 0) continue;
         head.add(at(k.sph(headR * 0.3, i % 3 ? hairC : hi, {}, 6), Math.cos(a) * headR * 0.95, headR * yy + Math.sin(i) * 0.02, Math.sin(a) * headR * 0.9 - headR * 0.15));
       }
       head.add(at(k.sph(headR * 0.4, hairC, {}, 6), 0, headR * 1.0, -headR * 0.1));
@@ -888,9 +905,9 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
   } else if (!closed) {
     // sotto il cappuccio o il velo esce una frangia (e i capelli lunghi davanti)
     for (const [x, rz] of [[-0.42, 0.3], [0.05, 0], [0.45, -0.35]] as const)
-      head.add(at(k.box(headR * 0.4, headR * 0.34, headR * 0.25, hairC), x * headR, headR * 0.66, headR * 0.72, -0.3, 0, rz));
-    if (look.hair === 'lunghi' || look.hair === 'coda')
-      for (const x of [-1, 1]) head.add(at(k.box(headR * 0.36, headR * 1.6, headR * 0.3, hairC), x * headR * 0.82, -headR * 0.55, headR * 0.45));
+      head.add(at(k.box(headR * 0.4, headR * 0.26, headR * 0.25, hairC), x * headR, headR * 0.72, headR * 0.66, -0.4, 0, rz));
+    if (look.hair === 'lunghi')
+      for (const x of [-1, 1]) head.add(at(k.box(headR * 0.3, headR * 1.5, headR * 0.3, hairC), x * headR * 1.02, -headR * 0.55, headR * 0.12));
   }
   const ht = hat(k, hatKind, s, headR);
   if (ht) head.add(ht);
