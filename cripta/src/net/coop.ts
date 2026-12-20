@@ -28,11 +28,11 @@ export interface SlotSpec {
   fame: number;
 }
 
-export const slotFromSpec = (s: SlotSpec): HeroSlot => makeSlot(s.id, s.level, s.skin, s.skill, { skill2: s.skill2, grimoire: s.grimoire, fame: s.fame, arma: s.arma, gear: (Array.isArray(s.gear) ? s.gear : []).slice(0, 3).map((g) => GEAR_BY_ID[g]) });
+export const slotFromSpec = (s: SlotSpec): HeroSlot => makeSlot(s.id, s.level, s.skin, s.skill, { skill2: s.skill2, grimoire: s.grimoire, fame: s.fame, arma: s.arma, gear: (Array.isArray(s.gear) ? s.gear : []).slice(0, 5).map((g) => GEAR_BY_ID[g]) });
 
 /** Stato del mondo che l'ospite manda all'altro giocatore. */
 export interface Snapshot {
-  units: (Unit & { look?: { id: string; skin: string; arma?: string } })[];
+  units: (Unit & { look?: { id: string; skin: string; arma?: string; gear?: string[] } })[];
   projectiles: Projectile[];
   zones: Zone[];
   pickups: Pickup[];
@@ -59,12 +59,13 @@ export type Msg =
   | { t: 'pausa'; on: boolean }
   | { t: 'usa'; id: string }
   | { t: 'squadra'; team: SlotSpec[] }
+  | { t: 'pozioni'; n: number }
   | { t: 'ciao-ciao' }
   /** chi si è unito vuole entrare in casa sua (con la sua disposizione dei mobili) o uscirne */
   | { t: 'casa'; posti: Record<string, string> }
   | { t: 'esci' }
   /** chi ospita porta tutti e due in una casa (di chi è) o di nuovo fuori */
-  | { t: 'dentro'; posti: Record<string, string>; owner: 'host' | 'guest' }
+  | { t: 'dentro'; posti: Record<string, string>; owner: 'host' | 'guest'; bld?: number; enemies?: boolean }
   | { t: 'fuori' }
   | { t: 'avviso'; text: string };
 
@@ -89,7 +90,7 @@ export function packSnapshot(w: World, events: GameEvent[], coins: number, sky?:
     .map((u) => {
       if (u.kind !== 'eroe') return u;
       const s = w.slotOf(u);
-      return { ...u, look: { id: s.def.id, skin: s.skin, arma: s.arma?.id } };
+      return { ...u, look: { id: s.def.id, skin: s.skin, arma: s.arma?.id, gear: s.gear?.map((g) => g.id) } };
     });
   const snap: Snapshot = {
     units,
@@ -112,7 +113,7 @@ export function packSnapshot(w: World, events: GameEvent[], coins: number, sky?:
   return JSON.stringify(snap, replacer);
 }
 
-type Smooth = Unit & { _tx?: number; _tz?: number; _tf?: number; look?: { id: string; skin: string; arma?: string } };
+type Smooth = Unit & { _tx?: number; _tz?: number; _tf?: number; look?: { id: string; skin: string; arma?: string; gear?: string[] } };
 
 /**
  * Il secondo giocatore applica lo stato ricevuto al suo mondo "specchio": stessi oggetti per gli
@@ -141,7 +142,7 @@ export function applySnapshot(w: World, raw: string): Snapshot {
     else if (nu.look) {
       // un eroe dell'altro giocatore: basta una carta finta per disegnarlo con la sua skin e la sua arma
       const def = heroById(nu.look.id);
-      const slot = { def, skin: skinOf(def, nu.look.skin) ? nu.look.skin : 'base', arma: nu.look.arma ? ARMA_BY_ID[nu.look.arma] : undefined } as unknown as HeroSlot;
+      const slot = { def, skin: skinOf(def, nu.look.skin) ? nu.look.skin : 'base', arma: nu.look.arma ? ARMA_BY_ID[nu.look.arma] : undefined, gear: (nu.look.gear ?? []).map((id) => GEAR_BY_ID[id]).filter(Boolean) } as unknown as HeroSlot;
       const arr: HeroSlot[] = [];
       arr[nu.slot] = slot;
       u.pteam = arr;

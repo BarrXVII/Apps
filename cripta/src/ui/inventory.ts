@@ -290,10 +290,11 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     }
     play('equip');
     const g = id ? GEAR_BY_ID[id] : null;
-    if (g) preview?.cheer(g.trim);
     flash(label);
     eqItem = null;
     render();
+    // l'eroe rifatto con il pezzo nuovo addosso fa il salto con le scintille
+    if (g) preview?.cheer(g.trim);
     // il posto appena cambiato fa un piccolo lampo
     const el = eqBody.querySelector(`[data-slot="${slot}"]`);
     el?.classList.add('flash');
@@ -305,9 +306,11 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     eqHero = hero.id;
     if (!count.classList.contains('hot')) count.textContent = `${hero.def.name} · tocca un posto o un pezzo`;
     if (!preview) preview = heroPreview();
-    if (preview && shownHero !== `${hero.id}|${hero.skin}|${hero.arma ?? ''}`) {
-      shownHero = `${hero.id}|${hero.skin}|${hero.arma ?? ''}`;
-      preview.show(hero.def, hero.skin, hero.arma);
+    const wornGear = SLOTS.map((s) => GEAR_BY_ID[hero.worn[s] ?? '']).filter(Boolean);
+    const key = `${hero.id}|${hero.skin}|${hero.arma ?? ''}|${wornGear.map((g) => g.id).join(',')}`;
+    if (preview && shownHero !== key) {
+      shownHero = key;
+      preview.show(hero.def, hero.skin, hero.arma, wornGear);
     }
     eqBody.textContent = '';
     // schede degli eroi della squadra

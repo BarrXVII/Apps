@@ -1,5 +1,6 @@
 // La vista 3D: dungeon, personaggi, proiettili, zone, raccoglibili ed effetti. Legge lo stato del World e lo disegna.
 import * as THREE from 'three';
+import type { GearDef } from '../game/gear';
 import { Sky, daylight } from './sky';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
@@ -360,7 +361,7 @@ export class GameView {
 
   // ───────────────────────── hub ─────────────────────────
 
-  showHub(team: { def: HeroDef; skin: string; arma?: string }[]) {
+  showHub(team: { def: HeroDef; skin: string; arma?: string; gear?: readonly GearDef[] }[]) {
     this.sky.group.visible = false;
     this.clearWorld();
     this.mode = 'hub';
@@ -421,7 +422,7 @@ export class GameView {
       ring.position.set(slots[i], 0.31, ped.position.z);
       this.hub.add(ring);
       const arma = m.arma ? ARMA_BY_ID[m.arma] : undefined;
-      const rig = buildHero(m.def, skinOf(m.def, m.skin), arma && arma.cls === m.def.attack ? arma : undefined);
+      const rig = buildHero(m.def, skinOf(m.def, m.skin), arma && arma.cls === m.def.attack ? arma : undefined, m.gear);
       rig.root.position.set(slots[i], 0.3, ped.position.z);
       rig.root.rotation.y = -slots[i] * 0.18;
       rig.root.scale.setScalar(1.28);
@@ -2491,7 +2492,7 @@ export class GameView {
     if (u.kind === 'eroe') {
       const s = w.slotOf(u);
       const def = heroById(s.def.id);
-      rig = buildHero(def, skinOf(def, s.skin), s.arma);
+      rig = buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
     else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
     rig.root.position.set(u.x, 0, u.z);

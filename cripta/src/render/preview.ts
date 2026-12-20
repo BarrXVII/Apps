@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { buildHero, animateRig, type Rig } from './models';
 import { skinOf, type HeroDef } from '../game/heroes';
 import { ARMA_BY_ID } from '../game/weapons';
+import type { GearDef } from '../game/gear';
 
 export interface HeroPreview {
   canvas: HTMLCanvasElement;
-  show(def: HeroDef, skin: string, arma?: string): void;
+  show(def: HeroDef, skin: string, arma?: string, gear?: readonly GearDef[]): void;
   /** un piccolo salto di gioia quando indossa qualcosa */
   cheer(color: string): void;
   dispose(): void;
@@ -100,10 +101,10 @@ export function heroPreview(w = 104, hgt = 132): HeroPreview | null {
   raf = requestAnimationFrame(loop);
   return {
     canvas,
-    show(def, skin, arma) {
+    show(def, skin, arma, gear) {
       dropRig();
       const a = arma ? ARMA_BY_ID[arma] : undefined;
-      rig = buildHero(def, skinOf(def, skin), a && a.cls === def.attack ? a : undefined);
+      rig = buildHero(def, skinOf(def, skin), a && a.cls === def.attack ? a : undefined, gear);
       rig.root.scale.setScalar(1.2);
       scene.add(rig.root);
     },

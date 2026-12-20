@@ -189,7 +189,7 @@ function openWardrobe() {
                     onclick: () => {
                       own.skin = sk.id;
                       saveProfile(profile);
-                      world?.refreshTeam(teamSlots());
+                      teamChanged();
                       play('tap');
                       paint();
                     },
@@ -268,7 +268,7 @@ function readBook() {
 }
 
 function teamForHub() {
-  return profile.team.map((id) => ({ def: heroById(id), skin: profile.heroes[id].skin, arma: profile.heroes[id].arma }));
+  return profile.team.map((id) => ({ def: heroById(id), skin: profile.heroes[id].skin, arma: profile.heroes[id].arma, gear: SLOTS.map((s) => GEAR_BY_ID[profile.heroes[id][s] ?? '']).filter(Boolean) }));
 }
 
 function show(s: 'hub' | 'buste' | 'collezione' | 'squadra') {
@@ -378,6 +378,13 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
       return l ? { x: l.x + 0.5, z: l.y + 0.5 } : null;
     }
   }
+}
+
+/** La squadra è cambiata (armi, armature, tecniche): in due lo sa anche chi ospita. */
+function teamChanged() {
+  if (!world) return;
+  if (coop?.role === 'guest') coop.link.send({ t: 'squadra', team: mySpecs() });
+  world.refreshTeam(teamSlots());
 }
 
 function teamSlots() {
@@ -630,7 +637,7 @@ function openShop(id: ShopId) {
         world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2, color: '#ffd166' });
       }
       if (r.weapon) bought.push(r.weapon);
-      if (r.tech || r.level) world.refreshTeam(teamSlots());
+      if (r.tech || r.level) teamChanged();
       if (r.level) {
         world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 2.4, color: '#ffd166' });
         play('altare');
@@ -757,6 +764,34 @@ function guestEnterHouse(posti: Record<string, string>, owner: 'host' | 'guest')
   showHouse(HOME, houseOwner === 'mia' ? 'Il tuo amico è entrato con te' : 'Sei ospite: forziere e cucina restano i tuoi');
 }
 
+/** Chi si è unito: chi ospita ci ha portati in un edificio. Stessa pianta, i mostri arrivano con lo stato. */
+function guestEnterBuilding(id: number, enemies: boolean) {
+  if (!world || !run || coop?.role !== 'guest') return;
+  const b = MAP.buildings[id];
+  if (!b) return;
+  if (outside) guestLeaveHouse();
+  const data = generateInterior(b, enemies);
+  outside = world;
+  const w = new World(data, outside.team, randomSeed(), run, { active: outside.active, needs: outside.needs, region: b.region });
+  w.autoAim = settings.autoTarget;
+  w.units = w.units.filter((u) => u.kind === 'eroe');
+  refreshChests(w);
+  world = w;
+  inside = data;
+  insideBld = b;
+  nearNpc = null;
+  lastSnap = null;
+  guestStarted = false;
+  view.questGoal = null;
+  view.enterHouse(data);
+  view.snapCamera(w.hero.x, w.hero.z);
+  hud.attach(w);
+  hud.minimap.style.visibility = 'hidden';
+  play('arrivo');
+  pickMusic();
+  regionIntro(b.name, 'Insieme al tuo amico: i bauli che apri sono tuoi');
+}
+
 function guestLeaveHouse() {
   if (!outside || !world) return;
   world = outside;
@@ -777,14 +812,15 @@ function guestLeaveHouse() {
  * Si entra in un edificio del mondo (rovina, chiesa, torre): come la casa, ma con mostri e bauli.
  * I mostri tornano dopo un po' (RESPAWN_SECS) da quando l'edificio è stato ripulito.
  */
-function enterBuilding(id: number) {
-  if (!world || !run || outside || modal) return;
-  const b = MAP.buildings[id];
-  if (!b) return;
-  if (coop) {
-    toast('In due si resta all’aperto: gli edifici si esplorano da soli');
+function enterBuilding(id: number, fromGuest = false) {
+  if (!world || !run || outside) return;
+  if (coop?.role === 'guest') return;
+  if (modal || paused) {
+    if (fromGuest) coop?.link.send({ t: 'avviso', text: 'Il tuo amico è in un menu: riprova tra un attimo' });
     return;
   }
+  const b = MAP.buildings[id];
+  if (!b) return;
   saveWorld();
   const cleared = profile.edifici[String(id)];
   const withEnemies = !(cleared !== undefined && profile.tempo - cleared < RESPAWN_SECS);
@@ -798,6 +834,14 @@ function enterBuilding(id: number) {
   w.hero.face = Math.PI;
   if (withEnemies && b.kind !== 'rovina') w.promoteElite();
   refreshChests(w);
+  // in due si entra insieme, come in casa: l'amico ha i suoi bauli e il suo bottino
+  const p2 = outside.p2;
+  if (coop?.role === 'host' && p2) {
+    w.addPlayer2(p2.team, p2.active, true);
+    w.p2Respawn = outside.p2Respawn;
+    w.sheltered = new Set([...outside.sheltered].map((t) => (t === p2.team ? p2.team : w.team)));
+    coop.link.send({ t: 'dentro', posti: {}, owner: 'host', bld: id, enemies: withEnemies });
+  }
   world = w;
   inside = data;
   insideBld = b;
@@ -891,6 +935,12 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
   const r = run;
   let loot = lootLeft.get(key);
   let gear: GearDef | null = null;
+  // già svuotato (da chi gioca su questo telefono): torna pieno dopo un po'
+  if (!loot && profile.bauli[key] !== undefined && profile.tempo - profile.bauli[key] < RESPAWN_SECS) {
+    toast('Hai già svuotato questo baule: torna più tardi');
+    refreshChests(w);
+    return;
+  }
   if (!loot) {
     const rng = new Rng(hashKey(key) ^ Math.floor(profile.tempo));
     loot = rollLoot(tier, () => rng.next(), rich);
@@ -911,16 +961,24 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
     potions: () => r.potions,
     maxPotions: MAX_POTIONS,
     take: (id, n) => {
+      const guest = coop?.role === 'guest';
       if (id === 'monete') {
-        w.coins += n;
+        // in due le monete del proprio baule vanno nel proprio borsello
+        if (guest) {
+          profile.coins += n;
+          saveProfile(profile);
+        } else w.coins += n;
         return n;
       }
       if (id === 'pozione') {
         const k = Math.max(0, Math.min(n, MAX_POTIONS - r.potions));
         r.potions += k;
+        if (guest && k) coop!.link.send({ t: 'pozioni', n: k });
         return k;
       }
-      return addItem(profile.inv, id, n);
+      const k = addItem(profile.inv, id, n);
+      if (k && guest) saveProfile(profile);
+      return k;
     },
     onClose: () => {
       modal = false;
@@ -998,7 +1056,7 @@ function openGrimoire() {
     save: () => saveProfile(profile),
     toast,
     heroId: world ? world.team[world.active].def.id : undefined,
-    onChange: () => world?.refreshTeam(teamSlots()),
+    onChange: () => teamChanged(),
     onClose: () => (modal = false),
   });
 }
@@ -1039,7 +1097,7 @@ function equipWeapon(heroId: string, armaId: string) {
   profile.heroes[heroId].arma = armaId;
   saveProfile(profile);
   if (!world) return;
-  world.refreshTeam(teamSlots());
+  teamChanged();
   const a = ARMA_BY_ID[armaId];
   if (world.team[world.active].def.id === heroId) {
     world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.8, color: a.glow ?? '#ffe9a0' });
@@ -1058,6 +1116,7 @@ function lootChest(idx: number) {
   if (a) grantWeapon(a);
   else {
     run!.potions = Math.min(MAX_POTIONS, run!.potions + 1);
+    if (coop?.role === 'guest') coop.link.send({ t: 'pozioni', n: 1 });
     toast('Nel forziere c’è anche una pozione');
     saveWorld();
   }
@@ -1070,7 +1129,7 @@ function openArmory() {
   armoryDialog(ui, profile, {
     save: () => saveProfile(profile),
     heroId: world.team[world.active].def.id,
-    onChange: () => world?.refreshTeam(teamSlots()),
+    onChange: () => teamChanged(),
     onClose: () => {
       modal = false;
       showNextWeapon();
@@ -1672,8 +1731,7 @@ function equipGear(heroId: string, slot: GearSlot, id: string | null): string | 
   if (err) return err;
   saveProfile(profile);
   if (!world) return null;
-  if (coop?.role === 'guest') coop.link.send({ t: 'squadra', team: mySpecs() });
-  world.refreshTeam(teamSlots());
+  teamChanged();
   const g = id ? GEAR_BY_ID[id] : null;
   if (g && world.team[world.active].def.id === heroId) {
     world.events.push({ k: 'boom', x: world.hero.x, z: world.hero.z, r: 1.6, color: g.trim });
@@ -2079,7 +2137,7 @@ function openCarpenter() {
     },
     onClose: () => {
       modal = false;
-      world?.refreshTeam(teamSlots());
+      teamChanged();
       checkTrophies();
     },
   });
@@ -2294,12 +2352,15 @@ const OWN_ONLY = new Set(['abilita', 'caduto', 'scambio', 'casa', 'esci', 'forzi
 function handleEvents(events: GameEvent[]) {
   if (!world) return;
   if (coop) {
+    // l'amico è davanti a una porta: chi ospita porta dentro tutti e due
+    if (coop.role === 'host') for (const e of events as (GameEvent & { p2?: boolean })[]) if (e.p2 && e.k === 'edificio') setTimeout(() => enterBuilding(e.id, true), 0);
     // in due ognuno vede tutti gli effetti, ma le scritte e gli oggetti della squadra solo se sono suoi
     const mineIsP2 = coop.role === 'guest';
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i] as GameEvent & { p2?: boolean };
       if (OWN_ONLY.has(e.k) && !!e.p2 !== mineIsP2) events.splice(i, 1);
-      else if (mineIsP2 && (e.k === 'forziere' || e.k === 'arma' || e.k === 'raccolto' || e.k === 'scrigno' || e.k === 'edificio')) events.splice(i, 1);
+      // forzieri, bauli e armi arrivati col segno del secondo giocatore sono i suoi; gli edifici li apre chi ospita
+      else if (mineIsP2 && (e.k === 'raccolto' || e.k === 'edificio')) events.splice(i, 1);
     }
   }
   view.consume(events);
@@ -2498,6 +2559,9 @@ function onHostMsg(m: Msg) {
     if (n.swap !== null) i.swap = n.swap;
   } else if (m.t === 'usa' && world?.p2) {
     world.useItemP2(m.id);
+  } else if (m.t === 'pozioni' && world?.p2) {
+    // l'amico ha trovato pozioni in un suo baule: le pozioni rosse sono in comune
+    run && (run.potions = Math.min(MAX_POTIONS, run.potions + Math.max(0, Math.min(3, m.n | 0))));
   } else if (m.t === 'pausa' && world?.p2) {
     // l'amico è in un menu: il mondo va avanti, la sua squadra resta ferma e al riparo
     const p2 = world.p2;
@@ -2509,10 +2573,10 @@ function onHostMsg(m: Msg) {
       i.swap = null;
     } else world.sheltered.delete(p2.team);
   } else if (m.t === 'casa' && world?.p2) {
-    if (outside) coop?.link.send({ t: 'avviso', text: insideBld ? 'Il tuo amico è in un edificio' : 'Siete già in casa' });
+    if (outside) coop?.link.send({ t: 'avviso', text: insideBld ? 'Siete in un edificio: uscite prima' : 'Siete già in casa' });
     else enterHouse(m.posti);
   } else if (m.t === 'esci' && world?.p2) {
-    if (outside && !insideBld) {
+    if (outside) {
       if (modal || paused) coop?.link.send({ t: 'avviso', text: 'Il tuo amico è in un menu: riprova tra un attimo' });
       else exitHouse();
     }
@@ -2541,7 +2605,10 @@ function onGuestMsg(m: Msg) {
     coopUi = null;
     startGuestWorld();
   } else if (m.t === 'stato') lastSnap = m.s;
-  else if (m.t === 'dentro') guestEnterHouse(m.posti, m.owner);
+  else if (m.t === 'dentro') {
+    if (m.bld !== undefined) guestEnterBuilding(m.bld, !!m.enemies);
+    else guestEnterHouse(m.posti, m.owner);
+  }
   else if (m.t === 'fuori') guestLeaveHouse();
   else if (m.t === 'avviso') toast(m.text);
 }
@@ -2590,6 +2657,8 @@ function guestTick(dt: number) {
     }
     for (const e of s.events) world.events.push(e);
     if (s.coins > 0) profile.coins += s.coins;
+    // i forzieri delle armi: aperti o chiusi secondo il NOSTRO salvataggio (ognuno ha il suo premio)
+    for (const p of world.pickups) if (p.kind === 'forziere' && p.idx !== undefined) p.open = profile.chests.includes(p.idx);
     if (!guestStarted) {
       guestStarted = true;
       view.snapCamera(world.hero.x, world.hero.z);

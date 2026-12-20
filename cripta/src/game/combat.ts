@@ -8,7 +8,7 @@ import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, typ
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
 import { enemyXp } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
-import { type GearDef, withGear } from './gear';
+import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
 
 export type Team = 'eroi' | 'mostri';
@@ -296,6 +296,13 @@ export interface HeroSlot {
   faithUsed: boolean;
   /** arma trovata nel mondo */
   arma?: ArmaDef;
+  /** pezzi d'armatura indossati (solo quelli veri, per il modello 3D) */
+  gear?: GearDef[];
+}
+
+/** Chiave dei pezzi indossati: quando cambia, il modello dell'eroe va rifatto. */
+export function gearKey(s: { arma?: { id: string }; gear?: readonly { id: string }[] } | undefined): string {
+  return s ? (s.arma?.id ?? '') + '|' + (s.gear ?? []).map((g) => g.id).join(',') : '';
 }
 
 /** Quello che distingue un giocatore dall'altro: squadra, eroe in campo, comandi e mira. */
@@ -418,7 +425,7 @@ export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: 
 };
 
 /** Gli oggetti che può usare anche il secondo giocatore, in due. */
-export const P2_PROPS = new Set<PropKind>(['casa', 'uscita', 'letto', 'camino', 'botti', 'forziere', 'cucina', 'mappe']);
+export const P2_PROPS = new Set<PropKind>(['casa', 'uscita', 'letto', 'camino', 'botti', 'forziere', 'cucina', 'mappe', 'scrigno', 'ingresso']);
 
 export const ULT_MAX = 100;
 const DEF_K = 60;
@@ -3181,7 +3188,8 @@ export class World {
     let best: Prop | null = null;
     let bd = 1.35;
     for (const p of this.props) {
-      if (p.used || p.kind === 'vaso') continue;
+      // i bauli del secondo giocatore li tiene il suo salvataggio: per lui un baule aperto da chi ospita è ancora chiuso
+      if ((p.used && !(this.flipped && p.kind === 'scrigno')) || p.kind === 'vaso') continue;
       const d = dist(p.x, p.z, h.x, h.z);
       if (d < bd) (bd = d), (best = p);
     }
@@ -3407,8 +3415,9 @@ export class World {
         this.events.push({ k: 'esci' });
         return false;
       case 'scrigno':
-        // il bottino lo decide chi gioca (inventario e salvataggio): qui si apre il coperchio
-        p.used = true;
+        // il bottino lo decide chi gioca (inventario e salvataggio): qui si apre il coperchio.
+        // Il secondo giocatore apre il suo baule: per chi ospita resta chiuso (ognuno ha il suo bottino)
+        if (!this.flipped) p.used = true;
         this.events.push({ k: 'scrigno', key: p.key ?? `p${p.id}`, tier: p.tier ?? this.floor, name: p.name ?? 'Baule', rich: !!p.rich, x: p.x, z: p.z, propId: p.id });
         this.events.push({ k: 'suono', s: 'forziere' });
         return true;
@@ -3439,11 +3448,27 @@ export class World {
     }
   }
 
+  /** forzieri e armi degli altari già presi dal secondo giocatore (i suoi premi sono suoi: per chi ospita restano) */
+  p2Taken = new Set<number>();
+
+  /**
+   * Monete, pozioni, cibo, armi e forzieri. In due li raccoglie anche il secondo giocatore: forzieri
+   * e armi degli altari danno a ognuno il suo premio (col suo salvataggio), il resto va a chi è più vicino.
+   */
   private updatePickups(dt: number) {
-    const h = this.hero;
+    const host = this.hero;
+    const p2 = this.p2 && !this.p2.hero.dead && !this.sheltered.has(this.p2.team) ? this.p2.hero : null;
+    const asP2 = (fn: () => void) => {
+      this.flip();
+      try {
+        fn();
+      } finally {
+        this.flip();
+      }
+    };
     for (const p of this.pickups) {
       p.t += dt;
-      const d = dist(p.x, p.z, h.x, h.z);
+      const d = dist(p.x, p.z, host.x, host.z);
       if (p.kind === 'forziere') {
         if (!p.open && d < 1.1) {
           p.open = true;
@@ -3457,36 +3482,66 @@ export class World {
           }
           if (this.rng.chance(0.35)) this.pickups.push({ id: this.nextId++, kind: 'cibo', x: p.x, z: p.z + 0.9, value: 0.2, t: 0, open: false });
         }
+        // il secondo giocatore apre il suo forziere: l'arma la decide il suo salvataggio
+        if (p2 && p.idx !== undefined && this.open && !this.p2Taken.has(p.id) && dist(p.x, p.z, p2.x, p2.z) < 1.1) {
+          this.p2Taken.add(p.id);
+          const idx = p.idx;
+          asP2(() => {
+            this.events.push({ k: 'forziere', idx, x: p.x, z: p.z });
+            this.events.push({ k: 'suono', s: 'forziere' });
+            this.events.push({ k: 'boom', x: p.x, z: p.z, r: 1.2, color: '#ffd166' });
+          });
+        }
         continue;
       }
+      // le armi degli altari: ognuno prende la sua copia
+      if (p.kind === 'arma' && p2 && !this.p2Taken.has(p.id) && p.t >= 0.35 && dist(p.x, p.z, p2.x, p2.z) < 0.9) {
+        this.p2Taken.add(p.id);
+        const item = p.item ?? '';
+        asP2(() => {
+          this.events.push({ k: 'arma', id: item, x: p.x, z: p.z });
+          this.events.push({ k: 'suono', s: 'altare' });
+          this.events.push({ k: 'boom', x: p.x, z: p.z, r: 2, color: ARMA_BY_ID[item]?.glow ?? '#ffe9a0' });
+        });
+      }
       if (p.t < 0.35) continue;
-      if (d < 2.6 && p.kind !== 'arma') {
-        const k = Math.min(1, (dt * 9) / Math.max(d, 0.2));
+      // monete, pozioni e cibo vanno verso l'eroe più vicino (gli oggetti delle missioni solo a chi ospita)
+      const d2 = p2 && p.kind !== 'reliquia' && p.kind !== 'arma' ? dist(p.x, p.z, p2.x, p2.z) : Infinity;
+      const mine = d2 < d;
+      const h = mine ? p2! : host;
+      const dd = mine ? d2 : d;
+      if (dd < 2.6 && p.kind !== 'arma') {
+        const k = Math.min(1, (dt * 9) / Math.max(dd, 0.2));
         p.x += (h.x - p.x) * k;
         p.z += (h.z - p.z) * k;
       }
-      if (d < (p.kind === 'arma' ? 0.9 : 0.55)) {
+      if (dd < (p.kind === 'arma' ? 0.9 : 0.55)) {
         p.open = true;
-        if (p.kind === 'moneta') {
-          this.coins += p.value;
-          this.events.push({ k: 'suono', s: 'moneta' });
-        } else if (p.kind === 'reliquia') {
-          this.events.push({ k: 'raccolto', item: p.item ?? '', x: p.x, z: p.z });
-          this.events.push({ k: 'suono', s: 'altare' });
-        } else if (p.kind === 'arma') {
-          this.events.push({ k: 'arma', id: p.item ?? '', x: p.x, z: p.z });
-          this.events.push({ k: 'suono', s: 'altare' });
-          this.events.push({ k: 'boom', x: p.x, z: p.z, r: 2, color: ARMA_BY_ID[p.item ?? '']?.glow ?? '#ffe9a0' });
-        } else if (p.kind === 'pozione') {
-          if (this.run.potions < MAX_POTIONS) {
-            this.run.potions += 1;
-            this.events.push({ k: 'testo', x: h.x, z: h.z, text: '+1 pozione', color: '#ff5d73' });
-          } else this.heal(h, h.maxHp * 0.2);
-          this.events.push({ k: 'suono', s: 'pozione' });
-        } else {
-          this.heal(h, h.maxHp * p.value);
-          this.events.push({ k: 'suono', s: 'cibo' });
-        }
+        const take = () => {
+          if (p.kind === 'moneta') {
+            // le monete sono di tutti e due: chi si è unito le riceve con lo stato del mondo
+            this.coins += p.value;
+            this.events.push({ k: 'suono', s: 'moneta' });
+          } else if (p.kind === 'reliquia') {
+            this.events.push({ k: 'raccolto', item: p.item ?? '', x: p.x, z: p.z });
+            this.events.push({ k: 'suono', s: 'altare' });
+          } else if (p.kind === 'arma') {
+            this.events.push({ k: 'arma', id: p.item ?? '', x: p.x, z: p.z });
+            this.events.push({ k: 'suono', s: 'altare' });
+            this.events.push({ k: 'boom', x: p.x, z: p.z, r: 2, color: ARMA_BY_ID[p.item ?? '']?.glow ?? '#ffe9a0' });
+          } else if (p.kind === 'pozione') {
+            if (this.run.potions < MAX_POTIONS) {
+              this.run.potions += 1;
+              this.events.push({ k: 'testo', x: h.x, z: h.z, text: '+1 pozione', color: '#ff5d73' });
+            } else this.heal(h, h.maxHp * 0.2);
+            this.events.push({ k: 'suono', s: 'pozione' });
+          } else {
+            this.heal(h, h.maxHp * p.value);
+            this.events.push({ k: 'suono', s: 'cibo' });
+          }
+        };
+        if (mine) asP2(take);
+        else take();
       }
     }
     this.pickups = this.pickups.filter((p) => p.kind === 'forziere' || !p.open);
@@ -3580,7 +3635,7 @@ export class World {
    */
   refreshTeam(slots: HeroSlot[], heal = false) {
     // se l'eroe in campo cambia arma il suo modello va rifatto: gli diamo un id nuovo
-    const rebuild = slots[this.active] && slots[this.active].arma?.id !== this.team[this.active]?.arma?.id;
+    const rebuild = slots[this.active] && gearKey(slots[this.active]) !== gearKey(this.team[this.active]);
     slots.forEach((n, i) => {
       const s = this.team[i];
       if (!s || s.def.id !== n.def.id) return;
@@ -3592,6 +3647,7 @@ export class World {
       s.skill2 = n.skill2;
       s.level = n.level;
       s.arma = n.arma;
+      s.gear = n.gear;
       if (heal && s.alive) s.hp = s.stats.hp;
       else s.hp = Math.max(s.alive ? 1 : 0, Math.round(s.stats.hp * Math.min(1, ratio)));
     });
@@ -3840,7 +3896,8 @@ export function makeSlot(heroId: string, level: number, skin: string, skillId?: 
   const fit = arma && arma.cls === def.attack ? arma : undefined;
   const stats = withGear(withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit), opts.gear ?? []);
   const [skill, skill2] = equippedPair(def, level, skillId, opts.skill2, opts.grimoire ?? []);
-  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit };
+  const gear = (opts.gear ?? []).filter((g): g is GearDef => !!g && !!GEAR_BY_ID[g.id]);
+  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit, gear };
 }
 
 /** Tra un piano e l'altro: chi è in piedi recupera un po' di vita. */

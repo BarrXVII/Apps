@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Extra, HeroDef, Skin, Hat, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
+import type { GearDef } from '../game/gear';
 import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInQuad, easeInOutSine, backOut, clamp01 } from './motion';
 
 export interface Rig {
@@ -589,16 +590,17 @@ export function buildWeapon(w: WeaponLook): { obj: THREE.Object3D; mats: THREE.M
   return { obj: g, mats: k.mats };
 }
 
-function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
+function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonly GearDef[] = []): Rig {
   const k = new Kit();
+  const worn = new Map(gear.map((g) => [g.slot, g]));
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
   const s = skin;
   const hatKind = s.hat ?? def.hat;
 
-  if (def.build === 'drago') return buildDragon(k, root, body, s, hatKind);
-  if (def.build === 'golem') return buildGolem(k, root, body, s);
+  if (def.build === 'drago') return dressBeast(k, worn, buildDragon(k, root, body, s, hatKind));
+  if (def.build === 'golem') return dressBeast(k, worn, buildGolem(k, root, body, s));
 
   const ex = new Set<Extra>([...(def.outfit ?? []), ...(s.extras ?? [])]);
   const sway: THREE.Object3D[] = [];
@@ -958,11 +960,12 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
     head.add(at(k.box(headR * 0.4, headR * 0.06, 0.03, shade(hairC, 1.5)), 0, -headR * 0.72, headR * 0.82));
   }
   // capelli
-  const covered = ['cappuccio', 'elmo', 'elmo-chiuso', 'velo', 'chignon', 'pelle-lupo'].includes(hatKind);
+  const helm = worn.get('elmo');
+  const covered = ['cappuccio', 'elmo', 'elmo-chiuso', 'velo', 'chignon', 'pelle-lupo'].includes(hatKind) || (!!helm && !helm.id.startsWith('corona'));
   const closed = hatKind === 'elmo-chiuso' || hatKind === 'elmo';
   const hi = shade(hairC, 1.5);
   const style: HairStyle = hatKind === 'chignon' ? 'chignon' : look.hair;
-  if (!covered || hatKind === 'chignon') {
+  if (!covered || (hatKind === 'chignon' && !helm)) {
     if (style !== 'rasati') {
       head.add(at(k.sph(headR * 1.07, hairC, {}, 10), 0, headR * 0.14, -headR * 0.12));
       // frangia a ciocche
@@ -1013,7 +1016,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
     if (look.hair === 'lunghi')
       for (const x of [-1, 1]) head.add(at(k.box(headR * 0.3, headR * 1.5, headR * 0.3, hairC), x * headR * 1.02, -headR * 0.55, headR * 0.12));
   }
-  const ht = hat(k, hatKind, s, headR);
+  // con un elmo indossato il cappello di serie lascia il posto all'elmo
+  const ht = worn.has('elmo') ? null : hat(k, hatKind, s, headR);
   if (ht) head.add(ht);
   body.add(head);
 
@@ -1062,6 +1066,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
     root.add(aura);
   }
 
+  if (worn.size) dressGear(k, worn, { head, body, armL, armR, legL, legR, headR, legH, torsoW, torsoH, torsoY, shoulderY, sway });
+
   body.scale.setScalar(sc);
   const pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
   return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind], tip };
@@ -1098,6 +1104,82 @@ const LOOKS: Record<string, { hair: HairStyle; color: string; iris: string }> = 
 
 function hairColor(s: Skin) {
   return shade(s.second, 0.7);
+}
+
+/** Golem e drago non hanno il corpo umano: i pezzi si adattano alla forma delle loro parti. */
+function dressBeast(k: Kit, worn: Map<string, GearDef>, rig: Rig): Rig {
+  if (!worn.size) return rig;
+  rig.root.updateMatrixWorld(true);
+  // scatola di una parte nelle sue coordinate
+  // scatola di una parte nelle sue coordinate; con main=true solo il suo pezzo più grande
+  // (senza corna, ali o braccia attaccate)
+  const boxOf = (o: THREE.Object3D, main = false) => {
+    const inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
+    const all = new THREE.Box3().setFromObject(o).applyMatrix4(inv);
+    if (!main) return all;
+    let best: THREE.Box3 | null = null;
+    let vol = 0;
+    for (const c of o.children) {
+      if (!(c as THREE.Mesh).isMesh) continue;
+      const b = new THREE.Box3().setFromObject(c).applyMatrix4(inv);
+      const s = b.getSize(new THREE.Vector3());
+      if (s.x * s.y * s.z > vol) (vol = s.x * s.y * s.z), (best = b);
+    }
+    return best ?? all;
+  };
+  const glow = (g: GearDef) => (g.rarity === 'epica' || g.rarity === 'leggendaria' ? { ...METAL, emissive: g.trim, ei: 1 } : METAL);
+  const elmo = worn.get('elmo');
+  const head = rig.head;
+  if (elmo && head) {
+    const b = boxOf(head, true);
+    const sz = b.getSize(new THREE.Vector3());
+    const c = b.getCenter(new THREE.Vector3());
+    const r = Math.max(sz.x, sz.z) * 0.5;
+    if (elmo.id.startsWith('corona')) {
+      head.add(at(k.cyl(r * 0.7, r * 0.75, r * 0.25, elmo.color, METAL, 10), c.x, b.max.y + r * 0.08, c.z));
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        head.add(at(k.cone(r * 0.1, r * 0.35, elmo.trim, glow(elmo), 4), c.x + Math.sin(a) * r * 0.68, b.max.y + r * 0.35, c.z + Math.cos(a) * r * 0.68));
+      }
+    } else {
+      const dome = k.mesh(new THREE.SphereGeometry(r * 0.85, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), elmo.color, METAL);
+      head.add(at(dome, c.x, b.max.y - sz.y * 0.3, c.z));
+      head.add(at(k.cyl(r * 0.88, r * 0.9, r * 0.12, elmo.trim, glow(elmo), 10), c.x, b.max.y - sz.y * 0.3, c.z));
+    }
+  }
+  const arm = worn.get('armatura');
+  if (arm) {
+    const b = boxOf(rig.body, true);
+    const sz = b.getSize(new THREE.Vector3());
+    const c = b.getCenter(new THREE.Vector3());
+    // placca sul petto con la gemma e la cinghia
+    rig.body.add(at(k.box(sz.x * 0.5, sz.y * 0.26, 0.05, arm.color, METAL), c.x, c.y + sz.y * 0.12, b.max.z - sz.z * 0.08));
+    rig.body.add(at(k.box(sz.x * 0.56, 0.05, 0.06, arm.trim, glow(arm)), c.x, c.y - 0.01, b.max.z - sz.z * 0.06));
+    rig.body.add(at(k.sph(0.05, arm.trim, { emissive: arm.trim, ei: 1.2 }, 6), c.x, c.y + sz.y * 0.13, b.max.z - sz.z * 0.04));
+  }
+  const band = (g: GearDef, parts: THREE.Object3D[], low: number) => {
+    for (const o of parts) {
+      const b = boxOf(o);
+      const sz = b.getSize(new THREE.Vector3());
+      const c = b.getCenter(new THREE.Vector3());
+      o.add(at(k.box(sz.x * 1.08, Math.max(0.06, sz.y * 0.18), sz.z * 1.08, g.color, METAL), c.x, b.min.y + sz.y * low, c.z));
+      o.add(at(k.box(sz.x * 1.12, 0.03, sz.z * 1.12, g.trim, glow(g)), c.x, b.min.y + sz.y * (low + 0.1), c.z));
+    }
+  };
+  const gl = worn.get('guanti');
+  if (gl) band(gl, [rig.armL, rig.armR].filter((o): o is THREE.Object3D => !!o), 0.12);
+  const st = worn.get('stivali');
+  if (st) band(st, [rig.legL, rig.legR].filter((o): o is THREE.Object3D => !!o), 0.08);
+  const ring = worn.get('anello');
+  const hand = rig.armR;
+  if (ring && hand) {
+    const b = boxOf(hand);
+    const c = b.getCenter(new THREE.Vector3());
+    hand.add(at(k.sph(0.045, ring.trim, { emissive: ring.trim, ei: 1.6 }, 6), c.x, b.min.y + 0.12, b.max.z));
+  }
+  rig.mats = k.mats;
+  rig.pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
+  return rig;
 }
 
 function buildGolem(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin): Rig {
@@ -1148,6 +1230,116 @@ function buildGolem(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin): Rig 
     body.add(at(k.box(0.12, 0.1, 0.12, s.second), x, y, 0.2));
   if (s.glow) for (const x of [-0.2, 0.15]) body.add(at(k.box(0.14, 0.04, 0.1, shade(s.glow, 0.6)), x, 0.95, 0.12));
   return { root, body, legL, legR, armL, armR, head, mats: k.mats, height: 1.2, hover: 0, kind: 'umano', style: 'schianto' };
+}
+
+/**
+ * Armature e accessori addosso all'eroe: ogni pezzo si attacca alla sua parte del corpo (testa,
+ * busto, braccia, gambe) e si muove con lei. Colori del pezzo; i più rari hanno il bordo che brilla.
+ */
+function dressGear(
+  k: Kit,
+  worn: Map<string, GearDef>,
+  d: { head: THREE.Object3D; body: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; headR: number; legH: number; torsoW: number; torsoH: number; torsoY: number; shoulderY: number; sway: THREE.Object3D[] },
+) {
+  const rare = (g: GearDef) => g.rarity === 'epica' || g.rarity === 'leggendaria';
+  // metallo o stoffa/cuoio, a seconda del pezzo
+  const soft = (g: GearDef) => /cuoio|cappuccio|giubba|manto|stivali-palude|stivali-sabbia|arciere|ranger|spettro/.test(g.id);
+  const mainOf = (g: GearDef) => (soft(g) ? { rough: 0.85 } : METAL);
+  const trimOf = (g: GearDef) => (rare(g) ? { ...METAL, emissive: g.trim, ei: g.rarity === 'leggendaria' ? 1.3 : 0.8 } : METAL);
+  const { headR: r, torsoW: tw, torsoH: th, legH } = d;
+
+  const elmo = worn.get('elmo');
+  if (elmo) {
+    const h = new THREE.Group();
+    if (elmo.id.startsWith('corona')) {
+      // corona: cerchio d'oro con le punte e una gemma davanti
+      h.add(at(k.cyl(r * 0.92, r * 0.95, r * 0.28, elmo.color, METAL, 10), 0, r * 0.72, 0));
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        h.add(at(k.cone(r * 0.12, r * 0.4, i % 2 ? elmo.color : elmo.trim, i % 2 ? METAL : trimOf(elmo), 4), Math.sin(a) * r * 0.88, r * 1.02, Math.cos(a) * r * 0.88));
+      }
+      h.add(at(k.sph(r * 0.11, elmo.trim, { emissive: elmo.trim, ei: 1.4 }, 6), 0, r * 0.74, r * 0.95));
+    } else if (soft(elmo)) {
+      // cappuccio di stoffa: copre testa e nuca, con l'orlo sul viso
+      const hood = k.mesh(new THREE.SphereGeometry(r * 1.16, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), elmo.color, mainOf(elmo));
+      hood.rotation.x = -0.35;
+      h.add(at(hood, 0, r * 0.05, -r * 0.08));
+      h.add(at(k.cyl(r * 0.92, r * 1.0, r * 0.12, elmo.trim, mainOf(elmo), 10), 0, -r * 0.18, r * 0.22, 0.55, 0, 0));
+      h.add(at(k.cone(r * 0.3, r * 0.55, elmo.color, mainOf(elmo), 5), 0, r * 0.55, -r * 1.0, -1.1, 0, 0));
+    } else {
+      // elmo di metallo: calotta, tesa, cresta e nasale
+      const dome = k.mesh(new THREE.SphereGeometry(r * 1.13, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.56), elmo.color, mainOf(elmo));
+      h.add(at(dome, 0, r * 0.06, 0));
+      h.add(at(k.cyl(r * 1.17, r * 1.2, r * 0.13, elmo.trim, trimOf(elmo), 12), 0, -r * 0.13, 0));
+      h.add(at(k.box(r * 0.16, r * 0.3, r * 1.9, elmo.trim, trimOf(elmo)), 0, r * 1.12, 0));
+      h.add(at(k.box(r * 0.13, r * 0.5, r * 0.1, elmo.color, METAL), 0, -r * 0.32, r * 1.12));
+      // paraorecchie
+      for (const x of [-1, 1]) h.add(at(k.box(r * 0.12, r * 0.55, r * 0.6, elmo.color, METAL), x * r * 1.08, -r * 0.4, -r * 0.05));
+      if (rare(elmo)) for (const x of [-1, 1]) h.add(at(k.cone(r * 0.12, r * 0.5, elmo.trim, trimOf(elmo), 4), x * r * 0.95, r * 0.75, 0, 0, 0, -x * 0.7));
+    }
+    d.head.add(h);
+  }
+
+  const arm = worn.get('armatura');
+  if (arm) {
+    const y = d.torsoY + 0.02;
+    const zf = 0.155;
+    const m = mainOf(arm);
+    if (soft(arm)) {
+      // stoffa o cuoio: mantello sulla schiena che ondeggia, risvolti a V e fascia in vita
+      const cape = new THREE.Group();
+      at(cape, 0, d.shoulderY + 0.02, -zf + 0.01);
+      cape.add(at(k.box(tw * 1.15, th * 1.55, 0.035, shade(arm.color, 0.85), m), 0, -th * 0.76, -0.02, 0.08, 0, 0));
+      cape.add(at(k.box(tw * 1.18, 0.05, 0.05, arm.trim, trimOf(arm)), 0, -th * 1.52, -0.08, 0.08, 0, 0));
+      d.body.add(cape);
+      d.sway.push(cape);
+      for (const x of [-1, 1]) d.body.add(at(k.box(tw * 0.2, th * 0.78, 0.03, arm.color, m), x * tw * 0.27, y + 0.02, zf + 0.005, 0, 0, x * 0.32));
+      d.body.add(at(k.box(tw * 1.06, 0.075, 0.33, arm.trim, trimOf(arm)), 0, y - th * 0.36, 0));
+      d.body.add(at(k.box(0.06, 0.07, 0.03, shade(arm.trim, 1.3), METAL), 0, y - th * 0.36, zf + 0.03));
+      d.body.add(at(k.box(tw * 0.62, 0.06, 0.32, arm.trim, trimOf(arm)), 0, y + th * 0.41, 0));
+    } else {
+      // metallo: pettorale e schiena sopra l'abito, con le lamine e la cintura del colore del bordo
+      d.body.add(at(k.box(tw * 0.98, th * 0.72, 0.05, arm.color, m), 0, y + th * 0.04, zf));
+      d.body.add(at(k.box(tw * 0.98, th * 0.72, 0.05, shade(arm.color, 0.8), m), 0, y + th * 0.04, -zf));
+      d.body.add(at(k.box(tw * 1.06, 0.06, 0.34, arm.trim, trimOf(arm)), 0, y - th * 0.38, 0));
+      for (let i = 0; i < 3; i++) d.body.add(at(k.box(tw * (0.86 - i * 0.12), 0.025, 0.02, shade(arm.color, 1.35), m), 0, y + th * 0.24 - i * th * 0.17, zf + 0.03));
+      d.body.add(at(k.box(tw * 0.55, 0.05, 0.3, arm.trim, trimOf(arm)), 0, y + th * 0.41, 0));
+      d.body.add(at(k.sph(0.04, arm.trim, { emissive: arm.trim, ei: rare(arm) ? 1.5 : 0.5 }, 6), 0, y + th * 0.06, zf + 0.04));
+    }
+    // spallacci sulle braccia
+    for (const [a, side] of [[d.armL, -1], [d.armR, 1]] as const) {
+      const pad = k.mesh(new THREE.SphereGeometry(0.115, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5), arm.color, m);
+      a.add(at(pad, side * 0.015, 0.0, 0, 0, 0, -side * 0.3));
+      a.add(at(k.box(0.2, 0.025, 0.2, arm.trim, trimOf(arm)), side * 0.015, -0.01, 0, 0, 0, -side * 0.3));
+    }
+  }
+
+  const gl = worn.get('guanti');
+  if (gl) {
+    for (const [a, side] of [[d.armL, -1], [d.armR, 1]] as const) {
+      a.add(at(k.box(0.125, 0.1, 0.13, gl.color, mainOf(gl)), 0, -0.385, 0));
+      a.add(at(k.box(0.14, 0.06, 0.145, gl.trim, trimOf(gl)), 0, -0.315, 0));
+      a.add(at(k.box(0.04, 0.05, 0.045, gl.color, mainOf(gl)), -side * 0.06, -0.37, 0.045));
+    }
+  }
+
+  const st = worn.get('stivali');
+  if (st) {
+    for (const leg of [d.legL, d.legR]) {
+      leg.add(at(k.box(0.18, legH * 0.46, 0.2, st.color, mainOf(st)), 0, -legH * 0.77, 0.005));
+      leg.add(at(k.box(0.2, 0.05, 0.215, st.trim, trimOf(st)), 0, -legH * 0.55, 0.005));
+      leg.add(at(k.box(0.165, 0.075, 0.11, st.color, mainOf(st)), 0, -legH + 0.04, 0.12));
+      leg.add(at(k.box(0.19, 0.025, 0.25, shade(st.color, 0.5)), 0, -legH + 0.012, 0.05));
+    }
+  }
+
+  const ring = worn.get('anello');
+  if (ring) {
+    // l'anello alla mano dell'arma: una gemma che brilla
+    const band = k.mesh(new THREE.TorusGeometry(0.05, 0.012, 4, 10), ring.color, METAL);
+    d.armR.add(at(band, 0, -0.375, 0.005, Math.PI / 2, 0, 0));
+    d.armR.add(at(k.sph(0.025, ring.trim, { emissive: ring.trim, ei: 1.6 }, 6), 0.0, -0.375, 0.065));
+  }
 }
 
 function buildDragon(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin, hatKind: Hat): Rig {
@@ -3205,8 +3397,8 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   rig.body.rotation.z = (rig.kind === 'fantasma' ? Math.sin(t * 1.3) * 0.08 : moving && rig.kind === 'umano' ? walk * 0.04 : 0) + roll;
 }
 
-export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook): Rig {
-  return compactRig(buildHeroRaw(def, skin, arma));
+export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook, gear?: readonly GearDef[]): Rig {
+  return compactRig(buildHeroRaw(def, skin, arma, gear));
 }
 export function buildEnemy(def: EnemyDef): Rig {
   return compactRig(buildEnemyRaw(def));
