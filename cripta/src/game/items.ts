@@ -23,6 +23,8 @@ export interface Boost {
   staRegen?: number;
   /** la corsa non consuma resistenza */
   staFree?: boolean;
+  /** esperienza (fama) in più dai mostri sconfitti (+0,15 = +15%) */
+  xp?: number;
 }
 
 export interface ItemDef {
@@ -110,6 +112,29 @@ export const ITEMS: ItemDef[] = [
   { id: 'lanterna-fritta', name: 'Pesce lanterna fritto', kind: 'cibo', cooked: true, desc: 'Brilla ancora nel piatto. E poi dentro di te.', stack: 10, price: 80, rarity: 3, food: 45, heal: 0.25, boost: b('lanterna-fritta', 'Luce interiore', 150, '#d6ff7a', { crit: 0.08, regen: 0.01 }) },
   { id: 'piatto-reale', name: 'Banchetto della carpa d’oro', kind: 'cibo', cooked: true, desc: 'Un piatto da re: vino rosso, oro e fortuna.', stack: 5, price: 300, rarity: 3, food: 80, drink: 20, heal: 0.6, boost: b('piatto-reale', 'Banchetto reale', 240, '#ffd23f', { atk: 0.2, dr: 0.15, regen: 0.012 }) },
   { id: 'infuso', name: 'Infuso di bacche', kind: 'bevanda', desc: 'Amaro e potente: sveglia anche i morti.', stack: 10, price: 30, rarity: 2, drink: 25, sta: 100, boost: b('infuso', 'Gambe svelte', 45, '#9fe7ff', { spd: 0.08 }) },
+  // ── ingredienti da cucina: si comprano alla locanda, si mangiano anche così (ma rendono poco) ──
+  { id: 'uova', name: 'Uova di gallina', kind: 'cibo', desc: 'Fresche di pollaio. Crude non sono un granché.', stack: 10, price: 6, rarity: 0, food: 6, heal: 0.02 },
+  { id: 'farina', name: 'Sacchetto di farina', kind: 'cibo', desc: 'Macinata al mulino del Vespro: serve per impastare.', stack: 10, price: 7, rarity: 0, food: 3 },
+  { id: 'erbe', name: 'Erbe aromatiche', kind: 'cibo', desc: 'Rosmarino, salvia e timo legati con lo spago.', stack: 10, price: 5, rarity: 0, food: 2, heal: 0.02 },
+  { id: 'cipolla', name: 'Cipolla rossa', kind: 'cibo', desc: 'Fa piangere i cuochi e sorridere i commensali.', stack: 10, price: 4, rarity: 0, food: 5 },
+  { id: 'miele', name: 'Vasetto di miele', kind: 'cibo', desc: 'Miele scuro di castagno, denso e profumato.', stack: 10, price: 14, rarity: 0, food: 10, sta: 10 },
+  { id: 'spezie', name: 'Spezie d’oriente', kind: 'cibo', desc: 'Pepe, cannella e chiodi di garofano portati dalla carovana.', stack: 10, price: 22, rarity: 1, food: 1 },
+  // ── piatti nuovi della cucina ──
+  { id: 'frittata', name: 'Frittata alle erbe', kind: 'cibo', cooked: true, desc: 'Gonfia e verde di erbe: leggera, si corre meglio.', stack: 10, price: 30, rarity: 1, food: 30, heal: 0.15, boost: b('frittata', 'Fiato lungo', 150, '#a8f070', { spd: 0.08, staRegen: 0.4 }) },
+  { id: 'focaccia', name: 'Focaccia al rosmarino', kind: 'cibo', cooked: true, desc: 'Croccante sotto, morbida sopra: rimette in sesto piano piano.', stack: 10, price: 26, rarity: 1, food: 30, heal: 0.12, boost: b('focaccia', 'Forno caldo', 120, '#ffcf6a', { regen: 0.008 }) },
+  { id: 'frittelle', name: 'Frittelle di miele', kind: 'cibo', cooked: true, desc: 'Dorate e appiccicose: le dita volano.', stack: 10, price: 38, rarity: 1, food: 30, heal: 0.12, boost: b('frittelle', 'Dita svelte', 150, '#ffb347', { rate: 0.12, spd: 0.05 }) },
+  { id: 'zuppa-cipolle', name: 'Zuppa di cipolle', kind: 'cibo', cooked: true, desc: 'Pane abbrustolito e cipolle stufate: scalda come una corazza.', stack: 10, price: 34, rarity: 1, food: 45, drink: 15, heal: 0.18, boost: b('zuppa-cipolle', 'Scorza calda', 180, '#c8a070', { dr: 0.12, regen: 0.005 }) },
+  { id: 'arrosto-spezie', name: 'Arrosto speziato', kind: 'cibo', cooked: true, desc: 'Cosciotto alle spezie d’oriente: brucia in bocca e nel braccio.', stack: 10, price: 75, rarity: 2, food: 55, heal: 0.25, boost: b('arrosto-spezie', 'Fuoco nelle vene', 180, '#ff5a3c', { atk: 0.2, crit: 0.05 }) },
+  { id: 'pesce-glassato', name: 'Pesce glassato al miele', kind: 'cibo', cooked: true, desc: 'Dolce e salato: dicono renda più svegli, e più famosi.', stack: 10, price: 55, rarity: 2, food: 40, heal: 0.2, boost: b('pesce-glassato', 'Mente sveglia', 240, '#9fe7ff', { xp: 0.15 }) },
+  { id: 'crostata', name: 'Crostata di mele', kind: 'cibo', cooked: true, desc: 'La ricetta di nonna Berta: chi la mangia racconta grandi imprese.', stack: 10, price: 60, rarity: 2, food: 40, heal: 0.18, boost: b('crostata', 'Gloria', 240, '#ffd166', { xp: 0.2, spd: 0.05 }) },
+  { id: 'polenta', name: 'Polenta e funghi', kind: 'cibo', cooked: true, desc: 'Gialla e fumante sul tagliere: piedi piantati a terra.', stack: 10, price: 40, rarity: 1, food: 50, heal: 0.2, boost: b('polenta', 'Piedi saldi', 180, '#e8c84a', { dr: 0.1, atk: 0.06 }) },
+  { id: 'brodo-erbe', name: 'Brodo del viandante', kind: 'bevanda', cooked: true, desc: 'Erbe bollite a lungo: ridà il fiato dopo ogni corsa.', stack: 10, price: 28, rarity: 1, drink: 40, food: 10, sta: 50, boost: b('brodo-erbe', 'Passo del viandante', 180, '#7dff9a', { staRegen: 0.7 }) },
+  { id: 'vin-brule', name: 'Vin brulé', kind: 'bevanda', cooked: true, desc: 'Vino caldo con miele e spezie: l’occhio si fa fino e la mano rapida.', stack: 10, price: 65, rarity: 2, drink: 35, sta: 30, boost: b('vin-brule', 'Calore speziato', 180, '#d0406a', { crit: 0.1, rate: 0.08 }) },
+  { id: 'spezzatino', name: 'Spezzatino del mercenario', kind: 'cibo', cooked: true, desc: 'Lo cucinava Brunilde nelle campagne d’inverno: forza, pelle dura e gloria.', stack: 10, price: 90, rarity: 2, food: 60, heal: 0.3, boost: b('spezzatino', 'Mercenario', 210, '#c0392b', { atk: 0.14, dr: 0.1, xp: 0.1 }) },
+  { id: 'storione-erbe', name: 'Storione alle erbe', kind: 'cibo', cooked: true, desc: 'Carne soda come la sua corazza: niente ti scalfisce.', stack: 10, price: 95, rarity: 2, food: 55, heal: 0.3, boost: b('storione-erbe', 'Corazza d’osso', 210, '#8a9ab0', { dr: 0.2 }) },
+  { id: 'brace-piccante', name: 'Pesce di brace piccante', kind: 'cibo', cooked: true, desc: 'Già caldo di suo, con le spezie diventa un incendio.', stack: 10, price: 70, rarity: 2, food: 45, heal: 0.22, boost: b('brace-piccante', 'Lingua di fuoco', 180, '#ff7a2c', { atk: 0.15, rate: 0.1 }) },
+  { id: 'persico-fritto', name: 'Persico fritto', kind: 'cibo', cooked: true, desc: 'Filetti dorati come si fanno alla sagra del villaggio.', stack: 10, price: 32, rarity: 1, food: 35, heal: 0.15, boost: b('persico-fritto', 'Sagra', 150, '#ffe08a', { rate: 0.1, spd: 0.06 }) },
+  { id: 'drago-fiammeggiante', name: 'Pesce drago fiammeggiante', kind: 'cibo', cooked: true, desc: 'Fuma ancora nel piatto. Chi lo mangia diventa leggenda.', stack: 5, price: 420, rarity: 3, food: 70, heal: 0.5, boost: b('drago-fiammeggiante', 'Cuore di drago', 300, '#ff3d2e', { atk: 0.25, crit: 0.1, xp: 0.25 }) },
 ];
 
 // i pezzi d'equipaggiamento sono oggetti come gli altri: uno per casella, unici
@@ -142,6 +167,7 @@ export function effectLines(it: ItemDef): string[] {
     if (bo.regen) parts.push(`vita +${Math.round(bo.regen * 100)}% al secondo`);
     if (bo.staRegen) parts.push(`resistenza +${Math.round(bo.staRegen * 100)}% più veloce`);
     if (bo.staFree) parts.push('corsa senza fatica');
+    if (bo.xp) parts.push(`XP dai mostri +${Math.round(bo.xp * 100)}%`);
     out.push(`${parts.join(', ')} per ${bo.max} s`);
   }
   return out;
@@ -394,7 +420,28 @@ export const RECIPES: Recipe[] = [
   { id: 'piatto-reale', name: 'Banchetto della carpa d’oro', inputs: { 'carpa-dorata': 1, vino: 1 }, out: 'piatto-reale', n: 1 },
   { id: 'stufato', name: 'Stufato del cacciatore', inputs: { carne: 1, funghi: 1 }, out: 'stufato', n: 2 },
   { id: 'torta', name: 'Torta di miele', inputs: { pane: 1, mela: 2 }, out: 'torta', n: 1 },
+  // ricette nuove, con gli ingredienti della locanda
+  { id: 'frittata', name: 'Frittata alle erbe', inputs: { uova: 2, erbe: 1 }, out: 'frittata', n: 1 },
+  { id: 'focaccia', name: 'Focaccia al rosmarino', inputs: { farina: 1, erbe: 1 }, out: 'focaccia', n: 2 },
+  { id: 'frittelle', name: 'Frittelle di miele', inputs: { farina: 1, miele: 1, uova: 1 }, out: 'frittelle', n: 2 },
+  { id: 'zuppa-cipolle', name: 'Zuppa di cipolle', inputs: { cipolla: 2, pane: 1, acqua: 1 }, out: 'zuppa-cipolle', n: 1 },
+  { id: 'arrosto-spezie', name: 'Arrosto speziato', inputs: { carne: 1, spezie: 1 }, out: 'arrosto-spezie', n: 1 },
+  { id: 'pesce-glassato', name: 'Pesce glassato al miele', inputs: { pesce: 1, miele: 1 }, out: 'pesce-glassato', n: 1 },
+  { id: 'crostata', name: 'Crostata di mele', inputs: { farina: 1, mela: 2, uova: 1 }, out: 'crostata', n: 1 },
+  { id: 'polenta', name: 'Polenta e funghi', inputs: { farina: 1, funghi: 2 }, out: 'polenta', n: 1 },
+  { id: 'brodo-erbe', name: 'Brodo del viandante', inputs: { erbe: 2, acqua: 1 }, out: 'brodo-erbe', n: 1 },
+  { id: 'vin-brule', name: 'Vin brulé', inputs: { vino: 1, spezie: 1, miele: 1 }, out: 'vin-brule', n: 2 },
+  { id: 'spezzatino', name: 'Spezzatino del mercenario', inputs: { carne: 1, cipolla: 1, spezie: 1 }, out: 'spezzatino', n: 1 },
+  { id: 'storione-erbe', name: 'Storione alle erbe', inputs: { storione: 1, erbe: 1 }, out: 'storione-erbe', n: 1 },
+  { id: 'brace-piccante', name: 'Pesce di brace piccante', inputs: { 'pesce-brace': 1, spezie: 1 }, out: 'brace-piccante', n: 1 },
+  { id: 'persico-fritto', name: 'Persico fritto', inputs: { persico: 2, farina: 1 }, out: 'persico-fritto', n: 1 },
+  { id: 'drago-fiammeggiante', name: 'Pesce drago fiammeggiante', inputs: { 'pesce-drago': 1, spezie: 1 }, out: 'drago-fiammeggiante', n: 1 },
 ];
+
+/** Esperienza in più dai mostri per i cibi attivi (somma dei bonus `xp`). */
+export function xpBonus(boosts: readonly { xp?: number }[]): number {
+  return boosts.reduce((a, b) => a + (b.xp ?? 0), 0);
+}
 
 export const RAW_FISH = ITEMS.filter((i) => i.raw).map((i) => i.id);
 

@@ -239,7 +239,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -435,7 +435,7 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   albo: { name: 'Albo degli eroi', action: 'Sfoglia' },
   sedia: { name: 'Sedia', action: 'Siediti' },
   stanza: { name: 'Stanza della locanda', action: 'Prendi una stanza e riposa' },
-  freccette: { name: 'Bersaglio', action: 'Tira le freccette' },
+  freccette: { name: 'Bersaglio', action: 'Giochi della locanda' },
   diario: { name: 'Diario di viaggio', action: 'Salva o carica' },
   forziere: { name: 'Forziere senza fondo', action: 'Deposita o riprendi' },
   botti: { name: 'Botti di sidro', action: 'Spilla un boccale' },
@@ -3730,24 +3730,10 @@ export class World {
         this.events.push({ k: 'suono', s: 'sedia' });
         return false;
       }
-      case 'freccette': {
-        // tre freccette: il punteggio dipende un po' dalla mira dell'eroe (critico)
-        const throws = [0, 1, 2].map(() => {
-          const r = this.rng.range(0, 1);
-          const sector = 1 + Math.floor(this.rng.range(0, 20));
-          if (r < 0.04 + h.crit * 0.5) return { pts: 50, txt: 'centro!' };
-          if (r < 0.14 + h.crit) return { pts: sector * 3, txt: `triplo ${sector}` };
-          if (r < 0.26) return { pts: sector * 2, txt: `doppio ${sector}` };
-          if (r < 0.9) return { pts: sector, txt: `${sector}` };
-          return { pts: 0, txt: 'fuori' };
-        });
-        const tot = throws.reduce((a, t) => a + t.pts, 0);
-        const best = tot >= 120 ? ' Un tiro da campione!' : tot >= 80 ? ' Niente male!' : tot < 20 ? ' Fabio ride sotto i baffi.' : '';
-        say(`Freccette: ${throws.map((t) => t.txt).join(', ')} = ${tot} punti.${best}`, tot >= 120 ? '#ffd166' : '#f2e6c8');
-        this.events.push({ k: 'suono', s: 'freccette' });
-        if (tot >= 120) this.events.push({ k: 'suono', s: 'campana' });
+      case 'freccette':
+        // il bersaglio apre i giochi della locanda (freccette 301, dadi, carte…): li gestisce il gioco
+        this.events.push({ k: 'mobile', what: 'freccette', name: p.name, propId: p.id });
         return false;
-      }
       case 'camino':
         h.buffs = h.buffs.filter((b) => b.id !== 'camino');
         h.buffs.push({ id: 'camino', t: 120, atk: 0.08, dr: 0.05 });
