@@ -2712,7 +2712,9 @@ export class GameView {
     const guarding = u.kind === 'eroe' && u.guard > 0 && !u.cast;
     // in guardia l'eroe resta nella posa "guardia" a braccia chiuse, con un tremito quando para
     const charge = u.cast ? Math.min(1, u.cast.t / u.cast.max) : guarding ? Math.min(0.98, 0.4 + u.guard * 4) : -1;
-    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge);
+    // mostri: la carica del colpo (0 → 1) diventa una posa d'anticipazione diversa per ogni tipo
+    const tell = u.kind !== 'eroe' && u.state === 'attacco' && u.atkAnim > 1 ? Math.min(1, Math.max(0, 1 - u.stateT / 0.3)) : -1;
+    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, tell >= 0 ? 9 : u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge, tell);
     if (u.kind === 'eroe') this.updateGuard(u, rig, dt);
     if (u.sit) {
       // seduto: gambe in avanti, bacino giù sulla sedia, braccia appoggiate davanti, respiro tranquillo

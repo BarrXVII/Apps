@@ -35,6 +35,10 @@ export interface Rig {
   style?: AttackStyle;
   /** punta dell'arma nello spazio del braccio destro: da qui parte la scia dei colpi */
   tip?: THREE.Vector3;
+  /** peso (1 = un eroe): chi pesa parte e si ferma piano, chi è leggero scatta */
+  mass?: number;
+  /** faccia di dolore (occhi strizzati, bocca aperta): si vede per un attimo quando viene colpito */
+  pain?: THREE.Object3D;
 }
 
 export type AttackStyle = 'fendente' | 'affondo' | 'tiro' | 'incanto' | 'schianto' | 'morso' | 'artiglio';
@@ -199,6 +203,12 @@ function weapon(k: Kit, w: Weapon, s: Skin): THREE.Object3D {
         at(k.box(0.06, 0.19, 0.19, s.trim, { ...METAL, ...glow }), 0.08, -0.58, 0),
         at(k.cone(0.06, 0.14, IRON, METAL, 4), 0.21, -0.58, 0, 0, 0, -Math.PI / 2),
       );
+      // faccia battente annerita dal fuoco e spigoli lucidati dall'uso (due toni: luce e ombra)
+      g.add(at(k.box(0.02, 0.15, 0.15, '#26282e', METAL), -0.155, -0.58, 0));
+      for (const y of [-0.495, -0.665]) g.add(at(k.box(0.3, 0.012, 0.172, '#7a7e88', METAL), 0, y, 0));
+      // borchie sulla fascia e fasciatura di cuoio a spirale sul manico
+      for (const z of [-0.06, 0.06]) g.add(at(k.box(0.025, 0.025, 0.02, '#c8b48a', METAL), 0, -0.58, z + (z > 0 ? 0.03 : -0.03)));
+      for (let i = 0; i < 4; i++) g.add(at(k.box(0.064, 0.016, 0.064, shade(LEATHER, 1.35)), 0, -0.06 - i * 0.07, 0, 0, i * 0.4, 0.25));
       return g;
     }
     case 'arco': {
@@ -986,7 +996,11 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   // cintura con fibbia e borsello
   body.add(at(k.box(torsoW + 0.03, 0.075, 0.31, LEATHER), 0, legH + 0.07, 0));
   body.add(at(k.box(0.08, 0.07, 0.03, s.trim, METAL), 0, legH + 0.07, 0.16));
+  body.add(at(k.box(0.045, 0.035, 0.03, shade(LEATHER, 0.7)), 0, legH + 0.07, 0.165));
+  body.add(at(k.box(0.012, 0.05, 0.02, s.trim, METAL), 0, legH + 0.07, 0.18));
   body.add(at(k.box(0.09, 0.1, 0.07, shade(LEATHER, 1.3)), -torsoW / 2 + 0.03, legH + 0.0, 0.127));
+  body.add(at(k.box(0.095, 0.045, 0.075, shade(LEATHER, 1.05)), -torsoW / 2 + 0.03, legH + 0.04, 0.13));
+  body.add(at(k.box(0.018, 0.018, 0.015, s.trim, METAL), -torsoW / 2 + 0.03, legH + 0.03, 0.17));
 
   if (ex.has('tabarro')) {
     body.add(at(k.box(torsoW * 0.5, 0.3, 0.03, s.second), 0, legH - 0.1, 0.16));
@@ -1050,9 +1064,15 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       [-0.02, 0.01],
       [0.02, -0.01],
       [0, 0.025],
-    ])
-      q.add(at(k.box(0.012, 0.12, 0.03, s.glow ?? '#d8d0c0'), x, 0.25, z));
-    body.add(at(q, 0.1, legH + torsoH * 0.6, -0.19, 0, 0, -0.5));
+    ]) {
+      q.add(at(k.box(0.012, 0.2, 0.012, WOOD), x, 0.27, z));
+      // impennaggio a due colori: si vede sopra la spalla anche col mantello
+      q.add(at(k.box(0.006, 0.08, 0.031, s.glow ?? '#d8d0c0'), x, 0.34, z));
+      q.add(at(k.box(0.031, 0.08, 0.006, shade(s.trim, 0.8)), x, 0.34, z));
+    }
+    q.add(at(k.box(0.125, 0.03, 0.125, s.trim, METAL), 0, -0.17, 0));
+    for (let i = 0; i < 3; i++) q.add(at(k.box(0.005, 0.025, 0.004, '#c8b890'), 0, -0.08 + i * 0.09, 0.061));
+    body.add(at(q, 0.1, legH + torsoH * 0.62, -0.23, -0.12, 0, -0.5));
   }
 
   const shoulderY = legH + torsoH - 0.05;
@@ -1199,6 +1219,34 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
     onFace(k.box(headR * 0.3 * mw, headR * 0.07 * mw, 0.02, readable ? '#3e1414' : lip), 0, -headR * 0.44, 0.002);
     for (const x of [-1, 1]) onFace(k.box(headR * 0.1 * mw, headR * 0.06 * mw, 0.02, readable ? '#3e1414' : lip), x * headR * 0.17 * mw, -headR * 0.4, 0.002, x * (angry ? -0.4 : 0.5));
   }
+  // ── faccia di dolore: sopra quella normale, nascosta finché non arriva un colpo ──
+  const pain = new THREE.Group();
+  pain.visible = false;
+  if (hatKind !== 'elmo-chiuso') {
+    const onPain = (o: THREE.Object3D, x: number, y: number, lift: number, rz = 0) => {
+      if (masked && y < -headR * 0.1) return;
+      pain.add(at(o, x, y, surf(x, y) + lift, -Math.asin(Math.max(-0.9, Math.min(0.9, y / headR))) * 0.85, Math.asin(Math.max(-0.9, Math.min(0.9, x / headR))) * 0.85, rz));
+    };
+    const lid = shade(s.skin, 0.94);
+    const line = '#1e1412';
+    for (const x of [-1, 1]) {
+      if (face.has('benda') && x < 0) continue;
+      const exx = x * ex0;
+      // palpebre chiuse sopra l'occhio, strizzate a ">  <"
+      onPain(k.box(ew * 1.18, eh * 1.12, 0.02, lid), exx, ey0, 0.03);
+      for (const d of [-1, 1]) onPain(k.box(ew * 0.72, headR * 0.075, 0.02, line), exx + x * ew * 0.08, ey0 + d * eh * 0.17, 0.036, d * x * 0.42);
+      // sopracciglia alzate e strette verso il centro: dolore, non rabbia
+      onPain(k.box(ew * 1.03, headR * (readable ? 0.117 : 0.087), 0.021, shade(hairC, readable ? 0.55 : 0.75)), exx - x * ew * 0.06, headR * 0.478, 0.043, x * -0.44);
+      // guance arrossate
+      onPain(k.box(headR * 0.26, headR * 0.11, 0.015, '#' + new THREE.Color(s.skin).lerp(new THREE.Color('#e05a5a'), 0.6).getHexString()), x * headR * 0.56, -headR * 0.26, 0.012);
+    }
+    // bocca spalancata in una smorfia, coi denti stretti
+    onPain(k.box(headR * 0.537, headR * 0.243, 0.021, '#3a1416'), 0, -headR * 0.46, 0.031);
+    onPain(k.box(headR * 0.433, headR * 0.06, 0.02, '#f6f2ea'), 0, -headR * 0.39, 0.037);
+    onPain(k.box(headR * 0.427, headR * 0.05, 0.02, '#f6f2ea'), 0, -headR * 0.54, 0.037);
+    for (const x of [-1, 1]) onPain(k.box(headR * 0.1, headR * 0.06, 0.02, lip), x * headR * 0.28, -headR * 0.52, 0.034, x * -0.5);
+  }
+  head.add(pain);
   if (face.has('cicatrice')) {
     const sc = shade(s.skin, 0.5);
     onFace(k.box(0.02, headR * 0.9, 0.02, sc), headR * 0.42, headR * 0.05, 0.012, 0.45);
@@ -1385,7 +1433,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
 
   body.scale.setScalar(sc);
   const pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
-  return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind], tip };
+  return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind], tip, pain: pain.children.length ? pain : undefined };
 }
 
 
@@ -1870,36 +1918,82 @@ function buildEnemyRaw(def: EnemyDef): Rig {
   switch (def.shape) {
     // ─────────── Lupo grigio: muso lungo, criniera irta, coda folta ───────────
     case 'lupo': {
+      // lupo: petto profondo e vita stretta, dorso scuro e ventre chiaro, collare di pelo a punte,
+      // sopracciglia aggrottate, zanne e gengive, zampe con artigli, coda a tre segmenti che segue in ritardo
       const dark = shade(c, 0.62);
-      const torso = k.box(0.34, 0.3, 0.7, c);
-      body.add(at(torso, 0, 0.5, -0.02));
-      body.add(at(k.box(0.36, 0.2, 0.3, shade(c, 1.2)), 0, 0.42, 0.12));
-      // criniera a punte sul collo e sulla schiena
-      for (let i = 0; i < 6; i++) body.add(at(k.cone(0.06, 0.18, dark, {}, 4), (i % 2 ? 0.06 : -0.06), 0.68 - i * 0.012, 0.3 - i * 0.1, -0.7, 0, (i % 2 ? -0.25 : 0.25)));
-      const head = new THREE.Group();
-      head.add(k.box(0.26, 0.24, 0.26, c));
-      head.add(at(k.box(0.16, 0.13, 0.26, shade(c, 1.1)), 0, -0.05, 0.22));
-      head.add(at(k.box(0.06, 0.05, 0.05, '#141012'), 0, -0.01, 0.36));
-      for (const x of [-1, 1]) {
-        head.add(at(k.cone(0.06, 0.16, dark, {}, 4), x * 0.08, 0.18, -0.04, -0.2, 0, x * 0.1));
-        head.add(at(k.box(0.05, 0.035, 0.03, a, P(a, 2.8)), x * 0.07, 0.04, 0.135));
+      const darker = shade(c, 0.45);
+      const light = shade(c, 1.28);
+      const belly = shade(c, 1.5);
+      const chest = k.sph(0.24, c, {}, 9);
+      chest.scale.set(0.82, 0.95, 1.05);
+      body.add(at(chest, 0, 0.52, 0.18));
+      body.add(at(k.box(0.26, 0.22, 0.42, c), 0, 0.52, -0.08));
+      const hips = k.sph(0.18, c, {}, 8);
+      hips.scale.set(0.95, 0.95, 1.1);
+      body.add(at(hips, 0, 0.53, -0.3));
+      // sella scura sul dorso e ventre chiaro sotto (due toni: luce e ombra)
+      body.add(at(k.box(0.22, 0.05, 0.62, darker), 0, 0.665, -0.04));
+      body.add(at(k.box(0.2, 0.06, 0.4, belly), 0, 0.38, 0.02));
+      body.add(at(k.box(0.18, 0.22, 0.12, belly), 0, 0.48, 0.38));
+      // collare di pelo a strati attorno al collo + cresta sulla schiena
+      for (let i = 0; i < 9; i++) {
+        const an = (i / 8 - 0.5) * 2.6;
+        body.add(at(k.cone(0.055, 0.17, i % 2 ? dark : c, {}, 4), Math.sin(an) * 0.17, 0.6 + Math.cos(an) * 0.08, 0.3, -0.9 + Math.cos(an) * 0.2, 0, -Math.sin(an) * 0.9));
       }
-      const jaw = group(at(k.box(0.14, 0.05, 0.22, shade(c, 0.85)), 0, 0, 0.1));
-      for (const x of [-0.04, 0.04]) jaw.add(at(k.cone(0.012, 0.05, '#f4ecd6', {}, 3), x, 0.04, 0.19));
-      at(jaw, 0, -0.12, 0.08);
+      for (let i = 0; i < 6; i++) body.add(at(k.cone(0.045, 0.15 - i * 0.012, darker, {}, 4), i % 2 ? 0.04 : -0.04, 0.69, 0.2 - i * 0.1, -1.1, 0, i % 2 ? -0.2 : 0.2));
+      // cicatrici di vecchie battaglie sul fianco
+      for (const z of [0.02, -0.06]) body.add(at(k.box(0.012, 0.012, 0.13, '#c79a8a'), 0.135, 0.57 + z * 0.4, z, 0, 0, 0.5));
+      const head = new THREE.Group();
+      const skull = k.box(0.25, 0.22, 0.24, c);
+      head.add(skull);
+      head.add(at(k.box(0.27, 0.06, 0.2, dark), 0, 0.1, -0.02));
+      // muso che si stringe verso il naso
+      head.add(at(k.box(0.15, 0.1, 0.2, light), 0, -0.035, 0.2));
+      head.add(at(k.box(0.11, 0.07, 0.08, light), 0, -0.04, 0.32));
+      head.add(at(k.box(0.07, 0.05, 0.05, '#141012'), 0, -0.01, 0.37));
+      head.add(at(k.box(0.13, 0.02, 0.18, '#7a2830'), 0, -0.09, 0.22));
+      for (const x of [-1, 1]) {
+        // orecchie con l'interno rosato
+        const ear = group(at(k.cone(0.065, 0.17, dark, {}, 4), 0, 0.08, 0), at(k.cone(0.035, 0.1, '#b0787a', {}, 3), 0, 0.06, 0.02));
+        head.add(at(ear, x * 0.085, 0.12, -0.04, -0.25, 0, x * 0.18));
+        // occhi luminosi sotto sopracciglia aggrottate (inclinate verso il naso)
+        head.add(at(k.box(0.055, 0.035, 0.03, a, P(a, 3)), x * 0.068, 0.035, 0.125));
+        head.add(at(k.box(0.085, 0.03, 0.05, darker), x * 0.07, 0.07, 0.125, 0, 0, x * 0.42));
+        // zanne di sopra
+        head.add(at(k.cone(0.014, 0.06, '#f4ecd6', {}, 3), x * 0.045, -0.115, 0.29, Math.PI, 0, 0));
+        // guance di pelo chiaro
+        head.add(at(k.cone(0.05, 0.12, light, {}, 4), x * 0.13, -0.05, 0.03, 0, 0, x * 1.9));
+      }
+      const jaw = group(at(k.box(0.13, 0.045, 0.24, dark), 0, 0, 0.11), at(k.box(0.11, 0.015, 0.2, '#7a2830'), 0, 0.025, 0.11));
+      for (const x of [-0.04, 0.04]) jaw.add(at(k.cone(0.012, 0.05, '#f4ecd6', {}, 3), x, 0.045, 0.2));
+      at(jaw, 0, -0.12, 0.07);
       head.add(jaw);
-      at(head, 0, 0.66, 0.42, 0.1, 0, 0);
+      at(head, 0, 0.67, 0.46, 0.08, 0, 0);
       body.add(head);
-      const tailG = group(at(k.cone(0.09, 0.42, c, {}, 5), 0, -0.2, 0, Math.PI, 0, 0), at(k.cone(0.05, 0.12, '#d8d0c0', {}, 5), 0, -0.42, 0, Math.PI, 0, 0));
-      at(tailG, 0, 0.6, -0.36, 2.2, 0, 0);
-      wag.push(tailG);
-      body.add(tailG);
+      // coda folta a tre segmenti: ognuno segue il precedente in ritardo (overlap)
+      let prev: THREE.Object3D = body;
+      for (let i = 0; i < 3; i++) {
+        const r0 = 0.085 - i * 0.018;
+        const len = 0.17;
+        const seg = group(at(k.cyl(r0 * 0.8, r0, len, i === 2 ? light : c, {}, 6), 0, -len / 2, 0));
+        if (i === 2) seg.add(at(k.cone(r0 * 0.8, 0.1, belly, {}, 6), 0, -len - 0.04, 0, Math.PI, 0, 0));
+        if (i === 0) at(seg, 0, 0.62, -0.42, 2.1, 0, 0);
+        else at(seg, 0, -len, 0, -0.2, 0, 0);
+        prev.add(seg);
+        prev = seg;
+        wag.push(seg);
+      }
       const legs = quadLegs(c, dark, [
         [-0.12, 0.26],
         [0.12, 0.26],
-        [-0.12, -0.26],
-        [0.12, -0.26],
+        [-0.12, -0.28],
+        [0.12, -0.28],
       ], 0.36, 0.09);
+      // spalle e cosce muscolose, artigli chiari sulle zampe
+      legs.forEach((l, i) => {
+        l.add(at(k.sph(0.075, i < 2 ? c : dark, {}, 6), 0, -0.02, 0));
+        for (const x of [-0.03, 0, 0.03]) l.add(at(k.cone(0.01, 0.035, '#e8dcc4', {}, 3), x, -0.345, 0.085, Math.PI / 2, 0, 0));
+      });
       return done({ head, jaw, extraLegs: legs, height: 0.85, hover: 0, kind: 'quadrupede', style: 'morso' });
     }
 
@@ -2388,11 +2482,27 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       belly.scale.set(1.12, 1.0, 0.85);
       body.add(at(belly, 0, 0.8, 0));
       body.add(at(k.box(0.5, 0.26, 0.3, shade(skin, 1.12)), 0, 0.96, 0.08));
+      // pettorali in luce, fianchi in ombra, ombelico: il busto ha volume anche da lontano
+      for (const x of [-1, 1]) {
+        body.add(at(k.box(0.21, 0.13, 0.06, shade(skin, 1.22)), x * 0.12, 1.0, 0.22));
+        const side = k.sph(0.2, shade(skin, 0.72), {}, 7);
+        side.scale.set(0.5, 1.2, 0.9);
+        body.add(at(side, x * 0.34, 0.78, -0.02));
+      }
+      body.add(at(k.box(0.04, 0.04, 0.02, shade(skin, 0.6)), 0, 0.74, 0.32));
+      // fibbia di ferro con i ribattini e una zanna appesa
+      body.add(at(k.box(0.15, 0.13, 0.04, IRON, METAL), 0.2, 0.49, 0.22));
+      for (const [x, y] of [[-0.05, 0.04], [0.05, 0.04], [-0.05, -0.04], [0.05, -0.04]]) body.add(at(k.box(0.02, 0.02, 0.015, '#c0b090', METAL), 0.2 + x, 0.49 + y, 0.245));
+      body.add(at(k.cone(0.025, 0.11, BONE, {}, 4), -0.22, 0.4, 0.23, Math.PI, 0, 0.2));
       // cinghia di traverso e cicatrici
       body.add(at(k.box(0.09, 0.82, 0.04, LEATHER), 0, 0.82, 0.3, 0, 0, 0.75));
       for (let i = 0; i < 3; i++) body.add(at(k.box(0.12, 0.018, 0.02, '#8a3a2a'), 0.18, 0.72 + i * 0.05, 0.3, 0, 0, -0.4));
       const arm = (side: number) => {
         const g = group(at(k.box(0.2, 0.28, 0.2, skin), 0, -0.14, 0), at(k.box(0.22, 0.12, 0.22, LEATHER), 0, -0.32, 0), at(k.box(0.17, 0.2, 0.17, skin), 0, -0.44, 0.02), at(k.sph(0.12, shade(skin, 0.9), {}, 7), 0, -0.58, 0.03));
+        // bicipite in luce, cuciture sul bracciale, nocche fasciate
+        g.add(at(k.box(0.12, 0.14, 0.06, shade(skin, 1.18)), 0, -0.13, 0.09));
+        for (let i = 0; i < 3; i++) g.add(at(k.box(0.23, 0.012, 0.012, '#c8b890'), 0, -0.28 - i * 0.035, 0.113));
+        g.add(at(k.box(0.2, 0.05, 0.12, '#cdbf9a'), 0, -0.62, 0.07));
         return at(g, side * 0.5, 1.08, 0);
       };
       const armL = arm(-1);
@@ -2400,6 +2510,11 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       // spallaccio con chiodi
       armL.add(at(k.box(0.3, 0.1, 0.3, '#4a4d55', METAL), -0.03, 0.06, 0, 0, 0, 0.3));
       for (const z of [-0.08, 0.08]) armL.add(at(k.cone(0.035, 0.16, '#9a9aa0', METAL, 4), -0.08, 0.16, z, 0, 0, 0.3));
+      armL.add(at(k.box(0.31, 0.03, 0.31, shade(IRON, 0.7), METAL), -0.03, 0.0, 0, 0, 0, 0.3));
+      // dall'altra parte un teschio di bestia come spallaccio, con due corna
+      armR.add(at(k.box(0.26, 0.12, 0.26, BONE), 0.03, 0.06, 0, 0, 0, -0.3));
+      for (const z of [-0.07, 0.07]) armR.add(at(k.cone(0.03, 0.18, '#e8dcc0', {}, 4), 0.1, 0.17, z, 0, 0, -0.5));
+      armR.add(at(k.box(0.05, 0.04, 0.02, '#0d0809'), 0.03, 0.06, 0.135), at(k.box(0.05, 0.04, 0.02, '#0d0809'), 0.1, 0.03, 0.12));
       // mazza ferrata
       const club = group(at(k.cyl(0.045, 0.06, 0.5, '#4a3220'), 0, -0.25, 0), at(k.cyl(0.13, 0.09, 0.38, '#3a2618', {}, 7), 0, -0.6, 0));
       for (let i = 0; i < 8; i++) {
@@ -2411,15 +2526,18 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       body.add(armL, armR);
       const head = new THREE.Group();
       head.add(k.sph(0.22, skin, {}, 10));
-      head.add(at(k.box(0.34, 0.06, 0.1, shade(skin, 0.75)), 0, 0.08, 0.15));
+      // arcata sopraccigliare pesante, aggrottata verso il naso
+      for (const x of [-1, 1]) head.add(at(k.box(0.15, 0.06, 0.1, shade(skin, 0.7)), x * 0.085, 0.085, 0.16, 0.15, 0, x * 0.3));
+      // narici
+      head.add(at(k.box(0.025, 0.02, 0.02, '#0d0809'), -0.025, -0.06, 0.25), at(k.box(0.025, 0.02, 0.02, '#0d0809'), 0.025, -0.06, 0.25));
       for (const x of [-1, 1]) {
         head.add(at(k.box(0.06, 0.04, 0.03, '#ffcc33', P('#ffcc33', 2.4)), x * 0.08, 0.03, 0.2));
-        head.add(at(k.box(0.05, 0.16, 0.025, '#a01818'), x * 0.12, 0.0, 0.185));
         head.add(at(k.cone(0.06, 0.12, skin, {}, 4), x * 0.23, 0.04, -0.02, 0, 0, -x * 1.3));
       }
       head.add(at(k.box(0.09, 0.08, 0.08, shade(skin, 0.85)), 0, -0.04, 0.21));
       const jaw = group(at(k.box(0.3, 0.1, 0.2, shade(skin, 0.95)), 0, -0.04, 0.08));
-      for (const x of [-1, 1]) jaw.add(at(k.cone(0.035, 0.14, '#f0e6c8', {}, 4), x * 0.1, 0.08, 0.16));
+      for (const x of [-1, 1]) jaw.add(at(k.cone(0.04, 0.17, '#f0e6c8', {}, 4), x * 0.1, 0.1, 0.16, -0.12, 0, -x * 0.12));
+      for (const x of [-0.035, 0.035]) jaw.add(at(k.box(0.025, 0.03, 0.02, '#e0d4b4'), x, 0.03, 0.18));
       at(jaw, 0, -0.12, 0.03);
       head.add(jaw);
       // crocchia di capelli neri
@@ -3545,6 +3663,100 @@ function buildSummonRaw(kind: string): Rig {
   return { root, body, head, extraLegs: legs, mats: k.mats, height: 0.8, hover: 0, kind: 'quadrupede' };
 }
 
+/** Stato del movimento di un modello tra un fotogramma e l'altro (molle, fase del passo). */
+interface MotionState {
+  lt: number;
+  dt: number;
+  /** fase del passo (radianti), avanza con la strada fatta */
+  ph: number;
+  /** 0 fermo → 1 in cammino, morbido */
+  mv: number;
+  /** 0 camminata → 1 corsa */
+  stride: number;
+  lean: number;
+  leanV: number;
+  /** ritardo dopo una curva (mantelli, code, inclinazione) */
+  turn: number;
+  turnV: number;
+  yaw: number;
+  px: number;
+  pz: number;
+  wasMoving: boolean;
+  /** secondi di smorfia di dolore rimasti */
+  pain: number;
+  hop: number;
+  sq: number;
+  sqV: number;
+}
+
+/** Peso del modello: dalla taglia, il martello pesa di più, chi vola è leggero. */
+function massOf(rig: Rig): number {
+  if (rig.mass) return rig.mass;
+  let m = rig.kind === 'volante' || rig.kind === 'fantasma' ? 0.6 : Math.min(3, Math.max(0.6, rig.height / 1.3));
+  if (rig.style === 'schianto') m *= 1.25;
+  return (rig.mass = m);
+}
+
+/** Molla a passo fisso (1/120 s): si comporta uguale a 30 o a 120 fps. */
+function springStep(x: number, v: number, target: number, k: number, c: number, dt: number): [number, number] {
+  const n = Math.ceil(dt / (1 / 120));
+  for (let i = 0; i < n; i++) {
+    const h = dt / n;
+    v += (k * (target - x) - c * v) * h;
+    x += v * h;
+  }
+  return [x, v];
+}
+
+function motionState(rig: Rig, t: number, moving: boolean, speed: number): MotionState {
+  const ud = rig.body.userData as { ms?: MotionState };
+  const r = rig.root;
+  let s = ud.ms;
+  if (!s) s = ud.ms = { lt: t, dt: 0, ph: 0, mv: moving ? 1 : 0, stride: 0, lean: 0, leanV: 0, turn: 0, turnV: 0, yaw: r.rotation.y, px: r.position.x, pz: r.position.z, wasMoving: moving, pain: 0, hop: 0, sq: 0, sqV: 0 };
+  const dt = Math.min(0.05, Math.max(0, t - s.lt));
+  s.lt = t;
+  s.dt = dt;
+  const mass = massOf(rig);
+  // velocità vera (dalla posizione); dove il modello non si sposta (anteprime) si usa quella nominale
+  const moved = Math.hypot(r.position.x - s.px, r.position.z - s.pz);
+  s.px = r.position.x;
+  s.pz = r.position.z;
+  const real = dt > 0 && moved < 1.5 ? moved / dt : 0;
+  const v = moving ? (real > 0.2 ? real : 3.2 * speed) : 0;
+  // chi pesa accelera e frena piano, chi è leggero scatta (avvicinamento esponenziale, non dipende dagli fps)
+  const lam = 11 / mass;
+  s.mv += ((moving ? 1 : 0) - s.mv) * (1 - Math.exp(-lam * dt));
+  s.stride += (Math.min(1, v / 6) - s.stride) * (1 - Math.exp(-6 * dt));
+  // un ciclo (due passi) ogni ~1.6 altezze di strada: il piede resta dove tocca
+  const cycle = Math.max(0.9, rig.height * 1.6);
+  const vEff = moving ? v : 3.2 * speed * s.mv;
+  s.ph += (vEff / cycle) * Math.PI * 2 * dt;
+  if (s.ph > 1e4) s.ph -= Math.PI * 2 * 1000;
+  // frenata: il busto va avanti per inerzia e poi si assesta oltre la posa
+  if (s.wasMoving && !moving) s.leanV += 1.6 / Math.sqrt(mass);
+  // partenza: un attimo indietro, poi in avanti
+  if (!s.wasMoving && moving) s.leanV -= 0.7 / Math.sqrt(mass);
+  s.wasMoving = moving;
+  [s.lean, s.leanV] = springStep(s.lean, s.leanV, s.mv * (0.06 + 0.07 * s.stride), 150 / mass, 11 / Math.sqrt(mass), dt);
+  // curva: mantelli e code restano indietro, il corpo si inclina verso l'interno
+  let dy = r.rotation.y - s.yaw;
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  s.yaw = r.rotation.y;
+  const yawRate = dt > 0 ? Math.max(-12, Math.min(12, dy / dt)) : 0;
+  [s.turn, s.turnV] = springStep(s.turn, s.turnV, yawRate * 0.022, 90, 9, dt);
+  s.turn = Math.max(-0.35, Math.min(0.35, s.turn));
+  return s;
+}
+
+/** Schiacciamento all'atterraggio: positivo per un attimo quando si tocca terra dopo un salto. */
+function landing(s: MotionState, hop: number, dt: number): number {
+  const fall = dt > 0 ? (s.hop - hop) / dt : 0;
+  if (s.hop > 0.03 && hop <= 0.005 && fall > 0) s.sqV += Math.min(3, fall * 1.1);
+  s.hop = hop;
+  [s.sq, s.sqV] = springStep(s.sq, s.sqV, 0, 260, 13, dt);
+  return Math.max(-0.08, Math.min(0.2, s.sq));
+}
+
 type Base = { px: number; py: number; pz: number; rx: number; ry: number; rz: number; s: number };
 /** posa di riposo, salvata la prima volta che il modello viene animato */
 function base(o: THREE.Object3D): Base {
@@ -3559,12 +3771,17 @@ function base(o: THREE.Object3D): Base {
  * `castPose` e `charge` guidano le abilità: charge va da 0 a 1 mentre l'eroe si carica
  * (-1 se non sta caricando); dopo il rilascio castAnim conta i secondi del movimento che segue.
  */
-export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number, castAnim: number, speed = 1, hit = 0, combo = 1, castPose: string | null = null, charge = -1) {
+export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number, castAnim: number, speed = 1, hit = 0, combo = 1, castPose: string | null = null, charge = -1, tell = -1) {
   // il colpo finale della combo dura di più; il martello è più lento perché pesa
   const style = rig.style ?? 'fendente';
   const heavy = style === 'schianto';
   const atkLen = (combo === 3 ? 0.6 : 0.42) * (heavy ? 1.12 : 1);
-  const walk = moving ? Math.sin(t * 11 * speed) : 0;
+  const ms = motionState(rig, t, moving, speed);
+  const dt = ms.dt;
+  // il passo segue la strada fatta davvero (piedi che non scivolano); mv sale e scende morbido
+  const mv = ms.mv;
+  const walk = Math.sin(ms.ph) * mv;
+  const stride = ms.stride;
   const ap = atkAnim < atkLen ? atkAnim / atkLen : 1;
   // Il danno arriva quando premi: la carica è un guizzo di pochi fotogrammi, poi il colpo
   // parte di scatto e la posa torna a riposo con calma (follow-through).
@@ -3585,21 +3802,31 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   const breath = Math.sin(t * 2.4);
   // scatto all'indietro e piccolo rimbalzo oltre la posa di riposo
   const recoil = hit > 0 ? recoilCurve(1 - hit / 0.15) : 0;
+  // il colpo resta in faccia un po' più del contraccolpo: abbastanza da leggerlo
+  if (hit > 0) ms.pain = 0.5;
+  else ms.pain = Math.max(0, ms.pain - ms.dt);
+  const hurt = ms.pain > 0 ? Math.min(1, ms.pain / 0.15) : 0;
+  if (rig.pain) rig.pain.visible = ms.pain > 0;
   // tempo trascorso dall'ultimo fotogramma di questo modello (per le molle)
-  const ud = rig.body.userData as { lt?: number; cape?: number; capeV?: number };
-  const dt = Math.min(0.05, Math.max(0, t - (ud.lt ?? t)));
-  ud.lt = t;
+  const ud = rig.body.userData as { cape?: number; capeV?: number };
 
-  if (rig.legL) rig.legL.rotation.x = walk * 0.65;
-  if (rig.legR) rig.legR.rotation.x = -walk * 0.65;
+  // gamba avanti dritta, quella dietro spinge: l'ampiezza cresce con la velocità (camminata → corsa)
+  const legAmp = 0.5 + 0.28 * stride;
+  if (rig.legL) rig.legL.rotation.x = walk * legAmp;
+  if (rig.legR) rig.legR.rotation.x = -walk * legAmp;
 
   // braccia: oscillano camminando, a riposo si muovono col respiro
-  let lx = -walk * 0.45 - cast * 2.3;
-  let rx = walk * 0.45 - cast * 2.3;
-  let lz = (moving ? 0 : 0.06 + breath * 0.035) + cast * 0.35;
-  let rz = (moving ? 0 : -0.06 - breath * 0.035) - cast * 0.35;
-  let lean = -cast * 0.12;
-  let twist = 0;
+  // le braccia seguono le gambe in ritardo (overlap) e si allargano un po' correndo
+  const armWalk = Math.sin(ms.ph - 0.35) * mv * (0.4 + 0.25 * stride);
+  const still = 1 - mv;
+  let lx = -armWalk - cast * 2.3 + ms.lean * 1.2;
+  let rx = armWalk - cast * 2.3 + ms.lean * 1.2;
+  let lz = still * (0.06 + breath * 0.035) + mv * 0.05 * stride + cast * 0.35;
+  let rz = -still * (0.06 + breath * 0.035) - mv * 0.05 * stride - cast * 0.35;
+  // busto in avanti correndo; fermandosi oscilla (molla), girandosi si inclina nella curva
+  let lean = -cast * 0.12 + ms.lean;
+  // spalle che ruotano contro le anche a ogni passo
+  let twist = rig.kind === 'umano' ? Math.sin(ms.ph) * mv * 0.09 : 0;
   let push = 0;
   let hop = cast > 0 ? Math.max(0, cast) * 0.06 : 0;
   let side = 0;
@@ -3970,6 +4197,68 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     }
   }
   // affondo delle gambe: la destra avanti piegata, la sinistra indietro tesa
+  // ── mostri: la carica prima del colpo si vede (anticipazione) e trema quando sta per partire ──
+  if (tell >= 0 && ap >= 1) {
+    const e = easeInOutSine(clamp01(tell / 0.75));
+    const q = Math.sin(t * 62) * clamp01((tell - 0.55) / 0.45) ** 2 * 0.06;
+    switch (style) {
+      case 'morso':
+        // si abbassa e tira indietro la testa, bocca spalancata
+        headLunge = -0.7 * e;
+        jawOpen = e;
+        lean = -0.16 * e + q;
+        push = -0.08 * e;
+        castSq = -0.14 * e;
+        stance = e;
+        break;
+      case 'artiglio':
+        lx = -2.0 * e + q;
+        rx = -2.0 * e - q;
+        lz = 0.5 * e;
+        rz = -0.5 * e;
+        lean = -0.12 * e;
+        castSq = -0.08 * e;
+        stance = e;
+        break;
+      case 'affondo':
+        rx = -0.7 * e + q;
+        lx = -0.5 * e;
+        push = -0.12 * e;
+        lean = -0.14 * e;
+        twist = 0.25 * e;
+        stance = e;
+        break;
+      case 'tiro':
+      case 'incanto':
+        lx = -1.3 * e + q;
+        rx = -1.4 * e;
+        rz = 0.5 * e;
+        lean = -0.1 * e;
+        twist = 0.3 * e;
+        break;
+      case 'schianto':
+        // l'arma sale sopra la testa con tutto il peso spostato indietro
+        rx = -2.6 * e + q;
+        lx = -2.4 * e + q;
+        lean = -0.24 * e;
+        twist = -0.2 * e;
+        castSq = 0.06 * e;
+        stance = e;
+        break;
+      default:
+        rx = -2.1 * e + q;
+        lx = 0.2 * e;
+        rz = -0.35 * e;
+        lean = -0.1 * e;
+        twist = -0.4 * e;
+        stance = e * 0.6;
+    }
+    if (rig.kind === 'quadrupede') {
+      // a quattro zampe: si acquatta sulle zampe dietro
+      lean = -0.2 * e + q;
+      castSq = -0.16 * e;
+    }
+  }
   if (stance > 0 && !moving) {
     if (rig.legL) rig.legL.rotation.x += stance * 0.45;
     if (rig.legR) rig.legR.rotation.x -= stance * 0.55;
@@ -3987,7 +4276,8 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     rig.extraLegs.forEach((l, i) => {
       const ph = quad ? (i === 0 || i === 3 ? 0 : Math.PI) : i * 1.7;
       const idle = rig.kind === 'ragno' ? Math.sin(t * 3 + i * 2.1) * 0.06 : 0;
-      l.rotation.x = (moving ? Math.sin(t * 14 * speed + ph) * 0.55 : idle) + (rig.kind === 'ragno' ? atk * 0.25 * (i % 4 < 2 ? -1 : 0) : 0);
+      const gait = rig.kind === 'ragno' ? ms.ph * 1.3 + ph : ms.ph + ph;
+      l.rotation.x = Math.sin(gait) * mv * (0.45 + 0.2 * stride) + idle * still + (rig.kind === 'ragno' ? atk * 0.25 * (i % 4 < 2 ? -1 : 0) : 0);
     });
   }
   if (rig.wings) {
@@ -3999,18 +4289,19 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   // testa: si guarda attorno da ferma, scatta in avanti per mordere
   if (rig.head) {
     const b = base(rig.head);
-    rig.head.rotation.y = b.ry + (moving ? 0 : Math.sin(t * 0.7) * 0.22) + headShake;
-    rig.head.rotation.x = b.rx + (moving ? 0.05 : Math.sin(t * 1.1) * 0.05) - cast * 0.25 + recoil * -0.3;
+    // la testa guarda dove va: compensa il dondolio delle spalle, da ferma si guarda attorno
+    rig.head.rotation.y = b.ry + still * Math.sin(t * 0.7) * 0.22 - twist * 0.6 * mv + headShake - ms.turn * 0.5 + hurt * Math.sin(t * 38) * 0.08;
+    rig.head.rotation.x = b.rx + mv * (0.05 - ms.lean * 0.6) + still * Math.sin(t * 1.1) * 0.05 - cast * 0.25 + recoil * -0.3;
     rig.head.position.z = b.pz + headLunge * 0.14;
   }
   if (rig.jaw) {
     const b = base(rig.jaw);
     const chatter = Math.max(0, Math.sin(t * 3.3)) * 0.12 + (moving ? Math.max(0, Math.sin(t * 9)) * 0.1 : 0);
-    rig.jaw.rotation.x = b.rx + chatter + jawOpen * 0.7 + atk * 0.25;
+    rig.jaw.rotation.x = b.rx + chatter + Math.max(jawOpen, hurt) * 0.7 + atk * 0.25;
   }
   if (rig.sway) {
     // follow-through: mantelli e code inseguono il corpo con una molla e oltrepassano un po' la posa
-    const target = (moving ? 0.32 : 0) + atk * 0.3 + Math.max(0, recoil) * 0.4;
+    const target = mv * (0.2 + 0.18 * stride) + atk * 0.3 + Math.max(0, recoil) * 0.4 + ms.lean * 1.4;
     let x = ud.cape ?? target;
     let v = ud.capeV ?? 0;
     for (let s = 0, n = Math.ceil(dt / (1 / 120)); s < n; s++) {
@@ -4022,15 +4313,18 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     ud.capeV = v;
     rig.sway.forEach((o, i) => {
       const b = base(o);
-      const flutter = moving ? Math.sin(t * 13 + i * 1.3) * 0.12 : Math.sin(t * 2.1 + i * 0.8) * 0.07;
+      const flutter = mv * Math.sin(t * 13 + i * 1.3) * 0.12 + still * Math.sin(t * 2.1 + i * 0.8) * 0.07;
       // le parti più lontane arrivano un po' dopo (overlap)
       o.rotation.x = b.rx + flutter + x * (1 + i * 0.15);
+      // girandosi il mantello resta indietro e poi raggiunge il corpo
+      o.rotation.z = b.rz - ms.turn * (0.5 + i * 0.12);
     });
   }
   if (rig.wag) {
     rig.wag.forEach((o, i) => {
       const b = base(o);
-      o.rotation.z = b.rz + Math.sin(t * (moving ? 10 : 3) - i * 0.7) * (moving ? 0.28 : 0.14);
+      // ogni segmento della coda arriva un po' dopo il precedente
+      o.rotation.z = b.rz + Math.sin(t * (3 + 7 * mv) - i * 0.7) * (0.14 + 0.14 * mv) - ms.turn * (0.6 + i * 0.35);
     });
   }
   if (rig.spin) rig.spin.forEach((o, i) => (o.rotation.y = t * (1.4 + i * 0.5)));
@@ -4041,10 +4335,14 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
 
   // corpo: respiro, saltello del passo, fluttuazione, inclinazione d'attacco e contraccolpo
   const bb = base(rig.body);
-  const bob = rig.kind === 'melma' ? Math.abs(Math.sin(t * 6)) * 0.12 : moving ? Math.abs(walk) * 0.06 : 0;
+  // il corpo sale a metà passo e scende quando il piede tocca: due volte per ciclo
+  const bob = rig.kind === 'melma' ? Math.abs(Math.sin(t * 6)) * 0.12 : Math.abs(Math.sin(ms.ph)) * mv * (0.035 + 0.04 * stride) * (rig.kind === 'quadrupede' ? 0.7 : 1);
+  // atterraggio: quando il salto finisce il corpo si schiaccia e rimbalza (molla, volume costante)
+  const land = landing(ms, hop, dt);
   rig.body.position.y = rig.hover + bob + (rig.hover ? Math.sin(t * 3) * 0.08 : 0) + hop;
   rig.body.position.z = push - recoil * 0.12;
-  rig.body.position.x = side;
+  // da fermo il peso passa piano da un piede all'altro
+  rig.body.position.x = side + still * Math.sin(t * 0.9) * 0.012;
   if (rig.kind === 'melma') {
     const sq = 1 + Math.sin(t * 6) * 0.08 + atk * 0.15;
     rig.body.scale.set(bb.s / sq, bb.s * sq, bb.s / sq);
@@ -4052,14 +4350,17 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     // squash & stretch col volume conservato: si accuccia caricando, si allunga nel colpo,
     // si schiaccia quando viene colpito e appena appoggia il piede camminando
     const br = 1 + breath * (moving ? 0.008 : 0.02);
-    const footfall = moving ? (1 - Math.abs(walk)) ** 4 * 0.035 : 0;
-    const sy = br * (1 - antic * 0.07 + snap * 0.08 - Math.max(0, recoil) * 0.08 - footfall + castSq);
+    const footfall = (1 - Math.abs(Math.sin(ms.ph))) ** 4 * 0.035 * mv;
+    const sy = br * (1 - antic * 0.07 + snap * 0.08 - Math.max(0, recoil) * 0.08 - footfall + castSq - land);
     const sxz = 1 / Math.sqrt(sy / br);
     rig.body.scale.set(bb.s * sxz, bb.s * sy, bb.s * sxz);
   }
-  rig.body.rotation.x = lean - recoil * 0.35;
+  // a quattro zampe il galoppo fa beccheggiare il corpo
+  const gallop = rig.kind === 'quadrupede' ? Math.sin(ms.ph * 2) * 0.05 * mv * stride : 0;
+  rig.body.rotation.x = lean - recoil * 0.35 + gallop;
   rig.body.rotation.y = twist;
-  rig.body.rotation.z = (rig.kind === 'fantasma' ? Math.sin(t * 1.3) * 0.08 : moving && rig.kind === 'umano' ? walk * 0.04 : 0) + roll;
+  // anche che dondolano a ogni passo; in curva ci si inclina verso l'interno
+  rig.body.rotation.z = (rig.kind === 'fantasma' ? Math.sin(t * 1.3) * 0.08 : rig.kind === 'umano' ? Math.sin(ms.ph) * 0.045 * mv : 0) + roll + ms.turn * 0.35 + still * Math.sin(t * 0.9 + 1) * 0.012;
 }
 
 /**
@@ -4128,7 +4429,7 @@ export function buildSummon(kind: string): Rig {
 function compactRig(rig: Rig): Rig {
   if ((globalThis as { __noCompact?: boolean }).__noCompact) return rig;
   const keep = new Set<THREE.Object3D>([rig.root, rig.body]);
-  for (const o of [rig.legL, rig.legR, rig.armL, rig.armR, rig.head, rig.jaw, ...(rig.wings ?? []), ...(rig.extraLegs ?? []), ...(rig.sway ?? []), ...(rig.wag ?? []), ...(rig.spin ?? [])]) if (o) keep.add(o);
+  for (const o of [rig.legL, rig.legR, rig.armL, rig.armR, rig.head, rig.jaw, rig.pain, ...(rig.wings ?? []), ...(rig.extraLegs ?? []), ...(rig.sway ?? []), ...(rig.wag ?? []), ...(rig.spin ?? [])]) if (o) keep.add(o);
   const pulse = new Set(rig.pulse ?? []);
   const own = new Set(rig.mats);
   const vcMats = new Map<string, THREE.MeshStandardMaterial>();
