@@ -489,7 +489,7 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.magFilter = THREE.NearestFilter;
     tex.repeat.set(3, 2);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.7, color: '#bcd8f0', depthWrite: false, side: THREE.DoubleSide });
     const fall = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.6, 4, 4), mat);
     fall.position.set(cs.x + 0.5, 1.3, cs.y - 0.92);
     group.add(fall);
