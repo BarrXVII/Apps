@@ -3195,7 +3195,13 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         pl.scale.set(1.35, 0.55, 0.75);
         body.add(at(pl, 0, 0.3, 0.2 - i * 0.14));
         body.add(at(k.box(0.36 - i * 0.03, 0.025, 0.04, light), 0, 0.4, 0.26 - i * 0.14));
+        // spina dorsale su ogni placca e uncini sui fianchi
+        body.add(at(k.cone(0.026, 0.09 - i * 0.006, dark, {}, 4), 0, 0.43, 0.2 - i * 0.14 - 0.03, -0.45, 0, 0));
+        for (const x of [-1, 1]) body.add(at(k.cone(0.022, 0.07, shade(c, 0.5), {}, 4), x * (0.265 - i * 0.016), 0.31, 0.2 - i * 0.14, 0, 0, -x * 1.35));
       }
+      // graffi e crepe sul carapace
+      body.add(at(k.box(0.012, 0.012, 0.16, shade(c, 0.45)), 0.1, 0.395, 0.1, 0, 0.35, 0), at(k.box(0.012, 0.012, 0.12, shade(c, 0.45)), -0.12, 0.385, -0.16, 0, -0.5, 0));
+      body.add(at(k.box(0.012, 0.012, 0.07, shade(c, 0.45)), 0.135, 0.39, 0.03, 0, -0.6, 0));
       const head = new THREE.Group();
       const hd = k.sph(0.16, c, {}, 9);
       hd.scale.set(1.2, 0.6, 1);
@@ -3203,9 +3209,15 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       for (const x of [-1, 1]) {
         head.add(at(k.box(0.04, 0.035, 0.03, a, P(a, 3)), x * 0.05, 0.06, 0.13));
         head.add(at(k.box(0.025, 0.025, 0.02, a, P(a, 2.6)), x * 0.1, 0.05, 0.1));
+        // arcata cattiva sopra gli occhi e cheliceri uncinati ai lati della bocca
+        head.add(at(k.box(0.075, 0.018, 0.035, shade(c, 0.4)), x * 0.055, 0.088, 0.125, 0.25, 0, x * 0.4));
+        head.add(at(k.cone(0.022, 0.09, shade(c, 0.45), {}, 4), x * 0.07, -0.03, 0.15, Math.PI / 2 + 0.5, 0, -x * 0.35));
       }
+      // occhi mediani sulla cima della testa
+      for (const x of [-1, 1]) head.add(at(k.box(0.022, 0.018, 0.022, a, P(a, 3.4)), x * 0.018, 0.096, 0.05));
       const jaw = new THREE.Group();
       for (const x of [-1, 1]) jaw.add(at(k.cone(0.02, 0.08, dark, {}, 4), x * 0.04, 0, 0.04, Math.PI / 2 + 0.3, 0, 0));
+      for (const x of [-1, 1]) jaw.add(at(k.cone(0.009, 0.04, '#f0e2b0', {}, 3), x * 0.018, -0.008, 0.06, Math.PI / 2 + 0.6, 0, 0));
       at(jaw, 0, -0.04, 0.12);
       head.add(jaw);
       at(head, 0, 0.3, 0.38);
@@ -3219,8 +3231,13 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         fore.add(at(pinch, 0, 0, 0.27));
         fore.add(at(k.cone(0.035, 0.16, dark, {}, 4), side * 0.035, 0, 0.42, Math.PI / 2, 0, -side * 0.25));
         fore.add(at(k.cone(0.03, 0.13, dark, {}, 4), -side * 0.03, 0, 0.4, Math.PI / 2, 0, side * 0.35));
+        // dentelli seghettati dentro la pinza, cresta di spine sopra e giuntura scura
+        for (let i = 0; i < 3; i++) fore.add(at(k.cone(0.01, 0.035, '#f0e2b0', {}, 3), side * 0.012, 0, 0.36 + i * 0.03, 0, 0, side * 1.5));
+        for (let i = 0; i < 3; i++) fore.add(at(k.cone(0.015, 0.05, shade(c, 0.45), {}, 4), 0, 0.05, 0.2 + i * 0.06, -0.4, 0, 0));
+        fore.add(at(k.sph(0.045, shade(c, 0.5), {}, 6), 0, 0, 0));
         at(fore, 0, 0, 0.3, 0, -side * 0.7, 0);
         g.add(fore);
+        g.add(at(k.cone(0.018, 0.07, shade(c, 0.45), {}, 4), 0, 0.04, 0.16, -0.3, 0, 0));
         return at(g, side * 0.18, 0.3, 0.32, 0, side * 0.5, 0);
       };
       const armL = claw(-1);
@@ -3235,6 +3252,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         const r = 0.08 - i * 0.006;
         const seg = group(at(k.sph(r, i % 2 ? c : shade(c, 0.88), {}, 7), 0, r, 0));
         seg.add(at(k.box(0.12 - i * 0.01, 0.02, 0.03, light), 0, r + 0.02, 0.03));
+        // uncino sul dorso di ogni segmento
+        seg.add(at(k.cone(0.018, 0.06, dark, {}, 4), 0, r * 1.1, r * 0.92, Math.PI / 2 - 0.3, 0, 0));
         if (i === 0) at(seg, 0, 0.36, -0.48, -0.9, 0, 0);
         else at(seg, 0, prevLen, 0, -0.42, 0, 0);
         prev.add(seg);
@@ -3243,6 +3262,9 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         wag.push(seg);
       }
       const sting = group(at(k.sph(0.07, a, P(a, 1.4), 7), 0, 0.06, 0), at(k.cone(0.03, 0.18, '#1a0e08', { rough: 0.3, metal: 0.4 }, 5), 0, 0.12, 0.08, 1.1, 0, 0));
+      // goccia di veleno luminosa sulla punta e venature sul bulbo
+      sting.add(at(k.sph(0.02, a, P(a, 3.4), 5), 0, 0.17, 0.18));
+      for (const x of [-1, 1]) sting.add(at(k.box(0.012, 0.08, 0.012, shade(a, 1.2), P(a, 2.2)), x * 0.05, 0.06, 0.035, 0.3, 0, x * 0.2));
       at(sting, 0, prevLen - 0.01, 0);
       prev.add(sting);
       const legs: THREE.Object3D[] = [];
@@ -3293,8 +3315,32 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       rags(body, 3, 0.2, 0.36, bandD, 0, 0.9, -0.11);
       body.add(at(k.box(0.08, 0.1, 0.03, '#c9a227', { metal: 0.6, rough: 0.3 }), 0, 0.8, 0.12));
       body.add(at(k.box(0.04, 0.04, 0.03, a, P(a, 2.4)), 0, 0.8, 0.135));
+      const GOLD = '#c9a227';
+      const LAPIS = '#1f3a6a';
+      /** incolla i pezzi di un gruppo direttamente nel genitore, così si fondono in un'unica mesh */
+      const flat = (parent: THREE.Object3D, g: THREE.Object3D) => {
+        parent.add(g);
+        parent.updateMatrixWorld(true);
+        for (const ch of [...g.children]) parent.attach(ch);
+        parent.remove(g);
+      };
+      // collare usekh d'oro e lapislazzuli sulle spalle
+      body.add(at(k.cyl(0.2, 0.21, 0.034, GOLD, { metal: 0.6, rough: 0.35 }, 8), 0, 0.925, 0.0));
+      body.add(at(k.cyl(0.165, 0.175, 0.03, LAPIS, {}, 8), 0, 0.94, 0.0));
+      for (let i = 0; i < 5; i++) body.add(at(k.box(0.035, 0.05, 0.02, i % 2 ? LAPIS : GOLD, i % 2 ? {} : { metal: 0.6, rough: 0.35 }), -0.1 + i * 0.05, 0.88, 0.148 - Math.abs(i - 2) * 0.012, -0.25, 0, 0));
+      // cintura con fibbia e perizoma di lino a righe
+      body.add(at(k.box(0.1, 0.06, 0.02, GOLD, { metal: 0.6, rough: 0.35 }), 0, 0.5, 0.107));
+      body.add(at(k.box(0.1, 0.15, 0.014, shade(band, 1.08)), 0, 0.4, 0.112), at(k.box(0.1, 0.022, 0.016, LAPIS), 0, 0.38, 0.114));
+      // bende strappate di traverso, punti di cucitura e uno squarcio che lascia uscire luce
+      body.add(at(k.box(0.34, 0.03, 0.016, shade(band, 0.6)), 0.0, 0.66, 0.111, 0, 0, 0.55));
+      for (let i = 0; i < 4; i++) body.add(at(k.box(0.008, 0.035, 0.01, '#3a2a1a'), -0.08 + i * 0.05, 0.62 + i * 0.028, 0.121, 0, 0, 0.55));
+      body.add(at(k.box(0.05, 0.08, 0.012, '#120c08'), -0.09, 0.76, 0.112), at(k.box(0.028, 0.05, 0.012, a, P(a, 2)), -0.09, 0.76, 0.116));
       const arm = (side: number) => {
         const g = group(at(wrap(0.08, 0.3, 0.08), 0, -0.15, 0), at(wrap(0.07, 0.24, 0.07), 0, -0.4, 0.03));
+        // spallaccio di bende più scure, bracciale d'oro e dita ossute ad artiglio
+        g.add(at(k.box(0.12, 0.05, 0.11, bandD), 0, 0.0, 0.0, 0, 0, side * 0.2));
+        g.add(at(k.cyl(0.05, 0.05, 0.04, GOLD, { metal: 0.6, rough: 0.35 }, 6), 0, -0.34, 0.03));
+        for (const x of [-0.025, 0, 0.025]) g.add(at(k.cone(0.012, 0.07, '#5a4a38', {}, 3), x, -0.55, 0.035, Math.PI, 0, 0));
         rags(g, 2, 0.06, 0.16, band, 0, -0.45, 0.04);
         return at(g, side * 0.21, 0.9, 0.04, -0.9, 0, 0);
       };
@@ -3304,32 +3350,90 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       const head = new THREE.Group();
       head.add(wrap(0.22, 0.24, 0.22));
       head.add(at(k.box(0.18, 0.04, 0.02, '#120c08'), 0, 0.03, 0.115));
-      for (const x of [-1, 1]) head.add(at(k.box(0.045, 0.03, 0.02, a, P(a, 3.2)), x * 0.05, 0.03, 0.125));
+      for (const x of [-1, 1]) {
+        head.add(at(k.box(0.045, 0.03, 0.02, a, P(a, 3.2)), x * 0.05, 0.03, 0.125));
+        head.add(at(k.box(0.018, 0.016, 0.01, '#f4ffff', P(a, 4.5)), x * 0.05, 0.03, 0.137));
+        // sopracciglia di bende aggrottate
+        head.add(at(k.box(0.075, 0.022, 0.03, shade(band, 0.55)), x * 0.052, 0.066, 0.126, 0, 0, x * 0.32));
+        // nemes: copricapo a righe oro e lapislazzuli che scende sulle spalle
+        const flap = new THREE.Group();
+        for (let i = 0; i < 5; i++) flap.add(at(k.box(0.05, 0.046, 0.1 - i * 0.006, i % 2 ? GOLD : LAPIS, i % 2 ? { metal: 0.6, rough: 0.35 } : {}), 0, -i * 0.045, 0));
+        flat(head, at(flap, x * 0.142, 0.06, -0.005, 0, 0, x * 0.12));
+      }
+      head.add(at(k.box(0.25, 0.035, 0.25, GOLD, { metal: 0.6, rough: 0.35 }), 0, 0.098, 0));
+      head.add(at(k.box(0.21, 0.05, 0.21, LAPIS), 0, 0.137, -0.008));
+      // ureo: il cobra sulla fronte con l'occhio acceso
+      head.add(at(k.cone(0.022, 0.09, GOLD, { metal: 0.6, rough: 0.35 }, 5), 0, 0.15, 0.13, -0.2, 0, 0));
+      head.add(at(k.box(0.016, 0.014, 0.012, a, P(a, 3)), 0, 0.16, 0.145));
       const jaw = group(at(k.box(0.12, 0.03, 0.02, '#120c08'), 0, 0, 0.115));
+      // denti marci che spuntano dalle bende
+      for (const x of [-0.04, -0.012, 0.03]) jaw.add(at(k.cone(0.009, 0.03, BONE, {}, 3), x, 0.004, 0.122, Math.PI, 0, 0));
       at(jaw, 0, -0.06, 0);
       head.add(jaw);
       at(head, 0, 1.08, 0.03);
       body.add(head);
       // collo bendato: la testa non galleggia sopra il busto
       body.add(at(wrap(0.11, 0.08, 0.11), 0, 0.95, 0.02));
+      // scarabei e polvere di tomba che le girano attorno
+      const tomb = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const t = (i / 6) * Math.PI * 2;
+        if (i % 2) {
+          tomb.add(at(k.box(0.03, 0.03, 0.03, a, P(a, 2.4)), Math.sin(t) * 0.42, 0.55 + (i % 3) * 0.2, Math.cos(t) * 0.42));
+        } else {
+          const sc = group(at(k.sph(0.04, '#1e3a2a', { metal: 0.5, rough: 0.3 }, 6), 0, 0, 0), at(k.box(0.012, 0.012, 0.05, GOLD, { metal: 0.6, rough: 0.35 }), 0, 0.03, 0));
+          sc.children[0].scale.set(0.8, 0.55, 1.15);
+          flat(tomb, at(sc, Math.sin(t) * 0.42, 0.5 + (i % 3) * 0.22, Math.cos(t) * 0.42, 0, t + Math.PI / 2, 0));
+        }
+      }
+      spin.push(tomb);
+      body.add(tomb);
       return done({ legL, legR, armL, armR, head, jaw, height: 1.25, hover: 0, kind: 'umano', style: 'artiglio' });
     }
 
     // ─────────── Avvoltoio: ali larghe a penne, collo spelacchiato, collare di piume ───────────
     case 'avvoltoio': {
+      const dark = shade(c, 0.55);
+      const SKIN = '#c89080';
+      /** incolla i pezzi di un gruppo direttamente nel genitore, così si fondono in un'unica mesh */
+      const flat = (parent: THREE.Object3D, g: THREE.Object3D) => {
+        parent.add(g);
+        parent.updateMatrixWorld(true);
+        for (const ch of [...g.children]) parent.attach(ch);
+        parent.remove(g);
+      };
+      const TALON = '#2a2018';
       const torso = k.sph(0.2, c, {}, 9);
       torso.scale.set(1, 0.9, 1.3);
       body.add(torso);
-      // collare di piume chiare
+      // petto a scaglie di piume chiare, schiena scura con penne arruffate
+      for (let i = 0; i < 3; i++) body.add(at(k.cone(0.06 - i * 0.008, 0.1, shade(c, 1.3 - i * 0.08), {}, 5), 0, 0.03 - i * 0.07, 0.235 - i * 0.02 - (i === 2 ? 0.02 : 0), Math.PI - 0.3, 0, 0));
+      for (let i = 0; i < 5; i++) body.add(at(k.cone(0.035, 0.11, dark, {}, 4), (i % 2 ? 0.05 : -0.05), 0.15 - i * 0.012, 0.02 - i * 0.07, -1.3, 0, (i % 2 ? -0.2 : 0.2)));
+      // collare di piume chiare a due giri
       for (let i = 0; i < 8; i++) {
         const t = (i / 8) * Math.PI * 2;
         body.add(at(k.cone(0.04, 0.12, a, {}, 4), Math.sin(t) * 0.12, 0.1, 0.16 + Math.cos(t) * 0.05, -1.2, 0, 0));
       }
+      for (let i = 0; i < 6; i++) {
+        const t = (i / 6) * Math.PI * 2 + 0.4;
+        body.add(at(k.cone(0.03, 0.09, shade(a, 0.78), {}, 4), Math.sin(t) * 0.08, 0.14, 0.15 + Math.cos(t) * 0.035, -1.0, 0, 0));
+      }
       const head = new THREE.Group();
-      head.add(at(k.cyl(0.035, 0.045, 0.16, '#c89080', {}, 6), 0, 0.06, 0, 0.5, 0, 0));
+      head.add(at(k.cyl(0.035, 0.045, 0.16, SKIN, {}, 6), 0, 0.06, 0, 0.5, 0, 0));
+      // pieghe di pelle nuda sul collo
+      for (const s of [-1, 1]) head.add(at(k.cyl(0.047, 0.049, 0.014, shade(SKIN, 0.78), {}, 6), 0, 0.06 + s * 0.035, s * 0.019, 0.5, 0, 0));
       head.add(at(k.sph(0.07, '#d8a090', {}, 8), 0, 0.14, 0.05));
+      for (const z of [0.0, 0.04]) head.add(at(k.box(0.07, 0.012, 0.012, shade(SKIN, 0.72)), 0, 0.205 - (z ? 0.006 : 0), z));
       head.add(at(k.cone(0.03, 0.1, '#e8d8a0', {}, 4), 0, 0.12, 0.13, Math.PI / 2 + 0.5, 0, 0));
-      for (const x of [-1, 1]) head.add(at(k.box(0.025, 0.02, 0.02, '#ff3a2a', P('#ff3a2a', 2.8)), x * 0.04, 0.16, 0.09));
+      // becco a uncino con la punta scura e bargiglio rosso sotto
+      head.add(at(k.cone(0.014, 0.045, '#3a2a18', {}, 4), 0, 0.088, 0.178, Math.PI + 0.4, 0, 0));
+      head.add(at(k.cone(0.02, 0.06, '#b0303a', {}, 5), 0, 0.075, 0.095, Math.PI, 0, 0));
+      for (const x of [-1, 1]) {
+        head.add(at(k.box(0.036, 0.03, 0.02, '#1a0c0a'), x * 0.04, 0.16, 0.098));
+        head.add(at(k.box(0.025, 0.02, 0.02, '#ff3a2a', P('#ff3a2a', 2.8)), x * 0.04, 0.16, 0.101));
+        // arcata sopracciliare torva
+        head.add(at(k.box(0.055, 0.018, 0.035, shade(SKIN, 0.5)), x * 0.036, 0.183, 0.098, 0.2, 0, x * 0.35));
+      }
       const jaw = group(at(k.cone(0.02, 0.06, '#c8b880', {}, 4), 0, 0, 0.03, Math.PI / 2 + 0.8, 0, 0));
       at(jaw, 0, 0.1, 0.12);
       head.add(jaw);
@@ -3338,16 +3442,37 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       const wing = (side: number) => {
         const g = new THREE.Group();
         g.add(at(k.box(0.36, 0.04, 0.22, c), side * 0.18, 0, 0));
-        // penne remiganti a ventaglio
-        for (let i = 0; i < 6; i++) g.add(at(k.box(0.07, 0.025, 0.3 + i * 0.02, i % 2 ? shade(c, 0.75) : c), side * (0.36 + i * 0.06), -0.005, -0.04 - i * 0.02, 0, side * (0.15 + i * 0.08), 0));
+        // copritrici chiare sopra l'osso dell'ala
+        for (let i = 0; i < 4; i++) g.add(at(k.box(0.09, 0.02, 0.12, i % 2 ? shade(c, 1.18) : shade(c, 1.06)), side * (0.05 + i * 0.085), 0.026, 0.02, 0.12, side * 0.05, 0));
+        // secondarie che pendono dietro
+        for (let i = 0; i < 4; i++) g.add(at(k.box(0.085, 0.022, 0.22, i % 2 ? shade(c, 0.78) : shade(c, 0.9)), side * (0.05 + i * 0.08), -0.008, -0.17, 0, side * 0.06 * i, 0));
+        // penne remiganti a ventaglio con le punte scure
+        for (let i = 0; i < 6; i++) {
+          const len = 0.3 + i * 0.02;
+          const f = group(at(k.box(0.07, 0.025, len, i % 2 ? shade(c, 0.75) : c), 0, 0, 0), at(k.box(0.074, 0.029, 0.08, shade(c, 0.42)), 0, 0, len / 2 - 0.035));
+          flat(g, at(f, side * (0.36 + i * 0.06), -0.005, -0.04 - i * 0.02, 0, side * (0.15 + i * 0.08), 0));
+        }
         g.add(at(k.box(0.3, 0.03, 0.06, a), side * 0.18, 0.02, 0.1));
+        // artiglio sul polso dell'ala
+        g.add(at(k.cone(0.014, 0.06, TALON, {}, 4), side * 0.37, 0.02, 0.135, Math.PI / 2, 0, 0));
         return at(g, side * 0.12, 0.05, 0);
       };
       const wings = [wing(-1), wing(1)];
       body.add(...wings);
-      // coda a ventaglio e artigli
-      for (let i = 0; i < 4; i++) body.add(at(k.box(0.05, 0.02, 0.2, shade(c, 0.8)), -0.075 + i * 0.05, -0.02, -0.32, 0.2, (i - 1.5) * 0.18, 0));
-      for (const x of [-1, 1]) body.add(at(k.cone(0.02, 0.12, '#2a2018', {}, 4), x * 0.07, -0.2, 0.02, Math.PI, 0, 0));
+      // coda a ventaglio con le punte scure
+      for (let i = 0; i < 4; i++) {
+        const f = group(at(k.box(0.05, 0.02, 0.2, shade(c, 0.8)), 0, 0, 0), at(k.box(0.054, 0.024, 0.06, shade(c, 0.42)), 0, 0, -0.075));
+        flat(body, at(f, -0.075 + i * 0.05, -0.02, -0.32, 0.2, (i - 1.5) * 0.18, 0));
+      }
+      // zampe: coscia piumata, stinco nudo e quattro artigli a uncino
+      for (const x of [-1, 1]) {
+        const th = k.sph(0.06, shade(c, 0.72), {}, 6);
+        th.scale.set(0.9, 1.1, 1);
+        body.add(at(th, x * 0.08, -0.13, 0.04));
+        body.add(at(k.cyl(0.016, 0.02, 0.1, '#8a7a70', {}, 5), x * 0.08, -0.21, 0.05));
+        for (const dx of [-0.022, 0, 0.022]) body.add(at(k.cone(0.011, 0.06, TALON, {}, 4), x * 0.08 + dx, -0.265, 0.07, Math.PI / 2 + 0.7, 0, -dx * 6));
+        body.add(at(k.cone(0.01, 0.045, TALON, {}, 4), x * 0.08, -0.262, 0.03, -Math.PI / 2 - 0.7, 0, 0));
+      }
       return done({ head, jaw, wings, height: 0.6, hover: 1.05, kind: 'volante', style: 'artiglio' });
     }
 
@@ -3363,6 +3488,9 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       };
       const leg = () => {
         const g = group(at(k.box(0.22, 0.28, 0.24, fur), 0, -0.14, 0), at(k.box(0.2, 0.18, 0.22, furD), 0, -0.34, 0.01), at(k.box(0.26, 0.07, 0.32, '#6a8aa0'), 0, -0.44, 0.05));
+        // unghie nere sulle dita dei piedi e ciuffo sulla caviglia
+        for (const x of [-0.08, 0, 0.08]) g.add(at(k.cone(0.022, 0.07, '#1a2a3a', {}, 3), x, -0.455, 0.23, Math.PI / 2 + 0.2, 0, 0));
+        tufts(g, 5, 0.12, 0.02, 0.13, -0.27);
         return g;
       };
       const legL = leg();
@@ -3379,10 +3507,26 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       const belly = k.sph(0.3, '#c8dce8', {}, 8);
       belly.scale.set(1, 1.1, 0.5);
       body.add(at(belly, 0, 0.92, 0.2));
+      // tre graffi di artiglio sulla pancia e chiazza di pelo scuro sulla schiena
+      for (let i = 0; i < 3; i++) body.add(at(k.box(0.022, 0.2, 0.024, '#5a7a90'), -0.06 + i * 0.06, 0.95 - i * 0.02, 0.338 - Math.abs(i - 1) * 0.01, -0.12, 0, 0.45));
+      const back = k.sph(0.32, shade(fur, 0.7), {}, 8);
+      back.scale.set(1, 0.9, 0.5);
+      body.add(at(back, 0, 1.06, -0.2));
+      // aura di gelo: fiocchi che gli turbinano attorno
+      const frostRing = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const t = (i / 6) * Math.PI * 2;
+        frostRing.add(at(k.box(0.045, 0.045, 0.045, '#ffffff', { emissive: '#bfe8ff', ei: 1.4 }), Math.sin(t) * 0.82, 0.5 + (i % 3) * 0.4, Math.cos(t) * 0.82, t, t, 0));
+      }
+      spin.push(frostRing);
+      body.add(frostRing);
       for (let i = 0; i < 5; i++) body.add(at(k.cone(0.05, 0.22 + (i % 2) * 0.08, a, { emissive: a, ei: 0.6, opacity: 0.85 }, 5), -0.2 + i * 0.1, 1.38 - Math.abs(i - 2) * 0.04, -0.28, -0.5, 0, (i - 2) * 0.2));
       const arm = (side: number) => {
         const g = group(at(k.box(0.2, 0.36, 0.2, fur), 0, -0.18, 0), at(k.box(0.18, 0.32, 0.18, furD), 0, -0.5, 0.03), at(k.box(0.24, 0.16, 0.22, '#6a8aa0'), 0, -0.74, 0.05));
         for (const x of [-0.07, 0, 0.07]) g.add(at(k.cone(0.02, 0.09, '#1a2a3a', {}, 3), x, -0.84, 0.1, Math.PI + 0.3, 0, 0));
+        // nocche ruvide e spallaccio di ghiaccio cristallizzato
+        for (const x of [-0.07, 0, 0.07]) g.add(at(k.box(0.05, 0.04, 0.04, '#4a6a80'), x, -0.7, 0.155));
+        for (let i = 0; i < 3; i++) g.add(at(k.cone(0.04 - i * 0.008, 0.2 - i * 0.04, a, { emissive: a, ei: 0.6, opacity: 0.85 }, 5), side * (0.03 + i * 0.05), 0.06 + (i === 1 ? 0.03 : 0), -0.04 + i * 0.05, -0.2, 0, -side * (0.4 + i * 0.25)));
         tufts(g, 6, 0.1, 0.05, 0.1, -0.2);
         return at(g, side * 0.56, 1.24, 0.04);
       };
@@ -3396,11 +3540,23 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       face.scale.set(1, 0.9, 0.5);
       head.add(at(face, 0, -0.02, 0.15));
       for (const x of [-1, 1]) {
+        head.add(at(k.box(0.07, 0.055, 0.02, '#1a2a3a'), x * 0.06, 0.03, 0.214));
         head.add(at(k.box(0.05, 0.04, 0.03, '#e8fbff', P(a, 3)), x * 0.06, 0.03, 0.22));
+        // arcata sopracciliare pesante e aggrottata
+        head.add(at(k.box(0.1, 0.045, 0.06, '#3e5a6e'), x * 0.058, 0.08, 0.21, 0.15, 0, x * 0.38));
+        // corna ricurve a due pezzi con un anello più scuro
         head.add(at(k.cone(0.04, 0.14, '#e8e0c8', {}, 4), x * 0.17, 0.14, 0, 0, 0, -x * 0.7));
+        head.add(at(k.cone(0.026, 0.11, '#f4ecd6', {}, 4), x * 0.218, 0.235, -0.005, 0, 0, -x * 0.1));
+        head.add(at(k.cyl(0.03, 0.034, 0.02, '#a89a80', {}, 5), x * 0.195, 0.165, 0, 0, 0, -x * 0.7));
+        // zanne superiori che scendono sul labbro
+        head.add(at(k.cone(0.02, 0.08, '#f4ecd6', {}, 3), x * 0.055, -0.08, 0.215, Math.PI, 0, 0));
       }
+      // naso schiacciato con le narici
+      head.add(at(k.box(0.06, 0.05, 0.04, '#5a7a90'), 0, -0.02, 0.222));
+      for (const x of [-1, 1]) head.add(at(k.box(0.014, 0.014, 0.01, '#14202a'), x * 0.015, -0.035, 0.243));
       const jaw = group(at(k.box(0.16, 0.06, 0.08, '#4a6a80'), 0, 0, 0.03));
-      for (const x of [-0.05, 0.05]) jaw.add(at(k.cone(0.018, 0.07, '#f4ecd6', {}, 3), x, 0.05, 0.06));
+      for (const x of [-0.05, 0.05]) jaw.add(at(k.cone(0.024, 0.09, '#f4ecd6', {}, 3), x, 0.06, 0.06));
+      jaw.add(at(k.box(0.12, 0.03, 0.04, '#3e5a6e'), 0, -0.035, 0.05));
       at(jaw, 0, -0.1, 0.13);
       head.add(jaw);
       at(head, 0, 1.5, 0.12);
@@ -3418,9 +3574,36 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         const t = (i / 5) * Math.PI * 2;
         body.add(at(k.cone(0.05, 0.16, '#c8b898', {}, 4), Math.sin(t) * 0.2, 0.04, Math.cos(t) * 0.2, Math.cos(t) * 1.2, 0, -Math.sin(t) * 1.2));
       }
+      // venature e crepe scure lungo il gambo (dietro e ai lati, la faccia resta pulita)
+      for (let i = 0; i < 4; i++) {
+        const t = 1.3 + i * 1.2;
+        body.add(at(k.box(0.018, 0.2, 0.02, '#a8987e'), Math.sin(t) * 0.208, 0.2, Math.cos(t) * 0.208, 0.05, t, (i % 2 ? 0.25 : -0.2)));
+      }
+      // braccine-radice ai lati del gambo con le dita a uncino
+      for (const x of [-1, 1]) {
+        body.add(at(k.cyl(0.03, 0.045, 0.16, '#c8b898', {}, 5), x * 0.24, 0.22, 0.04, 0, 0, x * 0.9));
+        for (const dz of [-0.025, 0.025]) body.add(at(k.cone(0.016, 0.07, '#8a7a60', {}, 4), x * 0.32, 0.17, 0.04 + dz, 0, 0, x * 2.4));
+      }
+      // funghetto figlio cresciuto su una radice
+      body.add(at(k.cyl(0.015, 0.02, 0.06, '#e8dcc8', {}, 5), 0.2, 0.06, -0.14));
+      const baby = k.sph(0.04, c, {}, 6);
+      baby.scale.set(1, 0.6, 1);
+      body.add(at(baby, 0.2, 0.095, -0.14));
       const cap = k.sph(0.42, c, {}, 12);
       cap.scale.set(1, 0.55, 1);
       body.add(at(cap, 0, 0.5, 0));
+      // cupola più chiara in cima (luce) e bordo scuro sotto (ombra)
+      const capTop = k.sph(0.34, shade(c, 1.18), {}, 10);
+      capTop.scale.set(1, 0.5, 1);
+      body.add(at(capTop, 0, 0.6, 0));
+      body.add(at(k.cyl(0.405, 0.38, 0.05, shade(c, 0.62), {}, 12), 0, 0.455, 0));
+      // macchie scure sul bordo del cappello
+      for (let i = 0; i < 5; i++) {
+        const t = (i / 5) * Math.PI * 2 + 0.9;
+        const m = k.sph(0.06, shade(c, 0.7), {}, 6);
+        m.scale.set(1, 0.5, 1);
+        body.add(at(m, Math.sin(t) * 0.37, 0.56, Math.cos(t) * 0.37, Math.cos(t) * 0.9, 0, -Math.sin(t) * 0.9));
+      }
       // lamelle sotto il cappello
       for (let i = 0; i < 12; i++) {
         const t = (i / 12) * Math.PI * 2;
@@ -3433,14 +3616,19 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       }
       const head = new THREE.Group();
       for (const x of [-1, 1]) head.add(at(k.box(0.05, 0.06, 0.03, '#1a0e1a'), x * 0.07, 0.04, 0), at(k.box(0.025, 0.03, 0.02, a, P(a, 3)), x * 0.07, 0.05, 0.015));
+      // sopracciglia arrabbiate e bocca a denti storti
+      for (const x of [-1, 1]) head.add(at(k.box(0.07, 0.018, 0.03, '#6a4a5a'), x * 0.07, 0.085, 0.008, 0, 0, x * 0.4));
       head.add(at(k.box(0.12, 0.04, 0.03, '#2a1428'), 0, -0.05, 0));
+      for (const x of [-0.035, 0.0, 0.035]) head.add(at(k.cone(0.011, 0.03, '#f4ecd6', {}, 3), x, -0.038, 0.017, Math.PI, 0, 0));
+      for (const x of [-1, 1]) head.add(at(k.box(0.035, 0.02, 0.01, '#d89aa8'), x * 0.11, -0.01, -0.025, 0, x * 0.5, 0));
       at(head, 0, 0.24, 0.2);
       body.add(head);
       // spore che girano sopra il cappello
       const spores = new THREE.Group();
-      for (let i = 0; i < 4; i++) {
-        const t = (i / 4) * Math.PI * 2;
-        spores.add(at(k.box(0.03, 0.03, 0.03, a, P(a, 2.4)), Math.sin(t) * 0.35, 0.8 + (i % 2) * 0.1, Math.cos(t) * 0.35));
+      for (let i = 0; i < 8; i++) {
+        const t = (i / 8) * Math.PI * 2;
+        const r = i % 2 ? 0.48 : 0.35;
+        spores.add(at(k.box(0.03, 0.03, 0.03, a, P(a, 2.4)), Math.sin(t) * r, 0.78 + (i % 3) * 0.08, Math.cos(t) * r, t, t, 0));
       }
       spin.push(spores);
       body.add(spores);
@@ -3454,15 +3642,32 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       for (let i = 0; i < 4; i++) body.add(at(k.cyl(0.075 - i * 0.008, 0.07 - i * 0.008, 0.05, i % 2 ? c : a, i % 2 ? {} : P(a, 0.8), 7), 0, 0, -0.12 - i * 0.06, Math.PI / 2, 0, 0));
       // collare di pelo
       body.add(at(k.sph(0.09, '#d8d0e8', {}, 7), 0, 0.01, 0.1));
+      // ciuffi di pelo arruffato sul collare
+      for (let i = 0; i < 5; i++) {
+        const t = -1.2 + i * 0.6;
+        body.add(at(k.cone(0.03, 0.09, i % 2 ? '#d8d0e8' : '#b8b0cc', {}, 4), Math.sin(t) * 0.07, 0.06 + Math.cos(t) * 0.02, 0.07, -0.5, 0, -Math.sin(t) * 0.9));
+      }
+      // pungiglione in fondo all'addome
+      body.add(at(k.cone(0.03, 0.08, shade(c, 0.5), {}, 5), 0, 0, -0.33, -Math.PI / 2, 0, 0));
+      // sei zampette sottili ripiegate sotto il torace
+      for (const z of [0.08, 0.03, -0.03]) for (const x of [-1, 1]) {
+        body.add(at(k.cyl(0.007, 0.007, 0.1, shade(c, 0.45), {}, 3), x * 0.06, -0.06, z, 0, 0, x * 0.9));
+        body.add(at(k.cone(0.007, 0.08, shade(c, 0.45), {}, 3), x * 0.1, -0.12, z + 0.01, Math.PI, 0, -x * 0.25));
+      }
       const head = new THREE.Group();
       head.add(k.sph(0.07, shade(c, 0.7), {}, 8));
       for (const x of [-1, 1]) {
         head.add(at(k.sph(0.035, '#1a0e2a', { emissive: a, ei: 0.8 }, 6), x * 0.05, 0.01, 0.04));
+        // pupilla accesa e sopracciglio peloso aggrottato
+        head.add(at(k.sph(0.014, a, P(a, 3.2), 5), x * 0.062, 0.018, 0.066));
+        head.add(at(k.box(0.045, 0.012, 0.02, '#d8d0e8'), x * 0.042, 0.052, 0.058, 0, 0, x * 0.45));
         const ant = group(at(k.cyl(0.006, 0.006, 0.18, '#d8d0e8', {}, 3), 0, 0.09, 0));
         for (let i = 0; i < 4; i++) ant.add(at(k.box(0.05, 0.006, 0.01, '#d8d0e8'), x * 0.02, 0.06 + i * 0.03, 0, 0, 0, x * 0.4));
         head.add(at(ant, x * 0.03, 0.05, 0.02, 0.3, 0, x * 0.4));
       }
       const jaw = group(at(k.box(0.03, 0.02, 0.02, '#2a1a2a'), 0, 0, 0.02));
+      // mandibole a falce
+      for (const x of [-1, 1]) jaw.add(at(k.cone(0.008, 0.04, '#e8e0c0', {}, 3), x * 0.016, -0.018, 0.03, Math.PI, 0, x * 0.5));
       at(jaw, 0, -0.05, 0.05);
       head.add(jaw);
       at(head, 0, 0.02, 0.18);
@@ -3486,10 +3691,35 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         // gli "occhi" sulle ali e il bordo chiaro
         g.add(at(k.sph(0.06, '#1a0e2a', {}, 7), side * 0.34, 0.012, 0.08), at(k.sph(0.035, a, P(a, 2.2), 6), side * 0.34, 0.02, 0.08));
         g.add(at(k.box(0.5, 0.008, 0.02, '#e8e0f0'), side * 0.3, 0.008, 0.19, 0, side * 0.08, 0));
+        // pupilla bianca nell'occhio dell'ala
+        g.add(at(k.sph(0.014, '#ffffff', P(a, 1.6), 5), side * 0.34, 0.05, 0.08));
+        // nervature scure che partono dalla radice
+        for (const [x, z] of [[0.2, 0.21], [0.48, 0.18], [0.56, 0.02], [0.34, -0.2]] as [number, number][]) {
+          const len = Math.hypot(x, z) * 0.92;
+          g.add(at(k.box(0.01, 0.01, len, shade(c, 0.5)), side * x * 0.46, z < 0 ? -0.004 : 0, z * 0.46, 0, Math.atan2(side * x, z), 0));
+        }
+        // macchie scure sul bordo
+        for (const [x, z] of [[0.55, 0.06], [0.44, 0.2], [0.33, -0.27]] as [number, number][]) {
+          const m = k.sph(0.035, shade(c, 0.4), {}, 6);
+          m.scale.set(1, 0.2, 1);
+          g.add(at(m, side * x, z < 0 ? -0.004 : 0, z));
+        }
+        // ocello piccolo e coda allungata dell'ala posteriore, con la punta che brilla
+        g.add(at(k.sph(0.028, '#1a0e2a', {}, 6), side * 0.22, 0.0, -0.2), at(k.sph(0.015, a, P(a, 2.2), 5), side * 0.22, 0.016, -0.2));
+        g.add(at(k.box(0.035, 0.008, 0.18, shade(c, 0.6)), side * 0.2, -0.004, -0.38, 0, side * 0.2, 0));
+        g.add(at(k.sph(0.022, a, P(a, 2.2), 5), side * 0.22, -0.004, -0.47));
         return at(g, side * 0.05, 0.03, 0);
       };
       const wings = [wing(-1), wing(1)];
       body.add(...wings);
+      // polvere di spore che le danza attorno
+      const dust = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const t = (i / 6) * Math.PI * 2;
+        dust.add(at(k.box(0.025, 0.025, 0.025, a, P(a, 2.4)), Math.sin(t) * 0.5, -0.1 + (i % 3) * 0.12, Math.cos(t) * 0.5, t, t, 0));
+      }
+      spin.push(dust);
+      body.add(dust);
       return done({ head, jaw, wings, height: 0.55, hover: 1.1, kind: 'volante', style: 'morso' });
     }
 
@@ -3506,10 +3736,24 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       belly.scale.set(0.9, 0.6, 1.3);
       body.add(at(belly, 0, 0.5, 0.06));
       for (let i = 0; i < 6; i++) body.add(at(k.cone(0.06, 0.24 - Math.abs(i - 2) * 0.03, '#e8fbff', { ...frost, opacity: 0.9 }, 4), 0, 0.98 - Math.abs(i - 2) * 0.04, 0.34 - i * 0.14, -0.3, 0, 0));
+      // crepe di brina luminose sui fianchi e cristalli sulle spalle
+      for (const x of [-1, 1]) {
+        for (let i = 0; i < 3; i++) body.add(at(k.box(0.016, 0.11, 0.022, '#e8fbff', P(a, 1.6)), x * 0.352, 0.66 - i * 0.07, 0.1 - i * 0.06, 0, 0, x * (i % 2 ? 0.6 : -0.5)));
+        for (let i = 0; i < 3; i++) body.add(at(k.cone(0.035 - i * 0.006, 0.2 - i * 0.04, '#e8fbff', { ...frost, opacity: 0.9 }, 4), x * (0.12 + i * 0.06), 0.88 - i * 0.05, 0.25, -0.3, 0, -x * (0.5 + i * 0.3)));
+      }
       tail(body, 8, 0.2, 0.18, ice, 0, 0.6, -0.5, 1.75);
+      // lama di cristallo sulla punta della coda, con due alette
+      const tip = wag[wag.length - 1];
+      tip.add(at(k.cone(0.06, 0.3, '#e8fbff', { ...frost, opacity: 0.92 }, 4), 0, -0.34, 0, Math.PI, 0, 0));
+      for (const x of [-1, 1]) tip.add(at(k.cone(0.03, 0.14, '#e8fbff', { ...frost, opacity: 0.92 }, 4), x * 0.05, -0.2, 0, Math.PI, 0, x * 0.6));
       // collo lungo che si alza, testa con corna di ghiaccio
       const neck = group();
-      for (let i = 0; i < 4; i++) neck.add(at(k.sph(0.16 - i * 0.012, i % 2 ? ice : iceD, {}, 8), 0, 0.16 + i * 0.15, 0.08 + i * 0.07));
+      for (let i = 0; i < 4; i++) {
+        neck.add(at(k.sph(0.16 - i * 0.012, i % 2 ? ice : iceD, {}, 8), 0, 0.16 + i * 0.15, 0.08 + i * 0.07));
+        // spina di cristallo dietro e placca chiara sulla gola
+        neck.add(at(k.cone(0.04, 0.16, '#e8fbff', { ...frost, opacity: 0.9 }, 4), 0, 0.2 + i * 0.15, -0.06 + i * 0.07, -1.0, 0, 0));
+        neck.add(at(k.box(0.1 - i * 0.01, 0.07, 0.04, shade(ice, 1.35)), 0, 0.13 + i * 0.15, 0.2 + i * 0.07 - i * 0.012, 0.4, 0, 0));
+      }
       at(neck, 0, 0.72, 0.38, 0, 0, 0);
       body.add(neck);
       const head = new THREE.Group();
@@ -3520,9 +3764,18 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         head.add(at(k.box(0.06, 0.04, 0.04, '#e8fbff', P(a, 3.2)), x * 0.1, 0.06, 0.18));
         head.add(at(k.cone(0.045, 0.34, '#e8fbff', { ...frost, opacity: 0.92 }, 5), x * 0.1, 0.2, -0.12, -0.9, 0, x * 0.35));
         head.add(at(k.cone(0.03, 0.18, '#e8fbff', { ...frost, opacity: 0.92 }, 4), x * 0.16, 0.08, -0.08, -0.4, 0, x * 0.9));
+        // orbita scura, arcata a cresta e narici
+        head.add(at(k.box(0.08, 0.06, 0.02, '#0a1a2a'), x * 0.1, 0.06, 0.184));
+        head.add(at(k.box(0.11, 0.04, 0.13, iceD), x * 0.1, 0.115, 0.13, -0.2, 0, x * 0.32));
+        head.add(at(k.box(0.035, 0.018, 0.02, '#0a1a2a'), x * 0.05, -0.005, 0.395, 0, 0, x * 0.3));
+        // denti superiori lungo il muso
+        for (let i = 0; i < 4; i++) head.add(at(k.cone(0.014, 0.05 + (i === 0 ? 0.03 : 0), '#ffffff', {}, 3), x * 0.085, -0.115, 0.36 - i * 0.06, Math.PI, 0, 0));
       }
+      // corona di ghiaccioli dietro la testa
+      for (let i = 0; i < 3; i++) head.add(at(k.cone(0.035, 0.22 - Math.abs(i - 1) * 0.06, '#e8fbff', { ...frost, opacity: 0.92 }, 4), (i - 1) * 0.07, 0.12, -0.17, -1.2, 0, (i - 1) * 0.3));
       const jaw = group(at(k.box(0.18, 0.06, 0.3, iceD), 0, 0, 0.14));
       for (let i = 0; i < 4; i++) for (const x of [-1, 1]) jaw.add(at(k.cone(0.015, 0.06, '#ffffff', {}, 3), x * 0.07, 0.05, 0.06 + i * 0.07));
+      for (const x of [-1, 1]) jaw.add(at(k.cone(0.02, 0.1, '#e8fbff', { ...frost, opacity: 0.9 }, 4), x * 0.05, -0.06, 0.12, Math.PI + 0.4, 0, 0));
       at(jaw, 0, -0.12, 0.06);
       head.add(jaw);
       at(head, 0, 1.4, 0.72, 0.2, 0, 0);
@@ -3534,6 +3787,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         [-0.28, -0.32],
         [0.28, -0.32],
       ], 0.42, 0.12);
+      // tre artigli di ghiaccio su ogni zampa
+      for (const l of legs) for (const x of [-0.04, 0, 0.04]) l.add(at(k.cone(0.018, 0.08, '#ffffff', {}, 4), x, -0.4, 0.14, Math.PI / 2 + 0.3, 0, 0));
       // ali: membrana di ghiaccio sottile con nervature di cristallo
       const wing = (side: number) => {
         const g = new THREE.Group();
@@ -3550,6 +3805,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
           const [x, y] = pts[i];
           const len = Math.hypot(x, y);
           g.add(at(k.cyl(0.02, 0.012, len, '#e8fbff', frost, 4), side * x * 0.5, y * 0.5, -0.05 * i * 0.5, 0, 0, -Math.atan2(side * x, y)));
+          // uncino di cristallo in punta a ogni dito dell'ala
+          if (i < 4) g.add(at(k.cone(0.022, 0.12, '#ffffff', frost, 4), side * x, y, -0.05 * i, 0, 0, -Math.atan2(side * x, y)));
         }
         return at(g, side * 0.22, 0.9, 0.1);
       };
@@ -3560,6 +3817,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       for (let i = 0; i < 8; i++) {
         const t = (i / 8) * Math.PI * 2;
         snow.add(at(k.box(0.05, 0.05, 0.05, '#ffffff', { emissive: '#bfe8ff', ei: 1.4 }), Math.sin(t) * 0.95, 0.4 + (i % 4) * 0.25, Math.cos(t) * 0.95));
+        // secondo giro più largo di schegge di ghiaccio che brillano
+        if (i % 2) snow.add(at(k.cone(0.03, 0.1, '#e8fbff', P(a, 1.8), 4), Math.sin(t + 0.4) * 1.25, 0.7 + (i % 3) * 0.3, Math.cos(t + 0.4) * 1.25, t, 0, t));
       }
       spin.push(snow);
       body.add(snow);
@@ -3570,7 +3829,17 @@ function buildEnemyRaw(def: EnemyDef): Rig {
     // ─────────── Madre delle Spore: fungo gigantesco con un volto, radici-braccia, spore che piovono ───────────
     case 'boss-spore': {
       const stem = '#e0d0c0';
+      /** incolla i pezzi di un gruppo direttamente nel genitore, così si fondono in un'unica mesh */
+      const flat = (parent: THREE.Object3D, g: THREE.Object3D) => {
+        parent.add(g);
+        parent.updateMatrixWorld(true);
+        for (const ch of [...g.children]) parent.attach(ch);
+        parent.remove(g);
+      };
       const legL = group(at(k.cyl(0.12, 0.16, 0.42, '#8a7a68', {}, 6), 0, -0.2, 0), at(k.cone(0.1, 0.2, '#6a5a48', {}, 5), 0, -0.44, 0.05, Math.PI, 0, 0));
+      // dita di radice che si aggrappano al suolo
+      legL.add(at(k.cone(0.045, 0.2, '#5a4a38', {}, 4), 0, -0.43, 0.15, Math.PI / 2 + 0.35, 0, 0));
+      for (const x of [-1, 1]) legL.add(at(k.cone(0.035, 0.16, '#5a4a38', {}, 4), x * 0.12, -0.43, 0.03, 0.2, 0, x * (Math.PI / 2 + 0.35)));
       const legR = legL.clone(true);
       at(legL, -0.24, 0.46, 0);
       at(legR, 0.24, 0.46, 0);
@@ -3581,18 +3850,50 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       for (const x of [-1, 1]) {
         body.add(at(k.box(0.12, 0.1, 0.04, '#1a0e1a'), x * 0.12, 0.98, 0.33));
         body.add(at(k.box(0.06, 0.05, 0.03, a, P(a, 3.2)), x * 0.12, 0.98, 0.35));
+        body.add(at(k.box(0.025, 0.022, 0.012, '#ffffff', P(a, 4.5)), x * 0.12, 0.98, 0.368));
+        // arcate di corteccia aggrottate sopra gli occhi
+        body.add(at(k.box(0.17, 0.045, 0.06, '#6a5a48'), x * 0.12, 1.065, 0.335, 0.2, 0, x * 0.35));
+      }
+      // vene luminose e crepe che corrono sul gambo (dietro e ai lati del volto)
+      for (let i = 0; i < 5; i++) {
+        const t = 1.0 + i * 1.07;
+        const r = 0.385 - (i % 2) * 0.03;
+        body.add(at(k.box(0.024, 0.26, 0.022, i % 2 ? '#a89880' : a, i % 2 ? {} : P(a, 1.6)), Math.sin(t) * r, 0.72 + (i % 2) * 0.16, Math.cos(t) * r, 0.08, t, i % 2 ? 0.35 : -0.25));
+      }
+      // funghetti che le crescono addosso, con il puntino che brilla
+      const shroom = (sz: number) => {
+        const cp = k.sph(sz, c, {}, 6);
+        cp.scale.set(1, 0.55, 1);
+        return group(at(k.cyl(sz * 0.3, sz * 0.4, sz * 1.4, '#e8dcc8', {}, 5), 0, sz * 0.7, 0), at(cp, 0, sz * 1.4, 0), at(k.sph(sz * 0.28, a, P(a, 2), 4), 0, sz * 1.62, 0));
+      };
+      for (const [t, y, sz] of [[1.9, 0.68, 0.08], [-2.3, 0.92, 0.07], [3.0, 0.6, 0.09], [-1.6, 0.62, 0.06]]) {
+        const r = 0.42 - ((y - 0.45) / 0.7) * 0.1 - 0.01;
+        flat(body, at(shroom(sz), Math.sin(t) * r, y, Math.cos(t) * r, 0, t - Math.PI / 2, -1.07));
       }
       const head = new THREE.Group();
       at(head, 0, 1.0, 0.3);
       body.add(head);
       const jaw = group(at(k.box(0.26, 0.1, 0.05, '#1a0e1a'), 0, 0, 0));
       for (let i = 0; i < 5; i++) jaw.add(at(k.cone(0.018, 0.06, '#e8e0c0', {}, 3), -0.1 + i * 0.05, 0.06, 0.01, Math.PI, 0, 0));
+      // zanne di legno che salgono dalla mandibola
+      for (const x of [-1, 1]) jaw.add(at(k.cone(0.024, 0.12, '#d8ccb0', {}, 4), x * 0.12, -0.0, 0.03, 0, 0, -x * 0.2));
       at(jaw, 0, 0.76, 0.34);
       body.add(jaw);
       // cappello enorme a pois luminosi, lamelle, frangia che penzola
       const cap = k.sph(0.82, c, {}, 14);
       cap.scale.set(1, 0.48, 1);
       body.add(at(cap, 0, 1.32, 0));
+      // cupola chiara in cima, bordo d'ombra sotto e verruche sul cappello
+      const capTop = k.sph(0.66, shade(c, 1.16), {}, 12);
+      capTop.scale.set(1, 0.48, 1);
+      body.add(at(capTop, 0, 1.46, 0));
+      body.add(at(k.cyl(0.77, 0.73, 0.06, shade(c, 0.55), {}, 14), 0, 1.2, 0));
+      for (let i = 0; i < 7; i++) {
+        const t = (i / 7) * Math.PI * 2 + 0.5;
+        const m = k.sph(0.11, shade(c, 0.68), {}, 6);
+        m.scale.set(1, 0.45, 1);
+        body.add(at(m, Math.sin(t) * 0.74, 1.4, Math.cos(t) * 0.74, Math.cos(t) * 0.9, 0, -Math.sin(t) * 0.9));
+      }
       for (let i = 0; i < 18; i++) {
         const t = (i / 18) * Math.PI * 2;
         body.add(at(k.box(0.03, 0.06, 0.55, shade(c, 0.5)), Math.sin(t) * 0.38, 1.18, Math.cos(t) * 0.38, 0, t, 0));
@@ -3608,6 +3909,9 @@ function buildEnemyRaw(def: EnemyDef): Rig {
         const g = group(at(k.cyl(0.08, 0.11, 0.4, '#7a6a58', {}, 6), 0, -0.2, 0), at(k.cyl(0.06, 0.08, 0.36, '#6a5a48', {}, 6), 0, -0.52, 0.06));
         for (let i = 0; i < 4; i++) g.add(at(k.cone(0.025, 0.2, '#5a4a38', {}, 4), (i - 1.5) * 0.04, -0.76, 0.1, Math.PI + 0.3, 0, (i - 1.5) * 0.3));
         g.add(at(k.sph(0.06, a, P(a, 2), 6), 0, -0.4, 0.1));
+        // spine sul lato esterno e un funghetto sulla spalla
+        for (let i = 0; i < 3; i++) g.add(at(k.cone(0.03, 0.12, '#4a3a28', {}, 4), side * 0.085, -0.12 - i * 0.16, 0.02, 0, 0, -side * 1.2));
+        flat(g, at(shroom(0.06), side * 0.07, -0.06, -0.02, 0, side > 0 ? 0 : Math.PI, -1.07));
         return at(g, side * 0.5, 1.02, 0.06);
       };
       const armL = arm(-1);
@@ -3618,6 +3922,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
       for (let i = 0; i < 10; i++) {
         const t = (i / 10) * Math.PI * 2;
         spores.add(at(k.box(0.05, 0.05, 0.05, a, P(a, 2.6)), Math.sin(t) * 1.05, 0.5 + (i % 5) * 0.28, Math.cos(t) * 1.05));
+        // secondo anello di spore più minute, più largo e sfalsato
+        if (i % 2) spores.add(at(k.box(0.035, 0.035, 0.035, a, P(a, 2.2)), Math.sin(t + 0.3) * 1.35, 0.9 + (i % 3) * 0.3, Math.cos(t + 0.3) * 1.35, t, t, 0));
       }
       spin.push(spores);
       body.add(spores);
