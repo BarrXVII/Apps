@@ -286,7 +286,11 @@ export function applySnap(w: World, raw: string | Snapshot): Applied {
   let missing = false;
   if (Array.isArray(s.used)) {
     const used = new Set(s.used);
-    for (const q of w.props) if (Math.abs(q.x - w.hero.x) < 30 && Math.abs(q.z - w.hero.z) < 30) q.used = used.has(q.id);
+    for (const q of w.props) {
+      // i bauli sono di ognuno: chi si è unito tiene aperti/chiusi i suoi, non quelli di chi ospita
+      if (q.kind === 'scrigno' && q.key) continue;
+      if (Math.abs(q.x - w.hero.x) < 30 && Math.abs(q.z - w.hero.z) < 30) q.used = used.has(q.id);
+    }
   }
   const old = new Map(w.units.map((u) => [u.id, u as Smooth]));
   const units: Unit[] = [];

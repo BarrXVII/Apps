@@ -4421,6 +4421,12 @@ function guestTick(dt: number) {
     askResync();
   }
   smoothMirror(world, dt);
+  // i bauli di chi si è unito: aperti o chiusi secondo il suo salvataggio, non quello di chi ospita
+  chestT += dt;
+  if (chestT > 1) {
+    chestT = 0;
+    refreshChests(world);
+  }
   // in un menu: chi ospita tiene ferma e al riparo la nostra squadra, il mondo va avanti
   const busy = paused || modal;
   if (busy !== pauseSent) {
