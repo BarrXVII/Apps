@@ -1,0 +1,302 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DAY_SECS,
+  DAYS_PER_SEASON,
+  DAYS_PER_YEAR,
+  FESTE,
+  calendarAt,
+  calendarLine,
+  clockPhase,
+  dayIndex,
+  festaAt,
+  festaKey,
+  festaTomorrow,
+  nextFesta,
+  rawPhase,
+  seasonFish,
+  seasonWeather,
+  seasonalPhase,
+  snowCover,
+} from '../src/game/calendar';
+import { daylight } from '../src/render/sky';
+import { generateOverworld, VILLAGE } from '../src/game/overworld';
+import { FESTAIOLO, VillageSchedule, activityAt, findPath } from '../src/game/schedule';
+import { walkable } from '../src/game/dungeon';
+import { loadProfile } from '../src/game/save';
+import { ITEM_BY_ID } from '../src/game/items';
+import { stock } from '../src/game/shops';
+
+/** tempo all'inizio (mezzanotte) del giorno `day` */
+const dayStart = (day: number) => (day - 0.3) * DAY_SECS;
+/** tempo a una certa ora "vera" di un giorno */
+const at = (day: number, hour: number) => dayStart(day) + (hour / 24) * DAY_SECS;
+
+describe('il calendario', () => {
+  it('parte di mattina, il primo giorno di primavera dell’anno 1', () => {
+    const c = calendarAt(0);
+    expect(c).toEqual({ day: 0, season: 'primavera', dayInSeason: 1, year: 1 });
+    expect(clockPhase(0)).toBeGreaterThan(0.27);
+    expect(clockPhase(0)).toBeLessThan(0.33);
+  });
+
+  it('ogni stagione dura 7 giorni, poi si ricomincia', () => {
+    const seasons = Array.from({ length: DAYS_PER_YEAR + 1 }, (_, d) => calendarAt(at(d, 12)).season);
+    expect(seasons.slice(0, 7).every((s) => s === 'primavera')).toBe(true);
+    expect(seasons[7]).toBe('estate');
+    expect(seasons[14]).toBe('autunno');
+    expect(seasons[21]).toBe('inverno');
+    expect(seasons[28]).toBe('primavera');
+    expect(calendarAt(at(28, 12)).year).toBe(2);
+    expect(calendarAt(at(10, 12)).dayInSeason).toBe(4);
+    expect(DAYS_PER_SEASON).toBe(7);
+  });
+
+  it('il giorno cambia a mezzanotte e l’orologio non salta nemmeno cambiando stagione', () => {
+    for (const d of [1, 7, 14, 21, 28]) {
+      expect(dayIndex(dayStart(d) - 0.5)).toBe(d - 1);
+      expect(dayIndex(dayStart(d) + 0.5)).toBe(d);
+      const before = clockPhase(dayStart(d) - 0.5);
+      const after = clockPhase(dayStart(d) + 0.5);
+      expect(before).toBeGreaterThan(0.99);
+      expect(after).toBeLessThan(0.01);
+    }
+  });
+
+  it('l’orologio va sempre avanti', () => {
+    let prev = -1;
+    for (let t = 0; t < DAY_SECS * 30; t += 7) {
+      const T = dayIndex(t) + clockPhase(t);
+      expect(T).toBeGreaterThan(prev);
+      prev = T;
+    }
+  });
+
+  it('d’inverno la notte dura di più, d’estate di meno', () => {
+    const nightShare = (season: Parameters<typeof seasonalPhase>[1]) => {
+      let n = 0;
+      for (let i = 0; i < 1000; i++) if (daylight(seasonalPhase(i / 1000, season)) < 0.3) n++;
+      return n / 1000;
+    };
+    expect(nightShare('inverno')).toBeGreaterThan(nightShare('primavera') + 0.08);
+    expect(nightShare('estate')).toBeLessThan(nightShare('primavera') - 0.05);
+    expect(rawPhase(0)).toBeCloseTo(0.3);
+  });
+
+  it('quattro feste, una al giorno giusto della loro stagione, annunciate il giorno prima', () => {
+    expect(FESTE).toHaveLength(4);
+    const seen = new Set<string>();
+    for (let d = 0; d < DAYS_PER_YEAR; d++) {
+      const f = festaAt(at(d, 12));
+      if (!f) continue;
+      seen.add(f.id);
+      const c = calendarAt(at(d, 12));
+      expect(c.season).toBe(f.season);
+      expect(c.dayInSeason).toBe(f.day);
+      // il giorno prima si annuncia
+      expect(festaTomorrow(at(d - 1, 12))?.id).toBe(f.id);
+      // dura un giorno solo
+      expect(festaAt(at(d + 1, 12))?.id).not.toBe(f.id);
+    }
+    expect(seen.size).toBe(4);
+    expect(nextFesta(0)).toEqual({ festa: FESTE[0], days: 3 });
+    expect(festaKey(FESTE[0], at(31, 12))).toBe('disgelo:2');
+    expect(calendarLine(0)).toContain('Primavera, giorno 1');
+    for (const f of FESTE) {
+      for (const g of f.goods) expect(ITEM_BY_ID[g], g).toBeTruthy();
+      expect(ITEM_BY_ID[f.reward.item]).toBeTruthy();
+    }
+  });
+
+  it('il meteo cambia con la stagione: d’inverno al villaggio la pioggia è neve', () => {
+    const r = () => 0.99;
+    expect(seasonWeather('inverno', 'villaggio', 'pioggia', r)).toBe('neve');
+    expect(seasonWeather('inverno', 'dune', 'sabbia', r)).toBe('sabbia');
+    expect(seasonWeather('estate', 'prati', 'pioggia', () => 0.1)).toBe('sereno');
+    expect(seasonWeather('estate', 'gelo', 'tormenta', r)).toBe('neve');
+    let snow = 0;
+    for (let i = 0; i < 400; i++) if (seasonWeather('inverno', 'prati', 'sereno', Math.random) === 'neve') snow++;
+    expect(snow).toBeGreaterThan(80);
+  });
+
+  it('pesci e piatti di stagione', () => {
+    expect(seasonFish('inverno', 'villaggio', 'carpa', () => 0.05)).toBe('salmone-brina');
+    expect(seasonFish('inverno', 'dune', 'pesce-oasi', () => 0.05)).toBe('pesce-oasi');
+    expect(seasonFish('primavera', 'prati', 'persico', () => 0.1)).toBe('trota');
+    expect(seasonFish('estate', 'prati', 'carpa-dorata', () => 0)).toBe('carpa-dorata');
+    const p = loadProfile({ getItem: () => null });
+    const has = (id: string) => stock('taverna', p, { potions: 3 }).some((o) => o.id === `item:${id}`);
+    p.tempo = at(2, 12);
+    expect(has('frittata-asparagi')).toBe(true);
+    expect(has('vin-brule')).toBe(false);
+    p.tempo = at(22, 12);
+    expect(has('vin-brule')).toBe(true);
+    // le cose delle feste non si vendono nelle botteghe normali
+    expect(has('torta-zucca')).toBe(false);
+  });
+
+  it('la neve copre il terreno d’inverno e si scioglie col disgelo', () => {
+    expect(snowCover(at(3, 12))).toBe(0);
+    expect(snowCover(at(21, 12))).toBeGreaterThan(0.4);
+    expect(snowCover(at(23, 12))).toBe(1);
+    expect(snowCover(at(28, 12))).toBeGreaterThan(0);
+    expect(snowCover(at(31, 12))).toBe(0);
+  });
+
+  it('un salvataggio vecchio, senza calendario, si carica e parte dal primo giorno', () => {
+    const old = { v: 1, coins: 50, heroes: {}, team: [], tempo: 4321, quests: {} };
+    const p = loadProfile({ getItem: () => JSON.stringify(old) });
+    expect(p.tempo).toBe(4321);
+    expect(p.feste).toEqual({});
+    const bad = loadProfile({ getItem: () => JSON.stringify({ ...old, feste: { 'disgelo:1': 'x', 'zucche:1': 3, nope: [1] } }) });
+    expect(bad.feste).toEqual({ 'zucche:1': 3 });
+  });
+});
+
+describe('gli orari del villaggio', () => {
+  const d = generateOverworld();
+  const npcs = d.npcs.map((n) => ({ ...n }));
+  npcs.push({ id: FESTAIOLO, x: -99, y: -99, face: 0 });
+  const sch = new VillageSchedule(d, npcs, VILLAGE);
+  const inn = d.houses.find((h) => h.shop === 'taverna')!;
+  const inInn = (x: number, z: number) => x > inn.x && x < inn.x + inn.w && z > inn.y && z < inn.y + inn.h;
+
+  it('di giorno al lavoro, la sera alla locanda, di notte a casa', () => {
+    expect(activityAt('normale', false, 10)).toBe('lavoro');
+    expect(activityAt('normale', false, 20)).toBe('locanda');
+    expect(activityAt('normale', false, 2)).toBe('casa');
+    expect(activityAt('gufo', false, 2)).toBe('lavoro');
+    expect(activityAt('guardia', false, 3)).toBe('lavoro');
+    expect(activityAt('normale', true, 16)).toBe('festa');
+  });
+
+  it('ognuno ha una casa vera, un posto alla locanda e uno in piazza, tutti su caselle libere', () => {
+    for (const p of Object.values(sch.plans)) {
+      for (const s of [p.home, p.inn, p.square, p.work]) expect(walkable(d, s.x, s.y), `${p.id} ${s.x},${s.y}`).toBe(true);
+    }
+    expect(sch.plans.rocco.home).not.toEqual(sch.plans.rocco.work);
+    // i mercanti lontani non hanno orari
+    expect(sch.plans.melusina).toBeUndefined();
+    // la festaiola c'è
+    expect(sch.plans[FESTAIOLO]).toBeTruthy();
+  });
+
+  it('la sera molti sono alla locanda, di notte dormono e di giorno lavorano', () => {
+    // giorno 1 (estate esclusa): ore vere
+    const evening = sch.places(at(1, 20.6));
+    const atInn = evening.filter((p) => inInn(p.x, p.z) && !p.moving);
+    expect(atInn.length).toBeGreaterThan(8);
+    const night = sch.places(at(1, 23.9) + DAY_SECS * 0.08);
+    const asleep = night.filter((p) => p.asleep);
+    expect(asleep.length).toBeGreaterThan(8);
+    // il becchino e il capitano no
+    expect(night.find((p) => p.id === 'becchino')!.asleep).toBe(false);
+    expect(night.find((p) => p.id === 'capitano')!.asleep).toBe(false);
+    const noon = sch.places(at(2, 12));
+    for (const p of noon) {
+      if (p.id === FESTAIOLO) continue;
+      const w = sch.plans[p.id].work;
+      if (sch.plans[p.id].kind === 'gufo') continue;
+      expect(Math.hypot(p.x - w.x - 0.5, p.z - w.y - 0.5), p.id).toBeLessThan(0.01);
+    }
+    // la locanda non chiude: Fabio e Antonella sempre al loro posto
+    for (const t of [at(1, 3), at(1, 12), at(1, 20)]) expect(sch.atWork('fabio', t)).toBe(true);
+    expect(sch.atWork('rocco', at(2, 12))).toBe(true);
+    expect(sch.atWork('rocco', at(2, 2))).toBe(false);
+  });
+
+  it('camminano a piccoli passi, senza salti, e mai dentro i muri', () => {
+    const t0 = at(1, 17.8);
+    let prev = new Map(sch.places(t0).map((p) => [p.id, p]));
+    let moved = 0;
+    for (let t = t0; t < t0 + 260; t += 0.25) {
+      for (const p of sch.places(t)) {
+        const q = prev.get(p.id)!;
+        if (p.moving) {
+          moved++;
+          expect(walkable(d, Math.floor(p.x), Math.floor(p.z)), `${p.id} ${p.x},${p.z}`).toBe(true);
+        }
+        if (!p.away && !q.away && !p.asleep && !q.asleep) expect(Math.hypot(p.x - q.x, p.z - q.z), p.id).toBeLessThan(0.6);
+        prev.set(p.id, p);
+      }
+    }
+    expect(moved).toBeGreaterThan(100);
+    prev = new Map();
+  });
+
+  it('nei giorni di festa si radunano in piazza e arriva la festaiola', () => {
+    const fd = FESTE[0];
+    const day = (Object.keys(Array(40).fill(0)) as unknown as number[]).map(Number).find((x) => festaAt(at(x, 12))?.id === fd.id)!;
+    const party = sch.places(at(day, 17));
+    const near = party.filter((p) => Math.hypot(p.x - VILLAGE.x, p.z - VILLAGE.y) < 10 && !p.moving);
+    expect(near.length).toBeGreaterThan(10);
+    const v = party.find((p) => p.id === FESTAIOLO)!;
+    expect(v.away).toBe(false);
+    expect(sch.placeOf(FESTAIOLO, at(day + 1, 12))!.away).toBe(true);
+  });
+
+  it('i percorsi seguono le caselle libere', () => {
+    const a = sch.plans.rocco.work;
+    const b = sch.plans.rocco.inn;
+    const p = findPath(d, a.x, a.y, b.x, b.y)!;
+    expect(p).toBeTruthy();
+    expect(p.total).toBeGreaterThan(5);
+    for (const q of p.pts) expect(walkable(d, Math.floor(q.x), Math.floor(q.y))).toBe(true);
+  });
+});
+
+describe('le feste', async () => {
+  const F = await import('../src/game/feste');
+  const { NPCS } = await import('../src/game/quests');
+  const d = generateOverworld();
+
+  it('la festaiola esiste e vende solo le cose della festa', () => {
+    expect(NPCS[FESTAIOLO].name).toBe('Gelsomina');
+    const p = loadProfile({ getItem: () => null });
+    p.coins = 1000;
+    const f = FESTE[2];
+    const offers = F.festaOffers(p, f);
+    expect(offers.map((o) => o.id)).toEqual(f.goods.map((g) => `item:${g}`));
+    expect(F.buyFesta(p, f, offers[0].id)).toContain('nella bisaccia');
+    expect(p.coins).toBe(1000 - offers[0].price);
+  });
+
+  it('il premio si prende una volta sola per festa ogni anno', () => {
+    const p = loadProfile({ getItem: () => null });
+    const f = FESTE[0];
+    const t = at(3, 12);
+    const c0 = p.coins;
+    expect(F.giveReward(p, f, t)).toContain('vinta');
+    expect(p.coins).toBe(c0 + f.reward.coins);
+    expect(F.giveReward(p, f, t)).toBeNull();
+    expect(F.festaWon(p, f, at(31, 12))).toBe(false);
+  });
+
+  it('zucche nascoste e lanterne su caselle libere, uguali per tutti nello stesso anno', () => {
+    const a = F.pumpkinSpots(d, VILLAGE, 1);
+    expect(a).toHaveLength(F.HUNT_N);
+    expect(F.pumpkinSpots(d, VILLAGE, 1)).toEqual(a);
+    for (const s of a) expect(walkable(d, s.x, s.y)).toBe(true);
+    const g = new F.LanternGame(d, VILLAGE, 5);
+    expect(g.lanterns.length).toBeGreaterThanOrEqual(F.LANTERN_GOAL);
+    // si va a prendere ogni lanterna
+    for (let k = 0; k < 2000 && !g.over; k++) {
+      const l = g.lanterns.find((x) => !x.caught)!;
+      g.update(0.05, l.x, l.z);
+    }
+    expect(g.won).toBe(true);
+    expect(F.countBits(0b1011)).toBe(3);
+  });
+
+  it('la gara della zucca ha un vincitore e la danza conta i passi a tempo', () => {
+    const list = F.pumpkinContest(3);
+    expect(list).toHaveLength(3);
+    const h = F.heaviest(list);
+    for (const p of list) expect(p.kg).toBeLessThanOrEqual(list[h].kg);
+    expect(new Set(list.map((p) => p.kg)).size).toBe(3);
+    const beats = F.danceBeats(1);
+    expect(beats).toHaveLength(F.DANCE_STEPS);
+    const taken = new Set<number>();
+    expect(F.danceHit(beats[3] + 0.05, beats, taken)).toBe(3);
+    expect(F.danceHit(beats[3] + 0.3, beats, taken)).toBe(-1);
+  });
+});

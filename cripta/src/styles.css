@@ -6711,3 +6711,200 @@ button.x-trophy { cursor: pointer; width: 100%; }
 .coll-gico { font-size: 0.9rem; }
 .cat-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 2px; }
 .cat-filters .opt-chip { flex: none; }
+
+/* ───────── calendario, orari del villaggio e feste ───────── */
+.npc-label.sleep::after {
+  content: 'z z z · dorme';
+  font-size: 0.6rem;
+  color: #9fc8ff;
+  letter-spacing: 1px;
+}
+.shop-label.closed {
+  opacity: 0.85;
+  text-align: center;
+}
+.shop-label.closed::after {
+  content: attr(data-closed);
+  display: block;
+  font-size: 0.6rem;
+  color: #ffb0a0;
+}
+.cal-line {
+  text-align: center;
+  font-size: 0.78rem;
+  color: #ffe6b0;
+  margin: -2px 0 2px;
+}
+.jq-cal {
+  flex-basis: 100%;
+  margin-top: -8px;
+  font-size: 0.72rem;
+  color: #ffe6b0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.modal.dance {
+  width: min(420px, 96vw);
+  max-height: 96vh;
+  overflow: hidden;
+  gap: 6px;
+  padding: 12px 14px;
+}
+.modal.dance h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+.dance-tip {
+  text-align: center;
+  font-size: 0.72rem;
+  color: #d8c8b0;
+}
+.dance-stage {
+  position: relative;
+  height: min(52vh, 230px);
+  border-radius: 10px;
+  background: linear-gradient(#1a2a1a, #2a3a24 70%, #3a2a3a);
+  border: 1px solid #5a4a3a;
+  overflow: hidden;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+.dance-lane {
+  position: absolute;
+  inset: 0;
+}
+.dance-flower {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
+  font-style: normal;
+  font-size: 1.7rem;
+  color: #ff9ad0;
+  text-shadow: 0 0 8px #ff9ad0aa, 0 2px 0 #000;
+  opacity: 0;
+  will-change: top;
+}
+.dance-flower:nth-child(3n + 2) {
+  color: #fff27a;
+  text-shadow: 0 0 8px #fff27aaa, 0 2px 0 #000;
+}
+.dance-flower:nth-child(3n) {
+  color: #ffffff;
+}
+.dance-ring {
+  position: absolute;
+  left: 50%;
+  top: 78%;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px solid #ffe6b0;
+  box-shadow: 0 0 12px #ffe6b088;
+  transition: transform 0.08s;
+}
+.dance-ring.beat {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+.dance-ring.hit {
+  animation: dance-hit 0.3s;
+}
+.dance-ring.miss {
+  animation: dance-miss 0.3s;
+}
+@keyframes dance-hit {
+  50% {
+    border-color: #7dff9a;
+    box-shadow: 0 0 26px #7dff9a;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+}
+@keyframes dance-miss {
+  50% {
+    border-color: #ff5a5a;
+    transform: translate(-46%, -50%);
+  }
+}
+.dance-msg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  text-align: center;
+  font-family: var(--pixel);
+  font-size: 1rem;
+  color: #fff3d0;
+  text-shadow: 0 2px 0 #000;
+  pointer-events: none;
+}
+.dance-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dance-score {
+  font-family: var(--pixel);
+  font-size: 1.1rem;
+  color: #ff9ad0;
+}
+.modal.pumpkins {
+  width: min(560px, 96vw);
+  max-height: 96vh;
+  overflow: hidden;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.modal.pumpkins h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+.pumpkin-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.pumpkin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 6px;
+  white-space: normal;
+  text-align: center;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  min-height: 0;
+}
+.pumpkin-card b {
+  font-size: 0.8rem;
+}
+.pumpkin-ico {
+  font-size: 2rem;
+  line-height: 1;
+  color: #e8781a;
+  text-shadow: 0 2px 0 #7a3a0a;
+}
+.pumpkin-kg {
+  font-style: normal;
+  font-family: var(--pixel);
+  color: #ffd166;
+}
+.pumpkin-card.best {
+  border-color: #7dff9a;
+  box-shadow: 0 0 12px #7dff9a66;
+}
+.pumpkin-card.mine:not(.best) {
+  border-color: #ff6a6a;
+}
+.pumpkin-card[disabled] {
+  opacity: 1;
+}
+.pumpkin-result {
+  text-align: center;
+  font-size: 0.8rem;
+  min-height: 2.2em;
+}

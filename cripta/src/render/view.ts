@@ -26,6 +26,8 @@ import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, 
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
+import { SeasonFx } from './seasons';
+import { FestaFx } from './festa';
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
 const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
@@ -36,6 +38,12 @@ interface NpcView {
   x: number;
   z: number;
   face: number;
+  /** orari del villaggio: dove deve andare, se cammina, se dorme in casa o è seduto */
+  tx?: number;
+  tz?: number;
+  moving?: boolean;
+  asleep?: boolean;
+  sit?: boolean;
   label: HTMLDivElement;
   markEl: HTMLSpanElement;
   mark: string;
@@ -167,6 +175,9 @@ export class GameView {
   private torchLights: THREE.PointLight[] = [];
   /** cielo del mondo aperto: ora del giorno (0-1, 0 = mezzanotte) e meteo */
   sky = new Sky();
+  /** stagioni (terreno, alberi, tetti, petali/lucciole/foglie) e decorazioni delle feste */
+  seasonFx = new SeasonFx();
+  festaFx = new FestaFx();
   dayPhase = 0.4;
   private skyCols: Record<'t' | 'a' | 'haze' | 'dusk' | 'night' | 'flash' | 'hemiN' | 'sunD', THREE.Color> | null = null;
   /** quanto è notte adesso (0 giorno, 1 notte fonda): lo usano anche le luci delle torce */
@@ -244,7 +255,7 @@ export class GameView {
   // hub
   private hub = new THREE.Group();
   private hubRigs: Rig[] = [];
-  private shopLabels: { el: HTMLDivElement; x: number; z: number }[] = [];
+  private shopLabels: { el: HTMLDivElement; x: number; z: number; shop?: string; closed?: boolean }[] = [];
   private hubBanners: THREE.Mesh[] = [];
   private hubFires: THREE.PointLight[] = [];
   private hubMotes: THREE.Points | null = null;
@@ -1143,7 +1154,7 @@ export class GameView {
       el.style.color = houseShopInfo(hs.shop).color;
       el.hidden = true;
       this.overlay.append(el);
-      this.shopLabels.push({ el, x: hs.x + hs.w / 2, z: hs.door === 2 ? hs.y : hs.y + hs.h });
+      this.shopLabels.push({ el, x: hs.x + hs.w / 2, z: hs.door === 2 ? hs.y : hs.y + hs.h, shop: hs.shop });
     }
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
   }
@@ -1287,6 +1298,34 @@ export class GameView {
     }
   }
 
+  /** Orari del villaggio: un abitante va (camminando) in un posto, dorme in casa o si siede. */
+  placeNpc(id: string, x: number, z: number, face: number, moving: boolean, asleep: boolean, sit: boolean) {
+    const n = this.npcs.find((v) => v.id === id);
+    if (!n) return;
+    // salto lungo (si sveglia in casa, arriva la festaiola): niente scivolata attraverso il villaggio
+    if (n.tx === undefined || Math.hypot(x - n.x, z - n.z) > 3) {
+      n.x = x;
+      n.z = z;
+    }
+    n.tx = x;
+    n.tz = z;
+    n.face = face;
+    n.moving = moving;
+    n.asleep = asleep;
+    n.sit = sit;
+  }
+
+  /** Botteghe chiuse per la notte: l'insegna lo dice. */
+  setClosedShops(closed: Set<string>) {
+    for (const sl of this.shopLabels) {
+      const c = !!sl.shop && closed.has(sl.shop);
+      if (c === !!sl.closed) continue;
+      sl.closed = c;
+      sl.el.classList.toggle('closed', c);
+      sl.el.dataset.closed = c ? 'Chiuso, torna domattina' : '';
+    }
+  }
+
   /** La camera salta subito sull'eroe (dopo un respawn lontano). */
   snapCamera(x: number, z: number) {
     this.camTarget.set(x, 0, z);
@@ -1394,19 +1433,39 @@ export class GameView {
       sl.el.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
     }
     for (const n of this.npcs) {
+      if (n.tx !== undefined && n.tz !== undefined) {
+        // passo morbido verso il punto degli orari (chi si unisce in due riceve l'ora a scatti)
+        const k = Math.min(1, dt * 8);
+        n.x += (n.tx - n.x) * k;
+        n.z += (n.tz - n.z) * k;
+        n.rig.root.position.x = n.blob.position.x = n.x;
+        n.rig.root.position.z = n.blob.position.z = n.z;
+      }
       const near = Math.abs(n.x - hx) < 15 && Math.abs(n.z - hz) < 12;
-      this.inScene(n.rig.root, near);
-      this.inScene(n.blob, near);
+      this.inScene(n.rig.root, near && !n.asleep);
+      this.inScene(n.blob, near && !n.asleep);
+      n.label.classList.toggle('sleep', !!n.asleep);
       if (!near) {
         n.label.hidden = true;
         continue;
       }
       const dd = Math.hypot(n.x - hx, n.z - hz);
-      const want = dd < 4 ? Math.atan2(hx - n.x, hz - n.z) : n.face;
+      // chi cammina guarda dove va; chi è seduto non si gira verso l'eroe
+      const want = n.moving || n.sit ? n.face : dd < 4 ? Math.atan2(hx - n.x, hz - n.z) : n.face;
       let diff = want - n.rig.root.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      n.rig.root.rotation.y += diff * Math.min(1, dt * 5);
-      animateRig(n.rig, this.time + n.x, false, 9, 9);
+      n.rig.root.rotation.y += diff * Math.min(1, dt * (n.moving ? 7 : 5));
+      animateRig(n.rig, n.moving ? this.time * 0.78 : this.time + n.x, !!n.moving, 9, 9);
+      if (n.sit && !n.moving) {
+        // seduto al tavolo della locanda, come l'eroe sulle sedie
+        const rig = n.rig;
+        if (rig.legL) rig.legL.rotation.x = -1.45;
+        if (rig.legR) rig.legR.rotation.x = -1.4;
+        rig.body.position.y -= 0.3;
+        rig.body.position.z = -0.05;
+        if (rig.armL) rig.armL.rotation.x = -0.75;
+        if (rig.armR) rig.armR.rotation.x = -0.7;
+      }
       this.tmp.set(n.x, 2.5, n.z).project(this.camera);
       const off = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
       n.label.hidden = off || (dd > 9 && !n.mark);
@@ -2423,6 +2482,8 @@ export class GameView {
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
     if (this.ow) this.frameWorld(dt, w);
+    this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
+    this.festaFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
     if (this.house) this.frameHouse(dt);
     if (this.descent) this.updateDescent(dt, w);
     if (this.arrival) this.updateArrival(dt, w);

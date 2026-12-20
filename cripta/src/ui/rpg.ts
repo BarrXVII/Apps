@@ -295,6 +295,8 @@ export interface JournalHooks {
   armory(): void;
   map(): void;
   onClose(): void;
+  /** riga del calendario (stagione, giorno, prossima festa) */
+  calendar?(): string;
 }
 
 /** chip di una ricompensa: icona e valore */
@@ -443,6 +445,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points})`),
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),
         ),
+        hooks.calendar ? h('div', { class: 'jq-cal' }, hooks.calendar()) : null,
       ),
       h('div', { class: 'jq-cols' }, listEl, detail),
     ),

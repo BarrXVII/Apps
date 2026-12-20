@@ -125,6 +125,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(d.w / 2, 0, d.h / 2);
   ground.receiveShadow = true;
+  ground.userData.season = 'terreno';
   group.add(ground);
   // bordo del mondo: un prato scuro tutto intorno, così oltre la mappa non c'è il vuoto
   const skirt = new THREE.Mesh(new THREE.PlaneGeometry(d.w + 80, d.h + 80, 28, 24), std('#1d2a18'));
@@ -167,6 +168,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const batch = (key: string, geo: () => THREE.BufferGeometry, mat: () => THREE.Material) => {
     let b = batches.get(key);
     if (!b) batches.set(key, (b = { geo: geo(), mat: mat(), items: [] }));
+    b.mat.userData.batch = key; // le stagioni ricolorano chiome, coni, ciuffi e cespugli
     return b;
   };
   const dummy = new THREE.Object3D();
@@ -706,6 +708,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     roof.scale.set(rh, len, span / 1.732);
     roof.position.set(cx, wallH + rh * 0.5, cz);
     roof.castShadow = true;
+    roof.userData.season = 'tetto';
     group.add(roof);
     if (hs.open) {
       // bottega aperta: quattro muri sottili con il varco della porta, tetto che si sbiadisce
