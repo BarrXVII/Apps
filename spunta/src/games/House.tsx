@@ -9,6 +9,7 @@ import { DECOR, DECOR_BY_ID, DECOR_SLOTS, decorProgress, hasDecor, houseOf, SHEL
 import { unlockLabel } from '../lib/wear';
 import { ITEM_BY_ID, ITEMS } from '../lib/catalog';
 import { PippoBird, whistle } from '../components/Pippo';
+import { artVb, DecorArt, hasArt, PERCH_FIT } from '../components/HouseArt';
 import { CollectibleCard } from '../components/Card';
 import { Sheet } from '../components/Sheet';
 import { WardrobeSheet } from '../components/Wardrobe';
@@ -39,6 +40,8 @@ export default function House() {
     room.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const d = (k: DecorSlot) => DECOR_BY_ID.get(on[k])!;
+  const fit = PERCH_FIT[on.perch] ?? { below: 30 };
+  const perchTop = -artVb(on.perch)[1];
   const got = DECOR.filter((x) => hasDecor(s, x)).length;
   const pet = s.core.pet ?? newPet();
   const v = petNow(pet);
@@ -117,8 +120,10 @@ export default function House() {
   return (
     <div className="col house-wrap">
       <div ref={room} className={`house ${asleep ? 'night' : ''} ${mood === 'sad' ? 'sad' : ''}`} style={{ background: d('wall').bg }}>
-        <span className="h-ceiling" aria-hidden>{d('ceiling').emoji}</span>
-        <span className="h-art" aria-hidden>{d('art').emoji}</span>
+        <i className="h-wallshade" aria-hidden />
+        {on.art === 'a-window' && <i className="h-sunbeam" aria-hidden />}
+        <DecorArt id={on.ceiling} fallback={d('ceiling').emoji} className={`h-ceiling ${on.ceiling === 'c-lights' ? 'wide' : ''}`} />
+        <DecorArt id={on.art} fallback={d('art').emoji} className="h-art" />
         <div className="h-shelf">
           {Array.from({ length: SHELF_SIZE }, (_, i) => {
             const it = shelf[i] ? ITEM_BY_ID.get(shelf[i]!) : null;
@@ -132,14 +137,15 @@ export default function House() {
         <div className="h-floor" style={{ background: d('floor').bg }}>
           <span className="h-rug" style={{ background: d('rug').bg }} aria-hidden />
         </div>
-        <span className="h-left" aria-hidden>{d('left').emoji}</span>
-        <span className="h-right" aria-hidden>{d('right').emoji}</span>
+        <i className="h-base" aria-hidden />
+        <DecorArt id={on.left} fallback={d('left').emoji} className="h-left" />
+        <DecorArt id={on.right} fallback={d('right').emoji} className="h-right" />
         {v.clean < 35 && <span className="h-dirt" aria-hidden>{v.clean < 15 ? '🪶 💩 🪶' : '🪶 🪶'}</span>}
-        <button className={`h-pippo ${mode === 'play' ? 'playing' : ''}`} aria-label="Accarezza Pippo" onClick={tapPippo}>
+        <button className={`h-pippo ${mode === 'play' ? 'playing' : ''} ${fit.swing ? 'swinging' : ''}`} style={{ bottom: `calc(7% + ${fit.below - 13}px)` }} aria-label="Accarezza Pippo" onClick={tapPippo}>
+          <DecorArt id={on.perch} fallback={d('perch').emoji} className={`h-perch ${fit.front ? 'front' : ''}`} style={{ top: 79 - 6 - perchTop + (fit.dy ?? 0) }} />
           {chirp && mode !== 'bath' && <span className="h-chirp">{chirp}</span>}
           {asleep && !chirp && <span className="h-zzz" aria-hidden>💤</span>}
           <PippoBird size={92} sing wear={s.core.wear.on} mood={chirp ? 'happy' : mood === 'sad' ? 'worried' : mood === 'happy' ? 'happy' : 'curious'} talking={!!chirp} />
-          <span className="h-perch">{d('perch').emoji}</span>
         </button>
         {fx.map((f) => <span key={f.id} className="h-fly" style={{ left: `${f.x}%`, top: `${f.y}%` }} aria-hidden>{f.emoji}</span>)}
         {mode === 'play' && <BallGame onEnd={(n) => { setMode(null); playPet(n); play(n >= 5 ? 'sparkle' : 'pop'); say(n ? `Ne hai prese ${n} su ${BALLS}! ${n >= 6 ? 'Che campione! 🏆' : 'Ancora?'}` : 'Uffa, nessuna! 🙈', 2600); }} onCatch={() => { play('pop'); burst('⭐'); }} />}
@@ -246,7 +252,7 @@ export default function House() {
                 else play('error');
               }}
             >
-              <span className="decor-prev" style={x.bg ? { background: x.bg } : undefined}>{x.emoji}</span>
+              <span className="decor-prev" style={x.bg ? { background: x.bg } : undefined}>{hasArt(x.id) ? <DecorArt id={x.id} className="prev-art" preview /> : x.emoji}</span>
               <b className="tiny">{x.name}</b>
               {!have && (
                 <>
