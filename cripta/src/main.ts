@@ -975,6 +975,7 @@ function openTalk(id: string) {
       if (npcMark(profile, id) === "!") setTimeout(() => openTalk(id), 450);
     } else if (c.kind === "grimorio") openGrimoire();
     else if (c.kind === "negozio") openShop(c.shop);
+    else if (c.kind === "compagni") openPetMenu();
     else if (c.kind === "falegname") openCarpenter();
     else if (c.kind === "stanza") {
       // una notte alla locanda: Antonella prepara la stanza, la squadra si sveglia come nuova

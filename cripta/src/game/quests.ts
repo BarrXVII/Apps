@@ -1132,6 +1132,7 @@ export type Choice =
   | { kind: 'pesci'; label: string }
   | { kind: 'catalogo-pesci'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
+  | { kind: 'compagni'; label: string }
   | { kind: 'chiudi'; label: string };
 
 export interface Talk {
@@ -1151,6 +1152,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now())
   const extra: Choice[] = [];
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
+  if (npcId === 'serraglista') extra.push({ kind: 'compagni', label: 'I tuoi compagni' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });
   if (npc.role === 'locandiera') extra.push({ kind: 'stanza', label: `Prendi una stanza (${ROOM_PRICE} monete)` }, { kind: 'negozio', shop: 'taverna', label: 'Qualcosa da mangiare' });
