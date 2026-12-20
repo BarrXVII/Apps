@@ -433,7 +433,8 @@ export class StoryDirector {
     const extra: Choice[] = [];
     const bv = this.host.coop()?.role === 'guest' ? null : pendingBivio(p, npc);
     if (bv) extra.push({ kind: 'storia', id: `bivio:${bv.id}`, label: `⚖ ${bv.title}` });
-    for (const g of pendingGifts(p, npc)) extra.push({ kind: 'storia', id: `dono:${g.level}`, label: g.level === 5 ? '♥ Ricevi il suo dono più caro' : '♥ Ricevi un dono' });
+    // un dono alla volta (il più vecchio): le scelte del dialogo restano poche
+    for (const g of pendingGifts(p, npc).slice(0, 1)) extra.push({ kind: 'storia', id: `dono:${g.level}`, label: g.level === 5 ? '♥ Ricevi il suo dono più caro' : '♥ Ricevi un dono' });
     const clue = CLUES.find((c) => c.bond?.npc === npc && clueAvailable(p, c, this.h));
     if (clue) extra.push({ kind: 'storia', id: `indizio:${clue.id}`, label: '♥ «Posso confidarti una cosa?»' });
     else if (PERKS[npc]?.secret && hearts(p, npc) >= 2) extra.push({ kind: 'storia', id: 'confidenza', label: 'Chiedi una confidenza' });

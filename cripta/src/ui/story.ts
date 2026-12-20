@@ -71,11 +71,16 @@ export function visionOverlay(parent: HTMLElement, v: { title: string; lines: st
     raf = requestAnimationFrame(fade);
     setTimeout(() => {
       box.remove();
+      document.body.classList.remove('cine');
       tint(0);
       onDone();
     }, 450);
   };
-  box.addEventListener('click', next);
+  box.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('.cine-skip')) return;
+    e.preventDefault();
+    next();
+  });
   const off = onKeys((e) => {
     if (e.key === 'Escape') finish();
     else if (e.key === ' ' || e.key === 'Enter' || e.key === 'f' || e.key === 'F') next();
@@ -84,6 +89,7 @@ export function visionOverlay(parent: HTMLElement, v: { title: string; lines: st
     e.stopPropagation();
   });
   parent.append(box);
+  document.body.classList.add('cine');
   play('arrivo');
   return finish;
 }
@@ -117,6 +123,7 @@ export function bossIntroOverlay(parent: HTMLElement, b: { title: string; epithe
     box.classList.add('out');
     setTimeout(() => {
       box.remove();
+      document.body.classList.remove('cine');
       onDone();
     }, 380);
   };
@@ -128,6 +135,7 @@ export function bossIntroOverlay(parent: HTMLElement, b: { title: string; epithe
   });
   const t = setTimeout(finish, secs * 1000);
   parent.append(box);
+  document.body.classList.add('cine');
   return finish;
 }
 

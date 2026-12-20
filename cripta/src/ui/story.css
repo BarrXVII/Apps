@@ -419,7 +419,9 @@
   top: calc(52px + var(--sat));
   transform: translateX(-50%);
   z-index: 14;
-  max-width: min(420px, 56vw);
+  /* fra la targa dell'eroe (a sinistra) e monete/minimappa (a destra): mai sopra l'HUD */
+  max-width: min(320px, calc(100vw - 480px));
+  min-width: 180px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -457,4 +459,24 @@
   font-size: 0.8rem;
   line-height: 1.25;
   color: var(--text);
+}
+
+/* durante visioni e scene dei boss l'HUD si fa da parte: niente scritte sotto le bande */
+body.cine .hud,
+body.cine .toasts,
+body.cine .banter,
+body.cine .floor-intro,
+body.cine .npc-label,
+body.cine .shop-label,
+body.cine .quest-pin,
+body.cine .coop-tag {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.3s;
+}
+.dlg .hearts > i:not(.pxi),
+.hearts > i:not(.pxi) {
+  color: #4a3a44 !important;
+  /* i cuori diventano icone pixel: quelli ancora da guadagnare restano spenti */
+  filter: grayscale(1) brightness(0.45);
 }
