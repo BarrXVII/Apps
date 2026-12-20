@@ -4317,7 +4317,9 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   }
   if (rig.sway) {
     // follow-through: mantelli e code inseguono il corpo con una molla e oltrepassano un po' la posa
-    const target = mv * (0.2 + 0.18 * stride) + atk * 0.3 + Math.max(0, recoil) * 0.4 + ms.lean * 1.4;
+    // nelle abilità il mantello vola: indietro quando l'eroe spinge in avanti, su quando salta,
+    // e freme mentre l'energia si accumula
+    const target = mv * (0.2 + 0.18 * stride) + atk * 0.3 + Math.max(0, recoil) * 0.4 + ms.lean * 1.4 + Math.abs(push) * 1.8 + Math.abs(hop) * 0.6 + (charge >= 0 ? Math.sin(t * 22) * 0.1 * clamp01(charge) + 0.15 * clamp01(charge) : 0);
     let x = ud.cape ?? target;
     let v = ud.capeV ?? 0;
     for (let s = 0, n = Math.ceil(dt / (1 / 120)); s < n; s++) {
