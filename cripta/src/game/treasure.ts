@@ -121,7 +121,7 @@ export interface TreasureLoot {
 export function treasureLoot(spot: TreasureSpot, owned: readonly string[], rnd: () => number): TreasureLoot {
   const t = spot.tier;
   const coins = Math.round((70 + t * 38) * (0.8 + rnd() * 0.5));
-  const pool = ITEMS.filter((i) => !i.raw && !i.cooked && !i.gear && i.id !== 'pozione');
+  const pool = ITEMS.filter((i) => !i.raw && !i.cooked && !i.gear && !i.festa && i.id !== 'pozione');
   const items: Stack[] = [];
   const n = 1 + (rnd() < 0.5 ? 1 : 0);
   for (let k = 0; k < n; k++) {

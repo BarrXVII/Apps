@@ -251,7 +251,7 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
     case 'ambulante': {
       const now = ctx.now ?? new Date();
       const se = seasonOf(now);
-      const pool = ITEMS.filter((it) => !it.raw && !it.cooked && !it.gear && it.id !== 'pozione' && it.rarity >= 1);
+      const pool = ITEMS.filter((it) => !it.raw && !it.cooked && !it.gear && !it.festa && it.id !== 'pozione' && it.rarity >= 1);
       for (const it of pickDaily(pool, 5, now.getFullYear() * 7 + se * 131)) {
         const have = countItem(p.inv, it.id);
         out.push({ id: `item:${it.id}`, name: it.name, desc: `${effectLines(it).join(' · ')} · merce di ${SEASON_NAME[se]}${have ? ` · ne hai ${have}` : ''}`, price: Math.round(it.price * 0.9), tag: SEASON_NAME[se], locked: roomFor(p.inv, it.id) <= 0 ? 'bisaccia piena' : undefined });
@@ -260,7 +260,7 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
     }
     case 'mercatino': {
       const now = ctx.now ?? new Date();
-      const pool = ITEMS.filter((it) => !it.raw && !it.cooked && !it.gear && it.id !== 'pozione' && it.rarity <= 2);
+      const pool = ITEMS.filter((it) => !it.raw && !it.cooked && !it.gear && !it.festa && it.id !== 'pozione' && it.rarity <= 2);
       const day = now.getFullYear() * 400 + now.getMonth() * 32 + now.getDate();
       for (const it of pickDaily(pool, 6, day)) {
         const have = countItem(p.inv, it.id);
@@ -271,7 +271,7 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
     case 'dispensa':
       // ingredienti per i fornelli di casa: pesce crudo dei prati e dei fiumi, pane, frutta e acqua
       for (const it of ITEMS) {
-        if (it.cooked || it.gear || it.id === 'pozione' || it.kind === 'pozione' || it.rarity > 1 || (!it.raw && it.rarity > 0)) continue;
+        if (it.cooked || it.gear || it.id === 'pozione' || it.kind === 'pozione' || it.kind === 'arnese' || it.festa || it.rarity > 1 || (!it.raw && it.rarity > 0)) continue;
         const have = countItem(p.inv, it.id);
         out.push({ id: `item:${it.id}`, name: it.name, desc: `${it.raw ? 'Ingrediente: si cucina ai fornelli di casa.' : effectLines(it).join(' · ')}${have ? ` · ne hai ${have}` : ''}`, price: Math.round(it.price * (it.raw ? 1.4 : 1)), tag: it.raw ? 'ingrediente' : it.kind, locked: roomFor(p.inv, it.id) <= 0 ? 'bisaccia piena' : undefined });
       }
