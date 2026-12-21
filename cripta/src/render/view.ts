@@ -15,10 +15,12 @@ import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
 import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
+// --- talenti e compagni ---
+import { animatePet, buildPet, type PetRig } from './pets';
 import { ARMA_BY_ID } from '../game/weapons';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
-import { buildOverworld, type OverworldScene } from './overworld';
+import { buildOverworld, restoreOverworldGround, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
@@ -27,6 +29,8 @@ import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, 
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
+import { SeasonFx } from './seasons';
+import { FestaFx } from './festa';
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
 const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
@@ -37,6 +41,12 @@ interface NpcView {
   x: number;
   z: number;
   face: number;
+  /** orari del villaggio: dove deve andare, se cammina, se dorme in casa o è seduto */
+  tx?: number;
+  tz?: number;
+  moving?: boolean;
+  asleep?: boolean;
+  sit?: boolean;
   label: HTMLDivElement;
   markEl: HTMLSpanElement;
   mark: string;
@@ -47,6 +57,9 @@ interface UnitView {
   rig: Rig;
   bar?: THREE.Group;
   barFill?: THREE.Mesh;
+  /** equilibrio: barra sottile sotto la vita, gialla; lampeggia quando il mostro barcolla */
+  poiseFill?: THREE.Mesh;
+  poiseBg?: THREE.Mesh;
   tint: string;
   face: number;
   /** secondi da quando è comparso: i mostri emergono dal pavimento */
@@ -72,6 +85,8 @@ interface UnitView {
   poofIn?: number;
   /** scia luminosa dell'arma durante i colpi */
   ribbon?: { mesh: THREE.Mesh; samples: { a: THREE.Vector3; b: THREE.Vector3; t: number }[]; color: THREE.Color };
+  /** compagno animale: specie e accessorio (se cambiano, il modello si rifà) */
+  petKey?: string;
 }
 
 const RIBBON_N = 18;
@@ -155,9 +170,18 @@ export class GameView {
   private overlay: HTMLElement;
   /** obiettivo della missione seguita, deciso da main.ts a ogni fotogramma */
   questGoal: QuestGoal | null = null;
+  /** --- mondo: panchine e scavi (vedi src/mondo.ts) ---
+   * `panorama` 0..1: seduti su una panchina la camera si allontana e si abbassa piano verso il
+   * paesaggio, nella direzione `panoDir` (radianti, come `face`); `poseHook` ritocca la posa
+   * dell'eroe (lo scavo) dopo l'animazione normale. */
+  panorama = 0;
+  panoDir = 0;
+  private panoK = 0;
+  poseHook: ((u: Unit, rig: Rig, dt: number) => void) | null = null;
   private questMark: QuestMarker | null = null;
   /** dentro casa: l'interno e, da parte, il mondo aperto nascosto (non si ricostruisce all'uscita) */
   private house: HouseView | null = null;
+  private tower: THREE.Group | null = null;
   private outside: { ow: OverworldScene; owData: OverworldData; bg: THREE.Scene['background']; fog: THREE.Scene['fog']; far: number } | null = null;
   private time = 0;
 
@@ -168,6 +192,9 @@ export class GameView {
   private torchLights: THREE.PointLight[] = [];
   /** cielo del mondo aperto: ora del giorno (0-1, 0 = mezzanotte) e meteo */
   sky = new Sky();
+  /** stagioni (terreno, alberi, tetti, petali/lucciole/foglie) e decorazioni delle feste */
+  seasonFx = new SeasonFx();
+  festaFx = new FestaFx();
   dayPhase = 0.4;
   private skyCols: Record<'t' | 'a' | 'haze' | 'dusk' | 'night' | 'flash' | 'hemiN' | 'sunD', THREE.Color> | null = null;
   /** quanto è notte adesso (0 giorno, 1 notte fonda): lo usano anche le luci delle torce */
@@ -245,7 +272,7 @@ export class GameView {
   // hub
   private hub = new THREE.Group();
   private hubRigs: Rig[] = [];
-  private shopLabels: { el: HTMLDivElement; x: number; z: number }[] = [];
+  private shopLabels: { el: HTMLDivElement; x: number; z: number; shop?: string; closed?: boolean }[] = [];
   private hubBanners: THREE.Mesh[] = [];
   private hubFires: THREE.PointLight[] = [];
   private hubMotes: THREE.Points | null = null;
@@ -299,6 +326,10 @@ export class GameView {
     });
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
+    // Il telefono può perdere la grafica (memoria piena, app in secondo piano). three.js la
+    // ricrea da solo, ma le texture dipinte e poi liberate (il terreno) vanno ridipinte.
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    canvas.addEventListener('webglcontextrestored', () => restoreOverworldGround());
     // ombre del sole e della luna solo nel mondo aperto, per alberi, case e rocce: sotto i
     // personaggi resta la macchia scura degli anni '90
     this.renderer.shadowMap.enabled = true;
@@ -920,6 +951,14 @@ export class GameView {
     this.heroLight.intensity = 16;
     this.heroLight.distance = 10;
 
+    this.buildLevel(d, this.level);
+
+    this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
+  }
+
+  /** Pavimento, muri, colonne, torce e scale di un piano (dentro `parent`). */
+  private buildLevel(d: DungeonData, parent: THREE.Object3D) {
+    const th = d.theme;
     let floors = 0;
     let walls = 0;
     let pillars = 0;
@@ -983,8 +1022,8 @@ export class GameView {
           capMesh.setMatrixAt(wi++, this.dummy.matrix);
         }
       }
-    this.level.add(floorMesh, wallMesh, capMesh);
-    if (pillars) this.level.add(pillarMesh);
+    parent.add(floorMesh, wallMesh, capMesh);
+    if (pillars) parent.add(pillarMesh);
 
     // Detriti, ossa e funghi qua e là
     const debris = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.09), new THREE.MeshStandardMaterial({ color: th.wallTop, flatShading: true }), 300);
@@ -1001,7 +1040,7 @@ export class GameView {
       }
     debris.count = di;
     debris.receiveShadow = true;
-    this.level.add(debris);
+    parent.add(debris);
 
     // Torce
     for (const t of d.torches) {
@@ -1012,7 +1051,7 @@ export class GameView {
       stick.rotation.set(t.ny * 0.4, 0, -t.nx * 0.4);
       const flame = this.flame(th.light);
       flame.position.set(x + t.nx * 0.07, 1.2, z + t.ny * 0.07);
-      this.level.add(stick, flame);
+      parent.add(stick, flame);
       this.torches.push({ x, z, flame, phase: rnd() * 10 });
     }
 
@@ -1042,9 +1081,71 @@ export class GameView {
     this.portal = new StairsPortal(th.wallTop, d.boss);
     this.stairs.add(this.portal.root);
     this.stairs.position.set(sx, 0, sz);
-    this.level.add(this.stairs);
+    parent.add(this.stairs);
+  }
 
+  /** Torre dell'Infinito: il mondo aperto resta da parte, come entrando in un edificio. */
+  enterTower(d: DungeonData) {
+    this.sky.group.visible = false;
+    if (this.tower) {
+      // piano nuovo: via quello vecchio
+      this.clearGame();
+      this.disposeGroup(this.tower);
+      this.tower = null;
+    } else {
+      if (!this.ow || !this.owData || this.house) return;
+      this.clearGame();
+      this.questMark?.dispose();
+      this.questMark = null;
+      this.outside = { ow: this.ow, owData: this.owData, bg: this.scene.background, fog: this.scene.fog, far: this.camera.far };
+      this.ow.group.visible = false;
+      for (const n of this.npcs) {
+        n.rig.root.visible = false;
+        n.blob.visible = false;
+        n.label.hidden = true;
+      }
+      for (const sl of this.shopLabels) sl.el.hidden = true;
+      this.ow = null;
+      this.owData = null;
+    }
+    this.tower = new THREE.Group();
+    this.buildLevel(d, this.tower);
+    this.tower.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (m) for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
+    });
+    this.level.add(this.tower);
+    const th = d.theme;
+    this.scene.background = new THREE.Color(th.fog);
+    this.scene.fog = new THREE.Fog(th.fog, 14, 34);
+    this.hemi.color.set('#d8d0ff');
+    this.hemi.groundColor.set('#2a2018');
+    this.hemi.intensity = 1.1;
+    this.sun.color.set('#ffe7c2');
+    this.sun.intensity = 1.2;
+    this.heroLight.color.set(th.light);
+    this.heroLight.intensity = 9;
+    this.heroLight.distance = 11;
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
+  }
+
+  private disposeGroup(g: THREE.Object3D) {
+    g.removeFromParent();
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const mm of Array.isArray(m.material) ? m.material : [m.material]) mm.dispose();
+    });
+  }
+
+  /** Esce dalla torre: torna il mondo aperto. */
+  leaveTower() {
+    if (!this.tower || !this.outside) return;
+    this.clearGame();
+    this.disposeGroup(this.tower);
+    this.tower = null;
+    this.restoreOutside();
   }
 
   private clearWorld() {
@@ -1163,7 +1264,7 @@ export class GameView {
       el.style.color = houseShopInfo(hs.shop).color;
       el.hidden = true;
       this.overlay.append(el);
-      this.shopLabels.push({ el, x: hs.x + hs.w / 2, z: hs.door === 2 ? hs.y : hs.y + hs.h });
+      this.shopLabels.push({ el, x: hs.x + hs.w / 2, z: hs.door === 2 ? hs.y : hs.y + hs.h, shop: hs.shop });
     }
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
   }
@@ -1233,6 +1334,12 @@ export class GameView {
       }
     });
     this.house = null;
+    this.restoreOutside();
+  }
+
+  /** Rimette il mondo aperto com'era prima di entrare (casa, edificio o torre). */
+  private restoreOutside() {
+    if (!this.outside) return;
     const o = this.outside;
     this.outside = null;
     this.ow = o.ow;
@@ -1258,7 +1365,7 @@ export class GameView {
   }
 
   get indoors() {
-    return !!this.house;
+    return !!this.house || !!this.tower;
   }
 
   /** Vita della casa: il fuoco che tremola, braci e vapore che salgono, pulviscolo nella luce. */
@@ -1307,6 +1414,42 @@ export class GameView {
     }
   }
 
+  /** Orari del villaggio: un abitante va (camminando) in un posto, dorme in casa o si siede. */
+  placeNpc(id: string, x: number, z: number, face: number, moving: boolean, asleep: boolean, sit: boolean) {
+    const n = this.npcs.find((v) => v.id === id);
+    if (!n) return;
+    // salto lungo (si sveglia in casa, arriva la festaiola): niente scivolata attraverso il villaggio
+    if (n.tx === undefined || Math.hypot(x - n.x, z - n.z) > 3) {
+      n.x = x;
+      n.z = z;
+    }
+    n.tx = x;
+    n.tz = z;
+    n.face = face;
+    n.moving = moving;
+    n.asleep = asleep;
+    n.sit = sit;
+  }
+
+  /** Botteghe chiuse per la notte: l'insegna lo dice. */
+  setClosedShops(closed: Set<string>) {
+    for (const sl of this.shopLabels) {
+      const c = !!sl.shop && closed.has(sl.shop);
+      if (c === !!sl.closed) continue;
+      sl.closed = c;
+      sl.el.classList.toggle('closed', c);
+      sl.el.dataset.closed = c ? 'Chiuso, torna domattina' : '';
+    }
+  }
+
+  // --- storia: scene dei boss e visioni ---
+  /** camera da cinema: guarda qui invece che l'eroe, più o meno vicina (null = segue l'eroe) */
+  cine: { x: number; z: number; zoom: number } | null = null;
+  /** seppia delle visioni (0-1) */
+  setSepia(k: number) {
+    this.pixel.setSepia(k);
+  }
+
   /** La camera salta subito sull'eroe (dopo un respawn lontano). */
   snapCamera(x: number, z: number) {
     this.camTarget.set(x, 0, z);
@@ -1327,6 +1470,8 @@ export class GameView {
     else this.night += ((1 - day) - this.night) * Math.min(1, dt * 2);
     const n = this.night;
     this.sky.update(dt, this.camTarget.x, this.camTarget.z, this.time, false);
+    this.ow.ground.tick(this.camTarget.x, this.camTarget.z);
+    this.ow.mondo.animate(this.time, dt, this.camTarget.x, this.camTarget.z);
     const L = this.sky.look();
     // colori riusati: nessun oggetto nuovo a ogni fotogramma
     const C = (this.skyCols ??= { t: new THREE.Color(), a: new THREE.Color(), haze: new THREE.Color('#a8b8c8'), dusk: new THREE.Color('#d8865a'), night: new THREE.Color('#0a0f1e'), flash: new THREE.Color('#e8f0ff'), hemiN: new THREE.Color('#5a6ab0'), sunD: new THREE.Color('#ff9a5a') });
@@ -1346,8 +1491,9 @@ export class GameView {
       fog.far = L.fogFar * (1 - n * 0.05);
       this.skySnap = false;
     }
-    fog.near += (L.fogNear * (1 - n * 0.1) - fog.near) * Math.min(1, dt);
-    fog.far += (L.fogFar * (1 - n * 0.05) - fog.far) * Math.min(1, dt);
+    fog.near += (L.fogNear * (1 - n * 0.1) + this.panoK * 10 - fog.near) * Math.min(1, dt);
+    fog.far += (L.fogFar * (1 - n * 0.05) + this.panoK * 30 - fog.far) * Math.min(1, dt);
+    this.camera.far = 60 + this.panoK * 40;
     // il cielo (luce ambiente) è sempre un po' blu: le ombre del sole caldo si leggono bluastre
     // il brutto tempo toglie soprattutto il sole: il cielo resta, così l'ombra non diventa nera
     this.hemi.intensity = R.hemiI * (1 - L.dim * 0.5) + this.sky.flash * 1.6;
@@ -1451,19 +1597,39 @@ export class GameView {
       sl.el.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
     }
     for (const n of this.npcs) {
+      if (n.tx !== undefined && n.tz !== undefined) {
+        // passo morbido verso il punto degli orari (chi si unisce in due riceve l'ora a scatti)
+        const k = Math.min(1, dt * 8);
+        n.x += (n.tx - n.x) * k;
+        n.z += (n.tz - n.z) * k;
+        n.rig.root.position.x = n.blob.position.x = n.x;
+        n.rig.root.position.z = n.blob.position.z = n.z;
+      }
       const near = Math.abs(n.x - hx) < 15 && Math.abs(n.z - hz) < 12;
-      this.inScene(n.rig.root, near);
-      this.inScene(n.blob, near);
+      this.inScene(n.rig.root, near && !n.asleep);
+      this.inScene(n.blob, near && !n.asleep);
+      n.label.classList.toggle('sleep', !!n.asleep);
       if (!near) {
         n.label.hidden = true;
         continue;
       }
       const dd = Math.hypot(n.x - hx, n.z - hz);
-      const want = dd < 4 ? Math.atan2(hx - n.x, hz - n.z) : n.face;
+      // chi cammina guarda dove va; chi è seduto non si gira verso l'eroe
+      const want = n.moving || n.sit ? n.face : dd < 4 ? Math.atan2(hx - n.x, hz - n.z) : n.face;
       let diff = want - n.rig.root.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      n.rig.root.rotation.y += diff * Math.min(1, dt * 5);
-      animateRig(n.rig, this.time + n.x, false, 9, 9);
+      n.rig.root.rotation.y += diff * Math.min(1, dt * (n.moving ? 7 : 5));
+      animateRig(n.rig, n.moving ? this.time * 0.78 : this.time + n.x, !!n.moving, 9, 9);
+      if (n.sit && !n.moving) {
+        // seduto al tavolo della locanda, come l'eroe sulle sedie
+        const rig = n.rig;
+        if (rig.legL) rig.legL.rotation.x = -1.45;
+        if (rig.legR) rig.legR.rotation.x = -1.4;
+        rig.body.position.y -= 0.3;
+        rig.body.position.z = -0.05;
+        if (rig.armL) rig.armL.rotation.x = -0.75;
+        if (rig.armR) rig.armR.rotation.x = -0.7;
+      }
       this.tmp.set(n.x, 2.5, n.z).project(this.camera);
       const off = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
       n.label.hidden = off || (dd > 9 && !n.mark);
@@ -1753,6 +1919,21 @@ export class GameView {
         }
         case 'parata':
           this.parryFx(e.id, e.x, e.z, e.fx, e.fz, e.perfect);
+          break;
+        case 'capriola':
+          // sbuffo di polvere alla partenza, dietro l'eroe
+          this.burst(e.x - e.fx * 0.3, 0.12, e.z - e.fz * 0.3, '#b8a890', 10, 1.6);
+          break;
+        case 'barcolla':
+          this.ring(e.x, e.z, 1.4, '#ffc14a');
+          this.burst(e.x, 1.2, e.z, '#ffe28a', 16, 2.2);
+          break;
+        case 'esecuzione':
+          // lampo rosso, anello che si allarga e una pioggia di scintille sul bersaglio
+          this.ring(e.tx, e.tz, 2.6, '#ff4a2a');
+          this.burst(e.tx, 1.0, e.tz, '#ff6b4a', 40, 4.5);
+          this.burst(e.tx, 1.2, e.tz, '#fff1a8', 18, 3);
+          this.column(e.tx, e.tz, '#ff6b4a');
           break;
         case 'impatto-scudo':
           this.skillFx.shieldImpact(e.x, e.z, e.fx, e.fz, e.color);
@@ -2292,12 +2473,17 @@ export class GameView {
     const t = this.time;
 
     // Camera dall'alto, un po' inclinata; si allontana sugli schermi stretti.
-    this.camTarget.x += (h.x - this.camTarget.x) * Math.min(1, dt * 7);
-    this.camTarget.z += (h.z - this.camTarget.z) * Math.min(1, dt * 7);
+    const cine = this.cine;
+    const follow = cine ? Math.min(1, real * 2.2) : Math.min(1, dt * 7);
+    this.camTarget.x += ((cine ? cine.x : h.x) - this.camTarget.x) * follow;
+    this.camTarget.z += ((cine ? cine.z : h.z) - this.camTarget.z) * follow;
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch);
-    const elev = (55 * Math.PI) / 180;
+    // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
+    this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
+    const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1);
+    const elev = ((55 - pk * 24) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
     const st = this.time * 34;
@@ -2306,9 +2492,9 @@ export class GameView {
     // la camera si muove a passi di un pixel della grafica a bassa risoluzione: così bordi sottili,
     // recinti e fili d'erba non tremolano mentre cammini (a ogni mezzo pixel cambiavano forma)
     const px = (2 * distance * Math.tan(vfov / 2)) / Math.max(1, this.pixel.height);
-    const ctx = Math.round((this.camTarget.x + kx) / px) * px;
+    const ctx = Math.round((this.camTarget.x + kx + Math.sin(this.panoDir) * pk * 7) / px) * px;
     const pz = px / Math.sin(elev);
-    const ctz = Math.round((this.camTarget.z + kz) / pz) * pz;
+    const ctz = Math.round((this.camTarget.z + kz + Math.cos(this.panoDir) * pk * 7) / pz) * pz;
     this.camera.position.set(
       ctx + (Math.sin(st * 1.7) * 0.6 + Math.sin(st * 3.1) * 0.4) * shake * 0.5,
       Math.sin(elev) * distance + (Math.sin(st * 2.3) * 0.6 + Math.sin(st * 4.3) * 0.4) * shake * 0.5,
@@ -2409,6 +2595,13 @@ export class GameView {
         }
         continue;
       }
+      // compagno con un collare o una bandana nuovi: il modello si rifà
+      if (v && u.kind === 'compagno' && v.petKey !== `${u.pet?.sp}|${u.pet?.acc ?? ''}`) {
+        this.disposeRig(v.rig);
+        this.dropExtras(v);
+        this.units.delete(u.id);
+        v = undefined;
+      }
       if (!v) {
         v = this.makeUnitView(u, w);
         this.units.set(u.id, v);
@@ -2419,6 +2612,11 @@ export class GameView {
       if (seen.has(id)) continue;
       this.units.delete(id);
       this.dropExtras(v);
+      if (v.petKey !== undefined) {
+        // il compagno cambiato o mandato a casa sparisce in uno sbuffo
+        this.poofs.push({ rig: v.rig, t: 0, s: v.rig.root.scale.x });
+        continue;
+      }
       if (v.hero && this.swapT > 0) {
         // cambio d'eroe: chi esce sparisce nel fumo invece di cadere
         this.poofs.push({ rig: v.rig, t: 0, s: v.rig.root.scale.x });
@@ -2498,6 +2696,8 @@ export class GameView {
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
     if (this.ow) this.frameWorld(dt, w);
+    this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
+    this.festaFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
     if (this.house) this.frameHouse(dt);
     if (this.descent) this.updateDescent(dt, w);
     if (this.arrival) this.updateArrival(dt, w);
@@ -2639,8 +2839,8 @@ export class GameView {
       let v = this.props.get(p.id);
       if (!v) {
         v = buildProp(p);
-        v.used = p.used && p.kind !== 'vaso';
-        if (p.kind === 'vaso' && p.used) v.root.visible = false;
+        v.used = p.used && p.kind !== 'vaso' && p.kind !== 'barile';
+        if ((p.kind === 'vaso' || p.kind === 'barile') && p.used) v.root.visible = false;
         // fermi come il resto del mondo: niente vertici che tremano mentre la camera scorre
         v.root.traverse((o) => {
           const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -2679,6 +2879,7 @@ export class GameView {
       const def = heroById(s.def.id);
       rig = buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
+    else if (u.kind === 'compagno' && u.pet) rig = buildPet(u.pet.sp, u.pet.acc);
     else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
@@ -2687,6 +2888,7 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
+    if (u.kind === 'compagno') v.petKey = `${u.pet?.sp}|${u.pet?.acc ?? ''}`;
     // il nuovo eroe del cambio esce dalla nuvola di fumo
     if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;
     // le evocazioni arrivano con un cerchio magico e una colonna di luce
@@ -2707,10 +2909,19 @@ export class GameView {
       bg.renderOrder = 11;
       fill.renderOrder = 12;
       bar.add(frame, bg, fill);
+      const pbg = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.05), new THREE.MeshBasicMaterial({ color: '#0a0506', depthTest: false, toneMapped: false }));
+      const pfill = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.03), new THREE.MeshBasicMaterial({ color: '#ffc14a', depthTest: false, toneMapped: false }));
+      pbg.position.set(0, -0.11, 0.001);
+      pfill.position.set(0, -0.11, 0.002);
+      pbg.renderOrder = 11;
+      pfill.renderOrder = 12;
+      bar.add(pbg, pfill);
       bar.visible = false;
       this.scene.add(bar);
       v.bar = bar;
       v.barFill = fill;
+      v.poiseFill = pfill;
+      v.poiseBg = pbg;
     }
     return v;
   }
@@ -2788,9 +2999,12 @@ export class GameView {
     const guarding = u.kind === 'eroe' && u.guard > 0 && !u.cast;
     // in guardia l'eroe resta nella posa "guardia" a braccia chiuse, con un tremito quando para
     const charge = u.cast ? Math.min(1, u.cast.t / u.cast.max) : guarding ? Math.min(0.98, 0.4 + u.guard * 4) : -1;
-    // mostri: la carica del colpo (0 → 1) diventa una posa d'anticipazione diversa per ogni tipo
-    const tell = u.kind !== 'eroe' && u.state === 'attacco' && u.atkAnim > 1 ? Math.min(1, Math.max(0, 1 - u.stateT / 0.3)) : -1;
-    animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, tell >= 0 ? 9 : u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge, tell);
+    if (v.petKey !== undefined) animatePet(rig as PetRig, u, this.time, frozen ? 0 : dt);
+    else {
+      // mostri: la carica del colpo (0 → 1) diventa una posa d'anticipazione diversa per ogni tipo
+      const tell = u.kind !== 'eroe' && u.state === 'attacco' && u.atkAnim > 1 ? Math.min(1, Math.max(0, 1 - u.stateT / 0.3)) : -1;
+      animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, tell >= 0 ? 9 : u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge, tell);
+    }
     if (u.kind === 'eroe') this.updateGuard(u, rig, dt);
     if (u.sit) {
       // seduto: gambe in avanti, bacino giù sulla sedia, braccia appoggiate davanti, respiro tranquillo
@@ -2802,6 +3016,7 @@ export class GameView {
       if (rig.armL) rig.armL.rotation.x = -0.75;
       if (rig.armR) rig.armR.rotation.x = -0.7;
     }
+    this.poseHook?.(u, rig, dt);
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);
@@ -2825,6 +3040,29 @@ export class GameView {
       rig.body.rotation.x += 0.45;
       if (rig.armR) rig.armR.rotation.x = 0.9;
       if (rig.armL) rig.armL.rotation.x = 0.7;
+    }
+    // capriola: si raccoglie, fa un giro completo in avanti e si rialza schiacciandosi un poco
+    if (u.roll) {
+      const k = Math.min(1, u.roll.t / u.roll.max);
+      const e = 1 - Math.pow(1 - k, 2.2);
+      rig.body.rotation.x += e * Math.PI * 2;
+      rig.root.position.y += Math.sin(k * Math.PI) * 0.22;
+      if (rig.legL) rig.legL.rotation.x = -1.3 * Math.sin(k * Math.PI);
+      if (rig.legR) rig.legR.rotation.x = -1.2 * Math.sin(k * Math.PI);
+      if (rig.armL) rig.armL.rotation.x = -1.1;
+      if (rig.armR) rig.armR.rotation.x = -1.0;
+      const sq = 1 - Math.sin(k * Math.PI) * 0.18;
+      rig.body.scale.set(rig.body.scale.x / Math.sqrt(sq), rig.body.scale.y * sq, rig.body.scale.z / Math.sqrt(sq));
+      v.trail = (v.trail ?? 0) + dt;
+      if (v.trail > 0.03) {
+        v.trail = 0;
+        this.particles.push({ x: u.x + (Math.random() - 0.5) * 0.3, y: 0.08, z: u.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 0.8, vy: 0.4 + Math.random() * 0.4, vz: (Math.random() - 0.5) * 0.8, life: 0, max: 0.4, size: 0.07, color: new THREE.Color('#b0a088'), g: 0.6 });
+      }
+    }
+    // barcolla: ondeggia sul posto, la testa ciondola
+    if ((u.stagger ?? 0) > 0 && !u.dead) {
+      rig.body.rotation.z += Math.sin(this.time * 7 + u.id) * 0.22;
+      rig.body.rotation.x += 0.18 + Math.sin(this.time * 4.3) * 0.08;
     }
     // carica con lo scudo: braccio dello scudo puntato avanti, cupola di energia che lo segue
     if (u.dash?.kind === 'scudo') {
@@ -2863,7 +3101,9 @@ export class GameView {
 
     // Barra della vita dei mostri
     if (v.bar && v.barFill) {
-      const show = u.hp < u.maxHp;
+      const staggered = (u.stagger ?? 0) > 0;
+      const poiseK = u.poiseMax ? Math.max(0, (u.poise ?? u.poiseMax) / u.poiseMax) : 1;
+      const show = u.hp < u.maxHp || poiseK < 1 || staggered;
       v.bar.visible = show;
       if (show) {
         v.bar.position.set(u.x, rig.height * u.scale + 0.35 + rig.hover, u.z);
@@ -2871,6 +3111,14 @@ export class GameView {
         const k = Math.max(0, u.hp / u.maxHp);
         v.barFill.scale.x = Math.max(0.001, k);
         v.barFill.position.x = -0.33 * (1 - k);
+        if (v.poiseFill && v.poiseBg) {
+          const pk = staggered ? 1 : poiseK;
+          const showP = staggered || poiseK < 1;
+          v.poiseFill.visible = v.poiseBg.visible = showP;
+          v.poiseFill.scale.x = Math.max(0.001, pk);
+          v.poiseFill.position.x = -0.29 * (1 - pk);
+          (v.poiseFill.material as THREE.MeshBasicMaterial).color.set(staggered ? (Math.sin(this.realTime * 18) > 0 ? '#ffffff' : '#ff6b4a') : '#ffc14a');
+        }
       }
     }
 

@@ -25,11 +25,19 @@ export interface HudInfo {
   points: number;
   /** NPC abbastanza vicino per parlarci */
   npc: string | null;
+  /** cosa fa il tasto con l'NPC vicino (di base "Parla"; "Bussa" se dorme in casa) */
+  npcVerb?: string;
+  /** testo del pulsante "usa" vicino a un luogo della storia (default: "Parla") */
+  useLabel?: string;
   quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null;
   /** ora e tempo atmosferico, es. "☾ 22:10 ☂" (vuoto al chiuso) */
   sky?: string;
   /** acqua a portata di canna (e niente di meglio da usare) */
   fish?: boolean;
+  /** il proprio compagno animale qui accanto: si accarezza */
+  pet?: string | null;
+  /** azione del mondo aperto senza oggetto (es. "Scava" sul punto di una mappa del tesoro) */
+  act?: { label: string; name: string; kind: string } | null;
 }
 
 export class Hud {
@@ -93,6 +101,8 @@ export class Hud {
   private stick: HTMLElement;
   private knob: HTMLElement;
   private blockBtn: HTMLButtonElement;
+  private dodgeBtn: HTMLButtonElement;
+  private atkLabel: HTMLElement;
   private fpsEl: HTMLElement;
   private fpsAcc = 0;
   private fpsN = 0;
@@ -171,7 +181,9 @@ export class Hud {
     this.skill2Cd = h('span', { class: 'cd' });
     this.skill2Name = h('span', { class: 'ab-label' });
     this.skill2Btn = h('button', { class: 'ab-btn skill skill2', type: 'button', 'aria-label': 'Seconda abilità' }, h('span', { class: 'stone' }, h('span', { class: 'stone-in' }, h('span', { class: 'ab-icon' }, '✧'), this.skill2Cd)), this.skill2Name);
-    this.atkBtn = h('button', { class: 'atk-btn', type: 'button', 'aria-label': 'Attacca' }, h('span', { class: 'atk-in' }, h('span', { class: 'atk-icon' }, '⚔')));
+    this.atkLabel = h('span', { class: 'atk-exec', 'aria-hidden': 'true' }, 'Esegui!');
+    this.atkBtn = h('button', { class: 'atk-btn', type: 'button', 'aria-label': 'Attacca' }, h('span', { class: 'atk-in' }, h('span', { class: 'atk-icon' }, '⚔')), this.atkLabel);
+    this.dodgeBtn = h('button', { class: 'dodge-btn', type: 'button', 'aria-label': 'Capriola' }, h('span', { class: 'dodge-in' }, h('span', { class: 'dodge-icon' })), h('span', { class: 'ab-label' }, 'Schiva'));
     this.blockBtn = h('button', { class: 'block-btn', type: 'button', 'aria-label': 'Para' }, h('span', { class: 'block-in' }, h('span', { class: 'block-icon' }, '🛡')), h('span', { class: 'ab-label' }, 'Para'));
     this.fpsEl = h('div', { class: 'hud-fps', hidden: true });
     this.sprintBtn = h('button', { class: 'sprint-btn', type: 'button', 'aria-label': 'Corri' }, h('span', { class: 'sprint-in' }, h('span', { class: 'sprint-icon' })), h('span', { class: 'ab-label' }, 'Corri'));
@@ -229,7 +241,7 @@ export class Hud {
       h('div', { class: 'touch-zone' }),
       this.stick,
       team,
-      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn, this.sprintBtn),
+      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn, this.sprintBtn, this.dodgeBtn),
       this.fpsEl,
       this.needAlert,
     );
@@ -271,6 +283,11 @@ export class Hud {
       this.blockBtn.classList.remove('down');
       if (this.world) this.world.input.block = false;
     };
+    this.dodgeBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (this.world) this.world.input.dodge = true;
+    });
     this.blockBtn.addEventListener('pointerdown', blockDown);
     this.blockBtn.addEventListener('pointerup', blockUp);
     this.blockBtn.addEventListener('pointercancel', blockUp);
@@ -342,6 +359,7 @@ export class Hud {
       if (k === 'f' || k === 'enter') this.world.input.use = true;
       if (k === 'h') this.world.input.potion = true;
       if (k === 'b') this.world.input.block = true;
+      if ((k === 'c' || k === 'x') && !e.repeat) this.world.input.dodge = true;
       if (k === 'i') handlers.bag();
       if (k === 'tab') {
         e.preventDefault();
@@ -589,6 +607,13 @@ export class Hud {
       this.lastHp = w.hero.hp;
     }
     this.blockBtn.classList.toggle('guarding', !!w.hero && w.hero.guard > 0);
+    // capriola in ricarica o senza fiato; contrattacco pronto; un mostro che barcolla si può giustiziare
+    const hero = w.hero;
+    this.dodgeBtn.classList.toggle('cool', !!hero && ((hero.dodgeCd ?? 0) > 0 || !!hero.roll));
+    this.dodgeBtn.classList.toggle('tired', w.needs.exhausted || w.needs.sta < 22);
+    const exec = !!hero && !hero.dead && !!w.executionTarget();
+    this.atkBtn.classList.toggle('exec', exec);
+    this.atkBtn.classList.toggle('riposte', !exec && !!hero && (hero.riposte ?? 0) > 0);
     let mx = 0;
     let mz = 0;
     if (this.keys.has('a') || this.keys.has('arrowleft')) mx -= 1;
@@ -739,23 +764,40 @@ export class Hud {
     const near = w.nearProp();
     if (info.npc) {
       this.useBtn.hidden = false;
-      const label = 'Parla';
+      const label = info.useLabel ?? info.npcVerb ?? 'Parla';
       if (this.useText.textContent !== label || this.useName.textContent !== info.npc) {
         this.useText.textContent = label;
         this.useName.textContent = info.npc;
-        this.useBtn.dataset.kind = 'npc';
+        this.useBtn.dataset.kind = info.useLabel ? 'storia' : 'npc';
       }
       this.useBtn.classList.remove('off');
     } else if (near) {
       this.useBtn.hidden = false;
       const name = near.kind === 'altare' && near.variant ? near.variant : near.kind;
       const label = w.propLabel(near);
-      if (this.useText.textContent !== label) {
+      const shown = near.kind === 'altare' ? 'Altare' : near.kind === 'sedia' && near.name ? near.name : PROP_INFO[near.kind].name;
+      if (this.useText.textContent !== label || this.useName.textContent !== shown) {
         this.useText.textContent = label;
-        this.useName.textContent = near.kind === 'altare' ? 'Altare' : PROP_INFO[near.kind].name;
+        this.useName.textContent = shown;
         this.useBtn.dataset.kind = name;
       }
       this.useBtn.classList.toggle('off', near.kind === 'terme' && w.run.springUsed);
+    } else if (info.act) {
+      this.useBtn.hidden = false;
+      if (this.useText.textContent !== info.act.label || this.useName.textContent !== info.act.name) {
+        this.useText.textContent = info.act.label;
+        this.useName.textContent = info.act.name;
+        this.useBtn.dataset.kind = info.act.kind;
+      }
+      this.useBtn.classList.remove('off');
+    } else if (info.pet) {
+      this.useBtn.hidden = false;
+      if (this.useText.textContent !== 'Accarezza' || this.useName.textContent !== info.pet) {
+        this.useText.textContent = 'Accarezza';
+        this.useName.textContent = info.pet;
+        this.useBtn.dataset.kind = 'compagno';
+      }
+      this.useBtn.classList.remove('off');
     } else if (info.fish) {
       this.useBtn.hidden = false;
       if (this.useText.textContent !== 'Pesca') {
@@ -774,8 +816,19 @@ export class Hud {
       this.blessEl.textContent = '';
       const counts = new Map<string, number>();
       for (const b of w.run.blessings) counts.set(b, (counts.get(b) ?? 0) + 1);
-      for (const [b, n] of counts) this.blessEl.append(h('span', { class: 'bless' }, n > 1 ? `${b} ×${n}` : b));
-      for (const b of boosts) this.blessEl.append(h('span', { class: `bless boost${b.t < 6 ? ' ending' : ''}`, style: `--c:${b.color}` }, `${b.name} ${Math.ceil(b.t)}s`));
+      // piastrine piccole in due colonne sotto la missione: nome accorciato e secondi, al massimo
+      // quattro (le altre in "+N"), così non arrivano mai a coprire la visuale
+      const chips: HTMLElement[] = [];
+      for (const [b, n] of counts) chips.push(h('span', { class: 'bless', title: b }, h('span', { class: 'bless-n' }, b), n > 1 ? h('b', {}, `×${n}`) : ''));
+      for (const b of [...boosts].sort((a, c) => a.t - c.t))
+        chips.push(h('span', { class: `bless boost${b.t < 6 ? ' ending' : ''}`, style: `--c:${b.color}`, title: b.name }, h('i', { class: 'bless-dot' }), h('span', { class: 'bless-n' }, b.name), h('b', {}, `${Math.ceil(b.t)}s`)));
+      const MAX = 4;
+      if (chips.length > MAX) {
+        const more = chips.length - (MAX - 1);
+        chips.length = MAX - 1;
+        chips.push(h('span', { class: 'bless more' }, `+${more}`));
+      }
+      this.blessEl.append(...chips);
     }
 
     const boss = w.boss();
@@ -831,7 +884,7 @@ export class Hud {
       const W = window.innerWidth;
       const free = (r: DOMRect, dy: number) => r.top + dy > 2 && !placed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       // le scritte di passaggio, dalla più importante: si spostano in su (o in giù) finché non c'è posto
-      const movable = [document.querySelector<HTMLElement>('.floor-intro'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
+      const movable = [document.querySelector<HTMLElement>('.floor-intro'), document.querySelector<HTMLElement>('.banter'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
       for (const m of movable) {
         m.style.translate = '';
         const r = m.getBoundingClientRect();

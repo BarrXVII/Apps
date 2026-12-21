@@ -1,5 +1,6 @@
 // Profilo del giocatore, salvato in localStorage.
 import { MAP_VERSION } from './overworld';
+import { cleanTowerRecord, type TowerRecord } from './tower';
 import type { PackId } from './packs';
 import { COPIES_FOR_LEVEL, MAX_LEVEL } from './heroes';
 import type { QuestState } from './quests';
@@ -7,6 +8,12 @@ import { ARMA_BY_ID } from './weapons';
 import { addItem, cleanInv, cleanStash, countItem, removeItem, stashPut, type Stack } from './items';
 import { GEAR_BY_ID, SLOTS, type GearSlot } from './gear';
 import type { DailyState } from './daily';
+import { cleanMarket, type MarketState } from './market';
+// --- talenti e compagni ---
+import { cleanTalents } from './talents';
+import { cleanPets, type OwnedPet } from './pets';
+import { cleanStory, type StoryState } from './story';
+import { cleanHunt } from './treasure';
 
 export interface OwnedHero {
   level: number;
@@ -26,6 +33,9 @@ export interface OwnedHero {
   guanti?: string;
   stivali?: string;
   anello?: string;
+  // --- talenti e compagni ---
+  /** talenti imparati (id dei nodi dell'albero, vedi talents.ts) */
+  talents?: string[];
 }
 
 export interface Profile {
@@ -109,6 +119,39 @@ export interface Profile {
   bauli: Record<string, number>;
   /** edifici ripuliti dai mostri: id → momento in cui è caduto l'ultimo */
   edifici: Record<string, number>;
+  // --- torre dell'infinito ---
+  /** record, ripartenza e classifica della Torre dell'Infinito */
+  torre?: TowerRecord;
+  // --- locanda e mercatino ---
+  /** il banco del mercatino in piazza: cosa c'è in vendita e quanto si è incassato */
+  mercato?: MarketState;
+  /** record ai giochi della locanda (freccette: meno freccette per chiudere; bevute: più boccali) */
+  locanda?: { record: Record<string, number> };
+  // --- calendario e feste ---
+  /**
+   * feste del villaggio: "festa:anno" → 1 sfida vinta (0 o assente = da fare);
+   * "festa:anno:zucche" → zucche trovate nella caccia (una per bit)
+   */
+  feste?: Record<string, number>;
+  // --- talenti e compagni ---
+  /** compagni animali comprati da Ottavia */
+  pets?: OwnedPet[];
+  /** indice in `pets` del compagno che segue la squadra (assente: nessuno) */
+  activePet?: number;
+  /** bocconcini per i compagni */
+  petFood?: number;
+  /** collari e bandane comprati */
+  petAccs?: string[];
+  // --- storia, legami e scelte ---
+  /** il mistero di Pietranera: indizi, bivi morali, amicizie, visioni e finale (src/game/story.ts) */
+  storia?: StoryState;
+  // --- mondo: segreti, panorami, tesori ---
+  /** posti segreti scoperti (id) */
+  segreti?: string[];
+  /** punti panoramici scoperti (id) */
+  panorami?: string[];
+  /** caccia al tesoro: mappe in mano e posti già scavati (indici in `treasureSpots`), mappe comprate */
+  tesori?: { mappe: number[]; scavati: number[]; comprate: number };
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -184,6 +227,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     const numMap = (o: unknown) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? (o as Record<string, unknown>) : {}).filter(([, v]) => typeof v === 'number' && isFinite(v))) as Record<string, number>;
     p.bauli = numMap(p.bauli);
     p.edifici = numMap(p.edifici);
+    if (p.torre !== undefined) p.torre = cleanTowerRecord(p.torre);
+    // --- calendario e feste ---
+    p.feste = numMap(p.feste);
     p.bestiario = numMap(p.bestiario);
     p.pesca = numMap(p.pesca);
     p.recordPesci = numMap(p.recordPesci);
@@ -191,17 +237,34 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.skinNuove = Array.isArray(p.skinNuove) ? p.skinNuove.filter((k: unknown) => typeof k === 'string').slice(0, 200) : [];
     p.cesta = Array.isArray(p.cesta) ? p.cesta.filter((c) => c && typeof c.id === 'string' && typeof c.kg === 'number' && isFinite(c.kg) && c.kg > 0).slice(0, 400) : [];
     p.stat = numMap(p.stat);
+    // --- locanda e mercatino ---
+    const mercato = cleanMarket(p.mercato);
+    if (mercato) p.mercato = mercato;
+    else delete p.mercato;
+    if (p.locanda && typeof p.locanda === 'object') p.locanda = { record: numMap(p.locanda.record) };
+    else delete p.locanda;
     p.gear = Array.isArray(p.gear) ? [...new Set(p.gear.filter((x) => typeof x === 'string' && GEAR_BY_ID[x]))] : [];
     if (typeof p.nome !== 'string') delete p.nome;
     else p.nome = p.nome.replace(/[<>]/g, '').trim().slice(0, 12) || undefined;
     p.trofei = Array.isArray(p.trofei) ? p.trofei.filter((x) => typeof x === 'string') : [];
     p.pietre = Array.isArray(p.pietre) ? p.pietre.filter((x) => typeof x === 'string') : [];
     if (p.daily && (typeof p.daily !== 'object' || !Array.isArray(p.daily.tasks))) delete p.daily;
+    // --- storia, legami e scelte ---
+    p.storia = cleanStory(p.storia);
+    if (!p.storia) delete p.storia;
     if (p.casa) {
       p.casa.mobili = Array.isArray(p.casa.mobili) ? p.casa.mobili.filter((x) => typeof x === 'string') : [];
       const posti = p.casa.posti && typeof p.casa.posti === 'object' ? p.casa.posti : {};
       p.casa.posti = Object.fromEntries(Object.entries(posti).filter(([, v]) => typeof v === 'string' && p.casa!.mobili.includes(v)));
     }
+    // --- mondo: segreti, panorami, tesori ---
+    const ids = (a: unknown) => (Array.isArray(a) ? [...new Set(a.filter((x): x is string => typeof x === 'string'))].slice(0, 100) : undefined);
+    p.segreti = ids(p.segreti);
+    p.panorami = ids(p.panorami);
+    p.tesori = cleanHunt(p.tesori);
+    if (!p.segreti) delete p.segreti;
+    if (!p.panorami) delete p.panorami;
+    if (!p.tesori) delete p.tesori;
     // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
     if (p.mapV !== MAP_VERSION) {
       delete p.pos;
@@ -218,6 +281,13 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
       if (h.arma !== undefined && !p.armi.includes(h.arma)) delete h.arma;
       for (const k of SLOTS) if (h[k] !== undefined && (!p.gear.includes(h[k]!) || GEAR_BY_ID[h[k]!]?.slot !== k)) delete h[k];
     }
+    // --- talenti e compagni ---
+    for (const [id, h] of Object.entries(p.heroes)) {
+      if (h.talents === undefined) continue;
+      h.talents = cleanTalents(id, h.talents, h.level, p.fame);
+      if (!h.talents.length) delete h.talents;
+    }
+    cleanPets(p);
     // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
     p.gearInv = data.gearInv === true;
     fixGearPlaces(p);

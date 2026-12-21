@@ -28,7 +28,7 @@ export interface ArmaDef {
   slow?: number;
   lore: string;
   /** dove si trova */
-  from: { kind: 'forziere'; region: RegionId } | { kind: 'boss'; boss: string } | { kind: 'altare'; landmark: string } | { kind: 'negozio'; price: number; fame: number };
+  from: { kind: 'forziere'; region: RegionId } | { kind: 'boss'; boss: string } | { kind: 'altare'; landmark: string } | { kind: 'negozio'; price: number; fame: number } | { kind: 'segreto'; place: string };
 }
 
 export const CLASS_LABEL: Record<AttackKind, string> = { mischia: 'Mischia', freccia: 'Tiro', dardo: 'Magia' };
@@ -85,6 +85,10 @@ export const ARMI: ArmaDef[] = [
   { id: 'ascia-gualtiero', name: 'Ascia di Gualtiero', cls: 'mischia', look: 'martello', rarity: 'epica', glow: '#ffb35c', trim: '#5a3020', atk: 0.21, crit: 0.06, lore: 'Il capolavoro del fabbro. Non la vende a chiunque.', from: { kind: 'negozio', price: 1100, fame: 8 } },
   { id: 'balestra-fosco', name: 'Arco a leva di Fosco', cls: 'freccia', look: 'arco', rarity: 'epica', glow: '#9fe7ff', trim: '#3a3020', atk: 0.21, crit: 0.07, lore: 'Disegnato dal cartografo, montato dal fabbro, temuto da tutti.', from: { kind: 'negozio', price: 1100, fame: 8 } },
   { id: 'globo-ambra', name: 'Globo d’ambra', cls: 'dardo', look: 'globo', rarity: 'epica', glow: '#ffc94a', trim: '#6a4a10', atk: 0.21, rate: 0.09, lore: 'Dentro c’è un insetto di mille anni fa. Ogni tanto si muove.', from: { kind: 'negozio', price: 1100, fame: 8 } },
+  // ───── posti segreti (settima mappa) ─────
+  { id: 'lama-cascata', name: 'Lama della cascata', cls: 'mischia', look: 'katana', rarity: 'epica', glow: '#8fe8ff', trim: '#3a6a8a', atk: 0.24, rate: 0.1, slow: 0.15, lore: 'Lasciata ad asciugare dietro l’acqua da qualcuno che non è più tornato.', from: { kind: 'segreto', place: 'grotta-cascata' } },
+  { id: 'bastone-eremita', name: 'Bastone dell’eremita', cls: 'dardo', look: 'bastone-vento', rarity: 'epica', glow: '#ffcf8a', trim: '#5a4a3a', atk: 0.25, hp: 0.12, rate: 0.06, lore: 'Nodoso, storto, saggio. Sa di fumo e di pazienza.', from: { kind: 'segreto', place: 'eremita' } },
+  { id: 'arco-lunare', name: 'Arco lunare', cls: 'freccia', look: 'arco', rarity: 'leggendaria', glow: '#d8e4ff', trim: '#8a7ad8', atk: 0.34, crit: 0.1, rate: 0.08, lore: 'Si tende solo sotto la luna o la pioggia. Le frecce lasciano una scia d’argento.', from: { kind: 'segreto', place: 'cerchio-lunare' } },
 ];
 
 export const ARMA_BY_ID: Record<string, ArmaDef> = Object.fromEntries(ARMI.map((a) => [a.id, a]));

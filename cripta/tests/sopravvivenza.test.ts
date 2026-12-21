@@ -77,7 +77,7 @@ describe('bisaccia', () => {
   it('ogni oggetto ha nome, effetto e prezzo', () => {
     for (const it of ITEMS) {
       expect(it.price).toBeGreaterThan(0);
-      expect(it.heal || it.drink || it.sta || it.food || it.boost || it.revive || (it.gear && effectLines(it).length)).toBeTruthy();
+      expect(it.heal || it.drink || it.sta || it.food || it.boost || it.revive || it.lancio || (it.gear && effectLines(it).length)).toBeTruthy();
     }
     expect(ITEMS.filter((i) => i.kind === 'pozione').length).toBeGreaterThanOrEqual(6);
     expect(ITEMS.filter((i) => i.kind === 'cibo').length).toBeGreaterThanOrEqual(6);
@@ -100,10 +100,11 @@ describe('fame, fiato e corsa', () => {
     expect(w.needs.sta).toBeLessThan(100 - STA_DRAIN * 0.8);
     step(w, 6);
     expect(w.needs.exhausted).toBe(true);
-    // senza fiato si cammina e basta, poi si recupera
+    // senza fiato si cammina e basta, poi si recupera (mezzo secondo: con la mappa grande la via è
+    // libera e il fiato torna prima della fine del secondo)
     const x2 = h.x;
-    step(w, 1);
-    expect(h.x - x2).toBeLessThan(walk * 1.15);
+    step(w, 0.5);
+    expect(h.x - x2).toBeLessThan(walk * 0.5 * 1.15);
     w.input.mx = 0;
     w.input.sprint = false;
     step(w, 5);

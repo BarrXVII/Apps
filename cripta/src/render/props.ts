@@ -118,6 +118,32 @@ export function buildProp(p: Prop): PropView {
       root.add(mesh(new THREE.SphereGeometry(0.12, 6, 5), std(BONE), 0.9, 0.3, 0.55));
       break;
     }
+    case 'barile': {
+      // barile di polvere nera: doghe scure, cerchi di ferro, miccia e un teschio dipinto
+      v.color = '#ff8c2a';
+      const wood = std('#5a3a1e');
+      const iron = std('#3a3a40');
+      const body = mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.6, 10), wood, 0, 0.3, 0);
+      const belly = mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.3, 10), wood, 0, 0.3, 0);
+      root.add(body, belly);
+      for (const y of [0.08, 0.3, 0.52]) {
+        const ring = mesh(new THREE.TorusGeometry(y === 0.3 ? 0.295 : 0.265, 0.02, 4, 12), iron, 0, y, 0);
+        ring.rotation.x = Math.PI / 2;
+        root.add(ring);
+      }
+      const skull = mesh(new THREE.CircleGeometry(0.09, 8), std('#e8dcc0'), 0, 0.32, 0.292);
+      root.add(skull);
+      const fuse = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 4), std('#c8b088'), 0.06, 0.66, 0);
+      fuse.rotation.z = -0.4;
+      root.add(fuse);
+      const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), glowMat('#ffb347'));
+      spark.position.set(0.1, 0.74, 0);
+      root.add(spark);
+      v.glow.push(spark);
+      root.rotation.y = p.id * 1.3;
+      v.shards = [body, belly, skull];
+      break;
+    }
     case 'vaso': {
       v.color = '#b07a4a';
       const clay = std('#9a6238');
@@ -771,6 +797,42 @@ export function buildProp(p: Prop): PropView {
       v.spin.push(gem);
       break;
     }
+    case 'sedia': {
+      // panchina del villaggio o dei punti panoramici (le sedie della locanda le disegna la casa)
+      if (!p.name?.startsWith('Panchina')) break;
+      const pano = p.name !== 'Panchina';
+      root.rotation.y = p.face ?? 0;
+      const wood = std('#8a5a32');
+      const woodD = std('#5a3a20');
+      const stone = std(pano ? '#8a8578' : STONE);
+      // due piedi di pietra squadrata
+      for (const x of [-0.42, 0.42]) {
+        root.add(mesh(new THREE.BoxGeometry(0.16, 0.3, 0.36), stone, x, 0.15, 0));
+        root.add(mesh(new THREE.BoxGeometry(0.2, 0.05, 0.4), stone, x, 0.29, 0));
+      }
+      // assi della seduta con le fughe
+      for (let i = 0; i < 3; i++) root.add(mesh(new THREE.BoxGeometry(1.12, 0.05, 0.11), i === 1 ? woodD : wood, 0, 0.335, -0.12 + i * 0.12));
+      // schienale: due assi su montanti
+      for (const x of [-0.42, 0.42]) root.add(mesh(new THREE.BoxGeometry(0.06, 0.42, 0.06), woodD, x, 0.52, -0.2));
+      for (let i = 0; i < 2; i++) {
+        const b = mesh(new THREE.BoxGeometry(1.1, 0.09, 0.04), wood, 0, 0.5 + i * 0.16, -0.21);
+        b.rotation.x = -0.12;
+        root.add(b);
+      }
+      if (pano) {
+        // punto panoramico: un cippo di pietra con un occhio inciso che brilla, e un vaso di fiori
+        root.add(mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.62, 6), stone, 0.72, 0.31, -0.1));
+        root.add(mesh(new THREE.ConeGeometry(0.11, 0.12, 6), stone, 0.72, 0.68, -0.1));
+        const eye = mesh(new THREE.OctahedronGeometry(0.06, 0), glowMat('#ffe7a8'), 0.72, 0.5, -0.01);
+        eye.scale.set(1.4, 0.8, 0.4);
+        root.add(eye);
+        v.glow.push(eye);
+        root.add(mesh(new THREE.CylinderGeometry(0.1, 0.07, 0.16, 6), std('#9a5a3a'), -0.72, 0.08, -0.05));
+        for (let i = 0; i < 4; i++) root.add(mesh(new THREE.IcosahedronGeometry(0.05, 0), std(['#e05a7a', '#f2d24a', '#b07ae8', '#f2f2f2'][i]), -0.72 + Math.cos(i * 1.6) * 0.05, 0.2 + (i % 2) * 0.03, -0.05 + Math.sin(i * 1.6) * 0.05));
+        v.color = '#ffe7a8';
+      }
+      break;
+    }
     case 'scrigno': {
       // baule vero: cassa di assi dritte con angolari e cerchiature di ferro, maniglie ai lati,
       // piedini, serratura sul davanti; coperchio a botte che ruota sul cardine posteriore.
@@ -860,7 +922,7 @@ export function buildProp(p: Prop): PropView {
     }
   }
   // un po' più grandi degli eroi, così si notano dall'alto
-  if (p.kind !== 'vaso') root.scale.setScalar(p.kind === 'scrigno' ? 1.5 : 1.25);
+  if (p.kind !== 'vaso' && p.kind !== 'barile') root.scale.setScalar(p.kind === 'scrigno' ? 1.5 : 1.25);
   // le superfici dei liquidi vincono sempre sul bordo che toccano: niente tremolio dove si incontrano
   for (const l of v.liquid) {
     const m = l.material as THREE.Material;

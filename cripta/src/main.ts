@@ -80,7 +80,21 @@ import { enemyPortrait, portrait } from "./render/portraits";
 import { isNewSkin, newSkinCount, seenSkins } from "./game/skins";
 import { openPack, PACKS, type PackId } from "./game/packs";
 import { Rng, randomSeed } from "./game/rng";
-import { walkable } from "./game/dungeon";
+import { walkable, type DungeonData } from "./game/dungeon";
+import {
+  cleanTowerRecord,
+  floorReward,
+  floorXp,
+  guardianChestTier,
+  guardianDown,
+  isGuardianFloor,
+  logClimb,
+  reachFloor,
+  startFloors,
+  towerFloor,
+  towerGuardian,
+  towerTheme,
+} from "./game/tower";
 import { generateHouse, type HouseData } from "./game/house";
 import {
   addItem,
@@ -134,6 +148,9 @@ import {
   setVolumes,
   suspendAudio,
   unlockAudio,
+  setAmbience,
+  villageBells,
+  fireworkSound,
   type Track,
 } from "./audio";
 import { ITEMS, ITEM_BY_ID, cook, rollFish } from "./game/items";
@@ -186,7 +203,63 @@ import {
   type SlotSpec,
 } from "./net/coop";
 import { coopDialog } from "./ui/coop";
+import {
+  FESTA_BY_ID,
+  SEASONS,
+  calendarAt,
+  calendarLine,
+  clockPhase,
+  festaAt,
+  festaKey,
+  festaTomorrow,
+  seasonAt,
+  seasonBadge,
+  seasonFish,
+  seasonWeather,
+  snowCover,
+  type FestaDef,
+} from "./game/calendar";
+import { FESTAIOLO, VillageSchedule } from "./game/schedule";
+import {
+  HUNT_N,
+  LANTERN_GOAL,
+  LanternGame,
+  buyFesta,
+  countBits,
+  festaOffers,
+  festaWon,
+  giveReward,
+  huntKey,
+  pumpkinContest,
+  pumpkinSpots,
+} from "./game/feste";
+import { ambienceMix, closeness } from "./game/ambience";
+import { danceGame, pumpkinContest as pumpkinContestDialog } from "./ui/feste";
+import type { Choice } from "./game/quests";
+import { StoryDirector } from "./storydirector";
+import { CRYPT_ID, FINAL_BOSS } from "./game/story";
+import { cryptBuilding, spotPos, storyBuilding } from "./game/storymap";
 import { catalogDialog } from "./ui/catalog";
+// --- locanda e mercatino ---
+import { innGames } from "./ui/minigames";
+import { marketDialog } from "./ui/market";
+import { GAME_BY_ID } from "./game/minigames";
+import { awaySales, newMarket } from "./game/market";
+import { xpBonus } from "./game/items";
+// --- talenti e compagni ---
+import {
+  activePetSpec,
+  cleanPetName,
+  feedPet,
+  patPet,
+  petOf,
+  petPat,
+  spawnPet,
+  PET_BY_ID,
+  type PetSpec,
+} from "./game/pets";
+import { petDialog } from "./ui/pets";
+import { Mondo } from "./mondo";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const fx = document.getElementById("fx") as HTMLElement;
@@ -239,6 +312,36 @@ const hud = new Hud(ui, {
 });
 hud.detach();
 
+// ───────────────────────── storia, legami e scelte ─────────────────────────
+const story = new StoryDirector({
+  profile,
+  map: MAP,
+  view,
+  ui,
+  world: () => world,
+  inside: () => !!outside,
+  inCrypt: () => insideBld?.id === CRYPT_ID,
+  isBusy: () => modal || paused,
+  setModal: (on) => {
+    modal = on;
+    if (on) freezeInput();
+  },
+  toast,
+  flash: (text, cls = "") => hud.flash(text, cls),
+  save: () => saveWorld(),
+  refreshMarks: () => refreshMarks(),
+  questNews: (list) => questNews(list),
+  grantGear: (id) => grantGear(GEAR_BY_ID[id]),
+  addPotions: (n) => {
+    if (run) run.potions = Math.min(MAX_POTIONS, run.potions + n);
+  },
+  enterCrypt: () => enterBuilding(CRYPT_ID),
+  coop: () =>
+    coop
+      ? { role: coop.role, send: (d) => coop?.link.send({ t: "storia", d }) }
+      : null,
+});
+
 const app: MenuApp = {
   profile,
   save: () => saveProfile(profile),
@@ -279,6 +382,7 @@ function openOptions(after?: () => void) {
 }
 
 function placeName() {
+  if (tower) return `Torre dell’Infinito, piano ${tower.floor}`;
   if (outside) return houseOwner === "mia" ? "Casa tua" : "Casa del tuo amico";
   if (!world || !profile.pos) return "Campo base";
   const r = regionOf(MAP, profile.pos.x, profile.pos.z);
@@ -664,13 +768,13 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
     case "esplora": {
       const left = o.places.filter((pl) => !st.seen?.includes(pl));
       const lm = MAP.landmarks.find((l) => l.id === left[0]);
-      return lm ? { x: lm.x + 0.5, z: lm.y + 0.5 } : null;
+      return lm ? { x: lm.x + 0.5, z: lm.y + 0.5 } : (left[0] ? spotPos(MAP, left[0]) : null);
     }
     case "boss": {
       const l = LAIRS[o.enemy];
       if (l) return { x: l.x + 0.5, z: l.y + 0.5 };
       // boss delle grotte: si va alla bocca della grotta
-      const cave = MAP.buildings.find((b) => b.boss === o.enemy);
+      const cave = MAP.buildings.find((b) => b.boss === o.enemy) ?? (o.enemy === FINAL_BOSS ? cryptBuilding(MAP) : undefined);
       return cave ? { x: cave.door.x + 0.5, z: cave.door.y + 0.5 } : null;
     }
   }
@@ -679,7 +783,8 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
 /** La squadra è cambiata (armi, armature, tecniche): in due lo sa anche chi ospita. */
 function teamChanged() {
   if (!world) return;
-  if (coop?.role === "guest") coop.link.send({ t: "squadra", team: mySpecs() });
+  if (coop?.role === "guest")
+    coop.link.send({ t: "squadra", team: mySpecs(), pet: activePetSpec(profile) });
   world.refreshTeam(teamSlots());
 }
 
@@ -696,6 +801,7 @@ function teamSlots() {
         houseBonus(profile.casa?.posti),
       ],
       hideGear: profile.mostraArmatura === false,
+      talents: o.talents,
     });
   });
 }
@@ -718,7 +824,7 @@ function syncQuestItems() {
 
 function refreshMarks() {
   const marks: Record<string, string> = {};
-  for (const n of MAP.npcs) marks[n.id] = npcMark(profile, n.id);
+  for (const n of MAP.npcs) marks[n.id] = npcMark(profile, n.id) || story.mark(n.id);
   view.setNpcMarks(marks);
 }
 // le commissioni di Cecilia tornano dopo una pausa: quando scade, compare il "!" senza dover rientrare
@@ -759,6 +865,7 @@ function startWorld() {
   settleDone(profile);
   const sp = spawnPoint();
   world.restoreTeam(sp.x, sp.z);
+  syncPet();
   syncQuestItems();
   world.addWeaponAltars(
     MAP.altars.filter((a) => !profile.armi.includes(a.arma)),
@@ -766,6 +873,7 @@ function startWorld() {
   screen = "gioco";
   menuRoot.hidden = true;
   view.setOverworld(MAP);
+  story.refreshVillage();
   view.snapCamera(sp.x, sp.z);
   hud.attach(world);
   playMusic(regionOf(MAP, sp.x, sp.z));
@@ -811,12 +919,14 @@ function saveWorld() {
 }
 
 function leaveWorld() {
+  if (tower) exitTower();
   if (outside) {
     if (coop?.role === "guest") guestLeaveHouse();
     else exitHouse();
   }
   saveWorld();
   endCoop();
+  setAmbience(null);
   hud.detach();
   world = null;
   run = null;
@@ -907,16 +1017,22 @@ function freezeInput() {
 
 function openTalk(id: string) {
   if (!world || modal) return;
+  if (id === FESTAIOLO) return openFestaiolo();
   questNews(onTalk(profile, id));
   hud.hideHint();
   modal = true;
   freezeInput();
-  const t = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
+  const t0 = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
+  scheduleTalk(id, t0);
   play("tap");
+  // storia: bivi morali al posto della chiacchierata, cuori e regali dell'amicizia nel dialogo
+  if (story.interceptTalk(id, t0)) return;
+  const t = story.decorate(id, t0);
   dialogueBox(ui, t, (c) => {
     modal = false;
     if (!world || !run) return;
-    if (c.kind === "accetta") {
+    if (c.kind === "storia") story.choice(id, c.id);
+    else if (c.kind === "accetta") {
       if (!accept(profile, c.quest)) return;
       profile.track = c.quest;
       syncQuestItems();
@@ -955,10 +1071,12 @@ function openTalk(id: string) {
           600,
         );
       applyFame(r.levels);
+      story.afterTurnIn(q);
       // se c'è il capitolo successivo, il personaggio continua a parlare
       if (npcMark(profile, id) === "!") setTimeout(() => openTalk(id), 450);
     } else if (c.kind === "grimorio") openGrimoire();
     else if (c.kind === "negozio") openShop(c.shop);
+    else if (c.kind === "compagni") openPetMenu();
     else if (c.kind === "falegname") openCarpenter();
     else if (c.kind === "stanza") {
       // una notte alla locanda: Antonella prepara la stanza, la squadra si sveglia come nuova
@@ -967,6 +1085,8 @@ function openTalk(id: string) {
         hud.flash("Una notte alla locanda: squadra in piena salute e piena di forze", "ult");
       } else hud.flash(`Una stanza costa ${ROOM_PRICE} monete`, "");
     }
+    else if (c.kind === "minigiochi") openInnGames();
+    else if (c.kind === "mercatino") openMarket();
     else if (c.kind === "pesci") openFishMarket("vendi");
     else if (c.kind === "catalogo-pesci") openFishMarket("catalogo");
     else if (c.kind === "cura") {
@@ -1015,12 +1135,15 @@ function openShop(id: ShopId) {
       stock(id, profile, {
         potions: run!.potions,
         hero: world?.team[world.active].def.id,
+        duel: mondo().dueling,
       }),
     buy: (offer) => {
       if (!world || !run) return "chiuso";
+      const spent = profile.coins;
       const r = buy(id, offer, profile, {
         potions: run.potions,
         hero: world.team[world.active].def.id,
+        duel: mondo().dueling,
       });
       if (typeof r === "string") {
         toast(r);
@@ -1039,6 +1162,7 @@ function openShop(id: ShopId) {
       }
       if (r.weapon) bought.push(r.weapon);
       if (r.tech || r.level) teamChanged();
+      if (r.pet) syncPet();
       if (r.level) {
         world.events.push({
           k: "boom",
@@ -1051,6 +1175,9 @@ function openShop(id: ShopId) {
       }
       play(r.tech || r.weapon ? "forziere" : "moneta");
       toast(r.msg);
+      const friend = story.onBuy(id, spent - profile.coins);
+      if (friend) toast(friend, 3, "#ff8aa0");
+      mondo().bought(r);
       saveWorld();
       return null;
     },
@@ -1199,10 +1326,13 @@ function guestEnterHouse(
   );
 }
 
+/** Un edificio della mappa, o la Cripta della storia (che nella mappa non c'è). */
+const bldById = (id: number) => MAP.buildings[id] ?? storyBuilding(MAP, id);
+
 /** Chi si è unito: chi ospita ci ha portati in un edificio. Stessa pianta, i mostri arrivano con lo stato. */
 function guestEnterBuilding(id: number, enemies: boolean) {
   if (!world || !run || coop?.role !== "guest") return;
-  const b = MAP.buildings[id];
+  const b = bldById(id);
   if (!b) return;
   if (outside) guestLeaveHouse();
   const data = generateInterior(
@@ -1240,7 +1370,10 @@ function guestLeaveHouse() {
   if (!outside || !world) return;
   world = outside;
   outside = null;
-  view.leaveHouse();
+  if (guestTower) {
+    guestTower = null;
+    view.leaveTower();
+  } else view.leaveHouse();
   inside = HOUSE;
   insideBld = null;
   region = null;
@@ -1286,7 +1419,7 @@ function enterBuilding(id: number) {
   if (!world || !run || outside) return;
   if (coop?.role === "guest") return;
   if (modal || paused) return;
-  const b = MAP.buildings[id];
+  const b = bldById(id);
   if (!b) return;
   saveWorld();
   // l'amico è già lì dentro da solo: lo si raggiunge
@@ -1298,6 +1431,274 @@ function enterBuilding(id: number) {
     splitFrom(outside, `in ${b.name.toLowerCase()}`);
   world = w;
   showBuilding(b, data, data.start.x + 0.5, data.start.y + 0.5);
+}
+
+
+// ───────────────────────── Torre dell'Infinito ─────────────────────────
+
+/** La salita in corso: piano, seme dei piani e monete raccolte dentro. */
+let tower: { floor: number; start: number; seed: number; data: DungeonData; next: number } | null = null;
+
+const towerRec = () => (profile.torre = cleanTowerRecord(profile.torre));
+
+/** Il portone della torre: record, classifica e da che piano partire. */
+/** davanti al portone della Torre dell'Infinito (fuori dal villaggio, a nord-est) */
+function towerDoorNear(): boolean {
+  const door = MAP.tower?.door;
+  if (!door || !world || outside || tower || world.d !== MAP || world.hero.dead) return false;
+  return Math.hypot(world.hero.x - (door.x + 0.5), world.hero.z - (door.y + 0.5)) < 1.8;
+}
+
+function openTowerGate() {
+  if (!world || modal || outside) return;
+  if (coop?.role === "guest") {
+    toast("In due la Torre la apre chi ospita: tu resti a esplorare fuori");
+    return;
+  }
+  const rec = towerRec();
+  modal = true;
+  freezeInput();
+  const close = () => {
+    box.remove();
+    modal = false;
+  };
+  const starts = startFloors(rec);
+  const box = h(
+    "div",
+    { class: "modal-back" },
+    h(
+      "div",
+      { class: "modal tower-gate", role: "dialog", "aria-label": "Torre dell’Infinito" },
+      h("h2", null, "Torre dell’Infinito"),
+      h(
+        "p",
+        { class: "tower-lore" },
+        "Una torre di pietra e oro che nessuno ha mai visto finire. Ogni piano è diverso; ogni cinque, un custode. Sconfitto un custode, puoi ripartire dal piano dopo.",
+      ),
+      h(
+        "div",
+        { class: "tower-cols" },
+        h(
+          "div",
+          { class: "tower-col" },
+          h("h3", null, "Il tuo record"),
+          h("p", { class: "tower-best" }, rec.best ? `Piano ${rec.best}` : "Nessuna salita"),
+          h("p", { class: "tower-sub" }, `Salite: ${rec.runs} · Prossimo custode: ${towerGuardian(Math.max(5, Math.ceil((rec.checkpoint + 1) / 5) * 5)).name}`),
+          h("h3", null, "Classifica"),
+          rec.log.length
+            ? h(
+                "ol",
+                { class: "tower-log" },
+                ...rec.log.map((e) =>
+                  h("li", null, h("b", null, `Piano ${e.floor}`), h("span", null, ` ${e.date} · ${e.team.map((id) => heroById(id)?.name ?? id).join(", ")}`)),
+                ),
+              )
+            : h("p", { class: "tower-sub" }, "Ancora vuota: sali e lascia il tuo nome."),
+        ),
+        h(
+          "div",
+          { class: "tower-col tower-starts" },
+          h("h3", null, "Parti dal piano"),
+          ...starts
+            .slice()
+            .reverse()
+            .slice(0, 6)
+            .map((f, i) =>
+              h(
+                "button",
+                {
+                  class: `btn wide${i === 0 ? " primary" : ""}`,
+                  type: "button",
+                  onclick: () => {
+                    close();
+                    enterTower(f);
+                  },
+                },
+                `Piano ${f} · ${towerTheme(f).name}`,
+              ),
+            ),
+          h("button", { class: "btn ghost wide", type: "button", onclick: close }, "Non ora"),
+        ),
+      ),
+    ),
+  );
+  ui.append(box);
+}
+
+function makeTowerWorld(floor: number, from: World): { w: World; data: DungeonData } {
+  const data = towerFloor(floor, tower!.seed);
+  const w = new World(data, from.team, randomSeed() ^ floor, run!, {
+    active: from.active,
+    needs: from.needs,
+  });
+  w.autoAim = settings.autoTarget;
+  w.hero.face = Math.PI;
+  return { w, data };
+}
+
+function enterTower(floor: number) {
+  if (!world || !run || outside || tower) return;
+  if (coop?.role === "guest") return;
+  saveWorld();
+  const rec = towerRec();
+  rec.runs++;
+  tower = { floor, start: floor, seed: randomSeed(), data: MAP as unknown as DungeonData, next: 0 };
+  const { w, data } = makeTowerWorld(floor, world);
+  tower.data = data;
+  outside = world;
+  world = w;
+  // in due si sale insieme: l'amico entra con noi
+  if (coop?.role === "host" && outside.p2) towerBringP2(outside, w);
+  insideBld = null;
+  nearNpc = null;
+  view.questGoal = null;
+  view.enterTower(data);
+  view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
+  view.startArrival();
+  hud.attach(world);
+  hud.minimap.style.visibility = "hidden";
+  play("portale");
+  pickMusic();
+  towerIntro();
+  saveProfile(profile);
+}
+
+function towerIntro() {
+  if (!tower || !world) return;
+  const f = tower.floor;
+  regionIntro(
+    `Torre · Piano ${f}`,
+    isGuardianFloor(f) ? `Il custode ti aspetta: ${towerGuardian(f).name}` : `${towerTheme(f).name} · ${world.enemiesLeft()} mostri`,
+  );
+}
+
+/** Le scale si aprono: salita animata, poi il piano dopo con premio e record. */
+function towerTick(dt: number) {
+  if (!tower || !world) return;
+  if (tower.next > 0) {
+    tower.next -= dt;
+    if (tower.next <= 0) nextTowerFloor();
+    return;
+  }
+  if (world.state === "scale") {
+    tower.next = 1.6;
+    view.startDescent();
+  }
+}
+
+function nextTowerFloor() {
+  if (!tower || !world || !run) return;
+  const done = tower.floor;
+  const rec = towerRec();
+  const coins = floorReward(done);
+  world.coins += coins;
+  const up = grantXp(profile, floorXp(done));
+  if (up) applyFame(up);
+  if (isGuardianFloor(done)) guardianDown(rec, done);
+  tower.floor++;
+  const record = reachFloor(rec, tower.floor);
+  const old = world;
+  const { w, data } = makeTowerWorld(tower.floor, old);
+  w.coins = old.coins;
+  w.kills = old.kills;
+  const keep = old.hero.buffs.filter((b) => b.id === "camino");
+  w.hero.buffs.push(...keep);
+  tower.data = data;
+  world = w;
+  if (coop?.role === "host" && old.p2) towerBringP2(old, w);
+  view.enterTower(data);
+  view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
+  view.startArrival();
+  hud.attach(world);
+  hud.minimap.style.visibility = "hidden";
+  towerIntro();
+  toast(`Piano ${done} superato: +${coins} monete${record ? " · nuovo record!" : ""}`, 3, record ? "#ffd166" : undefined);
+  saveWorld();
+}
+
+/** Esce dalla torre (a piedi o perché la squadra è caduta): fuori, davanti al portone. */
+function exitTower(fallen = false) {
+  if (!tower || !outside || !world) return;
+  const rec = towerRec();
+  const reached = tower.floor - (fallen ? 0 : 0);
+  logClimb(rec, reached, world.team.map((s) => s.def.id), today());
+  const room = world;
+  outside.coins += room.coins;
+  outside.kills += room.kills;
+  room.coins = room.kills = 0;
+  // l'amico esce con noi
+  if (coop?.role === "host" && room.p2) {
+    const p2 = room.p2;
+    room.removePlayer2(true);
+    outside.addPlayer2(p2.team, p2.active, true);
+    netReset();
+    coop.link.send({ t: "fuori" });
+  }
+  world = outside;
+  outside = null;
+  view.leaveTower();
+  const gate = MAP.tower?.door;
+  const x = gate ? gate.x + 0.5 : world.hero.x;
+  const z = gate ? gate.y + 0.9 : world.hero.z;
+  world.rejoin(room.active, x, z, 0);
+  world.sheltered.delete(world.team);
+  // i forzieri della torre non restano nel salvataggio
+  for (const k of Object.keys(profile.bauli)) if (k.startsWith("torre:")) delete profile.bauli[k];
+  tower = null;
+  view.snapCamera(x, z);
+  hud.attach(world);
+  hud.minimap.style.visibility = "";
+  play("arrivo");
+  pickMusic();
+  regionIntro("Torre dell’Infinito", `Sei arrivato al piano ${reached}`);
+  saveWorld();
+}
+
+/** In due: l'amico passa dal mondo di prima a quello del piano, e gli si dice dove costruirlo. */
+function towerBringP2(from: World, to: World) {
+  if (!from.p2 || !tower) return;
+  const p2 = from.p2;
+  from.removePlayer2(true);
+  from.sheltered.delete(p2.team);
+  to.addPlayer2(p2.team, p2.active, true);
+  to.p2Respawn = from.p2Respawn;
+  netReset();
+  coop?.link.send({ t: "torre", floor: tower.floor, seed: tower.seed });
+}
+
+/** Chi si è unito: il piano della torre in cui l'ha portato chi ospita (null se è fuori). */
+let guestTower: { floor: number; seed: number } | null = null;
+
+function guestEnterTower(floor: number, seed: number) {
+  if (!world || !run || coop?.role !== "guest") return;
+  if (outside && !guestTower) guestLeaveHouse();
+  const out = outside ?? world;
+  const data = towerFloor(floor, seed);
+  const w = new World(data, out.team, randomSeed(), run, { active: world.active, needs: world.needs });
+  w.autoAim = settings.autoTarget;
+  w.units = w.units.filter((u) => u.kind === "eroe");
+  outside = out;
+  world = w;
+  guestTower = { floor, seed };
+  nearNpc = null;
+  snapQ = [];
+  guestLoc = `t${floor}:${seed}`;
+  guestStarted = false;
+  view.questGoal = null;
+  view.enterTower(data);
+  view.snapCamera(w.hero.x, w.hero.z);
+  view.startArrival();
+  hud.attach(w);
+  hud.minimap.style.visibility = "hidden";
+  play("portale");
+  pickMusic();
+  regionIntro(`Torre · Piano ${floor}`, isGuardianFloor(floor) ? `Il custode: ${towerGuardian(floor).name}` : towerTheme(floor).name);
+}
+
+/** Forziere di un piano della torre: bottino del livello del piano. */
+function towerChest(idx: number) {
+  if (!tower) return;
+  setTimeout(() => openChest(`torre:${tower!.seed}:${tower!.floor}:${idx}`, guardianChestTier(tower!.floor), "Forziere della Torre", isGuardianFloor(tower!.floor)), 300);
 }
 
 /** Chi ospita si ritrova dentro un edificio (entrando o raggiungendo l'amico). */
@@ -1357,7 +1758,7 @@ function p2EnterAlone(where: { bld: number } | { posti: Record<string, string> }
   if (!world || !run || coop?.role !== "host" || p2Room) return;
   const ow = openWorld();
   if (!ow.p2) return;
-  const b = "bld" in where ? MAP.buildings[where.bld] : null;
+  const b = "bld" in where ? bldById(where.bld) ?? null : null;
   if ("bld" in where && !b) return;
   // chi ospita è già lì dentro: l'amico lo raggiunge
   if (outside && !world.p2 && (b ? insideBld?.id === b.id : !insideBld))
@@ -1468,6 +1869,7 @@ function hostJoinRoom() {
 
 /** Dove sta l'amico, per lo stato del mondo (chi si è unito controlla di essere nel posto giusto). */
 function p2Loc(): string {
+  if (tower && world?.p2) return `t${tower.floor}:${tower.seed}`;
   if (p2Room) return p2Room.bld ? `b${p2Room.bld.id}` : p2Room.owner === "guest" ? "hg" : "hh";
   if (world?.p2 && outside) return insideBld ? `b${insideBld.id}` : "hh";
   return "o";
@@ -1708,6 +2110,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
       if (!outside || insideBld) daily({ kind: "baule" });
     }
     gear = rollGear(tier, profile.gear, () => rng.next(), rich);
+    mondo().chestOpened(rich);
   }
   const l = loot;
   modal = true;
@@ -2517,6 +2920,21 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       }
       pin(x, y, 7, on ? "#5ef0ff" : "#6a7078", "◆");
     }
+    // mondo: Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro
+    for (const m of mondo().mapMarks()) {
+      const [x, y] = P(m.x, m.z);
+      if (m.ring) {
+        g.beginPath();
+        g.arc(x, y, m.ring * k, 0, Math.PI * 2);
+        g.setLineDash([5, 4]);
+        g.strokeStyle = "rgba(255,106,90,0.8)";
+        g.lineWidth = 2;
+        g.stroke();
+        g.setLineDash([]);
+      }
+      pin(x, y, m.r, m.color, m.glyph);
+      if (m.label) labels.push([m.label, x, y, 12, m.labelColor ?? "#f2e6c8", 9]);
+    }
     if (wevent) {
       const [x, y] = P(wevent.x, wevent.z);
       g.beginPath();
@@ -2585,6 +3003,9 @@ function openJournal() {
     },
     grimoire: () => openGrimoire(),
     armory: () => openArmory(),
+    calendar: () => calendarLine(worldTempo()),
+    secrets: () => setTimeout(() => story.openJournal(), 0),
+    treasure: () => setTimeout(() => mondo().showMaps(), 0),
     onClose: () => {
       if (!document.querySelector(".modal.grimoire")) modal = false;
     },
@@ -2599,11 +3020,17 @@ const DAY_SECS = 1200;
 const NIGHT_BOOST = 1.2;
 /** chi si unisce a una partita usa l'ora di chi ospita (arriva con lo stato) */
 let hostTempo: number | null = null;
-const dayPhase = () =>
-  ((coop?.role === "guest" && hostTempo != null ? hostTempo : profile.tempo) /
-    DAY_SECS +
-    0.3) %
-  1;
+/** quando è arrivata l'ora di chi ospita: in mezzo fra due stati si va avanti da soli */
+let hostTempoAt = 0;
+/** Il tempo del mondo: il nostro, o quello di chi ospita se siamo ospiti (stagione, feste, orari uguali). */
+function worldTempo(): number {
+  if (coop?.role === "guest" && hostTempo != null)
+    return hostTempo + Math.min(0.3, (performance.now() - hostTempoAt) / 1000);
+  return profile.tempo;
+}
+/** Ora dell'orologio: la notte d'inverno dura di più (vedi game/calendar.ts). */
+const dayPhase = () => clockPhase(worldTempo());
+void DAY_SECS;
 let isNight = false;
 let weather: WeatherKind = "sereno";
 let weatherReg: RegionId | null = null;
@@ -2631,7 +3058,7 @@ function pickMusic() {
         Math.hypot(u.x - h.x, u.z - h.z) <
           (currentTrack() === "boss" ? 26 : 20),
     );
-    t = big ? "boss" : (region ?? regionOf(MAP, h.x, h.z));
+    t = big ? "boss" : (festaMusic() ?? region ?? regionOf(MAP, h.x, h.z));
   }
   if (currentTrack() !== t) playMusic(t);
 }
@@ -2693,7 +3120,10 @@ function skyTick() {
   // si ritira a sorte (pioggia e nebbia si accendevano e spegnevano a ogni passo)
   let cur = weatherOf.get(r);
   if (!cur || clock > cur.until) {
-    cur = { kind: rollWeather(r), until: clock + 120 + Math.random() * 120 };
+    cur = {
+      kind: seasonWeather(seasonAt(worldTempo()), r, rollWeather(r), Math.random) as WeatherKind,
+      until: clock + 120 + Math.random() * 120,
+    };
     weatherOf.set(r, cur);
   }
   if (r !== weatherReg || cur.kind !== weather) {
@@ -2702,6 +3132,350 @@ function skyTick() {
     view.sky.set(weather);
   }
 }
+
+// ───────────────────────── calendario, orari del villaggio, feste, suoni d'ambiente ─────────────────────────
+// Tutto si ricava dal tempo del mondo (worldTempo): in due si vedono la stessa stagione, la stessa
+// festa e gli abitanti negli stessi posti senza mandarsi niente.
+
+// la festaiola sta in mappa come gli altri abitanti, ma lontano finché non c'è una festa
+if (!MAP.npcs.some((n) => n.id === FESTAIOLO))
+  MAP.npcs.push({ id: FESTAIOLO, x: -99, y: -99, face: 0 });
+/** orari del villaggio: posti di sempre presi PRIMA di spostare chiunque */
+const village = new VillageSchedule(
+  MAP,
+  MAP.npcs.map((n) => ({ ...n })),
+  VILLAGE,
+);
+const npcById = new Map(MAP.npcs.map((n) => [n.id, n]));
+const asleepNow = new Set<string>();
+/** bottega → chi ci sta al banco (per scrivere "chiuso" sull'insegna) */
+const SHOP_KEEPER: Record<string, string> = {
+  ...Object.fromEntries(Object.values(SHOPS).map((s) => [s.id, s.keeper])),
+  falegname: "falegname",
+};
+let calDay = -1;
+let calPhase = -1;
+let shopT = 0;
+let ambT = 0;
+let lanternGame: LanternGame | null = null;
+let lanternWarn = 0;
+const innHouse = MAP.houses.find((hs) => hs.shop === "taverna" && hs.open);
+const innFire = (() => {
+  const f = innHouse?.furn?.find((x) => x.kind === "camino");
+  return f ? { x: f.x + f.w / 2, z: f.y + 1 } : null;
+})();
+const smithy = MAP.houses.find((hs) => hs.shop === "fabbro");
+/** il falò della festa (stesso posto delle decorazioni in render/festa.ts) */
+const bonfire = {
+  x: VILLAGE.x + 0.5 + Math.cos((Math.PI * 3) / 4) * 9.3,
+  z: VILLAGE.y + 0.5 + Math.sin((Math.PI * 3) / 4) * 9.3,
+};
+view.festaFx.onFirework = (dist) => {
+  if (!outside) fireworkSound(dist);
+};
+
+/** La musica della festa in piazza (dalle 9 di mattina, solo nel villaggio). */
+function festaMusic(): Track | null {
+  if (!world) return null;
+  const f = festaAt(worldTempo());
+  if (!f || dayPhase() * 24 < 9) return null;
+  const h = world.hero;
+  const r = region ?? regionOf(MAP, h.x, h.z);
+  return r === "villaggio" && Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < 30
+    ? "festa"
+    : null;
+}
+
+/** Ogni fotogramma nel mondo: stagione, abitanti, annunci, campane, sfide, suoni d'ambiente. */
+function villageTick(dt: number) {
+  if (!world) return;
+  const t = worldTempo();
+  const cal = calendarAt(t);
+  const festa = festaAt(t);
+  view.seasonFx.set(cal.season, snowCover(t));
+  view.festaFx.set(festa?.id ?? null);
+  view.festaFx.fireworks = festa?.id === "lanterne";
+  // abitanti: dove sono adesso (anche la posizione "vera" per parlare, mappa e missioni)
+  asleepNow.clear();
+  for (const pl of village.places(t)) {
+    const n = npcById.get(pl.id);
+    if (n) {
+      n.x = pl.x - 0.5;
+      n.y = pl.z - 0.5;
+      n.face = pl.face;
+    }
+    if (pl.asleep) asleepNow.add(pl.id);
+    view.placeNpc(pl.id, pl.x, pl.z, pl.face, pl.moving, pl.asleep, pl.sit);
+  }
+  // un giorno nuovo: festa di oggi o di domani, stagione nuova
+  if (cal.day !== calDay) {
+    const first = calDay < 0;
+    calDay = cal.day;
+    announceDay(first);
+  }
+  // campane dell'alba (alle 6), se si è dalle parti del villaggio
+  const ph = dayPhase();
+  const h = world.hero;
+  const nearVillage = Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < 60;
+  if (calPhase >= 0 && calPhase < 0.25 && ph >= 0.25 && nearVillage && !outside)
+    villageBells(festa ? 6 : 4);
+  calPhase = ph;
+  // insegne delle botteghe: chiuse quando il negoziante non c'è
+  if ((shopT += dt) > 0.5) {
+    shopT = 0;
+    const closed = new Set<string>();
+    for (const [shop, keeper] of Object.entries(SHOP_KEEPER))
+      if (village.plans[keeper] && !village.atWork(keeper, t)) closed.add(shop);
+    view.setClosedShops(closed);
+  }
+  festaChallengeTick(dt, festa, t);
+  if ((ambT += dt) > 0.25) {
+    ambT = 0;
+    ambienceTick(t, festa);
+  }
+}
+
+function announceDay(first: boolean) {
+  const t = worldTempo();
+  const cal = calendarAt(t);
+  const today = festaAt(t);
+  const tomorrow = festaTomorrow(t);
+  if (!first && cal.dayInSeason === 1) {
+    const s = SEASONS[cal.season];
+    const arrivo = { primavera: "È arrivata la primavera", estate: "È arrivata l’estate", autunno: "È arrivato l’autunno", inverno: "È arrivato l’inverno" }[cal.season];
+    hud.flash(`${s.icon} ${arrivo}`, "");
+  }
+  if (today) {
+    hud.flash(`${today.name}! ${cap(today.desc)}: vieni in piazza`, "ult");
+    if (!first) villageBells(5, 0.07);
+  } else if (tomorrow)
+    setTimeout(
+      () => toast(`Domani a Pietranera: ${tomorrow.name}, con ${tomorrow.desc}!`, 6, tomorrow.color),
+      first ? 2500 : 600,
+    );
+}
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Dialogo con la festaiola: il banco della festa e la sfida. */
+function openFestaiolo() {
+  if (!world || modal) return;
+  const t = worldTempo();
+  const f = festaAt(t);
+  if (!f) return;
+  hud.hideHint();
+  modal = true;
+  freezeInput();
+  const won = festaWon(profile, f, t);
+  const tried = f.activity === "zucca-gigante" && profile.feste?.[festaKey(f, t)] === -1;
+  const hunt = f.activity === "caccia-zucche" ? countBits(profile.feste?.[huntKey(f, t)] ?? 0) : 0;
+  const merce: Choice = { kind: "chiudi", label: "Vedi il banco della festa" };
+  const sfida: Choice = {
+    kind: "chiudi",
+    label:
+      f.activity === "caccia-zucche"
+        ? `${f.challenge} (${hunt}/${HUNT_N})`
+        : lanternGame && !lanternGame.over
+          ? `${f.challenge} (in corso)`
+          : `Sfida: ${f.challenge}`,
+  };
+  const bye: Choice = { kind: "chiudi", label: "Arrivederci" };
+  const text = won
+    ? `Hai già vinto “${f.challenge}” quest’anno, bravo! Ma il banco è sempre aperto. Ci vediamo alla prossima festa!`
+    : tried
+      ? `Alla gara della zucca si gioca una volta sola, mi spiace! Però il banco è aperto: assaggia qualcosa.`
+      : `Benvenuto alla ${f.name}! ${f.rules}`;
+  dialogueBox(
+    ui,
+    { npc: NPCS[FESTAIOLO], text, choices: won || tried ? [merce, bye] : [merce, sfida, bye] },
+    (c) => {
+      modal = false;
+      if (c === merce) openFestaShop(f);
+      else if (c === sfida) startChallenge(f);
+    },
+  );
+}
+
+function openFestaShop(f: FestaDef) {
+  if (!world) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  shopDialog(
+    ui,
+    { id: "taverna", name: `Banco della ${f.name}`, keeper: FESTAIOLO, intro: "Cose buone che trovi solo oggi!", color: f.color },
+    {
+      coins: () => profile.coins,
+      offers: () => festaOffers(profile, f),
+      buy: (offer) => {
+        const r = buyFesta(profile, f, offer);
+        toast(r);
+        play(r.includes("bisaccia") && !r.includes("piena") ? "moneta" : "tap");
+        saveProfile(profile);
+        return r.includes("nella bisaccia") ? null : r;
+      },
+      onClose: () => {
+        modal = false;
+      },
+    },
+  );
+}
+
+/** Premio della sfida vinta: monete, oggetti della festa, scintille e fanfara. */
+function festaWin(f: FestaDef) {
+  if (!world) return;
+  const msg = giveReward(profile, f, worldTempo());
+  if (!msg) return;
+  const h = world.hero;
+  view.festaFx.burst(h.x, 1.4, h.z, f.color, 60, 3.4);
+  view.festaFx.burst(h.x, 1.4, h.z, "#ffffff", 30, 2.2);
+  hud.flash(msg, "ult");
+  play("vittoria");
+  saveWorld();
+}
+
+function startChallenge(f: FestaDef) {
+  if (!world) return;
+  const t = worldTempo();
+  const year = calendarAt(t).year;
+  if (f.activity === "danza") {
+    modal = true;
+    freezeInput();
+    danceGame(ui, year * 13 + calDay, (score) => {
+      modal = false;
+      if (score >= 12) festaWin(f);
+      else hud.flash(`Danza: ${score} passi giusti su 20. Riprova, ne servono 12!`, "");
+    });
+  } else if (f.activity === "zucca-gigante") {
+    modal = true;
+    freezeInput();
+    pumpkinContestDialog(ui, pumpkinContest(year), (won) => {
+      modal = false;
+      if (won) festaWin(f);
+      else {
+        profile.feste = { ...(profile.feste ?? {}), [festaKey(f, t)]: -1 };
+        profile.coins += 30;
+        hud.flash("Premio di consolazione: 30 monete", "");
+        saveWorld();
+      }
+    });
+  } else if (f.activity === "lanterne") {
+    if (!lanternGame || lanternGame.over) {
+      lanternGame = new LanternGame(MAP, VILLAGE, calDay * 977 + Math.floor(t));
+      lanternWarn = 0;
+    }
+    hud.flash(`Acchiappa le lanterne: prendine ${LANTERN_GOAL} in 2 minuti!`, "ult");
+  } else if (f.activity === "caccia-zucche") {
+    hud.flash(`Caccia alle zucche: cercale per il villaggio (${countBits(profile.feste?.[huntKey(f, t)] ?? 0)}/${HUNT_N})`, "ult");
+  }
+}
+
+/** Lanterne volanti e zucche nascoste: si prendono passandoci vicino. */
+function festaChallengeTick(dt: number, festa: FestaDef | null, t: number) {
+  if (!world) return;
+  const h = world.hero;
+  if (lanternGame && (!festa || festa.id !== "lanterne")) lanternGame = null;
+  if (festa?.activity === "lanterne" && lanternGame && !lanternGame.over && !outside) {
+    for (const l of lanternGame.update(dt, h.x, h.z)) {
+      view.festaFx.burst(l.x, 1.6, l.z, "#ffb84a", 36, 2.6);
+      play("moneta");
+      toast(`Lanterna presa! ${lanternGame.caught}/${LANTERN_GOAL}`, 1.6, "#ffb84a");
+    }
+    if (lanternGame.left < 30 && lanternWarn === 0) {
+      lanternWarn = 1;
+      hud.flash("Lanterne: mancano 30 secondi!", "bad");
+    }
+    if (lanternGame.over) {
+      if (lanternGame.won) festaWin(festa);
+      else hud.flash(`Le lanterne sono volate via (${lanternGame.caught}/${LANTERN_GOAL}). Riprova da Gelsomina!`, "");
+    }
+    view.festaFx.setTargets(
+      lanternGame.lanterns.filter((l) => !l.caught).map((l) => ({ x: l.x, z: l.z, kind: "lanterna" as const })),
+      performance.now() / 1000,
+    );
+    return;
+  }
+  if (festa?.activity === "caccia-zucche" && !festaWon(profile, festa, t)) {
+    const key = huntKey(festa, t);
+    let mask = profile.feste?.[key] ?? 0;
+    const spots = pumpkinSpots(MAP, VILLAGE, calendarAt(t).year);
+    if (!outside)
+      spots.forEach((s, i) => {
+        if (mask & (1 << i)) return;
+        if (Math.hypot(s.x + 0.5 - h.x, s.y + 0.5 - h.z) < 1.3) {
+          mask |= 1 << i;
+          profile.feste = { ...(profile.feste ?? {}), [key]: mask };
+          view.festaFx.burst(s.x + 0.5, 0.6, s.y + 0.5, "#ff7a1a", 40, 2.4);
+          play("forziere");
+          const n = countBits(mask);
+          if (n >= HUNT_N) festaWin(festa);
+          else toast(`Zucca trovata! ${n}/${HUNT_N}`, 2, "#ff9a3a");
+        }
+      });
+    view.festaFx.setTargets(
+      spots.filter((_, i) => !(mask & (1 << i))).map((s) => ({ x: s.x + 0.5, z: s.y + 0.5, kind: "zucca" as const })),
+      performance.now() / 1000,
+    );
+    return;
+  }
+  view.festaFx.setTargets([], performance.now() / 1000);
+}
+
+/** Orari nel dialogo: chi dorme risponde dalla porta, le botteghe di notte sono chiuse. */
+function scheduleTalk(id: string, t: { text: string; choices: Choice[]; quest?: unknown }) {
+  const tempo = worldTempo();
+  if (!village.plans[id]) return;
+  const asleep = asleepNow.has(id);
+  const shopKinds = new Set(["negozio", "falegname", "pesci"]);
+  const essentials = id === "fabio" || id === "antonella";
+  const closed = !essentials && !village.atWork(id, tempo) && t.choices.some((c) => shopKinds.has(c.kind));
+  if (closed) t.choices = t.choices.filter((c) => !shopKinds.has(c.kind));
+  const pre = asleep ? "(Bussi alla porta. Una voce assonnata risponde da dentro.) " : "";
+  const shut = closed ? (asleep ? "«Chi è a quest’ora? La bottega è chiusa: torna domattina!» " : "«La bottega è chiusa: torna domattina!» ") : asleep ? "«Mmh… chi è? Va bene, dimmi pure, ma fai presto.» " : "";
+  if (pre || shut) t.text = `${pre}${shut}${t.quest ? t.text : closed ? "" : t.text}`.trim();
+}
+
+/** Mix dei suoni d'ambiente: dove sei, che ore sono, che tempo fa. */
+function ambienceTick(t: number, festa: FestaDef | null) {
+  if (!world) return;
+  const h = outHero();
+  const x = h.x;
+  const z = h.z;
+  // acqua vicina (si guarda ogni due caselle)
+  let wd = 99;
+  for (let dy = -7; dy <= 7; dy += 2)
+    for (let dx = -7; dx <= 7; dx += 2) {
+      const tx = Math.floor(x) + dx;
+      const ty = Math.floor(z) + dy;
+      if (tx < 0 || ty < 0 || tx >= MAP.w || ty >= MAP.h) continue;
+      if (MAP.ground[ty * MAP.w + tx] === G.ACQUA) wd = Math.min(wd, Math.hypot(dx, dy));
+    }
+  let fire = 0;
+  for (const l of MAP.lamps) {
+    const d = Math.hypot(l.x + 0.5 - x, l.y + 0.5 - z);
+    if (d < 4) fire = Math.max(fire, closeness(d, 0.8, 4) * 0.35);
+  }
+  if (innFire) fire = Math.max(fire, closeness(Math.hypot(innFire.x - x, innFire.z - z), 1.5, 7) * 0.8);
+  if (festa && festa.id !== "lanterne") fire = Math.max(fire, closeness(Math.hypot(bonfire.x - x, bonfire.z - z), 1.2, 8));
+  const inHouse = !!outside && !insideBld;
+  const smithD = smithy ? Math.hypot(smithy.x + smithy.w / 2 - x, smithy.y + smithy.h / 2 - z) : 99;
+  setAmbience(
+    ambienceMix({
+      region: outside ? null : (region ?? regionOf(MAP, x, z)),
+      daylight: daylight(dayPhase()),
+      phase: dayPhase(),
+      weather,
+      season: seasonAt(t),
+      water: outside ? 0 : closeness(wd, 1.5, 7.5),
+      fire: inHouse ? 0.6 : outside ? 0 : fire,
+      village: outside ? 0 : closeness(Math.hypot(x - VILLAGE.x, z - VILLAGE.y), festa ? 10 : 6, festa ? 34 : 28),
+      smithy: closeness(smithD, 3, 15),
+      smithAtWork: village.atWork("fabbro", t),
+      festa: !!festa && dayPhase() * 24 >= 9,
+      indoors: !!outside,
+    }),
+  );
+}
+void FESTA_BY_ID;
 
 // ───────────────────────── imprese e incarichi ─────────────────────────
 
@@ -3288,6 +4062,113 @@ function openMystery() {
 // ───────────────────────── pesca e cucina ─────────────────────────
 
 let fishHere = false;
+// --- talenti e compagni ---
+let nearPet: string | null = null;
+
+/** Il compagno attivo segue la squadra nel mondo aperto (chi si unisce lo riceve da chi ospita). */
+function syncPet() {
+  if (!world || outside || coop?.role === "guest") return;
+  spawnPet(world, world.team, activePetSpec(profile));
+}
+
+/** Il mio compagno, se è qui accanto all'eroe. */
+function petNear(): Unit | null {
+  if (!world || outside) return null;
+  const h = world.hero;
+  let pet: Unit | null = null;
+  if (coop?.role === "guest") {
+    // dall'altra parte non si sa di chi è: si riconosce da specie e nome
+    const spec = activePetSpec(profile);
+    pet =
+      (spec &&
+        world.units.find(
+          (u) =>
+            u.kind === "compagno" &&
+            u.pet?.sp === spec.sp &&
+            u.pet?.name === spec.name,
+        )) ||
+      null;
+  } else pet = petOf(world, world.team);
+  if (!pet || pet.pet?.rest) return null;
+  // solo da fermi e lontano dalla battaglia: il tasto "usa" non resta occupato mentre si cammina
+  if (h.moving) return null;
+  if (
+    world.units.some(
+      (u) =>
+        u.team === "mostri" &&
+        u.awake &&
+        !u.dead &&
+        Math.abs(u.x - h.x) + Math.abs(u.z - h.z) < 10,
+    )
+  )
+    return null;
+  return Math.hypot(pet.x - h.x, pet.z - h.z) < 2 ? pet : null;
+}
+
+/** Il guest manda il suo compagno a chi ospita insieme alla squadra. */
+function petChanged() {
+  saveProfile(profile);
+  if (coop?.role === "guest")
+    coop.link.send({ t: "squadra", team: mySpecs(), pet: activePetSpec(profile) });
+  else syncPet();
+}
+
+function openPetMenu() {
+  if (!world || modal) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  petDialog(ui, {
+    profile,
+    pat: () => {
+      const pet = coop?.role === "guest" ? null : petOf(world!, world!.team);
+      if (pet) petPat(world!, pet);
+      else if (world) {
+        world.events.push({
+          k: "testo",
+          x: world.hero.x,
+          z: world.hero.z,
+          text: "♥",
+          color: "#ff7aa8",
+        });
+      }
+      const up = patPet(profile);
+      play("fischio");
+      if (up) {
+        const o = profile.pets?.[profile.activePet ?? -1];
+        if (o) toast(`${o.name} ti vuole bene: sale di livello!`);
+        petChanged();
+      } else saveProfile(profile);
+    },
+    feed: () => {
+      const r = feedPet(profile);
+      petChanged();
+      return r;
+    },
+    rename: (name) => {
+      const o = profile.pets?.[profile.activePet ?? -1];
+      if (!o) return;
+      o.name = cleanPetName(name, PET_BY_ID[o.sp].defaultName);
+      petChanged();
+    },
+    wear: (acc) => {
+      const o = profile.pets?.[profile.activePet ?? -1];
+      if (!o) return;
+      if (acc) o.acc = acc;
+      else delete o.acc;
+      petChanged();
+    },
+    choose: (i) => {
+      if (i === null) delete profile.activePet;
+      else profile.activePet = i;
+      petChanged();
+    },
+    toast: (t) => toast(t),
+    onClose: () => {
+      modal = false;
+    },
+  });
+}
 let soupDone = false;
 
 function nearWater(x: number, z: number) {
@@ -3304,7 +4185,7 @@ function nearWater(x: number, z: number) {
 function startFishing() {
   if (!world || modal) return;
   const reg = region ?? regionOf(MAP, world.hero.x, world.hero.z);
-  const fish = rollFish(reg, Math.random);
+  const fish = seasonFish(seasonAt(worldTempo()), reg, rollFish(reg, Math.random), Math.random);
   // il peso si decide prima: un pesce grosso tira di più e la zona verde è più stretta
   const kg = rollWeight(fish, Math.random);
   modal = true;
@@ -3420,6 +4301,83 @@ function openCook() {
   });
 }
 
+// ───────────────────────── locanda e mercatino ─────────────────────────
+
+/** I giochi della locanda (bersaglio delle freccette o Fabio): si scommettono le monete del profilo. */
+function openInnGames() {
+  if (!world || modal) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  const st = profile.stat;
+  innGames(ui, {
+    coins: () => profile.coins,
+    heroes: () => profile.heroes,
+    stake: (n) => {
+      if (profile.coins < n) return false;
+      profile.coins -= n;
+      saveProfile(profile);
+      return true;
+    },
+    settle: (r) => {
+      profile.coins += r.won;
+      st.partiteLocanda = (st.partiteLocanda ?? 0) + 1;
+      if (r.outcome === "vinto") {
+        st.vittorieLocanda = (st.vittorieLocanda ?? 0) + 1;
+        const k = GAME_BY_ID[r.game].stat;
+        st[k] = (st[k] ?? 0) + 1;
+        st.vincitaLocanda = (st.vincitaLocanda ?? 0) + Math.max(0, r.won - r.bet);
+      }
+      if (r.prize) profile.freePacks.push(r.prize);
+      if (r.record !== undefined && r.outcome !== "perso") {
+        const rec = (profile.locanda ??= { record: {} }).record;
+        const old = rec[r.game];
+        // freccette: meno freccette è meglio; bevute: più boccali è meglio
+        if (old === undefined || (r.game === "freccette" ? r.record < old : r.record > old)) rec[r.game] = r.record;
+      }
+      saveProfile(profile);
+    },
+    record: (g) => profile.locanda?.record[g],
+    wins: (g) => st[GAME_BY_ID[g].stat] ?? 0,
+    onClose: () => {
+      modal = false;
+      checkTrophies();
+      saveWorld();
+    },
+  });
+}
+
+/** Il banco del mercatino (dal talk di Rocco): vendi gli oggetti della bisaccia ai passanti. */
+function openMarket() {
+  if (!world || modal) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  const m = (profile.mercato ??= newMarket());
+  const away = awaySales(m, profile.tempo, new Rng(randomSeed()));
+  profile.coins += away.coins;
+  profile.stat.venduteMercato = (profile.stat.venduteMercato ?? 0) + away.sold.length;
+  marketDialog(ui, {
+    market: () => m,
+    inv: () => profile.inv,
+    coins: () => profile.coins,
+    sold: (_id, price) => {
+      profile.coins += price;
+      profile.stat.venduteMercato = (profile.stat.venduteMercato ?? 0) + 1;
+    },
+    save: () => saveProfile(profile),
+    away: { coins: away.coins, n: away.sold.length },
+    onClose: () => {
+      m.visto = profile.tempo;
+      modal = false;
+      checkTrophies();
+      saveWorld();
+    },
+  });
+}
+
 // ───────────────────────── falegname ─────────────────────────
 
 function openCarpenter() {
@@ -3477,15 +4435,23 @@ function openCarpenter() {
 
 function worldTick(dt: number) {
   if (!world || !run) return;
+  // storia: luoghi da toccare, visioni, la Cripta, battute della squadra
+  if (story.tick(dt)) return;
   const h = world.hero;
   profile.tempo += dt;
   view.dayPhase = dayPhase();
+  villageTick(dt);
   fishHere = false;
   // i bauli si riempiono di nuovo col tempo: si controlla ogni tanto
   chestT += dt;
   if (chestT > 3) {
     chestT = 0;
     refreshChests(world);
+  }
+  if (outside && tower) {
+    // nella torre: niente regioni né NPC; si esce dalla pausa o cadendo
+    nearNpc = null;
+    return;
   }
   if (outside) {
     // dentro casa o in un edificio: niente regioni, NPC o minimappa; si esce anche camminando oltre la porta
@@ -3522,10 +4488,32 @@ function worldTick(dt: number) {
     openTalk(nearNpc);
     return;
   }
+  // il proprio compagno vicino: si accarezza (e si apre la sua finestra)
+  const myPet = !nearNpc && !h.dead && !world.nearProp() ? petNear() : null;
+  nearPet = myPet?.pet?.name ?? null;
+  // il portone della Torre dell'Infinito
+  if (!nearNpc && world.input.use && !world.nearProp() && towerDoorNear()) {
+    world.input.use = false;
+    if (coop?.role === "guest") toast("La Torre la apre chi ospita: chiediglielo!", 3);
+    else openTowerGate();
+    return;
+  }
+  // mondo: scavare sulla croce di una mappa del tesoro (prima della pesca)
+  if (!nearNpc && !world.nearProp() && world.input.use && mondo().use()) {
+    world.input.use = false;
+    return;
+  }
+  if (myPet && world.input.use) {
+    world.input.use = false;
+    openPetMenu();
+    return;
+  }
   fishHere =
     !nearNpc &&
+    !nearPet &&
     !h.dead &&
     !world.nearProp() &&
+    !mondo().act() &&
     nearWater(h.x, h.z);
   if (fishHere && world.input.use) {
     world.input.use = false;
@@ -3643,14 +4631,18 @@ function hudInfo() {
   const r = REGIONS[region ?? "villaggio"];
   return {
     coins: profile.coins,
-    region: insideBld
+    region: tower || guestTower
+      ? `Torre · Piano ${(tower ?? guestTower)!.floor}`
+      : insideBld
       ? insideBld.name
       : outside
         ? houseOwner === "mia"
           ? "Casa tua"
           : "Casa del tuo amico"
         : r.name,
-    tier: insideBld
+    tier: tower || guestTower
+      ? (tower ?? guestTower)!.floor
+      : insideBld
       ? insideBld.tier
       : outside || !r.enemies.length
         ? 0
@@ -3659,12 +4651,16 @@ function hudInfo() {
     xp: profile.xp,
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
     points: profile.points,
-    npc: nearNpc ? NPCS[nearNpc].name : null,
+    npc: nearNpc ? NPCS[nearNpc].name : (story.nearSpot()?.name ?? null),
+    npcVerb: nearNpc && asleepNow.has(nearNpc) ? "Bussa" : undefined,
+    useLabel: nearNpc ? undefined : story.nearSpot()?.action,
+    pet: nearPet,
     quest,
     sky: outside
       ? ""
-      : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""}`,
+      : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""} · ${seasonBadge(worldTempo())}`,
     fish: fishHere,
+    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : mondo().act(),
   };
 }
 
@@ -3679,6 +4675,7 @@ function defeated() {
       "div",
       { class: "modal small result", role: "dialog" },
       h("h2", null, "La squadra è caduta"),
+      tower ? h("p", { class: "result-tip" }, `Torre dell’Infinito: sei arrivato al piano ${tower.floor}.`) : null,
       h(
         "p",
         { class: "result-tip" },
@@ -3699,7 +4696,8 @@ function defeated() {
           onclick: () => {
             box.remove();
             if (!world) return;
-            if (outside) exitHouse();
+            if (tower) exitTower(true);
+            else if (outside) exitHouse();
             world.restoreTeam(MAP.start.x + 0.5, MAP.start.y + 0.5);
             view.snapCamera(MAP.start.x + 0.5, MAP.start.y + 0.5);
             paused = false;
@@ -3724,6 +4722,7 @@ function pauseMenu() {
       "div",
       { class: "modal small pause", role: "dialog", "aria-label": "Pausa" },
       h("h2", null, "Pausa"),
+      h("p", { class: "cal-line" }, calendarLine(worldTempo())),
       coop
         ? h(
             "p",
@@ -3740,6 +4739,39 @@ function pauseMenu() {
         },
         "Riprendi",
       ),
+      coop && !tower
+        ? h(
+            "button",
+            {
+              class: "btn wide",
+              type: "button",
+              onclick: () => {
+                paused = false;
+                box.remove();
+                if (coop?.role === "guest") {
+                  coop.link.send({ t: "duello" });
+                  toast("Sfida mandata: preparati!");
+                  return;
+                }
+                const why = world && p2World() === world ? world.startDuel() : "Per il duello dovete essere nello stesso posto";
+                if (why) toast(why);
+                else coop?.link.send({ t: "avviso", text: `${myName()} ti sfida a duello!` });
+              },
+            },
+            "Sfida l’amico a duello",
+          )
+        : null,
+      tower
+        ? h(
+            "button",
+            {
+              class: "btn wide",
+              type: "button",
+              onclick: () => ((paused = false), box.remove(), exitTower()),
+            },
+            `Esci dalla Torre (piano ${tower.floor})`,
+          )
+        : null,
       h(
         "button",
         {
@@ -3867,7 +4899,12 @@ function handleEvents(events: GameEvent[]) {
     } else if (e.k === "incudine") hitStop = Math.max(hitStop, 0.13);
     else if (e.k === "urto" && e.big) hitStop = Math.max(hitStop, 0.06);
     else if (e.k === "impatto-scudo") hitStop = Math.max(hitStop, 0.07);
-    else if (e.k === "parata") {
+    else if (e.k === "rallenta") {
+      if (!coop) slowMo = Math.max(slowMo, e.t);
+    } else if (e.k === "esecuzione") {
+      hitStop = Math.max(hitStop, 0.1);
+      if (settings.vibrate) navigator.vibrate?.([40, 30, 80]);
+    } else if (e.k === "parata") {
       hitStop = Math.max(hitStop, e.perfect ? 0.12 : 0.04);
       if (settings.vibrate) navigator.vibrate?.(e.perfect ? [30, 30, 60] : 20);
     } else if (e.k === "unico-colpo") hitStop = Math.max(hitStop, 0.08);
@@ -3880,7 +4917,8 @@ function handleEvents(events: GameEvent[]) {
     else if (e.k === "caduto")
       hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
     else if (e.k === "uccisione") {
-      const up = grantXp(profile, e.xp);
+      // i piatti "di gloria" danno più esperienza dai mostri
+      const up = grantXp(profile, e.xp * (1 + xpBonus(world.needs.boosts)));
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
       const atNight = isNight && !outside;
       if (atNight) profile.stat.notte = (profile.stat.notte ?? 0) + 1;
@@ -3890,7 +4928,15 @@ function handleEvents(events: GameEvent[]) {
         region: e.region,
         night: atNight,
       });
-      if (e.boss && !profile.bosses.includes(e.defId)) {
+      if (e.boss && guestTower && !tower) {
+        hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
+      } else if (e.boss && tower) {
+        hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
+        play("vittoria");
+        guardianDown(towerRec(), tower.floor);
+        toast(`Da ora puoi ripartire dal piano ${tower.floor + 1}`, 4, "#ffd166");
+        setTimeout(() => openChest(`torre:${tower?.seed}:${tower?.floor}:custode`, guardianChestTier(tower?.floor ?? 5), "Scrigno del Custode", true), 1600);
+      } else if (e.boss && !profile.bosses.includes(e.defId)) {
         profile.bosses.push(e.defId);
         hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult");
         play("vittoria");
@@ -3898,10 +4944,14 @@ function handleEvents(events: GameEvent[]) {
         if (bw) setTimeout(() => grantWeapon(bw), 1200);
         const bg = bossGear(e.defId);
         if (bg) setTimeout(() => grantGear(bg), 1500);
+        story.onBossKilled(e.defId);
       }
-      questNews(onKill(profile, e.defId, e.region));
+      if (!((tower || guestTower) && e.boss)) questNews(onKill(profile, e.defId, e.region));
       applyFame(up);
-    } else if (e.k === "forziere") lootChest(e.idx);
+    } else if (e.k === "forziere") {
+      if (tower) towerChest(e.idx);
+      else lootChest(e.idx);
+    }
     // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
     else if (e.k === "casa") setTimeout(enterHouse, 0);
     else if (e.k === "edificio") setTimeout(() => enterBuilding(e.id), 0);
@@ -3933,6 +4983,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "carovana") caravanThanks();
         else if (e.what === "albo") openBestiary();
         else if (e.what === "stanza") saveWorld();
+        else if (e.what === "freccette") openInnGames();
       }, 0);
     else if (e.k === "esci") setTimeout(exitHouse, 0);
     else if (e.k === "arma") grantWeapon(ARMA_BY_ID[e.id]);
@@ -3996,6 +5047,7 @@ function mySpecs(): SlotSpec[] {
       hideGear: profile.mostraArmatura === false,
       grimoire: [...profile.grimoire],
       fame: profile.fame,
+      talents: o.talents,
     };
   });
 }
@@ -4064,7 +5116,12 @@ function openCoop() {
             toast("La partita in due è finita: l’ospite è uscito");
           }
         };
-        link.send({ t: "ciao", team: mySpecs(), name: myName() });
+        link.send({
+          t: "ciao",
+          team: mySpecs(),
+          name: myName(),
+          pet: activePetSpec(profile),
+        });
         coopUi?.status("Collegati! Aspetto il mondo dell’amico…");
       } catch (e) {
         fail((e as Error).message);
@@ -4103,7 +5160,20 @@ function endCoop() {
   dropP2Room();
 }
 
+/** Il compagno mandato dall'altro giocatore, controllato (specie nota, nome pulito). */
+function petSpecOf(raw: unknown): PetSpec | null {
+  const s = raw as Partial<PetSpec> | null | undefined;
+  if (!s || typeof s !== "object" || typeof s.sp !== "string" || !PET_BY_ID[s.sp]) return null;
+  return {
+    sp: s.sp,
+    name: cleanPetName(s.name, PET_BY_ID[s.sp].defaultName),
+    acc: typeof s.acc === "string" ? s.acc : undefined,
+    lvl: typeof s.lvl === "number" && isFinite(s.lvl) ? s.lvl : 1,
+  };
+}
+
 function onHostMsg(m: Msg) {
+  if (m.t === "storia") return story.onNet(m.d);
   if (m.t === "ciao") {
     coopUi?.close();
     coopUi = null;
@@ -4113,6 +5183,8 @@ function onHostMsg(m: Msg) {
     dropP2Room();
     world.removePlayer2(true);
     world.addPlayer2(m.team.map(slotFromSpec));
+    // il compagno di chi si unisce: lo fa vivere chi ospita
+    if (world.p2) spawnPet(world, world.p2.team, petSpecOf(m.pet));
     coinsSeen = profile.coins + world.coins;
     netReset();
     lastNet = null;
@@ -4122,6 +5194,8 @@ function onHostMsg(m: Msg) {
     play("vittoria");
   } else if (m.t === "squadra" && p2World()) {
     p2World()!.refreshTeam2(m.team.map(slotFromSpec));
+    const pw = p2World()!;
+    if (m.pet !== undefined && pw.p2 && pw.open) spawnPet(pw, pw.p2.team, petSpecOf(m.pet));
   } else if (m.t === "comandi" && p2World()) {
     const i = p2World()!.p2!.input;
     const n = m.i;
@@ -4137,7 +5211,13 @@ function onHostMsg(m: Msg) {
     i.sprint = n.sprint;
     i.block = n.block;
     i.use ||= n.use;
+    i.dodge ||= !!n.dodge;
     if (n.swap !== null) i.swap = n.swap;
+  } else if (m.t === "duello") {
+    const w = p2World();
+    const why = w && w === world ? w.startDuel() : "Per il duello dovete essere nello stesso posto";
+    if (why) coop?.link.send({ t: "avviso", text: why });
+    else hud.flash(`${peerName} ti sfida a duello!`, "ult");
   } else if (m.t === "viaggio" && p2World()) {
     p2World()!.teleportP2(Number(m.x) || 0, Number(m.z) || 0);
   } else if (m.t === "usa" && p2World()) {
@@ -4263,10 +5343,19 @@ function onGuestMsg(m: Msg) {
         m.owner === "guest" ? (profile.casa?.posti ?? {}) : (m.posti ?? {}),
         m.owner,
       );
+  } else if (m.t === "torre") {
+    if (!world) return;
+    const loc = `t${m.floor | 0}:${m.seed >>> 0}`;
+    if (loc === guestLoc && outside) {
+      snapQ = [];
+      return;
+    }
+    guestEnterTower(m.floor | 0, m.seed >>> 0);
   } else if (m.t === "fuori") {
     if (outside) guestLeaveHouse();
     snapQ = [];
   } else if (m.t === "avviso") toast(m.text);
+  else if (m.t === "storia") story.onNet(m.d);
 }
 
 /** Il secondo giocatore entra: stessa mappa e la sua squadra, ma il mondo glielo manda l'ospite. */
@@ -4291,6 +5380,7 @@ function startGuestWorld() {
   screen = "gioco";
   menuRoot.hidden = true;
   view.setOverworld(MAP);
+  story.refreshVillage();
   hud.attach(world);
   playMusic("cripta");
   paused = false;
@@ -4341,8 +5431,13 @@ function guestFixLoc(loc: string): boolean {
     guestEnterHouse(profile.casa?.posti ?? {}, "guest");
     return true;
   }
+  const t = /^t(\d+):(\d+)$/.exec(loc);
+  if (t) {
+    guestEnterTower(Number(t[1]), Number(t[2]));
+    return true;
+  }
   const m = /^b(\d+)$/.exec(loc);
-  if (m && MAP.buildings[Number(m[1])]) {
+  if (m && bldById(Number(m[1]))) {
     guestEnterBuilding(Number(m[1]), true);
     return true;
   }
@@ -4372,6 +5467,7 @@ function guestApply(raw: string): boolean {
   if (r.missing) askResync();
   if (s.sky) {
     hostTempo = s.sky.tempo;
+    hostTempoAt = performance.now();
     hostWeather = s.sky.weather as WeatherKind;
   }
   for (const e of s.events) world.events.push(e);
@@ -4440,9 +5536,39 @@ function guestTick(dt: number) {
     if (i.use && !guestPays()) i.use = false;
     coop.link.send({ t: "comandi", i: { ...i } });
     // i tasti premuti una volta sono partiti: non si ripetono
-    i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = false;
+    i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = i.dodge = false;
     i.swap = null;
   }
+}
+
+// ───────────────────────── mondo: panchine, segreti, tesori, duelli ─────────────────────────
+
+let mondoObj: Mondo | null = null;
+function mondo(): Mondo {
+  return (mondoObj ??= new Mondo({
+    map: MAP,
+    profile,
+    view,
+    ui,
+    world: () => world,
+    busy: () => modal || paused || !!outside,
+    setModal: (on) => (modal = on),
+    guest: () => coop?.role === "guest",
+    night: () => isNight,
+    weather: () => weather,
+    toast,
+    flash: (t, c) => hud.flash(t, c),
+    play: (s) => play(s as Parameters<typeof play>[0]),
+    save: () => saveWorld(),
+    grantWeapon: (id) => grantWeapon(ARMA_BY_ID[id]),
+    grantGear: (id) => grantGear(GEAR_BY_ID[id]),
+    addItem: (id, n) => addItem(profile.inv, id, n),
+    addCoins: (n) => {
+      if (coop?.role === "guest" || !world) profile.coins += n;
+      else world.coins += n;
+    },
+    freezeInput,
+  }));
 }
 
 // ───────────────────────── ciclo ─────────────────────────
@@ -4451,6 +5577,8 @@ let lastT = performance.now();
 const debug = { slowmo: 1 };
 let acc = 0;
 let hitStop = 0;
+/** rallentatore dopo parate e schivate perfette ed esecuzioni (solo da soli: in due il tempo è di tutti) */
+let slowMo = 0;
 const STEP = 1 / 60;
 // in due il mondo dell'amico non si ferma mai (anche se è separato da quello di chi ospita)
 const hostCoop = () => coop?.role === "host" && !!p2World();
@@ -4494,7 +5622,11 @@ function frame(now: number) {
       world.sheltered.add(world.team);
     } else world.sheltered.delete(world.team);
     if (hitStop > 0) hitStop -= dt;
-    else acc += dt;
+    else if (slowMo > 0) {
+      slowMo -= dt;
+      // entra e esce morbido: più lento a metà
+      acc += dt * 0.35;
+    } else acc += dt;
     let n = 0;
     const split = splitWorld();
     while (acc >= STEP && n < 6) {
@@ -4506,6 +5638,7 @@ function frame(now: number) {
     if (n === 6) acc = 0;
     if (coop?.role === "host") hostTick(dt);
     handleEvents(world.events);
+    towerTick(dt);
     if (world.state === "sconfitta") {
       world.state = "gioco";
       paused = true;
@@ -4515,7 +5648,8 @@ function frame(now: number) {
     acc = 0;
     if (world && coop?.role === "host") hostTick(dt);
   }
-  view.frame(live || coop ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
+  if (world && run) mondo().tick(live || coop ? dt : 0);
+  view.frame(live || coop || story.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
   if (world) {
@@ -4634,11 +5768,14 @@ Object.assign(window, {
         openChest(k, t, n, r),
       exit: () => exitHouse(),
       shop: (id: ShopId) => openShop(id),
+      pet: () => openPetMenu(),
       journal: () => openJournal(),
       map: () => openMap(),
       armory: () => openArmory(),
       pause: () => pauseMenu(),
       gear: () => openGear(),
+      inn: () => openInnGames(),
+      market: () => openMarket(),
       bestiary: () => openBestiary(),
       board: () => openBoard(),
       cook: () => openCook(),
@@ -4647,9 +5784,22 @@ Object.assign(window, {
       fish: () => startFishing(),
       event: (x: number, z: number) => spawnEvent(x, z, regionOf(MAP, x, z)),
       grantGear: (id: string) => grantGear(GEAR_BY_ID[id]),
+      towerGate: () => openTowerGate(),
+      tower: (f = 1) => enterTower(f),
+      towerExit: () => exitTower(),
+    },
+    get tower() {
+      return tower;
     },
     get wevent() {
       return wevent;
     },
+    village,
+    calendar: () => calendarAt(worldTempo()),
+    get lanterns() {
+      return lanternGame;
+    },
+    story: { ...story.debug(), use: (id: string) => story.useSpot(id), refresh: () => (story.refreshVillage(), refreshMarks()) },
+    mondo: () => mondo(),
   },
 });

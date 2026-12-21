@@ -9,12 +9,15 @@ import { MAX_POTIONS } from './combat';
 import type { RegionId } from './overworld';
 import type { Rarity } from './heroes';
 import { UNIQUE_BY_ID, uniquesOf } from './uniques';
+import { SEASON_FOODS, seasonAt } from './calendar';
+import { buyPetOffer, petOffers } from './pets';
 import { ITEMS, ITEM_BY_ID, addItem, countItem, effectLines, roomFor, type ItemKind } from './items';
+import { MAX_MAPS, drawMap, huntState, mapBlocked, mapPrice } from './treasure';
 
 /** Oggetti della bisaccia in vendita: la bottega li offre a prezzo pieno, uno alla volta. */
 function itemOffers(out: Offer[], p: Profile, kinds: ItemKind[], maxRarity: number) {
   for (const it of ITEMS) {
-    if (it.id === 'pozione' || it.raw || it.cooked || !kinds.includes(it.kind) || it.rarity > maxRarity) continue;
+    if (it.id === 'pozione' || it.raw || it.cooked || it.festa || !kinds.includes(it.kind) || it.rarity > maxRarity) continue;
     const have = countItem(p.inv, it.id);
     out.push({
       id: `item:${it.id}`,
@@ -27,7 +30,9 @@ function itemOffers(out: Offer[], p: Profile, kinds: ItemKind[], maxRarity: numb
   }
 }
 
-export type ShopId = 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'maestro' | 'galleria' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino';
+export type ShopId = 'fabbro' | 'erboristeria' | 'emporio' | 'sarto' | 'taverna' | 'maestro' | 'galleria' | 'ramingo' | 'melusina' | 'collezionista' | 'cinerino' | VillageShopId;
+/** botteghe nuove del villaggio grande (settima mappa) */
+export type VillageShopId = 'cartografo' | 'serraglio' | 'ambulante' | 'mercatino' | 'dispensa' | 'arena';
 
 export interface ShopDef {
   id: ShopId;
@@ -51,7 +56,40 @@ export const SHOPS: Record<ShopId, ShopDef> = {
   melusina: { id: 'melusina', name: 'Capanna di Melusina', keeper: 'melusina', intro: 'La palude dà e la palude prende. Io prendo solo monete.', color: '#7fd34e' },
   collezionista: { id: 'collezionista', name: 'Banco del Collezionista', keeper: 'collezionista', intro: 'Raccolgo anime. Le vendo anche, se il prezzo è giusto.', color: '#b98cff' },
   cinerino: { id: 'cinerino', name: 'Fucina di Cinerino', keeper: 'cinerino', intro: 'Ho rubato il fuoco ai picchi. Te ne vendo un po’.', color: '#ff5a1a' },
+  cartografo: { id: 'cartografo', name: 'Bottega del cartografo', keeper: 'cartografo', intro: 'Mappe vere, mappe strappate, mappe con la croce. Le ultime costano di più.', color: '#d8c08a' },
+  serraglio: { id: 'serraglio', name: 'Serraglio di Ottavia', keeper: 'serraglista', intro: 'Ogni bestia ha un carattere. Scegli quella che ti somiglia, o quella che ti salverà la pelle.', color: '#e8b04a' },
+  ambulante: { id: 'ambulante', name: 'Carretto dell’ambulante', keeper: 'ambulante', intro: 'Ogni stagione la sua merce! Quello che vedi oggi domani è già lontano.', color: '#ff8a4a' },
+  mercatino: { id: 'mercatino', name: 'Banco del mercatino', keeper: 'mercante', intro: 'Roba di ogni giorno a prezzo di mercato. Ogni mattina cambia tutto.', color: '#6ad8a8' },
+  dispensa: { id: 'dispensa', name: 'Dispensa di Adelina', keeper: 'cuoca', intro: 'Pesce fresco, pane caldo, frutta del giorno: tutto quello che serve ai tuoi fornelli.', color: '#ffd166' },
+  arena: { id: 'arena', name: 'Arena di Pietranera', keeper: 'arena', intro: 'Qui ci si batte per gloria e per qualche moneta. Nessuno muore, quasi mai.', color: '#ff6a5a' },
 };
+
+/** Stagione dell'ambulante dal mese vero: 0 inverno, 1 primavera, 2 estate, 3 autunno. */
+export function seasonOf(d: Date): 0 | 1 | 2 | 3 {
+  const m = d.getMonth();
+  return (m === 11 || m < 2 ? 0 : m < 5 ? 1 : m < 8 ? 2 : 3) as 0 | 1 | 2 | 3;
+}
+export const SEASON_NAME = ['inverno', 'primavera', 'estate', 'autunno'] as const;
+
+/** Scelta fissa per un giorno o una stagione: lo stesso seme dà la stessa merce. */
+function pickDaily<T>(list: readonly T[], n: number, seed: number): T[] {
+  let h = seed | 0;
+  const rnd = () => {
+    h = (Math.imul(h ^ (h >>> 15), 2246822519) + 0x9e3779b9) | 0;
+    return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+  };
+  const pool = [...list];
+  const out: T[] = [];
+  while (out.length < n && pool.length) out.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+  return out;
+}
+
+/** Duelli amichevoli dell'arena: avversari, prezzo d'iscrizione, premio e fama che serve. */
+export const DUELS: { id: string; name: string; desc: string; foes: string[]; tier: number; price: number; prize: number; fame: number }[] = [
+  { id: 'duello-novizio', name: 'Duello del novizio', desc: 'Due lupi addestrati da Ettore. Mordono piano.', foes: ['lupo', 'lupo'], tier: 2, price: 30, prize: 90, fame: 1 },
+  { id: 'duello-veterano', name: 'Sfida del veterano', desc: 'Un orco e due scheletri: la folla adora questo numero.', foes: ['orco', 'scheletro', 'scheletro'], tier: 6, price: 90, prize: 300, fame: 5 },
+  { id: 'duello-campione', name: 'Prova del campione', desc: 'Un golem di roccia e i suoi diavoletti. Solo per chi ha già visto i picchi.', foes: ['golem-roccia', 'diavoletto', 'diavoletto'], tier: 10, price: 220, prize: 800, fame: 10 },
+];
 
 /** Cosa c'è in un edificio del villaggio: una bottega, la casa del giocatore, il falegname o il municipio. */
 export type HouseShop = ShopId | 'casa' | 'falegname' | 'municipio';
@@ -83,6 +121,10 @@ export interface ShopCtx {
   potions: number;
   /** l'eroe in campo: la Scuola d'armi insegna le sue tecniche */
   hero?: string;
+  /** data di oggi (ambulante e mercatino cambiano merce): di solito quella vera */
+  now?: Date;
+  /** c'è già un duello in corso nell'arena */
+  duel?: boolean;
 }
 
 export interface Offer {
@@ -106,6 +148,12 @@ export interface Bought {
   tech?: string;
   /** l'eroe allenato è salito di livello: la squadra va ricalcolata */
   level?: string;
+  /** compagni animali: il compagno nel mondo va rifatto */
+  pet?: boolean;
+  /** mappa del tesoro comprata: indice del posto (si mostra subito la mappa strappata) */
+  mappa?: number;
+  /** duello comprato nell'arena (id in DUELS): il gioco fa entrare gli avversari */
+  duello?: string;
 }
 
 /** Allenamento alla Scuola d'armi: un livello in più per l'eroe in campo, senza buste. */
@@ -121,6 +169,9 @@ function scrollPrice(p: Profile) {
 export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
   const out: Offer[] = [];
   switch (shop) {
+    case 'serraglio':
+      out.push(...petOffers(p));
+      break;
     case 'fabbro':
       for (const a of ARMI) {
         if (a.from.kind !== 'negozio') continue;
@@ -134,6 +185,8 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
           locked: p.fame < a.from.fame ? `serve Fama ${a.from.fame}` : undefined,
         });
       }
+      // arnesi da lanciare in battaglia
+      itemOffers(out, p, ['arnese'], 1);
       break;
     case 'erboristeria': {
       const missing = MAX_POTIONS - ctx.potions;
@@ -190,10 +243,52 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
       }
       break;
     }
+    case 'cartografo': {
+      const why = mapBlocked(p);
+      out.push({ id: 'mappa-tesoro', name: 'Mappa del tesoro', desc: `Un pezzo di mappa strappato, con una croce e un indizio. Scava dove indica. Ne hai ${p.tesori?.mappe.length ?? 0}/${MAX_MAPS}.`, price: mapPrice(p), tag: 'tesoro', locked: why ?? undefined });
+      break;
+    }
+    case 'ambulante': {
+      const now = ctx.now ?? new Date();
+      const se = seasonOf(now);
+      const pool = ITEMS.filter((it) => !it.raw && !it.cooked && !it.gear && !it.festa && it.id !== 'pozione' && it.rarity >= 1);
+      for (const it of pickDaily(pool, 5, now.getFullYear() * 7 + se * 131)) {
+        const have = countItem(p.inv, it.id);
+        out.push({ id: `item:${it.id}`, name: it.name, desc: `${effectLines(it).join(' · ')} · merce di ${SEASON_NAME[se]}${have ? ` · ne hai ${have}` : ''}`, price: Math.round(it.price * 0.9), tag: SEASON_NAME[se], locked: roomFor(p.inv, it.id) <= 0 ? 'bisaccia piena' : undefined });
+      }
+      break;
+    }
+    case 'mercatino': {
+      const now = ctx.now ?? new Date();
+      const pool = ITEMS.filter((it) => !it.raw && !it.cooked && !it.gear && !it.festa && it.id !== 'pozione' && it.rarity <= 2);
+      const day = now.getFullYear() * 400 + now.getMonth() * 32 + now.getDate();
+      for (const it of pickDaily(pool, 6, day)) {
+        const have = countItem(p.inv, it.id);
+        out.push({ id: `item:${it.id}`, name: it.name, desc: `${effectLines(it).join(' · ')} · offerta del giorno${have ? ` · ne hai ${have}` : ''}`, price: Math.max(1, Math.round(it.price * 0.75)), tag: 'oggi −25%', locked: roomFor(p.inv, it.id) <= 0 ? 'bisaccia piena' : undefined });
+      }
+      break;
+    }
+    case 'dispensa':
+      // ingredienti per i fornelli di casa: pesce crudo dei prati e dei fiumi, pane, frutta e acqua
+      for (const it of ITEMS) {
+        if (it.cooked || it.gear || it.id === 'pozione' || it.kind === 'pozione' || it.kind === 'arnese' || it.festa || it.rarity > 1 || (!it.raw && it.rarity > 0)) continue;
+        const have = countItem(p.inv, it.id);
+        out.push({ id: `item:${it.id}`, name: it.name, desc: `${it.raw ? 'Ingrediente: si cucina ai fornelli di casa.' : effectLines(it).join(' · ')}${have ? ` · ne hai ${have}` : ''}`, price: Math.round(it.price * (it.raw ? 1.4 : 1)), tag: it.raw ? 'ingrediente' : it.kind, locked: roomFor(p.inv, it.id) <= 0 ? 'bisaccia piena' : undefined });
+      }
+      break;
+    case 'arena':
+      for (const du of DUELS)
+        out.push({ id: du.id, name: du.name, desc: `${du.desc} Premio: ${du.prize} monete.`, price: du.price, tag: 'duello', locked: p.fame < du.fame ? `serve fama ${du.fame}` : ctx.duel ? 'un duello alla volta' : undefined });
+      break;
     case 'taverna':
       out.push({ id: 'pasto', name: 'Pasto caldo', desc: 'Zuppa, pane nero e un boccale: la squadra torna in piena salute.', price: MEAL_PRICE, tag: 'cura' });
       out.push({ id: 'dicerie', name: 'Ascolta le dicerie', desc: 'Fabio sa dove si trovano i mercanti erranti.', price: 0, tag: 'notizie' });
       itemOffers(out, p, ['cibo', 'bevanda'], 2);
+      // il piatto della stagione
+      for (const id of SEASON_FOODS[seasonAt(p.tempo ?? 0)]) {
+        const it = ITEM_BY_ID[id];
+        if (it) out.push({ id: `item:${id}`, name: it.name, desc: `${effectLines(it).join(' · ')} · solo in questa stagione`, price: it.price, tag: 'stagione', locked: roomFor(p.inv, id) <= 0 ? 'bisaccia piena' : undefined });
+      }
       break;
     default: {
       const m = MERCHANTS.find((x) => x.shop === shop);
@@ -216,6 +311,11 @@ export function buy(shop: ShopId, id: string, p: Profile, ctx: ShopCtx): Bought 
   if (offer.locked) return offer.locked;
   if (p.coins < offer.price) return 'Monete insufficienti';
   p.coins -= offer.price;
+  if (shop === 'serraglio') {
+    const r = buyPetOffer(id, p);
+    if (typeof r === 'string') p.coins += offer.price;
+    return r;
+  }
   if (shop === 'fabbro') {
     p.armi.push(id);
     return { msg: `Hai comprato ${offer.name}`, weapon: id };
@@ -225,6 +325,17 @@ export function buy(shop: ShopId, id: string, p: Profile, ctx: ShopCtx): Bought 
     addItem(p.inv, it.id, 1);
     return { msg: `${it.name} nella bisaccia` };
   }
+  if (id === 'mappa-tesoro') {
+    const spot = drawMap(p);
+    if (!spot) {
+      p.coins += offer.price;
+      return 'Non ci sono altre mappe';
+    }
+    huntState(p).comprate++;
+    return { msg: 'Fosco ti porge un pezzo di mappa strappato: guarda dove sta la croce', mappa: spot.i };
+  }
+  const duel = DUELS.find((x) => x.id === id);
+  if (duel) return { msg: `${duel.name}: entra nell’arena!`, duello: duel.id };
   if (id === 'pozione') return { msg: 'Una pozione in più nella bisaccia', potions: Math.min(MAX_POTIONS, ctx.potions + 1) };
   if (id === 'bisaccia') return { msg: 'Bisaccia piena', potions: MAX_POTIONS };
   if (id === 'busta-bronzo' || id === 'busta-argento') {

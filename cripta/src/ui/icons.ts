@@ -191,7 +191,111 @@ const DRAW: Record<string, (px: Px) => void> = {
   vino: (px) => bottle(px, '#7a1a3a', false, '#3a2a1a'),
   idromele: (px) => mug(px, '#f2c84a', '#6a4428', true),
   infuso: (px) => flask(px, '#c77dff'),
+  // ── ingredienti e piatti nuovi della cucina ──
+  uova: (px) => {
+    blob(px, [[4, 4, 6], [5, 3, 7], [6, 3, 7], [7, 3, 7], [8, 4, 6]], '#f2e6cc');
+    blob(px, [[6, 8, 11], [7, 7, 12], [8, 7, 12], [9, 7, 12], [10, 7, 12], [11, 8, 11]], '#e8c89a');
+    blob(px, [[10, 2, 5], [11, 2, 6], [12, 2, 6], [13, 3, 5]], '#f8f0e0');
+  },
+  farina: (px) => {
+    blob(px, [[2, 6, 9], [3, 5, 10], [4, 6, 9]], '#c8a878');
+    blob(px, [[5, 4, 11], [6, 3, 12], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 2, 13], [12, 3, 12], [13, 4, 11]], '#e8dcc0');
+    for (const x of [6, 7, 8, 9]) px(x, 9, '#b8a070');
+  },
+  erbe: (px) => {
+    blob(px, [[2, 7, 8], [3, 6, 9], [4, 5, 10], [5, 4, 11], [6, 4, 11], [7, 5, 10], [8, 6, 9]], '#4caf50');
+    blob(px, [[9, 7, 8], [10, 7, 8], [11, 7, 8], [12, 7, 8], [13, 6, 9]], '#6a8a3a');
+    for (const [x, y] of [[5, 5], [9, 4], [7, 3]]) px(x, y, '#a8f070');
+    px(6, 9, '#c8a060');
+    px(9, 9, '#c8a060');
+  },
+  cipolla: (px) => {
+    blob(px, [[1, 7, 8], [2, 7, 8], [3, 6, 9]], '#6a8a3a');
+    blob(px, [[4, 5, 10], [5, 3, 12], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 4, 11], [12, 6, 9]], '#a83a6a');
+    for (let y = 5; y <= 10; y++) px(7, y, '#d87aa0');
+  },
+  miele: (px) => {
+    blob(px, [[2, 4, 11], [3, 4, 11]], '#c84a3a');
+    blob(px, [[4, 3, 12], [5, 2, 13], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 2, 13], [12, 3, 12]], '#e89a2a');
+    blob(px, [[7, 5, 10], [8, 5, 10], [9, 5, 10]], '#f2e6cc');
+  },
+  spezie: (px) => {
+    blob(px, [[3, 3, 12], [4, 2, 13], [5, 2, 13]], '#8a5a2c');
+    blob(px, [[6, 3, 12], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 4, 11]], '#5a3a6a');
+    for (const [x, y] of [[4, 4], [7, 3], [10, 4], [6, 5], [11, 5]]) px(x, y, ['#e84a2a', '#ffd23f', '#c86a2a'][(x + y) % 3]);
+  },
+  frittata: (px) => plate(px, '#f2c84a', '#4caf50'),
+  focaccia: (px) => plate(px, '#d8a85a', '#5caf4a'),
+  frittelle: (px) => plate(px, '#e89a2a', '#fff2c0'),
+  'zuppa-cipolle': (px) => plate(px, '#a87a4a', '#d87aa0'),
+  'arrosto-spezie': (px) => plate(px, '#a8462a', '#ffd23f'),
+  'pesce-glassato': (px) => plate(px, '#e8a84a', '#9fe7ff'),
+  crostata: (px) => plate(px, '#c88a4a', '#d62e3a'),
+  polenta: (px) => plate(px, '#f2d04a', '#8a5a2c'),
+  'brodo-erbe': (px) => mug(px, '#a8c86a', '#8a6a4a'),
+  'vin-brule': (px) => mug(px, '#9a2a4a', '#6a4428', true),
+  spezzatino: (px) => plate(px, '#7a2a1a', '#e8a04a'),
+  'storione-erbe': (px) => plate(px, '#9aa8b0', '#4caf50'),
+  'brace-piccante': (px) => plate(px, '#d8582a', '#ffd23f'),
+  'persico-fritto': (px) => plate(px, '#e8c070', '#5caf4a'),
+  'drago-fiammeggiante': (px) => {
+    plate(px, '#d8302a', '#ffd23f');
+    for (const [x, y] of [[4, 4], [7, 2], [11, 3], [9, 5]]) px(x, y, '#ff9a3c');
+  },
 };
+
+// cose delle feste e piatti di stagione
+function pumpkin(px: Px, face: boolean) {
+  blob(px, [[2, 7, 8], [3, 7, 8]], '#4a6a2a');
+  blob(px, [[4, 4, 11], [5, 2, 13], [6, 1, 14], [7, 1, 14], [8, 1, 14], [9, 1, 14], [10, 1, 14], [11, 2, 13], [12, 3, 12], [13, 5, 10]], '#e8781a');
+  for (const x of [4, 7, 8, 11]) for (let y = 5; y <= 12; y++) if (y % 3) px(x, y, '#c05a10');
+  if (face) {
+    for (const [x, y] of [[4, 7], [5, 7], [10, 7], [11, 7], [7, 9]]) px(x, y, '#ffe27a');
+    blob(px, [[11, 4, 11]], '#ffe27a');
+  }
+}
+Object.assign(DRAW, {
+  'frittelle-fiori': (px: Px) => plate(px, '#e8c06a', '#ffb8d8'),
+  'sciroppo-sambuco': (px: Px) => bottle(px, '#f0e8b0', false, '#6a8a4a'),
+  'ghirlanda-fiori': (px: Px) => {
+    for (let a = 0; a < 14; a++) {
+      const x = Math.round(7.5 + Math.cos((a / 14) * Math.PI * 2) * 5.5);
+      const y = Math.round(7.5 + Math.sin((a / 14) * Math.PI * 2) * 5.5);
+      px(x, y, a % 2 ? '#4caf50' : ['#ff9ad0', '#ffe27a', '#ffffff', '#c77dff'][(a >> 1) % 4]);
+    }
+  },
+  'lanterna-carta': (px: Px) => {
+    blob(px, [[2, 7, 8]], '#3a2a1a');
+    blob(px, [[3, 5, 10], [4, 4, 11], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 4, 11], [11, 5, 10]], '#ff9a3a');
+    blob(px, [[5, 6, 9], [6, 5, 10], [7, 5, 10], [8, 6, 9]], '#ffe27a');
+    blob(px, [[12, 6, 9], [13, 7, 8]], '#c0302a');
+  },
+  'gelato-more': (px: Px) => {
+    blob(px, [[3, 5, 10], [4, 4, 11], [5, 4, 11], [6, 5, 10]], '#8a3aa8');
+    blob(px, [[7, 4, 11], [8, 5, 10], [9, 5, 10], [10, 6, 9], [11, 6, 9], [12, 7, 8], [13, 7, 8]], '#d8a050');
+    px(6, 3, '#c77dff');
+  },
+  limonata: (px: Px) => mug(px, '#fff07a', '#d8e8f0'),
+  caldarroste: (px: Px) => plate(px, '#6a3a1a', '#e8c08a'),
+  'torta-zucca': (px: Px) => plate(px, '#e8781a', '#fff0d0'),
+  'sidro-nuovo': (px: Px) => mug(px, '#d8b04a', '#8a5a2c', true),
+  'dolcetti-ossa': (px: Px) => {
+    for (const [y, x0, x1] of [[5, 3, 12], [10, 3, 12]] as const) {
+      blob(px, [[y, x0 + 1, x1 - 1]], '#f4ecd8');
+      for (const x of [x0, x1]) blob(px, [[y - 1, x, x], [y + 1, x, x]], '#f4ecd8');
+    }
+  },
+  'zucca-intagliata': (px: Px) => pumpkin(px, true),
+  'cioccolata-calda': (px: Px) => mug(px, '#6a3a1a', '#e8e0d0'),
+  'frittata-asparagi': (px: Px) => plate(px, '#f2d04a', '#4caf50'),
+  anguria: (px: Px) => {
+    blob(px, [[6, 2, 13], [7, 2, 13], [8, 3, 12], [9, 4, 11], [10, 5, 10], [11, 6, 9]], '#e8384f');
+    blob(px, [[5, 1, 14]], '#4caf50');
+    for (const [x, y] of [[5, 7], [8, 8], [10, 7], [7, 10]]) px(x, y, '#101018');
+  },
+  'zuppa-castagne': (px: Px) => plate(px, '#a8683a', '#6a3a1a'),
+  'vin-brule-festa': (px: Px) => mug(px, '#8a1a3a', '#c8b89a'),
+});
 
 /** L'icona di un oggetto come immagine (data URL), disegnata una volta sola. */
 export function itemIcon(id: string): string {

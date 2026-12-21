@@ -230,6 +230,7 @@ uniform float rays;
 uniform vec3 rayCol;
 uniform vec3 grade;
 uniform vec3 lift;
+uniform float sepia;
 varying vec2 vUv;
 
 float b2(vec2 p) { return 2.0 * abs(p.x - p.y) + p.y; }
@@ -255,6 +256,14 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  // visioni del passato: il mondo si fa seppia e si scurisce ai bordi
+  if (sepia > 0.0) {
+    float g = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 sp = vec3(g * 1.07, g * 0.9, g * 0.68);
+    vec2 q = vUv - 0.5;
+    float vig = 1.0 - dot(q, q) * 1.4;
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, sp * vig, sepia);
+  }
   // Colore a 15 bit (32 livelli per canale) con la retinatura 4×4 delle console anni '90.
   float b = bayer4(gl_FragCoord.xy) - 0.5;
   gl_FragColor.rgb = clamp(floor(gl_FragColor.rgb * levels + 0.5 + b) / levels, 0.0, 1.0);
@@ -290,14 +299,18 @@ export class PixelPipeline {
   private clock = 0;
 
   constructor(private renderer: THREE.WebGLRenderer) {
+    // colori a mezza precisione solo dove la scheda grafica sa disegnarci sopra: su alcuni telefoni
+    // vecchi non può, e lo schermo restava nero
+    const ext = renderer.extensions;
+    const half = renderer.capabilities.isWebGL2 ? ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float') : ext.has('EXT_color_buffer_half_float');
     this.rt = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
+      type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
       magFilter: THREE.NearestFilter,
       minFilter: THREE.NearestFilter,
       depthTexture: new THREE.DepthTexture(1, 1),
     });
     this.fxRt = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
+      type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
       magFilter: THREE.LinearFilter,
       minFilter: THREE.LinearFilter,
       depthBuffer: false,
@@ -333,6 +346,7 @@ export class PixelPipeline {
         rayCol: { value: new THREE.Color(1, 1, 1) },
         grade: { value: new THREE.Color(1, 1, 1) },
         lift: { value: new THREE.Color(0, 0, 0) },
+        sepia: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -361,6 +375,11 @@ export class PixelPipeline {
     this.fxMat.uniforms.thr.value = l.bloomThr;
     this.fxMat.uniforms.rayDir.value.copy(l.rayDir);
     this.fxMat.uniforms.rayOn.value = l.rays;
+  }
+
+  /** Seppia delle visioni: 0 colori veri, 1 tutto seppia. */
+  setSepia(k: number) {
+    this.mat.uniforms.sepia.value = Math.max(0, Math.min(1, k));
   }
 
   /** Dimensiona il canvas a bassa risoluzione e lo ingrandisce a blocchi via CSS. */

@@ -10,10 +10,14 @@ import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type Reg
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
 import { GEAR_BY_ID, type GearDef, withGear } from './gear';
+// --- talenti e compagni ---
+import { applyTalentStats, talentFx, type TalentFx } from './talents';
+import { petDown, petResting, updatePet, type PetApi, type PetState } from './pets';
+import { vigilioSpecial } from './vigilio';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
 
 export type Team = 'eroi' | 'mostri';
-export type UnitKind = 'eroe' | 'mostro' | 'evocato';
+export type UnitKind = 'eroe' | 'mostro' | 'evocato' | 'compagno';
 
 export interface Buff {
   id: string;
@@ -30,6 +34,10 @@ export interface Buff {
   giant?: boolean;
   shield?: boolean;
 }
+
+/** capriola: resistenza che costa e strada che fa */
+export const DODGE_STA = 22;
+export const DODGE_DIST = 3.1;
 
 export interface Unit {
   id: number;
@@ -88,8 +96,22 @@ export interface Unit {
   guard: number;
   parryT: number;
   parryCd: number;
+  /** capriola in corso: scivola via e per un attimo nessun colpo lo tocca */
+  roll?: { vx: number; vz: number; t: number; max: number } | null;
+  /** secondi d'invulnerabilità rimasti (capriola) */
+  ifr?: number;
+  dodgeCd?: number;
+  /** eroe: contrattacco pronto dopo una parata o una schivata perfetta */
+  riposte?: number;
+  /** equilibrio dei mostri: i colpi lo consumano; a zero il mostro barcolla e prende il doppio dei danni */
+  poise?: number;
+  poiseMax?: number;
+  poiseWait?: number;
+  stagger?: number;
   /** seduto su una sedia della locanda (posa da seduto) */
   sit?: boolean;
+  /** avversario di un duello nell'arena del villaggio: combatte anche dentro le mura */
+  arena?: boolean;
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number>; kind?: 'scudo' | 'squarcio' | 'spettro' | 'unico'; color?: string; mods?: UniqueHit };
   /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
   leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number; u?: UniqueDef };
@@ -114,6 +136,8 @@ export interface Unit {
   returning: number;
   /** eroe: la squadra a cui appartiene (in due giocatori ognuno ha la sua) */
   pteam?: HeroSlot[];
+  /** compagno animale: specie, nome, riposo (pets.ts) */
+  pet?: PetState;
 }
 
 export interface Projectile {
@@ -193,6 +217,10 @@ export type GameEvent =
   | { k: 'immune'; id: number; x: number; z: number; color: string }
   | { k: 'guardia'; id: number; x: number; z: number }
   | { k: 'parata'; id: number; x: number; z: number; fx: number; fz: number; perfect: boolean }
+  | { k: 'capriola'; id: number; x: number; z: number; fx: number; fz: number }
+  | { k: 'barcolla'; id: number; x: number; z: number }
+  | { k: 'esecuzione'; id: number; x: number; z: number; tx: number; tz: number }
+  | { k: 'rallenta'; t: number }
   /** un colpo dell'eroe è andato a segno: direzione dall'eroe al bersaglio e forza (1 normale, 2 critico, 3 colpo finale) */
   | { k: 'colpo'; id: number; x: number; z: number; dx: number; dz: number; power: number; color: string }
   | { k: 'boom'; x: number; z: number; r: number; color: string }
@@ -239,7 +267,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -297,7 +325,10 @@ export type SoundId =
   | 'pizzico'
   | 'vento'
   | 'ingranaggio'
-  | 'scintilla';
+  | 'scintilla'
+  | 'capriola'
+  | 'esecuzione'
+  | 'barcolla';
 
 export interface HeroSlot {
   def: HeroDef;
@@ -318,6 +349,8 @@ export interface HeroSlot {
   arma?: ArmaDef;
   /** pezzi d'armatura indossati (solo quelli veri, per il modello 3D) */
   gear?: GearDef[];
+  /** effetti dei talenti dell'eroe (talents.ts) */
+  tal?: TalentFx;
 }
 
 /** Chiave dei pezzi indossati: quando cambia, il modello dell'eroe va rifatto. */
@@ -356,6 +389,8 @@ export interface Input {
   block?: boolean;
   /** corsa: consuma resistenza */
   sprint?: boolean;
+  /** capriola (premuto una volta) */
+  dodge?: boolean;
 }
 
 /** Bonus che durano per tutta la discesa (altari, incudine, tomo...). */
@@ -435,7 +470,8 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   albo: { name: 'Albo degli eroi', action: 'Sfoglia' },
   sedia: { name: 'Sedia', action: 'Siediti' },
   stanza: { name: 'Stanza della locanda', action: 'Prendi una stanza e riposa' },
-  freccette: { name: 'Bersaglio', action: 'Tira le freccette' },
+  freccette: { name: 'Bersaglio', action: 'Giochi della locanda' },
+  barile: { name: 'Barile di polvere', action: 'Colpiscilo da lontano' },
   diario: { name: 'Diario di viaggio', action: 'Salva o carica' },
   forziere: { name: 'Forziere senza fondo', action: 'Deposita o riprendi' },
   botti: { name: 'Botti di sidro', action: 'Spilla un boccale' },
@@ -504,6 +540,8 @@ export class World {
   private attackBuf = 0;
   /** secondo giocatore (in due): la sua squadra, il suo eroe e i suoi comandi */
   p2: PlayerCtx | null = null;
+  /** duello amichevole fra i due giocatori (solo in due): al meglio dei tre round */
+  duel: { round: number; score: [number, number]; phase: 'conta' | 'via' | 'pausa' | 'fine'; t: number; said: number } | null = null;
   /** in due: le squadre dei giocatori che sono in un menu (non prendono danni) */
   sheltered = new Set<HeroSlot[]>();
   /** secondi prima che il secondo giocatore, caduto con tutta la squadra, torni in piedi */
@@ -702,6 +740,8 @@ export class World {
     u.aiT2 = this.rng.range(2, 4);
     u.face = this.rng.range(0, Math.PI * 2);
     if (u.boss) u.awake = false;
+    // equilibrio: i boss lo perdono a ondate, i mostri comuni dopo qualche colpo ben dato
+    u.poiseMax = u.poise = Math.max(4, Math.round(u.maxHp * (u.boss ? 0.2 : 0.42)));
     this.units.push(u);
     return u;
   }
@@ -720,6 +760,7 @@ export class World {
       if (camp.elite && i === 0) {
         u.elite = true;
         u.maxHp = u.hp = Math.round(u.maxHp * 2.6);
+        u.poiseMax = u.poise = Math.round(u.maxHp * 0.3);
         u.atk *= 1.35;
         u.scale = 1.35;
         u.r *= 1.2;
@@ -817,6 +858,15 @@ export class World {
     }
     // il livello della zona in cui si trova l'eroe: scala vasi, bare e premi
     if (isOverworld(this.d)) this.floor = REGIONS[regionOf(this.d, h.x, h.z)].tier;
+  }
+
+  /** un amico del villaggio accorre in battaglia (storia: amicizia al massimo) */
+  callAlly(kind: keyof typeof ALLY_STATS, n: number, life = 14) {
+    const h = this.hero;
+    for (let i = 0; i < n; i++) {
+      const a = (i / Math.max(1, n)) * Math.PI * 2 + 0.6;
+      this.summon(kind, h.x + Math.cos(a) * 1.3, h.z + Math.sin(a) * 1.3, life);
+    }
   }
 
   private summon(kind: keyof typeof ALLY_STATS, x: number, z: number, life: number) {
@@ -966,10 +1016,24 @@ export class World {
 
   // ───────────────────────── danni e cure ─────────────────────────
 
-  damage(src: Unit | null, tgt: Unit, base: number, opts: { canCrit?: boolean; fromHit?: boolean; color?: string } = {}): number {
+  damage(src: Unit | null, tgt: Unit, base: number, opts: { canCrit?: boolean; fromHit?: boolean; color?: string; dot?: boolean; poise?: number } = {}): number {
     if (tgt.dead || base <= 0) return 0;
     // in due: chi è in un menu (pausa, dialogo, bottega) resta al riparo finché non torna a giocare
     if (tgt.kind === 'eroe' && tgt.pteam && this.sheltered.has(tgt.pteam)) return 0;
+    // capriola: per un attimo nessun colpo lo tocca; schivare all'ultimo prepara un contrattacco
+    if ((tgt.ifr ?? 0) > 0 && !opts.dot && (!src || src.team !== tgt.team)) {
+      if (tgt.immuneT <= 0) {
+        tgt.immuneT = 0.35;
+        const perfect = (tgt.riposte ?? 0) <= 0 && tgt.kind === 'eroe';
+        this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: perfect ? 'Schivata perfetta!' : 'Schivato!', color: '#bfe8ff' });
+        if (perfect) {
+          tgt.riposte = 1.4;
+          this.events.push({ k: 'rallenta', t: 0.35 });
+        }
+      }
+      return 0;
+    }
+    if (tgt.kind === 'compagno' && petResting(tgt)) return 0;
     // mentre carica un colpo l'eroe è intoccabile
     if (tgt.cast) {
       if (tgt.immuneT <= 0) {
@@ -990,8 +1054,13 @@ export class World {
         tgt.parryT = 0;
         this.stun(src, 1.5);
         this.push(tgt, src, 1.1);
+        // la parata perfetta rompe l'equilibrio di chi colpisce e prepara il contrattacco
+        tgt.riposte = 1.4;
+        if (src.poiseMax) this.breakPoise(src, src.poiseMax * (src.boss ? 0.45 : 0.75));
+        this.events.push({ k: 'rallenta', t: 0.4 });
         const slot = this.slotOf(tgt);
         if (slot) slot.ult = Math.min(ULT_MAX, slot.ult + 12);
+        this.talentParry(tgt);
         this.events.push({ k: 'parata', id: tgt.id, x: tgt.x, z: tgt.z, fx: dx / l, fz: dz / l, perfect: true });
         this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Parata perfetta!', color: '#ffe28a' });
         this.events.push({ k: 'suono', s: 'colpo-critico' });
@@ -1008,6 +1077,7 @@ export class World {
       this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Bloccato!', color: '#cfe3ff' });
       return 0;
     }
+    base *= 1 + this.talentExecute(src, tgt);
     const def = tgt.def * (1 + this.buffSum(tgt, 'def'));
     let dmg = (base * DEF_K) / (DEF_K + def);
     dmg *= this.rng.range(0.9, 1.1);
@@ -1022,6 +1092,16 @@ export class World {
     }
     dmg *= 1 - this.drOf(tgt);
     if (tgt.freeze > 0) dmg *= 1.15;
+    // barcolla: colpi doppi finché non si riprende
+    if ((tgt.stagger ?? 0) > 0) dmg *= 2;
+    // contrattacco dopo una parata o una schivata perfetta: il colpo dopo vale più del doppio
+    if (src && src.kind === 'eroe' && opts.fromHit && (src.riposte ?? 0) > 0 && tgt.team !== src.team) {
+      src.riposte = 0;
+      dmg *= 2.2;
+      crit = true;
+      this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Contrattacco!', color: '#ffd166' });
+      if (tgt.poiseMax) this.breakPoise(tgt, tgt.poiseMax * (tgt.boss ? 0.5 : 1));
+    }
     dmg = Math.max(1, Math.round(dmg));
     if (tgt.shield > 0) {
       const absorbed = Math.min(tgt.shield, dmg);
@@ -1032,8 +1112,17 @@ export class World {
         return 0;
       }
     }
+    if (this.duel && src && this.duelFoe(tgt, src)) {
+      dmg = this.duelHit(src, tgt, dmg);
+      if (dmg <= 0) return 0;
+    }
     tgt.hp -= dmg;
     tgt.hitFlash = 0.15;
+    // gli eroi consumano l'equilibrio dei mostri: più il colpo è pesante, più li sbilancia
+    if (src && src.team === 'eroi' && tgt.team === 'mostri' && tgt.poiseMax && !opts.dot && tgt.hp > 0) {
+      const k = opts.poise ?? (opts.fromHit ? (src.combo === 3 ? 2 : 1.2) : 0.8);
+      this.breakPoise(tgt, dmg * k);
+    }
     if (!tgt.awake && tgt.team === 'mostri') this.wake(tgt);
     this.events.push({ k: 'danno', x: tgt.x, z: tgt.z, amount: dmg, crit, team: tgt.team });
     this.events.push({ k: 'impatto', x: tgt.x, z: tgt.z, color: opts.color ?? (tgt.team === 'eroi' ? '#ff4a4a' : crit ? '#fff1a8' : '#ffd8a0'), big: crit || dmg > tgt.maxHp * 0.25 });
@@ -1063,6 +1152,7 @@ export class World {
       this.events.push({ k: 'suono', s: 'ferito' });
       this.events.push({ k: 'scuoti', amount: Math.min(0.35, 0.08 + (dmg / tgt.maxHp) * 2) });
     }
+    this.talentHit(src, tgt, dmg, opts);
     if (tgt.hp <= 0) this.kill(tgt, src);
     return dmg;
   }
@@ -1082,6 +1172,93 @@ export class World {
       if (i === this.active) this.heal(this.hero, this.hero.maxHp * frac);
       else s.hp = Math.min(s.stats.hp, s.hp + s.stats.hp * frac);
     });
+  }
+
+  /** Toglie equilibrio a un mostro; a zero barcolla: fermo, colpi doppi, e si può giustiziare. */
+  private breakPoise(u: Unit, amount: number) {
+    if (!u.poiseMax || (u.stagger ?? 0) > 0 || u.dead) return;
+    u.poise = (u.poise ?? u.poiseMax) - amount;
+    u.poiseWait = 2.6;
+    if (u.poise > 0) return;
+    u.poise = 0;
+    u.stagger = u.boss ? 2.4 : 2.8;
+    u.stun = Math.max(u.stun, u.stagger);
+    if (u.state !== 'idle') u.state = 'idle';
+    this.events.push({ k: 'barcolla', id: u.id, x: u.x, z: u.z });
+    this.events.push({ k: 'testo', x: u.x, z: u.z, text: 'Barcolla!', color: '#ffb347' });
+    this.events.push({ k: 'suono', s: 'barcolla' });
+  }
+
+  /** Il mostro barcollante più vicino che l'eroe può giustiziare (o null). */
+  executionTarget(h: Unit = this.hero): Unit | null {
+    if (h.dead) return null;
+    let best: Unit | null = null;
+    let bd = Infinity;
+    for (const u of this.units) {
+      if (u.dead || u.team === h.team || !((u.stagger ?? 0) > 0)) continue;
+      const d = dist(u.x, u.z, h.x, h.z) - u.r - h.r;
+      if (d < 1.5 && d < bd) {
+        bd = d;
+        best = u;
+      }
+    }
+    return best;
+  }
+
+  /** Esecuzione: l'eroe balza sul mostro che barcolla e lo finisce (ai boss toglie un bel pezzo). */
+  private execute(h: Unit, f: Unit) {
+    const dx = f.x - h.x;
+    const dz = f.z - h.z;
+    const l = Math.hypot(dx, dz) || 1;
+    h.face = Math.atan2(dx, dz);
+    const gap = Math.max(0, l - f.r - h.r - 0.2);
+    if (gap > 0) this.move(h, (dx / l) * gap, (dz / l) * gap);
+    h.atkAnim = 0;
+    h.combo = 3;
+    h.attackCd = 0.55;
+    const atk = this.atkOf(h);
+    f.stagger = 0;
+    const base = f.boss ? atk * 7 : f.hp * 4 + atk * 4;
+    this.events.push({ k: 'esecuzione', id: f.id, x: h.x, z: h.z, tx: f.x, tz: f.z });
+    this.events.push({ k: 'testo', x: f.x, z: f.z, text: 'Esecuzione!', color: '#ff6b4a' });
+    this.events.push({ k: 'suono', s: 'esecuzione' });
+    this.events.push({ k: 'scuoti', amount: 0.55 });
+    this.events.push({ k: 'rallenta', t: 0.45 });
+    this.damage(h, f, base, { canCrit: false, fromHit: true, poise: 0 });
+    f.stun = Math.min(f.stun, 0.4);
+    this.heal(h, h.maxHp * 0.08, true);
+    const slot = this.slotOf(h);
+    if (slot) slot.ult = Math.min(ULT_MAX, slot.ult + 15);
+  }
+
+  /** Capriola: scatto rapido nella direzione del joystick (o all'indietro), intoccabile per un attimo. */
+  private startRoll(h: Unit) {
+    const n = this.needs;
+    const free = n.boosts.some((b) => b.staFree);
+    if (!free && (n.exhausted || n.sta < DODGE_STA)) {
+      if (h.immuneT <= 0) {
+        h.immuneT = 0.6;
+        this.events.push({ k: 'testo', x: h.x, z: h.z, text: 'Senza fiato', color: '#c8d0d8' });
+      }
+      return;
+    }
+    if (!free) {
+      n.sta = Math.max(0, n.sta - DODGE_STA);
+      n.staWait = 0.9;
+    }
+    const ml = Math.hypot(this.input.mx, this.input.mz);
+    const fx = ml > 0.1 ? this.input.mx / ml : -Math.sin(h.face);
+    const fz = ml > 0.1 ? this.input.mz / ml : -Math.cos(h.face);
+    const max = 0.38;
+    h.roll = { vx: (fx * DODGE_DIST) / max, vz: (fz * DODGE_DIST) / max, t: 0, max };
+    if (ml > 0.1) h.face = Math.atan2(fx, fz);
+    h.ifr = 0.34;
+    h.dodgeCd = 0.55;
+    h.guard = 0;
+    h.parryT = 0;
+    this.attackBuf = 0;
+    this.events.push({ k: 'capriola', id: h.id, x: h.x, z: h.z, fx, fz });
+    this.events.push({ k: 'suono', s: 'capriola' });
   }
 
   private stun(u: Unit, t: number) {
@@ -1130,6 +1307,7 @@ export class World {
 
   kill(u: Unit, src: Unit | null) {
     if (u.dead) return;
+    if (u.kind === 'compagno') return petDown(this, u);
     u.dead = true;
     u.hp = 0;
     const color = u.team === 'mostri' ? ENEMY_BY_ID[u.defId]?.color ?? '#fff' : '#9fe7ff';
@@ -1254,7 +1432,7 @@ export class World {
     let best: Unit | null = null;
     let bd = maxD;
     for (const u of this.units) {
-      if (u.dead || u.team === team) continue;
+      if (u.dead || (u.team === team && !this.duelFoe(u, this.hero))) continue;
       // chi è al riparo (in un menu, o dentro casa mentre l'amico esplora) non si fa inseguire
       if (u.pteam && this.sheltered.has(u.pteam)) continue;
       const d = dist(x, z, u.x, u.z) - u.r;
@@ -1267,7 +1445,98 @@ export class World {
   }
 
   private foesInRadius(x: number, z: number, r: number, team: Team): Unit[] {
-    return this.units.filter((u) => !u.dead && u.team !== team && dist(x, z, u.x, u.z) <= r + u.r);
+    return this.units.filter((u) => !u.dead && (u.team !== team || this.duelFoe(u, this.hero)) && dist(x, z, u.x, u.z) <= r + u.r);
+  }
+
+  // ───────────────────────── duello amichevole (solo in due) ─────────────────────────
+
+  /** In duello l'eroe dell'altro giocatore conta come avversario (solo per i colpi degli eroi). */
+  private duelFoe(u: Unit, attacker: Unit | null): boolean {
+    const d = this.duel;
+    if (!d || d.phase !== 'via' || !attacker || attacker.kind !== 'eroe' || u.kind !== 'eroe' || u === attacker) return false;
+    return !!u.pteam && !!attacker.pteam && u.pteam !== attacker.pteam;
+  }
+
+  /** Sfida l'amico: serve essere in due e vicini. Restituisce il motivo se non si può. */
+  startDuel(): string | null {
+    if (!this.p2) return 'Serve un amico nella partita';
+    if (this.duel && this.duel.phase !== 'fine') return 'C’è già un duello in corso';
+    const a = this.hero;
+    const b = this.p2.hero;
+    if (a.dead || b.dead) return 'Uno dei due eroi è a terra';
+    if (dist(a.x, a.z, b.x, b.z) > 10) return 'Avvicinatevi per sfidarvi';
+    this.duel = { round: 1, score: [0, 0], phase: 'conta', t: 3.2, said: 4 };
+    this.events.push({ k: 'testo', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, text: 'Duello! Round 1', color: '#ffd166' });
+    this.events.push({ k: 'suono', s: 'campana' });
+    return null;
+  }
+
+  stopDuel() {
+    if (!this.duel) return;
+    this.duel = null;
+  }
+
+  private duelTick(dt: number) {
+    const d = this.duel;
+    if (!d) return;
+    if (!this.p2) {
+      this.duel = null;
+      return;
+    }
+    const a = this.hero;
+    const b = this.p2.hero;
+    const mx = (a.x + b.x) / 2;
+    const mz = (a.z + b.z) / 2;
+    d.t -= dt;
+    if (d.phase === 'conta') {
+      const n = Math.ceil(d.t);
+      if (n < d.said && n >= 1) {
+        d.said = n;
+        this.events.push({ k: 'testo', x: mx, z: mz, text: String(n), color: '#ffe28a' });
+        this.events.push({ k: 'suono', s: 'freccette' });
+      }
+      if (d.t <= 0) {
+        d.phase = 'via';
+        this.events.push({ k: 'testo', x: mx, z: mz, text: 'Via!', color: '#ff6b4a' });
+        this.events.push({ k: 'suono', s: 'ruggito' });
+      }
+    } else if (d.phase === 'via') {
+      // troppo lontani: il duello finisce senza vincitori
+      if (dist(a.x, a.z, b.x, b.z) > 22 || a.dead || b.dead) {
+        this.events.push({ k: 'testo', x: mx, z: mz, text: 'Duello interrotto', color: '#c8d0d8' });
+        this.duel = null;
+      }
+    } else if (d.phase === 'pausa' && d.t <= 0) {
+      d.round++;
+      d.phase = 'conta';
+      d.t = 3.2;
+      d.said = 4;
+      this.events.push({ k: 'testo', x: mx, z: mz, text: `Round ${d.round}`, color: '#ffd166' });
+    } else if (d.phase === 'fine' && d.t <= 0) {
+      this.duel = null;
+    }
+  }
+
+  /** Un colpo di duello: danni ridotti, e chi scende sotto un ottavo di vita perde il round. */
+  private duelHit(src: Unit, tgt: Unit, dmg: number): number {
+    const d = this.duel!;
+    dmg = Math.max(1, Math.round(dmg * 0.35));
+    if (tgt.hp - dmg > tgt.maxHp * 0.125) return dmg;
+    // round finito: si torna in salute e ci si allontana un poco
+    const hostTeam = this.flipped ? this.p2!.team : this.team;
+    const hostWon = src.pteam === hostTeam;
+    d.score[hostWon ? 0 : 1]++;
+    tgt.hp = tgt.maxHp;
+    src.hp = src.maxHp;
+    this.push(src, tgt, 2);
+    const done = d.score[0] >= 2 || d.score[1] >= 2;
+    const name = this.slotOf(src)?.def.name ?? 'Eroe';
+    this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: done ? `${name} vince il duello! ${d.score[0]}–${d.score[1]}` : `Round a ${name} · ${d.score[0]}–${d.score[1]}`, color: '#ffd166' });
+    this.events.push({ k: 'suono', s: done ? 'campana' : 'colpo-critico' });
+    this.events.push({ k: 'rallenta', t: 0.5 });
+    d.phase = done ? 'fine' : 'pausa';
+    d.t = done ? 2.5 : 2.2;
+    return 0;
   }
 
   /** Direzione di mira: nemico più vicino, altrimenti dove si cammina, altrimenti davanti. */
@@ -1288,7 +1557,7 @@ export class World {
 
   private cooldownMul(slot: HeroSlot) {
     const pid = slot.def.passive.id;
-    return (pid === 'ingegno' ? 0.75 : pid === 'armonia' ? 0.85 : 1) * (1 - this.run.bonus.cdr);
+    return (pid === 'ingegno' ? 0.75 : pid === 'armonia' ? 0.85 : 1) * (1 - this.run.bonus.cdr) * (1 - (slot.tal?.cdr ?? 0));
   }
 
   canUseSkill(which: 0 | 1 = 0): boolean {
@@ -2333,6 +2602,7 @@ export class World {
 
     this.updateHero(dt);
     this.stepP2(dt);
+    if (this.duel) this.duelTick(dt);
     if (this.delayed.length) {
       for (const d of this.delayed) d.t -= dt;
       const due = this.delayed.filter((d) => d.t <= 0);
@@ -2349,7 +2619,8 @@ export class World {
       if (this.open && !u.awake && !u.returning && Math.abs(u.x - hx) + Math.abs(u.z - hz) > 30 && (!h2 || Math.abs(u.x - h2.x) + Math.abs(u.z - h2.z) > 30)) continue;
       this.tickStatus(u, dt);
       if (u.dead) continue;
-      if (u.kind === 'evocato') this.updateAlly(u, dt);
+      if (u.kind === 'compagno') updatePet(this, u, dt);
+      else if (u.kind === 'evocato') this.updateAlly(u, dt);
       else this.updateEnemy(u, dt);
     }
     this.updateProjectiles(dt);
@@ -2375,13 +2646,23 @@ export class World {
     u.freeze = Math.max(0, u.freeze - dt);
     u.slow = Math.max(0, u.slow - dt);
     u.blockT = Math.max(0, u.blockT - dt);
+    if (u.ifr) u.ifr = Math.max(0, u.ifr - dt);
+    if (u.poiseMax) {
+      if ((u.stagger ?? 0) > 0) {
+        u.stagger = Math.max(0, u.stagger! - dt);
+        if (u.stagger === 0) u.poise = u.poiseMax;
+      } else {
+        u.poiseWait = (u.poiseWait ?? 0) - dt;
+        if (u.poiseWait <= 0 && (u.poise ?? 0) < u.poiseMax) u.poise = Math.min(u.poiseMax, (u.poise ?? 0) + u.poiseMax * 0.3 * dt);
+      }
+    }
     if (u.burn > 0) {
       u.burn -= dt;
-      if (Math.floor((u.burn + dt) * 2) !== Math.floor(u.burn * 2)) this.damage(null, u, u.burnDps * 0.5, { canCrit: false });
+      if (Math.floor((u.burn + dt) * 2) !== Math.floor(u.burn * 2)) this.damage(null, u, u.burnDps * 0.5, { canCrit: false, dot: true });
     }
     if (u.bleed > 0 && !u.dead) {
       u.bleed -= dt;
-      if (Math.floor((u.bleed + dt) * 2) !== Math.floor(u.bleed * 2)) this.damage(null, u, u.bleedDps * 0.5, { canCrit: false });
+      if (Math.floor((u.bleed + dt) * 2) !== Math.floor(u.bleed * 2)) this.damage(null, u, u.bleedDps * 0.5, { canCrit: false, dot: true });
     }
     for (const b of u.buffs) b.t -= dt;
     if (u.buffs.some((b) => b.t <= 0)) {
@@ -2412,7 +2693,24 @@ export class World {
     if (h.dead) return;
     if (slot.def.passive.id === 'radici' || slot.def.passive.id === 'acqua-viva') this.heal(h, h.maxHp * 0.015 * dt, false);
     // mentre salta, carica o scatta la corsa si ferma, ma fame e fiato vanno avanti
-    if (h.leap || h.cast || h.dash) this.tickNeeds(dt, false);
+    if (h.leap || h.cast || h.dash || h.roll) this.tickNeeds(dt, false);
+    h.dodgeCd = Math.max(0, (h.dodgeCd ?? 0) - dt);
+    if (h.riposte) h.riposte = Math.max(0, h.riposte - dt);
+
+    // Capriola: parte veloce e rallenta (la distanza resta quella), poi si rialza
+    if (h.roll) {
+      const r = h.roll;
+      const k0 = r.t / r.max;
+      r.t += dt;
+      const k1 = Math.min(1, r.t / r.max);
+      // spazio percorso con velocità che cala in modo lineare: s(k) = 2k - k²
+      const ds = 2 * (k1 - k0) - (k1 * k1 - k0 * k0);
+      this.move(h, r.vx * r.max * ds, r.vz * r.max * ds);
+      h.moving = true;
+      if (k1 >= 1) h.roll = null;
+      this.input.dodge = false;
+      return;
+    }
 
     // Salto ad arco: la posizione segue la parabola, il colpo arriva all'atterraggio
     if (h.leap) {
@@ -2504,6 +2802,14 @@ export class World {
       }
     }
     const frozen = h.stun > 0 || h.freeze > 0;
+    if (this.input.dodge) {
+      this.input.dodge = false;
+      if (!frozen && !h.channel && (h.dodgeCd ?? 0) <= 0) {
+        if (this.seat) this.standUp();
+        this.startRoll(h);
+        if (h.roll) return;
+      }
+    }
     // Parata: tenendo premuto si alza la guardia; i primi istanti valgono una parata perfetta.
     // Dopo averla abbassata serve un attimo prima che torni la finestra perfetta (niente pressioni a raffica).
     h.parryT = Math.max(0, h.parryT - dt);
@@ -2578,7 +2884,14 @@ export class World {
     }
     this.attackBuf = Math.max(0, this.attackBuf - dt);
     if (!frozen && h.guard <= 0 && (this.input.attack || this.attackBuf > 0) && h.attackCd <= 0 && h.channel?.kind !== 'lame') {
+      // l'esecuzione parte con un tocco nuovo, non tenendo premuto (così non interrompe la combo)
+      const tapped = this.attackBuf > 0;
       this.attackBuf = 0;
+      const ex = tapped ? this.executionTarget(h) : null;
+      if (ex) {
+        this.execute(h, ex);
+        return;
+      }
       const t = this.softTarget(h);
       if (t && !h.ranged) {
         // un piccolo passo verso il bersaglio se è appena fuori portata
@@ -2604,7 +2917,7 @@ export class World {
     let best: Unit | null = null;
     let bs = Infinity;
     for (const u of this.units) {
-      if (u.dead || u.team === h.team) continue;
+      if (u.dead || (u.team === h.team && !this.duelFoe(u, h))) continue;
       const dx = u.x - h.x;
       const dz = u.z - h.z;
       const d = Math.hypot(dx, dz) - u.r - h.r;
@@ -2691,7 +3004,7 @@ export class World {
     let best = h;
     let bd = dist(u.x, u.z, h.x, h.z);
     for (const o of this.units) {
-      if (o.kind !== 'evocato' || o.dead) continue;
+      if ((o.kind !== 'evocato' && o.kind !== 'compagno') || o.dead || petResting(o)) continue;
       const d = dist(u.x, u.z, o.x, o.z);
       if (d < bd - 1) {
         bd = d;
@@ -2732,7 +3045,7 @@ export class World {
         u.cast = null;
         return;
       }
-    } else if (this.open && u.awake && !u.boss && u.kind !== 'evocato' && (this.inVillage(h.x, h.z) || h.dead || dist(u.x, u.z, h.x, h.z) > 18)) {
+    } else if (this.open && u.awake && !u.boss && u.kind !== 'evocato' && ((this.inVillage(h.x, h.z) && !u.arena) || h.dead || dist(u.x, u.z, h.x, h.z) > 18)) {
       // mostri senza campo (evocati dai boss, melme divise): smettono di inseguire
       u.awake = false;
       u.moving = false;
@@ -2848,13 +3161,36 @@ export class World {
       }
       return;
     }
+    // in branco: al massimo tre alla volta addosso allo stesso eroe, gli altri lo accerchiano
+    // aspettando il loro turno (e chi è più vicino lascia il posto quando cade)
+    if (!u.elite && d < reach + 2.2) {
+      let close = 0;
+      for (const o of this.units) {
+        if (o === u || o.dead || o.team !== 'mostri' || o.ranged || !o.awake) continue;
+        const od = dist(o.x, o.z, t.x, t.z);
+        if (od < d && od < reach + 0.9) close++;
+      }
+      if (close >= 3) {
+        const a = Math.atan2(u.x - t.x, u.z - t.z) + dt * 0.7 * (u.id % 2 ? 1 : -1);
+        const rr = reach + 1.4;
+        this.stepToward(u, t.x + Math.sin(a) * rr, t.z + Math.cos(a) * rr, spd * 0.75, false);
+        u.face = Math.atan2(t.x - u.x, t.z - u.z);
+        return;
+      }
+    }
     if (d <= reach) {
       u.moving = false;
       u.face = Math.atan2(t.x - u.x, t.z - u.z);
       if (u.attackCd <= 0) {
         u.attackCd = 1 / u.rate;
         u.state = 'attacco';
-        u.stateT = 0.3;
+        // colpi pesanti: carica più lunga e un cerchio rosso a terra dove arriverà il colpo
+        const heavy = u.elite || def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale';
+        u.stateT = heavy ? 0.62 : 0.38;
+        if (heavy) {
+          const rr = (u.range + u.r) * 0.6;
+          this.addZone({ kind: 'avviso', x: u.x + Math.sin(u.face) * rr, z: u.z + Math.cos(u.face) * rr, r: rr + 0.35, delay: u.stateT, t: 0.01, once: true, color: '#ff5555' }, 'mostri');
+        }
         // la vera animazione parte al colpo: qui si carica
         u.castAnim = 0;
         this.events.push({ k: 'carica-colpo', id: u.id });
@@ -2946,8 +3282,11 @@ export class World {
       if (u.attackCd <= 0) {
         u.attackCd = 1 / u.rate;
         u.state = 'attacco';
-        u.stateT = 0.4;
+        u.stateT = 0.55;
         u.atkAnim = 0;
+        this.events.push({ k: 'carica-colpo', id: u.id });
+        const rr = (u.range + u.r) * 0.6;
+        this.addZone({ kind: 'avviso', x: u.x + Math.sin(u.face) * rr, z: u.z + Math.cos(u.face) * rr, r: rr + 0.4, delay: u.stateT, t: 0.01, once: true, color: '#ff4040' }, 'mostri');
       }
     } else {
       this.stepToward(u, t.x, t.z, this.speedOf(u) * (enraged ? 1.2 : 1) * dt);
@@ -2982,6 +3321,11 @@ export class World {
         this.shoot(u, kind, Math.sin(a), Math.cos(a), speed, atk * k, { r: 0.3, life: 2.2, color });
       }
     };
+    if (def.id === 'boss-vigilio') {
+      // boss finale della storia: tre fasi (src/game/vigilio.ts)
+      vigilioSpecial({ atk, u, t, move, enraged, rng: this.rng, zone: (z) => this.addZone(z, 'mostri'), ring, minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
+      return;
+    }
     switch (def.shape) {
       case 'boss-ratto':
         if (move === 0) {
@@ -3185,7 +3529,8 @@ export class World {
           break;
         }
         for (const u of this.units) {
-          if (u.dead || u.team === p.team || p.hit.has(u.id)) continue;
+          if (u.dead || p.hit.has(u.id)) continue;
+          if (u.team === p.team && !(this.duel && u.kind === 'eroe' && u.id !== p.src && this.duelFoe(u, this.units.find((o) => o.id === p.src) ?? null))) continue;
           if (dist(p.x, p.z, u.x, u.z) > u.r + p.r) continue;
           p.hit.add(u.id);
           const src = this.units.find((o) => o.id === p.src) ?? null;
@@ -3288,7 +3633,7 @@ export class World {
               if (u.dead || u.team === z.team) continue;
               if (dist(z.x, z.z, u.x, u.z) > z.r + u.r) continue;
               const got = this.damage(src, u, z.dmg, { canCrit: z.team === 'eroi' });
-              if (z.stun) this.stun(u, z.stun);
+              if (z.stun && !((u.ifr ?? 0) > 0)) this.stun(u, z.stun);
               if (z.mods && src) this.uniqueHit(src, u, z.mods, typeof got === 'number' ? got : z.dmg);
             }
           }
@@ -3405,6 +3750,7 @@ export class World {
     const h = this.hero;
     const n = this.needs;
     if (h.dead && !it.revive) return 'L’eroe in campo è a terra';
+    if (it.lancio) return this.safe ? 'Qui non serve' : null;
     const fallen = this.team.some((s) => !s.alive);
     const useful =
       (it.heal && h.hp < h.maxHp - 1) || (it.revive && fallen) || (it.sta && n.sta < STA_MAX - 1) || (it.food && n.hunger < HUNGER_MAX - 1) || (it.drink && n.thirst < THIRST_MAX - 1) || it.boost;
@@ -3416,6 +3762,7 @@ export class World {
   useItem(id: string): boolean {
     if (this.itemBlock(id)) return false;
     const it = ITEM_BY_ID[id];
+    if (it.lancio) return this.throwTool(it.lancio, it.name);
     const h = this.hero;
     const n = this.needs;
     if (it.revive) {
@@ -3514,7 +3861,7 @@ export class World {
     let bd = 1.35;
     for (const p of this.props) {
       // i bauli del secondo giocatore li tiene il suo salvataggio: per lui un baule aperto da chi ospita è ancora chiuso
-      if ((p.used && !(this.flipped && p.kind === 'scrigno')) || p.kind === 'vaso') continue;
+      if ((p.used && !(this.flipped && p.kind === 'scrigno')) || p.kind === 'vaso' || p.kind === 'barile') continue;
       // seduti, le sedie non chiedono di sedersi di nuovo: ci si alza muovendosi
       if (this.seat && p.kind === 'sedia') continue;
       const d = dist(p.x, p.z, h.x, h.z);
@@ -3730,24 +4077,10 @@ export class World {
         this.events.push({ k: 'suono', s: 'sedia' });
         return false;
       }
-      case 'freccette': {
-        // tre freccette: il punteggio dipende un po' dalla mira dell'eroe (critico)
-        const throws = [0, 1, 2].map(() => {
-          const r = this.rng.range(0, 1);
-          const sector = 1 + Math.floor(this.rng.range(0, 20));
-          if (r < 0.04 + h.crit * 0.5) return { pts: 50, txt: 'centro!' };
-          if (r < 0.14 + h.crit) return { pts: sector * 3, txt: `triplo ${sector}` };
-          if (r < 0.26) return { pts: sector * 2, txt: `doppio ${sector}` };
-          if (r < 0.9) return { pts: sector, txt: `${sector}` };
-          return { pts: 0, txt: 'fuori' };
-        });
-        const tot = throws.reduce((a, t) => a + t.pts, 0);
-        const best = tot >= 120 ? ' Un tiro da campione!' : tot >= 80 ? ' Niente male!' : tot < 20 ? ' Fabio ride sotto i baffi.' : '';
-        say(`Freccette: ${throws.map((t) => t.txt).join(', ')} = ${tot} punti.${best}`, tot >= 120 ? '#ffd166' : '#f2e6c8');
-        this.events.push({ k: 'suono', s: 'freccette' });
-        if (tot >= 120) this.events.push({ k: 'suono', s: 'campana' });
+      case 'freccette':
+        // il bersaglio apre i giochi della locanda (freccette 301, dadi, carte…): li gestisce il gioco
+        this.events.push({ k: 'mobile', what: 'freccette', name: p.name, propId: p.id });
         return false;
-      }
       case 'camino':
         h.buffs = h.buffs.filter((b) => b.id !== 'camino');
         h.buffs.push({ id: 'camino', t: 120, atk: 0.08, dr: 0.05 });
@@ -3800,9 +4133,59 @@ export class World {
     return true;
   }
 
+  /** Arnesi da combattimento: l'eroe lancia davanti a sé (verso il nemico mirato, se c'è). */
+  private throwTool(kind: 'bomba' | 'olio' | 'fumo' | 'tagliola', name: string): boolean {
+    const h = this.hero;
+    if (h.dead) return false;
+    const aim = this.aimDir(7);
+    const reach = kind === 'tagliola' ? 0.9 : aim.target ? Math.min(6, dist(h.x, h.z, aim.target.x, aim.target.z)) : 4;
+    const x = h.x + aim.x * reach;
+    const z = h.z + aim.z * reach;
+    h.face = Math.atan2(aim.x, aim.z);
+    h.atkAnim = 0;
+    const atk = this.atkOf(h);
+    if (kind === 'bomba') {
+      this.addZone({ kind: 'esplosione', x, z, r: 2.4, delay: 0.75, t: 0.05, dmg: atk * 3.2, stun: 1.2, once: true, color: '#ffb347', src: h.id }, 'eroi');
+    } else if (kind === 'olio') {
+      this.addZone({ kind: 'lava', x, z, r: 1.8, delay: 0.4, t: 5, tick: 0.5, dmg: atk * 0.55, color: '#ff7a1a', src: h.id }, 'eroi');
+    } else if (kind === 'fumo') {
+      this.addZone({ kind: 'esplosione', x, z, r: 2.8, delay: 0.35, t: 0.05, dmg: atk * 0.3, stun: 2.6, once: true, color: '#9aa0a8', src: h.id }, 'eroi');
+      this.addZone({ kind: 'ragnatela', x, z, r: 2.8, delay: 0.35, t: 3.5, tick: 0.5, slow: 0.5, color: '#8a9098', src: h.id }, 'eroi');
+    } else {
+      this.addZone({ kind: 'ragnatela', x, z, r: 0.9, delay: 0.2, t: 20, tick: 0.25, slow: 0.95, dmg: atk * 0.15, color: '#b0a090', src: h.id }, 'eroi');
+    }
+    this.events.push({ k: 'testo', x: h.x, z: h.z, text: name, color: '#ffd8a0' });
+    this.events.push({ k: 'suono', s: 'vento' });
+    return true;
+  }
+
+  /** Barili di polvere: un colpo (o una freccia) li accende, poco dopo saltano in aria. */
+  private igniteBarrels() {
+    const h = this.hero;
+    if (h.atkAnim > 0.02 || h.dead) return;
+    for (const p of this.props) {
+      if (p.used || p.kind !== 'barile') continue;
+      const dx = p.x - h.x;
+      const dz = p.z - h.z;
+      const d = Math.hypot(dx, dz);
+      const reach = h.ranged ? h.range + 0.5 : h.range + h.r + 0.6;
+      if (d > reach) continue;
+      let da = Math.atan2(dx, dz) - h.face;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) > (h.ranged ? 0.35 : 1.1) && d > 0.9) continue;
+      p.used = true;
+      const atk = this.atkOf(h);
+      const pid = p.id;
+      this.delayed.push({ t: 0.55, fn: () => this.events.push({ k: 'oggetto', id: pid, kind: 'vaso', text: '', color: '#8a5a2a' }) });
+      this.addZone({ kind: 'esplosione', x: p.x, z: p.z, r: 2.7, delay: 0.55, t: 0.05, dmg: atk * 4, stun: 1, once: true, color: '#ff8c2a', src: h.id }, 'eroi');
+      this.events.push({ k: 'testo', x: p.x, z: p.z, text: 'Ssssss…', color: '#ffb347' });
+    }
+  }
+
   /** I vasi si rompono passandoci accanto o colpendoli. */
   private updateProps() {
     const h = this.hero;
+    this.igniteBarrels();
     for (const p of this.props) {
       if (p.used || p.kind !== 'vaso') continue;
       if (dist(p.x, p.z, h.x, h.z) > 0.8) continue;
@@ -3934,7 +4317,8 @@ export class World {
     const key = (cx: number, cz: number) => (cx + 1024) * 4096 + (cz + 1024);
     for (const u of this.units) {
       // un eroe al riparo (nascosto sulla soglia) non fa da ostacolo invisibile
-      if (u.dead || (u.kind === 'eroe' && u.pteam && this.sheltered.has(u.pteam))) continue;
+      // i compagni animali non spingono nessuno: non bloccano mai l'eroe né la strada
+      if (u.dead || u.kind === 'compagno' || (u.kind === 'eroe' && u.pteam && this.sheltered.has(u.pteam))) continue;
       const k = key(Math.floor(u.x / CELL), Math.floor(u.z / CELL));
       let list = grid.get(k);
       if (!list) grid.set(k, (list = []));
@@ -4022,6 +4406,7 @@ export class World {
       s.arma = n.arma;
       s.gear = n.gear;
       s.skin = n.skin;
+      s.tal = n.tal; // --- talenti e compagni ---
       if (heal && s.alive) s.hp = s.stats.hp;
       else s.hp = Math.max(s.alive ? 1 : 0, Math.round(s.stats.hp * Math.min(1, ratio)));
     });
@@ -4071,6 +4456,69 @@ export class World {
   }
 
   /** La carta (squadra) di un eroe: in due giocatori ognuno ha la sua. */
+  // ───────────────────────── talenti e compagni ─────────────────────────
+  // --- talenti e compagni --- (le regole stanno in talents.ts e pets.ts: qui solo gli agganci)
+
+  /** Talento "finitura": danni in più ai nemici quasi a terra. */
+  private talentExecute(src: Unit | null, tgt: Unit): number {
+    if (!src || src.kind !== 'eroe' || tgt.team !== 'mostri' || tgt.hp > tgt.maxHp * 0.35) return 0;
+    return this.slotOf(src)?.tal?.execute ?? 0;
+  }
+
+  /** Talento: la parata perfetta cura. */
+  private talentParry(tgt: Unit) {
+    const f = this.slotOf(tgt)?.tal?.parryHeal ?? 0;
+    if (f > 0) this.heal(tgt, tgt.maxHp * f);
+  }
+
+  /** Effetti dei talenti dopo un colpo andato a segno (dato o preso da un eroe). */
+  private talentHit(src: Unit | null, tgt: Unit, dmg: number, opts: { fromHit?: boolean }) {
+    if (dmg <= 0) return;
+    if (src && src.kind === 'eroe' && tgt.team === 'mostri') {
+      const tal = this.slotOf(src)?.tal;
+      if (!tal) return;
+      if (tal.lifesteal > 0) this.heal(src, dmg * tal.lifesteal, false);
+      if (tal.ult > 0) {
+        const slot = this.slotOf(src);
+        slot.ult = Math.min(ULT_MAX, slot.ult + (dmg / Math.max(1, src.atk)) * 6.5 * tal.ult);
+      }
+      if (tgt.hp > 0) {
+        // il terzo colpo della combo stordisce
+        if (tal.stun3 > 0 && opts.fromHit && src.combo === 3) this.stun(tgt, tal.stun3);
+        // i colpi delle abilità (tutto ciò che non è l'attacco base) incendiano
+        if (tal.skillBurn > 0 && !opts.fromHit) this.burnU(tgt, 3, src.atk * tal.skillBurn);
+      } else if (tal.killHeal > 0) this.heal(src, src.maxHp * tal.killHeal);
+    } else if (tgt.kind === 'eroe' && src && src.team === 'mostri') {
+      const tal = this.slotOf(tgt)?.tal;
+      if (!tal) return;
+      if (tal.ult > 0) {
+        const slot = this.slotOf(tgt);
+        slot.ult = Math.min(ULT_MAX, slot.ult + (dmg / tgt.maxHp) * 70 * tal.ult);
+      }
+      // spine: chi colpisce si prende una parte del danno (senza padrone: niente catene di effetti)
+      if (tal.thorns > 0 && !src.dead) this.damage(null, src, dmg * tal.thorns, { canCrit: false, color: '#b6c8ff' });
+    }
+  }
+
+  private petApiCache: PetApi | null = null;
+  /** Accesso ristretto al motore per i compagni animali (pets.ts). */
+  get petApi(): PetApi {
+    return (this.petApiCache ??= {
+      newUnit: (defId, x, z) => this.baseUnit('eroi', 'compagno', defId, x, z),
+      move: (u, dx, dz) => this.move(u, dx, dz),
+      stun: (u, t) => this.stun(u, t),
+      slow: (u, t, amt) => this.slowU(u, t, amt),
+      burn: (u, t, dps) => this.burnU(u, t, dps),
+      push: (src, u, amount) => this.push(src, u, amount),
+      freeSpot: (x, z, r) => this.freeSpotNear(x, z, r),
+      coins: (x, z, value) => this.pickups.push({ id: this.nextId++, kind: 'moneta', x, z, value, t: -0.3, open: false }),
+      solid: (x, z) => this.solidAt(x, z),
+      blocked: (x, z, r) => this.collides(x, z, r),
+      rand: () => this.rng.next(),
+    });
+  }
+  // --- fine talenti e compagni ---
+
   slotOf(u: Unit): HeroSlot {
     return (u.pteam ?? this.team)[u.slot];
   }
@@ -4281,14 +4729,16 @@ export class World {
 
 // ───────────────────────── squadra ─────────────────────────
 
-export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string; gear?: (GearDef | undefined)[]; hideGear?: boolean } = {}): HeroSlot {
+export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string; gear?: (GearDef | undefined)[]; hideGear?: boolean; talents?: readonly string[] } = {}): HeroSlot {
   const def = heroById(heroId);
   const arma = opts.arma ? ARMA_BY_ID[opts.arma] : undefined;
   const fit = arma && arma.cls === def.attack ? arma : undefined;
-  const stats = withGear(withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit), opts.gear ?? []);
+  const tal = opts.talents?.length ? talentFx(heroId, opts.talents) : undefined;
+  const raw = withGear(withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit), opts.gear ?? []);
+  const stats = tal ? applyTalentStats(raw, tal) : raw;
   const [skill, skill2] = equippedPair(def, level, skillId, opts.skill2, opts.grimoire ?? []);
   const gear = opts.hideGear ? [] : (opts.gear ?? []).filter((g): g is GearDef => !!g && !!GEAR_BY_ID[g.id]);
-  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit, gear };
+  return { def, skill, skill2, skillCd2: 0, skin, level, stats, hp: stats.hp, alive: true, skillCd: 0, ult: 0, faithUsed: false, arma: fit, gear, ...(tal ? { tal } : {}) };
 }
 
 /** Tra un piano e l'altro: chi è in piedi recupera un po' di vita. */

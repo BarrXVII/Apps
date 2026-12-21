@@ -6711,3 +6711,607 @@ button.x-trophy { cursor: pointer; width: 100%; }
 .coll-gico { font-size: 0.9rem; }
 .cat-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 2px; }
 .cat-filters .opt-chip { flex: none; }
+
+/* ───────────── Capriola, contrattacco ed esecuzione ───────────── */
+.hud-abilities .dodge-btn {
+  right: 112px;
+  bottom: 172px;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+.dodge-btn .dodge-in {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 3px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 32%, #3c5a4a, #142018 64%, #070b08);
+  box-shadow: inset 0 0 0 3px #9fd8b0, inset 0 0 0 5px #0a120c, 0 4px 0 #000a, 0 0 14px #7dffb033;
+  transition: transform 90ms cubic-bezier(0.2, 0.8, 0.3, 1.4), filter 0.2s, box-shadow 0.2s;
+}
+.dodge-icon {
+  width: 26px;
+  height: 26px;
+  image-rendering: pixelated;
+  /* figurina che rotola: arco di movimento e scia */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%237dffb0' d='M1 8h1v1H1zM2 9h2v1H2zM1 6h1v1H1z'/%3E%3Cpath fill='%23e8fff0' d='M6 2h2v2H6zM5 4h4v1h1v2H9v1H8v1H6V8H5V7H4V5h1z'/%3E%3Cpath fill='%2390c8a0' d='M6 9h2v1h1v1H5v-1h1z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dodge-btn .ab-label {
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-50%);
+  font-family: var(--pixel);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #d8ffe4;
+  text-shadow: 0 1px 0 #000, 0 0 3px #000;
+}
+.dodge-btn:active .dodge-in {
+  transform: scale(0.88);
+}
+.dodge-btn.cool .dodge-in {
+  filter: brightness(0.6) saturate(0.5);
+}
+.dodge-btn.tired .dodge-in {
+  box-shadow: inset 0 0 0 3px #c83a3a, inset 0 0 0 5px #0a120c, 0 4px 0 #000a;
+  filter: saturate(0.4);
+}
+.atk-btn {
+  position: absolute;
+}
+.atk-exec {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #3a0a06ee;
+  border: 2px solid #ff8a5a;
+  font-family: var(--pixel);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #fff0e0;
+  text-shadow: 0 2px 0 #000;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.atk-btn.exec .atk-exec {
+  transform: translate(-50%, -50%) scale(1);
+}
+.atk-btn.exec .atk-icon {
+  opacity: 0.25;
+}
+.atk-btn.exec {
+  animation: exec-pulse 0.5s ease-in-out infinite alternate;
+  box-shadow: inset 0 0 0 4px #ff8a5a, inset 0 0 0 7px #2a0e08, 0 5px 0 #000a, 0 0 34px #ff4a2acc;
+}
+.atk-btn.riposte {
+  box-shadow: inset 0 0 0 4px #ffe28a, inset 0 0 0 7px #2a0e08, 0 5px 0 #000a, 0 0 30px #ffd166cc;
+}
+@keyframes exec-pulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.35); }
+}
+@media (pointer: fine) {
+  .hud-abilities .dodge-btn .ab-label::after {
+    content: ' (C)';
+  }
+}
+
+/* ───────────── Torre dell'Infinito: il portone ───────────── */
+.modal.tower-gate {
+  width: min(720px, 96vw);
+  max-height: min(92vh, 560px);
+  background: linear-gradient(180deg, #2a2016, #15100a);
+  border: 2px solid #c8a858;
+  box-shadow: 0 0 0 4px #1a120a, 0 0 40px #ffd27a33, 0 20px 60px #000;
+}
+.tower-gate h2 {
+  color: #ffe2a0;
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 0 #000, 0 0 12px #ffb34766;
+}
+.tower-lore {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #d8c8a8;
+}
+.tower-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden;
+}
+.tower-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.tower-col h3 {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  color: #c8a858;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.tower-best {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #fff1c8;
+}
+.tower-sub {
+  margin: 0;
+  font-size: 0.74rem;
+  color: #b8a888;
+}
+.tower-log {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.76rem;
+  color: #e8dcc0;
+}
+.tower-log li {
+  margin: 2px 0;
+}
+.tower-starts .btn {
+  margin: 0;
+}
+@media (max-height: 430px) {
+  .modal.tower-gate {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .tower-lore {
+    font-size: 0.72rem;
+  }
+  .tower-best {
+    font-size: 1.2rem;
+  }
+}
+/* ───────── calendario, orari del villaggio e feste ───────── */
+.npc-label.sleep::after {
+  content: 'z z z · dorme';
+  font-size: 0.6rem;
+  color: #9fc8ff;
+  letter-spacing: 1px;
+}
+.shop-label.closed {
+  opacity: 0.85;
+  text-align: center;
+}
+.shop-label.closed::after {
+  content: attr(data-closed);
+  display: block;
+  font-size: 0.6rem;
+  color: #ffb0a0;
+}
+.cal-line {
+  text-align: center;
+  font-size: 0.78rem;
+  color: #ffe6b0;
+  margin: -2px 0 2px;
+}
+.jq-cal {
+  flex-basis: 100%;
+  margin-top: -8px;
+  font-size: 0.72rem;
+  color: #ffe6b0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.modal.dance {
+  width: min(420px, 96vw);
+  max-height: 96vh;
+  overflow: hidden;
+  gap: 6px;
+  padding: 12px 14px;
+}
+.modal.dance h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+.dance-tip {
+  text-align: center;
+  font-size: 0.72rem;
+  color: #d8c8b0;
+}
+.dance-stage {
+  position: relative;
+  height: min(52vh, 230px);
+  border-radius: 10px;
+  background: linear-gradient(#1a2a1a, #2a3a24 70%, #3a2a3a);
+  border: 1px solid #5a4a3a;
+  overflow: hidden;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+.dance-lane {
+  position: absolute;
+  inset: 0;
+}
+.dance-flower {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
+  font-style: normal;
+  font-size: 1.7rem;
+  color: #ff9ad0;
+  text-shadow: 0 0 8px #ff9ad0aa, 0 2px 0 #000;
+  opacity: 0;
+  will-change: top;
+}
+.dance-flower:nth-child(3n + 2) {
+  color: #fff27a;
+  text-shadow: 0 0 8px #fff27aaa, 0 2px 0 #000;
+}
+.dance-flower:nth-child(3n) {
+  color: #ffffff;
+}
+.dance-ring {
+  position: absolute;
+  left: 50%;
+  top: 78%;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px solid #ffe6b0;
+  box-shadow: 0 0 12px #ffe6b088;
+  transition: transform 0.08s;
+}
+.dance-ring.beat {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+.dance-ring.hit {
+  animation: dance-hit 0.3s;
+}
+.dance-ring.miss {
+  animation: dance-miss 0.3s;
+}
+@keyframes dance-hit {
+  50% {
+    border-color: #7dff9a;
+    box-shadow: 0 0 26px #7dff9a;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+}
+@keyframes dance-miss {
+  50% {
+    border-color: #ff5a5a;
+    transform: translate(-46%, -50%);
+  }
+}
+.dance-msg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  text-align: center;
+  font-family: var(--pixel);
+  font-size: 1rem;
+  color: #fff3d0;
+  text-shadow: 0 2px 0 #000;
+  pointer-events: none;
+}
+.dance-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dance-score {
+  font-family: var(--pixel);
+  font-size: 1.1rem;
+  color: #ff9ad0;
+}
+.modal.pumpkins {
+  width: min(560px, 96vw);
+  max-height: 96vh;
+  overflow: hidden;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.modal.pumpkins h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+.pumpkin-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.pumpkin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 6px;
+  white-space: normal;
+  text-align: center;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  min-height: 0;
+}
+.pumpkin-card b {
+  font-size: 0.8rem;
+}
+.pumpkin-ico {
+  font-size: 2rem;
+  line-height: 1;
+  color: #e8781a;
+  text-shadow: 0 2px 0 #7a3a0a;
+}
+.pumpkin-kg {
+  font-style: normal;
+  font-family: var(--pixel);
+  color: #ffd166;
+}
+.pumpkin-card.best {
+  border-color: #7dff9a;
+  box-shadow: 0 0 12px #7dff9a66;
+}
+.pumpkin-card.mine:not(.best) {
+  border-color: #ff6a6a;
+}
+.pumpkin-card[disabled] {
+  opacity: 1;
+}
+.pumpkin-result {
+  text-align: center;
+  font-size: 0.8rem;
+  min-height: 2.2em;
+}
+/* --- mondo: esplorazione nel diario --- */
+.jq-explore {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 8px 2px 2px;
+  font-size: 12px;
+  color: #cdb98a;
+}
+.jq-explore span {
+  white-space: nowrap;
+}
+
+/* --- mondo: mappa del tesoro strappata e luogo segreto --- */
+.modal.torn-map {
+  width: min(620px, 100%);
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+.tm-art {
+  flex: none;
+  width: min(240px, 42vh, 40vw);
+  aspect-ratio: 1;
+}
+.tm-canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+  filter: drop-shadow(0 6px 10px #000a);
+}
+.tm-canvas.tm-in {
+  animation: tm-unfold 0.45s cubic-bezier(0.2, 1.3, 0.5, 1);
+}
+@keyframes tm-unfold {
+  0% {
+    transform: rotate(-8deg) scale(0.6, 0.2);
+    opacity: 0;
+  }
+  60% {
+    transform: rotate(2deg) scale(1.04, 1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-1.5deg) scale(1);
+  }
+}
+.tm-side {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tm-side h2 {
+  text-align: left;
+  margin: 0;
+}
+.tm-region {
+  color: #cdb98a;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+}
+.tm-hint {
+  font-style: italic;
+  line-height: 1.35;
+}
+.tm-tip {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.tm-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tm-nav [hidden] {
+  display: none;
+}
+.tm-count {
+  font-size: 12px;
+  opacity: 0.8;
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .modal.torn-map {
+    padding: 12px 14px;
+  }
+  .tm-side h2 {
+    font-size: 1.15rem;
+  }
+  .tm-hint {
+    font-size: 13px;
+  }
+  .tm-tip {
+    font-size: 11px;
+  }
+}
+.modal.secret-found {
+  text-align: center;
+  align-items: center;
+}
+.sf-rune {
+  font-size: 34px;
+  color: #9fe7ff;
+  text-shadow: 0 0 12px #5ad0ff, 0 0 28px #2a7aff;
+  animation: sf-glow 1.6s ease-in-out infinite alternate;
+}
+@keyframes sf-glow {
+  from {
+    transform: scale(0.92) rotate(-6deg);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.08) rotate(6deg);
+    opacity: 1;
+  }
+}
+.sf-kind {
+  color: #9fe7ff;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+}
+.sf-lore {
+  font-style: italic;
+  line-height: 1.35;
+}
+.sf-gifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.sf-gifts span {
+  background: #0006;
+  border: 1px solid #c9a24a66;
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-size: 13px;
+  color: #ffd98a;
+}
+/* seduti in panchina: l'interfaccia si fa da parte per lasciar vedere il paesaggio */
+body.mondo-panorama .hud > :not(.use-btn):not(.touch-zone) {
+  transition: opacity 1.4s ease;
+  opacity: 0.06;
+}
+body.mondo-panorama .hud .use-btn {
+  opacity: 0.55;
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .modal.secret-found {
+    width: min(520px, 100%);
+    gap: 4px;
+    padding: 10px 14px;
+  }
+  .modal.secret-found h2 {
+    font-size: 1.1rem;
+    margin: 0;
+  }
+  .sf-rune {
+    font-size: 22px;
+  }
+  .sf-lore {
+    font-size: 13px;
+    margin: 0;
+  }
+  .sf-gifts span {
+    font-size: 12px;
+    padding: 1px 6px;
+  }
+}
+
+/* schermi bassi: "Schiva" scende accanto a "Para", più piccolo, con la scritta a sinistra
+   (sopra toccava il riquadro della minimappa) */
+@media (max-height: 370px) {
+  .hud-abilities .dodge-btn {
+    right: 186px;
+    bottom: 155px;
+    width: 40px;
+    height: 40px;
+  }
+  .hud-abilities .dodge-btn .dodge-in {
+    width: 36px;
+    height: 36px;
+    margin: 2px;
+  }
+  .hud-abilities .dodge-btn .dodge-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .hud-abilities .dodge-btn .ab-label {
+    left: auto;
+    right: calc(100% + 3px);
+    bottom: 50%;
+    transform: translateY(50%);
+  }
+}
+
+/* potenziamenti e benedizioni: piastrine piccole in due colonne sotto la missione, mai verso il centro */
+.hud-blessings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 72px));
+  gap: 2px;
+  max-width: 146px;
+}
+.bless {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 0.55rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.bless .bless-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bless b {
+  flex: none;
+  font-weight: 700;
+}
+.bless .bless-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  background: var(--c);
+  box-shadow: 0 0 3px var(--c);
+}
+.bless.more {
+  justify-content: center;
+  color: #d8c8a8;
+}

@@ -13,6 +13,8 @@ import { makeSlot, type GameEvent, type HeroSlot, type Input, type Pickup, type 
 import { heroById, skinOf } from '../game/heroes';
 import { ARMA_BY_ID } from '../game/weapons';
 import type { Needs } from '../game/items';
+import type { PetSpec } from '../game/pets';
+import type { StoryNet } from '../game/story';
 
 /** Come ricostruire una carta dall'altra parte. */
 export interface SlotSpec {
@@ -28,9 +30,11 @@ export interface SlotSpec {
   hideGear?: boolean;
   grimoire: string[];
   fame: number;
+  // --- talenti e compagni ---
+  talents?: string[];
 }
 
-export const slotFromSpec = (s: SlotSpec): HeroSlot => makeSlot(s.id, s.level, s.skin, s.skill, { skill2: s.skill2, grimoire: s.grimoire, fame: s.fame, arma: s.arma, gear: (Array.isArray(s.gear) ? s.gear : []).slice(0, 5).map((g) => GEAR_BY_ID[g]), hideGear: s.hideGear === true });
+export const slotFromSpec = (s: SlotSpec): HeroSlot => makeSlot(s.id, s.level, s.skin, s.skill, { skill2: s.skill2, grimoire: s.grimoire, fame: s.fame, arma: s.arma, gear: (Array.isArray(s.gear) ? s.gear : []).slice(0, 5).map((g) => GEAR_BY_ID[g]), hideGear: s.hideGear === true, talents: Array.isArray(s.talents) ? s.talents.filter((x) => typeof x === 'string').slice(0, 12) : undefined });
 
 /** Stato del mondo che l'ospite manda all'altro giocatore. */
 export interface Snapshot {
@@ -73,7 +77,7 @@ export type UnitRec = Partial<Unit> & { id: number; look?: Look; del?: string[] 
 export type Loc = string;
 
 export type Msg =
-  | { t: 'ciao'; team: SlotSpec[]; name?: string }
+  | { t: 'ciao'; team: SlotSpec[]; name?: string; pet?: PetSpec | null }
   | { t: 'benvenuto'; name?: string }
   | { t: 'stato'; s: string }
   | { t: 'comandi'; i: Input }
@@ -81,7 +85,7 @@ export type Msg =
   | { t: 'usa'; id: string }
   /** chi si è unito ha viaggiato con una pietra: chi ospita sposta lì la sua squadra */
   | { t: 'viaggio'; x: number; z: number }
-  | { t: 'squadra'; team: SlotSpec[] }
+  | { t: 'squadra'; team: SlotSpec[]; pet?: PetSpec | null }
   | { t: 'pozioni'; n: number }
   | { t: 'ciao-ciao' }
   | { t: 'battito' }
@@ -93,7 +97,13 @@ export type Msg =
   | { t: 'fuori' }
   /** chi si è unito ha perso il filo (stato incompleto o luogo sbagliato): chi ospita rimanda tutto */
   | { t: 'rifai' }
-  | { t: 'avviso'; text: string };
+  | { t: 'avviso'; text: string }
+  /** chi ospita porta l'amico nella Torre dell'Infinito (o al piano dopo) */
+  | { t: 'torre'; floor: number; seed: number }
+  /** chi si è unito sfida chi ospita a duello */
+  | { t: 'duello' }
+  /** storia: visioni, bivi morali (chi si è unito vota), finale */
+  | { t: 'storia'; d: StoryNet };
 
 const INF = 1e9;
 /** campi che restano solo da chi ospita (riferimenti, insiemi, definizioni intere) */

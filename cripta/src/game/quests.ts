@@ -4,6 +4,7 @@ import type { PackId } from './packs';
 import type { RegionId } from './overworld';
 import type { Hat, Weapon, Extra, Chest, Face, HairLook } from './heroes';
 import type { ShopId } from './shops';
+import { STORY_QUESTS } from './storyquests';
 
 // ───────────────────────── NPC ─────────────────────────
 
@@ -105,7 +106,8 @@ export const NPCS: Record<string, NpcDef> = {
     name: 'Fosco',
     title: 'Cartografo',
     look: { base: 'pip', hat: 'occhialoni', weapon: 'chiave', main: '#6b5a3a', second: '#3a3020', trim: '#d8c08a', skin: '#d0a888', extras: ['libro'] },
-    lines: ['Una mappa senza mostri è una mappa sbagliata.', 'Ho disegnato ogni sasso di queste terre. Quasi ogni sasso.'],
+    lines: ['Una mappa senza mostri è una mappa sbagliata.', 'Ho disegnato ogni sasso di queste terre. Quasi ogni sasso.', 'Le mie mappe strappate portano a scrigni sepolti. Porta una pala... anzi, la pala ce l’hai già.'],
+    shop: 'cartografo',
   },
   maestra: {
     id: 'maestra',
@@ -280,6 +282,39 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Più è grosso, più lo pago. Un luccio da venti chili mi fa ballare per una settimana.', 'Il catalogo lo tengo io: ogni pesce che mi porti, lo segno col suo peso record.', 'La carpa dorata? L’ho vista una volta sola. Mi è scappata. Ci penso ancora.'],
     role: 'pescheria',
   },
+  // ───── il villaggio grande: mercato, arena e Serraglio ─────
+  ambulante: {
+    id: 'ambulante',
+    name: 'Gaspare',
+    title: 'Venditore ambulante',
+    look: { base: 'pip', hat: 'cilindro', weapon: 'nessuna', main: '#8a3a1a', second: '#3a2010', trim: '#ffb35c', skin: '#c89a74', face: ['baffi'], extras: ['borsa'] },
+    lines: ['Ogni stagione cambio strada e cambio merce. Torna quando cambia il vento.', 'Questo? Viene da molto lontano. Più lontano di così non si può.'],
+    shop: 'ambulante',
+  },
+  mercante: {
+    id: 'mercante',
+    name: 'Lucrezia',
+    title: 'Mercante del mercatino',
+    look: { base: 'nina', hat: 'chignon', weapon: 'nessuna', main: '#2e6a5a', second: '#1a3a30', trim: '#e8d8a0', skin: '#d8b89a', chest: 'grembiule' },
+    lines: ['Al mercatino tutto costa un quarto in meno. Domani, chissà.', 'Le offerte del giorno finiscono al tramonto. O quando finiscono.'],
+    shop: 'mercatino',
+  },
+  cuoca: {
+    id: 'cuoca',
+    name: 'Adelina',
+    title: 'Cuoca e dispensiera',
+    look: { base: 'nina', hat: 'cuoco', weapon: 'padella', main: '#e8e0d0', second: '#8a3a2a', trim: '#c9a227', skin: '#d8a888', chest: 'grembiule', face: ['sorriso'] },
+    lines: ['Un buon piatto comincia da un buon pesce. Il resto è pazienza.', 'Ai fornelli di casa tua ci vuole roba fresca: da me la trovi sempre.'],
+    shop: 'dispensa',
+  },
+  arena: {
+    id: 'arena',
+    name: 'Ettore',
+    title: 'Maestro d’arena',
+    look: { base: 'bruno', hat: 'elmo', weapon: 'spada-scudo', main: '#6a1a1a', second: '#2a1414', trim: '#ffd166', skin: '#b07d5c', face: ['cicatrice'], extras: ['spallacci', 'mantello'] },
+    lines: ['Nell’arena si combatte per la folla, non per la pelle. Quasi sempre.', 'Vinci un duello e ti pago il triplo. Perdilo e ti offro da bere.'],
+    shop: 'arena',
+  },
   falegname: {
     id: 'falegname',
     name: 'Mastro Tullio',
@@ -321,6 +356,19 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Il fuoco della montagna non si spegne. Io l’ho solo chiuso in una brocca.', 'Gualtiero? Bravo ragazzo. Gli ho insegnato io a non bruciarsi. Quasi.'],
     shop: 'cinerino',
   },
+  // --- talenti e compagni ---
+  serraglista: {
+    id: 'serraglista',
+    name: 'Ottavia la Serraglista',
+    title: 'Mercante di animali',
+    look: { base: 'mira', hat: 'pelle-lupo', weapon: 'nessuna', main: '#6a4a2a', second: '#2e2418', trim: '#e8b04a', skin: '#c8956e', face: ['sorriso'], extras: ['pelliccia', 'borsa'], hair: { hair: 'coda', color: '#7a3a1a', iris: '#3a5a2a' } },
+    lines: [
+      'Un compagno a quattro zampe vale più di tre spade. E non si arrugginisce.',
+      'Il corvo ruba, il gatto graffia, il lupo morde. Il cinghialetto… beh, il cinghialetto ci prova.',
+      'Accarezzalo ogni tanto: un animale contento combatte il doppio.',
+    ],
+    shop: 'serraglio',
+  },
 };
 
 /** prezzo di una notte alla locanda: tutta la squadra torna in piena salute e piena di forze */
@@ -358,6 +406,8 @@ export interface QuestDef {
   done: string;
   /** commissione che si ripete: tornata disponibile dopo una pausa */
   repeat?: boolean;
+  /** condizione in più per offrirla (eroe posseduto, finale raggiunto…): missioni della storia */
+  gate?: (p: QuestProfile) => boolean;
 }
 
 export const ITEM_NAMES: Record<string, string> = {
@@ -744,6 +794,9 @@ export const QUESTS: QuestDef[] = [
   },
 ];
 
+// la storia nuova (capitolo finale, missioni personali, eroi leggendari, dopo la guerra): src/game/storyquests.ts
+QUESTS.push(...STORY_QUESTS);
+
 // ───── commissioni di Cecilia: sempre qualcosa da fare, ma non una dopo l'altra ─────
 
 /** pausa fra una commissione e la successiva (millisecondi di tempo vero) */
@@ -953,7 +1006,7 @@ export function errandWait(p: QuestProfile, now = Date.now()): number {
 
 /** Missioni che un NPC può offrire adesso. */
 export function offers(p: QuestProfile, npc: string, now = Date.now()): QuestDef[] {
-  const story = QUESTS.filter((q) => q.giver === npc && !p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta'));
+  const story = QUESTS.filter((q) => q.giver === npc && !p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta') && (!q.gate || q.gate(p)));
   const e = nextErrand(p, npc, now);
   return e ? [...story, e] : story;
 }
@@ -969,7 +1022,7 @@ export function active(p: QuestProfile): QuestDef[] {
 
 export function accept(p: QuestProfile, id: string): boolean {
   const q = QUEST_BY_ID[id];
-  if (!q || p.quests[id] || !q.requires.every((r) => p.quests[r]?.s === 'fatta')) return false;
+  if (!q || p.quests[id] || !q.requires.every((r) => p.quests[r]?.s === 'fatta') || (q.gate && !q.gate(p))) return false;
   if (q.repeat && nextErrand(p, q.giver)?.id !== id) return false;
   p.quests[id] = { s: 'attiva', n: 0, seen: q.objective.kind === 'esplora' ? [] : undefined };
   settleDone(p);
@@ -1103,7 +1156,7 @@ export function tracked(p: QuestProfile, prefer?: string): QuestDef | null {
 
 /** Il prossimo NPC da cui andare se non ci sono missioni attive. */
 export function nextGiver(p: QuestProfile): string | null {
-  for (const q of QUESTS) if (!p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta')) return q.giver;
+  for (const q of QUESTS) if (!p.quests[q.id] && q.requires.every((r) => p.quests[r]?.s === 'fatta') && (!q.gate || q.gate(p))) return q.giver;
   return null;
 }
 
@@ -1118,8 +1171,13 @@ export type Choice =
   | { kind: 'stanza'; label: string }
   | { kind: 'pesci'; label: string }
   | { kind: 'catalogo-pesci'; label: string }
+  | { kind: 'minigiochi'; label: string }
+  | { kind: 'mercatino'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
-  | { kind: 'chiudi'; label: string };
+  | { kind: 'compagni'; label: string }
+  | { kind: 'chiudi'; label: string }
+  /** scelte della storia (bivi, regali, confidenze): le gestisce src/storydirector.ts */
+  | { kind: 'storia'; id: string; label: string };
 
 export interface Talk {
   npc: NpcDef;
@@ -1127,6 +1185,8 @@ export interface Talk {
   /** titolo della missione di cui si parla, se c'è */
   quest?: QuestDef;
   choices: Choice[];
+  /** cuori dell'amicizia (0-5), mostrati nel dialogo */
+  hearts?: number;
 }
 
 /**
@@ -1138,9 +1198,13 @@ export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now())
   const extra: Choice[] = [];
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
+  if (npcId === 'serraglista') extra.push({ kind: 'compagni', label: 'I tuoi compagni' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });
   if (npc.role === 'locandiera') extra.push({ kind: 'stanza', label: `Prendi una stanza (${ROOM_PRICE} monete)` }, { kind: 'negozio', shop: 'taverna', label: 'Qualcosa da mangiare' });
+  // giochi della locanda da Fabio, il banco del mercatino da Rocco
+  if (npcId === 'fabio') extra.push({ kind: 'minigiochi', label: 'Giochiamo? (freccette, dadi, carte…)' });
+  if (npcId === 'rocco') extra.push({ kind: 'mercatino', label: 'Il tuo banco al mercatino' });
   if (npc.role === 'pescheria') extra.push({ kind: 'pesci', label: 'Vendi il pescato' }, { kind: 'catalogo-pesci', label: 'Catalogo dei pesci' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
   if (ready) {

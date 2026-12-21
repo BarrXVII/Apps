@@ -82,7 +82,9 @@ export type PropKind =
   // nella locanda: sedie e sgabelli, il letto delle stanze, il bersaglio delle freccette
   | 'sedia'
   | 'stanza'
-  | 'freccette';
+  | 'freccette'
+  // barili di polvere da sparo: si colpiscono ed esplodono addosso ai mostri
+  | 'barile';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 
