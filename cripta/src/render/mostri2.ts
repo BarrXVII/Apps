@@ -646,7 +646,7 @@ export function bossRatto(x: Ctx): Rig {
   const { head, jaw } = testaRatto(x, c, pink, '#ff3a2a', 1.25);
   const crown = hat(k, 'corona', { id: 'x', name: '', rarity: 'comune', main: c, second: c, trim: a, skin: c }, 0.17, [], { c: new THREE.Vector3(), R: 0.18 })!;
   crown.traverse((q) => { const m = (q as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.metalness) (q as THREE.Mesh).material = k.mat('#ffffff', { rough: 0.3, metal: 0.4, emissive: a, ei: 0.4, vc: m.vertexColors }); });
-  crown.scale.setScalar(1.18);
+  crown.scale.setScalar(1.42);
   head.add(at(crown, 0, 0.06, -0.04, -0.12, 0, 0));
   at(head, 0, 1.12, 0.1, 0.02, 0, 0);
   body.add(head);

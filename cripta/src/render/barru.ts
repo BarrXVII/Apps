@@ -24,12 +24,12 @@ export const BARRU_SCALE = 2.75;
 
 const SKIN = '#e0ab86';
 const SKIN_D = '#b57f5e';
-const STUBBLE = '#b48a6d';
+const STUBBLE = '#c69a7b';
 const HAIR = ['#5c3d28', '#7a5236', '#46301f'];
 const JACKET = '#3d3e46';
 const FUR = ['#2d2d33', '#4c4f57', '#37383e', '#70747d'];
 const SILVER = '#c9ced6';
-const JEANS = '#3a4258';
+const JEANS = '#2b2c33';
 
 /** pezzi da animare a parte (avambracci, occhi), per ogni modello di Barrù */
 interface Parts {
@@ -78,9 +78,9 @@ function buildBarru(def: EnemyDef): Rig {
       { p: [0, -0.06, 0], w: 0.112, d: 0.122, l: 0.95 },
       { p: [0, 0.05, -0.004], w: 0.112, d: 0.125, l: 0.7 },
     ], JEANS, undefined, { seg: 10 }));
-    g.add(k.loft([{ p: [0, -0.456, 0.004], w: 0.09, d: 0.1, l: 0.8 }, { p: [0, -0.43, 0.004], w: 0.096, d: 0.106 }, { p: [0, -0.402, 0.004], w: 0.09, d: 0.1, l: 1.15 }], '#5a6480', undefined, { seg: 10, a: 0, b: 0.002 }));
+    g.add(k.loft([{ p: [0, -0.456, 0.004], w: 0.09, d: 0.1, l: 0.8 }, { p: [0, -0.43, 0.004], w: 0.096, d: 0.106 }, { p: [0, -0.402, 0.004], w: 0.09, d: 0.1, l: 1.15 }], '#474952', undefined, { seg: 10, a: 0, b: 0.002 }));
     // cucitura chiara sul fianco
-    g.add(limb(k, [[s * 0.112, -0.02, 0], [s * 0.1, -0.18, 0.006], [s * 0.088, -0.33, 0.008], [s * 0.08, -0.4, 0]], [0.006], '#7c86a4', { seg: 4 }));
+    g.add(limb(k, [[s * 0.112, -0.02, 0], [s * 0.1, -0.18, 0.006], [s * 0.088, -0.33, 0.008], [s * 0.08, -0.4, 0]], [0.006], '#5d606b', { seg: 4 }));
     // scarpa: tomaia nera, punta di gomma, suola chiara, lacci
     g.add(k.loft([
       { p: [0, -0.462, -0.1], w: 0.058, d: 0.036, l: 0.8 },

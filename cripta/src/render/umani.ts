@@ -1035,9 +1035,9 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
     }
     case 'pelli': {
       // pelli cucite: due lembi di pelo che si incrociano sul petto e una collana di zanne
-      const f = mix(main, second, 0.4);
+      const f = mix(main, second, 0.2);
       for (const [x, w, y0, y1, t] of [[-0.35, 0.62, 0.02, 0.42, 1], [0.42, 0.5, 0.1, 0.43, 0.84]] as const)
-        body.add(k.geo(sheet((u, v) => { const xx = tw * (x + (u - 0.5) * 2 * w * (0.8 + v * 0.25)); const y = Y(y0) + (y1 - y0) * v + (v < 0.05 ? (Math.round(u * 6) % 2 ? -0.03 : 0.012) : 0); return on(Math.max(-tw * 0.98, Math.min(tw * 0.98, xx)), y, 0.016 + (t < 1 ? 0.008 : 0)); }, 6, 4, 0.02, t < 1 ? mix(main, '#d8c8a8', 0.18) : f, (u, v) => t * (0.78 + v * 0.35) * (Math.round(u * 6) % 2 ? 0.9 : 1.08))));
+        body.add(k.geo(sheet((u, v) => { const xx = tw * (x + (u - 0.5) * 2 * w * (0.8 + v * 0.25)); const y = Y(y0) + (y1 - y0) * v + (v < 0.05 ? (Math.round(u * 6) % 2 ? -0.03 : 0.012) : 0); return on(Math.max(-tw * 0.98, Math.min(tw * 0.98, xx)), y, 0.016 + (t < 1 ? 0.008 : 0)); }, 6, 4, 0.02, t < 1 ? mix(main, '#d8c8a8', 0.05) : f, (u, v) => t * (0.78 + v * 0.35) * (Math.round(u * 6) % 2 ? 0.9 : 1.08))));
       const neck = Array.from({ length: 9 }, (_, i) => { const a = -1.15 + (i / 8) * 2.3; return on(Math.sin(a) * 0.135, Y(0.415) - Math.cos(a) * 0.075, 0.03); });
       body.add(k.loft(neck.map((p) => ({ p, w: 0.009 })), LEATHER, undefined, { seg: 4, side: [0, 1, 0] }));
       for (let i = 1; i < 8; i++) { const p = neck[i]; const l = i === 4 ? 0.09 : 0.062; body.add(k.loft([{ p: [p[0], p[1], p[2] + 0.004], w: 0.016 }, { p: [p[0], p[1] - l * 0.6, p[2] + 0.012], w: 0.013 }, { p: [p[0], p[1] - l, p[2] + 0.002], w: 0.003 }], BONE, undefined, { seg: 5 })); }
