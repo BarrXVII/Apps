@@ -4,6 +4,7 @@
 // Una vena picconata resta un mucchio di sassi senza luce finché non torna piena.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { cristallo, masso } from './forme';
 import type { Vein, VeinKind } from '../game/veins';
 import type { RegionId } from '../game/overworld';
 
@@ -57,25 +58,28 @@ function geometries() {
   if (geos) return geos;
   // masso: tre sassi sfaccettati appoggiati, più larghi che alti (non uno sopra l'altro)
   const parts: THREE.BufferGeometry[] = [];
-  const stone = (r: number, x: number, z: number, sy: number, rot: number) => {
-    const g = new THREE.DodecahedronGeometry(r, 0).toNonIndexed();
-    g.scale(1.15, sy, 1);
+  const stone = (seed: number, rx: number, ry: number, rz: number, x: number, z: number, rot: number) => {
+    const g = masso(seed, rx, ry, rz, 15);
+    g.deleteAttribute('tono');
     g.rotateY(rot);
-    g.translate(x, r * sy * 0.62, z);
-    g.deleteAttribute('uv');
-    parts.push(twoTone(g, '#ffffff', '#6a6a6a', 0, r * sy * 1.5));
+    g.translate(x, ry * 0.55, z);
+    parts.push(twoTone(g, '#ffffff', '#5a5a5a', 0, ry * 1.5));
   };
-  stone(0.34, 0, 0, 0.72, 0.3);
-  stone(0.24, 0.3, 0.12, 0.7, 1.1);
-  stone(0.2, -0.26, 0.16, 0.8, 2.2);
-  stone(0.14, 0.08, 0.3, 0.7, 0.7);
+  // lastra spaccata al centro, spalle più basse e detriti ai piedi
+  stone(3, 0.36, 0.34, 0.27, -0.02, -0.03, 0.4);
+  stone(8, 0.25, 0.2, 0.22, 0.31, 0.12, 1.1);
+  stone(5, 0.22, 0.22, 0.19, -0.29, 0.14, 2.2);
+  stone(11, 0.13, 0.09, 0.12, 0.1, 0.36, 0.7);
+  stone(14, 0.09, 0.07, 0.09, -0.12, 0.4, 0.2);
+  stone(15, 0.08, 0.06, 0.07, 0.42, 0.34, 0.9);
   const rock = mergeGeometries(parts)!;
   rock.computeVertexNormals();
   // pepite: grumi incastrati nel masso, che spuntano dalla superficie
   const nug: THREE.BufferGeometry[] = [];
-  for (const [x, y, z, r] of [[0.08, 0.4, 0.12, 0.075], [-0.12, 0.33, 0.18, 0.06], [0.28, 0.28, 0.2, 0.055], [-0.22, 0.24, -0.05, 0.065], [0.18, 0.4, -0.08, 0.05], [0.02, 0.22, 0.3, 0.05]] as const) {
-    const g = new THREE.IcosahedronGeometry(r, 0);
-    g.deleteAttribute('uv');
+  for (const [x, y, z, r] of [[0.06, 0.4, 0.16, 0.085], [-0.14, 0.33, 0.2, 0.065], [0.3, 0.25, 0.26, 0.065], [-0.3, 0.27, 0.24, 0.06], [0.16, 0.42, 0.02, 0.06], [0.0, 0.2, 0.3, 0.055], [0.38, 0.2, 0.08, 0.05]] as const) {
+    // grumi sfaccettati di forma diversa, a filo della roccia, come una vena che la attraversa
+    const g = masso(Math.round(x * 50 + y * 30), r * 1.25, r, r, 11);
+    g.deleteAttribute('tono');
     g.translate(x, y, z);
     nug.push(g);
   }
@@ -83,12 +87,8 @@ function geometries() {
   // cristalli: prismi esagonali con la punta, che escono dal masso a raggiera
   const cr: THREE.BufferGeometry[] = [];
   for (const [x, z, len, r, tx, tz] of [[0.02, 0.04, 0.62, 0.07, 0.1, -0.05], [0.16, 0.12, 0.44, 0.055, -0.45, -0.5], [-0.14, 0.1, 0.48, 0.06, -0.35, 0.45], [0.1, -0.12, 0.36, 0.045, 0.55, 0.2], [-0.04, 0.24, 0.3, 0.04, -0.6, 0.1]] as const) {
-    const body = new THREE.CylinderGeometry(r, r * 1.08, len * 0.72, 6);
-    body.translate(0, len * 0.36, 0);
-    const tip = new THREE.ConeGeometry(r, len * 0.28, 6);
-    tip.translate(0, len * 0.86, 0);
-    const g = mergeGeometries([body.toNonIndexed(), tip.toNonIndexed()])!;
-    g.deleteAttribute('uv');
+    const g = cristallo(r * 1.25, len * 1.1, Math.round(x * 40), 6);
+    g.deleteAttribute('tono');
     g.rotateZ(tz);
     g.rotateX(tx);
     g.translate(x, 0.18, z);

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { blocco, caso, masso, ramo, rifinisci, rullo, tornito } from './forme';
+import { blocco, caso, condivisiMat, cristallo, dipingi, Forme, masso, proietta, ramo, rifinisci, rullo, tornito } from './forme';
+import { Lato, vesti } from './edifici';
+import { rockTex } from './worldtex';
 import type { HouseData, Furn, Deco } from '../game/house';
 
 /**
@@ -1386,37 +1388,62 @@ function caveWalls(d: HouseData, group: THREE.Group, flames: HouseView['flames']
       const side = !front && (!isWall(x - 1, y) || !isWall(x + 1, y));
       spots.push({ x, y, h: front ? 0.25 + r() * 0.3 : side ? 1.2 + r() * 0.8 : 1.9 + r() * 1.4, front });
     }
-  const rockM = new THREE.MeshStandardMaterial({ color: '#ffffff', map: stoneTex(), roughness: 0.95, flatShading: true });
-  const lump = new THREE.DodecahedronGeometry(0.62, 0);
-  const inst = new THREE.InstancedMesh(lump, rockM, spots.length * 2);
+  // tre massi sfaccettati diversi, dipinti con la luce in cima, al posto di un solido regolare
+  const rt = rockTex();
+  rt.wrapS = rt.wrapT = THREE.RepeatWrapping;
+  const rockM = new THREE.MeshStandardMaterial({ color: '#ffffff', map: rt, vertexColors: true, roughness: 0.95, flatShading: true });
+  const forme = [3, 17, 29].map((sd) => {
+    const g = proietta(dipingi(masso(sd, 0.66, 0.6, 0.62, 18), '#ffffff', { giu: 0.45, su: 1.25, grana: 0.12 }), 0.6);
+    g.deleteAttribute('tono');
+    return g;
+  });
+  const insts = forme.map((g) => new THREE.InstancedMesh(g, rockM, spots.length * 2));
+  const conta = [0, 0, 0];
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
-  let n = 0;
   for (const sp of spots) {
     for (let k = 0; k < 2; k++) {
       const hh = k === 0 ? sp.h : sp.h * (0.45 + r() * 0.3);
       dummy.position.set(sp.x + 0.5 + (r() - 0.5) * 0.3, hh * 0.5 * (k ? 1.6 : 1), sp.y + 0.5 + (r() - 0.5) * 0.3);
-      dummy.rotation.set(r() * 3, r() * 3, r() * 3);
+      // stanno in piedi (niente rotazioni a caso su un fianco): la luce dipinta resta in cima
+      dummy.rotation.set((r() - 0.5) * 0.3, r() * 6, (r() - 0.5) * 0.3);
       // larghi poco più di una casella: i massi non debordano sul pavimento
       const wd = sp.front ? 0.8 + r() * 0.25 : 0.9 + r() * 0.2;
       dummy.scale.set(wd, k === 0 ? hh / 1.1 : hh / 1.6, wd);
       dummy.updateMatrix();
-      inst.setMatrixAt(n, dummy.matrix);
-      inst.setColorAt(n, col.set(tint).multiplyScalar(0.85 + r() * 0.3));
-      n++;
+      const v = (sp.x * 7 + sp.y * 3 + k) % 3;
+      insts[v].setMatrixAt(conta[v], dummy.matrix);
+      insts[v].setColorAt(conta[v]++, col.set(tint).multiplyScalar(0.36 + r() * 0.16));
     }
   }
-  inst.count = n;
-  inst.castShadow = inst.receiveShadow = true;
-  group.add(inst);
+  insts.forEach((inst, v) => {
+    inst.count = conta[v];
+    inst.castShadow = inst.receiveShadow = true;
+    if (conta[v]) group.add(inst);
+  });
+  // oltre i massi c'è roccia piena: un velo scuro al posto del pavimento che continuava nel vuoto
+  const vuoto: number[] = [];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (!isWall(x, y) || floorNear(x, y)) continue;
+      vuoto.push(x, 0.03, y, x, 0.03, y + 1, x + 1, 0.03, y + 1, x, 0.03, y, x + 1, 0.03, y + 1, x + 1, 0.03, y);
+    }
+  if (vuoto.length) {
+    const vg = new THREE.BufferGeometry();
+    vg.setAttribute('position', new THREE.Float32BufferAttribute(vuoto, 3));
+    group.add(new THREE.Mesh(vg, new THREE.MeshBasicMaterial({ color: '#0a0907' })));
+  }
   // stalattiti dalle pareti alte, cristalli, funghi luminosi e torce
   const coneM = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.9, flatShading: true });
   const tall = spots.filter((s) => !s.front);
   for (const sp of tall) {
     const v = r();
     if (v < 0.12) {
-      const st = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9 + r() * 0.6, 5), coneM);
-      st.rotation.x = Math.PI;
+      const st = new THREE.Mesh(tornito([[0, -0.75 - r() * 0.4], [0.07, -0.3], [0.13, 0.05], [0.24, 0.3], [0, 0.34]], 6), coneM);
+      // sotto, la stalagmite che le cresce incontro
+      const sg = new THREE.Mesh(tornito([[0.2, -0.05], [0.12, 0.14], [0.06, 0.36], [0, 0.55]], 6), coneM);
+      sg.position.set(sp.x + 0.5 + (r() - 0.5) * 0.3, 0, sp.y + 0.98);
+      group.add(sg);
       st.position.set(sp.x + 0.5, sp.h - 0.2, sp.y + 0.9);
       group.add(st);
     } else if (v < 0.22) {
@@ -1424,16 +1451,15 @@ function caveWalls(d: HouseData, group: THREE.Group, flames: HouseView['flames']
       const c = crystalC[Math.floor(r() * 2)];
       const gm = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.4, roughness: 0.2, flatShading: true });
       for (let k = 0; k < 3; k++) {
-        const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.12 + r() * 0.08, 0), gm);
-        cr.scale.y = 2.2 + r();
+        const cr = new THREE.Mesh(cristallo(0.11 + r() * 0.06, 0.5 + r() * 0.45, k), gm);
         cr.rotation.set((r() - 0.5) * 0.9, r() * 3, (r() - 0.5) * 0.9);
         cr.position.set(sp.x + 0.3 + r() * 0.4, 0.25 + r() * 0.9, sp.y + 0.85 + r() * 0.15);
         group.add(cr);
       }
     } else if (v < 0.25) {
       // torcia dei minatori su un puntello di legno
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.3, 0.1), new THREE.MeshStandardMaterial({ color: '#4a2e18', roughness: 0.9 }));
-      post.position.set(sp.x + 0.5, 0.65, sp.y + 1.0);
+      const post = new THREE.Mesh(ramo([[0, 0, 0], [0.03, 0.7, 0], [0, 1.3, 0]], [0.08, 0.06, 0.055], 6), new THREE.MeshStandardMaterial({ color: '#6a4628', roughness: 0.9 }));
+      post.position.set(sp.x + 0.5, 0, sp.y + 1.0);
       group.add(post);
       const fl = flameFn('#ffb766');
       fl.position.set(sp.x + 0.5, 1.4, sp.y + 1.0);
@@ -1452,7 +1478,7 @@ function caveWalls(d: HouseData, group: THREE.Group, flames: HouseView['flames']
       if (v < 0.025 && floorNear(x, y)) {
         for (let k = 0; k < 3; k++) {
           // cappello e gambo: il fungo nasce dal pavimento
-          const m = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.07, 6), mushM);
+          const m = new THREE.Mesh(tornito([[0, -0.01], [0.1, -0.03], [0.12, 0], [0.07, 0.07], [0, 0.09]], 7), mushM);
           m.position.set(x + 0.2 + r() * 0.6, 0.1, y + 0.2 + r() * 0.6);
           const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.075, 5), stemM);
           stem.position.set(m.position.x, 0.0375, m.position.z);
@@ -1535,6 +1561,61 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
         group.add(box(1.03, 0.14, 1.03, beam, x + 0.5, h * 0.55, y + 0.5));
       }
     }
+  }
+  // vestito delle pareti, solo sulle facce che si vedono da dentro (sud, est, ovest): boiserie di
+  // assi nelle case, conci sporgenti e lesene nelle chiese e nelle torri
+  if (style !== 'grotta') {
+    const veste = new Forme();
+    const muro = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || !!d.walls[y * W + x];
+    const alto = (x: number, y: number) => muro(x, y) && y < H - 1 && y >= 0 && !(style === 'torre' && y >= H / 2 + 1);
+    const parete = (L: Lato, a: number, b: number, tram: boolean) => {
+      const h = tram ? 1.2 : style === 'rovina' ? tall * 0.55 : tall;
+      if (stoneFloor) {
+        vesti(L, a, b, h, 'pietra', style === 'chiesa' ? '#a19da9' : '#94866f', 1, true);
+        for (let u = a + 1; u < b - 0.4; u += 3) {
+          L.box(u, h / 2, 0.34, h, 0.06, 0.2, style === 'chiesa' ? '#87838f' : '#7c705e', 'pietra');
+          L.box(u, 0.14, 0.5, 0.28, 0.1, 0.28, style === 'chiesa' ? '#a19da9' : '#94866f', 'pietra');
+          L.box(u, h - 0.16, 0.5, 0.2, 0.1, 0.28, style === 'chiesa' ? '#b4b0bc' : '#a69a84', 'pietra');
+        }
+        return;
+      }
+      const hb = Math.min(0.92, h - 0.15), rotta = style === 'rovina';
+      const n = Math.max(1, Math.round((b - a) / 0.34));
+      for (let i = 0; i < n; i++) {
+        if (rotta && caso(i, a, b) < 0.3) continue;
+        const hh = rotta ? hb * (0.6 + caso(i, b, a) * 0.4) : hb;
+        L.box(a + ((i + 0.5) * (b - a)) / n, hh / 2, (b - a) / n - 0.015, hh, 0.02, 0.06, i % 2 ? '#7c5232' : '#6e4628', 'legno', 0, { k: 0.88 + caso(i, a) * 0.24 });
+      }
+      if (rotta) return;
+      L.box((a + b) / 2, 0.07, b - a, 0.14, 0.05, 0.1, '#4a2e1a');
+      L.box((a + b) / 2, hb + 0.02, b - a, 0.09, 0.06, 0.13, '#946a44');
+      if (!tram) L.box((a + b) / 2, h - 0.07, b - a, 0.14, 0.05, 0.12, '#4a2e1a');
+    };
+    // tratti orizzontali rivolti a sud e verticali rivolti a est e ovest
+    for (let y = 0; y < H - 1; y++)
+      for (let x = 0; x < W; ) {
+        if (!(alto(x, y) && !muro(x, y + 1))) {
+          x++;
+          continue;
+        }
+        const x0 = x;
+        while (x < W && alto(x, y) && !muro(x, y + 1)) x++;
+        parete(new Lato(veste, 'x', y + 1, 1), x0, x, y > 0 && style !== 'torre');
+      }
+    for (const s of [1, -1])
+      for (let x = 0; x < W; x++)
+        for (let y = 0; y < H - 1; ) {
+          const ok = (yy: number) => alto(x, yy) && x + s >= 0 && x + s < W && !muro(x + s, yy);
+          if (!ok(y)) {
+            y++;
+            continue;
+          }
+          const y0 = y;
+          while (y < H - 1 && ok(y)) y++;
+          parete(new Lato(veste, 'z', s > 0 ? x + 1 : x, s), y0, y, x > 0 && x < W - 1 && style !== 'torre');
+        }
+    const vm = veste.mesh(condivisiMat().solido);
+    if (vm) group.add(vm);
   }
   // stipiti e architrave della porta d'ingresso, con lo zerbino
   const door = d.door;

@@ -82,7 +82,7 @@ export function vesti(L: Lato, u0: number, u1: number, h: number, stile: string,
       const m = Math.max(1, Math.floor(w / 0.75));
       for (let k = 0; k < m; k++) {
         const r = caso(k, i, u0 * 3);
-        if (r < 0.42) continue;
+        if (r < (dentro ? 0.68 : 0.42)) continue;
         const ww = 0.3 + caso(i, k, 5) * 0.3;
         L.box(u0 + 0.35 + ((k + caso(k, i, 2) * 0.7) * (w - 0.7)) / m, y, ww, hh - 0.03, 0.0, 0.06 + r * 0.05, muro, 'pietra', 0, { k: 0.72 + caso(k, i, 9) * 0.55 });
       }

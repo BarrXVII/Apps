@@ -2,6 +2,7 @@
 // Un gruppo a sé nella scena: si ricostruisce solo quando cambia lo stadio del villaggio,
 // e ogni fotogramma muove solo poche cose (rune che fluttuano, fiamme, stendardi).
 import * as THREE from 'three';
+import { blocco, masso, ramo, rifinisci, tornito } from './forme';
 import { walkable } from '../game/dungeon';
 import { G, type OverworldData } from '../game/overworld';
 import type { VillageStage } from '../game/story';
@@ -153,7 +154,7 @@ export class StoryLayer {
       pit.position.set(fx, 0.03, fz + 1.9);
       this.village.add(pit);
       for (let i = 0; i < 4; i++) {
-        const step = new THREE.Mesh(new THREE.BoxGeometry(1.1 - i * 0.12, 0.05, 0.22), mat('#4a4650'));
+        const step = new THREE.Mesh(blocco(1.1 - i * 0.12, 0.07, 0.24, 0.015), mat(i % 2 ? '#5e5966' : '#4a4650'));
         step.position.set(fx, 0.04 - i * 0.002, fz + 1.4 + i * 0.25);
         step.scale.y = 1 - i * 0.2;
         this.village.add(step);
@@ -173,9 +174,9 @@ export class StoryLayer {
       const x = fx + Math.cos(an) * 4.6;
       const z = fz + Math.sin(an) * 4.6;
       if (!walkable(d, Math.floor(x), Math.floor(z))) continue;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.4, 5), mat('#3a2a1a'));
+      const pole = new THREE.Mesh(ramo([[0, -1.2, 0], [0, 0, 0], [0, 1.2, 0]], [0.07, 0.05, 0.04], 6), mat('#5a4028'));
       pole.position.set(x, 1.2, z);
-      const top = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 4), mat('#c9a227', '#5a4210', 0.5));
+      const top = new THREE.Mesh(tornito([[0, -0.08], [0.06, -0.05], [0.09, 0.02], [0.04, 0.09], [0, 0.22]], 6), mat('#d8ac3a'));
       top.position.set(x, 2.48, z);
       const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.9, 1, 4), new THREE.MeshStandardMaterial({ color: st.dark ? '#141016' : BANNER_COLORS[i], side: THREE.DoubleSide, roughness: 0.9, flatShading: true }));
       cloth.position.set(x + 0.3, 1.85, z);
@@ -192,7 +193,7 @@ export class StoryLayer {
         for (let k = 1; k < 6; k++) {
           const t = k / 6;
           const an = a0 + (a1 - a0) * t;
-          const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 4), mat(cols[(i + k) % 4], cols[(i + k) % 4], 1.2));
+          const b = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), mat(cols[(i + k) % 4], cols[(i + k) % 4], 1.2));
           b.position.set(fx + Math.cos(an) * 4.6, 2.3 - Math.sin(t * Math.PI) * 0.35, fz + Math.sin(an) * 4.6);
           this.village.add(b);
         }
@@ -203,49 +204,74 @@ export class StoryLayer {
       const spots = this.freeSpots(d, f.x, f.y, 9, 15, 4, 0.7);
       const canv = ['#c8b48a', '#a89070', '#b8a078', '#9a8a6a'];
       spots.forEach((p, i) => {
-        const tent = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.3, 4), mat(canv[i % 4]));
-        tent.position.set(p.x + 0.5, 0.65, p.y + 0.5);
-        tent.rotation.y = Math.PI / 4 + i * 0.3;
-        const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.6), new THREE.MeshBasicMaterial({ color: '#2a2018' }));
-        flap.position.set(p.x + 0.5, 0.32, p.y + 0.5 + 0.62);
-        flap.rotation.x = -0.4;
-        this.village.add(tent, flap);
+        // tenda da campo: due falde di tela che si gonfiano, pali incrociati, ingresso buio, tiranti e bagagli
+        const T = new THREE.Group();
+        const c = canv[i % 4];
+        const pz = (geo: THREE.BufferGeometry, col: string, x = 0, y = 0, z = 0) => {
+          const o = new THREE.Mesh(geo, mat(col));
+          o.position.set(x, y, z);
+          T.add(o);
+          return o;
+        };
+        for (const sx of [-1, 1])
+          for (let k = 0; k < 4; k++) {
+            const t = pz(blocco(0.05, 0.92, 0.46, 0.012), k % 2 ? c : '#' + new THREE.Color(c).multiplyScalar(0.86).getHexString(), sx * 0.36, 0.55, -0.62 + k * 0.44);
+            t.rotation.z = sx * 0.62;
+            const o = pz(blocco(0.05, 0.38, 0.46, 0.012), c, sx * 0.72, 0.12, -0.62 + k * 0.44);
+            o.rotation.z = sx * 0.95;
+          }
+        const buio = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 0.86)]);
+        for (const z of [0.66, -0.78]) pz(new THREE.ExtrudeGeometry(buio, { depth: 0.08, bevelEnabled: false }), z > 0 ? '#1c1510' : c, 0, 0, z);
+        const lembo = pz(blocco(0.36, 0.62, 0.035, 0.01), c, 0.27, 0.32, 0.86);
+        lembo.rotation.set(0, 0.5, 0.42);
+        for (const z of [0.86, -0.86]) for (const sx of [-1, 1]) pz(ramo([[sx * 0.62, 0, z], [0, 0.9, z], [-sx * 0.12, 1.12, z]], [0.04, 0.035, 0.03], 5), '#6a4a2c');
+        pz(ramo([[0, 0.95, -0.98], [0, 0.93, 0], [0, 0.95, 0.98]], [0.035, 0.035, 0.035], 5), '#6a4a2c');
+        pz(masso(i + 3, 0.24, 0.17, 0.2, 13), '#8a6a44', 0.95, 0.12, 0.6);
+        pz(tornito([[0, -0.25], [0.11, -0.25], [0.13, 0], [0.11, 0.25], [0, 0.25]], 8), '#a04a3a', 0.9, 0.12, 0.1).rotation.x = Math.PI / 2;
+        T.position.set(p.x + 0.5, 0, p.y + 0.5);
+        T.rotation.y = (i % 2 ? -1 : 1) * 0.35;
+        this.village.add(T);
       });
     }
     // bancarelle nuove: banco e tettoia a strisce
     if (st.stalls && !st.dark) {
       const spots = this.freeSpots(d, f.x, f.y, 6, 10, 2, 2.1);
       spots.forEach((p, i) => {
-        const table = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.6), mat('#6a4428'));
-        table.position.set(p.x + 0.5, 0.75, p.y + 0.5);
-        this.village.add(table);
-        for (const sx of [-0.55, 0.55])
-          for (const sz of [-0.25, 0.25]) {
-            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.75, 0.06), mat('#4a2e18'));
-            leg.position.set(p.x + 0.5 + sx, 0.37, p.y + 0.5 + sz);
-            this.village.add(leg);
-          }
-        for (let s = 0; s < 4; s++) {
-          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.9), mat(s % 2 ? '#e8dcc0' : i ? '#2f6a8a' : '#a83a2a'));
-          stripe.position.set(p.x + 0.5 - 0.54 + s * 0.36, 1.55, p.y + 0.5);
-          stripe.rotation.x = -0.25;
-          this.village.add(stripe);
+        const T = new THREE.Group();
+        const col = i ? '#2f6a8a' : '#a83a2a';
+        const pz = (geo: THREE.BufferGeometry, c: string, x = 0, y = 0, z = 0, rx = 0) => {
+          const o = new THREE.Mesh(geo, mat(c));
+          o.position.set(x, y, z);
+          o.rotation.x = rx;
+          T.add(o);
+          return o;
+        };
+        // banco di assi col drappo, pali, tettoia a strisce con l'orlo a festoni
+        for (let k = 0; k < 4; k++) pz(blocco(1.36, 0.07, 0.17, 0.018), k % 2 ? '#8a5c36' : '#744a2a', 0, 0.76, -0.27 + k * 0.18);
+        for (let k = 0; k < 5; k++) pz(blocco(0.25, 0.68, 0.06, 0.018), k % 2 ? '#7a5030' : '#68432a', -0.52 + k * 0.26, 0.37, 0.24);
+        for (const sx of [-0.62, 0.62]) for (const sz of [-0.32, 0.32]) pz(ramo([[sx, 0, sz], [sx, 1.7 - (sz > 0 ? 0.2 : 0), sz]], [0.05, 0.04], 6), '#5a3a20');
+        for (let k = 0; k < 6; k++) {
+          const x = -0.625 + k * 0.25, c = k % 2 ? '#efe4c8' : col;
+          pz(blocco(0.255, 0.045, 0.98, 0.012), c, x, 1.62, 0.03, 0.25);
+          pz(tornito([[0, -0.02], [0.115, -0.02], [0.115, 0.02], [0, 0.02]], 8), c, x, 1.48, 0.52, Math.PI / 2);
         }
-        // merce sul banco
+        // ceste di frutta
         for (let k = 0; k < 4; k++) {
-          const good = new THREE.Mesh(new THREE.SphereGeometry(0.09, 5, 4), mat(['#c83a2a', '#e8c050', '#7a9a3a', '#c87a2a'][k]));
-          good.position.set(p.x + 0.5 - 0.45 + k * 0.3, 0.88, p.y + 0.5);
-          this.village.add(good);
+          const x = -0.45 + k * 0.3;
+          pz(tornito([[0, 0], [0.1, 0], [0.14, 0.09], [0.11, 0.09], [0, 0.05]], 8), '#b98a4c', x, 0.8, 0);
+          for (let q = 0; q < 4; q++) pz(new THREE.IcosahedronGeometry(0.055, 0), ['#c83a2a', '#e8c050', '#7a9a3a', '#c87a2a'][k], x + Math.cos(q * 1.57) * 0.05, 0.9 + (q % 2) * 0.02, Math.sin(q * 1.57) * 0.05);
         }
+        T.position.set(p.x + 0.5, 0, p.y + 0.5);
+        this.village.add(T);
       });
     }
     // il braciere col nucleo del Cuore di Lava
     if (st.brazier) {
       const bx = fx + 3;
       const bz = fz - 2.5;
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.3, 0.35, 8), mat('#2a2426'));
+      const bowl = new THREE.Mesh(tornito([[0, -0.2], [0.2, -0.18], [0.42, -0.02], [0.5, 0.14], [0.55, 0.16], [0.53, 0.23], [0.44, 0.21], [0.38, 0.1], [0, 0.1]], 10), mat('#4a4248'));
       bowl.position.set(bx, 0.8, bz);
-      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.18, 0.65, 6), mat('#2a2426'));
+      const stand = new THREE.Mesh(tornito([[0, -0.32], [0.34, -0.32], [0.3, -0.24], [0.1, -0.14], [0.08, 0.05], [0.14, 0.12], [0.08, 0.18], [0.12, 0.32], [0, 0.32]], 8), mat('#3a3438'));
       stand.position.set(bx, 0.32, bz);
       this.village.add(bowl, stand);
       for (let k = 0; k < 3; k++) {
@@ -267,12 +293,14 @@ export class StoryLayer {
         const x = fx + Math.cos(an) * r;
         const z = fz + Math.sin(an) * r;
         if (!walkable(d, Math.floor(x), Math.floor(z))) continue;
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + (i % 3) * 0.08, 0), mat('#3a3436'));
+        const rock = new THREE.Mesh(masso(i, 0.3 + (i % 3) * 0.1, 0.2 + (i % 2) * 0.1, 0.27, 14), mat('#4a4246'));
         rock.position.set(x, 0.12, z);
-        rock.rotation.set(i, i * 2, 0);
+        rock.rotation.y = i * 2;
         this.village.add(rock);
       }
     }
+    // smussi, luci e ombre dipinte; le parti ferme in una mesh
+    rifinisci(this.village, new Set<THREE.Object3D>([...this.flames, ...this.cloths, ...this.seepers]));
     this.village.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = false;
     });

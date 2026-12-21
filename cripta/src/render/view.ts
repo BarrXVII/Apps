@@ -11,6 +11,8 @@ import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
 import { buildProp, animateProp, type PropView } from './props';
 import { StairsPortal } from './portal';
+import { altareArma, ampolla, cosciotto, forziere, moneta, reliquia } from './oggetti';
+import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo, scatolaUV, tornito } from './forme';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
@@ -485,7 +487,7 @@ export class GameView {
     this.dummy.rotation.set(0, 0, 0);
     // pilastri e torce sullo sfondo
     for (const x of [-4.5, 4.5]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 4, 8), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor('#4a4358'), flatShading: true }));
+      const p = new THREE.Mesh(colonnaUV(4, 1.25), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor('#4a4358'), flatShading: true }));
       p.position.set(x, 2, -3.2);
       p.castShadow = true;
       this.hub.add(p);
@@ -495,16 +497,18 @@ export class GameView {
       this.torches.push({ x, z: -2.6, flame, phase: Math.random() * 10 });
     }
     this.buildHubHall(tex);
+    // tutto ciò che è fermo si smussa, si dipinge e si fonde: meno disegni e più rilievo
+    rifinisci(this.hub, new Set<THREE.Object3D>([floor, tiles, ...this.torches.map((q) => q.flame), ...this.hubBanners, ...this.hubGlints, ...this.hubRunes, ...(this.hubMotes ? [this.hubMotes] : [])]));
     const slots = [-1.85, 0, 1.85];
     team.forEach((m, i) => {
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.3, 10), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
+      const ped = new THREE.Mesh(cilindroUV([[0, -0.15], [0.86, -0.15], [0.84, -0.06], [0.76, -0.02], [0.74, 0.08], [0.78, 0.12], [0.74, 0.15], [0, 0.15]], 12), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
       ped.position.set(slots[i], 0.15, i === 1 ? 0.3 : 0);
       ped.receiveShadow = ped.castShadow = true;
       this.hub.add(ped);
       const ringColor = RARITY_COLOR[m.def.rarity];
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.035, 4, 24), new THREE.MeshBasicMaterial({ color: ringColor, toneMapped: false }));
       ring.rotation.x = Math.PI / 2;
-      ring.position.set(slots[i], 0.31, ped.position.z);
+      ring.position.set(slots[i], 0.27, ped.position.z);
       this.hub.add(ring);
       const arma = armaFromKey(m.arma);
       const rig = buildHero(m.def, skinOf(m.def, m.skin), arma && arma.cls === m.def.attack ? arma : undefined, m.gear);
@@ -569,8 +573,8 @@ export class GameView {
       if (i % 2 === 0 && i !== 4) {
         // teschio nella nicchia
         const skull = new THREE.Group();
-        skull.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), plain('#d8ccb0')));
-        skull.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.12), plain('#d8ccb0')), 0, -0.12, 0.05));
+        skull.add(new THREE.Mesh(masso(5, 0.17, 0.16, 0.18, 18), plain('#d8ccb0')));
+        skull.add(at3(new THREE.Mesh(blocco(0.17, 0.09, 0.13, 0.025), plain('#d8ccb0')), 0, -0.13, 0.06));
         for (const ex of [-0.06, 0.06]) skull.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), plain('#120c0c')), ex, 0.0, 0.15));
         seg.add(at3(skull, 0, 1.36, 0.42));
       } else if (i !== 4) {
@@ -611,8 +615,8 @@ export class GameView {
     // bracieri accesi davanti al muro
     for (const x of [-3.2, 3.2]) {
       const b = new THREE.Group();
-      b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.9, 6), plain('#2a2630', { metalness: 0.4 })), 0, 0.45, 0));
-      b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.32, 8), plain('#3a3440', { metalness: 0.5 })), 0, 1.05, 0));
+      b.add(new THREE.Mesh(tornito([[0, 0], [0.3, 0], [0.26, 0.1], [0.1, 0.2], [0.08, 0.5], [0.13, 0.58], [0.08, 0.66], [0.12, 0.85], [0, 0.85]], 8), plain('#45404e', { metalness: 0.4 })));
+      b.add(new THREE.Mesh(tornito([[0, 0.82], [0.2, 0.86], [0.4, 1.04], [0.46, 1.18], [0.5, 1.2], [0.48, 1.27], [0.4, 1.25], [0.36, 1.14], [0, 1.14]], 10), plain('#5a5464', { metalness: 0.5 })));
       b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 8), plain('#ff8a2a', { emissive: '#ff6a10', emissiveIntensity: 1.5 })), 0, 1.2, 0));
       put(b, x, 0, -1.9);
       const flame = this.flame('#ff9a3c');
@@ -628,14 +632,24 @@ export class GameView {
     // statue dei guardiani incappucciati con la spada, ai due lati
     for (const sx of [-1, 1]) {
       const st = new THREE.Group();
-      const m = stone('#5a546a', tex.cap);
-      st.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 1.0), m), 0, 0.3, 0));
-      st.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 1.6, 8), m), 0, 1.4, 0));
-      st.add(at3(new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.6, 8), m), 0, 2.45, 0));
-      st.add(at3(new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), m), 0, 2.32, 0.02));
-      st.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.05), plain('#0a0810')), 0, 2.3, 0.22));
-      st.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.04), m), 0, 1.2, 0.42));
-      st.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.07, 0.07), m), 0, 1.95, 0.42));
+      // guardiano di pietra: piedistallo, veste a pieghe, cappuccio, mani sull'elsa
+      const pz = (geo: THREE.BufferGeometry, c: string, x = 0, y = 0, z = 0) => st.add(at3(new THREE.Mesh(geo, plain(c)), x, y, z));
+      const A = '#6a647c', B = '#4c475a', C = '#8a849c';
+      pz(blocco(1.06, 0.2, 1.06, 0.04), B, 0, 0.1, 0);
+      pz(blocco(0.88, 0.4, 0.88, 0.04), A, 0, 0.4, 0);
+      pz(blocco(1.0, 0.1, 1.0, 0.03), C, 0, 0.64, 0);
+      pz(tornito([[0, 0], [0.46, 0], [0.42, 0.14], [0.29, 0.9], [0.36, 1.35], [0.2, 1.55], [0, 1.56]], 9, 1, 0.8), A, 0, 0.69, 0);
+      for (let k = 0; k < 5; k++) pz(ramo([[-0.3 + k * 0.15, 0.02, 0.36 - Math.abs(k - 2) * 0.05], [-0.18 + k * 0.09, 0.9, 0.24 - Math.abs(k - 2) * 0.02]], [0.06, 0.035], 4), k % 2 ? B : C, 0, 0.69, 0);
+      pz(tornito([[0.54, 0], [0.44, 0.8], [0.4, 1.4], [0.2, 1.6]], 8, 1, 0.6), B, 0, 0.7, -0.14);
+      pz(tornito([[0.24, 0], [0.31, 0.1], [0.28, 0.3], [0.14, 0.5], [0.02, 0.68]], 8), C, 0, 2.14, -0.02);
+      pz(masso(3, 0.19, 0.2, 0.15, 14), '#0a0810', 0, 2.36, 0.09);
+      for (const q of [-1, 1]) {
+        pz(masso(q + 4, 0.2, 0.16, 0.2, 13), C, q * 0.37, 2.06, 0);
+        pz(ramo([[q * 0.4, 2.02, 0], [q * 0.44, 1.72, 0.18], [q * 0.07, 1.74, 0.42]], [0.14, 0.12, 0.08], 6), A);
+      }
+      pz(tornito([[0, 0], [0.09, 0.14], [0.08, 0.98], [0, 0.98]], 4, 1, 0.35), C, 0, 0.7, 0.46);
+      pz(blocco(0.42, 0.08, 0.1, 0.02), C, 0, 1.7, 0.46);
+      pz(rullo(0.04, 0.04, 0.2, 6), B, 0, 1.84, 0.46);
       put(st, sx * 4.9, 0, -2.6, -sx * 0.5);
     }
     // scala che scende nella cripta, dietro le statue a sinistra
@@ -660,9 +674,10 @@ export class GameView {
     }
     for (const [x, z, r] of [[-3.8, 1.5, 0.4], [3.9, 1.6, 2.2], [-4.6, 0.2, 1.1]] as const) {
       const skull = new THREE.Group();
-      skull.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), plain('#cfc2a6')));
+      skull.add(new THREE.Mesh(masso(6, 0.15, 0.14, 0.16, 18), plain('#cfc2a6')));
+      skull.add(at3(new THREE.Mesh(blocco(0.14, 0.07, 0.1, 0.02), plain('#cfc2a6')), 0, -0.1, 0.07));
       for (const ex of [-0.05, 0.05]) skull.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), plain('#120c0c')), ex, 0, 0.13));
-      skull.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.06), plain('#cfc2a6')), 0.2, -0.1, -0.2)).rotation.y = 0.6;
+      skull.add(at3(new THREE.Mesh(ramo([[-0.24, 0, 0], [0, 0.015, 0], [0.24, 0, 0]], [0.045, 0.028, 0.045], 6), plain('#cfc2a6')), 0.2, -0.1, -0.2)).rotation.y = 0.6;
       put(skull, x, 0.14, z, r);
     }
     // ragnatele negli angoli alti
@@ -672,7 +687,7 @@ export class GameView {
       web.rotation.z = sx > 0 ? Math.PI / 2 : Math.PI;
       H.add(web);
     }
-    this.buildHubTreasures(put, plain, stone, tex);
+    this.buildHubTreasures(put, plain);
     // polvere che fluttua nella luce
     const N = 90;
     const pos = new Float32Array(N * 3);
@@ -694,8 +709,6 @@ export class GameView {
   private buildHubTreasures(
     put: <T extends THREE.Object3D>(o: T, x: number, y: number, z: number, ry?: number) => T,
     plain: (c: string, o?: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial,
-    stone: (c: string, map?: THREE.Texture) => THREE.MeshStandardMaterial,
-    tex: ReturnType<typeof pixelTextures>,
   ) {
     const H = this.hub;
     const gold = plain('#ffcf4a', { metalness: 0.7, roughness: 0.35, emissive: '#5a3a08', emissiveIntensity: 0.6 });
@@ -704,11 +717,29 @@ export class GameView {
     const iron = plain('#6a6a76', { metalness: 0.6, roughness: 0.4 });
     // ── baule del tesoro, aperto, con un mucchio d'oro e gioielli (a sinistra) ──
     const chest = new THREE.Group();
-    chest.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.7), wood), 0, 0.28, 0));
+    chest.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.5, 0.64), darkWood), 0, 0.27, 0));
+    for (let i = 0; i < 3; i++) chest.add(at3(new THREE.Mesh(blocco(1.12, 0.17, 0.72, 0.025), i % 2 ? plain('#94602f') : wood), 0, 0.1 + i * 0.18, 0));
+    for (const x of [-0.53, 0.53]) for (const z of [-0.33, 0.33]) chest.add(at3(new THREE.Mesh(blocco(0.1, 0.58, 0.1, 0.02), iron), x, 0.29, z));
     for (const x of [-0.42, 0.42]) chest.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.57, 0.72), iron), x, 0.28, 0));
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.1, 10, 1, false, 0, Math.PI), wood);
-    lid.rotation.set(-0.35, 0, Math.PI / 2);
-    chest.add(at3(lid, 0, 0.62, -0.42));
+    // coperchio a botte spalancato all'indietro
+    const lid = new THREE.Group();
+    for (let i = 0; i < 6; i++) {
+      const a = ((i + 0.5) / 6) * Math.PI;
+      const t = new THREE.Mesh(blocco(1.1, 0.05, 0.2, 0.015), i % 2 ? plain('#94602f') : wood);
+      t.position.set(0, Math.sin(a) * 0.3, 0.34 - Math.cos(a) * 0.34);
+      t.rotation.x = -Math.atan2(Math.cos(a) * 0.3, Math.sin(a) * 0.34);
+      lid.add(t);
+      for (const x of [-0.42, 0.42]) {
+        const b = t.clone();
+        b.geometry = blocco(0.09, 0.035, 0.21, 0.01);
+        b.material = iron;
+        b.position.set(x, Math.sin(a) * 0.33, 0.34 - Math.cos(a) * 0.37);
+        lid.add(b);
+      }
+    }
+    lid.position.set(0, 0.55, -0.35);
+    lid.rotation.x = -1.9;
+    chest.add(lid);
     // mucchio d'oro che trabocca
     const heap = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), gold);
     heap.scale.set(1, 0.45, 0.65);
@@ -741,13 +772,13 @@ export class GameView {
     for (const y of [0.4, 1.3]) rack.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 0.12), darkWood), 0, y, 0));
     for (const x of [-0.35, 0, 0.35]) {
       const sword = new THREE.Group();
-      sword.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9, 0.02), plain('#d8dce8', { metalness: 0.8, roughness: 0.25 })), 0, 0.55, 0));
+      sword.add(at3(new THREE.Mesh(tornito([[0, 0], [0.05, 0], [0.045, 0.78], [0, 0.94]], 4, 1, 0.35), plain('#d8dce8', { metalness: 0.8, roughness: 0.25 })), 0, 0.1, 0));
       sword.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.05), gold), 0, 0.08, 0));
       sword.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.05), darkWood), 0, -0.06, 0));
       sword.rotation.z = x * 0.15;
       rack.add(at3(sword, x, 0.32, 0.07));
     }
-    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 12), plain('#6a1424'));
+    const shield = new THREE.Mesh(tornito([[0, -0.03], [0.4, -0.03], [0.42, 0], [0.3, 0.05], [0, 0.08]], 12), plain('#7a1a2c'));
     shield.rotation.x = Math.PI / 2 - 0.2;
     rack.add(at3(shield, 0.85, 0.55, 0.2));
     const boss = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), gold);
@@ -756,10 +787,8 @@ export class GameView {
     // ── botti, casse e sacchi vicino al muro ──
     const barrel = (x: number, z: number, s = 1) => {
       const b = new THREE.Group();
-      b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.8, 10), wood), 0, 0.4, 0));
-      const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.4, 10), wood);
-      b.add(at3(mid, 0, 0.4, 0));
-      for (const y of [0.12, 0.68]) b.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 10), iron), 0, y, 0));
+      b.add(new THREE.Mesh(tornito([[0, 0.03], [0.27, 0.03], [0.28, 0], [0.31, 0], [0.37, 0.28], [0.37, 0.52], [0.31, 0.8], [0.28, 0.8], [0.27, 0.77], [0, 0.77]], 11), wood));
+      for (const [y, r] of [[0.09, 0.335], [0.27, 0.375], [0.53, 0.375], [0.71, 0.335]]) b.add(at3(new THREE.Mesh(tornito([[r - 0.01, -0.025], [r + 0.012, -0.02], [r + 0.012, 0.02], [r - 0.01, 0.025]], 11), iron), 0, y, 0));
       b.scale.setScalar(s);
       put(b, x, 0, z);
     };
@@ -768,22 +797,24 @@ export class GameView {
     barrel(6.6, -1.9);
     const crate = (x: number, z: number, y = 0, ry = 0) => {
       const c = new THREE.Group();
-      c.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.7), plain('#8a5a2c')), 0, 0.3, 0));
-      for (const sx of [-1, 1]) c.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.72), darkWood), sx * 0.32, 0.3, 0));
+      c.add(at3(new THREE.Mesh(blocco(0.64, 0.56, 0.64, 0.02), plain('#9a6a38')), 0, 0.3, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        c.add(at3(new THREE.Mesh(blocco(0.1, 0.6, 0.1, 0.02), darkWood), sx * 0.31, 0.3, sz * 0.31));
+        c.add(at3(new THREE.Mesh(blocco(0.68, 0.09, 0.08, 0.018), wood), 0, 0.3 + sx * 0.26, sz * 0.32));
+        c.add(at3(new THREE.Mesh(blocco(0.08, 0.09, 0.68, 0.018), wood), sx * 0.32, 0.3 + sz * 0.26, 0));
+      }
       c.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.06), darkWood), 0, 0.3, 0.36)).rotation.z = 0.7;
       put(c, x, y, z, ry);
     };
     crate(6.1, -2.6, 0, 0.3);
     crate(6.2, -2.55, 0.6, 0.9);
     for (const [x, z] of [[-6.9, -0.6], [7.0, -0.3]] as const) {
-      const sack = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), plain('#b89a6a'));
-      sack.scale.set(1, 1.2, 0.9);
-      put(sack, x, 0.32, z);
-      put(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 6), plain('#8a6a3a')), x, 0.72, z);
+      put(new THREE.Mesh(tornito([[0, 0], [0.3, 0], [0.35, 0.16], [0.28, 0.42], [0.1, 0.54], [0.17, 0.68], [0, 0.64]], 9, 1, 0.88), plain('#c4a674')), x, 0, z);
+      put(new THREE.Mesh(tornito([[0.105, -0.03], [0.13, 0], [0.105, 0.03]], 8), plain('#7a5630')), x, 0.54, z);
     }
     // ── leggio con il grimorio aperto che brilla ──
     const lect = new THREE.Group();
-    lect.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 1.0, 6), darkWood), 0, 0.5, 0));
+    lect.add(new THREE.Mesh(tornito([[0, 0], [0.3, 0], [0.28, 0.08], [0.13, 0.14], [0.08, 0.4], [0.14, 0.5], [0.08, 0.6], [0.09, 0.9], [0.2, 0.98], [0, 0.98]], 8), plain('#5a3820')));
     const top = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 0.45), darkWood);
     top.rotation.x = -0.5;
     lect.add(at3(top, 0, 1.02, 0));
@@ -873,9 +904,9 @@ export class GameView {
     for (let i = 0; i < 16; i++) {
       const a = -1.3 + (i / 15) * 2.6;
       const r = 6.4 + (i % 3) * 0.2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.1 + (i % 4) * 0.05), stone('#4a4358', tex.cap));
+      const rock = new THREE.Mesh(masso(i, 0.16 + (i % 4) * 0.06, 0.11 + (i % 3) * 0.04, 0.14 + (i % 4) * 0.05, 12), plain('#5a5470'));
       rock.position.set(Math.sin(a) * r, 0.06, -Math.cos(a) * r + 1.2);
-      rock.rotation.set(i, i * 2, 0);
+      rock.rotation.y = i * 2;
       H.add(rock);
       if (i % 2 === 0) {
         const moss = new THREE.Mesh(new THREE.CircleGeometry(0.22 + (i % 3) * 0.1, 7), plain('#2a4a2a'));
@@ -1003,10 +1034,10 @@ export class GameView {
         if (t === WALL && isEdgeWall(x, y)) walls++;
       }
     const tex = pixelTextures();
-    const floorMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.2, 1), new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.92, flatShading: true }), floors);
-    const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1.3, 1), new THREE.MeshStandardMaterial({ map: tex.brick, roughness: 0.95, flatShading: true }), walls);
-    const capMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 0.12, 1.02), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), walls);
-    const pillarMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.42, 1.9, 8), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), Math.max(1, pillars));
+    const floorMesh = new THREE.InstancedMesh(scatolaUV(1, 0.2, 1, 0.03), new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.92, flatShading: true }), floors);
+    const wallMesh = new THREE.InstancedMesh(scatolaUV(1, 1.3, 1, 0.045), new THREE.MeshStandardMaterial({ map: tex.brick, roughness: 0.95, flatShading: true }), walls);
+    const capMesh = new THREE.InstancedMesh(scatolaUV(1.08, 0.16, 1.08, 0.045), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), walls);
+    const pillarMesh = new THREE.InstancedMesh(colonnaUV(), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), Math.max(1, pillars));
     floorMesh.receiveShadow = true;
     wallMesh.receiveShadow = wallMesh.castShadow = true;
     capMesh.receiveShadow = true;
@@ -1055,7 +1086,7 @@ export class GameView {
     if (pillars) parent.add(pillarMesh);
 
     // Detriti, ossa e funghi qua e là
-    const debris = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.09), new THREE.MeshStandardMaterial({ color: th.wallTop, flatShading: true }), 300);
+    const debris = new THREE.InstancedMesh(proietta(masso(3, 0.13, 0.09, 0.11, 11)), new THREE.MeshStandardMaterial({ color: th.wallTop, flatShading: true }), 300);
     let di = 0;
     for (let y = 0; y < d.h && di < 300; y++)
       for (let x = 0; x < d.w && di < 300; x++) {
@@ -1075,9 +1106,23 @@ export class GameView {
     for (const t of d.torches) {
       const x = t.x + 0.5 + t.nx * 0.56;
       const z = t.y + 0.5 + t.ny * 0.56;
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.34, 5), new THREE.MeshStandardMaterial({ color: '#4e342e' }));
+      // torcia nel suo braccio: piastra al muro, anello di ferro, manico fasciato e coppa
+      const stick = new THREE.Group();
+      const legno = new THREE.MeshStandardMaterial({ color: '#6a4630', flatShading: true }), ferro = new THREE.MeshStandardMaterial({ color: '#4a4650', flatShading: true });
+      const pz = (geo: THREE.BufferGeometry, m: THREE.Material, y: number, zz = 0) => {
+        const o = new THREE.Mesh(geo, m);
+        o.position.set(0, y, zz);
+        o.castShadow = true;
+        stick.add(o);
+      };
+      pz(tornito([[0, -0.2], [0.028, -0.18], [0.04, 0.1], [0, 0.12]], 6), legno, 0);
+      pz(tornito([[0.03, 0.06], [0.05, 0.08], [0.075, 0.17], [0.05, 0.17], [0, 0.12]], 7), ferro, 0);
+      pz(tornito([[0.035, -0.02], [0.055, 0], [0.035, 0.02]], 7), ferro, -0.04);
+      pz(blocco(0.12, 0.26, 0.04, 0.015), ferro, -0.04, -0.13);
+      pz(blocco(0.04, 0.04, 0.12, 0), ferro, -0.04, -0.07);
       stick.position.set(x, 0.95, z);
-      stick.rotation.set(t.ny * 0.4, 0, -t.nx * 0.4);
+      stick.rotation.set(0.35, Math.atan2(t.nx, t.ny), 0, 'YXZ');
+      rifinisci(stick, new Set());
       const flame = this.flame(th.light);
       flame.position.set(x + t.nx * 0.07, 1.2, z + t.ny * 0.07);
       parent.add(stick, flame);
@@ -1093,10 +1138,17 @@ export class GameView {
     hole.rotation.x = -Math.PI / 2;
     hole.position.y = 0.012;
     this.stairs.add(hole);
-    const rim = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.92, 20), new THREE.MeshStandardMaterial({ color: th.wallTop, flatShading: true }));
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.y = 0.02;
-    this.stairs.add(rim);
+    // vera di conci attorno al pozzo
+    const conci = new THREE.Group();
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const c = new THREE.Mesh(blocco(0.38, 0.1 + (i % 3) * 0.02, 0.24, 0.025), new THREE.MeshStandardMaterial({ color: new THREE.Color(th.wallTop).multiplyScalar(0.85 + (i % 2) * 0.3) }));
+      c.position.set(Math.cos(a) * 0.9, 0.04, Math.sin(a) * 0.9);
+      c.rotation.y = Math.PI / 2 - a;
+      conci.add(c);
+    }
+    rifinisci(conci, new Set());
+    this.stairs.add(conci);
     const stepMat = new THREE.MeshStandardMaterial({ color: th.wallTop, flatShading: true });
     for (let i = 0; i < 6; i++) {
       const st = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.2), stepMat);
@@ -3982,51 +4034,18 @@ export class GameView {
   }
 
   private makePickup(p: Pickup): THREE.Object3D {
-    if (p.kind === 'moneta') {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#b8860b', emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 }));
-      m.rotation.x = Math.PI / 2;
-      const g = new THREE.Group();
-      g.add(m);
-      return g;
-    }
-    if (p.kind === 'cibo') {
-      const g = new THREE.Group();
-      const meat = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: '#c2642d', emissive: '#5a2a0a', emissiveIntensity: 0.5, flatShading: true }));
-      meat.scale.set(1, 0.85, 1.25);
-      const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 5), new THREE.MeshStandardMaterial({ color: '#fff8e1' }));
-      bone.rotation.x = Math.PI / 2;
-      bone.position.z = -0.22;
-      g.add(meat, bone);
-      return g;
-    }
-    if (p.kind === 'pozione') {
-      const g = new THREE.Group();
-      const glass = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), new THREE.MeshStandardMaterial({ color: '#ff3d6e', emissive: '#c0103c', emissiveIntensity: 0.8, roughness: 0.2, flatShading: true }));
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 6), new THREE.MeshStandardMaterial({ color: '#cfe6f0', roughness: 0.2 }));
-      neck.position.y = 0.17;
-      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.06, 6), new THREE.MeshStandardMaterial({ color: '#8d5a2b' }));
-      cork.position.y = 0.25;
-      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff5f8a', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
-      g.add(glass, neck, cork, halo);
-      return g;
-    }
+    if (p.kind === 'moneta') return moneta();
+    if (p.kind === 'cibo') return cosciotto();
+    if (p.kind === 'pozione') return ampolla();
     if (p.kind === 'arma') {
       // altare di pietra con l'arma leggendaria sospesa sopra e un fascio di luce
       const a = ARMA_BY_ID[p.item ?? ''];
       const glow = a?.glow ?? '#ffe9a0';
       const g = new THREE.Group();
-      const stone = new THREE.MeshStandardMaterial({ color: '#6a6660', roughness: 0.9, flatShading: true });
-      const dark = new THREE.MeshStandardMaterial({ color: '#4a4640', roughness: 0.95, flatShading: true });
-      const step = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 1.2), dark);
-      step.position.y = 0.09;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.7, 6), stone);
-      col.position.y = 0.53;
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.8), stone);
-      top.position.y = 0.94;
-      for (const m of [step, col, top]) m.castShadow = m.receiveShadow = true;
+      const altare = altareArma();
       const rune = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.72, 6), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
       rune.rotation.x = -Math.PI / 2;
-      rune.position.y = 0.19;
+      rune.position.y = 0.2;
       const { obj } = a ? buildWeapon(a) : { obj: new THREE.Group() };
       const holder = new THREE.Group();
       obj.rotation.x = Math.PI; // la punta verso il basso, come piantata nell'aria
@@ -4034,7 +4053,7 @@ export class GameView {
       holder.add(obj);
       holder.traverse((m) => ((m as THREE.Mesh).isMesh ? (m.castShadow = true) : null));
       const beam = buildBeam({ color: glow, h: 7, r: 0.5, tier: 2 });
-      g.add(step, col, top, rune, holder, beam);
+      g.add(altare, rune, holder, beam);
       g.userData.weapon = holder;
       g.userData.beam = beam;
       g.userData.glow = glow;
@@ -4045,11 +4064,7 @@ export class GameView {
       // oggetto di missione: luminoso, con un alone, si vede da lontano
       const g = new THREE.Group();
       const col = p.item === 'fiore-lunare' ? '#9ad8ff' : p.item === 'pietra-brace' ? '#ff8a3a' : p.item === 'cristallo-brina' ? '#bfeaff' : p.item === 'spora-lucente' ? '#7dffb0' : '#f2ead2';
-      const core =
-        p.item === 'osso-antico'
-          ? new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 5), new THREE.MeshStandardMaterial({ color: col, emissive: '#6a6040', emissiveIntensity: 0.6 }))
-          : new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, flatShading: true }));
-      if (p.item === 'osso-antico') core.rotation.z = Math.PI / 2;
+      const core = reliquia(p.item, col);
       const halo = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false }));
       const beam = buildBeam({ color: col, h: 2.6, r: 0.24, tier: 0 });
       beam.position.y = -0.3;
@@ -4057,22 +4072,7 @@ export class GameView {
       g.userData.beam = beam;
       return g;
     }
-    const g = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: '#8d5a2b', flatShading: true });
-    const gold = new THREE.MeshStandardMaterial({ color: '#ffd23f', metalness: 0.6, roughness: 0.35 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.36, 0.48), wood);
-    base.position.y = 0.18;
-    base.castShadow = true;
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.5), gold);
-    band.position.y = 0.3;
-    const lid = new THREE.Group();
-    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.48), wood);
-    lidMesh.position.set(0, 0.08, 0.24);
-    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.04), gold);
-    lock.position.set(0, 0, 0.49);
-    lid.add(lidMesh, lock);
-    lid.position.set(0, 0.36, -0.24);
-    g.add(base, band, lid);
+    const { root: g, lid } = forziere();
     g.userData.lid = lid;
     if (p.loot) {
       const beam = buildBeam({ color: '#ffd23f', h: 5, r: 0.42, tier: 1 });

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { blocco, masso, proietta, ramo, tornito } from './forme';
+import { corolla } from './natura';
 import { G, VILLAGE, type OverworldData } from '../game/overworld';
 import type { FestaId } from '../game/calendar';
 
@@ -43,6 +46,26 @@ function glowTexture(): THREE.Texture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/** fonde sole posizioni e normali: materiali senza colori ai vertici (nessuno shader nuovo) */
+function unite(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  for (const g of gs) for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+  return proietta(mergeGeometries(gs, false)!);
+}
+
+/** Zucca a dieci spicchi, schiacciata, con la conca del picciolo (centro all'origine). */
+function zucca(): THREE.BufferGeometry {
+  const g = tornito([[0.05, -0.25], [0.24, -0.24], [0.38, -0.08], [0.4, 0.06], [0.3, 0.2], [0.12, 0.25], [0.04, 0.2], [0, 0.19]], 20);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getX(i), p.getZ(i));
+    const k = 0.93 + 0.1 * Math.abs(Math.cos(a * 5));
+    p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  g.deleteAttribute('tono');
+  return proietta(g);
 }
 
 export class FestaFx {
@@ -146,8 +169,9 @@ export class FestaFx {
 
   private lanternMesh(s = 1): THREE.Group {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * s, 0.11 * s, 0.3 * s, 6), steady(new THREE.MeshBasicMaterial({ color: '#ffb04a', toneMapped: false })));
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * s, 0.13 * s, 0.06 * s, 6), steady(new THREE.MeshBasicMaterial({ color: '#c0302a' })));
+    // lanterna di carta: pancia a spicchi, anelli di legno in cima e in fondo, nappina
+    const body = new THREE.Mesh(tornito([[0.06, -0.15], [0.12, -0.09], [0.145, 0], [0.12, 0.09], [0.06, 0.15]].map(([r, y]) => [r * s, y * s] as [number, number]), 8), steady(new THREE.MeshBasicMaterial({ color: '#ffb04a', toneMapped: false })));
+    const cap = new THREE.Mesh(unite([tornito([[0, 0], [0.075, 0], [0.08, 0.03], [0.03, 0.06], [0, 0.06]], 8), tornito([[0, -0.4], [0.07, -0.39], [0.075, -0.355], [0, -0.35]], 8), tornito([[0.0, -0.56], [0.035, -0.54], [0.018, -0.4], [0, -0.4]], 5)]).scale(s, s, s), steady(new THREE.MeshBasicMaterial({ color: '#c0302a' })));
     cap.position.y = 0.18 * s;
     const halo = new THREE.Sprite(steady(new THREE.SpriteMaterial({ map: this.glowTex, color: '#ffa040', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8, toneMapped: false })));
     halo.scale.setScalar(1.1 * s);
@@ -157,19 +181,23 @@ export class FestaFx {
 
   private carvedPumpkin(s: number, lit: boolean): THREE.Group {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32 * s, 1), steady(new THREE.MeshStandardMaterial({ color: '#e8701a', flatShading: true, roughness: 0.8, emissive: lit ? '#5a1a00' : '#000000' })));
-    body.scale.set(1.25, 0.85, 1.25);
+    const body = new THREE.Mesh(zucca().scale(s, s, s), steady(new THREE.MeshStandardMaterial({ color: '#e8701a', flatShading: true, roughness: 0.8, emissive: lit ? '#5a1a00' : '#000000' })));
     body.position.y = 0.26 * s;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.05 * s, 0.14 * s, 5), steady(new THREE.MeshStandardMaterial({ color: '#4a6a2a', flatShading: true })));
+    const stem = new THREE.Mesh(proietta(ramo([[0, -0.08, 0], [0.01, 0.02, 0], [0.07, 0.1, 0.02]], [0.06, 0.04, 0.035], 6)).scale(s, s, s), steady(new THREE.MeshStandardMaterial({ color: '#4a6a2a', flatShading: true })));
     stem.position.y = 0.55 * s;
     g.add(body, stem);
     if (lit) {
       const face = steady(new THREE.MeshBasicMaterial({ color: '#ffd84a', toneMapped: false }));
-      for (const [x, y, w, h] of [[-0.12, 0.33, 0.08, 0.07], [0.12, 0.33, 0.08, 0.07], [0, 0.18, 0.22, 0.05]] as const) {
-        const q = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, 0.02), face);
-        q.position.set(x * s, y * s, 0.4 * s);
+      // occhi a triangolo, naso e sorriso a denti (sagome vere, non rettangoli)
+      const viso = (pts: [number, number][]) => {
+        const q = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * s, y * s)))), face);
+        q.position.set(0, 0.26 * s, 0.425 * s);
         g.add(q);
-      }
+      };
+      viso([[-0.2, 0.05], [-0.06, 0.05], [-0.13, 0.15]]);
+      viso([[0.06, 0.05], [0.2, 0.05], [0.13, 0.15]]);
+      viso([[-0.03, -0.02], [0.03, -0.02], [0, 0.04]]);
+      viso([[-0.22, -0.04], [-0.14, -0.14], [-0.08, -0.1], [-0.04, -0.16], [0.04, -0.16], [0.08, -0.1], [0.14, -0.14], [0.22, -0.04], [0.12, -0.08], [0.06, -0.06], [0, -0.09], [-0.06, -0.06], [-0.12, -0.08]]);
       const halo = new THREE.Sprite(steady(new THREE.SpriteMaterial({ map: this.glowTex, color: '#ff9a2a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55, toneMapped: false })));
       halo.scale.setScalar(1.3 * s);
       halo.position.y = 0.3 * s;
@@ -181,11 +209,13 @@ export class FestaFx {
   private ghost(): { g: THREE.Group; mats: THREE.Material[] } {
     const g = new THREE.Group();
     const white = steady(new THREE.MeshStandardMaterial({ color: '#eef4ff', emissive: '#8098c0', flatShading: true, transparent: true, opacity: 0.7, depthWrite: false }));
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), white);
-    head.position.y = 0.45;
-    const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.55, 7, 1, true), white);
-    skirt.rotation.x = Math.PI;
-    skirt.position.y = 0.2;
+    // lenzuolo: testa tonda che si allarga in basso, con l'orlo a punte e due braccine
+    const telo = proietta(tornito([[0.2, -0.1], [0.3, 0.02], [0.27, 0.2], [0.29, 0.42], [0.25, 0.62], [0.13, 0.74], [0, 0.77]], 12));
+    const tp = telo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < tp.count; i++) if (tp.getY(i) < -0.05) tp.setY(i, tp.getY(i) + (Math.sin(Math.atan2(tp.getZ(i), tp.getX(i)) * 6) > 0 ? 0.1 : -0.08));
+    telo.computeVertexNormals();
+    const head = new THREE.Mesh(telo, white);
+    const skirt = new THREE.Mesh(unite([ramo([[-0.24, 0.36, 0], [-0.4, 0.4, 0.08], [-0.46, 0.5, 0.12]], [0.08, 0.065, 0.02], 5), ramo([[0.24, 0.36, 0], [0.4, 0.4, 0.08], [0.46, 0.5, 0.12]], [0.08, 0.065, 0.02], 5)]), white);
     const eyeM = steady(new THREE.MeshBasicMaterial({ color: '#101018', transparent: true }));
     for (const x of [-0.1, 0.1]) {
       const e = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.02), eyeM);
@@ -216,15 +246,19 @@ export class FestaFx {
       b.items.push({ m: dummy.matrix.clone(), c: new THREE.Color(color) });
     };
     const std = () => new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 });
-    const basic = () => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
     const flagGeo = () => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-0.11, 0, 0, 0.11, 0, 0, 0, -0.24, 0], 3));
       g.computeVertexNormals();
       return g;
     };
+    const fioreGeo = () => {
+      const g = corolla();
+      return g.scale(0.85, 0.85, 0.85);
+    };
+    const fioreMat = () => new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, toneMapped: false, side: THREE.DoubleSide });
     const flagMat = () => new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 1 });
-    const pole = (x: number, z: number, h: number, color = '#5a3e26') => put('palo', () => new THREE.CylinderGeometry(0.05, 0.07, 1, 5), std, x, h / 2, z, 0, 0, 0, 1, h, 1, color);
+    const pole = (x: number, z: number, h: number, color = '#5a3e26') => put('palo', () => proietta(ramo([[0, -0.5, 0], [0, 0, 0], [0, 0.5, 0]], [0.08, 0.06, 0.05], 6)), std, x, h / 2, z, 0, 0, 0, 1, h, 1, color);
     const pal: Record<FestaId, string[]> = {
       disgelo: ['#ff9ad0', '#fff27a', '#ffffff', '#9fe07a', '#c8a0ff'],
       lanterne: ['#ffb84a', '#ff7a3a', '#ffe27a', '#e8384f'],
@@ -268,8 +302,8 @@ export class FestaFx {
           this.deco.add(l);
           this.floaters.push({ m: l, y: y - 0.2, ph: Math.random() * 6 });
         } else if (f === 'disgelo') {
-          put('fiore', () => new THREE.OctahedronGeometry(0.07, 0), basic, x, y - 0.04, z, 0, i, 0, 1, 1, 1, c);
-          put('foglia', () => new THREE.OctahedronGeometry(0.05, 0), std, x + 0.08, y - 0.02, z, 0, 0, 0, 1.4, 0.6, 1, '#4caf50');
+          put('fiore', fioreGeo, fioreMat, x, y - 0.04, z, 0, i, 0, 1, 1, 1, c);
+          put('foglia', () => proietta(ramo([[-0.06, 0, 0], [0, 0.015, 0], [0.07, 0, 0]], [0.01, 0.035, 0.005], 4)), std, x + 0.08, y - 0.02, z, 0, 0, 0, 1.4, 0.6, 1, '#4caf50');
         } else put('bandierina', flagGeo, flagMat, x, y, z, 0, ry, 0, 1, 1, 1, c);
       }
     }
@@ -280,7 +314,7 @@ export class FestaFx {
         const x = cx + Math.cos(a) * 13 + Math.cos(a + Math.PI / 2) * 2.4 * side;
         const z = cz + Math.sin(a) * 13 + Math.sin(a + Math.PI / 2) * 2.4 * side;
         pole(x, z, 3.2, '#4a3020');
-        put('pomo', () => new THREE.OctahedronGeometry(0.1, 0), std, x, 3.25, z, 0, 0, 0, 1, 1, 1, '#d8b04a');
+        put('pomo', () => proietta(tornito([[0, -0.08], [0.06, -0.06], [0.1, 0.02], [0.05, 0.1], [0, 0.22]], 7)), std, x, 3.25, z, 0, 0, 0, 1, 1, 1, '#d8b04a');
         const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.3, 1, 4), steady(new THREE.MeshStandardMaterial({ color: cols[(k + (side > 0 ? 1 : 0)) % cols.length], side: THREE.DoubleSide, roughness: 1, flatShading: true })));
         cloth.position.set(x, 2.45, z);
         cloth.rotation.y = -a;
@@ -296,8 +330,8 @@ export class FestaFx {
     // falò (non alla notte delle lanterne: lì bastano le lanterne)
     if (f !== 'lanterne') {
       const b = at((Math.PI * 3) / 4, 9.3);
-      for (let k = 0; k < 6; k++) put('ceppo', () => new THREE.CylinderGeometry(0.08, 0.1, 1, 5), std, b.x + Math.cos(k) * 0.15, 0.25, b.z + Math.sin(k) * 0.15, 0.9, k * 1.05, 0, 1, 1.1, 1, '#4a3020');
-      for (let k = 0; k < 9; k++) put('sasso', () => new THREE.DodecahedronGeometry(0.16, 0), std, b.x + Math.cos(k * 0.7) * 0.75, 0.08, b.z + Math.sin(k * 0.7) * 0.75, k, k, 0, 1, 0.7, 1, '#6a6460');
+      for (let k = 0; k < 6; k++) put('ceppo', () => proietta(ramo([[0, -0.5, 0], [0.02, 0, 0], [0, 0.5, 0]], [0.11, 0.095, 0.08], 6)), std, b.x + Math.cos(k) * 0.15, 0.25, b.z + Math.sin(k) * 0.15, 0.9, k * 1.05, 0, 1, 1.1, 1, '#4a3020');
+      for (let k = 0; k < 9; k++) put('sasso', () => proietta(masso(4, 0.2, 0.15, 0.17, 12)), std, b.x + Math.cos(k * 0.7) * 0.75, 0.08, b.z + Math.sin(k * 0.7) * 0.75, 0, k, 0, 1, 0.9, 1, k % 2 ? '#7c766e' : '#635e58');
       const fm = steady(new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       const fy = steady(new THREE.MeshBasicMaterial({ color: '#ffe07a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       for (let k = 0; k < 4; k++) {
@@ -328,15 +362,15 @@ export class FestaFx {
       }
       this.deco.add(rib);
       this.ribbons = rib;
-      for (let k = 0; k < 14; k++) put('fiore', () => new THREE.OctahedronGeometry(0.07, 0), basic, m.x + Math.cos(k * 0.45) * 0.22, 4.4, m.z + Math.sin(k * 0.45) * 0.22, 0, k, 0, 1.4, 1.4, 1.4, cols[k % cols.length]);
+      for (let k = 0; k < 14; k++) put('fiore', fioreGeo, fioreMat, m.x + Math.cos(k * 0.45) * 0.22, 4.4, m.z + Math.sin(k * 0.45) * 0.22, 0, k, 0, 1.4, 1.4, 1.4, cols[k % cols.length]);
       // cesti di fiori ai piedi dei lampioni
-      for (const e of ends) for (let k = 0; k < 5; k++) put('fiore', () => new THREE.OctahedronGeometry(0.07, 0), basic, e.x + Math.cos(k * 1.3) * 0.3, 0.12, e.z + Math.sin(k * 1.3) * 0.3, 0, k, 0, 1.5, 1.5, 1.5, cols[k % cols.length]);
+      for (const e of ends) for (let k = 0; k < 5; k++) put('fiore', fioreGeo, fioreMat, e.x + Math.cos(k * 1.3) * 0.3, 0.12, e.z + Math.sin(k * 1.3) * 0.3, 0, k, 0, 1.5, 1.5, 1.5, cols[k % cols.length]);
     }
     if (f === 'raccolto' || f === 'zucche') {
       // balle di fieno e zucche intorno alla piazza
       for (let k = 0; k < 6; k++) {
         const p = at(k * 1.05 + 0.5, 10.2);
-        put('fieno', () => new THREE.CylinderGeometry(0.42, 0.42, 0.75, 8), std, p.x, 0.42, p.z, 0, k, Math.PI / 2, 1, 1, 1, '#d8b04a');
+        put('fieno', () => proietta(unite([tornito([[0, -0.36], [0.3, -0.37], [0.4, -0.33], [0.43, 0], [0.4, 0.33], [0.3, 0.37], [0, 0.36]], 12), tornito([[0.42, -0.2], [0.45, -0.17], [0.42, -0.14]], 12), tornito([[0.42, 0.14], [0.45, 0.17], [0.42, 0.2]], 12)])), std, p.x, 0.42, p.z, 0, k, Math.PI / 2, 1, 1, 1, '#d8b04a');
         if (f === 'raccolto') {
           const pk = this.carvedPumpkin(0.9, false);
           pk.position.set(p.x + 0.3, 0.84, p.z);
@@ -349,18 +383,18 @@ export class FestaFx {
       for (const [ang, cloth] of [[Math.PI / 4, '#c0302a'], [(Math.PI * 5) / 4, '#2a6ab0'], [Math.PI * 1.6, '#3a8a3a']] as const) {
         const s = at(ang, 9.6);
         const ry = -ang + Math.PI / 2;
-        put('banco', () => new THREE.BoxGeometry(1, 1, 1), std, s.x, 0.42, s.z, 0, ry, 0, 1.8, 0.08, 0.8, '#7a5a38');
+        put('banco', () => proietta(blocco(1, 1, 1, 0.03)), std, s.x, 0.42, s.z, 0, ry, 0, 1.8, 0.08, 0.8, '#7a5a38');
         for (const dx of [-0.8, 0.8]) for (const dz of [-0.35, 0.35]) {
           const px = s.x + Math.cos(-ry) * dx - Math.sin(-ry) * dz;
           const pz = s.z + Math.sin(-ry) * dx + Math.cos(-ry) * dz;
-          put('palo', () => new THREE.CylinderGeometry(0.05, 0.07, 1, 5), std, px, 0.8, pz, 0, 0, 0, 0.8, 1.6, 0.8, '#5a3e26');
+          put('palo', () => proietta(ramo([[0, -0.5, 0], [0, 0, 0], [0, 0.5, 0]], [0.08, 0.06, 0.05], 6)), std, px, 0.8, pz, 0, 0, 0, 0.8, 1.6, 0.8, '#5a3e26');
         }
-        for (let k = 0; k < 4; k++) put('tenda', () => new THREE.BoxGeometry(1, 1, 1), std, s.x + Math.cos(-ry) * (-0.68 + k * 0.45), 1.62, s.z + Math.sin(-ry) * (-0.68 + k * 0.45), 0.25, ry, 0, 0.46, 0.04, 1.05, k % 2 ? '#f4ecd8' : cloth);
-        for (let k = 0; k < 5; k++) put('merce', () => new THREE.IcosahedronGeometry(0.1, 0), std, s.x + Math.cos(-ry) * (-0.6 + k * 0.3), 0.55, s.z + Math.sin(-ry) * (-0.6 + k * 0.3), 0, k, 0, 1, 1, 1, ['#d62e3a', '#e8a04a', '#8a5a2a', '#f2d04a', '#4caf50'][k]);
+        for (let k = 0; k < 4; k++) put('tenda', () => proietta(blocco(1, 1, 1, 0.03)), std, s.x + Math.cos(-ry) * (-0.68 + k * 0.45), 1.62, s.z + Math.sin(-ry) * (-0.68 + k * 0.45), 0.25, ry, 0, 0.46, 0.04, 1.05, k % 2 ? '#f4ecd8' : cloth);
+        for (let k = 0; k < 5; k++) put('merce', () => proietta(unite([masso(3, 0.1, 0.09, 0.1, 14), ramo([[0, 0.07, 0], [0.01, 0.12, 0]], [0.015, 0.01], 4)])), std, s.x + Math.cos(-ry) * (-0.6 + k * 0.3), 0.55, s.z + Math.sin(-ry) * (-0.6 + k * 0.3), 0, k, 0, 1, 1, 1, ['#d62e3a', '#e8a04a', '#8a5a2a', '#f2d04a', '#4caf50'][k]);
       }
       // la pedana delle zucche giganti
       const z0 = at(Math.PI, 9.3);
-      put('pedana', () => new THREE.BoxGeometry(1, 1, 1), std, z0.x, 0.1, z0.z, 0, Math.PI / 2, 0, 3.6, 0.2, 1.4, '#7a5a38');
+      put('pedana', () => proietta(blocco(1, 1, 1, 0.03)), std, z0.x, 0.1, z0.z, 0, Math.PI / 2, 0, 3.6, 0.2, 1.4, '#7a5a38');
       [1.25, 1.6, 1.4].forEach((s, k) => {
         const pk = this.carvedPumpkin(s * 1.6, false);
         pk.position.set(z0.x, 0.2, z0.z + (k - 1) * 1.15);

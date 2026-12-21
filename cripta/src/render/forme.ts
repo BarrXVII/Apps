@@ -622,3 +622,51 @@ export function rifinisciPezzo(m: THREE.Mesh) {
   m.geometry = f.fondi()!;
   m.material = condivisiMat().solido;
 }
+
+// ───────────────────────── forme con le coordinate di texture intere ─────────────────────────
+
+/** Scatola smussata con la texture intera su ogni faccia (muri, lastre e cimase a istanze). */
+export function scatolaUV(w: number, h: number, d: number, b: number): THREE.BufferGeometry {
+  const g = blocco(w, h, d, b);
+  const p = g.getAttribute('position'), n = g.getAttribute('normal');
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i += 3) {
+    const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
+    for (let j = i; j < i + 3; j++) {
+      const x = p.getX(j) / w + 0.5, y = p.getY(j) / h + 0.5, z = p.getZ(j) / d + 0.5;
+      const [u, v] = ny >= nx && ny >= nz ? [x, z] : nx > nz ? [z, y] : [x, y];
+      uv[j * 2] = u;
+      uv[j * 2 + 1] = v;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.deleteAttribute('tono');
+  return g;
+}
+
+/** Solido tornito con la texture avvolta attorno. */
+export function cilindroUV(prof: [number, number][], seg: number): THREE.BufferGeometry {
+  const g = tornito(prof, seg);
+  const p = g.getAttribute('position');
+  const ys = prof.map((q) => q[1]);
+  const y0 = Math.min(...ys), H = Math.max(...ys) - y0;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i += 3) {
+    const u = [0, 1, 2].map((j) => Math.atan2(p.getX(i + j), p.getZ(i + j)) / (Math.PI * 2) + 0.5);
+    // la fetta a cavallo della giunta non torna indietro per tutto il giro
+    const m = Math.max(...u);
+    for (let j = 0; j < 3; j++) {
+      uv[(i + j) * 2] = m - u[j] > 0.5 ? u[j] + 1 : u[j];
+      uv[(i + j) * 2 + 1] = (p.getY(i + j) - y0) / H;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.deleteAttribute('tono');
+  return g;
+}
+
+/** Colonna di cripta: plinto a toro, fusto che si stringe, collarino e capitello svasato. */
+export function colonnaUV(h = 1.9, k = 1): THREE.BufferGeometry {
+  const H = h / 2;
+  return cilindroUV([[0.46 * k, -H], [0.47 * k, -H + 0.12], [0.4 * k, -H + 0.2], [0.35 * k, -H + 0.26], [0.29 * k, H - 0.34], [0.34 * k, H - 0.3], [0.31 * k, H - 0.25], [0.44 * k, H - 0.08], [0.45 * k, H], [0, H]], 10);
+}
