@@ -12,7 +12,7 @@ import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
 import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 // --- talenti e compagni ---
 import { applyTalentStats, talentFx, type TalentFx } from './talents';
-import { petDown, petResting, updatePet, type PetApi, type PetState } from './pets';
+import { petDown, petResting, updatePet, type PetApi, type PetFx, type PetState } from './pets';
 import { vigilioSpecial } from './vigilio';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
 
@@ -225,6 +225,10 @@ export type GameEvent =
   | { k: 'colpo'; id: number; x: number; z: number; dx: number; dz: number; power: number; color: string }
   | { k: 'boom'; x: number; z: number; r: number; color: string }
   | { k: 'fulmine'; pts: [number, number][]; color: string }
+  /** il dono di un compagno arriva sul bersaglio: ogni specie ha la sua forma (fiamme, tela, spore...) */
+  | { k: 'dono-compagno'; fx: PetFx; x: number; z: number; sx: number; sz: number; r: number; color: string; big: boolean }
+  /** un compagno evolve: la luce lo avvolge (carica), poi il lampo e la forma nuova */
+  | { k: 'evoluzione'; id: number; x: number; z: number; color: string; name: string; phase: 'carica' | 'lampo' }
   | { k: 'morte'; id: number; x: number; z: number; color: string; boss: boolean }
   | { k: 'abilita'; slot: number; ult: boolean; name: string }
   | { k: 'scambio'; slot: number }
@@ -4509,6 +4513,7 @@ export class World {
       stun: (u, t) => this.stun(u, t),
       slow: (u, t, amt) => this.slowU(u, t, amt),
       burn: (u, t, dps) => this.burnU(u, t, dps),
+      freeze: (u, t) => this.freezeU(u, t),
       push: (src, u, amount) => this.push(src, u, amount),
       freeSpot: (x, z, r) => this.freeSpotNear(x, z, r),
       coins: (x, z, value) => this.pickups.push({ id: this.nextId++, kind: 'moneta', x, z, value, t: -0.3, open: false }),

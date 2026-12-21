@@ -5,7 +5,31 @@ import type { GameEvent, HeroSlot, Unit, World } from './combat';
 import type { Profile } from './save';
 import type { Offer, Bought } from './shops';
 
-export type PetSpecies = 'lupo' | 'corvo' | 'gatto' | 'cinghiale' | 'gufo' | 'draghetto' | 'ares';
+export type PetSpecies =
+  | 'lupo'
+  | 'corvo'
+  | 'gatto'
+  | 'cinghiale'
+  | 'gufo'
+  | 'draghetto'
+  | 'ares'
+  // cuccioli dei boss: ognuno arriva una volta sola, alla prima vittoria sul genitore
+  | 'ratto'
+  | 'ossa'
+  | 'ragnetta'
+  | 'scorpione'
+  | 'wyrm'
+  | 'fungo'
+  | 'golem'
+  | 'troll'
+  | 'quarzo'
+  | 'verme';
+
+/**
+ * L'effetto del dono di un compagno sul bersaglio (render/view.ts lo disegna): ognuno ha la sua
+ * forma, non solo il suo colore. Lo stesso nome dice anche cosa porta addosso quando evolve.
+ */
+export type PetFx = 'morso' | 'brina' | 'piume' | 'ombra' | 'braci' | 'luna' | 'fuoco' | 'fatuo' | 'oro' | 'spettro' | 'tela' | 'veleno' | 'aurora' | 'spore' | 'smeraldo' | 'muschio' | 'quarzo' | 'sabbia';
 
 export interface PetDef {
   id: PetSpecies;
@@ -30,20 +54,40 @@ export interface PetDef {
   /** vola: passa sopra muri e alberi */
   fly: boolean;
   color: string;
-  /** non si compra: è un dono (Ares lo lascia alla sua sconfitta) */
+  /** non si compra: è un dono (il boss `boss` lo lascia alla prima vittoria) */
   gift?: boolean;
+  /** il boss genitore (solo i cuccioli) */
+  boss?: string;
+  /** effetto del dono: forma e colori (chiaro, pieno) */
+  fx: PetFx;
+  fxColor: string;
+  /** forma evoluta: nome e dono più forte */
+  evoName: string;
+  evoPerk: string;
 }
 
 export const PETS: PetDef[] = [
-  { id: 'lupo', name: 'Lupo grigio', defaultName: 'Zanna', desc: 'Fedele e instancabile, morde e non molla.', perk: 'Il morso rallenta i nemici.', price: 600, fame: 1, hp: 0.55, atk: 0.22, spd: 4.4, r: 0.3, range: 0.45, rate: 1.1, crit: 0.05, fly: false, color: '#9aa5b1' },
-  { id: 'corvo', name: 'Corvo', defaultName: 'Gracchio', desc: 'Vola avanti, becca gli occhi e porta a casa tutto ciò che luccica.', perk: 'Trova monete mentre esplori.', price: 500, fame: 1, hp: 0.3, atk: 0.15, spd: 5, r: 0.22, range: 0.5, rate: 1.4, crit: 0.08, fly: true, color: '#2a2a33' },
-  { id: 'gatto', name: 'Gatto selvatico', defaultName: 'Ombra', desc: 'Silenzioso, sornione, artigli come rasoi.', perk: 'Colpi critici frequenti.', price: 700, fame: 3, hp: 0.4, atk: 0.2, spd: 4.6, r: 0.24, range: 0.4, rate: 1.5, crit: 0.35, fly: false, color: '#8a6a48' },
-  { id: 'cinghiale', name: 'Cinghialetto', defaultName: 'Tartufo', desc: 'Piccolo ma testardo: carica a testa bassa.', perk: 'La carica spinge via i nemici.', price: 800, fame: 4, hp: 0.8, atk: 0.22, spd: 4, r: 0.32, range: 0.4, rate: 0.8, crit: 0.05, fly: false, color: '#6b4a34' },
-  { id: 'gufo', name: 'Gufo reale', defaultName: 'Saggio', desc: 'Vede al buio e sente l’oro sotto terra.', perk: 'Cura piano la squadra e fiuta i tesori.', price: 900, fame: 5, hp: 0.35, atk: 0.12, spd: 4.6, r: 0.24, range: 0.5, rate: 1, crit: 0.05, fly: true, color: '#b08a5a' },
-  { id: 'draghetto', name: 'Draghetto di brace', defaultName: 'Favilla', desc: 'Un cucciolo di drago dei Picchi di Cenere. Sputa scintille.', perk: 'Sputa fuoco che brucia.', price: 1600, fame: 8, hp: 0.5, atk: 0.24, spd: 4.4, r: 0.28, range: 2.6, rate: 0.9, crit: 0.05, fly: true, color: '#c8452a' },
-  { id: 'ares', name: 'Aresino di brace', defaultName: 'Aresino', desc: 'Il cucciolo di Ares: un micio arancione tigrato con un fuoco tutto suo, azzurro come una fiamma fatua. Ti ha scelto dopo che hai battuto suo padre.', perk: 'Le zampate accendono fiamme azzurre che bruciano anche chi sta attorno al bersaglio.', price: 0, fame: 0, hp: 0.6, atk: 0.26, spd: 4.8, r: 0.27, range: 0.45, rate: 1.3, crit: 0.2, fly: false, color: '#ff8c1a', gift: true },
+  { id: 'lupo', name: 'Lupo grigio', defaultName: 'Zanna', desc: 'Fedele e instancabile, morde e non molla.', perk: 'Il morso rallenta i nemici.', price: 600, fame: 1, hp: 0.55, atk: 0.22, spd: 4.4, r: 0.3, range: 0.45, rate: 1.1, crit: 0.05, fly: false, color: '#9aa5b1', fx: 'morso', fxColor: '#cfe8ff', evoName: 'Lupo di Brina', evoPerk: 'Il morso gela: rallenta molto e a volte inchioda il nemico nel ghiaccio.' },
+  { id: 'corvo', name: 'Corvo', defaultName: 'Gracchio', desc: 'Vola avanti, becca gli occhi e porta a casa tutto ciò che luccica.', perk: 'Trova monete mentre esplori.', price: 500, fame: 1, hp: 0.3, atk: 0.15, spd: 5, r: 0.22, range: 0.5, rate: 1.4, crit: 0.08, fly: true, color: '#2a2a33', fx: 'piume', fxColor: '#ffd23f', evoName: 'Corvo dell’Oro', evoPerk: 'Piume d’oro: trova monete il doppio delle volte e le beccate abbagliano.' },
+  { id: 'gatto', name: 'Gatto selvatico', defaultName: 'Ombra', desc: 'Silenzioso, sornione, artigli come rasoi.', perk: 'Colpi critici frequenti.', price: 700, fame: 3, hp: 0.4, atk: 0.2, spd: 4.6, r: 0.24, range: 0.4, rate: 1.5, crit: 0.35, fly: false, color: '#8a6a48', fx: 'ombra', fxColor: '#b98cff', evoName: 'Gatto Ombralama', evoPerk: 'Artigli d’ombra: ancora più critici, e ogni graffio fa sanguinare.' },
+  { id: 'cinghiale', name: 'Cinghialetto', defaultName: 'Tartufo', desc: 'Piccolo ma testardo: carica a testa bassa.', perk: 'La carica spinge via i nemici.', price: 800, fame: 4, hp: 0.8, atk: 0.22, spd: 4, r: 0.32, range: 0.4, rate: 0.8, crit: 0.05, fly: false, color: '#6b4a34', fx: 'braci', fxColor: '#ff9a3c', evoName: 'Cinghiale di Brace', evoPerk: 'Setole di brace: la carica spinge più lontano e lascia il nemico in fiamme.' },
+  { id: 'gufo', name: 'Gufo reale', defaultName: 'Saggio', desc: 'Vede al buio e sente l’oro sotto terra.', perk: 'Cura piano la squadra e fiuta i tesori.', price: 900, fame: 5, hp: 0.35, atk: 0.12, spd: 4.6, r: 0.24, range: 0.5, rate: 1, crit: 0.05, fly: true, color: '#b08a5a', fx: 'luna', fxColor: '#cfe4ff', evoName: 'Gufo Lunare', evoPerk: 'Piume di luna: cura molto di più e fiuta i tesori più lontano.' },
+  { id: 'draghetto', name: 'Draghetto di brace', defaultName: 'Favilla', desc: 'Un cucciolo di drago dei Picchi di Cenere. Sputa scintille.', perk: 'Sputa fuoco che brucia.', price: 1600, fame: 8, hp: 0.5, atk: 0.24, spd: 4.4, r: 0.28, range: 2.6, rate: 0.9, crit: 0.05, fly: true, color: '#c8452a', fx: 'fuoco', fxColor: '#ff8a3c', evoName: 'Drago di Fiamma', evoPerk: 'Il soffio diventa una vampata: brucia più a lungo e chi sta attorno al bersaglio.' },
+  { id: 'ares', name: 'Aresino di brace', defaultName: 'Aresino', desc: 'Il cucciolo di Ares: un micio arancione tigrato con un fuoco tutto suo, azzurro come una fiamma fatua. Ti ha scelto dopo che hai battuto suo padre.', perk: 'Le zampate accendono fiamme azzurre che bruciano anche chi sta attorno al bersaglio.', price: 0, fame: 0, hp: 0.6, atk: 0.26, spd: 4.8, r: 0.27, range: 0.45, rate: 1.3, crit: 0.2, fly: false, color: '#ff8c1a', gift: true, boss: 'boss-ares', fx: 'fatuo', fxColor: '#6ad0ff', evoName: 'Aresino Fuocofatuo', evoPerk: 'Il fuoco fatuo divampa: la fiammata azzurra è più larga e brucia di più.' },
+  { id: 'ratto', name: 'Rattino d’argento', defaultName: 'Spicciolo', desc: 'Il cucciolo del Re dei Ratti: pelo d’argento, una coroncina storta e gli occhi furbi di chi sa dove sono nascosti i soldi.', perk: 'Morso dorato: fa sanguinare e a volte strappa qualche moneta.', price: 0, fame: 0, hp: 0.5, atk: 0.22, spd: 5, r: 0.24, range: 0.4, rate: 1.5, crit: 0.12, fly: false, color: '#c8ccd6', gift: true, boss: 'boss-ratto', fx: 'oro', fxColor: '#ffd23f', evoName: 'Principe dei Ratti', evoPerk: 'Corona d’oro vero: le ferite sanguinano di più e le monete piovono più spesso.' },
+  { id: 'ossa', name: 'Ossicino', defaultName: 'Ossicino', desc: 'Lo scudiero del Cavaliere d’Ossa: un cagnolino di ossa bianche con un fuoco spettrale viola al posto del cuore.', perk: 'Morso spettrale: spaventa il nemico (si blocca un attimo) e lo rallenta.', price: 0, fame: 0, hp: 0.65, atk: 0.22, spd: 4.4, r: 0.28, range: 0.45, rate: 1.1, crit: 0.08, fly: false, color: '#e8e2d2', gift: true, boss: 'boss-cavaliere', fx: 'spettro', fxColor: '#b48cff', evoName: 'Mastino Spettrale', evoPerk: 'Ululato dall’oltretomba: la paura dura di più e colpisce chi sta attorno.' },
+  { id: 'ragnetta', name: 'Ragnetta delle Volte', defaultName: 'Trina', desc: 'La figlia della Regina delle Volte: color acquamarina, otto zampette svelte e una tela che luccica come brina.', perk: 'Tira la tela da lontano: il nemico rallenta molto e a volte resta impigliato.', price: 0, fame: 0, hp: 0.45, atk: 0.2, spd: 4.6, r: 0.26, range: 2.4, rate: 1, crit: 0.06, fly: false, color: '#4ad0c0', gift: true, boss: 'boss-ragno', fx: 'tela', fxColor: '#d8fff8', evoName: 'Tessitrice d’Argento', evoPerk: 'La tela si allarga: impiglia anche i nemici vicini al bersaglio.' },
+  { id: 'scorpione', name: 'Scorpioncino di giada', defaultName: 'Pungo', desc: 'Il cucciolo dell’Imperatore delle Sabbie: verde giada, chele piccole e un pungiglione d’oro.', perk: 'Il pungiglione avvelena a lungo.', price: 0, fame: 0, hp: 0.6, atk: 0.22, spd: 4.4, r: 0.28, range: 0.5, rate: 1.1, crit: 0.08, fly: false, color: '#3aa86a', gift: true, boss: 'boss-scorpione', fx: 'veleno', fxColor: '#9dff5a', evoName: 'Scorpione Imperiale', evoPerk: 'Veleno imperiale: più forte, e la nube avvelena anche chi sta vicino.' },
+  { id: 'wyrm', name: 'Wyrmino d’aurora', defaultName: 'Aurora', desc: 'Il piccolo del Wyrm di Brina: scaglie lilla e un soffio che brilla dei colori dell’aurora.', perk: 'Soffio d’aurora da lontano: rallenta e a volte congela il nemico.', price: 0, fame: 0, hp: 0.5, atk: 0.23, spd: 4.4, r: 0.28, range: 2.5, rate: 0.9, crit: 0.05, fly: true, color: '#b89cff', gift: true, boss: 'boss-wyrm', fx: 'aurora', fxColor: '#c8a8ff', evoName: 'Wyrm dell’Aurora', evoPerk: 'Il soffio gela tutto attorno al bersaglio.' },
+  { id: 'fungo', name: 'Funghetto', defaultName: 'Porcino', desc: 'Una spora della Madre delle Spore che ha messo le zampe: cappello rosso a pois e un’allegria contagiosa.', perk: 'Le spore dorate avvelenano i nemici e curano un poco chi segue.', price: 0, fame: 0, hp: 0.55, atk: 0.19, spd: 4, r: 0.26, range: 0.45, rate: 1, crit: 0.05, fly: false, color: '#e04a3a', gift: true, boss: 'boss-spore', fx: 'spore', fxColor: '#ffe07a', evoName: 'Re dei Funghi', evoPerk: 'Una nube di spore: cura di più e avvelena tutti quelli vicini.' },
+  { id: 'golem', name: 'Sassolino di smeraldo', defaultName: 'Sassolino', desc: 'Una scheggia del Cuore di Lava che si è raffreddata: pietra grigia, cuore di smeraldo, pugni pesanti.', perk: 'Il pugno stordisce e scuote il terreno attorno.', price: 0, fame: 0, hp: 0.9, atk: 0.22, spd: 3.8, r: 0.32, range: 0.5, rate: 0.75, crit: 0.05, fly: false, color: '#8a8a94', gift: true, boss: 'boss-golem', fx: 'smeraldo', fxColor: '#4dffa0', evoName: 'Colosso di Smeraldo', evoPerk: 'Pugni di smeraldo: lo stordimento dura di più e l’onda arriva più lontano.' },
+  { id: 'troll', name: 'Trollino', defaultName: 'Grumino', desc: 'Il figlio di Re Grumolo: pelle blu muschio, zanne storte e una clava più grande di lui.', perk: 'La clava spinge via i nemici e lui si rimargina da solo.', price: 0, fame: 0, hp: 0.95, atk: 0.2, spd: 4, r: 0.32, range: 0.5, rate: 0.8, crit: 0.05, fly: false, color: '#4a8aa0', gift: true, boss: 'boss-troll', fx: 'muschio', fxColor: '#9be15d', evoName: 'Troll di Muschio', evoPerk: 'Si rimargina in fretta e la clava stordisce.' },
+  { id: 'quarzo', name: 'Quarzino', defaultName: 'Quarzino', desc: 'Una gemma del Colosso di Cristallo che ha preso vita: quarzo rosa, zampe di pietra e una luce tenera dentro.', perk: 'Scaglia schegge di quarzo che rimbalzano su altri due nemici.', price: 0, fame: 0, hp: 0.6, atk: 0.21, spd: 4.2, r: 0.28, range: 2.2, rate: 0.9, crit: 0.1, fly: false, color: '#ff9ad8', gift: true, boss: 'boss-cristallo', fx: 'quarzo', fxColor: '#ffb8e8', evoName: 'Quarzo Regale', evoPerk: 'Le schegge rimbalzano su quattro nemici e colpiscono più forte.' },
+  { id: 'verme', name: 'Vermicello delle dune', defaultName: 'Dunetto', desc: 'Il piccolo del Grande Verme: lilla con anelli d’oro, sbuca dalla sabbia dove meno te lo aspetti.', perk: 'Sbuca sotto il nemico: lo lancia in aria (stordito) e sabbia attorno.', price: 0, fame: 0, hp: 0.6, atk: 0.22, spd: 4.4, r: 0.26, range: 0.5, rate: 0.9, crit: 0.05, fly: false, color: '#c8a0e0', gift: true, boss: 'boss-verme', fx: 'sabbia', fxColor: '#ffd9a0', evoName: 'Verme delle Tempeste', evoPerk: 'Ogni assalto alza una tempesta di sabbia che colpisce tutti attorno.' },
 ];
 export const PET_BY_ID = Object.fromEntries(PETS.map((p) => [p.id, p])) as Record<PetSpecies, PetDef>;
+/** boss → il cucciolo che lascia alla prima vittoria (Vigilio no: è il re dei morti, non ha figli) */
+export const BOSS_CUB: Record<string, PetSpecies> = Object.fromEntries(PETS.filter((p) => p.boss).map((p) => [p.boss!, p.id]));
 
 export interface PetAccDef {
   id: string;
@@ -75,6 +119,8 @@ export interface OwnedPet {
   acc?: string;
   /** legame: cresce con carezze e bocconcini, dà i livelli */
   bond: number;
+  /** evoluto (al livello massimo): più grande, skin nuova, dono più forte */
+  evo?: true;
 }
 
 /** Quello che serve per far comparire un compagno nel mondo (anche dall'altro giocatore). */
@@ -83,6 +129,7 @@ export interface PetSpec {
   name: string;
   acc?: string;
   lvl: number;
+  evo?: boolean;
 }
 
 /** Stato del compagno sull'unità: va anche all'altro giocatore (per disegnarlo). */
@@ -95,12 +142,22 @@ export interface PetState {
   rest: number;
   /** secondi di coccole (si siede e fa le fusa) */
   pat: number;
+  /** forma evoluta */
+  evo?: 1;
+  /** sta evolvendo: secondi che mancano al lampo finale (la luce lo avvolge) */
+  evoT?: number;
 }
 
 export const PET_MAX_LVL = 5;
 export const BOND_PER_LVL = 100;
 export const PET_REST = 20;
 export const PET_NAME_MAX = 14;
+/** quanto dura la luce che avvolge il compagno prima del lampo dell'evoluzione */
+export const EVO_TIME = 2.4;
+/** forma evoluta: vita e attacco in più, scala del modello */
+export const EVO_HP = 1.25;
+export const EVO_ATK = 1.2;
+export const EVO_SCALE = 1.15;
 
 export function petLevel(bond: number): number {
   return Math.max(1, Math.min(PET_MAX_LVL, 1 + Math.floor(Math.max(0, bond) / BOND_PER_LVL)));
@@ -118,7 +175,23 @@ export function activePetSpec(p: Profile): PetSpec | null {
   const i = p.activePet ?? -1;
   const o = pets[i];
   if (!o) return null;
-  return { sp: o.sp, name: o.name, acc: o.acc, lvl: petLevel(o.bond) };
+  const s: PetSpec = { sp: o.sp, name: o.name, acc: o.acc, lvl: petLevel(o.bond) };
+  if (o.evo) s.evo = true;
+  return s;
+}
+
+/** Il compagno attivo è al livello massimo ma non ha ancora evoluto. */
+export function petReadyToEvolve(p: Profile): boolean {
+  const o = (p.pets ?? [])[p.activePet ?? -1];
+  return !!o && !o.evo && petLevel(o.bond) >= PET_MAX_LVL;
+}
+
+/** Il compagno attivo evolve (nel profilo). Restituisce il suo nome, o null se non può. */
+export function evolveOwnedPet(p: Profile): OwnedPet | null {
+  if (!petReadyToEvolve(p)) return null;
+  const o = p.pets![p.activePet!];
+  o.evo = true;
+  return o;
 }
 
 /** Pulisce la parte dei compagni di un profilo caricato. */
@@ -126,40 +199,70 @@ export function cleanPets(p: Profile): void {
   const raw = Array.isArray(p.pets) ? p.pets : [];
   p.pets = raw
     .filter((o): o is OwnedPet => !!o && typeof o === 'object' && typeof (o as OwnedPet).sp === 'string' && !!PET_BY_ID[(o as OwnedPet).sp])
-    .slice(0, 20)
-    .map((o) => ({ sp: o.sp, name: cleanPetName(o.name, PET_BY_ID[o.sp].defaultName), acc: typeof o.acc === 'string' && PET_ACC_BY_ID[o.acc] ? o.acc : undefined, bond: typeof o.bond === 'number' && isFinite(o.bond) ? Math.max(0, Math.min(BOND_PER_LVL * PET_MAX_LVL, o.bond)) : 0 }));
+    .slice(0, 30)
+    .map((o) => {
+      const c: OwnedPet = { sp: o.sp, name: cleanPetName(o.name, PET_BY_ID[o.sp].defaultName), acc: typeof o.acc === 'string' && PET_ACC_BY_ID[o.acc] ? o.acc : undefined, bond: typeof o.bond === 'number' && isFinite(o.bond) ? Math.max(0, Math.min(BOND_PER_LVL * PET_MAX_LVL, o.bond)) : 0 };
+      // si evolve solo al livello massimo: un segno rimasto su un compagno più basso non conta
+      if (o.evo === true && petLevel(c.bond) >= PET_MAX_LVL) c.evo = true;
+      return c;
+    });
   for (const o of p.pets) if (o.acc === undefined) delete o.acc;
   const a = p.activePet;
   p.activePet = typeof a === 'number' && Number.isInteger(a) && a >= 0 && a < p.pets.length ? a : p.pets.length ? 0 : undefined;
   if (p.activePet === undefined) delete p.activePet;
   p.petFood = typeof p.petFood === 'number' && isFinite(p.petFood) ? Math.max(0, Math.min(99, Math.floor(p.petFood))) : 0;
   p.petAccs = Array.isArray(p.petAccs) ? [...new Set(p.petAccs.filter((x) => typeof x === 'string' && PET_ACC_BY_ID[x]))] : [];
-  // il dono di Ares è uno solo: se ne restassero due (salvataggi vecchi), tiene il primo
-  const firstAres = p.pets.findIndex((o) => o.sp === 'ares');
-  if (firstAres >= 0) {
-    p.aresCub = true;
-    const act = p.pets[p.activePet ?? -1];
-    p.pets = p.pets.filter((o, i) => o.sp !== 'ares' || i === firstAres);
-    const ai = act ? p.pets.indexOf(act) : -1;
-    p.activePet = ai >= 0 ? ai : p.pets.length ? 0 : undefined;
-    if (p.activePet === undefined) delete p.activePet;
-  }
-  if (p.aresCub !== true) delete p.aresCub;
+  // cuccioli dei boss ricevuti: dal vecchio segno di Ares e da quelli che si hanno già
+  const cubs = new Set(Array.isArray(p.cubs) ? p.cubs.filter((b): b is string => typeof b === 'string' && !!BOSS_CUB[b]) : []);
+  if (p.aresCub === true) cubs.add('boss-ares');
+  delete p.aresCub;
+  // ogni cucciolo è uno solo: se ne restassero due (salvataggi vecchi), tiene il primo
+  const act = p.pets[p.activePet ?? -1];
+  const seen = new Set<PetSpecies>();
+  p.pets = p.pets.filter((o) => {
+    const d = PET_BY_ID[o.sp];
+    if (!d.gift) return true;
+    if (d.boss) cubs.add(d.boss);
+    if (seen.has(o.sp)) return false;
+    seen.add(o.sp);
+    return true;
+  });
+  const ai = act ? p.pets.indexOf(act) : -1;
+  p.activePet = ai >= 0 ? ai : p.pets.length ? 0 : undefined;
+  if (p.activePet === undefined) delete p.activePet;
+  if (cubs.size) p.cubs = [...cubs];
+  else delete p.cubs;
 }
 
-/** Ares sconfitto: la prima volta lascia il suo cucciolo, che si unisce subito alla squadra. */
-export function giveAresCub(p: Profile): string | null {
-  if (p.aresCub) return null;
-  const d = PET_BY_ID.ares;
+/** Il cucciolo di questo boss è già arrivato (o il boss non ne ha). */
+export function cubReceived(p: Profile, bossId: string): boolean {
+  return !BOSS_CUB[bossId] || (p.cubs ?? []).includes(bossId);
+}
+
+/**
+ * Il boss resta giù dopo la vittoria solo se ha già lasciato il suo cucciolo: chi lo aveva battuto
+ * prima che i cuccioli esistessero lo ritrova una volta, e alla vittoria il cucciolo arriva.
+ */
+export function bossStaysDefeated(p: Profile, bossId: string): boolean {
+  return p.bosses.includes(bossId) && cubReceived(p, bossId);
+}
+
+/** Un boss sconfitto: la prima volta lascia il suo cucciolo, che si unisce subito alla squadra. */
+export function giveBossCub(p: Profile, bossId: string): OwnedPet | null {
+  const sp = BOSS_CUB[bossId];
+  if (!sp || cubReceived(p, bossId)) return null;
+  (p.cubs ??= []).push(bossId);
   const pets = (p.pets ??= []);
-  if (pets.some((o) => o.sp === 'ares')) {
-    p.aresCub = true;
-    return null;
-  }
-  p.aresCub = true;
-  pets.push({ sp: 'ares', name: d.defaultName, bond: 0 });
+  if (pets.some((o) => o.sp === sp)) return null;
+  const o: OwnedPet = { sp, name: PET_BY_ID[sp].defaultName, bond: 0 };
+  pets.push(o);
   p.activePet = pets.length - 1;
-  return d.defaultName;
+  return o;
+}
+
+/** Ares sconfitto (vecchio nome, resta per comodità). */
+export function giveAresCub(p: Profile): string | null {
+  return giveBossCub(p, 'boss-ares')?.name ?? null;
 }
 
 /** Un bocconcino al compagno attivo: più legame. */
@@ -241,6 +344,7 @@ export interface PetApi {
   stun(u: Unit, t: number): void;
   slow(u: Unit, t: number, amt: number): void;
   burn(u: Unit, t: number, dps: number): void;
+  freeze(u: Unit, t: number): void;
   push(src: { x: number; z: number }, u: Unit, amount: number): void;
   freeSpot(x: number, z: number, r: number): { x: number; z: number };
   coins(x: number, z: number, value: number): void;
@@ -287,6 +391,9 @@ export function petOf(w: World, team: HeroSlot[]): Unit | null {
 export function spawnPet(w: World, team: HeroSlot[], spec: PetSpec | null): Unit | null {
   const old = petOf(w, team);
   const keepPos = old ? { x: old.x, z: old.z, face: old.face } : null;
+  // lo stesso compagno che adesso evolve: resta lì e la luce lo avvolge (si vede anche dall'altro giocatore)
+  const evolving = !!old?.pet && !!spec?.evo && !old.pet.evo && old.pet.sp === spec.sp;
+  const carryEvoT = old?.pet?.evoT;
   if (old) {
     old.dead = true;
     w.units = w.units.filter((u) => u !== old);
@@ -318,9 +425,27 @@ export function spawnPet(w: World, team: HeroSlot[], spec: PetSpec | null): Unit
   u.attackCd = 0.5;
   u.pet = { sp: d.id, name: cleanPetName(spec.name, d.defaultName), acc: acc?.id, lvl: lv, rest: 0, pat: 0 };
   if (!u.pet.acc) delete u.pet.acc;
+  if (spec.evo && lv >= PET_MAX_LVL) {
+    if (evolving && carryEvoT) u.pet.evoT = carryEvoT;
+    else if (evolving) {
+      u.pet.evoT = EVO_TIME;
+      w.events.push({ k: 'evoluzione', id: u.id, x: u.x, z: u.z, color: d.fxColor, name: u.pet.name, phase: 'carica' });
+    } else evoStats(u);
+  }
   w.units.push(u);
   if (!keepPos) w.events.push({ k: 'boom', x: u.x, z: u.z, r: 0.7, color: '#ffe6b8' });
   return u;
+}
+
+/** Forma evoluta: più vita e attacco, un po' più svelto. */
+function evoStats(u: Unit) {
+  if (!u.pet) return;
+  u.pet.evo = 1;
+  delete u.pet.evoT;
+  u.maxHp = Math.round(u.maxHp * EVO_HP);
+  u.hp = u.maxHp;
+  u.atk *= EVO_ATK;
+  u.spd *= 1.06;
 }
 
 /** Il compagno viene abbattuto: non muore, si sdraia a riposare e poi torna. */
@@ -340,8 +465,9 @@ export function petDown(w: World, u: Unit) {
   w.events.push({ k: 'testo', x: u.x, z: u.z, text: `${u.pet?.name ?? 'Il compagno'} è stremato e si riposa`, color: '#ffd8a0' });
 }
 
+/** A riposo dopo essere stato abbattuto, o mentre evolve: non combatte e non si fa colpire. */
 export function petResting(u: Unit): boolean {
-  return !!u.pet && u.pet.rest > 0;
+  return !!u.pet && (u.pet.rest > 0 || (u.pet.evoT ?? 0) > 0);
 }
 
 /** Una carezza: il compagno si siede, fa le fusa e ringrazia. */
@@ -355,7 +481,8 @@ export function petPat(w: World, u: Unit) {
   w.events.push({ k: 'testo', x: u.x, z: u.z, text: '♥', color: '#ff7aa8' });
 }
 
-const PERK_TEXT: Partial<Record<PetSpecies, string>> = { lupo: 'Morso!', gatto: 'Graffio!', cinghiale: 'Carica!', corvo: 'Becco!', gufo: 'Artigli!', draghetto: 'Fuoco!', ares: 'Fuoco fatuo!' };
+const PERK_TEXT: Record<PetSpecies, string> = { lupo: 'Morso!', gatto: 'Graffio!', cinghiale: 'Carica!', corvo: 'Becco!', gufo: 'Artigli!', draghetto: 'Fuoco!', ares: 'Fuoco fatuo!', ratto: 'Morso d’oro!', ossa: 'Buh!', ragnetta: 'Tela!', scorpione: 'Puntura!', wyrm: 'Aurora!', fungo: 'Spore!', golem: 'Pugno!', troll: 'Clavata!', quarzo: 'Schegge!', verme: 'Sbuco!' };
+const EVO_TEXT = 'Evoluzione!';
 
 /** Un passo del compagno: segue l'eroe come una molla, combatte i nemici vicini, usa il suo dono. */
 export function updatePet(w: World, u: Unit, dt: number) {
@@ -370,6 +497,21 @@ export function updatePet(w: World, u: Unit, dt: number) {
   const m = mem(u);
   const api = w.petApi;
   if (p.pat > 0) p.pat = Math.max(0, p.pat - dt);
+  // evoluzione: fermo, la luce lo avvolge; al lampo cambia forma
+  if (p.evoT !== undefined) {
+    u.moving = false;
+    m.vx = m.vz = 0;
+    m.tgt = -1;
+    m.hitT = -1;
+    p.evoT = Math.max(0, Math.round((p.evoT - dt) * 1000) / 1000);
+    if (p.evoT <= 0) {
+      evoStats(u);
+      w.events.push({ k: 'evoluzione', id: u.id, x: u.x, z: u.z, color: d.fxColor, name: p.name, phase: 'lampo' });
+      w.events.push({ k: 'testo', x: u.x, z: u.z, text: EVO_TEXT, color: d.fxColor });
+      w.events.push({ k: 'suono', s: 'suprema' });
+    }
+    return;
+  }
   // riposo dopo essere stato abbattuto: sdraiato, si rimette piano in forze
   if (m.rest > 0) {
     m.rest -= dt;
@@ -526,47 +668,214 @@ function pickFoe(w: World, u: Unit, leader: Unit, m: Mem): Unit | null {
   return best;
 }
 
-/** Il colpo arriva: danno e dono della specie. */
+/** Nemici attorno a un punto (escluso `but`), per i doni ad area. */
+function around(w: World, t: Unit, r: number, fn: (o: Unit) => void, max = 6) {
+  let n = 0;
+  for (const o of w.units) {
+    if (n >= max) break;
+    if (o === t || o.dead || o.team !== t.team || o.kind === 'compagno') continue;
+    if (dist(o.x, o.z, t.x, t.z) > r + o.r) continue;
+    fn(o);
+    n++;
+  }
+}
+
+function bleed(t: Unit, secs: number, dps: number) {
+  t.bleed = Math.max(t.bleed, secs);
+  t.bleedDps = Math.max(t.bleedDps, dps);
+}
+
+/** Il colpo arriva: danno e dono della specie (più forte nella forma evoluta). */
 function strike(w: World, u: Unit, d: PetDef, m: Mem) {
   const t = w.units.find((o) => o.id === m.tgt);
   if (!t || t.dead) return;
   const api = w.petApi;
   if (dist(u.x, u.z, t.x, t.z) > u.range + u.r + t.r + 0.5) return;
+  const evo = !!u.pet?.evo;
+  const E = evo ? 1 : 0;
   let mul = 1;
   if (d.id === 'cinghiale') mul = 1.2;
-  if (d.id === 'draghetto') mul = 0.7;
-  const dmg = w.damage(u, t, u.atk * mul, { fromHit: true, color: d.id === 'draghetto' ? '#ff8a3c' : d.id === 'ares' ? '#6ad0ff' : '#ffe6b8' });
-  if (dmg <= 0 || t.dead) return;
-  if (d.id === 'lupo') api.slow(t, 2, 0.4);
-  else if (d.id === 'cinghiale') {
-    api.push(u, t, 1.3);
-    api.stun(t, 0.3);
-  } else if (d.id === 'draghetto') {
-    api.burn(t, 3, u.atk * 0.3);
-    w.events.push({ k: 'boom', x: t.x, z: t.z, r: 0.5, color: '#ff8a3c' });
-  } else if (d.id === 'ares') {
-    // zampata di fuoco fatuo: il bersaglio prende fuoco e la fiammata azzurra lambisce chi gli sta attorno
-    api.burn(t, 3, u.atk * 0.25);
-    w.events.push({ k: 'boom', x: t.x, z: t.z, r: 1.1, color: '#6ad0ff' });
-    for (const o of w.units) {
-      if (o === t || o.dead || o.team !== t.team || o.kind === 'compagno') continue;
-      if (dist(o.x, o.z, t.x, t.z) > 1.6 + o.r) continue;
-      w.damage(u, o, u.atk * 0.45, { fromHit: true, color: '#6ad0ff' });
-      if (!o.dead) api.burn(o, 2, u.atk * 0.15);
+  if (d.id === 'draghetto' || d.id === 'quarzo') mul = 0.7;
+  if (d.id === 'gatto' && evo && api.rand() < 0.15) mul = 1.6;
+  const fx = (r: number, big = evo) => w.events.push({ k: 'dono-compagno', fx: d.fx, x: t.x, z: t.z, sx: u.x, sz: u.z, r, color: d.fxColor, big });
+  const dmg = w.damage(u, t, u.atk * mul, { fromHit: true, color: d.fxColor });
+  if (dmg <= 0) return;
+  switch (d.id) {
+    case 'lupo':
+      if (!t.dead) api.slow(t, 2 + E, 0.4 + 0.15 * E);
+      if (evo) {
+        if (!t.dead && api.rand() < 0.2) api.freeze(t, 0.8);
+        fx(0.7);
+      }
+      break;
+    case 'corvo':
+      if (evo) {
+        if (!t.dead) api.stun(t, 0.25);
+        fx(0.6);
+      }
+      break;
+    case 'gatto':
+      if (evo) {
+        if (!t.dead) bleed(t, 3, u.atk * 0.2);
+        fx(0.6);
+      }
+      break;
+    case 'cinghiale':
+      if (!t.dead) {
+        api.push(u, t, 1.3 + 0.6 * E);
+        api.stun(t, 0.3);
+        if (evo) api.burn(t, 3, u.atk * 0.25);
+      }
+      if (evo) fx(0.9);
+      break;
+    case 'gufo':
+      if (evo) fx(0.6);
+      break;
+    case 'draghetto':
+      if (!t.dead) api.burn(t, 3 + E, u.atk * (0.3 + 0.1 * E));
+      w.events.push({ k: 'boom', x: t.x, z: t.z, r: 0.5 + 0.4 * E, color: '#ff8a3c' });
+      if (evo)
+        around(w, t, 1.4, (o) => {
+          w.damage(u, o, u.atk * 0.35, { fromHit: true, color: '#ff8a3c' });
+          if (!o.dead) api.burn(o, 2, u.atk * 0.15);
+        });
+      fx(0.8 + 0.4 * E);
+      break;
+    case 'ares':
+      // zampata di fuoco fatuo: il bersaglio prende fuoco e la fiammata azzurra lambisce chi gli sta attorno
+      if (!t.dead) api.burn(t, 3, u.atk * (0.25 + 0.1 * E));
+      w.events.push({ k: 'boom', x: t.x, z: t.z, r: 1.1 + 0.4 * E, color: '#6ad0ff' });
+      around(w, t, 1.6 + 0.6 * E, (o) => {
+        w.damage(u, o, u.atk * 0.45, { fromHit: true, color: '#6ad0ff' });
+        if (!o.dead) api.burn(o, 2, u.atk * 0.15);
+      });
+      fx(1.1 + 0.4 * E);
+      break;
+    case 'ratto':
+      if (!t.dead) bleed(t, 3 + E, u.atk * (0.22 + 0.1 * E));
+      if (api.rand() < 0.12 + 0.1 * E) {
+        const v = 1 + Math.floor(api.rand() * (2 + (u.pet?.lvl ?? 1)));
+        api.coins(t.x, t.z, v);
+        w.events.push({ k: 'suono', s: 'moneta' });
+      }
+      fx(0.6);
+      break;
+    case 'ossa': {
+      const scare = (o: Unit) => {
+        if (o.dead) return;
+        api.stun(o, 0.45 + 0.25 * E);
+        api.slow(o, 2.5, 0.35);
+      };
+      scare(t);
+      if (evo) around(w, t, 1.5, scare, 4);
+      fx(0.8 + 0.5 * E);
+      break;
     }
+    case 'ragnetta': {
+      const web = (o: Unit) => {
+        if (o.dead) return;
+        api.slow(o, 2.5, 0.6);
+        if (api.rand() < 0.22) api.stun(o, 0.8);
+      };
+      web(t);
+      if (evo) around(w, t, 1.6, web, 4);
+      fx(0.8 + 0.5 * E);
+      break;
+    }
+    case 'scorpione':
+      if (!t.dead) api.burn(t, 5 + E, u.atk * (0.2 + 0.08 * E));
+      if (evo) around(w, t, 1.4, (o) => api.burn(o, 3, u.atk * 0.15), 4);
+      fx(0.7 + 0.5 * E);
+      break;
+    case 'wyrm': {
+      const frost = (o: Unit) => {
+        if (o.dead) return;
+        api.slow(o, 2.5, 0.45);
+        if (api.rand() < 0.15 + 0.1 * E) api.freeze(o, 0.9);
+      };
+      frost(t);
+      if (evo)
+        around(w, t, 1.6, (o) => {
+          w.damage(u, o, u.atk * 0.3, { fromHit: true, color: d.fxColor });
+          frost(o);
+        });
+      fx(0.8 + 0.6 * E);
+      break;
+    }
+    case 'fungo': {
+      const poison = (o: Unit) => !o.dead && api.burn(o, 3, u.atk * 0.18);
+      poison(t);
+      if (evo) around(w, t, 1.6, poison);
+      const l = leaderOf(w, u);
+      if (l && !l.dead && l.hp < l.maxHp) w.heal(l, l.maxHp * (0.012 + 0.01 * E));
+      fx(0.9 + 0.5 * E);
+      break;
+    }
+    case 'golem': {
+      if (!t.dead) api.stun(t, 0.5 + 0.3 * E);
+      around(w, t, 1.3 + 0.7 * E, (o) => {
+        w.damage(u, o, u.atk * 0.35, { fromHit: true, color: d.fxColor });
+        if (!o.dead) api.stun(o, 0.25);
+      }, 4);
+      w.events.push({ k: 'scuoti', amount: 0.08 + 0.06 * E });
+      fx(1 + 0.6 * E);
+      break;
+    }
+    case 'troll':
+      if (!t.dead) {
+        api.push(u, t, 1.2);
+        if (evo) api.stun(t, 0.4);
+      }
+      fx(0.8 + 0.3 * E);
+      break;
+    case 'quarzo': {
+      // la scheggia rimbalza sui nemici più vicini, uno dopo l'altro
+      let from = t;
+      const hit = new Set<Unit>([t]);
+      for (let i = 0; i < 2 + 2 * E; i++) {
+        let best: Unit | null = null;
+        let bd = 3.2;
+        for (const o of w.units) {
+          if (o.dead || o.team !== t.team || o.kind === 'compagno' || hit.has(o)) continue;
+          const dd = dist(o.x, o.z, from.x, from.z);
+          if (dd < bd) (bd = dd), (best = o);
+        }
+        if (!best) break;
+        hit.add(best);
+        w.damage(u, best, u.atk * (0.45 + 0.15 * E), { fromHit: true, color: d.fxColor });
+        w.events.push({ k: 'dono-compagno', fx: 'quarzo', x: best.x, z: best.z, sx: from.x, sz: from.z, r: 0.5, color: d.fxColor, big: evo });
+        from = best;
+      }
+      fx(0.6);
+      break;
+    }
+    case 'verme':
+      if (!t.dead) api.stun(t, 0.6);
+      around(w, t, 1.2 + 0.8 * E, (o) => w.damage(u, o, u.atk * (0.3 + 0.15 * E), { fromHit: true, color: d.fxColor }), 5);
+      fx(0.9 + 0.7 * E);
+      break;
   }
-  if (api.rand() < 0.12) w.events.push({ k: 'testo', x: u.x, z: u.z, text: PERK_TEXT[d.id] ?? '!', color: '#ffe6b8' });
-  w.events.push({ k: 'suono', s: d.id === 'draghetto' || d.id === 'ares' ? 'fuoco' : d.fly ? 'ali' : 'morso' });
+  if (api.rand() < 0.12) w.events.push({ k: 'testo', x: u.x, z: u.z, text: PERK_TEXT[d.id], color: '#ffe6b8' });
+  w.events.push({ k: 'suono', s: d.fx === 'fuoco' || d.fx === 'fatuo' ? 'fuoco' : d.fly ? 'ali' : 'morso' });
 }
 
 /** Doni che non c'entrano col morso: cure del gufo, tesori, monete del corvo. */
 function perkTick(w: World, u: Unit, leader: Unit, d: PetDef, m: Mem, dt: number) {
   const ev = (e: GameEvent) => w.events.push(e);
+  const evo = !!u.pet?.evo;
   if (d.id === 'gufo' && !leader.dead && leader.hp < leader.maxHp) {
     m.healT += dt;
     if (m.healT >= 2) {
       m.healT = 0;
-      w.heal(leader, leader.maxHp * 0.012 * (1 + 0.1 * ((u.pet?.lvl ?? 1) - 1)));
+      w.heal(leader, leader.maxHp * 0.012 * (1 + 0.1 * ((u.pet?.lvl ?? 1) - 1)) * (evo ? 1.7 : 1));
+    }
+  }
+  // il trollino si rimargina da solo
+  if (d.id === 'troll' && u.hp < u.maxHp) {
+    m.healT += dt;
+    if (m.healT >= 1.5) {
+      m.healT = 0;
+      u.hp = Math.min(u.maxHp, u.hp + u.maxHp * (evo ? 0.05 : 0.025));
     }
   }
   m.perkT -= dt;
@@ -577,7 +886,7 @@ function perkTick(w: World, u: Unit, leader: Unit, d: PetDef, m: Mem, dt: number
     return;
   }
   if (d.id === 'corvo') {
-    m.perkT = 35 + w.petApi.rand() * 20;
+    m.perkT = (35 + w.petApi.rand() * 20) * (evo ? 0.5 : 1);
     if (!leader.moving && w.petApi.rand() < 0.3) return;
     const value = 2 + Math.floor(w.petApi.rand() * (3 + (u.pet?.lvl ?? 1)));
     w.petApi.coins(u.x, u.z, value);
@@ -587,7 +896,7 @@ function perkTick(w: World, u: Unit, leader: Unit, d: PetDef, m: Mem, dt: number
     m.perkT = 45;
     // il forziere chiuso più vicino entro 40 caselle
     let best: { x: number; z: number } | null = null;
-    let bd = 40;
+    let bd = evo ? 60 : 40;
     for (const pk of w.pickups) {
       if (pk.kind !== 'forziere' || pk.open || !pk.loot) continue;
       const dd = dist(pk.x, pk.z, leader.x, leader.z);

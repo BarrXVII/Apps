@@ -249,7 +249,10 @@ import { xpBonus } from "./game/items";
 // --- talenti e compagni ---
 import {
   activePetSpec,
-  giveAresCub,
+  giveBossCub,
+  bossStaysDefeated,
+  evolveOwnedPet,
+  petReadyToEvolve,
   cleanPetName,
   feedPet,
   patPet,
@@ -856,7 +859,7 @@ function startWorld() {
   run = newRunState();
   run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
   world = new World(MAP, teamSlots(), randomSeed(), run, {
-    bossesDown: profile.bosses,
+    bossesDown: lairsDown(),
     chestsLooted: profile.chests,
     needs: newNeeds(profile.hunger, profile.thirst),
   });
@@ -1331,7 +1334,9 @@ function guestEnterHouse(
 const ARES = "boss-ares";
 const bldById = (id: number) => MAP.buildings[id] ?? storyBuilding(MAP, id);
 /** Il boss della grotta resta giù dopo la vittoria. Ares no: torna ogni volta che rientri. */
-const bossStaysDown = (b: Building) => !!b.boss && b.boss !== ARES && profile.bosses.includes(b.boss);
+const bossStaysDown = (b: Building) => !!b.boss && b.boss !== ARES && bossStaysDefeated(profile, b.boss);
+/** boss delle tane che restano giù (chi non ha ancora lasciato il suo cucciolo torna una volta) */
+const lairsDown = () => profile.bosses.filter((b) => bossStaysDefeated(profile, b));
 
 /** Chi si è unito: chi ospita ci ha portati in un edificio. Stessa pianta, i mostri arrivano con lo stato. */
 function guestEnterBuilding(id: number, enemies: boolean) {
@@ -2379,7 +2384,7 @@ function drawMarkers(
       dot(u.x, u.z, u.boss ? 3 : 1.5, u.boss ? "#ff3030" : "#d04040");
     }
   for (const [id, l] of Object.entries(LAIRS))
-    if (!profile.bosses.includes(id))
+    if (!bossStaysDefeated(profile, id))
       dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, "#ff3030");
   // forzieri che custodiscono ancora un'arma (oro) e altari delle armi leggendarie (viola)
   MAP.chests.forEach((c, i) => {
@@ -2883,7 +2888,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       labels.push([b.name, x, y, 13, alive ? "#ffb08a" : "#c8b8a8", 11]);
     }
     for (const [id, l] of Object.entries(LAIRS)) {
-      if (profile.bosses.includes(id)) continue;
+      if (bossStaysDefeated(profile, id)) continue;
       const [x, y] = P(l.x + 0.5, l.y + 0.5);
       pin(x, y, 8, "#ff3030", "☠");
       labels.push([ENEMY_BY_ID[id]?.name ?? "Boss", x, y, 13, "#ff8a80", 11]);
@@ -4073,6 +4078,11 @@ let nearPet: string | null = null;
 function syncPet() {
   if (!world || outside || coop?.role === "guest") return;
   spawnPet(world, world.team, activePetSpec(profile));
+  // al livello massimo evolve davanti a te (anche chi c'era già arrivato prima dell'aggiornamento)
+  if (evolveOwnedPet(profile)) {
+    saveProfile(profile);
+    spawnPet(world, world.team, activePetSpec(profile));
+  }
 }
 
 /** Il mio compagno, se è qui accanto all'eroe. */
@@ -4093,7 +4103,7 @@ function petNear(): Unit | null {
         )) ||
       null;
   } else pet = petOf(world, world.team);
-  if (!pet || pet.pet?.rest) return null;
+  if (!pet || pet.pet?.rest || pet.pet?.evoT) return null;
   // solo da fermi e lontano dalla battaglia: il tasto "usa" non resta occupato mentre si cammina
   if (h.moving) return null;
   if (
@@ -4112,9 +4122,15 @@ function petNear(): Unit | null {
 /** Il guest manda il suo compagno a chi ospita insieme alla squadra. */
 function petChanged() {
   saveProfile(profile);
-  if (coop?.role === "guest")
+  if (coop?.role === "guest") {
+    // chi si è unito: chi ospita fa evolvere il compagno sotto gli occhi di tutti e due
+    if (!outside && petReadyToEvolve(profile)) {
+      coop.link.send({ t: "squadra", team: mySpecs(), pet: activePetSpec(profile) });
+      evolveOwnedPet(profile);
+      saveProfile(profile);
+    }
     coop.link.send({ t: "squadra", team: mySpecs(), pet: activePetSpec(profile) });
-  else syncPet();
+  } else syncPet();
 }
 
 function openPetMenu() {
@@ -4918,6 +4934,14 @@ function handleEvents(events: GameEvent[]) {
     )
       hitStop = Math.max(hitStop, e.ult ? 0.1 : 0.07);
     else if (e.k === "abilita") hud.flash(e.name, e.ult ? "ult" : "");
+    else if (e.k === "evoluzione" && e.phase === "lampo") {
+      // il lampo dell'evoluzione: un fermo-immagine breve e il nome nuovo
+      hitStop = Math.max(hitStop, 0.15);
+      const u = world.units.find((x) => x.id === e.id);
+      const d = u?.pet ? PET_BY_ID[u.pet.sp] : null;
+      if (d) hud.flash(`${e.name} è diventato ${d.evoName}!`, "ult");
+      if (settings.vibrate) navigator.vibrate?.([30, 40, 90]);
+    }
     else if (e.k === "caduto")
       hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
     else if (e.k === "uccisione") {
@@ -4950,14 +4974,14 @@ function handleEvents(events: GameEvent[]) {
         if (bg) setTimeout(() => grantGear(bg), 1500);
         story.onBossKilled(e.defId);
       }
-      // Ares lascia il suo cucciolo, una volta sola (anche a chi lo aveva già battuto prima)
-      if (e.defId === ARES && !tower && !guestTower && !profile.aresCub) {
-        const name = giveAresCub(profile);
-        if (name)
+      // ogni boss lascia il suo cucciolo, una volta sola (anche a chi lo aveva già battuto prima)
+      if (e.boss && !tower && !guestTower) {
+        const cub = giveBossCub(profile, e.defId);
+        if (cub)
           setTimeout(() => {
             petChanged();
-            hud.flash(`Un cucciolo di brace ti segue: ${name}!`, "ult");
-            toast("Aresino combatte con te. Lo trovi nel menu dei compagni", 5, "#ffb347");
+            hud.flash(`Un cucciolo ti segue: ${cub.name}!`, "ult");
+            toast(`${PET_BY_ID[cub.sp].name} combatte con te. Lo trovi nel menu dei compagni`, 5, PET_BY_ID[cub.sp].fxColor);
             play("vittoria");
           }, 2600);
       }
@@ -5184,6 +5208,7 @@ function petSpecOf(raw: unknown): PetSpec | null {
     name: cleanPetName(s.name, PET_BY_ID[s.sp].defaultName),
     acc: typeof s.acc === "string" ? s.acc : undefined,
     lvl: typeof s.lvl === "number" && isFinite(s.lvl) ? s.lvl : 1,
+    evo: s.evo === true,
   };
 }
 
@@ -5387,7 +5412,7 @@ function startGuestWorld() {
   goLandscape();
   run = newRunState();
   world = new World(MAP, teamSlots(), randomSeed(), run, {
-    bossesDown: profile.bosses,
+    bossesDown: lairsDown(),
     chestsLooted: profile.chests,
   });
   world.autoAim = settings.autoTarget;

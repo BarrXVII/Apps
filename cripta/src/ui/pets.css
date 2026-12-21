@@ -219,3 +219,41 @@
     padding: 6px;
   }
 }
+
+/* icona pixel del compagno; gli evoluti hanno il bordo d'oro che pulsa e una stellina */
+.pet-pix {
+  display: block;
+  width: 70%;
+  height: 70%;
+  background: center / contain no-repeat;
+  image-rendering: pixelated;
+}
+.pet-icon {
+  position: relative;
+}
+.pet-icon.evo {
+  border-color: #ffe27a;
+  box-shadow: 0 0 8px #ffd23f88;
+}
+.pet-icon.evo::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 12px;
+  height: 12px;
+  background: radial-gradient(circle, #fff6c0 0 30%, #ffd23f 31% 55%, transparent 56%);
+}
+.pet-icon.small.evo::after {
+  width: 9px;
+  height: 9px;
+  right: -2px;
+  top: -2px;
+}
+.pet-bond.evo i {
+  background: linear-gradient(90deg, #ffd23f, #fff6c0, #ffd23f);
+}
+.pet-id p.pet-next {
+  font-size: 0.72rem;
+  color: #ffcf5a;
+}

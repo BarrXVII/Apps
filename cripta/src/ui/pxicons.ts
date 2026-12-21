@@ -363,6 +363,34 @@ const GRIDS: Record<string, string[]> = {
     '...kkkkk....',
     '............',
   ],
+  carne: [
+    '........kk..',
+    '.......kwwk.',
+    '......kwwk..',
+    '...kkkkwk...',
+    '..krrrRkk...',
+    '.krrrrrRk...',
+    'krwrrrrRk...',
+    'krrrrrrRk...',
+    'kRrrrrRRk...',
+    '.kRRRRRk....',
+    '..kkkkk.....',
+    '............',
+  ],
+  penna: [
+    '.........kk.',
+    '........kyyk',
+    '.......kyyk.',
+    '......kyyk..',
+    '.....kyyk...',
+    '....kyyk....',
+    '...kyyk.....',
+    '..kppk......',
+    '..kpk.......',
+    '.kkk........',
+    '.k..........',
+    '............',
+  ],
 };
 
 /** simbolo (come compare nelle scritte) → icona */
@@ -392,6 +420,8 @@ export const GLYPH_ICON: Record<string, string> = {
   '♫': 'musica',
   '❀': 'fiore',
   '♆': 'candelabro',
+  '🍖': 'carne',
+  '✎': 'penna',
 };
 
 const urls = new Map<string, string>();

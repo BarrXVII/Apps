@@ -16,7 +16,8 @@ import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
 import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
 // --- talenti e compagni ---
-import { animatePet, buildPet, type PetRig } from './pets';
+import { animatePet, buildPet, evoJust, type PetRig } from './pets';
+import { EVO_TIME, PETS, type PetFx } from '../game/pets';
 import { ARMA_BY_ID } from '../game/weapons';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
@@ -129,6 +130,9 @@ interface Floater {
 }
 
 const MAX_PARTICLES = 1000;
+/** il modello di un compagno si rifà quando cambia specie, accessorio o forma (evoluzione) */
+const petKeyOf = (u: Unit) => `${u.pet?.sp}|${u.pet?.acc ?? ''}|${u.pet?.evo ? 1 : 0}`;
+const PET_FX_COLOR: Record<string, string> = Object.fromEntries(PETS.map((p) => [p.id, p.fxColor]));
 /** eroi e abitanti un po' più grandi dei mostri comuni, così si leggono meglio */
 const HERO_SCALE = 1.18;
 const TORCH_LIGHTS = 5;
@@ -1733,6 +1737,8 @@ export class GameView {
     if (this.warm) return;
     const g = new THREE.Group();
     for (const def of Object.values(ENEMY_BY_ID)) g.add(buildEnemy(def).root);
+    // i compagni (base ed evoluti): le gemme, le fiamme e i colori ai vertici si compilano qui
+    for (const p of PETS) for (const evo of [false, true]) g.add(buildPet(p.id, undefined, evo).root);
     g.add(buildBeam({ color: '#ffd23f', h: 2, r: 0.3, tier: 2 }));
     for (const o of this.skillFx.warmObjects()) g.add(o);
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
@@ -1802,6 +1808,12 @@ export class GameView {
           break;
         case 'fulmine':
           this.bolt(e.pts, e.color);
+          break;
+        case 'dono-compagno':
+          this.petGift(e.fx, e.sx, e.sz, e.x, e.z, e.r, e.color, e.big);
+          break;
+        case 'evoluzione':
+          this.evolution(e.id, e.x, e.z, e.color, e.phase);
           break;
         case 'morte':
           this.burst(e.x, 0.5, e.z, e.color, e.boss ? 80 : 16, e.boss ? 7 : 3.5);
@@ -2001,6 +2013,186 @@ export class GameView {
           break;
       }
     }
+  }
+
+  /** una particella luminosa dal pool (niente oggetti nuovi oltre al colore) */
+  private spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, max: number, size: number, color: THREE.Color, g = 9) {
+    if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+    this.particles.push({ x, y, z, vx, vy, vz, life: 0, max, size, color, g });
+  }
+
+  /**
+   * Il dono di un compagno sul bersaglio: ogni potere ha la sua forma. Le scintille d'oro saltano
+   * e ricadono, la tela si apre a raggiera, il veleno sale a bolle lente, la brina esplode in
+   * schegge e poi nevica, le spore galleggiano, la sabbia zampilla a fontana...
+   */
+  private petGift(fx: PetFx, sx: number, sz: number, x: number, z: number, r: number, color: string, big: boolean) {
+    const c = new THREE.Color(color);
+    const white = new THREE.Color('#ffffff');
+    const n = Math.round((big ? 1.6 : 1) * (this.lowFx ? 0.5 : 1) * 14);
+    const R = Math.random;
+    // da lontano (tela, soffio, schegge): una scia di luce dal compagno al bersaglio
+    const dx = x - sx;
+    const dz = z - sz;
+    const far = Math.hypot(dx, dz) > 1.4;
+    if (far && (fx === 'tela' || fx === 'aurora' || fx === 'quarzo' || fx === 'fuoco')) {
+      for (let i = 0; i < 10; i++) {
+        const k = i / 10;
+        this.spark(sx + dx * k, 0.55 + Math.sin(k * Math.PI) * 0.3, sz + dz * k, dx * 0.6, 0.2, dz * 0.6, 0.16 + k * 0.12, 0.06, i % 3 ? c : white, 0);
+      }
+    }
+    switch (fx) {
+      case 'oro':
+      case 'piume':
+        // monetine di luce che saltano in alto e ricadono girando
+        for (let i = 0; i < n; i++) {
+          const a = R() * Math.PI * 2;
+          const sp = 0.8 + R() * 1.6;
+          this.spark(x, 0.7, z, Math.cos(a) * sp, 2.8 + R() * 2.4, Math.sin(a) * sp, 0.7 + R() * 0.4, 0.05 + R() * 0.04, i % 4 ? c : white, 9);
+        }
+        this.ring(x, z, r, color);
+        break;
+      case 'spettro':
+      case 'ombra':
+        // fiammelle spettrali che salgono a spirale, lente, e un anello che si stringe
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          const rr = r * (0.5 + R() * 0.5);
+          this.spark(x + Math.cos(a) * rr, 0.2 + R() * 0.4, z + Math.sin(a) * rr, -Math.sin(a) * 1.2 - Math.cos(a) * 0.6, 1 + R() * 1.2, Math.cos(a) * 1.2 - Math.sin(a) * 0.6, 0.8 + R() * 0.4, 0.08 + R() * 0.05, i % 3 ? c : white, -0.8);
+        }
+        this.ring(x, z, r * 1.2, color);
+        break;
+      case 'tela':
+        // fili di tela a raggiera, che si posano a terra
+        for (let s2 = 0; s2 < 8; s2++) {
+          const a = (s2 / 8) * Math.PI * 2;
+          for (let j = 1; j <= 4; j++) this.spark(x + Math.cos(a) * r * j * 0.25, 0.15 + j * 0.02, z + Math.sin(a) * r * j * 0.25, 0, 0.05, 0, 0.9, 0.04, j % 2 ? white : c, 0);
+        }
+        this.ring(x, z, r, color);
+        break;
+      case 'veleno':
+      case 'spore':
+      case 'muschio':
+        // bolle o spore che salgono lente e ondeggiano
+        for (let i = 0; i < n; i++) {
+          const a = R() * Math.PI * 2;
+          const rr = R() * r;
+          this.spark(x + Math.cos(a) * rr, 0.3 + R() * 0.5, z + Math.sin(a) * rr, Math.cos(a) * 0.3, 0.6 + R() * 0.9, Math.sin(a) * 0.3, 0.9 + R() * 0.6, 0.07 + R() * 0.06, i % 4 ? c : white, -0.3);
+        }
+        this.burst(x, 0.6, z, color, 6, 1.2);
+        break;
+      case 'brina':
+      case 'aurora':
+      case 'quarzo':
+      case 'smeraldo':
+        // schegge che schizzano fuori basse e veloci, poi una nevicata che scende piano
+        for (let i = 0; i < n; i++) {
+          const a = R() * Math.PI * 2;
+          const sp = 2 + R() * 3;
+          this.spark(x, 0.6, z, Math.cos(a) * sp, 0.6 + R() * 1.4, Math.sin(a) * sp, 0.35 + R() * 0.25, 0.05 + R() * 0.04, i % 3 ? c : white, 6);
+        }
+        for (let i = 0; i < (n >> 1); i++) this.spark(x + (R() - 0.5) * r * 2, 1.4 + R() * 0.6, z + (R() - 0.5) * r * 2, 0, -0.4, 0, 1 + R() * 0.5, 0.04, white, 0);
+        this.ring(x, z, r, color);
+        break;
+      case 'sabbia':
+        // la sabbia zampilla a fontana e ricade
+        for (let i = 0; i < n * 2; i++) {
+          const a = R() * Math.PI * 2;
+          const sp = 0.4 + R() * 1.4;
+          this.spark(x + Math.cos(a) * 0.2, 0.1, z + Math.sin(a) * 0.2, Math.cos(a) * sp, 3 + R() * 2.5, Math.sin(a) * sp, 0.8 + R() * 0.4, 0.06 + R() * 0.05, i % 5 ? c : white, 9);
+        }
+        this.ring(x, z, r, color);
+        break;
+      default:
+        // fuoco, fuoco fatuo, braci: lingue di fiamma che salgono e faville
+        for (let i = 0; i < n; i++) {
+          const a = R() * Math.PI * 2;
+          const rr = R() * r * 0.8;
+          this.spark(x + Math.cos(a) * rr, 0.2 + R() * 0.3, z + Math.sin(a) * rr, Math.cos(a) * 0.4, 1.6 + R() * 1.8, Math.sin(a) * 0.4, 0.5 + R() * 0.35, 0.09 + R() * 0.06, i % 3 ? c : white, -1.5);
+        }
+        this.burst(x, 0.7, z, color, 8, 2.2);
+        break;
+    }
+    if (big) this.trauma = Math.min(1, this.trauma + 0.06 * this.shakeMul);
+  }
+
+  /**
+   * Evoluzione di un compagno. "carica": colonna di luce, cerchio magico a terra e una spirale di
+   * scintille che lo avvolge e si stringe (dura quanto la carica). "lampo": l'esplosione bianca,
+   * raggi, onda d'urto, una pioggia di scintille del suo potere e una bella scossa.
+   */
+  private evolution(id: number, x: number, z: number, color: string, phase: 'carica' | 'lampo') {
+    const c = new THREE.Color(color);
+    const white = new THREE.Color('#ffffff');
+    if (phase === 'carica') {
+      this.column(x, z, color);
+      this.magicCircle(x, z, 1.6, color, EVO_TIME);
+      this.ring(x, z, 2, color);
+      let t = 0;
+      let acc = 0;
+      this.tickers.push((dt) => {
+        t += dt;
+        const v = this.units.get(id);
+        const p = v ? v.rig.root.position : null;
+        const px = p ? p.x : x;
+        const pz = p ? p.z : z;
+        const k = Math.min(1, t / EVO_TIME);
+        // la spirale si stringe e accelera: anticipazione del lampo
+        acc += dt * (this.lowFx ? 30 : 70) * (0.5 + k);
+        while (acc >= 1) {
+          acc -= 1;
+          const a = t * (4 + k * 10) + Math.random() * Math.PI * 2;
+          const rr = 1.3 * (1 - k * 0.7);
+          this.spark(px + Math.cos(a) * rr, 0.1 + Math.random() * 1.4, pz + Math.sin(a) * rr, -Math.cos(a) * 1.6 - Math.sin(a) * 2, 0.8 + Math.random() * 1.2, -Math.sin(a) * 1.6 + Math.cos(a) * 2, 0.45, 0.05 + Math.random() * 0.04, Math.random() < 0.3 ? white : c, 0);
+        }
+        this.trauma = Math.min(1, this.trauma + dt * 0.12 * k * this.shakeMul);
+        return t < EVO_TIME;
+      });
+      return;
+    }
+    evoJust.add(id);
+    this.ring(x, z, 3, '#ffffff');
+    this.ring(x, z, 2.2, color);
+    this.burst(x, 0.8, z, '#ffffff', 30, 5);
+    for (let i = 0; i < (this.lowFx ? 40 : 90); i++) {
+      const a = Math.random() * Math.PI * 2;
+      const el = Math.random() * 1.2;
+      const sp = 2.5 + Math.random() * 4;
+      this.spark(x, 0.8, z, Math.cos(a) * Math.cos(el) * sp, Math.sin(el) * sp + 1.5, Math.sin(a) * Math.cos(el) * sp, 0.7 + Math.random() * 0.6, 0.06 + Math.random() * 0.06, i % 3 ? c : white, 3);
+    }
+    const flare = glowSprite(flareTex(), '#ffffff', 3.4, 1);
+    flare.position.set(x, 0.9, z);
+    this.scene.add(flare);
+    const rays: THREE.Sprite[] = [];
+    for (let i = 0; i < (this.lowFx ? 6 : 12); i++) {
+      const ray = glowSprite(streakTex(), i % 2 ? color : '#fff6e0', 1, 0.9);
+      ray.center.set(0.5, 0);
+      ray.position.set(x, 0.9, z);
+      ray.material.rotation = (i / 12) * Math.PI * 2 + Math.random() * 0.3;
+      this.scene.add(ray);
+      rays.push(ray);
+    }
+    let t = 0;
+    this.tickers.push((dt) => {
+      t += dt;
+      const k = Math.min(1, t / 0.9);
+      flare.scale.setScalar(3.4 * (0.6 + easeOutCubic(k) * 1.2));
+      (flare.material as THREE.SpriteMaterial).opacity = 1 - k;
+      rays.forEach((ray, i) => {
+        ray.scale.set(0.22 * (1 - k), (2.2 + (i % 3) * 0.6) * easeOutCubic(Math.min(1, k * 1.6)), 1);
+        (ray.material as THREE.SpriteMaterial).opacity = 0.9 * (1 - k);
+      });
+      if (k >= 1) {
+        for (const o of [flare, ...rays]) {
+          o.removeFromParent();
+          o.material.dispose();
+        }
+        return false;
+      }
+      return true;
+    });
+    this.trauma = Math.min(1, this.trauma + 0.5 * this.shakeMul);
+    this.punch = Math.max(this.punch, 0.06);
   }
 
   /** Nuvola di fumo del cambio d'eroe: sbuffi grigi che si gonfiano e salgono, con qualche scintilla. */
@@ -2634,14 +2826,18 @@ export class GameView {
         continue;
       }
       // compagno con un collare o una bandana nuovi: il modello si rifà
-      if (v && u.kind === 'compagno' && v.petKey !== `${u.pet?.sp}|${u.pet?.acc ?? ''}`) {
+      let reborn = false;
+      if (v && u.kind === 'compagno' && v.petKey !== petKeyOf(u)) {
         this.disposeRig(v.rig);
         this.dropExtras(v);
         this.units.delete(u.id);
         v = undefined;
+        reborn = evoJust.has(u.id);
       }
       if (!v) {
         v = this.makeUnitView(u, w);
+        // la forma evoluta non sale dal pavimento: compare al posto della vecchia, nel lampo
+        if (reborn) v.born = 1;
         this.units.set(u.id, v);
       }
       this.syncUnit(v, u, dt, w);
@@ -2917,7 +3113,7 @@ export class GameView {
       const def = heroById(s.def.id);
       rig = buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
-    else if (u.kind === 'compagno' && u.pet) rig = buildPet(u.pet.sp, u.pet.acc);
+    else if (u.kind === 'compagno' && u.pet) rig = buildPet(u.pet.sp, u.pet.acc, !!u.pet.evo);
     else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
@@ -2926,7 +3122,7 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
-    if (u.kind === 'compagno') v.petKey = `${u.pet?.sp}|${u.pet?.acc ?? ''}`;
+    if (u.kind === 'compagno') v.petKey = petKeyOf(u);
     // il nuovo eroe del cambio esce dalla nuvola di fumo
     if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;
     // le evocazioni arrivano con un cerchio magico e una colonna di luce
@@ -3123,7 +3319,13 @@ export class GameView {
     else if (u.burn > 0) tint = Math.sin(this.time * 20) > 0 ? '#ff5a00' : '';
     else if (u.bleed > 0) tint = '#8b0000';
     else if (u.state === 'carica-mira') tint = '#ff2222';
-    if (tint !== v.tint) {
+    // evoluzione: la luce del suo potere lo avvolge sempre di più, fino al bianco del lampo
+    const evoT = u.pet?.evoT ?? 0;
+    if (evoT > 0) {
+      const k = Math.max(0, 1 - evoT / EVO_TIME);
+      this.glowRig(rig, 0.25 + k * k * 1.6 + Math.sin(this.time * (10 + k * 25)) * 0.15 * k, k > 0.85 ? '#ffffff' : PET_FX_COLOR[u.pet!.sp] ?? '#ffffff');
+      v.tint = 'x';
+    } else if (tint !== v.tint) {
       v.tint = tint;
       for (const m of rig.mats) {
         if (tint) {

@@ -361,7 +361,7 @@ describe('Ares e il suo cucciolo', () => {
     expect(p.pets!.filter((o) => o.sp === 'ares').length).toBe(1);
     // e resta così dopo il salvataggio
     const back = loadProfile(storage(p) as unknown as Storage);
-    expect(back.aresCub).toBe(true);
+    expect(back.cubs).toContain('boss-ares');
     expect(giveAresCub(back)).toBeNull();
   });
 
