@@ -2,6 +2,7 @@
 // cinghiale, topo, rospo, Re dei Ratti e Ares. Il corpo è un volume solo; il dorso, che è la parte
 // che la camera di gioco vede di più, ha sempre un disegno suo e toni che staccano.
 import * as THREE from 'three';
+import { palpebre } from './viso';
 import { at, group, shade, type Kit, type Rig } from './models';
 import { curve, decal, onProfile, oval, profile, ribbon, sheet, wrap, type V3 } from './forme';
 import { BONE, IRON, LEATHER, METAL, WOOD, hand, hat, mix } from './umani';
@@ -699,6 +700,9 @@ export function bossAres(x: Ctx): Rig {
     E(0.27, 0.23, 0.011, '#b8a23a', { emissive: '#8a7418', ei: 0.6 });
     E(0.075, 0.22, 0.018, '#120a06', undefined, -0.02);
     head.add(k.geo(decal(oval(s * 0.45 * R + 0.02, 0.2 * R, 0.06 * R, 0.05 * R, 2, 6), T.surf, 0.024, '#ffffff', undefined), { emissive: '#ffffff', ei: 0.6 }));
+    // palpebre: quella che copre appena la cima dell'occhio, e quella chiusa per il battito
+    head.add(k.geo(decal(oval(s * 0.46 * R, 0.34 * R, 0.33 * R, 0.1 * R, 2.4, 12, s * 0.3), T.surf, 0.026, c, (_a, y) => (y > 0.34 * R ? 1.05 : 0.8))));
+    palpebre(head).add(k.geo(decal(oval(s * 0.45 * R, 0.1 * R, 0.34 * R, 0.3 * R, 2.1, 14, s * 0.28), T.surf, 0.03, c, (_a, y) => (y > 0 ? 1.06 : 0.84))), k.geo(ribbon([-1, -0.5, 0, 0.5, 1].map((u) => [(s * 0.45 + u * 0.29) * R, (0.0 - 0.07 * (1 - u * u) + s * u * 0.085) * R] as [number, number]), 0.05 * R, T.surf, 0.037, '#2a1008', 0.4, 0.4)));
     head.add(limb(k, [[s * 0.16 * R, 0.3 * R, T.surf(0.16 * R, 0.3 * R)], [s * 0.46 * R, 0.44 * R, T.surf(0.46 * R, 0.44 * R)], [s * 0.82 * R, 0.52 * R, T.surf(0.82 * R, 0.52 * R)]], [0.07 * R, 0.1 * R, 0.04 * R], stripe, { seg: 5, side: [0, 1, 0] }));
     // orecchie con la fiamma in punta, baffi lunghi, strisce sulle guance
     const ear = at(orecchio(k, 0.42 * R, 0.78 * R, c, '#e88a78'), s * 0.66 * R, 0.6 * R, -0.1 * R, -0.05, s * 0.3, -s * 0.28);

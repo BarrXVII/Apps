@@ -317,7 +317,10 @@ export function ribbon(line: readonly (readonly [number, number])[], t: number, 
     pushCol(cols, color, undefined, 1);
   }
   // o[i] è il bordo di sopra, o[2n-1-i] quello di sotto
-  const flip = line[n - 1][0] < line[0][0];
+  // il verso si misura: una linea ripida (rughe, cicatrici) può girarsi anche andando verso destra
+  let area = 0;
+  for (let i = 0; i < o.length; i++) { const [x, y] = o[i], [u, v] = o[(i + 1) % o.length]; area += x * v - u * y; }
+  const flip = area > 0;
   for (let i = 0; i < n - 1; i++) {
     const a = i, b = i + 1, c = 2 * n - 2 - i, d = 2 * n - 1 - i;
     if (flip) idx.push(a, c, d, a, b, c);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { EnemyDef } from '../game/enemies';
 import { at, group, shade, type Kit, type Rig } from './models';
 import { curve, decal, onProfile, oval, profile, ribbon, sheet, wrap, type LoftOpts, type Profile, type Ring, type V3 } from './forme';
+import { palpebre } from './viso';
 import { BONE, IRON, LEATHER, METAL, WOOD, hand, mix } from './umani';
 import { annegato, bossAres, bossRatto, cinghiale, ghoul, goblin, mummia, rospo, scheletro, sciamano, topo, troll, yeti } from './mostri2';
 import { avvoltoio, bossCristallo, bossGolem, bossSpore, cavaliere, cristallino, diavoletto, falena, fantasma, fungo, golemRoccia, melma, pipistrello, ragno, scorpione, verme, wyrm } from './mostri3';
@@ -65,7 +66,7 @@ type Surf = (x: number, y: number) => number;
  * Occhi di mostro: incavo scuro, luce che pulsa, pupilla e arcata sopracciliare in rilievo.
  * Tutto segue la superficie del viso, niente blocchi davanti agli occhi.
  */
-export function occhi(x: Ctx, head: THREE.Object3D, surf: Surf, o: { x: number; y: number; w: number; h: number; c: string; ei?: number; slit?: boolean; dot?: boolean; tilt?: number; brow?: string; browT?: number; socket?: string; single?: number }) {
+export function occhi(x: Ctx, head: THREE.Object3D, surf: Surf, o: { x: number; y: number; w: number; h: number; c: string; ei?: number; slit?: boolean; dot?: boolean; tilt?: number; brow?: string; browT?: number; socket?: string; single?: number; pelle?: string }) {
   const { k } = x;
   const tilt = o.tilt ?? 0.3;
   for (const s of o.single ? [o.single] : [-1, 1]) {
@@ -74,6 +75,10 @@ export function occhi(x: Ctx, head: THREE.Object3D, surf: Surf, o: { x: number; 
     if (o.slit) head.add(k.geo(decal(oval(s * o.x, o.y, o.w * 0.16, o.h * 0.9, 2, 6), surf, 0.017, '#16080a')));
     else if (o.dot !== false) head.add(k.geo(decal(oval(s * o.x - s * o.w * 0.12, o.y - o.h * 0.05, o.w * 0.3, o.h * 0.42, 2, 6), surf, 0.017, '#16080a')));
     if (o.brow) {
+      // palpebra chiusa: si vede solo quando sbatte gli occhi
+      const p = palpebre(head), pel = o.pelle ?? x.c;
+      p.add(k.geo(decal(oval(s * o.x, o.y, o.w * 1.38, o.h * 1.45, 2.3, 12, s * tilt), surf, 0.024, pel, (_px, py) => (py > o.y ? 1.08 : 0.86))));
+      p.add(k.geo(ribbon([-1, -0.5, 0, 0.5, 1].map((u) => [s * o.x + u * o.w * 1.15, o.y - o.h * 0.35 * (1 - u * u) + s * u * Math.tan(tilt) * o.w * 0.9] as [number, number]), o.h * 0.26, surf, 0.031, '#160c0c', 0.4, 0.4)));
       const t = o.browT ?? o.h * 0.5;
       const Q = (u: number): V3 => { const px = s * (o.x + (u - 0.5) * o.w * 3); const py = o.y + o.h * 1.15 + (u - 0.45) * Math.tan(tilt) * o.w * 3; return [px, py, surf(px, py) + t * 0.15]; };
       head.add(limb(k, [Q(0), Q(0.35), Q(0.7), Q(1)], [t * 0.75, t, t * 0.85, t * 0.25], o.brow, { seg: 5, side: [0, 1, 0], l: [0.95, 1.1, 1.1, 1] }));

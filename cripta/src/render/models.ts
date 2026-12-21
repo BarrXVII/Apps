@@ -4,6 +4,7 @@ import { retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { METAL, buildHuman } from './umani';
 import { creatura } from './mostri';
+import { batti, type Viso } from './viso';
 import { berretto } from './berretto';
 import { offhand, weapon } from './armi';
 import { buildDragon, buildGolem } from './bestie';
@@ -52,6 +53,8 @@ export interface Rig {
   mass?: number;
   /** faccia di dolore (occhi strizzati, bocca aperta): si vede per un attimo quando viene colpito */
   pain?: THREE.Object3D;
+  /** il viso che si muove: palpebre, sguardo, sopracciglia, bocca (render/viso.ts) */
+  viso?: Viso;
 }
 
 export type AttackStyle = 'fendente' | 'affondo' | 'tiro' | 'incanto' | 'schianto' | 'morso' | 'artiglio';
@@ -665,6 +668,15 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   else ms.pain = Math.max(0, ms.pain - ms.dt);
   const hurt = ms.pain > 0 ? Math.min(1, ms.pain / 0.15) : 0;
   if (rig.pain) rig.pain.visible = ms.pain > 0;
+  if (rig.head) batti(rig.head, dt);
+  const vs = rig.viso;
+  if (vs) {
+    // l'espressione segue quello che succede: colpo, carica, attacco; passato quello torna l'umore di fondo
+    if (ms.pain > 0) (vs.lampo = 'dolore'), (vs.lampoT = 0.1);
+    else if (charge >= 0) (vs.lampo = castPose === 'guardia' ? 'concentrata' : 'sforzo'), (vs.lampoT = 0.12);
+    else if (ap < 1 || (castPose && castAnim < 0.5)) (vs.lampo = 'concentrata'), (vs.lampoT = 0.25);
+    vs.passo(dt);
+  }
   // tempo trascorso dall'ultimo fotogramma di questo modello (per le molle)
   const ud = rig.body.userData as { cape?: number; capeV?: number };
 

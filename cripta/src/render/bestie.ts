@@ -1,5 +1,6 @@
 // I due eroi che non sono umani: Ferro, il golem di lapidi, e Ignazio, il draghetto.
 import * as THREE from 'three';
+import { palpebre } from './viso';
 import type { Hat, Skin } from '../game/heroes';
 import { at, group, shade, type Kit, type Rig } from './models';
 import { onProfile, profile, ribbon, sheet, type V3 } from './forme';
@@ -173,6 +174,8 @@ export function buildDragon(k: Kit, root: THREE.Group, body: THREE.Group, s: Ski
     O(0.064, 0.056, 0, '#1a0c10');
     O(0.05, 0.042, 0.012, eye, { emissive: eye, ei: 1.5 });
     O(0.01, 0.04, 0.026, '#1a0c10', undefined, 0.006);
+    // palpebra di scaglie: chiude l'occhio solo quando lo sbatte
+    palpebre(head).add(at(k.loft([{ p: [0, -0.06, 0], w: 0.034, d: 0.02, l: 0.85 }, { p: [0, -0.012, 0.006], w: 0.068, d: 0.03 }, { p: [0, 0.06, 0], w: 0.044, d: 0.02, l: 1.2 }], main, undefined, { seg: 9 }), x * 0.125, 0.05, 0.21, -0.12, x * 0.5, x * 0.3), at(k.box(0.115, 0.009, 0.012, '#1a0c10'), x * 0.128, 0.036, 0.242, -0.12, x * 0.5, x * 0.3));
     head.add(limb(k, [[x * 0.05, 0.078, 0.255], [x * 0.13, 0.128, 0.22], [x * 0.22, 0.165, 0.12]], [0.024, 0.036, 0.014], dark, { n: 4, seg: 6 }));
     // corna all'indietro e spine sulle guance
     head.add(spike(k, [[x * 0.13, 0.19, -0.05], [x * 0.2, 0.33, -0.12], [x * 0.19, 0.46, -0.26]], 0.05, BONE, { seg: 7, tip: s.trim }));

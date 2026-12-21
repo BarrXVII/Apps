@@ -32,6 +32,7 @@ import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
 import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitefx';
 import { CaravanView } from './carovana';
+import { CARATTERE, sguardo } from './viso';
 import { BarruFx, animateBarru, isBarruRig } from './barru';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
@@ -1668,6 +1669,8 @@ export class GameView {
       this.inScene(n.rig.root, near && !n.asleep);
       this.inScene(n.blob, near && !n.asleep);
       n.label.classList.toggle('sleep', !!n.asleep);
+      const vs = n.rig.viso;
+      if (vs) vs.fermo = !near || !!n.asleep;
       if (!near) {
         n.label.hidden = true;
         continue;
@@ -1678,6 +1681,16 @@ export class GameView {
       let diff = want - n.rig.root.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       n.rig.root.rotation.y += diff * Math.min(1, dt * (n.moving ? 7 : 5));
+      if (vs) {
+        // guarda l'eroe quando gli passa vicino: un attimo di sorpresa, poi la faccia del suo carattere
+        const visto = dd < 5.5 && !n.sit;
+        if (visto && !vs.guarda && dd < 3.5) (vs.lampo = 'sorpresa'), (vs.lampoT = 0.45);
+        if (dd < 7) sguardo(vs, n.x, n.z, hx, hz, n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0));
+        else vs.guarda = null;
+        const notte = this.night > 0.8;
+        const car = CARATTERE[n.id];
+        vs.umore = dd < 4.5 ? (car ?? 'sorriso') : notte && !n.sit ? 'stanca' : n.sit ? 'sorriso' : car === 'sorriso' ? 'neutra' : (car ?? 'neutra');
+      }
       animateRig(n.rig, n.moving ? this.time * 0.78 : this.time + n.x, !!n.moving, 9, 9);
       if (n.sit && !n.moving) {
         // seduto al tavolo della locanda, come l'eroe sulle sedie
@@ -1700,6 +1713,24 @@ export class GameView {
         n.label.classList.toggle('far', dd > 4);
       }
     }
+  }
+
+  /** Il viso di chi combatte: guarda il bersaglio più vicino, e con poca vita si vede la stanchezza. */
+  private volto(u: Unit, rig: Rig, w: World) {
+    const vs = rig.viso!;
+    let best: Unit | null = null;
+    let bd = 100;
+    for (const o of w.units) {
+      if (o.dead || o === u || o.team === u.team) continue;
+      const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
+      if (d < bd) (bd = d), (best = o);
+    }
+    if (best) sguardo(vs, u.x, u.z, best.x, best.z, rig.root.rotation.y, u.kind === 'eroe' && best.boss ? 0.6 : u.boss ? -0.7 : 0);
+    else vs.guarda = null;
+    if (u.kind !== 'eroe') return;
+    const k = u.hp / u.maxHp;
+    vs.stanco = k < 0.35 ? 1 - k / 0.35 : 0;
+    vs.umore = k < 0.3 ? 'stanca' : best && bd < 36 ? 'severa' : 'neutra';
   }
 
   /** Il punto (x, y, z) è nascosto alla camera dal corpo della Torre di Guardia (chi è sopra no). */
@@ -3360,6 +3391,7 @@ export class GameView {
     v.face += da * Math.min(1, dt * 14);
     rig.root.rotation.y = v.face;
     // arma trovata rara o migliore: scintille del suo colore dalla mano
+    if (rig.viso) this.volto(u, rig, w);
     if (u.kind === 'eroe' && rig.armR) {
       const arma = w.slotOf(u)?.arma;
       const rate = arma?.glow ? (arma.rarity === 'leggendaria' ? 0.45 : arma.rarity === 'epica' ? 0.3 : arma.rarity === 'rara' ? 0.15 : 0) : 0;

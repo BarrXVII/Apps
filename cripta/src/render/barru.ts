@@ -11,10 +11,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Kit, at, ENEMY_BUILDERS, type Rig } from './models';
 import { berretto, minuto, sbuffi, scritta, stendi } from './berretto';
-import { curve, decal, onProfile, oval, profile, ribbon, sheet, type V3 } from './forme';
-import { limb, testa } from './mostri';
-import { METAL, hand, mix, ricciolo } from './umani';
+import { curve, decal, onProfile, oval, profile, sheet, type V3 } from './forme';
+import { limb } from './mostri';
+import { METAL, hand, liscia, mix, ricciolo, testaUmana, type Tinta } from './umani';
 import { jaggedGeo, puffTex } from './fxtex';
+import { creaViso } from './viso';
 import type { Unit, GameEvent } from '../game/combat';
 import type { EnemyDef } from '../game/enemies';
 import { BARRU, EYES, MIST, STEP_HEAR_R, barruPhase } from '../game/barru';
@@ -24,7 +25,7 @@ export const BARRU_SCALE = 2.75;
 
 const SKIN = '#e0ab86';
 const SKIN_D = '#b57f5e';
-const STUBBLE = '#c69a7b';
+const STUBBLE = '#7e5c46';
 const HAIR = ['#5c3d28', '#7a5236', '#46301f'];
 const JACKET = '#3d3e46';
 const FUR = ['#2d2d33', '#4c4f57', '#37383e', '#70747d'];
@@ -187,12 +188,17 @@ function buildBarru(def: EnemyDef): Rig {
   // ── la testa ──
   const head = new THREE.Group();
   const HR = 0.178;
-  const T = testa(k, HR, TESTA, SKIN, 2.25, 16);
-  head.add(T.mesh);
-  const eyes = new THREE.MeshStandardMaterial({ color: '#4a2c18', roughness: 0.6, flatShading: true, emissive: new THREE.Color(EYES), emissiveIntensity: 0 });
+  const righe = liscia(TESTA.map(([y, w, d, z]) => ({ y, w, d, z, n: 2.25 })), 18);
+  const pr = profile(righe);
+  const T = { pr, surf: (x: number, y: number) => onProfile(pr, x / HR, y / HR)[2] * HR };
+  // la pelle dipinta: orbite in ombra, barba leggera sulla mascella, guance e lati del naso
+  const tinte: Tinta[] = [{ x: 0, y: -0.36, w: 0.3, h: 0.08, c: STUBBLE, k: 0.55 }, { x: 0, y: -0.7, w: 0.26, h: 0.08, c: SKIN_D, k: 0.5 }];
+  for (const s of [-1, 1]) tinte.push({ x: s * 0.33, y: 0.09, w: 0.29, h: 0.2, c: SKIN_D, k: 0.6 }, { x: s * 0.19, y: 0.05, w: 0.09, h: 0.17, c: SKIN_D, k: 0.55 }, { x: s * 0.15, y: -0.15, w: 0.07, h: 0.16, c: SKIN_D, k: 0.5 }, { x: s * 0.74, y: -0.42, w: 0.2, h: 0.42, c: STUBBLE, k: 1, rot: -s * 0.45 }, { x: s * 0.42, y: -0.76, w: 0.36, h: 0.2, c: STUBBLE, k: 1 }, { x: s * 0.55, y: -0.24, w: 0.2, h: 0.12, c: '#c8583c', k: 0.16 }, { x: s * 0.6, y: -0.1, w: 0.17, h: 0.06, c: '#fff0dc', k: 0.18 });
+  head.add(testaUmana(k, HR, righe, SKIN, tinte, (y) => (y < -0.4 ? 1.2 + Math.min(1, (-0.4 - y) / 0.5) * 0.3 : 1.06)));
+  const eyes = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.6, flatShading: true, emissive: new THREE.Color(EYES), emissiveIntensity: 0 });
   eyes.userData.baseEmissive = eyes.emissive.clone();
   eyes.userData.baseEI = 0;
-  const { jaw, pain } = viso(k, head, HR, T.surf, eyes);
+  const { jaw, volto } = viso(k, head, HR, T.surf, eyes);
   // orecchie
   for (const s of [-1, 1]) head.add(k.loft([{ p: [s * 0.93 * HR, -0.3 * HR, 0.02 * HR], w: 0.05 * HR, d: 0.08 * HR, l: 0.8 }, { p: [s * 1.06 * HR, -0.08 * HR, -0.03 * HR], w: 0.08 * HR, d: 0.17 * HR }, { p: [s * 1.06 * HR, 0.14 * HR, -0.05 * HR], w: 0.07 * HR, d: 0.18 * HR, l: 1.12 }, { p: [s * 0.95 * HR, 0.24 * HR, -0.02 * HR], w: 0.04 * HR, d: 0.1 * HR }], SKIN, undefined, { seg: 7 }));
   // ricci: escono da sotto il cappello sulla fronte, sulle tempie e pieni sulla nuca
@@ -202,10 +208,11 @@ function buildBarru(def: EnemyDef): Rig {
   for (const s of [-1, 1]) for (const [i, [az, y0, y1]] of ([[1.12, 0.45, -0.16], [1.36, 0.42, -0.02], [1.78, 0.4, -0.3], [2.05, 0.36, -0.52]] as const).entries()) riccio(s * az, y0, y1, 0.125, HAIR[(i + (s > 0 ? 1 : 0)) % 3], i * 2.1 + s);
   head.add(k.loft([{ p: [0, -0.62 * HR, -0.6 * HR], w: 0.6 * HR, d: 0.34 * HR, l: 0.7 }, { p: [0, -0.2 * HR, -0.5 * HR], w: 0.88 * HR, d: 0.6 * HR }, { p: [0, 0.35 * HR, -0.32 * HR], w: 0.98 * HR, d: 0.76 * HR }], HAIR[2], undefined, { seg: 12 }));
   for (let i = 0; i < 9; i++) riccio(2.2 + (i / 8) * (Math.PI * 2 - 4.4), 0.3, -0.62 - (i % 3) * 0.1, 0.15, HAIR[i % 3], i * 1.3, (i % 2 ? 1 : -1) * 0.1);
-  const cap = berretto(k, HR, 1.14);
-  at(cap, 0, 0.02, 0, -0.07, 0, 0.03);
+  const cap = berretto(k, HR, 1.14, 0.72);
+  at(cap, 0, 0.034, -0.006, -0.17, 0, 0.03);
   head.add(cap);
-  at(head, 0, 1.2, 0.03);
+  // il mento un po' in su: sfrontato, e dall'alto la visiera non copre tutto il viso
+  at(head, 0, 1.205, 0.035, -0.27, 0, 0);
   body.add(head);
 
   // ── la nebbia ai piedi: sbuffi sfumati stesi a terra che gli girano attorno piano ──
@@ -223,7 +230,7 @@ function buildBarru(def: EnemyDef): Rig {
     armR: R.g,
     head,
     jaw,
-    pain,
+    viso: volto,
     sway: [],
     spin,
     pulse: [],
@@ -257,67 +264,32 @@ function manoRaccolta(k: Kit, side: number): THREE.Group {
 
 /** Il viso sfrontato: occhi a mezz'asta sotto sopracciglia dritte, baffetti, pizzetto e bocca aperta che parla. */
 function viso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: number) => number, eyes: THREE.MeshStandardMaterial) {
-  const S = (pts: readonly (readonly [number, number])[]) => pts.map(([x, y]) => [x * R, y * R] as [number, number]);
-  const dec = (g: THREE.Object3D, pts: readonly (readonly [number, number])[], l: number, c: string) => g.add(k.geo(decal(S(pts), surf, l * R, c)));
-  const rib = (g: THREE.Object3D, pts: readonly (readonly [number, number])[], t: number, l: number, c: string, a = 0.4, b = 0.4) => g.add(k.geo(ribbon(S(pts), t * R, surf, l * R, c, a, b)));
   const PELO = '#2c1b11', RIGA = '#1a0f0c';
-  // barba leggera: un'ombra continua dalle basette alla mascella
-  for (const s of [-1, 1]) {
-    const l: [number, number][] = [[s * 0.86, 0.02], [s * 0.82, -0.28], [s * 0.7, -0.56], [s * 0.42, -0.78]];
-    rib(head, s > 0 ? [...l].reverse() : l, 0.36, 0.022, STUBBLE, s > 0 ? 0.9 : 0.35, s > 0 ? 0.35 : 0.9);
-  }
-  dec(head, oval(0, -0.36, 0.3, 0.09, 2.4, 10), 0.024, STUBBLE);
-  for (const s of [-1, 1]) {
-    const x = s * 0.4, y = -0.01;
-    dec(head, oval(x, y + 0.03, 0.27, 0.23, 2.5, 12), 0.018, mix(SKIN, SKIN_D, 0.75));
-    dec(head, oval(x, y, 0.215, 0.165, 2.7, 12), 0.04, '#fbf6ec');
-    dec(head, oval(x - s * 0.02, y, 0.125, 0.15, 2.1, 10), 0.062, '#5a3a22');
-    head.add(new THREE.Mesh(decal(S(oval(x - s * 0.02, y - 0.01, 0.105, 0.125, 2.1, 10)), surf, 0.082 * R, '#ffffff'), eyes));
-    dec(head, oval(x - s * 0.02, y, 0.055, 0.075, 2, 8), 0.1, '#0d0809');
-    dec(head, oval(x + 0.035, y + 0.045, 0.032, 0.032, 2, 6), 0.118, '#ffffff');
-    // palpebra calata: lo sguardo di chi non ha paura di nessuno
-    dec(head, [[x - 0.25, y + 0.07], [x + 0.25, y + 0.07], [x + 0.21, y + 0.2], [x, y + 0.235], [x - 0.21, y + 0.2]], 0.128, mix(SKIN, SKIN_D, 0.45));
-    rib(head, [[x - 0.265, y + 0.055], [x - 0.12, y + 0.085], [x + 0.12, y + 0.085], [x + 0.265, y + 0.055]], 0.062, 0.142, RIGA, 0.7, 0.7);
-    rib(head, [[x - 0.17, y - 0.185], [x, y - 0.205], [x + 0.17, y - 0.185]], 0.03, 0.044, SKIN_D);
-    // sopracciglia dritte e folte; una è più alta dell'altra
-    const h = s > 0 ? 0.045 : 0;
-    const b: [number, number][] = [[s * 0.13, 0.225 + h * 0.4], [s * 0.42, 0.275 + h], [s * 0.7, 0.225 + h]];
-    rib(head, s > 0 ? b : b.reverse(), 0.125, 0.15, PELO, s > 0 ? 1 : 0.35, s > 0 ? 0.35 : 1);
-  }
+  // occhi veri: palpebre a mezz'asta, sguardo che segue l'eroe, iridi che si accendono nelle ultime fasi
+  const volto = creaViso(k, {
+    R, surf, skin: SKIN, iris: '#5a3a22', brow: PELO, line: RIGA, lip: '#a4604e', irisMat: eyes,
+    taglio: { x: 0.4, y: 0, w: 0.245, su: 0.17, giu: 0.1, tilt: 0.03, peso: 0.27, iride: 0.142, by: 0.3, bt: 0.125, arco: 0.03, severo: 0.055, ciglia: 0, borse: 0.3, alzato: 0.095 },
+    bocca: { y: -0.545, w: 0.27, t: 0.05, sorriso: 0.012, aperta: 0.165 },
+  });
+  volto.umore = 'neutra';
+  head.add(volto.gruppo);
   // naso dritto con le narici
   const nz = surf(0, -0.2 * R) / R;
-  head.add(k.loft([{ p: [0, 0.14 * R, (surf(0, 0.14 * R) / R - 0.02) * R], w: 0.06 * R, l: 1.05 }, { p: [0, -0.1 * R, (nz + 0.1) * R], w: 0.095 * R, d: 0.08 * R, l: 1.14 }, { p: [0, -0.23 * R, (nz + 0.13) * R], w: 0.15 * R, d: 0.1 * R, l: 1.06 }, { p: [0, -0.305 * R, (nz + 0.03) * R], w: 0.13 * R, d: 0.07 * R, l: 0.66 }], SKIN, undefined, { seg: 8 }));
-  // la bocca aperta: dentro scuro, denti di sopra, lingua
-  dec(head, [[-0.3, -0.5], [-0.14, -0.455], [0.14, -0.455], [0.3, -0.5], [0.27, -0.74], [0.12, -0.86], [-0.12, -0.86], [-0.27, -0.74]], 0.034, '#3a1014');
-  dec(head, [[-0.25, -0.5], [0.25, -0.5], [0.21, -0.575], [-0.21, -0.575]], 0.05, '#fbf6ec');
-  dec(head, oval(0.02, -0.7, 0.15, 0.06, 2, 8), 0.05, '#c8505a');
-  rib(head, [[-0.32, -0.5], [-0.14, -0.462], [0, -0.478], [0.14, -0.462], [0.32, -0.5]], 0.055, 0.066, '#a85a4c', 0.5, 0.5);
+  head.add(minuto(k.loft([{ p: [0, 0.14 * R, (surf(0, 0.14 * R) / R - 0.02) * R], w: 0.06 * R, l: 1.05 }, { p: [0, -0.1 * R, (nz + 0.1) * R], w: 0.095 * R, d: 0.08 * R, l: 1.14 }, { p: [0, -0.23 * R, (nz + 0.13) * R], w: 0.15 * R, d: 0.1 * R, l: 1.06 }, { p: [0, -0.305 * R, (nz + 0.03) * R], w: 0.13 * R, d: 0.07 * R, l: 0.66 }], SKIN, undefined, { seg: 8 })));
   // baffetti sottili, in rilievo
   for (const s of [-1, 1]) {
     const p: V3[] = ([[0.025, -0.36], [0.17, -0.375], [0.31, -0.43], [0.4, -0.535]] as const).map(([x, y]) => [s * x * R, y * R, surf(s * x * R, y * R) + 0.035 * R]);
     head.add(limb(k, p, [0.03 * R, 0.045 * R, 0.036 * R, 0.012 * R], PELO, { seg: 5, n: 5, side: [0, 1, 0] }));
   }
-  // la mascella che si muove: labbro, mento con la barba corta e il pizzetto
+  // la mascella che si muove: mento con la barba corta e il pizzetto
   const jaw = new THREE.Group();
   const J = -0.42;
   const g = (x: number, y: number, z: number): V3 => [x * R, (y - J) * R, z * R];
-  jaw.add(k.loft([{ p: g(0, -0.72, 0.42), w: 0.5 * R, d: 0.22 * R, l: 0.8 }, { p: g(0, -0.79, 0.66), w: 0.42 * R, d: 0.17 * R, l: 0.95 }, { p: g(0, -0.84, 0.86), w: 0.27 * R, d: 0.13 * R, l: 1.05 }], mix(SKIN, STUBBLE, 0.6), undefined, { seg: 10 }));
-  jaw.add(limb(k, [g(-0.24, -0.655, 0.8), g(-0.1, -0.69, 0.92), g(0.1, -0.69, 0.92), g(0.24, -0.655, 0.8)], [0.028 * R, 0.05 * R, 0.05 * R, 0.028 * R], '#b8685a', { seg: 5, side: [0, 1, 0] }));
-  jaw.add(k.loft([{ p: g(0, -0.77, 0.955), w: 0.07 * R, d: 0.05 * R, l: 1.15 }, { p: g(0, -0.88, 0.96), w: 0.16 * R, d: 0.085 * R, l: 1.05 }, { p: g(0, -1.0, 0.93), w: 0.15 * R, d: 0.09 * R }, { p: g(0, -1.12, 0.9), w: 0.06 * R, d: 0.05 * R, l: 0.8 }], PELO, undefined, { seg: 8 }));
+  jaw.add(minuto(k.loft([{ p: g(0, -0.78, 0.42), w: 0.48 * R, d: 0.22 * R, l: 0.8 }, { p: g(0, -0.83, 0.66), w: 0.4 * R, d: 0.17 * R, l: 0.95 }, { p: g(0, -0.87, 0.85), w: 0.26 * R, d: 0.1 * R, l: 1.05 }], mix(SKIN, STUBBLE, 0.45), undefined, { seg: 12 })));
+  jaw.add(k.loft([{ p: g(0, -0.79, 0.95), w: 0.07 * R, d: 0.05 * R, l: 1.15 }, { p: g(0, -0.88, 0.96), w: 0.19 * R, d: 0.09 * R, l: 1.05 }, { p: g(0, -1.0, 0.96), w: 0.18 * R, d: 0.1 * R }, { p: g(0, -1.14, 0.94), w: 0.07 * R, d: 0.06 * R, l: 0.8 }], PELO, undefined, { seg: 8 }));
   at(jaw, 0, J * R, 0, 0.12, 0, 0);
   head.add(jaw);
-  // smorfia di dolore, nascosta finché non arriva un colpo
-  const pain = new THREE.Group();
-  pain.visible = false;
-  for (const s of [-1, 1]) {
-    dec(pain, oval(s * 0.4, 0.03, 0.3, 0.235, 2.5, 12), 0.165, SKIN);
-    const l: [number, number][] = [[s * 0.62, 0.13], [s * 0.24, 0.0], [s * 0.62, -0.13]];
-    for (const q of [[l[0], l[1]], [l[1], l[2]]]) rib(pain, q[0][0] < q[1][0] ? q : [q[1], q[0]], 0.085, 0.19, RIGA, 0.8, 0.8);
-    const b: [number, number][] = [[s * 0.12, 0.36], [s * 0.4, 0.3], [s * 0.68, 0.19]];
-    rib(pain, s > 0 ? b : b.reverse(), 0.13, 0.205, PELO, 0.8, 0.8);
-  }
-  head.add(pain);
-  return { jaw, pain };
+  return { jaw, volto };
 }
 
 /** Sbuffi di nebbia stesi a terra attorno ai piedi: una mesh sola con la texture sfumata delle particelle. */
@@ -377,7 +349,12 @@ export function animateBarru(rig: Rig, u: Unit, t: number, dt: number) {
   // parla quando provoca o combatte: la mascella si muove a scatti
   const talking = u.awake ? 1 : 0;
   p.talk += (talking - p.talk) * k;
-  if (rig.jaw) rig.jaw.rotation.x = 0.12 + p.talk * Math.max(0, Math.sin(t * 9.5)) * 0.25 + w * 0.12;
+  if (rig.viso) {
+    // urla quando fa il gesto, parla quando combatte
+    rig.viso.parla = Math.min(1, p.talk * Math.max(0, Math.sin(t * 9.5)) * 0.7 + w * (0.5 + 0.5 * Math.sin(t * 12)));
+    rig.viso.umore = w > 0.4 ? 'concentrata' : 'neutra';
+  }
+  if (rig.jaw) rig.jaw.rotation.x = 0.12 + p.talk * Math.max(0, Math.sin(t * 9.5)) * 0.16 + w * 0.1;
   // occhi: spenti nella prima fase, poi si accendono (più forte nella terza)
   const ph = barruPhase(u.hp, u.maxHp);
   const target = !u.awake || ph === 1 ? 0 : ph === 2 ? 1.3 : 2.6;
