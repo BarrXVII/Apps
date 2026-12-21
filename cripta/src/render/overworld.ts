@@ -175,6 +175,8 @@ function groundChunks(d: OverworldData): GroundChunks {
   let rest = 0;
   let clock = 0;
   let first = true;
+  // dove e quando si è passati l'ultima volta: un salto (viaggio, uscita da una grotta) o un gioco lento si vedono qui
+  let lx = NaN, lz = NaN, prima = 0;
   const dist = (c: Chunk, x: number, z: number) => {
     const dx = Math.max(c.x0 - x, 0, x - (c.x0 + c.nw));
     const dz = Math.max(c.y0 - z, 0, z - (c.y0 + c.nh));
@@ -196,6 +198,16 @@ function groundChunks(d: OverworldData): GroundChunks {
     },
     tick(x, z, radius = 34) {
       clock++;
+      const ora = performance.now();
+      const giro = Math.min(300, ora - prima);
+      prima = ora;
+      // dopo un salto il terreno sotto i piedi si dipinge subito, come all'avvio
+      if (Math.hypot(x - lx, z - lz) > 24) {
+        first = true;
+        if (busy && dist(busy.c, x, z) > 0) busy = null;
+      }
+      lx = x;
+      lz = z;
       for (const c of chunks) if (c.hi && dist(c, x, z) <= radius) c.used = clock;
       if (ready) {
         const { c, tex } = ready;
@@ -233,9 +245,10 @@ function groundChunks(d: OverworldData): GroundChunks {
       }
       if (busy) {
         // al primo fotogramma il pezzo sotto i piedi si dipinge tutto: niente terreno sfocato all'avvio
-        // poco per volta (3 ms): il pezzo arriva un po' dopo, ma il gioco non singhiozza
+        // poco per volta: 3 ms per i pezzi ancora fuori vista, un terzo del fotogramma per quelli che si vedono
+        const fetta = dist(busy.c, x, z) < 14 ? Math.max(3, giro / 3) : 3;
         const now = first && dist(busy.c, x, z) === 0;
-        const tex = busy.job.run(now ? Infinity : 3);
+        const tex = busy.job.run(now ? Infinity : fetta);
         if (tex) {
           if (now) {
             busy.c.hi = tex;

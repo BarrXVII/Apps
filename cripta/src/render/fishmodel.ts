@@ -275,9 +275,12 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
   scene.add(rigTop);
   const lineGeo = keep(new THREE.BufferGeometry());
   const LINE_N = 16;
-  const linePos = new Float32Array(LINE_N * 3);
+  // nastro sottile: una linea è larga un solo pixel e a densità 3 quasi non si vede
+  const linePos = new Float32Array(LINE_N * 6);
+  lineGeo.setIndex(Array.from({ length: LINE_N - 1 }, (_, i) => [0, 1, 2, 1, 3, 2].map((k) => i * 2 + k)).flat());
   lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
-  const line = new THREE.Line(lineGeo, keep(new THREE.LineBasicMaterial({ color: '#e8f0ff', transparent: true, opacity: 0.85 })));
+  const line = new THREE.Mesh(lineGeo, keep(new THREE.MeshBasicMaterial({ color: '#e8f0ff', transparent: true, opacity: 0.85, side: THREE.DoubleSide })));
+  line.frustumCulled = false;
   scene.add(line);
 
   // ── gocce, schizzi e scintille ──
@@ -343,9 +346,8 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
     eyeRing.getWorldPosition(top);
     for (let i = 0; i < LINE_N; i++) {
       const u = i / (LINE_N - 1);
-      linePos[i * 3] = top.x * (1 - u) + Math.sin(u * Math.PI) * swing.rotation.z * -0.6;
-      linePos[i * 3 + 1] = top.y + u * 3;
-      linePos[i * 3 + 2] = 0;
+      const x = top.x * (1 - u) + Math.sin(u * Math.PI) * swing.rotation.z * -0.6;
+      linePos.set([x - 0.008, top.y + u * 3, 0, x + 0.008, top.y + u * 3, 0], i * 6);
     }
     lineGeo.attributes.position.needsUpdate = true;
     // l'acqua che gocciola dalla coda e dai fianchi
