@@ -300,3 +300,26 @@ describe('le feste', async () => {
     expect(F.danceHit(beats[3] + 0.3, beats, taken)).toBe(-1);
   });
 });
+
+describe('la locanda la sera', () => {
+  it('ogni sera ci va solo una parte del paese, a caso; Cecilia c’è sempre, anche di notte', () => {
+    const d = generateOverworld();
+    const v = new VillageSchedule(d, d.npcs.map((n) => ({ ...n })), VILLAGE, () => false);
+    const at = (day: number, hr: number) => {
+      let t = day * DAY_SECS;
+      while (Math.abs(clockPhase(t) * 24 - hr) > 0.05) t += 5;
+      return t;
+    };
+    const normals = Object.values(v.plans).filter((p) => p.kind === 'normale').length;
+    const groups: string[] = [];
+    for (let day = 3; day < 23; day++) {
+      const goers = v.places(at(day, 20.5)).filter((p) => p.act === 'locanda' && v.plans[p.id].kind === 'normale').map((p) => p.id);
+      expect(goers.length, `giorno ${day}`).toBeLessThan(normals * 0.5);
+      groups.push(goers.sort().join(','));
+      expect(v.placeOf('cecilia', at(day, 20.5))!.act).toBe('locanda');
+      expect(v.placeOf('cecilia', at(day, 2))!.act).toBe('locanda');
+    }
+    // sere diverse, gente diversa
+    expect(new Set(groups).size).toBeGreaterThan(15);
+  });
+});

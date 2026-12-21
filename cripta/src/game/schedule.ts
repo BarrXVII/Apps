@@ -8,7 +8,7 @@ import { bfs, walkable } from './dungeon';
 import type { House, Npc, OverworldData } from './overworld';
 import { DAY_SECS, clockPhase, dayIndex, festaOfDay } from './calendar';
 
-export type Activity = 'lavoro' | 'locanda' | 'casa' | 'festa' | 'assente';
+export type Activity = 'lavoro' | 'locanda' | 'casa' | 'festa' | 'passeggio' | 'assente';
 
 /** Tipi di giornata. */
 export type DayKind = 'normale' | 'gufo' | 'guardia' | 'bardo' | 'ospite' | 'bambino' | 'fisso' | 'festaiolo';
@@ -105,6 +105,32 @@ export interface NpcPlace {
   away: boolean;
   sit: boolean;
   act: Activity;
+}
+
+/**
+ * La sera non vanno tutti alla locanda, se no non ci si entra: ogni sera ci va circa un quarto
+ * degli abitanti (sempre gli stessi nella stessa sera, diversi da una sera all'altra). Degli altri,
+ * qualcuno fa due passi in piazza e il resto se ne sta a casa.
+ */
+export const INN_SHARE = 0.25;
+const STROLL_SHARE = 0.3;
+/** Numero 0-1 ben mescolato da un abitante, un giorno e un sale (finalizzatore di murmur3). */
+function roll(id: string, day: number, salt: number): number {
+  let h = (Math.floor(hashId(id) * 4294967296) ^ Math.imul(day + 1, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function eveningOf(id: string, day: number): Activity {
+  if (roll(id, day, 1) < INN_SHARE) return 'locanda';
+  return roll(id, day, 2) < STROLL_SHARE ? 'passeggio' : 'casa';
+}
+/** Il programma di una giornata per un abitante: la sera si sceglie fra locanda, piazza e casa. */
+function planOf(id: string, kind: DayKind, festa: boolean, day: number): Plan {
+  const plan = festa ? DAYS[kind].festa : DAYS[kind].normal;
+  if (festa || (kind !== 'normale' && kind !== 'bambino')) return plan;
+  const eve = eveningOf(id, day);
+  return eve === 'locanda' ? plan : plan.map(([h, a]) => [h, a === 'locanda' ? eve : a] as [number, Activity]);
 }
 
 /** Ora del giorno (0-24) di un'attività. */
@@ -219,7 +245,7 @@ export function buildPlans(d: OverworldData, npcs: Npc[], center: { x: number; y
 }
 
 export function spotOf(p: NpcPlan, a: Activity): Spot {
-  return a === 'lavoro' ? p.work : a === 'locanda' ? p.inn : a === 'casa' ? p.home : a === 'festa' ? p.square : p.work;
+  return a === 'lavoro' ? p.work : a === 'locanda' ? p.inn : a === 'casa' ? p.home : a === 'festa' || a === 'passeggio' ? p.square : p.work;
 }
 
 /** Un percorso a caselle, arrotondato, con le lunghezze progressive. */
@@ -312,7 +338,7 @@ export class VillageSchedule {
     const Ts = T - p.shift / 24;
     const day = Math.floor(Ts);
     const hour = (Ts - day) * 24;
-    const plan = this.festaDay(day) ? DAYS[p.kind].festa : DAYS[p.kind].normal;
+    const plan = planOf(p.id, p.kind, this.festaDay(day), day);
     let idx = 0;
     for (let i = 0; i < plan.length; i++) if (hour >= plan[i][0]) idx = i;
     const act = plan[idx][1];
@@ -321,7 +347,7 @@ export class VillageSchedule {
     let start = day + plan[idx][0] / 24 + p.shift / 24;
     if (idx > 0) prev = plan[idx - 1][1];
     else {
-      const y = this.festaDay(day - 1) ? DAYS[p.kind].festa : DAYS[p.kind].normal;
+      const y = planOf(p.id, p.kind, this.festaDay(day - 1), day - 1);
       prev = y[y.length - 1][1];
       // la mezzanotte non è un cambio vero se si continua a fare la stessa cosa
       if (prev === act) {
