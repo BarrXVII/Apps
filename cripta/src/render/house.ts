@@ -484,7 +484,7 @@ function furniture(f: Furn, quilt: THREE.Texture, stone: THREE.Texture, flames: 
       P(ramo([[0.66, 1.68, -0.24], [0.74, 1.72, -0.16]], [0.012, 0.02], 6), BRASS, 0, 0, 0, 0, 0, 0, true);
       // pentolone di rame, minestra che sobbolle, coperchio appoggiato di sbieco e mestolo
       P(tornito([[0, 0], [0.22, 0], [0.3, 0.05], [0.325, 0.14], [0.31, 0.29], [0.35, 0.315], [0.35, 0.335], [0.29, 0.33], [0.285, 0.26], [0, 0.26]], 18), '#a8623a', -0.2, 0.97, 0, 0, 0, 0, true);
-      const zuppa = new THREE.Mesh(new THREE.CircleGeometry(0.285, 18), materialeLiquido('conca', '#e0a040', 0.285));
+      const zuppa = new THREE.Mesh(new THREE.CircleGeometry(0.285, 18), materialeLiquido('brodo', '#e0a848', 0.285));
       zuppa.rotation.x = -Math.PI / 2;
       zuppa.position.set(-0.2, 1.25, 0);
       g.add(zuppa);

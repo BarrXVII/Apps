@@ -14,7 +14,7 @@ describe('mappa dei suoli per la scheda grafica', () => {
   it('la distanza dalla riva è zero a terra e cresce al largo', () => {
     let sbagliate = 0, largo = 0;
     for (let i = 0; i < d.w * d.h; i++) {
-      const r = m[i * 4 + 3] >> 4;
+      const r = (m[i * 4 + 3] >> 4) & 7;
       if ((d.ground[i] === G.ACQUA) !== r > 0) sbagliate++;
       if (r === 4) largo++;
     }

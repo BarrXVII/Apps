@@ -5,11 +5,12 @@ import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { buildMondoScene, type MondoScene } from './mondo';
 import { buildWatchtower } from './vedetta';
-import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, ombraCorta, ramo, rullo, tornito, type Fascia } from './forme';
+import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, ombraCorta, ramo, rullo, stringi, tornito, type Fascia } from './forme';
 import { abbaino, comignolo, emblema, finestra, FERRO, Lato, LEGNO, LEGNO_C, LEGNO_S, porta, tetto, timpano, vesti, type Falda } from './edifici';
 import * as N from './natura';
 import { Semina } from './semina';
 import { materialeLiquido } from './acqua';
+import { tappeto } from './interni';
 import { glowMat as alonM, glowTex } from './fxtex';
 import { costruisciTerreno, SFRANGIA, texRumore } from './terreno';
 import { VEDETTA_SIDE } from '../game/vedetta';
@@ -316,6 +317,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       // sfuma: altrimenti, con la camera che scorre, le chiome luccicavano
       map.generateMipmaps = true;
       map.minFilter = THREE.LinearMipmapLinearFilter;
+      // foglie e grana sono fitte: ingrandite in modo morbido non tremano mentre si cammina
+      map.magFilter = THREE.LinearFilter;
       map.needsUpdate = true;
     }
     const m = std('#ffffff', { map, vertexColors: true, shadowSide: THREE.DoubleSide, ...extra });
@@ -566,8 +569,10 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
    */
   const lantern = (x: number, y: number, z: number, color: string, scale = 0.7, hang?: number) => {
     const f = flame(color);
-    f.scale.setScalar(scale);
-    f.position.set(x, y, z);
+    // piccola: sta dentro il vetro della lanterna
+    f.userData.s = scale * 0.62;
+    f.scale.setScalar(scale * 0.62);
+    f.position.set(x, y - 0.02, z);
     group.add(f);
     lamps.push({ x, z, flame: f });
     const hh = 0.26 * scale;
@@ -899,13 +904,32 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         break;
       }
       case 'fornello': {
-        // fornello di mattoni con la pentola che bolle
-        put(stone, fx, 0.45, fz, 0, 0, 0, f.w - 0.15, 0.9, f.h - 0.2, '#8a5a4a');
-        put(box, fx + 0.36, 0.3, fz, 0, 0, 0, 0.02, 0.3, 0.5, '#140c08');
-        put(glowB, fx + 0.37, 0.25, fz, 0, 0, 0, 0.04, 0.16, 0.36, '#ff7a1a', 1.5);
-        put(cyl, fx, 1.05, fz - 0.35, 0, 0, 0, 0.42, 0.3, 0.42, '#2a2a30');
-        put(glowB, fx, 1.2, fz - 0.35, 0, 0, 0, 0.34, 0.03, 0.34, '#e8c890', 0.9);
-        put(cyl, fx, 0.95, fz + 0.4, 0, 0, 0, 0.36, 0.1, 0.36, '#3a3a40');
+        // fornello di mattoni a corsi, piano di ghisa coi cerchi, bocca con le braci vive, pentolone
+        const w2 = f.w - 0.15, d2 = f.h - 0.2, MAT = ['#8f5a48', '#7c4a3a', '#a06a54', '#86523f'];
+        F.pezzo(blocco(w2 - 0.08, 0.84, d2 - 0.08, 0.02), fx, 0.42, fz, '#4a3530', { f: 'pietra' });
+        for (let r = 0; r < 5; r++) {
+          const n = Math.round(d2 / 0.3), m = Math.max(2, Math.round(w2 / 0.3)), y = 0.09 + r * 0.166;
+          for (let i = 0; i < n; i++) {
+            const z = fz - d2 / 2 + ((i + 0.5) * d2) / n, bocca = Math.abs(z - fz) < 0.3 && r > 0 && r < 4;
+            if (!bocca) F.sasso(0.08, 0.15, d2 / n - 0.016, fx + w2 / 2 - 0.03, y, z + (r % 2 ? 0.03 : -0.03), MAT[Math.floor(caso(i, r, 1) * 4)]);
+          }
+          for (let i = 0; i < m; i++) F.sasso(w2 / m - 0.016, 0.15, 0.08, fx - w2 / 2 + ((i + 0.5) * w2) / m + (r % 2 ? 0.03 : -0.03), y, fz + d2 / 2 - 0.03, MAT[Math.floor(caso(i, r, 7) * 4)]);
+        }
+        F.pezzo(blocco(w2 + 0.08, 0.07, d2 + 0.08, 0.02), fx, 0.93, fz, '#3c3a42', { f: 'pietra' });
+        put(box, fx + w2 / 2 + 0.005, 0.4, fz, 0, 0, 0, 0.03, 0.5, 0.58, '#120b08');
+        const br = new THREE.Mesh(new THREE.CircleGeometry(0.25, 16).scale(1, 0.55, 1).rotateY(Math.PI / 2).rotateZ(0.5), materialeLiquido('brace', '#ff5a1a', 0.25));
+        br.position.set(fx + w2 / 2 + 0.05, 0.27, fz);
+        group.add(br);
+        for (const [z, q] of [[fz - 0.35, 0.27], [fz + 0.4, 0.2]] as const) F.pezzo(tornito([[q - 0.03, 0], [q - 0.01, 0.014], [q, 0]], 16), fx, 0.965, z, '#24222a', { f: 'liscio' });
+        F.pezzo(tornito([[0, 0], [0.18, 0], [0.25, 0.05], [0.265, 0.16], [0.25, 0.26], [0.28, 0.285], [0.28, 0.3], [0.225, 0.295], [0.22, 0.24], [0, 0.24]], 16), fx, 0.965, fz - 0.35, '#34323a', { f: 'liscio' });
+        const zuppa = new THREE.Mesh(new THREE.CircleGeometry(0.222, 16).rotateX(-Math.PI / 2), materialeLiquido('brodo', '#d8a850', 0.222));
+        zuppa.position.set(fx, 1.225, fz - 0.35);
+        group.add(zuppa);
+        for (const q of [-1, 1]) F.pezzo(ramo([[q * 0.26, 0.2, -0.05], [q * 0.33, 0.22, 0], [q * 0.26, 0.2, 0.05]], [0.014, 0.016, 0.014], 5), fx, 0.965, fz - 0.35, '#2a2830');
+        F.pezzo(ramo([[0.05, 0.26, 0.03], [0.2, 0.5, 0.06]], [0.017, 0.02], 5), fx, 0.965, fz - 0.35, '#9a6a40', { f: 'legno' });
+        F.pezzo(tornito([[0, 0], [0.13, 0], [0.16, 0.03], [0.165, 0.06], [0.15, 0.06], [0, 0.02]], 14), fx, 0.965, fz + 0.4, '#2e2c34', { f: 'liscio' });
+        F.pezzo(ramo([[0.14, 0.04, 0], [0.36, 0.07, 0.03]], [0.016, 0.022], 6), fx, 0.965, fz + 0.4, '#5a3a22', { f: 'legno' });
+        for (const [ox, oz] of [[-0.04, -0.03], [0.05, 0.04]]) F.pezzo(tornito([[0, 0], [0.055, 0.004], [0.02, 0.016], [0, 0.018]], 9), fx + ox, 0.99, fz + 0.4 + oz, '#f0e8d8', { f: 'liscio' });
         smoke.push({ x: fx, y: 1.4, z: fz - 0.35, color: '#e8e4dc' });
         break;
       }
@@ -1123,14 +1147,14 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         // la locanda è grande: lanterne appese sopra i tavoli
         for (const [lx, lz] of [[5, 7], [14, 7], [5, 4], [14, 4]]) lantern(hs.x + lx, wallH - 0.55, hs.y + lz, '#ffb766', 0.55, hangY);
       }
-      // tappeto col bordo e le frange
+      // tappeto tessuto col colore della bottega, bordo a greca e frange
       const tz = hs.door === 0 ? hs.y + hs.h - 2.2 : hs.y + 2.2;
       const tw = Math.min(4, hs.w - 3);
-      put(box, cx, 0.012, tz, 0, 0, 0, tw, 0.014, 1.6, accent, 0.42);
-      put(box, cx, 0.022, tz, 0, 0, 0, tw - 0.3, 0.012, 1.3, accent, 0.72);
-      put(box, cx, 0.03, tz, 0, 0, 0, tw - 0.7, 0.01, 0.9, accent, 0.5);
-      for (const q of [-1, 0, 1]) put(box, cx + (q * tw) / 4, 0.036, tz, 0, Math.PI / 4, 0, 0.34, 0.01, 0.34, '#f0e2bc', 0.8);
-      for (let i = 0; i < 9; i++) for (const q of [-1, 1]) put(box, cx + q * (tw / 2 + 0.06), 0.01, tz - 0.72 + i * 0.18, 0, 0, 0, 0.14, 0.01, 0.06, '#e8d8b0', 0.8);
+      const tp = new THREE.Mesh(new THREE.PlaneGeometry(tw, 1.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tappeto('#' + new THREE.Color(accent).multiplyScalar(0.42).getHexString(), tw, 1.6), roughness: 1 }));
+      tp.position.set(cx, 0.022, tz);
+      tp.receiveShadow = true;
+      group.add(tp);
+      for (let i = 0; i < 16; i++) for (const q of [-1, 1]) F.pezzo(ramo([[0, 0.008, 0], [q * 0.07, 0.014, 0.004], [q * 0.14, 0.006, (i % 3 - 1) * 0.02]], [0.012, 0.011, 0.007], 4), cx + (q * tw) / 2, 0.008, tz - 0.75 + i * 0.1, '#e8d8b0', { ombra: false });
       chiudiCasa = () => {
         const roof = posaTetto();
         const fronte = pose(davanti, fattoMat())!;
@@ -1710,6 +1734,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       }
     return out;
   };
+  stringi(group);
   return { group, lamps, water, waterMat, smoke, houses: houseFades, natura, mondo, campioni };
 }
 

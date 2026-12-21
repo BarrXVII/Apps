@@ -80,6 +80,18 @@ const LIQUIDI = {
     c *= 1.0 - 0.6 * smoothstep(0.72, 1.0, rr);
     c = mix(c, diffuse * 1.15, step(0.93, rr) * step(0.42, ru(q * 7.0 + t * 0.3)) * 0.55);
     diffuseColor = vec4(c * (0.35 + 0.65 * uVita), diffuseColor.a);`,
+  // minestra: superficie torbida con le bolle che salgono e scoppiano, orlo più scuro
+  brodo: `
+    vec2 p = floor(vec2(vL.x, vL.y + vL.z) * 44.0) / 44.0;
+    float rr = length(p) / uRaggio;
+    float n = ru(p * 9.0 + vec2(t * 0.12, -t * 0.09)) * 0.6 + ru(p * 23.0 + t * 0.2) * 0.4;
+    vec3 c = diffuse * (0.42 + 0.28 * floor(n * 5.0) / 5.0);
+    vec2 g = floor(p * 13.0), h = fract(p * 13.0) - 0.5;
+    float k = fract(t * (0.5 + gr(g) * 0.5) + gr(g + 3.1) * 7.0);
+    float b = length(h) - 0.42 * k;
+    c = mix(c, mix(diffuse, vec3(1.0), 0.45) * 0.85, step(0.62, gr(g + floor(t * (0.5 + gr(g) * 0.5) + gr(g + 3.1) * 7.0) * 0.37)) * step(abs(b), 0.1) * (1.0 - k));
+    c *= 1.0 - 0.45 * smoothstep(0.75, 1.0, rr);
+    diffuseColor = vec4(c, diffuseColor.a);`,
   // getto che cade: fili chiari che scorrono, più bianchi verso il basso
   getto: `
     float s = vUvL.x * 5.0 - t * 2.6;
@@ -100,7 +112,7 @@ const LIQUIDI = {
     diffuseColor = vec4(c * (0.35 + 0.65 * uVita), diffuseColor.a * (1.0 - smoothstep(0.9 + 0.08 * ru(vec2(a * 40.0, t * 1.3)), 1.0, rr)));`,
   // letto di brace: tizzoni scuri con la cenere sopra, il rosso che respira nelle fessure
   brace: `
-    vec2 p = floor((vL.xy + vL.z * 0.7) * 34.0) / 34.0 + uFase;
+    vec2 p = floor(vec2(vL.x + vL.y * 0.3, vL.y - vL.z) * 34.0) / 34.0 + uFase;
     float d1 = 9.0, d2 = 9.0;
     vec2 g = floor(p * 11.0);
     float id = 0.0;

@@ -518,7 +518,7 @@ export class Forme {
 export function ombraCorta(m: THREE.Mesh) {
   const g = m.geometry;
   const n = g.userData.ombraN as number | undefined;
-  if (n === undefined || n === g.getAttribute('position').count) return;
+  if (n === undefined || n === g.getAttribute('position').count) return; // (contato prima di `stringi`)
   if (!n) {
     m.castShadow = false;
     return;
@@ -532,21 +532,108 @@ const RIP_U = 8;
 export function compatta(g: THREE.BufferGeometry, luce = false) {
   const nm = g.getAttribute('normal') as THREE.BufferAttribute;
   const a = new Int8Array(nm.count * 4);
-  for (let i = 0; i < nm.count; i++) for (let j = 0; j < 3; j++) a[i * 4 + j] = Math.round((nm.array as Float32Array)[i * 3 + j] * 127);
+  const na = nm.array as Float32Array;
+  for (let i = 0, o = 0, p = 0, n = nm.count; i < n; i++, o += 3, p += 4) {
+    a[p] = Math.round(na[o] * 127);
+    a[p + 1] = Math.round(na[o + 1] * 127);
+    a[p + 2] = Math.round(na[o + 2] * 127);
+  }
   g.setAttribute('normal', new THREE.BufferAttribute(a, 4, true));
   if (luce) return;
   // la u si divide per RIP_U (la texture si ripete altrettante volte): così sta tra 0 e 1
   const uv = g.getAttribute('uv') as THREE.BufferAttribute;
   const u = new Uint16Array(uv.count * 2);
-  for (let i = 0; i < uv.count; i++) {
-    u[i * 2] = Math.round(Math.min(1, uv.getX(i) / RIP_U) * 65535);
-    u[i * 2 + 1] = Math.round(uv.getY(i) * 65535);
+  const ua = uv.array as Float32Array;
+  for (let i = 0; i < u.length; i += 2) {
+    u[i] = Math.round(Math.min(1, ua[i] / RIP_U) * 65535);
+    u[i + 1] = Math.round(ua[i + 1] * 65535);
   }
   g.setAttribute('uv', new THREE.BufferAttribute(u, 2, true));
   const c = g.getAttribute('color') as THREE.BufferAttribute;
   const b = new Uint16Array(c.count * 3);
-  for (let i = 0; i < b.length; i++) b[i] = Math.min(65535, Math.round((c.array as Float32Array)[i] * 65535));
+  const ca = c.array as Float32Array;
+  for (let i = 0; i < b.length; i++) b[i] = Math.min(65535, Math.round(ca[i] * 65535));
   g.setAttribute('color', new THREE.BufferAttribute(b, 3, true));
+}
+
+/**
+ * Dimezza la memoria delle grandi mesh ferme del mondo: i due triangoli di ogni faccia condividono
+ * i vertici (indice a 16 bit) e le posizioni diventano interi a 16 bit attorno al centro della mesh
+ * (passo di mezzo millimetro). La forma a schermo è la stessa; la scheda grafica trasforma un terzo
+ * di vertici in meno. Solo per mesh in coordinate del mondo, che nessuno sposta o gira più.
+ */
+export function stringi(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    const g = m.geometry;
+    if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || m.children.length || g.index || g.userData.stretta) return;
+    if (m.position.lengthSq() || m.rotation.x || m.rotation.y || m.rotation.z || m.scale.x !== 1 || m.scale.y !== 1 || m.scale.z !== 1) return;
+    const names = Object.keys(g.attributes);
+    const P = g.getAttribute('position') as THREE.BufferAttribute;
+    const n = P.count;
+    if (n < 300 || n % 3 || !(P.array instanceof Float32Array) || !names.every((k) => (g.getAttribute(k) as THREE.BufferAttribute).isBufferAttribute)) return;
+    g.computeBoundingBox();
+    const c = g.boundingBox!.getCenter(new THREE.Vector3()), d = g.boundingBox!.getSize(new THREE.Vector3());
+    if (Math.hypot(c.x, c.z) < 20) return;
+    const A = names.map((k) => g.getAttribute(k) as THREE.BufferAttribute);
+    // la grana dà ai due triangoli di una faccia toni appena diversi: si tiene quello del primo
+    const T = names.map((k, i) => (k === 'color' ? (A[i].array instanceof Uint16Array ? 7000 : 0.1) : 0));
+    const pv = P.array as Float32Array;
+    const uguali = (a: number, b: number) => {
+      // quasi sempre decide la posizione: si guarda per prima
+      if (pv[a * 3] !== pv[b * 3] || pv[a * 3 + 1] !== pv[b * 3 + 1] || pv[a * 3 + 2] !== pv[b * 3 + 2]) return false;
+      for (let k = 0; k < A.length; k++) {
+        const v = A[k].array, z = A[k].itemSize, tol = T[k];
+        for (let j = 0; j < z; j++) if (Math.abs(v[a * z + j] - v[b * z + j]) > tol) return false;
+      }
+      return true;
+    };
+    const tieni = new Uint32Array(n);
+    const idx = new Uint32Array(n);
+    let nv = 0;
+    const nuovo = (i: number) => ((tieni[nv] = i), (idx[i] = nv++));
+    for (let i = 0; i < n; ) {
+      for (let j = 0; j < 3; j++) nuovo(i + j);
+      // facce a quattro lati: a b c, a c d
+      if (i + 5 < n && uguali(i, i + 3) && uguali(i + 2, i + 4)) {
+        idx[i + 3] = idx[i];
+        idx[i + 4] = idx[i + 2];
+        nuovo(i + 5);
+        i += 6;
+      } else i += 3;
+    }
+    const s = Math.max(d.x, d.y, d.z) / 2 || 1;
+    names.forEach((k, a) => {
+      const q = A[a], z = q.itemSize;
+      if (k === 'position') {
+        const out = new Int16Array(nv * 4), K = 32767 / s, cx = c.x, cy = c.y, cz = c.z;
+        for (let i = 0; i < nv; i++) {
+          const o = tieni[i] * 3;
+          out[i * 4] = Math.round((pv[o] - cx) * K);
+          out[i * 4 + 1] = Math.round((pv[o + 1] - cy) * K);
+          out[i * 4 + 2] = Math.round((pv[o + 2] - cz) * K);
+        }
+        g.setAttribute(k, new THREE.BufferAttribute(out, 4, true));
+      } else {
+        const out = new (q.array.constructor as Uint16ArrayConstructor)(nv * z);
+        const v = q.array;
+        for (let i = 0; i < nv; i++) {
+          const o = tieni[i] * z, p = i * z;
+          out[p] = v[o];
+          out[p + 1] = v[o + 1];
+          if (z > 2) out[p + 2] = v[o + 2];
+        }
+        g.setAttribute(k, new THREE.BufferAttribute(out, z, q.normalized));
+      }
+    });
+    g.setIndex(new THREE.BufferAttribute(nv < 65536 ? new Uint16Array(idx) : idx, 1));
+    g.userData.stretta = true;
+    g.boundingBox = null;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), d.length() / 2 / s);
+    m.position.copy(c);
+    m.scale.setScalar(s);
+    m.updateMatrix();
+  });
 }
 
 /** Fonde pezzi già dipinti in una geometria per le istanze (il colore dei vertici fa da ombra). */

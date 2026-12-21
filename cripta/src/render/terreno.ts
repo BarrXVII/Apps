@@ -380,7 +380,7 @@ function texSuoli(): THREE.DataArrayTexture {
   suoli.magFilter = THREE.NearestFilter;
   suoli.minFilter = THREE.LinearMipmapLinearFilter;
   suoli.generateMipmaps = true;
-  suoli.anisotropy = 4;
+  suoli.anisotropy = 2;
   suoli.needsUpdate = true;
   suoli.userData.shared = true;
   return suoli;
@@ -409,7 +409,8 @@ export function texRumore(): THREE.DataTexture {
 
 // ───────────────────────── il terreno ─────────────────────────
 
-/** Mappa dei suoli: rgb = colore dell'erba della regione, alfa = tipo + 16 × distanza dalla riva (0-4). */
+/** Mappa dei suoli: rgb = colore dell'erba della regione, alfa = tipo + 16 × distanza dalla riva
+ * (0-4) + 128 se tutto attorno il suolo è lo stesso (lo shader salta la ricerca dei confini). */
 export function mappaSuoli(d: OverworldData): Uint8Array {
   const n = d.w * d.h;
   const out = new Uint8Array(n * 4);
@@ -431,7 +432,13 @@ export function mappaSuoli(d: OverworldData): Uint8Array {
     out[i * 4] = c[0];
     out[i * 4 + 1] = c[1];
     out[i * 4 + 2] = c[2];
-    out[i * 4 + 3] = d.ground[i] + 16 * Math.min(4, riva[i]);
+    const x = i % d.w, y = (i - x) / d.w;
+    let uguale = x > 0 && y > 0 && x < d.w - 1 && y < d.h - 1;
+    for (let b = -1; b <= 1 && uguale; b++) for (let a = -1; a <= 1; a++) {
+      const j = i + b * d.w + a;
+      if (d.ground[j] !== d.ground[i] || d.region[j] !== d.region[i] || Math.min(4, riva[j]) !== Math.min(4, riva[i])) uguale = false;
+    }
+    out[i * 4 + 3] = d.ground[i] + 16 * Math.min(4, riva[i]) + (uguale ? 128 : 0);
   }
   return out;
 }
@@ -472,82 +479,74 @@ uniform vec3 uTinte[${TIPI}];
 uniform float uQuota[${TIPI}];
 uniform vec2 uLati;
 varying vec2 vXZ;
-vec3 suolo(int k, vec3 erba, vec2 gx, vec2 gy) {
-  vec4 t = textureGrad(uSuoli, vec3(vXZ / ${SUOLO_LATO.toFixed(1)}, float(k)), gx, gy);
-  vec3 c = k == ${G.ERBA} ? erba : uTinte[k];
-  return mix(t.rgb, c * t.rgb * 2.0, t.a);
+vec3 tingi(int k, vec4 t, vec3 erba) {
+  return mix(t.rgb, (k == ${G.ERBA} ? erba : uTinte[k]) * t.rgb * 2.0, t.a);
 }
 `;
 
 const CORPO = `
 float suErba = 0.0;
+float passo = max(length(dFdx(vXZ)), length(dFdy(vXZ)));
+vec4 rumLargo = texture2D(uRumore, vXZ / 21.0);
 {
-  vec2 gx = dFdx(vXZ), gy = dFdy(vXZ);
-  float passo = max(length(gx), length(gy));
   // si ragiona sul pixel della texture: i confini restano pixel art, ma fitta
   vec2 ps = (floor(vXZ * ${SUOLO_PX.toFixed(1)}) + 0.5) / ${SUOLO_PX.toFixed(1)};
-  vec4 n1 = texture2D(uRumore, ps / 21.0);
-  vec4 n2 = texture2D(uRumore, ps / 5.3);
-  vec4 n3 = texture2D(uRumore, ps / 1.9);
+  vec2 uvS = vXZ / ${SUOLO_LATO.toFixed(1)};
   ivec2 lim = ivec2(uLati) - 1;
-  ivec2 casa = clamp(ivec2(floor(ps)), ivec2(0), lim);
-  int mio = int(texelFetch(uMappa, casa, 0).a * 255.0 + 0.5) & 15;
-  // assi di ponti e passerelle: tagliate dritte sulla casella
-  bool assi = mio == ${G.PONTE} || mio == ${G.TAVOLATO};
-  vec2 q = ps + (n2.rg - 0.5) * 0.75 + (n3.ba - 0.5) * 0.42 - 0.5;
-  ivec2 b = ivec2(floor(q));
-  vec2 f = q - vec2(b);
-  int T[4];
-  float P[4];
-  vec3 erba = vec3(0.0);
-  float riva = 0.0;
-  for (int i = 0; i < 4; i++) {
-    ivec2 o = ivec2(i & 1, i >> 1);
-    vec4 m = texelFetch(uMappa, clamp(b + o, ivec2(0), lim), 0);
-    int a = int(m.a * 255.0 + 0.5);
-    float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-    erba += m.rgb * w;
-    riva += float(a >> 4) * w;
-    T[i] = a & 15;
-    // le assi non sbordano mai nelle caselle vicine
-    if (!assi && (T[i] == ${G.PONTE} || T[i] == ${G.TAVOLATO})) T[i] = mio;
-    P[i] = w;
-  }
+  vec4 mia = texelFetch(uMappa, clamp(ivec2(floor(ps)), ivec2(0), lim), 0);
+  int bit = int(mia.a * 255.0 + 0.5);
+  int mio = bit & 15;
   int t1 = mio, t2 = mio;
-  float w1 = 1.0, w2 = 0.0;
-  if (!assi) {
-    w1 = 0.0;
-    for (int i = 0; i < 4; i++) {
-      float s = 0.0;
-      for (int j = 0; j < 4; j++) if (T[j] == T[i]) s += P[j];
-      if (s > w1 + 0.0001) { if (T[i] != t1) { t2 = t1; w2 = w1; } t1 = T[i]; w1 = s; }
-      else if (T[i] != t1 && s > w2) { t2 = T[i]; w2 = s; }
+  float w1 = 1.0, w2 = 0.0, riva = float((bit >> 4) & 7);
+  vec3 erba = mia.rgb;
+  // in mezzo a un prato o a una piazza (quasi tutto lo schermo) non c'è nessun confine da cercare
+  if (bit < 128) {
+    vec2 q = ps + (texture2D(uRumore, ps / 5.3).rg - 0.5) * 0.75 + (texture2D(uRumore, ps / 1.9).ba - 0.5) * 0.42 - 0.5;
+    ivec2 b = ivec2(floor(q));
+    vec2 f = q - vec2(b);
+    vec4 A = texelFetch(uMappa, clamp(b, ivec2(0), lim), 0), B = texelFetch(uMappa, clamp(b + ivec2(1, 0), ivec2(0), lim), 0);
+    vec4 C = texelFetch(uMappa, clamp(b + ivec2(0, 1), ivec2(0), lim), 0), D = texelFetch(uMappa, clamp(b + ivec2(1, 1), ivec2(0), lim), 0);
+    vec4 P = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+    erba = A.rgb * P.x + B.rgb * P.y + C.rgb * P.z + D.rgb * P.w;
+    ivec4 a = ivec4(vec4(A.a, B.a, C.a, D.a) * 255.0 + 0.5);
+    riva = dot(vec4((a >> 4) & 7), P);
+    // le assi di ponti e passerelle si tagliano dritte sulla casella e non sbordano mai
+    if (mio != ${G.PONTE} && mio != ${G.TAVOLATO}) {
+      vec4 T = vec4(a & 15);
+      vec4 legno = step(abs(T - ${G.PONTE.toFixed(1)}), vec4(0.5)) + step(abs(T - ${G.TAVOLATO.toFixed(1)}), vec4(0.5));
+      T = mix(T, vec4(float(mio)), legno);
+      // peso di ogni suolo tra i quattro angoli: il primo vince, il secondo sta oltre il confine
+      vec4 S = vec4(dot(step(abs(T - T.x), vec4(0.5)), P), dot(step(abs(T - T.y), vec4(0.5)), P), dot(step(abs(T - T.z), vec4(0.5)), P), dot(step(abs(T - T.w), vec4(0.5)), P));
+      w1 = max(max(S.x, S.y), max(S.z, S.w));
+      float v = S.x >= w1 ? T.x : S.y >= w1 ? T.y : S.z >= w1 ? T.z : T.w;
+      vec4 R = S * step(vec4(0.5), abs(T - v));
+      w2 = max(max(R.x, R.y), max(R.z, R.w));
+      float u = w2 <= 0.0 ? v : R.x >= w2 ? T.x : R.y >= w2 ? T.y : R.z >= w2 ? T.z : T.w;
+      t1 = int(v + 0.5);
+      t2 = int(u + 0.5);
     }
   }
-  vec2 sx = gx / ${SUOLO_LATO.toFixed(1)}, sy = gy / ${SUOLO_LATO.toFixed(1)};
   suErba = t1 == ${G.ERBA} ? 1.0 : 0.0;
-  vec3 c = suolo(t1, erba, sx, sy);
-  float marg = w1 - w2;
-  if (w2 > 0.0 && t2 != t1) {
-    float su = uQuota[t2] - uQuota[t1];
+  vec3 c = tingi(t1, texture(uSuoli, vec3(uvS, float(t1))), erba);
+  if (w2 > 0.0) {
+    float marg = w1 - w2, su = uQuota[t2] - uQuota[t1];
     // il suolo più alto fa ombra su quello più basso, e il suo orlo prende un filo di luce
     if (su > 0.3) c *= mix(0.62, 1.0, smoothstep(0.02, 0.42, marg));
     else if (su < -0.3) c *= mix(1.1, 1.0, step(0.13, marg));
     if (t2 == ${G.ACQUA}) c *= mix(0.66, 1.0, smoothstep(0.05, 0.7, marg));
     // da lontano il confine si sfuma, così non luccica camminando
     float k = passo * 1.6;
-    if (marg < k) c = mix(c, suolo(t2, erba, sx, sy), 0.5 - 0.5 * marg / k);
+    if (marg < k) c = mix(c, tingi(t2, textureLod(uSuoli, vec3(uvS, float(t2)), log2(max(1.0, passo * ${SUOLO_PX.toFixed(1)}))), erba), 0.5 - 0.5 * marg / k);
+    if (t1 == ${G.ACQUA}) {
+      // bassi chiari vicino a riva, con una riga di schiuma rotta
+      c = mix(c, uTinte[${G.SABBIA}] * vec3(0.62, 0.72, 0.7), 0.4 * (1.0 - smoothstep(0.0, 0.42, marg)));
+      if (marg > 0.05 && marg < 0.14 && rumLargo.a + fract(ps.x * 2.7 + ps.y * 1.9) * 0.3 > 0.52) c = mix(c, vec3(0.86, 0.9, 0.9), 0.55);
+    }
   }
-  if (t1 == ${G.ACQUA}) {
-    // bassi chiari vicino a riva, cupa al largo, con una riga di schiuma rotta
-    float pf = clamp(riva / 3.0, 0.0, 1.0);
-    c *= mix(1.3, 0.72, smoothstep(0.0, 1.0, pf));
-    c = mix(c, uTinte[${G.SABBIA}] * vec3(0.62, 0.72, 0.7), 0.4 * (1.0 - smoothstep(0.0, 0.42, w2 > 0.0 ? marg : 1.0)));
-    if (w2 > 0.0 && marg > 0.05 && marg < 0.14 && n3.r > 0.44) c = mix(c, vec3(0.86, 0.9, 0.9), 0.55);
-  }
+  if (t1 == ${G.ACQUA}) c *= mix(1.3, 0.72, smoothstep(0.0, 1.0, riva / 3.0));
   // chiazze larghe: il disegno che si ripete non si riconosce più
-  c *= 0.9 + (n1.r - 0.5) * 0.3 + (n2.b - 0.5) * 0.14;
-  if (t1 == ${G.ERBA}) c *= mix(vec3(1.0), vec3(1.12, 1.03, 0.82), smoothstep(0.62, 0.85, n1.b));
+  c *= 0.9 + (rumLargo.r - 0.5) * 0.36;
+  c *= mix(vec3(1.0), vec3(1.12, 1.03, 0.82), suErba * smoothstep(0.62, 0.85, rumLargo.b));
   c *= 1.0 - texture2D(uOmbre, vXZ / uLati).r;
   // i colori sono scritti in sRGB: si passa allo spazio lineare delle luci
   c = clamp(c, 0.0, 1.0);
