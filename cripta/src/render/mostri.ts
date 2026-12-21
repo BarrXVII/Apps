@@ -6,6 +6,8 @@ import type { EnemyDef } from '../game/enemies';
 import { at, group, shade, type Kit, type Rig } from './models';
 import { curve, decal, onProfile, oval, profile, ribbon, sheet, wrap, type LoftOpts, type Profile, type Ring, type V3 } from './forme';
 import { BONE, IRON, LEATHER, METAL, WOOD, hand, mix } from './umani';
+import { annegato, bossAres, bossRatto, cinghiale, ghoul, goblin, mummia, rospo, scheletro, sciamano, topo, troll, yeti } from './mostri2';
+import { avvoltoio, bossCristallo, bossGolem, bossSpore, cavaliere, cristallino, diavoletto, falena, fantasma, fungo, golemRoccia, melma, pipistrello, ragno, scorpione, verme, wyrm } from './mostri3';
 
 export type MatOpt = Parameters<Kit['mat']>[1];
 
@@ -366,4 +368,39 @@ function orco(x: Ctx): Rig {
 export const MOSTRI: Partial<Record<string, (x: Ctx) => Rig>> = {
   lupo,
   orco,
+  cinghiale,
+  topo,
+  rospo,
+  goblin,
+  troll,
+  'boss-troll': troll,
+  ghoul,
+  annegato,
+  yeti,
+  sciamano,
+  scheletro,
+  arciere: scheletro,
+  mummia,
+  'boss-ratto': bossRatto,
+  'boss-ares': bossAres,
+  pipistrello,
+  diavoletto,
+  avvoltoio,
+  falena,
+  'golem-roccia': golemRoccia,
+  'boss-golem': bossGolem,
+  cristallino,
+  'boss-cristallo': bossCristallo,
+  melma,
+  fungo,
+  'boss-spore': bossSpore,
+  verme,
+  'boss-verme': verme,
+  ragno,
+  'boss-ragno': ragno,
+  scorpione,
+  'boss-scorpione': scorpione,
+  fantasma,
+  'boss-cavaliere': cavaliere,
+  'boss-wyrm': wyrm,
 };
