@@ -18,7 +18,7 @@ export interface PetHooks {
   onClose(): void;
 }
 
-const ICON: Record<string, string> = { lupo: '🐺', corvo: '🐦', gatto: '🐈', cinghiale: '🐗', gufo: '🦉', draghetto: '🐉' };
+const ICON: Record<string, string> = { lupo: '🐺', corvo: '🐦', gatto: '🐈', cinghiale: '🐗', gufo: '🦉', draghetto: '🐉', ares: '🐈' };
 
 export function petDialog(parent: HTMLElement, hooks: PetHooks) {
   const p = hooks.profile;

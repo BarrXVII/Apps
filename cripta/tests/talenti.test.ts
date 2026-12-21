@@ -19,7 +19,8 @@ import {
   talentTree,
   whyNot,
 } from '../src/game/talents';
-import { PETS, PET_REST, activePetSpec, dirName, feedPet, petLevel, petOf, spawnPet } from '../src/game/pets';
+import { PETS, PET_REST, activePetSpec, buyPetOffer, dirName, feedPet, giveAresCub, petLevel, petOf, petOffers, spawnPet } from '../src/game/pets';
+import { generateInterior } from '../src/game/interiors';
 
 const d = generateOverworld();
 
@@ -345,5 +346,60 @@ describe('compagni in due', () => {
     w.step(1 / 60);
     expect(w.units.includes(his)).toBe(false);
     expect(w.units.includes(mine)).toBe(true);
+  });
+});
+
+describe('Ares e il suo cucciolo', () => {
+  it('il cucciolo non si compra e arriva una volta sola', () => {
+    const p = newProfile();
+    expect(petOffers(p).some((o) => o.id === 'pet:ares')).toBe(false);
+    expect(buyPetOffer('pet:ares', p)).toBe('Non c’è più');
+    expect(giveAresCub(p)).toBe('Aresino');
+    expect(p.pets!.filter((o) => o.sp === 'ares').length).toBe(1);
+    expect(activePetSpec(p)?.sp).toBe('ares');
+    expect(giveAresCub(p)).toBeNull();
+    expect(p.pets!.filter((o) => o.sp === 'ares').length).toBe(1);
+    // e resta così dopo il salvataggio
+    const back = loadProfile(storage(p) as unknown as Storage);
+    expect(back.aresCub).toBe(true);
+    expect(giveAresCub(back)).toBeNull();
+  });
+
+  it('Ares torna nella sua grotta anche dopo essere stato sconfitto', () => {
+    const cave = d.buildings.find((b) => b.boss === 'boss-ares')!;
+    expect(cave).toBeTruthy();
+    const inside = generateInterior(cave, false, false);
+    expect(inside.spawns.some((s) => s.enemyId === 'boss-ares')).toBe(true);
+  });
+
+  it('la zampata di brace incendia il bersaglio e chi gli sta attorno', () => {
+    const w = new World(d, [makeSlot('bruno', 5, 'base')], 1, newRunState());
+    w.units = w.units.filter((u) => u.team !== 'mostri');
+    const c = d.camps.find((x) => !x.boss && x.region === 'prati')!;
+    for (let r = 0; r < 8; r++) {
+      const x = c.x + 0.5 + r;
+      const z = c.y + 0.5;
+      if (![[0, 0], [3, 0], [2, 0], [2, 0.6], [2, 0.8], [2, 1.4], [-1, 0], [1, 0]].some(([dx, dz]) => w.solidAt(x + dx, z + dz))) {
+        w.hero.x = x;
+        w.hero.z = z;
+        break;
+      }
+    }
+    const pet = spawnPet(w, w.team, { sp: 'ares', name: 'Aresino', lvl: 1 })!;
+    expect(pet).toBeTruthy();
+    const h = w.hero;
+    const foes = [0, 1].map((i) => {
+      const f = w.spawnEnemy(ENEMY_BY_ID.lupo, h.x + 2, h.z + i * 0.8);
+      f.awake = true;
+      f.spd = 0;
+      f.attackCd = 999;
+      f.maxHp = f.hp = 99999;
+      return f;
+    });
+    for (let i = 0; i < 300; i++) {
+      w.step(1 / 60);
+      w.events.length = 0;
+    }
+    expect(foes.every((f) => f.hp < 99999)).toBe(true);
   });
 });

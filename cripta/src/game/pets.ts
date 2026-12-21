@@ -5,7 +5,7 @@ import type { GameEvent, HeroSlot, Unit, World } from './combat';
 import type { Profile } from './save';
 import type { Offer, Bought } from './shops';
 
-export type PetSpecies = 'lupo' | 'corvo' | 'gatto' | 'cinghiale' | 'gufo' | 'draghetto';
+export type PetSpecies = 'lupo' | 'corvo' | 'gatto' | 'cinghiale' | 'gufo' | 'draghetto' | 'ares';
 
 export interface PetDef {
   id: PetSpecies;
@@ -30,6 +30,8 @@ export interface PetDef {
   /** vola: passa sopra muri e alberi */
   fly: boolean;
   color: string;
+  /** non si compra: è un dono (Ares lo lascia alla sua sconfitta) */
+  gift?: boolean;
 }
 
 export const PETS: PetDef[] = [
@@ -39,6 +41,7 @@ export const PETS: PetDef[] = [
   { id: 'cinghiale', name: 'Cinghialetto', defaultName: 'Tartufo', desc: 'Piccolo ma testardo: carica a testa bassa.', perk: 'La carica spinge via i nemici.', price: 800, fame: 4, hp: 0.8, atk: 0.22, spd: 4, r: 0.32, range: 0.4, rate: 0.8, crit: 0.05, fly: false, color: '#6b4a34' },
   { id: 'gufo', name: 'Gufo reale', defaultName: 'Saggio', desc: 'Vede al buio e sente l’oro sotto terra.', perk: 'Cura piano la squadra e fiuta i tesori.', price: 900, fame: 5, hp: 0.35, atk: 0.12, spd: 4.6, r: 0.24, range: 0.5, rate: 1, crit: 0.05, fly: true, color: '#b08a5a' },
   { id: 'draghetto', name: 'Draghetto di brace', defaultName: 'Favilla', desc: 'Un cucciolo di drago dei Picchi di Cenere. Sputa scintille.', perk: 'Sputa fuoco che brucia.', price: 1600, fame: 8, hp: 0.5, atk: 0.24, spd: 4.4, r: 0.28, range: 2.6, rate: 0.9, crit: 0.05, fly: true, color: '#c8452a' },
+  { id: 'ares', name: 'Aresino di brace', defaultName: 'Aresino', desc: 'Il cucciolo di Ares: un micio rosso tigrato col pelo che arde. Ti ha scelto dopo che hai battuto suo padre.', perk: 'Le zampate bruciano e scoppiano in fiamme attorno al bersaglio.', price: 0, fame: 0, hp: 0.6, atk: 0.26, spd: 4.8, r: 0.27, range: 0.45, rate: 1.3, crit: 0.2, fly: false, color: '#e8862f', gift: true },
 ];
 export const PET_BY_ID = Object.fromEntries(PETS.map((p) => [p.id, p])) as Record<PetSpecies, PetDef>;
 
@@ -131,6 +134,32 @@ export function cleanPets(p: Profile): void {
   if (p.activePet === undefined) delete p.activePet;
   p.petFood = typeof p.petFood === 'number' && isFinite(p.petFood) ? Math.max(0, Math.min(99, Math.floor(p.petFood))) : 0;
   p.petAccs = Array.isArray(p.petAccs) ? [...new Set(p.petAccs.filter((x) => typeof x === 'string' && PET_ACC_BY_ID[x]))] : [];
+  // il dono di Ares è uno solo: se ne restassero due (salvataggi vecchi), tiene il primo
+  const firstAres = p.pets.findIndex((o) => o.sp === 'ares');
+  if (firstAres >= 0) {
+    p.aresCub = true;
+    const act = p.pets[p.activePet ?? -1];
+    p.pets = p.pets.filter((o, i) => o.sp !== 'ares' || i === firstAres);
+    const ai = act ? p.pets.indexOf(act) : -1;
+    p.activePet = ai >= 0 ? ai : p.pets.length ? 0 : undefined;
+    if (p.activePet === undefined) delete p.activePet;
+  }
+  if (p.aresCub !== true) delete p.aresCub;
+}
+
+/** Ares sconfitto: la prima volta lascia il suo cucciolo, che si unisce subito alla squadra. */
+export function giveAresCub(p: Profile): string | null {
+  if (p.aresCub) return null;
+  const d = PET_BY_ID.ares;
+  const pets = (p.pets ??= []);
+  if (pets.some((o) => o.sp === 'ares')) {
+    p.aresCub = true;
+    return null;
+  }
+  p.aresCub = true;
+  pets.push({ sp: 'ares', name: d.defaultName, bond: 0 });
+  p.activePet = pets.length - 1;
+  return d.defaultName;
 }
 
 /** Un bocconcino al compagno attivo: più legame. */
@@ -159,7 +188,8 @@ export function patPet(p: Profile): boolean {
 export function petOffers(p: Profile): Offer[] {
   const out: Offer[] = [];
   const owned = new Set((p.pets ?? []).map((o) => o.sp));
-  for (const d of PETS)
+  for (const d of PETS) {
+    if (d.gift) continue;
     out.push({
       id: `pet:${d.id}`,
       name: d.name,
@@ -169,6 +199,7 @@ export function petOffers(p: Profile): Offer[] {
       owned: owned.has(d.id),
       locked: p.fame < d.fame ? `serve fama ${d.fame}` : undefined,
     });
+  }
   out.push({ id: 'pet-food', name: PET_FOOD.name, desc: `Rafforzano il legame: il compagno sale di livello. Ne hai ${p.petFood ?? 0}.`, price: PET_FOOD.price, tag: 'cibo', locked: (p.petFood ?? 0) >= 99 ? 'ne hai troppi' : undefined });
   for (const a of PET_ACCS) out.push({ id: `acc:${a.id}`, name: a.name, desc: a.desc, price: a.price, tag: a.kind, owned: (p.petAccs ?? []).includes(a.id) });
   return out;
@@ -178,7 +209,7 @@ export function petOffers(p: Profile): Offer[] {
 export function buyPetOffer(id: string, p: Profile): Bought | string {
   if (id.startsWith('pet:')) {
     const d = PET_BY_ID[id.slice(4) as PetSpecies];
-    if (!d) return 'Non c’è più';
+    if (!d || d.gift) return 'Non c’è più';
     const pets = (p.pets ??= []);
     pets.push({ sp: d.id, name: d.defaultName, bond: 0 });
     // il primo compagno viene subito con te; gli altri aspettano nel serraglio di casa
@@ -324,7 +355,7 @@ export function petPat(w: World, u: Unit) {
   w.events.push({ k: 'testo', x: u.x, z: u.z, text: '♥', color: '#ff7aa8' });
 }
 
-const PERK_TEXT: Partial<Record<PetSpecies, string>> = { lupo: 'Morso!', gatto: 'Graffio!', cinghiale: 'Carica!', corvo: 'Becco!', gufo: 'Artigli!', draghetto: 'Fuoco!' };
+const PERK_TEXT: Partial<Record<PetSpecies, string>> = { lupo: 'Morso!', gatto: 'Graffio!', cinghiale: 'Carica!', corvo: 'Becco!', gufo: 'Artigli!', draghetto: 'Fuoco!', ares: 'Zampata di brace!' };
 
 /** Un passo del compagno: segue l'eroe come una molla, combatte i nemici vicini, usa il suo dono. */
 export function updatePet(w: World, u: Unit, dt: number) {
@@ -504,7 +535,7 @@ function strike(w: World, u: Unit, d: PetDef, m: Mem) {
   let mul = 1;
   if (d.id === 'cinghiale') mul = 1.2;
   if (d.id === 'draghetto') mul = 0.7;
-  const dmg = w.damage(u, t, u.atk * mul, { fromHit: true, color: d.id === 'draghetto' ? '#ff8a3c' : '#ffe6b8' });
+  const dmg = w.damage(u, t, u.atk * mul, { fromHit: true, color: d.id === 'draghetto' || d.id === 'ares' ? '#ff8a3c' : '#ffe6b8' });
   if (dmg <= 0 || t.dead) return;
   if (d.id === 'lupo') api.slow(t, 2, 0.4);
   else if (d.id === 'cinghiale') {
@@ -513,9 +544,19 @@ function strike(w: World, u: Unit, d: PetDef, m: Mem) {
   } else if (d.id === 'draghetto') {
     api.burn(t, 3, u.atk * 0.3);
     w.events.push({ k: 'boom', x: t.x, z: t.z, r: 0.5, color: '#ff8a3c' });
+  } else if (d.id === 'ares') {
+    // zampata di brace: il bersaglio prende fuoco e la fiammata lambisce chi gli sta attorno
+    api.burn(t, 3, u.atk * 0.25);
+    w.events.push({ k: 'boom', x: t.x, z: t.z, r: 1.1, color: '#ff8a3c' });
+    for (const o of w.units) {
+      if (o === t || o.dead || o.team !== t.team || o.kind === 'compagno') continue;
+      if (dist(o.x, o.z, t.x, t.z) > 1.6 + o.r) continue;
+      w.damage(u, o, u.atk * 0.45, { fromHit: true, color: '#ff8a3c' });
+      if (!o.dead) api.burn(o, 2, u.atk * 0.15);
+    }
   }
   if (api.rand() < 0.12) w.events.push({ k: 'testo', x: u.x, z: u.z, text: PERK_TEXT[d.id] ?? '!', color: '#ffe6b8' });
-  w.events.push({ k: 'suono', s: d.id === 'draghetto' ? 'fuoco' : d.fly ? 'ali' : 'morso' });
+  w.events.push({ k: 'suono', s: d.id === 'draghetto' || d.id === 'ares' ? 'fuoco' : d.fly ? 'ali' : 'morso' });
 }
 
 /** Doni che non c'entrano col morso: cure del gufo, tesori, monete del corvo. */

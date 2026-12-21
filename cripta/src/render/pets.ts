@@ -216,9 +216,11 @@ export function buildPet(sp: PetSpecies, acc?: string): PetRig {
   const k = new Kit();
   let rig: PetRig;
   const base = (r: Omit<PetRig, 'mats' | 'hover' | 'kind' | 'species'>, kind: Rig['kind']): PetRig => ({ ...r, mats: k.mats, hover: 0, kind, species: sp });
-  if (sp === 'lupo' || sp === 'gatto' || sp === 'cinghiale') {
+  if (sp === 'lupo' || sp === 'gatto' || sp === 'cinghiale' || sp === 'ares') {
     const spec: QuadSpec =
-      sp === 'lupo'
+      sp === 'ares'
+        ? { color: '#e07a2c', belly: '#f6dcb0', dark: '#9a3e14', len: 0.44, bw: 0.17, bh: 0.16, legLen: 0.19, legW: 0.055, head: 0.18, snout: 0.05, ear: 'gatto', tailSegs: 5, tailLen: 0.46, tailW: 0.05, tailUp: -0.75, eye: '#ffd23f' }
+        : sp === 'lupo'
         ? { color: '#8f98a3', belly: '#d8dde2', dark: '#4e5560', len: 0.56, bw: 0.22, bh: 0.22, legLen: 0.25, legW: 0.07, head: 0.2, snout: 0.15, ear: 'punta', tailSegs: 3, tailLen: 0.34, tailW: 0.075, tailUp: 0.5, eye: '#e0b040' }
         : sp === 'gatto'
           ? { color: '#9a7650', belly: '#e8d6b8', dark: '#4a3424', len: 0.42, bw: 0.15, bh: 0.15, legLen: 0.19, legW: 0.05, head: 0.16, snout: 0.05, ear: 'gatto', tailSegs: 4, tailLen: 0.42, tailW: 0.045, tailUp: -0.8, eye: '#8cd04a' }
@@ -228,6 +230,24 @@ export function buildPet(sp: PetSpecies, acc?: string): PetRig {
       // strisce del soriano selvatico e baffi
       for (let i = 0; i < 4; i++) q.body.add(at(k.box(spec.bw + 0.012, 0.03, 0.03, spec.dark), 0, q.midY + spec.bh * 0.35, 0.12 - i * 0.08));
       for (const x of [-1, 1]) q.head.add(at(k.box(0.06, 0.005, 0.005, '#d8d0c0'), x * 0.065, -0.035, 0.11, 0, x * 0.3, 0));
+    } else if (sp === 'ares') {
+      // il cucciolo di Ares: rosso tigrato come il padre, strisce che covano brace,
+      // ciuffi di fiamma sulle orecchie e la punta della coda accesa
+      for (let i = 0; i < 4; i++) {
+        q.body.add(at(k.box(spec.bw + 0.014, 0.03, 0.032, spec.dark), 0, q.midY + spec.bh * 0.36, 0.13 - i * 0.08));
+        q.body.add(at(k.box(spec.bw * 0.5, 0.012, 0.014, '#ff8a3c', { emissive: '#ff5a1a', ei: 0.9 }), 0, q.midY + spec.bh * 0.52, 0.13 - i * 0.08));
+      }
+      // baffi chiari
+      for (const x of [-1, 1]) {
+        q.head.add(at(k.box(0.07, 0.005, 0.005, '#fff0d8'), x * 0.075, -0.03, 0.11, 0, x * 0.3, 0));
+        q.head.add(at(k.box(0.06, 0.005, 0.005, '#fff0d8'), x * 0.075, -0.045, 0.11, 0, x * 0.3, -x * 0.2));
+      }
+      // la M sulla fronte del soriano
+      for (const x of [-1, 0, 1]) q.head.add(at(k.box(0.012, 0.04, 0.008, spec.dark), x * 0.028, 0.045, 0.083, 0, 0, x * 0.35));
+      for (const e of q.ears) e.add(at(k.cone(0.02, 0.06, '#ffb347', { emissive: '#ff7a1a', ei: 1.2 }, 4), 0, 0.12, 0));
+      const tip = q.tail[q.tail.length - 1];
+      tip.add(at(k.cone(0.05, 0.13, '#ff8a3c', { emissive: '#ff5a1a', ei: 1.6 }, 5), 0, 0.02, -0.1, -Math.PI / 2 - 0.5, 0, 0));
+      tip.add(at(k.cone(0.028, 0.09, '#ffe08a', { emissive: '#ffb347', ei: 1.8 }, 4), 0, 0.03, -0.13, -Math.PI / 2 - 0.5, 0, 0));
     } else if (sp === 'cinghiale') {
       // zanne, cresta di setole e grugno rosa
       for (const x of [-1, 1]) q.head.add(at(k.cone(0.018, 0.08, '#f2ead8', {}, 4), x * 0.06, -0.05, 0.26, -0.5, 0, 0));
@@ -237,7 +257,7 @@ export function buildPet(sp: PetSpecies, acc?: string): PetRig {
       // collare di pelo sul collo del lupo
       q.body.add(at(k.box(spec.bw * 1.1, spec.bh * 0.9, 0.12, '#a8b0ba'), 0, q.midY + 0.03, spec.len * 0.32));
     }
-    accessory(k, q.body, acc, 0, q.headY - spec.head * 0.25, spec.len * 0.36, sp === 'gatto' ? 0.07 : sp === 'lupo' ? 0.11 : 0.13, -0.35);
+    accessory(k, q.body, acc, 0, q.headY - spec.head * 0.25, spec.len * 0.36, sp === 'gatto' || sp === 'ares' ? 0.07 : sp === 'lupo' ? 0.11 : 0.13, -0.35);
     rig = base({ root: q.root, body: q.body, head: q.head, jaw: q.jaw, extraLegs: q.paws, sway: q.ears, wag: q.tail, height: q.headY + 0.15, paws: q.paws, ears: q.ears, tail: q.tail, flaps: [], fly: false, air: 0, stride: spec.legLen * 2.6, legLen: spec.legLen, style: 'morso' }, 'quadrupede');
   } else if (sp === 'corvo' || sp === 'gufo') {
     const spec: BirdSpec =
@@ -288,7 +308,7 @@ export function buildPet(sp: PetSpecies, acc?: string): PetRig {
   return outline(compactRig(rig)) as PetRig;
 }
 
-const SIZE: Record<PetSpecies, number> = { lupo: 1.45, gatto: 1.3, cinghiale: 1.35, corvo: 1.3, gufo: 1.25, draghetto: 1.4 };
+const SIZE: Record<PetSpecies, number> = { lupo: 1.45, gatto: 1.3, cinghiale: 1.35, corvo: 1.3, gufo: 1.25, draghetto: 1.4, ares: 1.4 };
 
 // ───────────────────────── animazione ─────────────────────────
 
@@ -455,7 +475,7 @@ export function animatePet(rig: PetRig, u: Unit, t: number, dt: number) {
 
   // ── coda: scodinzola, segue le curve in ritardo, si arriccia quando dorme ──
   const wagF = sitting ? 15 : u.moving ? 6 : 3;
-  const wagA = sitting ? 0.55 : rig.species === 'gatto' ? 0.12 : rig.species === 'cinghiale' ? 0.5 : 0.22;
+  const wagA = sitting ? 0.55 : rig.species === 'gatto' || rig.species === 'ares' ? 0.12 : rig.species === 'cinghiale' ? 0.5 : 0.22;
   const target = -s.yawV * 0.14;
   s.tailV += ((target - s.tail) * 70) * dt - s.tailV * Math.min(1, dt * 10);
   s.tail += s.tailV * dt;
@@ -463,7 +483,7 @@ export function animatePet(rig: PetRig, u: Unit, t: number, dt: number) {
     const delay = i * 0.7;
     seg.rotation.y += Math.sin(t * wagF - delay + s.seed * 3) * wagA * (1 - lie) + s.tail * (1 + i * 0.4) + lie * (i ? 0.6 : 0.9);
     // la coda del gatto disegna una S lenta; quella del lupo si alza quando è contento
-    if (rig.species === 'gatto') seg.rotation.x += Math.sin(t * 1.3 - delay) * 0.12;
+    if (rig.species === 'gatto' || rig.species === 'ares') seg.rotation.x += Math.sin(t * 1.3 - delay) * 0.12;
     seg.rotation.x += sit * (i === 0 ? -0.35 : 0) + lie * (i === 0 ? -0.3 : 0.05) + walk * (i === 0 ? 0.15 : 0);
   });
 

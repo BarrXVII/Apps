@@ -142,6 +142,8 @@ export interface Profile {
   petFood?: number;
   /** collari e bandane comprati */
   petAccs?: string[];
+  /** il gattino di brace, dono di Ares: arriva una volta sola, alla prima vittoria dopo l'aggiornamento */
+  aresCub?: boolean;
   // --- storia, legami e scelte ---
   /** il mistero di Pietranera: indizi, bivi morali, amicizie, visioni e finale (src/game/story.ts) */
   storia?: StoryState;
