@@ -3,6 +3,7 @@
 // Il corpo è un solido di rotazione con i colori della specie dipinti vertice per vertice
 // (dorso, ventre, strisce o macchie), e si piega davvero quando la coda sbatte.
 import * as THREE from 'three';
+import { telaNitida } from './nitido';
 import { FISH_DEF, sizeK, type FishDef } from '../game/fish';
 import { loft, profile as sagoma, sheet, type Profile, type Ring, type V3 } from './forme';
 
@@ -45,18 +46,9 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
   if (!f) return null;
   const canvas = document.createElement('canvas');
   canvas.className = 'catch-3d';
-  canvas.width = w;
-  canvas.height = hgt;
-  let renderer: THREE.WebGLRenderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'low-power' });
-  } catch {
-    return null;
-  }
-  renderer.setPixelRatio(1);
-  renderer.setSize(w, hgt, false);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  const nitido = telaNitida(canvas, w, hgt, 1.15);
+  if (!nitido) return null;
+  const renderer = nitido.renderer;
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(32, w / hgt, 0.1, 40);
   cam.position.set(0, -0.1, 4.6);
@@ -81,7 +73,6 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
     c.width = c.height = size;
     draw(c.getContext('2d')!);
     const t = keep(new THREE.CanvasTexture(c));
-    t.magFilter = THREE.NearestFilter;
     return t;
   };
   const haloTex = soft((g) => {
@@ -322,6 +313,7 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
     raf = requestAnimationFrame(loop);
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
+    nitido.passo((now - last) / 1000);
     last = now;
     t += dt;
     // tirato su dall'acqua con uno strattone, poi dondola sulla lenza

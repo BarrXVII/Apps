@@ -518,31 +518,3 @@ export class PixelPipeline {
     this.renderer.render(this.quadScene, this.quadCam);
   }
 }
-
-/** Ritratti delle carte: colore a 15 bit con retinatura, bordi netti, senza contorno (come i render dei giochi anni '90). */
-export function pixelateSprite(src: HTMLCanvasElement): HTMLCanvasElement {
-  const w = src.width;
-  const h = src.height;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d')!;
-  g.drawImage(src, 0, 0);
-  const img = g.getImageData(0, 0, w, h);
-  const d = img.data;
-  const L = 31;
-  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const p = (y * w + x) * 4;
-      if (d[p + 3] <= 110) {
-        d[p + 3] = 0;
-        continue;
-      }
-      const b = bayer[(y & 3) * 4 + (x & 3)] / 16 - 0.5;
-      for (let k = 0; k < 3; k++) d[p + k] = Math.max(0, Math.min(255, Math.floor((d[p + k] / 255) * L + 0.5 + b) * (255 / L)));
-      d[p + 3] = 255;
-    }
-  g.putImageData(img, 0, 0);
-  return c;
-}

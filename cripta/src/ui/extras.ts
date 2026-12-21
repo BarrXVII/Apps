@@ -154,19 +154,13 @@ export interface BestiaryHooks {
 /** Medaglione del mostro: i suoi due colori col suo volto (o un punto di domanda finché non lo si conosce). */
 function beastBadge(color: string, accent: string, glyph: string, boss: boolean, id?: string) {
   const el = h('span', { class: `beast${boss ? ' boss' : ''}`, style: `--c1:${color};--c2:${accent}` }, glyph);
-  if (id) volti.push([el, id]), volti.length === 1 && requestAnimationFrame(unVolto);
-  return el;
-}
-/** i volti si disegnano uno per fotogramma: l'elenco si apre subito, l'iniziale resta finché il volto è pronto */
-const volti: [HTMLElement, string][] = [];
-function unVolto() {
-  const t = performance.now();
-  // quelli già disegnati escono dalla memoria: se ne sistemano quanti ne stanno in pochi millisecondi
-  while (volti.length && performance.now() - t < 5) {
-    const [el, id] = volti.shift()!;
-    if (el.isConnected) el.replaceChildren(h('img', { src: enemyFace(id), alt: '' }));
+  // il volto si disegna in coda: l'elenco si apre subito, l'iniziale resta finché è pronto
+  if (id) {
+    const i = h('img', { src: enemyFace(id), alt: '' }) as HTMLImageElement;
+    i.addEventListener('load', () => i.naturalWidth > 1 && el.classList.add('volto'));
+    el.append(i);
   }
-  if (volti.length) requestAnimationFrame(unVolto);
+  return el;
 }
 
 /** Rivincite: grado, vittorie, tempo migliore e quando torna il boss. */

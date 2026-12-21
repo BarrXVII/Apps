@@ -4,6 +4,7 @@
 // che compaiono. L'elemento entra con un vortice del suo colore, la gemma con un tintinnio.
 // Renderer a parte, a bassa risoluzione e ingrandito a pixel netti come il resto del gioco.
 import * as THREE from 'three';
+import { telaNitida } from './nitido';
 import { incudine, martello } from './oggetti';
 import { buildWeapon, type WeaponLook } from './models';
 
@@ -67,18 +68,9 @@ const ease = {
 export function forgePreview(w = 150, hgt = 112): ForgePreview | null {
   const canvas = document.createElement('canvas');
   canvas.className = 'forge-3d';
-  canvas.width = w;
-  canvas.height = hgt;
-  let renderer: THREE.WebGLRenderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'low-power' });
-  } catch {
-    return null;
-  }
-  renderer.setPixelRatio(1);
-  renderer.setSize(w, hgt, false);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  const nitido = telaNitida(canvas, w, hgt, 1.15);
+  if (!nitido) return null;
+  const renderer = nitido.renderer;
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(36, w / hgt, 0.1, 40);
   const camBase = new THREE.Vector3(0.15, 1.95, 3.25);
@@ -287,6 +279,7 @@ export function forgePreview(w = 150, hgt = 112): ForgePreview | null {
     raf = requestAnimationFrame(loop);
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
+    nitido.passo((now - last) / 1000);
     last = now;
     t += dt;
     // azioni in coda, una dopo l'altra
