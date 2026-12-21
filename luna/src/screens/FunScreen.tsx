@@ -2,12 +2,18 @@ import { useFun } from '../components/fun/FunContext';
 import { BreathingWidget, GratitudeWidget, HabitsWidget, MoonWidget, WaterWidget } from '../components/fun/Widgets';
 import { WIDGETS, moonPhase, type WidgetId } from '../lib/fun';
 import { today } from '../lib/dates';
+import { BLOOM } from '../lib/games';
+import { HoroscopeWidget } from '../components/fun/Horoscope';
 
 const GAMES = [
   { id: 'word', name: 'Parola del giorno', emoji: '🔤', desc: '5 lettere, 6 tentativi', cls: 'tile-lilac' },
   { id: 'quiz', name: 'Quiz', emoji: '🧠', desc: 'Quanto ne sai del ciclo?', cls: 'tile-coral' },
   { id: 'memory', name: 'Memory', emoji: '🃏', desc: 'Trova le coppie', cls: 'tile-mint' },
   { id: 'bubbles', name: 'Bolle', emoji: '🫧', desc: 'Scoppia e rilassati', cls: 'tile-peach' },
+  { id: 'merge', name: 'Unisci i fiori', emoji: '🌸', desc: 'Dal seme alla luna piena', cls: 'tile-coral' },
+  { id: 'puzzle', name: 'Puzzle', emoji: '🧩', desc: 'Ricomponi la luna', cls: 'tile-lilac' },
+  { id: 'diff', name: 'Differenze', emoji: '🔎', desc: 'Trovane 5', cls: 'tile-peach' },
+  { id: 'snake', name: 'Serpente di stelle', emoji: '🌟', desc: 'Raccogli le lune', cls: 'tile-mint' },
 ] as const;
 
 export default function FunScreen() {
@@ -25,6 +31,16 @@ export default function FunScreen() {
       return { ...f, homeWidgets: a };
     });
   const wordDone = fun.word?.done && fun.word.date === today();
+  const record = (id: string): string | null => {
+    if (id === 'word' && wordDone) return 'Fatta oggi ✓';
+    if (id === 'quiz' && fun.quizBest) return `Record ${fun.quizBest}/10`;
+    if (id === 'bubbles' && fun.bubblesBest) return `Record ${fun.bubblesBest}`;
+    if (id === 'merge' && fun.mergeBest) return `Record ${fun.mergeBest} · ${BLOOM[fun.mergeTop].emoji}`;
+    if (id === 'snake' && fun.snakeBest) return `Record ${fun.snakeBest} 🌙`;
+    if (id === 'puzzle' && fun.puzzleBest['3']) return `3×3 in ${fun.puzzleBest['3'].moves} mosse`;
+    if (id === 'diff' && Object.keys(fun.diffBest).length) return `Record ${Math.min(...Object.values(fun.diffBest))}s`;
+    return null;
+  };
 
   return (
     <div className="fun">
@@ -42,7 +58,7 @@ export default function FunScreen() {
             <span className="game-emoji">{g.emoji}</span>
             <strong className="tile-mid display">{g.name}</strong>
             <span className="tile-sub">
-              {g.id === 'word' && wordDone ? 'Fatta oggi ✓' : g.id === 'quiz' && fun.quizBest ? `Record ${fun.quizBest}/10` : g.id === 'bubbles' && fun.bubblesBest ? `Record ${fun.bubblesBest}` : g.desc}
+              {record(g.id) ?? g.desc}
             </span>
             <span className="shape shape-circle" />
           </button>
@@ -50,6 +66,7 @@ export default function FunScreen() {
       </div>
 
       <h2 className="section-title">🧩 Widget</h2>
+      <HoroscopeWidget />
       <MoonWidget />
       <BreathingWidget />
       <WaterWidget full />

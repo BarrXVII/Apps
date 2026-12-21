@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { celebrate } from '../../lib/motion';
+import { HoroscopeWidget } from './Horoscope';
 import { addDays, formatShort, fromISO, today } from '../../lib/dates';
 import { moonPhase, quoteOfDay, streak, type WidgetId } from '../../lib/fun';
 import { useFun } from './FunContext';
@@ -30,7 +32,10 @@ export function WaterWidget({ full = false }: { full?: boolean }) {
   const { fun, update } = useFun();
   const t = today();
   const n = fun.water[t] ?? 0;
-  const set = (v: number) => update((f) => ({ ...f, water: { ...f.water, [t]: Math.max(0, Math.min(30, v)) } }));
+  const set = (v: number) => {
+    if (n < fun.waterGoal && v >= fun.waterGoal) celebrate('hearts');
+    update((f) => ({ ...f, water: { ...f.water, [t]: Math.max(0, Math.min(30, v)) } }));
+  };
   const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
   const st = streak((d) => (fun.water[d] ?? 0) >= fun.waterGoal);
   return (
@@ -92,7 +97,10 @@ export function HabitsWidget({ full = false }: { full?: boolean }) {
     update((f) => {
       const cur = new Set(f.habitLog[t] ?? []);
       if (cur.has(id)) cur.delete(id);
-      else cur.add(id);
+      else {
+        cur.add(id);
+        if (f.habits.every((h) => cur.has(h.id))) setTimeout(() => celebrate('stars'), 0);
+      }
       return { ...f, habitLog: { ...f.habitLog, [t]: [...cur] } };
     });
   const add = () => {
@@ -204,6 +212,7 @@ export function HomeWidgets() {
   if (!fun.homeWidgets.length) return null;
   const map: Record<WidgetId, () => React.ReactElement> = {
     moon: () => <MoonWidget />,
+    horoscope: () => <HoroscopeWidget />,
     water: () => <WaterWidget />,
     habits: () => <HabitsWidget />,
     gratitude: () => <GratitudeWidget />,

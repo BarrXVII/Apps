@@ -107,7 +107,16 @@ export default function AppearanceSheet({ settings, onSave, onClose }: { setting
             <Seg value={a.corners} options={[['round', 'Tonde'], ['soft', 'Morbide'], ['square', 'Squadrate']]} onChange={(corners) => set({ corners })} />
           </div>
           <Toggle on={a.decorations} onChange={(decorations) => set({ decorations })} label="Forme decorative" sub="Le bolle colorate sullo sfondo e nei riquadri" />
-          <Toggle on={a.animations} onChange={(animations) => set({ animations })} label="Animazioni" sub="Spegnile se preferisci un'app più ferma" />
+          <Toggle on={a.animations} onChange={(animations) => set({ animations })} label="Animazioni" sub="Spegnile tutte se preferisci un'app più ferma" />
+          {a.animations && (
+            <div className="sub-toggles">
+              <Toggle on={a.motion.buttons} onChange={(v) => set({ motion: { ...a.motion, buttons: v } })} label="Pulsanti vivi" sub="Rimbalzo e onda di colore al tocco" />
+              <Toggle on={a.motion.haptics} onChange={(v) => set({ motion: { ...a.motion, haptics: v } })} label="Vibrazione al tocco" sub="Solo sui telefoni che la supportano (non su iPhone)" />
+              <Toggle on={a.motion.reveal} onChange={(v) => set({ motion: { ...a.motion, reveal: v } })} label="Comparsa allo scorrimento" sub="Le card entrano mentre scorri" />
+              <Toggle on={a.motion.celebrate} onChange={(v) => set({ motion: { ...a.motion, celebrate: v } })} label="Festeggiamenti" sub="Coriandoli, cuori e stelline quando salvi o vinci" />
+              <Toggle on={a.motion.transitions} onChange={(v) => set({ motion: { ...a.motion, transitions: v } })} label="Transizioni" sub="Schermate che scivolano e anello che si riempie" />
+            </div>
+          )}
         </section>
 
         <section>

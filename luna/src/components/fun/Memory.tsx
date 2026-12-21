@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { celebrate } from '../../lib/motion';
 import { shuffle } from '../../lib/fun';
 import { useFun } from './FunContext';
 import Shell from './Shell';
@@ -49,6 +50,7 @@ export default function Memory({ onClose }: { onClose: () => void }) {
         setOpen([]);
         if (m.size === LEVELS[level]) {
           const seconds = Math.round((Date.now() - (start ?? Date.now())) / 1000);
+          celebrate('flowers');
           update((f) => {
             const prev = f.memoryBest[level];
             const better = !prev || moves + 1 < prev.moves || (moves + 1 === prev.moves && seconds < prev.seconds);

@@ -2,12 +2,16 @@
 // - PWA: IndexedDB, i dati non lasciano mai il dispositivo.
 // - claude.ai: spazio privato dell'utente (data/users/<id>), invisibile anche al proprietario dell'artifact.
 import { openDB, type IDBPDatabase } from 'idb';
-import type { DayLog, Settings } from './types';
+import type { DayLog, Measures, Settings } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { isArtifact, useCapability } from './platform';
 
+export function hasMeasures(m?: Measures) {
+  return !!m && Object.values(m).some((v) => typeof v === 'number' && Number.isFinite(v));
+}
+
 export function isEmptyLog(l: DayLog) {
-  return !l.flow && l.symptoms.length === 0 && l.moods.length === 0 && !l.note?.trim();
+  return !l.flow && l.symptoms.length === 0 && l.moods.length === 0 && !l.note?.trim() && !hasMeasures(l.measures);
 }
 
 function normalizeSettings(s: Partial<Settings> | undefined): Settings {

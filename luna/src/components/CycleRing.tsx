@@ -55,7 +55,7 @@ export default function CycleRing(props: {
           </radialGradient>
         </defs>
         <circle cx={C} cy={C} r={R - STROKE / 2 - 10} fill="url(#ringDisc)" className="ring-disc" />
-        {segs.map((s) => {
+        {segs.map((s, i) => {
           const a0 = (s.from - 1) * per + gapDeg / 2;
           const a1 = s.to * per - gapDeg / 2;
           if (a1 <= a0) return null;
@@ -63,6 +63,9 @@ export default function CycleRing(props: {
             <path
               key={s.phase + s.from}
               d={arc(a0, a1)}
+              className="ring-seg"
+              pathLength={1}
+              style={{ animationDelay: `${i * 0.12}s` }}
               stroke={PHASES[s.phase].color}
               strokeWidth={STROKE}
               strokeLinecap="round"

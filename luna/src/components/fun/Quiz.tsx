@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { celebrate } from '../../lib/motion';
 import { QUIZ, shuffle, type QuizQ } from '../../lib/fun';
 import { useFun } from './FunContext';
 import Shell from './Shell';
@@ -22,6 +23,7 @@ export default function Quiz({ onClose }: { onClose: () => void }) {
   const next = () => {
     if (i + 1 >= qs.length) {
       setOver(true);
+      if (score >= 7 || score > fun.quizBest) celebrate(score === qs.length ? 'stars' : 'confetti');
       update((f) => ({ ...f, quizPlayed: f.quizPlayed + 1, quizBest: Math.max(f.quizBest, score) }));
       return;
     }
