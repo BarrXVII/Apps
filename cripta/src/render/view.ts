@@ -6,6 +6,7 @@ import type { PostLook } from './pixel';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { creaFiamma, tempoFiamme } from './fiamma';
+import { campioniGrotta } from './grotta';
 import { QuestMarker, type QuestGoal } from './questmark';
 import { houseShopInfo } from '../game/shops';
 import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
@@ -1405,6 +1406,9 @@ export class GameView {
       if (m) for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
     });
     this.level.add(this.house.group);
+    // la luce del camino prende il posto dell'ultima torcia: col numero di luci sempre uguale
+    // i programmi già pronti restano validi (prima si ricompilavano tutti a ogni ingresso)
+    if (this.house.fire.parent) this.torchLights[TORCH_LIGHTS - 1].visible = false;
     for (const f of this.house.flames) this.torches.push({ x: f.x, z: f.z, flame: f.flame, phase: Math.random() * 10, s: f.s });
     // luce calda e bassa: il fuoco, le lanterne e la luce delle finestre fanno il resto.
     // Le chiese sono fredde e azzurrine, le torri e le case abbandonate più buie.
@@ -1428,6 +1432,7 @@ export class GameView {
     this.heroLight.intensity = L.he;
     this.heroLight.distance = 10;
     this.camTarget.set(d.start.x + 0.5, 0, d.start.y + 0.5);
+    this.shadowDirty = true;
   }
 
   /** Esce di casa: via l'interno, torna il mondo aperto così com'era. */
@@ -1446,6 +1451,7 @@ export class GameView {
       }
     });
     this.house = null;
+    this.torchLights[TORCH_LIGHTS - 1].visible = true;
     this.restoreOutside();
   }
 
@@ -1863,6 +1869,8 @@ export class GameView {
     const g = new THREE.Group();
     for (const o of VeinLayer.warmObjects()) g.add(o);
     for (const o of this.ow?.campioni() ?? []) g.add(o);
+    for (const o of campioniGrotta()) g.add(o);
+    g.add(creaFiamma('#ffffff'));
     // oggetti a terra: bastano le forme, i materiali sono quelli del mondo costruito
     for (const o of [moneta(), cosciotto(), ampolla(), forziere().root, altareArma(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);
     // armi forgiate (riflessi, rune, gemme dell'elemento): pronte prima di uscire dalla forgia
@@ -2833,9 +2841,10 @@ export class GameView {
     else if (world) this.frameGame(sdt, world, dt);
     this.updateFx(sdt);
     if (!this.lookSet) {
-      // fuori dal mondo aperto: luce fissa dei sotterranei e delle case, niente ombre del sole
+      // fuori dal mondo aperto: luce fissa dei sotterranei e delle case. Nelle case e nelle grotte
+      // restano le ombre (stesse luci del mondo aperto = stessi programmi: niente ricompilazioni)
       this.pixel.setLook(null);
-      this.sun.castShadow = false;
+      this.sun.castShadow = !!this.house && !this.lowFx;
       this.sunDir.copy(this.sunDirSet);
     }
     this.lookSet = false;

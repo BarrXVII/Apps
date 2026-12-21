@@ -1496,7 +1496,8 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   const fire = new THREE.PointLight(style === 'chiesa' ? '#ffd8a0' : '#ff8a3a', 22, 14, 1.4);
   fire.position.copy(fireAt).add(new THREE.Vector3(0, 0.6, 0.6));
   fire.castShadow = false;
-  group.add(fire);
+  // in grotta non c'è un camino: la luce la fanno torce e cristalli
+  if (style !== 'grotta') group.add(fire);
 
   // pulviscolo che danza nella luce
   const n = 90;
