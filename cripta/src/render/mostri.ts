@@ -365,7 +365,7 @@ function orco(x: Ctx): Rig {
  */
 const MISURA: Record<string, number> = {
   scheletro: 0.94, arciere: 0.93, sciamano: 0.92, ragno: 0.93, rospo: 0.9, ghoul: 0.85, diavoletto: 0.93, scorpione: 0.86, mummia: 0.92, avvoltoio: 0.84,
-  fungo: 0.83, troll: 0.92, verme: 0.92, lupo: 0.95, annegato: 0.95, 'boss-ratto': 1.16, 'boss-cavaliere': 0.88, 'boss-ragno': 0.92, 'boss-scorpione': 0.88,
+  fungo: 0.83, troll: 0.92, verme: 0.92, lupo: 0.95, annegato: 0.95, 'boss-ratto': 1.08, 'boss-cavaliere': 0.88, 'boss-ragno': 0.92, 'boss-scorpione': 0.88,
   'boss-wyrm': 1.13, 'boss-spore': 1.05, 'boss-troll': 0.92, 'boss-cristallo': 1.07, 'boss-verme': 0.94, 'boss-ares': 1.2, 'boss-golem': 1.07,
 };
 

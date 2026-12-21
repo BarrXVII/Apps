@@ -218,8 +218,8 @@ function quadruped(k: Kit, s: QuadSpec, tipo: Tipo) {
 }
 
 /** striscia di mantello che fascia il tronco da un fianco all'altro, più sottile alle punte */
-function fascia(k: Kit, q: ReturnType<typeof quadruped>, z: number, w: number, a1: number, c: string) {
-  for (const x of [-1, 1]) q.body.add(limb(k, [0, 0.33, 0.66, 1].map((u) => { const p = q.skin(z - u * 0.05, a1 * u, 0.002); return [p[0] * x, p[1], p[2]] as V3; }), [w, w * 1.15, w * 0.8, w * 0.1], c, { seg: 5, flat: 0.4, side: [0, 0, 1] }));
+function fascia(k: Kit, q: ReturnType<typeof quadruped>, z: number, w: number, a1: number, c: string, m?: Opts) {
+  for (const x of [-1, 1]) q.body.add(limb(k, [0, 0.33, 0.66, 1].map((u) => { const p = q.skin(z - u * 0.05, a1 * u, 0.002); return [p[0] * x, p[1], p[2]] as V3; }), [w, w * 1.15, w * 0.8, w * 0.1], c, { seg: 5, flat: 0.4, side: [0, 0, 1], m }));
 }
 
 interface BirdSpec {
@@ -315,8 +315,8 @@ const EVO_SKIN: Partial<Record<PetSpecies, Partial<QuadSpec & BirdSpec>>> = {
   cinghiale: { color: '#4a2e22', belly: '#8a5a3a', dark: '#1e120c', eye: '#ff8a3c', eyeGlow: true },
   gufo: { color: '#c8d0e8', belly: '#f4f6ff', dark: '#6a78a8', beak: '#3a3a50', eye: '#9fe7ff', eyeGlow: true },
   draghetto: { color: '#d8502a', belly: '#ffc060', dark: '#5a120c', eye: '#fff0a0', eyeGlow: true },
-  ares: { color: '#ff9a2a', belly: '#fff6e0', dark: '#c84a10', eye: '#9ff0ff', eyeGlow: true },
-  ratto: { color: '#eef0f6', belly: '#ffffff', dark: '#c9902a', eye: '#ffd23f' },
+  ares: { color: '#ff7d12', belly: '#ffe9b8', dark: '#a8340a', eye: '#aef4ff', eyeGlow: true },
+  ratto: { color: '#f2c246', belly: '#fff8dc', dark: '#a8680e', eye: '#ff3a5a' },
   ossa: { color: '#f6f0e2', belly: '#d8cdb4', dark: '#4a2a6a', eye: '#d8b8ff' },
   ragnetta: { color: '#d8f4f0', belly: '#ffffff', dark: '#2a8a80', eye: '#7afff0' },
   scorpione: { color: '#1e7a4a', belly: '#6ad89a', dark: '#0e3a22', eye: '#d8ff5a' },
@@ -325,7 +325,7 @@ const EVO_SKIN: Partial<Record<PetSpecies, Partial<QuadSpec & BirdSpec>>> = {
   golem: { color: '#5e6a6c', belly: '#4a5456', dark: '#2e3638', eye: '#7dffc0' },
   troll: { color: '#2e7a6a', belly: '#7ac0a8', dark: '#1a4a40', eye: '#e8ff7a' },
   quarzo: { color: '#e8d8f0', belly: '#ffffff', dark: '#a07ab8', eye: '#ff7ad8' },
-  verme: { color: '#a878d0', belly: '#f0dcff', dark: '#ffd23f', eye: '#ffe07a' },
+  verme: { color: '#6a35c4', belly: '#ffd98a', dark: '#ffc21f', eye: '#ffe07a' },
 };
 
 /** colori del potere: [esterno, medio, cuore] */
@@ -465,15 +465,18 @@ export function buildPet(sp: PetSpecies, acc?: string, evo = false): PetRig {
     if (sp === 'gatto' || sp === 'ares') {
       // soriano: strisce che fasciano la schiena e la coda, la M in fronte, baffi e nasino rosa.
       // Aresino è arancione acceso (il padre è rosso zenzero) e il suo fuoco è una fiamma fatua azzurra
-      for (const z of [-0.32, -0.16, 0.0, 0.16]) fascia(k, q, z, spec.legW * 0.24, 1.75, spec.dark);
-      for (const x of [-1, 0, 1]) q.head.add(limb(k, [[x * H * 0.16, H * 0.98, H * 0.05], [x * H * 0.22, H * 0.8, H * 0.55], [x * H * 0.18, H * 0.52, H * 0.86]], [H * 0.09, H * 0.1, 0.003], spec.dark, { seg: 5, flat: 0.5 }));
-      for (const x of [-1, 1]) for (const dy of [0.0, -0.25]) q.head.add(limb(k, [[x * H * 1.12, H * dy, H * 0.1], [x * H * 1.0, H * (dy - 0.06), H * 0.5], [x * H * 0.8, H * (dy - 0.05), H * 0.72]], [0.004, H * 0.07, 0.003], spec.dark, { seg: 5 }));
-      q.tail.forEach((t, i) => { if (i < q.tail.length - 1) { const r = spec.tailW * 0.56 * (1 - ((i + 0.55) / spec.tailSegs) * 0.62) + 0.003; t.add(k.loft([{ p: [0, 0, -spec.tailLen / spec.tailSegs * 0.35], w: r }, { p: [0, 0, -spec.tailLen / spec.tailSegs * 0.72], w: r }], spec.dark, undefined, { seg: 7, a: 0.001, b: 0.001 })); } });
+      // Aresino evoluto: le strisce diventano vene di fuoco azzurro
+      const acceso = sp === 'ares' && evo;
+      const riga = acceso ? '#7ad8ff' : spec.dark, rm = acceso ? { emissive: '#2a9aff', ei: 1.1 } : undefined;
+      for (const z of [-0.32, -0.16, 0.0, 0.16]) fascia(k, q, z, spec.legW * (acceso ? 0.3 : 0.24), 1.75, riga, rm);
+      for (const x of [-1, 0, 1]) q.head.add(limb(k, [[x * H * 0.16, H * 0.98, H * 0.05], [x * H * 0.22, H * 0.8, H * 0.55], [x * H * 0.18, H * 0.52, H * 0.86]], [H * 0.09, H * 0.1, 0.003], riga, { seg: 5, flat: 0.5, m: rm }));
+      for (const x of [-1, 1]) for (const dy of [0.0, -0.25]) q.head.add(limb(k, [[x * H * 1.12, H * dy, H * 0.1], [x * H * 1.0, H * (dy - 0.06), H * 0.5], [x * H * 0.8, H * (dy - 0.05), H * 0.72]], [0.004, H * 0.07, 0.003], riga, { seg: 5, m: rm }));
+      q.tail.forEach((t, i) => { if (i < q.tail.length - 1) { const r = spec.tailW * 0.56 * (1 - ((i + 0.55) / spec.tailSegs) * 0.62) + 0.003; t.add(k.loft([{ p: [0, 0, -spec.tailLen / spec.tailSegs * 0.35], w: r }, { p: [0, 0, -spec.tailLen / spec.tailSegs * 0.72], w: r }], riga, rm, { seg: 7, a: 0.001, b: 0.001 })); } });
       baffi('#fff6e8');
     }
     if (sp === 'ares') {
       const BLU: [string, string, string] = ['#1e7bff', '#6ad0ff', '#f0fcff'];
-      const blue = (h: number, w: number) => flameOf(k, BLU, h, w, 3);
+      const blue = (h: number, w: number, n = 3) => flameOf(k, BLU, h, w, n);
       const lit = (o: THREE.Object3D, x: number, y: number, z: number, rx = 0, rz = 0) => {
         const g = pivot(x, y, z, o);
         g.rotation.set(rx, 0, rz);
@@ -481,9 +484,36 @@ export function buildPet(sp: PetSpecies, acc?: string, evo = false): PetRig {
         return g;
       };
       for (const e of q.ears) e.add(lit(blue(0.085, 0.026), 0, H * 0.92, -0.004));
-      q.tail[q.tail.length - 1].add(lit(blue(0.21, 0.06), 0, 0.0, -0.085, -0.5));
+      q.tail[q.tail.length - 1].add(lit(evo ? blue(0.3, 0.09) : blue(0.21, 0.06), 0, 0.0, -0.085, -0.5));
+      if (evo) {
+        // evoluto: criniera da leone tutta di fuoco azzurro attorno al muso, cresta alta sul dorso,
+        // zampe che bruciano fino al ginocchio e lingue di fuoco lungo la coda
+        const criniera = pivot(0, H * 0.05, -H * 0.35);
+        for (let i = 0; i < 11; i++) {
+          const t = -2.3 + (i / 10) * 4.6;
+          const g = blue(H * (1.15 - Math.abs(t) * 0.12 + (i % 2) * 0.22), H * 0.3);
+          at(g, Math.sin(t) * H * 0.88, Math.cos(t) * H * 0.82, (i % 2) * -H * 0.2);
+          g.rotation.set(-0.55, 0, -t, 'ZXY');
+          criniera.add(g);
+        }
+        flames.push(criniera);
+        q.head.add(criniera);
+        for (const [i, paw] of q.paws.entries()) {
+          const L = spec.legLen + 0.03;
+          paw.add(k.loft([{ p: [0, -L + 0.03, 0.006], w: spec.legW * 0.78, l: 1.1 }, { p: [0, -L * 0.62, i > 1 ? -0.02 : 0.002], w: spec.legW * 0.66, c: '#4ab4ff' }, { p: [0, -L * 0.42, i > 1 ? -0.008 : 0], w: spec.legW * 0.6, c: '#2a78e0', l: 0.9 }], '#c8f4ff', { emissive: '#2a9aff', ei: 0.75 }, { seg: 8, a: 0.001, b: 0.001 }));
+          const s1 = paw.position.x < 0 ? -1 : 1;
+          paw.add(lit(blue(0.095, 0.026, 2), s1 * spec.legW * 0.55, -L * 0.62, -0.02, -0.5, -s1 * 0.45));
+        }
+        for (const [i, t] of q.tail.entries()) if (i > 0 && i < q.tail.length - 1) t.add(lit(blue(0.07 + i * 0.015, 0.022, 2), 0, spec.tailW * 0.3, -0.05, -0.5));
+      }
       // criniera di fiammelle sul dorso: dall'alto è la prima cosa che si vede
-      for (const [z, h] of [[0.26, 0.09], [0.08, 0.1], [-0.12, 0.085]] as const) { const p = q.skin(z, 0, -0.008); q.body.add(lit(blue(h, h * 0.28), p[0], p[1], p[2], -0.35)); }
+      if (evo) {
+        // la cresta dell'evoluto guizza tutta insieme: un gruppo solo, pochi disegni
+        const cresta = pivot(0, q.skin(0, 0, -0.012)[1], 0);
+        for (const [z, h] of [[0.2, 0.17], [0.05, 0.19], [-0.1, 0.17], [-0.25, 0.14], [-0.38, 0.1]] as const) { const p = q.skin(z, 0, -0.012); cresta.add(at(blue(h, h * 0.28), 0, p[1] - cresta.position.y, p[2], -0.35)); }
+        flames.push(cresta);
+        q.body.add(cresta);
+      } else for (const [z, h] of [[0.26, 0.09], [0.08, 0.1], [-0.12, 0.085]] as const) { const p = q.skin(z, 0, -0.008); q.body.add(lit(blue(h, h * 0.28), p[0], p[1], p[2], -0.35)); }
       // zampette che lasciano un velo azzurro
       for (const paw of q.paws) paw.add(k.loft([{ p: [0, -spec.legLen - 0.026, 0.012], w: spec.legW * 0.8 }, { p: [0, -spec.legLen - 0.014, 0.012], w: spec.legW * 0.72 }], '#6ad0ff', { emissive: '#4ac0ff', ei: 1.1 }, { seg: 9, a: 0.001, b: 0.001 }));
       const orbit = pivot(0, q.midY + spec.bh * 0.2, 0);
@@ -513,9 +543,19 @@ export function buildPet(sp: PetSpecies, acc?: string, evo = false): PetRig {
       // coroncina storta d'oro con le punte e una gemma, baffi lunghi, denti davanti
       const gold = evo ? '#ffe070' : '#ecb93c';
       const crown = pivot(0.01, H * 0.86, -H * 0.1);
-      crown.add(k.geo(sheet((u, v) => { const t = -u * Math.PI * 2; const pk = Math.pow(Math.abs(Math.cos(u * 5 * Math.PI)), 1.5); const r = 0.05 + v * 0.012; return [Math.sin(t) * r, v * (0.03 + pk * 0.045), Math.cos(t) * r]; }, 20, 2, 0.009, gold, (_u, v) => 0.8 + v * 0.45), METAL));
+      crown.add(k.geo(sheet((u, v) => { const t = -u * Math.PI * 2; const pk = Math.pow(Math.abs(Math.cos(u * 5 * Math.PI)), 1.5); const r = 0.05 + v * 0.012; return [Math.sin(t) * r, v * (0.03 + pk * 0.045), Math.cos(t) * r]; }, 20, 2, 0.009, gold, (_u, v) => 0.8 + v * 0.45), { ...METAL, emissive: '#c98a1a', ei: 0.4 }));
       crown.add(at(k.sph(0.016, '#ff3a5a', { emissive: '#ff3a5a', ei: 0.7 }, 6), 0, 0.02, 0.055));
       crown.rotation.z = 0.25;
+      if (evo) {
+        // evoluto: tutto d'oro, corona grande e diritta, mantello rosso d'ermellino e fascette sulla coda
+        crown.scale.setScalar(1.55);
+        crown.rotation.z = 0.08;
+        crown.position.y = H * 0.8;
+        q.body.add(k.geo(sheet((u, v) => { const z = 0.3 - (1 - v) * 0.82; const a = (u - 0.5) * 3.0 * (0.85 + (1 - v) * 0.12); const p = q.skin(Math.max(-0.5, z), a, 0.014 + (1 - v) * 0.02 + Math.abs(Math.sin(u * Math.PI * 4)) * 0.006); return [p[0], p[1], p[2] - Math.max(0, -0.5 - z) * spec.len]; }, 12, 7, 0.01, '#b0203a', (u, v) => (v < 0.16 || v > 0.85 || u < 0.09 || u > 0.91 ? '#fff6e4' : 0.8 + Math.abs(Math.sin(u * Math.PI * 4)) * 0.4))));
+        const p0 = q.skin(0.36, Math.PI, 0.012);
+        q.body.add(at(k.sph(0.026, '#ff3a5a', { emissive: '#ff3a5a', ei: 0.8 }, 7), p0[0], p0[1] + 0.012, p0[2]));
+        for (const [i, t] of q.tail.entries()) t.add(k.loft([{ p: [0, 0, -0.035], w: spec.tailW * 0.56 * (1 - (i / 5) * 0.55) + 0.008 }, { p: [0, 0, -0.06], w: spec.tailW * 0.56 * (1 - (i / 5) * 0.55) + 0.007, l: 1.2 }], '#fff0b0', { ...METAL, emissive: '#c9902a', ei: 0.5 }, { seg: 7, a: 0.001, b: 0.001 }));
+      }
       q.head.add(crown);
       baffi('#fff6e8');
       for (const x of [-1, 1]) q.head.add(k.loft([{ p: [x * H * 0.09, -H * 0.42, H * 0.6 + q.sn], w: H * 0.085, d: H * 0.05 }, { p: [x * H * 0.09, -H * 0.68, H * 0.58 + q.sn], w: H * 0.075, d: H * 0.04, l: 1.1 }], '#fffbe8', undefined, { seg: 6 }));
@@ -587,8 +627,8 @@ export function buildPet(sp: PetSpecies, acc?: string, evo = false): PetRig {
     }
     anchors = quadAnchors(q, spec, tops, topY);
     if (!q.tail.length) anchors.tip = [q.body, 0, q.midY + spec.bh * 0.5, -spec.len * 0.4];
-    // la coda di Aresino brucia già: niente seconda fiamma in punta
-    if (sp === 'ares') delete anchors.tip;
+    // la coda di Aresino brucia già (e da evoluto anche la cresta): niente seconda fiamma
+    if (sp === 'ares') (delete anchors.tip, (anchors.back = []));
     rig = base({ root: q.root, body: q.body, head: q.head, jaw: q.jaw, extraLegs: q.paws, sway: q.ears, wag: q.tail, height: q.headY + 0.15, paws: q.paws, ears: q.ears, tail: q.tail, flaps: [], fly: false, air: 0, stride: spec.legLen * 2.6, legLen: spec.legLen, style: 'morso', form: 'quad' }, 'quadrupede');
   } else if (sp === 'corvo' || sp === 'gufo') {
     const spec: BirdSpec = skin(
@@ -876,6 +916,15 @@ function worm(k: Kit, s: MiniSpec, evo: boolean, acc?: string) {
     ears.push(e);
     head.add(e);
   }
+  if (evo) {
+    // evoluto: raggiera d'oro attorno alla testa, come un sole di sabbia
+    for (let i = 0; i < 9; i++) {
+      const t = -2.1 + (i / 8) * 4.2;
+      const q = (r: number, z: number): V3 => [Math.sin(t) * r, Math.cos(t) * r * 0.95, z];
+      const l = 0.2 + (i % 2) * 0.045;
+      head.add(k.loft([{ p: q(0.09, -0.045), w: 0.03, d: 0.014, l: 0.8 }, { p: q(0.15, -0.055), w: 0.032, d: 0.013 }, { p: q(l, -0.085), w: 0.003, l: 1.4 }], i % 2 ? '#ffb020' : '#ffd860', { emissive: '#ff9a1a', ei: 0.55 }, { seg: 5, side: [Math.cos(t), -Math.sin(t), 0] }));
+    }
+  }
   const jaw = pivot(0, -0.02, 0.08, k.loft([{ p: [0, -0.045, 0.01], w: 0.04, d: 0.014 }, { p: [0, -0.045, 0.045], w: 0.03, d: 0.012 }], s.belly, undefined, { seg: 7 }));
   head.add(jaw);
   body.add(head);
@@ -887,6 +936,12 @@ function worm(k: Kit, s: MiniSpec, evo: boolean, acc?: string) {
     const seg = pivot(0, i === 0 ? y + 0.03 : 0, i === 0 ? 0.02 : -r * 1.5);
     seg.add(k.loft([{ p: [0, -0.002, r * 0.35], w: r * 0.72, d: r * 0.68, l: 0.75 }, { p: [0, 0, -r * 0.15], w: r * 1.02, d: r * 0.95 }, { p: [0, 0, -r * 0.95], w: r * 1.0, d: r * 0.92, l: 1.05 }, { p: [0, -0.002, -r * 1.5], w: r * 0.7, d: r * 0.64, l: 0.75 }], i % 2 ? s.color : mix(s.color, s.belly, 0.4), undefined, { seg: 10 }));
     seg.add(k.loft([{ p: [0, 0.001, -r * 0.35], w: r * 1.05, d: r * 0.98 }, { p: [0, 0.001, -r * 0.68], w: r * 1.055, d: r * 0.985, l: 1.2 }], s.dark, evo ? { emissive: '#c9902a', ei: 0.5, metal: 0.4 } : { metal: 0.35, rough: 0.4 }, { seg: 10, a: 0.001, b: 0.001 }));
+    if (evo) {
+      // lame d'oro sul dorso e occhi di luce sui fianchi
+      const h = 0.1 - i * 0.008;
+      seg.add(k.loft([{ p: [0, r * 0.85, -r * 0.3], w: 0.014, d: r * 0.42, l: 0.8 }, { p: [0, r * 0.9 + h * 0.5, -r * 0.75], w: 0.011, d: r * 0.26 }, { p: [0, r * 0.9 + h, -r * 1.25], w: 0.002, l: 1.4 }], '#ffc83a', { emissive: '#ff9a1a', ei: 0.55 }, { seg: 5 }));
+      for (const x of [-1, 1]) seg.add(k.loft([{ p: [x * r * 0.9, r * 0.12, -r * 0.05], w: r * 0.24 }, { p: [x * r * 1.06, r * 0.14, -r * 0.05], w: r * 0.17 }], '#8ff4ff', { emissive: '#3ad0ff', ei: 1.2 }, { seg: 7, side: [0, 1, 0] }));
+    }
     tail.push(seg);
     parent.add(seg);
     parent = seg;

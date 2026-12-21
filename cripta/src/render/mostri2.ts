@@ -619,40 +619,47 @@ export function bossRatto(x: Ctx): Rig {
   const { k, body, c, a } = x;
   const fur2 = shade(c, 0.6), light = mix(c, '#e8d8c0', 0.4), red = '#8a1c2c', pink = '#e8a0a0';
   const b = corpo(x, {
-    legH: 0.34, hip: 0.15, leg: [0.13, 0.1, 0.085, 0.065],
-    torso: [[0.28, 0.2, 0.17, 0, 0.7], [0.4, 0.3, 0.26, 0.03, 0.86], [0.56, 0.32, 0.28, 0.05, 0.97], [0.74, 0.27, 0.23, 0.02, 1.05], [0.9, 0.235, 0.18, -0.01, 1.1], [1.0, 0.13, 0.12, 0.03, 1.1]],
-    sh: [0.29, 0.86], arm: 0.52, armW: [0.105, 0.085, 0.066, 0.085, 0.056], skin: c, dark: fur2, hand: 1.35, handC: pink, fwd: 0.08,
+    legH: 0.34, hip: 0.18, leg: [0.15, 0.115, 0.095, 0.075],
+    torso: [[0.26, 0.24, 0.2, 0, 0.7], [0.37, 0.38, 0.32, 0.05, 0.86], [0.55, 0.42, 0.37, 0.08, 0.97], [0.74, 0.37, 0.31, 0.04, 1.05], [0.9, 0.33, 0.24, -0.01, 1.1], [1.02, 0.17, 0.16, 0.03, 1.1]],
+    sh: [0.39, 0.87], arm: 0.54, armW: [0.145, 0.115, 0.085, 0.11, 0.075], skin: c, dark: fur2, hand: 1.65, handC: pink, fwd: 0.08,
   });
   const { P, on } = b;
-  body.add(k.geo(sheet((u, v) => on((u - 0.5) * 0.42 * Math.sin((0.22 + v * 0.6) * Math.PI), 0.36 + v * 0.5, 0.012), 5, 6, 0.02, light, (_u, v) => 0.8 + v * 0.35)));
+  body.add(k.geo(sheet((u, v) => on((u - 0.5) * 0.56 * Math.sin((0.22 + v * 0.6) * Math.PI), 0.36 + v * 0.5, 0.012), 5, 6, 0.02, light, (_u, v) => 0.8 + v * 0.35)));
   body.add(cinta(k, P, 0.32, 0.4, 0.03, '#6a4a2c'), k.loft([{ p: on(0, 0.36, 0.03), w: 0.055, d: 0.045 }, { p: on(0, 0.36, 0.05), w: 0.046, d: 0.036, l: 1.2 }], a, METAL, { seg: 8 }));
   // manto regale rosso col bordo d'ermellino: dalle spalle fino a terra
   const cape = new THREE.Group();
-  cape.add(k.geo(sheet((u, v) => { const t = (0.5 - u) * 2; return [t * (0.3 + (1 - v) * 0.2), -(1 - v) * 0.8, -Math.cos(t * 1.4) * (0.06 + (1 - v) * 0.12) + t * t * 0.12 - Math.cos(u * Math.PI * 8) * 0.022 * (1 - v)]; }, 10, 8, 0.02, red, (u, v) => (v < 0.13 || u < 0.06 || u > 0.94 ? '#efe6d4' : (0.62 + v * 0.55) * (Math.cos(u * Math.PI * 8) > 0 ? 1.15 : 0.82)))));
-  at(cape, 0, 0.88, -0.24, 0.1, 0, 0);
+  cape.add(k.geo(sheet((u, v) => { const t = (0.5 - u) * 2; return [t * (0.4 + (1 - v) * 0.2), -(1 - v) * 0.8, -Math.cos(t * 1.4) * (0.06 + (1 - v) * 0.12) + t * t * 0.12 - Math.cos(u * Math.PI * 8) * 0.022 * (1 - v)]; }, 10, 8, 0.02, red, (u, v) => (v < 0.13 || u < 0.06 || u > 0.94 ? '#efe6d4' : (0.62 + v * 0.55) * (Math.cos(u * Math.PI * 8) > 0 ? 1.15 : 0.82)))));
+  at(cape, 0, 0.9, -0.3, 0.1, 0, 0);
   body.add(cape);
   x.sway.push(cape);
-  body.add(k.loft([{ p: [0, 0.8, 0], w: 0.35, d: 0.27, f: 0.05, l: 0.7 }, { p: [0, 0.87, 0], w: 0.33, d: 0.25, f: 0.05, l: 1 }, { p: [0, 0.96, 0.01], w: 0.2, d: 0.17, f: 0.04, l: 1.15 }], '#efe6d4', undefined, { seg: 20, folds: 10, a: 0.001 }));
-  for (const [px, f] of [[-0.18, 1], [0.0, 1], [0.18, 1], [-0.16, -1], [0.05, -1], [0.22, -1]]) body.add(at(k.sph(0.022, '#2a2226', {}, 5), px, 0.86, f * (0.255 - Math.abs(px) * 0.28)));
-  const chain = curve([[-0.2, 0.86, 0.2], [0, 0.7, 0.3], [0.2, 0.86, 0.2]], 8);
-  body.add(limb(k, chain, [0.014, 0.014], a, { m: METAL, seg: 5, side: [0, 1, 0] }), at(k.mesh(new THREE.OctahedronGeometry(0.05), '#ff4a5a', x.P('#ff2a40', 1.5)), 0, 0.68, 0.32));
+  body.add(k.loft([{ p: [0, 0.79, 0.01], w: 0.46, d: 0.355, f: 0.05, l: 0.7 }, { p: [0, 0.88, 0], w: 0.43, d: 0.31, f: 0.05, l: 1 }, { p: [0, 0.985, 0.01], w: 0.24, d: 0.2, f: 0.04, l: 1.15 }], '#efe6d4', undefined, { seg: 20, folds: 10, a: 0.001 }));
+  for (const [px, f] of [[-0.24, 1], [0.0, 1], [0.24, 1], [-0.2, -1], [0.05, -1], [0.28, -1]]) body.add(at(k.sph(0.026, '#2a2226', {}, 5), px, 0.86, f * (0.325 - px * px * 1.6)));
+  const chain = curve([[-0.27, 0.86, 0.29], [0, 0.66, 0.47], [0.27, 0.86, 0.29]], 8);
+  body.add(limb(k, chain, [0.018, 0.018], a, { m: METAL, seg: 5, side: [0, 1, 0] }), at(k.mesh(new THREE.OctahedronGeometry(0.065), '#ff4a5a', x.P('#ff2a40', 1.5)), 0, 0.63, 0.49));
   for (const l of [b.legL, b.legR]) piede(k, l, 0.34, 0.07, pink, '#f0e4d0');
-  for (const [g, s] of [[b.armL, -1], [b.armR, 1]] as const) { g.add(k.loft([{ p: [s * 0.01, -0.43, 0.07], w: 0.07, l: 0.8 }, { p: [s * 0.018, -0.36, 0.05], w: 0.09, l: 1.15 }], a, METAL, { seg: 9, a: 0.001, b: 0.001 })); for (const t of [-1, 0, 1]) g.add(spike(k, [[t * 0.034, -0.55, 0.15], [t * 0.038, -0.61, 0.16], [t * 0.034, -0.66, 0.13]], 0.014, '#f0e4d0', { seg: 4 })); }
+  for (const [g, s] of [[b.armL, -1], [b.armR, 1]] as const) { g.add(k.loft([{ p: [s * 0.01, -0.43, 0.07], w: 0.09, l: 0.8 }, { p: [s * 0.018, -0.36, 0.05], w: 0.118, l: 1.15 }], a, METAL, { seg: 9, a: 0.001, b: 0.001 }));
+    // spallacci di ferro nero orlati d'oro, con gli aculei: le spalle pesanti del re
+    const sp = new THREE.Group();
+    at(sp, s * 0.03, 0.03, 0, 0, 0, -s * 0.32);
+    sp.add(k.loft([{ p: [0, -0.11, 0], w: 0.2, d: 0.215, l: 0.75 }, { p: [0, -0.01, 0], w: 0.21, d: 0.225 }, { p: [0, 0.1, 0], w: 0.13, d: 0.15, l: 1.25 }], '#3e3a48', METAL, { seg: 10, a: 0.001 }), k.loft([{ p: [0, -0.125, 0], w: 0.21, d: 0.225 }, { p: [0, -0.085, 0], w: 0.215, d: 0.23, l: 1.2 }], a, METAL, { seg: 10, a: 0.001, b: 0.001 }));
+    for (const z of [-0.1, 0, 0.1]) sp.add(spike(k, [[s * 0.08, 0.06, z], [s * 0.15, 0.17, z * 1.2], [s * 0.15, 0.28, z * 1.3]], 0.038, '#c8c0b0'));
+    g.add(sp);
+    for (const t of [-1, 0, 1]) g.add(spike(k, [[t * 0.034, -0.55, 0.15], [t * 0.038, -0.61, 0.16], [t * 0.034, -0.66, 0.13]], 0.014, '#f0e4d0', { seg: 4 })); }
   // scettro con un teschio di gatto? no: un formaggio d'oro trafitto da un pugnale
   const sc = group(limb(k, [[0, 0.2, 0], [0, -0.4, 0]], [0.02, 0.022], a, { m: METAL, seg: 7 }), at(k.mesh(new THREE.DodecahedronGeometry(0.085), a, { ...METAL, emissive: a, ei: 0.3 }), 0, -0.46, 0));
   for (let i = 0; i < 5; i++) { const t = (i / 5) * Math.PI * 2; sc.add(spike(k, [[Math.cos(t) * 0.07, -0.46, Math.sin(t) * 0.07], [Math.cos(t) * 0.12, -0.47, Math.sin(t) * 0.12], [Math.cos(t) * 0.17, -0.48, Math.sin(t) * 0.17]], 0.026, '#d8dce4', { m: METAL })); }
   at(sc, 0, -0.5, 0.13, -Math.PI / 2.6, 0, 0);
   b.armR.add(sc);
-  const { head, jaw } = testaRatto(x, c, pink, '#ff3a2a', 1.25);
+  const { head, jaw } = testaRatto(x, c, pink, '#ff3a2a', 1.4);
   const crown = hat(k, 'corona', { id: 'x', name: '', rarity: 'comune', main: c, second: c, trim: a, skin: c }, 0.17, [], { c: new THREE.Vector3(), R: 0.18 })!;
   crown.traverse((q) => { const m = (q as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.metalness) (q as THREE.Mesh).material = k.mat('#ffffff', { rough: 0.3, metal: 0.4, emissive: a, ei: 0.4, vc: m.vertexColors }); });
-  crown.scale.setScalar(1.42);
-  head.add(at(crown, 0, 0.06, -0.04, -0.12, 0, 0));
-  at(head, 0, 1.12, 0.1, 0.02, 0, 0);
+  crown.scale.setScalar(1.55);
+  head.add(at(crown, 0, 0.075, -0.04, -0.12, 0, 0));
+  at(head, 0, 1.13, 0.13, 0.02, 0, 0);
   body.add(head);
-  coda(x, body, 9, 0.13, [0.06, 0.045, 0.03, 0.01], pink, [0, 0.38, -0.2], 1.35, 0.14);
+  coda(x, body, 9, 0.13, [0.075, 0.045, 0.03, 0.01], pink, [0, 0.38, -0.2], 1.35, 0.14);
   const coins = new THREE.Group();
-  for (let i = 0; i < 6; i++) { const t = (i / 6) * Math.PI * 2; coins.add(at(k.cyl(0.034, 0.034, 0.012, a, { ...METAL, emissive: a, ei: 0.7 }, 9), Math.sin(t) * 0.62, 0.45 + (i % 3) * 0.24, Math.cos(t) * 0.62, 1.2, t, 0)); }
+  for (let i = 0; i < 6; i++) { const t = (i / 6) * Math.PI * 2; coins.add(at(k.cyl(0.034, 0.034, 0.012, a, { ...METAL, emissive: a, ei: 0.7 }, 9), Math.sin(t) * 0.7, 0.45 + (i % 3) * 0.24, Math.cos(t) * 0.7, 1.2, t, 0)); }
   x.spin.push(coins);
   body.add(coins);
   body.scale.setScalar(1.6);
