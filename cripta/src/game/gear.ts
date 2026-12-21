@@ -39,6 +39,7 @@ export const GEAR: GearDef[] = [
   { id: 'corona-brace', name: 'Corona di brace', slot: 'elmo', rarity: 'epica', tier: 8, def: 10, atk: 0.08, color: '#4a2a22', trim: '#ff7a2a', lore: 'Le punte non smettono mai di ardere.' },
   { id: 'elmo-brina', name: 'Elmo di brina', slot: 'elmo', rarity: 'epica', tier: 10, def: 16, hp: 0.08, color: '#9fc8e8', trim: '#ffffff', lore: 'Fiato condensato in metallo.' },
   { id: 'corona-ratti', name: 'Corona del Re dei Ratti', slot: 'elmo', rarity: 'rara', tier: 0, boss: 'boss-ratto', def: 7, crit: 0.05, color: '#c8a040', trim: '#6a4a2a', lore: 'Rosicchiata sul bordo. È ancora d’oro.' },
+  { id: 'berretto-nebbie', name: 'Berretto del Gigante', slot: 'elmo', rarity: 'leggendaria', tier: 0, boss: 'boss-barru', def: 12, hp: 0.1, spd: 0.06, crit: 0.04, color: '#16161a', trim: '#e8dcc0', lore: 'Nero davanti, rete color crema dietro. Ti sta largo, ma nessuno ti chiede più che vuoi.' },
   { id: 'corona-spore', name: 'Corona della Madre', slot: 'elmo', rarity: 'leggendaria', tier: 0, boss: 'boss-spore', def: 14, atk: 0.1, crit: 0.05, color: '#5a3a7a', trim: '#d6ff7a', lore: 'Germoglia piano sulla testa di chi la porta.' },
   // ── armature ──
   { id: 'giubba-cuoio', name: 'Giubba di cuoio', slot: 'armatura', rarity: 'comune', tier: 1, def: 6, hp: 0.05, color: '#8a5a3a', trim: '#5a3a22', lore: 'Comoda, calda, tagliata male.' },

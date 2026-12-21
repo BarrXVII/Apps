@@ -30,6 +30,8 @@ import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
 import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitefx';
+import { BarruFx, animateBarru, isBarruRig } from './barru';
+import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
@@ -325,6 +327,8 @@ export class GameView {
 
   /** carica e rilascio delle abilità: incudine, esplosioni, crepe, schegge */
   private skillFx: SkillFx;
+  /** Barrù, il gigante errante: orme, nebbia, masso, caduta (render/barru.ts) */
+  private barruFx: BarruFx;
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.overlay = overlay;
@@ -341,6 +345,13 @@ export class GameView {
         this.trauma = Math.min(1, this.trauma + tr * (this.calm ? 0.3 : 1) * this.shakeMul);
         if (pu && !this.calm) this.punch = Math.max(this.punch, pu);
       },
+    });
+    this.barruFx = new BarruFx(this.scene, {
+      spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
+      ring: (x, z, r, c) => this.ring(x, z, r, c),
+      shake: (a) => (this.trauma = Math.min(1, this.trauma + a * (this.calm ? 0.3 : 1) * this.shakeMul)),
+      lowFx: () => this.lowFx,
+      dispose: (rig) => this.disposeRig(rig),
     });
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
@@ -916,6 +927,7 @@ export class GameView {
     for (const p of this.props.values()) disposeTree(p.root);
     this.props.clear();
     for (const d of this.dying) this.disposeRig(d.rig);
+    this.barruFx.clear();
     for (const p of this.poofs) this.disposeRig(p.rig);
     this.poofs = [];
     this.dying = [];
@@ -1798,6 +1810,7 @@ export class GameView {
     g.add(buildBeam({ color: '#ffd23f', h: 2, r: 0.3, tier: 2 }));
     // aure dei campioni e dei boss di grado
     g.add(warmAura());
+    for (const o of this.barruFx.warmObjects()) g.add(o);
     for (const o of this.skillFx.warmObjects()) g.add(o);
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
     // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
@@ -1875,6 +1888,9 @@ export class GameView {
           break;
         case 'morte':
           this.burst(e.x, 0.5, e.z, e.color, e.boss ? 80 : 16, e.boss ? 7 : 3.5);
+          break;
+        case 'gigante':
+          this.barruFx.event(e, this.camTarget.x, this.camTarget.z);
           break;
         case 'scuoti':
           this.trauma = Math.min(1, this.trauma + e.amount);
@@ -2836,8 +2852,15 @@ export class GameView {
     const follow = cine ? Math.min(1, real * 2.2) : Math.min(1, dt * 7);
     // sulla scala della Torre di Guardia la camera segue il corpo che sale, poi la quota della terrazza
     const hc = this.heroClimb;
-    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x) - this.camTarget.x) * follow;
-    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z) - this.camTarget.z) * follow;
+    // Barrù vicino: la camera guarda un po' verso il gigante e si allarga (render/barru.ts)
+    const gk = cine || hc ? 0 : this.barruFx.camK;
+    const gs = gk * gk * (3 - 2 * gk);
+    const gdx = this.barruFx.camX - h.x;
+    const gdz = this.barruFx.camZ - h.z;
+    // al massimo 3 unità verso di lui: l'eroe resta sempre ben dentro lo schermo
+    const gm = gs * Math.min(0.4, 3 / Math.max(0.01, Math.hypot(gdx, gdz)));
+    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x + gdx * gm) - this.camTarget.x) * follow;
+    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z + gdz * gm) - this.camTarget.z) * follow;
     const wantElev = cine ? 0 : hc ? hc.y : unitHeight(w.d, h.x, h.z);
     this.camElev += (wantElev - this.camElev) * Math.min(1, real * (hc ? 10 : 5));
     if (Math.abs(wantElev - this.camElev) < 0.001) this.camElev = wantElev;
@@ -2847,7 +2870,7 @@ export class GameView {
     // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
     this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
     const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42);
     const elev = ((55 - pk * 24) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
@@ -2992,6 +3015,11 @@ export class GameView {
         continue;
       }
       v.rig.root.rotation.order = 'YXZ';
+      // Barrù non vola via: barcolla, cade in ginocchio e crolla in avanti (render/barru.ts)
+      if (isBarruRig(v.rig)) {
+        this.barruFx.die(v.rig);
+        continue;
+      }
       // vola via nella direzione dell'ultimo colpo, più lontano se era un colpo finale
       const lh = this.lastHit.get(id);
       this.lastHit.delete(id);
@@ -3064,6 +3092,7 @@ export class GameView {
     this.syncZones(w.zones);
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
+    this.barruFx.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
     if (this.ow) this.frameWorld(dt, w);
     this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
     this.festaFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
@@ -3401,6 +3430,7 @@ export class GameView {
       if (rig.armR) rig.armR.rotation.x = -0.7;
     }
     this.poseHook?.(u, rig, dt);
+    if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);

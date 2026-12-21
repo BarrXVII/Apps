@@ -1231,3 +1231,65 @@ export function playForge(s: 'martello' | 'forgiata' | 'elemento' | 'gemma' | 'p
       break;
   }
 }
+
+// ───────────────────────── Barrù, il gigante errante ─────────────────────────
+
+/** I suoni del gigante: passi che arrivano da lontano (k = vicinanza 0..1), il richiamo, l'entrata, la caduta. */
+export function playGiant(s: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'pestone' | 'caduta' | 'carro' | 'paga', k = 1) {
+  if (!ctx || !enabled) return;
+  const v = 0.92 + Math.random() * 0.16;
+  const T = ctx.currentTime;
+  const q = Math.max(0.05, Math.min(1, k));
+  switch (s) {
+    case 'passo':
+      // un tonfo cupo che fa tremare i vetri: più basso e attutito da lontano
+      voice(T, 48 * v, 0.55, 'sine', 0.42 * q, 0.5, { rev: 0.35, lp: 160 + 260 * q });
+      noiseAt(T, 0.18, 0.18 * q, 220 + 380 * q, { type: 'lowpass' });
+      if (q > 0.5) noiseAt(T + 0.05, 0.3, 0.05 * q, 2400, { type: 'bandpass', q: 1.5, sweep: 900 });
+      break;
+    case 'richiamo':
+      // un corno lontano nella nebbia, due note che scendono, e un vento che sale
+      voice(T, 110, 1.6, 'sawtooth', 0.07, 0.94, { lp: 520, attack: 0.35, rev: 0.9, vib: 4 });
+      voice(T + 1.1, 82.4, 2.2, 'sawtooth', 0.075, 0.9, { lp: 460, attack: 0.4, rev: 0.9, vib: 3.5 });
+      noiseAt(T, 3, 0.06, 300, { type: 'bandpass', q: 1.1, sweep: 1200, attack: 1, rev: 0.6 });
+      break;
+    case 'entrata':
+      // tre tamburi pesanti, un coro basso e la nebbia che soffia
+      [0, 0.32, 0.64].forEach((d, i) => drum(T + d, 55 - i * 4, 0.5));
+      choir(T + 0.5, 98, 2.4, 0.05, 'sfx', 0.9);
+      choir(T + 0.5, 146.8, 2.4, 0.035, 'sfx', 0.9);
+      noiseAt(T + 0.2, 2.2, 0.08, 400, { type: 'bandpass', q: 0.9, sweep: 2600, attack: 0.6, rev: 0.7 });
+      break;
+    case 'fase':
+      // il gigante si arrabbia: un rombo che sale e un accordo dissonante
+      voice(T, 40, 1.4, 'sawtooth', 0.12, 2.2, { lp: 300, attack: 0.3, rev: 0.5 });
+      [116.5, 123.5, 174.6].forEach((f, i) => voice(T + 0.3 + i * 0.05, f, 1.6, 'square', 0.025, 1, { lp: 900, rev: 0.8 }));
+      drum(T + 1.2, 50, 0.55);
+      break;
+    case 'pestone':
+      drum(T, 44 * v, 0.6);
+      noiseAt(T, 0.5, 0.22, 500, { type: 'lowpass', sweep: 120 });
+      noiseAt(T + 0.04, 0.35, 0.06, 3000, { type: 'bandpass', q: 1, sweep: 800 });
+      break;
+    case 'caduta':
+      // le ginocchia, poi lo schianto lungo a terra e la nebbia che si dirada
+      drum(T + 0.9, 52, 0.5);
+      drum(T + 2.1, 40, 0.75);
+      noiseAt(T + 2.1, 1.6, 0.25, 420, { type: 'lowpass', sweep: 90 });
+      choir(T + 2.6, 130.8, 3, 0.04, 'sfx', 1);
+      choir(T + 2.6, 196, 3, 0.03, 'sfx', 1);
+      noiseAt(T + 3, 2.5, 0.05, 2000, { type: 'bandpass', q: 0.8, sweep: 6000, attack: 1, rev: 0.8 });
+      break;
+    case 'carro':
+      // ruote di legno che cigolano e il campanaccio del bue
+      noiseAt(T, 0.25, 0.04 * q, 1400 * v, { type: 'bandpass', q: 3, sweep: 900 });
+      bell(T + 0.05, 620 * v, 0.03 * q, 1.2);
+      break;
+    case 'paga':
+      // monete versate nella mano
+      for (let i = 0; i < 7; i++) voice(T + i * 0.06, 2200 + Math.random() * 900, 0.14, 'triangle', 0.03, 0.98, { rev: 0.3 });
+      tone(523.25, 0.5, 'sine', 0.05, 1, 0.45, { rev: 0.5 });
+      tone(783.99, 0.7, 'sine', 0.05, 1, 0.6, { rev: 0.5 });
+      break;
+  }
+}

@@ -259,7 +259,8 @@ function packEvents(events: GameEvent[], near: (x: number, z: number) => boolean
   const out: GameEvent[] = [];
   const sounds = new Set<string>();
   for (const e of events) {
-    if ('x' in e && 'z' in e && !near((e as { x: number }).x, (e as { z: number }).z)) continue;
+    // i passi e il richiamo del gigante si sentono da lontano: arrivano sempre
+    if (e.k !== 'gigante' && 'x' in e && 'z' in e && !near((e as { x: number }).x, (e as { z: number }).z)) continue;
     if (e.k === 'suono') {
       if (sounds.has(e.s)) continue;
       sounds.add(e.s);

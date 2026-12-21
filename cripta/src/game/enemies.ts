@@ -30,7 +30,7 @@ export interface EnemyDef {
     | 'topo'
     | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem'
     | 'scorpione' | 'mummia' | 'avvoltoio' | 'yeti' | 'fungo' | 'falena' | 'boss-scorpione' | 'boss-wyrm' | 'boss-spore'
-    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares';
+    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares' | 'boss-barru';
   boss?: boolean;
 }
 
@@ -86,7 +86,16 @@ export const BOSSES: EnemyDef[] = [
   { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 2500, atk: 60, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
 ];
 
-export const ENEMY_BY_ID: Record<string, EnemyDef> = Object.fromEntries([...ENEMIES, ...BOSSES].map((e) => [e.id, e]));
+/**
+ * I boss erranti: non stanno in una tana né nella Torre, girano per il mondo aperto (barru.ts).
+ * Fuori da BOSSES, così i custodi della Torre e i boss dei piani restano quelli di sempre.
+ */
+export const WANDERERS: EnemyDef[] = [
+  // il boss errante: Barrù, il Gigante delle Nebbie (cammina fra le regioni, mai nel villaggio; barru.ts)
+  { id: 'boss-barru', name: 'Barrù, il Gigante delle Nebbie', ai: 'boss', hp: 4200, atk: 64, def: 24, spd: 2.5, rate: 0.6, range: 2.4, radius: 1.45, coins: 420, from: 99, weight: 0, color: '#1c1c22', accent: '#cfd8e3', shape: 'boss-barru', boss: true },
+];
+
+export const ENEMY_BY_ID: Record<string, EnemyDef> = Object.fromEntries([...ENEMIES, ...BOSSES, ...WANDERERS].map((e) => [e.id, e]));
 
 /** Moltiplicatore di vita e danni dei mostri per piano. */
 export function floorScale(floor: number): { hp: number; atk: number } {

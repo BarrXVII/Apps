@@ -1865,7 +1865,12 @@ function buildDragon(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin, hatK
 
 // ───────────────────────── mostri ─────────────────────────
 
+/** Modelli dei mostri che stanno in un file loro (Barrù: render/barru.ts): la forma → chi lo costruisce. */
+export const ENEMY_BUILDERS: Record<string, (def: EnemyDef) => Rig> = {};
+
 function buildEnemyRaw(def: EnemyDef): Rig {
+  const extra = ENEMY_BUILDERS[def.shape];
+  if (extra) return extra(def);
   const k = new Kit();
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -2040,6 +2045,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
   };
 
   switch (def.shape) {
+    case 'boss-barru':
+      throw new Error('Barrù si costruisce in render/barru.ts');
     // ─────────── Lupo grigio: muso lungo, criniera irta, coda folta ───────────
     case 'lupo': {
       // lupo: petto profondo e vita stretta, dorso scuro e ventre chiaro, collare di pelo a punte,

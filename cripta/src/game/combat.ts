@@ -16,6 +16,7 @@ import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 import { applyTalentStats, talentFx, type TalentFx } from './talents';
 import { petDown, petResting, updatePet, type PetApi, type PetFx, type PetState } from './pets';
 import { vigilioSpecial } from './vigilio';
+import { BARRU, CALL_R, GIVE_UP_R, MIST, STEP_HEAR_R, WAKE_R, barruAt, barruSpecial, nearVillage } from './barru';
 import { ARMOR_DR, ELITE_ROAM_CHANCE, eliteName, pickTrait, SUMMON_EVERY, SUMMON_MAX, TRAITS, VAMP_LEECH, type EliteTrait } from './elites';
 import { rankStats } from './rematch';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
@@ -81,7 +82,7 @@ export interface Unit {
   awake: boolean;
   aiT: number;
   aiT2: number;
-  state: 'idle' | 'carica-mira' | 'carica' | 'attacco' | 'salto';
+  state: 'idle' | 'carica-mira' | 'carica' | 'attacco' | 'salto' | 'gesto';
   stateT: number;
   dirX: number;
   dirZ: number;
@@ -253,6 +254,8 @@ export type GameEvent =
   | { k: 'caduto'; slot: number }
   | { k: 'suono'; s: SoundId }
   | { k: 'scuoti'; amount: number }
+  /** Barrù, il gigante errante: un passo (scuote la camera di chi è vicino), il richiamo da lontano, l'entrata, una fase nuova, il gesto "ma che vuoi?", la caduta */
+  | { k: 'gigante'; what: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'gesto' | 'pestone' | 'masso' | 'caduta'; id: number; x: number; z: number; ph?: number; foot?: number; tx?: number; tz?: number }
   /** scia di un attacco in mischia: arco davanti a chi colpisce */
   | { k: 'fendente'; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
   /** un attacco base è arrivato: la firma dell'eroe sul bersaglio (ghiaccio, petali, note, braci...) */
@@ -782,6 +785,13 @@ export class World {
   bossRankOf: (id: string) => number = () => 0;
   /** il boss di una tana vuota può tornare? (rivincite: un giorno dopo la vittoria) */
   bossBack: ((id: string) => boolean) | null = null;
+  /** il tempo del mondo (`tempo`): dove si trova Barrù sul suo giro. Senza, Barrù non c'è */
+  roamClock: (() => number) | null = null;
+  /** Barrù può essere in giro? (no se battuto da meno di un giorno) */
+  barruBack: (() => boolean) | null = null;
+  private barruStep = 0;
+  private barruFoot = 0;
+  private barruCalled = false;
 
   /** Un boss al grado `rank`: più vita, attacco e difesa, più monete e un livello di bottino più alto. */
   applyRank(u: Unit, rank: number) {
@@ -819,6 +829,107 @@ export class World {
     u.r *= mult > 3 ? 1.3 : 1.2;
     u.coins *= mult > 3 ? 5 : 3;
     if (t === 'evocatore') u.eliteT = 2.5;
+  }
+
+  // ───────────────────────── Barrù, il gigante errante (barru.ts) ─────────────────────────
+
+  /** livello di Barrù: uguale ovunque (è un gigante: forte anche nei Prati) */
+  static readonly BARRU_TIER = 9;
+
+  /** Barrù non c'è e può tornare: ricompare sul suo giro, lontano dagli occhi degli eroi. */
+  private barruPresence() {
+    if (!this.roamClock || !isOverworld(this.d)) return;
+    if (this.units.some((u) => u.defId === BARRU && !u.dead)) return;
+    if (this.barruBack && !this.barruBack()) return;
+    const p = barruAt(this.d, this.roamClock());
+    const h2 = this.p2?.hero;
+    if (dist(p.x, p.z, this.hero.x, this.hero.z) < 30 || (h2 && dist(p.x, p.z, h2.x, h2.z) < 30)) return;
+    const tier = World.BARRU_TIER;
+    const u = this.spawnEnemy(ENEMY_BY_ID[BARRU], p.x, p.z, floorScale(tier), false, tier);
+    u.face = p.face;
+    u.homeX = p.x;
+    u.homeZ = p.z;
+    this.barruCalled = false;
+  }
+
+  /**
+   * Barrù fuori dal combattimento: segue il suo giro (dove deve essere a quest'ora), si annuncia da
+   * lontano e si sveglia con un'entrata quando un eroe gli arriva vicino. Restituisce true se ha già
+   * fatto tutto lui (false: combatte con l'intelligenza dei boss).
+   */
+  private barruRoam(u: Unit, dt: number): boolean {
+    const h = this.nearHero(u);
+    const d = dist(u.x, u.z, h.x, h.z);
+    if (!u.awake && d < CALL_R && !this.barruCalled && !h.dead) {
+      this.barruCalled = true;
+      this.events.push({ k: 'gigante', what: 'richiamo', id: u.id, x: u.x, z: u.z });
+    } else if (d > CALL_R + 14) this.barruCalled = false;
+    if (u.awake) {
+      // l'eroe è scappato, è caduto o si è messo al sicuro nel villaggio: torna a camminare
+      if (h.dead || d > GIVE_UP_R || this.inVillage(h.x, h.z) || nearVillage(h.x, h.z)) {
+        u.awake = false;
+        u.state = 'idle';
+        u.cast = null;
+        this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: 'Ma va’ là…', color: MIST });
+        return true;
+      }
+      if (u.stun > 0 || u.freeze > 0) return false;
+      return false;
+    }
+    // a riposo si rimette in forze, piano
+    u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02 * dt);
+    if (d < WAKE_R && !h.dead && !this.inVillage(h.x, h.z) && !nearVillage(h.x, h.z)) {
+      this.wake(u);
+      // l'entrata: si gira, fa il suo gesto e la nebbia esplode attorno (prima mossa dopo un po')
+      this.events.push({ k: 'gigante', what: 'entrata', id: u.id, x: u.x, z: u.z, ph: 1 });
+      this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: 'Ma che vuoi? Ma chi sei?', color: MIST });
+      u.face = Math.atan2(h.x - u.x, h.z - u.z);
+      u.state = 'gesto';
+      u.stateT = 2.2;
+      u.aiT = 4;
+      u.attackCd = 2.5;
+      u.moving = false;
+      return true;
+    }
+    const p = barruAt(this.d as OverworldData, this.roamClock?.() ?? 0);
+    const dd = dist(u.x, u.z, p.x, p.z);
+    const h2 = this.p2?.hero;
+    const seen = (x: number, z: number) => dist(x, z, this.hero.x, this.hero.z) < 30 || (!!h2 && dist(x, z, h2.x, h2.z) < 30);
+    if (dd > 50 && !seen(u.x, u.z) && !seen(p.x, p.z)) {
+      // rimasto troppo indietro (dopo un combattimento lungo): riprende il giro dove deve essere
+      u.x = p.x;
+      u.z = p.z;
+      u.face = p.face;
+      return true;
+    }
+    if (dd < 0.15) {
+      u.moving = false;
+      return true;
+    }
+    // cammina dritto (è un gigante: scavalca i cespugli), più svelto se deve recuperare
+    const step = Math.min(dd, (dd > 2 ? 1.7 : 0.62) * dt);
+    u.x += ((p.x - u.x) / dd) * step;
+    u.z += ((p.z - u.z) / dd) * step;
+    let df = Math.atan2(p.x - u.x, p.z - u.z) - u.face;
+    df = Math.atan2(Math.sin(df), Math.cos(df));
+    u.face += df * Math.min(1, dt * 2);
+    u.moving = true;
+    u.homeX = u.x;
+    u.homeZ = u.z;
+    return true;
+  }
+
+  /** I passi del gigante: ognuno un evento (chi è vicino sente la terra tremare). */
+  private barruSteps(u: Unit, dt: number) {
+    if (!u.moving || u.dead) return;
+    this.barruStep += dt;
+    const every = u.awake ? 0.55 : 0.85;
+    if (this.barruStep < every) return;
+    this.barruStep = 0;
+    this.barruFoot = 1 - this.barruFoot;
+    const h2 = this.p2?.hero;
+    if (dist(u.x, u.z, this.hero.x, this.hero.z) > STEP_HEAR_R && (!h2 || dist(u.x, u.z, h2.x, h2.z) > STEP_HEAR_R)) return;
+    this.events.push({ k: 'gigante', what: 'passo', id: u.id, x: u.x, z: u.z, foot: this.barruFoot });
   }
 
   /** Popola un campo del mondo aperto attorno al suo centro. */
@@ -917,6 +1028,7 @@ export class World {
         this.fillCamp(c);
       }
     }
+    this.barruPresence();
     // il livello della zona in cui si trova l'eroe: scala vasi, bare e premi
     if (isOverworld(this.d)) this.floor = REGIONS[regionOf(this.d, h.x, h.z)].tier;
   }
@@ -1448,6 +1560,7 @@ export class World {
     u.hp = 0;
     const color = u.team === 'mostri' ? ENEMY_BY_ID[u.defId]?.color ?? '#fff' : '#9fe7ff';
     this.events.push({ k: 'morte', id: u.id, x: u.x, z: u.z, color, boss: u.boss });
+    if (u.defId === BARRU) this.events.push({ k: 'gigante', what: 'caduta', id: u.id, x: u.x, z: u.z, ph: 3 });
 
     if (u.kind === 'eroe') {
       this.asOwner(u, () => {
@@ -3170,6 +3283,23 @@ export class World {
   }
 
   private updateEnemy(u: Unit, dt: number) {
+    if (u.defId === BARRU && this.open) {
+      // il gigante errante: cammina sul suo giro, si annuncia, combatte, e non entra mai nel villaggio
+      const px = u.x;
+      const pz = u.z;
+      if (!this.barruRoam(u, dt)) this.updateEnemyCore(u, dt);
+      if (nearVillage(u.x, u.z)) {
+        u.x = px;
+        u.z = pz;
+        u.moving = false;
+      }
+      this.barruSteps(u, dt);
+      return;
+    }
+    this.updateEnemyCore(u, dt);
+  }
+
+  private updateEnemyCore(u: Unit, dt: number) {
     const def = ENEMY_BY_ID[u.defId];
     const h = this.nearHero(u);
     // Mondo aperto: chi si allontana troppo da casa, o perde l'eroe, rinuncia e torna al campo.
@@ -3380,6 +3510,14 @@ export class World {
     const d = dist(u.x, u.z, t.x, t.z);
     const reach = u.range + u.r + t.r;
 
+    if (u.state === 'gesto') {
+      // il gesto "ma che vuoi?": fermo, rivolto all'eroe, mentre il colpo avvisato si carica
+      u.stateT -= dt;
+      u.moving = false;
+      u.face = Math.atan2(t.x - u.x, t.z - u.z);
+      if (u.stateT <= 0) u.state = 'idle';
+      return;
+    }
     if (u.state === 'carica-mira' || u.state === 'salto') {
       u.stateT -= dt;
       u.moving = false;
@@ -3530,6 +3668,25 @@ export class World {
         this.shoot(u, kind, Math.sin(a), Math.cos(a), speed, atk * k, { r: 0.3, life: 2.2, color });
       }
     };
+    if (def.id === BARRU) {
+      barruSpecial({
+        atk,
+        u,
+        t,
+        move,
+        enraged,
+        rng: this.rng,
+        zone: (z) => this.addZone(z, 'mostri'),
+        ring,
+        minion,
+        aimAt,
+        text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: s, color }),
+        shake: (amount) => this.events.push({ k: 'scuoti', amount }),
+        fx: (what, ph, tx, tz) => this.events.push({ k: 'gigante', what, id: u.id, x: u.x, z: u.z, ph, tx, tz }),
+        later: (t, fn) => this.delayed.push({ t, fn: () => !u.dead && fn() }),
+      });
+      return;
+    }
     if (def.id === 'boss-vigilio') {
       // boss finale della storia: tre fasi (src/game/vigilio.ts)
       vigilioSpecial({ atk, u, t, move, enraged, rng: this.rng, zone: (z) => this.addZone(z, 'mostri'), ring, minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
