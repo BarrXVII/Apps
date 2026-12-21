@@ -630,6 +630,43 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       }
     }
 
+  // ── sponde: sassi e giunchi sul bordo dell'acqua (nella casella d'acqua, dove non si cammina),
+  // ninfee nelle acque ferme; ponti e pontili: palafitte e ringhiere sul lato dell'acqua
+  {
+    const gr = (x: number, y: number) => (x < 0 || y < 0 || x >= d.w || y >= d.h ? -1 : d.ground[y * d.w + x]);
+    const asse = (x: number, y: number) => gr(x, y) === G.PONTE || gr(x, y) === G.TAVOLATO;
+    const sasso = batch('sponda', () => N.sponda(), nat(rockM0));
+    const ninfea = batch('ninfea', N.ninfea, liscioM);
+    for (let y = 1; y < d.h - 1; y++)
+      for (let x = 1; x < d.w - 1; x++) {
+        const k = gr(x, y);
+        if (k === G.ACQUA && !d.obj[y * d.w + x]) {
+          const reg = REGION_IDS[d.region[y * d.w + x]] ?? 'prati';
+          let riva = false;
+          for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+            const q = gr(x + dx, y + dy);
+            if (q === G.ACQUA || q < 0 || q === G.PONTE || q === G.TAVOLATO) continue;
+            riva = true;
+            if (caso(x * 2 + dx, y * 2 + dy, 3) > 0.62) continue;
+            const c = reg === 'dune' ? '#b8986a' : reg === 'gelo' ? '#c4d4e2' : reg === 'cenere' ? '#574a44' : reg === 'selva' ? '#5e5272' : reg === 'palude' ? '#64685a' : '#85827a';
+            put(sasso, x + 0.5 + dx * 0.42 + (dx ? 0 : (caso(x, y, 5) - 0.5) * 0.4), -0.03, y + 0.5 + dy * 0.42 + (dy ? 0 : (caso(x, y, 6) - 0.5) * 0.4), 0, dx ? Math.PI / 2 + caso(x, y) : caso(x, y), 0, 0.8 + caso(y, x) * 0.5, 0.75 + caso(x, y, 7) * 0.5, 0.9, c, 0.9 + caso(y, x, 2) * 0.3);
+          }
+          if (riva && reg !== 'gelo' && reg !== 'dune' && caso(x, y, 11) < 0.2) put(canne, x + 0.5, -0.02, y + 0.5, 0, caso(x, y) * 6, 0, 0.8, 0.85, 0.8, '#7c9046', 1);
+          else if (!riva && reg !== 'gelo' && reg !== 'cenere' && reg !== 'dune' && caso(x, y, 12) < 0.1) put(ninfea, x + 0.5, 0.03, y + 0.5, 0, caso(x, y) * 6, 0, 1, 1, 1, '#4c8a4a', 0.9 + caso(y, x) * 0.3);
+        } else if (asse(x, y)) {
+          for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+            if (gr(x + dx, y + dy) !== G.ACQUA) continue;
+            // palo e corrimano appena oltre il bordo, sull'acqua: il passaggio resta largo uguale
+            const px = x + 0.5 + dx * 0.56, pz = y + 0.5 + dy * 0.56;
+            const lungo = dx === 0;
+            const e = (x + y) % 2 === 0;
+            put(traverse, px, 0.42, pz, 0, lungo ? 0 : Math.PI / 2, 0, 1.03, 1.1, 1.1, '#8a6038', 1.05);
+            put(traverse, px, 0.05, pz, 0, lungo ? 0 : Math.PI / 2, 0, 1.03, 1.7, 1.7, '#6a4628', 0.9);
+            if (e) put(pali, px, -0.1, pz, 0, caso(x, y) * 6, 0, 1.1, 0.95, 1.1, '#6e4a2c', 1);
+          }
+        }
+      }
+  }
   const lamps: OverworldScene['lamps'] = [];
   const houseFades: OverworldScene['houses'] = [];
   // case: muri, tetto a due falde, porta e comignolo
@@ -689,8 +726,21 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     f.pezzo(tornito([[0.062 * s, -0.018], [0.08 * s, 0], [0.062 * s, 0.018]], 7), x, y + 0.33 * s, z, '#8a5a34');
   };
   const cyl: Pezzo = { fatto: 'cilindro' };
-  const ball: Pezzo = { fatto: 'sfera' };
   const glowB: Pezzo = { fatto: 'luce' };
+  /** boccale di sidro con la schiuma e il manico */
+  const boccale = (x: number, y: number, z: number, k = 1) => {
+    F.pezzo(tornito([[0, 0], [0.055 * k, 0], [0.062 * k, 0.02 * k], [0.055 * k, 0.15 * k], [0, 0.15 * k]], 8), x, y, z, '#d0a030', { p: { su: 1.35 } });
+    F.pezzo(tornito([[0.05 * k, 0], [0.066 * k, 0.015 * k], [0.05 * k, 0.045 * k], [0, 0.05 * k]], 8), x, y + 0.145 * k, z, '#faf4e2');
+    F.pezzo(ramo([[0.055 * k, 0.12 * k, 0], [0.105 * k, 0.1 * k, 0], [0.06 * k, 0.03 * k, 0]], [0.011 * k, 0.012 * k, 0.011 * k], 4), x, y, z, '#a87a24');
+  };
+  /** candela sul piattino d'ottone */
+  const candela = (x: number, y: number, z: number, h = 0.18) => {
+    F.pezzo(tornito([[0, 0], [0.065, 0], [0.075, 0.02], [0.05, 0.015], [0, 0.01]], 8), x, y, z, '#d0a84a');
+    F.pezzo(tornito([[0, 0], [0.034, 0], [0.026, h * 0.5], [0.03, h], [0, h * 0.93]], 7), x, y + 0.01, z, '#f4ecd8');
+    luci.pezzo(tornito([[0, 0], [0.022, 0.025], [0, 0.085]], 5), x, y + h, z, '#ffcf6a', { k: 1.3 });
+  };
+  /** gamba tornita di tavoli e letti */
+  const gambaT = (x: number, z: number, h: number, r = 0.05) => F.pezzo(tornito([[0, 0], [r * 0.7, 0], [r * 0.9, h * 0.1], [r * 0.6, h * 0.18], [r * 1.1, h * 0.55], [r * 0.7, h * 0.72], [r * 1.15, h * 0.8], [r * 1.15, h], [0, h]], 6), x, 0, z, '#5a3a22', { f: 'legno' });
   /** merce sopra banchi e scaffali, diversa per ogni bottega */
   const goods = (shop: string, x: number, y: number, z: number, len: number, along: boolean, k: number) => {
     const n = Math.max(2, Math.floor(len / 0.32));
@@ -701,35 +751,73 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       const r = (i * 7 + k * 3) % 5;
       switch (shop) {
         case 'erboristeria': {
+          // ampolle panciute di tre misure, col liquido che brilla e il tappo
           const c = ['#7dff9a', '#ff5d73', '#7fd6ff', '#ffd166', '#c77dff'][r];
-          put(cyl, gx, y + 0.08, gz, 0, 0, 0, 0.11, 0.16, 0.11, c, 0.8);
-          put(glowB, gx, y + 0.11, gz, 0, 0, 0, 0.07, 0.07, 0.07, c, 1.2);
-          put(cyl, gx, y + 0.18, gz, 0, 0, 0, 0.04, 0.06, 0.04, '#c8a878');
+          const q = 0.8 + (r % 3) * 0.18;
+          if (r === 2) F.pezzo(tornito([[0, 0], [0.07 * q, 0], [0.07 * q, 0.16 * q], [0.03 * q, 0.19 * q], [0.035 * q, 0.24 * q], [0, 0.24 * q]], 7), gx, y, gz, c, { p: { giu: 0.7, su: 1.4 } });
+          else F.pezzo(tornito([[0, 0], [0.06 * q, 0], [0.09 * q, 0.06 * q], [0.06 * q, 0.13 * q], [0.026 * q, 0.16 * q], [0.03 * q, 0.22 * q], [0, 0.22 * q]], 8), gx, y, gz, c, { p: { giu: 0.7, su: 1.4 } });
+          put(glowB, gx, y + 0.07 * q, gz + 0.07 * q, 0, 0, 0, 0.05, 0.05, 0.04, c, 1.2);
+          F.pezzo(rullo(0.026 * q, 0.026 * q, 0.05, 6), gx, y + 0.24 * q, gz, '#c8a878');
           break;
         }
         case 'fabbro':
         case 'maestro':
-          if (r % 2) put(box, gx, y + 0.025, gz, 0, along ? 0 : Math.PI / 2, 0, 0.26, 0.05, 0.1, '#9aa0aa', 1.1);
-          else put(box, gx, y + 0.06, gz, 0, r, 0, 0.14, 0.12, 0.14, '#5a5a62');
+          if (r % 2) {
+            // lingotti accatastati a due e uno
+            for (const [dx, dy] of [[-0.06, 0.03], [0.06, 0.03], [0, 0.085]]) F.pezzo(tornito([[0.075, -0.028], [0.055, 0.028], [0, 0.028]], 4, 0.75, 1.9), along ? gx + dx : gx, y + dy, along ? gz : gz + dx, r === 1 ? '#a8aeb8' : '#c89048', { ry: along ? 0 : Math.PI / 2 });
+          } else if (r === 0) {
+            // elmo
+            F.pezzo(tornito([[0.085, 0], [0.1, 0.02], [0.095, 0.1], [0.05, 0.16], [0, 0.17]], 9), gx, y, gz, '#9aa2ae', { p: { su: 1.3 } });
+            F.pezzo(blocco(0.02, 0.1, 0.16), gx, y + 0.14, gz, '#a83a3a');
+          } else {
+            // martello col manico in piedi
+            F.pezzo(blocco(0.17, 0.1, 0.1), gx, y + 0.05, gz, '#6a6a74');
+            F.pezzo(rullo(0.02, 0.02, 0.24, 6), gx, y + 0.21, gz, '#8a5c36', { f: 'legno' });
+          }
           break;
         case 'emporio':
-          put(r % 2 ? wood : box, gx, y + 0.09, gz, 0, r * 0.4, 0, 0.18, 0.18, 0.18, r % 2 ? '#8a6a3a' : '#d8c8a0');
+          if (r === 0) cassa(F, gx, y, gz, 0.2, 0.2);
+          else if (r === 1) sacco(F, gx, gz, '#d8c49a', 0.55, y);
+          else if (r === 2) F.pezzo(tornito([[0, 0], [0.08, 0], [0.1, 0.05], [0.1, 0.15], [0.06, 0.19], [0.08, 0.22], [0, 0.22]], 8), gx, y, gz, '#a8603c');
+          else if (r === 3) botte(F, gx, y, gz, 0.09, 0.22);
+          else for (let q = 0; q < 3; q++) F.pezzo(rullo(0.045, 0.045, 0.26, 7), gx - 0.05 + (q % 2) * 0.1, y + 0.045 + (q > 1 ? 0.08 : 0), gz, ['#e0d4b0', '#c8a86a', '#d8c08a'][q], { rx: Math.PI / 2 });
           break;
         case 'sarto':
-          put(box, gx, y + 0.04, gz, 0, r * 0.2, 0, 0.24, 0.08, 0.18, ['#e0779f', '#7fd6ff', '#f2e6c8', '#8a3a6a', '#ffd166'][r]);
+          if (r % 2) for (let q = 0; q < 3; q++) F.pezzo(blocco(0.25, 0.05, 0.19, 0.015), gx, y + 0.028 + q * 0.053, gz, ['#e0779f', '#7fd6ff', '#f2e6c8', '#8a3a6a', '#ffd166'][(r + q) % 5], { ry: r * 0.2 + q * 0.12 });
+          else {
+            // rotolo di stoffa col capo che pende
+            F.pezzo(rullo(0.065, 0.065, 0.26, 9), gx, y + 0.065, gz, ['#c83a5a', '#4a8ac8', '#e8d8b0'][r >> 1], { rx: Math.PI / 2 });
+            F.pezzo(rullo(0.02, 0.02, 0.3, 6), gx, y + 0.065, gz, '#7a5030', { rx: Math.PI / 2 });
+          }
           break;
         case 'taverna':
-          put(cyl, gx, y + 0.08, gz, 0, 0, 0, 0.1, 0.16, 0.1, '#c9a227');
-          put(cyl, gx, y + 0.17, gz, 0, 0, 0, 0.1, 0.03, 0.1, '#f8f0d8', 1.1);
+          if (r < 3) boccale(gx, y, gz);
+          else F.pezzo(tornito([[0, 0], [0.05, 0], [0.055, 0.03], [0.05, 0.14], [0.02, 0.19], [0.022, 0.26], [0, 0.26]], 8), gx, y, gz, r === 3 ? '#3f7a4e' : '#8a3a3a', { p: { su: 1.4 } });
           break;
         case 'galleria':
-          put(box, gx, y + 0.12, gz, -0.15, along ? 0 : Math.PI / 2, 0, 0.24, 0.24, 0.03, ['#7fd6ff', '#e0779f', '#ffd166', '#7dff9a', '#c77dff'][r], 0.9);
+          // quadretti in cornice dorata: un paesaggio diverso per ognuno
+          {
+            const q = along ? 0 : Math.PI / 2;
+            const sky = ['#7fb0d8', '#e8a05a', '#8a9ad8', '#d8c0a0', '#6a5a9a'][r], land = ['#5a8a3a', '#8a4a2a', '#3a6a5a', '#b88a4a', '#3a2a5a'][r];
+            F.pezzo(blocco(0.27, 0.25, 0.04, 0.012), gx, y + 0.135, gz, '#d0a84a', { rx: -0.15, ry: q });
+            const dz = along ? 0.026 : 0, dx = along ? 0 : 0.026;
+            F.pezzo(blocco(0.2, 0.1, 0.01, 0), gx + dx, y + 0.175, gz + dz, sky, { rx: -0.15, ry: q });
+            F.pezzo(blocco(0.2, 0.08, 0.01, 0), gx + dx, y + 0.092, gz + dz, land, { rx: -0.15, ry: q });
+          }
           break;
         case 'falegname':
-          put(wood, gx, y + 0.05, gz, 0, r * 0.5, 0, 0.26, 0.1, 0.12, '#a87a48');
+          if (r % 2) F.pezzo(tornito([[0, 0], [0.05, 0], [0.03, 0.05], [0.055, 0.13], [0.03, 0.18], [0.05, 0.24], [0, 0.26]], 8), gx, y, gz, '#b8864e', { f: 'legno' });
+          else for (let q = 0; q < 3; q++) F.asse(0.28, 0.045, 0.1, gx, y + 0.024 + q * 0.048, gz, q % 2 ? '#a87a48' : '#c09258', { ry: r * 0.2 + q * 0.18 });
           break;
         default:
-          put(box, gx, y + 0.015, gz, 0, r * 0.3, 0, 0.22, 0.03, 0.3, '#f2ead8');
+          // carte: rotoli legati, libri mastri e fogli
+          if (r % 2) {
+            F.pezzo(rullo(0.035, 0.035, 0.28, 7), gx, y + 0.035, gz, '#f0e6c8', { rx: Math.PI / 2, ry: 0 });
+            F.pezzo(rullo(0.04, 0.04, 0.03, 7), gx, y + 0.035, gz, '#b03a3a', { rx: Math.PI / 2 });
+          } else {
+            F.pezzo(blocco(0.2, 0.06, 0.27, 0.012), gx, y + 0.032, gz, ['#7a3a3a', '#3a5a7a', '#4a6a3a'][r >> 1], { ry: r * 0.3 });
+            F.pezzo(blocco(0.19, 0.012, 0.25, 0), gx, y + 0.07, gz, '#f2ead8', { ry: r * 0.3 + 0.15 });
+          }
       }
     }
   };
@@ -747,11 +835,22 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         put(wood, fx, 0.42, fz, 0, along ? 0 : Math.PI / 2, 0, len, 0.84, dep * 0.8, '#6a4428');
         put(wood, fx, 0.88, fz, 0, along ? 0 : Math.PI / 2, 0, len + 0.12, 0.08, dep + 0.05, '#8a5a32');
         put(box, fx, 0.62, fz + front * (dep * 0.4 + 0.01), 0, 0, 0, len - 0.1, 0.07, 0.02, accent, 0.85);
+        put(wood, fx, 0.07, fz, 0, along ? 0 : Math.PI / 2, 0, len + 0.08, 0.14, dep * 0.8 + 0.1, '#4a2e18');
+        // pannelli in rilievo tra un montante e l'altro
+        if (along) for (let i = 0; i < Math.round(len); i++) put(wood, f.x + 0.05 + ((i + 0.5) * (len - 0.1)) / Math.round(len) + 0.05, 0.36, fz + front * (dep * 0.4 + 0.012), 0, 0, 0, (len - 0.1) / Math.round(len) - 0.22, 0.32, 0.03, '#8a5a32');
         for (let i = 0; i <= Math.round(len); i++) put(wood, f.x + 0.05 + (i / Math.max(1, Math.round(len))) * (len - 0.1) + 0.05, 0.42, fz + front * (dep * 0.4 + 0.015), 0, 0, 0, 0.06, 0.8, 0.03, '#4a2e18');
         goods(shop, fx, 0.92, fz, len * 0.7, along, 1);
         if (shop !== 'municipio') {
           // la bilancia o la cassa dei soldi, a un capo del banco
-          put(box, f.x + len - 0.2, 1.0, fz, 0, 0.3, 0, 0.22, 0.14, 0.16, '#c9a24a', 1.1);
+          {
+            const bx = f.x + len - 0.22;
+            F.pezzo(tornito([[0, 0], [0.1, 0], [0.09, 0.03], [0.02, 0.05], [0.018, 0.3], [0.03, 0.32], [0, 0.35]], 8), bx, 0.92, fz, '#d0a84a', { p: { su: 1.3 } });
+            F.pezzo(blocco(0.36, 0.022, 0.03, 0), bx, 1.23, fz, '#d0a84a', { rz: 0.08 });
+            for (const q of [-1, 1]) {
+              F.pezzo(rullo(0.006, 0.006, 0.12, 4), bx + q * 0.17, 1.17 + q * 0.014, fz, '#8a6a2a');
+              F.pezzo(tornito([[0, 0], [0.05, 0.005], [0.075, 0.03], [0.05, 0.02], [0, 0.015]], 8), bx + q * 0.17, 1.08 + q * 0.014, fz, '#e0b85a');
+            }
+          }
         }
         break;
       }
@@ -770,20 +869,32 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       case 'tavolo': {
         // tavolo delle mappe del municipio: gambe, piano, la mappa stesa e le candele
         put(wood, fx, 0.74, fz, 0, 0, 0, f.w - 0.2, 0.08, f.h - 0.2, '#7a4e2a');
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(wood, fx + sx * (f.w / 2 - 0.25), 0.36, fz + sz * (f.h / 2 - 0.25), 0, 0, 0, 0.1, 0.72, 0.1, '#4a2e18');
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) gambaT(fx + sx * (f.w / 2 - 0.25), fz + sz * (f.h / 2 - 0.25), 0.72, 0.075);
+        put(wood, fx, 0.66, fz, 0, 0, 0, f.w - 0.36, 0.1, f.h - 0.36, '#5a3a20');
+        for (const sx of [-1, 1]) F.pezzo(rullo(0.045, 0.045, f.h - 0.4, 7), fx + sx * (f.w / 2 - 0.32), 0.82, fz, '#d8c494', { rx: Math.PI / 2 });
         put(box, fx, 0.79, fz, 0, 0.04, 0, f.w - 0.6, 0.01, f.h - 0.5, '#e8d8b0');
         for (let i = 0; i < 6; i++) put(box, fx - 0.8 + i * 0.32, 0.8, fz - 0.2 + ((i * 3) % 4) * 0.12, 0, i, 0, 0.18, 0.012, 0.06, ['#6a8a5a', '#4a6a8a', '#8a5a3a'][i % 3]);
         for (const sx of [-1, 1]) {
-          put(cyl, fx + sx * (f.w / 2 - 0.4), 0.86, fz - f.h / 2 + 0.4, 0, 0, 0, 0.06, 0.16, 0.06, '#f2ead8');
-          put(glowB, fx + sx * (f.w / 2 - 0.4), 0.98, fz - f.h / 2 + 0.4, 0, 0, 0, 0.05, 0.08, 0.05, '#ffcf6a', 1.4);
+          candela(fx + sx * (f.w / 2 - 0.5), 0.79, fz - f.h / 2 + 0.4);
         }
         break;
       }
       case 'camino': {
         // camino di pietra contro il muro di fondo: bocca annerita, ciocchi, fuoco vivo, mensola con boccali
         const z = f.y + 0.28;
-        put(stone, fx, 0.8, z, 0, 0, 0, f.w - 0.3, 1.6, 0.62, '#7a7066');
-        put(stone, fx, 2.1, z - 0.06, 0, 0, 0, f.w * 0.45, 1.1, 0.5, '#6a6058');
+        const SASSI = ['#8a8278', '#766f66', '#9a9286', '#6a645c'];
+        put(stone, fx, 0.8, z - 0.02, 0, 0, 0, f.w - 0.36, 1.56, 0.56, '#4a443e');
+        for (let r = 0; r < 6; r++) {
+          const n = 6, ww = f.w - 0.26;
+          for (let i = 0; i < n; i++) {
+            const u = -ww / 2 + ((i + 0.5 + (r % 2 ? 0.14 : -0.14)) * ww) / n;
+            if (r < 4 && Math.abs(u) < f.w * 0.27) continue;
+            F.sasso(ww / n - 0.02, 0.255, 0.66, fx + u, 0.13 + r * 0.262, z, SASSI[Math.floor(caso(i, r, f.x) * 4)]);
+          }
+        }
+        // architrave ad arco con la chiave
+        for (let i = 0; i < 5; i++) F.sasso(f.w * 0.115, 0.26 + (i === 2 ? 0.07 : 0), 0.7 + (i === 2 ? 0.06 : 0), fx + (i - 2) * f.w * 0.112, 1.0 - Math.abs(i - 2) * 0.03, z, SASSI[(i * 3) % 4], { rz: (2 - i) * 0.09 });
+        for (let r = 0; r < 4; r++) for (let i = 0; i < 3; i++) F.sasso((f.w * (0.5 - r * 0.04)) / 3 - 0.02, 0.27, 0.5, fx + ((i - 1) * f.w * (0.5 - r * 0.04)) / 3 + (r % 2 ? 0.05 : -0.05), 1.83 + r * 0.275, z - 0.06, SASSI[Math.floor(caso(i, r, f.y) * 4)]);
         put(box, fx, 0.48, z + 0.32, 0, 0, 0, f.w * 0.48, 0.78, 0.02, '#140c08');
         put(stone, fx, 0.06, z + 0.5, 0, 0, 0, f.w - 0.1, 0.12, 0.4, '#5a524a');
         put(wood, fx, 1.62, z + 0.12, 0, 0, 0, f.w + 0.1, 0.12, 0.85, '#5a3a20');
@@ -800,55 +911,75 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           lamps.push({ x: fl.position.x, z: fl.position.z, flame: fl });
         }
         // sulla mensola: boccali, una candela e un piatto appeso
-        for (let i = 0; i < 3; i++) put(cyl, fx - 0.7 + i * 0.18, 1.76, z + 0.15, 0, 0, 0, 0.1, 0.16, 0.1, '#c9a227');
-        put(cyl, fx + 0.75, 1.8, z + 0.15, 0, 0, 0, 0.06, 0.22, 0.06, '#f2ead8');
-        put(glowB, fx + 0.75, 1.95, z + 0.15, 0, 0, 0, 0.05, 0.08, 0.05, '#ffcf6a', 1.4);
-        put(cyl, fx, 2.2, z + 0.2, Math.PI / 2, 0, 0, 0.42, 0.03, 0.42, '#e8dcc0');
+        for (let i = 0; i < 3; i++) boccale(fx - 0.75 + i * 0.2, 1.68, z + 0.2);
+        candela(fx + 0.75, 1.68, z + 0.2, 0.22);
+        F.pezzo(tornito([[0, 0], [0.2, 0], [0.24, 0.03], [0.15, 0.05], [0, 0.03]], 12), fx, 2.2, z + 0.2, '#e8dcc0', { rx: Math.PI / 2 });
+        F.pezzo(tornito([[0.13, 0.05], [0.16, 0.06], [0.13, 0.07]], 12), fx, 2.2, z + 0.2, '#4a7ab0', { rx: Math.PI / 2 });
         smoke.push({ x: fx, y: 3.6, z: z - 0.1, color: '#9a928a' });
         break;
       }
       case 'tavola': {
         // tavolo apparecchiato: piatti, boccali di sidro con la schiuma, pane e una candela
         put(wood, fx, 0.7, fz, 0, 0, 0, f.w - 0.15, 0.08, f.h - 0.2, '#7a4e2a');
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(wood, fx + sx * (f.w / 2 - 0.2), 0.34, fz + sz * (f.h / 2 - 0.2), 0, 0, 0, 0.08, 0.68, 0.08, '#4a2e18');
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) gambaT(fx + sx * (f.w / 2 - 0.22), fz + sz * (f.h / 2 - 0.2), 0.67, 0.065);
+        put(wood, fx, 0.63, fz, 0, 0, 0, f.w - 0.3, 0.08, f.h - 0.32, '#5a3a20');
+        for (let i = 0; i < 3; i++) put(wood, fx, 0.735, fz + (i - 1) * ((f.h - 0.2) / 3), 0, 0, 0, f.w - 0.1 - (i % 2) * 0.05, 0.05, (f.h - 0.2) / 3 - 0.02, i % 2 ? '#8a5a32' : '#9a6a3e');
         for (const sx of [-1, 1]) {
-          put(cyl, fx + sx * 0.5, 0.755, fz, 0, 0, 0, 0.34, 0.025, 0.34, '#efe6d2');
-          put(cyl, fx + sx * 0.5, 0.78, fz, 0, 0, 0, 0.2, 0.03, 0.2, ['#b85a2a', '#8a6a3a'][(f.x + (sx > 0 ? 1 : 0)) % 2]);
-          put(cyl, fx + sx * 0.5, 0.84, fz - 0.24, 0, 0, 0, 0.1, 0.17, 0.1, '#c9a227');
-          put(cyl, fx + sx * 0.5, 0.93, fz - 0.24, 0, 0, 0, 0.1, 0.03, 0.1, '#f8f0d8', 1.1);
+          // piatto col bordo, la pietanza e le posate; boccale accanto
+          F.pezzo(tornito([[0, 0], [0.12, 0], [0.18, 0.03], [0.17, 0.04], [0.11, 0.02], [0, 0.018]], 11), fx + sx * 0.5, 0.76, fz, '#f2eada');
+          if ((f.x + (sx > 0 ? 1 : 0)) % 2) {
+            F.pezzo(masso(4, 0.08, 0.055, 0.1, 13), fx + sx * 0.5, 0.82, fz, '#a8562a', { p: { su: 1.3 } });
+            F.pezzo(rullo(0.014, 0.014, 0.1, 5), fx + sx * 0.5 + 0.1, 0.83, fz + 0.06, '#f0e6cc', { rz: 1.4, ry: 0.5 });
+          } else for (let q = 0; q < 5; q++) F.pezzo(new THREE.IcosahedronGeometry(0.032, 0), fx + sx * 0.5 + Math.cos(q * 1.26) * 0.055, 0.8, fz + Math.sin(q * 1.26) * 0.055, ['#6a9a3a', '#c8842a', '#b84a2a'][q % 3]);
+          F.pezzo(blocco(0.02, 0.01, 0.2, 0), fx + sx * 0.5 + 0.23, 0.765, fz, '#c8ccd4');
+          boccale(fx + sx * 0.5, 0.76, fz - 0.27, 1.1);
         }
-        put(ball, fx, 0.8, fz + 0.18, 0, 0.4, 0, 0.26, 0.14, 0.18, '#c8904a');
-        put(cyl, fx, 0.84, fz - 0.05, 0, 0, 0, 0.05, 0.18, 0.05, '#f2ead8');
-        put(glowB, fx, 0.97, fz - 0.05, 0, 0, 0, 0.05, 0.08, 0.05, '#ffcf6a', 1.4);
+        F.pezzo(masso(3, 0.15, 0.085, 0.1, 15), fx, 0.83, fz + 0.2, '#c08a48', { ry: 0.4, p: { su: 1.25 } });
+        for (const q of [-0.05, 0.03]) F.pezzo(blocco(0.015, 0.015, 0.12, 0), fx + q, 0.905, fz + 0.2, '#ecd09a', { ry: 0.8 });
+        candela(fx, 0.76, fz - 0.05);
         break;
       }
       case 'sedia':
       case 'sgabello': {
         const face = f.face ?? 0;
-        const sx = Math.sin(face);
-        const sz = Math.cos(face);
         if (f.kind === 'sgabello') {
-          put(cyl, fx, 0.56, fz, 0, 0, 0, 0.36, 0.06, 0.36, '#8a5a32');
-          for (let i = 0; i < 3; i++) put(wood, fx + Math.cos(i * 2.1) * 0.12, 0.28, fz + Math.sin(i * 2.1) * 0.12, 0, 0, 0, 0.05, 0.56, 0.05, '#4a2e18');
+          F.pezzo(tornito([[0, -0.03], [0.17, -0.03], [0.19, 0], [0.17, 0.035], [0, 0.025]], 10), fx, 0.56, fz, '#9a6a3e', { f: 'legno' });
+          for (let i = 0; i < 3; i++) F.pezzo(ramo([[Math.cos(i * 2.1) * 0.2, 0, Math.sin(i * 2.1) * 0.2], [Math.cos(i * 2.1) * 0.1, 0.55, Math.sin(i * 2.1) * 0.1]], [0.026, 0.032], 5), fx, 0, fz, '#5a3a22', { f: 'legno' });
+          F.pezzo(tornito([[0.13, -0.012], [0.155, 0], [0.13, 0.012]], 9), fx, 0.2, fz, '#6a4428');
         } else {
-          // sedia di legno con lo schienale dalla parte opposta a dove si guarda
-          put(wood, fx, 0.42, fz, 0, face, 0, 0.44, 0.06, 0.44, '#8a5a32');
-          for (const a of [-1, 1]) for (const b2 of [-1, 1]) put(wood, fx + a * 0.18, 0.21, fz + b2 * 0.18, 0, 0, 0, 0.05, 0.42, 0.05, '#4a2e18');
-          put(wood, fx - sx * 0.2, 0.74, fz - sz * 0.2, 0, face, 0, 0.44, 0.6, 0.05, '#7a4e2a');
-          put(wood, fx - sx * 0.2, 0.98, fz - sz * 0.2, 0, face, 0, 0.5, 0.07, 0.07, '#5a3a20');
+          // sedia di legno: seduta sagomata, schienale a stecche con la cimasa, dalla parte opposta a dove si guarda
+          const c = Math.cos(face), n = Math.sin(face);
+          const at = (dx: number, y: number, dz: number, w: number, h: number, dd: number, col: string, rx = 0) => F.asse(w, h, dd, fx + dx * c + dz * n, y, fz - dx * n + dz * c, col, { ry: face, rx, ord: 'YXZ' });
+          at(0, 0.42, 0.01, 0.46, 0.06, 0.44, '#9a6a3e');
+          at(0, 0.36, 0, 0.38, 0.06, 0.36, '#5a3a22');
+          for (const a of [-1, 1]) {
+            at(a * 0.18, 0.18, 0.17, 0.055, 0.36, 0.055, '#5a3a22');
+            at(a * 0.19, 0.52, -0.2, 0.055, 1.04, 0.055, '#6a4428', -0.06);
+            at(a * 0.09, 0.72, -0.205, 0.045, 0.42, 0.03, '#8a5a32', -0.06);
+          }
+          at(0, 0.72, -0.205, 0.05, 0.42, 0.035, '#a87848', -0.06);
+          at(0, 0.98, -0.225, 0.5, 0.13, 0.06, '#9a6a3e', -0.06);
+          at(0, 0.5, -0.195, 0.4, 0.05, 0.04, '#6a4428');
         }
         break;
       }
       case 'letto': {
         // letto delle stanze: testiera, materasso, cuscino e coperta a quadri
         const z0 = f.y;
-        put(wood, fx, 0.22, fz, 0, 0, 0, f.w - 0.12, 0.3, f.h - 0.15, '#5a3a20');
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(wood, fx + sx * (f.w / 2 - 0.12), 0.05, fz + sz * (f.h / 2 - 0.13), 0, 0, 0, 0.08, 0.1, 0.08, '#3a2414');
-        put(box, fx, 0.42, fz + 0.05, 0, 0, 0, f.w - 0.2, 0.14, f.h - 0.3, '#efe8da');
-        put(box, fx, 0.5, fz + 0.3, 0, 0, 0, f.w - 0.16, 0.08, f.h * 0.55, f.x % 2 ? '#8a3a3a' : '#3a5a8a');
-        for (let i = 0; i < 3; i++) put(box, fx, 0.545, fz + 0.05 + i * 0.3, 0, 0, 0, f.w - 0.15, 0.01, 0.06, '#e8d8b0');
-        put(box, fx, 0.55, z0 + 0.35, 0, 0, 0, f.w - 0.35, 0.12, 0.3, '#ffffff');
-        put(wood, fx, 0.6, z0 + 0.1, 0, 0, 0, f.w - 0.05, 0.9, 0.1, '#4a2e18');
+        const cop = f.x % 2 ? ['#9a4040', '#7a2f2f'] : ['#456a9c', '#345480'];
+        put(wood, fx, 0.24, fz, 0, 0, 0, f.w - 0.12, 0.22, f.h - 0.15, '#5a3a20');
+        F.pezzo(blocco(f.w - 0.2, 0.2, f.h - 0.3, 0.06), fx, 0.42, fz + 0.05, '#f2ebdc');
+        // coperta trapuntata a riquadri di due toni, con il risvolto bianco
+        const n = 4, m = 3;
+        for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) F.pezzo(blocco((f.w - 0.12) / m - 0.008, 0.11, (f.h * 0.55) / n - 0.008, 0.03), fx + ((k - 1) * (f.w - 0.12)) / m, 0.51, fz + 0.3 - f.h * 0.275 + ((i + 0.5) * f.h * 0.55) / n, cop[(i + k) % 2]);
+        F.pezzo(blocco(f.w - 0.1, 0.12, 0.16, 0.035), fx, 0.525, fz + 0.3 - f.h * 0.275 - 0.05, '#fbf7ee');
+        F.pezzo(blocco(f.w - 0.32, 0.16, 0.32, 0.06), fx, 0.58, z0 + 0.36, '#ffffff', { rx: -0.2 });
+        // testiera ad arco e montanti torniti
+        for (let i = 0; i < 4; i++) put(wood, fx + ((i - 1.5) * (f.w - 0.2)) / 4, 0.58 + (Math.abs(i - 1.5) < 1 ? 0.05 : 0), z0 + 0.1, 0, 0, 0, (f.w - 0.2) / 4 - 0.02, 0.8 + (Math.abs(i - 1.5) < 1 ? 0.1 : 0), 0.08, i % 2 ? '#6a4428' : '#7a5230');
+        for (const q of [-1, 1]) {
+          F.pezzo(tornito([[0, 0], [0.055, 0], [0.05, 0.1], [0.065, 0.3], [0.05, 0.9], [0.075, 1.0], [0, 1.14]], 7), fx + q * (f.w / 2 - 0.06), 0, z0 + 0.1, '#4a2e18', { f: 'legno' });
+          F.pezzo(tornito([[0, 0], [0.055, 0], [0.05, 0.1], [0.065, 0.3], [0.045, 0.42], [0.07, 0.52], [0, 0.62]], 7), fx + q * (f.w / 2 - 0.06), 0, f.y + f.h - 0.1, '#4a2e18', { f: 'legno' });
+        }
         break;
       }
       case 'botti': {
@@ -856,8 +987,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         for (let i = 0; i < f.w; i++) {
           const bx = f.x + 0.5 + i;
           put(wood, bx, 0.12, fz, 0, 0, 0, 0.7, 0.24, 0.6, '#4a2e18');
-          put(cyl, bx, 0.55, fz, Math.PI / 2, 0, 0, 0.62, 0.8, 0.62, '#7a5030');
-          for (const dz of [-0.28, 0.28]) put(cyl, bx, 0.55, fz + dz, Math.PI / 2, 0, 0, 0.65, 0.05, 0.65, '#3a3a40');
+          botte(F, bx, 0.55, fz, 0.34, 0.84, true);
+          for (const q of [-0.26, 0.26]) for (const w2 of [-0.24, 0.24]) F.asse(0.16, 0.2, 0.1, bx + w2, 0.27, fz + q, '#5a3a20', { rz: w2 > 0 ? 0.6 : -0.6 });
           put(cyl, bx, 0.45, fz + 0.43, Math.PI / 2, 0, 0, 0.06, 0.12, 0.06, '#c9a24a');
         }
         break;
@@ -907,20 +1038,22 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
             for (const sx of [-1, 1]) put(wood, x + sx * 0.38, 0.5, z - 0.045, 0, 0, 0, 0.06, 0.8, 0.06, '#4a2e18');
             for (let i = 0; i < 3; i++) {
               const ox = -0.26 + i * 0.26;
-              put(box, x + ox, 0.62, z, 0, 0, 0, 0.06, 0.95, 0.02, '#c8ccd4', 1.15);
+              F.pezzo(tornito([[0, 0], [0.04, 0], [0.036, 0.78], [0, 0.92]], 4, 1, 0.35), x + ox, 0.2, z, '#d4d8e0');
               put(box, x + ox, 0.2, z, 0, 0, 0, 0.18, 0.04, 0.05, '#c9a24a');
               put(cyl, x + ox, 0.1, z, 0, 0, 0, 0.04, 0.16, 0.04, '#3a2414');
             }
             if (shop === 'maestro') {
               // manichino d'allenamento di paglia
-              put(cyl, x, 0.55, z + 0.1, 0, 0, 0, 0.18, 0.5, 0.18, '#d8b868');
-              put(ball, x, 0.95, z + 0.1, 0, 0, 0, 0.26, 0.26, 0.26, '#d8b868');
+              F.pezzo(tornito([[0, 0.3], [0.09, 0.3], [0.13, 0.4], [0.15, 0.7], [0.08, 0.82], [0, 0.82]], 8), x, 0, z + 0.12, '#d8b868');
+              F.pezzo(masso(4, 0.12, 0.13, 0.12, 15), x, 0.94, z + 0.12, '#e0c47c');
+              F.pezzo(ramo([[-0.28, 0.72, 0], [0, 0.7, 0], [0.28, 0.74, 0]], [0.05, 0.055, 0.05], 6), x, 0, z + 0.12, '#c8a458');
+              for (const q of [0.42, 0.66, 0.84]) F.pezzo(tornito([[0.1, -0.012], [q < 0.5 ? 0.145 : q < 0.7 ? 0.158 : 0.1, 0], [0.1, 0.012]], 8), x, q, z + 0.12, '#8a5a34');
             }
             break;
           }
           case 'erboristeria': {
             // calderone che ribolle sul treppiede e un mazzo d'erbe appeso
-            put(cyl, x, 0.32, z, 0, 0, 0, 0.55, 0.42, 0.55, '#2a2a30');
+            F.pezzo(tornito([[0, 0.12], [0.14, 0.13], [0.26, 0.26], [0.27, 0.42], [0.2, 0.53], [0.25, 0.57], [0.23, 0.6], [0.2, 0.55]], 11), x, 0, z, '#45434e', { p: { su: 1.4 } });
             put(glowB, x, 0.54, z, 0, 0, 0, 0.42, 0.06, 0.42, '#7dff9a', 1.2);
             for (let i = 0; i < 3; i++) put(stick, x + Math.cos(i * 2.1) * 0.3, 0.3, z + Math.sin(i * 2.1) * 0.3, Math.cos(i * 2.1) * 0.3, 0, -Math.sin(i * 2.1) * 0.3, 1.5, 0.6, 1.5, '#3a2414');
             for (let i = 0; i < 4; i++) {
@@ -935,19 +1068,19 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           case 'emporio':
           case 'taverna': {
             // botti con il cerchio di ferro e sacchi di farina
-            for (const [ox, oz, s2] of [[-0.2, 0, 1], [0.22, 0.1, 0.85]]) {
-              put(cyl, x + ox, 0.32 * s2, z + oz, 0, 0, 0, 0.4 * s2, 0.64 * s2, 0.4 * s2, '#7a5030');
-              for (const yy of [0.14, 0.5]) put(cyl, x + ox, yy * s2, z + oz, 0, 0, 0, 0.42 * s2, 0.04, 0.42 * s2, '#3a3a40');
-            }
-            put(ball, x + 0.05, 0.12, z - 0.26, 0, 0, 0, 0.3, 0.24, 0.24, '#e8dcc0');
+            botte(F, x - 0.2, 0, z, 0.21, 0.66);
+            botte(F, x + 0.24, 0, z + 0.1, 0.18, 0.54, false, '#7a4e2c');
+            sacco(F, x + 0.05, z - 0.26, '#e8dcc0', 0.9);
             break;
           }
           case 'sarto': {
             // manichino con l'abito e il rotolo di stoffa
             put(cyl, x, 0.08, z, 0, 0, 0, 0.3, 0.06, 0.3, '#3a2414');
             put(cyl, x, 0.5, z, 0, 0, 0, 0.04, 0.9, 0.04, '#3a2414');
-            put(cyl, x, 0.75, z, 0, 0, 0, 0.3, 0.6, 0.24, accent);
-            put(ball, x, 1.12, z, 0, 0, 0, 0.32, 0.2, 0.24, '#d8c8b0');
+            F.pezzo(tornito([[0.27, 0.32], [0.2, 0.55], [0.1, 0.72], [0.15, 0.98], [0.1, 1.08], [0, 1.1]], 10, 1, 0.8), x, 0, z, accent);
+            F.pezzo(tornito([[0.1, 0.7], [0.125, 0.73], [0.1, 0.76]], 10, 1, 0.8), x, 0, z, '#f0e2b0');
+            F.pezzo(tornito([[0, 1.08], [0.05, 1.08], [0.045, 1.18], [0.07, 1.22], [0, 1.27]], 8), x, 0, z, '#d8c8b0');
+            for (const q of [-1, 1]) F.pezzo(masso(q + 3, 0.07, 0.06, 0.06, 11), x + q * 0.15, 1.02, z, accent);
             put(cyl, x + 0.3, 0.2, z + 0.15, 0, 0, Math.PI / 2, 0.16, 0.5, 0.16, '#7fd6ff');
             break;
           }
@@ -960,8 +1093,13 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           }
           case 'falegname': {
             // una sedia e un piccolo armadio finiti, in vendita
-            put(wood, x, 0.6, z, 0, 0, 0, 0.6, 1.2, 0.45, '#8a5a32');
-            put(wood, x, 0.6, z + 0.23, 0, 0, 0, 0.02, 1.1, 0.02, '#4a2e18');
+            put(wood, x, 0.62, z, 0, 0, 0, 0.58, 1.1, 0.43, '#7a4e2c');
+            for (const yy of [0.05, 1.2]) put(wood, x, yy, z, 0, 0, 0, 0.68, 0.09, 0.51, '#a87848');
+            for (const q of [-1, 1]) {
+              put(wood, x + q * 0.145, 0.62, z + 0.22, 0, 0, 0, 0.27, 1.0, 0.04, '#9a6a3e');
+              put(wood, x + q * 0.145, 0.8, z + 0.245, 0, 0, 0, 0.17, 0.42, 0.03, '#7a4e2c');
+              put(wood, x + q * 0.145, 0.32, z + 0.245, 0, 0, 0, 0.17, 0.26, 0.03, '#7a4e2c');
+            }
             put(box, x + 0.06, 0.62, z + 0.235, 0, 0, 0, 0.05, 0.05, 0.02, '#c9a24a');
             break;
           }
@@ -969,9 +1107,14 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
             // municipio: armatura del capitano su un supporto e lo stendardo del villaggio
             put(cyl, x, 0.06, z, 0, 0, 0, 0.36, 0.08, 0.36, '#4a4650');
             put(cyl, x, 0.3, z, 0, 0, 0, 0.06, 0.42, 0.06, '#3a2414');
-            put(cyl, x, 0.75, z, 0, 0, 0, 0.32, 0.55, 0.26, '#9aa0aa');
-            put(ball, x, 1.18, z, 0, 0, 0, 0.26, 0.28, 0.26, '#9aa0aa');
-            put(box, x, 1.2, z + 0.12, 0, 0, 0, 0.16, 0.04, 0.02, '#1a1a20');
+            F.pezzo(tornito([[0.2, 0.42], [0.15, 0.55], [0.19, 0.8], [0.16, 0.98], [0.07, 1.04], [0, 1.04]], 10, 1, 0.75), x, 0, z, '#aab2be', { p: { su: 1.35 } });
+            F.pezzo(tornito([[0, 1.04], [0.1, 1.05], [0.125, 1.12], [0.115, 1.25], [0.06, 1.33], [0, 1.34]], 10), x, 0, z, '#b8c0cc', { p: { su: 1.35 } });
+            F.pezzo(blocco(0.16, 0.03, 0.03, 0), x, 1.19, z + 0.11, '#1a1a20');
+            F.pezzo(ramo([[0, 1.32, 0.04], [0, 1.44, -0.02], [0, 1.36, -0.16]], [0.02, 0.05, 0.015], 5), x, 0, z, '#c8303e');
+            for (const q of [-1, 1]) {
+              F.pezzo(masso(q + 4, 0.09, 0.08, 0.09, 12), x + q * 0.21, 0.95, z, '#c4ccd8');
+              F.pezzo(ramo([[q * 0.23, 0.92, 0], [q * 0.27, 0.72, 0.02], [q * 0.22, 0.58, 0.08]], [0.055, 0.05, 0.045], 6), x, 0, z, '#8a929e');
+            }
             put(box, x, 0.75, z + 0.14, 0, 0, 0, 0.1, 0.4, 0.02, accent);
           }
         }
@@ -1101,7 +1244,10 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         const fronte = pose(davanti, fattoMat())!;
         const top = [roof, fronte];
         const v = pose(vetri, luceMat());
-        if (v) top.push(v);
+        if (v) {
+          v.userData.velo = 0.2; // i vetri accesi non restano sospesi quando la casa si vela
+          top.push(v);
+        }
         houseFades.push({ meshes: [pose(resto, fattoMat())!], top, x0: hs.x - 0.5, x1: hs.x + hs.w + 0.5, z0: hs.y, z1: hs.y + hs.h, fade: 1, fadeTop: 1, open: true });
       };
     } else {
@@ -1145,7 +1291,10 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         const roof = posaTetto();
         const top = [roof, pose(f, fattoMat())!];
         const v = pose(vetri, luceMat());
-        if (v) top.push(v);
+        if (v) {
+          v.userData.velo = 0.2; // i vetri accesi non restano sospesi quando la casa si vela
+          top.push(v);
+        }
         houseFades.push({ meshes: [], top, x0: hs.x - 0.5, x1: hs.x + hs.w + 0.5, z0: hs.y, z1: hs.y + hs.h, fade: 1, fadeTop: 1, open: false });
       };
       // orticello recintato davanti alla porta: file di cavoli e fiori, paletti
@@ -1619,7 +1768,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   // salta i riquadri fuori dallo schermo invece di disegnare tutto il mondo a ogni fotogramma
   const CELL = 24;
   // le cose basse e sottili non fanno ombra: non si noterebbe, e l'ombra costa quanto un secondo disegno
-  const SENZA_OMBRA = new Set(['ciuffo', 'corolla', 'stelo', 'canne', 'ossa', 'sporeg', 'sporep', 'fungo', 'fungog', 'bacche', 'cumulo', 'macchie']);
+  const SENZA_OMBRA = new Set(['ciuffo', 'corolla', 'stelo', 'canne', 'ossa', 'sporeg', 'sporep', 'fungo', 'fungog', 'bacche', 'cumulo', 'macchie', 'sponda', 'ninfea']);
   for (const [nome, b] of batches) {
     if (!b.items.length) continue;
     const tipo = nome.split(':')[0];

@@ -485,6 +485,34 @@ export function sporePunte(): G {
   }));
 }
 
+/** Bordo di sponda: tre sassi levigati in fila, bassi, mezzi nell'acqua. */
+export function sponda(): G {
+  const parts = [sposta(masso(41, 0.21, 0.12, 0.15, 10), -0.2, 0.03, 0), sposta(masso(43, 0.16, 0.15, 0.13, 10), 0.12, 0.04, 0.04), sposta(masso(47, 0.11, 0.08, 0.1, 9), 0.34, 0.02, -0.03)];
+  return unisci(parts.map((g) => tinta(g, BIANCO, { giu: 0.5, su: 1.25, grana: 0.1 })), 0.8);
+}
+
+/** Ninfee: due foglie tonde con lo spicchio e un fiore bianco. */
+export function ninfea(): G {
+  const parts: G[] = [];
+  for (const [x, z, r, a] of [[0, 0, 0.2, 0.4], [0.26, 0.14, 0.14, 2]] as const) {
+    const pos: number[] = [];
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const u = a + (i / n) * 5.7, v = a + ((i + 1) / n) * 5.7;
+      pos.push(x, 0.002, z, x + Math.cos(v) * r, 0.014, z + Math.sin(v) * r, x + Math.cos(u) * r, 0.014, z + Math.sin(u) * r);
+    }
+    parts.push(tinta(daTriangoli(pos), BIANCO, { giu: 0.8, su: 1.2, grana: 0.12 }));
+  }
+  const f = corolla();
+  f.deleteAttribute('uv');
+  const c = f.getAttribute('color') as THREE.BufferAttribute;
+  // il fiore si tinge col verde della foglia: qui lo si compensa verso il bianco rosato
+  for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 9, c.getY(i) * 2.6, c.getZ(i) * 8);
+  f.scale(0.75, 0.9, 0.75).translate(0.05, 0.02, 0.02);
+  parts.push(f);
+  return unisci(parts);
+}
+
 // ───────────────────────── cimitero e rovine ─────────────────────────
 
 /** Lapidi: arrotondata, a croce, spezzata, a obelisco; tutte con la terra smossa davanti. */
