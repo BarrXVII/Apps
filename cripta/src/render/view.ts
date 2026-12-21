@@ -5,6 +5,7 @@ import { Sky, daylight, lightAt, newLightRig } from './sky';
 import type { PostLook } from './pixel';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
+import { creaFiamma, tempoFiamme } from './fiamma';
 import { QuestMarker, type QuestGoal } from './questmark';
 import { houseShopInfo } from '../game/shops';
 import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
@@ -1414,7 +1415,7 @@ export class GameView {
       chiesa: { bg: '#05060a', hemi: '#a8b8e8', ground: '#1c1a2a', hi: 0.5, sun: '#c8d8ff', si: 0.35, hero: '#e0e8ff', he: 3 },
       torre: { bg: '#060504', hemi: '#d8c0a0', ground: '#241a12', hi: 0.4, sun: '#e8d0b0', si: 0.3, hero: '#ffc080', he: 3.4 },
       // grotta: buio blu-verde, i cristalli e le torce fanno la luce; la lanterna dell'eroe conta
-      grotta: { bg: '#050506', hemi: '#a8c4dc', ground: '#2a2218', hi: 0.78, sun: '#c0d4ee', si: 0.5, hero: '#ffc890', he: 5.2 },
+      grotta: { bg: '#040405', hemi: '#a8c4dc', ground: '#2a2218', hi: 1.7, sun: '#c0d4ee', si: 1.05, hero: '#ffc890', he: 6.5 },
     }[st];
     this.scene.background = new THREE.Color(L.bg);
     this.scene.fog = new THREE.Fog(L.bg, 22, 44);
@@ -1440,6 +1441,7 @@ export class GameView {
       m.geometry.dispose();
       for (const mm of Array.isArray(m.material) ? m.material : [m.material]) {
         (mm as THREE.MeshStandardMaterial).map?.dispose();
+        (mm as THREE.MeshStandardMaterial).lightMap?.dispose();
         mm.dispose();
       }
     });
@@ -1920,11 +1922,7 @@ export class GameView {
   }
 
   private flame(color: string): THREE.Mesh {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 6), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-    const core = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), new THREE.MeshBasicMaterial({ color: '#fff6d5', toneMapped: false }));
-    core.position.y = -0.03;
-    m.add(core);
-    return m;
+    return creaFiamma(color);
   }
 
   // ───────────────────────── eventi ─────────────────────────
@@ -2829,6 +2827,7 @@ export class GameView {
     }
     const sdt = dt * slow;
     this.time += sdt;
+    tempoFiamme.value = this.time;
     this.realTime += dt;
     if (this.mode === 'hub') this.frameHub(sdt);
     else if (world) this.frameGame(sdt, world, dt);
@@ -2857,7 +2856,7 @@ export class GameView {
     });
     for (const tr of this.torches) {
       const f = 1 + Math.sin(t * 13 + tr.phase) * 0.12 + Math.sin(t * 7.3 + tr.phase) * 0.08;
-      const k = tr.s ?? 1;
+      const k = tr.s ?? (tr.flame.userData.s as number | undefined) ?? 1;
       tr.flame.scale.set(f * k, f * 1.1 * k, f * k);
     }
     this.hubFires.forEach((l, i) => (l.intensity = (i < 2 ? 9 : 3) * (1 + Math.sin(t * 11 + i * 2) * 0.12 + Math.sin(t * 5.7 + i) * 0.1)));
@@ -3016,7 +3015,7 @@ export class GameView {
     });
     for (const tr of this.torches) {
       const f = 1 + Math.sin(t * 13 + tr.phase) * 0.14 + Math.sin(t * 7.3 + tr.phase) * 0.1;
-      const k = tr.s ?? 1;
+      const k = tr.s ?? (tr.flame.userData.s as number | undefined) ?? 1;
       tr.flame.scale.set(f * k, f * 1.15 * k, f * k);
       if (Math.abs(tr.x - this.camTarget.x) < 30 && Math.abs(tr.z - this.camTarget.z) < 26) tr.flame.updateMatrixWorld();
     }

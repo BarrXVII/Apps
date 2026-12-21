@@ -917,7 +917,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         put(box, fx, 0.015, z + 0.95, 0, 0, 0, 1.8, 0.01, 0.9, '#ff9a3a', 0.55);
         for (const ox of [-0.3, 0, 0.3]) {
           const fl = flame(ox === 0 ? '#ffb030' : '#ff7a1a');
-          fl.scale.setScalar(ox === 0 ? 3.4 : 2.6);
+          fl.userData.s = ox === 0 ? 2.1 : 1.6;
+          fl.scale.setScalar(fl.userData.s as number);
           fl.position.set(fx + ox, 0.55 + (ox === 0 ? 0.1 : 0), z + 0.3);
           group.add(fl);
           lamps.push({ x: fl.position.x, z: fl.position.z, flame: fl });

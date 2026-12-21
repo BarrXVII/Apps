@@ -1,3 +1,4 @@
+import { creaFiamma } from './fiamma';
 import * as THREE from 'three';
 import { ALTAR_INFO, type Prop } from '../game/combat';
 import { blocco, masso, ramo, rifinisci, rifinisciPezzo, rullo, tornito } from './forme';
@@ -43,14 +44,6 @@ function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 
   return m;
 }
 
-function flame(color: string, s = 1): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.ConeGeometry(0.1 * s, 0.32 * s, 6), glowMat(color));
-  const core = new THREE.Mesh(new THREE.ConeGeometry(0.055 * s, 0.18 * s, 6), glowMat('#fff3c4'));
-  core.position.y = -0.04 * s;
-  m.add(core);
-  return m;
-}
-
 const STONE = '#6d6a72';
 const STONE_D = '#45424b';
 const BONE = '#d9ccb0';
@@ -87,7 +80,7 @@ export function buildProp(p: Prop): PropView {
       for (const sx of [-0.4, 0.4]) {
         root.add(mesh(rullo(0.08, 0.08, 0.03, 8), std(GOLD), sx, 1.03, 0.15));
         root.add(mesh(tornito([[0, 0], [0.055, 0], [0.045, 0.14], [0.05, 0.2], [0, 0.18]], 7), std(BONE), sx, 1.02, 0.15));
-        const f = flame('#ffb04a', 0.6);
+        const f = creaFiamma('#ffb04a', 0.6);
         f.position.set(sx, 1.29, 0.15);
         root.add(f);
         v.flames.push(f);
@@ -459,7 +452,7 @@ export function buildProp(p: Prop): PropView {
       root.userData.eye = eye;
       for (const sx of [-0.3, 0.3]) {
         root.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.18, 6), std(BONE), sx, 1.04, 0.15));
-        const f = flame('#4dff9a', 0.5);
+        const f = creaFiamma('#4dff9a', 0.5);
         f.position.set(sx, 1.18, 0.15);
         root.add(f);
         v.flames.push(f);
@@ -549,7 +542,7 @@ export function buildProp(p: Prop): PropView {
       root.add(coals);
       v.glow.push(coals);
       for (let i = 0; i < 3; i++) {
-        const f = flame(i === 1 ? '#ffb347' : '#ff6a1a', 1.5 - (i % 2) * 0.4);
+        const f = creaFiamma(i === 1 ? '#ffb347' : '#ff6a1a', 1.5 - (i % 2) * 0.4);
         f.position.set((i - 1) * 0.16, 1.25, (i % 2) * 0.1);
         root.add(f);
         v.flames.push(f);
@@ -714,7 +707,7 @@ export function buildProp(p: Prop): PropView {
       v.spin.push(needle);
       // candela accesa
       root.add(mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.16, 8), std('#f2ead8'), -0.6, 0.95, 0.35));
-      const fl = flame('#ffb04a', 0.6);
+      const fl = creaFiamma('#ffb04a', 0.6);
       fl.position.set(-0.6, 1.1, 0.35);
       root.add(fl);
       v.flames.push(fl);
