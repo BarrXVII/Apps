@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>Avamposto 3D - prova di stile</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #18203a; overflow: hidden; touch-action: manipulation; font: 13px/1.2 system-ui, sans-serif; }
+  #stage { position: fixed; left: 0; right: 0; top: 0; bottom: 64px; display: flex; align-items: center; justify-content: center; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; display: flex; gap: 8px; align-items: center; justify-content: center; padding-bottom: env(safe-area-inset-bottom); background: #10162a; }
+  button { background: #26304e; color: #e8dcc0; border: 0; border-radius: 6px; padding: 10px 14px; font: inherit; }
+  button.on { background: #d8b440; color: #18203a; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="bar">
+  <button data-m="fermo">Fermo</button>
+  <button data-m="cammina">Cammina</button>
+  <button data-m="attacca">Attacca</button>
+  <button data-m="gira">Gira</button>
+</div>
+<script type="module" src="/src/three/stile.ts"></script>
+</body>
+</html>

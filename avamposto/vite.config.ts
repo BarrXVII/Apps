@@ -6,6 +6,6 @@ export default defineConfig({
   base: './',
   build: {
     chunkSizeWarningLimit: 1200,
-    rollupOptions: { input: { main: page('./index.html'), prova3d: page('./prova3d.html') } },
+    rollupOptions: { input: { main: page('./index.html'), prova3d: page('./prova3d.html'), stile3d: page('./stile3d.html') } },
   },
 });
