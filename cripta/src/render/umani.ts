@@ -747,7 +747,7 @@ function hat(k: Kit, h: Hat, s: Skin, R: number, sway: THREE.Object3D[], shell: 
       // occhiali da vista alzati sulla testa: le lenti poggiano sui capelli sopra la fronte e le
       // stanghette corrono sulla calotta fino sopra le orecchie, senza mai bucarla
       const frame = s.specs ?? s.trim;
-      const lensM = new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.2 });
+      const lensM = new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.45, flatShading: true, roughness: 0.1, metalness: 0.2 });
       const el = 0.86;
       const dirAt = (x: number) => new THREE.Vector3(x, Math.sin(el), Math.cos(el)).normalize();
       const on = (d: THREE.Vector3, l: number): V3 => { const p = shell.c.clone().addScaledVector(d, shell.R + l); return [p.x, p.y, p.z]; };
