@@ -367,7 +367,7 @@ function dressBeast(k: Kit, worn: Map<string, GearDef>, rig: Rig): Rig {
     const c = b.getCenter(new THREE.Vector3());
     const r = Math.max(sz.x, sz.z) * 0.5;
     const top = b.max.y;
-    if (elmo.id === 'berretto-nebbie') head.add(at(berretto(k, r * 0.92, 1.1), c.x, top - r * 0.92, c.z));
+    if (elmo.id === 'berretto-nebbie') head.add(at(berretto(k, r * 0.8, 1.1, 0.5), c.x, top - r * 0.62, c.z - r * 0.1, -0.35, 0, 0));
     else if (elmo.id.startsWith('corona')) {
       // corona: cerchio svasato con le punte che nascono dal bordo
       const n = 7;

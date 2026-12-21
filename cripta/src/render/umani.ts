@@ -1445,7 +1445,7 @@ function dressGear(k: Kit, worn: Map<string, GearDef>, d: GearCtx) {
   if (elmo) {
     const s: Skin = { id: 'elmo', name: '', rarity: elmo.rarity, main: elmo.color, second: rare(elmo) ? elmo.trim : shade(elmo.color, 0.7), trim: elmo.color, skin: elmo.color };
     const sh = { c: new THREE.Vector3(), R };
-    if (elmo.id === 'berretto-nebbie') d.head.add(berretto(k, R, 1.13));
+    if (elmo.id === 'berretto-nebbie') d.head.add(at(berretto(k, R, 1.13, 0.55), 0, 0.12 * R, -0.04 * R, -0.3, 0, 0)); // calcato all'indietro: dall'alto il viso resta scoperto
     else if (elmo.id.startsWith('corona')) {
       const h = hat(k, 'corona', { ...s, trim: elmo.color, glow: undefined }, R, d.sway, sh)!;
       h.add(at(k.mesh(new THREE.OctahedronGeometry(0.2 * R), elmo.trim, { emissive: elmo.trim, ei: 1.3 }), 0, 0.84 * R, 0.96 * R));

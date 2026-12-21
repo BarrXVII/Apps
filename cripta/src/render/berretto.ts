@@ -61,8 +61,8 @@ export function stendi(g: THREE.BufferGeometry, f: (x: number, y: number, lift: 
   return g;
 }
 
-/** Il berretto attorno a una testa di raggio R (centro nell'origine). `gonfio`: quanto è largo rispetto alla testa. */
-export function berretto(k: Kit, R: number, gonfio = 1.12): THREE.Group {
+/** Il berretto attorno a una testa di raggio R (centro nell'origine). `gonfio`: quanto è largo rispetto alla testa; `tesa`: lunghezza della visiera. */
+export function berretto(k: Kit, R: number, gonfio = 1.12, tesa = 1): THREE.Group {
   const g = new THREE.Group();
   const y0 = 0.36;
   /** punto della calotta: azimut (0 = davanti), t da 0 (orlo) a 1 (cima) */
@@ -104,7 +104,7 @@ export function berretto(k: Kit, R: number, gonfio = 1.12): THREE.Group {
     const w = 0.93 - v * v * 0.2;
     const x = a * w;
     const z0 = Math.sqrt(Math.max(0, gonfio * gonfio - x * x)) * 1.02 - 0.06;
-    return [x * R, (y0 + 0.05 - a * a * 0.3 - v * 0.2 + v * v * 0.04 + l) * R, (z0 + v * (0.86 - a * a * 0.3)) * R];
+    return [x * R, (y0 + 0.05 - a * a * 0.3 - v * 0.2 * tesa + v * v * 0.04 + l) * R, (z0 + v * (0.86 - a * a * 0.3) * tesa) * R];
   };
   g.add(k.geo(sheet((u, v) => vis(u, 1 - v, 0.035), 10, 4, 0.06 * R, NERO, (u, v) => (0.86 + Math.sin(u * Math.PI) * 0.3) * (v < 0.05 ? 0.8 : 1))));
   // cuciture bianche: punti staccati, tre file che seguono la curva
