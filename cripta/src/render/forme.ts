@@ -223,6 +223,12 @@ export function wrap(p: Profile, ys: readonly number[], lift: number, color: str
   );
 }
 
+/** I ritagli non hanno spessore: il contorno scuro li salta (vedi `outline` in models.ts). */
+function piatta(g: THREE.BufferGeometry) {
+  g.userData.piatto = true;
+  return g;
+}
+
 /**
  * Ritaglio piatto appoggiato su una superficie (occhi, bocca, macchie, stemmi): il contorno è in
  * coordinate x,y e `z(x, y)` dà la superficie. Niente spessore, quindi niente blocchetti che sporgono.
@@ -248,9 +254,15 @@ export function decal(pts: readonly (readonly [number, number])[], surf: (x: num
     pos.push(x, y, surf(x, y) + lift);
     pushCol(cols, color, undefined, shade?.(x, y) ?? 1);
   };
+  const n = pts.length;
+  // i ritagli piccoli non hanno bisogno dell'anello di mezzo: basta un ventaglio dal bordo
+  if (pts.every(([x, y]) => Math.hypot(x - cx, y - cy) < 0.055)) {
+    for (const [x, y] of pts) put(x, y);
+    for (let i = 1; i < n - 1; i++) area > 0 ? idx.push(0, i, i + 1) : idx.push(0, i + 1, i);
+    return piatta(done(pos, cols, idx));
+  }
   put(cx, cy);
   for (const k of [0.55, 1]) for (const [x, y] of pts) put(cx + (x - cx) * k, cy + (y - cy) * k);
-  const n = pts.length;
   const tri = (a: number, b: number, c: number) => (area > 0 ? idx.push(a, b, c) : idx.push(a, c, b));
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
@@ -258,7 +270,7 @@ export function decal(pts: readonly (readonly [number, number])[], surf: (x: num
     tri(1 + i, 1 + n + i, 1 + n + j);
     tri(1 + i, 1 + n + j, 1 + j);
   }
-  return done(pos, cols, idx);
+  return piatta(done(pos, cols, idx));
 }
 
 /** Contorno di un ovale (con squadratura): per occhi, macchie e toppe. */
@@ -311,7 +323,7 @@ export function ribbon(line: readonly (readonly [number, number])[], t: number, 
     if (flip) idx.push(a, c, d, a, b, c);
     else idx.push(a, d, c, a, c, b);
   }
-  return done(pos, cols, idx);
+  return piatta(done(pos, cols, idx));
 }
 
 /** Punti di una curva morbida tra quelli dati. */

@@ -95,7 +95,7 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
   const add = (...m: THREE.Object3D[]) => head.add(...m);
   if (mode !== 'coperta') {
     // calotta: aderente alla testa, con l'attaccatura alta sulla fronte e bassa sulla nuca
-    const L = under ? 0.0 : style === 'boccoli' ? 0.16 : style === 'rasati' ? 0.04 : mode === 'cappello' ? 0.07 : 0.1;
+    const L = under ? 0.0 : style === 'boccoli' ? 0.05 : style === 'rasati' ? 0.04 : mode === 'cappello' ? 0.07 : 0.1;
     const rows: [number, number, number, number, number][] = [
       // y, w, d, z, luce
       [-0.62, 0.62, 0.44, -0.42, 0.7],
@@ -206,19 +206,19 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
 }
 
 /**
- * Un boccolo: una ciocca sola che scende lungo la sua curva avvitandosi, piena nelle spire e
- * stretta tra l'una e l'altra; le spire prendono la luce, i solchi restano scuri.
+ * Un ricciolo: una ciocca sottile che scende lungo la sua curva a elica, liscia e continua,
+ * con la luce che gira insieme alle spire. `giro` è il raggio dell'elica.
  */
-function boccolo(k: Kit, R: number, path: readonly V3[], w: number, c: string, turns: number, ph: number) {
-  const n = Math.round(turns * 4) + 2;
+function ricciolo(k: Kit, R: number, path: readonly V3[], w: number, giro: number, c: string, turns: number, ph: number) {
+  const n = Math.round(turns * 4.4) + 2;
   const pts = curve(path.map(([x, y, z]) => [x * R, y * R, z * R] as V3), n);
   return k.loft(
     pts.map((p, i) => {
       const u = i / n;
       const a = ph + u * turns * Math.PI * 2;
-      const e = Math.min(1, u * 4) * w * 0.36 * R;
-      const fat = (u < 0.12 ? 0.75 : u > 0.86 ? 1 - (u - 0.86) * 5.6 : 1) * (0.88 + 0.2 * Math.sin(a * 1 + 0.8));
-      return { p: [p[0] + Math.cos(a) * e, p[1], p[2] + Math.sin(a) * e] as V3, w: Math.max(0.012, w * fat) * R, l: 0.92 + 0.26 * Math.sin(a + 0.8) };
+      const e = Math.min(1, u * 3.5) * giro * R * (1 - u * 0.25);
+      const fat = u < 0.15 ? 0.8 + u * 1.3 : u > 0.8 ? 1 - (u - 0.8) * 4.4 : 1;
+      return { p: [p[0] + Math.cos(a) * e, p[1], p[2] + Math.sin(a) * e] as V3, w: Math.max(0.006, w * fat * R), l: 1 + 0.3 * Math.sin(a + 0.6) };
     }),
     c,
     undefined,
@@ -226,62 +226,70 @@ function boccolo(k: Kit, R: number, path: readonly V3[], w: number, c: string, t
   );
 }
 
-/** Ricci lunghi e voluminosi: corona di boccoli dalla riga, frangia spettinata, ciocche davanti sul petto e cascata sulla schiena. */
+/** Ricci raccolti: capelli tirati indietro a onde, coda alta e piena con l'elastico, due ciuffi che incorniciano il viso. */
 function boccoli(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, c: string) {
-  const hi = mix(c, '#8a5430', 0.42), mid = mix(c, '#6a4028', 0.22), lo = shade(c, 0.66);
-  const H = (az: number, y: number, l: number): V3 => { const p = onHead(1, az, y, l); return p; };
-  // volume sulla testa, a raggiera dalla riga: è quello che si vede dall'alto
-  for (const [az, y1, w, col, ph] of [[1.25, 0.1, 0.25, mid, 0], [1.95, -0.15, 0.27, hi, 1], [2.55, -0.2, 0.28, c, 2], [3.14, -0.2, 0.28, hi, 0.5], [-2.55, -0.2, 0.28, mid, 1.5], [-1.95, -0.15, 0.27, c, 2.5], [-1.35, -0.1, 0.27, hi, 0.8], [2.2, 0.35, 0.24, mid, 3], [-2.25, 0.35, 0.24, hi, 0.2], [3.0, 0.4, 0.25, c, 1.1]] as const)
-    head.add(boccolo(k, R, [H(az * 0.8, 0.95, 0.08), H(az, 0.62, 0.16), H(az, y1 + 0.22, 0.2), H(az, y1, 0.16)], w, col, 1.6, ph));
-  // frangia riccia: ciuffi corti che scendono storti sulla fronte
-  for (const [a0, a1, y1, w, col, ph] of [[0.25, 0.62, 0.42, 0.17, c, 0], [0.12, 0.24, 0.46, 0.16, hi, 1.4], [-0.05, -0.16, 0.42, 0.17, mid, 2.6], [-0.2, -0.52, 0.36, 0.18, hi, 0.4], [-0.4, -0.86, 0.22, 0.19, c, 1.8], [0.5, 0.95, 0.3, 0.18, mid, 3]] as const)
-    head.add(boccolo(k, R, [H(a0, 0.92, 0.12), H((a0 + a1) / 2, 0.72, 0.2), H(a1, y1, 0.13)], w, col, 1.1, ph));
-  // davanti: due boccoli per lato, dalle tempie fin sul petto, sopra la pelliccia
+  const hi = mix(c, '#7a5a44', 0.3), mid = mix(c, '#5e4636', 0.18), lo = shade(c, 0.72);
+  // onde che corrono dalla fronte alla coda: solchi larghi e morbidi, da leggere dall'alto
+  for (const [az, col] of [[-1.05, mid], [-0.7, hi], [-0.35, mid], [0, hi], [0.35, c], [0.7, hi], [1.05, mid]] as const) {
+    const s = Math.sin(az);
+    const pts = curve([onHead(1, az, 0.52, 0.02), onHead(1, az * 0.92, 0.8, 0.075), [s * 0.42, 1.1, -0.22], [s * 0.3, 1.0, -0.7], [s * 0.1, 0.72, -0.98]], 7);
+    head.add(k.loft(pts.map((p, i) => ({ p: [(p[0] + Math.sin(i * 1.7 + az * 3) * 0.03) * R, p[1] * R, p[2] * R] as V3, w: [0.07, 0.15, 0.18, 0.18, 0.17, 0.15, 0.12, 0.06][i] * R, d: [0.04, 0.07, 0.08, 0.08, 0.08, 0.08, 0.07, 0.05][i] * R, l: 0.95 + 0.12 * Math.sin(i * 1.7) })), col, undefined, { seg: 6, side: [Math.cos(az), 0, 0.0001] }));
+  }
+  // qualche ricciolino ribelle sull'attaccatura
+  for (const [az, y1, col, ph] of [[-0.55, 0.4, mid, 0], [-0.15, 0.46, hi, 2], [0.3, 0.44, mid, 4], [0.68, 0.36, hi, 1]] as const) head.add(ricciolo(k, R, [onHead(1, az * 0.8, 0.74, 0.06), onHead(1, az, 0.6, 0.12), onHead(1, az * 1.1, y1, 0.07)], 0.06, 0.05, col, 1, ph));
+  // i due ciuffi: tre riccioli intrecciati per lato, dalle tempie alle clavicole, davanti alle orecchie scoperte
   for (const s of [-1, 1]) {
     const g = new THREE.Group();
-    at(g, 0, 0.25 * R, 0.1 * R);
-    g.userData.sway = -0.22;
-    const P = (x: number, y: number, z: number): V3 => [s * x, y - 0.25, z - 0.1];
-    g.add(boccolo(k, R, [P(0.86, 0.5, 0.36), P(1.02, 0.0, 0.42), P(0.9, -0.55, 0.62), P(0.72, -1.15, 0.94), P(0.6, -1.85, 0.94)], 0.2, s > 0 ? mid : hi, 3.6, s));
-    g.add(boccolo(k, R, [P(0.98, 0.42, 0.06), P(1.16, -0.1, 0.12), P(1.06, -0.62, 0.42), P(0.93, -1.05, 0.72), P(0.84, -1.52, 0.86)], 0.21, s > 0 ? hi : c, 3, s + 2));
+    at(g, 0, 0.3 * R, 0.1 * R);
+    g.userData.sway = -0.18;
+    const P = (x: number, y: number, z: number): V3 => [s * x, y - 0.3, z - 0.1];
+    for (const [dx, y1, col, ph] of [[0, -1.02, hi, 0], [0.06, -0.84, mid, 2.6]] as const)
+      g.add(ricciolo(k, R, [P(0.66 + dx, 0.58, 0.6), P(0.9 + dx, 0.2, 0.58), P(0.93 + dx, -0.3, 0.6), P(0.8 + dx * 1.4, y1, 0.76)], 0.115, 0.095, col, 2.2, ph + s));
     head.add(g);
     sway.push(g);
   }
-  // dietro: la cascata oltre le spalle, adagiata sul cappuccio abbassato
-  const back = new THREE.Group();
-  at(back, 0, 0.1 * R, -0.75 * R);
-  back.userData.sway = 0.4;
-  const B = (x: number, y: number, z: number): V3 => [x, y - 0.1, z + 0.75];
-  for (const [x, y1, col, ph] of [[-0.92, -1.02, hi, 0], [-0.56, -1.4, c, 1.2], [-0.2, -1.6, hi, 2.4], [0.18, -1.52, mid, 0.6], [0.54, -1.42, hi, 1.8], [0.9, -1.05, c, 3]] as const)
-    back.add(boccolo(k, R, [B(x * 0.86, 0.3, -0.72 + Math.abs(x) * 0.3), B(x * 1.12, -0.35, -1.0 + Math.abs(x) * 0.32), B(x * 1.1, y1 * 0.62, -1.4 + Math.abs(x) * 0.36), B(x * 1.02, y1, -1.58 + Math.abs(x) * 0.34)], 0.24, col, 3, ph));
-  // fondo scuro tra un boccolo e l'altro: niente buchi, e i ricci chiari staccano
-  back.add(k.loft([{ p: [0, 0.1 * R, 0.25 * R], w: 0.72 * R, d: 0.3 * R }, { p: [0, -0.5 * R, -0.12 * R], w: 0.88 * R, d: 0.24 * R }, { p: [0, -0.95 * R, -0.5 * R], w: 0.84 * R, d: 0.16 * R }, { p: [0, -1.25 * R, -0.62 * R], w: 0.6 * R, d: 0.12 * R }], lo, undefined, { seg: 10 }));
-  head.add(back);
-  sway.push(back);
+  // la coda: parte alta, sale un poco e ricade sopra il cappuccio; un'anima scura e i riccioli che le girano attorno
+  const tail = new THREE.Group();
+  at(tail, 0, 0.7 * R, -0.95 * R);
+  tail.userData.sway = 0.5;
+  const C: V3[] = [[0, 0, 0], [0, 0.2, -0.32], [0, -0.02, -0.74], [0, -0.62, -0.86], [0, -1.32, -0.76]];
+  tail.add(k.loft(curve(C.map(([x, y, z]) => [x * R, y * R, z * R] as V3), 6).map((p, i) => ({ p, w: [0.16, 0.26, 0.34, 0.36, 0.33, 0.24, 0.05][i] * R, d: [0.16, 0.24, 0.28, 0.28, 0.25, 0.18, 0.05][i] * R })), lo, undefined, { seg: 7 }));
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    const q = (r: number, j: number): V3 => [C[j][0] + Math.cos(a) * r, C[j][1] + (j < 2 ? Math.sin(a) * r : j === 2 ? Math.sin(a) * r * 0.7 : 0), C[j][2] + (j > 2 ? Math.sin(a) * r : j === 2 ? -Math.sin(a) * r * 0.4 : 0)];
+    tail.add(ricciolo(k, R, [q(0.08, 0), q(0.24, 1), q(0.32, 2), q(0.36, 3), [Math.cos(a) * 0.3, C[4][1] - 0.06 - (i % 3) * 0.14, C[4][2] + Math.sin(a) * 0.24]], 0.145, 0.13, [hi, c, mid, hi, mid][i], 2.6, i * 1.3));
+  }
+  // l'elastico rosso
+  tail.add(k.loft([{ p: [0, 0.0, 0.03 * R], w: 0.2 * R }, { p: [0, 0.05 * R, -0.08 * R], w: 0.23 * R, l: 1.2 }, { p: [0, 0.1 * R, -0.18 * R], w: 0.2 * R }], '#c8323c', undefined, { seg: 9 }));
+  head.add(tail);
+  sway.push(tail);
 }
 
-/** Il cappuccio del parka abbassato: la sacca di stoffa sulla schiena e il collare di pelliccia folta attorno al collo. */
-function cappuccioGiu(k: Kit, body: THREE.Group, s: Skin, top: number, tw: number) {
-  const c = s.main;
-  // sacca: si affloscia dietro le spalle
-  body.add(k.loft([{ p: [0, top - 0.3, -0.18], w: tw * 0.5, d: 0.035, l: 0.7 }, { p: [0, top - 0.2, -0.235], w: tw * 0.86, d: 0.075, l: 0.86 }, { p: [0, top - 0.09, -0.225], w: tw * 0.98, d: 0.095, l: 1.02 }, { p: [0, top - 0.01, -0.16], w: tw * 0.84, d: 0.08, l: 1.18 }], c, undefined, { seg: 12 }));
-  // pelliccia: un cordone soffice con tre file di ciuffi larghi, beige e marrone chiaro
-  const half: V3[] = [[0.075, top - 0.13, 0.205], [0.15, top - 0.06, 0.165], [0.215, top - 0.015, 0.07], [0.238, top - 0.01, -0.06], [0.215, top - 0.05, -0.19], [0.12, top - 0.135, -0.3], [0, top - 0.165, -0.325]];
-  const all = [...half, ...half.slice(0, -1).reverse().map(([x, y, z]) => [-x, y, z] as V3)];
-  const path = curve(all, 26);
-  const furs = [s.trim, mix(s.trim, '#f4e4c4', 0.55), shade(s.trim, 0.74), mix(s.trim, '#f4e4c4', 0.3)];
-  body.add(k.loft(path.map((p, i) => ({ p, w: 0.06 * (0.9 + 0.14 * Math.sin(i * 2.1)), d: 0.056, l: 0.9, c: furs[i % 4] })), s.trim, undefined, { seg: 7, side: [0, 1, 0] }));
-  const C = new THREE.Vector3(0, top - 0.02, -0.03);
-  for (let j = 0; j < 2; j++)
-    for (let i = 0; i < 25; i++) {
-      const p = path[i + (j ? 1 : 0)];
-      const o = new THREE.Vector3(p[0] - C.x, 0, p[2] - C.z).normalize();
-      const up = (j ? 0.75 : 0.05) - (p[2] < -0.12 ? 0.45 : 0);
-      const l = (0.105 + ((i * 7) % 4) * 0.011) * (p[2] < -0.12 ? 0.72 : 1);
-      const d = new THREE.Vector3(o.x, up - 0.25, o.z).normalize();
-      const sw = ((i * 5) % 3 - 1) * 0.018;
-      body.add(k.loft([{ p: [p[0] + d.x * 0.012, p[1] + d.y * 0.012, p[2] + d.z * 0.012], w: 0.044, d: 0.036, l: 0.85 }, { p: [p[0] + d.x * l * 0.6 + sw * 0.5 * o.z, p[1] + d.y * l * 0.6, p[2] + d.z * l * 0.6 - sw * 0.5 * o.x], w: 0.037, d: 0.027 }, { p: [p[0] + d.x * l + sw * o.z, p[1] + d.y * l - 0.016, p[2] + d.z * l - sw * o.x], w: 0.006, l: 1.15 }], furs[(i * 3 + j) % 4], undefined, { seg: 5, side: [-o.z, 0, o.x] }));
+/** Il cappuccio del parka abbassato: sacca sulla schiena foderata di pelo e un collare pieno di pelliccia marrone. */
+function cappuccioGiu(k: Kit, body: THREE.Group, s: Skin, top: number) {
+  const pelo = ['#6a452c', '#80563a', '#573722', '#8f6444'], punta = '#d8bb96';
+  const c = mix(s.main, '#8090c0', 0.1);
+  // sacca: si gonfia dietro le spalle e pende sulla schiena
+  body.add(k.loft([{ p: [0, top - 0.37, -0.2], w: 0.07, d: 0.03, l: 0.68 }, { p: [0, top - 0.28, -0.27], w: 0.16, d: 0.085, l: 0.84 }, { p: [0, top - 0.17, -0.295], w: 0.225, d: 0.125, l: 1 }, { p: [0, top - 0.06, -0.245], w: 0.24, d: 0.14, l: 1.15 }], c, undefined, { seg: 12 }));
+  // la fodera di pelo scuro che si vede dentro, guardando dall'alto
+  body.add(k.loft([{ p: [0, top - 0.05, -0.215], w: 0.225, d: 0.135 }, { p: [0, top - 0.02, -0.215], w: 0.2, d: 0.115, l: 1.1 }], '#432a1a', undefined, { seg: 12, b: -0.03 }));
+  // collare: davanti si apre a V, sale sulle spalle e gira largo sull'orlo della sacca
+  const half: V3[] = [[0.085, top - 0.15, 0.205], [0.165, top - 0.07, 0.18], [0.24, top - 0.015, 0.08], [0.268, top + 0.005, -0.06], [0.262, top - 0.005, -0.2], [0.19, top - 0.03, -0.33], [0.075, top - 0.045, -0.385], [0, top - 0.048, -0.392]];
+  const N = 22;
+  const path = curve([...half, ...half.slice(0, -1).reverse().map(([x, y, z]) => [-x, y, z] as V3)], N);
+  body.add(k.loft(path.map((p, i) => ({ p, w: 0.062 * (i === 0 || i === N ? 0.6 : 1), d: 0.056 * (i === 0 || i === N ? 0.6 : 1), l: 0.85, c: pelo[(i * 3) % 4] })), pelo[0], undefined, { seg: 7, side: [0, 1, 0] }));
+  // ciuffi morbidi: pochi, larghi e tondi, sovrapposti come ciocche di pelo, con la punta beige
+  for (let i = 0; i <= N; i++) {
+    const p = path[i];
+    const o = new THREE.Vector3(p[0], 0, p[2] + 0.05).normalize();
+    for (const up of i % 2 ? [0.95, -0.25] : [0.35]) {
+      const l = 0.1 + ((i * 7) % 3) * 0.01;
+      const d = new THREE.Vector3(o.x, up, o.z).normalize();
+      const sw = ((i * 5) % 3 - 1) * 0.02;
+      const q = (t: number, dr: number): V3 => [p[0] + d.x * l * t - o.z * sw * t, p[1] + d.y * l * t - dr, p[2] + d.z * l * t + o.x * sw * t];
+      body.add(k.loft([{ p: q(0.1, 0), w: 0.05, d: 0.04, l: 0.82 }, { p: q(0.6, 0.002), w: 0.05, d: 0.036 }, { p: q(1, 0.016), w: 0.026, d: 0.02, c: mix(pelo[(i + (up > 0.5 ? 1 : 0)) % 4], punta, 0.75) }], pelo[(i + (up > 0.5 ? 1 : 0)) % 4], undefined, { seg: 5, side: [-o.z, 0, o.x], b: 0.012 }));
     }
+  }
 }
 
 /** Ciocca laterale che scende davanti all'orecchio fino a `y1` raggi. */
@@ -1080,7 +1088,7 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
           // dolcevita nero sotto la giacca, automatici sulla patta e il cappuccio abbassato
           body.add(k.loft([{ p: [0, Y(0.4), 0.0], w: 0.12, d: 0.12, l: 0.8 }, { p: [0, Y(0.455), 0.0], w: 0.096, d: 0.094 }, { p: [0, Y(0.52), -0.004], w: 0.088, d: 0.086, l: 1.25 }], '#1e1c22', undefined, { seg: 11, b: 0.001 }));
           for (const y of [0.29, 0.18, 0.07, -0.03]) body.add(at(k.sph(0.0115, '#d8dee8', METAL, 6), ...on(-0.035, Y(y), 0.028)));
-          cappuccioGiu(k, body, s, TOP, tw);
+          cappuccioGiu(k, body, s, TOP);
         } else body.add(k.geo(sheet((u, v) => { const a = 0.42 + (1 - u) * (Math.PI * 2 - 0.84); const r = 0.125 + Math.sin(v * Math.PI) * 0.014; return [Math.sin(a) * r * 1.15, Y(0.415) + v * 0.1, Math.cos(a) * r - 0.006]; }, 12, 3, 0.024, shade(main, 0.95), (_u, v) => 0.75 + v * 0.45)));
       }
       const bc = s.badge ?? s.trim;
@@ -1290,7 +1298,7 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
   const head = new THREE.Group();
   at(head, 0, TOP + headR * 0.86, 0);
   head.add(k.loft([{ p: [0, -headR * 1.12, -0.012], w: 0.074, l: 0.68 }, { p: [0, -headR * 0.7, -0.004], w: 0.07, l: 0.78 }], s.skin, undefined, { seg: 8 }));
-  head.add(k.loft((face.has('dolce') ? HEAD_FINE : HEAD_ROWS).map((r, i) => ({ p: [0, r.y * headR, r.z * headR] as V3, w: r.w * headR, d: r.d * headR, n: r.n, l: [0.78, 0.88, 0.97, 1.02, 1.05, 1.06, 1.08][i] })), s.skin, undefined, { seg: 18, a: headR * 0.05, b: headR * 0.14 }));
+  head.add(k.loft((face.has('dolce') ? HEAD_FINE : HEAD_ROWS).map((r, i) => ({ p: [0, r.y * headR, r.z * headR] as V3, w: r.w * headR, d: r.d * headR, n: r.n, l: [1.8, 1.82, 1.74, 1.36, 1.05, 1.04, 1.06][i] })), s.skin, undefined, { seg: 18, a: headR * 0.05, b: headR * 0.14 }));
   const masked = ex.has('maschera');
   const pain = faceOf(k, head, { R: headR, skin: s, hairC: look.color, iris: look.iris, face, masked, readable, brow: look.hair === 'boccoli' ? 0.095 : undefined, hoops: look.hair === 'boccoli', soft: tiny && !face.has('trucco') && !face.has('rughe') && !face.has('baffi') });
   head.add(pain);

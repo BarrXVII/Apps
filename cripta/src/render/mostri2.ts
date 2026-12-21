@@ -337,7 +337,7 @@ export function annegato(x: Ctx): Rig {
   const R = 0.185;
   const T = testa(k, R, [[-0.8, 0.55, 0.55, 0.12, 0.8], [-0.5, 0.92, 0.86, 0.08, 0.93], [-0.1, 1.06, 1.0, 0.02, 1.02], [0.3, 1.0, 0.96, 0, 1.08], [0.65, 0.82, 0.82, -0.03, 1.12], [0.92, 0.42, 0.44, -0.05, 1.16]], c);
   head.add(T.mesh);
-  occhi(x, head, T.surf, { x: 0.4 * R, y: 0.1 * R, w: 0.23 * R, h: 0.23 * R, c: '#d8ffe8', tilt: -0.12, brow: dark, browT: 0.11 * R, socket: '#33505a', ei: 1.3 });
+  occhi(x, head, T.surf, { x: 0.4 * R, y: 0.1 * R, w: 0.23 * R, h: 0.23 * R, c: '#d8ffe8', tilt: -0.12, brow: dark, browT: 0.11 * R, socket: '#33505a', ei: 1.3, dot: false });
   for (const s of [-1, 1]) head.add(k.geo(decal(oval(s * 0.4 * R, -0.24 * R, 0.24 * R, 0.07 * R, 2, 8), T.surf, 0.007, '#54707a')));
   bocca(k, head, T.surf, -0.46 * R, 0.4 * R, 0.1 * R, 3, -1, '#1a1a1c', -0.25);
   // capelli bagnati incollati alla testa
@@ -527,7 +527,7 @@ export function scheletro(x: Ctx): Rig {
   if (archer) {
     // cappuccio logoro, mantellina, mantello strappato, faretra e arco d'osso
     const cl = mix(a, '#5a7a44', 0.35);
-    head.add(k.geo(sheet((u, v) => { const t = 0.85 + (1 - u) * (Math.PI * 2 - 1.7) - Math.max(0, v - 0.7) * 0; const f = 0.85 - Math.max(0, v - 0.55) * 1.7; const t2 = f + (1 - u) * (Math.PI * 2 - f * 2); void t; const y = -0.16 + v * 0.36; const r = v > 0.75 ? 0.2 * Math.sqrt(Math.max(0.08, 1 - Math.pow((v - 0.75) / 0.27, 2))) : 0.2 + (v < 0.15 ? 0.015 : 0); return [Math.sin(t2) * r, y, Math.cos(t2) * r * 1.08 - 0.015 - Math.sin((1 - u) * Math.PI) * 0.03]; }, 12, 6, 0.016, cl, (u, v) => (0.68 + v * 0.5) * (0.92 + 0.1 * Math.cos(u * 25)))));
+    head.add(k.geo(sheet((u, v) => { const t = 0.85 + (1 - u) * (Math.PI * 2 - 1.7) - Math.max(0, v - 0.7) * 0; const f = 1.05 - Math.max(0, v - 0.62) * 1.9; const t2 = f + (1 - u) * (Math.PI * 2 - f * 2); void t; const y = -0.16 + v * 0.36; const r = v > 0.75 ? 0.2 * Math.sqrt(Math.max(0.08, 1 - Math.pow((v - 0.75) / 0.27, 2))) : 0.2 + (v < 0.15 ? 0.015 : 0); return [Math.sin(t2) * r, y, Math.cos(t2) * r * 1.08 - 0.015 - Math.sin((1 - u) * Math.PI) * 0.03]; }, 12, 6, 0.016, cl, (u, v) => (0.68 + v * 0.5) * (0.92 + 0.1 * Math.cos(u * 25)))));
     head.add(limb(k, [[0, 0.17, -0.1], [0, 0.18, -0.24], [0, 0.08, -0.33]], [0.12, 0.075, 0.012], cl, { n: 4, seg: 7 }));
     body.add(k.loft([{ p: [0, 0.8, 0], w: 0.29, d: 0.21, f: 0.07, l: 0.65 }, { p: [0, 0.9, 0], w: 0.255, d: 0.18, f: 0.04, l: 0.9 }, { p: [0, 1.03, 0], w: 0.12, d: 0.12, l: 1.2 }], cl, undefined, { seg: 16, folds: 8, a: 0.001 }));
     const cape = stracci(x, body, 0.42, 0.68, cl, 0, 0.94, -0.17, { bow: 0.1, back: true, flare: 0.25, rag: 0.3 });
@@ -645,7 +645,9 @@ export function bossRatto(x: Ctx): Rig {
   b.armR.add(sc);
   const { head, jaw } = testaRatto(x, c, pink, '#ff3a2a', 1.25);
   const crown = hat(k, 'corona', { id: 'x', name: '', rarity: 'comune', main: c, second: c, trim: a, skin: c }, 0.17, [], { c: new THREE.Vector3(), R: 0.18 })!;
-  head.add(at(crown, 0, 0.075, -0.04, -0.12, 0, 0));
+  crown.traverse((q) => { const m = (q as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.metalness) (q as THREE.Mesh).material = k.mat('#ffffff', { rough: 0.3, metal: 0.4, emissive: a, ei: 0.4, vc: m.vertexColors }); });
+  crown.scale.setScalar(1.18);
+  head.add(at(crown, 0, 0.06, -0.04, -0.12, 0, 0));
   at(head, 0, 1.12, 0.1, 0.02, 0, 0);
   body.add(head);
   coda(x, body, 9, 0.13, [0.06, 0.045, 0.03, 0.01], pink, [0, 0.38, -0.2], 1.35, 0.14);

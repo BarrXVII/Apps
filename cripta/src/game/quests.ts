@@ -327,7 +327,7 @@ export const NPCS: Record<string, NpcDef> = {
     id: 'cecilia',
     name: 'Cecilia',
     title: 'Viandante dei monti',
-    // parka blu notte col cappuccio di pelliccia abbassato sulle spalle, lunghi ricci castano scuro, dolcevita nero,
+    // parka blu notte col cappuccio di pelliccia abbassato sulle spalle, ricci castano scuro raccolti in una coda con due ciuffi davanti, dolcevita nero,
     // jeans chiari, borsa a tracolla con le borchie, orecchini a cerchio e un gran sorriso
     look: {
       base: 'lia',
@@ -340,7 +340,7 @@ export const NPCS: Record<string, NpcDef> = {
       skin: '#e2b896',
       face: ['sorriso', 'dolce', 'orecchini'],
       extras: ['borsa'],
-      hair: { hair: 'boccoli', color: '#2c1b14', iris: '#3a2416' },
+      hair: { hair: 'boccoli', color: '#221713', iris: '#3a2416' },
     },
     lines: [
       'Che sole oggi! Lassù sui monti c’è già la neve, ma qui si sta da re.',

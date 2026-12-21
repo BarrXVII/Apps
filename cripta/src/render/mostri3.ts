@@ -221,7 +221,7 @@ function colosso(x: Ctx, o: { rock: string; glow: string; boss: boolean; crystal
   const leg = (s: number) => {
     const g = group(at(masso(k, 0.16, 0.3, rock, s + 1), 0, -0.08, 0), at(masso(k, 0.145, 0.24, dark, s + 2), 0, -0.28, 0.01));
     g.add(k.loft([{ p: [0, -0.46, -0.12], w: 0.12, d: 0.05, l: 0.75 }, { p: [0, -0.43, 0.0], w: 0.17, d: 0.09, n: 3 }, { p: [0, -0.44, 0.14], w: 0.18, d: 0.07, n: 3, l: 1.1 }, { p: [0, -0.46, 0.22], w: 0.12, d: 0.045, l: 1.2 }], rock, undefined, { seg: 8 }));
-    g.add(k.geo(ribbon([[-0.03, -0.02], [0.03, -0.1], [-0.02, -0.18], [0.02, -0.28]], 0.026, () => 0.155, 0.01, glow, 0.6, 0.2), G()));
+    g.add(k.geo(ribbon([[-0.03, -0.02], [0.03, -0.1], [-0.02, -0.18], [0.02, -0.28]], o.boss ? 0.05 : 0.03, () => 0.155, 0.01, glow, 0.6, 0.2), G()));
     return at(g, s * 0.22, 0.52, 0);
   };
   const legL = leg(-1), legR = leg(1);
@@ -233,9 +233,9 @@ function colosso(x: Ctx, o: { rock: string; glow: string; boss: boolean; crystal
   const P = profile(T.map(([y, w, d, z]) => ({ y, w, d, z, n: 2.8 })));
   const zf = (px: number, y: number) => onProfile(P, px, y)[2];
   // nucleo nel petto con le crepe che partono a raggiera (davanti e, più sottili, dietro)
-  const core = o.crystal ? k.mesh(new THREE.OctahedronGeometry(0.13).scale(0.8, 1.25, 0.7), glow, G(1.5)) : k.loft([{ p: [0, 0, -0.05], w: 0.13 }, { p: [0, 0, 0.03], w: 0.11 }], glow, G(1.6), { seg: 9, b: 0.03 });
-  body.add(k.loft([{ p: [0, 0.98, zf(0, 0.98) - 0.03], w: 0.19 }, { p: [0, 0.98, zf(0, 0.98) + 0.03], w: 0.16 }], dark, undefined, { seg: 9, b: -0.02 }), at(core, 0, 0.98, zf(0, 0.98) + 0.03));
-  const cr = (pts: [number, number][], w: number, back = false) => { const m = k.geo(ribbon(pts, w, (px, y) => (back ? zf(px, y) + 0.01 : zf(px, y)), 0.014, glow, 0.9, 0.15), G()); if (back) m.rotation.y = Math.PI; body.add(m); };
+  const core = o.crystal ? k.mesh(new THREE.OctahedronGeometry(0.13).scale(0.8, 1.25, 0.7), glow, G(1.5)) : k.loft([{ p: [0, 0, -0.05], w: o.boss ? 0.17 : 0.13 }, { p: [0, 0, 0.03], w: o.boss ? 0.145 : 0.11 }], glow, G(1.6), { seg: 9, b: 0.03 });
+  body.add(k.loft([{ p: [0, 0.98, zf(0, 0.98) - 0.03], w: o.boss ? 0.22 : 0.19 }, { p: [0, 0.98, zf(0, 0.98) + 0.03], w: o.boss ? 0.19 : 0.16 }], dark, undefined, { seg: 9, b: -0.02 }), at(core, 0, 0.98, zf(0, 0.98) + 0.03));
+  const cr = (pts: [number, number][], w: number, back = false) => { const m = k.geo(ribbon(pts, w * (o.boss ? 1.55 : 1.15), (px, y) => (back ? zf(px, y) + 0.01 : zf(px, y)), 0.014, glow, 0.9, 0.15), G()); if (back) m.rotation.y = Math.PI; body.add(m); };
   cr([[-0.15, 1.04], [-0.24, 1.06], [-0.3, 1.14], [-0.36, 1.12]], 0.036);
   cr([[0.15, 1.02], [0.24, 1.1], [0.29, 1.06], [0.37, 1.13]], 0.036);
   cr([[-0.08, 0.84], [-0.14, 0.77], [-0.1, 0.7], [-0.15, 0.62]], 0.032);
@@ -257,7 +257,7 @@ function colosso(x: Ctx, o: { rock: string; glow: string; boss: boolean; crystal
   }
   const arm = (s: number) => {
     const g = group(at(masso(k, 0.2, 0.3, lit, s + 5), s * 0.03, 0.0, 0), at(masso(k, 0.12, 0.26, dark, s + 6), s * 0.05, -0.22, 0.0), at(masso(k, 0.19, 0.36, rock, s + 7), s * 0.05, -0.47, 0.04));
-    g.add(k.geo(ribbon([[s * 0.05 - 0.05, -0.36], [s * 0.05 + 0.04, -0.42], [s * 0.05 - 0.02, -0.5], [s * 0.05 + 0.03, -0.6]], 0.03, () => 0.225, 0.008, glow, 0.7, 0.2), G()));
+    g.add(k.geo(ribbon([[s * 0.05 - 0.05, -0.36], [s * 0.05 + 0.04, -0.42], [s * 0.05 - 0.02, -0.5], [s * 0.05 + 0.03, -0.6]], o.boss ? 0.055 : 0.034, () => 0.225, 0.008, glow, 0.7, 0.2), G()));
     if (o.crystal) {
       // lame di cristallo al posto delle mani e sulle spalle
       for (const [dx, h, r] of [[0, 0.42, 0.085], [-0.09, 0.28, 0.055], [0.09, 0.3, 0.055]] as const) g.add(k.loft([{ p: [s * 0.05 + dx * 0.6, -0.6, 0.05], w: r * 0.7, l: 0.85 }, { p: [s * 0.05 + dx, -0.62 - h * 0.4, 0.07], w: r, d: r * 0.6 }, { p: [s * 0.05 + dx * 1.2, -0.62 - h, 0.09], w: 0.006, l: 1.3 }], dx ? x.a : x.c, { emissive: x.c, ei: 0.35, rough: 0.25 }, { seg: 6 }));
@@ -306,7 +306,7 @@ function colosso(x: Ctx, o: { rock: string; glow: string; boss: boolean; crystal
   return x.done({ legL, legR, armL, armR, head, jaw, height: o.boss ? 2.9 : 1.7, hover: 0, kind: 'umano', style: 'schianto', tip: o.crystal ? new THREE.Vector3(0, -1.0, 0.1) : undefined });
 }
 export function golemRoccia(x: Ctx) {
-  return colosso(x, { rock: mix(x.c, '#ffffff', 0.06), glow: x.a, boss: false, crystal: false });
+  return colosso(x, { rock: mix(x.c, '#4a3a2c', 0.22), glow: x.a, boss: false, crystal: false });
 }
 export function bossGolem(x: Ctx) {
   return colosso(x, { rock: mix(x.c, '#8a6a60', 0.22), glow: x.a, boss: true, crystal: false });

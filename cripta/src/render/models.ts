@@ -1224,7 +1224,19 @@ function outline(rig: Rig): Rig {
     const mat = m.material as THREE.MeshStandardMaterial;
     // solo i pezzi pieni: niente vetri, ali trasparenti, aure e luci
     if (Array.isArray(mat) || !mat.isMeshStandardMaterial || mat.transparent || mat.side === THREE.DoubleSide || m.geometry.morphAttributes.position) return;
-    const hull = new THREE.Mesh(m.geometry, outlineMat);
+    const total = m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count;
+    const pieno = m.geometry.userData.piatto ? 0 : ((m.geometry.userData.pieno as number | undefined) ?? total);
+    if (!pieno) return;
+    // occhi, bocca, stemmi e crepe sono ritagli senza spessore: il contorno non li ridisegna
+    let geo = m.geometry;
+    if (pieno < total) {
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', m.geometry.attributes.position);
+      geo.setAttribute('normal', m.geometry.attributes.normal);
+      geo.setIndex(m.geometry.index);
+      geo.setDrawRange(0, pieno);
+    }
+    const hull = new THREE.Mesh(geo, outlineMat);
     hull.userData.contorno = true;
     hull.castShadow = false;
     hull.receiveShadow = false;
@@ -1309,6 +1321,9 @@ function compactRig(rig: Rig, hoist = false): Rig {
     }
     for (const [key, list] of groups) {
       if (list.length < 2) continue;
+      // prima i pezzi pieni, poi i ritagli piatti: il contorno disegna solo la prima parte
+      const flat = (m: THREE.Mesh) => !!m.geometry.userData.piatto;
+      list.sort((x, y) => Number(flat(x)) - Number(flat(y)));
       const vc = key.startsWith('vc|');
       const allIndexed = list.every((m) => m.geometry.index);
       const geos = list.map((m) => {
@@ -1340,6 +1355,7 @@ function compactRig(rig: Rig, hoist = false): Rig {
       });
       const merged = mergeGeometries(geos, false);
       if (!merged) continue;
+      merged.userData = { pieno: geos.reduce((n, g, i) => (flat(list[i]) ? n : n + (g.index ? g.index.count : g.attributes.position.count)), 0) };
       let mat: THREE.MeshStandardMaterial;
       if (vc) {
         const src = list[0].material as THREE.MeshStandardMaterial;
