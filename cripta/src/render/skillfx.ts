@@ -5,6 +5,8 @@
  */
 import * as THREE from 'three';
 import { incudine } from './oggetti';
+import { curve, loft } from './forme';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rig } from './models';
 import type { CastPose } from '../game/castfx';
 import type { UniqueShape, UniqueStyle } from '../game/uniques';
@@ -622,12 +624,19 @@ export class SkillFx {
         g.add(core, star, inner);
       } else if (color === '#ffb703') {
         // la bombona: nera, con la miccia accesa
-        const bomb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), new THREE.MeshStandardMaterial({ color: '#1d1b22', roughness: 0.4, metalness: 0.5 }));
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 8), new THREE.MeshStandardMaterial({ color: '#5a5048', metalness: 0.6 }));
-        cap.position.y = 0.58;
+        const bomb = new THREE.Mesh(loft([{ p: [0, -0.46, 0], w: 0.3 }, { p: [0, -0.22, 0], w: 0.5 }, { p: [0, 0.05, 0], w: 0.55 }, { p: [0, 0.34, 0], w: 0.43 }, { p: [0, 0.5, 0], w: 0.22 }], '#ffffff', { seg: 14 }), new THREE.MeshStandardMaterial({ color: '#1d1b22', roughness: 0.4, metalness: 0.5 }));
+        // collo rivettato, orlo svasato e la miccia attorcigliata
+        const cap = new THREE.Mesh(
+          mergeGeometries([
+            loft([{ p: [0, 0.46, 0], w: 0.21 }, { p: [0, 0.6, 0], w: 0.16 }, { p: [0, 0.64, 0], w: 0.2 }, { p: [0, 0.69, 0], w: 0.19 }], '#ffffff', { seg: 12, b: -0.03 }),
+            loft(curve([[0, 0.64, 0], [0.05, 0.72, 0.02], [0, 0.78, 0.04], [0.03, 0.84, 0]], 6).map((q) => ({ p: q, w: 0.028 })), '#ffffff', { seg: 5 }),
+            ...[0, 1, 2, 3].map((i) => loft([{ p: [Math.cos(i * 1.57) * 0.18, 0.55, Math.sin(i * 1.57) * 0.18], w: 0.03 }, { p: [Math.cos(i * 1.57) * 0.21, 0.55, Math.sin(i * 1.57) * 0.21], w: 0.02 }], '#ffffff', { seg: 6 })),
+          ])!,
+          new THREE.MeshStandardMaterial({ color: '#7a6c5c', metalness: 0.5 }),
+        );
         const fuse = glowSprite(flareTex(), '#ffd166', 0.6, 1);
         fuse.userData.spin = 9;
-        fuse.position.y = 0.74;
+        fuse.position.y = 0.84;
         g.add(bomb, cap, fuse);
       } else {
         // meteora: roccia rovente avvolta dal fuoco
@@ -867,7 +876,7 @@ export class SkillFx {
       const segs = 4;
       let prev: THREE.Object3D = g;
       for (let k = 0; k < segs; k++) {
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.06 + (segs - k) * 0.03, 0.08 + (segs - k) * 0.035, 0.45, 6), mat);
+        const seg = new THREE.Mesh(loft([{ p: [0, -0.24, 0], w: 0.08 + (segs - k) * 0.034 }, { p: [0, -0.02, 0.015], w: 0.075 + (segs - k) * 0.034 }, { p: [0, 0.22, 0], w: k === segs - 1 ? 0.012 : 0.08 + (segs - k - 1) * 0.034 }], '#ffffff', { seg: 7, b: k === segs - 1 ? 0.02 : undefined }), mat);
         seg.position.y = k === 0 ? 0.22 : 0.42;
         seg.rotation.x = k === 0 ? 0 : 0.35;
         prev.add(seg);
@@ -1907,18 +1916,18 @@ export class SkillFx {
     const g = new THREE.Group();
     const gold = new THREE.MeshStandardMaterial({ color: '#c9a227', emissive: color, emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.35, flatShading: true, transparent: true });
     gold.userData.steady = true;
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.05, 1.5, 14, 1, true), gold);
-    body.material.side = THREE.DoubleSide;
-    const top = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), gold);
-    top.position.y = 0.75;
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.08, 6, 20), gold);
-    lip.rotation.x = Math.PI / 2;
-    lip.position.y = -0.75;
-    const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), gold);
-    clapper.position.y = -0.6;
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.06, 6, 12), gold);
-    loop.position.y = 1.05;
-    g.add(body, top, lip, clapper, loop);
+    gold.side = THREE.DoubleSide;
+    // campana fusa: labbro spesso, gola che si apre, fasce in rilievo, corona con i quattro manici
+    const body = new THREE.Mesh(
+      mergeGeometries([
+        loft([{ p: [0, -0.84, 0], w: 1.02 }, { p: [0, -0.8, 0], w: 1.16 }, { p: [0, -0.68, 0], w: 1.12 }, { p: [0, -0.5, 0], w: 0.94 }, { p: [0, -0.46, 0], w: 0.97 }, { p: [0, -0.38, 0], w: 0.93 }, { p: [0, -0.34, 0], w: 0.86 }, { p: [0, 0.1, 0], w: 0.68 }, { p: [0, 0.48, 0], w: 0.6 }, { p: [0, 0.52, 0], w: 0.64 }, { p: [0, 0.6, 0], w: 0.62 }, { p: [0, 0.66, 0], w: 0.54 }, { p: [0, 0.88, 0], w: 0.36 }, { p: [0, 0.98, 0], w: 0.14 }], '#ffffff', { seg: 18, a: null, b: 0.03 }),
+        ...[0, 1].map((i) => { const c = Math.cos(i * 1.57), q = Math.sin(i * 1.57); return loft(curve([[-0.24 * c, 0.9, -0.24 * q], [-0.2 * c, 1.2, -0.2 * q], [0, 1.32, 0], [0.2 * c, 1.2, 0.2 * q], [0.24 * c, 0.9, 0.24 * q]], 10).map((p) => ({ p, w: 0.06 })), '#ffffff', { seg: 6, side: [q, 0, c] }); }),
+      ])!,
+      gold,
+    );
+    const clapper = new THREE.Mesh(loft([{ p: [0, 0.5, 0], w: 0.03 }, { p: [0, -0.3, 0], w: 0.045 }, { p: [0, -0.42, 0], w: 0.15 }, { p: [0, -0.58, 0], w: 0.2 }, { p: [0, -0.76, 0], w: 0.11 }], '#ffffff', { seg: 9 }), gold);
+    clapper.position.y = -0.18;
+    g.add(body, clapper);
     g.position.set(x, 7, z);
     this.host.scene.add(g);
     let rang = false;
@@ -2073,8 +2082,7 @@ export class SkillFx {
     // fascia di rune accese al centro della testa
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10, 1, true), glowMat(runeTex(), '#fff1a8', 1));
     band.rotation.z = Math.PI / 2;
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 7), gold);
-    handle.position.y = 1;
+    const handle = new THREE.Mesh(loft(Array.from({ length: 13 }, (_, i) => ({ p: [0, 0.25 + i * 0.125, 0] as const, w: i > 2 && i < 10 ? (i % 2 ? 0.075 : 0.058) : 0.09 - (i > 9 ? 0.01 : 0) })), '#ffffff', { seg: 8 }), gold);
     const pommel = new THREE.Mesh(jaggedGeo(0.15), gold);
     pommel.scale.setScalar(0.13);
     pommel.position.y = 1.78;
@@ -2896,19 +2904,17 @@ export class SkillFx {
     const bark = new THREE.MeshStandardMaterial({ color: '#6a4a2a', roughness: 1, flatShading: true });
     const ring = new THREE.MeshStandardMaterial({ color: '#d8b880', roughness: 0.9, flatShading: true });
     bark.userData.steady = ring.userData.steady = true;
-    const geo = new THREE.CylinderGeometry(0.42, 0.46, 2.2, 9, 3);
-    // corteccia irregolare: i vertici vengono spostati un poco
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      if (Math.abs(y) < 1.09) {
-        const f = 1 + (Math.sin(i * 12.9) * 0.5 + 0.5) * 0.12;
-        pos.setX(i, pos.getX(i) * f);
-        pos.setZ(i, pos.getZ(i) * f);
-      }
-    }
-    geo.computeVertexNormals();
-    const log = new THREE.Mesh(geo, [bark, ring, ring]);
+    // corteccia a costole irregolari, due monconi di ramo e le facce tagliate coi cerchi
+    const log = new THREE.Mesh(
+      mergeGeometries([
+        loft([-1.08, -0.72, -0.3, 0.12, 0.55, 0.85, 1.08].map((y, i) => ({ p: [0, y, 0] as const, w: 0.44 + Math.sin(i * 2.3) * 0.035, f: 0.05 + (i % 2) * 0.02 })), '#ffffff', { seg: 18, folds: 7, a: 0, b: 0 }),
+        loft([{ p: [0.36, 0.3, 0], w: 0.13 }, { p: [0.62, 0.42, 0.05], w: 0.09 }], '#ffffff', { seg: 7 }),
+        loft([{ p: [-0.3, -0.5, 0.2], w: 0.11 }, { p: [-0.5, -0.4, 0.36], w: 0.075 }], '#ffffff', { seg: 7 }),
+      ])!,
+      bark,
+    );
+    const cerchi = new THREE.Mesh(mergeGeometries([-1, 1].flatMap((q) => [0.37, 0.25, 0.12].map((w, i) => loft([{ p: [0, q * (1.075 + i * 0.012), 0], w }, { p: [0, q * (1.095 + i * 0.012), 0], w: w * 0.97 }], '#ffffff', { seg: 14, b: 0 }))))!, ring);
+    log.add(cerchi);
     log.castShadow = true;
     const g = new THREE.Group();
     g.add(log);
@@ -2951,15 +2957,15 @@ export class SkillFx {
     const leafA = new THREE.MeshStandardMaterial({ color: '#3a7a2a', roughness: 0.9, flatShading: true, transparent: true });
     const leafB = new THREE.MeshStandardMaterial({ color: '#5a9a3a', roughness: 0.9, flatShading: true, transparent: true });
     for (const m of [bark, leafA, leafB]) m.userData.steady = true;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 4.2, 8, 4), bark);
-    trunk.position.y = 2.1;
+    // tronco nodoso con le radici e tre rami che nascono dal legno, in una forma sola
+    const trunk = new THREE.Mesh(
+      mergeGeometries([
+        loft([[0, 0.62, 0.12], [0.25, 0.46, 0.09], [0.9, 0.38, 0.05], [1.8, 0.34, 0.05], [2.7, 0.33, 0.04], [3.5, 0.28, 0.03], [4.2, 0.2, 0]].map(([y, w, f], i) => ({ p: [Math.sin(i * 1.4) * 0.05, y, Math.cos(i * 1.9) * 0.04] as const, w, f })), '#ffffff', { seg: 15, folds: 5 }),
+        ...([[0.95, 3.35, 0.2, 2.5], [-0.95, 3.8, -0.1, 2.9], [0.55, 4.2, 0.4, 3.2], [-0.2, 4.1, -0.7, 3.1]] as const).map(([bx, by, bz, y0]) => loft(curve([[0, y0, 0], [bx * 0.5, y0 + (by - y0) * 0.35, bz * 0.5], [bx, by, bz]], 4).map((p, i) => ({ p, w: 0.17 - i * 0.03 })), '#ffffff', { seg: 6 })),
+      ])!,
+      bark,
+    );
     tree.add(trunk);
-    for (const [bx, by, rot] of [[0.5, 2.8, -0.8], [-0.5, 3.2, 0.9], [0.2, 3.6, -0.4]] as const) {
-      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 1.3, 6), bark);
-      br.position.set(bx, by, 0);
-      br.rotation.z = rot;
-      tree.add(br);
-    }
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2;
       const crown = new THREE.Mesh(jaggedGeo(0.3, i * 31), i % 2 ? leafA : leafB);
@@ -3053,12 +3059,13 @@ export class SkillFx {
       const parts: THREE.Object3D[] = [];
       for (let k = 0; k < segs; k++) {
         const w = 0.34 - k * 0.05;
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry(Math.max(0.04, w - 0.05), w, 0.62, 7), skin);
+        const w1 = k === segs - 1 ? 0.016 : w - 0.05;
+        const seg = new THREE.Mesh(loft([{ p: [0, -0.31, 0], w, d: w * 0.9 }, { p: [0, -0.05, -0.02], w: (w + w1) * 0.53, d: (w + w1) * 0.46 }, { p: [0, 0.3, 0], w: w1, d: w1 * 0.9 }], '#ffffff', { seg: 9 }), skin);
         seg.position.y = k === 0 ? 0.31 : 0.58;
         seg.castShadow = true;
         // ventose chiare sul lato interno
-        const sucker = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.035, w * 0.32), 6, 4), belly);
-        sucker.position.set(0, 0, w * 0.85);
+        // due file di ventose a coppa, più piccole verso la punta
+        const sucker = new THREE.Mesh(mergeGeometries([-0.18, 0.02, 0.2].flatMap((y) => [-1, 1].map((q) => { const f = 1 - (y + 0.31) * 0.28; const r = Math.max(0.018, w * 0.2 * f); return loft([{ p: [q * w * 0.32, y, w * 0.72 * f], w: r }, { p: [q * w * 0.36, y, w * 0.72 * f + r * 0.9], w: r * 1.12 }], '#ffffff', { seg: 7, b: -r * 0.4 }); })))!, belly);
         seg.add(sucker);
         prev.add(seg);
         parts.push(seg);

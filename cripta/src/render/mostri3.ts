@@ -526,7 +526,7 @@ export function ragno(x: Ctx): Rig {
   head.add(k.loft([{ p: [0, 0, -0.08], w: 0.1, d: 0.09, l: 0.95 }, { p: [0, 0.01, 0.03], w: 0.14, d: 0.12 }, { p: [0, -0.005, 0.12], w: 0.11, d: 0.1, l: 1.06 }], base, undefined, { seg: 10 }));
   // otto occhi tondi e lucidi: due grandi davanti e sei piccoli attorno
   const E = x.P('#ff3a2a', 1.6);
-  for (const [px, y, z, r] of [[0.048, 0.03, 0.125, 0.036], [0.1, 0.06, 0.085, 0.024], [0.045, 0.092, 0.095, 0.02], [0.118, 0.01, 0.075, 0.016]] as const) for (const s of [-1, 1]) head.add(at(k.sph(r * 1.25, '#14080e', { rough: 0.2 }, 7), s * px, y, z), at(k.sph(r, boss ? a : '#ff3a2a', E, 7), s * px * 1.02, y + 0.002, z + r * 0.5));
+  for (const [px, y, z, r] of [[0.048, 0.03, 0.125, 0.036], [0.1, 0.06, 0.085, 0.024], [0.045, 0.092, 0.095, 0.02], [0.118, 0.01, 0.075, 0.016]] as const) for (const s of [-1, 1]) head.add(at(k.sph(r * 1.25, '#14080e', { rough: 0.2 }, 7), s * px, y, z), at(k.sph(r, boss ? a : '#ff3a2a', E, 7), s * px * 1.02, y + 0.002, z + r * 0.52, 0.13, 0.21, 0.09));
   for (const s of [-1, 1]) head.add(limb(k, [[s * 0.1, -0.04, 0.08], [s * 0.15, -0.08, 0.17], [s * 0.12, -0.15, 0.22]], [0.024, 0.022, 0.012], light, { n: 4, seg: 6 }));
   const jaw = new THREE.Group();
   for (const s of [-1, 1]) jaw.add(limb(k, [[s * 0.04, 0.02, 0], [s * 0.052, -0.05, 0.035], [s * 0.045, -0.1, 0.03]], [0.036, 0.042, 0.026], dark, { seg: 7 }), spike(k, [[s * 0.045, -0.09, 0.035], [s * 0.05, -0.16, 0.055], [s * 0.022, -0.22, 0.03]], 0.02, boss ? '#fff0e0' : '#e8dcc0', { tip: boss ? a : '#c8ff6a', seg: 5 }));
