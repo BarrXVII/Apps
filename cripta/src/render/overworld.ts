@@ -5,6 +5,7 @@ import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { buildMondoScene, type MondoScene } from './mondo';
 import { buildWatchtower } from './vedetta';
+import { buildStable } from './stalla';
 import { VEDETTA_SIDE } from '../game/vedetta';
 import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, plasterTex, rockTex, shingleTex, strataTex, woodTex } from './worldtex';
 
@@ -1342,10 +1343,12 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const nuovo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
   // la Torre di Guardia del villaggio, con la terrazza e le panchine panoramiche in cima
   const torre = buildWatchtower(d, group, { lamps, houses: houseFades }, flame);
+  const stalla = buildStable(d, group, { lamps, houses: houseFades }, flame);
   const mondo: MondoScene = {
     animate(t, dt, cx, cz) {
       nuovo.animate(t, dt, cx, cz);
       torre.animate(t, dt, cx, cz);
+      stalla.animate(t, dt, cx, cz);
     },
   };
   return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, mondo, restoreGround };
