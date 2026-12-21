@@ -609,7 +609,7 @@ export function scorpione(x: Ctx): Rig {
     const L = 0.142 - i * 0.004;
     const s = group(k.loft([{ p: [0, -0.012, 0], w: r * 0.62, l: 0.6 }, { p: [0, L * 0.22, 0], w: r * 0.95, l: 0.95 }, { p: [0, L * 0.62, 0], w: r, l: 1.08, c: light }, { p: [0, L * 0.95, 0], w: r * 0.66, l: 0.7 }], base, { rough: 0.5 }, { seg: 8 }), spike(k, [[0, L * 0.6, -r * 0.85], [0, L * 0.85, -r * 1.2], [0, L * 1.1, -r * 1.35]], 0.022, dark, { seg: 4 }));
     if (i === 0) at(s, 0, 0.33, -0.46, -0.85, 0, 0);
-    else at(s, 0, len, 0, 0.44, 0, 0);
+    else at(s, 0, len, 0, 0.52, 0, 0);
     prev.add(s);
     prev = s;
     len = L * 0.93;

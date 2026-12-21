@@ -679,7 +679,7 @@ export function buildPet(sp: PetSpecies, acc?: string, evo = false): PetRig {
   // forma evoluta: porta addosso il suo potere (fiamme, brina, scintille, spore...)
   if (evo && anchors) aura(k, PET_BY_ID[sp].fx, anchors, flames, sp === 'golem' || sp === 'troll' ? 1.3 : 1);
   // un po' più grandi del vero, per leggerli bene accanto agli eroi dalla camera alta
-  const size = SIZE[sp] * (evo ? EVO_SCALE : 1);
+  const size = SIZE[sp] * (MISURA[sp] ?? 1) * (evo ? EVO_SCALE : 1);
   const scaler = new THREE.Group();
   scaler.scale.setScalar(size);
   rig.root.remove(rig.body);
@@ -896,6 +896,8 @@ function worm(k: Kit, s: MiniSpec, evo: boolean, acc?: string) {
   return { parts: { root, body, head, jaw, paws: [], ears, tail } as Parts, anchors };
 }
 
+/** correzione delle proporzioni nuove: ogni compagno resta grande come prima */
+const MISURA: Partial<Record<PetSpecies, number>> = { lupo: 0.94, corvo: 0.92, gufo: 0.92, draghetto: 0.92, wyrm: 0.92, ratto: 0.94, ossa: 0.95, fungo: 0.93, golem: 0.86, quarzo: 0.88, verme: 0.9, cinghiale: 0.95, troll: 0.95 };
 const SIZE: Record<PetSpecies, number> = { lupo: 1.45, gatto: 1.3, cinghiale: 1.35, corvo: 1.3, gufo: 1.25, draghetto: 1.4, ares: 1.4, ratto: 1.4, ossa: 1.4, ragnetta: 1.45, scorpione: 1.6, wyrm: 1.4, fungo: 1.35, golem: 1.3, troll: 1.3, quarzo: 1.35, verme: 1.4 };
 
 // ───────────────────────── animazione ─────────────────────────

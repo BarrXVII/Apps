@@ -356,7 +356,7 @@ export function annegato(x: Ctx): Rig {
 
 export function yeti(x: Ctx): Rig {
   const { k, body, c, a } = x;
-  const blue = '#3f7898', shadeC = mix(c, '#7a9cc0', 0.42);
+  const blue = '#3f7898', shadeC = mix(c, '#7a9cc0', 0.2);
   const b = corpo(x, {
     legH: 0.42, hip: 0.19, leg: [0.17, 0.14, 0.14, 0.12], dark: mix(c, '#7a9cc0', 0.2),
     torso: [[0.36, 0.28, 0.23, 0, 0.72], [0.5, 0.36, 0.29, 0.02, 0.84], [0.72, 0.39, 0.32, 0.03, 0.94], [0.96, 0.45, 0.34, -0.02, 1.02], [1.17, 0.45, 0.31, -0.07, 1.06], [1.32, 0.33, 0.24, -0.08, 1.08], [1.4, 0.18, 0.16, -0.05, 1.08]],
@@ -366,10 +366,10 @@ export function yeti(x: Ctx): Rig {
   // petto nudo azzurro e pelliccia a ciocche: file di ciuffi che si sovrappongono come tegole
   body.add(k.geo(sheet((u, v) => on((u - 0.5) * 0.44 * Math.sin((0.2 + v * 0.62) * Math.PI), 0.72 + v * 0.42, 0.012), 5, 5, 0.02, blue, (_u, v) => 0.8 + v * 0.45)));
   const pelo: [V3, V3, number][] = [];
-  for (const [y, n, len] of [[0.52, 9, 0.17], [0.78, 9, 0.17], [1.04, 10, 0.18], [1.24, 9, 0.17]] as const) for (let i = 0; i < n; i++) {
+  for (const [y, n, len] of [[0.56, 7, 0.26], [0.88, 7, 0.28], [1.2, 6, 0.26]] as const) for (let i = 0; i < n; i++) {
     const t = 0.75 + (i / (n - 1)) * (Math.PI * 2 - 1.5);
     const q = b.P.at(y);
-    pelo.push([[Math.sin(t) * q.w * 0.98, y, q.z + Math.cos(t) * q.d * 0.98], [Math.sin(t) * 0.055, -len, Math.cos(t) * 0.055], 0.09]);
+    pelo.push([[Math.sin(t) * q.w * 0.98, y, q.z + Math.cos(t) * q.d * 0.98], [Math.sin(t) * 0.05, -len, Math.cos(t) * 0.05], 0.16]);
   }
   tufts(k, body, pelo, c, shadeC);
   // spuntoni di ghiaccio sulle spalle e lungo la schiena: accesi, si vedono dall'alto
@@ -377,18 +377,18 @@ export function yeti(x: Ctx): Rig {
   for (const [px, y, z, h, r] of [[0, 1.36, -0.2, 0.32, 0.075], [-0.17, 1.32, -0.24, 0.26, 0.065], [0.18, 1.3, -0.23, 0.28, 0.065], [0.02, 1.16, -0.36, 0.24, 0.06], [-0.12, 1.05, -0.36, 0.17, 0.045]] as const) body.add(spike(k, [[px, y, z], [px * 1.1, y + h * 0.5, z - h * 0.3], [px * 1.25, y + h, z - h * 0.5]], r, mix(a, '#ffffff', 0.45), { m: ice, seg: 5 }));
   for (const [g, s] of [[b.armL, -1], [b.armR, 1]] as const) {
     const w: [V3, V3, number][] = [];
-    for (const [y, r, l] of [[0.0, 0.17, 0.17], [-0.28, 0.15, 0.17], [-0.55, 0.15, 0.2]] as const) for (let i = 0; i < 6; i++) { const t = (i / 6) * Math.PI * 2 + y; w.push([[s * 0.05 + Math.sin(t) * r, y, 0.04 + Math.cos(t) * r], [Math.sin(t) * 0.05, -l, Math.cos(t) * 0.05], 0.085]); }
+    for (const [y, r, l] of [[-0.02, 0.16, 0.27], [-0.46, 0.14, 0.27]] as const) for (let i = 0; i < 4; i++) { const t = (i / 4) * Math.PI * 2 + y; w.push([[s * 0.05 + Math.sin(t) * r, y, 0.04 + Math.cos(t) * r], [Math.sin(t) * 0.05, -l, Math.cos(t) * 0.05], 0.15]); }
     tufts(k, g, w, c, shadeC);
     for (const [px, h] of [[0.04, 0.22], [0.13, 0.17]]) g.add(spike(k, [[s * px, 0.13, -0.03], [s * (px + 0.05), 0.13 + h * 0.5, -0.06], [s * (px + 0.06), 0.13 + h, -0.12]], 0.05, mix(a, '#ffffff', 0.45), { m: ice }));
   }
-  for (const l of [b.legL, b.legR]) { piede(k, l, 0.42, 0.115, blue, '#e8f4ff'); tufts(k, l, Array.from({ length: 7 }, (_, i) => { const t = (i / 7) * Math.PI * 2; return [[Math.sin(t) * 0.12, -0.2, Math.cos(t) * 0.13], [Math.sin(t) * 0.04, -0.15, Math.cos(t) * 0.04], 0.08] as [V3, V3, number]; }), c, shadeC); }
+  for (const l of [b.legL, b.legR]) { piede(k, l, 0.42, 0.115, blue, '#e8f4ff'); tufts(k, l, Array.from({ length: 4 }, (_, i) => { const t = (i / 4) * Math.PI * 2 + 0.6; return [[Math.sin(t) * 0.11, -0.18, Math.cos(t) * 0.12], [Math.sin(t) * 0.04, -0.17, Math.cos(t) * 0.04], 0.13] as [V3, V3, number]; }), c, shadeC); }
   const head = new THREE.Group();
   const R = 0.2;
   const T = testa(k, R, [[-0.85, 0.5, 0.5, 0.24, 0.8], [-0.5, 0.86, 0.82, 0.16, 0.95], [-0.05, 0.98, 0.94, 0.04, 1.05], [0.4, 0.95, 0.9, -0.03, 1.1], [0.8, 0.62, 0.64, -0.08, 1.15]], blue);
   head.add(T.mesh);
   occhi(x, head, T.surf, { x: 0.38 * R, y: 0.12 * R, w: 0.2 * R, h: 0.16 * R, c: '#c8f0ff', tilt: 0.3, brow: '#f4f8ff', browT: 0.16 * R });
   head.add(k.loft([{ p: [0, 0.0, 0.94 * R], w: 0.14 * R }, { p: [0, -0.2 * R, 1.06 * R], w: 0.2 * R, d: 0.12 * R, l: 0.8 }], shade(blue, 0.7), undefined, { seg: 7 }));
-  tufts(k, head, [...raggiera(11, 0.95 * R, 0.0, -0.08 * R, 0.09, -0.12, 0.0, 0.085, 0.95, Math.PI * 2 - 0.95), ...raggiera(9, 0.75 * R, 0.62 * R, -0.05 * R, 0.09, 0.05, -0.04, 0.085), [[0, 0.8 * R, 0.1 * R], [0, 0.13, -0.08], 0.08], [[-0.05, 0.75 * R, 0.4 * R], [-0.02, 0.06, 0.05], 0.06], [[0.05, 0.75 * R, 0.4 * R], [0.02, 0.06, 0.05], 0.06]], c, shadeC);
+  tufts(k, head, [...raggiera(7, 0.92 * R, 0.05 * R, -0.08 * R, 0.09, -0.15, 0.0, 0.14, 0.95, Math.PI * 2 - 0.95), ...raggiera(5, 0.6 * R, 0.62 * R, -0.05 * R, 0.09, 0.04, -0.04, 0.13), [[0, 0.8 * R, 0.1 * R], [0, 0.13, -0.08], 0.08], [[-0.05, 0.75 * R, 0.4 * R], [-0.02, 0.06, 0.05], 0.06], [[0.05, 0.75 * R, 0.4 * R], [0.02, 0.06, 0.05], 0.06]], c, shadeC);
   for (const s of [-1, 1]) head.add(spike(k, [[s * 0.62 * R, 0.62 * R, -0.05 * R], [s * 1.2 * R, 1.0 * R, -0.1 * R], [s * 1.15 * R, 1.65 * R, 0.05 * R]], 0.05, '#d8c8a0', { seg: 6, tip: '#fff8e8' }));
   const jaw = group(k.loft([{ p: [0, -0.02, 0], w: 0.62 * R, d: 0.17 * R, l: 0.8 }, { p: [0, -0.02, 0.55 * R], w: 0.5 * R, d: 0.17 * R, l: 1.05 }], blue, undefined, { seg: 8 }), k.loft([{ p: [0, 0.012, 0.05 * R], w: 0.42 * R, d: 0.05 * R }, { p: [0, 0.012, 0.55 * R], w: 0.32 * R, d: 0.05 * R }], '#1a2a3a', undefined, { seg: 7 }));
   for (const s of [-1, 1]) jaw.add(spike(k, [[s * 0.32 * R, 0.0, 0.58 * R], [s * 0.36 * R, 0.05, 0.64 * R], [s * 0.34 * R, 0.1, 0.6 * R]], 0.018, '#ffffff'));

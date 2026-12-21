@@ -235,6 +235,13 @@ function boccoli(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, c
     const pts = curve([onHead(1, az, 0.52, 0.02), onHead(1, az * 0.92, 0.8, 0.075), [s * 0.42, 1.1, -0.22], [s * 0.3, 1.0, -0.7], [s * 0.1, 0.72, -0.98]], 7);
     head.add(k.loft(pts.map((p, i) => ({ p: [(p[0] + Math.sin(i * 1.7 + az * 3) * 0.03) * R, p[1] * R, p[2] * R] as V3, w: [0.07, 0.15, 0.18, 0.18, 0.17, 0.15, 0.12, 0.06][i] * R, d: [0.04, 0.07, 0.08, 0.08, 0.08, 0.08, 0.07, 0.05][i] * R, l: 0.95 + 0.12 * Math.sin(i * 1.7) })), col, undefined, { seg: 6, side: [Math.cos(az), 0, 0.0001] }));
   }
+  // la nuca: ciocche tirate in su dal collo verso l'elastico, a due toni come sulla cima
+  for (const [az, y0, col] of [[1.62, 0.12, hi], [2.05, -0.32, c], [2.5, -0.58, hi], [2.93, -0.68, mid], [-2.93, -0.68, hi], [-2.5, -0.58, mid], [-2.05, -0.32, hi], [-1.62, 0.12, c]] as const) {
+    const y1 = (y0 + 0.62) / 2;
+    const m = az > 0 ? az + (Math.PI - az) * 0.3 : az - (Math.PI + az) * 0.3;
+    const pts = curve([onHead(1, az, y0, 0.03), onHead(1, az, y0 + (y1 - y0) * 0.6, 0.1), onHead(1, m, y1 + 0.12, 0.13), [Math.sin(m) * 0.12, 0.68, -1.0]], 5);
+    head.add(k.loft(pts.map((p, i) => ({ p: [p[0] * R, p[1] * R, p[2] * R] as V3, w: [0.08, 0.17, 0.19, 0.17, 0.13, 0.06][i] * R, d: [0.05, 0.075, 0.08, 0.08, 0.07, 0.05][i] * R, l: 1.05 + 0.14 * Math.sin(i * 1.9 + az) })), col, undefined, { seg: 6, side: [Math.cos(az), 0, -Math.sin(az)] }));
+  }
   // qualche ricciolino ribelle sull'attaccatura
   for (const [az, y1, col, ph] of [[-0.55, 0.4, mid, 0], [-0.15, 0.46, hi, 2], [0.3, 0.44, mid, 4], [0.68, 0.36, hi, 1]] as const) head.add(ricciolo(k, R, [onHead(1, az * 0.8, 0.74, 0.06), onHead(1, az, 0.6, 0.12), onHead(1, az * 1.1, y1, 0.07)], 0.06, 0.05, col, 1, ph));
   // i due ciuffi: tre riccioli intrecciati per lato, dalle tempie alle clavicole, davanti alle orecchie scoperte
@@ -252,7 +259,7 @@ function boccoli(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, c
   const tail = new THREE.Group();
   at(tail, 0, 0.7 * R, -0.95 * R);
   tail.userData.sway = 0.5;
-  const C: V3[] = [[0, 0, 0], [0, 0.2, -0.32], [0, -0.02, -0.74], [0, -0.62, -0.86], [0, -1.32, -0.76]];
+  const C: V3[] = [[0, 0, 0], [0, 0.18, -0.28], [0, -0.04, -0.62], [0, -0.62, -0.76], [0, -1.26, -0.82]];
   tail.add(k.loft(curve(C.map(([x, y, z]) => [x * R, y * R, z * R] as V3), 6).map((p, i) => ({ p, w: [0.16, 0.26, 0.34, 0.36, 0.33, 0.24, 0.05][i] * R, d: [0.16, 0.24, 0.28, 0.28, 0.25, 0.18, 0.05][i] * R })), lo, undefined, { seg: 7 }));
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { METAL, buildHuman } from './umani';
-import { MOSTRI } from './mostri';
+import { creatura } from './mostri';
 import { offhand, weapon } from './armi';
 import { buildDragon, buildGolem } from './bestie';
 import { torretta } from './mostri3';
@@ -455,8 +455,8 @@ function buildEnemyRaw(def: EnemyDef): Rig {
     ...r,
   });
 
-  // ogni forma ha la sua creatura (render/mostri*.ts); una forma sconosciuta prende il goblin
-  return (MOSTRI[def.shape] ?? MOSTRI.goblin!)({ k, def, root, body, c, a, sway, wag, spin, P, done });
+  // ogni forma ha la sua creatura (render/mostri*.ts)
+  return creatura({ k, def, root, body, c, a, sway, wag, spin, P, done });
 }
 
 // ───────────────────────── evocazioni ─────────────────────────
@@ -479,7 +479,7 @@ function buildSummonRaw(kind: string): Rig {
   // il lupo evocato è un lupo vero, di fumo argentato con gli occhi di luce; feroce: nero e più grosso
   const feroce = kind === 'lupo-feroce';
   const r = buildEnemyRaw({ id: 'alleato', name: '', ai: 'mischia', hp: 1, atk: 1, def: 0, spd: 1, rate: 1, range: 1, radius: 0.3, coins: 0, from: 1, weight: 0, color: feroce ? '#4a4a5c' : '#9aa5b1', accent: feroce ? '#ff3355' : '#7cf7ff', shape: 'lupo' });
-  r.body.scale.setScalar(feroce ? 1.2 : 0.96);
+  r.body.scale.setScalar(feroce ? 1.05 : 0.84);
   return r;
 }
 

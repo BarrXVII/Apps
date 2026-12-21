@@ -359,6 +359,23 @@ function orco(x: Ctx): Rig {
   return x.done({ legL: b.legL, legR: b.legR, armL: b.armL, armR: b.armR, head, jaw, height: 1.6, hover: 0, kind: 'umano', style: 'schianto' });
 }
 
+/**
+ * Misure: ogni creatura è alta e larga come nella versione di prima (colpi e ingombri del gioco
+ * non cambiano con il modello). Il fattore corregge le proporzioni nuove; chi manca vale 1.
+ */
+const MISURA: Record<string, number> = {
+  scheletro: 0.94, arciere: 0.93, sciamano: 0.92, ragno: 0.93, rospo: 0.9, ghoul: 0.85, diavoletto: 0.93, scorpione: 0.86, mummia: 0.92, avvoltoio: 0.84,
+  fungo: 0.83, troll: 0.92, verme: 0.92, lupo: 0.95, annegato: 0.95, 'boss-ratto': 1.16, 'boss-cavaliere': 0.88, 'boss-ragno': 0.92, 'boss-scorpione': 0.88,
+  'boss-wyrm': 1.13, 'boss-spore': 1.05, 'boss-troll': 0.92, 'boss-cristallo': 1.07, 'boss-verme': 0.94, 'boss-ares': 1.2, 'boss-golem': 1.07,
+};
+
+export function creatura(x: Ctx): Rig {
+  // una forma sconosciuta prende il goblin
+  const rig = (MOSTRI[x.def.shape] ?? goblin)(x);
+  rig.body.scale.multiplyScalar(MISURA[x.def.shape] ?? 1);
+  return rig;
+}
+
 export const MOSTRI: Partial<Record<string, (x: Ctx) => Rig>> = {
   lupo,
   orco,
