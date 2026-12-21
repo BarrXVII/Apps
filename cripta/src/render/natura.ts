@@ -2,7 +2,7 @@
 // già dipinta (ombra sotto, luce in cima), da ripetere a istanze: il colore dell'istanza la tinge
 // e le stagioni la ricolorano. Più varianti per tipo, così il bosco non è fatto con lo stampino.
 import * as THREE from 'three';
-import { blocco, caso, cristallo, dipingi, lobi, masso, ramo, tornito, unisci, type Lobo, type Pittura } from './forme';
+import { blocco, caso, cristallo, dipingi, lobi, masso, proietta, ramo, tornito, unisci, type Lobo, type Pittura } from './forme';
 
 const BIANCO = '#ffffff';
 type G = THREE.BufferGeometry;
@@ -31,30 +31,74 @@ function daTriangoli(pos: number[]): G {
 // ───────────────────────── querce ─────────────────────────
 
 const CHIOME: Lobo[][] = [
-  [{ x: 0, y: 0.1, z: 0, r: 0.62, ry: 0.86 }, { x: 0.5, y: -0.16, z: 0.16, r: 0.38 }, { x: -0.46, y: -0.1, z: 0.26, r: 0.4 }, { x: 0.05, y: -0.2, z: 0.54, r: 0.36 }, { x: -0.18, y: -0.12, z: -0.5, r: 0.4 }, { x: 0.36, y: 0.02, z: -0.38, r: 0.36 }],
-  [{ x: 0.08, y: 0.22, z: -0.04, r: 0.54, ry: 0.95 }, { x: -0.42, y: -0.08, z: 0.1, r: 0.44 }, { x: 0.46, y: -0.18, z: 0.22, r: 0.4 }, { x: -0.05, y: -0.22, z: 0.48, r: 0.34 }, { x: 0.16, y: -0.14, z: -0.48, r: 0.38 }],
-  [{ x: -0.2, y: 0.12, z: 0.02, r: 0.52 }, { x: 0.34, y: 0.02, z: -0.08, r: 0.5 }, { x: 0.02, y: -0.18, z: 0.46, r: 0.38 }, { x: -0.5, y: -0.2, z: -0.2, r: 0.34 }, { x: 0.3, y: 0.36, z: 0.06, r: 0.32 }],
+  [{ x: 0, y: 0.08, z: 0, r: 0.46, ry: 0.8 }, { x: 0.36, y: -0.1, z: 0.12, r: 0.3 }, { x: -0.34, y: -0.07, z: 0.18, r: 0.32 }, { x: 0.04, y: -0.13, z: 0.38, r: 0.28 }, { x: -0.13, y: -0.08, z: -0.36, r: 0.32 }, { x: 0.27, y: 0.03, z: -0.28, r: 0.29 }],
+  [{ x: 0.06, y: 0.15, z: -0.03, r: 0.41, ry: 0.85 }, { x: -0.32, y: -0.06, z: 0.08, r: 0.35 }, { x: 0.34, y: -0.12, z: 0.16, r: 0.31 }, { x: -0.04, y: -0.15, z: 0.36, r: 0.27 }, { x: 0.12, y: -0.1, z: -0.36, r: 0.31 }],
+  [{ x: -0.16, y: 0.09, z: 0.02, r: 0.41 }, { x: 0.26, y: 0.03, z: -0.06, r: 0.39 }, { x: 0.02, y: -0.13, z: 0.35, r: 0.3 }, { x: -0.38, y: -0.13, z: -0.15, r: 0.28 }, { x: 0.2, y: 0.24, z: 0.05, r: 0.26 }],
 ];
-/** chioma a grappoli, con la pancia in ombra e i ciuffi che escono dal profilo */
-export function chioma(v: number): G {
-  const L = CHIOME[v % CHIOME.length];
-  const body = lobi(L, v * 7 + 1, 1, 0.2);
-  const pos: number[] = [];
+
+/** Riporta l'ingombro in pianta al raggio voluto: gli oggetti nuovi non coprono più dei vecchi. */
+function misura(g: G, r: number, y = false): G {
+  const p = g.getAttribute('position');
+  let m = 0;
+  for (let i = 0; i < p.count; i++) m = Math.max(m, Math.hypot(p.getX(i), p.getZ(i)));
+  const k = r / m;
+  return g.scale(k, y ? k : 1, k);
+}
+
+/**
+ * Masse di foglie: ogni grappolo è liscio e tondo (normali dal suo centro, niente facce piatte da
+ * carta piegata), scuro sotto e nelle pieghe, chiaro in cima; le foglie le fa la texture a pixel e
+ * una corona di ciuffi rompe il profilo.
+ */
+function fogliame(L: Lobo[], seed: number, ciuffi: number, fw: number, rip = 0.72, detail = 1): G {
+  const body = lobi(L, seed, detail, 0.09);
+  const pos = Array.from(body.getAttribute('position').array as Float32Array);
   L.forEach((o, i) => {
-    for (let k = 0; k < 9; k++) {
-      const a = k * 2.4 + i * 0.8 + caso(i, k, v) * 0.6;
-      const e = caso(k, i, v + 3) * 1.35 - 0.3;
+    for (let k = 0; k < ciuffi; k++) {
+      const a = k * 2.4 + i * 0.8 + caso(i, k, seed) * 0.6;
+      const e = caso(k, i, seed + 3) * 1.1 - 0.25;
       const cx = Math.cos(a) * Math.cos(e), sy = Math.sin(e), cz = Math.sin(a) * Math.cos(e);
-      pos.push(...foglia(o.x + cx * o.r * 0.9, o.y + sy * o.r * 0.76, o.z + cz * o.r * 0.9, cx * 0.23, 0.03 + sy * 0.12, cz * 0.23, 0.12));
+      const x = o.x + cx * o.r * 0.9, y = o.y + sy * o.r * 0.76, z = o.z + cz * o.r * 0.9;
+      // solo dove il ciuffo esce davvero dalla chioma
+      if (L.some((q, j) => j !== i && ((x - q.x) / q.r) ** 2 + ((y - q.y) / (q.r * 0.85)) ** 2 + ((z - q.z) / q.r) ** 2 < 1)) continue;
+      pos.push(...foglia(x, y, z, cx * fw * 1.5, -fw * 0.25 + sy * fw, cz * fw * 1.5, fw));
     }
   });
-  const p: Pittura = { giu: 0.38, su: 1.25, grana: 0.2, caldo: 0.35 };
-  return unisci([tinta(body, BIANCO, p), tinta(daTriangoli(pos), BIANCO, { giu: 0.6, su: 1.5, grana: 0.2, caldo: 0.45 })], 0.9);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  proietta(g, rip);
+  const n = new Float32Array(pos.length), c = new Float32Array(pos.length);
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 1; i < pos.length; i += 3) (y0 = Math.min(y0, pos[i])), (y1 = Math.max(y1, pos[i]));
+  for (let i = 0; i < pos.length; i += 3) {
+    const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]];
+    // il grappolo a cui appartiene il punto: quello con la superficie più vicina
+    let best = L[0], bd = Infinity, second = Infinity;
+    for (const o of L) {
+      const dd = Math.abs(Math.hypot((x - o.x) / o.r, (y - o.y) / (o.r * (o.ry ?? 0.85)), (z - o.z) / o.r) - 1);
+      if (dd < bd) (second = bd), (bd = dd), (best = o);
+      else second = Math.min(second, dd);
+    }
+    const v = new THREE.Vector3((x - best.x) / best.r, (y - best.y) / best.r + 0.15, (z - best.z) / best.r).normalize();
+    n.set([v.x, v.y, v.z], i);
+    const t = (y - y0) / (y1 - y0), tl = v.y * 0.5 + 0.5;
+    // luce in alto (sulla chioma e su ogni grappolo), pieghe tra i grappoli in ombra
+    const m = (0.3 + 0.55 * t + 0.95 * tl * tl) * (0.78 + 0.22 * Math.min(1, second * 3.5));
+    c.set([m * (1 + 0.1 * tl), m, m * (1 - 0.08 * tl)], i);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+
+/** chioma a grappoli (raggio 0,72 come quella di prima, più alta: sotto si vede il tronco) */
+export function chioma(v: number, rip = 0.72): G {
+  return misura(fogliame(CHIOME[v % CHIOME.length], v * 7 + 1, 5, 0.08, rip), 0.72);
 }
 
 /** tronco con le radici che si allargano e tre rami dentro la chioma (alto 1, come il vecchio) */
 export function troncoQuercia(): G {
-  const parts = [ramo([[0, -0.5, 0], [0.02, -0.32, 0.01], [-0.03, 0.02, 0.02], [0.03, 0.42, 0]], [0.2, 0.125, 0.1, 0.085], 6)];
+  const parts = [ramo([[0, -0.5, 0], [0.02, -0.32, 0.01], [-0.03, 0.02, 0.02], [0.03, 0.5, 0]], [0.23, 0.155, 0.125, 0.1], 6)];
   for (let i = 0; i < 4; i++) {
     const a = i * 1.57 + 0.4;
     parts.push(ramo([[Math.cos(a) * 0.05, -0.28, Math.sin(a) * 0.05], [Math.cos(a) * 0.17, -0.43, Math.sin(a) * 0.17], [Math.cos(a) * 0.32, -0.52, Math.sin(a) * 0.32]], [0.07, 0.055, 0.012], 4));
@@ -87,8 +131,6 @@ function palco(r: number, y: number, h: number, seed: number, punte = 8): number
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     pos.push(...P[j], ...P[i], ...mid[i], ...P[j], ...mid[i], ...mid[j], ...mid[j], ...mid[i], ...top);
-    // sotto: una faccia scura che chiude il palco
-    pos.push(...P[i], ...P[j], 0, y + 0.16, 0);
   }
   return pos;
 }
@@ -123,7 +165,7 @@ export function abete(v: number, neve: boolean): G {
     }
     parts.push(g);
   });
-  return unisci(parts, 1.1);
+  return misura(unisci(parts, 1.1), 0.72);
 }
 
 export function troncoAbete(): G {
@@ -140,7 +182,7 @@ export function troncoAbete(): G {
 /** Albero morto alto 1,6: fusto contorto, radici, rami che si biforcano ad artiglio. */
 export function secco(v: number): G {
   const s = v ? -1 : 1;
-  const parts = [ramo([[0, -0.04, 0], [0.03 * s, 0.22, 0.02], [-0.07 * s, 0.6, 0], [0.04 * s, 1.0, 0.04], [0.16 * s, 1.34, -0.04], [0.3 * s, 1.66, -0.1]], [0.17, 0.11, 0.095, 0.07, 0.045, 0.012], 6)];
+  const parts = [ramo([[0, -0.04, 0], [0.03 * s, 0.22, 0.02], [-0.07 * s, 0.6, 0], [0.04 * s, 1.0, 0.04], [0.16 * s, 1.34, -0.04], [0.3 * s, 1.66, -0.1]], [0.17, 0.11, 0.095, 0.07, 0.045, 0.012], 5)];
   const R: [number, number, number, number, number][] = v
     ? [[0.55, 2.7, 0.62, 0.5, 0.055], [0.85, 0.3, 0.55, 0.55, 0.05], [1.08, 4.2, 0.4, 0.42, 0.035], [0.42, 5.2, 0.3, 0.2, 0.04]]
     : [[0.62, 0.2, 0.66, 0.48, 0.055], [0.9, 3.3, 0.6, 0.6, 0.05], [1.12, 1.7, 0.36, 0.4, 0.035], [0.75, 4.6, 0.36, 0.26, 0.04]];
@@ -149,14 +191,14 @@ export function secco(v: number): G {
     const x0 = (y < 0.8 ? -0.06 : 0.02) * s;
     const m = [x0 + c * l * 0.55, y + up * 0.35, z * l * 0.55] as [number, number, number];
     const e = [x0 + c * l, y + up, z * l] as [number, number, number];
-    parts.push(ramo([[x0, y - 0.03, 0], m, e], [r, r * 0.72, r * 0.18], 4));
+    parts.push(ramo([[x0, y - 0.03, 0], m, e], [r, r * 0.72, r * 0.18], 3));
     // il rametto che si stacca a metà
     const a2 = a + (v ? 0.75 : -0.75);
-    parts.push(ramo([m, [m[0] + Math.cos(a2) * l * 0.42, m[1] + up * 0.16, m[2] + Math.sin(a2) * l * 0.42]], [r * 0.6, r * 0.14], 4));
+    parts.push(ramo([m, [m[0] + Math.cos(a2) * l * 0.42, m[1] + up * 0.16, m[2] + Math.sin(a2) * l * 0.42]], [r * 0.6, r * 0.14], 3));
   }
   for (let i = 0; i < 4; i++) {
     const a = i * 1.6 + 0.5;
-    parts.push(ramo([[Math.cos(a) * 0.05, 0.14, Math.sin(a) * 0.05], [Math.cos(a) * 0.18, 0.03, Math.sin(a) * 0.18], [Math.cos(a) * 0.36, -0.03, Math.sin(a) * 0.36]], [0.06, 0.045, 0.01], 4));
+    parts.push(ramo([[Math.cos(a) * 0.05, 0.12, Math.sin(a) * 0.05], [Math.cos(a) * 0.36, -0.03, Math.sin(a) * 0.36]], [0.07, 0.01], 3));
   }
   return unisci(parts.map((g) => tinta(g, BIANCO, { giu: 0.72, su: 1.25, grana: 0.1 })), 1.4);
 }
@@ -170,7 +212,7 @@ export function roccia(v: number): G {
   const parts = v === 2
     ? [sposta(masso(s, 0.62, 0.34, 0.52, 13), 0, 0.2, 0), sposta(masso(s + 1, 0.4, 0.26, 0.36, 11), 0.08, 0.5, -0.05, 0, 0.7, 0.12), sposta(masso(s + 2, 0.2, 0.15, 0.17, 9), -0.48, 0.08, 0.34)]
     : [sposta(masso(s, 0.5, 0.56, 0.46, 15), 0.02, 0.3, -0.04, 0.1, 0, v ? -0.22 : 0.18), sposta(masso(s + 1, 0.32, 0.3, 0.3, 11), v ? -0.42 : 0.42, 0.15, 0.2), sposta(masso(s + 2, 0.17, 0.13, 0.15, 9), v ? 0.3 : -0.34, 0.06, 0.44)];
-  return unisci(parts.map((g) => tinta(g, BIANCO, P)), 0.7);
+  return misura(unisci(parts.map((g) => tinta(g, BIANCO, P)), 0.7), 0.6, false);
 }
 
 /** Tratto di rupe (1×1×1, poi si alza): strati di lastroni che sporgono e rientrano, cima rotta. */
@@ -182,11 +224,11 @@ export function rupe(v: number, bordo: boolean): G {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + 0.2 + caso(seed, i) * 0.3;
       const q = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-      const k = r * Math.min(q, 1.22) * (0.93 + caso(seed, i, 4) * 0.14);
+      const k = r * Math.min(q, 1.34) * (0.95 + caso(seed, i, 4) * 0.09);
       pts.push([Math.cos(a) * k, Math.sin(a) * k]);
     }
     const pos: number[] = [], tono: number[] = [];
-    const Y = [y0, y1 - 0.045, y1], K = [0.97, 1, 0.88];
+    const Y = [y0, y1 - 0.045, y1], K = [0.98, 1, 0.93];
     for (let l = 0; l < 2; l++)
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
@@ -249,16 +291,7 @@ export function cespuglio(v: number): G {
   const L: Lobo[] = v
     ? [{ x: 0, y: 0.04, z: 0, r: 0.27 }, { x: 0.22, y: -0.05, z: 0.08, r: 0.19 }, { x: -0.18, y: -0.05, z: 0.14, r: 0.2 }]
     : [{ x: -0.08, y: 0.05, z: -0.04, r: 0.26 }, { x: 0.18, y: -0.04, z: -0.06, r: 0.21 }, { x: 0.02, y: -0.07, z: 0.2, r: 0.19 }];
-  const pos: number[] = [];
-  L.forEach((o, i) => {
-    for (let k = 0; k < 7; k++) {
-      const a = k * 2.4 + i;
-      const e = 0.1 + caso(k, i, v) * 0.8;
-      const c = Math.cos(a) * Math.cos(e), s = Math.sin(e), z = Math.sin(a) * Math.cos(e);
-      pos.push(...foglia(o.x + c * o.r * 0.88, o.y + s * o.r * 0.74, o.z + z * o.r * 0.88, c * 0.11, 0.04 + s * 0.06, z * 0.11, 0.05));
-    }
-  });
-  return unisci([tinta(lobi(L, v + 20, 1, 0.2), BIANCO, { giu: 0.42, su: 1.25, grana: 0.2, caldo: 0.3 }), tinta(daTriangoli(pos), BIANCO, { giu: 0.65, su: 1.5, grana: 0.2, caldo: 0.4 })], 1.6);
+  return misura(fogliame(L, v + 20, 4, 0.05, 0.72, 0), 0.33);
 }
 
 /** Bacche o boccioli da infilare in un cespuglio. */
@@ -342,7 +375,7 @@ export function fungoCappello(): G {
     const a = i * 1.257 + 0.3, r = i % 2 ? 0.088 : 0.055;
     const g = new THREE.OctahedronGeometry(0.02, 0).toNonIndexed();
     g.scale(1, 0.6, 1);
-    parts.push(dipingi(g.translate(Math.cos(a) * r, r > 0.07 ? 0.058 : 0.084, Math.sin(a) * r), '#ffffff', { giu: 6, su: 6, grana: 0 }));
+    parts.push(dipingi(g.translate(Math.cos(a) * r, r > 0.07 ? 0.058 : 0.084, Math.sin(a) * r), '#ffffff', { giu: 2.6, su: 2.8, grana: 0 }));
   }
   return unisci(parts);
 }
@@ -355,10 +388,10 @@ export function gamboGigante(): G {
   const g = tornito([[0.0, -0.5], [0.2, -0.5], [0.17, -0.36], [0.115, -0.05], [0.1, 0.18], [0.17, 0.2], [0.18, 0.225], [0.09, 0.26], [0.1, 0.5]], 8);
   return unisci([tinta(g, BIANCO, { giu: 0.6, su: 1.1, bordo: 1.15 })], 1.4);
 }
-/** cappello largo a campana, con l'orlo ricurvo, le lamelle in ombra sotto e i bozzi sopra */
+/** cappello largo a campana, con l'orlo ricurvo e il giro di lamelle in ombra */
 export function cappelloGigante(): G {
-  const n = 12;
-  const prof: [number, number][] = [[0.12, -0.12], [0.62, -0.22], [0.78, -0.3], [0.84, -0.2], [0.74, 0.08], [0.46, 0.36], [0.16, 0.48], [0, 0.5]];
+  const n = 10;
+  const prof: [number, number][] = [[0.6, -0.24], [0.78, -0.3], [0.84, -0.2], [0.74, 0.08], [0.46, 0.36], [0.16, 0.48], [0, 0.5]];
   const g = tornito(prof, n);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
@@ -385,7 +418,7 @@ export function cappelloGigante(): G {
 export function macchieGigante(): G {
   const parts: G[] = [];
   for (const [a, r, y, s] of [[0.4, 0.62, 0.23, 0.12], [2.2, 0.55, 0.31, 0.1], [3.8, 0.66, 0.19, 0.11], [5.3, 0.4, 0.42, 0.09], [1.3, 0.24, 0.49, 0.1], [4.6, 0.78, 0.01, 0.07]] as const) {
-    const g = tornito([[0, -0.4], [1, -0.4], [0.75, 0.3], [0, 0.55]], 6);
+    const g = tornito([[1, -0.4], [0.75, 0.3], [0, 0.55]], 5);
     g.scale(s, s * 0.9, s);
     parts.push(tinta(sposta(g, Math.cos(a) * r, y, Math.sin(a) * r), BIANCO, { giu: 0.8, su: 1.2 }));
   }

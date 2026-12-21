@@ -30,7 +30,7 @@ const LOOKS: Record<SeasonId, Look> = {
 
 const SNOW = new THREE.Color('#eef3fa');
 const AUTUMN = ['#d8541e', '#e8901e', '#c0301e', '#e8b82a', '#a8401a'].map((c) => new THREE.Color(c));
-const BLOSSOM = new THREE.Color('#f4b8d0');
+const BLOSSOM = new THREE.Color('#e2a8be');
 
 interface Foliage {
   mesh: THREE.InstancedMesh;
@@ -123,9 +123,9 @@ export class SeasonFx {
       const m = mesh.material as THREE.MeshStandardMaterial;
       if (o.userData.season === 'terreno') this.patchGround(m);
       else if (o.userData.season === 'tetto' && m.color) this.roofs.push({ mat: m, base: m.color.clone() });
-      else if ((o as THREE.InstancedMesh).isInstancedMesh && m.userData.batch) {
+      else if ((o as THREE.InstancedMesh).isInstancedMesh && o.userData.batch) {
         const im = o as THREE.InstancedMesh;
-        const kind = m.userData.batch as string;
+        const kind = o.userData.batch as string;
         if (!['chioma', 'cono', 'ciuffo', 'cespuglio'].includes(kind) || !im.instanceColor) return;
         const n = im.count;
         const maskI = new Uint8Array(n);
@@ -214,7 +214,7 @@ float seasonNoise(vec2 p) {
           const leafy = f.kind === 'chioma' || f.kind === 'cespuglio';
           if (s === 'primavera') {
             if (leafy) c.multiply(TMP.setRGB(0.92, 1.15, 0.85));
-            if (f.kind === 'chioma' && r < 0.18) c.lerp(BLOSSOM, 0.92);
+            if (f.kind === 'chioma' && r < 0.18) c.lerp(BLOSSOM, 0.7);
             if (f.kind === 'ciuffo') c.multiply(TMP.setRGB(0.92, 1.12, 0.82));
           } else if (s === 'estate') {
             if (leafy || f.kind === 'ciuffo') c.multiply(TMP.setRGB(1.1, 1.04, 0.7));

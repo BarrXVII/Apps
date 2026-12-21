@@ -44,6 +44,8 @@ function fasceTex(): THREE.Texture {
         px(x, 48 + y, 0.95 + (rnd() - 0.5) * 0.08);
       }
   }, 83);
+  fasce.wrapS = THREE.RepeatWrapping;
+  fasce.repeat.set(8, 1);
   return fasce;
 }
 
@@ -76,7 +78,7 @@ export function blocco(w: number, h: number, d: number, b = Math.min(0.045, Math
   const X = w / 2, Y = h / 2, Z = d / 2;
   const pos: number[] = [];
   const tono: number[] = [];
-  if (Math.min(w, h, d) < 0.065) b = 0;
+  if (Math.min(w, h, d) < 0.085) b = 0;
   const S = [-1, 1];
   // sei facce
   const f = (ax: 0 | 1 | 2, s: number) => {
@@ -125,6 +127,26 @@ export function blocco(w: number, h: number, d: number, b = Math.min(0.045, Math
         }
     }
     for (const sx of S) for (const sy of S) for (const sz of S) orient([sx * X, sy * (Y - b), sz * (Z - b)], [sx * (X - b), sy * Y, sz * (Z - b)], [sx * (X - b), sy * (Y - b), sz * Z], null);
+  }
+  return chiudi(pos, tono);
+}
+
+/**
+ * Pezzo appoggiato a un muro: solo la faccia davanti (+z) con lo smusso e i quattro fianchi, 18
+ * triangoli. Il dorso è dentro il muro e non si disegna.
+ */
+export function placca(w: number, h: number, d: number): THREE.BufferGeometry {
+  const X = w / 2, Y = h / 2, Z = d / 2;
+  const b = Math.min(w, h) < 0.07 ? 0 : Math.min(0.03, Math.min(w, h, d * 2) * 0.2);
+  const pos: number[] = [];
+  const tono: number[] = [];
+  const F = [[-X + b, -Y + b, Z], [X - b, -Y + b, Z], [X - b, Y - b, Z], [-X + b, Y - b, Z]];
+  const M = [[-X, -Y, Z - b], [X, -Y, Z - b], [X, Y, Z - b], [-X, Y, Z - b]];
+  quad(pos, tono, F[0], F[1], F[2], F[3], 0);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    if (b) quad(pos, tono, M[i], M[j], F[j], F[i], 1);
+    quad(pos, tono, [M[i][0], M[i][1], -Z], [M[j][0], M[j][1], -Z], M[j], M[i], 0);
   }
   return chiudi(pos, tono);
 }
@@ -245,6 +267,10 @@ export function lobi(L: Lobo[], seed: number, detail = 1, rough = 0.16): THREE.B
     for (let i = 0; i < V.length; i += 3) {
       const a = V[i], b = V[i + 1], c = V[i + 2];
       if ([a, b, c].every((q) => inside(q[0], q[1], q[2], li))) continue;
+      // il fondo non si vede mai (la camera guarda dall'alto): via anche quello
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (ny < -0.62 * Math.hypot(nx, ny, nz)) continue;
       pos.push(...a, ...b, ...c);
     }
   });
@@ -440,13 +466,22 @@ export class Forme {
   }
 }
 
-/** Normali e colori a 16 bit: metà memoria, stessa resa. */
+const RIP_U = 8;
+/** Normali a 8 bit, colori e coordinate a 16: 26 byte per vertice invece di 44, stessa resa. */
 export function compatta(g: THREE.BufferGeometry, luce = false) {
   const nm = g.getAttribute('normal') as THREE.BufferAttribute;
-  const a = new Int16Array(nm.count * 3);
-  for (let i = 0; i < a.length; i++) a[i] = Math.round((nm.array as Float32Array)[i] * 32767);
-  g.setAttribute('normal', new THREE.BufferAttribute(a, 3, true));
+  const a = new Int8Array(nm.count * 4);
+  for (let i = 0; i < nm.count; i++) for (let j = 0; j < 3; j++) a[i * 4 + j] = Math.round((nm.array as Float32Array)[i * 3 + j] * 127);
+  g.setAttribute('normal', new THREE.BufferAttribute(a, 4, true));
   if (luce) return;
+  // la u si divide per RIP_U (la texture si ripete altrettante volte): così sta tra 0 e 1
+  const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+  const u = new Uint16Array(uv.count * 2);
+  for (let i = 0; i < uv.count; i++) {
+    u[i * 2] = Math.round(Math.min(1, uv.getX(i) / RIP_U) * 65535);
+    u[i * 2 + 1] = Math.round(uv.getY(i) * 65535);
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(u, 2, true));
   const c = g.getAttribute('color') as THREE.BufferAttribute;
   const b = new Uint16Array(c.count * 3);
   for (let i = 0; i < b.length; i++) b[i] = Math.min(65535, Math.round((c.array as Float32Array)[i] * 65535));

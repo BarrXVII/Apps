@@ -2,7 +2,7 @@
 // tetti a tegole posate una per una, finestre con le imposte, comignoli e abbaini.
 // Ogni edificio è una mesh per ciò che sbiadisce insieme (tetto, muri) e una per le luci.
 import * as THREE from 'three';
-import { blocco, caso, Forme, masso, ramo, rullo, tornito, type Fascia, type Posa } from './forme';
+import { blocco, caso, Forme, placca, ramo, rullo, tornito, type Fascia, type Posa } from './forme';
 
 const LEGNO_S = '#4a3020';
 const LEGNO = '#6a4428';
@@ -17,12 +17,16 @@ export class Lato {
     private p: number,
     private s: number,
   ) {}
+  get nord() {
+    return this.ax === 'x' && this.s < 0;
+  }
   su(F: Forme) {
     return new Lato(F, this.ax, this.p, this.s);
   }
   box(u: number, y: number, w: number, h: number, out: number, dep: number, color: string, f: Fascia = 'legno', rot = 0, o: Posa = {}) {
-    if (this.ax === 'x') this.F.pezzo(blocco(w, h, dep), u, y, this.p + this.s * out, color, { f, rz: rot, ...o });
-    else this.F.pezzo(blocco(dep, h, w), this.p + this.s * out, y, u, color, { f, rx: -rot, ...o });
+    // il pezzo nasce rivolto a +z e si gira verso l'esterno del muro
+    if (this.ax === 'x') this.F.pezzo(placca(w, h, dep), u, y, this.p + this.s * out, color, { f, ry: this.s > 0 ? 0 : Math.PI, rz: this.s * rot, ord: 'YXZ', ...o });
+    else this.F.pezzo(placca(w, h, dep), this.p + this.s * out, y, u, color, { f, ry: (this.s * Math.PI) / 2, rz: -this.s * rot, ord: 'YXZ', ...o });
   }
   geo(g: THREE.BufferGeometry, u: number, y: number, out: number, color: string, o: Posa = {}) {
     if (this.ax === 'x') this.F.pezzo(g, u, y, this.p + this.s * out, color, { ry: this.s > 0 ? 0 : Math.PI, ...o });
@@ -35,7 +39,8 @@ const SASSI = ['#8d867c', '#7c766d', '#9a9388', '#6f6a63'];
 /** Veste un lato: zoccolo di pietra e, secondo lo stile, telaio a graticcio, assi o corsi di pietra. */
 export function vesti(L: Lato, u0: number, u1: number, h: number, stile: string, muro: string, piani = 1, dentro = false) {
   const w = u1 - u0;
-  if (w < 0.3) return;
+  // la camera guarda sempre da sud: i muri verso nord non si vedono mai
+  if (w < 0.3 || L.nord) return;
   const mid = (u0 + u1) / 2;
   // zoccolo: conci di pietra a due toni
   if (!dentro) {
@@ -101,14 +106,14 @@ export function finestra(L: Lato, G: Lato, u: number, y: number, w: number, h: n
     for (const s of [-1, 1]) {
       const iw = w * 0.52;
       L.box(u + s * (w / 2 + 0.07 + iw / 2), y, iw, h + 0.12, 0.09, 0.05, imposte);
-      for (const dy of [-1, 1]) L.box(u + s * (w / 2 + 0.07 + iw / 2), y + dy * h * 0.3, iw - 0.03, 0.05, 0.12, 0.03, imposte, 'legno', 0, { k: 0.62 });
+      L.box(u + s * (w / 2 + 0.07 + iw / 2), y + h * 0.12, iw - 0.05, 0.06, 0.12, 0.03, imposte, 'legno', 0, { k: 0.6 });
     }
   if (fiori) {
     L.box(u, y - h / 2 - 0.17, w + 0.14, 0.13, 0.21, 0.15, '#7a4a2a');
-    for (let i = 0; i < 4; i++) {
-      const uu = u - w / 2 + 0.02 + (i * w) / 3;
-      L.geo(masso(i + 5, 0.085, 0.07, 0.07, 8), uu, y - h / 2 - 0.085, 0.22, i % 2 ? '#4e7a34' : '#5f8f3e', { p: { giu: 0.6, su: 1.2 } });
-      L.geo(new THREE.OctahedronGeometry(0.045, 0), uu + 0.03, y - h / 2 - 0.02, 0.25, ['#f0607a', '#ffd34a', '#f4f0f4', '#c07af0'][(i + Math.floor(u * 2) + 40) % 4], { p: { giu: 0.9, su: 1.2 } });
+    for (let i = 0; i < 3; i++) {
+      const uu = u - w / 2 + 0.05 + (i * (w - 0.1)) / 2;
+      L.geo(new THREE.OctahedronGeometry(1, 0).scale(0.11, 0.08, 0.08), uu, y - h / 2 - 0.085, 0.22, i % 2 ? '#4e7a34' : '#5f8f3e', { p: { giu: 0.6, su: 1.2 } });
+      L.geo(new THREE.OctahedronGeometry(0.045, 0), uu + 0.03, y - h / 2 - 0.02, 0.25, ['#d0566c', '#d8b444', '#d8d2cc', '#9a6cc0'][(i + Math.floor(u * 2) + 40) % 4], { p: { giu: 0.9, su: 1.2 } });
     }
   }
 }
@@ -154,6 +159,7 @@ export function tetto(T: Forme, F: Forme | null, r: Falda, o: { passo?: number; 
   const P = (s: number) => ({ d: half * (1 - s), y: r.h * (s - 0.1 * Math.sin(Math.PI * s)) });
   const pos: number[] = [];
   const col: number[] = [];
+  const labbri: number[] = [];
   const put = (a: number, d: number, y: number, side: number) => (r.lungoX ? [r.cx + a, r.y + y, r.cz + side * d] : [r.cx + side * d, r.y + y, r.cz + a]);
   const q = (a: number[], b: number[], c: number[], d: number[], k: number, flip: boolean) => {
     if (flip) pos.push(...a, ...c, ...b, ...a, ...d, ...c);
@@ -181,6 +187,7 @@ export function tetto(T: Forme, F: Forme | null, r: Falda, o: { passo?: number; 
         q(p0, p1, p2, p3, tone, flip);
         // labbro in ombra della tegola
         const l0 = put(a0, A.d + D - 0.006, A.y - 0.03, side), l1 = put(a1, A.d + D - 0.006, A.y - 0.03, side);
+        labbri.push(pos.length / 3);
         q(l0, l1, p1, p0, tone * 0.5, flip);
       }
     }
@@ -196,6 +203,9 @@ export function tetto(T: Forme, F: Forme | null, r: Falda, o: { passo?: number; 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
+  // il labbro prende la luce della sua falda: rivolto al sole si accendeva in righe chiare
+  const gn = g.getAttribute('normal') as THREE.BufferAttribute;
+  for (const v of labbri) for (let j = 0; j < 6; j++) gn.setXYZ(v + j, gn.getX(v - 6), gn.getY(v - 6), gn.getZ(v - 6));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
   // un po' di grana: ogni tegola prende un pezzetto diverso della fascia di pietra
   const uv = g.getAttribute('uv') as THREE.BufferAttribute;
@@ -243,6 +253,7 @@ export function tetto(T: Forme, F: Forme | null, r: Falda, o: { passo?: number; 
 
 /** Timpano: triangolo di muro sotto il tetto, col telaio o i conci dello stile. */
 export function timpano(F: Forme, r: Falda, e: number, sp: number, stile: string, muro: string, G?: Forme) {
+  if (!r.lungoX && e < 0) return; // verso nord: mai in vista
   const half = r.span / 2 - 0.12;
   const at = r.len / 2 - sp;
   const sh = new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(half * 0.5, r.h * 0.385), new THREE.Vector2(0, r.h * 0.94), new THREE.Vector2(-half * 0.5, r.h * 0.385)]);

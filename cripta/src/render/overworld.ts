@@ -9,7 +9,7 @@ import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, ramo, rullo, 
 import { abbaino, comignolo, emblema, finestra, FERRO, Lato, LEGNO, LEGNO_C, LEGNO_S, porta, tetto, timpano, vesti, type Falda } from './edifici';
 import * as N from './natura';
 import { VEDETTA_SIDE } from '../game/vedetta';
-import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, rockTex, strataTex } from './worldtex';
+import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, rockTex } from './worldtex';
 
 function rngFrom(seed: number) {
   let s = seed >>> 0 || 1;
@@ -384,7 +384,6 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const batch = (key: string, geo: () => THREE.BufferGeometry, mat: () => THREE.Material) => {
     let b = batches.get(key);
     if (!b) batches.set(key, (b = { geo: geo(), mat: mat(), items: [] }));
-    b.mat.userData.batch = key.split(':')[0]; // le stagioni ricolorano chiome, coni, ciuffi e cespugli
     return b;
   };
   // tutto ciò che è costruito: pezzi dipinti a vertici, fusi per riquadri (vedi forme.ts)
@@ -394,6 +393,12 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   let F = fatto;
   type Pezzo = { fatto: 'cubo' | 'legno' | 'pietra' | 'cilindro' | 'sfera' | 'luce' | 'canna' };
   const dummy = new THREE.Object3D();
+  // edifici uguali: si costruisce il primo nell'origine, gli altri ne riusano la geometria.
+  // `registro` ricorda le piante attorno, da ripetere con lo scarto (OX, OZ)
+  type Messa = [Batch, number, number, number, number, number, number, number, number, number, string, number];
+  let OX = 0;
+  let OZ = 0;
+  let registro: Messa[] | null = null;
   const put = (b: Batch | Pezzo, x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy: number, sz: number, color: string, k = 1) => {
     if ('fatto' in b) {
       const o = { rx, ry, rz, k };
@@ -414,7 +419,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           return void luci.pezzo(sy < 0.02 || Math.min(sx, sz) < 0.08 ? new THREE.OctahedronGeometry(0.5, 0).scale(sx, sy, sz) : new THREE.IcosahedronGeometry(0.5, 1).scale(sx, sy, sz), x, y, z, color, o);
       }
     }
-    dummy.position.set(x, y, z);
+    registro?.push([b, x, y, z, rx, ry, rz, sx, sy, sz, color, k]);
+    dummy.position.set(x + OX, y, z + OZ);
     dummy.rotation.set(rx, ry, rz);
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
@@ -422,25 +428,29 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   };
   // materiali della natura: pochi e condivisi, con l'ombra e la luce già dipinte sui vertici
   const nat = (map: THREE.Texture | null, extra: THREE.MeshStandardMaterialParameters = {}) => {
-    const m = std('#ffffff', { map, vertexColors: true, ...extra });
+    // coordinate a misura di mondo: la texture si ripete
+    if (map) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    const m = std('#ffffff', { map, vertexColors: true, shadowSide: THREE.DoubleSide, ...extra });
     return () => m;
   };
-  const leafM = leafTex(), needleM = needleTex(), barkM = barkTex(), rockM0 = rockTex(), strataM = strataTex();
+  const leafM = leafTex(), needleM = needleTex(), barkM = barkTex(), rockM0 = rockTex();
   const cortecciaM = nat(barkM);
   const liscioM = nat(null);
-  const chiome = [0, 1, 2].map((v) => batch('chioma:' + v, () => N.chioma(v), nat(leafM)));
+  const foglieM = nat(leafM, { flatShading: false, roughness: 1 });
+  const chiome = [0, 1, 2].map((v) => batch('chioma:' + v, () => N.chioma(v), foglieM));
+  const grandi = [0, 1, 2].map((v) => batch('chioma:g' + v, () => N.chioma(v, 1.7), foglieM));
   const coni = [0, 1].map((v) => batch('cono:' + v, () => N.abete(v, false), nat(needleM)));
   const pini = [0, 1].map((v) => batch('pino:' + v, () => N.abete(v, true), nat(needleM)));
   const fustoQ = batch('fusto:q', N.troncoQuercia, cortecciaM);
   const fustoA = batch('fusto:a', N.troncoAbete, cortecciaM);
   const secchi = [0, 1].map((v) => batch('fusto:s' + v, () => N.secco(v), cortecciaM));
   const rocce = [0, 1, 2].map((v) => batch('sasso:' + v, () => N.roccia(v), nat(rockM0)));
-  const rupi = [0, 1].map((v) => batch('rupe:' + v, () => N.rupe(v, true), nat(strataM)));
-  const rupiC = [0, 1].map((v) => batch('rupe:c' + v, () => N.rupe(v, false), nat(strataM)));
+  const rupi = [0, 1].map((v) => batch('rupe:' + v, () => N.rupe(v, true), nat(rockM0)));
+  const rupiC = [0, 1].map((v) => batch('rupe:c' + v, () => N.rupe(v, false), nat(rockM0)));
   const lapidi = [0, 1, 2, 3].map((v) => batch('tomba:' + v, () => N.lapide(v), nat(rockM0)));
   const rovine = [0, 1, 2].map((v) => batch('rovina:' + v, () => N.rovina(v), nat(rockM0)));
   const tuft = batch('ciuffo', () => N.ciuffo(), liscioM);
-  const bushes = [0, 1].map((v) => batch('cespuglio:' + v, () => N.cespuglio(v), nat(leafM)));
+  const bushes = [0, 1].map((v) => batch('cespuglio:' + v, () => N.cespuglio(v), foglieM));
   const bush = bushes[0];
   const bacche = batch('bacche', N.bacche, liscioM);
   const corolla = batch('corolla', N.corolla, liscioM);
@@ -486,9 +496,9 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       switch (o) {
         case O.QUERCIA: {
           put(fustoQ, cx, 0.5 * s, cz, 0, ry, 0, s, s, s, reg === 'palude' ? '#5a5238' : '#6b4a2e');
-          const leaf = reg === 'palude' ? '#5a6a34' : reg === 'cenere' ? '#7a6636' : rnd() < 0.15 ? '#7a9a34' : '#4d8232';
+          const leaf = reg === 'palude' ? '#566632' : reg === 'cenere' ? '#74623a' : rnd() < 0.15 ? '#66802f' : '#467232';
           const v = Math.floor(caso(x, y) * 3);
-          put(chiome[v], cx, 1.32 * s, cz, 0, ry, 0, s * (0.98 + rnd() * 0.2), s * (0.92 + rnd() * 0.22), s * (0.98 + rnd() * 0.2), leaf, 0.88 + rnd() * 0.3);
+          put(chiome[v], cx, 1.46 * s, cz, 0, ry, 0, s * (0.88 + rnd() * 0.14), s * (0.95 + rnd() * 0.15), s * (0.88 + rnd() * 0.14), leaf, 0.9 + rnd() * 0.3);
           break;
         }
         case O.ABETE:
@@ -501,16 +511,16 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         }
         case O.SECCO: {
           const v = caso(x, y) < 0.5 ? 0 : 1;
-          put(secchi[v], cx, 0, cz, (rnd() - 0.5) * 0.12, ry, (rnd() - 0.5) * 0.12, s * 1.05, s * (0.95 + rnd() * 0.2), s * 1.05, reg === 'cenere' ? '#4a3c36' : reg === 'palude' ? '#5c5340' : '#665a4a', 0.85 + rnd() * 0.3);
+          put(secchi[v], cx, 0, cz, (rnd() - 0.5) * 0.12, ry, (rnd() - 0.5) * 0.12, s * 0.92, s * (0.95 + rnd() * 0.2), s * 0.92, reg === 'cenere' ? '#4a3c36' : reg === 'palude' ? '#5c5340' : '#665a4a', 0.85 + rnd() * 0.3);
           break;
         }
         case O.ROCCIA: {
           const c = reg === 'cenere' ? '#4a403a' : reg === 'cimitero' ? '#6a6a70' : reg === 'dune' ? '#a8865a' : reg === 'gelo' ? '#8a96a4' : reg === 'selva' ? '#4e4660' : '#77756c';
-          put(rocce[Math.floor(caso(x, y) * 3)], cx, 0, cz, 0, ry, 0, s * 1.05, s * (0.85 + rnd() * 0.3), s * 1.05, c, 0.95 + rnd() * 0.3);
+          put(rocce[Math.floor(caso(x, y) * 3)], cx, 0, cz, 0, ry, 0, s, s * (0.8 + rnd() * 0.25), s, c, 0.95 + rnd() * 0.3);
           break;
         }
         case O.LAPIDE:
-          put(lapidi[Math.min(3, Math.floor(caso(x, y) * 4))], x + 0.5, -0.02, y + 0.42, (rnd() - 0.5) * 0.14, (rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.14, 1, 0.95 + rnd() * 0.2, 1, '#9a9aa2', 0.85 + rnd() * 0.3);
+          put(lapidi[Math.min(3, Math.floor(caso(x, y) * 4))], x + 0.5, -0.02, y + 0.42, (rnd() - 0.5) * 0.14, (rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.14, 1, 0.95 + rnd() * 0.2, 1, '#85858e', 0.85 + rnd() * 0.3);
           break;
         case O.ROVINA: {
           const hgt = 0.7 + rnd() * 1.5;
@@ -554,17 +564,17 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         case O.CESPUGLIO:
           {
             const v = caso(x, y) < 0.5 ? 0 : 1;
-            const bs = s * 1.3;
+            const bs = s * 1.2;
             put(bushes[v], cx, 0.2 * bs, cz, 0, ry, 0, bs, bs * (0.8 + rnd() * 0.3), bs, reg === 'cenere' ? '#6e5a38' : reg === 'palude' ? '#526a34' : '#487434', 0.85 + rnd() * 0.4);
             if (reg !== 'cenere' && caso(y, x) < 0.3) put(bacche, cx, 0.2 * bs, cz, 0, ry, 0, bs, bs, bs, caso(x, y, 4) < 0.5 ? '#e0405a' : '#f0a83a', 1.1);
           }
           break;
         case O.FIORI: {
-          const cols = ['#ffe04a', '#ff7a9e', '#ffffff', '#b08aff'];
+          const cols = ['#d8bc48', '#cc6c86', '#d0ccc4', '#8f76c4'];
           // un colore domina il mazzo: si legge come una macchia fiorita, non come coriandoli
           const main = Math.floor(caso(x >> 1, y >> 1) * 4);
           for (let k = 0; k < 5; k++) {
-            const fx = x + 0.12 + rnd() * 0.76, fz = y + 0.12 + rnd() * 0.76, fs = 1 + rnd() * 0.6;
+            const fx = x + 0.12 + rnd() * 0.76, fz = y + 0.12 + rnd() * 0.76, fs = 0.62 + rnd() * 0.36;
             put(stelo, fx, 0, fz, 0, rnd() * 6, 0, fs, fs, fs, '#5a9a3a');
             put(corolla, fx, 0.2 * fs, fz, 0.35, k * 1.3, 0.1, fs, fs, fs, cols[k === 4 ? (main + 1) % 4 : main]);
           }
@@ -612,9 +622,9 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           for (let k = 0; k < 3; k++) {
             const fx = x + 0.2 + rnd() * 0.6;
             const fz = y + 0.2 + rnd() * 0.6;
-            const fs = 0.95 + caso(x, y, k) * 0.75;
+            const fs = 0.75 + caso(x, y, k) * 0.45;
             put(mushG, fx, 0, fz, 0, 0, 0, fs, fs, fs, '#f0e6d0');
-            put(mush, fx, 0.13 * fs, fz, 0.12, k * 2, 0.06, fs, fs, fs, rnd() < 0.5 ? '#d03a30' : '#c08a48');
+            put(mush, fx, 0.13 * fs, fz, 0.12, k * 2, 0.06, fs, fs, fs, rnd() < 0.5 ? '#b83a30' : '#a87c44');
           }
           break;
       }
@@ -1255,7 +1265,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         F.pezzo(ramo([[c * 0.4, 0.95, n * 0.4], [c * 0.85, 0.32, n * 0.85], [c * 1.3, 0.08, n * 1.3], [c * 1.75, -0.06, n * 1.75]], [0.26, 0.24, 0.15, 0.03], 5), x, 0, z, '#5f4128', { f: 'legno' });
       }
       for (const [a, l, h0, h1] of [[0.4, 1.5, 2.3, 3.3], [2.7, 1.5, 2.1, 3.1], [4.4, 1.2, 2.5, 3.6], [1.6, 1.1, 2.6, 3.2]]) F.pezzo(ramo([[0, h0, 0], [Math.cos(a) * l * 0.55, h0 + 0.35, Math.sin(a) * l * 0.55], [Math.cos(a) * l, h1, Math.sin(a) * l]], [0.3, 0.2, 0.08], 6), x, 0, z, '#6b4a2e', { f: 'legno' });
-      for (const [i, ox, oy, oz, sc, c] of [[0, 0, 4.1, -0.2, 2.5, '#4a7e30'], [1, 1.55, 3.4, 0.3, 1.5, '#5a9038'], [2, -1.6, 3.3, 0.25, 1.55, '#548a34'], [1, 0.2, 3.1, 1.05, 1.15, '#639a3e'], [2, -0.4, 5.1, -0.5, 1.4, '#6aa242']] as const) put(chiome[i], x + ox, oy, z + oz, 0, i * 1.7, 0, sc, sc * 0.85, sc, c, 1.05);
+      for (const [i, ox, oy, oz, sc, c] of [[0, 0, 4.1, -0.2, 2.5, '#4a7e30'], [1, 1.55, 3.4, 0.3, 1.5, '#5a9038'], [2, -1.6, 3.3, 0.25, 1.55, '#548a34'], [1, 0.2, 3.1, 1.05, 1.15, '#639a3e'], [2, -0.4, 5.1, -0.5, 1.4, '#6aa242']] as const) put(grandi[i], x + ox, oy, z + oz, 0, i * 1.7, 0, sc, sc * 0.85, sc, c, 1.05);
       // il buco: bordo rialzato di corteccia e il buio dentro, con un lumino
       F.pezzo(tornito([[0.3, 0], [0.48, 0.02], [0.46, 0.16], [0.3, 0.14]], 9, 1, 1.45), x, 0.75, z + 0.56, '#7d5836', { rx: Math.PI / 2, f: 'legno' });
       F.pezzo(rullo(0.34, 0.5, 0.04, 9), x, 0.75, z + 0.68, '#120b07', { rx: Math.PI / 2, p: { bordo: 1 } });
@@ -1297,15 +1307,20 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   }
 
   // edifici in cui si entra: case abbandonate, chiese e torri (si sbiadiscono come le case)
-  for (const b of d.buildings) {
-    const cx = b.x + b.w / 2;
-    const cz = b.y + b.h / 2;
-    const fz = b.y + b.h;
-    const meshes: THREE.Mesh[] = [];
+  interface Stampo { parti: { g: THREE.BufferGeometry; mat: () => THREE.Material }[]; piante: Messa[] }
+  const stampi = new Map<string, Stampo>();
+  const stampo = (vero: (typeof d.buildings)[number]): Stampo => {
+    const b = { ...vero, x: 0, y: 0 };
+    const cx = b.w / 2;
+    const cz = b.h / 2;
+    const fz = b.h;
     const B = new Forme();
     const V = new Forme(true);
     const Tg = new Forme();
     F = B;
+    registro = [];
+    OX = vero.x;
+    OZ = vero.y;
     if (b.kind === 'rovina') {
       // casa abbandonata: muri a graticcio scrostati, mezzo tetto sfondato con le travi a vista,
       // finestre sbarrate, porta scardinata, macerie ed erbacce
@@ -1548,16 +1563,44 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       }
       for (const q of [-1, 1]) for (let i = 0; i < 3; i++) B.sasso(0.3 - (i % 2) * 0.05, 0.33, 0.42, cx + q * 0.57, 0.18 + i * 0.34, dz, st, { k: 1.1 + (i % 2) * 0.2 });
       B.sasso(1.3, 0.08, 0.5, cx, 0.04, dz + 0.24, st, { k: 1.2 });
-      smoke.push({ x: cx, y: hgt + 2.6, z: cz, color: '#8a8078' });
     }
     F = fatto;
     const tegC = b.kind === 'chiesa' ? '#4c4c66' : '#5c463a';
-    for (const [f, mt] of [[B, fattoMat()], [Tg, fattoMat({ color: tegC, roughness: 0.85 })], [V, luceMat()]] as const) {
-      const me = f.mesh(mt);
-      if (!me) continue;
+    const piante = registro;
+    registro = null;
+    OX = OZ = 0;
+    const parti: Stampo['parti'] = [];
+    for (const [f, mat] of [[B, () => fattoMat()], [Tg, () => fattoMat({ color: tegC, roughness: 0.85 })], [V, luceMat]] as [Forme, () => THREE.Material][]) {
+      const g = f.fondi();
+      f.parts = [];
+      if (g) parti.push({ g, mat });
+    }
+    return { parti, piante };
+  };
+  for (const b of d.buildings) {
+    const cx = b.x + b.w / 2;
+    const cz = b.y + b.h / 2;
+    const fz = b.y + b.h;
+    const meshes: THREE.Mesh[] = [];
+    // torri e grotte hanno la pietra della regione, chiese e case abbandonate sono uguali ovunque
+    const key = `${b.kind},${b.w},${b.h},${b.kind === 'torre' || b.kind === 'grotta' ? b.region : ''}`;
+    let st = stampi.get(key);
+    if (!st) stampi.set(key, (st = stampo(b)));
+    else {
+      OX = b.x;
+      OZ = b.y;
+      for (const p of st.piante) put(...p);
+      OX = OZ = 0;
+    }
+    for (const { g, mat } of st.parti) {
+      const m = mat();
+      const me = new THREE.Mesh(g, m);
+      me.position.set(b.x, 0, b.y);
+      me.castShadow = me.receiveShadow = !(m as THREE.MeshBasicMaterial).isMeshBasicMaterial;
       group.add(me);
       meshes.push(me);
     }
+    if (b.kind === 'torre') smoke.push({ x: cx, y: 7.8, z: cz, color: '#8a8078' });
     // una torcia accanto alla porta: si vede da lontano che lì si può entrare
     const f = flame(b.kind === 'chiesa' ? '#c8d8ff' : '#ffb766');
     f.scale.setScalar(0.8);
@@ -1574,11 +1617,16 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   // ogni gruppo di oggetti uguali è diviso in riquadri da 24 caselle: così la scheda video
   // salta i riquadri fuori dallo schermo invece di disegnare tutto il mondo a ogni fotogramma
   const CELL = 24;
-  for (const b of batches.values()) {
+  // le cose basse e sottili non fanno ombra: non si noterebbe, e l'ombra costa quanto un secondo disegno
+  const SENZA_OMBRA = new Set(['ciuffo', 'corolla', 'stelo', 'canne', 'ossa', 'sporeg', 'sporep', 'fungo', 'fungog', 'bacche', 'cumulo', 'macchie']);
+  for (const [nome, b] of batches) {
     if (!b.items.length) continue;
+    const tipo = nome.split(':')[0];
+    // tipi radi: riquadri più grandi, così restano poche mesh da controllare e da disegnare
+    const lato = b.items.length < 800 ? 40 : CELL;
     const cells = new Map<string, typeof b.items>();
     for (const it of b.items) {
-      const key = Math.floor(it.m.elements[12] / CELL) + ',' + Math.floor(it.m.elements[14] / CELL);
+      const key = Math.floor(it.m.elements[12] / lato) + ',' + Math.floor(it.m.elements[14] / lato);
       let list = cells.get(key);
       if (!list) cells.set(key, (list = []));
       list.push(it);
@@ -1592,7 +1640,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
       m.computeBoundingSphere();
-      m.castShadow = true;
+      m.userData.batch = tipo; // le stagioni ricolorano chiome, coni, ciuffi e cespugli
+      m.castShadow = !SENZA_OMBRA.has(tipo);
       m.receiveShadow = true;
       group.add(m);
     }
