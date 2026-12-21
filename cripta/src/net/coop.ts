@@ -338,6 +338,8 @@ export function applySnap(w: World, raw: string | Snapshot): Applied {
       u.z = z;
       u.face = face;
       if (del) for (const k of del) delete (u as unknown as Record<string, unknown>)[k];
+      // uno stato intero dice tutto: un campo che non c'è più (cavalcatura, "seduto") è sparito davvero
+      if (full) for (const k of Object.keys(u)) if (!(k in nu) && !DROP.has(k) && k[0] !== '_') delete (u as unknown as Record<string, unknown>)[k];
     } else u = nu;
     if (nu.x !== undefined) u._tx = nu.x;
     if (nu.z !== undefined) u._tz = nu.z;

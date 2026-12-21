@@ -4203,7 +4203,7 @@ function petNear(): Unit | null {
   } else pet = petOf(world, world.team);
   if (!pet || pet.pet?.rest || pet.pet?.evoT) return null;
   // solo da fermi e lontano dalla battaglia: il tasto "usa" non resta occupato mentre si cammina
-  if (h.moving) return null;
+  if (h.moving || h.mount) return null;
   if (
     world.units.some(
       (u) =>

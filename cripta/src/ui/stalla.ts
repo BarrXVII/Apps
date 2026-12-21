@@ -77,7 +77,7 @@ export function stallaDialog(parent: HTMLElement, p: Profile, hooks: StallaHooks
     if (mia)
       act.append(
         sel === usa
-          ? h('button', { class: 'btn st-go', type: 'button', disabled: true }, 'Risponde al tuo fischio')
+          ? h('button', { class: 'btn st-go', type: 'button', disabled: true }, 'È con te')
           : h('button', { class: 'btn primary st-go', type: 'button', onclick: () => (hooks.choose(sel), view?.cheer(), render()) }, 'Scegli'),
       );
     else {

@@ -94,6 +94,9 @@ interface UnitView {
   /** scia del salto e dello scatto */
   trail?: number;
   hero?: boolean;
+  /** eroe: chi è e con che skin (in due uno stesso id può passare a un altro eroe: il modello si rifà) */
+  heroId?: string;
+  heroSkin?: string;
   /** secondi da quando è uscito dalla nuvola del cambio d'eroe */
   poofIn?: number;
   /** Torre di Guardia: quota voluta (0 a terra, in cima sulla terrazza), quota a cui è disegnato ora,
@@ -3039,6 +3042,15 @@ export class GameView {
         v = undefined;
         reborn = evoJust.has(u.id);
       }
+      if (v && u.kind === 'eroe') {
+        const s = w.slotOf(u);
+        if (s && (v.heroId !== s.def.id || v.heroSkin !== s.skin)) {
+          this.disposeRig(v.rig);
+          this.dropExtras(v);
+          this.units.delete(u.id);
+          v = undefined;
+        }
+      }
       if (!v) {
         v = this.makeUnitView(u, w);
         // la forma evoluta non sale dal pavimento: compare al posto della vecchia, nel lampo
@@ -3338,6 +3350,11 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
+    if (u.kind === 'eroe') {
+      const s = w.slotOf(u);
+      v.heroId = s?.def.id;
+      v.heroSkin = s?.skin;
+    }
     if (u.kind === 'compagno') v.petKey = petKeyOf(u);
     // il nuovo eroe del cambio esce dalla nuvola di fumo
     if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;

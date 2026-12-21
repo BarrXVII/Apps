@@ -1042,10 +1042,13 @@ export class Hud {
       }
     }
     const hits = (r: DOMRect, dy: number, m: number) => taken.some((o) => r.left < o.right + m && r.right > o.left - m && r.top + dy < o.bottom + m && r.bottom + dy > o.top - m);
+    const gal = this.el.classList.contains('in-sella') ? 36 : 0;
     for (const { e, r } of rects) {
       // isteresi: un nome cambia stato solo se lo stesso esito si ripete, così non lampeggia
       // mentre la camera si muove e i rettangoli si sfiorano
-      const hit = hits(r, 0, e.classList.contains('covered') ? 0 : 4);
+      const m = e.classList.contains('covered') ? 0 : 4;
+      // al galoppo i nomi scorrono in fretta: spariscono prima di arrivare a toccare un pannello
+      const hit = hits(r, 0, m) || (gal > 0 && this.fixed.some((o) => r.left < o.right + gal + m && r.right > o.left - gal - m && r.top < o.bottom + gal + m && r.bottom > o.top - gal - m));
       const was = e.classList.contains('covered');
       if (hit !== was) {
         const n = Number(e.dataset.flip ?? 0) + 1;

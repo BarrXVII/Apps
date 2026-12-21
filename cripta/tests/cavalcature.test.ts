@@ -259,6 +259,12 @@ describe('in sella', () => {
     applySnap(g, pk.pack(w, [], 0)!);
     expect(g.units.find((u) => u.id === w.hero.id)?.mount).toBeUndefined();
     expect(g.hero.mount?.id).toBe('cervo');
+    // sceso proprio mentre partiva uno stato intero: l'altro non deve restare a vederlo in sella
+    w.p2!.input.sella = 'cervo';
+    gira(w, SCENDE_SECS + 0.1);
+    pk.reset();
+    applySnap(g, pk.pack(w, [], 0)!);
+    expect(g.hero.mount).toBeUndefined();
   });
 });
 
