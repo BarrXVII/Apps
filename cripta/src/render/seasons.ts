@@ -214,7 +214,7 @@ float seasonNoise(vec2 p) {
           const leafy = f.kind === 'chioma' || f.kind === 'cespuglio';
           if (s === 'primavera') {
             if (leafy) c.multiply(TMP.setRGB(0.92, 1.15, 0.85));
-            if (f.kind === 'chioma' && r < 0.18) c.lerp(BLOSSOM, 0.55);
+            if (f.kind === 'chioma' && r < 0.18) c.lerp(BLOSSOM, 0.92);
             if (f.kind === 'ciuffo') c.multiply(TMP.setRGB(0.92, 1.12, 0.82));
           } else if (s === 'estate') {
             if (leafy || f.kind === 'ciuffo') c.multiply(TMP.setRGB(1.1, 1.04, 0.7));

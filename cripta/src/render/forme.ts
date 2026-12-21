@@ -1,0 +1,465 @@
+// Le forme del mondo: un piccolo "banco da falegname" per fare modelli low poly curati.
+// - spigoli smussati (veri, alla misura giusta) su assi, blocchi, pali e botti;
+// - tinte dipinte sui vertici: spigoli chiari, facce in alto più luminose, base in ombra, e una
+//   leggera differenza tra un pezzo e l'altro, così ogni materiale ha 3-4 toni;
+// - un solo materiale con una texture a fasce (legno, pietra, intonaco, liscio) per tutto ciò che
+//   è costruito: case, mobili, merce e monumenti finiscono in poche mesh, divise a riquadri.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { makeTex, valueNoise } from './pixel';
+
+export type Fascia = 'legno' | 'pietra' | 'intonaco' | 'liscio';
+const FASCE: Fascia[] = ['legno', 'pietra', 'intonaco', 'liscio'];
+
+/** numero fisso tra 0 e 1 per una terna: gli stessi oggetti a ogni avvio */
+export function caso(a: number, b: number, c = 0): number {
+  let h = Math.imul(Math.round(a * 8) + 11, 374761393) ^ Math.imul(Math.round(b * 8) + 7, 668265263) ^ Math.imul(Math.round(c * 8) + 3, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ───────────────────────── texture e materiali ─────────────────────────
+
+let fasce: THREE.Texture | null = null;
+/** 64×64: quattro fasce da 16 pixel che si ripetono in orizzontale */
+function fasceTex(): THREE.Texture {
+  if (fasce) return fasce;
+  fasce = makeTex(64, 64, (px, rnd) => {
+    const n = valueNoise(rnd, 16);
+    for (let y = 0; y < 16; y++)
+      for (let x = 0; x < 64; x++) {
+        // legno: venature lunghe con qualche nodo
+        let v = 0.9 + Math.sin(y * 1.55 + n(x / 8, y / 5) * 5) * 0.09 + (rnd() - 0.5) * 0.06;
+        if (Math.hypot(x - 21, (y - 6) * 1.8) < 2.2 || Math.hypot(x - 49, (y - 11) * 1.8) < 2) v *= 0.74;
+        px(x, y, v, 0.03);
+        // pietra: macchie larghe, puntini chiari e qualche crepa
+        v = 0.84 + n(x / 4, y / 4) * 0.2 + (rnd() - 0.5) * 0.09;
+        if (rnd() < 0.04) v *= 0.78;
+        px(x, 16 + y, v);
+        // intonaco: quasi liscio con le passate della cazzuola
+        v = 0.95 + (n(x / 8, y / 3) - 0.5) * 0.1 + (rnd() - 0.5) * 0.04;
+        if (rnd() < 0.015) v *= 0.88;
+        px(x, 32 + y, v, 0.015);
+        px(x, 48 + y, 0.95 + (rnd() - 0.5) * 0.08);
+      }
+  }, 83);
+  return fasce;
+}
+
+/**
+ * Materiale di tutto ciò che è costruito: colori ai vertici per la texture a fasce. Niente
+ * `flatShading`: ogni faccia ha già la sua normale, e sulle facce sottili non nascono righe chiare.
+ */
+export const fattoMat = (o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, map: fasceTex(), shadowSide: THREE.DoubleSide, ...o });
+export const metalloMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.65, emissive: '#3a2600', emissiveIntensity: 0.35, map: fasceTex() });
+export const luceMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+
+// ───────────────────────── forme di base ─────────────────────────
+// Tutte non indicizzate. L'attributo `tono` dice alla pittura che faccia è: 0 faccia, 1 spigolo smussato.
+
+function chiudi(pos: number[], tono: number[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('tono', new THREE.Float32BufferAttribute(tono, 1));
+  g.computeVertexNormals();
+  return g;
+}
+
+function quad(pos: number[], tono: number[], a: number[], b: number[], c: number[], d: number[], t: number) {
+  pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  for (let i = 0; i < 6; i++) tono.push(t);
+}
+
+/** Blocco con gli spigoli smussati alla misura vera (44 triangoli; i pezzi sottili restano scatole). */
+export function blocco(w: number, h: number, d: number, b = Math.min(0.045, Math.min(w, h, d) * 0.2)): THREE.BufferGeometry {
+  const X = w / 2, Y = h / 2, Z = d / 2;
+  const pos: number[] = [];
+  const tono: number[] = [];
+  if (Math.min(w, h, d) < 0.065) b = 0;
+  const S = [-1, 1];
+  // sei facce
+  const f = (ax: 0 | 1 | 2, s: number) => {
+    const [u, v] = ax === 0 ? [1, 2] : ax === 1 ? [2, 0] : [0, 1];
+    const H = [X, Y, Z];
+    const p = (su: number, sv: number) => {
+      const o = [0, 0, 0];
+      o[ax] = s * H[ax];
+      o[u] = su * (H[u] - b);
+      o[v] = sv * (H[v] - b);
+      return o;
+    };
+    if (s > 0) quad(pos, tono, p(-1, -1), p(1, -1), p(1, 1), p(-1, 1), 0);
+    else quad(pos, tono, p(-1, -1), p(-1, 1), p(1, 1), p(1, -1), 0);
+  };
+  for (const ax of [0, 1, 2] as const) for (const s of S) f(ax, s);
+  if (b > 0) {
+    // dodici spigoli e otto angoli
+    const H = [X, Y, Z];
+    const orient = (a: number[], bb: number[], c: number[], dd: number[] | null) => {
+      // verso l'esterno: normale concorde col centro della faccia
+      const ux = bb[0] - a[0], uy = bb[1] - a[1], uz = bb[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const out = nx * (a[0] + c[0]) * (1 / X) + ny * (a[1] + c[1]) * (1 / Y) + nz * (a[2] + c[2]) * (1 / Z) > 0;
+      if (dd) {
+        if (out) quad(pos, tono, a, bb, c, dd, 1);
+        else quad(pos, tono, a, dd, c, bb, 1);
+      } else {
+        pos.push(...a, ...(out ? bb : c), ...(out ? c : bb));
+        tono.push(1, 1, 1);
+      }
+    };
+    for (const ax of [0, 1, 2]) {
+      const u = (ax + 1) % 3, v = (ax + 2) % 3;
+      for (const su of S)
+        for (const sv of S) {
+          const p = (sa: number, k: 0 | 1) => {
+            const o = [0, 0, 0];
+            o[ax] = sa * (H[ax] - b);
+            o[u] = su * (H[u] - (k ? b : 0));
+            o[v] = sv * (H[v] - (k ? 0 : b));
+            return o;
+          };
+          orient(p(-1, 0), p(1, 0), p(1, 1), p(-1, 1));
+        }
+    }
+    for (const sx of S) for (const sy of S) for (const sz of S) orient([sx * X, sy * (Y - b), sz * (Z - b)], [sx * (X - b), sy * Y, sz * (Z - b)], [sx * (X - b), sy * (Y - b), sz * Z], null);
+  }
+  return chiudi(pos, tono);
+}
+
+/** Solido di rotazione da un profilo [raggio, quota]; `tono` 1 sui tratti stretti (gli smussi). */
+export function tornito(prof: [number, number][], seg = 8, sx = 1, sz = 1): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const tono: number[] = [];
+  const a0 = Math.PI / seg;
+  const p = (r: number, y: number, i: number) => {
+    const a = a0 + (i / seg) * Math.PI * 2;
+    return [Math.sin(a) * r * sx, y, Math.cos(a) * r * sz];
+  };
+  for (let k = 0; k + 1 < prof.length; k++) {
+    const [r0, y0] = prof[k];
+    const [r1, y1] = prof[k + 1];
+    const L = Math.hypot(r1 - r0, y1 - y0);
+    const t = L < 0.075 && r0 > 0.04 && r1 > 0.04 ? 1 : 0;
+    for (let i = 0; i < seg; i++) {
+      const a = p(r0, y0, i), b = p(r0, y0, i + 1), c = p(r1, y1, i + 1), d = p(r1, y1, i);
+      if (r0 < 1e-5) {
+        pos.push(...a, ...c, ...d);
+        tono.push(t, t, t);
+      } else if (r1 < 1e-5) {
+        pos.push(...a, ...b, ...c);
+        tono.push(t, t, t);
+      } else quad(pos, tono, a, b, c, d, t);
+    }
+  }
+  return chiudi(pos, tono);
+}
+
+/** Cilindro (ellittico) con i bordi smussati. */
+export function rullo(rx: number, rz: number, h: number, seg = 8): THREE.BufferGeometry {
+  const m = Math.min(rx, rz, h / 2);
+  const b = m < 0.05 ? 0 : Math.min(0.035, m * 0.22);
+  const k = Math.max(rx, rz);
+  const H = h / 2;
+  const pr: [number, number][] = b ? [[0, -H], [k - b, -H], [k, -H + b], [k, H - b], [k - b, H], [0, H]] : [[0, -H], [k, -H], [k, H], [0, H]];
+  return tornito(pr, seg, rx / k, rz / k);
+}
+
+/** Tubo rastremato che segue dei punti: rami, radici, gambi. `r` è il raggio a ogni punto. */
+export function ramo(pts: [number, number, number][], r: number[], seg = 5): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const tono: number[] = [];
+  const P = pts.map((p) => new THREE.Vector3(...p));
+  const rings: number[][][] = [];
+  const up = new THREE.Vector3();
+  const s = new THREE.Vector3(), t = new THREE.Vector3(), d = new THREE.Vector3();
+  s.set(1, 0, 0);
+  P.forEach((p, i) => {
+    d.copy(P[Math.min(P.length - 1, i + 1)]).sub(P[Math.max(0, i - 1)]).normalize();
+    up.set(0.13, 0.05, 1).addScaledVector(d, -up.dot(d)).normalize();
+    s.crossVectors(up, d).normalize();
+    t.crossVectors(d, s);
+    const ring: number[][] = [];
+    for (let k = 0; k < seg; k++) {
+      const a = (k / seg) * Math.PI * 2;
+      ring.push([p.x + (s.x * Math.cos(a) + t.x * Math.sin(a)) * r[i], p.y + (s.y * Math.cos(a) + t.y * Math.sin(a)) * r[i], p.z + (s.z * Math.cos(a) + t.z * Math.sin(a)) * r[i]]);
+    }
+    rings.push(ring);
+  });
+  for (let i = 0; i + 1 < rings.length; i++)
+    for (let k = 0; k < seg; k++) quad(pos, tono, rings[i][k], rings[i][(k + 1) % seg], rings[i + 1][(k + 1) % seg], rings[i + 1][k], 0);
+  // la punta
+  const last = rings[rings.length - 1];
+  const e = P[P.length - 1];
+  for (let k = 0; k < seg; k++) {
+    pos.push(...last[k], ...last[(k + 1) % seg], e.x, e.y, e.z);
+    tono.push(0, 0, 0);
+  }
+  return chiudi(pos, tono);
+}
+
+/** Masso sfaccettato: guscio convesso di punti irregolari, mai una sfera. */
+export function masso(seed: number, rx: number, ry: number, rz: number, n = 15): THREE.BufferGeometry {
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < n; i++) {
+    const y = 1 - ((i + 0.5) / n) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const a = i * 2.39996 + caso(seed, i, 1) * 0.9;
+    const k = 0.78 + caso(seed, i, 2) * 0.34;
+    pts.push(new THREE.Vector3(Math.cos(a) * r * rx * k, y * ry * (0.86 + caso(seed, i, 3) * 0.2), Math.sin(a) * r * rz * k));
+  }
+  const g = new ConvexGeometry(pts);
+  const N = g.getAttribute('position').count;
+  g.setAttribute('tono', new THREE.Float32BufferAttribute(new Float32Array(N), 1));
+  return g;
+}
+
+/** Cristallo: prisma a sei facce che si stringe, con la punta storta. */
+export function cristallo(r: number, h: number, seed = 0, seg = 6): THREE.BufferGeometry {
+  const g = tornito([[0, 0], [r * 0.82, 0], [r, h * 0.62], [r * 0.12, h]], seg);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > h * 0.9) p.setX(i, p.getX(i) + r * (caso(seed, 1) - 0.5) * 0.9);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Toglie i triangoli di un pezzo che stanno dentro gli altri ellissoidi della chioma: non si vedono. */
+export interface Lobo { x: number; y: number; z: number; r: number; ry?: number }
+export function lobi(L: Lobo[], seed: number, detail = 1, rough = 0.16): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const inside = (x: number, y: number, z: number, skip: number) =>
+    L.some((o, i) => i !== skip && ((x - o.x) / o.r) ** 2 + ((y - o.y) / (o.r * (o.ry ?? 0.85))) ** 2 + ((z - o.z) / o.r) ** 2 < 0.72);
+  L.forEach((o, li) => {
+    const g = new THREE.IcosahedronGeometry(1, detail);
+    const p = g.getAttribute('position');
+    const V: number[][] = [];
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const k = 1 + (caso(x * 3 + seed, y * 3 + li, z * 3) - 0.5) * 2 * rough;
+      // la pancia è più piatta: la chioma poggia sull'ombra, non è una palla
+      const yy = y < -0.25 ? -0.25 + (y + 0.25) * 0.55 : y;
+      V.push([o.x + x * k * o.r, o.y + yy * k * o.r * (o.ry ?? 0.85), o.z + z * k * o.r]);
+    }
+    for (let i = 0; i < V.length; i += 3) {
+      const a = V[i], b = V[i + 1], c = V[i + 2];
+      if ([a, b, c].every((q) => inside(q[0], q[1], q[2], li))) continue;
+      pos.push(...a, ...b, ...c);
+    }
+  });
+  return chiudi(pos, new Array(pos.length / 3).fill(0));
+}
+
+// ───────────────────────── pittura e coordinate ─────────────────────────
+
+export interface Pittura {
+  /** moltiplicatore del colore in basso e in alto (dentro l'altezza del pezzo) */
+  giu?: number;
+  su?: number;
+  /** schiarita degli spigoli smussati */
+  bordo?: number;
+  /** differenza a caso tra una faccia e l'altra */
+  grana?: number;
+  /** tinta della base (muschio, terra) mescolata in basso */
+  base?: string;
+  /** fino a che frazione dell'altezza arriva la tinta di base */
+  baseK?: number;
+  /** quanto la cima vira al giallo (luce che passa tra le foglie) */
+  caldo?: number;
+}
+
+const _c = new THREE.Color();
+const _b = new THREE.Color();
+
+/** Dà a una geometria non indicizzata il colore ai vertici: base in ombra, cima e spigoli in luce. */
+export function dipingi(g: THREE.BufferGeometry, color: string, o: Pittura = {}, k = 1): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  const nm = g.getAttribute('normal');
+  const tn = g.getAttribute('tono');
+  g.computeBoundingBox();
+  const y0 = g.boundingBox!.min.y;
+  const H = Math.max(1e-4, g.boundingBox!.max.y - y0);
+  const giu = o.giu ?? 0.74, su = o.su ?? 1.06, bordo = o.bordo ?? 1.22, grana = o.grana ?? 0.07;
+  _c.set(color).multiplyScalar(k);
+  if (o.base) _b.set(o.base).multiplyScalar(k);
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i += 3) {
+    const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
+    const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
+    const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    const r = 1 + (caso(cx * 5, cy * 5, cz * 5) - 0.5) * 2 * grana;
+    for (let j = 0; j < 3; j++) {
+      const t = (p.getY(i + j) - y0) / H;
+      let m = (giu + (su - giu) * t) * r;
+      const ny = nm.getY(i + j);
+      m *= 1 + ny * 0.07;
+      if (tn && tn.getX(i + j) > 0.5) m *= ny < -0.3 ? 0.85 : bordo;
+      const mix = o.base ? Math.max(0, 1 - t / (o.baseK ?? 0.4)) : 0;
+      const q = (i + j) * 3;
+      const w = (o.caldo ?? 0) * t;
+      col[q] = (_c.r + (_b.r - _c.r) * mix) * m * (1 + w);
+      col[q + 1] = (_c.g + (_b.g - _c.g) * mix) * m;
+      col[q + 2] = (_c.b + (_b.b - _c.b) * mix) * m * (1 - w * 0.5);
+    }
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+/** Coordinate di texture a proiezione: `rip` ripetizioni per casella, uguali su ogni faccia. */
+export function proietta(g: THREE.BufferGeometry, rip = 0.8): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  const uv = new Float32Array(p.count * 2);
+  const n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1);
+    c.fromBufferAttribute(p, i + 2);
+    n.copy(b).sub(a).cross(c.clone().sub(a));
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    [a, b, c].forEach((q, j) => {
+      const u = ay > ax && ay > az ? q.x : ax > az ? q.z : q.x;
+      const v = ay > ax && ay > az ? q.z : q.y;
+      uv[(i + j) * 2] = u * rip;
+      uv[(i + j) * 2 + 1] = v * rip;
+    });
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+/** Coordinate nella texture a fasce: la venatura corre lungo il lato più lungo della faccia. */
+function fascia(g: THREE.BufferGeometry, f: Fascia) {
+  const p = g.getAttribute('position');
+  const uv = new Float32Array(p.count * 2);
+  g.computeBoundingBox();
+  const mn = g.boundingBox!.min;
+  const S = [g.boundingBox!.max.x - mn.x, g.boundingBox!.max.y - mn.y, g.boundingBox!.max.z - mn.z];
+  const m = [mn.x, mn.y, mn.z];
+  const nm = g.getAttribute('normal');
+  const off = caso(S[0] * 31, S[1] * 17, S[2] * 13);
+  const v0 = FASCE.indexOf(f) * 0.25;
+  for (let i = 0; i < p.count; i += 3) {
+    const nx = Math.abs(nm.getX(i)), ny = Math.abs(nm.getY(i)), nz = Math.abs(nm.getZ(i));
+    let [u, v] = nx > ny && nx > nz ? [2, 1] : ny > nz ? [0, 2] : [0, 1];
+    if (S[v] > S[u]) [u, v] = [v, u];
+    const vs = Math.max(1, S[v]);
+    for (let j = 0; j < 3; j++) {
+      const q = [p.getX(i + j), p.getY(i + j), p.getZ(i + j)];
+      uv[(i + j) * 2] = (q[u] - m[u]) * 0.25 + off;
+      uv[(i + j) * 2 + 1] = 1 - (v0 + 0.004 + 0.242 * Math.min(1, Math.max(0, (q[v] - m[v]) / vs)));
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+// ───────────────────────── cantiere ─────────────────────────
+
+export interface Posa { rx?: number; ry?: number; rz?: number; k?: number; f?: Fascia; p?: Pittura; ord?: THREE.EulerOrder }
+
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+
+/** Raccoglie pezzi dipinti e li fonde in una mesh (o in una per riquadro del mondo). */
+export class Forme {
+  parts: THREE.BufferGeometry[] = [];
+  constructor(private luce = false) {}
+  /** aggiunge un pezzo già in misura vera, girato e spostato */
+  pezzo(g: THREE.BufferGeometry, x: number, y: number, z: number, color: string, o: Posa = {}): this {
+    let q = g.index ? g.toNonIndexed() : g;
+    if (q === g) q = g.clone();
+    if (!q.getAttribute('normal')) q.computeVertexNormals();
+    if (!this.luce) fascia(q, o.f ?? 'liscio');
+    else q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(q.getAttribute('position').count * 2), 2));
+    _e.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0, o.ord ?? 'XYZ');
+    _q.setFromEuler(_e);
+    q.applyMatrix4(_m.compose(_p.set(x, y, z), _q, _s.set(1, 1, 1)));
+    // la pittura si fa a pezzo già girato: la luce viene sempre dall'alto
+    const kk = (o.k ?? 1) * (this.luce ? 1 : 0.96 + caso(x * 3, z * 3, y * 3) * 0.1);
+    dipingi(q, color, this.luce ? { giu: 1, su: 1, bordo: 1, grana: 0 } : o.p, kk);
+    if (this.luce) this.piatto(q, color, o.k ?? 1);
+    q.deleteAttribute('tono');
+    for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(n)) q.deleteAttribute(n);
+    this.parts.push(q);
+    return this;
+  }
+  private piatto(q: THREE.BufferGeometry, color: string, k: number) {
+    const c = q.getAttribute('color') as THREE.BufferAttribute;
+    _c.set(color).multiplyScalar(k);
+    for (let i = 0; i < c.count; i++) c.setXYZ(i, _c.r, _c.g, _c.b);
+  }
+  asse(w: number, h: number, d: number, x: number, y: number, z: number, color: string, o: Posa = {}) {
+    return this.pezzo(blocco(w, h, d), x, y, z, color, { f: 'legno', ...o });
+  }
+  sasso(w: number, h: number, d: number, x: number, y: number, z: number, color: string, o: Posa = {}) {
+    return this.pezzo(blocco(w, h, d), x, y, z, color, { f: 'pietra', ...o });
+  }
+  get empty() {
+    return !this.parts.length;
+  }
+  /** svuota e fonde in una geometria compatta */
+  fondi(parts = this.parts): THREE.BufferGeometry | null {
+    if (!parts.length) return null;
+    const g = mergeGeometries(parts, false)!;
+    for (const p of parts) p.dispose();
+    compatta(g, this.luce);
+    g.computeBoundingSphere();
+    return g;
+  }
+  mesh(mat: THREE.Material): THREE.Mesh | null {
+    const g = this.fondi();
+    this.parts = [];
+    if (!g) return null;
+    const m = new THREE.Mesh(g, mat);
+    m.castShadow = m.receiveShadow = !this.luce;
+    return m;
+  }
+  /** una mesh per riquadro di `lato` caselle: fuori dallo schermo non si disegna */
+  riquadri(mat: THREE.Material, lato = 24): THREE.Mesh[] {
+    const cells = new Map<string, THREE.BufferGeometry[]>();
+    for (const p of this.parts) {
+      p.computeBoundingBox();
+      const b = p.boundingBox!;
+      const key = Math.floor((b.min.x + b.max.x) / 2 / lato) + ',' + Math.floor((b.min.z + b.max.z) / 2 / lato);
+      const l = cells.get(key);
+      if (l) l.push(p);
+      else cells.set(key, [p]);
+    }
+    this.parts = [];
+    const out: THREE.Mesh[] = [];
+    for (const l of cells.values()) {
+      const m = new THREE.Mesh(this.fondi(l)!, mat);
+      m.castShadow = m.receiveShadow = !this.luce;
+      out.push(m);
+    }
+    return out;
+  }
+}
+
+/** Normali e colori a 16 bit: metà memoria, stessa resa. */
+export function compatta(g: THREE.BufferGeometry, luce = false) {
+  const nm = g.getAttribute('normal') as THREE.BufferAttribute;
+  const a = new Int16Array(nm.count * 3);
+  for (let i = 0; i < a.length; i++) a[i] = Math.round((nm.array as Float32Array)[i] * 32767);
+  g.setAttribute('normal', new THREE.BufferAttribute(a, 3, true));
+  if (luce) return;
+  const c = g.getAttribute('color') as THREE.BufferAttribute;
+  const b = new Uint16Array(c.count * 3);
+  for (let i = 0; i < b.length; i++) b[i] = Math.min(65535, Math.round((c.array as Float32Array)[i] * 65535));
+  g.setAttribute('color', new THREE.BufferAttribute(b, 3, true));
+}
+
+/** Fonde pezzi già dipinti in una geometria per le istanze (il colore dei vertici fa da ombra). */
+export function unisci(parts: THREE.BufferGeometry[], rip = 0.8): THREE.BufferGeometry {
+  const P = parts.map((p) => {
+    const q = p.index ? p.toNonIndexed() : p;
+    if (!q.getAttribute('uv')) proietta(q, rip);
+    for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(n)) q.deleteAttribute(n);
+    return q;
+  });
+  return mergeGeometries(P, false)!;
+}
