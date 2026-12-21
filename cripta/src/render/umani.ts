@@ -1,0 +1,1410 @@
+// Persone: eroi con tutte le skin, abitanti, mercanti e bambini. Un corpo solo, continuo e
+// rastremato (busto, braccia, gambe, testa scolpiti ad anelli), su cui si appoggiano i vestiti:
+// ogni stoffa segue il profilo del busto e ogni segno del viso è un ritaglio sulla pelle.
+import * as THREE from 'three';
+import type { Extra, HairStyle, Hat, HeroDef, Skin } from '../game/heroes';
+import type { GearDef } from '../game/gear';
+import { at, group, shade, type Kit, type Rig } from './models';
+import { curve, decal, loft, onProfile, oval, profile, ribbon, sheet, wrap, type Profile, type Ring, type V3 } from './forme';
+
+type MatOpt = Parameters<Kit['mat']>[1];
+
+export const IRON = '#565a66';
+export const LEATHER = '#4a3324';
+export const BONE = '#d8ccb0';
+export const WOOD = '#5a4028';
+export const METAL = { rough: 0.35, metal: 0.55 };
+const INK = '#1a1012';
+
+export function mix(a: string, b: string, t: number) {
+  return '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+}
+export function glowOf(s: Skin, ei = 1): NonNullable<MatOpt> {
+  return s.glow ? { emissive: s.glow, ei } : {};
+}
+
+// ───────────────────────── testa ─────────────────────────
+
+/** Forma della testa in frazioni del raggio: mento stretto, guance piene, fronte ampia. */
+const HEAD_ROWS = [
+  { y: -0.93, w: 0.3, d: 0.3, n: 2, z: 0.12 },
+  { y: -0.8, w: 0.58, d: 0.56, n: 2.1, z: 0.1 },
+  { y: -0.52, w: 0.83, d: 0.82, n: 2.2, z: 0.05 },
+  { y: -0.18, w: 0.98, d: 0.95, n: 2.2, z: 0.01 },
+  { y: 0.2, w: 1.02, d: 1.0, n: 2.15, z: -0.01 },
+  { y: 0.55, w: 0.9, d: 0.9, n: 2.1, z: -0.03 },
+  { y: 0.84, w: 0.58, d: 0.6, n: 2, z: -0.05 },
+];
+
+/** Punto sulla testa: azimut 0 = davanti, altezza in raggi, sollevato di `lift` raggi. */
+function onHead(R: number, az: number, y: number, lift: number): V3 {
+  const top = 0.98;
+  let w: number, d: number, z: number;
+  if (y > 0.84) {
+    const k = Math.sqrt(Math.max(0, 1 - Math.pow((y - 0.84) / (top - 0.84), 1.4)));
+    [w, d, z] = [0.58 * k, 0.6 * k, -0.05];
+  } else {
+    const q = profile(HEAD_ROWS).at(y);
+    [w, d, z] = [q.w, q.d, q.z];
+  }
+  const up = y > 0.6 ? lift * Math.min(1, (y - 0.6) / 0.35) : 0;
+  return [Math.sin(az) * (w + lift) * R, (y + up) * R, (Math.cos(az) * (d + lift) + z) * R];
+}
+
+/** Una ciocca: nasce larga, segue la testa per i punti dati (azimut, altezza, sollevamento) e finisce a punta. */
+function lock(k: Kit, R: number, path: readonly (readonly [number, number, number])[], w: number, color: string, thick = 0.4, tip = 0.12) {
+  const pts = curve(path.map(([a, y, l]) => onHead(R, a, y, l)), 5);
+  const mid = path[Math.floor(path.length / 2)][0];
+  const n = pts.length - 1;
+  return k.loft(
+    pts.map((p, i) => {
+      const u = i / n;
+      const ww = w * R * (u < 0.35 ? 0.75 + u * 0.7 : 1 - (u - 0.35) * (1 - tip) * 1.5);
+      return { p, w: Math.max(w * R * tip, ww), d: Math.max(w * R * tip, ww) * thick, l: 1.16 - u * 0.34 };
+    }),
+    color,
+    undefined,
+    { seg: 6, side: [Math.cos(mid), 0, -Math.sin(mid)] },
+  );
+}
+
+interface Shell {
+  c: THREE.Vector3;
+  R: number;
+}
+
+const HAIRED_BACK = new Set<HairStyle>(['lunghi']);
+
+function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, style: HairStyle, c: string, trim: string, mode: 'libera' | 'cappello' | 'fascia' | 'coperta') {
+  const under = mode === 'coperta' || mode === 'fascia';
+  const lo = shade(c, 0.74);
+  const hi = mix(shade(c, 1.35), '#fff0d0', 0.05);
+  // sotto la tesa di un cappello le ciocche partono più in basso, dentro la fascia
+  const top = mode === 'cappello' ? 0.56 : 0.86;
+  const add = (...m: THREE.Object3D[]) => head.add(...m);
+  if (mode !== 'coperta') {
+    // calotta: aderente alla testa, con l'attaccatura alta sulla fronte e bassa sulla nuca
+    const L = under ? 0.0 : style === 'rasati' ? 0.04 : mode === 'cappello' ? 0.07 : 0.1;
+    const rows: [number, number, number, number, number][] = [
+      // y, w, d, z, luce
+      [-0.62, 0.62, 0.44, -0.42, 0.7],
+      [-0.3, 0.86, 0.58, -0.42, 0.78],
+      [0.05, 0.98, 0.66, -0.36, 0.88],
+      [0.36, 0.98, style === 'rasati' ? 0.94 : 0.8, style === 'rasati' ? -0.09 : -0.2, 0.98],
+      [0.62, 0.86, 0.86, style === 'rasati' ? -0.01 : -0.06, 1.06],
+      [0.86, 0.58, 0.6, -0.06, 1.14],
+    ];
+    add(k.loft(rows.map(([y, w, d, z, l]) => ({ p: [0, (y + (y > 0.5 ? L * 0.7 : 0)) * R, (z + (under ? 0.05 : 0)) * R] as V3, w: (w + L) * R, d: (d + L) * R, l })), c, undefined, { seg: 14, a: R * 0.1, b: R * 0.16 }));
+  }
+  const fringe = (list: readonly (readonly [number, number, number, number, number])[], w = 0.3) => {
+    // [azimut alla radice, azimut in punta, altezza in punta, larghezza relativa, tono]
+    for (const [a0, a1, y1, ww, tone] of list) add(lock(k, R, [[a0, top, mode === 'cappello' ? 0.02 : 0.1], [(a0 + a1) / 2, top * 0.5 + 0.23, mode === 'cappello' ? 0.09 : 0.15], [a1, y1, 0.07]], w * ww, tone > 0 ? hi : tone < 0 ? lo : c));
+  };
+  if (under) {
+    // sotto un cappuccio o un elmo esce solo il ciuffo (e i capelli lunghi sul davanti)
+    if (style !== 'rasati' && mode === 'coperta') fringe([[-0.75, -0.8, 0.3, 0.85, -1], [0.7, 0.78, 0.3, 0.85, -1], [-0.3, -0.42, 0.38, 1, 0], [0.12, 0.0, 0.42, 1, 1], [0.45, 0.44, 0.34, 0.95, 0]]);
+    if (style === 'lunghi' || style === 'ricci' || style === 'coda') for (const x of [-1, 1]) add(sideLock(k, R, x, style === 'lunghi' ? -1.5 : -0.75, c));
+    return;
+  }
+  switch (style) {
+    case 'rasati':
+      return;
+    case 'corti':
+      fringe([[-0.95, -1.0, 0.08, 0.95, -1], [0.95, 1.02, 0.08, 0.95, -1], [-0.2, -0.68, 0.3, 1.05, 0], [0.1, -0.3, 0.38, 1.1, 1], [0.35, 0.1, 0.4, 1.05, 0], [0.55, 0.52, 0.34, 1, 1]]);
+      // ciuffo sulla sommità e ciocche sulla nuca
+      for (const [a, l] of [[2.4, 0.2], [3.14, 0.2], [-2.4, 0.2]] as const) add(lock(k, R, [[a, 0.7, 0.1], [a, 0.3, 0.2], [a, -0.35, l]], 0.34, lo));
+      add(lock(k, R, [[2.6, 0.92, 0.05], [1.2, 0.95, 0.2], [0.5, 0.85, 0.3]], 0.26, hi, 0.5));
+      break;
+    case 'lunghi':
+      fringe([[0.12, -0.62, 0.3, 1.25, 1], [0.16, -0.95, 0.02, 1.15, 0], [0.2, 0.62, 0.32, 1.2, 0], [0.2, 0.98, 0.02, 1.15, 1]]);
+      for (const x of [-1, 1]) add(sideLock(k, R, x, -1.45, x > 0 ? c : shade(c, 0.92)));
+      break;
+    case 'coda': {
+      fringe([[-0.1, -0.78, 0.24, 1.15, 0], [0.08, -0.36, 0.42, 1, 1], [0.24, 0.5, 0.36, 1.1, 0], [0.4, 0.95, 0.1, 1.05, -1]]);
+      for (const x of [-1, 1]) add(sideLock(k, R, x, -0.55, lo));
+      const tail = new THREE.Group();
+      at(tail, 0, R * 0.52, -R * 1.02);
+      const pts = curve([[0, 0, 0.02], [0, R * 0.12, -R * 0.42], [0, -R * 0.5, -R * 0.72], [0, -R * 1.35, -R * 0.5], [0, -R * 1.95, -R * 0.62]], 7);
+      const ww = [0.16, 0.3, 0.42, 0.44, 0.38, 0.3, 0.2, 0.06];
+      tail.add(k.loft(pts.map((p, i) => ({ p, w: ww[i] * R, d: ww[i] * R * 0.75, l: 1.12 - i * 0.05 })), c, undefined, { seg: 8 }));
+      tail.add(k.loft([{ p: [0, R * 0.02, -R * 0.06], w: R * 0.22 }, { p: [0, R * 0.09, -R * 0.24], w: R * 0.24 }], trim, undefined, { seg: 8 }));
+      head.add(tail);
+      sway.push(tail);
+      break;
+    }
+    case 'spinosi':
+      // ciuffi a punta, tutti pettinati all'indietro
+      for (const [a, y, dx, dy, dz, w, t] of [
+        [0, 0.72, 0.05, 0.95, 0.25, 0.32, 1], [-0.75, 0.66, -0.5, 0.75, 0.0, 0.32, 0], [0.75, 0.66, 0.55, 0.75, 0.0, 0.32, 0],
+        [0, 0.95, 0, 0.75, -0.55, 0.38, 1], [-1.6, 0.4, -0.75, 0.35, -0.35, 0.34, -1], [1.6, 0.4, 0.75, 0.35, -0.35, 0.34, -1],
+        [-2.5, 0.5, -0.4, 0.3, -0.8, 0.38, 0], [2.5, 0.5, 0.4, 0.3, -0.8, 0.38, 0], [3.14, 0.2, 0, -0.1, -0.85, 0.42, -1],
+      ] as const) {
+        const b = onHead(R, a, y, -0.04);
+        add(k.loft([{ p: b, w: w * R, l: 0.9 }, { p: [b[0] + dx * R * 0.4, b[1] + dy * R * 0.4, b[2] + dz * R * 0.4], w: w * R * 0.72 }, { p: [b[0] + dx * R * 0.92, b[1] + dy * R * 0.8, b[2] + dz * R * 0.92], w: R * 0.03, l: 1.2 }], t > 0 ? hi : t < 0 ? lo : c, undefined, { seg: 5 }));
+      }
+      fringe([[-0.5, -0.62, 0.34, 0.8, 0], [-0.1, -0.2, 0.4, 0.8, 1], [0.3, 0.3, 0.38, 0.8, 0], [0.75, 0.78, 0.26, 0.8, -1], [-0.95, -0.98, 0.2, 0.8, -1]]);
+      break;
+    case 'ricci': {
+      // massa di riccioli: palle di misure diverse, più chiare in alto, che lasciano libero il viso
+      const seedy = [0.34, 0.4, 0.3, 0.38, 0.33];
+      let i = 0;
+      for (const [y, az, n] of [[0.72, 0.5, 5], [0.42, 1.25, 7], [0.02, 1.55, 6], [-0.35, 1.9, 5], [1.0, 0.2, 3]] as const)
+        for (let j = 0; j < n; j++, i++) {
+          const u = j / (n - 1);
+          const a = y > 0.9 ? (j / n) * Math.PI * 2 : y > 0.6 ? (j / n) * Math.PI * 2 + az : az + u * (Math.PI * 2 - az * 2);
+          const p = onHead(R, a, Math.min(0.9, y), 0.08);
+          const r = seedy[i % 5] * R;
+          add(k.loft([{ p: [p[0], p[1] - r * 0.62, p[2]], w: r * 0.66, l: 0.78 }, { p: [p[0], p[1] + 0.001, p[2]], w: r }, { p: [p[0], p[1] + r * 0.62, p[2]], w: r * 0.66, l: 1.16 }], i % 3 ? c : hi, undefined, { seg: 7 }));
+        }
+      fringe([[-0.5, -0.45, 0.5, 0.95, 0], [0.45, 0.4, 0.5, 0.95, 0], [0, 0, 0.56, 0.95, 1]], 0.34);
+      break;
+    }
+    case 'selvaggi':
+      // criniera: ciocche grosse e disordinate, larghe ai lati e lunghe sul collo
+      fringe([[-0.3, -0.75, 0.26, 1.2, 0], [0, -0.32, 0.4, 1.1, 1], [0.25, 0.3, 0.36, 1.15, 0], [0.5, 0.85, 0.18, 1.15, 1]], 0.32);
+      for (const [a, y0, y1, l, t] of [[1.35, 0.5, -0.45, 0.42, 0], [-1.35, 0.5, -0.45, 0.42, 0], [1.9, 0.4, -0.75, 0.4, -1], [-1.9, 0.4, -0.75, 0.4, -1], [2.5, 0.5, -0.95, 0.35, 0], [-2.5, 0.5, -0.95, 0.35, 0], [3.14, 0.5, -1.0, 0.3, -1]] as const)
+        add(lock(k, R, [[a, y0, 0.08], [a, (y0 + y1) / 2, 0.28], [a, y1, l]], 0.44, t < 0 ? lo : c, 0.5));
+      for (const x of [-1, 1]) add(lock(k, R, [[x * 0.4, 0.92, 0.05], [x * 0.9, 0.92, 0.25], [x * 1.3, 0.78, 0.45]], 0.34, hi, 0.55));
+      break;
+    case 'chignon':
+      fringe([[0.05, -0.68, 0.32, 1.2, 1], [0.05, -1.0, 0.0, 0.8, 0], [0.12, 0.62, 0.32, 1.2, 0], [0.14, 1.0, 0.0, 0.8, -1]]);
+      add(k.loft([{ p: [0, R * 0.62, -R * 0.52], w: R * 0.3, l: 0.8 }, { p: [0, R * 0.86, -R * 0.66], w: R * 0.46 }, { p: [0, R * 1.14, -R * 0.8], w: R * 0.44, l: 1.12 }, { p: [0, R * 1.3, -R * 0.88], w: R * 0.24, l: 1.2 }], c, undefined, { seg: 9 }));
+      add(k.loft([{ p: [0, R * 0.7, -R * 0.57], w: R * 0.42 }, { p: [0, R * 0.79, -R * 0.62], w: R * 0.43 }], trim, undefined, { seg: 9 }));
+      break;
+  }
+  if (HAIRED_BACK.has(style)) {
+    // capelli sciolti sulla schiena: una massa sola con le onde e le punte sfrangiate
+    const back = new THREE.Group();
+    at(back, 0, R * 0.1, -R * 0.72);
+    const g = sheet(
+      (u, v) => {
+        const a = (0.5 - u) * 2;
+        const y = -2.15 + v * 2.55 + (1 - v) * (Math.abs(Math.sin(u * 13)) * 0.3 + Math.abs(a) * 0.35);
+        const bow = Math.sin(v * Math.PI) * 0.12;
+        return [a * R * (0.72 + bow + v * 0.16), y * R, (-0.5 + a * a * 0.42 - bow + Math.cos(u * 25) * 0.035) * R];
+      },
+      8, 5, R * 0.2, c, (u, v) => (0.72 + v * 0.42) * (Math.cos(u * 25) > 0 ? 1.08 : 0.92),
+    );
+    back.add(k.geo(g));
+    head.add(back);
+    sway.push(back);
+  }
+}
+
+/** Ciocca laterale che scende davanti all'orecchio fino a `y1` raggi. */
+function sideLock(k: Kit, R: number, x: number, y1: number, c: string) {
+  const pts = curve([[x * 0.86 * R, 0.5 * R, 0.34 * R], [x * 1.1 * R, 0.0, 0.22 * R], [x * 1.02 * R, (y1 * 0.55) * R, 0.24 * R], [x * 0.86 * R, y1 * R, 0.34 * R]], 5);
+  const ww = [0.2, 0.26, 0.27, 0.24, 0.18, 0.05];
+  return k.loft(pts.map((p, i) => ({ p, w: ww[i] * R, d: ww[i] * R * 0.7, l: 1.1 - i * 0.07 })), c, undefined, { seg: 6, side: [0.3, 0, 1] });
+}
+
+interface FaceOpt {
+  R: number;
+  skin: Skin;
+  hairC: string;
+  iris: string;
+  face: Set<string>;
+  masked: boolean;
+  /** abitanti: tratti più marcati, si leggono dall'alto */
+  readable: boolean;
+  /** viso di bambino: occhi grandi e guance piene */
+  soft: boolean;
+}
+
+/** Il viso: occhi grandi con ciglia scure, sopracciglia, naso, guance e bocca. Tutti ritagli sulla pelle. */
+function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): THREE.Group {
+  const { R, skin: s, face } = o;
+  const pr = profile(HEAD_ROWS);
+  const surf = (x: number, y: number) => onProfile(pr, x / R, y / R)[2] * R;
+  const put = (g: THREE.Object3D, geo: THREE.BufferGeometry, m?: MatOpt) => g.add(k.geo(geo, m));
+  const dec = (g: THREE.Object3D, pts: [number, number][], lift: number, c: string, m?: MatOpt, sh?: (x: number, y: number) => number) => put(g, decal(pts, surf, lift, c, sh), m);
+  const rib = (g: THREE.Object3D, pts: [number, number][], t: number, lift: number, c: string, t0?: number, t1?: number, m?: MatOpt) => put(g, ribbon(pts.map(([x, y]) => [x * R, y * R]), t * R, surf, lift, c, t0, t1), m);
+  const dark = shade(s.skin, 0.62);
+  const blush = mix(s.skin, '#e0483c', 0.42);
+  const angry = face.has('cicatrice') || face.has('benda');
+  const lady = face.has('trucco');
+  const big = (o.readable ? 1.08 : 1) * (o.soft ? 1.08 : 1);
+  const ex = 0.41 * R;
+  const ey = -0.03 * R;
+  const ew = 0.205 * big * R;
+  const eh = 0.27 * big * R;
+  const line = mix(INK, o.hairC, 0.18);
+  const browC = mix(shade(o.hairC, 0.62), INK, 0.25);
+  const lash = (g: THREE.Object3D, x: number, dy: number, t: number, lift: number, wing = 0) => {
+    const w = (ew / R) * 1.12;
+    const X = (u: number) => (ex / R + u * w) * x;
+    const Y = (u: number) => (ey + eh * 0.98) / R + dy - u * u * 0.075 + (u > 0.9 ? wing : 0);
+    const us = x > 0 ? [-1, -0.5, 0, 0.5, 1, 1.22] : [1.22, 1, 0.5, 0, -0.5, -1];
+    rib(g, us.map((u) => [X(u), Y(u)]), t, lift, line, x > 0 ? 0.55 : 0.5, x > 0 ? 0.5 : 0.55);
+  };
+  // incavo degli occhi e ombra sotto le sopracciglia: danno profondità anche da lontano
+  for (const x of [-1, 1]) {
+    if (!(face.has('benda') && x < 0)) {
+      const c = [x * ex, ey] as const;
+      dec(head, oval(c[0], c[1] + eh * 0.12, ew * 1.24, eh * 1.22, 2.4, 10), 0.003, mix(s.skin, dark, 0.45));
+      if (s.eyes) {
+        // occhi che ardono nel buio: orlo scuro, luce del colore della skin e pupilla a fessura
+        dec(head, oval(c[0], c[1], ew * 1.12, eh * 0.98, 2.4, 10), 0.007, '#0c080c');
+        dec(head, oval(c[0], c[1], ew * 0.92, eh * 0.78, 2.3, 10), 0.013, shade(s.eyes, 0.8), { emissive: s.eyes, ei: 1.5 });
+        dec(head, oval(c[0], c[1], ew * 0.2, eh * 0.62, 2, 6), 0.019, '#1a0c14');
+      } else {
+        dec(head, oval(c[0], c[1], ew, eh, 2.7, 12), 0.008, '#fbf6ee', undefined, (_x, y) => (y > ey + eh * 0.45 ? 0.74 : 1));
+        const ix = c[0] - x * ew * 0.12;
+        const iy = c[1] - eh * 0.04;
+        const ir = o.readable ? shade(o.iris, 0.85) : o.iris;
+        dec(head, oval(ix, iy, ew * 0.72, eh * 0.8, 2.2, 10), 0.014, ir, undefined, (_x, y) => (y > iy + eh * 0.2 ? 0.42 : y < iy - eh * 0.3 ? 1.5 : 1));
+        dec(head, oval(ix, iy + eh * 0.04, ew * 0.38, eh * 0.46, 2, 8), 0.02, '#0d0809');
+        dec(head, oval(ix + ew * 0.26, iy + eh * 0.36, ew * 0.22, eh * 0.18, 2, 6), 0.026, '#ffffff', { emissive: '#ffffff', ei: 0.7 });
+        dec(head, oval(ix - ew * 0.26, iy - eh * 0.4, ew * 0.12, eh * 0.09, 2, 5), 0.026, '#ffffff', { emissive: '#ffffff', ei: 0.35 });
+      }
+      lash(head, x, 0, lady ? 0.13 : 0.1, 0.024, lady ? 0.05 : 0);
+      if (lady) dec(head, oval(c[0] + x * ew * 0.1, c[1] + eh * 1.22, ew * 0.95, eh * 0.2, 2, 8, x * -0.12), 0.006, mix(s.trim, s.skin, 0.25));
+      // sopracciglio: più spesso verso il naso; inclinato in giù se il tipo è un duro
+      const by = 0.46 + (o.readable ? 0.02 : 0);
+      const tilt = angry ? 0.1 : o.soft ? -0.05 : -0.02;
+      const b: [number, number][] = [[x * 0.18, by - tilt], [x * 0.42, by + 0.05], [x * 0.66, by - 0.03 + tilt * 0.4]];
+      rib(head, x > 0 ? b : b.reverse(), lady ? 0.075 : 0.12, 0.012, browC, x > 0 ? 0.9 : 0.35, x > 0 ? 0.35 : 0.9);
+    }
+    if (!o.masked) dec(head, oval(x * 0.6 * R, -0.34 * R, 0.16 * R, 0.085 * R, 2, 8), 0.0075, blush);
+    // orecchie: una conchiglia attaccata alla testa, col cavo più scuro
+    const e = (l: number) => (u: number, v: number): V3 => {
+      const a = (v - 0.5) * 2;
+      return [x * (0.96 + u * 0.2) * R, (-0.04 + a * 0.2 * (1 - u * 0.25)) * R, (0.05 - u * 0.12 + l) * R];
+    };
+    head.add(k.geo(sheet(x > 0 ? e(0) : (u, v) => e(0)(1 - u, v), 2, 3, R * 0.09, s.skin, (u, v) => (Math.abs(u - 0.5) < 0.3 && Math.abs(v - 0.5) < 0.3 ? 0.68 : 0.95))));
+  }
+  if (!o.masked) {
+    // naso: un piccolo cuneo che esce dalla faccia, con la luce sul dorso
+    const nz = surf(0, -0.2 * R);
+    const nw = lady || o.soft ? 0.075 : 0.105;
+    head.add(k.loft([{ p: [0, 0.02 * R, surf(0, 0) - 0.02 * R], w: 0.035 * R, l: 1.06 }, { p: [0, -0.14 * R, nz + 0.05 * R], w: nw * 0.8 * R, d: 0.07 * R, l: 1.1 }, { p: [0, -0.24 * R, nz + 0.05 * R], w: nw * R, d: 0.08 * R, l: 0.98 }, { p: [0, -0.3 * R, nz - 0.01 * R], w: nw * 0.7 * R, d: 0.05 * R, l: 0.72 }], s.skin, undefined, { seg: 6 }));
+    const lip = lady ? '#9c1c3c' : mix(dark, '#5a1a1c', 0.55);
+    if (face.has('sorriso')) {
+      // risata a bocca aperta: denti sopra, lingua sotto
+      dec(head, [[-0.27, -0.42], [0.27, -0.42], [0.2, -0.58], [0.08, -0.66], [-0.08, -0.66], [-0.2, -0.58]].map(([x, y]) => [x * R, y * R]), 0.008, '#4a1418');
+      dec(head, [[-0.24, -0.425], [0.24, -0.425], [0.2, -0.49], [-0.2, -0.49]].map(([x, y]) => [x * R, y * R]), 0.013, '#fbf6ee');
+      dec(head, oval(0, -0.605 * R, 0.1 * R, 0.04 * R, 2, 7), 0.013, '#d8606a');
+      rib(head, [[-0.33, -0.37], [-0.2, -0.42], [0, -0.43], [0.2, -0.42], [0.33, -0.37]], 0.05, 0.017, lip);
+    } else {
+      const c = angry ? -0.03 : 0.045;
+      const w = o.readable ? 0.24 : 0.2;
+      rib(head, [[-w, -0.5 + c], [-w * 0.5, -0.515], [0, -0.52], [w * 0.5, -0.515], [w, -0.5 + c]], o.readable ? 0.085 : 0.075, 0.01, lip, 0.5, 0.5);
+      if (lady) dec(head, oval(0, -0.555 * R, 0.1 * R, 0.035 * R, 2, 7), 0.009, mix(lip, s.skin, 0.25));
+      else dec(head, oval(0, -0.6 * R, 0.13 * R, 0.022 * R, 2, 7), 0.004, mix(s.skin, dark, 0.5));
+    }
+  }
+  if (face.has('cicatrice')) {
+    const sc = mix(s.skin, '#7a2a24', 0.6);
+    rib(head, [[0.62, 0.62], [0.5, 0.3], [0.52, -0.06], [0.4, -0.42]], 0.055, 0.0285, sc, 0.3, 0.3);
+    for (const [x, y] of [[0.5, 0.36], [0.5, -0.02], [0.45, -0.28]]) rib(head, [[x - 0.08, y - 0.03], [x + 0.08, y + 0.03]], 0.035, 0.031, sc);
+  }
+  if (face.has('pittura')) {
+    const pc = s.glow ?? '#a8202a';
+    for (const x of [-1, 1]) for (const dy of [0, 0.13]) {
+      const l: [number, number][] = [[x * 0.32, -0.3 - dy], [x * 0.56, -0.27 - dy], [x * 0.76, -0.2 - dy]];
+      rib(head, x > 0 ? l : l.reverse(), 0.075, 0.0095, pc, 0.6, 0.6, s.glow ? { emissive: pc, ei: 0.9 } : undefined);
+    }
+  }
+  if (face.has('benda')) {
+    // benda: la toppa sull'occhio e il laccio che gira attorno alla testa
+    dec(head, oval(-ex, ey + eh * 0.05, ew * 1.35, eh * 1.2, 2.6, 10), 0.02, '#17120f', undefined, (_x, y) => (y > ey ? 1.6 : 1));
+    const band = Array.from({ length: 17 }, (_, i) => {
+      const a = (i / 16) * Math.PI * 2;
+      const p = onHead(R, a, 0.3 - Math.sin(a) * 0.24 - Math.cos(a) * 0.02, 0.035);
+      return { p, w: 0.05 * R, d: 0.016 * R } as Ring;
+    });
+    head.add(k.loft(band, '#17120f', undefined, { seg: 4, side: [0, 1, 0], a: null, b: null }));
+  }
+  const hairy = (pts: [number, number, number][], c: string) => {
+    for (const [x, y, w] of pts) dec(head, oval(x * R, y * R, w * R, 0.06 * R, 2, 6), 0.0075, c);
+  };
+  if (face.has('baffi')) {
+    const hc = shade(o.hairC, 0.95);
+    // due baffi arricciati all'insù
+    for (const x of [-1, 1]) {
+      const z = (px: number, py: number) => surf(px * R, py * R) + 0.03 * R;
+      const pts = curve([[0.02 * x, -0.36, 0], [0.2 * x, -0.42, 0], [0.38 * x, -0.4, 0], [0.5 * x, -0.27, 0]], 5);
+      head.add(k.loft(pts.map(([px, py], i) => ({ p: [px * R, py * R, z(px, py)], w: [0.06, 0.09, 0.085, 0.06, 0.035, 0.015][i] * R, l: 1.15 - i * 0.05 })), hc, undefined, { seg: 5, side: [0, 1, 0] }));
+    }
+  }
+  if (face.has('barbetta')) {
+    // barba corta: un'ombra continua su mascella e mento, che lascia libera la bocca
+    const bc = mix(o.hairC, s.skin, 0.12);
+    const l: [number, number][] = [[-0.82, -0.12], [-0.74, -0.42], [-0.52, -0.66], [-0.2, -0.79], [0.2, -0.79], [0.52, -0.66], [0.74, -0.42], [0.82, -0.12]];
+    rib(head, l, 0.2, 0.0075, bc, 0.5, 0.5);
+    hairy([[0, -0.68, 0.13]], bc);
+    rib(head, [[-0.26, -0.42], [-0.1, -0.37], [0.1, -0.37], [0.26, -0.42]], 0.07, 0.0085, bc);
+  }
+  if (face.has('rughe')) {
+    for (const y of [0.6, 0.7]) rib(head, [[-0.3, y - 0.02], [0, y], [0.3, y - 0.02]], 0.03, 0.006, dark);
+    for (const x of [-1, 1]) {
+      const l: [number, number][] = [[x * 0.28, -0.3], [x * 0.36, -0.42], [x * 0.35, -0.54]];
+      rib(head, l, 0.035, 0.006, dark, 0.3, 0.3);
+      rib(head, x > 0 ? [[0.3, -0.36], [0.5, -0.38]].map(([a, b]) => [a, b + 0.02]) as [number, number][] : [[-0.5, -0.36], [-0.3, -0.34]], 0.03, 0.0065, dark);
+    }
+  }
+  if (face.has('orecchini')) for (const x of [-1, 1]) head.add(at(k.sph(R * 0.09, '#e8ecf4', METAL, 6), x * 1.1 * R, -0.3 * R, 0.0));
+
+  // ── smorfia di dolore: sopra il viso normale, nascosta finché non arriva un colpo ──
+  const pain = new THREE.Group();
+  pain.visible = false;
+  const lid = shade(s.skin, 0.95);
+  for (const x of [-1, 1]) {
+    if (face.has('benda') && x < 0) continue;
+    dec(pain, oval(x * ex, ey + eh * 0.1, ew * 1.42, eh * 1.32, 2.5, 12), 0.034, lid);
+    // occhi strizzati a > <
+    const l: [number, number][] = [[x * 0.62, 0.14], [x * 0.24, -0.03], [x * 0.62, -0.2]];
+    for (const seg of [[l[0], l[1]], [l[1], l[2]]]) rib(pain, seg[0][0] < seg[1][0] ? seg : [seg[1], seg[0]], 0.1, 0.041, line, 0.8, 0.8);
+    // sopracciglia sollevate verso il centro: dolore, non rabbia
+    const b: [number, number][] = [[x * 0.14, 0.58], [x * 0.4, 0.46], [x * 0.68, 0.32]];
+    rib(pain, x > 0 ? b : b.reverse(), 0.12, 0.043, browC, 0.8, 0.8);
+    if (!o.masked) dec(pain, oval(x * 0.62 * R, -0.33 * R, 0.19 * R, 0.1 * R, 2, 8), 0.012, mix(s.skin, '#e0483c', 0.6));
+  }
+  if (!o.masked) {
+    dec(pain, [[-0.3, -0.42], [-0.14, -0.37], [0.14, -0.37], [0.3, -0.42], [0.27, -0.6], [0.12, -0.68], [-0.12, -0.68], [-0.27, -0.6]].map(([x, y]) => [x * R, y * R]), 0.03, '#3a1014');
+    dec(pain, [[-0.25, -0.43], [-0.12, -0.39], [0.12, -0.39], [0.25, -0.43], [0.23, -0.485], [-0.23, -0.485]].map(([x, y]) => [x * R, y * R]), 0.037, '#fbf6ee');
+    dec(pain, [[-0.22, -0.575], [0.22, -0.575], [0.1, -0.64], [-0.1, -0.64]].map(([x, y]) => [x * R, y * R]), 0.037, '#fbf6ee');
+  }
+  return pain;
+}
+
+function beard(k: Kit, head: THREE.Group, R: number, c: string) {
+  // barba folta: parte dalle basette, gira sotto la bocca e scende a ciocche sul petto
+  const lo = shade(c, 0.8);
+  for (const x of [-1, 1]) head.add(k.loft(curve([[x * 0.98 * R, 0.02 * R, 0.16 * R], [x * 0.92 * R, -0.4 * R, 0.36 * R], [x * 0.6 * R, -0.78 * R, 0.62 * R], [x * 0.2 * R, -0.92 * R, 0.8 * R]], 4).map((p, i) => ({ p, w: [0.12, 0.24, 0.32, 0.34, 0.28][i] * R, d: [0.12, 0.2, 0.26, 0.28, 0.26][i] * R })), c, undefined, { seg: 7, side: [0, 0, 1] }));
+  for (const [x, y, w, z, t] of [[0, -1.62, 0.34, 0.66, 1], [-0.32, -1.42, 0.3, 0.6, 0.86], [0.32, -1.42, 0.3, 0.6, 0.86]] as const)
+    head.add(k.loft([{ p: [x * 0.7 * R, -0.72 * R, 0.72 * R], w: w * R, d: w * 0.75 * R, l: 1.08 * t }, { p: [x * 1.05 * R, -1.08 * R, 0.74 * R], w: w * 0.92 * R, d: w * 0.6 * R, l: t }, { p: [x * 0.8 * R, y * R, z * R], w: 0.05 * R, l: 0.78 * t }], t === 1 ? c : lo, undefined, { seg: 7 }));
+  for (const x of [-1, 1]) head.add(k.loft(curve([[0.03 * x * R, -0.33 * R, 1.0 * R], [0.24 * x * R, -0.41 * R, 0.95 * R], [0.5 * x * R, -0.6 * R, 0.78 * R]], 3).map((p, i) => ({ p, w: [0.09, 0.12, 0.1, 0.03][i] * R, l: 1.2 })), mix(c, '#ffffff', 0.1), undefined, { seg: 5, side: [0, 1, 0] }));
+}
+
+// ───────────────────────── cappelli ─────────────────────────
+
+function hat(k: Kit, h: Hat, s: Skin, R: number, sway: THREE.Object3D[], shell: Shell): THREE.Object3D | null {
+  const glow = glowOf(s, 0.8);
+  const g = new THREE.Group();
+  /** calotta sopra la testa: anelli [altezza, gonfiore, spostamento z, luce] in raggi */
+  const dome = (rows: readonly (readonly [number, number, number, number])[], c: string, m?: MatOpt, seg = 14, cap = 0.16) =>
+    k.loft(rows.map(([y, l, z, t]) => {
+      const p = onHead(R, 0, Math.min(0.84, y), 0);
+      const q = profile(HEAD_ROWS).at(Math.min(0.84, y));
+      return { p: [0, (y + (y > 0.6 ? l * 0.6 : 0)) * R, (z + q.z) * R] as V3, w: (q.w + l) * R, d: (q.d + l) * R + p[2] * 0, l: t };
+    }), c, m, { seg, a: 0.002, b: cap * R });
+  /** cerchio attorno alla testa */
+  const band = (y: number, hh: number, l: number, c: string, m?: MatOpt, tilt = 0) => {
+    const q = profile(HEAD_ROWS).at(y);
+    const o = k.loft([{ p: [0, -hh / 2 * R, 0], w: (q.w + l) * R, d: (q.d + l) * R, l: 0.85 }, { p: [0, 0, 0], w: (q.w + l + 0.02) * R, d: (q.d + l + 0.02) * R, l: 1.08 }, { p: [0, hh / 2 * R, 0], w: (q.w + l - 0.01) * R, d: (q.d + l - 0.01) * R }], c, m, { seg: 14, a: 0.001, b: 0.001 });
+    return at(o, 0, y * R, q.z * R, tilt, 0, 0);
+  };
+  /** cono curvo (corna, punte, piume): da un punto a un altro passando per la curva */
+  const horn = (pts: readonly V3[], w: number, c: string, m?: MatOpt, seg = 6, tipC?: string) => {
+    const c5 = curve(pts.map(([x, y, z]) => [x * R, y * R, z * R] as V3), 5);
+    return k.loft(c5.map((p, i) => ({ p, w: Math.max(0.012, w * (1 - i / 5.2)) * R, l: 0.85 + i * 0.07, c: tipC && i > 3 ? tipC : undefined })), c, m, { seg });
+  };
+  switch (h) {
+    case 'nessuno':
+      return null;
+    case 'elmo': {
+      // elmo aperto: calotta battuta, tesa, cresta, nasale e paraguance che incorniciano il viso
+      const dk = shade(s.trim, 0.62);
+      g.add(dome([[0.3, 0.12, -0.03, 0.8], [0.45, 0.13, -0.03, 0.95], [0.65, 0.12, -0.03, 1.08], [0.86, 0.1, -0.03, 1.2]], s.trim, METAL));
+      g.add(band(0.3, 0.16, 0.17, dk, METAL));
+      g.add(k.loft([{ p: [0, 0.42 * R, 1.02 * R], w: 0.09 * R, d: 0.05 * R }, { p: [0, 0.1 * R, 1.13 * R], w: 0.08 * R, d: 0.045 * R }, { p: [0, -0.14 * R, 1.14 * R], w: 0.05 * R, d: 0.035 * R }], dk, METAL, { seg: 6 }));
+      for (const x of [-1, 1]) {
+        g.add(k.geo(sheet((u, v) => { const a = x * (1.05 + (x > 0 ? u : 1 - u) * 0.85); return onHead(R, a, -0.52 + v * 0.8 + (1 - v) * (x > 0 ? u : 1 - u) * 0.3, 0.13); }, 3, 3, 0.05 * R, s.trim, (_u, v) => 0.72 + v * 0.35), METAL));
+      }
+      // cimiero: una cresta di crine che scende sulla nuca
+      g.add(k.loft(curve([[0, 1.02 * R, 0.62 * R], [0, 1.32 * R, 0.1 * R], [0, 1.18 * R, -0.6 * R], [0, 0.55 * R, -1.2 * R]], 6).map((p, i) => ({ p, w: 0.1 * R, d: [0.08, 0.2, 0.26, 0.27, 0.25, 0.2, 0.06][i] * R, l: i % 2 ? 1.2 : 0.95 })), mix(s.second, '#b03028', s.glow ? 0 : 0.35), s.glow ? glow : undefined, { seg: 6 }));
+      return g;
+    }
+    case 'elmo-chiuso': {
+      // grande elmo a becco: visiera a cuneo con la fessura degli occhi e i fori del respiro
+      const dk = shade(s.trim, 0.55);
+      const rows: [number, number, number, number][] = [[-0.95, 0.72, 0.2, 0.68], [-0.6, 0.95, 0.12, 0.8], [-0.1, 1.12, 0.05, 0.95], [0.35, 1.14, 0, 1.05], [0.75, 0.96, -0.03, 1.14], [1.06, 0.56, -0.05, 1.22]];
+      g.add(k.loft(rows.map(([y, w, z, l]) => ({ p: [0, y * R, z * R] as V3, w: w * R, d: (w + 0.02) * R, n: 2.2, l })), s.trim, METAL, { seg: 14, a: 0.05 * R, b: 0.14 * R }));
+      const zf = (x: number, y: number) => {
+        const i = rows.findIndex((r) => r[0] * R > y);
+        const a = rows[Math.max(0, i - 1)], b = rows[Math.max(0, i)];
+        const t = (y / R - a[0]) / Math.max(0.01, b[0] - a[0]);
+        const w = a[1] + (b[1] - a[1]) * t;
+        return (a[2] + (b[2] - a[2]) * t + (w + 0.02) * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x / R) / w), 2.2)), 1 / 2.2)) * R;
+      };
+      // spigolo centrale della visiera
+      g.add(k.loft([[-0.8, 0.98], [-0.35, 1.26], [0.12, 1.3], [0.42, 1.2]].map(([y, z], i) => ({ p: [0, y * R, (z - 0.06) * R] as V3, w: [0.04, 0.09, 0.09, 0.04][i] * R, d: 0.09 * R, l: 1.1 })), s.trim, METAL, { seg: 6 }));
+      const slit = (w: number, hh: number, l: number, c: string, m?: MatOpt) => {
+        for (const x of [-1, 1]) g.add(k.geo(ribbon((x > 0 ? [0.1, 0.35, 0.62, 0.86] : [-0.86, -0.62, -0.35, -0.1]).map((u) => [u * R * w, (0.16 + Math.abs(u) * 0.12) * R]), hh * R, zf, l, c, x > 0 ? 0.7 : 0.4, x > 0 ? 0.4 : 0.7), m));
+      };
+      slit(1, 0.26, 0.008, '#08070a');
+      if (s.eyes) slit(0.92, 0.14, 0.015, shade(s.eyes, 0.85), { emissive: s.eyes, ei: 1.6 });
+      else for (const x of [-1, 1]) g.add(k.geo(decal(oval(x * 0.36 * R, 0.2 * R, 0.07 * R, 0.05 * R, 2, 6), zf, 0.015, '#f0e8d8')));
+      for (const x of [-1, 1]) for (let i = 0; i < 3; i++) g.add(k.geo(decal(oval(x * (0.24 + i * 0.13) * R, (-0.36 + i * 0.03) * R, 0.035 * R, 0.09 * R, 2, 6), zf, 0.008, '#0c0b10')));
+      g.add(band(-0.86, 0.14, 0.3, dk, METAL));
+      for (const x of [-1, 1]) g.add(horn([[x * 0.95, 0.55, -0.05], [x * 1.45, 0.75, -0.1], [x * 1.62, 1.25, -0.05]], 0.2, dk, METAL, 6, mix(s.trim, '#ffffff', 0.3)));
+      return g;
+    }
+    case 'cappuccio':
+    case 'parka': {
+      // cappuccio: stoffa che abbraccia la testa, orlo che incornicia il viso e punta che ricade dietro
+      const parka = h === 'parka';
+      const c = s.main;
+      const open = (a: number, y: number, l: number): V3 => onHead(R, a, y, l);
+      const L = parka ? 0.26 : 0.17;
+      // il guscio parte dall'orlo (davanti) e gira dietro la testa: u = attorno, v = dal collo alla cima
+      const edge = 0.92;
+      g.add(k.geo(sheet((u, v) => {
+        const y = -0.85 + v * 1.72;
+        const a0 = edge - Math.max(0, v - 0.62) * 1.55 - Math.max(0, 0.2 - v) * 0.8;
+        const a = a0 + (1 - u) * (Math.PI * 2 - a0 * 2);
+        const back = Math.pow(Math.sin((1 - u) * Math.PI), 2);
+        const p = open(a, Math.min(0.96, y), L + back * (0.12 + Math.max(0, v - 0.5) * 0.35));
+        return [p[0] * (v < 0.15 ? 0.94 : 1), p[1] + back * 0.06 * R, p[2]];
+      }, 12, 7, 0.05 * R, c, (u, v) => (0.68 + v * 0.45) * (0.86 + 0.14 * Math.cos(u * 25)))));
+      // chiusura in cima, tonda
+      g.add(k.loft([{ p: [0, 0.66 * R, -0.2 * R], w: (0.86 + L) * R, d: (0.92 + L) * R, l: 1.04 }, { p: [0, 0.9 * R, -0.22 * R], w: (0.68 + L) * R, d: (0.76 + L) * R, l: 1.1 }, { p: [0, 1.08 * R, -0.26 * R], w: (0.42 + L) * R, d: (0.5 + L) * R, l: 1.16 }, { p: [0, 1.17 * R, -0.3 * R], w: 0.26 * R, d: 0.32 * R, l: 1.2 }], c, undefined, { seg: 12, a: null }));
+      const rim = Array.from({ length: 13 }, (_, i) => {
+        const t = (i / 12) * Math.PI * 2;
+        // anello dell'apertura: sale sopra la fronte e scende sotto il mento
+        const x = Math.sin(t) * 0.94;
+        const y = -Math.cos(t) * 0.92 + 0.0;
+        const az = Math.atan2(x, 0.62);
+        const p = open(az * 0.92, Math.max(-0.88, Math.min(0.9, y)), L + 0.03);
+        return p;
+      });
+      if (parka) {
+        // corona di pelo: ciuffi che partono dall'orlo e si aprono a raggiera
+        const furs = [s.trim, shade(s.trim, 1.25), shade(s.trim, 0.72), '#efe2c4'];
+        const n = 34;
+        for (let i = 0; i < n; i++) {
+          const f = (i / n) * 12;
+          const j = Math.floor(f);
+          const m = f - j;
+          const a = rim[j], b = rim[(j + 1) % 13];
+          const p: V3 = [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m];
+          const len = Math.hypot(p[0], p[1]) || 1;
+          const ux = p[0] / len, uy = p[1] / len;
+          const ln = (0.3 + ((i * 7) % 5) * 0.05) * R * (uy < -0.6 ? 0.55 : 1);
+          const tw = ((i * 5) % 3 - 1) * 0.12 * R;
+          g.add(k.loft([{ p: [p[0] - ux * 0.05 * R, p[1] - uy * 0.05 * R, p[2] - 0.05 * R], w: 0.2 * R, l: 0.8 }, { p: [p[0] + ux * ln * 0.45 - uy * tw * 0.4, p[1] + uy * ln * 0.45 + ux * tw * 0.4, p[2] + (i % 2 ? 0.14 : 0.0) * R], w: 0.19 * R }, { p: [p[0] + ux * ln - uy * tw, p[1] + uy * ln + ux * tw, p[2] + (i % 2 ? 0.1 : -0.12) * R], w: 0.03 * R, l: 1.15 }], furs[(i * 5) % 4], undefined, { seg: 5, side: [-uy, ux, 0] }));
+        }
+      } else {
+        g.add(k.loft([...rim].map((p, i) => ({ p: [p[0], p[1], p[2] + 0.03 * R] as V3, w: 0.085 * R, d: 0.06 * R, l: 0.9 + 0.25 * Math.sin((i / 12) * Math.PI) })), mix(c, s.trim, 0.45), undefined, { seg: 5, side: [1, 0, 0], a: null, b: null }));
+        // punta floscia che ricade sulla schiena
+        g.add(k.loft(curve([[0, 0.86 * R, -0.55 * R], [0, 0.95 * R, -1.15 * R], [0, 0.62 * R, -1.62 * R], [0, 0.12 * R, -1.7 * R]], 5).map((p, i) => ({ p, w: [0.6, 0.48, 0.34, 0.22, 0.13, 0.04][i] * R, d: [0.5, 0.42, 0.3, 0.2, 0.12, 0.04][i] * R, l: 1.05 - i * 0.07 })), c, undefined, { seg: 8 }));
+      }
+      // il cappuccio finisce in una mantellina che gira attorno al collo
+      g.add(k.loft([{ p: [0, -1.12 * R, -0.05 * R], w: 0.98 * R, d: 0.78 * R, l: 0.75 }, { p: [0, -0.92 * R, -0.08 * R], w: 0.9 * R, d: 0.78 * R }, { p: [0, -0.74 * R, -0.12 * R], w: 0.74 * R, d: 0.7 * R, l: 1.05 }], c, undefined, { seg: 14 }));
+      if (parka) g.add(k.loft([{ p: [0, -1.16 * R, -0.05 * R], w: 1.01 * R, d: 0.81 * R }, { p: [0, -1.08 * R, -0.05 * R], w: 1.0 * R, d: 0.8 * R }], shade(c, 0.6), undefined, { seg: 14 }));
+      return g;
+    }
+    case 'cappello-mago': {
+      // cappellaccio da strega: tesa larga ondulata, cono alto e molle che si piega all'indietro
+      const c = s.second;
+      g.add(k.geo(sheet((u, v) => {
+        const a = -u * Math.PI * 2;
+        const r = 0.8 + v * (0.86 - Math.max(0, Math.cos(a)) * 0.16);
+        return [Math.sin(a) * r * R, (0.56 + Math.sin(a * 2 + 0.6) * 0.09 * v + Math.cos(a) * 0.22 * v * v + v * v * 0.04) * R, (Math.cos(a) * r - 0.05) * R];
+      }, 18, 2, 0.05 * R, c, (_u, v) => (v > 0.9 ? 1.5 : 1.15 - v * 0.2))));
+      const pts = curve([[0, 0.5 * R, -0.05 * R], [0, 1.25 * R, -0.08 * R], [0.05 * R, 2.05 * R, -0.35 * R], [0.12 * R, 2.45 * R, -0.95 * R], [0.1 * R, 2.2 * R, -1.5 * R]], 8);
+      const ww = [0.98, 0.93, 0.78, 0.62, 0.46, 0.32, 0.2, 0.12, 0.05];
+      g.add(k.loft(pts.map((p, i) => ({ p, w: ww[i] * R, f: i > 1 && i < 6 ? 0.05 : 0, l: i % 2 ? 1.18 : 0.88 })), c, undefined, { seg: 11, folds: 3 }));
+      g.add(k.loft([{ p: [0, 0.6 * R, -0.05 * R], w: 1.02 * R, l: 0.8 }, { p: [0, 0.72 * R, -0.055 * R], w: 1.04 * R, l: 1.1 }, { p: [0, 0.86 * R, -0.06 * R], w: 0.99 * R }], s.trim, glow, { seg: 11, a: 0.001, b: 0.001 }));
+      // fibbia e pendaglio in punta
+      g.add(at(k.box(0.34 * R, 0.3 * R, 0.07 * R, mix(s.trim, '#ffe08a', 0.4), METAL), 0, 0.73 * R, 0.99 * R), at(k.box(0.18 * R, 0.15 * R, 0.09 * R, c), 0, 0.73 * R, 0.99 * R));
+      g.add(at(k.sph(0.13 * R, s.trim, glowOf(s, 1.3), 7), 0.1 * R, 2.12 * R, -1.6 * R));
+      return g;
+    }
+    case 'corona': {
+      const gold = { rough: 0.25, metal: 0.7, ...glow };
+      // corona vera: cerchio svasato con le punte che nascono dal bordo, perle e gemma
+      const n = 7;
+      g.add(k.geo(sheet((u, v) => {
+        const a = -u * Math.PI * 2 + 0.0001;
+        const pk = Math.pow(Math.abs(Math.cos((u * n) * Math.PI)), 1.6);
+        const r = 0.86 + v * 0.16;
+        return [Math.sin(a) * r * R, (0.62 + v * (0.3 + pk * 0.52)) * R, (Math.cos(a) * r - 0.06) * R];
+      }, n * 4, 2, 0.07 * R, s.trim, (_u, v) => 0.75 + v * 0.55), gold));
+      g.add(at(k.loft([{ p: [0, -0.05 * R, 0], w: 0.93 * R }, { p: [0, 0.05 * R, 0], w: 0.94 * R }], shade(s.trim, 0.65), METAL, { seg: 14 }), 0, 0.64 * R, -0.06 * R));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        g.add(at(k.sph(0.075 * R, mix(s.trim, '#ffffff', 0.5), METAL, 6), Math.sin(a) * 1.02 * R, 1.47 * R, (Math.cos(a) * 1.02 - 0.06) * R));
+      }
+      g.add(at(k.mesh(new THREE.OctahedronGeometry(0.17 * R), s.glow ?? '#c81e3a', { emissive: s.glow ?? '#c81e3a', ei: s.glow ? 1.6 : 0.5 }), 0, 0.84 * R, 0.93 * R));
+      return g;
+    }
+    case 'corona-spine': {
+      // rovi intrecciati: due rami che si avvolgono, con le spine che spuntano verso l'esterno
+      for (const ph of [0, 1]) {
+        const pts = Array.from({ length: 17 }, (_, i): V3 => {
+          const a = (i / 16) * Math.PI * 2;
+          const t = a * 5 + ph * Math.PI;
+          return [Math.sin(a) * (1.0 + Math.cos(t) * 0.05) * R, (0.62 + Math.sin(t) * 0.1) * R, (Math.cos(a) * (0.98 + Math.cos(t) * 0.05) - 0.05) * R];
+        });
+        g.add(k.loft(pts.map((p, i) => ({ p, w: 0.07 * R, l: i % 2 ? 1.2 : 0.8 })), ph ? '#4a3830' : '#33262a', undefined, { seg: 5, side: [0, 1, 0], a: null, b: null }));
+      }
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const l = i % 2 ? 0.5 : 0.85;
+        const sx = Math.sin(a), cz = Math.cos(a);
+        g.add(horn([[sx * 0.98, 0.66, cz * 0.96 - 0.05], [sx * 1.12, 0.66 + l * 0.5, cz * 1.1 - 0.05], [sx * 1.08, 0.66 + l, cz * 1.06 - 0.05]], 0.1, i % 2 ? '#4a3830' : s.trim, i % 2 ? undefined : glow, 4));
+      }
+      return g;
+    }
+    case 'bandana': {
+      // fazzoletto annodato: copre la testa fino a metà fronte e sventola dietro
+      g.add(dome([[0.4, 0.13, -0.05, 0.82], [0.56, 0.14, -0.05, 1], [0.72, 0.13, -0.05, 1.1], [0.86, 0.11, -0.05, 1.18]], mix(s.second, s.trim, 0.12), undefined, 14, 0.12));
+      g.add(band(0.42, 0.24, 0.15, shade(s.second, 0.8), undefined, 0.06));
+      g.add(k.geo(ribbon([[-0.5, 0.5], [0, 0.56], [0.5, 0.5]].map(([x, y]) => [x * R, y * R]), 0.09 * R, (x, y) => onProfile(profile(HEAD_ROWS), x / R, y / R, 0.18)[2] * R, 0.008, s.trim), glow));
+      const tie = new THREE.Group();
+      at(tie, 0, 0.4 * R, -1.12 * R);
+      tie.add(k.loft([{ p: [0, 0, 0], w: 0.16 * R }, { p: [0, 0, -0.12 * R], w: 0.18 * R }], mix(s.second, s.trim, 0.2), undefined, { seg: 6 }));
+      for (const x of [-1, 1]) tie.add(k.geo(sheet((u, v) => [(x * (0.08 + (1 - v) * 0.3) + (0.5 - u) * (0.18 + (1 - v) * 0.16)) * R, (-(1 - v) * (x > 0 ? 0.95 : 0.75) - (u > 0.4 && u < 0.6 && v < 0.1 ? -0.12 : 0)) * R, (-0.1 - (1 - v) * 0.22 + Math.sin(v * 5) * 0.05) * R], 2, 4, 0.03 * R, s.second, (_u, v) => 0.8 + v * 0.4)));
+      g.add(tie);
+      sway.push(tie);
+      return g;
+    }
+    case 'corna':
+      for (const x of [-1, 1]) {
+        g.add(horn([[x * 0.62, 0.62, 0.0], [x * 1.18, 0.86, -0.05], [x * 1.5, 1.35, 0.05], [x * 1.3, 1.85, 0.2]], 0.25, BONE, undefined, 7, s.trim));
+        if (s.glow) g.add(horn([[x * 1.46, 1.35, 0.06], [x * 1.42, 1.62, 0.12], [x * 1.28, 1.9, 0.22]], 0.16, s.trim, glow, 6));
+        g.add(horn([[x * 1.1, 0.88, 0], [x * 1.25, 1.15, 0.22], [x * 1.2, 1.35, 0.35]], 0.11, shade(BONE, 0.85), undefined, 5));
+      }
+      g.add(band(0.5, 0.16, 0.13, shade(s.second, 0.8)));
+      return g;
+    case 'cuoco': {
+      // toque: fascia alta e sbuffo morbido a pieghe che ricade di lato
+      const w = '#efe8da';
+      g.add(k.loft([{ p: [0, 0.5 * R, -0.05 * R], w: 0.98 * R, l: 0.86 }, { p: [0, 0.96 * R, -0.05 * R], w: 0.92 * R }], w, undefined, { seg: 12, a: 0.001 }));
+      g.add(k.loft([{ p: [0, 0.52 * R, -0.05 * R], w: 1.01 * R }, { p: [0, 0.66 * R, -0.05 * R], w: 1.0 * R }], '#9c1c24', undefined, { seg: 12, a: 0.001, b: 0.001 }));
+      g.add(k.loft([{ p: [0, 0.92 * R, -0.05 * R], w: 0.9 * R, l: 0.72, f: 0.02 }, { p: [0.02 * R, 1.14 * R, -0.06 * R], w: 1.2 * R, d: 1.14 * R, f: 0.07, l: 0.92 }, { p: [0.08 * R, 1.46 * R, -0.08 * R], w: 1.16 * R, d: 1.1 * R, f: 0.07 }, { p: [0.14 * R, 1.7 * R, -0.1 * R], w: 0.78 * R, d: 0.74 * R, f: 0.05, l: 1.05 }], w, undefined, { seg: 18, folds: 6, b: 0.1 * R }));
+      return g;
+    }
+    case 'cilindro': {
+      const c = mix(s.second, '#141014', 0.6);
+      g.add(k.geo(sheet((u, v) => { const a = -u * Math.PI * 2; const r = 0.8 + v * 0.6; return [Math.sin(a) * r * R, (0.56 + Math.abs(Math.sin(a)) * 0.14 * v * v) * R, (Math.cos(a) * r - 0.04) * R]; }, 16, 2, 0.06 * R, c, (_u, v) => (v > 0.9 ? 1.7 : 1.1))));
+      g.add(k.loft([{ p: [0, 0.52 * R, -0.04 * R], w: 0.92 * R, l: 0.8 }, { p: [0, 1.0 * R, -0.05 * R], w: 0.84 * R, l: 1 }, { p: [0, 1.6 * R, -0.09 * R], w: 0.86 * R, l: 1.2 }, { p: [0, 1.9 * R, -0.11 * R], w: 0.95 * R, l: 1.45 }], c, undefined, { seg: 14, b: 0.02 * R }));
+      g.add(k.loft([{ p: [0, 0.62 * R, -0.04 * R], w: 0.94 * R }, { p: [0, 0.88 * R, -0.045 * R], w: 0.9 * R, l: 1.15 }], s.trim, glow, { seg: 14, a: 0.001, b: 0.001 }));
+      // piumetta infilata nel nastro
+      g.add(horn([[0.88, 0.7, 0.15], [1.08, 1.15, 0.0], [1.05, 1.65, -0.25]], 0.13, mix(s.trim, '#ffffff', 0.35), undefined, 5));
+      return g;
+    }
+    case 'chignon':
+      // lo spillone che attraversa la crocchia, col ciondolo
+      g.add(k.loft([{ p: [-0.75 * R, 1.24 * R, -0.62 * R], w: 0.05 * R }, { p: [0.72 * R, 0.82 * R, -0.95 * R], w: 0.035 * R }], s.trim, { ...METAL, ...glow }, { seg: 5, side: [0, 1, 0] }));
+      g.add(at(k.sph(R * 0.12, s.trim, glow, 7), -0.78 * R, 1.25 * R, -0.61 * R));
+      return g;
+    case 'velo': {
+      // velo: scende dalla testa sulle spalle e si apre in fondo, con la fascia chiara sulla fronte
+      const c = mix(s.second, s.main, 0.25);
+      const v0 = new THREE.Group();
+      v0.add(k.geo(sheet((u, v) => {
+        const y = -1.6 + v * 2.45;
+        const a0 = 0.95 - Math.max(0, v - 0.75) * 1.7;
+        const a = a0 + (1 - u) * (Math.PI * 2 - a0 * 2);
+        if (y < -0.55) { const p = onHead(R, a, -0.3, 0.17 + (-0.55 - y) * 0.28 + Math.cos(u * 38) * 0.03); return [p[0], y * R, p[2] - (-0.55 - y) * 0.1 * R]; }
+        return onHead(R, a, Math.min(0.93, Math.max(-0.3, y)), 0.17).map((q, i) => (i === 1 ? y * R + (v > 0.8 ? (v - 0.8) * 0.5 * R : 0) : q)) as unknown as V3;
+      }, 14, 7, 0.05 * R, c, (u, v) => (0.7 + v * 0.45) * (0.9 + 0.12 * Math.cos(u * 38)))));
+      v0.add(k.loft([{ p: [0, 0.78 * R, -0.14 * R], w: 0.76 * R, d: 0.76 * R, l: 1.1 }, { p: [0, 1.06 * R, -0.18 * R], w: 0.46 * R, d: 0.5 * R, l: 1.2 }], c, undefined, { seg: 14, a: null, b: 0.08 * R }));
+      g.add(v0);
+      g.add(k.geo(ribbon([[-0.72, 0.5], [-0.4, 0.62], [0, 0.66], [0.4, 0.62], [0.72, 0.5]].map(([x, y]) => [x * R, y * R]), 0.2 * R, (x, y) => onProfile(profile(HEAD_ROWS), x / R, y / R, 0.2)[2] * R, 0.004, s.trim, 0.8, 0.8), glow));
+      return g;
+    }
+    case 'orecchie':
+      for (const x of [-1, 1]) {
+        const e = (w: number, z: number, y0: number, y1: number): ((u: number, v: number) => V3) => (u, v) => [(x * (0.56 + v * 0.16) + (u - 0.5) * 2 * w * (1 - v)) * R, (y0 + v * (y1 - y0)) * R, (z - Math.pow((u - 0.5) * 2, 2) * 0.12 * (1 - v) - v * 0.06) * R];
+        g.add(k.geo(sheet(e(0.32, 0.06, 0.66, 1.5), 4, 3, 0.1 * R, s.main, (_u, v) => 0.9 + v * 0.3)));
+        g.add(k.geo(sheet(e(0.19, 0.09, 0.74, 1.3), 4, 2, 0.02 * R, mix(s.main, '#e88a8a', 0.55))));
+      }
+      return g;
+    case 'pelle-lupo': {
+      // la pelle di lupo intera: la testa fa da cappuccio, il pelo scende sulle spalle
+      const fur = s.main === s.second ? s.main : mix(s.main, s.trim, 0.2);
+      const lo = shade(fur, 0.68);
+      g.add(k.geo(sheet((u, v) => {
+        const y = -1.25 + v * 2.1;
+        const a0 = 1.0 - Math.max(0, v - 0.7) * 1.6;
+        const a = a0 + (1 - u) * (Math.PI * 2 - a0 * 2);
+        const tuft = v < 0.05 ? (Math.floor(u * 12) % 2 ? -0.22 : 0.1) : 0;
+        const p = onHead(R, a, Math.min(0.92, Math.max(-0.35, y)), 0.2 + (y < -0.35 ? (-0.35 - y) * 0.35 : 0) + Math.cos(u * 40) * 0.03);
+        return [p[0], (y + tuft) * R + (v > 0.85 ? 0.06 * R : 0), p[2]];
+      }, 12, 6, 0.07 * R, fur, (u, v) => (0.7 + v * 0.42) * (0.92 + 0.12 * Math.cos(u * 40)))));
+      // cranio e muso del lupo sopra la fronte
+      g.add(k.loft([{ p: [0, 0.86 * R, -0.75 * R], w: 0.62 * R, d: 0.42 * R, l: 0.9 }, { p: [0, 1.06 * R, -0.15 * R], w: 0.78 * R, d: 0.4 * R }, { p: [0, 1.06 * R, 0.42 * R], w: 0.66 * R, d: 0.36 * R, l: 1.08 }, { p: [0, 0.92 * R, 0.86 * R], w: 0.38 * R, d: 0.24 * R, l: 1.05 }, { p: [0, 0.84 * R, 1.26 * R], w: 0.24 * R, d: 0.17 * R }], fur, undefined, { seg: 9 }));
+      g.add(at(k.sph(0.12 * R, '#120e10', { rough: 0.4 }, 7), 0, 0.92 * R, 1.36 * R));
+      for (const x of [-1, 1]) {
+        g.add(k.geo(sheet((u, v) => [(x * (0.46 + v * 0.14) + (u - 0.5) * 2 * 0.27 * (1 - v)) * R, (1.28 + v * 0.62) * R, (-0.05 - Math.pow((u - 0.5) * 2, 2) * 0.12 * (1 - v) - v * 0.1) * R], 4, 2, 0.12 * R, lo, (u, v) => (Math.abs(u - 0.5) < 0.3 && v < 0.6 ? 0.6 : 1.2))));
+        const ec = s.eyes ?? '#e8c040';
+        g.add(at(k.sph(0.085 * R, ec, { emissive: ec, ei: 1 }, 6), x * 0.4 * R, 1.24 * R, 0.68 * R));
+        // zanne che pendono sulla fronte
+        g.add(horn([[x * 0.22, 0.76, 1.08], [x * 0.22, 0.62, 1.12], [x * 0.2, 0.46, 1.1]], 0.07, BONE, undefined, 5));
+      }
+      return g;
+    }
+    case 'occhiali': {
+      // occhiali da vista alzati sulla testa: le lenti poggiano sui capelli sopra la fronte e le
+      // stanghette corrono sulla calotta fino sopra le orecchie, senza mai bucarla
+      const frame = s.specs ?? s.trim;
+      const lensM = new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.2 });
+      const el = 0.86;
+      const dirAt = (x: number) => new THREE.Vector3(x, Math.sin(el), Math.cos(el)).normalize();
+      const on = (d: THREE.Vector3, l: number): V3 => { const p = shell.c.clone().addScaledVector(d, shell.R + l); return [p.x, p.y, p.z]; };
+      for (const x of [-1, 1]) {
+        const lens = new THREE.Group();
+        const o = oval(0, 0, 0.29 * R, 0.21 * R, 2.8, 12);
+        lens.add(new THREE.Mesh(new THREE.CircleGeometry(0.27 * R, 12).scale(1.02, 0.74, 1), lensM));
+        lens.add(k.loft([...o, o[0]].map(([a, b]) => ({ p: [a, b, 0] as V3, w: 0.045 * R })), frame, { rough: 0.4 }, { seg: 5, side: [0, 0, 1], a: null, b: null }));
+        const d = dirAt(x * 0.36);
+        lens.position.set(...on(d, 0.055 * R));
+        lens.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
+        g.add(lens);
+        const tmp = Array.from({ length: 7 }, (_, i) => on(dirAt(x * 0.7).lerp(new THREE.Vector3(x * 0.98, 0.1, -0.3), i / 6).normalize(), 0.05 * R));
+        g.add(k.loft(tmp.map((p) => ({ p, w: 0.04 * R })), frame, { rough: 0.4 }, { seg: 5, side: [0, 1, 0] }));
+      }
+      g.add(k.loft([on(dirAt(-0.1), 0.06 * R), on(dirAt(0), 0.085 * R), on(dirAt(0.1), 0.06 * R)].map((p) => ({ p, w: 0.04 * R })), frame, { rough: 0.4 }, { seg: 5, side: [0, 1, 0] }));
+      return g;
+    }
+    case 'occhialoni': {
+      // occhialoni da meccanico alzati sulla fronte: cinghia di cuoio, ghiere d'ottone e lenti ambra
+      g.add(band(0.52, 0.16, 0.16, LEATHER));
+      const lc = s.glow ?? '#ffb040';
+      for (const x of [-1, 1]) {
+        const d = new THREE.Vector3(x * 0.4, 0.42, 1).normalize();
+        const p = onHead(R, x * 0.4, 0.56, 0.14);
+        const L = (o: number): V3 => [p[0] + d.x * o * R, p[1] + d.y * o * R, p[2] + d.z * o * R];
+        g.add(k.loft([{ p: L(-0.08), w: 0.27 * R, l: 0.7 }, { p: L(0.06), w: 0.3 * R }, { p: L(0.15), w: 0.27 * R, l: 1.2 }], s.trim, METAL, { seg: 10, b: 0.001 }));
+        g.add(k.loft([{ p: L(0.14), w: 0.2 * R }, { p: L(0.165), w: 0.2 * R }], lc, { emissive: lc, ei: 0.9, rough: 0.2 }, { seg: 10, b: 0.05 * R }));
+      }
+      return g;
+    }
+    case 'piume': {
+      // berretto con le piume: feltro inclinato e tre piume lunghe che si piegano indietro
+      g.add(dome([[0.42, 0.16, -0.04, 0.8], [0.58, 0.2, -0.05, 1], [0.76, 0.18, -0.08, 1.14], [0.88, 0.12, -0.1, 1.2]], s.second, undefined, 14, 0.1));
+      g.add(band(0.42, 0.18, 0.18, s.trim, glow, 0.05));
+      const f = (x: number, len: number, c: string, m?: MatOpt) =>
+        g.add(k.geo(sheet((u, v) => { const w = Math.sin(Math.min(1, v * 1.15) * Math.PI) * 0.17 + 0.03; const y = 0.72 + Math.sin(v * 1.9) * len; return [(x * (0.35 + v * 0.55) - (u - 0.5) * 2 * w) * R, y * R, (-0.45 - v * len * 1.0 - Math.abs(u - 0.5) * 0.12) * R]; }, 2, 6, 0.03 * R, c, (u, v) => (u === 0.5 ? 0.7 : 0.9 + v * 0.35)), m));
+      f(0, 1.05, mix(s.second, '#ffffff', 0.12));
+      f(1, 0.85, s.trim, glow);
+      f(-1, 0.85, s.main);
+      return g;
+    }
+    case 'aureola':
+      // aureola spezzata: un cerchio di luce con la crepa e le schegge
+      g.add(at(new THREE.Mesh(new THREE.TorusGeometry(R * 0.82, R * 0.085, 5, 20, Math.PI * 1.68), k.mat(s.trim, { emissive: s.glow ?? s.trim, ei: 1.3 })), 0, R * 1.52, -R * 0.2, Math.PI / 2 + 0.12, 0, 0.6));
+      return g;
+    case 'cresta':
+      // cresta: punte che corrono dalla fronte alla nuca, piegate all'indietro
+      for (let i = 0; i < 6; i++) {
+        const a = -0.35 + i * 0.4;
+        const cy = Math.cos(a), cz = -Math.sin(a);
+        const l = 0.62 - Math.abs(i - 2) * 0.08;
+        g.add(horn([[0, cy * 0.98, cz * 0.98], [0, cy * (1 + l * 0.6) + 0.05, cz * (1 + l * 0.6) - 0.05], [0, cy * (1 + l), cz * (1 + l) - 0.28]], 0.21, i % 2 ? mix(s.second, '#ffffff', 0.12) : s.second, glowOf(s, 0.4), 5));
+      }
+      return g;
+  }
+}
+
+// ───────────────────────── corpo ─────────────────────────
+
+/** Mano chiusa a pugno: palmo, dita piegate e pollice. `y` è il polso. */
+function hand(k: Kit, side: number, y: number, c: string, m?: MatOpt, s = 1) {
+  const g = new THREE.Group();
+  g.add(k.loft([{ p: [0, y + 0.012, 0], w: 0.036 * s, d: 0.04 * s, l: 0.86 }, { p: [0, y - 0.022 * s, 0.004], w: 0.05 * s, d: 0.054 * s }, { p: [0, y - 0.062 * s, 0.008], w: 0.05 * s, d: 0.056 * s, l: 1.04 }, { p: [0, y - 0.088 * s, 0.008], w: 0.036 * s, d: 0.044 * s, l: 0.86 }], c, m, { seg: 8 }));
+  // dita: quattro nocche in una forma sola, coi solchi scuri tra l'una e l'altra
+  for (let i = 0; i < 3; i++) g.add(k.loft([{ p: [(i - 1) * 0.031 * s, y - 0.03 * s, 0.054 * s], w: 0.0165 * s, l: 1.12 }, { p: [(i - 1) * 0.031 * s, y - 0.074 * s, 0.056 * s], w: 0.0165 * s, l: 0.88 }], c, m, { seg: 5 }));
+  g.add(k.loft([{ p: [-side * 0.044 * s, y - 0.012 * s, 0.022 * s], w: 0.019 * s, l: 1.05 }, { p: [-side * 0.056 * s, y - 0.04 * s, 0.046 * s], w: 0.019 * s }, { p: [-side * 0.034 * s, y - 0.056 * s, 0.07 * s], w: 0.014 * s, l: 0.95 }], c, m, { seg: 5 }));
+  return g;
+}
+
+/** Stivale: gambale, collo del piede, punta tonda, suola e risvolto. L = altezza della gamba. */
+function bootOf(k: Kit, g: THREE.Group, L: number, c: string, cuff: string, m?: MatOpt, grow = 0, high = 0.56) {
+  const e = grow;
+  g.add(k.loft([
+    { p: [0, -L + 0.045, -0.012], w: 0.071 + e, d: 0.078 + e, l: 0.78 },
+    { p: [0, -L + 0.09, -0.004], w: 0.066 + e, d: 0.074 + e, l: 0.9 },
+    { p: [0, -L * 0.7, 0.002], w: 0.074 + e, d: 0.08 + e },
+    { p: [0, -L * high, 0.004], w: 0.086 + e, d: 0.092 + e, l: 1.12 },
+  ], c, m, { seg: 9 }));
+  g.add(k.loft([{ p: [0, -L * high - 0.028, 0.004], w: 0.095 + e, d: 0.1 + e, l: 0.85 }, { p: [0, -L * high + 0.012, 0.004], w: 0.1 + e, d: 0.105 + e, l: 1.12 }], cuff, m, { seg: 9, b: 0.004 }));
+  // piede: dal tallone alla punta, più largo davanti
+  const sole = shade(c, 0.45);
+  g.add(k.loft([
+    { p: [0, -L + 0.042, -0.092], w: 0.05 + e, d: 0.032 + e, l: 0.75 },
+    { p: [0, -L + 0.052, -0.04], w: 0.068 + e, d: 0.044 + e, l: 0.86 },
+    { p: [0, -L + 0.052, 0.05], w: 0.076 + e, d: 0.046 + e },
+    { p: [0, -L + 0.045, 0.125], w: 0.08 + e, d: 0.038 + e, l: 1.12 },
+    { p: [0, -L + 0.038, 0.17], w: 0.054 + e, d: 0.026 + e, l: 1.22 },
+  ], c, m, { seg: 8, a: 0.012, b: 0.014 }));
+  g.add(k.loft([
+    { p: [0, -L + 0.011, -0.1], w: 0.05 + e, d: 0.013 },
+    { p: [0, -L + 0.011, 0.0], w: 0.072 + e, d: 0.013 },
+    { p: [0, -L + 0.011, 0.12], w: 0.088 + e, d: 0.013 },
+    { p: [0, -L + 0.011, 0.182], w: 0.058 + e, d: 0.013 },
+  ], sole, undefined, { seg: 6, a: 0.008, b: 0.012 }));
+}
+
+/** Gamba intera: coscia e ginocchio in un volume solo, poi lo stivale. */
+function legOf(k: Kit, L: number, pants: string, boot: string, big: boolean, plate?: string) {
+  const g = new THREE.Group();
+  const b = big ? 1.12 : 1;
+  g.add(k.loft([
+    { p: [0, -L * 0.66, 0.002], w: 0.066 * b, d: 0.072 * b, l: 0.72 },
+    { p: [0, -L * 0.48, 0.006], w: 0.074 * b, d: 0.082 * b, l: 0.92 },
+    { p: [0, -L * 0.24, 0], w: 0.092 * b, d: 0.1 * b, l: 1.02 },
+    { p: [0, 0.02, -0.004], w: 0.096 * b, d: 0.108 * b, l: 0.92 },
+  ], pants, undefined, { seg: 9 }));
+  bootOf(k, g, L, boot, mix(boot, '#c8a070', 0.3));
+  if (plate) g.add(k.loft([{ p: [0, -L * 0.62, 0.082], w: 0.03, d: 0.016 }, { p: [0, -L * 0.46, 0.098], w: 0.062, d: 0.03, l: 1.1 }, { p: [0, -L * 0.32, 0.1], w: 0.036, d: 0.018, l: 1.25 }], plate, METAL, { seg: 7 }));
+  return g;
+}
+
+export interface HeroParts {
+  /** arma in mano, scudo e stile d'attacco: li dà il file delle armi */
+  weapon(k: Kit, s: Skin): { main: THREE.Object3D; off: THREE.Object3D | null; offPose: number; runes: THREE.Object3D | null };
+}
+
+/** capelli e occhi di ogni eroe: restano gli stessi con ogni skin, così il viso si riconosce */
+const LOOKS: Record<string, { hair: HairStyle; color: string; iris: string }> = {
+  bruno: { hair: 'corti', color: '#4a2a18', iris: '#5a3a1a' },
+  lia: { hair: 'coda', color: '#c4572a', iris: '#2f7a3a' },
+  tobia: { hair: 'rasati', color: '#2e2018', iris: '#3a5a8a' },
+  nina: { hair: 'chignon', color: '#e2b85a', iris: '#4a8ad0' },
+  grigio: { hair: 'lunghi', color: '#9a9aa2', iris: '#6a7a8a' },
+  selene: { hair: 'lunghi', color: '#dcdcf0', iris: '#7a4ad0' },
+  mira: { hair: 'selvaggi', color: '#6a2c1a', iris: '#c08a20' },
+  pip: { hair: 'ricci', color: '#e0843a', iris: '#3a7a4a' },
+  ada: { hair: 'lunghi', color: '#f0dca0', iris: '#3a8ac8' },
+  vesper: { hair: 'lunghi', color: '#1e1420', iris: '#a01a3a' },
+  orso: { hair: 'selvaggi', color: '#6e4a28', iris: '#4a6a8a' },
+  kaito: { hair: 'spinosi', color: '#1c1c2e', iris: '#c89a20' },
+  fiamma: { hair: 'ricci', color: '#d84a22', iris: '#6a3a1a' },
+  corvo: { hair: 'lunghi', color: '#26262e', iris: '#5a2a7a' },
+  astra: { hair: 'lunghi', color: '#a8baff', iris: '#3a5ad0' },
+  nerea: { hair: 'coda', color: '#2a6a7a', iris: '#2aa8c8' },
+  brando: { hair: 'selvaggi', color: '#7a3a1a', iris: '#4a6a2a' },
+  cassio: { hair: 'ricci', color: '#3a2418', iris: '#8a5a20' },
+  dagna: { hair: 'coda', color: '#d86a2a', iris: '#4a7aa8' },
+  sirio: { hair: 'lunghi', color: '#e8e8f0', iris: '#e8e0c0' },
+  zaira: { hair: 'lunghi', color: '#1a1008', iris: '#c88a20' },
+  thalassa: { hair: 'lunghi', color: '#1a7a8a', iris: '#3ad8ff' },
+  elios: { hair: 'corti', color: '#f0d070', iris: '#e8a020' },
+};
+
+export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly GearDef[], root: THREE.Group, body: THREE.Group, parts: HeroParts): Rig {
+  const worn = new Map(gear.map((g) => [g.slot, g]));
+  const s = skin;
+  const hatKind = s.hat ?? def.hat;
+  const ex = new Set<Extra>([...(def.outfit ?? []), ...(s.extras ?? [])]);
+  const sway: THREE.Object3D[] = [];
+  if (def.cape) ex.add('mantello');
+  const big = def.build === 'robusto';
+  const tiny = def.build === 'piccolo';
+  const armored = big || ex.has('spallacci');
+  const sc = tiny ? 0.85 : 1;
+  const readable = s.id === 'npc';
+  const headR = (tiny ? 0.3 : 0.27) * (readable ? 1.1 : 1);
+  const legH = (big ? 0.34 : 0.4) * (def.tall ?? 1);
+  const torsoH = 0.46;
+  const tw = big ? 0.27 : tiny ? 0.2 : 0.215;
+  const chest = def.chest ?? (armored ? 'cotta' : 'giaco');
+  const lady = (def.face ?? []).includes('trucco') || chest === 'corsetto';
+  // le stoffe scure si schiariscono un filo: i toni (luce, base, ombra) si leggono anche di notte
+  const lift = (c: string) => {
+    const o = { h: 0, s: 0, l: 0 };
+    const col = new THREE.Color(c).getHSL(o, THREE.SRGBColorSpace);
+    return col.l < 0.27 ? '#' + new THREE.Color().setHSL(o.h, Math.min(1, o.s * 1.08), 0.11 + o.l * 0.62, THREE.SRGBColorSpace).getHexString() : c;
+  };
+  const main = lift(s.main);
+  const second = lift(s.second);
+  const boot = mix(LEATHER, s.second, 0.25);
+
+  const plate = armored ? s.trim : undefined;
+  const legL = legOf(k, legH, second, boot, big, plate);
+  const legR = legOf(k, legH, second, boot, big, plate);
+  at(legL, -0.105 * (big ? 1.15 : 1), legH, 0);
+  at(legR, 0.105 * (big ? 1.15 : 1), legH, 0);
+  body.add(legL, legR);
+
+  // ── busto: bacino, vita, petto e spalle in un volume solo ──
+  const waist = big ? 0.98 : lady ? 0.74 : 0.84;
+  const P: Profile = profile([
+    { y: legH - 0.07, w: tw * 0.84, d: 0.125, n: 2.6 },
+    { y: legH + 0.02, w: tw * (big ? 1 : 0.94), d: big ? 0.165 : 0.14, n: 2.6 },
+    { y: legH + 0.13, w: tw * waist, d: big ? 0.168 : 0.122, n: 2.4, z: big ? 0.012 : 0 },
+    { y: legH + 0.28, w: tw * (big ? 1.04 : 0.98), d: big ? 0.17 : 0.148, n: 2.6, z: lady ? 0.018 : 0.008 },
+    { y: legH + 0.39, w: tw * 1.03, d: big ? 0.148 : 0.13, n: 2.7 },
+    { y: legH + 0.445, w: tw * 0.78, d: 0.108, n: 2.4, z: -0.004 },
+    { y: legH + 0.48, w: 0.088, d: 0.08, n: 2, z: 0 },
+  ]);
+  const Y = (t: number) => legH + t;
+  const TOP = legH + torsoH;
+  const puffy = chest === 'piumino' || chest === 'felpa';
+  body.add(k.geo(wrap(P, [Y(-0.07), Y(0.02), Y(0.13), Y(0.2), Y(0.28), Y(0.39), Y(0.445), Y(0.48)], puffy ? 0.012 : 0, main, { tone: (_y, i) => ({ l: [0.66, 0.76, 0.86, 0.96, 1.06, 1.16, 1.22, 0.95][i] }) })));
+  const on = (x: number, y: number, l = 0.008, f = 1) => onProfile(P, x, y, l + (puffy ? 0.012 : 0), f);
+  const zOf = (l = 0) => (x: number, y: number) => on(x, y, l)[2];
+  /** ritaglio appoggiato sul petto */
+  const mark = (pts: [number, number][], l: number, c: string, m?: MatOpt) => body.add(k.geo(decal(pts, zOf(0), l, c), m));
+  const line = (pts: [number, number][], t: number, l: number, c: string, m?: MatOpt, e0 = 1, e1 = 1) => body.add(k.geo(ribbon(pts, t, zOf(0), l, c, e0, e1), m));
+  /** pannello di stoffa che segue il petto: metà larghezza alle due altezze, da y0 a y1 */
+  const panel = (xc: number, w0: number, w1: number, y0: number, y1: number, l: number, c: string, front = 1, m?: MatOpt, thick = 0.014) =>
+    k.geo(sheet((u, v) => { const x = xc + (u - 0.5) * 2 * (w0 + (w1 - w0) * v) * front; return on(Math.max(-tw * 0.99, Math.min(tw * 0.99, x)), y0 + (y1 - y0) * v, l, front); }, 6, 5, thick, c, (_u, v) => 0.8 + v * 0.34), m);
+  /** cinghia di traverso, davanti (o dietro) */
+  const strap = (x0: number, y0: number, x1: number, y1: number, w: number, c: string, l = 0.016, front = 1) =>
+    k.geo(sheet((u, v) => { const L = Math.hypot(x1 - x0, y1 - y0); const nx = (y1 - y0) / L, ny = -(x1 - x0) / L; const o = (u - 0.5) * w * front; return on(x0 + (x1 - x0) * v + nx * o, y0 + (y1 - y0) * v + ny * o, l, front); }, 1, 6, 0.014, c, (_u, v) => 0.9 + v * 0.25));
+  const gold = mix(s.trim, '#e8c050', 0.25);
+
+  switch (chest) {
+    case 'grembiule': {
+      // grembiule da lavoro: un cuoio solo dal petto alle ginocchia, tasca, bruciature e bretelle
+      const c = readable && s.main.toLowerCase() > '#d' ? mix(s.second, '#c89a70', 0.3) : '#7d5434';
+      const ap = new THREE.Group();
+      at(ap, 0, Y(0.36), 0);
+      const h = 0.36 + legH * 0.66;
+      ap.add(k.geo(sheet((u, v) => {
+        const y = -h * (1 - v);
+        const w = tw * (v > 0.75 ? 0.62 : 0.86 + (1 - v) * 0.12);
+        const x = (u - 0.5) * 2 * w;
+        const yy = Y(0.36) + y;
+        const z = yy > Y(0.02) ? on(x, yy, 0.02)[2] : on(x, Y(0.02), 0.02)[2] + (Y(0.02) - yy) * 0.12 + Math.cos(u * 12) * 0.006;
+        return [x, y - (1 - Math.abs(u - 0.5) * 2) * 0.02 * (v < 0.1 ? 1 : 0), z];
+      }, 6, 8, 0.018, c, (_u, v) => (v < 0.06 ? 0.55 : 0.78 + v * 0.38))));
+      const az = (y: number) => (y > -0.34 ? on(0, Y(0.36) + y, 0.02)[2] : on(0, Y(0.02), 0.02)[2] + (-0.34 - y) * 0.12);
+      ap.add(k.geo(sheet((u, v) => [(u - 0.5) * tw * 0.95, -0.36 + (v - 0.5) * 0.12, az(-0.36) + 0.014 - Math.abs(u - 0.5) * 0.02], 2, 1, 0.012, shade(c, 0.78), (_u, v) => 0.85 + v * 0.35)));
+      for (const [x, y, r] of [[-0.07, -0.16, 0.024], [0.08, -0.46, 0.028], [-0.05, -0.54, 0.018]] as const) ap.add(k.geo(decal(oval(x, y, r, r * 0.7, 2, 7), (_x, yy) => az(yy), 0.012, shade(c, 0.42))));
+      body.add(ap);
+      sway.push(ap);
+      for (const x of [-1, 1]) {
+        body.add(strap(x * tw * 0.5, Y(0.33), x * tw * 0.42, Y(0.445), 0.04, shade(c, 0.85), 0.02));
+        body.add(strap(x * tw * 0.42, Y(0.445), -x * tw * 0.5, Y(0.1), 0.04, shade(c, 0.85), 0.012, -1));
+        body.add(at(k.sph(0.018, gold, METAL, 6), ...on(x * tw * 0.5, Y(0.335), 0.03)));
+      }
+      break;
+    }
+    case 'cotta': {
+      // usbergo a maglia col bordo a dente e la sopravveste con l'emblema
+      const mail = mix(IRON, s.main, 0.25);
+      body.add(k.geo(wrap(P, [Y(-0.06), Y(0.0), Y(0.06), Y(0.12), Y(0.18), Y(0.24), Y(0.3), Y(0.36), Y(0.42), Y(0.455)], 0.012, mail, { tone: (_y, i) => ({ l: i % 2 ? 0.78 + i * 0.05 : 0.98 + i * 0.04, f: i === 0 ? 0.03 : 0 }), folds: 14, seg: 16 }), METAL));
+      const tab = panel(0, tw * 0.5, tw * 0.62, Y(0.02), Y(0.42), 0.024, second);
+      body.add(tab);
+      const ts = zOf(0.024);
+      // emblema: croce patente
+      for (const [w0, h0] of [[0.024, 0.085], [0.066, 0.022]]) body.add(k.geo(decal([[-w0, -h0], [w0, -h0], [w0 * 0.75, 0], [w0, h0], [-w0, h0], [-w0 * 0.75, 0]].map(([x, y]) => [x, y + Y(0.27)]), ts, w0 > 0.05 ? 0.01 : 0.008, s.trim), METAL));
+      for (const x of [-1, 1]) body.add(k.geo(ribbon([[x * tw * 0.47, Y(0.04)], [x * tw * 0.56, Y(0.4)]], 0.014, ts, 0.007, s.trim, 1, 1)));
+      break;
+    }
+    case 'giaco': {
+      // giubba trapuntata coi lembi sovrapposti e due bandoliere vere, con fibbie e fiaschette
+      body.add(panel(-tw * 0.18, tw * 0.5, tw * 0.56, Y(-0.04), Y(0.41), 0.01, mix(main, '#ffffff', 0.05)));
+      line([[tw * 0.3, Y(-0.03)], [tw * 0.36, Y(0.2)], [tw * 0.3, Y(0.4)]], 0.012, 0.026, shade(main, 0.55));
+      for (const y of [0.32, 0.22, 0.12]) body.add(at(k.sph(0.014, gold, METAL, 6), ...on(tw * 0.22, Y(y), 0.026)));
+      body.add(strap(-tw * 0.82, Y(0.4), tw * 0.8, Y(0.06), 0.044, LEATHER, 0.026), strap(tw * 0.82, Y(0.4), -tw * 0.8, Y(0.06), 0.044, mix(LEATHER, '#a0703c', 0.25), 0.032));
+      body.add(strap(-tw * 0.82, Y(0.4), tw * 0.8, Y(0.06), 0.044, LEATHER, 0.014, -1), strap(tw * 0.82, Y(0.4), -tw * 0.8, Y(0.06), 0.044, LEATHER, 0.02, -1));
+      body.add(at(k.box(0.06, 0.05, 0.02, s.trim, METAL), ...on(0, Y(0.23), 0.045)));
+      break;
+    }
+    case 'corsetto': {
+      // corpetto steccato coi lacci e la scollatura arricciata
+      const c = mix(s.second, s.trim, 0.18);
+      body.add(k.geo(wrap(P, [Y(0.0), Y(0.06), Y(0.13), Y(0.22), Y(0.3)], 0.012, c, { tone: (_y, i) => ({ l: [0.7, 0.85, 0.95, 1.1, 1.25][i] }) })));
+      for (const x of [-0.085, 0.085]) line([[x * 0.8, Y(0.02)], [x, Y(0.29)]], 0.01, 0.0155, shade(c, 0.6));
+      for (let i = 0; i < 4; i++) for (const d of [-1, 1]) line([[-0.034 * d, Y(0.06 + i * 0.056)], [0.034 * d, Y(0.1 + i * 0.056)]].sort((a, b) => a[0] - b[0]) as [number, number][], 0.013, d > 0 ? 0.0175 : 0.0195, s.trim);
+      // colletto a balza
+      body.add(k.geo(wrap(P, [Y(0.29), Y(0.325), Y(0.355)], 0.018, s.trim, { folds: 11, seg: 22, tone: (_y, i) => ({ f: [0.06, 0.07, 0.04][i], l: [0.8, 1.1, 1.2][i] }) })));
+      break;
+    }
+    case 'saio': {
+      // tonaca con la pettorina chiara, lo scapolare e il cordone che pende
+      body.add(k.geo(wrap(P, [Y(0.31), Y(0.37), Y(0.42), Y(0.452)], 0.016, '#ece4d4', { tone: (_y, i) => ({ l: [0.82, 1, 1.05, 1.1][i], f: i === 0 ? 0.02 : 0 }), folds: 8, seg: 16 })));
+      body.add(panel(0, tw * 0.36, tw * 0.32, Y(-0.06), Y(0.31), 0.014, second));
+      const t = zOf(0.014);
+      const o = { ...METAL, ...glowOf(s, 0.7) };
+      body.add(k.geo(decal([[-0.016, 0], [0.016, 0], [0.013, 0.13], [-0.013, 0.13]].map(([x, y]) => [x, y + Y(0.1)]), t, 0.007, s.trim), o), k.geo(decal([[-0.046, 0.075], [0.046, 0.075], [0.046, 0.102], [-0.046, 0.102]].map(([x, y]) => [x, y + Y(0.1)]), t, 0.009, s.trim), o));
+      const rope = curve([[tw * 0.45, Y(0.06), 0.16], [tw * 0.52, Y(-0.06), 0.175], [tw * 0.48, Y(-0.22), 0.18]], 5);
+      body.add(k.loft(rope.map((p, i) => ({ p, w: i === 5 ? 0.024 : 0.013, l: i % 2 ? 0.85 : 1.1 })), '#d8c8a0', undefined, { seg: 5 }));
+      break;
+    }
+    case 'veste-rune': {
+      // veste incrociata, collo alto svasato e rune che ardono lungo il risvolto
+      const rc = s.glow ?? s.trim;
+      body.add(strap(-tw * 0.86, Y(0.42), tw * 0.72, Y(0.04), 0.075, mix(second, s.trim, 0.2), 0.012));
+      line([[-tw * 0.62, Y(0.42)], [tw * 0.06, Y(0.24)], [tw * 0.86, Y(0.06)]], 0.012, 0.0165, s.trim);
+      body.add(k.geo(sheet((u, v) => { const a = 0.75 + (1 - u) * (Math.PI * 2 - 1.5); const r = 0.1 + v * 0.075; return [Math.sin(a) * r * 1.15, Y(0.43) + v * 0.13, Math.cos(a) * r - 0.012]; }, 10, 2, 0.014, shade(main, 0.9), (_u, v) => 0.75 + v * 0.6)));
+      for (let i = 0; i < 3; i++) {
+        const x = -tw * 0.5 + i * tw * 0.42, y = Y(0.335 - i * 0.1);
+        mark([[x, y + 0.028], [x + 0.016, y], [x, y - 0.028], [x - 0.016, y]], 0.03, rc, { emissive: rc, ei: 1.6 });
+      }
+      break;
+    }
+    case 'pelli': {
+      // pelli cucite: due lembi di pelo che si incrociano sul petto e una collana di zanne
+      const f = mix(second, '#b08a60', 0.35);
+      for (const [x, w, y0, y1, t] of [[-0.35, 0.62, 0.02, 0.42, 1], [0.42, 0.5, 0.1, 0.43, 0.84]] as const)
+        body.add(k.geo(sheet((u, v) => { const xx = tw * (x + (u - 0.5) * 2 * w * (0.8 + v * 0.25)); const y = Y(y0) + (y1 - y0) * v + (v < 0.05 ? (Math.round(u * 6) % 2 ? -0.03 : 0.012) : 0); return on(Math.max(-tw * 0.98, Math.min(tw * 0.98, xx)), y, 0.016 + (t < 1 ? 0.008 : 0)); }, 6, 4, 0.02, f, (u, v) => t * (0.78 + v * 0.35) * (Math.round(u * 6) % 2 ? 0.9 : 1.08))));
+      const neck = Array.from({ length: 9 }, (_, i) => { const a = -1.15 + (i / 8) * 2.3; return on(Math.sin(a) * 0.135, Y(0.415) - Math.cos(a) * 0.075, 0.03); });
+      body.add(k.loft(neck.map((p) => ({ p, w: 0.009 })), LEATHER, undefined, { seg: 4, side: [0, 1, 0] }));
+      for (let i = 1; i < 8; i++) { const p = neck[i]; const l = i === 4 ? 0.09 : 0.062; body.add(k.loft([{ p: [p[0], p[1], p[2] + 0.004], w: 0.016 }, { p: [p[0], p[1] - l * 0.6, p[2] + 0.012], w: 0.013 }, { p: [p[0], p[1] - l, p[2] + 0.002], w: 0.003 }], BONE, undefined, { seg: 5 })); }
+      break;
+    }
+    case 'kimono': {
+      // kimono: risvolti a V che girano sul collo, obi alto annodato
+      for (const x of [1, -1]) body.add(strap(x * tw * 0.4, Y(0.44), -x * tw * 0.42, Y(0.1), 0.062, x > 0 ? s.trim : shade(s.trim, 0.88), x > 0 ? 0.012 : 0.018));
+      body.add(k.geo(wrap(P, [Y(0.03), Y(0.08), Y(0.14)], 0.022, second, { tone: (_y, i) => ({ l: [0.85, 1.15, 1][i] }) })));
+      body.add(k.loft([{ p: on(tw * 0.32, Y(0.085), 0.02), w: 0.042, d: 0.04 }, { p: on(tw * 0.32, Y(0.085), 0.055), w: 0.032, d: 0.03, l: 1.2 }], mix(second, s.trim, 0.35), undefined, { seg: 6 }));
+      const kn = new THREE.Group();
+      at(kn, ...on(tw * 0.32, Y(0.07), 0.035));
+      for (const x of [-1, 1]) kn.add(k.geo(sheet((u, v) => [x * (1 - v) * 0.035 + (u - 0.5) * 0.045, -(1 - v) * (x > 0 ? 0.19 : 0.15), 0.004 + (1 - v) * 0.02], 1, 2, 0.01, mix(second, s.trim, 0.35), (_u, v) => 0.8 + v * 0.3)));
+      body.add(kn);
+      sway.push(kn);
+      break;
+    }
+    case 'cappotto': {
+      // cappotto a doppio petto: risvolti, bottoni d'ottone, code che ondeggiano e l'ingranaggio
+      for (const x of [-1, 1]) {
+        body.add(k.geo(sheet((u, v) => on(x * (0.012 + v * 0.085 + (x > 0 ? u : 1 - u) * (0.02 + v * 0.05)), Y(0.24) + v * 0.2, 0.016), 2, 3, 0.012, mix(main, '#ffffff', 0.12))));
+        for (let i = 0; i < 3; i++) body.add(at(k.sph(0.017, gold, METAL, 6), ...on(x * 0.065, Y(0.22 - i * 0.075), 0.01)));
+      }
+      line([[0.0, Y(-0.05)], [0.012, Y(0.24)]], 0.012, 0.007, shade(main, 0.5));
+      const tails = new THREE.Group();
+      at(tails, 0, Y(0.05), 0);
+      tails.add(k.geo(sheet((u, v) => { const a = 1.0 + (1 - u) * (Math.PI * 2 - 2.0); const r = 1 + (1 - v) * 0.4; const split = Math.abs(u - 0.5) < 0.05 ? 0.06 : 0; return [Math.sin(a) * (tw + 0.012) * r, -(1 - v) * (legH * 0.78 - split * 2) + 0.0, Math.cos(a) * 0.155 * r]; }, 12, 4, 0.016, main, (u, v) => (0.68 + v * 0.35) * (Math.abs(u - 0.5) < 0.05 ? 0.7 : 1))));
+      body.add(tails);
+      sway.push(tails);
+      const gp = on(-tw * 0.58, Y(0.33), 0.014);
+      body.add(k.loft([{ p: [gp[0], gp[1], gp[2] - 0.006], w: 0.038, f: 0.12 }, { p: [gp[0], gp[1], gp[2] + 0.012], w: 0.038, f: 0.12 }], '#d8ac3c', METAL, { seg: 16, folds: 8, a: 0, b: 0 }));
+      break;
+    }
+    case 'felpa':
+    case 'piumino': {
+      const dk = shade(main, 0.62);
+      if (chest === 'piumino') {
+        // parka imbottito: salsicciotti gonfi uno sull'altro, orlo e collo alto
+        body.add(k.geo(wrap(P, [Y(-0.09), Y(-0.05), Y(0.0), Y(0.012), Y(0.06), Y(0.11), Y(0.122), Y(0.17), Y(0.22), Y(0.232), Y(0.28), Y(0.33), Y(0.342), Y(0.39), Y(0.43)], 0.02, main, { tone: (_y, i) => ({ l: i % 3 === 0 ? 0.6 : 0.86 + i * 0.022, f: 0 }) })));
+        for (const y of [0.03, 0.14, 0.25, 0.36]) body.add(k.geo(wrap(P, [Y(y - 0.035), Y(y), Y(y + 0.035)], 0.03, main, { tone: (_y, i) => ({ l: [0.75, 1.02, 1.18][i] * (0.86 + y * 0.6) }), a: 0.001, b: 0.001 })));
+        body.add(k.geo(wrap(P, [Y(-0.13), Y(-0.09), Y(-0.05)], 0.034, main, { tone: (_y, i) => ({ l: [0.55, 0.8, 0.9][i] }) })));
+      } else {
+        // felpa: tessuto morbido con tasca a marsupio, polsini e cappuccio floscio sulla schiena
+        body.add(k.geo(wrap(P, [Y(-0.07), Y(-0.03), Y(0.0)], 0.024, shade(main, 0.8), { tone: (_y, i) => ({ l: [0.8, 1.05, 0.95][i] }), folds: 12, seg: 24 })));
+        body.add(panel(0, tw * 0.72, tw * 0.5, Y(0.03), Y(0.15), 0.012, shade(main, 0.86)));
+        line([[-tw * 0.48, Y(0.152)], [0, Y(0.156)], [tw * 0.48, Y(0.152)]], 0.012, 0.027, dk);
+        body.add(k.geo(sheet((u, v) => { const a = 1.0 + (1 - u) * (Math.PI * 2 - 2.0); const r = 0.115 + Math.sin(v * Math.PI) * 0.06; return [Math.sin(a) * r * 1.35, Y(0.36) + v * 0.13 - Math.cos(a) * 0.03, Math.cos(a) * r - 0.05 - Math.sin(v * Math.PI) * 0.02]; }, 10, 3, 0.03, shade(main, 0.9), (_u, v) => 0.7 + v * 0.45)));
+        for (const x of [-1, 1]) body.add(k.geo(sheet((u, v) => on(x * (0.02 + (x > 0 ? u : 1 - u) * 0.075 + (1 - v) * 0.0), Y(0.36) + v * 0.085 - (x > 0 ? 1 - u : u) * 0.03, 0.02), 2, 2, 0.014, s.trim)));
+      }
+      // zip col cursore
+      line([[0.008, Y(-0.05)], [0.008, Y(0.4)]], 0.016, 0.022 + (chest === 'piumino' ? 0.02 : 0), chest === 'piumino' ? shade(main, 1.7) : '#9a9aa2', METAL);
+      body.add(at(k.box(0.022, 0.04, 0.016, '#c8ced8', METAL), ...on(0.008, Y(0.35), 0.03 + (chest === 'piumino' ? 0.016 : 0))));
+      if (chest === 'piumino') {
+        for (const x of [-1, 1]) body.add(at(k.box(0.1, 0.02, 0.016, dk), ...on(x * tw * 0.58, Y(0.07), 0.034), 0, x * 0.4, x * 0.25));
+        body.add(k.geo(sheet((u, v) => { const a = 0.42 + (1 - u) * (Math.PI * 2 - 0.84); const r = 0.125 + Math.sin(v * Math.PI) * 0.014; return [Math.sin(a) * r * 1.15, Y(0.415) + v * 0.1, Math.cos(a) * r - 0.006]; }, 12, 3, 0.024, shade(main, 0.95), (_u, v) => 0.75 + v * 0.45)));
+      }
+      const bc = s.badge ?? s.trim;
+      if (chest === 'felpa') {
+        if (ex.has('lacci')) {
+          for (const x of [-1, 1]) line([[x * 0.05, Y(0.2)], [x * 0.055, Y(0.38)]], 0.014, 0.03, '#f4f0e8');
+          // il disegno bianco grande sul petto
+          for (const x of [-1, 1]) line([[x * 0.1, Y(0.3)], [x * 0.035, Y(0.275)], [x * 0.1, Y(0.245)]].sort((a, b) => (b[1] - a[1])) as [number, number][], 0.018, 0.0075, bc);
+          line([[-0.115, Y(0.2)], [0, Y(0.185)], [0.115, Y(0.2)]], 0.026, 0.0075, bc);
+        } else {
+          mark(oval(tw * 0.55, Y(0.31), 0.045, 0.05, 3.4, 10), 0.008, '#f0ece4');
+          mark(oval(tw * 0.55, Y(0.29), 0.038, 0.022, 3, 8), 0.013, bc);
+        }
+      }
+      break;
+    }
+    case 'regale': {
+      // farsetto regale: pettorale ricamato, due giri di catena d'oro e il medaglione
+      body.add(panel(0, tw * 0.44, tw * 0.6, Y(0.02), Y(0.43), 0.01, mix(main, s.trim, 0.22)));
+      for (const x of [-1, 1]) line([[x * tw * 0.44, Y(0.03)], [x * tw * 0.6, Y(0.42)]], 0.016, 0.017, gold, METAL);
+      for (const [r, dy] of [[0.15, 0.1], [0.11, 0.06]] as const) {
+        const ch = Array.from({ length: 11 }, (_, i) => { const a = -1.4 + (i / 10) * 2.8; return on(Math.sin(a) * r, Y(0.43) - Math.cos(a) * dy - 0.02, 0.026); });
+        body.add(k.loft(ch.map((p, i) => ({ p, w: i % 2 ? 0.016 : 0.009 })), '#dcb040', METAL, { seg: 5, side: [0, 1, 0] }));
+      }
+      const gem = s.glow ?? '#c0243e';
+      const mp = on(0, Y(0.27), 0.024);
+      body.add(k.loft([{ p: [mp[0], mp[1], mp[2] - 0.006], w: 0.052 }, { p: [mp[0], mp[1], mp[2] + 0.014], w: 0.046, l: 1.2 }], '#dcb040', METAL, { seg: 10 }), at(k.mesh(new THREE.OctahedronGeometry(0.03), gem, { emissive: gem, ei: 1.5 }), mp[0], mp[1], mp[2] + 0.022));
+      break;
+    }
+  }
+  // colletto e cintura: girano attorno al corpo, non sono blocchi appoggiati
+  if (chest !== 'piumino' && chest !== 'felpa') body.add(k.loft([{ p: [0, Y(0.425), -0.002], w: 0.125, d: 0.108, l: 0.8 }, { p: [0, Y(0.465), -0.002], w: 0.105, d: 0.094, l: 1.12 }], shade(main, 0.72), undefined, { seg: 10, b: 0.002 }));
+  if (chest !== 'kimono' && chest !== 'piumino') {
+    body.add(k.geo(wrap(P, [Y(0.03), Y(0.055), Y(0.085)], 0.022, LEATHER, { tone: (_y, i) => ({ l: [0.8, 1.15, 1][i] }), a: 0.001, b: 0.001 })));
+    const b = on(0, Y(0.058), 0.026);
+    body.add(k.loft([{ p: [b[0], b[1], b[2]], w: 0.045, d: 0.036, n: 4 }, { p: [b[0], b[1], b[2] + 0.012], w: 0.04, d: 0.031, n: 4, l: 1.25 }], s.trim, METAL, { seg: 8, b: 0.001 }), at(k.box(0.04, 0.026, 0.012, shade(LEATHER, 0.6)), b[0], b[1], b[2] + 0.012));
+    if (!ex.has('gonna') && chest !== 'saio') {
+      // borsello che pende dalla cintura
+      const q = on(-tw * 0.66, Y(0.03), 0.03);
+      body.add(at(k.loft([{ p: [0, -0.1, 0], w: 0.034, d: 0.02, l: 0.72 }, { p: [0, -0.055, 0.004], w: 0.05, d: 0.034, l: 0.95 }, { p: [0, -0.01, 0], w: 0.046, d: 0.026, l: 1.1 }], mix(LEATHER, '#a0703c', 0.35), undefined, { seg: 7 }), q[0], q[1], q[2] - 0.004, 0, -0.5, 0), at(k.sph(0.011, s.trim, METAL, 5), q[0] - 0.012, q[1] - 0.045, q[2] + 0.03));
+    }
+  }
+
+  if (ex.has('tabarro')) {
+    // tabarro: due falde di stoffa, davanti e dietro, col bordo colorato
+    for (const f of chest === 'grembiule' ? [-1] : [1, -1]) {
+      const t = new THREE.Group();
+      at(t, 0, Y(0.045), 0);
+      const h = legH * 0.86;
+      t.add(k.geo(sheet((u, v) => { const x = (u - 0.5) * 2 * tw * (0.52 + (1 - v) * 0.14) * f; return [x, -(1 - v) * h - (v < 0.05 ? (1 - Math.abs(u - 0.5) * 2) * 0.035 : 0), f * (0.158 + (big ? 0.022 : 0) + (1 - v) * 0.05 - Math.abs(u - 0.5) * 0.05 + Math.cos(u * 12.5) * 0.006 * (1 - v))]; }, 6, 6, 0.014, second, (u, v) => (v < 0.14 ? s.trim : u < 0.1 || u > 0.9 ? 0.7 : 0.78 + v * 0.4))));
+      body.add(t);
+    }
+  }
+  if (ex.has('gonna')) {
+    // veste lunga a campana con le pieghe: scende fino alle caviglie, i piedi spuntano quando cammina
+    const hem = 0.05;
+    body.add(k.loft([
+      { p: [0, hem, 0], w: tw * 1.62, d: 0.31, f: 0.05, c: s.trim, l: 0.85 },
+      { p: [0, hem + 0.045, 0], w: tw * 1.6, d: 0.305, f: 0.05, c: s.trim, l: 1.1 },
+      { p: [0, hem + 0.05, 0], w: tw * 1.56, d: 0.3, f: 0.05, l: 0.62 },
+      { p: [0, legH * 0.45, 0], w: tw * 1.32, d: 0.25, f: 0.045, l: 0.82 },
+      { p: [0, legH * 0.8, 0], w: tw * 1.1, d: 0.195, f: 0.02, l: 0.98 },
+      { p: [0, Y(0.06), 0], w: tw * 0.95, d: 0.152, l: 1.12 },
+    ], main, undefined, { seg: 20, folds: 9, a: -0.06, b: 0.001 }));
+  }
+  if (ex.has('teschi')) {
+    for (const x of [-0.52, 0.55]) {
+      const p = on(tw * x, Y(-0.02), 0.045);
+      const sk = skull(k, 0.05, s.glow);
+      body.add(at(sk, p[0], p[1], p[2], 0, x * 0.5, 0));
+    }
+  }
+  if (ex.has('fiale')) {
+    // fiale di vetro infilate nella cintura, col tappo di sughero
+    [s.glow ?? '#6aff8a', '#e8486a', '#9a6aff'].forEach((c, i) => {
+      const p = on(tw * (0.42 + i * 0.22), Y(0.04), 0.035);
+      body.add(k.loft([{ p: [p[0], p[1] - 0.075, p[2]], w: 0.015 }, { p: [p[0], p[1] - 0.05, p[2]], w: 0.021 }, { p: [p[0], p[1] - 0.015, p[2]], w: 0.018, l: 1.2 }], c, { emissive: c, ei: 0.7, rough: 0.2 }, { seg: 6 }), at(k.cyl(0.011, 0.013, 0.022, '#b08850', {}, 6), p[0], p[1] - 0.002, p[2]));
+    });
+  }
+  if (ex.has('libro')) {
+    const b = group(at(k.box(0.11, 0.15, 0.05, mix(s.second, '#7a2430', 0.5)), 0, 0, 0), at(k.box(0.1, 0.138, 0.036, '#e8dcc0'), 0.012, 0, 0), at(k.box(0.115, 0.022, 0.056, s.trim, METAL), 0, 0.035, 0), at(k.box(0.115, 0.022, 0.056, s.trim, METAL), 0, -0.035, 0));
+    body.add(at(b, tw + 0.035, Y(-0.05), 0.02, 0, Math.PI / 2 - 0.2, 0.1));
+  }
+  if (ex.has('catene')) {
+    // catena di traverso: anelli veri, uno dentro l'altro
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const p = on(-tw * 0.82 + t * tw * 1.64, Y(0.39) - t * 0.3 - Math.sin(t * Math.PI) * 0.05, 0.034);
+      body.add(at(k.mesh(new THREE.TorusGeometry(0.019, 0.0065, 4, 7), '#8a90a0', METAL), p[0], p[1], p[2], i % 2 ? 1.1 : 0, 0, -0.75));
+    }
+  }
+  if (ex.has('rune')) {
+    const c = s.glow ?? s.trim;
+    const m = { emissive: c, ei: 1.6 };
+    // runa grande incisa sul petto e tre segni minori
+    line([[-0.05, Y(0.37)], [0, Y(0.29)], [0.05, Y(0.37)]], 0.02, 0.036, c, m);
+    body.add(k.geo(ribbon([[0, Y(0.38)], [0, Y(0.2)]], 0.02, zOf(0), 0.034, c, 0.6, 0.6), m));
+    for (const x of [-1, 1]) mark([[x * 0.075, Y(0.27)], [x * 0.09, Y(0.245)], [x * 0.075, Y(0.22)], [x * 0.06, Y(0.245)]], 0.034, c, m);
+  }
+  if (ex.has('borsa')) {
+    body.add(strap(tw * 0.78, Y(0.42), -tw * 0.92, Y(0.02), 0.038, '#241c1a', 0.04), strap(tw * 0.78, Y(0.42), -tw * 0.92, Y(0.02), 0.038, '#241c1a', 0.03, -1));
+    for (let i = 0; i < 5; i++) { const t = 0.12 + i * 0.18; body.add(at(k.sph(0.011, '#e0e4ec', METAL, 5), ...on(tw * (0.78 - 1.7 * t), Y(0.42 - 0.4 * t), 0.046))); }
+    const bag = group(k.loft([{ p: [0, -0.085, 0], w: 0.07, d: 0.032, n: 3, l: 0.75 }, { p: [0, -0.02, 0], w: 0.088, d: 0.045, n: 3 }, { p: [0, 0.05, 0], w: 0.08, d: 0.036, n: 3, l: 1.15 }], '#352a28', undefined, { seg: 8 }));
+    bag.add(k.loft([{ p: [0, -0.02, 0.006], w: 0.076, d: 0.046, n: 3 }, { p: [0, 0.055, 0.002], w: 0.084, d: 0.042, n: 3, l: 1.3 }], '#4a3a36', undefined, { seg: 8 }), at(k.box(0.03, 0.028, 0.014, '#e0e4ec', METAL), 0, -0.018, 0.052));
+    body.add(at(bag, -tw - 0.045, Y(-0.02), 0.03, 0, -Math.PI / 2 + 0.35, 0));
+  }
+  if (ex.has('faretra')) {
+    const q = group(k.loft([{ p: [0, -0.2, 0], w: 0.044, l: 0.7 }, { p: [0, 0, 0], w: 0.056 }, { p: [0, 0.18, 0], w: 0.068, l: 1.15 }], mix(LEATHER, '#a0703c', 0.3), undefined, { seg: 8 }));
+    q.add(k.loft([{ p: [0, 0.15, 0], w: 0.072 }, { p: [0, 0.19, 0], w: 0.076, l: 1.2 }], s.trim, METAL, { seg: 8, b: 0.001 }), k.loft([{ p: [0, -0.11, 0], w: 0.056 }, { p: [0, -0.08, 0], w: 0.058 }], s.trim, METAL, { seg: 8, a: 0.001, b: 0.001 }));
+    const fc = s.glow ?? '#e8e0cc';
+    for (const [x, z, h] of [[-0.03, 0.012, 0.31], [0.026, -0.016, 0.29], [0.004, 0.032, 0.34], [0.03, 0.03, 0.27]]) {
+      q.add(at(k.box(0.012, 0.2, 0.012, '#8a6a44'), x, h - 0.08, z));
+      for (let i = 0; i < 3; i++) q.add(at(k.box(0.004, 0.09, 0.03, i ? fc : mix(s.trim, '#c03030', 0.4)), x + Math.sin(i * 2.1) * 0.012, h, z + Math.cos(i * 2.1) * 0.012, 0, i * 2.1, 0));
+    }
+    body.add(at(q, 0.07, Y(0.27), -0.235, -0.1, 0, -0.5));
+  }
+
+  // ── braccia: spalla, gomito e avambraccio in un volume, polsino e mano ──
+  const shoulderY = Y(0.41);
+  const sleeve = chest === 'pelli' ? s.skin : main;
+  const fore = puffy ? main : chest === 'grembiule' || chest === 'pelli' ? s.skin : shade(second, 1.05);
+  const metalHand = armored && chest !== 'grembiule' && !readable;
+  const arm = (side: number) => {
+    const g = new THREE.Group();
+    const f = big ? 1.16 : puffy ? 1.2 : lady ? 0.88 : 1;
+    const o = side * 0.012;
+    g.add(k.loft([
+      { p: [0, -0.355, 0.006], w: 0.044 * f, d: 0.048 * f, c: fore, l: 0.86 },
+      { p: [o * 0.6, -0.3, 0.004], w: 0.058 * f, d: 0.062 * f, c: fore },
+      { p: [o, -0.225, -0.006], w: 0.052 * f, d: 0.056 * f, c: fore, l: 1.05 },
+      { p: [o, -0.215, -0.006], w: 0.062 * f, d: 0.066 * f, l: 0.72 },
+      { p: [o, -0.14, -0.002], w: 0.066 * f, d: 0.07 * f, l: 0.95 },
+      { p: [0, -0.05, 0], w: 0.078 * f, d: 0.084 * f, l: 1.08 },
+      { p: [-side * 0.012, 0.012, 0], w: 0.068 * f, d: 0.076 * f, l: 1.18 },
+    ], sleeve, undefined, { seg: 9, b: 0.03 }));
+    // risvolto della manica al gomito
+    g.add(k.loft([{ p: [o, -0.232, -0.006], w: 0.067 * f, d: 0.071 * f, l: 0.85 }, { p: [o, -0.2, -0.006], w: 0.072 * f, d: 0.076 * f, l: 1.15 }], puffy ? shade(main, 0.75) : s.trim, armored ? METAL : undefined, { seg: 9, a: 0.001, b: 0.001 }));
+    if (puffy) g.add(k.loft([{ p: [0, -0.362, 0.006], w: 0.05 * f }, { p: [0, -0.325, 0.006], w: 0.056 * f, l: 1.1 }], shade(main, 0.7), undefined, { seg: 9, a: 0.001, b: 0.001 }));
+    else {
+      // bracciale (di ferro o di cuoio) che si allarga verso il gomito
+      const c = metalHand ? IRON : LEATHER;
+      g.add(k.loft([{ p: [0, -0.352, 0.006], w: 0.053 * f, d: 0.057 * f, l: 0.8 }, { p: [o * 0.5, -0.3, 0.005], w: 0.066 * f, d: 0.07 * f }, { p: [o * 0.8, -0.265, 0], w: 0.07 * f, d: 0.074 * f, l: 1.25 }], c, metalHand ? METAL : undefined, { seg: 8, a: 0.001, b: 0.001 }));
+      g.add(at(k.sph(0.013, s.trim, METAL, 5), side * 0.066 * f, -0.3, 0.012));
+    }
+    g.add(hand(k, side, -0.35, metalHand ? mix(IRON, '#ffffff', 0.08) : s.skin, metalHand ? METAL : undefined, big ? 1.14 : 1));
+    if (ex.has('spallacci')) {
+      // spallaccio a lame: la cupola e due lamine che scendono sul braccio
+      const p = new THREE.Group();
+      at(p, side * 0.012, 0.005, 0, 0, 0, -side * 0.34);
+      p.add(k.loft([{ p: [0, -0.105, 0], w: 0.098, d: 0.108, l: 0.62 }, { p: [0, -0.05, 0], w: 0.112, d: 0.122, l: 0.86 }], shade(s.trim, 0.72), METAL, { seg: 9, a: 0.001, b: 0.001 }));
+      p.add(k.loft([{ p: [0, -0.052, 0], w: 0.122, d: 0.132, l: 0.8 }, { p: [0, -0.015, 0], w: 0.128, d: 0.138, l: 1 }, { p: [0, 0.035, 0], w: 0.108, d: 0.118, l: 1.12 }, { p: [0, 0.072, 0], w: 0.062, d: 0.072, l: 1.3 }], s.trim, METAL, { seg: 9, a: 0.001, b: 0.02 }));
+      p.add(k.loft([{ p: [0, -0.06, 0], w: 0.129, d: 0.139 }, { p: [0, -0.04, 0], w: 0.132, d: 0.142 }], mix(s.trim, '#ffffff', 0.35), METAL, { seg: 9, a: 0.001, b: 0.001 }));
+      g.add(p);
+    }
+    if (ex.has('spine')) for (const z of [-0.055, 0.0, 0.055]) {
+      const h = z === 0 ? 0.2 : 0.14;
+      g.add(k.loft([{ p: [side * 0.045, 0.04, z], w: 0.034, l: 0.75 }, { p: [side * (0.06 + h * 0.3), 0.04 + h * 0.55, z * 1.3], w: 0.022 }, { p: [side * (0.06 + h * 0.35), 0.04 + h, z * 1.5], w: 0.004, l: 1.2 }], BONE, undefined, { seg: 5 }));
+    }
+    return at(g, side * (tw + 0.06), shoulderY, 0);
+  };
+  const armR = arm(1);
+  const armL = arm(-1);
+  const w = parts.weapon(k, s);
+  // le armi sono costruite con la lama verso -y: ruotandole di -75° la lama punta in avanti
+  at(w.main, 0, -0.38, 0.05, -Math.PI / 2.4, 0, 0);
+  armR.add(w.main);
+  const tip = new THREE.Vector3(0, -0.8, 0);
+  {
+    // il punto dell'arma più lontano dalla spalla: la sua scia disegna il fendente
+    w.main.updateMatrixWorld(true);
+    let best = -1;
+    const v = new THREE.Vector3();
+    w.main.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.parent === w.runes) return;
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        const d = v.length();
+        if (d > best) (best = d), tip.copy(v);
+      }
+    });
+  }
+  if (w.off) {
+    w.off.rotation.x = w.offPose;
+    w.off.position.y = -0.38;
+    armL.add(w.off);
+  }
+  body.add(armL, armR);
+
+  if (ex.has('candele')) {
+    // candele accese sulla spalla, con la cera che cola
+    for (const [x, hh] of [[-0.045, 0.12], [0.03, 0.08], [-0.005, 0.055]]) {
+      armL.add(k.loft([{ p: [x, 0.0, x * 0.4], w: 0.032, l: 0.85 }, { p: [x, 0.035, x * 0.4], w: 0.021 }, { p: [x, 0.02 + hh, x * 0.4], w: 0.019, l: 1.1 }], '#efe6cc', undefined, { seg: 6, b: 0.002 }));
+      armL.add(k.loft([{ p: [x, 0.03 + hh, x * 0.4], w: 0.008 }, { p: [x, 0.048 + hh, x * 0.4], w: 0.014 }, { p: [x, 0.085 + hh, x * 0.4], w: 0.002 }], '#ffcc55', { emissive: '#ffaa22', ei: 1.8 }, { seg: 5 }));
+    }
+  }
+
+  // ── testa ──
+  const face = new Set<string>(def.face ?? []);
+  if (ex.has('barba')) face.delete('barbetta');
+  const look = def.look ?? LOOKS[def.id] ?? { hair: 'corti' as HairStyle, color: shade(s.second, 0.7), iris: '#4a3020' };
+  const head = new THREE.Group();
+  at(head, 0, TOP + headR * 0.86, 0);
+  head.add(k.loft([{ p: [0, -headR * 1.12, -0.012], w: 0.074, l: 0.68 }, { p: [0, -headR * 0.7, -0.004], w: 0.07, l: 0.78 }], s.skin, undefined, { seg: 8 }));
+  head.add(k.loft(HEAD_ROWS.map((r, i) => ({ p: [0, r.y * headR, r.z * headR] as V3, w: r.w * headR, d: r.d * headR, n: r.n, l: [0.78, 0.88, 0.97, 1.02, 1.05, 1.06, 1.08][i] })), s.skin, undefined, { seg: 18, a: headR * 0.05, b: headR * 0.14 }));
+  const masked = ex.has('maschera');
+  const pain = faceOf(k, head, { R: headR, skin: s, hairC: look.color, iris: look.iris, face, masked, readable, soft: tiny && !face.has('trucco') && !face.has('rughe') && !face.has('baffi') });
+  head.add(pain);
+  if (masked) {
+    // maschera di stoffa che fascia naso e mento seguendo il viso, col bordo chiaro e il nodo dietro
+    head.add(k.geo(sheet((u, v) => { const a = (u - 0.5) * 3.7; const y = -0.9 + v * (0.74 + Math.cos(a) * 0.05); return onHead(headR, a, y, 0.055 + Math.max(0, Math.cos(a)) * 0.05 * Math.sin(v * Math.PI)); }, 14, 4, 0.03 * headR, second, (u, v) => (v > 0.99 ? 1.9 : 0.72 + v * 0.45) * (Math.abs(u - 0.5) < 0.04 ? 1.12 : 1))));
+  }
+  if (ex.has('barba')) beard(k, head, headR, look.color);
+  const helm = worn.get('elmo');
+  const crown = !!helm && helm.id.startsWith('corona');
+  const closedIn = ['cappuccio', 'velo', 'pelle-lupo', 'parka'].includes(hatKind);
+  const softHelm = !!helm && !crown && /cappuccio/.test(helm.id);
+  const mode = helm ? (crown ? 'cappello' : softHelm ? 'coperta' : 'fascia') : closedIn ? 'coperta' : hatKind === 'elmo' || hatKind === 'bandana' || hatKind === 'piume' ? 'fascia' : ['cappello-mago', 'cilindro', 'cuoco', 'corona'].includes(hatKind) ? 'cappello' : 'libera';
+  const closed = hatKind === 'elmo-chiuso' && !helm;
+  const style: HairStyle = hatKind === 'chignon' ? 'chignon' : look.hair;
+  if (!closed) hairOf(k, head, sway, headR, style, look.color, s.trim, mode);
+  // la coda e i capelli lunghi restano fuori anche con la bandana
+  if (mode === 'fascia' && (style === 'coda' || style === 'lunghi')) tailUnder(k, head, sway, headR, style, look.color, s.trim);
+  const ht = helm ? null : hat(k, hatKind, s, headR, sway, { c: new THREE.Vector3(0, headR * 0.12, -headR * 0.06), R: headR * 1.12 });
+  if (ht) head.add(ht);
+  // il viso guarda un po' in su: dall'alto, com'è inquadrato il gioco, occhi e bocca si leggono
+  head.rotation.x = -0.15;
+  body.add(head);
+
+  if (ex.has('pelliccia')) {
+    // collo di pelliccia: una stola folta che gira sulle spalle, a ciuffi chiari e scuri
+    const fur = mix(second, '#b8a080', 0.5);
+    body.add(k.loft([{ p: [0, Y(0.33), 0], w: tw * 1.12, d: 0.185, f: 0.07, l: 0.62 }, { p: [0, Y(0.37), 0], w: tw * 1.2, d: 0.2, f: 0.09, l: 0.85 }, { p: [0, Y(0.43), 0], w: tw * 0.98, d: 0.18, f: 0.08, l: 1.05 }, { p: [0, Y(0.475), -0.005], w: tw * 0.6, d: 0.13, f: 0.06, l: 1.25 }], fur, undefined, { seg: 26, folds: 13, a: 0.001, b: 0.001 }));
+  }
+  let wings: THREE.Object3D[] | undefined;
+  if (ex.has('mantello')) {
+    // mantello: una stoffa sola che parte dalle spalle, si apre con le pieghe e finisce a brandelli
+    const cape = new THREE.Group();
+    const len = Math.min(0.8, Y(0.42) - 0.09);
+    cape.add(k.geo(sheet((u, v) => {
+      const a = (0.5 - u) * 2;
+      const w = tw * (1.0 + (1 - v) * 0.62);
+      const rag = v < 0.01 ? [0, 0.07, 0.015, 0.09, 0.0, 0.06, 0.02, 0.08, 0.01][Math.round(u * 8)] : 0;
+      return [a * w, -(1 - v) * len + rag, -Math.cos(a * 1.35) * (0.02 + (1 - v) * 0.07) + a * a * 0.05 * v - Math.cos(u * Math.PI * 8) * 0.022 * (1 - v * 0.6)];
+    }, 8, 6, 0.018, second, (u, v) => (v > 0.97 ? s.trim : (0.7 + v * 0.42) * (Math.cos(u * Math.PI * 8) > 0 ? 1.14 : 0.86)))));
+    at(cape, 0, Y(0.42), -0.135 - (big ? 0.03 : 0), 0.1, 0, 0);
+    body.add(cape);
+    sway.push(cape);
+    // il mantello poggia sulle spalle e si chiude davanti col fermaglio
+    if (!ex.has('pelliccia')) body.add(k.loft([{ p: [0, Y(0.36), -0.012], w: tw * 1.08, d: 0.16, l: 0.8 }, { p: [0, Y(0.41), -0.012], w: tw * 1.04, d: 0.155 }, { p: [0, Y(0.455), -0.01], w: tw * 0.72, d: 0.125, l: 1.18 }], second, undefined, { seg: 14, a: 0.001, b: 0.001 }));
+    const p: V3 = [0, Y(0.4), 0.152];
+    body.add(k.loft([{ p, w: 0.036 }, { p: [p[0], p[1], p[2] + 0.018], w: 0.03, l: 1.25 }], s.trim, { ...METAL, ...glowOf(s, 0.8) }, { seg: 8 }));
+  }
+  if (ex.has('ali-ossa')) {
+    // ali strappate: dita d'osso e membrana tesa tra l'una e l'altra
+    const c = s.glow ?? s.trim;
+    const wing = (side: number) => {
+      const g = new THREE.Group();
+      const tips: V3[] = [[0.34, 0.36, -0.1], [0.44, 0.08, -0.13], [0.34, -0.2, -0.1]];
+      for (const t of tips) g.add(k.loft(curve([[0, 0, 0], [side * t[0] * 0.5, t[1] * 0.5 + 0.07, t[2] * 0.4], [side * t[0], t[1], t[2]]], 4).map((p, i) => ({ p, w: 0.016 - i * 0.003 })), BONE, undefined, { seg: 5 }));
+      const geo = new THREE.BufferGeometry();
+      const v: number[] = [];
+      for (let i = 0; i < 2; i++) { const a = tips[i], b = tips[i + 1]; const m: V3 = [(a[0] + b[0]) * 0.38, (a[1] + b[1]) * 0.42, (a[2] + b[2]) * 0.4]; for (const q of [[0, 0, 0], a, m, [0, 0, 0], m, b]) v.push(side * q[0], q[1], q[2]); }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      geo.computeVertexNormals();
+      g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: c, side: THREE.DoubleSide, transparent: true, opacity: 0.6, emissive: new THREE.Color(c), emissiveIntensity: 0.6, flatShading: true })));
+      return at(g, side * 0.07, Y(0.36), -0.15);
+    };
+    wings = [wing(-1), wing(1)];
+    body.add(...wings);
+  }
+  if (s.glow) {
+    const aura = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 24), new THREE.MeshBasicMaterial({ color: s.glow, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+    aura.rotation.x = -Math.PI / 2;
+    aura.position.y = 0.03;
+    root.add(aura);
+  }
+  if (worn.size) dressGear(k, worn, { head, body, armL, armR, legL, legR, R: headR, legH, tw, P, Y, sway, big, on });
+
+  body.scale.setScalar(sc);
+  const pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
+  return { root, body, legL, legR, armL, armR, head, wings, sway, spin: w.runes ? [w.runes] : undefined, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', tip, pain: pain.children.length && !closed ? pain : undefined };
+}
+
+function tailUnder(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, style: HairStyle, c: string, trim: string) {
+  const tail = new THREE.Group();
+  at(tail, 0, R * 0.05, -R * 1.02);
+  const long = style === 'lunghi';
+  const pts = curve([[0, 0.05 * R, 0.1 * R], [0, -0.3 * R, -0.35 * R], [0, -1.1 * R, -0.4 * R], [0, -1.7 * R, -0.3 * R]], 6);
+  tail.add(k.loft(pts.map((p, i) => ({ p, w: [0.4, 0.5, 0.52, 0.46, 0.38, 0.26, 0.05][i] * R * (long ? 1.25 : 0.85), d: [0.25, 0.3, 0.3, 0.28, 0.24, 0.18, 0.05][i] * R, l: 1.1 - i * 0.06 })), c, undefined, { seg: 8 }));
+  if (!long) tail.add(k.loft([{ p: [0, -0.22 * R, -0.28 * R], w: 0.44 * R, d: 0.32 * R }, { p: [0, -0.34 * R, -0.37 * R], w: 0.44 * R, d: 0.32 * R }], trim, undefined, { seg: 8 }));
+  head.add(tail);
+  sway.push(tail);
+}
+
+/** Teschietto: cranio, zigomi, orbite e denti. `r` è il raggio del cranio. */
+export function skull(k: Kit, r: number, glow?: string, c = BONE) {
+  const g = new THREE.Group();
+  g.add(k.loft([{ p: [0, -0.95 * r, 0.22 * r], w: 0.42 * r, d: 0.42 * r, l: 0.78 }, { p: [0, -0.5 * r, 0.14 * r], w: 0.6 * r, d: 0.66 * r, l: 0.9 }, { p: [0, -0.1 * r, 0.05 * r], w: 0.92 * r, d: 0.92 * r }, { p: [0, 0.35 * r, -0.04 * r], w: 0.96 * r, d: 1.0 * r, l: 1.05 }, { p: [0, 0.78 * r, -0.08 * r], w: 0.6 * r, d: 0.66 * r, l: 1.12 }], c, undefined, { seg: 10 }));
+  const z = (x: number, y: number) => 0.95 * r - (x * x + y * y * 0.4) * 0.5 / r;
+  const m = glow ? { emissive: glow, ei: 1.5 } : undefined;
+  for (const x of [-1, 1]) {
+    g.add(k.geo(decal(oval(x * 0.38 * r, 0.02 * r, 0.27 * r, 0.25 * r, 2.3, 8), z, 0.05 * r, '#1a1010')));
+    if (m) g.add(k.geo(decal(oval(x * 0.38 * r, 0.02 * r, 0.12 * r, 0.11 * r, 2, 6), z, 0.1 * r, glow!), m));
+  }
+  g.add(k.geo(decal([[0, -0.2 * r], [0.12 * r, -0.42 * r], [-0.12 * r, -0.42 * r]], z, 0.05 * r, '#1a1010')));
+  for (let i = 0; i < 4; i++) g.add(at(k.box(0.13 * r, 0.24 * r, 0.1 * r, shade(c, 1.1)), (i - 1.5) * 0.18 * r, -0.86 * r, 0.62 * r));
+  return g;
+}
+
+// ───────────────────────── armature indossate ─────────────────────────
+
+interface GearCtx {
+  head: THREE.Object3D;
+  body: THREE.Object3D;
+  armL: THREE.Object3D;
+  armR: THREE.Object3D;
+  legL: THREE.Object3D;
+  legR: THREE.Object3D;
+  R: number;
+  legH: number;
+  tw: number;
+  P: Profile;
+  Y: (t: number) => number;
+  sway: THREE.Object3D[];
+  big: boolean;
+  on: (x: number, y: number, l?: number, f?: number) => V3;
+}
+
+/**
+ * Armature e accessori addosso: ogni pezzo è un guscio costruito sul profilo della sua parte
+ * (testa, busto, braccia, gambe) e si muove con lei. I più rari hanno il bordo che brilla.
+ */
+function dressGear(k: Kit, worn: Map<string, GearDef>, d: GearCtx) {
+  const rare = (g: GearDef) => g.rarity === 'epica' || g.rarity === 'leggendaria';
+  const soft = (g: GearDef) => /cuoio|cappuccio|giubba|manto|stivali-palude|stivali-sabbia|stivali-radura|contrabbandiere|arciere|ranger|spettro/.test(g.id);
+  const mainOf = (g: GearDef) => (soft(g) ? { rough: 0.85 } : METAL);
+  const trimOf = (g: GearDef) => (rare(g) ? { ...METAL, emissive: g.trim, ei: g.rarity === 'leggendaria' ? 1.2 : 0.7 } : METAL);
+  const { R, P, Y, on, tw } = d;
+  const elmo = worn.get('elmo');
+  if (elmo) {
+    const s: Skin = { id: 'elmo', name: '', rarity: elmo.rarity, main: elmo.color, second: rare(elmo) ? elmo.trim : shade(elmo.color, 0.7), trim: elmo.color, skin: elmo.color };
+    const sh = { c: new THREE.Vector3(), R };
+    if (elmo.id.startsWith('corona')) {
+      const h = hat(k, 'corona', { ...s, trim: elmo.color, glow: undefined }, R, d.sway, sh)!;
+      h.add(at(k.mesh(new THREE.OctahedronGeometry(0.2 * R), elmo.trim, { emissive: elmo.trim, ei: 1.3 }), 0, 0.84 * R, 0.96 * R));
+      d.head.add(h);
+    } else if (soft(elmo)) d.head.add(hat(k, 'cappuccio', { ...s, trim: elmo.trim }, R, d.sway, sh)!);
+    else {
+      const h = hat(k, 'elmo', { ...s, trim: elmo.color, second: elmo.trim }, R, d.sway, sh)!;
+      // i pezzi rari hanno le alette ai lati e il cerchio acceso
+      h.add(k.loft([{ p: [0, 0.32 * R, -0.03 * R], w: 1.22 * R, d: 1.2 * R }, { p: [0, 0.39 * R, -0.03 * R], w: 1.2 * R, d: 1.18 * R }], elmo.trim, trimOf(elmo), { seg: 14, a: 0.001, b: 0.001 }));
+      if (rare(elmo)) for (const x of [-1, 1]) h.add(k.geo(sheet((u, v) => [x * (1.12 + v * 0.34) * R, (0.35 + v * 0.75 + (u - 0.5) * 0.3 * (1 - v)) * R, (0.1 - (x > 0 ? u : 1 - u) * 0.5 * (1 - v * 0.6) - v * 0.45) * R], 3, 3, 0.06 * R, elmo.trim, (_u, v) => 0.75 + v * 0.45), trimOf(elmo)));
+      d.head.add(h);
+    }
+  }
+  const arm = worn.get('armatura');
+  if (arm) {
+    const m = mainOf(arm);
+    const L = 0.034;
+    if (soft(arm)) {
+      // giubba o manto: lembi incrociati, orlo che scende sui fianchi, fascia e mantella sulla schiena
+      d.body.add(k.geo(wrap(P, [Y(-0.1), Y(-0.04), Y(0.04), Y(0.13), Y(0.28), Y(0.39), Y(0.44)], L, arm.color, { tone: (_y, i) => ({ l: [0.6, 0.72, 0.84, 0.92, 1.06, 1.16, 1.2][i], f: i < 2 ? 0.03 : 0 }), folds: 7, seg: 16 }), m));
+      const st = (x0: number, y0: number, x1: number, y1: number, w: number, c: string, l: number, mm: MatOpt) => d.body.add(k.geo(sheet((u, v) => { const n = Math.hypot(x1 - x0, y1 - y0); const nx = (y1 - y0) / n, ny = -(x1 - x0) / n, o = (u - 0.5) * w; return on(x0 + (x1 - x0) * v + nx * o, y0 + (y1 - y0) * v + ny * o, l); }, 1, 6, 0.012, c), mm));
+      st(tw * 0.62, Y(0.43), -tw * 0.5, Y(0.08), 0.05, arm.trim, L + 0.008, trimOf(arm));
+      st(-tw * 0.62, Y(0.43), tw * 0.1, Y(0.24), 0.05, arm.trim, L + 0.014, trimOf(arm));
+      d.body.add(k.geo(wrap(P, [Y(0.03), Y(0.06), Y(0.095)], L + 0.012, shade(arm.trim, 0.8), { tone: (_y, i) => ({ l: [0.85, 1.2, 1][i] }), a: 0.001, b: 0.001 }), m));
+      const cape = new THREE.Group();
+      at(cape, 0, Y(0.42), -0.19 - (d.big ? 0.02 : 0), 0.08, 0, 0);
+      cape.add(k.geo(sheet((u, v) => { const a = (0.5 - u) * 2; return [a * tw * (1.05 + (1 - v) * 0.4), -(1 - v) * 0.62 + (v < 0.01 ? Math.abs(a) * 0.05 : 0), -Math.cos(a * 1.3) * (1 - v) * 0.06 + a * a * 0.05 * v - Math.cos(u * Math.PI * 6) * 0.016 * (1 - v)]; }, 6, 5, 0.02, shade(arm.color, 0.9), (_u, v) => (v < 0.05 ? arm.trim : 0.78 + v * 0.35)), m));
+      d.body.add(cape);
+      d.sway.push(cape);
+    } else {
+      // corazza: petto e schiena sagomati, spigolo centrale, lame sull'addome e scarselle sui fianchi
+      d.body.add(k.geo(wrap(P, [Y(0.14), Y(0.19), Y(0.28), Y(0.37), Y(0.42)], L, arm.color, { tone: (_y, i) => ({ l: [0.68, 0.88, 1.08, 1.2, 1.3][i] }), a: 0.001, b: 0.001 }), m));
+      for (let i = 0; i < 3; i++) d.body.add(k.geo(wrap(P, [Y(0.095 - i * 0.055), Y(0.15 - i * 0.055)], L - 0.006 + i * 0.006, shade(arm.color, 0.9 - i * 0.06), { tone: (_y, j) => ({ l: j ? 1.15 : 0.75 }), a: 0.001, b: 0.001 }), m));
+      for (const x of [-1, 1]) d.body.add(k.geo(sheet((u, v) => { const p = on((x * 0.55 + (u - 0.5) * 0.7) * tw, Y(-0.02), L + 0.012); return [p[0] * (1 + (1 - v) * 0.12), Y(-0.02) - (1 - v) * 0.13 - (v < 0.1 ? (0.5 - Math.abs(u - 0.5)) * 0.05 : 0), p[2] + (1 - v) * 0.03]; }, 3, 3, 0.016, arm.color, (_u, v) => 0.72 + v * 0.5), m));
+      const ridge = [0.16, 0.24, 0.32, 0.4].map((t, i) => { const p = on(0, Y(t), L); return { p: [0, p[1], p[2] - 0.004] as V3, w: [0.02, 0.03, 0.026, 0.014][i], d: 0.018, l: 1.2 }; });
+      d.body.add(k.loft(ridge, arm.color, m, { seg: 6 }));
+      // bordo del colore della tempra attorno a collo e vita
+      d.body.add(k.geo(wrap(P, [Y(0.135), Y(0.16)], L + 0.006, arm.trim, { a: 0.001, b: 0.001 }), trimOf(arm)), k.geo(wrap(P, [Y(0.415), Y(0.438)], L + 0.006, arm.trim, { a: 0.001, b: 0.001 }), trimOf(arm)));
+      const g = on(0, Y(0.31), L + 0.018);
+      d.body.add(at(k.mesh(new THREE.OctahedronGeometry(0.038), arm.trim, { emissive: arm.trim, ei: rare(arm) ? 1.5 : 0.35 }), ...g));
+    }
+    for (const [a, side] of [[d.armL, -1], [d.armR, 1]] as const) {
+      const p = new THREE.Group();
+      at(p, side * 0.014, 0.008, 0, 0, 0, -side * 0.34);
+      p.add(k.loft([{ p: [0, -0.07, 0], w: 0.126, d: 0.134, l: 0.75 }, { p: [0, -0.02, 0], w: 0.138, d: 0.146 }, { p: [0, 0.04, 0], w: 0.116, d: 0.124, l: 1.15 }, { p: [0, 0.082, 0], w: 0.066, d: 0.074, l: 1.3 }], arm.color, m, { seg: 9, a: 0.001, b: 0.02 }));
+      p.add(k.loft([{ p: [0, -0.078, 0], w: 0.134, d: 0.142 }, { p: [0, -0.054, 0], w: 0.139, d: 0.147 }], arm.trim, trimOf(arm), { seg: 9, a: 0.001, b: 0.001 }));
+      a.add(p);
+    }
+  }
+  const gl = worn.get('guanti');
+  if (gl) for (const [a, side] of [[d.armL, -1], [d.armR, 1]] as const) {
+    a.add(hand(k, side, -0.35, gl.color, mainOf(gl), d.big ? 1.3 : 1.16));
+    const f = d.big ? 1.2 : 1;
+    a.add(k.loft([{ p: [0, -0.36, 0.006], w: 0.062 * f, l: 0.8 }, { p: [side * 0.006, -0.3, 0.005], w: 0.079 * f }, { p: [side * 0.01, -0.245, 0], w: 0.088 * f, l: 1.2 }], gl.color, mainOf(gl), { seg: 9, a: 0.001, b: 0.001 }));
+    a.add(k.loft([{ p: [side * 0.01, -0.252, 0], w: 0.091 * f }, { p: [side * 0.01, -0.232, 0], w: 0.094 * f }], gl.trim, trimOf(gl), { seg: 9, a: 0.001, b: 0.001 }));
+  }
+  const st = worn.get('stivali');
+  if (st) for (const leg of [d.legL, d.legR]) {
+    const g = leg as THREE.Group;
+    bootOf(k, g, d.legH, st.color, st.trim, mainOf(st), 0.011, 0.44);
+    if (!soft(st)) g.add(k.loft([{ p: [0, -d.legH * 0.52, 0.1], w: 0.034, d: 0.016 }, { p: [0, -d.legH * 0.4, 0.112], w: 0.062, d: 0.03, l: 1.15 }, { p: [0, -d.legH * 0.24, 0.112], w: 0.03, d: 0.014, l: 1.3 }], st.trim, trimOf(st), { seg: 7 }));
+  }
+  const ring = worn.get('anello');
+  if (ring) {
+    // anello alla mano dell'arma: la fascetta sulle dita e la gemma accesa
+    d.armR.add(at(k.mesh(new THREE.TorusGeometry(0.022, 0.0075, 4, 9), ring.color, METAL), 0, -0.39, 0.062, Math.PI / 2, 0, 0));
+    d.armR.add(at(k.mesh(new THREE.OctahedronGeometry(0.02), ring.trim, { emissive: ring.trim, ei: 1.6 }), 0, -0.39, 0.09));
+  }
+}
+export { hat, dressGear, legOf, bootOf, hand };
+export type { Shell };
+export { loft };
