@@ -32,6 +32,7 @@ import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
 import { SeasonFx } from './seasons';
 import { FestaFx } from './festa';
+import { CLIMB_SECS, VEDETTA_H, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
 const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
@@ -84,6 +85,13 @@ interface UnitView {
   hero?: boolean;
   /** secondi da quando è uscito dalla nuvola del cambio d'eroe */
   poofIn?: number;
+  /** Torre di Guardia: quota voluta (0 a terra, in cima sulla terrazza), quota a cui è disegnato ora,
+   *  ultima posizione vista e la salita (o discesa) in corso lungo la scala esterna */
+  elevWant?: number;
+  elevY?: number;
+  lastX?: number;
+  lastZ?: number;
+  climb?: { t: number; path: [number, number, number][]; lens: number[] };
   /** scia luminosa dell'arma durante i colpi */
   ribbon?: { mesh: THREE.Mesh; samples: { a: THREE.Vector3; b: THREE.Vector3; t: number }[]; color: THREE.Color };
   /** compagno animale: specie e accessorio (se cambiano, il modello si rifà) */
@@ -2705,8 +2713,14 @@ export class GameView {
     // Camera dall'alto, un po' inclinata; si allontana sugli schermi stretti.
     const cine = this.cine;
     const follow = cine ? Math.min(1, real * 2.2) : Math.min(1, dt * 7);
-    this.camTarget.x += ((cine ? cine.x : h.x) - this.camTarget.x) * follow;
-    this.camTarget.z += ((cine ? cine.z : h.z) - this.camTarget.z) * follow;
+    // sulla scala della Torre di Guardia la camera segue il corpo che sale, poi la quota della terrazza
+    const hc = this.heroClimb;
+    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x) - this.camTarget.x) * follow;
+    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z) - this.camTarget.z) * follow;
+    const wantElev = cine ? 0 : hc ? hc.y : unitHeight(w.d, h.x, h.z);
+    this.camElev += (wantElev - this.camElev) * Math.min(1, real * (hc ? 10 : 5));
+    if (Math.abs(wantElev - this.camElev) < 0.001) this.camElev = wantElev;
+    const ce = this.camElev;
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
     // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
@@ -2727,10 +2741,10 @@ export class GameView {
     const ctz = Math.round((this.camTarget.z + kz + Math.cos(this.panoDir) * pk * 7) / pz) * pz;
     this.camera.position.set(
       ctx + (Math.sin(st * 1.7) * 0.6 + Math.sin(st * 3.1) * 0.4) * shake * 0.5,
-      Math.sin(elev) * distance + (Math.sin(st * 2.3) * 0.6 + Math.sin(st * 4.3) * 0.4) * shake * 0.5,
+      ce + Math.sin(elev) * distance + (Math.sin(st * 2.3) * 0.6 + Math.sin(st * 4.3) * 0.4) * shake * 0.5,
       ctz + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
     );
-    this.camera.lookAt(ctx, 0.5, ctz);
+    this.camera.lookAt(ctx, 0.5 + ce, ctz);
     // scossa, spinta e zoom si smorzano col tempo vero, anche durante il fermo-immagine
     this.trauma = Math.max(0, this.trauma - real * 1.6);
     this.kick.multiplyScalar(Math.exp(-real * 14));
@@ -2756,7 +2770,7 @@ export class GameView {
     }
     this.sun.target.position.copy(snap);
     this.sun.position.copy(snap).addScaledVector(this.sunDir, 40);
-    this.heroLight.position.set(h.x, 2.4, h.z + 0.4);
+    this.heroLight.position.set(h.x, 2.4 + ce, h.z + 0.4);
     // Le luci delle torce restano attaccate alla loro torcia e si accendono e spengono
     // piano: prima saltavano da una torcia all'altra e il terreno lampeggiava.
     const want = this.torches
@@ -3073,6 +3087,8 @@ export class GameView {
       let v = this.props.get(p.id);
       if (!v) {
         v = buildProp(p);
+        // in cima alla Torre di Guardia (panchine e varco della scala): in quota
+        v.root.position.y += propHeight(w.d, p.x, p.z);
         v.used = p.used && p.kind !== 'vaso' && p.kind !== 'barile';
         if ((p.kind === 'vaso' || p.kind === 'barile') && p.used) v.root.visible = false;
         // fermi come il resto del mondo: niente vertici che tremano mentre la camera scorre
@@ -3193,7 +3209,7 @@ export class GameView {
       v.step = (v.step ?? 0) + dt;
       if (v.step > 0.24) {
         v.step = 0;
-        for (let i = 0; i < 2; i++) this.particles.push({ x: u.x - Math.sin(u.face) * 0.2 + (Math.random() - 0.5) * 0.2, y: 0.06, z: u.z - Math.cos(u.face) * 0.2 + (Math.random() - 0.5) * 0.2, vx: (Math.random() - 0.5) * 0.6, vy: 0.3 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.6, life: 0, max: 0.35, size: 0.06 + Math.random() * 0.03, color: new THREE.Color('#b0a088'), g: 0.6 });
+        for (let i = 0; i < 2; i++) this.particles.push({ x: u.x - Math.sin(u.face) * 0.2 + (Math.random() - 0.5) * 0.2, y: 0.06 + (v.elevY ?? 0), z: u.z - Math.cos(u.face) * 0.2 + (Math.random() - 0.5) * 0.2, vx: (Math.random() - 0.5) * 0.6, vy: 0.3 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.6, life: 0, max: 0.35, size: 0.06 + Math.random() * 0.03, color: new THREE.Color('#b0a088'), g: 0.6 });
       }
     }
     const sc = u.scale * (u.kind === 'eroe' ? HERO_SCALE : 1);
@@ -3339,6 +3355,9 @@ export class GameView {
       }
     }
 
+    // Torre di Guardia: sulla terrazza si sta in quota; sulla scala si sale gradino per gradino
+    this.towerLift(v, u, rig, w, dt);
+
     // Barra della vita dei mostri
     if (v.bar && v.barFill) {
       const staggered = (u.stagger ?? 0) > 0;
@@ -3380,8 +3399,9 @@ export class GameView {
 
     // Macchia d'ombra: si restringe quando chi vola sale
     if (v.blob) {
-      const lift = rig.hover + Math.max(0, rig.root.position.y);
-      v.blob.position.set(u.x, 0.03, u.z);
+      const base = v.elevY ?? 0;
+      const lift = rig.hover + Math.max(0, rig.root.position.y - base);
+      v.blob.position.set(rig.root.position.x, 0.03 + base, rig.root.position.z);
       v.blob.scale.setScalar(u.scale * (u.r / 0.4) * Math.max(0.5, 1 - lift * 0.25));
     }
 
@@ -3446,6 +3466,80 @@ export class GameView {
     }
     if (u.kind === 'eroe') this.weaponTrail(v, u, dt, w);
     void w;
+  }
+
+  private climbAt = { x: 0, y: 0, z: 0, dx: 0, dz: 0 };
+  /** quota della camera (segue l'eroe in cima alla Torre di Guardia, morbida) */
+  private camElev = 0;
+  /** l'eroe sulla scala: la camera segue il suo corpo, non la casella d'arrivo */
+  private heroClimb: { x: number; z: number; y: number } | null = null;
+
+  /**
+   * Torre di Guardia. Chi sta sulla terrazza è disegnato a VEDETTA_H; quando un personaggio passa
+   * da terra alla terrazza (o il contrario) la sua figura sale (o scende) la scala esterna: un
+   * percorso a velocità costante con partenza e arrivo morbidi, gradino dopo gradino, con le gambe
+   * che si alternano e il busto proteso in salita. Vale per tutti, anche per l'amico in due.
+   */
+  private towerLift(v: UnitView, u: Unit, rig: Rig, w: World, dt: number) {
+    const tw = watchtowerOf(w.d);
+    if (!tw) {
+      v.elevY = 0;
+      return;
+    }
+    const want = unitHeight(w.d, u.x, u.z);
+    if (v.elevWant === undefined) v.elevWant = want;
+    else if (want !== v.elevWant) {
+      const up = want > v.elevWant;
+      const from = { x: v.lastX ?? u.x, z: v.lastZ ?? u.z };
+      // solo vicino alla torre è una salita vera; altrimenti (viaggi, caricamenti) si cambia e basta
+      const near = (x: number, z: number) => Math.abs(x - (tw.x0 + 3)) < 9 && Math.abs(z - (tw.y0 + 3)) < 10;
+      if (near(from.x, from.z) && near(u.x, u.z)) {
+        const path = climbPath(tw, from, { x: u.x, z: u.z }, up);
+        v.climb = { t: 0, path, lens: pathLengths(path) };
+      } else v.climb = undefined;
+      v.elevWant = want;
+    }
+    v.lastX = u.x;
+    v.lastZ = u.z;
+    const mine = u === w.hero;
+    if (!v.climb) {
+      rig.root.position.y += want;
+      v.elevY = want;
+      if (mine) this.heroClimb = null;
+      return;
+    }
+    const c = v.climb;
+    c.t += dt;
+    const k = Math.min(1, c.t / CLIMB_SECS);
+    // ease in-out: si avvia, sale a passo regolare e rallenta arrivando
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    const p = pathAt(c.path, c.lens, e, this.climbAt);
+    const L = c.lens[c.lens.length - 1];
+    const stepPh = e * L * 2.4;
+    rig.root.position.x = p.x;
+    rig.root.position.z = p.z;
+    // un piccolo saltello a ogni gradino (più marcato dove la scala sale)
+    const stair = p.y > 0.05 && p.y < VEDETTA_H - 0.05;
+    rig.root.position.y += p.y + Math.abs(Math.sin(stepPh * Math.PI)) * (stair ? 0.1 : 0.05);
+    if (Math.hypot(p.dx, p.dz) > 0.01) {
+      const f = Math.atan2(p.dx, p.dz);
+      rig.root.rotation.y = f;
+      v.face = f;
+    }
+    // gambe e braccia che si alternano; in salita il busto si piega in avanti, in discesa indietro
+    const sw = Math.sin(stepPh * Math.PI);
+    const climbUp = c.path[c.path.length - 1][1] > c.path[0][1];
+    if (rig.legL) rig.legL.rotation.x = sw * (stair ? 0.8 : 0.55) - (stair && climbUp ? 0.25 : 0);
+    if (rig.legR) rig.legR.rotation.x = -sw * (stair ? 0.8 : 0.55) - (stair && climbUp ? 0.25 : 0);
+    if (rig.armL) rig.armL.rotation.x = -sw * 0.5;
+    if (rig.armR) rig.armR.rotation.x = sw * 0.5;
+    rig.body.rotation.x += stair ? (climbUp ? 0.22 : -0.1) : 0.05;
+    v.elevY = p.y;
+    if (mine) this.heroClimb = { x: p.x, z: p.z, y: p.y };
+    if (k >= 1) {
+      v.climb = undefined;
+      if (mine) this.heroClimb = null;
+    }
   }
 
   /**

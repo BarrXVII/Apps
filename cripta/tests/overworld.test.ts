@@ -3,7 +3,10 @@ import { generateOverworld, OW_W, OW_H, G, O, REGION_IDS, LAIRS, VILLAGE, SOLID_
 import { bfs, FLOOR } from '../src/game/dungeon';
 
 const d = generateOverworld();
-const dist = bfs(d, d.start.x, d.start.y);
+const dist0 = bfs(d, d.start.x, d.start.y);
+// la terrazza della Torre di Guardia si raggiunge dalla scala esterna (si sale col pulsante "usa")
+const deck = bfs(d, d.watchtower.top.x, d.watchtower.top.y);
+const dist = dist0.map((v, i) => (v >= 0 ? v : dist0[d.watchtower.foot.y * OW_W + d.watchtower.foot.x] >= 0 && deck[i] >= 0 ? 1 : -1));
 const reach = (x: number, y: number) => dist[y * OW_W + x] >= 0;
 
 describe('mondo aperto', () => {
@@ -21,7 +24,8 @@ describe('mondo aperto', () => {
     for (const n of d.npcs) expect(reach(n.x, n.y), n.id).toBe(true);
     for (const c of d.camps) expect(reach(c.x, c.y), `campo ${c.id}`).toBe(true);
     for (const [id, l] of Object.entries(LAIRS)) expect(reach(l.x, l.y), id).toBe(true);
-    for (const p of d.props) expect(reach(p.x, p.y), p.kind).toBe(true);
+    // il varco della scala sta nei merli: ci si arriva dalla casella della terrazza accanto
+    for (const p of d.props) expect(reach(p.x, p.y) || (p.kind === 'botola' && reach(d.watchtower.top.x, d.watchtower.top.y)), p.kind).toBe(true);
     for (const c of d.chests) expect(reach(c.x, c.y)).toBe(true);
     for (const it of d.items) expect(reach(it.x, it.y), it.item).toBe(true);
     for (const l of d.landmarks) expect(reach(l.x, l.y), l.id).toBe(true);

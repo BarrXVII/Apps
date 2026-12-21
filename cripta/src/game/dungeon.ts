@@ -84,7 +84,10 @@ export type PropKind =
   | 'stanza'
   | 'freccette'
   // barili di polvere da sparo: si colpiscono ed esplodono addosso ai mostri
-  | 'barile';
+  | 'barile'
+  // la Torre di Guardia del villaggio: la scala per salire e il varco dei merli per scendere
+  | 'scala'
+  | 'botola';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 

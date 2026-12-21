@@ -9,7 +9,7 @@ import { O, type OverworldData } from '../game/overworld';
 import type { OverworldScene } from './overworld';
 
 /** Raccoglie primitive colorate e le fonde in un'unica geometria. */
-class Merge {
+export class Merge {
   private parts: THREE.BufferGeometry[] = [];
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -46,19 +46,19 @@ class Merge {
   }
 }
 
-const solidMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
-const metalMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35, metalness: 0.65, emissive: '#3a2600', emissiveIntensity: 0.35 });
-const glowMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+export const solidMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+export const metalMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35, metalness: 0.65, emissive: '#3a2600', emissiveIntensity: 0.35 });
+export const glowMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 // geometrie base riusate
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-const CYL8 = new THREE.CylinderGeometry(1, 1, 1, 8);
-const CYL6 = new THREE.CylinderGeometry(1, 1, 1, 6);
-const CONE8 = new THREE.ConeGeometry(1, 1, 8);
-const CONE4 = new THREE.ConeGeometry(1, 1, 4);
-const ICO = new THREE.IcosahedronGeometry(1, 0);
-const OCTA = new THREE.OctahedronGeometry(1, 0);
-const DODE = new THREE.DodecahedronGeometry(1, 0);
+export const BOX = new THREE.BoxGeometry(1, 1, 1);
+export const CYL8 = new THREE.CylinderGeometry(1, 1, 1, 8);
+export const CYL6 = new THREE.CylinderGeometry(1, 1, 1, 6);
+export const CONE8 = new THREE.ConeGeometry(1, 1, 8);
+export const CONE4 = new THREE.ConeGeometry(1, 1, 4);
+export const ICO = new THREE.IcosahedronGeometry(1, 0);
+export const OCTA = new THREE.OctahedronGeometry(1, 0);
+export const DODE = new THREE.DodecahedronGeometry(1, 0);
 
 /** il cerchio lunare si accende di notte o con la pioggia (lo decide il gioco) */
 let moonTarget = 0;

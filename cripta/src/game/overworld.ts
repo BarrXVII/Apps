@@ -5,6 +5,7 @@ import { CHEST_NAME } from './items';
 import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
 import type { HouseShop } from './shops';
+import { VEDETTA_SIDE, type Watchtower } from './vedetta';
 
 /** settima mappa: ancora 1,3 per lato (più spazio in ogni regione, villaggio più grande) */
 const K = 1.3;
@@ -239,6 +240,8 @@ export interface OverworldData extends DungeonData {
   arena: { x: number; y: number; r: number };
   panoramas: Panorama[];
   secrets: SecretSpot[];
+  /** la Torre di Guardia del villaggio, con la terrazza e le due panchine panoramiche in cima */
+  watchtower: Watchtower;
 }
 
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
@@ -1562,6 +1565,80 @@ export function generateOverworld(): OverworldData {
       }
   }
 
+  // 16. La Torre di Guardia: nel villaggio, a nord-ovest della piazza, su un prato libero (mai su
+  //     vie lastricate, sentieri o addosso alle case). Non usa il generatore casuale. La pianta è
+  //     un anello di muri attorno a una terrazza 5×5 (da terra non ci si entra), con la scala
+  //     esterna lungo il lato ovest: chi sale sta sulla terrazza, disegnato in quota (game/vedetta.ts).
+  const watchtower = ((): Watchtower => {
+    const S7 = VEDETTA_SIDE;
+    const busy = [...props, ...npcs, ...chests, ...lamps, ...buildings.map((b) => b.door)];
+    const ok = (x0: number, y0: number) => {
+      if (Math.hypot(x0 + 3 - cx, y0 + 4 - cy) > VILLAGE_R - 8) return false;
+      for (let y = y0 - 2; y <= y0 + S7 + 2; y++)
+        for (let x = x0 - 3; x <= x0 + S7 + 1; x++) {
+          if (!inside(x, y, 2)) return false;
+          const i = idx(x, y);
+          if (obj[i] === O.CASA || obj[i] === O.EDIFICIO || obj[i] === O.RECINTO || ground[i] === G.TAVOLATO) return false;
+          // la pianta, la scala e un giro di erba attorno: tutto calpestabile e libero da oggetti
+          if (x < x0 - 2 || x > x0 + S7 || y < y0 - 1 || y > y0 + S7 + 1) continue;
+          const g = ground[i];
+          if (tiles[i] !== FLOOR || (obj[i] && obj[i] < O.DECOR)) return false;
+          if (g === G.PIAZZA || g === G.SENTIERO || g === G.PONTE || g === G.ACQUA) return false;
+          if (busy.some((b) => b.x === x && b.y === y)) return false;
+        }
+      return true;
+    };
+    // vicino alla casa del giocatore, fra la via del nord e il recinto
+    const want = { x: cx - 11, y: cy - 42 };
+    let at = want;
+    search: for (let r = 0; r <= 30; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          if (ok(want.x + dx, want.y + dy)) {
+            at = { x: want.x + dx, y: want.y + dy };
+            break search;
+          }
+        }
+    const { x: x0, y: y0 } = at;
+    // erba pulita attorno (niente fiori o cespugli che entrano nei muri)
+    for (let y = y0 - 1; y <= y0 + S7 + 1; y++)
+      for (let x = x0 - 2; x <= x0 + S7; x++) if (obj[idx(x, y)] >= O.DECOR) obj[idx(x, y)] = O.NULLA;
+    for (let y = y0; y < y0 + S7; y++)
+      for (let x = x0; x < x0 + S7; x++) {
+        const i = idx(x, y);
+        const ring = x === x0 || y === y0 || x === x0 + S7 - 1 || y === y0 + S7 - 1;
+        ground[i] = G.PIETRA;
+        keep[i] = 1;
+        obj[i] = ring ? O.EDIFICIO : O.NULLA;
+        tiles[i] = ring ? WALL : FLOOR;
+      }
+    // la scala esterna: un muro di pietra coi gradini sopra, lungo il lato ovest
+    for (let y = y0 + 1; y < y0 + S7; y++) {
+      const i = idx(x0 - 1, y);
+      ground[i] = G.PIETRA;
+      obj[i] = O.EDIFICIO;
+      tiles[i] = WALL;
+    }
+    // il selciato ai piedi della scala
+    for (let y = y0 + S7; y <= y0 + S7 + 1; y++) for (let x = x0 - 2; x <= x0; x++) ground[idx(x, y)] = G.PIETRA;
+    const t: Watchtower = { name: 'Torre di Guardia', x0, y0, stairX: x0 - 1, foot: { x: x0 - 1, y: y0 + S7 }, top: { x: x0 + 1, y: y0 + 1 }, hatch: { x: x0, y: y0 + 1 } };
+    tiles[idx(t.foot.x, t.foot.y)] = FLOOR;
+    props.push({ x: t.foot.x, y: t.foot.y, kind: 'scala', name: t.name });
+    props.push({ x: t.hatch.x, y: t.hatch.y, kind: 'botola', name: t.name });
+    // le due panchine panoramiche in cima: una guarda il villaggio e la piazza, l'altra i prati del nord
+    const look = (x: number, y: number, tx: number, ty: number) => Math.atan2(tx - x, ty - y);
+    const views: [string, string, number, number, number][] = [
+      ['torre-vedetta-villaggio', 'Torre di Guardia — Belvedere sul villaggio', x0 + 3, y0 + S7 - 2, look(x0 + 3, y0 + S7 - 2, cx, cy)],
+      ['torre-vedetta-prati', 'Torre di Guardia — Vedetta sui prati del nord', x0 + 3, y0 + 1, Math.PI],
+    ];
+    for (const [id, name, x, y, face] of views) {
+      panoramas.push({ id, name, x, y, face, region: 'villaggio' });
+      props.push({ x, y, kind: 'sedia', name: 'Panchina panoramica', face, key: `pan:${id}` });
+    }
+    return t;
+  })();
+
   // le panchine panoramiche spostate dalle strade portano con sé il loro punto
   for (const pv of panoramas) {
     const b = props.find((p) => p.key === `pan:${pv.id}`);
@@ -1599,6 +1676,7 @@ export function generateOverworld(): OverworldData {
     arena,
     panoramas,
     secrets,
+    watchtower,
   };
   return d;
 }

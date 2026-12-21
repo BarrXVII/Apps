@@ -16,6 +16,7 @@ import type { GameView } from './render/view';
 import type { Rig } from './render/models';
 import { DigFx, buildShovel, digPose } from './render/digfx';
 import { setMoonGlow } from './render/mondo';
+import { onTerrace } from './game/vedetta';
 import { playWorld, setMusicDuck } from './audio';
 import { secretDialog, tornMapDialog } from './ui/mondo';
 
@@ -111,8 +112,17 @@ export class Mondo {
       if (r) this.secretFound(w, s.name, s.id);
       return;
     }
+    // la Torre di Guardia: passandoci accanto, un cenno alle panchine panoramiche lassù
+    const tw = this.host.map.watchtower;
+    if (tw && !this.hinted.has('torre-vedetta') && !onTerrace(this.host.map, h.x, h.z) && Math.hypot(tw.foot.x + 0.5 - h.x, tw.foot.y + 0.5 - h.z) < 3.5) {
+      const left = this.host.map.panoramas.filter((v) => v.id.startsWith('torre-vedetta') && !p.panorami?.includes(v.id)).length;
+      this.hinted.add('torre-vedetta');
+      if (left) this.host.toast(`${tw.name}: sali la scala, in cima ci sono due panchine panoramiche`, 3.5, '#ffe7a8');
+    }
     for (const v of this.host.map.panoramas) {
       if (p.panorami?.includes(v.id) || this.hinted.has(v.id)) continue;
+      // quelle in cima alla torre si annunciano solo a chi è salito
+      if (onTerrace(this.host.map, v.x + 0.5, v.y + 0.5) !== onTerrace(this.host.map, h.x, h.z)) continue;
       if (Math.hypot(v.x + 0.5 - h.x, v.y + 0.5 - h.z) < 4) {
         this.hinted.add(v.id);
         this.host.toast(`${v.name}: siediti sulla panchina e guarda il paesaggio`, 3.5, '#ffe7a8');
