@@ -14,7 +14,7 @@ import { StairsPortal } from './portal';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
-import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
+import { animateRig, tieniAsta, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
 // --- talenti e compagni ---
 import { animatePet, buildPet, evoJust, type PetRig } from './pets';
 import { EVO_TIME, PETS, type PetFx } from '../game/pets';
@@ -1688,6 +1688,7 @@ export class GameView {
         rig.body.position.z = -0.05;
         if (rig.armL) rig.armL.rotation.x = -0.75;
         if (rig.armR) rig.armR.rotation.x = -0.7;
+        tieniAsta(rig, 0.3);
       }
       // la scritta non si disegna sopra la Torre di Guardia quando la torre copre chi la porta
       const hidden = this.behindTower(n.x, 2.5, n.z);
@@ -2035,7 +2036,8 @@ export class GameView {
           const hand = new THREE.Vector3(e.x, 1.1, e.z);
           if (v?.rig.armR) {
             v.rig.root.updateMatrixWorld(true);
-            v.rig.armR.getWorldPosition(hand);
+            if (v.rig.asta && v.rig.tip) v.rig.armR.localToWorld(hand.copy(v.rig.tip));
+            else v.rig.armR.getWorldPosition(hand);
           }
           this.skillFx.release(e.id, e.pose, e.skill, e.x, e.z, e.face, e.color, e.ult, hand);
           if (v) v.tint = 'x';
@@ -2657,7 +2659,11 @@ export class GameView {
     };
     const hand = () => {
       const p = new THREE.Vector3();
-      (v.rig.armR ?? v.rig.body).getWorldPosition(p);
+      // bastoni e lance: la luce nasce dalla testa dell'arma, non dalla mano
+      if (v.rig.asta && v.rig.tip && v.rig.armR) {
+        v.rig.root.updateMatrixWorld(true);
+        v.rig.armR.localToWorld(p.copy(v.rig.tip));
+      } else (v.rig.armR ?? v.rig.body).getWorldPosition(p);
       return p;
     };
     if (s.def.attack === 'mischia') {
@@ -3488,6 +3494,7 @@ export class GameView {
         this.particles.push({ x: u.x + (Math.random() - 0.5) * 0.3, y: 0.08, z: u.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 0.8, vy: 0.4 + Math.random() * 0.4, vz: (Math.random() - 0.5) * 0.8, life: 0, max: 0.4, size: 0.07, color: new THREE.Color('#b0a088'), g: 0.6 });
       }
     }
+    if (rig.asta && (u.sit || u.leap || u.dash || u.roll)) tieniAsta(rig, u.sit ? 0.3 : 0);
     // barcolla: ondeggia sul posto, la testa ciondola
     if ((u.stagger ?? 0) > 0 && !u.dead) {
       rig.body.rotation.z += Math.sin(this.time * 7 + u.id) * 0.22;
@@ -3800,8 +3807,21 @@ export class GameView {
         o = this.makeProjectile(p);
         this.projs.set(p.id, o);
         this.scene.add(o);
+        // il colpo di un bastone parte dalla sua testa e in un attimo raggiunge la traiettoria vera
+        const r = p.kind === 'tornado' ? undefined : this.units.get(p.src)?.rig;
+        if (r?.asta && r.tip && r.armR) {
+          r.root.updateMatrixWorld(true);
+          const q = r.armR.localToWorld(r.tip.clone());
+          q.set(q.x - p.x, q.y - 0.75, q.z - p.z);
+          if (q.length() < 2.2) o.userData.via = { q, t: 0 };
+        }
       }
       o.position.set(p.x, p.kind === 'tornado' ? 0.1 : 0.75, p.z);
+      const via = o.userData.via as { q: THREE.Vector3; t: number } | undefined;
+      if (via && via.t < 0.16) {
+        o.position.addScaledVector(via.q, (1 - via.t / 0.16) ** 2);
+        via.t += dt;
+      }
       o.rotation.y = Math.atan2(p.vx, p.vz);
       // attacco base con l'aspetto del suo eroe: animazione e scia proprie
       if (p.look) {

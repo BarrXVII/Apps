@@ -4113,7 +4113,7 @@ function mysteryStock(tier: number): Offer2[] {
       name: g.name,
       desc: gearPerks(g).join(" · "),
       price: 300 + g.tier * 90,
-      icon: gearIcon(g.slot, g.color, g.trim),
+      icon: gearIcon(g.slot, g.color, g.trim, g.id),
     });
   return out;
 }

@@ -539,28 +539,33 @@ function hat(k: Kit, h: Hat, s: Skin, R: number, sway: THREE.Object3D[], shell: 
       return g;
     }
     case 'elmo-chiuso': {
-      // grande elmo a becco: visiera a cuneo con la fessura degli occhi e i fori del respiro
-      const dk = shade(s.trim, 0.55);
-      const rows: [number, number, number, number][] = [[-0.95, 0.72, 0.2, 0.68], [-0.6, 0.95, 0.12, 0.8], [-0.1, 1.12, 0.05, 0.95], [0.35, 1.14, 0, 1.05], [0.75, 0.96, -0.03, 1.14], [1.06, 0.56, -0.05, 1.22]];
-      g.add(k.loft(rows.map(([y, w, z, l]) => ({ p: [0, y * R, z * R] as V3, w: w * R, d: (w + 0.02) * R, n: 2.2, l })), s.trim, METAL, { seg: 14, a: 0.05 * R, b: 0.14 * R }));
-      const zf = (x: number, y: number) => {
-        const i = rows.findIndex((r) => r[0] * R > y);
-        const a = rows[Math.max(0, i - 1)], b = rows[Math.max(0, i)];
-        const t = (y / R - a[0]) / Math.max(0.01, b[0] - a[0]);
-        const w = a[1] + (b[1] - a[1]) * t;
-        return (a[2] + (b[2] - a[2]) * t + (w + 0.02) * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x / R) / w), 2.2)), 1 / 2.2)) * R;
-      };
-      // spigolo centrale della visiera
-      g.add(k.loft([[-0.8, 0.98], [-0.35, 1.26], [0.12, 1.3], [0.42, 1.2]].map(([y, z], i) => ({ p: [0, y * R, (z - 0.06) * R] as V3, w: [0.04, 0.09, 0.09, 0.04][i] * R, d: 0.09 * R, l: 1.1 })), s.trim, METAL, { seg: 6 }));
-      const slit = (w: number, hh: number, l: number, c: string, m?: MatOpt) => {
-        for (const x of [-1, 1]) g.add(k.geo(ribbon((x > 0 ? [0.1, 0.35, 0.62, 0.86] : [-0.86, -0.62, -0.35, -0.1]).map((u) => [u * R * w, (0.16 + Math.abs(u) * 0.12) * R]), hh * R, zf, l, c, x > 0 ? 0.7 : 0.4, x > 0 ? 0.4 : 0.7), m));
-      };
-      slit(1, 0.26, 0.008, '#08070a');
-      if (s.eyes) slit(0.92, 0.14, 0.015, shade(s.eyes, 0.85), { emissive: s.eyes, ei: 1.6 });
-      else for (const x of [-1, 1]) g.add(k.geo(decal(oval(x * 0.36 * R, 0.2 * R, 0.07 * R, 0.05 * R, 2, 6), zf, 0.015, '#f0e8d8')));
-      for (const x of [-1, 1]) for (let i = 0; i < 3; i++) g.add(k.geo(decal(oval(x * (0.24 + i * 0.13) * R, (-0.36 + i * 0.03) * R, 0.035 * R, 0.09 * R, 2, 6), zf, 0.008, '#0c0b10')));
-      g.add(band(-0.86, 0.14, 0.3, dk, METAL));
-      for (const x of [-1, 1]) g.add(horn([[x * 0.95, 0.55, -0.05], [x * 1.45, 0.75, -0.1], [x * 1.62, 1.25, -0.05]], 0.2, dk, METAL, 6, mix(s.trim, '#ffffff', 0.3)));
+      // grande elmo a secchio: quadrato coi bordi smussati, tetto piatto, fessura larga che arde,
+      // croce di rinforzo, fori del respiro e chiodi. Chiude tutta la testa: niente barba, niente corna
+      const dk = shade(s.trim, 0.5), hi = mix(s.trim, '#ffffff', 0.28);
+      const N = 4.6;
+      const rows: [number, number, number][] = [[-1.0, 1.04, 0.62], [-0.86, 1.1, 0.8], [-0.2, 1.17, 0.94], [0.5, 1.2, 1.04], [0.92, 1.16, 1.02], [1.03, 1.05, 0.62]];
+      const zc = 0.02;
+      g.add(k.loft(rows.map(([y, w, l]) => ({ p: [0, y * R, zc * R] as V3, w: w * R, d: (w + 0.02) * R, n: N, l })), s.trim, METAL, { seg: 24, a: 0.02 * R, b: 0.06 * R }));
+      const largo = (y: number) => { let i = 0; while (i < rows.length - 2 && y > rows[i + 1][0]) i++; const [y0, w0] = rows[i], [y1, w1] = rows[i + 1]; return w0 + (w1 - w0) * Math.max(0, Math.min(1, (y - y0) / (y1 - y0))); };
+      const zf = (x: number, y: number) => { const w = largo(y / R); return (zc + (w + 0.02) * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x / R) / w), N)), 1 / N)) * R; };
+      // fasce di ferro: bordo del tetto, sotto gli occhi e orlo svasato sulle spalle
+      for (const [y, h, c, l] of [[0.9, 0.17, hi, 0.05], [-0.02, 0.13, dk, 0.045], [-0.93, 0.16, hi, 0.06]] as const)
+        g.add(k.loft([-1, 0, 1].map((q) => ({ p: [0, (y + q * h * 0.5) * R, zc * R] as V3, w: (largo(y) + l - (q ? 0.02 : 0)) * R, d: (largo(y) + l + 0.02 - (q ? 0.02 : 0)) * R, n: N, l: q < 0 ? 0.85 : q ? 1 : 1.15 })), c, METAL, { seg: 24, a: 0.001, b: 0.001 }));
+      // la costola davanti, dal tetto al mento: con la fascia forma la croce
+      for (const [y0, y1] of [[0.56, 0.95], [-0.94, 0.1]]) g.add(k.loft([y0, (y0 + y1) / 2, y1].map((y) => ({ p: [0, y * R, zf(0, y * R) + 0.015 * R] as V3, w: 0.11 * R, d: 0.06 * R, n: 4, l: 1.05 })), dk, METAL, { seg: 8 }));
+      // il tetto: due costole in croce e la borchia, così dall'alto non è una lastra vuota
+      for (const x of [1, 0]) g.add(k.loft([-1.02, -0.5, 0, 0.5, 1.02].map((u) => ({ p: [x ? u * R : 0, (1.09 - Math.abs(u) * 0.05) * R, ((x ? 0 : u) + zc) * R] as V3, w: 0.1 * R, d: 0.05 * R, n: 4, l: 1 })), hi, METAL, { seg: 6, side: x ? [0, 0, 1] : [1, 0, 0] }));
+      g.add(k.loft([{ p: [0, 1.08 * R, zc * R], w: 0.24 * R }, { p: [0, 1.17 * R, zc * R], w: 0.17 * R, l: 1.15 }], dk, METAL, { seg: 10, b: 0.04 * R }));
+      // la fessura: una sola, larga e buia, con la luce dentro
+      const fessura = (w: number, hh: number, l: number, c: string, m?: MatOpt) => g.add(k.geo(ribbon([-1, -0.72, -0.4, 0, 0.4, 0.72, 1].map((u) => [u * w * R, 0.33 * R]), hh * R, zf, l, c, 0.75, 0.75), m));
+      fessura(1.0, 0.38, 0.008, '#07060a');
+      if (s.eyes) fessura(0.9, 0.23, 0.0155, mix(s.eyes, '#ffffff', 0.25), { emissive: s.eyes, ei: 1.9 });
+      else for (const x of [-1, 1]) g.add(k.geo(decal(oval(x * 0.4 * R, 0.33 * R, 0.17 * R, 0.1 * R, 2.4, 8), zf, 0.0155, '#f0e8d8')), k.geo(decal(oval(x * 0.39 * R, 0.33 * R, 0.07 * R, 0.09 * R, 2, 6), zf, 0.022, '#2a1c14')));
+      // fori del respiro in due file e chiodi sulle fasce
+      for (const x of [-1, 1]) for (let i = 0; i < 6; i++) g.add(k.geo(decal(oval(x * (0.32 + (i % 3) * 0.2) * R, (-0.36 - Math.floor(i / 3) * 0.24) * R, 0.045 * R, 0.075 * R, 2, 6), zf, 0.008, '#0c0b10')));
+      for (const y of [0.9, -0.93]) for (const x of [-0.85, -0.42, 0.42, 0.85]) g.add(at(k.sph(0.05 * R, dk, METAL, 5), x * R, y * R, zf(x * R, y * R) + 0.05 * R));
+      // un filo all'indietro: dall'alto, com'è inquadrato il gioco, la fessura si legge
+      g.rotation.x = -0.1;
       return g;
     }
     case 'parka':
@@ -675,11 +680,13 @@ function hat(k: Kit, h: Hat, s: Skin, R: number, sway: THREE.Object3D[], shell: 
       g.add(band(0.5, 0.16, 0.13, shade(s.second, 0.8)));
       return g;
     case 'cuoco': {
-      // toque: fascia alta e sbuffo morbido a pieghe che ricade di lato
+      // toque: fascia alta e la nuvola di stoffa a sbuffi, com'è da sempre il cappello della cuoca
       const w = '#efe8da';
-      g.add(k.loft([{ p: [0, 0.5 * R, -0.05 * R], w: 0.98 * R, l: 0.86 }, { p: [0, 0.96 * R, -0.05 * R], w: 0.92 * R }], w, undefined, { seg: 12, a: 0.001 }));
-      g.add(k.loft([{ p: [0, 0.52 * R, -0.05 * R], w: 1.01 * R }, { p: [0, 0.66 * R, -0.05 * R], w: 1.0 * R }], '#9c1c24', undefined, { seg: 12, a: 0.001, b: 0.001 }));
-      g.add(k.loft([{ p: [0, 0.92 * R, -0.05 * R], w: 0.9 * R, l: 0.72, f: 0.02 }, { p: [0.02 * R, 1.14 * R, -0.06 * R], w: 1.2 * R, d: 1.14 * R, f: 0.07, l: 0.92 }, { p: [0.08 * R, 1.46 * R, -0.08 * R], w: 1.16 * R, d: 1.1 * R, f: 0.07 }, { p: [0.14 * R, 1.7 * R, -0.1 * R], w: 0.78 * R, d: 0.74 * R, f: 0.05, l: 1.05 }], w, undefined, { seg: 18, folds: 6, b: 0.1 * R }));
+      g.add(k.loft([{ p: [0, 0.5 * R, -0.05 * R], w: 0.98 * R, l: 0.86 }, { p: [0, 1.02 * R, -0.05 * R], w: 0.95 * R }], w, undefined, { seg: 14, a: 0.001 }));
+      g.add(k.loft([{ p: [0, 0.52 * R, -0.05 * R], w: 1.01 * R }, { p: [0, 0.68 * R, -0.05 * R], w: 1.0 * R }], '#9c1c24', undefined, { seg: 14, a: 0.001, b: 0.001 }));
+      const sbuffo = (x: number, y: number, z: number, r: number, l: number) => g.add(k.loft([[-0.75, 0.62, 0.74], [-0.25, 0.97, 0.9], [0.3, 0.94, 1.04], [0.78, 0.55, 1.12]].map(([q, u, t]) => ({ p: [x * R, (y + q * r) * R, z * R] as V3, w: u * r * R, l: t * l })), w, undefined, { seg: 9, a: 0.12 * r * R, b: 0.22 * r * R }));
+      for (let i = 0; i < 6; i++) { const t = (i / 6) * Math.PI * 2 + 0.3; sbuffo(Math.sin(t) * 0.62, 1.28 + (i % 2) * 0.07, Math.cos(t) * 0.62 - 0.05, 0.52, i % 2 ? 1 : 0.93); }
+      sbuffo(0.04, 1.62, -0.08, 0.66, 1.03);
       return g;
     }
     case 'cilindro': {
@@ -861,7 +868,7 @@ function legOf(k: Kit, L: number, pants: string, boot: string, big: boolean, pla
 
 export interface HeroParts {
   /** arma in mano, scudo e stile d'attacco: li dà il file delle armi */
-  weapon(k: Kit, s: Skin): { main: THREE.Object3D; off: THREE.Object3D | null; offPose: number; runes: THREE.Object3D | null };
+  weapon(k: Kit, s: Skin): { main: THREE.Object3D; off: THREE.Object3D | null; offPose: number; runes: THREE.Object3D | null; asta?: boolean };
 }
 
 /** capelli e occhi di ogni eroe: restano gli stessi con ogni skin, così il viso si riconosce */
@@ -1283,6 +1290,24 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
       }
     });
   }
+  let asta: Rig['asta'];
+  if (w.asta) {
+    // bastoni, lance, falci: l'arma gira sul polso (vedi tieniAsta), quindi resta un pezzo a sé.
+    // Servono il calcio (la fine senza testa) e la punta nelle sue coordinate
+    w.main.userData.unito = true;
+    const inv = w.main.matrixWorld.clone().invert();
+    const punta = tip.clone().applyMatrix4(inv);
+    let calcio = 0;
+    const v = new THREE.Vector3();
+    w.main.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.parent === w.runes) return;
+      const pos = m.geometry.attributes.position;
+      const q = inv.clone().multiply(m.matrixWorld);
+      for (let i = 0; i < pos.count; i++) calcio = Math.max(calcio, v.fromBufferAttribute(pos, i).applyMatrix4(q).y);
+    });
+    asta = { o: w.main, calcio, punta, spalla: shoulderY, su: 1, tot: -2.9 };
+  }
   if (w.off) {
     w.off.rotation.x = w.offPose;
     w.off.position.y = -0.38;
@@ -1314,8 +1339,9 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
     // maschera di stoffa che fascia naso e mento seguendo il viso, col bordo chiaro e il nodo dietro
     head.add(k.geo(sheet((u, v) => { const a = (u - 0.5) * 3.7; const y = -0.9 + v * (0.74 + Math.cos(a) * 0.05); return onHead(headR, a, y, 0.055 + Math.max(0, Math.cos(a)) * 0.05 * Math.sin(v * Math.PI)); }, 14, 4, 0.03 * headR, second, (u, v) => (v > 0.99 ? 1.9 : 0.72 + v * 0.45) * (Math.abs(u - 0.5) < 0.04 ? 1.12 : 1))));
   }
-  if (ex.has('barba')) beard(k, head, headR, look.color);
   const helm = worn.get('elmo');
+  // l'elmo chiuso copre tutto il viso: la barba non spunta
+  if (ex.has('barba') && !(hatKind === 'elmo-chiuso' && !helm)) beard(k, head, headR, look.color);
   const crown = !!helm && helm.id.startsWith('corona');
   const closedIn = ['cappuccio', 'velo', 'pelle-lupo'].includes(hatKind);
   const softHelm = !!helm && !crown && /cappuccio/.test(helm.id);
@@ -1383,7 +1409,7 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
 
   body.scale.setScalar(sc);
   const pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
-  return { root, body, legL, legR, armL, armR, head, wings, sway, spin: w.runes ? [w.runes] : undefined, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', tip, pain: pain.children.length && !closed ? pain : undefined };
+  return { root, body, legL, legR, armL, armR, head, wings, sway, spin: w.runes ? [w.runes] : undefined, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', tip, asta, pain: pain.children.length && !closed ? pain : undefined };
 }
 
 function tailUnder(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, style: HairStyle, c: string, trim: string) {

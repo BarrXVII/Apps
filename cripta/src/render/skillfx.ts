@@ -624,7 +624,7 @@ export class SkillFx {
         g.add(core, star, inner);
       } else if (color === '#ffb703') {
         // la bombona: nera, con la miccia accesa
-        const bomb = new THREE.Mesh(loft([{ p: [0, -0.46, 0], w: 0.3 }, { p: [0, -0.22, 0], w: 0.5 }, { p: [0, 0.05, 0], w: 0.55 }, { p: [0, 0.34, 0], w: 0.43 }, { p: [0, 0.5, 0], w: 0.22 }], '#ffffff', { seg: 14 }), new THREE.MeshStandardMaterial({ color: '#1d1b22', roughness: 0.4, metalness: 0.5 }));
+        const bomb = new THREE.Mesh(loft([{ p: [0, -0.46, 0], w: 0.3 }, { p: [0, -0.22, 0], w: 0.5 }, { p: [0, 0.05, 0], w: 0.55 }, { p: [0, 0.34, 0], w: 0.43 }, { p: [0, 0.5, 0], w: 0.22 }], '#ffffff', { seg: 14 }), new THREE.MeshStandardMaterial({ color: '#1d1b22', roughness: 0.4, metalness: 0.5, flatShading: true }));
         // collo rivettato, orlo svasato e la miccia attorcigliata
         const cap = new THREE.Mesh(
           mergeGeometries([
@@ -632,7 +632,7 @@ export class SkillFx {
             loft(curve([[0, 0.64, 0], [0.05, 0.72, 0.02], [0, 0.78, 0.04], [0.03, 0.84, 0]], 6).map((q) => ({ p: q, w: 0.028 })), '#ffffff', { seg: 5 }),
             ...[0, 1, 2, 3].map((i) => loft([{ p: [Math.cos(i * 1.57) * 0.18, 0.55, Math.sin(i * 1.57) * 0.18], w: 0.03 }, { p: [Math.cos(i * 1.57) * 0.21, 0.55, Math.sin(i * 1.57) * 0.21], w: 0.02 }], '#ffffff', { seg: 6 })),
           ])!,
-          new THREE.MeshStandardMaterial({ color: '#7a6c5c', metalness: 0.5 }),
+          new THREE.MeshStandardMaterial({ color: '#7a6c5c', metalness: 0.5, flatShading: true }),
         );
         const fuse = glowSprite(flareTex(), '#ffd166', 0.6, 1);
         fuse.userData.spin = 9;

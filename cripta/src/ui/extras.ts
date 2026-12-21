@@ -16,6 +16,7 @@ import { coinIcon, fmt, h } from './dom';
 import { FISH, FISH_DEF, FISH_RARITY, fishValue, fmtKg, sizeLabel, type Catch } from '../game/fish';
 import { catchPreview } from '../render/fishmodel';
 import { gearIcon, itemIcon } from './icons';
+import { enemyFace } from '../render/portraits';
 
 // ───────────────────────── cornice comune ─────────────────────────
 
@@ -100,7 +101,7 @@ function bar(n: number, goal: number) {
 
 // ───────────────────────── equipaggiamento ─────────────────────────
 
-const gIcon = (g: GearDef) => gearIcon(g.slot, g.color, g.trim);
+const gIcon = (g: GearDef) => gearIcon(g.slot, g.color, g.trim, g.id);
 
 /** "Nuovo pezzo!": come per le armi, con chi può indossarlo subito. */
 export function gearFoundDialog(parent: HTMLElement, p: Profile, g: GearDef, onPick: (heroId: string | null) => void) {
@@ -150,9 +151,22 @@ export interface BestiaryHooks {
   onClose(): void;
 }
 
-/** Medaglione del mostro: i suoi due colori, con l'iniziale incisa (o un punto di domanda). */
-function beastBadge(color: string, accent: string, glyph: string, boss: boolean) {
-  return h('span', { class: `beast${boss ? ' boss' : ''}`, style: `--c1:${color};--c2:${accent}` }, glyph);
+/** Medaglione del mostro: i suoi due colori col suo volto (o un punto di domanda finché non lo si conosce). */
+function beastBadge(color: string, accent: string, glyph: string, boss: boolean, id?: string) {
+  const el = h('span', { class: `beast${boss ? ' boss' : ''}`, style: `--c1:${color};--c2:${accent}` }, glyph);
+  if (id) volti.push([el, id]), volti.length === 1 && requestAnimationFrame(unVolto);
+  return el;
+}
+/** i volti si disegnano uno per fotogramma: l'elenco si apre subito, l'iniziale resta finché il volto è pronto */
+const volti: [HTMLElement, string][] = [];
+function unVolto() {
+  const t = performance.now();
+  // quelli già disegnati escono dalla memoria: se ne sistemano quanti ne stanno in pochi millisecondi
+  while (volti.length && performance.now() - t < 5) {
+    const [el, id] = volti.shift()!;
+    if (el.isConnected) el.replaceChildren(h('img', { src: enemyFace(id), alt: '' }));
+  }
+  if (volti.length) requestAnimationFrame(unVolto);
 }
 
 /** Rivincite: grado, vittorie, tempo migliore e quando torna il boss. */
@@ -187,7 +201,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
         const k = knowledge(kills, !!e.boss);
         P.left.append(
           row({
-            icon: beastBadge(k ? e.color : '#2a2228', k ? e.accent : '#4a4048', k ? e.name[0] : '?', !!e.boss),
+            icon: beastBadge(k ? e.color : '#2a2228', k ? e.accent : '#4a4048', k ? e.name[0] : '?', !!e.boss, k ? e.id : undefined),
             name: k ? e.name : '???',
             sub: k ? homesOf(e.id).map((r) => REGIONS[r].name).join(', ') : 'Non ancora incontrato',
             tag: e.boss && bossVictories(p, e.id) ? `${bossVictories(p, e.id)} vitt.` : kills ? `×${kills}` : '',
@@ -211,7 +225,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
       }
       const st = statsAt(e);
       P.right.append(
-        h('div', { class: 'x-big' }, beastBadge(e.color, e.accent, e.name[0], !!e.boss), h('div', null, h('b', null, e.name), h('small', null, e.boss ? 'Ombra · boss' : `Livello ${st.tier}`))),
+        h('div', { class: 'x-big' }, beastBadge(e.color, e.accent, e.name[0], !!e.boss, e.id), h('div', null, h('b', null, e.name), h('small', null, e.boss ? 'Ombra · boss' : `Livello ${st.tier}`))),
         h('p', { class: 'inv-desc' }, `Vive in: ${homesOf(e.id).map((r) => REGIONS[r].name).join(', ')}. Sconfitti: ${kills}.`),
         k >= 2
           ? h('ul', { class: 'inv-fx' }, h('li', null, `Vita ${fmt(st.hp)}`), h('li', null, `Attacco ${fmt(st.atk)}`), h('li', null, `Difesa ${e.def}`), h('li', null, `Lascia circa ${e.coins * (1 + st.tier) } monete`))

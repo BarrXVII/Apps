@@ -42,6 +42,12 @@ export interface Rig {
   style?: AttackStyle;
   /** punta dell'arma nello spazio del braccio destro: da qui parte la scia dei colpi */
   tip?: THREE.Vector3;
+  /**
+   * armi lunghe (bastoni, lance, falci): l'oggetto in mano, quanto è lungo il calcio, la punta nelle
+   * sue coordinate e l'altezza della spalla. `su` 1 = testa in alto, 0 = puntata al bersaglio;
+   * `tot` = angolo dell'arma rispetto al busto (-π in piedi, -π/2 dritta davanti).
+   */
+  asta?: { o: THREE.Object3D; calcio: number; punta: THREE.Vector3; spalla: number; su: number; tot: number };
   /** peso (1 = un eroe): chi pesa parte e si ferma piano, chi è leggero scatta */
   mass?: number;
   /** faccia di dolore (occhi strizzati, bocca aperta): si vede per un attimo quando viene colpito */
@@ -212,6 +218,31 @@ const WEAPON_STYLE: Record<Weapon, AttackStyle> = {
   nessuna: 'artiglio',
 };
 
+/** armi lunghe: ferme e in cammino si tengono in piedi, con la testa in alto */
+const ASTE = new Set<Weapon>(['bastone-fiori', 'bastone-vento', 'bastone-ghiaccio', 'scettro-ossa', 'lancia', 'tridente', 'falce']);
+
+/**
+ * Tiene l'arma lunga all'angolo voluto qualunque cosa faccia il braccio: a riposo sta in piedi col
+ * calcio vicino a terra, negli attacchi la testa va verso il bersaglio. Si richiama dopo ogni posa
+ * che muove il braccio destro (seduto, scatto, capriola).
+ */
+export function tieniAsta(rig: Rig, giu = 0) {
+  const a = rig.asta;
+  if (!a || !rig.armR) return;
+  const rx = rig.armR.rotation.x;
+  const su = a.su;
+  a.o.rotation.x = a.tot - rx;
+  // la testa pende un poco in fuori: non passa mai dentro il cappello
+  a.o.rotation.z = su * (0.2 + rig.armR.rotation.z);
+  // la mano scorre sull'asta: in piedi il calcio non entra nel terreno
+  const mano = a.spalla - giu - 0.38 * Math.cos(rx);
+  const s = Math.max(0, a.calcio * Math.cos(a.tot + Math.PI) - mano + 0.035) * su;
+  const r = a.o.rotation.x;
+  a.o.position.set(0, -0.38 - Math.cos(r) * s, 0.05 - Math.sin(r) * s);
+  a.o.updateMatrix();
+  rig.tip?.copy(a.punta).applyMatrix4(a.o.matrix);
+}
+
 /** Aspetto di un'arma trovata nel mondo: quale modello e di che colore brilla. */
 export interface WeaponLook {
   look: Weapon;
@@ -330,7 +361,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
     weapon(kk) {
       const main = weapon(kk, wKind, ws);
       // lo scudo resta dritto con la faccia in avanti; pugnale e artigli seguono la mano come l'arma
-      return { main, runes: forgeDeco(kk, main, arma), off: offhand(kk, wKind, ws), offPose: wKind === 'spada-scudo' ? 0 : -Math.PI / 2.4 };
+      return { main, runes: forgeDeco(kk, main, arma), off: offhand(kk, wKind, ws), offPose: wKind === 'spada-scudo' ? 0 : -Math.PI / 2.4, asta: ASTE.has(wKind) };
     },
   });
   rig.style = WEAPON_STYLE[wKind];
@@ -1094,10 +1125,33 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     rig.armL.rotation.x = lx;
     rig.armL.rotation.z = lz;
   }
+  if (rig.asta) {
+    // quanto conta il colpo (sale di scatto, scende piano) e dove deve guardare la testa dell'arma
+    const inCast = charge >= 0 || (!!castPose && castAnim < 0.55);
+    const rel = castPose && charge < 0 && inCast ? 1 - easeInOutSine(castAnim / 0.55) : 0;
+    const punta = charge >= 0 && (castPose === 'tiro' || castPose === 'scatto' || castPose === 'turbine' || castPose === 'lancio');
+    const vuole = Math.max(env, rel, punta ? clamp01(charge * 3) : 0);
+    const a = rig.asta;
+    const w = 1 - a.su;
+    const nw = w + (vuole - w) * Math.min(1, dt * (vuole > w ? 26 : 9));
+    a.su = 1 - nw;
+    let mira = -1.5;
+    if (ap < 1) {
+      if (style === 'affondo') mira = combo === 3 ? -1.9 + 0.58 * sw : -1.6 + 0.1 * sw;
+      else if (style === 'incanto') mira = combo === 2 ? -1.55 : -(1.45 + (combo === 3 ? 1.35 : 0.9) * (1 - sw));
+      else mira = rx - 1.31; // la falce segue il braccio, come le spade
+    } else if (castPose === 'turbine') mira = -1.5;
+    a.tot = -2.88 + Math.sin(ms.ph) * mv * 0.05 + ms.lean * -0.5 + (mira + 2.88) * nw;
+    // la mano che regge l'asta sta un po' avanti e in fuori, e camminando quasi non dondola
+    const fermo = 1 - Math.max(nw, inCast ? 1 : 0, cast);
+    rx += fermo * (-0.36 - armWalk * 0.72);
+    rz += fermo * 0.3;
+  }
   if (rig.armR) {
     rig.armR.rotation.x = rx;
     rig.armR.rotation.z = rz;
   }
+  tieniAsta(rig);
   if (rig.extraLegs) {
     const quad = rig.kind === 'quadrupede';
     rig.extraLegs.forEach((l, i) => {

@@ -405,7 +405,7 @@ export function itemIcon(id: string): string {
     g.fillRect(x, y, 1, 1);
   };
   const gear = ITEM_BY_ID[id]?.gear;
-  if (gear) return gearIcon(gear.slot, gear.color, gear.trim);
+  if (gear) return gearIcon(gear.slot, gear.color, gear.trim, id);
   (DRAW[id] ?? ((p: Px) => bottle(p, ITEM_BY_ID[id]?.boost?.color ?? '#cccccc', false)))(px);
   const url = cv.toDataURL();
   cache.set(id, url);
@@ -413,8 +413,8 @@ export function itemIcon(id: string): string {
 }
 
 /** Icona di un pezzo d'equipaggiamento (elmo, armatura, guanti, stivali, anello) nei suoi colori. */
-export function gearIcon(slot: 'elmo' | 'armatura' | 'guanti' | 'stivali' | 'anello', color: string, trim: string): string {
-  const key = `gear:${slot}:${color}:${trim}`;
+export function gearIcon(slot: 'elmo' | 'armatura' | 'guanti' | 'stivali' | 'anello', color: string, trim: string, id?: string): string {
+  const key = `gear:${id === 'berretto-nebbie' ? id : slot}:${color}:${trim}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const cv = document.createElement('canvas');
@@ -424,7 +424,26 @@ export function gearIcon(slot: 'elmo' | 'armatura' | 'guanti' | 'stivali' | 'ane
     g.fillStyle = c;
     g.fillRect(x, y, 1, 1);
   };
-  if (slot === 'elmo') {
+  if (id === 'berretto-nebbie') {
+    // il berretto di Barrù di tre quarti: davanti nero con la toppa, dietro in rete crema, visiera con le cuciture
+    const col: Record<string, string> = { o: '#0c0c12', n: '#3c3e4e', l: '#6e7188', c: trim, d: shade(trim, -0.28), w: '#fffaf0', k: '#1c1c26' };
+    [
+      '................',
+      '......oooo......',
+      '....oocllnoo....',
+      '...ocdcllnnno...',
+      '..ocdcdlnnnnno..',
+      '..odcdclccccno..',
+      '.ocdcdclckkwcno.',
+      '.odcdcdckwwkcno.',
+      '.ocdcdclccccnno.',
+      '.okkkkkknnnnnnoo',
+      '..oooookllllllno',
+      '.......ownwnwnwo',
+      '........onnnnnno',
+      '.........oooooo.',
+    ].forEach((r, y) => [...r].forEach((q, x) => col[q] && px(x, y + 1, col[q])));
+  } else if (slot === 'elmo') {
     blob(px, [[2, 5, 10], [3, 3, 12], [4, 2, 13], [5, 2, 13], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 3, 12], [12, 3, 5], [12, 10, 12], [13, 3, 5], [13, 10, 12]], color);
     for (let x = 4; x <= 11; x++) px(x, 8, '#101018');
     px(7, 9, '#101018');
