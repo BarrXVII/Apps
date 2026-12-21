@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { EnemyDef } from '../game/enemies';
 import { at, group, shade, type Kit, type Rig } from './models';
-import { curve, decal, onProfile, oval, profile, ribbon, sheet, wrap, type LoftOpts, type Profile, type Ring, type V3 } from './forme';
+import { curve, decal, onProfile, oval, profile, ribbon, sheet, wrap, type LoftOpts, type Profile, type Ring, type V3 } from './forme-corpi';
 import { palpebre } from './viso';
 import { BONE, IRON, LEATHER, METAL, WOOD, hand, mix } from './umani';
 import { annegato, bossAres, bossRatto, cinghiale, ghoul, goblin, mummia, rospo, scheletro, sciamano, topo, troll, yeti } from './mostri2';

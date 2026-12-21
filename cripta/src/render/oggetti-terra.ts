@@ -3,7 +3,7 @@
 // vertici, lo stesso materiale dei personaggi): costa un disegno e non compila shader in gioco.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { curve, decal, loft, oval, sheet, type LoftOpts, type Ring, type V3 } from './forme';
+import { curve, decal, loft, oval, sheet, type LoftOpts, type Ring, type V3 } from './forme-corpi';
 
 type MatO = { rough?: number; metal?: number; emissive?: string; ei?: number };
 

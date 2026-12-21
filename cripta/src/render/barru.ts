@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Kit, at, ENEMY_BUILDERS, type Rig } from './models';
 import { berretto, minuto, sbuffi, scritta, stendi } from './berretto';
-import { curve, decal, onProfile, oval, profile, sheet, type V3 } from './forme';
+import { curve, decal, onProfile, oval, profile, sheet, type V3 } from './forme-corpi';
 import { limb } from './mostri';
 import { METAL, OSSA, hand, mix, naso, pelleDi, ricciolo, righeDi, rilievoDi, testaUmana, type Ossa, type Tinta } from './umani';
 import { jaggedGeo, puffTex } from './fxtex';

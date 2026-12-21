@@ -4,7 +4,7 @@
 // (warmObjects lo mette nel warmUp della vista).
 import * as THREE from 'three';
 import { Kit, at, compactRig, outline, shade, type Rig } from './models';
-import { curve, profile, sheet, type V3 } from './forme';
+import { curve, profile, sheet, type V3 } from './forme-corpi';
 import { puffTex } from './fxtex';
 import { minuto } from './berretto';
 import { limb, tufts } from './mostri';

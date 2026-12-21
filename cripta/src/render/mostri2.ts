@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { palpebre } from './viso';
 import { at, group, shade, type Kit, type Rig } from './models';
-import { curve, decal, onProfile, oval, profile, ribbon, sheet, wrap, type V3 } from './forme';
+import { curve, decal, onProfile, oval, profile, ribbon, sheet, wrap, type V3 } from './forme-corpi';
 import { BONE, IRON, LEATHER, METAL, WOOD, hand, hat, mix } from './umani';
 import { bocca, cinghia, cinta, coda, corpo, limb, occhi, orecchio, piede, spike, stracci, testa, tufts, zampe, type Ctx } from './mostri';
 

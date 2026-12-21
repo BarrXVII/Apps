@@ -4,8 +4,8 @@
  * schegge di roccia, onde d'urto). Skill usate: natural-motion e game-feel.
  */
 import * as THREE from 'three';
-import { incudine } from './oggetti';
-import { curve, loft } from './forme';
+import { incudine } from './oggetti-terra';
+import { curve, loft } from './forme-corpi';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rig } from './models';
 import type { CastPose } from '../game/castfx';

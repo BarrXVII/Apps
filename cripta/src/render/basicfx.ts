@@ -5,7 +5,7 @@
  * Mai forme piene: luce sfumata, scie, particelle. Skill usate: game-feel, natural-motion.
  */
 import * as THREE from 'three';
-import { freccia } from './oggetti';
+import { freccia } from './oggetti-terra';
 import type { Projectile } from '../game/combat';
 import type { FxParticle } from './skillfx';
 import { arcGeometry, arcTex, flareTex, gearTex, glowMat, glowSprite, glowTex, noteTex, puffTex, quadGeo, spireGeo, streakTex } from './fxtex';

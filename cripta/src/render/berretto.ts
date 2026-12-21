@@ -3,7 +3,7 @@
 // Lo porta il gigante e, vinto il premio, qualsiasi eroe.
 import * as THREE from 'three';
 import type { Kit } from './models';
-import { curve, decal, loft, oval, sheet, stroke, type V3 } from './forme';
+import { curve, decal, loft, oval, sheet, stroke, type V3 } from './forme-corpi';
 
 export const CREMA = '#efe4c8';
 const NERO = '#30323a';

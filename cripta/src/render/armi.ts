@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Skin, Weapon } from '../game/heroes';
 import { at, group, shade, type Kit } from './models';
-import { sheet, type V3 } from './forme';
+import { sheet, type V3 } from './forme-corpi';
 import { BONE, IRON, LEATHER, METAL, WOOD, glowOf, mix, skull } from './umani';
 import { limb, spike } from './mostri';
 

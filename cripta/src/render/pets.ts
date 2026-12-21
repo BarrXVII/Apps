@@ -8,7 +8,7 @@ import { minuto } from './berretto';
 import type { Unit } from '../game/combat';
 import { EVO_SCALE, EVO_TIME, PET_ACC_BY_ID, PET_BY_ID, type PetFx, type PetSpecies } from '../game/pets';
 import { Kit, at, group, outline, compactRig, type Rig } from './models';
-import { profile, sheet, type V3 } from './forme';
+import { profile, sheet, type V3 } from './forme-corpi';
 import { alaMembrana } from './mostri3';
 import { limb, orecchio, spike, tufts, zampa } from './mostri';
 import { METAL, mix } from './umani';

@@ -3,7 +3,7 @@
 // ogni tanto vola ad arco da un posto all'altro sbattendo le ali e fischietta il suo motivetto.
 import * as THREE from 'three';
 import { Kit, at, compactRig, group, type Rig } from './models';
-import { sheet, type V3 } from './forme';
+import { sheet, type V3 } from './forme-corpi';
 import { limb } from './mostri';
 
 const GREY = '#74747c';

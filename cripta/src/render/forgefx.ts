@@ -5,7 +5,7 @@
 // Renderer a parte, a bassa risoluzione e ingrandito a pixel netti come il resto del gioco.
 import * as THREE from 'three';
 import { telaNitida } from './nitido';
-import { incudine, martello } from './oggetti';
+import { incudine, martello } from './oggetti-terra';
 import { buildWeapon, type WeaponLook } from './models';
 
 export interface ForgePreview {

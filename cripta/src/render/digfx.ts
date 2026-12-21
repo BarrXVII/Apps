@@ -2,7 +2,7 @@
 // che cresce, poi lo scrigno che sale dalla buca tra scintille dorate e si spalanca.
 // Tutto con poche mesh riusate (particelle istanziate), niente oggetti nuovi a ogni fotogramma.
 import * as THREE from 'three';
-import { forziere, pala } from './oggetti';
+import { forziere, pala } from './oggetti-terra';
 import type { Rig } from './models';
 
 const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, ...extra });

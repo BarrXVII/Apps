@@ -9,7 +9,7 @@ import { berretto } from './berretto';
 import { offhand, weapon } from './armi';
 import { buildDragon, buildGolem } from './bestie';
 import { torretta } from './mostri3';
-import { loft, onProfile, sheet, type LoftOpts, type Profile, type Ring, type V3 } from './forme';
+import { loft, onProfile, sheet, type LoftOpts, type Profile, type Ring, type V3 } from './forme-corpi';
 import type { HeroDef, Skin, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
 import type { GearDef } from '../game/gear';

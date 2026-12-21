@@ -20,7 +20,7 @@ import { animatePet, buildPet, evoJust, type PetRig } from './pets';
 import { EVO_TIME, PETS, type PetFx } from '../game/pets';
 import { ARMA_BY_ID } from '../game/weapons';
 import { armaFromKey } from '../game/forge';
-import { altare, cosciotto, forziere, freccia, moneta, pozione, reliquia } from './oggetti';
+import { altare, cosciotto, forziere, freccia, moneta, pozione, reliquia } from './oggetti-terra';
 import { ELEM_GLOW } from './models';
 import { VeinLayer } from './veins';
 import { veinSpots } from '../game/veins';

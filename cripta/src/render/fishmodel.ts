@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { telaNitida } from './nitido';
 import { FISH_DEF, sizeK, type FishDef } from '../game/fish';
-import { loft, profile as sagoma, sheet, type Profile, type Ring, type V3 } from './forme';
+import { loft, profile as sagoma, sheet, type Profile, type Ring, type V3 } from './forme-corpi';
 
 export interface CatchPreview {
   canvas: HTMLCanvasElement;

@@ -3,7 +3,7 @@
 // il Cavaliere d'Ossa (e Vigilio), il Wyrm di Brina e la Madre delle Spore. Più le evocazioni.
 import * as THREE from 'three';
 import { at, group, shade, type Kit, type Rig } from './models';
-import { decal, onProfile, oval, profile, ribbon, sheet, wrap, type V3 } from './forme';
+import { decal, onProfile, oval, profile, ribbon, sheet, wrap, type V3 } from './forme-corpi';
 import { BONE, LEATHER, METAL, mix } from './umani';
 import { bocca, cinta, coda, limb, occhi, orecchio, spike, stracci, testa, tufts, zampe, type Ctx } from './mostri';
 import { cranio, punta, raggiera } from './mostri2';

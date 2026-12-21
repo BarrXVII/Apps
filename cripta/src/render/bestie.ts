@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { palpebre } from './viso';
 import type { Hat, Skin } from '../game/heroes';
 import { at, group, shade, type Kit, type Rig } from './models';
-import { onProfile, profile, ribbon, sheet, type V3 } from './forme';
+import { onProfile, profile, ribbon, sheet, type V3 } from './forme-corpi';
 import { BONE, METAL, chiara, glowOf, hat, mix } from './umani';
 import { weapon } from './armi';
 import { limb, spike, testa } from './mostri';

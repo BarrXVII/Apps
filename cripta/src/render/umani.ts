@@ -7,7 +7,7 @@ import type { GearDef } from '../game/gear';
 import { at, group, shade, type Kit, type Rig } from './models';
 import { berretto, minuto } from './berretto';
 import { creaViso, type Taglio, type Viso } from './viso';
-import { curve, decal, loft, onProfile, oval, profile, ribbon, sheet, wrap, type Profile, type Ring, type V3 } from './forme';
+import { curve, decal, loft, onProfile, oval, profile, ribbon, sheet, wrap, type Profile, type Ring, type V3 } from './forme-corpi';
 
 type MatOpt = Parameters<Kit['mat']>[1];
 
