@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { buildMondoScene, type MondoScene } from './mondo';
+import { buildWatchtower } from './vedetta';
+import { VEDETTA_SIDE } from '../game/vedetta';
 import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, plasterTex, rockTex, shingleTex, strataTex, woodTex } from './worldtex';
 
 function rngFrom(seed: number) {
@@ -59,6 +61,7 @@ export function minimapImage(d: OverworldData): HTMLCanvasElement {
   const g = cv.getContext('2d')!;
   const img = g.createImageData(d.w, d.h);
   const col = new THREE.Color();
+  const tw = d.watchtower;
   for (let i = 0; i < d.w * d.h; i++) {
     const o = d.obj[i];
     let c = groundColor(d, i);
@@ -68,6 +71,13 @@ export function minimapImage(d: OverworldData): HTMLCanvasElement {
     else if (o === O.CASA) c = '#a0503a';
     else if (o === O.BANCO) c = '#5a3a22';
     else if (o === O.EDIFICIO) c = '#8a7a8a';
+    // la Torre di Guardia: pietra chiara con la terrazza di legno, si riconosce anche in piccolo
+    if (tw && i % d.w >= tw.stairX && i % d.w < tw.x0 + VEDETTA_SIDE && Math.floor(i / d.w) >= tw.y0 && Math.floor(i / d.w) < tw.y0 + VEDETTA_SIDE) {
+      const tx = i % d.w;
+      const ty = Math.floor(i / d.w);
+      const deck = tx > tw.x0 && tx < tw.x0 + VEDETTA_SIDE - 1 && ty > tw.y0 && ty < tw.y0 + VEDETTA_SIDE - 1;
+      c = tx < tw.x0 ? (ty > tw.y0 ? '#7a7264' : c) : deck ? '#a0703c' : '#c8bca4';
+    }
     else if (o === O.LAPIDE || o === O.ROVINA) c = '#77736a';
     else if (o === O.CACTUS) c = '#4a7a3a';
     else if (o === O.PINO_NEVE) c = '#3a5a52';
@@ -1329,7 +1339,15 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
   });
   // mondo nuovo: Torre dell'Infinito, mercato, arena, monumenti e luoghi segreti
-  const mondo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
+  const nuovo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
+  // la Torre di Guardia del villaggio, con la terrazza e le panchine panoramiche in cima
+  const torre = buildWatchtower(d, group, { lamps, houses: houseFades }, flame);
+  const mondo: MondoScene = {
+    animate(t, dt, cx, cz) {
+      nuovo.animate(t, dt, cx, cz);
+      torre.animate(t, dt, cx, cz);
+    },
+  };
   return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, mondo, restoreGround };
 }
 

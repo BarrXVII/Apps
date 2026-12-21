@@ -2540,6 +2540,9 @@ const villageBox = (() => {
   for (const n of MAP.npcs)
     if (Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) < 44)
       (xs.push(n.x), ys.push(n.y));
+  // anche la Torre di Guardia, che sta un po' più in là delle botteghe
+  const tw = MAP.watchtower;
+  if (tw) xs.push(tw.stairX, tw.x0 + 7), ys.push(tw.y0, tw.y0 + 8);
   const pad = 4;
   return {
     x0: Math.min(...xs) - pad,
@@ -2843,6 +2846,16 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
         casa ? "#ffffff" : def.color,
         14,
       ]);
+    }
+    // la Torre di Guardia, con le sue panchine panoramiche in cima
+    const tw = MAP.watchtower;
+    if (tw) {
+      const [x, y] = P(tw.x0 + 3.5, tw.y0 + 3.5);
+      const seen = MAP.panoramas.filter(
+        (v) => v.id.startsWith("torre-vedetta") && profile.panorami?.includes(v.id),
+      ).length;
+      pin(x, y, 10, seen === 2 ? "#ffe7a8" : "#d8c8a8", "♜");
+      labels.push([tw.name, x, y, 14, "#ffe7a8", 13]);
     }
     for (const b of (outside ?? world).props) {
       if (b.kind !== "bacheca" && b.kind !== "pietra") continue;

@@ -6,7 +6,10 @@ import { NPCS } from '../src/game/quests';
 import { SHOPS } from '../src/game/shops';
 
 const d = generateOverworld();
-const dist = bfs(d, VILLAGE.x, VILLAGE.y + 2);
+const dist0 = bfs(d, VILLAGE.x, VILLAGE.y + 2);
+// la terrazza della Torre di Guardia si raggiunge dalla scala esterna (si sale col pulsante "usa")
+const deck = bfs(d, d.watchtower.top.x, d.watchtower.top.y);
+const dist = dist0.map((v, i) => (v >= 0 ? v : dist0[d.watchtower.foot.y * OW_W + d.watchtower.foot.x] >= 0 && deck[i] >= 0 ? 1 : -1));
 const reach = (x: number, y: number) => dist[y * OW_W + x] >= 0;
 
 describe('tutto si raggiunge a piedi dalla piazza del villaggio', () => {

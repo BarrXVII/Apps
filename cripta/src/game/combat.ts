@@ -7,6 +7,7 @@ import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } f
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
+import { CLIMB_SECS, onTerrace, onTower, watchtowerOf } from './vedetta';
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
 import { armaFromKey, type Elem } from './forge';
@@ -114,6 +115,8 @@ export interface Unit {
   stagger?: number;
   /** seduto su una sedia della locanda (posa da seduto) */
   sit?: boolean;
+  /** sale o scende la scala della Torre di Guardia: secondi che mancano (intanto non si muove) */
+  climb?: number;
   /** avversario di un duello nell'arena del villaggio: combatte anche dentro le mura */
   arena?: boolean;
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number>; kind?: 'scudo' | 'squarcio' | 'spettro' | 'unico'; color?: string; mods?: UniqueHit };
@@ -488,6 +491,8 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   uscita: { name: 'Porta', action: 'Esci' },
   scrigno: { name: 'Baule', action: 'Apri il baule' },
   ingresso: { name: 'Porta', action: 'Entra' },
+  scala: { name: 'Torre di Guardia', action: 'Sali sulla torre' },
+  botola: { name: 'Torre di Guardia', action: 'Scendi la scala' },
 };
 
 export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: string }> = {
@@ -931,13 +936,15 @@ export class World {
   }
 
   private freeSpot(x: number, z: number, r: number): { x: number; z: number } {
+    // mai dalla terra alla terrazza della Torre di Guardia (o viceversa) passando per i merli
+    const top = onTerrace(this.d, x, z);
     if (!this.collides(x, z, r)) return { x, z };
     for (let ring = 1; ring <= 4; ring++) {
       for (let a = 0; a < 8; a++) {
         const ang = (a / 8) * Math.PI * 2;
         const nx = x + Math.cos(ang) * ring * 0.5;
         const nz = z + Math.sin(ang) * ring * 0.5;
-        if (!this.collides(nx, nz, r)) return { x: nx, z: nz };
+        if (!this.collides(nx, nz, r) && onTerrace(this.d, nx, nz) === top) return { x: nx, z: nz };
       }
     }
     return { x: this.hero.x, z: this.hero.z };
@@ -2776,6 +2783,15 @@ export class World {
     h.dodgeCd = Math.max(0, (h.dodgeCd ?? 0) - dt);
     if (h.riposte) h.riposte = Math.max(0, h.riposte - dt);
 
+    // sulla scala della Torre di Guardia: la salita la disegna la vista, intanto si resta fermi
+    if ((h.climb ?? 0) > 0) {
+      h.climb = Math.max(0, h.climb! - dt);
+      h.moving = false;
+      this.input.dodge = this.input.attackTap = false;
+      this.attackBuf = 0;
+      return;
+    }
+
     // Capriola: parte veloce e rallenta (la distanza resta quella), poi si rialza
     if (h.roll) {
       const r = h.roll;
@@ -3938,11 +3954,15 @@ export class World {
     const h = this.hero;
     let best: Prop | null = null;
     let bd = 1.35;
+    // sulla scala della Torre di Guardia non si usa niente finché non si arriva
+    if ((h.climb ?? 0) > 0) return null;
     for (const p of this.props) {
       // i bauli del secondo giocatore li tiene il suo salvataggio: per lui un baule aperto da chi ospita è ancora chiuso
       if ((p.used && !(this.flipped && p.kind === 'scrigno')) || p.kind === 'vaso' || p.kind === 'barile') continue;
       // seduti, le sedie non chiedono di sedersi di nuovo: ci si alza muovendosi
       if (this.seat && p.kind === 'sedia') continue;
+      // in cima alla Torre di Guardia si usano solo le cose della terrazza, e da terra solo quelle di terra
+      if (onTower(this.d, p.x, p.z) !== onTerrace(this.d, h.x, h.z)) continue;
       const d = dist(p.x, p.z, h.x, h.z);
       if (d < bd) (bd = d), (best = p);
     }
@@ -4154,6 +4174,26 @@ export class World {
         h.moving = false;
         h.dash = null;
         this.events.push({ k: 'suono', s: 'sedia' });
+        return false;
+      }
+      case 'scala':
+      case 'botola': {
+        // la Torre di Guardia: si sale (o si scende) dalla scala esterna; la salita animata la
+        // disegna la vista, qui si arriva subito in cima (o ai piedi) e si resta fermi per la durata
+        const t = watchtowerOf(this.d);
+        if (!t || h.dead || (h.climb ?? 0) > 0) return false;
+        if (this.seat) this.standUp();
+        const up = p.kind === 'scala';
+        const to = up ? t.top : t.foot;
+        h.x = to.x + 0.5;
+        h.z = to.y + 0.5;
+        // in cima si guarda verso le panchine, giù verso il villaggio
+        h.face = up ? Math.PI / 2 : 0;
+        h.moving = false;
+        h.dash = null;
+        h.roll = null;
+        h.climb = CLIMB_SECS;
+        this.events.push({ k: 'suono', s: 'scale' });
         return false;
       }
       case 'freccette':
