@@ -1840,6 +1840,9 @@ export class GameView {
     if (this.warm) return;
     const g = new THREE.Group();
     for (const o of VeinLayer.warmObjects()) g.add(o);
+    for (const o of this.ow?.campioni() ?? []) g.add(o);
+    // oggetti a terra: bastano le forme, i materiali sono quelli del mondo costruito
+    for (const o of [moneta(), cosciotto(), ampolla(), forziere().root, altareArma(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);
     // armi forgiate (riflessi, rune, gemme dell'elemento): pronte prima di uscire dalla forgia
     for (const key of ['mannaia-boscaiolo@5.fuoco.rubino,zaffiro', 'arco-frassino@1..']) {
       const a = armaFromKey(key);
@@ -2920,6 +2923,7 @@ export class GameView {
       ctz + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
     );
     this.camera.lookAt(ctx, 0.5 + ce, ctz);
+    this.ow?.natura.tick(this.camera, h.x, h.z);
     // scossa, spinta e zoom si smorzano col tempo vero, anche durante il fermo-immagine
     this.trauma = Math.max(0, this.trauma - real * 1.6);
     this.kick.multiplyScalar(Math.exp(-real * 14));

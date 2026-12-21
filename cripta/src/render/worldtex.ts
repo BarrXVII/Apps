@@ -407,18 +407,18 @@ export const GROUND_LOW = LOW;
 export function leafTex() {
   const N = 32;
   return makeTex(N, N, (px, rnd) => {
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px(x, y, 0.56 + rnd() * 0.06);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px(x, y, 0.62 + rnd() * 0.05);
     for (let i = 0; i < 150; i++) {
       const cx = Math.floor(rnd() * N);
       const cy = Math.floor(rnd() * N);
-      const k = 0.78 + rnd() * 0.22;
+      const k = 0.78 + rnd() * 0.18;
       px(cx, cy, k, 0.03);
       px(cx + 1, cy, k, 0.02);
       px(cx, cy + 1, k * 0.9);
       px(cx + 1, cy + 1, k * 0.8);
-      px(cx + 2, cy + 1, 0.6);
-      px(cx + 1, cy + 2, 0.5);
-      px(cx, cy + 2, 0.54);
+      px(cx + 2, cy + 1, 0.64);
+      px(cx + 1, cy + 2, 0.56);
+      px(cx, cy + 2, 0.6);
     }
   }, 31);
 }

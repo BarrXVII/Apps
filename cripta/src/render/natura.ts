@@ -50,7 +50,7 @@ function misura(g: G, r: number, y = false): G {
  * carta piegata), scuro sotto e nelle pieghe, chiaro in cima; le foglie le fa la texture a pixel e
  * una corona di ciuffi rompe il profilo.
  */
-function fogliame(L: Lobo[], seed: number, ciuffi: number, fw: number, rip = 0.72, detail = 1): G {
+function fogliame(L: Lobo[], seed: number, ciuffi: number, fw: number, rip = 0.6, detail = 1): G {
   const body = lobi(L, seed, detail, 0.09);
   const pos = Array.from(body.getAttribute('position').array as Float32Array);
   L.forEach((o, i) => {
@@ -92,21 +92,19 @@ function fogliame(L: Lobo[], seed: number, ciuffi: number, fw: number, rip = 0.7
 }
 
 /** chioma a grappoli (raggio 0,72 come quella di prima, più alta: sotto si vede il tronco) */
-export function chioma(v: number, rip = 0.72): G {
+export function chioma(v: number, rip = 0.6): G {
   return misura(fogliame(CHIOME[v % CHIOME.length], v * 7 + 1, 5, 0.08, rip), 0.72);
 }
 
-/** tronco con le radici che si allargano e tre rami dentro la chioma (alto 1, come il vecchio) */
+/** tronco con le radici che si allargano e un ramo che entra nella chioma (alto 1, come il vecchio) */
 export function troncoQuercia(): G {
-  const parts = [ramo([[0, -0.5, 0], [0.02, -0.32, 0.01], [-0.03, 0.02, 0.02], [0.03, 0.5, 0]], [0.23, 0.155, 0.125, 0.1], 6)];
+  const parts = [ramo([[0, -0.5, 0], [0.02, -0.32, 0.01], [-0.03, 0.02, 0.02], [0.03, 0.5, 0]], [0.23, 0.155, 0.125, 0.1], 5)];
   for (let i = 0; i < 4; i++) {
     const a = i * 1.57 + 0.4;
-    parts.push(ramo([[Math.cos(a) * 0.05, -0.28, Math.sin(a) * 0.05], [Math.cos(a) * 0.17, -0.43, Math.sin(a) * 0.17], [Math.cos(a) * 0.32, -0.52, Math.sin(a) * 0.32]], [0.07, 0.055, 0.012], 4));
+    parts.push(ramo([[Math.cos(a) * 0.05, -0.28, Math.sin(a) * 0.05], [Math.cos(a) * 0.17, -0.43, Math.sin(a) * 0.17], [Math.cos(a) * 0.32, -0.52, Math.sin(a) * 0.32]], [0.075, 0.055, 0.012], 3));
   }
-  for (let i = 0; i < 3; i++) {
-    const a = i * 2.1 + 0.9;
-    parts.push(ramo([[0, 0.12, 0], [Math.cos(a) * 0.18, 0.36, Math.sin(a) * 0.18], [Math.cos(a) * 0.36, 0.56, Math.sin(a) * 0.36]], [0.06, 0.045, 0.02], 4));
-  }
+  // un ramo solo, basso, che entra nella chioma: gli altri non si vedrebbero
+  parts.push(ramo([[0, 0.05, 0], [0.16, 0.34, 0.06], [0.32, 0.56, 0.1]], [0.06, 0.045, 0.02], 3));
   return unisci(parts.map((g) => tinta(g, BIANCO, { giu: 0.6, su: 1.12 })), 1.6);
 }
 
@@ -144,7 +142,7 @@ const PALCHI: [number, number, number][][] = [
 export function abete(v: number, neve: boolean): G {
   const parts: G[] = [];
   PALCHI[v % 2].forEach(([r, y, h], i) => {
-    const g = daTriangoli(palco(r, y, h, i * 0.37 + v * 1.1, i > 2 ? 6 : 8));
+    const g = daTriangoli(palco(r, y, h, i * 0.37 + v * 1.1, i > 1 ? 5 : 7));
     tinta(g, BIANCO, { giu: 0.5, su: 1.2, grana: 0.1 });
     if (neve) {
       // la neve sta sulla parte alta di ogni palco e in ciuffi sulle punte
@@ -172,7 +170,7 @@ export function troncoAbete(): G {
   const parts = [ramo([[0, -0.5, 0], [0, -0.2, 0], [0, 0.5, 0]], [0.19, 0.13, 0.11], 6)];
   for (let i = 0; i < 4; i++) {
     const a = i * 1.57;
-    parts.push(ramo([[Math.cos(a) * 0.06, -0.2, Math.sin(a) * 0.06], [Math.cos(a) * 0.32, -0.54, Math.sin(a) * 0.32]], [0.07, 0.012], 4));
+    parts.push(ramo([[Math.cos(a) * 0.06, -0.2, Math.sin(a) * 0.06], [Math.cos(a) * 0.32, -0.54, Math.sin(a) * 0.32]], [0.075, 0.012], 3));
   }
   return unisci(parts.map((g) => tinta(g, BIANCO, { giu: 0.62, su: 1.05 })), 1.6);
 }
@@ -291,7 +289,7 @@ export function cespuglio(v: number): G {
   const L: Lobo[] = v
     ? [{ x: 0, y: 0.04, z: 0, r: 0.27 }, { x: 0.22, y: -0.05, z: 0.08, r: 0.19 }, { x: -0.18, y: -0.05, z: 0.14, r: 0.2 }]
     : [{ x: -0.08, y: 0.05, z: -0.04, r: 0.26 }, { x: 0.18, y: -0.04, z: -0.06, r: 0.21 }, { x: 0.02, y: -0.07, z: 0.2, r: 0.19 }];
-  return misura(fogliame(L, v + 20, 4, 0.05, 0.72, 0), 0.33);
+  return misura(fogliame(L, v + 20, 4, 0.05, 0.7, 0), 0.33);
 }
 
 /** Bacche o boccioli da infilare in un cespuglio. */
@@ -336,8 +334,8 @@ export function canne(): G {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const h = 0.72 + caso(i, 3) * 0.35;
     const lx = Math.cos(a) * 0.12, lz = Math.sin(a) * 0.12;
-    parts.push(tinta(ramo([[x, 0, z], [x + lx * 0.3, h * 0.6, z + lz * 0.3], [x + lx, h, z + lz]], [0.016, 0.013, 0.007], 3), BIANCO, { giu: 0.6, su: 1.1 }));
-    if (i < 3) parts.push(dipingi(sposta(tornito([[0, 0], [0.032, 0.02], [0.034, 0.15], [0, 0.19]], 5), x + lx * 0.86, h - 0.08, z + lz * 0.86), '#c07a40', { giu: 0.8, su: 1.1 }));
+    parts.push(tinta(ramo([[x, 0, z], [x + lx, h, z + lz]], [0.017, 0.007], 3), BIANCO, { giu: 0.6, su: 1.1 }));
+    if (i < 3) parts.push(dipingi(sposta(tornito([[0, 0], [0.034, 0.03], [0.034, 0.15], [0, 0.19]], 4), x + lx * 0.86, h - 0.08, z + lz * 0.86), '#c07a40', { giu: 0.8, su: 1.1 }));
   }
   const blades = ciuffo(5, 0.62, 0.03);
   parts.push(blades);
@@ -369,18 +367,17 @@ export function ossa(v: number): G {
 
 /** Fungo rosso (o bruno): cappello a cupola con l'orlo piegato e le macchie bianche. */
 export function fungoCappello(): G {
-  const cap = tinta(tornito([[0, -0.012], [0.095, -0.03], [0.122, -0.015], [0.105, 0.04], [0.055, 0.082], [0, 0.092]], 8), BIANCO, { giu: 0.6, su: 1.15, bordo: 1.05 });
+  const cap = tinta(tornito([[0, -0.012], [0.095, -0.03], [0.122, -0.015], [0.105, 0.04], [0.055, 0.082], [0, 0.092]].slice(1) as [number, number][], 7), BIANCO, { giu: 0.6, su: 1.15, bordo: 1.05 });
   const parts = [cap];
   for (let i = 0; i < 5; i++) {
     const a = i * 1.257 + 0.3, r = i % 2 ? 0.088 : 0.055;
-    const g = new THREE.OctahedronGeometry(0.02, 0).toNonIndexed();
-    g.scale(1, 0.6, 1);
+    const g = tornito([[0.02, -0.004], [0, 0.014]], 4);
     parts.push(dipingi(g.translate(Math.cos(a) * r, r > 0.07 ? 0.058 : 0.084, Math.sin(a) * r), '#ffffff', { giu: 2.6, su: 2.8, grana: 0 }));
   }
   return unisci(parts);
 }
 export function fungoGambo(): G {
-  return unisci([tinta(tornito([[0, 0], [0.045, 0], [0.034, 0.05], [0.028, 0.13], [0, 0.13]], 6), BIANCO, { giu: 0.7, su: 1.05 })]);
+  return unisci([tinta(tornito([[0.045, 0], [0.03, 0.13]], 5), BIANCO, { giu: 0.7, su: 1.05 })]);
 }
 
 /** Fungo gigante: gambo panciuto con l'anello, alto 1 (si scala in altezza). */

@@ -5,9 +5,10 @@ import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { buildMondoScene, type MondoScene } from './mondo';
 import { buildWatchtower } from './vedetta';
-import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, ramo, rullo, tornito, type Fascia } from './forme';
+import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, ramo, rullo, tornito, type Fascia } from './forme';
 import { abbaino, comignolo, emblema, finestra, FERRO, Lato, LEGNO, LEGNO_C, LEGNO_S, porta, tetto, timpano, vesti, type Falda } from './edifici';
 import * as N from './natura';
+import { Semina } from './semina';
 import { VEDETTA_SIDE } from '../game/vedetta';
 import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, rockTex } from './worldtex';
 
@@ -112,9 +113,13 @@ export interface OverworldScene {
    */
   /** il terreno a pezzi: `tick(x, z)` a ogni fotogramma dipinge i pezzi vicini alla camera */
   ground: GroundChunks;
+  /** piante, sassi e cose ripetute: `tick` a ogni fotogramma tiene pronte quelle in vista */
+  natura: Semina;
   /** parti vive del mondo nuovo (acqua della cascata, rune della torre, lucciole, pale) */
   mondo: MondoScene;
   houses: { meshes: THREE.Mesh[]; top: THREE.Mesh[]; x0: number; x1: number; z0: number; z1: number; fade: number; fadeTop: number; open: boolean }[];
+  /** un pezzetto per ogni materiale del mondo (anche da velato): per compilare tutto prima di giocare */
+  campioni: () => THREE.Object3D[];
   /** ridipinge il terreno dopo che il telefono ha perso la grafica */
   restoreGround: () => void;
 }
@@ -429,7 +434,14 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   // materiali della natura: pochi e condivisi, con l'ombra e la luce già dipinte sui vertici
   const nat = (map: THREE.Texture | null, extra: THREE.MeshStandardMaterialParameters = {}) => {
     // coordinate a misura di mondo: la texture si ripete
-    if (map) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    if (map) {
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      // da vicino restano pixel netti; quando un pixel di foglia è più piccolo di uno di schermo si
+      // sfuma: altrimenti, con la camera che scorre, le chiome luccicavano
+      map.generateMipmaps = true;
+      map.minFilter = THREE.LinearMipmapLinearFilter;
+      map.needsUpdate = true;
+    }
     const m = std('#ffffff', { map, vertexColors: true, shadowSide: THREE.DoubleSide, ...extra });
     return () => m;
   };
@@ -570,7 +582,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           }
           break;
         case O.FIORI: {
-          const cols = ['#d8bc48', '#cc6c86', '#d0ccc4', '#8f76c4'];
+          const cols = ['#cdb048', '#c06a82', '#b9b5aa', '#8670b8'];
           // un colore domina il mazzo: si legge come una macchia fiorita, non come coriandoli
           const main = Math.floor(caso(x >> 1, y >> 1) * 4);
           for (let k = 0; k < 5; k++) {
@@ -584,7 +596,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           put(canne, cx, 0, cz, 0, ry, 0, s, 0.85 + rnd() * 0.4, s, '#8a9c4e', 0.85 + rnd() * 0.4);
           break;
         case O.OSSA:
-          put(resti[caso(x, y) < 0.45 ? 0 : 1], cx, 0, cz, 0, ry, 0, 1.1, 1.1, 1.1, '#e8dcc0');
+          put(resti[caso(x, y) < 0.45 ? 0 : 1], cx, 0, cz, 0, ry, 0, 1.1, 1.1, 1.1, '#c9bda4');
           break;
         case O.CACTUS: {
           const h = 1.15 + rnd() * 0.65;
@@ -1764,38 +1776,17 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     houseFades.push({ meshes: [], top: meshes, x0: b.x - 0.5, x1: b.x + b.w + 0.5, z0: b.y - (b.kind === 'chiesa' ? 2 : b.kind === 'torre' ? 2.5 : b.kind === 'grotta' ? 2 : 0), z1: b.y + b.h, fade: 1, fadeTop: 1, open: false });
   }
 
-  // ogni gruppo di oggetti uguali è diviso in riquadri da 24 caselle: così la scheda video
-  // salta i riquadri fuori dallo schermo invece di disegnare tutto il mondo a ogni fotogramma
+  // case e arredi fusi sono divisi in riquadri da 24 caselle: fuori dallo schermo non si disegnano
   const CELL = 24;
   // le cose basse e sottili non fanno ombra: non si noterebbe, e l'ombra costa quanto un secondo disegno
   const SENZA_OMBRA = new Set(['ciuffo', 'corolla', 'stelo', 'canne', 'ossa', 'sporeg', 'sporep', 'fungo', 'fungog', 'bacche', 'cumulo', 'macchie', 'sponda', 'ninfea']);
+  const natura = new Semina(group, d.w, d.h);
   for (const [nome, b] of batches) {
     if (!b.items.length) continue;
     const tipo = nome.split(':')[0];
-    // tipi radi: riquadri più grandi, così restano poche mesh da controllare e da disegnare
-    const lato = b.items.length < 800 ? 40 : CELL;
-    const cells = new Map<string, typeof b.items>();
-    for (const it of b.items) {
-      const key = Math.floor(it.m.elements[12] / lato) + ',' + Math.floor(it.m.elements[14] / lato);
-      let list = cells.get(key);
-      if (!list) cells.set(key, (list = []));
-      list.push(it);
-    }
-    for (const items of cells.values()) {
-      const m = new THREE.InstancedMesh(b.geo, b.mat, items.length);
-      items.forEach((it, i) => {
-        m.setMatrixAt(i, it.m);
-        m.setColorAt(i, it.c);
-      });
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      m.computeBoundingSphere();
-      m.userData.batch = tipo; // le stagioni ricolorano chiome, coni, ciuffi e cespugli
-      m.castShadow = !SENZA_OMBRA.has(tipo);
-      m.receiveShadow = true;
-      group.add(m);
-    }
+    natura.aggiungi(tipo, b.geo, b.mat, b.items, !SENZA_OMBRA.has(tipo));
   }
+  group.userData.natura = natura; // le stagioni ricolorano chiome, coni, ciuffi e cespugli
   for (const m of [...fatto.riquadri(fattoMat(), CELL), ...luci.riquadri(luceMat(), CELL)]) group.add(m);
   // il mondo fermo non trema e non si deforma come i personaggi: niente sfarfallio
   group.traverse((ob) => {
@@ -1813,7 +1804,32 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       torre.animate(t, dt, cx, cz);
     },
   };
-  return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, mondo, restoreGround };
+  const campioni = () => {
+    const out: THREE.Object3D[] = [];
+    const visti = new Set<THREE.Material>();
+    for (const b of batches.values()) {
+      if (!b.items.length || visti.has(b.mat)) continue;
+      visti.add(b.mat);
+      const m = new THREE.InstancedMesh(b.geo, b.mat, 1);
+      m.setMatrixAt(0, new THREE.Matrix4());
+      m.setColorAt(0, new THREE.Color('#888888'));
+      m.castShadow = m.receiveShadow = true;
+      out.push(m);
+    }
+    // case, tegole, metalli e vetri: pieni e velati (il velo cambia shader)
+    const f = new Forme().asse(0.5, 0.5, 0.5, 0, 0, 0, '#888888').fondi()!;
+    const l = new Forme(true).pezzo(blocco(0.5, 0.5, 0.5), 0, 0, 0, '#888888').fondi()!;
+    for (const velato of [false, true])
+      for (const [g, mt] of [[f, fattoMat()], [f, fattoMat({ shadowSide: THREE.DoubleSide })], [f, metalloMat()], [l, luceMat()]] as const) {
+        mt.userData.steady = true;
+        if (velato) (mt.transparent = true), (mt.opacity = 0.3), (mt.depthWrite = false);
+        const m = new THREE.Mesh(g, mt);
+        m.castShadow = m.receiveShadow = true;
+        out.push(m);
+      }
+    return out;
+  };
+  return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, natura, mondo, campioni, restoreGround };
 }
 
 /**

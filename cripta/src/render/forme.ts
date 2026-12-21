@@ -255,7 +255,8 @@ export function lobi(L: Lobo[], seed: number, detail = 1, rough = 0.16): THREE.B
   const inside = (x: number, y: number, z: number, skip: number) =>
     L.some((o, i) => i !== skip && ((x - o.x) / o.r) ** 2 + ((y - o.y) / (o.r * (o.ry ?? 0.85))) ** 2 + ((z - o.z) / o.r) ** 2 < 0.72);
   L.forEach((o, li) => {
-    const g = new THREE.IcosahedronGeometry(1, detail);
+    // il grappolo di mezzo ha più facce; quelli attorno ne hanno meno (il profilo lo rompono i ciuffi)
+    const g = new THREE.IcosahedronGeometry(1, li === 0 || o.r > 0.38 ? detail : 0);
     const p = g.getAttribute('position');
     const V: number[][] = [];
     for (let i = 0; i < p.count; i++) {

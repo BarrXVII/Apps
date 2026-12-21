@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { REGION_IDS, type OverworldData, type RegionId } from '../game/overworld';
+import type { Semina } from './semina';
 import { isTemperate, type SeasonId } from '../game/calendar';
 
 /**
@@ -33,7 +34,8 @@ const AUTUMN = ['#d8541e', '#e8901e', '#c0301e', '#e8b82a', '#a8401a'].map((c) =
 const BLOSSOM = new THREE.Color('#e2a8be');
 
 interface Foliage {
-  mesh: THREE.InstancedMesh;
+  /** colori di tutte le istanze del tipo, da ritoccare */
+  colori: Float32Array;
   base: Float32Array;
   kind: string;
   /** l'istanza sta in una regione temperata */
@@ -56,6 +58,7 @@ export class SeasonFx {
   };
   private want = { tint: new THREE.Vector3(1, 1, 1), dots: 0, snow: 0, a: new THREE.Color(), b: new THREE.Color() };
   private foliage: Foliage[] = [];
+  private natura: Semina | null = null;
   private roofs: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
   private season: SeasonId | null = null;
   private snow = -1;
@@ -123,22 +126,18 @@ export class SeasonFx {
       const m = mesh.material as THREE.MeshStandardMaterial;
       if (o.userData.season === 'terreno') this.patchGround(m);
       else if (o.userData.season === 'tetto' && m.color) this.roofs.push({ mat: m, base: m.color.clone() });
-      else if ((o as THREE.InstancedMesh).isInstancedMesh && o.userData.batch) {
-        const im = o as THREE.InstancedMesh;
-        const kind = o.userData.batch as string;
-        if (!['chioma', 'cono', 'ciuffo', 'cespuglio'].includes(kind) || !im.instanceColor) return;
-        const n = im.count;
-        const maskI = new Uint8Array(n);
-        const mm = new THREE.Matrix4();
-        let any = false;
-        for (let i = 0; i < n; i++) {
-          im.getMatrixAt(i, mm);
-          maskI[i] = inMask(mm.elements[12], mm.elements[14]) ? 1 : 0;
-          any ||= !!maskI[i];
-        }
-        if (any) this.foliage.push({ mesh: im, base: (im.instanceColor.array as Float32Array).slice(), kind, mask: maskI });
-      }
     });
+    this.natura = (root.userData.natura as Semina | undefined) ?? null;
+    for (const t of this.natura?.tipi ?? []) {
+      if (!['chioma', 'cono', 'ciuffo', 'cespuglio'].includes(t.kind)) continue;
+      const maskI = new Uint8Array(t.n);
+      let any = false;
+      for (let i = 0; i < t.n; i++) {
+        maskI[i] = inMask(t.M[i * 16 + 12], t.M[i * 16 + 14]) ? 1 : 0;
+        any ||= !!maskI[i];
+      }
+      if (any) this.foliage.push({ colori: t.C, base: t.C.slice(), kind: t.kind, mask: maskI });
+    }
     this.repaint();
   }
 
@@ -205,7 +204,7 @@ float seasonNoise(vec2 p) {
     const snow = this.snow;
     const c = new THREE.Color();
     for (const f of this.foliage) {
-      const arr = f.mesh.instanceColor!.array as Float32Array;
+      const arr = f.colori;
       for (let i = 0; i < f.mask.length; i++) {
         const o = i * 3;
         c.setRGB(f.base[o], f.base[o + 1], f.base[o + 2]);
@@ -228,8 +227,8 @@ float seasonNoise(vec2 p) {
         arr[o + 1] = c.g;
         arr[o + 2] = c.b;
       }
-      f.mesh.instanceColor!.needsUpdate = true;
     }
+    this.natura?.ricolora();
     for (const r of this.roofs) r.mat.color.copy(r.base).lerp(SNOW, snow * 0.72);
   }
 

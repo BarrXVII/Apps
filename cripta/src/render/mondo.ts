@@ -440,14 +440,16 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
       const lean = (((x * 13 + y * 7) % 7) - 3) * 0.03;
       // pietra ritta: lastra irregolare che si stringe, col muschio alla base e i sassi attorno
       const mc = nearC ? '#6a6a80' : '#8c8678';
-      const g = masso(x * 7 + y, 0.4, h * 0.6, 0.29, 22);
+      const g = tornito([[0.4, -0.05], [0.42, h * 0.12], [0.37, h * 0.55], [0.33, h * 0.86], [0.2, h], [0, h * 0.97]], 7, 1, 0.72);
       const gp = g.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < gp.count; i++) {
-        const k = 1.12 - 0.42 * ((gp.getY(i) + h * 0.6) / (h * 1.2));
-        gp.setXYZ(i, gp.getX(i) * k, gp.getY(i), gp.getZ(i) * k);
+        // ogni spigolo spostato a caso (lo stesso per le facce che lo toccano) e la cima tagliata di sbieco
+        const px = gp.getX(i), py = gp.getY(i), pz = gp.getZ(i);
+        const k = 0.86 + caso(px * 6, py * 3 + x, pz * 6 + y) * 0.28;
+        gp.setXYZ(i, px * k, py + (py > h * 0.8 ? px * 0.45 : 0), pz * k);
       }
       g.computeVertexNormals();
-      S.f.pezzo(g, x + 0.5, h * 0.46, y + 0.5, mc, { f: 'pietra', rz: lean * 1.6, ry: (x + y) * 0.7, p: { giu: 0.62, su: 1.22, base: '#5a7a3a', baseK: 0.28, grana: 0.12 } });
+      S.f.pezzo(g, x + 0.5, 0, y + 0.5, mc, { f: 'pietra', rz: lean * 1.6, ry: (x + y) * 0.7, p: { giu: 0.62, su: 1.22, base: '#5a7a3a', baseK: 0.28, grana: 0.12 } });
       for (let i = 0; i < 4; i++) S.f.pezzo(masso(x + i * 3, 0.13 + (i % 2) * 0.05, 0.1, 0.12, 10), x + 0.5 + Math.cos(i * 1.7 + x) * 0.42, 0.03, y + 0.5 + Math.sin(i * 1.7 + x) * 0.36, mc, { f: 'pietra', k: 0.9 });
       if (nearC) {
         // la runa incisa che si accende d'argento
