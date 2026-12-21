@@ -1328,6 +1328,9 @@ function guestEnterHouse(
 
 /** Un edificio della mappa, o la Cripta della storia (che nella mappa non c'è). */
 const bldById = (id: number) => MAP.buildings[id] ?? storyBuilding(MAP, id);
+/** Il boss della grotta resta giù dopo la vittoria. Ares no: torna ogni volta che rientri. */
+const ARES = "boss-ares";
+const bossStaysDown = (b: Building) => !!b.boss && b.boss !== ARES && profile.bosses.includes(b.boss);
 
 /** Chi si è unito: chi ospita ci ha portati in un edificio. Stessa pianta, i mostri arrivano con lo stato. */
 function guestEnterBuilding(id: number, enemies: boolean) {
@@ -1338,7 +1341,7 @@ function guestEnterBuilding(id: number, enemies: boolean) {
   const data = generateInterior(
     b,
     enemies,
-    !!b.boss && profile.bosses.includes(b.boss),
+    bossStaysDown(b),
   );
   outside = world;
   const w = new World(data, outside.team, randomSeed(), run, {
@@ -1400,7 +1403,7 @@ function makeBuilding(b: Building, from: World): { w: World; data: HouseData; en
   const data = generateInterior(
     b,
     withEnemies,
-    !!b.boss && profile.bosses.includes(b.boss),
+    bossStaysDown(b),
   );
   const w = new World(data, from.team, randomSeed(), run!, {
     active: from.active,
@@ -2874,7 +2877,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
     for (const b of MAP.buildings) {
       if (b.kind !== "grotta") continue;
       const [x, y] = P(b.x + b.w / 2, b.y + b.h / 2);
-      const alive = !!b.boss && !profile.bosses.includes(b.boss);
+      const alive = !!b.boss && !bossStaysDown(b);
       pin(x, y, 8, alive ? "#ff6a3a" : "#8a7a6a", alive ? "☠" : "∩");
       labels.push([b.name, x, y, 13, alive ? "#ffb08a" : "#c8b8a8", 11]);
     }
