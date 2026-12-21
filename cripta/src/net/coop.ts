@@ -424,9 +424,19 @@ export interface Link {
   readonly busy: boolean;
 }
 
-/** quanto si aspetta un segno di vita prima di provare a ricollegarsi, e quanto si riprova */
-const QUIET_MS = 6000;
-const GIVE_UP_MS = 25000;
+/**
+ * Quanto si aspetta un segno di vita prima di provare a ricollegarsi, e quanto si riprova.
+ * Un telefono sotto carico (un caricamento, un fotogramma lungo) o con la scheda in secondo piano
+ * può restare zitto parecchi secondi senza che la rete sia caduta: il silenzio si conta solo
+ * quando questa pagina era sveglia (vedi `awake`), e chi ospita tiene il posto all'amico a lungo.
+ */
+export const QUIET_MS = 10000;
+export const GIVE_UP_MS = 150000;
+/** un battito che arriva con più di questo ritardo vuol dire che eravamo fermi noi (non l'altro) */
+const STALL_MS = 2500;
+
+/** quello che serve a `wrap` del Peer di PeerJS (così si prova anche con un finto) */
+type PeerLike = Pick<Peer, 'destroy' | 'reconnect' | 'disconnected' | 'destroyed'>;
 
 /**
  * Un collegamento che sopporta i cali di rete: un errore passeggero non chiude la partita, un
@@ -438,15 +448,17 @@ interface Wire extends Link {
   readonly dropped: boolean;
 }
 
-function wrap(peer: Peer, code: string, redial: (() => void) | null): Wire {
+export function wrap(peer: PeerLike, code: string, redial: (() => void) | null): Wire {
   let open = true;
   let conn: DataConnection | null = null;
   let lastSeen = Date.now();
+  let lastTick = Date.now();
   let droppedAt = 0;
   const end = () => {
     if (!open) return;
     open = false;
     clearInterval(beat);
+    unwatch();
     link.onClose();
     setTimeout(() => peer.destroy(), 200);
   };
@@ -456,16 +468,33 @@ function wrap(peer: Peer, code: string, redial: (() => void) | null): Wire {
     link.onWobble(true);
     redial?.();
   };
+  /** l'altro si è fatto sentire dopo un calo: il collegamento è di nuovo buono */
+  const back = () => {
+    if (!droppedAt) return;
+    droppedAt = 0;
+    link.onWobble(false);
+  };
+  const sendBeat = () => {
+    if (!conn?.open) return;
+    try {
+      conn.send({ t: 'battito' });
+    } catch {
+      /* coda piena: il prossimo battito riproverà */
+    }
+  };
+  /**
+   * Questa pagina è stata ferma (fotogramma lungo, scheda in secondo piano, telefono in tasca):
+   * i messaggi dell'altro aspettano in coda dietro di noi, quindi il silenzio non è colpa sua.
+   */
+  const awake = (now: number) => {
+    if (now - lastTick > STALL_MS) lastSeen = Math.max(lastSeen, now - 1000);
+    lastTick = now;
+  };
   const beat = setInterval(() => {
     if (!open) return;
     const now = Date.now();
-    if (conn?.open) {
-      try {
-        conn.send({ t: 'battito' });
-      } catch {
-        /* coda piena: il prossimo battito riproverà */
-      }
-    }
+    awake(now);
+    sendBeat();
     if (!droppedAt && now - lastSeen > QUIET_MS) drop();
     if (droppedAt) {
       if (now - droppedAt > GIVE_UP_MS) end();
@@ -480,6 +509,20 @@ function wrap(peer: Peer, code: string, redial: (() => void) | null): Wire {
       }
     }
   }, 1000);
+  // si torna in primo piano: un battito subito e, se eravamo caduti, si richiama senza aspettare
+  const onVis = () => {
+    if (typeof document === 'undefined' || document.hidden || !open) return;
+    const now = Date.now();
+    lastTick = now - STALL_MS - 1;
+    awake(now);
+    sendBeat();
+    if (droppedAt) redial?.();
+  };
+  const hasDoc = typeof document !== 'undefined' && typeof document.addEventListener === 'function';
+  if (hasDoc) document.addEventListener('visibilitychange', onVis);
+  const unwatch = () => {
+    if (hasDoc) document.removeEventListener('visibilitychange', onVis);
+  };
   const link: Wire = {
     code,
     send: (m) => {
@@ -499,6 +542,7 @@ function wrap(peer: Peer, code: string, redial: (() => void) | null): Wire {
       if (!open) return;
       open = false;
       clearInterval(beat);
+      unwatch();
       try {
         conn?.send({ t: 'ciao-ciao' });
       } catch {
@@ -527,13 +571,12 @@ function wrap(peer: Peer, code: string, redial: (() => void) | null): Wire {
         }
       }
       lastSeen = Date.now();
-      if (droppedAt) {
-        droppedAt = 0;
-        link.onWobble(false);
-      }
+      back();
       c.on('data', (d) => {
         if (conn !== c) return;
         lastSeen = Date.now();
+        // era solo un silenzio lungo (non una caduta): l'altro parla ancora su questo canale
+        back();
         const m = d as Msg;
         if (m.t === 'battito') return;
         if (m.t === 'ciao-ciao') return end();
