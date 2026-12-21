@@ -4,6 +4,7 @@
  * schegge di roccia, onde d'urto). Skill usate: natural-motion e game-feel.
  */
 import * as THREE from 'three';
+import { incudine } from './oggetti';
 import type { Rig } from './models';
 import type { CastPose } from '../game/castfx';
 import type { UniqueShape, UniqueStyle } from '../game/uniques';
@@ -143,24 +144,23 @@ export function buildAnvil(): THREE.Group {
   const g = new THREE.Group();
   const iron = new THREE.MeshStandardMaterial({ color: '#4a4f5a', roughness: 0.45, metalness: 0.7, emissive: '#ff5a00', emissiveIntensity: 0 });
   const dark = new THREE.MeshStandardMaterial({ color: '#2b2e35', roughness: 0.6, metalness: 0.6, emissive: '#ff5a00', emissiveIntensity: 0 });
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.34), dark);
-  foot.position.y = 0.05;
-  const waist = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.2), iron);
-  waist.position.y = 0.18;
-  const top = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.13, 0.28), iron);
-  top.position.set(0.04, 0.32, 0);
-  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 6), iron);
-  horn.rotation.z = Math.PI / 2;
-  horn.position.set(-0.38, 0.33, 0);
+  for (const m of [iron, dark]) {
+    m.vertexColors = m.flatShading = true;
+    m.color.set('#ffffff');
+    m.metalness = 0.35;
+  }
+  const forma = incudine();
+  const top = new THREE.Mesh(forma.iron, iron);
+  const foot = new THREE.Mesh(forma.dark, dark);
   // rune incise sui fianchi: si accendono durante la carica
   const runeMat = new THREE.MeshBasicMaterial({ color: '#ff8a1f', transparent: true, opacity: 0, toneMapped: false });
   for (const s of [-1, 1]) {
     const rune = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.05), runeMat);
-    rune.position.set(0.04, 0.32, s * 0.142);
+    rune.position.set(0.03, 0.32, s * 0.142);
     if (s < 0) rune.rotation.y = Math.PI;
     g.add(rune);
   }
-  for (const m of [foot, waist, top, horn]) {
+  for (const m of [foot, top]) {
     m.castShadow = true;
     g.add(m);
   }

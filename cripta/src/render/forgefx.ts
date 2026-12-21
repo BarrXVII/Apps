@@ -4,6 +4,7 @@
 // che compaiono. L'elemento entra con un vortice del suo colore, la gemma con un tintinnio.
 // Renderer a parte, a bassa risoluzione e ingrandito a pixel netti come il resto del gioco.
 import * as THREE from 'three';
+import { incudine, martello } from './oggetti';
 import { buildWeapon, type WeaponLook } from './models';
 
 export interface ForgePreview {
@@ -113,25 +114,14 @@ export function forgePreview(w = 150, hgt = 112): ForgePreview | null {
 
   // ── incudine: base a tronco, collo stretto, piano largo col corno ──
   const anvil = new THREE.Group();
-  const iron = std('#666876', { metal: 0.55, rough: 0.5 });
-  const ironDark = std('#41414c', { metal: 0.5, rough: 0.6 });
-  const face = std('#b4b6c4', { metal: 0.7, rough: 0.32 });
-  const base = mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.28, 4), ironDark);
-  base.rotation.y = Math.PI / 4;
-  base.position.y = 0.14;
-  const waist = mesh(new THREE.CylinderGeometry(0.24, 0.36, 0.3, 4), iron);
-  waist.rotation.y = Math.PI / 4;
-  waist.position.y = 0.42;
-  const top = mesh(new THREE.BoxGeometry(1.15, 0.2, 0.46), iron);
-  top.position.y = 0.66;
-  const plate = mesh(new THREE.BoxGeometry(1.1, 0.03, 0.42), face);
-  plate.position.y = 0.775;
-  const horn = mesh(new THREE.ConeGeometry(0.17, 0.55, 6), iron);
-  horn.rotation.z = Math.PI / 2;
-  horn.position.set(-0.84, 0.69, 0);
-  const heel = mesh(new THREE.BoxGeometry(0.18, 0.12, 0.34), ironDark);
-  heel.position.set(0.64, 0.62, 0);
-  anvil.add(base, waist, top, plate, horn, heel);
+  const mp = (geo: THREE.BufferGeometry, metal: number, rough: number) => {
+    const m = std('#ffffff', { metal, rough });
+    m.vertexColors = true;
+    return mesh(geo, m);
+  };
+  const forma = incudine();
+  // la stessa incudine delle abilità, ingrandita: il piano arriva a 0,79 come prima
+  for (const g of [forma.iron, forma.dark]) anvil.add(mp(g.scale(2.2, 2.02, 1.95), 0.4, 0.45));
   // ceppo di legno sotto
   const stump = mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.22, 9), std('#5a3a22', { metal: 0, rough: 0.9 }));
   stump.position.y = -0.11;
@@ -152,14 +142,10 @@ export function forgePreview(w = 150, hgt = 112): ForgePreview | null {
 
   // ── martello: manico e testa, ruota attorno alla mano (fuori campo a destra) ──
   const hammer = new THREE.Group();
-  const handle = mesh(new THREE.CylinderGeometry(0.045, 0.05, 1.3, 6), std('#6a4a2a', { metal: 0, rough: 0.85 }));
-  handle.rotation.z = Math.PI / 2;
-  handle.position.x = -0.65;
-  const head = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.42, 8), std('#5a5a66', { metal: 0.8, rough: 0.35 }));
-  head.position.x = -1.25;
-  const band = mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.08, 8), std('#c9a227', { metal: 0.9, rough: 0.3 }));
-  band.position.x = -1.25;
-  hammer.add(handle, head, band);
+  const mm = martello();
+  owned.geo.push(mm.geometry);
+  owned.mat.push(mm.material as THREE.Material);
+  hammer.add(mm);
   hammer.position.set(1.55, 0.98, 0.05);
   scene.add(hammer);
   // a riposo la testa aspetta sopra l'incudine; si alza (fuori campo) e cala sul ferro

@@ -2,6 +2,7 @@
 // che cresce, poi lo scrigno che sale dalla buca tra scintille dorate e si spalanca.
 // Tutto con poche mesh riusate (particelle istanziate), niente oggetti nuovi a ogni fotogramma.
 import * as THREE from 'three';
+import { forziere, pala } from './oggetti';
 import type { Rig } from './models';
 
 const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, ...extra });
@@ -24,69 +25,15 @@ interface P {
 
 /** La pala: manico di legno, impugnatura a T, lama di ferro con il bordo consumato. */
 export function buildShovel(): THREE.Group {
-  const g = new THREE.Group();
-  const wood = std('#7a5030');
-  const iron = std('#7c7f88', { metalness: 0.5, roughness: 0.45 });
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.95, 5), wood);
-  handle.position.y = -0.3;
-  g.add(handle);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.035), wood);
-  grip.position.y = 0.17;
-  g.add(grip);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.02, 0.1, 5), iron);
-  neck.position.y = -0.8;
-  g.add(neck);
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.025), iron);
-  blade.position.y = -0.96;
-  g.add(blade);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.09, 4), iron);
-  tip.rotation.y = Math.PI / 4;
-  tip.rotation.x = Math.PI;
-  tip.scale.z = 0.18;
-  tip.position.y = -1.13;
-  g.add(tip);
-  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-  return g;
+  return pala();
 }
 
 /** Lo scrigno sepolto: legno scuro, bande e serratura d'oro, coperchio a cerniera. */
 function buildChest() {
   const g = new THREE.Group();
-  const wood = std('#5a3418');
-  const gold = std('#d8b04a', { metalness: 0.7, roughness: 0.35, emissive: '#4a3000', emissiveIntensity: 0.4 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.36, 0.42), wood);
-  body.position.y = 0.18;
-  g.add(body);
-  for (const x of [-0.22, 0.22]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.37, 0.44), gold);
-    band.position.set(x, 0.18, 0);
-    g.add(band);
-  }
-  const hinge = new THREE.Group();
-  hinge.position.set(0, 0.36, -0.21);
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.62, 6, 1, false, 0, Math.PI), wood);
-  lid.rotation.z = Math.PI / 2;
-  lid.rotation.y = Math.PI / 2;
-  lid.position.z = 0.21;
-  hinge.add(lid);
-  for (const x of [-0.22, 0.22]) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.215, 0.06, 6, 1, false, 0, Math.PI), gold);
-    b.rotation.z = Math.PI / 2;
-    b.rotation.y = Math.PI / 2;
-    b.position.set(x, 0, 0.21);
-    hinge.add(b);
-  }
-  g.add(hinge);
-  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.04), gold);
-  lock.position.set(0, 0.3, 0.22);
-  g.add(lock);
-  // l'oro dentro, visibile quando il coperchio si apre
-  const coins = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.08, 7), new THREE.MeshBasicMaterial({ color: '#ffd84a', toneMapped: false }));
-  coins.position.y = 0.33;
-  coins.scale.z = 0.62;
-  g.add(coins);
-  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-  return { g, hinge, coins };
+  const { base, lid, coins } = forziere(0.62, 0.36, 0.42, '#7a4a24', '#e0b648', true);
+  g.add(base, lid, coins!);
+  return { g, hinge: lid, coins: coins! };
 }
 
 export class DigFx {

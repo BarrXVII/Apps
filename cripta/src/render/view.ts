@@ -20,6 +20,7 @@ import { animatePet, buildPet, evoJust, type PetRig } from './pets';
 import { EVO_TIME, PETS, type PetFx } from '../game/pets';
 import { ARMA_BY_ID } from '../game/weapons';
 import { armaFromKey } from '../game/forge';
+import { altare, cosciotto, forziere, freccia, moneta, pozione, reliquia } from './oggetti';
 import { ELEM_GLOW } from './models';
 import { VeinLayer } from './veins';
 import { veinSpots } from '../game/veins';
@@ -3787,16 +3788,13 @@ export class GameView {
   private makeProjectile(p: Projectile): THREE.Object3D {
     if (p.look) return buildShot(p);
     const g = new THREE.Group();
-    const basic = (c: string, opacity = 1) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false, transparent: opacity < 1, opacity });
     switch (p.kind) {
       case 'freccia':
       case 'osso': {
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 4), new THREE.MeshStandardMaterial({ color: p.kind === 'osso' ? '#e8e2d0' : '#8d6e63' }));
-        shaft.rotation.x = Math.PI / 2;
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), basic(p.kind === 'osso' ? '#f1e9d2' : '#e0e0e0'));
-        tip.rotation.x = Math.PI / 2;
-        tip.position.z = 0.34;
-        g.add(shaft, tip);
+        // freccia di legno e ferro, o d'osso con le piume scure
+        const f = p.kind === 'osso' ? freccia(0.6, 0.02, '#e8e2d0', '#f8f2e0', 0.15, '#6a7a5a', '#3a4a34') : freccia(0.6, 0.02, '#9a7450', '#e4eaf2', 0.15);
+        f.position.z = 0;
+        g.add(f);
         break;
       }
       case 'tornado': {
@@ -3981,7 +3979,7 @@ export class GameView {
 
   private makePickup(p: Pickup): THREE.Object3D {
     if (p.kind === 'moneta') {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#b8860b', emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 }));
+      const m = moneta();
       m.rotation.x = Math.PI / 2;
       const g = new THREE.Group();
       g.add(m);
@@ -3989,23 +3987,13 @@ export class GameView {
     }
     if (p.kind === 'cibo') {
       const g = new THREE.Group();
-      const meat = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: '#c2642d', emissive: '#5a2a0a', emissiveIntensity: 0.5, flatShading: true }));
-      meat.scale.set(1, 0.85, 1.25);
-      const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 5), new THREE.MeshStandardMaterial({ color: '#fff8e1' }));
-      bone.rotation.x = Math.PI / 2;
-      bone.position.z = -0.22;
-      g.add(meat, bone);
+      g.add(cosciotto());
       return g;
     }
     if (p.kind === 'pozione') {
       const g = new THREE.Group();
-      const glass = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), new THREE.MeshStandardMaterial({ color: '#ff3d6e', emissive: '#c0103c', emissiveIntensity: 0.8, roughness: 0.2, flatShading: true }));
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 6), new THREE.MeshStandardMaterial({ color: '#cfe6f0', roughness: 0.2 }));
-      neck.position.y = 0.17;
-      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.06, 6), new THREE.MeshStandardMaterial({ color: '#8d5a2b' }));
-      cork.position.y = 0.25;
       const halo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff5f8a', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
-      g.add(glass, neck, cork, halo);
+      g.add(pozione(), halo);
       return g;
     }
     if (p.kind === 'arma') {
@@ -4013,15 +4001,7 @@ export class GameView {
       const a = ARMA_BY_ID[p.item ?? ''];
       const glow = a?.glow ?? '#ffe9a0';
       const g = new THREE.Group();
-      const stone = new THREE.MeshStandardMaterial({ color: '#6a6660', roughness: 0.9, flatShading: true });
-      const dark = new THREE.MeshStandardMaterial({ color: '#4a4640', roughness: 0.95, flatShading: true });
-      const step = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 1.2), dark);
-      step.position.y = 0.09;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.7, 6), stone);
-      col.position.y = 0.53;
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.8), stone);
-      top.position.y = 0.94;
-      for (const m of [step, col, top]) m.castShadow = m.receiveShadow = true;
+      const step = altare();
       const rune = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.72, 6), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
       rune.rotation.x = -Math.PI / 2;
       rune.position.y = 0.19;
@@ -4032,7 +4012,7 @@ export class GameView {
       holder.add(obj);
       holder.traverse((m) => ((m as THREE.Mesh).isMesh ? (m.castShadow = true) : null));
       const beam = buildBeam({ color: glow, h: 7, r: 0.5, tier: 2 });
-      g.add(step, col, top, rune, holder, beam);
+      g.add(step, rune, holder, beam);
       g.userData.weapon = holder;
       g.userData.beam = beam;
       g.userData.glow = glow;
@@ -4043,11 +4023,7 @@ export class GameView {
       // oggetto di missione: luminoso, con un alone, si vede da lontano
       const g = new THREE.Group();
       const col = p.item === 'fiore-lunare' ? '#9ad8ff' : p.item === 'pietra-brace' ? '#ff8a3a' : p.item === 'cristallo-brina' ? '#bfeaff' : p.item === 'spora-lucente' ? '#7dffb0' : '#f2ead2';
-      const core =
-        p.item === 'osso-antico'
-          ? new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 5), new THREE.MeshStandardMaterial({ color: col, emissive: '#6a6040', emissiveIntensity: 0.6 }))
-          : new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, flatShading: true }));
-      if (p.item === 'osso-antico') core.rotation.z = Math.PI / 2;
+      const core = reliquia(p.item, col);
       const halo = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false }));
       const beam = buildBeam({ color: col, h: 2.6, r: 0.24, tier: 0 });
       beam.position.y = -0.3;
@@ -4056,21 +4032,8 @@ export class GameView {
       return g;
     }
     const g = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: '#8d5a2b', flatShading: true });
-    const gold = new THREE.MeshStandardMaterial({ color: '#ffd23f', metalness: 0.6, roughness: 0.35 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.36, 0.48), wood);
-    base.position.y = 0.18;
-    base.castShadow = true;
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.5), gold);
-    band.position.y = 0.3;
-    const lid = new THREE.Group();
-    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.48), wood);
-    lidMesh.position.set(0, 0.08, 0.24);
-    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.04), gold);
-    lock.position.set(0, 0, 0.49);
-    lid.add(lidMesh, lock);
-    lid.position.set(0, 0.36, -0.24);
-    g.add(base, band, lid);
+    const { base, lid } = forziere();
+    g.add(base, lid);
     g.userData.lid = lid;
     if (p.loot) {
       const beam = buildBeam({ color: '#ffd23f', h: 5, r: 0.42, tier: 1 });
