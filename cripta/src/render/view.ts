@@ -24,6 +24,8 @@ import { ARMA_BY_ID } from '../game/weapons';
 import { armaFromKey } from '../game/forge';
 import { ELEM_GLOW } from './models';
 import { VeinLayer } from './veins';
+import { warmTrofei } from './trofei';
+import { OrtoLayer } from './orto';
 import { veinSpots } from '../game/veins';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
@@ -1208,8 +1210,7 @@ export class GameView {
       for (const sl of this.shopLabels) sl.el.hidden = true;
       this.ow = null;
       this.owData = null;
-      this.veins?.group.removeFromParent();
-      this.veins = null;
+      this.stowLayers();
     }
     this.tower = new THREE.Group();
     this.buildLevel(d, this.tower);
@@ -1271,8 +1272,8 @@ export class GameView {
     }
     this.ow = null;
     this.owData = null;
-      this.veins?.group.removeFromParent();
-      this.veins = null;
+    this.stowLayers();
+    this.stowed = null;
     this.hemi.color.set('#9fb4ff');
     this.hemi.groundColor.set('#2a2018');
     this.sun.color.set('#ffe7c2');
@@ -1298,6 +1299,9 @@ export class GameView {
     // vene di minerale e cristallo (la forgia le svuota e le riempie: vedi src/forgia.ts)
     this.veins = new VeinLayer(veinSpots(d));
     this.level.add(this.veins.group);
+    // l'orto condiviso del villaggio (lo aggiorna src/paese.ts)
+    this.orto = new OrtoLayer(d.orto);
+    this.level.add(this.orto.group);
     // il mondo è fermo: le sue matrici si calcolano una volta sola e poi three.js lo salta
     // (erano migliaia di nodi ricalcolati a ogni fotogramma); le fiamme si aggiornano a mano
     this.ow.group.matrixWorldAutoUpdate = true;
@@ -1394,8 +1398,7 @@ export class GameView {
     for (const sl of this.shopLabels) sl.el.hidden = true;
     this.ow = null;
     this.owData = null;
-      this.veins?.group.removeFromParent();
-      this.veins = null;
+    this.stowLayers();
     this.house = buildHouseView(d, (c) => this.flame(c));
     // l'interno è fermo come il mondo fuori: niente vertici agganciati né texture affini,
     // che facevano "scivolare" il pavimento a ogni passo
@@ -1439,6 +1442,8 @@ export class GameView {
       if (!m.isMesh && !(o as THREE.Points).isPoints) return;
       m.geometry.dispose();
       for (const mm of Array.isArray(m.material) ? m.material : [m.material]) {
+        // quelli condivisi col mondo restano: buttarli farebbe ricompilare i loro programmi al rientro
+        if (mm.userData.shared) continue;
         (mm as THREE.MeshStandardMaterial).map?.dispose();
         mm.dispose();
       }
@@ -1455,6 +1460,11 @@ export class GameView {
     this.ow = o.ow;
     this.owData = o.owData;
     this.ow.group.visible = true;
+    // tornano anche le vene (prima sparivano dopo la prima visita in casa) e l'orto
+    this.veins = this.stowed?.veins ?? null;
+    this.orto = this.stowed?.orto ?? null;
+    this.stowed = null;
+    for (const l of [this.veins, this.orto]) if (l) this.level.add(l.group);
     for (const n of this.npcs) {
       n.rig.root.visible = true;
       n.blob.visible = true;
@@ -1855,11 +1865,23 @@ export class GameView {
    */
   /** le vene del mondo aperto (null fuori dal mondo aperto) */
   veins: VeinLayer | null = null;
+  /** l'orto del villaggio (null fuori dal mondo aperto) */
+  orto: OrtoLayer | null = null;
+  /** vene e orto messi da parte mentre si è in casa, in un edificio o nella torre */
+  private stowed: { veins: VeinLayer | null; orto: OrtoLayer | null } | null = null;
+  private stowLayers() {
+    this.stowed = { veins: this.veins, orto: this.orto };
+    this.veins?.group.removeFromParent();
+    this.orto?.group.removeFromParent();
+    this.veins = this.orto = null;
+  }
 
   private warmUp(x: number, z: number) {
     if (this.warm) return;
     const g = new THREE.Group();
     for (const o of VeinLayer.warmObjects()) g.add(o);
+    g.add(warmTrofei());
+    for (const o of OrtoLayer.warmObjects()) g.add(o);
     for (const o of this.ow?.campioni() ?? []) g.add(o);
     // oggetti a terra: bastano le forme, i materiali sono quelli del mondo costruito
     for (const o of [moneta(), cosciotto(), ampolla(), forziere().root, altareArma(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);

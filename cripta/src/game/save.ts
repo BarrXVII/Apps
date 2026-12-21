@@ -19,6 +19,8 @@ import { cleanHunt } from './treasure';
 import { cleanMats } from './materials';
 import { cleanForge, type Forged } from './forge';
 import { cleanScambi, type ScambiState } from './scambi';
+import { cleanOrto, type OrtoState } from './orto';
+import { cleanBacheca, type BachecaState } from './bacheca';
 import { cleanDiario, primaPagina, type Diario } from './diario';
 
 export interface OwnedHero {
@@ -178,6 +180,11 @@ export interface Profile {
   // --- diario del viaggio ---
   /** le pagine che si scrivono da sole (vedi diario.ts) */
   diario?: Diario;
+  // --- orto condiviso e bacheca ---
+  /** letti, sacchetto dei semi e richieste in sospeso dell'orto del villaggio (vedi orto.ts) */
+  orto?: OrtoState;
+  /** commissioni e taglie di oggi (vedi bacheca.ts) */
+  bacheca?: BachecaState;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -327,6 +334,11 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
     p.gearInv = data.gearInv === true;
     fixGearPlaces(p);
+    // --- orto e bacheca ---
+    p.orto = cleanOrto(p.orto, p.tempo);
+    if (!p.orto) delete p.orto;
+    p.bacheca = cleanBacheca(p.bacheca);
+    if (!p.bacheca) delete p.bacheca;
     // --- scambi e diario (per ultimi: il diario legge il profilo già pulito) ---
     p.scambi = cleanScambi(p.scambi);
     if (!p.scambi) delete p.scambi;

@@ -242,7 +242,23 @@ export interface OverworldData extends DungeonData {
   secrets: SecretSpot[];
   /** la Torre di Guardia del villaggio, con la terrazza e le due panchine panoramiche in cima */
   watchtower: Watchtower;
+  /** l'orto condiviso accanto alla piazza: recinto, letti da coltivare e cancelletto (vedi orto.ts) */
+  orto: OrtoSpot;
 }
+
+/** L'orto del villaggio: angolo e misure del recinto (compreso), letti 2×1 e varco a sud. */
+export interface OrtoSpot {
+  x0: number;
+  y0: number;
+  w: number;
+  h: number;
+  /** angolo in alto a sinistra di ogni letto (2 caselle × 1, piene: ci si gira attorno) */
+  letti: { x: number; y: number }[];
+  /** le due caselle del cancelletto */
+  varco: { x: number; y: number };
+}
+export const ORTO_W = 13;
+export const ORTO_H = 8;
 
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
 
@@ -1639,6 +1655,54 @@ export function generateOverworld(): OverworldData {
     return t;
   })();
 
+  // 17. L'orto condiviso, su un prato libero a sud della piazza, vicino a Ortensia, e la bacheca della piazza (le
+  //     stesse carte di quella del municipio). Niente numeri a caso: il resto della mappa non cambia.
+  const { orto, board } = (() => {
+    const busy = () => [...props, ...npcs, ...chests, ...lamps, ...buildings.map((b) => b.door)];
+    /** rettangolo di prato: niente strade, piazze, acqua, case, recinti o oggetti */
+    const lawn = (x0: number, y0: number, w: number, h: number) => {
+      const b = busy();
+      for (let y = y0; y < y0 + h; y++)
+        for (let x = x0; x < x0 + w; x++) {
+          const i = idx(x, y);
+          const g = ground[i];
+          if (!inside(x, y, 2) || tiles[i] !== FLOOR || (obj[i] && obj[i] < O.DECOR)) return false;
+          if (g === G.PIAZZA || g === G.SENTIERO || g === G.PONTE || g === G.ACQUA || g === G.TAVOLATO || g === G.PIETRA) return false;
+        }
+      return !b.some((q) => q.x >= x0 && q.x < x0 + w && q.y >= y0 && q.y < y0 + h);
+    };
+    const find = (wx: number, wy: number, w: number, h: number) => {
+      for (let r = 0; r <= 30; r++)
+        for (let dy = -r; dy <= r; dy++)
+          for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && lawn(wx + dx, wy + dy, w, h)) return { x: wx + dx, y: wy + dy };
+      return { x: wx, y: wy };
+    };
+    // un giro di erba libera attorno al recinto
+    const a = find(cx - 17, cy + 30, ORTO_W + 2, ORTO_H + 2);
+    const x0 = a.x + 1;
+    const y0 = a.y + 1;
+    const varco = { x: x0 + 6, y: y0 + ORTO_H - 1 };
+    const letti: { x: number; y: number }[] = [];
+    for (const dy of [2, 5]) for (const dx of [1, 4, 7, 10]) letti.push({ x: x0 + dx, y: y0 + dy });
+    for (let y = y0 - 1; y <= y0 + ORTO_H; y++)
+      for (let x = x0 - 1; x <= x0 + ORTO_W; x++) {
+        const i = idx(x, y);
+        obj[i] = O.NULLA;
+        const ring = (x === x0 || y === y0 || x === x0 + ORTO_W - 1 || y === y0 + ORTO_H - 1) && x >= x0 && y >= y0 && x < x0 + ORTO_W && y < y0 + ORTO_H;
+        if (!ring || (y === varco.y && (x === varco.x || x === varco.x + 1))) continue;
+        obj[i] = O.RECINTO;
+        tiles[i] = WALL;
+      }
+    // i letti e i due angoli con la botte dell'acqua e lo spaventapasseri: pieni, li disegna render/orto.ts
+    for (const l of letti) for (const dx of [0, 1]) (obj[idx(l.x + dx, l.y)] = O.EDIFICIO), (tiles[idx(l.x + dx, l.y)] = WALL);
+    for (const x of [x0 + 1, x0 + ORTO_W - 2]) (obj[idx(x, y0 + 1)] = O.EDIFICIO), (tiles[idx(x, y0 + 1)] = WALL);
+    // la bacheca guarda la piazza, su un pezzo di prato libero accanto alla via
+    const b = find(cx + 4, cy - 13, 5, 3);
+    for (let y = b.y; y < b.y + 3; y++) for (let x = b.x; x < b.x + 5; x++) obj[idx(x, y)] = O.NULLA;
+    return { orto: { x0, y0, w: ORTO_W, h: ORTO_H, letti, varco } satisfies OrtoSpot, board: { x: b.x + 2, y: b.y + 1 } };
+  })();
+  props.push({ x: board.x, y: board.y, kind: 'bacheca', name: 'Bacheca della piazza' });
+
   // le panchine panoramiche spostate dalle strade portano con sé il loro punto
   for (const pv of panoramas) {
     const b = props.find((p) => p.key === `pan:${pv.id}`);
@@ -1677,6 +1741,7 @@ export function generateOverworld(): OverworldData {
     panoramas,
     secrets,
     watchtower,
+    orto,
   };
   return d;
 }

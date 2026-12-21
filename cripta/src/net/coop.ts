@@ -17,6 +17,7 @@ import type { Needs } from '../game/items';
 import type { PetSpec } from '../game/pets';
 import type { StoryNet } from '../game/story';
 import type { TradeMsg } from '../game/scambi';
+import type { PaeseMsg } from '../paese';
 
 /** Come ricostruire una carta dall'altra parte. */
 export interface SlotSpec {
@@ -109,7 +110,9 @@ export type Msg =
   /** storia: visioni, bivi morali (chi si è unito vota), finale */
   | { t: 'storia'; d: StoryNet }
   /** scambi fra i due giocatori (game/scambi.ts) */
-  | { t: 'scambio'; d: TradeMsg };
+  | { t: 'scambio'; d: TradeMsg }
+  /** l'orto condiviso e i ricercati delle taglie (src/paese.ts) */
+  | { t: 'paese'; d: PaeseMsg };
 
 const INF = 1e9;
 /** campi che restano solo da chi ospita (riferimenti, insiemi, definizioni intere) */

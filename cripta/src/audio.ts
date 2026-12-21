@@ -1183,6 +1183,25 @@ export function playWorld(s: 'pala' | 'scrigno' | 'segreto' | 'panorama') {
   }
 }
 
+/** Orto: acqua che scroscia sulla terra, semi nel solco, il raccolto che si stacca. */
+export function playOrto(s: 'acqua' | 'semi' | 'raccolto') {
+  if (!ctx || !enabled) return;
+  const v = 0.9 + Math.random() * 0.2;
+  const T = ctx.currentTime;
+  if (s === 'acqua') {
+    noiseAt(T, 0.22, 0.07, 2600 * v, { type: 'bandpass', q: 0.9, sweep: 1500, attack: 0.05 });
+    voice(T + Math.random() * 0.06, 900 * v, 0.05, 'sine', 0.018, 1.7);
+  } else if (s === 'semi') {
+    for (let i = 0; i < 5; i++) noiseAt(T + i * 0.05, 0.03, 0.16, 1500 * v + i * 120, { type: 'bandpass', q: 2.5 });
+    noiseAt(T + 0.26, 0.16, 0.2, 420 * v, { type: 'lowpass' });
+  } else {
+    // foglie strappate, un pop e due note contente
+    noiseAt(T, 0.14, 0.22, 2200 * v, { type: 'bandpass', q: 1, sweep: 5200 });
+    voice(T + 0.05, 240 * v, 0.1, 'sine', 0.16, 2.2);
+    [659.25, 880, 1108.7].forEach((f, i) => voice(T + 0.12 + i * 0.07, f, 0.5, 'triangle', 0.045, 1, { rev: 0.4 }));
+  }
+}
+
 // ───────────────────────── forgia del fabbro e vene ─────────────────────────
 
 /** Suoni della forgia: martello sull'incudine, arma riuscita, elemento, gemma, piccone sulla vena. */

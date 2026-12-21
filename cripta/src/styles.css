@@ -8071,3 +8071,53 @@ body:has(.modal) .banter {
 .save-top h2 {
   margin: 0;
 }
+
+/* ───────────── Bacheca (commissioni e taglie), sala dei trofei, orto ───────────── */
+.board-premio li, .board-panel .inv-fx li { display: flex; align-items: center; gap: 4px; }
+.board-panel .task .x-txt b { white-space: normal; }
+.board-panel .x-lore, .sala-panel .x-lore { line-height: 1.35; }
+.board-panel .inv-actions, .orto-panel .inv-actions { margin-top: auto; flex-wrap: wrap; }
+.orto-panel .inv-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.orto-panel .inv-actions .btn { white-space: nowrap; margin: 0; }
+.orto-panel .inv-actions .primary { grid-column: 1 / -1; }
+.manifesto {
+  position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: 10px; row-gap: 2px; flex: none;
+  padding: 7px 12px 8px; color: #3a2414; background: linear-gradient(160deg, #ecd9ae, #d3b67e 75%, #b8965c);
+  border: 1px solid #7a5a30; border-radius: 2px; box-shadow: inset 0 0 18px #8a642e88, 0 3px 8px #0008;
+  animation: mf-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both; transform-origin: 50% 0;
+}
+@keyframes mf-in { from { transform: rotate(-5deg) scale(0.94); opacity: 0; } }
+/* il chiodo in cima al foglio */
+.manifesto::before { content: ''; position: absolute; top: -3px; left: 50%; width: 7px; height: 7px; margin-left: -4px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #9a9aa6 45%, #3a3a44); box-shadow: 0 2px 2px #0006; }
+.manifesto .mf-t { grid-column: 1 / -1; text-align: center; font-size: 0.86rem; font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase; color: #7a1f1a; padding-top: 5px; }
+.manifesto.preso .mf-t { color: #2f6a34; }
+.manifesto img { width: 62px; height: 62px; image-rendering: pixelated; background: #b99a62; border: 2px solid #6a4a26; }
+.manifesto.preso img { filter: grayscale(0.7) brightness(0.9); }
+.mf-x { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mf-x b { font-size: 0.86rem; line-height: 1.15; }
+.mf-x small { font-size: 0.66rem; line-height: 1.3; color: #5a3c20; }
+.targa {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; flex: none; padding: 10px 14px;
+  color: #3a2808; background: linear-gradient(165deg, #f0d488, #c99c44 55%, #96692a); border: 2px solid #6a4818; border-radius: 4px;
+  box-shadow: inset 0 1px 0 #fff3c4aa, inset 0 -2px 6px #5a3a1088, 0 3px 8px #0008;
+}
+.targa img { grid-row: 1 / span 5; width: 58px; height: 58px; image-rendering: pixelated; background: #2a1c14; border: 2px solid #6a4818; border-radius: 3px; padding: 2px; }
+.targa b { font-size: 0.96rem; line-height: 1.15; }
+.targa small { font-size: 0.68rem; line-height: 1.35; color: #4a3210; }
+.targa.vuota { color: #d8d0c0; background: linear-gradient(165deg, #5a544c, #3c3832 60%, #2a2622); border-color: #221e1a; box-shadow: inset 0 1px 0 #fff2, 0 3px 8px #0008; }
+.targa.vuota small { color: #b0a898; }
+@media (max-height: 440px) {
+  .manifesto { padding: 4px 10px 5px; }
+  .manifesto img { width: 46px; height: 46px; }
+  .manifesto .mf-t { font-size: 0.74rem; padding-top: 4px; }
+  .mf-x b { font-size: 0.78rem; }
+  .mf-x small { font-size: 0.62rem; }
+  .targa { padding: 7px 10px; }
+  .targa img { width: 46px; height: 46px; }
+  .orto-panel .inv-actions .btn { padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .manifesto { animation: none; } }
+/* gli avvisi delle finestre a due colonne stanno nella testata, al posto del sottotitolo: mai sopra l'elenco o i tasti */
+.x-panel .inv-note { left: auto; right: 62px; bottom: auto; top: 9px; max-width: calc(100% - 330px); transform: translateY(-6px); text-align: right; line-height: 1.2; }
+.x-panel .inv-note.show { transform: none; }
+.x-panel:has(.inv-note.show) .x-sub { visibility: hidden; }
