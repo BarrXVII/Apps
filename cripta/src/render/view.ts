@@ -32,7 +32,7 @@ import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
 import { SeasonFx } from './seasons';
 import { FestaFx } from './festa';
-import { CLIMB_SECS, VEDETTA_H, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
+import { CLIMB_SECS, VEDETTA_H, VEDETTA_SIDE, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
 const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
@@ -1652,14 +1652,36 @@ export class GameView {
         if (rig.armL) rig.armL.rotation.x = -0.75;
         if (rig.armR) rig.armR.rotation.x = -0.7;
       }
+      // la scritta non si disegna sopra la Torre di Guardia quando la torre copre chi la porta
+      const hidden = this.behindTower(n.x, 2.5, n.z);
       this.tmp.set(n.x, 2.5, n.z).project(this.camera);
-      const off = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
+      const off = hidden || this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
       n.label.hidden = off || (dd > 9 && !n.mark);
       if (!n.label.hidden) {
         n.label.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
         n.label.classList.toggle('far', dd > 4);
       }
     }
+  }
+
+  /** Il punto (x, y, z) è nascosto alla camera dal corpo della Torre di Guardia (chi è sopra no). */
+  private behindTower(x: number, y: number, z: number): boolean {
+    const t = this.owData ? watchtowerOf(this.owData) : undefined;
+    if (!t) return false;
+    const x0 = t.x0, x1 = t.x0 + VEDETTA_SIDE, z0 = t.y0, z1 = t.y0 + VEDETTA_SIDE;
+    if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return false;
+    const o = this.camera.position;
+    const dx = x - o.x, dy = y - o.y, dz = z - o.z;
+    let t0 = 0, t1 = 1;
+    const slab = (p: number, d: number, lo: number, hi: number) => {
+      if (Math.abs(d) < 1e-6) return p >= lo && p <= hi;
+      let a = (lo - p) / d, b = (hi - p) / d;
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a);
+      t1 = Math.min(t1, b);
+      return t0 <= t1;
+    };
+    return slab(o.x, dx, x0, x1) && slab(o.y, dy, 0, VEDETTA_H + 1.2) && slab(o.z, dz, z0, z1);
   }
 
   /** true una volta per ogni fischio di Pippo sentito da vicino: chi gioca suona il fischio */
