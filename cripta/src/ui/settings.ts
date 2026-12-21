@@ -142,7 +142,7 @@ export function optionsDialog(parent: HTMLElement, s: Settings, onChange: (s: Se
             { v: 'normale', t: 'Normale' },
             { v: 'alta', t: 'Nitida' },
           ],
-          (v) => (v === 'bassa' ? 'Pixel più grossi: il gioco gira più fluido' : v === 'alta' ? 'Pixel più piccoli: più dettagli, più pesante' : 'Il giusto mezzo'),
+          (v) => (v === 'bassa' ? 'Pixel grossi: il gioco gira più fluido' : v === 'alta' ? 'Sempre al massimo, anche se rallenta' : 'Alta risoluzione, si adatta al telefono'),
         ),
         slider('shake', 'Scossa della camera'),
         toggle('calm', 'Riduci lampi e movimento', 'Meno lampi, scosse e scatti della camera'),
