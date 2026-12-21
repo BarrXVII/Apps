@@ -384,7 +384,10 @@ function fascia(g: THREE.BufferGeometry, f: Fascia) {
 
 // ───────────────────────── cantiere ─────────────────────────
 
-export interface Posa { rx?: number; ry?: number; rz?: number; k?: number; f?: Fascia; p?: Pittura; ord?: THREE.EulerOrder }
+export interface Posa {
+  /** false = decorazione a filo di muro o minuta: si vede ma non entra nel giro delle ombre */
+  ombra?: boolean;
+  rx?: number; ry?: number; rz?: number; k?: number; f?: Fascia; p?: Pittura; ord?: THREE.EulerOrder }
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -412,6 +415,10 @@ export class Forme {
     if (this.luce) this.piatto(q, color, o.k ?? 1);
     q.deleteAttribute('tono');
     for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(n)) q.deleteAttribute(n);
+    q.computeBoundingBox();
+    const bb = q.boundingBox!;
+    const diag = Math.hypot(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
+    q.userData.ombra = o.ombra ?? diag > 0.42;
     this.parts.push(q);
     return this;
   }
@@ -432,7 +439,10 @@ export class Forme {
   /** svuota e fonde in una geometria compatta */
   fondi(parts = this.parts): THREE.BufferGeometry | null {
     if (!parts.length) return null;
-    const g = mergeGeometries(parts, false)!;
+    // prima i pezzi che fanno ombra, poi le decorazioni: nel giro delle ombre si disegna solo la testa
+    const si = parts.filter((p) => p.userData.ombra !== false), no = parts.filter((p) => p.userData.ombra === false);
+    const g = mergeGeometries([...si, ...no], false)!;
+    g.userData = { ombraN: si.reduce((n, p) => n + p.getAttribute('position').count, 0) };
     for (const p of parts) p.dispose();
     compatta(g, this.luce);
     g.computeBoundingSphere();
@@ -444,6 +454,7 @@ export class Forme {
     if (!g) return null;
     const m = new THREE.Mesh(g, mat);
     m.castShadow = m.receiveShadow = !this.luce;
+    ombraCorta(m);
     return m;
   }
   /** una mesh per riquadro di `lato` caselle: fuori dallo schermo non si disegna */
@@ -462,10 +473,24 @@ export class Forme {
     for (const l of cells.values()) {
       const m = new THREE.Mesh(this.fondi(l)!, mat);
       m.castShadow = m.receiveShadow = !this.luce;
+      ombraCorta(m);
       out.push(m);
     }
     return out;
   }
+}
+
+/** Nel giro delle ombre disegna solo i pezzi grossi (in testa alla geometria): stessa ombra, meno triangoli. */
+export function ombraCorta(m: THREE.Mesh) {
+  const g = m.geometry;
+  const n = g.userData.ombraN as number | undefined;
+  if (n === undefined || n === g.getAttribute('position').count) return;
+  if (!n) {
+    m.castShadow = false;
+    return;
+  }
+  m.onBeforeShadow = () => g.setDrawRange(0, n);
+  m.onAfterShadow = () => g.setDrawRange(0, Infinity);
 }
 
 const RIP_U = 8;

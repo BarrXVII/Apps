@@ -25,8 +25,8 @@ export class Lato {
   }
   box(u: number, y: number, w: number, h: number, out: number, dep: number, color: string, f: Fascia = 'legno', rot = 0, o: Posa = {}) {
     // il pezzo nasce rivolto a +z e si gira verso l'esterno del muro
-    if (this.ax === 'x') this.F.pezzo(placca(w, h, dep), u, y, this.p + this.s * out, color, { f, ry: this.s > 0 ? 0 : Math.PI, rz: this.s * rot, ord: 'YXZ', ...o });
-    else this.F.pezzo(placca(w, h, dep), this.p + this.s * out, y, u, color, { f, ry: (this.s * Math.PI) / 2, rz: -this.s * rot, ord: 'YXZ', ...o });
+    if (this.ax === 'x') this.F.pezzo(placca(w, h, dep), u, y, this.p + this.s * out, color, { f, ry: this.s > 0 ? 0 : Math.PI, rz: this.s * rot, ord: 'YXZ', ombra: false, ...o });
+    else this.F.pezzo(placca(w, h, dep), this.p + this.s * out, y, u, color, { f, ry: (this.s * Math.PI) / 2, rz: -this.s * rot, ord: 'YXZ', ombra: false, ...o });
   }
   geo(g: THREE.BufferGeometry, u: number, y: number, out: number, color: string, o: Posa = {}) {
     if (this.ax === 'x') this.F.pezzo(g, u, y, this.p + this.s * out, color, { ry: this.s > 0 ? 0 : Math.PI, ...o });
@@ -166,6 +166,17 @@ export function tetto(T: Forme, F: Forme | null, r: Falda, o: { passo?: number; 
     else pos.push(...a, ...b, ...c, ...a, ...c, ...d);
     for (let i = 0; i < 6; i++) col.push(k, k, k);
   };
+  // il sottotetto (due falde lisce) va per primo e basta lui per l'ombra; le tegole non la fanno
+  let sotto = 0;
+  if (!o.rotto) {
+    for (const side of [1, -1])
+      for (let i = 0; i < 4; i++) {
+        const a = P(i / 4), b = P((i + 1) / 4);
+        const e = r.len / 2 - 0.03;
+        q(put(-e, a.d, a.y - 0.05, side), put(e, a.d, a.y - 0.05, side), put(e, b.d, b.y - 0.05, side), put(-e, b.d, b.y - 0.05, side), 0.26, r.lungoX ? side < 0 : side > 0);
+      }
+    sotto = pos.length / 3;
+  }
   for (const side of [1, -1]) {
     const flip = r.lungoX ? side < 0 : side > 0;
     for (let i = 0; i < file; i++) {
@@ -191,14 +202,6 @@ export function tetto(T: Forme, F: Forme | null, r: Falda, o: { passo?: number; 
         q(l0, l1, p1, p0, tone * 0.5, flip);
       }
     }
-    // sottotetto scuro: chiude le fessure e la vista da sotto
-    if (!o.rotto) {
-      for (let i = 0; i < 4; i++) {
-        const a = P(i / 4), b = P((i + 1) / 4);
-        const e = r.len / 2 - 0.03;
-        q(put(-e, a.d, a.y - 0.05, side), put(e, a.d, a.y - 0.05, side), put(e, b.d, b.y - 0.05, side), put(-e, b.d, b.y - 0.05, side), 0.26, flip);
-      }
-    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -214,7 +217,19 @@ export function tetto(T: Forme, F: Forme | null, r: Falda, o: { passo?: number; 
     for (let j = 0; j < 6; j++) uv.setXY(i + j, u + C[j][0] * 0.1, 0.55 + C[j][1] * 0.1);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  T.parts.push(g);
+  // due parti: il sottotetto fa ombra, le tegole no
+  if (sotto) {
+    const taglia = (da: number, a: number, ombra: boolean) => {
+      const t = new THREE.BufferGeometry();
+      for (const k of ['position', 'normal', 'uv', 'color']) {
+        const at = g.getAttribute(k) as THREE.BufferAttribute;
+        t.setAttribute(k, new THREE.BufferAttribute((at.array as Float32Array).slice(da * at.itemSize, a * at.itemSize), at.itemSize));
+      }
+      t.userData.ombra = ombra;
+      return t;
+    };
+    T.parts.push(taglia(0, sotto, true), taglia(sotto, pos.length / 3, false));
+  } else T.parts.push(g);
   if (!F) return;
   const tav = o.tavola ?? LEGNO_S;
   const at = (a: number, d: number, y: number, side: number) => put(a, d, y, side);

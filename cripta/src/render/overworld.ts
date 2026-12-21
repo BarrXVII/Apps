@@ -5,7 +5,7 @@ import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { buildMondoScene, type MondoScene } from './mondo';
 import { buildWatchtower } from './vedetta';
-import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, ramo, rullo, tornito, type Fascia } from './forme';
+import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, ombraCorta, ramo, rullo, tornito, type Fascia } from './forme';
 import { abbaino, comignolo, emblema, finestra, FERRO, Lato, LEGNO, LEGNO_C, LEGNO_S, porta, tetto, timpano, vesti, type Falda } from './edifici';
 import * as N from './natura';
 import { Semina } from './semina';
@@ -1759,6 +1759,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       const me = new THREE.Mesh(g, m);
       me.position.set(b.x, 0, b.y);
       me.castShadow = me.receiveShadow = !(m as THREE.MeshBasicMaterial).isMeshBasicMaterial;
+      if (me.castShadow) ombraCorta(me);
       group.add(me);
       meshes.push(me);
     }
@@ -1788,16 +1789,16 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   }
   group.userData.natura = natura; // le stagioni ricolorano chiome, coni, ciuffi e cespugli
   for (const m of [...fatto.riquadri(fattoMat(), CELL), ...luci.riquadri(luceMat(), CELL)]) group.add(m);
+  // mondo nuovo: Torre dell'Infinito, mercato, arena, monumenti e luoghi segreti
+  const nuovo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
+  // la Torre di Guardia del villaggio, con la terrazza e le panchine panoramiche in cima
+  const torre = buildWatchtower(d, group, { lamps, houses: houseFades }, flame);
   // il mondo fermo non trema e non si deforma come i personaggi: niente sfarfallio
   group.traverse((ob) => {
     const m = (ob as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
     if (!m) return;
     for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
   });
-  // mondo nuovo: Torre dell'Infinito, mercato, arena, monumenti e luoghi segreti
-  const nuovo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
-  // la Torre di Guardia del villaggio, con la terrazza e le panchine panoramiche in cima
-  const torre = buildWatchtower(d, group, { lamps, houses: houseFades }, flame);
   const mondo: MondoScene = {
     animate(t, dt, cx, cz) {
       nuovo.animate(t, dt, cx, cz);
@@ -1817,7 +1818,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       out.push(m);
     }
     // case, tegole, metalli e vetri: pieni e velati (il velo cambia shader)
-    const f = new Forme().asse(0.5, 0.5, 0.5, 0, 0, 0, '#888888').fondi()!;
+    const f = new Forme().asse(0.8, 0.5, 0.5, 0, 0, 0, '#888888').fondi()!;
     const l = new Forme(true).pezzo(blocco(0.5, 0.5, 0.5), 0, 0, 0, '#888888').fondi()!;
     for (const velato of [false, true])
       for (const [g, mt] of [[f, fattoMat()], [f, fattoMat({ shadowSide: THREE.DoubleSide })], [f, metalloMat()], [l, luceMat()]] as const) {
