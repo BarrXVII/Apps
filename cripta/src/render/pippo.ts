@@ -2,20 +2,13 @@
 // Sta appollaiato sui mobili (mensola del camino, bancone, tavoli, paravento, il suo trespolo),
 // ogni tanto vola ad arco da un posto all'altro sbattendo le ali e fischietta il suo motivetto.
 import * as THREE from 'three';
+import { Kit, at, compactRig, group, type Rig } from './models';
+import { sheet, type V3 } from './forme';
+import { limb } from './mostri';
 
 const GREY = '#74747c';
 const GREY_D = '#4c4c54';
 const GREY_L = '#9c9ca4';
-
-const mat = (color: string) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9 });
-
-function part(geo: THREE.BufferGeometry, color: string, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.Mesh {
-  const m = new THREE.Mesh(geo, mat(color));
-  m.position.set(x, y, z);
-  m.rotation.set(rx, ry, rz);
-  m.castShadow = true;
-  return m;
-}
 
 export interface Perch {
   x: number;
@@ -32,7 +25,7 @@ export class Pippo {
   private crest = new THREE.Group();
   private wingL = new THREE.Group();
   private wingR = new THREE.Group();
-  private tail: THREE.Mesh;
+  private tail = new THREE.Group();
   private perches: Perch[];
   private at = 0;
   private from: Perch;
@@ -49,48 +42,57 @@ export class Pippo {
   constructor(perches: Perch[]) {
     this.perches = perches;
     this.from = this.to = perches[0];
-    // corpo a goccia, petto più chiaro, ali più scure sui fianchi, coda lunga e sottile
-    const torso = part(new THREE.SphereGeometry(0.11, 8, 6), GREY);
-    torso.scale.set(0.9, 1.15, 1);
-    this.body.add(torso);
-    const chest = part(new THREE.SphereGeometry(0.08, 7, 5), GREY_L, 0, -0.02, 0.05);
-    chest.scale.set(0.9, 1.1, 0.7);
-    this.body.add(chest);
-    this.tail = part(new THREE.ConeGeometry(0.05, 0.42, 4), GREY_D, 0, -0.15, -0.15, -2.4, 0, 0);
+    const k = new Kit();
+    // corpo a goccia in un volume solo, petto chiaro a piumette, coda lunga e sottile
+    this.body.add(k.loft([{ p: [0, -0.13, -0.05], w: 0.045, d: 0.05, l: 0.85 }, { p: [0, -0.08, -0.02], w: 0.085, d: 0.09, l: 0.94 }, { p: [0, 0.0, 0.01], w: 0.102, d: 0.108, l: 1.02 }, { p: [0, 0.08, 0.02], w: 0.085, d: 0.088, l: 1.07 }, { p: [0, 0.14, 0.03], w: 0.062, d: 0.062, l: 1.08 }], GREY, undefined, { seg: 11 }));
+    this.body.add(k.loft([{ p: [0, -0.09, 0.035], w: 0.05, d: 0.045 }, { p: [0, -0.01, 0.062], w: 0.076, d: 0.06 }, { p: [0, 0.08, 0.06], w: 0.058, d: 0.05 }], GREY_L, undefined, { seg: 9 }));
+    for (const [x, y] of [[-0.03, 0.03], [0.03, 0.03], [0, -0.005], [-0.035, -0.04], [0.035, -0.04]]) this.body.add(k.loft([{ p: [x, y + 0.01, 0.112 - Math.abs(x) * 0.5], w: 0.02, d: 0.008 }, { p: [x, y - 0.018, 0.116 - Math.abs(x) * 0.5], w: 0.004, d: 0.004, l: 1.2 }], '#b4b4bc', undefined, { seg: 5 }));
+    // la coda è un ventaglietto di penne lunghe: quelle al centro le più lunghe
+    this.tail.position.set(0, -0.15, -0.15);
+    this.tail.rotation.x = -2.4;
+    for (const [i, len] of [[-2, 0.3], [2, 0.3], [-1, 0.38], [1, 0.38], [0, 0.44]] as const) this.tail.add(k.geo(sheet((u, v) => [i * 0.012 * (0.4 + v) + (u - 0.5) * 0.034 * (v > 0.9 ? 0.45 : 0.8 + v * 0.3), -0.2 + v * len, 0.006 * (2 - Math.abs(i))], 2, 4, 0.008, i % 2 ? GREY_D : GREY, (_u, v) => 1.15 - v * 0.35)));
     this.body.add(this.tail);
     for (const [w, side] of [[this.wingL, -1], [this.wingR, 1]] as const) {
-      const wing = part(new THREE.BoxGeometry(0.03, 0.17, 0.2), GREY_D, side * 0.015, -0.06, -0.02);
-      // la macchia bianca sull'ala, come tutte le calopsiti grigie
-      const patch = part(new THREE.BoxGeometry(0.034, 0.05, 0.13), '#e6e6ea', side * 0.016, -0.02, 0.01);
-      const tip = part(new THREE.BoxGeometry(0.025, 0.07, 0.14), '#4a4a52', side * 0.015, -0.13, -0.09);
-      w.add(wing, patch, tip);
-      w.position.set(side * 0.09, 0.06, 0);
+      // ala chiusa sul fianco: bombata, con la macchia bianca di tutte le calopsiti grigie e le punte scure
+      const f = (l: number, y0: number, y1: number, z0: number, z1: number) => (u: number, v: number): V3 => {
+        const q = side > 0 ? 1 - u : u; // 0 = punta dietro, 1 = spalla davanti
+        const top = y1 - Math.pow(1 - q, 1.6) * (y1 - y0) * 0.85;
+        const bot = y0 + Math.pow(q, 4) * (y1 - y0) * 0.55 - (v < 0.01 && Math.round(q * 8) % 2 ? 0.016 : 0);
+        return [side * (0.012 + l + Math.sin(q * Math.PI) * Math.sin((0.2 + v * 0.8) * Math.PI) * 0.03), bot + (top - bot) * v, z0 + (z1 - z0) * q];
+      };
+      w.add(k.geo(sheet(f(0, -0.13, 0.05, -0.19, 0.085), 8, 4, 0.02, GREY_D, (_u, v) => 0.72 + v * 0.5)));
+      w.add(k.geo(sheet(f(0.013, -0.06, 0.03, -0.1, 0.062), 8, 2, 0.008, '#f0f0f4', (_u, v) => 0.88 + v * 0.15)));
+      w.position.set(side * 0.088, 0.06, 0);
       this.body.add(w);
     }
-    // testa con il ciuffo alzato tipico delle calopsiti, becco chiaro, occhi neri lucidi, guance grigie
-    this.head.add(part(new THREE.SphereGeometry(0.09, 8, 6), GREY_L));
-    this.head.add(part(new THREE.ConeGeometry(0.025, 0.06, 4), '#d8d4cc', 0, -0.015, 0.075, Math.PI / 2, 0, 0));
+    // testa tonda, becco a uncino, occhi neri lucidi col riflesso, guance chiare
+    this.head.add(k.loft([{ p: [0, -0.075, -0.005], w: 0.06, d: 0.06, l: 0.92 }, { p: [0, -0.03, 0.0], w: 0.086, d: 0.086 }, { p: [0, 0.025, 0.0], w: 0.088, d: 0.088, l: 1.06 }, { p: [0, 0.07, -0.005], w: 0.055, d: 0.058, l: 1.12 }], GREY_L, undefined, { seg: 11 }));
+    this.head.add(limb(k, [[0, 0.004, 0.075], [0, -0.01, 0.105], [0, -0.042, 0.1]], [0.026, 0.021, 0.004], '#e8e0d0', { n: 5, seg: 7 }));
     for (const x of [-1, 1]) {
-      // occhi grandi e lucidi, con il riflesso
-      this.head.add(part(new THREE.SphereGeometry(0.017, 6, 5), '#0a0a0c', x * 0.05, 0.014, 0.05));
-      this.head.add(part(new THREE.BoxGeometry(0.007, 0.007, 0.004), '#ffffff', x * 0.053, 0.02, 0.066));
-      // guance tonde, di un grigio più chiaro
-      this.head.add(part(new THREE.SphereGeometry(0.026, 6, 5), '#b4b4ba', x * 0.05, -0.022, 0.03));
+      this.head.add(at(k.sph(0.024, '#e8e8ee', undefined, 8), x * 0.056, 0.016, 0.05), at(k.sph(0.019, '#0c0c10', { rough: 0.2 }, 8), x * 0.061, 0.017, 0.058), at(k.sph(0.0065, '#ffffff', { emissive: '#ffffff', ei: 0.7 }, 5), x * 0.066, 0.026, 0.074));
+      this.head.add(k.loft([{ p: [x * 0.058, -0.028, 0.036], w: 0.026 }, { p: [x * 0.071, -0.029, 0.043], w: 0.021 }], '#c8c8d0', undefined, { seg: 8, side: [0, 0, 1] }));
     }
     // ciuffo alto e ricurvo all'indietro: è la cosa che fa riconoscere subito una calopsite
     for (let i = 0; i < 6; i++) {
-      const len = 0.16 + i * 0.025;
-      const f = part(new THREE.ConeGeometry(0.024, len, 4), i % 2 ? GREY : GREY_D, (i % 2 ? 1 : -1) * 0.008, len / 2 - 0.01, -i * 0.014, -0.05 - i * 0.1, 0, 0);
-      this.crest.add(f);
+      const len = 0.13 + i * 0.024;
+      const lean = 0.12 + i * 0.13;
+      const sx = (i % 2 ? 1 : -1) * 0.007;
+      this.crest.add(limb(k, [[sx, -0.01, -i * 0.012], [sx, len * 0.55, -i * 0.012 - len * lean * 0.45], [sx * 1.4, len, -i * 0.012 - len * lean * 1.5]], [0.013, 0.017, 0.003], i % 2 ? GREY : GREY_D, { n: 5, seg: 5, l: [0.95, 1.2] }));
     }
     this.crest.position.set(0, 0.06, 0.02);
     this.head.add(this.crest);
     this.head.position.set(0, 0.15, 0.04);
     this.body.add(this.head);
-    // zampette
-    for (const x of [-1, 1]) this.body.add(part(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 3), '#b8a8a0', x * 0.03, -0.14, 0.01));
+    // zampette con le dita che stringono il trespolo
+    for (const x of [-1, 1]) {
+      this.body.add(limb(k, [[x * 0.032, -0.1, 0.005], [x * 0.032, -0.155, 0.01]], [0.02, 0.009], '#c8b4a8', { seg: 6 }));
+      for (const t of [-0.5, 0.5]) this.body.add(limb(k, [[x * 0.032, -0.153, 0.01], [x * 0.032 + t * 0.022, -0.158, 0.036], [x * 0.032 + t * 0.026, -0.168, 0.046]], [0.009, 0.008, 0.004], '#c8b4a8', { seg: 5 }));
+    }
     this.body.position.y = 0.16;
     this.root.add(this.body);
+    // i pezzi fermi si fondono per parte: Pippo costa una dozzina di disegni invece di trenta
+    const rig: Rig = { root: this.root, body: this.body, head: this.head, wings: [this.wingL, this.wingR], sway: [this.crest, this.tail], mats: k.mats, height: 0.5, hover: 0, kind: 'volante' };
+    compactRig(rig, true);
     // grande abbastanza da riconoscerlo dall'alto, sopra i tavoli
     this.root.scale.setScalar(2.5);
     this.root.position.set(this.from.x, this.from.y, this.from.z);
@@ -98,17 +100,17 @@ export class Pippo {
 
   /** Un trespolo di legno a T, appoggiato su un mobile: il posto preferito di Pippo. */
   static buildStand(x: number, y: number, z: number): THREE.Group {
+    const k = new Kit();
+    // piede tornito, asta, traversa di ramo vero con la corteccia, due ciotoline appese
+    const body = group(
+      k.loft([{ p: [0, 0, 0], w: 0.15, l: 0.7 }, { p: [0, 0.025, 0], w: 0.145 }, { p: [0, 0.045, 0], w: 0.07, l: 1.15 }, { p: [0, 0.08, 0], w: 0.032 }], '#5a3a20', undefined, { seg: 12, a: 0 }),
+      k.loft([{ p: [0, 0.06, 0], w: 0.026 }, { p: [0, 0.2, 0], w: 0.022 }, { p: [0, 0.27, 0], w: 0.036, l: 1.15 }, { p: [0, 0.34, 0], w: 0.022 }, { p: [0, 0.55, 0], w: 0.024, l: 1.1 }], '#7a5030', undefined, { seg: 8 }),
+      limb(k, [[-0.23, 0.545, 0.01], [-0.08, 0.555, 0], [0.09, 0.548, 0.005], [0.23, 0.558, -0.005]], [0.017, 0.022, 0.019, 0.015], '#8a6238', { n: 8, seg: 7, side: [0, 1, 0], l: [0.9, 1.1, 0.95, 1.1] }),
+    );
+    for (const s of [-1, 1]) body.add(k.loft([{ p: [s * 0.15, 0.4, 0], w: 0.034, l: 0.85 }, { p: [s * 0.15, 0.445, 0], w: 0.052 }], s > 0 ? '#e8dcb8' : '#7ab0d0', undefined, { seg: 9, b: -0.012 }), limb(k, [[s * 0.15, 0.44, 0.045], [s * 0.15, 0.54, 0]], [0.005, 0.005], '#8a8f9a', { seg: 4 }));
     const g = new THREE.Group();
-    const wood = mat('#6a4428');
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.55, 5), wood);
-    pole.position.y = 0.275;
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 5), wood);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.y = 0.55;
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.04, 8), mat('#4a2e18'));
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.04, 8), mat('#d8c8a0'));
-    bowl.position.set(0.14, 0.4, 0);
-    g.add(pole, bar, foot, bowl);
+    g.add(body);
+    compactRig({ root: g, body, mats: k.mats, height: 0.6, hover: 0, kind: 'umano' });
     g.position.set(x, y, z);
     return g;
   }

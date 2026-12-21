@@ -1242,12 +1242,13 @@ function compactRig(rig: Rig, hoist = false): Rig {
   const pulse = new Set(rig.pulse ?? []);
   const own = new Set(rig.mats);
   const vcMats = new Map<string, THREE.MeshStandardMaterial>();
+  // (un gruppo segnato `unito` si muove da solo e resta intero: fiammelle, faville in orbita)
   // i gruppi che nessuno anima (fibbie, teschi, code di stoffa cucite addosso) si sciolgono: i loro
   // pezzi salgono fino alla parte del corpo che si muove davvero e lì si fondono in una mesh sola
   if (hoist) {
     const lift = (part: THREE.Object3D, node: THREE.Object3D, m: THREE.Matrix4) => {
       for (const c of [...node.children]) {
-        if (keep.has(c)) {
+        if (keep.has(c) || c.userData.unito) {
           if (node !== part) {
             c.updateMatrix();
             c.matrix.premultiply(m).decompose(c.position, c.quaternion, c.scale);
@@ -1268,7 +1269,7 @@ function compactRig(rig: Rig, hoist = false): Rig {
           mesh.quaternion.identity();
           mesh.scale.set(1, 1, 1);
           part.add(mesh);
-        } else if (!(c as THREE.Mesh).isMesh && !c.userData.unito) {
+        } else if (!(c as THREE.Mesh).isMesh) {
           lift(part, c, w);
           if (!c.children.length) c.parent?.remove(c);
         }

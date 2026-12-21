@@ -14,7 +14,7 @@ import { cranio, punta, raggiera } from './mostri2';
  * Ala a membrana: braccio, dita e pelle tesa tra le punte con i festoni. `tips` sono le punte
  * delle dita (a destra), `elbow` il polso da cui partono.
  */
-export function alaMembrana(k: Kit, side: number, elbow: V3, tips: readonly V3[], c: string, bone: string, o: { w?: number; fest?: number; m?: Parameters<Kit['mat']>[1]; tone?: (u: number, v: number) => number | string } = {}) {
+export function alaMembrana(k: Kit, side: number, elbow: V3, tips: readonly V3[], c: string, bone: string, o: { w?: number; fest?: number; base?: V3; m?: Parameters<Kit['mat']>[1]; tone?: (u: number, v: number) => number | string } = {}) {
   const g = new THREE.Group();
   const w = o.w ?? 0.03;
   const M = (p: V3): V3 => [side * p[0], p[1], p[2]];
@@ -23,7 +23,7 @@ export function alaMembrana(k: Kit, side: number, elbow: V3, tips: readonly V3[]
   g.add(spike(k, [M(elbow), M([elbow[0] + 0.01, elbow[1] + w * 2, elbow[2]]), M([elbow[0] + 0.03, elbow[1] + w * 4, elbow[2] + w])], w * 0.6, BONE, { seg: 4 }));
   const n = tips.length;
   // la membrana va dal corpo (tutto il fianco) alle punte: u segue il bordo, v va dalla radice al bordo
-  const all: V3[] = [...tips, [0.02, -0.16 * (o.fest ?? 1), 0]];
+  const all: V3[] = [...tips, o.base ?? [0.02, -0.16 * (o.fest ?? 1), 0]];
   const f = (u: number, v: number): V3 => {
     const q = u * n;
     const i = Math.min(n - 1, Math.floor(q));
