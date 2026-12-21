@@ -22,28 +22,62 @@ export function caso(a: number, b: number, c = 0): number {
 // ───────────────────────── texture e materiali ─────────────────────────
 
 let fasce: THREE.Texture | null = null;
-/** 64×64: quattro fasce da 16 pixel che si ripetono in orizzontale */
+/** 256×256: quattro fasce alte 64 pixel che si ripetono in orizzontale (64 pixel per casella) */
 function fasceTex(): THREE.Texture {
   if (fasce) return fasce;
-  fasce = makeTex(64, 64, (px, rnd) => {
-    const n = valueNoise(rnd, 16);
-    for (let y = 0; y < 16; y++)
-      for (let x = 0; x < 64; x++) {
-        // legno: venature lunghe con qualche nodo
-        let v = 0.9 + Math.sin(y * 1.55 + n(x / 8, y / 5) * 5) * 0.09 + (rnd() - 0.5) * 0.06;
-        if (Math.hypot(x - 21, (y - 6) * 1.8) < 2.2 || Math.hypot(x - 49, (y - 11) * 1.8) < 2) v *= 0.74;
-        px(x, y, v, 0.03);
-        // pietra: macchie larghe, puntini chiari e qualche crepa
-        v = 0.84 + n(x / 4, y / 4) * 0.2 + (rnd() - 0.5) * 0.09;
-        if (rnd() < 0.04) v *= 0.78;
-        px(x, 16 + y, v);
-        // intonaco: quasi liscio con le passate della cazzuola
-        v = 0.95 + (n(x / 8, y / 3) - 0.5) * 0.1 + (rnd() - 0.5) * 0.04;
-        if (rnd() < 0.015) v *= 0.88;
-        px(x, 32 + y, v, 0.015);
-        px(x, 48 + y, 0.95 + (rnd() - 0.5) * 0.08);
+  const N = 256, B = 64;
+  fasce = makeTex(N, N, (px, rnd) => {
+    const largo = valueNoise(rnd, 8), n = valueNoise(rnd, 32), f = valueNoise(rnd, 64);
+    const v = new Float32Array(N * N);
+    const nodi = Array.from({ length: 7 }, (_, i) => [i * 36 + rnd() * 20, 8 + rnd() * 48, 2 + rnd() * 1.6]);
+    for (let y = 0; y < B; y++)
+      for (let x = 0; x < N; x++) {
+        // legno: fibre lunghe e sottili che si allargano attorno ai nodi
+        let dn = 99, rn = 1;
+        for (const [a, b, r] of nodi) {
+          const dx = Math.abs(((x - a + N * 1.5) % N) - N / 2), d = Math.hypot(dx / 2.6, y - b);
+          if (d < dn) (dn = d), (rn = r);
+        }
+        const g = Math.sin(y * 0.95 + (largo(x / 32, y / 8) - 0.5) * 9 + n(x / 8, y / 8) * 1.8 + (dn < 11 ? (11 - dn) * 0.55 : 0));
+        let k = 0.93 + (g > 0.62 ? -0.085 : g < -0.7 ? 0.05 : 0) + (f(x / 4, y / 2) - 0.5) * 0.07 + (n(x / 8, y / 4) - 0.5) * 0.07;
+        if (dn < rn) k *= dn < rn * 0.55 ? 0.62 : 0.78;
+        v[y * N + x] = k;
+        // pietra: grana fine a tre toni, butteri con l'orlo in luce
+        k = 0.86 + Math.round(n(x / 8, y / 8) * 4) * 0.035 + (f(x / 4, y / 4) - 0.5) * 0.12 + (rnd() - 0.5) * 0.035;
+        v[(B + y) * N + x] = k;
+        // intonaco: passate larghe della cazzuola
+        v[(2 * B + y) * N + x] = 0.93 + Math.round(n(x / 8, y / 4) * 4) * 0.018 + (f(x / 4, y / 4) - 0.5) * 0.04;
+        // liscio: solo un velo di pennello
+        v[(3 * B + y) * N + x] = 0.945 + (n(x / 8, y / 8) - 0.5) * 0.06 + (f(x / 4, y / 4) - 0.5) * 0.03;
       }
+    const per = (b: number, x: number, y: number, k: number) => {
+      if (y < 0 || y >= B) return;
+      v[(b * B + Math.floor(y)) * N + (((Math.floor(x) % N) + N) % N)] *= k;
+    };
+    for (let i = 0; i < 190; i++) {
+      const x = rnd() * N, y = rnd() * B, r = rnd() < 0.2 ? 1 : 0;
+      for (let a = 0; a <= r; a++) for (let b = 0; b <= r; b++) per(1, x + a, y + b, 0.8);
+      per(1, x, y + r + 1, 1.12);
+      per(1, x + r, y + r + 1, 1.12);
+    }
+    const crepa = (b: number, q: number, k: number) => {
+      let x = rnd() * N, y = rnd() * B, a = rnd() * 6.3;
+      for (let i = 0; i < q; i++) {
+        per(b, x, y, k);
+        per(b, x, y + 1, 1.07);
+        a += (rnd() - 0.5) * 1;
+        x += Math.cos(a);
+        y += Math.sin(a);
+      }
+    };
+    for (let i = 0; i < 9; i++) crepa(1, 10 + rnd() * 16, 0.7);
+    for (let i = 0; i < 4; i++) crepa(2, 8 + rnd() * 12, 0.85);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px(x, y, v[y * N + x], y < B ? 0.03 : y >= 2 * B && y < 3 * B ? 0.015 : 0);
   }, 83);
+  // da lontano si sfuma invece di luccicare
+  fasce.generateMipmaps = true;
+  fasce.minFilter = THREE.LinearMipmapLinearFilter;
+  fasce.anisotropy = 4;
   fasce.wrapS = THREE.RepeatWrapping;
   fasce.repeat.set(8, 1);
   fasce.userData.shared = true;

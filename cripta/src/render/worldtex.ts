@@ -38,35 +38,48 @@ export function needleTex() {
   }, 37);
 }
 
-/** Corteccia: solchi verticali e nodi. */
+/** Corteccia: solchi verticali che si uniscono, scaglie e nodi. */
 export function barkTex() {
-  const N = 16;
-  return makeTex(N, N * 2, (px, rnd) => {
-    const n = valueNoise(rnd, 4);
-    for (let y = 0; y < N * 2; y++)
-      for (let x = 0; x < N; x++) {
-        const groove = Math.abs(Math.sin((x + n(x / 4, y / 8) * 3) * 1.4));
-        px(x, y, groove < 0.25 ? 0.55 : groove > 0.9 ? 1.1 : 0.85 + (rnd() - 0.5) * 0.08, 0.04);
+  const W = 32, H = 64;
+  return makeTex(W, H, (px, rnd) => {
+    const n = valueNoise(rnd, 8), f = valueNoise(rnd, 16);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const g = Math.abs(Math.sin((x + n(x / 4, y / 8) * 6) * 0.78));
+        const taglio = f(x / 2, y / 4) > 0.74 ? 0.82 : 1;
+        px(x, y, (g < 0.2 ? 0.52 : g < 0.34 ? 0.7 : g > 0.93 ? 1.08 : 0.86 + (rnd() - 0.5) * 0.08) * taglio, 0.04);
       }
-    px(5, 9, 0.4);
-    px(6, 9, 0.45);
-    px(5, 10, 0.5);
+    for (const [a, b] of [[10, 18], [23, 47]]) for (let j = -3; j <= 3; j++) for (let i = -2; i <= 2; i++) {
+      const e = (i / 2.3) ** 2 + (j / 3.3) ** 2;
+      if (e <= 1) px(a + i, b + j, e < 0.3 ? 0.36 : e < 0.6 ? 0.52 : 0.98, 0.05);
+    }
   }, 41);
 }
 
-/** Roccia: macchie, venature e spigoli chiari. */
+/** Roccia: piani di luce diversa, grana fine, crepe sottili e qualche buttero. */
 export function rockTex() {
-  const N = 32;
+  const N = 96;
   return makeTex(N, N, (px, rnd) => {
-    const n = valueNoise(rnd, 8);
-    for (let y = 0; y < N; y++)
-      for (let x = 0; x < N; x++) {
-        let v = 0.78 + n(x / 4, y / 4) * 0.25 + (rnd() - 0.5) * 0.1;
-        const vein = Math.abs(Math.sin((x * 0.7 + y * 0.4 + n(x / 3, y / 3) * 10) * 0.6));
-        if (vein < 0.05) v *= 0.6;
-        else if (vein < 0.1) v *= 1.15;
-        if (rnd() < 0.03) v *= 1.3;
-        px(x, y, v);
+    const n = valueNoise(rnd, 6), m = valueNoise(rnd, 12), f = valueNoise(rnd, 24);
+    const v = new Float32Array(N * N);
+    const per = (x: number, y: number, k: number) => (v[(((Math.floor(y) % N) + N) % N) * N + (((Math.floor(x) % N) + N) % N)] *= k);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) v[y * N + x] = 0.8 + Math.round((n(x / 16, y / 16) * 0.6 + m(x / 8, y / 8) * 0.4) * 6) * 0.036 + (f(x / 4, y / 4) - 0.5) * 0.13 + (rnd() - 0.5) * 0.04;
+    for (let i = 0; i < 60; i++) {
+      const x = rnd() * N, y = rnd() * N;
+      per(x, y, 0.76);
+      if (rnd() < 0.4) per(x + 1, y, 0.8);
+      per(x, y + 1, 1.12);
+    }
+    for (let i = 0; i < 7; i++) {
+      let x = rnd() * N, y = rnd() * N, a = rnd() * 6.3;
+      for (let q = 8 + rnd() * 22; q > 0; q--) {
+        per(x, y, 0.62);
+        per(x, y + 1, 1.12);
+        a += (rnd() - 0.5) * 1;
+        x += Math.cos(a);
+        y += Math.sin(a);
       }
+    }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px(x, y, v[y * N + x]);
   }, 43);
 }

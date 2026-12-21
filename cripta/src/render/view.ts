@@ -1413,10 +1413,10 @@ export class GameView {
     // Le chiese sono fredde e azzurrine, le torri e le case abbandonate più buie.
     const st = d.style ?? 'casa';
     const L = {
-      casa: { bg: '#0a0705', hemi: '#ffd8b0', ground: '#3a2414', hi: 0.6, sun: '#ffe2b8', si: 0.45, hero: '#ffc890', he: 2.2 },
-      rovina: { bg: '#070504', hemi: '#c8b090', ground: '#2a1c10', hi: 0.62, sun: '#d8c8b0', si: 0.45, hero: '#ffc890', he: 3.8 },
+      casa: { bg: '#0a0705', hemi: '#ffd8b0', ground: '#3a2414', hi: 0.7, sun: '#ffe2b8', si: 0.45, hero: '#ffc890', he: 2.2 },
+      rovina: { bg: '#070504', hemi: '#c8b090', ground: '#2a1c10', hi: 0.8, sun: '#d8c8b0', si: 0.45, hero: '#ffc890', he: 3.8 },
       chiesa: { bg: '#05060a', hemi: '#a8b8e8', ground: '#1c1a2a', hi: 0.5, sun: '#c8d8ff', si: 0.35, hero: '#e0e8ff', he: 3 },
-      torre: { bg: '#060504', hemi: '#d8c0a0', ground: '#241a12', hi: 0.4, sun: '#e8d0b0', si: 0.3, hero: '#ffc080', he: 3.4 },
+      torre: { bg: '#060504', hemi: '#d8c0a0', ground: '#241a12', hi: 0.52, sun: '#e8d0b0', si: 0.3, hero: '#ffc080', he: 3.4 },
       // grotta: buio blu-verde, i cristalli e le torce fanno la luce; la lanterna dell'eroe conta
       grotta: { bg: '#040405', hemi: '#a8c4dc', ground: '#2a2218', hi: 1.7, sun: '#c0d4ee', si: 1.05, hero: '#ffc890', he: 6.5 },
     }[st];

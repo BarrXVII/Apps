@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { blocco, caso, condivisiMat, Forme, masso, ramo, rifinisci, rullo, tornito } from './forme';
-import { Lato, vesti } from './edifici';
+import { Lato } from './edifici';
 import { costruisciGrotta } from './grotta';
+import { assi, conci, intonaco, lastre, muratura, tappeto, trapunta } from './interni';
 import type { HouseData, Furn, Deco } from '../game/house';
 
 /**
@@ -53,218 +54,6 @@ function rnd(seed: number) {
     s = (s * 1664525 + 1013904223) >>> 0;
     return s / 4294967296;
   };
-}
-
-/** Assi di legno: righe sfalsate, venature, giunte scure e chiodi. */
-function planksTex(W: number, H: number) {
-  return canvasTex(
-    64,
-    64,
-    (g) => {
-      const r = rnd(7);
-      const cols = ['#7a5434', '#6e4b2e', '#84603c', '#734f31'];
-      for (let row = 0; row < 8; row++) {
-        const y = row * 8;
-        let x = -((row * 23) % 40);
-        while (x < 64) {
-          const len = 24 + Math.floor(r() * 20);
-          g.fillStyle = cols[Math.floor(r() * cols.length)];
-          g.fillRect(x, y, len, 8);
-          // venature
-          g.fillStyle = '#00000022';
-          for (let i = 0; i < 3; i++) g.fillRect(x + Math.floor(r() * len), y + 2 + Math.floor(r() * 4), 4 + Math.floor(r() * 6), 1);
-          g.fillStyle = '#ffffff14';
-          g.fillRect(x, y, len, 1);
-          // giunta e chiodi
-          g.fillStyle = '#2a1a10';
-          g.fillRect(x + len - 1, y, 1, 8);
-          g.fillStyle = '#c8b08a';
-          g.fillRect(x + 2, y + 3, 1, 1);
-          g.fillRect(x + len - 4, y + 3, 1, 1);
-          x += len;
-        }
-        g.fillStyle = '#2a1a10';
-        g.fillRect(0, y + 7, 64, 1);
-      }
-    },
-    W / 4,
-    H / 4,
-  );
-}
-
-/** Intonaco chiaro con macchie e qualche mattone che spunta. */
-function plasterTex() {
-  return canvasTex(32, 32, (g) => {
-    const r = rnd(3);
-    g.fillStyle = '#d8c8a8';
-    g.fillRect(0, 0, 32, 32);
-    for (let i = 0; i < 90; i++) {
-      g.fillStyle = r() < 0.5 ? '#cbb994' : '#e4d6b8';
-      g.fillRect(Math.floor(r() * 32), Math.floor(r() * 32), 1 + Math.floor(r() * 2), 1);
-    }
-    g.fillStyle = '#bfae8c';
-    g.fillRect(0, 29, 32, 3);
-  });
-}
-
-function stoneTex() {
-  const t = canvasTex(32, 32, (g) => {
-    const r = rnd(11);
-    g.fillStyle = '#3a3430';
-    g.fillRect(0, 0, 32, 32);
-    for (let row = 0; row < 4; row++) {
-      let x = row % 2 ? -5 : 0;
-      while (x < 32) {
-        const w = 8 + Math.floor(r() * 6);
-        const c = 100 + Math.floor(r() * 40);
-        g.fillStyle = `rgb(${c},${c - 8},${c - 14})`;
-        g.fillRect(x + 1, row * 8 + 1, w - 1, 7);
-        g.fillStyle = '#ffffff22';
-        g.fillRect(x + 1, row * 8 + 1, w - 1, 1);
-        g.fillStyle = '#00000033';
-        g.fillRect(x + 1, row * 8 + 7, w - 1, 1);
-        x += w;
-      }
-    }
-  });
-  t.userData.pietra = '#7a746e';
-  return t;
-}
-
-/** Lastre di pietra del pavimento di chiese e torri: grandi, irregolari, con muschio nelle fughe. */
-function flagsTex(base: string) {
-  return canvasTex(64, 64, (g) => {
-    const r = rnd(17);
-    const c = new THREE.Color(base);
-    g.fillStyle = '#1c1a1e';
-    g.fillRect(0, 0, 64, 64);
-    for (let row = 0; row < 4; row++) {
-      let x = row % 2 ? -8 : 0;
-      while (x < 64) {
-        const w = 12 + Math.floor(r() * 10);
-        const k = 0.82 + r() * 0.3;
-        g.fillStyle = '#' + c.clone().multiplyScalar(k).getHexString();
-        g.fillRect(x + 1, row * 16 + 1, w - 1, 15);
-        g.fillStyle = '#ffffff1c';
-        g.fillRect(x + 1, row * 16 + 1, w - 1, 1);
-        g.fillRect(x + 1, row * 16 + 1, 1, 15);
-        g.fillStyle = '#00000038';
-        g.fillRect(x + 1, row * 16 + 15, w - 1, 1);
-        // crepe e macchie
-        for (let i = 0; i < 3; i++) {
-          g.fillStyle = r() < 0.5 ? '#00000026' : '#ffffff10';
-          g.fillRect(x + 2 + Math.floor(r() * (w - 4)), row * 16 + 3 + Math.floor(r() * 10), 1 + Math.floor(r() * 3), 1);
-        }
-        if (r() < 0.25) {
-          g.fillStyle = '#4a6a3a88';
-          g.fillRect(x + 1, row * 16 + 14, Math.floor(r() * 6) + 2, 2);
-        }
-        x += w;
-      }
-    }
-  });
-}
-
-/** Muro di conci di pietra, per chiese e torri. */
-function blocksTex(base: string) {
-  return canvasTex(32, 32, (g) => {
-    const r = rnd(23);
-    const c = new THREE.Color(base);
-    g.fillStyle = '#' + c.clone().multiplyScalar(0.45).getHexString();
-    g.fillRect(0, 0, 32, 32);
-    for (let row = 0; row < 4; row++) {
-      let x = row % 2 ? -6 : 0;
-      while (x < 32) {
-        const w = 9 + Math.floor(r() * 6);
-        g.fillStyle = '#' + c.clone().multiplyScalar(0.8 + r() * 0.35).getHexString();
-        g.fillRect(x + 1, row * 8 + 1, w - 1, 7);
-        g.fillStyle = '#ffffff24';
-        g.fillRect(x + 1, row * 8 + 1, w - 1, 1);
-        g.fillStyle = '#00000040';
-        g.fillRect(x + 1, row * 8 + 7, w - 1, 1);
-        if (r() < 0.15) {
-          g.fillStyle = '#4a6a3a99';
-          g.fillRect(x + 2, row * 8 + 6, 3, 2);
-        }
-        x += w;
-      }
-    }
-  });
-}
-
-/** Intonaco scrostato delle case abbandonate: chiazze, mattoni a vista e muffa. */
-function ruinTex() {
-  return canvasTex(32, 32, (g) => {
-    const r = rnd(29);
-    g.fillStyle = '#a8987a';
-    g.fillRect(0, 0, 32, 32);
-    for (let i = 0; i < 110; i++) {
-      g.fillStyle = r() < 0.5 ? '#968668' : '#b4a486';
-      g.fillRect(Math.floor(r() * 32), Math.floor(r() * 32), 1 + Math.floor(r() * 2), 1);
-    }
-    // intonaco caduto: mattoni rossi sotto
-    for (let k = 0; k < 3; k++) {
-      const x0 = Math.floor(r() * 24);
-      const y0 = Math.floor(r() * 22);
-      for (let y = 0; y < 3; y++)
-        for (let x = 0; x < 2; x++) {
-          g.fillStyle = (x + y) % 2 ? '#7a3a2a' : '#8a4a32';
-          g.fillRect(x0 + x * 4 + (y % 2) * 2, y0 + y * 3, 3, 2);
-        }
-    }
-    g.fillStyle = '#3a4a2a66';
-    g.fillRect(0, 26, 32, 6);
-    g.fillStyle = '#5a4a3a';
-    g.fillRect(0, 30, 32, 2);
-  });
-}
-
-/** Trapunta a toppe del letto. */
-function quiltTex() {
-  return canvasTex(16, 24, (g) => {
-    const cols = ['#a83a3a', '#d8b860', '#3a6a9a', '#e8dcc0', '#6a8a3a', '#8a3a6a'];
-    const r = rnd(5);
-    for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) {
-      g.fillStyle = cols[Math.floor(r() * cols.length)];
-      g.fillRect(x * 4, y * 4, 4, 4);
-      g.fillStyle = '#00000030';
-      g.fillRect(x * 4 + 3, y * 4, 1, 4);
-      g.fillRect(x * 4, y * 4 + 3, 4, 1);
-    }
-  });
-}
-
-/** Tappeto con bordo, frange e un rombo al centro. */
-function rugTex(color: string) {
-  return canvasTex(32, 24, (g) => {
-    const c = new THREE.Color(color);
-    const dark = '#' + c.clone().multiplyScalar(0.6).getHexString();
-    const light = '#' + c.clone().lerp(new THREE.Color('#f0d8a0'), 0.45).getHexString();
-    g.fillStyle = color;
-    g.fillRect(0, 0, 32, 24);
-    g.fillStyle = light;
-    g.fillRect(2, 2, 28, 1);
-    g.fillRect(2, 21, 28, 1);
-    g.fillRect(2, 2, 1, 20);
-    g.fillRect(29, 2, 1, 20);
-    g.fillStyle = dark;
-    g.fillRect(4, 4, 24, 1);
-    g.fillRect(4, 19, 24, 1);
-    g.fillRect(4, 4, 1, 16);
-    g.fillRect(27, 4, 1, 16);
-    for (let i = 0; i < 6; i++) {
-      g.fillStyle = light;
-      g.fillRect(16 - i, 7 + i, 1 + i * 2, 1);
-      g.fillRect(16 - i, 17 - i, 1 + i * 2, 1);
-    }
-    g.fillStyle = dark;
-    g.fillRect(15, 11, 2, 2);
-    for (let y = 1; y < 24; y += 2) {
-      g.fillStyle = '#e8dcc0';
-      g.fillRect(0, y, 1, 1);
-      g.fillRect(31, y, 1, 1);
-    }
-  });
 }
 
 /** Fascio di luce: chiaro in alto, sfuma verso il pavimento e ai lati. */
@@ -1114,7 +903,7 @@ function decoration(dc: Deco, flames: HouseView['flames'], flameFn: (c: string) 
   const g = new THREE.Group();
   switch (dc.kind) {
     case 'tappeto': {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(dc.w!, dc.h!), new THREE.MeshStandardMaterial({ map: rugTex(dc.color ?? '#7a2e3a'), roughness: 1 }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(dc.w!, dc.h!), new THREE.MeshStandardMaterial({ map: tappeto(dc.color ?? '#7a2e3a', dc.w!, dc.h!), roughness: 1 }));
       m.rotation.x = -Math.PI / 2;
       m.position.set(dc.x + dc.w! / 2, 0.015, dc.y + dc.h! / 2);
       m.receiveShadow = true;
@@ -1336,8 +1125,8 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   const style = d.style ?? 'casa';
   const stoneFloor = style === 'chiesa' || style === 'torre' || style === 'grotta';
   // pavimento: assi nelle case, lastre di pietra in chiese e torri
-  const ftex = stoneFloor ? flagsTex(style === 'chiesa' ? '#8a8690' : '#86786a') : planksTex(W - 2, H - 2);
-  ftex.repeat.set(stoneFloor ? (W - 2) / 4 : 1, stoneFloor ? (H - 2) / 4 : 1);
+  const ftex = stoneFloor ? lastre(style === 'chiesa' ? '#8a8690' : '#86786a', style === 'torre') : assi(W - 2, H - 2);
+  if (stoneFloor) ftex.repeat.set((W - 2) / 8, (H - 2) / 8);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 2, H - 2), new THREE.MeshStandardMaterial({ map: ftex, roughness: 0.9, color: style === 'rovina' ? '#9a8a7a' : '#ffffff' }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(W / 2, 0, H / 2);
@@ -1350,7 +1139,7 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   group.add(under);
 
   // muri: alti dietro e ai lati, bassi davanti (vista in sezione), con travi a graticcio
-  const plaster = new THREE.MeshStandardMaterial({ map: style === 'rovina' ? ruinTex() : stoneFloor ? blocksTex(style === 'chiesa' ? '#9a96a2' : '#8a7c6c') : plasterTex(), roughness: 0.95 });
+  const plaster = new THREE.MeshStandardMaterial({ map: stoneFloor ? conci(style === 'chiesa' ? '#9a96a2' : '#8a7c6c') : intonaco(style === 'rovina'), roughness: 0.95 });
   const beam = mat(stoneFloor ? '#3a3640' : WOOD_D);
   const front = mat(stoneFloor ? '#4a4650' : '#5a3a24');
   const wrnd = rnd(41 + (d.bld ?? 0));
@@ -1381,16 +1170,17 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
       }
       const h = wallH(x, y);
       const m = box(1, h, 1, h < 0.5 ? front : plaster, x + 0.5, h / 2, y + 0.5);
+      if (h >= 0.5) {
+        // la trama corre lungo tutto il muro: 4 caselle per ripetizione, uguale in orizzontale e in alto
+        const p = m.geometry.getAttribute('position'), n = m.geometry.getAttribute('normal'), uv = m.geometry.getAttribute('uv');
+        for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.abs(n.getX(i)) > 0.5 ? y + p.getZ(i) + 0.5 : x + p.getX(i) + 0.5) / 4, (Math.abs(n.getY(i)) > 0.5 ? y + p.getZ(i) : p.getY(i) + h / 2) / 4);
+      }
       group.add(m);
       // cimasa in cima a ogni muro (di legno nelle case, di pietra altrove); merli in cima alla torre
       group.add(box(1.02, 0.1, 1.02, beam, x + 0.5, h + 0.05, y + 0.5));
       if (style === 'torre' && h > 1 && (x + y) % 2 === 0) group.add(box(0.5, 0.4, 1.02, front, x + 0.5, h + 0.3, y + 0.5));
       if (style === 'rovina' && h > 1 && wrnd() < 0.3) group.add(box(0.4, 0.2, 0.4, front, x + 0.3 + wrnd() * 0.4, 0.1, y + 0.5 + (y === 0 ? 0.7 : 0)));
-      if (stoneFloor && h > 1) {
-        // contrafforti ogni tanto
-        if ((x + y) % 4 === 0) group.add(box(1.06, h, 1.06, front, x + 0.5, h / 2, y + 0.5).translateY(0) as THREE.Mesh);
-        continue;
-      }
+      if (stoneFloor) continue;
       // zoccolo scuro alla base dei muri alti
       if (h > 1) {
         // travi verticali ogni tre caselle, sulla faccia che guarda dentro
@@ -1408,7 +1198,10 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
     const parete = (L: Lato, a: number, b: number, tram: boolean) => {
       const h = tram ? 1.2 : style === 'rovina' ? tall * 0.55 : tall;
       if (stoneFloor) {
-        vesti(L, a, b, h, 'pietra', style === 'chiesa' ? '#a19da9' : '#94866f', 1, true);
+        // zoccolo e cornice corrono lungo tutto il muro, le lesene lo dividono in campate
+        L.box((a + b) / 2, 0.12, b - a, 0.24, 0.05, 0.16, style === 'chiesa' ? '#7c7884' : '#746854', 'pietra');
+        L.box((a + b) / 2, 0.27, b - a, 0.07, 0.03, 0.12, style === 'chiesa' ? '#aaa6b2' : '#9c907a', 'pietra');
+        L.box((a + b) / 2, h - 0.09, b - a, 0.16, 0.07, 0.2, style === 'chiesa' ? '#aaa6b2' : '#9c907a', 'pietra');
         for (let u = a + 1; u < b - 0.4; u += 3) {
           L.box(u, h / 2, 0.34, h, 0.06, 0.2, style === 'chiesa' ? '#87838f' : '#7c705e', 'pietra');
           L.box(u, 0.14, 0.5, 0.28, 0.1, 0.28, style === 'chiesa' ? '#a19da9' : '#94866f', 'pietra');
@@ -1462,13 +1255,13 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   dl.rotation.x = Math.PI / 2;
   dl.position.set(door.x + 1, 0.02, door.y - 0.6);
   group.add(dl);
-  const mat0 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.7), new THREE.MeshStandardMaterial({ map: rugTex(style === 'casa' ? '#8a5a2a' : '#4a3a2a'), roughness: 1 }));
+  const mat0 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.7), new THREE.MeshStandardMaterial({ map: tappeto(style === 'casa' ? '#8a5a2a' : '#4a3a2a', 1.6, 0.7), roughness: 1 }));
   mat0.rotation.x = -Math.PI / 2;
   mat0.position.set(door.x + 1, 0.016, door.y - 0.2);
   group.add(mat0);
 
-  const quilt = quiltTex();
-  const stone = stoneTex();
+  const quilt = trapunta();
+  const stone = muratura();
   let coals: THREE.MeshBasicMaterial = glow('#ff5a1a');
   let fireAt = new THREE.Vector3();
   let steam = new THREE.Vector3();
@@ -1522,7 +1315,7 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
 export function provaMobili(che: 'mobili' | 'deco', flameFn: (c: string) => THREE.Mesh): [string, THREE.Object3D][] {
   const M: [string, number, number][] = [['letto', 2, 3], ['comodino', 1, 1], ['armadio', 2, 1], ['baule', 2, 1], ['camino', 4, 1], ['poltrona', 1, 1], ['libreria', 1, 3], ['bancone', 5, 1], ['stufa', 2, 1], ['credenza', 1, 3], ['tavolo', 3, 2], ['botti', 2, 2], ['pianta', 1, 1], ['panca', 3, 1], ['altare', 4, 2], ['candelabro', 1, 1], ['colonna', 1, 1], ['casse', 2, 1], ['scala', 3, 3], ['rastrelliera', 2, 1], ['letto-rotto', 2, 3], ['tavolo-rotto', 3, 2], ['macerie', 1, 1], ['braciere', 1, 1], ['organo', 3, 2], ['trofeo', 1, 1], ['manichino', 1, 1], ['acquario', 2, 1], ['statua', 1, 1], ['sarcofago', 2, 3]];
   const D = ['tappeto', 'sedia', 'finestra', 'lanterna', 'erbe', 'quadro', 'vetrata', 'stendardo', 'ragnatela', 'ossa', 'candele'];
-  const quilt = quiltTex(), stone = stoneTex();
+  const quilt = trapunta(), stone = muratura();
   const fl: HouseView['flames'] = [];
   const sh: THREE.Mesh[] = [];
   const out: [string, THREE.Object3D][] = che === 'deco' ? D.map((k) => [k, decoration({ kind: k, x: 0, y: 0, w: 2, h: 2 } as unknown as Deco, fl, flameFn, sh)]) : M.map(([k, w, h]) => [k, furniture({ kind: k, x: 0, y: 0, w, h } as unknown as Furn, quilt, stone, fl, flameFn)]);
