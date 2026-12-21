@@ -1604,9 +1604,11 @@ export class GameView {
     const setFade = (list: THREE.Mesh[], f: number) => {
       for (const m of list) {
         const mat = m.material as THREE.MeshStandardMaterial;
-        if (mat.opacity === f && mat.transparent === f < 1) continue;
+        // il tetto a tegole ha più strati uno sull'altro: da velato pesa meno, così sotto si vede
+        const op = f < 1 ? f * ((m.userData.velo as number | undefined) ?? 1) : 1;
+        if (mat.opacity === op && mat.transparent === f < 1) continue;
         mat.transparent = f < 1;
-        mat.opacity = f;
+        mat.opacity = op;
         mat.depthWrite = f >= 1;
         mat.needsUpdate = true;
       }

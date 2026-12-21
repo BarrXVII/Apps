@@ -46,6 +46,7 @@ function fasceTex(): THREE.Texture {
   }, 83);
   fasce.wrapS = THREE.RepeatWrapping;
   fasce.repeat.set(8, 1);
+  fasce.userData.shared = true;
   return fasce;
 }
 
@@ -53,7 +54,7 @@ function fasceTex(): THREE.Texture {
  * Materiale di tutto ciò che è costruito: colori ai vertici per la texture a fasce. Niente
  * `flatShading`: ogni faccia ha già la sua normale, e sulle facce sottili non nascono righe chiare.
  */
-export const fattoMat = (o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, map: fasceTex(), shadowSide: THREE.DoubleSide, ...o });
+export const fattoMat = (o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, map: fasceTex(), ...o });
 export const metalloMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.65, emissive: '#3a2600', emissiveIntensity: 0.35, map: fasceTex() });
 export const luceMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
@@ -306,7 +307,7 @@ export function dipingi(g: THREE.BufferGeometry, color: string, o: Pittura = {},
   g.computeBoundingBox();
   const y0 = g.boundingBox!.min.y;
   const H = Math.max(1e-4, g.boundingBox!.max.y - y0);
-  const giu = o.giu ?? 0.74, su = o.su ?? 1.06, bordo = o.bordo ?? 1.22, grana = o.grana ?? 0.07;
+  const giu = o.giu ?? 0.8, su = o.su ?? 1.1, bordo = o.bordo ?? 1.22, grana = o.grana ?? 0.07;
   _c.set(color).multiplyScalar(k);
   if (o.base) _b.set(o.base).multiplyScalar(k);
   const col = new Float32Array(p.count * 3);
@@ -497,4 +498,127 @@ export function unisci(parts: THREE.BufferGeometry[], rip = 0.8): THREE.BufferGe
     return q;
   });
   return mergeGeometries(P, false)!;
+}
+
+// ───────────────────────── rifinitura di modelli già montati ─────────────────────────
+
+const _hsl = { h: 0, s: 0, l: 0 };
+/** che materiale è, dal colore: i bruni sono legno, i grigi pietra, il resto tinta unita */
+export function fasciaDi(color: string): Fascia {
+  _c.set(color).getHSL(_hsl);
+  if (_hsl.l > 0.66) return 'liscio';
+  if (_hsl.s < 0.22) return 'pietra';
+  if (_hsl.h > 0.03 && _hsl.h < 0.13 && _hsl.s < 0.62 && _hsl.l < 0.55) return 'legno';
+  return 'liscio';
+}
+
+/** La stessa forma con gli spigoli smussati alla misura vera (scatole e cilindri pieni). */
+function smussa(g: THREE.BufferGeometry, s: THREE.Vector3, morbido?: number): THREE.BufferGeometry {
+  const P = (g as THREE.BoxGeometry).parameters as unknown as Record<string, number> | undefined;
+  if (g.type === 'BoxGeometry' && P) return morbido ? blocco(P.width * s.x, P.height * s.y, P.depth * s.z, morbido) : blocco(P.width * s.x, P.height * s.y, P.depth * s.z);
+  if (g.type === 'CylinderGeometry' && P && !(P.openEnded as unknown as boolean) && P.thetaLength > 6.28) {
+    const h = P.height, t = P.radiusTop, b = P.radiusBottom;
+    const c = Math.min(0.03, Math.max(t, b) * 0.2, h * 0.25);
+    const seg = P.radialSegments;
+    const pr: [number, number][] = [[0, -h / 2]];
+    if (b > 0.05) pr.push([b - c, -h / 2], [b, -h / 2 + c]);
+    else if (b > 0) pr.push([b, -h / 2]);
+    if (t > 0.05) pr.push([t, h / 2 - c], [t - c, h / 2]);
+    else if (t > 0) pr.push([t, h / 2]);
+    pr.push([0, h / 2]);
+    return tornito(pr, seg).rotateY(-Math.PI / seg).scale(s.x, s.y, s.z);
+  }
+  const q = g.index ? g.toNonIndexed() : g.clone();
+  q.scale(s.x, s.y, s.z);
+  if (!g.getAttribute('tono')) q.computeVertexNormals();
+  return q;
+}
+
+let condivisi: { solido: THREE.Material; metallo: THREE.Material } | null = null;
+/** I due materiali di mobili e oggetti: gli stessi programmi del mondo costruito. */
+export function condivisiMat() {
+  if (!condivisi) {
+    condivisi = { solido: fattoMat(), metallo: fattoMat({ roughness: 0.4, metalness: 0.55 }) };
+    for (const m of [condivisi.solido, condivisi.metallo]) m.userData.steady = m.userData.shared = true;
+  }
+  return condivisi;
+}
+
+/**
+ * Rifinisce un modello fatto di tante mesh: smussa, dipinge luce e ombra e fonde le parti ferme in
+ * una o due mesh. `vivi` sono le parti che il gioco muove o accende: restano com'erano, e ciò che
+ * sta dentro un gruppo vivo (il coperchio del baule) si fonde per conto suo e lo segue.
+ */
+export function rifinisci(root: THREE.Object3D, vivi: Set<THREE.Object3D>) {
+  const ancore: THREE.Object3D[] = [root];
+  const M = new THREE.Matrix4();
+  const s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  root.traverse((o) => {
+    if (o !== root && vivi.has(o)) ancore.push(o);
+  });
+  for (const a of ancore) {
+    const solidi = new Forme(), metalli = new Forme();
+    const mappati = new Map<THREE.Material, { m: THREE.Mesh; mx: THREE.Matrix4 }[]>();
+    const via: THREE.Mesh[] = [];
+    const visita = (o: THREE.Object3D, mx: THREE.Matrix4) => {
+      for (const c of [...o.children]) {
+        if (vivi.has(c)) continue;
+        c.updateMatrix();
+        const w = mx.clone().multiply(c.matrix);
+        const me = c as THREE.Mesh;
+        const mt = me.material as THREE.MeshStandardMaterial;
+        const std = me.isMesh && !(me as unknown as THREE.InstancedMesh).isInstancedMesh && mt.isMeshStandardMaterial && !mt.transparent && mt.side === THREE.FrontSide;
+        const pietra = std && (mt.map?.userData.pietra as string | undefined);
+        if (std && (!mt.map || pietra) && mt.emissive.getHex() === 0 && !me.children.length) {
+          w.decompose(p, q, s);
+          e.setFromQuaternion(q);
+          let col = '#' + mt.color.getHexString();
+          if (pietra) col = '#' + _c.set(pietra).multiply(mt.color).getHexString();
+          const metal = mt.metalness > 0.3;
+          (metal ? metalli : solidi).pezzo(smussa(me.geometry, s, me.userData.morbido), p.x, p.y, p.z, col, { rx: e.x, ry: e.y, rz: e.z, f: metal ? 'liscio' : fasciaDi(col) });
+          via.push(me);
+        } else if (std && !me.children.length) {
+          // con texture o luce proprie: restano col loro materiale, ma in una mesh sola
+          const l = mappati.get(mt);
+          if (l) l.push({ m: me, mx: w });
+          else mappati.set(mt, [{ m: me, mx: w }]);
+        } else visita(c, w);
+      }
+    };
+    visita(a, M.identity());
+    for (const [mt, l] of mappati) {
+      if (l.length < 2) continue;
+      const gs = l.map(({ m, mx }) => {
+        const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(mx);
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+        return g;
+      });
+      const me = new THREE.Mesh(mergeGeometries(gs, false)!, mt);
+      me.castShadow = me.receiveShadow = true;
+      a.add(me);
+      for (const g of gs) g.dispose();
+      for (const { m } of l) via.push(m);
+    }
+    for (const m of via) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    const C = condivisiMat();
+    for (const [f, mt] of [[solidi, C.solido], [metalli, C.metallo]] as const) {
+      const me = f.mesh(mt);
+      if (me) a.add(me);
+    }
+  }
+}
+
+/** Come `rifinisci`, ma per una mesh sola che deve restare tale (i cocci di un vaso). */
+export function rifinisciPezzo(m: THREE.Mesh) {
+  const mt = m.material as THREE.MeshStandardMaterial;
+  if (!mt.isMeshStandardMaterial || mt.map) return;
+  const f = new Forme();
+  const c = '#' + mt.color.getHexString();
+  f.pezzo(smussa(m.geometry, new THREE.Vector3(1, 1, 1)), 0, 0, 0, c, { f: fasciaDi(c) });
+  m.geometry.dispose();
+  m.geometry = f.fondi()!;
+  m.material = condivisiMat().solido;
 }

@@ -4,51 +4,42 @@
 // Tutto fermo è fuso in poche mesh a colori per vertice (una manciata di disegni in tutto);
 // le parti vive (acqua che scende, rune, lucciole, pale) si aggiornano solo quando sono vicine.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { O, type OverworldData } from '../game/overworld';
 import type { OverworldScene } from './overworld';
+import { blocco, caso, cristallo, fasciaDi, fattoMat, Forme, luceMat, masso, metalloMat, ramo, rullo, tornito, type Fascia, type Pittura } from './forme';
+import { finestra, Lato, porta } from './edifici';
 
-/** Raccoglie primitive colorate e le fonde in un'unica geometria. */
+/**
+ * Raccoglie primitive colorate e le fonde in un'unica geometria. Le scatole e i cilindri diventano
+ * blocchi e rulli con gli spigoli smussati alla misura vera, dipinti con luce e ombra (forme.ts).
+ */
 export class Merge {
-  private parts: THREE.BufferGeometry[] = [];
-  private m = new THREE.Matrix4();
-  private q = new THREE.Quaternion();
-  private e = new THREE.Euler();
-  private c = new THREE.Color();
-  add(geo: THREE.BufferGeometry, x: number, y: number, z: number, color: string, opt: { rx?: number; ry?: number; rz?: number; sx?: number; sy?: number; sz?: number; k?: number } = {}) {
-    const g = (geo.index ? geo.toNonIndexed() : geo.clone()) as THREE.BufferGeometry;
-    this.e.set(opt.rx ?? 0, opt.ry ?? 0, opt.rz ?? 0);
-    this.q.setFromEuler(this.e);
-    this.m.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(opt.sx ?? 1, opt.sy ?? 1, opt.sz ?? 1));
-    g.applyMatrix4(this.m);
-    this.c.set(color).multiplyScalar(opt.k ?? 1);
-    const n = g.getAttribute('position').count;
-    const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set([this.c.r, this.c.g, this.c.b], i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color') g.deleteAttribute(k);
-    this.parts.push(g);
+  readonly f: Forme;
+  constructor(luce = false) {
+    this.f = new Forme(luce);
+  }
+  add(geo: THREE.BufferGeometry, x: number, y: number, z: number, color: string, opt: { rx?: number; ry?: number; rz?: number; sx?: number; sy?: number; sz?: number; k?: number; p?: Pittura } = {}) {
+    const sx = opt.sx ?? 1, sy = opt.sy ?? 1, sz = opt.sz ?? 1;
+    const o = { rx: opt.rx, ry: opt.ry, rz: opt.rz, k: opt.k, p: opt.p, f: fasciaDi(color) };
+    let g: THREE.BufferGeometry;
+    if (geo === BOX) g = blocco(sx, sy, sz);
+    else if (geo === CYL8) g = rullo(sx, sz, sy, 8).rotateY(-Math.PI / 8);
+    else if (geo === CYL6) g = rullo(sx, sz, sy, 6);
+    else g = geo.clone().scale(sx, sy, sz);
+    this.f.pezzo(g, x, y, z, color, o);
     return this;
   }
   get empty() {
-    return !this.parts.length;
+    return this.f.empty;
   }
   build(mat: THREE.Material): THREE.Mesh | null {
-    if (!this.parts.length) return null;
-    const geo = mergeGeometries(this.parts, false)!;
-    geo.computeBoundingSphere();
-    for (const p of this.parts) p.dispose();
-    this.parts = [];
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.castShadow = mesh.receiveShadow = true;
-    return mesh;
+    return this.f.mesh(mat);
   }
 }
 
-export const solidMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
-export const metalMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35, metalness: 0.65, emissive: '#3a2600', emissiveIntensity: 0.35 });
-export const glowMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+export const solidMat = () => fattoMat();
+export const metalMat = metalloMat;
+export const glowMat = luceMat;
 
 // geometrie base riusate
 export const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -71,10 +62,39 @@ export interface MondoScene {
   animate(t: number, dt: number, cx: number, cz: number): void;
 }
 
+/** Re di pietra: veste a pieghe, mantello, barba, corona d'oro, mani sull'elsa della spada. */
+function statuaRe(F: Forme, O: Forme, x: number, y: number, z: number, sc: number, st: string, stD: string, stL: string) {
+  const P: Pittura = { giu: 0.66, su: 1.2, bordo: 1.25 };
+  const t = (g: THREE.BufferGeometry, ox: number, oy: number, oz: number, c: string, o: { rx?: number; ry?: number; rz?: number } = {}) => F.pezzo(g.scale(sc, sc, sc), x + ox * sc, y + oy * sc, z + oz * sc, c, { f: 'pietra', p: P, ...o });
+  // piedistallo a gradoni con la targa
+  t(blocco(1.0, 0.2, 1.0, 0.04), 0, 0.1, 0, stD);
+  t(blocco(0.8, 0.46, 0.8, 0.04), 0, 0.43, 0, st);
+  t(blocco(0.94, 0.12, 0.94, 0.04), 0, 0.71, 0, stL);
+  O.pezzo(blocco(0.42 * sc, 0.16 * sc, 0.03), x, y + 0.43 * sc, z + 0.41 * sc, '#a8863e');
+  // veste lunga a pieghe, mantello dietro, mani sull'elsa della spada, volto e barba
+  t(tornito([[0, 0], [0.42, 0], [0.4, 0.1], [0.27, 0.85], [0.3, 1.25], [0.36, 1.5], [0.2, 1.68], [0, 1.7]], 9, 1, 0.78), 0, 0.77, 0, st);
+  for (let k = 0; k < 5; k++) t(blocco(0.06, 0.95, 0.06), -0.24 + k * 0.12, 1.25, 0.24 - Math.abs(k - 2) * 0.02, k % 2 ? stD : stL, { rx: -0.12 });
+  t(tornito([[0.5, 0], [0.42, 0.7], [0.45, 1.45], [0.2, 1.66]], 8, 1, 0.6), 0, 0.79, -0.13, stD);
+  for (const q of [-1, 1]) {
+    t(masso(q + 3, 0.2, 0.16, 0.2, 13), q * 0.38, 2.28, 0, stL);
+    t(ramo([[q * 0.42, 2.2, 0], [q * 0.44, 1.9, 0.14], [q * 0.08, 1.84, 0.36]], [0.13, 0.11, 0.08], 6), 0, 0, 0, st);
+  }
+  t(masso(9, 0.21, 0.25, 0.2, 18), 0, 2.66, 0.03, stL);
+  t(tornito([[0, -0.36], [0.16, 0], [0.12, 0.06], [0, 0.06]], 6, 1, 0.6), 0, 2.56, 0.16, st);
+  t(blocco(0.07, 0.1, 0.07), 0, 2.68, 0.23, stL);
+  for (const q of [-1, 1]) t(blocco(0.07, 0.035, 0.03), q * 0.085, 2.72, 0.215, '#33313a');
+  t(blocco(0.11, 1.12, 0.05), 0, 1.24, 0.42, stL);
+  t(blocco(0.36, 0.07, 0.09), 0, 1.78, 0.42, stL);
+  t(rullo(0.035, 0.035, 0.24, 6), 0, 1.92, 0.42, stD);
+  // corona d'oro a punte
+  O.pezzo(tornito([[0.2, 0], [0.235, 0], [0.25, 0.12], [0.2, 0.12]], 9).scale(sc, sc, sc), x, y + 2.83 * sc, z + 0.03 * sc, '#d0a84a');
+  for (let k = 0; k < 6; k++) O.pezzo(tornito([[0.055, 0], [0, 0.17]], 4).scale(sc, sc, sc), x + Math.cos((k / 6) * Math.PI * 2 + 0.5) * 0.225 * sc, y + 2.94 * sc, z + (0.03 + Math.sin((k / 6) * Math.PI * 2 + 0.5) * 0.225) * sc, '#e2bc5a');
+}
+
 export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<OverworldScene, 'lamps' | 'smoke' | 'houses'>, flame: (color: string) => THREE.Mesh): MondoScene {
   const S = new Merge();
   const M = new Merge();
-  const Gl = new Merge();
+  const Gl = new Merge(true);
   const live: { x: number; z: number; r: number; fn: (t: number, dt: number) => void }[] = [];
   const addFlame = (x: number, y: number, z: number, color = '#ffb766') => {
     const f = flame(color);
@@ -87,7 +107,7 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
   {
     const T = new Merge();
     const TM = new Merge();
-    const TG = new Merge();
+    const TG = new Merge(true);
     const tw = d.tower;
     const cx = tw.x0 + tw.w / 2;
     const cz = tw.y0 + tw.h / 2 - 0.4;
@@ -191,14 +211,7 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
     for (const sx of [-1, 1]) {
       const x = cx + sx * 2.35;
       const z = tw.y0 + tw.h - 1.0;
-      T.add(BOX, x, 0.45, z, stoneD, { sx: 0.8, sy: 0.9, sz: 0.8 });
-      TM.add(BOX, x, 0.92, z, gold, { sx: 0.84, sy: 0.06, sz: 0.84 });
-      T.add(CYL6, x, 1.55, z, '#b8b0a0', { sx: 0.26, sy: 1.2, sz: 0.22 });
-      T.add(BOX, x, 2.05, z, '#b8b0a0', { sx: 0.62, sy: 0.22, sz: 0.3 });
-      T.add(ICO, x, 2.38, z, '#b8b0a0', { sx: 0.2, sy: 0.22, sz: 0.2 });
-      TM.add(CONE8, x, 2.6, z, gold, { sx: 0.17, sy: 0.18, sz: 0.17 });
-      T.add(BOX, x, 1.35, z + 0.32, '#cfc8b8', { sx: 0.07, sy: 1.5, sz: 0.04 });
-      TM.add(BOX, x, 2.0, z + 0.32, gold, { sx: 0.32, sy: 0.06, sz: 0.06 });
+      statuaRe(T.f, TM.f, x, 0, z, 0.98, '#b8b0a0', stoneD, '#d4ccbc');
     }
     // bracieri d'oro agli angoli della scala
     for (const sx of [-1, 1]) {
@@ -252,43 +265,96 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
     const z0 = st.y;
     const cxs = x0 + st.w / 2;
     const czs = z0 + st.h / 2;
-    const wood = '#7a5030';
-    S.add(BOX, cxs, 0.45, czs, wood, { sx: st.w - 0.1, sy: 0.9, sz: st.h - 0.15 });
-    S.add(BOX, cxs, 0.92, czs, '#9a6a3a', { sx: st.w + 0.05, sy: 0.06, sz: st.h });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.add(BOX, cxs + sx * (st.w / 2 - 0.06), 1.1, czs + sz * (st.h / 2 - 0.04), '#4a2e18', { sx: 0.08, sy: 2.2, sz: 0.08 });
-    // tenda a strisce, inclinata verso il davanti (sud)
-    const n = Math.round(st.w * 3);
-    for (let i = 0; i < n; i++) {
-      const x = x0 + (i + 0.5) * (st.w / n);
-      S.add(BOX, x, 2.15, czs + 0.08, i % 2 ? st.color : '#efe4c8', { sx: st.w / n + 0.01, sy: 0.05, sz: st.h + 0.5, rx: 0.28 });
-      S.add(CONE4, x, 1.86, czs + 0.42 + st.h / 2, i % 2 ? st.color : '#efe4c8', { sx: st.w / n / 1.3, sy: 0.18, sz: 0.04, rx: Math.PI, ry: Math.PI / 4 });
+    const W = st.w - 0.1, D = st.h - 0.2;
+    const F = S.f;
+    // banco: assi verticali a due toni, zoccolo, piano sporgente e un drappo del colore della bancarella
+    F.pezzo(blocco(W - 0.1, 0.8, D - 0.12), cxs, 0.44, czs, '#5c3a20', { f: 'legno' });
+    const n = 7;
+    for (let i = 0; i < n; i++) F.asse(W / n - 0.02, 0.78, 0.06, cxs - W / 2 + ((i + 0.5) * W) / n, 0.45, czs + D / 2 - 0.03, i % 2 ? '#8a5c36' : '#7a4e2c');
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) F.asse(0.06, 0.78, D / 3 - 0.02, cxs + (sx * W) / 2 - sx * 0.03, 0.45, czs - D / 2 + ((i + 0.5) * D) / 3, i % 2 ? '#8a5c36' : '#7a4e2c');
+    F.asse(W + 0.12, 0.09, 0.1, cxs, 0.06, czs + D / 2, '#4a2e18');
+    F.asse(W + 0.2, 0.08, D + 0.22, cxs, 0.9, czs, '#a8764a');
+    for (let i = 0; i < 6; i++) F.pezzo(tornito([[0, -0.13], [0.07, -0.06], [W / 12, 0.1], [0, 0.1]], 4, 1, 0.25), cxs - W / 2 + ((i + 0.5) * W) / 6, 0.77, czs + D / 2 + 0.09, i % 2 ? '#efe4c8' : st.color);
+    // pali torniti con la base di pietra
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const px = cxs + sx * (st.w / 2 - 0.03), pz = czs + sz * (st.h / 2 - 0.02);
+        F.pezzo(ramo([[0, 0, 0], [0, 1.2, 0], [0, 2.3 - (sz > 0 ? 0.33 : 0), 0]], [0.055, 0.045, 0.045], 6), px, 0, pz, '#6a4428', { f: 'legno' });
+        F.sasso(0.18, 0.12, 0.18, px, 0.06, pz, '#8d867c');
+      }
+    // tenda in due pieghe che scende verso il davanti, orlo a festoni tondi, colmo di legno
+    const m = Math.round(st.w * 4);
+    const sw = (st.w + 0.24) / m;
+    const zb = czs - st.h / 2 - 0.16, zf = czs + st.h / 2 + 0.42;
+    const zm = (zb + zf) / 2 + 0.1, yb = 2.42, ym = 2.24, yf = 1.9;
+    for (let i = 0; i < m; i++) {
+      const x = cxs - (st.w + 0.24) / 2 + (i + 0.5) * sw;
+      const c = i % 2 ? st.color : '#f2e8cc';
+      const falda = (za: number, ya: number, zc: number, yc: number, k: number) => F.pezzo(blocco(sw + 0.004, 0.05, Math.hypot(zc - za, yc - ya) + 0.03), x, (ya + yc) / 2, (za + zc) / 2, c, { rx: Math.atan2(ya - yc, zc - za), k, p: { giu: 0.92, su: 1.05, grana: 0.02 } });
+      falda(zb, yb, zm, ym, 1);
+      falda(zm, ym, zf, yf, 0.93);
+      F.pezzo(rullo(sw * 0.48, 0.13, 0.04, 8), x, yf - 0.06, zf, c, { rx: Math.PI / 2, k: 0.9 });
     }
-    // merce sul banco
+    F.pezzo(ramo([[-st.w / 2 - 0.22, 0, 0], [0, 0.01, 0], [st.w / 2 + 0.22, 0, 0]], [0.05, 0.05, 0.05], 6), cxs, yb + 0.02, zb + 0.03, '#6a4428', { f: 'legno' });
+    // merce sul banco: ceste piene, forme di cacio, ampolle, vasi; ogni bancarella si riconosce
+    const cesta = (x: number, z: number, w: number) => {
+      F.pezzo(tornito([[0, 0], [w * 0.42, 0], [w * 0.5, 0.12], [w * 0.54, 0.13], [w * 0.5, 0.16], [w * 0.43, 0.12], [0, 0.1]], 9, 1, 0.82), x, 0.94, z, '#b98a4c', { f: 'legno' });
+    };
     for (let i = 0; i < st.w * 2; i++) {
-      const gx = x0 + 0.25 + i * 0.5;
-      const gz = czs + (i % 2 ? 0.12 : -0.1);
+      const gx = x0 + 0.27 + i * 0.49;
+      const gz = czs + (i % 2 ? 0.14 : -0.06);
       switch (st.kind) {
-        case 'frutta':
-          S.add(BOX, gx, 1.03, gz, '#6a4a28', { sx: 0.38, sy: 0.16, sz: 0.3 });
-          for (let k = 0; k < 3; k++) S.add(ICO, gx - 0.1 + k * 0.1, 1.15, gz, ['#c83a2a', '#e8b030', '#7ab83a'][(i + k) % 3], { sx: 0.07, sy: 0.07, sz: 0.07 });
+        case 'frutta': {
+          cesta(gx, gz, 0.46);
+          const c = [['#c83a2a', '#e05a3a'], ['#e8b030', '#f0c850'], ['#7ab83a', '#98cc50'], ['#8a3a8a', '#a850a0']][i % 4];
+          for (let k = 0; k < 7; k++) F.pezzo(new THREE.IcosahedronGeometry(0.075, 0), gx + Math.cos(k * 1.05) * (k ? 0.13 : 0), 1.1 + (k ? 0 : 0.07), gz + Math.sin(k * 1.05) * (k ? 0.1 : 0), c[k % 2], { ry: k, p: { giu: 0.65, su: 1.25 } });
           break;
+        }
         case 'dispensa':
-          if (i % 2) S.add(CYL8, gx, 1.03, gz, '#e8c860', { sx: 0.16, sy: 0.12, sz: 0.16 });
-          else S.add(DODE, gx, 1.06, gz, '#b89a6a', { sx: 0.15, sy: 0.17, sz: 0.13 });
-          if (i === 1) S.add(CYL6, gx, 1.6, czs - st.h / 2 + 0.1, '#9a4a3a', { sx: 0.08, sy: 0.35, sz: 0.08 });
+          if (i % 2) {
+            // forma di cacio con lo spicchio tagliato, e due salami appesi al colmo
+            F.pezzo(rullo(0.2, 0.2, 0.16, 10), gx, 1.02, gz, '#e6bc50');
+            F.asse(0.16, 0.14, 0.12, gx + 0.17, 1.02, gz + 0.12, '#f4dc88', { ry: 0.6, f: 'liscio' });
+            for (const q of [-0.09, 0.09]) F.pezzo(tornito([[0, 0], [0.055, 0.04], [0.06, 0.26], [0.02, 0.32], [0, 0.32]], 7), gx + q, 1.94 - q, zb + 0.12, '#9a4438');
+          } else {
+            // pagnotte con i tagli
+            for (let k = 0; k < 2; k++) {
+              F.pezzo(masso(k + i, 0.17, 0.1, 0.11, 14), gx + (k - 0.5) * 0.1, 1.02 + k * 0.09, gz + (k - 0.5) * 0.12, '#c08a4a', { ry: k * 0.5, p: { giu: 0.7, su: 1.2 } });
+              for (const q of [-0.06, 0.04]) F.asse(0.02, 0.02, 0.12, gx + (k - 0.5) * 0.1 + q, 1.12 + k * 0.09, gz + (k - 0.5) * 0.12, '#ecd09a', { ry: 0.5 });
+            }
+          }
           break;
-        case 'ambulante':
-          S.add(CYL6, gx, 1.08, gz, ['#5a8ac8', '#c85a8a', '#8ac85a', '#e8d070'][i % 4], { sx: 0.06, sy: 0.24, sz: 0.06 });
-          Gl.add(OCTA, gx, 1.25, gz, ['#9fe7ff', '#ffb0d0', '#c8ffa0', '#fff0a0'][i % 4], { sx: 0.04, sy: 0.05, sz: 0.04 });
+        case 'ambulante': {
+          // ampolle panciute col tappo di sughero
+          const c = ['#5a8ac8', '#c85a8a', '#8ac85a', '#e8c850'][i % 4];
+          const s = 0.9 + (i % 3) * 0.2;
+          F.pezzo(tornito([[0, 0], [0.09 * s, 0], [0.115 * s, 0.07 * s], [0.08 * s, 0.15 * s], [0.035 * s, 0.19 * s], [0.035 * s, 0.26 * s], [0, 0.26 * s]], 8), gx, 0.94, gz, c, { p: { giu: 0.8, su: 1.5 } });
+          F.pezzo(rullo(0.03 * s, 0.03 * s, 0.05, 6), gx, 0.96 + 0.26 * s, gz, '#c8a070');
+          Gl.f.pezzo(new THREE.OctahedronGeometry(0.045, 0), gx, 0.94 + 0.08 * s, gz + 0.1 * s, ['#9fe7ff', '#ffb0d0', '#c8ffa0', '#fff0a0'][i % 4], {});
           break;
+        }
         case 'mercatino':
-          S.add(BOX, gx, 1.0, gz, ['#8a6a4a', '#6a7a8a', '#9a5a3a'][i % 3], { sx: 0.3, sy: 0.12, sz: 0.25, ry: i * 0.4 });
-          if (i % 2) S.add(CYL6, gx, 1.12, gz, '#c9a24a', { sx: 0.08, sy: 0.08, sz: 0.08 });
+          if (i % 3 === 0) {
+            // vaso istoriato
+            F.pezzo(tornito([[0, 0], [0.08, 0], [0.13, 0.12], [0.06, 0.24], [0.09, 0.29], [0, 0.28]], 8), gx, 0.94, gz, '#6a8aa0', { p: { su: 1.3 } });
+            F.pezzo(tornito([[0.125, 0.09], [0.136, 0.12], [0.12, 0.15]], 8), gx, 0.94, gz, '#e0c060');
+          } else if (i % 3 === 1) {
+            // pila di libri
+            for (let k = 0; k < 3; k++) F.pezzo(blocco(0.28, 0.065, 0.2), gx, 0.98 + k * 0.07, gz, ['#8a3a3a', '#3a5a7a', '#6a7a3a'][k], { ry: k * 0.35 });
+          } else {
+            // tappeto arrotolato e una coppa
+            F.pezzo(rullo(0.085, 0.085, 0.4, 8), gx, 1.02, gz - 0.05, '#9a3a4a', { rx: Math.PI / 2, rz: 0.5 });
+            M.f.pezzo(tornito([[0, 0], [0.06, 0], [0.02, 0.05], [0.02, 0.1], [0.075, 0.17], [0.065, 0.2], [0, 0.14]], 8), gx + 0.14, 0.94, gz + 0.12, '#d8b04a');
+          }
           break;
       }
     }
-    // lanterna appesa alla tenda
-    Gl.add(OCTA, cxs, 1.75, czs + st.h / 2 + 0.25, '#ffcf6a', { sx: 0.07, sy: 0.1, sz: 0.07 });
+    // lanterna appesa al bordo davanti
+    const ly = yf - 0.32, lz = zf - 0.12;
+    F.pezzo(rullo(0.012, 0.012, 0.26, 4), cxs, yf - 0.05, lz, '#2a2622');
+    F.pezzo(tornito([[0, 0], [0.11, 0], [0.03, 0.08], [0, 0.1]], 6), cxs, ly + 0.09, lz, '#3a3630');
+    F.pezzo(rullo(0.09, 0.09, 0.03, 6), cxs, ly - 0.1, lz, '#3a3630');
+    Gl.add(OCTA, cxs, ly, lz, '#ffcf6a', { sx: 0.075, sy: 0.1, sz: 0.075 });
   }
 
   // ───────────────────────── arena dei duelli ─────────────────────────
@@ -315,9 +381,17 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
         const f = pick(ang);
         const x = f.x + 0.5;
         const z = f.y + 0.5;
-        S.add(CYL6, x, 1.3, z, '#4a2e18', { sx: 0.07, sy: 2.6, sz: 0.07 });
-        S.add(BOX, x + 0.3, 2.2, z, i % 2 ? '#d8283a' : '#2a6ad8', { sx: 0.6, sy: 0.8, sz: 0.05 });
-        M.add(ICO, x, 2.65, z, '#e2b94e', { sx: 0.08, sy: 0.08, sz: 0.08 });
+        // asta con la base di sassi, traversa e stendardo a coda di rondine che cade in due pieghe
+        const c = i % 2 ? '#c42c3c' : '#2f62b8';
+        S.f.pezzo(ramo([[0, 0, 0], [0, 1.3, 0], [0, 2.72, 0]], [0.075, 0.06, 0.05], 6), x, 0, z, '#6a4428', { f: 'legno' });
+        for (let k = 0; k < 4; k++) S.f.pezzo(masso(k + i * 5, 0.14, 0.11, 0.13, 10), x + Math.cos(k * 1.6) * 0.16, 0.05, z + Math.sin(k * 1.6) * 0.16, '#8d867c', { f: 'pietra' });
+        S.f.asse(0.86, 0.06, 0.06, x + 0.32, 2.56, z, '#6a4428');
+        S.f.pezzo(blocco(0.72, 0.5, 0.05), x + 0.36, 2.3, z + 0.02, c, { rx: 0.06 });
+        S.f.pezzo(blocco(0.7, 0.46, 0.05), x + 0.36, 1.86, z + 0.01, c, { rx: -0.1, k: 0.86 });
+        for (const q of [-1, 1]) S.f.pezzo(tornito([[0, -0.3], [0.25, 0], [0, 0]], 4, 0.72, 0.1), x + 0.36 + q * 0.175, 1.64, z + 0.03, c, { k: 0.8 });
+        S.f.pezzo(blocco(0.72, 0.07, 0.06), x + 0.36, 2.08, z + 0.03, '#e8c25a');
+        S.f.pezzo(new THREE.OctahedronGeometry(0.15, 0).scale(1, 1.2, 0.35), x + 0.36, 2.33, z + 0.05, '#e8c25a');
+        M.add(OCTA, x, 2.82, z, '#e2b94e', { sx: 0.08, sy: 0.14, sz: 0.08 });
       });
       // arco a nord: due pali sui lati del varco e la trave con lo scudo
       const gate = fence.filter((f) => f.y < a.y && Math.abs(f.x - a.x) <= 2.5).sort((p, q) => p.y - q.y || Math.abs(p.x - a.x) - Math.abs(q.x - a.x));
@@ -325,10 +399,23 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
       const right = gate.find((f) => f.x > a.x);
       if (left && right) {
         const gy = Math.min(left.y, right.y) + 0.5;
-        for (const f of [left, right]) S.add(BOX, f.x + 0.5, 1.4, gy, '#5a3a20', { sx: 0.22, sy: 2.8, sz: 0.22 });
-        S.add(BOX, (left.x + right.x) / 2 + 0.5, 2.75, gy, '#6a4424', { sx: right.x - left.x + 0.8, sy: 0.24, sz: 0.28 });
-        S.add(CYL8, (left.x + right.x) / 2 + 0.5, 2.75, gy + 0.16, '#8a1424', { sx: 0.32, sy: 0.05, sz: 0.32, rx: Math.PI / 2 });
-        M.add(CYL8, (left.x + right.x) / 2 + 0.5, 2.75, gy + 0.19, '#e2b94e', { sx: 0.18, sy: 0.03, sz: 0.18, rx: Math.PI / 2 });
+        // arco d'ingresso: piloni di pietra a corsi, trave lavorata, scudo con le spade incrociate
+        const mx = (left.x + right.x) / 2 + 0.5, ww = right.x - left.x;
+        for (const f of [left, right]) {
+          for (let k = 0; k < 4; k++) S.f.sasso(0.56 - k * 0.05, 0.3, 0.56 - k * 0.05, f.x + 0.5, 0.15 + k * 0.3, gy, '#8d867c', { ry: k * 0.12, k: 0.85 + (k % 2) * 0.25 });
+          S.f.asse(0.26, 1.7, 0.26, f.x + 0.5, 1.95, gy, '#6a4428');
+          S.f.asse(0.7, 0.13, 0.16, f.x + 0.5 + (f === left ? 0.3 : -0.3), 2.38, gy, '#7d5632', { rz: f === left ? 0.75 : -0.75 });
+        }
+        S.f.asse(ww + 1.1, 0.26, 0.32, mx, 2.72, gy, '#7d5632');
+        S.f.asse(ww + 1.3, 0.1, 0.44, mx, 2.9, gy, '#5a3a20');
+        for (const q of [-1, 1]) S.f.pezzo(tornito([[0, 0], [0.1, 0.05], [0.09, 0.16], [0, 0.34]], 5), mx + q * (ww / 2 + 0.6), 2.72, gy, '#e0d4b8', { rz: -q * 1.1 });
+        for (const q of [-1, 1]) {
+          M.f.pezzo(blocco(0.09, 1.25, 0.04), mx + q * 0.02, 2.7, gy + 0.2 + q * 0.012, '#c8ccd4', { rz: q * 0.9 });
+          M.f.pezzo(blocco(0.3, 0.07, 0.07), mx + q * 0.36, 2.41, gy + 0.2, '#e2b94e', { rz: q * 0.9 });
+        }
+        S.f.pezzo(tornito([[0, 0], [0.36, 0], [0.37, 0.05], [0.28, 0.09], [0, 0.12]], 10), mx, 2.72, gy + 0.22, '#9a2030', { rx: Math.PI / 2 });
+        M.f.pezzo(tornito([[0.33, 0], [0.4, 0], [0.4, 0.07], [0.33, 0.08]], 10), mx, 2.72, gy + 0.22, '#e2b94e', { rx: Math.PI / 2 });
+        M.f.pezzo(tornito([[0, 0], [0.12, 0], [0.06, 0.08], [0, 0.1]], 8), mx, 2.72, gy + 0.32, '#e2b94e', { rx: Math.PI / 2 });
         addFlame(left.x + 0.5, 2.95, gy);
         addFlame(right.x + 0.5, 2.95, gy);
       }
@@ -342,7 +429,7 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
   const sec = (id: string) => d.secrets.find((s) => s.id === id);
   const cerchio = sec('cerchio-lunare');
   const menL = lm('menhir');
-  const moonRunes = new Merge();
+  const moonRunes = new Merge(true);
   for (let y = 1; y < d.h - 1; y++)
     for (let x = 1; x < d.w - 1; x++) {
       if (d.obj[y * d.w + x] !== O.MENHIR) continue;
@@ -351,13 +438,22 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
       if (!nearC && !nearM) continue;
       const h = 1.8 + ((x * 7 + y * 3) % 5) * 0.18;
       const lean = (((x * 13 + y * 7) % 7) - 3) * 0.03;
-      S.add(BOX, x + 0.5, h / 2, y + 0.5, nearC ? '#5a5a6e' : '#7a766a', { sx: 0.6, sy: h, sz: 0.45, rz: lean, ry: (x + y) * 0.7 });
-      S.add(DODE, x + 0.5, h, y + 0.5, nearC ? '#5a5a6e' : '#7a766a', { sx: 0.32, sy: 0.25, sz: 0.25, rz: lean });
+      // pietra ritta: lastra irregolare che si stringe, col muschio alla base e i sassi attorno
+      const mc = nearC ? '#6a6a80' : '#8c8678';
+      const g = masso(x * 7 + y, 0.4, h * 0.6, 0.29, 22);
+      const gp = g.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < gp.count; i++) {
+        const k = 1.12 - 0.42 * ((gp.getY(i) + h * 0.6) / (h * 1.2));
+        gp.setXYZ(i, gp.getX(i) * k, gp.getY(i), gp.getZ(i) * k);
+      }
+      g.computeVertexNormals();
+      S.f.pezzo(g, x + 0.5, h * 0.46, y + 0.5, mc, { f: 'pietra', rz: lean * 1.6, ry: (x + y) * 0.7, p: { giu: 0.62, su: 1.22, base: '#5a7a3a', baseK: 0.28, grana: 0.12 } });
+      for (let i = 0; i < 4; i++) S.f.pezzo(masso(x + i * 3, 0.13 + (i % 2) * 0.05, 0.1, 0.12, 10), x + 0.5 + Math.cos(i * 1.7 + x) * 0.42, 0.03, y + 0.5 + Math.sin(i * 1.7 + x) * 0.36, mc, { f: 'pietra', k: 0.9 });
       if (nearC) {
         // la runa incisa che si accende d'argento
         const a = Math.atan2(cerchio!.y - y, cerchio!.x - x);
-        moonRunes.add(OCTA, x + 0.5 + Math.cos(a) * 0.24, h * 0.6, y + 0.5 + Math.sin(a) * 0.24, '#d8e8ff', { sx: 0.08, sy: 0.18, sz: 0.04, ry: -a + Math.PI / 2 });
-      } else S.add(new THREE.RingGeometry(0.1, 0.2, 6), x + 0.5, 0.03, y + 0.5, '#5a5a4a', { rx: -Math.PI / 2 });
+        moonRunes.add(OCTA, x + 0.5 + Math.cos(a) * 0.36, h * 0.58, y + 0.5 + Math.sin(a) * 0.34, '#d8e8ff', { sx: 0.09, sy: 0.2, sz: 0.05, ry: -a + Math.PI / 2 });
+      }
     }
   const moonMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.15 });
   const moonMesh = moonRunes.build(moonMat);
@@ -395,28 +491,72 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
   if (rl) {
     const x = rl.x + 0.5;
     const z = rl.y - 1;
-    S.add(BOX, x, 0.45, z, '#5a3e26', { sx: 6.4, sy: 0.9, sz: 1.6, rz: 0.06 });
-    S.add(CONE4, x + 3.6, 0.5, z, '#5a3e26', { sx: 0.9, sy: 1.4, sz: 0.8, rz: -Math.PI / 2, ry: Math.PI / 4 });
-    for (let i = 0; i < 6; i++) S.add(BOX, x - 2.6 + i * 1.0, 1.0, z, '#3e2a18', { sx: 0.14, sy: 1.1, sz: 1.9, rx: i % 2 ? 0.1 : -0.1 });
-    S.add(CYL6, x - 0.4, 1.8, z, '#4a3420', { sx: 0.13, sy: 2.6, sz: 0.13, rz: 0.4 });
-    S.add(BOX, x - 1.1, 2.4, z + 0.05, '#d8ccb0', { sx: 1.1, sy: 0.9, sz: 0.03, rz: 0.4 });
-    for (let i = 0; i < 6; i++) S.add(ICO, x - 3 + i * 1.2, 0.1, z + 1 + (i % 2) * 0.4, '#e8e0d0', { sx: 0.22, sy: 0.08, sz: 0.18 });
+    const F = S.f;
+    const L0 = '#7a5836', L1 = '#5e4026';
+    // fasciame: corsi di assi curvi che si alzano a prua, mezzi sepolti, con uno squarcio sul fianco
+    for (let r = 0; r < 4; r++)
+      for (const side of [1, -1]) {
+        const N = 9;
+        for (let i = 0; i < N; i++) {
+          if ((side > 0 && r > 1 && (i === 3 || i === 4)) || (r === 3 && i > 5) || (side < 0 && r === 3 && i < 2)) continue;
+          const f = (t: number): [number, number] => [(-0.5 + t) * 6.6, (0.72 + r * 0.09) * Math.pow(Math.sin(Math.PI * Math.min(0.97, 0.16 + t * 0.8)), 0.6)];
+          const [xa, wa] = f(i / N), [xb, wb] = f((i + 1) / N);
+          const ang = -Math.atan2((wb - wa) * side, xb - xa);
+          F.asse(Math.hypot(xb - xa, wb - wa) + 0.05, 0.27, 0.09, x + (xa + xb) / 2, 0.12 + r * 0.26 + Math.pow(i / N, 3) * 0.5, z + (side * (wa + wb)) / 2, (r + i) % 3 ? L0 : L1, { ry: ang, rx: side * 0.16, rz: Math.pow(i / N, 2) * 0.14, k: 0.85 + caso(i, r, side) * 0.35 });
+        }
+      }
+    // coperta sfondata, costole che spuntano, dritto di prua con la polena, timone
+    for (let i = 0; i < 5; i++) F.asse(0.5, 0.07, 1.3 - Math.abs(i - 2) * 0.12, x - 2.3 + i * 0.56, 0.78, z, i % 2 ? L0 : '#8e6a44', { rz: 0.04 });
+    for (let i = 0; i < 7; i++) for (const side of [-1, 1]) if ((i + side) % 3) F.pezzo(ramo([[0, 0.3, side * 0.6], [0, 0.95, side * 0.84], [0, 1.45 + (i % 2) * 0.2, side * 0.74], [0, 1.7 + (i % 2) * 0.25, side * 0.5]], [0.085, 0.08, 0.065, 0.03], 5), x - 2.5 + i * 0.8, 0, z, L1, { f: 'legno' });
+    F.pezzo(ramo([[3.0, 0.1, 0], [3.5, 0.8, 0], [3.85, 1.6, 0], [4.35, 2.05, 0]], [0.17, 0.15, 0.12, 0.05], 6), x, 0, z, L1, { f: 'legno' });
+    F.pezzo(masso(4, 0.2, 0.24, 0.17, 14), x + 3.95, 1.5, z, '#b8a070', { rz: -0.4 });
+    F.asse(0.12, 1.5, 0.6, x - 3.4, 0.6, z, L1, { rz: 0.12 });
+    // albero spezzato, pennone e vela stracciata in strisce
+    F.pezzo(ramo([[0, 0.5, 0], [-0.5, 1.7, 0], [-0.95, 2.9, 0], [-1.05, 3.1, 0.05]], [0.17, 0.14, 0.12, 0.04], 7), x - 0.2, 0, z, '#6e4e30', { f: 'legno' });
+    F.pezzo(ramo([[-1.0, 0.25, 0], [0, 0, 0], [1.1, -0.28, 0]], [0.05, 0.07, 0.05], 5), x - 1.0, 2.55, z + 0.1, '#6e4e30', { f: 'legno' });
+    for (const [q, l] of [[-0.62, 1.05], [-0.16, 1.4], [0.3, 0.8], [0.74, 1.15]]) F.pezzo(blocco(0.42, l, 0.035), x - 1.0 + q, 2.5 - l / 2 - q * 0.25, z + 0.16, '#d8ccb0', { rz: 0.05 - q * 0.08, rx: 0.06 * (q > 0 ? 1 : -1), f: 'intonaco', p: { giu: 0.72, su: 1.05 } });
+    // sabbia e croste di sale ammucchiate contro lo scafo, e una botte
+    for (let i = 0; i < 9; i++) F.pezzo(masso(i + 30, 0.7 + (i % 3) * 0.2, 0.2 + (i % 2) * 0.08, 0.45, 12), x - 3 + i * 0.75, 0.0, z + 0.95 + (i % 2) * 0.18, i % 3 ? '#d8b878' : '#efe8da', { p: { giu: 0.8, su: 1.1 } });
+    F.pezzo(rullo(0.3, 0.3, 0.5, 9), x + 1.4, 0.2, z + 1.5, L0, { rx: 1.4, ry: 0.4, f: 'legno' });
   }
   // il gigante di ghiaccio: inginocchiato, con la spada piantata davanti
   const gi = lm('gigante');
   if (gi) {
     const x = gi.x + 0.5;
     const z = gi.y - 1;
-    const ice = '#9ad0f0';
-    const iceD = '#6aa8d8';
-    S.add(BOX, x, 0.5, z, iceD, { sx: 2.6, sy: 1.0, sz: 1.6 });
-    S.add(DODE, x, 1.9, z - 0.1, ice, { sx: 1.1, sy: 1.3, sz: 0.8 });
-    S.add(DODE, x, 3.25, z - 0.05, ice, { sx: 0.55, sy: 0.6, sz: 0.55 });
-    for (const sx of [-1, 1]) S.add(BOX, x + sx * 1.15, 2.0, z + 0.25, iceD, { sx: 0.45, sy: 1.6, sz: 0.45, rx: -0.6, rz: sx * 0.2 });
-    Gl.add(BOX, x, 1.8, z + 0.95, '#d8f4ff', { sx: 0.16, sy: 2.6, sz: 0.06 });
-    Gl.add(BOX, x, 2.9, z + 0.95, '#d8f4ff', { sx: 0.8, sy: 0.14, sz: 0.1 });
-    for (const sx of [-0.2, 0.2]) Gl.add(OCTA, x + sx, 3.35, z + 0.42, '#7af0ff', { sx: 0.07, sy: 0.05, sz: 0.03 });
-    for (let i = 0; i < 7; i++) S.add(CONE8, x - 1.6 + i * 0.55, 0.35, z + 1.4 + (i % 2) * 0.3, ice, { sx: 0.18, sy: 0.7, sz: 0.18 });
+    const F = S.f;
+    const ice = '#9ad0f0', iceD = '#6aa4d4', iceL = '#c4e6fa';
+    const P: Pittura = { giu: 0.62, su: 1.2, grana: 0.13 };
+    const m = (seed: number, ox: number, oy: number, oz: number, rx: number, ry: number, rz: number, c = ice, n = 16) => F.pezzo(masso(seed, rx, ry, rz, n), x + ox, oy, z + oz, c, { p: P });
+    // inginocchiato: un ginocchio a terra, l'altra gamba piegata davanti
+    m(1, 0, 0.15, -0.1, 1.9, 0.45, 1.3, iceL, 18);
+    m(2, -0.62, 0.72, 0.35, 0.44, 0.5, 0.75, iceD);
+    m(3, 0.62, 0.55, -0.35, 0.42, 0.42, 0.9, iceD);
+    m(4, -0.62, 0.45, 0.95, 0.34, 0.6, 0.34, ice);
+    // busto a corazza, spallacci puntuti, testa con l'elmo cornuto e la barba di ghiaccioli
+    m(5, 0, 1.35, -0.15, 0.78, 0.6, 0.6, iceD);
+    m(6, 0, 2.15, -0.1, 1.12, 0.75, 0.75, ice, 20);
+    for (const q of [-1, 1]) {
+      m(7 + q, q * 1.12, 2.55, -0.05, 0.55, 0.42, 0.52, iceL);
+      F.pezzo(cristallo(0.17, 0.75, q + 2), x + q * 1.25, 2.75, z - 0.1, iceL, { rz: -q * 0.5, p: P });
+      F.pezzo(cristallo(0.12, 0.5, q + 5), x + q * 0.95, 2.85, z - 0.2, iceL, { rz: -q * 0.15, p: P });
+      // braccia che scendono sull'elsa
+      F.pezzo(ramo([[q * 1.15, 2.45, 0], [q * 1.12, 1.75, 0.42], [q * 0.3, 1.95, 0.98]], [0.34, 0.27, 0.2], 7), x, 0, z, iceD, { p: P });
+      m(20 + q, q * 0.17, 1.98, 1.02, 0.2, 0.18, 0.2, ice, 12);
+    }
+    m(10, 0, 3.05, 0.12, 0.46, 0.5, 0.46, ice, 18);
+    F.pezzo(tornito([[0.5, 0], [0.54, 0.08], [0.46, 0.3], [0.2, 0.52], [0, 0.56]], 9), x, 3.1, z + 0.08, iceD, { rx: 0.18, p: P });
+    for (const q of [-1, 1]) F.pezzo(ramo([[q * 0.42, 3.25, 0.05], [q * 0.78, 3.4, 0], [q * 0.92, 3.8, 0.05]], [0.13, 0.1, 0.015], 6), x, 0, z, iceL, { p: P });
+    for (let i = 0; i < 5; i++) F.pezzo(tornito([[0, -0.34 - (i === 2 ? 0.2 : 0)], [0.085, 0], [0, 0.04]], 5), x - 0.24 + i * 0.12, 2.76, z + 0.46, iceL, { p: P });
+    for (const q of [-0.16, 0.16]) Gl.add(OCTA, x + q, 3.1, z + 0.56, '#7af0ff', { sx: 0.075, sy: 0.05, sz: 0.04 });
+    // la spada piantata davanti: lama larga col filo, guardia e pomo
+    Gl.f.pezzo(tornito([[0, -1.0], [0.17, -0.75], [0.17, 0.75], [0, 0.75]], 4, 1, 0.32), x, 1.02, z + 1.08, '#c4ecff', { k: 0.92 });
+    F.pezzo(blocco(1.0, 0.16, 0.2), x, 1.8, z + 1.08, iceD, { p: P });
+    F.pezzo(rullo(0.07, 0.07, 0.5, 6), x, 2.08, z + 1.08, '#3a5a7a');
+    F.pezzo(new THREE.OctahedronGeometry(0.14, 0), x, 2.38, z + 1.08, iceL);
+    // corona di ghiaccioli attorno e neve sulle spalle
+    for (let i = 0; i < 9; i++) F.pezzo(cristallo(0.13 + (i % 3) * 0.04, 0.5 + (i % 4) * 0.22, i), x - 1.9 + i * 0.48, -0.03, z + 1.35 + (i % 2) * 0.3, i % 2 ? ice : iceL, { rz: (4 - i) * 0.08, p: P });
+    for (const [ox, oy, oz, r] of [[-1.1, 2.93, -0.1, 0.42], [1.1, 2.93, -0.1, 0.42], [0, 3.62, 0.02, 0.26], [-0.62, 1.16, 0.3, 0.36]]) m(Math.round(ox * 9) + 50, ox, oy, oz, r, 0.1, r * 0.8, '#f4faff', 11);
   }
   // la rupe dei re: tre statue coronate che guardano la valle
   const rr = lm('rupe-re');
@@ -425,13 +565,7 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
       const x = rr.x + dx + 0.5;
       const z = rr.y - (dx ? 1 : 2) + 0.5;
       const sc = dx ? 1 : 1.25;
-      S.add(BOX, x, 0.35 * sc, z, '#4e4c56', { sx: 0.95 * sc, sy: 0.7 * sc, sz: 0.95 * sc });
-      S.add(CYL6, x, 1.6 * sc, z, '#6a6874', { sx: 0.4 * sc, sy: 1.9 * sc, sz: 0.34 * sc });
-      S.add(BOX, x, 2.5 * sc, z, '#6a6874', { sx: 0.95 * sc, sy: 0.3 * sc, sz: 0.4 * sc });
-      S.add(ICO, x, 2.95 * sc, z, '#6a6874', { sx: 0.3 * sc, sy: 0.34 * sc, sz: 0.3 * sc });
-      M.add(CYL8, x, 3.3 * sc, z, '#c9a24a', { sx: 0.26 * sc, sy: 0.16 * sc, sz: 0.26 * sc });
-      for (let k = 0; k < 5; k++) M.add(CONE4, x + Math.cos((k / 5) * Math.PI * 2) * 0.22 * sc, 3.45 * sc, z + Math.sin((k / 5) * Math.PI * 2) * 0.22 * sc, '#c9a24a', { sx: 0.05 * sc, sy: 0.14 * sc, sz: 0.05 * sc });
-      S.add(BOX, x, 1.6 * sc, z + 0.32 * sc, '#8a8894', { sx: 0.08, sy: 1.8 * sc, sz: 0.05 });
+      statuaRe(S.f, M.f, x, 0, z, sc, '#84828e', '#5e5c68', '#a4a2ae');
     }
   }
   // il mulino a vento in cima al colle: le pale girano piano
@@ -439,18 +573,42 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
   if (cvL) {
     const x = cvL.x + 1;
     const z = cvL.y - 1;
-    S.add(CYL8, x, 1.4, z, '#d8ccb0', { sx: 0.95, sy: 2.8, sz: 0.95 });
-    S.add(CYL8, x, 0.1, z, '#7a766a', { sx: 1.05, sy: 0.2, sz: 1.05 });
-    S.add(CONE8, x, 3.25, z, '#7a3a2a', { sx: 1.15, sy: 0.9, sz: 1.15 });
-    S.add(BOX, x, 0.55, z + 0.92, '#4a2e18', { sx: 0.5, sy: 1.0, sz: 0.1 });
-    Gl.add(BOX, x + 0.4, 2.0, z + 0.86, '#ffcf6a', { sx: 0.22, sy: 0.3, sz: 0.04, k: 0.8 });
+    const F = S.f;
+    // torre che si stringe: base di pietra a conci, intonaco, ballatoio di legno, cupola a scaglie
+    F.pezzo(tornito([[1.3, 0], [1.28, 0.4], [1.12, 0.62], [1.08, 0.62]], 10), x, 0, z, '#8d867c', { f: 'pietra', p: { giu: 0.7, su: 1.1 } });
+    for (let r = 0; r < 2; r++)
+      for (let k = 0; k < 10; k++)
+        if (caso(k, r) > 0.35) {
+          const a = ((k + r * 0.5) / 10) * Math.PI * 2;
+          F.sasso(0.5, 0.22, 0.14, x + Math.sin(a) * 1.27, 0.16 + r * 0.25, z + Math.cos(a) * 1.27, '#8d867c', { ry: a, k: 0.75 + caso(r, k) * 0.5 });
+        }
+    F.pezzo(tornito([[1.06, 0.6], [0.84, 2.9]], 10), x, 0, z, '#e2d6ba', { f: 'intonaco', p: { giu: 0.8, su: 1.04, grana: 0.03 } });
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + 0.63;
+      F.pezzo(ramo([[Math.sin(a) * 1.07, 0.6, Math.cos(a) * 1.07], [Math.sin(a) * 0.85, 2.9, Math.cos(a) * 0.85]], [0.07, 0.06], 4), x, 0, z, '#5a3a20', { f: 'legno' });
+    }
+    F.pezzo(tornito([[0.85, 2.84], [1.06, 2.86], [1.06, 2.96], [0.8, 3.0]], 10), x, 0, z, '#6a4428', { f: 'legno' });
+    for (let i = 0; i < 5; i++) {
+      const q = (k: number) => 1.12 * Math.pow(1 - k, 0.72) + 0.02;
+      F.pezzo(tornito([[q(i / 5) + 0.05, 2.95 + i * 0.25], [q(i / 5) + 0.05, 3.01 + i * 0.25], [q((i + 1) / 5), 3.2 + i * 0.25]], 10), x, 0, z, '#9a4630', { f: 'pietra', ry: i * 0.31, k: i % 2 ? 1.12 : 0.88, p: { giu: 0.8, su: 1.08, grana: 0.14 } });
+    }
+    M.f.pezzo(tornito([[0, 0], [0.09, 0.05], [0.06, 0.16], [0, 0.3]], 7), x, 4.18, z, '#d8b04a');
+    // porta ad assi, finestrella, sacchi di farina e la macina appoggiata
+    porta(new Lato(F, 'x', z + 1.14, 1), x, 0.6, 1.0, '#6e3a2a', true);
+    finestra(new Lato(F, 'x', z + 0.86, 1), new Lato(Gl.f, 'x', z + 0.86, 1), x, 1.72, 0.3, 0.34, null, false);
+    for (const [ox, oz] of [[1.35, 0.75], [1.62, 0.5]]) F.pezzo(tornito([[0, 0], [0.18, 0], [0.21, 0.12], [0.15, 0.3], [0.06, 0.36], [0.1, 0.43], [0, 0.4]], 8), x + ox, 0, z + oz, '#e0d2ae', { f: 'intonaco', p: { giu: 0.65, su: 1.08 } });
+    F.pezzo(tornito([[0.09, -0.07], [0.4, -0.07], [0.42, 0], [0.4, 0.07], [0.09, 0.07], [0.09, -0.07]], 12), x - 1.35, 0.4, z + 0.85, '#8d867c', { rx: Math.PI / 2 - 0.25, f: 'pietra' });
     const sails = new THREE.Group();
     sails.position.set(x, 2.7, z + 1.05);
     const sm = new Merge();
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2;
-      sm.add(BOX, Math.cos(a) * 1.0, Math.sin(a) * 1.0, 0, '#5a3a20', { sx: 2.0, sy: 0.08, sz: 0.06, rz: a });
-      sm.add(BOX, Math.cos(a) * 1.15 - Math.sin(a) * 0.18, Math.sin(a) * 1.15 + Math.cos(a) * 0.18, 0.02, '#efe4c8', { sx: 1.5, sy: 0.32, sz: 0.02, rz: a });
+      // braccio, traversine a graticcio e tela gonfia su metà pala
+      const p = (g: THREE.BufferGeometry, u: number, w: number, zz: number, c: string, f: Fascia, kk = 1) => sm.f.pezzo(g, Math.cos(a) * u - Math.sin(a) * w, Math.sin(a) * u + Math.cos(a) * w, zz, c, { rz: a, f, k: kk });
+      p(blocco(2.1, 0.09, 0.08), 1.0, 0, 0, '#6a4428', 'legno');
+      p(blocco(1.55, 0.05, 0.05), 1.2, 0.4, 0, '#7d5632', 'legno');
+      for (let i = 0; i < 6; i++) p(blocco(0.045, 0.46, 0.045), 0.48 + i * 0.29, 0.2, 0, '#7d5632', 'legno');
+      for (let i = 0; i < 3; i++) p(blocco(0.48, 0.36, 0.025), 0.66 + i * 0.5, 0.2, 0.045 + (i === 1 ? 0.02 : 0), '#efe4c8', 'intonaco', i === 1 ? 1 : 0.92);
     }
     sm.add(CYL6, 0, 0, -0.05, '#3a2414', { sx: 0.12, sy: 0.2, sz: 0.12, rx: Math.PI / 2 });
     const sMesh = sm.build(solidMat());
@@ -528,11 +686,24 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
   // la cantina: la botola socchiusa con l'anello di ferro, un filo di luce che esce
   const cn = sec('cantina');
   if (cn) {
-    S.add(BOX, cn.x + 0.5, 0.04, cn.y + 0.5, '#5a3a20', { sx: 0.95, sy: 0.08, sz: 0.95 });
-    for (let i = 0; i < 4; i++) S.add(BOX, cn.x + 0.5, 0.09, cn.y + 0.14 + i * 0.24, '#4a2e18', { sx: 0.9, sy: 0.02, sz: 0.04 });
-    M.add(new THREE.TorusGeometry(0.1, 0.025, 4, 8), cn.x + 0.5, 0.1, cn.y + 0.7, '#5a5a62', { rx: -Math.PI / 2 });
-    Gl.add(BOX, cn.x + 0.5, 0.05, cn.y + 0.05, '#ffcf6a', { sx: 0.85, sy: 0.02, sz: 0.06 });
-    for (const [dx, dz] of [[-2, -1], [2, 1], [-2, 1]]) S.add(CYL8, cn.x + 0.5 + dx, 0.3, cn.y + 0.5 + dz, '#6a4424', { sx: 0.3, sy: 0.6, sz: 0.3, rz: dx > 0 ? Math.PI / 2 : 0 });
+    const F = S.f;
+    // cornice di pietra, due ante di assi con le bandelle, l'anello; botti attorno
+    for (const q of [-1, 1]) {
+      F.sasso(0.13, 0.12, 1.24, cn.x + 0.5 + q * 0.56, 0.05, cn.y + 0.5, '#8d867c');
+      F.sasso(1.24, 0.13, 0.13, cn.x + 0.5, 0.05, cn.y + 0.5 + q * 0.56, '#7c766d');
+    }
+    for (let i = 0; i < 6; i++) F.asse(0.158, 0.05, 0.98, cn.x + 0.08 + i * 0.168, 0.075 + (i > 2 ? 0.015 : 0), cn.y + 0.52, i % 2 ? '#8a5c36' : '#754a2a', { rz: i > 2 ? 0.05 : 0 });
+    for (const q of [0.22, 0.78]) M.f.pezzo(blocco(0.92, 0.02, 0.07), cn.x + 0.5, 0.122, cn.y + q, '#5a5a62');
+    M.add(new THREE.TorusGeometry(0.1, 0.025, 4, 8), cn.x + 0.5, 0.14, cn.y + 0.55, '#7a7a84', { rx: -Math.PI / 2 });
+    Gl.add(BOX, cn.x + 0.5, 0.07, cn.y + 0.05, '#ffcf6a', { sx: 0.8, sy: 0.02, sz: 0.05 });
+    for (const [dx, dz] of [[-2, -1], [2, 1], [-2, 1]]) {
+      const g = tornito([[0, -0.3], [0.21, -0.3], [0.24, -0.33], [0.3, -0.08], [0.3, 0.08], [0.24, 0.33], [0.21, 0.3], [0, 0.3]], 10);
+      const giu = dx > 0;
+      const o = giu ? { rz: Math.PI / 2 } : {};
+      const y = giu ? 0.29 : 0.33;
+      F.pezzo(g, cn.x + 0.5 + dx, y, cn.y + 0.5 + dz, '#8a5a34', { ...o, f: 'legno' });
+      for (const q of [-0.2, 0.2]) F.pezzo(tornito([[0.27, -0.025], [0.292, 0], [0.27, 0.025]], 10), cn.x + 0.5 + dx + (giu ? q : 0), y + (giu ? 0 : q), cn.y + 0.5 + dz, '#4a4a52', o);
+    }
   }
   // la radura: lucciole che danzano sopra i fiori
   const rd = sec('radura');
@@ -558,33 +729,85 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
         flies.instanceMatrix.needsUpdate = true;
       },
     });
-    S.add(DODE, rd.x + 0.5, 0.2, rd.y - 1.5, '#5a6a4a', { sx: 0.6, sy: 0.35, sz: 0.5 });
-    for (let i = 0; i < 5; i++) S.add(CONE8, rd.x - 1.5 + i * 0.7, 0.12, rd.y - 2 + (i % 2) * 0.5, '#b83a3a', { sx: 0.16, sy: 0.1, sz: 0.16 });
+    // ceppo coi cerchi e un anello di funghi delle fate
+    S.f.pezzo(ramo([[0, -0.05, 0], [0, 0.12, 0], [0.02, 0.42, 0]], [0.52, 0.4, 0.36], 9), rd.x + 0.5, 0, rd.y - 1.5, '#6b4a2e', { f: 'legno', p: { giu: 0.6, base: '#5a7a3a', baseK: 0.5 } });
+    S.f.pezzo(rullo(0.34, 0.34, 0.04, 9), rd.x + 0.52, 0.425, rd.y - 1.5, '#c89a62');
+    S.f.pezzo(tornito([[0.17, 0], [0.21, 0], [0.21, 0.012], [0.17, 0.012]], 9), rd.x + 0.52, 0.446, rd.y - 1.5, '#8a5c36');
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2;
+      const px = rd.x + 0.5 + Math.cos(a) * 1.25, pz = rd.y - 1.5 + Math.sin(a) * 0.95, k = 0.8 + (i % 3) * 0.25;
+      S.f.pezzo(rullo(0.028 * k, 0.028 * k, 0.12 * k, 5), px, 0.06 * k, pz, '#efe4cc');
+      S.f.pezzo(tornito([[0, 0], [0.1 * k, 0], [0.11 * k, 0.03 * k], [0.05 * k, 0.09 * k], [0, 0.1 * k]], 7), px, 0.11 * k, pz, i % 3 ? '#b84a3c' : '#b8864a', { p: { su: 1.3 } });
+    }
   }
   // il santuario sommerso: altare sull'isola, colonne spezzate che affiorano dall'acqua
   const sn = sec('santuario');
   if (sn) {
-    S.add(BOX, sn.x + 0.5, 0.3, sn.y - 0.3, '#6a7a7a', { sx: 0.9, sy: 0.6, sz: 0.5 });
-    Gl.add(OCTA, sn.x + 0.5, 0.75, sn.y - 0.3, '#5affc8', { sx: 0.1, sy: 0.16, sz: 0.1 });
+    const F = S.f;
+    const st = '#84968f';
+    const P: Pittura = { giu: 0.6, su: 1.18, bordo: 1.25, base: '#3f6a52', baseK: 0.45 };
+    // altare a gradini con la conca e la gemma; colonne scanalate spezzate, architrave crollato
+    F.pezzo(blocco(1.5, 0.12, 0.95), sn.x + 0.5, 0.06, sn.y - 0.3, st, { f: 'pietra', p: P });
+    F.pezzo(blocco(0.8, 0.46, 0.46), sn.x + 0.5, 0.34, sn.y - 0.3, st, { f: 'pietra', p: P });
+    F.pezzo(blocco(1.02, 0.12, 0.64), sn.x + 0.5, 0.62, sn.y - 0.3, '#a2b2ac', { f: 'pietra' });
+    M.f.pezzo(tornito([[0, 0], [0.1, 0], [0.2, 0.09], [0.18, 0.11], [0, 0.04]], 9), sn.x + 0.5, 0.68, sn.y - 0.3, '#a8904a');
+    Gl.f.pezzo(cristallo(0.1, 0.34, 3), sn.x + 0.5, 0.74, sn.y - 0.3, '#5affc8', {});
+    for (const q of [-0.2, 0.2]) F.pezzo(blocco(0.06, 0.26, 0.03), sn.x + 0.5 + q, 0.34, sn.y - 0.06, '#5a6a66', { rz: q });
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2 + 0.4;
       const r = k % 2 ? 2.6 : 1.6;
       const hh = k % 2 ? 0.5 : 1.0 + (k % 3) * 0.3;
-      S.add(CYL8, sn.x + 0.5 + Math.cos(a) * r, hh / 2 - 0.1, sn.y + 0.5 + Math.sin(a) * r, '#7a8a86', { sx: 0.22, sy: hh, sz: 0.22 });
-      if (k % 2 === 0) S.add(BOX, sn.x + 0.5 + Math.cos(a) * r, hh - 0.05, sn.y + 0.5 + Math.sin(a) * r, '#6a7a76', { sx: 0.5, sy: 0.12, sz: 0.5, ry: a });
+      const px = sn.x + 0.5 + Math.cos(a) * r, pz = sn.y + 0.5 + Math.sin(a) * r;
+      F.pezzo(blocco(0.6, 0.16, 0.6), px, 0.02, pz, st, { ry: a, f: 'pietra', p: P });
+      const g = tornito([[0.27, 0.08], [0.25, 0.16], [0.21, 0.2], [0.19, hh], [0, hh - 0.04]], 10);
+      const gp = g.getAttribute('position') as THREE.BufferAttribute;
+      if (k % 2) for (let i = 0; i < gp.count; i++) if (gp.getY(i) > hh - 0.06) gp.setY(i, gp.getY(i) + gp.getX(i) * 0.9);
+      g.computeVertexNormals();
+      F.pezzo(g, px, 0, pz, st, { f: 'pietra', p: P });
+      for (let i = 0; i < 6; i++) {
+        const b = (i / 6) * Math.PI * 2;
+        F.pezzo(blocco(0.05, hh * 0.7, 0.03), px + Math.sin(b) * 0.2, hh * 0.52, pz + Math.cos(b) * 0.2, '#62746e', { ry: b });
+      }
+      if (k % 2 === 0) {
+        F.pezzo(tornito([[0.19, 0], [0.28, 0.08], [0.3, 0.12], [0, 0.12]], 8), px, hh - 0.02, pz, '#a2b2ac', { f: 'pietra' });
+        F.pezzo(blocco(0.62, 0.12, 0.62), px, hh + 0.14, pz, '#a2b2ac', { ry: a, f: 'pietra' });
+      }
     }
+    F.pezzo(blocco(1.5, 0.26, 0.4), sn.x + 2.6, 0.12, sn.y + 1.6, st, { ry: 0.7, rz: 0.12, f: 'pietra', p: P });
+    F.pezzo(tornito([[0, -0.4], [0.2, -0.4], [0.2, 0.4], [0, 0.4]], 10), sn.x - 1.7, 0.12, sn.y + 1.8, st, { rz: 1.5, ry: 0.5, f: 'pietra', p: P });
   }
   // la capanna dell'eremita: tronchi, tetto di paglia, il comignolo che fuma
   const er = sec('eremita');
   if (er) {
     const x = er.x + 0.5;
     const z = er.y - 2;
-    S.add(BOX, x, 0.6, z, '#6a4424', { sx: 2.9, sy: 1.2, sz: 1.9 });
-    for (let i = 0; i < 4; i++) S.add(CYL6, x, 0.15 + i * 0.3, z + 0.97, '#5a3a20', { sx: 0.12, sy: 2.95, sz: 0.12, rz: Math.PI / 2 });
-    S.add(CONE4, x, 1.75, z, '#b8a060', { sx: 2.2, sy: 1.2, sz: 1.6, ry: Math.PI / 4 });
-    S.add(BOX, x + 0.8, 2.0, z - 0.3, '#5a5650', { sx: 0.3, sy: 0.9, sz: 0.3 });
-    S.add(BOX, x, 0.5, z + 0.96, '#2a1a10', { sx: 0.55, sy: 0.95, sz: 0.04 });
-    Gl.add(BOX, x - 0.85, 0.75, z + 0.96, '#ffcf6a', { sx: 0.3, sy: 0.28, sz: 0.03 });
+    const F = S.f;
+    // capanna di tronchi incastrati, tetto di paglia folta a strati, comignolo di sassi
+    F.pezzo(blocco(2.7, 1.25, 1.7, 0.02), x, 0.62, z, '#5a3c24', { f: 'legno' });
+    for (let i = 0; i < 5; i++) {
+      const y = 0.13 + i * 0.25, c = i % 2 ? '#8a6038' : '#7a5230';
+      for (const q of [-1, 1]) F.pezzo(ramo([[-1.6, 0, 0], [0, 0.01, 0], [1.6, 0, 0]], [0.12, 0.13, 0.12], 7), x, y, z + q * 0.88, c, { f: 'legno' });
+      for (const q of [-1, 1]) F.pezzo(ramo([[0, 0, -1.12], [0, 0, 1.12]], [0.12, 0.12], 7), x + q * 1.36, y + 0.12, z, c, { f: 'legno' });
+      for (const e of [-1, 1]) F.pezzo(rullo(0.1, 0.1, 0.03, 7), x + e * 1.61, y, z + 0.88, '#c89a62', { rz: Math.PI / 2 });
+    }
+    for (let i = 0; i < 6; i++)
+      for (const q of [-1, 1]) {
+        const k = i / 6;
+        const zz = q * 1.42 * (1 - k), yy = 1.28 + k * 1.3;
+        for (let j = 0; j < 7; j++) F.pezzo(blocco(0.56, 0.14, 0.42), x - 1.62 + j * 0.54, yy + 0.06 + (caso(i, j, q) - 0.5) * 0.05, z + zz * 0.93, (i + j) % 3 ? '#c8a85c' : '#b0904a', { rx: q * 0.86 + (caso(j, i) - 0.5) * 0.1, k: 0.86 + caso(j, i, q) * 0.28 });
+      }
+    F.pezzo(ramo([[-1.95, 0.02, 0], [0, -0.05, 0], [1.95, 0.03, 0]], [0.17, 0.19, 0.17], 7), x, 2.62, z, '#a8884a', { f: 'legno' });
+    for (const e of [-1, 1]) {
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-1.0, 0), new THREE.Vector2(1.0, 0), new THREE.Vector2(0, 1.2)]), { depth: 0.1, bevelEnabled: false });
+      g.deleteAttribute('uv');
+      F.pezzo(g, x + e * 1.38 - 0.05, 1.25, z, '#7a5230', { ry: Math.PI / 2, f: 'legno' });
+    }
+    for (let i = 0; i < 8; i++) F.pezzo(masso(i + 70, 0.23, 0.17, 0.23, 11), x + 0.85, 1.7 + i * 0.17, z - 0.35, i % 2 ? '#8d867c' : '#726c64', { ry: i, f: 'pietra' });
+    porta(new Lato(F, 'x', z + 0.98, 1), x, 0.58, 0.96, '#5a4a30', false);
+    finestra(new Lato(F, 'x', z + 0.98, 1), new Lato(Gl.f, 'x', z + 0.98, 1), x - 0.92, 0.75, 0.32, 0.32, '#4d6a44', true);
+    // catasta di legna ed erbe appese alla gronda
+    for (let i = 0; i < 6; i++) F.pezzo(rullo(0.09, 0.09, 0.34, 7), x + 0.75 + (i % 3) * 0.19 + (i > 2 ? 0.09 : 0), 0.09 + Math.floor(i / 3) * 0.16, z + 1.2, i % 2 ? '#a8784a' : '#8a5c36', { rx: Math.PI / 2, f: 'legno' });
+    for (let i = 0; i < 4; i++) F.pezzo(tornito([[0, -0.28], [0.07, -0.1], [0.02, 0], [0, 0]], 5), x + 0.55 + i * 0.22, 1.3, z + 1.12, i % 2 ? '#7a9a4a' : '#9a7ab0');
     ow.smoke.push({ x: x + 0.8, y: 2.5, z: z - 0.3, color: '#8a8580' });
   }
   // la pozza del miraggio: palme attorno all'acqua
@@ -593,22 +816,44 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
     for (const [dx, dz] of [[-2.4, -1.5], [2, -2.2], [-1.6, 1.6], [1.4, 2.2]]) {
       const x = mi.x + 0.5 + dx;
       const z = mi.y - 0.5 + dz;
-      for (let k = 0; k < 5; k++) S.add(CYL6, x + k * 0.08, 0.3 + k * 0.6, z, '#8a6a40', { sx: 0.11 - k * 0.008, sy: 0.62, sz: 0.11 - k * 0.008, rz: -0.12 });
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        S.add(BOX, x + 0.4 + Math.cos(a) * 0.55, 3.0, z + Math.sin(a) * 0.55, '#3a7a2a', { sx: 1.1, sy: 0.04, sz: 0.28, ry: -a, rz: -0.35 });
+      const F = S.f;
+      const l = 0.55 + caso(x, z) * 0.25, H = 2.7 + caso(z, x) * 0.5;
+      // tronco curvo ad anelli
+      for (let k = 0; k < 7; k++) {
+        const t0 = k / 7, t1 = (k + 1) / 7;
+        F.pezzo(ramo([[l * t0 * t0, H * t0 - 0.03, 0], [l * t1 * t1, H * t1, 0]], [0.17 - k * 0.012, 0.135 - k * 0.011], 7), x, 0, z, k % 2 ? '#a07c4e' : '#8a6a40', { f: 'legno' });
       }
+      // fronde a due falde che si piegano verso il basso
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2 + 0.2;
+        const c = Math.cos(a), n = Math.sin(a), L = 1.25 + (k % 3) * 0.16;
+        const pos: number[] = [];
+        const at = (r: number, y: number, w: number) => [c * r - n * w, y, n * r + c * w];
+        const Sg: [number, number, number][] = [[0.05, 0.0, 0.04], [L * 0.4, 0.2, 0.2], [L * 0.75, 0.02, 0.17], [L, -0.38, 0.01]];
+        for (let i = 0; i < 3; i++) {
+          const [r0, y0, w0] = Sg[i], [r1, y1, w1] = Sg[i + 1];
+          for (const s of [-1, 1]) {
+            const A = at(r0, y0, 0), B = at(r1, y1, 0), C = at(r1 - 0.04, y1 - w1 * 0.45, s * w1), D = at(r0, y0 - w0 * 0.45, s * w0);
+            if (s > 0) pos.push(...A, ...D, ...C, ...A, ...C, ...B);
+            else pos.push(...A, ...C, ...D, ...A, ...B, ...C);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        F.pezzo(g, x + l, H + 0.02, z, k % 2 ? '#4f9438' : '#3f7e30', { p: { giu: 0.6, su: 1.25, grana: 0.14 } });
+      }
+      for (let k = 0; k < 3; k++) F.pezzo(masso(k, 0.12, 0.13, 0.12, 12), x + l + Math.cos(k * 2.1) * 0.15, H - 0.1, z + Math.sin(k * 2.1) * 0.15, '#7a4e2c');
+      for (let k = 0; k < 3; k++) F.pezzo(masso(k + 9, 0.2, 0.14, 0.18, 11), x + Math.cos(k * 2.3) * 0.28, 0.04, z + Math.sin(k * 2.3) * 0.28, '#b8986a', { f: 'pietra' });
     }
   }
 
+  // a riquadri: fuori dallo schermo non si disegnano (prima erano tre mesh grandi quanto il mondo)
   for (const [m, mat] of [
     [S, solidMat()],
     [M, metalMat()],
     [Gl, glowMat()],
-  ] as const) {
-    const mesh = m.build(mat);
-    if (mesh) group.add(mesh);
-  }
+  ] as const)
+    for (const mesh of m.f.riquadri(mat, 48)) group.add(mesh);
 
   return {
     animate(t, dt, cx, cz) {

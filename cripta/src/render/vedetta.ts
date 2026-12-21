@@ -22,7 +22,7 @@ export function buildWatchtower(d: OverworldData, group: THREE.Group, ow: Pick<O
   const S7 = VEDETTA_SIDE;
   const H = VEDETTA_H;
   const T = new Merge();
-  const Gl = new Merge();
+  const Gl = new Merge(true);
   const x0 = t.x0;
   const z0 = t.y0;
   const cx = x0 + S7 / 2;

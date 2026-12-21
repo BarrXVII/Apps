@@ -609,8 +609,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           break;
         }
         case O.CUMULO:
-          put(cumulo, cx, -0.01, cz, 0, ry, 0, s * 1.5, s * 1.1, s * 1.3, '#f6faff', 1);
-          if (rnd() < 0.5) put(cumulo, cx + 0.3, -0.01, cz - 0.22, 0, ry + 2, 0, s * 0.8, s * 0.75, s * 0.8, '#eef4fc', 1);
+          put(cumulo, cx, -0.01, cz, 0, ry, 0, s * 1.25, s * 0.7, s * 1.1, '#f6faff', 1);
+          if (rnd() < 0.5) put(cumulo, cx + 0.3, -0.01, cz - 0.22, 0, ry + 2, 0, s * 0.7, s * 0.5, s * 0.7, '#eef4fc', 1);
           break;
         case O.SPORE: {
           const sv = 0.85 + rnd() * 0.5;
@@ -1009,8 +1009,9 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     for (const e of [-1, 1]) timpano(davanti, falda, e, along ? 0.2 : 0.2, style, hs.wall, vetri);
     /** fissa il tetto: materiale col colore della casa, così d'inverno si imbianca */
     const posaTetto = () => {
-      const roof = pose(tegole, fattoMat({ color: hs.roof, roughness: 0.8 }))!;
+      const roof = pose(tegole, fattoMat({ color: hs.roof, roughness: 0.8, shadowSide: THREE.DoubleSide }))!;
       roof.userData.season = 'tetto';
+      roof.userData.velo = 0.45;
       return roof;
     };
     if (hs.open) {
@@ -1570,7 +1571,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     registro = null;
     OX = OZ = 0;
     const parti: Stampo['parti'] = [];
-    for (const [f, mat] of [[B, () => fattoMat()], [Tg, () => fattoMat({ color: tegC, roughness: 0.85 })], [V, luceMat]] as [Forme, () => THREE.Material][]) {
+    for (const [f, mat] of [[B, () => fattoMat()], [Tg, () => fattoMat({ color: tegC, roughness: 0.85, shadowSide: THREE.DoubleSide })], [V, luceMat]] as [Forme, () => THREE.Material][]) {
       const g = f.fondi();
       f.parts = [];
       if (g) parti.push({ g, mat });
