@@ -41,7 +41,7 @@ export const PETS: PetDef[] = [
   { id: 'cinghiale', name: 'Cinghialetto', defaultName: 'Tartufo', desc: 'Piccolo ma testardo: carica a testa bassa.', perk: 'La carica spinge via i nemici.', price: 800, fame: 4, hp: 0.8, atk: 0.22, spd: 4, r: 0.32, range: 0.4, rate: 0.8, crit: 0.05, fly: false, color: '#6b4a34' },
   { id: 'gufo', name: 'Gufo reale', defaultName: 'Saggio', desc: 'Vede al buio e sente l’oro sotto terra.', perk: 'Cura piano la squadra e fiuta i tesori.', price: 900, fame: 5, hp: 0.35, atk: 0.12, spd: 4.6, r: 0.24, range: 0.5, rate: 1, crit: 0.05, fly: true, color: '#b08a5a' },
   { id: 'draghetto', name: 'Draghetto di brace', defaultName: 'Favilla', desc: 'Un cucciolo di drago dei Picchi di Cenere. Sputa scintille.', perk: 'Sputa fuoco che brucia.', price: 1600, fame: 8, hp: 0.5, atk: 0.24, spd: 4.4, r: 0.28, range: 2.6, rate: 0.9, crit: 0.05, fly: true, color: '#c8452a' },
-  { id: 'ares', name: 'Aresino di brace', defaultName: 'Aresino', desc: 'Il cucciolo di Ares: un micio rosso tigrato col pelo che arde. Ti ha scelto dopo che hai battuto suo padre.', perk: 'Le zampate bruciano e scoppiano in fiamme attorno al bersaglio.', price: 0, fame: 0, hp: 0.6, atk: 0.26, spd: 4.8, r: 0.27, range: 0.45, rate: 1.3, crit: 0.2, fly: false, color: '#e8862f', gift: true },
+  { id: 'ares', name: 'Aresino di brace', defaultName: 'Aresino', desc: 'Il cucciolo di Ares: un micio arancione tigrato con un fuoco tutto suo, azzurro come una fiamma fatua. Ti ha scelto dopo che hai battuto suo padre.', perk: 'Le zampate accendono fiamme azzurre che bruciano anche chi sta attorno al bersaglio.', price: 0, fame: 0, hp: 0.6, atk: 0.26, spd: 4.8, r: 0.27, range: 0.45, rate: 1.3, crit: 0.2, fly: false, color: '#ff8c1a', gift: true },
 ];
 export const PET_BY_ID = Object.fromEntries(PETS.map((p) => [p.id, p])) as Record<PetSpecies, PetDef>;
 
@@ -355,7 +355,7 @@ export function petPat(w: World, u: Unit) {
   w.events.push({ k: 'testo', x: u.x, z: u.z, text: '♥', color: '#ff7aa8' });
 }
 
-const PERK_TEXT: Partial<Record<PetSpecies, string>> = { lupo: 'Morso!', gatto: 'Graffio!', cinghiale: 'Carica!', corvo: 'Becco!', gufo: 'Artigli!', draghetto: 'Fuoco!', ares: 'Zampata di brace!' };
+const PERK_TEXT: Partial<Record<PetSpecies, string>> = { lupo: 'Morso!', gatto: 'Graffio!', cinghiale: 'Carica!', corvo: 'Becco!', gufo: 'Artigli!', draghetto: 'Fuoco!', ares: 'Fuoco fatuo!' };
 
 /** Un passo del compagno: segue l'eroe come una molla, combatte i nemici vicini, usa il suo dono. */
 export function updatePet(w: World, u: Unit, dt: number) {
@@ -535,7 +535,7 @@ function strike(w: World, u: Unit, d: PetDef, m: Mem) {
   let mul = 1;
   if (d.id === 'cinghiale') mul = 1.2;
   if (d.id === 'draghetto') mul = 0.7;
-  const dmg = w.damage(u, t, u.atk * mul, { fromHit: true, color: d.id === 'draghetto' || d.id === 'ares' ? '#ff8a3c' : '#ffe6b8' });
+  const dmg = w.damage(u, t, u.atk * mul, { fromHit: true, color: d.id === 'draghetto' ? '#ff8a3c' : d.id === 'ares' ? '#6ad0ff' : '#ffe6b8' });
   if (dmg <= 0 || t.dead) return;
   if (d.id === 'lupo') api.slow(t, 2, 0.4);
   else if (d.id === 'cinghiale') {
@@ -545,13 +545,13 @@ function strike(w: World, u: Unit, d: PetDef, m: Mem) {
     api.burn(t, 3, u.atk * 0.3);
     w.events.push({ k: 'boom', x: t.x, z: t.z, r: 0.5, color: '#ff8a3c' });
   } else if (d.id === 'ares') {
-    // zampata di brace: il bersaglio prende fuoco e la fiammata lambisce chi gli sta attorno
+    // zampata di fuoco fatuo: il bersaglio prende fuoco e la fiammata azzurra lambisce chi gli sta attorno
     api.burn(t, 3, u.atk * 0.25);
-    w.events.push({ k: 'boom', x: t.x, z: t.z, r: 1.1, color: '#ff8a3c' });
+    w.events.push({ k: 'boom', x: t.x, z: t.z, r: 1.1, color: '#6ad0ff' });
     for (const o of w.units) {
       if (o === t || o.dead || o.team !== t.team || o.kind === 'compagno') continue;
       if (dist(o.x, o.z, t.x, t.z) > 1.6 + o.r) continue;
-      w.damage(u, o, u.atk * 0.45, { fromHit: true, color: '#ff8a3c' });
+      w.damage(u, o, u.atk * 0.45, { fromHit: true, color: '#6ad0ff' });
       if (!o.dead) api.burn(o, 2, u.atk * 0.15);
     }
   }

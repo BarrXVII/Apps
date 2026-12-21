@@ -23,6 +23,8 @@ export interface PetRig extends Rig {
   /** passo: quanta strada per un ciclo completo delle zampe */
   stride: number;
   legLen: number;
+  /** fiammelle che guizzano e faville che girano (il cucciolo di Ares) */
+  flames?: THREE.Object3D[];
 }
 
 type Opts = Parameters<Kit['mat']>[1];
@@ -214,12 +216,13 @@ function bird(k: Kit, s: BirdSpec) {
 /** Il modello di un compagno, con il suo accessorio. */
 export function buildPet(sp: PetSpecies, acc?: string): PetRig {
   const k = new Kit();
+  const flames: THREE.Object3D[] = [];
   let rig: PetRig;
   const base = (r: Omit<PetRig, 'mats' | 'hover' | 'kind' | 'species'>, kind: Rig['kind']): PetRig => ({ ...r, mats: k.mats, hover: 0, kind, species: sp });
   if (sp === 'lupo' || sp === 'gatto' || sp === 'cinghiale' || sp === 'ares') {
     const spec: QuadSpec =
       sp === 'ares'
-        ? { color: '#e07a2c', belly: '#f6dcb0', dark: '#9a3e14', len: 0.44, bw: 0.17, bh: 0.16, legLen: 0.19, legW: 0.055, head: 0.18, snout: 0.05, ear: 'gatto', tailSegs: 5, tailLen: 0.46, tailW: 0.05, tailUp: -0.75, eye: '#ffd23f' }
+        ? { color: '#ff8c1a', belly: '#fff0d4', dark: '#d65a10', len: 0.44, bw: 0.17, bh: 0.16, legLen: 0.19, legW: 0.055, head: 0.18, snout: 0.05, ear: 'gatto', tailSegs: 5, tailLen: 0.46, tailW: 0.05, tailUp: -0.75, eye: '#5ad8ff' }
         : sp === 'lupo'
         ? { color: '#8f98a3', belly: '#d8dde2', dark: '#4e5560', len: 0.56, bw: 0.22, bh: 0.22, legLen: 0.25, legW: 0.07, head: 0.2, snout: 0.15, ear: 'punta', tailSegs: 3, tailLen: 0.34, tailW: 0.075, tailUp: 0.5, eye: '#e0b040' }
         : sp === 'gatto'
@@ -231,23 +234,48 @@ export function buildPet(sp: PetSpecies, acc?: string): PetRig {
       for (let i = 0; i < 4; i++) q.body.add(at(k.box(spec.bw + 0.012, 0.03, 0.03, spec.dark), 0, q.midY + spec.bh * 0.35, 0.12 - i * 0.08));
       for (const x of [-1, 1]) q.head.add(at(k.box(0.06, 0.005, 0.005, '#d8d0c0'), x * 0.065, -0.035, 0.11, 0, x * 0.3, 0));
     } else if (sp === 'ares') {
-      // il cucciolo di Ares: rosso tigrato come il padre, strisce che covano brace,
-      // ciuffi di fiamma sulle orecchie e la punta della coda accesa
-      for (let i = 0; i < 4; i++) {
-        q.body.add(at(k.box(spec.bw + 0.014, 0.03, 0.032, spec.dark), 0, q.midY + spec.bh * 0.36, 0.13 - i * 0.08));
-        q.body.add(at(k.box(spec.bw * 0.5, 0.012, 0.014, '#ff8a3c', { emissive: '#ff5a1a', ei: 0.9 }), 0, q.midY + spec.bh * 0.52, 0.13 - i * 0.08));
-      }
+      // il cucciolo di Ares: arancione acceso (il padre è rosso zenzero), e il suo fuoco non è
+      // quello rosso del padre ma una fiamma fatua azzurra: in punta alla coda, sulle orecchie,
+      // un collarino di fiammelle e tre faville che gli girano attorno
+      for (let i = 0; i < 4; i++) q.body.add(at(k.box(spec.bw + 0.014, 0.03, 0.032, spec.dark), 0, q.midY + spec.bh * 0.36, 0.13 - i * 0.08));
       // baffi chiari
       for (const x of [-1, 1]) {
-        q.head.add(at(k.box(0.07, 0.005, 0.005, '#fff0d8'), x * 0.075, -0.03, 0.11, 0, x * 0.3, 0));
-        q.head.add(at(k.box(0.06, 0.005, 0.005, '#fff0d8'), x * 0.075, -0.045, 0.11, 0, x * 0.3, -x * 0.2));
+        q.head.add(at(k.box(0.07, 0.005, 0.005, '#fff6e8'), x * 0.075, -0.03, 0.11, 0, x * 0.3, 0));
+        q.head.add(at(k.box(0.06, 0.005, 0.005, '#fff6e8'), x * 0.075, -0.045, 0.11, 0, x * 0.3, -x * 0.2));
       }
       // la M sulla fronte del soriano
       for (const x of [-1, 0, 1]) q.head.add(at(k.box(0.012, 0.04, 0.008, spec.dark), x * 0.028, 0.045, 0.083, 0, 0, x * 0.35));
-      for (const e of q.ears) e.add(at(k.cone(0.02, 0.06, '#ffb347', { emissive: '#ff7a1a', ei: 1.2 }, 4), 0, 0.12, 0));
+      const blue = (h: number, w: number) =>
+        group(
+          at(k.cone(w, h, '#1e7bff', { emissive: '#1e6aff', ei: 1.8 }, 5), 0, h / 2, 0),
+          at(k.cone(w * 0.68, h * 0.78, '#6ad0ff', { emissive: '#4ac0ff', ei: 2.2 }, 5), 0, h * 0.4, 0.004),
+          at(k.cone(w * 0.36, h * 0.48, '#f0fcff', { emissive: '#d8f6ff', ei: 2.6 }, 4), 0, h * 0.25, 0.008),
+        );
+      const lit = (o: THREE.Object3D, x: number, y: number, z: number, rx = 0, rz = 0) => {
+        const g = pivot(x, y, z, o);
+        g.rotation.set(rx, 0, rz);
+        flames.push(g);
+        return g;
+      };
+      for (const e of q.ears) e.add(lit(blue(0.07, 0.022), 0, 0.1, 0));
       const tip = q.tail[q.tail.length - 1];
-      tip.add(at(k.cone(0.05, 0.13, '#ff8a3c', { emissive: '#ff5a1a', ei: 1.6 }, 5), 0, 0.02, -0.1, -Math.PI / 2 - 0.5, 0, 0));
-      tip.add(at(k.cone(0.028, 0.09, '#ffe08a', { emissive: '#ffb347', ei: 1.8 }, 4), 0, 0.03, -0.13, -Math.PI / 2 - 0.5, 0, 0));
+      tip.add(lit(blue(0.17, 0.05), 0, 0.01, -0.1, -0.5));
+      // collarino di fiammelle attorno al collo
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 4 - 0.5) * 2.4;
+        q.body.add(lit(blue(0.06, 0.018), Math.sin(ang) * spec.bw * 0.55, q.headY - spec.head * 0.55 + Math.cos(ang) * 0.02, spec.len * 0.3, -0.2, -Math.sin(ang) * 0.6));
+      }
+      // zampette che lasciano un velo azzurro
+      for (const paw of q.paws) paw.add(at(k.box(spec.legW * 1.25, 0.012, spec.legW * 1.4, '#6ad0ff', { emissive: '#4ac0ff', ei: 1.4 }), 0, -spec.legLen - 0.005, 0.01));
+      // tre faville che orbitano attorno al corpo
+      const orbit = pivot(0, q.midY + spec.bh * 0.2, 0);
+      orbit.userData.orbit = true;
+      for (let i = 0; i < 3; i++) {
+        const a3 = (i / 3) * Math.PI * 2;
+        orbit.add(at(blue(0.07 - i * 0.01, 0.02), Math.cos(a3) * 0.3, 0.03 + i * 0.05, Math.sin(a3) * 0.3));
+      }
+      q.body.add(orbit);
+      flames.push(orbit);
     } else if (sp === 'cinghiale') {
       // zanne, cresta di setole e grugno rosa
       for (const x of [-1, 1]) q.head.add(at(k.cone(0.018, 0.08, '#f2ead8', {}, 4), x * 0.06, -0.05, 0.26, -0.5, 0, 0));
@@ -305,7 +333,11 @@ export function buildPet(sp: PetSpecies, acc?: string): PetRig {
   scaler.add(rig.body);
   rig.root.add(scaler);
   rig.height *= size;
-  return outline(compactRig(rig)) as PetRig;
+  if (flames.length) rig.flames = flames;
+  const done = compactRig(rig);
+  // il fuoco non ha il contorno nero: è luce, non un oggetto
+  for (const f of flames) f.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.userData.contorno = true) : 0));
+  return outline(done) as PetRig;
 }
 
 const SIZE: Record<PetSpecies, number> = { lupo: 1.45, gatto: 1.3, cinghiale: 1.35, corvo: 1.3, gufo: 1.25, draghetto: 1.4, ares: 1.4 };
@@ -536,5 +568,23 @@ export function animatePet(rig: PetRig, u: Unit, t: number, dt: number) {
     head.rotation.x += 0.4 * lie;
     head.position.y -= 0.05 * lie;
     body.rotation.z += 0.12 * lie;
+  }
+  // fiamma fatua: le fiammelle guizzano ognuna col suo ritmo, le faville girano attorno;
+  // quando riposa sdraiato il fuoco si abbassa, quando attacca divampa
+  if (rig.flames) {
+    const flare = 1 + (u.atkAnim < 0.5 ? (0.5 - u.atkAnim) * 1.2 : 0);
+    const low = 1 - 0.55 * lie;
+    rig.flames.forEach((f, i) => {
+      if (f.userData.orbit) {
+        f.rotation.y = t * (2.2 + s.speed * 0.4) + s.seed * 6;
+        f.position.y = (rest(f).py ?? 0) + Math.sin(t * 3 + i) * 0.02;
+        f.scale.setScalar(low * (0.9 + 0.15 * flare));
+        return;
+      }
+      const k = t * 13 + i * 1.9 + s.seed * 10;
+      const h = (1 + 0.22 * Math.sin(k) + 0.1 * Math.sin(k * 1.7 + 0.6)) * low * flare;
+      const w = 1 - 0.1 * Math.sin(k + 1.1);
+      f.scale.set(w, h, w);
+    });
   }
 }
