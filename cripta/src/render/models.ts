@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BONE, IRON, LEATHER, METAL, WOOD, buildHuman, glowOf, hat } from './umani';
+import { BONE, IRON, LEATHER, METAL, WOOD, buildHuman, hat } from './umani';
 import { MOSTRI } from './mostri';
+import { offhand, weapon } from './armi';
+import { buildDragon, buildGolem } from './bestie';
 import { loft, type LoftOpts, type Ring } from './forme';
-import type { HeroDef, Skin, Hat, Weapon } from '../game/heroes';
+import type { HeroDef, Skin, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
 import type { GearDef } from '../game/gear';
 import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInQuad, easeInOutSine, backOut, clamp01 } from './motion';
@@ -187,292 +189,6 @@ export function shade(c: string, f: number) {
   return '#' + col.getHexString();
 }
 
-
-// ───────────────────────── armi ─────────────────────────
-
-function weapon(k: Kit, w: Weapon, s: Skin): THREE.Object3D {
-  const glow = glowOf(s, 0.9);
-  const blade = s.glow ? shade(s.trim, 0.9) : '#b8bec8';
-  switch (w) {
-    case 'nessuna':
-      return new THREE.Group();
-    case 'martello': {
-      // mazza da forgia: manico fasciato, testa di ferro con punta e fascia runica
-      const g = group(
-        at(k.cyl(0.028, 0.028, 0.66, WOOD), 0, -0.25, 0),
-        at(k.box(0.07, 0.12, 0.07, LEATHER), 0, 0.02, 0),
-        at(k.box(0.3, 0.17, 0.17, IRON, METAL), 0, -0.58, 0),
-        at(k.box(0.06, 0.19, 0.19, s.trim, { ...METAL, ...glow }), -0.08, -0.58, 0),
-        at(k.box(0.06, 0.19, 0.19, s.trim, { ...METAL, ...glow }), 0.08, -0.58, 0),
-        at(k.cone(0.06, 0.14, IRON, METAL, 4), 0.21, -0.58, 0, 0, 0, -Math.PI / 2),
-      );
-      // faccia battente annerita dal fuoco e spigoli lucidati dall'uso (due toni: luce e ombra)
-      g.add(at(k.box(0.02, 0.15, 0.15, '#26282e', METAL), -0.155, -0.58, 0));
-      for (const y of [-0.495, -0.665]) g.add(at(k.box(0.3, 0.012, 0.172, '#7a7e88', METAL), 0, y, 0));
-      // borchie sulla fascia e fasciatura di cuoio a spirale sul manico
-      for (const z of [-0.06, 0.06]) g.add(at(k.box(0.025, 0.025, 0.02, '#c8b48a', METAL), 0, -0.58, z + (z > 0 ? 0.03 : -0.03)));
-      for (let i = 0; i < 4; i++) g.add(at(k.box(0.064, 0.016, 0.064, shade(LEATHER, 1.35)), 0, -0.06 - i * 0.07, 0, 0, i * 0.4, 0.25));
-      return g;
-    }
-    case 'arco': {
-      // l'impugnatura sta nella mano; i flettenti curvano in avanti e tornano indietro fino alle punte,
-      // dove si lega la corda: niente pezzi staccati
-      const g = new THREE.Group();
-      const V = (y: number, z: number) => new THREE.Vector3(0, y, z);
-      const cy = -0.06;
-      g.add(at(k.box(0.05, 0.13, 0.05, LEATHER), 0, cy, 0.08));
-      for (const sy of [1, -1]) {
-        const pts = [V(cy + sy * 0.05, 0.08), V(cy + sy * 0.15, 0.085), V(cy + sy * 0.24, 0.05), V(cy + sy * 0.29, -0.05)];
-        for (let i = 0; i < pts.length - 1; i++) g.add(seg(k, pts[i], pts[i + 1], 0.034 - i * 0.005, s.second));
-        g.add(at(k.box(0.03, 0.03, 0.03, s.trim, METAL), 0, cy + sy * 0.29, -0.05));
-      }
-      g.add(at(k.box(0.008, 0.58, 0.008, '#d8d0c0'), 0, cy, -0.05));
-      g.add(at(k.cone(0.03, 0.06, s.trim, glow, 4), 0, cy + 0.33, -0.05));
-      return g;
-    }
-    case 'spada-scudo':
-      return group(
-        at(k.box(0.06, 0.52, 0.02, blade, METAL), 0, -0.45, 0.05),
-        at(k.box(0.015, 0.44, 0.025, shade(blade, 0.6)), 0, -0.43, 0.05),
-        at(k.cone(0.04, 0.08, blade, METAL, 4), 0, -0.75, 0.05, Math.PI, 0, 0),
-        at(k.box(0.2, 0.04, 0.06, s.trim, METAL), 0, -0.18, 0.05),
-        at(k.box(0.04, 0.12, 0.04, LEATHER), 0, -0.1, 0.05),
-        at(k.sph(0.035, s.trim, { ...METAL, ...glow }, 6), 0, -0.03, 0.05),
-      );
-    case 'bastone-fiori': {
-      const g = group(at(k.cyl(0.024, 0.03, 0.86, WOOD), 0, -0.2, 0), at(k.cyl(0.02, 0.02, 0.3, WOOD), 0.05, 0.15, 0, 0, 0, -0.35));
-      // fiore nero con il cuore che brilla
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        g.add(at(k.cone(0.04, 0.12, s.trim, {}, 4), Math.sin(a) * 0.06, 0.3, Math.cos(a) * 0.06, Math.cos(a) * 0.9, 0, -Math.sin(a) * 0.9));
-      }
-      g.add(at(k.sph(0.045, s.glow ?? '#e8d870', { emissive: s.glow ?? '#e8d870', ei: 1.3 }, 6), 0, 0.31, 0));
-      g.add(at(k.box(0.05, 0.08, 0.02, '#3e5a2a'), -0.04, 0.0, 0.02, 0, 0, 0.6));
-      return g;
-    }
-    case 'pugnali':
-      return dagger(k, s, blade);
-    case 'bastone-vento': {
-      const g = group(at(k.cyl(0.024, 0.024, 0.95, WOOD), 0, -0.18, 0));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 4, 10, Math.PI * 1.6), k.mat(s.trim, { ...METAL, ...glow }));
-      g.add(at(ring, 0, 0.38, 0, 0, 0, Math.PI * 0.7));
-      g.add(at(k.sph(0.045, s.glow ?? s.trim, { emissive: s.glow ?? s.trim, ei: 1.2 }, 6), 0, 0.38, 0));
-      for (const x of [-0.06, 0.06]) g.add(at(k.box(0.012, 0.12, 0.012, BONE), x, 0.22, 0), at(k.box(0.03, 0.03, 0.03, s.trim), x, 0.15, 0));
-      return g;
-    }
-    case 'pugni':
-      return group(at(k.box(0.26, 0.24, 0.26, s.second, glow), 0, -0.32, 0), at(k.box(0.27, 0.05, 0.27, s.trim, glowOf(s, 1.2)), 0, -0.24, 0));
-    case 'lancia':
-      return group(
-        at(k.cyl(0.02, 0.02, 1.05, WOOD), 0, -0.18, 0),
-        at(k.cone(0.05, 0.22, blade, METAL, 4), 0, 0.45, 0),
-        at(k.box(0.16, 0.03, 0.03, blade, METAL), 0, 0.33, 0),
-        at(k.box(0.05, 0.1, 0.015, s.trim, glow), 0.03, 0.26, 0.02, 0, 0, -0.2),
-        at(k.box(0.04, 0.06, 0.04, LEATHER), 0, 0.3, 0),
-      );
-    case 'chiave': {
-      const g = group(at(k.box(0.05, 0.46, 0.05, IRON, METAL), 0, -0.3, 0), at(k.box(0.18, 0.06, 0.06, IRON, METAL), 0, -0.55, 0), at(k.box(0.05, 0.1, 0.06, IRON, METAL), 0.07, -0.6, 0));
-      const gear = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.025, 4, 8), k.mat(s.trim, { ...METAL, ...glow }));
-      g.add(at(gear, 0, -0.06, 0, Math.PI / 2, 0, 0));
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        g.add(at(k.box(0.03, 0.03, 0.03, s.trim, METAL), Math.cos(a) * 0.1, -0.06, Math.sin(a) * 0.1));
-      }
-      return g;
-    }
-    case 'mazza-sacra': {
-      const g = group(at(k.cyl(0.028, 0.028, 0.52, WOOD), 0, -0.25, 0), at(k.sph(0.11, shade(s.trim, 0.8), { ...METAL, ...glow }, 7), 0, -0.56, 0));
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        g.add(at(k.cone(0.03, 0.1, IRON, METAL, 4), Math.cos(a) * 0.12, -0.56, Math.sin(a) * 0.12, 0, -a, Math.PI / 2));
-      }
-      g.add(at(k.cone(0.03, 0.1, IRON, METAL, 4), 0, -0.7, 0, Math.PI, 0, 0));
-      return g;
-    }
-    case 'falce':
-      return group(
-        at(k.cyl(0.024, 0.024, 1.0, '#1e1a1c'), 0, -0.16, 0),
-        at(k.box(0.06, 0.05, 0.06, s.trim, METAL), 0, 0.3, 0),
-        at(new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.035, 3, 12, Math.PI * 0.75), k.mat(blade, { ...METAL, ...glow })), 0.2, 0.22, 0, 0, 0, 0.55),
-        at(k.box(0.03, 0.08, 0.03, s.trim), 0, 0.36, 0),
-      );
-    case 'bastone-ghiaccio': {
-      const g = group(at(k.cyl(0.024, 0.024, 0.95, '#8aa0b0'), 0, -0.18, 0));
-      const ice = { emissive: s.glow ?? '#5ab4ff', ei: 0.9 };
-      g.add(at(k.mesh(new THREE.OctahedronGeometry(0.11), shade(s.trim, 1), ice), 0, 0.4, 0));
-      g.add(at(k.cone(0.035, 0.18, s.trim, ice, 4), 0.07, 0.36, 0, 0, 0, -0.7), at(k.cone(0.035, 0.16, s.trim, ice, 4), -0.07, 0.34, 0, 0, 0, 0.7));
-      return g;
-    }
-    case 'katana':
-      return group(
-        at(k.box(0.035, 0.66, 0.014, blade, METAL), 0, -0.48, 0.05),
-        at(k.box(0.01, 0.6, 0.016, s.glow ?? '#ffffff', glowOf(s, 1.5)), 0.012, -0.47, 0.05),
-        at(k.cyl(0.06, 0.06, 0.02, s.trim, METAL, 8), 0, -0.14, 0.05),
-        at(k.box(0.04, 0.16, 0.04, LEATHER), 0, -0.05, 0.05),
-      );
-    case 'padella':
-      // la mannaia della cuoca dei dannati
-      return group(
-        at(k.box(0.035, 0.28, 0.035, WOOD), 0, -0.13, 0.03),
-        at(k.box(0.2, 0.26, 0.025, blade, METAL), 0.06, -0.4, 0.04),
-        at(k.box(0.2, 0.03, 0.03, shade(blade, 0.6)), 0.06, -0.27, 0.04),
-        at(k.box(0.06, 0.08, 0.03, '#6a0f14'), 0.12, -0.5, 0.05),
-      );
-    case 'scettro-ossa': {
-      const g = group(at(k.cyl(0.022, 0.022, 0.95, BONE), 0, -0.18, 0));
-      for (let i = 0; i < 5; i++) g.add(at(k.box(0.06, 0.03, 0.06, BONE), 0, -0.4 + i * 0.12, 0));
-      const skull = group(k.sph(0.1, BONE, {}, 8), at(k.box(0.12, 0.06, 0.1, BONE), 0, -0.07, 0.02));
-      const eye = s.glow ?? s.trim;
-      skull.add(at(k.box(0.035, 0.035, 0.02, eye, { emissive: eye, ei: 2 }), -0.035, 0.0, 0.09), at(k.box(0.035, 0.035, 0.02, eye, { emissive: eye, ei: 2 }), 0.035, 0.0, 0.09));
-      g.add(at(skull, 0, 0.35, 0));
-      g.add(at(k.cone(0.03, 0.14, '#16141e', {}, 3), -0.1, 0.42, -0.02, 0, 0, 0.9), at(k.cone(0.03, 0.14, '#16141e', {}, 3), 0.1, 0.42, -0.02, 0, 0, -0.9));
-      return g;
-    }
-    case 'globo': {
-      const c = s.glow ?? s.trim;
-      const g = group(at(k.sph(0.12, c, { emissive: c, ei: 1.1, opacity: 0.85 }, 8), 0, -0.25, 0.1));
-      const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.012, 3, 14), k.mat(s.trim, { emissive: c, ei: 0.8 }));
-      const r2 = r1.clone();
-      g.add(at(r1, 0, -0.25, 0.1, 1.1, 0.3, 0), at(r2, 0, -0.25, 0.1, -0.5, 1.2, 0));
-      return g;
-    }
-    case 'artigli':
-      return group(
-        at(k.cone(0.03, 0.16, BONE, {}, 4), -0.04, -0.24, 0.05, Math.PI, 0, 0.15),
-        at(k.cone(0.03, 0.18, BONE, {}, 4), 0, -0.25, 0.06, Math.PI, 0, 0),
-        at(k.cone(0.03, 0.16, BONE, {}, 4), 0.04, -0.24, 0.05, Math.PI, 0, -0.15),
-      );
-    case 'tridente': {
-      // asta lunga con anelli, tre rebbi a uncino e una perla che brilla alla base
-      const c = s.glow ?? s.trim;
-      const g = group(at(k.cyl(0.022, 0.026, 1.12, shade(s.second, 1.4)), 0, -0.14, 0));
-      for (const y of [-0.5, -0.2, 0.18]) g.add(at(k.cyl(0.032, 0.032, 0.035, s.trim, METAL, 8), 0, y, 0));
-      g.add(at(k.cyl(0.03, 0.06, 0.08, s.trim, METAL, 6), 0, 0.42, 0));
-      g.add(at(k.box(0.24, 0.035, 0.035, s.trim, METAL), 0, 0.47, 0));
-      for (const x of [-0.11, 0, 0.11]) {
-        const len = x === 0 ? 0.26 : 0.2;
-        g.add(at(k.cyl(0.014, 0.018, len, blade, METAL, 5), x, 0.47 + len / 2, 0));
-        g.add(at(k.cone(0.03, 0.09, blade, { ...METAL, ...glow }, 4), x, 0.47 + len + 0.04, 0));
-        // uncino sul retro dei rebbi esterni
-        if (x) g.add(at(k.cone(0.016, 0.06, blade, METAL, 3), x + Math.sign(x) * 0.025, 0.47 + len - 0.03, 0, 0, 0, -Math.sign(x) * 2.4));
-      }
-      g.add(at(k.sph(0.04, c, { emissive: c, ei: 1.4 }, 8), 0, 0.42, 0.035));
-      return g;
-    }
-    case 'ascia': {
-      // ascia da boscaiolo: manico curvo fasciato, lama a mezzaluna con filo chiaro e sperone dietro
-      const sh = new THREE.Shape();
-      sh.moveTo(0, 0.07);
-      sh.quadraticCurveTo(0.12, 0.15, 0.2, 0.2);
-      sh.quadraticCurveTo(0.27, 0.02, 0.2, -0.18);
-      sh.quadraticCurveTo(0.12, -0.12, 0, -0.06);
-      sh.lineTo(0, 0.07);
-      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 1, curveSegments: 6 });
-      geo.translate(0, 0, -0.015);
-      const head = k.mesh(geo, blade, METAL);
-      const edge = new THREE.Shape();
-      edge.moveTo(0.2, 0.2);
-      edge.quadraticCurveTo(0.27, 0.02, 0.2, -0.18);
-      edge.quadraticCurveTo(0.24, 0.02, 0.2, 0.2);
-      const eg = new THREE.ExtrudeGeometry(edge, { depth: 0.044, bevelEnabled: false, curveSegments: 6 });
-      eg.translate(0, 0, -0.022);
-      return group(
-        at(k.cyl(0.026, 0.03, 0.78, WOOD), 0, -0.22, 0, 0, 0, 0.05),
-        at(k.box(0.06, 0.16, 0.06, LEATHER), 0, 0.02, 0),
-        at(k.box(0.07, 0.12, 0.07, IRON, METAL), 0, -0.6, 0),
-        at(head, 0.02, -0.6, 0),
-        at(k.mesh(eg, s.glow ?? '#e8ecf0', { ...METAL, ...glow }), 0.02, -0.6, 0),
-        at(k.cone(0.04, 0.12, IRON, METAL, 4), -0.08, -0.6, 0, 0, 0, Math.PI / 2),
-        at(k.box(0.075, 0.03, 0.075, s.trim, METAL), 0, -0.52, 0),
-      );
-    }
-    case 'liuto': {
-      // cassa a goccia, rosa intagliata, manico con le chiavi piegate all'indietro e corde tese
-      const prof: THREE.Vector2[] = [];
-      for (let i = 0; i <= 10; i++) {
-        const t = i / 10;
-        prof.push(new THREE.Vector2(Math.sin(t * Math.PI) * (0.16 - t * 0.06) + 0.001, -t * 0.42));
-      }
-      const bodyGeo = new THREE.LatheGeometry(prof, 12);
-      bodyGeo.scale(1, 1, 0.45);
-      const body = k.mesh(bodyGeo, shade(s.second, 1.6), {});
-      const g = group(
-        at(body, 0, -0.18, -0.02),
-        at(k.cyl(0.05, 0.05, 0.012, '#120a06', {}, 12), 0, -0.36, 0.05, Math.PI / 2, 0, 0),
-        at(k.cyl(0.056, 0.056, 0.008, s.trim, glow, 12), 0, -0.36, 0.045, Math.PI / 2, 0, 0),
-        at(k.box(0.05, 0.36, 0.03, WOOD), 0, 0.0, 0.02),
-        at(k.box(0.06, 0.12, 0.03, shade(WOOD, 0.8)), 0, 0.22, -0.01, -0.5, 0, 0),
-        at(k.box(0.12, 0.025, 0.04, s.trim, METAL), 0, -0.5, 0.05),
-      );
-      for (let i = 0; i < 4; i++) g.add(at(k.box(0.003, 0.62, 0.003, '#f0e8d0'), -0.015 + i * 0.01, -0.2, 0.045));
-      for (let i = 0; i < 3; i++) for (const x of [-0.04, 0.04]) g.add(at(k.cyl(0.008, 0.008, 0.04, BONE, {}, 4), x, 0.18 + i * 0.035, -0.02 - i * 0.02, 0, 0, Math.PI / 2));
-      return g;
-    }
-    case 'balestra': {
-      // calcio di legno con staffa, archi d'acciaio piegati, corda tesa e quadrello incoccato
-      const limb = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.018, 4, 12, Math.PI * 0.62), k.mat(s.trim, { ...METAL, ...glow }));
-      limb.castShadow = true;
-      return group(
-        at(k.box(0.06, 0.5, 0.06, WOOD), 0, -0.2, 0.04),
-        at(k.box(0.07, 0.12, 0.09, shade(WOOD, 0.8)), 0, 0.02, 0.0),
-        at(k.box(0.05, 0.08, 0.05, LEATHER), 0, -0.05, -0.02),
-        at(limb, 0, -0.48, 0.13, Math.PI / 2, 0, Math.PI * 0.69),
-        at(k.box(0.36, 0.004, 0.004, '#d8d0c0'), 0, -0.33, 0.04),
-        at(k.box(0.012, 0.32, 0.012, WOOD), 0, -0.45, 0.08),
-        at(k.cone(0.022, 0.06, s.glow ?? blade, { ...METAL, ...glow }, 4), 0, -0.63, 0.08, Math.PI, 0, 0),
-        at(k.box(0.05, 0.05, 0.03, IRON, METAL), 0, -0.47, 0.08),
-      );
-    }
-    case 'ventaglio': {
-      // ventaglio da guerra: stecche d'acciaio a raggiera e seta dipinta, punte affilate
-      const c = s.glow ?? s.trim;
-      const g = group(at(k.cyl(0.03, 0.03, 0.05, s.trim, METAL, 8), 0, -0.14, 0, Math.PI / 2, 0, 0));
-      const silk = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.36, 12, 1, Math.PI * 0.22, Math.PI * 0.56), k.mat(s.main, { ...glowOf(s, 0.35) }));
-      silk.material.side = THREE.DoubleSide;
-      g.add(at(silk, 0, -0.14, 0.01, 0, 0, Math.PI));
-      const stripe = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.31, 12, 1, Math.PI * 0.22, Math.PI * 0.56), k.mat(c, { emissive: c, ei: 0.8 }));
-      stripe.material.side = THREE.DoubleSide;
-      g.add(at(stripe, 0, -0.14, 0.015, 0, 0, Math.PI));
-      for (let i = 0; i < 7; i++) {
-        const a = Math.PI * 1.22 + (i / 6) * Math.PI * 0.56;
-        g.add(at(k.box(0.014, 0.38, 0.012, '#c8ccd4', METAL), Math.cos(a) * 0.19, -0.14 + Math.sin(a) * 0.19, 0.02, 0, 0, a - Math.PI / 2));
-        g.add(at(k.cone(0.014, 0.05, blade, { ...METAL, ...glow }, 3), Math.cos(a) * 0.39, -0.14 + Math.sin(a) * 0.39, 0.02, 0, 0, a - Math.PI / 2));
-      }
-      return g;
-    }
-  }
-}
-
-function dagger(k: Kit, s: Skin, blade: string) {
-  return group(
-    at(k.box(0.045, 0.26, 0.014, blade, METAL), 0, -0.26, 0.05, 0, 0, 0.08),
-    at(k.cone(0.023, 0.06, blade, METAL, 4), 0.01, -0.42, 0.05, Math.PI, 0, 0.08),
-    at(k.box(0.12, 0.025, 0.04, s.trim, METAL), 0, -0.125, 0.05),
-    // l'impugnatura sale dentro il pugno
-    at(k.box(0.035, 0.12, 0.035, LEATHER), 0, -0.055, 0.05),
-  );
-}
-
-function offhand(k: Kit, w: Weapon, s: Skin): THREE.Object3D | null {
-  if (w === 'spada-scudo') {
-    // scudo a goccia con bordo, umbone e teschio
-    const sh = group(
-      at(k.box(0.38, 0.34, 0.05, s.second), 0, 0.04, 0),
-      at(k.cone(0.27, 0.22, s.second, {}, 4), 0, -0.22, 0, Math.PI, Math.PI / 4, 0),
-      at(k.box(0.4, 0.04, 0.06, s.trim, METAL), 0, 0.2, 0.01),
-      at(k.box(0.04, 0.5, 0.06, s.trim, METAL), 0, -0.02, 0.01),
-      at(k.sph(0.07, BONE, {}, 7), 0, 0.03, 0.04),
-      at(k.box(0.02, 0.02, 0.02, s.glow ?? '#120c0c', glowOf(s, 2)), -0.025, 0.04, 0.1),
-      at(k.box(0.02, 0.02, 0.02, s.glow ?? '#120c0c', glowOf(s, 2)), 0.025, 0.04, 0.1),
-    );
-    return at(sh, 0, -0.32, 0.13);
-  }
-  if (w === 'pugnali') return dagger(k, s, s.glow ? shade(s.trim, 0.9) : '#b8bec8');
-  if (w === 'pugni') return at(k.box(0.26, 0.24, 0.26, s.second, glowOf(s, 0.8)), 0, -0.32, 0);
-  if (w === 'artigli') return weapon(k, 'artigli', s);
-  if (w === 'ventaglio') return at(weapon(k, 'ventaglio', s), 0, -0.05, 0);
-  return null;
-}
 
 // ───────────────────────── eroi ─────────────────────────
 
@@ -701,115 +417,6 @@ function dressBeast(k: Kit, worn: Map<string, GearDef>, rig: Rig): Rig {
   rig.mats = k.mats;
   rig.pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
   return rig;
-}
-
-function buildGolem(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin): Rig {
-  // golem di lapidi: lastre con croci e nomi incisi, crepe che brillano, catene
-  const glow = { emissive: s.trim, ei: 1.4 };
-  const leg = () => group(at(k.box(0.22, 0.36, 0.24, s.second), 0, -0.18, 0), at(k.box(0.26, 0.1, 0.3, shade(s.second, 0.8)), 0, -0.32, 0.03));
-  const legL = leg();
-  const legR = leg();
-  at(legL, -0.17, 0.36, 0);
-  at(legR, 0.17, 0.36, 0);
-  body.add(legL, legR);
-  body.add(at(k.box(0.7, 0.55, 0.44, s.main), 0, 0.66, 0));
-  // bacino: lega il busto alle gambe (prima tra i due c'era una fessura)
-  body.add(at(k.box(0.5, 0.12, 0.34, shade(s.second, 0.9)), 0, 0.37, 0));
-  // lapide sul petto con la croce che brilla
-  body.add(at(k.box(0.36, 0.42, 0.06, shade(s.main, 1.25)), 0, 0.68, 0.23));
-  body.add(at(k.cyl(0.18, 0.18, 0.06, shade(s.main, 1.25), {}, 8), 0, 0.89, 0.23, Math.PI / 2, 0, 0));
-  body.add(at(k.box(0.05, 0.26, 0.02, s.trim, glow), 0, 0.72, 0.265), at(k.box(0.16, 0.05, 0.02, s.trim, glow), 0, 0.78, 0.265));
-  for (const y of [0.55, 0.51]) body.add(at(k.box(0.22, 0.015, 0.015, shade(s.main, 0.6)), 0, y, 0.265));
-  // crepe luminose
-  body.add(at(k.box(0.025, 0.2, 0.02, s.trim, glow), -0.28, 0.62, 0.22, 0, 0, 0.4), at(k.box(0.025, 0.16, 0.02, s.trim, glow), 0.27, 0.8, 0.22, 0, 0, -0.5));
-  // spalle di pietra con le catene
-  const arm = (side: number) => {
-    const a = group(
-      at(k.box(0.28, 0.2, 0.3, shade(s.main, 1.1)), side * 0.02, 0.02, 0),
-      at(k.box(0.2, 0.42, 0.2, s.main), 0, -0.2, 0),
-      at(k.box(0.3, 0.26, 0.3, s.second), 0, -0.48, 0),
-      at(k.box(0.31, 0.05, 0.31, s.trim, glowOf(s, 1.2)), 0, -0.4, 0),
-    );
-    for (let i = 0; i < 4; i++) a.add(at(k.box(0.04, 0.03, 0.02, IRON, METAL), side * 0.11, -0.1 - i * 0.06, 0.1, 0, 0, i % 2 ? 0.5 : -0.5));
-    return at(a, side * 0.47, 0.88, 0);
-  };
-  const armL = arm(-1);
-  const armR = arm(1);
-  body.add(armL, armR);
-  const head = group(
-    at(k.box(0.3, 0.26, 0.28, s.main), 0, 0, 0),
-    at(k.box(0.34, 0.06, 0.32, shade(s.main, 0.7)), 0, 0.14, 0),
-    at(k.box(0.22, 0.05, 0.02, s.trim, glow), 0, 0.02, 0.15),
-    at(k.box(0.05, 0.05, 0.02, s.trim, glow), -0.06, 0.02, 0.155),
-    at(k.box(0.05, 0.05, 0.02, s.trim, glow), 0.06, 0.02, 0.155),
-  );
-  at(head, 0, 1.07, 0.04);
-  body.add(head);
-  for (const [x, y] of [
-    [-0.25, 0.85],
-    [0.2, 0.47],
-    [0.28, 0.98],
-  ])
-    body.add(at(k.box(0.12, 0.1, 0.12, s.second), x, y, 0.2));
-  if (s.glow) for (const x of [-0.2, 0.15]) body.add(at(k.box(0.14, 0.04, 0.1, shade(s.glow, 0.6)), x, 0.95, 0.12));
-  return { root, body, legL, legR, armL, armR, head, mats: k.mats, height: 1.2, hover: 0, kind: 'umano', style: 'schianto' };
-}
-
-function buildDragon(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin, hatKind: Hat): Rig {
-  const glow = glowOf(s, 0.6);
-  const eye = s.eyes ?? '#ffd070';
-  const leg = () => group(at(k.box(0.16, 0.28, 0.18, s.main), 0, -0.14, 0), at(k.box(0.2, 0.06, 0.24, s.trim), 0, -0.27, 0.04), at(k.cone(0.025, 0.07, BONE, {}, 4), -0.05, -0.27, 0.17, Math.PI / 2, 0, 0), at(k.cone(0.025, 0.07, BONE, {}, 4), 0.05, -0.27, 0.17, Math.PI / 2, 0, 0));
-  const legL = leg();
-  const legR = leg();
-  at(legL, -0.15, 0.28, 0);
-  at(legR, 0.15, 0.28, 0);
-  body.add(legL, legR);
-  const belly = k.sph(0.34, s.main, {}, 10);
-  belly.scale.set(1, 1.1, 0.95);
-  body.add(at(belly, 0, 0.6, 0));
-  // piastre del ventre
-  for (let i = 0; i < 4; i++) body.add(at(k.box(0.3 - i * 0.03, 0.05, 0.06, s.second), 0, 0.42 + i * 0.1, 0.29 - Math.abs(i - 1.5) * 0.02));
-  // spine sulla schiena
-  for (let i = 0; i < 4; i++) body.add(at(k.cone(0.05, 0.14, s.trim, glow, 4), 0, 0.92 - i * 0.12, -0.18 - i * 0.06, -0.6, 0, 0));
-  const tail = group(at(k.cone(0.14, 0.6, s.main, {}, 6), 0, 0, -0.3, -Math.PI / 2.3, 0, 0), at(k.cone(0.09, 0.16, s.trim, glowOf(s, 1.2), 4), 0, 0.12, -0.62, -0.9, 0, 0));
-  at(tail, 0, 0.4, -0.15);
-  body.add(tail);
-  const wing = (side: number) => {
-    const wgeo = new THREE.BufferGeometry();
-    wgeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, side * 0.6, 0.4, -0.1, side * 0.5, -0.15, -0.15, 0, 0, 0, side * 0.5, -0.15, -0.15, side * 0.25, -0.25, -0.1], 3));
-    wgeo.computeVertexNormals();
-    const m = new THREE.Mesh(wgeo, new THREE.MeshStandardMaterial({ color: s.second, side: THREE.DoubleSide, flatShading: true, emissive: new THREE.Color(s.glow ?? '#000'), emissiveIntensity: s.glow ? 0.35 : 0 }));
-    m.castShadow = true;
-    const g = group(m, at(k.cyl(0.018, 0.02, 0.7, s.main, {}, 4), side * 0.3, 0.2, -0.05, 0, 0, -side * 0.98));
-    g.add(at(k.cone(0.025, 0.08, BONE, {}, 4), side * 0.6, 0.42, -0.1));
-    return at(g, side * 0.18, 0.78, -0.2);
-  };
-  const wings = [wing(-1), wing(1)];
-  body.add(...wings);
-  const armL = group(at(k.box(0.1, 0.22, 0.1, s.main), 0, -0.1, 0));
-  const armR = group(at(k.box(0.1, 0.22, 0.1, s.main), 0, -0.1, 0));
-  at(armL, -0.3, 0.68, 0.12);
-  at(armR, 0.3, 0.68, 0.12);
-  const claw = weapon(k, 'artigli', s);
-  claw.position.y = -0.1;
-  armR.add(claw);
-  const claw2 = weapon(k, 'artigli', s);
-  claw2.position.y = -0.1;
-  armL.add(claw2);
-  body.add(armL, armR);
-  const head = new THREE.Group();
-  at(head, 0, 1.05, 0.06);
-  head.add(k.sph(0.27, s.main, {}, 10));
-  head.add(at(k.box(0.26, 0.15, 0.26, s.main), 0, -0.06, 0.25));
-  head.add(at(k.box(0.22, 0.05, 0.22, s.second), 0, -0.14, 0.26));
-  for (const x of [-0.07, 0.07]) head.add(at(k.cone(0.015, 0.05, BONE, {}, 3), x, -0.15, 0.36, Math.PI, 0, 0));
-  head.add(at(k.box(0.09, 0.05, 0.02, eye, { emissive: eye, ei: 2.2 }), -0.13, 0.06, 0.24, 0, 0, -0.25), at(k.box(0.09, 0.05, 0.02, eye, { emissive: eye, ei: 2.2 }), 0.13, 0.06, 0.24, 0, 0, 0.25));
-  head.add(at(k.box(0.1, 0.03, 0.03, s.trim), -0.13, 0.12, 0.23, 0, 0, -0.35), at(k.box(0.1, 0.03, 0.03, s.trim), 0.13, 0.12, 0.23, 0, 0, 0.35));
-  head.add(at(k.cone(0.05, 0.3, BONE, {}, 5), -0.15, 0.27, -0.12, -0.8, 0, 0.25), at(k.cone(0.05, 0.3, BONE, {}, 5), 0.15, 0.27, -0.12, -0.8, 0, -0.25));
-  const ht = hat(k, hatKind, s, 0.27, [], { c: new THREE.Vector3(), R: 0.29 });
-  if (ht) head.add(ht);
-  body.add(head);
-  return { root, body, legL, legR, armL, armR, head, wings, wag: [tail], mats: k.mats, height: 1.3, hover: 0, kind: 'umano', style: 'artiglio' };
 }
 
 // ───────────────────────── mostri ─────────────────────────
@@ -4498,13 +4105,13 @@ function outline(rig: Rig): Rig {
 }
 
 export function buildHero(def: HeroDef, skin: Skin, arma?: WeaponLook, gear?: readonly GearDef[]): Rig {
-  return outline(compactRig(buildHeroRaw(def, skin, arma, gear)));
+  return outline(compactRig(buildHeroRaw(def, skin, arma, gear), true));
 }
 export function buildEnemy(def: EnemyDef): Rig {
-  return outline(compactRig(buildEnemyRaw(def)));
+  return outline(compactRig(buildEnemyRaw(def), true));
 }
 export function buildSummon(kind: string): Rig {
-  return compactRig(buildSummonRaw(kind));
+  return outline(compactRig(buildSummonRaw(kind), true));
 }
 
 /**
@@ -4513,13 +4120,47 @@ export function buildSummon(kind: string): Rig {
  * parte del corpo si fondono in una mesh sola, con il colore nei vertici. Le parti che si
  * animano (braccia, gambe, testa, mantello, coda, rune) restano separate e si muovono come prima.
  */
-function compactRig(rig: Rig): Rig {
+function compactRig(rig: Rig, hoist = false): Rig {
   if ((globalThis as { __noCompact?: boolean }).__noCompact) return rig;
   const keep = new Set<THREE.Object3D>([rig.root, rig.body]);
   for (const o of [rig.legL, rig.legR, rig.armL, rig.armR, rig.head, rig.jaw, rig.pain, ...(rig.wings ?? []), ...(rig.extraLegs ?? []), ...(rig.sway ?? []), ...(rig.wag ?? []), ...(rig.spin ?? [])]) if (o) keep.add(o);
   const pulse = new Set(rig.pulse ?? []);
   const own = new Set(rig.mats);
   const vcMats = new Map<string, THREE.MeshStandardMaterial>();
+  // i gruppi che nessuno anima (fibbie, teschi, code di stoffa cucite addosso) si sciolgono: i loro
+  // pezzi salgono fino alla parte del corpo che si muove davvero e lì si fondono in una mesh sola
+  if (hoist) {
+    const lift = (part: THREE.Object3D, node: THREE.Object3D, m: THREE.Matrix4) => {
+      for (const c of [...node.children]) {
+        if (keep.has(c)) {
+          if (node !== part) {
+            c.updateMatrix();
+            c.matrix.premultiply(m).decompose(c.position, c.quaternion, c.scale);
+            part.add(c);
+          }
+          lift(c, c, new THREE.Matrix4());
+          continue;
+        }
+        c.updateMatrix();
+        const w = new THREE.Matrix4().multiplyMatrices(m, c.matrix);
+        if ((c as THREE.Mesh).isMesh && !c.children.length) {
+          if (node === part) continue;
+          // la forma si porta nelle coordinate della parte (anche se il gruppo era storto o schiacciato)
+          const mesh = c as THREE.Mesh;
+          mesh.geometry = mesh.geometry.clone().applyMatrix4(w);
+          if (w.determinant() < 0) flipWinding(mesh.geometry);
+          mesh.position.set(0, 0, 0);
+          mesh.quaternion.identity();
+          mesh.scale.set(1, 1, 1);
+          part.add(mesh);
+        } else if (!(c as THREE.Mesh).isMesh && !c.userData.unito) {
+          lift(part, c, w);
+          if (!c.children.length) c.parent?.remove(c);
+        }
+      }
+    };
+    lift(rig.root, rig.root, new THREE.Matrix4());
+  }
   const parents: THREE.Object3D[] = [];
   rig.root.traverse((o) => parents.push(o));
   for (const parent of parents) {

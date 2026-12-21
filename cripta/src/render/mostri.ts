@@ -251,18 +251,22 @@ function lupo(x: Ctx): Rig {
     { p: [0, 0.645, 0.38], w: 0.135, d: 0.165, l: 1.06 },
     { p: [0, 0.72, 0.47], w: 0.1, d: 0.12, l: 1.04 },
   ], c, undefined, { seg: 10 }));
-  // ventre e petto chiari, sella scura sul dorso
+  // ventre e petto chiari
   body.add(k.loft([{ p: [0, 0.445, -0.24], w: 0.075, d: 0.05 }, { p: [0, 0.405, 0.02], w: 0.095, d: 0.055 }, { p: [0, 0.4, 0.2], w: 0.115, d: 0.09 }, { p: [0, 0.5, 0.39], w: 0.1, d: 0.1 }, { p: [0, 0.62, 0.46], w: 0.08, d: 0.07 }], belly, undefined, { seg: 8 }));
-  body.add(k.loft([{ p: [0, 0.63, -0.4], w: 0.06, d: 0.04 }, { p: [0, 0.655, -0.2], w: 0.085, d: 0.05 }, { p: [0, 0.665, 0.02], w: 0.095, d: 0.05 }, { p: [0, 0.725, 0.2], w: 0.115, d: 0.06 }, { p: [0, 0.79, 0.36], w: 0.08, d: 0.05 }], dark, undefined, { seg: 7 }));
-  // gorgiera: due file di pelo che incorniciano il collo, e la cresta sulla schiena
+  // il dorso è ciò che si vede dal gioco: fianchi chiari, una sella quasi nera a punta e la criniera larga
+  body.add(k.loft([{ p: [0, 0.6, -0.45], w: 0.05, d: 0.05 }, { p: [0, 0.65, -0.32], w: 0.09, d: 0.055 }, { p: [0, 0.65, -0.17], w: 0.07, d: 0.052 }, { p: [0, 0.665, -0.02], w: 0.105, d: 0.06 }, { p: [0, 0.725, 0.14], w: 0.15, d: 0.075 }, { p: [0, 0.79, 0.3], w: 0.14, d: 0.07 }], shade(c, 0.4), undefined, { seg: 7 }));
+  for (const s of [-1, 1]) body.add(k.loft([{ p: [s * 0.085, 0.6, -0.36], w: 0.03, d: 0.05 }, { p: [s * 0.1, 0.59, -0.18], w: 0.035, d: 0.055 }, { p: [s * 0.13, 0.6, 0.05], w: 0.04, d: 0.06 }, { p: [s * 0.15, 0.62, 0.2], w: 0.035, d: 0.05 }], light, undefined, { seg: 6 }));
+  // criniera: tre file di ciuffi grossi che si aprono a ventaglio sul collo e sulle spalle
   const ruff: [V3, V3, number][] = [];
-  for (let j = 0; j < 2; j++) for (let i = 0; i < 9; i++) {
-    const an = (i / 8 - 0.5) * 3.9;
-    const r = 0.13 + j * 0.03;
-    ruff.push([[Math.sin(an) * r, 0.66 - j * 0.045 + Math.cos(an) * r * 0.95, 0.42 - j * 0.09 - Math.cos(an) * 0.02], [Math.sin(an) * 0.085, Math.cos(an) * 0.06 - 0.03, -0.13], 0.052]);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) {
+    const an = (i / 8 - 0.5) * (j === 2 ? 2.6 : 3.9);
+    const r = 0.13 + j * 0.028;
+    ruff.push([[Math.sin(an) * r, 0.68 - j * 0.035 + Math.cos(an) * r * 0.95, 0.43 - j * 0.1 - Math.cos(an) * 0.02], [Math.sin(an) * 0.13, Math.cos(an) * 0.07 - 0.02, -0.15], 0.066]);
   }
-  tufts(k, body, ruff, c, dark);
-  tufts(k, body, [0.16, 0.05, -0.07, -0.19, -0.31].map((z, i) => [[0, 0.71 - i * 0.012, z], [0, 0.07, -0.1], 0.042] as [V3, V3, number]), dark, shade(c, 0.45));
+  tufts(k, body, ruff.slice(0, 9), light, c);
+  tufts(k, body, ruff.slice(9, 18), c, dark);
+  tufts(k, body, ruff.slice(18), shade(c, 0.45), dark);
+  tufts(k, body, [0.02, -0.1, -0.22, -0.34].map((z, i) => [[0, 0.71 - i * 0.012, z], [0, 0.075, -0.11], 0.045] as [V3, V3, number]), shade(c, 0.35), shade(c, 0.5));
   // testa: cranio largo, stop marcato e muso che si stringe
   const head = new THREE.Group();
   head.add(k.loft([{ p: [0, 0.0, -0.13], w: 0.1, d: 0.1, l: 0.9 }, { p: [0, 0.02, -0.04], w: 0.138, d: 0.125 }, { p: [0, 0.015, 0.06], w: 0.128, d: 0.112, l: 1.05 }, { p: [0, -0.018, 0.14], w: 0.078, d: 0.072, l: 1.08 }, { p: [0, -0.032, 0.25], w: 0.06, d: 0.05, l: 1.06 }, { p: [0, -0.036, 0.34], w: 0.045, d: 0.038 }], c, undefined, { seg: 9 }));
