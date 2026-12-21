@@ -497,7 +497,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       if (!o && d.ground[i] === G.ERBA && rnd() < 0.3) {
         const reg0 = REGIONS[REGION_IDS[d.region[i]] ?? 'prati'];
         const s0 = 0.8 + rnd() * 0.75;
-        put(tuft, x + 0.2 + rnd() * 0.6, 0, y + 0.2 + rnd() * 0.6, 0, rnd() * 6.28, 0, s0 * 1.15, s0, s0 * 1.15, reg0.grass, 1.05 + rnd() * 0.4);
+        put(tuft, x + 0.2 + rnd() * 0.6, 0, y + 0.2 + rnd() * 0.6, 0, rnd() * 6.28, 0, s0 * 1.15, s0, s0 * 1.15, reg0.grass, 1.0 + rnd() * 0.25);
       }
       if (!o) continue;
       const reg = REGION_IDS[d.region[i]] ?? 'prati';

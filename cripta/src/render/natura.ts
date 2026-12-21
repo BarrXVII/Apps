@@ -259,7 +259,7 @@ export function rupe(v: number, bordo: boolean): G {
 // ───────────────────────── sottobosco ─────────────────────────
 
 /** Ciuffo d'erba: lame piegate che si aprono a ventaglio. */
-export function ciuffo(n = 6, h = 0.26, w = 0.034): G {
+export function ciuffo(n = 5, h = 0.24, w = 0.047): G {
   const pos: number[] = [];
   for (let i = 0; i < n; i++) {
     const a = i * 2.4;
@@ -281,7 +281,7 @@ export function ciuffo(n = 6, h = 0.26, w = 0.034): G {
       else pos.push(...A, ex, H, ez, ...B);
     }
   }
-  return unisci([tinta(daTriangoli(pos), BIANCO, { giu: 0.55, su: 1.25, grana: 0.12 })]);
+  return unisci([tinta(daTriangoli(pos), BIANCO, { giu: 0.68, su: 1.12, grana: 0.08 })]);
 }
 
 /** Cespuglio: tre cuscini di foglie con i ciuffi fuori sagoma (centro a 0,22 da terra). */
@@ -309,7 +309,7 @@ export function corolla(): G {
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2, b = a + 0.5, c = a - 0.5;
     const p = (q: number, r: number, y: number) => [Math.cos(q) * r, y, Math.sin(q) * r];
-    pos.push(0, 0, 0, ...p(b, 0.075, 0.03), ...p(c, 0.075, 0.03), ...p(c, 0.075, 0.03), ...p(b, 0.075, 0.03), ...p(a, 0.115, 0.015));
+    pos.push(0, 0, 0, ...p(b + 0.09, 0.085, 0.03), ...p(c - 0.09, 0.085, 0.03), ...p(c - 0.09, 0.085, 0.03), ...p(b + 0.09, 0.085, 0.03), ...p(a, 0.115, 0.015));
   }
   const g = tinta(daTriangoli(pos), BIANCO, { giu: 0.8, su: 1.15 });
   const heart = dipingi(new THREE.OctahedronGeometry(0.034, 0).translate(0, 0.02, 0), '#ffd23a', { giu: 0.9, su: 1.3 });
