@@ -16,6 +16,8 @@ import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 import { applyTalentStats, talentFx, type TalentFx } from './talents';
 import { petDown, petResting, updatePet, type PetApi, type PetFx, type PetState } from './pets';
 import { vigilioSpecial } from './vigilio';
+import { ARMOR_DR, ELITE_ROAM_CHANCE, eliteName, pickTrait, SUMMON_EVERY, SUMMON_MAX, TRAITS, VAMP_LEECH, type EliteTrait } from './elites';
+import { rankStats } from './rematch';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
 
 export type Team = 'eroi' | 'mostri';
@@ -132,8 +134,17 @@ export interface Unit {
   /** colpo della combo d'attacco base (1, 2, 3 = colpo finale) */
   combo: number;
   comboT: number;
-  /** mostro d'élite uscito da una bara maledetta */
+  /** mostro d'élite (campione): campi d'élite, bare maledette, guardiani, mostri antichi */
   elite: boolean;
+  /** campione: tratto speciale e nome proprio (elites.ts) */
+  trait?: EliteTrait;
+  ename?: string;
+  /** campione evocatore: tempo al prossimo richiamo */
+  eliteT?: number;
+  /** boss di una rivincita: grado (rematch.ts) */
+  rank?: number;
+  /** boss: quando si è svegliato (per il tempo dello scontro) */
+  wokeAt?: number;
   /** mondo aperto: casa del mostro, campo di provenienza e livello della regione */
   homeX: number;
   homeZ: number;
@@ -269,7 +280,7 @@ export type GameEvent =
   /** l'abilità caricata parte adesso */
   | { k: 'rilascio'; id: number; skill: string; pose: CastPose; x: number; z: number; face: number; color: string; ult: boolean }
   /** un mostro è caduto: per missioni ed esperienza */
-  | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean; elite?: boolean; tier?: number }
+  | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean; elite?: boolean; tier?: number; rank?: number; secs?: number; trait?: string; ename?: string }
   /** l'elemento dell'arma forgiata colpisce: fiamme, brina, saetta (con i punti del rimbalzo) o veleno */
   | { k: 'elemento'; el: Elem; x: number; z: number; big?: boolean; pts?: [number, number][] }
   /** raccolto un oggetto delle missioni */
@@ -598,8 +609,9 @@ export class World {
     this.needsByTeam.set(this.team, n);
   }
 
-  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[]; chestsLooted?: number[]; active?: number; needs?: Needs; region?: RegionId; safe?: boolean } = {}) {
+  constructor(d: DungeonData, team: HeroSlot[], seed: number, run: RunState = newRunState(), opts: { bossesDown?: string[]; chestsLooted?: number[]; active?: number; needs?: Needs; region?: RegionId; safe?: boolean; bossRank?: (id: string) => number } = {}) {
     this.d = d;
+    if (opts.bossRank) this.bossRankOf = opts.bossRank;
     this.run = run;
     this.floor = d.floor;
     this.rng = new Rng(seed);
@@ -627,9 +639,10 @@ export class World {
     if (isOverworld(d)) {
       const down = new Set(opts.bossesDown ?? []);
       for (const camp of d.camps) {
-        if (camp.boss && down.has(camp.boss)) continue;
         const c = { camp, alive: [] as number[], respawn: 0 };
         this.camps.push(c);
+        // la tana di un boss battuto da poco resta vuota: torna più forte più tardi (updateCamps)
+        if (camp.boss && down.has(camp.boss)) continue;
         this.fillCamp(c);
       }
     }
@@ -758,7 +771,54 @@ export class World {
     // equilibrio: i boss lo perdono a ondate, i mostri comuni dopo qualche colpo ben dato
     u.poiseMax = u.poise = Math.max(4, Math.round(u.maxHp * (u.boss ? 0.2 : 0.42)));
     this.units.push(u);
+    if (u.boss) {
+      const rank = this.bossRankOf(def.id);
+      if (rank > 0) this.applyRank(u, rank);
+    }
     return u;
+  }
+
+  /** grado dei boss che tornano (rivincite): chi crea il mondo lo chiede al profilo */
+  bossRankOf: (id: string) => number = () => 0;
+  /** il boss di una tana vuota può tornare? (rivincite: un giorno dopo la vittoria) */
+  bossBack: ((id: string) => boolean) | null = null;
+
+  /** Un boss al grado `rank`: più vita, attacco e difesa, più monete e un livello di bottino più alto. */
+  applyRank(u: Unit, rank: number) {
+    const k = rankStats(rank);
+    if (k.tier <= 0) return;
+    u.rank = k.tier;
+    u.maxHp = u.hp = Math.round(u.maxHp * k.hp);
+    u.atk *= k.atk;
+    u.def *= k.def;
+    u.coins = Math.round(u.coins * k.coins);
+    u.tier += k.tier;
+    u.scale *= k.scale;
+    u.poiseMax = u.poise = Math.max(4, Math.round(u.maxHp * 0.2));
+  }
+
+  /**
+   * Un mostro diventa un campione: nome proprio, tratto (veloce, corazzato, evocatore, esplosivo,
+   * vampiro), più vita, forza e monete, più grande. `mult` è la vita in più (2.6 nei campi).
+   */
+  makeElite(u: Unit, mult = 2.6, trait?: EliteTrait) {
+    if (u.elite || u.boss) return;
+    const def = ENEMY_BY_ID[u.defId];
+    const rnd = () => this.rng.next();
+    const t = trait ?? pickTrait(def, rnd);
+    const td = TRAITS[t];
+    u.elite = true;
+    u.trait = t;
+    u.ename = eliteName(t, rnd);
+    u.maxHp = u.hp = Math.round(u.maxHp * mult * td.hp);
+    u.poiseMax = u.poise = Math.round(u.maxHp * (t === 'corazzato' ? 0.6 : 0.3));
+    u.atk *= (mult > 3 ? 1.4 : 1.35) * td.atk;
+    u.spd *= td.spd;
+    u.rate *= td.rate;
+    u.scale = mult > 3 ? 1.6 : 1.38;
+    u.r *= mult > 3 ? 1.3 : 1.2;
+    u.coins *= mult > 3 ? 5 : 3;
+    if (t === 'evocatore') u.eliteT = 2.5;
   }
 
   /** Popola un campo del mondo aperto attorno al suo centro. */
@@ -772,15 +832,8 @@ export class World {
       const p = this.freeSpotNear(camp.x + 0.5 + Math.cos(a) * r, camp.y + 0.5 + Math.sin(a) * r, def.radius);
       const u = this.spawnEnemy(def, p.x, p.z, floorScale(camp.tier), false, camp.tier);
       u.camp = camp.id;
-      if (camp.elite && i === 0) {
-        u.elite = true;
-        u.maxHp = u.hp = Math.round(u.maxHp * 2.6);
-        u.poiseMax = u.poise = Math.round(u.maxHp * 0.3);
-        u.atk *= 1.35;
-        u.scale = 1.35;
-        u.r *= 1.2;
-        u.coins *= 3;
-      }
+      // campi d'élite, e ogni tanto (fuori dai Prati) un campione in un campo qualsiasi
+      if (i === 0 && !camp.boss && (camp.elite || (camp.region !== 'prati' && this.rng.chance(ELITE_ROAM_CHANCE)))) this.makeElite(u);
       c.alive.push(u.id);
     });
   }
@@ -804,14 +857,7 @@ export class World {
     const def = ENEMY_BY_ID[defId];
     const p = this.freeSpotNear(x, z, def.radius);
     const u = this.spawnEnemy(def, p.x, p.z, floorScale(tier), false, tier);
-    if (mult > 1) {
-      u.elite = true;
-      u.maxHp = u.hp = Math.round(u.maxHp * mult);
-      u.atk *= 1.4;
-      u.scale = 1.6;
-      u.r *= 1.3;
-      u.coins *= 5;
-    }
+    if (mult > 1) this.makeElite(u, mult);
     return u;
   }
 
@@ -829,12 +875,7 @@ export class World {
   promoteElite() {
     const u = this.units.find((e) => e.kind === 'mostro' && !e.dead && !e.boss);
     if (!u) return;
-    u.elite = true;
-    u.maxHp = u.hp = Math.round(u.maxHp * 2.6);
-    u.atk *= 1.35;
-    u.scale = 1.35;
-    u.r *= 1.2;
-    u.coins *= 3;
+    this.makeElite(u);
   }
 
   /** Mostri ancora in piedi (negli edifici: quando sono zero l'edificio è ripulito). */
@@ -864,7 +905,12 @@ export class World {
     const h = this.hero;
     for (const c of this.camps) {
       c.alive = c.alive.filter((id) => this.units.some((u) => u.id === id && !u.dead));
-      if (c.alive.length || c.camp.boss) continue;
+      if (c.alive.length) continue;
+      if (c.camp.boss) {
+        // rivincita: il boss torna nella sua tana quando è il momento, se l'eroe non è lì a guardare
+        if (this.bossBack?.(c.camp.boss) && dist(h.x, h.z, c.camp.x, c.camp.y) > 26 && !this.inVillage(h.x, h.z)) this.fillCamp(c);
+        continue;
+      }
       c.respawn += 1;
       if (c.respawn >= 75 && dist(h.x, h.z, c.camp.x, c.camp.y) > 26) {
         c.respawn = 0;
@@ -1028,6 +1074,7 @@ export class World {
     if (p === 'corteccia') dr += 0.12;
     if (p === 'abisso') dr += 0.15;
     if (p === 'miraggio') dr += 0.08;
+    if (u.trait === 'corazzato') dr += ARMOR_DR;
     return Math.min(0.85, dr);
   }
 
@@ -1135,6 +1182,8 @@ export class World {
     }
     tgt.hp -= dmg;
     tgt.hitFlash = 0.15;
+    // campione sanguinario: ogni colpo che dà lo cura
+    if (src && src.trait === 'vampiro' && !src.dead && src.team !== tgt.team && !opts.dot) this.heal(src, dmg * VAMP_LEECH, false);
     // gli eroi consumano l'equilibrio dei mostri: più il colpo è pesante, più li sbilancia
     if (src && src.team === 'eroi' && tgt.team === 'mostri' && tgt.poiseMax && !opts.dot && tgt.hp > 0) {
       const k = opts.poise ?? (opts.fromHit ? (src.combo === 3 ? 2 : 1.2) : 0.8);
@@ -1377,8 +1426,15 @@ export class World {
     u.awake = true;
     u.returning = 0;
     if (u.boss) {
+      u.wokeAt = this.time;
       this.events.push({ k: 'suono', s: 'boss' });
-      this.events.push({ k: 'scuoti', amount: 0.4 });
+      this.events.push({ k: 'scuoti', amount: 0.4 + (u.rank ?? 0) * 0.06 });
+      if (u.rank) this.events.push({ k: 'boom', x: u.x, z: u.z, r: 3 + u.rank * 0.4, color: ENEMY_BY_ID[u.defId]?.accent ?? '#ff4040' });
+    } else if (u.elite && u.trait) {
+      // il campione si annuncia: un ruggito e una vampata del colore del suo tratto
+      this.events.push({ k: 'suono', s: 'maledizione' });
+      this.events.push({ k: 'scuoti', amount: 0.2 });
+      this.events.push({ k: 'boom', x: u.x, z: u.z, r: 1.6 * u.scale, color: TRAITS[u.trait].color });
     }
     for (const o of this.units) {
       if (o.team === 'mostri' && !o.awake && !o.boss && dist(o.x, o.z, u.x, u.z) < 5) o.awake = true;
@@ -1420,7 +1476,7 @@ export class World {
     this.events.push({ k: 'suono', s: 'morte-mostro' });
     const def = ENEMY_BY_ID[u.defId];
     const region: RegionId = isOverworld(this.d) ? regionOf(this.d, u.x, u.z) : (this.regionHint ?? 'prati');
-    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: Math.round((u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss)) * (this.nightBoost > 1 ? 1.25 : 1)), boss: u.boss, elite: u.elite || undefined, tier: u.tier });
+    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: Math.round((u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss)) * (this.nightBoost > 1 ? 1.25 : 1)), boss: u.boss, elite: u.elite || undefined, tier: u.tier, rank: u.rank || undefined, secs: u.boss && u.wokeAt !== undefined ? Math.round(this.time - u.wokeAt) : undefined, trait: u.trait, ename: u.ename });
     // Monete
     let value = Math.round(u.coins * (this.nightBoost > 1 ? 1.3 : 1));
     if (this.passive(this.hero) === 'furtivo') value = Math.round(value * 1.3);
@@ -1446,7 +1502,11 @@ export class World {
         const a = (i / 10) * Math.PI * 2;
         this.pickups.push({ id: this.nextId++, kind: 'moneta', x: u.x + Math.cos(a) * 1.1, z: u.z + Math.sin(a) * 1.1, value: 3 + this.floor, t: -0.3, open: false });
       }
-      this.events.push({ k: 'testo', x: u.x, z: u.z, text: this.open ? 'Campione abbattuto!' : 'Maledizione spezzata!', color: '#c77dff' });
+      this.events.push({ k: 'testo', x: u.x, z: u.z, text: u.trait === 'esplosivo' ? 'Sta per esplodere! Via!' : u.ename ? `Hai abbattuto ${u.ename}!` : this.open ? 'Campione abbattuto!' : 'Maledizione spezzata!', color: u.trait ? TRAITS[u.trait].color : '#c77dff' });
+      // il campione ardente esplode: il terreno si gonfia di brace, poi scoppia
+      if (u.trait === 'esplosivo') {
+        this.addZone({ kind: 'esplosione', x: u.x, z: u.z, r: 2.3 * Math.min(1.3, u.scale), delay: 1.1, t: 0.05, dmg: this.atkOf(u) * 1.7, stun: 0.4, once: true, color: TRAITS.esplosivo.color, style: 'fuoco' }, 'mostri');
+      }
     }
     const foodChance = (this.passive(this.hero) === 'spuntino' ? 0.18 : 0.08) * (u.small ? 0.5 : 1);
     if (this.rng.chance(foodChance)) {
@@ -3167,6 +3227,13 @@ export class World {
       this.updateBoss(u, def, t, dt);
       return;
     }
+    if (u.trait === 'evocatore' && u.eliteT !== undefined) {
+      u.eliteT -= dt;
+      if (u.eliteT <= 0) {
+        u.eliteT = SUMMON_EVERY;
+        this.eliteSummon(u, def);
+      }
+    }
 
     // Carica dell'orco: mira, poi scatta.
     if (u.state === 'carica-mira') {
@@ -3368,6 +3435,7 @@ export class World {
       const move = u.aiT2 > 0 ? 0 : 1;
       u.aiT2 = move ? 3 : 0;
       this.bossSpecial(u, def, t, move, enraged);
+      if (u.rank) this.rankStrike(u, def, t, enraged);
       return;
     }
 
@@ -3385,6 +3453,52 @@ export class World {
       }
     } else {
       this.stepToward(u, t.x, t.z, this.speedOf(u) * (enraged ? 1.2 : 1) * dt);
+    }
+  }
+
+  /**
+   * Il colpo in più dei boss che tornano (rivincite): dopo ogni mossa speciale, una corona di
+   * scoppi del colore del boss si accende attorno all'eroe e scoppia poco dopo (anticipata, si
+   * schiva). Dal grado III anche un'onda che parte dal boss, al grado V una raggiera di colpi.
+   */
+  private rankStrike(u: Unit, def: EnemyDef, t: Unit, enraged: boolean) {
+    const r = u.rank ?? 0;
+    if (r <= 0) return;
+    const atk = this.atkOf(u);
+    const n = 3 + Math.min(4, r) + (enraged ? 1 : 0);
+    const off = this.rng.range(0, Math.PI * 2);
+    for (let i = 0; i < n; i++) {
+      const a = off + (i / n) * Math.PI * 2;
+      this.addZone({ kind: 'esplosione', x: t.x + Math.cos(a) * 2.3, z: t.z + Math.sin(a) * 2.3, r: 1.05, delay: 1.7 + i * 0.07, t: 0.05, dmg: atk * 0.85, stun: 0.25, once: true, color: def.accent, style: 'vuoto' }, 'mostri');
+    }
+    if (r >= 3) this.addZone({ kind: 'onda', x: u.x, z: u.z, r: 3.4 + r * 0.15, delay: 2.4, t: 0.05, dmg: atk * 1.2, once: true, color: def.accent, style: 'ombra' }, 'mostri');
+    if (r >= 5) this.delayed.push({ t: 2.9, fn: () => {
+      if (u.dead) return;
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        this.shoot(u, 'magia', Math.sin(a), Math.cos(a), 5.5, atk * 0.6, { r: 0.3, life: 2, color: def.accent });
+      }
+    } });
+  }
+
+  /** Il campione evocatore chiama piccoli della sua razza (al massimo SUMMON_MAX in giro). */
+  private eliteSummon(u: Unit, def: EnemyDef) {
+    let near = 0;
+    for (const o of this.units) if (o.team === 'mostri' && !o.dead && o.small && dist(o.x, o.z, u.x, u.z) < 10) near++;
+    const n = Math.min(2, SUMMON_MAX - near);
+    if (n <= 0) return;
+    u.castAnim = 0;
+    const col = TRAITS.evocatore.color;
+    this.events.push({ k: 'boom', x: u.x, z: u.z, r: 1.4 * u.scale, color: col });
+    for (let i = 0; i < n; i++) {
+      const a = this.rng.range(0, Math.PI * 2);
+      const p = this.freeSpotNear(u.x + Math.cos(a) * 1.6, u.z + Math.sin(a) * 1.6, def.radius * 0.65);
+      const m = this.spawnEnemy(def, p.x, p.z, floorScale(u.tier), true, u.tier);
+      m.awake = true;
+      m.coins = 0;
+      m.homeX = u.homeX;
+      m.homeZ = u.homeZ;
+      this.events.push({ k: 'boom', x: m.x, z: m.z, r: 0.7, color: col });
     }
   }
 
@@ -4047,11 +4161,7 @@ export class World {
         const def = pool[Math.floor(this.rng.range(0, pool.length))] ?? ENEMY_BY_ID.scheletro;
         const spot = this.freeSpot(p.x, p.z + 1, 0.5);
         const e = this.spawnEnemy(def, spot.x, spot.z);
-        e.elite = true;
-        e.maxHp = e.hp = e.maxHp * 3.2;
-        e.atk *= 1.4;
-        e.scale = 1.4;
-        e.r *= 1.25;
+        this.makeElite(e, 3.2);
         e.awake = true;
         say('Un campione maledetto si risveglia!', '#c77dff');
         this.events.push({ k: 'suono', s: 'maledizione' });
@@ -4477,6 +4587,19 @@ export class World {
 
   aliveFoes(): number {
     return this.units.filter((u) => u.team === 'mostri' && !u.dead).length;
+  }
+
+  /** Il campione sveglio più vicino all'eroe (per la barra col nome nell'HUD), entro 14 m. */
+  eliteNear(): Unit | null {
+    let best: Unit | null = null;
+    let bd = 14;
+    const h = this.hero;
+    for (const u of this.units) {
+      if (!u.elite || u.dead || !u.awake || u.team !== 'mostri') continue;
+      const d = dist(u.x, u.z, h.x, h.z);
+      if (d < bd) (bd = d), (best = u);
+    }
+    return best;
   }
 
   boss(): Unit | null {

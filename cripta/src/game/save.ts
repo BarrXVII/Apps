@@ -12,6 +12,8 @@ import { cleanMarket, type MarketState } from './market';
 // --- talenti e compagni ---
 import { cleanTalents } from './talents';
 import { cleanPets, type OwnedPet } from './pets';
+import { cleanBossRanks, type BossRec } from './rematch';
+import { ENEMY_BY_ID } from './enemies';
 import { cleanStory, type StoryState } from './story';
 import { cleanHunt } from './treasure';
 import { cleanMats } from './materials';
@@ -165,6 +167,9 @@ export interface Profile {
   forgia?: Record<string, Forged>;
   /** vene di minerale picconate: indice della vena → momento (in `tempo`) */
   vene?: Record<string, number>;
+  // --- rivincite ---
+  /** boss che tornano più forti: vittorie, tempo migliore, ultima vittoria (vedi rematch.ts) */
+  bossRanks?: Record<string, BossRec>;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -309,6 +314,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
       if (!h.talents.length) delete h.talents;
     }
     cleanPets(p);
+    cleanBossRanks(p, (id) => !!ENEMY_BY_ID[id]?.boss);
     // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
     p.gearInv = data.gearInv === true;
     fixGearPlaces(p);

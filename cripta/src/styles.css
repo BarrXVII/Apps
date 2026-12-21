@@ -7395,3 +7395,43 @@ body.mondo-panorama .hud .use-btn {
   .forge-elem, .forge-gem, .forge-socket { padding: 2px; gap: 0; }
   .forge-stats { gap: 0 8px; }
 }
+/* rivincite e campioni: il grado del boss (I…V) o il tratto del campione accanto alla barra */
+.boss-rank {
+  flex: none;
+  font-family: var(--gothic);
+  font-size: 0.78rem;
+  line-height: 1;
+  padding: 2px 5px 1px;
+  color: #120a0a;
+  background: var(--ec, #ffd166);
+  border: 2px solid #0a0506;
+  box-shadow: 0 0 0 2px var(--ec, #ffd166), 0 0 10px var(--ec, #ffd166);
+  white-space: nowrap;
+}
+.boss-bar.ranked .boss-name {
+  text-shadow: 2px 2px 0 #000, 0 0 12px var(--ec, #a3121e);
+}
+.boss-bar.ranked .boss-track {
+  outline-color: var(--ec, var(--bronze));
+}
+.boss-bar.elite .boss-name {
+  color: #f4ecff;
+  text-shadow: 2px 2px 0 #000, 0 0 10px var(--ec, #9b5cff);
+}
+.boss-bar.elite .boss-track {
+  outline-color: var(--ec, #9b5cff);
+}
+.boss-bar.elite .boss-track .fill {
+  background: linear-gradient(180deg, #fff8 0 2px, var(--ec, #9b5cff) 2px 7px, #0006 7px), var(--ec, #9b5cff);
+}
+.boss-bar.elite .skull {
+  filter: drop-shadow(0 0 3px var(--ec, #9b5cff));
+}
+/* sugli schermi stretti la barra resta fra la targa e i pulsanti in alto a destra */
+.boss-bar {
+  width: min(300px, 36vw, calc(100vw - 500px));
+}
+/* una finestra aperta (scrigno, bottega…) copre le battute della squadra: mai una sopra l'altra */
+body:has(.modal) .banter {
+  visibility: hidden;
+}

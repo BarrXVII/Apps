@@ -79,6 +79,9 @@ export const TROPHIES: Trophy[] = [
   { id: 'specie-all', name: 'Il grande bestiario', desc: `Scopri tutte le ${worldSpecies} specie del mondo`, check: (p) => [species(p), worldSpecies], coins: 1000, gear: 'anello-falco' },
   { id: 'boss-4', name: 'Le Quattro Ombre', desc: 'Sconfiggi i quattro boss del nord', check: (p) => [p.bosses.filter((b) => ['boss-ratto', 'boss-ragno', 'boss-cavaliere', 'boss-golem'].includes(b)).length, 4], coins: 600 },
   { id: 'boss-all', name: 'Ammazzaombre', desc: `Sconfiggi tutti i ${worldBosses} boss`, check: (p) => [p.bosses.filter((b) => LAIRS[b]).length, worldBosses], coins: 2000, item: 'elisir-fenice' },
+  // campioni e rivincite
+  { id: 'elite-10', name: 'Cacciatore di campioni', desc: 'Abbatti 10 campioni d’élite', check: (p) => [p.stat.elite ?? 0, 10], coins: 500, item: 'pozione-grande' },
+  { id: 'rivincita-5', name: 'Ombra leggendaria', desc: 'Batti un boss al Grado V', check: (p) => [Math.min(1, Object.values(p.bossRanks ?? {}).filter((r) => r.v > 5).length), 1], coins: 1500, item: 'elisir-fenice' },
   { id: 'pesca-10', name: 'Lenza paziente', desc: 'Pesca 10 pesci', check: (p) => [Object.values(p.pesca).reduce((a, n) => a + n, 0), 10], coins: 150, item: 'zuppa-pesce' },
   { id: 'pesca-oro', name: 'Fortuna d’oro', desc: 'Pesca una carpa dorata', check: (p) => [Math.min(1, p.pesca['carpa-dorata'] ?? 0), 1], coins: 500 },
   { id: 'pesca-tutti', name: 'Maestro pescatore', desc: 'Pesca ogni tipo di pesce', check: (p) => [Object.keys(p.pesca).filter((k) => (p.pesca[k] ?? 0) > 0).length, FISH.length], coins: 800 },

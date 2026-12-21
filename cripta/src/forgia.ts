@@ -2,6 +2,7 @@
 // mostri e dai bauli, e la finestra della forgia di Gualtiero. Le regole stanno in game/forge.ts,
 // game/materials.ts e game/veins.ts; la grafica in render/veins.ts, render/forgefx.ts e
 // ui/forge.ts. main.ts lo chiama con pochi agganci, come mondo.ts.
+import { eliteBonus } from './game/elites';
 import type { World, GameEvent } from './game/combat';
 import type { OverworldData } from './game/overworld';
 import { REGIONS, regionOf } from './game/overworld';
@@ -156,7 +157,10 @@ export class Forgia {
     if (!w || this.host.noDrops()) return;
     const src: DropSource = e.boss ? 'boss' : e.elite ? 'elite' : 'mostro';
     const tier = e.tier ?? REGIONS[e.region]?.tier ?? 1;
-    const got = addMats(this.host.profile, materialDrops(src, tier, this.rnd, e.region));
+    const drops = materialDrops(src, tier, this.rnd, e.region);
+    // il campione lascia anche il materiale del suo tratto (elites.ts)
+    if (e.elite) drops.push(...eliteBonus(e.trait, tier, this.rnd));
+    const got = addMats(this.host.profile, drops);
     if (!got.length) return;
     this.gotText(w, e.x, e.z - 0.4, got, MAT_BY_ID[got[0].id].color);
     if (src !== 'mostro') playForge('vena');

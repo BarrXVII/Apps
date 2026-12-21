@@ -29,6 +29,7 @@ import { buildOverworld, restoreOverworldGround, type OverworldScene } from './o
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
+import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitefx';
 import { animateShot, buildShot } from './basicfx';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
@@ -72,7 +73,8 @@ interface UnitView {
   born: number;
   stars?: THREE.Group;
   bubble?: THREE.Mesh;
-  aura?: THREE.Mesh;
+  /** aura dei campioni d'élite e dei boss di grado (elitefx.ts) */
+  aura?: Aura;
   /** secondi di bagliore rosso mentre il mostro carica il colpo */
   charge?: number;
   chargeMark?: THREE.Mesh;
@@ -942,7 +944,8 @@ export class GameView {
 
   private dropExtras(v: UnitView) {
     // tolti dalla scena E liberati: prima restavano in memoria (barre, stelline, bolle…)
-    for (const o of [v.bar, v.stars, v.bubble, v.aura, v.chargeMark, v.blob]) if (o) disposeTree(o);
+    for (const o of [v.bar, v.stars, v.bubble, v.aura?.root, v.chargeMark, v.blob]) if (o) disposeTree(o);
+    v.aura = undefined;
     if (v.ribbon) {
       v.ribbon.mesh.removeFromParent();
       v.ribbon.mesh.geometry.dispose();
@@ -1793,6 +1796,8 @@ export class GameView {
     // i compagni (base ed evoluti): le gemme, le fiamme e i colori ai vertici si compilano qui
     for (const p of PETS) for (const evo of [false, true]) g.add(buildPet(p.id, undefined, evo).root);
     g.add(buildBeam({ color: '#ffd23f', h: 2, r: 0.3, tier: 2 }));
+    // aure dei campioni e dei boss di grado
+    g.add(warmAura());
     for (const o of this.skillFx.warmObjects()) g.add(o);
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
     // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
@@ -2408,6 +2413,12 @@ export class GameView {
     const info = kind === 'info';
     this.floaters.push({ el, dir: slow || info ? 0 : dir, pop: kind === 'crit' ? 3 : info || slow ? 1.2 : 2, x: slow || info ? x : x + dir * 0.15, y, z, t: 0, max: slow ? 6.5 : info ? Math.max(3, 1.5 + text.length / 14) : 0.8, rise: slow || info ? 1.3 : 1.1 });
   }
+
+  /** particelle delle aure (elitefx.ts) */
+  private emitAura = (p: Particle) => {
+    if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+    this.particles.push(p);
+  };
 
   private burst(x: number, y: number, z: number, color: string, n: number, speed: number) {
     const c = new THREE.Color(color);
@@ -3563,18 +3574,18 @@ export class GameView {
       }
     }
 
-    // Aura dei mostri maledetti (élite usciti dalle bare)
-    if (u.elite) {
+    // Aura dei campioni d'élite (colore del tratto) e dei boss che tornano più forti (corona di gradi)
+    if ((u.elite && u.trait) || (u.boss && u.rank)) {
       if (!v.aura) {
-        v.aura = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 6), new THREE.MeshBasicMaterial({ color: '#9b5cff', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-        v.aura.rotation.x = -Math.PI / 2;
-        this.scene.add(v.aura);
+        const acc = ENEMY_BY_ID[u.defId]?.accent ?? '#ff4040';
+        const [c1, c2] = u.trait ? traitColors(u.trait) : [acc, '#fff1c8'];
+        v.aura = makeAura(u.trait ?? null, c1, c2, u.trait ? 3 : u.rank ?? 1, u.boss ? 1.1 + u.r : 0.35 + u.r * 0.9);
+        this.scene.add(v.aura.root);
       }
-      v.aura.position.set(u.x, 0.05, u.z);
-      v.aura.rotation.z = this.time * 2;
-      v.aura.scale.setScalar(u.scale * (1 + Math.sin(this.time * 6) * 0.08));
-      if (Math.random() < 0.3) this.particles.push({ x: u.x + (Math.random() - 0.5) * 0.8, y: 0.2, z: u.z + (Math.random() - 0.5) * 0.8, vx: 0, vy: 1.2, vz: 0, life: 0, max: 0.7, size: 0.07, color: new THREE.Color('#b47cff'), g: -0.5 });
-    }
+      v.aura.root.visible = !u.dead;
+      if (!u.dead)
+        updateAura(v.aura, rig.root.position.x, rig.root.position.z, rig.height * u.scale + rig.hover, u.boss ? 1 : u.scale, this.time, dt, this.camera, u.moving, this.lowFx, this.emitAura);
+    } else if (v.aura) v.aura.root.visible = false;
 
     // Scudo
     if (u.shield > 0) {

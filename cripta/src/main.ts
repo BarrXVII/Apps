@@ -249,11 +249,12 @@ import { marketDialog } from "./ui/market";
 import { GAME_BY_ID } from "./game/minigames";
 import { awaySales, newMarket } from "./game/market";
 import { xpBonus } from "./game/items";
+// --- rivincite dei boss ---
+import { bossAway, bossesAway, bossRankNext, fmtTime, RANK_MAX, rankLabel, rankRoman, recordBossWin } from "./game/rematch";
 // --- talenti e compagni ---
 import {
   activePetSpec,
   giveBossCub,
-  bossStaysDefeated,
   evolveOwnedPet,
   petReadyToEvolve,
   cleanPetName,
@@ -861,11 +862,12 @@ function startWorld() {
   goLandscape();
   run = newRunState();
   run.potions = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
-  world = new World(MAP, teamSlots(), randomSeed(), run, {
+  world = rematchWorld(new World(MAP, teamSlots(), randomSeed(), run, {
     bossesDown: lairsDown(),
     chestsLooted: profile.chests,
     needs: newNeeds(profile.hunger, profile.thirst),
-  });
+    ...rankOpts,
+  }));
   refreshChests(world);
   world.autoAim = settings.autoTarget;
   // salvataggi rimasti bloccati su una missione già fatta (boss sconfitto prima di accettarla)
@@ -1337,10 +1339,19 @@ function guestEnterHouse(
 /** Un edificio della mappa, o la Cripta della storia (che nella mappa non c'è). */
 const ARES = "boss-ares";
 const bldById = (id: number) => MAP.buildings[id] ?? storyBuilding(MAP, id);
-/** Il boss della grotta resta giù dopo la vittoria. Ares no: torna ogni volta che rientri. */
-const bossStaysDown = (b: Building) => !!b.boss && b.boss !== ARES && bossStaysDefeated(profile, b.boss);
-/** boss delle tane che restano giù (chi non ha ancora lasciato il suo cucciolo torna una volta) */
-const lairsDown = () => profile.bosses.filter((b) => bossStaysDefeated(profile, b));
+/**
+ * Il boss della grotta resta giù per un giorno di gioco dopo la vittoria, poi torna più forte
+ * (rematch.ts). Ares no: torna ogni volta che rientri, un grado più forte.
+ */
+const bossStaysDown = (b: Building) => !!b.boss && b.boss !== ARES && bossAway(profile, b.boss);
+/** boss delle tane battuti da poco (chi non ha ancora lasciato il suo cucciolo torna subito) */
+const lairsDown = () => bossesAway(profile);
+/** rivincite: il grado dei boss e quando possono tornare nelle tane del mondo aperto */
+const rankOpts = { bossRank: (id: string) => bossRankNext(profile, id) };
+function rematchWorld(w: World) {
+  w.bossBack = (id) => !bossAway(profile, id);
+  return w;
+}
 
 /** Chi si è unito: chi ospita ci ha portati in un edificio. Stessa pianta, i mostri arrivano con lo stato. */
 function guestEnterBuilding(id: number, enemies: boolean) {
@@ -1419,6 +1430,7 @@ function makeBuilding(b: Building, from: World): { w: World; data: HouseData; en
     active: from.active,
     needs: from.needs,
     region: b.region,
+    ...rankOpts,
   });
   w.autoAim = settings.autoTarget;
   w.hero.face = Math.PI;
@@ -2391,7 +2403,7 @@ function drawMarkers(
       dot(u.x, u.z, u.boss ? 3 : 1.5, u.boss ? "#ff3030" : "#d04040");
     }
   for (const [id, l] of Object.entries(LAIRS))
-    if (!bossStaysDefeated(profile, id))
+    if (!bossAway(profile, id))
       dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, "#ff3030");
   // forzieri che custodiscono ancora un'arma (oro) e altari delle armi leggendarie (viola)
   MAP.chests.forEach((c, i) => {
@@ -2908,10 +2920,11 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       labels.push([b.name, x, y, 13, alive ? "#ffb08a" : "#c8b8a8", 11]);
     }
     for (const [id, l] of Object.entries(LAIRS)) {
-      if (bossStaysDefeated(profile, id)) continue;
+      if (bossAway(profile, id)) continue;
       const [x, y] = P(l.x + 0.5, l.y + 0.5);
+      const rk = bossRankNext(profile, id);
       pin(x, y, 8, "#ff3030", "☠");
-      labels.push([ENEMY_BY_ID[id]?.name ?? "Boss", x, y, 13, "#ff8a80", 11]);
+      labels.push([(ENEMY_BY_ID[id]?.name ?? "Boss") + (rk ? ` · ${rankRoman(rk)}` : ""), x, y, 13, "#ff8a80", 11]);
     }
     for (const m of MERCHANTS) {
       const n = MAP.npcs.find((x) => x.id === m.shop);
@@ -4913,6 +4926,34 @@ const OWN_ONLY = new Set([
   "stanco",
 ]);
 
+/**
+ * Un boss battuto (non i custodi della torre): conta la vittoria e il tempo, e se era una rivincita
+ * (grado I o più) lascia lo Scrigno della Rivincita, più ricco a ogni grado. In due ognuno ha il suo.
+ */
+function bossWin(e: Extract<GameEvent, { k: "uccisione" }>) {
+  const rank = e.rank ?? 0;
+  const r = recordBossWin(profile, e.defId, e.secs, rank);
+  const name = ENEMY_BY_ID[e.defId]?.name ?? "Boss";
+  if (rank > 0) {
+    setTimeout(() => {
+      hud.flash(`Rivincita vinta: ${name}, ${rankLabel(rank)}!`, "ult");
+      play("vittoria");
+    }, 900);
+    // la chiave cambia a ogni vittoria: lo scrigno non risulta mai "già svuotato"
+    // se c'è già una finestra aperta (arma del boss, cucciolo…) lo scrigno aspetta il suo turno
+    let tries = 0;
+    const chest = () => {
+      if ((modal || paused || !world) && tries++ < 60) return void setTimeout(chest, 700);
+      openChest(`rivincita:${e.defId}:${r.v}`, (e.tier ?? 5) + 1, `Scrigno della Rivincita · ${rankLabel(rank)}`, true);
+    };
+    setTimeout(chest, 3400);
+  }
+  const next = Math.min(RANK_MAX, r.v);
+  if (r.newBest && r.best) toast(`Nuovo record contro ${name}: ${fmtTime(r.best)}`, 4, "#ffd166");
+  else if (next > rank)
+    setTimeout(() => toast(e.defId === ARES ? `${name} tornerà più forte: ${rankLabel(next)}` : `Fra un giorno ${name} tornerà più forte: ${rankLabel(next)}`, 4.5, "#ff8a80"), 4200);
+}
+
 function handleEvents(events: GameEvent[]) {
   if (!world) return;
   if (coop) {
@@ -5001,6 +5042,9 @@ function handleEvents(events: GameEvent[]) {
         if (bg) setTimeout(() => grantGear(bg), 1500);
         story.onBossKilled(e.defId);
       }
+      // rivincite: ogni vittoria conta, il boss torna un grado più forte; il tempo migliore resta nel bestiario
+      if (e.boss && !tower && !guestTower) bossWin(e);
+      if (e.elite) profile.stat.elite = (profile.stat.elite ?? 0) + 1;
       // ogni boss lascia il suo cucciolo, una volta sola (anche a chi lo aveva già battuto prima)
       if (e.boss && !tower && !guestTower) {
         const cub = giveBossCub(profile, e.defId);

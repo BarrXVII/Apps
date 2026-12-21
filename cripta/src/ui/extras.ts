@@ -1,6 +1,7 @@
 // Finestre delle novità: equipaggiamento, bestiario e imprese, cucina, bacheca degli incarichi,
 // falegname, mercante misterioso e il minigioco della pesca. Tutte con la stessa cornice ferma:
 // a sinistra una lista che scorre (solo lei), a destra il dettaglio, la pagina non scorre mai.
+import { bossRankNext, bossVictories, fmtTime, rankLabel, rematchIn } from '../game/rematch';
 import { play } from '../audio';
 import { RARITY_COLOR, RARITY_LABEL, heroById } from '../game/heroes';
 import type { Profile } from '../game/save';
@@ -154,6 +155,21 @@ function beastBadge(color: string, accent: string, glyph: string, boss: boolean)
   return h('span', { class: `beast${boss ? ' boss' : ''}`, style: `--c1:${color};--c2:${accent}` }, glyph);
 }
 
+/** Rivincite: grado, vittorie, tempo migliore e quando torna il boss. */
+function rematchLines(p: Profile, id: string): HTMLElement {
+  const v = bossVictories(p, id);
+  const next = bossRankNext(p, id);
+  const best = p.bossRanks?.[id]?.best;
+  const wait = rematchIn(p, id);
+  return h(
+    'ul',
+    { class: 'inv-fx x-rank' },
+    h('li', null, `Vittorie: ${v} · prossimo scontro: ${rankLabel(next)}`),
+    h('li', null, best ? `Tempo migliore: ${fmtTime(best)}` : 'Tempo migliore: —'),
+    h('li', null, id === 'boss-ares' ? 'Torna ogni volta che rientri nel Crematorio' : wait > 0 ? `Torna più forte fra ${Math.ceil(wait / 60)} min di gioco` : v ? 'È tornato nella sua tana: ti aspetta' : 'Più lo batti, più torna forte (fino al Grado V)'),
+  );
+}
+
 export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryHooks) {
   let tab: 'mostri' | 'imprese' = 'mostri';
   let sel: string | null = null;
@@ -167,14 +183,14 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
     P.right.textContent = '';
     if (tab === 'mostri') {
       BESTIARY.forEach((e, i) => {
-        const kills = Math.max(p.bestiario[e.id] ?? 0, e.boss && p.bosses.includes(e.id) ? 1 : 0);
+        const kills = Math.max(p.bestiario[e.id] ?? 0, e.boss ? bossVictories(p, e.id) : 0);
         const k = knowledge(kills, !!e.boss);
         P.left.append(
           row({
             icon: beastBadge(k ? e.color : '#2a2228', k ? e.accent : '#4a4048', k ? e.name[0] : '?', !!e.boss),
             name: k ? e.name : '???',
             sub: k ? homesOf(e.id).map((r) => REGIONS[r].name).join(', ') : 'Non ancora incontrato',
-            tag: kills ? `×${kills}` : '',
+            tag: e.boss && bossVictories(p, e.id) ? `${bossVictories(p, e.id)} vitt.` : kills ? `×${kills}` : '',
             on: sel === e.id,
             dim: !k,
             onclick: () => (play('tap'), (sel = e.id), render()),
@@ -187,7 +203,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
         P.right.append(h('p', { class: 'x-hint' }, 'Ogni mostro sconfitto riempie una pagina. A 5 uccisioni scopri le sue forze, a 25 tutti i suoi segreti.'));
         return;
       }
-      const kills = Math.max(p.bestiario[e.id] ?? 0, e.boss && p.bosses.includes(e.id) ? 1 : 0);
+      const kills = Math.max(p.bestiario[e.id] ?? 0, e.boss ? bossVictories(p, e.id) : 0);
       const k = knowledge(kills, !!e.boss);
       if (!k) {
         P.right.append(h('div', { class: 'x-big' }, beastBadge('#2a2228', '#4a4048', '?', !!e.boss), h('div', null, h('b', null, '???'), h('small', null, 'Pagina vuota'))), h('p', { class: 'inv-desc' }, 'Sconfiggine uno per riempire la pagina.'));
@@ -201,6 +217,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
           ? h('ul', { class: 'inv-fx' }, h('li', null, `Vita ${fmt(st.hp)}`), h('li', null, `Attacco ${fmt(st.atk)}`), h('li', null, `Difesa ${e.def}`), h('li', null, `Lascia circa ${e.coins * (1 + st.tier) } monete`))
           : h('p', { class: 'x-hint' }, `Sconfiggine ${5 - kills} ancora per scoprire le sue forze.`),
         k >= 3 ? h('p', { class: 'x-lore' }, `“${lore(e)}”`) : k === 2 ? h('p', { class: 'x-hint' }, `A 25 sconfitti scopri come combatte (${kills}/25).`) : '',
+        e.boss ? rematchLines(p, e.id) : '',
       );
     } else {
       TROPHIES.forEach((t, i) => {

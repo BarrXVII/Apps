@@ -1,4 +1,6 @@
 // Interfaccia di gioco: piano, monete, boss, joystick, abilità, suprema e ritratti della squadra.
+import { TRAITS } from '../game/elites';
+import { rankLabel, rankRoman } from '../game/rematch';
 import type { Boost } from '../game/items';
 import { MAX_POTIONS, PROP_INFO, ULT_MAX, type World } from '../game/combat';
 import { ENEMY_BY_ID } from '../game/enemies';
@@ -69,6 +71,9 @@ export class Hud {
   private bossName: HTMLElement;
   private bossFill: HTMLElement;
   private bossTrail: HTMLElement;
+  /** grado della rivincita, o il tratto del campione */
+  private bossRank: HTMLElement;
+  private bossKey = '';
   private bossPct = 1;
   private plateImg: HTMLImageElement;
   private plateName: HTMLElement;
@@ -147,11 +152,12 @@ export class Hud {
     this.bossName = h('span', { class: 'boss-name' });
     this.bossFill = h('i', { class: 'fill' });
     this.bossTrail = h('i', { class: 'trail' });
+    this.bossRank = h('span', { class: 'boss-rank', hidden: true });
     this.bossWrap = h(
       'div',
       { class: 'boss-bar', hidden: true },
       this.bossName,
-      h('div', { class: 'boss-frame' }, h('span', { class: 'skull l' }), h('div', { class: 'boss-track' }, this.bossTrail, this.bossFill), h('span', { class: 'skull r' })),
+      h('div', { class: 'boss-frame' }, h('span', { class: 'skull l' }), this.bossRank, h('div', { class: 'boss-track' }, this.bossTrail, this.bossFill), h('span', { class: 'skull r' })),
     );
     // le barre della targa, in ordine: il corpo (vita, poi resistenza per correre), i bisogni
     // (fame e sete affiancate), la crescita (anima per la suprema, fama). Ognuna con la sua icona.
@@ -871,18 +877,34 @@ export class Hud {
       }
     }
 
-    const boss = w.boss();
+    // il boss ha la precedenza; senza boss, il campione più vicino (nome proprio e tratto, nessuna scritta sul mondo)
+    const boss = w.boss() ?? w.eliteNear();
     if (boss && boss.awake) {
       this.bossWrap.hidden = false;
-      this.bossName.textContent = ENEMY_BY_ID[boss.defId].name + (boss.hp < boss.maxHp * 0.5 ? ' — infuriato!' : '');
+      const elite = !boss.boss && boss.trait ? TRAITS[boss.trait] : null;
+      const key = `${boss.id}:${boss.rank ?? 0}`;
+      if (key !== this.bossKey) {
+        this.bossKey = key;
+        this.bossWrap.classList.toggle('elite', !!elite);
+        this.bossWrap.classList.toggle('ranked', !!boss.rank);
+        this.bossWrap.style.setProperty('--ec', elite ? elite.color : boss.rank ? ENEMY_BY_ID[boss.defId].accent : '');
+        this.bossRank.hidden = !elite && !boss.rank;
+        this.bossRank.textContent = elite ? elite.name : boss.rank ? rankRoman(boss.rank) : '';
+        this.bossRank.title = elite ? elite.desc : boss.rank ? rankLabel(boss.rank) : '';
+      }
+      const nm = elite ? boss.ename ?? ENEMY_BY_ID[boss.defId].name : ENEMY_BY_ID[boss.defId].name;
+      this.bossName.textContent = nm + (boss.boss && boss.hp < boss.maxHp * 0.5 ? ' — infuriato!' : '');
       const bk = Math.max(0, boss.hp / boss.maxHp);
       this.bossFill.style.width = `${bk * 100}%`;
       if (bk < this.bossPct - 0.0005) this.bossTrail.style.transition = 'width 0.6s ease-in 0.4s';
       else if (bk > this.bossPct + 0.0005) this.bossTrail.style.transition = 'none';
       this.bossTrail.style.width = `${bk * 100}%`;
       this.bossPct = bk;
-      this.bossWrap.classList.toggle('enraged', boss.hp < boss.maxHp * 0.5);
-    } else this.bossWrap.hidden = true;
+      this.bossWrap.classList.toggle('enraged', boss.boss && boss.hp < boss.maxHp * 0.5);
+    } else {
+      this.bossWrap.hidden = true;
+      this.bossKey = '';
+    }
     this.declutter(dt);
   }
 
