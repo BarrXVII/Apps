@@ -1,6 +1,7 @@
 // Stile low poly anni '90: texture granulose generate dal codice e un passaggio finale che disegna
 // la scena a bassa risoluzione con il colore a 15 bit e la retinatura delle console di allora.
 import * as THREE from 'three';
+import { Adatta } from './adatta';
 import { retroSnap, retroizeScene } from './retro';
 
 // ───────────────────────── texture ─────────────────────────
@@ -302,13 +303,9 @@ export class PixelPipeline {
    *  telefono, sopra 1 sempre la risoluzione piena dello schermo */
   detail = 1;
   /** gradino della risoluzione adattiva (0 = piena) */
-  private step = 0;
+  private adatta = new Adatta(STEPS.length);
   private css = { w: 1, h: 1 };
   private last = 0;
-  private win = { n: 0, ms: 0, bad: 0 };
-  /** media dei fotogrammi prima dell'ultimo calo: se il calo non serve, si torna indietro */
-  private before = 0;
-  private holdUntil = 0;
   /** bagliore e raggi accesi (spenti nella qualità bassa e dove non servono) */
   fx = false;
   private clock = 0;
@@ -409,7 +406,7 @@ export class PixelPipeline {
     const short = Math.min(cssW, cssH) * dpr;
     const el = this.renderer.domElement;
     if (this.sharp) {
-      const lines = Math.min(short, MAX_LINES) * (this.detail > 1 ? 1 : STEPS[this.step]);
+      const lines = Math.min(short, MAX_LINES) * (this.detail > 1 ? 1 : STEPS[this.adatta.gradino]);
       this.scale = short / lines;
       this.width = Math.max(1, Math.round((cssW * dpr) / this.scale));
       this.height = Math.max(1, Math.round((cssH * dpr) / this.scale));
@@ -443,40 +440,15 @@ export class PixelPipeline {
     // anni '90. In alta risoluzione la griglia è più fine di un pixel: niente tremolio
     const f = this.sharp ? 8 : 0.5;
     retroSnap.value.set(this.width * f, this.height * f);
-    this.win = { n: 0, ms: 0, bad: 0 };
+    this.adatta.riparti();
   }
 
-  /** Se il telefono non regge, la risoluzione scende di un gradino; se scendere non serve (è lenta
-   *  un'altra cosa, o il risparmio energetico tiene i 30 fps) si torna su. */
+  /** Se il telefono non regge, la risoluzione scende di un gradino; quando la scena si alleggerisce risale. */
   private adapt() {
     const now = performance.now();
     const ms = now - this.last;
     this.last = now;
-    // pause, caricamenti e schede nascoste non contano
-    if (this.detail !== 1 || ms > 120 || ms <= 0) return;
-    const w = this.win;
-    w.n++;
-    w.ms += ms;
-    if (w.n < 90) return;
-    const avg = w.ms / w.n;
-    w.n = 0;
-    w.ms = 0;
-    if (this.before > 0) {
-      const useful = avg < this.before * 0.92;
-      this.before = 0;
-      if (!useful) {
-        this.step--;
-        this.holdUntil = now + 60000;
-        this.setSize(this.css.w, this.css.h);
-        return;
-      }
-    }
-    w.bad = avg > 19.5 ? w.bad + 1 : 0;
-    if (w.bad >= 2 && this.step < STEPS.length - 1 && now > this.holdUntil) {
-      this.before = avg;
-      this.step++;
-      this.setSize(this.css.w, this.css.h);
-    }
+    if (this.detail === 1 && this.adatta.passo(ms, now)) this.setSize(this.css.w, this.css.h);
   }
 
   /** Gli effetti nascono e muoiono di continuo: quando l'ultimo materiale di un tipo viene
