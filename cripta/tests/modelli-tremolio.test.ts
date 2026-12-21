@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { buildEnemy, buildHero } from '../src/render/models';
-import { BOSSES, ENEMIES } from '../src/game/enemies';
+import { BOSSES, ENEMIES, WANDERERS } from '../src/game/enemies';
+import '../src/render/barru';
 import { HEROES, skinOf } from '../src/game/heroes';
 
 type Tri = { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; col: string; n: THREE.Vector3 };
@@ -100,7 +101,7 @@ describe('modelli senza tremolio', () => {
   });
   it('nessun mostro o boss ha due facce visibili sullo stesso piano', () => {
     const rep: string[] = [];
-    for (const def of [...ENEMIES, ...BOSSES]) {
+    for (const def of [...ENEMIES, ...BOSSES, ...WANDERERS]) {
       const f = fights(buildEnemy(def).root);
       if (f.length) rep.push(`${def.id}: ${f.length} (${f[0]})`);
     }

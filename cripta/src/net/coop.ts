@@ -7,6 +7,7 @@
  * Il collegamento è diretto fra i due dispositivi (WebRTC, tramite PeerJS): serve internet solo
  * per trovarsi all'inizio.
  */
+import { carView, type CarView } from '../game/caravan';
 import { GEAR_BY_ID } from '../game/gear';
 import type { DataConnection, Peer } from 'peerjs';
 import { makeSlot, type GameEvent, type HeroSlot, type Input, type Pickup, type Projectile, type Unit, type World, type Zone } from '../game/combat';
@@ -67,6 +68,8 @@ export interface Snapshot {
   loc?: string;
   /** stato intero (tutte le unità complete): chi lo riceve può buttare quello che aveva */
   key?: boolean;
+  /** la carovana in viaggio, se è vicina */
+  car?: CarView;
 }
 
 type Look = { id: string; skin: string; arma?: string; gear?: string[] };
@@ -249,6 +252,8 @@ export class SnapPacker {
       })(),
       loc,
       key: key || undefined,
+      // la carovana in viaggio, se è dalle parti dell'amico (caravan.ts)
+      car: w.car && Math.abs(w.car.x - me.x) < 48 && Math.abs(w.car.z - me.z) < 48 ? carView(w.car) : undefined,
     };
     return JSON.stringify(snap, replacer);
   }
@@ -259,7 +264,8 @@ function packEvents(events: GameEvent[], near: (x: number, z: number) => boolean
   const out: GameEvent[] = [];
   const sounds = new Set<string>();
   for (const e of events) {
-    if ('x' in e && 'z' in e && !near((e as { x: number }).x, (e as { z: number }).z)) continue;
+    // i passi e il richiamo del gigante si sentono da lontano: arrivano sempre
+    if (e.k !== 'gigante' && 'x' in e && 'z' in e && !near((e as { x: number }).x, (e as { z: number }).z)) continue;
     if (e.k === 'suono') {
       if (sounds.has(e.s)) continue;
       sounds.add(e.s);
@@ -294,6 +300,8 @@ export function applySnapshot(w: World, raw: string): Snapshot {
 export function applySnap(w: World, raw: string | Snapshot): Applied {
   const s = typeof raw === 'string' ? (JSON.parse(raw) as Snapshot) : raw;
   let missing = false;
+  // la carovana: si disegna dove la mette chi ospita (solo nel mondo aperto)
+  if (w.open) w.car = s.car ?? null;
   if (Array.isArray(s.used)) {
     const used = new Set(s.used);
     for (const q of w.props) {

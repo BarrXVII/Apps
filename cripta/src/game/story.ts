@@ -635,6 +635,7 @@ export const BOSS_INTROS: Record<string, BossIntro> = {
   'boss-cristallo': { title: 'Colosso di Cristallo', epithet: 'Canto delle Miniere', line: '…', color: '#e0b0ff' },
   'boss-verme': { title: 'Grande Verme', epithet: 'Bocca delle Dune', line: 'La terra trema. Il Verme sale.', color: '#ffd23f' },
   'boss-ares': { title: 'Ares', epithet: 'il Gatto di Brace', line: 'Mrrraaaow… ROOOAR!', color: '#ffb347' },
+  'boss-barru': { title: 'Barrù', epithet: 'il Gigante delle Nebbie', line: 'Ma che vuoi? Ma chi ti conosce? Vieni qua, vieni!', color: '#cfd8e3' },
   'boss-vigilio': { title: 'Vigilio', epithet: 'il Re Senza Sepolcro', line: 'Grazie per aver spezzato le mie catene. Ora inginocchiati.', color: '#7dffcf' },
 };
 

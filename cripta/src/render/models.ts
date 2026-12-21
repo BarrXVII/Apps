@@ -427,7 +427,12 @@ function dressBeast(k: Kit, worn: Map<string, GearDef>, rig: Rig): Rig {
 
 // ───────────────────────── mostri ─────────────────────────
 
+/** Modelli dei mostri che stanno in un file loro (Barrù: render/barru.ts): la forma → chi lo costruisce. */
+export const ENEMY_BUILDERS: Record<string, (def: EnemyDef) => Rig> = {};
+
 function buildEnemyRaw(def: EnemyDef): Rig {
+  const extra = ENEMY_BUILDERS[def.shape];
+  if (extra) return extra(def);
   const k = new Kit();
   const root = new THREE.Group();
   const body = new THREE.Group();

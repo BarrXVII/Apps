@@ -10,7 +10,11 @@
 // Nel profilo `bossRanks`: per ogni boss vittorie, tempo migliore e quando è stato battuto l'ultima volta.
 import { DAY_SECS } from './calendar';
 import { bossStaysDefeated } from './pets';
+import { BARRU } from './barru';
 import type { Profile } from './save';
+
+/** Il boss resta giù dopo la vittoria? Barrù sì (non ha un cucciolo da lasciare), gli altri dopo il cucciolo. */
+const staysDown = (p: Profile, id: string) => (id === BARRU ? p.bosses.includes(id) : bossStaysDefeated(p, id));
 
 export const RANK_MAX = 5;
 /** quanto resta giù un boss dopo la vittoria (in secondi di gioco): un giorno intero */
@@ -48,7 +52,7 @@ export function bossRankNext(p: Profile, id: string): number {
 
 /** Secondi che mancano al ritorno del boss (0 = è già nella sua tana). */
 export function rematchIn(p: Profile, id: string): number {
-  if (!bossStaysDefeated(p, id)) return 0;
+  if (!staysDown(p, id)) return 0;
   const last = p.bossRanks?.[id]?.last;
   if (last === undefined) return 0;
   return Math.max(0, REMATCH_SECS - (p.tempo - last));
@@ -56,7 +60,7 @@ export function rematchIn(p: Profile, id: string): number {
 
 /** Il boss è via (battuto da poco): la sua tana è vuota. */
 export function bossAway(p: Profile, id: string): boolean {
-  return bossStaysDefeated(p, id) && rematchIn(p, id) > 0;
+  return staysDown(p, id) && rematchIn(p, id) > 0;
 }
 
 /** Boss che in questo momento non sono nelle loro tane. */

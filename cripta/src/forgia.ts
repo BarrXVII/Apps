@@ -155,7 +155,8 @@ export class Forgia {
   onKill(e: Extract<GameEvent, { k: 'uccisione' }>) {
     const w = this.host.world();
     if (!w || this.host.noDrops()) return;
-    const src: DropSource = e.boss ? 'boss' : e.elite ? 'elite' : 'mostro';
+    // Barrù, il gigante errante, ha un bottino tutto suo (materials.ts, 'barru')
+    const src: DropSource = e.defId === 'boss-barru' ? 'barru' : e.boss ? 'boss' : e.elite ? 'elite' : 'mostro';
     const tier = e.tier ?? REGIONS[e.region]?.tier ?? 1;
     const drops = materialDrops(src, tier, this.rnd, e.region);
     // il campione lascia anche il materiale del suo tratto (elites.ts)

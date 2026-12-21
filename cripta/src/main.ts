@@ -154,6 +154,7 @@ import {
   setAmbience,
   villageBells,
   fireworkSound,
+  playGiant,
   type Track,
 } from "./audio";
 import { ITEMS, ITEM_BY_ID, cook, rollFish } from "./game/items";
@@ -251,6 +252,8 @@ import { awaySales, newMarket } from "./game/market";
 import { xpBonus } from "./game/items";
 // --- rivincite dei boss ---
 import { bossAway, bossesAway, bossRankNext, fmtTime, RANK_MAX, rankLabel, rankRoman, recordBossWin } from "./game/rematch";
+import { BARRU, barruAt, barruTrail } from "./game/barru";
+import { newCaravan } from "./game/caravan";
 // --- talenti e compagni ---
 import {
   activePetSpec,
@@ -1350,6 +1353,11 @@ const lairsDown = () => bossesAway(profile);
 const rankOpts = { bossRank: (id: string) => bossRankNext(profile, id) };
 function rematchWorld(w: World) {
   w.bossBack = (id) => !bossAway(profile, id);
+  // Barrù, il gigante errante: dove si trova dipende dal tempo del mondo; torna un giorno dopo la vittoria
+  w.roamClock = () => worldTempo();
+  w.barruBack = () => !bossAway(profile, BARRU);
+  // la carovana in viaggio (caravan.ts): la muove chi ospita, l'amico la riceve nello stato
+  if (w.open) w.car = w.carSim = newCaravan(MAP, worldTempo());
   return w;
 }
 
@@ -2405,6 +2413,18 @@ function drawMarkers(
   for (const [id, l] of Object.entries(LAIRS))
     if (!bossAway(profile, id))
       dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, "#ff3030");
+  // Barrù in cammino: un punto color nebbia dove si trova ora
+  if (!bossAway(profile, BARRU)) {
+    const b = barruAt(MAP, worldTempo());
+    dot(b.x, b.z, 4, "#0a0c10");
+    dot(b.x, b.z, 3, "#cfd8e3");
+  }
+  // la carovana in viaggio: un quadratino color legno
+  const car = (outside ?? world).car;
+  if (car) {
+    dot(car.x, car.z, 3.5, "#1a1210");
+    dot(car.x, car.z, 2.5, car.st === "assalto" ? "#ff6a3a" : "#e0a050");
+  }
   // forzieri che custodiscono ancora un'arma (oro) e altari delle armi leggendarie (viola)
   MAP.chests.forEach((c, i) => {
     if (!profile.chests.includes(i)) dot(c.x + 0.5, c.y + 0.5, 1.5, "#ffd23f");
@@ -2925,6 +2945,39 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       const rk = bossRankNext(profile, id);
       pin(x, y, 8, "#ff3030", "☠");
       labels.push([(ENEMY_BY_ID[id]?.name ?? "Boss") + (rk ? ` · ${rankRoman(rk)}` : ""), x, y, 13, "#ff8a80", 11]);
+    }
+    // Barrù non ha una tana: sulla mappa restano le sue orme, dalla più vecchia (sbiadita) alla più fresca
+    if (!bossAway(profile, BARRU)) {
+      const trail = barruTrail(MAP, worldTempo(), 7, 7);
+      trail.forEach((s, i) => {
+        const [x, y] = P(s.x, s.z);
+        const a = 0.25 + (0.6 * i) / trail.length;
+        const fx = Math.sin(s.face), fz = Math.cos(s.face);
+        for (const side of [-1, 1]) {
+          g.save();
+          g.translate(x + fz * side * 3 * fs, y - fx * side * 3 * fs);
+          g.rotate(Math.atan2(fz, fx));
+          g.beginPath();
+          g.ellipse(0, 0, 4 * fs, 2.2 * fs, 0, 0, Math.PI * 2);
+          g.fillStyle = `rgba(20,24,32,${a})`;
+          g.fill();
+          g.restore();
+        }
+      });
+      const last = trail[trail.length - 1];
+      const [x, y] = P(last.x, last.z);
+      const rk = bossRankNext(profile, BARRU);
+      pin(x, y, 8, "#cfd8e3", "☠");
+      labels.push([`Orme di Barrù${rk ? ` · ${rankRoman(rk)}` : ""}`, x, y, 13, "#dfe8f3", 11]);
+    }
+    // la carovana in viaggio e la sua prossima sosta
+    {
+      const car = (outside ?? world)?.car;
+      if (car) {
+        const [x, y] = P(car.x, car.z);
+        pin(x, y, 7, car.st === "assalto" ? "#ff6a3a" : "#e0a050", "$");
+        labels.push([car.st === "sosta" ? "Carovana in sosta" : `Carovana → ${REGIONS[car.to]?.name ?? ""}`, x, y, 12, "#f2d6a8", 10]);
+      }
     }
     for (const m of MERCHANTS) {
       const n = MAP.npcs.find((x) => x.id === m.shop);
@@ -4951,7 +5004,102 @@ function bossWin(e: Extract<GameEvent, { k: "uccisione" }>) {
   const next = Math.min(RANK_MAX, r.v);
   if (r.newBest && r.best) toast(`Nuovo record contro ${name}: ${fmtTime(r.best)}`, 4, "#ffd166");
   else if (next > rank)
-    setTimeout(() => toast(e.defId === ARES ? `${name} tornerà più forte: ${rankLabel(next)}` : `Fra un giorno ${name} tornerà più forte: ${rankLabel(next)}`, 4.5, "#ff8a80"), 4200);
+    // Barrù: l'avviso arriva mentre crolla, prima del suo berretto (che si apre a caduta finita)
+    setTimeout(() => toast(e.defId === ARES ? `${name} tornerà più forte: ${rankLabel(next)}` : `Fra un giorno ${name} tornerà più forte: ${rankLabel(next)}`, 4.5, "#ff8a80"), e.defId === BARRU ? 900 : 4200);
+}
+
+/** Barrù si fa sentire: passi da lontano, il richiamo, l'entrata e la caduta (suoni e scritte, anche per l'amico). */
+function giantNews(e: Extract<GameEvent, { k: "gigante" }>) {
+  if (!world) return;
+  const d = Math.hypot(e.x - world.hero.x, e.z - world.hero.z);
+  if (e.what === "passo") playGiant("passo", 1 - d / 48);
+  else if (e.what === "richiamo") {
+    playGiant("richiamo");
+    hud.flash("Un richiamo nella nebbia: Barrù è vicino!", "bad");
+    if (settings.vibrate) navigator.vibrate?.([60, 80, 60]);
+  } else if (e.what === "entrata") {
+    playGiant("entrata");
+    hitStop = Math.max(hitStop, 0.12);
+    if (settings.vibrate) navigator.vibrate?.([80, 40, 120]);
+  } else if (e.what === "fase") {
+    playGiant("fase");
+    hitStop = Math.max(hitStop, 0.1);
+  } else if (e.what === "pestone") playGiant("pestone");
+  else if (e.what === "caduta") {
+    playGiant("caduta");
+    if (settings.vibrate) navigator.vibrate?.([60, 60, 60, 60, 200]);
+  }
+}
+
+/** La carovana in viaggio: partenza, scorta, imboscata, paga e merci (paga e merci sono di chi l'ha scortata). */
+function caravanNews(e: Extract<GameEvent, { k: "carovana" }>) {
+  if (!world) return;
+  const to = REGIONS[e.to]?.name ?? "la prossima pietra";
+  const mine = !!e.p2 === (coop?.role === "guest");
+  if (e.what === "partenza") {
+    hud.flash(`La carovana riparte verso ${to}: scortala!`, "");
+    playGiant("carro");
+  } else if (e.what === "scorta") {
+    if (!mine) return;
+    hud.flash(`Scorti la carovana fino a ${to}`, "");
+    playGiant("carro");
+  } else if (e.what === "assalto") {
+    hud.flash("Imboscata alla carovana! Difendi il carro", "bad");
+    play("evento");
+    if (settings.vibrate) navigator.vibrate?.([40, 40, 80]);
+  } else if (e.what === "salvi") {
+    toast("«Grazie! Avanti, prima che ne arrivino altri!»", 3);
+  } else if (e.what === "paga" && mine) {
+    const coins = e.coins ?? 0;
+    profile.coins += coins;
+    profile.stat.carovane = (profile.stat.carovane ?? 0) + 1;
+    saveProfile(profile);
+    playGiant("paga");
+    hud.flash(`Carovana arrivata a ${to}: +${coins} monete`, "ult");
+    world.events.push({ k: "testo", x: world.hero.x, z: world.hero.z, text: `+${coins} monete`, color: "#ffd166" });
+    const tier = REGIONS[e.to]?.tier ?? 1;
+    const stock = mysteryStock(tier + 1);
+    // il mercante apre il carro solo per chi l'ha scortato (aspetta se c'è già una finestra aperta)
+    let tries = 0;
+    const open = () => {
+      if ((modal || paused || !world) && tries++ < 40) return void setTimeout(open, 700);
+      if (!world) return;
+      caravanShop(to, stock, (e.hp ?? 1) < 0.5);
+    };
+    setTimeout(open, 1400);
+  }
+}
+
+/** Le merci rare del carro, per chi l'ha portato sano e salvo alla sosta. */
+function caravanShop(to: string, stock: Offer2[], broken: boolean) {
+  modal = true;
+  freezeInput();
+  offerDialog(
+    ui,
+    "Il carro del mercante",
+    broken
+      ? `Mezzo carro è rotto, ma quello che è rimasto a ${to} è roba buona. Per te, che mi hai salvato.`
+      : `Siamo arrivati a ${to} sani e salvi! Guarda, guarda: queste non le trovi in nessuna bottega.`,
+    {
+      offers: () => stock,
+      coins: () => profile.coins,
+      buy: (id) => {
+        const o = stock.find((x) => x.id === id);
+        if (!o || o.sold) return "Venduto";
+        if (profile.coins < o.price) return "Non hai abbastanza monete";
+        if (id.startsWith("i:") && !addItem(profile.inv, id.slice(2), 1))
+          return "La bisaccia è piena";
+        profile.coins -= o.price;
+        o.sold = true;
+        play("forziere");
+        if (id.startsWith("g:"))
+          setTimeout(() => grantGear(GEAR_BY_ID[id.slice(2)]), 300);
+        saveProfile(profile);
+        return null;
+      },
+      onClose: () => (modal = false),
+    },
+  );
 }
 
 function handleEvents(events: GameEvent[]) {
@@ -5009,6 +5157,8 @@ function handleEvents(events: GameEvent[]) {
       if (d) hud.flash(`${e.name} è diventato ${d.evoName}!`, "ult");
       if (settings.vibrate) navigator.vibrate?.([30, 40, 90]);
     }
+    else if (e.k === "gigante") giantNews(e);
+    else if (e.k === "carovana") caravanNews(e);
     else if (e.k === "caduto")
       hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
     else if (e.k === "uccisione") {
@@ -5036,10 +5186,12 @@ function handleEvents(events: GameEvent[]) {
         profile.bosses.push(e.defId);
         hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult");
         play("vittoria");
+        // Barrù crolla piano (5 secondi): il suo premio si apre quando è a terra
+        const late = e.defId === BARRU ? 4600 : 0;
         const bw = bossWeapon(e.defId);
-        if (bw) setTimeout(() => grantWeapon(bw), 1200);
+        if (bw) setTimeout(() => grantWeapon(bw), 1200 + late);
         const bg = bossGear(e.defId);
-        if (bg) setTimeout(() => grantGear(bg), 1500);
+        if (bg) setTimeout(() => grantGear(bg), 1500 + late);
         story.onBossKilled(e.defId);
       }
       // rivincite: ogni vittoria conta, il boss torna un grado più forte; il tempo migliore resta nel bestiario
