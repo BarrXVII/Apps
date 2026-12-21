@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { celebrate } from '../../lib/motion';
 import { addDays, today } from '../../lib/dates';
 import { WORDS, scoreGuess, wordOfDay, type LetterMark } from '../../lib/fun';
 import { useFun } from './FunContext';
@@ -56,6 +57,7 @@ export default function WordGame({ onClose }: { onClose: () => void }) {
         }
         return { ...f, word: { date: t, guesses: next, done: isWin || isLoss }, wordStats: st };
       });
+    if (isWin) celebrate('confetti');
     setMsg(isWin ? ['Geniale! 🤯', 'Magnifico! 🌟', 'Bravissima! 🎉', 'Ottimo! 💜', 'Bene! 🌸', 'Per un pelo! 😅'][next.length - 1] : isLoss ? `Era ${target}` : null);
   };
 

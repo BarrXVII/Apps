@@ -3,11 +3,13 @@ import { saveLog } from '../lib/db';
 import { formatLong, type ISODate } from '../lib/dates';
 import { FLOWS, MOODS, SYMPTOM_GROUPS, type ChipGroup } from '../lib/options';
 import ChipCatalog from './ChipCatalog';
+import MeasuresEditor from './MeasuresEditor';
+import { cleanMeasures, type MeasureKey } from '../lib/measures';
 
 const MOOD_IDS = new Set(MOODS.map((m) => m.id));
 const ALERT_IDS = new Set(SYMPTOM_GROUPS.flatMap((g) => g.items.filter((i) => i.alert).map((i) => i.id)));
 const GROUPS: ChipGroup[] = [{ id: 'mood', title: 'Umore', emoji: '😊', open: true, items: MOODS }, ...SYMPTOM_GROUPS];
-import type { DayLog, Flow } from '../lib/types';
+import type { DayLog, Flow, Measures } from '../lib/types';
 
 export default function DayLogSheet(props: {
   date: ISODate;
@@ -15,18 +17,21 @@ export default function DayLogSheet(props: {
   onClose: () => void;
   groupPrefs?: Record<string, 'open' | 'closed' | 'hidden'>;
   onSaved: () => void;
+  /** Ultimi valori segnati, come suggerimento. */
+  lastMeasures?: Partial<Record<MeasureKey, number>>;
 }) {
   const { date, initial, onClose, onSaved } = props;
   const [flow, setFlow] = useState<Flow | undefined>(initial?.flow);
   const [symptoms, setSymptoms] = useState<string[]>(initial?.symptoms ?? []);
   const [moods, setMoods] = useState<string[]>(initial?.moods ?? []);
   const [note, setNote] = useState(initial?.note ?? '');
+  const [measures, setMeasures] = useState<Measures>(initial?.measures ?? {});
 
   const toggle = (list: string[], set: (l: string[]) => void, id: string) =>
     set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   async function save() {
-    await saveLog({ date, flow, symptoms, moods, note: note.trim() || undefined });
+    await saveLog({ date, flow, symptoms, moods, note: note.trim() || undefined, measures: cleanMeasures(measures) });
     onSaved();
   }
 
@@ -69,6 +74,8 @@ export default function DayLogSheet(props: {
           selected={new Set([...moods, ...symptoms])}
           onToggle={(id) => (MOOD_IDS.has(id) ? toggle(moods, setMoods, id) : toggle(symptoms, setSymptoms, id))}
         />
+
+        <MeasuresEditor value={measures} onChange={setMeasures} last={props.lastMeasures ?? {}} />
 
         <section>
           <h3>Note</h3>

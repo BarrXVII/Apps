@@ -1,10 +1,12 @@
 // Svago: widget, minigiochi e i loro dati (salvati con le impostazioni).
 import { addDays, diffDays, today, type ISODate } from './dates';
+import type { SignId } from './horoscope';
 
-export type WidgetId = 'moon' | 'water' | 'habits' | 'gratitude' | 'breathing';
+export type WidgetId = 'moon' | 'horoscope' | 'water' | 'habits' | 'gratitude' | 'breathing';
 
 export const WIDGETS: { id: WidgetId; name: string; emoji: string }[] = [
   { id: 'moon', name: 'Frase e fase della luna', emoji: '🌙' },
+  { id: 'horoscope', name: 'Oroscopo lunare', emoji: '🔮' },
   { id: 'water', name: 'Acqua', emoji: '💧' },
   { id: 'habits', name: 'Abitudini', emoji: '✅' },
   { id: 'gratitude', name: 'Gratitudine', emoji: '🌻' },
@@ -37,6 +39,16 @@ export interface FunData {
   bubblesBest: number;
   word?: WordState;
   wordStats: { played: number; won: number; streak: number; best: number; lastWin?: ISODate };
+  /** Segno zodiacale per l'oroscopo lunare. */
+  sign?: SignId;
+  /** Unisci i fiori: punteggio migliore e livello più alto raggiunto. */
+  mergeBest: number;
+  mergeTop: number;
+  /** Puzzle scorrevole: record per misura della griglia ("3", "4", "5"). */
+  puzzleBest: Record<string, { moves: number; seconds: number }>;
+  /** Trova le differenze: tempo migliore (s) per scena. */
+  diffBest: Record<string, number>;
+  snakeBest: number;
 }
 
 export const DEFAULT_HABITS: Habit[] = [
@@ -59,6 +71,11 @@ export const DEFAULT_FUN: FunData = {
   memoryBest: {},
   bubblesBest: 0,
   wordStats: { played: 0, won: 0, streak: 0, best: 0 },
+  mergeBest: 0,
+  mergeTop: 0,
+  puzzleBest: {},
+  diffBest: {},
+  snakeBest: 0,
 };
 
 export function funOf(s: { fun?: Partial<FunData> } | null | undefined): FunData {
