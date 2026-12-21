@@ -56,8 +56,8 @@ const FRAG = `
       float aria = sin(y * 6.0 - t * 5.5 + vFase) * 0.12 + sin(y * 13.0 - t * 9.7 + vFase * 1.7) * 0.05;
       vec2 a1 = vec2(u.x + aria * y, y * (1.0 + 0.16 * sin(t * 7.3 + vFase)));
       vec2 a2 = vec2((u.x - 0.5) * 1.5 + 0.5 - aria * 0.9 * y + 0.10 * sin(t * 4.1 + vFase * 2.0), y * 1.35 + 0.02);
-      float grande = texture2D(map, clamp(a1, 0.0, 1.0)).a;
-      float piccola = texture2D(map, clamp(a2, 0.0, 1.0)).a;
+      float grande = textureLod(map, clamp(a1, 0.0, 1.0), 3.2).a;
+      float piccola = textureLod(map, clamp(a2, 0.0, 1.0), 2.8).a;
       // la punta si stacca in ciuffi che salgono
       float morso = 0.5 + 0.5 * sin(y * 17.0 - t * 12.0 + sin(u.x * 9.0 + vFase) * 2.0);
       grande *= mix(1.0, morso, smoothstep(0.45, 1.0, y));

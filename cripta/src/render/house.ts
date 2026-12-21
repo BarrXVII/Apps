@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { blocco, caso, condivisiMat, Forme, masso, ramo, rifinisci, rullo, tornito } from './forme';
 import { Lato } from './edifici';
+import { materialeLiquido } from './acqua';
 import { costruisciGrotta } from './grotta';
 import { assi, conci, intonaco, lastre, muratura, tappeto, trapunta } from './interni';
 import type { HouseData, Furn, Deco } from '../game/house';
@@ -240,7 +241,15 @@ function furniture(f: Furn, quilt: THREE.Texture, stone: THREE.Texture, flames: 
           g.add(b);
         }
       }
-      g.add(box(0.16, 0.18, 0.06, mat(BRASS, { metalness: 0.6 }), 0, 0.42, 0.37));
+      // serratura a scudo con la linguetta che scende dal coperchio, buco della chiave e borchie
+      P(blocco(0.24, 0.15, 0.04, 0.012), BRASS, 0, 0.41, 0.37, 0, 0, 0, true);
+      P(tornito([[0, -0.02], [0.12, -0.02], [0.12, 0.02], [0, 0.02]], 16, 1, 0.7).rotateX(Math.PI / 2), BRASS, 0, 0.335, 0.37, 0, 0, 0, true);
+      P(blocco(0.11, 0.17, 0.03, 0.012), '#8a6628', 0, 0.47, 0.395, 0, 0, 0, true);
+      P(rullo(0.022, 0.022, 0.02, 9).rotateX(Math.PI / 2), '#140d06', 0, 0.365, 0.392);
+      P(blocco(0.018, 0.06, 0.02, 0), '#140d06', 0, 0.33, 0.392);
+      for (const px of [-0.55, 0, 0.55]) for (const y of px ? [0.1, 0.25, 0.4] : [0.1, 0.2]) P(tornito([[0.022, 0], [0.017, 0.012], [0, 0.018]], 8).rotateX(Math.PI / 2), forz ? '#f0cc6a' : BRASS, px, y, 0.376, 0, 0, 0, true);
+      for (const px of [-0.55, 0, 0.55]) for (const a of [0.5, 1.15, 1.95, 2.6]) P(tornito([[0.022, 0], [0.017, 0.012], [0, 0.018]], 8).rotateX(Math.PI / 2 - a), forz ? '#f0cc6a' : BRASS, px, 0.5 + Math.sin(a) * 0.384, Math.cos(a) * 0.384, 0, 0, 0, true);
+      for (const sx of [-1, 1]) for (const y of [0.09, 0.44]) P(blocco(0.17, 0.07, 0.03, 0.008), forz ? BRASS : IRON, sx * (w / 2 - 0.19), y, 0.358, 0, 0, 0, true);
       if (forz) {
         g.add(box(w - 0.12, 0.06, 0.76, band, 0, 0.04, 0));
         const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), glow('#7ae7ff'));
@@ -274,8 +283,10 @@ function furniture(f: Furn, quilt: THREE.Texture, stone: THREE.Texture, flames: 
         for (let i = 0; i < n; i++) concio(cw / n, 0.34, 0.7 - r * 0.03, -cw / 2 + ((i + 0.5) * cw) / n + (r % 2 ? 0.05 : -0.05), 1.58 + r * 0.34, -0.25);
       }
       g.add(box(W2 + 0.2, 0.16, 1.05, mat('#5a3a24'), 0, 1.36, -0.05));
-      const coals = glow('#ff5a1a');
-      g.add(box(W2 - 1.1, 0.08, 0.5, coals, 0, 0.08, -0.15));
+      const coals = materialeLiquido('brace', '#ff5a1a', 1);
+      const letto = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24).scale(W2 - 1.05, 0.62, 1).rotateX(-Math.PI / 2).translate(0, 0.13, -0.12), coals);
+      g.add(letto);
+      for (let i = 0; i < 9; i++) P(masso(i + 2, 0.13, 0.08, 0.1, 10), i % 2 ? '#2c1c16' : '#3a3230', (i - 4) * ((W2 - 1.3) / 9), 0.1, 0.12 + (i % 3) * 0.05 - (i % 2) * 0.32);
       // alari di ferro e ceppi incrociati
       for (const sx of [-0.55, 0.55]) g.add(box(0.06, 0.3, 0.5, mat(IRON, { metalness: 0.5 }), sx, 0.15, -0.1));
       const log = mat('#4a2a18');
@@ -368,52 +379,119 @@ function furniture(f: Furn, quilt: THREE.Texture, stone: THREE.Texture, flames: 
       break;
     }
     case 'bancone': {
-      // bancone da cucina: ante, piano di lavoro, tagliere, pane, coltello, verdure, mestoli appesi
-      g.add(box(w - 0.05, 0.86, 0.8, wood, 0, 0.43, -0.05));
-      g.add(box(w + 0.05, 0.08, 0.9, light, 0, 0.9, -0.05));
+      // cucina: mobile a telaio con le ante bugnate, piano di legno spesso, tagliere col pane,
+      // coltello, verdure, barattoli col tappo, piatti in piedi sulla mensola e pentole appese
+      const F1 = WOOD, F2 = WOOD_L, F3 = WOOD_D;
+      P(blocco(w - 0.09, 0.74, 0.74, 0.02), F3, 0, 0.49, -0.05);
+      P(blocco(w - 0.14, 0.12, 0.66, 0.02), '#2c1c10', 0, 0.06, -0.07);
+      P(blocco(w + 0.06, 0.075, 0.92, 0.025), F2, 0, 0.9, -0.05);
+      P(blocco(w - 0.02, 0.05, 0.82, 0.012), F1, 0, 0.84, -0.05);
+      for (let i = 0; i <= w; i++) P(blocco(0.09, 0.72, 0.05, 0.012), F1, -w / 2 + 0.06 + (i * (w - 0.12)) / w, 0.47, 0.34);
+      for (const y of [0.15, 0.665]) P(blocco(w - 0.05, 0.07, 0.045, 0.012), F1, 0, y, 0.34);
       for (let i = 0; i < w; i++) {
-        const x = -w / 2 + 0.5 + i;
-        g.add(box(0.8, 0.6, 0.04, dark, x, 0.42, 0.36));
-        g.add(box(0.05, 0.1, 0.04, mat(BRASS), x + 0.28, 0.5, 0.39));
+        const x = -w / 2 + 0.5 + i, pari = i % 2 === 0;
+        // cassetto in alto e anta con la specchiatura rialzata
+        P(blocco(0.8, 0.12, 0.04, 0.012), F2, x, 0.755, 0.345);
+        P(tornito([[0, 0], [0.03, 0.01], [0.032, 0.03], [0, 0.04]], 8).rotateX(Math.PI / 2), BRASS, x, 0.755, 0.365, 0, 0, 0, true);
+        P(blocco(0.8, 0.44, 0.03, 0.012), F1, x, 0.41, 0.335);
+        P(blocco(0.56, 0.24, 0.05, 0.03), F2, x, 0.41, 0.345);
+        for (const [ox, oy, ww, hh] of [[0, 0.165, 0.76, 0.07], [0, -0.165, 0.76, 0.07], [-0.345, 0, 0.07, 0.4], [0.345, 0, 0.07, 0.4]]) P(blocco(ww, hh, 0.045, 0.01), '#7a5030', x + ox, 0.41 + oy, 0.35);
+        P(ramo([[x + (pari ? 0.27 : -0.27), 0.47, 0.37], [x + (pari ? 0.27 : -0.27), 0.41, 0.41], [x + (pari ? 0.27 : -0.27), 0.35, 0.37]], [0.013, 0.015, 0.013], 6), BRASS, 0, 0, 0, 0, 0, 0, true);
       }
-      g.add(box(0.7, 0.05, 0.45, mat('#b88a5a'), -1.2, 0.97, 0.05));
-      g.add(box(0.36, 0.16, 0.2, mat('#c89a5a'), -1.25, 1.06, 0.05));
-      g.add(box(0.34, 0.02, 0.06, mat('#c8ccd4', { metalness: 0.7 }), -0.95, 1.0, 0.2));
-      for (const [x, c] of [[0.2, '#d84a2a'], [0.35, '#e88a2a'], [0.5, '#6a9a2a']] as const) g.add(cyl(0.07, 0.07, 0.12, mat(c), x, 1.0, 0.1, 6));
-      // barattoli
-      for (const [x, c] of [[1.3, '#6a8aa8'], [1.55, '#a86a4a'], [1.8, '#8aa86a']] as const) g.add(cyl(0.09, 0.09, 0.26, mat(c, { roughness: 0.4 }), x, 1.07, -0.2));
-      // mensola con piatti sopra il bancone
-      g.add(box(w - 0.4, 0.06, 0.3, light, 0, 1.7, -0.32));
-      for (let i = 0; i < 6; i++) g.add(cyl(0.15, 0.15, 0.03, mat('#e8e0d0'), -1.6 + i * 0.62, 1.88, -0.38, 10).rotateX(Math.PI / 2 - 0.25));
-      // pentole appese
-      for (const [x, s] of [[-0.6, 0.18], [0.2, 0.14], [0.9, 0.2]] as const) {
-        // il gancio sale fino alla mensola: la pentola non resta sospesa nel vuoto
-        g.add(box(0.02, 0.38, 0.02, mat(IRON), x, 1.48, -0.3));
-        g.add(cyl(s, s * 0.9, s * 0.9, mat('#8a5a3a', { metalness: 0.6, roughness: 0.4 }), x, 1.22, -0.28, 10));
+      // tagliere col manico, pagnotta incisa con due fette, coltello
+      P(blocco(0.62, 0.035, 0.4, 0.015), '#b98a58', -1.2, 0.955, 0.06, 0, 0.12, 0);
+      P(blocco(0.16, 0.034, 0.1, 0.02), '#b98a58', -0.83, 0.955, 0.01, 0, 0.12, 0);
+      P(masso(7, 0.2, 0.095, 0.12, 22), '#c48c48', -1.3, 1.05, 0.04, 0, 0.2, 0);
+      for (let k = 0; k < 3; k++) P(blocco(0.02, 0.022, 0.13, 0), '#f0d8a4', -1.39 + k * 0.08, 1.135 - Math.abs(k - 1) * 0.012, 0.04, 0, 0.5, 0);
+      for (let k = 0; k < 2; k++) P(tornito([[0, 0], [0.075, 0], [0.085, 0.012], [0.075, 0.025], [0, 0.025]], 12, 1, 0.8), k ? '#e8cc92' : '#dcb878', -1.08 + k * 0.05, 0.975 + k * 0.024, 0.13);
+      P(blocco(0.24, 0.012, 0.045, 0.004), '#ccd2da', -0.93, 0.98, 0.2, 0, 0.3, 0, true);
+      P(rullo(0.018, 0.016, 0.12, 7), '#4a2c1a', -0.77, 0.985, 0.15, 0, 0.3, Math.PI / 2);
+      // ciotola di verdure: pomodori, carote col ciuffo, un cavolo a foglie
+      P(tornito([[0, 0], [0.09, 0], [0.18, 0.08], [0.19, 0.1], [0.16, 0.09], [0, 0.03]], 13), '#9a6a40', 0.25, 0.94, 0.02);
+      for (let k = 0; k < 5; k++) {
+        const a = k * 1.26;
+        P(tornito([[0, 0], [0.05, 0.012], [0.062, 0.05], [0.04, 0.085], [0, 0.08]], 10), k % 2 ? '#d8402a' : '#e05a34', 0.25 + Math.cos(a) * 0.075, 0.99 + (k === 4 ? 0.05 : 0), 0.02 + Math.sin(a) * 0.075);
+        P(new THREE.OctahedronGeometry(0.016), '#4a7a2a', 0.25 + Math.cos(a) * 0.075, 1.08 + (k === 4 ? 0.05 : 0), 0.02 + Math.sin(a) * 0.075);
+      }
+      for (let k = 0; k < 3; k++) {
+        P(ramo([[0.5, 0.965, -0.02 + k * 0.07], [0.62, 0.97, 0.0 + k * 0.07], [0.76, 0.955, 0.03 + k * 0.06]], [0.034, 0.026, 0.004], 8), '#e8842a');
+        for (let q = 0; q < 3; q++) P(ramo([[0.5, 0.97, -0.02 + k * 0.07], [0.42 - q * 0.01, 1.0 + q * 0.012, -0.05 + k * 0.07 + q * 0.03]], [0.01, 0.003], 4), '#5a9a34');
+      }
+      // barattoli col tappo di stoffa legato
+      for (const [x, c, t] of [[1.25, '#6a90b0', '#d8c8a0'], [1.52, '#b0683e', '#c05040'], [1.78, '#8cae62', '#e4dcc4']] as const) {
+        if (x > w / 2 - 0.12) continue;
+        P(tornito([[0, 0], [0.085, 0], [0.098, 0.03], [0.098, 0.19], [0.07, 0.225], [0.07, 0.25], [0, 0.25]], 12), c, x, 0.94, -0.2);
+        P(tornito([[0.1, -0.03], [0.085, 0.005], [0.08, 0.03], [0, 0.04]], 12), t, x, 1.18, -0.2);
+      }
+      // mensola su due staffe, piatti dipinti in piedi, pentole di rame ai ganci
+      P(blocco(w - 0.4, 0.055, 0.3, 0.015), F2, 0, 1.7, -0.32);
+      P(blocco(w - 0.4, 0.05, 0.03, 0.01), F1, 0, 1.75, -0.19);
+      for (const sx of [-1, 1]) P(ramo([[sx * (w / 2 - 0.4), 1.38, -0.45], [sx * (w / 2 - 0.4), 1.52, -0.32], [sx * (w / 2 - 0.4), 1.68, -0.21]], [0.028, 0.032, 0.028], 6), F3);
+      for (let i = 0; i < 6; i++) {
+        const x = -1.6 + i * 0.62;
+        if (Math.abs(x) > w / 2 - 0.3) continue;
+        const giro = Math.PI / 2 - 0.25;
+        P(tornito([[0, 0], [0.09, 0], [0.155, 0.022], [0.155, 0.032], [0.09, 0.014], [0, 0.014]], 18), '#ece4d4', x, 1.885, -0.39, giro);
+        P(tornito([[0.118, 0.018], [0.135, 0.028], [0.13, 0.03]], 18), i % 2 ? '#3a6a9a' : '#b04a3a', x, 1.886, -0.388, giro);
+      }
+      for (const [x, r2] of [[-0.6, 0.17], [0.2, 0.13], [0.9, 0.19]] as const) {
+        P(ramo([[x, 1.68, -0.3], [x, 1.5, -0.3], [x, 1.42, -0.27]], [0.01, 0.01, 0.012], 5), IRON, 0, 0, 0, 0, 0, 0, true);
+        P(ramo([[x - r2, 1.27, -0.28], [x - r2 * 0.5, 1.42, -0.28], [x + r2 * 0.5, 1.42, -0.28], [x + r2, 1.27, -0.28]], [0.012, 0.012, 0.012, 0.012], 5), IRON, 0, 0, 0, 0, 0, 0, true);
+        P(tornito([[0, 0], [r2 * 0.7, 0], [r2 * 0.98, r2 * 0.3], [r2, r2 * 0.75], [r2 * 1.08, r2 * 0.8], [r2 * 0.92, r2 * 0.82], [r2 * 0.88, r2 * 0.3], [0, r2 * 0.12]], 14), '#b0683c', x, 1.27 - r2 * 0.8, -0.28, 0, 0, 0, true);
       }
       break;
     }
     case 'stufa': {
-      // stufa di ghisa: piedi a zampa, corpo con le nervature, sportello acceso, tubo coi gomiti
-      const iron = mat('#3c3a42', { metalness: 0.4, roughness: 0.6 });
+      // stufa di ghisa: piedi a zampa, corpo bombato con le cornici, sportello del fuoco con la grata
+      // e la fiamma vera dietro, forno col termometro, cerchi di cottura, corrimano d'ottone, tubo a gomiti
+      const G0 = '#3c3a42', G1 = '#55525c', G2 = '#2a2830';
       const W3 = w - 0.2;
-      for (const sx of [-1, 1]) for (const sz of [-0.34, 0.24]) P(ramo([[sx * (W3 / 2 - 0.02), 0, sz + 0.06], [sx * (W3 / 2 - 0.12), 0.1, sz], [sx * (W3 / 2 - 0.12), 0.22, sz]], [0.05, 0.045, 0.06], 5), '#3c3a42', 0, 0, 0, 0, 0, 0, true);
-      g.add(box(W3, 0.72, 0.78, iron, 0, 0.54, -0.05));
-      g.add(box(W3 + 0.12, 0.08, 0.92, mat('#55525c', { metalness: 0.5 }), 0, 0.93, -0.05));
-      g.add(box(W3 + 0.08, 0.07, 0.86, iron, 0, 0.21, -0.05));
-      for (const x of [0.25, 0.42, 0.59]) if (x < W3 / 2) g.add(box(0.05, 0.6, 0.03, mat('#55525c', { metalness: 0.5 }), x, 0.55, 0.35));
-      g.add(box(0.78, 0.5, 0.06, mat('#55525c', { metalness: 0.5 }), -0.3, 0.54, 0.35));
-      g.add(box(0.62, 0.34, 0.03, glow('#ff7a2a'), -0.3, 0.54, 0.38));
-      for (let i = 0; i < 5; i++) g.add(box(0.03, 0.36, 0.04, iron, -0.54 + i * 0.12, 0.54, 0.39));
-      P(rullo(0.03, 0.03, 0.14, 6), BRASS, 0.06, 0.54, 0.42, 0, 0, 0, true);
-      P(ramo([[0.55, 0.95, -0.3], [0.55, 2.0, -0.3], [0.55, 3.1, -0.36]], [0.13, 0.12, 0.12], 9), '#4a4750', 0, 0, 0, 0, 0, 0, true);
-      for (const y of [1.0, 1.7, 2.4]) P(tornito([[0.12, -0.04], [0.16, -0.02], [0.16, 0.02], [0.12, 0.04]], 9), '#6a6772', 0.55, y, -0.31, 0, 0, 0, true);
-      // pentolone panciuto coi manici, il coperchio sollevato dal vapore e il mestolo
-      P(tornito([[0, 0], [0.24, 0], [0.33, 0.1], [0.33, 0.28], [0.3, 0.34], [0.34, 0.37], [0.27, 0.36], [0, 0.33]], 12), '#8a5a3c', -0.2, 0.97, 0, 0, 0, 0, true);
-      g.add(cyl(0.27, 0.27, 0.03, glow('#d8a85a'), -0.2, 1.32, 0, 12));
-      for (const sx of [-1, 1]) P(new THREE.TorusGeometry(0.06, 0.016, 4, 8), IRON, -0.2 + sx * 0.35, 1.2, 0, 0, 0, 0, true);
-      P(tornito([[0, 0.09], [0.04, 0.08], [0.03, 0.05], [0.32, 0.02], [0.33, 0], [0, 0]], 12), '#a06a48', -0.2, 1.43, 0.06, 0.25, 0, 0, true);
-      P(ramo([[-0.02, 1.3, 0.12], [0.16, 1.62, 0.16]], [0.022, 0.026], 5), WOOD_L);
+      for (const sx of [-1, 1]) for (const sz of [-0.36, 0.26]) P(ramo([[sx * (W3 / 2 + 0.02), 0.015, sz + 0.09 * Math.sign(sz)], [sx * (W3 / 2 - 0.05), 0.06, sz + 0.03], [sx * (W3 / 2 - 0.03), 0.14, sz], [sx * (W3 / 2 - 0.12), 0.24, sz]], [0.05, 0.035, 0.05, 0.07], 8), G0, 0, 0, 0, 0, 0, 0, true);
+      P(blocco(W3, 0.7, 0.76, 0.05), G0, 0, 0.54, -0.05, 0, 0, 0, true);
+      P(blocco(W3 + 0.14, 0.07, 0.94, 0.025), G1, 0, 0.93, -0.05, 0, 0, 0, true);
+      P(blocco(W3 + 0.08, 0.04, 0.87, 0.015), G2, 0, 0.875, -0.05, 0, 0, 0, true);
+      P(blocco(W3 + 0.09, 0.07, 0.87, 0.025), G1, 0, 0.215, -0.05, 0, 0, 0, true);
+      // sportello del fuoco: bocca nera, braci, fiamma, grata, cornice e cerniere
+      P(blocco(0.6, 0.38, 0.05, 0.02), '#100a08', -0.3, 0.56, 0.32);
+      g.add(box(0.48, 0.05, 0.02, glow('#ff6a1a'), -0.3, 0.415, 0.352));
+      for (let k = 0; k < 6; k++) P(masso(k + 3, 0.05, 0.035, 0.03, 9), '#2a1612', -0.5 + k * 0.08, 0.43 + (k % 2) * 0.02, 0.355);
+      addFlame(-0.4, 0.52, 0.36, 0.62);
+      addFlame(-0.22, 0.5, 0.36, 0.5);
+      for (const [ox, oy, ww, hh] of [[0, 0.215, 0.72, 0.07], [0, -0.215, 0.72, 0.07], [-0.325, 0, 0.07, 0.5], [0.325, 0, 0.07, 0.5]]) P(blocco(ww, hh, 0.06, 0.018), G1, -0.3 + ox, 0.56 + oy, 0.36, 0, 0, 0, true);
+      for (let i = 0; i < 6; i++) P(rullo(0.011, 0.011, 0.36, 6), G2, -0.52 + i * 0.088, 0.56, 0.385, 0, 0, 0, true);
+      for (const y of [0.4, 0.72]) P(rullo(0.024, 0.024, 0.09, 8), BRASS, -0.665, y, 0.385, 0, 0, 0, true);
+      P(tornito([[0, 0], [0.018, 0.01], [0.016, 0.05], [0.034, 0.075], [0.02, 0.105], [0, 0.11]], 9).rotateX(Math.PI / 2), BRASS, 0.025, 0.56, 0.38, 0, 0, 0, true);
+      // forno a destra con la maniglia e il quadrante
+      if (W3 > 1.2) {
+        const ox = Math.min(W3 / 2 - 0.32, 0.42);
+        P(blocco(0.46, 0.44, 0.04, 0.03), G1, ox, 0.53, 0.345, 0, 0, 0, true);
+        P(blocco(0.34, 0.26, 0.04, 0.03), G0, ox, 0.48, 0.36, 0, 0, 0, true);
+        P(ramo([[ox - 0.15, 0.69, 0.37], [ox - 0.12, 0.69, 0.42], [ox + 0.12, 0.69, 0.42], [ox + 0.15, 0.69, 0.37]], [0.014, 0.016, 0.016, 0.014], 7), BRASS, 0, 0, 0, 0, 0, 0, true);
+        P(rullo(0.05, 0.05, 0.02, 14).rotateX(Math.PI / 2), '#e8e0cc', ox, 0.52, 0.385);
+        P(blocco(0.008, 0.04, 0.01, 0), '#a02a1a', ox + 0.008, 0.53, 0.398, 0, 0, -0.6);
+      }
+      // corrimano d'ottone con lo straccio appeso
+      for (const sx of [-1, 1]) P(ramo([[sx * (W3 / 2 - 0.05), 0.9, 0.38], [sx * (W3 / 2 - 0.05), 0.9, 0.49]], [0.018, 0.016], 6), BRASS, 0, 0, 0, 0, 0, 0, true);
+      P(rullo(0.014, 0.014, W3 - 0.04, 7), BRASS, 0, 0.9, 0.49, 0, 0, Math.PI / 2, true);
+      P(blocco(0.2, 0.26, 0.03, 0.01), '#e4dac4', 0.18, 0.79, 0.5, 0.05);
+      P(blocco(0.2, 0.03, 0.034, 0), '#b04038', 0.18, 0.7, 0.504, 0.05);
+      // cerchi di cottura sul piano
+      for (const [x, z, r2] of [[-0.2, 0, 0.3], [0.42, 0.12, 0.17]] as const) for (const q of [1, 0.66]) P(tornito([[r2 * q - 0.025, -0.004], [r2 * q - 0.012, 0.008], [r2 * q, -0.004]], 18), G2, x, 0.967, z, 0, 0, 0, true);
+      // tubo con gli anelli e il gomito che entra nel muro
+      P(ramo([[0.55, 0.95, -0.3], [0.55, 1.9, -0.3], [0.55, 2.55, -0.31], [0.55, 2.78, -0.42], [0.55, 2.82, -0.62]], [0.125, 0.12, 0.12, 0.12, 0.12], 12), '#4a4750', 0, 0, 0, 0, 0, 0, true);
+      P(tornito([[0.13, 0], [0.19, 0.01], [0.16, 0.06], [0.125, 0.08]], 12), G1, 0.55, 0.96, -0.3, 0, 0, 0, true);
+      for (const y of [1.45, 1.95, 2.45]) P(tornito([[0.118, -0.035], [0.145, -0.02], [0.145, 0.02], [0.118, 0.035]], 12), '#6a6772', 0.55, y, -0.3, 0, 0, 0, true);
+      P(ramo([[0.66, 1.68, -0.24], [0.74, 1.72, -0.16]], [0.012, 0.02], 6), BRASS, 0, 0, 0, 0, 0, 0, true);
+      // pentolone di rame, minestra che sobbolle, coperchio appoggiato di sbieco e mestolo
+      P(tornito([[0, 0], [0.22, 0], [0.3, 0.05], [0.325, 0.14], [0.31, 0.29], [0.35, 0.315], [0.35, 0.335], [0.29, 0.33], [0.285, 0.26], [0, 0.26]], 18), '#a8623a', -0.2, 0.97, 0, 0, 0, 0, true);
+      const zuppa = new THREE.Mesh(new THREE.CircleGeometry(0.285, 18), materialeLiquido('conca', '#e0a040', 0.285));
+      zuppa.rotation.x = -Math.PI / 2;
+      zuppa.position.set(-0.2, 1.25, 0);
+      g.add(zuppa);
+      for (let k = 0; k < 5; k++) P(masso(k, 0.045, 0.03, 0.04, 10), ['#d8602a', '#8ab04a', '#e8d8a8'][k % 3], -0.2 + Math.cos(k * 2.4) * 0.15, 1.255, Math.sin(k * 2.4) * 0.15);
+      for (const sx of [-1, 1]) P(ramo([[-0.2 + sx * 0.32, 1.2, -0.07], [-0.2 + sx * 0.42, 1.22, 0], [-0.2 + sx * 0.32, 1.2, 0.07]], [0.018, 0.02, 0.018], 6), IRON, 0, 0, 0, 0, 0, 0, true);
+      P(ramo([[-0.1, 1.24, 0.08], [0.02, 1.42, 0.1], [0.13, 1.62, 0.13]], [0.02, 0.018, 0.022], 6), WOOD_L);
+      P(tornito([[0.17, 0], [0.175, 0.012], [0.1, 0.045], [0.03, 0.06], [0.035, 0.085], [0, 0.095]], 16), '#8a5030', 0.42, 0.975, 0.12, 0, 0, 0, true);
       g.userData.steam = new THREE.Vector3(-0.2, 1.5, 0);
       break;
     }
@@ -655,24 +733,60 @@ function furniture(f: Furn, quilt: THREE.Texture, stone: THREE.Texture, flames: 
       break;
     }
     case 'tavolo-rotto': {
-      // tavolo ribaltato: piano di assi con una spaccata, traverse a vista, gambe torte e cocci
-      const top = new THREE.Group();
-      for (let i = 0; i < 5; i++) {
-        if (i === 3) {
-          top.add(box((w - 0.2) * 0.42, 0.09, (d - 0.2) / 5 - 0.02, light, -(w - 0.2) * 0.29, 0, (i - 2) * ((d - 0.2) / 5)));
-          const pz = box((w - 0.2) * 0.4, 0.09, (d - 0.2) / 5 - 0.02, light, (w - 0.2) * 0.3, -0.05, (i - 2) * ((d - 0.2) / 5));
-          pz.rotation.z = -0.12;
-          top.add(pz);
-        } else top.add(box(w - 0.2 + (i % 2) * 0.06, 0.09, (d - 0.2) / 5 - 0.02, i % 2 ? wood : light, 0, 0, (i - 2) * ((d - 0.2) / 5)));
+      // tavolo crollato: spezzato a metà, un moncone ancora in piedi e l'altro caduto, assi
+      // scheggiate, traverse a vista, gambe divelte, una sedia di cocci e il lume rovesciato
+      const n = 5, dw = (d - 0.24) / n, L1 = (w - 0.2) * 0.52, L2 = (w - 0.2) * 0.46;
+      const scheggia = (gr: THREE.Group, x: number, y: number, z: number, dir: number, k: number) => {
+        // punte di legno strappato, di lunghezze diverse
+        for (let q = 0; q < 3; q++) {
+          const m = new THREE.Mesh(tornito([[0, 0], [dw * 0.16, 0], [0, 0.12 + caso(k, q, 3) * 0.2]], 4, 1, 0.45), mat(q % 2 ? '#c09058' : '#a87844'));
+          m.position.set(x, y, z + (q - 1) * dw * 0.3);
+          m.rotation.set(0, 0, dir * (-Math.PI / 2 + (caso(q, k) - 0.5) * 0.3));
+          m.castShadow = true;
+          gr.add(m);
+        }
+      };
+      const meta = (len: number, verso: number, seme: number) => {
+        const gr = new THREE.Group();
+        for (let i = 0; i < n; i++) {
+          const taglio = caso(i, seme, 5) * 0.26, l = len - taglio, z = (i - (n - 1) / 2) * dw;
+          const as = new THREE.Mesh(blocco(l, 0.075, dw - 0.018, 0.012), mat([WOOD_L, WOOD, '#8a5c38'][(i + seme) % 3]));
+          as.position.set((verso * -taglio) / 2, 0, z);
+          as.castShadow = as.receiveShadow = true;
+          gr.add(as);
+          scheggia(gr, verso * (l / 2 - taglio / 2 - 0.02), 0, z, verso, i + seme * 7);
+          for (const e of [-1, 1]) gr.add(new THREE.Mesh(tornito([[0.014, 0], [0.01, 0.008], [0, 0.01]], 6).translate(verso * (-len / 2 + 0.12), 0.037, z + e * dw * 0.28), mat(IRON)));
+        }
+        const tr = new THREE.Mesh(blocco(0.12, 0.07, d - 0.34, 0.015), mat(WOOD_D));
+        tr.position.set(-verso * (len / 2 - 0.16), -0.07, 0);
+        tr.castShadow = true;
+        gr.add(tr);
+        return gr;
+      };
+      const A = meta(L1, 1, 1), B = meta(L2, -1, 2);
+      // il moncone in piedi pende verso la rottura; l'altro è a terra, alzato solo dal bordo
+      A.position.set(-w * 0.23, 0.5, 0);
+      A.rotation.z = -0.3;
+      B.position.set(w * 0.22, 0.2, 0.06);
+      B.rotation.set(0.08, 0.1, 0.24);
+      g.add(A, B);
+      for (const sz of [-1, 1]) {
+        const m = gamba(-w / 2 + 0.24, sz * (d / 2 - 0.26), 0.6, 0.06);
+        m.rotation.z = -0.06;
+        P(blocco(0.05, 0.05, 0.05, 0.01), WOOD_D, -w / 2 + 0.24, 0.6, sz * (d / 2 - 0.26));
       }
-      for (const sx of [-1, 1]) top.add(box(0.12, 0.08, d - 0.3, dark, sx * (w / 2 - 0.35), -0.08, 0));
-      top.position.y = 0.5;
-      top.rotation.x = 1.1;
-      g.add(top);
-      P(tornito([[0, 0], [0.05, 0], [0.09, 0.3], [0.05, 0.42], [0.09, 0.5], [0.09, 0.7], [0, 0.7]], 7), WOOD_D, -w / 2 + 0.35, 0.05, 0.42, 0.2, 0, 0.1);
-      P(tornito([[0, 0], [0.05, 0], [0.09, 0.3], [0.05, 0.42], [0.09, 0.5], [0.09, 0.7], [0, 0.7]], 7), WOOD_D, w / 2 - 0.1, 0.08, 0.7, 0, 0.4, Math.PI / 2);
-      for (let i = 0; i < 8; i++) P(masso(i, 0.09, 0.03, 0.07, 8), i % 3 ? '#e8e0d0' : '#a8604a', Math.sin(i * 2.3) * 1.1, 0.025, 0.8 + Math.cos(i * 1.9) * 0.4, 0, i, 0);
-      P(tornito([[0, 0], [0.08, 0], [0.12, 0.1], [0.07, 0.2], [0.09, 0.26]], 8), '#a8604a', 0.4, 0.1, 0.95, Math.PI / 2, 0.6, 0);
+      P(ramo([[-w / 2 + 0.24, 0.25, -(d / 2 - 0.26)], [-w / 2 + 0.24, 0.25, d / 2 - 0.26]], [0.026, 0.026], 6), WOOD_D);
+      // gambe divelte, col perno strappato
+      for (const [x, z, a] of [[0.35, 0.62, 0.4], [w / 2 - 0.1, -0.5, 1.9]] as const) {
+        const l = P(tornito([[0, 0], [0.042, 0], [0.054, 0.06], [0.036, 0.11], [0.066, 0.33], [0.042, 0.44], [0.07, 0.48], [0.07, 0.58], [0.025, 0.6], [0.02, 0.68], [0, 0.7]], 9), WOOD_D, x, 0.07, z);
+        l.rotation.set(0, a, Math.PI / 2, 'YXZ');
+      }
+      // stecche, cocci di un piatto e di una brocca, lume rovesciato con la cera colata
+      for (let i = 0; i < 9; i++) P(blocco(0.1 + caso(i, 2) * 0.2, 0.018, 0.022, 0), i % 2 ? '#c09058' : '#8a5c38', (caso(i, 4) - 0.35) * 1.5, 0.012 + (i % 3) * 0.006, 0.45 + (caso(i, 9) - 0.4) * 0.8, 0, i * 1.3, 0);
+      for (let i = 0; i < 6; i++) P(tornito([[0.05, 0], [0.13, 0.022], [0.13, 0.032], [0.05, 0.012]], 4).scale(0.55 + caso(i, 1) * 0.4, 1, 0.5), '#e4dccc', Math.sin(i * 2.3) * 0.7 - 0.1, 0.012, 0.72 + Math.cos(i * 1.9) * 0.22, 0, i, 0.08);
+      P(tornito([[0, 0], [0.075, 0], [0.115, 0.08], [0.1, 0.15], [0.055, 0.21], [0.07, 0.25], [0.05, 0.25], [0.04, 0.2], [0.085, 0.14], [0, 0.04]], 13), '#a8604a', 0.62, 0.105, 0.86, Math.PI / 2, 0.6, 0);
+      P(rullo(0.028, 0.03, 0.16, 8), '#e8dcc0', -0.42, 0.035, 0.78, 0, 0.7, Math.PI / 2);
+      P(tornito([[0, 0], [0.12, 0.002], [0.08, 0.014], [0, 0.016]], 11, 1, 0.7), '#dccfae', -0.32, 0.001, 0.71);
       break;
     }
     case 'macerie': {
@@ -696,8 +810,11 @@ function furniture(f: Furn, quilt: THREE.Texture, stone: THREE.Texture, flames: 
       P(tornito([[0, 0.66], [0.16, 0.68], [0.36, 0.78], [0.48, 0.94], [0.54, 0.96], [0.54, 1.03], [0.47, 1.03], [0.42, 0.95], [0, 0.95]], 10), '#45424a', 0, 0, 0, 0, 0, 0, true);
       P(tornito([[0.27, 0.22], [0.3, 0.24], [0.27, 0.27]], 10), IRON, 0, 0, 0, 0, 0, 0, true);
       for (let i = 0; i < 7; i++) P(masso(i, 0.11, 0.08, 0.1, 9), '#2a2022', Math.cos(i * 0.9) * 0.3, 1.0, Math.sin(i * 0.9) * 0.3);
-      const coals = glow('#ff5a1a');
-      g.add(cyl(0.44, 0.44, 0.04, coals, 0, 0.99, 0, 10));
+      const coals = materialeLiquido('brace', '#ff5a1a', 0.44);
+      const letto = new THREE.Mesh(new THREE.CircleGeometry(0.44, 20), coals);
+      letto.rotation.x = -Math.PI / 2;
+      letto.position.y = 1.01;
+      g.add(letto);
       for (const [x, z, s] of [[0, 0, 1.8], [-0.2, 0.1, 1.2], [0.2, -0.1, 1.3]] as const) addFlame(x, 1.2, z, s);
       g.userData.coals = coals;
       break;
@@ -842,25 +959,69 @@ function furniture(f: Furn, quilt: THREE.Texture, stone: THREE.Texture, flames: 
       break;
     }
     case 'statua': {
-      // statua di marmo dell'eroe: piedistallo a gradoni, gambe in posa, mantello, spada al cielo e scudo
-      const m0 = '#e6e2da', m1 = '#c6beb2', m2 = '#f4f0e8';
-      P(blocco(0.94, 0.16, 0.86, 0.035), m1, 0, 0.08, 0);
-      P(blocco(0.72, 0.46, 0.64, 0.035), m0, 0, 0.39, 0);
-      P(blocco(0.84, 0.1, 0.76, 0.035), m2, 0, 0.67, 0);
-      P(blocco(0.4, 0.13, 0.03, 0.01), BRASS, 0, 0.4, 0.33, 0, 0, 0, true);
-      P(ramo([[-0.1, 1.24, 0], [-0.13, 1.0, 0.07], [-0.13, 0.73, 0.05]], [0.1, 0.08, 0.075], 7), m0);
-      P(ramo([[0.1, 1.24, 0], [0.13, 0.98, 0.0], [0.15, 0.73, -0.1]], [0.1, 0.08, 0.075], 7), m0);
-      P(tornito([[0, 0], [0.18, 0], [0.16, 0.08], [0.15, 0.14], [0.22, 0.4], [0.1, 0.52], [0, 0.52]], 9, 1, 0.72), m0, 0, 1.17, 0);
-      P(tornito([[0.21, 0], [0.18, 0.08], [0.16, 0.1]], 9, 1, 0.8), m1, 0, 1.12, 0);
-      P(tornito([[0.32, 0], [0.24, 0.5], [0.2, 0.92]], 8, 1, 0.45), m1, 0, 0.74, -0.12);
-      P(masso(6, 0.12, 0.14, 0.13, 17), m2, 0, 1.83, 0.01);
-      P(tornito([[0.13, 0], [0.12, 0.09], [0, 0.16]], 8), m1, 0, 1.86, -0.02);
-      for (const sx of [-1, 1]) P(masso(sx + 8, 0.1, 0.09, 0.1, 12), m2, sx * 0.24, 1.6, 0);
-      P(ramo([[0.25, 1.6, 0], [0.36, 1.82, 0.03], [0.32, 2.06, 0.05]], [0.075, 0.065, 0.055], 6), m0);
-      P(tornito([[0, 0], [0.055, 0], [0.05, 0.7], [0, 0.88]], 4, 1, 0.35), m2, 0.32, 2.16, 0.05, 0, 0, -0.08);
-      P(blocco(0.26, 0.05, 0.07, 0.015), m1, 0.32, 2.14, 0.05);
-      P(ramo([[-0.25, 1.58, 0], [-0.33, 1.38, 0.08], [-0.22, 1.28, 0.2]], [0.075, 0.065, 0.055], 6), m0);
-      P(tornito([[0, 0], [0.2, 0], [0.19, 0.04], [0.06, 0.07], [0, 0.09]], 10), m1, -0.27, 1.32, 0.2, Math.PI / 2 - 0.2, 0, 0.35);
+      // statua di marmo dell'eroe: piedistallo a gradoni con la targa, armatura a lame, volto e
+      // capelli scolpiti, mantello a pieghe, spada al cielo e scudo con l'umbone
+      const m0 = '#e2ded6', m1 = '#c2bab0', m2 = '#f2eee6', m3 = '#a49c94';
+      P(blocco(0.94, 0.12, 0.86, 0.03), m1, 0, 0.06, 0);
+      P(blocco(0.86, 0.06, 0.78, 0.025), m0, 0, 0.15, 0);
+      P(blocco(0.7, 0.42, 0.62, 0.02), m0, 0, 0.39, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(blocco(0.08, 0.42, 0.08, 0.02), m2, sx * 0.33, 0.39, sz * 0.29);
+      P(blocco(0.8, 0.05, 0.72, 0.02), m1, 0, 0.62, 0);
+      P(blocco(0.86, 0.07, 0.78, 0.025), m2, 0, 0.675, 0);
+      P(blocco(0.38, 0.17, 0.03, 0.012), BRASS, 0, 0.4, 0.315, 0, 0, 0, true);
+      for (let k = 0; k < 3; k++) P(blocco(0.26 - k * 0.05, 0.014, 0.012, 0), '#6a4a1a', 0, 0.445 - k * 0.045, 0.334);
+      const B0 = 0.71;
+      // gambe in posa: cosciali, ginocchiere, schinieri, calzari
+      for (const [sx, zk, za] of [[-1, 0.11, 0.09], [1, 0.0, -0.09]] as const) {
+        P(ramo([[sx * 0.09, B0 + 0.54, 0], [sx * 0.125, B0 + 0.31, zk]], [0.105, 0.075], 10), m0);
+        P(ramo([[sx * 0.125, B0 + 0.31, zk], [sx * 0.135, B0 + 0.17, (zk + za) / 2 - 0.01], [sx * 0.14, B0 + 0.05, za]], [0.07, 0.076, 0.05], 10), m1);
+        P(masso(sx + 6, 0.07, 0.065, 0.06, 16), m2, sx * 0.126, B0 + 0.31, zk + 0.035);
+        P(blocco(0.115, 0.065, 0.21, 0.03), m1, sx * 0.145, B0 + 0.033, za + 0.05, 0, sx * 0.2, 0);
+      }
+      // falda, cintura con la fibbia, corazza coi pettorali e il costolone
+      P(tornito([[0.215, 0], [0.22, 0.05], [0.19, 0.06], [0.195, 0.12], [0.165, 0.13], [0.15, 0.2]], 12, 1, 0.76), m1, 0, B0 + 0.4, 0);
+      P(tornito([[0.152, 0], [0.165, 0.02], [0.152, 0.045]], 12, 1, 0.78), m3, 0, B0 + 0.585, 0);
+      P(blocco(0.06, 0.05, 0.03, 0.01), m2, 0, B0 + 0.61, 0.13);
+      P(tornito([[0, 0], [0.145, 0], [0.14, 0.05], [0.2, 0.22], [0.215, 0.31], [0.17, 0.4], [0.08, 0.44], [0, 0.44]], 13, 1, 0.72), m0, 0, B0 + 0.62, 0);
+      for (const sx of [-1, 1]) P(masso(sx + 15, 0.088, 0.075, 0.05, 18), m2, sx * 0.082, B0 + 0.86, 0.118);
+      P(blocco(0.024, 0.2, 0.03, 0.01), m2, 0, B0 + 0.72, 0.125, -0.1);
+      // mantello: pieghe che si allargano mosse dal vento, fermate sulle spalle
+      for (let k = 0; k < 8; k++) {
+        const u = (k - 3.5) / 3.5;
+        P(ramo([[u * 0.17, B0 + 1.0, -0.08 - (1 - u * u) * 0.04], [u * 0.24 + 0.02, B0 + 0.62, -0.16 - (1 - u * u) * 0.05], [u * 0.32 + 0.06, B0 + 0.26, -0.21 - (k % 2) * 0.04], [u * 0.38 + 0.12, B0 + 0.03, -0.25 - (k % 2) * 0.03]], [0.045, 0.055, 0.062, 0.05], 7), k % 2 ? m1 : m3);
+      }
+      for (const sx of [-1, 1]) {
+        for (let k = 0; k < 3; k++) P(tornito([[0.115 - k * 0.01, 0], [0.11 - k * 0.01, 0.04], [0.06, 0.08], [0, 0.092]], 11), k === 1 ? m1 : m2, sx * (0.225 + k * 0.02), B0 + 0.97 - k * 0.045, 0, 0, 0, -sx * (0.35 + k * 0.25));
+        P(tornito([[0, 0], [0.028, 0.006], [0.022, 0.018], [0, 0.022]], 9).rotateX(Math.PI / 2), BRASS, sx * 0.15, B0 + 1.0, 0.12, 0, 0, 0, true);
+      }
+      // collo e volto: mascella, naso, orbite, barba, ciocche che ricadono
+      P(rullo(0.05, 0.06, 0.1, 9), m0, 0, B0 + 1.08, 0.0);
+      P(tornito([[0, -0.115], [0.05, -0.105], [0.085, -0.045], [0.098, 0.03], [0.085, 0.1], [0, 0.135]], 13, 0.92, 1.05), m2, 0, B0 + 1.23, 0.015);
+      P(ramo([[0, B0 + 1.265, 0.108], [0, B0 + 1.215, 0.135]], [0.012, 0.02], 5), m2);
+      for (const sx of [-1, 1]) {
+        P(blocco(0.05, 0.016, 0.03, 0.006), m1, sx * 0.04, B0 + 1.275, 0.108, 0, sx * 0.3, sx * 0.12);
+        P(new THREE.OctahedronGeometry(0.013), m3, sx * 0.038, B0 + 1.252, 0.107);
+      }
+      P(blocco(0.05, 0.009, 0.02, 0), m3, 0, B0 + 1.178, 0.108);
+      for (let k = 0; k < 5; k++) P(ramo([[(k - 2) * 0.028, B0 + 1.165, 0.085 - Math.abs(k - 2) * 0.012], [(k - 2) * 0.017, B0 + 1.09, 0.085]], [0.026, 0.008], 6), m1);
+      for (let k = 0; k < 9; k++) {
+        const a = Math.PI * (0.08 + (k / 8) * 1.84) - Math.PI / 2, c = Math.sin(a - 0.0), z = -Math.cos(a);
+        const fr = Math.max(0, z);
+        P(ramo([[0, B0 + 1.36, 0], [c * 0.085, B0 + 1.33, 0.01 - (1 - fr) * 0.0 + z * -0.085], [c * 0.118, B0 + 1.21 + (z < -0.2 ? 0.05 : 0), -z * 0.1], [c * 0.125, B0 + 1.09 + (z < -0.2 ? 0.13 : 0), -z * 0.12]], [0.03, 0.045, 0.036, 0.01], 7), k % 2 ? m1 : '#d2cbc0');
+      }
+      // braccio destro al cielo con la spada, sinistro con lo scudo
+      P(ramo([[0.25, B0 + 0.94, 0], [0.37, B0 + 1.1, 0.03]], [0.062, 0.055], 9), m0);
+      P(ramo([[0.37, B0 + 1.1, 0.03], [0.36, B0 + 1.22, 0.04], [0.32, B0 + 1.36, 0.05]], [0.055, 0.058, 0.042], 9), m1);
+      P(masso(31, 0.05, 0.048, 0.05, 16), m2, 0.317, B0 + 1.4, 0.05);
+      P(rullo(0.018, 0.018, 0.16, 8), m3, 0.317, B0 + 1.41, 0.05, 0, 0, -0.08);
+      P(ramo([[0.19, B0 + 1.505, 0.05], [0.317, B0 + 1.485, 0.05], [0.445, B0 + 1.51, 0.05]], [0.014, 0.028, 0.014], 7), m1);
+      P(tornito([[0, 0], [0.04, 0], [0.036, 0.5], [0, 0.66]], 4, 1, 0.34), m2, 0.325, B0 + 1.5, 0.05, 0, 0, -0.08);
+      P(blocco(0.01, 0.42, 0.026, 0), m3, 0.342, B0 + 1.74, 0.05, 0, 0, -0.08);
+      P(ramo([[-0.25, B0 + 0.94, 0], [-0.33, B0 + 0.74, 0.07], [-0.26, B0 + 0.64, 0.17]], [0.062, 0.056, 0.045], 9), m0);
+      const sc = (geo: THREE.BufferGeometry, c: string) => P(geo, c, -0.29, B0 + 0.62, 0.2, Math.PI / 2 - 0.15, 0, 0.4);
+      sc(tornito([[0, 0], [0.2, 0], [0.21, 0.012], [0.2, 0.026], [0.17, 0.03], [0.165, 0.022], [0, 0.05]], 20), m1);
+      sc(tornito([[0.055, 0.035], [0.05, 0.06], [0, 0.078]], 12), m2);
+      for (let k = 0; k < 8; k++) sc(tornito([[0, 0.02], [0.014, 0.024], [0, 0.04]], 7).translate(Math.cos(k * 0.785) * 0.186, 0.004, Math.sin(k * 0.785) * 0.186), m2);
       break;
     }
     case 'sarcofago': {

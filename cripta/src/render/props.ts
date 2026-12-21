@@ -1,4 +1,6 @@
 import { creaFiamma } from './fiamma';
+import { materialeLiquido } from './acqua';
+import { glowMat as luceMat, runeTex } from './fxtex';
 import * as THREE from 'three';
 import { ALTAR_INFO, type Prop } from '../game/combat';
 import { blocco, masso, ramo, rifinisci, rifinisciPezzo, rullo, tornito } from './forme';
@@ -100,20 +102,11 @@ export function buildProp(p: Prop): PropView {
         if (i % 3 === 0) root.add(mesh(masso(i + 40, 0.2, 0.06, 0.16, 10), std('#5a7a3a'), Math.cos(ang) * r, 0.3, Math.sin(ang) * r));
         root.add(rock);
       }
-      const water = new THREE.Mesh(new THREE.CircleGeometry(1.0, 20), new THREE.MeshStandardMaterial({ color: '#2fb5b0', emissive: '#1a8f8a', emissiveIntensity: 0.55, roughness: 0.15, metalness: 0.1, flatShading: true }));
+      const water = new THREE.Mesh(new THREE.CircleGeometry(1.0, 28), materialeLiquido('conca', '#5fe0d4', 1.05));
       water.rotation.x = -Math.PI / 2;
       water.position.y = 0.12;
       root.add(water);
       v.liquid.push(water);
-      // riflessi di luce sull'acqua: piccole schegge che brillano, non un anello piatto
-      for (let i = 0; i < 6; i++) {
-        const a = i * 1.9 + 0.3, r = 0.2 + (i % 3) * 0.22;
-        const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), glowMat('#c8fff7', 0.85));
-        sp.position.set(Math.cos(a) * r, 0.16, Math.sin(a) * r);
-        sp.scale.y = 0.4;
-        root.add(sp);
-        v.glow.push(sp);
-      }
       // muschio e un piccolo teschio sul bordo
       root.add(mesh(masso(7, 0.12, 0.11, 0.13, 14), std(BONE), 0.9, 0.38, 0.55));
       // un secchio di legno e un asciugamano piegato sul bordo
@@ -185,18 +178,15 @@ export function buildProp(p: Prop): PropView {
       const step = mesh(new THREE.LatheGeometry([V(1.18, 0), V(1.18, 0.05), V(1.0, 0.07), V(0.95, 0.07)], 16), stoneD);
       root.add(step);
       const water = (r: number, y: number, seg: number) => {
-        const m = new THREE.Mesh(
-          new THREE.CircleGeometry(r, seg),
-          new THREE.MeshStandardMaterial({ color: '#5a34c0', emissive: '#7a4dff', emissiveIntensity: 0.9, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.92 }),
-        );
+        const m = new THREE.Mesh(new THREE.CircleGeometry(r, seg), materialeLiquido('conca', '#9a6cff', r));
         m.rotation.x = -Math.PI / 2;
         m.position.y = y;
         m.renderOrder = 1;
         return m;
       };
-      const pool = water(0.71, 0.38, 20);
+      const pool = water(0.71, 0.38, 24);
       root.add(pool);
-      v.glow.push(pool);
+      v.liquid.push(pool);
       // colonna torniata con due anelli e una base a cipolla
       const pillar = mesh(
         new THREE.LatheGeometry([V(0.0, 0.2), V(0.2, 0.2), V(0.22, 0.3), V(0.14, 0.42), V(0.12, 0.6), V(0.17, 0.64), V(0.12, 0.68), V(0.1, 0.88), V(0.16, 0.92), V(0.12, 0.96), V(0.0, 0.96)], 10),
@@ -208,30 +198,36 @@ export function buildProp(p: Prop): PropView {
       root.add(cup);
       const top = water(0.335, 1.12, 14);
       root.add(top);
-      v.glow.push(top);
+      v.liquid.push(top);
       // quattro getti che traboccano dal bordo della coppa e cadono in vasca
-      const streamMat = glowMat('#c9a8ff', 0.8);
+      const streamMat = materialeLiquido('getto', '#b48cff', 1, 0.95);
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
         const c = Math.cos(a), sn = Math.sin(a);
         const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(c * 0.38, 1.14, sn * 0.38), new THREE.Vector3(c * 0.62, 1.12, sn * 0.62), new THREE.Vector3(c * 0.6, 0.39, sn * 0.6));
-        const jet = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.036, 5, false), streamMat);
+        const jet = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.042, 7, false), streamMat);
         root.add(jet);
-        v.glow.push(jet);
-        // schiuma dove il getto tocca l'acqua: piccole gocce, non un disco
-        for (let k = 0; k < 3; k++) {
-          const dr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035 - k * 0.006, 0), glowMat('#e2d0ff', 0.8));
-          dr.position.set(c * 0.6 + (k - 1) * 0.05 * -sn, 0.41 + k * 0.012, sn * 0.6 + (k - 1) * 0.05 * c);
-          root.add(dr);
-        }
+        v.liquid.push(jet);
+        // cerchi di schiuma dove il getto tocca l'acqua
+        const sch = new THREE.Mesh(new THREE.CircleGeometry(0.12, 14), materialeLiquido('conca', '#efe2ff', 0.12, 0.6));
+        sch.rotation.x = -Math.PI / 2;
+        sch.position.set(c * 0.6, 0.39, sn * 0.6);
+        sch.renderOrder = 2;
+        root.add(sch);
+        v.liquid.push(sch);
       }
       // teschio da cui sgorga l'acqua dell'anima, con le orbite accese
       const skull = new THREE.Group();
-      skull.add(mesh(new THREE.SphereGeometry(0.13, 8, 6), std(BONE), 0, 0, 0));
-      skull.add(mesh(new THREE.BoxGeometry(0.15, 0.07, 0.1), std(BONE), 0, -0.1, 0.03));
+      skull.add(mesh(tornito([[0, -0.07], [0.09, -0.06], [0.135, 0.02], [0.12, 0.1], [0.06, 0.15], [0, 0.16]], 12, 1, 1.12), std(BONE), 0, 0, 0));
+      skull.add(mesh(blocco(0.13, 0.05, 0.08, 0.02), std('#c9bb9c'), 0, -0.075, 0.07));
+      skull.add(mesh(blocco(0.115, 0.045, 0.07, 0.015), std(BONE), 0, -0.13, 0.065));
+      for (const ex of [-0.05, 0.05]) skull.add(mesh(masso(3, 0.034, 0.036, 0.024, 10), std('#20182c'), ex, 0.005, 0.118));
+      skull.add(mesh(new THREE.OctahedronGeometry(0.018), std('#20182c'), 0, -0.04, 0.128));
+      for (let k = 0; k < 4; k++) skull.add(mesh(new THREE.BoxGeometry(0.005, 0.05, 0.01), std('#6a5e48'), -0.036 + k * 0.024, -0.1, 0.108));
       for (const ex of [-0.045, 0.045]) {
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 5, 4), glowMat('#d9b8ff'));
-        eye.position.set(ex, 0.01, 0.115);
+        eye.position.set(ex, 0.005, 0.137);
+        eye.scale.setScalar(0.6);
         skull.add(eye);
         v.glow.push(eye);
       }
@@ -254,11 +250,10 @@ export function buildProp(p: Prop): PropView {
       for (let i = 0; i < 6; i++) root.add(mesh(masso(i, 0.1, 0.09, 0.1, 12), std(BONE), Math.cos(i * 1.05 + 0.5) * 0.7, 0.2, Math.sin(i * 1.05 + 0.5) * 0.7));
       const bowl = mesh(new THREE.CylinderGeometry(0.34, 0.2, 0.16, 10), std(IRON, { metalness: 0.5 }), 0, 0.86, 0);
       root.add(bowl);
-      const blood = new THREE.Mesh(new THREE.CircleGeometry(0.3, 12), glowMat('#b0101c'));
+      const blood = new THREE.Mesh(new THREE.CircleGeometry(0.3, 20), materialeLiquido('conca', '#e0202c', 0.3));
       blood.rotation.x = -Math.PI / 2;
       blood.position.y = 0.945;
       root.add(blood);
-      v.glow.push(blood);
       v.liquid.push(blood);
       // spuntoni e catene
       for (let i = 0; i < 4; i++) {
@@ -266,7 +261,7 @@ export function buildProp(p: Prop): PropView {
         const spike = mesh(ramo([[Math.cos(a) * 0.62, 0.15, Math.sin(a) * 0.62], [Math.cos(a) * 0.74, 0.55, Math.sin(a) * 0.74], [Math.cos(a) * 0.5, 0.98, Math.sin(a) * 0.5]], [0.09, 0.075, 0.012], 6), std(BONE));
         root.add(spike);
       }
-      const drip = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.4), glowMat('#8a0a14'));
+      const drip = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.4), glowMat('#6a0810'));
       drip.position.set(0.15, 0.55, 0.28);
       root.add(drip);
       break;
@@ -287,26 +282,78 @@ export function buildProp(p: Prop): PropView {
       const coffin = mesh(box, wood);
       coffin.rotation.x = -Math.PI / 2;
       root.add(coffin);
+      // la cassa segue i sei lati: assi in piedi, zoccolo e cornice, angolari di ferro battuto
+      const lati: [number, number][] = [[-0.22, 0.7], [0.22, 0.7], [0.36, -0.25], [0.26, -0.7], [-0.26, -0.7], [-0.36, -0.25]];
+      const ferro = std('#6a6874', { metalness: 0.55, roughness: 0.45 });
+      lati.forEach(([ax, az], i) => {
+        const [bx, bz] = lati[(i + 1) % 6];
+        const len = Math.hypot(bx - ax, bz - az), ry = -Math.atan2(bz - az, bx - ax);
+        const at = (u: number): [number, number] => [ax + (bx - ax) * u, az + (bz - az) * u];
+        const [mx, mz] = at(0.5);
+        const pz = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
+          const o = mesh(g, m, x, y, z);
+          o.rotation.y = ry;
+          root.add(o);
+        };
+        pz(blocco(len + 0.03, 0.06, 0.05, 0.012), std('#4a3228'), mx, 0.03, mz);
+        pz(blocco(len + 0.03, 0.045, 0.045, 0.012), std('#5a3e32'), mx, 0.335, mz);
+        const n = Math.max(2, Math.round(len / 0.17));
+        for (let k = 0; k < n; k++) {
+          const [x, z] = at((k + 0.5) / n);
+          pz(blocco(len / n - 0.012, 0.26, 0.035, 0.006), std(k % 2 ? '#5e4032' : '#523729'), x, 0.185, z);
+        }
+        const c = mesh(blocco(0.075, 0.34, 0.075, 0.015), ferro, ax, 0.18, az);
+        c.rotation.y = ry + 0.5;
+        root.add(c);
+      });
+      // maniglie ad anello sui fianchi
+      for (const sx of [-1, 1]) for (const hz of [-0.42, 0.18]) {
+        const x = sx * (hz < 0 ? 0.335 : 0.3);
+        root.add(mesh(rullo(0.035, 0.035, 0.02, 8).rotateZ(Math.PI / 2), ferro, x + sx * 0.02, 0.22, hz));
+        const an = mesh(new THREE.TorusGeometry(0.05, 0.012, 5, 10), ferro, x + sx * 0.035, 0.175, hz);
+        an.rotation.y = Math.PI / 2;
+        root.add(an);
+      }
       const lid = new THREE.Group();
-      const lidMesh = mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.025, bevelSegments: 1 }), std('#6a4636'));
-      // listelli in rilievo lungo il coperchio e borchie agli angoli
-      for (const lx of [-0.13, 0.13]) lid.add(mesh(blocco(0.05, 0.03, 1.16, 0.01), std('#4d352b'), lx, 0.085, 0));
-      for (const [bx, bz] of [[-0.2, -0.62], [0.2, -0.62], [-0.22, 0.62], [0.22, 0.62], [-0.31, 0.24], [0.31, 0.24]]) lid.add(mesh(new THREE.OctahedronGeometry(0.035, 0), std('#8a8a94'), bx, 0.085, -bz));
-      lidMesh.rotation.x = -Math.PI / 2;
-      lid.add(lidMesh);
-      const cross1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.7), glowMat('#9b5cff'));
-      cross1.position.set(0, 0.095, 0);
-      const cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.07), glowMat('#9b5cff'));
-      cross2.position.set(0, 0.095, 0.18);
+      const piatto = (k: number, h: number, y: number, c: string) => {
+        const s2 = new THREE.Shape();
+        lati.forEach(([x, z], i) => (i ? s2.lineTo(x * k, -z * (1 - (1 - k) * 0.45)) : s2.moveTo(x * k, -z * (1 - (1 - k) * 0.45))));
+        s2.closePath();
+        const m = mesh(new THREE.ExtrudeGeometry(s2, { depth: h, bevelEnabled: true, bevelSize: 0.022, bevelThickness: 0.02, bevelSegments: 1 }), std(c));
+        m.rotation.x = -Math.PI / 2;
+        m.position.y = y;
+        lid.add(m);
+      };
+      // coperchio a gradini: cornice, piano di assi, dorso rialzato
+      piatto(1.04, 0.03, 0.02, '#553a2e');
+      piatto(0.86, 0.035, 0.055, '#75503e');
+      piatto(0.62, 0.03, 0.095, '#64432f');
+      lati.forEach(([x, z]) => lid.add(mesh(tornito([[0.032, 0], [0.026, 0.02], [0, 0.03]], 8), std('#a8a6b2', { metalness: 0.5 }), x * 0.95, 0.07, z * 0.97)));
+      // croce d'argento annerito con l'anima viola accesa, e un teschio al centro
+      const arg = std('#8c8a98', { metalness: 0.5, roughness: 0.4 });
+      lid.add(mesh(blocco(0.085, 0.03, 0.82, 0.012), arg, 0, 0.158, 0.02), mesh(blocco(0.36, 0.03, 0.085, 0.012), arg, 0, 0.16, 0.2));
+      const cross1 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.016, 0.74), glowMat('#9b5cff'));
+      cross1.position.set(0, 0.176, 0.02);
+      const cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.016, 0.03), glowMat('#9b5cff'));
+      cross2.position.set(0, 0.177, 0.2);
       lid.add(cross1, cross2);
+      lid.add(mesh(tornito([[0.05, 0], [0.075, 0.03], [0.06, 0.075], [0, 0.095]], 10, 0.9, 1), std(BONE), 0, 0.17, 0.2));
+      lid.add(mesh(blocco(0.07, 0.035, 0.05, 0.012), std('#c9bb9c'), 0, 0.19, 0.275));
+      for (const ex of [-0.027, 0.027]) lid.add(mesh(new THREE.OctahedronGeometry(0.02), std('#1a1222'), ex, 0.232, 0.245));
       lid.position.y = 0.36;
       root.add(lid);
       v.glow.push(cross1, cross2);
-      for (const cz of [-0.35, 0.3]) {
-        const chain = mesh(new THREE.TorusGeometry(0.36, 0.025, 4, 12), std(IRON, { metalness: 0.6 }), 0, 0.22, cz);
-        chain.rotation.y = Math.PI / 2;
-        chain.scale.set(1, 0.7, 1);
-        root.add(chain);
+      // catene vere, a maglie alternate, che scavalcano il coperchio
+      for (const cz of [-0.36, 0.42]) {
+        const larg = cz < 0 ? 0.36 : 0.31;
+        for (let k = 0; k < 13; k++) {
+          const a = (k / 12) * Math.PI;
+          const an = mesh(new THREE.TorusGeometry(0.036, 0.011, 4, 7), ferro, Math.cos(a) * (larg + 0.05), 0.12 + Math.pow(Math.sin(a), 0.55) * 0.42, cz);
+          an.scale.x = 1.35;
+          an.rotation.set(0, 0, a + Math.PI / 2);
+          if (k % 2) an.rotateX(Math.PI / 2);
+          root.add(an);
+        }
       }
       root.rotation.y = (p.id % 4) * (Math.PI / 2);
       root.userData.lid = lid;
@@ -395,28 +442,75 @@ export function buildProp(p: Prop): PropView {
       root.add(mesh(new THREE.BoxGeometry(0.7, 0.2, 0.7), std(STONE), 0, 0.4, 0));
       // cavaliere inginocchiato con la spada piantata
       const s = std('#8a8790');
-      const sL = std('#a5a2ac'), sD = std('#6a6772');
-      root.add(mesh(tornito([[0, 0], [0.17, 0], [0.16, 0.14], [0.24, 0.42], [0.12, 0.55], [0, 0.56]], 8, 1, 0.7), s, 0, 0.6, 0));
-      root.add(mesh(ramo([[-0.11, 0.72, 0], [-0.15, 0.78, 0.26], [-0.14, 0.5, 0.28]], [0.1, 0.09, 0.075], 6), s));
-      root.add(mesh(ramo([[0.11, 0.7, 0], [0.13, 0.56, -0.02], [0.13, 0.54, -0.32]], [0.1, 0.09, 0.07], 6), s));
-      root.add(mesh(tornito([[0.34, 0], [0.26, 0.45], [0.18, 0.62]], 7, 1, 0.62), sD, 0, 0.5, -0.12));
-      for (const sx of [-1, 1]) {
-        root.add(mesh(masso(sx + 4, 0.14, 0.12, 0.14, 12), sL, sx * 0.24, 1.08, 0));
-        root.add(mesh(ramo([[sx * 0.26, 1.04, 0], [sx * 0.26, 0.86, 0.16], [sx * 0.05, 1.08, 0.3]], [0.085, 0.075, 0.055], 6), s));
+      const sL = std('#a9a6b0'), sD = std('#66636e'), sN = std('#403d48');
+      const Z = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+        const o = mesh(g, m, x, y, z);
+        o.rotation.set(rx, ry, rz);
+        root.add(o);
+        return o;
+      };
+      // targa con le rune sul basamento, erba e crepe del tempo
+      Z(blocco(0.46, 0.12, 0.03, 0.012), sL, 0, 0.17, 0.455);
+      for (let k = 0; k < 5; k++) Z(new THREE.BoxGeometry(0.02, 0.05 + (k % 2) * 0.02, 0.012), sN, -0.15 + k * 0.075, 0.17, 0.472, 0, 0, (k - 2) * 0.12);
+      for (const [mx, mz] of [[-0.42, 0.4], [0.38, 0.42], [0.44, -0.2]]) Z(masso(4, 0.12, 0.04, 0.09, 10), std('#4e6a36'), mx, 0.3, mz);
+      const B0 = 0.5;
+      // gamba avanti piegata, gamba dietro col ginocchio a terra: cosciali, ginocchiere, schinieri, scarpe
+      Z(ramo([[-0.1, B0 + 0.36, 0.0], [-0.14, B0 + 0.41, 0.17], [-0.15, B0 + 0.38, 0.29]], [0.115, 0.105, 0.085], 9), s);
+      Z(ramo([[-0.15, B0 + 0.36, 0.3], [-0.15, B0 + 0.2, 0.32], [-0.15, B0 + 0.05, 0.3]], [0.082, 0.085, 0.06], 9), sD);
+      Z(masso(5, 0.085, 0.08, 0.08, 15), sL, -0.15, B0 + 0.4, 0.32);
+      Z(blocco(0.12, 0.07, 0.24, 0.03), s, -0.15, B0 + 0.035, 0.36);
+      Z(ramo([[0.1, B0 + 0.36, 0], [0.14, B0 + 0.2, 0.09], [0.15, B0 + 0.08, 0.14]], [0.115, 0.1, 0.085], 9), s);
+      Z(ramo([[0.15, B0 + 0.07, 0.1], [0.15, B0 + 0.07, -0.1], [0.14, B0 + 0.06, -0.26]], [0.08, 0.082, 0.06], 9), sD);
+      Z(masso(9, 0.085, 0.075, 0.08, 15), sL, 0.15, B0 + 0.09, 0.17);
+      Z(blocco(0.11, 0.2, 0.08, 0.03), s, 0.14, B0 + 0.1, -0.3);
+      // falda di lame, corazza col costolone, gorgiera
+      Z(tornito([[0.2, 0], [0.21, 0.05], [0.185, 0.06], [0.19, 0.12], [0.16, 0.13], [0.15, 0.18]], 11, 1, 0.78), sD, 0, B0 + 0.24, 0);
+      Z(tornito([[0, 0], [0.145, 0], [0.14, 0.05], [0.2, 0.2], [0.215, 0.3], [0.17, 0.39], [0.09, 0.43], [0, 0.43]], 12, 1, 0.74), s, 0, B0 + 0.4, 0.01, 0.16);
+      Z(blocco(0.03, 0.27, 0.03, 0.01), sL, 0, B0 + 0.58, 0.185, 0.02);
+      Z(tornito([[0.1, 0], [0.115, 0.03], [0.085, 0.07]], 11), sL, 0, B0 + 0.79, 0.07, 0.2);
+      // mantello che scende a pieghe dalle spalle fino al basamento
+      for (let k = 0; k < 7; k++) {
+        const u = (k - 3) / 3;
+        Z(ramo([[u * 0.17, B0 + 0.8, -0.07 - (1 - u * u) * 0.05], [u * 0.25, B0 + 0.45, -0.17 - (1 - u * u) * 0.08], [u * 0.33, B0 + 0.03, -0.26 - (1 - u * u) * 0.12]], [0.05, 0.065, 0.085], 6), k % 2 ? sD : std('#75727d'));
       }
-      root.add(mesh(tornito([[0, 0], [0.12, 0], [0.135, 0.05], [0.125, 0.18], [0.06, 0.26], [0, 0.27]], 8), sL, 0, 1.13, 0.02));
-      root.add(mesh(new THREE.BoxGeometry(0.035, 0.16, 0.22), sD, 0, 1.36, 0));
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 0.02), glowMat('#ffe08a'));
-      visor.position.set(0, 1.25, 0.145);
+      // spallacci a tre lame e braccia che stringono l'elsa
+      for (const sx of [-1, 1]) {
+        for (let k = 0; k < 3; k++) Z(tornito([[0.125 - k * 0.012, 0], [0.12 - k * 0.012, 0.045], [0.07, 0.085], [0, 0.1]], 10), k === 1 ? s : sL, sx * (0.225 + k * 0.022), B0 + 0.76 - k * 0.05, 0.04, 0, 0, -sx * (0.35 + k * 0.25));
+        Z(ramo([[sx * 0.25, B0 + 0.74, 0.04], [sx * 0.28, B0 + 0.56, 0.15]], [0.07, 0.062], 8), s);
+        Z(masso(sx + 12, 0.066, 0.06, 0.066, 13), sL, sx * 0.285, B0 + 0.55, 0.16);
+        Z(ramo([[sx * 0.28, B0 + 0.55, 0.17], [sx * 0.17, B0 + 0.6, 0.29], [sx * 0.05, B0 + 0.65, 0.375]], [0.058, 0.06, 0.044], 8), sD);
+        Z(masso(sx + 20, 0.052, 0.045, 0.05, 13), sL, sx * 0.035, B0 + 0.655, 0.395);
+      }
+      // elmo chino: coppo, celata col naso, pennacchio di pietra
+      const testa = new THREE.Group();
+      testa.add(mesh(tornito([[0, 0], [0.095, 0], [0.12, 0.07], [0.122, 0.15], [0.085, 0.235], [0, 0.265]], 12, 0.92, 1.06), sL, 0, 0, 0));
+      testa.add(mesh(tornito([[0.108, 0], [0.132, 0.035], [0.126, 0.07]], 12, 0.92, 1.06), s, 0, -0.005, 0));
+      testa.add(mesh(blocco(0.03, 0.17, 0.035, 0.01), s, 0, 0.115, 0.125));
+      testa.add(mesh(ramo([[0, 0.17, 0.11], [0, 0.29, 0.02], [0, 0.27, -0.1], [0, 0.13, -0.17]], [0.02, 0.045, 0.05, 0.016], 7), sD));
+      for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) testa.add(mesh(new THREE.BoxGeometry(0.008, 0.045, 0.01), sN, sx * (0.035 + k * 0.022), 0.055, 0.123 - k * 0.008));
+      testa.position.set(0, B0 + 0.83, 0.09);
+      testa.rotation.x = 0.32;
+      root.add(testa);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 0.02), glowMat('#ffe08a'));
+      visor.position.set(0, B0 + 0.905, 0.232);
+      visor.rotation.x = 0.32;
       root.add(visor);
       v.glow.push(visor);
-      root.add(mesh(new THREE.BoxGeometry(0.05, 0.95, 0.03), std('#b9b6c0', { metalness: 0.5 }), 0, 0.88, 0.3));
-      root.add(mesh(new THREE.BoxGeometry(0.26, 0.04, 0.05), s, 0, 1.15, 0.3));
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.02, 4, 16), glowMat('#ffe08a', 0.8));
-      halo.position.set(0, 1.5, 0);
-      halo.rotation.x = Math.PI / 2;
+      // spada piantata nel basamento: lama con lo sguscio, elsa ricurva, impugnatura avvolta, pomo
+      const lama = std('#c4c1cc', { metalness: 0.4, roughness: 0.45 });
+      Z(tornito([[0, 0], [0.034, 0.05], [0.04, 0.56], [0, 0.56]], 4, 1, 0.38), lama, 0, B0 - 0.01, 0.42);
+      Z(blocco(0.012, 0.44, 0.034, 0), sD, 0, B0 + 0.32, 0.42);
+      Z(ramo([[-0.15, B0 + 0.6, 0.42], [0, B0 + 0.57, 0.42], [0.15, B0 + 0.6, 0.42]], [0.016, 0.03, 0.016], 7), sL);
+      Z(rullo(0.02, 0.022, 0.18, 7), sN, 0, B0 + 0.67, 0.42);
+      Z(masso(2, 0.034, 0.034, 0.034, 12), sL, 0, B0 + 0.78, 0.42);
+      // un sigillo di luce che gira piano sopra il capo
+      const halo = new THREE.Group();
+      const sig = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), luceMat(runeTex(), '#ffd879', 0.8));
+      sig.rotation.x = -Math.PI / 2;
+      halo.add(sig);
+      halo.position.y = B0 + 1.26;
       root.add(halo);
-      v.glow.push(halo);
+      v.glow.push(sig);
       v.spin.push(halo);
       root.rotation.y = Math.PI;
       break;
@@ -424,36 +518,64 @@ export function buildProp(p: Prop): PropView {
     case 'tomo': {
       v.color = '#4dff9a';
       v.mist = '#4dff9a';
-      const wood = std('#3b2a20');
-      root.add(mesh(tornito([[0, 0], [0.28, 0], [0.26, 0.07], [0.12, 0.14], [0.08, 0.4], [0.13, 0.48], [0.08, 0.56], [0.09, 0.82], [0.2, 0.9], [0, 0.9]], 8), std('#5a4030')));
-      root.add(mesh(new THREE.BoxGeometry(0.5, 0.06, 0.4), wood, 0, 0.92, 0));
+      const wood = std('#5a4030'), woodD = std('#3b2a20'), ott = std('#a8803a', { metalness: 0.6, roughness: 0.4 });
+      // leggio gotico: tre zampe ad artiglio, fusto tornito, mensola con la cornice e il fermo
+      for (let k = 0; k < 3; k++) {
+        const a = k * 2.094 + 0.52, c = Math.cos(a), sn = Math.sin(a);
+        root.add(mesh(ramo([[c * 0.05, 0.2, sn * 0.05], [c * 0.2, 0.15, sn * 0.2], [c * 0.29, 0.045, sn * 0.29], [c * 0.36, 0.03, sn * 0.36]], [0.055, 0.045, 0.04, 0.05], 7), woodD));
+        root.add(mesh(masso(k, 0.05, 0.035, 0.05, 11), ott, c * 0.36, 0.03, sn * 0.36));
+      }
+      root.add(mesh(tornito([[0, 0.12], [0.07, 0.12], [0.1, 0.19], [0.055, 0.25], [0.065, 0.31], [0.05, 0.36], [0.05, 0.56], [0.085, 0.6], [0.085, 0.64], [0.05, 0.68], [0.06, 0.78], [0.13, 0.85], [0, 0.86]], 11), wood));
+      root.add(mesh(tornito([[0.052, 0.44], [0.066, 0.46], [0.052, 0.48]], 11), ott));
       const book = new THREE.Group();
-      book.add(mesh(new THREE.BoxGeometry(0.46, 0.05, 0.34), std('#2a1a2e'), 0, 0, 0));
-      const pageL = mesh(new THREE.BoxGeometry(0.2, 0.03, 0.3), std('#d9cfae'), -0.11, 0.04, 0);
-      const pageR = mesh(new THREE.BoxGeometry(0.2, 0.03, 0.3), std('#d9cfae'), 0.11, 0.04, 0);
-      pageL.rotation.z = 0.12;
-      pageR.rotation.z = -0.12;
-      book.add(pageL, pageR);
-      const sig = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.18), glowMat('#4dff9a', 0.85));
+      book.add(mesh(blocco(0.66, 0.04, 0.48, 0.012), woodD, 0, -0.045, 0));
+      book.add(mesh(blocco(0.68, 0.06, 0.04, 0.012), wood, 0, -0.015, 0.235));
+      for (const sx of [-1, 1]) book.add(mesh(blocco(0.03, 0.05, 0.47, 0.01), wood, sx * 0.325, -0.025, 0));
+      // il tomo: copertina di pelle con gli angoli d'ottone, due blocchi di pagine arcuate
+      book.add(mesh(blocco(0.58, 0.025, 0.4, 0.01), std('#4a2350'), 0, -0.01, -0.01));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) book.add(mesh(blocco(0.07, 0.034, 0.07, 0.01), ott, sx * 0.265, -0.009, -0.01 + sz * 0.175));
+      for (const sx of [-1, 1]) {
+        for (let k = 0; k < 5; k++) {
+          const u = (k + 0.5) / 5, h = 0.03 + Math.sin(u * 2.4 + 0.25) * 0.032;
+          const pg = mesh(blocco(0.054, h, 0.36, 0.004), std(k % 2 ? '#e4d8b4' : '#dccfa8'), sx * (0.01 + u * 0.262), h / 2, -0.01);
+          pg.rotation.z = sx * (0.42 - u) * 0.35;
+          book.add(pg);
+        }
+        for (let k = 0; k < 3; k++) book.add(mesh(new THREE.BoxGeometry(0.006, 0.006, 0.365), std('#a89468'), sx * 0.276, 0.012 + k * 0.009, -0.01));
+      }
+      // nastro segnalibro che pende dal leggio
+      book.add(mesh(ramo([[0.02, 0.06, -0.15], [0.03, 0.066, 0.1], [0.05, 0.03, 0.24], [0.06, -0.12, 0.27]], [0.012, 0.012, 0.012, 0.016], 4), std('#a8283a')));
+      // le rune che si alzano dalle pagine
+      const sig = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), luceMat(runeTex(), '#4dff9a', 0.9));
       sig.rotation.x = -Math.PI / 2;
-      sig.position.y = 0.07;
+      sig.position.y = 0.1;
       book.add(sig);
-      book.position.y = 1.0;
-      book.rotation.x = -0.35;
+      book.position.y = 0.96;
+      book.rotation.x = 0.42;
       root.add(book);
       v.glow.push(sig);
       // occhio che fluttua sopra il libro
-      const eye = mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshStandardMaterial({ color: '#e8ffe8', emissive: '#4dff9a', emissiveIntensity: 0.5 }), 0, 1.35, 0);
-      const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.02), new THREE.MeshBasicMaterial({ color: '#08110a' }));
-      pupil.position.z = 0.075;
-      eye.add(pupil);
+      const eye = mesh(new THREE.SphereGeometry(0.085, 14, 10), new THREE.MeshStandardMaterial({ color: '#dff4e2', emissive: '#4dff9a', emissiveIntensity: 0.4, roughness: 0.2 }), 0, 1.35, 0);
+      const iride = new THREE.Mesh(new THREE.CircleGeometry(0.046, 16), materialeLiquido('varco', '#3dffa0', 0.05));
+      iride.position.z = 0.081;
+      const pupil = new THREE.Mesh(tornito([[0, -0.036], [0.013, 0], [0, 0.036]], 6, 1, 0.3), new THREE.MeshBasicMaterial({ color: '#08110a' }));
+      pupil.position.z = 0.084;
+      eye.add(iride, pupil);
+      // palpebre di carne scura e ciglia: un occhio strappato, non una pallina
+      for (const s of [1, -1]) {
+        const p2 = mesh(ramo([[-0.085, 0, 0.03], [-0.05, s * 0.045, 0.078], [0, s * 0.06, 0.088], [0.05, s * 0.045, 0.078], [0.085, 0, 0.03]], [0.008, 0.016, 0.019, 0.016, 0.008], 6), std('#5a2c44'));
+        eye.add(p2);
+      }
+      for (let k = 0; k < 4; k++) eye.add(mesh(ramo([[(k - 1.5) * 0.025, -0.01, -0.07], [(k - 1.5) * 0.05, -0.05, -0.13], [(k - 1.5) * 0.045, -0.13, -0.15 - (k % 2) * 0.03]], [0.014, 0.01, 0.003], 5), std('#7a2c3c')));
       root.add(eye);
       v.glow.push(eye);
       root.userData.eye = eye;
       for (const sx of [-0.3, 0.3]) {
-        root.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.18, 6), std(BONE), sx, 1.04, 0.15));
+        root.add(mesh(ramo([[sx * 0.4, 0.82, -0.02], [sx * 0.95, 0.84, -0.02], [sx * 1.25, 0.95, -0.02]], [0.02, 0.018, 0.016], 6), ott));
+        root.add(mesh(tornito([[0.02, 0], [0.06, 0.02], [0.065, 0.04], [0, 0.03]], 9), ott, sx * 1.25, 0.94, -0.02));
+        root.add(mesh(tornito([[0, 0], [0.042, 0], [0.036, 0.1], [0.044, 0.13], [0.03, 0.15], [0, 0.14]], 9), std(BONE), sx * 1.25, 0.96, -0.02));
         const f = creaFiamma('#4dff9a', 0.5);
-        f.position.set(sx, 1.18, 0.15);
+        f.position.set(sx * 1.25, 1.17, -0.02);
         root.add(f);
         v.flames.push(f);
       }
@@ -477,16 +599,15 @@ export function buildProp(p: Prop): PropView {
           v.glow.push(r);
         }
       }
-      const veil = new THREE.Mesh(new THREE.CircleGeometry(0.72, 20), new THREE.MeshBasicMaterial({ color: '#3fb8ff', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-      veil.scale.y = 1.85;
-      veil.position.y = 0.9;
+      const veil = new THREE.Mesh(new THREE.CircleGeometry(0.78, 28), materialeLiquido('varco', '#4fc4ff', 0.78, 0.96));
+      veil.scale.y = 1.75;
+      veil.position.y = 0.92;
       root.add(veil);
-      const swirl = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.62, 18, 1, 0, Math.PI * 1.4), new THREE.MeshBasicMaterial({ color: '#c8faff', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-      swirl.position.set(0, 0.9, 0.01);
-      swirl.scale.y = 1.7;
+      // un sigillo di rune che gira nel velo
+      const swirl = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), luceMat(runeTex(), '#bdf4ff', 0.5));
+      swirl.position.set(0, 0.95, 0.03);
       root.add(swirl);
-      v.glow.push(veil, swirl);
-      v.spin.push(swirl);
+      v.liquid.push(veil);
       root.userData.swirl = swirl;
       root.add(mesh(new THREE.BoxGeometry(2.0, 0.1, 0.6), std(STONE_D), 0, 0.05, 0));
       // sempre rivolto verso la telecamera, così l'arco si vede intero
@@ -504,14 +625,13 @@ export function buildProp(p: Prop): PropView {
         const a = (i / 3) * Math.PI * 2;
         root.add(mesh(new THREE.BoxGeometry(0.07, 0.3, 0.07), iron, Math.cos(a) * 0.36, 0.12, Math.sin(a) * 0.36));
       }
-      const brew = new THREE.Mesh(new THREE.CircleGeometry(0.34, 14), glowMat('#ff3d6e'));
+      const brew = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), materialeLiquido('conca', '#ff4f80', 0.34));
       brew.rotation.x = -Math.PI / 2;
       brew.position.y = 0.88;
       root.add(brew);
-      v.glow.push(brew);
       v.liquid.push(brew);
       // brace sotto il calderone
-      const coal = new THREE.Mesh(new THREE.CircleGeometry(0.3, 8), glowMat('#ff7a1a', 0.8));
+      const coal = new THREE.Mesh(new THREE.CircleGeometry(0.34, 16), materialeLiquido('brace', '#ff6a1a', 0.34));
       coal.rotation.x = -Math.PI / 2;
       coal.position.y = 0.03;
       root.add(coal);
@@ -536,7 +656,7 @@ export function buildProp(p: Prop): PropView {
       root.add(mesh(tornito([[0, 0.76], [0.14, 0.78], [0.32, 0.88], [0.42, 1.02], [0.46, 1.03], [0.46, 1.09], [0.4, 1.09], [0.36, 1.0], [0, 0.98]], 9), std('#4a4852', { metalness: 0.5 })));
       root.add(mesh(tornito([[0.24, 0.3], [0.27, 0.32], [0.24, 0.34]], 9), iron));
       for (let i = 0; i < 6; i++) root.add(mesh(masso(i + 9, 0.1, 0.07, 0.1, 9), std('#2a2024'), Math.cos(i * 1.05) * 0.26, 1.04, Math.sin(i * 1.05) * 0.26));
-      const coals = new THREE.Mesh(new THREE.CircleGeometry(0.38, 8), glowMat('#ff5a1a'));
+      const coals = new THREE.Mesh(new THREE.CircleGeometry(0.38, 18), materialeLiquido('brace', '#ff5a1a', 0.38));
       coals.rotation.x = -Math.PI / 2;
       coals.position.y = 1.05;
       root.add(coals);
@@ -938,9 +1058,18 @@ export function buildProp(p: Prop): PropView {
         ring.position.set(x * (W / 2 + 0.015), y0 + H * 0.62, 0);
         root.add(ring);
       }
-      // piastra della serratura sulla cassa, col buco della chiave
-      root.add(mesh(new THREE.BoxGeometry(0.15, 0.13, 0.025), gold, 0, y0 + H - 0.08, D / 2 + 0.012));
-      root.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.01), std('#1a1208'), 0, y0 + H - 0.085, D / 2 + 0.026));
+      // serratura: scudo sagomato con la cornice, buco della chiave, quattro borchie
+      root.add(mesh(blocco(0.19, 0.12, 0.022, 0.006), gold, 0, y0 + H - 0.085, D / 2 + 0.012));
+      root.add(mesh(tornito([[0, -0.012], [0.095, -0.012], [0.095, 0.012], [0, 0.012]], 14, 1, 0.72).rotateX(Math.PI / 2), gold, 0, y0 + H - 0.145, D / 2 + 0.012));
+      root.add(mesh(blocco(0.12, 0.1, 0.02, 0.006), std(shadeHex(trim, 0.7), { metalness: 0.6 }), 0, y0 + H - 0.1, D / 2 + 0.018));
+      root.add(mesh(rullo(0.017, 0.017, 0.012, 8).rotateX(Math.PI / 2), std('#140d06'), 0, y0 + H - 0.088, D / 2 + 0.031));
+      root.add(mesh(new THREE.BoxGeometry(0.014, 0.045, 0.012), std('#140d06'), 0, y0 + H - 0.115, D / 2 + 0.031));
+      for (const x of [-0.078, 0.078]) root.add(mesh(new THREE.OctahedronGeometry(0.013), iron, x, y0 + H - 0.045, D / 2 + 0.024));
+      // staffe a L sugli spigoli del davanti e borchie lungo le cerchiature
+      for (const x of [-1, 1]) {
+        for (const y of [y0 + 0.035, y0 + H - 0.035]) root.add(mesh(blocco(0.12, 0.05, 0.016, 0.004), iron, x * (W / 2 - 0.045), y, D / 2 + 0.01));
+        for (const y of [0.08, 0.2, 0.32]) root.add(mesh(tornito([[0.017, 0], [0.013, 0.01], [0, 0.015]], 7).rotateX(Math.PI / 2), gold, x * 0.24, y0 + y, D / 2 + 0.013));
+      }
       // fondo dorato che si vede da aperto (dentro la cassa, sotto il bordo)
       root.add(mesh(new THREE.BoxGeometry(W - 0.1, 0.02, D - 0.1), glowMat(rich ? '#9a6aff' : '#ffcf6a', 0.9), 0, y0 + H - 0.04, 0));
       // un mucchio d'oro con le gemme: si vede quando il coperchio si alza
@@ -954,30 +1083,39 @@ export function buildProp(p: Prop): PropView {
       const lid = new THREE.Group();
       lid.position.set(0, 0, D / 2);
       const R = D / 2;
-      const dome = new THREE.Mesh(new THREE.CylinderGeometry(R, R, W, 12, 1, false, 0, Math.PI), wood);
-      dome.rotation.z = Math.PI / 2;
-      dome.scale.set(0.62, 1, 1);
-      dome.castShadow = true;
-      lid.add(dome);
-      // i due fianchi del coperchio (mezzi dischi) e il bordo
+      // doghe bombate, ognuna del suo tono, e due testate piene con la cornice di ferro
+      const arco = (a: number, r: number): [number, number] => [Math.sin(a) * r * 0.63, Math.cos(a) * r];
+      const DG = 9;
+      for (let i = 0; i < DG; i++) {
+        const a = ((i + 0.5) / DG) * Math.PI, [y, z] = arco(a, R - 0.012);
+        const dg = mesh(blocco(W - 0.03, 0.03, (Math.PI * R * 0.84) / DG, 0.008), std(shadeHex(woodC, i % 2 ? 0.94 : 1.1)), 0, y, z);
+        dg.rotation.x = Math.atan2(Math.cos(a) * 0.63 * -1, Math.sin(a)) * -1;
+        lid.add(dg);
+      }
       for (const x of [-1, 1]) {
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.005, R + 0.005, 0.03, 12, 1, false, 0, Math.PI), woodD);
-        cap.rotation.z = Math.PI / 2;
-        cap.scale.set(0.64, 1, 1);
-        cap.position.x = x * (W / 2 - 0.015);
-        lid.add(cap);
+        lid.add(mesh(tornito([[0, -0.012], [R - 0.012, -0.012], [R - 0.012, 0.012], [0, 0.012]], 22, 0.6, 1).rotateZ(Math.PI / 2).translate(x * (W / 2 - 0.035), 0, 0), woodD));
+        for (let i = 0; i < 9; i++) {
+          const a = ((i + 0.5) / 9) * Math.PI, [y, z] = arco(a, R + 0.004);
+          const o = mesh(blocco(0.045, 0.03, (Math.PI * R * 0.86) / 9, 0.006), iron, x * (W / 2 - 0.02), y, z);
+          o.rotation.x = Math.atan2(Math.cos(a) * 0.63 * -1, Math.sin(a)) * -1;
+          lid.add(o);
+        }
       }
       lid.add(mesh(new THREE.BoxGeometry(W + 0.01, 0.03, D + 0.01), woodD, 0, 0.015, 0));
       // fasce di ferro sul coperchio, allineate alle cerchiature della cassa
-      for (const x of [-0.24, 0.24]) {
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.012, R + 0.012, 0.05, 12, 1, false, 0, Math.PI), iron);
-        band.rotation.z = Math.PI / 2;
-        band.scale.set(0.64, 1, 1);
-        band.position.x = x;
-        lid.add(band);
-      }
+      for (const x of [-0.24, 0.24])
+        for (let i = 0; i < 9; i++) {
+          const a = ((i + 0.5) / 9) * Math.PI, [y, z] = arco(a, R + 0.008);
+          const o = mesh(blocco(0.075, 0.022, (Math.PI * R * 0.87) / 9, 0.005), iron, x, y, z);
+          o.rotation.x = Math.atan2(Math.cos(a) * 0.63 * -1, Math.sin(a)) * -1;
+          lid.add(o);
+          // una borchia ogni due tratti
+          if (i % 2 === 0) lid.add(mesh(tornito([[0.017, 0], [0.013, 0.01], [0, 0.015]], 7).rotateX(o.rotation.x), gold, x, y + Math.sin(a) * 0.011, z + Math.cos(a) * 0.011));
+        }
       // linguetta della serratura che scende sul davanti
-      lid.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 0.02), gold, 0, -0.02, R + 0.014));
+      lid.add(mesh(blocco(0.1, 0.07, 0.022, 0.006), gold, 0, 0.02, R + 0.016), mesh(blocco(0.06, 0.09, 0.02, 0.008), gold, 0, -0.03, R + 0.02));
+      // gemma incastonata sul colmo della linguetta
+      lid.add(mesh(new THREE.OctahedronGeometry(0.024).scale(1, 1, 0.6), std(rich ? '#7ae7ff' : '#d8344a', { roughness: 0.25 }), 0, 0.022, R + 0.03));
       // borchie lungo il bordo
       for (const x of [-0.34, -0.12, 0.12, 0.34]) lid.add(mesh(new THREE.OctahedronGeometry(0.022), gold, x, 0.03, R + 0.008));
       hinge.add(lid);
@@ -1036,6 +1174,10 @@ export function animateProp(v: PropView, t: number, dt: number) {
   }
   const swirl = v.root.userData.swirl as THREE.Mesh | undefined;
   if (swirl) swirl.rotation.z -= dt * (v.used ? 0.5 : 3);
+  for (const l of v.liquid) {
+    const vita = (l.material as THREE.Material).userData.vita as { value: number } | undefined;
+    if (vita) vita.value += (dim - vita.value) * Math.min(1, dt * 3);
+  }
   // i liquidi restano fermi nel loro contenitore (prima salivano e scendevano a scatti e bucavano il bordo): brillano soltanto
   const eye = v.root.userData.eye as THREE.Mesh | undefined;
   if (eye) {

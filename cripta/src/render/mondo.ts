@@ -6,8 +6,10 @@
 import * as THREE from 'three';
 import { O, type OverworldData } from '../game/overworld';
 import type { OverworldScene } from './overworld';
-import { blocco, caso, cristallo, fasciaDi, fattoMat, Forme, luceMat, masso, metalloMat, ramo, rullo, tornito, type Fascia, type Pittura } from './forme';
+import { blocco, caso, cristallo, fasciaDi, fattoMat, Forme, luceMat, masso, metalloMat, placca, ramo, rullo, tornito, type Fascia, type Pittura } from './forme';
 import { finestra, Lato, porta } from './edifici';
+import { materialeLiquido } from './acqua';
+import { glowMat as luceFx, puffTex, runeTex } from './fxtex';
 
 /**
  * Raccoglie primitive colorate e le fonde in un'unica geometria. Le scatole e i cilindri diventano
@@ -140,7 +142,12 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
       const a = (k / 8) * Math.PI * 2;
       const px = cx + Math.sin(a) * (R1 + 0.05);
       const pz = cz + Math.cos(a) * (R1 + 0.05);
-      T.add(BOX, px, base + H1 / 2, pz, stoneD, { sx: 0.32, sy: H1, sz: 0.22, ry: a });
+      // davanti alla porta la lesena comincia sopra l'arco
+      const da = k === 0 ? 4.35 : 0;
+      const n = Math.round((H1 - da) / 0.75);
+      for (let q = 0; q < n; q++) T.f.pezzo(blocco(0.36, (H1 - da) / n - 0.012, 0.24, 0.03), px, base + da + ((q + 0.5) * (H1 - da)) / n, pz, q % 2 ? stoneD : '#857d6b', { f: 'pietra', ry: a });
+      // mensola che la regge
+      if (k === 0) T.f.pezzo(tornito([[0, -0.4], [0.1, -0.24], [0.24, -0.04], [0.27, 0], [0, 0]], 8), px, base + da, pz - 0.02, '#c8c0ae', { f: 'pietra' });
       // finestre a feritoia con la cornice di rune che brillano (non sul lato della porta)
       if (k !== 0)
         for (const y of [base + 4.5, base + 7.5]) {
@@ -151,6 +158,28 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
           TG.add(BOX, wx + Math.sin(wa) * 0.02, y + 0.55, wz + Math.cos(wa) * 0.02, '#b88aff', { sx: 0.36, sy: 0.07, sz: 0.1, ry: wa });
         }
     }
+    // paramento a conci sulle facce che si vedono: corsi sfalsati, ogni pietra col suo tono
+    const conciOtt = (R: number, y0: number, h: number, tinte: string[], salta: (y: number) => boolean) => {
+      const ap = R * Math.cos(Math.PI / 8), lato = 2 * R * Math.sin(Math.PI / 8) - 0.34, n = Math.round(h / 0.46);
+      for (let k = 0; k < 8; k++) {
+        const a = Math.PI / 8 + (k * Math.PI) / 4;
+        if (Math.cos(a) < -0.5) continue; // dietro: la camera guarda sempre da sud
+        const c = Math.cos(a), sn = Math.sin(a);
+        for (let i = 0; i < n; i++) {
+          const y = y0 + ((i + 0.5) * h) / n;
+          const larg = i % 2 ? [0.3, 0.42, 0.28] : [0.42, 0.24, 0.34];
+          let u = -lato / 2;
+          for (let q = 0; q < 3; q++) {
+            const w = larg[q] * lato, m = u + w / 2;
+            u += w;
+            if (salta(y) && Math.abs(m) < 0.42) continue;
+            const v = caso(k * 7 + q, i, 3);
+            T.f.pezzo(placca(w - 0.022, h / n - 0.022, 0.05 + v * 0.035), cx + sn * (ap + 0.012) + c * m, y, cz + c * (ap + 0.012) - sn * m, tinte[Math.floor(v * tinte.length)], { f: 'pietra', ry: a, k: 0.92 + caso(i, q, k) * 0.16, ombra: false });
+          }
+        }
+      }
+    };
+    conciOtt(R1, base + 0.18, H1 - 0.36, ['#a39b8b', '#948c7c', '#b0a898', '#9a8f80'], (y) => Math.abs(y - base - 4.5) < 0.72 || Math.abs(y - base - 7.5) < 0.72);
     // stendardi cremisi con il bordo d'oro sui quattro lati obliqui
     for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
       const bx = cx + Math.sin(a) * (R1 + 0.32);
@@ -170,7 +199,8 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
     }
     const R2 = 1.85;
     const H2 = 5.2;
-    T.add(CYL8, cx, y2 + 0.4 + H2 / 2, cz, '#ada593', { sx: R2, sy: H2, sz: R2, ry: Math.PI / 8 });
+    T.add(CYL8, cx, y2 + 0.4 + H2 / 2, cz, '#8e8676', { sx: R2, sy: H2, sz: R2, ry: Math.PI / 8 });
+    conciOtt(R2, y2 + 0.5, H2 - 0.2, ['#b4ac9a', '#a39b8a', '#c0b8a6'], (y) => Math.abs(y - y2 - 3) < 0.85);
     TM.add(CYL8, cx, y2 + 0.4 + H2, cz, gold, { sx: R2 + 0.1, sy: 0.14, sz: R2 + 0.1, ry: Math.PI / 8 });
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
@@ -238,9 +268,9 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
     ow.houses.push({ meshes: [], top, x0: tw.x0 - 0.5, x1: tw.x0 + tw.w + 0.5, z0: tw.y0 - 6, z1: tw.y0 + tw.h, fade: 1, fadeTop: 1, open: false });
     // anello di rune che gira attorno al fusto
     const RUNES = 14;
-    const runeGeo = new THREE.OctahedronGeometry(0.16, 0);
-    runeGeo.scale(1, 1.6, 0.35);
-    const runes = new THREE.InstancedMesh(runeGeo, new THREE.MeshBasicMaterial({ color: '#c9a2ff', toneMapped: false, transparent: true, opacity: 0.9 }), RUNES);
+    // sigilli di luce, non rombi: un cerchio di rune sottile per ognuno
+    const runeGeo = new THREE.PlaneGeometry(0.95, 0.95);
+    const runes = new THREE.InstancedMesh(runeGeo, luceFx(runeTex(), '#c9a2ff', 0.95), RUNES);
     runes.frustumCulled = false;
     group.add(runes);
     const dm = new THREE.Object3D();
@@ -632,35 +662,22 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
   // la cascata: un velo d'acqua che scende dalla rupe, schiuma e spruzzi nella vasca
   const cs = lm('cascata');
   if (cs) {
-    const cv = document.createElement('canvas');
-    cv.width = 32;
-    cv.height = 64;
-    const g = cv.getContext('2d')!;
-    for (let y = 0; y < 64; y++)
-      for (let x = 0; x < 32; x++) {
-        // fili d'acqua: chiari e radi su un velo azzurro trasparente
-        const v = Math.sin(x * 1.7 + Math.sin(y * 0.3) * 2) * 0.5 + 0.5;
-        const streak = v > 0.82 ? 1 : 0;
-        const a = 0.18 + v * 0.22 + streak * 0.35;
-        g.fillStyle = streak ? `rgba(225,240,255,${a})` : `rgba(${90 + v * 70},${150 + v * 60},${210 + v * 30},${a})`;
-        g.fillRect(x, y, 1, 1);
-      }
-    const tex = new THREE.CanvasTexture(cv);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.magFilter = THREE.NearestFilter;
-    tex.repeat.set(3, 2);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.7, color: '#bcd8f0', depthWrite: false, side: THREE.DoubleSide });
-    const fall = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.6, 4, 4), mat);
-    fall.position.set(cs.x + 0.5, 1.3, cs.y - 0.92);
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.75, 12, 6), materialeLiquido('cascata', '#a8d8ff', 4.6));
+    // il velo si gonfia in basso e segue la rupe: non è un telo teso
+    const fp = fall.geometry.getAttribute('position');
+    for (let i = 0; i < fp.count; i++) fp.setZ(i, (0.5 - fp.getY(i) / 2.75) ** 2 * 0.42 + Math.sin(fp.getX(i) * 2.3) * 0.07);
+    fall.position.set(cs.x + 0.5, 1.3, cs.y - 0.98);
     group.add(fall);
-    const lip = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.5), mat);
-    lip.rotation.x = -Math.PI / 2.6;
-    lip.position.set(cs.x + 0.5, 2.62, cs.y - 1.1);
+    const lip = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 0.62), materialeLiquido('cascata', '#8cc4f0', 4.5));
+    lip.rotation.x = -Math.PI / 2.5;
+    lip.position.set(cs.x + 0.5, 2.7, cs.y - 1.24);
     group.add(lip);
-    for (let i = 0; i < 6; i++) Gl.add(ICO, cs.x - 1.6 + i * 0.85, 0.06, cs.y - 0.55 + (i % 2) * 0.2, '#e8f6ff', { sx: 0.32, sy: 0.08, sz: 0.22 });
-    const N = 20;
-    const spray = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.07, 0), new THREE.MeshBasicMaterial({ color: '#e8f6ff', toneMapped: false, transparent: true, opacity: 0.8 }), N);
+    // schiuma che ribolle ai piedi e vapore d'acqua: sbuffi morbidi, non forme piene
+    const N = 34;
+    const sb = new THREE.PlaneGeometry(1, 1).rotateX(-0.95);
+    const spray = new THREE.InstancedMesh(sb, new THREE.MeshBasicMaterial({ map: puffTex(), color: '#eaf6ff', transparent: true, opacity: 0.62, depthWrite: false }), N);
     spray.frustumCulled = false;
+    spray.renderOrder = 3;
     group.add(spray);
     const dm = new THREE.Object3D();
     live.push({
@@ -668,11 +685,11 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
       z: cs.y,
       r: 26,
       fn: (t) => {
-        tex.offset.y = (t * 1.6) % 1;
         for (let i = 0; i < N; i++) {
-          const k = (t * 0.9 + i / N) % 1;
-          dm.position.set(cs.x - 1.7 + ((i * 37) % 23) / 6.5, 0.1 + Math.sin(k * Math.PI) * 0.7, cs.y - 0.7 + k * 0.9);
-          dm.scale.setScalar(1 - k * 0.7);
+          const k = (t * (0.45 + (i % 5) * 0.07) + i * 0.377) % 1;
+          const bassa = i % 3 > 0;
+          dm.position.set(cs.x - 1.72 + ((i * 37) % 45) / 10, bassa ? 0.12 + k * 0.12 : 0.2 + Math.sin(k * Math.PI) * 0.55, cs.y - 0.58 + k * (bassa ? 0.5 : 0.85));
+          dm.scale.setScalar(Math.sin(k * Math.PI) * (bassa ? 0.62 : 0.4) + 0.02);
           dm.updateMatrix();
           spray.setMatrixAt(i, dm.matrix);
         }

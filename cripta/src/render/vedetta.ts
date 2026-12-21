@@ -8,6 +8,7 @@ import type { OverworldData } from '../game/overworld';
 import { VEDETTA_H, VEDETTA_SIDE } from '../game/vedetta';
 import { BOX, CONE8, CYL6, ICO, Merge, OCTA, glowMat, solidMat, type MondoScene } from './mondo';
 import type { OverworldScene } from './overworld';
+import { placca } from './forme';
 
 /** numero intero pseudo-casuale fisso per (a, b, c): stesse pietre a ogni avvio */
 const hash = (a: number, b: number, c: number) => {
@@ -44,21 +45,20 @@ export function buildWatchtower(d: OverworldData, group: THREE.Group, ow: Pick<O
   for (let i = 0; i < C; i++) {
     const y = 0.4 + (i + 0.5) * ch;
     const w = widthAt(i);
-    T.add(BOX, cx, y, cz, stone[i % 2], { sx: w, sy: ch, sz: w });
-    // pietre sporgenti di toni diversi su ogni faccia
-    for (let f = 0; f < 4; f++) {
-      for (let k = 0; k < 3; k++) {
-        const r = hash(i, f, k);
-        const along = (r - 0.5) * (w - 1.4);
-        const len = 0.45 + hash(f, k, i) * 0.5;
-        const col = stone[2 + ((i + k + f) % 2)];
-        const off = w / 2 + 0.02;
-        if (f === 0) T.add(BOX, cx + along, y, cz + off, col, { sx: len, sy: ch * 0.8, sz: 0.06 });
-        else if (f === 1) T.add(BOX, cx + along, y, cz - off, col, { sx: len, sy: ch * 0.8, sz: 0.06 });
-        else if (f === 2) T.add(BOX, cx + off, y, cz + along, col, { sx: 0.06, sy: ch * 0.8, sz: len });
-        else T.add(BOX, cx - off, y, cz + along, col, { sx: 0.06, sy: ch * 0.8, sz: len });
+    T.add(BOX, cx, y, cz, '#6e665a', { sx: w, sy: ch, sz: w });
+    // paramento a conci veri: due filari per corso, sfalsati, sulle tre facce che si vedono
+    for (const [f, ry] of [[0, 0], [2, Math.PI / 2], [3, -Math.PI / 2]] as const)
+      for (let q = 0; q < 2; q++) {
+        const yy = y + (q - 0.5) * (ch / 2), span = w - 0.86;
+        let u = -span / 2;
+        for (let k = 0; u < span / 2 - 0.02; k++) {
+          let len = 0.42 + hash(i * 2 + q, f, k) * 0.46;
+          if (span / 2 - u - len < 0.3) len = span / 2 - u;
+          const v = hash(f + 3, k, i * 2 + q), off = w / 2 + 0.008, m = u + len / 2;
+          u += len;
+          T.f.pezzo(placca(len - 0.02, ch / 2 - 0.02, 0.05 + v * 0.045), f === 0 ? cx + m : cx + (f === 2 ? off : -off), yy, f === 0 ? cz + off : cz + (f === 2 ? -m : m), stone[Math.floor(v * 4)], { f: 'pietra', ry, k: 0.92 + hash(k, i, q) * 0.17, ombra: false });
+        }
       }
-    }
     // cantonali chiari, alternati lungo e corto
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const lx = i % 2 ? 0.7 : 0.38;

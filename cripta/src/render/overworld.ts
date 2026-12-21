@@ -9,6 +9,8 @@ import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, o
 import { abbaino, comignolo, emblema, finestra, FERRO, Lato, LEGNO, LEGNO_C, LEGNO_S, porta, tetto, timpano, vesti, type Falda } from './edifici';
 import * as N from './natura';
 import { Semina } from './semina';
+import { materialeLiquido } from './acqua';
+import { glowMat as alonM, glowTex } from './fxtex';
 import { costruisciTerreno, SFRANGIA, texRumore } from './terreno';
 import { VEDETTA_SIDE } from '../game/vedetta';
 import { barkTex, leafTex, needleTex, rockTex } from './worldtex';
@@ -785,10 +787,13 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         put(stone, fx, 0.06, z + 0.5, 0, 0, 0, f.w - 0.1, 0.12, 0.4, '#5a524a');
         put(wood, fx, 1.62, z + 0.12, 0, 0, 0, f.w + 0.1, 0.12, 0.85, '#5a3a20');
         for (const [ox, rz] of [[-0.18, 0.2], [0.16, -0.25], [0, 0]] as const) put(cyl, fx + ox, 0.18 + (ox === 0 ? 0.1 : 0), z + 0.22, 0, 0, Math.PI / 2 + rz, 0.13, 0.62, 0.13, '#4a2e18');
-        put(glowB, fx, 0.22, z + 0.26, 0, 0, 0, 0.95, 0.2, 0.36, '#ff6a1a', 1.8);
-        // bagliore del fuoco sulla bocca del camino e sul pavimento davanti
-        put(glowB, fx, 0.5, z + 0.3, 0, 0, 0, 1.0, 0.7, 0.05, '#ff8a2a', 0.9);
-        put(box, fx, 0.015, z + 0.95, 0, 0, 0, 1.8, 0.01, 0.9, '#ff9a3a', 0.55);
+        const brace = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20).scale(1.05, 0.5, 1).rotateX(-0.9), materialeLiquido('brace', '#ff5a1a', 0.5));
+        brace.position.set(fx, 0.2, z + 0.42);
+        group.add(brace);
+        // bagliore del fuoco sul pavimento davanti: un alone morbido
+        const alone = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4).rotateX(-Math.PI / 2), alonM(glowTex(), '#ff8a3a', 0.4));
+        alone.position.set(fx, 0.03, z + 1.0);
+        group.add(alone);
         for (const ox of [-0.3, 0, 0.3]) {
           const fl = flame(ox === 0 ? '#ffb030' : '#ff7a1a');
           fl.userData.s = ox === 0 ? 2.1 : 1.6;

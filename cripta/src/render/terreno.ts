@@ -480,6 +480,7 @@ vec3 suolo(int k, vec3 erba, vec2 gx, vec2 gy) {
 `;
 
 const CORPO = `
+float suErba = 0.0;
 {
   vec2 gx = dFdx(vXZ), gy = dFdy(vXZ);
   float passo = max(length(gx), length(gy));
@@ -524,6 +525,7 @@ const CORPO = `
     }
   }
   vec2 sx = gx / ${SUOLO_LATO.toFixed(1)}, sy = gy / ${SUOLO_LATO.toFixed(1)};
+  suErba = t1 == ${G.ERBA} ? 1.0 : 0.0;
   vec3 c = suolo(t1, erba, sx, sy);
   float marg = w1 - w2;
   if (w2 > 0.0 && t2 != t1) {

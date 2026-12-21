@@ -61,3 +61,89 @@ export function materialeAcqua(fondo: string, cielo: string, luci: THREE.Texture
   m.customProgramCacheKey = () => 'acqua-pozza';
   return m;
 }
+
+const RUMORE = `float gr(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float ru(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gr(i), gr(i + vec2(1.0, 0.0)), f.x), mix(gr(i + vec2(0.0, 1.0)), gr(i + vec2(1.0, 1.0)), f.x), f.y); }
+`;
+
+const LIQUIDI = {
+  // conca piena: correnti lente che si avvolgono, cerchi dove cade qualcosa, orlo scuro e menisco
+  conca: `
+    vec2 p = floor(vL.xy * 34.0) / 34.0;
+    float rr = length(p) / uRaggio;
+    float a = atan(p.y, p.x) + rr * 1.6 - t * 0.22;
+    vec2 q = vec2(cos(a), sin(a)) * rr * 3.2 + uFase;
+    float n = ru(q * 1.7 + ru(q * 2.3 + t * 0.35) * 1.6) * 0.65 + ru(q * 5.1 - t * 0.4) * 0.35;
+    vec3 c = diffuse * mix(0.2, 0.62, smoothstep(0.25, 0.8, n));
+    c += diffuse * 0.75 * smoothstep(0.55, 0.62, n) * (1.0 - smoothstep(0.62, 0.72, n));
+    c = mix(c, mix(diffuse, vec3(1.0), 0.6), smoothstep(0.76, 0.8, n) * 0.75);
+    c *= 1.0 - 0.6 * smoothstep(0.72, 1.0, rr);
+    c = mix(c, diffuse * 1.15, step(0.93, rr) * step(0.42, ru(q * 7.0 + t * 0.3)) * 0.55);
+    diffuseColor = vec4(c * (0.35 + 0.65 * uVita), diffuseColor.a);`,
+  // getto che cade: fili chiari che scorrono, più bianchi verso il basso
+  getto: `
+    float s = vUvL.x * 5.0 - t * 2.6;
+    float n = ru(vec2(vUvL.y * 9.0 + uFase, s * 1.6)) * 0.6 + ru(vec2(vUvL.y * 21.0, s * 3.4)) * 0.4;
+    vec3 c = mix(diffuse * 0.65, mix(diffuse, vec3(1.0), 0.72), smoothstep(0.42, 0.72, n + vUvL.x * 0.14));
+    diffuseColor = vec4(c * (0.4 + 0.6 * uVita), diffuseColor.a * (0.45 + 0.55 * smoothstep(0.25, 0.6, n)));`,
+  // velo di un portale: energia che gira verso il centro e un cuore profondo
+  varco: `
+    vec2 p = floor(vL.xy * 34.0) / 34.0;
+    float rr = length(p) / uRaggio;
+    float a = atan(p.y, p.x) / 6.2832;
+    float g = a * 3.0 + rr * 1.7 - t * 0.28;
+    float n = ru(vec2(sin(g * 6.2832) * 1.6 + 5.0, rr * 5.0 + t * 0.9)) * 0.6 + ru(vec2(cos(g * 6.2832) * 2.7, rr * 11.0 + t * 1.5)) * 0.4;
+    float brac = smoothstep(0.46, 0.7, n);
+    vec3 c = diffuse * mix(0.07, 0.5, rr * rr) + diffuse * brac * 0.9;
+    c = mix(c, vec3(0.9, 1.0, 1.0), smoothstep(0.7, 0.78, n) * 0.8);
+    c += diffuse * 0.8 * exp(-rr * rr * 26.0) * (0.8 + 0.2 * sin(t * 3.0));
+    diffuseColor = vec4(c * (0.35 + 0.65 * uVita), diffuseColor.a * (1.0 - smoothstep(0.9 + 0.08 * ru(vec2(a * 40.0, t * 1.3)), 1.0, rr)));`,
+  // letto di brace: tizzoni scuri con la cenere sopra, il rosso che respira nelle fessure
+  brace: `
+    vec2 p = floor((vL.xy + vL.z * 0.7) * 34.0) / 34.0 + uFase;
+    float d1 = 9.0, d2 = 9.0;
+    vec2 g = floor(p * 11.0);
+    float id = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 o = g + vec2(float(i), float(j));
+      float k = length(o + vec2(gr(o), gr(o + 17.3)) - p * 11.0);
+      if (k < d1) { d2 = d1; d1 = k; id = gr(o + 5.1); } else if (k < d2) d2 = k;
+    }
+    float respiro = 0.55 + 0.45 * sin(t * (1.1 + id * 1.6) + id * 20.0 + ru(p * 3.0) * 4.0);
+    float fess = 1.0 - smoothstep(0.05, 0.34, d2 - d1);
+    vec3 c = mix(vec3(0.05, 0.03, 0.03), diffuse * 0.45, smoothstep(0.35, 1.0, id) * respiro);
+    c = mix(c, mix(diffuse, vec3(1.0, 0.75, 0.3), 0.35 + 0.35 * respiro) * 1.25, fess * (0.55 + 0.45 * respiro));
+    c = mix(c, vec3(0.3, 0.27, 0.26), step(0.84, id) * 0.5 * (1.0 - fess));
+    diffuseColor = vec4(c * (0.35 + 0.65 * uVita), diffuseColor.a);`,
+  // cascata: lamine d'acqua che si rompono in fili e schiuma scendendo
+  cascata: `
+    vec2 p = floor(vec2(vUvL.x * uRaggio, (1.0 - vUvL.y) * 2.6) * 34.0) / 34.0;
+    float giu = 1.0 - vUvL.y;
+    float cad = p.y * (1.0 - giu * 0.22) - t * 2.5;
+    float lam = ru(vec2(p.x * 1.3 + 3.0, cad * 0.35));
+    float fili = ru(vec2(p.x * 7.0 + lam * 2.0, cad * 0.9)) * 0.55 + ru(vec2(p.x * 17.0, cad * 1.9)) * 0.45;
+    vec3 c = mix(vec3(0.03, 0.14, 0.27), diffuse * 0.62, smoothstep(0.2, 0.62, fili));
+    c = mix(c, vec3(0.86, 0.94, 1.0), smoothstep(0.6, 0.7, fili + lam * 0.12 + giu * 0.05));
+    float sch = smoothstep(0.76, 1.0, giu + (ru(vec2(p.x * 4.0, t * 2.2)) - 0.5) * 0.22);
+    c = mix(c, vec3(0.93, 0.97, 1.0), sch * (0.55 + 0.45 * ru(vec2(p.x * 11.0, p.y * 9.0 - t * 5.0))));
+    float orlo = smoothstep(0.0, 0.045, vUvL.x + (ru(vec2(cad * 1.7, 1.0)) - 0.5) * 0.05) * smoothstep(0.0, 0.045, 1.0 - vUvL.x + (ru(vec2(cad * 1.7, 8.0)) - 0.5) * 0.05);
+    diffuseColor = vec4(c, diffuseColor.a * orlo * mix(0.72, 0.97, smoothstep(0.35, 0.65, fili)));`,
+};
+
+/**
+ * Liquidi vivi per fontane, calderoni, altari e portali: `r` è il raggio della superficie (per la
+ * cascata la larghezza). `userData.vita` va da 1 (acceso) a 0 (spento): lo muove chi anima l'oggetto.
+ */
+export function materialeLiquido(tipo: keyof typeof LIQUIDI, color: THREE.ColorRepresentation, r = 1, opacity = 1): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+  m.userData.steady = true;
+  const vita = { value: 1 }, fase = { value: ((r * 97.3) % 7) + (new THREE.Color(color).r * 31) % 5 };
+  m.userData.vita = vita;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uTempo: tempoFiamme, uVita: vita, uFase: fase, uRaggio: { value: r } });
+    sh.vertexShader = 'varying vec3 vL;\nvarying vec2 vUvL;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vL = position;\n  vUvL = uv;');
+    sh.fragmentShader = 'uniform float uTempo;\nuniform float uVita;\nuniform float uFase;\nuniform float uRaggio;\nvarying vec3 vL;\nvarying vec2 vUvL;\n' + RUMORE + sh.fragmentShader.replace('#include <map_fragment>', `{\n    float t = uTempo;${LIQUIDI[tipo]}\n  }`);
+  };
+  m.customProgramCacheKey = () => 'liquido-' + tipo;
+  return m;
+}

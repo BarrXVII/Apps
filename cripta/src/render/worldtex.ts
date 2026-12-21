@@ -6,34 +6,36 @@ import { makeTex, valueNoise } from './pixel';
 // ───────────────────────── texture degli oggetti ─────────────────────────
 // Quasi grigie: il colore lo dà ogni istanza. Valore medio vicino a 1, così i colori restano quelli.
 
-/** Fogliame: foglie di 3 pixel accavallate, ognuna col lato in luce e la sua ombra sotto. */
+/** Fogliame: foglioline a mandorla accavallate, ognuna con la nervatura, il lato in luce e la sua ombra. */
 export function leafTex() {
-  const N = 32;
+  const N = 96;
   return makeTex(N, N, (px, rnd) => {
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px(x, y, 0.62 + rnd() * 0.05);
-    for (let i = 0; i < 150; i++) {
-      const cx = Math.floor(rnd() * N);
-      const cy = Math.floor(rnd() * N);
-      const k = 0.78 + rnd() * 0.18;
-      px(cx, cy, k, 0.03);
-      px(cx + 1, cy, k, 0.02);
-      px(cx, cy + 1, k * 0.9);
-      px(cx + 1, cy + 1, k * 0.8);
-      px(cx + 2, cy + 1, 0.64);
-      px(cx + 1, cy + 2, 0.56);
-      px(cx, cy + 2, 0.6);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px(x, y, 0.56 + rnd() * 0.05);
+    for (let i = 0; i < 620; i++) {
+      const cx = rnd() * N, cy = (i / 620) * N + rnd() * 9, a = rnd() * 6.28, l = 3 + rnd() * 1.8, w = l * 0.52, k = 0.74 + rnd() * 0.2;
+      const c = Math.cos(a), s = Math.sin(a);
+      for (let y = -5; y <= 5; y++)
+        for (let x = -5; x <= 5; x++) {
+          const u = (x * c + y * s) / l, v = (-x * s + y * c) / w;
+          const e = Math.abs(v) + u * u;
+          if (e <= 1) px(Math.floor(cx + x), Math.floor(cy + y), k * (Math.abs(v) < 0.22 ? 0.9 : v * c + u * s < 0 ? 1.12 : 0.92), 0.02);
+          else if (e <= 1.7 && y > 0) px(Math.floor(cx + x), Math.floor(cy + y), 0.5 + rnd() * 0.05);
+        }
     }
   }, 31);
 }
 
-/** Aghi di abete: strisce a lisca di pesce. */
+/** Aghi di abete: rametti a lisca di pesce, fitti e irregolari. */
 export function needleTex() {
-  const N = 32;
+  const N = 96;
   return makeTex(N, N, (px, rnd) => {
+    const n = valueNoise(rnd, 12);
     for (let y = 0; y < N; y++)
       for (let x = 0; x < N; x++) {
-        const ch = (x + Math.abs((y % 8) - 4)) % 4;
-        px(x, y, (ch === 0 ? 1.08 : ch === 3 ? 0.62 : 0.85) + (rnd() - 0.5) * 0.08);
+        const xx = x + (n(x / 8, y / 8) - 0.5) * 3;
+        const r = ((xx % 12) + 12) % 12, ch = (((y * 1 + Math.abs(r - 6) * 1.1) % 4) + 4) % 4;
+        const v = Math.abs(r - 6) < 0.6 ? 0.52 : ch < 1 ? 1.06 : ch < 2 ? 0.86 : ch < 3 ? 0.7 : 0.56;
+        px(x, y, v * (0.9 + n(x / 8 + 5, y / 8) * 0.2) + (rnd() - 0.5) * 0.06);
       }
   }, 37);
 }

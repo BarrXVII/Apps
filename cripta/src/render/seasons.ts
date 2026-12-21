@@ -174,7 +174,7 @@ uniform vec2 uSeasonSize;
     c = mix(c, c * uSeasonTint, green);
     // fiorellini e foglie cadute, disegnati a pixel (32 per casella): a mazzi, mai a tappeto
     float lontano = max(length(dFdx(vSeasonXZ)), length(dFdy(vSeasonXZ))) * 32.0;
-    if (uSeasonDots * green > 0.01 && lontano < 2.4) {
+    if (uSeasonDots * region * suErba > 0.01 && lontano < 2.4) {
       vec2 cella = floor(vSeasonXZ * 2.0);
       vec4 h = fract(sin(vec4(dot(cella, vec2(12.9898, 78.233)), dot(cella, vec2(39.346, 11.135)), dot(cella, vec2(73.156, 52.235)), dot(cella, vec2(26.651, 91.417)))) * 43758.5453);
       float mazzo = texture2D(uRumore, vSeasonXZ / 13.0).g;
@@ -191,8 +191,9 @@ uniform vec2 uSeasonSize;
         } else {
           // quattro petali attorno a un cuore giallo
           vec2 a = abs(p);
-          float lobi = h.w > 0.4 ? step(max(a.x, a.y), 2.0) * step(a.x + a.y, 3.0) * step(0.5, min(a.x, a.y) + step(max(a.x, a.y), 1.5)) : step(max(a.x, a.y), 1.0);
-          forma = lobi;
+          // quattro petali tondi con l'intaccatura tra l'uno e l'altro; i piccoli sono una croce di tre pixel
+          forma = h.w > 0.4 ? step(max(a.x, a.y), 2.0) * step(a.x + a.y, 3.0) * (1.0 - step(1.5, max(a.x, a.y)) * step(min(a.x, a.y), 0.5)) : step(a.x + a.y, 1.0);
+          col *= 1.0 - 0.22 * step(a.x, 0.5) * step(0.5, a.y);
           cuore = step(abs(p.x) + abs(p.y), 0.5);
           col *= 0.84 + 0.16 * step(p.y, 0.0);
         }
