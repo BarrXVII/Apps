@@ -9,8 +9,9 @@ import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, o
 import { abbaino, comignolo, emblema, finestra, FERRO, Lato, LEGNO, LEGNO_C, LEGNO_S, porta, tetto, timpano, vesti, type Falda } from './edifici';
 import * as N from './natura';
 import { Semina } from './semina';
+import { costruisciTerreno, SFRANGIA, texRumore } from './terreno';
 import { VEDETTA_SIDE } from '../game/vedetta';
-import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, rockTex } from './worldtex';
+import { barkTex, leafTex, needleTex, rockTex } from './worldtex';
 
 function rngFrom(seed: number) {
   let s = seed >>> 0 || 1;
@@ -111,8 +112,6 @@ export interface OverworldScene {
    * case: muri e tetto diventano trasparenti quando coprono l'eroe. Nelle botteghe aperte `top`
    * (tetto e muro verso la camera) si sbiadisce anche quando l'eroe è dentro.
    */
-  /** il terreno a pezzi: `tick(x, z)` a ogni fotogramma dipinge i pezzi vicini alla camera */
-  ground: GroundChunks;
   /** piante, sassi e cose ripetute: `tick` a ogni fotogramma tiene pronte quelle in vista */
   natura: Semina;
   /** parti vive del mondo nuovo (acqua della cascata, rune della torre, lucciole, pale) */
@@ -120,135 +119,9 @@ export interface OverworldScene {
   houses: { meshes: THREE.Mesh[]; top: THREE.Mesh[]; x0: number; x1: number; z0: number; z1: number; fade: number; fadeTop: number; open: boolean }[];
   /** un pezzetto per ogni materiale del mondo (anche da velato): per compilare tutto prima di giocare */
   campioni: () => THREE.Object3D[];
-  /** ridipinge il terreno dopo che il telefono ha perso la grafica */
-  restoreGround: () => void;
 }
 
 let cache: { d: OverworldData; scene: OverworldScene } | null = null;
-
-/** Dopo una perdita della grafica (telefono senza memoria, cambio di app) ridipinge il terreno. */
-export function restoreOverworldGround() {
-  cache?.scene.restoreGround();
-}
-
-/** pezzi di terreno dipinti a piena risoluzione tenuti in memoria */
-const MAX_SHARP = 9;
-
-export interface GroundChunks {
-  group: THREE.Group;
-  /** dipinge (a fette, entro un tempo) i pezzi vicini a (x, z); libera quelli lontani */
-  tick(x: number, z: number, radius?: number): void;
-  /** quanti pezzi sono dipinti a piena risoluzione */
-  sharp(): number;
-  /** dopo una perdita della grafica: ridipinge le anteprime e rifà i pezzi nitidi (le tele erano state liberate) */
-  restore(): void;
-}
-
-/**
- * Il terreno diviso in pezzi: subito un'anteprima leggera (4 pixel per casella) per tutti,
- * poi la texture vera solo per i pezzi vicini alla camera, dipinta un po' per fotogramma.
- */
-function groundChunks(d: OverworldData): GroundChunks {
-  const painter = groundPainter(d);
-  const group = new THREE.Group();
-  type Chunk = { x0: number; y0: number; nw: number; nh: number; mat: THREE.MeshStandardMaterial; low: THREE.Texture; hi: THREE.Texture | null; used: number };
-  const chunks: Chunk[] = [];
-  for (let y0 = 0; y0 < d.h; y0 += CHUNK)
-    for (let x0 = 0; x0 < d.w; x0 += CHUNK) {
-      const nw = Math.min(CHUNK, d.w - x0);
-      const nh = Math.min(CHUNK, d.h - y0);
-      const low = painter.job(x0, y0, nw, nh, GROUND_LOW).run(Infinity)!;
-      const mat = new THREE.MeshStandardMaterial({ map: low, roughness: 1 });
-      // tanti quadratini e non due triangoli enormi: la mappatura affine anni '90 deformerebbe tutto
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(nw, nh, Math.ceil(nw / 2), Math.ceil(nh / 2)), mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x0 + nw / 2, 0, y0 + nh / 2);
-      m.receiveShadow = true;
-      m.userData.season = 'terreno';
-      group.add(m);
-      chunks.push({ x0, y0, nw, nh, mat, low, hi: null, used: 0 });
-    }
-  let busy: { c: Chunk; job: ReturnType<typeof painter.job> } | null = null;
-  // pezzo appena dipinto: si mette sul terreno al fotogramma dopo (il caricamento sulla scheda
-  // grafica costa) e in quel fotogramma non si dipinge niente, così i due costi non si sommano
-  let ready: { c: Chunk; tex: THREE.Texture } | null = null;
-  let rest = 0;
-  let clock = 0;
-  let first = true;
-  const dist = (c: Chunk, x: number, z: number) => {
-    const dx = Math.max(c.x0 - x, 0, x - (c.x0 + c.nw));
-    const dz = Math.max(c.y0 - z, 0, z - (c.y0 + c.nh));
-    return Math.hypot(dx, dz);
-  };
-  return {
-    group,
-    sharp: () => chunks.filter((c) => c.hi).length,
-    restore() {
-      busy = null;
-      first = true;
-      for (const c of chunks) {
-        c.hi?.dispose();
-        c.hi = null;
-        c.low.dispose();
-        c.low = painter.job(c.x0, c.y0, c.nw, c.nh, GROUND_LOW).run(Infinity)!;
-        c.mat.map = c.low;
-      }
-    },
-    tick(x, z, radius = 34) {
-      clock++;
-      for (const c of chunks) if (c.hi && dist(c, x, z) <= radius) c.used = clock;
-      if (ready) {
-        const { c, tex } = ready;
-        ready = null;
-        c.hi = tex;
-        c.used = clock;
-        c.mat.map = tex;
-        rest = 1;
-        // troppi pezzi nitidi: si libera quello usato meno di recente (torna l'anteprima)
-        const sharp = chunks.filter((k) => k.hi);
-        if (sharp.length > MAX_SHARP) {
-          const old = sharp.reduce((a, b) => (a.used <= b.used ? a : b));
-          old.hi!.dispose();
-          old.hi = null;
-          old.mat.map = old.low;
-        }
-        first = false;
-        return;
-      }
-      if (rest > 0) {
-        rest--;
-        first = false;
-        return;
-      }
-      if (!busy) {
-        // il pezzo più vicino ancora sfocato
-        let best: Chunk | null = null;
-        let bd = radius;
-        for (const c of chunks) {
-          if (c.hi) continue;
-          const dd = dist(c, x, z);
-          if (dd <= bd) (bd = dd), (best = c);
-        }
-        if (best) busy = { c: best, job: painter.job(best.x0, best.y0, best.nw, best.nh, 1) };
-      }
-      if (busy) {
-        // al primo fotogramma il pezzo sotto i piedi si dipinge tutto: niente terreno sfocato all'avvio
-        // poco per volta (3 ms): il pezzo arriva un po' dopo, ma il gioco non singhiozza
-        const now = first && dist(busy.c, x, z) === 0;
-        const tex = busy.job.run(now ? Infinity : 3);
-        if (tex) {
-          if (now) {
-            busy.c.hi = tex;
-            busy.c.used = clock;
-            busy.c.mat.map = tex;
-          } else ready = { c: busy.c, tex };
-          busy = null;
-        }
-      }
-      first = false;
-    },
-  };
-}
 
 /** Costruisce il mondo una volta sola (dipingere il terreno costa): poi lo riusa. */
 export function buildOverworld(d: OverworldData, flame: (color: string) => THREE.Mesh): OverworldScene {
@@ -264,9 +137,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95, ...extra });
 
   // terreno: a pezzi di CHUNK caselle (una texture unica sarebbe troppo grande per i telefoni)
-  const ground = groundChunks(d);
-  group.add(ground.group);
-  const restoreGround = () => ground.restore();
+  group.add(costruisciTerreno(d).mesh);
   // bordo del mondo: un prato scuro tutto intorno, così oltre la mappa non c'è il vuoto
   const skirt = new THREE.Mesh(new THREE.PlaneGeometry(d.w + 80, d.h + 80, 28, 24), std('#1d2a18'));
   skirt.rotation.x = -Math.PI / 2;
@@ -301,7 +172,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     g.fillStyle = '#00ff00';
     // dove serve la superficie: solo i quadretti d'acqua e quelli con una pozzanghera
     const surf = new Uint8Array(d.w * d.h);
-    for (let i = 0; i < surf.length; i++) surf[i] = d.ground[i] === G.ACQUA ? 1 : 0;
+    for (let i = 0; i < surf.length; i++) if (d.ground[i] === G.ACQUA) for (const j of [i, i - 1, i + 1, i - d.w, i + d.w, i - d.w - 1, i - d.w + 1, i + d.w - 1, i + d.w + 1]) if (j >= 0 && j < surf.length) surf[j] = 1;
     for (let y = 0; y < d.h; y++)
       for (let x = 0; x < d.w; x++) {
         const k = d.ground[y * d.w + x];
@@ -334,6 +205,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         THREE.UniformsLib.fog,
         {
           tMask: { value: null },
+          uRumore: { value: null },
+          uLati: { value: new THREE.Vector2(d.w, d.h) },
           time: { value: 0 },
           lDir: { value: new THREE.Vector3(0, 1, 0) },
           lCol: { value: new THREE.Color(1, 1, 1) },
@@ -351,6 +224,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       fog: true,
     });
     waterMat.uniforms.tMask.value = water;
+    waterMat.uniforms.uRumore.value = texRumore();
     waterMat.userData.steady = true;
     // un rettangolo per ogni tratto di riga con acqua o pozzanghere, non un velo su tutta la
     // mappa: il resto del prato non paga il disegno dell'acqua
@@ -1831,7 +1705,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       }
     return out;
   };
-  return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, natura, mondo, campioni, restoreGround };
+  return { group, lamps, water, waterMat, smoke, houses: houseFades, natura, mondo, campioni };
 }
 
 /**
@@ -1895,6 +1769,8 @@ void main() {
 
 const WATER_FRAG = /* glsl */ `
 uniform sampler2D tMask;
+uniform sampler2D uRumore;
+uniform vec2 uLati;
 uniform float time;
 uniform vec3 lDir;
 uniform vec3 lCol;
@@ -1907,8 +1783,11 @@ varying vec3 vW;
 #include <fog_pars_fragment>
 
 void main() {
-  vec3 m = texture2D(tMask, vUv).rgb;
-  float water = smoothstep(0.3, 0.62, m.r);
+  // la riva segue gli stessi frastagli del terreno, pixel per pixel
+  vec2 ps = (floor(vW.xz * 32.0) + 0.5) / 32.0;
+  vec2 mos = ${SFRANGIA};
+  vec3 m = texture2D(tMask, vec2(ps.x + mos.x, uLati.y - ps.y - mos.y) / uLati).rgb;
+  float water = smoothstep(0.44, 0.6, m.r);
   // le pozzanghere crescono quando piove e si restringono asciugandosi
   float pud = smoothstep(0.55 - 0.3 * wet, 0.72 - 0.3 * wet, m.g) * (1.0 - water);
   float a = water + pud;

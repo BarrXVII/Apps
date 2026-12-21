@@ -29,7 +29,7 @@ import { VeinLayer } from './veins';
 import { veinSpots } from '../game/veins';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
-import { buildOverworld, restoreOverworldGround, type OverworldScene } from './overworld';
+import { buildOverworld, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
@@ -369,7 +369,6 @@ export class GameView {
     // Il telefono può perdere la grafica (memoria piena, app in secondo piano). three.js la
     // ricrea da solo, ma le texture dipinte e poi liberate (il terreno) vanno ridipinte.
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
-    canvas.addEventListener('webglcontextrestored', () => restoreOverworldGround());
     // ombre del sole e della luna solo nel mondo aperto, per alberi, case e rocce: sotto i
     // personaggi resta la macchia scura degli anni '90
     this.renderer.shadowMap.enabled = true;
@@ -1588,7 +1587,6 @@ export class GameView {
     else this.night += ((1 - day) - this.night) * Math.min(1, dt * 2);
     const n = this.night;
     this.sky.update(dt, this.camTarget.x, this.camTarget.z, this.time, false);
-    this.ow.ground.tick(this.camTarget.x, this.camTarget.z);
     this.ow.mondo.animate(this.time, dt, this.camTarget.x, this.camTarget.z);
     const L = this.sky.look();
     // colori riusati: nessun oggetto nuovo a ogni fotogramma
