@@ -16,6 +16,7 @@ import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 import { applyTalentStats, talentFx, type TalentFx } from './talents';
 import { petDown, petResting, updatePet, type PetApi, type PetFx, type PetState } from './pets';
 import { vigilioSpecial } from './vigilio';
+import { caravanStep, type CarState, type CarView } from './caravan';
 import { BARRU, CALL_R, GIVE_UP_R, MIST, STEP_HEAR_R, WAKE_R, barruAt, barruSpecial, nearVillage } from './barru';
 import { ARMOR_DR, ELITE_ROAM_CHANCE, eliteName, pickTrait, SUMMON_EVERY, SUMMON_MAX, TRAITS, VAMP_LEECH, type EliteTrait } from './elites';
 import { rankStats } from './rematch';
@@ -255,6 +256,7 @@ export type GameEvent =
   | { k: 'suono'; s: SoundId }
   | { k: 'scuoti'; amount: number }
   /** Barrù, il gigante errante: un passo (scuote la camera di chi è vicino), il richiamo da lontano, l'entrata, una fase nuova, il gesto "ma che vuoi?", la caduta */
+  | { k: 'carovana'; what: 'partenza' | 'scorta' | 'assalto' | 'salvi' | 'paga'; x: number; z: number; to: RegionId; coins?: number; hp?: number; p2?: boolean }
   | { k: 'gigante'; what: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'gesto' | 'pestone' | 'masso' | 'caduta'; id: number; x: number; z: number; ph?: number; foot?: number; tx?: number; tz?: number }
   /** scia di un attacco in mischia: arco davanti a chi colpisce */
   | { k: 'fendente'; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
@@ -789,6 +791,10 @@ export class World {
   roamClock: (() => number) | null = null;
   /** Barrù può essere in giro? (no se battuto da meno di un giorno) */
   barruBack: (() => boolean) | null = null;
+  /** la carovana in viaggio (caravan.ts): cosa si disegna (anche all'amico) */
+  car: CarView | null = null;
+  /** chi ospita la fa muovere: lo stato intero (lo stesso oggetto di `car`) */
+  carSim: CarState | null = null;
   private barruStep = 0;
   private barruFoot = 0;
   private barruCalled = false;
@@ -1533,7 +1539,7 @@ export class World {
     for (let i = 0; i < 6; i++) this.move(u, ((dx / l) * amount) / 6, ((dz / l) * amount) / 6);
   }
 
-  private wake(u: Unit) {
+  wake(u: Unit) {
     if (u.awake) return;
     u.awake = true;
     u.returning = 0;
@@ -2863,13 +2869,14 @@ export class World {
       for (const d of due) d.fn();
     }
     if (this.open) this.updateCamps(dt);
+    if (this.open && this.carSim) caravanStep(this, this.carSim, dt);
     const hx = this.hero.x;
     const hz = this.hero.z;
     const h2 = this.p2?.hero;
     for (const u of [...this.units]) {
       if (u.dead || u === this.hero || u === h2) continue;
       // nel mondo aperto i mostri lontani e tranquilli restano fermi: non costano nulla
-      if (this.open && !u.awake && !u.returning && Math.abs(u.x - hx) + Math.abs(u.z - hz) > 30 && (!h2 || Math.abs(u.x - h2.x) + Math.abs(u.z - h2.z) > 30)) continue;
+      if (this.open && !u.awake && !u.returning && u.defId !== BARRU && Math.abs(u.x - hx) + Math.abs(u.z - hz) > 30 && (!h2 || Math.abs(u.x - h2.x) + Math.abs(u.z - h2.z) > 30)) continue;
       this.tickStatus(u, dt);
       if (u.dead) continue;
       if (u.kind === 'compagno') updatePet(this, u, dt);

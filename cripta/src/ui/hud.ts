@@ -893,7 +893,9 @@ export class Hud {
         this.bossRank.title = elite ? elite.desc : boss.rank ? rankLabel(boss.rank) : '';
       }
       const nm = elite ? boss.ename ?? ENEMY_BY_ID[boss.defId].name : ENEMY_BY_ID[boss.defId].name;
-      this.bossName.textContent = nm + (boss.boss && boss.hp < boss.maxHp * 0.5 ? ' — infuriato!' : '');
+      // da infuriato i nomi lunghi con titolo ("Barrù, il Gigante delle Nebbie") tengono solo il nome, così la scritta non si taglia
+      const mad = boss.boss && boss.hp < boss.maxHp * 0.5;
+      this.bossName.textContent = mad ? `${nm.length > 20 && nm.includes(',') ? nm.slice(0, nm.indexOf(',')) : nm} — infuriato!` : nm;
       const bk = Math.max(0, boss.hp / boss.maxHp);
       this.bossFill.style.width = `${bk * 100}%`;
       if (bk < this.bossPct - 0.0005) this.bossTrail.style.transition = 'width 0.6s ease-in 0.4s';

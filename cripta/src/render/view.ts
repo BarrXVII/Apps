@@ -30,6 +30,7 @@ import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
 import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitefx';
+import { CaravanView } from './carovana';
 import { BarruFx, animateBarru, isBarruRig } from './barru';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
@@ -329,6 +330,8 @@ export class GameView {
   private skillFx: SkillFx;
   /** Barrù, il gigante errante: orme, nebbia, masso, caduta (render/barru.ts) */
   private barruFx: BarruFx;
+  /** la carovana in viaggio (render/carovana.ts) */
+  private carView: CaravanView;
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.overlay = overlay;
@@ -352,6 +355,10 @@ export class GameView {
       shake: (a) => (this.trauma = Math.min(1, this.trauma + a * (this.calm ? 0.3 : 1) * this.shakeMul)),
       lowFx: () => this.lowFx,
       dispose: (rig) => this.disposeRig(rig),
+    });
+    this.carView = new CaravanView(this.scene, {
+      spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
+      lowFx: () => this.lowFx,
     });
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
@@ -928,6 +935,7 @@ export class GameView {
     this.props.clear();
     for (const d of this.dying) this.disposeRig(d.rig);
     this.barruFx.clear();
+    this.carView.clear();
     for (const p of this.poofs) this.disposeRig(p.rig);
     this.poofs = [];
     this.dying = [];
@@ -1811,6 +1819,7 @@ export class GameView {
     // aure dei campioni e dei boss di grado
     g.add(warmAura());
     for (const o of this.barruFx.warmObjects()) g.add(o);
+    for (const o of this.carView.warmObjects()) g.add(o);
     for (const o of this.skillFx.warmObjects()) g.add(o);
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
     // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
@@ -3093,6 +3102,7 @@ export class GameView {
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
     this.barruFx.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
+    this.carView.frame(dt, w.open ? w.car : null, this.camTarget.x, this.camTarget.z, this.camera.quaternion);
     if (this.ow) this.frameWorld(dt, w);
     this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
     this.festaFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
