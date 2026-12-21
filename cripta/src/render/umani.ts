@@ -42,6 +42,11 @@ const HEAD_ROWS = [
   { y: 0.84, w: 0.58, d: 0.6, n: 2, z: -0.05 },
 ];
 
+/** Viso fine: guance e mento più stretti (cambia solo sotto gli occhi, il resto della testa è uguale). */
+const HEAD_FINE = HEAD_ROWS.map((r, i) => ({ ...r, w: r.w * [0.72, 0.8, 0.91, 0.985, 1, 1, 1][i] }));
+/** eroi col viso fine */
+const DOLCI = new Set(['lia', 'nina', 'selene', 'mira', 'ada', 'vesper', 'fiamma', 'astra', 'nerea', 'dagna', 'zaira', 'thalassa']);
+
 /** Punto sulla testa: azimut 0 = davanti, altezza in raggi, sollevato di `lift` raggi. */
 function onHead(R: number, az: number, y: number, lift: number): V3 {
   const top = 0.98;
@@ -90,7 +95,7 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
   const add = (...m: THREE.Object3D[]) => head.add(...m);
   if (mode !== 'coperta') {
     // calotta: aderente alla testa, con l'attaccatura alta sulla fronte e bassa sulla nuca
-    const L = under ? 0.0 : style === 'rasati' ? 0.04 : mode === 'cappello' ? 0.07 : 0.1;
+    const L = under ? 0.0 : style === 'boccoli' ? 0.16 : style === 'rasati' ? 0.04 : mode === 'cappello' ? 0.07 : 0.1;
     const rows: [number, number, number, number, number][] = [
       // y, w, d, z, luce
       [-0.62, 0.62, 0.44, -0.42, 0.7],
@@ -172,6 +177,9 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
         add(lock(k, R, [[a, y0, 0.08], [a, (y0 + y1) / 2, 0.28], [a, y1, l]], 0.44, t < 0 ? lo : c, 0.5));
       for (const x of [-1, 1]) add(lock(k, R, [[x * 0.4, 0.92, 0.05], [x * 0.9, 0.92, 0.25], [x * 1.3, 0.78, 0.45]], 0.34, hi, 0.55));
       break;
+    case 'boccoli':
+      boccoli(k, head, sway, R, c);
+      break;
     case 'chignon':
       fringe([[0.05, -0.68, 0.32, 1.2, 1], [0.05, -1.0, 0.0, 0.8, 0], [0.12, 0.62, 0.32, 1.2, 0], [0.14, 1.0, 0.0, 0.8, -1]]);
       add(k.loft([{ p: [0, R * 0.62, -R * 0.52], w: R * 0.3, l: 0.8 }, { p: [0, R * 0.86, -R * 0.66], w: R * 0.46 }, { p: [0, R * 1.14, -R * 0.8], w: R * 0.44, l: 1.12 }, { p: [0, R * 1.3, -R * 0.88], w: R * 0.24, l: 1.2 }], c, undefined, { seg: 9 }));
@@ -187,7 +195,7 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
         const a = (0.5 - u) * 2;
         const y = -2.15 + v * 2.55 + (1 - v) * (Math.abs(Math.sin(u * 13)) * 0.3 + Math.abs(a) * 0.35);
         const bow = Math.sin(v * Math.PI) * 0.12;
-        return [a * R * (0.72 + bow + v * 0.16), y * R, (-0.5 + a * a * 0.42 - bow + Math.cos(u * 25) * 0.035) * R];
+        return [a * R * (0.72 + bow + v * 0.16), y * R, (-0.5 + (1 - v) * 0.3 + a * a * 0.42 - bow + Math.cos(u * 25) * 0.035) * R];
       },
       8, 5, R * 0.2, c, (u, v) => (0.72 + v * 0.42) * (Math.cos(u * 25) > 0 ? 1.08 : 0.92),
     );
@@ -195,6 +203,85 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
     head.add(back);
     sway.push(back);
   }
+}
+
+/**
+ * Un boccolo: una ciocca sola che scende lungo la sua curva avvitandosi, piena nelle spire e
+ * stretta tra l'una e l'altra; le spire prendono la luce, i solchi restano scuri.
+ */
+function boccolo(k: Kit, R: number, path: readonly V3[], w: number, c: string, turns: number, ph: number) {
+  const n = Math.round(turns * 4) + 2;
+  const pts = curve(path.map(([x, y, z]) => [x * R, y * R, z * R] as V3), n);
+  return k.loft(
+    pts.map((p, i) => {
+      const u = i / n;
+      const a = ph + u * turns * Math.PI * 2;
+      const e = Math.min(1, u * 4) * w * 0.36 * R;
+      const fat = (u < 0.12 ? 0.75 : u > 0.86 ? 1 - (u - 0.86) * 5.6 : 1) * (0.88 + 0.2 * Math.sin(a * 1 + 0.8));
+      return { p: [p[0] + Math.cos(a) * e, p[1], p[2] + Math.sin(a) * e] as V3, w: Math.max(0.012, w * fat) * R, l: 0.92 + 0.26 * Math.sin(a + 0.8) };
+    }),
+    c,
+    undefined,
+    { seg: 5, side: [1, 0, 0] },
+  );
+}
+
+/** Ricci lunghi e voluminosi: corona di boccoli dalla riga, frangia spettinata, ciocche davanti sul petto e cascata sulla schiena. */
+function boccoli(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, c: string) {
+  const hi = mix(c, '#8a5430', 0.42), mid = mix(c, '#6a4028', 0.22), lo = shade(c, 0.66);
+  const H = (az: number, y: number, l: number): V3 => { const p = onHead(1, az, y, l); return p; };
+  // volume sulla testa, a raggiera dalla riga: è quello che si vede dall'alto
+  for (const [az, y1, w, col, ph] of [[1.25, 0.1, 0.25, mid, 0], [1.95, -0.15, 0.27, hi, 1], [2.55, -0.2, 0.28, c, 2], [3.14, -0.2, 0.28, hi, 0.5], [-2.55, -0.2, 0.28, mid, 1.5], [-1.95, -0.15, 0.27, c, 2.5], [-1.35, -0.1, 0.27, hi, 0.8], [2.2, 0.35, 0.24, mid, 3], [-2.25, 0.35, 0.24, hi, 0.2], [3.0, 0.4, 0.25, c, 1.1]] as const)
+    head.add(boccolo(k, R, [H(az * 0.8, 0.95, 0.08), H(az, 0.62, 0.16), H(az, y1 + 0.22, 0.2), H(az, y1, 0.16)], w, col, 1.6, ph));
+  // frangia riccia: ciuffi corti che scendono storti sulla fronte
+  for (const [a0, a1, y1, w, col, ph] of [[0.25, 0.62, 0.42, 0.17, c, 0], [0.12, 0.24, 0.46, 0.16, hi, 1.4], [-0.05, -0.16, 0.42, 0.17, mid, 2.6], [-0.2, -0.52, 0.36, 0.18, hi, 0.4], [-0.4, -0.86, 0.22, 0.19, c, 1.8], [0.5, 0.95, 0.3, 0.18, mid, 3]] as const)
+    head.add(boccolo(k, R, [H(a0, 0.92, 0.12), H((a0 + a1) / 2, 0.72, 0.2), H(a1, y1, 0.13)], w, col, 1.1, ph));
+  // davanti: due boccoli per lato, dalle tempie fin sul petto, sopra la pelliccia
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group();
+    at(g, 0, 0.25 * R, 0.1 * R);
+    g.userData.sway = -0.22;
+    const P = (x: number, y: number, z: number): V3 => [s * x, y - 0.25, z - 0.1];
+    g.add(boccolo(k, R, [P(0.86, 0.5, 0.36), P(1.02, 0.0, 0.42), P(0.9, -0.55, 0.62), P(0.72, -1.15, 0.94), P(0.6, -1.85, 0.94)], 0.2, s > 0 ? mid : hi, 3.6, s));
+    g.add(boccolo(k, R, [P(0.98, 0.42, 0.06), P(1.16, -0.1, 0.12), P(1.06, -0.62, 0.42), P(0.93, -1.05, 0.72), P(0.84, -1.52, 0.86)], 0.21, s > 0 ? hi : c, 3, s + 2));
+    head.add(g);
+    sway.push(g);
+  }
+  // dietro: la cascata oltre le spalle, adagiata sul cappuccio abbassato
+  const back = new THREE.Group();
+  at(back, 0, 0.1 * R, -0.75 * R);
+  back.userData.sway = 0.4;
+  const B = (x: number, y: number, z: number): V3 => [x, y - 0.1, z + 0.75];
+  for (const [x, y1, col, ph] of [[-0.92, -1.02, hi, 0], [-0.56, -1.4, c, 1.2], [-0.2, -1.6, hi, 2.4], [0.18, -1.52, mid, 0.6], [0.54, -1.42, hi, 1.8], [0.9, -1.05, c, 3]] as const)
+    back.add(boccolo(k, R, [B(x * 0.86, 0.3, -0.72 + Math.abs(x) * 0.3), B(x * 1.12, -0.35, -1.0 + Math.abs(x) * 0.32), B(x * 1.1, y1 * 0.62, -1.4 + Math.abs(x) * 0.36), B(x * 1.02, y1, -1.58 + Math.abs(x) * 0.34)], 0.24, col, 3, ph));
+  // fondo scuro tra un boccolo e l'altro: niente buchi, e i ricci chiari staccano
+  back.add(k.loft([{ p: [0, 0.1 * R, 0.25 * R], w: 0.72 * R, d: 0.3 * R }, { p: [0, -0.5 * R, -0.12 * R], w: 0.88 * R, d: 0.24 * R }, { p: [0, -0.95 * R, -0.5 * R], w: 0.84 * R, d: 0.16 * R }, { p: [0, -1.25 * R, -0.62 * R], w: 0.6 * R, d: 0.12 * R }], lo, undefined, { seg: 10 }));
+  head.add(back);
+  sway.push(back);
+}
+
+/** Il cappuccio del parka abbassato: la sacca di stoffa sulla schiena e il collare di pelliccia folta attorno al collo. */
+function cappuccioGiu(k: Kit, body: THREE.Group, s: Skin, top: number, tw: number) {
+  const c = s.main;
+  // sacca: si affloscia dietro le spalle
+  body.add(k.loft([{ p: [0, top - 0.3, -0.18], w: tw * 0.5, d: 0.035, l: 0.7 }, { p: [0, top - 0.2, -0.235], w: tw * 0.86, d: 0.075, l: 0.86 }, { p: [0, top - 0.09, -0.225], w: tw * 0.98, d: 0.095, l: 1.02 }, { p: [0, top - 0.01, -0.16], w: tw * 0.84, d: 0.08, l: 1.18 }], c, undefined, { seg: 12 }));
+  // pelliccia: un cordone soffice con tre file di ciuffi larghi, beige e marrone chiaro
+  const half: V3[] = [[0.075, top - 0.13, 0.205], [0.15, top - 0.06, 0.165], [0.215, top - 0.015, 0.07], [0.238, top - 0.01, -0.06], [0.215, top - 0.05, -0.19], [0.12, top - 0.135, -0.3], [0, top - 0.165, -0.325]];
+  const all = [...half, ...half.slice(0, -1).reverse().map(([x, y, z]) => [-x, y, z] as V3)];
+  const path = curve(all, 26);
+  const furs = [s.trim, mix(s.trim, '#f4e4c4', 0.55), shade(s.trim, 0.74), mix(s.trim, '#f4e4c4', 0.3)];
+  body.add(k.loft(path.map((p, i) => ({ p, w: 0.06 * (0.9 + 0.14 * Math.sin(i * 2.1)), d: 0.056, l: 0.9, c: furs[i % 4] })), s.trim, undefined, { seg: 7, side: [0, 1, 0] }));
+  const C = new THREE.Vector3(0, top - 0.02, -0.03);
+  for (let j = 0; j < 2; j++)
+    for (let i = 0; i < 25; i++) {
+      const p = path[i + (j ? 1 : 0)];
+      const o = new THREE.Vector3(p[0] - C.x, 0, p[2] - C.z).normalize();
+      const up = (j ? 0.75 : 0.05) - (p[2] < -0.12 ? 0.45 : 0);
+      const l = (0.105 + ((i * 7) % 4) * 0.011) * (p[2] < -0.12 ? 0.72 : 1);
+      const d = new THREE.Vector3(o.x, up - 0.25, o.z).normalize();
+      const sw = ((i * 5) % 3 - 1) * 0.018;
+      body.add(k.loft([{ p: [p[0] + d.x * 0.012, p[1] + d.y * 0.012, p[2] + d.z * 0.012], w: 0.044, d: 0.036, l: 0.85 }, { p: [p[0] + d.x * l * 0.6 + sw * 0.5 * o.z, p[1] + d.y * l * 0.6, p[2] + d.z * l * 0.6 - sw * 0.5 * o.x], w: 0.037, d: 0.027 }, { p: [p[0] + d.x * l + sw * o.z, p[1] + d.y * l - 0.016, p[2] + d.z * l - sw * o.x], w: 0.006, l: 1.15 }], furs[(i * 3 + j) % 4], undefined, { seg: 5, side: [-o.z, 0, o.x] }));
+    }
 }
 
 /** Ciocca laterale che scende davanti all'orecchio fino a `y1` raggi. */
@@ -213,6 +300,9 @@ interface FaceOpt {
   masked: boolean;
   /** abitanti: tratti più marcati, si leggono dall'alto */
   readable: boolean;
+  /** spessore delle sopracciglia e orecchini a cerchio, per chi ce li ha */
+  brow?: number;
+  hoops?: boolean;
   /** viso di bambino: occhi grandi e guance piene */
   soft: boolean;
 }
@@ -220,7 +310,7 @@ interface FaceOpt {
 /** Il viso: occhi grandi con ciglia scure, sopracciglia, naso, guance e bocca. Tutti ritagli sulla pelle. */
 function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): THREE.Group {
   const { R, skin: s, face } = o;
-  const pr = profile(HEAD_ROWS);
+  const pr = profile(face.has('dolce') ? HEAD_FINE : HEAD_ROWS);
   const surf = (x: number, y: number) => onProfile(pr, x / R, y / R)[2] * R;
   const put = (g: THREE.Object3D, geo: THREE.BufferGeometry, m?: MatOpt) => g.add(k.geo(geo, m));
   const dec = (g: THREE.Object3D, pts: [number, number][], lift: number, c: string, m?: MatOpt, sh?: (x: number, y: number) => number) => put(g, decal(pts, surf, lift, c, sh), m);
@@ -229,6 +319,7 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): THREE.Group {
   const blush = mix(s.skin, '#e0483c', 0.42);
   const angry = face.has('cicatrice') || face.has('benda');
   const lady = face.has('trucco');
+  const dolce = face.has('dolce') || lady;
   const big = (o.readable ? 1.08 : 1) * (o.soft ? 1.08 : 1);
   const ex = 0.41 * R;
   const ey = -0.03 * R;
@@ -263,13 +354,20 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): THREE.Group {
         dec(head, oval(ix + ew * 0.26, iy + eh * 0.36, ew * 0.22, eh * 0.18, 2, 6), 0.026, '#ffffff', { emissive: '#ffffff', ei: 0.7 });
         dec(head, oval(ix - ew * 0.26, iy - eh * 0.4, ew * 0.12, eh * 0.09, 2, 5), 0.026, '#ffffff', { emissive: '#ffffff', ei: 0.35 });
       }
-      lash(head, x, 0, lady ? 0.13 : 0.1, 0.024, lady ? 0.05 : 0);
+      lash(head, x, 0, dolce ? 0.13 : 0.1, 0.024, dolce ? 0.055 : 0);
+      // ciglia: due punte all'angolo esterno
+      if (dolce && !s.eyes)
+        for (const [d, l] of [[0, 0.1], [0.07, 0.07]] as const) {
+          const a: [number, number] = [x * (ex / R + (ew / R) * (1.12 - d * 1.2)), (ey + eh * 0.86) / R + d * 0.7];
+          const b: [number, number] = [a[0] + x * l, a[1] + l * 0.55];
+          rib(head, x > 0 ? [a, b] : [b, a], 0.04, 0.0265, line, x > 0 ? 1 : 0.3, x > 0 ? 0.3 : 1);
+        }
       if (lady) dec(head, oval(c[0] + x * ew * 0.1, c[1] + eh * 1.22, ew * 0.95, eh * 0.2, 2, 8, x * -0.12), 0.006, mix(s.trim, s.skin, 0.25));
       // sopracciglio: più spesso verso il naso; inclinato in giù se il tipo è un duro
       const by = 0.46 + (o.readable ? 0.02 : 0);
-      const tilt = angry ? 0.1 : o.soft ? -0.05 : -0.02;
+      const tilt = angry ? 0.1 : o.soft || dolce ? -0.05 : -0.02;
       const b: [number, number][] = [[x * 0.18, by - tilt], [x * 0.42, by + 0.05], [x * 0.66, by - 0.03 + tilt * 0.4]];
-      rib(head, x > 0 ? b : b.reverse(), lady ? 0.075 : 0.12, 0.012, browC, x > 0 ? 0.9 : 0.35, x > 0 ? 0.35 : 0.9);
+      rib(head, x > 0 ? b : b.reverse(), o.brow ?? (dolce ? 0.07 : 0.12), 0.012, browC, x > 0 ? 0.9 : 0.35, x > 0 ? 0.35 : 0.9);
     }
     if (!o.masked) dec(head, oval(x * 0.6 * R, -0.34 * R, 0.16 * R, 0.085 * R, 2, 8), 0.0075, blush);
     // orecchie: una conchiglia attaccata alla testa, col cavo più scuro
@@ -282,20 +380,21 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): THREE.Group {
   if (!o.masked) {
     // naso: un piccolo cuneo che esce dalla faccia, con la luce sul dorso
     const nz = surf(0, -0.2 * R);
-    const nw = lady || o.soft ? 0.075 : 0.105;
+    const nw = dolce || o.soft ? 0.07 : 0.105;
     head.add(k.loft([{ p: [0, 0.02 * R, surf(0, 0) - 0.02 * R], w: 0.035 * R, l: 1.06 }, { p: [0, -0.14 * R, nz + 0.05 * R], w: nw * 0.8 * R, d: 0.07 * R, l: 1.1 }, { p: [0, -0.24 * R, nz + 0.05 * R], w: nw * R, d: 0.08 * R, l: 0.98 }, { p: [0, -0.3 * R, nz - 0.01 * R], w: nw * 0.7 * R, d: 0.05 * R, l: 0.72 }], s.skin, undefined, { seg: 6 }));
-    const lip = lady ? '#9c1c3c' : mix(dark, '#5a1a1c', 0.55);
+    const lip = lady ? '#9c1c3c' : dolce ? mix('#c04a58', s.skin, 0.12) : mix(dark, '#5a1a1c', 0.55);
     if (face.has('sorriso')) {
       // risata a bocca aperta: denti sopra, lingua sotto
       dec(head, [[-0.27, -0.42], [0.27, -0.42], [0.2, -0.58], [0.08, -0.66], [-0.08, -0.66], [-0.2, -0.58]].map(([x, y]) => [x * R, y * R]), 0.008, '#4a1418');
       dec(head, [[-0.24, -0.425], [0.24, -0.425], [0.2, -0.49], [-0.2, -0.49]].map(([x, y]) => [x * R, y * R]), 0.013, '#fbf6ee');
       dec(head, oval(0, -0.605 * R, 0.1 * R, 0.04 * R, 2, 7), 0.013, '#d8606a');
       rib(head, [[-0.33, -0.37], [-0.2, -0.42], [0, -0.43], [0.2, -0.42], [0.33, -0.37]], 0.05, 0.017, lip);
+      if (dolce) rib(head, [[-0.2, -0.585], [-0.09, -0.665], [0.09, -0.665], [0.2, -0.585]], 0.055, 0.017, lip, 0.5, 0.5);
     } else {
       const c = angry ? -0.03 : 0.045;
       const w = o.readable ? 0.24 : 0.2;
       rib(head, [[-w, -0.5 + c], [-w * 0.5, -0.515], [0, -0.52], [w * 0.5, -0.515], [w, -0.5 + c]], o.readable ? 0.085 : 0.075, 0.01, lip, 0.5, 0.5);
-      if (lady) dec(head, oval(0, -0.555 * R, 0.1 * R, 0.035 * R, 2, 7), 0.009, mix(lip, s.skin, 0.25));
+      if (dolce) dec(head, oval(0, -0.555 * R, 0.1 * R, 0.035 * R, 2, 7), 0.009, mix(lip, s.skin, 0.25));
       else dec(head, oval(0, -0.6 * R, 0.13 * R, 0.022 * R, 2, 7), 0.004, mix(s.skin, dark, 0.5));
     }
   }
@@ -349,7 +448,8 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): THREE.Group {
       rib(head, x > 0 ? [[0.3, -0.36], [0.5, -0.38]].map(([a, b]) => [a, b + 0.02]) as [number, number][] : [[-0.5, -0.36], [-0.3, -0.34]], 0.03, 0.0065, dark);
     }
   }
-  if (face.has('orecchini')) for (const x of [-1, 1]) head.add(at(k.sph(R * 0.09, '#e8ecf4', METAL, 6), x * 1.1 * R, -0.3 * R, 0.0));
+  if (face.has('orecchini') && o.hoops) for (const x of [-1, 1]) head.add(at(k.mesh(new THREE.TorusGeometry(R * 0.12, R * 0.028, 5, 12), '#f0cc60', { ...METAL, emissive: '#a87818', ei: 0.35 }), x * 1.12 * R, -0.36 * R, 0.02 * R, 0, Math.PI / 2 - x * 0.5, 0));
+  else if (face.has('orecchini')) for (const x of [-1, 1]) head.add(at(k.sph(R * 0.09, '#e8ecf4', METAL, 6), x * 1.1 * R, -0.3 * R, 0.0));
 
   // ── smorfia di dolore: sopra il viso normale, nascosta finché non arriva un colpo ──
   const pain = new THREE.Group();
@@ -447,14 +547,14 @@ function hat(k: Kit, h: Hat, s: Skin, R: number, sway: THREE.Object3D[], shell: 
       for (const x of [-1, 1]) g.add(horn([[x * 0.95, 0.55, -0.05], [x * 1.45, 0.75, -0.1], [x * 1.62, 1.25, -0.05]], 0.2, dk, METAL, 6, mix(s.trim, '#ffffff', 0.3)));
       return g;
     }
-    case 'cappuccio':
-    case 'parka': {
+    case 'parka':
+      // il cappuccio del parka sta abbassato sulle spalle: lo cuce il corpo (cappuccioGiu)
+      return null;
+    case 'cappuccio': {
       // cappuccio: stoffa che abbraccia la testa, orlo che incornicia il viso e punta che ricade dietro
-      const parka = h === 'parka';
       const c = s.main;
       const open = (a: number, y: number, l: number): V3 => onHead(R, a, y, l);
-      const L = parka ? 0.15 : 0.15;
-      const bulge = parka ? 0.03 : 0.1;
+      const L = 0.15;
       // il guscio parte dall'orlo (davanti) e gira dietro la testa: u = attorno, v = dal collo alla cima
       const edge = 0.92;
       g.add(k.geo(sheet((u, v) => {
@@ -462,7 +562,7 @@ function hat(k: Kit, h: Hat, s: Skin, R: number, sway: THREE.Object3D[], shell: 
         const a0 = edge - Math.max(0, v - 0.62) * 1.55 - Math.max(0, 0.2 - v) * 0.8;
         const a = a0 + (1 - u) * (Math.PI * 2 - a0 * 2);
         const back = Math.pow(Math.sin((1 - u) * Math.PI), 2);
-        const p = open(a, Math.min(0.96, y), L + back * bulge * Math.sin(Math.min(1, v * 1.1) * Math.PI));
+        const p = open(a, Math.min(0.96, y), L + back * 0.1 * Math.sin(Math.min(1, v * 1.1) * Math.PI));
         return [p[0] * (v < 0.15 ? 0.94 : 1), p[1], p[2]];
       }, 12, 7, 0.05 * R, c, (u, v) => (0.68 + v * 0.45) * (0.86 + 0.14 * Math.cos(u * 25)))));
       // chiusura in cima, tonda
@@ -476,30 +576,13 @@ function hat(k: Kit, h: Hat, s: Skin, R: number, sway: THREE.Object3D[], shell: 
         const p = open(az * 0.92, Math.max(-0.88, Math.min(0.9, y)), L + 0.03);
         return p;
       });
-      if (parka) {
-        // corona di pelo: ciuffi che partono dall'orlo e si aprono a raggiera
-        const furs = [s.trim, shade(s.trim, 1.25), shade(s.trim, 0.72), '#efe2c4'];
-        const n = 34;
-        for (let i = 0; i < n; i++) {
-          const f = (i / n) * 12;
-          const j = Math.floor(f);
-          const m = f - j;
-          const a = rim[j], b = rim[(j + 1) % 13];
-          const p: V3 = [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m];
-          const len = Math.hypot(p[0], p[1]) || 1;
-          const ux = p[0] / len, uy = p[1] / len;
-          const ln = (0.3 + ((i * 7) % 5) * 0.05) * R * (uy < -0.6 ? 0.55 : 1);
-          const tw = ((i * 5) % 3 - 1) * 0.12 * R;
-          g.add(k.loft([{ p: [p[0] - ux * 0.05 * R, p[1] - uy * 0.05 * R, p[2] - 0.05 * R], w: 0.2 * R, l: 0.8 }, { p: [p[0] + ux * ln * 0.45 - uy * tw * 0.4, p[1] + uy * ln * 0.45 + ux * tw * 0.4, p[2] + (i % 2 ? 0.14 : 0.0) * R], w: 0.19 * R }, { p: [p[0] + ux * ln - uy * tw, p[1] + uy * ln + ux * tw, p[2] + (i % 2 ? 0.1 : -0.12) * R], w: 0.03 * R, l: 1.15 }], furs[(i * 5) % 4], undefined, { seg: 5, side: [-uy, ux, 0] }));
-        }
-      } else {
+      {
         g.add(k.loft([...rim].map((p, i) => ({ p: [p[0], p[1], p[2] + 0.03 * R] as V3, w: 0.085 * R, d: 0.06 * R, l: 0.9 + 0.25 * Math.sin((i / 12) * Math.PI) })), mix(c, s.trim, 0.45), undefined, { seg: 5, side: [1, 0, 0], a: null, b: null }));
         // punta floscia che ricade sulla schiena
         g.add(k.loft(curve([[0, 0.86 * R, -0.55 * R], [0, 0.95 * R, -1.15 * R], [0, 0.62 * R, -1.62 * R], [0, 0.12 * R, -1.7 * R]], 5).map((p, i) => ({ p, w: [0.6, 0.48, 0.34, 0.22, 0.13, 0.04][i] * R, d: [0.5, 0.42, 0.3, 0.2, 0.12, 0.04][i] * R, l: 1.05 - i * 0.07 })), c, undefined, { seg: 8 }));
       }
       // il cappuccio finisce in una mantellina che gira attorno al collo
       g.add(k.loft([{ p: [0, -1.12 * R, -0.05 * R], w: 0.98 * R, d: 0.78 * R, l: 0.75 }, { p: [0, -0.92 * R, -0.08 * R], w: 0.9 * R, d: 0.78 * R }, { p: [0, -0.74 * R, -0.12 * R], w: 0.74 * R, d: 0.7 * R, l: 1.05 }], c, undefined, { seg: 14 }));
-      if (parka) g.add(k.loft([{ p: [0, -1.16 * R, -0.05 * R], w: 1.01 * R, d: 0.81 * R }, { p: [0, -1.08 * R, -0.05 * R], w: 1.0 * R, d: 0.8 * R }], shade(c, 0.6), undefined, { seg: 14 }));
       return g;
     }
     case 'cappello-mago': {
@@ -993,7 +1076,12 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
       body.add(at(k.box(0.022, 0.04, 0.016, '#c8ced8', METAL), ...on(0.008, Y(0.35), 0.03 + (chest === 'piumino' ? 0.016 : 0))));
       if (chest === 'piumino') {
         for (const x of [-1, 1]) body.add(at(k.box(0.1, 0.02, 0.016, dk), ...on(x * tw * 0.58, Y(0.07), 0.034), 0, x * 0.4, x * 0.25));
-        body.add(k.geo(sheet((u, v) => { const a = 0.42 + (1 - u) * (Math.PI * 2 - 0.84); const r = 0.125 + Math.sin(v * Math.PI) * 0.014; return [Math.sin(a) * r * 1.15, Y(0.415) + v * 0.1, Math.cos(a) * r - 0.006]; }, 12, 3, 0.024, shade(main, 0.95), (_u, v) => 0.75 + v * 0.45)));
+        if (hatKind === 'parka') {
+          // dolcevita nero sotto la giacca, automatici sulla patta e il cappuccio abbassato
+          body.add(k.loft([{ p: [0, Y(0.4), 0.0], w: 0.12, d: 0.12, l: 0.8 }, { p: [0, Y(0.455), 0.0], w: 0.096, d: 0.094 }, { p: [0, Y(0.52), -0.004], w: 0.088, d: 0.086, l: 1.25 }], '#1e1c22', undefined, { seg: 11, b: 0.001 }));
+          for (const y of [0.29, 0.18, 0.07, -0.03]) body.add(at(k.sph(0.0115, '#d8dee8', METAL, 6), ...on(-0.035, Y(y), 0.028)));
+          cappuccioGiu(k, body, s, TOP, tw);
+        } else body.add(k.geo(sheet((u, v) => { const a = 0.42 + (1 - u) * (Math.PI * 2 - 0.84); const r = 0.125 + Math.sin(v * Math.PI) * 0.014; return [Math.sin(a) * r * 1.15, Y(0.415) + v * 0.1, Math.cos(a) * r - 0.006]; }, 12, 3, 0.024, shade(main, 0.95), (_u, v) => 0.75 + v * 0.45)));
       }
       const bc = s.badge ?? s.trim;
       if (chest === 'felpa') {
@@ -1139,6 +1227,8 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
       g.add(at(k.sph(0.013, s.trim, METAL, 5), side * 0.066 * f, -0.3, 0.012));
     }
     g.add(hand(k, side, -0.35, metalHand ? mix(IRON, '#ffffff', 0.08) : s.skin, metalHand ? METAL : undefined, big ? 1.14 : 1));
+    // unghie smaltate di rosso
+    if (hatKind === 'parka') for (let i = 0; i < 3; i++) g.add(at(k.sph(0.0125, '#d01c30', { rough: 0.3 }, 5), (i - 1) * 0.031, -0.424, 0.066));
     if (ex.has('spallacci')) {
       // spallaccio a lame: la cupola e due lamine che scendono sul braccio
       const p = new THREE.Group();
@@ -1195,13 +1285,14 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
   // ── testa ──
   const face = new Set<string>(def.face ?? []);
   if (ex.has('barba')) face.delete('barbetta');
+  if (!readable && DOLCI.has(def.id)) face.add('dolce');
   const look = def.look ?? LOOKS[def.id] ?? { hair: 'corti' as HairStyle, color: shade(s.second, 0.7), iris: '#4a3020' };
   const head = new THREE.Group();
   at(head, 0, TOP + headR * 0.86, 0);
   head.add(k.loft([{ p: [0, -headR * 1.12, -0.012], w: 0.074, l: 0.68 }, { p: [0, -headR * 0.7, -0.004], w: 0.07, l: 0.78 }], s.skin, undefined, { seg: 8 }));
-  head.add(k.loft(HEAD_ROWS.map((r, i) => ({ p: [0, r.y * headR, r.z * headR] as V3, w: r.w * headR, d: r.d * headR, n: r.n, l: [0.78, 0.88, 0.97, 1.02, 1.05, 1.06, 1.08][i] })), s.skin, undefined, { seg: 18, a: headR * 0.05, b: headR * 0.14 }));
+  head.add(k.loft((face.has('dolce') ? HEAD_FINE : HEAD_ROWS).map((r, i) => ({ p: [0, r.y * headR, r.z * headR] as V3, w: r.w * headR, d: r.d * headR, n: r.n, l: [0.78, 0.88, 0.97, 1.02, 1.05, 1.06, 1.08][i] })), s.skin, undefined, { seg: 18, a: headR * 0.05, b: headR * 0.14 }));
   const masked = ex.has('maschera');
-  const pain = faceOf(k, head, { R: headR, skin: s, hairC: look.color, iris: look.iris, face, masked, readable, soft: tiny && !face.has('trucco') && !face.has('rughe') && !face.has('baffi') });
+  const pain = faceOf(k, head, { R: headR, skin: s, hairC: look.color, iris: look.iris, face, masked, readable, brow: look.hair === 'boccoli' ? 0.095 : undefined, hoops: look.hair === 'boccoli', soft: tiny && !face.has('trucco') && !face.has('rughe') && !face.has('baffi') });
   head.add(pain);
   if (masked) {
     // maschera di stoffa che fascia naso e mento seguendo il viso, col bordo chiaro e il nodo dietro
@@ -1210,7 +1301,7 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
   if (ex.has('barba')) beard(k, head, headR, look.color);
   const helm = worn.get('elmo');
   const crown = !!helm && helm.id.startsWith('corona');
-  const closedIn = ['cappuccio', 'velo', 'pelle-lupo', 'parka'].includes(hatKind);
+  const closedIn = ['cappuccio', 'velo', 'pelle-lupo'].includes(hatKind);
   const softHelm = !!helm && !crown && /cappuccio/.test(helm.id);
   const mode = helm ? (crown ? 'cappello' : softHelm ? 'coperta' : 'fascia') : closedIn ? 'coperta' : hatKind === 'elmo' ? 'fascia' : ['cappello-mago', 'cilindro', 'cuoco', 'corona'].includes(hatKind) ? 'cappello' : 'libera';
   const closed = hatKind === 'elmo-chiuso' && !helm;

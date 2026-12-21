@@ -29,6 +29,8 @@ export function buildGolem(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin
   body.add(pietra(k, T, main, { n: 3.6, seg: 12 }));
   const P = profile(T.map(([y, w, d, z]) => ({ y, w, d, z, n: 3.6 })));
   const z = (x: number, y: number) => onProfile(P, x, y)[2];
+  // dove si allaccia un'armatura: davanti alla lapide, che sporge dal petto
+  body.userData.petto = { P, y0: 0.5, y1: 0.93, w: 0.3, lift: 0.078 };
   // lapide in rilievo sul petto, con la cima tonda, la croce accesa e il nome inciso
   const slab = (u: number, v: number): V3 => {
     const a = (u - 0.5) * 2;
@@ -100,6 +102,7 @@ export function buildDragon(k: Kit, root: THREE.Group, body: THREE.Group, s: Ski
   const T = [[0.27, 0.2, 0.2, 0, 0.72], [0.38, 0.29, 0.29, 0.02, 0.88], [0.54, 0.31, 0.31, 0.03, 1], [0.7, 0.265, 0.26, 0.02, 1.06], [0.84, 0.19, 0.185, 0.02, 1.1], [0.97, 0.145, 0.15, 0.04, 1.12]] as const;
   body.add(k.loft(T.map(([y, w, d, z, l]) => ({ p: [0, y, z] as V3, w, d, l })), main, undefined, { seg: 14 }));
   const P = profile(T.map(([y, w, d, z]) => ({ y, w, d, z, n: 2 })));
+  body.userData.petto = { P, y0: 0.5, y1: 0.88, w: 0.2, lift: 0.04 };
   // placche della pancia: fasce larghe sovrapposte come tegole
   for (let i = 0; i < 7; i++) {
     const y0 = 0.31 + i * 0.088;

@@ -7,7 +7,7 @@ import { MOSTRI } from './mostri';
 import { offhand, weapon } from './armi';
 import { buildDragon, buildGolem } from './bestie';
 import { torretta } from './mostri3';
-import { loft, type LoftOpts, type Ring } from './forme';
+import { loft, onProfile, sheet, type LoftOpts, type Profile, type Ring, type V3 } from './forme';
 import type { HeroDef, Skin, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
 import type { GearDef } from '../game/gear';
@@ -365,41 +365,54 @@ function dressBeast(k: Kit, worn: Map<string, GearDef>, rig: Rig): Rig {
     const sz = b.getSize(new THREE.Vector3());
     const c = b.getCenter(new THREE.Vector3());
     const r = Math.max(sz.x, sz.z) * 0.5;
+    const top = b.max.y;
     if (elmo.id.startsWith('corona')) {
-      head.add(at(k.cyl(r * 0.7, r * 0.75, r * 0.25, elmo.color, METAL, 10), c.x, b.max.y + r * 0.08, c.z));
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        head.add(at(k.cone(r * 0.1, r * 0.35, elmo.trim, glow(elmo), 4), c.x + Math.sin(a) * r * 0.68, b.max.y + r * 0.35, c.z + Math.cos(a) * r * 0.68));
-      }
+      // corona: cerchio svasato con le punte che nascono dal bordo
+      const n = 7;
+      head.add(k.geo(sheet((u, v) => { const t = -u * Math.PI * 2; const pk = Math.pow(Math.abs(Math.cos(u * n * Math.PI)), 1.6); const q = r * (0.7 + v * 0.14); return [c.x + Math.sin(t) * q, top - r * 0.12 + v * r * (0.28 + pk * 0.42), c.z + Math.cos(t) * q]; }, n * 4, 2, r * 0.06, elmo.color, (_u, v) => 0.75 + v * 0.5), METAL));
+      head.add(at(k.mesh(new THREE.OctahedronGeometry(r * 0.16), elmo.trim, { emissive: elmo.trim, ei: 1.3 }), c.x, top + r * 0.04, c.z + r * 0.78));
     } else {
-      const dome = k.mesh(new THREE.SphereGeometry(r * 0.85, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), elmo.color, METAL);
-      head.add(at(dome, c.x, b.max.y - sz.y * 0.3, c.z));
-      head.add(at(k.cyl(r * 0.88, r * 0.9, r * 0.12, elmo.trim, glow(elmo), 10), c.x, b.max.y - sz.y * 0.3, c.z));
+      // calotta battuta con la tesa e la cresta, sopra la sua testa vera
+      head.add(k.loft([{ p: [c.x, top - r * 0.42, c.z], w: r * 1.05, l: 0.75 }, { p: [c.x, top - r * 0.1, c.z], w: r * 0.99, l: 1 }, { p: [c.x, top + r * 0.18, c.z], w: r * 0.68, l: 1.15 }, { p: [c.x, top + r * 0.32, c.z], w: r * 0.3, l: 1.3 }], elmo.color, METAL, { seg: 12, a: 0.001 }));
+      head.add(k.loft([{ p: [c.x, top - r * 0.46, c.z], w: r * 1.1 }, { p: [c.x, top - r * 0.32, c.z], w: r * 1.11, l: 1.2 }], elmo.trim, glow(elmo), { seg: 12, a: 0.001, b: 0.001 }));
+      head.add(k.loft([{ p: [c.x, top - r * 0.1, c.z + r * 0.9], w: r * 0.07, d: r * 0.08 }, { p: [c.x, top + r * 0.36, c.z + r * 0.2], w: r * 0.08, d: r * 0.16 }, { p: [c.x, top + r * 0.2, c.z - r * 0.65], w: r * 0.07, d: r * 0.12 }], elmo.trim, glow(elmo), { seg: 6 }));
     }
   }
   const arm = worn.get('armatura');
-  if (arm) {
-    const b = boxOf(rig.body, true);
-    const sz = b.getSize(new THREE.Vector3());
-    const c = b.getCenter(new THREE.Vector3());
-    // placca sul petto con la gemma e la cinghia
-    rig.body.add(at(k.box(sz.x * 0.5, sz.y * 0.26, 0.05, arm.color, METAL), c.x, c.y + sz.y * 0.12, b.max.z - sz.z * 0.08));
-    rig.body.add(at(k.box(sz.x * 0.56, 0.05, 0.06, arm.trim, glow(arm)), c.x, c.y - 0.01, b.max.z - sz.z * 0.06));
-    rig.body.add(at(k.sph(0.05, arm.trim, { emissive: arm.trim, ei: 1.2 }, 6), c.x, c.y + sz.y * 0.13, b.max.z - sz.z * 0.04));
+  const petto = rig.body.userData.petto as { P: Profile; y0: number; y1: number; w: number; lift: number } | undefined;
+  if (arm && petto) {
+    // pettorale sagomato sul torace: bordo, spigolo e gemma; più gli spallacci
+    const { P, y0, y1, w, lift } = petto;
+    const S = (u: number, v: number, l: number): V3 => { const a = (u - 0.5) * 2; const ww = w * (0.72 + Math.sin(v * 2.4) * 0.3); const y = y0 + (y1 - y0) * v - (v < 0.5 ? (1 - Math.abs(a)) * 0.05 * (1 - v * 2) : 0); return onProfile(P, Math.max(-P.at(y).w * 0.97, Math.min(P.at(y).w * 0.97, a * ww)), y, lift + l); };
+    rig.body.add(k.geo(sheet((u, v) => S(u, v, 0), 8, 6, 0.03, arm.color, (u, v) => (v < 0.1 || v > 0.93 || u < 0.07 || u > 0.93 ? arm.trim : 0.78 + v * 0.42)), METAL));
+    rig.body.add(k.loft([0.1, 0.4, 0.7, 0.92].map((v, i) => ({ p: S(0.5, v, 0.004), w: [0.012, 0.026, 0.024, 0.012][i], d: 0.018, l: 1.2 })), arm.color, METAL, { seg: 6 }));
+    rig.body.add(at(k.mesh(new THREE.OctahedronGeometry(0.05), arm.trim, { emissive: arm.trim, ei: 1.2 }), ...S(0.5, 0.62, 0.03)));
+    for (const [o, side] of [[rig.armL, -1], [rig.armR, 1]] as const) {
+      if (!o) continue;
+      const b = boxOf(o, true);
+      const r = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5;
+      const g = new THREE.Group();
+      g.add(k.loft([{ p: [0, -r * 0.35, 0], w: r * 1.22, l: 0.75 }, { p: [0, r * 0.15, 0], w: r * 1.28 }, { p: [0, r * 0.7, 0], w: r * 0.95, l: 1.15 }, { p: [0, r * 1.02, 0], w: r * 0.45, l: 1.3 }], arm.color, METAL, { seg: 9, a: 0.001 }), k.loft([{ p: [0, -r * 0.45, 0], w: r * 1.27 }, { p: [0, -r * 0.25, 0], w: r * 1.3, l: 1.2 }], arm.trim, glow(arm), { seg: 9, a: 0.001, b: 0.001 }));
+      o.add(at(g, side * r * 0.1, r * 0.2, 0, 0, 0, -side * 0.3));
+    }
   }
+  // manicotti e schinieri: fasce che girano attorno alla parte, col bordo del colore della tempra
   const band = (g: GearDef, parts: THREE.Object3D[], low: number) => {
     for (const o of parts) {
       const b = boxOf(o);
       const sz = b.getSize(new THREE.Vector3());
       const c = b.getCenter(new THREE.Vector3());
-      o.add(at(k.box(sz.x * 1.08, Math.max(0.06, sz.y * 0.18), sz.z * 1.08, g.color, METAL), c.x, b.min.y + sz.y * low, c.z));
-      o.add(at(k.box(sz.x * 1.12, 0.03, sz.z * 1.12, g.trim, glow(g)), c.x, b.min.y + sz.y * (low + 0.1), c.z));
+      const y = b.min.y + sz.y * low;
+      const h = Math.max(0.06, sz.y * 0.2);
+      const R = (e: number, dy: number, l: number) => ({ p: [c.x, y + dy, c.z] as V3, w: sz.x * 0.5 * e, d: sz.z * 0.5 * e, n: 3.2, l });
+      o.add(k.loft([R(1.0, -h / 2, 0.75), R(1.05, 0, 1), R(1.04, h / 2, 1.2)], g.color, METAL, { seg: 10, a: 0.001, b: 0.001 }));
+      o.add(k.loft([R(1.08, h / 2 - 0.012, 1), R(1.09, h / 2 + 0.02, 1.2)], g.trim, glow(g), { seg: 10, a: 0.001, b: 0.001 }));
     }
   };
   const gl = worn.get('guanti');
-  if (gl) band(gl, [rig.armL, rig.armR].filter((o): o is THREE.Object3D => !!o), 0.12);
+  if (gl) band(gl, [rig.armL, rig.armR].filter((o): o is THREE.Object3D => !!o), 0.26);
   const st = worn.get('stivali');
-  if (st) band(st, [rig.legL, rig.legR].filter((o): o is THREE.Object3D => !!o), 0.08);
+  if (st) band(st, [rig.legL, rig.legR].filter((o): o is THREE.Object3D => !!o), 0.42);
   const ring = worn.get('anello');
   const hand = rig.armR;
   if (ring && hand) {
@@ -1124,9 +1137,11 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
       const b = base(o);
       const flutter = mv * Math.sin(t * 13 + i * 1.3) * 0.12 + still * Math.sin(t * 2.1 + i * 0.8) * 0.07;
       // le parti più lontane arrivano un po' dopo (overlap)
-      o.rotation.x = b.rx + flutter + x * (1 + i * 0.15);
+      // (i capelli sciolti pesano di più: si muovono meno, e quelli davanti non entrano mai nel petto)
+      const g = (o.userData.sway as number | undefined) ?? 1;
+      o.rotation.x = b.rx + (flutter + x * (1 + i * 0.15)) * g;
       // girandosi il mantello resta indietro e poi raggiunge il corpo
-      o.rotation.z = b.rz - ms.turn * (0.5 + i * 0.12);
+      o.rotation.z = b.rz - ms.turn * (0.5 + i * 0.12) * Math.min(1, Math.abs(g) * 1.6);
     });
   }
   if (rig.wag) {
