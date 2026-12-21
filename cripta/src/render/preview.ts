@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildHero, buildWeapon, animateRig, type Rig } from './models';
 import type { Weapon } from '../game/heroes';
 import { skinOf, type HeroDef } from '../game/heroes';
-import { ARMA_BY_ID } from '../game/weapons';
+import { armaFromKey } from '../game/forge';
 import type { GearDef } from '../game/gear';
 
 export interface HeroPreview {
@@ -104,7 +104,7 @@ export function heroPreview(w = 104, hgt = 132): HeroPreview | null {
     canvas,
     show(def, skin, arma, gear) {
       dropRig();
-      const a = arma ? ARMA_BY_ID[arma] : undefined;
+      const a = armaFromKey(arma);
       rig = buildHero(def, skinOf(def, skin), a && a.cls === def.attack ? a : undefined, gear);
       rig.root.scale.setScalar(1.2);
       scene.add(rig.root);

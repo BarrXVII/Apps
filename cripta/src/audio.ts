@@ -1182,3 +1182,52 @@ export function playWorld(s: 'pala' | 'scrigno' | 'segreto' | 'panorama') {
       break;
   }
 }
+
+// ───────────────────────── forgia del fabbro e vene ─────────────────────────
+
+/** Suoni della forgia: martello sull'incudine, arma riuscita, elemento, gemma, piccone sulla vena. */
+export function playForge(s: 'martello' | 'forgiata' | 'elemento' | 'gemma' | 'piccone' | 'vena') {
+  if (!ctx || !enabled) return;
+  const v = 0.92 + Math.random() * 0.16;
+  const T = ctx.currentTime;
+  switch (s) {
+    case 'martello':
+      // colpo sull'incudine: tonfo, schiocco metallico e un anello che vibra a lungo
+      drum(T, 62 * v, 0.4);
+      noiseAt(T, 0.06, 0.45, 3800 * v, { type: 'bandpass', q: 2 });
+      [1, 2.76, 5.4, 8.1].forEach((m, i) => voice(T, 520 * v * m, 0.9 / (1 + i * 0.5), 'sine', 0.06 / (1 + i), 0.995, { rev: 0.5, attack: 0.002 }));
+      noiseAt(T + 0.02, 0.25, 0.08, 6000, { type: 'highpass', rev: 0.3 });
+      break;
+    case 'forgiata':
+      // l'arma è pronta: soffio del mantice, accordo che sale e campana chiara
+      noiseAt(T, 0.6, 0.18, 500, { sweep: 4000, attack: 0.2, rev: 0.4 });
+      [261.63, 329.63, 392, 523.25, 659.25].forEach((f, i) => voice(T + 0.1 + i * 0.08, f, 1.2, 'triangle', 0.05, 1, { rev: 0.6 }));
+      bell(T + 0.55, 1046.5, 0.05, 2.2);
+      choir(T + 0.3, 261.63, 1.4, 0.025);
+      break;
+    case 'elemento':
+      // l'essenza entra nel metallo: vortice che sale e un coro breve
+      noiseAt(T, 0.9, 0.2, 300, { type: 'bandpass', q: 1.5, sweep: 5000, attack: 0.3, rev: 0.5 });
+      voice(T + 0.2, 220, 0.9, 'sawtooth', 0.05, 2, { lp: 1800, rev: 0.5 });
+      choir(T + 0.5, 329.63, 1.1, 0.03);
+      bell(T + 0.85, 880, 0.04, 1.8);
+      break;
+    case 'gemma':
+      // la gemma scatta nell'incastro: clic e tintinnio di cristallo
+      noiseAt(T, 0.03, 0.3, 5000, { type: 'bandpass', q: 4 });
+      [1760, 2217.46, 2637].forEach((f, i) => voice(T + 0.04 + i * 0.06, f * v, 0.6, 'sine', 0.035, 1, { rev: 0.6 }));
+      break;
+    case 'piccone':
+      // punta sulla roccia: schiocco secco, sasso che si stacca e qualche sassolino
+      noiseAt(T, 0.05, 0.4, 2600 * v, { type: 'bandpass', q: 3 });
+      voice(T, 1400 * v, 0.12, 'triangle', 0.05, 0.6);
+      drum(T, 90 * v, 0.22);
+      for (let i = 0; i < 4; i++) noiseAt(T + 0.08 + Math.random() * 0.25, 0.03, 0.06, 3000 + Math.random() * 2000, { type: 'bandpass', q: 5 });
+      break;
+    case 'vena':
+      // la vena si apre: crollo di sassi e il luccichio di quello che c'era dentro
+      noiseAt(T, 0.45, 0.25, 700, { sweep: 250 });
+      [987.77, 1318.5, 1567.98].forEach((f, i) => voice(T + 0.15 + i * 0.07, f, 0.7, 'sine', 0.035, 1, { rev: 0.5 }));
+      break;
+  }
+}

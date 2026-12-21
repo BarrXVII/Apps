@@ -19,6 +19,10 @@ import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig }
 import { animatePet, buildPet, evoJust, type PetRig } from './pets';
 import { EVO_TIME, PETS, type PetFx } from '../game/pets';
 import { ARMA_BY_ID } from '../game/weapons';
+import { armaFromKey } from '../game/forge';
+import { ELEM_GLOW } from './models';
+import { VeinLayer } from './veins';
+import { veinSpots } from '../game/veins';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
 import { buildOverworld, restoreOverworldGround, type OverworldScene } from './overworld';
@@ -492,7 +496,7 @@ export class GameView {
       ring.rotation.x = Math.PI / 2;
       ring.position.set(slots[i], 0.31, ped.position.z);
       this.hub.add(ring);
-      const arma = m.arma ? ARMA_BY_ID[m.arma] : undefined;
+      const arma = armaFromKey(m.arma);
       const rig = buildHero(m.def, skinOf(m.def, m.skin), arma && arma.cls === m.def.attack ? arma : undefined, m.gear);
       rig.root.position.set(slots[i], 0.3, ped.position.z);
       rig.root.rotation.y = -slots[i] * 0.18;
@@ -1121,6 +1125,8 @@ export class GameView {
       for (const sl of this.shopLabels) sl.el.hidden = true;
       this.ow = null;
       this.owData = null;
+      this.veins?.group.removeFromParent();
+      this.veins = null;
     }
     this.tower = new THREE.Group();
     this.buildLevel(d, this.tower);
@@ -1182,6 +1188,8 @@ export class GameView {
     }
     this.ow = null;
     this.owData = null;
+      this.veins?.group.removeFromParent();
+      this.veins = null;
     this.hemi.color.set('#9fb4ff');
     this.hemi.groundColor.set('#2a2018');
     this.sun.color.set('#ffe7c2');
@@ -1204,6 +1212,9 @@ export class GameView {
     this.owData = d;
     this.ow = buildOverworld(d, (c) => this.flame(c));
     this.level.add(this.ow.group);
+    // vene di minerale e cristallo (la forgia le svuota e le riempie: vedi src/forgia.ts)
+    this.veins = new VeinLayer(veinSpots(d));
+    this.level.add(this.veins.group);
     // il mondo è fermo: le sue matrici si calcolano una volta sola e poi three.js lo salta
     // (erano migliaia di nodi ricalcolati a ogni fotogramma); le fiamme si aggiornano a mano
     this.ow.group.matrixWorldAutoUpdate = true;
@@ -1300,6 +1311,8 @@ export class GameView {
     for (const sl of this.shopLabels) sl.el.hidden = true;
     this.ow = null;
     this.owData = null;
+      this.veins?.group.removeFromParent();
+      this.veins = null;
     this.house = buildHouseView(d, (c) => this.flame(c));
     // l'interno è fermo come il mondo fuori: niente vertici agganciati né texture affini,
     // che facevano "scivolare" il pavimento a ogni passo
@@ -1733,9 +1746,19 @@ export class GameView {
    * Così il primo incontro con un mostro nuovo o il primo colpo non fanno scattare il gioco.
    * I materiali non si distruggono: i loro programmi restano pronti.
    */
+  /** le vene del mondo aperto (null fuori dal mondo aperto) */
+  veins: VeinLayer | null = null;
+
   private warmUp(x: number, z: number) {
     if (this.warm) return;
     const g = new THREE.Group();
+    for (const o of VeinLayer.warmObjects()) g.add(o);
+    // armi forgiate (riflessi, rune, gemme dell'elemento): pronte prima di uscire dalla forgia
+    for (const key of ['mannaia-boscaiolo@5.fuoco.rubino,zaffiro', 'arco-frassino@1..']) {
+      const a = armaFromKey(key);
+      const def = heroById(a?.cls === 'freccia' ? 'lia' : 'bruno');
+      if (a && a.cls === def.attack) g.add(buildHero(def, skinOf(def, 'base'), a).root);
+    }
     for (const def of Object.values(ENEMY_BY_ID)) g.add(buildEnemy(def).root);
     // i compagni (base ed evoluti): le gemme, le fiamme e i colori ai vertici si compilano qui
     for (const p of PETS) for (const evo of [false, true]) g.add(buildPet(p.id, undefined, evo).root);
@@ -1915,6 +1938,9 @@ export class GameView {
           break;
         case 'impatto':
           this.impact(e.x, e.z, e.color, e.big);
+          break;
+        case 'elemento':
+          this.elemFx(e.el, e.x, e.z, !!e.big, e.pts);
           break;
         case 'urto':
           this.skillFx.areaHit(e.x, e.z, e.r, e.color, e.big);
@@ -2415,6 +2441,67 @@ export class GameView {
   }
 
   /** Lampo a stella, alone e schizzi di scintille dove arriva il colpo. */
+  /** colori già pronti degli elementi della forgia (niente colori nuovi a ogni scintilla) */
+  private elemCols: Record<string, [THREE.Color, THREE.Color, THREE.Color]> = {
+    fuoco: [new THREE.Color('#ff6a1a'), new THREE.Color('#ffd166'), new THREE.Color('#ff3a10')],
+    ghiaccio: [new THREE.Color('#7cd0ff'), new THREE.Color('#e8fbff'), new THREE.Color('#3a8ae0')],
+    fulmine: [new THREE.Color('#ffe14a'), new THREE.Color('#ffffff'), new THREE.Color('#9fe7ff')],
+    veleno: [new THREE.Color('#7dff5a'), new THREE.Color('#c8ff9a'), new THREE.Color('#b46aff')],
+  };
+
+  /**
+   * L'elemento dell'arma forgiata sul bersaglio: lingue di fuoco che salgono, schegge di brina e
+   * fiocchi, saette che rimbalzano da un nemico all'altro, bolle e gocce di veleno.
+   */
+  private elemFx(el: string, x: number, z: number, big: boolean, pts?: [number, number][]) {
+    const cols = this.elemCols[el] ?? this.elemCols.fuoco;
+    const [c0, c1, c2] = cols;
+    const hex = ELEM_GLOW[el] ?? '#ffffff';
+    const R = Math.random;
+    if (el === 'fulmine' && pts && pts.length > 1) {
+      this.bolt(pts, hex);
+      return;
+    }
+    const n = big ? 2 : 1;
+    if (el === 'fuoco') {
+      this.impact(x, z, hex, big);
+      for (let i = 0; i < 10 * n; i++) {
+        const a = R() * Math.PI * 2;
+        const r = R() * 0.35;
+        this.spark(x + Math.cos(a) * r, 0.3 + R() * 0.5, z + Math.sin(a) * r, Math.cos(a) * 0.4, 1.4 + R() * 1.8, Math.sin(a) * 0.4, 0.45 + R() * 0.35, 0.09 + R() * 0.08, i % 3 === 0 ? c1 : i % 3 === 1 ? c0 : c2, -1.6);
+      }
+      if (big) this.ring(x, z, 1.3, hex);
+    } else if (el === 'ghiaccio') {
+      this.impact(x, z, hex, big);
+      for (let i = 0; i < 9 * n; i++) {
+        const a = R() * Math.PI * 2;
+        const sp = 2 + R() * 3;
+        this.spark(x, 0.7, z, Math.cos(a) * sp, 1 + R() * 2, Math.sin(a) * sp, 0.3 + R() * 0.25, 0.06 + R() * 0.05, i % 2 ? c1 : c0, 8);
+      }
+      // fiocchi che restano sospesi e scendono piano
+      for (let i = 0; i < 6 * n; i++) this.spark(x + (R() - 0.5) * 0.9, 0.6 + R() * 0.9, z + (R() - 0.5) * 0.9, (R() - 0.5) * 0.3, 0.1, (R() - 0.5) * 0.3, 0.8 + R() * 0.5, 0.07, c1, 0.35);
+      this.ring(x, z, big ? 1.4 : 0.8, hex);
+    } else if (el === 'fulmine') {
+      this.impact(x, z, hex, true);
+      for (let i = 0; i < 12 * n; i++) {
+        const a = R() * Math.PI * 2;
+        const sp = 4 + R() * 5;
+        this.spark(x, 0.8, z, Math.cos(a) * sp, (R() - 0.3) * 4, Math.sin(a) * sp, 0.12 + R() * 0.12, 0.05 + R() * 0.04, i % 3 ? c0 : c1, 2);
+      }
+      this.trauma = Math.min(1, this.trauma + 0.05);
+    } else {
+      this.impact(x, z, hex, big);
+      // bolle verdi che salgono gonfiandosi e gocce che cadono
+      for (let i = 0; i < 8 * n; i++) {
+        const a = R() * Math.PI * 2;
+        const r = R() * 0.4;
+        this.spark(x + Math.cos(a) * r, 0.4 + R() * 0.4, z + Math.sin(a) * r, Math.cos(a) * 0.2, 0.5 + R() * 0.8, Math.sin(a) * 0.2, 0.6 + R() * 0.5, 0.09 + R() * 0.07, i % 3 === 2 ? c2 : c0, -0.6);
+      }
+      for (let i = 0; i < 5 * n; i++) this.spark(x + (R() - 0.5) * 0.5, 0.9, z + (R() - 0.5) * 0.5, (R() - 0.5) * 1.2, 1 + R(), (R() - 0.5) * 1.2, 0.5, 0.06, c1, 7);
+      if (big) this.ring(x, z, 1.1, hex);
+    }
+  }
+
   private impact(x: number, z: number, color: string, big: boolean) {
     const m = new THREE.Mesh(quadGeo(), glowMat(flareTex(), color, 1, { depthTest: false }));
     m.position.set(x + (Math.random() - 0.5) * 0.25, 0.75 + Math.random() * 0.25, z + (Math.random() - 0.5) * 0.25);
@@ -2486,7 +2573,8 @@ export class GameView {
   private attackFx(v: UnitView, u: Unit, w: World) {
     const s = w.slotOf(u);
     if (!s) return;
-    const color = s.arma?.glow ?? w.dartColor(s.def.id);
+    const el = s.arma?.forge?.el;
+    const color = el ? ELEM_GLOW[el] : s.arma?.glow ?? w.dartColor(s.def.id);
     const fx = Math.sin(u.face);
     const fz = Math.cos(u.face);
     const finale = u.combo === 3;
@@ -3180,6 +3268,19 @@ export class GameView {
         rig.armR.getWorldPosition(this.tmpV);
         this.particles.push({ x: this.tmpV.x + (Math.random() - 0.5) * 0.4, y: Math.max(0.3, this.tmpV.y - 0.3 + Math.random() * 0.3), z: this.tmpV.z + (Math.random() - 0.5) * 0.4, vx: 0, vy: 0.5 + Math.random() * 0.6, vz: 0, life: 0, max: 0.6, size: 0.045, color: new THREE.Color(arma!.glow), g: -0.2 });
       }
+      // arma forgiata: l'elemento la avvolge (braci, brina, scintille, gocce), più fitto a ogni grado
+      const fg = arma?.forge;
+      if (fg && (fg.el || fg.lv >= 2) && Math.random() < (fg.el ? 0.22 : 0) + fg.lv * 0.05 * (this.lowFx ? 0.5 : 1)) {
+        rig.armR.getWorldPosition(this.tmpV);
+        const R = Math.random;
+        const px = this.tmpV.x + (R() - 0.5) * 0.35, py = Math.max(0.25, this.tmpV.y - 0.35 + R() * 0.3), pz = this.tmpV.z + (R() - 0.5) * 0.35;
+        const cols = this.elemCols[fg.el ?? ''];
+        if (!cols) this.spark(px, py, pz, 0, 0.5 + R() * 0.5, 0, 0.5, 0.04, this.elemCols.fulmine[1], -0.3);
+        else if (fg.el === 'fuoco') this.spark(px, py, pz, (R() - 0.5) * 0.3, 0.8 + R() * 0.8, (R() - 0.5) * 0.3, 0.45 + R() * 0.3, 0.07 + R() * 0.05, R() < 0.5 ? cols[0] : cols[1], -1.2);
+        else if (fg.el === 'ghiaccio') this.spark(px, py + 0.2, pz, (R() - 0.5) * 0.2, -0.1, (R() - 0.5) * 0.2, 0.9, 0.055, R() < 0.5 ? cols[1] : cols[0], 0.4);
+        else if (fg.el === 'fulmine') this.spark(px, py, pz, (R() - 0.5) * 3, (R() - 0.5) * 3, (R() - 0.5) * 3, 0.1 + R() * 0.08, 0.05, R() < 0.6 ? cols[0] : cols[1], 0);
+        else this.spark(px, py, pz, (R() - 0.5) * 0.2, -0.2, (R() - 0.5) * 0.2, 0.7, 0.065, R() < 0.7 ? cols[0] : cols[2], 3);
+      }
     }
     // colpito: trema sul posto (tempo vero, così si vede anche nel fermo-immagine)
     if (v.jolt && v.jolt > 0) {
@@ -3311,6 +3412,16 @@ export class GameView {
       rig.body.scale.set(rig.body.scale.x * side, rig.body.scale.y * sq, rig.body.scale.z * side);
     }
 
+    // stati sui mostri: fiamme che salgono da chi brucia, brina che cade da chi è rallentato,
+    // bolle verdi da chi è avvelenato (particelle del pool, colori già pronti)
+    if (u.team === 'mostri' && !u.dead && !frozen) {
+      const k = this.lowFx ? 0.5 : 1;
+      const R = Math.random;
+      const ox = (R() - 0.5) * u.r * 1.6, oz = (R() - 0.5) * u.r * 1.6;
+      if (u.burn > 0 && R() < 0.45 * k) this.spark(u.x + ox, 0.25 + R() * 0.5, u.z + oz, (R() - 0.5) * 0.25, 1.1 + R() * 0.9, (R() - 0.5) * 0.25, 0.35 + R() * 0.3, 0.1 + R() * 0.07, R() < 0.5 ? this.elemCols.fuoco[0] : this.elemCols.fuoco[1], -1.8);
+      else if (u.slow > 0 && R() < 0.22 * k) this.spark(u.x + ox, 0.9 + R() * 0.4, u.z + oz, (R() - 0.5) * 0.2, -0.15, (R() - 0.5) * 0.2, 0.8, 0.08, R() < 0.5 ? this.elemCols.ghiaccio[1] : this.elemCols.ghiaccio[0], 0.6);
+      else if ((u.poison ?? 0) > 0 && R() < 0.3 * k) this.spark(u.x + ox, 0.3 + R() * 0.4, u.z + oz, 0, 0.5 + R() * 0.5, 0, 0.6 + R() * 0.4, 0.09 + R() * 0.06, R() < 0.75 ? this.elemCols.veleno[0] : this.elemCols.veleno[2], -0.5);
+    }
     // Colore di stato: colpito, congelato, in fiamme, sotto incantesimo
     let tint = '';
     // lampo del colpo: chiaro ma non pieno, così si vedono ancora forma e dettagli del mostro
@@ -3318,6 +3429,7 @@ export class GameView {
     else if (frozen) tint = '#5ab4ff';
     else if (u.burn > 0) tint = Math.sin(this.time * 20) > 0 ? '#ff5a00' : '';
     else if (u.bleed > 0) tint = '#8b0000';
+    else if ((u.poison ?? 0) > 0) tint = Math.sin(this.time * 12) > 0 ? '#4aff3a' : '';
     else if (u.state === 'carica-mira') tint = '#ff2222';
     // evoluzione: la luce del suo potere lo avvolge sempre di più, fino al bianco del lampo
     const evoT = u.pet?.evoT ?? 0;
@@ -3470,7 +3582,8 @@ export class GameView {
       mesh.renderOrder = 5;
       this.scene.add(mesh);
       const s = w.slotOf(u);
-      v.ribbon = { mesh, samples: [], color: new THREE.Color(s?.arma?.glow ?? w.dartColor(s?.def.id ?? '')) };
+      const el = s?.arma?.forge?.el;
+      v.ribbon = { mesh, samples: [], color: new THREE.Color(el ? ELEM_GLOW[el] : s?.arma?.glow ?? w.dartColor(s?.def.id ?? '')) };
     }
     const r = v.ribbon;
     for (const smp of r.samples) smp.t += dt;

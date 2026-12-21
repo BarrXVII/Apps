@@ -297,6 +297,102 @@ Object.assign(DRAW, {
   'vin-brule-festa': (px: Px) => mug(px, '#8a1a3a', '#c8b89a'),
 });
 
+// materiali della forgia: pepite nel sasso, grappoli di cristalli, scaglie, cuori, fiale d'essenza, gemme
+function oreRock(px: Px, ore: string) {
+  blob(px, [[5, 5, 10], [6, 3, 12], [7, 2, 13], [8, 2, 14], [9, 1, 14], [10, 1, 14], [11, 2, 13], [12, 3, 12], [13, 5, 10]], '#7a746a');
+  for (const [x, y] of [[5, 7], [6, 7], [9, 8], [10, 8], [10, 9], [4, 10], [12, 10], [7, 11], [8, 11]]) px(x, y, ore);
+  for (const [x, y] of [[5, 6], [9, 7], [4, 9]]) px(x, y, shade(ore, 0.6));
+}
+function crystals(px: Px, c: string) {
+  blob(px, [[12, 2, 13], [13, 3, 12], [14, 4, 11]], '#6a6470');
+  blob(px, [[2, 7, 8], [3, 6, 9], [4, 6, 9], [5, 6, 9], [6, 6, 9], [7, 6, 9], [8, 6, 9], [9, 6, 9], [10, 6, 9], [11, 6, 9]], c);
+  blob(px, [[5, 3, 4], [6, 2, 5], [7, 2, 5], [8, 2, 5], [9, 2, 5], [10, 2, 5], [11, 3, 5]], shade(c, -0.15));
+  blob(px, [[6, 11, 12], [7, 10, 13], [8, 10, 13], [9, 10, 13], [10, 10, 13], [11, 10, 12]], shade(c, -0.25));
+  px(7, 4, '#ffffff');
+  px(7, 5, '#ffffff');
+}
+function gemIcon(px: Px, c: string) {
+  blob(px, [[3, 5, 10], [4, 4, 11], [5, 3, 12], [6, 2, 13], [7, 3, 12], [8, 4, 11], [9, 5, 10], [10, 6, 9], [11, 7, 8]], c);
+  for (let x = 4; x <= 11; x++) px(x, 6, shade(c, 0.35));
+  px(5, 4, '#ffffff');
+  px(6, 4, '#ffffff');
+  px(5, 5, '#ffffffaa');
+}
+Object.assign(DRAW, {
+  'ferro-grezzo': (px: Px) => oreRock(px, '#c9875a'),
+  'argento-lunare': (px: Px) => oreRock(px, '#e8f0ff'),
+  'ferro-nero': (px: Px) => oreRock(px, '#ff7a3a'),
+  quarzo: (px: Px) => crystals(px, '#d8f0ff'),
+  'cristallo-runico': (px: Px) => crystals(px, '#b98cff'),
+  'scaglia-antica': (px: Px) => {
+    blob(px, [[2, 6, 9], [3, 4, 11], [4, 3, 12], [5, 3, 12], [6, 2, 13], [7, 2, 13], [8, 3, 12], [9, 3, 12], [10, 4, 11], [11, 5, 10], [12, 6, 9], [13, 7, 8]], '#c9a227');
+    for (let y = 4; y <= 11; y++) px(7 + (y % 2), y, '#6a4a1a');
+    for (const [x, y] of [[5, 5], [10, 6], [6, 9]]) px(x, y, '#fff1a8');
+  },
+  'cuore-titano': (px: Px) => {
+    blob(px, [[3, 3, 6], [3, 9, 12], [4, 2, 7], [4, 8, 13], [5, 2, 13], [6, 2, 13], [7, 2, 13], [8, 3, 12], [9, 4, 11], [10, 5, 10], [11, 6, 9], [12, 7, 8]], '#d0303a');
+    for (const [x, y] of [[5, 6], [6, 7], [9, 6], [8, 8], [10, 7]]) px(x, y, '#ffd166');
+    px(4, 5, '#ffb0a0');
+  },
+  'essenza-fuoco': (px: Px) => bottle(px, '#ff6a1a', true, '#5a3020'),
+  'essenza-gelo': (px: Px) => bottle(px, '#7cd0ff', true, '#e8fbff'),
+  'essenza-fulmine': (px: Px) => bottle(px, '#ffe14a', true, '#3a4a6a'),
+  'essenza-veleno': (px: Px) => bottle(px, '#7dff5a', true, '#4a2a5a'),
+  rubino: (px: Px) => gemIcon(px, '#e0303a'),
+  zaffiro: (px: Px) => gemIcon(px, '#3a6ae0'),
+  smeraldo: (px: Px) => gemIcon(px, '#2ab45a'),
+  topazio: (px: Px) => gemIcon(px, '#ffb02e'),
+  ametista: (px: Px) => gemIcon(px, '#a05ae0'),
+});
+
+/** Icona di un'arma per gli elenchi (spada, arco o bastone) nei suoi colori. */
+export function weaponIcon(cls: 'mischia' | 'freccia' | 'dardo', glow = '#d8e2ff', trim = '#8a6a3a'): string {
+  const key = `arma:${cls}:${glow}:${trim}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 16;
+  const g = cv.getContext('2d')!;
+  const px: Px = (x, y, c) => {
+    g.fillStyle = c;
+    g.fillRect(x, y, 1, 1);
+  };
+  if (cls === 'mischia') {
+    // lama in diagonale, guardia e impugnatura
+    for (let i = 0; i < 9; i++) {
+      px(5 + i, 10 - i, shade(glow, 0.25));
+      px(6 + i, 10 - i, glow);
+      px(6 + i, 11 - i, shade(glow, -0.45));
+    }
+    for (const [x, y] of [[3, 9], [4, 10], [5, 11], [6, 12], [7, 13]]) px(x, y, trim);
+    for (const [x, y] of [[4, 12], [3, 13], [2, 14]]) px(x, y, '#5a3a22');
+    px(1, 15, shade(trim, 0.3));
+  } else if (cls === 'freccia') {
+    // arco teso con la freccia
+    for (let y = 1; y <= 14; y++) {
+      const x = Math.round(4 + Math.sin(((y - 1) / 13) * Math.PI) * 6);
+      px(x, y, trim);
+      px(x + 1, y, shade(trim, -0.3));
+    }
+    for (let y = 1; y <= 14; y++) px(4, y, '#e8e0d0');
+    for (let x = 2; x <= 13; x++) px(x, 8, '#8a6a3a');
+    px(14, 8, glow);
+    px(13, 7, glow);
+    px(13, 9, glow);
+  } else {
+    // bastone con la gemma in cima
+    for (let i = 0; i < 11; i++) {
+      px(3 + i, 14 - i, '#6a4a2a');
+      px(4 + i, 14 - i, '#3a2a1a');
+    }
+    blob(px, [[1, 11, 13], [2, 10, 14], [3, 10, 14], [4, 11, 13]], glow);
+    px(11, 2, '#ffffff');
+  }
+  const url = cv.toDataURL();
+  cache.set(key, url);
+  return url;
+}
+
 /** L'icona di un oggetto come immagine (data URL), disegnata una volta sola. */
 export function itemIcon(id: string): string {
   const hit = cache.get(id);

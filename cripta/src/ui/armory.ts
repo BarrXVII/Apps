@@ -2,6 +2,7 @@
 import { RARITY_COLOR, RARITY_LABEL, heroById } from '../game/heroes';
 import type { Profile } from '../game/save';
 import { ARMI, ARMA_BY_ID, CLASS_LABEL, weaponPerks, weaponScore, type ArmaDef } from '../game/weapons';
+import { armaOf } from '../game/forge';
 import { play } from '../audio';
 import { h } from './dom';
 import { weaponPreview } from '../render/preview';
@@ -26,7 +27,7 @@ function weaponHead(a: ArmaDef) {
   return h(
     'div',
     { class: 'arma-head' },
-    h('b', { style: `color:${RARITY_COLOR[a.rarity]}` }, a.name),
+    h('b', { style: `color:${RARITY_COLOR[a.rarity]}` }, a.forge?.lv ? `${a.name} +${a.forge.lv}` : a.name),
     h('span', null, `${RARITY_LABEL[a.rarity]} · ${CLASS_LABEL[a.cls]}`),
   );
 }
@@ -35,7 +36,7 @@ function weaponHead(a: ArmaDef) {
 function compare(p: Profile, heroId: string, a: ArmaDef): string {
   const cur = p.heroes[heroId]?.arma;
   if (cur === a.id) return 'in mano';
-  const d = weaponScore(a) - weaponScore(cur ? ARMA_BY_ID[cur] : undefined);
+  const d = weaponScore(armaOf(p, a.id) ?? a) - weaponScore(armaOf(p, cur));
   return d > 0.005 ? '▲ meglio' : d < -0.005 ? '▼ peggio' : '';
 }
 
@@ -131,7 +132,7 @@ export function armoryDialog(parent: HTMLElement, p: Profile, hooks: ArmoryHooks
     if (!hero) return;
     const def = heroById(hero);
     const o = p.heroes[hero];
-    const mine = p.armi.map((id) => ARMA_BY_ID[id]).filter((a) => a && a.cls === def.attack);
+    const mine = p.armi.map((id) => armaOf(p, id)).filter((a): a is ArmaDef => !!a && a.cls === def.attack);
     mine.sort((a, b) => weaponScore(b) - weaponScore(a));
     if (!mine.length) list.append(h('p', { class: 'arma-none' }, `${def.name} usa armi da ${CLASS_LABEL[def.attack].toLowerCase()} e non ne hai ancora trovate: qui sotto ci sono tutte, con un indizio su dove cercarle.`));
     for (const a of mine) {

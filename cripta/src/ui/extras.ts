@@ -29,7 +29,7 @@ interface Panel {
   close: () => void;
 }
 
-function panel(parent: HTMLElement, title: string, cls: string, onClose: () => void, closeKeys: string[] = []): Panel {
+export function panel(parent: HTMLElement, title: string, cls: string, onClose: () => void, closeKeys: string[] = []): Panel {
   let closed = false;
   const close = () => {
     if (closed) return;
@@ -72,7 +72,7 @@ function panel(parent: HTMLElement, title: string, cls: string, onClose: () => v
   return { box, frame, tabs, left, right, sub, note, close };
 }
 
-function tabBar(el: HTMLElement, list: [string, string][], cur: string, pick: (k: string) => void) {
+export function tabBar(el: HTMLElement, list: [string, string][], cur: string, pick: (k: string) => void) {
   el.textContent = '';
   for (const [k, label] of list)
     el.append(h('button', { class: `inv-tab${cur === k ? ' on' : ''}`, type: 'button', onclick: () => (play('tap'), pick(k)) }, label));
@@ -81,7 +81,7 @@ function tabBar(el: HTMLElement, list: [string, string][], cur: string, pick: (k
 const coins = (n: number) => h('span', { class: 'x-price' }, coinIcon(), fmt(n));
 
 /** Riga della lista a sinistra: icona, nome, una riga piccola sotto, a destra un'etichetta. */
-function row(opts: { icon?: string | HTMLElement; name: string; sub?: string; tag?: string | HTMLElement; color?: string; on?: boolean; dim?: boolean; onclick: () => void; delay?: number }) {
+export function row(opts: { icon?: string | HTMLElement; name: string; sub?: string; tag?: string | HTMLElement; color?: string; on?: boolean; dim?: boolean; onclick: () => void; delay?: number }) {
   const ic = typeof opts.icon === 'string' ? h('img', { src: opts.icon, alt: '' }) : opts.icon ?? null;
   return h(
     'button',

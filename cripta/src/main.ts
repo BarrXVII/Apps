@@ -1,3 +1,6 @@
+import { armaKey } from "./game/forge";
+import { Forgia } from "./forgia";
+import { MATS, addMat, isMat, matCount } from "./game/materials";
 import { ENEMY_BY_ID } from "./game/enemies";
 import { installPixelIcons, pxIconImage } from "./ui/pxicons";
 import "@fontsource/pixelify-sans/400.css";
@@ -617,7 +620,7 @@ function teamForHub() {
   return profile.team.map((id) => ({
     def: heroById(id),
     skin: profile.heroes[id].skin,
-    arma: profile.heroes[id].arma,
+    arma: armaKey(profile, profile.heroes[id].arma),
     gear:
       profile.mostraArmatura === false
         ? []
@@ -799,7 +802,7 @@ function teamSlots() {
       skill2: o.skill2,
       grimoire: profile.grimoire,
       fame: profile.fame,
-      arma: o.arma,
+      arma: armaKey(profile, o.arma),
       gear: [
         ...SLOTS.map((k) => GEAR_BY_ID[o[k] ?? ""]),
         houseBonus(profile.casa?.posti),
@@ -1081,6 +1084,7 @@ function openTalk(id: string) {
     } else if (c.kind === "grimorio") openGrimoire();
     else if (c.kind === "negozio") openShop(c.shop);
     else if (c.kind === "compagni") openPetMenu();
+    else if (c.kind === "forgia") forgia().open();
     else if (c.kind === "falegname") openCarpenter();
     else if (c.kind === "stanza") {
       // una notte alla locanda: Antonella prepara la stanza, la squadra si sveglia come nuova
@@ -2114,6 +2118,8 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
   if (!loot) {
     const rng = new Rng(hashKey(key) ^ Math.floor(profile.tempo));
     loot = rollLoot(tier, () => rng.next(), rich);
+    // materiali della forgia: vanno nella sacca a parte, la finestra del baule li mostra
+    for (const m of forgia().chestMats(tier, () => rng.next())) loot.items.push(m);
     if (profile.bauli[key] === undefined) {
       profile.bauli[key] = profile.tempo;
       if (!outside || insideBld) daily({ kind: "baule" });
@@ -2147,7 +2153,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
         if (guest && k) coop!.link.send({ t: "pozioni", n: k });
         return k;
       }
-      const k = addItem(profile.inv, id, n);
+      const k = isMat(id) ? addMat(profile, id, n) : addItem(profile.inv, id, n);
       if (k && guest) saveProfile(profile);
       return k;
     },
@@ -2173,6 +2179,7 @@ function openInventory(start: "bag" | "equip" = "bag") {
   hud.hideHint();
   inventoryDialog(ui, {
     inv: () => profile.inv,
+    mats: () => MATS.filter((m) => matCount(profile, m.id) > 0).map((m) => ({ id: m.id, n: matCount(profile, m.id) })),
     potions: () => r.potions,
     maxPotions: MAX_POTIONS,
     needs: () => world!.needs,
@@ -2211,7 +2218,7 @@ function openInventory(start: "bag" | "equip" = "bag") {
         id,
         def: heroById(id),
         skin: profile.heroes[id].skin,
-        arma: profile.heroes[id].arma,
+        arma: armaKey(profile, profile.heroes[id].arma),
         worn: Object.fromEntries(
           SLOTS.map((k) => [k, profile.heroes[id][k]]),
         ) as Partial<Record<GearSlot, string>>,
@@ -4523,6 +4530,11 @@ function worldTick(dt: number) {
     world.input.use = false;
     return;
   }
+  // forgia: picconare una vena di minerale o di cristallo
+  if (!nearNpc && !world.nearProp() && world.input.use && forgia().use()) {
+    world.input.use = false;
+    return;
+  }
   if (myPet && world.input.use) {
     world.input.use = false;
     openPetMenu();
@@ -4534,6 +4546,7 @@ function worldTick(dt: number) {
     !h.dead &&
     !world.nearProp() &&
     !mondo().act() &&
+    !forgia().act() &&
     nearWater(h.x, h.z);
   if (fishHere && world.input.use) {
     world.input.use = false;
@@ -4680,7 +4693,7 @@ function hudInfo() {
       ? ""
       : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""} · ${seasonBadge(worldTempo())}`,
     fish: fishHere,
-    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : mondo().act(),
+    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act()),
   };
 }
 
@@ -4948,6 +4961,7 @@ function handleEvents(events: GameEvent[]) {
       // i piatti "di gloria" danno più esperienza dai mostri
       const up = grantXp(profile, e.xp * (1 + xpBonus(world.needs.boosts)));
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
+      forgia().onKill(e);
       const atNight = isNight && !outside;
       if (atNight) profile.stat.notte = (profile.stat.notte ?? 0) + 1;
       daily({
@@ -5081,7 +5095,7 @@ function mySpecs(): SlotSpec[] {
       skin: o.skin,
       skill: o.skill,
       skill2: o.skill2,
-      arma: o.arma,
+      arma: armaKey(profile, o.arma),
       gear: SLOTS.map((k) => o[k]).filter((g): g is string => !!g),
       hideGear: profile.mostraArmatura === false,
       grimoire: [...profile.grimoire],
@@ -5611,6 +5625,34 @@ function mondo(): Mondo {
   }));
 }
 
+// ───────────────────────── forgia: vene, materiali e la finestra di Gualtiero ─────────────────────────
+
+let forgiaObj: Forgia | null = null;
+function forgia(): Forgia {
+  return (forgiaObj ??= new Forgia({
+    map: MAP,
+    profile,
+    view,
+    ui,
+    world: () => world,
+    busy: () => modal || paused || !!outside,
+    setModal: (on) => (modal = on),
+    guest: () => coop?.role === "guest",
+    save: () => saveWorld(),
+    toast,
+    freezeInput: () => {
+      freezeInput();
+      hud.hideHint();
+    },
+    holder: (id) => {
+      const h = Object.keys(profile.heroes).find((k) => profile.heroes[k].arma === id);
+      return h ? heroById(h).name : null;
+    },
+    teamChanged: () => teamChanged(),
+    noDrops: () => mondo().dueling,
+  }));
+}
+
 // ───────────────────────── ciclo ─────────────────────────
 
 let lastT = performance.now();
@@ -5689,6 +5731,7 @@ function frame(now: number) {
     if (world && coop?.role === "host") hostTick(dt);
   }
   if (world && run) mondo().tick(live || coop ? dt : 0);
+  if (world && run) forgia().tick(live || coop ? dt : 0);
   view.frame(live || coop || story.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
@@ -5827,7 +5870,9 @@ Object.assign(window, {
       towerGate: () => openTowerGate(),
       tower: (f = 1) => enterTower(f),
       towerExit: () => exitTower(),
+      forge: () => forgia().open(),
     },
+    forgia: () => forgia(),
     get tower() {
       return tower;
     },

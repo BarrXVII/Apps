@@ -43,6 +43,8 @@ export interface InvHooks {
   setSkin: (heroId: string, skinId: string) => void;
   /** le skin dell'eroe sono state viste: non più "Nuova!" */
   seenSkins: (heroId: string) => void;
+  /** la sacca dei materiali della forgia (non occupa caselle) */
+  mats?: () => Stack[];
   onClose: () => void;
 }
 
@@ -53,6 +55,7 @@ const TABS: [Tab, string][] = [
   ['pozione', 'Pozioni'],
   ['cibo', 'Cibo'],
   ['bevanda', 'Bevande'],
+  ['materiale', 'Materiali'],
 ];
 
 function slotEl(id: string, n: number, on: boolean, onclick: () => void, delay = 0) {
@@ -135,7 +138,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     for (const s of hooks.inv()) list.push(s);
     return list;
   };
-  const total = (id: string) => items().reduce((a, s) => a + (s.id === id ? s.n : 0), 0);
+  const total = (id: string) => (ITEM_BY_ID[id]?.kind === 'materiale' ? (hooks.mats?.() ?? []) : items()).reduce((a, s) => a + (s.id === id ? s.n : 0), 0);
   const modeBar = h('div', { class: 'inv-modes' });
   const guide = guideLine();
   const sortBtn = h(
@@ -198,7 +201,8 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     const all = items();
     if (sel && !total(sel)) sel = null;
     grid.textContent = '';
-    const shown = all.filter((s) => tab === 'tutto' || ITEM_BY_ID[s.id].kind === tab);
+    // i materiali stanno nella loro sacca: si vedono solo nella loro scheda
+    const shown = tab === 'materiale' ? (hooks.mats?.() ?? []) : all.filter((s) => tab === 'tutto' || ITEM_BY_ID[s.id].kind === tab);
     shown.forEach((s, i) =>
       grid.append(
         slotEl(
@@ -217,12 +221,15 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     // caselle vuote: si vede quanto spazio resta
     const free = tab === 'tutto' ? Math.max(0, INV_SLOTS - hooks.inv().length) : 0;
     for (let i = 0; i < free; i++) grid.append(h('span', { class: 'inv-slot void' }));
-    if (!shown.length && tab !== 'tutto') grid.append(h('p', { class: 'journal-empty' }, 'Niente di questo tipo.'));
+    if (!shown.length && tab === 'materiale') grid.append(h('p', { class: 'journal-empty' }, 'Ancora niente: picchia le vene di minerale nel mondo, sconfiggi mostri e apri bauli. Gualtiero li usa alla forgia.'));
+    else if (!shown.length && tab !== 'tutto') grid.append(h('p', { class: 'journal-empty' }, 'Niente di questo tipo.'));
     count.classList.remove('hot');
-    count.textContent = `${hooks.inv().length}/${INV_SLOTS} caselle · pozioni ${hooks.potions()}/${hooks.maxPotions}`;
+    count.textContent = tab === 'materiale' ? 'I materiali della forgia stanno in una sacca a parte: non occupano caselle' : `${hooks.inv().length}/${INV_SLOTS} caselle · pozioni ${hooks.potions()}/${hooks.maxPotions}`;
     side.textContent = '';
     let actions: HTMLElement | null = null;
-    if (sel && ITEM_BY_ID[sel].gear) {
+    if (sel && ITEM_BY_ID[sel].kind === 'materiale') {
+      actions = null;
+    } else if (sel && ITEM_BY_ID[sel].gear) {
       const g = ITEM_BY_ID[sel].gear!;
       actions = h(
         'div',
@@ -285,6 +292,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     if (!items().length) guide.set('La bisaccia è vuota: bauli, mostri e botteghe ti daranno cibo, bevande e pozioni');
     else if (!sel) guide.set('Tocca un oggetto per vedere cosa fa');
     else if (ITEM_BY_ID[sel].gear) guide.set('È un pezzo d’armatura: «Indossa…» ti porta all’equipaggiamento');
+    else if (ITEM_BY_ID[sel].kind === 'materiale') guide.set('Materiale della forgia: portalo a Gualtiero, il fabbro del villaggio');
     else guide.set(`Premi «${ITEM_BY_ID[sel].kind === 'cibo' ? 'Mangia' : 'Bevi'}» per usarlo · «Getta» se ti serve spazio`);
     needsWrap.textContent = '';
     needsWrap.append(bars(hooks.needs()));

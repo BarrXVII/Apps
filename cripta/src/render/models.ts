@@ -755,17 +755,99 @@ export interface WeaponLook {
   look: Weapon;
   glow?: string;
   trim?: string;
+  /** grado ed elemento dati alla forgia */
+  forge?: { lv: number; el?: string };
+}
+
+/** colore di ogni elemento della forgia (lo stesso di ELEM_INFO in game/forge.ts) */
+export const ELEM_GLOW: Record<string, string> = { fuoco: '#ff6a1a', ghiaccio: '#7cd0ff', fulmine: '#ffe14a', veleno: '#7dff5a' };
+
+/**
+ * L'arma forgiata si vede: a ogni grado il metallo è più lucido e la luce più accesa; dal +1
+ * le rune le girano attorno (una in più a ogni grado), e con un elemento nell'elsa brilla
+ * il suo nucleo. Restituisce l'anello di rune da far girare (va in `rig.spin`).
+ */
+function forgeDeco(k: Kit, w: THREE.Object3D, look: WeaponLook | undefined): THREE.Object3D | null {
+  const f = look?.forge;
+  if (!f || (f.lv <= 0 && !f.el)) return null;
+  const lv = Math.max(0, Math.min(5, f.lv));
+  const elc = f.el ? ELEM_GLOW[f.el] : undefined;
+  if (lv > 0) {
+    // metallo più lucido e luce più forte: ogni materiale dell'arma diventa una copia ritoccata
+    const swap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    w.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const src = m.material as THREE.MeshStandardMaterial;
+      if (!src.isMeshStandardMaterial) return;
+      let c = swap.get(src);
+      if (!c) {
+        c = src.clone();
+        c.roughness = Math.max(0.15, src.roughness - 0.06 * lv);
+        c.metalness = Math.min(1, src.metalness + 0.05 * lv);
+        if (src.emissive.getHex() !== 0) c.emissiveIntensity = src.emissiveIntensity * (1 + 0.22 * lv);
+        else if (lv >= 3) {
+          // dal +3 anche il ferro si scalda: un riflesso del colore della forgia
+          c.emissive.set(elc ?? '#ffcf8a');
+          c.emissiveIntensity = 0.06 * (lv - 2);
+        }
+        c.userData.baseEmissive = c.emissive.clone();
+        c.userData.baseEI = c.emissiveIntensity;
+        k.mats.push(c);
+        swap.set(src, c);
+      }
+      m.material = c;
+    });
+  }
+  // dove sta la lama: il centro e la lunghezza dell'arma (costruita lungo -y)
+  w.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const inv = new THREE.Matrix4().copy(w.matrixWorld).invert();
+  const v = new THREE.Vector3();
+  w.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const pos = m.geometry.attributes.position;
+    const mw = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+    for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(mw));
+  });
+  const minY = box.min.y;
+  const runeCol = elc ?? '#ffe9a0';
+  if (f.el && elc) {
+    // nucleo dell'elemento nell'elsa: una gemma accesa con un alone del suo colore
+    w.add(at(k.mesh(new THREE.OctahedronGeometry(0.05, 0), elc, { emissive: elc, ei: 2.4 }), 0, -0.06, 0.035));
+    w.add(at(k.mesh(new THREE.OctahedronGeometry(0.03, 0), '#ffffff', { emissive: elc, ei: 3 }), 0, -0.06, -0.035));
+  }
+  if (lv <= 0) return null;
+  const ring = new THREE.Group();
+  const n = Math.min(6, lv + 1);
+  const rr = 0.11 + 0.01 * lv;
+  const geo = new THREE.OctahedronGeometry(0.04, 0);
+  geo.scale(0.6, 1.3, 0.35);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const r = k.mesh(geo, runeCol, { emissive: runeCol, ei: 2.2 });
+    // ogni runa a un'altezza un po' diversa: girando disegnano una spirale lungo la lama
+    r.position.set(Math.cos(a) * rr, (i % 2 ? 0.05 : -0.05) * (lv >= 3 ? 1 : 0), Math.sin(a) * rr);
+    r.rotation.y = -a;
+    ring.add(r);
+  }
+  ring.position.y = minY * 0.62;
+  w.add(ring);
+  return ring;
 }
 
 /** Solo l'arma, per gli altari e le schede. */
-export function buildWeapon(w: WeaponLook): { obj: THREE.Object3D; mats: THREE.MeshStandardMaterial[] } {
+export function buildWeapon(w: WeaponLook): { obj: THREE.Object3D; mats: THREE.MeshStandardMaterial[]; runes: THREE.Object3D | null } {
   const k = new Kit();
   const s: Skin = { id: 'arma', name: '', rarity: 'comune', main: '#3a2a1e', second: '#5a4030', trim: w.trim ?? '#c9a227', skin: '#000', glow: w.glow };
   const g = new THREE.Group();
-  g.add(weapon(k, w.look, s));
+  const wp = weapon(k, w.look, s);
+  g.add(wp);
+  const runes = forgeDeco(k, wp, w);
   const off = offhand(k, w.look, s);
   if (off && w.look === 'spada-scudo') g.add(at(off, 0.3, 0, -0.1));
-  return { obj: g, mats: k.mats };
+  return { obj: g, mats: k.mats, runes };
 }
 
 function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonly GearDef[] = []): Rig {
@@ -1149,6 +1231,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
       }
     });
   }
+  // l'arma forgiata: più lucente, con le rune che girano e il nucleo dell'elemento
+  const runes = forgeDeco(k, w, arma);
   const off = offhand(k, wKind, ws);
   if (off) {
     // lo scudo resta dritto con la faccia in avanti; pugnale e artigli seguono la mano come l'arma
@@ -1449,7 +1533,7 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
 
   body.scale.setScalar(sc);
   const pulse = k.mats.filter((m) => m.emissiveIntensity >= 1.5 && m.emissive.getHex() !== 0);
-  return { root, body, legL, legR, armL, armR, head, wings, sway, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind], tip, pain: pain.children.length ? pain : undefined };
+  return { root, body, legL, legR, armL, armR, head, wings, sway, spin: runes ? [runes] : undefined, pulse, mats: k.mats, height: (legH + torsoH + headR * 2) * sc, hover: 0, kind: 'umano', style: WEAPON_STYLE[wKind], tip, pain: pain.children.length ? pain : undefined };
 }
 
 

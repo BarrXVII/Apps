@@ -1175,6 +1175,8 @@ export type Choice =
   | { kind: 'mercatino'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
   | { kind: 'compagni'; label: string }
+  /** la forgia di Gualtiero: potenziare le armi, elementi e gemme */
+  | { kind: 'forgia'; label: string }
   | { kind: 'chiudi'; label: string }
   /** scelte della storia (bivi, regali, confidenze): le gestisce src/storydirector.ts */
   | { kind: 'storia'; id: string; label: string };
@@ -1199,6 +1201,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now())
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
   if (npcId === 'serraglista') extra.push({ kind: 'compagni', label: 'I tuoi compagni' });
+  if (npcId === 'fabbro') extra.push({ kind: 'forgia', label: 'Alla forgia: potenzia le armi' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });
   if (npc.role === 'locandiera') extra.push({ kind: 'stanza', label: `Prendi una stanza (${ROOM_PRICE} monete)` }, { kind: 'negozio', shop: 'taverna', label: 'Qualcosa da mangiare' });

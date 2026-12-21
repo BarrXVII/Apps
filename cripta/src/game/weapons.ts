@@ -3,6 +3,7 @@
 // cambia le statistiche di chi la impugna e si vede nella sua mano.
 import type { AttackKind, Rarity, Stats, Weapon } from './heroes';
 import type { RegionId } from './overworld';
+import type { Forged } from './forge';
 
 export interface ArmaDef {
   id: string;
@@ -27,6 +28,10 @@ export interface ArmaDef {
   /** i colpi rallentano di questa frazione */
   slow?: number;
   lore: string;
+  /** grado, elemento e gemme dati alla forgia (solo nelle armi forgiate, vedi forge.ts) */
+  forge?: Forged;
+  /** chiave dell'arma forgiata (id + forgia): cambia quando la si forgia, così il modello si rifà */
+  key?: string;
   /** dove si trova */
   from: { kind: 'forziere'; region: RegionId } | { kind: 'boss'; boss: string } | { kind: 'altare'; landmark: string } | { kind: 'negozio'; price: number; fame: number } | { kind: 'segreto'; place: string };
 }
@@ -114,6 +119,8 @@ export function withWeapon(s: Stats, a: ArmaDef | undefined): Stats {
   };
 }
 
+const ELEM_SHORT = { fuoco: 'Fuoco: i colpi bruciano', ghiaccio: 'Ghiaccio: i colpi rallentano, il finale congela', fulmine: 'Fulmine: il colpo rimbalza su altri due nemici', veleno: 'Veleno: i colpi avvelenano, il veleno si accumula' } as const;
+
 /** Righe brevi coi bonus, per le schede. */
 export function weaponPerks(a: ArmaDef): string[] {
   const p = [`Attacco +${Math.round(a.atk * 100)}%`];
@@ -123,11 +130,13 @@ export function weaponPerks(a: ArmaDef): string[] {
   if (a.lifesteal) p.push(`Furto di vita ${Math.round(a.lifesteal * 100)}%`);
   if (a.burn) p.push('I colpi incendiano');
   if (a.slow) p.push(`I colpi rallentano del ${Math.round(a.slow * 100)}%`);
+  const el = a.forge?.el;
+  if (el) p.push(ELEM_SHORT[el]);
   return p;
 }
 
 /** Punteggio grezzo per confrontare due armi. */
 export function weaponScore(a: ArmaDef | undefined): number {
   if (!a) return 0;
-  return a.atk + (a.hp ?? 0) * 0.6 + (a.rate ?? 0) * 0.9 + (a.crit ?? 0) * 1.2 + (a.lifesteal ?? 0) * 1.5 + (a.burn ? 0.06 : 0) + (a.slow ?? 0) * 0.2;
+  return a.atk + (a.hp ?? 0) * 0.6 + (a.rate ?? 0) * 0.9 + (a.crit ?? 0) * 1.2 + (a.lifesteal ?? 0) * 1.5 + (a.burn ? 0.06 : 0) + (a.slow ?? 0) * 0.2 + (a.forge?.el ? 0.06 : 0);
 }

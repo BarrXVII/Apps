@@ -11,7 +11,7 @@ import { GEAR_BY_ID } from '../game/gear';
 import type { DataConnection, Peer } from 'peerjs';
 import { makeSlot, type GameEvent, type HeroSlot, type Input, type Pickup, type Projectile, type Unit, type World, type Zone } from '../game/combat';
 import { heroById, skinOf } from '../game/heroes';
-import { ARMA_BY_ID } from '../game/weapons';
+import { armaFromKey } from '../game/forge';
 import type { Needs } from '../game/items';
 import type { PetSpec } from '../game/pets';
 import type { StoryNet } from '../game/story';
@@ -168,7 +168,7 @@ export class SnapPacker {
       let look: Look | undefined;
       if (u.kind === 'eroe') {
         const s = w.slotOf(u);
-        look = { id: s.def.id, skin: s.skin, arma: s.arma?.id, gear: s.gear?.map((g) => g.id) };
+        look = { id: s.def.id, skin: s.skin, arma: s.arma?.key ?? s.arma?.id, gear: s.gear?.map((g) => g.id) };
       }
       const prev = this.sent.get(u.id);
       const raw = u as unknown as Record<string, unknown>;
@@ -340,7 +340,7 @@ export function applySnap(w: World, raw: string | Snapshot): Applied {
     else if (nu.look) {
       // un eroe dell'altro giocatore: basta una carta finta per disegnarlo con la sua skin e la sua arma
       const def = heroById(nu.look.id);
-      const slot = { def, skin: skinOf(def, nu.look.skin) ? nu.look.skin : 'base', arma: nu.look.arma ? ARMA_BY_ID[nu.look.arma] : undefined, gear: (nu.look.gear ?? []).map((id) => GEAR_BY_ID[id]).filter(Boolean) } as unknown as HeroSlot;
+      const slot = { def, skin: skinOf(def, nu.look.skin) ? nu.look.skin : 'base', arma: armaFromKey(nu.look.arma), gear: (nu.look.gear ?? []).map((id) => GEAR_BY_ID[id]).filter(Boolean) } as unknown as HeroSlot;
       const arr: HeroSlot[] = [];
       arr[u.slot] = slot;
       u.pteam = arr;

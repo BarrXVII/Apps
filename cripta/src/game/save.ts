@@ -14,6 +14,8 @@ import { cleanTalents } from './talents';
 import { cleanPets, type OwnedPet } from './pets';
 import { cleanStory, type StoryState } from './story';
 import { cleanHunt } from './treasure';
+import { cleanMats } from './materials';
+import { cleanForge, type Forged } from './forge';
 
 export interface OwnedHero {
   level: number;
@@ -156,6 +158,13 @@ export interface Profile {
   panorami?: string[];
   /** caccia al tesoro: mappe in mano e posti già scavati (indici in `treasureSpots`), mappe comprate */
   tesori?: { mappe: number[]; scavati: number[]; comprate: number };
+  // --- forgia e materiali ---
+  /** sacca dei materiali della forgia: id → quanti (vedi materials.ts) */
+  mat?: Record<string, number>;
+  /** armi forgiate: id dell'arma → grado, elemento e gemme (vedi forge.ts) */
+  forgia?: Record<string, Forged>;
+  /** vene di minerale picconate: indice della vena → momento (in `tempo`) */
+  vene?: Record<string, number>;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -269,12 +278,20 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     if (!p.segreti) delete p.segreti;
     if (!p.panorami) delete p.panorami;
     if (!p.tesori) delete p.tesori;
+    // --- forgia e materiali ---
+    p.mat = cleanMats(p.mat);
+    if (!p.mat) delete p.mat;
+    p.forgia = cleanForge(p.forgia, p.armi);
+    if (!p.forgia) delete p.forgia;
+    p.vene = numMap(p.vene);
+    if (!Object.keys(p.vene).length) delete p.vene;
     // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
     if (p.mapV !== MAP_VERSION) {
       delete p.pos;
       p.chests = [];
       p.bauli = {};
       p.edifici = {};
+      delete p.vene;
       p.mapV = MAP_VERSION;
     }
     if (!p.pos || typeof p.pos.x !== 'number' || typeof p.pos.z !== 'number' || !isFinite(p.pos.x) || !isFinite(p.pos.z)) delete p.pos;

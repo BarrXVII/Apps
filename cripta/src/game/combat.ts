@@ -9,6 +9,7 @@ import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, typ
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
+import { armaFromKey, type Elem } from './forge';
 import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 // --- talenti e compagni ---
 import { applyTalentStats, talentFx, type TalentFx } from './talents';
@@ -67,6 +68,9 @@ export interface Unit {
   burnDps: number;
   bleed: number;
   bleedDps: number;
+  /** veleno dell'arma forgiata: secondi rimasti e danno al secondo (si accumula colpo dopo colpo) */
+  poison?: number;
+  poisonDps?: number;
   buffs: Buff[];
   life: number;
   dead: boolean;
@@ -262,7 +266,9 @@ export type GameEvent =
   /** l'abilità caricata parte adesso */
   | { k: 'rilascio'; id: number; skill: string; pose: CastPose; x: number; z: number; face: number; color: string; ult: boolean }
   /** un mostro è caduto: per missioni ed esperienza */
-  | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean }
+  | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean; elite?: boolean; tier?: number }
+  /** l'elemento dell'arma forgiata colpisce: fiamme, brina, saetta (con i punti del rimbalzo) o veleno */
+  | { k: 'elemento'; el: Elem; x: number; z: number; big?: boolean; pts?: [number, number][] }
   /** raccolto un oggetto delle missioni */
   | { k: 'raccolto'; item: string; x: number; z: number }
   /** aperto un forziere del mondo (indice nella mappa) */
@@ -358,8 +364,8 @@ export interface HeroSlot {
 }
 
 /** Chiave dei pezzi indossati: quando cambia, il modello dell'eroe va rifatto. */
-export function gearKey(s: { arma?: { id: string }; gear?: readonly { id: string }[]; skin?: string } | undefined): string {
-  return s ? (s.skin ?? '') + '|' + (s.arma?.id ?? '') + '|' + (s.gear ?? []).map((g) => g.id).join(',') : '';
+export function gearKey(s: { arma?: { id: string; key?: string }; gear?: readonly { id: string }[]; skin?: string } | undefined): string {
+  return s ? (s.skin ?? '') + '|' + (s.arma?.key ?? s.arma?.id ?? '') + '|' + (s.gear ?? []).map((g) => g.id).join(',') : '';
 }
 
 /** Quello che distingue un giocatore dall'altro: squadra, eroe in campo, comandi e mira. */
@@ -1020,7 +1026,7 @@ export class World {
 
   // ───────────────────────── danni e cure ─────────────────────────
 
-  damage(src: Unit | null, tgt: Unit, base: number, opts: { canCrit?: boolean; fromHit?: boolean; color?: string; dot?: boolean; poise?: number } = {}): number {
+  damage(src: Unit | null, tgt: Unit, base: number, opts: { canCrit?: boolean; fromHit?: boolean; color?: string; dot?: boolean; poise?: number; chain?: boolean } = {}): number {
     if (tgt.dead || base <= 0) return 0;
     // in due: chi è in un menu (pausa, dialogo, bottega) resta al riparo finché non torna a giocare
     if (tgt.kind === 'eroe' && tgt.pteam && this.sheltered.has(tgt.pteam)) return 0;
@@ -1156,9 +1162,72 @@ export class World {
       this.events.push({ k: 'suono', s: 'ferito' });
       this.events.push({ k: 'scuoti', amount: Math.min(0.35, 0.08 + (dmg / tgt.maxHp) * 2) });
     }
+    // elemento dell'arma forgiata: sugli attacchi base e sulle abilità (non sui danni nel tempo)
+    if (src && src.kind === 'eroe' && tgt.team === 'mostri' && !opts.dot && !opts.chain) {
+      const f = this.slotOf(src)?.arma?.forge;
+      if (f?.el) this.elementHit(src, tgt, f.el, f.lv, dmg, !!opts.fromHit);
+    }
     this.talentHit(src, tgt, dmg, opts);
     if (tgt.hp <= 0) this.kill(tgt, src);
     return dmg;
+  }
+
+  /** ultimo effetto d'elemento mostrato su ogni bersaglio e ultimo rimbalzo di saetta di ogni eroe */
+  private elFxT = new Map<number, number>();
+  private elChainT = new Map<number, number>();
+
+  private elementHit(src: Unit, tgt: Unit, el: Elem, lv: number, dmg: number, fromHit: boolean) {
+    const atk = this.atkOf(src);
+    const alive = tgt.hp > 0;
+    const finale = fromHit && src.combo === 3;
+    if (this.elFxT.size > 256) this.elFxT.clear();
+    let show = fromHit || this.time - (this.elFxT.get(tgt.id) ?? -9) > 0.3;
+    if (el === 'fuoco') {
+      if (alive) this.burnU(tgt, 3, atk * (0.18 + 0.03 * lv));
+    } else if (el === 'ghiaccio') {
+      if (alive) {
+        this.slowU(tgt, 2, Math.min(0.55, 0.25 + 0.03 * lv));
+        if (finale) this.freezeU(tgt, 0.5 + 0.05 * lv);
+      }
+    } else if (el === 'veleno') {
+      if (alive) {
+        const had = (tgt.poison ?? 0) > 0 ? (tgt.poisonDps ?? 0) : 0;
+        tgt.poison = 4;
+        tgt.poisonDps = Math.min(atk * 0.5, had + atk * (0.06 + 0.015 * lv));
+      }
+    } else {
+      // saetta: rimbalza su altri due nemici vicini (al massimo una volta ogni 0,35 s per eroe)
+      const ready = this.time - (this.elChainT.get(src.id) ?? -9) > 0.35;
+      if (ready && (finale || this.rng.next() < (fromHit ? 0.3 + 0.05 * lv : 0.15))) {
+        this.elChainT.set(src.id, this.time);
+        if (this.elChainT.size > 64) this.elChainT.clear();
+        const pts: [number, number][] = [[tgt.x, tgt.z]];
+        let from = tgt;
+        const hit = new Set<number>([tgt.id]);
+        for (let k = 0; k < 2; k++) {
+          let best: Unit | null = null;
+          let bd = 3.2;
+          for (const o of this.units) {
+            if (o.team !== 'mostri' || o.dead || hit.has(o.id)) continue;
+            const d = Math.hypot(o.x - from.x, o.z - from.z);
+            if (d < bd) ((bd = d), (best = o));
+          }
+          if (!best) break;
+          hit.add(best.id);
+          pts.push([best.x, best.z]);
+          this.damage(src, best, dmg * (0.3 + 0.04 * lv), { canCrit: false, chain: true, color: '#ffe14a' });
+          from = best;
+        }
+        if (pts.length > 1) {
+          this.events.push({ k: 'elemento', el, x: tgt.x, z: tgt.z, big: true, pts });
+          show = false;
+        }
+      }
+    }
+    if (show) {
+      this.elFxT.set(tgt.id, this.time);
+      this.events.push({ k: 'elemento', el, x: tgt.x, z: tgt.z, big: finale });
+    }
   }
 
   heal(u: Unit, amount: number, show = true) {
@@ -1344,7 +1413,7 @@ export class World {
     this.events.push({ k: 'suono', s: 'morte-mostro' });
     const def = ENEMY_BY_ID[u.defId];
     const region: RegionId = isOverworld(this.d) ? regionOf(this.d, u.x, u.z) : (this.regionHint ?? 'prati');
-    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: Math.round((u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss)) * (this.nightBoost > 1 ? 1.25 : 1)), boss: u.boss });
+    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: Math.round((u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss)) * (this.nightBoost > 1 ? 1.25 : 1)), boss: u.boss, elite: u.elite || undefined, tier: u.tier });
     // Monete
     let value = Math.round(u.coins * (this.nightBoost > 1 ? 1.3 : 1));
     if (this.passive(this.hero) === 'furtivo') value = Math.round(value * 1.3);
@@ -2667,6 +2736,12 @@ export class World {
     if (u.bleed > 0 && !u.dead) {
       u.bleed -= dt;
       if (Math.floor((u.bleed + dt) * 2) !== Math.floor(u.bleed * 2)) this.damage(null, u, u.bleedDps * 0.5, { canCrit: false, dot: true });
+    }
+    if ((u.poison ?? 0) > 0 && !u.dead) {
+      const p = u.poison!;
+      u.poison = p - dt;
+      if (Math.floor(p * 2) !== Math.floor(u.poison * 2)) this.damage(null, u, (u.poisonDps ?? 0) * 0.5, { canCrit: false, dot: true, color: '#7dff5a' });
+      if (u.poison <= 0) u.poison = u.poisonDps = 0;
     }
     for (const b of u.buffs) b.t -= dt;
     if (u.buffs.some((b) => b.t <= 0)) {
@@ -4736,7 +4811,8 @@ export class World {
 
 export function makeSlot(heroId: string, level: number, skin: string, skillId?: string, opts: { skill2?: string; grimoire?: readonly string[]; fame?: number; arma?: string; gear?: (GearDef | undefined)[]; hideGear?: boolean; talents?: readonly string[] } = {}): HeroSlot {
   const def = heroById(heroId);
-  const arma = opts.arma ? ARMA_BY_ID[opts.arma] : undefined;
+  // l'arma arriva come chiave: l'id da solo o l'id con la forgia (grado, elemento, gemme)
+  const arma = armaFromKey(opts.arma);
   const fit = arma && arma.cls === def.attack ? arma : undefined;
   const tal = opts.talents?.length ? talentFx(heroId, opts.talents) : undefined;
   const raw = withGear(withWeapon(effectiveStats(def, level, opts.fame ?? 1), fit), opts.gear ?? []);
