@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1222" />
+    <title>Scorciatoia · L'IA che lavora per te</title>
+    <meta name="description" content="Prompt pronti, un metodo in 5 passi e un mini-corso per usare l'IA nel lavoro di ogni giorno. Fai in 10 minuti il lavoro di un pomeriggio." />
+    <meta property="og:title" content="Scorciatoia · L'IA che lavora per te" />
+    <meta property="og:description" content="Prompt pronti da copiare per email, social, documenti e preventivi. Provalo gratis." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="barra">
+      <a class="logo" href="#top"><span class="logo-segno">⚡</span> Scorciatoia</a>
+      <a class="barra-cta" href="#prezzi">Prendi il kit</a>
+    </header>
+
+    <main id="top">
+      <section class="eroe">
+        <p class="occhiello">Kit digitale · ChatGPT, Claude, Gemini</p>
+        <h1>Fai in <span class="evidenzia">10 minuti</span> il lavoro di un pomeriggio.</h1>
+        <p class="sotto">Prompt pronti da copiare, un metodo semplice e un mini-corso: per usare l'IA nel tuo lavoro da domani, anche se non l'hai mai usata.</p>
+        <div class="eroe-azioni">
+          <a class="btn btn-primario" href="#prezzi">Voglio il kit</a>
+          <a class="btn btn-secondario" href="#prova">Provalo gratis ↓</a>
+        </div>
+        <ul class="fiducia">
+          <li>✓ Download immediato</li>
+          <li>✓ Funziona con le versioni gratuite</li>
+          <li>✓ Rimborso entro <span data-garanzia></span> giorni</li>
+        </ul>
+      </section>
+
+      <section class="problema">
+        <h2>Il problema non è l'IA. È sapere cosa chiederle.</h2>
+        <div class="confronto">
+          <div class="scheda scheda-no">
+            <p class="etichetta">Senza metodo</p>
+            <p class="chat">“scrivimi una mail per un cliente”</p>
+            <p>Risposta generica, da riscrivere da capo. Dopo tre tentativi fai prima a mano.</p>
+          </div>
+          <div class="scheda scheda-si">
+            <p class="etichetta">Con Scorciatoia</p>
+            <p class="chat">“Sei un esperto di comunicazione… 120 parole… soluzione concreta…”</p>
+            <p>Risposta pronta da inviare al primo colpo, con il tuo tono e i tuoi dati.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="prova" class="prova">
+        <h2>Provalo adesso, gratis</h2>
+        <p class="sotto">Scegli cosa ti serve, riempi due righe e copia il prompt nella tua IA preferita.</p>
+        <div class="generatore">
+          <div class="schede-modello" role="tablist" data-modelli></div>
+          <form class="campi" data-campi autocomplete="off"></form>
+          <div class="risultato">
+            <pre data-prompt></pre>
+            <button class="btn btn-primario" type="button" data-copia>Copia il prompt</button>
+          </div>
+        </div>
+        <p class="nota">Questo è 1 dei 200 prompt del Kit Completo.</p>
+      </section>
+
+      <section class="metodo">
+        <h2>Non solo prompt: un metodo</h2>
+        <ol class="passi">
+          <li><strong>Ruolo.</strong> Dici all'IA chi deve essere.</li>
+          <li><strong>Contesto.</strong> Le dai le informazioni che servono, e solo quelle.</li>
+          <li><strong>Compito.</strong> Chiedi una cosa precisa, a punti.</li>
+          <li><strong>Forma.</strong> Decidi lunghezza, tono e formato.</li>
+          <li><strong>Rifinitura.</strong> Due domande di controllo per migliorare il risultato.</li>
+        </ol>
+        <p class="sotto">Lo impari una volta e lo usi per sempre, anche quando cambiano le app.</p>
+      </section>
+
+      <section class="calcolatore">
+        <h2>Quanto tempo ti ridai ogni mese?</h2>
+        <p class="sotto">Sposta i cursori: ore a settimana che passi su ogni attività.</p>
+        <div class="cursori" data-cursori></div>
+        <label class="tariffa">Quanto vale un'ora del tuo tempo?
+          <span><input type="number" min="0" step="1" value="20" inputmode="numeric" data-tariffa /> €</span>
+        </label>
+        <div class="totale">
+          <p><strong data-ore>0</strong> ore al mese</p>
+          <p>pari a <strong data-valore>0 €</strong> del tuo tempo</p>
+        </div>
+        <p class="nota">Stima prudente basata su quanto l'IA aiuta in media in ogni attività: il tuo risultato dipende da come lavori.</p>
+      </section>
+
+      <section id="prezzi" class="prezzi">
+        <h2>Scegli il tuo kit</h2>
+        <p class="sotto">Pagamento unico. Nessun abbonamento.</p>
+        <div class="offerte" data-offerte></div>
+        <div class="garanzia">
+          <span class="garanzia-icona">🛡️</span>
+          <p><strong>Garanzia <span data-garanzia></span> giorni.</strong> Se il kit non ti fa risparmiare tempo, scrivimi e ti rimborso. Senza domande.</p>
+        </div>
+      </section>
+
+      <section class="faq">
+        <h2>Domande frequenti</h2>
+        <div data-faq></div>
+      </section>
+
+      <section class="finale">
+        <h2>Domani avrai meno lavoro noioso.</h2>
+        <a class="btn btn-primario" href="#prezzi">Prendi Scorciatoia</a>
+      </section>
+    </main>
+
+    <footer class="piede" data-piede></footer>
+
+    <a class="cta-fissa" href="#prezzi" data-cta-fissa>Prendi il kit</a>
+    <div class="avviso" role="status" aria-live="polite" data-avviso></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
