@@ -44,8 +44,6 @@ const HEAD_ROWS = [
   { y: 0.84, w: 0.58, d: 0.6, n: 2, z: -0.05 },
 ];
 
-/** Viso fine: guance e mento più stretti (cambia solo sotto gli occhi, il resto della testa è uguale). */
-const HEAD_FINE = HEAD_ROWS.map((r, i) => ({ ...r, w: r.w * [0.72, 0.8, 0.91, 0.985, 1, 1, 1][i] }));
 export type Riga = { y: number; w: number; d: number; n: number; z: number };
 /** Le righe della testa infittite con una curva morbida: la superficie vera del viso. */
 export function liscia(rows: readonly Riga[], n = 17): Riga[] {
@@ -59,37 +57,95 @@ export function liscia(rows: readonly Riga[], n = 17): Riga[] {
   }
   return out;
 }
-const TESTA_L = liscia(HEAD_ROWS);
-const TESTA_F = liscia(HEAD_FINE);
 
 /** una sfumatura dipinta sulla pelle: centro, raggi, colore, quanto copre, inclinazione */
-export type Tinta = { x: number; y: number; w: number; h: number; c: string; k: number; rot?: number };
+export type Tinta = { x: number; y: number; w: number; h: number; c: string; k: number; rot?: number; /** peli: coprono la pelle e la sua luce */ pelo?: boolean };
 
-/**
- * La testa: davanti i punti sono fitti (ci si dipingono orbite, guance e ombre direttamente nei
- * vertici: niente ritagli sovrapposti), dietro sono radi perché li coprono i capelli.
- */
-export function testaUmana(k: Kit, R: number, rows: readonly Riga[], skin: string, tinte: readonly Tinta[], luce: (y: number) => number) {
-  const az: number[] = [];
-  for (let i = 0; i <= 18; i++) az.push(-1.35 + (i / 18) * 2.7);
-  for (let i = 1; i < 8; i++) az.push(1.35 + (i / 8) * (Math.PI * 2 - 2.7));
-  const m = az.length, pos: number[] = [], col: number[] = [], idx: number[] = [];
-  const c = new THREE.Color(), t = new THREE.Color(), base = new THREE.Color(skin);
-  const col1 = tinte.map((q) => new THREE.Color(q.c));
-  const push = (x: number, y: number, z: number, davanti: boolean) => {
-    pos.push(x * R, y * R, z * R);
-    c.copy(base).multiplyScalar(luce(y));
-    if (davanti) tinte.forEach((q, i) => {
+/** Ossa e carne del viso: ognuno ha le sue (1 = medio per le larghezze; il resto in raggi). */
+export interface Ossa {
+  /** larghezze: zigomi, mascella, mento; e quanto scende il mento */
+  zigomi: number;
+  mascella: number;
+  mento: number;
+  lungo: number;
+  /** rilievi: orbite incavate, arcata sopra gli occhi, zigomi, guance piene, mento in fuori */
+  orbita: number;
+  arcata: number;
+  zig: number;
+  guance: number;
+  fuori: number;
+  /** naso: larghezza, sporgenza, lunghezza, gobba (+) o insellato (-), punta in su */
+  nw: number;
+  nl: number;
+  nh: number;
+  gobba: number;
+  insu: number;
+}
+export const OSSA: Ossa = { zigomi: 1, mascella: 1, mento: 1, lungo: 0, orbita: 0.055, arcata: 0.02, zig: 0.025, guance: 0.01, fuori: 0.05, nw: 0.1, nl: 0.13, nh: 0.3, gobba: 0, insu: 0 };
+
+/** La testa di uno: le righe comuni con le sue larghezze, infittite. */
+export function righeDi(o: Ossa): Riga[] {
+  const k = [o.mento, o.mento * 0.94 + 0.06 * o.mascella, o.mascella, o.zigomi, 1, 1, 1];
+  const w0 = [0.27, 0.53, 0.79, 0.955, 1.0, 0.9, 0.58];
+  return liscia(HEAD_ROWS.map((r, i) => ({ ...r, w: w0[i] * k[i], y: r.y - (i === 0 ? o.lungo : i === 1 ? o.lungo * 0.75 : i === 2 ? o.lungo * 0.25 : 0) })), 23);
+}
+/** Quanto la carne sporge (o rientra) in un punto del viso. */
+export function rilievoDi(o: Ossa, T: { x: number; y: number; w: number; by: number }) {
+  const g = (dx: number, dy: number, w: number, h: number) => Math.exp(-((dx / w) ** 2 + (dy / h) ** 2));
+  return (x: number, y: number) => {
+    const a = Math.abs(x);
+    return -o.orbita * (g(a - T.x + 0.02, y - T.y - 0.03, T.w * 1.25, 0.17) + 0.45 * g(a - 0.17, y - T.y - 0.05, 0.09, 0.14))
+      + o.arcata * g(a - T.x + 0.03, y - T.by - 0.03, 0.27, 0.085)
+      + o.zig * g(a - 0.6, y + 0.17, 0.2, 0.1)
+      + o.guance * g(a - 0.46, y + 0.36, 0.24, 0.19)
+      + 0.03 * g(x, y + 0.5, 0.26, 0.15)
+      + o.fuori * g(x, y + 0.82 + o.lungo * 0.8, 0.22 * o.mento + 0.04, 0.14);
+  };
+}
+/** Il colore della pelle in un punto, con tutte le sfumature dipinte. */
+export function pelleDi(skin: string, tinte: readonly Tinta[]) {
+  const base = new THREE.Color(skin);
+  const cs = tinte.map((q) => new THREE.Color(q.c));
+  return (x: number, y: number, c = new THREE.Color()) => {
+    c.copy(base);
+    tinte.forEach((q, i) => {
       const dx = x - q.x, dy = y - q.y, a = q.rot ?? 0;
       const u = (dx * Math.cos(a) + dy * Math.sin(a)) / q.w, v = (-dx * Math.sin(a) + dy * Math.cos(a)) / q.h;
-      const e = Math.exp(-(u * u + v * v) * 1.6) * q.k;
-      if (e > 0.01) c.lerp(t.copy(col1[i]).multiplyScalar(luce(y)), e);
+      const d = u * u + v * v;
+      // la barba copre piena e sfuma solo al bordo, le ombre della pelle sfumano dal centro
+      const e = (q.pelo ? Math.exp(-(d * d) * 1.1) : Math.exp(-d * 1.6)) * q.k;
+      if (e > 0.01) c.lerp(cs[i], e);
     });
+    return c;
+  };
+}
+
+/**
+ * La testa: davanti i punti sono fitti (ci si scolpiscono orbite, zigomi e mento e ci si dipingono
+ * ombre e guance: niente ritagli sovrapposti), dietro sono radi perché li coprono i capelli.
+ */
+export function testaUmana(k: Kit, R: number, rows: readonly Riga[], skin: string, tinte: readonly Tinta[], luce: (y: number) => number, rel?: (x: number, y: number) => number) {
+  const az: number[] = [];
+  const A = 24;
+  for (let i = 0; i <= A; i++) az.push(-1.35 + (i / A) * 2.7);
+  for (let i = 1; i < 8; i++) az.push(1.35 + (i / 8) * (Math.PI * 2 - 2.7));
+  const m = az.length, pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const base = new THREE.Color(skin), c = new THREE.Color(), pelle = pelleDi(skin, tinte.filter((q) => !q.pelo)), peli = pelleDi('#ffffff', tinte.filter((q) => q.pelo).map((q) => ({ ...q, c: '#000000' })));
+  const pc = new THREE.Color(tinte.find((q) => q.pelo)?.c ?? '#000000'), m1 = new THREE.Color();
+  const push = (x: number, y: number, z: number, davanti: boolean) => {
+    pos.push(x * R, y * R, z * R);
+    if (davanti) pelle(x, y, c);
+    else c.copy(base);
+    c.multiplyScalar(luce(y));
+    if (davanti) c.lerp(pc, 1 - peli(x, y, m1).r);
     col.push(c.r, c.g, c.b);
   };
   for (const r of rows) {
     const e = 2 / r.n;
-    for (const a of az) { const sa = Math.sin(a), ca = Math.cos(a); push(Math.sign(sa) * Math.pow(Math.abs(sa), e) * r.w, r.y, r.z + Math.sign(ca) * Math.pow(Math.abs(ca), e) * r.d, ca > 0.1); }
+    for (const a of az) {
+      const sa = Math.sin(a), ca = Math.cos(a), x = Math.sign(sa) * Math.pow(Math.abs(sa), e) * r.w;
+      push(x, r.y, r.z + Math.sign(ca) * Math.pow(Math.abs(ca), e) * r.d + (rel && ca > 0 ? rel(x, r.y) * Math.min(1, ca * 2.2) : 0), ca > 0.1);
+    }
   }
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < m; i++) { const a = j * m + i, b = j * m + ((i + 1) % m); idx.push(a, b, b + m, a, b + m, a + m); }
   const giu = pos.length / 3;
@@ -370,8 +426,6 @@ function sideLock(k: Kit, R: number, x: number, y1: number, c: string, tucked = 
 interface FaceOpt {
   /** eroe o nome dell'abitante: sceglie il taglio degli occhi */
   id: string;
-  /** guance e mento più stretti */
-  fine?: boolean;
   R: number;
   skin: Skin;
   hairC: string;
@@ -380,52 +434,52 @@ interface FaceOpt {
   masked: boolean;
   /** abitanti: tratti più marcati, si leggono dall'alto */
   readable: boolean;
-  /** spessore delle sopracciglia e orecchini a cerchio, per chi ce li ha */
-  brow?: number;
+  /** orecchini a cerchio, per chi ce li ha */
   hoops?: boolean;
   /** viso di bambino: occhi grandi e guance piene */
   soft: boolean;
 }
 
-/** Taglio degli occhi: un volto normale, poi le differenze di ognuno. */
-const TAGLIO: Taglio = { x: 0.4, y: -0.01, w: 0.215, su: 0.125, giu: 0.075, tilt: 0.02, peso: 0.12, iride: 0.112, by: 0.305, bt: 0.09, arco: 0.035, severo: 0, ciglia: 0, borse: 0 };
-const TAGLI: Record<string, Partial<Taglio>> = {
-  // eroi
-  bruno: { su: 0.118, peso: 0.14, severo: 0.03, bt: 0.115, w: 0.212, by: 0.29, giu: 0.075 },
-  lia: { tilt: 0.045, su: 0.14, iride: 0.118, bt: 0.06, arco: 0.045 },
-  tobia: { su: 0.115, severo: 0.02, bt: 0.095, by: 0.275 },
-  nina: { su: 0.145, w: 0.225, tilt: 0.01, iride: 0.12, arco: 0.05 },
-  grigio: { su: 0.1, tilt: 0.06, peso: 0.24, severo: 0.035, w: 0.21 },
-  selene: { su: 0.13, tilt: 0.055, peso: 0.18, w: 0.23, arco: 0.05 },
-  mira: { tilt: 0.075, su: 0.115, severo: 0.03, bt: 0.075, iride: 0.106 },
-  pip: { su: 0.15, w: 0.22, tilt: -0.015, bt: 0.09, arco: 0.055, iride: 0.118 },
-  ada: { su: 0.13, tilt: -0.01, peso: 0.16, arco: 0.045 },
-  vesper: { su: 0.115, tilt: 0.075, peso: 0.26, w: 0.235, arco: 0.06, severo: 0.015 },
-  orso: { su: 0.1, w: 0.2, severo: 0.035, bt: 0.12, by: 0.265, giu: 0.065 },
-  kaito: { su: 0.095, tilt: 0.07, w: 0.225, giu: 0.06, severo: 0.03, bt: 0.08 },
-  fiamma: { su: 0.125, tilt: 0.02, peso: 0.2, borse: 0.4, arco: 0.055 },
-  corvo: { su: 0.105, tilt: 0.03, peso: 0.3, borse: 0.7, severo: 0.02, arco: 0.055 },
-  astra: { su: 0.145, tilt: 0.05, w: 0.235, iride: 0.122, bt: 0.055 },
-  nerea: { su: 0.135, tilt: 0.02, iride: 0.118, bt: 0.07 },
-  brando: { su: 0.11, w: 0.21, bt: 0.12, by: 0.275, severo: 0.01, tilt: -0.015 },
-  cassio: { alzato: 0.045, su: 0.12, tilt: 0.03, peso: 0.2, arco: 0.06, bt: 0.085 },
-  dagna: { su: 0.125, severo: 0.02, bt: 0.085, tilt: 0.02 },
-  sirio: { su: 0.105, peso: 0.3, borse: 0.8, bt: 0.095, tilt: -0.02 },
-  zaira: { su: 0.125, tilt: 0.08, w: 0.24, peso: 0.2, arco: 0.06, bt: 0.07 },
-  thalassa: { su: 0.13, tilt: 0.055, peso: 0.2, w: 0.225, severo: 0.015 },
-  elios: { su: 0.13, tilt: 0.015, bt: 0.08, arco: 0.045 },
-  // abitanti (per nome)
-  'Nonna Berta': { su: 0.132, peso: 0.13, borse: 0.7, tilt: -0.025, w: 0.21, bt: 0.06, arco: 0.05 },
-  Cecilia: { su: 0.14, w: 0.232, tilt: 0.035, giu: 0.075, iride: 0.12, bt: 0.075, arco: 0.05, peso: 0.1 },
-  Fabio: { su: 0.115, borse: 0.5, peso: 0.2, tilt: -0.02, bt: 0.105 },
-  Antonella: { su: 0.13, w: 0.228, tilt: 0.045, peso: 0.14, arco: 0.05 },
-  Osvaldo: { su: 0.1, peso: 0.34, borse: 0.9, tilt: -0.03 },
-  'Podestà Ermenegildo': { su: 0.105, peso: 0.3, borse: 0.7, bt: 0.115 },
-  'Silvano il Ramingo': { su: 0.1, severo: 0.03, borse: 0.5, tilt: 0.03 },
-  'Il Collezionista': { su: 0.095, peso: 0.34, tilt: 0.07, borse: 0.6 },
-  Melusina: { su: 0.115, tilt: 0.09, peso: 0.2, w: 0.235 },
-  'Mastro Tullio': { su: 0.105, peso: 0.26, borse: 0.7, bt: 0.115 },
+type Volto = Partial<Taglio> & Partial<Ossa> & { /** bocca: larghezza, spessore delle labbra, sorriso, apertura */ bw?: number; lt?: number; sr?: number; ap?: number };
+/** Occhi di un volto medio: aperti e tondi, l'angolo esterno appena più basso. */
+const TAGLIO: Taglio = { x: 0.385, y: -0.01, w: 0.2, su: 0.145, giu: 0.088, tilt: -0.012, colmo: 0.02, peso: 0.08, cala: 0, piega: 0.06, iride: 0.122, by: 0.315, bt: 0.085, arco: 0.035, severo: 0, bl: 0.48, ciglia: 0.1, borse: 0 };
+/** Basi: uomo, donna, bambino, anziano; poi ognuno ha le sue differenze. */
+const UOMO: Volto = { mascella: 1.08, mento: 1.18, orbita: 0.07, arcata: 0.04, zig: 0.022, fuori: 0.07, nw: 0.115, nl: 0.15, su: 0.128, giu: 0.082, w: 0.192, iride: 0.112, by: 0.29, bt: 0.1, arco: 0.022, bw: 0.24, lt: 0.044, sr: 0.012 };
+const DONNA: Volto = { mascella: 0.93, mento: 0.84, orbita: 0.045, arcata: 0.006, zig: 0.03, guance: 0.016, fuori: 0.045, nw: 0.082, nl: 0.112, insu: 0.015, su: 0.155, giu: 0.092, w: 0.208, iride: 0.13, by: 0.335, bt: 0.055, arco: 0.05, ciglia: 0.6, bw: 0.205, lt: 0.06, sr: 0.018 };
+const BIMBO: Volto = { mascella: 1.03, mento: 0.88, lungo: -0.04, orbita: 0.03, arcata: 0, zig: 0, guance: 0.05, fuori: 0.03, nw: 0.075, nl: 0.085, insu: 0.03, su: 0.175, giu: 0.1, w: 0.215, iride: 0.142, by: 0.34, bt: 0.06, arco: 0.04, bw: 0.18, lt: 0.046, sr: 0.02 };
+const VECCHIO: Volto = { borse: 0.65, cala: 0.3, peso: 0.16, orbita: 0.075, guance: 0, piega: 0.05, bt: 0.075 };
+const VOLTI: Record<string, Volto> = {
+  // fabbro: occhi incavati sotto sopracciglia pesanti, mascella larga, naso grosso con la gobba
+  bruno: { x: 0.37, w: 0.178, su: 0.115, giu: 0.074, peso: 0.14, iride: 0.102, orbita: 0.105, arcata: 0.075, by: 0.262, bt: 0.14, bl: 0.5, arco: 0.008, severo: 0.028, piega: 0.042, borse: 0.35, mascella: 1.14, mento: 1.3, zigomi: 1.02, nw: 0.148, nl: 0.19, gobba: 0.025, zig: 0.035 },
+  // arciera: occhi grandi e tondi, viso a cuore, naso piccolo all'insù
+  lia: { x: 0.4, w: 0.212, su: 0.166, giu: 0.102, tilt: 0.0, iride: 0.136, peso: 0.06, piega: 0.052, by: 0.35, bt: 0.058, arco: 0.06, ciglia: 0.45, zigomi: 1.03, mascella: 0.88, mento: 0.74, nw: 0.076, nl: 0.1, nh: 0.27, insu: 0.035, zig: 0.036, guance: 0.012, bw: 0.185, lt: 0.054 },
+  // Nonna: palpebre cadenti, borse e rughe, guance morbide che scendono, mento piccolo, naso lungo
+  'Nonna Berta': { x: 0.375, w: 0.19, su: 0.132, giu: 0.082, tilt: -0.03, cala: 0.6, colmo: -0.12, peso: 0.13, iride: 0.112, piega: 0.05, borse: 0.95, orbita: 0.075, by: 0.31, bt: 0.052, arco: 0.055, ciglia: 0.1, mascella: 1.08, mento: 0.82, guance: 0.045, zig: 0.02, nw: 0.108, nl: 0.165, nh: 0.33, gobba: 0.012, bw: 0.215, lt: 0.034, sr: 0.032 },
+  // Cecilia: occhi grandi, scuri e luminosi, ciglia folte, viso ovale con le guance alte, labbra piene
+  Cecilia: { x: 0.395, w: 0.224, su: 0.168, giu: 0.096, tilt: -0.008, colmo: 0.06, iride: 0.145, peso: 0.08, piega: 0.062, by: 0.365, bt: 0.082, arco: 0.052, bl: 0.52, ciglia: 1, mascella: 0.92, mento: 0.86, zigomi: 1.0, zig: 0.036, guance: 0.034, nw: 0.086, nl: 0.115, insu: 0.012, bw: 0.255, lt: 0.064, sr: 0.05, ap: 0.078 },
 };
+
+/** Naso: ponte tra gli occhi, dorso, punta e narici, ognuno con la sua forma. Restituisce l'altezza delle narici. */
+export function naso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: number) => number, O: Ossa, skin: string) {
+  const Z = (y: number) => surf(0, y * R);
+  const { nw, nl, nh, gobba, insu } = O;
+  const N = (t: number) => (0.13 - t * (nh + 0.13)) * R;
+  head.add(minuto(k.loft([
+    { p: [0, N(0), Z(0.13) - 0.04 * R], w: 0.08 * R, d: 0.05 * R, l: 1.0 },
+    { p: [0, N(0.25), Z(N(0.25) / R) + (nl * 0.12 + gobba * 0.6) * R], w: nw * 0.56 * R, d: 0.06 * R, l: 1.05 },
+    { p: [0, N(0.5), Z(N(0.5) / R) + (nl * 0.42 + gobba) * R], w: nw * 0.62 * R, d: 0.068 * R, l: 1.1 },
+    { p: [0, N(0.72), Z(N(0.72) / R) + nl * 0.74 * R], w: nw * 0.82 * R, d: 0.08 * R, l: 1.12 },
+    { p: [0, N(0.86) + insu * 0.5 * R, Z(N(0.86) / R) + nl * R], w: nw * 0.95 * R, d: 0.085 * R, l: 1.08 },
+    { p: [0, N(0.98) + insu * R, Z(N(0.98) / R) + nl * 0.66 * R], w: nw * 0.8 * R, d: 0.07 * R, l: 0.82 },
+    { p: [0, N(1.07) + insu * R, Z(N(1.07) / R) - 0.02 * R], w: nw * 0.5 * R, d: 0.04 * R, l: 0.68 },
+  ], skin, undefined, { seg: 10 })));
+  const yb = N(0.92) + insu * 0.6 * R;
+  for (const x of [-1, 1]) {
+    head.add(minuto(k.loft([{ p: [x * nw * 0.7 * R, yb + 0.055 * R, Z(yb / R) - 0.005 * R], w: 0.03 * R }, { p: [x * nw * 1.02 * R, yb, Z(yb / R) + nl * 0.22 * R], w: nw * 0.42 * R, d: nw * 0.5 * R, l: 1.0 }, { p: [x * nw * 0.85 * R, yb - 0.05 * R, Z(yb / R)], w: 0.03 * R, l: 0.74 }], skin, undefined, { seg: 7 })));
+    head.add(minuto(k.loft([{ p: [x * nw * 0.48 * R, yb - 0.034 * R, Z(yb / R) + nl * 0.6 * R], w: 0.02 * R }, { p: [x * nw * 0.54 * R, yb - 0.056 * R, Z(yb / R) + nl * 0.48 * R], w: 0.024 * R, d: 0.03 * R }], shade(skin, 0.3), undefined, { seg: 5, b: 0.004 * R })));
+  }
+  return yb;
+}
 
 /**
  * Il viso: orbite, naso, guance e segni sono scolpiti sulla testa; occhi, palpebre, sopracciglia e
@@ -433,39 +487,37 @@ const TAGLI: Record<string, Partial<Taglio>> = {
  */
 function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
   const { R, skin: s, face } = o;
-  const righe = face.has('dolce') || o.fine ? TESTA_F : TESTA_L;
+const lady = face.has('trucco');
+  const dolce = face.has('dolce') || lady;
+  const vecchio = face.has('rughe');
+  const angry = face.has('cicatrice') || face.has('benda');
+  const F: Volto = { ...(o.soft ? BIMBO : dolce ? DONNA : UOMO), ...(vecchio ? VECCHIO : {}), ...(angry ? { severo: 0.02 } : {}), ...VOLTI[o.id] };
+  const T: Taglio = { ...TAGLIO, ...F };
+  const O: Ossa = { ...OSSA, ...F };
+  const righe = righeDi(O);
   const pr = profile(righe);
+  const rel = rilievoDi(O, T);
   const tinte: Tinta[] = [];
-  const surf = (x: number, y: number) => onProfile(pr, x / R, y / R)[2] * R;
+  const surf = (x: number, y: number) => onProfile(pr, x / R, y / R)[2] * R + rel(x / R, y / R) * R;
   const put = (g: THREE.Object3D, geo: THREE.BufferGeometry, m?: MatOpt) => g.add(k.geo(geo, m));
   const dec = (g: THREE.Object3D, pts: [number, number][], lift: number, c: string, m?: MatOpt, sh?: (x: number, y: number) => number) => put(g, decal(pts, surf, lift, c, sh), m);
   const rib = (g: THREE.Object3D, pts: [number, number][], t: number, lift: number, c: string, t0?: number, t1?: number, m?: MatOpt) => put(g, ribbon(pts.map(([x, y]) => [x * R, y * R]), t * R, surf, lift, c, t0, t1), m);
   const dark = shade(s.skin, 0.62);
-  const angry = face.has('cicatrice') || face.has('benda');
-  const lady = face.has('trucco');
-  const dolce = face.has('dolce') || lady;
-  const vecchio = face.has('rughe');
-  const T: Taglio = { ...TAGLIO, ...(dolce ? { bt: 0.055, ciglia: 1, arco: 0.05, su: 0.135, by: 0.315 } : {}), ...(angry ? { severo: 0.03, bt: 0.1 } : {}), ...(o.soft ? { su: 0.16, w: 0.235, iride: 0.128, bt: 0.07, by: 0.31, x: 0.41 } : {}), ...(vecchio ? { borse: 0.6, peso: 0.24, tilt: -0.02 } : {}), ...TAGLI[o.id] };
-  if (o.brow) T.bt = o.brow;
-  // un filo più grandi del vero: dall'alto, com'è inquadrato il gioco, lo sguardo si deve leggere
-  T.w *= 1.17;
-  T.su *= 1.36;
-  T.giu *= 1.32;
-  T.iride *= 1.33;
   const ew = T.w * R;
   // ciglia quasi nere per tutti e sopracciglia più scure dei capelli: da lontano è il contrasto che fa lo sguardo
   const line = mix(INK, o.hairC, 0.08);
   const browC = mix(shade(o.hairC, 0.55), INK, 0.35);
   for (const x of [-1, 1]) {
     if (!(face.has('benda') && x < 0)) {
-      // orbita: un'ombra morbida che incassa l'occhio, più scura verso il naso
-      tinte.push({ x: x * (T.x - 0.06), y: T.y + 0.09, w: T.w * 1.25, h: 0.2, c: dark, k: 0.5, rot: x * T.tilt }, { x: x * 0.2, y: T.y + 0.06, w: 0.09, h: 0.17, c: dark, k: 0.35 });
-      if (T.borse) tinte.push({ x: x * T.x, y: T.y - 0.17, w: T.w, h: 0.07, c: mix(dark, '#6a4a5a', 0.3), k: 0.42 * T.borse });
-      if (lady) tinte.push({ x: x * (T.x + 0.04), y: T.y + T.su + 0.07, w: T.w * 1.15, h: 0.1, c: mix(s.trim, s.skin, 0.2), k: 0.75, rot: x * 0.15 });
+      // orbita: ombra morbida sotto il sopracciglio e accanto al naso, dove l'occhio è incavato
+      const inc = Math.min(1.5, O.orbita / 0.055);
+      tinte.push({ x: x * (T.x - 0.03), y: T.y + T.su * 0.9 + 0.03, w: T.w * 1.2, h: 0.1, c: dark, k: 0.3 * inc }, { x: x * (T.x - T.w - 0.02), y: T.y + 0.04, w: 0.1, h: 0.15, c: dark, k: 0.42 * inc }, { x: x * T.x, y: T.y - T.giu - 0.05, w: T.w * 1.05, h: 0.06, c: dark, k: 0.14 * inc });
+      if (T.borse) tinte.push({ x: x * T.x, y: T.y - T.giu - 0.085, w: T.w * 0.95, h: 0.05, c: mix(dark, '#6a4a5a', 0.3), k: 0.5 * T.borse });
+      if (lady) tinte.push({ x: x * (T.x + 0.02), y: T.y + T.su + 0.05, w: T.w * 1.05, h: 0.09, c: mix(s.trim, s.skin, 0.2), k: 0.7 });
     }
     // guance rosate, zigomo in luce e l'ombra sotto, che stringe il viso
     tinte.push({ x: x * 0.56, y: -0.28, w: 0.22, h: 0.15, c: '#e0483c', k: dolce || o.soft ? 0.27 : 0.17 });
-    if (!o.soft) tinte.push({ x: x * 0.62, y: -0.13, w: 0.18, h: 0.07, c: '#fff0dc', k: 0.2, rot: x * 0.35 }, { x: x * 0.7, y: -0.5, w: 0.2, h: 0.16, c: dark, k: dolce ? 0.16 : 0.27, rot: x * 0.6 });
+    if (!o.soft) tinte.push({ x: x * 0.62, y: -0.13, w: 0.18, h: 0.07, c: '#fff0dc', k: 0.2, rot: x * 0.35 }, { x: x * 0.7, y: -0.5, w: 0.2, h: 0.16, c: dark, k: dolce ? 0.12 : 0.3, rot: x * 0.6 });
     // orecchie: una conchiglia attaccata alla testa, col cavo più scuro
     const e = (l: number) => (u: number, v: number): V3 => {
       const a = (v - 0.5) * 2;
@@ -475,40 +527,28 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
   }
   if (face.has('barbetta')) {
     // barba corta dipinta sulla pelle: basette, mascella, mento e baffi, con la bocca libera
-    const bc = shade(o.hairC, 0.5);
-    for (const x of [-1, 1]) tinte.push({ x: x * 0.86, y: -0.25, w: 0.14, h: 0.34, c: bc, k: 0.85, rot: -x * 0.25 }, { x: x * 0.58, y: -0.62, w: 0.3, h: 0.16, c: bc, k: 0.95, rot: x * 0.6 }, { x: x * 0.15, y: -0.385, w: 0.17, h: 0.05, c: bc, k: 0.9 });
-    tinte.push({ x: 0, y: -0.78, w: 0.36, h: 0.17, c: bc, k: 0.95 });
+    const bc = shade(o.hairC, 0.45);
+    for (const x of [-1, 1]) tinte.push({ x: x * 0.84, y: -0.24, w: 0.2, h: 0.4, c: bc, k: 0.75, pelo: true, rot: -x * 0.2 }, { x: x * 0.56, y: -0.66, w: 0.42, h: 0.24, c: bc, k: 0.85, pelo: true, rot: x * 0.55 }, { x: x * 0.15, y: -0.385, w: 0.2, h: 0.06, c: bc, k: 0.8, pelo: true });
+    tinte.push({ x: 0, y: -0.82, w: 0.5, h: 0.26, c: bc, k: 0.88, pelo: true });
   }
   if (!o.masked) {
-    // naso: ponte tra gli occhi, dorso in luce, punta e narici
-    const Z = (y: number) => surf(0, y * R);
-    const nw = o.soft ? 0.078 : dolce ? 0.082 : vecchio ? 0.125 : 0.112;
-    const nl = o.soft ? 0.09 : dolce ? 0.115 : vecchio ? 0.16 : 0.145;
-    head.add(minuto(k.loft([
-      { p: [0, 0.14 * R, Z(0.14) - 0.045 * R], w: 0.075 * R, d: 0.05 * R, l: 1.0 },
-      { p: [0, 0.02 * R, Z(0.02) - 0.01 * R], w: 0.055 * R, d: 0.06 * R, l: 1.05 },
-      { p: [0, -0.12 * R, Z(-0.12) + nl * 0.45 * R], w: nw * 0.68 * R, d: 0.07 * R, l: 1.1 },
-      { p: [0, -0.215 * R, Z(-0.215) + nl * 0.75 * R], w: nw * 0.98 * R, d: 0.085 * R, l: 1.09 },
-      { p: [0, -0.275 * R, Z(-0.275) + nl * 0.45 * R], w: nw * 0.86 * R, d: 0.075 * R, l: 0.82 },
-      { p: [0, -0.31 * R, Z(-0.31) - 0.02 * R], w: nw * 0.55 * R, d: 0.04 * R, l: 0.66 },
-    ], s.skin, undefined, { seg: 9 })));
-    for (const x of [-1, 1]) {
-      head.add(minuto(k.loft([{ p: [x * nw * 0.7 * R, -0.18 * R, Z(-0.18) - 0.005 * R], w: 0.03 * R }, { p: [x * nw * 1.02 * R, -0.235 * R, Z(-0.235) + 0.022 * R], w: 0.05 * R, d: 0.055 * R, l: 0.98 }, { p: [x * nw * 0.85 * R, -0.285 * R, Z(-0.285)], w: 0.032 * R, l: 0.72 }], s.skin, undefined, { seg: 6 })));
-      head.add(minuto(k.loft([{ p: [x * nw * 0.5 * R, -0.268 * R, Z(-0.27) + nl * 0.5 * R], w: 0.022 * R }, { p: [x * nw * 0.55 * R, -0.292 * R, Z(-0.29) + nl * 0.42 * R], w: 0.026 * R, d: 0.03 * R }], shade(s.skin, 0.3), undefined, { seg: 5, b: 0.004 * R })));
-    }
+    const { nw } = O;
+    const yb = naso(k, head, R, surf, O, s.skin);
     // ombre che scolpiscono: lati del naso, sotto il naso, solco sotto il labbro; mento in luce
-    for (const x of [-1, 1]) tinte.push({ x: x * 0.15, y: -0.14, w: 0.07, h: 0.16, c: dark, k: 0.32 });
-    tinte.push({ x: 0, y: -0.345, w: 0.13, h: 0.05, c: dark, k: 0.4 }, { x: 0, y: -0.655, w: 0.17, h: 0.045, c: dark, k: 0.42 }, { x: 0, y: -0.79, w: 0.17, h: 0.09, c: '#fff0dc', k: 0.14 });
+    for (const x of [-1, 1]) tinte.push({ x: x * (nw + 0.05), y: -0.14, w: 0.06, h: 0.16, c: dark, k: 0.3 });
+    tinte.push({ x: 0, y: yb / R - 0.085, w: 0.13, h: 0.05, c: dark, k: 0.4 }, { x: 0, y: -0.655, w: 0.17, h: 0.045, c: dark, k: 0.42 }, { x: 0, y: -0.79, w: 0.17, h: 0.09, c: '#fff0dc', k: 0.14 });
   }
   // sotto il mento la luce del cielo non arriva: si alza un poco, così la gola non fa una fascia scura
-  head.add(testaUmana(k, R, righe, s.skin, tinte, (y) => (y < -0.5 ? 1.36 + Math.min(1, (-0.5 - y) / 0.4) * 0.42 : y < 0.1 ? 1.05 + ((0.1 - y) / 0.6) * 0.31 : 1.05)));
+  head.add(testaUmana(k, R, righe, s.skin, tinte, (y) => (y < -0.5 ? 1.36 + Math.min(1, (-0.5 - y) / 0.4) * 0.42 : y < 0.15 ? 1.05 + Math.min(1, (0.15 - y) / 0.5) * 0.31 : 1.05), rel));
+  const pelle = pelleDi(s.skin, tinte);
+  const luceDi = (y: number) => (y < -0.5 ? 1.36 : y < 0.15 ? 1.05 + Math.min(1, (0.15 - y) / 0.5) * 0.31 : 1.05);
   const lip = lady ? '#a8283e' : face.has('dolce') ? mix('#c04a58', s.skin, 0.2) : mix(s.skin, '#8a3a34', o.soft ? 0.4 : 0.5);
   const ride = face.has('sorriso');
   const viso = creaViso(k, {
-    R, surf, taglio: T, skin: s.skin, iris: o.iris, brow: browC, line, lip,
+    R, surf, taglio: T, skin: s.skin, pelle: (x, y) => { const c = pelle(x, y).multiplyScalar(luceDi(y)); return '#' + c.setRGB(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b)).getHexString(); }, iris: o.iris, brow: browC, line, lip,
     arde: s.eyes ? mix(s.eyes, '#ffffff', 0.05) : undefined,
     senza: face.has('benda') ? -1 : undefined,
-    bocca: o.masked ? undefined : { y: -0.505, w: ride ? 0.265 : dolce ? 0.19 : o.soft ? 0.18 : 0.225, t: lady ? 0.062 : dolce ? 0.056 : o.soft ? 0.045 : 0.042, sorriso: ride ? 0.075 : angry ? -0.02 : vecchio ? 0.03 : 0.022, aperta: ride ? 0.095 : 0 },
+    bocca: o.masked ? undefined : { y: -0.515, w: F.bw ?? 0.21, t: F.lt ?? 0.045, sorriso: F.sr ?? (ride ? 0.05 : angry ? -0.012 : 0.012), aperta: F.ap ?? (ride ? 0.07 : 0) },
   });
   head.add(viso.gruppo);
   if (face.has('cicatrice')) {
@@ -1400,7 +1440,7 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
   at(head, 0, TOP + headR * 0.86, 0);
   head.add(k.loft([{ p: [0, -headR * 1.12, -0.012], w: 0.074, l: 0.68 }, { p: [0, -headR * 0.7, -0.004], w: 0.07, l: 0.78 }], s.skin, undefined, { seg: 8 }));
   const masked = ex.has('maschera');
-  const viso = faceOf(k, head, { id: readable ? s.name : def.id, R: headR, skin: s, hairC: look.color, iris: look.iris, face, masked, readable, brow: look.hair === 'boccoli' ? 0.095 : undefined, hoops: look.hair === 'boccoli', soft: tiny && !face.has('trucco') && !face.has('rughe') && !face.has('baffi') });
+  const viso = faceOf(k, head, { id: readable ? s.name : def.id, R: headR, skin: s, hairC: look.color, iris: look.iris, face, masked, readable, hoops: look.hair === 'boccoli', soft: tiny && !face.has('trucco') && !face.has('rughe') && !face.has('baffi') });
   if (masked) {
     // maschera di stoffa che fascia naso e mento seguendo il viso, col bordo chiaro e il nodo dietro
     head.add(k.geo(sheet((u, v) => { const a = (u - 0.5) * 3.7; const y = -0.9 + v * (0.74 + Math.cos(a) * 0.05); return onHead(headR, a, y, 0.055 + Math.max(0, Math.cos(a)) * 0.05 * Math.sin(v * Math.PI)); }, 14, 4, 0.03 * headR, second, (u, v) => (v > 0.99 ? 1.9 : 0.72 + v * 0.45) * (Math.abs(u - 0.5) < 0.04 ? 1.12 : 1))));
@@ -1420,7 +1460,7 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
   const ht = helm ? null : hat(k, hatKind, s, headR, sway, { c: new THREE.Vector3(0, headR * 0.12, -headR * 0.06), R: headR * 1.12 });
   if (ht) head.add(ht);
   // il viso guarda un po' in su: dall'alto, com'è inquadrato il gioco, occhi e bocca si leggono
-  head.rotation.x = -0.15;
+  head.rotation.x = -0.23;
   body.add(head);
 
   if (ex.has('pelliccia')) {

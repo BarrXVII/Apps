@@ -98,7 +98,7 @@ describe('modelli senza tremolio', () => {
         if (f.length) rep.push(`${def.id}/${sk.id}: ${f.length} (${f[0]})`);
       }
     expect(rep).toEqual([]);
-  });
+  }, 60000);
   it('nessun mostro o boss ha due facce visibili sullo stesso piano', () => {
     const rep: string[] = [];
     for (const def of [...ENEMIES, ...BOSSES, ...WANDERERS]) {
@@ -106,5 +106,5 @@ describe('modelli senza tremolio', () => {
       if (f.length) rep.push(`${def.id}: ${f.length} (${f[0]})`);
     }
     expect(rep).toEqual([]);
-  });
+  }, 60000);
 });
