@@ -1,5 +1,8 @@
 import { armaKey } from "./game/forge";
 import { Forgia } from "./forgia";
+import { Scambio } from "./scambio";
+import { aggiorna, annota, dataDi, giorno, nuove, type Contesto } from "./game/diario";
+import { diarioDialog } from "./ui/diario";
 import { MATS, addMat, isMat, matCount } from "./game/materials";
 import { ENEMY_BY_ID } from "./game/enemies";
 import { installPixelIcons, pxIconImage } from "./ui/pxicons";
@@ -154,6 +157,7 @@ import {
   setAmbience,
   villageBells,
   fireworkSound,
+  playBanco,
   playGiant,
   type Track,
 } from "./audio";
@@ -400,7 +404,7 @@ function placeName() {
   return r ? REGIONS[r].name : "Pietranera";
 }
 
-function openSaves(after?: () => void) {
+function openSaves(after?: () => void, desk = false) {
   if (modal) return;
   modal = true;
   freezeInput();
@@ -426,6 +430,7 @@ function openSaves(after?: () => void) {
       modal = false;
       after?.();
     },
+    travel: desk ? () => setTimeout(() => openTravelBook(), 0) : undefined,
   });
 }
 
@@ -2199,6 +2204,7 @@ function openInventory(start: "bag" | "equip" = "bag") {
   hud.hideHint();
   inventoryDialog(ui, {
     inv: () => profile.inv,
+    trade: coop ? () => setTimeout(() => scambio().open(), 0) : undefined,
     mats: () => MATS.filter((m) => matCount(profile, m.id) > 0).map((m) => ({ id: m.id, n: matCount(profile, m.id) })),
     potions: () => r.potions,
     maxPotions: MAX_POTIONS,
@@ -3100,9 +3106,65 @@ function openJournal() {
     armory: () => openArmory(),
     calendar: () => calendarLine(worldTempo()),
     secrets: () => setTimeout(() => story.openJournal(), 0),
+    travel: () => setTimeout(() => openTravelBook(), 0),
+    travelNews: nuove(profile),
     treasure: () => setTimeout(() => mondo().showMaps(), 0),
     onClose: () => {
       if (!document.querySelector(".modal.grimoire")) modal = false;
+    },
+  });
+}
+
+/** Dove si trova la squadra, detto a parole (per le pagine del diario). */
+function whereName(): string {
+  const tw = tower ?? guestTower;
+  if (tw) return `Torre dell’Infinito, piano ${tw.floor}`;
+  if (outside) return insideBld ? insideBld.name : houseOwner === "mia" ? "Casa mia" : "Casa di un amico";
+  if (!world) return "";
+  return REGIONS[region ?? regionOf(MAP, world.hero.x, world.hero.z)]?.name ?? "";
+}
+
+/** Il momento presente, per il diario: data del mondo in cui si gioca, posto e amico. */
+const diaryNow = (): Contesto => ({ t: worldTempo(), luogo: whereName(), amico: coop ? peerName || undefined : undefined });
+
+let diaryT = 0;
+/** Il diario si scrive da solo: ogni paio di secondi si guarda se è successo qualcosa di nuovo. */
+function diaryTick(dt: number) {
+  if (!world) return;
+  diaryT += dt;
+  if (diaryT < 2) return;
+  diaryT = 0;
+  // chi si è unito non sa ancora che giorno è nel mondo dell'amico: si aspetta il primo stato
+  if (coop?.role === "guest" && hostTempo == null) return;
+  const c = diaryNow();
+  let n = aggiorna(profile, c).length;
+  // in piazza, il giorno di una festa
+  if (!outside && festaMusic()) {
+    const f = festaAt(c.t);
+    if (f && annota(profile, "festa", [f.id, String(calendarAt(c.t).year)], c)) n++;
+  }
+  if (n) diaryWritten();
+  else hud.diaryNews(nuove(profile) > 0);
+}
+function diaryWritten() {
+  saveProfile(profile);
+  hud.diaryNews(true, true);
+  if (!modal && !paused) playBanco("penna");
+}
+
+/** Il diario del viaggio: il libro che si scrive da solo. */
+function openTravelBook() {
+  if (modal || paused) return;
+  modal = true;
+  freezeInput();
+  // quello che è appena successo c'è già
+  if (world) aggiorna(profile, diaryNow());
+  diarioDialog(ui, profile, {
+    oggi: dataDi(worldTempo()),
+    onClose: () => {
+      modal = false;
+      hud.diaryNews(false);
+      saveProfile(profile);
     },
   });
 }
@@ -4873,6 +4935,17 @@ function pauseMenu() {
             "Sfida l’amico a duello",
           )
         : null,
+      coop
+        ? h(
+            "button",
+            {
+              class: "btn wide",
+              type: "button",
+              onclick: () => ((paused = false), box.remove(), scambio().open()),
+            },
+            "Scambia con l’amico",
+          )
+        : null,
       tower
         ? h(
             "button",
@@ -5019,6 +5092,7 @@ function giantNews(e: Extract<GameEvent, { k: "gigante" }>) {
     if (settings.vibrate) navigator.vibrate?.([60, 80, 60]);
   } else if (e.what === "entrata") {
     playGiant("entrata");
+    if (d < 40 && annota(profile, "barru-visto", [], diaryNow())) diaryWritten();
     hitStop = Math.max(hitStop, 0.12);
     if (settings.vibrate) navigator.vibrate?.([80, 40, 120]);
   } else if (e.what === "fase") {
@@ -5236,7 +5310,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "baule") openArmory();
         else if (e.what === "libreria") readBook();
         else if (e.what === "mappe") openMap();
-        else if (e.what === "diario") openSaves();
+        else if (e.what === "diario") openSaves(undefined, true);
         else if (e.what === "forziere") openStash();
         else if (e.what === "cucina") openCook();
         else if (e.what === "pietra") openTravel(e.name);
@@ -5324,6 +5398,7 @@ function openCoop() {
       profile.nome = n;
       saveProfile(profile);
     },
+    waiting: scambio().sospesi(),
     host: async (shown, fail) => {
       const h = await hostGame((link) => {
         coop = { role: "host", link };
@@ -5335,8 +5410,11 @@ function openCoop() {
             if (lost) pw.sheltered.add(pw.p2.team);
             else pw.sheltered.delete(pw.p2.team);
           }
-          if (lost) hud.flash(`${peerName || "L’amico"} ha la rete instabile: lo aspetto…`, "bad");
-          else {
+          if (lost) {
+            scambio().lost();
+            hud.flash(`${peerName || "L’amico"} ha la rete instabile: lo aspetto…`, "bad");
+          } else {
+            scambio().connected();
             hud.flash(`${peerName || "L’amico"} è di nuovo collegato`, "ult");
             // qualcosa può essersi perso per strada: si rimanda il posto e tutto lo stato
             sendLoc();
@@ -5348,6 +5426,7 @@ function openCoop() {
           if (outside) outside.sheltered.clear();
           dropP2Room();
           coop = null;
+          scambio().lost();
           hud.flash("L’altro giocatore è uscito dalla partita", "bad");
         };
         coopUi?.status("Collegati! Si parte…");
@@ -5364,8 +5443,11 @@ function openCoop() {
         snapQ = [];
         link.onMsg = onGuestMsg;
         link.onWobble = (lost) => {
-          if (lost) hud.flash("Rete instabile: mi ricollego…", "bad");
-          else {
+          if (lost) {
+            scambio().lost();
+            hud.flash("Rete instabile: mi ricollego…", "bad");
+          } else {
+            scambio().connected();
             hud.flash("Di nuovo collegati!", "ult");
             pauseSent = !pauseSent; // al prossimo giro si rimanda se si è in un menu
           }
@@ -5373,6 +5455,7 @@ function openCoop() {
         link.onClose = () => {
           const was = coop;
           coop = null;
+          scambio().lost();
           if (was && world) {
             leaveWorld();
             toast("La partita in due è finita: l’ospite è uscito");
@@ -5413,6 +5496,7 @@ function endCoop() {
   if (!coop) return;
   const c = coop;
   coop = null;
+  scambio().lost();
   c.link.close();
   world?.removePlayer2();
   if (outside) {
@@ -5436,6 +5520,7 @@ function petSpecOf(raw: unknown): PetSpec | null {
 }
 
 function onHostMsg(m: Msg) {
+  if (m.t === "scambio") return scambio().on(m.d);
   if (m.t === "storia") return story.onNet(m.d);
   if (m.t === "ciao") {
     coopUi?.close();
@@ -5453,6 +5538,9 @@ function onHostMsg(m: Msg) {
     lastNet = null;
     peerName = cleanName(m.name) || "Giocatore 2";
     coop?.link.send({ t: "benvenuto", name: myName() });
+    scambio().lost();
+    scambio().connected();
+    annota(profile, "insieme", [peerName], diaryNow());
     hud.flash(`${peerName} è entrato nella partita!`, "ult");
     play("vittoria");
   } else if (m.t === "squadra" && p2World()) {
@@ -5582,6 +5670,9 @@ function onGuestMsg(m: Msg) {
     coopUi?.close();
     coopUi = null;
     startGuestWorld();
+    scambio().lost();
+    scambio().connected();
+    togetherNote = true;
   } else if (m.t === "stato") {
     lastRx = performance.now();
     if (!world) return;
@@ -5619,6 +5710,7 @@ function onGuestMsg(m: Msg) {
     snapQ = [];
   } else if (m.t === "avviso") toast(m.text);
   else if (m.t === "storia") story.onNet(m.d);
+  else if (m.t === "scambio") scambio().on(m.d);
 }
 
 /** Il secondo giocatore entra: stessa mappa e la sua squadra, ma il mondo glielo manda l'ospite. */
@@ -5739,6 +5831,11 @@ function guestApply(raw: string): boolean {
   for (const p of world.pickups)
     if (p.kind === "forziere" && p.idx !== undefined)
       p.open = profile.chests.includes(p.idx);
+  if (togetherNote && hostTempo != null) {
+    // adesso si sa che giorno è nel mondo dell'amico
+    togetherNote = false;
+    annota(profile, "insieme", [peerName], diaryNow());
+  }
   if (!guestStarted) {
     guestStarted = true;
     view.snapCamera(world.hero.x, world.hero.z);
@@ -5862,6 +5959,45 @@ function forgia(): Forgia {
   }));
 }
 
+// ───────────────────────── scambi fra i due giocatori ─────────────────────────
+
+/** chi si è unito: la pagina «in viaggio con…» aspetta la data del mondo dell'amico */
+let togetherNote = false;
+let scambioObj: Scambio | null = null;
+function scambio(): Scambio {
+  return (scambioObj ??= new Scambio({
+    profile,
+    ui,
+    send: (d) => !!coop?.link.open && coop.link.send({ t: "scambio", d }),
+    linked: () => !!coop && !!world,
+    host: () => coop?.role === "host",
+    peer: () => peerName || "L’amico",
+    cant: () =>
+      !world || !run
+        ? "Prima entrate nel mondo"
+        : modal || paused
+          ? "Hai già una finestra aperta"
+          : world.hero.dead
+            ? "Prima rimettiti in piedi"
+            : mondo().dueling
+              ? "Non durante un duello"
+              : null,
+    setModal: (on) => (modal = on),
+    freezeInput: () => {
+      freezeInput();
+      hud.hideHint();
+    },
+    flush: () => saveWorld(),
+    // le monete raccolte da chi ospita vanno a tutti e due: quelle di uno scambio no
+    coins: (d) => (coinsSeen += d),
+    toast,
+    done: (peer, dato, ricevuto) => {
+      const c = diaryNow();
+      if (annota(profile, "scambio", [peer, giorno(c.t)], c, [dato, ricevuto])) diaryWritten();
+    },
+  }));
+}
+
 // ───────────────────────── ciclo ─────────────────────────
 
 let lastT = performance.now();
@@ -5941,6 +6077,8 @@ function frame(now: number) {
   }
   if (world && run) mondo().tick(live || coop ? dt : 0);
   if (world && run) forgia().tick(live || coop ? dt : 0);
+  if (coop) scambio().tick();
+  if (world && run) diaryTick(dt);
   view.frame(live || coop || story.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
@@ -6080,8 +6218,11 @@ Object.assign(window, {
       tower: (f = 1) => enterTower(f),
       towerExit: () => exitTower(),
       forge: () => forgia().open(),
+      travelBook: () => openTravelBook(),
+      trade: () => scambio().open(),
     },
     forgia: () => forgia(),
+    scambio: () => scambio(),
     get tower() {
       return tower;
     },

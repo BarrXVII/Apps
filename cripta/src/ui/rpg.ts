@@ -298,6 +298,9 @@ export interface JournalHooks {
   map(): void;
   /** diario dei segreti: indizi, amicizie e scelte della storia */
   secrets?(): void;
+  /** diario del viaggio: il libro che si scrive da solo, e quante pagine nuove ha */
+  travel?(): void;
+  travelNews?: number;
   /** mondo: le mappe del tesoro in mano */
   treasure?(): void;
   onClose(): void;
@@ -460,6 +463,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
         h(
           'div',
           { class: 'journal-btns' },
+          hooks.travel ? h('button', { class: `btn tiny${hooks.travelNews ? ' glow' : ''}`, type: 'button', onclick: () => (close(), hooks.travel!()) }, `Viaggio${hooks.travelNews ? ` (${hooks.travelNews})` : ''}`) : null,
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.map()) }, 'Mappa'),
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points})`),
           h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),

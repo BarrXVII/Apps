@@ -45,6 +45,8 @@ export interface InvHooks {
   seenSkins: (heroId: string) => void;
   /** la sacca dei materiali della forgia (non occupa caselle) */
   mats?: () => Stack[];
+  /** in due: apre lo scambio con l'amico */
+  trade?: () => void;
   onClose: () => void;
 }
 
@@ -562,7 +564,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
     h(
       'div',
       { class: 'modal inventory', role: 'dialog', 'aria-label': 'Bisaccia' },
-      h('div', { class: 'inv-head' }, modeBar, count, sortBtn, h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      h('div', { class: 'inv-head' }, modeBar, count, hooks.trade ? h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.trade!()) }, 'Scambia') : null, sortBtn, h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
       guide.el,
       needsWrap,
       bagBody,

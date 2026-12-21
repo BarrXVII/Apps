@@ -393,6 +393,46 @@ export function weaponIcon(cls: 'mischia' | 'freccia' | 'dardo', glow = '#d8e2ff
   return url;
 }
 
+// pesci e arnesi che non avevano ancora la loro icona (si vedevano come una boccetta grigia)
+Object.assign(DRAW, {
+  'pesce-gatto': (px: Px) => {
+    fish(px, '#6a6050', '#4a4234', '#8a8068');
+    for (const [x, y] of [[1, 9], [0, 10], [2, 10], [1, 11]]) px(x, y, '#3a3428');
+  },
+  'pesce-brace': (px: Px) => fish(px, '#a83a1a', '#ff8a2a', '#ffd23f', '#ffb04a'),
+  'pesce-spettro': (px: Px) => fish(px, '#9ac8d8', '#c8f0ff', '#ffffff', '#8affd0'),
+  'luccio-antico': (px: Px) => {
+    fish(px, '#3a5a3a', '#7a4a2a', '#c8c098');
+    for (const [x, y] of [[2, 9], [3, 10], [1, 8]]) px(x, y, '#f4ecd8');
+  },
+  'pesce-drago': (px: Px) => {
+    fish(px, '#8a1a32', '#c83a5a', '#ffcf6a', '#ffcf6a');
+    for (const [x, y] of [[5, 2], [7, 1], [9, 2]]) px(x, y, '#ffcf6a');
+  },
+  bomba: (px: Px) => {
+    blob(px, [[5, 6, 9], [6, 4, 11], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 3, 12], [11, 3, 12], [12, 4, 11], [13, 5, 10]], '#3a3a48');
+    blob(px, [[3, 7, 9], [4, 7, 9]], '#6a6a78');
+    for (const [x, y, c] of [[10, 2, '#c8a870'], [11, 1, '#c8a870'], [12, 1, '#ffd23f'], [13, 0, '#ff8a3c'], [13, 2, '#ff8a3c']] as const) px(x, y, c);
+    px(5, 7, '#ffffffaa');
+  },
+  olio: (px: Px) => {
+    flask(px, '#ff8a2a');
+    for (const [x, y] of [[7, 7], [8, 6], [8, 8]]) px(x, y, '#ffe27a');
+  },
+  fumogeno: (px: Px) => {
+    blob(px, [[7, 5, 10], [8, 4, 11], [9, 3, 12], [10, 3, 12], [11, 3, 12], [12, 3, 12], [13, 4, 11]], '#9a8a70');
+    blob(px, [[5, 6, 9], [6, 6, 9]], '#c8b89a');
+    for (let x = 5; x <= 10; x++) px(x, 7, '#8a3a2a');
+    for (const [x, y] of [[7, 3], [9, 2], [6, 1], [10, 4]]) px(x, y, '#c8c8d0');
+  },
+  tagliola: (px: Px) => {
+    blob(px, [[10, 1, 14], [11, 1, 14], [12, 3, 12]], '#8a8f98');
+    for (const x of [2, 5, 8, 11, 13]) blob(px, [[8, x, x], [9, x, x]], '#c8ccd6');
+    blob(px, [[7, 1, 2], [6, 2, 3], [5, 3, 4]], '#8a8f98');
+    blob(px, [[7, 13, 14], [6, 12, 13], [5, 11, 12]], '#8a8f98');
+  },
+});
+
 /** L'icona di un oggetto come immagine (data URL), disegnata una volta sola. */
 export function itemIcon(id: string): string {
   const hit = cache.get(id);
