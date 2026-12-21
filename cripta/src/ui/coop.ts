@@ -7,6 +7,8 @@ export interface CoopHooks {
   /** nome già scelto (si ricorda fra una partita e l'altra) */
   name: string;
   setName(n: string): void;
+  /** scambi rimasti in sospeso: si chiudono quando ci si ricollega con quell'amico */
+  waiting?: string[];
   /** si collega col codice di un amico */
   join(code: string, fail: (msg: string) => void): void;
 }
@@ -47,7 +49,7 @@ export function coopDialog(root: HTMLElement, hooks: CoopHooks): { close: () => 
   const start = () => {
     body.replaceChildren(
       h('label', { class: 'coop-name-row' }, h('span', null, 'Il tuo nome'), nameIn),
-      h('p', { class: 'coop-tip' }, 'Giocate insieme nello stesso mondo, ognuno dal suo telefono o computer, con la propria squadra.'),
+      hooks.waiting?.length ? h('p', { class: 'coop-wait' }, `Scambio in sospeso: ${hooks.waiting.slice(0, 2).join(' · ')}${hooks.waiting.length > 2 ? ` e altri ${hooks.waiting.length - 2}` : ''}. Le tue cose sono al sicuro: ricollegatevi e si chiude da solo.`) : h('p', { class: 'coop-tip' }, 'Giocate insieme nello stesso mondo, ognuno dal suo telefono o computer, con la propria squadra.'),
       h('button', { class: 'btn primary wide', type: 'button', onclick: named(hostStep) }, 'Crea una partita', h('small', null, 'ospiti tu: il mondo e i progressi sono i tuoi')),
       h('button', { class: 'btn wide', type: 'button', onclick: named(joinStep) }, 'Entra con un codice', h('small', null, 'ti unisci alla partita di un amico')),
     );

@@ -5,6 +5,7 @@ import type { Boost } from '../game/items';
 import { MAX_POTIONS, PROP_INFO, ULT_MAX, type World } from '../game/combat';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { CATEGORY_BY_ID, RARITY_COLOR, categoryOf } from '../game/heroes';
+import { pxIconUrl } from './pxicons';
 import { portrait } from '../render/portraits';
 import { coinIcon, fmt, h } from './dom';
 import { deltaPop, rollCounter } from './coinfx';
@@ -98,6 +99,7 @@ export class Hud {
   private questArrow: HTMLElement;
   private questKey = '';
   private journalBtn: HTMLButtonElement;
+  private quill: HTMLElement;
   minimap: HTMLCanvasElement;
   private skillBtn: HTMLButtonElement;
   private skillCd: HTMLElement;
@@ -216,7 +218,7 @@ export class Hud {
     this.questLabel = h('span');
     this.questArrow = h('span', { class: 'q-arrow', 'aria-hidden': 'true' }, '➤');
     this.questEl = h('button', { class: 'hud-quest', type: 'button', hidden: true, onclick: () => handlers.journal() }, this.questArrow, h('span', { class: 'q-words' }, this.questTitle, this.questLabel));
-    this.journalBtn = h('button', { class: 'icon-btn journal', type: 'button', 'aria-label': 'Diario e mappa', onclick: () => handlers.journal() }, '📜');
+    this.journalBtn = h('button', { class: 'icon-btn journal', type: 'button', 'aria-label': 'Diario e mappa', onclick: () => handlers.journal() }, '📜', (this.quill = h('span', { class: 'hud-quill', hidden: true, 'aria-hidden': 'true', style: { '--quill': `url("${pxIconUrl('penna')}")` } })));
     this.minimap = h('canvas', { class: 'minimap', width: 168, height: 120, 'aria-label': 'Apri la mappa', onclick: () => handlers.map() });
     this.potionCount = h('b', { class: 'potion-count' });
     this.potionBtn = h('button', { class: 'potion-btn', type: 'button', 'aria-label': 'Bevi una pozione' }, h('span', { class: 'flask' }), this.potionCount);
@@ -520,6 +522,17 @@ export class Hud {
   /** nasconde l'interfaccia con una dissolvenza (durante il passaggio di piano) */
   setHidden(off: boolean) {
     this.el.classList.toggle('fading', off);
+  }
+
+  /** Il diario del viaggio ha pagine nuove: una penna sul tasto (niente scritte in più sullo schermo). */
+  diaryNews(on: boolean, again = false) {
+    if (this.quill.hidden === !on && !again) return;
+    this.quill.hidden = !on;
+    if (on) {
+      // la penna si rimette a scrivere
+      this.quill.style.animation = 'none';
+      requestAnimationFrame(() => (this.quill.style.animation = ''));
+    }
   }
 
   detach() {

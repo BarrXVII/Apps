@@ -1232,6 +1232,51 @@ export function playForge(s: 'martello' | 'forgiata' | 'elemento' | 'gemma' | 'p
   }
 }
 
+// ───────────────────────── scambi in due e diario del viaggio ─────────────────────────
+
+/** Il banco degli scambi (posa, sigillo, stretta di mano) e il diario (penna, pagina che si gira). */
+export function playBanco(s: 'invito' | 'posa' | 'sigillo' | 'stretta' | 'penna' | 'pagina') {
+  if (!ctx || !enabled) return;
+  const v = 0.92 + Math.random() * 0.16;
+  const T = ctx.currentTime;
+  switch (s) {
+    case 'invito':
+      // due colpetti di nocche sul legno e una nota che chiede
+      for (const d of [0, 0.13]) {
+        noiseAt(T + d, 0.05, 0.28, 900 * v, { type: 'bandpass', q: 2 });
+        voice(T + d, 210 * v, 0.09, 'sine', 0.14, 0.7);
+      }
+      [523.25, 783.99].forEach((f, i) => voice(T + 0.32 + i * 0.12, f, 0.6, 'triangle', 0.05, 1, { rev: 0.5 }));
+      break;
+    case 'posa':
+      noiseAt(T, 0.05, 0.2, 700 * v, { type: 'bandpass', q: 1.6 });
+      voice(T, 170 * v, 0.08, 'sine', 0.1, 0.7);
+      break;
+    case 'sigillo':
+      // il timbro nella ceralacca: tonfo morbido e un filo di metallo
+      drum(T, 88 * v, 0.24);
+      noiseAt(T + 0.02, 0.12, 0.12, 1400, { sweep: 500 });
+      voice(T + 0.05, 1318.5 * v, 0.5, 'sine', 0.025, 1, { rev: 0.5 });
+      break;
+    case 'stretta':
+      // le due parti passano di mano: fruscio che incrocia, monete, accordo largo e campana
+      noiseAt(T, 0.5, 0.16, 700, { type: 'bandpass', q: 1, sweep: 3200, attack: 0.15, rev: 0.4 });
+      for (let i = 0; i < 7; i++) voice(T + 0.5 + i * 0.055 + Math.random() * 0.02, 1900 + Math.random() * 1500, 0.16, 'triangle', 0.03, 1, { rev: 0.4 });
+      drum(T + 0.62, 74, 0.32);
+      [261.63, 392, 523.25, 659.25].forEach((f, i) => voice(T + 0.66 + i * 0.07, f, 1.3, 'triangle', 0.05, 1, { rev: 0.6 }));
+      bell(T + 0.95, 1046.5, 0.035, 2);
+      break;
+    case 'penna':
+      // tre tratti di penna d'oca sulla carta
+      for (const [d, l] of [[0, 0.09], [0.12, 0.06], [0.21, 0.15]] as const) noiseAt(T + d, l, 0.055, 3400 * v, { type: 'bandpass', q: 2.4, sweep: 5200, attack: 0.02 });
+      break;
+    case 'pagina':
+      noiseAt(T, 0.26, 0.13, 900 * v, { type: 'bandpass', q: 0.9, sweep: 4200, attack: 0.08 });
+      noiseAt(T + 0.24, 0.07, 0.1, 600, { type: 'lowpass' });
+      break;
+  }
+}
+
 // ───────────────────────── Barrù, il gigante errante ─────────────────────────
 
 /** I suoni del gigante: passi che arrivano da lontano (k = vicinanza 0..1), il richiamo, l'entrata, la caduta. */

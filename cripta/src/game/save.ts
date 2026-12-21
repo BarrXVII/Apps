@@ -18,6 +18,8 @@ import { cleanStory, type StoryState } from './story';
 import { cleanHunt } from './treasure';
 import { cleanMats } from './materials';
 import { cleanForge, type Forged } from './forge';
+import { cleanScambi, type ScambiState } from './scambi';
+import { cleanDiario, primaPagina, type Diario } from './diario';
 
 export interface OwnedHero {
   level: number;
@@ -170,6 +172,12 @@ export interface Profile {
   // --- rivincite ---
   /** boss che tornano più forti: vittorie, tempo migliore, ultima vittoria (vedi rematch.ts) */
   bossRanks?: Record<string, BossRec>;
+  // --- gioco in due: scambi ---
+  /** identità per gli scambi, pacchi in sospeso e scambi chiusi (vedi scambi.ts) */
+  scambi?: ScambiState;
+  // --- diario del viaggio ---
+  /** le pagine che si scrivono da sole (vedi diario.ts) */
+  diario?: Diario;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -217,6 +225,7 @@ export function newProfile(): Profile {
     trofei: [],
     pietre: [],
     stat: {},
+    diario: { voci: [] },
   };
 }
 
@@ -318,6 +327,10 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
     p.gearInv = data.gearInv === true;
     fixGearPlaces(p);
+    // --- scambi e diario (per ultimi: il diario legge il profilo già pulito) ---
+    p.scambi = cleanScambi(p.scambi);
+    if (!p.scambi) delete p.scambi;
+    p.diario = cleanDiario(data.diario) ?? primaPagina(p);
     return p;
   } catch {
     return newProfile();
@@ -409,11 +422,14 @@ export function migrateHero(h: OwnedHero & { stars?: number }): void {
   delete h.stars;
 }
 
-export function saveProfile(p: Profile, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {
+export function saveProfile(p: Profile, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): boolean {
   try {
-    storage?.setItem(KEY, JSON.stringify(p));
+    if (!storage) return false;
+    storage.setItem(KEY, JSON.stringify(p));
+    return true;
   } catch {
-    /* spazio pieno o modalità privata: si continua senza salvare */
+    /* spazio pieno o modalità privata: si continua senza salvare (gli scambi in due invece si fermano) */
+    return false;
   }
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ALTAR_INFO, type Prop } from '../game/combat';
+import { blocco, masso, ramo, rifinisci, rifinisciPezzo, rullo, tornito } from './forme';
 
 /**
  * Modelli degli oggetti con cui si interagisce nella cripta.
@@ -65,13 +66,17 @@ export function buildProp(p: Prop): PropView {
       const a = ALTAR_INFO[p.variant ?? 'forza'];
       v.color = a.color;
       // tre gradini, blocco centrale con runa, due candele di osso
-      root.add(mesh(new THREE.BoxGeometry(1.3, 0.14, 1.0), std(STONE_D), 0, 0.07, 0));
-      root.add(mesh(new THREE.BoxGeometry(1.1, 0.14, 0.82), std(STONE), 0, 0.21, 0));
-      const block = mesh(new THREE.BoxGeometry(0.86, 0.6, 0.6), std(STONE), 0, 0.58, 0);
-      root.add(block);
-      root.add(mesh(new THREE.BoxGeometry(1.0, 0.1, 0.72), std(STONE_D), 0, 0.93, 0));
+      root.add(mesh(new THREE.BoxGeometry(1.34, 0.14, 1.04), std(STONE_D), 0, 0.07, 0));
+      root.add(mesh(new THREE.BoxGeometry(1.1, 0.14, 0.82), std('#7c7984'), 0, 0.21, 0));
+      root.add(mesh(new THREE.BoxGeometry(0.74, 0.6, 0.52), std(STONE), 0, 0.58, 0));
+      // quattro colonnine agli angoli, mensa larga con la cornice e il telo del colore dell'altare
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(tornito([[0, 0], [0.09, 0], [0.09, 0.06], [0.055, 0.1], [0.055, 0.5], [0.09, 0.56], [0.09, 0.62], [0, 0.62]], 7), std('#8a8792'), sx * 0.37, 0.28, sz * 0.24));
+      root.add(mesh(new THREE.BoxGeometry(1.04, 0.1, 0.76), std('#8a8792'), 0, 0.93, 0));
+      root.add(mesh(new THREE.BoxGeometry(0.88, 0.05, 0.62), std(STONE_D), 0, 0.995, 0));
+      root.add(mesh(new THREE.BoxGeometry(0.34, 0.02, 0.74), std(shadeHex(a.color, 0.42)), 0, 1.03, 0));
+      root.add(mesh(new THREE.BoxGeometry(0.34, 0.26, 0.03), std(shadeHex(a.color, 0.42)), 0, 0.9, 0.39));
       const rune = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), glowMat(a.color));
-      rune.position.set(0, 0.6, 0.305);
+      rune.position.set(0, 0.55, 0.29);
       root.add(rune);
       v.glow.push(rune);
       // gemma che fluttua sopra l'altare
@@ -80,7 +85,8 @@ export function buildProp(p: Prop): PropView {
       v.spin.push(gem);
       v.glow.push(gem);
       for (const sx of [-0.4, 0.4]) {
-        root.add(mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.24, 6), std(BONE), sx, 1.1, 0.15));
+        root.add(mesh(rullo(0.08, 0.08, 0.03, 8), std(GOLD), sx, 1.03, 0.15));
+        root.add(mesh(tornito([[0, 0], [0.055, 0], [0.045, 0.14], [0.05, 0.2], [0, 0.18]], 7), std(BONE), sx, 1.02, 0.15));
         const f = flame('#ffb04a', 0.6);
         f.position.set(sx, 1.29, 0.15);
         root.add(f);
@@ -96,8 +102,9 @@ export function buildProp(p: Prop): PropView {
       for (let i = 0; i < n; i++) {
         const ang = (i / n) * Math.PI * 2;
         const r = 1.05 + (i % 3) * 0.06;
-        const rock = mesh(new THREE.DodecahedronGeometry(0.22 + (i % 2) * 0.07, 0), std(i % 2 ? STONE : '#5b5f66'), Math.cos(ang) * r, 0.14, Math.sin(ang) * r);
-        rock.rotation.set(i, i * 2, 0);
+        const rock = mesh(masso(i + 3, 0.34 + (i % 2) * 0.06, 0.2 + (i % 3) * 0.05, 0.25, 13), std(i % 2 ? '#7c7a80' : '#64686e'), Math.cos(ang) * r, 0.1, Math.sin(ang) * r);
+        rock.rotation.y = Math.PI / 2 - ang;
+        if (i % 3 === 0) root.add(mesh(masso(i + 40, 0.2, 0.06, 0.16, 10), std('#5a7a3a'), Math.cos(ang) * r, 0.3, Math.sin(ang) * r));
         root.add(rock);
       }
       const water = new THREE.Mesh(new THREE.CircleGeometry(1.0, 20), new THREE.MeshStandardMaterial({ color: '#2fb5b0', emissive: '#1a8f8a', emissiveIntensity: 0.55, roughness: 0.15, metalness: 0.1, flatShading: true }));
@@ -115,7 +122,10 @@ export function buildProp(p: Prop): PropView {
         v.glow.push(sp);
       }
       // muschio e un piccolo teschio sul bordo
-      root.add(mesh(new THREE.SphereGeometry(0.12, 6, 5), std(BONE), 0.9, 0.3, 0.55));
+      root.add(mesh(masso(7, 0.12, 0.11, 0.13, 14), std(BONE), 0.9, 0.38, 0.55));
+      // un secchio di legno e un asciugamano piegato sul bordo
+      root.add(mesh(tornito([[0, 0], [0.1, 0], [0.13, 0.2], [0.11, 0.2], [0, 0.04]], 8), std('#8a5a34'), -1.3, 0, 0.45));
+      root.add(mesh(new THREE.BoxGeometry(0.3, 0.07, 0.2), std('#e8e0d0'), -0.55, 0.36, 0.92));
       break;
     }
     case 'barile': {
@@ -123,15 +133,15 @@ export function buildProp(p: Prop): PropView {
       v.color = '#ff8c2a';
       const wood = std('#5a3a1e');
       const iron = std('#3a3a40');
-      const body = mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.6, 10), wood, 0, 0.3, 0);
-      const belly = mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.3, 10), wood, 0, 0.3, 0);
+      const body = mesh(tornito([[0, -0.27], [0.21, -0.27], [0.23, -0.3], [0.28, -0.1], [0.28, 0], [0.24, 0]], 10), wood, 0, 0.3, 0);
+      const belly = mesh(tornito([[0.24, 0], [0.28, 0], [0.28, 0.1], [0.23, 0.3], [0.21, 0.27], [0, 0.27]], 10), wood, 0, 0.3, 0);
       root.add(body, belly);
       for (const y of [0.08, 0.3, 0.52]) {
-        const ring = mesh(new THREE.TorusGeometry(y === 0.3 ? 0.295 : 0.265, 0.02, 4, 12), iron, 0, y, 0);
+        const ring = mesh(new THREE.TorusGeometry(y === 0.3 ? 0.283 : 0.246, 0.02, 4, 12), iron, 0, y, 0);
         ring.rotation.x = Math.PI / 2;
         root.add(ring);
       }
-      const skull = mesh(new THREE.CircleGeometry(0.09, 8), std('#e8dcc0'), 0, 0.32, 0.292);
+      const skull = mesh(new THREE.CircleGeometry(0.09, 8), std('#e8dcc0'), 0, 0.32, 0.302);
       root.add(skull);
       const fuse = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 4), std('#c8b088'), 0.06, 0.66, 0);
       fuse.rotation.z = -0.4;
@@ -147,12 +157,15 @@ export function buildProp(p: Prop): PropView {
     case 'vaso': {
       v.color = '#b07a4a';
       const clay = std('#9a6238');
-      const body = mesh(new THREE.CylinderGeometry(0.17, 0.12, 0.34, 8), clay, 0, 0.17, 0);
-      const belly = mesh(new THREE.SphereGeometry(0.21, 8, 6), clay, 0, 0.3, 0);
-      belly.scale.y = 0.8;
-      const neck = mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.14, 8), std('#7d4c2a'), 0, 0.48, 0);
-      const band = mesh(new THREE.TorusGeometry(0.2, 0.025, 4, 10), std('#5a3218'), 0, 0.3, 0);
-      band.rotation.x = Math.PI / 2;
+      // tre sagome (panciuto, slanciato, orcio coi manici), sempre in quattro pezzi che si spaccano
+      const kind = p.id % 3;
+      const clayD = std('#7d4c2a');
+      const R = kind === 1 ? 0.17 : 0.215, H = kind === 1 ? 0.52 : 0.42;
+      const body = mesh(tornito([[0, 0], [0.1, 0], [0.12, 0.03], [R, H * 0.5], [R * 0.98, H * 0.56]], 9), clay, 0, 0, 0);
+      const belly = mesh(tornito([[R * 0.98, H * 0.56], [R * 0.82, H * 0.76], [0.1, H * 0.9], [0.095, H]], 9), std(kind === 2 ? '#b07a4a' : '#a86c3e'), 0, 0, 0);
+      const neck = mesh(tornito([[0.09, H * 0.98], [0.1, H], [0.14, H + 0.07], [0.135, H + 0.1], [0.1, H + 0.085], [0, H + 0.03]], 9), clayD, 0, 0, 0);
+      const band = mesh(tornito([[R * 0.985, H * 0.5], [R + 0.014, H * 0.52], [R + 0.012, H * 0.59], [R * 0.95, H * 0.61]], 9), std(kind === 1 ? '#c8a060' : '#5a3218'), 0, 0, 0);
+      if (kind === 2) for (const sx of [-1, 1]) band.add(mesh(ramo([[sx * 0.1, H * 0.98, 0], [sx * 0.25, H * 0.92, 0], [sx * 0.2, H * 0.62, 0]], [0.022, 0.024, 0.02], 5), clayD));
       root.add(body, belly, neck, band);
       root.rotation.y = p.id * 1.7;
       root.scale.setScalar(0.85 + (p.id % 3) * 0.12);
@@ -243,8 +256,9 @@ export function buildProp(p: Prop): PropView {
     case 'altare-sangue': {
       v.color = '#d0202e';
       v.mist = '#7a0010';
-      root.add(mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.22, 7), std('#3a2328'), 0, 0.11, 0));
-      root.add(mesh(new THREE.BoxGeometry(0.8, 0.55, 0.55), std('#4b2a30'), 0, 0.5, 0));
+      root.add(mesh(tornito([[0, 0], [0.86, 0], [0.84, 0.1], [0.7, 0.13], [0.66, 0.24], [0, 0.24]], 7), std('#4a2c34'), 0, 0, 0));
+      root.add(mesh(tornito([[0, 0], [0.42, 0], [0.3, 0.12], [0.27, 0.4], [0.44, 0.56], [0, 0.56]], 6), std('#5e343c'), 0, 0.22, 0));
+      for (let i = 0; i < 6; i++) root.add(mesh(masso(i, 0.1, 0.09, 0.1, 12), std(BONE), Math.cos(i * 1.05 + 0.5) * 0.7, 0.2, Math.sin(i * 1.05 + 0.5) * 0.7));
       const bowl = mesh(new THREE.CylinderGeometry(0.34, 0.2, 0.16, 10), std(IRON, { metalness: 0.5 }), 0, 0.86, 0);
       root.add(bowl);
       const blood = new THREE.Mesh(new THREE.CircleGeometry(0.3, 12), glowMat('#b0101c'));
@@ -256,9 +270,7 @@ export function buildProp(p: Prop): PropView {
       // spuntoni e catene
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-        const spike = mesh(new THREE.ConeGeometry(0.07, 0.6, 5), std(BONE), Math.cos(a) * 0.55, 0.5, Math.sin(a) * 0.55);
-        spike.rotation.z = -Math.cos(a) * 0.3;
-        spike.rotation.x = Math.sin(a) * 0.3;
+        const spike = mesh(ramo([[Math.cos(a) * 0.62, 0.15, Math.sin(a) * 0.62], [Math.cos(a) * 0.74, 0.55, Math.sin(a) * 0.74], [Math.cos(a) * 0.5, 0.98, Math.sin(a) * 0.5]], [0.09, 0.075, 0.012], 6), std(BONE));
         root.add(spike);
       }
       const drip = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.4), glowMat('#8a0a14'));
@@ -283,13 +295,16 @@ export function buildProp(p: Prop): PropView {
       coffin.rotation.x = -Math.PI / 2;
       root.add(coffin);
       const lid = new THREE.Group();
-      const lidMesh = mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false }), std('#4d352b'));
+      const lidMesh = mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.025, bevelSegments: 1 }), std('#6a4636'));
+      // listelli in rilievo lungo il coperchio e borchie agli angoli
+      for (const lx of [-0.13, 0.13]) lid.add(mesh(blocco(0.05, 0.03, 1.16, 0.01), std('#4d352b'), lx, 0.085, 0));
+      for (const [bx, bz] of [[-0.2, -0.62], [0.2, -0.62], [-0.22, 0.62], [0.22, 0.62], [-0.31, 0.24], [0.31, 0.24]]) lid.add(mesh(new THREE.OctahedronGeometry(0.035, 0), std('#8a8a94'), bx, 0.085, -bz));
       lidMesh.rotation.x = -Math.PI / 2;
       lid.add(lidMesh);
       const cross1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.7), glowMat('#9b5cff'));
-      cross1.position.set(0, 0.08, 0);
+      cross1.position.set(0, 0.095, 0);
       const cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.07), glowMat('#9b5cff'));
-      cross2.position.set(0, 0.08, 0.18);
+      cross2.position.set(0, 0.095, 0.18);
       lid.add(cross1, cross2);
       lid.position.y = 0.36;
       root.add(lid);
@@ -306,13 +321,15 @@ export function buildProp(p: Prop): PropView {
     }
     case 'pozzo': {
       v.color = GOLD;
+      // vera di conci a tre corsi sfalsati, col bordo di pietra chiara
       const n = 10;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        const b = mesh(new THREE.BoxGeometry(0.3, 0.42, 0.18), std(i % 2 ? STONE : '#7b7680'), Math.cos(a) * 0.55, 0.21, Math.sin(a) * 0.55);
-        b.rotation.y = -a;
-        root.add(b);
-      }
+      for (let r = 0; r < 3; r++)
+        for (let i = 0; i < n; i++) {
+          const a = ((i + (r % 2) * 0.5) / n) * Math.PI * 2;
+          const b = mesh(new THREE.BoxGeometry(0.34, r === 2 ? 0.1 : 0.17, r === 2 ? 0.27 : 0.2), std(r === 2 ? '#a09aa6' : ['#6d6a72', '#7b7680', '#5d5a64'][(i * 2 + r) % 3]), Math.cos(a) * 0.56, [0.085, 0.26, 0.4][r], Math.sin(a) * 0.56);
+          b.rotation.y = Math.PI / 2 - a;
+          root.add(b);
+        }
       const dark = new THREE.Mesh(new THREE.CircleGeometry(0.46, 14), new THREE.MeshBasicMaterial({ color: '#05060a' }));
       dark.rotation.x = -Math.PI / 2;
       dark.position.y = 0.3;
@@ -325,22 +342,41 @@ export function buildProp(p: Prop): PropView {
         c.rotation.set((i % 3) * 0.25, a, (i % 2) * 0.3);
         root.add(c);
       }
-      for (const sx of [-0.55, 0.55]) root.add(mesh(new THREE.BoxGeometry(0.08, 1.1, 0.08), std('#4a3426'), sx, 0.75, 0));
-      root.add(mesh(new THREE.BoxGeometry(1.25, 0.09, 0.12), std('#4a3426'), 0, 1.3, 0));
-      root.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 6), std('#5a4030'), 0, 1.15, 0));
-      const bucket = mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.16, 7), std('#5a3a24'), 0, 0.85, 0);
-      root.add(bucket);
+      // due pali, verricello con la manovella e la corda, tettuccio a scaglie, secchio cerchiato
+      for (const sx of [-0.6, 0.6]) root.add(mesh(ramo([[sx, 0, 0], [sx, 0.8, 0], [sx * 0.97, 1.5, 0]], [0.075, 0.06, 0.06], 6), std('#6a4a30')));
+      const drum = mesh(rullo(0.09, 0.09, 0.9, 8), std('#8a6040'), 0, 1.14, 0);
+      drum.rotation.z = Math.PI / 2;
+      root.add(drum);
+      for (let i = 0; i < 4; i++) {
+        const c = mesh(tornito([[0.08, -0.025], [0.115, 0], [0.08, 0.025]], 8), std('#c8b088'), -0.08 + i * 0.05, 1.14, 0);
+        c.rotation.z = Math.PI / 2;
+        root.add(c);
+      }
+      root.add(mesh(new THREE.BoxGeometry(0.05, 0.2, 0.05), std(IRON), 0.7, 1.06, 0));
+      root.add(mesh(new THREE.BoxGeometry(0.16, 0.05, 0.05), std('#8a6040'), 0.78, 0.97, 0));
+      for (const sz of [-1, 1])
+        for (let r = 0; r < 3; r++)
+          for (let i = 0; i < 4; i++) {
+            const t = mesh(new THREE.BoxGeometry(0.4, 0.05, 0.27), std(['#8a4a34', '#9c5a40', '#7a3e2c'][(i + r) % 3]), -0.6 + i * 0.4, 1.86 - r * 0.15 + 0.012 * (i % 2), sz * (0.1 + r * 0.19));
+            t.rotation.x = sz * 0.68;
+            root.add(t);
+          }
+      root.add(mesh(new THREE.BoxGeometry(1.68, 0.09, 0.12), std('#5a3a24'), 0, 1.95, 0));
+      root.add(mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.34, 4), std('#c8b088'), 0, 0.98, 0));
+      root.add(mesh(tornito([[0, 0], [0.09, 0], [0.12, 0.17], [0.1, 0.17], [0, 0.05]], 8), std('#8a5a34'), 0, 0.68, 0));
+      for (const y of [0.72, 0.81]) root.add(mesh(tornito([[0.1, -0.012], [0.118, 0], [0.1, 0.012]], 8), std(IRON), 0, y, 0));
       break;
     }
     case 'incudine': {
       v.color = '#7cf0ff';
       v.mist = '#ffb347';
-      root.add(mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.5, 8), std('#4a3426'), 0, 0.25, 0));
+      root.add(mesh(ramo([[0, -0.02, 0], [0, 0.12, 0], [0.01, 0.5, 0]], [0.44, 0.36, 0.33], 9), std('#6a4a30')));
+      root.add(mesh(rullo(0.29, 0.29, 0.03, 9), std('#b08a5a'), 0.01, 0.5, 0));
+      root.add(mesh(tornito([[0.35, -0.03], [0.375, 0], [0.34, 0.03]], 9), std(IRON), 0, 0.34, 0));
       const iron = std('#4b4d55', { metalness: 0.7, roughness: 0.4 });
-      root.add(mesh(new THREE.BoxGeometry(0.34, 0.2, 0.26), iron, 0, 0.6, 0));
-      root.add(mesh(new THREE.BoxGeometry(0.7, 0.14, 0.32), iron, 0.06, 0.77, 0));
-      const horn = mesh(new THREE.ConeGeometry(0.12, 0.38, 6), iron, -0.45, 0.77, 0);
-      horn.rotation.z = Math.PI / 2;
+      root.add(mesh(tornito([[0, 0], [0.24, 0], [0.24, 0.05], [0.12, 0.12], [0.12, 0.16], [0.21, 0.22], [0, 0.22]], 4, 1.1, 0.8), iron, 0, 0.51, 0));
+      root.add(mesh(new THREE.BoxGeometry(0.62, 0.15, 0.32), iron, 0.1, 0.77, 0));
+      const horn = mesh(ramo([[-0.18, 0.75, 0], [-0.42, 0.79, 0], [-0.66, 0.84, 0]], [0.14, 0.1, 0.015], 7), iron);
       root.add(horn);
       const rune = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.09), glowMat('#7cf0ff'));
       rune.position.set(0.06, 0.77, 0.165);
@@ -366,15 +402,21 @@ export function buildProp(p: Prop): PropView {
       root.add(mesh(new THREE.BoxGeometry(0.7, 0.2, 0.7), std(STONE), 0, 0.4, 0));
       // cavaliere inginocchiato con la spada piantata
       const s = std('#8a8790');
-      root.add(mesh(new THREE.BoxGeometry(0.4, 0.5, 0.26), s, 0, 0.85, 0));
-      root.add(mesh(new THREE.BoxGeometry(0.16, 0.22, 0.4), s, -0.1, 0.6, 0.12));
-      root.add(mesh(new THREE.BoxGeometry(0.15, 0.35, 0.16), s, 0.1, 0.65, -0.08));
-      root.add(mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), s, 0, 1.24, 0.02));
+      const sL = std('#a5a2ac'), sD = std('#6a6772');
+      root.add(mesh(tornito([[0, 0], [0.17, 0], [0.16, 0.14], [0.24, 0.42], [0.12, 0.55], [0, 0.56]], 8, 1, 0.7), s, 0, 0.6, 0));
+      root.add(mesh(ramo([[-0.11, 0.72, 0], [-0.15, 0.78, 0.26], [-0.14, 0.5, 0.28]], [0.1, 0.09, 0.075], 6), s));
+      root.add(mesh(ramo([[0.11, 0.7, 0], [0.13, 0.56, -0.02], [0.13, 0.54, -0.32]], [0.1, 0.09, 0.07], 6), s));
+      root.add(mesh(tornito([[0.34, 0], [0.26, 0.45], [0.18, 0.62]], 7, 1, 0.62), sD, 0, 0.5, -0.12));
+      for (const sx of [-1, 1]) {
+        root.add(mesh(masso(sx + 4, 0.14, 0.12, 0.14, 12), sL, sx * 0.24, 1.08, 0));
+        root.add(mesh(ramo([[sx * 0.26, 1.04, 0], [sx * 0.26, 0.86, 0.16], [sx * 0.05, 1.08, 0.3]], [0.085, 0.075, 0.055], 6), s));
+      }
+      root.add(mesh(tornito([[0, 0], [0.12, 0], [0.135, 0.05], [0.125, 0.18], [0.06, 0.26], [0, 0.27]], 8), sL, 0, 1.13, 0.02));
+      root.add(mesh(new THREE.BoxGeometry(0.035, 0.16, 0.22), sD, 0, 1.36, 0));
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 0.02), glowMat('#ffe08a'));
       visor.position.set(0, 1.25, 0.145);
       root.add(visor);
       v.glow.push(visor);
-      root.add(mesh(new THREE.BoxGeometry(0.5, 0.12, 0.3), s, 0, 1.08, 0));
       root.add(mesh(new THREE.BoxGeometry(0.05, 0.95, 0.03), std('#b9b6c0', { metalness: 0.5 }), 0, 0.88, 0.3));
       root.add(mesh(new THREE.BoxGeometry(0.26, 0.04, 0.05), s, 0, 1.15, 0.3));
       const halo = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.02, 4, 16), glowMat('#ffe08a', 0.8));
@@ -390,7 +432,7 @@ export function buildProp(p: Prop): PropView {
       v.color = '#4dff9a';
       v.mist = '#4dff9a';
       const wood = std('#3b2a20');
-      root.add(mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.9, 6), wood, 0, 0.45, 0));
+      root.add(mesh(tornito([[0, 0], [0.28, 0], [0.26, 0.07], [0.12, 0.14], [0.08, 0.4], [0.13, 0.48], [0.08, 0.56], [0.09, 0.82], [0.2, 0.9], [0, 0.9]], 8), std('#5a4030')));
       root.add(mesh(new THREE.BoxGeometry(0.5, 0.06, 0.4), wood, 0, 0.92, 0));
       const book = new THREE.Group();
       book.add(mesh(new THREE.BoxGeometry(0.46, 0.05, 0.34), std('#2a1a2e'), 0, 0, 0));
@@ -431,12 +473,12 @@ export function buildProp(p: Prop): PropView {
       const n = 9;
       for (let i = 0; i < n; i++) {
         const a = Math.PI * (i / (n - 1));
-        const st = mesh(new THREE.BoxGeometry(0.26, 0.3, 0.3), std(i % 2 ? STONE : '#57535c'), Math.cos(a) * 0.85, 0.15 + Math.sin(a) * 1.5, 0);
+        const st = mesh(blocco(0.3, 0.34 + (i % 2) * 0.08, 0.34, 0.04), std(i % 2 ? '#7c7984' : '#57535c'), Math.cos(a) * 0.85, 0.15 + Math.sin(a) * 1.5, 0);
         st.rotation.z = a - Math.PI / 2;
         root.add(st);
         if (i % 2 === 0) {
           const r = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.12), glowMat('#7cf7ff'));
-          r.position.set(Math.cos(a) * 0.85, 0.15 + Math.sin(a) * 1.5, 0.16);
+          r.position.set(Math.cos(a) * 0.85, 0.15 + Math.sin(a) * 1.5, 0.178);
           r.rotation.z = a;
           root.add(r);
           v.glow.push(r);
@@ -461,11 +503,10 @@ export function buildProp(p: Prop): PropView {
       v.color = '#ff4f7a';
       v.mist = '#ff8fb0';
       const iron = std('#2d2c33', { metalness: 0.5, roughness: 0.5 });
-      const pot = mesh(new THREE.SphereGeometry(0.5, 10, 8, 0, Math.PI * 2, Math.PI * 0.25, Math.PI * 0.75), iron, 0, 0.55, 0);
+      const pot = mesh(tornito([[0, 0.07], [0.26, 0.09], [0.44, 0.26], [0.5, 0.5], [0.45, 0.74], [0.36, 0.86], [0.42, 0.92], [0.4, 0.97], [0.33, 0.93], [0.34, 0.8]], 12), std('#45434e', { metalness: 0.5, roughness: 0.5 }));
+      for (const sx of [-1, 1]) root.add(mesh(new THREE.TorusGeometry(0.09, 0.022, 4, 8), iron, sx * 0.5, 0.72, 0));
+      for (let i = 0; i < 6; i++) root.add(mesh(ramo([[Math.cos(i * 1.05) * 0.5, 0.03, Math.sin(i * 1.05) * 0.5], [Math.cos(i * 1.05) * 0.12, 0.09, Math.sin(i * 1.05) * 0.12]], [0.055, 0.045], 5), std('#5a3a24')));
       root.add(pot);
-      const rim = mesh(new THREE.TorusGeometry(0.36, 0.05, 5, 14), iron, 0, 0.92, 0);
-      rim.rotation.x = Math.PI / 2;
-      root.add(rim);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
         root.add(mesh(new THREE.BoxGeometry(0.07, 0.3, 0.07), iron, Math.cos(a) * 0.36, 0.12, Math.sin(a) * 0.36));
@@ -499,7 +540,9 @@ export function buildProp(p: Prop): PropView {
         leg.rotation.x = -Math.sin(a) * 0.2;
         root.add(leg);
       }
-      root.add(mesh(new THREE.CylinderGeometry(0.42, 0.24, 0.24, 8), iron, 0, 0.92, 0));
+      root.add(mesh(tornito([[0, 0.76], [0.14, 0.78], [0.32, 0.88], [0.42, 1.02], [0.46, 1.03], [0.46, 1.09], [0.4, 1.09], [0.36, 1.0], [0, 0.98]], 9), std('#4a4852', { metalness: 0.5 })));
+      root.add(mesh(tornito([[0.24, 0.3], [0.27, 0.32], [0.24, 0.34]], 9), iron));
+      for (let i = 0; i < 6; i++) root.add(mesh(masso(i + 9, 0.1, 0.07, 0.1, 9), std('#2a2024'), Math.cos(i * 1.05) * 0.26, 1.04, Math.sin(i * 1.05) * 0.26));
       const coals = new THREE.Mesh(new THREE.CircleGeometry(0.38, 8), glowMat('#ff5a1a'));
       coals.rotation.x = -Math.PI / 2;
       coals.position.y = 1.05;
@@ -514,7 +557,7 @@ export function buildProp(p: Prop): PropView {
       // teschi decorativi intorno
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
-        root.add(mesh(new THREE.SphereGeometry(0.06, 5, 4), std(BONE), Math.cos(a) * 0.42, 0.92, Math.sin(a) * 0.42));
+        root.add(mesh(masso(i, 0.075, 0.075, 0.07, 12), std(BONE), Math.cos(a + 0.4) * 0.46, 0.95, Math.sin(a + 0.4) * 0.46));
       }
       break;
     }
@@ -525,14 +568,15 @@ export function buildProp(p: Prop): PropView {
       v.mist = '#bdeaff';
       const rock = std('#6e6a78');
       const rockD = std('#4e4a58');
-      root.add(mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.14, 8), rockD, 0, 0.07, 0));
-      const men = mesh(new THREE.CylinderGeometry(0.22, 0.36, 1.7, 6), rock, 0, 0.95, 0);
-      men.rotation.y = 0.3;
-      root.add(men);
-      root.add(mesh(new THREE.ConeGeometry(0.24, 0.35, 6), rock, 0, 1.97, 0));
+      root.add(mesh(tornito([[0, 0], [0.88, 0], [0.86, 0.07], [0.72, 0.1], [0.7, 0.17], [0, 0.17]], 9), rockD));
+      // obelisco che si stringe, con le fasce scolpite, la punta a piramide e i sassi incastrati alla base
+      root.add(mesh(tornito([[0, 0.12], [0.44, 0.12], [0.42, 0.2], [0.36, 0.24], [0.27, 1.62], [0.32, 1.66], [0.32, 1.76], [0.24, 1.8], [0.0, 2.2]], 4), std('#7e7a8a')));
+      for (const y of [0.42, 1.5]) root.add(mesh(tornito([[0.33 - y * 0.05, y - 0.04], [0.375 - y * 0.055, y - 0.02], [0.375 - y * 0.055, y + 0.02], [0.33 - y * 0.05, y + 0.04]], 4), std('#a09cb0')));
+      for (let i = 0; i < 6; i++) root.add(mesh(masso(i + 14, 0.17, 0.13 + (i % 2) * 0.05, 0.15, 12), i % 2 ? rock : rockD, Math.cos(i * 1.05 + 0.5) * 0.47, 0.2, Math.sin(i * 1.05 + 0.5) * 0.47));
       for (let i = 0; i < 4; i++) {
         const r = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.16), glowMat('#8fd8ff'));
-        r.position.set(0, 0.5 + i * 0.32, 0.31 - i * 0.03);
+        r.position.set(0, 0.6 + i * 0.25, 0.262 - i * 0.012);
+        r.rotation.x = -0.05;
         root.add(r);
         v.glow.push(r);
       }
@@ -540,12 +584,12 @@ export function buildProp(p: Prop): PropView {
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         const st = new THREE.Group();
-        st.add(mesh(new THREE.DodecahedronGeometry(0.13, 0), rockD, 0, 0.06, 0));
-        const up = mesh(new THREE.BoxGeometry(0.16, 0.26 + (i % 3) * 0.05, 0.11), rock, 0, 0.17, 0);
+        st.add(mesh(masso(i + 30, 0.15, 0.09, 0.13, 11), rockD, 0, 0.04, 0));
+        const up = mesh(blocco(0.18, 0.3 + (i % 3) * 0.06, 0.12, 0.03), rock, 0, 0.17, 0);
         up.rotation.z = ((i % 3) - 1) * 0.08;
         st.add(up);
         const rr = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.012), glowMat('#dff4ff'));
-        rr.position.set(0, 0.2, -0.062);
+        rr.position.set(0, 0.2, -0.066);
         st.add(rr);
         v.glow.push(rr);
         st.position.set(Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95);
@@ -565,11 +609,21 @@ export function buildProp(p: Prop): PropView {
       v.color = '#ffd166';
       const wood = std('#6a4428');
       const woodD = std('#3e2616');
-      for (const x of [-0.7, 0.7]) root.add(mesh(new THREE.BoxGeometry(0.12, 1.9, 0.12), woodD, x, 0.95, 0));
-      root.add(mesh(new THREE.BoxGeometry(1.4, 0.9, 0.08), wood, 0, 1.25, 0));
-      const roof = mesh(new THREE.BoxGeometry(1.7, 0.08, 0.6), std('#8a3a2a'), 0, 1.98, 0.05);
-      roof.rotation.x = 0.35;
-      root.add(roof);
+      for (const x of [-0.74, 0.74]) {
+        root.add(mesh(ramo([[x, 0, 0], [x, 1.0, 0], [x, 2.06, 0]], [0.09, 0.075, 0.07], 6), std('#5a3a22')));
+        for (let k = 0; k < 3; k++) root.add(mesh(masso(k + 5, 0.13, 0.1, 0.12, 10), std(STONE), x + Math.cos(k * 2.1) * 0.13, 0.05, Math.sin(k * 2.1) * 0.13));
+      }
+      // tavolato a cinque assi con la cornice, tettoia a due falde di scandole
+      for (let i = 0; i < 5; i++) root.add(mesh(new THREE.BoxGeometry(1.36, 0.17, 0.07), i % 2 ? wood : std('#7c5232'), 0, 0.9 + i * 0.18, 0));
+      for (const y of [0.78, 1.74]) root.add(mesh(new THREE.BoxGeometry(1.56, 0.1, 0.13), woodD, 0, y, 0));
+      for (const sz of [-1, 1])
+        for (let r = 0; r < 2; r++)
+          for (let i = 0; i < 5; i++) {
+            const t = mesh(new THREE.BoxGeometry(0.4, 0.05, 0.3), std(['#8a3a2a', '#a04a36', '#743022'][(i * 2 + r) % 3]), -0.78 + i * 0.39, 2.22 - r * 0.13, sz * (0.11 + r * 0.22));
+            t.rotation.x = sz * 0.52;
+            root.add(t);
+          }
+      root.add(mesh(new THREE.BoxGeometry(2.05, 0.08, 0.12), woodD, 0, 2.3, 0));
       const papers = ['#f2ead8', '#ffe8a8', '#e8f0ff', '#f2ead8'];
       papers.forEach((c, i) => {
         const pp = mesh(new THREE.BoxGeometry(0.34, 0.4, 0.01), std(c), -0.45 + i * 0.3, 1.25 + (i % 2 ? 0.08 : -0.06), 0.05);
@@ -582,7 +636,7 @@ export function buildProp(p: Prop): PropView {
       });
       // sigillo dorato: c'è qualcosa da riscuotere
       const seal = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), glowMat('#ffd23f'));
-      seal.position.set(0, 2.35, 0);
+      seal.position.set(0, 2.62, 0);
       root.add(seal);
       v.glow.push(seal);
       v.spin.push(seal);
@@ -670,8 +724,8 @@ export function buildProp(p: Prop): PropView {
       // albo degli eroi: leggio intagliato con un grosso libro aperto e i nomi che brillano
       v.color = '#ffd166';
       const woodD = std('#3e2616');
-      root.add(mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.12, 8), std(STONE), 0, 0.06, 0));
-      root.add(mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.95, 8), woodD, 0, 0.6, 0));
+      root.add(mesh(tornito([[0, 0], [0.38, 0], [0.36, 0.08], [0.25, 0.12], [0.22, 0.17], [0, 0.17]], 8), std('#8a8792')));
+      root.add(mesh(tornito([[0, 0.15], [0.14, 0.15], [0.08, 0.28], [0.13, 0.55], [0.07, 0.72], [0.08, 0.95], [0.18, 1.08], [0, 1.08]], 8), std('#5a3a22')));
       const top = new THREE.Group();
       top.position.set(0, 1.1, 0);
       top.rotation.x = -0.55;
@@ -708,14 +762,23 @@ export function buildProp(p: Prop): PropView {
       v.color = '#ffcf6a';
       const wood = std('#7a5030');
       const woodD = std('#4a2e1a');
-      root.add(mesh(new THREE.BoxGeometry(1.0, 0.4, 1.9), wood, 0, 0.6, 0));
+      root.add(mesh(new THREE.BoxGeometry(0.92, 0.12, 1.86), woodD, 0, 0.44, 0));
+      for (const sx of [-0.48, 0.48]) for (let i = 0; i < 3; i++) root.add(mesh(new THREE.BoxGeometry(0.06, 0.13, 1.92), i % 2 ? wood : std('#8a5c38'), sx, 0.56 + i * 0.14, 0));
+      for (const sz of [-0.93, 0.93]) for (let i = 0; i < 3; i++) root.add(mesh(new THREE.BoxGeometry(0.94, 0.13, 0.06), i % 2 ? wood : std('#8a5c38'), 0, 0.56 + i * 0.14, sz));
+      root.add(mesh(new THREE.BoxGeometry(0.88, 0.24, 1.78), std('#6a4a30'), 0, 0.62, 0));
       for (const sx of [-0.55, 0.55])
         for (const sz of [-0.62, 0.62]) {
-          const wh = mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 10), woodD, sx, 0.36, sz);
-          wh.rotation.z = Math.PI / 2;
-          root.add(wh);
+          // cerchio di legno col bordo di ferro e il mozzo
+          for (const [rr, c, t] of [[0.33, '#7a5030', 0.05], [0.37, '#3a3a40', 0.02]] as const) {
+            const wh = mesh(tornito([[rr - 0.045, -t], [rr, -t], [rr, t], [rr - 0.045, t], [rr - 0.045, -t]], 12), std(c), sx, 0.37, sz);
+            wh.rotation.z = Math.PI / 2;
+            root.add(wh);
+          }
+          const hub = mesh(rullo(0.08, 0.08, 0.16, 8), std('#a07a4c'), sx, 0.37, sz);
+          hub.rotation.z = Math.PI / 2;
+          root.add(hub);
           for (let k = 0; k < 4; k++) {
-            const sp = mesh(new THREE.BoxGeometry(0.02, 0.66, 0.04), std('#c8a070'), sx * 1.04, 0.36, sz);
+            const sp = mesh(new THREE.BoxGeometry(0.045, 0.66, 0.05), std('#a07a4c'), sx, 0.37, sz);
             sp.rotation.x = (k / 4) * Math.PI;
             root.add(sp);
           }
@@ -753,11 +816,18 @@ export function buildProp(p: Prop): PropView {
       v.color = '#c77dff';
       v.mist = '#b98cff';
       root.add(mesh(new THREE.BoxGeometry(1.6, 0.03, 1.0), std('#5a2a6a'), 0, 0.015, 0.5));
-      const robe = mesh(new THREE.ConeGeometry(0.42, 1.3, 8), std('#3a2448'), 0, 0.65, -0.1);
-      root.add(robe);
-      const hood = mesh(new THREE.SphereGeometry(0.26, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.7), std('#2a1838'), 0, 1.38, -0.1);
-      root.add(hood);
-      root.add(mesh(new THREE.SphereGeometry(0.19, 8, 6), std('#0a0610'), 0, 1.33, -0.02));
+      // veste a pieghe che tocca terra, mantello, cappuccio a punta, mani guantate e una gerla in spalla
+      root.add(mesh(tornito([[0, 0], [0.46, 0], [0.4, 0.12], [0.3, 0.6], [0.33, 0.95], [0.18, 1.14], [0, 1.16]], 9), std('#4a3060'), 0, 0, -0.1));
+      for (let i = 0; i < 6; i++) root.add(mesh(ramo([[Math.cos(i * 0.62 + 0.02) * 0.45, 0.02, -0.1 + Math.sin(i * 0.62) * 0.42], [Math.cos(i * 0.62) * 0.3, 0.6, -0.1 + Math.sin(i * 0.62) * 0.29]], [0.06, 0.03], 4), std(i % 2 ? '#5c3e76' : '#3a2448')));
+      root.add(mesh(tornito([[0.5, 0.1], [0.4, 0.8], [0.26, 1.18]], 9, 1, 0.8), std('#2f1d40'), 0, 0, -0.2));
+      root.add(mesh(tornito([[0.27, 0], [0.3, 0.1], [0.27, 0.26], [0.14, 0.42], [0.03, 0.58]], 8), std('#3a2450'), 0, 1.14, -0.14));
+      root.add(mesh(masso(3, 0.18, 0.19, 0.16, 14), std('#0a0610'), 0, 1.33, -0.03));
+      for (const sx of [-1, 1]) {
+        root.add(mesh(ramo([[sx * 0.28, 1.02, -0.1], [sx * 0.4, 0.8, 0.08], [sx * 0.22, 0.72, 0.28]], [0.11, 0.1, 0.09], 6), std('#4a3060')));
+        root.add(mesh(masso(sx + 5, 0.07, 0.06, 0.07, 10), std('#c8a060'), sx * 0.18, 0.72, 0.33));
+      }
+      root.add(mesh(tornito([[0, 0], [0.2, 0], [0.27, 0.5], [0.23, 0.5], [0, 0.4]], 8), std('#8a6238'), 0, 0.55, -0.5));
+      for (const [x, c] of [[-0.1, '#c8a878'], [0.09, '#8a3a4a']] as const) root.add(mesh(rullo(0.05, 0.05, 0.5, 6), std(c), x, 1.1, -0.5));
       for (const sx of [-0.07, 0.07]) {
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 4), glowMat('#ffd23f'));
         eye.position.set(sx, 1.36, 0.15);
@@ -766,7 +836,7 @@ export function buildProp(p: Prop): PropView {
       }
       for (let i = 0; i < 4; i++) {
         const c = ['#ff5d73', '#7fd6ff', '#7dff9a', '#ffd23f'][i];
-        const bot = mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.2, 6), std(c, { emissive: c, emissiveIntensity: 0.4 }), -0.55 + i * 0.36, 0.13, 0.65);
+        const bot = mesh(tornito([[0, 0], [0.07, 0], [0.095, 0.06], [0.03, 0.15], [0.035, 0.22], [0, 0.22]], 8), std(c, { emissive: c, emissiveIntensity: 0.4 }), -0.55 + i * 0.36, 0.03, 0.65);
         root.add(bot);
       }
       const orbit = new THREE.Group();
@@ -785,11 +855,17 @@ export function buildProp(p: Prop): PropView {
       // davanti alla porta di casa: zerbino, cassetta delle lettere e un cristallo che gira
       v.color = '#9fe7ff';
       v.mist = '#bdf2ff';
-      root.add(mesh(new THREE.BoxGeometry(0.8, 0.04, 0.5), std('#8a3a2a'), 0, 0.02, 0.2));
-      root.add(mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), std('#4a3020'), 0.55, 0.45, 0));
-      const box = mesh(new THREE.BoxGeometry(0.3, 0.22, 0.2), std('#2f4a6b'), 0.55, 0.98, 0);
-      root.add(box);
-      root.add(mesh(new THREE.BoxGeometry(0.04, 0.12, 0.04), std('#c1121f'), 0.72, 1.06, 0));
+      root.add(mesh(new THREE.BoxGeometry(0.8, 0.03, 0.5), std('#6a2c20'), 0, 0.015, 0.2));
+      root.add(mesh(new THREE.BoxGeometry(0.64, 0.02, 0.34), std('#a8503a'), 0, 0.035, 0.2));
+      root.add(mesh(ramo([[0.55, 0, 0], [0.55, 0.88, 0]], [0.06, 0.045], 6), std('#6a4a30')));
+      // cassetta delle lettere a botte, con la fessura e una lettera che spunta
+      root.add(mesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), std('#3a5c84'), 0.55, 0.95, 0));
+      const cap = mesh(rullo(0.12, 0.12, 0.34, 10), std('#4a70a0'), 0.55, 1.02, 0);
+      cap.rotation.x = Math.PI / 2;
+      root.add(cap);
+      root.add(mesh(new THREE.BoxGeometry(0.14, 0.02, 0.02), std('#1a2030'), 0.55, 1.03, 0.175));
+      root.add(mesh(new THREE.BoxGeometry(0.12, 0.09, 0.015), std('#f2ead8'), 0.56, 1.05, 0.19));
+      root.add(mesh(new THREE.BoxGeometry(0.04, 0.12, 0.04), std('#c1121f'), 0.69, 1.1, 0));
       const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glowMat('#9fe7ff'));
       gem.position.set(0, 1.35, 0);
       root.add(gem);
@@ -805,29 +881,29 @@ export function buildProp(p: Prop): PropView {
       const wood = std('#8a5a32');
       const woodD = std('#5a3a20');
       const stone = std(pano ? '#8a8578' : STONE);
-      // due piedi di pietra squadrata
-      for (const x of [-0.42, 0.42]) {
-        root.add(mesh(new THREE.BoxGeometry(0.16, 0.3, 0.36), stone, x, 0.15, 0));
-        root.add(mesh(new THREE.BoxGeometry(0.2, 0.05, 0.4), stone, x, 0.29, 0));
+      // due fianchi di pietra sagomati, seduta e schienale di assi smussate, un po' reclinato
+      for (const x of [-0.44, 0.44]) {
+        root.add(mesh(blocco(0.17, 0.12, 0.46, 0.03), stone, x, 0.06, 0));
+        root.add(mesh(blocco(0.13, 0.2, 0.34, 0.03), stone, x, 0.2, 0));
+        const post = mesh(blocco(0.11, 0.5, 0.09, 0.025), stone, x, 0.52, -0.21);
+        post.rotation.x = -0.16;
+        root.add(post);
       }
-      // assi della seduta con le fughe
-      for (let i = 0; i < 3; i++) root.add(mesh(new THREE.BoxGeometry(1.12, 0.05, 0.11), i === 1 ? woodD : wood, 0, 0.335, -0.12 + i * 0.12));
-      // schienale: due assi su montanti
-      for (const x of [-0.42, 0.42]) root.add(mesh(new THREE.BoxGeometry(0.06, 0.42, 0.06), woodD, x, 0.52, -0.2));
+      for (let i = 0; i < 3; i++) root.add(mesh(blocco(1.16, 0.06, 0.125, 0.02), i === 1 ? woodD : wood, 0, 0.33, -0.11 + i * 0.135));
       for (let i = 0; i < 2; i++) {
-        const b = mesh(new THREE.BoxGeometry(1.1, 0.09, 0.04), wood, 0, 0.5 + i * 0.16, -0.21);
-        b.rotation.x = -0.12;
+        const b = mesh(blocco(1.16, 0.13, 0.05, 0.02), i ? wood : std('#7c5030'), 0, 0.5 + i * 0.17, -0.17 - i * 0.028);
+        b.rotation.x = -0.16;
         root.add(b);
       }
+      for (const x of [-0.44, 0.44]) for (const y of [0.5, 0.67]) root.add(mesh(new THREE.OctahedronGeometry(0.022, 0), std(IRON), x, y, -0.135 - (y - 0.5) * 0.16));
       if (pano) {
         // punto panoramico: un cippo di pietra con un occhio inciso che brilla, e un vaso di fiori
-        root.add(mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.62, 6), stone, 0.72, 0.31, -0.1));
-        root.add(mesh(new THREE.ConeGeometry(0.11, 0.12, 6), stone, 0.72, 0.68, -0.1));
-        const eye = mesh(new THREE.OctahedronGeometry(0.06, 0), glowMat('#ffe7a8'), 0.72, 0.5, -0.01);
+        root.add(mesh(tornito([[0, 0], [0.15, 0], [0.14, 0.07], [0.105, 0.11], [0.09, 0.58], [0.12, 0.62], [0.11, 0.67], [0, 0.78]], 6), stone, 0.76, 0, -0.1));
+        const eye = mesh(new THREE.OctahedronGeometry(0.06, 0), glowMat('#ffe7a8'), 0.76, 0.48, 0.0);
         eye.scale.set(1.4, 0.8, 0.4);
         root.add(eye);
         v.glow.push(eye);
-        root.add(mesh(new THREE.CylinderGeometry(0.1, 0.07, 0.16, 6), std('#9a5a3a'), -0.72, 0.08, -0.05));
+        root.add(mesh(tornito([[0, 0], [0.07, 0], [0.11, 0.14], [0.12, 0.17], [0.09, 0.17], [0, 0.13]], 8), std('#9a5a3a'), -0.72, 0, -0.05));
         for (let i = 0; i < 4; i++) root.add(mesh(new THREE.IcosahedronGeometry(0.05, 0), std(['#e05a7a', '#f2d24a', '#b07ae8', '#f2f2f2'][i]), -0.72 + Math.cos(i * 1.6) * 0.05, 0.2 + (i % 2) * 0.03, -0.05 + Math.sin(i * 1.6) * 0.05));
         v.color = '#ffe7a8';
       }
@@ -874,6 +950,9 @@ export function buildProp(p: Prop): PropView {
       root.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.01), std('#1a1208'), 0, y0 + H - 0.085, D / 2 + 0.026));
       // fondo dorato che si vede da aperto (dentro la cassa, sotto il bordo)
       root.add(mesh(new THREE.BoxGeometry(W - 0.1, 0.02, D - 0.1), glowMat(rich ? '#9a6aff' : '#ffcf6a', 0.9), 0, y0 + H - 0.04, 0));
+      // un mucchio d'oro con le gemme: si vede quando il coperchio si alza
+      root.add(mesh(tornito([[0.34, 0], [0.27, 0.055], [0.12, 0.1], [0, 0.11]], 9, 1, 0.58), std(rich ? '#d8c4ff' : '#e8b83c', { metalness: 0.7, roughness: 0.35 }), 0.02, y0 + H - 0.005, 0));
+      for (const [x, z, c] of [[-0.17, 0.05, '#e0405a'], [0.15, -0.06, '#4ac0e8'], [0.02, 0.09, '#5ad08a']] as const) root.add(mesh(new THREE.OctahedronGeometry(0.04, 0), std(c), x, y0 + H + 0.07, z));
       // monete ammucchiate dentro
       for (let i = 0; i < 7; i++) root.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 8), gold, -0.22 + (i % 4) * 0.14, y0 + H - 0.025 + Math.floor(i / 4) * 0.012, -0.08 + Math.floor(i / 4) * 0.12));
       // coperchio: mezzo cilindro con l'asse lungo la larghezza, perno sul bordo posteriore alto
@@ -921,6 +1000,12 @@ export function buildProp(p: Prop): PropView {
       break;
     }
   }
+  // smussi, luci e ombre dipinte, e le parti ferme fuse in una o due mesh (meno disegni di prima)
+  const D = root.userData as Record<string, THREE.Object3D | undefined>;
+  const vivi = new Set<THREE.Object3D>([...v.glow, ...v.flames, ...v.spin, ...v.liquid, ...(v.shards ?? [])]);
+  for (const k of ['hinge', 'lid', 'eye', 'swirl']) if (D[k]) vivi.add(D[k]);
+  for (const s of v.shards ?? []) rifinisciPezzo(s);
+  rifinisci(root, vivi);
   // un po' più grandi degli eroi, così si notano dall'alto
   if (p.kind !== 'vaso' && p.kind !== 'barile') root.scale.setScalar(p.kind === 'scrigno' ? 1.5 : 1.25);
   // le superfici dei liquidi vincono sempre sul bordo che toccano: niente tremolio dove si incontrano

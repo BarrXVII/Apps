@@ -403,20 +403,22 @@ export const GROUND_LOW = LOW;
 // ───────────────────────── texture degli oggetti ─────────────────────────
 // Quasi grigie: il colore lo dà ogni istanza. Valore medio vicino a 1, così i colori restano quelli.
 
-/** Fogliame: grappoli di foglie con il lato illuminato. */
+/** Fogliame: foglie di 3 pixel accavallate, ognuna col lato in luce e la sua ombra sotto. */
 export function leafTex() {
   const N = 32;
   return makeTex(N, N, (px, rnd) => {
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px(x, y, 0.72 + rnd() * 0.08);
-    for (let i = 0; i < 70; i++) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px(x, y, 0.62 + rnd() * 0.05);
+    for (let i = 0; i < 150; i++) {
       const cx = Math.floor(rnd() * N);
       const cy = Math.floor(rnd() * N);
-      px(cx, cy, 1.05 + rnd() * 0.1, 0.03);
-      px(cx + 1, cy, 0.98);
-      px(cx, cy + 1, 0.9);
-      px(cx + 1, cy + 1, 0.6);
-      px(cx + 2, cy + 1, 0.55);
-      px(cx + 1, cy + 2, 0.5);
+      const k = 0.78 + rnd() * 0.18;
+      px(cx, cy, k, 0.03);
+      px(cx + 1, cy, k, 0.02);
+      px(cx, cy + 1, k * 0.9);
+      px(cx + 1, cy + 1, k * 0.8);
+      px(cx + 2, cy + 1, 0.64);
+      px(cx + 1, cy + 2, 0.56);
+      px(cx, cy + 2, 0.6);
     }
   }, 31);
 }

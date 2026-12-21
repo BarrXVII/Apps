@@ -16,6 +16,7 @@ import { armaFromKey } from '../game/forge';
 import type { Needs } from '../game/items';
 import type { PetSpec } from '../game/pets';
 import type { StoryNet } from '../game/story';
+import type { TradeMsg } from '../game/scambi';
 
 /** Come ricostruire una carta dall'altra parte. */
 export interface SlotSpec {
@@ -106,7 +107,9 @@ export type Msg =
   /** chi si è unito sfida chi ospita a duello */
   | { t: 'duello' }
   /** storia: visioni, bivi morali (chi si è unito vota), finale */
-  | { t: 'storia'; d: StoryNet };
+  | { t: 'storia'; d: StoryNet }
+  /** scambi fra i due giocatori (game/scambi.ts) */
+  | { t: 'scambio'; d: TradeMsg };
 
 const INF = 1e9;
 /** campi che restano solo da chi ospita (riferimenti, insiemi, definizioni intere) */

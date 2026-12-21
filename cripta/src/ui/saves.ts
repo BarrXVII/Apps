@@ -69,6 +69,8 @@ export interface SavesHooks {
   /** carica la partita dello slot: il chiamante sostituisce il profilo e riparte */
   load: (p: Profile) => void;
   onClose: () => void;
+  /** sullo scrittoio di casa, accanto ai salvataggi, c'è anche il diario del viaggio */
+  travel?: () => void;
   /** dal campo base si può solo caricare se non c'è ancora una squadra */
   canSave: boolean;
 }
@@ -181,7 +183,9 @@ export function savesDialog(parent: HTMLElement, hooks: SavesHooks) {
       'div',
       { class: 'modal saves', role: 'dialog', 'aria-label': 'Salvataggi' },
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h('h2', null, 'Salvataggi'),
+      hooks.travel
+        ? h('div', { class: 'save-top' }, h('h2', null, 'Salvataggi'), h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.travel!()) }, 'Sfoglia il diario del viaggio'))
+        : h('h2', null, 'Salvataggi'),
       h('p', { class: 'save-sub' }, 'Tre slot per conservare la partita. Il gioco continua anche a salvare da solo.'),
       list,
       msg,

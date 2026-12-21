@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { blocco, masso, rifinisci, tornito } from './forme';
 
 /**
  * Cerchio runico attorno alle scale per il piano successivo.
@@ -162,21 +163,34 @@ export class StairsPortal {
       const a = Math.PI / 4 + (i * Math.PI) / 2;
       const x = Math.cos(a) * 1.75;
       const z = Math.sin(a) * 1.75;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.34), stone);
-      base.position.set(x, 0.07, z);
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.7, 4), stone);
-      pillar.position.set(x, 0.49, z);
-      pillar.rotation.y = Math.PI / 4;
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.16, 4), stone);
-      cap.position.set(x, 0.92, z);
-      cap.rotation.y = Math.PI / 4;
-      base.castShadow = pillar.castShadow = true;
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), new THREE.MeshStandardMaterial({ color: OPEN, emissive: OPEN, emissiveIntensity: 1, flatShading: true }));
+      // obelisco con lo zoccolo a gradini, il fusto che si stringe e gli artigli che reggono il cristallo
+      const ob = new THREE.Group();
+      const pz = (geo: THREE.BufferGeometry, y: number, m = stone) => {
+        const o = new THREE.Mesh(geo, m);
+        o.position.y = y;
+        o.castShadow = o.receiveShadow = true;
+        ob.add(o);
+        return o;
+      };
+      pz(blocco(0.42, 0.1, 0.42, 0.025), 0.05);
+      pz(blocco(0.32, 0.1, 0.32, 0.025), 0.14);
+      pz(tornito([[0, 0], [0.19, 0], [0.13, 0.55], [0.17, 0.6], [0.17, 0.68], [0.1, 0.72], [0, 0.72]], 4), 0.18);
+      for (let k = 0; k < 4; k++) {
+        const c = pz(tornito([[0.035, 0], [0.028, 0.12], [0, 0.24]], 4), 0.88);
+        c.position.x = Math.cos((k * Math.PI) / 2) * 0.11;
+        c.position.z = Math.sin((k * Math.PI) / 2) * 0.11;
+      }
+      const sasso = pz(masso(i + 2, 0.16, 0.1, 0.13, 11), 0.05);
+      sasso.position.x = 0.26;
+      ob.position.set(x, 0, z);
+      ob.rotation.y = -a;
+      rifinisci(ob, new Set());
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshStandardMaterial({ color: OPEN, emissive: OPEN, emissiveIntensity: 1, flatShading: true }));
       crystal.scale.y = 1.6;
       crystal.position.set(x, 1.25, z);
       crystal.userData.y = 1.25;
       this.crystals.push(crystal);
-      this.root.add(base, pillar, cap, crystal);
+      this.root.add(ob, crystal);
     }
 
     // catene del sigillo: due sbarre incrociate sopra il passaggio
