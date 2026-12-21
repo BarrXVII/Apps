@@ -62,6 +62,8 @@ const KIND_OF: Record<string, DayKind> = {
   fabio: 'fisso',
   antonella: 'fisso',
   vedetta: 'fisso',
+  // le bestie mangiano a ogni ora: Ulderico non lascia la stalla
+  stalliere: 'fisso',
   guardiano: 'fisso',
 };
 

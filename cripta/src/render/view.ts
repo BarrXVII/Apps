@@ -43,6 +43,7 @@ import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
 import { SeasonFx } from './seasons';
 import { FestaFx } from './festa';
+import { CavalliLayer } from './cavalli';
 import { CLIMB_SECS, VEDETTA_H, VEDETTA_SIDE, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
@@ -95,6 +96,9 @@ interface UnitView {
   /** scia del salto e dello scatto */
   trail?: number;
   hero?: boolean;
+  /** eroe: chi è e con che skin (in due uno stesso id può passare a un altro eroe: il modello si rifà) */
+  heroId?: string;
+  heroSkin?: string;
   /** secondi da quando è uscito dalla nuvola del cambio d'eroe */
   poofIn?: number;
   /** Torre di Guardia: quota voluta (0 a terra, in cima sulla terrazza), quota a cui è disegnato ora,
@@ -335,6 +339,15 @@ export class GameView {
   private barruFx: BarruFx;
   /** la carovana in viaggio (render/carovana.ts) */
   private carView: CaravanView;
+  // --- cavalcature ---
+  cavalli: CavalliLayer;
+  /** zoccolo a terra (k 0..1) o verso della bestia (k = -1): i suoni li fa src/cavalli.ts */
+  onZoccolo: ((id: string, x: number, z: number, k: number) => void) | null = null;
+  private solido: World | null = null;
+  /** quanto si è in sella (morbido): la camera si allarga e guarda avanti */
+  private rideK = 0;
+  private rideX = 0;
+  private rideZ = 0;
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.overlay = overlay;
@@ -363,6 +376,16 @@ export class GameView {
       spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
       lowFx: () => this.lowFx,
     });
+    this.cavalli = new CavalliLayer(
+      this.scene,
+      {
+        spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
+        lowFx: () => this.lowFx,
+        solid: (x, z) => this.solido?.solidAt(x, z) ?? false,
+        passo: (id, x, z, k) => this.onZoccolo?.(id, x, z, k),
+        voce: (id, x, z) => this.onZoccolo?.(id, x, z, -1),
+      },
+    );
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
     // Il telefono può perdere la grafica (memoria piena, app in secondo piano). three.js la
@@ -968,6 +991,7 @@ export class GameView {
     for (const d of this.dying) this.disposeRig(d.rig);
     this.barruFx.clear();
     this.carView.clear();
+    this.cavalli.clear();
     for (const p of this.poofs) this.disposeRig(p.rig);
     this.poofs = [];
     this.dying = [];
@@ -1909,6 +1933,7 @@ export class GameView {
     g.add(warmAura());
     for (const o of this.barruFx.warmObjects()) g.add(o);
     for (const o of this.carView.warmObjects()) g.add(o);
+    for (const o of this.cavalli.warmObjects()) g.add(o);
     for (const o of this.skillFx.warmObjects()) g.add(o);
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
     // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
@@ -2966,8 +2991,13 @@ export class GameView {
     const gdz = this.barruFx.camZ - h.z;
     // al massimo 3 unità verso di lui: l'eroe resta sempre ben dentro lo schermo
     const gm = gs * Math.min(0.4, 3 / Math.max(0.01, Math.hypot(gdx, gdz)));
-    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x + gdx * gm) - this.camTarget.x) * follow;
-    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z + gdz * gm) - this.camTarget.z) * follow;
+    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x + gdx * gm + this.rideX) - this.camTarget.x) * follow;
+    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z + gdz * gm + this.rideZ) - this.camTarget.z) * follow;
+    // in sella la camera guarda un po' avanti, dove si sta andando (morbida: niente frustate nelle curve)
+    this.rideK += ((cine ? 0 : this.cavalli.alto(h.id)) - this.rideK) * Math.min(1, real * 2.6);
+    const ahead = this.rideK * (h.moving ? 1.7 : 0);
+    this.rideX += (Math.sin(h.face) * ahead - this.rideX) * Math.min(1, real * 2.2);
+    this.rideZ += (Math.cos(h.face) * ahead - this.rideZ) * Math.min(1, real * 2.2);
     const wantElev = cine ? 0 : hc ? hc.y : unitHeight(w.d, h.x, h.z);
     this.camElev += (wantElev - this.camElev) * Math.min(1, real * (hc ? 10 : 5));
     if (Math.abs(wantElev - this.camElev) < 0.001) this.camElev = wantElev;
@@ -2977,7 +3007,7 @@ export class GameView {
     // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
     this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
     const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42) * (1 + this.rideK * 0.1);
     const elev = ((55 - pk * 24) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
@@ -3100,6 +3130,15 @@ export class GameView {
         v = undefined;
         reborn = evoJust.has(u.id);
       }
+      if (v && u.kind === 'eroe') {
+        const s = w.slotOf(u);
+        if (s && (v.heroId !== s.def.id || v.heroSkin !== s.skin)) {
+          this.disposeRig(v.rig);
+          this.dropExtras(v);
+          this.units.delete(u.id);
+          v = undefined;
+        }
+      }
       if (!v) {
         v = this.makeUnitView(u, w);
         // la forma evoluta non sale dal pavimento: compare al posto della vecchia, nel lampo
@@ -3190,8 +3229,8 @@ export class GameView {
     this.heroRing.visible = this.heroArrow.visible = !h.dead;
     this.heroRing.position.set(h.x, 0.04, h.z);
     (this.heroRing.material as THREE.MeshBasicMaterial).color.set(RARITY_COLOR[slot.def.rarity]);
-    this.heroRing.scale.setScalar(h.scale);
-    this.heroArrow.position.set(h.x + Math.sin(h.face) * 0.8 * h.scale, 0.06, h.z + Math.cos(h.face) * 0.8 * h.scale);
+    this.heroRing.scale.setScalar(h.scale * (1 + this.rideK * 0.35));
+    this.heroArrow.position.set(h.x + Math.sin(h.face) * (0.8 + this.rideK * 0.75) * h.scale, 0.06, h.z + Math.cos(h.face) * (0.8 + this.rideK * 0.75) * h.scale);
     this.heroArrow.rotation.set(Math.PI / 2, 0, -h.face + Math.PI);
     this.heroArrow.rotation.order = 'YXZ';
     this.heroArrow.rotation.set(-Math.PI / 2, h.face, 0);
@@ -3201,6 +3240,8 @@ export class GameView {
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
     this.barruFx.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
+    this.solido = w;
+    this.cavalli.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
     this.carView.frame(dt, w.open ? w.car : null, this.camTarget.x, this.camTarget.z, this.camera.quaternion);
     if (this.ow) this.frameWorld(dt, w);
     this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
@@ -3397,6 +3438,11 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
+    if (u.kind === 'eroe') {
+      const s = w.slotOf(u);
+      v.heroId = s?.def.id;
+      v.heroSkin = s?.skin;
+    }
     if (u.kind === 'compagno') v.petKey = petKeyOf(u);
     // il nuovo eroe del cambio esce dalla nuvola di fumo
     if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;
@@ -3478,7 +3524,7 @@ export class GameView {
       rig.root.position.z += Math.cos(this.realTime * 70) * j * 0.5;
     }
     // sbuffi di polvere ai passi dell'eroe
-    if (u.kind === 'eroe' && u.moving) {
+    if (u.kind === 'eroe' && u.moving && !u.mount) {
       v.step = (v.step ?? 0) + dt;
       if (v.step > 0.24) {
         v.step = 0;
@@ -3539,6 +3585,7 @@ export class GameView {
       if (rig.armL) rig.armL.rotation.x = -0.75;
       if (rig.armR) rig.armR.rotation.x = -0.7;
     }
+    if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
     this.poseHook?.(u, rig, dt);
     if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
     if (u.cast) {

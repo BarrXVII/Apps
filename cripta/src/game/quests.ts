@@ -357,6 +357,19 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Il fuoco della montagna non si spegne. Io l’ho solo chiuso in una brocca.', 'Gualtiero? Bravo ragazzo. Gli ho insegnato io a non bruciarsi. Quasi.'],
     shop: 'cinerino',
   },
+  // --- cavalcature ---
+  stalliere: {
+    id: 'stalliere',
+    name: 'Ulderico',
+    title: 'Stalliere',
+    look: { base: 'bruno', hat: 'nessuno', weapon: 'nessuna', main: '#5a6b34', second: '#4a3322', trim: '#d8b04a', skin: '#c08a68', face: ['rughe', 'sorriso'], extras: ['barba'], hair: { hair: 'corti', color: '#b8a48a', iris: '#4a3420' } },
+    lines: [
+      'Un cavallo sente se hai fretta, un lupo se hai paura. Un cinghiale non sente niente: è quello il bello.',
+      'Fischia e arriva. In sella non ti stanchi mai, ma se ti colpiscono forte finisci col sedere per terra.',
+      'Dentro le case niente zoccoli, per carità: Antonella ha appena lavato i pavimenti.',
+      'Il cervo? Quello non è mio. Viene lui, di notte, e guarda chi ha battuto i mostri più grossi.',
+    ],
+  },
   // --- talenti e compagni ---
   serraglista: {
     id: 'serraglista',
@@ -1176,6 +1189,8 @@ export type Choice =
   | { kind: 'mercatino'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
   | { kind: 'compagni'; label: string }
+  /** la stalla di Ulderico: prendere e scegliere le cavalcature */
+  | { kind: 'stalla'; label: string }
   /** la forgia di Gualtiero: potenziare le armi, elementi e gemme */
   | { kind: 'forgia'; label: string }
   | { kind: 'chiudi'; label: string }
@@ -1202,6 +1217,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now())
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
   if (npcId === 'serraglista') extra.push({ kind: 'compagni', label: 'I tuoi compagni' });
+  if (npcId === 'stalliere') extra.push({ kind: 'stalla', label: 'Vedi le cavalcature' });
   if (npcId === 'fabbro') extra.push({ kind: 'forgia', label: 'Alla forgia: potenzia le armi' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });

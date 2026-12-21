@@ -20,6 +20,7 @@ import { cleanMats } from './materials';
 import { cleanForge, type Forged } from './forge';
 import { cleanScambi, type ScambiState } from './scambi';
 import { cleanDiario, primaPagina, type Diario } from './diario';
+import { cleanStalla, type Stalla } from './cavalcature';
 
 export interface OwnedHero {
   level: number;
@@ -178,6 +179,9 @@ export interface Profile {
   // --- diario del viaggio ---
   /** le pagine che si scrivono da sole (vedi diario.ts) */
   diario?: Diario;
+  // --- cavalcature ---
+  /** bestie da sella possedute e quella che arriva al fischio (vedi cavalcature.ts) */
+  stalla?: Stalla;
 }
 
 const KEY = 'cripta-profilo-v1';
@@ -299,6 +303,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     if (!p.forgia) delete p.forgia;
     p.vene = numMap(p.vene);
     if (!Object.keys(p.vene).length) delete p.vene;
+    // --- cavalcature ---
+    p.stalla = cleanStalla(p.stalla);
+    if (!p.stalla) delete p.stalla;
     // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
     if (p.mapV !== MAP_VERSION) {
       delete p.pos;
