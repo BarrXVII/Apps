@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { celebrate } from '../../lib/motion';
 import { useFun } from './FunContext';
 import Shell from './Shell';
 
@@ -69,6 +70,7 @@ export default function Bubbles({ onClose }: { onClose: () => void }) {
         setLeft(l);
         if (l === 0) {
           setOver(true);
+          if (scoreRef.current > fun.bubblesBest) celebrate('confetti');
           update((f) => ({ ...f, bubblesBest: Math.max(f.bubblesBest, scoreRef.current) }));
           return;
         }

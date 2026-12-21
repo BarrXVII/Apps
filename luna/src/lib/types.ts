@@ -9,6 +9,21 @@ export interface DayLog {
   symptoms: string[];
   moods: string[];
   note?: string;
+  /** Misure del giorno: temperatura basale, peso, sonno, attività. */
+  measures?: Measures;
+}
+
+export interface Measures {
+  /** Temperatura basale al risveglio (°C). */
+  temp?: number;
+  /** Peso (kg). */
+  weight?: number;
+  /** Ore di sonno. */
+  sleep?: number;
+  /** Qualità del sonno da 1 (pessimo) a 5 (ottimo). */
+  sleepQ?: number;
+  /** Minuti di attività fisica. */
+  activity?: number;
 }
 
 export interface Settings {
@@ -119,6 +134,8 @@ export interface Appearance {
   corners: 'round' | 'soft' | 'square';
   decorations: boolean;
   animations: boolean;
+  /** Singole animazioni (valgono solo con "animations" acceso). */
+  motion: Motion;
   /** Riquadri della home del ciclo. */
   tiles: { next: boolean; fertile: boolean; confidence: boolean; average: boolean };
   /** Nasconde finestra fertile e ovulazione in tutta l'app. */
@@ -126,6 +143,21 @@ export interface Appearance {
   /** Stato dei gruppi di annotazioni: aperto di default o nascosto. */
   groupPrefs: Record<string, 'open' | 'closed' | 'hidden'>;
 }
+
+export interface Motion {
+  /** Rimbalzo e onda di colore al tocco. */
+  buttons: boolean;
+  /** Vibrazione leggera al tocco (dove il telefono la supporta). */
+  haptics: boolean;
+  /** Card che entrano mentre scorri. */
+  reveal: boolean;
+  /** Coriandoli, cuori e stelline. */
+  celebrate: boolean;
+  /** Schermate che scivolano e anello che si riempie. */
+  transitions: boolean;
+}
+
+export const DEFAULT_MOTION: Motion = { buttons: true, haptics: true, reveal: true, celebrate: true, transitions: true };
 
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: 'rose',
@@ -136,6 +168,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   corners: 'round',
   decorations: true,
   animations: true,
+  motion: DEFAULT_MOTION,
   tiles: { next: true, fertile: true, confidence: true, average: true },
   showFertile: true,
   groupPrefs: {},
@@ -143,5 +176,5 @@ export const DEFAULT_APPEARANCE: Appearance = {
 
 export function appearanceOf(s: { appearance?: Partial<Appearance> } | null | undefined): Appearance {
   const a = s?.appearance ?? {};
-  return { ...DEFAULT_APPEARANCE, ...a, tiles: { ...DEFAULT_APPEARANCE.tiles, ...(a.tiles ?? {}) }, groupPrefs: { ...(a.groupPrefs ?? {}) } };
+  return { ...DEFAULT_APPEARANCE, ...a, tiles: { ...DEFAULT_APPEARANCE.tiles, ...(a.tiles ?? {}) }, motion: { ...DEFAULT_MOTION, ...(a.motion ?? {}) }, groupPrefs: { ...(a.groupPrefs ?? {}) } };
 }

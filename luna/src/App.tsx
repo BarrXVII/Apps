@@ -35,6 +35,12 @@ import Memory from './components/fun/Memory';
 import Bubbles from './components/fun/Bubbles';
 import WordGame from './components/fun/WordGame';
 import { useRef } from 'react';
+import MergeGame from './components/fun/MergeGame';
+import SlidePuzzle from './components/fun/SlidePuzzle';
+import Differences from './components/fun/Differences';
+import StarSnake from './components/fun/StarSnake';
+import Horoscope from './components/fun/Horoscope';
+import { celebrate, installReveal, installTapEffects, setMotion } from './lib/motion';
 
 type Tab = 'home' | 'calendar' | 'stats' | 'settings' | 'visits' | 'tools' | 'fun';
 
@@ -99,7 +105,21 @@ export default function App({ initial = {} }: { initial?: UiState }) {
     mq.addEventListener?.('change', on);
     return () => mq.removeEventListener?.('change', on);
   }, []);
-  useEffect(() => applyAppearance(settings, systemDark), [settings, systemDark]);
+  useEffect(() => {
+    applyAppearance(settings, systemDark);
+    setMotion(appearance.animations, appearance.motion);
+  }, [settings, systemDark, appearance]);
+  useEffect(() => installTapEffects(), []);
+  // Card che entrano allo scorrimento (si riaggancia a ogni cambio di scheda).
+  const mainRef = useRef<HTMLElement>(null);
+  // Direzione della transizione tra schede: verso destra o verso sinistra.
+  const [slideDir, setSlideDir] = useState<'l' | 'r'>('r');
+  const loaded = !!settings?.onboarded && storageReady;
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el || !loaded) return;
+    return installReveal(el);
+  }, [tab, loaded, !!pregnancy]);
   // Cambiando modalità si torna a "Oggi".
   const mode = pregnancy ? 'p' : 'c';
   const [lastMode, setLastMode] = useState(mode);
@@ -134,6 +154,13 @@ export default function App({ initial = {} }: { initial?: UiState }) {
 
   const stats = useMemo(() => (settings ? cycleStats(logs, settings) : null), [logs, settings]);
   const logMap = useMemo(() => new Map(logs.map((l) => [l.date, l])), [logs]);
+  const lastMeasures = useMemo(() => {
+    const out: Partial<Record<'temp' | 'weight' | 'sleep' | 'activity', number>> = {};
+    for (const l of [...logs].sort((a, b) => (a.date < b.date ? 1 : -1))) {
+      for (const k of ['temp', 'weight', 'sleep', 'activity'] as const) if (out[k] === undefined && l.measures?.[k] !== undefined) out[k] = l.measures[k];
+    }
+    return out;
+  }, [logs]);
   const insights = useMemo(() => (stats ? findInsights(logs, stats) : []), [logs, stats]);
 
   // Controlla i promemoria all'apertura, al ritorno sull'app e ogni minuto.
@@ -164,17 +191,19 @@ export default function App({ initial = {} }: { initial?: UiState }) {
   const funCtx: FunCtx | null = (() => {
     if (!settings || !stats) return null;
     let tip: FunCtx['tip'] = null;
+    let phase: FunCtx['phase'] = pregnancy ? 'pregnancy' : null;
     if (pregnancy) {
       const ps = pregnancyStatus(pregnancy);
       tip = { title: `Settimana ${ps.currentWeek}`, text: weekInfo(Math.max(4, ps.currentWeek)).mom };
     } else {
       const ti = infoForDate(today(), stats);
       if (ti) {
+        phase = ti.phase;
         const ph = PHASES[ti.phase];
         tip = { title: `${ph.emoji} ${ph.name}`, text: ph.tips[ti.day % ph.tips.length] };
       }
     }
-    return { fun: funOf(settings), update: updateFun, tip, openTool: setTool };
+    return { fun: funOf(settings), update: updateFun, tip, openTool: setTool, phase };
   })();
 
   if (!storageReady || !settings || !stats || !funCtx) return <div className="splash"><div className="logo-mark big"><span /></div></div>;
@@ -218,7 +247,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
               </button>
             </div>
           ))}
-          <main className="content" key={tab}>
+          <main className={`content slide-${slideDir}`} key={tab} ref={mainRef}>
             {pregnancy ? (
               <>
                 {tab === 'home' && (
@@ -256,7 +285,17 @@ export default function App({ initial = {} }: { initial?: UiState }) {
 
           <nav className="tabbar">
             {tabs.map(({ id, label, Icon }) => (
-              <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)} aria-label={label}>
+              <button
+                key={id}
+                className={tab === id ? 'active' : ''}
+                onClick={() => {
+                  if (id === tab) return;
+                  setSlideDir(tabs.findIndex((t) => t.id === id) > tabs.findIndex((t) => t.id === tab) ? 'r' : 'l');
+                  setTab(id);
+                  window.scrollTo(0, 0);
+                }}
+                aria-label={label}
+              >
                 <Icon />
                 <span>{label}</span>
               </button>
@@ -268,6 +307,11 @@ export default function App({ initial = {} }: { initial?: UiState }) {
           {tool === 'memory' && <Memory onClose={() => setTool(null)} />}
           {tool === 'bubbles' && <Bubbles onClose={() => setTool(null)} />}
           {tool === 'word' && <WordGame onClose={() => setTool(null)} />}
+          {tool === 'merge' && <MergeGame onClose={() => setTool(null)} />}
+          {tool === 'puzzle' && <SlidePuzzle onClose={() => setTool(null)} />}
+          {tool === 'diff' && <Differences onClose={() => setTool(null)} />}
+          {tool === 'snake' && <StarSnake onClose={() => setTool(null)} />}
+          {tool === 'horoscope' && <Horoscope onClose={() => setTool(null)} />}
 
           {pregnancy && pregLogOpen && (
             <PregnancyLogSheet
@@ -277,6 +321,7 @@ export default function App({ initial = {} }: { initial?: UiState }) {
               groupPrefs={appearance.groupPrefs}
               onSave={async (l) => {
                 setPregLogOpen(false);
+                celebrate('hearts', 16);
                 const diary = { ...pregnancy.diary };
                 if (!l.symptoms.length && !l.moods.length && !l.note) delete diary[l.date];
                 else diary[l.date] = l;
@@ -291,8 +336,10 @@ export default function App({ initial = {} }: { initial?: UiState }) {
               initial={logMap.get(editing)}
               onClose={() => setEditing(null)}
               groupPrefs={appearance.groupPrefs}
+              lastMeasures={lastMeasures}
               onSaved={async () => {
                 setEditing(null);
+                celebrate('hearts', 16);
                 await reload();
               }}
             />

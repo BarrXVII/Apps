@@ -4,6 +4,7 @@ import type { CycleStats } from '../lib/cycle';
 import { addDays, diffDays, formatShort } from '../lib/dates';
 import { PHASES } from '../lib/phases';
 import type { DayLog } from '../lib/types';
+import MeasuresChart from '../components/MeasuresChart';
 import { frequencies, type Insight } from '../lib/insights';
 
 const CHART_H = 160;
@@ -124,6 +125,8 @@ export default function StatsScreen({ stats, logs, insights }: { stats: CycleSta
         <h3>Durata dei cicli</h3>
         <CycleChart stats={stats} />
       </div>
+
+      <MeasuresChart logs={logs} stats={stats} />
 
       <div className="card insight-card">
         <div className="insight-head">
