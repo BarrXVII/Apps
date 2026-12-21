@@ -155,6 +155,10 @@ function groundChunks(d: OverworldData): GroundChunks {
       chunks.push({ x0, y0, nw, nh, mat, low, hi: null, used: 0 });
     }
   let busy: { c: Chunk; job: ReturnType<typeof painter.job> } | null = null;
+  // pezzo appena dipinto: si mette sul terreno al fotogramma dopo (il caricamento sulla scheda
+  // grafica costa) e in quel fotogramma non si dipinge niente, così i due costi non si sommano
+  let ready: { c: Chunk; tex: THREE.Texture } | null = null;
+  let rest = 0;
   let clock = 0;
   let first = true;
   const dist = (c: Chunk, x: number, z: number) => {
@@ -179,6 +183,29 @@ function groundChunks(d: OverworldData): GroundChunks {
     tick(x, z, radius = 34) {
       clock++;
       for (const c of chunks) if (c.hi && dist(c, x, z) <= radius) c.used = clock;
+      if (ready) {
+        const { c, tex } = ready;
+        ready = null;
+        c.hi = tex;
+        c.used = clock;
+        c.mat.map = tex;
+        rest = 1;
+        // troppi pezzi nitidi: si libera quello usato meno di recente (torna l'anteprima)
+        const sharp = chunks.filter((k) => k.hi);
+        if (sharp.length > MAX_SHARP) {
+          const old = sharp.reduce((a, b) => (a.used <= b.used ? a : b));
+          old.hi!.dispose();
+          old.hi = null;
+          old.mat.map = old.low;
+        }
+        first = false;
+        return;
+      }
+      if (rest > 0) {
+        rest--;
+        first = false;
+        return;
+      }
       if (!busy) {
         // il pezzo più vicino ancora sfocato
         let best: Chunk | null = null;
@@ -192,22 +219,16 @@ function groundChunks(d: OverworldData): GroundChunks {
       }
       if (busy) {
         // al primo fotogramma il pezzo sotto i piedi si dipinge tutto: niente terreno sfocato all'avvio
-        const ms = first && dist(busy.c, x, z) === 0 ? Infinity : 5;
-        const tex = busy.job.run(ms);
+        // poco per volta (3 ms): il pezzo arriva un po' dopo, ma il gioco non singhiozza
+        const now = first && dist(busy.c, x, z) === 0;
+        const tex = busy.job.run(now ? Infinity : 3);
         if (tex) {
-          const c = busy.c;
-          c.hi = tex;
-          c.used = clock;
-          c.mat.map = tex;
+          if (now) {
+            busy.c.hi = tex;
+            busy.c.used = clock;
+            busy.c.mat.map = tex;
+          } else ready = { c: busy.c, tex };
           busy = null;
-          // troppi pezzi nitidi: si libera quello usato meno di recente (torna l'anteprima)
-          const sharp = chunks.filter((k) => k.hi);
-          if (sharp.length > MAX_SHARP) {
-            const old = sharp.reduce((a, b) => (a.used <= b.used ? a : b));
-            old.hi!.dispose();
-            old.hi = null;
-            old.mat.map = old.low;
-          }
         }
       }
       first = false;

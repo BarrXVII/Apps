@@ -388,6 +388,15 @@ export class GameView {
 
   private sizeW = 0;
   private sizeH = 0;
+  /** misura della tela in pixel CSS, letta solo quando cambia: rileggerla per ogni nome
+   *  sopra le teste costringeva il browser a ricalcolare l'impaginazione decine di volte a fotogramma */
+  private cssW = 1;
+  private cssH = 1;
+  private readCss() {
+    const c = this.renderer.domElement;
+    this.cssW = c.clientWidth || this.sizeW || 1;
+    this.cssH = c.clientHeight || this.sizeH || 1;
+  }
   private sizeCheck = 0;
 
   /** Dimensioni vere dello schermo: dopo lo schermo intero o la rotazione il browser a volte le aggiorna in ritardo. */
@@ -414,6 +423,7 @@ export class GameView {
     this.pixel.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.readCss();
   }
 
   // ───────────────────────── hub ─────────────────────────
@@ -1725,6 +1735,33 @@ export class GameView {
     for (const def of Object.values(ENEMY_BY_ID)) g.add(buildEnemy(def).root);
     g.add(buildBeam({ color: '#ffd23f', h: 2, r: 0.3, tier: 2 }));
     for (const o of this.skillFx.warmObjects()) g.add(o);
+    // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
+    // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
+    // (gli effetti sono "fermi" per la pipeline retrò: niente vertici agganciati, quindi
+    // shader diversi da quelli dei modelli; le varianti principali si compilano in tutti e due i modi)
+    const wq = new THREE.PlaneGeometry(1, 1);
+    const wm: THREE.Material[] = [];
+    for (const map of [null, glowTex()])
+      for (const toneMapped of [true, false])
+        for (const side of [THREE.FrontSide, THREE.DoubleSide])
+          for (const vertexColors of [false, true]) wm.push(new THREE.MeshBasicMaterial({ map, toneMapped, side, vertexColors, transparent: true, depthWrite: false }));
+    wm.push(new THREE.MeshBasicMaterial({ map: glowTex(), alphaMap: glowTex(), transparent: true, toneMapped: false, side: THREE.DoubleSide }));
+    for (const toneMapped of [true, false]) wm.push(new THREE.SpriteMaterial({ map: puffTex(), toneMapped, transparent: true, depthWrite: false }));
+    // scie e lampi usano geometrie senza normali (solo posizione + uv, o posizione + colore)
+    const tri = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+    const gUv = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)).setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+    const gCol = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)).setAttribute('color', new THREE.Float32BufferAttribute(tri, 3));
+    for (const m of wm) {
+      if ((m as THREE.SpriteMaterial).isSpriteMaterial) continue;
+      m.userData.steady = true;
+      g.add(new THREE.Mesh((m as THREE.MeshBasicMaterial).vertexColors ? gCol : gUv, m));
+    }
+    for (const steady of [true, false])
+      for (const m of wm) {
+        const c = steady ? m : m.clone();
+        c.userData.steady = steady;
+        g.add((c as THREE.SpriteMaterial).isSpriteMaterial ? new THREE.Sprite(c as THREE.SpriteMaterial) : new THREE.Mesh(wq, c));
+      }
     g.children.forEach((c, i) => c.position.set((i % 8) * 0.01, 0, Math.floor(i / 8) * 0.01));
     g.scale.setScalar(0.002);
     g.position.set(x, 0.5, z);
@@ -2354,7 +2391,7 @@ export class GameView {
     const d = Math.hypot(dx, dz) || 1;
     const f = Math.min(d, 22) / d;
     this.tmp.set(hx + dx * f, 2, hz + dz * f).project(this.camera);
-    const W = this.renderer.domElement.clientWidth, H = this.renderer.domElement.clientHeight;
+    const W = this.cssW, H = this.cssH;
     let sx = (this.tmp.x * 0.5 + 0.5) * W;
     let sy = (-this.tmp.y * 0.5 + 0.5) * H;
     if (this.tmp.z > 1) (sx = W - sx), (sy = H - sy);
@@ -2371,7 +2408,7 @@ export class GameView {
   screenAt(x: number, y: number, z: number): { x: number; y: number } | null {
     this.tmp.set(x, y, z).project(this.camera);
     if (this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.05 || Math.abs(this.tmp.y) > 1.05) return null;
-    const W = this.renderer.domElement.clientWidth, H = this.renderer.domElement.clientHeight;
+    const W = this.cssW, H = this.cssH;
     return { x: (this.tmp.x * 0.5 + 0.5) * W, y: (-this.tmp.y * 0.5 + 0.5) * H };
   }
 
@@ -2385,6 +2422,7 @@ export class GameView {
       this.sizeCheck = now;
       const { w, h } = this.screenSize();
       if (w !== this.sizeW || h !== this.sizeH) this.resize();
+      else this.readCss();
     }
     const sdt = dt * slow;
     this.time += sdt;
@@ -2510,16 +2548,16 @@ export class GameView {
     // l'ombra del sole segue l'eroe a passi di un texel della mappa d'ombra: se scivola di
     // frazioni di texel i bordi delle ombre tremolano mentre cammini
     // Le ombre vengono solo da cose ferme (case, alberi, rocce): la mappa d'ombra si ridisegna
-    // quando il riquadro si sposta di un passo grosso (~2 unità, sempre un numero intero di
+    // quando il riquadro si sposta di un passo grosso (~4 unità, sempre un numero intero di
     // texel) o quando il sole cambia posizione, non a ogni fotogramma.
     const snap = this.sunSnap.set(h.x, 0, h.z).applyMatrix4(this.sunInv);
     const tex = (this.sun.shadow.camera.right - this.sun.shadow.camera.left) / this.sun.shadow.mapSize.x;
-    const step = Math.max(1, Math.round(2 / tex)) * tex;
+    const step = Math.max(1, Math.round(4 / tex)) * tex;
     snap.x = Math.round(snap.x / step) * step;
     snap.y = Math.round(snap.y / step) * step;
     snap.applyMatrix4(this.sunRot);
     this.shadowAge += real;
-    if (this.sun.castShadow && (this.shadowAge > 1 || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
+    if (this.sun.castShadow && (this.shadowAge > 6 || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowAge = 0;
       this.shadowDirty = false;

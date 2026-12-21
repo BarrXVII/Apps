@@ -404,6 +404,23 @@ export class PixelPipeline {
     retroSnap.value.set(this.width / 2, this.height / 2);
   }
 
+  /** Gli effetti nascono e muoiono di continuo: quando l'ultimo materiale di un tipo viene
+   *  eliminato, three.js butta anche lo shader e la volta dopo lo ricompila (20-35 ms di
+   *  blocco sul telefono). Teniamo vivo ogni shader già compilato: sono poche decine. */
+  private pinned = 0;
+  private pinPrograms() {
+    const progs = (this.renderer.info as unknown as { programs: { usedTimes: number }[] | null }).programs;
+    if (!progs || progs.length === this.pinned) return;
+    for (const p of progs) {
+      const q = p as { usedTimes: number; __pin?: boolean };
+      if (!q.__pin) {
+        q.__pin = true;
+        q.usedTimes++;
+      }
+    }
+    this.pinned = progs.length;
+  }
+
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt = 0) {
     retroizeScene(scene);
     this.clock = (this.clock + dt) % 10000;
@@ -411,6 +428,7 @@ export class PixelPipeline {
     this.mat.uniforms.cFar.value = camera.far;
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(scene, camera);
+    this.pinPrograms();
     const fx = this.fx && (this.mat.uniforms.bloom.value > 0 || this.mat.uniforms.rays.value > 0);
     this.mat.uniforms.fxOn.value = fx ? 1 : 0;
     if (fx) {

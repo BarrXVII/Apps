@@ -1,4 +1,5 @@
 // Interfaccia di gioco: piano, monete, boss, joystick, abilità, suprema e ritratti della squadra.
+import type { Boost } from '../game/items';
 import { MAX_POTIONS, PROP_INFO, ULT_MAX, type World } from '../game/combat';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { CATEGORY_BY_ID, RARITY_COLOR, categoryOf } from '../game/heroes';
@@ -40,7 +41,25 @@ export interface HudInfo {
   act?: { label: string; name: string; kind: string } | null;
 }
 
+/** Cosa fa un potenziamento, in breve. */
+function boostText(b: Boost): string {
+  const p = (v: number) => `+${Math.round(v * 100)}%`;
+  const out: string[] = [];
+  if (b.atk) out.push(`${p(b.atk)} attacco`);
+  if (b.dr) out.push(`${p(b.dr)} difesa`);
+  if (b.spd) out.push(`${p(b.spd)} velocità`);
+  if (b.rate) out.push(`${p(b.rate)} colpi`);
+  if (b.crit) out.push(`${p(b.crit)} critici`);
+  if (b.regen) out.push(`vita ${p(b.regen)}/s`);
+  if (b.staRegen) out.push(`${p(b.staRegen)} resistenza`);
+  if (b.staFree) out.push('corsa senza fatica');
+  if (b.xp) out.push(`${p(b.xp)} fama`);
+  return out.join(', ');
+}
+
 export class Hud {
+  private tip = '';
+  private tipT = 0;
   el: HTMLElement;
   private floorEl: HTMLElement;
   private coinsEl: HTMLElement;
@@ -199,6 +218,15 @@ export class Hud {
     this.useText = h('b');
     this.useBtn = h('button', { class: 'use-btn', type: 'button', hidden: true }, h('span', { class: 'use-key' }, 'F'), h('span', { class: 'use-words' }, this.useName, this.useText));
     this.blessEl = h('div', { class: 'hud-blessings' });
+    this.blessEl.addEventListener('pointerdown', (e) => {
+      const chip = (e.target as HTMLElement).closest('[data-tip]') as HTMLElement | null;
+      if (!chip) return;
+      // il dito sulla piastrina non muove il joystick
+      e.stopPropagation();
+      const id = chip.dataset.tip!;
+      this.tip = this.tip === id ? '' : id;
+      this.tipT = 3;
+    });
     this.knob = h('span', { class: 'knob' });
     this.stick = h('div', { class: 'stick', hidden: true }, this.knob);
     this.hint = h('div', { class: 'hud-hint', hidden: true });
@@ -810,7 +838,11 @@ export class Hud {
     // benedizioni della discesa
     // e i potenziamenti di cibi, bevande e pozioni, con i secondi che restano
     const boosts = w.needs.boosts;
-    const bk = w.run.blessings.join('|') + '#' + boosts.map((b) => `${b.id}${Math.ceil(b.t)}`).join('|');
+    if (this.tipT > 0) {
+      this.tipT -= dt;
+      if (this.tipT <= 0) this.tip = '';
+    }
+    const bk = w.run.blessings.join('|') + '#' + boosts.map((b) => `${b.id}${Math.ceil(b.t)}`).join('|') + '#' + this.tip;
     if (bk !== this.blessKey) {
       this.blessKey = bk;
       this.blessEl.textContent = '';
@@ -819,9 +851,9 @@ export class Hud {
       // piastrine piccole in due colonne sotto la missione: nome accorciato e secondi, al massimo
       // quattro (le altre in "+N"), così non arrivano mai a coprire la visuale
       const chips: HTMLElement[] = [];
-      for (const [b, n] of counts) chips.push(h('span', { class: 'bless', title: b }, h('span', { class: 'bless-n' }, b), n > 1 ? h('b', {}, `×${n}`) : ''));
+      for (const [b, n] of counts) chips.push(h('span', { class: 'bless', title: b, 'data-tip': b }, h('span', { class: 'bless-n' }, b), n > 1 ? h('b', {}, `×${n}`) : ''));
       for (const b of [...boosts].sort((a, c) => a.t - c.t))
-        chips.push(h('span', { class: `bless boost${b.t < 6 ? ' ending' : ''}`, style: `--c:${b.color}`, title: b.name }, h('i', { class: 'bless-dot' }), h('span', { class: 'bless-n' }, b.name), h('b', {}, `${Math.ceil(b.t)}s`)));
+        chips.push(h('span', { class: `bless boost${b.t < 6 ? ' ending' : ''}`, style: `--c:${b.color}`, title: b.name, 'data-tip': b.id }, h('i', { class: 'bless-dot' }), h('span', { class: 'bless-n' }, b.name), h('b', {}, `${Math.ceil(b.t)}s`)));
       const MAX = 4;
       if (chips.length > MAX) {
         const more = chips.length - (MAX - 1);
@@ -829,6 +861,14 @@ export class Hud {
         chips.push(h('span', { class: 'bless more' }, `+${more}`));
       }
       this.blessEl.append(...chips);
+      // toccato: il nome intero e cosa fa, sotto le piastrine, per qualche secondo
+      if (this.tip) {
+        const b = boosts.find((k) => k.id === this.tip);
+        const txt = b ? `${b.name} · ${Math.ceil(b.t)}s` : this.tip;
+        const fx = b ? boostText(b) : '';
+        if (b || counts.has(this.tip)) this.blessEl.append(h('span', { class: 'bless-tip', style: b ? `--c:${b.color}` : '' }, h('b', {}, txt), fx ? h('small', {}, fx) : ''));
+        else this.tip = '';
+      }
     }
 
     const boss = w.boss();
