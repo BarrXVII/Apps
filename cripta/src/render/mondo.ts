@@ -796,7 +796,7 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
       for (const q of [-1, 1]) {
         const k = i / 6;
         const zz = q * 1.42 * (1 - k), yy = 1.28 + k * 1.3;
-        for (let j = 0; j < 7; j++) F.pezzo(blocco(0.56, 0.14, 0.42), x - 1.62 + j * 0.54, yy + 0.06 + (caso(i, j, q) - 0.5) * 0.05, z + zz * 0.93, (i + j) % 3 ? '#c8a85c' : '#b0904a', { rx: q * 0.86 + (caso(j, i) - 0.5) * 0.1, k: 0.86 + caso(j, i, q) * 0.28 });
+        for (let j = 0; j < 14; j++) F.pezzo(blocco(0.275, 0.13, 0.4 + caso(j, i, 3) * 0.08), x - 1.75 + j * 0.27, yy + 0.05 + (caso(i, j, q) - 0.5) * 0.06, z + zz * 0.93, (i + j) % 3 ? '#a08040' : '#866a32', { f: 'legno', rx: q * 0.86 + (caso(j, i) - 0.5) * 0.12, ry: (caso(j, q) - 0.5) * 0.12, k: 0.78 + caso(j, i, q) * 0.4, p: { giu: 0.6, su: 1.15 } });
       }
     F.pezzo(ramo([[-1.95, 0.02, 0], [0, -0.05, 0], [1.95, 0.03, 0]], [0.17, 0.19, 0.17], 7), x, 2.62, z, '#a8884a', { f: 'legno' });
     for (const e of [-1, 1]) {

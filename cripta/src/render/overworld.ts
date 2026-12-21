@@ -1319,7 +1319,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         for (let gx = gx0; gx <= gx1; gx += 0.36) {
           put(bush, gx + 0.18, 0.13, gz + 0.3, 0, gx, 0, 0.55, 0.5, 0.55, '#6aa044');
           put(stelo, gx + 0.18, 0.06, gz + 0.75, 0, gx, 0, 1.3, 1.1, 1.3, '#5a9a3a');
-          put(corolla, gx + 0.18, 0.27, gz + 0.75, 0.35, gx, 0, 1.6, 1.6, 1.6, Math.round(gx * 3) % 2 ? '#f0789f' : '#ffd84a');
+          put(corolla, gx + 0.18, 0.27, gz + 0.75, 0.35, gx, 0, 1.2, 1.2, 1.2, Math.round(gx * 3) % 2 ? '#c46a86' : '#cdb048');
         }
         for (let gx = gx0; gx <= gx1 + 0.4; gx += 0.3) put(wood, gx, 0.2, gz + 1.05, 0, 0, 0, 0.1, 0.4 + caso(gx, gz) * 0.06, 0.05, '#a87c4c');
         for (const yy of [0.14, 0.3]) put(wood, (gx0 + gx1 + 0.4) / 2, yy, gz + 1.01, 0, 0, 0, gx1 - gx0 + 0.4, 0.05, 0.04, '#7a5636');
@@ -1382,7 +1382,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           const gx = hs.x + 0.4 + i * ((hs.w - 0.8) / 5);
           if (Math.abs(gx - cx) < 0.6) continue;
           put(bush, gx, 0.14, fz + 0.55, 0, i, 0, 0.75, 0.7, 0.75, '#5c9040');
-          for (let k = 0; k < 4; k++) put(corolla, gx + Math.cos(k * 1.7 + i) * 0.13, 0.27 + (k % 2) * 0.05, fz + 0.57 + Math.sin(k * 1.7 + i) * 0.12, 0.4, k, 0, 1.25, 1.25, 1.25, i % 2 ? '#f0789f' : '#ffd84a');
+          for (let k = 0; k < 4; k++) put(corolla, gx + Math.cos(k * 1.7 + i) * 0.13, 0.27 + (k % 2) * 0.05, fz + 0.57 + Math.sin(k * 1.7 + i) * 0.12, 0.4, k, 0, 1, 1, 1, i % 2 ? '#c46a86' : '#cdb048');
         }
       } else {
         // merce davanti alla bottega: casse con i listelli, una botte panciuta e un sacco

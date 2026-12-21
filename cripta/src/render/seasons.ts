@@ -129,7 +129,7 @@ export class SeasonFx {
     });
     this.natura = (root.userData.natura as Semina | undefined) ?? null;
     for (const t of this.natura?.tipi ?? []) {
-      if (!['chioma', 'cono', 'ciuffo', 'cespuglio'].includes(t.kind)) continue;
+      if (!['chioma', 'cono', 'ciuffo', 'cespuglio', 'corolla', 'stelo'].includes(t.kind)) continue;
       const maskI = new Uint8Array(t.n);
       let any = false;
       for (let i = 0; i < t.n; i++) {
@@ -221,7 +221,7 @@ float seasonNoise(vec2 p) {
             if (leafy) c.lerp(AUTUMN[Math.floor(r * AUTUMN.length)], 0.78);
             if (f.kind === 'ciuffo') c.multiply(TMP.setRGB(1.5, 0.95, 0.45));
           }
-          if (snow > 0) c.lerp(SNOW, snow * (f.kind === 'ciuffo' ? 0.75 : f.kind === 'cono' ? 0.45 : 0.55));
+          if (snow > 0) c.lerp(SNOW, snow * (f.kind === 'ciuffo' || f.kind === 'corolla' || f.kind === 'stelo' ? 0.75 : f.kind === 'cono' ? 0.45 : 0.55));
         }
         arr[o] = c.r;
         arr[o + 1] = c.g;
