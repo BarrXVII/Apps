@@ -13,7 +13,7 @@ import { pxIcon, pxIconUrl } from './pxicons';
 
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function iconUrl(i: Icona): string {
+export function iconUrl(i: Icona): string {
   try {
     if ('px' in i) return pxIconUrl(i.px);
     if ('item' in i) return itemIcon(i.item);

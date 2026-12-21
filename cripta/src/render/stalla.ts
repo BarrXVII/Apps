@@ -8,6 +8,7 @@ import type { OverworldData } from '../game/overworld';
 import { STABLE_H, STABLE_W, YARD_THINGS } from '../game/stalla';
 import { MOUNTS } from '../game/cavalcature';
 import { Kit, at, shade } from './models';
+import { retroizeScene } from './retro';
 import { sheet, type V3 } from './forme-corpi';
 import { limb } from './mostri';
 import { solidMat, type MondoScene } from './mondo';
@@ -215,6 +216,8 @@ export function buildStable(d: OverworldData, group: THREE.Group, ow: Pick<Overw
           stallo.add(m.root);
           return { m, seme: i * 2.7 + 1 };
         });
+        // il mondo fermo salta questo giro: senza, le bestie in mostra avrebbero shader tutti loro
+        retroizeScene(stallo);
       }
       for (const { m, seme } of vive) {
         const t = time + seme * 3;

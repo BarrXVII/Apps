@@ -32,6 +32,7 @@ import { BOSS_CUB, PET_BY_ID, type PetSpecies } from './pets';
 import { NPCS, QUESTS } from './quests';
 import { fmtTime, rankLabel } from './rematch';
 import type { Profile } from './save';
+import { contaCimeli, salaDi } from './sala';
 import { BIVIO_BY_ID, CLUES, ENDING_BY_ID, SECRET } from './story';
 import { ARMA_BY_ID } from './weapons';
 
@@ -352,6 +353,31 @@ export const REGOLE: Regola[] = [
     cap: 'mestieri',
     trova: (p) => soglia(Object.keys(p.casa?.posti ?? {}).length, [1, 6]),
     testo: ([n]) => (num(n) === 1 ? { titolo: 'Il primo mobile', testo: 'Una casa vuota è solo un tetto. Oggi ho cominciato ad arredarla.', icona: { px: 'candelabro' } } : { titolo: 'Casa dolce casa', testo: 'Sei mobili al loro posto. Adesso, quando torno, torno a casa.', icona: { px: 'candelabro' } }),
+  },
+  // ── sala dei trofei, orto e bacheca ──
+  {
+    id: 'sala',
+    cap: 'mestieri',
+    trova: (p) => soglia(contaCimeli(salaDi(p)), [3, 10, 20]),
+    testo: ([n]) => (num(n) === 3 ? { titolo: 'La sala dei trofei', testo: 'Oltre la cucina c’è una stanza di piedistalli vuoti. Tre, da oggi, non lo sono più.', icona: { px: 'torre' } } : { titolo: `${n} cimeli nella sala`, testo: 'Ogni targa è una sera tornata a casa tardi. La sala dei trofei comincia a farsi stretta.', icona: { px: 'torre' } }),
+  },
+  {
+    id: 'orto',
+    cap: 'mestieri',
+    trova: (p) => soglia(p.stat.raccolti, [1, 10, 50, 150]),
+    testo: ([n]) => (num(n) === 1 ? { titolo: 'Il primo raccolto', testo: 'Un seme, un po’ d’acqua, un po’ di pazienza. L’orto di Pietranera ha fatto il resto.', icona: { item: 'carota' } } : { titolo: `${n} raccolti`, testo: 'Ortensia dice che ho il pollice verde. Io ho soprattutto le ginocchia marroni.', icona: { item: 'zucca' } }),
+  },
+  {
+    id: 'commissioni',
+    cap: 'amici',
+    trova: (p) => soglia(p.stat.commissioni, [1, 10, 30, 100]),
+    testo: ([n]) => (num(n) === 1 ? { titolo: 'La prima commissione', testo: 'Un foglio appuntato in bacheca, un pacco consegnato, un paesano contento. Non serve sempre una spada.', icona: { px: 'pergamena' } } : { titolo: `${n} commissioni`, testo: 'Ormai appuntano i fogli e sanno già chi li staccherà.', icona: { px: 'pergamena' } }),
+  },
+  {
+    id: 'taglie',
+    cap: 'battaglie',
+    trova: (p) => soglia(p.stat.taglie, [1, 5, 20, 50]),
+    testo: ([n]) => (num(n) === 1 ? { titolo: 'La prima taglia', testo: 'Il manifesto diceva «Ricercato». Adesso qualcuno ci ha scritto sopra «Catturato».', icona: { px: 'teschio' } } : { titolo: `${n} taglie riscosse`, testo: 'I fuorilegge hanno cominciato a cambiare strada. O nome.', icona: { px: 'teschio' } }),
   },
   // ── storia ──
   {

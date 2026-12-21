@@ -33,7 +33,7 @@ function tutto(): Profile {
   p.pets = PETS.map((d) => ({ sp: d.id, name: d.defaultName, bond: 999, evo: true as const }));
   p.bossRanks = Object.fromEntries(p.bosses.map((b) => [b, { v: 6, best: 95, last: 10 }]));
   p.bestiario = { [ENEMIES[0].id]: 6000 };
-  p.stat = { elite: 100, carovane: 30, cucinati: 100 };
+  p.stat = { elite: 100, carovane: 30, cucinati: 100, raccolti: 150, commissioni: 100, taglie: 50 };
   p.torre = { best: 100, checkpoint: 100, log: [], runs: 9 };
   p.heroes = Object.fromEntries(HEROES.map((h) => [h.id, { level: 1, copies: 0, skins: ['base'], skin: 'base' }]));
   p.team = HEROES.slice(0, 3).map((h) => h.id);
