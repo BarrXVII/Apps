@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Extra, HairStyle, Hat, HeroDef, Skin } from '../game/heroes';
 import type { GearDef } from '../game/gear';
 import { at, group, shade, type Kit, type Rig } from './models';
+import { berretto } from './berretto';
 import { curve, decal, loft, onProfile, oval, profile, ribbon, sheet, wrap, type Profile, type Ring, type V3 } from './forme';
 
 type MatOpt = Parameters<Kit['mat']>[1];
@@ -209,7 +210,7 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
  * Un ricciolo: una ciocca sottile che scende lungo la sua curva a elica, liscia e continua,
  * con la luce che gira insieme alle spire. `giro` è il raggio dell'elica.
  */
-function ricciolo(k: Kit, R: number, path: readonly V3[], w: number, giro: number, c: string, turns: number, ph: number) {
+export function ricciolo(k: Kit, R: number, path: readonly V3[], w: number, giro: number, c: string, turns: number, ph: number) {
   const n = Math.round(turns * 4.4) + 2;
   const pts = curve(path.map(([x, y, z]) => [x * R, y * R, z * R] as V3), n);
   return k.loft(
@@ -1318,7 +1319,7 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
   const crown = !!helm && helm.id.startsWith('corona');
   const closedIn = ['cappuccio', 'velo', 'pelle-lupo'].includes(hatKind);
   const softHelm = !!helm && !crown && /cappuccio/.test(helm.id);
-  const mode = helm ? (crown ? 'cappello' : softHelm ? 'coperta' : 'fascia') : closedIn ? 'coperta' : hatKind === 'elmo' ? 'fascia' : ['cappello-mago', 'cilindro', 'cuoco', 'corona'].includes(hatKind) ? 'cappello' : 'libera';
+  const mode = helm ? (crown || helm.id === 'berretto-nebbie' ? 'cappello' : softHelm ? 'coperta' : 'fascia') : closedIn ? 'coperta' : hatKind === 'elmo' ? 'fascia' : ['cappello-mago', 'cilindro', 'cuoco', 'corona'].includes(hatKind) ? 'cappello' : 'libera';
   const closed = hatKind === 'elmo-chiuso' && !helm;
   const style: HairStyle = hatKind === 'chignon' ? 'chignon' : look.hair;
   if (!closed) hairOf(k, head, sway, headR, style, look.color, s.trim, mode);
@@ -1444,7 +1445,8 @@ function dressGear(k: Kit, worn: Map<string, GearDef>, d: GearCtx) {
   if (elmo) {
     const s: Skin = { id: 'elmo', name: '', rarity: elmo.rarity, main: elmo.color, second: rare(elmo) ? elmo.trim : shade(elmo.color, 0.7), trim: elmo.color, skin: elmo.color };
     const sh = { c: new THREE.Vector3(), R };
-    if (elmo.id.startsWith('corona')) {
+    if (elmo.id === 'berretto-nebbie') d.head.add(berretto(k, R, 1.13));
+    else if (elmo.id.startsWith('corona')) {
       const h = hat(k, 'corona', { ...s, trim: elmo.color, glow: undefined }, R, d.sway, sh)!;
       h.add(at(k.mesh(new THREE.OctahedronGeometry(0.2 * R), elmo.trim, { emissive: elmo.trim, ei: 1.3 }), 0, 0.84 * R, 0.96 * R));
       d.head.add(h);

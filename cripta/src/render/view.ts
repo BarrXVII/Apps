@@ -1833,6 +1833,8 @@ export class GameView {
         for (const side of [THREE.FrontSide, THREE.DoubleSide])
           for (const vertexColors of [false, true]) wm.push(new THREE.MeshBasicMaterial({ map, toneMapped, side, vertexColors, transparent: true, depthWrite: false }));
     wm.push(new THREE.MeshBasicMaterial({ map: glowTex(), alphaMap: glowTex(), transparent: true, toneMapped: false, side: THREE.DoubleSide }));
+    // un colore pieno senza luci, e le cose con la texture del gioco quando svaniscono
+    wm.push(new THREE.MeshBasicMaterial(), new THREE.MeshStandardMaterial({ map: glowTex(), transparent: true, flatShading: true }));
     for (const toneMapped of [true, false]) wm.push(new THREE.SpriteMaterial({ map: puffTex(), toneMapped, transparent: true, depthWrite: false }));
     // scie e lampi usano geometrie senza normali (solo posizione + uv, o posizione + colore)
     const tri = [0, 0, 0, 1, 0, 0, 0, 1, 0];

@@ -4,6 +4,7 @@ import { retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { METAL, buildHuman } from './umani';
 import { creatura } from './mostri';
+import { berretto } from './berretto';
 import { offhand, weapon } from './armi';
 import { buildDragon, buildGolem } from './bestie';
 import { torretta } from './mostri3';
@@ -366,7 +367,8 @@ function dressBeast(k: Kit, worn: Map<string, GearDef>, rig: Rig): Rig {
     const c = b.getCenter(new THREE.Vector3());
     const r = Math.max(sz.x, sz.z) * 0.5;
     const top = b.max.y;
-    if (elmo.id.startsWith('corona')) {
+    if (elmo.id === 'berretto-nebbie') head.add(at(berretto(k, r * 0.92, 1.1), c.x, top - r * 0.92, c.z));
+    else if (elmo.id.startsWith('corona')) {
       // corona: cerchio svasato con le punte che nascono dal bordo
       const n = 7;
       head.add(k.geo(sheet((u, v) => { const t = -u * Math.PI * 2; const pk = Math.pow(Math.abs(Math.cos(u * n * Math.PI)), 1.6); const q = r * (0.7 + v * 0.14); return [c.x + Math.sin(t) * q, top - r * 0.12 + v * r * (0.28 + pk * 0.42), c.z + Math.cos(t) * q]; }, n * 4, 2, r * 0.06, elmo.color, (_u, v) => 0.75 + v * 0.5), METAL));
