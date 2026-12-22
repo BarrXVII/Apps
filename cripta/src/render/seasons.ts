@@ -433,7 +433,6 @@ uniform vec3 uSeasonDotB;
     const bianco = this.neve * giorno;
     R.bloomThr += bianco * 0.75;
     R.bloom *= 1 - bianco * 0.45;
-    R.rays *= 1 - bianco * 0.75;
     R.keyI *= 1 - bianco * 0.12;
     fog.lerp(this.col.c.set(A.foschia).lerp(this.col.d.set(B.foschia), v.k), (A.foschiaK + (B.foschiaK - A.foschiaK) * v.k) * this.qui * (1 - R.moon * 0.85));
   }

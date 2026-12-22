@@ -134,7 +134,7 @@ export function generateHouse(): HouseData {
     // cucina in alto a destra
     { kind: 'bancone', x: 17, y: 1, w: 5, h: 1 },
     { kind: 'stufa', x: 22, y: 1, w: 2, h: 1 },
-    { kind: 'credenza', x: 24, y: 2, w: 1, h: 3, face: -Math.PI / 2 },
+    { kind: 'credenza', x: 24, y: 2, w: 1, h: 3, face: Math.PI },
     { kind: 'tavolo', x: 18, y: 8, w: 3, h: 2 },
     { kind: 'botti', x: 23, y: 15, w: 2, h: 2 },
     { kind: 'pianta', x: 10, y: 16, w: 1, h: 1 },
@@ -166,7 +166,7 @@ export function generateHouse(): HouseData {
     { kind: 'finestra', x: 0, y: 15, face: Math.PI / 2 },
     // sala dei trofei: la guida rossa fino a Barrù, un tappeto all'arco, luce dalla parete est
     { kind: 'tappeto', x: SALA_X + 6, y: 2.4, w: 3, h: 10.2, color: '#7a2430' },
-    { kind: 'tappeto', x: SALA_X + 0.4, y: 12.4, w: 6.2, h: 3.2, color: '#2e4a5a' },
+    { kind: 'tappeto', x: SALA_X + 0.3, y: 12.9, w: 5.2, h: 3, color: '#2e4a5a' },
     { kind: 'finestra', x: W - 1, y: 7, face: -Math.PI / 2 },
     { kind: 'finestra', x: W - 1, y: 12, face: -Math.PI / 2 },
     { kind: 'lanterna', x: 13.5, y: 9.5 },

@@ -1049,13 +1049,15 @@ export class Hud {
       const W = window.innerWidth;
       const free = (r: DOMRect, dy: number) => r.top + dy > 2 && !placed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       // le scritte di passaggio, dalla più importante: si spostano in su (o in giù) finché non c'è posto
-      const movable = [document.querySelector<HTMLElement>('.floor-intro'), document.querySelector<HTMLElement>('.banter'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
+      const movable = [document.querySelector<HTMLElement>('.banter'), document.querySelector<HTMLElement>('.floor-intro'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
       for (const m of movable) {
         m.style.translate = '';
         const r = m.getBoundingClientRect();
         if (r.width === 0 || r.height === 0 || r.left > W) continue;
-        let dy = 0;
-        if (!free(r, 0)) {
+        // chi è già in vista resta dov'è finché può: niente salti mentre si legge
+        const prima = Number(m.dataset.dy ?? 0);
+        let dy = prima && r.bottom + prima < window.innerHeight - 2 && free(r, prima) ? prima : 0;
+        if (!dy && !free(r, 0)) {
           dy = NaN;
           for (let s = 8; s < 260; s += 8) {
             if (free(r, -s)) {
@@ -1073,6 +1075,7 @@ export class Hud {
           continue;
         }
         m.style.visibility = '';
+        m.dataset.dy = String(dy);
         if (dy) m.style.translate = `0 ${dy}px`;
         placed.push(new DOMRect(r.left, r.top + dy, r.width, r.height));
       }

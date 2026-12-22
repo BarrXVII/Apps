@@ -466,9 +466,22 @@ export function storyJournal(parent: HTMLElement, d: StoryJournalData, onClose: 
 
 let bubbleEl: HTMLElement | null = null;
 let bubbleT = 0;
+let bubbleRaf = 0;
+let bubbleFine: (() => void) | undefined;
 
-/** Una battuta in una nuvoletta piccola in alto al centro (l'HUD la sposta se copre altro). */
-export function banterBubble(name: string, img: string, text: string, color: string, secs: number): void {
+/** Una nuvoletta resta in vista almeno così (secondi di fila), qualunque cosa succeda intorno. */
+export const BANTER_MIN = 2.5;
+
+/** Si legge davvero: non è spenta, né coperta da una finestra, né senza posto fra le scritte dell'HUD. */
+const siLegge = (el: HTMLElement) =>
+  !el.hidden && !document.hidden && getComputedStyle(el).visibility !== 'hidden' && !document.body.classList.contains('cine');
+
+/**
+ * Una battuta in una nuvoletta piccola in alto al centro (l'HUD la sposta se copre altro).
+ * Il tempo passa solo mentre si legge: se una finestra o un avviso la copre prima che siano passati
+ * BANTER_MIN secondi di fila, quando torna ricomincia da capo. `fine` dice che ha finito.
+ */
+export function banterBubble(name: string, img: string, text: string, color: string, secs: number, fine?: () => void): void {
   if (!bubbleEl) {
     bubbleEl = h('div', { class: 'banter', role: 'status', 'aria-live': 'polite' });
     document.body.append(bubbleEl);
@@ -480,13 +493,43 @@ export function banterBubble(name: string, img: string, text: string, color: str
   void el.offsetWidth;
   el.classList.add('in');
   clearTimeout(bubbleT);
-  bubbleT = window.setTimeout(() => {
+  cancelAnimationFrame(bubbleRaf);
+  bubbleFine = fine;
+  const durata = Math.max(BANTER_MIN, secs);
+  let vista = 0;
+  let prima = performance.now();
+  let guarda = 0;
+  const passo = (ora: number) => {
+    const dt = Math.min(0.1, (ora - prima) / 1000);
+    prima = ora;
+    guarda -= dt;
+    // chiedere lo stile costa: bastano poche volte al secondo
+    if (guarda <= 0) {
+      guarda = 0.1;
+      if (siLegge(el)) vista += 0.1;
+      else if (vista < BANTER_MIN) vista = 0;
+    }
+    if (vista < durata) {
+      bubbleRaf = requestAnimationFrame(passo);
+      return;
+    }
     el.classList.remove('in');
     el.classList.add('out');
-    bubbleT = window.setTimeout(() => (el.hidden = true), 400);
-  }, secs * 1000);
+    bubbleT = window.setTimeout(() => {
+      el.hidden = true;
+      const f = bubbleFine;
+      bubbleFine = undefined;
+      f?.();
+    }, 400);
+  };
+  bubbleRaf = requestAnimationFrame(passo);
 }
 
 export function hideBanter(): void {
+  cancelAnimationFrame(bubbleRaf);
+  clearTimeout(bubbleT);
   if (bubbleEl) bubbleEl.hidden = true;
+  const f = bubbleFine;
+  bubbleFine = undefined;
+  f?.();
 }
