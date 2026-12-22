@@ -923,15 +923,7 @@ export class SkillFx {
 
   /** piccola scarica elettrica fra due punti: un filo frastagliato con spessore e un bagliore */
   private spark(ax: number, ay: number, az: number, bx: number, by: number, bz: number, c: THREE.Color) {
-    const g = new THREE.Group();
-    const a = new THREE.Vector3(ax, ay, az);
-    const b = new THREE.Vector3(bx, by, bz);
-    addChannel(g, jaggedPath(a, b, 5, a.distanceTo(b) * 0.16), 0.012, '#' + c.getHexString());
-    const tip = glowSprite(glowTex(), '#' + c.getHexString(), 0.35, 0.8);
-    tip.position.copy(b);
-    g.add(tip);
-    this.host.scene.add(g);
-    this.fades.push({ obj: g, t: 0, max: 0.22, fn: (o, k) => setOp(o, k < 0.5 ? 0.6 + Math.random() * 0.4 : 1 - (k - 0.5) * 2) });
+    this.host.fendenti.saetta(ax, ay, az, bx, by, bz, c, { largo: 0.03, rami: 1, vita: 0.16 });
   }
 
   /** Un'evocazione entra in scena: cerchio, colonna e scintille che salgono. */
@@ -1304,7 +1296,7 @@ export class SkillFx {
           this.skyBolt(bx, bz, color);
         }
         this.spray(x, 0.3, z, col('#ffffff'), big ? 20 : 8, 5, 10);
-        h.ring(x, z, r * 0.8, '#fff6c0');
+        h.fendenti.scarica(x, z, Math.max(1, r * 1.2), color, big ? 7 : 5);
         break;
       }
       case 'sangue':
@@ -1393,84 +1385,24 @@ export class SkillFx {
   }
 
   /**
-   * Fulmine vero: un canale frastagliato con spessore (nucleo bianco, alone colorato, foschia),
-   * rami che si staccano e si biforcano, bagliori sui gomiti, due "colpi" che si alternano
-   * come un fulmine che ricade sullo stesso punto. A terra: lampo, scintille che rimbalzano,
-   * bruciatura, onda di polvere e una luce che illumina la scena.
+   * Fulmine a pixel (fendente.ts, `saetta`): canale spezzato col nucleo bianco, rami, una ricaduta su
+   * un'altra strada. A terra: scariche che strisciano, bruciatura, scintille e una luce sulla scena.
    */
   lightning(from: THREE.Vector3, to: THREE.Vector3, color: string, o: { width?: number; branches?: number; ground?: boolean } = {}) {
     const w = o.width ?? 1;
     const len = from.distanceTo(to);
-    const g = new THREE.Group();
-    const strikes: THREE.Group[] = [];
-    // due varianti del canale: si alternano nei primi istanti (ricaduta del fulmine)
-    for (let v = 0; v < 2; v++) {
-      const sg = new THREE.Group();
-      const main = jaggedPath(from, to, Math.max(6, Math.round(len * 2.2)), len * 0.075);
-      addChannel(sg, main, 0.026 * w, color);
-      const nb = o.branches ?? Math.round(2 + len * 0.4);
-      for (let i = 0; i < nb; i++) {
-        const at = 1 + Math.floor(Math.random() * (main.length - 3));
-        const p = main[at];
-        const dir = new THREE.Vector3().subVectors(main[at + 1], p).normalize();
-        dir.add(new THREE.Vector3((Math.random() - 0.5) * 1.6, (Math.random() - 0.6) * 0.8, (Math.random() - 0.5) * 1.6)).normalize();
-        const bl = len * (0.18 + Math.random() * 0.22);
-        const end = p.clone().addScaledVector(dir, bl);
-        end.y = Math.max(0.15, end.y);
-        const br = jaggedPath(p, end, 5, bl * 0.14);
-        addChannel(sg, br, 0.014 * w, color);
-        // un ramo su due si biforca ancora
-        if (Math.random() < 0.5) {
-          const q = br[2];
-          const d2 = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.4, -0.2, (Math.random() - 0.5) * 1.4)).normalize();
-          const e2 = q.clone().addScaledVector(d2, bl * 0.5);
-          e2.y = Math.max(0.12, e2.y);
-          addChannel(sg, jaggedPath(q, e2, 4, bl * 0.1), 0.009 * w, color);
-        }
-      }
-      // bagliori sui gomiti del canale principale
-      for (let i = 1; i < main.length - 1; i += 2) {
-        const sp = glowSprite(glowTex(), color, 0.5 * w + Math.random() * 0.3, 0.8);
-        sp.position.copy(main[i]);
-        sg.add(sp);
-      }
-      sg.visible = v === 0;
-      g.add(sg);
-      strikes.push(sg);
-    }
-    // alone attorno a tutto il fulmine
-    const halo = glowSprite(glowTex(), color, len * 0.3, 0.14);
-    halo.position.lerpVectors(from, to, 0.5);
-    g.add(halo);
-    this.host.scene.add(g);
-    this.fades.push({ obj: g, t: 0, max: 0.42, fn: (_o, k) => {
-      if (k < 0.45) {
-        // sfarfallio e ricaduta: le due varianti si alternano, l'intensità salta
-        const which = Math.random() < 0.5 ? 0 : 1;
-        strikes[0].visible = which === 0;
-        strikes[1].visible = which === 1;
-        setOp(g, 0.55 + Math.random() * 0.45);
-      } else {
-        strikes[0].visible = true;
-        strikes[1].visible = false;
-        setOp(g, (1 - (k - 0.45) / 0.55) ** 1.5);
-      }
-    } });
+    this.host.fendenti.saetta(from.x, from.y, from.z, to.x, to.y, to.z, color, { largo: (o.ground ? 0.055 : 0.04) * w, rami: o.branches ?? 2, vita: o.ground ? 0.26 : 0.2 });
     // lampo della scena
     this.light.color.set(color);
     this.light.position.set(to.x, 2.5, to.z);
     this.light.distance = 10 + len;
-    this.lightPeak = Math.max(this.lightPeak * (1 - this.lightT), 55);
+    this.lightPeak = Math.max(this.lightPeak * (1 - this.lightT), o.ground ? 40 : 18);
     this.lightT = 0;
-    if (!o.ground) {
-      this.sphereFlash(to.x, to.y, to.z, 0.45 * w, color, 0.18);
-      return;
-    }
+    if (!o.ground) return;
     // impatto a terra: lampo bianco, stella, bruciatura, polvere, scintille che rimbalzano
-    this.sphereFlash(to.x, 0.35, to.z, 0.9 * w, '#ffffff', 0.16);
-    this.sphereFlash(to.x, 0.25, to.z, 1.3 * w, color, 0.35);
+    this.host.fendenti.impatto({ x: to.x, y: 0.35, z: to.z, dir: 0, colore: color, peso: 0.9, sale: 1 });
+    this.host.fendenti.scarica(to.x, to.z, 1.3 * w, color, 6);
     this.scorch(to.x, to.z, 1.1 * w);
-    this.shockWall(to.x, to.z, 1.6 * w, color, 0.45);
     const c = col(color);
     for (let i = 0; i < 34; i++) {
       const a = Math.random() * Math.PI * 2;
