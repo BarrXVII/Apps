@@ -23,6 +23,8 @@ import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
 import { Fendenti, type Taglio } from './fendente';
+import { PixFx } from './pixelfx';
+import './pixelfx-terra';
 import { recita, sobbalzo, type Mossa } from './recita';
 import { ENTRATA, mosseDi, PARATA, PARATA_PERFETTA, RIALZO } from './mosse';
 import { animateRig, tieniAsta, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig, unisciFolla } from './models';
@@ -284,6 +286,8 @@ export class GameView {
   private swapT = 0;
   private dying: { rig: Rig; t: number; vx: number; vz: number; spin: number; lift: number; attesa?: number; eroe?: boolean }[] = [];
   /** i colpi a strati (render/fendente.ts): un disegno solo per tutti */
+  /** effetti a pixel (pixelfx): vedi pixelfx.ts */
+  readonly pixfx = new PixFx(this.scene);
   readonly fendenti = new Fendenti(this.scene);
   /** effetti dei colpi base in attesa del contatto della posa */
   private coda: { t: number; e: GameEvent }[] = [];
@@ -454,6 +458,7 @@ export class GameView {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
+    this.pixfx.avvia(this.renderer);
 
     this.scene.add(this.hemi, this.sun, this.sun.target, this.heroLight);
     this.scene.add(this.sky.group);
@@ -528,6 +533,7 @@ export class GameView {
   setDetail(d: number) {
     this.lowFx = d < 0.9;
     this.fendenti.leggero = this.lowFx;
+    this.pixfx.leggero = this.lowFx;
     this.pixel.fx = !this.lowFx;
     if (this.pixel.detail === d) return;
     this.pixel.detail = d;
@@ -1063,6 +1069,7 @@ export class GameView {
     this.coda = [];
     this.particles = [];
     this.skillFx.clear();
+    this.pixfx.pulisci();
     for (const f of this.floaters) f.el.remove();
     this.floaters = [];
     for (const gv of this.guards.values()) gv.g.removeFromParent();
@@ -2320,6 +2327,8 @@ export class GameView {
     yield;
     metti(...this.skillFx.warmObjects());
     metti(...this.fendenti.warmObjects());
+    metti(...this.pixfx.warmObjects());
+    this.pixfx.caricaTutto();
     yield;
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
     // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
@@ -4941,6 +4950,7 @@ export class GameView {
     if (this.tickers.length) this.tickers = this.tickers.filter((f) => f(dt));
     this.skillFx.update(dt);
     this.fendenti.tick(dt);
+    this.pixfx.tick(dt);
     // l'energia di colonne e fasci scorre sempre verso l'alto
     energyTex().offset.y -= dt * 1.8;
     // particelle
