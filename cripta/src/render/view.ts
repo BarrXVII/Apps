@@ -341,7 +341,7 @@ export class GameView {
   private sunDir = new THREE.Vector3(-5, 12, 6).normalize();
   private sunDirSet = new THREE.Vector3(-5, 12, 6).normalize();
   private rig = newLightRig();
-  private post: PostLook = { bloom: 0, bloomThr: 1, rays: 0, rayCol: new THREE.Color(), rayDir: new THREE.Vector2(0, 1), grade: new THREE.Color(1, 1, 1), lift: new THREE.Color() };
+  private post: PostLook = { bloom: 0, bloomThr: 1, grade: new THREE.Color(1, 1, 1), lift: new THREE.Color() };
   private lookSet = false;
   private shadowAge = 0;
   private shadowDirty = true;
@@ -350,7 +350,6 @@ export class GameView {
   /** quanto sono bagnati strade e fango (pioggia), si asciuga piano */
   private wet = 0;
   private projA = new THREE.Vector3();
-  private projB = new THREE.Vector3();
   private sunSnap = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
@@ -1717,22 +1716,11 @@ export class GameView {
     this.heroLight.distance = 10 + 4 * n;
     // raggi, bagliore e tonalità per l'ultimo passaggio
     const P = this.post;
-    // con pioggia e nuvole i raggi quasi spariscono
     const clouds = Math.max(0, 1 - L.dim * 4);
-    P.rays = R.rays * clouds;
-    P.rayCol.copy(R.key);
     P.bloom = R.bloom;
     P.bloomThr = R.bloomThr;
     P.grade.copy(R.grade);
     P.lift.copy(R.lift);
-    // direzione dei raggi sullo schermo: la proiezione della direzione della luce
-    this.camera.updateMatrixWorld();
-    this.projA.copy(this.camTarget).project(this.camera);
-    this.projB.copy(this.camTarget).addScaledVector(R.dir, 6).project(this.camera);
-    const rx = (this.projB.x - this.projA.x) * this.camera.aspect;
-    const ry = this.projB.y - this.projA.y;
-    const rl = Math.hypot(rx, ry);
-    if (rl > 1e-3) P.rayDir.set(rx / rl / this.camera.aspect, ry / rl);
     this.pixel.setLook(P);
     this.lookSet = true;
     // pozzanghere: si riempiono con la pioggia e si asciugano piano
@@ -3378,7 +3366,7 @@ export class GameView {
       this.sunDir.copy(this.sunDirSet);
     }
     this.lookSet = false;
-    this.pixel.render(this.scene, this.camera, dt);
+    this.pixel.render(this.scene, this.camera);
     this.updateFloaters(dt);
   }
 
