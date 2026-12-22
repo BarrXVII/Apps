@@ -38,7 +38,7 @@ function fondi(f, w, h, luce) {
     let r = (c & 255) * a, g = ((c >>> 8) & 255) * a, b = ((c >>> 16) & 255) * a;
     let lr = (l & 255) * luce, lg = ((l >>> 8) & 255) * luce, lb = ((l >>> 16) & 255) * luce;
     if (a < 1) {
-      const m = Math.max(lr, lg, lb) / 255, soglia = 0.17;
+      const m = Math.max(lr, lg, lb) / 255, soglia = 0.3;
       const q = m <= soglia ? 0 : Math.min(3, Math.floor(((m - soglia) / (0.95 - soglia)) * 3 + BAYER[((y & 3) << 2) | (x & 3)])) / 3;
       const k = m > 0 ? (q * 0.9) / m : 0;
       (lr *= k), (lg *= k), (lb *= k);
