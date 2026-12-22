@@ -649,9 +649,12 @@ body:has(.toast.sopra:not(.out)) .mg-sub {
   }
   .modal.map-modal:has(.map-banner) .map-legend {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: max-content max-content;
     align-content: start;
     gap: 3px 6px;
+  }
+  .map-legend > span {
+    white-space: nowrap;
   }
 }
 /* ── botteghe con poca merce: le schede restano alte quanto serve ── */
@@ -696,4 +699,10 @@ body:has(.menus:not([hidden]) .hub2) .toasts {
 }
 body:has(.menus:not([hidden]) .hub2) .toast {
   max-width: 50vw;
+}
+/* ── mappa sugli schermi alti: la carta lascia sempre il posto alla legenda ── */
+@media (min-height: 501px) {
+  .world-map {
+    max-height: calc(100vh - 170px);
+  }
 }

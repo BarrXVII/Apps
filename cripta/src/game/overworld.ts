@@ -7,6 +7,7 @@ import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from '.
 import type { HouseShop } from './shops';
 import { VEDETTA_SIDE, type Watchtower } from './vedetta';
 import { conMare, type Mare } from './mare';
+import { conAvamposti, type AvampostoPosto } from './avamposti';
 import { STALLIERE, placeStable, type Stable } from './stalla';
 
 /** settima mappa: ancora 1,3 per lato (più spazio in ogni regione, villaggio più grande) */
@@ -49,6 +50,8 @@ export const O = {
   MENHIR: 16,
   /** pietre, conchiglie e palme delle isole: blocca il passo, la disegna render/isole.ts */
   MENHIR_MARE: 17,
+  /** cinta, tende e tutto ciò che sta in piedi negli avamposti: li disegna render/avamposti.ts */
+  AVAMPOSTO: 18,
   DECOR: 20,
   CESPUGLIO: 20,
   FIORI: 21,
@@ -250,6 +253,8 @@ export interface OverworldData extends DungeonData {
   watchtower: Watchtower;
   /** il mare e le isole (solo nella mappa intera, quella di `overworld()`) */
   mare?: Mare;
+  /** gli avamposti alleati (solo nella mappa intera) */
+  avamposti?: AvampostoPosto[];
   /** la stalla delle cavalcature, col cortile e lo stalliere */
   stalla: Stable;
   /** l'orto condiviso accanto alla piazza: recinto, letti da coltivare e cancelletto (vedi orto.ts) */
@@ -349,7 +354,7 @@ let cached: OverworldData | null = null;
 
 /** La mappa è sempre la stessa: la si genera una volta sola. */
 export function overworld(): OverworldData {
-  return (cached ??= conMare(generateOverworld()));
+  return (cached ??= conAvamposti(conMare(generateOverworld())));
 }
 
 export function generateOverworld(): OverworldData {

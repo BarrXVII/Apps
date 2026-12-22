@@ -10,6 +10,7 @@ import { FLOOR, tileAt } from './dungeon';
 import { G, REGIONS, VILLAGE, VILLAGE_R, regionOf, type OverworldData, type RegionId } from './overworld';
 import { VEDETTA_SIDE } from './vedetta';
 import { dijkstra } from './barru';
+import { piuVicino } from './avamposti';
 import type { World } from './combat';
 
 /** caselle al secondo sul carro (l'eroe ne fa circa 4: lo si scorta camminando) */
@@ -68,6 +69,7 @@ let cache: { d: OverworldData; r: CarRoute } | null = null;
 /** Le tappe della carovana: dalla pietra di una regione alla successiva, sempre per strada. */
 export function caravanRoute(d: OverworldData): CarRoute {
   // il giro resta quello di sempre: si calcola sulla terraferma di prima del mare
+  const intera = d;
   d = d.mare?.terra ?? d;
   if (cache && cache.d === d) return cache.r;
   const W = d.w;
@@ -90,7 +92,8 @@ export function caravanRoute(d: OverworldData): CarRoute {
       // dentro il villaggio ci passa solo se deve (le vie sono strette e piene di gente)
       if (Math.hypot(x - VILLAGE.x, y - VILLAGE.y) < VILLAGE_R - 4) cost[i] += 6;
     }
-  const stones = d.props.filter((p) => p.kind === 'pietra' && p.name && p.name !== 'villaggio');
+  // le soste sono alle pietre delle regioni, dentro il loro avamposto
+  const stones = (intera.avamposti ? intera : d).props.filter((p) => p.kind === 'pietra' && p.name && p.name !== 'villaggio' && p.name in REGIONS);
   const stops: CarRoute['stops'] = [];
   for (const p of stones) {
     // una casella di strada vicina alla pietra, ma abbastanza in là che bue e carro non la tocchino
@@ -239,7 +242,7 @@ export function caravanStep(w: World, c: CarState, dt: number) {
   // l'imboscata: solo se qualcuno scorta, lontano dal villaggio, a un terzo e a due terzi della tappa
   const marks = [0.33, 0.68];
   const region = regionOf(w.d as OverworldData, c.x, c.z);
-  if (c.guard && c.amb < marks.length && c.s > leg.len * marks[c.amb] && region !== 'villaggio' && dist(c.x, c.z, VILLAGE.x, VILLAGE.y) > AMBUSH_KEEP) {
+  if (c.guard && c.amb < marks.length && c.s > leg.len * marks[c.amb] && region !== 'villaggio' && dist(c.x, c.z, VILLAGE.x, VILLAGE.y) > AMBUSH_KEEP && (!(w.d as OverworldData).avamposti || piuVicino(c.x, c.z).d > 13)) {
     const pool = [...new Set(REGIONS[region].enemies)];
     if (pool.length) {
       const both = c.guard === 3 ? 1 : 0;

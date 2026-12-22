@@ -20,6 +20,7 @@ import { petDown, petResting, updatePet, type PetApi, type PetFx, type PetState 
 import { vigilioSpecial } from './vigilio';
 import { custodeSpecial } from './custode';
 import { caravanStep, type CarState, type CarView } from './caravan';
+import { avampostoAt, distanza, fuoriDa, piuVicino, zonaSicura } from './avamposti';
 import { BARRU, CALL_R, GIVE_UP_R, MIST, STEP_HEAR_R, WAKE_R, barruAt, barruSpecial, nearVillage } from './barru';
 import { covo, type Ricercato } from './bacheca';
 import { ARMOR_DR, ELITE_ROAM_CHANCE, eliteName, pickTrait, SUMMON_EVERY, SUMMON_MAX, TRAITS, VAMP_LEECH, type EliteTrait } from './elites';
@@ -131,6 +132,8 @@ export interface Unit {
   climb?: number;
   /** avversario di un duello nell'arena del villaggio: combatte anche dentro le mura */
   arena?: boolean;
+  /** quando è stato colpito l'ultima volta (tempo del mondo): al riparo la vita torna dopo un attimo */
+  colpitoT?: number;
   dash: null | { vx: number; vz: number; t: number; dmg: number; push: number; bleed: boolean; hit: Set<number>; kind?: 'scudo' | 'squarcio' | 'spettro' | 'unico'; color?: string; mods?: UniqueHit };
   /** salto ad arco verso un punto (Balzo devastante): colpisce quando atterra */
   leap: null | { fx: number; fz: number; tx: number; tz: number; t: number; max: number; dmg: number; u?: UniqueDef };
@@ -776,6 +779,14 @@ export class World {
   }
 
   spawnEnemy(def: EnemyDef, x: number, z: number, sc = floorScale(this.floor), small = false, tier = this.floor): Unit {
+    // mai dentro o a ridosso di un avamposto alleato
+    if (this.avamposti) {
+      const v = piuVicino(x, z);
+      if (v.d < 2.5) {
+        const f = fuoriDa(v.a, x, z, 3);
+        ({ x, z } = this.freeSpotNear(f.x, f.z, def.radius));
+      }
+    }
     const u = this.baseUnit('mostri', 'mostro', def.id, x, z);
     u.tier = tier;
     const k = small ? 0.4 : 1;
@@ -896,7 +907,7 @@ export class World {
     } else if (d > CALL_R + 14) this.barruCalled = false;
     if (u.awake) {
       // l'eroe è scappato, è caduto o si è messo al sicuro nel villaggio: torna a camminare
-      if (h.dead || d > GIVE_UP_R || this.inVillage(h.x, h.z) || nearVillage(h.x, h.z)) {
+      if (h.dead || d > GIVE_UP_R || this.sicura(h.x, h.z) || nearVillage(h.x, h.z)) {
         u.awake = false;
         u.state = 'idle';
         u.cast = null;
@@ -908,7 +919,7 @@ export class World {
     }
     // a riposo si rimette in forze, piano
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02 * dt);
-    if (d < WAKE_R && !h.dead && !this.inVillage(h.x, h.z) && !nearVillage(h.x, h.z)) {
+    if (d < WAKE_R && !h.dead && !this.sicura(h.x, h.z) && !nearVillage(h.x, h.z)) {
       this.wake(u);
       // l'entrata: si gira, fa il suo gesto e la nebbia esplode attorno (prima mossa dopo un po')
       this.events.push({ k: 'gigante', what: 'entrata', id: u.id, x: u.x, z: u.z, ph: 1 });
@@ -940,6 +951,7 @@ export class World {
     const step = Math.min(dd, (dd > 2 ? 1.7 : 0.62) * dt);
     u.x += ((p.x - u.x) / dd) * step;
     u.z += ((p.z - u.z) / dd) * step;
+    this.gira(u, 2, step);
     let df = Math.atan2(p.x - u.x, p.z - u.z) - u.face;
     df = Math.atan2(Math.sin(df), Math.cos(df));
     u.face += df * Math.min(1, dt * 2);
@@ -1070,7 +1082,7 @@ export class World {
       if (c.alive.length) continue;
       if (c.camp.boss) {
         // rivincita: il boss torna nella sua tana quando è il momento, se l'eroe non è lì a guardare
-        if (this.bossBack?.(c.camp.boss) && dist(h.x, h.z, c.camp.x, c.camp.y) > 26 && !this.inVillage(h.x, h.z)) this.fillCamp(c);
+        if (this.bossBack?.(c.camp.boss) && dist(h.x, h.z, c.camp.x, c.camp.y) > 26 && !this.sicura(h.x, h.z)) this.fillCamp(c);
         continue;
       }
       c.respawn += 1;
@@ -1172,6 +1184,9 @@ export class World {
   private move(u: Unit, dx: number, dz: number): boolean {
     let moved = false;
     const r = this.spalle(u);
+    // un mostro che arriva al confine di una zona sicura si ferma lì, come davanti a un muro
+    if (this.vietato(u, u.x + dx, u.z)) dx = 0;
+    if (this.vietato(u, u.x + dx, u.z + dz)) dz = 0;
     if (dx !== 0) {
       if (!this.collides(u.x + dx, u.z, r)) (u.x += dx), (moved = true);
       else if (Math.abs(dz) < Math.abs(dx) * 0.5) moved = this.nudge(u, 'z', Math.abs(dx)) || moved;
@@ -1191,7 +1206,7 @@ export class World {
     const step = Math.sign(off) * Math.min(Math.abs(off), amount);
     const nx = axis === 'x' ? u.x + step : u.x;
     const nz = axis === 'z' ? u.z + step : u.z;
-    if (this.collides(nx, nz, this.spalle(u))) return false;
+    if (this.collides(nx, nz, this.spalle(u)) || this.vietato(u, nx, nz)) return false;
     u.x = nx;
     u.z = nz;
     return true;
@@ -1257,6 +1272,10 @@ export class World {
     if (tgt.dead || base <= 0) return 0;
     // in due: chi è in un menu (pausa, dialogo, bottega) resta al riparo finché non torna a giocare
     if (tgt.kind === 'eroe' && tgt.pteam && this.sheltered.has(tgt.pteam)) return 0;
+    // terra amica: dentro il villaggio e gli avamposti i nemici non fanno danno, e da lì non si colpisce fuori
+    if (this.open && (src ? src.team === 'mostri' && !this.sicura(src.x, src.z) && this.protetto(tgt) : tgt.team === 'eroi' && !!avampostoAt(this.d, tgt.x, tgt.z))) return 0;
+    if (this.open && src && this.daDentro(src, tgt)) return 0;
+    if (tgt.kind === 'eroe') tgt.colpitoT = this.time;
     // capriola: per un attimo nessun colpo lo tocca; schivare all'ultimo prepara un contrattacco
     if ((tgt.ifr ?? 0) > 0 && !opts.dot && (!src || src.team !== tgt.team)) {
       if (tgt.immuneT <= 0) {
@@ -1565,24 +1584,24 @@ export class World {
   }
 
   private stun(u: Unit, t: number) {
-    if (u.cast) return;
+    if (u.cast || (u.team === 'eroi' && this.open && avampostoAt(this.d, u.x, u.z))) return;
     if (u.boss) t *= 0.4;
     if (this.passive(u) === 'massiccio') return;
     u.stun = Math.max(u.stun, t);
     if (u.state === 'carica' || u.state === 'carica-mira') u.state = 'idle';
   }
   private freezeU(u: Unit, t: number) {
-    if (u.cast) return;
+    if (u.cast || (u.team === 'eroi' && this.open && avampostoAt(this.d, u.x, u.z))) return;
     if (u.boss) t *= 0.4;
     u.freeze = Math.max(u.freeze, t);
   }
   private slowU(u: Unit, t: number, amt: number) {
-    if (u.cast) return;
+    if (u.cast || (u.team === 'eroi' && this.open && avampostoAt(this.d, u.x, u.z))) return;
     u.slow = Math.max(u.slow, t);
     u.slowAmt = Math.max(u.slow > 0 ? u.slowAmt : 0, amt);
   }
   private burnU(u: Unit, t: number, dps: number) {
-    if (u.cast) return;
+    if (u.cast || (u.team === 'eroi' && this.open && avampostoAt(this.d, u.x, u.z))) return;
     if (this.passive(u) === 'scaglie') return;
     u.burn = Math.max(u.burn, t);
     u.burnDps = Math.max(u.burnDps, dps);
@@ -3020,6 +3039,8 @@ export class World {
     if (h.leap || h.cast || h.dash || h.roll) this.tickNeeds(dt, false);
     h.dodgeCd = Math.max(0, (h.dodgeCd ?? 0) - dt);
     if (h.riposte) h.riposte = Math.max(0, h.riposte - dt);
+    // al riparo di un avamposto, dopo un attimo di quiete, le ferite si chiudono piano
+    if (h.hp < h.maxHp && this.time - (h.colpitoT ?? -9) > 3 && avampostoAt(this.d, h.x, h.z)) this.heal(h, h.maxHp * 0.015 * dt, false);
 
     // sulla scala della Torre di Guardia: la salita la disegna la vista, intanto si resta fermi
     if ((h.climb ?? 0) > 0) {
@@ -3385,7 +3406,7 @@ export class World {
     let best = h;
     let bd = dist(u.x, u.z, h.x, h.z);
     for (const o of this.units) {
-      if ((o.kind !== 'evocato' && o.kind !== 'compagno') || o.dead || petResting(o)) continue;
+      if ((o.kind !== 'evocato' && o.kind !== 'compagno') || o.dead || petResting(o) || (!u.arena && this.sicura(o.x, o.z))) continue;
       const d = dist(u.x, u.z, o.x, o.z);
       if (d < bd - 1) {
         bd = d;
@@ -3406,17 +3427,23 @@ export class World {
         u.z = pz;
         u.moving = false;
       }
+      this.confine(u, px, pz);
       this.barruSteps(u, dt);
       return;
     }
+    const px = u.x;
+    const pz = u.z;
     this.updateEnemyCore(u, dt);
+    this.confine(u, px, pz);
   }
 
   private updateEnemyCore(u: Unit, dt: number) {
     const def = ENEMY_BY_ID[u.defId];
     const h = this.nearHero(u);
+    // al sicuro (villaggio o avamposto): nessun mostro, boss compresi, ci insegue dentro
+    const safe = this.open && !u.arena && this.sicura(h.x, h.z) && !this.sicura(u.x, u.z);
     // Mondo aperto: chi si allontana troppo da casa, o perde l'eroe, rinuncia e torna al campo.
-    if (this.open && u.camp >= 0) {
+    if (this.open && (u.camp >= 0 || (u.returning > 0 && !u.arena))) {
       if (u.returning > 0) {
         u.returning -= dt;
         const dh = dist(u.x, u.z, u.homeX, u.homeZ);
@@ -3432,9 +3459,7 @@ export class World {
         } else this.stepToward(u, u.homeX, u.homeZ, this.speedOf(u) * 1.3 * dt, false);
         return;
       }
-      // nel villaggio si è al sicuro: nessun mostro, boss compresi, ci insegue dentro.
-      // Il boss poi non lascia la sua arena: oltre un certo raggio dalla tana torna indietro.
-      const safe = this.inVillage(h.x, h.z);
+      // Il boss non lascia la sua arena: oltre un certo raggio dalla tana torna indietro.
       const far = u.boss ? dist(u.x, u.z, u.homeX, u.homeZ) > 12 || dist(u.x, u.z, h.x, h.z) > 16 : dist(u.x, u.z, u.homeX, u.homeZ) > 16 || dist(u.x, u.z, h.x, h.z) > 15;
       if (u.awake && (far || h.dead || safe)) {
         u.awake = false;
@@ -3443,13 +3468,17 @@ export class World {
         u.cast = null;
         return;
       }
-    } else if (this.open && u.awake && !u.boss && u.kind !== 'evocato' && ((this.inVillage(h.x, h.z) && !u.arena) || h.dead || dist(u.x, u.z, h.x, h.z) > 18)) {
-      // mostri senza campo (evocati dai boss, melme divise): smettono di inseguire
+    } else if (this.open && u.awake && (!u.boss || safe) && u.kind !== 'evocato' && (safe || h.dead || dist(u.x, u.z, h.x, h.z) > 18)) {
+      // mostri senza campo (evocati dai boss, melme divise): smettono di inseguire; davanti a una
+      // zona sicura tornano da dove sono venuti, e si rimettono in forze
       u.awake = false;
+      u.state = 'idle';
+      if (safe) u.returning = 7;
       u.moving = false;
       return;
     }
     if (!u.awake) {
+      if (safe) return;
       const d = dist(u.x, u.z, h.x, h.z);
       // la salamandra è cieca: sente i passi, chi sta fermo le può stare quasi accanto
       if (d < (u.boss ? 7.5 : def.shape === 'salamandra' && !h.moving ? 2.4 : 8 * wakeMul(h)) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
@@ -4010,6 +4039,12 @@ export class World {
       for (let s = 0; s < steps && p.life > 0; s++) {
         p.x += (p.vx * dt) / steps;
         p.z += (p.vz * dt) / steps;
+        // i colpi nemici si spengono sul confine delle zone sicure
+        if (this.open && p.team === 'mostri' && this.riparo(p.x, p.z)) {
+          p.life = 0;
+          this.events.push({ k: 'boom', x: p.x, z: p.z, r: 0.35, color: '#9fe7ff' });
+          break;
+        }
         if (this.solidAt(p.x, p.z)) {
           p.life = 0;
           if (p.kind === 'pugno' || p.kind === 'fuoco') this.events.push({ k: 'boom', x: p.x, z: p.z, r: 0.6, color: p.color });
@@ -4119,6 +4154,7 @@ export class World {
             for (const u of this.units) {
               if (u.dead || u.team === z.team) continue;
               if (dist(z.x, z.z, u.x, u.z) > z.r + u.r) continue;
+              if (z.team === 'mostri' && this.protetto(u)) continue;
               const got = this.damage(src, u, z.dmg, { canCrit: z.team === 'eroi' });
               if (z.stun && !((u.ifr ?? 0) > 0)) this.stun(u, z.stun);
               if (z.mods && src) this.uniqueHit(src, u, z.mods, typeof got === 'number' ? got : z.dmg);
@@ -4130,7 +4166,7 @@ export class World {
       // vortici e buchi neri: i nemici scivolano verso il centro
       if (z.pull && z.delay <= 0) {
         for (const u of this.units) {
-          if (u.dead || u.team === z.team || u.boss) continue;
+          if (u.dead || u.team === z.team || u.boss || (z.team === 'mostri' && this.protetto(u))) continue;
           const d = dist(z.x, z.z, u.x, u.z);
           if (d > z.r * 1.7 || d < 0.35) continue;
           const k = Math.min(d - 0.3, z.pull * dt);
@@ -4143,7 +4179,7 @@ export class World {
       for (const u of this.units) {
         if (u.dead) continue;
         const inside = dist(z.x, z.z, u.x, u.z) <= z.r + u.r * 0.5;
-        if (!inside) continue;
+        if (!inside || (z.team === 'mostri' && this.protetto(u))) continue;
         if (u.team === z.team) {
           if (z.heal > 0) this.heal(u, u.maxHp * z.heal);
         } else {
@@ -4993,9 +5029,64 @@ export class World {
     return h2 && h2.id === id ? h2 : this.hero;
   }
 
-  /** Dentro il villaggio di Pietranera (o al suo recinto): zona sicura. */
-  private inVillage(x: number, z: number): boolean {
-    return isOverworld(this.d) && regionOf(this.d, x, z) === 'villaggio';
+  /** Terra amica (villaggio di Pietranera e avamposti alleati): i mostri non entrano e non colpiscono. */
+  sicura(x: number, z: number): boolean {
+    return zonaSicura(this.d, x, z);
+  }
+  /** questo mondo ha gli avamposti (la mappa intera) */
+  private get avamposti() {
+    return isOverworld(this.d) && !!this.d.avamposti;
+  }
+  /** Zona sicura davvero: durante un duello l'arena del villaggio non ripara nessuno. */
+  private riparo(x: number, z: number): boolean {
+    if (!this.sicura(x, z)) return false;
+    return !!avampostoAt(this.d, x, z) || (!this.duel && !this.units.some((u) => u.arena && !u.dead));
+  }
+  /** Eroi, compagni ed evocati al riparo: niente danni, storditi o rallentati dai nemici. */
+  private protetto(u: Unit): boolean {
+    return this.open && u.team === 'eroi' && this.riparo(u.x, u.z);
+  }
+  private avvisoT = -9;
+  /** Dalla zona sicura non si colpisce chi sta fuori (né di persona, né mandando avanti gli animali). */
+  private daDentro(src: Unit, tgt: Unit): boolean {
+    if (src.team !== 'eroi' || tgt.team !== 'mostri' || this.sicura(tgt.x, tgt.z)) return false;
+    let no = this.riparo(src.x, src.z);
+    if (!no && src.kind !== 'eroe') {
+      const b = this.p2?.hero;
+      no = this.riparo(this.hero.x, this.hero.z) && (!b || b.dead || this.riparo(b.x, b.z));
+    }
+    if (no && this.time - this.avvisoT > 1.5) {
+      this.avvisoT = this.time;
+      this.events.push({ k: 'testo', x: tgt.x, z: tgt.z, text: 'Dalla zona sicura non si colpisce', color: '#9fe7ff' });
+    }
+    return no;
+  }
+  /** Un mostro non mette piede in una zona sicura (chi per qualche motivo c'è già, può uscirne). */
+  private vietato(u: Unit, x: number, z: number): boolean {
+    return this.open && u.team === 'mostri' && !u.arena && this.sicura(x, z) && !this.sicura(u.x, u.z);
+  }
+  /** Dopo un salto o un'apparizione: se è finito in una zona sicura torna sul confine. */
+  private confine(u: Unit, px: number, pz: number) {
+    if (!this.open || u.arena || !this.sicura(u.x, u.z) || this.sicura(px, pz)) return;
+    let k = 1;
+    while (k > 0 && this.sicura(px + (u.x - px) * k, pz + (u.z - pz) * k)) k -= 0.04;
+    k = Math.max(0, k);
+    u.x = px + (u.x - px) * k;
+    u.z = pz + (u.z - pz) * k;
+  }
+  /** Chi cammina dritto senza badare ai muri (Barrù) gira attorno agli avamposti. */
+  private gira(u: Unit, m: number, passo: number) {
+    if (!this.avamposti) return;
+    const { a, d } = piuVicino(u.x, u.z);
+    if (d >= m) return;
+    const f = fuoriDa(a, u.x, u.z, m);
+    // si scivola di lato lungo la cinta, sempre dalla stessa parte, finché la strada è libera
+    const l = Math.hypot(f.x - a.x, f.z - a.y) || 1;
+    const tx = -(f.z - a.y) / l;
+    const tz = (f.x - a.x) / l;
+    u.x = f.x + tx * passo;
+    u.z = f.z + tz * passo;
+    if (distanza(a, u.x, u.z) < 0.5) ({ x: u.x, z: u.z } = fuoriDa(a, u.x, u.z, m));
   }
 
   /** L'eroe più vicino a un mostro (in due giocatori i mostri scelgono chi inseguire). */
@@ -5003,7 +5094,8 @@ export class World {
     const a = this.hero;
     const b = this.p2?.hero;
     // chi è al riparo (in un menu, o rimasto sulla soglia mentre l'amico è altrove) non si insegue
-    const away = (h: Unit) => h.dead || (!!h.pteam && this.sheltered.has(h.pteam));
+    // (e nemmeno chi è in una zona sicura, se l'altro è fuori)
+    const away = (h: Unit) => h.dead || (!!h.pteam && this.sheltered.has(h.pteam)) || (!u.arena && this.sicura(h.x, h.z));
     if (!b || away(b)) return a;
     if (away(a)) return b;
     return dist(u.x, u.z, a.x, a.z) <= dist(u.x, u.z, b.x, b.z) ? a : b;

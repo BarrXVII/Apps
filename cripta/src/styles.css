@@ -3479,6 +3479,7 @@ button.ability.tech {
 .lg.shop { background: #ff9a3c; border-radius: 50%; }
 .lg.trader { border-radius: 50%; }
 .lg.place { background: #c8c0b0; border-radius: 50%; }
+.lg.avam { background: #8be07a; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 @media (max-height: 500px) {
   .world-map {
     max-height: calc(96vh - 76px);

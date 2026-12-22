@@ -1,6 +1,7 @@
 // Il bestiario: ogni mostro incontrato nel mondo, con quante volte l'hai sconfitto, dove vive e cosa
 // lascia. Più ne sconfiggi, più il libro ti racconta (3 gradi di conoscenza). In fondo, le imprese:
 // traguardi che si riscuotono una volta sola con un premio.
+import { PIETRE_TOTALI } from './avamposti';
 import { FISH } from './fish';
 import { BOSSES, ENEMIES, ENEMY_BY_ID, WANDERERS, floorScale, type EnemyDef } from './enemies';
 import { CAVE_BOSSES, LAIRS, REGIONS, type RegionId } from './overworld';
@@ -108,7 +109,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'cuoco-10', name: 'Mestolo d’oro', desc: 'Cucina 10 piatti a casa', check: (p) => [p.stat.cucinati ?? 0, 10], coins: 250 },
   { id: 'notte-50', name: 'Figlio della notte', desc: 'Sconfiggi 50 mostri di notte', check: (p) => [p.stat.notte ?? 0, 50], coins: 400, gear: 'cappuccio-ombra' },
   { id: 'eventi-5', name: 'Buon samaritano', desc: 'Completa 5 eventi casuali', check: (p) => [p.stat.eventi ?? 0, 5], coins: 500 },
-  { id: 'pietre-all', name: 'Viandante', desc: 'Attiva tutte le pietre del viaggio', check: (p) => [p.pietre.length, Object.keys(REGIONS).length], coins: 600 },
+  { id: 'pietre-all', name: 'Viandante', desc: 'Attiva tutte le pietre del viaggio', check: (p) => [p.pietre.length, PIETRE_TOTALI], coins: 600 },
   { id: 'arredo-6', name: 'Casa dolce casa', desc: 'Sistema 6 mobili in casa', check: (p) => [Object.keys(p.casa?.posti ?? {}).length, 6], coins: 300 },
   { id: 'daily-10', name: 'Bacheca vuota', desc: 'Completa 10 incarichi della bacheca', check: (p) => [p.stat.incarichi ?? 0, 10], coins: 500 },
   // orto, commissioni e taglie

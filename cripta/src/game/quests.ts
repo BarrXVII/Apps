@@ -1,5 +1,6 @@
 // NPC, missioni e progressione della compagnia (fama, punti abilità, Grimorio).
 // Solo dati e regole: nessuna grafica, si testa senza browser.
+import { GENTE } from './avamposti-gente';
 import type { PackId } from './packs';
 import type { RegionId } from './overworld';
 import type { Hat, Weapon, Extra, Chest, Face, HairLook } from './heroes';
@@ -391,6 +392,8 @@ export const NPCS: Record<string, NpcDef> = {
     ],
     shop: 'serraglio',
   },
+  // --- avamposti alleati ---
+  ...GENTE,
 };
 
 /** prezzo di una notte alla locanda: tutta la squadra torna in piena salute e piena di forze */

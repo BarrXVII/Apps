@@ -1,3 +1,4 @@
+import { AVAMPOSTI, avampostoAt, distanza, nomePietra, piuVicino, type AvampostoDef } from "./game/avamposti";
 import { armaKey } from "./game/forge";
 import { Cavalli } from './cavalli';
 import { carryMount } from './game/cavalcature';
@@ -2606,6 +2607,22 @@ function openArmory() {
   });
 }
 
+/** Il segno degli avamposti alleati: una tendina verde col bordo scuro e la porta aperta. */
+function tendina(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  const tri = (q: number, c: string, dy = 0) => {
+    g.fillStyle = c;
+    g.beginPath();
+    g.moveTo(x, y - q + dy);
+    g.lineTo(x + q, y + q * 0.8);
+    g.lineTo(x - q, y + q * 0.8);
+    g.closePath();
+    g.fill();
+  };
+  tri(r + 2, "#12200f");
+  tri(r, "#8be07a");
+  tri(r * 0.45, "#1c3a1a", r * 0.35);
+}
+
 function drawMarkers(
   g: CanvasRenderingContext2D,
   sx: number,
@@ -2674,6 +2691,11 @@ function drawMarkers(
             ? "#5ce1e6"
             : "#c8c0b0",
     );
+  }
+  for (const a of AVAMPOSTI) {
+    // avamposti alleati: una tenda verde, più grande degli altri segni
+    const x = (a.x + 0.5 - sx) * k, y = (a.y + 0.5 - sy) * k;
+    tendina(g, x, y, full ? 5 : 7);
   }
   for (const st of stones())
     dot(
@@ -3279,6 +3301,15 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       }
       pin(x, y, 7, on ? "#5ef0ff" : "#6a7078", "◆");
     }
+    // avamposti alleati: la tendina accanto alla pietra; il nome solo avvicinando la mappa
+    for (const a of AVAMPOSTI) {
+      const st = stones().find((p) => p.name === a.id);
+      const [x, y] = st ? P(st.x, st.z) : P(a.x + 0.5, a.y + 0.5);
+      if (x < 0 || y < 0 || x > W || y > H) continue;
+      tendina(g, x, y - 13 * fs, 6 * fs);
+      reserve(x, y - 13 * fs, 8 * fs);
+      if (view.zoom >= 1.8) labels.push([a.name, x, y, 12, "#b8f0a8", 10]);
+    }
     // mondo: Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro
     for (const m of [...mondo().mapMarks(), ...isole().mapMarks()]) {
       const [x, y] = P(m.x, m.z);
@@ -3392,6 +3423,7 @@ function whereName(): string {
   if (tw) return `Torre dell’Infinito, piano ${tw.floor}`;
   if (outside) return insideBld ? insideBld.name : houseOwner === "mia" ? "Casa mia" : "Casa di un amico";
   if (!world) return "";
+  if (avamposto) return avamposto.name;
   return REGIONS[region ?? regionOf(MAP, world.hero.x, world.hero.z)]?.name ?? "";
 }
 
@@ -4245,10 +4277,28 @@ function openGear() {
 
 // ───────────────────────── viaggio rapido ─────────────────────────
 
-/** Le pietre del viaggio del mondo (una per regione), col nome della regione in `name`. */
+/** Le pietre del viaggio del mondo: una in piazza e una per avamposto (il suo id in `name`). */
 const stones = () =>
   (outside ?? world)?.props.filter((p) => p.kind === "pietra" && p.name) ?? [];
 let mapK = 1;
+
+/** L'avamposto alleato in cui si trova la squadra (null fuori). */
+let avamposto: AvampostoDef | null = null;
+const avampostoVisto = new Map<string, number>();
+/** Entrando in un avamposto: nome e «Zona sicura», nello stesso cartello delle regioni. */
+function avampostoTick(x: number, z: number) {
+  const a = avampostoAt(MAP, x, z);
+  if (a === avamposto) return;
+  // sul confine non si va avanti e indietro: per uscire bisogna fare due passi fuori
+  if (!a && avamposto && distanza(avamposto, x, z) < 1.2) return;
+  avamposto = a;
+  if (!a) return;
+  if (clock - (avampostoVisto.get(a.id) ?? -99) > 20) {
+    regionIntro(a.name, "Zona sicura");
+    play("arrivo");
+  }
+  avampostoVisto.set(a.id, clock);
+}
 
 function stonesTick() {
   if (!world || outside) return;
@@ -4270,7 +4320,7 @@ function stonesTick() {
     });
     play("pietra");
     hud.flash(
-      `Pietra di ${REGIONS[p.name as RegionId]?.name ?? p.name} attivata: toccala sulla mappa per tornarci`,
+      `Pietra del viaggio: ${nomePietra(p.name)}. Toccala sulla mappa per tornarci`,
       "ult",
     );
     saveProfile(profile);
@@ -4303,7 +4353,7 @@ function mapTap(
     return true;
   }
   close();
-  travelTo(best.x, best.z, REGIONS[best.name as RegionId]?.name ?? "");
+  travelTo(best.x, best.z, nomePietra(best.name!));
   return true;
 }
 
@@ -4494,6 +4544,8 @@ function eventTick(dt: number) {
     const z = h.z + Math.sin(a) * d;
     if (x < 3 || z < 3 || x > MAP.w - 3 || z > MAP.h - 3) continue;
     if (regionOf(MAP, x, z) !== r || !w.walkable(x, z, 0.9)) continue;
+    // gli incontri restano fuori vista dagli avamposti
+    if (piuVicino(x, z).d < 9) continue;
     spawnEvent(x, z, r);
     return;
   }
@@ -5193,7 +5245,8 @@ function worldTick(dt: number) {
     const def = REGIONS[r];
     const recent = clock - (announced.get(r) ?? -99) < 20;
     announced.set(r, clock);
-    if (!recent)
+    // dentro un avamposto parla il suo cartello, non quello della regione
+    if (!recent && !avampostoAt(MAP, h.x, h.z))
       regionIntro(
         def.name,
         r === "mare"
@@ -5204,6 +5257,7 @@ function worldTick(dt: number) {
       );
     if (!first && !recent) play("arrivo");
   }
+  avampostoTick(h.x, h.z);
   pickMusic();
   skyTick();
   stonesTick();
@@ -5301,12 +5355,12 @@ function hudInfo() {
         ? houseOwner === "mia"
           ? "Casa tua"
           : "Casa del tuo amico"
-        : (isole().luogo()?.name ?? r.name),
+        : (avamposto?.name ?? isole().luogo()?.name ?? r.name),
     tier: tower || guestTower
       ? (tower ?? guestTower)!.floor
       : insideBld
       ? insideBld.tier
-      : outside || !r.enemies.length
+      : outside || avamposto || !r.enemies.length
         ? 0
         : (isole().luogo()?.tier ?? (region === "mare" ? 0 : r.tier)),
     fame: profile.fame,

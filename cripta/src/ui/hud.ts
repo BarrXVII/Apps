@@ -907,7 +907,7 @@ export class Hud {
       this.useBtn.hidden = false;
       const name = near.kind === 'altare' && near.variant ? near.variant : near.kind;
       const label = w.propLabel(near);
-      const shown = near.kind === 'altare' ? 'Altare' : (near.kind === 'sedia' || near.kind === 'targa' || near.kind === 'bacheca' || near.kind === 'discesa') && near.name ? near.name : PROP_INFO[near.kind].name;
+      const shown = near.kind === 'altare' ? 'Altare' : (near.kind === 'sedia' || near.kind === 'letto' || near.kind === 'targa' || near.kind === 'bacheca' || near.kind === 'discesa') && near.name ? near.name : PROP_INFO[near.kind].name;
       if (this.useText.textContent !== label || this.useName.textContent !== shown) {
         this.useText.textContent = label;
         this.useName.textContent = shown;

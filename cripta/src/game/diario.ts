@@ -18,6 +18,7 @@
 // - `ricorda` (facoltativa) salva due parole del momento (squadra, tempo, peso): il testo le riceve in `v.x`.
 // - `testo` si calcola quando si sfoglia: si può riscrivere anche per le pagine già salvate.
 // - una regola o un argomento sconosciuti restano nel salvataggio ma non si mostrano.
+import { AVAMPOSTO_BY_ID } from './avamposti';
 import { BARRU } from './barru';
 import { DAYS_PER_SEASON, FESTA_BY_ID, SEASONS, calendarAt, dayIndex, type FestaId } from './calendar';
 import { MOUNT_BY_ID, type MountId } from './cavalcature';
@@ -306,10 +307,10 @@ export const REGOLE: Regola[] = [
   {
     id: 'pietra',
     cap: 'luoghi',
-    trova: (p) => p.pietre.filter((r) => REGIONS[r as RegionId]),
+    trova: (p) => p.pietre.filter((r) => REGIONS[r as RegionId] || AVAMPOSTO_BY_ID[r]),
     testo: ([r]) => {
-      const d = REGIONS[r as RegionId];
-      return d ? { titolo: d.name, testo: RIGA_PIETRA[d.id] ?? 'Ho svegliato la pietra del viaggio: da oggi so come tornare qui.', icona: { px: 'sole' } } : null;
+      const d = REGIONS[r as RegionId], a = AVAMPOSTO_BY_ID[r];
+      return d || a ? { titolo: a?.name ?? d.name, testo: a?.diario ?? RIGA_PIETRA[d?.id] ?? 'Ho svegliato la pietra del viaggio: da oggi so come tornare qui.', icona: { px: 'sole' } } : null;
     },
   },
   // ── mare ──
