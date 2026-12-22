@@ -1151,15 +1151,24 @@ export class World {
     return { x: this.hero.x, z: this.hero.z };
   }
 
+  /**
+   * Quanto è largo per i muri. I campioni sono più grossi di una casella: con la misura intera restavano
+   * piantati contro lo spigolo di una colonna. I boss no: le loro sale sono larghe e non devono entrare nei muri.
+   */
+  private spalle(u: Unit) {
+    return u.team === 'mostri' && !u.boss ? Math.min(u.r, 0.46) : u.r;
+  }
+
   /** Muove con scivolamento lungo i muri. */
   private move(u: Unit, dx: number, dz: number): boolean {
     let moved = false;
+    const r = this.spalle(u);
     if (dx !== 0) {
-      if (!this.collides(u.x + dx, u.z, u.r)) (u.x += dx), (moved = true);
+      if (!this.collides(u.x + dx, u.z, r)) (u.x += dx), (moved = true);
       else if (Math.abs(dz) < Math.abs(dx) * 0.5) moved = this.nudge(u, 'z', Math.abs(dx)) || moved;
     }
     if (dz !== 0) {
-      if (!this.collides(u.x, u.z + dz, u.r)) (u.z += dz), (moved = true);
+      if (!this.collides(u.x, u.z + dz, r)) (u.z += dz), (moved = true);
       else if (Math.abs(dx) < Math.abs(dz) * 0.5) moved = this.nudge(u, 'x', Math.abs(dz)) || moved;
     }
     return moved;
@@ -1173,7 +1182,7 @@ export class World {
     const step = Math.sign(off) * Math.min(Math.abs(off), amount);
     const nx = axis === 'x' ? u.x + step : u.x;
     const nz = axis === 'z' ? u.z + step : u.z;
-    if (this.collides(nx, nz, u.r)) return false;
+    if (this.collides(nx, nz, this.spalle(u))) return false;
     u.x = nx;
     u.z = nz;
     return true;
@@ -3279,10 +3288,53 @@ export class World {
   }
 
   /** Va verso un punto: dritto se lo vede, altrimenti segue il campo di flusso verso l'eroe. */
+  /** Va dritto fin là senza sfiorare muri con le spalle? (chi è largo gira attorno agli spigoli per tempo) */
+  private passa(u: Unit, tx: number, tz: number): boolean {
+    if (!this.los(u.x, u.z, tx, tz)) return false;
+    if (!u.elite && !u.boss) return true;
+    const l = dist(u.x, u.z, tx, tz) || 1, r = this.spalle(u) * 0.95;
+    const ox = (-(tz - u.z) / l) * r, oz = ((tx - u.x) / l) * r;
+    return this.los(u.x + ox, u.z + oz, tx + ox * 0.6, tz + oz * 0.6) && this.los(u.x - ox, u.z - oz, tx - ox * 0.6, tz - oz * 0.6);
+  }
+
+  /** da che parte un boss sta girando attorno a un ostacolo */
+  private giro = new WeakMap<Unit, number>();
+  /**
+   * Al chiuso un boss non passa dai varchi stretti che vanno bene agli altri: se la via dritta è chiusa
+   * gira attorno alla colonna, scelto un lato lo tiene. Torna la direzione da prendere.
+   */
+  private aggira(u: Unit, tx: number, tz: number): { x: number; z: number } | null {
+    if (this.passa(u, tx, tz)) {
+      this.giro.delete(u);
+      return null;
+    }
+    const a0 = Math.atan2(tz - u.z, tx - u.x);
+    const libera = (a: number) => [0.35, 0.8, 1.3].every((q) => !this.collides(u.x + Math.cos(a) * q, u.z + Math.sin(a) * q, u.r));
+    const lato = this.giro.get(u);
+    const cerca = (s: number) => {
+      for (let k = lato ? 0 : 1; k <= 7; k++) if (libera(a0 + (s * k * Math.PI) / 8)) return k;
+      return 99;
+    };
+    const s = lato ?? (cerca(1) <= cerca(-1) ? 1 : -1);
+    const k = cerca(s);
+    if (k > 7) {
+      if (lato) this.giro.set(u, -s);
+      return null;
+    }
+    this.giro.set(u, s);
+    return { x: Math.cos(a0 + (s * k * Math.PI) / 8), z: Math.sin(a0 + (s * k * Math.PI) / 8) };
+  }
+
   private stepToward(u: Unit, tx: number, tz: number, step: number, useFlow = true) {
+    const via = u.boss && !this.open ? this.aggira(u, tx, tz) : null;
+    if (via) {
+      u.face = Math.atan2(via.x, via.z);
+      u.moving = this.move(u, via.x * step, via.z * step);
+      return;
+    }
     let dx = tx - u.x;
     let dz = tz - u.z;
-    if (useFlow && !this.los(u.x, u.z, tx, tz)) {
+    if (useFlow && !this.passa(u, tx, tz)) {
       const cx = Math.floor(u.x);
       const cz = Math.floor(u.z);
       const here = this.flow[cz * this.d.w + cx];
@@ -3746,7 +3798,7 @@ export class World {
     }
     if (def.id === 'boss-custode') {
       const aiutanti = this.units.filter((o) => o.team === 'mostri' && !o.dead && o.defId === 'automa').length;
-      custodeSpecial({ atk, u, t, move, enraged, rng: this.rng, aiutanti, zone: (z) => this.addZone(z, 'mostri'), minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
+      custodeSpecial({ atk, u, t, move, enraged, rng: this.rng, aiutanti, zone: (z) => this.addZone(z, 'mostri'), minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z - 2.6, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
       return;
     }
     switch (def.shape) {
