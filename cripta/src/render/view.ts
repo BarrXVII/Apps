@@ -329,6 +329,8 @@ export class GameView {
   // hub
   private hub = new THREE.Group();
   private hubRigs: Rig[] = [];
+  /** mezza larghezza da inquadrare nel menu (più larga con l'amico nella lobby) */
+  private hubLargo = 3;
   private shopLabels: { el: HTMLDivElement; x: number; z: number; shop?: string; closed?: boolean }[] = [];
   private hubBanners: THREE.Mesh[] = [];
   private hubFires: THREE.PointLight[] = [];
@@ -532,7 +534,10 @@ export class GameView {
 
   // ───────────────────────── hub ─────────────────────────
 
-  showHub(team: { def: HeroDef; skin: string; arma?: string; gear?: readonly GearDef[] }[]) {
+  /** `amico`: nella lobby, l'eroe in uso dell'altro giocatore sta accanto ai propri, col suo nome */
+  showHub(mia: { def: HeroDef; skin: string; arma?: string; gear?: readonly GearDef[] }[], amico: { nome: string; def: HeroDef; skin: string; arma?: string; gear?: readonly GearDef[] } | null = null) {
+    const team = amico ? [...mia, amico] : mia;
+    this.hubLargo = team.length > 3 ? 3.9 : 3;
     this.sky.group.visible = false;
     this.clearWorld();
     this.mode = 'hub';
@@ -583,13 +588,14 @@ export class GameView {
     this.buildHubHall(tex);
     // tutto ciò che è fermo si smussa, si dipinge e si fonde: meno disegni e più rilievo
     rifinisci(this.hub, new Set<THREE.Object3D>([floor, tiles, ...this.torches.map((q) => q.flame), ...this.hubBanners, ...this.hubGlints, ...this.hubRunes, ...(this.hubMotes ? [this.hubMotes] : [])]));
-    const slots = [-1.85, 0, 1.85];
+    const slots = team.length > 3 ? [-2.85, -0.95, 0.95, 2.85] : [-1.85, 0, 1.85];
     team.forEach((m, i) => {
+      const suo = amico !== null && m === amico;
       const ped = new THREE.Mesh(cilindroUV([[0, -0.15], [0.86, -0.15], [0.84, -0.06], [0.76, -0.02], [0.74, 0.08], [0.78, 0.12], [0.74, 0.15], [0, 0.15]], 12), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
-      ped.position.set(slots[i], 0.15, i === 1 ? 0.3 : 0);
+      ped.position.set(slots[i], 0.15, team.length > 3 ? (i === 1 || i === 2 ? 0.3 : 0) : i === 1 ? 0.3 : 0);
       ped.receiveShadow = ped.castShadow = true;
       this.hub.add(ped);
-      const ringColor = RARITY_COLOR[m.def.rarity];
+      const ringColor = suo ? '#9fe7ff' : RARITY_COLOR[m.def.rarity];
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.035, 4, 24), new THREE.MeshBasicMaterial({ color: ringColor, toneMapped: false }));
       ring.rotation.x = Math.PI / 2;
       ring.position.set(slots[i], 0.27, ped.position.z);
@@ -606,6 +612,12 @@ export class GameView {
       label.className = 'hub-label';
       label.textContent = m.def.name;
       label.style.color = RARITY_COLOR[m.def.rarity];
+      // dell'amico si legge il suo nome: l'eroe si riconosce guardandolo
+      if (suo) {
+        label.textContent = amico.nome;
+        label.style.color = '#9fe7ff';
+        label.classList.add('amico');
+      }
       this.overlay.append(label);
       this.hubLabels.push(label);
     });
@@ -3449,7 +3461,7 @@ export class GameView {
     // Le tre statue devono stare tutte nell'inquadratura, anche in verticale.
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * aspect);
-    const dist = Math.max(6.4, 3 / Math.tan(hHalf));
+    const dist = Math.max(6.4, this.hubLargo / Math.tan(hHalf));
     this.camera.position.set(Math.sin(t * 0.1) * 0.4, 1.6 + dist * 0.12, dist);
     this.camera.lookAt(0, aspect < 0.8 ? 0.2 - dist * 0.03 : 0.75, 0);
     this.camera.updateMatrixWorld();

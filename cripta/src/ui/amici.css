@@ -261,3 +261,11 @@ body:has(.am-avviso) .hub-label {
     padding-block: 2px;
   }
 }
+/* un avviso nel menu sta dove stanno i nomi degli eroi: finché c'è, i nomi si tolgono */
+body:has(.menus:not([hidden])):has(.toast:not(.out)) .hub-label {
+  visibility: hidden;
+}
+.hub-play.attesa:disabled {
+  opacity: 0.9;
+  filter: saturate(0.45);
+}

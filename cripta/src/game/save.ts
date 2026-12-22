@@ -189,7 +189,7 @@ export interface Profile {
   // --- gioco in due: scambi ---
   /** identità per gli scambi, pacchi in sospeso e scambi chiusi (vedi scambi.ts) */
   scambi?: ScambiState;
-  /** calendario con cui sono scritte le date (2: stagioni di due giorni) */
+  /** calendario con cui sono scritte le date (vedi CAL_V in diario.ts) */
   calV?: number;
   // --- diario del viaggio ---
   /** le pagine che si scrivono da sole (vedi diario.ts) */
@@ -376,7 +376,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     if (!p.scambi) delete p.scambi;
     p.diario = cleanDiario(data.diario) ?? primaPagina(p);
     // le pagine scritte con le stagioni lunghe tengono la data che avevano
-    if (data.calV !== CAL_V) dateFerme(p.diario);
+    if (data.calV !== CAL_V) dateFerme(p.diario, data.calV);
     p.calV = CAL_V;
     return p;
   } catch {

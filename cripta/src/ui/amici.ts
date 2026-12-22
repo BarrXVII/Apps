@@ -11,6 +11,8 @@ export interface AmiciHooks {
   setNome(n: string): void;
   /** codice dell'amico con cui si sta già giocando */
   insieme(): string | null;
+  /** collegati, ma il mondo non è ancora partito */
+  inLobby(): boolean;
   /** codice dell'amico invitato, in attesa di risposta */
   invitato(): string | null;
   /** posso invitare o entrare adesso? (no se la partita in due è già piena) */
@@ -173,7 +175,7 @@ export function amiciDialog(root: HTMLElement, am: Amici, hooks: AmiciHooks): { 
       if (a.attesa) return riga({ ...base, off: true, on: false, sotto: 'in attesa che accetti' }, altro);
       if (!p) return riga({ ...base, off: true, on: false, sotto: vistoTesto(a.visto) }, altro);
       const sotto = `Fama ${p.fama} · ${doveTesto(p)}`;
-      if (hooks.insieme() === a.codice) return riga({ ...base, on: true, sotto: 'state giocando insieme' }, altro);
+      if (hooks.insieme() === a.codice) return riga({ ...base, on: true, sotto: hooks.inLobby() ? 'nella lobby con te' : 'state giocando insieme' }, altro);
       if (hooks.invitato() === a.codice) return riga({ ...base, on: true, sotto: 'invito mandato…' }, tasto('Annulla', () => hooks.annulla()));
       const no = hooks.pieno() || p.dove === 'indue';
       return riga(
@@ -196,7 +198,7 @@ export function amiciDialog(root: HTMLElement, am: Amici, hooks: AmiciHooks): { 
     if (nascosto.textContent !== tn) nascosto.textContent = tn;
     // si ridisegna solo se è cambiato qualcosa: così un tocco non cade su un tasto appena sostituito
     const on = r.lista.filter((a) => am.online(a.codice));
-    const f = JSON.stringify([scheda, aperto, r.lista.map((a) => [a.codice, a.nome, a.attesa, am.online(a.codice), vistoTesto(a.visto)]), r.richieste, r.bloccati, hooks.insieme(), hooks.invitato(), hooks.pieno()]);
+    const f = JSON.stringify([scheda, aperto, r.lista.map((a) => [a.codice, a.nome, a.attesa, am.online(a.codice), vistoTesto(a.visto)]), r.richieste, r.bloccati, hooks.insieme(), hooks.inLobby(), hooks.invitato(), hooks.pieno()]);
     if (f === impronta) return;
     impronta = f;
     const sc = (id: typeof scheda, t: string) => h('button', { class: `btn tiny${scheda === id ? ' acceso' : ' ghost'}`, type: 'button', onclick: () => (play('tap'), (scheda = id), refresh()) }, t);

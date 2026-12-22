@@ -32,7 +32,7 @@ import {
   type Unit,
 } from "./game/combat";
 import { Fluido, PASSO, pulisci } from "./game/ritmo";
-import { HEROES, heroById } from "./game/heroes";
+import { HEROES, HERO_BY_ID, heroById } from "./game/heroes";
 import {
   LAIRS,
   REGIONS,
@@ -423,12 +423,21 @@ const app: MenuApp = {
   profile,
   save: () => saveProfile(profile),
   show,
-  explore: () => void entra(startWorld),
+  explore: () => {
+    if (lobby?.ruolo === "guest") return toast(`Il mondo lo avvia ${peerName}`);
+    if (lobby) coop?.link.send({ t: "parte" });
+    void entra(startWorld);
+  },
   coop: openCoop,
   amici: () => openAmici(),
   richieste: () => amici.r.richieste.length,
+  lobby: () => (lobby ? { ospite: lobby.ruolo === "guest", nome: peerName } : null),
+  esciLobby: () => {
+    endCoop();
+    toast("Hai lasciato la lobby");
+  },
   openPack: doOpenPack,
-  refreshHub: () => view.showHub(teamForHub()),
+  refreshHub: () => view.showHub(teamForHub(), eroeAmico()),
   toast,
   options: () => openOptions(),
   saves: () => openSaves(),
@@ -711,7 +720,7 @@ function show(s: "hub" | "buste" | "collezione" | "squadra") {
   menuRoot.hidden = false;
   playMusic("menu");
   if (s === "hub") {
-    view.showHub(teamForHub());
+    view.showHub(teamForHub(), eroeAmico());
     hubScreen(menuRoot, app);
   } else if (s === "buste") packsScreen(menuRoot, app);
   else if (s === "collezione") collectionScreen(menuRoot, app);
@@ -1002,6 +1011,9 @@ async function entra(parti: () => void) {
     parti();
   } finally {
     entrando = false;
+    // messaggi arrivati durante il caricamento
+    while (inAttesa.length) inAttesa.shift()!();
+    partiInsieme();
     // i primi fotogrammi mandano il mondo alla scheda grafica: si guardano quando sono passati
     for (let i = 0; i < 4; i++) await giro();
     c.via();
@@ -1095,14 +1107,14 @@ function saveWorld() {
   saveProfile(profile);
 }
 
-function leaveWorld() {
+function leaveWorld(tieniCoop = false) {
   if (tower) exitTower();
   if (outside) {
     if (coop?.role === "guest") guestLeaveHouse();
     else exitHouse();
   }
   saveWorld();
-  endCoop();
+  if (!tieniCoop) endCoop();
   setAmbience(null);
   hud.detach();
   world = null;
@@ -5630,8 +5642,12 @@ async function ospita(shown: (code: string) => void, fail: (msg: string) => void
       const h = await hostGame((link) => {
         coop = { role: "host", link };
         coopAmico = null;
-        link.onMsg = (m) => conMondoPronto(m.t === "ciao", () => onHostMsg(m));
+        link.onMsg = (m) => {
+          if (m.t === "ciao" && !world && !entrando && !inAttesa.length && (lobby || invito)) return amicoInLobby(m);
+          conMondoPronto(m.t === "ciao", () => onHostMsg(m));
+        };
         link.onWobble = (lost) => {
+          if (lobby) return;
           // l'amico non risponde: la sua squadra resta ferma e al riparo finché torna
           const pw = p2World();
           if (pw?.p2) {
@@ -5663,6 +5679,7 @@ async function ospita(shown: (code: string) => void, fail: (msg: string) => void
           coop = null;
           scambio().lost();
           paese().lost();
+          if (lobby) return fineLobby(`${peerName} ha lasciato la lobby`);
           hud.flash("L’altro giocatore è uscito dalla partita", "bad");
         };
         coopUi?.status("Collegati! Si parte…");
@@ -5690,6 +5707,7 @@ async function unisciti(code: string, fail: (msg: string) => void) {
         snapQ = [];
         link.onMsg = (m) => conMondoPronto(m.t === "benvenuto", () => onGuestMsg(m));
         link.onWobble = (lost) => {
+          if (lobby) return;
           if (lost) {
             scambio().lost();
             paese().lost();
@@ -5706,23 +5724,98 @@ async function unisciti(code: string, fail: (msg: string) => void) {
           coop = null;
           scambio().lost();
           paese().lost();
+          if (lobby) return fineLobby(`${peerName} ha chiuso la lobby`);
           if (was && world) {
             leaveWorld();
             toast("La partita in due è finita: l’ospite è uscito");
           }
         };
-        link.send({
-          t: "ciao",
-          team: mySpecs(),
-          name: myName(),
-          pet: activePetSpec(profile),
-          zaino: { potions: profile.potions, hunger: profile.hunger, thirst: profile.thirst },
-        });
+        mandaCiao(link);
         coopUi?.status("Collegati! Aspetto il mondo dell’amico…");
       } catch (e) {
         fail((e as Error).message);
       }
     }
+
+// ───────────────────────── lobby ─────────────────────────
+
+/** Collegati ma ancora nel menu: si vede l'eroe dell'altro e, quando chi ospita parte, si entra in due. */
+type Ciao = Extract<Msg, { t: "ciao" }>;
+let lobby: { ruolo: "host" | "guest"; suo: SlotSpec | null; ciao: Ciao | null; mio: string } | null = null;
+
+const firmaMia = () => JSON.stringify([mySpecs(), myName(), activePetSpec(profile)]);
+
+function mandaCiao(link: Link) {
+  link.send({
+    t: "ciao",
+    team: mySpecs(),
+    name: myName(),
+    pet: activePetSpec(profile),
+    zaino: { potions: profile.potions, hunger: profile.hunger, thirst: profile.thirst },
+  });
+}
+
+/** l'eroe in uso dell'altro giocatore, vestito e armato come sul suo telefono */
+function eroeAmico() {
+  const s = lobby?.suo;
+  const def = s && typeof s.id === "string" ? HERO_BY_ID[s.id] : undefined;
+  if (!s || !def) return null;
+  return {
+    nome: peerName,
+    def,
+    skin: typeof s.skin === "string" ? s.skin : "base",
+    arma: typeof s.arma === "string" ? s.arma : undefined,
+    gear: s.hideGear || !Array.isArray(s.gear) ? [] : s.gear.map((g) => GEAR_BY_ID[g]).filter(Boolean),
+  };
+}
+
+function mostraLobby() {
+  amiciUi?.refresh();
+  if (screen === "hub" && !world && !entrando) show("hub");
+}
+
+/** Chi ospita: l'amico è arrivato (o ha cambiato eroe) mentre si è nel menu. */
+function amicoInLobby(m: Ciao) {
+  if (invito) {
+    clearTimeout(invito.timer);
+    coopAmico = invito.codice;
+    invito = null;
+  }
+  const nuova = !lobby;
+  peerName = cleanName(m.name) || "Amico";
+  lobby = { ruolo: "host", suo: m.team?.[0] ?? null, ciao: m, mio: firmaMia() };
+  coop?.link.send({ t: "lobby", name: myName(), team: mySpecs().slice(0, 1) });
+  if (nuova) {
+    amiciUi?.close();
+    play("arrivo");
+  }
+  mostraLobby();
+}
+
+/** Il mondo di chi ospita è partito: l'amico della lobby entra. */
+function partiInsieme() {
+  if (lobby?.ruolo !== "host" || !world) return;
+  const m = lobby.ciao;
+  lobby = null;
+  if (m && coop) onHostMsg(m);
+}
+
+function fineLobby(testo?: string) {
+  lobby = null;
+  coopAmico = null;
+  if (testo) toast(testo);
+  mostraLobby();
+}
+
+// eroe, skin, armi o armature cambiate nel menu: l'altro le vede subito
+setInterval(() => {
+  if (!lobby || !coop || world) return;
+  const f = firmaMia();
+  if (f === lobby.mio) return;
+  lobby.mio = f;
+  if (lobby.ruolo === "guest") mandaCiao(coop.link);
+  else coop.link.send({ t: "lobby", name: myName(), team: mySpecs().slice(0, 1) });
+}, 1000);
 
 // ───────────────────────── amici ─────────────────────────
 
@@ -5782,7 +5875,7 @@ function invitaAmico(codice: string, subito = false) {
   void ospita((partita) => {
     if (invito !== mio) return;
     if (!amici.invita(codice, partita, subito)) return male(`${nomeAmico(codice)} non è più online`);
-    toast(subito ? `${nomeAmico(codice)} sta arrivando…` : `Invito mandato a ${nomeAmico(codice)}`);
+    if (world) toast(subito ? `${nomeAmico(codice)} sta arrivando…` : `Invito mandato a ${nomeAmico(codice)}`);
   }, male)
     .then((annulla) => {
       // annullato mentre la partita si preparava: si chiude subito
@@ -5804,7 +5897,7 @@ function accettaInvito(codice: string, partita: string) {
   if (!profile.team.length) return toast("Prima trova una squadra nelle buste");
   chiudiInvito(true);
   amiciUi?.close();
-  toast(`Entro nel mondo di ${nomeAmico(codice)}…`);
+  toast(`Mi collego con ${nomeAmico(codice)}…`);
   void unisciti(partita, (msg) => toast(msg)).then(() => {
     if (coop?.role === "guest") coopAmico = codice;
   });
@@ -5850,7 +5943,7 @@ function onAmici(e: Evento) {
     domande.push(() => {
       if (Date.now() - t > 55000) return;
       avvisoDi = codice;
-      avviso = avvisoAmici(`${nome} ti invita nel suo mondo`, { t: "Entra", f: () => accettaInvito(codice, e.partita) }, { t: "Non ora", f: () => void amici.di(codice, "no") });
+      avviso = avvisoAmici(`${nome} ti invita a giocare`, { t: "Entra", f: () => accettaInvito(codice, e.partita) }, { t: "Non ora", f: () => void amici.di(codice, "no") });
     });
   }
 }
@@ -5874,6 +5967,7 @@ function openAmici() {
     },
     insieme: () => (coop ? coopAmico : null),
     invitato: () => invito?.codice ?? null,
+    inLobby: () => !!lobby,
     pieno: () => !!coop,
     invita: (c) => invitaAmico(c),
     chiedi: chiediEntrata,
@@ -5927,6 +6021,7 @@ function endCoop() {
   scambio().lost();
   paese().lost();
   c.link.close();
+  if (lobby) fineLobby();
   world?.removePlayer2();
   if (outside) {
     outside.removePlayer2(true);
@@ -6128,7 +6223,21 @@ function hostTick(dt: number) {
 }
 
 function onGuestMsg(m: Msg) {
-  if (m.t === "benvenuto") {
+  if (m.t === "lobby") {
+    // chi ospita è nel menu: ci si ritrova lì, con i personaggi uno accanto all'altro
+    peerName = cleanName(m.name) || "Amico";
+    const nuova = !lobby;
+    lobby = { ruolo: "guest", suo: m.team?.[0] ?? null, ciao: null, mio: lobby?.mio ?? firmaMia() };
+    coopUi?.close();
+    coopUi = null;
+    if (world) leaveWorld(true);
+    else mostraLobby();
+    if (nuova) play("arrivo");
+  } else if (m.t === "parte") {
+    // si carica nello stesso momento: quando il mondo dell'amico è pronto si entra subito
+    if (!world && !view.pronta(MAP)) void entra(() => {});
+  } else if (m.t === "benvenuto") {
+    lobby = null;
     peerName = cleanName(m.name) || "Giocatore 1";
     coopUi?.close();
     coopUi = null;
