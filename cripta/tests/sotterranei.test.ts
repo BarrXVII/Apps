@@ -170,6 +170,12 @@ describe('la storia apre i piani', () => {
     expect(p.sotto).toEqual({ sigilli: [1, 2, 3], fondo: 4 });
   });
 
+  it('più si scende, più i mostri sono forti', () => {
+    const t = SOTTO.map((p) => p.tier);
+    expect(t[0]).toBeGreaterThanOrEqual(8);
+    for (let i = 1; i < t.length; i++) expect(t[i]).toBeGreaterThan(t[i - 1]);
+  });
+
   it('salvataggi vecchi e guasti', () => {
     const v = newProfile() as unknown as Record<string, unknown>;
     expect(loadProfile(disk(v)).sotto).toBeUndefined();

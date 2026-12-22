@@ -35,8 +35,8 @@ export interface Piano {
 }
 
 export const SOTTO: Piano[] = [
-  { n: 1, id: 'cisterna', name: 'Cisterna Vecchia', ombre: 1, tier: 6, desc: 'L’acqua dei Fondatori scorre ancora nei canali di mattoni.', pool: ['salamandra', 'salamandra', 'annegato', 'topo', 'melma'], guardia: { enemy: 'salamandra', name: 'Madre Pallida', di: 'della Madre Pallida', trait: 'vampiro', forza: 5.5 }, color: '#6adcc8' },
-  { n: 2, id: 'ossario', name: 'Ossario dei Fondatori', ombre: 3, tier: 8, desc: 'Trecento anni di nomi, uno per loculo. Le candele si accendono da sole.', pool: ['ossario', 'lanterna', 'scheletro', 'arciere', 'lanterna'], guardia: { enemy: 'ossario', name: 'Il Senzanome', di: 'del Senzanome', trait: 'corazzato', forza: 3.5 }, color: '#ffd9a0' },
+  { n: 1, id: 'cisterna', name: 'Cisterna Vecchia', ombre: 1, tier: 8, desc: 'L’acqua dei Fondatori scorre ancora nei canali di mattoni.', pool: ['salamandra', 'salamandra', 'annegato', 'topo', 'melma'], guardia: { enemy: 'salamandra', name: 'Madre Pallida', di: 'della Madre Pallida', trait: 'vampiro', forza: 5.5 }, color: '#6adcc8' },
+  { n: 2, id: 'ossario', name: 'Ossario dei Fondatori', ombre: 3, tier: 10, desc: 'Trecento anni di nomi, uno per loculo. Le candele si accendono da sole.', pool: ['ossario', 'lanterna', 'scheletro', 'arciere', 'lanterna'], guardia: { enemy: 'ossario', name: 'Il Senzanome', di: 'del Senzanome', trait: 'corazzato', forza: 3.5 }, color: '#ffd9a0' },
   { n: 3, id: 'fucine', name: 'Fucine di Bronzo', ombre: 5, tier: 11, desc: 'I crogioli non si sono mai spenti. Qualcuno, o qualcosa, li tiene accesi.', pool: ['automa', 'automa', 'lanterna', 'diavoletto'], guardia: { enemy: 'automa', name: 'Capofucina', di: 'del Capofucina', trait: 'esplosivo', forza: 3.2 }, color: '#ffa04a' },
   { n: 4, id: 'soglia', name: 'Soglia del Custode', ombre: 7, tier: 13, desc: 'L’ultima porta. Chi la guarda ha perso la chiave trecento anni fa.', pool: [], guardia: null, color: '#9fe8ff' },
 ];
