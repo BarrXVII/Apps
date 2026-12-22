@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMY_BY_ID } from '../src/game/enemies';
 import { BASE } from '../src/render/repertorio';
-import { A_TERRA, EFFETTI, EFFETTI_BOSS, RICHIESTI } from '../src/render/effettiMostri';
+import { A_TERRA, COMPOSIZIONI, EFFETTI, EFFETTI_BOSS, RICHIESTI } from '../src/render/effettiMostri';
 
 const nemici = Object.values(ENEMY_BY_ID);
 
@@ -25,6 +25,7 @@ describe('le mosse dei mostri', () => {
   it('i boss non si assomigliano: nessuna coppia ha gli stessi speciali', () => {
     const firme = Object.values(EFFETTI_BOSS).map((e) => JSON.stringify([e[0], e[1]]));
     expect(new Set(firme).size).toBe(firme.length);
+    expect(Object.keys(COMPOSIZIONI).sort()).toEqual(Object.keys(EFFETTI_BOSS).sort());
     for (const id of A_TERRA) expect(RICHIESTI).toContain(id);
   });
 });

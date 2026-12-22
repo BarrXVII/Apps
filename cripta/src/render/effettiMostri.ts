@@ -10,6 +10,9 @@ export interface EffettiMostro {
   morte: string;
 }
 
+/** i mostri comuni restano sobri: effetti piccoli, i più vistosi sono di eroi e boss */
+export const SCALA_COMUNI = 0.55;
+
 export const EFFETTI: Record<string, EffettiMostro> = {
   topo: { colpi: ['impacts/hit-spark', 'impacts/hit-spark'], comparsa: 'spawn/poof', morte: 'spawn/poof' },
   lupo: { colpi: ['impacts/hit-spark', 'impacts/crit-hit', 'impacts/hit-spark'], comparsa: 'spawn/poof', morte: 'spawn/poof' },
@@ -26,16 +29,16 @@ export const EFFETTI: Record<string, EffettiMostro> = {
   ragno: { colpi: ['impacts/hit-spark', 'nature/acid-splash'], comparsa: 'spawn/poof', morte: 'nature/acid-splash' },
   scorpione: { colpi: ['nature/acid-splash', 'impacts/crit-hit'], comparsa: 'explosions/dirt-explosion', morte: 'spawn/poof' },
   granchio: { colpi: ['impacts/crit-hit', 'impacts/blunt-hit'], comparsa: 'water/splash', morte: 'water/splash' },
-  salamandra: { colpi: ['fire/fire-breath', 'impacts/hit-spark'], comparsa: 'fire/flame-pillar', morte: 'spawn/dissolve-burn' },
+  salamandra: { colpi: ['fire/fireball', 'impacts/hit-spark'], comparsa: 'fire/fireball', morte: 'spawn/dissolve-burn' },
   ossario: { colpi: ['impacts/blunt-hit', 'impacts/heavy-landing'], comparsa: 'spawn/summon-rise', morte: 'spawn/disintegrate' },
   scheletro: { colpi: ['impacts/hit-spark', 'impacts/crit-hit'], comparsa: 'spawn/summon-rise', morte: 'spawn/disintegrate' },
   mummia: { colpi: ['shadow/curse', 'impacts/blunt-hit'], comparsa: 'spawn/summon-rise', morte: 'spawn/disintegrate' },
-  annegato: { colpi: ['water/splash', 'water/splash'], comparsa: 'water/geyser', morte: 'water/splash' },
+  annegato: { colpi: ['water/splash', 'water/splash'], comparsa: 'water/splash', morte: 'water/splash' },
   orco: { colpi: ['impacts/heavy-landing', 'impacts/blunt-hit'], comparsa: 'impacts/heavy-landing', morte: 'impacts/heavy-landing' },
-  troll: { colpi: ['impacts/ground-slam', 'impacts/blunt-hit'], comparsa: 'impacts/heavy-landing', morte: 'impacts/heavy-landing' },
+  troll: { colpi: ['impacts/heavy-landing', 'impacts/blunt-hit'], comparsa: 'impacts/heavy-landing', morte: 'impacts/heavy-landing' },
   yeti: { colpi: ['ice/ice-spikes', 'ice/snowflake-burst'], comparsa: 'ice/snowflake-burst', morte: 'ice/ice-shatter' },
-  'golem-roccia': { colpi: ['impacts/blunt-hit', 'impacts/ground-slam'], comparsa: 'nature/earth-spike', morte: 'nature/boulder' },
-  automa: { colpi: ['lightning/zap-hit', 'impacts/blunt-hit'], comparsa: 'lightning/charge-up', morte: 'explosions/plasma-explosion' },
+  'golem-roccia': { colpi: ['impacts/blunt-hit', 'impacts/heavy-landing'], comparsa: 'impacts/heavy-landing', morte: 'nature/boulder' },
+  automa: { colpi: ['lightning/zap-hit', 'impacts/blunt-hit'], comparsa: 'lightning/charge-up', morte: 'lightning/zap-hit' },
   cinghiale: { colpi: ['impacts/crit-hit', 'impacts/heavy-landing'], comparsa: 'spawn/poof', morte: 'spawn/poof' },
   arciere: { colpi: ['projectiles/arrow'], comparsa: 'spawn/poof', morte: 'spawn/poof' },
   sciamano: { colpi: ['shadow/shadow-flames'], comparsa: 'spawn/spawn-portal', morte: 'spawn/disintegrate' },
@@ -73,6 +76,35 @@ export const EFFETTI_BOSS: Record<string, EffettiBoss> = {
   'boss-vigilio': { colpi: ['shadow/shadow-flames', 'impacts/crit-hit', 'impacts/hit-spark'], morte: 'spawn/soul-rise', 0: { zona: 'shadow/grasping-hands' }, 1: { carica: 'shadow/hex-sigil', zona: 'shadow/shadow-tendrils', onda: 'shadow/dark-explosion', tiro: 'shadow/necro-skulls' } },
   'boss-custode': { colpi: ['lightning/zap-hit', 'impacts/ground-slam'], morte: 'lightning/thunderclap', 0: { zona: 'lightning/lightning-strike' }, 1: { carica: 'lightning/charge-up', zona: 'lightning/lightning-strike', onda: 'lightning/thunderclap' } },
   'boss-barru': { colpi: ['impacts/ground-slam', 'impacts/blunt-hit', 'impacts/ground-slam'], morte: 'shadow/dark-explosion', 0: { zona: 'nature/quake', onda: 'nature/quake' }, 1: { carica: 'explosions/smoke-bomb', zona: 'nature/boulder', onda: 'impacts/ground-slam', tiro: 'nature/boulder' } },
+};
+
+/**
+ * Gli effetti più belli sono degli eroi: un boss può usare la stessa famiglia, mai la copia della mossa
+ * simbolo di un eroe. Qui c'è come la cambia: `tinta` la tavolozza, `n` quanti pezzi, `forma` come si
+ * dispongono dentro il cerchio di pericolo (mai fuori), `scala` rispetto al foglio.
+ */
+export type Forma = 'singolo' | 'fila' | 'corona' | 'doppio' | 'ventaglio' | 'spirale' | 'croce';
+export interface Composizione {
+  tinta: string;
+  n: number;
+  forma: Forma;
+  scala: number;
+}
+export const COMPOSIZIONI: Record<string, { 0: Composizione; 1: Composizione }> = {
+  'boss-ratto': { 0: { tinta: 'fogna', n: 3, forma: 'corona', scala: 0.7 }, 1: { tinta: 'oro', n: 3, forma: 'fila', scala: 1.1 } },
+  'boss-cavaliere': { 0: { tinta: 'osso', n: 2, forma: 'doppio', scala: 1.2 }, 1: { tinta: 'osso', n: 6, forma: 'corona', scala: 0.7 } },
+  'boss-ragno': { 0: { tinta: 'seta', n: 4, forma: 'croce', scala: 0.9 }, 1: { tinta: 'cremisi', n: 1, forma: 'singolo', scala: 1.4 } },
+  'boss-scorpione': { 0: { tinta: 'sabbia', n: 1, forma: 'fila', scala: 1 }, 1: { tinta: 'sabbia', n: 3, forma: 'corona', scala: 0.8 } },
+  'boss-wyrm': { 0: { tinta: 'brina', n: 3, forma: 'ventaglio', scala: 1.2 }, 1: { tinta: 'brina', n: 2, forma: 'doppio', scala: 1.2 } },
+  'boss-spore': { 0: { tinta: 'spore', n: 3, forma: 'corona', scala: 0.9 }, 1: { tinta: 'viola', n: 8, forma: 'spirale', scala: 1 } },
+  'boss-troll': { 0: { tinta: 'terra', n: 3, forma: 'fila', scala: 1.3 }, 1: { tinta: 'terra', n: 4, forma: 'croce', scala: 1.2 } },
+  'boss-cristallo': { 0: { tinta: 'ametista', n: 3, forma: 'corona', scala: 1.1 }, 1: { tinta: 'ametista', n: 2, forma: 'doppio', scala: 1.3 } },
+  'boss-verme': { 0: { tinta: 'sabbia', n: 5, forma: 'corona', scala: 1.3 }, 1: { tinta: 'acido', n: 1, forma: 'singolo', scala: 1.1 } },
+  'boss-ares': { 0: { tinta: 'brace', n: 5, forma: 'corona', scala: 1.2 }, 1: { tinta: 'brace', n: 2, forma: 'doppio', scala: 1.3 } },
+  'boss-golem': { 0: { tinta: 'lava', n: 3, forma: 'singolo', scala: 1.1 }, 1: { tinta: 'lava', n: 12, forma: 'spirale', scala: 1.2 } },
+  'boss-vigilio': { 0: { tinta: 'anime', n: 5, forma: 'fila', scala: 1.1 }, 1: { tinta: 'anime', n: 6, forma: 'corona', scala: 1.2 } },
+  'boss-custode': { 0: { tinta: 'ottone', n: 1, forma: 'fila', scala: 0.9 }, 1: { tinta: 'ottone', n: 4, forma: 'croce', scala: 1.1 } },
+  'boss-barru': { 0: { tinta: 'nebbia', n: 3, forma: 'fila', scala: 1.4 }, 1: { tinta: 'nebbia', n: 3, forma: 'doppio', scala: 1.4 } },
 };
 
 /** quelli che vanno rifatti nel mondo, sul terreno, invece che su un cartello rivolto alla camera */

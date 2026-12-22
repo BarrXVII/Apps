@@ -386,6 +386,7 @@ export class GameView {
   readonly entrate: Entrate;
   /** le mosse di mostri e boss: attacchi, comparse, barcollamenti, morti */
   private belve: Belve;
+  private alberiGiu = 0;
   private scenaQui: { x0: number; x1: number; z0: number; z1: number; k: number } | null = null;
   /** un suono chiesto da un effetto */
   onSuono: ((s: string) => void) | null = null;
@@ -3659,6 +3660,12 @@ export class GameView {
       // niente alberi davanti a chi entra in scena: si abbassano, e ricrescono quando si torna a giocare
       const k = easeInOutSine(Math.min(1, this.entrate.basso * 1.25));
       if (sc) this.scenaQui = { x0: Math.min(h.x, sc.x) - 3, x1: Math.max(h.x, sc.x) + 3, z0: Math.min(h.z, sc.z) - 0.6, z1: Math.max(h.z, sc.z) + 4.6, k };
+      // con gli alberi giù (e poi tornati su) si ridisegna anche la loro ombra, una volta sola
+      const giu = k > 0.98 ? 1 : k > 0 ? this.alberiGiu : 0;
+      if (giu !== this.alberiGiu) {
+        this.alberiGiu = giu;
+        this.shadowDirty = true;
+      }
       this.ow.natura.sgombra(k > 0 && this.scenaQui ? { ...this.scenaQui, k } : (this.scenaQui = null));
       this.ow.natura.tick(this.camera, h.x, h.z);
     }
