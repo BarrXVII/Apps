@@ -1284,7 +1284,8 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   const W = d.w;
   const H = d.h;
 
-  const style = d.style ?? 'casa';
+  // grotte e sotterranei si costruiscono per conto loro (grotta.ts, sotterranei.ts)
+  const style = d.style === 'sotterraneo' ? 'grotta' : (d.style ?? 'casa');
   const stoneFloor = style === 'chiesa' || style === 'torre' || style === 'grotta';
   // pavimento: assi nelle case, lastre di pietra in chiese e torri
   const ftex = style === 'grotta' ? new THREE.Texture() : stoneFloor ? lastre(style === 'chiesa' ? '#8a8690' : '#86786a', style === 'torre') : assi(W - 2, H - 2);

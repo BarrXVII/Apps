@@ -71,6 +71,7 @@ export const GEAR: GearDef[] = [
   { id: 'anello-furia', name: 'Anello della furia', slot: 'anello', rarity: 'epica', tier: 6, rate: 0.1, color: '#8a2a2a', trim: '#ffb347', lore: 'Scalda il sangue e la mano.' },
   { id: 'anello-lava', name: 'Cuore di lava', slot: 'anello', rarity: 'epica', tier: 0, boss: 'boss-golem', atk: 0.1, hp: 0.06, color: '#3a2a26', trim: '#ff7a2a', lore: 'Una goccia del golem, chiusa nell’oro.' },
   { id: 'sigillo-re', name: 'Sigillo dell’imperatore', slot: 'anello', rarity: 'leggendaria', tier: 0, boss: 'boss-scorpione', atk: 0.12, crit: 0.06, rate: 0.06, color: '#ffd23f', trim: '#c8302a', lore: 'Il pungiglione lo portava al posto della coda.' },
+  { id: 'anello-custode', name: 'Anello del Custode', slot: 'anello', rarity: 'leggendaria', tier: 0, boss: 'boss-custode', atk: 0.1, hp: 0.12, crit: 0.05, color: '#c88c42', trim: '#8fe8ff', lore: 'Era l’anello del mazzo di chiavi. Le chiavi, no.' },
   { id: 'anello-luna', name: 'Anello della luna', slot: 'anello', rarity: 'leggendaria', tier: 0, atk: 0.1, hp: 0.1, crit: 0.04, color: '#d8e0f0', trim: '#b98cff', lore: 'Lo lascia solo chi cammina di notte: un mini-boss antico.' },
   // ── posti segreti (settima mappa): non escono nei bauli ──
   { id: 'guanti-contrabbandiere', name: 'Guanti del contrabbandiere', slot: 'guanti', rarity: 'rara', tier: 0, def: 6, rate: 0.07, crit: 0.03, color: '#4a3a2a', trim: '#c8a060', lore: 'Dita sottili per aprire casse che non sono tue.' },

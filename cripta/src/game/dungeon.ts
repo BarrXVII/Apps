@@ -89,7 +89,11 @@ export type PropKind =
   | 'scala'
   | 'botola'
   // in casa, nella sala dei trofei: la targa davanti a un cimelio (sala.ts)
-  | 'targa';
+  | 'targa'
+  // i sotterranei (sotterranei.ts): il pozzo nel villaggio, la scala per il piano sotto, la fonte che ristora
+  | 'fondatori'
+  | 'discesa'
+  | 'fonte';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 

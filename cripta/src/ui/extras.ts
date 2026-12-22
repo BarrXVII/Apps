@@ -6,8 +6,7 @@ import { play } from '../audio';
 import { RARITY_COLOR, RARITY_LABEL, heroById } from '../game/heroes';
 import type { Profile } from '../game/save';
 import { GEAR, GEAR_BY_ID, gearPerks, gearScore, type GearDef } from '../game/gear';
-import { BESTIARY, TROPHIES, homesOf, knowledge, lore, statsAt } from '../game/bestiary';
-import { REGIONS } from '../game/overworld';
+import { BESTIARY, TROPHIES, dimora, knowledge, lore, statsAt } from '../game/bestiary';
 import { ITEM_BY_ID, RARITY_ITEM_COLOR, RECIPES, effectLines, haveFor, recipeCost, type Recipe, type Stack } from '../game/items';
 import { FURNITURE, FURN_BY_ID, SPOTS, bonusLines, type FurnDef } from '../game/furniture';
 import { HOME_W, HOUSE_W, HOUSE_H, generateHouse } from '../game/house';
@@ -196,7 +195,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
           row({
             icon: beastBadge(k ? e.color : '#2a2228', k ? e.accent : '#4a4048', k ? e.name[0] : '?', !!e.boss, k ? e.id : undefined),
             name: k ? e.name : '???',
-            sub: k ? homesOf(e.id).map((r) => REGIONS[r].name).join(', ') : 'Non ancora incontrato',
+            sub: k ? dimora(e.id) : 'Non ancora incontrato',
             tag: e.boss && bossVictories(p, e.id) ? `${bossVictories(p, e.id)} vitt.` : kills ? `×${kills}` : '',
             on: sel === e.id,
             dim: !k,
@@ -219,7 +218,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
       const st = statsAt(e);
       P.right.append(
         h('div', { class: 'x-big' }, beastBadge(e.color, e.accent, e.name[0], !!e.boss, e.id), h('div', null, h('b', null, e.name), h('small', null, e.boss ? 'Ombra · boss' : `Livello ${st.tier}`))),
-        h('p', { class: 'inv-desc' }, `Vive in: ${homesOf(e.id).map((r) => REGIONS[r].name).join(', ')}. Sconfitti: ${kills}.`),
+        h('p', { class: 'inv-desc' }, `Vive in: ${dimora(e.id)}. Sconfitti: ${kills}.`),
         k >= 2
           ? h('ul', { class: 'inv-fx' }, h('li', null, `Vita ${fmt(st.hp)}`), h('li', null, `Attacco ${fmt(st.atk)}`), h('li', null, `Difesa ${e.def}`), h('li', null, `Lascia circa ${e.coins * (1 + st.tier) } monete`))
           : h('p', { class: 'x-hint' }, `Sconfiggine ${5 - kills} ancora per scoprire le sue forze.`),

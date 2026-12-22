@@ -17,6 +17,7 @@ import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 import { applyTalentStats, talentFx, type TalentFx } from './talents';
 import { petDown, petResting, updatePet, type PetApi, type PetFx, type PetState } from './pets';
 import { vigilioSpecial } from './vigilio';
+import { custodeSpecial } from './custode';
 import { caravanStep, type CarState, type CarView } from './caravan';
 import { BARRU, CALL_R, GIVE_UP_R, MIST, STEP_HEAR_R, WAKE_R, barruAt, barruSpecial, nearVillage } from './barru';
 import { covo, type Ricercato } from './bacheca';
@@ -302,7 +303,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette' | 'targa'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette' | 'targa' | 'fondatori' | 'discesa'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -466,6 +467,8 @@ export interface Prop {
   x: number;
   z: number;
   used: boolean;
+  /** in due: già usato dall'amico (ognuno beve la sua) */
+  used2?: boolean;
   /** costo in monete (pozzo, incudine) */
   cost: number;
   key?: string;
@@ -518,6 +521,9 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   scala: { name: 'Torre di Guardia', action: 'Sali sulla torre' },
   botola: { name: 'Torre di Guardia', action: 'Scendi la scala' },
   targa: { name: 'Sala dei trofei', action: 'Leggi la targa' },
+  fondatori: { name: 'Pozzo dei Fondatori', action: 'Scendi sotto il villaggio' },
+  discesa: { name: 'Scala che scende', action: 'Scendi' },
+  fonte: { name: 'Fonte sepolta', action: 'Bevi e riposa' },
 };
 
 export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: string }> = {
@@ -3735,6 +3741,11 @@ export class World {
       vigilioSpecial({ atk, u, t, move, enraged, rng: this.rng, zone: (z) => this.addZone(z, 'mostri'), ring, minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
       return;
     }
+    if (def.id === 'boss-custode') {
+      const aiutanti = this.units.filter((o) => o.team === 'mostri' && !o.dead && o.defId === 'automa').length;
+      custodeSpecial({ atk, u, t, move, enraged, rng: this.rng, aiutanti, zone: (z) => this.addZone(z, 'mostri'), minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
+      return;
+    }
     switch (def.shape) {
       case 'boss-ratto':
         if (move === 0) {
@@ -4288,6 +4299,7 @@ export class World {
     if (p.kind === 'altare' && p.variant) return `${PROP_INFO.altare.action}: ${ALTAR_INFO[p.variant].text}`;
     if (p.kind === 'ingresso' && p.name) return `Entra: ${p.name}`;
     if (p.kind === 'scrigno') return 'Apri il baule';
+    if (p.kind === 'discesa' && p.name) return `Scendi: ${p.name}`;
     if (p.cost) return `${PROP_INFO[p.kind].action} (${p.cost} monete)`;
     return PROP_INFO[p.kind].action;
   }
@@ -4526,6 +4538,27 @@ export class World {
         // fornelli, pietre del viaggio, bacheca e incontri: li gestisce il gioco (finestre e premi)
         this.events.push({ k: 'mobile', what: p.kind, name: p.name, propId: p.id });
         return false;
+      case 'fondatori':
+      case 'discesa':
+        // il pozzo apre l'elenco dei piani; la scala porta giù se il piano è aperto per chi la usa
+        this.events.push({ k: 'mobile', what: p.kind, name: p.key, propId: p.id });
+        return false;
+      case 'fonte': {
+        // una bevuta a testa per discesa: vita piena, bruciature e sangue spariti
+        if (this.flipped ? p.used2 : p.used) {
+          say('La fonte è asciutta: tornerà piena alla prossima discesa', '#9fb0c4');
+          return false;
+        }
+        if (this.flipped) p.used2 = true;
+        for (const s of this.team) if (s.alive) s.hp = s.stats.hp;
+        h.hp = h.maxHp;
+        h.burn = h.bleed = h.slow = 0;
+        say('L’acqua dei Fondatori: vita della squadra al massimo', '#9fe8ff');
+        this.events.push({ k: 'suono', s: 'terme' });
+        this.events.push({ k: 'danno', x: h.x, z: h.z, amount: h.maxHp, crit: false, team: 'eroi', heal: true });
+        if (this.flipped) return true;
+        break;
+      }
       case 'targa':
         // sala dei trofei: la finestra con l'elenco dei cimeli, aperta su questo
         this.events.push({ k: 'mobile', what: 'targa', name: p.key, propId: p.id });

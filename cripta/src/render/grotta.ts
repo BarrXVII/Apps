@@ -9,6 +9,7 @@ import { blocco, caso, condivisiMat, cristallo, Forme, luceMat, masso, ramo, rul
 import { glowTex } from './fxtex';
 import { seeded, valueNoise } from './pixel';
 import { materialeAcqua } from './acqua';
+import { sottoPassi } from './sotterranei';
 
 export type Trama = 'spaccata' | 'strati' | 'colonne' | 'ghiaccio' | 'terra' | 'arenaria' | 'porosa' | 'colata';
 
@@ -65,7 +66,7 @@ function finisci<T>(g: Generator<void, T>): T {
     if (q.done) return q.value;
   }
 }
-function* telaPassi(w: number, h: number, seed: number, f: (x: number, y: number) => number, warm = 0.03): Generator<void, THREE.CanvasTexture> {
+export function* telaPassi(w: number, h: number, seed: number, f: (x: number, y: number) => number, warm = 0.03): Generator<void, THREE.CanvasTexture> {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -95,7 +96,7 @@ function* telaPassi(w: number, h: number, seed: number, f: (x: number, y: number
 }
 
 /** gradini di luce: la roccia si legge a pennellate di pochi toni, non come rumore */
-const toni = (v: number, n: number) => Math.round(v * n) / n;
+export const toni = (v: number, n: number) => Math.round(v * n) / n;
 
 const hashPx = (x: number, y: number) => caso(x * 1.37 + 11, y * 2.11 + 5, 3);
 
@@ -332,7 +333,7 @@ const liscia = (a: number, b: number, x: number) => {
 };
 
 /** lato dei riquadri in cui si divide la grotta: fuori dallo schermo non si disegnano */
-const RIQ = 12;
+export const RIQ = 12;
 
 /** Costruisce la grotta della pianta `d` dentro `group`, tutta in una volta. */
 export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: string) => THREE.Mesh, st?: StileGrotta): VistaGrotta {
@@ -585,7 +586,7 @@ export function* grottaPassi(d: HouseData, group: THREE.Group, flameFn: (c: stri
         }
       }
     }
-    const mappa = mappaLuci();
+    const mappa = mappaLuci(W, H, luci, muro);
     luciTex = mappa.tex;
     const trama = yield* parete(st.trama);
     const lucida = st.segni.includes('ghiaccio');
@@ -722,44 +723,6 @@ export function* grottaPassi(d: HouseData, group: THREE.Group, flameFn: (c: stri
     metti(pts);
   }
   return vista;
-
-  // ───────────────────────── luci ─────────────────────────
-
-  function mappaLuci() {
-    const Q = 4;
-    const w = W * Q, h = H * Q;
-    const data = new Uint8Array(w * h * 4);
-    const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
-    tex.magFilter = tex.minFilter = THREE.LinearFilter;
-    tex.channel = 1;
-    // la mappa vista dall'alto: la riga 0 è il fondo della grotta (z = 0)
-    const cuoci = function* (): Generator<void, void> {
-      const acc = new Float32Array(w * h * 3);
-      for (const l of luci) {
-        const R = l.r;
-        yield;
-        for (let j = Math.max(0, Math.floor((l.z - R) * Q)); j < Math.min(h, (l.z + R) * Q); j++)
-          for (let i = Math.max(0, Math.floor((l.x - R) * Q)); i < Math.min(w, (l.x + R) * Q); i++) {
-            const x = (i + 0.5) / Q, z = (j + 0.5) / Q;
-            const dx = x - l.x, dz = z - l.z, q = Math.hypot(dx, dz);
-            if (q > R) continue;
-            // la roccia fa da schermo: la luce entra al massimo di una casella nella parete
-            let dentro = 0;
-            const n = Math.ceil(q * 2);
-            for (let k = 1; k <= n; k++) if (muro(Math.floor(l.x + (dx * k) / n), Math.floor(l.z + (dz * k) / n))) dentro += q / n;
-            const f = (1 - q / R) ** 2 * l.k * Math.max(0, 1 - Math.max(0, dentro - 0.6) * 0.8);
-            const p = (j * w + i) * 3;
-            acc[p] += l.c.r * f;
-            acc[p + 1] += l.c.g * f;
-            acc[p + 2] += l.c.b * f;
-          }
-      }
-      for (let p = 0; p < w * h; p++) for (let k = 0; k < 3; k++) data[p * 4 + k] = Math.min(255, (acc[p * 3 + k] / 4) * 255);
-      tex.needsUpdate = true;
-    };
-    // un byte vale al massimo 4: lo riporta l'intensità del materiale
-    return { tex, cuoci };
-  }
 
   // ───────────────────────── arredo ─────────────────────────
 
@@ -1065,6 +1028,52 @@ const q = 0.55 + r() * 0.5;
 }
 
 
+/** Una luce cotta nella mappa: chi la accende sono torce, cristalli, funghi, lava, liquidi. */
+export interface LuceCotta {
+  x: number;
+  z: number;
+  c: THREE.Color;
+  r: number;
+  k: number;
+}
+
+/** La mappa delle luci di un interno, vista dall'alto (canale uv1 = posizione / misure). */
+export function mappaLuci(W: number, H: number, luci: LuceCotta[], muro: (x: number, y: number) => boolean) {
+  const Q = 4;
+  const w = W * Q, h = H * Q;
+  const data = new Uint8Array(w * h * 4);
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.channel = 1;
+  // la mappa vista dall'alto: la riga 0 è il fondo della grotta (z = 0)
+  const cuoci = function* (): Generator<void, void> {
+    const acc = new Float32Array(w * h * 3);
+    for (const l of luci) {
+      const R = l.r;
+      yield;
+      for (let j = Math.max(0, Math.floor((l.z - R) * Q)); j < Math.min(h, (l.z + R) * Q); j++)
+        for (let i = Math.max(0, Math.floor((l.x - R) * Q)); i < Math.min(w, (l.x + R) * Q); i++) {
+          const x = (i + 0.5) / Q, z = (j + 0.5) / Q;
+          const dx = x - l.x, dz = z - l.z, q = Math.hypot(dx, dz);
+          if (q > R) continue;
+          // la roccia fa da schermo: la luce entra al massimo di una casella nella parete
+          let dentro = 0;
+          const n = Math.ceil(q * 2);
+          for (let k = 1; k <= n; k++) if (muro(Math.floor(l.x + (dx * k) / n), Math.floor(l.z + (dz * k) / n))) dentro += q / n;
+          const f = (1 - q / R) ** 2 * l.k * Math.max(0, 1 - Math.max(0, dentro - 0.6) * 0.8);
+          const p = (j * w + i) * 3;
+          acc[p] += l.c.r * f;
+          acc[p + 1] += l.c.g * f;
+          acc[p + 2] += l.c.b * f;
+        }
+    }
+    for (let p = 0; p < w * h; p++) for (let k = 0; k < 3; k++) data[p * 4 + k] = Math.min(255, (acc[p * 3 + k] / 4) * 255);
+    tex.needsUpdate = true;
+  };
+  // un byte vale al massimo 4: lo riporta l'intensità del materiale
+  return { tex, cuoci };
+}
+
 /** Un esemplare minuscolo per ogni materiale delle grotte: i programmi si preparano in anticipo. */
 export function campioniGrotta(): THREE.Object3D[] {
   const g = new THREE.PlaneGeometry(1, 1);
@@ -1125,7 +1134,7 @@ function trova(d: HouseData, flameFn: (c: string) => THREE.Mesh): Pronta {
   let p = i >= 0 ? pronte.splice(i, 1)[0] : null;
   if (!p) {
     const group = new THREE.Group();
-    p = { chiave, group, passi: grottaPassi(d, group, flameFn), vista: null };
+    p = { chiave, group, passi: d.sotto ? sottoPassi(d, group, flameFn) : grottaPassi(d, group, flameFn), vista: null };
   }
   pronte.unshift(p);
   while (pronte.length > 2) butta(pronte.pop()!);

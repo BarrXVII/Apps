@@ -8,6 +8,7 @@ import { curve, decal, onProfile, oval, profile, ribbon, sheet, wrap, type LoftO
 import { palpebre } from './viso';
 import { BONE, IRON, LEATHER, METAL, WOOD, hand, mix } from './umani';
 import { annegato, bossAres, bossRatto, cinghiale, ghoul, goblin, mummia, rospo, scheletro, sciamano, topo, troll, yeti } from './mostri2';
+import { automa, bossCustode, lanterna, ossario, salamandra } from './mostri4';
 import { avvoltoio, bossCristallo, bossGolem, bossSpore, cavaliere, cristallino, diavoletto, falena, fantasma, fungo, golemRoccia, melma, pipistrello, ragno, scorpione, verme, wyrm } from './mostri3';
 
 export type MatOpt = Parameters<Kit['mat']>[1];
@@ -405,6 +406,11 @@ export const MOSTRI: Partial<Record<string, (x: Ctx) => Rig>> = {
   falena,
   'golem-roccia': golemRoccia,
   'boss-golem': bossGolem,
+  salamandra,
+  ossario,
+  lanterna,
+  automa,
+  'boss-custode': bossCustode,
   cristallino,
   'boss-cristallo': bossCristallo,
   melma,

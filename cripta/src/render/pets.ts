@@ -8,7 +8,7 @@ import { minuto } from './berretto';
 import type { Unit } from '../game/combat';
 import { EVO_SCALE, EVO_TIME, PET_ACC_BY_ID, PET_BY_ID, type PetFx, type PetSpecies } from '../game/pets';
 import { Kit, at, group, outline, compactRig, type Rig } from './models';
-import { profile, sheet, type V3 } from './forme-corpi';
+import { profile, ribbon, sheet, type V3 } from './forme-corpi';
 import { alaMembrana } from './mostri3';
 import { limb, orecchio, spike, tufts, zampa } from './mostri';
 import { METAL, mix } from './umani';
@@ -338,6 +338,7 @@ const EVO_SKIN: Partial<Record<PetSpecies, Partial<QuadSpec & BirdSpec>>> = {
   troll: { color: '#2e7a6a', belly: '#7ac0a8', dark: '#1a4a40', eye: '#e8ff7a' },
   quarzo: { color: '#e8d8f0', belly: '#ffffff', dark: '#a07ab8', eye: '#ff7ad8' },
   verme: { color: '#6a35c4', belly: '#ffd98a', dark: '#ffc21f', eye: '#ffe07a' },
+  chiavetta: { color: '#cdd4e2', belly: '#eef2fa', dark: '#b8803c', eye: '#5ad8ff', eyeGlow: true },
 };
 
 /** colori del potere: [esterno, medio, cuore] */
@@ -360,12 +361,13 @@ const FX_PAL: Record<PetFx, [string, string, string]> = {
   muschio: ['#3a8a2a', '#9be15d', '#efffd0'],
   quarzo: ['#d04a9a', '#ffb8e8', '#ffffff'],
   sabbia: ['#c08a3a', '#ffd9a0', '#fff6e0'],
+  molla: ['#3ab0d8', '#8fe8ff', '#f0fdff'],
 };
 /** come si mostra il potere addosso */
 const AURA: Record<PetFx, 'fiamma' | 'cristallo' | 'scintilla' | 'bolla'> = {
   morso: 'cristallo', brina: 'cristallo', aurora: 'cristallo', quarzo: 'cristallo', smeraldo: 'cristallo',
   fuoco: 'fiamma', fatuo: 'fiamma', braci: 'fiamma', spettro: 'fiamma', ombra: 'fiamma',
-  oro: 'scintilla', piume: 'scintilla', luna: 'scintilla', tela: 'scintilla',
+  oro: 'scintilla', piume: 'scintilla', luna: 'scintilla', tela: 'scintilla', molla: 'scintilla',
   veleno: 'bolla', spore: 'bolla', muschio: 'bolla', sabbia: 'bolla',
 };
 
@@ -442,10 +444,10 @@ export function buildPet(sp: PetSpecies, acc?: string, evo = false): PetRig {
   const quadAnchors = (q: ReturnType<typeof quadruped>, spec: QuadSpec, tops: THREE.Object3D[], topY: number): Anchors => ({
     back: [0.2, -0.02, -0.22].map((f) => [q.body, 0, q.midY + spec.bh * 0.55, spec.len * f] as [THREE.Object3D, number, number, number]),
     tops: tops.map((e) => [e, 0, topY, 0] as [THREE.Object3D, number, number, number]),
-    tip: q.tail.length ? [q.tail[q.tail.length - 1], 0, 0.01, -spec.tailLen / spec.tailSegs] : undefined,
+    tip: q.tail.length ? [q.tail[q.tail.length - 1], 0, 0.01, spec.tailSegs ? -spec.tailLen / spec.tailSegs : 0] : undefined,
     orbit: [q.body, q.midY + spec.bh * 0.2, Math.max(0.3, spec.len * 0.7)],
   });
-  if (sp === 'lupo' || sp === 'gatto' || sp === 'cinghiale' || sp === 'ares' || sp === 'ratto' || sp === 'ossa' || sp === 'golem' || sp === 'troll' || sp === 'quarzo') {
+  if (sp === 'lupo' || sp === 'gatto' || sp === 'cinghiale' || sp === 'ares' || sp === 'ratto' || sp === 'ossa' || sp === 'golem' || sp === 'troll' || sp === 'quarzo' || sp === 'chiavetta') {
     const spec: QuadSpec = skin(
       sp === 'ares'
         ? { color: '#ff8c1a', belly: '#fff0d4', dark: '#d65a10', len: 0.44, bw: 0.17, bh: 0.16, legLen: 0.19, legW: 0.055, head: 0.18, snout: 0.05, ear: 'gatto', tailSegs: 5, tailLen: 0.46, tailW: 0.05, tailUp: -0.75, eye: '#5ad8ff' }
@@ -459,13 +461,15 @@ export function buildPet(sp: PetSpecies, acc?: string, evo = false): PetRig {
               ? { color: '#e8e2d2', belly: '#cfc6b0', dark: '#8a8070', len: 0.48, bw: 0.17, bh: 0.17, legLen: 0.22, legW: 0.05, head: 0.18, snout: 0.13, ear: 'punta', tailSegs: 4, tailLen: 0.36, tailW: 0.035, tailUp: 0.4, eye: '#b48cff', eyeGlow: true }
               : sp === 'golem'
                 ? { color: '#8a8a94', belly: '#6a6a74', dark: '#4a4a54', len: 0.46, bw: 0.28, bh: 0.24, legLen: 0.16, legW: 0.1, head: 0.18, snout: 0.04, ear: 'piccole', tailSegs: 0, tailLen: 0.1, tailW: 0.05, tailUp: 0, eye: '#4dffa0', eyeGlow: true }
+                : sp === 'chiavetta'
+                ? { color: '#d8845a', belly: '#f0b88a', dark: '#7a4028', len: 0.44, bw: 0.24, bh: 0.22, legLen: 0.17, legW: 0.075, head: 0.19, snout: 0.05, ear: 'piccole', tailSegs: 0, tailLen: 0.1, tailW: 0.05, tailUp: 0, eye: '#8fe8ff', eyeGlow: true }
                 : sp === 'troll'
                   ? { color: '#4a8aa0', belly: '#8ac0c8', dark: '#2a5a6a', len: 0.46, bw: 0.26, bh: 0.24, legLen: 0.18, legW: 0.085, head: 0.2, snout: 0.08, ear: 'punta', tailSegs: 0, tailLen: 0.1, tailW: 0.05, tailUp: 0, eye: '#ffd23f' }
                   : sp === 'quarzo'
                     ? { color: '#9a8a9a', belly: '#c8b8c8', dark: '#6a5a6a', len: 0.46, bw: 0.24, bh: 0.18, legLen: 0.13, legW: 0.07, head: 0.16, snout: 0.08, ear: 'piccole', tailSegs: 0, tailLen: 0.1, tailW: 0.05, tailUp: 0, eye: '#ff7ad8', eyeGlow: true }
                     : { color: '#6e4c34', belly: '#9a7a5c', dark: '#3a2618', len: 0.5, bw: 0.28, bh: 0.26, legLen: 0.15, legW: 0.075, head: 0.22, snout: 0.12, ear: 'piccole', tailSegs: 2, tailLen: 0.12, tailW: 0.035, tailUp: 0.2, eye: '#b8743a' },
     );
-    const TIPI: Partial<Record<PetSpecies, Tipo>> = { ares: 'gatto', gatto: 'gatto', cinghiale: 'cinghiale', ratto: 'ratto', ossa: 'ossa', golem: 'golem', troll: 'troll', quarzo: 'quarzo' };
+    const TIPI: Partial<Record<PetSpecies, Tipo>> = { ares: 'gatto', gatto: 'gatto', cinghiale: 'cinghiale', ratto: 'ratto', ossa: 'ossa', golem: 'golem', troll: 'troll', quarzo: 'quarzo', chiavetta: 'golem' };
     const q = quadruped(k, spec, TIPI[sp] ?? 'cane');
     const H = q.H;
     /** baffi: due per lato, sottili, che partono dal muso */
@@ -600,6 +604,26 @@ export function buildPet(sp: PetSpecies, acc?: string, evo = false): PetRig {
       const cz = q.skin(0.44, 0)[2];
       q.body.add(k.loft([{ p: [0, q.midY - spec.bh * 0.05, cz + 0.0], w: 0.045 }, { p: [0, q.midY - spec.bh * 0.05, cz + 0.035], w: 0.036 }], '#4dffa0', { emissive: '#2ae88a', ei: 1.5 }, { seg: 7 }));
       q.head.add(limb(k, [[-H * 0.95, H * 0.5, H * 0.5], [0, H * 0.56, H * 0.98], [H * 0.95, H * 0.5, H * 0.5]], [H * 0.16, H * 0.24, H * 0.16], spec.dark, { n: 4, seg: 6, side: [0, 1, 0] }));
+      tops = [];
+    } else if (sp === 'chiavetta') {
+      // cucciolo a molla: lamiera di rame ribattuta, la lanterna nel petto e la chiave grande sulla schiena
+      const met = { metal: 0.55, rough: 0.42 }, chiave = evo ? '#ffe08a' : '#e8b860';
+      for (const z of [-0.26, 0.02, 0.28]) fascia(k, q, z, 0.034, 1.45, chiave);
+      for (const z of [-0.26, 0.02, 0.28]) for (const a of [-1.1, -0.4, 0.4, 1.1]) { const p = q.skin(z, a, 0.016); q.body.add(at(k.sph(0.014, spec.dark, met, 5), p[0], p[1], p[2])); }
+      const cz = q.skin(0.44, 0)[2] + 0.02, cy = q.midY - spec.bh * 0.22;
+      q.body.add(k.loft([{ p: [0, cy, cz - 0.01], w: 0.062, l: 0.8 }, { p: [0, cy, cz + 0.026], w: 0.056, l: 1.1 }], chiave, met, { seg: 9, b: -0.006 }), k.loft([{ p: [0, cy, cz + 0.004], w: 0.042 }, { p: [0, cy, cz + 0.034], w: 0.032 }], '#8fe8ff', { emissive: '#4ac8ff', ei: 1.5 }, { seg: 8 }));
+      // la chiave: canna, anello a trifoglio e due denti
+      const y0 = q.skin(-0.08, 0)[1], key = new THREE.Group();
+      key.add(limb(k, [[0, -0.02, 0], [0, 0.07, 0], [0, 0.13, 0]], [0.018, 0.015, 0.016], chiave, { seg: 7, m: met }));
+      for (const [kx, ky] of [[-0.062, 0.165], [0.062, 0.165], [0, 0.235]]) key.add(at(k.mesh(new THREE.TorusGeometry(0.04, 0.0145, 5, 10), chiave, met), kx, ky, 0));
+      key.add(at(k.sph(0.024, spec.dark, met, 6), 0, 0.165, 0));
+      at(key, 0, y0, -spec.len * 0.08, 0.08, 0.5, 0);
+      q.body.add(key);
+      q.tail.push(key);
+      // molle attorno alle zampe e visiera a feritoia
+      for (const p of q.paws) for (const y of [0.35, 0.52]) p.add(at(k.mesh(new THREE.TorusGeometry(spec.legW * 0.46, 0.0095, 4, 9), chiave, met), 0, -spec.legLen * y, 0, Math.PI / 2 + 0.16, 0, 0));
+      q.head.add(limb(k, [[-H * 0.98, H * 0.5, H * 0.42], [0, H * 0.6, H * 0.98], [H * 0.98, H * 0.5, H * 0.42]], [H * 0.13, H * 0.19, H * 0.13], chiave, { n: 4, seg: 6, side: [0, 1, 0], m: met }));
+      for (const y of [-0.28, -0.42]) q.head.add(k.geo(ribbon([[-H * 0.36, H * y], [0, H * y], [H * 0.36, H * y]], H * 0.055, () => H * 0.72 + q.sn, 0.004, '#3a1c12', 0.6, 0.6)));
       tops = [];
     } else if (sp === 'troll') {
       // trollino: spalle da gorilla, nasone, zannette storte, muschio e funghetti sulla gobba, clava in mano
@@ -964,8 +988,8 @@ function worm(k: Kit, s: MiniSpec, evo: boolean, acc?: string) {
 }
 
 /** correzione delle proporzioni nuove: ogni compagno resta grande come prima */
-const MISURA: Partial<Record<PetSpecies, number>> = { lupo: 0.94, corvo: 0.92, gufo: 0.92, draghetto: 0.92, wyrm: 0.92, ratto: 0.94, ossa: 0.95, fungo: 0.93, golem: 0.86, quarzo: 0.88, verme: 0.9, cinghiale: 0.95, troll: 0.95 };
-const SIZE: Record<PetSpecies, number> = { lupo: 1.45, gatto: 1.3, cinghiale: 1.35, corvo: 1.3, gufo: 1.25, draghetto: 1.4, ares: 1.4, ratto: 1.4, ossa: 1.4, ragnetta: 1.45, scorpione: 1.6, wyrm: 1.4, fungo: 1.35, golem: 1.3, troll: 1.3, quarzo: 1.35, verme: 1.4 };
+const MISURA: Partial<Record<PetSpecies, number>> = { lupo: 0.94, corvo: 0.92, gufo: 0.92, draghetto: 0.92, wyrm: 0.92, ratto: 0.94, ossa: 0.95, fungo: 0.93, golem: 0.86, quarzo: 0.88, chiavetta: 0.88, verme: 0.9, cinghiale: 0.95, troll: 0.95 };
+const SIZE: Record<PetSpecies, number> = { lupo: 1.45, gatto: 1.3, cinghiale: 1.35, corvo: 1.3, gufo: 1.25, draghetto: 1.4, ares: 1.4, ratto: 1.4, ossa: 1.4, ragnetta: 1.45, scorpione: 1.6, wyrm: 1.4, fungo: 1.35, golem: 1.3, troll: 1.3, quarzo: 1.35, verme: 1.4, chiavetta: 1.35 };
 
 // ───────────────────────── animazione ─────────────────────────
 

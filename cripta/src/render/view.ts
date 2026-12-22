@@ -6,6 +6,7 @@ import type { PostLook } from './pixel';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { creaFiamma, tempoFiamme } from './fiamma';
+import { storyBuilding } from '../game/storymap';
 import { campioniGrotta, preparaGrotta } from './grotta';
 import { generateInterior } from '../game/interiors';
 import { campioniLiquidi } from './acqua';
@@ -1427,6 +1428,7 @@ export class GameView {
     this.ow = null;
     this.owData = null;
     this.stowLayers();
+    this.sottoQui = d.sotto ? d : null;
     this.house = buildHouseView(d, (c) => this.flame(c));
     // l'interno è fermo come il mondo fuori: niente vertici agganciati né texture affini,
     // che facevano "scivolare" il pavimento a ogni passo
@@ -1449,6 +1451,8 @@ export class GameView {
       torre: { bg: '#060504', hemi: '#d8c0a0', ground: '#241a12', hi: 0.52, sun: '#e8d0b0', si: 0.3, hero: '#ffc080', he: 3.4 },
       // grotta: buio blu-verde, i cristalli e le torce fanno la luce; la lanterna dell'eroe conta
       grotta: { bg: '#040405', hemi: '#a8c4dc', ground: '#2a2218', hi: 1.7, sun: '#c0d4ee', si: 1.05, hero: '#ffc890', he: 6.5 },
+      // sotterranei: la città sepolta è murata e calda di torce, più scura negli angoli
+      sotterraneo: { bg: '#050506', hemi: '#c8c4c0', ground: '#2a221c', hi: 1.45, sun: '#d8d4d0', si: 0.95, hero: '#ffc890', he: 5.5 },
     }[st];
     this.scene.background = new THREE.Color(L.bg);
     this.scene.fog = new THREE.Fog(L.bg, 22, 44);
@@ -1468,7 +1472,7 @@ export class GameView {
   private vicinaT = 0;
   /** A pochi passi da una grotta la si costruisce, due millisecondi per fotogramma: entrando è già lì. */
   private preparaVicina(x: number, z: number, dt: number) {
-    if (!this.owData) return;
+    if (!this.owData) return this.preparaSotto(x, z, dt);
     if (this.time >= this.vicinaT || this.time < this.vicinaT - 1) {
       this.vicinaT = this.time + 0.4;
       let best: OverworldData['buildings'][number] | null = null, bd = 26;
@@ -1477,11 +1481,35 @@ export class GameView {
         const q = Math.hypot(b.door.x - x, b.door.y - z);
         if (q < bd) (bd = q), (best = b);
       }
+      // il pozzo dei Fondatori: il piano dove è più probabile che si scenda
+      const w = this.owData.pozzo;
+      if (w && Math.hypot(w.x - x, w.y - z) < Math.min(bd, 16)) best = this.sottoAtteso(null, this.owData) ?? best;
       if (!best) this.vicina = null;
       else if (this.vicina?.d.bld !== best.id) this.vicina = { d: generateInterior(best, false, true), fatta: false };
     }
     if (this.vicina && !this.vicina.fatta) this.vicina.fatta = preparaGrotta(this.vicina.d, (c) => this.flame(c), Math.max(2, Math.min(12, dt * 120)));
   }
+
+  /** sotterranei: numero del piano dove si scenderà da qui (null: dal pozzo), o null se è chiuso. Lo decide main.ts. */
+  prossimoSotto: (da: number | null) => number | null = () => null;
+  private sottoAtteso(da: number | null, d: OverworldData) {
+    const id = this.prossimoSotto(da);
+    return id === null ? null : (storyBuilding(d, id) ?? null);
+  }
+  /** Giù nei sotterranei, vicino alla scala si costruisce già il piano sotto. */
+  private preparaSotto(x: number, z: number, dt: number) {
+    const d = this.house && this.outside ? this.sottoQui : null;
+    if (!d || !this.outside) return;
+    if (this.time >= this.vicinaT || this.time < this.vicinaT - 1) {
+      this.vicinaT = this.time + 0.4;
+      const g = d.props.find((p) => p.kind === 'discesa');
+      if (!g || Math.hypot(g.x - x, g.y - z) > 15) return;
+      const b = this.sottoAtteso(d.bld ?? null, this.outside.owData);
+      if (b && this.vicina?.d.bld !== b.id) this.vicina = { d: generateInterior(b, false, true), fatta: false };
+    }
+    if (this.vicina?.d.sotto && this.vicina.d.bld !== d.bld && !this.vicina.fatta) this.vicina.fatta = preparaGrotta(this.vicina.d, (c) => this.flame(c), Math.max(2, Math.min(8, dt * 90)));
+  }
+  private sottoQui: HouseData | null = null;
 
   /** Esce di casa: via l'interno, torna il mondo aperto così com'era. */
   leaveHouse() {
@@ -2353,6 +2381,15 @@ export class GameView {
           this.spark(x, 0.6, z, Math.cos(a) * sp, 0.6 + R() * 1.4, Math.sin(a) * sp, 0.35 + R() * 0.25, 0.05 + R() * 0.04, i % 3 ? c : white, 6);
         }
         for (let i = 0; i < (n >> 1); i++) this.spark(x + (R() - 0.5) * r * 2, 1.4 + R() * 0.6, z + (R() - 0.5) * r * 2, 0, -0.4, 0, 1 + R() * 0.5, 0.04, white, 0);
+        this.ring(x, z, r, color);
+        break;
+      case 'molla':
+        // la molla scatta: due spirali di scintille che si aprono girando, e il clac in cima
+        for (let i = 0; i < n * 2; i++) {
+          const t = i / (n * 2), a = t * Math.PI * 4 + (i % 2) * Math.PI, q = r * (0.25 + t * 0.6);
+          this.spark(x + Math.cos(a) * q, 0.25 + t * 0.9, z + Math.sin(a) * q, -Math.sin(a) * 2.6, 0.7, Math.cos(a) * 2.6, 0.35 + t * 0.3, 0.05 + R() * 0.03, i % 3 ? c : white, 1);
+        }
+        for (let i = 0; i < 5; i++) this.spark(x, 1.1, z, (R() - 0.5) * 3, 1.6 + R(), (R() - 0.5) * 3, 0.4, 0.06, white, 9);
         this.ring(x, z, r, color);
         break;
       case 'sabbia':

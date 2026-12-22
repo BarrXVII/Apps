@@ -47,6 +47,8 @@ export const POSTI_SALA: PostoSala[] = (() => {
   // in basso, contro la parete est: lo stendardo dei campioni e la vetrina delle imprese
   put('campioni', X + 9, 13, 2, 1);
   put('imprese', X + 12, 13, 2, 1);
+  // ai piedi della guida rossa: Ottone, venuto su dai sotterranei
+  put('boss:boss-custode', X + 6, 13, 1, 1);
   return P;
 })();
 // il posto di Barrù sta fra due caselle: piene tutte e due
@@ -142,6 +144,7 @@ const INCISIONI: Record<string, string> = {
   'boss-verme': 'Centoventi denti. Li abbiamo contati due volte.',
   'boss-ares': 'Torna sempre. Intanto, la sua maschera di brace.',
   'boss-vigilio': 'La corona del Re Senza Sepolcro. Nessuno la indossi.',
+  'boss-custode': 'Ogni tanto fa clac. Nessuno ha più la chiave per fermarlo.',
   [BARRU]: 'Il berretto del Gigante delle Nebbie. Ci sta dentro una barca.',
 };
 

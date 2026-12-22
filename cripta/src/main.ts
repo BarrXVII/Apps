@@ -223,6 +223,7 @@ import {
   calendarAt,
   calendarLine,
   clockPhase,
+  dayIndex,
   festaAt,
   festaKey,
   festaTomorrow,
@@ -253,6 +254,19 @@ import type { Choice } from "./game/quests";
 import { StoryDirector } from "./storydirector";
 import { CRYPT_ID, FINAL_BOSS } from "./game/story";
 import { cryptBuilding, spotPos, storyBuilding } from "./game/storymap";
+import {
+  GIORNI_GIRO,
+  SALA_SIGILLO,
+  SOTTO,
+  chiuso,
+  giroDi,
+  pianoDi,
+  prendiSigillo,
+  scordaGiri,
+  segnaFondo,
+  sottoId,
+} from "./game/sotterranei";
+import { sottoDialog } from "./ui/sotterranei";
 import { catalogDialog } from "./ui/catalog";
 // --- locanda e mercatino ---
 import { innGames } from "./ui/minigames";
@@ -1407,6 +1421,7 @@ function guestEnterBuilding(id: number, enemies: boolean) {
   hud.minimap.style.visibility = "hidden";
   play("arrivo");
   pickMusic();
+  sottoArrivo(b);
   regionIntro(b.name, "Insieme al tuo amico: i bauli che apri sono tuoi");
 }
 
@@ -1435,9 +1450,9 @@ function guestLeaveHouse() {
  * I mostri tornano dopo un po' (RESPAWN_SECS) da quando l'edificio è stato ripulito.
  */
 /** L'interno di un edificio, coi mostri se non è stato ripulito da poco. */
-function makeBuilding(b: Building, from: World): { w: World; data: HouseData; enemies: boolean } {
+function makeBuilding(b: Building, from: World, pieno = false): { w: World; data: HouseData; enemies: boolean } {
   const cleared = profile.edifici[String(b.id)];
-  const withEnemies = !(
+  const withEnemies = pieno || !(
     cleared !== undefined && profile.tempo - cleared < RESPAWN_SECS
   );
   if (withEnemies && cleared !== undefined) delete profile.edifici[String(b.id)];
@@ -1456,11 +1471,18 @@ function makeBuilding(b: Building, from: World): { w: World; data: HouseData; en
   w.hero.face = Math.PI;
   if (withEnemies && b.kind !== "rovina" && b.kind !== "grotta")
     w.promoteElite();
+  // sotterranei: il campione che tiene la discesa ha un nome e un tratto suoi, sempre quelli
+  const g = pianoDi(b.id)?.p.guardia;
+  const posto = g && data.spawns.find((s) => s.room === SALA_SIGILLO);
+  if (posto) {
+    const u = w.units.find((x) => x.defId === g.enemy && Math.hypot(x.x - posto.x - 0.5, x.z - posto.y - 0.5) < 0.6);
+    if (u) w.makeElite(u, 3.2, g.trait, g.name);
+  }
   refreshChests(w);
   return { w, data, enemies: withEnemies };
 }
 
-function enterBuilding(id: number) {
+function enterBuilding(id: number, pieno = false) {
   if (!world || !run || outside) return;
   if (coop?.role === "guest") return;
   if (modal || paused) return;
@@ -1469,7 +1491,7 @@ function enterBuilding(id: number) {
   saveWorld();
   // l'amico è già lì dentro da solo: lo si raggiunge
   if (p2Room?.bld?.id === id) return hostJoinRoom();
-  const { w, data } = makeBuilding(b, world);
+  const { w, data } = makeBuilding(b, world, pieno);
   outside = world;
   // in due ognuno entra per conto suo: l'amico resta fuori a esplorare (e può raggiungerci)
   if (coop?.role === "host" && outside.p2)
@@ -1746,6 +1768,56 @@ function towerChest(idx: number) {
   setTimeout(() => openChest(`torre:${tower!.seed}:${tower!.floor}:${idx}`, guardianChestTier(tower!.floor), "Forziere della Torre", isGuardianFloor(tower!.floor)), 300);
 }
 
+/** Sotterranei: il piano più basso raggiunto resta nel profilo (di chi gioca su questo telefono). */
+function sottoArrivo(b: Building) {
+  const s = pianoDi(b.id);
+  if (!s) return null;
+  segnaFondo(profile, s.p.n);
+  return s.p;
+}
+
+/** Il pozzo dei Fondatori: l'elenco dei piani. */
+function openSotto() {
+  if (!world || modal || outside) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  const giro = giroDi(worldTempo());
+  scordaGiri(profile, giro);
+  sottoDialog(ui, profile, {
+    giorni: GIORNI_GIRO - (dayIndex(worldTempo()) % GIORNI_GIRO),
+    scendi: (n) => vaiSotto(sottoId(giro, n)),
+    onClose: () => {
+      modal = false;
+    },
+  });
+}
+
+view.prossimoSotto = (da) => {
+  const id = da === null ? sottoId(giroDi(worldTempo()), SOTTO.reduce((a, s) => (chiuso(profile, s.n) ? a : s.n), 0)) : da + 1;
+  const s = pianoDi(id);
+  return s && !chiuso(profile, s.p.n) ? id : null;
+};
+
+/** Scende a un piano, dal pozzo o dalla scala del piano sopra. L'amico lo chiede a chi ospita. */
+function vaiSotto(id: number) {
+  const s = pianoDi(id);
+  if (!s || !world || modal) return;
+  const no = chiuso(profile, s.p.n);
+  if (no) {
+    toast(no, 3, "#ffd9a0");
+    play("ingranaggio");
+    return;
+  }
+  if (coop?.role === "guest") {
+    coop.link.send({ t: "sotto", bld: id, pieno: s.p.n < 4 && !profile.sotto?.sigilli.includes(s.p.n) });
+    return;
+  }
+  // il piano di sopra si lascia come da una porta: se c'è l'amico, resta lì finché vuole
+  if (outside) exitHouse();
+  enterBuilding(id, s.p.n < 4 && !profile.sotto?.sigilli.includes(s.p.n));
+}
+
 /** Chi ospita si ritrova dentro un edificio (entrando o raggiungendo l'amico). */
 function showBuilding(b: Building, data: HouseData, cx: number, cz: number) {
   if (!world) return;
@@ -1760,9 +1832,10 @@ function showBuilding(b: Building, data: HouseData, cx: number, cz: number) {
   play("arrivo");
   pickMusic();
   const n = world.enemiesLeft();
+  const giu = sottoArrivo(b);
   regionIntro(
     b.name,
-    n ? `${n} mostri · livello ${b.tier}` : "Per ora è tranquillo",
+    giu ? `Piano ${giu.n} · ${giu.n === 4 ? "sotto non c’è altro" : `il sigillo è di ${giu.guardia!.name}`}` : n ? `${n} mostri · livello ${b.tier}` : "Per ora è tranquillo",
   );
 }
 
@@ -1799,7 +1872,7 @@ function hideHost(w: World) {
 }
 
 /** L'amico entra da solo in un edificio o in casa sua (chi ospita resta dov'è). */
-function p2EnterAlone(where: { bld: number } | { posti: Record<string, string> }) {
+function p2EnterAlone(where: { bld: number; pieno?: boolean } | { posti: Record<string, string> }) {
   if (!world || !run || coop?.role !== "host" || p2Room) return;
   const ow = openWorld();
   if (!ow.p2) return;
@@ -1812,7 +1885,7 @@ function p2EnterAlone(where: { bld: number } | { posti: Record<string, string> }
   let data: HouseData;
   let enemies = false;
   if (b) {
-    const made = makeBuilding(b, ow);
+    const made = makeBuilding(b, ow, "pieno" in where && where.pieno);
     room = made.w;
     data = made.data;
     enemies = made.enemies;
@@ -2151,7 +2224,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
     const rng = new Rng(hashKey(key) ^ Math.floor(profile.tempo));
     loot = rollLoot(tier, () => rng.next(), rich);
     // materiali della forgia: vanno nella sacca a parte, la finestra del baule li mostra
-    for (const m of forgia().chestMats(tier, () => rng.next())) loot.items.push(m);
+    for (const m of forgia().chestMats(tier, () => rng.next(), !!pianoDi(insideBld?.id))) loot.items.push(m);
     if (profile.bauli[key] === undefined) {
       profile.bauli[key] = profile.tempo;
       if (!outside || insideBld) daily({ kind: "baule" });
@@ -5357,6 +5430,14 @@ function handleEvents(events: GameEvent[]) {
       }
       // rivincite: ogni vittoria conta, il boss torna un grado più forte; il tempo migliore resta nel bestiario
       if (e.boss && !tower && !guestTower) bossWin(e);
+      const giu = e.elite ? pianoDi(insideBld?.id)?.p : null;
+      if (giu && e.ename === giu.guardia?.name && prendiSigillo(profile, giu.n)) {
+        hud.flash(`Sigillo di ${e.ename}!`, "ult");
+        play("vittoria");
+        const no = chiuso(profile, giu.n + 1);
+        toast(no ? `La scala è libera, ma ${SOTTO[giu.n].name} non si apre ancora. ${no}` : `La scala per ${SOTTO[giu.n].name} è aperta`, 5, giu.color);
+        saveProfile(profile);
+      }
       if (e.elite) profile.stat.elite = (profile.stat.elite ?? 0) + 1;
       // ogni boss lascia il suo cucciolo, una volta sola (anche a chi lo aveva già battuto prima)
       if (e.boss && !tower && !guestTower) {
@@ -5405,6 +5486,8 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "misterioso") openMystery();
         else if (e.what === "carovana") caravanThanks();
         else if (e.what === "albo") openBestiary();
+        else if (e.what === "fondatori") openSotto();
+        else if (e.what === "discesa" && insideBld) vaiSotto(insideBld.id + 1);
         else if (e.what === "targa") openTarga(e.name ?? "");
         else if (e.what === "stanza") saveWorld();
         else if (e.what === "freccette") openInnGames();
@@ -5705,6 +5788,16 @@ function onHostMsg(m: Msg) {
       const posti = m.posti && typeof m.posti === "object" ? m.posti : {};
       p2EnterAlone({ posti });
     }
+  } else if (m.t === "sotto") {
+    // l'amico scende nei sotterranei dal pozzo, o di un piano da dov'è: chi ospita resta dov'è
+    const s = pianoDi(m.bld);
+    if (!s) return;
+    const da = p2Room ? p2Room.bld : world?.p2 && outside ? insideBld : null;
+    const qui = pianoDi(da?.id);
+    if (qui ? m.bld !== da!.id + 1 : da || p2Room) return;
+    if (p2Room) p2LeaveRoom();
+    else if (world?.p2 && outside) p2LeaveInside();
+    p2EnterAlone({ bld: m.bld, pieno: !!m.pieno });
   } else if (m.t === "esci") {
     // l'amico esce da solo: chi ospita resta dov'è
     if (p2Room) p2LeaveRoom();

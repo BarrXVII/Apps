@@ -1,5 +1,6 @@
 // Gli interni degli edifici del mondo: case abbandonate, chiese e torri. Ogni edificio ha sempre
 // la stessa pianta (seme fisso), con i suoi mostri e i suoi bauli. Si entra dalla porta in basso.
+import { generaSotto, pianoDi } from './sotterranei';
 import { FLOOR, WALL, type PropSpot, type Spawn } from './dungeon';
 import { ENEMY_BY_ID } from './enemies';
 import type { Deco, Furn, HouseData } from './house';
@@ -159,6 +160,7 @@ export const bldChestKey = (b: number, i: number) => `b${b}-${i}`;
 
 /** La pianta di un edificio. `withEnemies` false se è stato ripulito da poco. */
 export function generateInterior(b: Building, withEnemies: boolean, bossDown = false): HouseData {
+  if (pianoDi(b.id)) return generaSotto(b, withEnemies, bossDown);
   if (b.kind === 'grotta') return generateCave(b, withEnemies, bossDown);
   const rng = new Rng(0x1e7 + b.id * 7919);
   const W = b.kind === 'chiesa' ? 19 : b.kind === 'torre' ? 17 : 20;

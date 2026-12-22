@@ -5,7 +5,7 @@
  */
 import { PET_BY_ID, type PetSpecies } from '../game/pets';
 
-type Shape = 'felino' | 'canino' | 'cinghiale' | 'roditore' | 'corvo' | 'gufo' | 'drago' | 'ragno' | 'scorpione' | 'fungo' | 'verme' | 'pietra' | 'troll' | 'teschio';
+type Shape = 'felino' | 'canino' | 'cinghiale' | 'roditore' | 'corvo' | 'gufo' | 'drago' | 'ragno' | 'scorpione' | 'fungo' | 'verme' | 'pietra' | 'troll' | 'teschio' | 'automa';
 
 const SHAPES: Record<Shape, string[]> = {
   felino: [
@@ -176,6 +176,20 @@ const SHAPES: Record<Shape, string[]> = {
     '..kffffffk..',
     '...kkkkkk...',
   ],
+  automa: [
+    '...kk..kk...',
+    '..kcakkack..',
+    '...kakkak...',
+    '..kkkaakkk..',
+    '.kbccccccbk.',
+    'kaaaaaaaaaak',
+    'kakeekkeekak',
+    'kakewkkewkak',
+    'kaaaaaaaaaak',
+    'kbakbkkbkabk',
+    '.kbaffffabk.',
+    '..kkkkkkkk..',
+  ],
   pietra: [
     '..kk.ff.kk..',
     '.kbbkffkbbk.',
@@ -208,7 +222,7 @@ const SHAPES: Record<Shape, string[]> = {
 
 const SHAPE_OF: Record<PetSpecies, Shape> = {
   lupo: 'canino', corvo: 'corvo', gatto: 'felino', cinghiale: 'cinghiale', gufo: 'gufo', draghetto: 'drago', ares: 'felino',
-  ratto: 'roditore', ossa: 'teschio', ragnetta: 'ragno', scorpione: 'scorpione', wyrm: 'drago', fungo: 'fungo', golem: 'pietra', troll: 'troll', quarzo: 'pietra', verme: 'verme',
+  ratto: 'roditore', ossa: 'teschio', ragnetta: 'ragno', scorpione: 'scorpione', wyrm: 'drago', fungo: 'fungo', golem: 'pietra', troll: 'troll', quarzo: 'pietra', verme: 'verme', chiavetta: 'automa',
 };
 
 /** colori dell'icona: [pelo, scuro, chiaro, occhio] (forma base) e quelli della forma evoluta */
@@ -230,6 +244,7 @@ const PAL: Record<PetSpecies, [string, string, string, string]> = {
   troll: ['#4a8aa0', '#2a5a6a', '#8ac0c8', '#ffd23f'],
   quarzo: ['#9a8a9a', '#6a5a6a', '#c8b8c8', '#ff7ad8'],
   verme: ['#c8a0e0', '#e0b040', '#f0dcff', '#2a1030'],
+  chiavetta: ['#e0966a', '#8a4a2c', '#f8c8a0', '#8fe8ff'],
 };
 const PAL_EVO: Partial<Record<PetSpecies, [string, string, string, string]>> = {
   lupo: ['#c8d4e0', '#5a7090', '#f4f8ff', '#7ae8ff'],
@@ -249,6 +264,7 @@ const PAL_EVO: Partial<Record<PetSpecies, [string, string, string, string]>> = {
   troll: ['#2e7a6a', '#1a4a40', '#7ac0a8', '#e8ff7a'],
   quarzo: ['#e8d8f0', '#a07ab8', '#ffffff', '#ff7ad8'],
   verme: ['#a878d0', '#ffd23f', '#f0dcff', '#ffe07a'],
+  chiavetta: ['#d8dce8', '#b8803c', '#ffffff', '#5ad8ff'],
 };
 
 const cache = new Map<string, string>();

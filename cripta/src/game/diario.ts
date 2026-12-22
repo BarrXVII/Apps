@@ -32,6 +32,7 @@ import { BOSS_CUB, PET_BY_ID, type PetSpecies } from './pets';
 import { NPCS, QUESTS } from './quests';
 import { fmtTime, rankLabel } from './rematch';
 import type { Profile } from './save';
+import { SOTTO } from './sotterranei';
 import { contaCimeli, salaDi } from './sala';
 import { BIVIO_BY_ID, CLUES, ENDING_BY_ID, SECRET } from './story';
 import { ARMA_BY_ID } from './weapons';
@@ -113,6 +114,7 @@ const RIGA_BOSS: Record<string, string> = {
   'boss-verme': 'La sabbia si è richiusa sopra di lui, e questa volta è rimasta ferma.',
   'boss-ares': 'Le braci si sono abbassate. Mi ha guardato come fanno i gatti: tornerà quando vorrà lui.',
   'boss-golem': 'Il cuore di lava si è fatto scuro, poi freddo. Ci ho posato sopra la mano.',
+  'boss-custode': 'La lanterna nel petto si è abbassata piano. In mano gli è rimasta solo la forma di una chiave.',
   'boss-vigilio': 'Il Re Senza Sepolcro in ginocchio. Trecento anni, e poi quest’attimo.',
 };
 /** Una riga per ogni bestia da sella, il giorno in cui arriva in stalla. */
@@ -196,6 +198,31 @@ export const REGOLE: Regola[] = [
     trova: (p) => soglia(p.torre?.best, [1, 5, 10, 20, 30, 50, 100]),
     ricorda: (p) => [squadra(p)],
     testo: ([n], v) => (num(n) === 1 ? { titolo: 'La Torre dell’Infinito', testo: `Ho varcato il portone della torre che non finisce.${chi(v.x?.[0])}`, icona: { px: 'torre' } } : { titolo: `Torre dell’Infinito, piano ${n}`, testo: `Da quassù non si vede né la cima né il fondo. Piano ${n}.${chi(v.x?.[0])}`, icona: { px: 'torre' } }),
+  },
+  {
+    id: 'sotto',
+    cap: 'luoghi',
+    trova: (p) => Array.from({ length: p.sotto?.fondo ?? 0 }, (_, i) => String(i + 1)),
+    testo: ([n]) => {
+      const s = SOTTO[num(n) - 1];
+      const t = [
+        'Sotto il pozzo dei Fondatori non c’era acqua: c’era una scala. In fondo, canali di mattoni e qualcosa di bianco che nuotava.',
+        'Pareti intere di loculi, un nome per ognuno. Le candele si sono accese al mio passaggio, una dopo l’altra.',
+        'Il caldo prima, poi il rumore: magli che battono da trecento anni senza nessuno che li fermi.',
+        'Statue senza volto, in fila. In fondo una porta tonda, e davanti alla porta qualcuno che aspettava una chiave.',
+      ];
+      return s ? { titolo: s.name, testo: t[s.n - 1], icona: { px: 'torre' } } : null;
+    },
+  },
+  {
+    id: 'sigillo',
+    cap: 'battaglie',
+    trova: (p) => (p.sotto?.sigilli ?? []).map(String),
+    ricorda: (p) => [squadra(p)],
+    testo: ([n], v) => {
+      const g = SOTTO[num(n) - 1]?.guardia;
+      return g ? { titolo: `Il sigillo di ${g.name}`, testo: `Teneva la scala per scendere ancora. Adesso il sigillo è mio, e la scala è libera.${chi(v.x?.[0])}`, icona: { px: 'lucchetto' } } : null;
+    },
   },
   // ── compagni ed eroi ──
   {

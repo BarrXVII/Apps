@@ -168,10 +168,10 @@ export class Forgia {
   }
 
   /** Cosa c'è in più in un baule (si mescola al bottino: la finestra del baule lo mostra). */
-  chestMats(tier: number, rnd: () => number) {
+  chestMats(tier: number, rnd: () => number, sotto = false) {
     const w = this.host.world();
     const region = w && w.d === this.host.map ? regionOf(this.host.map, w.hero.x, w.hero.z) : undefined;
-    return materialDrops('baule', tier, rnd, region);
+    return materialDrops(sotto ? 'sotterraneo' : 'baule', tier, rnd, region);
   }
 
   // ───────────────────────── la forgia ─────────────────────────
