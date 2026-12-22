@@ -93,6 +93,8 @@ export type Weapon =
   | 'liuto'
   | 'balestra'
   | 'ventaglio'
+  /** il Maglio di Ottone: una serratura di bronzo sul manico */
+  | 'serratura'
   /** a mani nude (solo per gli NPC) */
   | 'nessuna';
 

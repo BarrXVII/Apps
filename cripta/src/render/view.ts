@@ -8,6 +8,7 @@ import { retroizeScene } from './retro';
 import { creaFiamma, tempoFiamme } from './fiamma';
 import { storyBuilding } from '../game/storymap';
 import { muraCripta } from './cripta';
+import { altezzaVista, fuori, inquadra, type Quadro } from './inquadra';
 import { campioniGrotta, preparaGrotta } from './grotta';
 import { generateInterior } from '../game/interiors';
 import { campioniLiquidi } from './acqua';
@@ -3025,6 +3026,43 @@ export class GameView {
     void dt;
   }
 
+  /** inquadratura dei boss: dove si vuole arrivare e dove si è (inquadra.ts) */
+  private quadro: Quadro = { k: 1, x: 0, z: 0 };
+  private quadroMeta: Quadro = { k: 1, x: 0, z: 0 };
+  private quadroT = 0;
+  /** Boss sveglio e vicino: la camera si allarga e si sposta quel che serve per vederlo dalla testa ai piedi. */
+  private quadroBoss(w: World, real: number, attivo: boolean): Quadro {
+    const h = w.hero, q = this.quadro;
+    this.quadroT -= real;
+    if (this.quadroT <= 0) {
+      this.quadroT = 0.15;
+      let b: Unit | null = null, bd = 13;
+      if (attivo && !h.dead)
+        for (const u of w.units) {
+          if (!u.boss || u.dead || !u.awake || u.defId === BARRU) continue;
+          const d = Math.hypot(u.x - h.x, u.z - h.z);
+          if (d < bd) (bd = d), (b = u);
+        }
+      const rig = b && this.units.get(b.id)?.rig;
+      if (b && rig) {
+        const t = Math.tan((this.camera.fov * Math.PI) / 360), A = this.camera.aspect;
+        const D = Math.min(24, Math.max(11.5, 8.6 / (2 * t * A))) * this.zoom;
+        const vera = ((rig.root.userData.alta as number | undefined) ??= altezzaVista(rig.root));
+        // la punta di una coda lunghissima può uscire: conta il corpo
+        const alto = Math.min(rig.height * 1.5, Math.max(rig.height, vera)) * (b.scale || 1) * 1.05;
+        const m = this.quadroMeta;
+        // si tiene il quadro di prima finché va ancora bene: la camera non insegue ogni passo del boss
+        if (m.k === 1 || fuori(m, b.x - h.x, b.z - h.z, alto, b.r * 1.5, D, t, A) > 0.03 || m.k > 1.4) this.quadroMeta = inquadra(b.x - h.x, b.z - h.z, alto, b.r * 1.5, D, t, A);
+      } else this.quadroMeta = { k: 1, x: 0, z: 0 };
+    }
+    const m = this.quadroMeta, f = Math.min(1, real * (m.k > q.k ? 2.6 : 1.3));
+    q.k += (m.k - q.k) * f;
+    q.x += (m.x - q.x) * f;
+    q.z += (m.z - q.z) * f;
+    if (m.k === 1 && Math.abs(q.k - 1) + Math.abs(q.x) + Math.abs(q.z) < 0.004) (q.k = 1), (q.x = q.z = 0);
+    return q;
+  }
+
   private frameGame(dt: number, w: World, real = dt) {
     const h = w.hero;
     const t = this.time;
@@ -3041,8 +3079,9 @@ export class GameView {
     const gdz = this.barruFx.camZ - h.z;
     // al massimo 3 unità verso di lui: l'eroe resta sempre ben dentro lo schermo
     const gm = gs * Math.min(0.4, 3 / Math.max(0.01, Math.hypot(gdx, gdz)));
-    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x + gdx * gm + this.rideX) - this.camTarget.x) * follow;
-    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z + gdz * gm + this.rideZ) - this.camTarget.z) * follow;
+    const bq = this.quadroBoss(w, real, !cine && !hc && gk < 0.05);
+    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x + gdx * gm + bq.x + this.rideX) - this.camTarget.x) * follow;
+    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z + gdz * gm + bq.z + this.rideZ) - this.camTarget.z) * follow;
     // in sella la camera guarda un po' avanti, dove si sta andando (morbida: niente frustate nelle curve)
     this.rideK += ((cine ? 0 : this.cavalli.alto(h.id)) - this.rideK) * Math.min(1, real * 2.6);
     const ahead = this.rideK * (h.moving ? 1.7 : 0);
@@ -3057,7 +3096,7 @@ export class GameView {
     // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
     this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
     const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42) * (1 + this.rideK * 0.1);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42) * (cine ? 1 : bq.k) * (1 + this.rideK * 0.1);
     const elev = ((55 - pk * 24) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;

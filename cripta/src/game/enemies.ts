@@ -72,7 +72,7 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'salamandra', name: 'Salamandra cieca', ai: 'mischia', hp: 125, atk: 16, def: 8, spd: 3.9, rate: 1.0, range: 1.2, radius: 0.44, coins: 4, from: 99, weight: 0, color: '#e8cfc8', accent: '#e0607a', shape: 'salamandra' },
   { id: 'ossario', name: 'Mucchio d’ossa', ai: 'melma', hp: 190, atk: 17, def: 12, spd: 2.2, rate: 0.8, range: 1.2, radius: 0.5, coins: 4, from: 99, weight: 0, color: '#dccfae', accent: '#ffcf7a', shape: 'ossario' },
   { id: 'lanterna', name: 'Lanterna errante', ai: 'distanza', hp: 95, atk: 16, def: 10, spd: 2.9, rate: 0.6, range: 6, radius: 0.34, coins: 4, from: 99, weight: 0, color: '#8a6a3a', accent: '#ffb84a', shape: 'lanterna' },
-  { id: 'automa', name: 'Automa di bronzo', ai: 'carica', hp: 310, atk: 24, def: 26, spd: 2.3, rate: 0.6, range: 1.4, radius: 0.52, coins: 6, from: 99, weight: 0, color: '#b07a3c', accent: '#ffb04a', shape: 'automa' },
+  { id: 'automa', name: 'Automa di bronzo', ai: 'carica', hp: 270, atk: 24, def: 24, spd: 2.3, rate: 0.6, range: 1.4, radius: 0.52, coins: 6, from: 99, weight: 0, color: '#b07a3c', accent: '#ffb04a', shape: 'automa' },
   { id: 'fantasma', name: 'Anima errante', ai: 'volante', hp: 100, atk: 15, def: 20, spd: 3.4, rate: 0.9, range: 1.0, radius: 0.4, coins: 4, from: 11, weight: 4, color: '#b8e0ff', accent: '#3d5a80', shape: 'fantasma' },
 ];
 
