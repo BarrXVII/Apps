@@ -207,8 +207,8 @@ void main() {
     bool vento = (f > 0.5 && f < 1.5) || (f > 4.5 && f < 5.5);
     if (vento) {
       float lag = testa - 0.05;
-      float orlo = smoothstep(0.0, 0.16, v) * (1.0 - smoothstep(0.72, 1.0, v));
-      float bande = smoothstep(0.42, 0.56, n.b * 0.55 + 0.45 * (0.5 + 0.5 * sin(v * 24.0 + seme * 40.0)));
+      float orlo = smoothstep(0.3, 0.36, v) * (1.0 - smoothstep(0.9, 0.95, v));
+      float bande = smoothstep(0.5, 0.55, n.b * 0.55 + 0.45 * (0.5 + 0.5 * sin(v * 24.0 + seme * 40.0)));
       a = bande * orlo * smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(lag - 0.12, lag, u));
       a *= smoothstep(eta * 1.5 - 0.05, eta * 1.5 + 0.03, n.r * 0.55 + m.g * 0.35);
       col = vTinta;
@@ -488,7 +488,7 @@ export class Fendenti {
     const da = centro - (senso * arco) / 2;
     const forma = tipo === 'artigli' ? FORMA.solchi : FORMA.colpo;
     this.strato(forma, o.x, y, o.z, quota, f, l, r, senso * arco, da, rit, dur, erode, largo, peso, 1, 0.08, this.c1, this.c2);
-    if (!this.leggero && tipo !== 'artigli') this.strato(FORMA.vento, o.x, y, o.z, quota, f, l, r, senso * arco, da, rit + 0.01, dur * 1.1, erode * 0.8, largo, peso, 0.4 + 0.12 * peso, 0, this.c3, this.c3);
+    if (!this.leggero && tipo !== 'artigli') this.strato(FORMA.vento, o.x, y, o.z, quota, f, l, r, senso * arco, da, rit + 0.01, dur * 1.1, erode * 0.8, largo, peso, 0.34 + 0.1 * peso, 0, this.c3, this.c3);
     // faville: ci sono già quando la lama parte, e corrono nel suo verso
     const n = Math.round((3 + 7 * peso) * (this.leggero ? 0.5 : 1));
     for (let i = 0; i < n; i++) {

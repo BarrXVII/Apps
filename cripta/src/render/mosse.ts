@@ -234,7 +234,7 @@ const vesper: Terna = [
       [0.46, { ...T(-1.2, -0.7, -0.4), ...C(-7.2, 0.3, 0.12, 0.14, 0), ...piedi(-0.6, 0.6, 0.14) }, 'esce'],
       [0.8, { ...T(-1.2, 1.1, 0.6), ...A(-1.2, 0.8), ...C(-Math.PI * 2 + 0.95, 0.12, 0, 0.06), ...piedi(-0.35, 0.4, 0.1), anche: 0.75 }],
     ],
-    tagli: [{ tipo: 'giro', da: 0.03, largo: 0.46, r: 1.0, centro: 0.4, durata: 0.24 }],
+    tagli: [{ tipo: 'giro', da: 0.02, largo: 0.46, r: 1.0, centro: -0.9, durata: 0.24 }],
   }),
 ];
 
@@ -397,7 +397,7 @@ const zaira: Terna = [
       [0.58, { ...T(-1.4, -0.4, -0.2), ...A(-2.6, -0.5), ...C(-12.9, 0.22, 0.12, 0.12, 0), ...piedi(-0.75, 0.6) }, 'esce'],
       [0.85, { ...T(-1.3, -1.0, 0), ...A(-0.5, -0.5), ...C(-Math.PI * 4 - 0.4, 0.04, 0, 0.02), ...piedi(-0.05, 0.1), anche: 0.75 }],
     ],
-    tagli: [{ tipo: 'giro', da: 0.03, incl: 0.2, largo: 0.4, durata: 0.2 }, { tipo: 'giro', da: 0.24, incl: -0.24, largo: 0.4, r: 1.05, durata: 0.2, muto: true }],
+    tagli: [{ tipo: 'giro', da: 0.02, incl: 0.2, centro: -0.9, largo: 0.4, durata: 0.2 }, { tipo: 'giro', da: 0.24, incl: -0.24, largo: 0.4, r: 1.05, durata: 0.2, muto: true }],
   }),
 ];
 

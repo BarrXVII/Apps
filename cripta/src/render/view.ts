@@ -3384,7 +3384,6 @@ export class GameView {
       const sky = Math.abs(pts[i][1] - pts[i - 1][1]) > 4 && Math.abs(pts[i][0] - pts[i - 1][0]) < 1;
       const [px, pz] = sky ? pts[i - 1] : pts[i];
       this.impact(px, pz, color, true);
-      this.ring(px, pz, 0.9, color);
     }
     this.trauma = Math.min(1, this.trauma + 0.12);
   }
@@ -4644,9 +4643,20 @@ export class GameView {
       // attacco base con l'aspetto del suo eroe: animazione e scia proprie
       if (p.look) {
         animateShot(p, o, dt, (q) => {
+          // la scia è un filo di luce: di faville ne bastano poche
+          if (Math.random() > 0.3) return;
           if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
           this.particles.push(q);
         });
+        // un tratto a punta per ogni pezzo di strada: sovrapposti fanno una coda che si assottiglia
+        const ux = (o.userData.fx as number | undefined) ?? o.position.x, uy = (o.userData.fy as number | undefined) ?? o.position.y, uz = (o.userData.fz as number | undefined) ?? o.position.z;
+        const fatto = Math.hypot(o.position.x - ux, o.position.y - uy, o.position.z - uz);
+        if (fatto > 0.22 || o.userData.fx === undefined) {
+          if (fatto > 0.22 && fatto < 2 && o.visible) this.fendenti.scheggia((ux + o.position.x) / 2, (uy + o.position.y) / 2, (uz + o.position.z) / 2, o.position.x - ux, o.position.y - uy, o.position.z - uz, fatto * 0.95, 0.045, 0.17, p.color);
+          o.userData.fx = o.position.x;
+          o.userData.fy = o.position.y;
+          o.userData.fz = o.position.z;
+        }
         continue;
       }
       if (p.kind === 'tornado') o.children[0].rotation.y += dt * 14;

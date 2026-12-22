@@ -136,8 +136,8 @@ function addChannel(g: THREE.Group, pts: THREE.Vector3[], r: number, color: stri
   const segs = (pts.length - 1) * 2;
   for (const [rr, c, op] of [
     [r, '#ffffff', 1],
-    [r * 2.8, color, 0.75],
-    [r * 6.5, color, 0.24],
+    [r * 2.1, color, 0.7],
+    [r * 3.6, color, 0.16],
   ] as [number, string, number][]) {
     const m = add(c, op);
     m.userData.base = op;
@@ -1406,8 +1406,8 @@ export class SkillFx {
     // due varianti del canale: si alternano nei primi istanti (ricaduta del fulmine)
     for (let v = 0; v < 2; v++) {
       const sg = new THREE.Group();
-      const main = jaggedPath(from, to, Math.max(6, Math.round(len * 2.2)), len * 0.09);
-      addChannel(sg, main, 0.05 * w, color);
+      const main = jaggedPath(from, to, Math.max(6, Math.round(len * 2.2)), len * 0.075);
+      addChannel(sg, main, 0.026 * w, color);
       const nb = o.branches ?? Math.round(2 + len * 0.4);
       for (let i = 0; i < nb; i++) {
         const at = 1 + Math.floor(Math.random() * (main.length - 3));
@@ -1418,14 +1418,14 @@ export class SkillFx {
         const end = p.clone().addScaledVector(dir, bl);
         end.y = Math.max(0.15, end.y);
         const br = jaggedPath(p, end, 5, bl * 0.14);
-        addChannel(sg, br, 0.026 * w, color);
+        addChannel(sg, br, 0.014 * w, color);
         // un ramo su due si biforca ancora
         if (Math.random() < 0.5) {
           const q = br[2];
           const d2 = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.4, -0.2, (Math.random() - 0.5) * 1.4)).normalize();
           const e2 = q.clone().addScaledVector(d2, bl * 0.5);
           e2.y = Math.max(0.12, e2.y);
-          addChannel(sg, jaggedPath(q, e2, 4, bl * 0.1), 0.016 * w, color);
+          addChannel(sg, jaggedPath(q, e2, 4, bl * 0.1), 0.009 * w, color);
         }
       }
       // bagliori sui gomiti del canale principale
@@ -1439,11 +1439,11 @@ export class SkillFx {
       strikes.push(sg);
     }
     // alone attorno a tutto il fulmine
-    const halo = glowSprite(glowTex(), color, len * 0.55, 0.35);
+    const halo = glowSprite(glowTex(), color, len * 0.3, 0.14);
     halo.position.lerpVectors(from, to, 0.5);
     g.add(halo);
     this.host.scene.add(g);
-    this.fades.push({ obj: g, t: 0, max: 1.0, fn: (_o, k) => {
+    this.fades.push({ obj: g, t: 0, max: 0.42, fn: (_o, k) => {
       if (k < 0.45) {
         // sfarfallio e ricaduta: le due varianti si alternano, l'intensità salta
         const which = Math.random() < 0.5 ? 0 : 1;
