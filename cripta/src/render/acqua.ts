@@ -127,6 +127,17 @@ const LIQUIDI = {
     c = mix(c, mix(diffuse, vec3(1.0, 0.75, 0.3), 0.35 + 0.35 * respiro) * 1.25, fess * (0.55 + 0.45 * respiro));
     c = mix(c, vec3(0.3, 0.27, 0.26), step(0.84, id) * 0.5 * (1.0 - fess));
     diffuseColor = vec4(c * (0.35 + 0.65 * uVita), diffuseColor.a);`,
+  // lava: croste scure che galleggiano e si spaccano, il bianco caldo nelle correnti
+  lava: `
+    vec2 p = floor(vL.xy * 32.0) / 32.0 + uFase;
+    vec2 w = p + vec2(ru(p * 1.4 + t * 0.1), ru(p * 1.4 + 7.0 - t * 0.08)) * 1.1;
+    float n = ru(w * 2.1 - t * 0.09) * 0.6 + ru(w * 5.3 + t * 0.13) * 0.4;
+    float crosta = smoothstep(0.54, 0.62, n);
+    float cald = smoothstep(0.5, 0.26, n);
+    vec3 c = mix(diffuse, vec3(1.0, 0.5, 0.08), cald) * (0.95 + 0.15 * sin(t * 1.3 + n * 9.0));
+    c = mix(c, vec3(0.13, 0.045, 0.03) * (0.6 + ru(p * 14.0) * 0.8), crosta * 0.92);
+    c *= 1.0 - 0.45 * smoothstep(0.86, 1.0, length(vL.xy) / uRaggio);
+    diffuseColor = vec4(c * 0.8, diffuseColor.a);`,
   // cascata: lamine d'acqua che si rompono in fili e schiuma scendendo
   cascata: `
     vec2 p = floor(vec2(vUvL.x * uRaggio, (1.0 - vUvL.y) * 2.6) * 34.0) / 34.0;

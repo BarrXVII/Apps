@@ -1365,8 +1365,10 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         const R = 2.15 + (i % 3) * 0.24;
         F.pezzo(masso(i + 120, 0.36 + (i % 4) * 0.07, 0.34 + (i % 3) * 0.12, 0.34, 11), x + Math.cos(a) * R, 0.66 - (i % 3) * 0.2, z + Math.sin(a) * R, i % 2 ? '#3a2a26' : '#58423a', { ry: i, f: 'pietra', p: { giu: 0.6, su: 1.3 } });
       }
-      luci.pezzo(rullo(1.78, 1.78, 0.04, 14), x, 0.24, z, '#ff5a1a', { k: 0.95 });
-      for (let i = 0; i < 6; i++) luci.pezzo(new THREE.CircleGeometry(0.28 + (i % 3) * 0.13, 7).rotateX(-Math.PI / 2), x + Math.cos(i * 1.9) * (0.5 + (i % 2) * 0.55), 0.27 + i * 0.002, z + Math.sin(i * 1.9) * (0.5 + (i % 2) * 0.55), i % 2 ? '#ffb43a' : '#ff8a2a', {});
+      const lava = new THREE.Mesh(new THREE.CircleGeometry(1.8, 28), materialeLiquido('lava', '#ff4a10', 1.8));
+      lava.rotation.x = -Math.PI / 2;
+      lava.position.set(x, 0.27, z);
+      group.add(lava);
       for (let i = 0; i < 5; i++) luci.pezzo(ramo([[Math.cos(i * 1.3) * 2.35, 0.62, Math.sin(i * 1.3) * 2.35], [Math.cos(i * 1.3 + 0.08) * 2.7, 0.3, Math.sin(i * 1.3 + 0.08) * 2.7], [Math.cos(i * 1.3) * 3.1, 0.02, Math.sin(i * 1.3) * 3.1]], [0.07, 0.06, 0.02], 4), x, 0, z, '#ff7a22', {});
       for (let k = 0; k < 4; k++) smoke.push({ x: x + (rnd() - 0.5) * 2, y: 0.3, z: z + (rnd() - 0.5) * 2, color: '#6a5a50' });
     }
