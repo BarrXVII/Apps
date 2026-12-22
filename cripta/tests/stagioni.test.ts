@@ -134,3 +134,25 @@ describe('la musica segue il gioco', () => {
     expect(vai(u, 1, { nemici: 3, vita: 0.8 }).ovatta).toBe(0);
   });
 });
+
+describe('gli addobbi della festa', () => {
+  it('non stanno mai sulla Torre, sulla stalla, sull’orto né in mezzo alle strade', async () => {
+    const { pianta, vietato } = await import('../src/render/addobbi');
+    const { VILLAGE: V } = await import('../src/game/overworld');
+    const d = generateOverworld();
+    const { volta, portali } = pianta(d, V.x + 0.5, V.y + 0.5);
+    expect(volta).toHaveLength(8);
+    expect(portali.length).toBeGreaterThan(8);
+    for (const p of [...volta, ...portali.flat()]) {
+      expect(vietato(d, p.x, p.z), `${p.x},${p.z}`).toBe(false);
+      const k = d.obj[Math.floor(p.z) * d.w + Math.floor(p.x)];
+      expect(k === O.NULLA || k >= O.DECOR).toBe(true);
+    }
+    // i pali dei portali lasciano libere le tre corsie della strada
+    for (const [a, b] of portali) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(4);
+    for (const s of postiStagione(d)) expect(vietato(d, s.x + 0.5, s.y + 0.5), `${s.x},${s.y}`).toBe(false);
+    expect(vietato(d, d.stalla.x0 + 3, d.stalla.y0 + 2)).toBe(true);
+    expect(vietato(d, d.orto.x0 + 3, d.orto.y0 + 2)).toBe(true);
+    expect(vietato(d, d.watchtower.x0 + 3, d.watchtower.y0 + 3)).toBe(true);
+  });
+});

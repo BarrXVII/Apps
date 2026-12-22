@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { O, type OverworldData } from '../game/overworld';
+import { STABLE_H, STABLE_W, YARD_H } from '../game/stalla';
+import { VEDETTA_SIDE } from '../game/vedetta';
 import type { FestaId } from '../game/calendar';
 import { BANCO } from '../game/schedule';
 import { blocco, fattoMat, Forme, masso, ramo, tornito } from './forme';
@@ -14,6 +16,64 @@ import { glowMat, glowTex } from './fxtex';
 
 const CORIANDOLI = 130;
 const CIELO = 26;
+
+/** Dove non si mette nessun addobbo: Torre di Guardia con la scala, stalla col cortile, orto. */
+export function vietato(d: OverworldData, x: number, z: number, m = 0.6): boolean {
+  const in_ = (x0: number, z0: number, x1: number, z1: number) => x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m;
+  const t = d.watchtower, s = d.stalla, o = d.orto;
+  return (!!t && in_(t.stairX, t.y0, t.x0 + VEDETTA_SIDE, t.y0 + VEDETTA_SIDE + 1)) || (!!s && in_(s.x0, s.y0, s.x0 + STABLE_W, s.y0 + STABLE_H + YARD_H)) || (!!o && in_(o.x0, o.y0, o.x0 + o.w, o.y0 + o.h));
+}
+
+type Punto = { x: number; z: number };
+/** I pali della festa: gli otto attorno alla piazza e le coppie dei portali lungo le quattro strade. */
+export function pianta(d: OverworldData, cx: number, cz: number): { volta: Punto[]; portali: [Punto, Punto][] } {
+  const libero = (p: Punto) => {
+    const k = d.obj[Math.floor(p.z) * d.w + Math.floor(p.x)];
+    return (k === O.NULLA || k >= O.DECOR) && !vietato(d, p.x, p.z);
+  };
+  const volta = Array.from({ length: 8 }, (_, k) => {
+    const a = (k * Math.PI) / 4 + Math.PI / 8;
+    return { x: cx + Math.cos(a) * 12.6, z: cz + Math.sin(a) * 12.6 };
+  });
+  const portali: [Punto, Punto][] = [];
+  for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]])
+    for (const r of [19, 26, 33, 40]) {
+      const px = cx + dx * r, pz = cz + dz * r;
+      const p1 = { x: px + dz * 2.35, z: pz + dx * 2.35 }, p2 = { x: px - dz * 2.35, z: pz - dx * 2.35 };
+      if (libero(p1) && libero(p2)) portali.push([p1, p2]);
+    }
+  return { volta, portali };
+}
+
+/** posizione dell'eroe sullo schermo (-1..1) e mezze misure del buco, comune a tutti gli addobbi alti */
+const uEroe = { value: new THREE.Vector4(9, 9, 0.1, 0.2) };
+/**
+ * Fili, bandierine e lampadine che passerebbero davanti all'eroe si diradano fino a sparire: un
+ * ovale attorno a lui resta sempre libero. Vale solo sopra le teste (i pali e il banco no).
+ */
+function buca<T extends THREE.Material>(m: T): T {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uEroe = uEroe;
+    sh.vertexShader = 'varying vec3 vBuca;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  {
+    vec4 bq = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      bq = instanceMatrix * bq;
+    #endif
+    vBuca = vec3(gl_Position.xy / gl_Position.w, (modelMatrix * bq).y);
+  }`);
+    sh.fragmentShader = 'varying vec3 vBuca;\nuniform vec4 uEroe;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  {
+    vec2 bd = (vBuca.xy - uEroe.xy) / uEroe.zw;
+    float bk = dot(bd, bd);
+    // retino fine: niente trasparenze da ordinare
+    float br = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    if (vBuca.z > 2.1 && bk < 0.55 + 0.45 * br) discard;
+  }`);
+  };
+  m.customProgramCacheKey = () => 'buca';
+  return m;
+}
 
 interface Luce {
   x: number;
@@ -49,6 +109,8 @@ export class Addobbi {
   private corP = new Float32Array(CORIANDOLI * 4);
   private cielo: THREE.InstancedMesh | null = null;
   private cieloP = Array.from({ length: CIELO }, () => ({ x: 0, y: -9, z: 0, s: 1, v: 0.5 }));
+  private v = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
   private o = new THREE.Object3D();
   private c = new THREE.Color();
   private cx = 0;
@@ -69,6 +131,7 @@ export class Addobbi {
     this.solidi = [];
     this.punti = [];
     const legno = new Forme();
+    const fili = new Forme();
     const bandiere: { x: number; y: number; z: number; ry: number; s: number; c: string }[] = [];
     let ci = 0;
     const notte = f === 'lanterne' || f === 'ceppo';
@@ -82,7 +145,7 @@ export class Addobbi {
       const m = Math.max(4, Math.round(len / 2));
       for (let i = 0; i <= m; i++) corda.push(at(i / m));
       const [x0, y0, z0] = corda[0];
-      legno.pezzo(ramo(corda.map(([x, y, z]) => [x - x0, y - y0, z - z0]), corda.map(() => 0.018), 3), x0, y0, z0, '#4a3626', { ombra: false });
+      fili.pezzo(ramo(corda.map(([x, y, z]) => [x - x0, y - y0, z - z0]), corda.map(() => 0.018), 3), x0, y0, z0, '#4a3626', { ombra: false });
       for (let i = 1; i < n; i++) {
         const [x, y, z] = at(i / n);
         const col = cols[ci++ % cols.length];
@@ -98,17 +161,8 @@ export class Addobbi {
       // nastro a spirale coi colori della festa
       for (let k = 0; k < 9; k++) legno.pezzo(blocco(0.17, 0.09, 0.03, 0.01), x + Math.sin(k * 0.9) * 0.085, 0.5 + (k / 9) * (h - 0.8), z + Math.cos(k * 0.9) * 0.085, cols[k % 2], { ry: k * 0.9, rz: 0.35, ombra: false });
     };
-    const libero = (x: number, z: number) => {
-      const i = Math.floor(z) * d.w + Math.floor(x);
-      const k = d.obj[i];
-      return k === O.NULLA || k >= O.DECOR;
-    };
     // la grande volta: otto pali attorno alla piazza e i festoni che si incrociano sopra la fontana
-    const R = 12.6;
-    const pali = Array.from({ length: 8 }, (_, k) => {
-      const a = (k * Math.PI) / 4 + Math.PI / 8;
-      return { x: cx + Math.cos(a) * R, z: cz + Math.sin(a) * R };
-    });
+    const { volta: pali, portali } = pianta(d, cx, cz);
     for (const p of pali) {
       palo(p.x, p.z, 4.6);
       this.solidi.push({ x: p.x, z: p.z, r: 0.38 });
@@ -116,23 +170,16 @@ export class Addobbi {
     for (let k = 0; k < 4; k++) festone(pali[k].x, 4.55, pali[k].z, pali[k + 4].x, 4.55, pali[k + 4].z, 0.75);
     for (let k = 0; k < 8; k++) festone(pali[k].x, 4.5, pali[k].z, pali[(k + 2) % 8].x, 4.5, pali[(k + 2) % 8].z, 0.6);
     // i portali lungo le strade: da qualunque parte si arrivi, portano in piazza
-    for (let k = 0; k < 4; k++) {
-      const a = (k * Math.PI) / 2;
-      const dx = Math.round(Math.cos(a)), dz = Math.round(Math.sin(a));
-      for (const r of [19, 26, 33, 40]) {
-        const px = cx + dx * r, pz = cz + dz * r;
-        const p1 = { x: px + dz * 2.35, z: pz + dx * 2.35 }, p2 = { x: px - dz * 2.35, z: pz - dx * 2.35 };
-        if (!libero(p1.x, p1.z) || !libero(p2.x, p2.z)) continue;
-        palo(p1.x, p1.z, 3.5);
-        palo(p2.x, p2.z, 3.5);
-        festone(p1.x, 3.45, p1.z, p2.x, 3.45, p2.z, 0.55, 0.42);
-        this.solidi.push({ ...p1, r: 0.36 }, { ...p2, r: 0.36 });
-      }
+    for (const [p1, p2] of portali) {
+      palo(p1.x, p1.z, 3.5);
+      palo(p2.x, p2.z, 3.5);
+      festone(p1.x, 3.45, p1.z, p2.x, 3.45, p2.z, 0.55, 0.42);
+      this.solidi.push({ ...p1, r: 0.36 }, { ...p2, r: 0.36 });
     }
     // luminarie: una corona di luci attorno a ogni lampione del villaggio
     for (const l of d.lamps) {
       const r = Math.hypot(l.x - cx, l.y - cz);
-      if (r > 62 || r < 8) continue;
+      if (r > 62 || r < 8 || vietato(d, l.x + 0.5, l.y + 0.5, 0)) continue;
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2;
         const x = l.x + 0.5 + Math.cos(a) * 0.46, z = l.y + 0.5 + Math.sin(a) * 0.46;
@@ -141,12 +188,16 @@ export class Addobbi {
       }
     }
     this.banco(legno, cols);
+    const gf = fili.fondi()!;
+    const mf = new THREE.Mesh(gf, buca(steady(fattoMat({ side: THREE.DoubleSide }))));
+    mf.frustumCulled = false;
+    this.group.add(mf);
     const g = legno.fondi()!;
     const m = new THREE.Mesh(g, steady(fattoMat({ side: THREE.DoubleSide })));
     m.castShadow = m.receiveShadow = true;
     m.frustumCulled = false;
     this.group.add(m);
-    const b = new THREE.InstancedMesh(bandiera(), steady(new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 1 })), bandiere.length);
+    const b = new THREE.InstancedMesh(bandiera(), buca(steady(new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 1 }))), bandiere.length);
     bandiere.forEach((q, i) => {
       this.o.position.set(q.x, q.y, q.z);
       // un po' inclinate verso la camera: dall'alto si vede la stoffa, non il taglio
@@ -230,8 +281,9 @@ export class Addobbi {
       m.removeFromParent();
       m.geometry.dispose();
     }
-    this.luciMat ??= steady(new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+    this.luciMat ??= buca(steady(new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })));
     this.alone ??= new THREE.PointsMaterial({ size: 1.15, vertexColors: true, transparent: true, depthWrite: false, map: glowTex(), toneMapped: false, blending: THREE.AdditiveBlending, opacity: 0.5 });
+    buca(this.alone);
     const n = this.punti.length;
     const g = tornito([[0, -0.1], [0.055, -0.06], [0.07, 0], [0.04, 0.06], [0.02, 0.09]], 6);
     for (const k of ['tono', 'uv']) if (g.getAttribute(k)) g.deleteAttribute(k);
@@ -286,9 +338,13 @@ export class Addobbi {
     this.corP[i * 4 + 3] = Math.random() * 100;
   }
 
-  frame(on: boolean, dt: number, t: number, night: number, hx: number, hz: number, viva: boolean) {
+  frame(on: boolean, dt: number, t: number, night: number, hx: number, hz: number, viva: boolean, cam: THREE.PerspectiveCamera) {
     this.group.visible = on;
     if (!on || !this.festa) return;
+    // l'ovale libero attorno all'eroe: dal petto, largo un po' più di lui
+    const v = this.v.set(hx, 1, hz).project(cam);
+    const alto = Math.abs(this.v2.set(hx, 2.3, hz).project(cam).y - v.y);
+    uEroe.value.set(v.x, v.y, (alto * 1.35) / cam.aspect, alto * 1.45);
     if (this.alone) this.alone.opacity = 0.16 + night * 0.62 + Math.sin(t * 2.1) * 0.03;
     if (this.terra) {
       this.terra.visible = night > 0.05;

@@ -12,6 +12,9 @@ let music: GainNode | null = null;
 let reverbIn: GainNode | null = null;
 /** mandate al riverbero, una per cursore: a musica spenta non resta nemmeno la sua eco */
 let sfxWet: GainNode | null = null;
+/** cursore degli effetti, dopo il compressore che avvicina i colpi leggeri alle esplosioni */
+let sfxCursore: GainNode | null = null;
+let ambBus: GainNode | null = null;
 let musicWet: GainNode | null = null;
 /** catena della musica: filtro (vita bassa) → abbassamento sotto i suoni importanti → cursore */
 let musicFiltro: BiquadFilterNode | null = null;
@@ -20,9 +23,15 @@ let enabled = true;
 const last = new Map<string, number>();
 
 const MASTER_VOL = 0.55;
-// misurato: con 0,32 la musica stava a -44 LUFS, sotto il rumore di una stanza; così sta attorno a -30
-const MUSIC_VOL = 1.3;
-const MUSIC_WET = 1.7;
+// misurato: con 0,32 la musica stava a -44 LUFS, sotto il rumore di una stanza; così l'esplorazione sta attorno a -21,
+// la battaglia a -19 e il picco non supera -1 dB (big/b10/audio.mjs)
+const MUSIC_VOL = 3.6;
+const MUSIC_WET = 4.7;
+// gli effetti salgono insieme alla musica: quelli piano del tutto, quelli forti meno (vedi `sfxCursore`)
+const SFX_SPINTA = 2.5;
+const SFX_WET = 1.9;
+/** fruscii continui (pioggia, vento, acqua): per conto loro, sennò il compressore abbasserebbe i colpi quando piove */
+const AMB_SPINTA = 3.4;
 
 let musicVol = 1;
 let sfxVol = 1;
@@ -32,8 +41,9 @@ export function setVolumes(m: number, s: number) {
   sfxVol = s;
   volumeMusica(0.05);
   if (!ctx) return;
-  sfx?.gain.setTargetAtTime(s, ctx.currentTime, 0.05);
-  sfxWet?.gain.setTargetAtTime(s, ctx.currentTime, 0.05);
+  sfxCursore?.gain.setTargetAtTime(SFX_SPINTA * s, ctx.currentTime, 0.05);
+  ambBus?.gain.setTargetAtTime(AMB_SPINTA * s, ctx.currentTime, 0.05);
+  sfxWet?.gain.setTargetAtTime(SFX_WET * s, ctx.currentTime, 0.05);
 }
 
 /** Il volume della musica: cursore delle opzioni per l'abbassamento della panchina (non si pestano i piedi). */
@@ -97,8 +107,18 @@ function monta(c: BaseAudioContext) {
   fine.gain.value = 0.78;
   master.connect(comp).connect(tetto).connect(fine).connect(ctx.destination);
   sfx = ctx.createGain();
-  sfx.gain.value = sfxVol;
-  sfx.connect(master);
+  const stringi = ctx.createDynamicsCompressor();
+  stringi.threshold.value = -40;
+  stringi.knee.value = 12;
+  stringi.ratio.value = 4;
+  stringi.attack.value = 0.003;
+  stringi.release.value = 0.14;
+  sfxCursore = ctx.createGain();
+  sfxCursore.gain.value = SFX_SPINTA * sfxVol;
+  sfx.connect(stringi).connect(sfxCursore).connect(master);
+  ambBus = ctx.createGain();
+  ambBus.gain.value = AMB_SPINTA * sfxVol;
+  ambBus.connect(master);
   music = ctx.createGain();
   music.gain.value = MUSIC_VOL * musicVol * duck;
   music.connect(master);
@@ -116,7 +136,7 @@ function monta(c: BaseAudioContext) {
   verbOut.gain.value = 0.55;
   reverbIn.connect(verb).connect(verbOut).connect(master);
   sfxWet = ctx.createGain();
-  sfxWet.gain.value = sfxVol;
+  sfxWet.gain.value = SFX_WET * sfxVol;
   sfxWet.connect(reverbIn);
   musicWet = ctx.createGain();
   musicWet.gain.value = MUSIC_WET * musicVol * duck;
@@ -1436,16 +1456,16 @@ function makeBed(out: GainNode, type: BiquadFilterType, freq: number, q: number,
 }
 
 function startAmbience() {
-  if (!ctx || !sfx || amb) return;
+  if (!ctx || !ambBus || amb) return;
   const out = ctx.createGain();
   out.gain.value = AMB_VOL;
-  out.connect(sfx);
+  out.connect(ambBus);
   amb = {
     out,
     beds: {
       wind: makeBed(out, 'bandpass', 520, 0.8, 0.16),
       water: makeBed(out, 'bandpass', 1500, 0.6, 0.07),
-      rain: makeBed(out, 'highpass', 1800, 0.4, 0.09),
+      rain: makeBed(out, 'highpass', 1800, 0.4, 0.05),
       murmur: makeBed(out, 'bandpass', 420, 1.6, 0.05),
       fire: makeBed(out, 'lowpass', 320, 0.7, 0.07),
     },

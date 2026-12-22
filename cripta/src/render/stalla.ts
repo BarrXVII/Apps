@@ -211,6 +211,7 @@ export function buildStable(d: OverworldData, group: THREE.Group, ow: Pick<Overw
   group.add(vasca);
   const corpo = fondi(B, solidMat());
   const tetto = fondi(T, solidMat());
+  tetto.userData.season = 'tetto'; // d'inverno si imbianca (sotto, nelle poste, no)
   group.add(corpo, tetto);
   // lanterna sotto la trave: di notte fa luce vera, come i lampioni
   const f = flame('#ffb766');

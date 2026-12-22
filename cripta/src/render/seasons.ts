@@ -4,6 +4,8 @@ import type { Semina } from './semina';
 import type { LightRig } from './sky';
 import { Fogliame } from './fogliame';
 import { ArrediStagione } from './arredistagione';
+import { condivisiMat } from './forme';
+import { STABLE_H, STABLE_W } from '../game/stalla';
 import { SEASON_IDS, isTemperate, type SeasonId, type SeasonView } from '../game/calendar';
 
 /**
@@ -263,6 +265,12 @@ export class SeasonFx {
     const mask = (this.mask = new Uint8Array(d.w * d.h * 2));
     for (let i = 0; i < d.w * d.h; i++) mask[i * 2] = mask[i * 2 + 1] = isTemperate((REGION_IDS[d.region[i]] ?? 'prati') as RegionId) ? 255 : 0;
     for (const h of d.houses) if (h.open) for (let y = h.y; y < h.y + h.h; y++) for (let x = h.x; x < h.x + h.w; x++) mask[(y * d.w + x) * 2 + 1] = 0;
+    // sotto la tettoia della stalla non nevica
+    const st = d.stalla;
+    if (st) for (let y = st.y0; y < st.y0 + STABLE_H; y++) for (let x = st.x0; x < st.x0 + STABLE_W; x++) mask[(y * d.w + x) * 2 + 1] = 0;
+    // bacheche, panche, orto e il resto fatto coi materiali in comune: la neve si posa anche lì
+    const C = condivisiMat();
+    for (const m of [C.solido, C.metallo]) this.innevaMateriale(m as THREE.MeshStandardMaterial);
     const tex = new THREE.DataTexture(mask, d.w, d.h, THREE.RGFormat, THREE.UnsignedByteType);
     tex.magFilter = tex.minFilter = THREE.LinearFilter;
     tex.unpackAlignment = 1;
@@ -278,12 +286,17 @@ export class SeasonFx {
     if (!mesh.isMesh) return;
     const terreno = o.userData.season === 'terreno';
     for (const m of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
-      if (m.userData.seasonPatched || !(m.isMeshStandardMaterial || (m as unknown as THREE.MeshLambertMaterial).isMeshLambertMaterial)) continue;
+      if (!(m.isMeshStandardMaterial || (m as unknown as THREE.MeshLambertMaterial).isMeshLambertMaterial)) continue;
       // vetri accesi e metalli lucidi restano puliti
       if (!terreno && m.metalness > 0.6) continue;
-      m.userData.seasonPatched = true;
-      this.aggancia(m, terreno ? 'terreno' : o.userData.season === 'tetto' ? 'r' : 'g');
+      this.innevaMateriale(m, terreno ? 'terreno' : o.userData.season === 'tetto' ? 'r' : 'g');
     }
+  }
+
+  private innevaMateriale(m: THREE.MeshStandardMaterial, dove: 'terreno' | 'r' | 'g' = 'g') {
+    if (m.userData.seasonPatched) return;
+    m.userData.seasonPatched = true;
+    this.aggancia(m, dove);
   }
 
   private aggancia(m: THREE.MeshStandardMaterial, dove: 'terreno' | 'r' | 'g') {

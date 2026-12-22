@@ -1774,6 +1774,8 @@ export class GameView {
       sl.el.hidden = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
       sl.el.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
     }
+    let folla = 0;
+    this.giro ^= 1;
     for (const n of this.npcs) {
       if (n.tx !== undefined && n.tz !== undefined) {
         // passo morbido verso il punto degli orari (chi si unisce in due riceve l'ora a scatti)
@@ -1783,7 +1785,9 @@ export class GameView {
         n.rig.root.position.x = n.blob.position.x = n.x;
         n.rig.root.position.z = n.blob.position.z = n.z;
       }
-      const near = Math.abs(n.x - hx) < 15 && Math.abs(n.z - hz) < 12;
+      // fuori dallo schermo non si anima niente: in piazza, alle feste, ci sono venti persone
+      const near = Math.abs(n.x - hx) < 15 && Math.abs(n.z - hz) < 12 && this.inVista(n.x, n.z);
+      if (near) folla++;
       this.inScene(n.rig.root, near && !n.asleep);
       this.inScene(n.blob, near && !n.asleep);
       n.label.classList.toggle('sleep', !!n.asleep);
@@ -1809,8 +1813,14 @@ export class GameView {
         const car = CARATTERE[n.id];
         vs.umore = dd < 4.5 ? (car ?? 'sorriso') : notte && !n.sit ? 'stanca' : n.sit ? 'sorriso' : car === 'sorriso' ? 'neutra' : (car ?? 'neutra');
       }
-      animateRig(n.rig, n.moving ? this.time * 0.78 : this.time + n.x, !!n.moving, 9, 9);
-      if (n.sit && !n.moving) {
+      // chi dà le spalle alla camera non mostra il viso: non si disegna nemmeno
+      if (vs) vs.gruppo.visible = Math.cos(n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0)) > -0.45;
+      // nella folla chi è fermo e un po' distante si muove un fotogramma sì e uno no (il tempo non si perde)
+      const riposa = this.follaPrima > 9 && !n.moving && dd > 4.5 && (folla & 1) === this.giro;
+      if (!riposa) animateRig(n.rig, n.moving ? this.time * 0.78 : this.time + n.x, !!n.moving, 9, 9);
+      if (riposa) {
+        // resta com'era
+      } else if (n.sit && !n.moving) {
         // seduto al tavolo della locanda, come l'eroe sulle sedie
         const rig = n.rig;
         if (rig.legL) rig.legL.rotation.x = -1.45;
@@ -1822,10 +1832,12 @@ export class GameView {
         tieniAsta(rig, 0.3);
       }
       // giorno di festa: chi è in piazza balla sul posto, ognuno col suo tempo
-      const balla = !n.moving && !n.sit && this.festaFx.balla(n.x, n.z);
+      const balla = !riposa && !n.moving && !n.sit && this.festaFx.balla(n.x, n.z);
       const salto = balla ? Math.abs(Math.sin(this.time * 3.3 + n.x)) : 0;
-      n.rig.root.position.y = salto * 0.13;
-      n.rig.root.rotation.z = balla ? Math.sin(this.time * 3.3 + n.x) * 0.07 : 0;
+      if (!riposa) {
+        n.rig.root.position.y = salto * 0.13;
+        n.rig.root.rotation.z = balla ? Math.sin(this.time * 3.3 + n.x) * 0.07 : 0;
+      }
       if (balla) {
         const su = Math.max(0, Math.sin(this.time * 0.8 + n.z));
         if (n.rig.armL) n.rig.armL.rotation.x = -0.3 - su * 2.3 - salto * 0.3;
@@ -1841,6 +1853,7 @@ export class GameView {
         n.label.classList.toggle('far', dd > 4);
       }
     }
+    this.follaPrima = folla;
   }
 
   /** Il viso di chi combatte: guarda il bersaglio più vicino, e con poca vita si vede la stanchezza. */
@@ -1859,6 +1872,15 @@ export class GameView {
     const k = u.hp / u.maxHp;
     vs.stanco = k < 0.35 ? 1 - k / 0.35 : 0;
     vs.umore = k < 0.3 ? 'stanca' : best && bd < 36 ? 'severa' : 'neutra';
+  }
+
+  /** quanti abitanti si vedono (adesso e al fotogramma prima), e il turno di chi si muove nella folla */
+  private follaPrima = 0;
+  private giro = 0;
+  /** Una persona in (x, z) può comparire sullo schermo (con un po' di margine). */
+  private inVista(x: number, z: number): boolean {
+    this.tmp.set(x, 0.9, z).project(this.camera);
+    return this.tmp.z < 1 && Math.abs(this.tmp.x) < 1.2 && Math.abs(this.tmp.y) < 1.35;
   }
 
   /** Il punto (x, y, z) è nascosto alla camera dal corpo della Torre di Guardia (chi è sopra no). */
@@ -3324,7 +3346,7 @@ export class GameView {
     this.carView.frame(dt, w.open ? w.car : null, this.camTarget.x, this.camTarget.z, this.camera.quaternion);
     if (this.ow) this.frameWorld(dt, w);
     this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night, this.chiCammina(w), this.lowFx);
-    this.festaFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
+    this.festaFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night, this.camera);
     if (this.house) this.frameHouse(dt);
     if (this.descent) this.updateDescent(dt, w);
     if (this.arrival) this.updateArrival(dt, w);

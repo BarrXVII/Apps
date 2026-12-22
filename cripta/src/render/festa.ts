@@ -583,7 +583,7 @@ export class FestaFx {
   }
 
   /** Ogni fotogramma: costruisce/smonta le decorazioni, le anima, fa scoppiare i fuochi d'artificio. */
-  frame(scene: THREE.Scene, root: THREE.Object3D | null, d: OverworldData | null, dt: number, hx: number, hz: number, t: number, night: number) {
+  frame(scene: THREE.Scene, root: THREE.Object3D | null, d: OverworldData | null, dt: number, hx: number, hz: number, t: number, night: number, cam: THREE.PerspectiveCamera) {
     if (this.group.parent !== scene) scene.add(this.group);
     this.group.visible = !!root;
     if (!root || !d) return;
@@ -602,7 +602,7 @@ export class FestaFx {
     }
     const near = Math.hypot(hx - this.cx, hz - this.cz) < 70;
     this.deco.visible = near && !!this.festa;
-    this.addobbi.frame(near && !!this.festa, dt, t, night, hx, hz, this.viva);
+    this.addobbi.frame(near && !!this.festa, dt, t, night, hx, hz, this.viva, cam);
     if (this.deco.visible) {
       for (const f of this.flames) {
         const k = f.base * (0.85 + Math.sin(t * 9 + f.ph) * 0.1 + Math.sin(t * 23 + f.ph * 2) * 0.06);
@@ -695,7 +695,7 @@ export class FestaFx {
         const m = o as THREE.InstancedMesh;
         const mat = m.material as THREE.MeshStandardMaterial | undefined;
         if (!mat) return;
-        const k = [o.type, mat.type, !!m.isInstancedMesh, !!m.instanceColor, !!mat.map, mat.transparent, mat.side, mat.blending, mat.toneMapped, mat.vertexColors, mat.flatShading, mat.fog, m.receiveShadow, Object.keys(m.geometry?.attributes ?? {}).join()].join('|');
+        const k = [o.type, mat.type, !!m.isInstancedMesh, !!m.instanceColor, !!mat.map, mat.transparent, mat.side, mat.blending, mat.toneMapped, mat.vertexColors, mat.flatShading, mat.fog, mat.customProgramCacheKey?.(), m.receiveShadow, Object.keys(m.geometry?.attributes ?? {}).join()].join('|');
         if (out.has(k)) return;
         const c = o.clone(false);
         if (m.isInstancedMesh) (c as THREE.InstancedMesh).count = Math.min(1, m.count);
