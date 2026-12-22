@@ -10,6 +10,8 @@ import { aggiorna, annota, dataDi, giorno, nuove, type Contesto } from "./game/d
 import { diarioDialog } from "./ui/diario";
 import { MATS, addMat, isMat, matCount, materialDrops } from "./game/materials";
 import { ENEMY_BY_ID } from "./game/enemies";
+import { mapDialog, type Segno, type Zona } from "./ui/mappa";
+import { lettoDialog, sonno } from "./ui/letto";
 import { installPixelIcons, pxIconImage } from "./ui/pxicons";
 import "@fontsource/pixelify-sans/400.css";
 import "@fontsource/pixelify-sans/600.css";
@@ -31,6 +33,7 @@ import {
   LAIRS,
   REGIONS,
   VILLAGE,
+  VILLAGE_R,
   overworld,
   regionOf,
   type Building,
@@ -67,10 +70,7 @@ import {
   dialogueBox,
   grimoireDialog,
   journalDialog,
-  mapDialog,
   shopDialog,
-  type MapMode,
-  type MapView,
 } from "./ui/rpg";
 import {
   MERCHANTS,
@@ -227,6 +227,7 @@ import {
 } from "./net/coop";
 import { coopDialog } from "./ui/coop";
 import {
+  tempoAlle,
   FESTA_BY_ID,
   SEASONS,
   calendarAt,
@@ -793,7 +794,6 @@ function doOpenPack(id: PackId, paid: boolean) {
 const mapFull = mapPixels(MAP);
 const mapPx = mapFull.slice();
 const miniBlit: MapBlit = { key: "", img: null };
-const bigBlit: MapBlit = { key: "", img: null };
 let region: RegionId | null = null;
 let tickT = 0;
 let flushT = 0;
@@ -1402,6 +1402,7 @@ function enterHouse() {
     safe: true,
   });
   home.autoAim = settings.autoTarget;
+  home.chiediOra = true;
   home.hero.face = Math.PI;
   // in due ognuno entra per conto suo: l'amico resta fuori a esplorare (e può raggiungerci)
   const p2 = outside.p2;
@@ -2755,25 +2756,17 @@ function drawMinimap() {
   g.drawImage(im, Math.max(2, Math.min(cv.width - s - 2, fx - s / 2)), Math.max(2, Math.min(cv.height - s - 2, fy - s / 2)), s, s);
 }
 
-/**
- * Mappa intera, a tutta finestra. "mondo": regioni, villaggio, luoghi, boss, mercanti, forzieri.
- * "villaggio": le botteghe con il nome, la casa e gli abitanti. Le scritte non si sovrappongono:
- * ognuna prova sotto, sopra, a destra e a sinistra del suo segno e salta se non c'è posto.
- */
-/** Il riquadro del villaggio: tutte le botteghe e gli abitanti, con un po' di margine. */
-/** "Bottega del fabbro" → "Fabbro", "Galleria delle skin" → "Galleria": il nome breve per la mappa. */
+/** "Bottega del fabbro" → "Fabbro", "Avamposto dell’Oasi" → "Oasi": il nome breve per la mappa. */
 function shortShop(name: string): string {
-  const m = name.match(
-    /^(?:Bottega|Banco|Negozio)\s+(?:del(?:la|l'|lo)?|di)\s*(.+)$/i,
-  );
+  const m = name.match(/^(?:Bottega|Banco|Negozio|Avamposto)\s+(?:dell[’']|del(?:la|lo|le)?|de[ig]l?i?|di)\s*(.+)$/i);
   const n = m ? m[1] : name;
   return n.charAt(0).toUpperCase() + n.slice(1);
 }
 
 /** Centro di ogni regione (media delle sue caselle, spostata sulla casella della regione più vicina). */
-let regionCentersCache: [RegionId, { x: number; y: number }][] | null = null;
-function regionCenters() {
-  if (regionCentersCache) return regionCentersCache;
+let zoneCarta: Zona[] | null = null;
+function zoneMappa(): Zona[] {
+  if (zoneCarta) return zoneCarta;
   const acc = new Map<number, { x: number; y: number; n: number }>();
   for (let y = 0; y < MAP.h; y += 2)
     for (let x = 0; x < MAP.w; x += 2) {
@@ -2784,35 +2777,20 @@ function regionCenters() {
       a.n++;
       acc.set(r, a);
     }
-  const out: [RegionId, { x: number; y: number }][] = [];
+  const out: Zona[] = [];
   for (const [r, a] of acc) {
     const id = REGION_IDS[r];
     if (!id || id === "villaggio") continue;
-    let cx = a.x / a.n;
-    let cy = a.y / a.n;
-    // una regione a "C" può avere il centro fuori da sé: si prende la sua casella più vicina
-    if (MAP.region[Math.round(cy) * MAP.w + Math.round(cx)] !== r) {
-      let best = Infinity;
-      for (let y = 0; y < MAP.h; y += 2)
-        for (let x = 0; x < MAP.w; x += 2)
-          if (MAP.region[y * MAP.w + x] === r) {
-            const d = (x - cx) ** 2 + (y - cy) ** 2;
-            if (d < best) ((best = d), (cx = x), (cy = y));
-          }
-    }
-    out.push([id, { x: cx, y: cy }]);
+    out.push({
+      id,
+      nome: REGIONS[id].name,
+      x: a.x / a.n,
+      y: a.y / a.n,
+      dentro: (x, y) => x >= 0 && y >= 0 && x < MAP.w && y < MAP.h && MAP.region[Math.floor(y) * MAP.w + Math.floor(x)] === r,
+    });
   }
-  return (regionCentersCache = out);
+  return (zoneCarta = out);
 }
-
-const MAP_SHORT: Partial<Record<string, string>> = {
-  taverna: "Taverna",
-  emporio: "Emporio",
-  sarto: "Sartoria",
-  galleria: "Galleria",
-  maestro: "Scuola d’armi",
-  erboristeria: "Erboristeria",
-};
 
 const villageBox = (() => {
   const xs: number[] = [];
@@ -2826,545 +2804,245 @@ const villageBox = (() => {
   const tw = MAP.watchtower;
   if (tw) xs.push(tw.stairX, tw.x0 + 7), ys.push(tw.y0, tw.y0 + 8);
   const pad = 4;
-  return {
-    x0: Math.min(...xs) - pad,
-    x1: Math.max(...xs) + pad,
-    y0: Math.min(...ys) - pad,
-    y1: Math.max(...ys) + pad,
-  };
+  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
+  return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
 })();
 
-function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
-  if (!world) return;
-  const g = cv.getContext("2d")!;
-  g.imageSmoothingEnabled = false;
-  const W = cv.width;
-  const H = cv.height;
-  // scala di partenza: il mondo intero in larghezza, o il villaggio intero con tutte le botteghe
-  const vb = villageBox;
-  const k0 =
-    mode === "villaggio"
-      ? Math.min(W / (vb.x1 - vb.x0), H / (vb.y1 - vb.y0))
-      : Math.min(W / MAP.w, H / MAP.h);
-  const k = k0 * view.zoom;
-  const hero0 = outHero();
-  const v2 = view as MapView & { onHero?: boolean };
-  if (v2.onHero) {
-    view.cx = hero0.x;
-    view.cy = hero0.z;
-    v2.onHero = false;
+/**
+ * I colori della carta grande: gli stessi della minimappa ma più puliti, così i nomi si leggono.
+ * L'erba e gli alberi si avvicinano al colore della loro terra, strade e acqua restano nette, e un
+ * filo scuro tratteggiato segna i confini fra le regioni.
+ */
+let cartaPx: Uint32Array | null = null;
+function terraCarta(): Uint32Array {
+  if (cartaPx) return cartaPx;
+  const out = mapPx.slice();
+  const base = REGION_IDS.map((id) => {
+    const n = parseInt(REGIONS[id].grass.slice(1), 16);
+    return [n >> 16, (n >> 8) & 255, n & 255];
+  });
+  for (let y = 0; y < MAP.h; y++)
+    for (let x = 0; x < RIVA_X; x++) {
+      const i = y * MAP.w + x;
+      const gr = MAP.ground[i];
+      const r = MAP.region[i];
+      if (gr === G.ACQUA) continue;
+      const via = gr === G.SENTIERO || gr === G.PONTE || gr === G.PIAZZA;
+      const c = mapPx[i];
+      let q = [c & 255, (c >> 8) & 255, (c >> 16) & 255];
+      if (via) q = q.map((v) => Math.min(255, v * 1.18 + 14));
+      else q = q.map((v, j) => v * 0.42 + base[r][j] * 0.58);
+      const conf = !via && (x + y) % 5 < 3 && ((x + 1 < RIVA_X && MAP.region[i + 1] !== r) || (y + 1 < MAP.h && MAP.region[i + MAP.w] !== r));
+      if (conf) q = q.map((v) => v * 0.45);
+      out[i] = (0xff000000 | (Math.round(q[2]) << 16) | (Math.round(q[1]) << 8) | Math.round(q[0])) >>> 0;
+    }
+  return (cartaPx = out);
+}
+
+/** Icona, nome breve e mestiere di ogni bottega del villaggio. */
+const BOTTEGHE: Record<string, [icona: string, nome?: string, info?: string]> = {
+  casa: ["casa", "Casa tua", "Letto, cucina e forziere"],
+  municipio: ["torre", "Municipio", "Incarichi e missioni"],
+  taverna: ["boccale", "Taverna", "Cibo, letti e compagnia"],
+  emporio: ["borsa", "Emporio"],
+  sarto: ["carte", "Sartoria"],
+  galleria: ["carte", "Galleria"],
+  maestro: ["pugno", "Scuola d’armi", "Tecniche del tuo eroe"],
+  erboristeria: ["fiore", "Erboristeria", "Pozioni ed erbe"],
+  fabbro: ["spada", undefined, "Armi e potenziamenti"],
+  falegname: ["ingranaggio", undefined, "Mobili per la casa"],
+  serraglio: ["carne", "Serraglio", "Compagni animali"],
+  cartografo: ["pergamena"],
+};
+
+function segniVillaggio(): Segno[] {
+  const out: Segno[] = [];
+  const bot = (id: string, x: number, z: number, nome: string, icona: string, colore: string, info = "", rango = 5, forma: Segno["forma"] = "tondo") =>
+    out.push({ id, cat: "botteghe", x, z, nome, tipo: info || "Bottega", colore, icona, forma, rango, r: 10 });
+  for (const ho of MAP.houses) {
+    if (!ho.shop) continue;
+    const def = houseShopInfo(ho.shop);
+    const b = BOTTEGHE[ho.shop];
+    bot(ho.shop, ho.x + ho.w / 2, ho.y + ho.h / 2, b?.[1] ?? shortShop(def.name), b?.[0] ?? "borsa", def.color, b?.[2], ho.shop === "casa" ? 2 : ho.shop === "municipio" ? 3 : 5, ho.shop === "casa" || ho.shop === "municipio" ? "quadro" : "tondo");
+    out[out.length - 1].intero = ho.shop === "casa" ? "Casa tua" : def.name;
   }
-  if (view.cx === null || view.cy === null) {
-    view.cx = mode === "villaggio" ? (vb.x0 + vb.x1) / 2 : W / k0 / 2;
-    view.cy = mode === "villaggio" ? (vb.y0 + vb.y1) / 2 : H / k0 / 2;
+  const st = MAP.stalla;
+  bot("stalla", st.x0 + 5.5, st.y0 + 3, st.name, "cavallo", "#e6b64c", "Cavalcature");
+  const tw = MAP.watchtower;
+  if (tw) bot("torre", tw.x0 + 3.5, tw.y0 + 3.5, tw.name, "torre", "#d8c8a8", "Panchine panoramiche in cima", 6, "quadro");
+  if (MAP.pozzo) {
+    const giu = !chiuso(profile, 1);
+    bot("pozzo", MAP.pozzo.x + 0.5, MAP.pozzo.y + 0.5, "Pozzo dei Fondatori", "pozzo", "#5aa8c8", giu ? "Scende nei sotterranei" : "Ancora chiuso", 6, "quadro");
+    out[out.length - 1].spento = !giu;
   }
-  // la mappa non esce mai dal riquadro: il centro resta dove si vede ancora terra
-  const hw = W / k / 2;
-  const hhv = H / k / 2;
-  view.cx =
-    MAP.w > hw * 2 ? Math.max(hw, Math.min(MAP.w - hw, view.cx)) : MAP.w / 2;
-  view.cy =
-    MAP.h > hhv * 2 ? Math.max(hhv, Math.min(MAP.h - hhv, view.cy)) : MAP.h / 2;
-  view.k = k;
-  if (mode === "mondo") mapK = k;
-  const sx = view.cx - hw;
-  const sy = view.cy - hhv;
-  blitMap(g, mapPx, MAP.w, MAP.h, W, H, sx, sy, k, bigBlit);
-  // di notte la mappa si vede uguale, appena più scura e fredda
-  if (isNight) {
-    g.fillStyle = "rgba(12,16,40,0.22)";
-    g.fillRect(0, 0, W, H);
+  bot("orto", MAP.orto.x0 + MAP.orto.w / 2, MAP.orto.y0 + MAP.orto.h / 2, "Orto", "fiore", "#7ac04a", "Orto del villaggio", 6);
+  for (const b of (outside ?? world!).props) {
+    if (Math.hypot(b.x - VILLAGE.x, b.z - VILLAGE.y) > VILLAGE_R) continue;
+    if (b.kind === "bacheca") bot("bacheca", b.x, b.z, "Bacheca", "pergamena", "#e8c890", "Commissioni e taglie", 6, "rombo");
+    if (b.kind === "pietra") bot("pietra", b.x, b.z, "Pietra del viaggio", "gemma", "#3fc7d8", "Viaggio rapido", 6, "rombo");
   }
-  // vignettatura ai bordi, come una pergamena vecchia
-  const vg = g.createRadialGradient(
-    W / 2,
-    H / 2,
-    H * 0.35,
-    W / 2,
-    H / 2,
-    W * 0.7,
-  );
-  vg.addColorStop(0, "rgba(0,0,0,0)");
-  vg.addColorStop(1, "rgba(10,6,4,0.55)");
-  g.fillStyle = vg;
-  g.fillRect(0, 0, W, H);
-  const P = (x: number, z: number) => [(x - sx) * k, (z - sy) * k] as const;
-  const t = performance.now() / 1000;
-  // sullo schermo piccolo la mappa si rimpicciolisce: scritte e segni crescono per restare leggibili
-  const fs = Math.min(2, Math.max(1, (W / (cv.clientWidth || W)) * 0.7));
-  const taken: [number, number, number, number][] = [];
-  // i tasti dello zoom stanno sopra la mappa in basso a destra: lì le scritte non vanno
-  const zb = cv.parentElement
-    ?.querySelector(".map-zoom")
-    ?.getBoundingClientRect();
-  const cr = cv.getBoundingClientRect();
-  if (zb && cr.width > 0) {
-    const sc = W / cr.width;
-    taken.push([
-      (zb.left - cr.left - 6) * sc,
-      (zb.top - cr.top - 6) * sc,
-      (zb.width + 12) * sc,
-      (zb.height + 12) * sc,
-    ]);
-  }
-  const free = (r: [number, number, number, number]) =>
-    r[0] > 2 &&
-    r[1] > 2 &&
-    r[0] + r[2] < W - 2 &&
-    r[1] + r[3] < H - 2 &&
-    !taken.some(
-      (o) =>
-        r[0] < o[0] + o[2] &&
-        r[0] + r[2] > o[0] &&
-        r[1] < o[1] + o[3] &&
-        r[1] + r[3] > o[1],
-    );
-  const label = (
-    text: string,
-    x: number,
-    y: number,
-    size0: number,
-    color: string,
-    off = 10,
-    center = false,
-    inRegion = -1,
-  ) => {
-    const size = Math.round(size0 * fs);
-    off *= fs;
-    g.font = `700 ${size}px "Pixelify Sans", sans-serif`;
-    const w = g.measureText(text).width + 6;
-    const hh = size + 4;
-    const tries: [number, number][] = center
-      ? [
-          [x - w / 2, y - hh / 2],
-          [x - w / 2, y - hh / 2 - hh],
-          [x - w / 2, y + hh / 2],
-          [x - w / 2 - w / 3, y - hh / 2],
-          [x - w / 2 + w / 3, y - hh / 2],
-          [x - w / 2, y - hh / 2 - 2 * hh],
-          [x - w / 2, y + hh * 1.5],
-        ]
-      : [
-          [x - w / 2, y + off],
-          [x - w / 2, y - off - hh],
-          [x + off, y - hh / 2],
-          [x - off - w, y - hh / 2],
-        ];
-    // se i posti vicini sono occupati, si cerca più in là a spirale (i nomi delle zone devono esserci sempre)
-    const spiral = center ? 18 : 8;
-    for (let i = 1; i <= spiral; i++) {
-      const a = i * 2.4;
-      const d = (center ? hh * 0.9 : off + hh * 0.5) * (1 + i * 0.28);
-      tries.push([
-        x - w / 2 + Math.cos(a) * d * 1.6,
-        y - hh / 2 + Math.sin(a) * d,
-      ]);
-    }
-    // l'ancora deve vedersi; la scritta poi si sposta dentro il riquadro, mai tagliata dal bordo
-    if (x < -4 || y < -4 || x > W + 4 || y > H + 4) return false;
-    // per i nomi delle zone: prima solo sopra la loro terra, poi (se non c'è posto) appena accanto
-    const passes = inRegion >= 0 ? [tries, tries.slice(0, 7)] : [tries];
-    for (let pass = 0; pass < passes.length; pass++)
-      for (const [tx, ty] of passes[pass]) {
-        const rx = Math.max(4, Math.min(W - w - 4, tx));
-        const ry = Math.max(4, Math.min(H - hh - 4, ty));
-        const r: [number, number, number, number] = [rx, ry, w, hh];
-        if (!free(r)) continue;
-        // il nome di una zona sta sopra la sua terra: il centro della scritta deve cadere nella regione
-        if (inRegion >= 0 && pass === 0) {
-          const mx = Math.floor((rx + w / 2) / k + sx);
-          const my = Math.floor((ry + hh / 2) / k + sy);
-          if (
-            mx < 0 ||
-            my < 0 ||
-            mx >= MAP.w ||
-            my >= MAP.h ||
-            MAP.region[my * MAP.w + mx] !== inRegion
-          )
-            continue;
-        }
-        taken.push(r);
-        g.textAlign = "left";
-        g.textBaseline = "top";
-        g.lineJoin = "round";
-        g.lineWidth = Math.max(3, size / 4);
-        g.strokeStyle = "rgba(8,5,4,0.92)";
-        g.strokeText(text, rx + 3, ry + 2);
-        g.fillStyle = color;
-        g.fillText(text, rx + 3, ry + 2);
-        return true;
-      }
-    return false;
-  };
-  const reserve = (x: number, y: number, r: number) =>
-    taken.push([x - r, y - r, r * 2, r * 2]);
-  /** spillo: cerchio con il bordo scuro e un segno dentro */
-  const pin = (
-    x0: number,
-    y0: number,
-    r0: number,
-    color: string,
-    glyph = "",
-  ) => {
-    const r = r0 * fs;
-    // fuori dal riquadro non si disegna; vicino al bordo entra tutto, mai mezzo tagliato
-    if (x0 < -r || y0 < -r || x0 > W + r || y0 > H + r) return;
-    const x = Math.max(r + 3, Math.min(W - r - 3, x0));
-    const y = Math.max(r + 3, Math.min(H - r - 3, y0));
-    g.beginPath();
-    g.arc(x, y + 1.5, r + 2, 0, Math.PI * 2);
-    g.fillStyle = "rgba(0,0,0,0.6)";
-    g.fill();
-    g.beginPath();
-    g.arc(x, y, r + 1.5, 0, Math.PI * 2);
-    g.fillStyle = "#1a1210";
-    g.fill();
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fillStyle = color;
-    g.fill();
-    const icon = glyph ? pxIconImage(glyph) : null;
-    if (
-      glyph &&
-      !icon &&
-      /[\u2600-\u27BF]|\p{Extended_Pictographic}/u.test(glyph)
-    ) {
-      // icona pixel non ancora pronta (si caricano all'avvio): meglio niente che l'emoji del sistema
-    } else if (icon) {
-      const sz = Math.round(r * 1.5);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(icon, Math.round(x - sz / 2), Math.round(y - sz / 2), sz, sz);
-    } else if (glyph) {
-      g.font = `700 ${Math.round(r * 1.5)}px "Pixelify Sans", sans-serif`;
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillStyle = "#1a1210";
-      g.fillText(glyph, x, y + 1);
-    }
-    reserve(x, y, r + 2);
-  };
-  const village = mode === "villaggio";
-  // prima i segni (che riservano il loro posto), poi le scritte, dalla più importante
-  const labels: [
-    string,
-    number,
-    number,
-    number,
-    string,
-    number,
-    boolean?,
-    number?,
-  ][] = [];
-  // eroe: freccia bianca che pulsa, nella direzione in cui guarda
-  const hh = outHero();
-  const [hx, hy] = P(hh.x, hh.z);
-  const pulse = 1 + Math.sin(t * 5) * 0.15;
-  g.beginPath();
-  g.arc(hx, hy, 13 * pulse, 0, Math.PI * 2);
-  g.strokeStyle = "rgba(255,255,255,0.5)";
-  g.lineWidth = 2;
-  g.stroke();
-  g.save();
-  g.translate(hx, hy);
-  g.rotate(-hh.face + Math.PI);
-  g.beginPath();
-  g.moveTo(0, -10);
-  g.lineTo(7, 8);
-  g.lineTo(0, 4);
-  g.lineTo(-7, 8);
-  g.closePath();
-  g.fillStyle = "#ffffff";
-  g.strokeStyle = "#1a1210";
-  g.lineWidth = 3;
-  g.stroke();
-  g.fill();
-  g.restore();
-  reserve(hx, hy, 12);
-  labels.push(["Tu", hx, hy, 15, "#ffffff", 14]);
-  const mate = outside ? null : partnerHero();
-  if (mate) {
-    const [mx, my] = P(mate.x, mate.z);
-    pin(mx, my, 9, "#5ab0ff", "👥");
-    labels.unshift([peerName || "Compagno", mx, my, 15, "#9fd0ff", 14]);
-  }
-  if (target) {
-    const [tx, ty] = P(target.x, target.z);
-    const r = 8 + Math.sin(t * 6) * 2;
-    g.beginPath();
-    g.arc(tx, ty, r + 6, 0, Math.PI * 2);
-    g.strokeStyle = "#ffd23f";
-    g.lineWidth = 3;
-    g.stroke();
-    pin(tx, ty, 7, "#ffd23f", "!");
-    const q = tracked(profile);
-    if (q) labels.push([q.title, tx, ty, 14, "#ffd23f", 14]);
-  }
-  if (village) {
-    const fo = festaAt(worldTempo());
-    const fd = fo ?? festaTomorrow(worldTempo());
-    if (fd) {
-      const [x, y] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
-      pin(x, y, fo ? 13 + Math.sin(t * 4) * 1.5 : 10, fd.color, "⚑");
-      labels.unshift([`${fo ? "Oggi" : "Domani"}: ${fd.name}`, x, y, 16, fd.color, 16]);
-    }
-    for (const ho of MAP.houses) {
-      if (!ho.shop) continue;
-      const [x, y] = P(ho.x + ho.w / 2, ho.y + ho.h / 2);
-      const casa = ho.shop === "casa";
-      const def = houseShopInfo(ho.shop);
-      const glyph = casa
-        ? "⌂"
-        : ho.shop === "municipio"
-          ? "♜"
-          : ho.shop === "falegname"
-            ? "⌂"
-            : "$";
-      pin(
-        x,
-        y,
-        ho.shop === "municipio" ? 11 : 10,
-        casa ? "#ffffff" : def.color,
-        glyph,
-      );
-      // nomi corti sulla mappa: "Bottega del fabbro" → "Fabbro", così stanno dentro e non si accavallano
-      labels.push([
-        casa ? "Casa tua" : (MAP_SHORT[ho.shop] ?? shortShop(def.name)),
-        x,
-        y,
-        14,
-        casa ? "#ffffff" : def.color,
-        14,
-      ]);
-    }
-    {
-      const st = MAP.stalla;
-      const [x, y] = P(st.x0 + 5.5, st.y0 + 3);
-      pin(x, y, 10, "#e6b64c", "$");
-      labels.push([st.name, x, y, 14, "#f0d090", 13]);
-    }
-    // la Torre di Guardia, con le sue panchine panoramiche in cima
-    const tw = MAP.watchtower;
-    if (tw) {
-      const [x, y] = P(tw.x0 + 3.5, tw.y0 + 3.5);
-      const seen = MAP.panoramas.filter(
-        (v) => v.id.startsWith("torre-vedetta") && profile.panorami?.includes(v.id),
-      ).length;
-      pin(x, y, 10, seen === 2 ? "#ffe7a8" : "#d8c8a8", "♜");
-      labels.push([tw.name, x, y, 14, "#ffe7a8", 13]);
-    }
-    // il pozzo dei Fondatori: acceso quando sotto c'è almeno un piano aperto
-    if (MAP.pozzo) {
-      const [x, y] = P(MAP.pozzo.x + 0.5, MAP.pozzo.y + 0.5);
-      const giu = !chiuso(profile, 1);
-      pin(x, y, 9, giu ? "#8fe8ff" : "#7a8088", "▼");
-      labels.push(["Pozzo dei Fondatori", x, y, 13, giu ? "#c8f4ff" : "#a8adb4", 12]);
-    }
-    // l'orto condiviso, accanto alla via del sud
-    {
-      const o = MAP.orto;
-      const [x, y] = P(o.x0 + o.w / 2, o.y0 + o.h / 2);
-      pin(x, y, 9, "#8ae05a", "❀");
-      labels.push(["Orto del villaggio", x, y, 13, "#c8f0a0", 12]);
-    }
-    for (const b of (outside ?? world).props) {
-      if (b.kind !== "bacheca" && b.kind !== "pietra") continue;
-      const [x, y] = P(b.x, b.z);
-      pin(
-        x,
-        y,
-        8,
-        b.kind === "bacheca" ? "#e8c890" : "#5ef0ff",
-        b.kind === "bacheca" ? "✎" : "◆",
-      );
-      labels.push([
-        b.kind === "bacheca" ? "Bacheca" : "Pietra del viaggio",
-        x,
-        y,
-        13,
-        b.kind === "bacheca" ? "#f0d8a8" : "#9ff8ff",
-        11,
-      ]);
-    }
-  } else {
-    // regioni: il nome al centro della loro terra, prima di ogni altra scritta (solo il villaggio viene prima)
-    for (const [rid, c] of regionCenters()) {
-      const [x, y] = P(c.x, c.y);
-      labels.splice(1, 0, [
-        REGIONS[rid].name.toUpperCase(),
-        x,
-        y,
-        Math.max(12, Math.min(22, Math.round(k * 9))),
-        "#f2e6c8",
-        0,
-        true,
-        REGION_IDS.indexOf(rid),
-      ]);
-    }
-    const [vx, vy] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
-    // la festa di oggi (o di domani) è scritta accanto al nome del villaggio, con la bandierina
-    const fo = festaAt(worldTempo());
-    const fd = fo ?? festaTomorrow(worldTempo());
-    pin(vx, vy - 26, fo ? 11 + Math.sin(t * 4) * 1.5 : 9, fd?.color ?? "#ffd166", fd ? "⚑" : "♜");
-    labels.unshift([fd ? `Pietranera · ${fo ? "festa oggi!" : "domani festa"}` : "Pietranera", vx, vy - 26, fd ? 16 : 20, fd?.color ?? "#ffd166", 13]);
-    for (const l of MAP.landmarks) {
-      const [x, y] = P(l.x + 0.5, l.y + 0.5);
-      pin(x, y, 5, "#c8c0b0");
-      labels.push([l.name, x, y, 13, "#e0d6c0", 8]);
-    }
-    // grotte: ingresso scuro con il nome; teschio rosso finché il loro boss è vivo
-    for (const b of MAP.buildings) {
-      if (b.kind !== "grotta") continue;
-      const [x, y] = P(b.x + b.w / 2, b.y + b.h / 2);
-      const alive = !!b.boss && !bossStaysDown(b);
-      pin(x, y, 8, alive ? "#ff6a3a" : "#8a7a6a", alive ? "☠" : "∩");
-      labels.push([b.name, x, y, 13, alive ? "#ffb08a" : "#c8b8a8", 11]);
-    }
-    for (const [id, l] of Object.entries(LAIRS)) {
-      if (bossAway(profile, id)) continue;
-      const [x, y] = P(l.x + 0.5, l.y + 0.5);
-      const rk = bossRankNext(profile, id);
-      pin(x, y, 8, "#ff3030", "☠");
-      labels.push([(ENEMY_BY_ID[id]?.name ?? "Boss") + (rk ? ` · ${rankRoman(rk)}` : ""), x, y, 13, "#ff8a80", 11]);
-    }
-    // i covi dei ricercati di oggi (dopo aver letto le taglie alla bacheca)
-    for (const c of paese().covi()) {
-      const [x, y] = P(c.x, c.y);
-      pin(x, y, 8, "#ffb03a", "☠");
-      labels.push([`Taglia: ${c.t.name.split(" ")[0]}`, x, y, 13, "#ffd08a", 11]);
-    }
-    // Barrù non ha una tana: sulla mappa restano le sue orme, dalla più vecchia (sbiadita) alla più fresca
-    if (!bossAway(profile, BARRU)) {
-      const trail = barruTrail(MAP, worldTempo(), 7, 7);
-      trail.forEach((s, i) => {
-        const [x, y] = P(s.x, s.z);
-        const a = 0.25 + (0.6 * i) / trail.length;
-        const fx = Math.sin(s.face), fz = Math.cos(s.face);
-        for (const side of [-1, 1]) {
-          g.save();
-          g.translate(x + fz * side * 3 * fs, y - fx * side * 3 * fs);
-          g.rotate(Math.atan2(fz, fx));
-          g.beginPath();
-          g.ellipse(0, 0, 4 * fs, 2.2 * fs, 0, 0, Math.PI * 2);
-          g.fillStyle = `rgba(20,24,32,${a})`;
-          g.fill();
-          g.restore();
-        }
-      });
-      const last = trail[trail.length - 1];
-      const [x, y] = P(last.x, last.z);
-      const rk = bossRankNext(profile, BARRU);
-      pin(x, y, 8, "#cfd8e3", "☠");
-      labels.push([`Orme di Barrù${rk ? ` · ${rankRoman(rk)}` : ""}`, x, y, 13, "#dfe8f3", 11]);
-    }
-    // la carovana in viaggio e la sua prossima sosta
-    {
-      const car = (outside ?? world)?.car;
-      if (car) {
-        const [x, y] = P(car.x, car.z);
-        pin(x, y, 7, car.st === "assalto" ? "#ff6a3a" : "#e0a050", "$");
-        labels.push([car.st === "sosta" ? "Carovana in sosta" : `Carovana → ${REGIONS[car.to]?.name ?? ""}`, x, y, 12, "#f2d6a8", 10]);
-      }
-    }
-    for (const m of MERCHANTS) {
-      const n = MAP.npcs.find((x) => x.id === m.shop);
-      if (!n) continue;
-      const [x, y] = P(n.x + 0.5, n.y + 0.5);
-      pin(x, y, 7, "#5ce1e6", "$");
-      labels.push([SHOPS[m.shop].name, x, y, 13, "#9ff3f5", 10]);
-    }
-    MAP.chests.forEach((c, i) => {
-      if (profile.chests.includes(i)) return;
-      const [x, y] = P(c.x + 0.5, c.y + 0.5);
-      g.fillStyle = "#1a1210";
-      g.fillRect(x - 5, y - 4, 10, 8);
-      g.fillStyle = "#ffd23f";
-      g.fillRect(x - 4, y - 3, 8, 6);
-      g.fillStyle = "#8a5a1a";
-      g.fillRect(x - 4, y - 1, 8, 1);
-      reserve(x, y, 5);
-    });
-    for (const a of MAP.altars) {
-      if (profile.armi.includes(a.arma)) continue;
-      const [x, y] = P(a.x + 0.5, a.y + 0.5);
-      pin(x, y, 6, "#c77dff", "✦");
-    }
-    // pietre del viaggio: azzurre e pulsanti se attive (si toccano per viaggiare), grigie se no
-    for (const st of stones()) {
-      const [x, y] = P(st.x, st.z);
-      const on = profile.pietre.includes(st.name!);
-      if (on) {
-        g.beginPath();
-        g.arc(x, y, (11 + Math.sin(t * 4 + st.x) * 2) * fs, 0, Math.PI * 2);
-        g.strokeStyle = "rgba(94,240,255,0.55)";
-        g.lineWidth = 2;
-        g.stroke();
-      }
-      pin(x, y, 7, on ? "#5ef0ff" : "#6a7078", "◆");
-    }
-    // avamposti alleati: la tendina accanto alla pietra; il nome solo avvicinando la mappa
-    for (const a of AVAMPOSTI) {
-      const st = stones().find((p) => p.name === a.id);
-      const [x, y] = st ? P(st.x, st.z) : P(a.x + 0.5, a.y + 0.5);
-      if (x < 0 || y < 0 || x > W || y > H) continue;
-      tendina(g, x, y - 13 * fs, 6 * fs);
-      reserve(x, y - 13 * fs, 8 * fs);
-      if (view.zoom >= 1.8) labels.push([a.name, x, y, 12, "#b8f0a8", 10]);
-    }
-    // mondo: Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro
-    for (const m of [...mondo().mapMarks(), ...isole().mapMarks()]) {
-      const [x, y] = P(m.x, m.z);
-      if (m.ring) {
-        g.beginPath();
-        g.arc(x, y, m.ring * k, 0, Math.PI * 2);
-        g.setLineDash([5, 4]);
-        g.strokeStyle = "rgba(255,106,90,0.8)";
-        g.lineWidth = 2;
-        g.stroke();
-        g.setLineDash([]);
-      }
-      pin(x, y, m.r, m.color, m.glyph);
-      // (le isole prima delle altre: accanto ai tasti dello zoom c'è poco posto)
-      if (m.label) labels.splice(m.x > RIVA_X ? 1 : labels.length, 0, [m.label, x, y, 12, m.labelColor ?? "#f2e6c8", 9]);
-    }
-    if (wevent) {
-      const [x, y] = P(wevent.x, wevent.z);
-      g.beginPath();
-      g.arc(x, y, (12 + Math.sin(t * 7) * 3) * fs, 0, Math.PI * 2);
-      g.strokeStyle = "#ff5a8a";
-      g.lineWidth = 3;
-      g.stroke();
-      pin(x, y, 8, "#ff5a8a", "!");
-      labels.unshift([EVENT_NAME[wevent.kind], x, y, 14, "#ff9ab8", 13]);
-    }
-  }
-  // abitanti: "!" missione nuova, "?" da consegnare; nel villaggio anche i loro nomi
+  const fd = festaAt(worldTempo()) ?? festaTomorrow(worldTempo());
+  if (fd) out.push({ id: "festa", cat: "eventi", x: VILLAGE.x + 0.5, z: VILLAGE.y + 0.5, nome: `${festaAt(worldTempo()) ? "Oggi" : "Domani"}: ${fd.name}`, tipo: "Festa in piazza", colore: fd.color, icona: "festa", forma: "rombo", rango: 1, r: 10, pulsa: !!festaAt(worldTempo()) });
   for (const n of MAP.npcs) {
-    if (MERCHANTS.some((m) => m.shop === n.id)) continue;
-    const [x, y] = P(n.x + 0.5, n.y + 0.5);
-    if (x < 0 || y < 0 || x > W || y > H) continue;
+    if (Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) > VILLAGE_R) continue;
     const m = npcMark(profile, n.id);
-    if (m) {
-      pin(x, y, village ? 8 : 6, m === "?" ? "#7dff9a" : "#ffd23f", m);
-      if (village)
-        labels.push([
-          NPCS[n.id]?.name ?? "",
-          x,
-          y,
-          13,
-          m === "?" ? "#9dffb4" : "#ffe27a",
-          11,
-        ]);
-    } else if (village) {
-      g.fillStyle = "#1a1210";
-      g.fillRect(x - 3, y - 3, 6, 6);
-      g.fillStyle = "#c8c0b0";
-      g.fillRect(x - 2, y - 2, 4, 4);
+    const nome = NPCS[n.id]?.name ?? "";
+    out.push(
+      m
+        ? { id: `n-${n.id}`, cat: "missioni", x: n.x + 0.5, z: n.y + 0.5, nome, tipo: m === "?" ? "Ti aspetta per la ricompensa" : "Ha una missione per te", colore: m === "?" ? "#5ad87a" : "#ffc93c", icona: m === "?" ? "domanda" : "esclama", forma: "rombo", rango: 4, r: 8 }
+        : { id: `n-${n.id}`, cat: "luoghi", x: n.x + 0.5, z: n.y + 0.5, nome, tipo: "Abitante", colore: "#c8c0b0", icona: "", forma: "punto", rango: 20, r: 3, segnoDa: 1.7, nomeDa: 2.2 },
+    );
+  }
+  return out;
+}
+
+function segniMondo(): Segno[] {
+  const out: Segno[] = [];
+  const add = (s: Segno) => out.push(s);
+  const pietre = stones();
+  const attiva = (id: string) => profile.pietre.includes(id);
+  // Pietranera: tutto il villaggio in un segno solo (il dettaglio è nell'altra scheda)
+  const fo = festaAt(worldTempo());
+  const inPaese = MAP.npcs.filter((n) => Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) <= VILLAGE_R);
+  const nMiss = inPaese.filter((n) => npcMark(profile, n.id)).length;
+  const casaP = pietre.find((p) => !AVAMPOSTI.some((a) => a.id === p.name) && Math.hypot(p.x - VILLAGE.x, p.z - VILLAGE.y) < VILLAGE_R);
+  add({ id: "villaggio", cat: "avamposti", x: VILLAGE.x + 0.5, z: VILLAGE.y + 0.5, nome: "Pietranera", tipo: "Il villaggio", info: fo ? `oggi ${fo.name}` : nMiss ? `${nMiss} mission${nMiss === 1 ? "e" : "i"} da vedere` : undefined, colore: "#f0b840", icona: "casa", forma: "scudo", rango: 1, r: 12, viaggia: casaP?.name && attiva(casaP.name) ? casaP.name : undefined });
+  if (target) {
+    const q = tracked(profile);
+    add({ id: "obiettivo", cat: "missioni", x: target.x, z: target.z, nome: q?.title ?? "Obiettivo", tipo: "Missione seguita", colore: "#ffc93c", icona: "esclama", forma: "rombo", rango: 0, r: 10, pulsa: true });
+  }
+  if (wevent) add({ id: "evento", cat: "eventi", x: wevent.x, z: wevent.z, nome: EVENT_NAME[wevent.kind], tipo: "Succede adesso", colore: "#ff5a8a", icona: "esclama", forma: "rombo", rango: 2, r: 9, pulsa: true });
+  for (const a of AVAMPOSTI) {
+    const p = pietre.find((q) => q.name === a.id);
+    const on = attiva(a.id);
+    add({ id: `av-${a.id}`, cat: "avamposti", x: p?.x ?? a.x, z: p?.z ?? a.y, nome: a.id === "porto" ? "Porto" : shortShop(a.name), intero: a.name, tipo: "Avamposto alleato", info: on ? "zona sicura" : "pietra da attivare", colore: "#3fc7d8", icona: "tenda", forma: "scudo", rango: 3, spento: !on, viaggia: on ? a.id : undefined });
+  }
+  for (const p of pietre)
+    if (p !== casaP && !AVAMPOSTI.some((a) => a.id === p.name))
+      add({ id: `p-${p.name}`, cat: "avamposti", x: p.x, z: p.z, nome: "Pietra", intero: nomePietra(p.name!), tipo: "Pietra del viaggio", colore: "#3fc7d8", icona: "gemma", forma: "rombo", rango: 4, spento: !attiva(p.name!), viaggia: attiva(p.name!) ? p.name : undefined });
+  const boss = (id: string, x: number, z: number, extra: Partial<Segno> = {}) => {
+    const rk = bossRankNext(profile, id);
+    const nome = ENEMY_BY_ID[id]?.name ?? "Boss";
+    add({ id, cat: "boss", x, z, nome: nome.split(",")[0], intero: nome, tipo: "Boss", info: rk ? `rivincita ${rankRoman(rk)}` : undefined, colore: "#e23a34", icona: "teschio", forma: "tondo", rango: 4, nomeDa: 1.5, ...extra });
+  };
+  for (const [id, l] of Object.entries(LAIRS)) if (!bossAway(profile, id)) boss(id, l.x + 0.5, l.y + 0.5);
+  if (!bossAway(profile, BARRU)) {
+    const trail = barruTrail(MAP, worldTempo(), 7, 7);
+    const l = trail[trail.length - 1];
+    boss(BARRU, l.x, l.z, { nome: "Barrù", tipo: "Boss errante", info: "le orme portano a lui", colore: "#7a88a8", rango: 3.5 });
+  }
+  for (const c of paese().covi()) add({ id: `t-${c.t.name}`, cat: "boss", x: c.x, z: c.y, nome: c.t.name.split(" ")[0], intero: c.t.name, tipo: "Ricercato", info: "taglia di oggi", colore: "#ff9a2a", icona: "bersaglio", forma: "tondo", rango: 5, nomeDa: 1.8 });
+  for (const b of MAP.buildings) {
+    const x = b.x + b.w / 2, z = b.y + b.h / 2;
+    const vivo = !!b.boss && !bossStaysDown(b);
+    if (b.kind === "grotta") add({ id: `e${b.id}`, cat: "grotte", x, z, nome: b.name, tipo: "Grotta", info: vivo ? `boss: ${(ENEMY_BY_ID[b.boss!]?.name ?? "").split(",")[0]}` : b.boss ? "boss sconfitto" : undefined, colore: vivo ? "#d8632e" : "#a07850", icona: "grotta", forma: "quadro", rango: vivo ? 5 : 7, segnoDa: 1.3, nomeDa: 1.8 });
+    else {
+      const t = profile.edifici[String(b.id)];
+      const calma = t !== undefined && profile.tempo - t < RESPAWN_SECS;
+      add({ id: `e${b.id}`, cat: "grotte", x, z, nome: b.name, tipo: b.kind === "chiesa" ? "Chiesa" : b.kind === "torre" ? "Torre" : "Casa abbandonata", info: calma ? "ripulita da poco" : "mostri e bauli", colore: "#7a92b8", icona: b.kind === "torre" ? "torre" : "casa", forma: "quadro", rango: 9, r: 7.5, segnoDa: 1.5, nomeDa: 2.6 });
     }
   }
-  for (const [text, x, y, size, color, off, center, reg] of labels)
-    // il nome del villaggio c'è sempre: se la scritta lunga non sta, resta quella corta
-    if (!label(text, x, y, size, color, off, center, reg ?? -1) && text.startsWith("Pietranera · "))
-      label(text.includes("oggi") ? "Festa oggi!" : "Pietranera", x, y, 15, color, off, center, reg ?? -1);
+  for (const m of MERCHANTS) {
+    const n = MAP.npcs.find((q) => q.id === m.shop);
+    if (n) add({ id: `m-${m.shop}`, cat: "mercanti", x: n.x + 0.5, z: n.y + 0.5, nome: NPCS[m.shop]?.name ?? SHOPS[m.shop].name, intero: SHOPS[m.shop].name, tipo: "Mercante errante", info: "tecnica unica", colore: "#e8c890", icona: "borsa", forma: "tondo", rango: 6, segnoDa: 1.3, nomeDa: 1.8 });
+  }
+  const car = (outside ?? world)?.car;
+  if (car) add({ id: "carovana", cat: "mercanti", x: car.x, z: car.z, nome: "Carovana", tipo: car.st === "assalto" ? "Sotto attacco!" : "Mercanti in viaggio", info: car.st === "sosta" ? "in sosta" : `verso ${REGIONS[car.to]?.name ?? "…"}`, colore: car.st === "assalto" ? "#ff6a3a" : "#e0a050", icona: "cavallo", forma: "tondo", rango: 6, nomeDa: 1.5, pulsa: car.st === "assalto" });
+  for (const n of MAP.npcs) {
+    if (Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) <= VILLAGE_R) continue;
+    const m = npcMark(profile, n.id);
+    if (m) add({ id: `n-${n.id}`, cat: "missioni", x: n.x + 0.5, z: n.y + 0.5, nome: NPCS[n.id]?.name ?? "", tipo: m === "?" ? "Ti aspetta per la ricompensa" : "Ha una missione per te", colore: m === "?" ? "#5ad87a" : "#ffc93c", icona: m === "?" ? "domanda" : "esclama", forma: "rombo", rango: 5, r: 7.5, segnoDa: 1.4, nomeDa: 2 });
+  }
+  MAP.chests.forEach((c, i) => {
+    if (!profile.chests.includes(i)) add({ id: `f${i}`, cat: "tesori", x: c.x + 0.5, z: c.y + 0.5, nome: "", intero: "Forziere", tipo: "Custodisce un’arma", colore: "#e8b030", icona: "forziere", forma: "rombo", rango: 12, r: 7, segnoDa: 1.8 });
+  });
+  for (const a of MAP.altars)
+    if (!profile.armi.includes(a.arma)) add({ id: `a-${a.arma}`, cat: "tesori", x: a.x + 0.5, z: a.y + 0.5, nome: "", intero: "Altare leggendario", tipo: "Arma leggendaria", colore: "#b87aff", icona: "stella", forma: "rombo", rango: 8, r: 8, segnoDa: 1.4 });
+  for (const l of MAP.landmarks) add({ id: `l-${l.id}`, cat: "luoghi", x: l.x + 0.5, z: l.y + 0.5, nome: l.name, tipo: "Luogo", info: REGIONS[l.region].name, colore: "#a8b87a", icona: "occhio", forma: "tondo", rango: 10, r: 7.5, segnoDa: 1.5, nomeDa: 2.2 });
+  // Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro, isole e barca
+  for (const m of [...mondo().mapMarks(), ...isole().mapMarks()]) {
+    if (m.glyph === "⚓") continue; // il porto è già un avamposto
+    const id = `w-${m.glyph}${m.label ?? ""}${Math.round(m.x)},${Math.round(m.z)}`;
+    const c = { id, x: m.x, z: m.z, nome: m.label ?? "" };
+    if (m.ring) add({ ...c, cat: "tesori", intero: "Mappa del tesoro", tipo: "Scava qui attorno", colore: "#ff6a5a", icona: "bersaglio", forma: "rombo", rango: 6, r: 7, anello: m.ring });
+    else if (m.glyph === "▲") add({ ...c, cat: "grotte", tipo: "Torre senza fine", colore: "#e8c25a", icona: "torre", forma: "quadro", rango: 5, nomeDa: 1.5 });
+    else if (m.glyph === "⛵") add({ ...c, cat: "luoghi", tipo: "La tua barca", colore: "#4aa0b8", icona: "barca", forma: "tondo", rango: 6, nomeDa: 1.5 });
+    else if (m.glyph === "◉") add({ ...c, cat: "luoghi", tipo: "Panorama", colore: "#ffe7a8", icona: "occhio", forma: "tondo", rango: 11, r: 7, segnoDa: 2, nomeDa: 2.8 });
+    else if (m.glyph === "◇") add({ ...c, cat: "luoghi", tipo: "Segreto scoperto", colore: "#9fe7ff", icona: "stella", forma: "tondo", rango: 9, r: 7, segnoDa: 1.8, nomeDa: 2.4 });
+    else add({ ...c, cat: "luoghi", tipo: "Isola", colore: "#d8c078", icona: "onda", forma: "tondo", rango: 5, r: 8 });
+  }
+  return out;
+}
+
+function apriMappa(from?: string) {
+  if (!world) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  const puo = !outside && !coop;
+  mapDialog(ui, {
+    terra: () => ({ px: terraCarta(), w: MAP.w, h: MAP.h }),
+    vista: (m) => (m === "mondo" ? { x: 0, y: 0, w: MAP.w, h: MAP.h } : villageBox),
+    zone: zoneMappa(),
+    segni: (m) => {
+      const out = m === "mondo" ? segniMondo() : segniVillaggio();
+      const h = outHero();
+      out.push({ id: "io", cat: "tu", x: h.x, z: h.z, nome: m === "mondo" && Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < VILLAGE_R ? "Tu, a Pietranera" : "Tu", tipo: "Sei qui", colore: "#ffffff", icona: "", forma: "tondo", rango: -2, r: 9 });
+      const ph = outside ? null : partnerHero();
+      if (ph) out.push({ id: "amico", cat: "tu", x: ph.x, z: ph.z, nome: peerName || "Compagno", tipo: "Gioca con te", colore: "#4a9aff", icona: "coppia", forma: "tondo", rango: -1, r: 9 });
+      return out;
+    },
+    io: () => {
+      const h = outHero();
+      return { x: h.x, z: h.z, face: h.face };
+    },
+    orme: () => (bossAway(profile, BARRU) ? [] : barruTrail(MAP, worldTempo(), 7, 7)),
+    notte: isNight,
+    invito: !puo ? undefined : profile.pietre.length > 1 ? "Per viaggiare tocca un avamposto acceso" : "Attiva le pietre degli avamposti per viaggiare",
+    viaggia: puo
+      ? (s, close) => {
+          const p = stones().find((q) => q.name === s.viaggia);
+          if (!p || !world) return;
+          if (p.name === from || Math.hypot(p.x - world.hero.x, p.z - world.hero.z) < 4) return toast("Sei già qui");
+          close();
+          travelTo(p.x, p.z, nomePietra(p.name!));
+        }
+      : undefined,
+    onClose: () => {
+      modal = false;
+    },
+  });
+}
+
+/** Il letto di casa: si sceglie la sveglia e il tempo del mondo salta fin lì (in due vale per tutti e due). */
+function openBed(propId?: number) {
+  if (!world || modal || paused) return;
+  const w = world;
+  const bed = w.props.find((p) => p.id === propId);
+  const adesso = dayPhase() * 24;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  lettoDialog(ui, adesso, {
+    onClose: () => {
+      modal = false;
+    },
+    dormi: (ora) =>
+      sonno(
+        ui,
+        dayPhase() * 24,
+        ora,
+        () => {
+          profile.tempo = tempoAlle(profile.tempo, ora);
+          if (world === w) w.rest(0, bed?.x, bed?.z);
+        },
+        () => {
+          modal = false;
+          saveWorld();
+          toast(`Sono le ${String(ora).padStart(2, "0")}:00. Squadra riposata e in piena salute`, 3.5, "#9fe7ff");
+        },
+      ),
+  });
 }
 
 /** Il calendario: stagioni, feste, quando e dove (dalla targhetta accanto alla minimappa). */
@@ -3379,19 +3057,7 @@ function openCalendar() {
 
 function openMap() {
   if (!world || modal || paused) return;
-  modal = true;
-  freezeInput();
-  mapDialog(ui, {
-    draw: drawWorldMap,
-    tap: (mode, x, y, close) => mapTap(mode, x, y, close),
-    banner:
-      !outside && !coop && profile.pietre.length > 1
-        ? "Tocca una pietra azzurra per viaggiare"
-        : undefined,
-    onClose: () => {
-      modal = false;
-    },
-  });
+  apriMappa();
 }
 
 function openJournal() {
@@ -4280,7 +3946,6 @@ function openGear() {
 /** Le pietre del viaggio del mondo: una in piazza e una per avamposto (il suo id in `name`). */
 const stones = () =>
   (outside ?? world)?.props.filter((p) => p.kind === "pietra" && p.name) ?? [];
-let mapK = 1;
 
 /** L'avamposto alleato in cui si trova la squadra (null fuori). */
 let avamposto: AvampostoDef | null = null;
@@ -4327,50 +3992,9 @@ function stonesTick() {
   }
 }
 
-/** Tocco sulla mappa del mondo: se è su una pietra attiva (non quella dove sei) ci si viaggia. */
-function mapTap(
-  mode: MapMode,
-  x: number,
-  y: number,
-  close: () => void,
-  from?: string,
-): boolean {
-  if (mode !== "mondo" || !world || outside || coop) return false;
-  const reach = Math.max(2.5, 22 / mapK);
-  let best: (typeof world.props)[number] | null = null;
-  let bd = reach;
-  for (const p of stones()) {
-    if (!profile.pietre.includes(p.name!)) continue;
-    const d = Math.hypot(p.x - x, p.z - y);
-    if (d < bd) ((bd = d), (best = p));
-  }
-  if (!best) return false;
-  if (
-    best.name === from ||
-    Math.hypot(best.x - world.hero.x, best.z - world.hero.z) < 4
-  ) {
-    toast("Sei già qui");
-    return true;
-  }
-  close();
-  travelTo(best.x, best.z, nomePietra(best.name!));
-  return true;
-}
-
 function openTravel(from?: string) {
   if (!world || modal || paused || outside) return;
-  modal = true;
-  freezeInput();
-  hud.hideHint();
-  mapDialog(ui, {
-    draw: drawWorldMap,
-    banner:
-      profile.pietre.length > 1
-        ? "Tocca una pietra azzurra per viaggiare"
-        : "Attiva altre pietre nelle regioni per viaggiare",
-    tap: (mode, x, y, close) => mapTap(mode, x, y, close, from),
-    onClose: () => (modal = false),
-  });
+  apriMappa(from);
 }
 
 /** Il viaggio: colonna di luce e rune, lampo bianco, e si riappare accanto all'altra pietra. */
@@ -5802,6 +5426,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "albo") openBestiary();
         else if (e.what === "fondatori") openSotto();
         else if (e.what === "discesa" && insideBld) vaiSotto(insideBld.id + 1);
+        else if (e.what === "letto") openBed(e.propId);
         else if (e.what === "targa") openTarga(e.name ?? "");
         else if (e.what === "stanza") saveWorld();
         else if (e.what === "freccette") openInnGames();
@@ -6562,7 +6187,8 @@ function isole(): Isole {
     },
     carta: () => {
       isoleObj!.colora(mapPx, mapFull);
-      miniBlit.key = bigBlit.key = "";
+      miniBlit.key = "";
+      cartaPx = null;
     },
   });
   isoleObj.colora(mapPx, mapFull);

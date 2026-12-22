@@ -283,6 +283,26 @@ const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7
 export const VILLAGE = { x: 211, y: 240 };
 const sc = (v: number) => Math.round(v * S);
 export const VILLAGE_R = 56;
+
+/** Oggetti tondi e pieni del mondo aperto (raggio): ci si gira intorno, non ci si passa attraverso. */
+export const TONDI: Partial<Record<PropSpot['kind'], number>> = { fontana: 0.86, pozzo: 0.55, incudine: 0.4 };
+
+const tilesGente = new WeakMap<OverworldData, Uint8Array>();
+/** Le caselle come le vede chi passeggia: attorno alla fontana si gira largo, senza sfiorare la vasca. */
+export function caselleGente(d: OverworldData): Uint8Array {
+  let t = tilesGente.get(d);
+  if (!t) {
+    t = Uint8Array.from(d.tiles);
+    for (const p of d.props) {
+      const r = TONDI[p.kind];
+      if (!r) continue;
+      const q = r > 0.7 ? 1 : 0;
+      for (let y = p.y - q; y <= p.y + q; y++) for (let x = p.x - q; x <= p.x + q; x++) t[y * d.w + x] = WALL;
+    }
+    tilesGente.set(d, t);
+  }
+  return t;
+}
 /** Alberi e rocce: ingombrano più di una casella, quindi due di loro non stanno mai vicini. */
 export const SOLID_NATURE = new Set<number>([O.QUERCIA, O.ABETE, O.SECCO, O.ROCCIA, O.CACTUS, O.PINO_NEVE, O.GHIACCIOLO, O.FUNGO_GIGANTE]);
 export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> = {
