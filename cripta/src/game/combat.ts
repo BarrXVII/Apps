@@ -6,7 +6,7 @@ import { basicProfile, type BasicProfile, type ShotLook, type ShotSpec, type Swi
 import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } from './dungeon';
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
-import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
+import { isOverworld, regionOf, REGIONS, TONDI, type Camp, type OverworldData, type RegionId } from './overworld';
 import { accantoABordo, carryNave, naveInput, naveStep, type Nave, type Ormeggio } from './barca';
 import { carryMount, rideHit, rideInput, rideStep, wakeMul, type MountState, type RideWorld } from './cavalcature';
 import { CLIMB_SECS, onTerrace, onTower, watchtowerOf } from './vedetta';
@@ -606,6 +606,8 @@ export class World {
   flipped = false;
   private flipMark = 0;
   private camps: { camp: Camp; alive: number[]; respawn: number }[] = [];
+  /** oggetti pieni e tondi (la fontana, il pozzo, l'incudine) */
+  private tondi: { x: number; z: number; r: number }[] = [];
   private campT = 0;
   run: RunState;
   props: Prop[] = [];
@@ -676,6 +678,7 @@ export class World {
         this.fillCamp(c);
       }
     }
+    if (this.open) for (const p of d.props) if (TONDI[p.kind]) this.tondi.push({ x: p.x + 0.5, z: p.y + 0.5, r: TONDI[p.kind]! });
     for (const p of d.props) {
       const cost = p.kind === 'pozzo' ? 12 + d.floor * 3 : p.kind === 'incudine' ? 20 + d.floor * 4 : p.kind === 'stanza' ? ROOM_PRICE : 0;
       this.props.push({ id: this.nextId++, kind: p.kind, variant: p.variant, x: p.x + 0.5, z: p.y + 0.5, used: p.kind === 'terme' && run.springUsed, cost, key: p.key, tier: p.tier, name: p.name, bld: p.bld, rich: p.rich, face: p.face });
@@ -1142,6 +1145,7 @@ export class World {
   }
 
   private collides(x: number, z: number, r: number): boolean {
+    for (const t of this.tondi) if ((x - t.x) ** 2 + (z - t.z) ** 2 < (r + t.r) ** 2) return true;
     const x0 = Math.floor(x - r);
     const x1 = Math.floor(x + r);
     const z0 = Math.floor(z - r);

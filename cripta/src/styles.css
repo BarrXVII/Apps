@@ -2519,10 +2519,6 @@ button.ability.tech {
 .lg.goal { background: #ffd23f; }
 .lg.npc { background: #c8c0b0; }
 .lg.boss { background: #ff3030; }
-.lg.chest { background: #ffd23f; }
-.lg.altar { background: #c77dff; }
-.lg.trader { background: #5ce1e6; }
-.lg.bld { background: #7fb8ff; outline: 1px solid #000; }
 .journal-fame {
   margin: 4px 0 8px;
   font-size: 0.85rem;
@@ -3387,111 +3383,16 @@ button.ability.tech {
   }
 }
 
-/* ───────────── Mappa intera ───────────── */
-.modal.map-modal {
-  width: min(980px, 98vw);
-  max-height: 96vh;
-  padding: 10px 12px;
-  overflow: hidden;
-}
-.map-tabs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 44px;
-}
-.map-tabs h2 {
-  margin: 0 8px 0 0;
-}
-.map-frame {
-  display: flex;
-  justify-content: center;
-  min-height: 0;
-}
-.world-map {
-  display: block;
-  max-width: 100%;
-  max-height: calc(96vh - 104px);
-  aspect-ratio: 864 / 672;
-  object-fit: contain;
-  border: 3px solid var(--bronze);
-  box-shadow: 0 0 0 3px #0a0506, 0 10px 30px #000;
-}
-.map-stage {
-  position: relative;
-  min-height: 0;
-  max-width: 100%;
-}
-.world-map {
-  touch-action: none;
-  cursor: grab;
-}
-.world-map.dragging {
-  cursor: grabbing;
-}
-.map-zoom {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.map-zoom .icon-btn {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1;
-  background: rgba(20, 12, 10, 0.82);
-  border: 2px solid var(--bronze);
-  color: #f3e3c2;
-  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.map-zoom .icon-btn:active {
-  transform: scale(0.88);
-}
-@media (max-height: 460px) {
-  .map-zoom .icon-btn {
-    width: 28px;
-    height: 28px;
-    font-size: 16px;
-  }
-}
-.world-map.swap-in {
-  animation: map-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
 @keyframes map-in {
   from {
     opacity: 0;
     transform: scale(0.94);
   }
 }
-.map-legend {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px 4px;
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-.lg.shop { background: #ff9a3c; border-radius: 50%; }
-.lg.trader { border-radius: 50%; }
-.lg.place { background: #c8c0b0; border-radius: 50%; }
-.lg.avam { background: #8be07a; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-@media (max-height: 500px) {
-  .world-map {
-    max-height: calc(96vh - 76px);
-  }
-  .map-tabs h2 {
-    font-size: 1.1rem;
-  }
-}
+
 @media (prefers-reduced-motion: reduce) {
-  .world-map.swap-in,
   .jq-detail.swap-in,
-  .boss-bar:not([hidden]) {
+.boss-bar:not([hidden]) {
     animation: none;
   }
 }
@@ -3509,46 +3410,7 @@ button.ability.tech {
   bottom: calc(128px + var(--sab, 0px));
 }
 /* telefono in orizzontale: titolo, schede e legenda in colonna a sinistra, la mappa grande a destra */
-@media (max-height: 500px) {
-  .modal.map-modal {
-    display: grid;
-    grid-template-columns: 150px 1fr;
-    grid-template-rows: auto 1fr;
-    gap: 6px 10px;
-    width: 98vw;
-    height: 96vh;
-  }
-  .map-tabs {
-    grid-column: 1;
-    grid-row: 1;
-    flex-direction: column;
-    align-items: stretch;
-    padding-right: 0;
-  }
-  .map-tabs h2 {
-    margin: 0;
-  }
-  .map-frame {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-items: center;
-  }
-  .world-map {
-    max-height: calc(96vh - 26px);
-  }
-  .map-legend {
-    grid-column: 1;
-    grid-row: 2;
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: flex-start;
-    gap: 3px;
-  }
-  .map-modal .icon-btn.close {
-    top: 6px;
-    right: 6px;
-  }
-}
+
 
 /* ───────────── segno della missione seguita ───────────── */
 .quest-pin {
@@ -5612,9 +5474,6 @@ button.x-trophy { cursor: pointer; width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .modal.x-panel, .x-row, .x-trophy, .fish-card { animation: none; }
 }
-.lg.runestone { background: #5ef0ff; border-radius: 2px; box-shadow: 0 0 4px #5ef0ff; }
-.lg.event { background: #ff5a8a; border-radius: 50%; box-shadow: 0 0 4px #ff5a8a; }
-.map-banner { margin-left: auto; padding: 2px 8px; font-size: 0.72rem; color: #5ef0ff; border: 1px solid #2a6a7a; border-radius: 3px; background: #0a1a20; animation: x-ready 1.6s ease-in-out infinite; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .hud-sky { font-style: normal; color: #bfe0ff; white-space: nowrap; }
 
 /* ───────────── Viaggio rapido: velo di luce con rune ───────────── */
