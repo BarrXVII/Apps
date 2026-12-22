@@ -26,7 +26,7 @@ const GHIACCI: NomeFx[] = ['ghiaccio-1', 'ghiaccio-2', 'ghiaccio-3'];
 /** FIRE RING: lampo ai piedi, il fuoco corre in cerchio e l'orlo resta acceso piu' a lungo. */
 ricetta('fire/fire-ring', 1.9, 0, [...LINGUE, 'fuoco-centro'], (px, x, z, r, o) => {
   const rit = o.ritardo ?? 0, corsa = Math.min(0.6, 0.2 + r * 0.075), y = o.y, tinta = o.tinta, L = px.leggero ? 1.7 : 1;
-  px.brucia(x, z, r, { y, tinta, corsa, durata: 1.5, ritardo: rit, dir: o.dir, arco: o.arco });
+  px.brucia(x, z, r, { y, tinta, corsa, durata: 0.75, ritardo: rit, dir: o.dir, arco: o.arco });
   px.fronte(x, z, 0.3, r, { y, tinta, corsa, spesso: 9, ritardo: rit, dir: o.dir, arco: o.arco });
   if (!o.arco) px.suona('fuoco-centro', { x, z, y, tinta, contatto: rit });
   semina(px, r - 0.12, corsa, Math.min(0.95, r * 0.35), 0.72 * L, 0.62 * L, o, (dx, dz, q, t) => {
@@ -38,7 +38,7 @@ ricetta('fire/fire-ring', 1.9, 0, [...LINGUE, 'fuoco-centro'], (px, x, z, r, o) 
 /** ICE SPIKES: con `dir` una fila di lame che corre in avanti; senza, a raggiera attorno. */
 ricetta('ice/ice-spikes', 1.9, 0, GHIACCI, (px, x, z, r, o) => {
   const rit = o.ritardo ?? 0, corsa = Math.min(0.5, 0.12 + r * 0.07), tinta = o.tinta, y = o.y;
-  const ciuffo = (dx: number, dz: number, t: number, s: number, k: number) => px.suona(GHIACCI[k], { x: x + dx, z: z + dz, y, tinta, ritardo: rit + t, scala: s, specchia: px.rnd() < 0.5, velocita: 1.05 });
+  const ciuffo = (dx: number, dz: number, t: number, s: number, k: number, vel = 1.05) => px.suona(GHIACCI[k], { x: x + dx, z: z + dz, y, tinta, ritardo: rit + t, scala: s, specchia: px.rnd() < 0.5, velocita: vel });
   if (o.dir !== undefined && !o.arco) {
     const fx = Math.sin(o.dir), fz = Math.cos(o.dir);
     px.fronte(x, z, 0.3, r, { y, tinta: tinta ?? 'ghiaccio', corsa, spesso: 6, ritardo: rit, dir: o.dir, arco: 0.6 });
@@ -50,6 +50,11 @@ ricetta('ice/ice-spikes', 1.9, 0, GHIACCI, (px, x, z, r, o) => {
     return;
   }
   px.fronte(x, z, 0.3, r, { y, tinta: tinta ?? 'ghiaccio', corsa, spesso: 9, ritardo: rit, dir: o.dir, arco: o.arco });
+  if (o.arco) {
+    // a ventaglio: poche lame, basse vicino a chi colpisce, cosi' chi e' dentro si vede
+    semina(px, r - 0.4, corsa, 1.3, px.leggero ? 1.6 : 1.15, px.leggero ? 2.2 : 1.55, o, (dx, dz, q, t) => ciuffo(dx, dz, t, (0.5 + 0.4 * q) * (0.85 + 0.3 * px.rnd()), q > 0.7 ? (px.rnd() < 0.6 ? 0 : 1) : q > 0.4 ? 1 : 2, 1.35));
+    return;
+  }
   semina(px, r - 0.3, corsa, r * 0.42, px.leggero ? 1.1 : 0.8, px.leggero ? 1.5 : 1.05, o, (dx, dz, q, t) => ciuffo(dx, dz, t, 0.6 + 0.45 * q, q > 0.8 ? (px.rnd() < 0.5 ? 0 : 1) : 2));
 });
 
