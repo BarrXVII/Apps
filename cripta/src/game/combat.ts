@@ -521,7 +521,7 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   scala: { name: 'Torre di Guardia', action: 'Sali sulla torre' },
   botola: { name: 'Torre di Guardia', action: 'Scendi la scala' },
   targa: { name: 'Sala dei trofei', action: 'Leggi la targa' },
-  fondatori: { name: 'Pozzo dei Fondatori', action: 'Scendi sotto il villaggio' },
+  fondatori: { name: 'Vecchio pozzo', action: 'Scendi' },
   discesa: { name: 'Scala che scende', action: 'Scendi' },
   fonte: { name: 'Fonte sepolta', action: 'Bevi e riposa' },
 };
@@ -3387,7 +3387,8 @@ export class World {
     }
     if (!u.awake) {
       const d = dist(u.x, u.z, h.x, h.z);
-      if (d < (u.boss ? 7.5 : 8 * wakeMul(h)) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
+      // la salamandra è cieca: sente i passi, chi sta fermo le può stare quasi accanto
+      if (d < (u.boss ? 7.5 : def.shape === 'salamandra' && !h.moving ? 2.4 : 8 * wakeMul(h)) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
       else return;
     }
     if (u.stun > 0 || u.freeze > 0) {
@@ -3481,6 +3482,8 @@ export class World {
         if (def.ai === 'sciamano') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 6.5, this.atkOf(u), { r: 0.28, life: 1.3, slow: 0.35, color: '#c77dff' });
         else if (def.shape === 'cristallino') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 8, this.atkOf(u), { r: 0.26, life: 1.1, slow: 0.2, color: '#9fe7ff' });
         else if (def.shape === 'rospo') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 7, this.atkOf(u), { r: 0.26, life: 1.1, slow: 0.25, color: '#b6f23a' });
+        // la lanterna sputa un lapillo lento e grosso che scoppia dove arriva
+        else if (def.shape === 'lanterna') this.shoot(u, 'fuoco', t.x - u.x, t.z - u.z, 6, this.atkOf(u) * 0.8, { r: 0.32, life: 1.25, color: '#ffb84a', splash: { r: 1.1, mul: 0.5 } });
         else this.shoot(u, 'osso', t.x - u.x, t.z - u.z, 9, this.atkOf(u), { r: 0.2, life: 1, color: '#f1e9d2' });
       }
       return;
@@ -3495,9 +3498,9 @@ export class World {
         u.atkAnim = 0;
         // i mostri alternano due colpi diversi (solo l'animazione cambia)
         u.combo = u.combo === 1 ? 2 : 1;
-        const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' ? 'ossa' : def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
+        const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' || def.shape === 'ossario' ? 'ossa' : def.shape === 'automa' ? 'ingranaggio' : def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
         this.events.push({ k: 'suono', s: sound });
-        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
+        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'automa' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
         if (dist(u.x, u.z, t.x, t.z) <= reach + 0.35) this.damage(u, t, this.atkOf(u));
       }
       return;
@@ -3526,7 +3529,7 @@ export class World {
         u.attackCd = 1 / u.rate;
         u.state = 'attacco';
         // colpi pesanti: carica più lunga e un cerchio rosso a terra dove arriverà il colpo
-        const heavy = u.elite || def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale';
+        const heavy = u.elite || def.shape === 'orco' || def.shape === 'automa' || def.shape === 'golem-roccia' || def.shape === 'cinghiale';
         u.stateT = heavy ? 0.62 : 0.38;
         if (heavy) {
           const rr = (u.range + u.r) * 0.6;
@@ -4299,7 +4302,6 @@ export class World {
     if (p.kind === 'altare' && p.variant) return `${PROP_INFO.altare.action}: ${ALTAR_INFO[p.variant].text}`;
     if (p.kind === 'ingresso' && p.name) return `Entra: ${p.name}`;
     if (p.kind === 'scrigno') return 'Apri il baule';
-    if (p.kind === 'discesa' && p.name) return `Scendi: ${p.name}`;
     if (p.cost) return `${PROP_INFO[p.kind].action} (${p.cost} monete)`;
     return PROP_INFO[p.kind].action;
   }

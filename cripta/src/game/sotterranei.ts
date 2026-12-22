@@ -29,14 +29,15 @@ export interface Piano {
   tier: number;
   desc: string;
   pool: string[];
-  guardia: { enemy: string; name: string; trait: EliteTrait } | null;
+  /** il campione che tiene la scala; `di`: il nome con la preposizione */
+  guardia: { enemy: string; name: string; di: string; trait: EliteTrait } | null;
   color: string;
 }
 
 export const SOTTO: Piano[] = [
-  { n: 1, id: 'cisterna', name: 'Cisterna Vecchia', ombre: 1, tier: 5, desc: 'L’acqua dei Fondatori scorre ancora nei canali di mattoni.', pool: ['salamandra', 'salamandra', 'annegato', 'topo', 'melma'], guardia: { enemy: 'salamandra', name: 'Madre Pallida', trait: 'vampiro' }, color: '#6adcc8' },
-  { n: 2, id: 'ossario', name: 'Ossario dei Fondatori', ombre: 3, tier: 8, desc: 'Trecento anni di nomi, uno per loculo. Le candele si accendono da sole.', pool: ['ossario', 'lanterna', 'scheletro', 'arciere', 'lanterna'], guardia: { enemy: 'ossario', name: 'Il Senzanome', trait: 'corazzato' }, color: '#ffd9a0' },
-  { n: 3, id: 'fucine', name: 'Fucine di Bronzo', ombre: 5, tier: 11, desc: 'I crogioli non si sono mai spenti. Qualcuno, o qualcosa, li tiene accesi.', pool: ['automa', 'automa', 'lanterna', 'diavoletto'], guardia: { enemy: 'automa', name: 'Capofucina', trait: 'esplosivo' }, color: '#ffa04a' },
+  { n: 1, id: 'cisterna', name: 'Cisterna Vecchia', ombre: 1, tier: 5, desc: 'L’acqua dei Fondatori scorre ancora nei canali di mattoni.', pool: ['salamandra', 'salamandra', 'annegato', 'topo', 'melma'], guardia: { enemy: 'salamandra', name: 'Madre Pallida', di: 'della Madre Pallida', trait: 'vampiro' }, color: '#6adcc8' },
+  { n: 2, id: 'ossario', name: 'Ossario dei Fondatori', ombre: 3, tier: 8, desc: 'Trecento anni di nomi, uno per loculo. Le candele si accendono da sole.', pool: ['ossario', 'lanterna', 'scheletro', 'arciere', 'lanterna'], guardia: { enemy: 'ossario', name: 'Il Senzanome', di: 'del Senzanome', trait: 'corazzato' }, color: '#ffd9a0' },
+  { n: 3, id: 'fucine', name: 'Fucine di Bronzo', ombre: 5, tier: 11, desc: 'I crogioli non si sono mai spenti. Qualcuno, o qualcosa, li tiene accesi.', pool: ['automa', 'automa', 'lanterna', 'diavoletto'], guardia: { enemy: 'automa', name: 'Capofucina', di: 'del Capofucina', trait: 'esplosivo' }, color: '#ffa04a' },
   { n: 4, id: 'soglia', name: 'Soglia del Custode', ombre: 7, tier: 13, desc: 'L’ultima porta. Chi la guarda ha perso la chiave trecento anni fa.', pool: [], guardia: null, color: '#9fe8ff' },
 ];
 
@@ -65,7 +66,7 @@ export const ombreCadute = (p: Chi) => CHAINS.filter((b) => p.bosses.includes(b)
 export function chiuso(p: Chi, n: number): string | null {
   const s = SOTTO[n - 1];
   if (!s) return 'Non c’è altro, sotto';
-  if (n > 1 && !p.sotto?.sigilli.includes(n - 1)) return `Serve il sigillo di ${SOTTO[n - 2].guardia!.name}, al piano ${n - 1}`;
+  if (n > 1 && !p.sotto?.sigilli.includes(n - 1)) return `Serve il sigillo ${SOTTO[n - 2].guardia!.di}, al piano ${n - 1}`;
   const k = ombreCadute(p);
   if (k < s.ombre) return s.ombre === 1 ? 'Si apre quando cade la prima Ombra' : `Si apre quando cadono ${s.ombre} Ombre (${k} su ${s.ombre})`;
   return null;

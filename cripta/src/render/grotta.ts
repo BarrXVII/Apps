@@ -45,12 +45,14 @@ export const STILI: Record<string, StileGrotta> = {
   vespro: { roccia: ['#a08c70', '#74624c', '#3e3226', '#8a6a44'], cima: '#4c7a2c', cimaK: 1, terra: '#8c7050', pietra: '#9c8a70', acqua: { fondo: '#1c3440', cielo: '#a8d8f0', quanta: 0.25 }, cristalli: ['#ffd88a'], quantiCristalli: 0.2, funghi: ['#ffc86a', '#ff9a7a'], quantiFunghi: 0.7, segni: ['raggi', 'radici', 'muschio'], trama: 'terra', alta: 2.5 },
   allagata: { roccia: ['#7c9490', '#506864', '#26383a', '#5a6a4a'], cima: '#4a7450', cimaK: 0.7, terra: '#5a6454', pietra: '#74827c', acqua: { fondo: '#0e3a44', cielo: '#6adce0', quanta: 1.5 }, cristalli: ['#5affd8'], quantiCristalli: 0.35, funghi: ['#4adcd0', '#7affc0'], quantiFunghi: 0.8, segni: ['canne', 'muschio'], trama: 'colata', alta: 2.5 },
   brina: { roccia: ['#cfe4f4', '#8cb0cc', '#466a8c', '#a8d4f0'], cima: '#dcecf8', cimaK: 1, terra: '#6c8ca8', pietra: '#84a6be', acqua: { fondo: '#5a9cc4', cielo: '#e0f4ff', quanta: 0.45 }, cristalli: ['#9fe8ff', '#c8f4ff'], quantiCristalli: 0.9, funghi: ['#a8e0ff'], quantiFunghi: 0, segni: ['ghiaccio'], trama: 'ghiaccio', alta: 2.7 },
+  // la tana di Vigilio sotto la fontana: pietra nera e violetta, cristalli d'anima e le urne dei suoi morti
+  cripta: { roccia: ['#7c7890', '#4c485e', '#22202c', '#3e6a64'], cima: '#5a5670', cimaK: 0.4, terra: '#565064', pietra: '#6e687e', acqua: { fondo: '#0e3430', cielo: '#7dffcf', quanta: 0.35 }, cristalli: ['#7dffcf', '#8a7aff'], quantiCristalli: 0.9, funghi: ['#7dffcf'], quantiFunghi: 0.25, segni: ['urne', 'ossa'], trama: 'spaccata', alta: 3 },
   spore: { roccia: ['#8a74a8', '#5c4a7c', '#2c2244', '#4a7a78'], cima: '#7a4aa0', cimaK: 0.8, terra: '#5c4e74', pietra: '#766890', acqua: { fondo: '#2a1c4a', cielo: '#c08aff', quanta: 0.3 }, cristalli: ['#c88aff'], quantiCristalli: 0.2, funghi: ['#7dffb0', '#d88aff', '#7ad0ff'], quantiFunghi: 1.4, segni: ['funghi-giganti', 'muschio'], trama: 'porosa', alta: 2.6 },
 };
 
 /** Lo stile di una grotta dal suo nome (per le grotte nuove si passa lo stile a mano). */
 export function stileDi(nome = ''): StileGrotta {
-  const k = /Troll/.test(nome) ? 'troll' : /Cristalli/.test(nome) ? 'miniera' : /Verme/.test(nome) ? 'verme' : /Ares/.test(nome) ? 'ares' : /Vespro/.test(nome) ? 'vespro' : /Allagata/.test(nome) ? 'allagata' : /Brina/.test(nome) ? 'brina' : /Spore/.test(nome) ? 'spore' : 'troll';
+  const k = /^Cripta/.test(nome) ? 'cripta' : /Troll/.test(nome) ? 'troll' : /Cristalli/.test(nome) ? 'miniera' : /Verme/.test(nome) ? 'verme' : /Ares/.test(nome) ? 'ares' : /Vespro/.test(nome) ? 'vespro' : /Allagata/.test(nome) ? 'allagata' : /Brina/.test(nome) ? 'brina' : /Spore/.test(nome) ? 'spore' : 'troll';
   return STILI[k];
 }
 

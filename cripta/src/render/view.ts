@@ -7,16 +7,17 @@ import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { creaFiamma, tempoFiamme } from './fiamma';
 import { storyBuilding } from '../game/storymap';
+import { muraCripta } from './cripta';
 import { campioniGrotta, preparaGrotta } from './grotta';
 import { generateInterior } from '../game/interiors';
 import { campioniLiquidi } from './acqua';
 import { QuestMarker, type QuestGoal } from './questmark';
 import { houseShopInfo } from '../game/shops';
-import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
+import { FLOOR, PILLAR, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
 import { buildProp, animateProp, type PropView } from './props';
 import { StairsPortal } from './portal';
-import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo, scatolaUV, tornito } from './forme';
+import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo, tornito } from './forme';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
@@ -1070,70 +1071,23 @@ export class GameView {
   /** Pavimento, muri, colonne, torce e scale di un piano (dentro `parent`). */
   private buildLevel(d: DungeonData, parent: THREE.Object3D) {
     const th = d.theme;
-    let floors = 0;
-    let walls = 0;
     let pillars = 0;
-    const isEdgeWall = (x: number, y: number) => {
-      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (tileAt(d, x + ox, y + oy) !== WALL) return true;
-      return false;
-    };
-    for (let y = 0; y < d.h; y++)
-      for (let x = 0; x < d.w; x++) {
-        const t = tileAt(d, x, y);
-        if (t === FLOOR || t === PILLAR) floors++;
-        if (t === PILLAR) pillars++;
-        if (t === WALL && isEdgeWall(x, y)) walls++;
-      }
-    const tex = pixelTextures();
-    const floorMesh = new THREE.InstancedMesh(scatolaUV(1, 0.2, 1, 0.03), new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.92, flatShading: true }), floors);
-    const wallMesh = new THREE.InstancedMesh(scatolaUV(1, 1.3, 1, 0.045), new THREE.MeshStandardMaterial({ map: tex.brick, roughness: 0.95, flatShading: true }), walls);
-    const capMesh = new THREE.InstancedMesh(scatolaUV(1.08, 0.16, 1.08, 0.045), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), walls);
-    const pillarMesh = new THREE.InstancedMesh(colonnaUV(), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), Math.max(1, pillars));
-    floorMesh.receiveShadow = true;
-    wallMesh.receiveShadow = wallMesh.castShadow = true;
-    capMesh.receiveShadow = true;
-    pillarMesh.castShadow = pillarMesh.receiveShadow = true;
-    const c1 = texColor(th.floor);
-    const c2 = texColor(th.floor2);
-    const col = new THREE.Color();
-    let fi = 0;
-    let wi = 0;
-    let pi = 0;
+    for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) if (tileAt(d, x, y) === PILLAR) pillars++;
+    const pillarMesh = new THREE.InstancedMesh(colonnaUV(), new THREE.MeshStandardMaterial({ map: pixelTextures().pillar, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), Math.max(1, pillars));
+    pillarMesh.receiveShadow = true; // l'ombra ai piedi è dipinta sul pavimento
     let seed = d.floor * 977;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let pi = 0;
+    this.dummy.rotation.set(0, 0, 0);
+    this.dummy.scale.set(1, 1, 1);
     for (let y = 0; y < d.h; y++)
       for (let x = 0; x < d.w; x++) {
-        const t = tileAt(d, x, y);
-        if (t === FLOOR || t === PILLAR) {
-          this.dummy.position.set(x + 0.5, -0.1, y + 0.5);
-          this.dummy.rotation.set(0, Math.floor(rnd() * 4) * (Math.PI / 2), 0);
-          this.dummy.scale.set(1, 1, 1);
-          this.dummy.updateMatrix();
-          floorMesh.setMatrixAt(fi, this.dummy.matrix);
-          col.copy((x + y) & 1 ? c1 : c2).multiplyScalar(0.94 + rnd() * 0.12);
-          floorMesh.setColorAt(fi++, col);
-          this.dummy.rotation.set(0, 0, 0);
-        }
-        if (t === PILLAR) {
-          this.dummy.position.set(x + 0.5, 0.95, y + 0.5);
-          this.dummy.updateMatrix();
-          pillarMesh.setMatrixAt(pi++, this.dummy.matrix);
-        }
-        if (t === WALL && isEdgeWall(x, y)) {
-          const hgt = 1 + rnd() * 0.12;
-          this.dummy.position.set(x + 0.5, 0.65 * hgt, y + 0.5);
-          this.dummy.scale.set(1, hgt, 1);
-          this.dummy.updateMatrix();
-          wallMesh.setMatrixAt(wi, this.dummy.matrix);
-          col.copy(texColor(th.wall, 1.8)).multiplyScalar(0.92 + rnd() * 0.16);
-          wallMesh.setColorAt(wi, col);
-          this.dummy.position.set(x + 0.5, 1.3 * hgt + 0.06, y + 0.5);
-          this.dummy.scale.set(1, 1, 1);
-          this.dummy.updateMatrix();
-          capMesh.setMatrixAt(wi++, this.dummy.matrix);
-        }
+        if (tileAt(d, x, y) !== PILLAR) continue;
+        this.dummy.position.set(x + 0.5, 0.95, y + 0.5);
+        this.dummy.updateMatrix();
+        pillarMesh.setMatrixAt(pi++, this.dummy.matrix);
       }
-    parent.add(floorMesh, wallMesh, capMesh);
+    parent.add(...muraCripta(d, th));
     if (pillars) parent.add(pillarMesh);
 
     // Detriti, ossa e funghi qua e là
@@ -1171,11 +1125,11 @@ export class GameView {
       pz(tornito([[0.035, -0.02], [0.055, 0], [0.035, 0.02]], 7), ferro, -0.04);
       pz(blocco(0.12, 0.26, 0.04, 0.015), ferro, -0.04, -0.13);
       pz(blocco(0.04, 0.04, 0.12, 0), ferro, -0.04, -0.07);
-      stick.position.set(x, 0.95, z);
+      stick.position.set(x, 0.78, z);
       stick.rotation.set(0.35, Math.atan2(t.nx, t.ny), 0, 'YXZ');
       rifinisci(stick, new Set());
       const flame = this.flame(th.light);
-      flame.position.set(x + t.nx * 0.07, 1.2, z + t.ny * 0.07);
+      flame.position.set(x + t.nx * 0.07, 1.03, z + t.ny * 0.07);
       parent.add(stick, flame);
       this.torches.push({ x, z, flame, phase: rnd() * 10 });
     }
@@ -1248,6 +1202,7 @@ export class GameView {
       if (m) for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
     });
     this.level.add(this.tower);
+    this.shadowDirty = true;
     const th = d.theme;
     this.scene.background = new THREE.Color(th.fog);
     this.scene.fog = new THREE.Fog(th.fog, 14, 34);
@@ -2994,10 +2949,10 @@ export class GameView {
     else if (world) this.frameGame(sdt, world, dt);
     this.updateFx(sdt);
     if (!this.lookSet) {
-      // fuori dal mondo aperto: luce fissa dei sotterranei e delle case. Nelle case e nelle grotte
+      // fuori dal mondo aperto: luce fissa. Nelle case, nelle grotte e nella Torre
       // restano le ombre (stesse luci del mondo aperto = stessi programmi: niente ricompilazioni)
       this.pixel.setLook(null);
-      this.sun.castShadow = !!this.house && !this.lowFx;
+      this.sun.castShadow = !!(this.house || this.tower) && !this.lowFx;
       this.sunDir.copy(this.sunDirSet);
     }
     this.lookSet = false;
@@ -3140,7 +3095,7 @@ export class GameView {
     snap.y = Math.round(snap.y / step) * step;
     snap.applyMatrix4(this.sunRot);
     this.shadowAge += real;
-    if (this.sun.castShadow && ((this.shadowAge > 6 && !this.house) || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
+    if (this.sun.castShadow && ((this.shadowAge > 6 && !this.house && !this.tower) || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowAge = 0;
       this.shadowDirty = false;

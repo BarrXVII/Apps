@@ -8,7 +8,7 @@ import { tempoFiamme } from './fiamma';
  * `uv.x`: 1 al centro, 0 sulla riva, negativo sulla sponda bagnata; `uv.y`: un numero diverso per
  * pozza. `luci` è la mappa delle luci della grotta vista dall'alto (W×H caselle).
  */
-export function materialeAcqua(fondo: string, cielo: string, luci: THREE.Texture | null, W: number, H: number): THREE.MeshBasicMaterial {
+export function materialeAcqua(fondo: string, cielo: string, luci: THREE.Texture | null, W: number, H: number, specchio = 1): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ color: fondo, transparent: true, depthWrite: false });
   m.userData.steady = true;
   const c = new THREE.Color(cielo);
@@ -16,10 +16,11 @@ export function materialeAcqua(fondo: string, cielo: string, luci: THREE.Texture
     sh.uniforms.uTempo = tempoFiamme;
     sh.uniforms.uCielo = { value: c };
     sh.uniforms.uLuci = { value: luci };
+    sh.uniforms.uSpecchio = { value: specchio };
     sh.uniforms.uLati = { value: new THREE.Vector2(W, H) };
     sh.vertexShader = 'varying vec3 vPos;\nvarying vec2 vRiva;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vPos = (modelMatrix * vec4(position, 1.0)).xyz;\n  vRiva = uv;');
     sh.fragmentShader =
-      'uniform float uTempo;\nuniform vec3 uCielo;\nuniform sampler2D uLuci;\nuniform vec2 uLati;\nvarying vec3 vPos;\nvarying vec2 vRiva;\n' +
+      'uniform float uTempo;\nuniform vec3 uCielo;\nuniform sampler2D uLuci;\nuniform float uSpecchio;\nuniform vec2 uLati;\nvarying vec3 vPos;\nvarying vec2 vRiva;\n' +
       `float gr(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float ru(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gr(i), gr(i + vec2(1.0, 0.0)), f.x), mix(gr(i + vec2(0.0, 1.0)), gr(i + vec2(1.0, 1.0)), f.x), f.y); }
       ` +
@@ -40,7 +41,7 @@ export function materialeAcqua(fondo: string, cielo: string, luci: THREE.Texture
           // riflesso: la luce che sta oltre la pozza, stirata verso chi guarda
           vec2 s = vec2((onda - 0.5) * 0.9, -0.7 - o2 * 1.1);
           vec3 luce = (texture2D(uLuci, (p + s) / uLati).rgb + texture2D(uLuci, (p + s * 1.9) / uLati).rgb) * 1.1;
-          luce = min(luce, vec3(0.55));
+          luce = min(luce, vec3(0.55)) * uSpecchio;
           float specchio = 0.25 + 0.75 * smoothstep(0.42, 0.7, onda);
           vec3 acqua = mix(diffuse * 0.9, diffuse * 0.28, prof) + luce * (0.1 + 0.5 * specchio) * (0.4 + 0.6 * prof);
           // un filo di cielo della volta sulle creste, spezzato

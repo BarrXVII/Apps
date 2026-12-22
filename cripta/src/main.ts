@@ -323,6 +323,8 @@ const HOUSE = generateHouse();
 /** L'interno in cui si trova la squadra (casa o edificio del mondo) e l'edificio, se non è casa. */
 let inside: HouseData = HOUSE;
 let insideBld: Building | null = null;
+/** l'edificio in cui si sono visti mostri vivi (per annunciare quando è ripulito) */
+let mostriVisti = -1;
 /** di chi è la casa in cui si è (in due si può entrare in quella dell'amico) */
 let houseOwner: "mia" | "amico" = "mia";
 let exitAsked = 0;
@@ -1835,7 +1837,7 @@ function showBuilding(b: Building, data: HouseData, cx: number, cz: number) {
   const giu = sottoArrivo(b);
   regionIntro(
     b.name,
-    giu ? `Piano ${giu.n} · ${giu.n === 4 ? "sotto non c’è altro" : `il sigillo è di ${giu.guardia!.name}`}` : n ? `${n} mostri · livello ${b.tier}` : "Per ora è tranquillo",
+    giu ? `Piano ${giu.n} · ${giu.n === 4 ? "sotto non c’è altro" : `il sigillo è ${giu.guardia!.di}`}` : n ? `${n} mostri · livello ${b.tier}` : "Per ora è tranquillo",
   );
 }
 
@@ -2981,6 +2983,13 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       ).length;
       pin(x, y, 10, seen === 2 ? "#ffe7a8" : "#d8c8a8", "♜");
       labels.push([tw.name, x, y, 14, "#ffe7a8", 13]);
+    }
+    // il pozzo dei Fondatori: acceso quando sotto c'è almeno un piano aperto
+    if (MAP.pozzo) {
+      const [x, y] = P(MAP.pozzo.x + 0.5, MAP.pozzo.y + 0.5);
+      const giu = !chiuso(profile, 1);
+      pin(x, y, 9, giu ? "#8fe8ff" : "#7a8088", "▼");
+      labels.push(["Pozzo dei Fondatori", x, y, 13, giu ? "#c8f4ff" : "#a8adb4", 12]);
     }
     // l'orto condiviso, accanto alla via del sud
     {
@@ -4776,13 +4785,17 @@ function worldTick(dt: number) {
   if (outside) {
     // dentro casa o in un edificio: niente regioni, NPC o minimappa; si esce anche camminando oltre la porta
     nearNpc = null;
+    // solo se qui dentro dei mostri si sono visti: a chi si è unito arrivano un attimo dopo la stanza
+    if (insideBld && world.enemiesLeft() > 0) mostriVisti = insideBld.id;
     if (
       insideBld &&
+      mostriVisti === insideBld.id &&
       profile.edifici[String(insideBld.id)] === undefined &&
       world.enemiesLeft() === 0
     ) {
+      mostriVisti = -1;
       profile.edifici[String(insideBld.id)] = profile.tempo;
-      hud.flash(`${insideBld.name}: ripulita!`, "ult");
+      hud.flash(pianoDi(insideBld.id) ? "Il piano è libero!" : `${insideBld.name}: ripulita!`, "ult");
       play("vittoria");
       saveProfile(profile);
     }
@@ -5417,7 +5430,13 @@ function handleEvents(events: GameEvent[]) {
         toast(`Da ora puoi ripartire dal piano ${tower.floor + 1}`, 4, "#ffd166");
         setTimeout(() => openChest(`torre:${tower?.seed}:${tower?.floor}:custode`, guardianChestTier(tower?.floor ?? 5), "Scrigno del Custode", true), 1600);
       } else if (e.boss && !profile.bosses.includes(e.defId)) {
+        const prima = SOTTO.filter((s) => !chiuso(profile, s.n)).length;
         profile.bosses.push(e.defId);
+        const nuovo = SOTTO.filter((s) => !chiuso(profile, s.n));
+        if (nuovo.length > prima) {
+          const s = nuovo[nuovo.length - 1];
+          setTimeout(() => toast(s.n === 1 ? "Al villaggio, nel pozzo dei Fondatori, si è aperta una scala" : `Sotto il villaggio si è aperto un altro piano: ${s.name}`, 6, s.color), 7000);
+        }
         hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult");
         play("vittoria");
         // Barrù crolla piano (5 secondi): il suo premio si apre quando è a terra
@@ -5432,7 +5451,7 @@ function handleEvents(events: GameEvent[]) {
       if (e.boss && !tower && !guestTower) bossWin(e);
       const giu = e.elite ? pianoDi(insideBld?.id)?.p : null;
       if (giu && e.ename === giu.guardia?.name && prendiSigillo(profile, giu.n)) {
-        hud.flash(`Sigillo di ${e.ename}!`, "ult");
+        hud.flash(`Sigillo ${giu.guardia?.di}!`, "ult");
         play("vittoria");
         const no = chiuso(profile, giu.n + 1);
         toast(no ? `La scala è libera, ma ${SOTTO[giu.n].name} non si apre ancora. ${no}` : `La scala per ${SOTTO[giu.n].name} è aperta`, 5, giu.color);
@@ -6434,6 +6453,9 @@ Object.assign(window, {
     enemies: ENEMY_BY_ID,
     talkTo: (id: string) => openTalk(id),
     grimoire: () => openGrimoire(),
+    get p2Room() {
+      return p2Room;
+    },
     get outside() {
       return outside;
     },

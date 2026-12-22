@@ -62,8 +62,15 @@ const AI_TEXT: Record<string, string> = {
   boss: 'Un’Ombra: ha attacchi speciali. Parali o scansali.',
 };
 
+const LORE: Record<string, string> = {
+  salamandra: 'Non ha occhi: sente i passi. Se resti fermo ti passa accanto.',
+  ossario: 'Lento, pesante, e cadendo si divide in due mucchi più piccoli.',
+  lanterna: 'Sputa lapilli lenti che scoppiano a terra: girale attorno.',
+  automa: 'Corazza di bronzo e una rincorsa che non sa frenare. Fallo sbattere.',
+  [CUSTODE]: 'I suoi colpi hanno la forma di una chiave: fra un dente e l’altro si sta al sicuro.',
+};
 export function lore(e: EnemyDef): string {
-  return AI_TEXT[e.ai] ?? AI_TEXT[e.boss ? 'boss' : 'mischia'] ?? '';
+  return LORE[e.id] ?? AI_TEXT[e.ai] ?? AI_TEXT[e.boss ? 'boss' : 'mischia'] ?? '';
 }
 
 // ───────────────────────── imprese ─────────────────────────

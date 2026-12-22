@@ -58,88 +58,81 @@ export function makeTex(w: number, h: number, draw: (px: Px, rnd: () => number) 
   return t;
 }
 
-/** Lastroni di pietra: quattro lastre per piastrella, fughe scure, macchie d'umido e crepe. */
+/** come le altre trame del mondo: nitide da vicino, ferme da lontano */
+function ferma(t: THREE.CanvasTexture) {
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Lastroni di pietra, una casella: tre lastre di misure diverse coi bordi vivi, angoli mangiati e una crepa. */
 function floorTex() {
-  const N = 32;
-  return makeTex(N, N, (px, rnd) => {
-    const n1 = valueNoise(rnd, 8);
-    const n2 = valueNoise(rnd, 16);
-    const shade = [0.95, 0.85, 0.9, 0.8];
+  const N = 64;
+  const L = [[0, 0, 40, 34], [40, 0, 24, 34], [0, 34, 64, 30]];
+  return ferma(makeTex(N, N, (px, rnd) => {
+    const n1 = valueNoise(rnd, 16), n2 = valueNoise(rnd, 32), t = L.map(() => 0.7 + rnd() * 0.18);
     for (let y = 0; y < N; y++)
       for (let x = 0; x < N; x++) {
-        const slab = (x < 16 ? 0 : 1) + (y < 16 ? 0 : 2);
-        const lx = x % 16;
-        const ly = y % 16;
-        let v = 0.62 + n1(x / 4, y / 4) * 0.22 + n2(x / 2, y / 2) * 0.12 + (rnd() - 0.5) * 0.12;
-        v *= shade[slab];
-        // umido scuro e muschio verso le fughe
-        const damp = n1(x / 3 + 5, y / 3 + 9);
-        if (damp > 0.7) v *= 0.82;
-        if (lx === 0 || ly === 0) v *= 0.45;
-        else if (lx === 1 || ly === 1) v *= 1.12;
-        else if (lx === 15 || ly === 15) v *= 0.75;
-        px(x, y, v, damp > 0.75 ? -0.08 : 0.04);
-      }
-    // crepe sottili
-    for (let k = 0; k < 2; k++) {
-      let cx = 3 + Math.floor(rnd() * 26);
-      let cy = 3 + Math.floor(rnd() * 8);
-      for (let i = 0; i < 12; i++) {
-        px(cx, cy, 0.28);
-        cy++;
-        if (rnd() < 0.45) cx += rnd() < 0.5 ? -1 : 1;
-      }
-    }
-  }, 11);
-}
-
-/** Mattoni grezzi sfalsati, malta incassata, bordi scheggiati e colature d'umido (1×1,3). */
-function brickTex(seed: number) {
-  const W = 32;
-  const H = 42;
-  return makeTex(W, H, (px, rnd) => {
-    const n = valueNoise(rnd, 8);
-    const rows = 6;
-    const rh = H / rows;
-    const tones = Array.from({ length: 40 }, () => 0.75 + rnd() * 0.3);
-    for (let y = 0; y < H; y++) {
-      const row = Math.floor(y / rh);
-      const ly = y - row * rh;
-      const off = row % 2 ? 8 : 0;
-      for (let x = 0; x < W; x++) {
-        const bx = (x + off) % 16;
-        const id = row * 3 + Math.floor((x + off) / 16);
-        let v = (0.55 + n(x / 4, y / 4) * 0.25 + (rnd() - 0.5) * 0.14) * tones[id % tones.length];
-        const mortar = ly < 1.2 || bx === 15 || bx === 0;
-        if (mortar) v = 0.22 + rnd() * 0.08;
-        else if (ly < 2.2 || bx === 1) v *= 1.15;
-        else if (ly > rh - 1.6 || bx === 14) v *= 0.72;
-        // colature verticali d'umido
-        const streak = n(x / 2 + 30, 0.5) > 0.72 ? 1 - (y / H) * 0.5 : 1;
-        v *= streak;
-        px(x, y, v, mortar ? 0 : 0.06);
-      }
-    }
-    // scheggiature
-    for (let i = 0; i < 10; i++) px(Math.floor(rnd() * W), Math.floor(rnd() * H), 0.18);
-  }, seed);
-}
-
-/** Cima del muro: pietra levigata con bordo e venature. */
-function capTex() {
-  const N = 32;
-  return makeTex(N, N, (px, rnd) => {
-    const n = valueNoise(rnd, 8);
-    for (let y = 0; y < N; y++)
-      for (let x = 0; x < N; x++) {
-        let v = 0.72 + n(x / 4, y / 4) * 0.2 + (rnd() - 0.5) * 0.1;
-        const vein = Math.abs(Math.sin((x + n(x / 3, y / 3) * 12) * 0.5));
-        if (vein < 0.08) v *= 0.8;
-        if (x === 0 || y === 0 || x === N - 1 || y === N - 1) v *= 0.55;
-        else if (x === 1 || y === 1) v *= 1.12;
+        const k = L.findIndex(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h);
+        const [a, b, w, h] = L[k], lx = x - a, ly = y - b;
+        const bx = Math.min(lx, w - 1 - lx), by = Math.min(ly, h - 1 - ly);
+        const g = (n2(x / 2, y / 2) - 0.5) * 0.16 + (Math.round(n1(x / 4, y / 4) * 4) / 4 - 0.5) * 0.12;
+        let v = t[k] + g;
+        if (bx < 1 || by < 1 || bx + by < 4) v = 0.32 + g * 0.5;
+        else if (ly < 3 || lx < 3) v += 0.12;
+        else if (h - ly < 4 || w - lx < 4) v -= 0.13;
         px(x, y, v, 0.03);
       }
-  }, 23);
+    let cx = 20 + Math.floor(rnd() * 20);
+    for (let y = 36; y < 58; y++) {
+      px(cx, y, 0.36);
+      px(cx + 1, y, 0.86);
+      if (rnd() < 0.5) cx += rnd() < 0.5 ? -1 : 1;
+    }
+  }, 11));
+}
+
+/** Conci sfalsati di corsi alti e bassi, malta incassata, spigolo in luce e colature d'umido (1×1,3). */
+function brickTex(seed: number) {
+  const W = 64, H = 84, corsi = [0, 18, 30, 48, 58, 74, 84];
+  return ferma(makeTex(W, H, (px, rnd) => {
+    const n = valueNoise(rnd, 16), m = valueNoise(rnd, 32), t = Array.from({ length: 40 }, () => 0.6 + rnd() * 0.26);
+    for (let y = 0; y < H; y++) {
+      let j = 0;
+      while (corsi[j + 1] <= y) j++;
+      const h = corsi[j + 1] - corsi[j], ly = y - corsi[j], w = j % 2 ? 21.333 : 32;
+      for (let x = 0; x < W; x++) {
+        const X = (x + (j % 2 ? 9 : j * 5)) % W, i = Math.floor(X / w), lx = X - i * w;
+        const g = (m(x / 2, y / 2) - 0.5) * 0.17 + (Math.round(n(x / 4, y / 4) * 4) / 4 - 0.5) * 0.12;
+        let v = t[j * 5 + i] + g;
+        if (lx < 1.2 || ly < 1.2) v = 0.26 + g * 0.4;
+        else if (ly < 3.4) v += 0.15;
+        else if (h - ly < 2.6) v -= 0.17;
+        else if (lx < 3) v += 0.06;
+        else if (w - lx < 2.4) v -= 0.1;
+        if (n(x / 4 + 9, 0.5) > 0.7) v *= 0.85;
+        px(x, y, v, 0.04);
+      }
+    }
+  }, seed));
+}
+
+/** Cima del muro: pietra levigata con il bordo smussato, venature e qualche scheggia. */
+function capTex() {
+  const N = 64;
+  return ferma(makeTex(N, N, (px, rnd) => {
+    const n = valueNoise(rnd, 16), m = valueNoise(rnd, 32);
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const e = Math.min(x, y, N - 1 - x, N - 1 - y);
+        let v = 0.74 + (n(x / 4, y / 4) - 0.5) * 0.18 + (m(x / 2, y / 2) - 0.5) * 0.14;
+        if (Math.abs(Math.sin((x + n(x / 6, y / 6) * 26) * 0.24)) < 0.05) v *= 0.8;
+        if (e < 1.5) v *= 0.55;
+        else if (e < 4) v += x < 4 || y < 4 ? 0.13 : -0.12;
+        px(x, y, v, 0.03);
+      }
+  }, 23));
 }
 
 let cached: { floor: THREE.Texture; brick: THREE.Texture; pillar: THREE.Texture; cap: THREE.Texture } | null = null;

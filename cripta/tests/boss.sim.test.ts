@@ -7,7 +7,7 @@ import { HERO_BY_ID } from '../src/game/heroes';
 
 // Bot contro i quattro boss: tempo per ucciderli, colpi presi, morti. Gira con SIM=1.
 const d = generateOverworld();
-const REG: Record<string, string> = { 'boss-ratto': 'prati', 'boss-ragno': 'bosco', 'boss-cavaliere': 'cimitero', 'boss-golem': 'cenere', 'boss-scorpione': 'dune', 'boss-wyrm': 'gelo', 'boss-spore': 'selva', 'boss-ares': 'cimitero' };
+const REG: Record<string, string> = { 'boss-ratto': 'prati', 'boss-ragno': 'bosco', 'boss-cavaliere': 'cimitero', 'boss-golem': 'cenere', 'boss-scorpione': 'dune', 'boss-wyrm': 'gelo', 'boss-spore': 'selva', 'boss-ares': 'cimitero', 'boss-custode': 'selva' };
 
 export function bossFight(boss: string, team: string[], level: number, fame: number, armed: boolean, seed: number, rank = 0) {
   const region = REG[boss];

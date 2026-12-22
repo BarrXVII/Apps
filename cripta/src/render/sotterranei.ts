@@ -730,9 +730,10 @@ export function* sottoPassi(d: HouseData, group: THREE.Group, flameFn: (c: strin
       for (const X of [p.x, p.x + p.w]) for (const Z of [p.y, p.y + p.h]) pt(blocco(0.4, 0.26, 0.4, 0.05), X, 0.09, Z, st.pietraL);
       if (p.k === 'vasca') {
         const g = new THREE.PlaneGeometry(p.w - 0.02, p.h - 0.02, p.w * 3, p.h * 3).rotateX(-Math.PI / 2);
+        g.deleteAttribute('normal'); // come le pozze delle grotte: stesso programma già pronto
         const q = g.getAttribute('position'), uv = g.getAttribute('uv');
         for (let i = 0; i < q.count; i++) uv.setXY(i, 0.22 + 0.55 * Math.min(1, Math.min(p.w / 2 - Math.abs(q.getX(i)), p.h / 2 - Math.abs(q.getZ(i)))), 13.7);
-        const m = metti(new THREE.Mesh(g, materialeAcqua('#1c5a58', '#8af0e0', mappa.tex, W, H)));
+        const m = metti(new THREE.Mesh(g, materialeAcqua('#1c5a58', '#8af0e0', mappa.tex, W, H, 0.4)));
         m.position.set(cx, -0.13, cz);
         m.renderOrder = 1;
         luce(cx, cz, '#38b8a8', Math.max(p.w, p.h) * 0.9 + 1, 1.3);

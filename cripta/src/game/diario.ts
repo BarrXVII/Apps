@@ -221,7 +221,7 @@ export const REGOLE: Regola[] = [
     ricorda: (p) => [squadra(p)],
     testo: ([n], v) => {
       const g = SOTTO[num(n) - 1]?.guardia;
-      return g ? { titolo: `Il sigillo di ${g.name}`, testo: `Teneva la scala per scendere ancora. Adesso il sigillo è mio, e la scala è libera.${chi(v.x?.[0])}`, icona: { px: 'lucchetto' } } : null;
+      return g ? { titolo: `Il sigillo ${g.di}`, testo: `Teneva la scala per scendere ancora. Adesso il sigillo è mio, e la scala è libera.${chi(v.x?.[0])}`, icona: { px: 'lucchetto' } } : null;
     },
   },
   // ── compagni ed eroi ──
