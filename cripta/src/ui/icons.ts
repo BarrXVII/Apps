@@ -224,6 +224,54 @@ const DRAW: Record<string, (px: Px) => void> = {
     blob(px, [[6, 3, 12], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 4, 11]], '#5a3a6a');
     for (const [x, y] of [[4, 4], [7, 3], [10, 4], [6, 5], [11, 5]]) px(x, y, ['#e84a2a', '#ffd23f', '#c86a2a'][(x + y) % 3]);
   },
+  // ── dall'orto ──
+  carota: (px) => {
+    blob(px, [[1, 5, 6], [1, 9, 11], [2, 5, 7], [2, 9, 10], [3, 6, 9], [4, 6, 9]], '#5caf4a');
+    blob(px, [[5, 5, 10], [6, 4, 11], [7, 4, 11], [8, 5, 11], [9, 5, 10], [10, 6, 10], [11, 6, 9], [12, 7, 9], [13, 7, 8], [14, 7, 7]], '#f08a2e');
+    for (const [x, y] of [[8, 7], [9, 7], [6, 9], [7, 9], [8, 11]]) px(x, y, '#b85a18');
+  },
+  pomodoro: (px) => {
+    blob(px, [[4, 4, 11], [5, 3, 12], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 3, 12], [12, 4, 11], [13, 6, 9]], '#e0402e');
+    for (const [x, y] of [[7, 2], [8, 2], [7, 3], [8, 3], [5, 4], [6, 4], [7, 4], [8, 4], [9, 4], [10, 4], [6, 5], [9, 5]]) px(x, y, '#4a9a3a');
+    px(4, 7, '#ffb8a0');
+    px(5, 6, '#ffb8a0');
+  },
+  fragole: (px) => {
+    blob(px, [[4, 2, 8], [5, 1, 9], [6, 1, 9], [7, 2, 8], [8, 3, 7], [9, 4, 6], [10, 5, 5]], '#e0303a');
+    blob(px, [[7, 8, 13], [8, 7, 14], [9, 7, 14], [10, 8, 13], [11, 9, 12], [12, 10, 11], [13, 10, 10]], '#d02434');
+    for (const [x, y] of [[3, 5], [6, 5], [5, 7], [9, 9], [12, 9], [11, 11], [10, 10]]) px(x, y, '#ffe08a');
+    for (const [x, y] of [[3, 3], [4, 3], [5, 3], [6, 3], [7, 3], [5, 2], [9, 6], [10, 6], [11, 6], [12, 6], [11, 5]]) px(x, y, '#4a9a3a');
+  },
+  cavolo: (px) => {
+    blob(px, [[2, 6, 9], [3, 4, 11], [4, 3, 12], [5, 2, 13], [6, 1, 14], [7, 1, 14], [8, 1, 14], [9, 1, 14], [10, 2, 13], [11, 3, 12], [12, 4, 11], [13, 6, 9]], '#3f8a5c');
+    blob(px, [[5, 6, 10], [6, 5, 11], [7, 5, 11], [8, 5, 11], [9, 6, 10], [10, 7, 9]], '#8ad0a0');
+    for (const [x, y] of [[3, 6], [4, 7], [12, 6], [11, 5], [3, 10], [12, 10], [7, 3], [8, 4], [8, 12], [8, 11]]) px(x, y, '#b8ecc8');
+  },
+  zucca: (px) => {
+    blob(px, [[1, 8, 9], [2, 7, 8], [3, 7, 8]], '#5a8a3a');
+    blob(px, [[4, 4, 11], [5, 2, 13], [6, 1, 14], [7, 1, 14], [8, 1, 14], [9, 1, 14], [10, 1, 14], [11, 2, 13], [12, 3, 12], [13, 5, 10]], '#f0902a');
+    for (let y = 5; y <= 12; y++) for (const x of [4, 7, 8, 11]) px(x, y, x === 7 ? '#ffc070' : '#b85e14');
+  },
+  'insalata-orto': (px) => plate(px, '#6ac84a', '#e0402e'),
+  minestrone: (px) => {
+    blob(px, [[6, 1, 14], [7, 1, 14], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 4, 11], [12, 5, 10]], '#7a4a2e');
+    for (let x = 3; x <= 12; x++) px(x, 6, ['#e0a040', '#5caf4a', '#f08a2e'][x % 3]);
+    for (const [x, y] of [[5, 4], [6, 3], [9, 4], [10, 2]]) px(x, y, '#ffffffaa');
+  },
+  'pasta-pomodoro': (px) => {
+    plate(px, '#f2d88a', '#e0402e');
+    for (const [x, y] of [[6, 6], [7, 6], [8, 6], [7, 5]]) px(x, y, '#d8301e');
+    px(8, 5, '#5caf4a');
+  },
+  'vellutata-zucca': (px) => {
+    blob(px, [[6, 1, 14], [7, 1, 14], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 4, 11], [12, 5, 10]], '#8a5a3a');
+    for (let x = 3; x <= 12; x++) px(x, 6, x > 5 && x < 9 ? '#fff0d0' : '#f29a30');
+    for (const [x, y] of [[6, 4], [7, 3], [9, 4]]) px(x, y, '#ffffffaa');
+  },
+  'crostata-fragole': (px) => {
+    plate(px, '#e0a860', '#e0303a');
+    for (const [x, y] of [[5, 7], [7, 6], [9, 7], [10, 6]]) px(x, y, '#e0303a');
+  },
   frittata: (px) => plate(px, '#f2c84a', '#4caf50'),
   focaccia: (px) => plate(px, '#d8a85a', '#5caf4a'),
   frittelle: (px) => plate(px, '#e89a2a', '#fff2c0'),
@@ -459,7 +507,7 @@ export function itemIcon(id: string): string {
     g.fillRect(x, y, 1, 1);
   };
   const gear = ITEM_BY_ID[id]?.gear;
-  if (gear) return gearIcon(gear.slot, gear.color, gear.trim);
+  if (gear) return gearIcon(gear.slot, gear.color, gear.trim, id);
   (DRAW[id] ?? ((p: Px) => bottle(p, ITEM_BY_ID[id]?.boost?.color ?? '#cccccc', false)))(px);
   const url = cv.toDataURL();
   cache.set(id, url);
@@ -467,8 +515,8 @@ export function itemIcon(id: string): string {
 }
 
 /** Icona di un pezzo d'equipaggiamento (elmo, armatura, guanti, stivali, anello) nei suoi colori. */
-export function gearIcon(slot: 'elmo' | 'armatura' | 'guanti' | 'stivali' | 'anello', color: string, trim: string): string {
-  const key = `gear:${slot}:${color}:${trim}`;
+export function gearIcon(slot: 'elmo' | 'armatura' | 'guanti' | 'stivali' | 'anello', color: string, trim: string, id?: string): string {
+  const key = `gear:${id === 'berretto-nebbie' ? id : slot}:${color}:${trim}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const cv = document.createElement('canvas');
@@ -478,7 +526,26 @@ export function gearIcon(slot: 'elmo' | 'armatura' | 'guanti' | 'stivali' | 'ane
     g.fillStyle = c;
     g.fillRect(x, y, 1, 1);
   };
-  if (slot === 'elmo') {
+  if (id === 'berretto-nebbie') {
+    // il berretto di Barrù di tre quarti: davanti nero con la toppa, dietro in rete crema, visiera con le cuciture
+    const col: Record<string, string> = { o: '#0c0c12', n: '#3c3e4e', l: '#6e7188', c: trim, d: shade(trim, -0.28), w: '#fffaf0', k: '#1c1c26' };
+    [
+      '................',
+      '......oooo......',
+      '....oocllnoo....',
+      '...ocdcllnnno...',
+      '..ocdcdlnnnnno..',
+      '..odcdclccccno..',
+      '.ocdcdclckkwcno.',
+      '.odcdcdckwwkcno.',
+      '.ocdcdclccccnno.',
+      '.okkkkkknnnnnnoo',
+      '..oooookllllllno',
+      '.......ownwnwnwo',
+      '........onnnnnno',
+      '.........oooooo.',
+    ].forEach((r, y) => [...r].forEach((q, x) => col[q] && px(x, y + 1, col[q])));
+  } else if (slot === 'elmo') {
     blob(px, [[2, 5, 10], [3, 3, 12], [4, 2, 13], [5, 2, 13], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 3, 12], [12, 3, 5], [12, 10, 12], [13, 3, 5], [13, 10, 12]], color);
     for (let x = 4; x <= 11; x++) px(x, 8, '#101018');
     px(7, 9, '#101018');

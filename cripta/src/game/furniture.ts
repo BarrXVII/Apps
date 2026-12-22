@@ -3,6 +3,7 @@
 // restano in casa (trofei dei boss, rastrelliera, manichino...). I trofei si sbloccano battendo i boss.
 import { FLOOR, WALL } from './dungeon';
 import { generateHouse, type Furn, type FurnKind, type HouseData } from './house';
+import { leggiSala, targheProps } from './sala';
 import type { GearDef } from './gear';
 import { BOSSES } from './enemies';
 
@@ -24,7 +25,7 @@ export const SPOTS: HouseSpot[] = [
   { id: 'camino-dx', name: 'Soggiorno, a destra del camino', x: 15, y: 1, w: 2, h: 1, face: 0 },
   { id: 'cucina-est', name: 'Cucina, parete est', x: 24, y: 6, w: 1, h: 2, face: -Math.PI / 2 },
   { id: 'sala-est-1', name: 'Sala grande, parete est (alto)', x: 24, y: 9, w: 1, h: 2, face: -Math.PI / 2 },
-  { id: 'sala-est-2', name: 'Sala grande, parete est (basso)', x: 24, y: 12, w: 1, h: 2, face: -Math.PI / 2 },
+  { id: 'sala-est-2', name: 'Sala grande, parete est (basso)', x: 24, y: 11, w: 1, h: 2, face: -Math.PI / 2 },
   { id: 'sala-ovest', name: 'Sala grande, parete ovest', x: 1, y: 15, w: 1, h: 2, face: Math.PI / 2 },
   { id: 'ingresso-sx-1', name: 'Ingresso, a sinistra (lontano)', x: 3, y: 17, w: 2, h: 1, face: Math.PI },
   { id: 'ingresso-sx-2', name: 'Ingresso, a sinistra (vicino)', x: 7, y: 17, w: 2, h: 1, face: Math.PI },
@@ -104,7 +105,8 @@ export function bonusLines(f: FurnDef): string[] {
 export function furnishedHouse(posti: Record<string, string> | undefined): HouseData {
   const base = generateHouse();
   const entries = Object.entries(posti ?? {}).filter(([s, f]) => SPOT_BY_ID[s] && FURN_BY_ID[f]);
-  if (!entries.length) return base;
+  const sala = leggiSala(posti);
+  if (!entries.length && !sala) return base;
   const tiles = base.tiles.slice();
   const furniture: Furn[] = [...base.furniture];
   for (const [sid, fid] of entries) {
@@ -113,5 +115,8 @@ export function furnishedHouse(posti: Record<string, string> | undefined): House
     furniture.push({ kind: f.kind, x: s.x, y: s.y, w: s.w, h: s.h, face: s.face, color: f.color, tag: f.id });
     for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) if (tiles[y * base.w + x] === FLOOR) tiles[y * base.w + x] = WALL;
   }
-  return { ...base, tiles, furniture };
+  if (!sala) return { ...base, tiles, furniture };
+  // i cimeli della sala dei trofei, con il loro nome sulle targhe
+  const nomi = new Map(targheProps(sala).map((t) => [t.key, t.name]));
+  return { ...base, tiles, furniture, sala, props: base.props.map((p) => (p.kind === 'targa' ? { ...p, name: nomi.get(p.key) } : p)) };
 }

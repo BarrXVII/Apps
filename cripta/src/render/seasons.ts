@@ -53,6 +53,7 @@ export class SeasonFx {
     uSeasonDotA: { value: new THREE.Color('#ffffff') },
     uSeasonDotB: { value: new THREE.Color('#ffffff') },
     uSeasonSnow: { value: 0 },
+    uSeasonFoglia: { value: 0 },
     uSeasonMask: { value: null as THREE.Texture | null },
     uSeasonSize: { value: new THREE.Vector2(1, 1) },
   };
@@ -94,6 +95,7 @@ export class SeasonFx {
     this.want.snow = snow;
     this.want.a.set(L.dotA);
     this.want.b.set(L.dotB);
+    this.uni.uSeasonFoglia.value = season === 'autunno' ? 1 : 0;
     if (season !== this.season || Math.abs(snow - this.snow) > 0.01) {
       this.season = season;
       this.snow = snow;
@@ -157,34 +159,59 @@ uniform float uSeasonDots;
 uniform vec3 uSeasonDotA;
 uniform vec3 uSeasonDotB;
 uniform float uSeasonSnow;
+uniform float uSeasonFoglia;
 uniform sampler2D uSeasonMask;
 uniform vec2 uSeasonSize;
-float seasonHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float seasonNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(seasonHash(i), seasonHash(i + vec2(1.0, 0.0)), f.x), mix(seasonHash(i + vec2(0.0, 1.0)), seasonHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
 ` +
         sh.fragmentShader.replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
+          '/*STAGIONI*/',
+          `
   {
     vec3 c = diffuseColor.rgb;
     float region = texture2D(uSeasonMask, vSeasonXZ / uSeasonSize).r;
     float water = smoothstep(0.01, 0.05, c.b - max(c.r, c.g));
     float green = smoothstep(0.0, 0.035, c.g - max(c.r, c.b) * 0.95) * (1.0 - water) * region;
     c = mix(c, c * uSeasonTint, green);
-    // fiori o foglie cadute: puntini di due pixel sui prati
-    vec2 cell = floor(vSeasonXZ * 8.0);
-    float h = seasonHash(cell);
-    float patchy = seasonNoise(vSeasonXZ * 0.35);
-    if (h < uSeasonDots * 0.05 * green * (0.4 + patchy)) c = mix(uSeasonDotA, uSeasonDotB, step(0.5, fract(h * 97.0))) * (0.75 + 0.25 * fract(h * 31.0));
+    // fiorellini e foglie cadute, disegnati a pixel (32 per casella): a mazzi, mai a tappeto
+    float lontano = passo * 32.0;
+    if (uSeasonDots * region * suErba > 0.01 && lontano < 2.4) {
+      vec2 cella = floor(vSeasonXZ * 2.0);
+      vec4 h = fract(cella.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+      h += dot(h, h.wzxy + 33.33);
+      h = fract((h.xxyz + h.yzzw) * h.zywx);
+      float mazzo = rumLargo.g;
+      if (h.x < uSeasonDots * (0.02 + 0.6 * smoothstep(0.45, 0.75, mazzo))) {
+        vec2 p = floor(vSeasonXZ * 32.0 - (cella * 16.0 + 4.0 + floor(h.yz * 8.0)));
+        vec3 col = mix(uSeasonDotA, uSeasonDotB, step(0.62, h.w));
+        float vivo = 1.0 - smoothstep(1.2, 2.4, lontano);
+        float forma, cuore = 0.0;
+        if (uSeasonFoglia > 0.5) {
+          // foglia: una losanga storta con la nervatura
+          vec2 q = h.w > 0.5 ? p : p.yx;
+          forma = step(abs(q.x + q.y), 2.0) * step(abs(q.x - q.y), 4.0);
+          col *= q.x == q.y ? 0.72 : 0.8 + 0.25 * step(q.x, q.y);
+        } else {
+          // quattro petali attorno a un cuore giallo
+          vec2 a = abs(p);
+          // quattro petali tondi con l'intaccatura tra l'uno e l'altro; i piccoli sono una croce di tre pixel
+          forma = h.w > 0.4 ? step(max(a.x, a.y), 2.0) * step(a.x + a.y, 3.0) : step(a.x + a.y, 1.0);
+          col *= 1.0 - 0.34 * step(abs(a.x - a.y), 0.5) * step(0.5, a.x) - 0.12 * step(0.5, p.y);
+          cuore = step(abs(p.x) + abs(p.y), 0.5);
+          col *= 0.84 + 0.16 * step(p.y, 0.0);
+        }
+        // l'ombra di sotto stacca il fiore dall'erba
+        float ombra = step(abs(p.x - 1.0) + abs(p.y - 2.0), 2.0);
+        c *= 1.0 - 0.38 * ombra * vivo;
+        c = mix(c, mix(col * 0.8, vec3(0.75, 0.42, 0.04), cuore), clamp(forma, 0.0, 1.0) * vivo);
+      }
+    }
     // neve: chiazze che si allargano col freddo, più fitta sui prati che sulle strade
-    float n = seasonNoise(vSeasonXZ * 0.6) * 0.6 + seasonNoise(vSeasonXZ * 2.3) * 0.4;
-    float snow = uSeasonSnow * region * (1.0 - water) * (1.0 - smoothstep(0.5, 0.62, n + 0.25 - uSeasonSnow * 0.6 - green * 0.1));
-    c = mix(c, vec3(0.82, 0.86, 0.93) * (0.92 + 0.08 * h), snow);
+    if (uSeasonSnow > 0.0) {
+      vec2 ps = floor(vSeasonXZ * 32.0) / 32.0;
+      float n = texture2D(uRumore, ps / 13.0).r * 0.6 + texture2D(uRumore, ps / 3.4).g * 0.4;
+      float snow = uSeasonSnow * region * (1.0 - water) * (1.0 - smoothstep(0.52, 0.56, n + 0.25 - uSeasonSnow * 0.6 - green * 0.1));
+      c = mix(c, vec3(0.82, 0.86, 0.93) * (0.86 + 0.18 * texture2D(uRumore, ps / 2.0).b), snow);
+    }
     diffuseColor.rgb = c;
   }`,
         );

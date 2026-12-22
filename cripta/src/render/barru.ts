@@ -8,8 +8,14 @@
 // lo fa per provocare e prima dei colpi forti. Nebbia ai piedi, occhi che si accendono dalla
 // seconda fase. Qui non si toccano i modelli degli altri: models.ts lo chiama dal registro.
 import * as THREE from 'three';
-import { Kit, at, group, ENEMY_BUILDERS, type Rig } from './models';
-import { puffTex } from './fxtex';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Kit, at, ENEMY_BUILDERS, type Rig } from './models';
+import { berretto, minuto, sbuffi, scritta, stendi } from './berretto';
+import { curve, decal, onProfile, oval, profile, sheet, type V3 } from './forme-corpi';
+import { limb } from './mostri';
+import { METAL, OSSA, hand, mix, naso, pelleDi, ricciolo, righeDi, rilievoDi, testaUmana, type Ossa, type Tinta } from './umani';
+import { jaggedGeo, puffTex } from './fxtex';
+import { creaViso, type Taglio } from './viso';
 import type { Unit, GameEvent } from '../game/combat';
 import type { EnemyDef } from '../game/enemies';
 import { BARRU, EYES, MIST, STEP_HEAR_R, barruPhase } from '../game/barru';
@@ -17,20 +23,22 @@ import { BARRU, EYES, MIST, STEP_HEAR_R, barruPhase } from '../game/barru';
 /** quanto è grande rispetto al modello base (un eroe è alto circa 1,3) */
 export const BARRU_SCALE = 2.75;
 
-const SKIN = '#d9a684';
-const SKIN_D = '#c08e6c';
-const STUBBLE = '#a98266';
-const HAIR = ['#3a2618', '#4a3020', '#2c1c10'];
-const JACKET = ['#18181c', '#222228', '#121216'];
-const FUR = ['#1c1c20', '#3e4046', '#9ea4ac', '#cfd3d9', '#2a2a30'];
+const SKIN = '#e0ab86';
+const SKIN_D = '#b57f5e';
+const STUBBLE = '#3a2416';
+const HAIR = ['#5c3d28', '#7a5236', '#46301f'];
+const JACKET = '#3d3e46';
+const FUR = ['#2d2d33', '#4c4f57', '#37383e', '#70747d'];
 const SILVER = '#c9ced6';
-const CREAM = '#ece0c4';
-const JEANS = '#262931';
+const JEANS = '#2b2c33';
 
 /** pezzi da animare a parte (avambracci, occhi), per ogni modello di Barrù */
 interface Parts {
   foreL: THREE.Object3D;
   foreR: THREE.Object3D;
+  /** le due mani destre: a riposo e a dita raccolte (se ne vede una per volta) */
+  riposo: THREE.Object3D;
+  raccolta: THREE.Object3D;
   eyes: THREE.MeshStandardMaterial;
   /** stato morbido delle pose */
   gw: number;
@@ -40,54 +48,10 @@ interface Parts {
 const PARTS = new WeakMap<Rig, Parts>();
 export const isBarruRig = (r: Rig) => PARTS.has(r);
 
-/** la toppa ovale del cappello: fondo nero, bordo crema, scritta a mano in corsivo (di fantasia) */
-let patchTex: THREE.CanvasTexture | null = null;
-function patchTexture(): THREE.Texture {
-  if (patchTex) return patchTex;
-  // nei test (niente pagina) basta una texture vuota
-  if (typeof document === 'undefined') return new THREE.Texture();
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#121214';
-  g.fillRect(0, 0, 128, 128);
-  // la geometria è un disco schiacciato: il cerchio del disco diventa l'ovale
-  g.strokeStyle = CREAM;
-  g.lineWidth = 9;
-  g.beginPath();
-  g.arc(64, 64, 56, 0, Math.PI * 2);
-  g.stroke();
-  g.lineWidth = 2;
-  g.beginPath();
-  g.arc(64, 64, 47, 0, Math.PI * 2);
-  g.stroke();
-  // "Barrù" in corsivo, inclinato, con un ricciolo sotto (nessun marchio vero)
-  g.save();
-  g.translate(64, 70);
-  g.scale(0.72, 1);
-  g.rotate(-0.12);
-  g.fillStyle = CREAM;
-  g.font = 'italic bold 40px "Brush Script MT", "Segoe Script", "Comic Sans MS", cursive';
-  g.textAlign = 'center';
-  g.fillText('Barrù', 0, 0);
-  g.restore();
-  g.strokeStyle = CREAM;
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(34, 84);
-  g.bezierCurveTo(54, 96, 76, 78, 96, 86);
-  g.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.NearestFilter;
-  t.minFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
-  // il coperchio del cilindro ha le coordinate girate di un quarto: la scritta torna orizzontale
-  t.center.set(0.5, 0.5);
-  t.rotation = Math.PI / 2;
-  return (patchTex = t);
-}
+/** Ossa: mascella squadrata, zigomi alti, arcata marcata, mento forte, naso dritto. */
+const BARRU_OSSA: Ossa = { ...OSSA, zigomi: 1.0, mascella: 1.12, mento: 1.22, orbita: 0.08, arcata: 0.05, zig: 0.034, fuori: 0.085, nw: 0.125, nl: 0.165, nh: 0.31, gobba: 0.012 };
+/** Occhi: palpebra un po' calata, sopracciglia dritte e scure, una più alta dell'altra. */
+const BARRU_OCCHI: Taglio = { x: 0.385, y: -0.005, w: 0.2, su: 0.142, giu: 0.086, tilt: -0.01, colmo: 0.08, peso: 0.24, cala: 0.12, piega: 0.05, iride: 0.122, by: 0.285, bt: 0.115, arco: 0.004, severo: 0.02, bl: 0.52, ciglia: 0.2, borse: 0.25, alzato: 0.075 };
 
 function buildBarru(def: EnemyDef): Rig {
   void def;
@@ -95,222 +59,164 @@ function buildBarru(def: EnemyDef): Rig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const sway: THREE.Object3D[] = [];
   const spin: THREE.Object3D[] = [];
 
-  // ── gambe: jeans scuri, scarpe scure con la suola chiara ──
-  const leg = () =>
-    group(
-      at(k.box(0.16, 0.27, 0.17, JEANS), 0, -0.14, 0),
-      at(k.box(0.14, 0.22, 0.15, '#1f2228'), 0, -0.36, 0.005),
-      // risvolto un po' più chiaro sopra la scarpa
-      at(k.box(0.15, 0.03, 0.16, '#30343c'), 0, -0.45, 0.005),
-      at(k.box(0.165, 0.08, 0.27, '#1b1b20'), 0, -0.47, 0.05),
-      at(k.box(0.17, 0.026, 0.28, '#e6e1d6'), 0, -0.505, 0.05),
-      at(k.box(0.1, 0.02, 0.06, '#e6e1d6'), 0, -0.44, 0.17),
-    );
-  const legL = leg();
-  const legR = leg();
-  at(legL, -0.13, 0.52, 0);
-  at(legR, 0.13, 0.52, 0);
+  // ── gambe: jeans scuri con le pieghe al ginocchio, risvolto e scarpe da ginnastica ──
+  const leg = (s: number) => {
+    const g = new THREE.Group();
+    g.add(k.loft([
+      { p: [0, -0.445, 0.004], w: 0.082, d: 0.092, l: 0.8 },
+      { p: [0, -0.4, 0], w: 0.076, d: 0.086, l: 1.1 },
+      { p: [0, -0.33, 0.008], w: 0.086, d: 0.094, l: 0.86 },
+      { p: [0, -0.26, 0.014], w: 0.082, d: 0.092, l: 1.18 },
+      { p: [0, -0.18, 0.006], w: 0.096, d: 0.104, l: 1 },
+      { p: [0, -0.06, 0], w: 0.112, d: 0.122, l: 0.95 },
+      { p: [0, 0.05, -0.004], w: 0.112, d: 0.125, l: 0.7 },
+    ], JEANS, undefined, { seg: 10 }));
+    g.add(k.loft([{ p: [0, -0.456, 0.004], w: 0.09, d: 0.1, l: 0.8 }, { p: [0, -0.43, 0.004], w: 0.096, d: 0.106 }, { p: [0, -0.402, 0.004], w: 0.09, d: 0.1, l: 1.15 }], '#474952', undefined, { seg: 10, a: 0, b: 0.002 }));
+    // cucitura chiara sul fianco
+    g.add(limb(k, [[s * 0.112, -0.02, 0], [s * 0.1, -0.18, 0.006], [s * 0.088, -0.33, 0.008], [s * 0.08, -0.4, 0]], [0.006], '#5d606b', { seg: 4 }));
+    // scarpa: tomaia nera, punta di gomma, suola chiara, lacci
+    g.add(k.loft([
+      { p: [0, -0.462, -0.1], w: 0.058, d: 0.036, l: 0.8 },
+      { p: [0, -0.445, -0.045], w: 0.078, d: 0.058, l: 0.95 },
+      { p: [0, -0.448, 0.05], w: 0.084, d: 0.054, l: 1.1 },
+      { p: [0, -0.462, 0.13], w: 0.09, d: 0.04, l: 1.25 },
+      { p: [0, -0.47, 0.185], w: 0.066, d: 0.028, l: 1.3 },
+    ], '#34363f', undefined, { seg: 9, a: 0.01, b: 0.014 }));
+    g.add(k.loft([{ p: [0, -0.497, -0.115], w: 0.06, d: 0.02 }, { p: [0, -0.497, 0], w: 0.083, d: 0.02 }, { p: [0, -0.497, 0.13], w: 0.1, d: 0.02 }, { p: [0, -0.495, 0.212], w: 0.064, d: 0.021 }], '#efeadd', undefined, { seg: 8, a: 0.008, b: 0.012 }));
+    for (let i = 0; i < 3; i++) g.add(minuto(limb(k, [[-0.036, -0.399 - i * 0.012, 0.045 + i * 0.034], [0, -0.391 - i * 0.012, 0.05 + i * 0.034], [0.036, -0.399 - i * 0.012, 0.045 + i * 0.034]], [0.008], '#efeadd', { seg: 4 })));
+    return at(g, s * 0.13, 0.52, 0);
+  };
+  const legL = leg(-1);
+  const legR = leg(1);
   body.add(legL, legR);
+  body.add(k.loft([{ p: [0, 0.42, 0], w: 0.17, d: 0.12, l: 0.7 }, { p: [0, 0.55, 0], w: 0.25, d: 0.17 }], JEANS, undefined, { seg: 12 }));
 
-  // ── il piumino: un'anima scura e sopra gli sbuffi orizzontali, lungo fino ai fianchi ──
-  body.add(at(k.box(0.52, 0.5, 0.34, JACKET[2]), 0, 0.76, 0));
-  const puffs = [
-    [0.5, 0.29, 0.2],
-    [0.6, 0.31, 0.21],
-    [0.7, 0.32, 0.215],
-    [0.8, 0.335, 0.22],
-    [0.9, 0.34, 0.22],
+  // ── il piumino: un corpo solo a sbuffi, chiari sul colmo e scuri nelle cuciture ──
+  const busto = [
+    { p: [0, 0.995, -0.005] as V3, w: 0.235, d: 0.165 },
+    { p: [0, 0.89, 0] as V3, w: 0.315, d: 0.21 },
+    { p: [0, 0.77, 0.005] as V3, w: 0.31, d: 0.218 },
+    { p: [0, 0.65, 0.005] as V3, w: 0.295, d: 0.212 },
+    { p: [0, 0.47, 0.002] as V3, w: 0.275, d: 0.195 },
   ];
-  puffs.forEach(([y, rx, rz], i) => {
-    const p = k.sph(1, JACKET[i % 2], {}, 12);
-    p.scale.set(rx, 0.068, rz);
-    body.add(at(p, 0, y, 0));
-  });
-  // spalle tonde imbottite
+  body.add(sbuffi(k, busto, 6, JACKET, { seg: 18, gonfia: 0.075, folds: 9 }));
+  // elastico in fondo
+  body.add(k.loft([{ p: [0, 0.445, 0], w: 0.262, d: 0.184, l: 0.7, f: 0.02 }, { p: [0, 0.465, 0], w: 0.275, d: 0.196, f: 0.02 }, { p: [0, 0.49, 0], w: 0.262, d: 0.186, l: 1.2, f: 0.02 }], '#23252d', undefined, { seg: 18, folds: 9 }));
+  const P = profile([{ y: 0.46, w: 0.29, d: 0.206, n: 2 }, { y: 0.65, w: 0.315, d: 0.226, n: 2, z: 0.005 }, { y: 0.85, w: 0.33, d: 0.228, n: 2 }, { y: 0.98, w: 0.27, d: 0.19, n: 2 }]);
+  const on = (x: number, y: number, l = 0): V3 => onProfile(P, x, y, l);
+  // la patta con la zip: due labbri di stoffa e i dentini d'argento in mezzo
+  body.add(k.geo(sheet((u, v) => on((u - 0.5) * 0.095, 0.462 + v * 0.5, 0.012), 2, 8, 0.02, '#4a4d5a', (u, v) => (u === 0.5 ? 0.45 : 0.9 + v * 0.25))));
+  for (let i = 0; i < 13; i++) { const p = on(0, 0.478 + i * 0.038, 0.018); body.add(minuto(k.loft([{ p: [p[0], p[1] - 0.009, p[2]], w: 0.0105, d: 0.007 }, { p: [p[0], p[1] + 0.009, p[2]], w: 0.0105, d: 0.007, l: 1.2 }], SILVER, METAL, { seg: 4 }))); }
+  body.add(k.loft([{ p: on(0, 0.9, 0.032), w: 0.014, d: 0.007 }, { p: on(0, 0.865, 0.034), w: 0.018, d: 0.007 }, { p: on(0, 0.835, 0.032), w: 0.01, d: 0.006 }], '#e8ecf2', METAL, { seg: 6 }));
+  // i due bottoncini automatici, uno sull'altro accanto alla zip
+  for (const y of [0.93, 0.84]) { const p = on(0.075, y, 0.014); body.add(k.loft([{ p, w: 0.021 }, { p: [p[0], p[1], p[2] + 0.012], w: 0.017, l: 1.25 }], SILVER, METAL, { seg: 8, b: 0.004 })); }
+  // tasche oblique bordate
   for (const x of [-1, 1]) {
-    const sh = k.sph(0.13, JACKET[1], {}, 10);
-    sh.scale.set(1.1, 0.8, 1.05);
-    body.add(at(sh, x * 0.27, 0.97, 0));
+    body.add(limb(k, [on(x * 0.115, 0.69, 0.012), on(x * 0.155, 0.63, 0.012), on(x * 0.185, 0.565, 0.01)], [0.014, 0.016, 0.014], '#5a5e6c', { seg: 5 }));
+    body.add(minuto(limb(k, [on(x * 0.118, 0.688, 0.024), on(x * 0.155, 0.632, 0.026), on(x * 0.182, 0.57, 0.022)], [0.0055], SILVER, { seg: 4, m: METAL })));
   }
-  // zip argento dal fondo al collo, col tiretto, e i due bottoncini automatici
-  body.add(at(k.box(0.014, 0.5, 0.012, SILVER, { metal: 0.7, rough: 0.3 }), 0, 0.74, 0.226));
-  body.add(at(k.box(0.026, 0.04, 0.012, SILVER, { metal: 0.7, rough: 0.3 }), 0.004, 0.93, 0.232));
-  for (const y of [0.98, 0.86]) body.add(at(k.cyl(0.016, 0.016, 0.012, SILVER, { metal: 0.7, rough: 0.3 }, 8), 0.055, y, 0.226, Math.PI / 2, 0, 0));
-  // tasche a filo
-  for (const x of [-1, 1]) body.add(at(k.box(0.09, 0.012, 0.01, '#0c0c0f'), x * 0.15, 0.62, 0.225, 0, 0, x * 0.4));
-  // la maglia nera che si vede al collo
-  body.add(at(k.cyl(0.085, 0.1, 0.07, '#0e0e11', {}, 10), 0, 1.045, 0.01));
+  // la maglia nera che si vede al collo, e il collo
+  body.add(k.loft([{ p: [0, 0.95, 0.03], w: 0.16, d: 0.14 }, { p: [0, 1.02, 0.02], w: 0.11, d: 0.105, l: 1.3 }], '#1d1e24', undefined, { seg: 10 }));
+  body.add(k.loft([{ p: [0, 0.98, 0.01], w: 0.082, d: 0.08, l: 0.7 }, { p: [0, 1.1, 0.02], w: 0.082, d: 0.082, l: 0.8 }], SKIN, undefined, { seg: 9 }));
 
-  // ── il cappuccio di pelliccia attorno al collo e sulle spalle (nero e argento, a ciuffi) ──
-  // un anello di batuffoli scuri fa da base, sopra due giri di ciuffi lunghi con le punte argento:
-  // da lontano è una gorgiera grande e chiara attorno al collo, la cosa che si riconosce per prima
-  const fur = new THREE.Group();
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    const clump = k.sph(0.085, FUR[[0, 4, 1][i % 3]], {}, 7);
-    clump.scale.set(1.1, 0.75, 1);
-    fur.add(at(clump, Math.sin(a) * 0.22, 1.05, Math.cos(a) * 0.2 - 0.02));
-  }
-  const n = 34;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + (i % 2) * 0.09;
-    const r = 0.23 + (i % 2) * 0.03;
-    // quasi metà argento e grigio chiaro, il resto nero e grigio scuro
-    const col = FUR[[2, 0, 3, 4, 1, 2, 0][i % 7]];
-    const tuft = k.cone(0.055 + (i % 3) * 0.01, 0.2 + ((i * 5) % 4) * 0.03, col, {}, 4);
-    // ciuffi che escono in fuori e un po' in su
-    at(tuft, Math.sin(a) * r, 1.07 + (i % 2) * 0.03, Math.cos(a) * r * 0.92 - 0.02, Math.cos(a) * 1.15, 0, -Math.sin(a) * 1.15);
-    fur.add(tuft);
-  }
-  // un giro più basso, sulle spalle
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    const tuft = k.cone(0.07, 0.17, FUR[[1, 3, 0, 2, 4][i % 5]], {}, 4);
-    at(tuft, Math.sin(a) * 0.29, 0.99, Math.cos(a) * 0.25 - 0.03, Math.cos(a) * 1.5, 0, -Math.sin(a) * 1.5);
-    fur.add(tuft);
-  }
-  body.add(fur);
-  // il cappuccio abbassato dietro la testa, col suo bordo di pelliccia che sale alle spalle della nuca
-  const hood = k.sph(0.2, JACKET[2], {}, 10);
-  hood.scale.set(1.2, 0.8, 0.85);
-  body.add(at(hood, 0, 1.08, -0.2));
-  for (let i = 0; i < 13; i++) {
-    const a = -1.5 + (i / 12) * 3;
-    body.add(at(k.cone(0.055, 0.16 + (i % 2) * 0.04, FUR[[3, 0, 2, 4, 1][i % 5]], {}, 4), Math.sin(a) * 0.23, 1.17 + Math.cos(a) * 0.06, -0.14 - Math.abs(Math.sin(a)) * 0.06 - Math.cos(a) * 0.05, -0.5, 0, -Math.sin(a) * 0.9));
-  }
+  // ── il cappuccio abbassato: sacca imbottita sulla schiena e un collare di pelo folto ──
+  body.add(sbuffi(k, [{ p: [0, 1.04, -0.23], w: 0.235, d: 0.135 }, { p: [0, 0.9, -0.27], w: 0.23, d: 0.115 }, { p: [0, 0.74, -0.23], w: 0.11, d: 0.055 }], 3, JACKET, { seg: 14, gonfia: 0.07 }));
+  body.add(k.loft([{ p: [0, 1.03, -0.21], w: 0.21, d: 0.12 }, { p: [0, 1.065, -0.21], w: 0.19, d: 0.105, l: 1.15 }], '#2c2e37', undefined, { seg: 12, b: -0.03 }));
+  const meta: V3[] = [[0.075, 0.9, 0.245], [0.17, 0.965, 0.22], [0.27, 1.02, 0.11], [0.305, 1.05, -0.03], [0.29, 1.065, -0.17], [0.21, 1.07, -0.3], [0.09, 1.06, -0.365], [0, 1.055, -0.375]];
+  const N = 26;
+  const giro = curve([...meta, ...meta.slice(0, -1).reverse().map(([x, y, z]) => [-x, y, z] as V3)], N);
+  body.add(k.loft(giro.map((p, i) => { const e = i === 0 || i === N ? 0.6 : 1; return { p, w: 0.075 * e, d: 0.068 * e, l: 0.9, c: FUR[(i * 3) % 4] }; }), FUR[0], undefined, { seg: 8, side: [0, 1, 0] }));
+  // pelo folto in tre giri sovrapposti: ciocche morbide e curve, quasi nere sotto, grigie in mezzo,
+  // con la punta d'argento solo a una su due (tutte uguali sembrerebbero petali)
+  for (const [giroN, n, up, len, dy] of [[0, 38, -0.6, 0.135, -0.03], [1, 46, 0.0, 0.142, 0.0], [2, 44, 0.75, 0.122, 0.03]] as const)
+    for (let i = 0; i < n; i++) {
+      const f = ((i + giroN * 0.5) / (n - 1 + (giroN === 1 ? 1 : 0))) * N;
+      const i0 = Math.min(N - 1, Math.floor(f)), m = f - i0;
+      const p = giro[i0].map((v, j) => v + (giro[i0 + 1][j] - v) * m);
+      const o = new THREE.Vector3(p[0], 0, p[2] + 0.06).normalize();
+      const h = (i * 7 + giroN * 5 + ((i * i) % 5)) % 11;
+      const c = FUR[[0, 2, 1, 0, 3, 2, 0, 1, 2, 3, 1][h]];
+      const argento = h % 3 === 1;
+      const l = len * (0.78 + (h % 5) * 0.11);
+      const d = new THREE.Vector3(o.x, up + ((h % 3) - 1) * 0.3, o.z).normalize();
+      const sw = (((h * 3) % 5) - 2) * 0.04;
+      const q = (t: number, giu: number): V3 => [p[0] + d.x * l * t - o.z * sw * t * t, p[1] + dy + d.y * l * t - giu, p[2] + d.z * l * t + o.x * sw * t * t];
+      const m1 = k.loft([{ p: q(0.05, 0), w: 0.032, d: 0.032, l: 0.55 }, { p: q(0.5, 0.0), w: 0.034, d: 0.028, l: 0.9 }, { p: q(0.86, 0.02), w: 0.022, d: 0.017, c: argento ? '#a2a6ae' : mix(c, '#777a83', 0.3) }, { p: q(1.05, 0.05), w: 0.006, c: argento ? '#d9dce1' : '#777a83' }], c, undefined, { seg: 4, side: [-o.z, 0, o.x], a: null, b: 0 });
+      // senza contorno scuro attorno a ogni ciocca: sembrerebbero penne
+      body.add(minuto(m1));
+    }
 
-  // ── le braccia: maniche imbottite, avambraccio separato (per il gesto), mani a dita raccolte ──
+  // ── le braccia: maniche a sbuffi, avambraccio separato (per il gesto) ──
   const arm = (side: number) => {
     const g = new THREE.Group();
-    for (const [y, s] of [
-      [-0.06, 0.12],
-      [-0.2, 0.115],
-    ]) {
-      const p = k.sph(s, JACKET[(y < -0.1 ? 1 : 0) as number], {}, 9);
-      p.scale.set(1, 1.15, 1);
-      g.add(at(p, 0, y, 0));
-    }
+    g.add(sbuffi(k, [{ p: [-side * 0.05, 0.075, 0], w: 0.1, d: 0.115 }, { p: [side * 0.005, -0.02, 0], w: 0.135, d: 0.142 }, { p: [side * 0.01, -0.17, 0], w: 0.122, d: 0.128 }, { p: [0, -0.31, 0], w: 0.105, d: 0.11 }], 3, JACKET, { seg: 12, gonfia: 0.085 }));
     const fore = new THREE.Group();
-    for (const [y, s] of [
-      [-0.06, 0.105],
-      [-0.17, 0.1],
-    ]) {
-      const p = k.sph(s, JACKET[y < -0.1 ? 0 : 1], {}, 9);
-      p.scale.set(1, 1.1, 1);
-      fore.add(at(p, 0, y, 0));
-    }
-    // polsino elastico nero
-    fore.add(at(k.cyl(0.065, 0.07, 0.05, '#0c0c0f', {}, 8), 0, -0.255, 0));
-    // la mano: palmo e quattro dita che si toccano in punta, col pollice sotto
-    fore.add(at(k.box(0.085, 0.08, 0.06, SKIN), 0, -0.31, 0.005));
-    for (let f = 0; f < 4; f++) {
-      const ox = (f - 1.5) * 0.019;
-      fore.add(at(k.cone(0.017, 0.11, f % 2 ? SKIN : SKIN_D, {}, 5), ox * 0.55, -0.39, 0.012, 0, 0, -ox * 3.2));
-    }
-    fore.add(at(k.cone(0.017, 0.09, SKIN_D, {}, 5), side * 0.03, -0.37, 0.035, 0.45, 0, side * 0.5));
-    at(fore, 0, -0.3, 0.0);
+    fore.add(sbuffi(k, [{ p: [0, 0.05, 0], w: 0.092 }, { p: [0, -0.06, 0], w: 0.108 }, { p: [0, -0.225, 0], w: 0.086 }], 2, JACKET, { seg: 12, gonfia: 0.09 }));
+    // polsino a coste
+    fore.add(k.loft([{ p: [0, -0.215, 0], w: 0.07, l: 0.8, f: 0.05 }, { p: [0, -0.24, 0], w: 0.076, f: 0.05 }, { p: [0, -0.272, 0], w: 0.064, l: 1.3, f: 0.05 }], '#23252d', undefined, { seg: 16, folds: 8 }));
+    at(fore, 0, -0.3, 0);
+    fore.userData.unito = true;
     g.add(fore);
-    at(g, side * 0.37, 0.97, 0.0);
+    at(g, side * 0.36, 0.95, 0);
     return { g, fore };
   };
   const L = arm(-1);
   const R = arm(1);
   body.add(L.g, R.g);
-  // la toppa rettangolare sulla manica sinistra: scura con la scritta chiara (due righe)
-  L.g.add(at(k.box(0.012, 0.07, 0.1, '#30333b'), -0.125, -0.12, 0.0));
-  for (const y of [-0.105, -0.128]) L.g.add(at(k.box(0.012, 0.009, 0.07, '#dfe3e8'), -0.13, y, 0.0));
+  L.fore.add(at(hand(k, -1, -0.262, SKIN, undefined, 1.35), 0, 0, 0, 0, 0.5, 0));
+  const riposo = at(hand(k, 1, -0.262, SKIN, undefined, 1.35), 0, 0, 0, 0, -0.5, 0);
+  riposo.userData.unito = true;
+  const raccolta = manoRaccolta(k, 1);
+  raccolta.userData.unito = true;
+  raccolta.visible = false;
+  R.fore.add(riposo, raccolta);
+  // la toppa sulla manica: rettangolo scuro bordato, con la firma chiara
+  const manica = (x: number, y: number, l: number): V3 => { const a = x / 0.14; const r = 0.146 + l; return [-Math.cos(a) * r, y - 0.115, Math.sin(a) * r * 1.03]; };
+  const toppa = (g: THREE.BufferGeometry) => L.g.add(k.geo(stendi(g, manica)));
+  toppa(decal(oval(0, 0, 0.078, 0.052, 5, 12), () => 0, 0.006, '#c4cad4'));
+  toppa(decal(oval(0, 0, 0.068, 0.042, 5, 12), () => 0, 0.011, '#1a1b22'));
+  for (const s of scritta(0.112, '#f4f0e4', 0.016, 0.36)) toppa(s);
 
   // ── la testa ──
   const head = new THREE.Group();
-  const skull = k.sph(0.16, SKIN, {}, 12);
-  skull.scale.set(0.95, 1.06, 1);
-  head.add(skull);
-  // mascella larga e mento (la barba leggera sulle guance la scurisce un poco)
-  head.add(at(k.box(0.22, 0.1, 0.17, SKIN), 0, -0.085, 0.04));
-  for (const x of [-1, 1]) {
-    head.add(at(k.box(0.05, 0.08, 0.1, STUBBLE), x * 0.1, -0.085, 0.07));
-    // orecchie
-    head.add(at(k.box(0.03, 0.06, 0.045, SKIN_D), x * 0.158, 0.0, 0.0));
-    // occhi: bianco, iride scura (si accende nelle fasi avanzate), sopracciglia dritte e scure
-    head.add(at(k.box(0.05, 0.028, 0.02, '#f2eee6'), x * 0.058, 0.018, 0.148));
-    head.add(at(k.box(0.066, 0.016, 0.022, '#24160c'), x * 0.058, 0.058, 0.152));
-  }
-  const eyes = new THREE.MeshStandardMaterial({ color: '#3a2214', roughness: 0.6, flatShading: true, emissive: new THREE.Color(EYES), emissiveIntensity: 0 });
+  const HR = 0.178;
+  const righe = righeDi(BARRU_OSSA);
+  const pr = profile(righe);
+  const rel = rilievoDi(BARRU_OSSA, BARRU_OCCHI);
+  const T = { pr, surf: (x: number, y: number) => (onProfile(pr, x / HR, y / HR)[2] + rel(x / HR, y / HR)) * HR };
+  // la pelle dipinta: orbite in ombra, barba leggera su guance e mascella, lati del naso
+  const tinte: Tinta[] = [{ x: 0, y: -0.375, w: 0.32, h: 0.07, c: STUBBLE, k: 0.48, pelo: true }];
+  for (const s of [-1, 1]) tinte.push(
+    { x: s * 0.36, y: 0.16, w: 0.24, h: 0.1, c: SKIN_D, k: 0.6 }, { x: s * 0.17, y: 0.03, w: 0.1, h: 0.16, c: SKIN_D, k: 0.6 }, { x: s * 0.38, y: -0.15, w: 0.2, h: 0.06, c: SKIN_D, k: 0.35 },
+    { x: s * 0.86, y: -0.22, w: 0.2, h: 0.4, c: STUBBLE, k: 0.69, pelo: true, rot: -s * 0.2 }, { x: s * 0.62, y: -0.62, w: 0.5, h: 0.34, c: STUBBLE, k: 0.65, pelo: true, rot: s * 0.5 }, { x: s * 0.3, y: -0.86, w: 0.36, h: 0.22, c: STUBBLE, k: 0.77, pelo: true },
+    { x: s * 0.55, y: -0.17, w: 0.2, h: 0.1, c: '#c8583c', k: 0.18 });
+  const luce = (y: number) => (y < -0.4 ? 1.2 + Math.min(1, (-0.4 - y) / 0.5) * 0.3 : 1.06);
+  head.add(testaUmana(k, HR, righe, SKIN, tinte, luce, rel));
+  const pelle = pelleDi(SKIN, tinte);
+  const eyes = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.6, flatShading: true, emissive: new THREE.Color(EYES), emissiveIntensity: 0 });
   eyes.userData.baseEmissive = eyes.emissive.clone();
   eyes.userData.baseEI = 0;
-  for (const x of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.026, 0.012), eyes);
-    head.add(at(e, x * 0.056, 0.018, 0.159));
-  }
-  // naso
-  head.add(at(k.box(0.04, 0.06, 0.04, SKIN_D), 0, -0.012, 0.172));
-  // baffetti sottili
-  head.add(at(k.box(0.085, 0.013, 0.016, '#24160c'), 0, -0.052, 0.163));
-  // la bocca aperta (sta dicendo qualcosa): la mascella si muove quando parla
-  const jaw = new THREE.Group();
-  jaw.add(at(k.box(0.075, 0.03, 0.02, '#3a1212'), 0, 0.0, 0.148));
-  jaw.add(at(k.box(0.07, 0.01, 0.022, '#f4f0e6'), 0, 0.012, 0.15));
-  jaw.add(at(k.box(0.13, 0.04, 0.12, SKIN), 0, -0.03, 0.09));
-  // pizzetto corto sul mento
-  jaw.add(at(k.box(0.05, 0.045, 0.03, '#24160c'), 0, -0.04, 0.148));
-  at(jaw, 0, -0.088, 0.012, 0.12, 0, 0);
-  head.add(jaw);
-  // ricci scuri che escono sotto il cappello: sulla fronte, sulle tempie e sulla nuca
-  let hi = 0;
-  const curl = (x: number, y: number, z: number, r = 0.038) => head.add(at(k.sph(r, HAIR[hi++ % 3], {}, 6), x, y, z));
-  for (let i = 0; i < 5; i++) curl(-0.09 + i * 0.045, 0.1 - Math.abs(i - 2) * 0.008, 0.128 - Math.abs(i - 2) * 0.012, 0.034);
-  for (const x of [-1, 1]) for (let j = 0; j < 3; j++) curl(x * (0.15 - j * 0.004), 0.1 - j * 0.045, 0.07 - j * 0.03);
-  for (let i = 0; i < 6; i++) curl(-0.12 + i * 0.048, 0.04 - (i % 2) * 0.03, -0.13 + Math.abs(i - 2.5) * 0.012, 0.042);
-  for (let i = 0; i < 4; i++) curl(-0.07 + i * 0.047, -0.03, -0.14, 0.036);
-
-  // ── il cappello trucker: davanti nero, dietro a rete crema, toppa ovale, visiera curva ──
-  const cap = new THREE.Group();
-  const front = k.mesh(new THREE.SphereGeometry(0.178, 12, 7, 0, Math.PI, 0, Math.PI * 0.5), '#141416');
-  front.scale.set(1, 1.12, 1);
-  cap.add(front);
-  const back = k.mesh(new THREE.SphereGeometry(0.176, 12, 7, Math.PI, Math.PI, 0, Math.PI * 0.5), CREAM);
-  back.scale.set(1, 1.1, 1);
-  cap.add(back);
-  // la rete: un reticolo appena più scuro sopra il crema
-  const net = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 6, Math.PI, Math.PI, 0, Math.PI * 0.5), new THREE.MeshBasicMaterial({ color: '#a8987a', wireframe: true }));
-  net.scale.set(1, 1.1, 1);
-  net.userData.contorno = true;
-  cap.add(net);
-  // il bottone in cima e la cinghietta regolabile dietro
-  cap.add(at(k.cyl(0.02, 0.02, 0.014, '#141416', {}, 8), 0, 0.196, 0));
-  cap.add(at(k.box(0.08, 0.022, 0.01, '#141416'), 0, 0.03, -0.172));
-  // la toppa ovale sul davanti
-  const patch = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 16), new THREE.MeshStandardMaterial({ map: patchTexture(), roughness: 0.9, flatShading: true }));
-  patch.scale.set(1.45, 1, 1);
-  at(patch, 0, 0.1, 0.158, Math.PI / 2 - 0.55, 0, 0);
-  cap.add(patch);
-  // la visiera: tre pezzi per la curva, cuciture bianche e il bordo un po' sfilacciato
-  const visor = new THREE.Group();
-  visor.add(at(k.box(0.15, 0.014, 0.15, '#111113'), 0, 0, 0.07));
-  for (const x of [-1, 1]) visor.add(at(k.box(0.08, 0.014, 0.13, '#161618'), x * 0.1, -0.012, 0.06, 0, -x * 0.12, x * 0.3));
-  for (let s = 0; s < 3; s++) visor.add(at(k.box(0.15 - s * 0.03, 0.004, 0.004, '#f2eee4'), 0, 0.008, 0.035 + s * 0.035));
-  for (const x of [-1, 1]) visor.add(at(k.box(0.004, 0.004, 0.11, '#f2eee4'), x * 0.06, 0.008, 0.07));
-  for (let i = 0; i < 6; i++) visor.add(at(k.box(0.012, 0.01, 0.012, i % 2 ? '#6a6a6e' : '#8c8c90'), -0.06 + i * 0.024, -0.002, 0.146));
-  at(visor, 0, 0.04, 0.155, 0.16, 0, 0);
-  cap.add(visor);
-  at(cap, 0, 0.055, 0.0, -0.08, 0, 0);
+  const { jaw, volto } = viso(k, head, HR, T.surf, eyes, (x, y) => '#' + pelle(x, y).multiplyScalar(luce(y)).getHexString());
+  // orecchie
+  for (const s of [-1, 1]) head.add(k.loft([{ p: [s * 0.93 * HR, -0.3 * HR, 0.02 * HR], w: 0.05 * HR, d: 0.08 * HR, l: 0.8 }, { p: [s * 1.06 * HR, -0.08 * HR, -0.03 * HR], w: 0.08 * HR, d: 0.17 * HR }, { p: [s * 1.06 * HR, 0.14 * HR, -0.05 * HR], w: 0.07 * HR, d: 0.18 * HR, l: 1.12 }, { p: [s * 0.95 * HR, 0.24 * HR, -0.02 * HR], w: 0.04 * HR, d: 0.1 * HR }], SKIN, undefined, { seg: 7 }));
+  // ricci: escono da sotto il cappello sulla fronte, sulle tempie e pieni sulla nuca
+  const su = (az: number, y: number, l: number): V3 => { const q = T.pr.at(y); return [Math.sin(az) * (q.w + l), y, Math.cos(az) * (q.d + l) + q.z]; };
+  const riccio = (az: number, y0: number, y1: number, w: number, c: string, ph: number, dz = 0) => head.add(ricciolo(k, HR, [su(az, y0, 0.03), su(az + dz * 0.5, (y0 + y1) / 2, 0.15), su(az + dz, y1, 0.09)], w, w * 0.75, c, Math.max(1, (y0 - y1) * 2.2), ph));
+  for (const [i, [az, y1]] of ([[-0.92, 0.3], [-0.64, 0.42], [-0.32, 0.44], [0.0, 0.37], [0.34, 0.45], [0.66, 0.42], [0.94, 0.28]] as const).entries()) riccio(az, 0.52, y1, 0.1, HAIR[i % 3], i * 1.9, 0.08);
+  for (const s of [-1, 1]) for (const [i, [az, y0, y1]] of ([[1.12, 0.45, -0.16], [1.36, 0.42, -0.02], [1.78, 0.4, -0.3], [2.05, 0.36, -0.52]] as const).entries()) riccio(s * az, y0, y1, 0.125, HAIR[(i + (s > 0 ? 1 : 0)) % 3], i * 2.1 + s);
+  head.add(k.loft([{ p: [0, -0.62 * HR, -0.6 * HR], w: 0.6 * HR, d: 0.34 * HR, l: 0.7 }, { p: [0, -0.2 * HR, -0.5 * HR], w: 0.88 * HR, d: 0.6 * HR }, { p: [0, 0.35 * HR, -0.32 * HR], w: 0.98 * HR, d: 0.76 * HR }], HAIR[2], undefined, { seg: 12 }));
+  for (let i = 0; i < 9; i++) riccio(2.2 + (i / 8) * (Math.PI * 2 - 4.4), 0.3, -0.62 - (i % 3) * 0.1, 0.15, HAIR[i % 3], i * 1.3, (i % 2 ? 1 : -1) * 0.1);
+  const cap = berretto(k, HR, 1.14, 0.66);
+  at(cap, 0, 0.034, -0.006, -0.17, 0, 0.03);
   head.add(cap);
-  at(head, 0, 1.2, 0.03);
+  // il mento un po' in su: sfrontato, e dall'alto la visiera non copre tutto il viso
+  at(head, 0, 1.225, 0.055, -0.2, 0, 0);
   body.add(head);
 
-  // ── la nebbia ai piedi: sbuffi piatti e trasparenti che gli girano attorno ──
-  const mist = new THREE.Group();
-  const mistMat = new THREE.MeshBasicMaterial({ color: MIST, transparent: true, opacity: 0.2, depthWrite: false });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const p = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 4), mistMat);
-    p.scale.set(1.7, 0.32, 1.4);
-    at(p, Math.cos(a) * (0.3 + (i % 3) * 0.06), 0.03 + (i % 2) * 0.03, Math.sin(a) * (0.28 + (i % 2) * 0.05));
-    mist.add(p);
-  }
+  // ── la nebbia ai piedi: sbuffi sfumati stesi a terra che gli girano attorno piano ──
+  const mist = nebbia();
   spin.push(mist);
   body.add(mist);
 
@@ -324,10 +230,11 @@ function buildBarru(def: EnemyDef): Rig {
     armR: R.g,
     head,
     jaw,
-    sway,
+    viso: volto,
+    sway: [],
     spin,
     pulse: [],
-    mats: k.mats,
+    mats: [...k.mats, eyes],
     height: 1.42 * BARRU_SCALE,
     hover: 0,
     kind: 'umano',
@@ -335,8 +242,86 @@ function buildBarru(def: EnemyDef): Rig {
     mass: 3.4,
     tip: new THREE.Vector3(0, -0.42, 0.02),
   };
-  PARTS.set(rig, { foreL: L.fore, foreR: R.fore, eyes, gw: 0, talk: 0, eyeK: 0 });
+  PARTS.set(rig, { foreL: L.fore, foreR: R.fore, riposo, raccolta, eyes, gw: 0, talk: 0, eyeK: 0 });
   return rig;
+}
+
+/** La mano del "ma che vuoi?": palmo verso di sé e le cinque dita che si toccano in punta. */
+function manoRaccolta(k: Kit, side: number): THREE.Group {
+  const g = new THREE.Group();
+  const S = 1.5;
+  const q = (x: number, y: number, z: number): V3 => [x * S, -0.25 + y * S, z * S];
+  g.add(k.loft([{ p: q(0, 0.01, 0), w: 0.036 * S, d: 0.03 * S, l: 0.82 }, { p: q(0, -0.03, -0.004), w: 0.05 * S, d: 0.034 * S }, { p: q(0, -0.072, -0.01), w: 0.052 * S, d: 0.03 * S, l: 1.06 }], SKIN, undefined, { seg: 9 }));
+  // quattro dita: le nocche si allargano e le punte si chiudono una sull'altra
+  for (let f = 0; f < 4; f++) {
+    const x = (f - 1.5) * 0.027;
+    const h = [0.004, -0.006, -0.004, 0.01][f];
+    g.add(limb(k, [q(x, -0.066, -0.014), q(x * 1.35, -0.108 + h, -0.03), q(x * 0.95, -0.15 + h, -0.014), q(x * 0.28, -0.186 + h * 0.4, 0.016)], [0.0155 * S, 0.0165 * S, 0.0145 * S, 0.0105 * S], SKIN, { seg: 6, l: f % 2 ? [1.02, 1.1, 1.0, 1.22] : [0.86, 0.94, 0.86, 1.14] }));
+  }
+  g.add(limb(k, [q(side * 0.04, -0.022, 0.014), q(side * 0.05, -0.075, 0.04), q(side * 0.032, -0.13, 0.05), q(side * 0.004, -0.178, 0.032)], [0.018 * S, 0.0185 * S, 0.016 * S, 0.011 * S], SKIN, { seg: 6, l: [0.9, 1, 1.05, 1.2] }));
+  return g;
+}
+
+/** Il viso sfrontato: occhi a mezz'asta sotto sopracciglia dritte, baffetti, pizzetto e bocca aperta che parla. */
+function viso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: number) => number, eyes: THREE.MeshStandardMaterial, pelle: (x: number, y: number) => string) {
+  const PELO = '#2c1b11', RIGA = '#1a0f0c';
+  // occhi veri: palpebre a mezz'asta, sguardo che segue l'eroe, iridi che si accendono nelle ultime fasi
+  const volto = creaViso(k, {
+    R, surf, skin: SKIN, iris: '#5a3a22', brow: PELO, line: RIGA, lip: '#a4604e', irisMat: eyes,
+    pelle, taglio: BARRU_OCCHI,
+    bocca: { y: -0.5, w: 0.265, t: 0.05, sorriso: 0.008, aperta: 0.135 },
+  });
+  volto.umore = 'neutra';
+  head.add(volto.gruppo);
+  naso(k, head, R, surf, BARRU_OSSA, SKIN);
+  // baffetti sottili, in rilievo
+  for (const s of [-1, 1]) {
+    const p: V3[] = ([[0.02, -0.385], [0.15, -0.375], [0.27, -0.41], [0.345, -0.49]] as const).map(([x, y]) => [s * x * R, y * R, surf(s * x * R, y * R) + 0.035 * R]);
+    head.add(minuto(limb(k, p, [0.028 * R, 0.043 * R, 0.034 * R, 0.01 * R], PELO, { seg: 6, n: 7, side: [0, 1, 0] })));
+  }
+  // la mascella che si muove col parlare: il mento e il pizzetto, pieno e scuro, ci sono attaccati.
+  // Parte da sotto il labbro, copre il mento davanti e sotto e gira un poco sui lati: si vede da ovunque
+  const jaw = new THREE.Group();
+  const J = -0.4;
+  const Z = (y: number) => surf(0, y * R) / R;
+  const g = (x: number, y: number, z: number): V3 => [x * R, (y - J) * R, z * R];
+  jaw.add(k.loft([
+    { p: g(0, -0.665, Z(-0.665) - 0.01), w: 0.085 * R, d: 0.05 * R, l: 1.25 },
+    { p: g(0, -0.72, Z(-0.72) + 0.015), w: 0.14 * R, d: 0.075 * R, l: 1.2 },
+    { p: g(0, -0.8, Z(-0.8) + 0.03), w: 0.27 * R, d: 0.12 * R, l: 1.15 },
+    { p: g(0, -0.9, Z(-0.88) + 0.03), w: 0.31 * R, d: 0.17 * R, l: 1.05 },
+    { p: g(0, -1.0, Z(-0.9) + 0.02), w: 0.27 * R, d: 0.19 * R, l: 0.95 },
+    { p: g(0, -1.1, Z(-0.9) + 0.0), w: 0.18 * R, d: 0.15 * R, l: 0.85 },
+    { p: g(0, -1.2, Z(-0.9) + 0.0), w: 0.06 * R, d: 0.06 * R, l: 0.75 },
+  ], '#3a2416', undefined, { seg: 12 }));
+  // ciocche: qualche solco chiaro e scuro dà il pelo
+  for (const [x, t] of [[-0.15, 0], [-0.05, 1], [0.06, 0], [0.16, 1]] as const) jaw.add(minuto(limb(k, [g(x * 0.7, -0.76, Z(-0.76) + 0.115), g(x * 1.2, -0.9, Z(-0.88) + 0.2), g(x * 0.9, -1.05, Z(-0.9) + 0.18), g(x * 0.3, -1.18, Z(-0.9) + 0.06)], [0.012 * R, 0.022 * R, 0.018 * R, 0.005 * R], t ? '#5a3a24' : '#24150c', { seg: 4, n: 6 })));
+  at(jaw, 0, J * R, 0, 0.06, 0, 0);
+  head.add(jaw);
+  return { jaw, volto };
+}
+
+/** Sbuffi di nebbia stesi a terra attorno ai piedi: una mesh sola con la texture sfumata delle particelle. */
+let nebbiaGeo: THREE.BufferGeometry | null = null;
+let nebbiaMat: THREE.MeshBasicMaterial | null = null;
+function nebbia(): THREE.Group {
+  if (!nebbiaGeo) {
+    const list: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.4, r = i < 4 ? 0.14 : 0.3 + (i % 3) * 0.08, s = 0.55 + ((i * 7) % 5) * 0.08;
+      list.push(new THREE.PlaneGeometry(s, s).rotateZ(i * 1.7).rotateX(-Math.PI / 2 + 0.1).rotateY(a).translate(Math.sin(a) * r, 0.045 + (i % 4) * 0.022, Math.cos(a) * r));
+    }
+    nebbiaGeo = mergeGeometries(list)!;
+  }
+  // nei test non c'è la pagina per dipingere la texture
+  nebbiaMat ??= new THREE.MeshBasicMaterial({ map: typeof document === 'undefined' ? null : puffTex(), color: MIST, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+  const m = new THREE.Mesh(nebbiaGeo, nebbiaMat);
+  m.userData.contorno = true;
+  m.renderOrder = 2;
+  const g = new THREE.Group();
+  g.userData.unito = true;
+  g.add(m);
+  return g;
 }
 
 // il registro dei modelli speciali: buildEnemy (models.ts) lo usa per la forma 'boss-barru'
@@ -353,12 +338,14 @@ export function animateBarru(rig: Rig, u: Unit, t: number, dt: number) {
   p.foreL.rotation.set(-0.22, 0, 0);
   p.foreR.rotation.set(-0.22, 0, 0);
   const w = p.gw;
+  p.raccolta.visible = w > 0.35;
+  p.riposo.visible = !p.raccolta.visible;
   if (w > 0.01 && rig.armR) {
     // braccio in avanti, avambraccio dritto in su, la mano raccolta che va su e giù
     const pump = Math.sin(t * 12) * 0.24;
-    rig.armR.rotation.x = rig.armR.rotation.x * (1 - w) + (-0.95 + pump * 0.3) * w;
-    rig.armR.rotation.z = rig.armR.rotation.z * (1 - w) + 0.18 * w;
-    p.foreR.rotation.x = -0.22 * (1 - w) + (-1.75 + pump) * w;
+    rig.armR.rotation.x = rig.armR.rotation.x * (1 - w) + (-0.72 + pump * 0.3) * w;
+    rig.armR.rotation.z = rig.armR.rotation.z * (1 - w) + 0.2 * w;
+    p.foreR.rotation.x = -0.22 * (1 - w) + (-1.8 + pump) * w;
     // l'altro braccio si allarga un po', il busto si tira indietro, la testa si piega di lato
     if (rig.armL) rig.armL.rotation.z = rig.armL.rotation.z * (1 - w) - 0.25 * w;
     p.foreL.rotation.x = -0.22 - 0.5 * w;
@@ -371,7 +358,12 @@ export function animateBarru(rig: Rig, u: Unit, t: number, dt: number) {
   // parla quando provoca o combatte: la mascella si muove a scatti
   const talking = u.awake ? 1 : 0;
   p.talk += (talking - p.talk) * k;
-  if (rig.jaw) rig.jaw.rotation.x = 0.12 + p.talk * Math.max(0, Math.sin(t * 9.5)) * 0.25 + w * 0.12;
+  if (rig.viso) {
+    // urla quando fa il gesto, parla quando combatte
+    rig.viso.parla = Math.min(1, p.talk * Math.max(0, Math.sin(t * 9.5)) * 0.7 + w * (0.5 + 0.5 * Math.sin(t * 12)));
+    rig.viso.umore = w > 0.4 ? 'concentrata' : 'neutra';
+  }
+  if (rig.jaw) rig.jaw.rotation.x = 0.06 + (rig.viso ? rig.viso.parla : 0) * 0.13;
   // occhi: spenti nella prima fase, poi si accendono (più forte nella terza)
   const ph = barruPhase(u.hp, u.maxHp);
   const target = !u.awake || ph === 1 ? 0 : ph === 2 ? 1.3 : 2.6;
@@ -426,12 +418,14 @@ export class BarruFx {
     private scene: THREE.Scene,
     private hooks: BarruFxHooks,
   ) {
-    // un'orma: suola larga e tacco, scura e un po' trasparente, piatta sul terreno
-    const sole = new THREE.BoxGeometry(0.46, 0.01, 0.62);
-    sole.translate(0, 0, 0.12);
-    const heel = new THREE.BoxGeometry(0.4, 0.01, 0.3);
-    heel.translate(0, 0, -0.36);
-    const geo = mergeTwo(sole, heel);
+    // un'orma: il disegno della suola (tacchetti e tacco), scura e un po' trasparente, piatta sul terreno
+    const geo = mergeGeometries([
+      ...[0.36, 0.23, 0.1, -0.03].map((z, i) => decal(oval(0, z, [0.17, 0.23, 0.235, 0.2][i], 0.05, 3, 12), () => 0, 0.005, '#ffffff')),
+      decal(oval(0, 0.45, 0.1, 0.03, 2.4, 8), () => 0, 0.005, '#ffffff'),
+      ...[-0.24, -0.34].map((z) => decal(oval(0, z, 0.17, 0.04, 3, 10), () => 0, 0.005, '#ffffff')),
+      decal(oval(0, -0.43, 0.13, 0.035, 2.4, 10), () => 0, 0.005, '#ffffff'),
+    ])!.rotateX(-Math.PI / 2).scale(1, 1, -1);
+    geo.deleteAttribute('color');
     this.prints = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#2a241c', transparent: true, opacity: 0.42, depthWrite: false }), MAX_PRINTS);
     this.prints.frustumCulled = false;
     this.prints.renderOrder = 1;
@@ -443,7 +437,7 @@ export class BarruFx {
       this.scene.add(s);
       this.mist.push({ s, t: 1, max: 1, vx: 0, vz: 0, vy: 0, s0: 1 });
     }
-    this.rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: '#7a7064', roughness: 0.95, flatShading: true }));
+    this.rock = new THREE.Mesh(jaggedGeo(0.28, 71).scale(0.56, 0.5, 0.56), new THREE.MeshStandardMaterial({ color: '#7a7064', roughness: 0.95, flatShading: true }));
     this.rock.visible = false;
     this.scene.add(this.rock);
   }
@@ -719,14 +713,3 @@ export class BarruFx {
 }
 
 const easeInOut = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
-
-function mergeTwo(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeometry {
-  const pa = a.toNonIndexed().attributes.position.array as Float32Array;
-  const pb = b.toNonIndexed().attributes.position.array as Float32Array;
-  const out = new Float32Array(pa.length + pb.length);
-  out.set(pa);
-  out.set(pb, pa.length);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(out, 3));
-  return g;
-}

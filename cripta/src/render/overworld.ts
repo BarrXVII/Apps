@@ -5,14 +5,19 @@ import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { buildMondoScene, type MondoScene } from './mondo';
 import { buildWatchtower } from './vedetta';
-import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, ombraCorta, ramo, rullo, tornito, type Fascia } from './forme';
+import { blocco, caso, cristallo, fattoMat, Forme, luceMat, masso, metalloMat, ombraCorta, ramo, rullo, stringi, tornito, type Fascia } from './forme';
 import { abbaino, comignolo, emblema, finestra, FERRO, Lato, LEGNO, LEGNO_C, LEGNO_S, porta, tetto, timpano, vesti, type Falda } from './edifici';
 import * as N from './natura';
 import { Semina } from './semina';
+import { materialeLiquido } from './acqua';
+import { tappeto } from './interni';
+import { glowMat as alonM, glowTex } from './fxtex';
+import { costruisciTerreno, SFRANGIA, texRumore } from './terreno';
+import { buildStable } from './stalla';
 import { VEDETTA_SIDE } from '../game/vedetta';
 import { MareVista } from './mare';
 import { IsoleVista } from './isole';
-import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, rockTex } from './worldtex';
+import { barkTex, leafTex, needleTex, rockTex } from './worldtex';
 
 function rngFrom(seed: number) {
   let s = seed >>> 0 || 1;
@@ -115,8 +120,6 @@ export interface OverworldScene {
    * case: muri e tetto diventano trasparenti quando coprono l'eroe. Nelle botteghe aperte `top`
    * (tetto e muro verso la camera) si sbiadisce anche quando l'eroe è dentro.
    */
-  /** il terreno a pezzi: `tick(x, z)` a ogni fotogramma dipinge i pezzi vicini alla camera */
-  ground: GroundChunks;
   /** piante, sassi e cose ripetute: `tick` a ogni fotogramma tiene pronte quelle in vista */
   natura: Semina;
   /** parti vive del mondo nuovo (acqua della cascata, rune della torre, lucciole, pale) */
@@ -127,135 +130,9 @@ export interface OverworldScene {
   isole: IsoleVista | null;
   /** un pezzetto per ogni materiale del mondo (anche da velato): per compilare tutto prima di giocare */
   campioni: () => THREE.Object3D[];
-  /** ridipinge il terreno dopo che il telefono ha perso la grafica */
-  restoreGround: () => void;
 }
 
 let cache: { d: OverworldData; scene: OverworldScene } | null = null;
-
-/** Dopo una perdita della grafica (telefono senza memoria, cambio di app) ridipinge il terreno. */
-export function restoreOverworldGround() {
-  cache?.scene.restoreGround();
-}
-
-/** pezzi di terreno dipinti a piena risoluzione tenuti in memoria */
-const MAX_SHARP = 9;
-
-export interface GroundChunks {
-  group: THREE.Group;
-  /** dipinge (a fette, entro un tempo) i pezzi vicini a (x, z); libera quelli lontani */
-  tick(x: number, z: number, radius?: number): void;
-  /** quanti pezzi sono dipinti a piena risoluzione */
-  sharp(): number;
-  /** dopo una perdita della grafica: ridipinge le anteprime e rifà i pezzi nitidi (le tele erano state liberate) */
-  restore(): void;
-}
-
-/**
- * Il terreno diviso in pezzi: subito un'anteprima leggera (4 pixel per casella) per tutti,
- * poi la texture vera solo per i pezzi vicini alla camera, dipinta un po' per fotogramma.
- */
-function groundChunks(d: OverworldData): GroundChunks {
-  const painter = groundPainter(d);
-  const group = new THREE.Group();
-  type Chunk = { x0: number; y0: number; nw: number; nh: number; mat: THREE.MeshStandardMaterial; low: THREE.Texture; hi: THREE.Texture | null; used: number };
-  const chunks: Chunk[] = [];
-  for (let y0 = 0; y0 < d.h; y0 += CHUNK)
-    for (let x0 = 0; x0 < d.w; x0 += CHUNK) {
-      const nw = Math.min(CHUNK, d.w - x0);
-      const nh = Math.min(CHUNK, d.h - y0);
-      const low = painter.job(x0, y0, nw, nh, GROUND_LOW).run(Infinity)!;
-      const mat = new THREE.MeshStandardMaterial({ map: low, roughness: 1 });
-      // tanti quadratini e non due triangoli enormi: la mappatura affine anni '90 deformerebbe tutto
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(nw, nh, Math.ceil(nw / 2), Math.ceil(nh / 2)), mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x0 + nw / 2, 0, y0 + nh / 2);
-      m.receiveShadow = true;
-      m.userData.season = 'terreno';
-      group.add(m);
-      chunks.push({ x0, y0, nw, nh, mat, low, hi: null, used: 0 });
-    }
-  let busy: { c: Chunk; job: ReturnType<typeof painter.job> } | null = null;
-  // pezzo appena dipinto: si mette sul terreno al fotogramma dopo (il caricamento sulla scheda
-  // grafica costa) e in quel fotogramma non si dipinge niente, così i due costi non si sommano
-  let ready: { c: Chunk; tex: THREE.Texture } | null = null;
-  let rest = 0;
-  let clock = 0;
-  let first = true;
-  const dist = (c: Chunk, x: number, z: number) => {
-    const dx = Math.max(c.x0 - x, 0, x - (c.x0 + c.nw));
-    const dz = Math.max(c.y0 - z, 0, z - (c.y0 + c.nh));
-    return Math.hypot(dx, dz);
-  };
-  return {
-    group,
-    sharp: () => chunks.filter((c) => c.hi).length,
-    restore() {
-      busy = null;
-      first = true;
-      for (const c of chunks) {
-        c.hi?.dispose();
-        c.hi = null;
-        c.low.dispose();
-        c.low = painter.job(c.x0, c.y0, c.nw, c.nh, GROUND_LOW).run(Infinity)!;
-        c.mat.map = c.low;
-      }
-    },
-    tick(x, z, radius = 34) {
-      clock++;
-      for (const c of chunks) if (c.hi && dist(c, x, z) <= radius) c.used = clock;
-      if (ready) {
-        const { c, tex } = ready;
-        ready = null;
-        c.hi = tex;
-        c.used = clock;
-        c.mat.map = tex;
-        rest = 1;
-        // troppi pezzi nitidi: si libera quello usato meno di recente (torna l'anteprima)
-        const sharp = chunks.filter((k) => k.hi);
-        if (sharp.length > MAX_SHARP) {
-          const old = sharp.reduce((a, b) => (a.used <= b.used ? a : b));
-          old.hi!.dispose();
-          old.hi = null;
-          old.mat.map = old.low;
-        }
-        first = false;
-        return;
-      }
-      if (rest > 0) {
-        rest--;
-        first = false;
-        return;
-      }
-      if (!busy) {
-        // il pezzo più vicino ancora sfocato
-        let best: Chunk | null = null;
-        let bd = radius;
-        for (const c of chunks) {
-          if (c.hi) continue;
-          const dd = dist(c, x, z);
-          if (dd <= bd) (bd = dd), (best = c);
-        }
-        if (best) busy = { c: best, job: painter.job(best.x0, best.y0, best.nw, best.nh, 1) };
-      }
-      if (busy) {
-        // al primo fotogramma il pezzo sotto i piedi si dipinge tutto: niente terreno sfocato all'avvio
-        // poco per volta (3 ms): il pezzo arriva un po' dopo, ma il gioco non singhiozza
-        const now = first && dist(busy.c, x, z) === 0;
-        const tex = busy.job.run(now ? Infinity : 3);
-        if (tex) {
-          if (now) {
-            busy.c.hi = tex;
-            busy.c.used = clock;
-            busy.c.mat.map = tex;
-          } else ready = { c: busy.c, tex };
-          busy = null;
-        }
-      }
-      first = false;
-    },
-  };
-}
 
 /** Costruisce il mondo una volta sola (dipingere il terreno costa): poi lo riusa. */
 export function buildOverworld(d: OverworldData, flame: (color: string) => THREE.Mesh): OverworldScene {
@@ -271,9 +148,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95, ...extra });
 
   // terreno: a pezzi di CHUNK caselle (una texture unica sarebbe troppo grande per i telefoni)
-  const ground = groundChunks(d.mare?.costa ?? d);
-  group.add(ground.group);
-  const restoreGround = () => ground.restore();
+  group.add(costruisciTerreno(d.mare?.costa ?? d).mesh);
   // bordo del mondo: un prato scuro tutto intorno, così oltre la mappa non c'è il vuoto
   // (a est no: lì c'è il mare)
   const terraW = d.mare?.costa.w ?? d.w;
@@ -310,7 +185,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     g.fillStyle = '#00ff00';
     // dove serve la superficie: solo i quadretti d'acqua e quelli con una pozzanghera
     const surf = new Uint8Array(d.w * d.h);
-    for (let i = 0; i < surf.length; i++) surf[i] = d.ground[i] === G.ACQUA ? 1 : 0;
+    for (let i = 0; i < surf.length; i++) if (d.ground[i] === G.ACQUA) for (const j of [i, i - 1, i + 1, i - d.w, i + d.w, i - d.w - 1, i - d.w + 1, i + d.w - 1, i + d.w + 1]) if (j >= 0 && j < surf.length) surf[j] = 1;
     for (let y = 0; y < d.h; y++)
       for (let x = 0; x < d.w; x++) {
         const k = d.ground[y * d.w + x];
@@ -343,6 +218,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         THREE.UniformsLib.fog,
         {
           tMask: { value: null },
+          uRumore: { value: null },
+          uLati: { value: new THREE.Vector2(d.w, d.h) },
           time: { value: 0 },
           lDir: { value: new THREE.Vector3(0, 1, 0) },
           lCol: { value: new THREE.Color(1, 1, 1) },
@@ -360,6 +237,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       fog: true,
     });
     waterMat.uniforms.tMask.value = water;
+    waterMat.uniforms.uRumore.value = texRumore();
     waterMat.userData.steady = true;
     // un rettangolo per ogni tratto di riga con acqua o pozzanghere, non un velo su tutta la
     // mappa: il resto del prato non paga il disegno dell'acqua
@@ -449,6 +327,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       // sfuma: altrimenti, con la camera che scorre, le chiome luccicavano
       map.generateMipmaps = true;
       map.minFilter = THREE.LinearMipmapLinearFilter;
+      // foglie e grana sono fitte: ingrandite in modo morbido non tremano mentre si cammina
+      map.magFilter = THREE.LinearFilter;
       map.needsUpdate = true;
     }
     const m = std('#ffffff', { map, vertexColors: true, shadowSide: THREE.DoubleSide, ...extra });
@@ -699,8 +579,10 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
    */
   const lantern = (x: number, y: number, z: number, color: string, scale = 0.7, hang?: number) => {
     const f = flame(color);
-    f.scale.setScalar(scale);
-    f.position.set(x, y, z);
+    // piccola: sta dentro il vetro della lanterna
+    f.userData.s = scale * 0.62;
+    f.scale.setScalar(scale * 0.62);
+    f.position.set(x, y - 0.02, z);
     group.add(f);
     lamps.push({ x, z, flame: f });
     const hh = 0.26 * scale;
@@ -920,13 +802,17 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         put(stone, fx, 0.06, z + 0.5, 0, 0, 0, f.w - 0.1, 0.12, 0.4, '#5a524a');
         put(wood, fx, 1.62, z + 0.12, 0, 0, 0, f.w + 0.1, 0.12, 0.85, '#5a3a20');
         for (const [ox, rz] of [[-0.18, 0.2], [0.16, -0.25], [0, 0]] as const) put(cyl, fx + ox, 0.18 + (ox === 0 ? 0.1 : 0), z + 0.22, 0, 0, Math.PI / 2 + rz, 0.13, 0.62, 0.13, '#4a2e18');
-        put(glowB, fx, 0.22, z + 0.26, 0, 0, 0, 0.95, 0.2, 0.36, '#ff6a1a', 1.8);
-        // bagliore del fuoco sulla bocca del camino e sul pavimento davanti
-        put(glowB, fx, 0.5, z + 0.3, 0, 0, 0, 1.0, 0.7, 0.05, '#ff8a2a', 0.9);
-        put(box, fx, 0.015, z + 0.95, 0, 0, 0, 1.8, 0.01, 0.9, '#ff9a3a', 0.55);
+        const brace = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20).scale(1.05, 0.5, 1).rotateX(-0.9), materialeLiquido('brace', '#ff5a1a', 0.5));
+        brace.position.set(fx, 0.2, z + 0.42);
+        group.add(brace);
+        // bagliore del fuoco sul pavimento davanti: un alone morbido
+        const alone = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4).rotateX(-Math.PI / 2), alonM(glowTex(), '#ff8a3a', 0.4));
+        alone.position.set(fx, 0.03, z + 1.0);
+        group.add(alone);
         for (const ox of [-0.3, 0, 0.3]) {
           const fl = flame(ox === 0 ? '#ffb030' : '#ff7a1a');
-          fl.scale.setScalar(ox === 0 ? 3.4 : 2.6);
+          fl.userData.s = ox === 0 ? 2.1 : 1.6;
+          fl.scale.setScalar(fl.userData.s as number);
           fl.position.set(fx + ox, 0.55 + (ox === 0 ? 0.1 : 0), z + 0.3);
           group.add(fl);
           lamps.push({ x: fl.position.x, z: fl.position.z, flame: fl });
@@ -1028,13 +914,32 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         break;
       }
       case 'fornello': {
-        // fornello di mattoni con la pentola che bolle
-        put(stone, fx, 0.45, fz, 0, 0, 0, f.w - 0.15, 0.9, f.h - 0.2, '#8a5a4a');
-        put(box, fx + 0.36, 0.3, fz, 0, 0, 0, 0.02, 0.3, 0.5, '#140c08');
-        put(glowB, fx + 0.37, 0.25, fz, 0, 0, 0, 0.04, 0.16, 0.36, '#ff7a1a', 1.5);
-        put(cyl, fx, 1.05, fz - 0.35, 0, 0, 0, 0.42, 0.3, 0.42, '#2a2a30');
-        put(glowB, fx, 1.2, fz - 0.35, 0, 0, 0, 0.34, 0.03, 0.34, '#e8c890', 0.9);
-        put(cyl, fx, 0.95, fz + 0.4, 0, 0, 0, 0.36, 0.1, 0.36, '#3a3a40');
+        // fornello di mattoni a corsi, piano di ghisa coi cerchi, bocca con le braci vive, pentolone
+        const w2 = f.w - 0.15, d2 = f.h - 0.2, MAT = ['#8f5a48', '#7c4a3a', '#a06a54', '#86523f'];
+        F.pezzo(blocco(w2 - 0.08, 0.84, d2 - 0.08, 0.02), fx, 0.42, fz, '#4a3530', { f: 'pietra' });
+        for (let r = 0; r < 5; r++) {
+          const n = Math.round(d2 / 0.3), m = Math.max(2, Math.round(w2 / 0.3)), y = 0.09 + r * 0.166;
+          for (let i = 0; i < n; i++) {
+            const z = fz - d2 / 2 + ((i + 0.5) * d2) / n, bocca = Math.abs(z - fz) < 0.3 && r > 0 && r < 4;
+            if (!bocca) F.sasso(0.08, 0.15, d2 / n - 0.016, fx + w2 / 2 - 0.03, y, z + (r % 2 ? 0.03 : -0.03), MAT[Math.floor(caso(i, r, 1) * 4)]);
+          }
+          for (let i = 0; i < m; i++) F.sasso(w2 / m - 0.016, 0.15, 0.08, fx - w2 / 2 + ((i + 0.5) * w2) / m + (r % 2 ? 0.03 : -0.03), y, fz + d2 / 2 - 0.03, MAT[Math.floor(caso(i, r, 7) * 4)]);
+        }
+        F.pezzo(blocco(w2 + 0.08, 0.07, d2 + 0.08, 0.02), fx, 0.93, fz, '#3c3a42', { f: 'pietra' });
+        put(box, fx + w2 / 2 + 0.005, 0.4, fz, 0, 0, 0, 0.03, 0.5, 0.58, '#120b08');
+        const br = new THREE.Mesh(new THREE.CircleGeometry(0.25, 16).scale(1, 0.55, 1).rotateY(Math.PI / 2).rotateZ(0.5), materialeLiquido('brace', '#ff5a1a', 0.25));
+        br.position.set(fx + w2 / 2 + 0.05, 0.27, fz);
+        group.add(br);
+        for (const [z, q] of [[fz - 0.35, 0.27], [fz + 0.4, 0.2]] as const) F.pezzo(tornito([[q - 0.03, 0], [q - 0.01, 0.014], [q, 0]], 16), fx, 0.965, z, '#24222a', { f: 'liscio' });
+        F.pezzo(tornito([[0, 0], [0.18, 0], [0.25, 0.05], [0.265, 0.16], [0.25, 0.26], [0.28, 0.285], [0.28, 0.3], [0.225, 0.295], [0.22, 0.24], [0, 0.24]], 16), fx, 0.965, fz - 0.35, '#34323a', { f: 'liscio' });
+        const zuppa = new THREE.Mesh(new THREE.CircleGeometry(0.222, 16).rotateX(-Math.PI / 2), materialeLiquido('brodo', '#d8a850', 0.222));
+        zuppa.position.set(fx, 1.225, fz - 0.35);
+        group.add(zuppa);
+        for (const q of [-1, 1]) F.pezzo(ramo([[q * 0.26, 0.2, -0.05], [q * 0.33, 0.22, 0], [q * 0.26, 0.2, 0.05]], [0.014, 0.016, 0.014], 5), fx, 0.965, fz - 0.35, '#2a2830');
+        F.pezzo(ramo([[0.05, 0.26, 0.03], [0.2, 0.5, 0.06]], [0.017, 0.02], 5), fx, 0.965, fz - 0.35, '#9a6a40', { f: 'legno' });
+        F.pezzo(tornito([[0, 0], [0.13, 0], [0.16, 0.03], [0.165, 0.06], [0.15, 0.06], [0, 0.02]], 14), fx, 0.965, fz + 0.4, '#2e2c34', { f: 'liscio' });
+        F.pezzo(ramo([[0.14, 0.04, 0], [0.36, 0.07, 0.03]], [0.016, 0.022], 6), fx, 0.965, fz + 0.4, '#5a3a22', { f: 'legno' });
+        for (const [ox, oz] of [[-0.04, -0.03], [0.05, 0.04]]) F.pezzo(tornito([[0, 0], [0.055, 0.004], [0.02, 0.016], [0, 0.018]], 9), fx + ox, 0.99, fz + 0.4 + oz, '#f0e8d8', { f: 'liscio' });
         smoke.push({ x: fx, y: 1.4, z: fz - 0.35, color: '#e8e4dc' });
         break;
       }
@@ -1252,14 +1157,14 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         // la locanda è grande: lanterne appese sopra i tavoli
         for (const [lx, lz] of [[5, 7], [14, 7], [5, 4], [14, 4]]) lantern(hs.x + lx, wallH - 0.55, hs.y + lz, '#ffb766', 0.55, hangY);
       }
-      // tappeto col bordo e le frange
+      // tappeto tessuto col colore della bottega, bordo a greca e frange
       const tz = hs.door === 0 ? hs.y + hs.h - 2.2 : hs.y + 2.2;
       const tw = Math.min(4, hs.w - 3);
-      put(box, cx, 0.012, tz, 0, 0, 0, tw, 0.014, 1.6, accent, 0.42);
-      put(box, cx, 0.022, tz, 0, 0, 0, tw - 0.3, 0.012, 1.3, accent, 0.72);
-      put(box, cx, 0.03, tz, 0, 0, 0, tw - 0.7, 0.01, 0.9, accent, 0.5);
-      for (const q of [-1, 0, 1]) put(box, cx + (q * tw) / 4, 0.036, tz, 0, Math.PI / 4, 0, 0.34, 0.01, 0.34, '#f0e2bc', 0.8);
-      for (let i = 0; i < 9; i++) for (const q of [-1, 1]) put(box, cx + q * (tw / 2 + 0.06), 0.01, tz - 0.72 + i * 0.18, 0, 0, 0, 0.14, 0.01, 0.06, '#e8d8b0', 0.8);
+      const tp = new THREE.Mesh(new THREE.PlaneGeometry(tw, 1.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tappeto('#' + new THREE.Color(accent).multiplyScalar(0.42).getHexString(), tw, 1.6), roughness: 1 }));
+      tp.position.set(cx, 0.022, tz);
+      tp.receiveShadow = true;
+      group.add(tp);
+      for (let i = 0; i < 16; i++) for (const q of [-1, 1]) F.pezzo(ramo([[0, 0.008, 0], [q * 0.07, 0.014, 0.004], [q * 0.14, 0.006, (i % 3 - 1) * 0.02]], [0.012, 0.011, 0.007], 4), cx + (q * tw) / 2, 0.008, tz - 0.75 + i * 0.1, '#e8d8b0', { ombra: false });
       chiudiCasa = () => {
         const roof = posaTetto();
         const fronte = pose(davanti, fattoMat())!;
@@ -1470,8 +1375,10 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         const R = 2.15 + (i % 3) * 0.24;
         F.pezzo(masso(i + 120, 0.36 + (i % 4) * 0.07, 0.34 + (i % 3) * 0.12, 0.34, 11), x + Math.cos(a) * R, 0.66 - (i % 3) * 0.2, z + Math.sin(a) * R, i % 2 ? '#3a2a26' : '#58423a', { ry: i, f: 'pietra', p: { giu: 0.6, su: 1.3 } });
       }
-      luci.pezzo(rullo(1.78, 1.78, 0.04, 14), x, 0.24, z, '#ff5a1a', { k: 0.95 });
-      for (let i = 0; i < 6; i++) luci.pezzo(new THREE.CircleGeometry(0.28 + (i % 3) * 0.13, 7).rotateX(-Math.PI / 2), x + Math.cos(i * 1.9) * (0.5 + (i % 2) * 0.55), 0.27 + i * 0.002, z + Math.sin(i * 1.9) * (0.5 + (i % 2) * 0.55), i % 2 ? '#ffb43a' : '#ff8a2a', {});
+      const lava = new THREE.Mesh(new THREE.CircleGeometry(1.8, 28), materialeLiquido('lava', '#ff4a10', 1.8));
+      lava.rotation.x = -Math.PI / 2;
+      lava.position.set(x, 0.27, z);
+      group.add(lava);
       for (let i = 0; i < 5; i++) luci.pezzo(ramo([[Math.cos(i * 1.3) * 2.35, 0.62, Math.sin(i * 1.3) * 2.35], [Math.cos(i * 1.3 + 0.08) * 2.7, 0.3, Math.sin(i * 1.3 + 0.08) * 2.7], [Math.cos(i * 1.3) * 3.1, 0.02, Math.sin(i * 1.3) * 3.1]], [0.07, 0.06, 0.02], 4), x, 0, z, '#ff7a22', {});
       for (let k = 0; k < 4; k++) smoke.push({ x: x + (rnd() - 0.5) * 2, y: 0.3, z: z + (rnd() - 0.5) * 2, color: '#6a5a50' });
     }
@@ -1805,6 +1712,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   // il mare a est, col fondale, le isole e il pontile di Nerina
   const mare = d.mare ? new MareVista(d, group) : null;
   const isole = mare ? new IsoleVista(d, group, mare, { lamps, houses: houseFades }, flame) : null;
+  // la stalla di Ulderico
+  const stalla = buildStable(d, group, { lamps, houses: houseFades }, flame);
   // il mondo fermo non trema e non si deforma come i personaggi: niente sfarfallio
   group.traverse((ob) => {
     const m = (ob as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -1815,6 +1724,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     animate(t, dt, cx, cz) {
       nuovo.animate(t, dt, cx, cz);
       torre.animate(t, dt, cx, cz);
+      stalla.animate(t, dt, cx, cz);
     },
   };
   const campioni = () => {
@@ -1842,7 +1752,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
       }
     return [...out, ...(mare?.campioni() ?? []), ...(isole?.campioni() ?? [])];
   };
-  return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, natura, mondo, mare, isole, campioni, restoreGround };
+  stringi(group);
+  return { group, lamps, water, waterMat, smoke, houses: houseFades, natura, mondo, mare, isole, campioni };
 }
 
 /**
@@ -1906,6 +1817,8 @@ void main() {
 
 const WATER_FRAG = /* glsl */ `
 uniform sampler2D tMask;
+uniform sampler2D uRumore;
+uniform vec2 uLati;
 uniform float time;
 uniform vec3 lDir;
 uniform vec3 lCol;
@@ -1918,8 +1831,11 @@ varying vec3 vW;
 #include <fog_pars_fragment>
 
 void main() {
-  vec3 m = texture2D(tMask, vUv).rgb;
-  float water = smoothstep(0.3, 0.62, m.r);
+  // la riva segue gli stessi frastagli del terreno, pixel per pixel
+  vec2 ps = (floor(vW.xz * 32.0) + 0.5) / 32.0;
+  vec2 mos = ${SFRANGIA};
+  vec3 m = texture2D(tMask, vec2(ps.x + mos.x, uLati.y - ps.y - mos.y) / uLati).rgb;
+  float water = smoothstep(0.44, 0.6, m.r);
   // le pozzanghere crescono quando piove e si restringono asciugandosi
   float pud = smoothstep(0.55 - 0.3 * wet, 0.72 - 0.3 * wet, m.g) * (1.0 - water);
   float a = water + pud;

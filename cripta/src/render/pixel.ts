@@ -1,6 +1,7 @@
 // Stile low poly anni '90: texture granulose generate dal codice e un passaggio finale che disegna
 // la scena a bassa risoluzione con il colore a 15 bit e la retinatura delle console di allora.
 import * as THREE from 'three';
+import { Adatta } from './adatta';
 import { retroSnap, retroizeScene } from './retro';
 
 // ───────────────────────── texture ─────────────────────────
@@ -264,7 +265,8 @@ void main() {
     float vig = 1.0 - dot(q, q) * 1.4;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, sp * vig, sepia);
   }
-  // Colore a 15 bit (32 livelli per canale) con la retinatura 4×4 delle console anni '90.
+  // Qualità leggera: colore a 15 bit (32 livelli per canale) con la retinatura 4×4 delle console
+  // anni '90. In alta risoluzione i livelli sono 255: colori pieni, e la retinatura toglie solo le bande.
   float b = bayer4(gl_FragCoord.xy) - 0.5;
   gl_FragColor.rgb = clamp(floor(gl_FragColor.rgb * levels + 0.5 + b) / levels, 0.0, 1.0);
 }`;
@@ -280,6 +282,11 @@ export interface PostLook {
   lift: THREE.Color;
 }
 
+/** righe massime sul lato corto dello schermo (oltre non si distinguono) */
+const MAX_LINES = 1170;
+/** gradini della risoluzione adattiva */
+const STEPS = [1, 0.82, 0.68, 0.56];
+
 export class PixelPipeline {
   readonly rt: THREE.WebGLRenderTarget;
   private fxRt: THREE.WebGLRenderTarget;
@@ -292,8 +299,13 @@ export class PixelPipeline {
   height = 1;
   /** Quanti pixel dello schermo (CSS) per ogni pixel del gioco. */
   scale = 3;
-  /** qualità scelta nelle opzioni: più alta = pixel più piccoli (più nitido, più pesante) */
+  /** qualità scelta nelle opzioni: sotto 0,9 pixel grossi, 1 alta risoluzione che si adatta al
+   *  telefono, sopra 1 sempre la risoluzione piena dello schermo */
   detail = 1;
+  /** gradino della risoluzione adattiva (0 = piena) */
+  private adatta = new Adatta(STEPS.length);
+  private css = { w: 1, h: 1 };
+  private last = 0;
   /** bagliore e raggi accesi (spenti nella qualità bassa e dove non servono) */
   fx = false;
   private clock = 0;
@@ -382,26 +394,61 @@ export class PixelPipeline {
     this.mat.uniforms.sepia.value = Math.max(0, Math.min(1, k));
   }
 
-  /** Dimensiona il canvas a bassa risoluzione e lo ingrandisce a blocchi via CSS. */
+  /** Alta risoluzione (qualità normale e nitida): i modelli si vedono interi, non a blocchi. */
+  get sharp() {
+    return this.detail >= 0.9;
+  }
+
+  /** Dimensiona il canvas: risoluzione dello schermo, oppure (qualità leggera) blocchi grossi. */
   setSize(cssW: number, cssH: number) {
-    // Scala in pixel del dispositivo: ~400 pixel di gioco sul lato corto, blocchi interi.
+    this.css = { w: cssW, h: cssH };
     const dpr = Math.min(window.devicePixelRatio || 1, 4);
-    this.scale = Math.max(2, Math.round((Math.min(cssW, cssH) * dpr) / (400 * this.detail)));
-    this.width = Math.ceil((cssW * dpr) / this.scale);
-    this.height = Math.ceil((cssH * dpr) / this.scale);
+    const short = Math.min(cssW, cssH) * dpr;
+    const el = this.renderer.domElement;
+    if (this.sharp) {
+      const lines = Math.min(short, MAX_LINES) * (this.detail > 1 ? 1 : STEPS[this.adatta.gradino]);
+      this.scale = short / lines;
+      this.width = Math.max(1, Math.round((cssW * dpr) / this.scale));
+      this.height = Math.max(1, Math.round((cssH * dpr) / this.scale));
+    } else {
+      this.scale = Math.max(2, Math.round(short / (400 * this.detail)));
+      this.width = Math.ceil((cssW * dpr) / this.scale);
+      this.height = Math.ceil((cssH * dpr) / this.scale);
+    }
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(this.width, this.height, false);
-    const el = this.renderer.domElement;
-    el.style.width = `${(this.width * this.scale) / dpr}px`;
-    el.style.height = `${(this.height * this.scale) / dpr}px`;
+    el.style.width = this.sharp ? `${cssW}px` : `${(this.width * this.scale) / dpr}px`;
+    el.style.height = this.sharp ? `${cssH}px` : `${(this.height * this.scale) / dpr}px`;
+    el.style.imageRendering = this.sharp ? 'auto' : 'pixelated';
+    // bordi lisci dove i pixel sono pochi; sui telefoni a risoluzione piena sono già minuscoli
+    // e più campioni costerebbero troppa memoria
+    const n = this.width * this.height;
+    const samples = !this.sharp || !this.renderer.capabilities.isWebGL2 ? 0 : n < 1.3e6 ? 4 : n < 2.2e6 ? 2 : 0;
+    if (this.rt.samples !== samples) {
+      this.rt.dispose();
+      this.rt.samples = samples;
+    }
     this.rt.setSize(this.width, this.height);
-    // metà risoluzione: costa un quarto, e bagliore e raggi sono morbidi comunque
-    this.fxRt.setSize(Math.max(1, Math.ceil(this.width / 2)), Math.max(1, Math.ceil(this.height / 2)));
+    // bagliore e raggi sono morbidi: restano piccoli, così il loro costo non cresce con lo schermo
+    const k = Math.min(0.5, 240 / Math.min(this.width, this.height));
+    this.fxRt.setSize(Math.max(1, Math.ceil(this.width * k)), Math.max(1, Math.ceil(this.height * k)));
     this.mat.uniforms.res.value.set(this.width, this.height);
-    this.fxMat.uniforms.res.value.set(this.width, this.height);
-    // i vertici si agganciano alla griglia dei pixel del gioco: un leggero tremolio da PlayStation
-    // (con passi più grossi i personaggi sfarfallavano)
-    retroSnap.value.set(this.width / 2, this.height / 2);
+    this.mat.uniforms.levels.value = this.sharp ? 255 : 31;
+    const g = Math.min(1, 400 / Math.min(this.width, this.height));
+    this.fxMat.uniforms.res.value.set(this.width * g, this.height * g);
+    // qualità leggera: i vertici si agganciano ai pixel del gioco, un leggero tremolio da console
+    // anni '90. In alta risoluzione la griglia è più fine di un pixel: niente tremolio
+    const f = this.sharp ? 8 : 0.5;
+    retroSnap.value.set(this.width * f, this.height * f);
+    this.adatta.riparti();
+  }
+
+  /** Se il telefono non regge, la risoluzione scende di un gradino; quando la scena si alleggerisce risale. */
+  private adapt() {
+    const now = performance.now();
+    const ms = now - this.last;
+    this.last = now;
+    if (this.detail === 1 && this.adatta.passo(ms, now)) this.setSize(this.css.w, this.css.h);
   }
 
   /** Gli effetti nascono e muoiono di continuo: quando l'ultimo materiale di un tipo viene
@@ -422,6 +469,7 @@ export class PixelPipeline {
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt = 0) {
+    this.adapt();
     retroizeScene(scene);
     this.clock = (this.clock + dt) % 10000;
     this.mat.uniforms.cNear.value = camera.near;
@@ -441,32 +489,4 @@ export class PixelPipeline {
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.quadScene, this.quadCam);
   }
-}
-
-/** Ritratti delle carte: colore a 15 bit con retinatura, bordi netti, senza contorno (come i render dei giochi anni '90). */
-export function pixelateSprite(src: HTMLCanvasElement): HTMLCanvasElement {
-  const w = src.width;
-  const h = src.height;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d')!;
-  g.drawImage(src, 0, 0);
-  const img = g.getImageData(0, 0, w, h);
-  const d = img.data;
-  const L = 31;
-  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const p = (y * w + x) * 4;
-      if (d[p + 3] <= 110) {
-        d[p + 3] = 0;
-        continue;
-      }
-      const b = bayer[(y & 3) * 4 + (x & 3)] / 16 - 0.5;
-      for (let k = 0; k < 3; k++) d[p + k] = Math.max(0, Math.min(255, Math.floor((d[p + k] / 255) * L + 0.5 + b) * (255 / L)));
-      d[p + 3] = 255;
-    }
-  g.putImageData(img, 0, 0);
-  return c;
 }

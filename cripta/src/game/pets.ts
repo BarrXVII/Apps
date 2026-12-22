@@ -601,6 +601,8 @@ export function updatePet(w: World, u: Unit, dt: number) {
     // corre di più se è rimasto indietro
     if (dl > 3.5) maxSpd *= 1.6;
     else if (dl > 2) maxSpd *= 1.2;
+    // dietro a chi cavalca corre a perdifiato
+    if (leader.mount && dl > 1.6) maxSpd = Math.max(maxSpd, 7 + dl);
   }
   // bloccato da un albero o uno spigolo: gira attorno all'ostacolo, di lato
   if (m.stuckT > 0.3 && !d.fly) {

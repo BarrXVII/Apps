@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { creaFiamma } from './fiamma';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { blocco, masso, proietta, ramo, tornito } from './forme';
 import { corolla } from './natura';
@@ -332,13 +333,11 @@ export class FestaFx {
       const b = at((Math.PI * 3) / 4, 9.3);
       for (let k = 0; k < 6; k++) put('ceppo', () => proietta(ramo([[0, -0.5, 0], [0.02, 0, 0], [0, 0.5, 0]], [0.11, 0.095, 0.08], 6)), std, b.x + Math.cos(k) * 0.15, 0.25, b.z + Math.sin(k) * 0.15, 0.9, k * 1.05, 0, 1, 1.1, 1, '#4a3020');
       for (let k = 0; k < 9; k++) put('sasso', () => proietta(masso(4, 0.2, 0.15, 0.17, 12)), std, b.x + Math.cos(k * 0.7) * 0.75, 0.08, b.z + Math.sin(k * 0.7) * 0.75, 0, k, 0, 1, 0.9, 1, k % 2 ? '#7c766e' : '#635e58');
-      const fm = steady(new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-      const fy = steady(new THREE.MeshBasicMaterial({ color: '#ffe07a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       for (let k = 0; k < 4; k++) {
-        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.32 - k * 0.05, 1.1 - k * 0.15, 5), k % 2 ? fy : fm);
-        fl.position.set(b.x + (k - 1.5) * 0.08, 0.5, b.z + ((k % 2) - 0.5) * 0.1);
+        const fl = creaFiamma(k % 2 ? '#ffc04a' : '#ff8a2a', 3.4 - k * 0.45);
+        fl.position.set(b.x + (k - 1.5) * 0.13, 0.62, b.z + ((k % 2) - 0.5) * 0.14);
         this.deco.add(fl);
-        this.flames.push({ m: fl, base: 1 - k * 0.12, ph: k * 1.7 });
+        this.flames.push({ m: fl, base: 1 - k * 0.08, ph: k * 1.7 });
       }
       const halo = new THREE.Sprite(steady(new THREE.SpriteMaterial({ map: this.glowTex, color: '#ff7a2a', transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
       halo.scale.setScalar(3.2);

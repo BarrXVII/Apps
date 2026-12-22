@@ -8,6 +8,7 @@ import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
 import { accantoABordo, carryNave, naveInput, naveStep, type Nave, type Ormeggio } from './barca';
+import { carryMount, rideHit, rideInput, rideStep, wakeMul, type MountState, type RideWorld } from './cavalcature';
 import { CLIMB_SECS, onTerrace, onTower, watchtowerOf } from './vedetta';
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
@@ -19,6 +20,7 @@ import { petDown, petResting, updatePet, type PetApi, type PetFx, type PetState 
 import { vigilioSpecial } from './vigilio';
 import { caravanStep, type CarState, type CarView } from './caravan';
 import { BARRU, CALL_R, GIVE_UP_R, MIST, STEP_HEAR_R, WAKE_R, barruAt, barruSpecial, nearVillage } from './barru';
+import { covo, type Ricercato } from './bacheca';
 import { ARMOR_DR, ELITE_ROAM_CHANCE, eliteName, pickTrait, SUMMON_EVERY, SUMMON_MAX, TRAITS, VAMP_LEECH, type EliteTrait } from './elites';
 import { rankStats } from './rematch';
 import { HUNGER_DRAIN, HUNGER_LOW, HUNGER_MAX, ITEM_BY_ID, type ItemKind, type Needs, newNeeds, SPRINT_MUL, STA_DRAIN, STA_MAX, STA_REGEN, THIRST_DRAIN, THIRST_MAX } from './items';
@@ -122,6 +124,8 @@ export interface Unit {
   sit?: boolean;
   /** in barca: al timone, ospite, mentre sale o sbarca (barca.ts) */
   nave?: Nave;
+  /** cavalcatura: quale e a che punto si è (cavalcature.ts); assente = a piedi */
+  mount?: MountState;
   /** sale o scende la scala della Torre di Guardia: secondi che mancano (intanto non si muove) */
   climb?: number;
   /** avversario di un duello nell'arena del villaggio: combatte anche dentro le mura */
@@ -144,6 +148,8 @@ export interface Unit {
   /** campione: tratto speciale e nome proprio (elites.ts) */
   trait?: EliteTrait;
   ename?: string;
+  /** è il ricercato di questa taglia (bacheca.ts) */
+  wanted?: string;
   /** campione evocatore: tempo al prossimo richiamo */
   eliteT?: number;
   /** boss di una rivincita: grado (rematch.ts) */
@@ -290,7 +296,7 @@ export type GameEvent =
   /** l'abilità caricata parte adesso */
   | { k: 'rilascio'; id: number; skill: string; pose: CastPose; x: number; z: number; face: number; color: string; ult: boolean }
   /** un mostro è caduto: per missioni ed esperienza */
-  | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean; elite?: boolean; tier?: number; rank?: number; secs?: number; trait?: string; ename?: string }
+  | { k: 'uccisione'; defId: string; region: RegionId; x: number; z: number; xp: number; boss: boolean; elite?: boolean; tier?: number; rank?: number; secs?: number; trait?: string; ename?: string; wanted?: string }
   /** l'elemento dell'arma forgiata colpisce: fiamme, brina, saetta (con i punti del rimbalzo) o veleno */
   | { k: 'elemento'; el: Elem; x: number; z: number; big?: boolean; pts?: [number, number][] }
   /** raccolto un oggetto delle missioni */
@@ -301,7 +307,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette' | 'targa'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -427,6 +433,8 @@ export interface Input {
   dodge?: boolean;
   /** comando della barca: sali, ospite, scendi, timone (barca.ts; letto una volta) */
   barca?: string;
+  /** sale sulla cavalcatura indicata o, se è già in sella, scende (premuto una volta) */
+  sella?: string;
 }
 
 /** Bonus che durano per tutta la discesa (altari, incudine, tomo...). */
@@ -496,7 +504,7 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   camino: { name: 'Camino', action: 'Scaldati' },
   cucina: { name: 'Cucina', action: 'Ai fornelli' },
   pietra: { name: 'Pietra del viaggio', action: 'Viaggia' },
-  bacheca: { name: 'Bacheca degli incarichi', action: 'Leggi gli incarichi' },
+  bacheca: { name: 'Bacheca di Pietranera', action: 'Leggi i fogli' },
   carovana: { name: 'Carovana', action: 'Parla col carovaniere' },
   misterioso: { name: 'Mercante misterioso', action: 'Guarda la merce' },
   armadio: { name: 'Armadio', action: 'Cambia vestito' },
@@ -516,6 +524,7 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   ingresso: { name: 'Porta', action: 'Entra' },
   scala: { name: 'Torre di Guardia', action: 'Sali sulla torre' },
   botola: { name: 'Torre di Guardia', action: 'Scendi la scala' },
+  targa: { name: 'Sala dei trofei', action: 'Leggi la targa' },
 };
 
 export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: string }> = {
@@ -826,7 +835,7 @@ export class World {
    * Un mostro diventa un campione: nome proprio, tratto (veloce, corazzato, evocatore, esplosivo,
    * vampiro), più vita, forza e monete, più grande. `mult` è la vita in più (2.6 nei campi).
    */
-  makeElite(u: Unit, mult = 2.6, trait?: EliteTrait) {
+  makeElite(u: Unit, mult = 2.6, trait?: EliteTrait, name?: string) {
     if (u.elite || u.boss) return;
     const def = ENEMY_BY_ID[u.defId];
     const rnd = () => this.rng.next();
@@ -834,7 +843,7 @@ export class World {
     const td = TRAITS[t];
     u.elite = true;
     u.trait = t;
-    u.ename = eliteName(t, rnd);
+    u.ename = name ?? eliteName(t, rnd);
     u.maxHp = u.hp = Math.round(u.maxHp * mult * td.hp);
     u.poiseMax = u.poise = Math.round(u.maxHp * (t === 'corazzato' ? 0.6 : 0.3));
     u.atk *= (mult > 3 ? 1.4 : 1.35) * td.atk;
@@ -964,6 +973,27 @@ export class World {
     });
   }
 
+  /** taglie aperte alla bacheca (di tutti e due, giocando insieme): chi va fatto comparire nel suo covo */
+  wanted: Ricercato[] = [];
+  /**
+   * I ricercati stanno davvero nel loro covo: se uno manca (appena accettato, o tornato col mondo)
+   * compare quando nessun eroe è lì a guardare. Tolta la taglia, chi non è sveglio se ne va.
+   */
+  private placeWanted() {
+    if (!isOverworld(this.d)) return;
+    const h2 = this.p2?.hero;
+    const seen = (x: number, z: number) => dist(x, z, this.hero.x, this.hero.z) < 24 || (!!h2 && dist(x, z, h2.x, h2.z) < 24);
+    for (const r of this.wanted) {
+      if (this.units.some((u) => u.wanted === r.id)) continue;
+      const c = covo(this.d, r);
+      if (!c || seen(c.x, c.y)) continue;
+      const u = this.spawnAt(r.enemy, c.x + 0.5, c.y + 0.5, c.tier);
+      this.makeElite(u, 3, r.trait, r.name);
+      u.wanted = r.id;
+    }
+    this.units = this.units.filter((u) => !u.wanted || u.awake || u.dead || this.wanted.some((r) => r.id === u.wanted) || seen(u.x, u.z));
+  }
+
   /** Un oggetto che compare durante la partita (eventi, carovane, mercanti): restituisce l'oggetto. */
   addProp(kind: PropKind, x: number, z: number, extra: Partial<Prop> = {}): Prop {
     const p: Prop = { id: this.nextId++, kind, x, z, used: false, cost: 0, ...extra };
@@ -1044,6 +1074,7 @@ export class World {
       }
     }
     this.barruPresence();
+    this.placeWanted();
     // il livello della zona in cui si trova l'eroe: scala vasi, bare e premi
     if (isOverworld(this.d)) this.floor = REGIONS[regionOf(this.d, h.x, h.z)].tier;
   }
@@ -1343,6 +1374,7 @@ export class World {
       const slot = this.slotOf(tgt);
       slot.ult = Math.min(ULT_MAX, slot.ult + (dmg / tgt.maxHp) * 70);
       this.events.push({ k: 'suono', s: 'ferito' });
+      if (!opts.dot) rideHit(this, tgt, dmg, src);
       this.events.push({ k: 'scuoti', amount: Math.min(0.35, 0.08 + (dmg / tgt.maxHp) * 2) });
     }
     // elemento dell'arma forgiata: sugli attacchi base e sulle abilità (non sui danni nel tempo)
@@ -1604,7 +1636,7 @@ export class World {
     this.events.push({ k: 'suono', s: 'morte-mostro' });
     const def = ENEMY_BY_ID[u.defId];
     const region: RegionId = isOverworld(this.d) ? regionOf(this.d, u.x, u.z) : (this.regionHint ?? 'prati');
-    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: Math.round((u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss)) * (this.nightBoost > 1 ? 1.25 : 1)), boss: u.boss, elite: u.elite || undefined, tier: u.tier, rank: u.rank || undefined, secs: u.boss && u.wokeAt !== undefined ? Math.round(this.time - u.wokeAt) : undefined, trait: u.trait, ename: u.ename });
+    this.events.push({ k: 'uccisione', defId: u.defId, region, x: u.x, z: u.z, xp: Math.round((u.small ? Math.ceil(enemyXp(def.hp, def.atk, u.tier) * 0.3) : enemyXp(def.hp, def.atk, u.tier, u.boss)) * (this.nightBoost > 1 ? 1.25 : 1)), boss: u.boss, elite: u.elite || undefined, tier: u.tier, rank: u.rank || undefined, secs: u.boss && u.wokeAt !== undefined ? Math.round(this.time - u.wokeAt) : undefined, trait: u.trait, ename: u.ename, wanted: u.wanted });
     // Monete
     let value = Math.round(u.coins * (this.nightBoost > 1 ? 1.3 : 1));
     if (this.passive(this.hero) === 'furtivo') value = Math.round(value * 1.3);
@@ -1688,6 +1720,7 @@ export class World {
     u.castAnim = 0;
     u.castPose = 'invoca';
     if (oldSlot.alive) carryNave(old, u);
+    if (oldSlot.alive) carryMount(old, u);
     this.hero = u;
     this.swapCd = forced ? 0.5 : 1.2;
     this.events.push({ k: 'scambio', slot });
@@ -2984,6 +3017,8 @@ export class World {
 
     // in barca, o mentre si sale e si sbarca (barca.ts)
     if ((h.nave || this.input.barca) && naveStep(this, h, dt)) return;
+    // in sella, o mentre si sale e si scende (cavalcature.ts)
+    if ((h.mount || this.input.sella) && rideStep(this as unknown as RideWorld, h, dt)) return;
 
     // Capriola: parte veloce e rallenta (la distanza resta quella), poi si rialza
     if (h.roll) {
@@ -3358,7 +3393,7 @@ export class World {
     }
     if (!u.awake) {
       const d = dist(u.x, u.z, h.x, h.z);
-      if (d < (u.boss ? 7.5 : 8) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
+      if (d < (u.boss ? 7.5 : 8 * wakeMul(h)) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
       else return;
     }
     if (u.stun > 0 || u.freeze > 0) {
@@ -4509,6 +4544,10 @@ export class World {
         // fornelli, pietre del viaggio, bacheca e incontri: li gestisce il gioco (finestre e premi)
         this.events.push({ k: 'mobile', what: p.kind, name: p.name, propId: p.id });
         return false;
+      case 'targa':
+        // sala dei trofei: la finestra con l'elenco dei cimeli, aperta su questo
+        this.events.push({ k: 'mobile', what: 'targa', name: p.key, propId: p.id });
+        return false;
       case 'armadio':
       case 'baule':
       case 'libreria':
@@ -4841,7 +4880,9 @@ export class World {
     const u = this.spawnHero(this.active, old.x, old.z);
     u.face = old.face;
     if (!rebuild) u.id = old.id;
+    // chi sale in barca è già smontato: i due stati non stanno mai insieme
     carryNave(old, u);
+    carryMount(old, u);
     this.hero = u;
   }
 
@@ -5056,6 +5097,7 @@ export class World {
     this.swapCd = Math.max(0, this.swapCd - dt);
     const inp = this.input;
     if (this.hero.nave) naveInput(this);
+    if (this.hero.mount) rideInput(this as unknown as RideWorld, this.hero);
     if (inp.swap !== null) {
       this.doSwap(inp.swap);
       inp.swap = null;

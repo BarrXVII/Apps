@@ -16,6 +16,8 @@ export interface HudHandlers {
   map(): void;
   /** apre la bisaccia */
   bag(): void;
+  /** sale o scende dalla cavalcatura */
+  mount(): void;
 }
 
 /** Informazioni del mondo aperto che l'HUD mostra oltre allo stato del combattimento. */
@@ -42,6 +44,8 @@ export interface HudInfo {
   pet?: string | null;
   /** azione del mondo aperto senza oggetto (es. "Scava" sul punto di una mappa del tesoro) */
   act?: { label: string; name: string; kind: string } | null;
+  /** tasto della cavalcatura (null: non se ne ha, o al chiuso) */
+  mount?: { on: boolean; label: string; name: string; color: string } | null;
 }
 
 /** Cosa fa un potenziamento, in breve. */
@@ -121,6 +125,9 @@ export class Hud {
   private needsRow: HTMLElement;
   private needAlert = h('div', { class: 'need-alert', hidden: true });
   private sprintBtn: HTMLButtonElement;
+  private mountBtn: HTMLButtonElement;
+  private mountLabel = h('span', { class: 'ab-label' });
+  private mountKey = '';
   /** corsa attivata col tasto (sul telefono resta accesa finché non la si spegne o finisce il fiato) */
   private sprintOn = false;
   private portraits: { btn: HTMLButtonElement; img: HTMLImageElement; hp: HTMLElement; cd: HTMLElement; key: string }[] = [];
@@ -214,6 +221,8 @@ export class Hud {
     this.blockBtn = h('button', { class: 'block-btn', type: 'button', 'aria-label': 'Para' }, h('span', { class: 'block-in' }, h('span', { class: 'block-icon' }, '🛡')), h('span', { class: 'ab-label' }, 'Para'));
     this.fpsEl = h('div', { class: 'hud-fps', hidden: true });
     this.sprintBtn = h('button', { class: 'sprint-btn', type: 'button', 'aria-label': 'Corri' }, h('span', { class: 'sprint-in' }, h('span', { class: 'sprint-icon' })), h('span', { class: 'ab-label' }, 'Corri'));
+    this.mountBtn = h('button', { class: 'sella-btn', type: 'button', hidden: true, onclick: () => handlers.mount() }, h('span', { class: 'sella-in' }, h('span', { class: 'sella-icon' })), this.mountLabel);
+    this.mountBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.questTitle = h('b');
     this.questLabel = h('span');
     this.questArrow = h('span', { class: 'q-arrow', 'aria-hidden': 'true' }, '➤');
@@ -277,7 +286,7 @@ export class Hud {
       h('div', { class: 'touch-zone' }),
       this.stick,
       team,
-      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn, this.sprintBtn, this.dodgeBtn),
+      h('div', { class: 'hud-abilities' }, this.atkBtn, this.skillBtn, this.skill2Btn, this.ultBtn, this.potionBtn, this.blockBtn, this.sprintBtn, this.dodgeBtn, this.mountBtn),
       this.fpsEl,
       this.needAlert,
     );
@@ -397,6 +406,7 @@ export class Hud {
       if (k === 'b') this.world.input.block = true;
       if ((k === 'c' || k === 'x') && !e.repeat) this.world.input.dodge = true;
       if (k === 'i') handlers.bag();
+      if (k === 'g' && !e.repeat) handlers.mount();
       if (k === 'tab') {
         e.preventDefault();
         handlers.journal();
@@ -695,6 +705,18 @@ export class Hud {
     this.needsRow.classList.toggle('hungry', n.hunger < 25);
     this.needsRow.classList.toggle('thirsty', n.thirst < 25);
 
+    const mk = info.mount ? `${info.mount.on}${info.mount.name}` : '';
+    if (mk !== this.mountKey) {
+      this.mountKey = mk;
+      this.mountBtn.hidden = !info.mount;
+      this.el.classList.toggle('in-sella', !!info.mount?.on);
+      if (info.mount) {
+        this.mountBtn.classList.toggle('on', info.mount.on);
+        this.mountLabel.textContent = info.mount.label;
+        this.mountBtn.style.setProperty('--mc', info.mount.color);
+        this.mountBtn.setAttribute('aria-label', `${info.mount.label}: ${info.mount.name} (G)`);
+      }
+    }
     if (this.bannerT > 0) {
       this.bannerT -= dt;
       this.bannerShown += dt;
@@ -822,7 +844,7 @@ export class Hud {
       this.useBtn.hidden = false;
       const name = near.kind === 'altare' && near.variant ? near.variant : near.kind;
       const label = w.propLabel(near);
-      const shown = near.kind === 'altare' ? 'Altare' : near.kind === 'sedia' && near.name ? near.name : PROP_INFO[near.kind].name;
+      const shown = near.kind === 'altare' ? 'Altare' : (near.kind === 'sedia' || near.kind === 'targa' || near.kind === 'bacheca') && near.name ? near.name : PROP_INFO[near.kind].name;
       if (this.useText.textContent !== label || this.useName.textContent !== shown) {
         this.useText.textContent = label;
         this.useName.textContent = shown;
@@ -1033,10 +1055,13 @@ export class Hud {
       }
     }
     const hits = (r: DOMRect, dy: number, m: number) => taken.some((o) => r.left < o.right + m && r.right > o.left - m && r.top + dy < o.bottom + m && r.bottom + dy > o.top - m);
+    const gal = this.el.classList.contains('in-sella') ? 36 : 0;
     for (const { e, r } of rects) {
       // isteresi: un nome cambia stato solo se lo stesso esito si ripete, così non lampeggia
       // mentre la camera si muove e i rettangoli si sfiorano
-      const hit = hits(r, 0, e.classList.contains('covered') ? 0 : 4);
+      const m = e.classList.contains('covered') ? 0 : 4;
+      // al galoppo i nomi scorrono in fretta: spariscono prima di arrivare a toccare un pannello
+      const hit = hits(r, 0, m) || (gal > 0 && this.fixed.some((o) => r.left < o.right + gal + m && r.right > o.left - gal - m && r.top < o.bottom + gal + m && r.bottom > o.top - gal - m));
       const was = e.classList.contains('covered');
       if (hit !== was) {
         const n = Number(e.dataset.flip ?? 0) + 1;

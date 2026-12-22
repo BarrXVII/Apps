@@ -126,6 +126,7 @@ function comando(w: W, h: Unit, cmd: string) {
     if (![x, z, f].every(Number.isFinite) || Math.hypot(x - h.x, z - h.z) > IMBARCO + 3 || rivaAt(m, x, z) > -0.7) return;
     if (w.seat) w.standUp();
     h.roll = null;
+    delete h.mount;
     h.channel = null;
     h.nave = nuova(w, h, x, z, f, a[3] === '1');
     w.ormeggi[mio] = null;
@@ -141,6 +142,7 @@ function comando(w: W, h: Unit, cmd: string) {
     if (Math.hypot(b.x - h.x, b.z - h.z) > IMBARCO + 1.5) return;
     if (w.seat) w.standUp();
     h.roll = null;
+    delete h.mount;
     h.channel = null;
     h.nave = { ...nuova(w, h, b.x, b.z, b.f, c.nave.neb), cap: c.nave.cap, di: c.nave.di };
     w.events.push({ k: 'barca', what: 'sale', x: b.x, z: b.z });

@@ -1,5 +1,6 @@
 // Il diario del viaggio: scrive solo ciò che nel salvataggio è successo davvero, una volta sola, con la
 // data giusta; i salvataggi di prima diventano ricordi senza data; niente di rotto blocca il libro.
+import { MOUNTS } from '../src/game/cavalcature';
 import { describe, expect, it } from 'vitest';
 import { MAX_VOCI, REGOLE, REGOLA_BY_ID, aggiorna, annota, cleanDiario, dataDi, nuove, pagine, segnaLette, soglia } from '../src/game/diario';
 import { loadProfile, newProfile, saveProfile, type Profile } from '../src/game/save';
@@ -28,10 +29,11 @@ function tutto(): Profile {
   p.fame = 50;
   p.bosses = [...BOSSES, ...WANDERERS].map((b) => b.id);
   p.cubs = Object.keys(BOSS_CUB);
+  p.stalla = { mie: MOUNTS.map((m) => m.id) };
   p.pets = PETS.map((d) => ({ sp: d.id, name: d.defaultName, bond: 999, evo: true as const }));
   p.bossRanks = Object.fromEntries(p.bosses.map((b) => [b, { v: 6, best: 95, last: 10 }]));
   p.bestiario = { [ENEMIES[0].id]: 6000 };
-  p.stat = { elite: 100, carovane: 30, cucinati: 100 };
+  p.stat = { elite: 100, carovane: 30, cucinati: 100, raccolti: 150, commissioni: 100, taglie: 50 };
   p.torre = { best: 100, checkpoint: 100, log: [], runs: 9 };
   p.heroes = Object.fromEntries(HEROES.map((h) => [h.id, { level: 1, copies: 0, skins: ['base'], skin: 'base' }]));
   p.team = HEROES.slice(0, 3).map((h) => h.id);

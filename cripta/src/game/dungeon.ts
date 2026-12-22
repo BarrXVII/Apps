@@ -87,7 +87,9 @@ export type PropKind =
   | 'barile'
   // la Torre di Guardia del villaggio: la scala per salire e il varco dei merli per scendere
   | 'scala'
-  | 'botola';
+  | 'botola'
+  // in casa, nella sala dei trofei: la targa davanti a un cimelio (sala.ts)
+  | 'targa';
 
 export type AltarKind = 'forza' | 'pietra' | 'furia' | 'occhio' | 'vento';
 

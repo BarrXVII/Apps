@@ -57,6 +57,8 @@ export interface ItemDef {
   gear?: GearDef;
   /** arnese da combattimento: si lancia davanti all'eroe */
   lancio?: 'bomba' | 'olio' | 'fumo' | 'tagliola';
+  /** verdura dell'orto del villaggio: si coltiva e basta (niente botteghe né bauli) */
+  orto?: boolean;
   /** cose delle feste e piatti di stagione: si vendono solo alla festa o alla locanda nella loro stagione */
   festa?: boolean;
 }
@@ -133,6 +135,17 @@ export const ITEMS: ItemDef[] = [
   { id: 'cipolla', name: 'Cipolla rossa', kind: 'cibo', desc: 'Fa piangere i cuochi e sorridere i commensali.', stack: 10, price: 4, rarity: 0, food: 5 },
   { id: 'miele', name: 'Vasetto di miele', kind: 'cibo', desc: 'Miele scuro di castagno, denso e profumato.', stack: 10, price: 14, rarity: 0, food: 10, sta: 10 },
   { id: 'spezie', name: 'Spezie d’oriente', kind: 'cibo', desc: 'Pepe, cannella e chiodi di garofano portati dalla carovana.', stack: 10, price: 22, rarity: 1, food: 1 },
+  // ── dall'orto del villaggio (orto.ts): si coltivano, si cucinano, si consegnano alla bacheca ──
+  { id: 'carota', name: 'Carota', kind: 'cibo', orto: true, desc: 'Croccante e dolce, con ancora un po’ di terra addosso.', stack: 10, price: 6, rarity: 0, food: 8, heal: 0.02 },
+  { id: 'pomodoro', name: 'Pomodoro', kind: 'cibo', orto: true, desc: 'Rosso, caldo di sole: scoppia al primo morso.', stack: 10, price: 7, rarity: 0, food: 7, drink: 8 },
+  { id: 'fragole', name: 'Fragole', kind: 'cibo', orto: true, desc: 'Piccole e profumate. Dal cestino ne mancano sempre un paio.', stack: 10, price: 8, rarity: 0, food: 6, drink: 5, sta: 8 },
+  { id: 'cavolo', name: 'Cavolo nero', kind: 'cibo', orto: true, desc: 'Il gelo lo rende più dolce: l’unico che ride d’inverno.', stack: 10, price: 9, rarity: 0, food: 9, heal: 0.03 },
+  { id: 'zucca', name: 'Zucca', kind: 'cibo', orto: true, desc: 'Pesante come un elmo e dolce come il miele.', stack: 10, price: 16, rarity: 1, food: 14, heal: 0.04 },
+  { id: 'insalata-orto', name: 'Insalata dell’orto', kind: 'cibo', cooked: true, desc: 'Tutto quello che c’era nel letto stamattina: leggera, si corre meglio.', stack: 10, price: 28, rarity: 1, food: 28, drink: 12, heal: 0.14, boost: b('insalata-orto', 'Gambe leggere', 160, '#a8f070', { spd: 0.1, staRegen: 0.3 }) },
+  { id: 'minestrone', name: 'Minestrone di Ortensia', kind: 'cibo', cooked: true, desc: 'Il cucchiaio ci sta in piedi da solo: rimette in sesto anche i becchini.', stack: 10, price: 44, rarity: 1, food: 55, drink: 25, heal: 0.25, boost: b('minestrone', 'Pancia piena', 200, '#ffb060', { regen: 0.012, dr: 0.06 }) },
+  { id: 'pasta-pomodoro', name: 'Pasta al pomodoro', kind: 'cibo', cooked: true, desc: 'Farina, pomodori ed erbe: la semplicità che vince le guerre.', stack: 10, price: 42, rarity: 1, food: 50, heal: 0.2, boost: b('pasta-pomodoro', 'Buonumore', 180, '#ff7a5a', { atk: 0.12, rate: 0.06 }) },
+  { id: 'vellutata-zucca', name: 'Vellutata di zucca', kind: 'cibo', cooked: true, desc: 'Liscia, arancione, fumante: scalda fino alle dita dei piedi.', stack: 10, price: 58, rarity: 2, food: 45, drink: 20, heal: 0.25, boost: b('vellutata-zucca', 'Calore d’autunno', 200, '#ffb04a', { dr: 0.14, regen: 0.006 }) },
+  { id: 'crostata-fragole', name: 'Crostata di fragole', kind: 'cibo', cooked: true, desc: 'Berta dice che è migliore la sua. Berta mente.', stack: 10, price: 52, rarity: 2, food: 35, heal: 0.18, boost: b('crostata-fragole', 'Dolce memoria', 240, '#ff8aa0', { xp: 0.15, crit: 0.03 }) },
   // ── piatti nuovi della cucina ──
   { id: 'frittata', name: 'Frittata alle erbe', kind: 'cibo', cooked: true, desc: 'Gonfia e verde di erbe: leggera, si corre meglio.', stack: 10, price: 30, rarity: 1, food: 30, heal: 0.15, boost: b('frittata', 'Fiato lungo', 150, '#a8f070', { spd: 0.08, staRegen: 0.4 }) },
   { id: 'focaccia', name: 'Focaccia al rosmarino', kind: 'cibo', cooked: true, desc: 'Croccante sotto, morbida sopra: rimette in sesto piano piano.', stack: 10, price: 26, rarity: 1, food: 30, heal: 0.12, boost: b('focaccia', 'Forno caldo', 120, '#ffcf6a', { regen: 0.008 }) },
@@ -341,7 +354,7 @@ export function rollLoot(tier: number, rnd: () => number, rich = false): Loot {
   const t = Math.max(1, tier);
   const loot: Loot = { coins: Math.round((8 + t * 6) * (0.7 + rnd() * 0.6) * (rich ? 2 : 1)), potions: 0, items: [] };
   const pick = (kind: ItemKind | null) => {
-    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && !i.festa && !i.gear && (!kind || i.kind === kind));
+    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && !i.festa && !i.orto && !i.gear && (!kind || i.kind === kind));
     // le cose rare escono più spesso andando avanti
     const w = pool.map((i) => [6, 2.2 + t * 0.25, 0.6 + t * 0.18, 0.08 + t * 0.04][i.rarity] * (i.kind === 'pozione' ? 0.7 : 1));
     let r = rnd() * w.reduce((a, x) => a + x, 0);
@@ -474,6 +487,12 @@ export const RECIPES: Recipe[] = [
   { id: 'storione-erbe', name: 'Storione alle erbe', inputs: { storione: 1, erbe: 1 }, out: 'storione-erbe', n: 1 },
   { id: 'brace-piccante', name: 'Pesce di brace piccante', inputs: { 'pesce-brace': 1, spezie: 1 }, out: 'brace-piccante', n: 1 },
   { id: 'persico-fritto', name: 'Persico fritto', inputs: { persico: 2, farina: 1 }, out: 'persico-fritto', n: 1 },
+  // dall'orto del villaggio
+  { id: 'insalata-orto', name: 'Insalata dell’orto', inputs: { pomodoro: 1, carota: 1, erbe: 1 }, out: 'insalata-orto', n: 1 },
+  { id: 'minestrone', name: 'Minestrone di Ortensia', inputs: { carota: 1, cavolo: 1, cipolla: 1, acqua: 1 }, out: 'minestrone', n: 1 },
+  { id: 'pasta-pomodoro', name: 'Pasta al pomodoro', inputs: { farina: 1, pomodoro: 2, erbe: 1 }, out: 'pasta-pomodoro', n: 2 },
+  { id: 'vellutata-zucca', name: 'Vellutata di zucca', inputs: { zucca: 1, latte: 1, cipolla: 1 }, out: 'vellutata-zucca', n: 2 },
+  { id: 'crostata-fragole', name: 'Crostata di fragole', inputs: { farina: 1, fragole: 3, uova: 1 }, out: 'crostata-fragole', n: 1 },
   { id: 'drago-fiammeggiante', name: 'Pesce drago fiammeggiante', inputs: { 'pesce-drago': 1, spezie: 1 }, out: 'drago-fiammeggiante', n: 1 },
 ];
 
