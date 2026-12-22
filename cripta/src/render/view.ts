@@ -2420,6 +2420,10 @@ export class GameView {
       yield;
     }
     this.prepSpedisci = null;
+    // nel gioco pubblicato three.js non rilegge gli errori degli shader (è un'attesa per ognuno): qui sono
+    // tutti finiti, chiederlo non ferma niente, e se uno non va almeno si sa quale
+    for (const q of (this.renderer.info.programs ?? []) as unknown as { name: string; cacheKey: string; program: WebGLProgram }[])
+      if (!gl.isContextLost() && !gl.getProgramParameter(q.program, gl.LINK_STATUS)) console.error('shader che non parte:', q.name || q.cacheKey.slice(-60), gl.getProgramInfoLog(q.program));
     // i campioni hanno finito: via le loro forme dalla memoria della scheda grafica (gli shader restano)
     tela.dispose();
     sole.dispose();

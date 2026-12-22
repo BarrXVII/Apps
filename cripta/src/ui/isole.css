@@ -113,6 +113,8 @@ body.mare-scena [class*='quest-'] {
 }
 /* ai remi le armi si fanno da parte: restano leggeri i tasti che non servono */
 body.in-barca .hud .atk-btn,
+body.in-barca .hud .block-btn,
+body.in-barca .hud .dodge-btn,
 body.in-barca .hud .ab-btn {
   opacity: 0.28;
   transition: opacity 0.5s ease;

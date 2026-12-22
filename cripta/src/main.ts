@@ -705,7 +705,24 @@ function show(s: "hub" | "buste" | "collezione" | "squadra") {
 /** Avvisi impilati uno sotto l'altro, al massimo tre: mai uno sopra l'altro. */
 /** Messaggi in basso: in fila, al massimo 2 alla volta, ognuno resta il tempo di leggerlo. */
 const toastQueue: { text: string; secs: number; color?: string }[] = [];
+/** ultimo tocco o tasto: un avviso subito dopo è la risposta a quello che si è appena fatto */
+let ultimoTocco = 0;
+for (const k of ["pointerdown", "pointerup", "keydown"]) window.addEventListener(k, () => (ultimoTocco = performance.now()), { capture: true, passive: true });
+/** avvisi del mondo (feste, stagioni, orto…) arrivati mentre c'era una finestra: si leggono quando si chiude */
+const dopoLaFinestra: { text: string; secs: number; color?: string }[] = [];
+const finestraAperta = () => !!document.querySelector(".modal-back, .mg-back, .dlg-back, .fish-overlay, .boss-intro, .vis-back, .end-back");
+setInterval(() => {
+  if (!dopoLaFinestra.length || finestraAperta()) return;
+  const n = dopoLaFinestra.shift()!;
+  toast(n.text, n.secs, n.color);
+}, 500);
 function toast(text: string, secs = 3, color?: string) {
+  const sopra = finestraAperta();
+  if (sopra && performance.now() - ultimoTocco > 900) {
+    if (!dopoLaFinestra.some((q) => q.text === text)) dopoLaFinestra.push({ text, secs, color });
+    if (dopoLaFinestra.length > 5) dopoLaFinestra.shift();
+    return;
+  }
   let box = document.querySelector<HTMLElement>(".toasts");
   if (!box) {
     box = h("div", { class: "toasts" });
@@ -726,7 +743,7 @@ function toast(text: string, secs = 3, color?: string) {
   const t = h(
     "div",
     {
-      class: "toast",
+      class: sopra ? "toast sopra" : "toast",
       role: "status",
       style: color ? { borderColor: color, color } : undefined,
     },
@@ -805,6 +822,34 @@ function nearestCamp(
   return best;
 }
 
+/**
+ * Il campo più vicino dove ce n'è ancora qualcuno in piedi: svuotato il primo, la freccia passa al
+ * prossimo invece di restare su un prato vuoto. (Si ricontrolla una volta al secondo.)
+ */
+const campoVivo = { q: "", t: 0, at: null as { x: number; z: number } | null };
+function livingCamp(q: string, enemies: string[], reg: RegionId | undefined, x: number, z: number) {
+  const ora = performance.now();
+  if (campoVivo.q === q && ora - campoVivo.t < 1000) return campoVivo.at;
+  campoVivo.q = q;
+  campoVivo.t = ora;
+  campoVivo.at = null;
+  let bd = Infinity;
+  for (const u of (outside ?? world)?.units ?? []) {
+    if (u.dead || u.kind === "eroe" || !enemies.includes(u.defId)) continue;
+    const d = (u.x - x) ** 2 + (u.z - z) ** 2;
+    if (d >= bd || (reg && regionOf(MAP, u.x, u.z) !== reg)) continue;
+    bd = d;
+    campoVivo.at = { x: u.x, z: u.z };
+  }
+  const v = campoVivo.at;
+  // lontano si indica il centro del suo campo (fermo), da vicino proprio lui
+  if (v && bd > 144) {
+    const c = nearestCamp(enemies, reg, v.x, v.z);
+    if (c && Math.hypot(c.x - v.x, c.z - v.z) < 14) campoVivo.at = c;
+  }
+  return campoVivo.at;
+}
+
 function npcPos(id: string) {
   const n = MAP.npcs.find((n) => n.id === id);
   return n ? { x: n.x + 0.5, z: n.y + 0.5 } : null;
@@ -819,7 +864,7 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
   const h = outHero();
   switch (o.kind) {
     case "uccidi":
-      return nearestCamp(o.enemies, o.region, h.x, h.z);
+      return livingCamp(q.id, o.enemies, o.region, h.x, h.z) ?? nearestCamp(o.enemies, o.region, h.x, h.z);
     case "raccogli": {
       let best: { x: number; z: number } | null = null;
       let bd = Infinity;
@@ -2315,6 +2360,7 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
     mondo().chestOpened(rich);
   }
   const l = loot;
+  const nellaSacca = new Map<string, number>();
   modal = true;
   freezeInput();
   hud.hideHint();
@@ -2342,10 +2388,14 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
       }
       const k = isMat(id) ? addMat(profile, id, n) : addItem(profile.inv, id, n);
       if (k && guest) saveProfile(profile);
+      if (k && isMat(id)) nellaSacca.set(id, (nellaSacca.get(id) ?? 0) + k);
       return k;
     },
     onClose: () => {
       modal = false;
+      // i materiali non finiscono nelle caselle della bisaccia: si dice dove sono andati
+      if (nellaSacca.size)
+        toast(`Nella sacca dei materiali: ${[...nellaSacca].map(([id, n]) => `${MATS.find((m) => m.id === id)?.name ?? id} ×${n}`).join(", ")}`, 4);
       if (l.coins || l.potions || l.items.length) {
         lootLeft.set(key, l);
         toast("Quello che hai lasciato resta nel baule");
@@ -6608,7 +6658,7 @@ function frame(now: number) {
   if (world && run) diaryTick(dt);
   if (world && run) cavalli().tick(live || coop ? dt : 0);
   // dal menu si prepara già il mondo, poco per fotogramma (mai durante l'apertura di una busta)
-  if (!world && !entrando && screen === "hub" && !modal && now > menuDa + 500) view.prepara(MAP, Math.max(5, Math.min(32, dt * 350)));
+  if (!world && !entrando && screen === "hub" && !modal && now > menuDa + 500 && !document.querySelector(".opening")) view.prepara(MAP, Math.max(5, Math.min(32, dt * 350)));
   // sotto la schermata di caricamento il menu non si vede: niente disegno, tutto il tempo al mondo
   if (entrando && !world) return;
   view.frame(live || coop || story.cine || view.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);

@@ -609,3 +609,91 @@ span.inv-tab {
 .btn.cine-skip {
   position: absolute;
 }
+
+/* ── avvisi e finestre ──
+   Un avviso già a schermo si fa da parte quando si apre una finestra; la risposta a un tocco dentro la
+   finestra compare in alto, al posto della riga piccola della testata. */
+body:has(.modal-back, .mg-back, .dlg-back) .toast:not(.sopra) {
+  visibility: hidden;
+}
+body:has(.toast.sopra) .toasts {
+  bottom: auto;
+  top: calc(12px + var(--sat));
+}
+body:has(.toast.sopra:not(.out)) .x-sub,
+body:has(.toast.sopra:not(.out)) .mg-sub {
+  visibility: hidden;
+}
+.toast.sopra {
+  max-width: min(400px, 46vw);
+  padding: 7px 14px;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  background: #120c14;
+  border-color: var(--gold);
+}
+
+/* ── mappa in colonna: avviso su più righe, legenda che ci sta sempre ── */
+@media (max-height: 500px) {
+  .map-tabs .map-banner {
+    margin: 0;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .map-legend {
+    min-height: 0;
+    overflow: hidden;
+    gap: 2px;
+    font-size: var(--mini);
+    line-height: 1.25;
+  }
+  .modal.map-modal:has(.map-banner) .map-legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    gap: 3px 6px;
+  }
+}
+/* ── botteghe con poca merce: le schede restano alte quanto serve ── */
+.modal.shop .shop-list {
+  align-content: start;
+}
+
+/* ── busta che si apre: i raggi girano senza mai mostrare il bordo del loro foglio ── */
+.opening-rays {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: 170vmax;
+  height: 170vmax;
+  margin: -85vmax 0 0 -85vmax;
+}
+.big-pack .pack-label {
+  letter-spacing: 0;
+  font-size: clamp(0.7rem, 3.6vh, 1rem);
+}
+/* il primo passo di chi comincia: leggibile anche sopra le fiamme del campo */
+.hub2 .hub-hint {
+  padding: 8px 18px;
+  max-width: 30em;
+  border-radius: 6px;
+  background: #0b0912c9;
+  border: 1px solid #ffcf5a55;
+}
+
+/* ── suggerimento: una colonna fra la targa e la minimappa, sopra i tasti ── */
+@media (max-height: 500px) {
+  .hud-hint {
+    width: min(300px, 34vw);
+    font-size: 0.76rem;
+    line-height: 1.3;
+  }
+}
+/* al campo base gli avvisi stanno in alto: in basso coprivano i pulsanti */
+body:has(.menus:not([hidden]) .hub2) .toasts {
+  bottom: auto;
+  top: calc(14px + var(--sat));
+}
+body:has(.menus:not([hidden]) .hub2) .toast {
+  max-width: 50vw;
+}
