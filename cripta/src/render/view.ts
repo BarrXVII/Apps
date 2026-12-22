@@ -53,6 +53,7 @@ import { CARATTERE, sguardo } from './viso';
 import { BarruFx, animateBarru, isBarruRig } from './barru';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
+import { urta, vesti } from './tiri';
 import { columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
@@ -2748,7 +2749,7 @@ export class GameView {
           break;
         }
         case 'tocco':
-          this.skillFx.basicHit(e.style, e.color, e.x, e.z, e.fx, e.fz, e.big);
+          if (!urta(this.pixfx, e, this.critico)) this.skillFx.basicHit(e.style, e.color, e.x, e.z, e.fx, e.fz, e.big);
           break;
         case 'impatto':
           this.impact(e.x, e.z, e.color, e.big);
@@ -4658,6 +4659,7 @@ export class GameView {
       let o = this.projs.get(p.id);
       if (!o) {
         o = this.makeProjectile(p);
+        if (p.look) o.position.set(p.x, 0.75, p.z);
         if (this.lancio > 0 && this.units.get(p.src)?.mosse) o.userData.nasce = this.lancio;
         this.projs.set(p.id, o);
         this.scene.add(o);
@@ -4681,6 +4683,7 @@ export class GameView {
         via.t += dt;
       }
       o.rotation.y = Math.atan2(p.vx, p.vz);
+      if (o.userData.gira) (o.userData.voce as Voce).verso(o.rotation.y);
       // attacco base con l'aspetto del suo eroe: animazione e scia proprie
       if (p.look) {
         animateShot(p, o, dt, (q) => {
@@ -4691,8 +4694,10 @@ export class GameView {
         // un tratto a punta per ogni pezzo di strada: sovrapposti fanno una coda che si assottiglia
         const ux = (o.userData.fx as number | undefined) ?? o.position.x, uy = (o.userData.fy as number | undefined) ?? o.position.y, uz = (o.userData.fz as number | undefined) ?? o.position.z;
         const fatto = Math.hypot(o.position.x - ux, o.position.y - uy, o.position.z - uz);
-        if (fatto > 0.22 || o.userData.fx === undefined) {
-          if (fatto > 0.22 && fatto < 2 && o.visible) this.fendenti.scheggia((ux + o.position.x) / 2, (uy + o.position.y) / 2, (uz + o.position.z) / 2, o.position.x - ux, o.position.y - uy, o.position.z - uz, fatto * 1.5, 0.06, 0.2, p.color);
+        if (fatto > (p.look === 'lama-vento' ? 0.75 : 0.22) || o.userData.fx === undefined) {
+          // Selene: la mezzaluna di vento corre davanti, un taglio corto dopo l'altro
+          if (p.look === 'lama-vento' && o.visible) this.fendenti.taglia({ x: o.position.x - Math.sin(o.rotation.y) * p.r * 2, z: o.position.z - Math.cos(o.rotation.y) * p.r * 2, y: o.position.y, dir: o.rotation.y, r: 0.35 + p.r * 2.4, arco: 2.3, largo: 0.34, incl: 0.3, senso: 1, colore: p.color, peso: 0, durata: 0.035, muto: true });
+          else if (fatto > 0.22 && fatto < 2 && o.visible) this.fendenti.scheggia((ux + o.position.x) / 2, (uy + o.position.y) / 2, (uz + o.position.z) / 2, o.position.x - ux, o.position.y - uy, o.position.z - uz, fatto * 1.5, 0.06, 0.2, p.color);
           o.userData.fx = o.position.x;
           o.userData.fy = o.position.y;
           o.userData.fz = o.position.z;
@@ -4718,8 +4723,14 @@ export class GameView {
   }
 
   private makeProjectile(p: Projectile): THREE.Object3D {
-    if (p.look) return buildShot(p);
     const g = new THREE.Group();
+    if (p.look) {
+      const v = vesti(this.pixfx, p, g, this.lancio > 0 && this.units.get(p.src)?.mosse ? this.lancio : 0);
+      if (v?.modello || !v) g.add(buildShot(p));
+      g.userData.t = 0;
+      g.userData.voce = v?.voce;
+      return g;
+    }
     switch (p.kind) {
       case 'freccia':
       case 'osso': {

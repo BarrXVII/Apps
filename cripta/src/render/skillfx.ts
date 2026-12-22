@@ -14,7 +14,7 @@ import type { Rig } from './models';
 import type { CastPose } from '../game/castfx';
 import { TECH_DEF_BY_ID, type UniqueShape, type UniqueStyle } from '../game/uniques';
 import { backOut, easeInOutSine, easeOutCubic, easeOutQuad, clamp01 } from './motion';
-import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, fanTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, moonTex, noteTex, puffTex, runeTex, shockTex, spireGeo, streakTex, waveTex } from './fxtex';
+import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, moonTex, noteTex, puffTex, runeTex, shockTex, spireGeo, streakTex, waveTex } from './fxtex';
 
 export interface FxParticle {
   x: number;
@@ -1480,26 +1480,10 @@ export class SkillFx {
     }
   }
 
-  /** getto a ventaglio: lingue di luce che partono dall'eroe, fronte sfrangiato, braci nel cono */
+  /** getto a ventaglio: tre fronti a pennellata che corrono uno dopo l'altro (niente velo steso a terra) */
   private fan(x: number, z: number, fx: number, fz: number, r: number, color: string) {
-    const half = 1.05;
-    const geo = arcGeometry(half * 2, 0.02, 32);
-    // arcGeometry mette u lungo l'arco e v dal centro al bordo: è proprio come è disegnata fanTex
-    const m = new THREE.Mesh(geo, glowMat(fanTex(), color, 1));
-    // dopo la rotazione su x l'asse y locale punta verso -z: l'angolo va preso con z invertita
-    m.rotation.set(-Math.PI / 2, 0, Math.atan2(-fz, fx));
-    m.position.set(x, 0.07, z);
-    this.host.scene.add(m);
-    const edge = new THREE.Mesh(geo, glowMat(fanTex(), '#ffffff', 0.55));
-    edge.rotation.copy(m.rotation);
-    edge.position.set(x, 0.075, z);
-    this.host.scene.add(edge);
-    for (const o of [m, edge]) {
-      this.fades.push({ obj: o, t: 0, max: 0.55, fn: (ob, k) => {
-        ob.scale.setScalar(Math.max(0.01, r * easeOutCubic(Math.min(1, k * 3))));
-        setOp(ob, (ob === edge ? 0.55 : 1) * (k < 0.4 ? 1 : 1 - (k - 0.4) / 0.6));
-      } });
-    }
+    const dir = Math.atan2(fx, fz);
+    for (let i = 0; i < 3; i++) this.host.fendenti.taglia({ x, z, y: 0.4, dir, r: r * (0.5 + i * 0.25), arco: 2.1, largo: 0.2, incl: 0.04, senso: i % 2 ? 1 : -1, colore: color, peso: 0.3, durata: 0.07, ritardo: i * 0.06, muto: true });
     this.cone(x + fx * 0.3, 0.5, z + fz * 0.3, fx, fz, col(color), 26, r * 2.4);
   }
 
@@ -2342,9 +2326,8 @@ export class SkillFx {
       const k = Math.random();
       this.host.emit({ x: x + Math.cos(a) * 0.2, y: 0.15, z: z + Math.sin(a) * 0.2, vx: Math.cos(a) * sp, vy: 3 + Math.random() * (big ? 5 : 3), vz: Math.sin(a) * sp, life: 0, max: 0.6 + Math.random() * 0.4, size: 0.04 + Math.random() * 0.05, color: col(k < 0.35 ? '#ffffff' : k < 0.7 ? '#9fe7ff' : color), g: 11 });
     }
-    this.groundRing(x, z, r, '#bfefff', big ? 0.6 : 0.4);
     if (big) {
-      this.groundRing(x, z, r * 0.6, color, 0.5);
+      this.host.fendenti.anello(x, z, r, color);
       this.sphereFlash(x, 0.5, z, r * 0.5, '#dff8ff', 0.2);
     }
   }
@@ -2614,7 +2597,7 @@ export class SkillFx {
       const sp = 1.5 + Math.random() * 3.5;
       const k = Math.random();
       const puff = k < 0.3;
-      this.host.emit({ x: x + (Math.random() - 0.5) * r * 0.6, y: 0.1 + Math.random() * 0.5, z: z + (Math.random() - 0.5) * r * 0.6, vx: Math.cos(a) * sp, vy: puff ? 0.6 + Math.random() : 1.5 + Math.random() * 3, vz: Math.sin(a) * sp, life: 0, max: puff ? 0.9 + Math.random() * 0.5 : 0.5 + Math.random() * 0.4, size: puff ? 0.18 + Math.random() * 0.16 : 0.035 + Math.random() * 0.03, color: col(puff ? '#c8a070' : k < 0.7 ? '#f0c878' : '#fff0c8'), g: puff ? -0.2 : 7 });
+      this.host.emit({ x: x + (Math.random() - 0.5) * r * 0.6, y: 0.1 + Math.random() * 0.5, z: z + (Math.random() - 0.5) * r * 0.6, vx: Math.cos(a) * sp, vy: puff ? 0.6 + Math.random() : 1.5 + Math.random() * 3, vz: Math.sin(a) * sp, life: 0, max: puff ? 0.9 + Math.random() * 0.5 : 0.5 + Math.random() * 0.4, size: puff ? 0.1 + Math.random() * 0.1 : 0.035 + Math.random() * 0.03, color: col(puff ? '#c8a070' : k < 0.7 ? '#f0c878' : '#fff0c8'), g: puff ? -0.2 : 7 });
     }
   }
 
