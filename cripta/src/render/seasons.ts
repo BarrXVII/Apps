@@ -101,10 +101,13 @@ const POSTO = `
     #ifdef USE_INSTANCING
       stq = instanceMatrix * stq;
     #endif
-    vSeasonXZ = (modelMatrix * stq).xz;
+    stq = modelMatrix * stq;
+    vSeasonXZ = stq.xz;
+    vSeasonY = stq.y;
   }`;
 
 const UNI = `varying vec2 vSeasonXZ;
+varying float vSeasonY;
 uniform float uSeasonSnow;
 uniform sampler2D uSeasonMask;
 uniform sampler2D uSeasonNoise;
@@ -175,12 +178,20 @@ const TERRENO = `
   }`;
 
 /** La neve sulle facce che guardano in su (dopo la normale, prima della luce). */
+/** L'erba delle isole prende la tinta della stagione, come quella di terra. */
+const TINTA_ISOLA = `
+  {
+    float verde = smoothstep(0.0, 0.035, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.95);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uSeasonTint, verde);
+  }`;
 const POSATA = `
   if (uSeasonSnow > 0.001) {
     float region = dot(texture2D(uSeasonMask, vSeasonXZ / uSeasonSize).rg, uSeasonCanale);
     float su = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
     vec4 nn = texture2D(uSeasonNoise, vSeasonXZ / 3.0);
     float s = smoothstep(0.0, 0.1, su - 0.32 - (1.0 - uSeasonSnow) * 0.9 - (nn.g - 0.5) * 0.5) * region;
+    // sotto il pelo dell'acqua e dove arriva la risacca la neve si scioglie
+    s *= smoothstep(-0.17, -0.03, vSeasonY + (nn.r - 0.5) * 0.12);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.61, 0.72) * (0.9 + 0.14 * nn.r), s * 0.94);
   }`;
 
@@ -289,26 +300,26 @@ export class SeasonFx {
       if (!(m.isMeshStandardMaterial || (m as unknown as THREE.MeshLambertMaterial).isMeshLambertMaterial)) continue;
       // vetri accesi e metalli lucidi restano puliti
       if (!terreno && m.metalness > 0.6) continue;
-      this.innevaMateriale(m, terreno ? 'terreno' : o.userData.season === 'tetto' ? 'r' : 'g');
+      this.innevaMateriale(m, terreno ? 'terreno' : o.userData.season === 'isola' ? 'isola' : o.userData.season === 'tetto' ? 'r' : 'g');
     }
   }
 
-  private innevaMateriale(m: THREE.MeshStandardMaterial, dove: 'terreno' | 'r' | 'g' = 'g') {
+  private innevaMateriale(m: THREE.MeshStandardMaterial, dove: 'terreno' | 'isola' | 'r' | 'g' = 'g') {
     if (m.userData.seasonPatched) return;
     m.userData.seasonPatched = true;
     this.aggancia(m, dove);
   }
 
-  private aggancia(m: THREE.MeshStandardMaterial, dove: 'terreno' | 'r' | 'g') {
+  private aggancia(m: THREE.MeshStandardMaterial, dove: 'terreno' | 'isola' | 'r' | 'g') {
     const prev = m.onBeforeCompile;
     const uni = this.uni;
     m.onBeforeCompile = (sh, r) => {
       prev.call(m, sh, r);
       Object.assign(sh.uniforms, uni);
-      sh.vertexShader = 'varying vec2 vSeasonXZ;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + POSTO);
+      sh.vertexShader = 'varying vec2 vSeasonXZ;\nvarying float vSeasonY;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + POSTO);
       if (dove !== 'terreno') {
         sh.uniforms.uSeasonCanale = { value: dove === 'r' ? CANALE_R : CANALE_G };
-        sh.fragmentShader = UNI + 'uniform vec2 uSeasonCanale;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + POSATA);
+        sh.fragmentShader = UNI + 'uniform vec2 uSeasonCanale;\nuniform vec3 uSeasonTint;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (dove === 'isola' ? TINTA_ISOLA : '') + POSATA);
         return;
       }
       const testa = `${UNI}uniform vec3 uSeasonTint;
@@ -322,7 +333,7 @@ uniform vec3 uSeasonDotB;
       sh.fragmentShader = testa + sh.fragmentShader.replace(segno, TERRENO);
     };
     const key = m.customProgramCacheKey.bind(m);
-    m.customProgramCacheKey = () => key() + (dove === 'terreno' ? '|stagioni-terreno' : '|stagioni');
+    m.customProgramCacheKey = () => key() + (dove === 'terreno' || dove === 'isola' ? `|stagioni-${dove}` : '|stagioni');
     m.needsUpdate = true;
   }
 
@@ -456,11 +467,12 @@ uniform vec3 uSeasonDotB;
     u.uSeasonSnow.value += (this.snow - u.uSeasonSnow.value) * e;
     const tx = Math.floor(hx);
     const tz = Math.floor(hz);
+    const inMare = REGION_IDS[d.region[tz * d.w + tx]] === 'mare';
     const temperate = tx >= 0 && tz >= 0 && tx < d.w && tz < d.h && this.mask![(tz * d.w + tx) * 2] > 0;
     this.qui = this.snap ? +temperate : Math.max(0, Math.min(1, this.qui + (temperate ? dt : -dt) * 0.5));
     this.ridipingi(this.snap);
     this.snap = false;
-    this.fogliame.frame(temperate ? v : null, dt, hx, hz, t, night, this.neve, passi, leggero);
+    this.fogliame.frame(temperate && !inMare ? v : null, dt, hx, hz, t, night, this.neve, passi, leggero);
     this.arredi.frame(v, this.snow, dt, hx, hz, t);
   }
 

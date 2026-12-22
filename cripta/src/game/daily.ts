@@ -32,7 +32,7 @@ function hash(s: string): number {
 
 /** Le regioni che la compagnia può affrontare con questa fama. */
 function regionsFor(fame: number): RegionId[] {
-  const ok = (Object.keys(REGIONS) as RegionId[]).filter((r) => REGIONS[r].enemies.length && REGIONS[r].tier <= fame + 1);
+  const ok = (Object.keys(REGIONS) as RegionId[]).filter((r) => r !== 'mare' && REGIONS[r].enemies.length && REGIONS[r].tier <= fame + 1);
   return ok.length ? ok : ['prati'];
 }
 

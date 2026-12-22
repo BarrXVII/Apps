@@ -168,7 +168,7 @@ describe('mondo e salvataggi', () => {
   it('una pietra del viaggio per regione e la bacheca nel villaggio', () => {
     const m = overworld();
     const stones = m.props.filter((p) => p.kind === 'pietra');
-    expect(new Set(stones.map((p) => p.name))).toEqual(new Set(Object.keys(REGIONS)));
+    expect(new Set(stones.map((p) => p.name))).toEqual(new Set(Object.keys(REGIONS).filter((r) => r !== 'mare')));
     expect(m.props.some((p) => p.kind === 'bacheca')).toBe(true);
     expect(m.npcs.some((n) => n.id === 'falegname')).toBe(true);
   });

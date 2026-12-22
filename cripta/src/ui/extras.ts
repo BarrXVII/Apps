@@ -517,7 +517,45 @@ export interface FishHooks {
   window: number;
   /** quanto è grosso per la sua specie (0-1): sopra 0,6 si sente che tira forte */
   big?: number;
+  /** dalla barca: attorno c'è il mare aperto, non la riva */
+  largo?: boolean;
   done(ok: boolean): void;
+}
+
+/** Il mare aperto dietro la lenza: cielo velato, isole lontane nella foschia, file d'onde che arrivano. */
+function mareAperto(g: CanvasRenderingContext2D, now: number) {
+  const O = 46;
+  const cielo = g.createLinearGradient(0, 0, 0, O);
+  cielo.addColorStop(0, '#5d86a6');
+  cielo.addColorStop(1, '#d3dcd6');
+  g.fillStyle = cielo;
+  g.fillRect(0, 0, 320, O);
+  for (const [x, w, alt, c] of [[232, 74, 13, '#a9bfc4'], [262, 46, 9, '#8fabb2'], [96, 52, 6, '#b4c7c9']] as const) {
+    g.fillStyle = c;
+    for (let i = 0; i < w; i++) {
+      const u = i / w, h = Math.round(alt * Math.pow(Math.sin(u * Math.PI), 0.7) * (0.82 + Math.sin(i * 0.35 + x) * 0.14 + Math.sin(i * 0.9) * 0.06));
+      g.fillRect(x + i, O - h, 1, h);
+    }
+  }
+  const mare = g.createLinearGradient(0, O, 0, 180);
+  mare.addColorStop(0, '#6fa3ae');
+  mare.addColorStop(0.16, '#2c7086');
+  mare.addColorStop(1, '#08283f');
+  g.fillStyle = mare;
+  g.fillRect(0, O, 320, 180 - O);
+  // onde: fitte e basse all'orizzonte, larghe e alte da vicino, con la cresta chiara e il cavo scuro
+  for (let i = 0; i < 13; i++) {
+    const k = (i + ((now * 0.00009) % 1)) / 13, y0 = O + 2 + k * k * 150, a = 0.4 + k * 5.5, f = 0.085 - k * 0.055;
+    for (let x = 0; x < 320; x += 2) {
+      const q = x * f + i * 2.4 + now * 0.0007, y = y0 + (Math.sin(q) + Math.sin(q * 2.3 + i) * 0.35) * a, su = Math.sin(q + 0.5);
+      g.fillStyle = `rgba(4,26,44,${0.12 + k * 0.16})`;
+      g.fillRect(x, Math.round(y + 1 + k * 2), 2, 1 + Math.round(k * 4));
+      if (su < -0.15) {
+        g.fillStyle = `rgba(196,232,236,${(-su - 0.1) * (0.2 + k * 0.34)})`;
+        g.fillRect(x, Math.round(y), 2, 1 + (k > 0.55 && su < -0.8 ? 1 : 0));
+      }
+    }
+  }
 }
 
 /**
@@ -608,17 +646,20 @@ export function fishingGame(parent: HTMLElement, hooks: FishHooks) {
     const gr = g.createLinearGradient(0, 40, 0, 180);
     gr.addColorStop(0, '#1e3a5a');
     gr.addColorStop(1, '#0a1828');
-    g.fillStyle = '#2a4a2a';
-    g.fillRect(0, 0, 320, 40);
-    g.fillStyle = '#3a5a32';
-    for (let x = 0; x < 320; x += 6) g.fillRect(x, 34 + Math.sin(x * 0.3) * 3, 4, 8);
-    g.fillStyle = gr;
-    g.fillRect(0, 40, 320, 140);
-    g.fillStyle = 'rgba(160,210,255,0.18)';
-    for (let i = 0; i < 14; i++) {
-      const y = 50 + ((i * 37) % 120);
-      const x = ((i * 71 + now * 0.02) % 360) - 40;
-      g.fillRect(Math.round(x), y, 18 + (i % 3) * 8, 1);
+    if (hooks.largo) mareAperto(g, now);
+    else {
+      g.fillStyle = '#2a4a2a';
+      g.fillRect(0, 0, 320, 40);
+      g.fillStyle = '#3a5a32';
+      for (let x = 0; x < 320; x += 6) g.fillRect(x, 34 + Math.sin(x * 0.3) * 3, 4, 8);
+      g.fillStyle = gr;
+      g.fillRect(0, 40, 320, 140);
+      g.fillStyle = 'rgba(160,210,255,0.18)';
+      for (let i = 0; i < 14; i++) {
+        const y = 50 + ((i * 37) % 120);
+        const x = ((i * 71 + now * 0.02) % 360) - 40;
+        g.fillRect(Math.round(x), y, 18 + (i % 3) * 8, 1);
+      }
     }
     // il galleggiante: vola nel lancio, poi dondola; quando abbocca va sotto
     let bx = BX;

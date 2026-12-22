@@ -65,6 +65,7 @@ const KIND_OF: Record<string, DayKind> = {
   // le bestie mangiano a ogni ora: Ulderico non lascia la stalla
   stalliere: 'fisso',
   guardiano: 'fisso',
+  nerina: 'fisso',
 };
 
 /** Dove sta Gelsomina col suo banco, dal centro della piazza (in caselle). */

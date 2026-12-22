@@ -1,5 +1,6 @@
 // Modelli low-poly costruiti con forme semplici: eroi (con skin), mostri, boss ed evocazioni.
 import * as THREE from 'three';
+import { buildGranchio } from './granchio';
 import { retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { METAL, buildHuman } from './umani';
@@ -49,6 +50,8 @@ export interface Rig {
    * `tot` = angolo dell'arma rispetto al busto (-π in piedi, -π/2 dritta davanti).
    */
   asta?: { o: THREE.Object3D; calcio: number; punta: THREE.Vector3; spalla: number; su: number; tot: number };
+  /** quello che ha in mano e che si può posare (non guanti e artigli): in barca sta sul fondo */
+  mani?: THREE.Object3D[];
   /** peso (1 = un eroe): chi pesa parte e si ferma piano, chi è leggero scatta */
   mass?: number;
   /** faccia di dolore (occhi strizzati, bocca aperta): si vede per un attimo quando viene colpito */
@@ -360,14 +363,19 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   // un'arma trovata nel mondo prende il posto di quella di serie
   const wKind = arma?.look ?? def.weapon;
   const ws: Skin = arma ? { ...s, glow: arma.glow, trim: arma.trim ?? s.trim } : s;
+  const mani: THREE.Object3D[] = [];
   const rig = buildHuman(k, def, s, gear, root, body, {
     weapon(kk) {
       const main = weapon(kk, wKind, ws);
+      const off = offhand(kk, wKind, ws);
+      if (wKind !== 'pugni' && wKind !== 'artigli' && wKind !== 'nessuna')
+        for (const o of [main, off]) if (o) (o.userData.unito = true), mani.push(o);
       // lo scudo resta dritto con la faccia in avanti; pugnale e artigli seguono la mano come l'arma
-      return { main, runes: forgeDeco(kk, main, arma), off: offhand(kk, wKind, ws), offPose: wKind === 'spada-scudo' ? 0 : -Math.PI / 2.4, asta: ASTE.has(wKind) };
+      return { main, runes: forgeDeco(kk, main, arma), off, offPose: wKind === 'spada-scudo' ? 0 : -Math.PI / 2.4, asta: ASTE.has(wKind) };
     },
   });
   rig.style = WEAPON_STYLE[wKind];
+  if (mani.length) rig.mani = mani;
   return rig;
 }
 
@@ -467,6 +475,7 @@ function dressBeast(k: Kit, worn: Map<string, GearDef>, rig: Rig): Rig {
 export const ENEMY_BUILDERS: Record<string, (def: EnemyDef) => Rig> = {};
 
 function buildEnemyRaw(def: EnemyDef): Rig {
+  if (def.shape === 'granchio') return buildGranchio(def);
   const extra = ENEMY_BUILDERS[def.shape];
   if (extra) return extra(def);
   const k = new Kit();

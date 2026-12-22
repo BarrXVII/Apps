@@ -7,6 +7,7 @@ import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } f
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
+import { accantoABordo, carryNave, naveInput, naveStep, type Nave, type Ormeggio } from './barca';
 import { carryMount, rideHit, rideInput, rideStep, wakeMul, type MountState, type RideWorld } from './cavalcature';
 import { CLIMB_SECS, onTerrace, onTower, watchtowerOf } from './vedetta';
 import { enemyXp, ROOM_PRICE } from './quests';
@@ -121,6 +122,8 @@ export interface Unit {
   stagger?: number;
   /** seduto su una sedia della locanda (posa da seduto) */
   sit?: boolean;
+  /** in barca: al timone, ospite, mentre sale o sbarca (barca.ts) */
+  nave?: Nave;
   /** cavalcatura: quale e a che punto si è (cavalcature.ts); assente = a piedi */
   mount?: MountState;
   /** sale o scende la scala della Torre di Guardia: secondi che mancano (intanto non si muove) */
@@ -262,6 +265,8 @@ export type GameEvent =
   | { k: 'suono'; s: SoundId }
   | { k: 'scuoti'; amount: number }
   /** Barrù, il gigante errante: un passo (scuote la camera di chi è vicino), il richiamo da lontano, l'entrata, una fase nuova, il gesto "ma che vuoi?", la caduta */
+  /** la barca (barca.ts): i rumori li fa src/isole.ts */
+  | { k: 'barca'; what: 'sale' | 'scende' | 'timone' | 'urto' | 'largo' | 'banco'; x: number; z: number; f?: number }
   | { k: 'carovana'; what: 'partenza' | 'scorta' | 'assalto' | 'salvi' | 'paga'; x: number; z: number; to: RegionId; coins?: number; hp?: number; p2?: boolean }
   | { k: 'gigante'; what: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'gesto' | 'pestone' | 'masso' | 'caduta'; id: number; x: number; z: number; ph?: number; foot?: number; tx?: number; tz?: number }
   /** scia di un attacco in mischia: arco davanti a chi colpisce */
@@ -426,6 +431,8 @@ export interface Input {
   sprint?: boolean;
   /** capriola (premuto una volta) */
   dodge?: boolean;
+  /** comando della barca: sali, ospite, scendi, timone (barca.ts; letto una volta) */
+  barca?: string;
   /** sale sulla cavalcatura indicata o, se è già in sella, scende (premuto una volta) */
   sella?: string;
 }
@@ -804,6 +811,8 @@ export class World {
   car: CarView | null = null;
   /** chi ospita la fa muovere: lo stato intero (lo stesso oggetto di `car`) */
   carSim: CarState | null = null;
+  /** le barche lasciate a riva: quella di chi ospita e quella di chi si è unito */
+  ormeggi: [Ormeggio | null, Ormeggio | null] = [null, null];
   private barruStep = 0;
   private barruFoot = 0;
   private barruCalled = false;
@@ -1710,6 +1719,7 @@ export class World {
     u.face = old.face;
     u.castAnim = 0;
     u.castPose = 'invoca';
+    if (oldSlot.alive) carryNave(old, u);
     if (oldSlot.alive) carryMount(old, u);
     this.hero = u;
     this.swapCd = forced ? 0.5 : 1.2;
@@ -3005,6 +3015,8 @@ export class World {
       return;
     }
 
+    // in barca, o mentre si sale e si sbarca (barca.ts)
+    if ((h.nave || this.input.barca) && naveStep(this, h, dt)) return;
     // in sella, o mentre si sale e si scende (cavalcature.ts)
     if ((h.mount || this.input.sella) && rideStep(this as unknown as RideWorld, h, dt)) return;
 
@@ -4084,6 +4096,10 @@ export class World {
    * Fame e resistenza del giocatore che si sta muovendo. Restituisce true se in questo istante
    * sta correndo davvero (c'è fiato e la fame non lo blocca).
    */
+  /** a bordo si riposa: il fiato torna come camminando */
+  tickNave(dt: number) {
+    this.tickNeeds(dt, false);
+  }
   private tickNeeds(dt: number, wantSprint: boolean): boolean {
     const n = this.needs;
     const h = this.hero;
@@ -4273,6 +4289,8 @@ export class World {
     for (const p of this.props) {
       // i bauli del secondo giocatore li tiene il suo salvataggio: per lui un baule aperto da chi ospita è ancora chiuso
       if ((p.used && !(this.flipped && p.kind === 'scrigno')) || p.kind === 'vaso' || p.kind === 'barile') continue;
+      // in barca non si usa quello che sta a riva
+      if (h.nave) continue;
       // seduti, le sedie non chiedono di sedersi di nuovo: ci si alza muovendosi
       if (this.seat && p.kind === 'sedia') continue;
       // in cima alla Torre di Guardia si usano solo le cose della terrazza, e da terra solo quelle di terra
@@ -4862,6 +4880,8 @@ export class World {
     const u = this.spawnHero(this.active, old.x, old.z);
     u.face = old.face;
     if (!rebuild) u.id = old.id;
+    // chi sale in barca è già smontato: i due stati non stanno mai insieme
+    carryNave(old, u);
     carryMount(old, u);
     this.hero = u;
   }
@@ -5030,6 +5050,7 @@ export class World {
     this.flip();
     this.hero = this.spawnHero(this.active, spot.x, spot.z);
     this.hero.face = host.face;
+    accantoABordo(host, this.hero);
     if (!quiet) {
       this.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 1.6, color: '#9fe7ff' });
       this.events.push({ k: 'testo', x: spot.x, z: spot.z, text: 'Giocatore 2!', color: '#9fe7ff' });
@@ -5062,6 +5083,7 @@ export class World {
     const p = this.p2;
     if (!p || p.hero.dead) return;
     const h = p.hero;
+    delete h.nave;
     this.events.push({ k: 'teletrasporto', x: h.x, z: h.z });
     const spot = this.freeSpotNear(x, z, h.r);
     h.x = spot.x;
@@ -5074,6 +5096,7 @@ export class World {
   private stepPlayer(dt: number) {
     this.swapCd = Math.max(0, this.swapCd - dt);
     const inp = this.input;
+    if (this.hero.nave) naveInput(this);
     if (this.hero.mount) rideInput(this as unknown as RideWorld, this.hero);
     if (inp.swap !== null) {
       this.doSwap(inp.swap);
@@ -5129,6 +5152,7 @@ export class World {
           this.units = this.units.filter((u) => u !== this.hero);
           this.active = 0;
           this.hero = this.spawnHero(0, spot.x, spot.z);
+          accantoABordo(host, this.hero);
           this.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 2, color: '#fff1a8' });
           this.events.push({ k: 'testo', x: spot.x, z: spot.z, text: 'Di nuovo in piedi!', color: '#fff1a8' });
         }
@@ -5155,6 +5179,7 @@ export class World {
       this.units = this.units.filter((u) => u !== h);
       this.hero = this.spawnHero(this.active, px, pz);
     } else {
+      delete h.nave;
       h.x = px;
       h.z = pz;
       h.hp = h.maxHp;

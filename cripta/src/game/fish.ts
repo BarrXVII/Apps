@@ -36,7 +36,12 @@ export const FISH: FishDef[] = [
   { id: 'pesce-lanterna', min: 0.3, max: 3, where: 'Pozze della Selva delle Spore', body: '#2a3a5a', belly: '#6ae8c8', fin: '#4ac8a8', pattern: 'luce', shape: 'tondo' },
   { id: 'storione', min: 10, max: 120, where: 'Acque profonde del bosco e dei prati', body: '#6a6a7a', belly: '#d8d8e0', fin: '#4a4a5a', pattern: 'scaglie', shape: 'lungo' },
   { id: 'pesce-spettro', min: 2, max: 18, where: 'Stagni del Cimitero dei Re', body: '#a8b8d8', belly: '#e8f0ff', fin: '#c8d8ff', pattern: 'luce', shape: 'normale' },
+  // del mare: si pescano solo dalla barca, al largo
+  { id: 'sgombro', min: 0.3, max: 3, where: 'Mare delle Nebbie, al largo', body: '#3a6a8a', belly: '#e8eef0', fin: '#2a4a5a', pattern: 'strisce', shape: 'normale' },
+  { id: 'dentice', min: 1, max: 12, where: 'Mare delle Nebbie, al largo', body: '#d87a6a', belly: '#f8e0d0', fin: '#b84a4a', pattern: 'scaglie', shape: 'tondo' },
+  { id: 'pesce-vela', min: 15, max: 90, where: 'Banchi al largo, sotto i gabbiani', body: '#2a4a9a', belly: '#d8e4f0', fin: '#5a3ac8', pattern: 'macchie', shape: 'lungo' },
   // leggendari
+  { id: 're-abissi', min: 40, max: 320, where: 'Banchi al largo del Mare delle Nebbie, quasi mai', body: '#123a4a', belly: '#7af0dc', fin: '#2ad0c0', pattern: 'luce', shape: 'lungo' },
   { id: 'carpa-dorata', min: 2, max: 20, where: 'Ovunque, rarissima', body: '#e8b830', belly: '#fff0a0', fin: '#ff9a20', pattern: 'oro', shape: 'tondo' },
   { id: 'luccio-antico', min: 15, max: 60, where: 'Palude e bosco, nelle notti senza luna', body: '#3a5a3a', belly: '#c8c098', fin: '#7a4a2a', pattern: 'macchie', shape: 'lungo' },
   { id: 'pesce-drago', min: 20, max: 200, where: 'Ghiacci e Picchi di Cenere, quasi mai', body: '#5a1a2a', belly: '#ffcf6a', fin: '#c83a5a', pattern: 'oro', shape: 'lungo' },

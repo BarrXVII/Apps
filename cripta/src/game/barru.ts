@@ -53,6 +53,8 @@ function roomy(d: OverworldData, x: number, y: number): boolean {
 
 /** Il giro di Barrù sulla mappa (calcolato una volta: stessa mappa, stesso giro). */
 export function barruRoute(d: OverworldData): Route {
+  // il giro resta quello di sempre: si calcola sulla terraferma di prima del mare
+  d = d.mare?.terra ?? d;
   if (cache && cache.d === d) return cache.r;
   const W = d.w;
   const H = d.h;

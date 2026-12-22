@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G, O, VILLAGE, type OverworldData } from '../game/overworld';
 import type { SeasonId, SeasonView } from '../game/calendar';
 import type { Fogliame } from './fogliame';
+import { vietato } from './addobbi';
 import { caso, fattoMat, Forme, masso, ramo, tornito } from './forme';
 
 /**
@@ -21,8 +22,6 @@ export function postiStagione(d: OverworldData, n = 54): { x: number; y: number 
   const out: { x: number; y: number }[] = [];
   const g = (x: number, y: number) => d.ground[y * d.w + x];
   const o = (x: number, y: number) => d.obj[y * d.w + x];
-  const tw = d.watchtower;
-  const orto = d.orto;
   const libera = (x: number, y: number) => {
     for (let dy = -2; dy <= 2; dy++)
       for (let dx = -2; dx <= 2; dx++) {
@@ -32,12 +31,8 @@ export function postiStagione(d: OverworldData, n = 54): { x: number; y: number 
       }
     if (d.lamps.some((l) => Math.hypot(l.x - x, l.y - y) < 2)) return false;
     if (d.npcs.some((l) => Math.hypot(l.x - x, l.y - y) < 2.5)) return false;
-    if (tw && x > tw.stairX - 3 && x < tw.x0 + 10 && y > tw.y0 - 3 && y < tw.y0 + 10) return false;
-    if (orto && x > orto.x0 - 3 && x < orto.x0 + 16 && y > orto.y0 - 3 && y < orto.y0 + 11) return false;
-    // qui sta la stalla (blocco cavalcature)
-    if (x > 233 && x < 252 && y > 207 && y < 221) return false;
-    // il cimitero della cappella e i recinti restano com'erano
-    return true;
+    // Torre, stalla, orto (e chi arriverà): tutto l'elenco sta in addobbi.ts
+    return !vietato(d, x + 0.5, y + 0.5, 2.5);
   };
   for (let k = 0; k < 6000 && out.length < n; k++) {
     // a spirale dal centro, con un po' di caso: i più vicini alla piazza per primi

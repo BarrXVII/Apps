@@ -8,7 +8,8 @@ import { newProfile } from '../src/game/save';
 
 const d = overworld();
 const t = d.watchtower;
-const at = (x: number, y: number) => y * OW_W + x;
+// la mappa intera è più larga della terraferma: a est c'è il mare
+const at = (x: number, y: number) => y * overworld().w + x;
 const ROADS = new Set<number>([G.SENTIERO, G.PONTE, G.PIAZZA, G.TAVOLATO, G.ACQUA]);
 const PAN = ['torre-vedetta-villaggio', 'torre-vedetta-prati'];
 

@@ -240,8 +240,8 @@ export function seasonNote(tempo: number): { text: string; festa: FestaDef | nul
 
 // ───────────────────────── regole di stagione ─────────────────────────
 
-/** Regioni col clima "normale": d'inverno ci nevica, d'estate è secco. */
-const TEMPERATE = new Set<RegionId>(['villaggio', 'prati', 'bosco', 'palude', 'cimitero']);
+/** Regioni col clima "normale": d'inverno ci nevica (anche sul mare e sulle isole), d'estate è secco. */
+const TEMPERATE = new Set<RegionId>(['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'mare']);
 export const isTemperate = (r: RegionId) => TEMPERATE.has(r);
 
 /**
@@ -280,7 +280,8 @@ export function seasonWeather<W extends string>(season: SeasonId, region: Region
  * bassi abbocca anche il salmone di brina.
  */
 export function seasonFish(season: SeasonId, region: RegionId, id: string, rnd: () => number): string {
-  if (id === 'carpa-dorata' || !TEMPERATE.has(region)) return id;
+  // (in mare si pescano i pesci di mare tutto l'anno)
+  if (id === 'carpa-dorata' || region === 'mare' || !TEMPERATE.has(region)) return id;
   const x = rnd();
   switch (season) {
     case 'primavera':

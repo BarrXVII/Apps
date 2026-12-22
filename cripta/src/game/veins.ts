@@ -34,6 +34,8 @@ let cache: { d: OverworldData; list: Vein[] } | null = null;
 
 /** Le vene: sempre le stesse per la stessa mappa (anche in due, da entrambe le parti). */
 export function veinSpots(d: OverworldData = overworld()): Vein[] {
+  // le vene restano quelle di sempre: si cercano sulla terraferma di prima del mare
+  d = d.mare?.terra ?? d;
   if (cache?.d === d) return cache.list;
   const rng = new Rng(0x5e1_7a11);
   const W = d.w;

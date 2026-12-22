@@ -112,6 +112,10 @@ export const ITEMS: ItemDef[] = [
   { id: 'storione', name: 'Storione corazzato', kind: 'cibo', raw: true, desc: 'Antico come le montagne, con placche d’osso sul dorso.', stack: 5, price: 60, rarity: 2, food: 14, heal: 0.06 },
   { id: 'pesce-spettro', name: 'Pesce spettro', kind: 'cibo', raw: true, desc: 'Si vede attraverso. Nuota negli stagni dove riposano i re.', stack: 5, price: 58, rarity: 2, food: 9, heal: 0.05 },
   { id: 'luccio-antico', name: 'Luccio antico', kind: 'cibo', raw: true, desc: 'Leggendario: dicono abbia ingoiato una barca intera, con il pescatore.', stack: 3, price: 220, rarity: 3, food: 16, heal: 0.08 },
+  { id: 'sgombro', name: 'Sgombro', kind: 'cibo', raw: true, desc: 'Righe blu come le onde: corre al largo in banchi fitti.', stack: 10, price: 16, rarity: 0, food: 8, heal: 0.03 },
+  { id: 'dentice', name: 'Dentice rosa', kind: 'cibo', raw: true, desc: 'Muso da brontolone, carne da festa. Non viene mai a riva.', stack: 10, price: 34, rarity: 1, food: 10, heal: 0.05 },
+  { id: 'pesce-vela', name: 'Pesce vela', kind: 'cibo', raw: true, desc: 'La pinna sul dorso è grande come un lenzuolo. Tira come un cavallo.', stack: 5, price: 72, rarity: 2, food: 14, heal: 0.07 },
+  { id: 're-abissi', name: 'Re degli abissi', kind: 'cibo', raw: true, desc: 'Sale dal fondo una volta ogni mille lune, e brilla come se si fosse portato dietro le stelle.', stack: 3, price: 380, rarity: 3, food: 20, heal: 0.12 },
   { id: 'pesce-drago', name: 'Pesce drago', kind: 'cibo', raw: true, desc: 'Squame rosse e oro, sbuffa vapore: pochissimi l’hanno visto davvero.', stack: 3, price: 320, rarity: 3, food: 18, heal: 0.1 },
   // ── piatti di casa: si cucinano ai fornelli, saziano tanto e danno aiuti più forti ──
   { id: 'trota-brace', name: 'Trota alla brace', kind: 'cibo', cooked: true, desc: 'Pelle croccante, limone e rosmarino.', stack: 10, price: 40, rarity: 1, food: 35, heal: 0.2, boost: b('trota-brace', 'Passo leggero', 150, '#9fe7ff', { spd: 0.12 }) },
@@ -434,11 +438,13 @@ export const FISH_BY_REGION: Partial<Record<RegionId, [string, number][]>> = {
   dune: [['pesce-oasi', 6], ['carpa', 2]],
   gelo: [['salmone-brina', 6], ['trota', 2], ['pesce-drago', 0.05]],
   selva: [['pesce-lanterna', 6], ['anguilla', 2]],
+  mare: [['sgombro', 7], ['dentice', 4], ['pesce-vela', 0.7], ['re-abissi', 0.05]],
 };
 
 /** Peschi un pesce: `rnd` in [0,1). Raramente abbocca la carpa dorata, ovunque. */
 export function rollFish(region: RegionId, rnd: () => number): string {
-  if (rnd() < 0.025) return 'carpa-dorata';
+  // (nel mare no: è d'acqua dolce)
+  if (region !== 'mare' && rnd() < 0.025) return 'carpa-dorata';
   const pool = FISH_BY_REGION[region] ?? FISH_BY_REGION.prati!;
   let r = rnd() * pool.reduce((a, [, w]) => a + w, 0);
   for (const [id, w] of pool) if ((r -= w) <= 0) return id;

@@ -62,7 +62,7 @@ export function ambienceMix(i: AmbienceIn): AmbienceMix {
   const windBase = r === 'cenere' ? 0.75 : r === 'gelo' ? 0.85 : r === 'dune' ? 0.7 : r === 'cimitero' ? 0.3 : r === 'prati' ? 0.2 : 0.12;
   const wind = clamp(Math.max(windBase, storm) + (cold && green ? 0.15 : 0));
   const frogBase = r === 'palude' ? 1 : r === 'selva' ? 0.5 : 0;
-  const frogs = clamp(frogBase * (0.45 + night * 0.55) + i.water * night * (cold ? 0 : 0.35)) * (cold ? 0.3 : 1);
+  const frogs = r === 'mare' ? 0 : clamp(frogBase * (0.45 + night * 0.55) + i.water * night * (cold ? 0 : 0.35)) * (cold ? 0.3 : 1);
   // la piazza: voci di giorno e la sera (fino alle 22), molte di più alla festa
   const awake = p > 0.27 && p < 0.92 ? 1 : 0.15;
   const murmur = clamp(i.village * awake * (i.festa ? 1 : 0.6) * (1 - wet * 0.5));

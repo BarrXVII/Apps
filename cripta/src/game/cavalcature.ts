@@ -202,6 +202,7 @@ export function carryMount(from: Unit | undefined, to: Unit) {
 /** Perché adesso non si può montare (null = si può). */
 export function rideBlock(w: Pick<RideWorld, 'd' | 'open' | 'duel' | 'time'>, h: Unit): string | null {
   if (h.dead) return 'L’eroe è a terra';
+  if (h.nave) return 'In barca non si cavalca';
   if (!w.open || underRoof(w.d, h.x, h.z)) return 'Al chiuso si va a piedi';
   if (w.duel) return 'In duello si combatte a piedi';
   if ((h.climb ?? 0) > 0) return 'Prima finisci la scala';

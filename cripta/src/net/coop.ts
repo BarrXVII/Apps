@@ -72,6 +72,8 @@ export interface Snapshot {
   key?: boolean;
   /** la carovana in viaggio, se è vicina */
   car?: CarView;
+  /** le barche lasciate a riva (barca.ts): quella di chi ospita, quella di chi si è unito */
+  orm?: World['ormeggi'];
 }
 
 type Look = { id: string; skin: string; arma?: string; gear?: string[] };
@@ -260,6 +262,7 @@ export class SnapPacker {
       key: key || undefined,
       // la carovana in viaggio, se è dalle parti dell'amico (caravan.ts)
       car: w.car && Math.abs(w.car.x - me.x) < 48 && Math.abs(w.car.z - me.z) < 48 ? carView(w.car) : undefined,
+      orm: w.ormeggi[0] || w.ormeggi[1] ? w.ormeggi : undefined,
     };
     return JSON.stringify(snap, replacer);
   }
@@ -308,6 +311,7 @@ export function applySnap(w: World, raw: string | Snapshot): Applied {
   let missing = false;
   // la carovana: si disegna dove la mette chi ospita (solo nel mondo aperto)
   if (w.open) w.car = s.car ?? null;
+  if (w.open) w.ormeggi = s.orm ?? [null, null];
   if (Array.isArray(s.used)) {
     const used = new Set(s.used);
     for (const q of w.props) {

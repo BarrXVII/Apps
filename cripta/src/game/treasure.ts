@@ -28,6 +28,8 @@ let cache: { d: OverworldData; list: TreasureSpot[] } | null = null;
 
 /** I posti dei tesori: sempre gli stessi per la stessa mappa (anche in due, da entrambe le parti). */
 export function treasureSpots(d: OverworldData = overworld()): TreasureSpot[] {
+  // i posti restano quelli di sempre: si cercano sulla terraferma di prima del mare
+  d = d.mare?.terra ?? d;
   if (cache?.d === d) return cache.list;
   const rng = new Rng(0x7e5_0be5);
   const list: TreasureSpot[] = [];

@@ -30,7 +30,7 @@ export interface EnemyDef {
     | 'topo'
     | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem'
     | 'scorpione' | 'mummia' | 'avvoltoio' | 'yeti' | 'fungo' | 'falena' | 'boss-scorpione' | 'boss-wyrm' | 'boss-spore'
-    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares' | 'boss-barru';
+    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares' | 'boss-barru' | 'granchio';
   boss?: boolean;
 }
 
@@ -66,6 +66,8 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'troll', name: 'Troll delle caverne', ai: 'carica', hp: 300, atk: 24, def: 14, spd: 2.4, rate: 0.55, range: 1.5, radius: 0.6, coins: 6, from: 99, weight: 0, color: '#5a6e58', accent: '#d8c878', shape: 'troll' },
   { id: 'cristallino', name: 'Cristallo vivente', ai: 'distanza', hp: 115, atk: 16, def: 20, spd: 2.4, rate: 0.6, range: 6, radius: 0.4, coins: 4, from: 99, weight: 0, color: '#7fd6ff', accent: '#d8a8ff', shape: 'cristallino' },
   { id: 'verme', name: 'Verme scavatore', ai: 'mischia', hp: 165, atk: 18, def: 10, spd: 3.3, rate: 1.0, range: 1.3, radius: 0.45, coins: 4, from: 99, weight: 0, color: '#c88a6a', accent: '#ffb04a', shape: 'verme' },
+  // il Mare delle Nebbie (solo sulle isole)
+  { id: 'granchio', name: 'Granchio corazzato', ai: 'mischia', hp: 150, atk: 17, def: 22, spd: 3.4, rate: 0.9, range: 1.2, radius: 0.48, coins: 4, from: 99, weight: 0, color: '#c8502e', accent: '#ffd9a0', shape: 'granchio' },
   { id: 'fantasma', name: 'Anima errante', ai: 'volante', hp: 100, atk: 15, def: 20, spd: 3.4, rate: 0.9, range: 1.0, radius: 0.4, coins: 4, from: 11, weight: 4, color: '#b8e0ff', accent: '#3d5a80', shape: 'fantasma' },
 ];
 

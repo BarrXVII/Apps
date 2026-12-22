@@ -60,6 +60,7 @@ export class Cavalli {
   toggle() {
     const w = this.host.world();
     if (!w || this.host.busy() || w.hero.dead) return;
+    if (w.hero.nave) return this.host.toast('In barca non si cavalca', 2);
     const id = mountInUse(this.host.profile);
     if (w.hero.mount) {
       w.input.sella = w.hero.mount.id;
@@ -75,7 +76,7 @@ export class Cavalli {
 
   hud(): MountHud | null {
     const w = this.host.world();
-    if (!w || w.d !== this.host.map) return null;
+    if (!w || w.d !== this.host.map || w.hero.nave) return null;
     const id = w.hero.mount?.id ?? mountInUse(this.host.profile);
     if (!id) return null;
     const m = MOUNT_BY_ID[id];

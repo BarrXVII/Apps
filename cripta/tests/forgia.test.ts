@@ -102,7 +102,7 @@ describe('materiali', () => {
 describe('vene nel mondo', () => {
   const veins = veinSpots(d);
   it('stanno in ogni regione, lontane da strade e acqua, mai sopra un oggetto e mai troppo vicine', () => {
-    for (const r of REGION_IDS.filter((x) => x !== 'villaggio')) expect(veins.filter((v) => v.region === r).length, r).toBeGreaterThan(2);
+    for (const r of REGION_IDS.filter((x) => x !== 'villaggio' && x !== 'mare')) expect(veins.filter((v) => v.region === r).length, r).toBeGreaterThan(2);
     for (const v of veins) {
       for (let dy = -2; dy <= 2; dy++)
         for (let dx = -2; dx <= 2; dx++) {

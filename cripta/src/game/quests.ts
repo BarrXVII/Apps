@@ -357,6 +357,14 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Il fuoco della montagna non si spegne. Io l’ho solo chiuso in una brocca.', 'Gualtiero? Bravo ragazzo. Gli ho insegnato io a non bruciarsi. Quasi.'],
     shop: 'cinerino',
   },
+  // --- mare e isole ---
+  nerina: {
+    id: 'nerina',
+    name: 'Nerina',
+    title: 'Barcaiola',
+    look: { base: 'nina', hat: 'nessuno', weapon: 'nessuna', main: '#2f6a72', second: '#e8dcc0', trim: '#c8483a', skin: '#b8825e', face: ['sorriso'], hair: { hair: 'coda', color: '#5a3a2a', iris: '#3a6a5a' } },
+    lines: ['Il mare non si comanda: gli si chiede permesso.'],
+  },
   // --- cavalcature ---
   stalliere: {
     id: 'stalliere',
@@ -1189,6 +1197,8 @@ export type Choice =
   | { kind: 'mercatino'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
   | { kind: 'compagni'; label: string }
+  /** Nerina e il mare (src/isole.ts) */
+  | { kind: 'mare'; id: string; label: string }
   /** la stalla di Ulderico: prendere e scegliere le cavalcature */
   | { kind: 'stalla'; label: string }
   /** la forgia di Gualtiero: potenziare le armi, elementi e gemme */
