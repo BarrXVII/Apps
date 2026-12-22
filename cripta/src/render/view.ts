@@ -4420,7 +4420,7 @@ export class GameView {
         if (tint) {
           m.emissive.set(tint);
           // sull'eroe il lampo è più tenue: con tanti colpi di fila sembrava un fantasma bianco che lampeggia
-          m.emissiveIntensity = tint === '#fff0d8' ? (u.team === 'eroi' ? 0.14 : 0.32) : 0.6;
+          m.emissiveIntensity = tint === '#fff0d8' ? (u.team === 'eroi' ? 0.14 : 0.32) : tint === '#ff2222' ? 0.2 : 0.6;
         } else {
           m.emissive.copy(m.userData.baseEmissive as THREE.Color);
           m.emissiveIntensity = m.userData.baseEI as number;

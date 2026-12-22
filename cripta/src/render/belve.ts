@@ -562,7 +562,7 @@ export class Belve {
       case 'melma': {
         // si gonfia e scoppia in una pozza
         const g = T < 0.14 ? 1 + 0.35 * easeOutQuad(T / 0.14) : 1.35 * (1 - easeOutCubic((T - 0.14) / 0.22) * 0.95);
-        const l = (T < 0.14 ? 1 + 0.2 * (T / 0.14) : 1.2 + easeOutCubic((T - 0.14) / 0.25) * 0.9) * (1 - giu) + 0.001;
+        const l = (T < 0.14 ? 1 + 0.2 * (T / 0.14) : 1.2 + easeOutCubic((T - 0.14) / 0.25) * 0.2) * (1 - easeInQuad((T - 0.3) / 0.35)) + 0.001;
         r.root.scale.set(s0 * l, s0 * Math.max(0.03, g), s0 * l);
         if (T > 0.14 && !d.colpo) {
           d.colpo = true;
@@ -578,7 +578,7 @@ export class Belve {
         // si allunga verso l'alto e si sfila via
         const s = easeInOutSine(T / 0.7);
         p.y = s * 1.6;
-        r.root.scale.set(s0 * (1 - s) + 0.001, s0 * (1 + s * 1.5), s0 * (1 - s) + 0.001);
+        r.root.scale.set(s0 * (1 - s) + 0.001, s0 * (1 + s * 0.7), s0 * (1 - s) + 0.001);
         r.root.rotation.y += dt * 9 * s;
         if (R() < 0.6) this.h.spark(p.x + (R() - 0.5) * 0.6, 0.4 + R() * 1.2, p.z + (R() - 0.5) * 0.6, 0, 1.3, 0, 0.6, 0.06, this.c(D.color), -0.5);
         return true;

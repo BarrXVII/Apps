@@ -309,7 +309,7 @@ export const SPECIALI: Record<string, { 0?: MossaBestia; 1?: MossaBestia } & Par
   },
   'boss-cristallo': { 0: M({ lean: 0.35, aLx: -0.9, aRx: -0.9, aLz: -0.4, aRz: -0.4, sq: -0.18 }, { lean: -0.25, aLx: -2.2, aRx: -2.2, aLz: 1.0, aRz: 1.0, sq: 0.18, jaw: 1 }, { d: 0.12, fermo: 0.35, rec: 0.7 }), 1: { ...PESTONE, arco: 0.4 } },
   // si inabissa e riemerge di colpo
-  'boss-verme': { 0: M({ hop: -3.6, sq: -0.1, lean: 0.35 }, { hop: 0.15, sq: 0.22, lean: -0.2, jaw: 1, headX: -0.4 }, { d: 0.14, fermo: 0.25, rec: 0.7, scia: 'polvere' }), 1: SOFFIO },
+  'boss-verme': { 0: M({ hop: -3.6, sq: -0.1, lean: 0.35 }, { hop: 0.15, sq: 0.22, lean: -0.2, jaw: 1, headX: -0.4 }, { d: 0.14, fermo: 0.25, rec: 0.7, scia: 'polvere' }), 1: M({ lean: -0.35, sq: 0.14, headX: -0.3 }, { lean: 0.5, sq: -0.08, headX: 0.2, jaw: 1, push: 0.2 }, { d: 0.08, fermo: 0.55, rec: 0.5 }) },
   'boss-vigilio': {
     salto: { ...BALZO, fermo: 0.25 },
     onda: M({ lean: -0.2, aRx: -3.0, aLx: -2.8, sq: 0.14, hop: 0.45, headX: -0.4 }, { lean: 0.6, aRx: -0.6, aLx: -0.6, sq: -0.24, jaw: 1, legL: 0.6, legR: -0.5 }, { d: 0.14, arco: 0.2, fermo: 0.3, rec: 0.6, scia: 'ombra' }),
