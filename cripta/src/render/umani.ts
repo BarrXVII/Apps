@@ -79,6 +79,8 @@ export interface Ossa {
   angolo: number;
   /** larghezza di tutto il viso (1 = normale) */
   largo?: number;
+  /** 0 = mento e mandibola disegnati, 1 = contorno tondo e continuo dagli zigomi al mento, senza punta */
+  tondo?: number;
   /** naso: larghezza, sporgenza, lunghezza, gobba (+) o insellato (-), punta in su */
   nw: number;
   nl: number;
@@ -93,7 +95,18 @@ export function righeDi(o: Ossa): Riga[] {
   // mento piatto, mandibola quasi dritta fino all'angolo, zigomi nel punto più largo, tempie più strette
   const k = [o.mento, o.mento * 0.75 + 0.25 * o.mascella, o.mascella, o.zigomi, 1, 1, 1];
   const w0 = [0.33, 0.55, 0.81, 0.985, 0.98, 0.88, 0.57];
-  return liscia(HEAD_ROWS.map((r, i) => ({ ...r, w: w0[i] * k[i] * (i < 6 ? o.largo ?? 1 : 1), y: r.y - (i === 0 ? o.lungo : i === 1 ? o.lungo * 0.75 : i === 2 ? o.lungo * 0.25 : 0) })), 23);
+  const righe = liscia(HEAD_ROWS.map((r, i) => ({ ...r, w: w0[i] * k[i] * (i < 6 ? o.largo ?? 1 : 1), y: r.y - (i === 0 ? o.lungo : i === 1 ? o.lungo * 0.75 : i === 2 ? o.lungo * 0.25 : 0) })), 23);
+  const t = o.tondo ?? 0;
+  if (!t) return righe;
+  // sotto gli zigomi il contorno segue un arco: scende pieno, curva piano e il mento chiude tondo e corto
+  const W = 0.965 * (o.largo ?? 1) * o.zigomi, c = -0.06, h = c - righe[0].y;
+  return righe.map((r) => {
+    if (r.y >= c) return r;
+    const q = Math.min(1, (c - r.y) / h), arco = W * Math.pow(1 - Math.pow(q * 0.965, 1.8), 0.54);
+    // dall'alto è la sporgenza del mento che fa la punta: rientra piano, e la sezione resta larga davanti
+    const cala = 0.13 * t * Math.pow(q, 3);
+    return { ...r, w: r.w + (arco - r.w) * t, d: r.d - cala * 0.35, z: r.z - cala * 0.65, n: r.n + (2.5 - 0.3 * q - r.n) * t };
+  });
 }
 /** Quanto la carne sporge (o rientra) in un punto del viso. */
 export function rilievoDi(o: Ossa, T: { x: number; y: number; w: number; by: number }) {
@@ -487,7 +500,7 @@ type Volto = Partial<Taglio> & Partial<Ossa> & {
 const TAGLIO: Taglio = { x: 0.405, y: -0.03, w: 0.222, su: 0.152, giu: 0.084, mandorla: 0.35, tilt: -0.018, colmo: 0.06, iride: 0.148, irisSu: 0.032, pupilla: 0.4, riflesso: 0.19, peso: 0.1, cala: 0, piega: 0.05, cuscino: 0.35, by: 0.28, bt: 0.07, arco: 0.035, severo: 0, bl: 0.48, ciglia: 0.2, borse: 0, labbro: 0.75 };
 /** Basi: uomo, donna, bambino, anziano; poi ognuno ha le sue differenze. */
 const UOMO: Volto = { largo: 0.97, mascella: 1.04, mento: 1.05, lungo: -0.03, orbita: 0.05, arcata: 0.035, zig: 0.034, guance: 0.004, incavo: 0.02, angolo: 0.03, fuori: 0.06, nw: 0.1, nl: 0.12, nh: 0.25, insu: 0.008, w: 0.212, su: 0.142, giu: 0.08, iride: 0.139, by: 0.255, bt: 0.092, arco: 0.022, bw: 0.215, lt: 0.044, sr: 0.012, boy: -0.485 };
-const DONNA: Volto = { largo: 0.95, mascella: 0.84, mento: 0.64, lungo: -0.07, zigomi: 0.96, orbita: 0.03, arcata: 0, zig: 0.034, guance: 0.018, incavo: 0.01, angolo: 0.005, fuori: 0.04, nw: 0.066, nl: 0.082, nh: 0.225, insu: 0.026, w: 0.226, su: 0.158, giu: 0.086, iride: 0.15, mandorla: 0.48, by: 0.278, bt: 0.048, arco: 0.056, bl: 0.45, ciglia: 1.1, ala: 0.6, bw: 0.18, lt: 0.06, labbro: 0.7, sr: 0.03, boy: -0.45 };
+const DONNA: Volto = { tondo: 0.45, largo: 0.95, mascella: 0.84, mento: 0.64, lungo: -0.07, zigomi: 0.96, orbita: 0.03, arcata: 0, zig: 0.034, guance: 0.018, incavo: 0.01, angolo: 0.005, fuori: 0.04, nw: 0.066, nl: 0.082, nh: 0.225, insu: 0.026, w: 0.226, su: 0.158, giu: 0.086, iride: 0.15, mandorla: 0.48, by: 0.278, bt: 0.048, arco: 0.056, bl: 0.45, ciglia: 1.1, ala: 0.6, bw: 0.18, lt: 0.06, labbro: 0.7, sr: 0.03, boy: -0.45 };
 const BIMBO: Volto = { largo: 1, mascella: 1, mento: 0.8, lungo: -0.1, orbita: 0.02, arcata: 0, zig: 0, guance: 0.05, incavo: 0, angolo: 0, fuori: 0.02, nw: 0.062, nl: 0.065, nh: 0.2, insu: 0.03, y: -0.06, w: 0.226, su: 0.168, giu: 0.092, iride: 0.158, irisSu: 0.03, mandorla: 0.25, by: 0.28, bt: 0.052, arco: 0.04, bl: 0.42, ciglia: 0.4, bw: 0.155, lt: 0.044, sr: 0.03, boy: -0.45 };
 const VECCHIO: Volto = { borse: 0.4, cala: 0.22, peso: 0.13, orbita: 0.055, guance: 0.012, piega: 0.045 };
 const VOLTI: Record<string, Volto> = {
@@ -495,96 +508,96 @@ const VOLTI: Record<string, Volto> = {
   // fabbro: sopracciglia pesanti, mascella larga, naso grosso con la gobba, occhi buoni
   bruno: { x: 0.39, w: 0.202, su: 0.132, iride: 0.133, orbita: 0.075, arcata: 0.06, by: 0.225, bt: 0.13, bl: 0.5, arco: 0.01, severo: 0.022, mascella: 1.12, mento: 1.22, largo: 1, nw: 0.135, nl: 0.155, gobba: 0.02, zig: 0.04 },
   // arciera: occhi verdi grandi e tondi, viso a cuore, naso piccolo all'insù
-  lia: { w: 0.232, su: 0.166, giu: 0.09, iride: 0.156, mandorla: 0.32, by: 0.295, bt: 0.05, mento: 0.58, zig: 0.045, nw: 0.062, nl: 0.078, insu: 0.036, bw: 0.17, lt: 0.056 },
+  lia: { tondo: 0.4, w: 0.232, su: 0.166, giu: 0.09, iride: 0.156, mandorla: 0.32, by: 0.295, bt: 0.05, mento: 0.58, zig: 0.045, nw: 0.062, nl: 0.068, insu: 0.036, bw: 0.158, lt: 0.056, largo: 0.92, x: 0.395, mascella: 0.8 },
   // scudiero: mascella quadrata, sguardo fermo, naso rotto
-  tobia: { w: 0.204, su: 0.13, iride: 0.134, by: 0.235, bt: 0.1, severo: 0.024, arco: 0.012, mascella: 1.1, mento: 1.2, nw: 0.112, nl: 0.14, gobba: 0.016, bw: 0.22, sr: 0, angolo: 0.045 },
+  tobia: { w: 0.204, su: 0.13, iride: 0.134, by: 0.235, bt: 0.1, severo: 0.024, arco: 0.012, mascella: 1.14, mento: 1.26, nw: 0.112, nl: 0.14, gobba: 0.016, bw: 0.22, sr: 0, angolo: 0.045, largo: 1 },
   // strega delle radici: viso tondo e furbo, ciglia lunghe, labbra piene
-  nina: { b: 'D', largo: 0.98, mandorla: 0.6, tilt: 0.004, w: 0.232, su: 0.162, by: 0.292, bt: 0.04, arco: 0.068, guance: 0.03, mento: 0.62, lungo: -0.1, bw: 0.165, lt: 0.066, sr: 0.034, alzato: 0.025 },
+  nina: { tondo: 0.75, b: 'D', largo: 1.01, mandorla: 0.6, tilt: 0.004, w: 0.236, su: 0.162, by: 0.292, bt: 0.04, arco: 0.068, guance: 0.046, mento: 0.76, lungo: -0.1, bw: 0.15, lt: 0.066, sr: 0.034, alzato: 0.025, mascella: 0.96, x: 0.418, nl: 0.07 },
   // ladro: viso asciutto, un occhio solo, sopracciglio alzato
   grigio: { largo: 0.94, mascella: 0.96, mento: 0.9, w: 0.212, su: 0.134, mandorla: 0.5, peso: 0.14, by: 0.25, bt: 0.07, severo: 0.014, incavo: 0.035, zig: 0.045, nw: 0.088, nl: 0.13 },
   // strega dei venti: viso lungo ed elegante, sguardo lento
-  selene: { largo: 0.92, lungo: -0.03, mandorla: 0.62, peso: 0.15, w: 0.23, by: 0.282, bt: 0.042, arco: 0.062, mento: 0.58, nw: 0.06, nl: 0.09, insu: 0.016, bw: 0.17, sr: 0.022 },
+  selene: { tondo: 0.3, largo: 0.88, lungo: 0.04, mandorla: 0.62, peso: 0.19, w: 0.216, by: 0.282, bt: 0.036, arco: 0.062, mento: 0.6, nw: 0.06, nl: 0.112, insu: 0.016, bw: 0.17, sr: 0.022, x: 0.378, su: 0.138 },
   // cresciuta coi lupi: occhi d'ambra attenti, sopracciglia forti, zigomi larghi
-  mira: { largo: 0.98, w: 0.226, su: 0.156, mandorla: 0.5, by: 0.258, bt: 0.074, arco: 0.032, severo: 0.012, mascella: 0.9, mento: 0.74, zig: 0.05, nw: 0.076, nl: 0.09, ciglia: 0.6, bw: 0.19, sr: 0.014 },
+  mira: { tondo: 0.4, largo: 1, w: 0.226, su: 0.146, mandorla: 0.5, by: 0.244, bt: 0.082, arco: 0.032, severo: 0.012, mascella: 1, mento: 0.9, zig: 0.05, nw: 0.092, nl: 0.09, ciglia: 0.6, bw: 0.21, sr: 0.014 },
   // artefice folle: occhi grandi e vispi, naso importante, baffi all'insù
   pip: { largo: 0.97, w: 0.226, su: 0.166, giu: 0.09, iride: 0.15, mandorla: 0.15, peso: 0.06, by: 0.3, bt: 0.075, arco: 0.05, alzato: 0.045, mascella: 0.94, mento: 0.86, guance: 0.025, nw: 0.112, nl: 0.15, nh: 0.24, insu: 0.02, sr: 0.03, ricciolo: 0.13 },
   // suora: occhi dolci e calmi, sopracciglia chiare
-  ada: { tilt: -0.02, peso: 0.13, su: 0.154, by: 0.29, bt: 0.04, arco: 0.05, severo: -0.012, mandorla: 0.4, ciglia: 0.8, bw: 0.165, lt: 0.052, rosa: 0.24, sr: 0.024 },
+  ada: { tondo: 0.65, tilt: -0.02, peso: 0.13, su: 0.142, by: 0.29, bt: 0.034, arco: 0.05, severo: -0.012, mandorla: 0.4, ciglia: 0.8, bw: 0.15, lt: 0.052, rosa: 0.24, sr: 0.024, largo: 0.93, mascella: 0.93, mento: 0.82, w: 0.214, nl: 0.094, x: 0.39 },
   // contessa: occhi a mandorla con la coda, zigomi alti, mento fine, labbra rosso sangue
-  vesper: { largo: 0.92, mandorla: 0.7, tilt: 0.012, ala: 1, peso: 0.16, w: 0.234, su: 0.158, by: 0.28, bt: 0.042, arco: 0.07, severo: 0.014, zig: 0.055, incavo: 0.025, mento: 0.54, lungo: -0.04, nw: 0.058, nl: 0.092, insu: 0.012, bw: 0.17, lt: 0.066, sr: 0.022, rosa: 0.12, labbra: '#9a1830' },
+  vesper: { tondo: 0.25, largo: 0.88, mandorla: 0.8, tilt: 0.012, ala: 1, peso: 0.16, w: 0.228, su: 0.146, by: 0.28, bt: 0.048, arco: 0.07, severo: 0.014, zig: 0.055, incavo: 0.025, mento: 0.46, lungo: -0.04, nw: 0.058, nl: 0.104, insu: 0.012, bw: 0.17, lt: 0.066, sr: 0.022, rosa: 0.12, labbra: '#9a1830', mascella: 0.78, x: 0.39 },
   // il Gelido: arcata pesante, naso largo, sguardo severo
   orso: { w: 0.204, su: 0.13, iride: 0.134, orbita: 0.07, arcata: 0.06, by: 0.228, bt: 0.13, severo: 0.03, arco: 0.006, mascella: 1.1, mento: 1.2, largo: 1, nw: 0.13, nl: 0.145 },
   // spadaccino: giovane, asciutto, occhi decisi
   kaito: { largo: 0.94, mascella: 0.96, mento: 0.86, w: 0.218, su: 0.142, mandorla: 0.5, by: 0.25, bt: 0.072, severo: 0.02, arco: 0.014, orbita: 0.035, nw: 0.082, nl: 0.11, bw: 0.19, sr: 0.004, angolo: 0.02 },
   // cuoca dei dannati: matrona dai capelli rossi, occhi caldi e svegli, guance piene, sorriso furbo
-  fiamma: { eta: 0.3, borse: 0.06, cala: 0.05, peso: 0.08, largo: 1, w: 0.228, su: 0.162, giu: 0.088, by: 0.29, bt: 0.056, arco: 0.066, alzato: 0.02, mascella: 0.92, mento: 0.76, guance: 0.05, zig: 0.03, orbita: 0.028, nw: 0.078, nl: 0.095, bw: 0.195, lt: 0.066, sr: 0.036, rosa: 0.4 },
+  fiamma: { tondo: 0.7, eta: 0.3, borse: 0.06, cala: 0.05, peso: 0.08, largo: 1, w: 0.228, su: 0.162, giu: 0.088, by: 0.29, bt: 0.056, arco: 0.066, alzato: 0.02, mascella: 0.92, mento: 0.76, guance: 0.05, zig: 0.03, orbita: 0.028, nw: 0.078, nl: 0.095, bw: 0.195, lt: 0.066, sr: 0.036, rosa: 0.4 },
   // re decaduto: viso lungo e nobile, naso aquilino, palpebre fiere, baffi curati
-  corvo: { eta: 0.35, borse: 0.12, cala: 0.08, peso: 0.13, largo: 0.92, lungo: 0.0, mascella: 0.96, mento: 0.92, w: 0.222, su: 0.148, mandorla: 0.42, by: 0.262, bt: 0.074, arco: 0.036, severo: 0.012, alzato: 0.02, orbita: 0.045, zig: 0.05, incavo: 0.035, nw: 0.088, nl: 0.15, nh: 0.27, gobba: 0.018, insu: -0.01, bw: 0.18, lt: 0.04, sr: 0.008, boy: -0.5, ricciolo: 0.07, rosa: 0.08 },
+  corvo: { eta: 0.35, borse: 0.12, cala: 0, tilt: 0.004, peso: 0.17, largo: 0.91, lungo: 0.02, mascella: 0.98, mento: 0.96, w: 0.222, su: 0.148, mandorla: 0.5, by: 0.232, bt: 0.084, arco: 0.01, severo: 0.034, alzato: 0.014, bl: 0.5, orbita: 0.045, zig: 0.05, incavo: 0.035, nw: 0.088, nl: 0.15, nh: 0.27, gobba: 0.018, insu: -0.01, bw: 0.18, lt: 0.04, sr: 0.008, boy: -0.5, ricciolo: 0.07, rosa: 0.08 },
   // tessitrice del vuoto: eterea, occhi lunghi e limpidi, viso stretto, labbra pallide
-  astra: { largo: 0.92, mandorla: 0.5, w: 0.234, su: 0.164, iride: 0.155, by: 0.292, bt: 0.036, arco: 0.052, mento: 0.56, zig: 0.045, nw: 0.056, nl: 0.078, bw: 0.155, lt: 0.054, sr: 0.018, rosa: 0.16, labbra: '#b06a80' },
+  astra: { tondo: 0.5, largo: 0.91, mandorla: 0.5, w: 0.234, su: 0.17, iride: 0.155, by: 0.292, bt: 0.036, arco: 0.052, mento: 0.48, zig: 0.045, nw: 0.056, nl: 0.062, bw: 0.134, lt: 0.054, sr: 0.018, rosa: 0.16, labbra: '#b06a80', x: 0.424, mascella: 0.78 },
   // pescatrice: abbronzata, occhi d'acqua, sorriso aperto
-  nerea: { w: 0.228, su: 0.16, mandorla: 0.35, by: 0.28, bt: 0.058, arco: 0.044, mascella: 0.88, mento: 0.7, nw: 0.07, insu: 0.03, ciglia: 0.7, bw: 0.195, sr: 0.036 },
+  nerea: { tondo: 0.5, w: 0.214, su: 0.146, mandorla: 0.35, by: 0.28, bt: 0.066, arco: 0.044, mascella: 0.98, mento: 0.84, nw: 0.08, insu: 0.03, ciglia: 0.7, bw: 0.222, sr: 0.036, largo: 1 },
   // taglialegna: faccia larga e bonaria, sopracciglia rosse folte
-  brando: { x: 0.4, w: 0.206, su: 0.14, iride: 0.136, by: 0.248, bt: 0.125, arco: 0.026, severo: 0.004, largo: 1.02, mascella: 1.1, mento: 1.15, nw: 0.13, nl: 0.13, insu: 0.012, guance: 0.022, rosa: 0.24 },
+  brando: { x: 0.41, w: 0.206, su: 0.14, iride: 0.136, by: 0.248, bt: 0.125, arco: 0.026, severo: 0.004, largo: 1.02, mascella: 1.1, mento: 1.15, nw: 0.13, nl: 0.13, insu: 0.012, guance: 0.022, rosa: 0.24, gobba: 0 },
   // menestrello: bello e sornione, un sopracciglio in su
-  cassio: { largo: 0.94, mascella: 0.94, mento: 0.84, w: 0.22, su: 0.15, mandorla: 0.45, peso: 0.13, by: 0.27, bt: 0.064, arco: 0.042, alzato: 0.04, ciglia: 0.4, nw: 0.084, nl: 0.115, sr: 0.03, bw: 0.19, ricciolo: 0.09 },
+  cassio: { largo: 0.9, mascella: 0.94, mento: 0.78, w: 0.22, su: 0.15, mandorla: 0.45, peso: 0.13, by: 0.27, bt: 0.064, arco: 0.042, alzato: 0.04, ciglia: 0.4, nw: 0.084, nl: 0.115, sr: 0.03, bw: 0.19, ricciolo: 0.09, lungo: 0.01 },
   // balestriera: faccia tonda e testarda, naso a patata
-  dagna: { b: 'D', largo: 1, mascella: 0.96, mento: 0.84, guance: 0.032, w: 0.222, su: 0.156, mandorla: 0.25, by: 0.262, bt: 0.07, arco: 0.03, severo: 0.016, nw: 0.084, nl: 0.085, insu: 0.028, ciglia: 0.6, bw: 0.18, sr: 0.014, rosa: 0.34 },
+  dagna: { tondo: 0.45, b: 'D', largo: 1.03, mascella: 1.06, mento: 0.98, guance: 0.045, w: 0.21, su: 0.146, mandorla: 0.25, by: 0.262, bt: 0.084, arco: 0.03, severo: 0.016, nw: 0.104, nl: 0.085, insu: 0.028, ciglia: 0.6, bw: 0.18, sr: 0.014, rosa: 0.34 },
   // astronomo: vecchio saggio, sopracciglia bianche lunghe
   sirio: { eta: 0.9, largo: 0.94, lungo: 0.0, w: 0.214, su: 0.142, by: 0.27, bt: 0.105, arco: 0.04, bl: 0.52, nw: 0.1, nl: 0.15, gobba: 0.012, incavo: 0.04, zig: 0.045 },
   // danzatrice: occhi scuri con la coda lunga, labbra piene
-  zaira: { largo: 0.95, mandorla: 0.62, tilt: 0.004, ala: 1.2, ciglia: 1.3, w: 0.236, su: 0.162, by: 0.284, bt: 0.052, arco: 0.066, mento: 0.62, nw: 0.07, nl: 0.092, insu: 0.012, bw: 0.185, lt: 0.074, sr: 0.03 },
+  zaira: { tondo: 0.5, largo: 0.93, mandorla: 0.62, tilt: 0.004, ala: 1.2, ciglia: 1.3, w: 0.236, su: 0.162, by: 0.284, bt: 0.066, arco: 0.066, mento: 0.62, nw: 0.078, nl: 0.118, insu: 0.012, bw: 0.196, lt: 0.08, sr: 0.03, x: 0.396 },
   // regina degli abissi: maestosa, palpebre alte, viso scolpito
-  thalassa: { largo: 0.94, lungo: -0.03, mandorla: 0.55, peso: 0.13, w: 0.232, su: 0.16, by: 0.284, bt: 0.046, arco: 0.06, severo: 0.01, zig: 0.055, incavo: 0.022, mento: 0.64, nw: 0.064, nl: 0.096, insu: 0.008, bw: 0.175, sr: 0.016, rosa: 0.14 },
+  thalassa: { tondo: 0.4, largo: 0.92, lungo: 0.03, mandorla: 0.55, peso: 0.17, w: 0.224, su: 0.142, by: 0.284, bt: 0.046, arco: 0.06, severo: 0.01, zig: 0.055, incavo: 0.022, mento: 0.74, nw: 0.064, nl: 0.118, insu: 0.008, bw: 0.175, sr: 0.016, rosa: 0.14, mascella: 0.96 },
   // arciere del sole: giovane e radioso
-  elios: { largo: 0.94, mascella: 0.94, mento: 0.84, w: 0.222, su: 0.154, iride: 0.146, mandorla: 0.35, peso: 0.07, by: 0.268, bt: 0.07, arco: 0.034, orbita: 0.032, nw: 0.08, nl: 0.105, ciglia: 0.4, sr: 0.026, bw: 0.195 },
+  elios: { largo: 0.94, mascella: 0.9, mento: 0.76, w: 0.222, su: 0.158, iride: 0.146, mandorla: 0.35, peso: 0.07, by: 0.268, bt: 0.07, arco: 0.034, orbita: 0.032, nw: 0.08, nl: 0.095, ciglia: 0.4, sr: 0.026, bw: 0.195 },
 
   // ── abitanti ──
-  'Nonna Berta': { b: 'D', eta: 1, w: 0.216, su: 0.152, iride: 0.143, tilt: -0.03, cala: 0.34, peso: 0.12, borse: 0.55, by: 0.29, bt: 0.05, arco: 0.055, ciglia: 0.2, ala: 0, mascella: 0.94, mento: 0.78, guance: 0.035, zig: 0.045, incavo: 0.035, nw: 0.09, nl: 0.125, nh: 0.25, insu: 0.0, bw: 0.18, lt: 0.038, sr: 0.036, labbra: '#b0685e' },
-  Mirta: { b: 'D', eta: 0.3, w: 0.222, by: 0.275, bt: 0.052, mascella: 0.9, mento: 0.72, guance: 0.03, rosa: 0.32, nw: 0.074, ciglia: 0.5, ala: 0, sr: 0.03 },
+  'Nonna Berta': { tondo: 0.6, b: 'D', eta: 1, w: 0.216, su: 0.152, iride: 0.143, tilt: -0.03, cala: 0.34, peso: 0.12, borse: 0.55, by: 0.29, bt: 0.05, arco: 0.055, ciglia: 0.2, ala: 0, mascella: 0.94, mento: 0.78, guance: 0.035, zig: 0.045, incavo: 0.035, nw: 0.09, nl: 0.125, nh: 0.25, insu: 0.0, bw: 0.18, lt: 0.038, sr: 0.036, labbra: '#b0685e' },
+  Mirta: { tondo: 0.75, b: 'D', eta: 0.3, w: 0.222, by: 0.275, bt: 0.052, mascella: 0.98, mento: 0.82, guance: 0.03, rosa: 0.32, nw: 0.074, ciglia: 0.5, ala: 0, sr: 0.03, largo: 1.01, bw: 0.165 },
   Gualtiero: { w: 0.2, su: 0.13, iride: 0.133, by: 0.23, bt: 0.125, severo: 0.018, arcata: 0.05, largo: 1, mascella: 1.12, mento: 1.2, nw: 0.13, nl: 0.14 },
   Corrado: { largo: 0.96, w: 0.206, su: 0.134, by: 0.24, bt: 0.092, severo: 0.026, mascella: 1.06, mento: 1.08, nl: 0.145, gobba: 0.014, incavo: 0.035 },
-  'Capitana Ilde': { b: 'D', largo: 0.97, mascella: 0.96, mento: 0.82, w: 0.218, su: 0.148, by: 0.26, bt: 0.066, arco: 0.03, severo: 0.02, ciglia: 0.5, ala: 0.2, nw: 0.074, nl: 0.1, sr: 0.006, angolo: 0.02 },
+  'Capitana Ilde': { tondo: 0.3, b: 'D', largo: 0.97, mascella: 0.96, mento: 0.82, w: 0.218, su: 0.148, by: 0.26, bt: 0.066, arco: 0.03, severo: 0.02, ciglia: 0.5, ala: 0.2, nw: 0.074, nl: 0.1, sr: 0.006, angolo: 0.02 },
   Osvaldo: { eta: 0.9, largo: 0.92, lungo: 0.02, w: 0.21, su: 0.14, peso: 0.18, tilt: -0.03, by: 0.275, bt: 0.07, severo: -0.02, incavo: 0.06, zig: 0.05, nl: 0.15, sr: -0.004, rosa: 0.05 },
-  Agnese: { b: 'D', w: 0.222, su: 0.152, by: 0.262, bt: 0.062, arco: 0.036, severo: 0.012, mascella: 0.9, mento: 0.72, ciglia: 0.6, sr: 0.018 },
-  Selvaggia: { b: 'D', w: 0.23, su: 0.16, mandorla: 0.55, by: 0.275, bt: 0.062, arco: 0.05, nw: 0.08, lt: 0.072, bw: 0.19, sr: 0.036, mento: 0.68 },
+  Agnese: { tondo: 0.35, b: 'D', w: 0.222, su: 0.142, by: 0.262, bt: 0.062, arco: 0.036, severo: 0.012, mascella: 0.9, mento: 0.72, ciglia: 0.6, sr: 0.018, largo: 0.91, lungo: 0.02, nl: 0.1 },
+  Selvaggia: { tondo: 0.5, b: 'D', w: 0.23, su: 0.16, mandorla: 0.55, by: 0.275, bt: 0.062, arco: 0.05, nw: 0.08, lt: 0.072, bw: 0.19, sr: 0.036, mento: 0.68 },
   Fosco: { largo: 0.95, w: 0.224, su: 0.158, mandorla: 0.15, peso: 0.07, by: 0.292, bt: 0.07, arco: 0.045, mascella: 0.94, mento: 0.84, nw: 0.1, nl: 0.15, sr: 0.022 },
-  'Maestra Ofelia': { b: 'D', eta: 0.25, largo: 0.93, mandorla: 0.55, peso: 0.13, by: 0.288, bt: 0.046, arco: 0.064, severo: 0.01, zig: 0.045, nl: 0.095, sr: 0.018, labbra: '#9a4a68' },
+  'Maestra Ofelia': { tondo: 0.35, b: 'D', eta: 0.25, largo: 0.89, mandorla: 0.55, peso: 0.13, by: 0.288, bt: 0.046, arco: 0.064, severo: 0.01, zig: 0.045, nl: 0.114, sr: 0.018, labbra: '#9a4a68', lungo: 0.04, su: 0.142 },
   Tancredi: { w: 0.206, su: 0.134, by: 0.24, bt: 0.1, severo: 0.018, mascella: 1.08, mento: 1.12 },
   Rocco: { largo: 1.01, mascella: 1.06, mento: 0.96, guance: 0.045, rosa: 0.3, w: 0.214, su: 0.15, by: 0.285, bt: 0.085, arco: 0.045, nw: 0.12, nl: 0.12, sr: 0.036, ricciolo: 0.12 },
-  Ginevra: { b: 'D', largo: 0.93, mandorla: 0.58, w: 0.23, by: 0.286, bt: 0.042, arco: 0.064, mento: 0.58, nw: 0.06, sr: 0.03 },
+  Ginevra: { tondo: 0.5, b: 'D', largo: 0.93, mandorla: 0.7, w: 0.23, by: 0.286, bt: 0.042, arco: 0.064, mento: 0.58, nw: 0.06, sr: 0.03, x: 0.42 },
   Aurelio: { largo: 0.93, mascella: 0.94, mento: 0.82, w: 0.22, su: 0.15, mandorla: 0.45, peso: 0.14, by: 0.282, bt: 0.058, arco: 0.05, alzato: 0.03, nw: 0.082, nl: 0.125, ricciolo: 0.11, sr: 0.02 },
   // oste e locandiera: fatti da persone vere, i tratti restano i loro
   Fabio: { eta: 0.35, borse: 0.12, cala: 0.08, peso: 0.11, w: 0.212, su: 0.144, by: 0.25, bt: 0.082, arco: 0.026, nw: 0.1, nl: 0.125, sr: 0.03, mascella: 1.02 },
-  Antonella: { b: 'D', w: 0.226, su: 0.156, by: 0.276, bt: 0.052, arco: 0.05, mascella: 0.88, mento: 0.7, guance: 0.024, sr: 0.036, bw: 0.19 },
+  Antonella: { tondo: 0.6, b: 'D', w: 0.226, su: 0.156, by: 0.276, bt: 0.052, arco: 0.05, mascella: 0.88, mento: 0.7, guance: 0.024, sr: 0.036, bw: 0.19, largo: 0.94, nl: 0.098 },
   'Podestà Ermenegildo': { largo: 1.02, mascella: 1.08, mento: 1.05, guance: 0.05, rosa: 0.28, w: 0.206, su: 0.14, by: 0.27, bt: 0.11, arco: 0.04, alzato: 0.025, nw: 0.128, nl: 0.13 },
-  Clelia: { b: 'D', w: 0.232, su: 0.162, by: 0.29, bt: 0.042, arco: 0.05, tilt: -0.024, ciglia: 0.7, ala: 0.2, bw: 0.155, sr: 0.022 },
+  Clelia: { tondo: 0.45, b: 'D', w: 0.232, su: 0.162, by: 0.29, bt: 0.042, arco: 0.05, tilt: -0.024, ciglia: 0.7, ala: 0.2, bw: 0.155, sr: 0.022, largo: 0.89, mascella: 0.8, mento: 0.54, nl: 0.1, x: 0.39 },
   Lucio: { largo: 0.94, mascella: 0.92, mento: 0.82, w: 0.224, su: 0.156, by: 0.276, bt: 0.062, arco: 0.042, orbita: 0.03, nw: 0.082, nl: 0.11, ciglia: 0.4, sr: 0.032 },
-  Ortensia: { b: 'D', eta: 0.4, tilt: -0.03, mascella: 0.94, mento: 0.78, guance: 0.03, rosa: 0.38, by: 0.28, bt: 0.058, severo: -0.018, ciglia: 0.3, ala: 0, nw: 0.08, sr: 0.012 },
+  Ortensia: { tondo: 0.6, b: 'D', eta: 0.4, tilt: -0.03, mascella: 0.94, mento: 0.78, guance: 0.03, rosa: 0.38, by: 0.28, bt: 0.058, severo: -0.018, ciglia: 0.3, ala: 0, nw: 0.08, sr: 0.012 },
   Tito: { b: 'B', alzato: 0.02, sr: 0.036, rosa: 0.34 },
-  Sandro: { largo: 0.95, mascella: 0.96, mento: 0.9, w: 0.218, su: 0.148, by: 0.264, bt: 0.074, nl: 0.115 },
+  Sandro: { largo: 0.9, mascella: 0.96, mento: 0.8, w: 0.218, su: 0.148, by: 0.264, bt: 0.074, nl: 0.115 },
   'Silvano il Ramingo': { largo: 0.94, incavo: 0.04, w: 0.21, su: 0.138, mandorla: 0.45, by: 0.248, bt: 0.082, severo: 0.014, nl: 0.14, sr: 0.006 },
   Melusina: { b: 'D', eta: 0.8, largo: 0.94, w: 0.226, su: 0.16, mandorla: 0.55, by: 0.292, bt: 0.046, arco: 0.07, severo: 0.016, incavo: 0.035, nw: 0.08, nl: 0.15, gobba: 0.02, insu: -0.01, bw: 0.19, sr: 0.036, labbra: '#6a5a4a' },
   'Il Collezionista': { largo: 0.92, lungo: 0.0, w: 0.216, su: 0.14, mandorla: 0.55, peso: 0.18, by: 0.27, bt: 0.06, arco: 0.05, severo: 0.012, incavo: 0.05, zig: 0.05, nl: 0.14, sr: 0.028, bw: 0.2, rosa: 0.04 },
   Nerino: { largo: 1, w: 0.204, su: 0.138, peso: 0.14, by: 0.255, bt: 0.105, severo: -0.012, nw: 0.13, nl: 0.13, guance: 0.02, rosa: 0.26 },
   Gaspare: { largo: 0.98, w: 0.218, su: 0.154, by: 0.29, bt: 0.078, arco: 0.05, alzato: 0.03, mascella: 0.98, mento: 0.9, nw: 0.11, nl: 0.14, sr: 0.036, ricciolo: 0.09 },
-  Lucrezia: { b: 'D', w: 0.224, su: 0.154, mandorla: 0.55, by: 0.284, bt: 0.05, arco: 0.06, alzato: 0.02, mento: 0.66, sr: 0.028 },
-  Adelina: { b: 'D', largo: 1, mascella: 0.94, mento: 0.78, guance: 0.05, rosa: 0.42, w: 0.222, su: 0.156, by: 0.288, bt: 0.052, nw: 0.078, ciglia: 0.6, ala: 0.2, sr: 0.04, bw: 0.19 },
-  Ettore: { w: 0.204, su: 0.13, by: 0.236, bt: 0.11, severo: 0.026, mascella: 1.12, mento: 1.2, largo: 1, nw: 0.12, gobba: 0.02 },
+  Lucrezia: { tondo: 0.4, b: 'D', w: 0.224, su: 0.154, mandorla: 0.55, by: 0.284, bt: 0.05, arco: 0.06, alzato: 0.02, mento: 0.66, sr: 0.028, largo: 0.9, lungo: 0.02, nl: 0.108, bw: 0.17 },
+  Adelina: { tondo: 0.85, b: 'D', largo: 1.04, mascella: 1.02, mento: 0.86, guance: 0.05, rosa: 0.42, w: 0.222, su: 0.156, by: 0.288, bt: 0.052, nw: 0.078, ciglia: 0.6, ala: 0.2, sr: 0.04, bw: 0.19 },
+  Ettore: { w: 0.204, su: 0.13, by: 0.236, bt: 0.11, severo: 0.026, mascella: 1.12, mento: 1.2, largo: 1.03, nw: 0.12, gobba: 0.02 },
   'Mastro Tullio': { w: 0.206, su: 0.14, by: 0.262, bt: 0.11, arco: 0.03, guance: 0.02, nw: 0.125, rosa: 0.22, sr: 0.02 },
   Cinerino: { w: 0.202, su: 0.13, by: 0.23, bt: 0.13, severo: 0.022, arcata: 0.06, nw: 0.138, nl: 0.15, mascella: 1.1, mento: 1.15 },
-  Nerina: { b: 'D', w: 0.228, su: 0.16, by: 0.276, bt: 0.058, arco: 0.044, mascella: 0.88, mento: 0.7, ciglia: 0.6, ala: 0.2, rosa: 0.32, sr: 0.026, bw: 0.19 },
+  Nerina: { tondo: 0.6, b: 'D', w: 0.228, su: 0.16, by: 0.276, bt: 0.058, arco: 0.044, mascella: 0.95, mento: 0.78, ciglia: 0.6, ala: 0.2, rosa: 0.32, sr: 0.026, bw: 0.19, largo: 1, nw: 0.086 },
   Ulderico: { eta: 0.7, w: 0.206, su: 0.142, tilt: -0.024, by: 0.268, bt: 0.115, arco: 0.036, nw: 0.128, nl: 0.13, guance: 0.024, rosa: 0.26 },
-  'Ottavia la Serraglista': { b: 'D', w: 0.226, su: 0.158, by: 0.272, bt: 0.064, arco: 0.042, mascella: 0.9, mento: 0.74, ciglia: 0.6, nw: 0.078, sr: 0.032, bw: 0.2, rosa: 0.32 },
-  // Cecilia: occhi scuri e vivi a mandorla morbida, ciglia curate, sopracciglia sottili ad arco, viso a cuore,
+  'Ottavia la Serraglista': { b: 'D', w: 0.226, su: 0.158, by: 0.272, bt: 0.064, arco: 0.042, mascella: 1, mento: 0.88, ciglia: 0.6, nw: 0.092, sr: 0.032, bw: 0.216, rosa: 0.32 },
+  // Cecilia: occhi scuri e vivi a mandorla morbida, ciglia curate, sopracciglia sottili ad arco, viso tondo e continuo col mento corto,
   // naso piccolo, labbra piene e chiuse in un sorriso lieve
-  Cecilia: { b: 'D', x: 0.385, y: -0.05, w: 0.226, su: 0.16, giu: 0.086, mandorla: 0.48, colmo: 0.06, iride: 0.15, irisSu: 0.034, pupilla: 0.38, riflesso: 0.19, by: 0.268, bt: 0.052, arco: 0.066, severo: -0.006, ciglia: 1.25, largo: 0.95, mascella: 0.82, mento: 0.6, lungo: -0.08, zigomi: 0.95, zig: 0.03, guance: 0.02, incavo: 0.008, angolo: 0.004, nw: 0.062, nl: 0.078, insu: 0.03, lt: 0.066, labbro: 0.68, sr: 0.022, rosa: 0.3 },
+  Cecilia: { b: 'D', tondo: 1, fuori: 0.012, boy: -0.45, x: 0.38, y: -0.06, w: 0.226, su: 0.16, giu: 0.086, mandorla: 0.48, colmo: 0.06, iride: 0.15, irisSu: 0.034, pupilla: 0.38, riflesso: 0.19, by: 0.268, bt: 0.052, arco: 0.066, severo: -0.006, ciglia: 1.25, largo: 0.915, mascella: 0.95, mento: 0.9, lungo: -0.075, zigomi: 0.97, zig: 0.022, guance: 0.022, incavo: 0, angolo: 0, nw: 0.062, nl: 0.078, insu: 0.03, lt: 0.066, labbro: 0.68, sr: 0.036, rosa: 0.32 },
 };
 
 /** Espressioni di chi ne ha di sue. */
 const esprDi = (id: string): Partial<Record<Umore, readonly number[]>> | undefined => ({
   // Cecilia: anche sorpresa resta morbida, senza sbarrare gli occhi
-  Cecilia: { neutra: E(0.05, 0.2, 0, 0, 0, 0.3, 0, 0, 0), dolce: E(0.09, 0.32, 0.01, 0, 0.012, 0.8, 0, 0.012, 0), sorpresa: E(-0.1, -0.05, 0.03, 0.03, 0.05, 0.3, 0.075, -0.05, 0), sorriso: E(0.08, 0.4, 0.01, 0, 0.015, 1, 0.1, 0.04, 0.6) },
+  Cecilia: { neutra: E(0.05, 0.22, 0, 0, 0, 0.5, 0, 0.004, 0), dolce: E(0.09, 0.32, 0.01, 0, 0.012, 0.8, 0, 0.012, 0), sorpresa: E(-0.1, -0.05, 0.03, 0.03, 0.05, 0.3, 0.075, -0.05, 0), sorriso: E(0.08, 0.4, 0.01, 0, 0.015, 1, 0.1, 0.04, 0.6) },
 } as Record<string, Partial<Record<Umore, readonly number[]>>>)[id];
 
 /** Naso: ponte tra gli occhi, dorso, punta e narici, ognuno con la sua forma. Restituisce l'altezza delle narici. */
@@ -695,10 +708,10 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
   if (face.has('cicatrice')) {
     // la cicatrice taglia il sopracciglio e riprende sotto l'occhio: la palpebra resta libera
     const sc = mix(s.skin, '#7a2a24', 0.6);
-    for (const l of [[[0.63, 0.64], [0.55, 0.42], [0.53, T.by - 0.03]], [[0.5, T.y - T.giu - 0.05], [0.46, -0.28], [0.4, -0.44]]].slice(0, o.masked ? 1 : 2) as [number, number][][]) rib(head, l, 0.05, 0.0165, sc, 0.35, 0.35);
-    for (const [x, y] of o.masked ? [[0.57, 0.48]] : [[0.57, 0.48], [0.485, -0.2], [0.45, -0.32]]) rib(head, [[x - 0.07, y - 0.025], [x + 0.07, y + 0.025]], 0.03, 0.019, sc);
+    for (const l of [[[0.6, 0.5], [0.555, 0.4], [0.53, T.by - 0.03]], [[0.5, T.y - T.giu - 0.05], [0.46, -0.28], [0.4, -0.44]]].slice(0, o.masked ? 1 : 2) as [number, number][][]) rib(head, l, 0.05, 0.0165, sc, 0.35, 0.35);
+    for (const [x, y] of o.masked ? [] : [[0.485, -0.2], [0.45, -0.32]]) rib(head, [[x - 0.07, y - 0.025], [x + 0.07, y + 0.025]], 0.03, 0.019, sc);
   }
-  if (face.has('pittura')) {
+  if (face.has('pittura') && !o.masked) {
     const pc = s.glow ?? '#a8202a';
     for (const x of [-1, 1]) for (const dy of [0, 0.13]) {
       const l: [number, number][] = [[x * 0.32, -0.3 - dy], [x * 0.56, -0.27 - dy], [x * 0.76, -0.2 - dy]];
@@ -715,7 +728,7 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
     });
     head.add(k.loft(band, '#17120f', undefined, { seg: 4, side: [0, 1, 0], a: null, b: null }));
   }
-  if (face.has('baffi')) {
+  if (face.has('baffi') && !o.masked) {
     // nascono sotto il naso e seguono il labbro: ciocche sovrapposte, sottili in punta; `ricciolo` arriccia le punte
     const hc = mix(shade(o.hairC, 0.8), INK, 0.15), su = F.ricciolo ?? 0.06, bo = (F.boy ?? -0.49) + 0.115;
     for (const x of [-1, 1]) for (const [dy, w, l, lung] of [[0, 1.15, 1, 1], [0.012, 0.6, 1.5, 0.72]] as const) {
@@ -1578,12 +1591,13 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
   const look = def.look ?? LOOKS[def.id] ?? { hair: 'corti' as HairStyle, color: shade(s.second, 0.7), iris: '#4a3020' };
   const head = new THREE.Group();
   at(head, 0, TOP + headR * 0.86, 0);
-  head.add(k.loft([{ p: [0, -headR * 1.12, -0.012], w: 0.074, l: 0.68 }, { p: [0, -headR * 0.7, -0.004], w: 0.07, l: 0.78 }], s.skin, undefined, { seg: 8 }));
+  // collo: si apre verso le spalle e in alto resta nell'ombra del mento
+  head.add(k.loft([{ p: [0, -headR * 1.2, -0.022], w: 0.098, d: 0.08, l: 0.86 }, { p: [0, -headR * 1.04, -0.018], w: 0.08, d: 0.074, l: 0.84 }, { p: [0, -headR * 0.9, -0.012], w: 0.074, d: 0.072, l: 0.7 }, { p: [0, -headR * 0.62, -0.004], w: 0.076, d: 0.074, l: 0.62 }], s.skin, { liscio: true }, { seg: 12 }));
   const masked = ex.has('maschera');
   const viso = faceOf(k, head, { id: readable ? s.name : def.id, R: headR, skin: s, hairC: look.color, iris: look.iris, face, masked, readable, hoops: look.hair === 'boccoli', soft: tiny && !face.has('trucco') && !face.has('rughe') && !face.has('baffi') });
   if (masked) {
     // maschera di stoffa che fascia naso e mento seguendo il viso, col bordo chiaro e il nodo dietro
-    head.add(k.geo(sheet((u, v) => { const a = (u - 0.5) * 3.7; const y = -0.9 + v * (0.74 + Math.cos(a) * 0.05); return onHead(headR, a, y, 0.055 + Math.max(0, Math.cos(a)) * 0.05 * Math.sin(v * Math.PI)); }, 14, 4, 0.03 * headR, second, (u, v) => (v > 0.99 ? 1.9 : 0.72 + v * 0.45) * (Math.abs(u - 0.5) < 0.04 ? 1.12 : 1))));
+    head.add(k.geo(sheet((u, v) => { const a = (u - 0.5) * 3.7; const y = -0.9 + v * (0.74 + Math.cos(a) * 0.05); return onHead(headR, a, y, 0.055 + Math.max(0, Math.cos(a)) * 0.05 * Math.sin(v * Math.PI) + Math.pow(Math.max(0, Math.cos(a)), 4) * 0.13 * Math.max(0, 1 - Math.abs(v - 0.12) * 2.2)); }, 16, 6, 0.03 * headR, second, (u, v) => (v > 0.99 ? 1.9 : 0.72 + v * 0.45) * (Math.abs(u - 0.5) < 0.04 ? 1.12 : 1))));
   }
   const helm = worn.get('elmo');
   // l'elmo chiuso copre tutto il viso: la barba non spunta

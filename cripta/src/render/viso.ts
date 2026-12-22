@@ -199,7 +199,8 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
   const occhi = [-1, 1].filter((s) => s !== o.senza);
   const palp = mix(skin, '#c86a5a', 0.1);
   const piega = shade(skin, 0.62);
-  const rosa = mix(skin, '#b8584e', 0.4);
+  // il bordo sotto è più scuro della pelle: da lontano è lui che chiude l'occhio
+  const rosa = mix(mix(skin, '#b8584e', 0.4), o.line, o.liscio ? 0.42 : 0);
   // anche gli occhi che ardono restano occhi: bianco, iride satura, pupilla e riflesso; di loro c'è solo la luce
   const ir = o.arde ? vivo(o.arde) : o.iris;
   const bianco = o.arde ? mix('#f3ece2', ir, 0.1) : '#f3ece2';
@@ -208,8 +209,8 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
   const vicino = (s: number, i: number, n: number, y: number) => o.pelle(s * T.x + (-1 + (2 * i) / n) * T.w, y);
   const E0 = occhi.map((s) => ({
     s,
-    bianco: f.striscia(NU, 3, (i, j) => [j === 3 ? mix(bianco, '#6a4a48', 0.4) : bianco, [0.92, 1, 0.94, 0.66][j] * ang(i, NU)]),
-    fuori: fi.corona(16, (i, u) => { const y = Math.sin((i / 16) * Math.PI * 2); return [ir, u ? 0.22 : (y > 0 ? 0.5 : 0.85)]; }),
+    bianco: f.striscia(NU, 3, (i, j) => [j === 3 ? mix(bianco, '#6a4a48', 0.3) : bianco, [0.96, 1.05, 1, 0.74][j] * ang(i, NU)]),
+    fuori: fi.corona(16, (i, u) => { const y = Math.sin((i / 16) * Math.PI * 2); return [ir, u ? 0.13 : (y > 0 ? 0.4 : 0.7)]; }),
     dentro: fi.corona(16, (i, u) => { const y = Math.sin((i / 16) * Math.PI * 2); return [mix(ir, o.arde ? '#ffffff' : '#ffe0b0', 0.1), u ? (y > 0.2 ? 0.66 : y < -0.4 ? 1.5 : 1.02) : 0.8]; }),
     pupilla: f.corona(12, () => ['#0b0708', 1]),
     riflesso: f.corona(7, () => ['#ffffff', 1]),
@@ -320,7 +321,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
         put(P, e.sotto.at + j * (NU + 1) + i, X(u), y - [0.1 + T.borse * 0.05, 0.055 + T.borse * 0.03, 0.018, 0][j] * (0.3 + 0.7 * g), [0.003, (0.02 + T.borse * 0.03 + Math.max(0, str) * 0.012) * cusc, 0.04 * (0.5 + 0.5 * cusc) + Math.max(0, str) * 0.012 * cusc, 0.042][j] * (0.35 + 0.65 * g) + (j === 3 ? bomba(u) * 0.4 : 0));
       }
       // bordo delle ciglia: segue l'occhio e si assottiglia ai due angoli, senza allungarlo
-      const te = 0.024 + T.ciglia * 0.015;
+      const te = 0.031 + T.ciglia * 0.013;
       const bordo = (u: number) => te * (0.35 + 0.65 * arco(u, 2.4, 0.5));
       const sp = 0.028;
       for (let j = 0; j <= 2; j++) for (let i = 0; i <= NU; i++) { const u = U(i, NU), al = (T.ala ?? 0) * Math.max(0, (u - 0.45) / 0.55) ** 2; put(P, e.ciglia.at + j * (NU + 1) + i, X(u) + s * al * [0.012, 0.028, 0.05][j], Hi(u) - (j ? 0 : al * 0.012) + (j === 2 ? bordo(u) : 0) + al * [0, 0.008, 0.026][j], [0.016 + bomba(u), sp + bomba(u) * 0.55, sp + 0.004 + bomba(u) * 0.55][j]); }
