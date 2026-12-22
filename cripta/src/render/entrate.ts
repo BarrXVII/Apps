@@ -2,7 +2,7 @@
 // boss, gli effetti nel mondo, la camera e l'interfaccia (ui/entrata.ts): si può saltare in ogni
 // momento, la versione breve è lo stesso copione più svelto, e chi gioca in due vede le stesse cose.
 //
-//   0,0  stacco: la camera va sul boss, che lascia la scena o si spegne nel buio
+//   0,0  stacco: la camera va dove arriverà il boss, che ancora non si vede (solo il Custode è già lì, spento)
 //   0,5  la minaccia: torce, rune, bersaglio a terra, filo di seta, nebbia…
 //   2,0  l'arrivo: tocca terra (o sorge) e le lastre del pavimento saltano a onda
 //   2,4  il ruggito: la camera stringe, tre onde di puntini dalla bocca, nome e barra della vita
@@ -303,6 +303,8 @@ export class Entrate {
   ora: { id: number; def: string; c: Copione; x: number; z: number; T: number; t: number; secs: number; calm: boolean; h: number; r: number; sc: number; su: (T: number, t: number) => void } | null = null;
   /** ingrandimento della camera (1 = normale) */
   zoom = 1;
+  /** quanto la camera si abbassa per vedere i volti (0..1) */
+  basso = 0;
 
   private g = new THREE.Group();
   private velo: THREE.Mesh;
@@ -455,6 +457,15 @@ export class Entrate {
     for (const m of this.g.children) m.visible = false;
   }
 
+  /**
+   * Un boss che non è ancora entrato in scena non si vede, nemmeno da lontano: lo svela l'entrata.
+   * Il Custode sta lì spento, come una statua; Barrù cammina per la valle e lo si vede arrivare.
+   */
+  attesa(def: string): boolean {
+    const c = COPIONI[def];
+    return !!c && c.mossa !== 'ferro' && c.mossa !== 'nebbia';
+  }
+
   /** quale boss sta entrando, e se in questo momento non si deve vedere */
   nascosto(id: number): boolean {
     const o = this.ora;
@@ -463,25 +474,25 @@ export class Entrate {
     switch (o.c.mossa) {
       case 'salto':
       case 'meteora':
-        return T > 0.72 && T < 1.68;
+        return T < 1.68;
       case 'volo':
-        return T > 0.95 && T < 1.55;
+        return T < 1.55;
       case 'filo':
-        return T > 0.62 && T < 0.95;
+        return T < 0.95;
       case 'torce':
-        return T > 0.3 && T < 1.72;
+        return T < 1.72;
       case 'occhi':
-        return T > 0.3 && T < 1.9;
+        return T < 1.9;
       case 'nebbia':
-        return T > 0.3 && T < 0.75;
+        return T < 0.75;
       case 'sotto':
-        return T > 0.62 && T < 1.9;
+        return T < 1.9;
       case 'rune':
-        return T > 0.55 && T < 1.5;
+        return T < 1.5;
       case 'fiore':
-        return T > 0.5 && T < 1.55;
+        return T < 1.55;
       case 'schegge':
-        return T > 0.32 && T < 1.92;
+        return T < 1.92;
       default:
         return false;
     }
@@ -496,6 +507,8 @@ export class Entrate {
   /** un fotogramma: `dt` in secondi veri */
   frame(dt: number) {
     const o = this.ora;
+    this.basso += ((o ? 1 - easeInOutSine(tra(o.T, 4.05, FINE)) : 0) - this.basso) * Math.min(1, dt * 5);
+    if (this.basso < 0.002 && !o) this.basso = 0;
     if (!o) {
       // finita (o saltata): la camera torna indietro morbida
       this.zoom += (1 - this.zoom) * Math.min(1, dt * 8);
@@ -515,7 +528,7 @@ export class Entrate {
     const vicino = 1 - 0.24 * easeInOutSine(tra(T, 0, 0.7));
     const ruggito = easeOutCubic(tra(T, RUGGITO, RUGGITO + 0.35)) * (1 - easeInOutSine(tra(T, 4.05, FINE)));
     const torna = easeInOutSine(tra(T, 4.05, FINE));
-    this.zoom = ((vicino + (1 - vicino) * torna) * (1 - 0.15 * ruggito)) * (1 + (grande - 1) * (1 - torna));
+    this.zoom = ((vicino + (1 - vicino) * torna) * (1 - 0.05 * ruggito)) * (1 + (grande - 1) * (1 - torna));
 
     // il buio
     const luceTorce = c.mossa === 'torce' ? this.torceAccese(T) / N_FUOCHI : 0;
@@ -687,13 +700,12 @@ export class Entrate {
 
     // ── scie di chi cade: arancio e oro che si allungano verso l'alto ──
     const cade = c.mossa === 'salto' || c.mossa === 'meteora' || c.mossa === 'volo';
-    const sale = cade && T > 0.36 && T < 0.9;
     const giu = (cade && T > 1.66 && T < 2.34) || (c.mossa === 'torce' && T > 1.84 && T < 2.2);
     const p = this.posto(o, T);
     for (const [i, m] of this.scie.entries()) {
-      m.visible = sale || giu;
+      m.visible = giu;
       if (!m.visible) continue;
-      const t0 = sale ? tra(T, 0.36, 0.9) : tra(T, 1.66, 2.34);
+      const t0 = tra(T, 1.66, 2.34);
       const lato = (i / (N_SCIE - 1) - 0.5) * 2;
       const w = 0.09 + caso(i * 3) * 0.24;
       const lungo = (c.mossa === 'meteora' ? 8 : c.mossa === 'torce' ? 3 : 6) * (0.6 + caso(i) * 0.7) * Math.sin(Math.min(1, t0 * 1.15) * Math.PI);
@@ -704,7 +716,7 @@ export class Entrate {
       m.scale.set(w * (1 - t0 * 0.5), Math.max(0.01, lungo), 1);
       const mat = m.material as THREE.MeshBasicMaterial;
       mat.color.copy(i % 4 === 0 ? this.col.chiaro : this.col.luce);
-      mat.opacity = (sale ? 0.4 : 0.75) * (1 - tra(T, 2, 2.2));
+      mat.opacity = 0.75 * (1 - tra(T, 2, 2.2));
     }
 
     // ── il filo di seta ──
@@ -791,14 +803,6 @@ export class Entrate {
           this.hooks.shake(o.calm ? 0.12 : 0.3 + i * 0.12);
           for (let j = 0; j < 10 * quanti; j++) this.hooks.spark(p.x + (R() - 0.5), 0.1, p.z + (R() - 0.5), (R() - 0.5) * 5, 1 + R(), (R() - 0.5) * 5, 0.6, 0.2, this.col.terra, 2);
         });
-    if (c.mossa === 'salto' || c.mossa === 'meteora' || c.mossa === 'volo')
-      this.una('stacco', T, 0.36, () => {
-        this.hooks.shake(o.calm ? 0.1 : 0.32);
-        for (let j = 0; j < 16 * quanti; j++) {
-          const a = R() * 6.28;
-          this.hooks.spark(x + Math.cos(a) * 0.6, 0.1, z + Math.sin(a) * 0.6, Math.cos(a) * 4, 0.8 + R(), Math.sin(a) * 4, 0.55, 0.2, this.col.terra, 2);
-        }
-      });
   }
 
   /** le lastre del pavimento: saltano a onda dal centro, si inclinano verso fuori e restano sconnesse */
@@ -886,16 +890,11 @@ export class Entrate {
     switch (o.c.mossa) {
       case 'salto':
       case 'meteora':
-        if (T > 0.36 && T < 0.9) p.y = easeOutQuad(tra(T, 0.36, 0.8)) * 15;
-        else if (T >= 0.9 && T < ARRIVO) p.y = (1 - easeInQuad(tra(T, 1.62, ARRIVO)) * 0.45 - tra(T, 1.62, ARRIVO) * 0.55) * 15;
+        if (T < ARRIVO) p.y = (1 - easeInQuad(tra(T, 1.62, ARRIVO)) * 0.45 - tra(T, 1.62, ARRIVO) * 0.55) * 15;
         else if (T >= ARRIVO) p.y = Math.max(0, Math.sin(tra(T, ARRIVO + 0.06, ARRIVO + 0.26) * Math.PI)) * 0.22;
         break;
       case 'volo': {
-        if (T < 1.2) {
-          const k = easeInQuad(tra(T, 0.36, 1));
-          p.x += k * 7;
-          p.y = k * 11;
-        } else if (T < ARRIVO) {
+        if (T < ARRIVO) {
           const k = 1 - easeOutQuad(tra(T, 1.5, ARRIVO)) * 0.35 - tra(T, 1.5, ARRIVO) * 0.65;
           p.x += k * 8;
           p.z -= k * 1.5;
@@ -904,8 +903,7 @@ export class Entrate {
         break;
       }
       case 'filo': {
-        if (T < 0.95) p.y = easeInQuad(tra(T, 0.3, 0.62)) * 14;
-        else if (T < ARRIVO) {
+        if (T < ARRIVO) {
           // scende a strappi, si ferma a dondolare, poi si lascia cadere
           const scende = backOut(tra(T, 0.98, 1.4), 1.3);
           p.y = 11 - scende * 9.9;
@@ -930,8 +928,7 @@ export class Entrate {
         break;
       }
       case 'sotto': {
-        if (T < 0.62) p.y = -easeInQuad(tra(T, 0.2, 0.62)) * o.h * 1.2;
-        else {
+        {
           const k = tra(T, 1.9, 2.3);
           p.y = T < 1.9 ? -o.h * 1.2 : k < 0.45 ? -o.h * 1.2 + easeOutCubic(k / 0.45) * (o.h * 1.2 + 1.5) : 1.5 * (1 - easeInQuad((k - 0.45) / 0.55));
         }
@@ -943,8 +940,7 @@ export class Entrate {
         break;
       }
       case 'rune':
-        if (T < 0.55) p.y = -easeInQuad(tra(T, 0.1, 0.55)) * o.h * 1.15;
-        else {
+        {
           // sorge dalla luce, sale oltre e si posa
           const k = tra(T, 1.5, 2.12);
           p.y = -o.h * 1.15 * (1 - easeOutCubic(k)) + Math.sin(k * Math.PI) * 0.7;
@@ -964,6 +960,10 @@ export class Entrate {
     const p = this.posto(o, T);
     rig.root.position.set(p.x, p.y, p.z);
     rig.root.visible = !this.nascosto(id);
+    // in scena guarda verso di noi, appena girato dalla parte dell'eroe; alla fine torna su di lui
+    const verso = rig.kind === 'quadrupede' || rig.kind === 'ragno' ? 0.62 : 0.28;
+    const vero = Math.atan2(Math.sin(rig.root.rotation.y), Math.cos(rig.root.rotation.y));
+    rig.root.rotation.y = vero + (Math.sign(vero || 1) * verso - vero) * (o.c.mossa === 'ferro' ? easeInOutSine(tra(T, 1.3, 2)) : 1) * (1 - easeInOutSine(tra(T, 4.0, 4.5)));
     const b = rig.body;
     /** deforma a volume costante: k > 0 si allunga */
     const tira = (k: number) => {
@@ -976,14 +976,7 @@ export class Entrate {
     let testa = 0;
     let bocca = 0;
 
-    // prima di partire si raccoglie
     const stacca = m === 'salto' || m === 'meteora' || m === 'volo' || m === 'filo';
-    if (stacca && T < 0.7) {
-      const giu = Math.sin(tra(T, 0.06, 0.36) * Math.PI);
-      tira(-0.26 * giu + 0.3 * tra(T, 0.34, 0.44));
-      lean += 0.35 * giu;
-      braccia += 0.7 * giu - 2.4 * tra(T, 0.34, 0.42);
-    }
     // in volo: allungato, braccia in alto
     if (stacca && T > 1.6 && T < ARRIVO) {
       tira(0.28 * tra(T, 1.68, 1.95));
@@ -1014,16 +1007,13 @@ export class Entrate {
       lean += 0.12;
     }
     if (m === 'fiore') {
-      // si raggrinzisce come un fiore di notte e poi si riapre
-      const chiude = easeInQuad(tra(T, 0.1, 0.5));
-      const riapre = T < 1.55 ? 0 : backOut(tra(T, 1.55, 2.15), 2);
-      const k = T < 1 ? 1 - chiude * 0.97 : 0.03 + 0.97 * riapre;
+      // si apre come un fiore di notte
+      const k = 0.03 + 0.97 * (T < 1.55 ? 0 : backOut(tra(T, 1.55, 2.15), 2));
       rig.root.scale.setScalar(sc * Math.max(0.03, k));
       b.rotation.y += (1 - Math.min(1, k)) * 3;
     }
     if (m === 'schegge') {
-      const via = tra(T, 0.12, 0.32);
-      const k = T < 1 ? 1 + 0.2 * Math.sin(via * Math.PI) - 0.9 * easeInQuad(via) : backOut(tra(T, 1.92, 2.2), 2.4);
+      const k = backOut(tra(T, 1.92, 2.2), 2.4);
       rig.root.scale.setScalar(sc * Math.max(0.05, k));
     }
     if (m === 'ferro') {
@@ -1064,8 +1054,9 @@ export class Entrate {
     if (urla > 0) {
       const trema = Math.sin(T * 75) * 0.02 * urla;
       const quattro = rig.kind !== 'umano' && rig.kind !== 'fantasma';
-      lean += (quattro ? -0.2 : -0.26) * urla + trema;
-      testa -= 0.5 * urla;
+      // petto in fuori e muso verso la camera, che sta in alto: si legge il volto, non la corona
+      lean += (quattro ? -0.2 : -0.3) * urla + trema;
+      testa -= (quattro ? 0.42 : 0.34) * urla;
       bocca = Math.max(bocca, urla);
       braccia -= 1.1 * urla;
       apre += 1.05 * urla;

@@ -330,6 +330,8 @@ export class StoryDirector {
       id: b.id, def: b.defId, x: b.x, z: b.z, secs: e.secs, calm: view.calm, alto, r: b.r, scala: b.scale || 1,
       su: (T) => {
         vista?.passo(T);
+        // col ruggito l'inquadratura scende un poco: il volto resta alto, sopra il nome
+        if (view.cine && T > 2.1) view.cine.z = b.z - alto * 0.3;
         // il boss è sparito (l'altro è uscito, la partita è cambiata) o il copione è finito
         if (T >= FINE || b.dead || this.host.world() !== w) fine();
       },

@@ -113,7 +113,28 @@
   text-shadow: 0 2px 0 #000, 0 2px 3px #000, 0 0 12px #000;
   background: radial-gradient(ellipse 46% 78% at 50% 62%, #000a 0 30%, transparent 100%) no-repeat;
 }
-/* tutto quello che si muove qui lo muove il copione (ui/entrata.ts): niente animazioni proprie */
+/* tutto quello che si muove qui lo muove il copione (ui/entrata.ts): niente animazioni proprie.
+   Bande sottili: sul telefono la scena vale più del nero; «Salta» sta tutto dentro quella in basso */
+.boss-intro {
+  --banda: clamp(28px, 7.5vh, 58px);
+}
+.boss-intro .cine-bar {
+  height: var(--banda);
+}
+.boss-intro .cine-bar.bottom {
+  height: calc(var(--banda) + var(--sab));
+}
+.boss-intro .cine-skip {
+  bottom: calc(var(--sab) + 2px);
+  height: calc(var(--banda) - 4px);
+  min-height: 0;
+  padding-block: 0;
+  display: flex;
+  align-items: center;
+}
+.boss-intro .boss-card {
+  bottom: calc(var(--banda) + var(--sab) + 4px);
+}
 .boss-intro .cine-bar {
   animation: none;
   transition: none;
@@ -121,7 +142,7 @@
 .ent-fascia {
   position: absolute;
   left: 0;
-  top: 32%;
+  top: 26%;
   transform: translateY(-50%);
   image-rendering: pixelated;
   pointer-events: none;

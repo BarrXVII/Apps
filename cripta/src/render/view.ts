@@ -100,6 +100,8 @@ interface UnitView {
   /** secondi di bagliore rosso mentre il mostro carica il colpo */
   charge?: number;
   chargeMark?: THREE.Mesh;
+  /** boss non ancora entrato in scena: resta invisibile finché non parte la sua entrata */
+  celato?: number;
   blob?: THREE.Mesh;
   /** secondi di tremolio dopo essere stato colpito (si vede anche durante il fermo-immagine) */
   jolt?: number;
@@ -378,6 +380,7 @@ export class GameView {
   private barruFx: BarruFx;
   /** le entrate in scena dei boss (render/entrate.ts) */
   readonly entrate: Entrate;
+  private scenaQui: { x0: number; x1: number; z0: number; z1: number; k: number } | null = null;
   /** un suono chiesto da un effetto */
   onSuono: ((s: string) => void) | null = null;
   /** le barche sul mare (render/barca.ts) */
@@ -1808,7 +1811,8 @@ export class GameView {
     };
     for (const hs of this.ow.houses) {
       const inShop = hs.open && hx > hs.x0 + 0.5 && hx < hs.x1 - 0.5 && hz > hs.z0 && hz < hs.z1;
-      const cover = !inShop && hx > hs.x0 && hx < hs.x1 && hz < hs.z1 && hz > hs.z0 - 4.5;
+      const sc = this.entrate.ora;
+      const cover = (!inShop && hx > hs.x0 && hx < hs.x1 && hz < hs.z1 && hz > hs.z0 - 4.5) || (!!sc && sc.x > hs.x0 - 1.5 && sc.x < hs.x1 + 1.5 && sc.z < hs.z1 && sc.z > hs.z0 - 6);
       const wantTop = inShop ? 0.1 : cover ? 0.28 : 1;
       const wantRest = cover ? 0.28 : 1;
       if (hs.fadeTop !== wantTop) setFade(hs.top, (hs.fadeTop = step(hs.fadeTop, wantTop)));
@@ -3607,7 +3611,7 @@ export class GameView {
     this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
     const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
     const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * this.entrate.zoom * (1 + gs * 0.42) * (cine ? 1 : bq.k) * (1 + (this.barche?.camK ?? 0) * 0.3) * (1 + this.rideK * 0.1);
-    const elev = ((55 - pk * 24) * Math.PI) / 180;
+    const elev = ((55 - pk * 24 - this.entrate.basso * 15) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
     const st = this.time * 34;
@@ -3625,7 +3629,14 @@ export class GameView {
       ctz + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
     );
     this.camera.lookAt(ctx, 0.5 + ce, ctz);
-    this.ow?.natura.tick(this.camera, h.x, h.z);
+    const sc = this.entrate.ora;
+    if (this.ow) {
+      // niente alberi davanti a chi entra in scena: si abbassano, e ricrescono quando si torna a giocare
+      const k = easeInOutSine(Math.min(1, this.entrate.basso * 1.25));
+      if (sc) this.scenaQui = { x0: Math.min(h.x, sc.x) - 3, x1: Math.max(h.x, sc.x) + 3, z0: Math.min(h.z, sc.z) - 0.6, z1: Math.max(h.z, sc.z) + 4.6, k };
+      this.ow.natura.sgombra(k > 0 && this.scenaQui ? { ...this.scenaQui, k } : (this.scenaQui = null));
+      this.ow.natura.tick(this.camera, h.x, h.z);
+    }
     // scossa, spinta e zoom si smorzano col tempo vero, anche durante il fermo-immagine
     this.trauma = Math.max(0, this.trauma - real * 1.6);
     this.kick.multiplyScalar(Math.exp(-real * 14));
@@ -4271,7 +4282,13 @@ export class GameView {
     if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
     const entra = this.entrate.ora?.id === u.id;
     if (entra) this.entrate.posa(rig, u.id);
-    else if (!rig.root.visible && u.boss) rig.root.visible = true;
+    else if (u.boss) {
+      // chi non è ancora entrato in scena non si vede da lontano: lo svela la sua entrata, che
+      // parte un attimo dopo il risveglio (in due arriva dalla rete)
+      if (!u.awake && !u.entrato && u.hp >= u.maxHp && this.entrate.attesa(u.defId)) v.celato = 0.25;
+      else if (v.celato) v.celato = Math.max(0, v.celato - dt);
+      rig.root.visible = !v.celato;
+    }
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);
@@ -4434,7 +4451,7 @@ export class GameView {
       // in scena c'è solo lui: niente barra sulla testa, e l'ombra segue quello che si vede
       if (v.bar) v.bar.visible = false;
       if (v.blob) v.blob.visible = rig.root.visible && rig.root.position.y > -0.2;
-    } else if (v.blob && u.boss) v.blob.visible = true;
+    } else if (v.blob && u.boss) v.blob.visible = rig.root.visible;
 
     // Carica del colpo: un cerchio rosso che si stringe sotto il mostro
     if (v.charge !== undefined && v.charge > 0) {

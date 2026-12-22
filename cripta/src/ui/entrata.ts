@@ -186,6 +186,7 @@ export function entrataOverlay(
   let chiusa = false;
   const testa = h('small', null, b.epithet);
   const nome = h('b', null, b.title);
+  const sopra = h('span', { class: 'boss-name' }, b.barra);
   const riga = h('i', { class: 'boss-rule', 'aria-hidden': 'true' });
   // chi non parla (il Colosso) non ha virgolette vuote
   const frase = h('em', { hidden: !/\p{L}/u.test(b.line) }, `«${b.line}»`);
@@ -197,7 +198,7 @@ export function entrataOverlay(
   const barra = h(
     'div',
     { class: `boss-bar ent-barra${b.rank ? ' ranked' : ''}`, style: b.rank ? { '--ec': b.color } : {} },
-    h('span', { class: 'boss-name' }, b.barra),
+    sopra,
     h('div', { class: 'boss-frame' }, h('span', { class: 'skull l' }), b.rank ? h('span', { class: 'boss-rank' }, rankRoman(b.rank)) : null, h('div', { class: 'boss-track' }, scia, pieno), h('span', { class: 'skull r' })),
   );
   const box = h('div', { class: 'boss-intro', role: 'dialog', 'aria-label': b.title }, su, giu);
@@ -311,7 +312,9 @@ export function entrataOverlay(
     fascia(T);
     // il nome: sbatte in scena col ruggito, con due pixel di tremito, poi la riga e la frase
     const n = clamp01((T - o.ruggito) / 0.16);
-    const via = 1 - esce;
+    // il titolo se ne va un po' prima: solo allora compare il nome sopra la barra (mai due insieme)
+    const via = 1 - clamp01((T - (o.fine - 0.7)) / 0.25);
+    sopra.style.opacity = String(clamp01((T - (o.fine - 0.42)) / 0.25));
     const botta = T - o.ruggito - 0.16;
     const scossa = botta > 0 && botta < 0.22 && !o.calm ? Math.round(Math.sin(botta * 70) * 3 * (1 - botta / 0.22)) : 0;
     card.style.opacity = n > 0 ? '1' : '0';

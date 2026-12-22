@@ -131,7 +131,7 @@ const fixInf = (n: number) => (n >= INF ? Infinity : n);
 const q3 = (v: number) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : INF);
 
 /** contatori dell'intelligenza dei mostri: all'altro giocatore non servono (arrivano solo interi) */
-const QUIET = new Set(['aiT', 'aiT2', 'eliteT', 'wokeAt', 'entra', 'entrato', 'stateT', 'blockT', 'comboT', 'attackCd', 'homeX', 'homeZ', 'dirX', 'dirZ', 'returning', 'camp', 'hitCount', 'parryCd']);
+const QUIET = new Set(['aiT', 'aiT2', 'eliteT', 'wokeAt', 'entra', 'stateT', 'blockT', 'comboT', 'attackCd', 'homeX', 'homeZ', 'dirX', 'dirZ', 'returning', 'camp', 'hitCount', 'parryCd']);
 /** tempi che l'altro giocatore fa avanzare da solo: si mandano solo quando ripartono da capo */
 const CLOCKS = new Set(['atkAnim', 'castAnim']);
 
