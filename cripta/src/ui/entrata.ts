@@ -319,7 +319,8 @@ export function entrataOverlay(
     nome.style.transform = `translateY(${scossa}px) scale(${o.calm ? 1 : 1 + (1 - easeOutCubic(n)) * 1.1})`;
     const e = easeOutCubic(clamp01((T - o.ruggito - 0.22) / 0.3));
     testa.style.opacity = String(e * via);
-    testa.style.transform = `translateY(${Math.round((1 - e) * 10)}px)`;
+    testa.style.visibility = e > 0 ? 'visible' : 'hidden';
+    testa.style.transform = `translateY(${Math.round((e - 1) * 10)}px)`;
     riga.style.opacity = String(via);
     riga.style.transform = `scaleX(${easeOutCubic(clamp01((T - o.ruggito - 0.14) / 0.35))})`;
     const q = easeOutCubic(clamp01((T - o.ruggito - 0.5) / 0.3));
