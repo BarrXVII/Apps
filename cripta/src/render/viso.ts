@@ -58,6 +58,8 @@ export interface VisoOpt {
   arde?: string;
   /** materiale già pronto per l'iride (Barrù: si accende con le fasi) */
   irisMat?: THREE.MeshStandardMaterial;
+  /** falso: guance che non si gonfiano sorridendo (sopra ci sono segni dipinti) */
+  gote?: boolean;
   /** occhio coperto da una benda: -1 sinistro */
   senza?: number;
 }
@@ -161,6 +163,8 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 export function creaViso(k: Kit, o: VisoOpt): Viso {
   const { R, taglio: T, skin } = o;
   const NU = 10;
+  /** guance: centro e metà misure, in raggi */
+  const GX0 = 0.5, GY0 = -0.27, GW = 0.27, GH = 0.2;
   const f = new Foglio();
   // l'iride accesa ha un materiale suo: sta in un foglio a parte
   const fi = o.arde || o.irisMat ? new Foglio() : f;
@@ -202,6 +206,9 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
         dentiG: f.striscia(NB, 1, (_i, j) => ['#e4dac9', j ? 0.95 : 0.7]),
         sopra: f.striscia(NB, 2, (i, j) => [j === 2 ? mix(o.lip, o.pelle((-1 + (2 * i) / NB) * b.w, b.y + 0.06), 0.45) : j ? o.lip : lipD, 1]),
         sotto: f.striscia(NB, 3, (i, j) => [j === 0 ? o.pelle((-1 + (2 * i) / NB) * b.w, b.y - 0.13) : j === 1 ? shade(o.lip, 0.88) : j === 2 ? mix(o.lip, '#ffffff', 0.13) : lipD, 1]),
+        // sorridendo la guancia si gonfia e si alza, e dal naso scende una piega morbida
+        gote: (o.gote === false ? [] : [-1, 1]).map((q) => f.striscia(6, 5, (i, j) => { const x = q * GX0 + (i / 6 - 0.5) * 2 * GW, y = GY0 + (j / 5 - 0.5) * 2 * GH, c = Math.max(0, 1 - ((i / 3 - 1) ** 2 + (j / 2.5 - 1) ** 2) * 0.5); return [mix(o.pelle(x, y), '#e0584a', 0.1 * c), 1 + 0.05 * c]; })),
+        pieghe: [-1, 1].map((q) => f.striscia(1, 5, (_i, j) => [mix(o.pelle(q * 0.3, -0.36), '#5a2a20', [0.03, 0.24, 0.34, 0.34, 0.2, 0.03][j]), 1])),
         fossette: [-1, 1].map((q) => f.striscia(1, 3, (_i, j) => [mix(o.pelle(q * (b.w + 0.06), b.y), '#5a2a20', [0.05, 0.42, 0.42, 0.05][j]), 1])),
       }
     : null;
@@ -324,13 +331,13 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       }
     }
     if (M && b) {
-      const sor = b.sorriso + cur[SOR] * (cur[SOR] < 0 ? 0.1 : 0.042);
-      const w = b.w * (1 + 0.2 * Math.max(-0.4, cur[SOR])) + cur[LAR];
+      const sor = b.sorriso + cur[SOR] * (cur[SOR] < 0 ? 0.1 : 0.016);
+      const w = b.w * (1 + 0.24 * Math.max(-0.4, cur[SOR])) + cur[LAR];
       const ap = Math.max(0.01, b.aperta * (cur[SOR] < 0 ? Math.max(0.12, 1 + cur[SOR] * 1.6) : 1 + cur[SOR] * 0.25) * (cur[APE] > 0.1 ? 0.6 : 1) + cur[APE]);
       // angoli tondi: la bocca aperta è un ovale schiacciato, non una falce
       const tondo = (u: number, n: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), n)), 0.5);
       // la linea sale verso gli angoli e lì si spiana, dove c'è la fossetta
-      const linea = (u: number) => { const a = Math.min(1, Math.abs(u)); return b.y + sor * (1.5 * a * a - 0.62 * a * a * a * a - 0.38); };
+      const linea = (u: number) => { const a = Math.min(1, Math.abs(u)); return b.y + sor * (1.75 * a * a - 0.95 * a * a * a * a - 0.36); };
       const su = (u: number) => linea(u) + ap * 0.2 * tondo(u, 3);
       const giu = (u: number) => linea(u) - ap * 0.86 * tondo(u, 2.6) - 0.002;
       const st = (S: Striscia, q: number, fy: (u: number, j: number) => number, l: readonly number[]) => { for (let j = 0; j <= S.nv; j++) for (let i = 0; i <= S.nu; i++) { const t = -1 + (2 * i) / S.nu; const u = (Math.sin(t * 1.3) / Math.sin(1.3)) * q; put(P, S.at + j * (S.nu + 1) + i, u * w, fy(u, j), l[j]); } };
@@ -349,6 +356,18 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       st(M.sotto, 1.05, (u, j) => { const v = Math.max(-1, Math.min(1, u)); return giu(v) - b.t * [1.75, 1.2, 0.6, 0][j] * pieno(v); }, [0.003, 0.03, 0.054, 0.028]);
       // fossette: una piccola ombra curva accanto all'angolo, cresce sorridendo
       const fo = Math.max(0, Math.min(1, (sor - 0.03) * 16));
+      const alza = Math.max(0, cur[SOR]);
+      M.gote.forEach((S, k) => {
+        const q = k ? 1 : -1;
+        for (let j = 0; j <= 5; j++) for (let i = 0; i <= 6; i++) {
+          const u = i / 3 - 1, w1 = j / 2.5 - 1, c = Math.max(0, 1 - u * u) * Math.max(0, 1 - w1 * w1);
+          put(P, S.at + j * 7 + i, q * GX0 + u * GW, GY0 + w1 * GH + 0.03 * alza * c, -0.02 + Math.min(1, alza * 4) * 0.023 + alza * 0.05 * c);
+        }
+      });
+      M.pieghe.forEach((S, k) => {
+        const q = k ? 1 : -1;
+        for (let j = 0; j <= 5; j++) for (let i = 0; i < 2; i++) { const t = j / 5; put(P, S.at + j * 2 + i, q * (0.2 + (w + 0.075 - 0.2) * (1 - (1 - t) ** 1.7)) + (i - 0.5) * 0.026 * Math.sin((0.12 + t * 0.76) * Math.PI) * alza, -0.27 + (linea(1) + 0.03 + 0.27) * t, alza > 0.03 ? 0.012 : -0.02); }
+      });
       M.fossette.forEach((S, k) => {
         const q = k ? 1 : -1, y = linea(1);
         for (let j = 0; j <= 3; j++) for (let i = 0; i < 2; i++) { const v = j / 3 - 0.5; put(P, S.at + j * 2 + i, q * (w + 0.05 + fo * 0.018 - v * v * 0.09) + (i - 0.5) * 0.024 * fo, y + 0.012 + v * 0.115 * fo, 0.0045); }

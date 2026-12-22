@@ -1289,8 +1289,69 @@ const outlineMat = (() => {
   return m;
 })();
 
+/**
+ * Guscio del contorno per una parte del corpo: una forma sola per tutti i suoi pezzi, coi vertici
+ * vicini (e rivolti dalla stessa parte) uniti. Del guscio si vede solo il bordo, quindi i dettagli
+ * del modello non servono: stessa linea scura con molti meno triangoli e meno disegni.
+ */
+function guscio(pezzi: { g: THREE.BufferGeometry; n: number; m: THREE.Matrix4 }[]): THREE.BufferGeometry | null {
+  const CELLA = 0.026;
+  const celle = new Map<string, number>();
+  const pos: number[] = [], nor: number[] = [], peso: number[] = [], idx: number[] = [];
+  const p = new THREE.Vector3(), q = new THREE.Vector3(), nm = new THREE.Matrix3();
+  const visti = new Set<string>();
+  for (const { g, n, m } of pezzi) {
+    const P = g.attributes.position, N = g.attributes.normal, I = g.index;
+    nm.getNormalMatrix(m);
+    const gira = m.determinant() < 0;
+    const di = new Int32Array(P.count).fill(-1);
+    const vert = (i: number) => {
+      if (di[i] >= 0) return di[i];
+      p.fromBufferAttribute(P, i).applyMatrix4(m);
+      q.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+      // la direzione fa parte della cella: le due facce di una lama sottile restano due
+      const k = `${Math.round(p.x / CELLA)},${Math.round(p.y / CELLA)},${Math.round(p.z / CELLA)},${Math.round(q.x * 0.75)},${Math.round(q.y * 0.75)},${Math.round(q.z * 0.75)}`;
+      let v = celle.get(k);
+      if (v === undefined) {
+        celle.set(k, (v = peso.length));
+        pos.push(0, 0, 0);
+        nor.push(0, 0, 0);
+        peso.push(0);
+      }
+      pos[v * 3] += p.x;
+      pos[v * 3 + 1] += p.y;
+      pos[v * 3 + 2] += p.z;
+      nor[v * 3] += q.x;
+      nor[v * 3 + 1] += q.y;
+      nor[v * 3 + 2] += q.z;
+      peso[v]++;
+      return (di[i] = v);
+    };
+    for (let t = 0; t + 2 < n; t += 3) {
+      const a = vert(I ? I.getX(t) : t);
+      let b = vert(I ? I.getX(t + 1) : t + 1), c = vert(I ? I.getX(t + 2) : t + 2);
+      if (gira) [b, c] = [c, b];
+      if (a === b || b === c || a === c) continue;
+      const lo = Math.min(a, b, c);
+      const k = lo === a ? `${a},${b},${c}` : lo === b ? `${b},${c},${a}` : `${c},${a},${b}`;
+      if (visti.has(k)) continue;
+      visti.add(k);
+      idx.push(a, b, c);
+    }
+  }
+  if (!idx.length) return null;
+  for (let v = 0; v < peso.length; v++) for (let k = 0; k < 3; k++) pos[v * 3 + k] /= peso[v];
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setIndex(idx);
+  return out;
+}
+
 function outline(rig: Rig): Rig {
-  const add: [THREE.Object3D, THREE.Mesh][] = [];
+  // le parti che si animano da sole tengono il loro guscio; il resto si unisce a quello della parte
+  const mosse = new Set<unknown>([...(rig.sway ?? []), ...(rig.spin ?? []), ...(rig.wag ?? []), rig.jaw]);
+  const add = new Map<THREE.Object3D, { g: THREE.BufferGeometry; n: number; m: THREE.Matrix4 }[]>();
   rig.root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || m.userData.contorno) return;
@@ -1298,24 +1359,24 @@ function outline(rig: Rig): Rig {
     // solo i pezzi pieni: niente vetri, ali trasparenti, aure e luci
     if (Array.isArray(mat) || !mat.isMeshStandardMaterial || mat.transparent || mat.side === THREE.DoubleSide || m.geometry.morphAttributes.position) return;
     const total = m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count;
+    // occhi, bocca, stemmi e crepe sono ritagli senza spessore: il contorno non li ridisegna
     const pieno = m.geometry.userData.piatto ? 0 : ((m.geometry.userData.pieno as number | undefined) ?? total);
     if (!pieno) return;
-    // occhi, bocca, stemmi e crepe sono ritagli senza spessore: il contorno non li ridisegna
-    let geo = m.geometry;
-    if (pieno < total) {
-      geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', m.geometry.attributes.position);
-      geo.setAttribute('normal', m.geometry.attributes.normal);
-      geo.setIndex(m.geometry.index);
-      geo.setDrawRange(0, pieno);
-    }
+    const solo = !m.parent || mosse.has(m) || !m.visible || m.children.length > 0;
+    const dove = solo ? m : m.parent!;
+    if (!solo) m.updateMatrix();
+    const l = add.get(dove) ?? add.set(dove, []).get(dove)!;
+    l.push({ g: m.geometry, n: pieno, m: solo ? new THREE.Matrix4() : m.matrix.clone() });
+  });
+  for (const [dove, l] of add) {
+    const geo = guscio(l);
+    if (!geo) continue;
     const hull = new THREE.Mesh(geo, outlineMat);
     hull.userData.contorno = true;
     hull.castShadow = false;
     hull.receiveShadow = false;
-    add.push([m, hull]);
-  });
-  for (const [m, hull] of add) m.add(hull);
+    dove.add(hull);
+  }
   return rig;
 }
 

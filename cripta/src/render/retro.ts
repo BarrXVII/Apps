@@ -4,6 +4,21 @@
 // senza texture, come i modelli dipinti a mano di allora.
 import * as THREE from 'three';
 
+// Le luci che non arrivano a un punto (torce spente o lontane, facce girate dall'altra parte) non
+// aggiungono niente: si salta tutto il loro calcolo. Il disegno è identico, lo sforzo per pixel no:
+// quasi ogni pixel del mondo pagava otto torce per vederne una o nessuna.
+{
+  const cerca = 'vec3 irradiance = dotNL * directLight.color;';
+  const pezzi = THREE.ShaderChunk as Record<string, string>;
+  const c = pezzi.lights_physical_pars_fragment;
+  if (c.includes(cerca) && !c.includes('luce assente'))
+    pezzi.lights_physical_pars_fragment = c.replace(cerca, `${cerca}
+	#if !defined( USE_CLEARCOAT ) && !defined( USE_SHEEN )
+		// luce assente
+		if ( irradiance == vec3( 0.0 ) ) return;
+	#endif`);
+}
+
 /** Griglia di aggancio dei vertici, in mezzi pixel di gioco: la aggiorna la pipeline. */
 export const retroSnap = { value: new THREE.Vector2(160, 120) };
 
@@ -71,7 +86,16 @@ function patch(m: THREE.Material) {
       );
     sh.fragmentShader =
       'varying vec3 vAffine;\n' +
+      // lampade e torce vicine sbiancavano i visi: la luce forte si piega verso l'alto e il colore resta
       sh.fragmentShader.replace(
+        'vec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;',
+        `vec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+        {
+          float forte = max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b));
+          float oltre = max(0.0, forte - 0.42);
+          totalDiffuse *= (forte - oltre + oltre / (1.0 + oltre * 1.9)) / max(forte, 1e-4);
+        }`,
+      ).replace(
         '#include <map_fragment>',
         `#ifdef USE_MAP
           // mappatura affine: nessuna correzione prospettica, come nel 1996

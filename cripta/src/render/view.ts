@@ -1364,6 +1364,8 @@ export class GameView {
       rig.root.rotation.y = n.face;
       // gli abitanti un po' più grandi degli eroi: si riconoscono meglio dall'alto
       rig.root.scale.setScalar(HERO_SCALE * 1.12);
+      // niente ombra vera, come eroi e mostri: la mappa d'ombra è ferma, chi cammina lascerebbe la sua indietro
+      rig.root.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.castShadow = false) : 0));
       this.scene.add(rig.root);
       const blob = new THREE.Mesh(this.blobGeo, this.blobMat);
       blob.rotation.x = -Math.PI / 2;

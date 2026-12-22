@@ -74,6 +74,9 @@ export interface Ossa {
   zig: number;
   guance: number;
   fuori: number;
+  /** incavo sotto lo zigomo e spigolo della mandibola */
+  incavo: number;
+  angolo: number;
   /** naso: larghezza, sporgenza, lunghezza, gobba (+) o insellato (-), punta in su */
   nw: number;
   nl: number;
@@ -81,12 +84,13 @@ export interface Ossa {
   gobba: number;
   insu: number;
 }
-export const OSSA: Ossa = { zigomi: 1, mascella: 1, mento: 1, lungo: 0, orbita: 0.055, arcata: 0.02, zig: 0.025, guance: 0.01, fuori: 0.05, nw: 0.1, nl: 0.13, nh: 0.3, gobba: 0, insu: 0 };
+export const OSSA: Ossa = { zigomi: 1, mascella: 1, mento: 1, lungo: 0, orbita: 0.055, arcata: 0.02, zig: 0.025, guance: 0.01, fuori: 0.05, incavo: 0.02, angolo: 0.02, nw: 0.1, nl: 0.13, nh: 0.3, gobba: 0, insu: 0 };
 
 /** La testa di uno: le righe comuni con le sue larghezze, infittite. */
 export function righeDi(o: Ossa): Riga[] {
-  const k = [o.mento, o.mento * 0.94 + 0.06 * o.mascella, o.mascella, o.zigomi, 1, 1, 1];
-  const w0 = [0.27, 0.53, 0.79, 0.955, 1.0, 0.9, 0.58];
+  // mento piatto, mandibola quasi dritta fino all'angolo, zigomi nel punto più largo, tempie più strette
+  const k = [o.mento, o.mento * 0.75 + 0.25 * o.mascella, o.mascella, o.zigomi, 1, 1, 1];
+  const w0 = [0.33, 0.55, 0.81, 0.985, 0.98, 0.88, 0.57];
   return liscia(HEAD_ROWS.map((r, i) => ({ ...r, w: w0[i] * k[i], y: r.y - (i === 0 ? o.lungo : i === 1 ? o.lungo * 0.75 : i === 2 ? o.lungo * 0.25 : 0) })), 23);
 }
 /** Quanto la carne sporge (o rientra) in un punto del viso. */
@@ -97,6 +101,8 @@ export function rilievoDi(o: Ossa, T: { x: number; y: number; w: number; by: num
     return -o.orbita * (g(a - T.x + 0.02, y - T.y - 0.03, T.w * 1.25, 0.17) + 0.45 * g(a - 0.17, y - T.y - 0.05, 0.09, 0.14))
       + o.arcata * g(a - T.x + 0.03, y - T.by - 0.03, 0.27, 0.085)
       + o.zig * g(a - 0.6, y + 0.17, 0.2, 0.1)
+      - o.incavo * g(a - 0.62, y + 0.42, 0.17, 0.12)
+      + o.angolo * (g(a - 0.62, y + 0.66, 0.2, 0.09) + 0.6 * g(a - 0.36, y + 0.8, 0.2, 0.08))
       + o.guance * g(a - 0.46, y + 0.36, 0.24, 0.19)
       + 0.03 * g(x, y + 0.5, 0.26, 0.15)
       + o.fuori * g(x, y + 0.82 + o.lungo * 0.8, 0.22 * o.mento + 0.04, 0.14);
@@ -444,19 +450,19 @@ type Volto = Partial<Taglio> & Partial<Ossa> & { /** bocca: larghezza, spessore 
 /** Occhi di un volto medio: aperti e tondi, l'angolo esterno appena più basso. */
 const TAGLIO: Taglio = { x: 0.385, y: -0.01, w: 0.2, su: 0.145, giu: 0.088, tilt: -0.012, colmo: 0.02, peso: 0.08, cala: 0, piega: 0.06, iride: 0.122, by: 0.315, bt: 0.085, arco: 0.035, severo: 0, bl: 0.48, ciglia: 0.1, borse: 0 };
 /** Basi: uomo, donna, bambino, anziano; poi ognuno ha le sue differenze. */
-const UOMO: Volto = { mascella: 1.08, mento: 1.18, orbita: 0.07, arcata: 0.04, zig: 0.022, fuori: 0.07, nw: 0.115, nl: 0.15, su: 0.128, giu: 0.082, w: 0.192, iride: 0.112, by: 0.29, bt: 0.1, arco: 0.022, bw: 0.24, lt: 0.044, sr: 0.012 };
-const DONNA: Volto = { mascella: 0.93, mento: 0.84, orbita: 0.045, arcata: 0.006, zig: 0.03, guance: 0.016, fuori: 0.045, nw: 0.082, nl: 0.112, insu: 0.015, su: 0.155, giu: 0.092, w: 0.208, iride: 0.13, by: 0.335, bt: 0.055, arco: 0.05, ciglia: 0.6, bw: 0.205, lt: 0.06, sr: 0.018 };
+const UOMO: Volto = { mascella: 1.08, mento: 1.18, orbita: 0.07, arcata: 0.04, zig: 0.022, fuori: 0.07, nw: 0.12, nl: 0.155, su: 0.136, giu: 0.088, w: 0.205, iride: 0.12, by: 0.29, bt: 0.1, arco: 0.022, incavo: 0.03, angolo: 0.035, bw: 0.265, lt: 0.048, sr: 0.012 };
+const DONNA: Volto = { mascella: 0.9, mento: 0.78, orbita: 0.045, arcata: 0.006, zig: 0.042, guance: 0.012, incavo: 0.03, fuori: 0.055, nw: 0.086, nl: 0.115, insu: 0.015, su: 0.166, giu: 0.1, w: 0.222, iride: 0.14, by: 0.335, bt: 0.055, arco: 0.05, ciglia: 0.6, bw: 0.24, lt: 0.066, sr: 0.018 };
 const BIMBO: Volto = { mascella: 1.03, mento: 0.88, lungo: -0.04, orbita: 0.03, arcata: 0, zig: 0, guance: 0.05, fuori: 0.03, nw: 0.075, nl: 0.085, insu: 0.03, su: 0.175, giu: 0.1, w: 0.215, iride: 0.142, by: 0.34, bt: 0.06, arco: 0.04, bw: 0.18, lt: 0.046, sr: 0.02 };
 const VECCHIO: Volto = { borse: 0.65, cala: 0.3, peso: 0.16, orbita: 0.075, guance: 0, piega: 0.05, bt: 0.075 };
 const VOLTI: Record<string, Volto> = {
   // fabbro: occhi incavati sotto sopracciglia pesanti, mascella larga, naso grosso con la gobba
-  bruno: { x: 0.37, w: 0.178, su: 0.115, giu: 0.074, peso: 0.14, iride: 0.102, orbita: 0.105, arcata: 0.075, by: 0.262, bt: 0.14, bl: 0.5, arco: 0.008, severo: 0.028, piega: 0.042, borse: 0.35, mascella: 1.14, mento: 1.3, zigomi: 1.02, nw: 0.148, nl: 0.19, gobba: 0.025, zig: 0.035 },
+  bruno: { x: 0.375, w: 0.194, su: 0.126, giu: 0.082, peso: 0.13, iride: 0.111, orbita: 0.105, arcata: 0.075, by: 0.262, bt: 0.14, bl: 0.5, arco: 0.008, severo: 0.028, piega: 0.042, borse: 0.35, mascella: 1.14, mento: 1.3, zigomi: 1.02, nw: 0.148, nl: 0.19, gobba: 0.025, zig: 0.035 },
   // arciera: occhi grandi e tondi, viso a cuore, naso piccolo all'insù
-  lia: { x: 0.4, w: 0.212, su: 0.166, giu: 0.102, tilt: 0.0, iride: 0.136, peso: 0.06, piega: 0.052, by: 0.35, bt: 0.058, arco: 0.06, ciglia: 0.45, zigomi: 1.03, mascella: 0.88, mento: 0.74, nw: 0.076, nl: 0.1, nh: 0.27, insu: 0.035, zig: 0.036, guance: 0.012, bw: 0.185, lt: 0.054 },
+  lia: { x: 0.41, w: 0.238, su: 0.184, giu: 0.114, tilt: 0.0, iride: 0.152, peso: 0.06, piega: 0.052, by: 0.35, bt: 0.058, arco: 0.06, ciglia: 0.45, zigomi: 1.02, mascella: 0.88, mento: 0.7, lungo: 0.02, nw: 0.082, nl: 0.108, nh: 0.27, insu: 0.035, zig: 0.055, guance: 0, incavo: 0.045, angolo: 0.03, fuori: 0.07, bw: 0.238, lt: 0.064 },
   // Nonna: palpebre cadenti, borse e rughe, guance morbide che scendono, mento piccolo, naso lungo
-  'Nonna Berta': { x: 0.375, w: 0.19, su: 0.132, giu: 0.082, tilt: -0.03, cala: 0.6, colmo: -0.12, peso: 0.13, iride: 0.112, piega: 0.05, borse: 0.95, orbita: 0.075, by: 0.31, bt: 0.052, arco: 0.055, ciglia: 0.1, mascella: 1.08, mento: 0.82, guance: 0.045, zig: 0.02, nw: 0.108, nl: 0.165, nh: 0.33, gobba: 0.012, bw: 0.215, lt: 0.034, sr: 0.032 },
+  'Nonna Berta': { x: 0.385, w: 0.216, su: 0.15, giu: 0.095, tilt: -0.03, cala: 0.6, colmo: -0.12, peso: 0.13, iride: 0.126, piega: 0.05, borse: 0.95, orbita: 0.075, by: 0.31, bt: 0.052, arco: 0.055, ciglia: 0.1, mascella: 0.93, mento: 0.8, lungo: 0.03, guance: 0.024, zig: 0.06, incavo: 0.06, angolo: 0.05, fuori: 0.085, nw: 0.12, nl: 0.18, nh: 0.33, gobba: 0.014, bw: 0.262, lt: 0.04, sr: 0.03 },
   // Cecilia: occhi grandi, scuri e luminosi, ciglia folte, viso ovale con le guance alte, labbra piene
-  Cecilia: { x: 0.395, w: 0.224, su: 0.168, giu: 0.096, tilt: -0.008, colmo: 0.06, iride: 0.145, peso: 0.08, piega: 0.062, by: 0.365, bt: 0.082, arco: 0.052, bl: 0.52, ciglia: 1, mascella: 0.92, mento: 0.86, zigomi: 1.0, zig: 0.036, guance: 0.034, nw: 0.086, nl: 0.115, insu: 0.012, bw: 0.255, lt: 0.064, sr: 0.05, ap: 0.078 },
+  Cecilia: { x: 0.395, w: 0.234, su: 0.176, giu: 0.102, tilt: -0.008, colmo: 0.06, iride: 0.152, peso: 0.08, piega: 0.062, by: 0.365, bt: 0.082, arco: 0.052, bl: 0.52, ciglia: 1, mascella: 0.9, mento: 0.8, zigomi: 1.0, zig: 0.045, guance: 0.02, incavo: 0.03, fuori: 0.055, nw: 0.09, nl: 0.12, insu: 0.012, bw: 0.292, lt: 0.066, sr: 0.032, ap: 0.076 },
 };
 
 /** Naso: ponte tra gli occhi, dorso, punta e narici, ognuno con la sua forma. Restituisce l'altezza delle narici. */
@@ -487,7 +493,7 @@ export function naso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: 
  */
 function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
   const { R, skin: s, face } = o;
-const lady = face.has('trucco');
+  const lady = face.has('trucco');
   const dolce = face.has('dolce') || lady;
   const vecchio = face.has('rughe');
   const angry = face.has('cicatrice') || face.has('benda');
@@ -517,7 +523,7 @@ const lady = face.has('trucco');
     }
     // guance rosate, zigomo in luce e l'ombra sotto, che stringe il viso
     tinte.push({ x: x * 0.56, y: -0.28, w: 0.22, h: 0.15, c: '#e0483c', k: dolce || o.soft ? 0.27 : 0.17 });
-    if (!o.soft) tinte.push({ x: x * 0.62, y: -0.13, w: 0.18, h: 0.07, c: '#fff0dc', k: 0.2, rot: x * 0.35 }, { x: x * 0.7, y: -0.5, w: 0.2, h: 0.16, c: dark, k: dolce ? 0.12 : 0.3, rot: x * 0.6 });
+    if (!o.soft) tinte.push({ x: x * 0.62, y: -0.13, w: 0.18, h: 0.07, c: '#fff0dc', k: 0.2, rot: x * 0.35 }, { x: x * 0.7, y: -0.43, w: 0.27, h: 0.18, c: dark, k: (dolce ? 0.17 : 0.3) + O.incavo * 1.8, rot: x * 0.85 }, { x: x * 0.5, y: -0.72, w: 0.24, h: 0.05, c: '#fff0dc', k: 0.16, rot: x * 0.5 }, { x: x * 0.44, y: -0.9, w: 0.3, h: 0.08, c: dark, k: 0.3, rot: x * 0.35 });
     // orecchie: una conchiglia attaccata alla testa, col cavo più scuro
     const e = (l: number) => (u: number, v: number): V3 => {
       const a = (v - 0.5) * 2;
@@ -548,6 +554,8 @@ const lady = face.has('trucco');
     R, surf, taglio: T, skin: s.skin, pelle: (x, y) => { const c = pelle(x, y).multiplyScalar(luceDi(y)); return '#' + c.setRGB(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b)).getHexString(); }, iris: o.iris, brow: browC, line, lip,
     arde: s.eyes ? mix(s.eyes, '#ffffff', 0.05) : undefined,
     senza: face.has('benda') ? -1 : undefined,
+    // pitture e cicatrici stanno sulla guancia: lì la pelle non si può gonfiare sopra
+    gote: !face.has('pittura') && !face.has('cicatrice') && !face.has('barbetta'),
     bocca: o.masked ? undefined : { y: -0.515, w: F.bw ?? 0.21, t: F.lt ?? 0.045, sorriso: F.sr ?? (ride ? 0.05 : angry ? -0.012 : 0.012), aperta: F.ap ?? (ride ? 0.07 : 0) },
   });
   head.add(viso.gruppo);

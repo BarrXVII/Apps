@@ -9,6 +9,7 @@ import { puffTex } from './fxtex';
 import { minuto } from './berretto';
 import { limb, tufts } from './mostri';
 import { buildHuman, mix } from './umani';
+import { sguardo, type Viso } from './viso';
 import { heroById, type Skin } from '../game/heroes';
 import type { CarView } from '../game/caravan';
 
@@ -35,6 +36,8 @@ interface Model {
   driver: THREE.Object3D;
   armL: THREE.Object3D;
   armR: THREE.Object3D;
+  testa: THREE.Object3D;
+  viso?: Viso;
   lamp: THREE.Object3D;
   ring: THREE.Mesh;
   bar: THREE.Group;
@@ -68,7 +71,7 @@ function mercante(k: Kit) {
   // sciarpa e catena da mercante con la moneta d'oro
   body.add(k.loft(curve([[0.13, 0.86, 0.1], [0.16, 0.89, -0.03], [0, 0.9, -0.13], [-0.16, 0.89, -0.03], [-0.1, 0.84, 0.13], [0.05, 0.78, 0.18]], 12).map((p) => ({ p, w: 0.045, d: 0.035 })), '#c8963a', undefined, { seg: 6, side: [0, 1, 0] }));
   root.scale.setScalar(0.86);
-  return { root, armL: rig.armL!, armR: rig.armR!, legL: rig.legL!, legR: rig.legR!, head: rig.head!, pain: rig.pain, sway: rig.sway ?? [] };
+  return { root, armL: rig.armL!, armR: rig.armR!, legL: rig.legL!, legR: rig.legR!, head: rig.head!, viso: rig.viso, sway: rig.sway ?? [] };
 }
 
 /** Il bue: schiena dritta, spalle alte, giogaia, muso largo e chiaro, macchie crema sul manto. */
@@ -255,7 +258,6 @@ function build(): Model {
   for (const x of [-1, 1]) driver.add(minuto(limb(k, [[x * 0.1, 0.2, 0.34], [x * 0.16, 0.08, 0.8], [x * 0.17, 0.06, 1.4], [x * 0.13, -0.06, 2.12]], [0.011], '#5a3822', { n: 9, seg: 4 })));
   driver.position.set(0, 0.98, 0.1);
   cart.add(driver);
-  if (m.pain) m.pain.removeFromParent();
   // ── cerchio di pericolo sotto il carro (durante l'assalto) e la barra della robustezza ──
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.95, 24), new THREE.MeshBasicMaterial({ color: '#ff5a3a', transparent: true, opacity: 0.5, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2;
@@ -292,7 +294,7 @@ function build(): Model {
     const m = (o as THREE.Mesh).material;
     if (m) for (const x of Array.isArray(m) ? m : [m]) if (!mats.includes(x)) mats.push(x);
   });
-  return { root, cart, wheels, legs, oxHead, tail, driver, armL, armR, lamp, ring, bar, barFill, mats };
+  return { root, cart, wheels, legs, oxHead, tail, driver, armL, armR, testa: m.head, viso: m.viso, lamp, ring, bar, barFill, mats };
 }
 
 /** Il carro della carovana nella scena: segue lo stato (di chi ospita o arrivato all'amico). */
@@ -306,6 +308,7 @@ export class CaravanView {
   private t = 0;
   private hpShown = 1;
   private hit = 0;
+  private allarme = false;
   private dust = new THREE.Color('#b8a27e');
   private chip = new THREE.Color('#8a5a32');
   private fresh = true;
@@ -392,6 +395,23 @@ export class CaravanView {
     const flick = walking ? Math.max(0, Math.sin(this.t * 1.7)) ** 8 * 0.5 : 0;
     m.armL.rotation.x = -0.9 - flick;
     m.armR.rotation.x = -0.9 - flick;
+    // il mercante: si guarda attorno, saluta chi si avvicina, si spaventa all'assalto e stringe i denti ai colpi
+    const dist = Math.hypot(camX - this.x, camZ - this.z);
+    const assalto = car.st === 'assalto';
+    const verso = Math.atan2(camX - this.x, camZ - this.z) - this.face;
+    const giro = dist < 7 && !assalto ? Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(verso), Math.cos(verso)))) : assalto ? Math.sin(this.t * 2.6) * 0.6 : Math.sin(this.t * 0.5) * 0.22;
+    m.testa.rotation.y += (giro - m.testa.rotation.y) * Math.min(1, dt * 5);
+    if (m.viso) {
+      const v = m.viso;
+      v.fermo = dist > 16;
+      if (assalto && !this.allarme) (v.lampo = 'sorpresa'), (v.lampoT = 0.9);
+      this.allarme = assalto;
+      if (this.hit > 0) (v.lampo = 'dolore'), (v.lampoT = 0.2);
+      v.umore = assalto ? 'sforzo' : dist < 7 ? 'sorriso' : walking ? 'neutra' : 'stanca';
+      if (dist < 9) sguardo(v, this.x, this.z, camX, camZ, this.face + m.testa.rotation.y, -0.2);
+      else v.guarda = null;
+      v.passo(dt);
+    }
     m.lamp.rotation.z = Math.sin(this.t * 2.1) * 0.15 * (walking ? 1 : 0.3);
     // polvere dietro le ruote
     if (walking && !this.hooks.lowFx() && Math.random() < dt * 6) {

@@ -30,7 +30,7 @@ const HAIR = ['#5c3d28', '#7a5236', '#46301f'];
 const JACKET = '#3d3e46';
 const FUR = ['#2d2d33', '#4c4f57', '#37383e', '#70747d'];
 const SILVER = '#c9ced6';
-const JEANS = '#2b2c33';
+const JEANS = '#4a5064';
 
 /** pezzi da animare a parte (avambracci, occhi), per ogni modello di Barrù */
 interface Parts {
@@ -49,9 +49,9 @@ const PARTS = new WeakMap<Rig, Parts>();
 export const isBarruRig = (r: Rig) => PARTS.has(r);
 
 /** Ossa: mascella squadrata, zigomi alti, arcata marcata, mento forte, naso dritto. */
-const BARRU_OSSA: Ossa = { ...OSSA, zigomi: 1.0, mascella: 1.12, mento: 1.22, orbita: 0.08, arcata: 0.05, zig: 0.034, fuori: 0.085, nw: 0.125, nl: 0.165, nh: 0.31, gobba: 0.012 };
+const BARRU_OSSA: Ossa = { ...OSSA, zigomi: 1.0, mascella: 1.05, mento: 1.12, orbita: 0.08, arcata: 0.05, zig: 0.045, incavo: 0.04, angolo: 0.045, fuori: 0.085, nw: 0.125, nl: 0.165, nh: 0.31, gobba: 0.012 };
 /** Occhi: palpebra un po' calata, sopracciglia dritte e scure, una più alta dell'altra. */
-const BARRU_OCCHI: Taglio = { x: 0.385, y: -0.005, w: 0.2, su: 0.142, giu: 0.086, tilt: -0.01, colmo: 0.08, peso: 0.24, cala: 0.12, piega: 0.05, iride: 0.122, by: 0.285, bt: 0.115, arco: 0.004, severo: 0.02, bl: 0.52, ciglia: 0.2, borse: 0.25, alzato: 0.075 };
+const BARRU_OCCHI: Taglio = { x: 0.39, y: -0.005, w: 0.216, su: 0.152, giu: 0.094, tilt: -0.01, colmo: 0.08, peso: 0.24, cala: 0.12, piega: 0.05, iride: 0.13, by: 0.285, bt: 0.115, arco: 0.004, severo: 0.02, bl: 0.52, ciglia: 0.2, borse: 0.25, alzato: 0.075 };
 
 function buildBarru(def: EnemyDef): Rig {
   void def;
@@ -73,9 +73,9 @@ function buildBarru(def: EnemyDef): Rig {
       { p: [0, -0.06, 0], w: 0.112, d: 0.122, l: 0.95 },
       { p: [0, 0.05, -0.004], w: 0.112, d: 0.125, l: 0.7 },
     ], JEANS, undefined, { seg: 10 }));
-    g.add(k.loft([{ p: [0, -0.456, 0.004], w: 0.09, d: 0.1, l: 0.8 }, { p: [0, -0.43, 0.004], w: 0.096, d: 0.106 }, { p: [0, -0.402, 0.004], w: 0.09, d: 0.1, l: 1.15 }], '#474952', undefined, { seg: 10, a: 0, b: 0.002 }));
+    g.add(k.loft([{ p: [0, -0.456, 0.004], w: 0.09, d: 0.1, l: 0.8 }, { p: [0, -0.43, 0.004], w: 0.096, d: 0.106 }, { p: [0, -0.402, 0.004], w: 0.09, d: 0.1, l: 1.15 }], '#646b80', undefined, { seg: 10, a: 0, b: 0.002 }));
     // cucitura chiara sul fianco
-    g.add(limb(k, [[s * 0.112, -0.02, 0], [s * 0.1, -0.18, 0.006], [s * 0.088, -0.33, 0.008], [s * 0.08, -0.4, 0]], [0.006], '#5d606b', { seg: 4 }));
+    g.add(limb(k, [[s * 0.112, -0.02, 0], [s * 0.1, -0.18, 0.006], [s * 0.088, -0.33, 0.008], [s * 0.08, -0.4, 0]], [0.006], '#8a90a2', { seg: 4 }));
     // scarpa: tomaia nera, punta di gomma, suola chiara, lacci
     g.add(k.loft([
       { p: [0, -0.462, -0.1], w: 0.058, d: 0.036, l: 0.8 },
@@ -83,7 +83,7 @@ function buildBarru(def: EnemyDef): Rig {
       { p: [0, -0.448, 0.05], w: 0.084, d: 0.054, l: 1.1 },
       { p: [0, -0.462, 0.13], w: 0.09, d: 0.04, l: 1.25 },
       { p: [0, -0.47, 0.185], w: 0.066, d: 0.028, l: 1.3 },
-    ], '#34363f', undefined, { seg: 9, a: 0.01, b: 0.014 }));
+    ], '#565b6b', undefined, { seg: 9, a: 0.01, b: 0.014 }));
     g.add(k.loft([{ p: [0, -0.497, -0.115], w: 0.06, d: 0.02 }, { p: [0, -0.497, 0], w: 0.083, d: 0.02 }, { p: [0, -0.497, 0.13], w: 0.1, d: 0.02 }, { p: [0, -0.495, 0.212], w: 0.064, d: 0.021 }], '#efeadd', undefined, { seg: 8, a: 0.008, b: 0.012 }));
     for (let i = 0; i < 3; i++) g.add(minuto(limb(k, [[-0.036, -0.399 - i * 0.012, 0.045 + i * 0.034], [0, -0.391 - i * 0.012, 0.05 + i * 0.034], [0.036, -0.399 - i * 0.012, 0.045 + i * 0.034]], [0.008], '#efeadd', { seg: 4 })));
     return at(g, s * 0.13, 0.52, 0);
@@ -190,7 +190,7 @@ function buildBarru(def: EnemyDef): Rig {
   const tinte: Tinta[] = [{ x: 0, y: -0.375, w: 0.32, h: 0.07, c: STUBBLE, k: 0.48, pelo: true }];
   for (const s of [-1, 1]) tinte.push(
     { x: s * 0.36, y: 0.16, w: 0.24, h: 0.1, c: SKIN_D, k: 0.6 }, { x: s * 0.17, y: 0.03, w: 0.1, h: 0.16, c: SKIN_D, k: 0.6 }, { x: s * 0.38, y: -0.15, w: 0.2, h: 0.06, c: SKIN_D, k: 0.35 },
-    { x: s * 0.86, y: -0.22, w: 0.2, h: 0.4, c: STUBBLE, k: 0.69, pelo: true, rot: -s * 0.2 }, { x: s * 0.62, y: -0.62, w: 0.5, h: 0.34, c: STUBBLE, k: 0.65, pelo: true, rot: s * 0.5 }, { x: s * 0.3, y: -0.86, w: 0.36, h: 0.22, c: STUBBLE, k: 0.77, pelo: true },
+    { x: s * 0.86, y: -0.22, w: 0.2, h: 0.4, c: STUBBLE, k: 0.69, pelo: true, rot: -s * 0.2 }, { x: s * 0.62, y: -0.62, w: 0.34, h: 0.24, c: STUBBLE, k: 0.42, pelo: true, rot: s * 0.5 },
     { x: s * 0.55, y: -0.17, w: 0.2, h: 0.1, c: '#c8583c', k: 0.18 });
   const luce = (y: number) => (y < -0.4 ? 1.2 + Math.min(1, (-0.4 - y) / 0.5) * 0.3 : 1.06);
   head.add(testaUmana(k, HR, righe, SKIN, tinte, luce, rel));
@@ -208,11 +208,11 @@ function buildBarru(def: EnemyDef): Rig {
   for (const s of [-1, 1]) for (const [i, [az, y0, y1]] of ([[1.12, 0.45, -0.16], [1.36, 0.42, -0.02], [1.78, 0.4, -0.3], [2.05, 0.36, -0.52]] as const).entries()) riccio(s * az, y0, y1, 0.125, HAIR[(i + (s > 0 ? 1 : 0)) % 3], i * 2.1 + s);
   head.add(k.loft([{ p: [0, -0.62 * HR, -0.6 * HR], w: 0.6 * HR, d: 0.34 * HR, l: 0.7 }, { p: [0, -0.2 * HR, -0.5 * HR], w: 0.88 * HR, d: 0.6 * HR }, { p: [0, 0.35 * HR, -0.32 * HR], w: 0.98 * HR, d: 0.76 * HR }], HAIR[2], undefined, { seg: 12 }));
   for (let i = 0; i < 9; i++) riccio(2.2 + (i / 8) * (Math.PI * 2 - 4.4), 0.3, -0.62 - (i % 3) * 0.1, 0.15, HAIR[i % 3], i * 1.3, (i % 2 ? 1 : -1) * 0.1);
-  const cap = berretto(k, HR, 1.14, 0.66);
-  at(cap, 0, 0.034, -0.006, -0.17, 0, 0.03);
+  const cap = berretto(k, HR, 1.14, 0.56);
+  at(cap, 0, 0.042, -0.012, -0.27, 0, 0.03);
   head.add(cap);
   // il mento un po' in su: sfrontato, e dall'alto la visiera non copre tutto il viso
-  at(head, 0, 1.225, 0.055, -0.2, 0, 0);
+  at(head, 0, 1.235, 0.06, -0.3, 0, 0);
   body.add(head);
 
   // ── la nebbia ai piedi: sbuffi sfumati stesi a terra che gli girano attorno piano ──
@@ -293,9 +293,9 @@ function viso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: number)
     { p: g(0, -1.0, Z(-0.9) + 0.02), w: 0.27 * R, d: 0.19 * R, l: 0.95 },
     { p: g(0, -1.1, Z(-0.9) + 0.0), w: 0.18 * R, d: 0.15 * R, l: 0.85 },
     { p: g(0, -1.2, Z(-0.9) + 0.0), w: 0.06 * R, d: 0.06 * R, l: 0.75 },
-  ], '#3a2416', undefined, { seg: 12 }));
+  ], '#6a4328', undefined, { seg: 12 }));
   // ciocche: qualche solco chiaro e scuro dà il pelo
-  for (const [x, t] of [[-0.15, 0], [-0.05, 1], [0.06, 0], [0.16, 1]] as const) jaw.add(minuto(limb(k, [g(x * 0.7, -0.76, Z(-0.76) + 0.115), g(x * 1.2, -0.9, Z(-0.88) + 0.2), g(x * 0.9, -1.05, Z(-0.9) + 0.18), g(x * 0.3, -1.18, Z(-0.9) + 0.06)], [0.012 * R, 0.022 * R, 0.018 * R, 0.005 * R], t ? '#5a3a24' : '#24150c', { seg: 4, n: 6 })));
+  for (const [x, t] of [[-0.15, 0], [-0.05, 1], [0.06, 0], [0.16, 1]] as const) jaw.add(minuto(limb(k, [g(x * 0.7, -0.76, Z(-0.76) + 0.115), g(x * 1.2, -0.9, Z(-0.88) + 0.2), g(x * 0.9, -1.05, Z(-0.9) + 0.18), g(x * 0.3, -1.18, Z(-0.9) + 0.06)], [0.012 * R, 0.022 * R, 0.018 * R, 0.005 * R], t ? '#8a5c38' : '#462a18', { seg: 4, n: 6 })));
   at(jaw, 0, J * R, 0, 0.06, 0, 0);
   head.add(jaw);
   return { jaw, volto };
