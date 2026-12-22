@@ -44,6 +44,7 @@ import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitef
 import { CaravanView } from './carovana';
 import { CARATTERE, sguardo } from './viso';
 import { BarruFx, animateBarru, isBarruRig } from './barru';
+import { ARRIVO, Entrate } from './entrate';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
@@ -358,6 +359,10 @@ export class GameView {
   private skillFx: SkillFx;
   /** Barrù, il gigante errante: orme, nebbia, masso, caduta (render/barru.ts) */
   private barruFx: BarruFx;
+  /** le entrate in scena dei boss (render/entrate.ts) */
+  readonly entrate: Entrate;
+  /** un suono chiesto da un effetto */
+  onSuono: ((s: string) => void) | null = null;
   /** le barche sul mare (render/barca.ts) */
   barche: BarcheVista | null = null;
   private luceMare = { dir: new THREE.Vector3(0, 1, 0), key: new THREE.Color(), sky: new THREE.Color(), glint: 1, glintPow: 200, pioggia: 0 };
@@ -390,6 +395,17 @@ export class GameView {
         this.trauma = Math.min(1, this.trauma + tr * (this.calm ? 0.3 : 1) * this.shakeMul);
         if (pu && !this.calm) this.punch = Math.max(this.punch, pu);
       },
+    });
+    this.entrate = new Entrate(this.scene, {
+      spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
+      impatto: (style, color, x, z, r) => this.skillFx.styleImpact(style, color, x, z, r),
+      shake: (a, pu = 0) => {
+        this.trauma = Math.min(1, this.trauma + a * this.shakeMul);
+        if (pu && !this.calm) this.punch = Math.max(this.punch, pu);
+      },
+      suono: (s) => this.onSuono?.(s),
+      lowFx: () => this.lowFx,
+      camera: () => this.camera,
     });
     this.barruFx = new BarruFx(this.scene, {
       spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
@@ -1624,7 +1640,7 @@ export class GameView {
 
   // --- storia: scene dei boss e visioni ---
   /** camera da cinema: guarda qui invece che l'eroe, più o meno vicina (null = segue l'eroe) */
-  cine: { x: number; z: number; zoom: number } | null = null;
+  cine: { x: number; z: number; zoom: number; svelta?: number } | null = null;
   /** seppia delle visioni (0-1) */
   setSepia(k: number) {
     this.pixel.setSepia(k);
@@ -2306,6 +2322,8 @@ export class GameView {
     // aure dei campioni e dei boss di grado
     metti(warmAura());
     metti(...this.barruFx.warmObjects());
+    yield;
+    metti(...this.entrate.warmObjects());
     yield;
     metti(...this.carView.warmObjects());
     yield;
@@ -3490,7 +3508,8 @@ export class GameView {
 
     // Camera dall'alto, un po' inclinata; si allontana sugli schermi stretti.
     const cine = this.cine;
-    const follow = cine ? Math.min(1, real * 2.2) : Math.min(1, dt * 7);
+    this.entrate.frame(real);
+    const follow = cine ? Math.min(1, real * (cine.svelta ?? 2.2)) : Math.min(1, dt * 7);
     // sulla scala della Torre di Guardia la camera segue il corpo che sale, poi la quota della terrazza
     const hc = this.heroClimb;
     // Barrù vicino: la camera guarda un po' verso il gigante e si allarga (render/barru.ts)
@@ -3517,7 +3536,7 @@ export class GameView {
     // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
     this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
     const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42) * (cine ? 1 : bq.k) * (1 + (this.barche?.camK ?? 0) * 0.3) * (1 + this.rideK * 0.1);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * this.entrate.zoom * (1 + gs * 0.42) * (cine ? 1 : bq.k) * (1 + (this.barche?.camK ?? 0) * 0.3) * (1 + this.rideK * 0.1);
     const elev = ((55 - pk * 24) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
@@ -3996,6 +4015,11 @@ export class GameView {
     return v;
   }
 
+  /** quanto è alto un mostro in scena */
+  altezza(u: Unit): number {
+    return (this.units.get(u.id)?.rig.height ?? 2.4) * (u.scale || 1);
+  }
+
   private syncUnit(v: UnitView, u: Unit, dt: number, w: World) {
     const rig = v.rig;
     v.born += dt;
@@ -4116,6 +4140,9 @@ export class GameView {
     if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
     this.poseHook?.(u, rig, dt);
     if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
+    const entra = this.entrate.ora?.id === u.id;
+    if (entra) this.entrate.posa(rig, u.id);
+    else if (!rig.root.visible && u.boss) rig.root.visible = true;
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);
@@ -4266,6 +4293,12 @@ export class GameView {
       v.blob.scale.setScalar(u.scale * (u.r / 0.4) * Math.max(0.5, 1 - lift * 0.25));
     }
 
+    if (entra) {
+      // in scena c'è solo lui: niente barra sulla testa, e l'ombra segue quello che si vede
+      if (v.bar) v.bar.visible = false;
+      if (v.blob) v.blob.visible = rig.root.visible && rig.root.position.y > -0.2;
+    } else if (v.blob && u.boss) v.blob.visible = true;
+
     // Carica del colpo: un cerchio rosso che si stringe sotto il mostro
     if (v.charge !== undefined && v.charge > 0) {
       v.charge -= dt;
@@ -4298,7 +4331,7 @@ export class GameView {
         v.aura = makeAura(u.trait ?? null, c1, c2, u.trait ? 3 : u.rank ?? 1, u.boss ? 1.1 + u.r : 0.35 + u.r * 0.9);
         this.scene.add(v.aura.root);
       }
-      v.aura.root.visible = !u.dead;
+      v.aura.root.visible = !u.dead && rig.root.visible && (!entra || this.entrate.ora!.T > ARRIVO);
       if (!u.dead)
         updateAura(v.aura, rig.root.position.x, rig.root.position.z, rig.height * u.scale + rig.hover, u.boss ? 1 : u.scale, this.time, dt, this.camera, u.moving, this.lowFx, this.emitAura);
     } else if (v.aura) v.aura.root.visible = false;

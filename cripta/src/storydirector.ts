@@ -3,7 +3,8 @@
 // con qualcuno, quando si consegna una missione, quando cade un boss e una volta per fotogramma.
 import type { Profile } from './game/save';
 import { today, saveProfile } from './game/save';
-import type { World, Unit } from './game/combat';
+import { World } from './game/combat';
+import { ENEMY_BY_ID } from './game/enemies';
 import type { OverworldData } from './game/overworld';
 import { regionOf } from './game/overworld';
 import { NPCS, QUEST_BY_ID, onVisit, type Choice, type QuestDef, type Talk } from './game/quests';
@@ -60,7 +61,9 @@ import type { GameView } from './render/view';
 import { StoryLayer } from './render/storylayer';
 import { portrait } from './render/portraits';
 import { itemIcon } from './ui/icons';
-import { banterBubble, bossIntroOverlay, choiceDialog, endingOverlay, giftDialog, hideBanter, readDialog, storyJournal, visionOverlay } from './ui/story';
+import { banterBubble, choiceDialog, endingOverlay, giftDialog, hideBanter, readDialog, storyJournal, visionOverlay } from './ui/story';
+import { entrataOverlay, type EntrataVista } from './ui/entrata';
+import { ARRIVO, COPIONI, FINE, RUGGITO, SECONDI } from './render/entrate';
 import { play } from './audio';
 
 export interface StoryHost {
@@ -94,7 +97,6 @@ export class StoryDirector {
   private layer = new StoryLayer();
   private near: { id: string; name: string; action: string } | null = null;
   private spotT = 0;
-  private intro = new Set<number>();
   private banterT = 30;
   private idleT = 0;
   private lastRegion = '';
@@ -110,6 +112,7 @@ export class StoryDirector {
 
   constructor(private host: StoryHost) {
     host.view.scene.add(this.layer.group);
+    World.durataEntrata = this.durata;
   }
 
   private get p(): Profile {
@@ -157,7 +160,6 @@ export class StoryDirector {
     const inside = this.host.inside();
     this.layer.group.visible = !!w && !inside;
     if (!w) return false;
-    this.introCheck(w);
     this.queueTick(dt);
     if (this.host.coop()?.role === 'guest') return false;
     this.allyCheck(w, dt);
@@ -275,57 +277,66 @@ export class StoryDirector {
 
   // ───────────────────────── scene d'ingresso dei boss ─────────────────────────
 
-  private introCheck(w: World) {
-    const b = w.boss();
-    if (!b || !b.awake || this.intro.has(b.id) || this.cine) return;
-    this.intro.add(b.id);
-    const info = BOSS_INTROS[b.defId];
-    if (!info || this.host.isBusy()) return;
-    const s = story(this.p);
-    const seen = s.intro.includes(b.defId);
-    if (!seen) s.intro.push(b.defId);
-    this.bossIntro(w, b, info, seen ? 2.4 : 4.2);
-  }
+  /** quanto dura l'entrata di un boss: intera la prima volta, poi breve */
+  private durata = (defId: string) => (!BOSS_INTROS[defId] ? 0 : story(this.p).intro.includes(defId) ? SECONDI.dopo : SECONDI.prima);
 
-  private bossIntro(w: World, b: Unit, info: (typeof BOSS_INTROS)[string], secs: number) {
+  /**
+   * Un boss si è svegliato: la sua entrata (render/entrate.ts muove il mondo, ui/entrata.ts la
+   * scritta e la barra). Chi gioca da solo ferma il mondo; in due ognuno la vede sul suo schermo,
+   * al riparo, e la chiude quando vuole senza fermare l'altro.
+   */
+  entrata(e: { id: number; x: number; z: number; secs: number }) {
+    const w = this.host.world();
+    const b = w?.units.find((u) => u.id === e.id && !u.dead);
+    if (!w || !b) return;
+    const info = BOSS_INTROS[b.defId];
+    const qui = Math.hypot(w.hero.x - e.x, w.hero.z - e.z) < 24;
+    if (!info || !qui || this.host.isBusy() || this.cine) {
+      // niente scena (menu aperto, troppo lontano): il boss non aspetta nessuno
+      if (!this.host.coop()) b.entra = 0;
+      return;
+    }
+    const s = story(this.p);
+    if (!s.intro.includes(b.defId)) s.intro.push(b.defId);
     hideBanter();
-    const guest = this.host.coop()?.role === 'guest';
-    if (!guest) this.host.setModal(true);
+    this.host.setModal(true);
     this.cine = true;
     const view = this.host.view;
-    view.cine = { x: b.x, z: b.z, zoom: 0.62 };
-    // ingresso: il boss si gonfia da piccolo, ruggisce, la terra trema e le scintille del suo colore esplodono
-    const scale0 = b.scale || 1;
-    b.scale = scale0 * 0.45;
-    b.castAnim = 0;
-    play('boss');
-    const t0 = performance.now();
-    const fx = (k: number) => {
-      if (k === 0) view.consume([{ k: 'boom', x: b.x, z: b.z, r: 1.6, color: info.color }, { k: 'scuoti', amount: 0.35 }]);
-      if (k === 1) {
-        b.scale = scale0;
-        play('ruggito');
-        view.consume([
-          { k: 'boom', x: b.x, z: b.z, r: 3.2, color: info.color },
-          { k: 'detonazione', kind: 'onda', x: b.x, z: b.z, r: 3.4, color: info.color, team: 'mostri' },
-          { k: 'scuoti', amount: 0.7 },
-          { k: 'testo', x: b.x, z: b.z, text: info.title.toUpperCase(), color: info.color },
-        ]);
-      }
-    };
-    fx(0);
-    const steps = [setTimeout(() => fx(1), Math.min(900, secs * 300))];
-    const anim = window.setInterval(() => (b.castAnim = (performance.now() - t0) / 1000), 33);
-    bossIntroOverlay(this.host.ui, info, secs, () => {
-      steps.forEach(clearTimeout);
-      window.clearInterval(anim);
-      b.scale = scale0;
+    const E = view.entrate;
+    const barru = b.defId === 'boss-barru';
+    let vista: EntrataVista | null = null;
+    const fine = () => {
+      if (!this.cine) return;
+      this.salta = null;
       this.cine = false;
+      E.finisci();
       view.cine = null;
-      if (!guest) this.host.setModal(false);
-      void w;
+      vista?.chiudi();
+      if (!this.host.coop()) b.entra = 0;
+      this.host.setModal(false);
+    };
+    this.salta = fine;
+    const alto = view.altezza(b);
+    view.cine = { x: b.x, z: b.z - alto * 0.4, zoom: 1, svelta: 5 };
+    vista = entrataOverlay(
+      this.host.ui,
+      { ...info, barra: ENEMY_BY_ID[b.defId].name, rank: b.rank },
+      { copione: COPIONI[b.defId], calm: view.calm, arrivo: ARRIVO, ruggito: RUGGITO, fine: FINE },
+      fine,
+    );
+    E.inizia({
+      id: b.id, def: b.defId, x: b.x, z: b.z, secs: e.secs, calm: view.calm, alto, r: b.r, scala: b.scale || 1,
+      su: (T) => {
+        vista?.passo(T);
+        // il boss è sparito (l'altro è uscito, la partita è cambiata) o il copione è finito
+        if (T >= FINE || b.dead || this.host.world() !== w) fine();
+      },
     });
+    if (barru) play('vento');
   }
+
+  /** chiude la scena in corso (serve alle prove e a chi esce a metà) */
+  salta: (() => void) | null = null;
 
   // ───────────────────────── battute fra eroi ─────────────────────────
 

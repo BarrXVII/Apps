@@ -339,6 +339,7 @@ saveProfile(profile);
 setSound(profile.sound);
 
 const view = new GameView(canvas, fx);
+view.onSuono = (s) => (s === "barru" ? playGiant("entrata") : play(s as Parameters<typeof play>[0]));
 let world: World | null = null;
 /** il mondo aperto, tenuto da parte mentre si è dentro casa (world è allora l'interno) */
 let outside: World | null = null;
@@ -5642,7 +5643,11 @@ function handleEvents(events: GameEvent[]) {
       if (d) hud.flash(`${e.name} è diventato ${d.evoName}!`, "ult");
       if (settings.vibrate) navigator.vibrate?.([30, 40, 90]);
     }
-    else if (e.k === "gigante") giantNews(e);
+    else if (e.k === "entrata") {
+      story.entrata(e);
+      if (settings.vibrate) navigator.vibrate?.([80, 40, 120]);
+      if (world.units.find((u) => u.id === e.id)?.defId === BARRU && annota(profile, "barru-visto", [], diaryNow())) diaryWritten();
+    } else if (e.k === "gigante") giantNews(e);
     else if (e.k === "carovana") caravanNews(e);
     else if (e.k === "barca") isole().onEvent(e);
     else if (e.k === "caduto")
