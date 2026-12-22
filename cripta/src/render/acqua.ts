@@ -124,8 +124,8 @@ const LIQUIDI = {
     float respiro = 0.55 + 0.45 * sin(t * (1.1 + id * 1.6) + id * 20.0 + ru(p * 3.0) * 4.0);
     float fess = 1.0 - smoothstep(0.05, 0.34, d2 - d1);
     vec3 c = mix(vec3(0.05, 0.03, 0.03), diffuse * 0.45, smoothstep(0.35, 1.0, id) * respiro);
-    c = mix(c, mix(diffuse, vec3(1.0, 0.75, 0.3), 0.35 + 0.35 * respiro) * 1.25, fess * (0.55 + 0.45 * respiro));
-    c = mix(c, vec3(0.3, 0.27, 0.26), step(0.84, id) * 0.5 * (1.0 - fess));
+    c = mix(c, mix(diffuse, vec3(1.0, 0.45, 0.06), 0.3 + 0.4 * respiro) * 0.95, fess * (0.55 + 0.45 * respiro));
+    c = mix(c, vec3(0.1, 0.09, 0.09), step(0.88, id) * 0.6 * (1.0 - fess));
     diffuseColor = vec4(c * (0.35 + 0.65 * uVita), diffuseColor.a);`,
   // lava: croste scure che galleggiano e si spaccano, il bianco caldo nelle correnti
   lava: `
