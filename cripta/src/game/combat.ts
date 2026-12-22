@@ -413,7 +413,21 @@ export interface PlayerCtx {
   aim: { x: number; z: number };
   /** seduto su una sedia: ognuno ha la sua (chi si siede è solo chi ha premuto "usa") */
   seat?: { x: number; z: number; face: number; propId: number } | null;
+  /** pozioni e benedizioni: ognuno le sue */
+  run: RunState;
+  /** monete raccolte e non ancora mandate al suo telefono */
+  coins: number;
+  /** livello della zona in cui si trova (vasi, bare, premi) */
+  floor: number;
+  /** la sua opzione "gira verso il nemico" */
+  autoAim: boolean;
 }
+
+/** Quello che il secondo giocatore si porta dietro passando da un mondo all'altro (casa, grotte, torre). */
+const ZAINI = new WeakMap<HeroSlot[], { run: RunState; coins: number; needs: Needs; autoAim: boolean }>();
+
+/** entro questa distanza i due giocatori sono "insieme": monete, esperienza ed effetti valgono per tutti e due */
+export const INSIEME = 30;
 
 export interface Input {
   mx: number;
@@ -602,6 +616,8 @@ export class World {
   sheltered = new Set<HeroSlot[]>();
   /** secondi prima che il secondo giocatore, caduto con tutta la squadra, torni in piedi */
   p2Respawn = 0;
+  /** chi ospita è altrove (il suo eroe qui è solo nascosto sulla soglia) */
+  hostVia = false;
   /** true mentre il mondo sta facendo muovere il secondo giocatore */
   flipped = false;
   /** il letto chiede fino a che ora dormire (casa nostra, non per chi si è unito) */
@@ -615,6 +631,9 @@ export class World {
   props: Prop[] = [];
   private nextId = 1;
   private flow: Int32Array;
+  /** la strada verso il secondo giocatore: chi insegue lui non deve girare verso chi ospita */
+  private flow2: Int32Array | null = null;
+  private flow2T = 0;
   private flowT = 0;
   private aim = { x: 0, z: 1 };
   /** opzioni: gli attacchi si girano da soli verso il nemico più vicino */
@@ -1082,16 +1101,19 @@ export class World {
     if (this.campT > 0) return;
     this.campT = 1;
     const h = this.hero;
+    const h2 = this.p2?.hero;
+    // i campi si ripopolano solo dove nessuno dei due sta guardando
+    const lontani = (x: number, z: number) => dist(h.x, h.z, x, z) > 26 && (!h2 || dist(h2.x, h2.z, x, z) > 26);
     for (const c of this.camps) {
       c.alive = c.alive.filter((id) => this.units.some((u) => u.id === id && !u.dead));
       if (c.alive.length) continue;
       if (c.camp.boss) {
         // rivincita: il boss torna nella sua tana quando è il momento, se l'eroe non è lì a guardare
-        if (this.bossBack?.(c.camp.boss) && dist(h.x, h.z, c.camp.x, c.camp.y) > 26 && !this.sicura(h.x, h.z)) this.fillCamp(c);
+        if (this.bossBack?.(c.camp.boss) && lontani(c.camp.x, c.camp.y) && !this.sicura(h.x, h.z)) this.fillCamp(c);
         continue;
       }
       c.respawn += 1;
-      if (c.respawn >= 75 && dist(h.x, h.z, c.camp.x, c.camp.y) > 26) {
+      if (c.respawn >= 75 && lontani(c.camp.x, c.camp.y)) {
         c.respawn = 0;
         this.fillCamp(c);
       }
@@ -1099,7 +1121,10 @@ export class World {
     this.barruPresence();
     this.placeWanted();
     // il livello della zona in cui si trova l'eroe: scala vasi, bare e premi
-    if (isOverworld(this.d)) this.floor = REGIONS[regionOf(this.d, h.x, h.z)].tier;
+    if (isOverworld(this.d)) {
+      this.floor = REGIONS[regionOf(this.d, h.x, h.z)].tier;
+      if (this.p2 && h2) this.p2.floor = REGIONS[regionOf(this.d, h2.x, h2.z)].tier;
+    }
   }
 
   /** un amico del villaggio accorre in battaglia (storia: amicizia al massimo) */
@@ -1643,6 +1668,8 @@ export class World {
   kill(u: Unit, src: Unit | null) {
     if (u.dead) return;
     if (u.kind === 'compagno') return petDown(this, u);
+    // l'ha battuto l'altro giocatore: passive, monete ed evocati sono i suoi
+    if (u.team === 'mostri' && src?.kind === 'eroe' && src.pteam && this.p2 && src.pteam === this.p2.team) return this.asOwner(src, () => this.kill(u, src));
     u.dead = true;
     u.hp = 0;
     const color = u.team === 'mostri' ? ENEMY_BY_ID[u.defId]?.color ?? '#fff' : '#9fe7ff';
@@ -1672,7 +1699,8 @@ export class World {
     }
     if (u.team !== 'mostri') return;
 
-    this.kills += 1;
+    const ospite = this.flipped ? this.p2!.hero : this.hero;
+    if (!this.p2 || (!this.hostVia && dist(ospite.x, ospite.z, u.x, u.z) < INSIEME)) this.kills += 1;
     this.events.push({ k: 'suono', s: 'morte-mostro' });
     const def = ENEMY_BY_ID[u.defId];
     const region: RegionId = isOverworld(this.d) ? regionOf(this.d, u.x, u.z) : (this.regionHint ?? 'prati');
@@ -1733,12 +1761,15 @@ export class World {
       // i servitori del boss cadono con lui (nel mondo aperto solo quelli vicini)
       for (const o of this.units) if (o.team === 'mostri' && !o.dead && (!this.open || dist(o.x, o.z, u.x, u.z) < 12)) this.kill(o, null);
       // Il boss restituisce la squadra: tutti in piedi.
-      this.team.forEach((s) => {
+      const o = this.p2;
+      const squadre = [this.team];
+      if (o && !o.hero.dead && dist(o.hero.x, o.hero.z, u.x, u.z) < INSIEME) squadre.push(o.team);
+      for (const s of squadre.flat()) {
         if (!s.alive) {
           s.alive = true;
           s.hp = s.stats.hp * 0.5;
         }
-      });
+      }
     }
     void src;
   }
@@ -2942,6 +2973,15 @@ export class World {
       this.flow = bfs(this.d, Math.floor(this.hero.x), Math.floor(this.hero.z), this.open ? 60 : Infinity, this.flowBuf);
     }
 
+    if (!this.p2) this.flow2 = null;
+    else if ((this.flow2T -= dt) <= 0) {
+      // sfasata da quella di sopra: mai due conti nello stesso passo
+      this.flow2T = this.flowT < 0.06 ? 0.12 : 0.25;
+      const n = this.d.w * this.d.h;
+      if (!this.flowBuf2 || this.flowBuf2.dist.length !== n) this.flowBuf2 = { dist: new Int32Array(n), q: new Int32Array(n) };
+      this.flow2 = bfs(this.d, Math.floor(this.p2.hero.x), Math.floor(this.p2.hero.z), this.open ? 60 : Infinity, this.flowBuf2);
+    }
+
     this.updateHero(dt);
     this.stepP2(dt);
     if (this.duel) this.duelTick(dt);
@@ -2974,7 +3014,9 @@ export class World {
     this.units = this.units.filter((u) => !u.dead || u === this.hero || u === h2);
     if (!this.hero.dead) this.team[this.active].hp = this.hero.hp;
 
-    if (this.state === 'gioco' && !this.open && this.stairsOpen && dist(this.hero.x, this.hero.z, this.d.stairs.x + 0.5, this.d.stairs.y + 0.5) < 0.75) {
+    // le scale le prende chi ospita; se qui c'è solo l'amico, lui
+    const chi = this.hostVia ? this.p2?.hero : this.hero;
+    if (this.state === 'gioco' && !this.open && this.stairsOpen && chi && !chi.dead && dist(chi.x, chi.z, this.d.stairs.x + 0.5, this.d.stairs.y + 0.5) < 0.75) {
       this.state = 'scale';
       this.events.push({ k: 'suono', s: 'scale' });
     }
@@ -3376,7 +3418,9 @@ export class World {
     if (useFlow && !this.passa(u, tx, tz)) {
       const cx = Math.floor(u.x);
       const cz = Math.floor(u.z);
-      const here = this.flow[cz * this.d.w + cx];
+      const b = this.p2?.hero;
+      const flow = b && this.flow2 && dist(tx, tz, b.x, b.z) < dist(tx, tz, this.hero.x, this.hero.z) ? this.flow2 : this.flow;
+      const here = flow[cz * this.d.w + cx];
       let best = here < 0 ? Infinity : here;
       let bx = -1;
       let bz = -1;
@@ -3387,7 +3431,7 @@ export class World {
           const nz = cz + oz;
           if (tileAt(this.d, nx, nz) !== FLOOR) continue;
           if (ox && oz && (tileAt(this.d, cx + ox, cz) !== FLOOR || tileAt(this.d, cx, cz + oz) !== FLOOR)) continue;
-          const v = this.flow[nz * this.d.w + nx];
+          const v = flow[nz * this.d.w + nx];
           if (v >= 0 && v < best) {
             best = v;
             bx = nx;
@@ -4236,9 +4280,9 @@ export class World {
       }
       if (n.exhausted && n.sta >= 35) n.exhausted = false;
     }
-    // in due fame e sete le sente solo chi ospita: il secondo giocatore ha la sua bisaccia sul suo telefono.
+    // in due ognuno ha le sue (e chi è in un menu, al riparo, non le consuma).
     // Scendono sempre allo stesso ritmo: correre consuma solo la resistenza.
-    if (!this.safe && !h.dead && !this.flipped) {
+    if (!this.safe && !h.dead && !this.sheltered.has(this.team)) {
       const bh = n.hunger;
       const bt = n.thirst;
       n.hunger = Math.max(0, n.hunger - HUNGER_DRAIN * dt);
@@ -4859,8 +4903,10 @@ export class World {
         p.open = true;
         const take = () => {
           if (p.kind === 'moneta') {
-            // le monete sono di tutti e due: chi si è unito le riceve con lo stato del mondo
+            // vicini: valgono per tutti e due; lontani: solo per chi le raccoglie
             this.coins += p.value;
+            const o = this.p2;
+            if (o && !this.hostVia && dist(this.hero.x, this.hero.z, o.hero.x, o.hero.z) < INSIEME) o.coins += p.value;
             this.events.push({ k: 'suono', s: 'moneta' });
           } else if (p.kind === 'reliquia') {
             this.events.push({ k: 'raccolto', item: p.item ?? '', x: p.x, z: p.z });
@@ -4890,6 +4936,7 @@ export class World {
   /** griglia per la separazione: chiave della cella → unità dentro */
   private sepGrid = new Map<number, Unit[]>();
   private flowBuf: { dist: Int32Array; q: Int32Array } | null = null;
+  private flowBuf2: { dist: Int32Array; q: Int32Array } | null = null;
 
   /**
    * Le unità non si compenetrano. Prima si confrontavano tutte con tutte (centinaia di
@@ -5030,8 +5077,15 @@ export class World {
     const u = this.spawnHero(this.active, x, z);
     u.face = face;
     this.hero = u;
-    for (const m of this.units) if (m.team === 'mostri' && m.awake && !m.boss) (m.awake = false), (m.returning = 6);
+    this.hostVia = false;
+    this.calma();
     this.state = 'gioco';
+  }
+
+  /** I mostri svegli smettono di inseguire; chi sta combattendo con l'altro giocatore continua. */
+  private calma() {
+    const b = this.p2 && !this.p2.hero.dead ? this.p2.hero : null;
+    for (const m of this.units) if (m.team === 'mostri' && m.awake && !m.boss && !(b && dist(m.x, m.z, b.x, b.z) < 16)) (m.awake = false), (m.returning = 6);
   }
 
   /** L'eroe che ha creato un'area: quello del secondo giocatore, se è suo, sennò il primo. */
@@ -5188,7 +5242,11 @@ export class World {
    */
   private flip() {
     const p = this.p2!;
-    const me = { team: this.team, active: this.active, hero: this.hero, input: this.input, swapCd: this.swapCd, attackBuf: this.attackBuf, aim: this.aim, seat: this.seat };
+    const me = { team: this.team, active: this.active, hero: this.hero, input: this.input, swapCd: this.swapCd, attackBuf: this.attackBuf, aim: this.aim, seat: this.seat, run: this.run, coins: this.coins, floor: this.floor, autoAim: this.autoAim };
+    this.run = p.run;
+    this.coins = p.coins;
+    this.floor = p.floor;
+    this.autoAim = p.autoAim;
     this.team = p.team;
     this.active = p.active;
     this.hero = p.hero;
@@ -5234,7 +5292,9 @@ export class World {
   addPlayer2(team: HeroSlot[], active?: number, quiet = false) {
     if (this.p2) this.removePlayer2(true);
     const first = active !== undefined && team[active]?.alive ? active : Math.max(0, team.findIndex((s) => s.alive));
-    this.p2 = { team, active: first, hero: null as unknown as Unit, input: { mx: 0, mz: 0, attack: false, attackTap: false, skill: false, skill2: false, ult: false, swap: null, use: false, potion: false, block: false }, swapCd: 0, attackBuf: 0, aim: { x: 0, z: 1 } };
+    const z = ZAINI.get(team) ?? { run: newRunState(), coins: 0, needs: newNeeds(), autoAim: this.autoAim };
+    this.needsByTeam.set(team, z.needs);
+    this.p2 = { run: z.run, coins: z.coins, autoAim: z.autoAim, floor: this.floor, team, active: first, hero: null as unknown as Unit, input: { mx: 0, mz: 0, attack: false, attackTap: false, skill: false, skill2: false, ult: false, swap: null, use: false, potion: false, block: false }, swapCd: 0, attackBuf: 0, aim: { x: 0, z: 1 } };
     const host = this.hero;
     const spot = this.freeSpotNear(host.x + 1, host.z + 0.6, 0.4);
     this.flip();
@@ -5265,6 +5325,7 @@ export class World {
     this.units = this.units.filter((u) => u !== h);
     if (!quiet) this.events.push({ k: 'boom', x: h.x, z: h.z, r: 1.2, color: '#ffffff' });
     this.sheltered.delete(this.p2.team);
+    ZAINI.set(this.p2.team, { run: this.p2.run, coins: this.p2.coins, needs: this.needsOf(this.p2.team), autoAim: this.p2.autoAim });
     this.p2 = null;
   }
 
@@ -5324,6 +5385,39 @@ export class World {
     });
   }
 
+  /**
+   * Dove si rialza il secondo giocatore: accanto all'amico se combattevano insieme, sennò per conto
+   * suo (nel luogo sicuro più vicino, o all'ingresso se è in un edificio).
+   */
+  private risveglio(io: Unit, amico: Unit): { spot: { x: number; z: number }; conHost: boolean } {
+    if (!amico.dead && !this.hostVia && dist(io.x, io.z, amico.x, amico.z) < 20) return { spot: this.freeSpotNear(amico.x + 1, amico.z + 0.6, 0.4), conHost: true };
+    let x = this.d.start.x + 0.5;
+    let z = this.d.start.y + 0.5;
+    if (this.avamposti) {
+      const { a, d } = piuVicino(io.x, io.z);
+      if (d < dist(io.x, io.z, x, z)) (x = a.x + 0.5), (z = a.y + 1.5);
+    }
+    return { spot: this.freeSpotNear(x, z, 0.4), conHost: false };
+  }
+
+  /** Il secondo giocatore è stato curato (Mirta, la locanda): tutta la sua squadra in piedi e in forze. */
+  curaP2() {
+    if (!this.p2) return;
+    this.flip();
+    try {
+      if (this.hero.dead) {
+        const h = this.hero;
+        for (const t of this.team) t.alive = true;
+        this.units = this.units.filter((u) => u !== h);
+        this.hero = this.spawnHero(this.active, h.x, h.z);
+        this.p2Respawn = 0;
+      }
+      this.rest();
+    } finally {
+      this.flip();
+    }
+  }
+
   /** Il secondo giocatore: si muove, combatte e, se cade con tutta la squadra, torna dopo un po'. */
   private stepP2(dt: number) {
     if (!this.p2) return;
@@ -5338,11 +5432,11 @@ export class World {
             s.faithUsed = false;
           }
           const host = this.p2!.hero;
-          const spot = this.freeSpotNear(host.x + 1, host.z + 0.6, 0.4);
+          const { spot, conHost } = this.risveglio(this.hero, host);
           this.units = this.units.filter((u) => u !== this.hero);
           this.active = 0;
           this.hero = this.spawnHero(0, spot.x, spot.z);
-          accantoABordo(host, this.hero);
+          if (conHost) accantoABordo(host, this.hero);
           this.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 2, color: '#fff1a8' });
           this.events.push({ k: 'testo', x: spot.x, z: spot.z, text: 'Di nuovo in piedi!', color: '#fff1a8' });
         }
@@ -5376,17 +5470,8 @@ export class World {
       h.burn = h.bleed = h.stun = h.freeze = 0;
     }
     this.team[this.active].hp = this.hero.hp;
-    if (this.p2 && !this.flipped) {
-      // anche il secondo giocatore si risveglia accanto al primo
-      const hx = this.hero.x;
-      const hz = this.hero.z;
-      this.flip();
-      this.restoreTeam(hx + 1, hz + 0.6);
-      this.flip();
-      this.p2Respawn = 0;
-    }
     // i mostri che inseguivano tornano a casa
-    for (const u of this.units) if (u.team === 'mostri' && u.awake && !u.boss) (u.awake = false), (u.returning = 6);
+    this.calma();
     this.state = 'gioco';
   }
 }
