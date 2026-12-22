@@ -107,11 +107,14 @@ function suoliTex(): THREE.DataTexture {
 
 // ───────────────────────── terreno e fondale ─────────────────────────
 
+/** oltre questa distanza dalla riva l'acqua è opaca (con un margine: la camera guarda di sbieco) */
+const BUIO = -8;
 const tempoMare = { value: 0 };
 
 /** Il suolo delle isole e della costa, che scende sott'acqua: si disegna solo dove il fondo si vede. */
 function buildTerra(d: OverworldData, m: Mare, group: THREE.Object3D): THREE.Material {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 1 });
+  // Lambert: sabbia e fondale sono opachi e coprono mezzo schermo, il riflesso fisico non si vede e costa
+  const mat = new THREE.MeshLambertMaterial();
   mat.userData.steady = true;
   const suoli = suoliTex();
   mat.onBeforeCompile = (sh) => {
@@ -150,9 +153,10 @@ function buildTerra(d: OverworldData, m: Mare, group: THREE.Object3D): THREE.Mat
           float sotto = smoothstep(-0.2, -1.4, s);
           float alghe = smoothstep(0.50, 0.60, r1.g * 0.6 + r2.r * 0.4) * smoothstep(-1.0, -2.6, s);
           col = mix(col, vec3(0.045, 0.085, 0.055) * (0.7 + tono.b * 0.6), alghe * 0.85);
-          float c1 = texture2D(uRum, vP / 5.2 + vec2(uT * 0.021, uT * 0.013)).a;
-          float c2 = texture2D(uRum, vP / 6.1 - vec2(uT * 0.017, -uT * 0.019)).a;
-          col *= 1.0 + sotto * min(c1, c2) * min(c1, c2) * 2.4;
+          if (sotto > 0.0) {
+            float c1 = min(texture2DLodEXT(uRum, vP / 5.2 + vec2(uT * 0.021, uT * 0.013), 0.0).a, texture2DLodEXT(uRum, vP / 6.1 - vec2(uT * 0.017, -uT * 0.019), 0.0).a);
+            col *= 1.0 + sotto * c1 * c1 * 2.4;
+          }
           diffuseColor.rgb *= col;
         }`,
       );
@@ -184,6 +188,8 @@ function buildTerra(d: OverworldData, m: Mare, group: THREE.Object3D): THREE.Mat
     g.computeVertexNormals();
     const me = new THREE.Mesh(g, mat);
     me.receiveShadow = true;
+    // prima del terreno: quello che copre non si calcola due volte
+    me.renderOrder = -1;
     group.add(me);
   }
 
@@ -217,10 +223,13 @@ function buildTerra(d: OverworldData, m: Mare, group: THREE.Object3D): THREE.Mat
       for (let z = 0; z < nh; z++)
         for (let x = 0; x < nw; x++) {
           const a = z * (nw + 1) + x, b = a + 1, c = a + nw + 1, e = c + 1;
+          // sotto l'acqua profonda il fondo non si vede: non si disegna
+          if (Math.max(s[a], s[b], s[c], s[e]) < BUIO && !m.scogli.some((q) => Math.hypot(q.x - x0 - x, q.z - z0 - z) < q.r + 7)) continue;
           // la diagonale segue la pendenza: la spiaggia non fa dentini
           if (Math.abs(s[a] - s[e]) < Math.abs(s[b] - s[c])) idx.push(a, c, e, a, e, b);
           else idx.push(a, c, b, b, c, e);
         }
+      if (!idx.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('aS', new THREE.Float32BufferAttribute(s, 1));
@@ -327,8 +336,11 @@ void main() {
   float f2 = fract(prof * 0.42 + time * 0.12 + c.g * 1.4);
   float bande = smoothstep(0.80, 0.98, f2) * smoothstep(4.4, 0.9, prof) * (0.25 + rete);
   // creste che si rompono al largo
-  float filo = max(texture2D(tRum, p * vec2(1.0, 0.6) / 4.4 + vec2(time * 0.02, 0.0)).a * 0.7 + e.a * 0.5 - 0.2, 0.0);
-  float rotta = smoothstep(0.09, 0.19, vO.x + (a.r - 0.5) * 0.12) * smoothstep(0.30, 0.66, filo + (c.r - 0.5) * 0.7) * smoothstep(3.0, 7.0, prof);
+  float rotta = 0.0;
+  if (prof > 3.0) {
+    float filo = max(texture2DLodEXT(tRum, p * vec2(1.0, 0.6) / 4.4 + vec2(time * 0.02, 0.0), 0.0).a * 0.7 + e.a * 0.5 - 0.2, 0.0);
+    rotta = smoothstep(0.09, 0.19, vO.x + (a.r - 0.5) * 0.12) * smoothstep(0.30, 0.66, filo + (c.r - 0.5) * 0.7) * smoothstep(3.0, 7.0, prof);
+  }
   float sch = clamp(max(orlo, max(bande, rotta * 0.45)), 0.0, 1.0);
   // pioggia: gocce che punteggiano la superficie
   vec2 cel = floor(p * 5.0);

@@ -636,6 +636,18 @@ export class IsoleVista {
     const pm = new THREE.MeshStandardMaterial({ map: grana, vertexColors: true, roughness: 0.95, shadowSide: THREE.DoubleSide });
     pm.color.setScalar(1.35);
     pm.userData.steady = true;
+    // la chioma che copre chi gioca si dirada (la stessa trama fitta a ogni fotogramma: niente ordinamenti)
+    pm.onBeforeCompile = (sh) => {
+      sh.uniforms.uEroe = this.eroe;
+      sh.vertexShader = 'uniform vec2 uEroe;\nvarying float vCopre;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  vCopre = 0.0;
+  #ifdef USE_INSTANCING
+    vCopre = 1.0 - smoothstep(1.3, 2.4, length(uEroe - instanceMatrix[3].xz + vec2(0.0, 1.8)));
+  #endif`);
+      sh.fragmentShader = 'varying float vCopre;\n' + sh.fragmentShader.replace('#include <map_fragment>', `if (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < vCopre * 0.72) discard;
+#include <map_fragment>`);
+    };
+    pm.customProgramCacheKey = () => 'palma';
     for (const q of m.isole)
       for (const v of [0, 1]) {
         const l = m.palme.filter((p) => Math.hypot(p.x - q.x, p.z - q.y) < q.r + 3 && Math.floor(p.k * 10) % 2 === v);
@@ -715,6 +727,8 @@ export class IsoleVista {
     }
   }
   private palmaMat: THREE.Material;
+  /** dove sta chi gioca: le palme davanti si diradano */
+  readonly eroe = { value: new THREE.Vector2(-99, -99) };
 
   /** la campana dell'isola più vicina suona */
   rintocco(x: number, z: number) {

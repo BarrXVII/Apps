@@ -562,6 +562,41 @@ export interface Ferma extends Ormeggio {
 
 const HERO_Y = 0.055;
 
+const POSATE = new WeakMap<THREE.Object3D, { da: THREE.Object3D; p: THREE.Vector3; r: THREE.Euler; s: THREE.Vector3; giu: THREE.Vector3 }>();
+/** Ai remi servono le mani: arma e scudo stanno coricati sul fondo, ai lati di chi voga, e tornano in mano sbarcando. */
+export function posaArmi(rig: Rig, giu: boolean) {
+  (rig.mani ?? []).forEach((o, i) => {
+    const era = POSATE.get(o);
+    if (!era && !o.parent) return;
+    const prima = era ?? { da: o.parent!, p: o.position.clone(), r: o.rotation.clone(), s: o.scale.clone(), giu: new THREE.Vector3() };
+    if (!giu) {
+      if (!era) return;
+      era.da.add(o);
+      o.position.copy(era.p);
+      o.rotation.copy(era.r);
+      o.scale.copy(era.s);
+      POSATE.delete(o);
+      return;
+    }
+    // punta in avanti e lama di piatto; lo scudo a faccia in su
+    o.rotation.set(-Math.PI / 2, i ? 0 : Math.PI / 2, 0);
+    if (era) {
+      // le armi lunghe vengono rimesse in mano a ogni posa (tieniAsta)
+      o.position.copy(era.giu);
+      return;
+    }
+    const k = rig.body.scale.z;
+    o.scale.multiplyScalar(k);
+    o.position.set(0, 0, 0);
+    o.removeFromParent();
+    const b = new THREE.Box3().setFromObject(o);
+    o.position.set((i ? -0.4 : 0.4) - (b.min.x + b.max.x) / 2, 0.05 - b.min.y, 0.12 - b.min.z);
+    prima.giu.copy(o.position);
+    POSATE.set(o, prima);
+    rig.root.add(o);
+  });
+}
+
 export class BarcheVista {
   private mats: Mats;
   private pool: Barca[] = [];
@@ -666,6 +701,7 @@ export class BarcheVista {
       rig.root.position.copy(mondo);
       rig.root.quaternion.copy(b.root.quaternion);
     } else {
+      posaArmi(rig, false);
       // il salto: un arco dalla riva al posto, raccolti a metà e molleggiati all'arrivo
       const k = Math.min(1, n.t), e = k * k * (3 - 2 * k);
       const v = n.st === 'sale' ? e : 1 - e;
@@ -683,6 +719,7 @@ export class BarcheVista {
       return;
     }
     if (pet) return;
+    posaArmi(rig, true);
     if (ospite) {
       if (rig.legL) rig.legL.rotation.x = -1.4;
       if (rig.legR) rig.legR.rotation.x = -1.35;

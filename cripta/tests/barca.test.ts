@@ -5,6 +5,7 @@ import { FLOOR, tileAt } from '../src/game/dungeon';
 import { BANCO, largo, rivaAt } from '../src/game/mare';
 import { approdo, CHIGLIA } from '../src/game/barca';
 import { applySnap, SnapPacker } from '../src/net/coop';
+import { rideBlock } from '../src/game/cavalcature';
 import { spawnPet } from '../src/game/pets';
 
 const d = overworld();
@@ -43,6 +44,25 @@ function rotta(w: World, x: number, z: number, max = 60, r = 2) {
 }
 
 describe('la barca', () => {
+  it('in barca non si cavalca, e chi arriva in sella smonta salendo', () => {
+    const w = mondo();
+    w.input.sella = 'destriero';
+    gira(w, 2);
+    expect(w.hero.mount?.st).toBe('sella');
+    sali(w);
+    expect(w.hero.nave?.st).toBe('bordo');
+    expect(w.hero.mount).toBeUndefined();
+    expect(rideBlock(w, w.hero)).toMatch(/barca/);
+    w.input.sella = 'destriero';
+    gira(w, 1);
+    expect(w.hero.mount).toBeUndefined();
+    // la richiesta fatta in mare non resta in sospeso fino a riva
+    w.input.barca = 'scendi';
+    gira(w, 2);
+    expect(w.hero.nave).toBeUndefined();
+    expect(w.hero.mount).toBeUndefined();
+  });
+
   it('si sale dal pontile, si voga con peso e si sbarca sulla terra', () => {
     const w = mondo();
     sali(w);

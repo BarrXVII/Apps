@@ -4449,6 +4449,7 @@ function startFishing(scelto?: string) {
     fish,
     window: fishWindow(fish, kg),
     big: sizeK(fish, kg),
+    largo: !!world.hero.nave,
     done: (ok) => {
       if (!ok || !world) {
         modal = false;
@@ -5513,8 +5514,13 @@ function openCoop() {
           // l'amico non risponde: la sua squadra resta ferma e al riparo finché torna
           const pw = p2World();
           if (pw?.p2) {
-            if (lost) pw.sheltered.add(pw.p2.team);
-            else pw.sheltered.delete(pw.p2.team);
+            if (lost) {
+              pw.sheltered.add(pw.p2.team);
+              // l'ultimo comando arrivato non resta premuto: la barca se ne andrebbe da sola
+              const i = pw.p2.input;
+              i.mx = i.mz = 0;
+              i.attack = i.sprint = i.block = false;
+            } else pw.sheltered.delete(pw.p2.team);
           }
           if (lost) {
             scambio().lost();

@@ -98,6 +98,8 @@ function nuova(w: W, h: Unit, x: number, z: number, f: number, neb: boolean): Na
 export function naveInput(w: W) {
   const i = w.input;
   i.attack = i.attackTap = i.skill = i.skill2 = i.ult = i.block = i.dodge = false;
+  // chiedere la cavalcatura in mare non la fa comparire appena si tocca terra
+  i.sella = undefined;
 }
 
 /** Cambio d'eroe o di armi a bordo: chi entra prende il posto di chi esce. */

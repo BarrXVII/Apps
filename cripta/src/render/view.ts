@@ -47,7 +47,7 @@ import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
 import { SeasonFx } from './seasons';
-import { BarcheVista } from './barca';
+import { BarcheVista, posaArmi } from './barca';
 import { barcaDi } from '../game/barca';
 import { FestaFx } from './festa';
 import { CavalliLayer } from './cavalli';
@@ -1840,6 +1840,7 @@ export class GameView {
     L.pioggia = rain;
     this.schiumaCol.copy(L.sky).multiplyScalar(0.7).add(this.luceTmp.copy(L.key).multiplyScalar(0.3));
     mare.frame(dt, this.time, this.camTarget.x, this.camTarget.z, L, this.fogColor);
+    this.ow!.isole?.eroe.value.set(w.hero.x, w.hero.z);
     this.ow!.isole?.frame(dt, this.time, this.camTarget.x, this.camTarget.z, this.night);
     this.barche.notte = this.night;
     this.barche.frame(dt, this.time, w.units, w.hero, this.camTarget.x, this.camTarget.z, this.schiumaCol);
@@ -3673,6 +3674,7 @@ export class GameView {
     // sbarcato: la barca non lo inclina più
     if (v.aBordo && !u.nave && !(u.kind === 'compagno' && this.capoABordo(u, w))) {
       v.aBordo = false;
+      posaArmi(rig, false);
       rig.root.rotation.set(0, v.face, 0);
     }
     if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
