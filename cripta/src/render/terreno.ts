@@ -563,8 +563,9 @@ export function costruisciTerreno(d: OverworldData): Terreno {
   const mappa = new THREE.DataTexture(mappaSuoli(d), d.w, d.h, THREE.RGBAFormat);
   mappa.magFilter = mappa.minFilter = THREE.NearestFilter;
   mappa.needsUpdate = true;
+  // la terra è opaca: basta la luce diffusa, senza il conto dei riflessi per ogni lampada (costa la metà)
   // `map` serve solo a dire che il materiale ha già la sua pittura (niente grana sopra)
-  const mat = new THREE.MeshStandardMaterial({ map: texRumore(), roughness: 1 });
+  const mat = new THREE.MeshLambertMaterial({ map: texRumore() });
   mat.userData.steady = true;
   const uni = {
     uMappa: { value: mappa },

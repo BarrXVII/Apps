@@ -259,7 +259,7 @@ export function rupe(v: number, bordo: boolean): G {
 // ───────────────────────── sottobosco ─────────────────────────
 
 /** Ciuffo d'erba: lame piegate che si aprono a ventaglio. */
-export function ciuffo(n = 5, h = 0.24, w = 0.047): G {
+export function ciuffo(n = 5, h = 0.24, w = 0.052): G {
   const pos: number[] = [];
   for (let i = 0; i < n; i++) {
     const a = i * 2.4;
@@ -281,7 +281,7 @@ export function ciuffo(n = 5, h = 0.24, w = 0.047): G {
       else pos.push(...A, ex, H, ez, ...B);
     }
   }
-  return unisci([tinta(daTriangoli(pos), BIANCO, { giu: 0.68, su: 1.12, grana: 0.08 })]);
+  return unisci([tinta(daTriangoli(pos), BIANCO, { giu: 0.74, su: 1.04, grana: 0.05 })]);
 }
 
 /** Cespuglio: tre cuscini di foglie con i ciuffi fuori sagoma (centro a 0,22 da terra). */
@@ -305,22 +305,25 @@ export function bacche(): G {
 
 /** Fiore: cinque petali sollevati e il cuore giallo. Il gambo e le foglie sono a parte (verdi). */
 export function corolla(): G {
+  // un disco a cinque lobi tutto d'un pezzo: petali larghi che si toccano, niente fessure sottili
+  // tra l'uno e l'altro (a schermo erano più strette di un pixel e lampeggiavano camminando)
   const pos: number[] = [];
+  const p = (q: number, r: number, y: number) => [Math.cos(q) * r, y, Math.sin(q) * r];
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2, b = a + 0.5, c = a - 0.5;
-    const p = (q: number, r: number, y: number) => [Math.cos(q) * r, y, Math.sin(q) * r];
-    pos.push(0, 0, 0, ...p(b + 0.09, 0.085, 0.03), ...p(c - 0.09, 0.085, 0.03), ...p(c - 0.09, 0.085, 0.03), ...p(b + 0.09, 0.085, 0.03), ...p(a, 0.115, 0.015));
+    const a = (i / 5) * Math.PI * 2, n = Math.PI / 5;
+    const V = [p(a - n, 0.078, 0.02), p(a - n * 0.52, 0.132, 0.034), p(a + n * 0.52, 0.132, 0.034), p(a + n, 0.078, 0.02)];
+    for (let k = 0; k < 3; k++) pos.push(0, 0, 0, ...V[k + 1], ...V[k]);
   }
   const g = tinta(daTriangoli(pos), BIANCO, { giu: 0.8, su: 1.15 });
-  const heart = dipingi(new THREE.OctahedronGeometry(0.034, 0).translate(0, 0.02, 0), '#ffd23a', { giu: 0.9, su: 1.3 });
+  const heart = dipingi(new THREE.OctahedronGeometry(0.045, 0).scale(1, 0.7, 1).translate(0, 0.018, 0), '#ffd23a', { giu: 0.9, su: 1.3 });
   return unisci([g, heart]);
 }
 export function stelo(): G {
-  const parts = [ramo([[0, 0, 0], [0.01, 0.1, 0], [0, 0.2, 0]], [0.014, 0.012, 0.01], 3)];
+  const parts = [ramo([[0, 0, 0], [0.01, 0.1, 0], [0, 0.2, 0]], [0.02, 0.018, 0.016], 3)];
   const pos: number[] = [];
   for (let i = 0; i < 3; i++) {
     const a = i * 2.1;
-    pos.push(...foglia(0, 0.02, 0, Math.cos(a) * 0.1, 0.07, Math.sin(a) * 0.1, 0.022));
+    pos.push(...foglia(0, 0.02, 0, Math.cos(a) * 0.1, 0.06, Math.sin(a) * 0.1, 0.034));
   }
   parts.push(daTriangoli(pos));
   return unisci(parts.map((g) => tinta(g, BIANCO, { giu: 0.7, su: 1.1 })));

@@ -6,7 +6,8 @@ import type { PostLook } from './pixel';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { creaFiamma, tempoFiamme } from './fiamma';
-import { campioniGrotta } from './grotta';
+import { campioniGrotta, preparaGrotta } from './grotta';
+import { generateInterior } from '../game/interiors';
 import { campioniLiquidi } from './acqua';
 import { QuestMarker, type QuestGoal } from './questmark';
 import { houseShopInfo } from '../game/shops';
@@ -1463,11 +1464,32 @@ export class GameView {
     this.shadowDirty = true;
   }
 
+  private vicina: { d: HouseData; fatta: boolean } | null = null;
+  private vicinaT = 0;
+  /** A pochi passi da una grotta la si costruisce, due millisecondi per fotogramma: entrando è già lì. */
+  private preparaVicina(x: number, z: number, dt: number) {
+    if (!this.owData) return;
+    if (this.time >= this.vicinaT || this.time < this.vicinaT - 1) {
+      this.vicinaT = this.time + 0.4;
+      let best: OverworldData['buildings'][number] | null = null, bd = 26;
+      for (const b of this.owData.buildings) {
+        if (b.kind !== 'grotta') continue;
+        const q = Math.hypot(b.door.x - x, b.door.y - z);
+        if (q < bd) (bd = q), (best = b);
+      }
+      if (!best) this.vicina = null;
+      else if (this.vicina?.d.bld !== best.id) this.vicina = { d: generateInterior(best, false, true), fatta: false };
+    }
+    if (this.vicina && !this.vicina.fatta) this.vicina.fatta = preparaGrotta(this.vicina.d, (c) => this.flame(c), Math.max(2, Math.min(12, dt * 120)));
+  }
+
   /** Esce di casa: via l'interno, torna il mondo aperto così com'era. */
   leaveHouse() {
     if (!this.house || !this.outside) return;
     this.clearGame();
     this.house.group.removeFromParent();
+    // la grotta appena lasciata si stacca e resta pronta per il rientro
+    for (const g of this.house.group.children.filter((o) => o.userData.grotta)) g.removeFromParent();
     this.house.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh && !(o as THREE.Points).isPoints) return;
@@ -1624,6 +1646,7 @@ export class GameView {
     const n = this.night;
     this.sky.update(dt, this.camTarget.x, this.camTarget.z, this.time, false);
     this.ow.mondo.animate(this.time, dt, this.camTarget.x, this.camTarget.z);
+    this.preparaVicina(this.camTarget.x, this.camTarget.z, dt);
     const L = this.sky.look();
     // colori riusati: nessun oggetto nuovo a ogni fotogramma
     const C = (this.skyCols ??= { t: new THREE.Color(), a: new THREE.Color(), haze: new THREE.Color('#a8b8c8'), dusk: new THREE.Color('#d8865a'), night: new THREE.Color('#0a0f1e'), flash: new THREE.Color('#e8f0ff'), hemiN: new THREE.Color('#5a6ab0'), sunD: new THREE.Color('#ff9a5a') });
@@ -3080,7 +3103,7 @@ export class GameView {
     snap.y = Math.round(snap.y / step) * step;
     snap.applyMatrix4(this.sunRot);
     this.shadowAge += real;
-    if (this.sun.castShadow && (this.shadowAge > 6 || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
+    if (this.sun.castShadow && ((this.shadowAge > 6 && !this.house) || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowAge = 0;
       this.shadowDirty = false;

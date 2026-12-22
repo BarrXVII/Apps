@@ -56,13 +56,24 @@ export function stileDi(nome = ''): StileGrotta {
 // ───────────────────────── texture ─────────────────────────
 
 function tela(w: number, h: number, seed: number, f: (x: number, y: number) => number, warm = 0.03): THREE.CanvasTexture {
+  return finisci(telaPassi(w, h, seed, f, warm));
+}
+/** porta in fondo un lavoro a passi */
+function finisci<T>(g: Generator<void, T>): T {
+  for (;;) {
+    const q = g.next();
+    if (q.done) return q.value;
+  }
+}
+function* telaPassi(w: number, h: number, seed: number, f: (x: number, y: number) => number, warm = 0.03): Generator<void, THREE.CanvasTexture> {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d')!;
   const im = g.createImageData(w, h);
   void seed;
-  for (let y = 0; y < h; y++)
+  for (let y = 0; y < h; y++) {
+    if (y % 8 === 7) yield;
     for (let x = 0; x < w; x++) {
       const v = Math.max(0, Math.min(1, f(x, y)));
       const i = (y * w + x) * 4;
@@ -71,6 +82,7 @@ function tela(w: number, h: number, seed: number, f: (x: number, y: number) => n
       im.data[i + 2] = v * 255 * (1 - warm);
       im.data[i + 3] = 255;
     }
+  }
   g.putImageData(im, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -124,7 +136,7 @@ const sassi = (px: Float32Array, M: number, quanti: number, grossi: number, r: (
 
 /** Le pareti: 8 caselle prima di ripetersi, ognuna con la sua roccia. Si dipinge solo quella che serve. */
 const pareti = new Map<Trama, THREE.Texture>();
-function parete(k: Trama): THREE.Texture {
+function* parete(k: Trama): Generator<void, THREE.Texture> {
   const c0 = pareti.get(k);
   if (c0) return c0;
   const M = 256;
@@ -269,7 +281,7 @@ function parete(k: Trama): THREE.Texture {
       return v;
     };
   }
-  const t = tela(M, M, 91, f);
+  const t = yield* telaPassi(M, M, 91, f);
   pareti.set(k, t);
   return t;
 }
@@ -319,8 +331,19 @@ const liscia = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Costruisce la grotta della pianta `d` dentro `group`. */
-export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: string) => THREE.Mesh, st: StileGrotta = stileDi(d.name)): VistaGrotta {
+/** lato dei riquadri in cui si divide la grotta: fuori dallo schermo non si disegnano */
+const RIQ = 12;
+
+/** Costruisce la grotta della pianta `d` dentro `group`, tutta in una volta. */
+export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: string) => THREE.Mesh, st?: StileGrotta): VistaGrotta {
+  return finisci(grottaPassi(d, group, flameFn, st));
+}
+
+/**
+ * La stessa cosa a passi di pochi millisecondi: chi chiama va avanti un po' per fotogramma mentre
+ * l'eroe si avvicina all'ingresso, così entrare non ferma il gioco.
+ */
+export function* grottaPassi(d: HouseData, group: THREE.Group, flameFn: (c: string) => THREE.Mesh, st: StileGrotta = stileDi(d.name)): Generator<void, VistaGrotta> {
   const W = d.w, H = d.h;
   const r = seeded(977 + (d.bld ?? 0) * 131);
   const vista: VistaGrotta = { fiamme: [], vivi: [] };
@@ -462,7 +485,8 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
     const serve = new Uint8Array(W * H);
     for (const [x, y] of orli[0]) for (let b = Math.max(0, y - 5); b <= Math.min(H - 1, y + 5); b++) serve.fill(1, b * W + Math.max(0, x - 5), b * W + Math.min(W, x + 6));
     const X = new Float32Array(nx * nz), Y = new Float32Array(nx * nz), Z = new Float32Array(nx * nz), D = new Float32Array(nx * nz).fill(9);
-    for (let j = 0; j < nz; j++)
+    for (let j = 0; j < nz; j++) {
+      if (j % 3 === 2) yield;
       for (let i = 0; i < nx; i++) {
         const p = j * nx + i;
         const x = i * S, z = j * S;
@@ -490,8 +514,15 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
           Z[p] += nn(x, z + 9, 2.3) * 0.16;
         }
       }
-    const ripide = { p: [] as number[], n: [] as number[], c: [] as number[], u: [] as number[], l: [] as number[] };
-    const piane = { p: [] as number[], n: [] as number[], c: [] as number[], u: [] as number[], l: [] as number[] };
+    }
+    type Balla = { p: number[]; n: number[]; c: number[]; u: number[]; l: number[] };
+    const ripide = new Map<number, Balla>(), piane = new Map<number, Balla>();
+    const balla = (m: Map<number, Balla>, x: number, z: number) => {
+      const k = Math.floor(z / RIQ) * 64 + Math.floor(x / RIQ);
+      let b = m.get(k);
+      if (!b) m.set(k, (b = { p: [], n: [], c: [], u: [], l: [] }));
+      return b;
+    };
     superficie = (x, z) => Y[Math.max(0, Math.min(nz - 1, Math.round(z * N))) * nx + Math.max(0, Math.min(nx - 1, Math.round(x * N)))];
     // normali dolci, mescolate a quelle delle facce: la parete è una, ma resta scolpita
     const dolci = new Float32Array(nx * nz * 3);
@@ -512,7 +543,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
       my /= l;
       mz /= l;
       const ripida = my < 0.72;
-      const B = ripida ? ripide : piane;
+      const B = balla(ripida ? ripide : piane, (X[a] + X[b] + X[q]) / 3, (Z[a] + Z[b] + Z[q]) / 3);
       const dm = (D[a] + D[b] + D[q]) / 3;
       const buio = 1 - liscia(1.5, 4, dm);
       // coordinate: sulle pareti la u corre lungo la faccia e la v è la quota (gli strati sono in piano)
@@ -538,7 +569,9 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
         B.c.push(c.r * m, c.g * m, c.b * m);
       }
     };
-    for (let j = 0; j + 1 < nz; j++)
+    yield;
+    for (let j = 0; j + 1 < nz; j++) {
+      if (j % 4 === 3) yield;
       for (let i = 0; i + 1 < nx; i++) {
         const a = j * nx + i, b = a + 1, e = a + nx, f = e + 1;
         const m = Math.min(D[a], D[b], D[e], D[f]);
@@ -551,23 +584,33 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
           tri(a, f, b);
         }
       }
+    }
     const mappa = mappaLuci();
     luciTex = mappa.tex;
-    for (const [B, tex] of [[ripide, parete(st.trama)], [piane, T.piano]] as const) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2));
-      g.setAttribute('uv1', new THREE.Float32BufferAttribute(B.l, 2));
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: st.segni.includes('ghiaccio') ? 0.45 : 0.92, lightMap: mappa.tex, lightMapIntensity: 5 }));
-      m.castShadow = B === ripide;
-      m.receiveShadow = true;
-      metti(m);
+    const trama = yield* parete(st.trama);
+    const lucida = st.segni.includes('ghiaccio');
+    const opaco = (map: THREE.Texture): THREE.Material => (lucida ? new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.45, lightMap: mappa.tex, lightMapIntensity: 5 }) : new THREE.MeshLambertMaterial({ map, vertexColors: true, lightMap: mappa.tex, lightMapIntensity: 5 }));
+    for (const [M, tex] of [[ripide, trama], [piane, T.piano]] as const) {
+      const mt = opaco(tex);
+      for (const B of M.values()) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(B.n, (v) => Math.round(v * 127)), 3, true));
+        g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(B.c, (v) => Math.min(65535, Math.round(v * 65535))), 3, true));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2));
+        g.setAttribute('uv1', new THREE.Float32BufferAttribute(B.l, 2));
+        g.computeBoundingSphere();
+        const m = new THREE.Mesh(g, mt);
+        m.castShadow = M === ripide;
+        m.receiveShadow = true;
+        metti(m);
+        yield;
+      }
     }
 
     // ── il pavimento: rilievo leggero, terra e pietra a chiazze, più scuro contro la roccia
-    const P: number[] = [], C: number[] = [], U: number[] = [], U1: number[] = [], I: number[] = [];
+    const P: number[] = [], C: number[] = [], U: number[] = [], U1: number[] = [];
+    const indici = new Map<number, number[]>();
     const Q = 3, SQ = 1 / Q, fx = W * Q + 1;
     const id = new Int32Array(fx * (H * Q + 1)).fill(-1);
     const terra = new THREE.Color(st.terra), pietra = new THREE.Color(st.pietra), fondo = new THREE.Color(st.acqua?.fondo ?? '#000000');
@@ -588,28 +631,42 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
       U1.push(x / W, z / H);
       return (id[k] = P.length / 3 - 1);
     };
-    for (let y = 0; y < H; y++)
+    for (let y = 0; y < H; y++) {
+      if (y % 3 === 2) yield;
       for (let x = 0; x < W; x++) {
         if (!vicino(x, y)) continue;
+        const k = Math.floor(y / RIQ) * 64 + Math.floor(x / RIQ);
+        let I = indici.get(k);
+        if (!I) indici.set(k, (I = []));
         for (let j = 0; j < Q; j++)
           for (let i = 0; i < Q; i++) {
             const a = vert(x * Q + i, y * Q + j), b = vert(x * Q + i + 1, y * Q + j), e = vert(x * Q + i, y * Q + j + 1), f = vert(x * Q + i + 1, y * Q + j + 1);
             I.push(a, e, b, b, e, f);
           }
       }
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
     g.setAttribute('uv1', new THREE.Float32BufferAttribute(U1, 2));
-    g.setIndex(I);
+    g.setIndex([...indici.values()].flat());
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: T.suolo, vertexColors: true, roughness: 0.95, lightMap: mappa.tex, lightMapIntensity: 5 }));
-    m.receiveShadow = true;
-    metti(m);
+    yield;
+    // i riquadri usano gli stessi vertici: cambia solo quali triangoli disegnano
+    const mp = opaco(T.suolo);
+    for (const [k, I] of indici) {
+      const q = new THREE.BufferGeometry();
+      for (const n of Object.keys(g.attributes)) q.setAttribute(n, g.getAttribute(n));
+      q.setIndex(I);
+      q.boundingSphere = new THREE.Sphere(new THREE.Vector3(((k % 64) + 0.5) * RIQ, 0, (Math.floor(k / 64) + 0.5) * RIQ), RIQ * 0.75);
+      const m = new THREE.Mesh(q, mp);
+      m.receiveShadow = true;
+      metti(m);
+    }
 
-    decora();
-    mappa.cuoci();
+    yield* decora();
+    yield* mappa.cuoci();
   }
 
   // ── acqua delle pozze: la stessa superficie viva dei laghi
@@ -643,8 +700,11 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
   }
 
   // ── si fondono i pezzi: roccia e legno, luci, uno per colore di ciò che brilla
-  const solido = F.mesh(condivisiMat().solido);
-  if (solido) metti(solido);
+  yield;
+  for (const m of F.riquadri(condivisiMat().solido, RIQ)) {
+    metti(m);
+    yield;
+  }
   const lm = L.mesh(luceMat());
   if (lm) metti(lm);
   for (const [c, f] of accesi) {
@@ -673,10 +733,11 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
     tex.magFilter = tex.minFilter = THREE.LinearFilter;
     tex.channel = 1;
     // la mappa vista dall'alto: la riga 0 è il fondo della grotta (z = 0)
-    const cuoci = () => {
+    const cuoci = function* (): Generator<void, void> {
       const acc = new Float32Array(w * h * 3);
       for (const l of luci) {
         const R = l.r;
+        yield;
         for (let j = Math.max(0, Math.floor((l.z - R) * Q)); j < Math.min(h, (l.z + R) * Q); j++)
           for (let i = Math.max(0, Math.floor((l.x - R) * Q)); i < Math.min(w, (l.x + R) * Q); i++) {
             const x = (i + 0.5) / Q, z = (j + 0.5) / Q;
@@ -702,7 +763,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
 
   // ───────────────────────── arredo ─────────────────────────
 
-  function decora() {
+  function* decora(): Generator<void, void> {
     const P = { giu: 0.55, su: 1.2, grana: 0.1 };
     const roccia = st.roccia[1], rocciaL = st.roccia[0], rocciaO = st.roccia[2];
     const ha = (s: StileGrotta['segni'][number]) => st.segni.includes(s);
@@ -774,6 +835,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
         luce(b.x + b.dx * 0.3, b.z + b.dz * 0.3, '#ffa858', 4.8, 2.8);
       }, undefined, 6.5);
     // cristalli: grappoli grandi piantati nella parete, che accendono la roccia attorno
+    yield;
     pesca(Math.round(13 * st.quantiCristalli), (b, i) => {
       const c = st.cristalli[i % st.cristalli.length];
       const f = acceso(c);
@@ -792,6 +854,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
       aloni.push({ x: b.x, y: 0.5 * g, z: b.z, c: new THREE.Color(c), s: 1 });
     }, undefined, 3.2);
     // funghi luminosi a famiglie, di tutte le taglie
+    yield;
     pesca(Math.round(15 * st.quantiFunghi), (b, i) => {
       const c = st.funghi[i % st.funghi.length];
       const f = acceso(c);
@@ -809,6 +872,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
       aloni.push({ x: b.x, y: 0.28, z: b.z, c: new THREE.Color(c), s: 0.6 });
     }, undefined, 2.4);
 
+    yield;
     if (ha('muschio'))
       pesca(16, (b) => {
         // tendine di muschio che pendono dalle sporgenze
@@ -818,6 +882,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
           F.pezzo(tornito([[0, -l], [0.03, -l * 0.6], [0.045, -0.05], [0, 0.02]], 4), b.x + b.dz * u + b.dx * 0.03, h, b.z + b.dx * u + b.dz * 0.03, k % 2 ? st.cima : '#' + new THREE.Color(st.cima).multiplyScalar(0.7).getHexString(), { p: { giu: 0.7, su: 1.2 } });
         }
       }, (b) => b.alto, 1.8);
+    yield;
     if (ha('radici'))
       pesca(9, (b, i) => {
         // radici che scendono lungo la parete e si allargano a terra
@@ -829,6 +894,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
           F.pezzo(ramo([q(0.5, h, 0), q(0.08, h * 0.62, 0.1), q(-0.02, h * 0.28, -0.06), q(-0.16, 0.03, 0.12), q(-0.42 - r() * 0.3, -0.02, 0.2)], [s, s * 1.1, s * 0.9, s * 0.7, 0.012], 6), b.x, 0, b.z, i % 2 ? '#6e5236' : '#5a432c', { f: 'legno', p: { giu: 0.6, su: 1.15 } });
         }
       }, (b) => b.alto && b.dz >= 0, 3);
+    yield;
     if (ha('ossa'))
       pesca(7, (b) => {
         F.pezzo(masso(5, 0.14, 0.13, 0.15, 18), b.x, 0.13, b.z, '#d8ccb0', { ry: r() * 6, p: P });
@@ -839,6 +905,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
           F.pezzo(ramo([[-0.17, 0, 0], [0, 0.015, 0], [0.17, 0, 0]], [0.028, 0.02, 0.028], 6), b.x + Math.cos(k * 2.1) * 0.28, 0.03, b.z + Math.sin(k * 2.1) * 0.24, '#d0c4a6', { ry: a, p: P });
         }
       }, undefined, 3);
+    yield;
     if (ha('miniera')) {
       // armature di legno contro le pareti, lanterne, un carrello pieno di cristalli e i binari
       pesca(7, (b) => {
@@ -881,6 +948,7 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
         luce(x, z, c, 2.6, 1.8);
       }, (b) => !b.dz || b.dz > 0, 6);
     }
+    yield;
     if (ha('costole')) {
       // la carcassa del verme antico: archi di costole che escono dalla parete e una vertebra
       pesca(6, (b, i) => {
@@ -892,11 +960,13 @@ export function costruisciGrotta(d: HouseData, group: THREE.Group, flameFn: (c: 
         F.pezzo(masso(i + 2, 0.24, 0.17, 0.2, 15), b.x + b.dx * 0.1, 0.06, b.z + b.dz * 0.1, '#dccca4', { p: P });
       }, (b) => b.alto, 5);
     }
+    yield;
     if (ha('sabbia'))
       pesca(20, (b) => {
 const q = 0.55 + r() * 0.5;
         F.pezzo(tornito([[q, -0.05], [q * 0.8, 0.03], [q * 0.45, 0.13], [q * 0.16, 0.19], [0, 0.2]], 14), b.x - b.dx * 0.1, 0, b.z - b.dz * 0.1, st.terra, { p: { giu: 0.95, su: 1.15, grana: 0.04 } });
       }, undefined, 1.8);
+    yield;
     if (ha('lava')) {
       // fenditure sottili di lava nella parete e lungo i bordi: luce, non pericolo
       pesca(16, (b, i) => {
@@ -922,6 +992,7 @@ const q = 0.55 + r() * 0.5;
         luce(x, z, '#ff8a3a', 4.6, 3);
       }, undefined, 6);
     }
+    yield;
     if (ha('urne'))
       pesca(12, (b, i) => {
         for (let k = 0; k < 3; k++) {
@@ -930,6 +1001,7 @@ const q = 0.55 + r() * 0.5;
           F.pezzo(g, b.x + b.dz * (k - 1) * 0.36, k === 2 && i % 3 === 0 ? 0.13 : 0, b.z + b.dx * (k - 1) * 0.36, ['#6a4a42', '#4c464e', '#7a6a5a'][k], { rz: k === 2 && i % 3 === 0 ? 1.45 : 0, ry: r() * 6, p: { giu: 0.6, su: 1.25 } });
         }
       }, undefined, 2.6);
+    yield;
     if (ha('ghiaccio'))
       pesca(18, (b, i) => {
         // colate di ghiaccio sulla parete e lame che escono da terra
@@ -940,6 +1012,7 @@ const q = 0.55 + r() * 0.5;
         }
         if (i % 3 === 0) luce(b.x, b.z, '#8adcff', 3.4, 1.4);
       }, undefined, 2);
+    yield;
     if (ha('canne'))
       pesca(16, (b) => {
         for (let k = 0; k < 5; k++) {
@@ -947,6 +1020,7 @@ const q = 0.55 + r() * 0.5;
           F.pezzo(ramo([[0, 0, 0], [Math.cos(a) * 0.04, h * 0.6, Math.sin(a) * 0.04], [Math.cos(a) * 0.16, h, Math.sin(a) * 0.16]], [0.018, 0.014, 0.004], 4), b.x + Math.cos(a) * 0.12, 0, b.z + Math.sin(a) * 0.12, k % 2 ? '#6a9a62' : '#4e7e58', { p: { giu: 0.5, su: 1.3 } });
         }
       }, undefined, 2);
+    yield;
     if (ha('funghi-giganti'))
       pesca(9, (b, i) => {
         const c = st.funghi[i % st.funghi.length];
@@ -962,6 +1036,7 @@ const q = 0.55 + r() * 0.5;
         luce(x + b.dx * 0.4, z + b.dz * 0.4, c, 4.2, 2.4);
         aloni.push({ x: x + b.dx * 0.2, y: h, z: z + b.dz * 0.2, c: new THREE.Color(c), s: 0.8 });
       }, undefined, 3.4);
+    yield;
     if (ha('raggi'))
       pesca(6, (b, i) => {
         // buchi nella volta: un raggio di sole che cade, con l'erba e i fiori dove arriva
@@ -982,6 +1057,7 @@ const q = 0.55 + r() * 0.5;
         }
       }, undefined, 5);
     // sassi e detriti lungo i bordi
+    yield;
     pesca(34, (b) => {
       for (let k = 0; k < 3; k++) F.pezzo(masso(Math.floor(b.x * 9 + k * 5), 0.09 + r() * 0.13, 0.07 + r() * 0.07, 0.09 + r() * 0.1, 11), b.x + (r() - 0.5) * 0.55, 0.02, b.z + (r() - 0.5) * 0.5, k ? rocciaO : roccia, { f: 'pietra', ry: k, k: 0.85, p: P });
     }, undefined, 1.1);
@@ -1001,6 +1077,7 @@ export function campioniGrotta(): THREE.Object3D[] {
   luci.needsUpdate = true;
   const ms: THREE.Material[] = [
     new THREE.MeshStandardMaterial({ map: T.suolo, vertexColors: true, lightMap: luci }),
+    new THREE.MeshLambertMaterial({ map: T.suolo, vertexColors: true, lightMap: luci }),
     new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#ffffff' }),
     new THREE.MeshStandardMaterial({ map: T.suolo }),
   ];
@@ -1014,4 +1091,62 @@ export function campioniGrotta(): THREE.Object3D[] {
   out.push(new THREE.Mesh(q, materialeAcqua('#000000', '#ffffff', luci, 1, 1)), new THREE.Points(q, new THREE.PointsMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
   out.push(new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
   return out;
+}
+
+// ───────────────────────── grotte preparate in anticipo ─────────────────────────
+
+interface Pronta {
+  chiave: string;
+  group: THREE.Group;
+  passi: Generator<void, VistaGrotta>;
+  vista: VistaGrotta | null;
+}
+/** al più due grotte tenute da parte: quella dove si sta per entrare e l'ultima visitata */
+const pronte: Pronta[] = [];
+const chiaveDi = (d: HouseData) => `${d.bld ?? ''}:${d.name ?? ''}`;
+
+function butta(p: Pronta) {
+  p.group.removeFromParent();
+  p.group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.geometry) return;
+    if (!m.geometry.userData.shared) m.geometry.dispose();
+    for (const mm of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (mm.userData.shared) continue;
+      (mm as THREE.MeshStandardMaterial).lightMap?.dispose();
+      mm.dispose();
+    }
+  });
+}
+
+function trova(d: HouseData, flameFn: (c: string) => THREE.Mesh): Pronta {
+  const chiave = chiaveDi(d);
+  const i = pronte.findIndex((p) => p.chiave === chiave);
+  let p = i >= 0 ? pronte.splice(i, 1)[0] : null;
+  if (!p) {
+    const group = new THREE.Group();
+    p = { chiave, group, passi: grottaPassi(d, group, flameFn), vista: null };
+  }
+  pronte.unshift(p);
+  while (pronte.length > 2) butta(pronte.pop()!);
+  return p;
+}
+
+/** Manda avanti per `ms` la grotta `d`; vero quando è finita. Da chiamare avvicinandosi all'ingresso. */
+export function preparaGrotta(d: HouseData, flameFn: (c: string) => THREE.Mesh, ms = 2.5): boolean {
+  const p = trova(d, flameFn);
+  const t = performance.now();
+  while (!p.vista && performance.now() - t < ms) {
+    const q = p.passi.next();
+    if (q.done) p.vista = q.value;
+  }
+  return !!p.vista;
+}
+
+/** La grotta `d`, pronta o da finire adesso. Chi esce la stacca soltanto: resta buona per il rientro. */
+export function prendiGrotta(d: HouseData, flameFn: (c: string) => THREE.Mesh): { group: THREE.Group; vista: VistaGrotta } {
+  preparaGrotta(d, flameFn, Infinity);
+  const p = pronte[0];
+  p.group.userData.grotta = true;
+  return { group: p.group, vista: p.vista! };
 }
