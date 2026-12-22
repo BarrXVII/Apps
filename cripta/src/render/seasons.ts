@@ -405,6 +405,7 @@ uniform vec3 uSeasonDotB;
     const bianco = this.neve * giorno;
     R.bloomThr += bianco * 0.75;
     R.bloom *= 1 - bianco * 0.45;
+    R.rays *= 1 - bianco * 0.75;
     R.keyI *= 1 - bianco * 0.12;
     fog.lerp(this.col.c.set(A.foschia).lerp(this.col.d.set(B.foschia), v.k), (A.foschiaK + (B.foschiaK - A.foschiaK) * v.k) * this.qui * (1 - R.moon * 0.85));
   }
@@ -444,6 +445,32 @@ uniform vec3 uSeasonDotB;
     this.snap = false;
     this.fogliame.frame(temperate ? v : null, dt, hx, hz, t, night, this.neve, passi, leggero);
     this.arredi.frame(v, this.snow, dt, hx, hz, t);
+  }
+
+  /**
+   * Un esemplare per ogni variante di shader del mondo già agganciato alle stagioni: con i pezzi di
+   * prova di overworld.ts copre anche ciò che sta lontano da dove si comincia.
+   */
+  provini(root: THREE.Object3D): THREE.Object3D[] {
+    const out = new Map<string, THREE.Object3D>();
+    root.traverse((o) => {
+      const m = o as THREE.InstancedMesh;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      this.innevabile(o);
+      if (!m.isMesh || !mat?.userData?.seasonPatched) return;
+      const k = [mat.type, !!mat.map, mat.vertexColors, mat.flatShading, mat.side, mat.transparent, mat.alphaTest, !!mat.emissiveMap, mat.customProgramCacheKey(), !!m.isInstancedMesh, !!m.instanceColor, m.receiveShadow, !!m.geometry.attributes.uv, !!m.geometry.attributes.color].join('|');
+      if (out.has(k)) return;
+      const c = m.isInstancedMesh ? new THREE.InstancedMesh(m.geometry, mat, 1) : new THREE.Mesh(m.geometry, mat);
+      if (m.isInstancedMesh) {
+        (c as THREE.InstancedMesh).setMatrixAt(0, new THREE.Matrix4());
+        if (m.instanceColor) (c as THREE.InstancedMesh).setColorAt(0, new THREE.Color('#888888'));
+      }
+      c.castShadow = m.castShadow;
+      c.receiveShadow = m.receiveShadow;
+      c.frustumCulled = false;
+      out.set(k, c);
+    });
+    return [...out.values()];
   }
 
   /** Un pezzo per ogni materiale nuovo: li compila il giro di preparazione della vista. */

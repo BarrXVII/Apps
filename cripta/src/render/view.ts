@@ -1920,6 +1920,7 @@ export class GameView {
       this.seasonFx.innevabile(o);
       g.add(o);
     }
+    if (this.ow) for (const o of this.seasonFx.provini(this.ow.group)) g.add(o);
     for (const o of this.seasonFx.warmObjects()) g.add(o);
     if (this.owData) for (const o of this.festaFx.warmObjects(this.owData)) g.add(o);
     // oggetti a terra: bastano le forme, i materiali sono quelli del mondo costruito
@@ -1966,6 +1967,8 @@ export class GameView {
         c.userData.steady = steady;
         g.add((c as THREE.SpriteMaterial).isSpriteMaterial ? new THREE.Sprite(c as THREE.SpriteMaterial) : new THREE.Mesh(wq, c));
       }
+    // vetri e veli dei personaggi (senza grana): entrando in locanda si compilavano lì per lì
+    g.add(new THREE.Mesh(wq, new THREE.MeshStandardMaterial({ transparent: true })));
     g.children.forEach((c, i) => c.position.set((i % 8) * 0.01, 0, Math.floor(i / 8) * 0.01));
     g.scale.setScalar(0.002);
     g.position.set(x, 0.5, z);
