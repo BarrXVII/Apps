@@ -13,6 +13,7 @@ import { materialeLiquido } from './acqua';
 import { tappeto } from './interni';
 import { glowMat as alonM, glowTex } from './fxtex';
 import { costruisciTerreno, SFRANGIA, texRumore } from './terreno';
+import { buildStable } from './stalla';
 import { VEDETTA_SIDE } from '../game/vedetta';
 import { barkTex, leafTex, needleTex, rockTex } from './worldtex';
 
@@ -1699,6 +1700,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const nuovo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
   // la Torre di Guardia del villaggio, con la terrazza e le panchine panoramiche in cima
   const torre = buildWatchtower(d, group, { lamps, houses: houseFades }, flame);
+  // la stalla di Ulderico
+  const stalla = buildStable(d, group, { lamps, houses: houseFades }, flame);
   // il mondo fermo non trema e non si deforma come i personaggi: niente sfarfallio
   group.traverse((ob) => {
     const m = (ob as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -1709,6 +1712,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     animate(t, dt, cx, cz) {
       nuovo.animate(t, dt, cx, cz);
       torre.animate(t, dt, cx, cz);
+      stalla.animate(t, dt, cx, cz);
     },
   };
   const campioni = () => {

@@ -92,6 +92,17 @@ const LIQUIDI = {
     c = mix(c, mix(diffuse, vec3(1.0), 0.45) * 0.85, step(0.62, gr(g + floor(t * (0.5 + gr(g) * 0.5) + gr(g + 3.1) * 7.0) * 0.37)) * step(abs(b), 0.1) * (1.0 - k));
     c *= 1.0 - 0.45 * smoothstep(0.75, 1.0, rr);
     diffuseColor = vec4(c, diffuseColor.a);`,
+  // vasca, botte, abbeveratoio: acqua ferma e fonda, il cielo che ci dondola sopra
+  vasca: `
+    vec2 p = floor(vec2(vL.x, vL.y - vL.z) * 36.0) / 36.0;
+    vec2 q = p * 2.3 + uFase;
+    float n = ru(q + vec2(t * 0.16, sin(t * 0.5) * 0.3)) * 0.55 + ru(q * 2.7 - vec2(t * 0.2, t * 0.13)) * 0.45;
+    float riga = 1.0 - smoothstep(0.0, 0.055, abs(n - 0.52));
+    vec3 c = mix(diffuse * 0.16, diffuse * 0.5, smoothstep(0.3, 0.75, n));
+    c = mix(c, mix(diffuse, vec3(1.0), 0.35), riga * 0.4);
+    vec2 bo = min(vUvL, 1.0 - vUvL);
+    c *= 0.55 + 0.45 * smoothstep(0.0, 0.12, min(bo.x, bo.y));
+    diffuseColor = vec4(c, diffuseColor.a);`,
   // getto che cade: fili chiari che scorrono, più bianchi verso il basso
   getto: `
     float s = vUvL.x * 5.0 - t * 2.6;
@@ -114,18 +125,18 @@ const LIQUIDI = {
   brace: `
     vec2 p = floor(vec2(vL.x + vL.y * 0.3, vL.y - vL.z) * 34.0) / 34.0 + uFase;
     float d1 = 9.0, d2 = 9.0;
-    vec2 g = floor(p * 11.0);
+    vec2 g = floor(p * 8.0);
     float id = 0.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
       vec2 o = g + vec2(float(i), float(j));
-      float k = length(o + vec2(gr(o), gr(o + 17.3)) - p * 11.0);
+      float k = length(o + vec2(gr(o), gr(o + 17.3)) - p * 8.0);
       if (k < d1) { d2 = d1; d1 = k; id = gr(o + 5.1); } else if (k < d2) d2 = k;
     }
     float respiro = 0.55 + 0.45 * sin(t * (1.1 + id * 1.6) + id * 20.0 + ru(p * 3.0) * 4.0);
     float fess = 1.0 - smoothstep(0.05, 0.34, d2 - d1);
-    vec3 c = mix(vec3(0.05, 0.03, 0.03), diffuse * 0.45, smoothstep(0.35, 1.0, id) * respiro);
-    c = mix(c, mix(diffuse, vec3(1.0, 0.45, 0.06), 0.3 + 0.4 * respiro) * 0.95, fess * (0.55 + 0.45 * respiro));
-    c = mix(c, vec3(0.1, 0.09, 0.09), step(0.88, id) * 0.6 * (1.0 - fess));
+    vec3 c = mix(vec3(0.022, 0.008, 0.004), diffuse * 0.22, smoothstep(0.35, 1.0, id) * respiro);
+    c = mix(c, mix(diffuse, vec3(1.0, 0.45, 0.06), 0.1 + 0.3 * respiro) * 0.55, fess * (0.55 + 0.45 * respiro));
+    c = mix(c, vec3(0.05, 0.035, 0.028), step(0.88, id) * 0.6 * (1.0 - fess));
     diffuseColor = vec4(c * (0.35 + 0.65 * uVita), diffuseColor.a);`,
   // lava: croste scure che galleggiano e si spaccano, il bianco caldo nelle correnti
   lava: `

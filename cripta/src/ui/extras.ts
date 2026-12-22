@@ -1,4 +1,4 @@
-// Finestre delle novità: equipaggiamento, bestiario e imprese, cucina, bacheca degli incarichi,
+// Finestre delle novità: equipaggiamento, bestiario e imprese, cucina,
 // falegname, mercante misterioso e il minigioco della pesca. Tutte con la stessa cornice ferma:
 // a sinistra una lista che scorre (solo lei), a destra il dettaglio, la pagina non scorre mai.
 import { bossRankNext, bossVictories, fmtTime, rankLabel, rematchIn } from '../game/rematch';
@@ -9,13 +9,13 @@ import { GEAR, GEAR_BY_ID, gearPerks, gearScore, type GearDef } from '../game/ge
 import { BESTIARY, TROPHIES, homesOf, knowledge, lore, statsAt } from '../game/bestiary';
 import { REGIONS } from '../game/overworld';
 import { ITEM_BY_ID, RARITY_ITEM_COLOR, RECIPES, effectLines, haveFor, recipeCost, type Recipe, type Stack } from '../game/items';
-import { taskText, type DailyState, type DailyTask } from '../game/daily';
 import { FURNITURE, FURN_BY_ID, SPOTS, bonusLines, type FurnDef } from '../game/furniture';
-import { HOUSE_W, HOUSE_H, generateHouse } from '../game/house';
+import { HOME_W, HOUSE_W, HOUSE_H, generateHouse } from '../game/house';
 import { coinIcon, fmt, h } from './dom';
 import { FISH, FISH_DEF, FISH_RARITY, fishValue, fmtKg, sizeLabel, type Catch } from '../game/fish';
 import { catchPreview } from '../render/fishmodel';
 import { gearIcon, itemIcon } from './icons';
+import { enemyFace } from '../render/portraits';
 
 // ───────────────────────── cornice comune ─────────────────────────
 
@@ -93,14 +93,14 @@ export function row(opts: { icon?: string | HTMLElement; name: string; sub?: str
   );
 }
 
-function bar(n: number, goal: number) {
+export function bar(n: number, goal: number) {
   const f = Math.max(0, Math.min(1, n / Math.max(1, goal)));
   return h('div', { class: `x-bar${f >= 1 ? ' full' : ''}` }, h('i', { style: `width:${Math.round(f * 100)}%` }), h('span', null, `${Math.min(n, goal)}/${goal}`));
 }
 
 // ───────────────────────── equipaggiamento ─────────────────────────
 
-const gIcon = (g: GearDef) => gearIcon(g.slot, g.color, g.trim);
+const gIcon = (g: GearDef) => gearIcon(g.slot, g.color, g.trim, g.id);
 
 /** "Nuovo pezzo!": come per le armi, con chi può indossarlo subito. */
 export function gearFoundDialog(parent: HTMLElement, p: Profile, g: GearDef, onPick: (heroId: string | null) => void) {
@@ -150,9 +150,16 @@ export interface BestiaryHooks {
   onClose(): void;
 }
 
-/** Medaglione del mostro: i suoi due colori, con l'iniziale incisa (o un punto di domanda). */
-function beastBadge(color: string, accent: string, glyph: string, boss: boolean) {
-  return h('span', { class: `beast${boss ? ' boss' : ''}`, style: `--c1:${color};--c2:${accent}` }, glyph);
+/** Medaglione del mostro: i suoi due colori col suo volto (o un punto di domanda finché non lo si conosce). */
+function beastBadge(color: string, accent: string, glyph: string, boss: boolean, id?: string) {
+  const el = h('span', { class: `beast${boss ? ' boss' : ''}`, style: `--c1:${color};--c2:${accent}` }, glyph);
+  // il volto si disegna in coda: l'elenco si apre subito, l'iniziale resta finché è pronto
+  if (id) {
+    const i = h('img', { src: enemyFace(id), alt: '' }) as HTMLImageElement;
+    i.addEventListener('load', () => i.naturalWidth > 1 && el.classList.add('volto'));
+    el.append(i);
+  }
+  return el;
 }
 
 /** Rivincite: grado, vittorie, tempo migliore e quando torna il boss. */
@@ -187,7 +194,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
         const k = knowledge(kills, !!e.boss);
         P.left.append(
           row({
-            icon: beastBadge(k ? e.color : '#2a2228', k ? e.accent : '#4a4048', k ? e.name[0] : '?', !!e.boss),
+            icon: beastBadge(k ? e.color : '#2a2228', k ? e.accent : '#4a4048', k ? e.name[0] : '?', !!e.boss, k ? e.id : undefined),
             name: k ? e.name : '???',
             sub: k ? homesOf(e.id).map((r) => REGIONS[r].name).join(', ') : 'Non ancora incontrato',
             tag: e.boss && bossVictories(p, e.id) ? `${bossVictories(p, e.id)} vitt.` : kills ? `×${kills}` : '',
@@ -211,7 +218,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
       }
       const st = statsAt(e);
       P.right.append(
-        h('div', { class: 'x-big' }, beastBadge(e.color, e.accent, e.name[0], !!e.boss), h('div', null, h('b', null, e.name), h('small', null, e.boss ? 'Ombra · boss' : `Livello ${st.tier}`))),
+        h('div', { class: 'x-big' }, beastBadge(e.color, e.accent, e.name[0], !!e.boss, e.id), h('div', null, h('b', null, e.name), h('small', null, e.boss ? 'Ombra · boss' : `Livello ${st.tier}`))),
         h('p', { class: 'inv-desc' }, `Vive in: ${homesOf(e.id).map((r) => REGIONS[r].name).join(', ')}. Sconfitti: ${kills}.`),
         k >= 2
           ? h('ul', { class: 'inv-fx' }, h('li', null, `Vita ${fmt(st.hp)}`), h('li', null, `Attacco ${fmt(st.atk)}`), h('li', null, `Difesa ${e.def}`), h('li', null, `Lascia circa ${e.coins * (1 + st.tier) } monete`))
@@ -343,53 +350,6 @@ export function cookDialog(parent: HTMLElement, hooks: CookHooks) {
   render();
 }
 
-// ───────────────────────── bacheca ─────────────────────────
-
-export interface BoardHooks {
-  state(): DailyState;
-  claim(t: DailyTask): string;
-  onClose(): void;
-}
-
-export function boardDialog(parent: HTMLElement, hooks: BoardHooks) {
-  const P = panel(parent, 'Bacheca degli incarichi', 'board-panel', hooks.onClose);
-  let sel = 0;
-  const render = () => {
-    const st = hooks.state();
-    const now = new Date();
-    const left = 24 * 60 - (now.getHours() * 60 + now.getMinutes());
-    P.sub.textContent = `Nuovi incarichi tra ${Math.floor(left / 60)} h ${left % 60} min`;
-    P.tabs.textContent = '';
-    P.left.textContent = '';
-    st.tasks.forEach((t, i) => {
-      const done = t.n >= t.goal;
-      P.left.append(
-        h(
-          'button',
-          { class: `x-trophy task${t.claimed ? ' done' : done ? ' ready' : ''}${sel === i ? ' on' : ''}`, type: 'button', onclick: () => (play('tap'), (sel = i), render()), style: `animation-delay:${i * 40}ms` },
-          h('span', { class: 'x-medal' }, t.claimed ? '★' : done ? '!' : '✎'),
-          h('div', { class: 'x-txt' }, h('b', null, taskText(t)), bar(t.n, t.goal)),
-        ),
-      );
-    });
-    const t = st.tasks[sel];
-    P.right.textContent = '';
-    if (!t) return;
-    const done = t.n >= t.goal;
-    P.right.append(
-      h('div', { class: 'x-big' }, h('span', { class: 'x-medal big' }, t.claimed ? '★' : done ? '!' : '✎'), h('div', null, h('b', null, taskText(t)), h('small', null, t.claimed ? 'Riscosso' : done ? 'Completato: riscuoti!' : 'In corso'))),
-      bar(t.n, t.goal),
-      h('ul', { class: 'inv-fx' }, h('li', null, coins(t.coins), ' monete'), h('li', null, `${t.xp} XP`), t.item ? h('li', null, h('img', { src: itemIcon(t.item), alt: '', class: 'inline-ic' }), ITEM_BY_ID[t.item]?.name ?? t.item) : null),
-      h(
-        'div',
-        { class: 'inv-actions' },
-        h('button', { class: 'btn primary', type: 'button', disabled: !done || t.claimed, onclick: () => (P.note(hooks.claim(t), true), play('trofeo'), render()) }, t.claimed ? 'Già riscosso' : done ? 'Riscuoti' : 'Non ancora'),
-      ),
-    );
-  };
-  render();
-}
-
 // ───────────────────────── falegname ─────────────────────────
 
 export interface CarpenterHooks {
@@ -402,14 +362,14 @@ export interface CarpenterHooks {
 /** Piantina della casa con i posti: quello scelto lampeggia, quelli occupati sono pieni. */
 function housePlan(cv: HTMLCanvasElement, posti: Record<string, string>, sel: string | null, t: number) {
   const g = cv.getContext('2d')!;
-  const k = Math.floor(Math.min(cv.width / HOUSE_W, cv.height / HOUSE_H));
-  const ox = Math.floor((cv.width - HOUSE_W * k) / 2);
+  const k = Math.floor(Math.min(cv.width / HOME_W, cv.height / HOUSE_H));
+  const ox = Math.floor((cv.width - HOME_W * k) / 2);
   const oy = Math.floor((cv.height - HOUSE_H * k) / 2);
   g.fillStyle = '#120c08';
   g.fillRect(0, 0, cv.width, cv.height);
   const hd = generateHouse();
   for (let y = 0; y < HOUSE_H; y++)
-    for (let x = 0; x < HOUSE_W; x++) {
+    for (let x = 0; x < HOME_W; x++) {
       const wall = hd.walls[y * HOUSE_W + x];
       const solid = !hd.tiles[y * HOUSE_W + x];
       g.fillStyle = wall ? '#d8c8a8' : solid ? '#5a3a24' : (x + y) % 2 ? '#7a5434' : '#6e4b2e';

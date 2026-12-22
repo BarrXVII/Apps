@@ -1,6 +1,7 @@
 // Anteprima 3D dell'eroe nella schermata dell'equipaggiamento: un piccolo renderer a parte,
-// disegnato a bassa risoluzione e ingrandito a pixel netti come il resto del gioco.
+// disegnato ai pixel veri dello schermo.
 import * as THREE from 'three';
+import { telaNitida } from './nitido';
 import { buildHero, buildWeapon, animateRig, type Rig } from './models';
 import type { Weapon } from '../game/heroes';
 import { skinOf, type HeroDef } from '../game/heroes';
@@ -18,18 +19,9 @@ export interface HeroPreview {
 export function heroPreview(w = 104, hgt = 132): HeroPreview | null {
   const canvas = document.createElement('canvas');
   canvas.className = 'eq-3d';
-  canvas.width = w;
-  canvas.height = hgt;
-  let renderer: THREE.WebGLRenderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'low-power' });
-  } catch {
-    return null;
-  }
-  renderer.setPixelRatio(1);
-  renderer.setSize(w, hgt, false);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  const nitido = telaNitida(canvas, w, hgt, 1.15);
+  if (!nitido) return null;
+  const renderer = nitido.renderer;
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(30, w / hgt, 0.1, 30);
   cam.position.set(0, 1.45, 4.5);
@@ -73,6 +65,7 @@ export function heroPreview(w = 104, hgt = 132): HeroPreview | null {
     raf = requestAnimationFrame(loop);
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
+    nitido.passo((now - last) / 1000);
     last = now;
     t += dt;
     runes.rotation.y += dt * 0.6;
@@ -141,24 +134,15 @@ export interface WeaponPreview {
 
 /**
  * L'arma appena trovata, in 3D: sospesa su un bagliore del suo colore, gira piano su se stessa e
- * oscilla come se galleggiasse, con scintille che salgono. Stesso stile a pixel netti del gioco.
+ * oscilla come se galleggiasse, con scintille che salgono. 
  */
 export function weaponPreview(a: { look: Weapon; glow?: string; trim?: string }, rarityColor: string, w = 128, hgt = 128): WeaponPreview | null {
   const canvas = document.createElement('canvas');
   canvas.className = 'arma-3d';
-  canvas.width = w;
-  canvas.height = hgt;
-  let renderer: THREE.WebGLRenderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'low-power' });
-  } catch {
-    return null;
-  }
+  const nitido = telaNitida(canvas, w, hgt, 1.2);
+  if (!nitido) return null;
+  const renderer = nitido.renderer;
   const glow = a.glow ?? rarityColor;
-  renderer.setPixelRatio(1);
-  renderer.setSize(w, hgt, false);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(30, w / hgt, 0.1, 30);
   cam.position.set(0, 0.2, 3.6);
@@ -182,7 +166,6 @@ export function weaponPreview(a: { look: Weapon; glow?: string; trim?: string },
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
     const t = new THREE.CanvasTexture(c);
-    t.magFilter = THREE.NearestFilter;
     return t;
   })();
   const haloMat = new THREE.SpriteMaterial({ map: haloTex, color: glow, transparent: true, depthWrite: false, toneMapped: false });
@@ -215,6 +198,7 @@ export function weaponPreview(a: { look: Weapon; glow?: string; trim?: string },
     raf = requestAnimationFrame(loop);
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
+    nitido.passo((now - last) / 1000);
     last = now;
     t += dt;
     // entrata: arriva dal basso con un piccolo rimbalzo, poi galleggia

@@ -392,7 +392,7 @@ export function proietta(g: THREE.BufferGeometry, rip = 0.8): THREE.BufferGeomet
 }
 
 /** Coordinate nella texture a fasce: la venatura corre lungo il lato più lungo della faccia. */
-function fascia(g: THREE.BufferGeometry, f: Fascia) {
+export function fascia(g: THREE.BufferGeometry, f: Fascia) {
   const p = g.getAttribute('position');
   const uv = new Float32Array(p.count * 2);
   g.computeBoundingBox();

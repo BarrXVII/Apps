@@ -384,7 +384,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
             render();
           },
         },
-        h('img', { src: g ? gearIcon(g.slot, g.color, g.trim) : gearIcon(s, '#3a3640', '#5a5664'), alt: '' }),
+        h('img', { src: g ? gearIcon(g.slot, g.color, g.trim, g.id) : gearIcon(s, '#3a3640', '#5a5664'), alt: '' }),
         h('small', null, SLOT_NAME[s]),
       );
     };
@@ -519,7 +519,7 @@ export function inventoryDialog(parent: HTMLElement, hooks: InvHooks) {
       return h(
         'div',
         { class: 'inv-detail', style: `--rc:${RARITY_ITEM_COLOR[it.rarity]}` },
-        h('div', { class: 'inv-detail-head' }, h('img', { src: gearIcon(g.slot, g.color, g.trim), alt: '' }), h('div', null, h('b', null, g.name), h('small', null, `${SLOT_NAME[g.slot]}${worn ? ' · indossato' : cur ? (d > 0.004 ? ' · ▲ meglio' : d < -0.004 ? ' · ▼ peggio' : ' · uguale') : ''}`))),
+        h('div', { class: 'inv-detail-head' }, h('img', { src: gearIcon(g.slot, g.color, g.trim, g.id), alt: '' }), h('div', null, h('b', null, g.name), h('small', null, `${SLOT_NAME[g.slot]}${worn ? ' · indossato' : cur ? (d > 0.004 ? ' · ▲ meglio' : d < -0.004 ? ' · ▼ peggio' : ' · uguale') : ''}`))),
         h('ul', { class: 'inv-fx' }, effectLines(it).map((l) => h('li', null, l))),
         h(
           'div',

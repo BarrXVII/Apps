@@ -1,4 +1,6 @@
 import { armaKey } from "./game/forge";
+import { Cavalli } from './cavalli';
+import { carryMount } from './game/cavalcature';
 import { Forgia } from "./forgia";
 import { Scambio } from "./scambio";
 import { aggiorna, annota, dataDi, giorno, nuove, type Contesto } from "./game/diario";
@@ -144,6 +146,11 @@ import {
   type GearDef,
   type GearSlot,
 } from "./game/gear";
+import { salaDi, salaInPosti } from "./game/sala";
+import { Paese } from "./paese";
+import { consegna, daRitirare, ensureBacheca, riscuoti } from "./game/bacheca";
+import { boardDialog } from "./ui/bacheca";
+import { salaDialog } from "./ui/sala";
 import { FURN_BY_ID, houseBonus, furnishedHouse } from "./game/furniture";
 import {
   play,
@@ -178,7 +185,6 @@ import {
 } from "./render/sky";
 import {
   bestiaryDialog,
-  boardDialog,
   carpenterDialog,
   catchReveal,
   cookDialog,
@@ -320,6 +326,7 @@ let screen: "hub" | "buste" | "collezione" | "squadra" | "gioco" = "hub";
 const menuRoot = h("div", { class: "menus" });
 ui.append(menuRoot);
 const hud = new Hud(ui, {
+  mount: () => cavalli().toggle(),
   pause: () => pauseMenu(),
   journal: () => openJournal(),
   map: () => openMap(),
@@ -1095,6 +1102,7 @@ function openTalk(id: string) {
     else if (c.kind === "negozio") openShop(c.shop);
     else if (c.kind === "compagni") openPetMenu();
     else if (c.kind === "forgia") forgia().open();
+    else if (c.kind === "stalla") cavalli().open();
     else if (c.kind === "falegname") openCarpenter();
     else if (c.kind === "stanza") {
       // una notte alla locanda: Antonella prepara la stanza, la squadra si sveglia come nuova
@@ -1232,7 +1240,7 @@ function enterHouse() {
     // chi si è unito chiede di entrare in casa sua: chi ospita ce lo porta (da solo, o da lui se è già in casa)
     if (performance.now() - exitAsked > 1000) {
       exitAsked = performance.now();
-      coop.link.send({ t: "casa", posti: profile.casa?.posti ?? {} });
+      coop.link.send({ t: "casa", posti: salaInPosti(profile) });
     }
     return;
   }
@@ -1245,8 +1253,7 @@ function enterHouse() {
   };
   saveProfile(profile);
   soupDone = false;
-  const posti = profile.casa?.posti ?? {};
-  const HOME = furnishedHouse(posti);
+  const HOME = furnishedHouse(salaInPosti(profile));
   outside = world;
   const home = new World(HOME, outside.team, randomSeed(), run, {
     active: outside.active,
@@ -1924,7 +1931,7 @@ function sendLoc() {
   } else if (world?.p2 && outside) {
     if (insideBld)
       coop.link.send({ t: "dentro", posti: {}, owner: "host", bld: insideBld.id, enemies: world.enemiesLeft() > 0 });
-    else coop.link.send({ t: "dentro", posti: profile.casa?.posti ?? {}, owner: "host" });
+    else coop.link.send({ t: "dentro", posti: salaInPosti(profile), owner: "host" });
   } else coop.link.send({ t: "fuori" });
 }
 
@@ -2004,7 +2011,7 @@ function p2JoinInside() {
   else
     coop?.link.send({
       t: "dentro",
-      posti: profile.casa?.posti ?? {},
+      posti: salaInPosti(profile),
       owner: "host",
     });
   hud.flash(`${peerName || "Il tuo amico"} è entrato`, "ult");
@@ -2425,6 +2432,7 @@ function drawMarkers(
     dot(b.x, b.z, 4, "#0a0c10");
     dot(b.x, b.z, 3, "#cfd8e3");
   }
+  for (const c of paese().covi()) dot(c.x, c.y, 3, "#ffb03a");
   // la carovana in viaggio: un quadratino color legno
   const car = (outside ?? world).car;
   if (car) {
@@ -2885,6 +2893,12 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
         14,
       ]);
     }
+    {
+      const st = MAP.stalla;
+      const [x, y] = P(st.x0 + 5.5, st.y0 + 3);
+      pin(x, y, 10, "#e6b64c", "$");
+      labels.push([st.name, x, y, 14, "#f0d090", 13]);
+    }
     // la Torre di Guardia, con le sue panchine panoramiche in cima
     const tw = MAP.watchtower;
     if (tw) {
@@ -2894,6 +2908,13 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       ).length;
       pin(x, y, 10, seen === 2 ? "#ffe7a8" : "#d8c8a8", "♜");
       labels.push([tw.name, x, y, 14, "#ffe7a8", 13]);
+    }
+    // l'orto condiviso, accanto alla via del sud
+    {
+      const o = MAP.orto;
+      const [x, y] = P(o.x0 + o.w / 2, o.y0 + o.h / 2);
+      pin(x, y, 9, "#8ae05a", "❀");
+      labels.push(["Orto del villaggio", x, y, 13, "#c8f0a0", 12]);
     }
     for (const b of (outside ?? world).props) {
       if (b.kind !== "bacheca" && b.kind !== "pietra") continue;
@@ -2951,6 +2972,12 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       const rk = bossRankNext(profile, id);
       pin(x, y, 8, "#ff3030", "☠");
       labels.push([(ENEMY_BY_ID[id]?.name ?? "Boss") + (rk ? ` · ${rankRoman(rk)}` : ""), x, y, 13, "#ff8a80", 11]);
+    }
+    // i covi dei ricercati di oggi (dopo aver letto le taglie alla bacheca)
+    for (const c of paese().covi()) {
+      const [x, y] = P(c.x, c.y);
+      pin(x, y, 8, "#ffb03a", "☠");
+      labels.push([`Taglia: ${c.t.name.split(" ")[0]}`, x, y, 13, "#ffd08a", 11]);
     }
     // Barrù non ha una tana: sulla mappa restano le sue orme, dalla più vecchia (sbiadita) alla più fresca
     if (!bossAway(profile, BARRU)) {
@@ -3684,34 +3711,82 @@ function openBestiary() {
   });
 }
 
+/** La bacheca (in piazza o in municipio): incarichi del giorno, commissioni e taglie. */
 function openBoard() {
   if (!world || modal) return;
   saveWorld();
   profile.daily = ensureDaily(profile.daily, today(), profile.fame);
+  const oggi = ensureBacheca(profile, today());
+  oggi.letta = true;
   modal = true;
   freezeInput();
   let up = 0;
-  boardDialog(ui, {
-    state: () =>
-      (profile.daily = ensureDaily(profile.daily, today(), profile.fame)),
-    claim: (t) => {
-      if (t.claimed || t.n < t.goal) return "";
-      t.claimed = true;
-      profile.coins += t.coins;
-      up += grantXp(profile, t.xp);
-      const extra =
-        t.item && addItem(profile.inv, t.item, 1)
-          ? `, ${ITEM_BY_ID[t.item]?.name}`
-          : "";
-      profile.stat.incarichi = (profile.stat.incarichi ?? 0) + 1;
-      saveProfile(profile);
-      return `+${t.coins} monete, +${t.xp} XP${extra}`;
+  // la ricompensa è di chi l'ha guadagnata: in due non si conta fra le monete raccolte insieme
+  const paga = (before: number, xp: number) => {
+    coinsSeen += profile.coins - before;
+    up += grantXp(profile, xp);
+    saveProfile(profile);
+  };
+  // si apre dove c'è qualcosa da ritirare
+  const st = profile.daily.tasks.some((t) => t.n >= t.goal && !t.claimed);
+  const tab = st || !daRitirare(profile) ? "incarichi" : oggi.tag.some((t) => t.presa && !t.riscossa) ? "taglie" : "commissioni";
+  boardDialog(
+    ui,
+    profile,
+    {
+      state: () =>
+        (profile.daily = ensureDaily(profile.daily, today(), profile.fame)),
+      claim: (t) => {
+        if (t.claimed || t.n < t.goal) return "";
+        t.claimed = true;
+        const before = profile.coins;
+        profile.coins += t.coins;
+        const extra =
+          t.item && addItem(profile.inv, t.item, 1)
+            ? `, ${ITEM_BY_ID[t.item]?.name}`
+            : "";
+        profile.stat.incarichi = (profile.stat.incarichi ?? 0) + 1;
+        paga(before, t.xp);
+        return `+${t.coins} monete, +${t.xp} XP${extra}`;
+      },
+      bacheca: () => ensureBacheca(profile, today()),
+      consegna: (c) => {
+        const before = profile.coins;
+        const err = consegna(profile, c);
+        if (err) return { err };
+        paga(before, c.xp);
+        return { ok: `${NPCS[c.npc].name} ringrazia: +${c.coins} monete, +${c.xp} XP` };
+      },
+      riscuoti: (t) => {
+        const before = profile.coins;
+        const err = riscuoti(profile, t);
+        if (err) return { err };
+        paga(before, t.xp);
+        return { ok: `Taglia riscossa: +${t.coins} monete, +${t.xp} XP` };
+      },
+      boss: (id) => {
+        const rk = bossRankNext(profile, id);
+        return bossAway(profile, id) ? "Ora la tana è vuota: torna entro un giorno di gioco, più forte." : rk ? `Ti aspetta nella sua tana, ${rankLabel(rk)}.` : "Ti aspetta nella sua tana.";
+      },
+      onClose: () => {
+        modal = false;
+        applyFame(up);
+        checkTrophies();
+        saveProfile(profile);
+      },
     },
-    onClose: () => {
-      modal = false;
-      applyFame(up);
-      checkTrophies();
-    },
+    tab,
+  );
+}
+
+/** Sala dei trofei: la targa del cimelio davanti a cui si è (in casa propria o dell'amico). */
+function openTarga(key: string) {
+  if (!world || modal || !outside) return;
+  modal = true;
+  freezeInput();
+  const mia = houseOwner === "mia";
+  salaDialog(ui, mia ? salaDi(profile) : inside.sala, key, mia, () => {
+    modal = false;
   });
 }
 
@@ -3925,6 +4000,8 @@ function travelTo(x: number, z: number, name: string) {
     }
     const spot = w.spotNear(x, z + 1.6, 0.45);
     w.rejoin(w.active, spot.x, spot.z, Math.PI);
+    // chi viaggia in sella arriva in sella
+    carryMount(hero, w.hero);
     view.snapCamera(spot.x, spot.z);
     region = null;
     w.events.push({ k: "teletrasporto", x: spot.x, z: spot.z });
@@ -4175,7 +4252,7 @@ function mysteryStock(tier: number): Offer2[] {
       name: g.name,
       desc: gearPerks(g).join(" · "),
       price: 300 + g.tier * 90,
-      icon: gearIcon(g.slot, g.color, g.trim),
+      icon: gearIcon(g.slot, g.color, g.trim, g.id),
     });
   return out;
 }
@@ -4253,7 +4330,7 @@ function petNear(): Unit | null {
   } else pet = petOf(world, world.team);
   if (!pet || pet.pet?.rest || pet.pet?.evoT) return null;
   // solo da fermi e lontano dalla battaglia: il tasto "usa" non resta occupato mentre si cammina
-  if (h.moving) return null;
+  if (h.moving || h.mount) return null;
   if (
     world.units.some(
       (u) =>
@@ -4603,6 +4680,8 @@ function openCarpenter() {
 
 function worldTick(dt: number) {
   if (!world || !run) return;
+  // in sella: porte, bauli, pesca e il resto si usano a piedi (prima si scende)
+  cavalli().usa(!!nearNpc);
   // storia: luoghi da toccare, visioni, la Cripta, battute della squadra
   if (story.tick(dt)) return;
   const h = world.hero;
@@ -4676,6 +4755,11 @@ function worldTick(dt: number) {
     world.input.use = false;
     return;
   }
+  // orto del villaggio: seminare, annaffiare, raccogliere
+  if (!nearNpc && !world.nearProp() && world.input.use && paese().use()) {
+    world.input.use = false;
+    return;
+  }
   if (myPet && world.input.use) {
     world.input.use = false;
     openPetMenu();
@@ -4688,6 +4772,7 @@ function worldTick(dt: number) {
     !world.nearProp() &&
     !mondo().act() &&
     !forgia().act() &&
+    !paese().act() &&
     nearWater(h.x, h.z);
   if (fishHere && world.input.use) {
     world.input.use = false;
@@ -4834,7 +4919,8 @@ function hudInfo() {
       ? ""
       : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""} · ${seasonBadge(worldTempo())}`,
     fish: fishHere,
-    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act()),
+    mount: outside ? null : cavalli().hud(),
+    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act() ?? paese().act()),
   };
 }
 
@@ -5240,6 +5326,7 @@ function handleEvents(events: GameEvent[]) {
       const up = grantXp(profile, e.xp * (1 + xpBonus(world.needs.boosts)));
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
       forgia().onKill(e);
+      paese().onKill(e);
       const atNight = isNight && !outside;
       if (atNight) profile.stat.notte = (profile.stat.notte ?? 0) + 1;
       daily({
@@ -5318,6 +5405,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "misterioso") openMystery();
         else if (e.what === "carovana") caravanThanks();
         else if (e.what === "albo") openBestiary();
+        else if (e.what === "targa") openTarga(e.name ?? "");
         else if (e.what === "stanza") saveWorld();
         else if (e.what === "freccette") openInnGames();
       }, 0);
@@ -5412,9 +5500,11 @@ function openCoop() {
           }
           if (lost) {
             scambio().lost();
+            paese().lost();
             hud.flash(`${peerName || "L’amico"} ha la rete instabile: lo aspetto…`, "bad");
           } else {
             scambio().connected();
+            paese().connected();
             hud.flash(`${peerName || "L’amico"} è di nuovo collegato`, "ult");
             // qualcosa può essersi perso per strada: si rimanda il posto e tutto lo stato
             sendLoc();
@@ -5427,6 +5517,7 @@ function openCoop() {
           dropP2Room();
           coop = null;
           scambio().lost();
+          paese().lost();
           hud.flash("L’altro giocatore è uscito dalla partita", "bad");
         };
         coopUi?.status("Collegati! Si parte…");
@@ -5445,9 +5536,11 @@ function openCoop() {
         link.onWobble = (lost) => {
           if (lost) {
             scambio().lost();
+            paese().lost();
             hud.flash("Rete instabile: mi ricollego…", "bad");
           } else {
             scambio().connected();
+            paese().connected();
             hud.flash("Di nuovo collegati!", "ult");
             pauseSent = !pauseSent; // al prossimo giro si rimanda se si è in un menu
           }
@@ -5456,6 +5549,7 @@ function openCoop() {
           const was = coop;
           coop = null;
           scambio().lost();
+          paese().lost();
           if (was && world) {
             leaveWorld();
             toast("La partita in due è finita: l’ospite è uscito");
@@ -5497,6 +5591,7 @@ function endCoop() {
   const c = coop;
   coop = null;
   scambio().lost();
+  paese().lost();
   c.link.close();
   world?.removePlayer2();
   if (outside) {
@@ -5521,6 +5616,7 @@ function petSpecOf(raw: unknown): PetSpec | null {
 
 function onHostMsg(m: Msg) {
   if (m.t === "scambio") return scambio().on(m.d);
+  if (m.t === "paese") return paese().on(m.d);
   if (m.t === "storia") return story.onNet(m.d);
   if (m.t === "ciao") {
     coopUi?.close();
@@ -5539,7 +5635,9 @@ function onHostMsg(m: Msg) {
     peerName = cleanName(m.name) || "Giocatore 2";
     coop?.link.send({ t: "benvenuto", name: myName() });
     scambio().lost();
+    paese().lost();
     scambio().connected();
+    paese().connected();
     annota(profile, "insieme", [peerName], diaryNow());
     hud.flash(`${peerName} è entrato nella partita!`, "ult");
     play("vittoria");
@@ -5563,6 +5661,7 @@ function onHostMsg(m: Msg) {
     i.block = n.block;
     i.use ||= n.use;
     i.dodge ||= !!n.dodge;
+    i.sella = n.sella ?? i.sella;
     if (n.swap !== null) i.swap = n.swap;
   } else if (m.t === "duello") {
     const w = p2World();
@@ -5671,7 +5770,9 @@ function onGuestMsg(m: Msg) {
     coopUi = null;
     startGuestWorld();
     scambio().lost();
+    paese().lost();
     scambio().connected();
+    paese().connected();
     togetherNote = true;
   } else if (m.t === "stato") {
     lastRx = performance.now();
@@ -5694,7 +5795,7 @@ function onGuestMsg(m: Msg) {
     if (m.bld !== undefined) guestEnterBuilding(m.bld, !!m.enemies);
     else
       guestEnterHouse(
-        m.owner === "guest" ? (profile.casa?.posti ?? {}) : (m.posti ?? {}),
+        m.owner === "guest" ? salaInPosti(profile) : (m.posti ?? {}),
         m.owner,
       );
   } else if (m.t === "torre") {
@@ -5711,6 +5812,7 @@ function onGuestMsg(m: Msg) {
   } else if (m.t === "avviso") toast(m.text);
   else if (m.t === "storia") story.onNet(m.d);
   else if (m.t === "scambio") scambio().on(m.d);
+  else if (m.t === "paese") paese().on(m.d);
 }
 
 /** Il secondo giocatore entra: stessa mappa e la sua squadra, ma il mondo glielo manda l'ospite. */
@@ -5783,7 +5885,7 @@ function guestFixLoc(loc: string): boolean {
     return true;
   }
   if (loc === "hg") {
-    guestEnterHouse(profile.casa?.posti ?? {}, "guest");
+    guestEnterHouse(salaInPosti(profile), "guest");
     return true;
   }
   const t = /^t(\d+):(\d+)$/.exec(loc);
@@ -5898,6 +6000,7 @@ function guestTick(dt: number) {
     // i tasti premuti una volta sono partiti: non si ripetono
     i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = i.dodge = false;
     i.swap = null;
+    i.sella = undefined;
   }
 }
 
@@ -5959,6 +6062,39 @@ function forgia(): Forgia {
   }));
 }
 
+// ───────────────────────── paese: orto condiviso e taglie ─────────────────────────
+
+let paeseObj: Paese | null = null;
+function paese(): Paese {
+  return (paeseObj ??= new Paese({
+    map: MAP,
+    profile,
+    view,
+    ui,
+    world: () => world,
+    open: () => (world ? openWorld() : null),
+    now: () => worldTempo(),
+    today: () => today(),
+    busy: () => modal || paused || !!outside,
+    setModal: (on) => (modal = on),
+    freezeInput: () => {
+      freezeInput();
+      hud.hideHint();
+    },
+    guest: () => coop?.role === "guest",
+    linked: () => !!coop?.link.open && (coop.role === "guest" ? hostTempo != null : !!p2World()),
+    send: (d) => !!coop?.link.open && coop.link.send({ t: "paese", d }),
+    rain: () => (weather === "pioggia" || weather === "temporale") && region === "villaggio" && !outside,
+    save: () => saveWorld(),
+    store: () => saveProfile(profile),
+    own: (d) => (coinsSeen += d),
+    toast,
+    flash: (t, c) => hud.flash(t, c),
+    ensureDaily: () => (profile.daily = ensureDaily(profile.daily, today(), profile.fame)),
+    play: (x) => play(x),
+  }));
+}
+
 // ───────────────────────── scambi fra i due giocatori ─────────────────────────
 
 /** chi si è unito: la pagina «in viaggio con…» aspetta la data del mondo dell'amico */
@@ -5994,6 +6130,28 @@ function scambio(): Scambio {
     done: (peer, dato, ricevuto) => {
       const c = diaryNow();
       if (annota(profile, "scambio", [peer, giorno(c.t)], c, [dato, ricevuto])) diaryWritten();
+    },
+  }));
+}
+
+// ───────────────────────── cavalcature e stalla ─────────────────────────
+
+let cavalliObj: Cavalli | null = null;
+function cavalli(): Cavalli {
+  return (cavalliObj ??= new Cavalli({
+    map: MAP,
+    profile,
+    view,
+    ui,
+    world: () => world,
+    busy: () => modal || paused || !!outside,
+    setModal: (on) => (modal = on),
+    save: () => saveWorld(),
+    toast,
+    hint: (t, s) => hud.showHint(t, s),
+    freezeInput: () => {
+      freezeInput();
+      hud.hideHint();
     },
   }));
 }
@@ -6077,8 +6235,10 @@ function frame(now: number) {
   }
   if (world && run) mondo().tick(live || coop ? dt : 0);
   if (world && run) forgia().tick(live || coop ? dt : 0);
+  if (world && run) paese().tick(live || coop ? dt : 0);
   if (coop) scambio().tick();
   if (world && run) diaryTick(dt);
+  if (world && run) cavalli().tick(live || coop ? dt : 0);
   view.frame(live || coop || story.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
@@ -6089,13 +6249,13 @@ function frame(now: number) {
     // in due: il nome di ciascuno sopra il proprio eroe, e l'altro giocatore segnato sul bordo se è lontano
     const myTag =
       coop && !hz.dead
-        ? view.screenAt(hz.x, 2.25 * (hz.scale || 1), hz.z)
+        ? view.screenAt(hz.x, 2.25 * (hz.scale || 1) + view.cavalli.alto(hz.id) * 0.8, hz.z)
         : null;
     let mateTag: { x: number; y: number } | null = null;
     let matePin: { x: number; y: number; ang: number; img: string } | null =
       null;
     if (mate) {
-      mateTag = view.screenAt(mate.x, 2.25 * (mate.scale || 1), mate.z);
+      mateTag = view.screenAt(mate.x, 2.25 * (mate.scale || 1) + view.cavalli.alto(mate.id) * 0.8, mate.z);
       if (!mateTag) {
         const e = view.edgeAt(hz.x, hz.z, mate.x, mate.z);
         const sl = mate.pteam?.[mate.slot];
@@ -6109,7 +6269,7 @@ function frame(now: number) {
       peerName || "Compagno",
       live2 ? matePin : null,
     );
-    const alertAt = view.screenAt(hz.x, 2.35 * (hz.scale || 1), hz.z);
+    const alertAt = view.screenAt(hz.x, 2.35 * (hz.scale || 1) + view.cavalli.alto(hz.id) * 0.8, hz.z);
     if (alertAt && myTag) alertAt.y -= 14;
     hud.placeNeedAlert(
       alertAt,
@@ -6220,9 +6380,12 @@ Object.assign(window, {
       forge: () => forgia().open(),
       travelBook: () => openTravelBook(),
       trade: () => scambio().open(),
+      stable: () => cavalli().open(),
+      ride: () => cavalli().toggle(),
     },
     forgia: () => forgia(),
     scambio: () => scambio(),
+    paese: () => paese(),
     get tower() {
       return tower;
     },

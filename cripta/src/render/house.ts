@@ -4,6 +4,7 @@ import { Lato } from './edifici';
 import { materialeLiquido } from './acqua';
 import { costruisciGrotta } from './grotta';
 import { assi, conci, intonaco, lastre, muratura, tappeto, trapunta } from './interni';
+import { salaTrofei } from './trofei';
 import type { HouseData, Furn, Deco } from '../game/house';
 
 /**
@@ -1468,6 +1469,9 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
 
   // smussi, luci e ombre dipinte, e tutto ciò che è fermo fuso in poche mesh
   rifinisci(group, new Set<THREE.Object3D>([...fishes, ...flames.map((f) => f.flame), ...shafts, ...vivi, web, motes, fire]));
+
+  // la sala dei trofei di casa: già fusa per conto suo (render/trofei.ts)
+  if (style === 'casa') group.add(salaTrofei(d.sala));
 
   return { group, fishes, flames, fire, fireAt, embers: fireAt.clone().add(new THREE.Vector3(0, -0.2, 0.1)), steam, motes, shafts, coals, style, hasSteam: steam.lengthSq() > 0 };
 }

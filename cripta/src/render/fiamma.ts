@@ -65,7 +65,7 @@ const FRAG = `
       vec3 c = diffuseColor.rgb;
       // orlo più rosso e scuro, corpo del colore della fiamma, cuore quasi bianco
       vec3 col = mix(c * vec3(0.95, 0.42, 0.35), c * 1.25, smoothstep(0.15, 0.62, grande));
-      col = mix(col, mix(c, vec3(1.0, 0.96, 0.8), 0.72) * 1.5, cuore);
+      col = mix(col, mix(c, vec3(1.0, 0.92, 0.66), 0.66) * 1.25, cuore);
       diffuseColor.rgb = col;
       diffuseColor.a *= smoothstep(0.03, 0.42, grande) * smoothstep(0.0, 0.09, y);
     }

@@ -22,7 +22,9 @@ export type Build = 'umano' | 'robusto' | 'piccolo' | 'golem' | 'drago';
 /** taglio dell'abito sul busto: rende ogni eroe riconoscibile a colpo d'occhio */
 export type Chest = 'grembiule' | 'cotta' | 'giaco' | 'corsetto' | 'saio' | 'veste-rune' | 'pelli' | 'kimono' | 'cappotto' | 'regale' | 'piumino' | 'felpa';
 /** segni sul viso */
-export type Face = 'cicatrice' | 'pittura' | 'trucco' | 'benda' | 'baffi' | 'rughe' | 'sorriso' | 'barbetta' | 'orecchini';
+export type Face = 'cicatrice' | 'pittura' | 'trucco' | 'benda' | 'baffi' | 'rughe' | 'sorriso' | 'barbetta' | 'orecchini'
+  /** viso più fine: ciglia lunghe, sopracciglia sottili, labbra e mento delicato */
+  | 'dolce';
 export type Hat =
   | 'nessuno'
   | 'elmo'
@@ -136,7 +138,7 @@ export interface Skin {
 }
 
 /** forma dei capelli */
-export type HairStyle = 'corti' | 'lunghi' | 'coda' | 'spinosi' | 'ricci' | 'selvaggi' | 'rasati' | 'chignon';
+export type HairStyle = 'corti' | 'lunghi' | 'coda' | 'spinosi' | 'ricci' | 'selvaggi' | 'rasati' | 'chignon' | 'boccoli';
 /** capelli e colore degli occhi: chi non li ha prende quelli fissi del suo eroe */
 export interface HairLook {
   hair: HairStyle;

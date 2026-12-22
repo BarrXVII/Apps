@@ -17,6 +17,7 @@ import type { Needs } from '../game/items';
 import type { PetSpec } from '../game/pets';
 import type { StoryNet } from '../game/story';
 import type { TradeMsg } from '../game/scambi';
+import type { PaeseMsg } from '../paese';
 
 /** Come ricostruire una carta dall'altra parte. */
 export interface SlotSpec {
@@ -109,7 +110,9 @@ export type Msg =
   /** storia: visioni, bivi morali (chi si è unito vota), finale */
   | { t: 'storia'; d: StoryNet }
   /** scambi fra i due giocatori (game/scambi.ts) */
-  | { t: 'scambio'; d: TradeMsg };
+  | { t: 'scambio'; d: TradeMsg }
+  /** l'orto condiviso e i ricercati delle taglie (src/paese.ts) */
+  | { t: 'paese'; d: PaeseMsg };
 
 const INF = 1e9;
 /** campi che restano solo da chi ospita (riferimenti, insiemi, definizioni intere) */
@@ -341,6 +344,8 @@ export function applySnap(w: World, raw: string | Snapshot): Applied {
       u.z = z;
       u.face = face;
       if (del) for (const k of del) delete (u as unknown as Record<string, unknown>)[k];
+      // uno stato intero dice tutto: un campo che non c'è più (cavalcatura, "seduto") è sparito davvero
+      if (full) for (const k of Object.keys(u)) if (!(k in nu) && !DROP.has(k) && k[0] !== '_') delete (u as unknown as Record<string, unknown>)[k];
     } else u = nu;
     if (nu.x !== undefined) u._tx = nu.x;
     if (nu.z !== undefined) u._tz = nu.z;

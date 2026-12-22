@@ -5,6 +5,7 @@
  * Mai forme piene: luce sfumata, scie, particelle. Skill usate: game-feel, natural-motion.
  */
 import * as THREE from 'three';
+import { freccia } from './oggetti-terra';
 import type { Projectile } from '../game/combat';
 import type { FxParticle } from './skillfx';
 import { arcGeometry, arcTex, flareTex, gearTex, glowMat, glowSprite, glowTex, noteTex, puffTex, quadGeo, spireGeo, streakTex } from './fxtex';
@@ -31,27 +32,7 @@ function streak(len: number, wd: number, color: THREE.ColorRepresentation, op = 
 
 /** asta e punta della freccia (legno e ferro veri: il resto è luce) */
 function arrowBody(len: number, thick: number, wood: string, tip: string, tipLen = 0.14): THREE.Group {
-  const g = new THREE.Group();
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(thick, thick, len, 5), new THREE.MeshStandardMaterial({ color: wood, roughness: 0.8 }));
-  shaft.rotation.x = Math.PI / 2;
-  const head = new THREE.Mesh(new THREE.ConeGeometry(thick * 2.6, tipLen, 4), new THREE.MeshStandardMaterial({ color: tip, metalness: 0.6, roughness: 0.35 }));
-  head.rotation.x = Math.PI / 2;
-  head.position.z = len / 2 + tipLen / 2;
-  // impennaggio: tre piume sottili in coda
-  const fl = new THREE.MeshStandardMaterial({ color: '#d8d0c0', roughness: 0.9, side: THREE.DoubleSide });
-  const fg = new THREE.PlaneGeometry(len * 0.22, thick * 5);
-  for (let i = 0; i < 3; i++) {
-    const f = new THREE.Mesh(fg, fl);
-    f.rotation.y = Math.PI / 2;
-    f.position.set(0, thick * 3.5, -len / 2 + len * 0.13);
-    const h = new THREE.Group();
-    h.rotation.z = (i / 3) * Math.PI * 2;
-    h.add(f);
-    g.add(h);
-  }
-  g.add(shaft, head);
-  g.position.z = -len / 2;
-  return g;
+  return freccia(len, thick, wood, tip, tipLen);
 }
 
 /** Il modello del proiettile. Il gruppo guarda verso +z (la direzione del volo). */

@@ -14,19 +14,21 @@ import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
 import { buildProp, animateProp, type PropView } from './props';
 import { StairsPortal } from './portal';
-import { altareArma, ampolla, cosciotto, forziere, moneta, reliquia } from './oggetti';
 import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo, scatolaUV, tornito } from './forme';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
-import { animateRig, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
+import { animateRig, tieniAsta, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
 // --- talenti e compagni ---
 import { animatePet, buildPet, evoJust, type PetRig } from './pets';
 import { EVO_TIME, PETS, type PetFx } from '../game/pets';
 import { ARMA_BY_ID } from '../game/weapons';
 import { armaFromKey } from '../game/forge';
+import { altare, cosciotto, forziere, freccia, moneta, pozione, reliquia } from './oggetti-terra';
 import { ELEM_GLOW } from './models';
 import { VeinLayer } from './veins';
+import { warmTrofei } from './trofei';
+import { OrtoLayer } from './orto';
 import { veinSpots } from '../game/veins';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
@@ -36,6 +38,7 @@ import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
 import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitefx';
 import { CaravanView } from './carovana';
+import { CARATTERE, sguardo } from './viso';
 import { BarruFx, animateBarru, isBarruRig } from './barru';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
@@ -45,6 +48,7 @@ import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
 import { SeasonFx } from './seasons';
 import { FestaFx } from './festa';
+import { CavalliLayer } from './cavalli';
 import { CLIMB_SECS, VEDETTA_H, VEDETTA_SIDE, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
@@ -97,6 +101,9 @@ interface UnitView {
   /** scia del salto e dello scatto */
   trail?: number;
   hero?: boolean;
+  /** eroe: chi è e con che skin (in due uno stesso id può passare a un altro eroe: il modello si rifà) */
+  heroId?: string;
+  heroSkin?: string;
   /** secondi da quando è uscito dalla nuvola del cambio d'eroe */
   poofIn?: number;
   /** Torre di Guardia: quota voluta (0 a terra, in cima sulla terrazza), quota a cui è disegnato ora,
@@ -337,6 +344,15 @@ export class GameView {
   private barruFx: BarruFx;
   /** la carovana in viaggio (render/carovana.ts) */
   private carView: CaravanView;
+  // --- cavalcature ---
+  cavalli: CavalliLayer;
+  /** zoccolo a terra (k 0..1) o verso della bestia (k = -1): i suoni li fa src/cavalli.ts */
+  onZoccolo: ((id: string, x: number, z: number, k: number) => void) | null = null;
+  private solido: World | null = null;
+  /** quanto si è in sella (morbido): la camera si allarga e guarda avanti */
+  private rideK = 0;
+  private rideX = 0;
+  private rideZ = 0;
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.overlay = overlay;
@@ -365,6 +381,16 @@ export class GameView {
       spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
       lowFx: () => this.lowFx,
     });
+    this.cavalli = new CavalliLayer(
+      this.scene,
+      {
+        spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
+        lowFx: () => this.lowFx,
+        solid: (x, z) => this.solido?.solidAt(x, z) ?? false,
+        passo: (id, x, z, k) => this.onZoccolo?.(id, x, z, k),
+        voce: (id, x, z) => this.onZoccolo?.(id, x, z, -1),
+      },
+    );
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.pixel = new PixelPipeline(this.renderer);
     // Il telefono può perdere la grafica (memoria piena, app in secondo piano). three.js la
@@ -969,6 +995,7 @@ export class GameView {
     for (const d of this.dying) this.disposeRig(d.rig);
     this.barruFx.clear();
     this.carView.clear();
+    this.cavalli.clear();
     for (const p of this.poofs) this.disposeRig(p.rig);
     this.poofs = [];
     this.dying = [];
@@ -1210,8 +1237,7 @@ export class GameView {
       for (const sl of this.shopLabels) sl.el.hidden = true;
       this.ow = null;
       this.owData = null;
-      this.veins?.group.removeFromParent();
-      this.veins = null;
+      this.stowLayers();
     }
     this.tower = new THREE.Group();
     this.buildLevel(d, this.tower);
@@ -1273,8 +1299,8 @@ export class GameView {
     }
     this.ow = null;
     this.owData = null;
-      this.veins?.group.removeFromParent();
-      this.veins = null;
+    this.stowLayers();
+    this.stowed = null;
     this.hemi.color.set('#9fb4ff');
     this.hemi.groundColor.set('#2a2018');
     this.sun.color.set('#ffe7c2');
@@ -1300,6 +1326,9 @@ export class GameView {
     // vene di minerale e cristallo (la forgia le svuota e le riempie: vedi src/forgia.ts)
     this.veins = new VeinLayer(veinSpots(d));
     this.level.add(this.veins.group);
+    // l'orto condiviso del villaggio (lo aggiorna src/paese.ts)
+    this.orto = new OrtoLayer(d.orto);
+    this.level.add(this.orto.group);
     // il mondo è fermo: le sue matrici si calcolano una volta sola e poi three.js lo salta
     // (erano migliaia di nodi ricalcolati a ogni fotogramma); le fiamme si aggiornano a mano
     this.ow.group.matrixWorldAutoUpdate = true;
@@ -1396,8 +1425,7 @@ export class GameView {
     for (const sl of this.shopLabels) sl.el.hidden = true;
     this.ow = null;
     this.owData = null;
-      this.veins?.group.removeFromParent();
-      this.veins = null;
+    this.stowLayers();
     this.house = buildHouseView(d, (c) => this.flame(c));
     // l'interno è fermo come il mondo fuori: niente vertici agganciati né texture affini,
     // che facevano "scivolare" il pavimento a ogni passo
@@ -1445,6 +1473,8 @@ export class GameView {
       if (!m.isMesh && !(o as THREE.Points).isPoints) return;
       m.geometry.dispose();
       for (const mm of Array.isArray(m.material) ? m.material : [m.material]) {
+        // quelli condivisi col mondo restano: buttarli farebbe ricompilare i loro programmi al rientro
+        if (mm.userData.shared) continue;
         (mm as THREE.MeshStandardMaterial).map?.dispose();
         (mm as THREE.MeshStandardMaterial).lightMap?.dispose();
         mm.dispose();
@@ -1463,6 +1493,11 @@ export class GameView {
     this.ow = o.ow;
     this.owData = o.owData;
     this.ow.group.visible = true;
+    // tornano anche le vene (prima sparivano dopo la prima visita in casa) e l'orto
+    this.veins = this.stowed?.veins ?? null;
+    this.orto = this.stowed?.orto ?? null;
+    this.stowed = null;
+    for (const l of [this.veins, this.orto]) if (l) this.level.add(l.group);
     for (const n of this.npcs) {
       n.rig.root.visible = true;
       n.blob.visible = true;
@@ -1728,6 +1763,8 @@ export class GameView {
       this.inScene(n.rig.root, near && !n.asleep);
       this.inScene(n.blob, near && !n.asleep);
       n.label.classList.toggle('sleep', !!n.asleep);
+      const vs = n.rig.viso;
+      if (vs) vs.fermo = !near || !!n.asleep;
       if (!near) {
         n.label.hidden = true;
         continue;
@@ -1738,6 +1775,16 @@ export class GameView {
       let diff = want - n.rig.root.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       n.rig.root.rotation.y += diff * Math.min(1, dt * (n.moving ? 7 : 5));
+      if (vs) {
+        // guarda l'eroe quando gli passa vicino: un attimo di sorpresa, poi la faccia del suo carattere
+        const visto = dd < 5.5 && !n.sit;
+        if (visto && !vs.guarda && dd < 3.5) (vs.lampo = 'sorpresa'), (vs.lampoT = 0.45);
+        if (dd < 7) sguardo(vs, n.x, n.z, hx, hz, n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0));
+        else vs.guarda = null;
+        const notte = this.night > 0.8;
+        const car = CARATTERE[n.id];
+        vs.umore = dd < 4.5 ? (car ?? 'sorriso') : notte && !n.sit ? 'stanca' : n.sit ? 'sorriso' : car === 'sorriso' ? 'neutra' : (car ?? 'neutra');
+      }
       animateRig(n.rig, n.moving ? this.time * 0.78 : this.time + n.x, !!n.moving, 9, 9);
       if (n.sit && !n.moving) {
         // seduto al tavolo della locanda, come l'eroe sulle sedie
@@ -1748,6 +1795,7 @@ export class GameView {
         rig.body.position.z = -0.05;
         if (rig.armL) rig.armL.rotation.x = -0.75;
         if (rig.armR) rig.armR.rotation.x = -0.7;
+        tieniAsta(rig, 0.3);
       }
       // la scritta non si disegna sopra la Torre di Guardia quando la torre copre chi la porta
       const hidden = this.behindTower(n.x, 2.5, n.z);
@@ -1759,6 +1807,24 @@ export class GameView {
         n.label.classList.toggle('far', dd > 4);
       }
     }
+  }
+
+  /** Il viso di chi combatte: guarda il bersaglio più vicino, e con poca vita si vede la stanchezza. */
+  private volto(u: Unit, rig: Rig, w: World) {
+    const vs = rig.viso!;
+    let best: Unit | null = null;
+    let bd = 100;
+    for (const o of w.units) {
+      if (o.dead || o === u || o.team === u.team) continue;
+      const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
+      if (d < bd) (bd = d), (best = o);
+    }
+    if (best) sguardo(vs, u.x, u.z, best.x, best.z, rig.root.rotation.y, u.kind === 'eroe' && best.boss ? 0.6 : u.boss ? -0.7 : 0);
+    else vs.guarda = null;
+    if (u.kind !== 'eroe') return;
+    const k = u.hp / u.maxHp;
+    vs.stanco = k < 0.35 ? 1 - k / 0.35 : 0;
+    vs.umore = k < 0.3 ? 'stanca' : best && bd < 36 ? 'severa' : 'neutra';
   }
 
   /** Il punto (x, y, z) è nascosto alla camera dal corpo della Torre di Guardia (chi è sopra no). */
@@ -1862,17 +1928,29 @@ export class GameView {
    */
   /** le vene del mondo aperto (null fuori dal mondo aperto) */
   veins: VeinLayer | null = null;
+  /** l'orto del villaggio (null fuori dal mondo aperto) */
+  orto: OrtoLayer | null = null;
+  /** vene e orto messi da parte mentre si è in casa, in un edificio o nella torre */
+  private stowed: { veins: VeinLayer | null; orto: OrtoLayer | null } | null = null;
+  private stowLayers() {
+    this.stowed = { veins: this.veins, orto: this.orto };
+    this.veins?.group.removeFromParent();
+    this.orto?.group.removeFromParent();
+    this.veins = this.orto = null;
+  }
 
   private warmUp(x: number, z: number) {
     if (this.warm) return;
     const g = new THREE.Group();
     for (const o of VeinLayer.warmObjects()) g.add(o);
+    g.add(warmTrofei());
+    for (const o of OrtoLayer.warmObjects()) g.add(o);
     for (const o of this.ow?.campioni() ?? []) g.add(o);
     for (const o of campioniGrotta()) g.add(o);
     for (const o of campioniLiquidi()) g.add(o);
     g.add(creaFiamma('#ffffff'));
-    // oggetti a terra: bastano le forme, i materiali sono quelli del mondo costruito
-    for (const o of [moneta(), cosciotto(), ampolla(), forziere().root, altareArma(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);
+    // oggetti a terra: bastano le forme, i materiali li prepara il resto del riscaldamento
+    for (const o of [moneta(), cosciotto(), pozione(), forziere().base, forziere().lid, altare(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);
     // armi forgiate (riflessi, rune, gemme dell'elemento): pronte prima di uscire dalla forgia
     for (const key of ['mannaia-boscaiolo@5.fuoco.rubino,zaffiro', 'arco-frassino@1..']) {
       const a = armaFromKey(key);
@@ -1887,6 +1965,7 @@ export class GameView {
     g.add(warmAura());
     for (const o of this.barruFx.warmObjects()) g.add(o);
     for (const o of this.carView.warmObjects()) g.add(o);
+    for (const o of this.cavalli.warmObjects()) g.add(o);
     for (const o of this.skillFx.warmObjects()) g.add(o);
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
     // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
@@ -1899,6 +1978,13 @@ export class GameView {
         for (const side of [THREE.FrontSide, THREE.DoubleSide])
           for (const vertexColors of [false, true]) wm.push(new THREE.MeshBasicMaterial({ map, toneMapped, side, vertexColors, transparent: true, depthWrite: false }));
     wm.push(new THREE.MeshBasicMaterial({ map: glowTex(), alphaMap: glowTex(), transparent: true, toneMapped: false, side: THREE.DoubleSide }));
+    // un colore pieno senza luci, e le cose con la texture del gioco quando svaniscono
+    wm.push(new THREE.MeshBasicMaterial(), new THREE.MeshStandardMaterial({ map: glowTex(), transparent: true, flatShading: true }));
+    // lenti degli occhiali e vetri degli abitanti, metalli del mondo fermo, l'ombra sotto le cavalcature
+    wm.push(new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.45, flatShading: true }), new THREE.MeshStandardMaterial({ flatShading: true, metalness: 0.7 }));
+    wm.push(new THREE.MeshBasicMaterial({ map: puffTex(), transparent: true, depthWrite: false }));
+    // la campana delle abilità: metallo che svanisce, visto anche da dentro
+    wm.push(new THREE.MeshStandardMaterial({ metalness: 0.7, transparent: true, flatShading: true, side: THREE.DoubleSide }));
     for (const toneMapped of [true, false]) wm.push(new THREE.SpriteMaterial({ map: puffTex(), toneMapped, transparent: true, depthWrite: false }));
     // scie e lampi usano geometrie senza normali (solo posizione + uv, o posizione + colore)
     const tri = [0, 0, 0, 1, 0, 0, 0, 1, 0];
@@ -1918,6 +2004,8 @@ export class GameView {
     g.children.forEach((c, i) => c.position.set((i % 8) * 0.01, 0, Math.floor(i / 8) * 0.01));
     g.scale.setScalar(0.002);
     g.position.set(x, 0.5, z);
+    // chi riprende la partita lontano dalla piazza ha la camera altrove: si disegnano comunque
+    g.traverse((o) => (o.frustumCulled = false));
     this.scene.add(g);
     this.warm = g;
     this.warmFrames = 2;
@@ -2093,7 +2181,8 @@ export class GameView {
           const hand = new THREE.Vector3(e.x, 1.1, e.z);
           if (v?.rig.armR) {
             v.rig.root.updateMatrixWorld(true);
-            v.rig.armR.getWorldPosition(hand);
+            if (v.rig.asta && v.rig.tip) v.rig.armR.localToWorld(hand.copy(v.rig.tip));
+            else v.rig.armR.getWorldPosition(hand);
           }
           this.skillFx.release(e.id, e.pose, e.skill, e.x, e.z, e.face, e.color, e.ult, hand);
           if (v) v.tint = 'x';
@@ -2715,7 +2804,11 @@ export class GameView {
     };
     const hand = () => {
       const p = new THREE.Vector3();
-      (v.rig.armR ?? v.rig.body).getWorldPosition(p);
+      // bastoni e lance: la luce nasce dalla testa dell'arma, non dalla mano
+      if (v.rig.asta && v.rig.tip && v.rig.armR) {
+        v.rig.root.updateMatrixWorld(true);
+        v.rig.armR.localToWorld(p.copy(v.rig.tip));
+      } else (v.rig.armR ?? v.rig.body).getWorldPosition(p);
       return p;
     };
     if (s.def.attack === 'mischia') {
@@ -2933,8 +3026,13 @@ export class GameView {
     const gdz = this.barruFx.camZ - h.z;
     // al massimo 3 unità verso di lui: l'eroe resta sempre ben dentro lo schermo
     const gm = gs * Math.min(0.4, 3 / Math.max(0.01, Math.hypot(gdx, gdz)));
-    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x + gdx * gm) - this.camTarget.x) * follow;
-    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z + gdz * gm) - this.camTarget.z) * follow;
+    this.camTarget.x += ((cine ? cine.x : hc ? hc.x : h.x + gdx * gm + this.rideX) - this.camTarget.x) * follow;
+    this.camTarget.z += ((cine ? cine.z : hc ? hc.z : h.z + gdz * gm + this.rideZ) - this.camTarget.z) * follow;
+    // in sella la camera guarda un po' avanti, dove si sta andando (morbida: niente frustate nelle curve)
+    this.rideK += ((cine ? 0 : this.cavalli.alto(h.id)) - this.rideK) * Math.min(1, real * 2.6);
+    const ahead = this.rideK * (h.moving ? 1.7 : 0);
+    this.rideX += (Math.sin(h.face) * ahead - this.rideX) * Math.min(1, real * 2.2);
+    this.rideZ += (Math.cos(h.face) * ahead - this.rideZ) * Math.min(1, real * 2.2);
     const wantElev = cine ? 0 : hc ? hc.y : unitHeight(w.d, h.x, h.z);
     this.camElev += (wantElev - this.camElev) * Math.min(1, real * (hc ? 10 : 5));
     if (Math.abs(wantElev - this.camElev) < 0.001) this.camElev = wantElev;
@@ -2944,7 +3042,7 @@ export class GameView {
     // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
     this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
     const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42) * (1 + this.rideK * 0.1);
     const elev = ((55 - pk * 24) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
@@ -3067,6 +3165,15 @@ export class GameView {
         v = undefined;
         reborn = evoJust.has(u.id);
       }
+      if (v && u.kind === 'eroe') {
+        const s = w.slotOf(u);
+        if (s && (v.heroId !== s.def.id || v.heroSkin !== s.skin)) {
+          this.disposeRig(v.rig);
+          this.dropExtras(v);
+          this.units.delete(u.id);
+          v = undefined;
+        }
+      }
       if (!v) {
         v = this.makeUnitView(u, w);
         // la forma evoluta non sale dal pavimento: compare al posto della vecchia, nel lampo
@@ -3157,8 +3264,8 @@ export class GameView {
     this.heroRing.visible = this.heroArrow.visible = !h.dead;
     this.heroRing.position.set(h.x, 0.04, h.z);
     (this.heroRing.material as THREE.MeshBasicMaterial).color.set(RARITY_COLOR[slot.def.rarity]);
-    this.heroRing.scale.setScalar(h.scale);
-    this.heroArrow.position.set(h.x + Math.sin(h.face) * 0.8 * h.scale, 0.06, h.z + Math.cos(h.face) * 0.8 * h.scale);
+    this.heroRing.scale.setScalar(h.scale * (1 + this.rideK * 0.35));
+    this.heroArrow.position.set(h.x + Math.sin(h.face) * (0.8 + this.rideK * 0.75) * h.scale, 0.06, h.z + Math.cos(h.face) * (0.8 + this.rideK * 0.75) * h.scale);
     this.heroArrow.rotation.set(Math.PI / 2, 0, -h.face + Math.PI);
     this.heroArrow.rotation.order = 'YXZ';
     this.heroArrow.rotation.set(-Math.PI / 2, h.face, 0);
@@ -3168,6 +3275,8 @@ export class GameView {
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
     this.barruFx.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
+    this.solido = w;
+    this.cavalli.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
     this.carView.frame(dt, w.open ? w.car : null, this.camTarget.x, this.camTarget.z, this.camera.quaternion);
     if (this.ow) this.frameWorld(dt, w);
     this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
@@ -3364,6 +3473,11 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
+    if (u.kind === 'eroe') {
+      const s = w.slotOf(u);
+      v.heroId = s?.def.id;
+      v.heroSkin = s?.skin;
+    }
     if (u.kind === 'compagno') v.petKey = petKeyOf(u);
     // il nuovo eroe del cambio esce dalla nuvola di fumo
     if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;
@@ -3415,6 +3529,7 @@ export class GameView {
     v.face += da * Math.min(1, dt * 14);
     rig.root.rotation.y = v.face;
     // arma trovata rara o migliore: scintille del suo colore dalla mano
+    if (rig.viso) this.volto(u, rig, w);
     if (u.kind === 'eroe' && rig.armR) {
       const arma = w.slotOf(u)?.arma;
       const rate = arma?.glow ? (arma.rarity === 'leggendaria' ? 0.45 : arma.rarity === 'epica' ? 0.3 : arma.rarity === 'rara' ? 0.15 : 0) : 0;
@@ -3444,7 +3559,7 @@ export class GameView {
       rig.root.position.z += Math.cos(this.realTime * 70) * j * 0.5;
     }
     // sbuffi di polvere ai passi dell'eroe
-    if (u.kind === 'eroe' && u.moving) {
+    if (u.kind === 'eroe' && u.moving && !u.mount) {
       v.step = (v.step ?? 0) + dt;
       if (v.step > 0.24) {
         v.step = 0;
@@ -3505,6 +3620,7 @@ export class GameView {
       if (rig.armL) rig.armL.rotation.x = -0.75;
       if (rig.armR) rig.armR.rotation.x = -0.7;
     }
+    if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
     this.poseHook?.(u, rig, dt);
     if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
     if (u.cast) {
@@ -3549,6 +3665,7 @@ export class GameView {
         this.particles.push({ x: u.x + (Math.random() - 0.5) * 0.3, y: 0.08, z: u.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 0.8, vy: 0.4 + Math.random() * 0.4, vz: (Math.random() - 0.5) * 0.8, life: 0, max: 0.4, size: 0.07, color: new THREE.Color('#b0a088'), g: 0.6 });
       }
     }
+    if (rig.asta && (u.sit || u.leap || u.dash || u.roll)) tieniAsta(rig, u.sit ? 0.3 : 0);
     // barcolla: ondeggia sul posto, la testa ciondola
     if ((u.stagger ?? 0) > 0 && !u.dead) {
       rig.body.rotation.z += Math.sin(this.time * 7 + u.id) * 0.22;
@@ -3861,8 +3978,21 @@ export class GameView {
         o = this.makeProjectile(p);
         this.projs.set(p.id, o);
         this.scene.add(o);
+        // il colpo di un bastone parte dalla sua testa e in un attimo raggiunge la traiettoria vera
+        const r = p.kind === 'tornado' ? undefined : this.units.get(p.src)?.rig;
+        if (r?.asta && r.tip && r.armR) {
+          r.root.updateMatrixWorld(true);
+          const q = r.armR.localToWorld(r.tip.clone());
+          q.set(q.x - p.x, q.y - 0.75, q.z - p.z);
+          if (q.length() < 2.2) o.userData.via = { q, t: 0 };
+        }
       }
       o.position.set(p.x, p.kind === 'tornado' ? 0.1 : 0.75, p.z);
+      const via = o.userData.via as { q: THREE.Vector3; t: number } | undefined;
+      if (via && via.t < 0.16) {
+        o.position.addScaledVector(via.q, (1 - via.t / 0.16) ** 2);
+        via.t += dt;
+      }
       o.rotation.y = Math.atan2(p.vx, p.vz);
       // attacco base con l'aspetto del suo eroe: animazione e scia proprie
       if (p.look) {
@@ -3893,16 +4023,13 @@ export class GameView {
   private makeProjectile(p: Projectile): THREE.Object3D {
     if (p.look) return buildShot(p);
     const g = new THREE.Group();
-    const basic = (c: string, opacity = 1) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false, transparent: opacity < 1, opacity });
     switch (p.kind) {
       case 'freccia':
       case 'osso': {
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 4), new THREE.MeshStandardMaterial({ color: p.kind === 'osso' ? '#e8e2d0' : '#8d6e63' }));
-        shaft.rotation.x = Math.PI / 2;
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), basic(p.kind === 'osso' ? '#f1e9d2' : '#e0e0e0'));
-        tip.rotation.x = Math.PI / 2;
-        tip.position.z = 0.34;
-        g.add(shaft, tip);
+        // freccia di legno e ferro, o d'osso con le piume scure
+        const f = p.kind === 'osso' ? freccia(0.6, 0.02, '#e8e2d0', '#f8f2e0', 0.15, '#6a7a5a', '#3a4a34') : freccia(0.6, 0.02, '#9a7450', '#e4eaf2', 0.15);
+        f.position.z = 0;
+        g.add(f);
         break;
       }
       case 'tornado': {
@@ -4086,15 +4213,30 @@ export class GameView {
   }
 
   private makePickup(p: Pickup): THREE.Object3D {
-    if (p.kind === 'moneta') return moneta();
-    if (p.kind === 'cibo') return cosciotto();
-    if (p.kind === 'pozione') return ampolla();
+    if (p.kind === 'moneta') {
+      const m = moneta();
+      m.rotation.x = Math.PI / 2;
+      const g = new THREE.Group();
+      g.add(m);
+      return g;
+    }
+    if (p.kind === 'cibo') {
+      const g = new THREE.Group();
+      g.add(cosciotto());
+      return g;
+    }
+    if (p.kind === 'pozione') {
+      const g = new THREE.Group();
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff5f8a', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
+      g.add(pozione(), halo);
+      return g;
+    }
     if (p.kind === 'arma') {
       // altare di pietra con l'arma leggendaria sospesa sopra e un fascio di luce
       const a = ARMA_BY_ID[p.item ?? ''];
       const glow = a?.glow ?? '#ffe9a0';
       const g = new THREE.Group();
-      const altare = altareArma();
+      const step = altare();
       const rune = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.72, 6), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
       rune.rotation.x = -Math.PI / 2;
       rune.position.y = 0.2;
@@ -4105,7 +4247,7 @@ export class GameView {
       holder.add(obj);
       holder.traverse((m) => ((m as THREE.Mesh).isMesh ? (m.castShadow = true) : null));
       const beam = buildBeam({ color: glow, h: 7, r: 0.5, tier: 2 });
-      g.add(altare, rune, holder, beam);
+      g.add(step, rune, holder, beam);
       g.userData.weapon = holder;
       g.userData.beam = beam;
       g.userData.glow = glow;
@@ -4124,7 +4266,9 @@ export class GameView {
       g.userData.beam = beam;
       return g;
     }
-    const { root: g, lid } = forziere();
+    const g = new THREE.Group();
+    const { base, lid } = forziere();
+    g.add(base, lid);
     g.userData.lid = lid;
     if (p.loot) {
       const beam = buildBeam({ color: '#ffd23f', h: 5, r: 0.42, tier: 1 });
