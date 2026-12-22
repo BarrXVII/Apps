@@ -19,7 +19,7 @@
 // - `testo` si calcola quando si sfoglia: si può riscrivere anche per le pagine già salvate.
 // - una regola o un argomento sconosciuti restano nel salvataggio ma non si mostrano.
 import { BARRU } from './barru';
-import { DAYS_PER_SEASON, FESTA_BY_ID, SEASONS, SEASON_IDS, calendarAt, dayIndex, type FestaId, type SeasonId } from './calendar';
+import { DAYS_PER_SEASON, FESTA_BY_ID, SEASONS, calendarAt, dayIndex, type FestaId } from './calendar';
 import { ENEMY_BY_ID } from './enemies';
 import { FISH_DEF, fmtKg, sizeK } from './fish';
 import { ELEM_INFO, MAX_FORGE, type Elem } from './forge';
@@ -34,6 +34,7 @@ import type { Profile } from './save';
 import { contaCimeli, salaDi } from './sala';
 import { BIVIO_BY_ID, CLUES, ENDING_BY_ID, SECRET } from './story';
 import { ARMA_BY_ID } from './weapons';
+import { SEASON_IDS, type SeasonId } from './calendar';
 
 /** Una pagina scritta. */
 export interface Voce {

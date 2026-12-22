@@ -1,4 +1,5 @@
 // Profilo del giocatore, salvato in localStorage.
+import { CAL_V, dateFerme } from './diario';
 import { MAP_VERSION } from './overworld';
 import { cleanTowerRecord, type TowerRecord } from './tower';
 import type { PackId } from './packs';
@@ -21,7 +22,7 @@ import { cleanForge, type Forged } from './forge';
 import { cleanScambi, type ScambiState } from './scambi';
 import { cleanOrto, type OrtoState } from './orto';
 import { cleanBacheca, type BachecaState } from './bacheca';
-import { CAL_V, cleanDiario, dateFerme, primaPagina, type Diario } from './diario';
+import { cleanDiario, primaPagina, type Diario } from './diario';
 
 export interface OwnedHero {
   level: number;

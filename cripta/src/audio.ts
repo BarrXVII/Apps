@@ -1620,6 +1620,24 @@ export function playOrto(s: 'acqua' | 'semi' | 'raccolto') {
   }
 }
 
+// ───────────────────────── cose di stagione ─────────────────────────
+
+/** Attraversare un mucchio di foglie, un'aiuola, un pupazzo di neve. */
+export function playStagione(k: 'aiuola' | 'girasoli' | 'foglie' | 'pupazzo' | 'cumulo') {
+  if (!ctx || !enabled) return;
+  const T = ctx.currentTime;
+  const v = 0.9 + Math.random() * 0.2;
+  if (k === 'foglie') {
+    // foglie secche che scricchiolano e volano
+    noiseAt(T, 0.4, 0.16, 2600 * v, { type: 'bandpass', q: 0.8, sweep: 5200, attack: 0.03 });
+    for (let i = 0; i < 9; i++) noiseAt(T + Math.random() * 0.38, 0.018, 0.1, 3500 + Math.random() * 3500, { type: 'bandpass', q: 3 });
+  } else if (k === 'pupazzo' || k === 'cumulo') {
+    noiseAt(T, 0.16, 0.24, 900 * v, { type: 'lowpass', sweep: 300 });
+    noiseAt(T + 0.03, 0.3, 0.07, 3800, { type: 'bandpass', q: 1.2, sweep: 1500 });
+    if (k === 'pupazzo') voice(T + 0.1, 320 * v, 0.12, 'triangle', 0.05, 0.6);
+  } else noiseAt(T, 0.2, 0.05, 3000 * v, { type: 'bandpass', q: 1, sweep: 4600, attack: 0.05 });
+}
+
 // ───────────────────────── forgia del fabbro e vene ─────────────────────────
 
 /** Suoni della forgia: martello sull'incudine, arma riuscita, elemento, gemma, piccone sulla vena. */
@@ -1774,22 +1792,4 @@ export function playGiant(s: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'peston
       tone(783.99, 0.7, 'sine', 0.05, 1, 0.6, { rev: 0.5 });
       break;
   }
-}
-
-// ───────────────────────── cose di stagione ─────────────────────────
-
-/** Attraversare un mucchio di foglie, un'aiuola, un pupazzo di neve. */
-export function playStagione(k: 'aiuola' | 'girasoli' | 'foglie' | 'pupazzo' | 'cumulo') {
-  if (!ctx || !enabled) return;
-  const T = ctx.currentTime;
-  const v = 0.9 + Math.random() * 0.2;
-  if (k === 'foglie') {
-    // foglie secche che scricchiolano e volano
-    noiseAt(T, 0.4, 0.16, 2600 * v, { type: 'bandpass', q: 0.8, sweep: 5200, attack: 0.03 });
-    for (let i = 0; i < 9; i++) noiseAt(T + Math.random() * 0.38, 0.018, 0.1, 3500 + Math.random() * 3500, { type: 'bandpass', q: 3 });
-  } else if (k === 'pupazzo' || k === 'cumulo') {
-    noiseAt(T, 0.16, 0.24, 900 * v, { type: 'lowpass', sweep: 300 });
-    noiseAt(T + 0.03, 0.3, 0.07, 3800, { type: 'bandpass', q: 1.2, sweep: 1500 });
-    if (k === 'pupazzo') voice(T + 0.1, 320 * v, 0.12, 'triangle', 0.05, 0.6);
-  } else noiseAt(T, 0.2, 0.05, 3000 * v, { type: 'bandpass', q: 1, sweep: 4600, attack: 0.05 });
 }
