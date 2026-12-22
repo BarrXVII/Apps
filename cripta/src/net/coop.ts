@@ -460,7 +460,7 @@ export function smoothMirror(w: World, dt: number) {
 }
 
 /** Server per trovarsi: quello pubblico di PeerJS, oppure ?peer=host:porta (prove in locale). */
-function peerOptions() {
+export function peerOptions() {
   const o = new URLSearchParams(location.search).get('peer');
   if (!o) return { debug: 0 };
   const [host, port] = o.split(':');
