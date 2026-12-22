@@ -7,9 +7,10 @@ import * as THREE from 'three';
 import { incudine } from './oggetti-terra';
 import { curve, loft } from './forme-corpi';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Kraken } from './kraken';
 import type { Rig } from './models';
 import type { CastPose } from '../game/castfx';
-import type { UniqueShape, UniqueStyle } from '../game/uniques';
+import { TECH_DEF_BY_ID, type UniqueShape, type UniqueStyle } from '../game/uniques';
 import type { SwingShape } from '../game/basicatk';
 import { backOut, easeInOutSine, easeOutCubic, easeOutQuad, clamp01 } from './motion';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, fanTex, flareTex, glowMat, glowSprite, glowTex, jaggedGeo, moonTex, noteTex, puffTex, runeTex, shockTex, spireGeo, streakTex, waveTex } from './fxtex';
@@ -53,6 +54,8 @@ interface Charging {
   bubble: THREE.Mesh;
   /** lampo della bolla quando un colpo ci rimbalza sopra */
   flashT: number;
+  /** il Kraken che si avvicina sotto terra mentre Thalassa carica */
+  kraken?: Kraken;
 }
 
 interface Chunk {
@@ -258,6 +261,8 @@ export class SkillFx {
     const chunk = new THREE.Mesh(this.chunkGeo, this.chunkMats[0]);
     const anvil = buildAnvil();
     const basic = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }));
+    // il Kraken si costruisce qui, una volta sola: alla prima suprema è già pronto
+    if (!this.krakens.length) this.krakens.push(new Kraken(this.host));
     return [plain, hex, chunk, anvil, basic];
   }
 
@@ -318,6 +323,7 @@ export class SkillFx {
       c.rune.children[1].rotation.y = -time * (4 + k * 8);
       setOp(c.rune, 0.85);
     }
+    if (c.skill === 'kraken') (c.kraken ??= this.chiamaKraken(x, z, TECH_DEF_BY_ID.kraken.r, '#' + c.color.getHexString())).gonfia(k);
     // luci che arrivano da fuori e si raccolgono sull'eroe, sempre più fitte
     c.spawnT += dt * (18 + k * 50);
     while (c.spawnT > 1) {
@@ -452,7 +458,11 @@ export class SkillFx {
     switch (pose) {
       case 'schianto':
         if (anvil) this.dropAnvil(anvil, x + fx * 0.9, z + fz * 0.9, face);
-        else this.groundBlast(x + fx * 0.5, z + fz * 0.5, 2.6 * big, color, ult);
+        else if (_skill === 'kraken') {
+          // il tridente a terra: solo gocce e zolle, il resto lo fa il Kraken
+          this.spray(x + fx * 0.5, 0.2, z + fz * 0.5, c, 26, 5, 11);
+          this.dust(x + fx * 0.5, z + fz * 0.5, 0, 0, 8, 2);
+        } else this.groundBlast(x + fx * 0.5, z + fz * 0.5, 2.6 * big, color, ult);
         break;
       case 'invoca':
         h.magicCircle(x, z, 2 * big, color, 0.8);
@@ -1362,6 +1372,8 @@ export class SkillFx {
     const { x, z, fx, fz, r, style, color } = e;
     const c = col(color);
     this.kitFx(e);
+    // il Kraken ha già la sua acqua: anelli e polvere gli coprirebbero i tentacoli
+    if (e.id === 'kraken') return;
     switch (e.shape) {
       case 'linea': {
         const len = Math.max(1, Math.hypot(e.tx - x, e.tz - z));
@@ -3044,50 +3056,29 @@ export class SkillFx {
     } });
   }
 
+  /** i Kraken pronti: uno solo di solito, un secondo se due Thalassa lo chiamano insieme */
+  private krakens: Kraken[] = [];
+
+  /** il Kraken si avvicina: da qui l'acqua ribolle (render/kraken.ts); se ne riusa uno già costruito */
+  private chiamaKraken(x: number, z: number, r: number, color: string): Kraken {
+    let q = this.krakens.find((o) => o.libero);
+    if (!q) this.krakens.push((q = new Kraken(this.host)));
+    const kr = q;
+    kr.chiama(x, z, r, color);
+    this.host.scene.add(kr.group);
+    const f: Fade = { obj: kr.group, t: 0, max: Infinity, fn: (_o, _k, dt) => {
+      if (!kr.update(dt)) return;
+      kr.riposa();
+      f.max = 0;
+    } };
+    this.fades.push(f);
+    return kr;
+  }
+
   /** il Kraken: tentacoli giganti che erompono in cerchio dall'acqua, sferzano e rientrano */
   private kraken(x: number, z: number, r: number, color: string) {
-    const skin = new THREE.MeshStandardMaterial({ color: '#2a4a6a', emissive: color, emissiveIntensity: 0.25, roughness: 0.6, flatShading: true });
-    const belly = new THREE.MeshStandardMaterial({ color: '#d8a8b8', roughness: 0.7, flatShading: true });
-    skin.userData.steady = belly.userData.steady = true;
-    const n = 8;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
-      const d = r * (0.55 + Math.random() * 0.35);
-      const g = new THREE.Group();
-      const segs = 6;
-      let prev: THREE.Object3D = g;
-      const parts: THREE.Object3D[] = [];
-      for (let k = 0; k < segs; k++) {
-        const w = 0.34 - k * 0.05;
-        const w1 = k === segs - 1 ? 0.016 : w - 0.05;
-        const seg = new THREE.Mesh(loft([{ p: [0, -0.31, 0], w, d: w * 0.9 }, { p: [0, -0.05, -0.02], w: (w + w1) * 0.53, d: (w + w1) * 0.46 }, { p: [0, 0.3, 0], w: w1, d: w1 * 0.9 }], '#ffffff', { seg: 9 }), skin);
-        seg.position.y = k === 0 ? 0.31 : 0.58;
-        seg.castShadow = true;
-        // ventose chiare sul lato interno
-        // due file di ventose a coppa, più piccole verso la punta
-        const sucker = new THREE.Mesh(mergeGeometries([-0.18, 0.02, 0.2].flatMap((y) => [-1, 1].map((q) => { const f = 1 - (y + 0.31) * 0.28; const r = Math.max(0.018, w * 0.2 * f); return loft([{ p: [q * w * 0.32, y, w * 0.72 * f], w: r }, { p: [q * w * 0.36, y, w * 0.72 * f + r * 0.9], w: r * 1.12 }], '#ffffff', { seg: 7, b: -r * 0.4 }); })))!, belly);
-        seg.add(sucker);
-        prev.add(seg);
-        parts.push(seg);
-        prev = seg;
-      }
-      g.position.set(x + Math.cos(a) * d, -0.1, z + Math.sin(a) * d);
-      g.rotation.y = Math.atan2(x - g.position.x, z - g.position.z);
-      this.host.scene.add(g);
-      const delay = i * 0.05 + Math.random() * 0.08;
-      const phase = Math.random() * Math.PI * 2;
-      this.fades.push({ obj: g, t: 0, max: 1.9 + delay, fn: (o, k) => {
-        const t = k * (1.9 + delay) - delay;
-        const up = t < 0 ? 0 : backOut(Math.min(1, t / 0.3), 2);
-        const down = t > 1.4 ? Math.min(1, (t - 1.4) / 0.5) : 0;
-        o.scale.setScalar(Math.max(0.01, up * (1 - down) * 1.25));
-        // il tentacolo si arriccia verso il centro e sferza
-        parts.forEach((p, j) => (p.rotation.x = j ? 0.18 + Math.sin(t * 5 + phase + j * 0.6) * 0.22 + (t > 0.35 && t < 0.6 ? 0.25 : 0) : 0));
-      } });
-      this.later(delay + 0.05, () => this.splash(g.position.x, g.position.z, 1, true, color));
-    }
-    this.groundRing(x, z, r * 1.15, '#1a5a8a', 1);
-    this.later(0.35, () => this.host.shake(0.7, 0.1));
+    // di solito l'acqua ribolle già dalla carica; se la carica non si è vista, si parte da qui
+    (this.krakens.find((o) => o.attende(x, z)) ?? this.chiamaKraken(x, z, r, color)).libera();
   }
 
   /** riflesso di luce solare: stella abbagliante con raggi lunghi */
@@ -3203,6 +3194,7 @@ export class SkillFx {
     }
     this.chunks = [];
     this.fades = [];
+    for (const k of this.krakens) k.riposa();
     for (const id of [...this.fallers.keys()]) this.zoneEnd(id);
     this.lightT = 1;
     this.light.intensity = 0;
