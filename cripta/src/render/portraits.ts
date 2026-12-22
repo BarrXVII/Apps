@@ -3,52 +3,113 @@ import * as THREE from 'three';
 import { heroById, skinOf } from '../game/heroes';
 import { animateRig, buildEnemy, buildHero, type Rig } from './models';
 import { ENEMY_BY_ID } from '../game/enemies';
-import { pixelateSprite } from './pixel';
-import { retroizeScene } from './retro';
+import { retroSnap, retroizeScene } from './retro';
 
 let renderer: THREE.WebGLRenderer | null = null;
-const cache = new Map<string, string>();
-// Piccoli apposta: la carta li ingrandisce a blocchi (pixel art).
-const W = 128;
-const H = 150;
+/** ritratti pronti: chiave → indirizzo dell'immagine */
+const pronti = new Map<string, string>();
+/** Nitidi anche a densità 3 nella scheda grande dell'eroe. I volti del bestiario sono piccoli tondi. */
+const W = 384;
+const H = 450;
+const VOLTO = 0.5;
+const vecchi: THREE.Material[][] = [];
 
-function setup() {
-  if (renderer) return renderer;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(1);
-  renderer.setSize(W, H, false);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.45;
+function setup(w: number, h: number) {
+  if (!renderer) {
+    const canvas = document.createElement('canvas');
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.45;
+  }
+  if (renderer.domElement.width !== w || renderer.domElement.height !== h) renderer.setSize(w, h, false);
   return renderer;
 }
 
+// ── in coda: le finestre si aprono subito, i ritratti nuovi arrivano uno per fotogramma ──
+// Finché un ritratto non c'è, al suo posto c'è un'immagine trasparente che porta scritto chi aspetta:
+// quando è pronto si cambiano tutte le immagini della pagina che lo aspettavano.
+const VUOTO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#';
+const coda: { key: string; fai: () => HTMLCanvasElement }[] = [];
+const inCoda = new Set<string>();
+let giro = 0;
+
+function chiedi(key: string, fai: () => HTMLCanvasElement): string {
+  const hit = pronti.get(key);
+  if (hit) return hit;
+  const segno = VUOTO + encodeURIComponent(key);
+  if (!inCoda.has(key)) {
+    inCoda.add(key);
+    coda.push({ key, fai });
+    if (coda.length === 1) requestAnimationFrame(avanti);
+  } else {
+    // chiesto di nuovo (la scheda appena aperta): passa davanti agli altri
+    const i = coda.findIndex((q) => q.key === key);
+    if (i > 1) coda.splice(1, 0, ...coda.splice(i, 1));
+  }
+  return segno;
+}
+
+const aspetta = (key: string) => [...document.querySelectorAll<HTMLImageElement>('img[src^="data:image/gif"]')].filter((i) => i.getAttribute('src') === VUOTO + encodeURIComponent(key));
+
+function avanti() {
+  // bestiario chiuso prima della fine: i volti che nessuno guarda più non si disegnano
+  while (coda.length && coda[0].key.startsWith('volto:') && !aspetta(coda[0].key).length) inCoda.delete(coda.shift()!.key);
+  if (!coda.length) return;
+  const { key, fai } = coda[0];
+  const fatto = (url: string) => {
+    pronti.set(key, url);
+    inCoda.delete(key);
+    for (const i of aspetta(key)) i.src = url;
+  };
+  try {
+    // toBlob aspetta un momento libero, che in gioco può arrivare dopo secondi: si comprime subito
+    const [, dati] = fai().toDataURL('image/png').split(',');
+    fatto(URL.createObjectURL(new Blob([Uint8Array.from(atob(dati), (c) => c.charCodeAt(0))], { type: 'image/png' })));
+  } catch {
+    inCoda.delete(key);
+  }
+  coda.shift();
+  if (!coda.length) return;
+  // il primo del fotogramma aspetta la scheda grafica, i due dopo la trovano libera: con una finestra piena conviene
+  if (coda.length > 3 && ++giro % 3) avanti();
+  else requestAnimationFrame(avanti);
+}
+
+// chi entra in pagina dopo, con il segnaposto ancora scritto addosso, prende il ritratto appena si mostra
+if (typeof document !== 'undefined')
+  document.addEventListener('load', (e) => {
+    const i = e.target as HTMLImageElement;
+    const s = i.tagName === 'IMG' ? i.getAttribute('src') : null;
+    if (!s?.startsWith(VUOTO)) return;
+    const url = pronti.get(decodeURIComponent(s.slice(VUOTO.length)));
+    if (url) i.src = url;
+  }, true);
+
 export function portrait(heroId: string, skinId = 'base'): string {
-  const key = `${heroId}:${skinId}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const def = heroById(heroId);
-  const skin = skinOf(def, skinId);
-  const url = snap(buildHero(def, skin), skin.glow ?? '#9fb4ff');
-  cache.set(key, url);
-  return url;
+  return chiedi(`${heroId}:${skinId}`, () => {
+    const def = heroById(heroId);
+    const skin = skinOf(def, skinId);
+    return snap(buildHero(def, skin), skin.glow ?? '#9fb4ff');
+  });
 }
 
-/** Ritratto di un mostro o boss (per il bestiario e i controlli). */
+/** Il volto di un mostro per il medaglione del bestiario: chi sta in piedi si vede a mezzo busto. */
+export function enemyFace(id: string): string {
+  return chiedi(`volto:${id}`, () => {
+    const def = ENEMY_BY_ID[id];
+    const rig = buildEnemy(def);
+    return snap(rig, def.accent, true, rig.kind === 'umano' && !!rig.head, VOLTO);
+  });
+}
+
+/** Ritratto intero di un mostro o boss (per i controlli). */
 export function enemyPortrait(id: string): string {
-  const key = `mostro:${id}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const def = ENEMY_BY_ID[id];
-  const url = snap(buildEnemy(def), def.accent, true);
-  cache.set(key, url);
-  return url;
+  return chiedi(`mostro:${id}`, () => snap(buildEnemy(ENEMY_BY_ID[id]), ENEMY_BY_ID[id].accent, true));
 }
 
-function snap(rig: Rig, rimColor: string, fit = false): string {
-  const r = setup();
+function snap(rig: Rig, rimColor: string, fit = false, busto = false, scala = 1): HTMLCanvasElement {
+  const r = setup(Math.round(W * scala), Math.round(H * scala));
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#e8ecff', '#4a3a30', 2.3));
   const key1 = new THREE.DirectionalLight('#fff2dd', 3.0);
@@ -62,7 +123,14 @@ function snap(rig: Rig, rimColor: string, fit = false): string {
   scene.add(rig.root);
   let h = rig.height + rig.hover;
   let cy = h * 0.5;
-  if (fit) {
+  let cx = 0;
+  if (busto) {
+    rig.root.updateMatrixWorld(true);
+    const p = rig.head!.getWorldPosition(new THREE.Vector3());
+    h = rig.height * 0.36;
+    cx = p.x;
+    cy = p.y - rig.height * 0.01;
+  } else if (fit) {
     // i mostri larghi (ragni, pipistrelli) vengono inquadrati per intero
     rig.root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(rig.root);
@@ -76,9 +144,17 @@ function snap(rig: Rig, rimColor: string, fit = false): string {
   // inquadratura stretta: la figura riempie quasi tutto il ritratto
   const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50);
   const d = 0.75 + h * 2.05;
-  cam.position.set(0.12, cy + h * 0.16, d);
-  cam.lookAt(0, cy, 0);
+  cam.position.set(cx + 0.12, cy + h * 0.16, d + (busto ? rig.height * 0.12 : 0));
+  cam.lookAt(cx, cy, 0);
   retroizeScene(scene);
+  // la griglia dei vertici è quella dello schermo di gioco: qui serve fine, o i volti si storcono
+  const gx = retroSnap.value.x, gy = retroSnap.value.y;
+  retroSnap.value.set(W * 4, H * 4);
   r.render(scene, cam);
-  return pixelateSprite(r.domElement).toDataURL('image/png');
+  retroSnap.value.set(gx, gy);
+  rig.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  // i materiali si liberano qualche giro dopo: così gli shader restano caldi fra un ritratto e l'altro
+  vecchi.push(rig.mats);
+  if (vecchi.length > 6) for (const m of vecchi.shift()!) m.dispose();
+  return r.domElement;
 }

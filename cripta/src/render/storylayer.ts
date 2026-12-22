@@ -2,6 +2,7 @@
 // Un gruppo a sé nella scena: si ricostruisce solo quando cambia lo stadio del villaggio,
 // e ogni fotogramma muove solo poche cose (rune che fluttuano, fiamme, stendardi).
 import * as THREE from 'three';
+import { creaFiamma } from './fiamma';
 import { blocco, masso, ramo, rifinisci, tornito } from './forme';
 import { walkable } from '../game/dungeon';
 import { G, type OverworldData } from '../game/overworld';
@@ -275,8 +276,8 @@ export class StoryLayer {
       stand.position.set(bx, 0.32, bz);
       this.village.add(bowl, stand);
       for (let k = 0; k < 3; k++) {
-        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.28 - k * 0.07, 0.7 - k * 0.15, 5), new THREE.MeshBasicMaterial({ color: ['#ff6a1a', '#ffb347', '#fff2a8'][k], transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
-        fl.position.set(bx, 1.25 - k * 0.05, bz);
+        const fl = creaFiamma(['#ff6a1a', '#ff9a3a', '#ffc85a'][k], 2.3 - k * 0.4);
+        fl.position.set(bx + (k - 1) * 0.14, 1.22, bz + (k % 2) * 0.1);
         fl.userData.phase = k;
         this.flames.push(fl);
         this.village.add(fl);

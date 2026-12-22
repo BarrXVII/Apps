@@ -1,4 +1,6 @@
 import { armaKey } from "./game/forge";
+import { Cavalli } from './cavalli';
+import { carryMount } from './game/cavalcature';
 import { Forgia } from "./forgia";
 import { Scambio } from "./scambio";
 import { aggiorna, annota, dataDi, giorno, nuove, type Contesto } from "./game/diario";
@@ -340,6 +342,7 @@ let screen: "hub" | "buste" | "collezione" | "squadra" | "gioco" = "hub";
 const menuRoot = h("div", { class: "menus" });
 ui.append(menuRoot);
 const hud = new Hud(ui, {
+  mount: () => cavalli().toggle(),
   pause: () => pauseMenu(),
   journal: () => openJournal(),
   calendar: () => openCalendar(),
@@ -1117,6 +1120,7 @@ function openTalk(id: string) {
     else if (c.kind === "negozio") openShop(c.shop);
     else if (c.kind === "compagni") openPetMenu();
     else if (c.kind === "forgia") forgia().open();
+    else if (c.kind === "stalla") cavalli().open();
     else if (c.kind === "falegname") openCarpenter();
     else if (c.kind === "stanza") {
       // una notte alla locanda: Antonella prepara la stanza, la squadra si sveglia come nuova
@@ -2925,6 +2929,12 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
         14,
       ]);
     }
+    {
+      const st = MAP.stalla;
+      const [x, y] = P(st.x0 + 5.5, st.y0 + 3);
+      pin(x, y, 10, "#e6b64c", "$");
+      labels.push([st.name, x, y, 14, "#f0d090", 13]);
+    }
     // la Torre di Guardia, con le sue panchine panoramiche in cima
     const tw = MAP.watchtower;
     if (tw) {
@@ -4173,6 +4183,8 @@ function travelTo(x: number, z: number, name: string) {
     }
     const spot = w.spotNear(x, z + 1.6, 0.45);
     w.rejoin(w.active, spot.x, spot.z, Math.PI);
+    // chi viaggia in sella arriva in sella
+    carryMount(hero, w.hero);
     view.snapCamera(spot.x, spot.z);
     region = null;
     w.events.push({ k: "teletrasporto", x: spot.x, z: spot.z });
@@ -4423,7 +4435,7 @@ function mysteryStock(tier: number): Offer2[] {
       name: g.name,
       desc: gearPerks(g).join(" · "),
       price: 300 + g.tier * 90,
-      icon: gearIcon(g.slot, g.color, g.trim),
+      icon: gearIcon(g.slot, g.color, g.trim, g.id),
     });
   return out;
 }
@@ -4501,7 +4513,7 @@ function petNear(): Unit | null {
   } else pet = petOf(world, world.team);
   if (!pet || pet.pet?.rest || pet.pet?.evoT) return null;
   // solo da fermi e lontano dalla battaglia: il tasto "usa" non resta occupato mentre si cammina
-  if (h.moving) return null;
+  if (h.moving || h.mount) return null;
   if (
     world.units.some(
       (u) =>
@@ -4851,6 +4863,8 @@ function openCarpenter() {
 
 function worldTick(dt: number) {
   if (!world || !run) return;
+  // in sella: porte, bauli, pesca e il resto si usano a piedi (prima si scende)
+  cavalli().usa(!!nearNpc);
   // storia: luoghi da toccare, visioni, la Cripta, battute della squadra
   if (story.tick(dt)) return;
   const h = world.hero;
@@ -5099,6 +5113,7 @@ function hudInfo() {
       : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""}`,
     season: seasonHud(),
     fish: fishHere,
+    mount: outside ? null : cavalli().hud(),
     act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act() ?? paese().act()),
   };
 }
@@ -5842,6 +5857,7 @@ function onHostMsg(m: Msg) {
     i.block = n.block;
     i.use ||= n.use;
     i.dodge ||= !!n.dodge;
+    i.sella = n.sella ?? i.sella;
     if (n.swap !== null) i.swap = n.swap;
   } else if (m.t === "duello") {
     const w = p2World();
@@ -6181,6 +6197,7 @@ function guestTick(dt: number) {
     // i tasti premuti una volta sono partiti: non si ripetono
     i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = i.dodge = false;
     i.swap = null;
+    i.sella = undefined;
   }
 }
 
@@ -6314,6 +6331,28 @@ function scambio(): Scambio {
   }));
 }
 
+// ───────────────────────── cavalcature e stalla ─────────────────────────
+
+let cavalliObj: Cavalli | null = null;
+function cavalli(): Cavalli {
+  return (cavalliObj ??= new Cavalli({
+    map: MAP,
+    profile,
+    view,
+    ui,
+    world: () => world,
+    busy: () => modal || paused || !!outside,
+    setModal: (on) => (modal = on),
+    save: () => saveWorld(),
+    toast,
+    hint: (t, s) => hud.showHint(t, s),
+    freezeInput: () => {
+      freezeInput();
+      hud.hideHint();
+    },
+  }));
+}
+
 // ───────────────────────── ciclo ─────────────────────────
 
 let lastT = performance.now();
@@ -6396,6 +6435,7 @@ function frame(now: number) {
   if (world && run) paese().tick(live || coop ? dt : 0);
   if (coop) scambio().tick();
   if (world && run) diaryTick(dt);
+  if (world && run) cavalli().tick(live || coop ? dt : 0);
   view.frame(live || coop || story.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
@@ -6406,13 +6446,13 @@ function frame(now: number) {
     // in due: il nome di ciascuno sopra il proprio eroe, e l'altro giocatore segnato sul bordo se è lontano
     const myTag =
       coop && !hz.dead
-        ? view.screenAt(hz.x, 2.25 * (hz.scale || 1), hz.z)
+        ? view.screenAt(hz.x, 2.25 * (hz.scale || 1) + view.cavalli.alto(hz.id) * 0.8, hz.z)
         : null;
     let mateTag: { x: number; y: number } | null = null;
     let matePin: { x: number; y: number; ang: number; img: string } | null =
       null;
     if (mate) {
-      mateTag = view.screenAt(mate.x, 2.25 * (mate.scale || 1), mate.z);
+      mateTag = view.screenAt(mate.x, 2.25 * (mate.scale || 1) + view.cavalli.alto(mate.id) * 0.8, mate.z);
       if (!mateTag) {
         const e = view.edgeAt(hz.x, hz.z, mate.x, mate.z);
         const sl = mate.pteam?.[mate.slot];
@@ -6426,7 +6466,7 @@ function frame(now: number) {
       peerName || "Compagno",
       live2 ? matePin : null,
     );
-    const alertAt = view.screenAt(hz.x, 2.35 * (hz.scale || 1), hz.z);
+    const alertAt = view.screenAt(hz.x, 2.35 * (hz.scale || 1) + view.cavalli.alto(hz.id) * 0.8, hz.z);
     if (alertAt && myTag) alertAt.y -= 14;
     hud.placeNeedAlert(
       alertAt,
@@ -6539,6 +6579,8 @@ Object.assign(window, {
       calendar: () => openCalendar(),
       festa: () => openFestaiolo(),
       trade: () => scambio().open(),
+      stable: () => cavalli().open(),
+      ride: () => cavalli().toggle(),
     },
     forgia: () => forgia(),
     scambio: () => scambio(),

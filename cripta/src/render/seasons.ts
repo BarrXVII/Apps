@@ -114,14 +114,18 @@ const TERRENO = `
     vec3 c = diffuseColor.rgb;
     float region = texture2D(uSeasonMask, vSeasonXZ / uSeasonSize).g;
     float water = smoothstep(0.01, 0.05, c.b - max(c.r, c.g));
-    float green = smoothstep(0.0, 0.035, c.g - max(c.r, c.b) * 0.95) * (1.0 - water) * region;
+    // suErba, passo e rumLargo li prepara terreno.ts
+    float green = max(suErba, smoothstep(0.0, 0.035, c.g - max(c.r, c.b) * 0.95)) * (1.0 - water) * region;
     vec4 largo = texture2D(uSeasonNoise, vSeasonXZ / 23.0);
     c = mix(c, c * uSeasonTint * (0.86 + 0.28 * largo.r), green);
     // fiorellini e foglie cadute, disegnati a pixel (32 per casella): a mazzi, mai a tappeto
-    float lontano = max(length(dFdx(vSeasonXZ)), length(dFdy(vSeasonXZ))) * 32.0;
+    float lontano = passo * 32.0;
     if (uSeasonDots * green > 0.01 && lontano < 2.4) {
       vec2 cella = floor(vSeasonXZ * 2.0);
-      vec4 h = fract(sin(vec4(dot(cella, vec2(12.9898, 78.233)), dot(cella, vec2(39.346, 11.135)), dot(cella, vec2(73.156, 52.235)), dot(cella, vec2(26.651, 91.417)))) * 43758.5453);
+      // senza seno: sui telefoni la precisione del seno fa righe
+      vec4 h = fract(cella.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+      h += dot(h, h.wzxy + 33.33);
+      h = fract((h.xxyz + h.yzzw) * h.zywx);
       float mazzo = texture2D(uSeasonNoise, cella / 41.0).r;
       if (h.x < uSeasonDots * (0.05 + 0.62 * smoothstep(0.42, 0.7, mazzo))) {
         vec2 p = floor(vSeasonXZ * 32.0 - (cella * 16.0 + 4.0 + floor(h.yz * 8.0)));
@@ -136,8 +140,8 @@ const TERRENO = `
         } else {
           // quattro petali attorno a un cuore giallo; i piccoli sono una croce di tre pixel
           vec2 a = abs(p);
-          forma = h.w > 0.4 ? step(max(a.x, a.y), 2.0) * step(a.x + a.y, 3.0) * (1.0 - step(1.5, max(a.x, a.y)) * step(min(a.x, a.y), 0.5)) : step(a.x + a.y, 1.0);
-          col *= 1.0 - 0.22 * step(a.x, 0.5) * step(0.5, a.y);
+          forma = h.w > 0.4 ? step(max(a.x, a.y), 2.0) * step(a.x + a.y, 3.0) : step(a.x + a.y, 1.0);
+          col *= 1.0 - 0.34 * step(abs(a.x - a.y), 0.5) * step(0.5, a.x) - 0.12 * step(0.5, p.y);
           cuore = step(abs(p.x) + abs(p.y), 0.5);
           col *= 0.84 + 0.16 * step(p.y, 0.0);
         }
@@ -302,7 +306,7 @@ uniform vec3 uSeasonDotB;
 `;
       // il terreno composto dalla scheda grafica (terreno.ts) segna da sé dove va la stagione
       const segno = '/*STAGIONI*/';
-      sh.fragmentShader = testa + (sh.fragmentShader.includes(segno) ? sh.fragmentShader.replace(segno, TERRENO) : sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + TERRENO));
+      sh.fragmentShader = testa + sh.fragmentShader.replace(segno, TERRENO);
     };
     const key = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => key() + (dove === 'terreno' ? '|stagioni-terreno' : '|stagioni');

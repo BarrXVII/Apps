@@ -20,6 +20,7 @@
 // - una regola o un argomento sconosciuti restano nel salvataggio ma non si mostrano.
 import { BARRU } from './barru';
 import { DAYS_PER_SEASON, FESTA_BY_ID, SEASONS, calendarAt, dayIndex, type FestaId } from './calendar';
+import { MOUNT_BY_ID, type MountId } from './cavalcature';
 import { ENEMY_BY_ID } from './enemies';
 import { FISH_DEF, fmtKg, sizeK } from './fish';
 import { ELEM_INFO, MAX_FORGE, type Elem } from './forge';
@@ -116,6 +117,13 @@ const RIGA_BOSS: Record<string, string> = {
   'boss-ares': 'Le braci si sono abbassate. Mi ha guardato come fanno i gatti: tornerà quando vorrà lui.',
   'boss-golem': 'Il cuore di lava si è fatto scuro, poi freddo. Ci ho posato sopra la mano.',
   'boss-vigilio': 'Il Re Senza Sepolcro in ginocchio. Trecento anni, e poi quest’attimo.',
+};
+/** Una riga per ogni bestia da sella, il giorno in cui arriva in stalla. */
+const RIGA_SELLA: Record<MountId, string> = {
+  destriero: 'Ho preso Fulmine da Ulderico. Al primo trotto ho perso una staffa, al secondo la vergogna.',
+  lupo: 'Brina mi ha guardato negli occhi a lungo. Poi ha abbassato la testa, e ho capito che potevo salire.',
+  cinghiale: 'Macigno pesa più di me e di tutta la squadra messa insieme. Non chiede permesso, e nemmeno io.',
+  cervo: 'Un cervo color della luna mi ha scelto. Non l’ho comprato: mi aspettava, Chiaraluna.',
 };
 /** Una riga per ogni regione, quando se ne sveglia la pietra del viaggio. */
 const RIGA_PIETRA: Partial<Record<RegionId, string>> = {
@@ -216,6 +224,15 @@ export const REGOLE: Regola[] = [
     testo: ([sp]) => {
       const d = PET_BY_ID[sp as PetSpecies];
       return d ? { titolo: `Un nuovo compagno: ${d.name}`, testo: d.desc, icona: { pet: d.id } } : null;
+    },
+  },
+  {
+    id: 'cavalcatura',
+    cap: 'compagni',
+    trova: (p) => (p.stalla?.mie ?? []).filter((id) => MOUNT_BY_ID[id]),
+    testo: ([id]) => {
+      const m = MOUNT_BY_ID[id as MountId];
+      return m ? { titolo: `In sella: ${m.nick}`, testo: RIGA_SELLA[m.id], icona: { px: 'cavallo' } } : null;
     },
   },
   {

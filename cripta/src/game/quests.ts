@@ -77,7 +77,7 @@ export const NPCS: Record<string, NpcDef> = {
     id: 'capitano',
     name: 'Capitana Ilde',
     title: 'Guardia del villaggio',
-    look: { base: 'tobia', hat: 'elmo', weapon: 'spada-scudo', main: '#5a6270', second: '#2a2e36', trim: '#c9a227', skin: '#c08a68', extras: ['mantello'] },
+    look: { base: 'tobia', hat: 'elmo', weapon: 'spada-scudo', main: '#5a6270', second: '#2a2e36', trim: '#c9a227', skin: '#c08a68', extras: ['mantello'], face: ['cicatrice', 'dolce'] },
     lines: ['La porta nord resta aperta finché ci sono io.', 'Niente mostri dentro il recinto. È l’unica regola.'],
   },
   becchino: {
@@ -91,14 +91,14 @@ export const NPCS: Record<string, NpcDef> = {
     id: 'cacciatrice',
     name: 'Agnese',
     title: 'Cacciatrice',
-    look: { base: 'lia', hat: 'pelle-lupo', weapon: 'arco', main: '#4a3a2a', second: '#2a2218', trim: '#b8b0a0', skin: '#c99c7a', extras: ['faretra', 'pelliccia'] },
+    look: { base: 'lia', hat: 'pelle-lupo', weapon: 'arco', main: '#4a3a2a', second: '#2a2218', trim: '#b8b0a0', skin: '#c99c7a', extras: ['faretra', 'pelliccia'], face: ['pittura', 'dolce'] },
     lines: ['Nel bosco si sente tutto. Anche quello che non vorresti.', 'Un buon arco vale dieci spade. Non dirlo a Gualtiero.'],
   },
   esploratrice: {
     id: 'esploratrice',
     name: 'Selvaggia',
     title: 'Esploratrice delle terre del sud',
-    look: { base: 'lia', hat: 'cappuccio', weapon: 'lancia', main: '#b8862e', second: '#5a3a1a', trim: '#f0d890', skin: '#a8724e', extras: ['faretra'] },
+    look: { base: 'lia', hat: 'cappuccio', weapon: 'lancia', main: '#b8862e', second: '#5a3a1a', trim: '#f0d890', skin: '#a8724e', extras: ['faretra'], face: ['pittura', 'dolce'] },
     lines: ['Oltre i prati la terra cambia: sabbia, ghiaccio, funghi alti come torri.', 'Ho visto tre Ombre nuove al sud. Più vecchie delle altre quattro.'],
   },
   cartografo: {
@@ -193,7 +193,7 @@ export const NPCS: Record<string, NpcDef> = {
       skin: '#d0a07e',
       specs: '#c0202a',
       badge: '#e8e4dc',
-      face: ['orecchini'],
+      face: ['orecchini', 'dolce'],
       extras: ['lacci'],
       hair: { hair: 'lunghi', color: '#24180f', iris: '#4a2a14' },
     },
@@ -303,7 +303,7 @@ export const NPCS: Record<string, NpcDef> = {
     id: 'cuoca',
     name: 'Adelina',
     title: 'Cuoca e dispensiera',
-    look: { base: 'nina', hat: 'cuoco', weapon: 'padella', main: '#e8e0d0', second: '#8a3a2a', trim: '#c9a227', skin: '#d8a888', chest: 'grembiule', face: ['sorriso'] },
+    look: { base: 'nina', hat: 'cuoco', weapon: 'padella', main: '#e8e0d0', second: '#8a3a2a', trim: '#c9a227', skin: '#d8a888', chest: 'grembiule', face: ['sorriso', 'dolce'] },
     lines: ['Un buon piatto comincia da un buon pesce. Il resto è pazienza.', 'Ai fornelli di casa tua ci vuole roba fresca: da me la trovi sempre.'],
     shop: 'dispensa',
   },
@@ -327,7 +327,8 @@ export const NPCS: Record<string, NpcDef> = {
     id: 'cecilia',
     name: 'Cecilia',
     title: 'Viandante dei monti',
-    // parka scuro col cappuccio di pelliccia, riccioli neri, jeans chiari, borsa a tracolla e un gran sorriso
+    // parka blu notte col cappuccio di pelliccia abbassato sulle spalle, ricci castano scuro raccolti in una coda con due ciuffi davanti, dolcevita nero,
+    // jeans chiari, borsa a tracolla con le borchie, orecchini a cerchio e un gran sorriso
     look: {
       base: 'lia',
       hat: 'parka',
@@ -337,14 +338,14 @@ export const NPCS: Record<string, NpcDef> = {
       second: '#7d8a86',
       trim: '#c9a46e',
       skin: '#e2b896',
-      face: ['sorriso'],
+      face: ['sorriso', 'dolce', 'orecchini'],
       extras: ['borsa'],
-      hair: { hair: 'ricci', color: '#1a1210', iris: '#3a2416' },
+      hair: { hair: 'boccoli', color: '#221713', iris: '#3a2416' },
     },
     lines: [
       'Che sole oggi! Lassù sui monti c’è già la neve, ma qui si sta da re.',
       'Appoggiati al muretto con me: da qui si vedono le nuvole scivolare giù dai picchi.',
-      'Il freddo non mi spaventa: con questo cappuccio potrei dormire nella neve.',
+      'Il freddo non mi spaventa: con questo cappuccio di pelliccia potrei dormire nella neve.',
       'Ogni paese di montagna ha una strada che sale e un muretto per guardare. Questo è il mio preferito.',
     ],
   },
@@ -356,12 +357,25 @@ export const NPCS: Record<string, NpcDef> = {
     lines: ['Il fuoco della montagna non si spegne. Io l’ho solo chiuso in una brocca.', 'Gualtiero? Bravo ragazzo. Gli ho insegnato io a non bruciarsi. Quasi.'],
     shop: 'cinerino',
   },
+  // --- cavalcature ---
+  stalliere: {
+    id: 'stalliere',
+    name: 'Ulderico',
+    title: 'Stalliere',
+    look: { base: 'bruno', hat: 'nessuno', weapon: 'nessuna', main: '#5a6b34', second: '#4a3322', trim: '#d8b04a', skin: '#c08a68', face: ['rughe', 'sorriso'], extras: ['barba'], hair: { hair: 'corti', color: '#b8a48a', iris: '#4a3420' } },
+    lines: [
+      'Un cavallo sente se hai fretta, un lupo se hai paura. Un cinghiale non sente niente: è quello il bello.',
+      'Fischia e arriva. In sella non ti stanchi mai, ma se ti colpiscono forte finisci col sedere per terra.',
+      'Dentro le case niente zoccoli, per carità: Antonella ha appena lavato i pavimenti.',
+      'Il cervo? Quello non è mio. Viene lui, di notte, e guarda chi ha battuto i mostri più grossi.',
+    ],
+  },
   // --- talenti e compagni ---
   serraglista: {
     id: 'serraglista',
     name: 'Ottavia la Serraglista',
     title: 'Mercante di animali',
-    look: { base: 'mira', hat: 'pelle-lupo', weapon: 'nessuna', main: '#6a4a2a', second: '#2e2418', trim: '#e8b04a', skin: '#c8956e', face: ['sorriso'], extras: ['pelliccia', 'borsa'], hair: { hair: 'coda', color: '#7a3a1a', iris: '#3a5a2a' } },
+    look: { base: 'mira', hat: 'pelle-lupo', weapon: 'nessuna', main: '#6a4a2a', second: '#2e2418', trim: '#e8b04a', skin: '#c8956e', face: ['sorriso', 'dolce'], extras: ['pelliccia', 'borsa'], hair: { hair: 'coda', color: '#7a3a1a', iris: '#3a5a2a' } },
     lines: [
       'Un compagno a quattro zampe vale più di tre spade. E non si arrugginisce.',
       'Il corvo ruba, il gatto graffia, il lupo morde. Il cinghialetto… beh, il cinghialetto ci prova.',
@@ -1175,6 +1189,8 @@ export type Choice =
   | { kind: 'mercatino'; label: string }
   | { kind: 'negozio'; shop: ShopId; label: string }
   | { kind: 'compagni'; label: string }
+  /** la stalla di Ulderico: prendere e scegliere le cavalcature */
+  | { kind: 'stalla'; label: string }
   /** la forgia di Gualtiero: potenziare le armi, elementi e gemme */
   | { kind: 'forgia'; label: string }
   | { kind: 'chiudi'; label: string }
@@ -1201,6 +1217,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now())
   if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
   if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
   if (npcId === 'serraglista') extra.push({ kind: 'compagni', label: 'I tuoi compagni' });
+  if (npcId === 'stalliere') extra.push({ kind: 'stalla', label: 'Vedi le cavalcature' });
   if (npcId === 'fabbro') extra.push({ kind: 'forgia', label: 'Alla forgia: potenzia le armi' });
   if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
   if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });

@@ -1,5 +1,6 @@
 // Il diario del viaggio: scrive solo ciò che nel salvataggio è successo davvero, una volta sola, con la
 // data giusta; i salvataggi di prima diventano ricordi senza data; niente di rotto blocca il libro.
+import { MOUNTS } from '../src/game/cavalcature';
 import { describe, expect, it } from 'vitest';
 import { MAX_VOCI, REGOLE, REGOLA_BY_ID, aggiorna, annota, cleanDiario, dataDi, nuove, pagine, segnaLette, soglia } from '../src/game/diario';
 import { loadProfile, newProfile, saveProfile, type Profile } from '../src/game/save';
@@ -28,6 +29,7 @@ function tutto(): Profile {
   p.fame = 50;
   p.bosses = [...BOSSES, ...WANDERERS].map((b) => b.id);
   p.cubs = Object.keys(BOSS_CUB);
+  p.stalla = { mie: MOUNTS.map((m) => m.id) };
   p.pets = PETS.map((d) => ({ sp: d.id, name: d.defaultName, bond: 999, evo: true as const }));
   p.bossRanks = Object.fromEntries(p.bosses.map((b) => [b, { v: 6, best: 95, last: 10 }]));
   p.bestiario = { [ENEMIES[0].id]: 6000 };

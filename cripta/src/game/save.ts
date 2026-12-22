@@ -23,6 +23,7 @@ import { cleanScambi, type ScambiState } from './scambi';
 import { cleanOrto, type OrtoState } from './orto';
 import { cleanBacheca, type BachecaState } from './bacheca';
 import { cleanDiario, primaPagina, type Diario } from './diario';
+import { cleanStalla, type Stalla } from './cavalcature';
 
 export interface OwnedHero {
   level: number;
@@ -183,6 +184,9 @@ export interface Profile {
   // --- diario del viaggio ---
   /** le pagine che si scrivono da sole (vedi diario.ts) */
   diario?: Diario;
+  // --- cavalcature ---
+  /** bestie da sella possedute e quella che arriva al fischio (vedi cavalcature.ts) */
+  stalla?: Stalla;
   // --- orto condiviso e bacheca ---
   /** letti, sacchetto dei semi e richieste in sospeso dell'orto del villaggio (vedi orto.ts) */
   orto?: OrtoState;
@@ -310,6 +314,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     if (!p.forgia) delete p.forgia;
     p.vene = numMap(p.vene);
     if (!Object.keys(p.vene).length) delete p.vene;
+    // --- cavalcature ---
+    p.stalla = cleanStalla(p.stalla);
+    if (!p.stalla) delete p.stalla;
     // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
     if (p.mapV !== MAP_VERSION) {
       delete p.pos;

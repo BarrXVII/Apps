@@ -1793,3 +1793,58 @@ export function playGiant(s: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'peston
       break;
   }
 }
+
+// ───────────────────────── cavalcature ─────────────────────────
+
+let zoccoloT = 0;
+/** Zoccoli e zampe sul terreno (k = forza 0..1, già scalata con la distanza) e i versi delle bestie. */
+export function playMount(s: 'zoccolo' | 'zampa' | 'destriero' | 'lupo' | 'cinghiale' | 'cervo', k = 1, duro = false) {
+  if (!ctx || !enabled) return;
+  const T = ctx.currentTime;
+  const q = Math.max(0.02, Math.min(1, k));
+  const v = 0.9 + Math.random() * 0.2;
+  switch (s) {
+    case 'zoccolo':
+      if (T - zoccoloT < 0.045) return;
+      zoccoloT = T;
+      if (duro) {
+        // sulla pietra: due schiocchi legnosi, come noci di cocco
+        voice(T, 760 * v, 0.05, 'triangle', 0.085 * q, 0.55, { lp: 2600 });
+        noiseAt(T, 0.03, 0.12 * q, 1900 * v, { type: 'bandpass', q: 3 });
+      } else {
+        voice(T, 120 * v, 0.09, 'sine', 0.13 * q, 0.5);
+        noiseAt(T, 0.05, 0.1 * q, 520 * v, { type: 'lowpass' });
+      }
+      break;
+    case 'zampa':
+      if (T - zoccoloT < 0.06) return;
+      zoccoloT = T;
+      voice(T, 85 * v, 0.07, 'sine', 0.09 * q, 0.55);
+      noiseAt(T, 0.05, 0.06 * q, 700 * v, { type: 'lowpass' });
+      break;
+    case 'destriero':
+      // nitrito: una nota che sale, trema e scende, con lo sbuffo alla fine
+      voice(T, 620 * v, 0.28, 'sawtooth', 0.045 * q, 1.5, { lp: 2400, attack: 0.05, rev: 0.25, vib: 16 });
+      voice(T + 0.24, 930 * v, 0.62, 'sawtooth', 0.05 * q, 0.5, { lp: 2200, attack: 0.03, rev: 0.3, vib: 13 });
+      noiseAt(T + 0.85, 0.26, 0.12 * q, 900, { type: 'bandpass', q: 0.9, sweep: 380 });
+      break;
+    case 'lupo':
+      // un abbaio profondo e un accenno d'ululato
+      voice(T, 190 * v, 0.16, 'sawtooth', 0.09 * q, 0.6, { lp: 900 });
+      noiseAt(T, 0.12, 0.12 * q, 700, { type: 'bandpass', q: 1.2 });
+      voice(T + 0.24, 330 * v, 0.8, 'triangle', 0.05 * q, 1.35, { attack: 0.16, rev: 0.6, vib: 4 });
+      break;
+    case 'cinghiale':
+      // tre grugniti
+      [0, 0.15, 0.27].forEach((d, i) => {
+        voice(T + d, (105 + i * 14) * v, 0.12, 'sawtooth', 0.1 * q, 0.7, { lp: 620 });
+        noiseAt(T + d, 0.1, 0.12 * q, 420, { type: 'bandpass', q: 1.5 });
+      });
+      break;
+    case 'cervo':
+      // bramito dolce e un tintinnio di luna
+      voice(T, 246 * v, 0.7, 'triangle', 0.06 * q, 1.18, { attack: 0.14, rev: 0.7, vib: 5 });
+      [1318.5, 1760, 2093].forEach((f, i) => voice(T + 0.2 + i * 0.09, f, 0.9, 'sine', 0.022 * q, 1, { rev: 0.7 }));
+      break;
+  }
+}

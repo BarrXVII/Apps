@@ -3,7 +3,9 @@
 // Il corpo è un solido di rotazione con i colori della specie dipinti vertice per vertice
 // (dorso, ventre, strisce o macchie), e si piega davvero quando la coda sbatte.
 import * as THREE from 'three';
+import { telaNitida } from './nitido';
 import { FISH_DEF, sizeK, type FishDef } from '../game/fish';
+import { loft, profile as sagoma, sheet, type Profile, type Ring, type V3 } from './forme-corpi';
 
 export interface CatchPreview {
   canvas: HTMLCanvasElement;
@@ -15,34 +17,28 @@ const hash = (x: number, y: number) => {
   return s - Math.floor(s);
 };
 
-/** Profilo del corpo (raggio lungo l'asse, dalla bocca alla coda) secondo la forma della specie. */
-function profile(f: FishDef): { len: number; pts: THREE.Vector2[] } {
-  const len = f.shape === 'lungo' ? 2.3 : f.shape === 'tondo' ? 1.5 : 1.8;
-  const fat = f.shape === 'lungo' ? 0.25 : f.shape === 'tondo' ? 0.42 : 0.3;
-  const pts: THREE.Vector2[] = [];
-  const N = 14;
-  for (let i = 0; i <= N; i++) {
-    const u = i / N;
-    // muso arrotondato, pancia piena verso un terzo, poi si stringe fino al peduncolo della coda
-    const r = fat * Math.pow(Math.sin(Math.min(1, u * 1.08) * Math.PI), 0.75) * (1 - 0.55 * u) + (i === 0 || i === N ? 0 : 0.02);
-    pts.push(new THREE.Vector2(Math.max(0.001, r), u * len));
-  }
-  return { len, pts };
-}
+type Riga = readonly [number, number, number, number];
+/**
+ * Sagoma di fianco, dalla bocca (0) alla coda (1): [posizione, mezza altezza, mezzo spessore, quota].
+ * Ogni famiglia ha la sua: la carpa è alta e gobba, il luccio è una freccia col becco d'anatra,
+ * il pesce gatto ha la testa larga e piatta, l'anguilla è un nastro, lo storione ha il rostro.
+ */
+const SAGOME: Record<string, readonly Riga[]> = {
+  tondo: [[0, 0.07, 0.07, -0.02], [0.06, 0.17, 0.13, 0], [0.18, 0.31, 0.2, 0.02], [0.36, 0.43, 0.24, 0.04], [0.55, 0.4, 0.21, 0.02], [0.75, 0.24, 0.13, 0], [0.9, 0.12, 0.06, 0], [1, 0.11, 0.035, 0]],
+  normale: [[0, 0.05, 0.055, -0.02], [0.05, 0.12, 0.11, 0], [0.16, 0.22, 0.17, 0.01], [0.35, 0.31, 0.2, 0.01], [0.55, 0.28, 0.18, 0], [0.76, 0.17, 0.11, 0], [0.91, 0.09, 0.05, 0], [1, 0.09, 0.03, 0]],
+  luccio: [[0, 0.03, 0.075, -0.03], [0.07, 0.06, 0.1, -0.02], [0.17, 0.12, 0.12, 0], [0.28, 0.2, 0.17, 0.01], [0.5, 0.235, 0.19, 0], [0.72, 0.21, 0.16, 0], [0.9, 0.1, 0.07, 0], [1, 0.085, 0.035, 0]],
+  gatto: [[0, 0.06, 0.17, -0.05], [0.06, 0.12, 0.25, -0.03], [0.16, 0.19, 0.28, -0.01], [0.32, 0.23, 0.23, 0], [0.55, 0.18, 0.15, 0.01], [0.78, 0.13, 0.08, 0.01], [0.93, 0.085, 0.045, 0], [1, 0.08, 0.025, 0]],
+  anguilla: [[0, 0.04, 0.05, 0], [0.04, 0.09, 0.09, 0], [0.12, 0.13, 0.12, 0], [0.35, 0.145, 0.125, 0], [0.6, 0.13, 0.105, 0], [0.82, 0.095, 0.065, 0], [0.95, 0.05, 0.03, 0], [1, 0.02, 0.012, 0]],
+  storione: [[0, 0.02, 0.03, 0.02], [0.08, 0.05, 0.075, 0.01], [0.17, 0.12, 0.14, 0], [0.32, 0.2, 0.18, 0.01], [0.52, 0.19, 0.16, 0.01], [0.74, 0.13, 0.1, 0], [0.91, 0.07, 0.05, 0.02], [1, 0.05, 0.03, 0.05]],
+  drago: [[0, 0.06, 0.09, -0.02], [0.05, 0.13, 0.14, 0], [0.14, 0.2, 0.17, 0.02], [0.3, 0.23, 0.18, 0], [0.52, 0.2, 0.15, 0], [0.75, 0.14, 0.1, 0], [0.92, 0.075, 0.05, 0], [1, 0.06, 0.03, 0]],
+};
+const FAMIGLIA: Record<string, keyof typeof SAGOME> = { luccio: 'luccio', 'luccio-antico': 'luccio', 'pesce-gatto': 'gatto', anguilla: 'anguilla', storione: 'storione', 'pesce-drago': 'drago' };
 
-/** Pinna fatta di raggi: un ventaglio sottile con il bordo frastagliato. */
-function finGeo(w: number, hgt: number, rays: number, fork = 0): THREE.BufferGeometry {
-  const sh = new THREE.Shape();
-  sh.moveTo(0, 0);
-  for (let i = 0; i <= rays; i++) {
-    const u = i / rays;
-    const notch = fork ? Math.abs(Math.cos(u * Math.PI)) * fork + (1 - fork) : 1;
-    const jag = i % 2 ? 0.86 : 1;
-    sh.lineTo(u * w, hgt * notch * jag * (0.6 + 0.4 * Math.sin(u * Math.PI * 0.9 + 0.2)));
-  }
-  sh.lineTo(w, 0);
-  sh.lineTo(0, 0);
-  return new THREE.ShapeGeometry(sh, 2);
+function profile(f: FishDef): { len: number; fam: string; rows: readonly Riga[]; at: Profile } {
+  const fam = FAMIGLIA[f.id] ?? (f.shape === 'tondo' ? 'tondo' : 'normale');
+  const len = f.shape === 'lungo' ? 2.3 : f.shape === 'tondo' ? 1.5 : 1.8;
+  const rows = SAGOME[fam];
+  return { len, fam, rows, at: sagoma(rows.map(([u, h, w, y]) => ({ y: u, w, d: h, z: y, n: 2 }))) };
 }
 
 export function catchPreview(id: string, kg: number, rarityColor: string, w = 200, hgt = 150): CatchPreview | null {
@@ -50,18 +46,9 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
   if (!f) return null;
   const canvas = document.createElement('canvas');
   canvas.className = 'catch-3d';
-  canvas.width = w;
-  canvas.height = hgt;
-  let renderer: THREE.WebGLRenderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'low-power' });
-  } catch {
-    return null;
-  }
-  renderer.setPixelRatio(1);
-  renderer.setSize(w, hgt, false);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  const nitido = telaNitida(canvas, w, hgt, 1.15);
+  if (!nitido) return null;
+  const renderer = nitido.renderer;
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(32, w / hgt, 0.1, 40);
   cam.position.set(0, -0.1, 4.6);
@@ -86,7 +73,6 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
     c.width = c.height = size;
     draw(c.getContext('2d')!);
     const t = keep(new THREE.CanvasTexture(c));
-    t.magFilter = THREE.NearestFilter;
     return t;
   };
   const haloTex = soft((g) => {
@@ -125,17 +111,25 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
   scene.add(halo);
 
   // ── il pesce ──
-  const { len, pts } = profile(f);
-  const bodyGeo = keep(new THREE.LatheGeometry(pts, 14));
-  // asse del tornio (y) → asse del pesce (x, bocca a 0, coda a -len); schiacciato sui fianchi
-  bodyGeo.rotateZ(Math.PI / 2);
-  bodyGeo.scale(1, 1, f.shape === 'tondo' ? 0.55 : 0.6);
+  const { len, fam, rows, at: prof } = profile(f);
+  // corpo liscio: tanti anelli lungo l'asse x (bocca a 0, coda a -len), colorati punto per punto
+  const N = 26;
+  const curva = new THREE.CatmullRomCurve3(rows.map(([u, h, , y]) => new THREE.Vector3(u, h, y)), false, 'centripetal');
+  const curvaW = new THREE.CatmullRomCurve3(rows.map(([u, , w]) => new THREE.Vector3(u, w, 0)), false, 'centripetal');
+  const rings: Ring[] = [];
+  for (let i = 0; i <= N; i++) {
+    const p = curva.getPoint(i / N);
+    const q = curvaW.getPoint(i / N);
+    rings.push({ p: [-p.x * len, p.z, 0], w: Math.max(0.006, p.y), d: Math.max(0.006, q.y), n: 2.1 });
+  }
+  const bodyGeo = keep(loft(rings, '#ffffff', { seg: 20, side: [0, 1, 0], a: 0.02, b: 0.01 }));
   const pos = bodyGeo.attributes.position as THREE.BufferAttribute;
   const base = Float32Array.from(pos.array as Float32Array);
   const colors = new Float32Array(pos.count * 3);
   const cBody = new THREE.Color(f.body);
   const cBelly = new THREE.Color(f.belly);
-  const cDark = cBody.clone().multiplyScalar(0.55);
+  const cDark = cBody.clone().multiplyScalar(0.42);
+  const cBack = cBody.clone().multiplyScalar(0.66);
   const cGlow = new THREE.Color(f.fin);
   const tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
@@ -143,76 +137,102 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
     const y = base[i * 3 + 1];
     const z = base[i * 3 + 2];
     const along = -x / len; // 0 bocca, 1 coda
-    const up = THREE.MathUtils.smoothstep(y, -0.12, 0.14);
-    tmp.copy(cBelly).lerp(cBody, up);
-    if (f.pattern === 'strisce' && up > 0.3 && Math.sin(along * 26) > 0.35) tmp.lerp(cDark, 0.75);
-    if (f.pattern === 'macchie' && hash(Math.round(along * 22), Math.round((y + z) * 18)) > 0.78) tmp.lerp(cDark, 0.8);
-    if (f.pattern === 'scaglie' && (Math.round(along * 30) + Math.round(Math.atan2(y, z) * 5)) % 2 === 0) tmp.multiplyScalar(0.86);
-    if (f.pattern === 'luce' && Math.abs(y) < 0.05 && Math.sin(along * 40) > 0.2) tmp.copy(cGlow).multiplyScalar(1.6);
-    if (f.pattern === 'oro') tmp.lerp(new THREE.Color('#fff6c0'), 0.25 * Math.max(0, Math.sin(along * 18 + y * 9)));
+    const q = prof.at(Math.max(0, Math.min(1, along)));
+    const v = (y - q.z) / Math.max(0.02, q.d); // -1 pancia, 1 dorso
+    // tre toni netti: dorso scuro, fianco pieno, pancia chiara
+    tmp.copy(cBelly).lerp(cBody, THREE.MathUtils.smoothstep(v, -0.5, -0.05)).lerp(cBack, THREE.MathUtils.smoothstep(v, 0.45, 0.85));
+    const flank = v > -0.35 && along > 0.2;
+    const ring = Math.round(along * N), side = Math.round(((v + 1) / 2) * 10);
+    if (f.pattern === 'strisce' && flank && Math.sin(along * 30) > 0.25) tmp.lerp(cDark, 0.8);
+    if (f.pattern === 'macchie' && v > -0.2 && along > 0.12 && hash(ring, side + (z > 0 ? 0 : 3)) > 0.72) tmp.lerp(cDark, 0.85);
+    if (f.pattern === 'scaglie' && along > 0.2 && (ring + side) % 2 === 0) tmp.multiplyScalar(0.78);
+    if (f.pattern === 'luce' && Math.abs(v) < 0.22 && along > 0.18 && ring % 3 !== 0) tmp.copy(cGlow).multiplyScalar(1.6);
+    if (f.pattern === 'oro' && along > 0.2 && (ring + side) % 2 === 0) tmp.lerp(new THREE.Color('#fff2a0'), 0.45);
+    // testa: più liscia e più scura sopra, labbra chiare
+    if (along < 0.18 && v > 0.1) tmp.lerp(cBack, 0.35);
+    if (along < 0.025) tmp.lerp(cBelly, 0.6);
     colors.set([tmp.r, tmp.g, tmp.b], i * 3);
   }
   bodyGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const shiny = f.pattern === 'oro';
-  const bodyMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: shiny ? 0.25 : 0.45, metalness: shiny ? 0.65 : 0.12, emissive: f.pattern === 'luce' ? cGlow : new THREE.Color('#000'), emissiveIntensity: f.pattern === 'luce' ? 0.25 : 0 }));
+  const lum = f.pattern === 'luce';
+  const bodyMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: shiny ? 0.25 : 0.4, metalness: shiny ? 0.55 : 0.12, emissive: lum ? cGlow : new THREE.Color('#000'), emissiveIntensity: lum ? 0.22 : 0 }));
   const body = new THREE.Mesh(bodyGeo, bodyMat);
+  const parte = (g: THREE.BufferGeometry, m: THREE.Material = bodyMat) => new THREE.Mesh(keep(g), m);
 
-  const finMat = keep(new THREE.MeshStandardMaterial({ color: f.fin, side: THREE.DoubleSide, transparent: true, opacity: 0.88, roughness: 0.6, flatShading: true, emissive: f.pattern === 'luce' ? cGlow : new THREE.Color('#000'), emissiveIntensity: f.pattern === 'luce' ? 0.5 : 0 }));
-  const fat = Math.max(...pts.map((p) => p.x));
-  // coda biforcuta: un gruppo che sbatte attaccato al peduncolo
+  // pinne: membrane vere a raggi, scure alla base e chiare al bordo, col margine frastagliato
+  const finMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.92, roughness: 0.55, flatShading: true, emissive: lum ? cGlow : new THREE.Color('#000'), emissiveIntensity: lum ? 0.45 : 0 }));
+  const finHex = `#${cGlow.getHexString()}`;
+  const pinna = (P: (u: number, v: number) => V3, nu: number, nv = 3) => sheet(P, nu, nv, 0.012, finHex, (u, v) => (0.62 + v * 0.6) * (Math.round(u * nu) % 2 ? 0.8 : 1.12));
+  const jag = (u: number, nu: number, v: number) => (v > 0.99 && Math.round(u * nu) % 2 ? 0.88 : 1);
+  const hTop = (u: number) => { const q = prof.at(u); return q.z + q.d; };
+  const hBot = (u: number) => { const q = prof.at(u); return q.z - q.d; };
+  // coda: un gruppo che sbatte attaccato al peduncolo; due lobi che si aprono all'indietro
   const tail = new THREE.Group();
   tail.position.x = -len + 0.04;
-  // due lobi che partono dal peduncolo e si aprono all'indietro, uno in su e uno in giù
-  const lobe = 0.5 * (len / 1.8) + fat * 0.4;
-  const tailGeo = keep(finGeo(lobe, lobe * 0.42, 7));
-  const tailTop = new THREE.Mesh(tailGeo, finMat);
-  tailTop.rotation.z = Math.PI - 0.62;
-  const tailBot = new THREE.Mesh(tailGeo, finMat);
-  tailBot.rotation.z = Math.PI + 0.62;
-  tailBot.scale.y = -1;
-  tail.add(tailTop, tailBot);
-  // pinna dorsale e ventrale
-  const dorsalGeo = keep(finGeo(len * (f.shape === 'lungo' ? 0.5 : 0.38), 0.22 + fat * 0.35, 9));
-  const dorsal = new THREE.Mesh(dorsalGeo, finMat);
-  dorsal.position.set(-len * (f.shape === 'lungo' ? 0.72 : 0.62), fat * 0.82, 0);
-  const anal = new THREE.Mesh(keep(finGeo(len * 0.22, 0.14 + fat * 0.2, 6)), finMat);
-  anal.rotation.x = Math.PI;
-  anal.position.set(-len * 0.74, -fat * 0.7, 0);
-  // pinne pettorali, una per lato, che remano
-  const pecGeo = keep(finGeo(0.28, 0.16, 5));
-  const pecL = new THREE.Mesh(pecGeo, finMat);
-  pecL.position.set(-len * 0.24, -fat * 0.25, fat * 0.5);
-  pecL.rotation.set(0.4, 0, Math.PI + 0.5);
-  const pecR = new THREE.Mesh(pecGeo, finMat);
-  pecR.position.set(-len * 0.24, -fat * 0.25, -fat * 0.5);
-  pecR.rotation.set(-0.4, 0, Math.PI + 0.5);
-  // occhi: bulbo chiaro, iride, pupilla e un punto di luce
-  const eyeGeo = keep(new THREE.SphereGeometry(0.07 + fat * 0.08, 8, 6));
-  const pupGeo = keep(new THREE.SphereGeometry(0.045 + fat * 0.05, 8, 6));
-  const glintGeo = keep(new THREE.SphereGeometry(0.016 + fat * 0.012, 4, 3));
-  const eyeMat = keep(new THREE.MeshStandardMaterial({ color: f.pattern === 'luce' ? '#d8fff4' : '#f2ecd0', roughness: 0.3 }));
-  const pupMat = keep(new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: 0.15, metalness: 0.3 }));
-  const glintMat = keep(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  const T = (fam === 'anguilla' ? 0.22 : fam === 'tondo' ? 0.52 : 0.46) * (len / 1.8);
+  const fork = fam === 'gatto' || fam === 'anguilla' ? 0.05 : fam === 'drago' ? 0.5 : 0.38;
+  tail.add(parte(pinna((u, v) => { const a = (u - 0.5) * 2; const h = (0.075 + v * T * (fam === 'storione' && a > 0 ? 1.15 : 0.82)) * a; const out = v * T * (1 - fork * (1 - a * a)) * jag(u, 12, v) * (fam === 'storione' && a < 0 ? 0.62 : 1); return [-out, h, 0]; }, 12, 4), finMat));
+  // pinna dorsale (spinosa davanti, morbida dietro) e ventrale: seguono il profilo del corpo
+  const D = { tondo: [0.3, 0.72, 0.24], normale: [0.34, 0.6, 0.26], luccio: [0.68, 0.86, 0.24], gatto: [0.24, 0.36, 0.22], anguilla: [0.25, 0.98, 0.1], storione: [0.68, 0.84, 0.2], drago: [0.14, 0.86, 0.3] }[fam] ?? [0.34, 0.6, 0.26];
+  const dorsal = new THREE.Group();
+  const dn = Math.max(6, Math.round((D[1] - D[0]) * 22));
+  const dy = hTop((D[0] + D[1]) / 2) * 0.86;
+  dorsal.position.y = dy;
+  dorsal.add(parte(pinna((u, v) => { const a = D[0] + (D[1] - D[0]) * u; const h = D[2] * Math.pow(Math.sin(Math.min(1, 0.18 + u * 0.86) * Math.PI), 0.55) * (fam === 'normale' || fam === 'tondo' ? 1.15 - u * 0.5 : 1); return [-a * len - v * h * 0.45, hTop(a) - 0.03 - dy + v * h * jag(u, dn, v), 0]; }, dn), finMat));
+  const anal = parte(pinna((u, v) => { const lo = fam === 'anguilla' ? 0.4 : fam === 'gatto' ? 0.52 : 0.68; const a = lo + ((fam === 'anguilla' ? 0.98 : 0.86) - lo) * (1 - u); const h = (fam === 'anguilla' ? 0.09 : fam === 'gatto' ? 0.12 : 0.18) * Math.sin(Math.min(1, 0.2 + (1 - u) * 0.8) * Math.PI); return [-a * len - v * h * 0.6, hBot(a) + 0.03 - v * h * jag(u, 8, v), 0]; }, 8), finMat);
+  // pinne pettorali, una per lato, che remano; e le due piccole sotto la pancia
+  const pec = (z: number) => {
+    const m = parte(pinna((u, v) => { const a = (z > 0 ? u : 1 - u) - 0.5; const r = 0.05 + v * 0.3; return [-Math.cos(a * 1.1) * r * jag(u, 6, v), -Math.sin(a * 1.1) * r - v * 0.05, z * v * 0.13]; }, 6), finMat);
+    const q = prof.at(0.24);
+    m.position.set(-len * 0.22, q.z - q.d * 0.35, z * q.w * 0.92);
+    return m;
+  };
+  const pecL = pec(1), pecR = pec(-1);
   const eyes = new THREE.Group();
-  for (const s of [1, -1]) {
-    const e = new THREE.Mesh(eyeGeo, eyeMat);
-    e.position.set(-len * 0.1, fat * 0.3, s * fat * 0.42);
-    const p = new THREE.Mesh(pupGeo, pupMat);
-    p.position.set(0.012, 0.004, s * 0.05);
-    const gl = new THREE.Mesh(glintGeo, glintMat);
-    gl.position.set(0.03, 0.03, s * 0.08);
-    e.add(p, gl);
-    eyes.add(e);
+  for (const z of [1, -1]) if (fam !== 'anguilla') {
+    const q = prof.at(0.5);
+    const m = parte(pinna((u, v) => { const r = 0.03 + v * 0.17; const a = ((z > 0 ? u : 1 - u) - 0.5) * 0.9; return [-Math.cos(a) * r * 0.8, -Math.sin(a) * r - v * 0.09, z * v * 0.05]; }, 4), finMat);
+    m.position.set(-len * 0.48, q.z - q.d * 0.85, z * q.w * 0.35);
+    eyes.add(m);
   }
-  // branchie: un arco più scuro dietro l'occhio
-  const gillGeo = keep(new THREE.TorusGeometry(fat * 0.55, 0.012, 3, 10, Math.PI * 0.8));
-  const gillMat = keep(new THREE.MeshStandardMaterial({ color: cDark, roughness: 0.7 }));
-  for (const s of [1, -1]) {
-    const gill = new THREE.Mesh(gillGeo, gillMat);
-    gill.position.set(-len * 0.2, -fat * 0.05, s * fat * 0.36);
-    gill.rotation.set(0, s > 0 ? 0.25 : -0.25, Math.PI * 0.6);
-    eyes.add(gill);
+
+  // occhi: orbita scura, bulbo dorato o chiaro, pupilla grande e riflesso; incassati nella testa
+  const eu = fam === 'luccio' ? 0.15 : fam === 'storione' ? 0.16 : fam === 'gatto' ? 0.1 : 0.12;
+  const eq = prof.at(eu);
+  const er = fam === 'gatto' || fam === 'storione' || fam === 'anguilla' ? 0.042 : fam === 'tondo' ? 0.08 : 0.066;
+  const eyeMat = keep(new THREE.MeshStandardMaterial({ color: lum ? '#d8fff4' : shiny ? '#ff9a3a' : '#f0d070', roughness: 0.25, emissive: lum ? cGlow : new THREE.Color('#000'), emissiveIntensity: 0.5 }));
+  const darkMat = keep(new THREE.MeshStandardMaterial({ color: '#0c0a0c', roughness: 0.15, metalness: 0.2 }));
+  const glintMat = keep(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  for (const z of [1, -1]) {
+    const ex = -len * eu, ey = eq.z + eq.d * 0.32, ez = z * eq.w * 0.86;
+    const disc = (r: number, l: number, m: THREE.Material, dx = 0, dy = 0) => eyes.add(parte(loft([{ p: [ex + dx, ey + dy, ez + z * (l - 0.03)], w: r }, { p: [ex + dx, ey + dy, ez + z * l], w: r * 0.84 }], '#ffffff', { seg: 12, b: r * 0.12 }), m));
+    disc(er * 1.22, 0.012, darkMat);
+    disc(er, 0.024, eyeMat);
+    disc(er * 0.55, 0.034, darkMat);
+    disc(er * 0.2, 0.042, glintMat, er * 0.24, er * 0.3);
+    // branchia: un arco in rilievo dietro la testa, e la bocca
+    const gu = eu + (fam === 'luccio' ? 0.1 : 0.085);
+    const arc: Ring[] = Array.from({ length: 6 }, (_, i) => { const a = -0.95 + (i / 5) * 1.75; const u = gu + 0.022 * Math.cos(a); const q = prof.at(u); return { p: [-u * len, q.z + Math.sin(a) * q.d * 0.8, z * q.w * Math.cos(a * 0.92) * 1.0] as V3, w: 0.012 + 0.008 * Math.sin((i / 5) * Math.PI), d: 0.016 }; });
+    eyes.add(parte(loft(arc, `#${cDark.getHexString()}`, { seg: 5 })));
+    const mu = fam === 'luccio' ? 0.12 : fam === 'gatto' ? 0.05 : 0.055;
+    const mouth: Ring[] = [0.004, mu * 0.5, mu].map((u, i) => { const q = prof.at(u); return { p: [-u * len + (i ? 0 : 0.012), q.z - q.d * 0.12 - i * 0.008, z * q.w * 0.97] as V3, w: 0.012 - i * 0.003 }; });
+    eyes.add(parte(loft(mouth, `#${cDark.getHexString()}`, { seg: 5 })));
   }
+  const punta = (pts: readonly V3[], w: number, c: string, m: THREE.Material = bodyMat) => eyes.add(parte(loft(pts.map((p, i) => ({ p, w: Math.max(0.004, w * (1 - i / (pts.length - 1))), l: 0.85 + i * 0.12 })), c, { seg: 5 }), m));
+  // i segni di ogni specie
+  if (fam === 'gatto') for (const z of [1, -1]) { punta([[-0.03, -0.06, z * 0.15], [0.1, -0.12, z * 0.32], [-0.05, -0.24, z * 0.46], [-0.22, -0.26, z * 0.5]], 0.022, f.body); punta([[-0.06, -0.12, z * 0.1], [0.02, -0.24, z * 0.16], [-0.06, -0.34, z * 0.2]], 0.017, f.belly); }
+  if (fam === 'storione') { for (let i = 0; i < 9; i++) { const u = 0.22 + i * 0.075; for (const z of [0, 1, -1]) { const q = prof.at(u); const y = z ? q.z + q.d * 0.1 : q.z + q.d; punta([[-u * len, y - 0.01, z * q.w * 0.97], [-u * len - 0.03, y + (z ? 0.012 : 0.05), z * (q.w + 0.035)], [-u * len - 0.075, y + (z ? 0.008 : 0.045), z * (q.w + 0.03)]], 0.03, f.belly); } } for (const z of [1, -1]) for (const x of [0.09, 0.115]) punta([[-x * len, -0.05, z * 0.04], [-x * len, -0.13, z * 0.05], [-x * len - 0.03, -0.18, z * 0.055]], 0.01, f.belly); }
+  if (fam === 'drago') for (const z of [1, -1]) { punta([[-len * 0.13, 0.17, z * 0.09], [-len * 0.18, 0.33, z * 0.15], [-len * 0.27, 0.42, z * 0.14]], 0.04, '#ffe9b0'); punta([[-0.02, -0.03, z * 0.08], [0.16, 0.02, z * 0.2], [0.05, -0.16, z * 0.34], [-0.16, -0.18, z * 0.36]], 0.018, f.fin); punta([[-len * 0.2, -0.05, z * 0.17], [-len * 0.25, 0.0, z * 0.27], [-len * 0.32, 0.04, z * 0.3]], 0.035, f.fin); }
+  if (f.id === 'pesce-lanterna') {
+    // la lanterna: uno stelo che si piega davanti al muso con la luce in punta
+    punta([[-len * 0.14, 0.26, 0], [-len * 0.12, 0.44, 0], [-0.03, 0.5, 0], [0.04, 0.38, 0]], 0.026, f.fin, finMat);
+    const g = new THREE.Mesh(keep(new THREE.SphereGeometry(0.075, 10, 8)), keep(new THREE.MeshStandardMaterial({ color: '#d8fff0', emissive: cGlow, emissiveIntensity: 1.6 })));
+    g.position.set(0.04, 0.34, 0);
+    eyes.add(g);
+  }
+  if (fam === 'luccio') for (let i = 0; i < 5; i++) for (const z of [1, -1]) { const u = 0.015 + i * 0.02; const q = prof.at(u); punta([[-u * len, q.z - 0.005, z * q.w * 0.92], [-u * len, q.z - 0.03, z * q.w * 0.94], [-u * len, q.z - 0.045, z * q.w * 0.92]], 0.009, '#fbf6e0'); }
+  if (f.id === 'luccio-antico') for (const [u, z] of [[0.35, 0.3], [0.5, -0.4], [0.62, 0.2], [0.44, 0.7], [0.55, 0.6]] as const) { const q = prof.at(u); punta([[-u * len, q.z + q.d * 0.7, z * q.w], [-u * len - 0.04, q.z + q.d * 1.15, z * q.w * 1.2], [-u * len - 0.12, q.z + q.d * 1.25, z * q.w * 1.3]], 0.035, '#5a8a3a'); }
 
   const fish = new THREE.Group();
   fish.add(body, tail, dorsal, anal, pecL, pecR, eyes);
@@ -255,9 +275,12 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
   scene.add(rigTop);
   const lineGeo = keep(new THREE.BufferGeometry());
   const LINE_N = 16;
-  const linePos = new Float32Array(LINE_N * 3);
+  // nastro sottile: una linea è larga un solo pixel e a densità 3 quasi non si vede
+  const linePos = new Float32Array(LINE_N * 6);
+  lineGeo.setIndex(Array.from({ length: LINE_N - 1 }, (_, i) => [0, 1, 2, 1, 3, 2].map((k) => i * 2 + k)).flat());
   lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
-  const line = new THREE.Line(lineGeo, keep(new THREE.LineBasicMaterial({ color: '#e8f0ff', transparent: true, opacity: 0.85 })));
+  const line = new THREE.Mesh(lineGeo, keep(new THREE.MeshBasicMaterial({ color: '#e8f0ff', transparent: true, opacity: 0.85, side: THREE.DoubleSide })));
+  line.frustumCulled = false;
   scene.add(line);
 
   // ── gocce, schizzi e scintille ──
@@ -293,6 +316,7 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
     raf = requestAnimationFrame(loop);
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
+    nitido.passo((now - last) / 1000);
     last = now;
     t += dt;
     // tirato su dall'acqua con uno strattone, poi dondola sulla lenza
@@ -322,9 +346,8 @@ export function catchPreview(id: string, kg: number, rarityColor: string, w = 20
     eyeRing.getWorldPosition(top);
     for (let i = 0; i < LINE_N; i++) {
       const u = i / (LINE_N - 1);
-      linePos[i * 3] = top.x * (1 - u) + Math.sin(u * Math.PI) * swing.rotation.z * -0.6;
-      linePos[i * 3 + 1] = top.y + u * 3;
-      linePos[i * 3 + 2] = 0;
+      const x = top.x * (1 - u) + Math.sin(u * Math.PI) * swing.rotation.z * -0.6;
+      linePos.set([x - 0.008, top.y + u * 3, 0, x + 0.008, top.y + u * 3, 0], i * 6);
     }
     lineGeo.attributes.position.needsUpdate = true;
     // l'acqua che gocciola dalla coda e dai fianchi

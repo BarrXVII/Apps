@@ -6,6 +6,7 @@ import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
 import type { HouseShop } from './shops';
 import { VEDETTA_SIDE, type Watchtower } from './vedetta';
+import { STALLIERE, placeStable, type Stable } from './stalla';
 
 /** settima mappa: ancora 1,3 per lato (più spazio in ogni regione, villaggio più grande) */
 const K = 1.3;
@@ -242,6 +243,8 @@ export interface OverworldData extends DungeonData {
   secrets: SecretSpot[];
   /** la Torre di Guardia del villaggio, con la terrazza e le due panchine panoramiche in cima */
   watchtower: Watchtower;
+  /** la stalla delle cavalcature, col cortile e lo stalliere */
+  stalla: Stable;
   /** l'orto condiviso accanto alla piazza: recinto, letti da coltivare e cancelletto (vedi orto.ts) */
   orto: OrtoSpot;
 }
@@ -1655,7 +1658,37 @@ export function generateOverworld(): OverworldData {
     return t;
   })();
 
-  // 17. L'orto condiviso, su un prato libero a sud della piazza, vicino a Ortensia, e la bacheca della piazza (le
+  // 17. La stalla (game/stalla.ts): su un prato libero fra la locanda e il Serraglio
+  const stalla = (() => {
+    const busy = [...props, ...npcs, ...chests, ...lamps];
+    const s = placeStable({ x: cx + 26, y: cy - 30 }, {
+      libera: (x, y) => {
+        const i = idx(x, y);
+        return inside(x, y, 2) && Math.hypot(x - cx, y - cy) < VILLAGE_R - 6 && tiles[i] === FLOOR && (!obj[i] || obj[i] >= O.DECOR) && ground[i] === G.ERBA && !busy.some((b) => b.x === x && b.y === y);
+      },
+      prato: (x, y) => {
+        obj[idx(x, y)] = O.NULLA;
+      },
+      terra: (x, y) => {
+        ground[idx(x, y)] = G.FANGO;
+      },
+      muro: (x, y) => {
+        obj[idx(x, y)] = O.EDIFICIO;
+        tiles[idx(x, y)] = WALL;
+      },
+      vialetto: (x, y) => {
+        for (let k = 0; k < 14 && ground[idx(x, y + k)] !== G.PIAZZA; k++) {
+          const i = idx(x, y + k);
+          if (tiles[i] !== FLOOR || ground[i] === G.ACQUA) break;
+          obj[i] = O.NULLA;
+          ground[i] = G.PIAZZA;
+        }
+      },
+    });
+    npcs.push({ id: STALLIERE, x: s.npc.x, y: s.npc.y, face: 0 });
+    return s;
+  })();
+  // 18. L'orto condiviso, su un prato libero a sud della piazza, vicino a Ortensia, e la bacheca della piazza (le
   //     stesse carte di quella del municipio). Niente numeri a caso: il resto della mappa non cambia.
   const { orto, board } = (() => {
     const busy = () => [...props, ...npcs, ...chests, ...lamps, ...buildings.map((b) => b.door)];
@@ -1741,6 +1774,7 @@ export function generateOverworld(): OverworldData {
     panoramas,
     secrets,
     watchtower,
+    stalla,
     orto,
   };
   return d;

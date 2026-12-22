@@ -7,6 +7,7 @@ import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } f
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
+import { carryMount, rideHit, rideInput, rideStep, wakeMul, type MountState, type RideWorld } from './cavalcature';
 import { CLIMB_SECS, onTerrace, onTower, watchtowerOf } from './vedetta';
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
@@ -120,6 +121,8 @@ export interface Unit {
   stagger?: number;
   /** seduto su una sedia della locanda (posa da seduto) */
   sit?: boolean;
+  /** cavalcatura: quale e a che punto si è (cavalcature.ts); assente = a piedi */
+  mount?: MountState;
   /** sale o scende la scala della Torre di Guardia: secondi che mancano (intanto non si muove) */
   climb?: number;
   /** avversario di un duello nell'arena del villaggio: combatte anche dentro le mura */
@@ -423,6 +426,8 @@ export interface Input {
   sprint?: boolean;
   /** capriola (premuto una volta) */
   dodge?: boolean;
+  /** sale sulla cavalcatura indicata o, se è già in sella, scende (premuto una volta) */
+  sella?: string;
 }
 
 /** Bonus che durano per tutta la discesa (altari, incudine, tomo...). */
@@ -1360,6 +1365,7 @@ export class World {
       const slot = this.slotOf(tgt);
       slot.ult = Math.min(ULT_MAX, slot.ult + (dmg / tgt.maxHp) * 70);
       this.events.push({ k: 'suono', s: 'ferito' });
+      if (!opts.dot) rideHit(this, tgt, dmg, src);
       this.events.push({ k: 'scuoti', amount: Math.min(0.35, 0.08 + (dmg / tgt.maxHp) * 2) });
     }
     // elemento dell'arma forgiata: sugli attacchi base e sulle abilità (non sui danni nel tempo)
@@ -1704,6 +1710,7 @@ export class World {
     u.face = old.face;
     u.castAnim = 0;
     u.castPose = 'invoca';
+    if (oldSlot.alive) carryMount(old, u);
     this.hero = u;
     this.swapCd = forced ? 0.5 : 1.2;
     this.events.push({ k: 'scambio', slot });
@@ -2998,6 +3005,9 @@ export class World {
       return;
     }
 
+    // in sella, o mentre si sale e si scende (cavalcature.ts)
+    if ((h.mount || this.input.sella) && rideStep(this as unknown as RideWorld, h, dt)) return;
+
     // Capriola: parte veloce e rallenta (la distanza resta quella), poi si rialza
     if (h.roll) {
       const r = h.roll;
@@ -3371,7 +3381,7 @@ export class World {
     }
     if (!u.awake) {
       const d = dist(u.x, u.z, h.x, h.z);
-      if (d < (u.boss ? 7.5 : 8) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
+      if (d < (u.boss ? 7.5 : 8 * wakeMul(h)) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
       else return;
     }
     if (u.stun > 0 || u.freeze > 0) {
@@ -4852,6 +4862,7 @@ export class World {
     const u = this.spawnHero(this.active, old.x, old.z);
     u.face = old.face;
     if (!rebuild) u.id = old.id;
+    carryMount(old, u);
     this.hero = u;
   }
 
@@ -5063,6 +5074,7 @@ export class World {
   private stepPlayer(dt: number) {
     this.swapCd = Math.max(0, this.swapCd - dt);
     const inp = this.input;
+    if (this.hero.mount) rideInput(this as unknown as RideWorld, this.hero);
     if (inp.swap !== null) {
       this.doSwap(inp.swap);
       inp.swap = null;

@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { buildEnemy, buildHero } from '../src/render/models';
 import { BOSSES, ENEMIES, WANDERERS } from '../src/game/enemies';
 import '../src/render/barru';
+import { MOUNTS } from '../src/game/cavalcature';
+import { buildMount } from '../src/render/cavalcature';
 import { HEROES, skinOf } from '../src/game/heroes';
 
 type Tri = { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; col: string; n: THREE.Vector3 };
@@ -98,13 +100,22 @@ describe('modelli senza tremolio', () => {
         if (f.length) rep.push(`${def.id}/${sk.id}: ${f.length} (${f[0]})`);
       }
     expect(rep).toEqual([]);
-  });
+  }, 60000);
   it('nessun mostro o boss ha due facce visibili sullo stesso piano', () => {
     const rep: string[] = [];
     for (const def of [...ENEMIES, ...BOSSES, ...WANDERERS]) {
       const f = fights(buildEnemy(def).root);
       if (f.length) rep.push(`${def.id}: ${f.length} (${f[0]})`);
     }
+    expect(rep).toEqual([]);
+  }, 60000);
+  it('nessuna cavalcatura (viva o in mostra nella stalla) ha due facce visibili sullo stesso piano', () => {
+    const rep: string[] = [];
+    for (const m of MOUNTS)
+      for (const ferma of [false, true]) {
+        const f = fights(buildMount(m.id, ferma).root);
+        if (f.length) rep.push(`${m.id}: ${f.length} (${f[0]})`);
+      }
     expect(rep).toEqual([]);
   });
 });

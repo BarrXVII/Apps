@@ -227,18 +227,21 @@ const LOOKS: Record<WeatherKind, Look> = {
   nebbia: { rain: 0, flakes: 0, color: '#ffffff', size: 0.1, fall: 0, wind: 0, sway: 0, fogNear: 9, fogFar: 30, fogTint: '#a8b0b8', fogMix: 0.4, dim: 0.1 },
 };
 
+/** larghezza di una goccia di pioggia (in caselle) */
+const GOCCIA = 0.028;
+
 export class Sky {
   group = new THREE.Group();
   kind: WeatherKind = 'sereno';
   /** 0..1 quanto il meteo attuale è "entrato" (sfumatura quando cambia) */
   private mix = 0;
   private prev: WeatherKind = 'sereno';
-  private rain: THREE.LineSegments;
+  private rain: THREE.Mesh;
   private rainPos: Float32Array;
   private flakes: THREE.Points;
   private flakePos: Float32Array;
   private seeds: Float32Array;
-  private rainMat: THREE.LineBasicMaterial;
+  private rainMat: THREE.MeshBasicMaterial;
   private flakeMat: THREE.PointsMaterial;
   /** lampo del temporale (0-1) */
   flash = 0;
@@ -246,11 +249,14 @@ export class Sky {
   onThunder: (() => void) | null = null;
 
   constructor() {
-    this.rainPos = new Float32Array(RAIN * 6);
+    this.rainPos = new Float32Array(RAIN * 9);
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3));
-    this.rainMat = new THREE.LineBasicMaterial({ color: '#a8c4e8', transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-    this.rain = new THREE.LineSegments(rg, this.rainMat);
+    // gocce a triangolo, larghe in fondo e sottili in coda: una linea è sempre larga un pixel e in
+    // alta risoluzione la pioggia spariva
+    this.rainMat = new THREE.MeshBasicMaterial({ color: '#a8c4e8', transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    this.rainMat.userData.steady = true;
+    this.rain = new THREE.Mesh(rg, this.rainMat);
     this.rain.frustumCulled = false;
     this.flakePos = new Float32Array(FLAKES * 3);
     this.seeds = new Float32Array(FLAKES);
@@ -264,7 +270,7 @@ export class Sky {
       const x = (Math.random() - 0.5) * BOX.w;
       const y = Math.random() * BOX.h;
       const z = (Math.random() - 0.5) * BOX.d;
-      this.rainPos.set([x, y, z, x, y + 0.6, z], i * 6);
+      this.rainPos.set([x, y, z, x + GOCCIA, y, z, x, y + 0.6, z], i * 9);
     }
     const fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.BufferAttribute(this.flakePos, 3));
@@ -321,7 +327,7 @@ export class Sky {
     this.group.visible = !indoors;
     this.group.position.set(cx, 0, cz);
     // pioggia: righe che cadono di sbieco col vento
-    this.rainMat.opacity = 0.42 * L.rain;
+    this.rainMat.opacity = 0.5 * L.rain;
     this.rainMat.color.set(LOOKS[this.kind].rain ? LOOKS[this.kind].color : LOOKS[this.prev].color);
     if (L.rain > 0.01) {
       const fall = Math.max(LOOKS[this.kind].fall, 18);
@@ -329,9 +335,9 @@ export class Sky {
       const p = this.rainPos;
       const n = Math.floor(RAIN * L.rain);
       for (let i = 0; i < RAIN; i++) {
-        const o = i * 6;
+        const o = i * 9;
         if (i >= n) {
-          p[o + 1] = p[o + 4] = -50;
+          p[o + 1] = p[o + 4] = p[o + 7] = -50;
           continue;
         }
         let y = p[o + 1] - fall * dt;
@@ -345,9 +351,13 @@ export class Sky {
         p[o] = x;
         p[o + 1] = y;
         // la scia è inclinata come la caduta
-        p[o + 3] = x - wind * 0.035;
-        p[o + 4] = y + 0.7;
-        p[o + 5] = p[o + 2];
+        // più sottile in alto: lassù è vicina alla camera e pareva un palo
+        const g = GOCCIA * Math.max(0.12, 1 - (1.15 * y) / BOX.h);
+        p[o + 3] = x + g;
+        p[o + 4] = y;
+        p[o + 6] = x + g / 2 - wind * 0.035;
+        p[o + 7] = y + 0.55;
+        p[o + 5] = p[o + 8] = p[o + 2];
       }
       (this.rain.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }

@@ -9,7 +9,7 @@ describe('Cecilia e le sue commissioni', () => {
     const d = generateOverworld();
     expect(d.npcs.some((n) => n.id === 'cecilia')).toBe(true);
     expect(NPCS.cecilia.look.hat).toBe('parka');
-    expect(NPCS.cecilia.look.hair?.hair).toBe('ricci');
+    expect(NPCS.cecilia.look.hair?.hair).toBe('boccoli');
   });
 
   it('dà sempre una commissione, ma solo dopo una pausa dall’ultima', () => {
