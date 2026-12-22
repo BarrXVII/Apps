@@ -1292,6 +1292,9 @@ const outlineMat = (() => {
             vec2 ndc = gl_Position.xy / gl_Position.w;
             ndc = floor(ndc * retroSnap + 0.5) / retroSnap;
             gl_Position.xy = ndc * gl_Position.w;
+            // un filo più indietro del corpo: dove il guscio sfiorava la superficie spuntava a puntini scuri
+            vec4 dietro = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.055, 1.0);
+            gl_Position.z = dietro.z / dietro.w * gl_Position.w;
           }`,
         );
   };
@@ -1527,6 +1530,71 @@ function compactRig(rig: Rig, hoist = false): Rig {
     if (m && !Array.isArray(m) && (own.has(m) || [...vcMats.values()].includes(m))) used.add(m);
   });
   rig.mats = [...used];
+  return rig;
+}
+
+/**
+ * Chi sta in mezzo alla folla (gli abitanti alle feste: venti persone, una ventina di disegni l'una):
+ * i pezzi dello stesso materiale delle varie parti del corpo diventano una mesh sola, con le parti come
+ * ossa. Ognuna si muove esattamente come prima; il viso, le trasparenze e le parti nascoste restano a sé.
+ */
+export function unisciFolla(rig: Rig): Rig {
+  const gruppi = new Map<string, THREE.Mesh[]>();
+  const visita = (o: THREE.Object3D) => {
+    if (o === rig.viso?.gruppo || o === rig.pain || !o.visible) return;
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !Array.isArray(m.material) && !m.material.transparent && !m.geometry.morphAttributes.position && m.renderOrder === 0) {
+      const k = [m.material.uuid, !!m.geometry.attributes.color, !!m.geometry.attributes.uv].join();
+      const l = gruppi.get(k);
+      if (l) l.push(m);
+      else gruppi.set(k, [m]);
+    }
+    for (const c of o.children) visita(c);
+  };
+  visita(rig.root);
+  const liste = [...gruppi.values()].filter((l) => l.length > 1);
+  if (!liste.length) return rig;
+  rig.root.updateMatrixWorld(true);
+  const ossa: THREE.Bone[] = [];
+  const osso = new Map<THREE.Object3D, number>();
+  const nuove: [THREE.BufferGeometry, THREE.Mesh][] = [];
+  for (const l of liste) {
+    const geos = l.map((m) => {
+      let i = osso.get(m);
+      if (i === undefined) osso.set(m, (i = ossa.push(m as unknown as THREE.Bone) - 1));
+      const g = new THREE.BufferGeometry();
+      const src = m.geometry;
+      for (const a of ['position', 'normal', 'uv', 'color']) if (src.attributes[a]) g.setAttribute(a, src.attributes[a].clone());
+      const n = src.attributes.position.count;
+      g.setIndex(src.index ? src.index.clone() : Array.from({ length: n }, (_, q) => q));
+      if (m.matrixWorld.determinant() < 0) flipWinding(g);
+      const si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+      for (let v = 0; v < n; v++) (si[v * 4] = i!), (sw[v * 4] = 255);
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
+      return g;
+    });
+    const uno = mergeGeometries(geos, false);
+    if (uno) nuove.push([uno, l[0]]);
+    else return rig;
+  }
+  const scheletro = new THREE.Skeleton(ossa, ossa.map(() => new THREE.Matrix4()));
+  const sfera = new THREE.Sphere(new THREE.Vector3(0, rig.height * 0.5, 0), Math.max(1.6, rig.height));
+  // le parti restano solo come ossa: la loro forma ora sta nel pezzo unito, tenerla doppia è memoria persa
+  const niente = new THREE.BufferGeometry();
+  for (const l of liste)
+    for (const m of l) {
+      m.layers.disableAll();
+      m.geometry = niente;
+    }
+  for (const [g, m] of nuove) {
+    const pelle = new THREE.SkinnedMesh(g, m.material);
+    pelle.userData.contorno = m.userData.contorno;
+    pelle.bind(scheletro, new THREE.Matrix4());
+    // una volta per tutte: il contatore di three.js rifarebbe il conto su ogni vertice
+    pelle.boundingSphere = sfera;
+    rig.root.add(pelle);
+  }
   return rig;
 }
 

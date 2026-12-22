@@ -22,7 +22,7 @@ import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo,
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
-import { animateRig, tieniAsta, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig } from './models';
+import { animateRig, tieniAsta, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig, unisciFolla } from './models';
 // --- talenti e compagni ---
 import { animatePet, buildPet, evoJust, type PetRig } from './pets';
 import { EVO_TIME, PETS, type PetFx } from '../game/pets';
@@ -404,7 +404,14 @@ export class GameView {
         voce: (id, x, z) => this.onZoccolo?.(id, x, z, -1),
       },
     );
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      // sulla tela arriva solo l'ultimo passaggio, un foglio piatto: la profondità sarebbe memoria sprecata
+      depth: false,
+      stencil: false,
+      powerPreference: 'high-performance',
+    });
     // nel gioco pubblicato non si rileggono i messaggi di ogni shader: è un'attesa in più per ognuno
     // (in sviluppo e nelle prove con vite gli errori si vedono ancora)
     this.renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
@@ -2038,6 +2045,7 @@ export class GameView {
     rig.root.scale.setScalar(HERO_SCALE * 1.12);
     // niente ombra vera, come eroi e mostri: la mappa d'ombra è ferma, chi cammina lascerebbe la sua indietro
     rig.root.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.castShadow = false) : 0));
+    unisciFolla(rig);
     this.corpiNpc.set(id, rig);
     return rig;
   }
@@ -2124,7 +2132,7 @@ export class GameView {
     // prepara altre cose, e le ombre hanno i loro shader. Si spedisce a gruppetti, senza aspettare,
     // mentre qui si continua a costruire: il gruppo dopo parte quando il primo è finito.
     const rt = this.pixel.rt;
-    const tela = new THREE.WebGLRenderTarget(16, 16, { type: rt.texture.type, samples: rt.samples, depthTexture: new THREE.DepthTexture(16, 16) });
+    const tela = new THREE.WebGLRenderTarget(16, 16, { type: rt.texture.type, samples: rt.samples, resolveDepthBuffer: false });
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     const fatti: THREE.Object3D[] = [];
     let coda: THREE.Object3D[] = [];
@@ -2141,7 +2149,8 @@ export class GameView {
       let si = false;
       for (const q of Array.isArray(m.material) ? m.material : [m.material]) {
         if (nuovo([shader(q)?.id, q.transparent, q.blending, q.depthWrite, at].join())) si = true;
-        if (o.castShadow && nuovo(['ombra', !!m.geometry?.attributes.normal, !!m.isInstancedMesh, !!m.instanceColor, q.side, q.shadowSide, q.alphaTest > 0, !!(q as THREE.MeshBasicMaterial).map, !!(q as THREE.MeshBasicMaterial).alphaMap].join())) si = true;
+        // (le ombre ritagliate hanno ognuna il loro materiale; tutte le altre le prepara `ombre`)
+        if (o.castShadow && q.alphaTest > 0 && nuovo(['ombra', !!m.isInstancedMesh, !!m.instanceColor, q.side, q.shadowSide, !!(q as THREE.MeshBasicMaterial).map, !!(q as THREE.MeshBasicMaterial).alphaMap].join())) si = true;
       }
       return si;
     };
@@ -2201,8 +2210,46 @@ export class GameView {
       }
     };
 
+    // Ombre: tutte le cose piene usano lo stesso materiale, che tiene lo shader dell'ultima finché non si
+    // passa da istanze a pezzo singolo o viceversa. Qui si provano apposta tutte le combinazioni, in fila,
+    // sennò ne capitava una nuova a seconda di che cosa c'era intorno.
+    const ombre = () => {
+      const geo = new THREE.PlaneGeometry(1, 1);
+      const fila: THREE.Mesh[] = [];
+      const cosa = (mat: THREE.Material, ist: number) => {
+        const m = ist ? new THREE.InstancedMesh(geo, mat, 1) : new THREE.Mesh(geo, mat);
+        if (ist) (m as THREE.InstancedMesh).setMatrixAt(0, new THREE.Matrix4());
+        if (ist > 1) (m as THREE.InstancedMesh).setColorAt(0, new THREE.Color('#ffffff'));
+        m.castShadow = true;
+        // dietro la camera ma sotto il sole: si disegna l'ombra e basta
+        m.position.set(0, 0, 4.6);
+        fila.push(m);
+      };
+      for (const side of [THREE.FrontSide, THREE.DoubleSide])
+        for (const map of [null, glowTex()]) {
+          const mat = new THREE.MeshBasicMaterial({ side, map });
+          for (const ist of [0, 1, 2]) {
+            cosa(mat, ist ? 0 : 1);
+            cosa(mat, ist);
+          }
+        }
+      const prima = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(tela);
+      // un giro a vuoto: il conto delle luci arriva alle ombre solo dal disegno dopo
+      this.renderer.render(prova, cam);
+      prova.add(...fila);
+      this.renderer.shadowMap.needsUpdate = true;
+      this.renderer.render(prova, cam);
+      this.renderer.setRenderTarget(prima);
+      this.pixel.pinPrograms();
+      for (const m of fila) m.removeFromParent();
+      fatti.push(...fila);
+    };
+
     fase(0, 'Sveglio le creature');
     this.seasonFx.prepara(d);
+    if (sole.castShadow) ombre();
+    yield;
     // quello che vive sempre in scena: particelle, cielo, foglie, orme
     for (const c of this.scene.children) {
       if (c === this.hub || c === this.level) continue;
@@ -2302,10 +2349,6 @@ export class GameView {
       }
     // vetri e veli dei personaggi (senza grana): entrando in locanda si compilavano lì per lì
     metti(new THREE.Mesh(wq, new THREE.MeshStandardMaterial({ transparent: true })));
-    // le ombre dei fogli dipinti a doppia faccia (vele e palme delle isole)
-    const foglio = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3)), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-    foglio.castShadow = true;
-    metti(foglio);
     yield;
     // abitanti
     fase(0.24, 'Chiamo gli abitanti');
@@ -2313,6 +2356,17 @@ export class GameView {
       if (!NPCS[n.id]) continue;
       const rig = this.corpoNpc(n.id);
       retroizeScene(rig.root);
+      compila(rig.root);
+      // un gemello di ogni pezzo unito, da disegnare una volta come gli altri campioni
+      rig.root.traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (!m.isSkinnedMesh || !serve(m)) return;
+        const c = new THREE.SkinnedMesh(m.geometry, m.material);
+        c.bind(m.skeleton, new THREE.Matrix4());
+        c.boundingSphere = m.boundingSphere;
+        c.frustumCulled = false;
+        coda.push(c);
+      });
       yield;
     }
 
@@ -2367,7 +2421,6 @@ export class GameView {
     }
     this.prepSpedisci = null;
     // i campioni hanno finito: via le loro forme dalla memoria della scheda grafica (gli shader restano)
-    tela.depthTexture?.dispose();
     tela.dispose();
     sole.dispose();
     for (const o of fatti) {

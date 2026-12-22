@@ -169,15 +169,18 @@ uniform float thr;
 uniform vec2 rayDir;
 uniform float rayOn;
 uniform float time;
+uniform vec2 lati;
 varying vec2 vUv;
 
+// lettura diretta del pixel: niente filtro, che sui colori a mezza precisione costa il doppio
+vec3 punto(vec2 uv) { return texelFetch(tColor, ivec2(clamp(uv, vec2(0.0), vec2(0.9999)) * lati), 0).rgb; }
 vec3 bright(vec2 uv) {
-  vec3 c = texture2D(tColor, uv).rgb;
+  vec3 c = punto(uv);
   float l = max(c.r, max(c.g, c.b));
   return c * (max(l - thr, 0.0) / max(l, 1e-4));
 }
 float lit(vec2 uv) {
-  vec3 c = texture2D(tColor, uv).rgb;
+  vec3 c = punto(uv);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   return smoothstep(0.08, 0.5, l);
 }
@@ -212,11 +215,12 @@ void main() {
 
 const FRAG = /* glsl */ `
 uniform sampler2D tColor;
-uniform sampler2D tDepth;
 uniform sampler2D tFx;
-uniform vec2 res;
-uniform float cNear;
-uniform float cFar;
+uniform vec2 uvK;
+uniform vec2 uvMax;
+uniform vec2 passo;
+uniform float liscia;
+uniform vec2 lati;
 uniform float levels;
 uniform float fxOn;
 uniform float bloom;
@@ -235,8 +239,64 @@ float bayer4(vec2 p) {
   return (4.0 * b2(lo) + b2(hi)) / 16.0;
 }
 
+// chiarore come lo vede l'occhio dopo la curva dei toni: serve a trovare i bordi
+float chiaro(vec3 c) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return sqrt(l / (1.0 + l)); }
+vec3 scena(vec2 uv) { return texture2D(tColor, clamp(uv, vec2(0.0), uvMax)).rgb; }
+
+/** Bordi levigati (FXAA): si cerca dove finisce lo scalino lungo il bordo e si legge il colore appena
+ *  spostato di lato, così la scaletta diventa una riga dritta. Quasi ogni pixel si ferma al primo
+ *  controllo; niente memoria in più, che con più campioni per pixel sarebbe il doppio. */
+float vicino(ivec2 p) { return chiaro(texelFetch(tColor, p, 0).rgb); }
+float ch(vec2 p) { return chiaro(texelFetch(tColor, clamp(ivec2(p / passo), ivec2(0), ivec2(lati) - 1), 0).rgb); }
+vec3 levigata(vec2 uv) {
+  // si ragiona sul centro del pixel della scena, anche quando è disegnata più piccola della tela
+  ivec2 P = ivec2(uv / passo);
+  vec2 q = (vec2(P) + 0.5) * passo;
+  vec3 qui = texelFetch(tColor, P, 0).rgb;
+  float M = chiaro(qui);
+  float N = vicino(P + ivec2(0, 1)), S = vicino(P - ivec2(0, 1));
+  float E = vicino(P + ivec2(1, 0)), W = vicino(P - ivec2(1, 0));
+  float hi = max(M, max(max(N, S), max(E, W))), lo = min(M, min(min(N, S), min(E, W)));
+  float salto = hi - lo;
+  if (salto < max(0.04, hi * 0.12)) return uvK.x < 0.999 ? scena(uv) : qui;
+  float NE = vicino(P + ivec2(1, 1)), SW = vicino(P - ivec2(1, 1));
+  float NW = vicino(P + ivec2(-1, 1)), SE = vicino(P + ivec2(1, -1));
+  float oriz = abs(NW + SW - 2.0 * W) + 2.0 * abs(N + S - 2.0 * M) + abs(NE + SE - 2.0 * E);
+  float vert = abs(NW + NE - 2.0 * N) + 2.0 * abs(E + W - 2.0 * M) + abs(SW + SE - 2.0 * S);
+  bool h = oriz >= vert;
+  // da che parte sta il salto più forte
+  float l1 = h ? S : W, l2 = h ? N : E;
+  float g1 = abs(l1 - M), g2 = abs(l2 - M);
+  float lato = h ? passo.y : passo.x;
+  float medio = 0.5 * (l2 + M);
+  if (g1 >= g2) { lato = -lato; medio = 0.5 * (l1 + M); }
+  float soglia = 0.25 * max(g1, g2);
+  vec2 orlo = q + (h ? vec2(0.0, lato * 0.5) : vec2(lato * 0.5, 0.0));
+  vec2 v = h ? vec2(passo.x, 0.0) : vec2(0.0, passo.y);
+  // si cammina lungo l'orlo nei due versi finché il salto cambia
+  vec2 a = orlo - v, b = orlo + v;
+  float da = ch(a) - medio, db = ch(b) - medio;
+  bool fa = abs(da) >= soglia, fb = abs(db) >= soglia;
+  float t = 1.5;
+  for (int i = 0; i < 5; i++) {
+    if (fa && fb) break;
+    if (!fa) { a -= v * t; da = ch(a) - medio; fa = abs(da) >= soglia; }
+    if (!fb) { b += v * t; db = ch(b) - medio; fb = abs(db) >= soglia; }
+    t = i < 2 ? 2.0 : 4.0;
+  }
+  float ka = h ? (q.x - a.x) / passo.x : (q.y - a.y) / passo.y, kb = h ? (b.x - q.x) / passo.x : (b.y - q.y) / passo.y;
+  float sposta = 0.5 - min(ka, kb) / (ka + kb);
+  bool sotto = M < medio;
+  if (((ka < kb ? da : db) < 0.0) == sotto) sposta = 0.0;
+  // le cose più sottili di un pixel si ammorbidiscono appena
+  float media = (2.0 * (N + S + E + W) + NW + NE + SW + SE) / 12.0;
+  float s = smoothstep(0.0, 1.0, clamp(abs(media - M) / salto, 0.0, 1.0));
+  sposta = max(sposta, s * s * 0.6);
+  return scena(uv + (h ? vec2(0.0, lato * sposta) : vec2(lato * sposta, 0.0)));
+}
+
 void main() {
-  vec3 c = texture2D(tColor, vUv).rgb;
+  vec3 c = liscia > 0.5 ? levigata(vUv * uvK) : uvK.x < 0.999 ? scena(vUv * uvK) : texelFetch(tColor, ivec2(gl_FragCoord.xy), 0).rgb;
   if (fxOn > 0.5) {
     vec4 fx = texture2D(tFx, vUv);
     c += fx.rgb * bloom;
@@ -288,8 +348,11 @@ export class PixelPipeline {
   private mat: THREE.ShaderMaterial;
   private fxMat: THREE.ShaderMaterial;
   private quad: THREE.Mesh;
+  /** grandezza a cui si disegna la scena (la parte usata di `rt`) */
   width = 1;
   height = 1;
+  /** grandezza della tela e di `rt`: quella piena, non cambia coi gradini */
+  private pieno = { w: 1, h: 1 };
   /** Quanti pixel dello schermo (CSS) per ogni pixel del gioco. */
   scale = 3;
   /** qualità scelta nelle opzioni: sotto 0,9 pixel grossi, 1 alta risoluzione che si adatta al
@@ -297,7 +360,6 @@ export class PixelPipeline {
   detail = 1;
   /** gradino della risoluzione adattiva (0 = piena) */
   private adatta = new Adatta(STEPS.length);
-  private css = { w: 1, h: 1 };
   private last = 0;
   /** bagliore e raggi accesi (spenti nella qualità bassa e dove non servono) */
   fx = false;
@@ -310,9 +372,11 @@ export class PixelPipeline {
     const half = renderer.capabilities.isWebGL2 ? ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float') : ext.has('EXT_color_buffer_half_float');
     this.rt = new THREE.WebGLRenderTarget(1, 1, {
       type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
-      magFilter: THREE.NearestFilter,
-      minFilter: THREE.NearestFilter,
-      depthTexture: new THREE.DepthTexture(1, 1),
+      magFilter: THREE.LinearFilter,
+      minFilter: THREE.LinearFilter,
+      // la profondità serve solo mentre si disegna: finito il fotogramma si butta
+      resolveDepthBuffer: false,
+      stencilBuffer: false,
     });
     this.fxRt = new THREE.WebGLRenderTarget(1, 1, {
       type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
@@ -330,6 +394,7 @@ export class PixelPipeline {
         rayDir: { value: new THREE.Vector2(0, 1) },
         rayOn: { value: 0 },
         time: { value: 0 },
+        lati: { value: new THREE.Vector2(1, 1) },
       },
       depthTest: false,
       depthWrite: false,
@@ -339,11 +404,12 @@ export class PixelPipeline {
       fragmentShader: FRAG,
       uniforms: {
         tColor: { value: this.rt.texture },
-        tDepth: { value: this.rt.depthTexture },
         tFx: { value: this.fxRt.texture },
-        res: { value: new THREE.Vector2(1, 1) },
-        cNear: { value: 0.1 },
-        cFar: { value: 100 },
+        uvK: { value: new THREE.Vector2(1, 1) },
+        uvMax: { value: new THREE.Vector2(1, 1) },
+        passo: { value: new THREE.Vector2(1, 1) },
+        liscia: { value: 0 },
+        lati: { value: new THREE.Vector2(1, 1) },
         levels: { value: 31 },
         fxOn: { value: 0 },
         bloom: { value: 0 },
@@ -394,46 +460,59 @@ export class PixelPipeline {
 
   /** Dimensiona il canvas: risoluzione dello schermo, oppure (qualità leggera) blocchi grossi. */
   setSize(cssW: number, cssH: number) {
-    this.css = { w: cssW, h: cssH };
     const dpr = Math.min(window.devicePixelRatio || 1, 4);
     const short = Math.min(cssW, cssH) * dpr;
     const el = this.renderer.domElement;
-    if (this.sharp) {
-      const lines = Math.min(short, MAX_LINES) * (this.detail > 1 ? 1 : STEPS[this.adatta.gradino]);
-      this.scale = short / lines;
-      this.width = Math.max(1, Math.round((cssW * dpr) / this.scale));
-      this.height = Math.max(1, Math.round((cssH * dpr) / this.scale));
-    } else {
-      this.scale = Math.max(2, Math.round(short / (400 * this.detail)));
-      this.width = Math.ceil((cssW * dpr) / this.scale);
-      this.height = Math.ceil((cssH * dpr) / this.scale);
-    }
+    if (this.sharp) this.scale = short / Math.min(short, MAX_LINES);
+    else this.scale = Math.max(2, Math.round(short / (400 * this.detail)));
+    const tondo = this.sharp ? Math.round : Math.ceil;
+    const W = Math.max(1, tondo((cssW * dpr) / this.scale)), H = Math.max(1, tondo((cssH * dpr) / this.scale));
+    this.pieno = { w: W, h: H };
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(this.width, this.height, false);
-    el.style.width = this.sharp ? `${cssW}px` : `${(this.width * this.scale) / dpr}px`;
-    el.style.height = this.sharp ? `${cssH}px` : `${(this.height * this.scale) / dpr}px`;
+    this.renderer.setSize(W, H, false);
+    el.style.width = this.sharp ? `${cssW}px` : `${(W * this.scale) / dpr}px`;
+    el.style.height = this.sharp ? `${cssH}px` : `${(H * this.scale) / dpr}px`;
     el.style.imageRendering = this.sharp ? 'auto' : 'pixelated';
-    // bordi lisci dove i pixel sono pochi; sui telefoni a risoluzione piena sono già minuscoli
-    // e più campioni costerebbero troppa memoria
-    const n = this.width * this.height;
-    const samples = !this.sharp || !this.renderer.capabilities.isWebGL2 ? 0 : n < 1.3e6 ? 4 : n < 2.2e6 ? 2 : 0;
+    // bordi lisci: dove i pixel sono pochi più campioni per pixel; sui telefoni a risoluzione piena
+    // costerebbero troppa memoria e li leviga l'ultimo passaggio
+    const samples = this.sharp && this.renderer.capabilities.isWebGL2 && W * H < 1.3e6 ? 4 : 0;
+    this.mat.uniforms.liscia.value = this.sharp && !samples ? 1 : 0;
     if (this.rt.samples !== samples) {
       this.rt.dispose();
       this.rt.samples = samples;
     }
-    this.rt.setSize(this.width, this.height);
+    this.rt.setSize(W, H);
     // bagliore e raggi sono morbidi: restano piccoli, così il loro costo non cresce con lo schermo
-    const k = Math.min(0.5, 240 / Math.min(this.width, this.height));
-    this.fxRt.setSize(Math.max(1, Math.ceil(this.width * k)), Math.max(1, Math.ceil(this.height * k)));
-    this.mat.uniforms.res.value.set(this.width, this.height);
+    const k = Math.min(0.5, 240 / Math.min(W, H));
+    this.fxRt.setSize(Math.max(1, Math.ceil(W * k)), Math.max(1, Math.ceil(H * k)));
     this.mat.uniforms.levels.value = this.sharp ? 255 : 31;
-    const g = Math.min(1, 400 / Math.min(this.width, this.height));
-    this.fxMat.uniforms.res.value.set(this.width * g, this.height * g);
+    this.gradua();
+    this.adatta.riparti();
+  }
+
+  /**
+   * Il gradino della risoluzione adattiva. Tela e bersagli restano quelli: si disegna in un angolo più
+   * piccolo e l'ultimo passaggio lo ingrandisce. Rifarli a ogni cambio fermava il telefono per un attimo.
+   */
+  private gradua() {
+    const { w: W, h: H } = this.pieno;
+    const k = this.sharp && this.detail === 1 ? STEPS[this.adatta.gradino] : 1;
+    const w = (this.width = Math.max(1, Math.round(W * k))), h = (this.height = Math.max(1, Math.round(H * k)));
+    this.rt.viewport.set(0, 0, w, h);
+    this.rt.scissor.set(0, 0, w, h);
+    this.rt.scissorTest = true;
+    const u = this.mat.uniforms;
+    u.uvK.value.set(w / W, h / H);
+    u.lati.value.set(w, h);
+    this.fxMat.uniforms.lati.value.set(w, h);
+    u.uvMax.value.set((w - 0.5) / W, (h - 0.5) / H);
+    u.passo.value.set(1 / W, 1 / H);
+    const g = Math.min(1, 400 / Math.min(w, h));
+    this.fxMat.uniforms.res.value.set(w * g, h * g);
     // qualità leggera: i vertici si agganciano ai pixel del gioco, un leggero tremolio da console
     // anni '90. In alta risoluzione la griglia è più fine di un pixel: niente tremolio
     const f = this.sharp ? 8 : 0.5;
-    retroSnap.value.set(this.width * f, this.height * f);
-    this.adatta.riparti();
+    retroSnap.value.set(w * f, h * f);
   }
 
   /** Se il telefono non regge, la risoluzione scende di un gradino; quando la scena si alleggerisce risale. */
@@ -441,7 +520,7 @@ export class PixelPipeline {
     const now = performance.now();
     const ms = now - this.last;
     this.last = now;
-    if (this.detail === 1 && this.adatta.passo(ms, now)) this.setSize(this.css.w, this.css.h);
+    if (this.detail === 1 && this.adatta.passo(ms, now)) this.gradua();
   }
 
   /** Gli effetti nascono e muoiono di continuo: quando l'ultimo materiale di un tipo viene
@@ -465,8 +544,6 @@ export class PixelPipeline {
     this.adapt();
     retroizeScene(scene);
     this.clock = (this.clock + dt) % 10000;
-    this.mat.uniforms.cNear.value = camera.near;
-    this.mat.uniforms.cFar.value = camera.far;
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(scene, camera);
     this.pinPrograms();
