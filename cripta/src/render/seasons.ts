@@ -274,7 +274,7 @@ export class SeasonFx {
     if (!mesh.isMesh) return;
     const terreno = o.userData.season === 'terreno';
     for (const m of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
-      if (m.userData.seasonPatched || !m.isMeshStandardMaterial) continue;
+      if (m.userData.seasonPatched || !(m.isMeshStandardMaterial || (m as unknown as THREE.MeshLambertMaterial).isMeshLambertMaterial)) continue;
       // vetri accesi e metalli lucidi restano puliti
       if (!terreno && m.metalness > 0.6) continue;
       m.userData.seasonPatched = true;
