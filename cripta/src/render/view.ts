@@ -404,6 +404,9 @@ export class GameView {
       },
     );
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // nel gioco pubblicato non si rileggono i messaggi di ogni shader: è un'attesa in più per ognuno
+    // (in sviluppo e nelle prove con vite gli errori si vedono ancora)
+    this.renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
     this.pixel = new PixelPipeline(this.renderer);
     // Il telefono può perdere la grafica (memoria piena, app in secondo piano). three.js la
     // ricrea da solo, ma le texture dipinte e poi liberate (il terreno) vanno ridipinte.

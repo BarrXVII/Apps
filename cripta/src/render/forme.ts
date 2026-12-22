@@ -514,6 +514,15 @@ export class Forme {
   }
 }
 
+/** Un triangolo solo di una geometria (stessi attributi): per compilare lo shader basta quello. */
+export function assaggio(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const q = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) q.setAttribute(k, a);
+  if (g.index) q.setIndex(g.index);
+  q.setDrawRange(0, 3);
+  return q;
+}
+
 /** Nel giro delle ombre disegna solo i pezzi grossi (in testa alla geometria): stessa ombra, meno triangoli. */
 export function ombraCorta(m: THREE.Mesh) {
   const g = m.geometry;

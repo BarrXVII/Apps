@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { creaFiamma } from './fiamma';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { blocco, masso, proietta, ramo, tornito } from './forme';
+import { assaggio, blocco, masso, proietta, ramo, tornito } from './forme';
 import { abete, corolla, troncoAbete } from './natura';
 import { Addobbi, tappeto } from './addobbi';
 import { G, VILLAGE, type OverworldData } from '../game/overworld';
@@ -29,6 +29,9 @@ interface Batch {
   mat: THREE.Material;
   items: { m: THREE.Matrix4; c: THREE.Color }[];
 }
+
+/** un solo tipo di materiale opaco per tutta la festa: un solo shader da preparare */
+const STOFFA = { flatShading: true, side: THREE.DoubleSide } as const;
 
 const steady = <T extends THREE.Material>(m: T): T => {
   m.userData.steady = true;
@@ -200,9 +203,9 @@ export class FestaFx {
 
   private carvedPumpkin(s: number, lit: boolean): THREE.Group {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(zucca().scale(s, s, s), steady(new THREE.MeshStandardMaterial({ color: '#e8701a', flatShading: true, roughness: 0.8, emissive: lit ? '#5a1a00' : '#000000' })));
+    const body = new THREE.Mesh(zucca().scale(s, s, s), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color: '#e8701a', roughness: 0.8, emissive: lit ? '#5a1a00' : '#000000' })));
     body.position.y = 0.26 * s;
-    const stem = new THREE.Mesh(proietta(ramo([[0, -0.08, 0], [0.01, 0.02, 0], [0.07, 0.1, 0.02]], [0.06, 0.04, 0.035], 6)).scale(s, s, s), steady(new THREE.MeshStandardMaterial({ color: '#4a6a2a', flatShading: true })));
+    const stem = new THREE.Mesh(proietta(ramo([[0, -0.08, 0], [0.01, 0.02, 0], [0.07, 0.1, 0.02]], [0.06, 0.04, 0.035], 6)).scale(s, s, s), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color: '#4a6a2a' })));
     stem.position.y = 0.55 * s;
     g.add(body, stem);
     if (lit) {
@@ -228,11 +231,11 @@ export class FestaFx {
         const a = (k / n) * Math.PI * 2 + y * 5;
         palle.push(masso(k + n, s, s * 0.85, s, 12).translate(Math.sin(a) * r, y, Math.cos(a) * r));
       }
-    const neve = new THREE.Mesh(unite(palle), steady(new THREE.MeshStandardMaterial({ color: '#dfe9f6', flatShading: true, roughness: 0.9, emissive: acceso ? '#8a4a10' : '#000000' })));
+    const neve = new THREE.Mesh(unite(palle), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color: '#dfe9f6', roughness: 0.9, emissive: acceso ? '#8a4a10' : '#000000' })));
     g.add(neve);
     // un paletto col nastro rosso: nella neve si trova da lontano anche spento
-    const asta = new THREE.Mesh(unite([ramo([[0, 0, 0], [0.02, 0.7, 0], [0, 1.45, 0]], [0.045, 0.04, 0.03], 5).translate(0.42, 0, -0.1), tornito([[0, 0], [0.06, 0.03], [0.05, 0.1], [0, 0.14]], 6).translate(0.42, 1.44, -0.1)]), steady(new THREE.MeshStandardMaterial({ color: '#6a4426', flatShading: true, roughness: 0.9 })));
-    const nastro = new THREE.Mesh(unite([blocco(0.06, 0.34, 0.44, 0.02).translate(0.42, 1.24, 0.14), ramo([[0, 0, 0], [0.03, -0.2, 0.05], [0, -0.42, 0.02]], [0.05, 0.06, 0.02], 4).translate(0.44, 1.12, 0.3)]), steady(new THREE.MeshStandardMaterial({ color: acceso ? '#ffb040' : '#e0342e', flatShading: true, roughness: 0.9, emissive: acceso ? '#8a4a10' : '#000000' })));
+    const asta = new THREE.Mesh(unite([ramo([[0, 0, 0], [0.02, 0.7, 0], [0, 1.45, 0]], [0.045, 0.04, 0.03], 5).translate(0.42, 0, -0.1), tornito([[0, 0], [0.06, 0.03], [0.05, 0.1], [0, 0.14]], 6).translate(0.42, 1.44, -0.1)]), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color: '#6a4426', roughness: 0.9 })));
+    const nastro = new THREE.Mesh(unite([blocco(0.06, 0.34, 0.44, 0.02).translate(0.42, 1.24, 0.14), ramo([[0, 0, 0], [0.03, -0.2, 0.05], [0, -0.42, 0.02]], [0.05, 0.06, 0.02], 4).translate(0.44, 1.12, 0.3)]), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color: acceso ? '#ffb040' : '#e0342e', roughness: 0.9, emissive: acceso ? '#8a4a10' : '#000000' })));
     g.add(asta, nastro);
     if (acceso) {
       const luce = new THREE.Mesh(tornito([[0.05, 0], [0.09, 0.12], [0.05, 0.26], [0, 0.36]], 7), steady(new THREE.MeshBasicMaterial({ color: '#ffd070', toneMapped: false })));
@@ -284,7 +287,7 @@ export class FestaFx {
       dummy.updateMatrix();
       b.items.push({ m: dummy.matrix.clone(), c: new THREE.Color(color) });
     };
-    const std = () => new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 });
+    const std = () => new THREE.MeshStandardMaterial({ ...STOFFA, color: '#ffffff', roughness: 0.9 });
     const flagGeo = () => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-0.11, 0, 0, 0.11, 0, 0, 0, -0.24, 0], 3));
@@ -296,7 +299,7 @@ export class FestaFx {
       return g.scale(0.85, 0.85, 0.85);
     };
     const fioreMat = () => new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, toneMapped: false, side: THREE.DoubleSide });
-    const flagMat = () => new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 1 });
+    const flagMat = () => new THREE.MeshStandardMaterial({ ...STOFFA, color: '#ffffff', roughness: 1 });
     const pole = (x: number, z: number, h: number, color = '#5a3e26') => put('palo', () => proietta(ramo([[0, -0.5, 0], [0, 0, 0], [0, 0.5, 0]], [0.08, 0.06, 0.05], 6)), std, x, h / 2, z, 0, 0, 0, 1, h, 1, color);
     const pal: Record<FestaId, string[]> = {
       disgelo: ['#ff9ad0', '#fff27a', '#ffffff', '#9fe07a', '#c8a0ff'],
@@ -313,7 +316,7 @@ export class FestaFx {
     // zucche e lanterne ferme: a istanze, sennò sono centinaia di disegni
     const luci: { x: number; y: number; z: number; c: string; s: number }[] = [];
     const mettiZucca = (x: number, y: number, z: number, ry: number, s: number, lit: boolean) => {
-      put(lit ? 'zucca-lit' : 'zucca', zucca, () => new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.8, emissive: lit ? '#5a1a00' : '#000000' }), x, y + 0.26 * s, z, 0, ry, 0, s, s, s, '#e8701a');
+      put(lit ? 'zucca-lit' : 'zucca', zucca, () => new THREE.MeshStandardMaterial({ ...STOFFA, color: '#ffffff', roughness: 0.8, emissive: lit ? '#5a1a00' : '#000000' }), x, y + 0.26 * s, z, 0, ry, 0, s, s, s, '#e8701a');
       put('picciolo', () => proietta(ramo([[0, -0.08, 0], [0.01, 0.02, 0], [0.07, 0.1, 0.02]], [0.06, 0.04, 0.035], 6)), std, x, y + 0.55 * s, z, 0, ry, 0, s, s, s, '#4a6a2a');
       if (!lit) return;
       put('ghigno', visoGeo, () => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), x + Math.sin(ry) * 0.425 * s, y + 0.26 * s, z + Math.cos(ry) * 0.425 * s, 0, ry, 0, s, s, s, '#ffd84a');
@@ -370,12 +373,12 @@ export class FestaFx {
         const z = cz + Math.sin(a) * 13 + Math.sin(a + Math.PI / 2) * 2.4 * side;
         pole(x, z, 3.2, '#4a3020');
         put('pomo', () => proietta(tornito([[0, -0.08], [0.06, -0.06], [0.1, 0.02], [0.05, 0.1], [0, 0.22]], 7)), std, x, 3.25, z, 0, 0, 0, 1, 1, 1, '#d8b04a');
-        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.3, 1, 4), steady(new THREE.MeshStandardMaterial({ color: cols[(k + (side > 0 ? 1 : 0)) % cols.length], side: THREE.DoubleSide, roughness: 1, flatShading: true })));
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.3, 1, 4), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color: cols[(k + (side > 0 ? 1 : 0)) % cols.length], roughness: 1 })));
         cloth.position.set(x, 2.45, z);
         cloth.rotation.y = -a;
         this.deco.add(cloth);
         this.banners.push({ m: cloth, ph: Math.random() * 6 });
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.04, 0.04), steady(new THREE.MeshStandardMaterial({ color: '#3a2a1a' })));
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.04, 0.04), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color: '#3a2a1a' })));
         bar.position.set(x, 3.1, z);
         bar.rotation.y = -a;
         this.deco.add(bar);
@@ -410,7 +413,7 @@ export class FestaFx {
       rib.position.set(m.x, 0, m.z);
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
-        const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 4.6, 0.01), steady(new THREE.MeshStandardMaterial({ color: cols[k % cols.length], side: THREE.DoubleSide })));
+        const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 4.6, 0.01), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color: cols[k % cols.length] })));
         r.position.set(Math.cos(a) * 1.1, 2.15, Math.sin(a) * 1.1);
         r.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
         rib.add(r);
@@ -426,7 +429,7 @@ export class FestaFx {
       const m = at(-Math.PI / 4, 9.7);
       this.solidi.push({ ...m, r: 1.5 });
       const albero = (geo: THREE.BufferGeometry, color: string, s: [number, number, number], y: number) => {
-        const q = new THREE.Mesh(unite([geo]), steady(new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9 })));
+        const q = new THREE.Mesh(unite([geo]), steady(new THREE.MeshStandardMaterial({ ...STOFFA, color, roughness: 0.9 })));
         q.scale.set(...s);
         q.position.set(m.x, y, m.z);
         q.castShadow = true;
@@ -698,6 +701,7 @@ export class FestaFx {
         const k = [o.type, mat.type, !!m.isInstancedMesh, !!m.instanceColor, !!mat.map, mat.transparent, mat.side, mat.blending, mat.toneMapped, mat.vertexColors, mat.flatShading, mat.fog, mat.customProgramCacheKey?.(), m.receiveShadow, Object.keys(m.geometry?.attributes ?? {}).join()].join('|');
         if (out.has(k)) return;
         const c = o.clone(false);
+        if (m.geometry && !(o as THREE.Sprite).isSprite) (c as THREE.Mesh).geometry = assaggio(m.geometry);
         if (m.isInstancedMesh) (c as THREE.InstancedMesh).count = Math.min(1, m.count);
         c.visible = true;
         c.frustumCulled = false;

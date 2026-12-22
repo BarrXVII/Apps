@@ -4,7 +4,7 @@ import type { Semina } from './semina';
 import type { LightRig } from './sky';
 import { Fogliame } from './fogliame';
 import { ArrediStagione } from './arredistagione';
-import { condivisiMat } from './forme';
+import { assaggio, condivisiMat } from './forme';
 import { STABLE_H, STABLE_W } from '../game/stalla';
 import { SEASON_IDS, isTemperate, type SeasonId, type SeasonView } from '../game/calendar';
 
@@ -489,7 +489,8 @@ uniform vec3 uSeasonDotB;
       if (!m.isMesh || !mat?.userData?.seasonPatched) return;
       const k = [mat.type, !!mat.map, mat.vertexColors, mat.flatShading, mat.side, mat.transparent, mat.alphaTest, !!mat.emissiveMap, mat.customProgramCacheKey(), !!m.isInstancedMesh, !!m.instanceColor, m.receiveShadow, !!m.geometry.attributes.uv, !!m.geometry.attributes.color].join('|');
       if (out.has(k)) return;
-      const c = m.isInstancedMesh ? new THREE.InstancedMesh(m.geometry, mat, 1) : new THREE.Mesh(m.geometry, mat);
+      const uno = assaggio(m.geometry);
+      const c = m.isInstancedMesh ? new THREE.InstancedMesh(uno, mat, 1) : new THREE.Mesh(uno, mat);
       if (m.isInstancedMesh) {
         (c as THREE.InstancedMesh).setMatrixAt(0, new THREE.Matrix4());
         if (m.instanceColor) (c as THREE.InstancedMesh).setColorAt(0, new THREE.Color('#888888'));

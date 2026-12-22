@@ -55,6 +55,9 @@ const done = new WeakSet<THREE.Material>();
 function patch(m: THREE.Material) {
   if (done.has(m)) return;
   done.add(m);
+  // le cose velate a doppia faccia si disegnerebbero due volte (dietro e davanti), con due shader:
+  // qui sono fogli piatti o bagliori, un giro basta. Meno disegni, e metà shader da preparare all'avvio
+  m.forceSinglePass = true;
   if ((m as THREE.ShaderMaterial).isShaderMaterial) return;
   // punti (neve, sabbia, spore) e linee (pioggia) non hanno le coordinate di texture dei modelli
   if ((m as THREE.PointsMaterial).isPointsMaterial || (m as THREE.LineBasicMaterial).isLineBasicMaterial) return;
