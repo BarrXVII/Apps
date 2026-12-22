@@ -42,7 +42,7 @@ export function pausaDialog(root: HTMLElement, o: { data: string; nota?: string;
       { class: 'modal small pause', role: 'dialog', 'aria-label': 'Pausa' },
       testata('Pausa', o.data, () => (chiudi(), o.riprendi())),
       o.nota ? h('p', { class: 'ps-nota' }, o.nota) : null,
-      h('div', { class: `ps-gruppi n${o.gruppi.length}` }, ...o.gruppi.map((g) => h('section', { class: 'ps-gruppo', style: { '--n': String(g.voci.length) } }, h('h3', null, g.titolo), h('div', { class: 'ps-voci' }, ...g.voci.map(tasto))))),
+      h('div', { class: `ps-gruppi n${o.gruppi.length}`, style: { '--ps-col': o.gruppi.map((g) => `${g.voci.length}fr`).join(' ') } }, ...o.gruppi.map((g) => h('section', { class: 'ps-gruppo', style: { '--n': String(g.voci.length) } }, h('h3', null, g.titolo), h('div', { class: 'ps-voci' }, ...g.voci.map(tasto))))),
       h(
         'div',
         { class: 'ps-fondo' },

@@ -27,6 +27,9 @@ export interface MenuApp {
   explore(): void;
   /** gioco in due */
   coop(): void;
+  amici(): void;
+  /** richieste di amicizia da guardare */
+  richieste(): number;
   openPack(id: PackId, paid: boolean): void;
   refreshHub(): void;
   toast(text: string): void;
@@ -101,7 +104,12 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
             h('span', { class: 'hub-play-t' }, firstTime ? 'Apri la busta' : p.pos ? 'Continua' : 'Inizia l’avventura'),
             h('small', null, firstTime ? 'di benvenuto' : 'Terre di Pietranera'),
           ),
-          h('button', { class: 'btn coop-btn', type: 'button', disabled: none, onclick: () => (play('tap'), app.coop()) }, '👥 Gioca in 2'),
+          h(
+            'div',
+            { class: 'hub-due' },
+            h('button', { class: 'btn', type: 'button', disabled: none, onclick: () => (play('tap'), app.coop()) }, 'Gioca in 2'),
+            h('button', { class: 'btn', type: 'button', disabled: none, onclick: () => (play('tap'), app.amici()) }, '👥 Amici', app.richieste() ? h('span', { class: 'badge' }, String(app.richieste())) : null),
+          ),
         ),
         h(
           'nav',
