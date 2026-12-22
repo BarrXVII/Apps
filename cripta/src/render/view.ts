@@ -22,7 +22,10 @@ import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo,
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
-import { Fendenti, type Taglio } from './fendente';
+import { PixFx } from './pixelfx';
+import './pixelfx-terra';
+import { Fendenti, type Taglio, materialePixel } from './fendente';
+import { misuraPixel } from './grana';
 import { recita, sobbalzo, type Mossa } from './recita';
 import { ENTRATA, mosseDi, PARATA, PARATA_PERFETTA, RIALZO } from './mosse';
 import { animateRig, tieniAsta, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig, unisciFolla } from './models';
@@ -291,6 +294,8 @@ export class GameView {
   private swapT = 0;
   private dying: { rig: Rig; t: number; vx: number; vz: number; spin: number; lift: number; attesa?: number; eroe?: boolean; def?: string; boss?: boolean; s0?: number; colpo?: boolean }[] = [];
   /** i colpi a strati (render/fendente.ts): un disegno solo per tutti */
+  /** effetti a pixel (pixelfx): vedi pixelfx.ts */
+  readonly pixfx = new PixFx(this.scene);
   readonly fendenti = new Fendenti(this.scene);
   /** effetti dei colpi base in attesa del contatto della posa */
   private coda: { t: number; e: GameEvent }[] = [];
@@ -315,7 +320,6 @@ export class GameView {
   private puffMesh: THREE.InstancedMesh;
   private hsl = { h: 0, s: 0, l: 0 };
   private bolts: { line: THREE.Line; t: number }[] = [];
-  private rings: { mesh: THREE.Mesh; t: number; max: number; r: number }[] = [];
   /** cerchi magici a terra: girano, si allargano un poco e svaniscono */
   private circles: { mesh: THREE.Group; t: number; max: number; r: number; spin: number }[] = [];
   private floaters: Floater[] = [];
@@ -490,6 +494,7 @@ export class GameView {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
+    this.pixfx.avvia(this.renderer);
 
     this.scene.add(this.hemi, this.sun, this.sun.target, this.heroLight);
     this.scene.add(this.sky.group);
@@ -513,12 +518,11 @@ export class GameView {
 
     this.scene.add(this.level, this.hub);
 
-    // particelle: punti di luce morbidi (additivi) e sbuffi di polvere, sempre rivolti alla camera
-    const glowM = glowMat(glowTex(), '#ffffff');
+    // particelle a pixel: punti di luce a due gradini e sbuffi di polvere a retino, sempre rivolti alla camera
+    const glowM = materialePixel(false), puffM = materialePixel(true);
     this.pMesh = new THREE.InstancedMesh(quadGeo(), glowM, MAX_PARTICLES);
-    const puffM = new THREE.MeshBasicMaterial({ map: puffTex(), transparent: true, depthWrite: false, toneMapped: false });
-    puffM.userData.steady = true;
     this.puffMesh = new THREE.InstancedMesh(quadGeo(), puffM, MAX_PARTICLES);
+    this.scene.onBeforeRender = (r) => misuraPixel(r as THREE.WebGLRenderer);
     for (const pm of [this.pMesh, this.puffMesh]) {
       pm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       pm.setColorAt(0, new THREE.Color('#ffffff'));
@@ -564,6 +568,7 @@ export class GameView {
   setDetail(d: number) {
     this.lowFx = d < 0.9;
     this.fendenti.leggero = this.lowFx;
+    this.pixfx.leggero = this.lowFx;
     this.pixel.fx = !this.lowFx;
     if (this.pixel.detail === d) return;
     this.pixel.detail = d;
@@ -1090,8 +1095,6 @@ export class GameView {
     this.dying = [];
     for (const b of this.bolts) disposeTree(b.line);
     this.bolts = [];
-    for (const r of this.rings) disposeTree(r.mesh);
-    this.rings = [];
     for (const c of this.circles) disposeTree(c.mesh);
     this.circles = [];
     for (const c of this.columns) disposeTree(c.mesh);
@@ -1099,6 +1102,7 @@ export class GameView {
     this.coda = [];
     this.particles = [];
     this.skillFx.clear();
+    this.pixfx.pulisci();
     for (const f of this.floaters) f.el.remove();
     this.floaters = [];
     for (const gv of this.guards.values()) gv.g.removeFromParent();
@@ -2360,6 +2364,8 @@ export class GameView {
     yield;
     metti(...this.skillFx.warmObjects());
     metti(...this.fendenti.warmObjects());
+    metti(...this.pixfx.warmObjects());
+    this.pixfx.caricaTutto();
     yield;
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
     // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
@@ -2609,6 +2615,7 @@ export class GameView {
           this.floatText(e.x, 1.9, e.z, e.text, 'info', e.color);
           break;
         case 'boom':
+          if (this.swapT > 0 && e.color === '#ffffff') break;
           this.ring(e.x, e.z, e.r, e.color);
           this.burst(e.x, 0.4, e.z, e.color, Math.min(40, 8 + e.r * 6), 2 + e.r * 1.4);
           break;
@@ -2832,7 +2839,7 @@ export class GameView {
           this.swapT = 0.25;
           const hv = [...this.units.values()].find((v) => v.hero);
           const p = hv?.rig.root.position;
-          if (p) this.smokeCloud(p.x, p.z);
+          if (p) this.scambioFx(p.x, p.z);
           break;
         }
         case 'riposo':
@@ -3040,17 +3047,13 @@ export class GameView {
   }
 
   /** Nuvola di fumo del cambio d'eroe: sbuffi grigi che si gonfiano e salgono, con qualche scintilla. */
-  private smokeCloud(x: number, z: number) {
-    for (let i = 0; i < 46; i++) {
-      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.random() * 0.6;
-      const sp = 0.8 + Math.random() * 2;
-      const g = 0.55 + Math.random() * 0.35;
-      this.particles.push({ x: x + Math.cos(a) * r, y: 0.2 + Math.random() * 1.3, z: z + Math.sin(a) * r, vx: Math.cos(a) * sp, vy: 0.3 + Math.random() * 1.2, vz: Math.sin(a) * sp, life: 0, max: 0.7 + Math.random() * 0.5, size: 0.2 + Math.random() * 0.2, color: new THREE.Color(g, g, g * 1.05), g: -0.6 });
+  /** cambio d'eroe: chi esce si scioglie in schegge che salgono a vite, poca polvere e niente fumo */
+  private scambioFx(x: number, z: number) {
+    for (let i = 0; i < (this.lowFx ? 10 : 20); i++) {
+      const a = i * 0.9, r = 0.25 + (i % 5) * 0.07;
+      this.fendenti.scheggia(x + Math.cos(a) * r, 0.2 + i * 0.05, z + Math.sin(a) * r, -Math.sin(a) * 2.2, 3.2, Math.cos(a) * 2.2, 0.16, 0.026, 0.3, i % 3 ? '#fff3c4' : '#ffffff', i * 0.007, 1);
     }
-    this.burst(x, 1, z, '#fff3c4', 14, 3);
-    this.ring(x, z, 1.4, '#e8e4dc');
+    this.burst(x, 0.12, z, '#b8a890', 8, 2);
     this.trauma = Math.min(1, this.trauma + 0.1);
   }
 
@@ -3129,48 +3132,14 @@ export class GameView {
       const sp = (perfect ? 5 : 3) * (0.4 + Math.random() * 0.8);
       this.particles.push({ x: hx, y: 0.9 + (Math.random() - 0.5) * 0.4, z: hz, vx: Math.sin(a) * sp, vy: 1 + Math.random() * 3, vz: Math.cos(a) * sp, life: 0, max: 0.3 + Math.random() * 0.35, size: 0.04 + Math.random() * 0.05, color: i % 3 ? c : new THREE.Color('#ffffff') });
     }
-    const flare = glowSprite(flareTex(), col, perfect ? 2.6 : 1.2, 1);
-    flare.position.set(hx, 0.9, hz);
-    this.scene.add(flare);
-    const life = perfect ? 0.45 : 0.25;
-    let t = 0;
-    const tick = (dt: number) => {
-      t += dt;
-      const k = t / life;
-      flare.scale.setScalar((perfect ? 2.6 : 1.2) * (1 + k * 0.8));
-      (flare.material as THREE.SpriteMaterial).opacity = 1 - k;
-      if (k >= 1) {
-        flare.removeFromParent();
-        flare.material.dispose();
-        return false;
-      }
-      return true;
-    };
-    this.tickers.push(tick);
+    const verso = Math.atan2(fx, fz);
+    this.fendenti.impatto({ x: hx, y: 0.9, z: hz, dir: verso, colore: col, peso: perfect ? 0.85 : 0.3, critico: perfect });
+    // la lama nemica scivola via: due strisciate di metallo di traverso
+    for (const k of [-1, 1]) this.fendenti.scheggia(hx, 0.9, hz, fz * k * 5, 1.5, -fx * k * 5, 0.32, 0.03, 0.16, '#ffffff');
     if (perfect) {
-      // onda d'urto verticale verso l'attaccante, anello a terra, raggi e una scossa decisa
-      this.skillFx.shieldImpact(hx, hz, fx, fz, col);
-      this.ring(x, z, 2.2, col);
-      for (let i = 0; i < 6; i++) {
-        const ray = glowSprite(streakTex(), '#fff1c0', 1, 0.9);
-        ray.center.set(0.5, 0);
-        ray.position.set(hx, 0.9, hz);
-        ray.material.rotation = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
-        this.scene.add(ray);
-        let rt = 0;
-        this.tickers.push((dt) => {
-          rt += dt;
-          const k = rt / 0.35;
-          ray.scale.set(0.18 * (1 - k), 1.6 * easeOutCubic(Math.min(1, k * 1.5)), 1);
-          (ray.material as THREE.SpriteMaterial).opacity = 0.9 * (1 - k);
-          if (k >= 1) {
-            ray.removeFromParent();
-            ray.material.dispose();
-            return false;
-          }
-          return true;
-        });
-      }
+      // respinta: un arco d'oro stretto verso chi ha colpito, scariche a terra e una scossa decisa
+      this.fendenti.taglia({ x, z, dir: verso, r: 1.7, arco: 2.4, largo: 0.3, senso: 1, incl: 0.55, colore: col, critico: true, peso: 0.8, ritardo: 0.02, durata: 0.07 });
+      this.fendenti.scarica(x, z, 1.5, col, 5);
       this.trauma = Math.min(1, this.trauma + 0.35 * this.shakeMul);
       this.punch = Math.max(this.punch, 0.05);
     } else {
@@ -3401,11 +3370,7 @@ export class GameView {
 
   /** Onda d'urto a terra: fronte sfrangiato che corre fuori e si dirada, con braci sul bordo. */
   private ring(x: number, z: number, r: number, color: string) {
-    const m = new THREE.Mesh(discGeo(), glowMat(shockTex(), color, 1));
-    m.position.set(x, 0.08, z);
-    m.rotation.y = Math.random() * Math.PI * 2;
-    this.scene.add(m);
-    this.rings.push({ mesh: m, t: 0, max: 0.5, r });
+    this.fendenti.anello(x, z, r, color);
     const c = new THREE.Color(color);
     const n = Math.min(24, Math.round(6 + r * 5));
     for (let i = 0; i < n; i++) {
@@ -3431,7 +3396,6 @@ export class GameView {
       const sky = Math.abs(pts[i][1] - pts[i - 1][1]) > 4 && Math.abs(pts[i][0] - pts[i - 1][0]) < 1;
       const [px, pz] = sky ? pts[i - 1] : pts[i];
       this.impact(px, pz, color, true);
-      this.ring(px, pz, 0.9, color);
     }
     this.trauma = Math.min(1, this.trauma + 0.12);
   }
@@ -3798,7 +3762,8 @@ export class GameView {
         this.poofs.push({ rig: v.rig, t: 0, s: v.rig.root.scale.x });
         continue;
       }
-      if (v.hero && this.swapT > 0) {
+      const caduto = v.hero && w.team.some((t) => t.def.id === v.heroId && !t.alive);
+      if (v.hero && this.swapT > 0 && !caduto) {
         // cambio d'eroe: chi esce sparisce nel fumo invece di cadere
         this.poofs.push({ rig: v.rig, t: 0, s: v.rig.root.scale.x });
         continue;
@@ -3821,7 +3786,7 @@ export class GameView {
       const heavy = v.rig.height > 2.2 || v.rig.root.scale.x > 1.3;
       const sp = heavy ? 1 : 3 + pw * 1.6;
       if (v.hero) {
-        this.dying.push({ rig: v.rig, t: 0, vx: dx * 1.2, vz: dz * 1.2, spin: 0, lift: 0, eroe: true });
+        this.dying.push({ rig: v.rig, t: 0, vx: dx * 4, vz: dz * 4, spin: 0, lift: 0, eroe: true });
         continue;
       }
       this.dying.push({ rig: v.rig, t: 0, def: v.belva, boss: v.capo, attesa: v.attesa, vx: dx * sp, vz: dz * sp, spin: (Math.random() < 0.5 ? -1 : 1) * (heavy ? 0 : 4 + pw * 3), lift: heavy ? 0 : 0.35 + pw * 0.2 });
@@ -3850,7 +3815,7 @@ export class GameView {
       d.t += dt;
       const r = d.rig;
       if (d.eroe) {
-        this.eroeCade(d);
+        this.eroeCade(d, dt);
         continue;
       }
       if (this.belve.muore(d, dt)) continue;
@@ -3908,13 +3873,13 @@ export class GameView {
   }
 
   /** Un eroe a terra: il colpo lo raddrizza, le ginocchia cedono, crolla di fianco e resta lì un momento. */
-  private eroeCade(d: { rig: Rig; t: number; vx: number; vz: number }) {
+  private eroeCade(d: { rig: Rig; t: number; vx: number; vz: number }, dt: number) {
     const r = d.rig, t = d.t, p = (a: number, b: number) => easeInOutSine(Math.min(1, Math.max(0, (t - a) / (b - a))));
     const colpo = Math.sin(Math.min(1, t / 0.22) * Math.PI), gin = p(0.16, 0.42), giu = easeInQuad(Math.min(1, Math.max(0, (t - 0.46) / 0.26)));
     const rim = t > 0.72 && t < 0.9 ? Math.sin(((t - 0.72) / 0.18) * Math.PI) * 0.08 : 0;
     const f = Math.max(0, 1 - t / 0.3);
-    r.root.position.x += d.vx * f * 0.016;
-    r.root.position.z += d.vz * f * 0.016;
+    r.root.position.x += d.vx * f * dt;
+    r.root.position.z += d.vz * f * dt;
     const gamba = (r.legL?.position.y ?? 0.35) * r.body.scale.y;
     r.body.position.y = -gamba * 0.62 * gin * (1 - giu * 0.45) + rim;
     r.body.rotation.set(-0.35 * colpo + 0.3 * gin * (1 - giu), 0.5 * giu, 1.5 * giu - rim);
@@ -3923,7 +3888,7 @@ export class GameView {
     r.armL?.rotation.set(-1.3 * colpo + 0.35 * gin - 0.9 * giu, 0, -0.5 * colpo);
     r.armR?.rotation.set(-1.6 * colpo + 0.3 * gin - 1.6 * giu, 0, 0.6 * colpo + 0.3 * giu);
     if (r.head) r.head.rotation.x = -0.4 * colpo + 0.55 * gin * (1 - giu);
-    if (t > 1.35) r.root.scale.multiplyScalar(0.9);
+    if (t > 1.4) r.root.scale.multiplyScalar(Math.exp(-dt * 7));
   }
 
   // ───────────────────────── passaggio di piano ─────────────────────────
@@ -4733,9 +4698,19 @@ export class GameView {
       // attacco base con l'aspetto del suo eroe: animazione e scia proprie
       if (p.look) {
         animateShot(p, o, dt, (q) => {
-          if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
-          this.particles.push(q);
+          // la scia è un filo di luce; attorno volano poche schegge e foglie a punta, mai palline
+          if (Math.random() > 0.35) return;
+          this.fendenti.scheggia(q.x, q.y, q.z, q.vx * 1.4 + (Math.random() - 0.5), q.vy + 0.3, q.vz * 1.4 + (Math.random() - 0.5), 0.05 + q.size, 0.012 + q.size * 0.25, 0.2 + q.max * 0.5, q.color, 0, Math.max(0, q.g ?? 0) * 0.4 + 0.6);
         });
+        // un tratto a punta per ogni pezzo di strada: sovrapposti fanno una coda che si assottiglia
+        const ux = (o.userData.fx as number | undefined) ?? o.position.x, uy = (o.userData.fy as number | undefined) ?? o.position.y, uz = (o.userData.fz as number | undefined) ?? o.position.z;
+        const fatto = Math.hypot(o.position.x - ux, o.position.y - uy, o.position.z - uz);
+        if (fatto > 0.22 || o.userData.fx === undefined) {
+          if (fatto > 0.22 && fatto < 2 && o.visible) this.fendenti.scheggia((ux + o.position.x) / 2, (uy + o.position.y) / 2, (uz + o.position.z) / 2, o.position.x - ux, o.position.y - uy, o.position.z - uz, fatto * 1.5, 0.06, 0.2, p.color);
+          o.userData.fx = o.position.x;
+          o.userData.fy = o.position.y;
+          o.userData.fz = o.position.z;
+        }
         continue;
       }
       if (p.kind === 'tornado') o.children[0].rotation.y += dt * 14;
@@ -5021,6 +4996,7 @@ export class GameView {
     if (this.tickers.length) this.tickers = this.tickers.filter((f) => f(dt));
     this.skillFx.update(dt);
     this.fendenti.tick(dt);
+    this.pixfx.tick(dt);
     // l'energia di colonne e fasci scorre sempre verso l'alto
     energyTex().offset.y -= dt * 1.8;
     // particelle
@@ -5050,7 +5026,9 @@ export class GameView {
       this.dummy.rotateZ(p.life * (p.spin ?? 0));
       if (p.puff) {
         // lo sbuffo si allarga mentre si dirada
-        this.dummy.scale.setScalar(p.size * (2.2 + (1 - k) * 1.8));
+        const largo = p.size * (1.5 + (1 - k) * 1.1);
+        // la profondità della scala, che un cartello non usa, porta allo shader quanta vita resta
+        this.dummy.scale.set(largo, largo, k);
         this.dummy.updateMatrix();
         this.puffMesh.setMatrixAt(np, this.dummy.matrix);
         this.puffMesh.setColorAt(np, fade.copy(p.color).multiplyScalar(0.55 + k * 0.45));
@@ -5090,17 +5068,6 @@ export class GameView {
       }
     }
     this.circles = this.circles.filter((c) => c.t < c.max);
-    for (const r of this.rings) {
-      r.t += dt;
-      const k = r.t / r.max;
-      r.mesh.scale.setScalar(Math.max(0.01, r.r * (0.2 + easeOutCubic(Math.min(1, k)) * 0.85)));
-      (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (1 - k) * 1.6);
-    }
-    this.rings = this.rings.filter((r) => {
-      if (r.t < r.max) return true;
-      disposeTree(r.mesh);
-      return false;
-    });
     for (const b of this.bolts) {
       b.t += dt;
       (b.line.material as THREE.LineBasicMaterial).opacity = 1 - b.t / 0.3;
