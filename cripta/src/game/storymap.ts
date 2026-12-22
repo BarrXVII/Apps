@@ -2,6 +2,7 @@
 // abitanti, oggetti e tane che esistono già (mai coordinate fisse), così la mappa può cambiare.
 import { walkable } from './dungeon';
 import { LAIRS, type Building, type OverworldData } from './overworld';
+import { sottoBuilding } from './sotterranei';
 import { CRYPT_ID, FINAL_BOSS, SPOTS, type StorySpot } from './story';
 
 const cache = new WeakMap<OverworldData, Map<string, { x: number; z: number } | null>>();
@@ -59,7 +60,7 @@ export function cryptBuilding(d: OverworldData): Building {
   return { id: CRYPT_ID, kind: 'grotta', name: 'Cripta di Pietranera', x: x - 1, y: y - 1, w: 3, h: 2, door: { x, y: y - 1 }, region: 'cimitero', tier: 13, boss: FINAL_BOSS };
 }
 
-/** L'edificio con questo id: quelli della mappa, più la Cripta. */
+/** L'edificio con questo id: quelli della mappa, più la Cripta e i piani dei sotterranei. */
 export function storyBuilding(d: OverworldData, id: number): Building | undefined {
-  return id === CRYPT_ID ? cryptBuilding(d) : undefined;
+  return id === CRYPT_ID ? cryptBuilding(d) : sottoBuilding(d, id);
 }

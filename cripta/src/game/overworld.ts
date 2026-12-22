@@ -254,6 +254,8 @@ export interface OverworldData extends DungeonData {
   stalla: Stable;
   /** l'orto condiviso accanto alla piazza: recinto, letti da coltivare e cancelletto (vedi orto.ts) */
   orto: OrtoSpot;
+  /** il pozzo dei Fondatori, da cui si scende nei sotterranei */
+  pozzo?: { x: number; y: number };
 }
 
 /** L'orto del villaggio: angolo e misure del recinto (compreso), letti 2×1 e varco a sud. */
@@ -1742,6 +1744,34 @@ export function generateOverworld(): OverworldData {
     return { orto: { x0, y0, w: ORTO_W, h: ORTO_H, letti, varco } satisfies OrtoSpot, board: { x: b.x + 2, y: b.y + 1 } };
   })();
   props.push({ x: board.x, y: board.y, kind: 'bacheca', name: 'Bacheca della piazza' });
+  // 19. Il pozzo dei Fondatori, su un prato a ovest della piazza: di lì si scende nei sotterranei (sotterranei.ts)
+  const pozzo = (() => {
+    const busy = [...props, ...npcs, ...chests, ...lamps, ...buildings.map((b) => b.door)];
+    const buono = (x0: number, y0: number) => {
+      if (Math.hypot(x0 - cx, y0 - cy) > VILLAGE_R - 6) return false;
+      for (let y = y0 - 3; y <= y0 + 4; y++)
+        for (let x = x0 - 3; x <= x0 + 3; x++) {
+          const i = idx(x, y);
+          const g = ground[i];
+          if (!inside(x, y, 2) || tiles[i] !== FLOOR || (obj[i] && obj[i] < O.DECOR)) return false;
+          if (g === G.PIAZZA || g === G.SENTIERO || g === G.PONTE || g === G.ACQUA || g === G.TAVOLATO || g === G.PIETRA || g === G.FANGO) return false;
+          if (busy.some((q) => Math.abs(q.x - x) < 1 && Math.abs(q.y - y) < 1)) return false;
+        }
+      return true;
+    };
+    const want = { x: cx - 14, y: cy - 8 };
+    for (let r = 0; r <= 34; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !buono(want.x + dx, want.y + dy)) continue;
+          const p = { x: want.x + dx, y: want.y + dy };
+          for (let y = p.y - 2; y <= p.y + 3; y++) for (let x = p.x - 2; x <= p.x + 2; x++) obj[idx(x, y)] = O.NULLA;
+          for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) (obj[idx(x, y)] = O.EDIFICIO), (tiles[idx(x, y)] = WALL);
+          return p;
+        }
+    return undefined;
+  })();
+  if (pozzo) props.push({ x: pozzo.x, y: pozzo.y + 2, kind: 'fondatori', name: 'Pozzo dei Fondatori' });
 
   // le panchine panoramiche spostate dalle strade portano con sé il loro punto
   for (const pv of panoramas) {
@@ -1783,6 +1813,7 @@ export function generateOverworld(): OverworldData {
     watchtower,
     stalla,
     orto,
+    pozzo,
   };
   return d;
 }

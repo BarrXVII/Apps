@@ -6,15 +6,18 @@ import type { PostLook } from './pixel';
 import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { creaFiamma, tempoFiamme } from './fiamma';
-import { campioniGrotta } from './grotta';
+import { storyBuilding } from '../game/storymap';
+import { muraCripta } from './cripta';
+import { campioniGrotta, preparaGrotta } from './grotta';
+import { generateInterior } from '../game/interiors';
 import { campioniLiquidi } from './acqua';
 import { QuestMarker, type QuestGoal } from './questmark';
 import { houseShopInfo } from '../game/shops';
-import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
+import { FLOOR, PILLAR, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
 import { buildProp, animateProp, type PropView } from './props';
 import { StairsPortal } from './portal';
-import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo, scatolaUV, tornito } from './forme';
+import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo, tornito } from './forme';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
@@ -1078,70 +1081,23 @@ export class GameView {
   /** Pavimento, muri, colonne, torce e scale di un piano (dentro `parent`). */
   private buildLevel(d: DungeonData, parent: THREE.Object3D) {
     const th = d.theme;
-    let floors = 0;
-    let walls = 0;
     let pillars = 0;
-    const isEdgeWall = (x: number, y: number) => {
-      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (tileAt(d, x + ox, y + oy) !== WALL) return true;
-      return false;
-    };
-    for (let y = 0; y < d.h; y++)
-      for (let x = 0; x < d.w; x++) {
-        const t = tileAt(d, x, y);
-        if (t === FLOOR || t === PILLAR) floors++;
-        if (t === PILLAR) pillars++;
-        if (t === WALL && isEdgeWall(x, y)) walls++;
-      }
-    const tex = pixelTextures();
-    const floorMesh = new THREE.InstancedMesh(scatolaUV(1, 0.2, 1, 0.03), new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.92, flatShading: true }), floors);
-    const wallMesh = new THREE.InstancedMesh(scatolaUV(1, 1.3, 1, 0.045), new THREE.MeshStandardMaterial({ map: tex.brick, roughness: 0.95, flatShading: true }), walls);
-    const capMesh = new THREE.InstancedMesh(scatolaUV(1.08, 0.16, 1.08, 0.045), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), walls);
-    const pillarMesh = new THREE.InstancedMesh(colonnaUV(), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), Math.max(1, pillars));
-    floorMesh.receiveShadow = true;
-    wallMesh.receiveShadow = wallMesh.castShadow = true;
-    capMesh.receiveShadow = true;
-    pillarMesh.castShadow = pillarMesh.receiveShadow = true;
-    const c1 = texColor(th.floor);
-    const c2 = texColor(th.floor2);
-    const col = new THREE.Color();
-    let fi = 0;
-    let wi = 0;
-    let pi = 0;
+    for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) if (tileAt(d, x, y) === PILLAR) pillars++;
+    const pillarMesh = new THREE.InstancedMesh(colonnaUV(), new THREE.MeshStandardMaterial({ map: pixelTextures().pillar, color: texColor(th.wallTop), roughness: 0.9, flatShading: true }), Math.max(1, pillars));
+    pillarMesh.receiveShadow = true; // l'ombra ai piedi è dipinta sul pavimento
     let seed = d.floor * 977;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let pi = 0;
+    this.dummy.rotation.set(0, 0, 0);
+    this.dummy.scale.set(1, 1, 1);
     for (let y = 0; y < d.h; y++)
       for (let x = 0; x < d.w; x++) {
-        const t = tileAt(d, x, y);
-        if (t === FLOOR || t === PILLAR) {
-          this.dummy.position.set(x + 0.5, -0.1, y + 0.5);
-          this.dummy.rotation.set(0, Math.floor(rnd() * 4) * (Math.PI / 2), 0);
-          this.dummy.scale.set(1, 1, 1);
-          this.dummy.updateMatrix();
-          floorMesh.setMatrixAt(fi, this.dummy.matrix);
-          col.copy((x + y) & 1 ? c1 : c2).multiplyScalar(0.94 + rnd() * 0.12);
-          floorMesh.setColorAt(fi++, col);
-          this.dummy.rotation.set(0, 0, 0);
-        }
-        if (t === PILLAR) {
-          this.dummy.position.set(x + 0.5, 0.95, y + 0.5);
-          this.dummy.updateMatrix();
-          pillarMesh.setMatrixAt(pi++, this.dummy.matrix);
-        }
-        if (t === WALL && isEdgeWall(x, y)) {
-          const hgt = 1 + rnd() * 0.12;
-          this.dummy.position.set(x + 0.5, 0.65 * hgt, y + 0.5);
-          this.dummy.scale.set(1, hgt, 1);
-          this.dummy.updateMatrix();
-          wallMesh.setMatrixAt(wi, this.dummy.matrix);
-          col.copy(texColor(th.wall, 1.8)).multiplyScalar(0.92 + rnd() * 0.16);
-          wallMesh.setColorAt(wi, col);
-          this.dummy.position.set(x + 0.5, 1.3 * hgt + 0.06, y + 0.5);
-          this.dummy.scale.set(1, 1, 1);
-          this.dummy.updateMatrix();
-          capMesh.setMatrixAt(wi++, this.dummy.matrix);
-        }
+        if (tileAt(d, x, y) !== PILLAR) continue;
+        this.dummy.position.set(x + 0.5, 0.95, y + 0.5);
+        this.dummy.updateMatrix();
+        pillarMesh.setMatrixAt(pi++, this.dummy.matrix);
       }
-    parent.add(floorMesh, wallMesh, capMesh);
+    parent.add(...muraCripta(d, th));
     if (pillars) parent.add(pillarMesh);
 
     // Detriti, ossa e funghi qua e là
@@ -1179,11 +1135,11 @@ export class GameView {
       pz(tornito([[0.035, -0.02], [0.055, 0], [0.035, 0.02]], 7), ferro, -0.04);
       pz(blocco(0.12, 0.26, 0.04, 0.015), ferro, -0.04, -0.13);
       pz(blocco(0.04, 0.04, 0.12, 0), ferro, -0.04, -0.07);
-      stick.position.set(x, 0.95, z);
+      stick.position.set(x, 0.78, z);
       stick.rotation.set(0.35, Math.atan2(t.nx, t.ny), 0, 'YXZ');
       rifinisci(stick, new Set());
       const flame = this.flame(th.light);
-      flame.position.set(x + t.nx * 0.07, 1.2, z + t.ny * 0.07);
+      flame.position.set(x + t.nx * 0.07, 1.03, z + t.ny * 0.07);
       parent.add(stick, flame);
       this.torches.push({ x, z, flame, phase: rnd() * 10 });
     }
@@ -1256,6 +1212,7 @@ export class GameView {
       if (m) for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
     });
     this.level.add(this.tower);
+    this.shadowDirty = true;
     const th = d.theme;
     this.scene.background = new THREE.Color(th.fog);
     this.scene.fog = new THREE.Fog(th.fog, 14, 34);
@@ -1445,6 +1402,7 @@ export class GameView {
     this.ow = null;
     this.owData = null;
     this.stowLayers();
+    this.sottoQui = d.sotto ? d : null;
     this.house = buildHouseView(d, (c) => this.flame(c));
     // l'interno è fermo come il mondo fuori: niente vertici agganciati né texture affini,
     // che facevano "scivolare" il pavimento a ogni passo
@@ -1467,6 +1425,8 @@ export class GameView {
       torre: { bg: '#060504', hemi: '#d8c0a0', ground: '#241a12', hi: 0.52, sun: '#e8d0b0', si: 0.3, hero: '#ffc080', he: 3.4 },
       // grotta: buio blu-verde, i cristalli e le torce fanno la luce; la lanterna dell'eroe conta
       grotta: { bg: '#040405', hemi: '#a8c4dc', ground: '#2a2218', hi: 1.7, sun: '#c0d4ee', si: 1.05, hero: '#ffc890', he: 6.5 },
+      // sotterranei: la città sepolta è murata e calda di torce, più scura negli angoli
+      sotterraneo: { bg: '#050506', hemi: '#c8c4c0', ground: '#2a221c', hi: 1.45, sun: '#d8d4d0', si: 0.95, hero: '#ffc890', he: 5.5 },
     }[st];
     this.scene.background = new THREE.Color(L.bg);
     this.scene.fog = new THREE.Fog(L.bg, 22, 44);
@@ -1482,11 +1442,56 @@ export class GameView {
     this.shadowDirty = true;
   }
 
+  private vicina: { d: HouseData; fatta: boolean } | null = null;
+  private vicinaT = 0;
+  /** A pochi passi da una grotta la si costruisce, due millisecondi per fotogramma: entrando è già lì. */
+  private preparaVicina(x: number, z: number, dt: number) {
+    if (!this.owData) return this.preparaSotto(x, z, dt);
+    if (this.time >= this.vicinaT || this.time < this.vicinaT - 1) {
+      this.vicinaT = this.time + 0.4;
+      let best: OverworldData['buildings'][number] | null = null, bd = 26;
+      for (const b of this.owData.buildings) {
+        if (b.kind !== 'grotta') continue;
+        const q = Math.hypot(b.door.x - x, b.door.y - z);
+        if (q < bd) (bd = q), (best = b);
+      }
+      // il pozzo dei Fondatori: il piano dove è più probabile che si scenda
+      const w = this.owData.pozzo;
+      if (w && Math.hypot(w.x - x, w.y - z) < Math.min(bd, 16)) best = this.sottoAtteso(null, this.owData) ?? best;
+      if (!best) this.vicina = null;
+      else if (this.vicina?.d.bld !== best.id) this.vicina = { d: generateInterior(best, false, true), fatta: false };
+    }
+    if (this.vicina && !this.vicina.fatta) this.vicina.fatta = preparaGrotta(this.vicina.d, (c) => this.flame(c), Math.max(2, Math.min(12, dt * 120)));
+  }
+
+  /** sotterranei: numero del piano dove si scenderà da qui (null: dal pozzo), o null se è chiuso. Lo decide main.ts. */
+  prossimoSotto: (da: number | null) => number | null = () => null;
+  private sottoAtteso(da: number | null, d: OverworldData) {
+    const id = this.prossimoSotto(da);
+    return id === null ? null : (storyBuilding(d, id) ?? null);
+  }
+  /** Giù nei sotterranei, vicino alla scala si costruisce già il piano sotto. */
+  private preparaSotto(x: number, z: number, dt: number) {
+    const d = this.house && this.outside ? this.sottoQui : null;
+    if (!d || !this.outside) return;
+    if (this.time >= this.vicinaT || this.time < this.vicinaT - 1) {
+      this.vicinaT = this.time + 0.4;
+      const g = d.props.find((p) => p.kind === 'discesa');
+      if (!g || Math.hypot(g.x - x, g.y - z) > 15) return;
+      const b = this.sottoAtteso(d.bld ?? null, this.outside.owData);
+      if (b && this.vicina?.d.bld !== b.id) this.vicina = { d: generateInterior(b, false, true), fatta: false };
+    }
+    if (this.vicina?.d.sotto && this.vicina.d.bld !== d.bld && !this.vicina.fatta) this.vicina.fatta = preparaGrotta(this.vicina.d, (c) => this.flame(c), Math.max(2, Math.min(8, dt * 90)));
+  }
+  private sottoQui: HouseData | null = null;
+
   /** Esce di casa: via l'interno, torna il mondo aperto così com'era. */
   leaveHouse() {
     if (!this.house || !this.outside) return;
     this.clearGame();
     this.house.group.removeFromParent();
+    // la grotta appena lasciata si stacca e resta pronta per il rientro
+    for (const g of this.house.group.children.filter((o) => o.userData.grotta)) g.removeFromParent();
     this.house.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh && !(o as THREE.Points).isPoints) return;
@@ -1664,6 +1669,7 @@ export class GameView {
     const n = this.night;
     this.sky.update(dt, this.camTarget.x, this.camTarget.z, this.time, false);
     this.ow.mondo.animate(this.time, dt, this.camTarget.x, this.camTarget.z);
+    this.preparaVicina(this.camTarget.x, this.camTarget.z, dt);
     const L = this.sky.look();
     // colori riusati: nessun oggetto nuovo a ogni fotogramma
     const C = (this.skyCols ??= { t: new THREE.Color(), a: new THREE.Color(), haze: new THREE.Color('#a8b8c8'), dusk: new THREE.Color('#d8865a'), night: new THREE.Color('#0a0f1e'), flash: new THREE.Color('#e8f0ff'), hemiN: new THREE.Color('#5a6ab0'), sunD: new THREE.Color('#ff9a5a') });
@@ -2437,6 +2443,15 @@ export class GameView {
         for (let i = 0; i < (n >> 1); i++) this.spark(x + (R() - 0.5) * r * 2, 1.4 + R() * 0.6, z + (R() - 0.5) * r * 2, 0, -0.4, 0, 1 + R() * 0.5, 0.04, white, 0);
         this.ring(x, z, r, color);
         break;
+      case 'molla':
+        // la molla scatta: due spirali di scintille che si aprono girando, e il clac in cima
+        for (let i = 0; i < n * 2; i++) {
+          const t = i / (n * 2), a = t * Math.PI * 4 + (i % 2) * Math.PI, q = r * (0.25 + t * 0.6);
+          this.spark(x + Math.cos(a) * q, 0.25 + t * 0.9, z + Math.sin(a) * q, -Math.sin(a) * 2.6, 0.7, Math.cos(a) * 2.6, 0.35 + t * 0.3, 0.05 + R() * 0.03, i % 3 ? c : white, 1);
+        }
+        for (let i = 0; i < 5; i++) this.spark(x, 1.1, z, (R() - 0.5) * 3, 1.6 + R(), (R() - 0.5) * 3, 0.4, 0.06, white, 9);
+        this.ring(x, z, r, color);
+        break;
       case 'sabbia':
         // la sabbia zampilla a fontana e ricade
         for (let i = 0; i < n * 2; i++) {
@@ -3045,10 +3060,10 @@ export class GameView {
     else if (world) this.frameGame(sdt, world, dt);
     this.updateFx(sdt);
     if (!this.lookSet) {
-      // fuori dal mondo aperto: luce fissa dei sotterranei e delle case. Nelle case e nelle grotte
+      // fuori dal mondo aperto: luce fissa. Nelle case, nelle grotte e nella Torre
       // restano le ombre (stesse luci del mondo aperto = stessi programmi: niente ricompilazioni)
       this.pixel.setLook(null);
-      this.sun.castShadow = !!this.house && !this.lowFx;
+      this.sun.castShadow = !!(this.house || this.tower) && !this.lowFx;
       this.sunDir.copy(this.sunDirSet);
     }
     this.lookSet = false;
@@ -3191,7 +3206,7 @@ export class GameView {
     snap.y = Math.round(snap.y / step) * step;
     snap.applyMatrix4(this.sunRot);
     this.shadowAge += real;
-    if (this.sun.castShadow && (this.shadowAge > 6 || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
+    if (this.sun.castShadow && ((this.shadowAge > 6 && !this.house && !this.tower) || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowAge = 0;
       this.shadowDirty = false;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { blocco, caso, condivisiMat, Forme, masso, ramo, rifinisci, rullo, tornito } from './forme';
 import { Lato } from './edifici';
 import { materialeLiquido } from './acqua';
-import { costruisciGrotta } from './grotta';
+import { prendiGrotta } from './grotta';
 import { assi, conci, intonaco, lastre, muratura, tappeto, trapunta } from './interni';
 import { salaTrofei } from './trofei';
 import type { HouseData, Furn, Deco } from '../game/house';
@@ -1284,10 +1284,11 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   const W = d.w;
   const H = d.h;
 
-  const style = d.style ?? 'casa';
+  // grotte e sotterranei si costruiscono per conto loro (grotta.ts, sotterranei.ts)
+  const style = d.style === 'sotterraneo' ? 'grotta' : (d.style ?? 'casa');
   const stoneFloor = style === 'chiesa' || style === 'torre' || style === 'grotta';
   // pavimento: assi nelle case, lastre di pietra in chiese e torri
-  const ftex = stoneFloor ? lastre(style === 'chiesa' ? '#8a8690' : '#86786a', style === 'torre') : assi(W - 2, H - 2);
+  const ftex = style === 'grotta' ? new THREE.Texture() : stoneFloor ? lastre(style === 'chiesa' ? '#8a8690' : '#86786a', style === 'torre') : assi(W - 2, H - 2);
   if (stoneFloor) ftex.repeat.set((W - 2) / 8, (H - 2) / 8);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 2, H - 2), new THREE.MeshStandardMaterial({ map: ftex, roughness: 0.9, color: style === 'rovina' ? '#9a8a7a' : '#ffffff' }));
   floor.rotation.x = -Math.PI / 2;
@@ -1301,7 +1302,7 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   group.add(under);
 
   // muri: alti dietro e ai lati, bassi davanti (vista in sezione), con travi a graticcio
-  const plaster = new THREE.MeshStandardMaterial({ map: stoneFloor ? conci(style === 'chiesa' ? '#9a96a2' : '#8a7c6c') : intonaco(style === 'rovina'), roughness: 0.95 });
+  const plaster = new THREE.MeshStandardMaterial({ map: style === 'grotta' ? null : stoneFloor ? conci(style === 'chiesa' ? '#9a96a2' : '#8a7c6c') : intonaco(style === 'rovina'), roughness: 0.95 });
   const beam = mat(stoneFloor ? '#3a3640' : WOOD_D);
   const front = mat(stoneFloor ? '#4a4650' : '#5a3a24');
   const wrnd = rnd(41 + (d.bld ?? 0));
@@ -1317,9 +1318,10 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   };
   const vivi: THREE.Object3D[] = [];
   if (style === 'grotta') {
-    const v = costruisciGrotta(d, group, flameFn);
-    flames.push(...v.fiamme);
-    vivi.push(...v.vivi);
+    const { group: g, vista } = prendiGrotta(d, flameFn);
+    group.add(g);
+    flames.push(...vista.fiamme);
+    vivi.push(g, ...vista.vivi);
   }
   else for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {

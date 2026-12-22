@@ -1,6 +1,7 @@
 // L'interno della casa del giocatore: una stanza grande in cui si cammina, con la camera da letto,
 // il soggiorno col camino e la cucina. È una piccola mappa a sé: si entra dalla porta al villaggio
 // e si esce dalla porta in basso. Niente mostri.
+import type { SottoData } from './sotterranei';
 import { FLOOR, WALL, type DungeonData, type PropSpot } from './dungeon';
 import { POSTI_SALA, SALA_W, SALA_X, targheProps, type SalaData } from './sala';
 
@@ -70,7 +71,7 @@ export interface Deco {
 }
 
 /** Che interno è: la casa del giocatore o un edificio del mondo. */
-export type InteriorStyle = 'casa' | 'rovina' | 'chiesa' | 'torre' | 'grotta';
+export type InteriorStyle = 'casa' | 'rovina' | 'chiesa' | 'torre' | 'grotta' | 'sotterraneo';
 
 export interface HouseData extends DungeonData {
   house: true;
@@ -85,6 +86,8 @@ export interface HouseData extends DungeonData {
   door: { x: number; y: number };
   /** la sala dei trofei: cosa è esposto (assente: piedistalli vuoti) */
   sala?: SalaData;
+  /** un piano dei sotterranei: stanze e cose da disegnare */
+  sotto?: SottoData;
 }
 
 export function isHouse(d: DungeonData): d is HouseData {

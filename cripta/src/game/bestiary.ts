@@ -6,6 +6,16 @@ import { BOSSES, ENEMIES, ENEMY_BY_ID, WANDERERS, floorScale, type EnemyDef } fr
 import { CAVE_BOSSES, LAIRS, REGIONS, type RegionId } from './overworld';
 import { CAVE_POOL } from './interiors';
 import type { Profile } from './save';
+import { CUSTODE, SOTTO } from './sotterranei';
+
+/** Il piano dei sotterranei dove si incontra per primo (se vive solo là sotto). */
+const sotto = (id: string) => (SOLO_SOTTO.has(id) ? SOTTO.find((s) => s.pool.includes(id) || (id === CUSTODE && s.n === 4)) : undefined);
+const SOLO_SOTTO = new Set(['salamandra', 'ossario', 'lanterna', 'automa', CUSTODE]);
+/** Dove si incontra, in parole (bestiario). */
+export function dimora(id: string): string {
+  const s = sotto(id);
+  return s ? `Sotterranei, ${s.name}` : homesOf(id).map((r) => REGIONS[r].name).join(', ');
+}
 
 /** In che regioni vive un mostro (i boss nella loro tana). */
 export function homesOf(id: string): RegionId[] {
@@ -14,15 +24,16 @@ export function homesOf(id: string): RegionId[] {
   // Barrù cammina avanti e indietro fra queste regioni (mai nel villaggio)
   if (id === 'boss-barru') return ['gelo', 'dune', 'selva', 'palude', 'cenere', 'cimitero', 'bosco'];
   if (CAVE_BOSSES[id]) return [CAVE_BOSSES[id]];
+  if (sotto(id)) return [];
   const caves = Object.entries(CAVE_POOL).filter(([, pool]) => pool.includes(id)).map(([b]) => CAVE_BOSSES[b]);
   return [...new Set([...(Object.keys(REGIONS) as RegionId[]).filter((r) => REGIONS[r].enemies.includes(id)), ...caves])];
 }
 
 /** I mostri del mondo aperto, in ordine di zona (dal più facile al più duro), poi i boss. */
 export const BESTIARY: EnemyDef[] = (() => {
-  const tierOf = (e: EnemyDef) => Math.min(...homesOf(e.id).map((r) => REGIONS[r].tier), 99);
-  const world = ENEMIES.filter((e) => homesOf(e.id).length).sort((a, b) => tierOf(a) - tierOf(b));
-  const bosses = BOSSES.filter((b) => LAIRS[b.id] || CAVE_BOSSES[b.id]).sort((a, b) => tierOf(a) - tierOf(b));
+  const tierOf = (e: EnemyDef) => sotto(e.id)?.tier ?? Math.min(...homesOf(e.id).map((r) => REGIONS[r].tier), 99);
+  const world = ENEMIES.filter((e) => sotto(e.id) || homesOf(e.id).length).sort((a, b) => tierOf(a) - tierOf(b));
+  const bosses = BOSSES.filter((b) => LAIRS[b.id] || CAVE_BOSSES[b.id] || sotto(b.id)).sort((a, b) => tierOf(a) - tierOf(b));
   return [...world, ...bosses, ...WANDERERS];
 })();
 
@@ -35,7 +46,7 @@ export function knowledge(kills: number, boss: boolean): 0 | 1 | 2 | 3 {
 
 /** Vita e attacco di un mostro nella sua zona più facile. */
 export function statsAt(e: EnemyDef): { hp: number; atk: number; tier: number } {
-  const tier = Math.min(...homesOf(e.id).map((r) => REGIONS[r].tier));
+  const tier = sotto(e.id)?.tier ?? Math.min(...homesOf(e.id).map((r) => REGIONS[r].tier));
   const sc = floorScale(tier);
   const k = Math.min(2.5, 1 + (tier - 1) * 0.05);
   return { hp: Math.round(e.hp * sc.hp * k), atk: Math.round(e.atk * sc.atk), tier };
@@ -51,8 +62,15 @@ const AI_TEXT: Record<string, string> = {
   boss: 'Un’Ombra: ha attacchi speciali. Parali o scansali.',
 };
 
+const LORE: Record<string, string> = {
+  salamandra: 'Non ha occhi: sente i passi. Se resti fermo ti passa accanto.',
+  ossario: 'Lento, pesante, e cadendo si divide in due mucchi più piccoli.',
+  lanterna: 'Sputa lapilli lenti che scoppiano a terra: girale attorno.',
+  automa: 'Corazza di bronzo e una rincorsa che non sa frenare. Fallo sbattere.',
+  [CUSTODE]: 'I suoi colpi hanno la forma di una chiave: fra un dente e l’altro si sta al sicuro.',
+};
 export function lore(e: EnemyDef): string {
-  return AI_TEXT[e.ai] ?? AI_TEXT[e.boss ? 'boss' : 'mischia'] ?? '';
+  return LORE[e.id] ?? AI_TEXT[e.ai] ?? AI_TEXT[e.boss ? 'boss' : 'mischia'] ?? '';
 }
 
 // ───────────────────────── imprese ─────────────────────────
@@ -80,7 +98,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'specie-10', name: 'Naturalista', desc: 'Scopri 10 specie di mostri', check: (p) => [species(p), 10], coins: 200 },
   { id: 'specie-all', name: 'Il grande bestiario', desc: `Scopri tutte le ${worldSpecies} specie del mondo`, check: (p) => [species(p), worldSpecies], coins: 1000, gear: 'anello-falco' },
   { id: 'boss-4', name: 'Le Quattro Ombre', desc: 'Sconfiggi i quattro boss del nord', check: (p) => [p.bosses.filter((b) => ['boss-ratto', 'boss-ragno', 'boss-cavaliere', 'boss-golem'].includes(b)).length, 4], coins: 600 },
-  { id: 'boss-all', name: 'Ammazzaombre', desc: `Sconfiggi tutti i ${worldBosses} boss`, check: (p) => [p.bosses.filter((b) => LAIRS[b]).length, worldBosses], coins: 2000, item: 'elisir-fenice' },
+  { id: 'boss-all', name: 'Ammazzaombre', desc: `Sconfiggi tutti i ${worldBosses} boss`, check: (p) => [p.bosses.filter((b) => BESTIARY.some((e) => e.boss && e.id === b)).length, worldBosses], coins: 2000, item: 'elisir-fenice' },
   // campioni e rivincite
   { id: 'elite-10', name: 'Cacciatore di campioni', desc: 'Abbatti 10 campioni d’élite', check: (p) => [p.stat.elite ?? 0, 10], coins: 500, item: 'pozione-grande' },
   { id: 'rivincita-5', name: 'Ombra leggendaria', desc: 'Batti un boss al Grado V', check: (p) => [Math.min(1, Object.values(p.bossRanks ?? {}).filter((r) => r.v > 5).length), 1], coins: 1500, item: 'elisir-fenice' },

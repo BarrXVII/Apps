@@ -24,13 +24,14 @@ export type PetSpecies =
   | 'golem'
   | 'troll'
   | 'quarzo'
-  | 'verme';
+  | 'verme'
+  | 'chiavetta';
 
 /**
  * L'effetto del dono di un compagno sul bersaglio (render/view.ts lo disegna): ognuno ha la sua
  * forma, non solo il suo colore. Lo stesso nome dice anche cosa porta addosso quando evolve.
  */
-export type PetFx = 'morso' | 'brina' | 'piume' | 'ombra' | 'braci' | 'luna' | 'fuoco' | 'fatuo' | 'oro' | 'spettro' | 'tela' | 'veleno' | 'aurora' | 'spore' | 'smeraldo' | 'muschio' | 'quarzo' | 'sabbia';
+export type PetFx = 'morso' | 'brina' | 'piume' | 'ombra' | 'braci' | 'luna' | 'fuoco' | 'fatuo' | 'oro' | 'spettro' | 'tela' | 'veleno' | 'aurora' | 'spore' | 'smeraldo' | 'muschio' | 'quarzo' | 'sabbia' | 'molla';
 
 export interface PetDef {
   id: PetSpecies;
@@ -85,6 +86,7 @@ export const PETS: PetDef[] = [
   { id: 'troll', name: 'Trollino', defaultName: 'Grumino', desc: 'Il figlio di Re Grumolo: pelle blu muschio, zanne storte e una clava più grande di lui.', perk: 'La clava spinge via i nemici e lui si rimargina da solo.', price: 0, fame: 0, hp: 0.95, atk: 0.2, spd: 4, r: 0.32, range: 0.5, rate: 0.8, crit: 0.05, fly: false, color: '#4a8aa0', gift: true, boss: 'boss-troll', fx: 'muschio', fxColor: '#9be15d', evoName: 'Troll di Muschio', evoPerk: 'Si rimargina in fretta e la clava stordisce.' },
   { id: 'quarzo', name: 'Quarzino', defaultName: 'Quarzino', desc: 'Una gemma del Colosso di Cristallo che ha preso vita: quarzo rosa, zampe di pietra e una luce tenera dentro.', perk: 'Scaglia schegge di quarzo che rimbalzano su altri due nemici.', price: 0, fame: 0, hp: 0.6, atk: 0.21, spd: 4.2, r: 0.28, range: 2.2, rate: 0.9, crit: 0.1, fly: false, color: '#ff9ad8', gift: true, boss: 'boss-cristallo', fx: 'quarzo', fxColor: '#ffb8e8', evoName: 'Quarzo Regale', evoPerk: 'Le schegge rimbalzano su quattro nemici e colpiscono più forte.' },
   { id: 'verme', name: 'Vermicello delle dune', defaultName: 'Dunetto', desc: 'Il piccolo del Grande Verme: lilla con anelli d’oro, sbuca dalla sabbia dove meno te lo aspetti.', perk: 'Sbuca sotto il nemico: lo lancia in aria (stordito) e sabbia attorno.', price: 0, fame: 0, hp: 0.6, atk: 0.22, spd: 4.4, r: 0.26, range: 0.5, rate: 0.9, crit: 0.05, fly: false, color: '#c8a0e0', gift: true, boss: 'boss-verme', fx: 'sabbia', fxColor: '#ffd9a0', evoName: 'Verme delle Tempeste', evoPerk: 'Ogni assalto alza una tempesta di sabbia che colpisce tutti attorno.' },
+  { id: 'chiavetta', name: 'Chiavetta', defaultName: 'Tic', desc: 'Il cucciolo di bronzo che Ottone teneva nel petto: rame rosato, zampe a molla e, sulla schiena, la chiave che cercavano tutti.', perk: 'La molla si carica a ogni colpo: ogni tre scatta, spinge via il nemico e lo stordisce.', price: 0, fame: 0, hp: 0.85, atk: 0.22, spd: 4.2, r: 0.3, range: 0.5, rate: 1, crit: 0.06, fly: false, color: '#e0966a', gift: true, boss: 'boss-custode', fx: 'molla', fxColor: '#8fe8ff', evoName: 'Chiave Maestra', evoPerk: 'La molla scatta ogni due colpi e travolge anche chi sta attorno.' },
 ];
 export const PET_BY_ID = Object.fromEntries(PETS.map((p) => [p.id, p])) as Record<PetSpecies, PetDef>;
 /** boss → il cucciolo che lascia alla prima vittoria (Vigilio no: è il re dei morti, non ha figli) */
@@ -482,7 +484,7 @@ export function petPat(w: World, u: Unit) {
   w.events.push({ k: 'testo', x: u.x, z: u.z, text: '♥', color: '#ff7aa8' });
 }
 
-const PERK_TEXT: Record<PetSpecies, string> = { lupo: 'Morso!', gatto: 'Graffio!', cinghiale: 'Carica!', corvo: 'Becco!', gufo: 'Artigli!', draghetto: 'Fuoco!', ares: 'Fuoco fatuo!', ratto: 'Morso d’oro!', ossa: 'Buh!', ragnetta: 'Tela!', scorpione: 'Puntura!', wyrm: 'Aurora!', fungo: 'Spore!', golem: 'Pugno!', troll: 'Clavata!', quarzo: 'Schegge!', verme: 'Sbuco!' };
+const PERK_TEXT: Record<PetSpecies, string> = { lupo: 'Morso!', gatto: 'Graffio!', cinghiale: 'Carica!', corvo: 'Becco!', gufo: 'Artigli!', draghetto: 'Fuoco!', ares: 'Fuoco fatuo!', ratto: 'Morso d’oro!', ossa: 'Buh!', ragnetta: 'Tela!', scorpione: 'Puntura!', wyrm: 'Aurora!', fungo: 'Spore!', golem: 'Pugno!', troll: 'Clavata!', quarzo: 'Schegge!', verme: 'Sbuco!', chiavetta: 'Tic, tac… clac!' };
 const EVO_TEXT = 'Evoluzione!';
 
 /** Un passo del compagno: segue l'eroe come una molla, combatte i nemici vicini, usa il suo dono. */
@@ -855,6 +857,22 @@ function strike(w: World, u: Unit, d: PetDef, m: Mem) {
         from = best;
       }
       fx(0.6);
+      break;
+    }
+    case 'chiavetta': {
+      // la molla: si carica colpo dopo colpo e scatta
+      u.combo = (u.combo ?? 0) + 1;
+      if (u.combo < 3 - E) {
+        fx(0.45);
+        break;
+      }
+      u.combo = 0;
+      if (!t.dead) {
+        api.push(u, t, 1.4);
+        api.stun(t, 0.6);
+      }
+      around(w, t, 1 + 0.9 * E, (o) => w.damage(u, o, u.atk * (0.6 + 0.2 * E), { fromHit: true, color: d.fxColor }), 4);
+      fx(1 + 0.6 * E);
       break;
     }
     case 'verme':

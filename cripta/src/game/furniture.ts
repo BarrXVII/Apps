@@ -64,7 +64,7 @@ export const FURNITURE: FurnDef[] = [
   { id: 'poltrona', name: 'Poltrona imbottita', kind: 'poltrona', price: 180, desc: 'Ci si sprofonda dentro.' },
   { id: 'botti', name: 'Botti di sidro', kind: 'botti', price: 200, desc: 'Due botti in più. Non si sa mai.' },
   { id: 'casse', name: 'Casse del mercante', kind: 'casse', price: 100, desc: 'Casse impilate: fa subito magazzino.' },
-  ...BOSSES.filter((b) => ['boss-ratto', 'boss-ragno', 'boss-cavaliere', 'boss-golem', 'boss-scorpione', 'boss-wyrm', 'boss-spore', 'boss-troll', 'boss-cristallo', 'boss-verme', 'boss-ares'].includes(b.id)).map(
+  ...BOSSES.filter((b) => ['boss-ratto', 'boss-ragno', 'boss-cavaliere', 'boss-golem', 'boss-scorpione', 'boss-wyrm', 'boss-spore', 'boss-troll', 'boss-cristallo', 'boss-verme', 'boss-ares', 'boss-custode'].includes(b.id)).map(
     (b): FurnDef => ({ id: `trofeo-${b.id}`, name: `Trofeo: ${b.name}`, kind: 'trofeo', price: 150, desc: `Il ricordo della vittoria su ${b.name}.`, bonus: { atk: 0.02 }, boss: b.id, color: b.color }),
   ),
 ];

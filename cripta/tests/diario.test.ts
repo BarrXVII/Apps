@@ -51,6 +51,7 @@ function tutto(): Profile {
   p.feste = Object.fromEntries(FESTE.map((f) => [`${f.id}:1`, 1]));
   p.feste['zucche:1:zucche'] = 255;
   p.mare = { barca: true, viste: ['faro', 'galeone', 'atollo', 'senzanome'], fatti: ['diario', 'lente', 'faro', 'conche', 'verita', 'nerina', 'tartaruga'] };
+  p.sotto = { sigilli: [1, 2, 3], fondo: 4 };
   return p;
 }
 

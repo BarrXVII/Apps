@@ -18,6 +18,7 @@ import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 import { applyTalentStats, talentFx, type TalentFx } from './talents';
 import { petDown, petResting, updatePet, type PetApi, type PetFx, type PetState } from './pets';
 import { vigilioSpecial } from './vigilio';
+import { custodeSpecial } from './custode';
 import { caravanStep, type CarState, type CarView } from './caravan';
 import { BARRU, CALL_R, GIVE_UP_R, MIST, STEP_HEAR_R, WAKE_R, barruAt, barruSpecial, nearVillage } from './barru';
 import { covo, type Ricercato } from './bacheca';
@@ -307,7 +308,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette' | 'targa'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette' | 'targa' | 'fondatori' | 'discesa'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -473,6 +474,8 @@ export interface Prop {
   x: number;
   z: number;
   used: boolean;
+  /** in due: già usato dall'amico (ognuno beve la sua) */
+  used2?: boolean;
   /** costo in monete (pozzo, incudine) */
   cost: number;
   key?: string;
@@ -525,6 +528,9 @@ export const PROP_INFO: Record<PropKind, { name: string; action: string }> = {
   scala: { name: 'Torre di Guardia', action: 'Sali sulla torre' },
   botola: { name: 'Torre di Guardia', action: 'Scendi la scala' },
   targa: { name: 'Sala dei trofei', action: 'Leggi la targa' },
+  fondatori: { name: 'Vecchio pozzo', action: 'Scendi' },
+  discesa: { name: 'Scala che scende', action: 'Scendi' },
+  fonte: { name: 'Fonte sepolta', action: 'Bevi e riposa' },
 };
 
 export const ALTAR_INFO: Record<AltarKind, { name: string; text: string; color: string }> = {
@@ -3393,7 +3399,8 @@ export class World {
     }
     if (!u.awake) {
       const d = dist(u.x, u.z, h.x, h.z);
-      if (d < (u.boss ? 7.5 : 8 * wakeMul(h)) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
+      // la salamandra è cieca: sente i passi, chi sta fermo le può stare quasi accanto
+      if (d < (u.boss ? 7.5 : def.shape === 'salamandra' && !h.moving ? 2.4 : 8 * wakeMul(h)) && this.los(u.x, u.z, h.x, h.z)) this.wake(u);
       else return;
     }
     if (u.stun > 0 || u.freeze > 0) {
@@ -3487,6 +3494,8 @@ export class World {
         if (def.ai === 'sciamano') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 6.5, this.atkOf(u), { r: 0.28, life: 1.3, slow: 0.35, color: '#c77dff' });
         else if (def.shape === 'cristallino') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 8, this.atkOf(u), { r: 0.26, life: 1.1, slow: 0.2, color: '#9fe7ff' });
         else if (def.shape === 'rospo') this.shoot(u, 'magia', t.x - u.x, t.z - u.z, 7, this.atkOf(u), { r: 0.26, life: 1.1, slow: 0.25, color: '#b6f23a' });
+        // la lanterna sputa un lapillo lento e grosso che scoppia dove arriva
+        else if (def.shape === 'lanterna') this.shoot(u, 'fuoco', t.x - u.x, t.z - u.z, 6, this.atkOf(u) * 0.8, { r: 0.32, life: 1.25, color: '#ffb84a', splash: { r: 1.1, mul: 0.5 } });
         else this.shoot(u, 'osso', t.x - u.x, t.z - u.z, 9, this.atkOf(u), { r: 0.2, life: 1, color: '#f1e9d2' });
       }
       return;
@@ -3501,9 +3510,9 @@ export class World {
         u.atkAnim = 0;
         // i mostri alternano due colpi diversi (solo l'animazione cambia)
         u.combo = u.combo === 1 ? 2 : 1;
-        const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' ? 'ossa' : def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
+        const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' || def.shape === 'ossario' ? 'ossa' : def.shape === 'automa' ? 'ingranaggio' : def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
         this.events.push({ k: 'suono', s: sound });
-        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
+        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'automa' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
         if (dist(u.x, u.z, t.x, t.z) <= reach + 0.35) this.damage(u, t, this.atkOf(u));
       }
       return;
@@ -3532,7 +3541,7 @@ export class World {
         u.attackCd = 1 / u.rate;
         u.state = 'attacco';
         // colpi pesanti: carica più lunga e un cerchio rosso a terra dove arriverà il colpo
-        const heavy = u.elite || def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale';
+        const heavy = u.elite || def.shape === 'orco' || def.shape === 'automa' || def.shape === 'golem-roccia' || def.shape === 'cinghiale';
         u.stateT = heavy ? 0.62 : 0.38;
         if (heavy) {
           const rr = (u.range + u.r) * 0.6;
@@ -3745,6 +3754,11 @@ export class World {
     if (def.id === 'boss-vigilio') {
       // boss finale della storia: tre fasi (src/game/vigilio.ts)
       vigilioSpecial({ atk, u, t, move, enraged, rng: this.rng, zone: (z) => this.addZone(z, 'mostri'), ring, minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
+      return;
+    }
+    if (def.id === 'boss-custode') {
+      const aiutanti = this.units.filter((o) => o.team === 'mostri' && !o.dead && o.defId === 'automa').length;
+      custodeSpecial({ atk, u, t, move, enraged, rng: this.rng, aiutanti, zone: (z) => this.addZone(z, 'mostri'), minion, aimAt, text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z, text: s, color }), shake: (amount) => this.events.push({ k: 'scuoti', amount }) });
       return;
     }
     switch (def.shape) {
@@ -4544,6 +4558,27 @@ export class World {
         // fornelli, pietre del viaggio, bacheca e incontri: li gestisce il gioco (finestre e premi)
         this.events.push({ k: 'mobile', what: p.kind, name: p.name, propId: p.id });
         return false;
+      case 'fondatori':
+      case 'discesa':
+        // il pozzo apre l'elenco dei piani; la scala porta giù se il piano è aperto per chi la usa
+        this.events.push({ k: 'mobile', what: p.kind, name: p.key, propId: p.id });
+        return false;
+      case 'fonte': {
+        // una bevuta a testa per discesa: vita piena, bruciature e sangue spariti
+        if (this.flipped ? p.used2 : p.used) {
+          say('La fonte è asciutta: tornerà piena alla prossima discesa', '#9fb0c4');
+          return false;
+        }
+        if (this.flipped) p.used2 = true;
+        for (const s of this.team) if (s.alive) s.hp = s.stats.hp;
+        h.hp = h.maxHp;
+        h.burn = h.bleed = h.slow = 0;
+        say('L’acqua dei Fondatori: vita della squadra al massimo', '#9fe8ff');
+        this.events.push({ k: 'suono', s: 'terme' });
+        this.events.push({ k: 'danno', x: h.x, z: h.z, amount: h.maxHp, crit: false, team: 'eroi', heal: true });
+        if (this.flipped) return true;
+        break;
+      }
       case 'targa':
         // sala dei trofei: la finestra con l'elenco dei cimeli, aperta su questo
         this.events.push({ k: 'mobile', what: 'targa', name: p.key, propId: p.id });

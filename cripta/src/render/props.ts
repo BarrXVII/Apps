@@ -89,6 +89,135 @@ export function buildProp(p: Prop): PropView {
       }
       break;
     }
+    case 'fondatori': {
+      // il pozzo dei Fondatori: vera a otto lati con le lapidi, quattro pilastri, la catena col secchione
+      // e, verso chi arriva, la breccia da cui la scala gira giù nella luce. Il centro sta due caselle più in là
+      v.color = '#8fe8ff';
+      const zc = -2;
+      const pz = (g: THREE.BufferGeometry, x: number, y: number, z: number, c: string, rx = 0, ry = 0, rz = 0, met = false) => {
+        const m = mesh(g, std(c, met ? { metalness: 0.6, roughness: 0.4 } : {}), x, y, z + zc);
+        m.rotation.set(rx, ry, rz);
+        root.add(m);
+        return m;
+      };
+      pz(tornito([[0, 0], [1.72, 0], [1.7, 0.1], [1.52, 0.12], [1.52, 0.02], [0, 0.02]], 8).rotateY(Math.PI / 8), 0, 0, 0, '#77727a');
+      pz(tornito([[1.02, 0.1], [1.4, 0.1], [1.4, 0.2], [1.02, 0.2]], 8).rotateY(Math.PI / 8), 0, 0, 0, '#8d8890');
+      // la vera a conci, aperta davanti
+      for (let j = 0; j < 3; j++)
+        for (let i = 0; i < 20; i++) {
+          const a = ((i + (j % 2) * 0.5) / 20) * Math.PI * 2;
+          if (Math.sin(a) > 0.8) continue;
+          pz(blocco(0.36, 0.2, 0.24, 0.035), Math.cos(a) * 1.18, 0.29 + j * 0.205, Math.sin(a) * 1.18, ['#8a8690', '#7a7680', '#989298'][(i * 2 + j) % 3], 0, Math.PI / 2 - a);
+        }
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        if (Math.sin(a) > 0.8) continue;
+        pz(blocco(0.46, 0.1, 0.36, 0.03), Math.cos(a) * 1.18, 0.95, Math.sin(a) * 1.18, i % 2 ? '#b4aeb0' : '#a49ea4', 0, Math.PI / 2 - a);
+      }
+      // stipiti della breccia e la chiave scolpita sulla soglia
+      for (const s of [-1, 1]) {
+        pz(blocco(0.26, 1.12, 0.4, 0.04), s * 0.72, 0.6, 1.0, '#a49ea4');
+        pz(tornito([[0, 0], [0.12, 0], [0.16, 0.06], [0.1, 0.12], [0.13, 0.24], [0, 0.34]], 9), s * 0.72, 1.16, 1.0, '#c08a48', 0, 0, 0, true);
+      }
+      // dentro: il buio, i gradini che girano e la luce che sale
+      const giu = new THREE.Mesh(new THREE.CircleGeometry(1.06, 24), new THREE.MeshBasicMaterial({ color: '#05080b' }));
+      giu.rotation.x = -Math.PI / 2;
+      giu.position.set(0, 0.03, zc);
+      root.add(giu);
+      const lume = new THREE.Mesh(new THREE.CircleGeometry(0.66, 20), materialeLiquido('varco', '#3aa8c8', 0.66, 0.8));
+      lume.rotation.x = -Math.PI / 2;
+      lume.position.set(-0.08, 0.05, zc - 0.24);
+      root.add(lume);
+      v.liquid.push(lume);
+      for (let i = 0; i < 7; i++) {
+        const a = Math.PI * 0.5 - i * 0.42;
+        pz(blocco(0.62, 0.1, 0.34, 0.025), Math.cos(a) * 0.7, 0.3 - i * 0.035, Math.sin(a) * 0.72, i % 2 ? '#6e6a74' : '#7e7a84', 0, -a);
+      }
+      // quattro pilastri con l'architrave e la carrucola
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 0.42], [1, 0.42]]) {
+        pz(blocco(0.34, 0.2, 0.34, 0.04), sx * 1.22, 0.2, sz * 1.02, '#6a6670');
+        pz(tornito([[0, 0], [0.15, 0], [0.12, 0.08], [0.105, 1.5], [0.16, 1.6], [0.16, 1.68], [0, 1.68]], 10), sx * 1.22, 0.3, sz * 1.02, '#9a949c');
+      }
+      for (const sx of [-1, 1]) pz(blocco(0.26, 0.2, 1.9, 0.04), sx * 1.22, 2.06, -0.3, '#8a8690');
+      pz(blocco(2.9, 0.22, 0.28, 0.045), 0, 2.26, -0.3, '#a49ea4');
+      pz(rullo(0.2, 0.2, 0.12, 14), 0, 2.02, -0.3, '#b07a3c', Math.PI / 2, 0, 0, true);
+      pz(rullo(0.06, 0.06, 0.2, 8), 0, 2.02, -0.3, '#6a4a28', Math.PI / 2, 0, 0, true);
+      for (let k = 0; k < 12; k++) pz(new THREE.TorusGeometry(0.045, 0.014, 5, 9), 0.19, 1.98 - k * 0.075, -0.3, k % 2 ? '#7a6a58' : '#94806a', 0, k % 2 ? Math.PI / 2 : 0, 0, true);
+      pz(tornito([[0, 0], [0.17, 0], [0.21, 0.26], [0.17, 0.26], [0, 0.18]], 11), 0.19, 0.82, -0.3, '#8a5a34');
+      for (const y of [0.88, 1.02]) pz(tornito([[0.185, 0], [0.215, 0], [0.215, 0.04], [0.185, 0.04]], 11), 0.19, y, -0.3, '#b07a3c', 0, 0, 0, true);
+      // edera, muschio e due lampade dei Fondatori
+      for (let k = 0; k < 14; k++) {
+        const a = Math.PI * (0.95 + k * 0.085);
+        root.add(mesh(masso(k + 60, 0.13, 0.07, 0.1, 10), std(k % 2 ? '#5e8a3e' : '#4a7434'), Math.cos(a) * 1.32, 0.24 + (k % 4) * 0.2, zc + Math.sin(a) * 1.32));
+      }
+      for (const s of [-1, 1]) {
+        const f = creaFiamma('#8fe8ff', 0.62);
+        f.position.set(s * 0.72, 1.56, zc + 1.0);
+        root.add(f);
+        v.flames.push(f);
+      }
+      break;
+    }
+    case 'discesa': {
+      // portale basso addosso al muro: due stipiti, l'architrave con la chiave di bronzo e i gradini nel buio
+      v.color = '#ffc27a';
+      const pz = (g: THREE.BufferGeometry, x: number, y: number, z: number, c: string, rx = 0, ry = 0, rz = 0, met = false) => {
+        const m = mesh(g, std(c, met ? { metalness: 0.6, roughness: 0.4 } : {}), x, y, z);
+        m.rotation.set(rx, ry, rz);
+        root.add(m);
+      };
+      const nero = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 1.0), new THREE.MeshBasicMaterial({ color: '#050404' }));
+      nero.rotation.x = -Math.PI / 2;
+      nero.position.set(0, 0.015, -0.02);
+      root.add(nero);
+      for (let i = 0; i < 5; i++) pz(blocco(1.3, 0.05, 0.17, 0.015), 0, 0.045 - i * 0.004, 0.38 - i * 0.19, ['#9a968e', '#7a766e', '#4c4844', '#2a2826', '#121110'][i]);
+      for (const s of [-1, 1]) {
+        pz(blocco(0.2, 0.26, 1.16, 0.04), s * 0.76, 0.1, -0.02, '#86827a');
+        pz(blocco(0.26, 1.5, 0.26, 0.035), s * 0.76, 0.75, -0.42, '#9a968e');
+        pz(blocco(0.36, 0.14, 0.36, 0.035), s * 0.76, 1.52, -0.42, '#b6b2a8');
+      }
+      pz(blocco(1.96, 0.26, 0.32, 0.045), 0, 1.7, -0.42, '#a8a49a');
+      const buio = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.5), new THREE.MeshBasicMaterial({ color: '#030303' }));
+      buio.position.set(0, 0.8, -0.44);
+      root.add(buio);
+      pz(new THREE.TorusGeometry(0.1, 0.03, 6, 14), 0, 1.78, -0.23, '#d09a50', 0, 0, 0, true);
+      pz(ramo([[0, 1.68, -0.23], [0, 1.5, -0.23], [0, 1.36, -0.23]], [0.028, 0.026, 0.028], 7), 0, 0, 0, '#d09a50', 0, 0, 0, true);
+      for (const y of [1.4, 1.47]) pz(blocco(0.12, 0.04, 0.035, 0.01), 0.07, y, -0.23, '#d09a50', 0, 0, 0, true);
+      for (const s of [-1, 1]) {
+        pz(tornito([[0, 0], [0.09, 0], [0.12, 0.08], [0.09, 0.1], [0, 0.06]], 9), s * 0.76, 0.24, 0.4, '#c08a48', 0, 0, 0, true);
+        const f = creaFiamma('#ffb766', 0.6);
+        f.position.set(s * 0.76, 0.44, 0.4);
+        root.add(f);
+        v.flames.push(f);
+      }
+      break;
+    }
+    case 'fonte': {
+      // la fonte sepolta: conca di pietra a petali su un calice, il getto che ricade e la luce nell'acqua
+      v.color = '#9fe8ff';
+      const c1 = std('#9aa4a8'), c2 = std('#7c868c'), c3 = std('#c4ccd0');
+      root.add(mesh(tornito([[0, 0], [0.62, 0], [0.6, 0.1], [0.46, 0.14], [0.26, 0.2], [0.2, 0.36], [0.32, 0.46], [0.62, 0.56], [0.74, 0.7], [0.68, 0.74], [0.56, 0.66], [0, 0.6]], 16), c1));
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const m = mesh(masso(i + 5, 0.13, 0.08, 0.1, 12), i % 2 ? c2 : c3, Math.cos(a) * 0.69, 0.71, Math.sin(a) * 0.69);
+        m.rotation.y = -a;
+        root.add(m);
+      }
+      const w = new THREE.Mesh(new THREE.CircleGeometry(0.61, 24), materialeLiquido('conca', '#7fe0f4', 0.62));
+      w.rotation.x = -Math.PI / 2;
+      w.position.y = 0.695;
+      root.add(w);
+      v.liquid.push(w);
+      root.add(mesh(tornito([[0, 0], [0.1, 0], [0.07, 0.12], [0.06, 0.3], [0.13, 0.36], [0.24, 0.44], [0.2, 0.46], [0, 0.42]], 12), c3, 0, 0.62, 0));
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.3, C = Math.cos(a), Z = Math.sin(a);
+        const g = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(C * 0.2, 1.07, Z * 0.2), new THREE.Vector3(C * 0.4, 1.12, Z * 0.4), new THREE.Vector3(C * 0.44, 0.7, Z * 0.44)), 10, 0.022, 6);
+        const m = new THREE.Mesh(g, materialeLiquido('getto', '#b8f4ff', 1, 0.9));
+        root.add(m);
+        v.liquid.push(m);
+      }
+      break;
+    }
     case 'terme': {
       v.color = '#7fe0d6';
       v.mist = '#d8f4f0';
@@ -1138,7 +1267,7 @@ export function buildProp(p: Prop): PropView {
   for (const s of v.shards ?? []) rifinisciPezzo(s);
   rifinisci(root, vivi);
   // un po' più grandi degli eroi, così si notano dall'alto
-  if (p.kind !== 'vaso' && p.kind !== 'barile') root.scale.setScalar(p.kind === 'scrigno' ? 1.5 : 1.25);
+  if (p.kind !== 'vaso' && p.kind !== 'barile' && p.kind !== 'fondatori' && p.kind !== 'discesa' && p.kind !== 'fonte') root.scale.setScalar(p.kind === 'scrigno' ? 1.5 : 1.25);
   // le superfici dei liquidi vincono sempre sul bordo che toccano: niente tremolio dove si incontrano
   for (const l of v.liquid) {
     const m = l.material as THREE.Material;

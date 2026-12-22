@@ -17,11 +17,11 @@ import { glowMat, glowTex } from './fxtex';
 const CORIANDOLI = 130;
 const CIELO = 26;
 
-/** Dove non si mette nessun addobbo: Torre di Guardia con la scala, stalla col cortile, orto. */
+/** Dove non si mette nessun addobbo: Torre di Guardia con la scala, stalla col cortile, orto, pozzo dei Fondatori. */
 export function vietato(d: OverworldData, x: number, z: number, m = 0.6): boolean {
   const in_ = (x0: number, z0: number, x1: number, z1: number) => x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m;
-  const t = d.watchtower, s = d.stalla, o = d.orto;
-  return (!!t && in_(t.stairX, t.y0, t.x0 + VEDETTA_SIDE, t.y0 + VEDETTA_SIDE + 1)) || (!!s && in_(s.x0, s.y0, s.x0 + STABLE_W, s.y0 + STABLE_H + YARD_H)) || (!!o && in_(o.x0, o.y0, o.x0 + o.w, o.y0 + o.h));
+  const t = d.watchtower, s = d.stalla, o = d.orto, p = d.pozzo;
+  return (!!t && in_(t.stairX, t.y0, t.x0 + VEDETTA_SIDE, t.y0 + VEDETTA_SIDE + 1)) || (!!s && in_(s.x0, s.y0, s.x0 + STABLE_W, s.y0 + STABLE_H + YARD_H)) || (!!o && in_(o.x0, o.y0, o.x0 + o.w, o.y0 + o.h)) || (!!p && in_(p.x - 1.5, p.y - 1.5, p.x + 2.5, p.y + 3.5));
 }
 
 type Punto = { x: number; z: number };

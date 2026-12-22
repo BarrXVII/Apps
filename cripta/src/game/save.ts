@@ -1,5 +1,6 @@
 // Profilo del giocatore, salvato in localStorage.
 import { CAL_V, dateFerme } from './diario';
+import { cleanSotto, type SottoRec } from './sotterranei';
 import { MAP_VERSION } from './overworld';
 import { cleanTowerRecord, type TowerRecord } from './tower';
 import type { PackId } from './packs';
@@ -191,6 +192,8 @@ export interface Profile {
   // --- cavalcature ---
   /** bestie da sella possedute e quella che arriva al fischio (vedi cavalcature.ts) */
   stalla?: Stalla;
+  /** sotterranei: sigilli presi e piano più basso raggiunto */
+  sotto?: SottoRec;
   // --- orto condiviso e bacheca ---
   /** letti, sacchetto dei semi e richieste in sospeso dell'orto del villaggio (vedi orto.ts) */
   orto?: OrtoState;
@@ -321,6 +324,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     // --- cavalcature ---
     p.stalla = cleanStalla(p.stalla);
     if (!p.stalla) delete p.stalla;
+    // --- sotterranei ---
+    p.sotto = cleanSotto(p.sotto);
+    if (!p.sotto) delete p.sotto;
     // mappa nuova: la vecchia posizione e gli indici dei forzieri non valgono più
     if (p.mapV !== MAP_VERSION) {
       delete p.pos;

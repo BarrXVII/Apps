@@ -39,6 +39,8 @@ export function villageSpots(d: OverworldData, center: { x: number; y: number },
     if (!walkable(d, x, y) || !walkable(d, x + 1, y) || !walkable(d, x, y + 1)) continue;
     // non dentro le botteghe: le zucche stanno all'aperto
     if (d.houses.some((h) => x >= h.x - 1 && x <= h.x + h.w && y >= h.y - 1 && y <= h.y + h.h)) continue;
+    // né davanti al pozzo dei Fondatori, dove si scende nei sotterranei
+    if (d.pozzo && Math.hypot(d.pozzo.x - x, d.pozzo.y + 1 - y) < 4) continue;
     if (out.some((p) => Math.hypot(p.x - x, p.y - y) < gap)) continue;
     out.push({ x, y });
   }

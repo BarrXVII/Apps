@@ -154,5 +154,6 @@ describe('gli addobbi della festa', () => {
     expect(vietato(d, d.stalla.x0 + 3, d.stalla.y0 + 2)).toBe(true);
     expect(vietato(d, d.orto.x0 + 3, d.orto.y0 + 2)).toBe(true);
     expect(vietato(d, d.watchtower.x0 + 3, d.watchtower.y0 + 3)).toBe(true);
+    expect(vietato(d, d.pozzo!.x + 0.5, d.pozzo!.y + 2.5)).toBe(true);
   });
 });

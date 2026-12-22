@@ -99,6 +99,8 @@ export type Msg =
   /** chi si è unito vuole entrare in casa sua (con la sua disposizione dei mobili) o uscirne */
   | { t: 'casa'; posti: Record<string, string> }
   | { t: 'esci' }
+  /** chi si è unito scende in un piano dei sotterranei; `pieno`: gli manca ancora il sigillo, i mostri ci devono essere */
+  | { t: 'sotto'; bld: number; pieno: boolean }
   /** chi ospita porta il secondo giocatore in una casa (di chi è) o in un edificio, o di nuovo fuori */
   | { t: 'dentro'; posti: Record<string, string>; owner: 'host' | 'guest'; bld?: number; enemies?: boolean }
   | { t: 'fuori' }

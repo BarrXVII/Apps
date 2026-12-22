@@ -30,7 +30,9 @@ export interface EnemyDef {
     | 'topo'
     | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem'
     | 'scorpione' | 'mummia' | 'avvoltoio' | 'yeti' | 'fungo' | 'falena' | 'boss-scorpione' | 'boss-wyrm' | 'boss-spore'
-    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares' | 'boss-barru' | 'granchio';
+    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares' | 'boss-barru' | 'granchio'
+    // i sotterranei
+    | 'salamandra' | 'ossario' | 'lanterna' | 'automa' | 'boss-custode';
   boss?: boolean;
 }
 
@@ -68,6 +70,11 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'verme', name: 'Verme scavatore', ai: 'mischia', hp: 165, atk: 18, def: 10, spd: 3.3, rate: 1.0, range: 1.3, radius: 0.45, coins: 4, from: 99, weight: 0, color: '#c88a6a', accent: '#ffb04a', shape: 'verme' },
   // il Mare delle Nebbie (solo sulle isole)
   { id: 'granchio', name: 'Granchio corazzato', ai: 'mischia', hp: 150, atk: 17, def: 22, spd: 3.4, rate: 0.9, range: 1.2, radius: 0.48, coins: 4, from: 99, weight: 0, color: '#c8502e', accent: '#ffd9a0', shape: 'granchio' },
+  // mostri dei sotterranei (sotterranei.ts)
+  { id: 'salamandra', name: 'Salamandra cieca', ai: 'mischia', hp: 125, atk: 16, def: 8, spd: 3.9, rate: 1.0, range: 1.2, radius: 0.44, coins: 4, from: 99, weight: 0, color: '#e8cfc8', accent: '#e0607a', shape: 'salamandra' },
+  { id: 'ossario', name: 'Mucchio d’ossa', ai: 'melma', hp: 190, atk: 17, def: 12, spd: 2.2, rate: 0.8, range: 1.2, radius: 0.5, coins: 4, from: 99, weight: 0, color: '#dccfae', accent: '#ffcf7a', shape: 'ossario' },
+  { id: 'lanterna', name: 'Lanterna errante', ai: 'distanza', hp: 95, atk: 16, def: 10, spd: 2.9, rate: 0.6, range: 6, radius: 0.34, coins: 4, from: 99, weight: 0, color: '#8a6a3a', accent: '#ffb84a', shape: 'lanterna' },
+  { id: 'automa', name: 'Automa di bronzo', ai: 'carica', hp: 310, atk: 24, def: 26, spd: 2.3, rate: 0.6, range: 1.4, radius: 0.52, coins: 6, from: 99, weight: 0, color: '#b07a3c', accent: '#ffb04a', shape: 'automa' },
   { id: 'fantasma', name: 'Anima errante', ai: 'volante', hp: 100, atk: 15, def: 20, spd: 3.4, rate: 0.9, range: 1.0, radius: 0.4, coins: 4, from: 11, weight: 4, color: '#b8e0ff', accent: '#3d5a80', shape: 'fantasma' },
 ];
 
@@ -86,6 +93,8 @@ export const BOSSES: EnemyDef[] = [
   // il boss finale della storia: Vigilio, il Re Senza Sepolcro (Cripta sotto la fontana); tre fasi in vigilio.ts
   { id: 'boss-vigilio', name: 'Vigilio, il Re Senza Sepolcro', ai: 'boss', hp: 3400, atk: 64, def: 26, spd: 3.0, rate: 0.75, range: 2.2, radius: 1.1, coins: 400, from: 99, weight: 0, color: '#3a3450', accent: '#7dffcf', shape: 'boss-cavaliere', boss: true },
   { id: 'boss-golem', name: 'Cuore di Lava', ai: 'boss', hp: 2500, atk: 60, def: 26, spd: 2.4, rate: 0.6, range: 2.2, radius: 1.25, coins: 130, from: 20, weight: 1, color: '#3d2b1f', accent: '#ff6b00', shape: 'boss-golem', boss: true },
+  // in fondo ai sotterranei: il guardiano di bronzo dei Fondatori (custode.ts)
+  { id: 'boss-custode', name: 'Ottone, il Guardiano senza Chiave', ai: 'boss', hp: 2900, atk: 62, def: 30, spd: 2.5, rate: 0.65, range: 2.3, radius: 1.25, coins: 260, from: 99, weight: 0, color: '#b8803c', accent: '#8fe8ff', shape: 'boss-custode', boss: true },
 ];
 
 /**
