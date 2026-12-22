@@ -41,8 +41,6 @@ describe('luce del mondo aperto', () => {
     expect(dusk.key.r / dusk.key.b).toBeGreaterThan((noon.key.r / noon.key.b) * 2);
     // la luce del cielo (che riempie le ombre) è più blu del sole
     expect(noon.sky.b / noon.sky.r).toBeGreaterThan(noon.key.b / noon.key.r);
-    // i raggi di luce sono più forti col sole basso
-    expect(dusk.rays).toBeGreaterThan(noon.rays);
   });
 
   it('il sole va da est a ovest e la direzione cambia solo a piccoli passi', () => {

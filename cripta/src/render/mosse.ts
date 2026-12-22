@@ -66,14 +66,18 @@ const bruno: Terna = [
     gua: { ...B(-0.35, -0.75, 0.6), ...A(-0.5, 0.3), ...C(-0.75, 0.22, 0.04, 0.06), ...piedi(-0.35, 0.3, 0.12) },
     tagli: [{ tipo: 'verticale', da: 0.014, incl: 1.25, durata: 0.09 }],
   }),
-  // montante: raccoglie da terra e sale di traverso, il martello lo trascina
-  colpo('martello-su', {
-    tc: 0.085, fine: 0.76, peso: 0.7, fermo: 0.05, oltre: 0.15,
-    car: { ...T(-0.35, -0.95, -0.5), ...A(-0.4, 0.2), ...C(-1.0, 0.45, 0, 0.16), ...piedi(-0.4, 0.45, 0.14) },
-    con: { ...T(-1.7, 0.1, -0.35), ...A(-1.2, 0.1), ...C(0.35, -0.05, 0.2, -0.12), ...piedi(0.4, -0.55, 0.06) },
-    sup: { ...T(-2.75, 0.55, 0.2), ...A(-0.4, -0.5), ...C(0.85, -0.28, 0.16, -0.08, 0.06), ...piedi(0.45, -0.4) },
-    gua: { ...B(-2.85, 0.1, 3.7), ...A(-2.5, 0.3), ...C(0.4, -0.12, 0, 0.02, 0), ...piedi(-0.15, 0.2, 0.1) },
-    tagli: [{ tipo: 'taglio', da: 0.025, incl: 0.75, senso: 1, arco: 3.6, durata: 0.11 }],
+  // lancio del martello: accucciato e largo, un giro intero col peso che lo tira in fuori
+  mossa('martello-giro', {
+    contatto: 0.085, fine: 0.85, attesa: 1, peso: 0.6, tonfo: 0.2,
+    chiavi: [
+      [0.03, { ...T(-1.1, -0.9, -0.4), ...A(-1.1, 0.6), ...C(-1.5, 0.3, -0.04, 0.26), ...piedi(-0.2, 0.2, 0.4), anche: 0.3 }, 'esce'],
+      [0.085, { ...T(-1.5, 0, 0), ...A(-1.5, 0.5), ...C(0.1, -0.3, -0.05, 0.16), ...piedi(-0.3, 0.3, 0.42), anche: 0 }, 'entra'],
+      [0.12, {}],
+      [0.34, { ...T(-1.5, 0.1, 0.1), ...C(5.2, -0.42, -0.1, 0.12), ...piedi(0.2, -0.5, 0.3) }, 'linea'],
+      [0.46, { ...T(-1.9, 0.4, 0.2), ...A(-1.7, 0.4), ...C(6.9, -0.2, 0, 0.18), ...piedi(-0.4, 0.5, 0.3) }, 'esce'],
+      [0.85, { ...B(-2.85, 0.1, 3.7), ...A(-2.5, 0.3), ...C(Math.PI * 2 + 0.4, -0.12, 0, 0.02), ...piedi(-0.15, 0.2, 0.1), anche: 0.75 }],
+    ],
+    tagli: [{ tipo: 'giro', da: 0.02, y: 0.55, incl: 0.06, senso: 1, arco: 5.6, centro: 0.9, largo: 0.34, durata: 0.2 }],
   }),
   // salta e schianta il suolo
   colpo('martello-salto', {
@@ -82,7 +86,7 @@ const bruno: Terna = [
     con: { ...B(-1.3, -0.05, 1.15), ...A(-1.3, 0.35), ...C(0, 0.72, 0.34, 0.26, 0), ...piedi(-0.95, 0.85, 0.22) },
     sup: { ...B(-1.25, -0.05, 1.1), ...C(0, 0.62, 0.3, 0.1) },
     gua: { ...B(-2.6, 0.15, 3.6), ...A(-2.2, 0.35), ...C(0.35, -0.08, 0, 0), ...piedi(-0.2, 0.2, 0.1) },
-    tagli: [{ tipo: 'verticale', da: 0.019, r: 1.05, largo: 0.6, incl: 1.57, durata: 0.09 }],
+    tagli: [{ tipo: 'verticale', da: 0.019, r: 1, largo: 0.6, incl: 1.57, durata: 0.09 }],
   }),
 ];
 

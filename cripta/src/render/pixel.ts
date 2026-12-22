@@ -161,14 +161,12 @@ void main() {
 }`;
 
 // Passaggio a metà risoluzione: in RGB il bagliore delle parti più luminose (sole sul metallo,
-// sull'acqua, fiamme e finestre di notte), in A i raggi di luce che attraversano l'aria.
+// sull'acqua, fiamme e finestre di notte). Niente raggi nell'aria: lasciavano una scia trasparente
+// dietro alle cose chiare, che dava fastidio.
 const FX = /* glsl */ `
 uniform sampler2D tColor;
 uniform vec2 res;
 uniform float thr;
-uniform vec2 rayDir;
-uniform float rayOn;
-uniform float time;
 uniform vec2 lati;
 varying vec2 vUv;
 
@@ -179,39 +177,13 @@ vec3 bright(vec2 uv) {
   float l = max(c.r, max(c.g, c.b));
   return c * (max(l - thr, 0.0) / max(l, 1e-4));
 }
-float lit(vec2 uv) {
-  vec3 c = punto(uv);
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // i lampi dei colpi non sono sole: niente fasci che velano chi combatte
-  return smoothstep(0.08, 0.5, l) * (1.0 - smoothstep(0.6, 0.9, l));
-}
 void main() {
   vec2 px = 1.0 / res;
   // bagliore: 9 campioni a croce e diagonale, larghi due pixel del gioco
   vec3 b = bright(vUv) * 0.2;
   b += (bright(vUv + vec2(2.0, 0.0) * px) + bright(vUv - vec2(2.0, 0.0) * px) + bright(vUv + vec2(0.0, 2.0) * px) + bright(vUv - vec2(0.0, 2.0) * px)) * 0.12;
   b += (bright(vUv + vec2(4.0, 4.0) * px) + bright(vUv - vec2(4.0, 4.0) * px) + bright(vUv + vec2(4.0, -4.0) * px) + bright(vUv - vec2(-4.0, 4.0) * px)) * 0.08;
-  float r = 0.0;
-  if (rayOn > 0.001) {
-    // raggi: la luce arriva da una direzione sola (il sole è fuori dallo schermo), quindi si
-    // risale lungo quella direzione e si conta quanta luce libera c'è: dove passa fra alberi
-    // e tetti lascia una scia nell'ombra, dove sbatte su un muro si interrompe
-    float acc = 0.0;
-    // la colonna d'aria sopra un punto al sole si vede spostata verso la luce: si cerca la luce
-    // risalendo al contrario
-    vec2 st = -rayDir * 0.022;
-    float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 0.5;
-    for (int i = 1; i <= 10; i++) acc += lit(vUv + st * (float(i) + j));
-    acc /= 10.0;
-    // fasci larghi e morbidi, come la luce che filtra fra le nuvole, che scorrono piano
-    vec2 iso = normalize(rayDir * vec2(res.x / res.y, 1.0));
-    vec2 perp = vec2(-iso.y, iso.x);
-    float k = dot(vUv * vec2(res.x / res.y, 1.0), perp);
-    float beams = 0.5 + 0.5 * sin(k * 9.0 + time * 0.12) * sin(k * 23.0 - time * 0.07 + 1.3);
-    beams = smoothstep(0.25, 0.95, beams);
-    r = acc * (0.35 + 0.65 * beams);
-  }
-  gl_FragColor = vec4(b, r);
+  gl_FragColor = vec4(b, 1.0);
 }`;
 
 const FRAG = /* glsl */ `
@@ -225,8 +197,6 @@ uniform vec2 lati;
 uniform float levels;
 uniform float fxOn;
 uniform float bloom;
-uniform float rays;
-uniform vec3 rayCol;
 uniform vec3 grade;
 uniform vec3 lift;
 uniform float sepia;
@@ -301,7 +271,6 @@ void main() {
   if (fxOn > 0.5) {
     vec4 fx = texture2D(tFx, vUv);
     c += fx.rgb * bloom;
-    c += rayCol * fx.a * rays;
   }
   // tonalità dell'ora (oro al tramonto, blu di notte) e un pavimento di luce blu: il buio
   // resta leggibile, i sentieri si vedono sempre
@@ -329,9 +298,6 @@ void main() {
 export interface PostLook {
   bloom: number;
   bloomThr: number;
-  rays: number;
-  rayCol: THREE.Color;
-  rayDir: THREE.Vector2;
   grade: THREE.Color;
   lift: THREE.Color;
 }
@@ -362,9 +328,8 @@ export class PixelPipeline {
   /** gradino della risoluzione adattiva (0 = piena) */
   private adatta = new Adatta(STEPS.length);
   private last = 0;
-  /** bagliore e raggi accesi (spenti nella qualità bassa e dove non servono) */
+  /** bagliore acceso (spenti nella qualità bassa e dove non servono) */
   fx = false;
-  private clock = 0;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     // colori a mezza precisione solo dove la scheda grafica sa disegnarci sopra: su alcuni telefoni
@@ -392,9 +357,6 @@ export class PixelPipeline {
         tColor: { value: this.rt.texture },
         res: { value: new THREE.Vector2(1, 1) },
         thr: { value: 1 },
-        rayDir: { value: new THREE.Vector2(0, 1) },
-        rayOn: { value: 0 },
-        time: { value: 0 },
         lati: { value: new THREE.Vector2(1, 1) },
       },
       depthTest: false,
@@ -414,8 +376,6 @@ export class PixelPipeline {
         levels: { value: 31 },
         fxOn: { value: 0 },
         bloom: { value: 0 },
-        rays: { value: 0 },
-        rayCol: { value: new THREE.Color(1, 1, 1) },
         grade: { value: new THREE.Color(1, 1, 1) },
         lift: { value: new THREE.Color(0, 0, 0) },
         sepia: { value: 0 },
@@ -428,25 +388,19 @@ export class PixelPipeline {
     this.quadScene.add(this.quad);
   }
 
-  /** Luce dell'ora: tonalità, pavimento della notte, bagliore e raggi. */
+  /** Luce dell'ora: tonalità, pavimento della notte, bagliore. */
   setLook(l: PostLook | null) {
     const u = this.mat.uniforms;
     if (!l) {
       u.grade.value.setRGB(1, 1, 1);
       u.lift.value.setRGB(0, 0, 0);
       u.bloom.value = 0;
-      u.rays.value = 0;
-      this.fxMat.uniforms.rayOn.value = 0;
       return;
     }
     u.grade.value.copy(l.grade);
     u.lift.value.copy(l.lift);
     u.bloom.value = l.bloom;
-    u.rays.value = l.rays;
-    u.rayCol.value.copy(l.rayCol);
     this.fxMat.uniforms.thr.value = l.bloomThr;
-    this.fxMat.uniforms.rayDir.value.copy(l.rayDir);
-    this.fxMat.uniforms.rayOn.value = l.rays;
   }
 
   /** Seppia delle visioni: 0 colori veri, 1 tutto seppia. */
@@ -483,7 +437,7 @@ export class PixelPipeline {
       this.rt.samples = samples;
     }
     this.rt.setSize(W, H);
-    // bagliore e raggi sono morbidi: restano piccoli, così il loro costo non cresce con lo schermo
+    // bagliore sono morbidi: restano piccoli, così il loro costo non cresce con lo schermo
     const k = Math.min(0.5, 240 / Math.min(W, H));
     this.fxRt.setSize(Math.max(1, Math.ceil(W * k)), Math.max(1, Math.ceil(H * k)));
     this.mat.uniforms.levels.value = this.sharp ? 255 : 31;
@@ -541,17 +495,15 @@ export class PixelPipeline {
     this.pinned = progs.length;
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt = 0) {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.adapt();
     retroizeScene(scene);
-    this.clock = (this.clock + dt) % 10000;
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(scene, camera);
     this.pinPrograms();
-    const fx = this.fx && (this.mat.uniforms.bloom.value > 0 || this.mat.uniforms.rays.value > 0);
+    const fx = this.fx && this.mat.uniforms.bloom.value > 0;
     this.mat.uniforms.fxOn.value = fx ? 1 : 0;
     if (fx) {
-      this.fxMat.uniforms.time.value = this.clock;
       this.quad.material = this.fxMat;
       this.renderer.setRenderTarget(this.fxRt);
       this.renderer.render(this.quadScene, this.quadCam);

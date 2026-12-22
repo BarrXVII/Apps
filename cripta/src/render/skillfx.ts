@@ -1039,7 +1039,7 @@ export class SkillFx {
       h.scene.add(m);
       this.chunks.push({ mesh: m, vx: Math.sin(a) * sp, vy: 2 + Math.random() * 3 * forza, vz: Math.cos(a) * sp, sx: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12, t: 0, max: 0.8 + Math.random() * 0.4, bounced: false });
     }
-    this.dust(x, z, fx * 0.4, fz * 0.4, Math.round(4 + forza * 12), 1.4 + forza * 2);
+    this.dust(x, z, fx * 0.4, fz * 0.4, Math.round(2 + forza * 5), 1.4 + forza * 2);
     h.shake(0.08 + forza * 0.2, forza >= 0.9 ? 0.05 : 0);
   }
 
@@ -1050,7 +1050,6 @@ export class SkillFx {
   areaHit(x: number, z: number, r: number, color: string, big: boolean) {
     const h = this.host;
     const c = col(color);
-    this.shockWall(x, z, r * 0.95, '#bfae92', big ? 0.4 : 0.26);
     if (big) {
       this.cracks(x, z, r * 0.6, color);
     }
@@ -1065,7 +1064,7 @@ export class SkillFx {
       this.chunks.push({ mesh: m, vx: Math.cos(a) * sp, vy: 2.5 + Math.random() * 2.5, vz: Math.sin(a) * sp, sx: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12, t: 0, max: 0.9 + Math.random() * 0.3, bounced: false });
     }
     this.spray(x, 0.3, z, c, big ? 20 : 10, 4.5, 8);
-    this.dust(x, z, 0, 0, big ? 16 : 9, 2.6);
+    this.dust(x, z, 0, 0, big ? 6 : 2, 2.6);
     h.shake(big ? 0.22 : 0.1, 0);
   }
 
@@ -2288,7 +2287,7 @@ export class SkillFx {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = sp * (0.4 + Math.random() * 0.6);
-      this.host.emit({ x: x + Math.cos(a) * 0.2, y: 0.08 + Math.random() * 0.1, z: z + Math.sin(a) * 0.2, vx: Math.cos(a) * s + dx * sp, vy: 0.2 + Math.random() * 0.7, vz: Math.sin(a) * s + dz * sp, life: 0, max: 0.6 + Math.random() * 0.4, size: 0.1 + Math.random() * 0.1, color: col(Math.random() < 0.5 ? '#a89880' : '#8c7e6a'), g: 0.3 });
+      this.host.emit({ x: x + Math.cos(a) * 0.2, y: 0.08 + Math.random() * 0.1, z: z + Math.sin(a) * 0.2, vx: Math.cos(a) * s + dx * sp, vy: 0.2 + Math.random() * 0.7, vz: Math.sin(a) * s + dz * sp, life: 0, max: 0.3 + Math.random() * 0.25, size: 0.06 + Math.random() * 0.07, color: col(Math.random() < 0.5 ? '#a89880' : '#8c7e6a'), g: 0.3 });
     }
   }
 

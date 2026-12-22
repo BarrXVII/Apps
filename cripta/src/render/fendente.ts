@@ -210,7 +210,7 @@ void main() {
       float orlo = smoothstep(0.0, 0.16, v) * (1.0 - smoothstep(0.72, 1.0, v));
       float bande = smoothstep(0.42, 0.56, n.b * 0.55 + 0.45 * (0.5 + 0.5 * sin(v * 24.0 + seme * 40.0)));
       a = bande * orlo * smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(lag - 0.12, lag, u));
-      a *= smoothstep(eta * 1.15 - 0.2, eta * 1.15 + 0.02, n.r * 0.5 + 0.5 * v);
+      a *= smoothstep(eta * 1.5 - 0.05, eta * 1.5 + 0.03, n.r * 0.55 + m.g * 0.35);
       col = vTinta;
     } else {
       // la testa è il filo della lama: la punta (bordo esterno) è avanti, il resto la segue di sbieco
@@ -227,17 +227,20 @@ void main() {
       }
       // la coda si assottiglia verso il filo esterno, con il bordo interno sfrangiato
       float coda = smoothstep(-0.25, 0.75, u);
-      float dentro = f < 0.5 ? 0.78 * (1.0 - mix(1.0, coda, min(1.0, 0.35 + eta * 1.6))) : 0.0;
-      float d = (vv - dentro) / (1.0 - dentro) + (n.r - 0.5) * (f < 0.5 ? 0.34 : 0.5) * (0.35 + 0.65 * (1.0 - vv));
+      float dentro = f < 0.5 ? min(0.9, 0.84 * pow(max(0.0, 1.0 - u / max(0.2, capo)), 0.8) + 0.3 * eta) : 0.0;
+      float d = (vv - dentro) / (1.0 - dentro) + (n.r - 0.5) * (f < 0.5 ? 0.62 : 0.5) * (0.35 + 0.65 * (1.0 - vv));
       a = smoothstep(0.05, 0.1, d);
       // tagli scuri lungo il verso della lama, più fitti dentro
-      a *= smoothstep(-0.04, 0.05, m.g - 0.2 - 0.17 * (1.0 - vv) - 0.12 * eta);
+      a *= smoothstep(-0.04, 0.05, m.g - 0.2 - (f < 0.5 ? 0.13 + 0.24 * (1.0 - vv) : 0.17 * (1.0 - vv)) - 0.16 * eta);
       // erosione in trattini
       float dura = n.r * 0.5 + m.g * 0.3 + 0.18 * vv + 0.2 * u;
       a *= smoothstep(eta * 1.22 - 0.05, eta * 1.22 + 0.03, dura);
       float presso = 1.0 - clamp((capo - u) / 0.22, 0.0, 1.0);
       float luce = smoothstep(0.42, 0.56, m.r * 0.6 + vv * 0.32 + presso * 0.38 - eta * 0.12);
-      col = mix(vTinta, vChiaro, luce);
+      // tre toni netti: filo e nucleo chiari, corpo saturo, bordo interno scuro
+      float ombra = f < 0.5 ? 1.0 - smoothstep(0.16, 0.24, d + (m.b - 0.5) * 0.3) : 0.0;
+      if (f < 0.5) luce *= smoothstep(0.34, 0.46, vv + presso * 0.4 + (m.b - 0.5) * 0.3);
+      col = mix(mix(vTinta, vTinta * vTinta * 0.42, ombra), vChiaro, luce);
       // il filo: testa e bordo esterno più accesi
       col *= 1.0 + 0.85 * smoothstep(0.84, 0.97, vv) + 0.55 * smoothstep(capo - 0.06, capo - 0.03, u) * (1.0 - eta);
       a *= mix(0.82, 1.0, luce);
@@ -411,7 +414,7 @@ export class Fendenti {
     } else {
       // chiaro come il riferimento, appena sporco del colore dell'eroe; la tinta il colore si vede
       this.c1.copy(this.c2).lerp(BIANCO, 0.74).multiplyScalar(1.22);
-      this.c2.lerp(BIANCO, 0.22).multiplyScalar(0.92);
+      this.c2.lerp(BIANCO, 0.06).multiplyScalar(0.95);
     }
     this.c3.set(colore).lerp(FUMO, 0.55).multiplyScalar(0.8);
   }
@@ -438,7 +441,7 @@ export class Fendenti {
     const peso = Math.min(1, o.peso ?? 0.4), critico = !!o.critico, quota = o.quota ?? 0;
     const y = quota + (o.y ?? 0.75), rit = o.ritardo ?? 0, dur = o.durata ?? T.durata;
     const senso = o.senso ?? (tipo === 'montante' ? 1 : -1);
-    const erode = 0.17 + 0.13 * peso + (critico ? 0.05 : 0);
+    const erode = 0.16 + 0.06 * peso + (critico ? 0.05 : 0);
     const largo = o.largo ?? T.largo, r = Math.max(0.5, o.r);
     this.colori(o.colore, critico);
     const { f, l, v } = this;
@@ -485,7 +488,7 @@ export class Fendenti {
     const da = centro - (senso * arco) / 2;
     const forma = tipo === 'artigli' ? FORMA.solchi : FORMA.colpo;
     this.strato(forma, o.x, y, o.z, quota, f, l, r, senso * arco, da, rit, dur, erode, largo, peso, 1, 0.08, this.c1, this.c2);
-    if (!this.leggero && tipo !== 'artigli') this.strato(FORMA.vento, o.x, y, o.z, quota, f, l, r, senso * arco, da, rit + 0.01, dur * 1.1, erode * 1.35, largo, peso, 0.42 + 0.3 * peso, 0, this.c3, this.c3);
+    if (!this.leggero && tipo !== 'artigli') this.strato(FORMA.vento, o.x, y, o.z, quota, f, l, r, senso * arco, da, rit + 0.01, dur * 1.1, erode * 0.8, largo, peso, 0.4 + 0.12 * peso, 0, this.c3, this.c3);
     // faville: ci sono già quando la lama parte, e corrono nel suo verso
     const n = Math.round((3 + 7 * peso) * (this.leggero ? 0.5 : 1));
     for (let i = 0; i < n; i++) {
