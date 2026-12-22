@@ -41,6 +41,8 @@ import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
 import { SeasonFx } from './seasons';
+import { BarcheVista } from './barca';
+import { barcaDi } from '../game/barca';
 import { FestaFx } from './festa';
 import { CLIMB_SECS, VEDETTA_H, VEDETTA_SIDE, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
@@ -93,6 +95,8 @@ interface UnitView {
   lastCast?: number;
   /** scia del salto e dello scatto */
   trail?: number;
+  /** sta su una barca: il suo modello segue il beccheggio */
+  aBordo?: boolean;
   hero?: boolean;
   /** secondi da quando è uscito dalla nuvola del cambio d'eroe */
   poofIn?: number;
@@ -282,7 +286,7 @@ export class GameView {
   private camTarget = new THREE.Vector3();
 
   // mondo aperto
-  private ow: OverworldScene | null = null;
+  ow: OverworldScene | null = null;
   private owData: OverworldData | null = null;
   private npcs: NpcView[] = [];
   /** Pippo, la calopsite della locanda, con il suo nome sopra e le note che fischietta */
@@ -332,6 +336,11 @@ export class GameView {
   private skillFx: SkillFx;
   /** Barrù, il gigante errante: orme, nebbia, masso, caduta (render/barru.ts) */
   private barruFx: BarruFx;
+  /** le barche sul mare (render/barca.ts) */
+  barche: BarcheVista | null = null;
+  private luceMare = { dir: new THREE.Vector3(0, 1, 0), key: new THREE.Color(), sky: new THREE.Color(), glint: 1, glintPow: 200, pioggia: 0 };
+  private schiumaCol = new THREE.Color();
+  private luceTmp = new THREE.Color();
   /** la carovana in viaggio (render/carovana.ts) */
   private carView: CaravanView;
 
@@ -966,6 +975,7 @@ export class GameView {
     this.props.clear();
     for (const d of this.dying) this.disposeRig(d.rig);
     this.barruFx.clear();
+    this.barche?.clear();
     this.carView.clear();
     for (const p of this.poofs) this.disposeRig(p.rig);
     this.poofs = [];
@@ -1295,6 +1305,13 @@ export class GameView {
     this.owData = d;
     this.ow = buildOverworld(d, (c) => this.flame(c));
     this.level.add(this.ow.group);
+    // mare: ciò che si muove sta fuori dal gruppo fermo
+    if (this.ow.mare) {
+      this.level.add(this.ow.mare.vivo);
+      this.barche ??= new BarcheVista(this.ow.mare, {
+        spruzzo: (x, y, z, vx, vy, vz) => this.spark(x, y, z, vx, vy, vz, 0.55, 0.07, this.schiumaCol, 7),
+      });
+    }
     // vene di minerale e cristallo (la forgia le svuota e le riempie: vedi src/forgia.ts)
     this.veins = new VeinLayer(veinSpots(d));
     this.level.add(this.veins.group);
@@ -1655,6 +1672,7 @@ export class GameView {
       u.skyCol.value.copy(R.sky).multiplyScalar(R.hemiI * (1 - L.dim * 0.5));
       u.wet.value = this.wet;
     }
+    this.frameMare(dt, w, R, L.dim, L.rain, clouds);
     // fumo dai comignoli e dal cratere
     this.smokeT += dt;
     if (this.smokeT > 0.12) {
@@ -1752,6 +1770,24 @@ export class GameView {
         n.label.classList.toggle('far', dd > 4);
       }
     }
+  }
+
+  /** Mare, isole e barche: prende la luce dell'ora e del tempo come l'acqua dei laghi. */
+  private frameMare(dt: number, w: World, R: { dir: THREE.Vector3; key: THREE.Color; sky: THREE.Color; hemiI: number; glint: number; glintPow: number }, dim: number, rain: number, clouds: number) {
+    const mare = this.ow?.mare;
+    if (!mare || !this.barche) return;
+    const L = this.luceMare;
+    L.dir.copy(R.dir);
+    L.key.copy(R.key).multiplyScalar(Math.max(0.15, 1 - dim * 1.6));
+    L.sky.copy(R.sky).multiplyScalar(R.hemiI * (1 - dim * 0.5));
+    L.glint = R.glint * clouds + 0.4;
+    L.glintPow = R.glintPow;
+    L.pioggia = rain;
+    this.schiumaCol.copy(L.sky).multiplyScalar(0.7).add(this.luceTmp.copy(L.key).multiplyScalar(0.3));
+    mare.frame(dt, this.time, this.camTarget.x, this.camTarget.z, L, this.fogColor);
+    this.ow!.isole?.frame(dt, this.time, this.camTarget.x, this.camTarget.z, this.night);
+    this.barche.notte = this.night;
+    this.barche.frame(dt, this.time, w.units, w.hero, this.camTarget.x, this.camTarget.z, this.schiumaCol);
   }
 
   /** Il punto (x, y, z) è nascosto alla camera dal corpo della Torre di Guardia (chi è sopra no). */
@@ -1861,6 +1897,7 @@ export class GameView {
     const g = new THREE.Group();
     for (const o of VeinLayer.warmObjects()) g.add(o);
     for (const o of this.ow?.campioni() ?? []) g.add(o);
+    for (const o of this.barche?.campioni() ?? []) g.add(o);
     // oggetti a terra: bastano le forme, i materiali sono quelli del mondo costruito
     for (const o of [moneta(), cosciotto(), ampolla(), forziere().root, altareArma(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);
     // armi forgiate (riflessi, rune, gemme dell'elemento): pronte prima di uscire dalla forgia
@@ -2936,7 +2973,7 @@ export class GameView {
     // panchina: la camera indietreggia e si abbassa piano (ease in-out), guardando il paesaggio
     this.panoK += (this.panorama - this.panoK) * Math.min(1, real * (this.panorama > this.panoK ? 0.45 : 1.6));
     const pk = this.panoK * this.panoK * (3 - 2 * this.panoK);
-    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42);
+    const distance = Math.min(24, Math.max(11.5, 8.6 / (2 * Math.tan(hHalf)))) * this.zoom * (1 - this.punch) * (1 + pk * 0.85) * (cine ? cine.zoom : 1) * (1 + gs * 0.42) * (1 + (this.barche?.camK ?? 0) * 0.3);
     const elev = ((55 - pk * 24) * Math.PI) / 180;
     // scossa da sinusoidi sommate (non rumore casuale, che ronza): più dolce, sempre leggibile
     const shake = this.trauma * this.trauma * 0.45 * (this.calm ? 0.25 : 1) * this.shakeMul;
@@ -3146,7 +3183,7 @@ export class GameView {
 
     // Anello sotto l'eroe
     const slot = w.team[w.active];
-    this.heroRing.visible = this.heroArrow.visible = !h.dead;
+    this.heroRing.visible = this.heroArrow.visible = !h.dead && !h.nave;
     this.heroRing.position.set(h.x, 0.04, h.z);
     (this.heroRing.material as THREE.MeshBasicMaterial).color.set(RARITY_COLOR[slot.def.rarity]);
     this.heroRing.scale.setScalar(h.scale);
@@ -3497,6 +3534,18 @@ export class GameView {
       if (rig.armL) rig.armL.rotation.x = -0.75;
       if (rig.armR) rig.armR.rotation.x = -0.7;
     }
+    if (this.barche && (u.nave || u.kind === 'compagno')) {
+      const capo = u.nave ? undefined : this.capoABordo(u, w);
+      if (u.nave || capo) {
+        this.barche.siedi(u, rig, this.time, capo);
+        v.aBordo = true;
+      }
+    }
+    // sbarcato: la barca non lo inclina più
+    if (v.aBordo && !u.nave && !(u.kind === 'compagno' && this.capoABordo(u, w))) {
+      v.aBordo = false;
+      rig.root.rotation.set(0, v.face, 0);
+    }
     this.poseHook?.(u, rig, dt);
     if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
     if (u.cast) {
@@ -3723,6 +3772,16 @@ export class GameView {
    * percorso a velocità costante con partenza e arrivo morbidi, gradino dopo gradino, con le gambe
    * che si alternano e il busto proteso in salita. Vale per tutti, anche per l'amico in due.
    */
+  /** compagno accucciato sulla prua: l'eroe a bordo a cui sta incollato */
+  private capoABordo(u: Unit, w: World): Unit | undefined {
+    for (const h of w.units) {
+      if (h.kind !== 'eroe' || h.nave?.st !== 'bordo') continue;
+      const b = barcaDi(h);
+      if (Math.hypot(b.x + Math.sin(b.f) * 1.35 - u.x, b.z + Math.cos(b.f) * 1.35 - u.z) < 1.1) return h;
+    }
+    return undefined;
+  }
+
   private towerLift(v: UnitView, u: Unit, rig: Rig, w: World, dt: number) {
     const tw = watchtowerOf(w.d);
     if (!tw) {

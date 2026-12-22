@@ -3,6 +3,7 @@
 // ogni unità di tipo 'compagno' e passa da `World.petApi` per muoverla e colpire.
 import type { GameEvent, HeroSlot, Unit, World } from './combat';
 import type { Profile } from './save';
+import { petABordo } from './barca';
 import type { Offer, Bought } from './shops';
 
 export type PetSpecies =
@@ -496,6 +497,11 @@ export function updatePet(w: World, u: Unit, dt: number) {
   const d = PET_BY_ID[p.sp];
   const m = mem(u);
   const api = w.petApi;
+  // in barca sta sulla prua
+  if (p.evoT === undefined && petABordo(leader, u)) {
+    m.vx = m.vz = 0;
+    return;
+  }
   if (p.pat > 0) p.pat = Math.max(0, p.pat - dt);
   // evoluzione: fermo, la luce lo avvolge; al lampo cambia forma
   if (p.evoT !== undefined) {

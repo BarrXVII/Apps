@@ -76,6 +76,8 @@ export const GEAR: GearDef[] = [
   { id: 'guanti-contrabbandiere', name: 'Guanti del contrabbandiere', slot: 'guanti', rarity: 'rara', tier: 0, def: 6, rate: 0.07, crit: 0.03, color: '#4a3a2a', trim: '#c8a060', lore: 'Dita sottili per aprire casse che non sono tue.' },
   { id: 'stivali-radura', name: 'Stivali della radura', slot: 'stivali', rarity: 'epica', tier: 0, def: 8, spd: 0.1, hp: 0.06, color: '#3a5a2a', trim: '#d8f08a', lore: 'Non lasciano impronte. I fiori si rialzano dopo il passo.' },
   { id: 'anello-sommerso', name: 'Anello sommerso', slot: 'anello', rarity: 'epica', tier: 0, hp: 0.1, atk: 0.06, color: '#2a5a6a', trim: '#8affd0', lore: 'Ha passato cento anni sott’acqua e non ha perso il suo verde.' },
+  { id: 'stivali-corsaro', name: 'Stivali del corsaro', slot: 'stivali', rarity: 'epica', tier: 0, def: 7, spd: 0.09, crit: 0.04, color: '#3a2a26', trim: '#c8a040', lore: 'Risvolto alto, fibbia d’oro. Dentro c’era ancora la sabbia.' },
+  { id: 'anello-maree', name: 'Anello delle maree', slot: 'anello', rarity: 'leggendaria', tier: 0, hp: 0.12, rate: 0.06, atk: 0.06, color: '#dfe8ea', trim: '#4ad0d8', lore: 'La perla sale e scende di colore due volte al giorno.' },
   { id: 'elmo-miraggio', name: 'Elmo del miraggio', slot: 'elmo', rarity: 'epica', tier: 0, def: 12, crit: 0.05, color: '#c9a86a', trim: '#7cf0ff', lore: 'A guardarlo bene, non c’è. A colpirlo, sì.' },
 ];
 

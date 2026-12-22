@@ -18,6 +18,7 @@ import { cleanStory, type StoryState } from './story';
 import { cleanHunt } from './treasure';
 import { cleanMats } from './materials';
 import { cleanForge, type Forged } from './forge';
+import { cleanMare, type MareStato } from './isole';
 import { cleanScambi, type ScambiState } from './scambi';
 import { cleanDiario, primaPagina, type Diario } from './diario';
 
@@ -169,6 +170,9 @@ export interface Profile {
   forgia?: Record<string, Forged>;
   /** vene di minerale picconate: indice della vena → momento (in `tempo`) */
   vene?: Record<string, number>;
+  // --- mare e isole ---
+  /** la barca, le isole viste e il mistero del faro (vedi isole.ts) */
+  mare?: MareStato;
   // --- rivincite ---
   /** boss che tornano più forti: vittorie, tempo migliore, ultima vittoria (vedi rematch.ts) */
   bossRanks?: Record<string, BossRec>;
@@ -327,6 +331,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
     p.gearInv = data.gearInv === true;
     fixGearPlaces(p);
+    // --- mare e isole ---
+    p.mare = cleanMare(p.mare);
+    if (!p.mare) delete p.mare;
     // --- scambi e diario (per ultimi: il diario legge il profilo già pulito) ---
     p.scambi = cleanScambi(p.scambi);
     if (!p.scambi) delete p.scambi;

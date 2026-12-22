@@ -1,9 +1,10 @@
 import { armaKey } from "./game/forge";
 import { Forgia } from "./forgia";
+import { Isole } from "./isole";
 import { Scambio } from "./scambio";
 import { aggiorna, annota, dataDi, giorno, nuove, type Contesto } from "./game/diario";
 import { diarioDialog } from "./ui/diario";
-import { MATS, addMat, isMat, matCount } from "./game/materials";
+import { MATS, addMat, isMat, matCount, materialDrops } from "./game/materials";
 import { ENEMY_BY_ID } from "./game/enemies";
 import { installPixelIcons, pxIconImage } from "./ui/pxicons";
 import "@fontsource/pixelify-sans/400.css";
@@ -722,7 +723,8 @@ function doOpenPack(id: PackId, paid: boolean) {
 // ───────────────────────── mondo aperto ─────────────────────────
 
 // colori della mappa in memoria normale: niente canvas fuori schermo che su iPhone si rovina
-const mapPx = mapPixels(MAP);
+const mapFull = mapPixels(MAP);
+const mapPx = mapFull.slice();
 const miniBlit: MapBlit = { key: "", img: null };
 const bigBlit: MapBlit = { key: "", img: null };
 let region: RegionId | null = null;
@@ -931,7 +933,8 @@ function saveWorld() {
   profile.hunger = Math.round(world.needs.hunger * 10) / 10;
   profile.thirst = Math.round(world.needs.thirst * 10) / 10;
   const oh = outHero();
-  if (!oh.dead) profile.pos = { x: oh.x, z: oh.z };
+  // (in barca resta l'ultimo posto a terra)
+  if (!oh.dead && !oh.nave) profile.pos = { x: oh.x, z: oh.z };
   saveProfile(profile);
 }
 
@@ -1035,6 +1038,7 @@ function freezeInput() {
 function openTalk(id: string) {
   if (!world || modal) return;
   if (id === FESTAIOLO) return openFestaiolo();
+  if (id === "nerina") return isole().parla();
   questNews(onTalk(profile, id));
   hud.hideHint();
   modal = true;
@@ -2144,7 +2148,8 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
     const rng = new Rng(hashKey(key) ^ Math.floor(profile.tempo));
     loot = rollLoot(tier, () => rng.next(), rich);
     // materiali della forgia: vanno nella sacca a parte, la finestra del baule li mostra
-    for (const m of forgia().chestMats(tier, () => rng.next())) loot.items.push(m);
+    // (i bauli delle isole danno i materiali del mare)
+    for (const m of key.startsWith("isola:") ? materialDrops("isola", tier, () => rng.next()) : forgia().chestMats(tier, () => rng.next())) loot.items.push(m);
     if (profile.bauli[key] === undefined) {
       profile.bauli[key] = profile.tempo;
       if (!outside || insideBld) daily({ kind: "baule" });
@@ -2413,7 +2418,7 @@ function drawMarkers(
   };
   if (!full)
     for (const u of world.units) {
-      if (u.team !== "mostri" || u.dead) continue;
+      if (u.team !== "mostri" || u.dead || isole().nascosto(u.x, u.z)) continue;
       dot(u.x, u.z, u.boss ? 3 : 1.5, u.boss ? "#ff3030" : "#d04040");
     }
   for (const [id, l] of Object.entries(LAIRS))
@@ -3022,7 +3027,7 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       pin(x, y, 7, on ? "#5ef0ff" : "#6a7078", "◆");
     }
     // mondo: Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro
-    for (const m of mondo().mapMarks()) {
+    for (const m of [...mondo().mapMarks(), ...isole().mapMarks()]) {
       const [x, y] = P(m.x, m.z);
       if (m.ring) {
         g.beginPath();
@@ -3244,6 +3249,8 @@ function rollWeather(r: RegionId): WeatherKind {
       return x < 0.55 ? "sereno" : "sabbia";
     case "gelo":
       return x < 0.3 ? "sereno" : x < 0.75 ? "neve" : "tormenta";
+    case "mare":
+      return x < 0.5 ? "sereno" : x < 0.68 ? "nebbia" : x < 0.9 ? "pioggia" : "temporale";
     case "selva":
       return x < 0.4 ? "sereno" : x < 0.8 ? "spore" : "nebbia";
   }
@@ -3604,7 +3611,7 @@ function ambienceTick(t: number, festa: FestaDef | null) {
       const tx = Math.floor(x) + dx;
       const ty = Math.floor(z) + dy;
       if (tx < 0 || ty < 0 || tx >= MAP.w || ty >= MAP.h) continue;
-      if (MAP.ground[ty * MAP.w + tx] === G.ACQUA) wd = Math.min(wd, Math.hypot(dx, dy));
+      if (MAP.ground[ty * MAP.w + tx] === G.ACQUA || MAP.ground[ty * MAP.w + tx] === G.MARE) wd = Math.min(wd, Math.hypot(dx, dy));
     }
   let fire = 0;
   for (const l of MAP.lamps) {
@@ -4028,7 +4035,7 @@ function eventTick(dt: number) {
   }
   eventCd -= dt;
   const r = region;
-  if (eventCd > 0 || !r || r === "villaggio" || h.dead) return;
+  if (eventCd > 0 || !r || r === "villaggio" || r === "mare" || h.dead) return;
   // un posto a 10-16 caselle, nella stessa regione, dove si cammina
   for (let i = 0; i < 24; i++) {
     const a = Math.random() * Math.PI * 2;
@@ -4350,10 +4357,10 @@ function nearWater(x: number, z: number) {
   return false;
 }
 
-function startFishing() {
+function startFishing(scelto?: string) {
   if (!world || modal) return;
   const reg = region ?? regionOf(MAP, world.hero.x, world.hero.z);
-  const fish = seasonFish(seasonAt(worldTempo()), reg, rollFish(reg, Math.random), Math.random);
+  const fish = scelto ?? seasonFish(seasonAt(worldTempo()), reg, rollFish(reg, Math.random), Math.random);
   // il peso si decide prima: un pesce grosso tira di più e la zona verde è più stretta
   const kg = rollWeight(fish, Math.random);
   modal = true;
@@ -4676,6 +4683,11 @@ function worldTick(dt: number) {
     world.input.use = false;
     return;
   }
+  // mare: barca, isole, campane
+  if (!nearNpc && !world.nearProp() && world.input.use && isole().use()) {
+    world.input.use = false;
+    return;
+  }
   if (myPet && world.input.use) {
     world.input.use = false;
     openPetMenu();
@@ -4688,6 +4700,7 @@ function worldTick(dt: number) {
     !world.nearProp() &&
     !mondo().act() &&
     !forgia().act() &&
+    !isole().act() &&
     nearWater(h.x, h.z);
   if (fishHere && world.input.use) {
     world.input.use = false;
@@ -4719,7 +4732,9 @@ function worldTick(dt: number) {
     if (!recent)
       regionIntro(
         def.name,
-        def.enemies.length
+        r === "mare"
+          ? "Isole e secche, dove la carta è bianca"
+          : def.enemies.length
           ? `Mostri di livello ${def.tier}${def.tier > profile.fame + 2 ? " · pericoloso!" : ""}`
           : "Zona sicura",
       );
@@ -4813,14 +4828,14 @@ function hudInfo() {
         ? houseOwner === "mia"
           ? "Casa tua"
           : "Casa del tuo amico"
-        : r.name,
+        : (isole().luogo()?.name ?? r.name),
     tier: tower || guestTower
       ? (tower ?? guestTower)!.floor
       : insideBld
       ? insideBld.tier
       : outside || !r.enemies.length
         ? 0
-        : r.tier,
+        : (isole().luogo()?.tier ?? r.tier),
     fame: profile.fame,
     xp: profile.xp,
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
@@ -4834,7 +4849,7 @@ function hudInfo() {
       ? ""
       : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""} · ${seasonBadge(worldTempo())}`,
     fish: fishHere,
-    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act()),
+    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act() ?? isole().act()),
   };
 }
 
@@ -5233,6 +5248,7 @@ function handleEvents(events: GameEvent[]) {
     }
     else if (e.k === "gigante") giantNews(e);
     else if (e.k === "carovana") caravanNews(e);
+    else if (e.k === "barca") isole().onEvent(e);
     else if (e.k === "caduto")
       hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
     else if (e.k === "uccisione") {
@@ -5563,6 +5579,7 @@ function onHostMsg(m: Msg) {
     i.block = n.block;
     i.use ||= n.use;
     i.dodge ||= !!n.dodge;
+    if (typeof n.barca === "string") i.barca = n.barca.slice(0, 60);
     if (n.swap !== null) i.swap = n.swap;
   } else if (m.t === "duello") {
     const w = p2World();
@@ -5897,6 +5914,7 @@ function guestTick(dt: number) {
     coop.link.send({ t: "comandi", i: { ...i } });
     // i tasti premuti una volta sono partiti: non si ripetono
     i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = i.dodge = false;
+    delete i.barca;
     i.swap = null;
   }
 }
@@ -5963,6 +5981,57 @@ function forgia(): Forgia {
 
 /** chi si è unito: la pagina «in viaggio con…» aspetta la data del mondo dell'amico */
 let togetherNote = false;
+let isoleObj: Isole | null = null;
+/** Mare, barca e isole (src/isole.ts). */
+function isole(): Isole {
+  if (isoleObj) return isoleObj;
+  isoleObj = new Isole({
+    map: MAP,
+    profile,
+    view,
+    ui,
+    world: () => world,
+    busy: () => modal || paused || !!outside,
+    setModal: (on) => (modal = on),
+    guest: () => coop?.role === "guest",
+    peer: () => (coop ? peerName || "L’amico" : null),
+    giorno: () => Math.floor(worldTempo() / DAY_SECS),
+    save: () => saveWorld(),
+    toast,
+    flash: (t, c) => hud.flash(t, c),
+    intro: regionIntro,
+    freezeInput: () => {
+      freezeInput();
+      hud.hideHint();
+    },
+    addCoins: (n) => {
+      if (coop?.role === "guest" || !world) profile.coins += n;
+      else world.coins += n;
+    },
+    addItem: (id, n) => addItem(profile.inv, id, n),
+    grantWeapon: (id) => grantWeapon(ARMA_BY_ID[id]),
+    grantGear: (id) => grantGear(GEAR_BY_ID[id]),
+    fish: (id) => startFishing(id),
+    eventi: () => world && handleEvents(world.events),
+    teleport: (x, z) => {
+      if (!world) return;
+      if (coop?.role === "guest") coop.link.send({ t: "viaggio", x, z });
+      else {
+        const at = world.spotNear(x, z, 0.45);
+        world.rejoin(world.active, at.x, at.z, Math.PI);
+      }
+      view.snapCamera(x, z);
+      region = null;
+    },
+    carta: () => {
+      isoleObj!.colora(mapPx, mapFull);
+      miniBlit.key = bigBlit.key = "";
+    },
+  });
+  isoleObj.colora(mapPx, mapFull);
+  return isoleObj;
+}
+
 let scambioObj: Scambio | null = null;
 function scambio(): Scambio {
   return (scambioObj ??= new Scambio({
@@ -6077,9 +6146,11 @@ function frame(now: number) {
   }
   if (world && run) mondo().tick(live || coop ? dt : 0);
   if (world && run) forgia().tick(live || coop ? dt : 0);
+  // (le scene del mare vanno avanti anche a finestra aperta)
+  if (world && run && !paused) isole().tick(dt);
   if (coop) scambio().tick();
   if (world && run) diaryTick(dt);
-  view.frame(live || coop || story.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
+  view.frame(live || coop || story.cine || view.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
   if (world) {
@@ -6236,5 +6307,6 @@ Object.assign(window, {
     },
     story: { ...story.debug(), use: (id: string) => story.useSpot(id), refresh: () => (story.refreshVillage(), refreshMarks()) },
     mondo: () => mondo(),
+    isole: () => isole(),
   },
 });

@@ -10,6 +10,8 @@ import { abbaino, comignolo, emblema, finestra, FERRO, Lato, LEGNO, LEGNO_C, LEG
 import * as N from './natura';
 import { Semina } from './semina';
 import { VEDETTA_SIDE } from '../game/vedetta';
+import { MareVista } from './mare';
+import { IsoleVista } from './isole';
 import { barkTex, CHUNK, GROUND_LOW, groundPainter, leafTex, needleTex, rockTex } from './worldtex';
 
 function rngFrom(seed: number) {
@@ -48,6 +50,8 @@ function groundColor(d: OverworldData, i: number): string {
       return '#3e3456';
     case G.TAVOLATO:
       return '#7a5a38';
+    case G.MARE:
+      return '#1d4a63';
     default:
       return (i * 7) % 3 ? r.grass : r.grass2;
   }
@@ -118,6 +122,9 @@ export interface OverworldScene {
   /** parti vive del mondo nuovo (acqua della cascata, rune della torre, lucciole, pale) */
   mondo: MondoScene;
   houses: { meshes: THREE.Mesh[]; top: THREE.Mesh[]; x0: number; x1: number; z0: number; z1: number; fade: number; fadeTop: number; open: boolean }[];
+  /** il mare a est e le sue isole */
+  mare: MareVista | null;
+  isole: IsoleVista | null;
   /** un pezzetto per ogni materiale del mondo (anche da velato): per compilare tutto prima di giocare */
   campioni: () => THREE.Object3D[];
   /** ridipinge il terreno dopo che il telefono ha perso la grafica */
@@ -264,13 +271,15 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95, ...extra });
 
   // terreno: a pezzi di CHUNK caselle (una texture unica sarebbe troppo grande per i telefoni)
-  const ground = groundChunks(d);
+  const ground = groundChunks(d.mare?.costa ?? d);
   group.add(ground.group);
   const restoreGround = () => ground.restore();
   // bordo del mondo: un prato scuro tutto intorno, così oltre la mappa non c'è il vuoto
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(d.w + 80, d.h + 80, 28, 24), std('#1d2a18'));
+  // (a est no: lì c'è il mare)
+  const terraW = d.mare?.costa.w ?? d.w;
+  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(terraW + (d.mare ? 40 : 80), d.h + 80, 28, 24), std('#1d2a18'));
   skirt.rotation.x = -Math.PI / 2;
-  skirt.position.set(d.w / 2, -0.02, d.h / 2);
+  skirt.position.set(d.mare ? (terraW - 40) / 2 : d.w / 2, -0.02, d.h / 2);
   group.add(skirt);
 
   // superficie dell'acqua e delle pozzanghere: increspature che si muovono, il cielo riflesso e
@@ -1793,6 +1802,9 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const nuovo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
   // la Torre di Guardia del villaggio, con la terrazza e le panchine panoramiche in cima
   const torre = buildWatchtower(d, group, { lamps, houses: houseFades }, flame);
+  // il mare a est, col fondale, le isole e il pontile di Nerina
+  const mare = d.mare ? new MareVista(d, group) : null;
+  const isole = mare ? new IsoleVista(d, group, mare, { lamps, houses: houseFades }, flame) : null;
   // il mondo fermo non trema e non si deforma come i personaggi: niente sfarfallio
   group.traverse((ob) => {
     const m = (ob as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -1828,9 +1840,9 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
         m.castShadow = m.receiveShadow = true;
         out.push(m);
       }
-    return out;
+    return [...out, ...(mare?.campioni() ?? []), ...(isole?.campioni() ?? [])];
   };
-  return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, natura, mondo, campioni, restoreGround };
+  return { group, lamps, water, waterMat, smoke, houses: houseFades, ground, natura, mondo, mare, isole, campioni, restoreGround };
 }
 
 /**

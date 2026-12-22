@@ -1,5 +1,6 @@
 // Modelli low-poly costruiti con forme semplici: eroi (con skin), mostri, boss ed evocazioni.
 import * as THREE from 'three';
+import { buildGranchio } from './granchio';
 import { retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Extra, HeroDef, Skin, Hat, Weapon, HairStyle } from '../game/heroes';
@@ -1869,6 +1870,7 @@ function buildDragon(k: Kit, root: THREE.Group, body: THREE.Group, s: Skin, hatK
 export const ENEMY_BUILDERS: Record<string, (def: EnemyDef) => Rig> = {};
 
 function buildEnemyRaw(def: EnemyDef): Rig {
+  if (def.shape === 'granchio') return buildGranchio(def);
   const extra = ENEMY_BUILDERS[def.shape];
   if (extra) return extra(def);
   const k = new Kit();

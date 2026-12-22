@@ -25,6 +25,7 @@ import { FISH_DEF, fmtKg, sizeK } from './fish';
 import { ELEM_INFO, MAX_FORGE, type Elem } from './forge';
 import { HERO_BY_ID } from './heroes';
 import { ITEM_BY_ID } from './items';
+import { ISOLA_NAME, type IsolaId } from './mare';
 import { SECRET_REWARDS } from './mondo';
 import { REGIONS, overworld, type RegionId } from './overworld';
 import { BOSS_CUB, PET_BY_ID, type PetSpecies } from './pets';
@@ -124,6 +125,21 @@ const RIGA_PIETRA: Partial<Record<RegionId, string>> = {
   dune: 'Ho dovuto scavarla dalla sabbia con le mani, ma si è accesa.',
   gelo: 'Ho rotto il ghiaccio che la copriva. Sotto, la pietra era tiepida.',
   selva: 'Funghi alti come case, e in mezzo la pietra che si accende.',
+};
+
+/** le isole, viste la prima volta */
+const RIGA_ISOLA: Record<IsolaId, string> = {
+  faro: 'Il primo scoglio fuori dal pontile. Una torre senza luce, una casa senza tetto, e un diario lasciato aperto per chi sapesse leggere.',
+  galeone: 'Un galeone spezzato in due nella curva della sabbia. L’equipaggio non se n’è mai andato.',
+  atollo: 'Un anello di sabbia e palme, e in mezzo una laguna chiara. Le conche più grandi di una porta.',
+  senzanome: 'Nessuna carta la segna. Il muschio brilla sotto i piedi, e in mezzo al cerchio di pietre qualcuno riposa.',
+};
+
+const MARE_PAGINA: Record<string, Testo> = {
+  faro: { titolo: 'La luce è tornata', testo: 'Ho rimontato la lente e la lampada ha preso al primo colpo. Il fascio ha girato una volta, e a sud la nebbia si è aperta come una tenda.', icona: { px: 'torre' } },
+  conche: { titolo: 'Le tre voci della marea', testo: 'Il gigante, il bambino, la madre. L’ostrica si è aperta e la laguna ha cantato con noi.', icona: { px: 'musica' } },
+  verita: { titolo: 'Livia', testo: 'Teodoro non nascondeva un tesoro. Teneva accesa una luce, perché sua figlia non restasse al buio.', icona: { px: 'candelabro' } },
+  tartaruga: { titolo: 'Nonna Marea', testo: 'Credevo fosse un isolotto. Poi ha aperto un occhio, grande come uno scudo, e mi ha guardato con tutta la calma del mondo.', icona: { px: 'cuore' } },
 };
 
 export const REGOLE: Regola[] = [
@@ -241,6 +257,25 @@ export const REGOLE: Regola[] = [
       const d = REGIONS[r as RegionId];
       return d ? { titolo: d.name, testo: RIGA_PIETRA[d.id] ?? 'Ho svegliato la pietra del viaggio: da oggi so come tornare qui.', icona: { px: 'sole' } } : null;
     },
+  },
+  // ── mare ──
+  {
+    id: 'barca',
+    cap: 'luoghi',
+    trova: (p) => (p.mare?.barca ? ['1'] : []),
+    testo: () => ({ titolo: 'La Rondine è di nuovo in mare', testo: 'Quattro pepite di ferro, tela, pece e le mani di Nerina. La barca ha toccato l’acqua ed è rimasta a galla. Quasi non ci credevo.', icona: { px: 'onda' } }),
+  },
+  {
+    id: 'isola',
+    cap: 'luoghi',
+    trova: (p) => p.mare?.viste ?? [],
+    testo: ([id]) => (RIGA_ISOLA[id as IsolaId] ? { titolo: ISOLA_NAME[id as IsolaId], testo: RIGA_ISOLA[id as IsolaId], icona: { px: 'onda' } } : null),
+  },
+  {
+    id: 'mare',
+    cap: 'luoghi',
+    trova: (p) => (p.mare?.fatti ?? []).filter((f) => MARE_PAGINA[f]),
+    testo: ([f]) => MARE_PAGINA[f] ?? null,
   },
   {
     id: 'vedetta',

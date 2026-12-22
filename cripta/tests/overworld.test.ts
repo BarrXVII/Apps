@@ -44,8 +44,9 @@ describe('mondo aperto', () => {
   });
 
   it('ha tutte le regioni, abbastanza campi e un fiume con i ponti', () => {
+    // (il mare e le isole si aggiungono dopo: tests/mare.test.ts)
     const regions = new Set(Array.from(d.region).map((r) => REGION_IDS[r]));
-    expect(regions.size).toBe(REGION_IDS.length);
+    expect(regions.size).toBe(REGION_IDS.length - 1);
     expect(d.camps.filter((c) => !c.boss).length).toBeGreaterThanOrEqual(35);
     expect(d.camps.filter((c) => c.boss).length).toBe(Object.keys(LAIRS).length);
     expect(d.ground.filter((g) => g === G.PONTE).length).toBeGreaterThan(4);

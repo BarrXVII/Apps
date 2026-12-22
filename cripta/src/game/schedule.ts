@@ -63,6 +63,7 @@ const KIND_OF: Record<string, DayKind> = {
   antonella: 'fisso',
   vedetta: 'fisso',
   guardiano: 'fisso',
+  nerina: 'fisso',
 };
 
 /** Id della venditrice che arriva in piazza nei giorni di festa. */

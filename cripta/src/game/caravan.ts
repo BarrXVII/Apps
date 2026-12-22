@@ -67,6 +67,8 @@ let cache: { d: OverworldData; r: CarRoute } | null = null;
 
 /** Le tappe della carovana: dalla pietra di una regione alla successiva, sempre per strada. */
 export function caravanRoute(d: OverworldData): CarRoute {
+  // il giro resta quello di sempre: si calcola sulla terraferma di prima del mare
+  d = d.mare?.terra ?? d;
   if (cache && cache.d === d) return cache.r;
   const W = d.w;
   const H = d.h;

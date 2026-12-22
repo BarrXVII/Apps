@@ -93,6 +93,7 @@ export const ARMI: ArmaDef[] = [
   // ───── posti segreti (settima mappa) ─────
   { id: 'lama-cascata', name: 'Lama della cascata', cls: 'mischia', look: 'katana', rarity: 'epica', glow: '#8fe8ff', trim: '#3a6a8a', atk: 0.24, rate: 0.1, slow: 0.15, lore: 'Lasciata ad asciugare dietro l’acqua da qualcuno che non è più tornato.', from: { kind: 'segreto', place: 'grotta-cascata' } },
   { id: 'bastone-eremita', name: 'Bastone dell’eremita', cls: 'dardo', look: 'bastone-vento', rarity: 'epica', glow: '#ffcf8a', trim: '#5a4a3a', atk: 0.25, hp: 0.12, rate: 0.06, lore: 'Nodoso, storto, saggio. Sa di fumo e di pazienza.', from: { kind: 'segreto', place: 'eremita' } },
+  { id: 'sciabola-nebbie', name: 'Sciabola delle nebbie', cls: 'mischia', look: 'katana', rarity: 'leggendaria', glow: '#9ff0e4', trim: '#c8a040', atk: 0.33, rate: 0.1, crit: 0.08, lore: 'Il capitano la piantò nella terra dell’isola e non la riprese più. La lama è sempre umida di nebbia.', from: { kind: 'segreto', place: 'Isola Senza Nome' } },
   { id: 'arco-lunare', name: 'Arco lunare', cls: 'freccia', look: 'arco', rarity: 'leggendaria', glow: '#d8e4ff', trim: '#8a7ad8', atk: 0.34, crit: 0.1, rate: 0.08, lore: 'Si tende solo sotto la luna o la pioggia. Le frecce lasciano una scia d’argento.', from: { kind: 'segreto', place: 'cerchio-lunare' } },
 ];
 

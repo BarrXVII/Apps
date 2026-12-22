@@ -690,6 +690,7 @@ export const REGION_MOOD: Record<RegionId, string> = {
   dune: 'caldo',
   gelo: 'freddo',
   selva: 'strano',
+  mare: 'aperto',
 };
 
 // ───────────────────────── la Cripta sotto il villaggio ─────────────────────────

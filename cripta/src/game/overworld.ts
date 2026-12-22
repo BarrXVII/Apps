@@ -6,6 +6,7 @@ import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
 import type { HouseShop } from './shops';
 import { VEDETTA_SIDE, type Watchtower } from './vedetta';
+import { conMare, type Mare } from './mare';
 
 /** settima mappa: ancora 1,3 per lato (più spazio in ogni regione, villaggio più grande) */
 const K = 1.3;
@@ -22,7 +23,7 @@ export const MAP_VERSION = 10;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
-export const G = { ERBA: 0, SENTIERO: 1, ACQUA: 2, FANGO: 3, PIETRA: 4, CENERE: 5, PALUDE: 6, PONTE: 7, PIAZZA: 8, SABBIA: 9, NEVE: 10, GHIACCIO: 11, MUSCHIO: 12, TAVOLATO: 13 } as const;
+export const G = { ERBA: 0, SENTIERO: 1, ACQUA: 2, FANGO: 3, PIETRA: 4, CENERE: 5, PALUDE: 6, PONTE: 7, PIAZZA: 8, SABBIA: 9, NEVE: 10, GHIACCIO: 11, MUSCHIO: 12, TAVOLATO: 13, /** mare aperto e fondale (mare.ts) */ MARE: 14 } as const;
 /** Cosa c'è sopra la casella. I valori da DECOR in su sono decorazioni su cui si cammina. */
 export const O = {
   NULLA: 0,
@@ -45,6 +46,8 @@ export const O = {
   BANCO: 15,
   /** pietre ritte del cerchio lunare (le disegna il posto segreto) */
   MENHIR: 16,
+  /** pietre, conchiglie e palme delle isole: blocca il passo, la disegna render/isole.ts */
+  MENHIR_MARE: 17,
   DECOR: 20,
   CESPUGLIO: 20,
   FIORI: 21,
@@ -55,8 +58,8 @@ export const O = {
   SPORE: 26,
 } as const;
 
-export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva';
-export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere', 'dune', 'gelo', 'selva'];
+export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva' | 'mare';
+export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere', 'dune', 'gelo', 'selva', 'mare'];
 
 export interface RegionDef {
   id: RegionId;
@@ -81,6 +84,8 @@ export const REGIONS: Record<RegionId, RegionDef> = {
   dune: { id: 'dune', name: 'Dune di Sale', tier: 9, enemies: ['scorpione', 'mummia', 'scorpione', 'avvoltoio', 'mummia'], grass: '#c9a86a', grass2: '#c09e60', fog: '#3a2e1c' },
   gelo: { id: 'gelo', name: 'Ghiacci di Brinamorta', tier: 10, enemies: ['yeti', 'lupo-bianco', 'spirito-gelo', 'lupo-bianco', 'yeti'], grass: '#dde6ee', grass2: '#d2dde7', fog: '#2a3440' },
   selva: { id: 'selva', name: 'Selva delle Spore', tier: 12, enemies: ['fungo', 'falena', 'ragno-spore', 'fungo', 'falena'], grass: '#3b3352', grass2: '#362e4c', fog: '#1a1428' },
+  // il mare a est e le sue isole (mare.ts): ogni isola ha il suo livello
+  mare: { id: 'mare', name: 'Mare delle Nebbie', tier: 7, enemies: ['granchio'], grass: '#7c9448', grass2: '#728a42', fog: '#2c4a58' },
 };
 
 export interface Camp {
@@ -242,6 +247,8 @@ export interface OverworldData extends DungeonData {
   secrets: SecretSpot[];
   /** la Torre di Guardia del villaggio, con la terrazza e le due panchine panoramiche in cima */
   watchtower: Watchtower;
+  /** il mare e le isole (solo nella mappa intera, quella di `overworld()`) */
+  mare?: Mare;
 }
 
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
@@ -321,7 +328,7 @@ let cached: OverworldData | null = null;
 
 /** La mappa è sempre la stessa: la si genera una volta sola. */
 export function overworld(): OverworldData {
-  return (cached ??= generateOverworld());
+  return (cached ??= conMare(generateOverworld()));
 }
 
 export function generateOverworld(): OverworldData {
@@ -1204,7 +1211,7 @@ export function generateOverworld(): OverworldData {
 
   // 11. Campi di mostri, lontani dal villaggio e tra loro
   const camps: Camp[] = [];
-  const want: Record<RegionId, number> = { villaggio: 0, prati: 42, bosco: 54, palude: 48, cimitero: 54, cenere: 54, dune: 43, gelo: 43, selva: 43 };
+  const want: Record<RegionId, number> = { villaggio: 0, prati: 42, bosco: 54, palude: 48, cimitero: 54, cenere: 54, dune: 43, gelo: 43, selva: 43, mare: 0 };
   for (const r of REGION_IDS) {
     const def = REGIONS[r];
     for (let k = 0, tries = 0; k < want[r] && tries < 16000; tries++) {
@@ -1686,7 +1693,7 @@ export function isOverworld(d: DungeonData): d is OverworldData {
 }
 
 export function regionOf(d: OverworldData, x: number, z: number): RegionId {
-  const tx = Math.max(0, Math.min(OW_W - 1, Math.floor(x)));
-  const ty = Math.max(0, Math.min(OW_H - 1, Math.floor(z)));
-  return REGION_IDS[d.region[idx(tx, ty)]];
+  const tx = Math.max(0, Math.min(d.w - 1, Math.floor(x)));
+  const ty = Math.max(0, Math.min(d.h - 1, Math.floor(z)));
+  return REGION_IDS[d.region[ty * d.w + tx]];
 }

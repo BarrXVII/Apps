@@ -399,6 +399,20 @@ Object.assign(DRAW, {
     fish(px, '#6a6050', '#4a4234', '#8a8068');
     for (const [x, y] of [[1, 9], [0, 10], [2, 10], [1, 11]]) px(x, y, '#3a3428');
   },
+  sgombro: (px: Px) => {
+    fish(px, '#4a7a9a', '#2a4a5a', '#dfeaf0');
+    for (const x of [5, 7, 9]) px(x, 6, '#1c3444');
+  },
+  dentice: (px: Px) => fish(px, '#e08a78', '#b84a4a', '#f8e0d0'),
+  'pesce-vela': (px: Px) => {
+    fish(px, '#2f52a8', '#5a3ac8', '#d8e4f0');
+    for (const [x, y] of [[4, 3], [5, 2], [6, 1], [7, 1], [8, 2], [9, 3], [5, 3], [6, 2], [7, 2], [8, 3]]) px(x, y, '#7a5ae8');
+    for (const [x, y] of [[1, 8], [0, 8]]) px(x, y, '#1c2c5a');
+  },
+  're-abissi': (px: Px) => {
+    fish(px, '#14465a', '#2ad0c0', '#9affea', '#7af0dc');
+    for (const [x, y] of [[5, 2], [8, 1], [11, 3]]) px(x, y, '#9affea');
+  },
   'pesce-brace': (px: Px) => fish(px, '#a83a1a', '#ff8a2a', '#ffd23f', '#ffb04a'),
   'pesce-spettro': (px: Px) => fish(px, '#9ac8d8', '#c8f0ff', '#ffffff', '#8affd0'),
   'luccio-antico': (px: Px) => {

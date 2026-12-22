@@ -48,6 +48,7 @@ function tutto(): Profile {
   p.storia = { indizi: CLUES.map((c) => c.id), scelte: Object.fromEntries(BIVI.map((b) => [b.id, b.options[0].id])), legami: {}, visioni: [], intro: [], doni: [], aiuti: {}, finale: ENDINGS[0].id };
   p.feste = Object.fromEntries(FESTE.map((f) => [`${f.id}:1`, 1]));
   p.feste['zucche:1:zucche'] = 255;
+  p.mare = { barca: true, viste: ['faro', 'galeone', 'atollo', 'senzanome'], fatti: ['diario', 'lente', 'faro', 'conche', 'verita', 'nerina', 'tartaruga'] };
   return p;
 }
 

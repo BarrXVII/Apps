@@ -687,6 +687,7 @@ export type Track =
   | 'dune'
   | 'gelo'
   | 'selva'
+  | 'mare'
   | 'casa'
   | 'festa';
 
@@ -766,6 +767,8 @@ const TRACKS: Record<Track, TrackDef> = {
   gelo: { bpm: 52, root: 123.47, mode: LIDIO, chords: [[0, 2, 4], [1, 3, 5], [4, 6, 1], [0, 2, 4], [5, 0, 2], [1, 3, 5]], beats: 8, drone: [61.74], droneVol: 0.04, pad: 0.016, padWave: 'triangle', bells: 0.5, wind: true, sparkle: true },
   // selva delle spore: fa diesis dorico, marimba di legno e scintille
   selva: { bpm: 72, root: 185, mode: DORICO, chords: [[0, 2, 4], [3, 5, 0], [6, 1, 3], [4, 6, 1]], beats: 8, drone: [46.25, 92.5], droneVol: 0.045, pad: 0.012, bells: 0.08, arp: 0.045, arpPer: 2, arpWave: 'sine', frogs: true, sparkle: true },
+  // mare delle nebbie: re lidio largo, liuto lento a onde e flauto lontano, come una canzone di barcaioli
+  mare: { bpm: 60, root: 146.83, mode: LIDIO, chords: [[0, 2, 4], [4, 6, 1], [1, 3, 5], [0, 2, 4], [5, 0, 2], [3, 5, 0]], beats: 6, drone: [73.42, 110], droneVol: 0.035, pad: 0.015, padWave: 'triangle', bells: 0.14, arp: 0.036, arpPer: 1, arpWave: 'triangle', flute: 0.03, wind: true },
   // casa: fa maggiore, carillon e coro caldo
   casa: { bpm: 70, root: 174.61, mode: IONICO, chords: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [87.31], droneVol: 0.025, pad: 0.012, padWave: 'triangle', bells: 0, musicBox: true },
   // festa del villaggio: la maggiore saltellante, liuto veloce, flauto, tamburello e campanelli
@@ -1335,6 +1338,109 @@ export function playGiant(s: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'peston
       for (let i = 0; i < 7; i++) voice(T + i * 0.06, 2200 + Math.random() * 900, 0.14, 'triangle', 0.03, 0.98, { rev: 0.3 });
       tone(523.25, 0.5, 'sine', 0.05, 1, 0.45, { rev: 0.5 });
       tone(783.99, 0.7, 'sine', 0.05, 1, 0.6, { rev: 0.5 });
+      break;
+  }
+}
+
+// ───────────────────────── mare e barca ─────────────────────────
+
+/** Rumori del mare: remi, onde sul fasciame, urti, campane, conche, il faro che si accende. */
+export function playMare(
+  s: 'remo' | 'onda' | 'urto' | 'salto' | 'campana' | 'conca1' | 'conca2' | 'conca3' | 'stonata' | 'santuario' | 'lente' | 'faro' | 'martello' | 'varo' | 'tuffo' | 'tartaruga' | 'cassa' | 'scoperta' | 'pagina',
+  k = 1,
+) {
+  if (!ctx || !enabled) return;
+  const T = ctx.currentTime;
+  const q = Math.max(0.05, Math.min(1, k));
+  const v = 0.92 + Math.random() * 0.16;
+  // una conca: soffio, nota piena che sale appena e le sue armoniche, nell'eco della laguna
+  const conca = (f: number, d: number) => {
+    noiseAt(T, d * 0.7, 0.05, f * 3, { type: 'bandpass', q: 1.4, attack: 0.12, rev: 0.6 });
+    [1, 2, 3.01, 4.02].forEach((m, i) => voice(T + 0.04, f * m, d, i ? 'sine' : 'triangle', 0.13 / (1 + i * 1.7), 1.03, { attack: 0.16, rev: 0.85, vib: 3.5, lp: 2400 }));
+  };
+  switch (s) {
+    case 'remo':
+      // scricchiolio dello scalmo, poi la pala che entra e tira l'acqua
+      voice(T, 180 * v, 0.09, 'sawtooth', 0.02 * q, 0.8, { lp: 700 });
+      noiseAt(T + 0.06, 0.34, 0.12 * q, 620 * v, { type: 'bandpass', q: 0.8, sweep: 1500, attack: 0.05 });
+      noiseAt(T + 0.42, 0.2, 0.05 * q, 2600, { type: 'highpass', attack: 0.03 });
+      break;
+    case 'onda':
+      noiseAt(T, 0.8, 0.1 * q, 420 * v, { type: 'lowpass', sweep: 900, attack: 0.22 });
+      noiseAt(T + 0.35, 0.5, 0.035 * q, 3200, { type: 'highpass', attack: 0.15 });
+      break;
+    case 'urto':
+      drum(T, 58 * v, 0.34 * q);
+      noiseAt(T, 0.1, 0.3 * q, 900 * v, { type: 'bandpass', q: 1.5 });
+      voice(T + 0.05, 95 * v, 0.24, 'sawtooth', 0.05 * q, 0.7, { lp: 420 });
+      noiseAt(T + 0.1, 0.5, 0.14 * q, 1400, { type: 'bandpass', q: 0.6, attack: 0.04 });
+      break;
+    case 'salto':
+      noiseAt(T, 0.14, 0.06, 1200, { type: 'bandpass', q: 0.8 });
+      drum(T + 0.52, 78 * v, 0.22);
+      noiseAt(T + 0.56, 0.4, 0.1, 700, { type: 'lowpass', attack: 0.05 });
+      break;
+    case 'campana':
+      bell(T, 392, 0.11, 3.6, 'sfx', 0.7);
+      bell(T + 0.55, 392, 0.07, 3, 'sfx', 0.7);
+      break;
+    case 'conca1':
+      conca(98, 1.7);
+      break;
+    case 'conca2':
+      conca(293.66, 1.1);
+      break;
+    case 'conca3':
+      conca(196, 1.4);
+      break;
+    case 'stonata':
+      voice(T, 233, 0.6, 'triangle', 0.06, 0.8, { rev: 0.5 });
+      voice(T, 247, 0.6, 'triangle', 0.05, 0.78, { rev: 0.5 });
+      break;
+    case 'santuario':
+      noiseAt(T, 1.6, 0.12, 300, { type: 'lowpass', sweep: 1200, attack: 0.6, rev: 0.4 });
+      [146.83, 220, 293.66, 369.99, 440, 587.33].forEach((f, i) => voice(T + 0.25 + i * 0.2, f, 2.6 - i * 0.2, 'triangle', 0.05, 1, { attack: 0.08, rev: 0.85, vib: 3 }));
+      break;
+    case 'lente':
+      noiseAt(T, 0.07, 0.25, 2400, { type: 'bandpass', q: 2 });
+      voice(T + 0.05, 880, 1.2, 'sine', 0.05, 1, { rev: 0.6 });
+      noiseAt(T + 0.55, 0.06, 0.2, 1500, { type: 'bandpass', q: 2 });
+      break;
+    case 'faro':
+      // la fiamma prende, poi un accordo largo che si apre come la luce
+      noiseAt(T, 0.7, 0.2, 500, { sweep: 2600, attack: 0.18, rev: 0.3 });
+      drum(T + 0.55, 46, 0.45);
+      [146.83, 220, 293.66, 440, 587.33, 739.99].forEach((f, i) => voice(T + 0.6 + i * 0.07, f, 3.4, i < 2 ? 'triangle' : 'sine', 0.055, 1, { attack: 0.35, rev: 0.8, vib: 2.5 }));
+      bell(T + 1.5, 587.33, 0.06, 4, 'sfx', 0.8);
+      break;
+    case 'martello':
+      noiseAt(T, 0.05, 0.4, 1700 * v, { type: 'bandpass', q: 2.4 });
+      voice(T, 240 * v, 0.08, 'triangle', 0.16, 0.6);
+      break;
+    case 'varo':
+      noiseAt(T, 1.1, 0.2, 260, { type: 'lowpass', sweep: 620, attack: 0.25 });
+      voice(T + 0.1, 70, 0.9, 'sawtooth', 0.04, 1.4, { lp: 300, attack: 0.2 });
+      break;
+    case 'tuffo':
+      drum(T, 52, 0.4);
+      noiseAt(T, 0.9, 0.3, 900, { type: 'bandpass', q: 0.5, sweep: 350, attack: 0.02 });
+      noiseAt(T + 0.18, 0.8, 0.09, 3400, { type: 'highpass', attack: 0.08 });
+      break;
+    case 'tartaruga':
+      voice(T + 0.2, 88, 1.5, 'triangle', 0.13, 1.25, { attack: 0.3, rev: 0.7, vib: 2.5, lp: 700 });
+      voice(T + 0.6, 131, 1.2, 'sine', 0.06, 1.2, { attack: 0.3, rev: 0.7 });
+      noiseAt(T, 1.1, 0.12, 480, { type: 'lowpass', attack: 0.35 });
+      break;
+    case 'cassa':
+      noiseAt(T, 0.3, 0.16, 900, { type: 'bandpass', q: 0.7, attack: 0.03 });
+      drum(T + 0.12, 90, 0.2);
+      [659.25, 880, 1174.66].forEach((f, i) => voice(T + 0.24 + i * 0.08, f, 0.5, 'triangle', 0.05, 1, { rev: 0.4 }));
+      break;
+    case 'scoperta':
+      [293.66, 369.99, 440, 587.33, 739.99].forEach((f, i) => voice(T + i * 0.13, f, 1.5 - i * 0.1, 'triangle', 0.055, 1, { attack: 0.02, rev: 0.7 }));
+      break;
+    case 'pagina':
+      noiseAt(T, 0.16, 0.08, 2600 * v, { type: 'bandpass', q: 0.7, attack: 0.04, sweep: 1200 });
       break;
   }
 }
