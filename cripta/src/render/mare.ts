@@ -329,7 +329,7 @@ void main() {
   // creste che si rompono al largo
   float filo = max(texture2D(tRum, p * vec2(1.0, 0.6) / 4.4 + vec2(time * 0.02, 0.0)).a * 0.7 + e.a * 0.5 - 0.2, 0.0);
   float rotta = smoothstep(0.09, 0.19, vO.x + (a.r - 0.5) * 0.12) * smoothstep(0.30, 0.66, filo + (c.r - 0.5) * 0.7) * smoothstep(3.0, 7.0, prof);
-  float sch = clamp(max(orlo, max(bande, rotta * 0.62)), 0.0, 1.0);
+  float sch = clamp(max(orlo, max(bande, rotta * 0.45)), 0.0, 1.0);
   // pioggia: gocce che punteggiano la superficie
   vec2 cel = floor(p * 5.0);
   float go = fract(sin(dot(cel, vec2(41.3, 289.1)) + floor(time * 7.0 + fract(cel.x * 0.37) * 9.0)) * 43758.5);
@@ -340,7 +340,7 @@ void main() {
   alfa = mix(alfa, 1.0, smoothstep(3.0, 6.0, prof));
   alfa *= smoothstep(-0.55, -0.05, prof);
   alfa = max(alfa, sch * 0.92);
-  col = mix(col, schiuma, sch) + mix(lCol, vec3(dot(lCol, vec3(0.34))), 0.45) * (lum + scint) * 0.62 * (1.0 - sch * 0.7);
+  col = mix(col, schiuma, sch) + mix(lCol, vec3(dot(lCol, vec3(0.34))), 0.45) * (lum + scint) * 0.48 * (1.0 - sch * 0.7);
   float ff = 0.0;
   #ifdef USE_FOG
     ff = smoothstep(fogNear, fogFar, vFogDepth);
