@@ -116,7 +116,7 @@ export const AVAMPOSTI: AvampostoDef[] = [
   {
     id: 'valico', name: 'Avamposto del Valico', region: 'cimitero', x: 238, y: 61, r: V, pietra: [5, 1], suolo: 1,
     gente: [{ id: 'av-costanza', banco: 'banco' }, { id: 'av-ruggero', banco: 'rastrelliera' }, { id: 'av-fiammetta', banco: 'merce' }],
-    pezzi: [['banco', -5, -3, 3, 1], ['rastrelliera', 3, -4, 2, 1], ['merce', 3, 3, 2, 1], ['casa', -4, 2, 4, 3], ['torretta', 5, -2, 2, 2], ['speciale', 1, 5, 2, 2], ['casse', 7, 1, 1, 1], ['branda', 0, 7, 2, 1], ['panca', -3, 5, 1, 1]],
+    pezzi: [['banco', 3, -3, 3, 1], ['rastrelliera', -6, -2, 2, 1], ['merce', 3, 3, 2, 1], ['casa', -4, 3, 4, 3], ['torretta', 5, -2, 2, 2], ['speciale', 1, 5, 2, 2], ['casse', 7, 1, 1, 1], ['branda', 0, 7, 2, 1], ['panca', -3, 5, 1, 1]],
     diario: 'Fra le tombe e la cenere, un fuoco acceso. Ruggero guarda la strada da vent’anni e dice che non passa più nessuno. Poi sono passato io.',
   },
   {
@@ -128,7 +128,7 @@ export const AVAMPOSTI: AvampostoDef[] = [
   {
     id: 'sudovest', name: 'Avamposto dei Boscaioli', region: 'bosco', x: 131, y: 300, r: V, pietra: [2, -4], suolo: 1,
     gente: [{ id: 'av-delfino', banco: 'banco' }, { id: 'av-ersilia', banco: 'rastrelliera' }],
-    pezzi: [['banco', -4, -1, 3, 1], ['rastrelliera', 4, -2, 2, 1], ['casa', 5, -3, 4, 3], ['torretta', -2, -6, 2, 2], ['speciale', 0, -7, 3, 1], ['branda', 4, 2, 2, 1], ['panca', -2, 2, 1, 1], ['casse', -5, 6, 1, 1]],
+    pezzi: [['banco', -4, -1, 3, 1], ['rastrelliera', 1, 7, 2, 1], ['casa', 5, -3, 4, 3], ['torretta', -2, -6, 2, 2], ['speciale', 0, -7, 3, 1], ['branda', 5, -2, 2, 1], ['panca', -2, 2, 1, 1], ['casse', -5, 6, 1, 1]],
     diario: 'Trucioli dappertutto e una sega che canta. Ersilia mi ha fatto sedere su un ceppo «comodo»: era comodo davvero.',
   },
 ];

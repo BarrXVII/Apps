@@ -513,8 +513,11 @@ const cartoccio = (px: Px, c: string, roba: string[]) => {
   });
 };
 const collare = (px: Px, c: string) => {
-  for (let a = 0; a < 40; a++) { const t = (a / 40) * Math.PI * 2; px(Math.round(7.5 + Math.cos(t) * 5.6), Math.round(6.5 + Math.sin(t) * 4.6), t > Math.PI ? shade(c, -0.3) : c); px(Math.round(7.5 + Math.cos(t) * 4.8), Math.round(6.5 + Math.sin(t) * 3.9), shade(c, -0.15)); }
-  blob(px, [[11, 6, 9], [12, 6, 9], [13, 7, 8]], '#ffd23f');
+  for (let y = 1; y < 13; y++) for (let x = 1; x < 15; x++) {
+    const d = Math.hypot((x - 7.5) / 6.4, (y - 6.3) / 5.2);
+    if (d < 1.02 && d > 0.62) px(x, y, d > 0.9 ? shade(c, -0.4) : y > 7 ? shade(c, 0.3) : c);
+  }
+  for (const [y, a, b] of [[10, 6, 9], [11, 6, 9], [12, 6, 9], [13, 7, 8]]) for (let x = a; x <= b; x++) px(x, y, y > 11 ? '#c8961e' : '#ffd95a');
 };
 Object.assign(DRAW, {
   'focaccia-spighe': (px: Px) => { plate(px, '#e0a94e', '#fff0b0'); for (let i = 0; i < 4; i++) px(5 + i * 2, 7, '#fff0b0'); },
@@ -538,7 +541,10 @@ Object.assign(DRAW, {
   'bandana-rossa': (px: Px) => collare(px, '#c0242c'),
   'bandana-blu': (px: Px) => collare(px, '#26407a'),
   mappa: (px: Px) => { blob(px, [[3, 2, 13], [4, 2, 13], [5, 2, 13], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 2, 13], [12, 2, 13]], '#e0cc98'); for (let i = 0; i < 3; i++) { px(9 + i, 5 + i, '#c82a22'); px(11 - i, 5 + i, '#c82a22'); } for (const [x, y] of [[4, 10], [5, 9], [6, 9], [7, 8]]) px(x, y, '#7a5a34'); },
-  bocconcino: (px: Px) => { for (let i = 0; i < 6; i++) blob(px, [[10 - i, 4 + i, 6 + i]], '#e8d4a8'); for (const [x, y] of [[2, 10], [4, 12], [9, 3], [11, 5]]) blob(px, [[y, x, x + 2], [y + 1, x, x + 2]], '#f0e0b8'); },
+  bocconcino: (px: Px) => {
+    for (let i = 0; i < 7; i++) for (const q of [0, 1, 2]) px(5 + i + (q === 2 ? 1 : 0), 10 - i + (q === 1 ? 1 : 0), q === 1 ? '#b89a68' : '#f4e6c4');
+    for (const [x, y] of [[2, 9], [4, 12], [10, 2], [12, 4]]) for (let v = 0; v < 3; v++) for (let u = 0; u < 3; u++) if ((u + v) % 4 || u === v) px(x + u, y + v, v === 2 ? '#c8aa78' : '#fff2d4');
+  },
 });
 
 export function itemIcon(id: string): string {
