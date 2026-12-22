@@ -1,6 +1,7 @@
 import { armaKey } from "./game/forge";
 import { Forgia } from "./forgia";
 import { Isole } from "./isole";
+import { RIVA_X } from "./game/mare";
 import { Scambio } from "./scambio";
 import { aggiorna, annota, dataDi, giorno, nuove, type Contesto } from "./game/diario";
 import { diarioDialog } from "./ui/diario";
@@ -3039,7 +3040,8 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
         g.setLineDash([]);
       }
       pin(x, y, m.r, m.color, m.glyph);
-      if (m.label) labels.push([m.label, x, y, 12, m.labelColor ?? "#f2e6c8", 9]);
+      // (le isole prima delle altre: accanto ai tasti dello zoom c'è poco posto)
+      if (m.label) labels.splice(m.x > RIVA_X ? 1 : labels.length, 0, [m.label, x, y, 12, m.labelColor ?? "#f2e6c8", 9]);
     }
     if (wevent) {
       const [x, y] = P(wevent.x, wevent.z);
@@ -4835,7 +4837,7 @@ function hudInfo() {
       ? insideBld.tier
       : outside || !r.enemies.length
         ? 0
-        : (isole().luogo()?.tier ?? r.tier),
+        : (isole().luogo()?.tier ?? (region === "mare" ? 0 : r.tier)),
     fame: profile.fame,
     xp: profile.xp,
     xpNext: profile.fame >= FAME_CAP ? 0 : xpToNext(profile.fame),
@@ -6006,7 +6008,11 @@ function isole(): Isole {
     },
     addCoins: (n) => {
       if (coop?.role === "guest" || !world) profile.coins += n;
-      else world.coins += n;
+      else {
+        // il bottino delle isole è di chi lo trova: non si divide con l'amico
+        world.coins += n;
+        if (coop) coinsSeen += n;
+      }
     },
     addItem: (id, n) => addItem(profile.inv, id, n),
     grantWeapon: (id) => grantWeapon(ARMA_BY_ID[id]),
@@ -6160,13 +6166,14 @@ function frame(now: number) {
     // in due: il nome di ciascuno sopra il proprio eroe, e l'altro giocatore segnato sul bordo se è lontano
     const myTag =
       coop && !hz.dead
-        ? view.screenAt(hz.x, 2.25 * (hz.scale || 1), hz.z)
+        ? view.screenAt(isole().dove(hz).x, 2.25 * (hz.scale || 1), isole().dove(hz).z)
         : null;
     let mateTag: { x: number; y: number } | null = null;
     let matePin: { x: number; y: number; ang: number; img: string } | null =
       null;
     if (mate) {
-      mateTag = view.screenAt(mate.x, 2.25 * (mate.scale || 1), mate.z);
+      const md = isole().dove(mate);
+      mateTag = view.screenAt(md.x, 2.25 * (mate.scale || 1), md.z);
       if (!mateTag) {
         const e = view.edgeAt(hz.x, hz.z, mate.x, mate.z);
         const sl = mate.pteam?.[mate.slot];

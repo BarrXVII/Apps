@@ -9,6 +9,7 @@ import { tartaruga } from '../game/isole';
 import { blocco, caso, condivisiMat, cristallo, dipingi, fattoMat, Forme, luceMat, masso, ramo, rullo, tornito, unisci } from './forme';
 import { Lato, porta, finestra, tetto, timpano, vesti, type Falda } from './edifici';
 import { glowTex } from './fxtex';
+import { leafTex } from './worldtex';
 import type { OverworldScene } from './overworld';
 import { pelo, type MareVista } from './mare';
 
@@ -627,7 +628,13 @@ export class IsoleVista {
     for (const f of [...F.riquadri(fattoMat(), 20), ...L.riquadri(luceMat(), 20)]) statico.add(f);
 
     // ── palme: una mesh a istanze per isola e per forma ──
-    const pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, shadowSide: THREE.DoubleSide });
+    // stessa grana di foglia degli alberi (e quindi gli stessi programmi già pronti)
+    const grana = leafTex();
+    grana.wrapS = grana.wrapT = THREE.RepeatWrapping;
+    grana.generateMipmaps = true;
+    grana.minFilter = THREE.LinearMipmapLinearFilter;
+    const pm = new THREE.MeshStandardMaterial({ map: grana, vertexColors: true, roughness: 0.95, shadowSide: THREE.DoubleSide });
+    pm.color.setScalar(1.35);
     pm.userData.steady = true;
     for (const q of m.isole)
       for (const v of [0, 1]) {
@@ -787,7 +794,12 @@ export class IsoleVista {
     p.setMatrixAt(0, new THREE.Matrix4());
     p.setColorAt(0, new THREE.Color('#fff'));
     p.castShadow = p.receiveShadow = true;
-    return [new THREE.Mesh(g, this.fasci), new THREE.Sprite(this.lampada.material), new THREE.Sprite(this.perlaLuce.material), p, new THREE.Mesh(blocco(0.3, 0.3, 0.3), condivisiMat().metallo)];
+    // three.js tiene un solo materiale per le ombre: il programma "senza texture" nasce solo quando un
+    // pezzo semplice viene dopo uno a istanze. Qui succede apposta, non in mezzo al gioco
+    const liscio = new THREE.Mesh(blocco(0.3, 0.3, 0.3), new THREE.MeshBasicMaterial({ color: '#888888' }));
+    liscio.material.userData.steady = true;
+    liscio.castShadow = true;
+    return [new THREE.Mesh(g, this.fasci), new THREE.Sprite(this.lampada.material), new THREE.Sprite(this.perlaLuce.material), p, liscio, new THREE.Mesh(blocco(0.3, 0.3, 0.3), condivisiMat().metallo)];
   }
 }
 

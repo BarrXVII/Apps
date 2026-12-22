@@ -205,6 +205,35 @@ describe('in due', () => {
     }
     expect(Math.hypot(w.p2!.hero.x - w.hero.x, w.p2!.hero.z - w.hero.z)).toBeGreaterThan(5);
   });
+  it('chi si unisce o si rialza mentre l’amico è in mare compare a bordo, non in acqua', () => {
+    const w = mondo();
+    sali(w);
+    gira(w, 4, 1, 0);
+    w.addPlayer2(squadra());
+    expect(w.p2!.hero.nave).toMatchObject({ st: 'bordo', cap: 0 });
+    gira(w, 1, 1, 0);
+    expect(Math.hypot(w.p2!.hero.x - w.hero.x, w.p2!.hero.z - w.hero.z)).toBeLessThan(0.4);
+    w.p2!.hero.dead = true;
+    w.p2Respawn = 0.1;
+    gira(w, 0.5, 1, 0);
+    expect(w.p2!.hero.dead).toBe(false);
+    expect(w.p2!.hero.nave?.st).toBe('bordo');
+  });
+  it('la campana riporta la barca vuota, non quella su cui c’è qualcuno', () => {
+    const w = coppia();
+    const o = m.isole[0].ormeggio;
+    cmd2(w, `ormeggia:${o.bx}:${o.bz}:0`);
+    gira(w, 0.1);
+    expect(w.ormeggi[1]).toMatchObject({ x: o.bx, z: o.bz });
+    expect(w.ormeggi[0]).toBeNull();
+    sali(w);
+    w.input.barca = `ormeggia:${o.bx}:${o.bz}:0`;
+    gira(w, 0.1);
+    expect(w.ormeggi[0]).toBeNull();
+    cmd2(w, 'ormeggia:463:243:0');
+    gira(w, 0.1);
+    expect(w.ormeggi[1]).toMatchObject({ x: o.bx });
+  });
   it('lo stato di rete porta barca e ormeggi, e toglie la barca quando si sbarca', () => {
     const w = coppia();
     sali(w);

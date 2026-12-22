@@ -1885,7 +1885,7 @@ export class GameView {
 
   /**
    * Prepara in anticipo i programmi della scheda video: un esemplare minuscolo di ogni mostro,
-   * dei fasci di luce e degli effetti viene disegnato per due fotogrammi e poi tolto.
+   * dei fasci di luce e degli effetti viene disegnato per tre fotogrammi e poi tolto.
    * Così il primo incontro con un mostro nuovo o il primo colpo non fanno scattare il gioco.
    * I materiali non si distruggono: i loro programmi restano pronti.
    */
@@ -1947,7 +1947,7 @@ export class GameView {
     g.position.set(x, 0.5, z);
     this.scene.add(g);
     this.warm = g;
-    this.warmFrames = 2;
+    this.warmFrames = 3;
   }
 
   /** mette o toglie un oggetto dalla scena, senza distruggerlo */
@@ -2855,6 +2855,12 @@ export class GameView {
   frame(dt: number, world: World | null, slow = 1) {
     if (this.warm && this.warmFrames-- <= 0) {
       this.warm.removeFromParent();
+    }
+    // i campioni stanno sotto la camera ovunque si riprenda la partita: fuori campo non si compilavano
+    // (e il giro delle ombre si rifà, così si compilano anche le loro)
+    else if (this.warm?.parent) {
+      this.warm.position.set(this.camTarget.x, 0.5, this.camTarget.z);
+      this.shadowDirty = true;
     }
     // la tela segue sempre lo schermo: niente bande nere se il browser cambia misura senza avvisare
     const now = performance.now();

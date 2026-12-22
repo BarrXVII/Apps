@@ -104,6 +104,13 @@
     opacity: 0;
   }
 }
+/* le scene del mare (varo, faro, santuario) si guardano senza interfaccia */
+body.mare-scena .hud,
+body.mare-scena .npc-label,
+body.mare-scena .toast,
+body.mare-scena [class*='quest-'] {
+  visibility: hidden !important;
+}
 /* ai remi le armi si fanno da parte: restano leggeri i tasti che non servono */
 body.in-barca .hud .atk-btn,
 body.in-barca .hud .ab-btn {

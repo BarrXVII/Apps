@@ -5,6 +5,7 @@
 // Si comanda con `input.barca`, una parola sola letta una volta:
 //   "sali:x:z:faccia:nebbia"  sale sulla propria barca, che sta in quel punto
 //   "ospite"                  sale con l'amico
+//   "ormeggia:x:z:faccia"     la corrente porta lì la propria barca vuota (campana)
 //   "scendi"                  sbarca sulla terra più vicina
 //   "timone"                  l'ospite prende il timone (se l'amico è fermo)
 // Solo regole, niente grafica.
@@ -104,6 +105,17 @@ export function carryNave(old: Unit, u: Unit) {
   if (old.nave) u.nave = old.nave;
 }
 
+/** Chi arriva o si rialza accanto a un amico che è in mare compare a bordo, non in acqua. */
+export function accantoABordo(amico: Unit, u: Unit) {
+  const n = amico.nave;
+  if (!n) return;
+  const b = barcaDi(amico);
+  u.x = b.x;
+  u.z = b.z;
+  u.face = b.f;
+  u.nave = { ...n, st: 'bordo', t: 0, v: 0, giro: 0, vela: 0, remi: 0, fermo: 0 };
+}
+
 function comando(w: W, h: Unit, cmd: string) {
   const m = w.open ? (w.d as { mare?: Mare }).mare : undefined;
   if (!m || h.dead || h.cast || h.leap || h.dash) return;
@@ -118,6 +130,10 @@ function comando(w: W, h: Unit, cmd: string) {
     h.nave = nuova(w, h, x, z, f, a[3] === '1');
     w.ormeggi[mio] = null;
     w.events.push({ k: 'barca', what: 'sale', x, z });
+  } else if (k === 'ormeggia') {
+    const [x, z, f] = a.map(Number);
+    if (![x, z, f].every(Number.isFinite) || rivaAt(m, x, z) > -0.7 || w.units.some((u) => u.nave?.di === mio)) return;
+    w.ormeggi[mio] = { x, z, f };
   } else if (k === 'ospite' && !h.nave) {
     const c = altro(w);
     if (!c?.nave || c.nave.cap === mio || c.nave.st === 'scende') return;

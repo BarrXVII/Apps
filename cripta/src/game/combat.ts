@@ -7,7 +7,7 @@ import { type AltarKind, type DungeonData, FLOOR, type PropKind, bfs, tileAt } f
 import { ENEMY_BY_ID, type EnemyDef, floorScale } from './enemies';
 import { type Ability, effectiveStats, equippedPair, heroById, type HeroDef, type Stats } from './heroes';
 import { isOverworld, regionOf, REGIONS, type Camp, type OverworldData, type RegionId } from './overworld';
-import { carryNave, naveInput, naveStep, type Nave, type Ormeggio } from './barca';
+import { accantoABordo, carryNave, naveInput, naveStep, type Nave, type Ormeggio } from './barca';
 import { CLIMB_SECS, onTerrace, onTower, watchtowerOf } from './vedetta';
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
@@ -5009,6 +5009,7 @@ export class World {
     this.flip();
     this.hero = this.spawnHero(this.active, spot.x, spot.z);
     this.hero.face = host.face;
+    accantoABordo(host, this.hero);
     if (!quiet) {
       this.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 1.6, color: '#9fe7ff' });
       this.events.push({ k: 'testo', x: spot.x, z: spot.z, text: 'Giocatore 2!', color: '#9fe7ff' });
@@ -5109,6 +5110,7 @@ export class World {
           this.units = this.units.filter((u) => u !== this.hero);
           this.active = 0;
           this.hero = this.spawnHero(0, spot.x, spot.z);
+          accantoABordo(host, this.hero);
           this.events.push({ k: 'boom', x: spot.x, z: spot.z, r: 2, color: '#fff1a8' });
           this.events.push({ k: 'testo', x: spot.x, z: spot.z, text: 'Di nuovo in piedi!', color: '#fff1a8' });
         }

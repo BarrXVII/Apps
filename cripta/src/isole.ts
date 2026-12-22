@@ -91,12 +91,14 @@ export class Isole {
   private varo = -1;
   private coda: { t: number; fn: () => void }[] = [];
   private inBarca = false;
+  private ormVisto = '';
+  /** una scena del mare: l'interfaccia si fa da parte */
+  private inScena = false;
+  private avvisi: (() => void)[] = [];
   private ultimo = '';
 
   constructor(private host: IsoleHost) {
     this.m = host.map.mare!;
-    const b = host.view.barche;
-    if (b) b.ospite = (u) => !!u.nave && u.nave.cap !== this.indice(u);
   }
 
   /** 0 chi ospita (o chi gioca da solo), 1 chi si è unito */
@@ -107,6 +109,7 @@ export class Isole {
     const w = this.host.world();
     return (w && u === w.hero) === this.host.guest() ? 1 : 0;
   }
+  private ospite = (u: Unit) => !!u.nave && u.nave.cap !== this.indice(u);
   private amico(w: World): Unit | null {
     for (const u of w.units) if (u.kind === 'eroe' && u !== w.hero && !u.dead) return u;
     return null;
@@ -130,21 +133,37 @@ export class Isole {
     const p = this.host.profile;
     let at = i ? { x: i.ormeggio.bx, z: i.ormeggio.bz, f: i.ormeggio.face } : this.alMolo();
     const altra = w.ormeggi[this.io ? 0 : 1];
-    if (i && altra && Math.hypot(altra.x - at.x, altra.z - at.z) < 2.4)
-      for (const s of [2.7, -2.7, 3.6, -3.6]) {
-        const q = { x: at.x + Math.cos(at.f) * s, z: at.z - Math.sin(at.f) * s, f: at.f };
-        if (rivaAt(this.m, q.x, q.z) < -CHIGLIA - 0.1 && approdo(w, q.x, q.z)) {
-          at = q;
-          break;
+    if (i && altra && Math.hypot(altra.x - at.x, altra.z - at.z) < 2.6) {
+      // l'amico ha già ormeggiato qui: il posto libero più vicino lungo la riva
+      let bd = 1e9;
+      const c = at;
+      for (let r = 1.5; r < 8; r += 0.5)
+        for (let k = 0; k < 24; k++) {
+          const an = (k / 24) * Math.PI * 2, x = c.x + Math.cos(an) * r, z = c.z + Math.sin(an) * r;
+          const s = rivaAt(this.m, x, z);
+          if (s > -CHIGLIA - 0.15 || s < -2.2 || Math.hypot(altra.x - x, altra.z - z) < 3.4 || r >= bd || !approdo(w, x, z)) continue;
+          bd = r;
+          at = { x, z, f: c.f };
         }
-      }
+    }
     mareDi(p).pos = at;
-    if (!i) delete mareDi(p).pos;
-    if (!this.host.guest()) w.ormeggi[0] = null;
+    // lo sa anche il mondo di chi ospita: così l'amico la vede al posto giusto
+    w.input.barca = `ormeggia:${at.x.toFixed(2)}:${at.z.toFixed(2)}:${at.f.toFixed(3)}`;
     this.host.save();
   }
   private sali(w: World, o: Ormeggio) {
     w.input.barca = `sali:${o.x.toFixed(2)}:${o.z.toFixed(2)}:${o.f.toFixed(3)}:${fatto(this.host.profile, 'faro') ? 1 : 0}`;
+  }
+
+  private scena(on: boolean) {
+    this.inScena = on;
+    document.body.classList.toggle('mare-scena', on);
+    this.host.setModal(on);
+    if (on) this.host.freezeInput();
+  }
+  /** una scritta che aspetta il suo turno: mai sopra una finestra o una scena */
+  private avvisa(fn: () => void) {
+    this.avvisi.push(fn);
   }
 
   // ───────────────────────── tasto "usa" ─────────────────────────
@@ -170,7 +189,7 @@ export class Isole {
       if (h.nave.st !== 'bordo') return null;
       const ospite = h.nave.cap !== this.io;
       const T = tartaruga(this.host.giorno());
-      if (!ospite && Math.hypot(T.x - h.x, T.z - h.z) < TARTA_R + 2.2) return mk('Saluta', fatto(p, 'tartaruga') ? 'Nonna Marea' : 'Uno strano isolotto', 'barca', () => this.saluta());
+      if (!ospite && Math.hypot(T.x - h.x, T.z - h.z) < TARTA_R + 2.2) return mk('Saluta', fatto(p, 'tartaruga') ? 'Nonna Marea' : 'Strano isolotto', 'barca', () => this.saluta());
       const at = approdo(w, h.x, h.z);
       if (at) {
         const i = isolaAt(this.m, at.x, at.z);
@@ -187,7 +206,25 @@ export class Isole {
       }
       return null;
     }
-    // a terra: prima la barca dell'amico che aspetta, poi la mia, poi l'ormeggio, poi i posti dell'isola
+    // a terra: prima i posti dell'isola (sono sotto il naso), poi la barca dell'amico, la mia, l'ormeggio
+    const s = postoAt(this.m, h.x, h.z);
+    if (s) {
+      const F = (f: Parameters<typeof fatto>[1]) => fatto(p, f);
+      switch (s.id) {
+        case 'diario-teodoro':
+          return mk('Leggi', 'Vecchio diario', 'libro', () => this.diario());
+        case 'faro':
+          return F('faro') ? null : mk(F('lente') ? 'Monta la lente' : 'Sali al faro', 'Faro spento', 'faro', () => this.faro(w));
+        case 'cabina':
+          return F('lente') ? null : mk('Entra', 'La cabina', 'forziere', () => this.cabina(w));
+        case 'santuario-maree':
+          return mk(F('conche') ? 'Guarda' : 'Leggi la lastra', 'Santuario marino', 'altare', () => this.lastra());
+        case 'tomba':
+          return mk('Leggi', 'Pietra nel cerchio', 'altare', () => this.tomba(w));
+        default:
+          if (CONCA_NOME[s.id]) return mk('Suona', CONCA_NOME[s.id], 'campana', () => this.conca(w, s.id, s.x, s.z));
+      }
+    }
     const c = this.amico(w);
     if (c?.nave?.st === 'bordo' && c.nave.cap !== this.io && c.nave.v < 1.5) {
       const b = barcaDi(c);
@@ -197,32 +234,14 @@ export class Isole {
     if (mia && Math.hypot(mia.x - h.x, mia.z - h.z) < IMBARCO) return mk('Sali in barca', 'La Rondine', 'barca', () => this.sali(w, mia));
     const q = this.m.molo;
     if (mia && Math.hypot(q.bx - h.x, q.y0 + 1 - h.z) < 3)
-      return mk('Richiama la barca', 'Campana del pontile', 'campana', () => {
+      return mk('Richiama la barca', 'Campana del molo', 'campana', () => {
         playMare('campana');
         this.chiama(w, null);
         this.host.toast('La Rondine torna al pontile', 3, '#bff0ea');
       });
     const i = isolaAt(this.m, h.x, h.z, 0);
     if (i && Math.hypot(i.ormeggio.x + 0.5 - h.x, i.ormeggio.y + 0.5 - h.z) < 1.9)
-      return mk('Suona la campana', mia ? 'Chiama la tua barca' : 'Traghetto di Nerina', 'campana', () => this.campana(w, i, !!mia));
-    const s = postoAt(this.m, h.x, h.z);
-    if (s) {
-      const F = (f: Parameters<typeof fatto>[1]) => fatto(p, f);
-      switch (s.id) {
-        case 'diario-teodoro':
-          return mk('Leggi', 'Diario del guardiano', 'libro', () => this.diario());
-        case 'faro':
-          return F('faro') ? null : mk(F('lente') ? 'Monta la lente' : 'Sali al faro', 'Faro spento', 'faro', () => this.faro(w));
-        case 'cabina':
-          return F('lente') ? null : mk('Entra', 'Cabina del capitano', 'forziere', () => this.cabina(w));
-        case 'santuario-maree':
-          return mk(F('conche') ? 'Guarda' : 'Leggi la lastra', 'Santuario delle maree', 'altare', () => this.lastra());
-        case 'tomba':
-          return mk('Leggi', 'Pietra nel cerchio', 'altare', () => this.tomba(w));
-        default:
-          if (CONCA_NOME[s.id]) return mk('Suona', CONCA_NOME[s.id], 'campana', () => this.conca(w, s.id, s.x, s.z));
-      }
-    }
+      return mk('Suona la campana', mia ? 'Chiama la barca' : 'Il traghetto', 'campana', () => this.campana(w, i, !!mia));
     return null;
   }
 
@@ -322,8 +341,7 @@ export class Isole {
     }
     if (!segna(p, 'faro')) return;
     this.host.save();
-    this.host.setModal(true);
-    this.host.freezeInput();
+    this.scena(true);
     const V = this.host.view, I = V.ow?.isole;
     const fx = w.hero.x, fz = w.hero.z;
     // si sale: la camera va in cima, la lampada prende, il fascio parte e si vede la nebbia aprirsi
@@ -341,15 +359,15 @@ export class Isole {
     this.dopo(4.4, () => {
       V.cine = { x: BANCO.x - 6, z: BANCO.z - 2, zoom: 1.75 };
       V.snapCamera(BANCO.x - 6, BANCO.z - 2);
-      V.ow?.mare?.dirada(true);
       playMare('onda');
     });
-    this.dopo(8.6, () => {
+    this.dopo(5.3, () => V.ow?.mare?.dirada(true));
+    this.dopo(10, () => {
       V.cine = null;
       V.snapCamera(w.hero.x, w.hero.z);
-      this.host.setModal(false);
-      this.host.flash('Il faro è acceso: a sud la nebbia si è aperta', 'ult');
       this.acceso = true;
+      this.scena(false);
+      this.host.flash('Il faro è acceso: a sud la nebbia si è aperta', 'ult');
     });
   }
 
@@ -382,8 +400,7 @@ export class Isole {
     this.host.save();
     const s = this.m.posti.find((q) => q.id === 'santuario-maree')!;
     const V = this.host.view, I = V.ow?.isole;
-    this.host.setModal(true);
-    this.host.freezeInput();
+    this.scena(true);
     this.dopo(1.0, () => {
       V.cine = { x: s.x, z: s.z - 0.5, zoom: 0.95 };
       playMare('santuario');
@@ -393,6 +410,7 @@ export class Isole {
     for (let k = 0; k < 4; k++) this.dopo(1.8 + k * 0.45, () => w.events.push({ k: 'boom', x: s.x, z: s.z - 1, r: 1.6 + k * 0.9, color: k % 2 ? '#8affea' : '#ffe0f0' }));
     this.dopo(4.6, () => {
       V.cine = null;
+      this.scena(false);
       const d = this.dai(premio('conche', Math.random));
       this.pagina({ sopra: 'Atollo delle Conche', titolo: 'La marea ha risposto', testi: [TESTI.conche], doni: d.doni, tono: 'luce', fine: 'Grazie, mare' }, d.poi);
     });
@@ -485,8 +503,7 @@ export class Isole {
     if (!riparaBarca(this.host.profile)) return;
     this.host.save();
     this.varo = 0;
-    this.host.setModal(true);
-    this.host.freezeInput();
+    this.scena(true);
     const V = this.host.view, q = this.m.molo;
     V.cine = { x: RIVA_X + 3, z: q.bz + 1, zoom: 1.12 };
     for (const d of [0.1, 0.55, 1.0]) this.dopo(d, () => playMare('martello'));
@@ -499,7 +516,7 @@ export class Isole {
     this.dopo(5.2, () => {
       V.cine = null;
       this.varo = -1;
-      this.host.setModal(false);
+      this.scena(false);
       this.host.flash('La Rondine è tua: ti aspetta al pontile', 'ult');
     });
   }
@@ -555,9 +572,11 @@ export class Isole {
     if (!fuori || !w) return;
     const V = this.host.view, O = V.ow, p = this.host.profile;
     if (!O?.mare || !O.isole || !V.barche) return;
+    V.barche.ospite = this.ospite;
     // la mia barca lasciata a riva: la posizione vera la sa il mondo, il profilo la ricorda
     const o = w.ormeggi[this.io];
-    if (o && p.mare?.barca && (p.mare.pos?.x !== o.x || p.mare.pos?.z !== o.z)) {
+    const ok = o ? `${o.x},${o.z}` : '';
+    if (ok !== this.ormVisto && ((this.ormVisto = ok), o) && p.mare?.barca) {
       p.mare.pos = { x: o.x, z: o.z, f: o.f };
       this.host.save();
     }
@@ -585,7 +604,7 @@ export class Isole {
     O.isole.aperto = fatto(p, 'conche');
     const on = fatto(p, 'faro');
     if (on && O.isole.accensione < 0) O.isole.faro = true;
-    if (on !== this.acceso && O.isole.accensione < 0) {
+    if (on !== this.acceso && !this.inScena) {
       this.acceso = on;
       O.mare.dirada(on, true);
     }
@@ -593,6 +612,7 @@ export class Isole {
       this.giornoCasse = g;
       this.tutte = casse(this.m, g);
     }
+    if (this.avvisi.length && !this.host.busy()) this.avvisi.shift()!();
     if (h.x < RIVA_X - 40) return;
     O.isole.casse = this.tutte.filter((c) => !cassaPresa(p, g, c.i));
     O.mare.banchi = new Set(banchiPronti(p).map((b) => b.id));
@@ -621,7 +641,7 @@ export class Isole {
           this.host.save();
           this.host.carta();
           playMare('scoperta');
-          this.dopo(2.4, () => this.host.toast(`${i.name}: segnata sulla carta`, 3, '#bff0ea'));
+          this.dopo(2.4, () => this.avvisa(() => this.host.toast(`${i.name}: segnata sulla carta`, 3, '#bff0ea')));
         }
       }
     }
@@ -664,6 +684,16 @@ export class Isole {
     return !!this.host.world()?.hero.nave;
   }
 
+  private qui = { x: 0, z: 0 };
+  /** Dove si vede un eroe: a bordo sta al suo posto (a poppa chi voga, sul banco l'ospite). */
+  dove(u: Unit): { x: number; z: number } {
+    if (u.nave?.st !== 'bordo') return u;
+    const o = this.ospite(u) ? 0.25 : -1.2;
+    this.qui.x = u.x + Math.sin(u.face) * o;
+    this.qui.z = u.z + Math.cos(u.face) * o;
+    return this.qui;
+  }
+
   /** Il nome e il livello dell'isola su cui ci si trova (per l'HUD), oppure null. */
   luogo(): { name: string; tier: number } | null {
     return this.visto ? { name: this.visto.name, tier: this.visto.tier } : null;
@@ -685,7 +715,7 @@ export class Isole {
     const out: ReturnType<Isole['mapMarks']> = [{ x: q.x0 + 1, z: MOLO_Y + 1, r: 6, color: '#7fe0d8', glyph: '⚓', label: 'Pontile di Nerina', labelColor: '#bff0ea' }];
     for (const i of this.m.isole) if (nota(p, i.id)) out.push({ x: i.x, z: i.y, r: 5, color: '#ffe7a8', glyph: '', label: i.name, labelColor: '#ffe7a8' });
     const b = w && this.miaBarca(w);
-    if (b && p.mare?.pos) out.push({ x: b.x, z: b.z, r: 6, color: '#3a7a8a', glyph: '⛵', label: 'La Rondine', labelColor: '#eadfc4' });
+    if (b && Math.hypot(b.x - q.bx, b.z - q.bz) > 8) out.push({ x: b.x, z: b.z, r: 6, color: '#3a7a8a', glyph: '⛵', label: 'La Rondine', labelColor: '#eadfc4' });
     return out;
   }
 
