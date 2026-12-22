@@ -1970,6 +1970,9 @@ export class GameView {
     wm.push(new THREE.MeshBasicMaterial({ map: glowTex(), alphaMap: glowTex(), transparent: true, toneMapped: false, side: THREE.DoubleSide }));
     // un colore pieno senza luci, e le cose con la texture del gioco quando svaniscono
     wm.push(new THREE.MeshBasicMaterial(), new THREE.MeshStandardMaterial({ map: glowTex(), transparent: true, flatShading: true }));
+    // lenti degli occhiali e vetri degli abitanti, metalli del mondo fermo, l'ombra sotto le cavalcature
+    wm.push(new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.45, flatShading: true }), new THREE.MeshStandardMaterial({ flatShading: true, metalness: 0.7 }));
+    wm.push(new THREE.MeshBasicMaterial({ map: puffTex(), transparent: true, depthWrite: false }));
     // la campana delle abilità: metallo che svanisce, visto anche da dentro
     wm.push(new THREE.MeshStandardMaterial({ metalness: 0.7, transparent: true, flatShading: true, side: THREE.DoubleSide }));
     for (const toneMapped of [true, false]) wm.push(new THREE.SpriteMaterial({ map: puffTex(), toneMapped, transparent: true, depthWrite: false }));
@@ -1991,6 +1994,8 @@ export class GameView {
     g.children.forEach((c, i) => c.position.set((i % 8) * 0.01, 0, Math.floor(i / 8) * 0.01));
     g.scale.setScalar(0.002);
     g.position.set(x, 0.5, z);
+    // chi riprende la partita lontano dalla piazza ha la camera altrove: si disegnano comunque
+    g.traverse((o) => (o.frustumCulled = false));
     this.scene.add(g);
     this.warm = g;
     this.warmFrames = 2;

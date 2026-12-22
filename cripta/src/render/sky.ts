@@ -351,10 +351,12 @@ export class Sky {
         p[o] = x;
         p[o + 1] = y;
         // la scia è inclinata come la caduta
-        p[o + 3] = x + GOCCIA;
+        // più sottile in alto: lassù è vicina alla camera e pareva un palo
+        const g = GOCCIA * Math.max(0.12, 1 - (1.15 * y) / BOX.h);
+        p[o + 3] = x + g;
         p[o + 4] = y;
-        p[o + 6] = x + GOCCIA / 2 - wind * 0.035;
-        p[o + 7] = y + 0.7;
+        p[o + 6] = x + g / 2 - wind * 0.035;
+        p[o + 7] = y + 0.55;
         p[o + 5] = p[o + 8] = p[o + 2];
       }
       (this.rain.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
