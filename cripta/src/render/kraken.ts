@@ -19,10 +19,10 @@ const SASSI = 6;
 const RAGGI = 7;
 const PETALI = 18;
 /** getti d'acqua di ogni schizzo e anelli di ogni getto */
-const GETTI = 11;
-const NODI = 6;
+const GETTI = 15;
+const NODI = 8;
 const VGETTO = NODI * 4 + 1;
-const GOCCE = 22;
+const GOCCE = 30;
 const CHIAZZE = 3;
 const BORDO = 14;
 const VCHIAZZA = 1 + BORDO * 2;
@@ -350,13 +350,13 @@ export class Kraken {
     const pozza = 1 + PETALI * 4;
     for (let i = 0; i < POZZE; i++) {
       const b = i * pozza;
-      metti(mezza, viva, 0.6);
+      metti(mezza, viva, 0.45);
       for (let q = 0; q < 4; q++)
         for (let k = 0; k < PETALI; k++) {
           const n = caso(i * 97 + q * 23 + k);
           // specchio scuro e profondo, l'azzurro della mossa verso il bordo, un filo di schiuma sull'orlo
-          if (q === 0) metti(fonda, viva, n > 0.75 ? 0.6 : n * 0.25);
-          else if (q === 1) metti(mezza, viva, n * 0.8);
+          if (q === 0) metti(fonda, viva, 0.28 + n * 0.1);
+          else if (q === 1) metti(mezza, viva, 0.35 + n * 0.25);
           else if (q === 2) metti(viva, SCHIUMA, n > 0.5 ? 0.8 : n * 0.5);
           else metti(fonda, mezza, 0.3);
           const k1 = (k + 1) % PETALI;
@@ -409,7 +409,7 @@ export class Kraken {
     this.an = new Float32Array(na * 3).fill(0.5);
     // l'acqua ferma è liscia: normali lunghe due (vedi `morbida` in retro.ts), appena storte per i riflessi
     for (let v = 0; v < na; v++) {
-      if (v < this.iCorona || v >= this.iChiazze) this.an.set([(caso(v) - 0.5) * 1.1, 1.85, (caso(v + 0.5) - 0.5) * 1.1], v * 3);
+      if (v < this.iCorona || v >= this.iChiazze) this.an.set([(caso(v) - 0.5) * 0.6, 1.9, (caso(v + 0.5) - 0.5) * 0.6], v * 3);
       else if (v >= this.iGocce) this.an.set([0, 1.9, 0.6], v * 3);
     }
     this.acqua = this.geo(this.ap, this.an, acol, aidx);
@@ -826,31 +826,34 @@ export class Kraken {
       for (let c = 0; c < GETTI; c++) {
         const n = caso(i * 19 + c * 7);
         const a = ((c + (n - 0.5) * 0.7) / GETTI) * TAU;
-        const vy = su * (0.62 + n * 0.45);
-        const vr = fuori * (0.6 + caso(i * 3 + c * 11) * 0.8);
+        const vy = su * (0.38 + caso(i * 5 + c * 13) ** 1.6 * 0.72);
+        const vr = fuori * (0.45 + caso(i * 3 + c * 11) * 1.05);
         const co = Math.cos(a);
         const si = Math.sin(a);
         const o = o0 + c * VGETTO * 3;
         for (let q = 0; q <= NODI; q++) {
           // q alto = testa del getto, partita per prima
-          const w = Math.max(0, u - (NODI - q) * 0.026);
+          const w = Math.max(0, u - (NODI - 1 - Math.min(q, NODI - 1)) * 0.021);
           const d = r0 + vr * w;
           const y = vy * w - G * 0.5 * w * w;
           const px = x + co * d;
           const pz = z + si * d;
           if (q === NODI) {
             const e = o + NODI * 12;
-            P[e] = px;
-            P[e + 1] = Math.max(-0.05, y);
-            P[e + 2] = pz;
+            // la punta è tonda: sporge appena dall'ultimo anello, nel verso del volo
+            const vv = vy - G * w;
+            const l = 0.045 / (Math.hypot(vr, vv) || 1);
+            P[e] = px + co * vr * l;
+            P[e + 1] = Math.max(-0.05, y + vv * l);
+            P[e + 2] = pz + si * vr * l;
             N[e] = co;
             N[e + 1] = 1.7;
             N[e + 2] = si;
             continue;
           }
-          // largo alla radice, si strozza, e in cima fa la goccia; volando si assottiglia
+          // un filo d'acqua: sottile, con la goccia in cima; volando si strozza in perle e si spezza
           const f = q / (NODI - 1);
-          const g = w <= 0 || y < -0.05 ? 0.001 : (0.1 * (1 - f) ** 2 + 0.028 + 0.05 * f ** 3) * (1 + n * 0.5) * Math.max(0.25, 1 - u * 0.75);
+          const g = w <= 0 || y < -0.05 ? 0.001 : (0.03 * (1 - f) ** 2 + 0.014 + 0.042 * f ** 4) * (0.8 + n * 0.8) * Math.max(0.12, 1 + Math.cos((f * 3 + n) * TAU) * Math.min(0.9, u * 2.4) * (1 - f ** 6)) * Math.max(0.4, 1 - u * 0.6);
           for (let k = 0; k < 4; k++) {
             const e = o + (q * 4 + k) * 3;
             const l = k === 0 ? g : k === 2 ? -g : 0;
