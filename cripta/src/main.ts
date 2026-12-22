@@ -11,6 +11,7 @@ import { diarioDialog } from "./ui/diario";
 import { MATS, addMat, isMat, matCount, materialDrops } from "./game/materials";
 import { ENEMY_BY_ID } from "./game/enemies";
 import { mapDialog, type Segno, type Zona } from "./ui/mappa";
+import { lettoDialog, sonno } from "./ui/letto";
 import { installPixelIcons, pxIconImage } from "./ui/pxicons";
 import "@fontsource/pixelify-sans/400.css";
 import "@fontsource/pixelify-sans/600.css";
@@ -226,6 +227,7 @@ import {
 } from "./net/coop";
 import { coopDialog } from "./ui/coop";
 import {
+  tempoAlle,
   FESTA_BY_ID,
   SEASONS,
   calendarAt,
@@ -1400,6 +1402,7 @@ function enterHouse() {
     safe: true,
   });
   home.autoAim = settings.autoTarget;
+  home.chiediOra = true;
   home.hero.face = Math.PI;
   // in due ognuno entra per conto suo: l'amico resta fuori a esplorare (e può raggiungerci)
   const p2 = outside.p2;
@@ -3008,6 +3011,37 @@ function apriMappa(from?: string) {
     onClose: () => {
       modal = false;
     },
+  });
+}
+
+/** Il letto di casa: si sceglie la sveglia e il tempo del mondo salta fin lì (in due vale per tutti e due). */
+function openBed(propId?: number) {
+  if (!world || modal || paused) return;
+  const w = world;
+  const bed = w.props.find((p) => p.id === propId);
+  const adesso = dayPhase() * 24;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  lettoDialog(ui, adesso, {
+    onClose: () => {
+      modal = false;
+    },
+    dormi: (ora) =>
+      sonno(
+        ui,
+        dayPhase() * 24,
+        ora,
+        () => {
+          profile.tempo = tempoAlle(profile.tempo, ora);
+          if (world === w) w.rest(0, bed?.x, bed?.z);
+        },
+        () => {
+          modal = false;
+          saveWorld();
+          toast(`Sono le ${String(ora).padStart(2, "0")}:00. Squadra riposata e in piena salute`, 3.5, "#9fe7ff");
+        },
+      ),
   });
 }
 
@@ -5392,6 +5426,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "albo") openBestiary();
         else if (e.what === "fondatori") openSotto();
         else if (e.what === "discesa" && insideBld) vaiSotto(insideBld.id + 1);
+        else if (e.what === "letto") openBed(e.propId);
         else if (e.what === "targa") openTarga(e.name ?? "");
         else if (e.what === "stanza") saveWorld();
         else if (e.what === "freccette") openInnGames();

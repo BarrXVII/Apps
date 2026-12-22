@@ -311,7 +311,7 @@ export type GameEvent =
   | { k: 'casa' }
   /** dentro casa: l'eroe esce dalla porta */
   | { k: 'esci' }
-  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette' | 'targa' | 'fondatori' | 'discesa'; name?: string; propId?: number }
+  | { k: 'mobile'; what: 'armadio' | 'baule' | 'libreria' | 'mappe' | 'diario' | 'forziere' | 'cucina' | 'pietra' | 'bacheca' | 'misterioso' | 'carovana' | 'albo' | 'stanza' | 'freccette' | 'targa' | 'fondatori' | 'discesa' | 'letto'; name?: string; propId?: number }
   /** dentro casa: una dormita nel letto */
   | { k: 'riposo'; x: number; z: number }
   /** presa un'arma da un altare */
@@ -604,6 +604,8 @@ export class World {
   p2Respawn = 0;
   /** true mentre il mondo sta facendo muovere il secondo giocatore */
   flipped = false;
+  /** il letto chiede fino a che ora dormire (casa nostra, non per chi si è unito) */
+  chiediOra = false;
   private flipMark = 0;
   private camps: { camp: Camp; alive: number[]; respawn: number }[] = [];
   /** oggetti pieni e tondi (la fontana, il pozzo, l'incudine) */
@@ -4580,6 +4582,11 @@ export class World {
         this.events.push({ k: 'casa' });
         return false;
       case 'letto': {
+        // a casa si sceglie prima la sveglia: poi ci pensa la schermata del letto
+        if (this.chiediOra && !this.flipped) {
+          this.events.push({ k: 'mobile', what: 'letto', propId: p.id });
+          return false;
+        }
         // una dormita: tutta la squadra in piedi e in piena salute, stati negativi via
         const fallen = this.team.filter((s) => !s.alive).length;
         this.rest(0, p.x, p.z);
