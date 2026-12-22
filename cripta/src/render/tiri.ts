@@ -47,7 +47,7 @@ const SFERA: Volo = { fx: 'arcane/arcane-orb', scala: 1, cuore: 60 };
 
 export function vesti(px: PixFx, p: Projectile, g: THREE.Object3D, ritardo: number): { voce: Voce; modello: boolean } | null {
   // Zaira: la sabbia corre a terra davanti al ventaglio, uno spicchio di fronte a pixel lungo quanto l'onda
-  if (p.look === 'sabbia') return { voce: px.fronte(p.x, p.z, 0.4, 3 + p.r, { tinta: 'sabbia', corsa: 0.36, spesso: 9, dir: Math.atan2(p.vx, p.vz), arco: 0.75 }), modello: false };
+  if (p.look === 'sabbia') return { voce: px.fronte(p.x, p.z, 0.4, 3 + p.r, { tinta: 'sabbia', corsa: 0.4, spesso: 16, ritardo: 0.06, dir: Math.atan2(p.vx, p.vz), arco: 0.9 }), modello: false };
   const v = p.look === 'astro' && p.pierce ? SFERA : p.look ? VOLI[p.look] : undefined;
   if (!v) return null;
   const grande = p.r > 0.3 ? 1.35 : 1;

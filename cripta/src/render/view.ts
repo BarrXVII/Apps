@@ -2379,6 +2379,8 @@ export class GameView {
     metti(...this.skillFx.warmObjects());
     metti(...this.fendenti.warmObjects());
     metti(...this.pixfx.warmObjects());
+    // la luce a quadretti (grana.ts): piatta e in piedi
+    metti(glowSprite(glowTex(), '#ffffff', 0.1), new THREE.Mesh(quadGeo(), glowMat(glowTex(), '#ffffff')));
     this.pixfx.caricaTutto();
     yield;
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
