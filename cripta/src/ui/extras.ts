@@ -518,6 +518,8 @@ export interface FishHooks {
   big?: number;
   /** dalla barca: attorno c'è il mare aperto, non la riva */
   largo?: boolean;
+  /** esca all'amo: quanto si aspetta (0,5 = metà) */
+  attesa?: number;
   done(ok: boolean): void;
 }
 
@@ -575,7 +577,7 @@ export function fishingGame(parent: HTMLElement, hooks: FishHooks) {
   type Phase = 'lancio' | 'attesa' | 'abbocca' | 'barra' | 'fine';
   let phase: Phase = 'lancio';
   let t = 0;
-  let wait = 1.6 + Math.random() * 2.6;
+  let wait = (1.6 + Math.random() * 2.6) * (hooks.attesa ?? 1);
   let nibble = 0;
   let pos = 0;
   let dir = 1;

@@ -218,3 +218,13 @@ export function compraDa(shop: MercanteShopId, id: string, p: Profile): Bought |
   }
   return null;
 }
+
+/** In due parole, cosa si trova da questo mercante (per la mappa). */
+export function cosaVende(shop: MercanteShopId): { tipo: string; info: string } {
+  if (shop.startsWith('av-prov-')) return { tipo: 'Provviste', info: `${ITEM_BY_ID[PROVVISTE[shop.slice(8) as AvampostoId].locale].name}, cibi e pozioni` };
+  if (shop.startsWith('av-armi-')) return { tipo: 'Armi uniche', info: armiDi(shop.slice(8) as AvampostoId).map((a) => a.name).join(', ') };
+  return {
+    tipo: 'Mercante speciale',
+    info: { semi: 'semi per l’orto', mangimi: 'bocconcini, collari e biada', pesca: 'esche e lenze', forgia: 'metalli e gemme da forgia', accessori: 'anelli, amuleti e altro, ogni giorno diversi', ventura: 'mappe del tesoro e arnesi' }[shop.slice(3) as SpecialeId],
+  };
+}

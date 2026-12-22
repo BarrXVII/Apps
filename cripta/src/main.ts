@@ -1,3 +1,5 @@
+import { MERCANTI, cosaVende, type MercanteShopId } from "./game/mercanti";
+import { piuRaro, usaEsca } from "./game/esche";
 import { AVAMPOSTI, avampostoAt, distanza, nomePietra, piuVicino, type AvampostoDef } from "./game/avamposti";
 import { armaKey } from "./game/forge";
 import { Cavalli } from './cavalli';
@@ -1328,6 +1330,7 @@ function openShop(id: ShopId) {
         });
       }
       if (r.weapon) bought.push(r.weapon);
+      if (r.gear) gearQueue.push(GEAR_BY_ID[r.gear]);
       if (r.tech || r.level) teamChanged();
       if (r.pet) syncPet();
       if (r.level) {
@@ -1367,6 +1370,7 @@ function openShop(id: ShopId) {
       for (const w of bought)
         if (ARMA_BY_ID[w]) weaponQueue.push(ARMA_BY_ID[w]);
       showNextWeapon();
+      if (!modal) showNextGear();
     },
   });
 }
@@ -2946,6 +2950,12 @@ function segniMondo(): Segno[] {
     const n = MAP.npcs.find((q) => q.id === m.shop);
     if (n) add({ id: `m-${m.shop}`, cat: "mercanti", x: n.x + 0.5, z: n.y + 0.5, nome: NPCS[m.shop]?.name ?? SHOPS[m.shop].name, intero: SHOPS[m.shop].name, tipo: "Mercante errante", info: "tecnica unica", colore: "#e8c890", icona: "borsa", forma: "tondo", rango: 6, segnoDa: 1.3, nomeDa: 1.8 });
   }
+  // i mercanti degli avamposti: compaiono avvicinando la mappa, il segno dell'avamposto passa sempre avanti
+  for (const shop of Object.keys(MERCANTI) as MercanteShopId[]) {
+    const d = MERCANTI[shop];
+    const n = MAP.npcs.find((q) => q.id === d.keeper);
+    if (n) add({ id: `m-${shop}`, cat: "mercanti", x: n.x + 0.5, z: n.y + 0.5, nome: NPCS[d.keeper]?.name ?? "", intero: `${NPCS[d.keeper]?.name}: ${d.name}`, ...cosaVende(shop), colore: "#e8c890", icona: shop.startsWith("av-armi-") ? "spada" : "borsa", forma: "tondo", rango: 7, r: 7.5, segnoDa: 1.6, nomeDa: 2.4 });
+  }
   const car = (outside ?? world)?.car;
   if (car) add({ id: "carovana", cat: "mercanti", x: car.x, z: car.z, nome: "Carovana", tipo: car.st === "assalto" ? "Sotto attacco!" : "Mercanti in viaggio", info: car.st === "sosta" ? "in sosta" : `verso ${REGIONS[car.to]?.name ?? "…"}`, colore: car.st === "assalto" ? "#ff6a3a" : "#e0a050", icona: "cavallo", forma: "tondo", rango: 6, nomeDa: 1.5, pulsa: car.st === "assalto" });
   for (const n of MAP.npcs) {
@@ -4486,7 +4496,11 @@ function nearWater(x: number, z: number) {
 function startFishing(scelto?: string) {
   if (!world || modal) return;
   const reg = region ?? regionOf(MAP, world.hero.x, world.hero.z);
-  const fish = scelto ?? seasonFish(seasonAt(worldTempo()), reg, rollFish(reg, Math.random), Math.random);
+  // l'esca migliore del sacchetto si usa da sola: meno attesa, zona più larga e, se è una lucciola, pesci più rari
+  const esca = usaEsca(profile);
+  const tira = () => seasonFish(seasonAt(worldTempo()), reg, rollFish(reg, Math.random), Math.random);
+  const fish = scelto ?? (esca.raro ? piuRaro(tira(), tira()) : tira());
+  if (esca.esca) saveProfile(profile);
   // il peso si decide prima: un pesce grosso tira di più e la zona verde è più stretta
   const kg = rollWeight(fish, Math.random);
   modal = true;
@@ -4494,7 +4508,8 @@ function startFishing(scelto?: string) {
   hud.hideHint();
   fishingGame(ui, {
     fish,
-    window: fishWindow(fish, kg),
+    window: Math.min(0.42, fishWindow(fish, kg) * esca.zona),
+    attesa: esca.attesa,
     big: sizeK(fish, kg),
     largo: !!world.hero.nave,
     done: (ok) => {

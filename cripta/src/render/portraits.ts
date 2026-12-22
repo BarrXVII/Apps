@@ -1,7 +1,8 @@
 // Ritratti degli eroi per le carte: un piccolo renderer fuori schermo, con cache per eroe e skin.
 import * as THREE from 'three';
 import { heroById, skinOf } from '../game/heroes';
-import { animateRig, buildEnemy, buildHero, type Rig } from './models';
+import { animateRig, buildEnemy, buildHero, buildWeapon, type Rig } from './models';
+import { ARMA_BY_ID } from '../game/weapons';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { retroSnap, retroizeScene } from './retro';
 
@@ -100,6 +101,36 @@ export function enemyFace(id: string): string {
     const def = ENEMY_BY_ID[id];
     const rig = buildEnemy(def);
     return snap(rig, def.accent, true, rig.kind === 'umano' && !!rig.head, VOLTO);
+  });
+}
+
+/** Una delle armi uniche, ritratta dal suo modello vero (per la bottega dell'armaiolo). */
+export function armaRitratto(id: string): string {
+  return chiedi(`arma:${id}`, () => {
+    const a = ARMA_BY_ID[id];
+    const r = setup(256, 256);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight('#e8ecff', '#5a4a3a', 2.3));
+    const k = new THREE.DirectionalLight('#fff2dd', 3);
+    k.position.set(-2, 3, 4);
+    scene.add(k);
+    const { obj } = buildWeapon(a);
+    const g = new THREE.Group();
+    g.add(obj);
+    let b = new THREE.Box3().setFromObject(obj);
+    const s = b.getSize(new THREE.Vector3());
+    // gli archi stanno nel piano y-z: di fianco; tutte in diagonale, con la testa in alto
+    if (s.z > s.x * 1.3) obj.rotation.y = Math.PI / 2;
+    g.rotation.set(0, 0, Math.PI * 0.8);
+    b = new THREE.Box3().setFromObject(g);
+    const c = b.getCenter(new THREE.Vector3()), d = b.getSize(new THREE.Vector3());
+    const m = Math.max(d.x, d.y) * 0.53;
+    const cam = new THREE.OrthographicCamera(c.x - m, c.x + m, c.y + m, c.y - m, -4, 6);
+    scene.add(g);
+    r.setClearColor(0x000000, 0);
+    r.render(scene, cam);
+    g.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh) q.geometry.dispose(); });
+    return r.domElement;
   });
 }
 

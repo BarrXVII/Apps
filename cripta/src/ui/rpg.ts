@@ -1,4 +1,6 @@
 // Finestre del gioco di ruolo: dialogo con gli NPC, Grimorio delle tecniche e Diario con la mappa.
+import { armaRitratto } from '../render/portraits';
+import { itemIcon } from './icons';
 import { heartsEl } from './story';
 import { worldCounts } from '../game/mondo';
 import { CATEGORIES, CATEGORY_BY_ID, TECHNIQUES, TECH_CAT, canUseTechnique, categoryOf, equippedPair, heroById, type Category } from '../game/heroes';
@@ -563,7 +565,8 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
       const can = !o.owned && !o.locked && short <= 0;
       const item = h(
         'div',
-        { class: `shop-item${o.owned ? ' owned' : ''}${flash === o.id ? ' bought' : ''}`, style: `animation-delay:${flash ? 0 : i * 40}ms` },
+        { class: `shop-item${o.icon ? ` con-icona${o.icon.startsWith('arma:') ? ' arma' : ''}` : ''}${o.owned ? ' owned' : ''}${flash === o.id ? ' bought' : ''}`, style: `animation-delay:${flash ? 0 : i * 40}ms` },
+        o.icon ? h('img', { class: 'shop-ico', src: o.icon.startsWith('arma:') ? armaRitratto(o.icon.slice(5)) : itemIcon(o.icon.slice(5)), alt: '' }) : null,
         h('span', { class: 'shop-tag' }, o.tag),
         h('b', null, o.name),
         h('p', null, o.desc),

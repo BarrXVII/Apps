@@ -70,7 +70,7 @@ export const AVAMPOSTI: AvampostoDef[] = [
   {
     id: 'prati', name: 'Avamposto delle Spighe', region: 'prati', x: 211, y: 150, r: V, pietra: [4, -1], suolo: 1,
     gente: [{ id: 'av-nunzia', banco: 'banco' }, { id: 'av-oreste', banco: 'rastrelliera' }, { id: 'av-amaranta', banco: 'merce' }],
-    pezzi: [['banco', -5, 1, 3, 1], ['rastrelliera', 5, -3, 2, 1], ['merce', -3, 6, 2, 1], ['casa', -4, -4, 4, 3], ['torretta', 5, -5, 2, 2], ['speciale', 5, 4, 2, 2], ['carro', -3, 6, 3, 1], ['casse', 6, 1, 1, 1], ['branda', 4, 6, 2, 1], ['panca', -3, 3, 1, 1]],
+    pezzi: [['banco', -5, 1, 3, 1], ['rastrelliera', 5, -3, 2, 1], ['merce', -3, 6, 2, 1], ['casa', -4, -4, 4, 3], ['torretta', 5, -5, 2, 2], ['speciale', 5, 4, 2, 2], ['carro', -3, 6, 3, 1], ['casse', 6, 1, 1, 1], ['branda', -6, 3, 2, 1], ['panca', -3, 3, 1, 1]],
   },
   {
     id: 'bosco', name: 'Avamposto dei Tronchi', region: 'bosco', x: 74, y: 235, r: V, suolo: 1,
@@ -90,12 +90,12 @@ export const AVAMPOSTI: AvampostoDef[] = [
   {
     id: 'cenere', name: 'Avamposto della Brace', region: 'cenere', x: 325, y: 69, r: V, suolo: 1,
     gente: [{ id: 'av-dalia', banco: 'banco' }, { id: 'av-egidio', banco: 'rastrelliera' }, { id: 'av-brunello', banco: 'merce' }],
-    pezzi: [['banco', -5, 1, 3, 1], ['rastrelliera', 3, -4, 2, 1], ['merce', 3, 2, 2, 1], ['casa', -5, 4, 4, 3], ['torretta', 6, 2, 2, 2], ['speciale', 2, 4, 3, 2], ['tenda', -4, -4, 3, 2], ['casse', 7, -1, 1, 1], ['branda', -6, -2, 2, 1], ['panca', 4, 1, 1, 1], ['legna', 5, 5, 1, 1]],
+    pezzi: [['banco', -5, 1, 3, 1], ['rastrelliera', 3, -4, 2, 1], ['merce', 3, 2, 2, 1], ['casa', -5, 4, 4, 3], ['torretta', 6, 2, 2, 2], ['speciale', 2, 4, 3, 2], ['casse', 7, -1, 1, 1], ['branda', -6, -2, 2, 1], ['panca', 4, 1, 1, 1], ['legna', 5, 5, 1, 1]],
   },
   {
     id: 'dune', name: 'Avamposto dell’Oasi', region: 'dune', x: 224, y: 391, r: V,
     gente: [{ id: 'av-leila', banco: 'banco' }, { id: 'av-samir', banco: 'rastrelliera' }, { id: 'av-zahra', banco: 'merce' }],
-    pezzi: [['banco', 5, 0, 3, 1], ['rastrelliera', -6, -3, 2, 1], ['merce', 1, 4, 2, 1], ['speciale', 5, 4, 3, 2], ['tenda', 4, -3, 3, 2], ['torretta', -6, 3, 2, 2], ['casse', 2, 6, 1, 1], ['branda', 4, -1, 2, 1], ['panca', 3, 2, 1, 1], ['tavolo', 0, -7, 1, 1]],
+    pezzi: [['banco', 5, 0, 3, 1], ['rastrelliera', -6, -3, 2, 1], ['merce', 1, 4, 2, 1], ['speciale', 5, 4, 3, 2], ['tenda', 4, -3, 3, 2], ['torretta', -6, 3, 2, 2], ['casse', 2, 6, 1, 1], ['branda', -4, 5, 2, 1], ['panca', 3, 2, 1, 1], ['tavolo', 0, -7, 1, 1]],
   },
   {
     id: 'gelo', name: 'Avamposto del Focolare', region: 'gelo', x: 73, y: 394, r: V, suolo: 1,
@@ -105,7 +105,7 @@ export const AVAMPOSTI: AvampostoDef[] = [
   {
     id: 'selva', name: 'Avamposto delle Spore', region: 'selva', x: 356, y: 390, r: V, suolo: 1,
     gente: [{ id: 'av-folco', banco: 'banco' }, { id: 'av-micol', banco: 'rastrelliera' }],
-    pezzi: [['banco', 4, -1, 3, 1], ['rastrelliera', -4, 2, 2, 1], ['casa', -4, -4, 4, 4], ['speciale', 1, -6, 2, 2], ['torretta', -6, 0, 2, 2], ['tenda', 1, 6, 3, 2], ['casse', -3, 6, 1, 1], ['branda', -1, 4, 2, 1], ['panca', -3, 3, 1, 1], ['tavolo', 2, -4, 1, 1]],
+    pezzi: [['banco', 4, -1, 3, 1], ['rastrelliera', -4, 2, 2, 1], ['casa', -4, -4, 4, 4], ['speciale', 1, -6, 2, 2], ['torretta', -6, 0, 2, 2], ['casse', -3, 6, 1, 1], ['branda', -1, 4, 2, 1], ['panca', -3, 3, 1, 1], ['tavolo', 2, -4, 1, 1]],
   },
   {
     id: 'porto', name: 'Porto di Nerina', region: 'palude', x: 414, y: 270, r: 0, box: { x0: 406, y0: 261, x1: 433, y1: 278 }, pietra: [3, 5], suolo: 3,
@@ -293,12 +293,12 @@ export function conAvamposti(d: OverworldData): OverworldData {
         }
       return true;
     };
-    const cerca = (dx: number, dy: number, w: number, h: number) => {
+    const cerca = (dx: number, dy: number, w: number, h: number, via?: Set<number>) => {
       let best: { x: number; y: number } | null = null, bd = 1e9;
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= Math.min(x1, 420); x++) {
           const e = Math.hypot(x + (w - 1) / 2 - cx - dx, y + (h - 1) / 2 - cy - dy);
-          if (e < bd - 1e-6 && sta(x, y, w, h)) ((bd = e), (best = { x, y }));
+          if (e < bd - 1e-6 && sta(x, y, w, h) && !(via && (via.has(at(x, y)) || via.has(at(x + w - 1, y))))) ((bd = e), (best = { x, y }));
         }
       return best as { x: number; y: number } | null;
     };
@@ -320,14 +320,16 @@ export function conAvamposti(d: OverworldData): OverworldData {
     };
     // prima le cose grandi e quelle che servono (un letto, un posto a sedere), poi il contorno
     const prima: PezzoTipo[] = ['casa', 'speciale', 'torretta', 'banco', 'rastrelliera', 'branda', 'merce', 'tenda', 'panca'];
+    const alti = new Set<number>();
+    const alto = (k: PezzoTipo) => k === 'banco' || k === 'rastrelliera' || k === 'merce';
     const conto = (k: PezzoTipo) => (prima.indexOf(k) + prima.length + 1) % (prima.length + 1);
     for (const [k, dx, dy, w, h] of [...def.pezzi].sort((p, q) => conto(p[0]) - conto(q[0]))) {
-      const p = cerca(dx, dy, w, h);
+      const p = cerca(dx, dy, w, h, alto(k) ? alti : undefined);
       if (!p) continue;
       pezzi.push({ k, ...p, w, h });
       segna(p.x, p.y, w, h, 1);
       // i banchi sono alti: una fila in più libera sopra e sotto, così uno non copre la merce dell'altro
-      if (k === 'banco' || k === 'rastrelliera' || k === 'merce') segna(p.x, p.y - 1, w, h + 2, 1);
+      if (alto(k)) for (let b = p.y - 2; b < p.y + h + 2; b++) for (let a = p.x - 1; a <= p.x + w; a++) alti.add(at(a, b));
       if (k === 'panca') {
         d.props.push({ x: p.x, y: p.y, kind: 'sedia', name: 'Panchina', face: Math.atan2(fuoco.x - p.x, fuoco.y - p.y) });
         continue;
