@@ -33,6 +33,7 @@
  * Se una pagina non c'e' ancora l'effetto si salta e la pagina si carica per la volta dopo: mai un'attesa in lotta.
  */
 import * as THREE from 'three';
+import { PX, RETINO } from './grana';
 import { INDICE_FX, LATO_FX, PAGINE_FX, type RigaFx } from './pixelfx-indice';
 
 export type NomeFx = keyof typeof INDICE_FX;
@@ -76,19 +77,21 @@ const COLONNE = 64;
 const MODO = { cartello: 0, terra: 1, fronte: 2, brucia: 3 } as const;
 
 const VERT = /* glsl */ `
+uniform vec2 uPx; // lato del quadretto comune: punti, frazione dell'altezza
 attribute vec4 iP; // punto, spinta verso la camera
 attribute vec4 iR; // riquadro nel foglio
 attribute vec4 iO; // scostamento, passo, rotazione
 attribute vec4 iQ; // posto, riga di tavolozza, modo, specchio
 attribute vec4 iX; // resta 0-1, e tre valori liberi
 varying vec2 vT;
+flat varying vec4 vR;
 flat varying vec4 vQ;
 flat varying vec4 vX;
 flat varying vec2 vO;
 varying vec2 vL;
 void main() {
   vec2 c = position.xy;
-  vQ = iQ; vX = iX; vO = iP.xz;
+  vQ = iQ; vX = iX; vR = iR; vO = iP.xz;
   float passo = iO.z, cr = cos(iO.w), sr = sin(iO.w);
   if (iQ.z > 0.5) {
     // sul terreno: il foglio e' visto dall'alto, il basso del foglio viene verso la camera
@@ -113,6 +116,10 @@ void main() {
   if (iQ.w > 0.5) q.x = -q.x;
   q = vec2(q.x * cr - q.y * sr, q.x * sr + q.y * cr);
   vec4 mv = viewMatrix * vec4(iP.xyz, 1.0);
+  // un pixel dell'effetto = un quadretto del gioco, quando la misura e' gia' quasi quella
+  float cella = uPx.y * 2.0 * -mv.z / projectionMatrix[1][1], rap = passo / cella, giusto = max(1.0, floor(rap + 0.5));
+  bool dritto = abs(rap / giusto - 1.0) < 0.16;
+  if (dritto) q *= giusto / rap;
   mv.xy += q;
   // profondita' come se fosse dritto in piedi nel mondo: davanti copre, dietro e' coperto
   vec3 su = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
@@ -120,6 +127,13 @@ void main() {
   gl_Position = projectionMatrix * mv;
   vec4 b = projectionMatrix * vec4(mv.xy, min(mv.z + dz + iP.w, -0.6), 1.0);
   gl_Position.z = b.z / b.w * gl_Position.w;
+  if (dritto && abs(sr) < 0.001) {
+    // e l'ancora cade sullo spigolo di un quadretto
+    vec4 o = projectionMatrix * viewMatrix * vec4(iP.xyz, 1.0);
+    vec2 passi = vec2(uPx.y * 2.0 * projectionMatrix[0][0] / projectionMatrix[1][1], uPx.y * 2.0);
+    vec2 ndc = (o.xy / o.w + 1.0) / passi;
+    gl_Position.xy += (floor(ndc + 0.5) - ndc) * passi * gl_Position.w;
+  }
 }`;
 
 const FRAG = /* glsl */ `
@@ -127,34 +141,35 @@ precision highp float;
 precision highp sampler2DArray;
 uniform sampler2DArray uFogli;
 uniform sampler2D uTav;
+uniform vec2 uPx;
 varying vec2 vT;
+flat varying vec4 vR;
 flat varying vec4 vQ;
 flat varying vec4 vX;
 flat varying vec2 vO;
 varying vec2 vL;
-float bayer(vec2 p) {
-  ivec2 q = ivec2(mod(p, 4.0));
-  int i = q.y * 4 + q.x;
-  int v = i == 0 ? 0 : i == 1 ? 8 : i == 2 ? 2 : i == 3 ? 10 : i == 4 ? 12 : i == 5 ? 4 : i == 6 ? 14 : i == 7 ? 6 : i == 8 ? 3 : i == 9 ? 11 : i == 10 ? 1 : i == 11 ? 9 : i == 12 ? 15 : i == 13 ? 7 : i == 14 ? 13 : 5;
-  return (float(v) + 0.5) / 16.0;
-}
+${RETINO}
 float cas(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
+  // tutto si legge al centro del quadretto comune: i pixel hanno la stessa grandezza ovunque
+  vec2 cella = floor(gl_FragCoord.xy / uPx.x), salto = (cella + 0.5) * uPx.x - gl_FragCoord.xy;
+  vec2 T = vT + dFdx(vT) * salto.x + dFdy(vT) * salto.y, L = vL + dFdx(vL) * salto.x + dFdy(vL) * salto.y;
   if (vQ.z < 1.5) {
-    ivec2 t = ivec2(floor(vT));
+    if (T.x < vR.x || T.y < vR.y || T.x >= vR.x + vR.z || T.y >= vR.y + vR.w) discard;
+    ivec2 t = ivec2(floor(T));
     float i = floor(texelFetch(uFogli, ivec3(t, int(vQ.x + 0.5)), 0).r * 255.0 + 0.5);
     if (i < 0.5) discard;
-    if (vX.x < 0.999 && vX.x <= bayer(vec2(t))) discard;
+    if (vX.x < 0.999 && vX.x <= retino4(cella)) discard;
     gl_FragColor = texelFetch(uTav, ivec2(int(i), int(vQ.y + 0.5)), 0);
     return;
   }
-  // disegnati qui, su una griglia di pixel ferma nel mondo
+  // disegnati qui; la grana della fuliggine e' ferma nel mondo
   float passo = ${PASSO.toFixed(4)};
-  vec2 g = floor((vO + vL) / passo), p = (g + 0.5) * passo - vO;
-  float d = length(p), b = bayer(g), r = vX.y;
+  vec2 g = floor((vO + L) / passo), p = L;
+  float d = length(p), b = retino4(cella), r = vX.y;
   float an = atan(p.x, p.y);
   // arco: vX.w > 0 = mezza apertura in radianti attorno al davanti del foglio
-  if (vX.w > 0.0) { vec2 q = vT; if (abs(atan(q.x, q.y)) > vX.w) discard; }
+  if (vX.w > 0.0) { vec2 q = T; if (abs(atan(q.x, q.y)) > vX.w) discard; }
   float col, a;
   if (vQ.z < 2.5) {
     // fronte: filo bianco, poi tre gradini che si spengono verso l'interno
@@ -378,7 +393,7 @@ export class PixFx {
     this.tav.needsUpdate = true;
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
-      uniforms: { uFogli: { value: this.fogli }, uTav: { value: this.tav } },
+      uniforms: { uFogli: { value: this.fogli }, uTav: { value: this.tav }, uPx: PX },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     });

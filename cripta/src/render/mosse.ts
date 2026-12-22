@@ -434,13 +434,13 @@ const thalassa: Terna = [
 // ───────────────────────── distanza: la freccia parte quando premi, quindi la guardia è già tesa ─────────────────────────
 
 /** arco teso: spalla dell'arco verso il bersaglio, l'altra mano alla guancia */
-const teso = (g = -1.15, alto = 0): Posa => ({ bx: -1.57 - alto, bz: -g, by: 0, polso: 0.26, polsoZ: 0, ax: -1.5 - alto, az: -1.6 - g * 0.1, ...C(g, -0.04) });
+const teso = (g = -1.15, alto = 0): Posa => ({ bx: -1.57 - alto, bz: -g, by: 0, polso: 0.26, polsoZ: 0, ax: -1.5 - alto, az: -1.75 - g * 0.1, ...C(g, -0.1, 0.05, 0.07) });
 
 const lia: Terna = [
   colpo('arco-ritta', {
     tc: 0.03, fine: 0.5, peso: 0.3, fermo: 0.05, oltre: 0.14,
     car: { ...teso(), ...piedi(-0.25, 0.3) },
-    con: { ax: -1.3, az: -2.2, ...C(-1.25, -0.12, -0.06, -0.05) },
+    con: { bx: -2.0, ax: -1.1, az: -2.6, ...C(-1.45, -0.3, -0.2, -0.12), ...piedi(-0.45, 0.55) },
     // la mano va alla faretra dietro la spalla
     sup: { ax: -3.0, az: -0.7, bx: -1.2, polso: 0.1, ...C(-0.7, 0.02, -0.03) },
     // incocca bassa, su un ginocchio
@@ -449,7 +449,7 @@ const lia: Terna = [
   colpo('arco-ginocchio', {
     tc: 0.03, fine: 0.52, peso: 0.3, fermo: 0.05, oltre: 0.14,
     car: { ...teso(-1.2, 0), ...C(-1.2, 0.06, 0, 0.1), ...piedi(-1.05, 0.9) },
-    con: { ax: -1.2, az: -2.3, ...C(-1.3, -0.06, -0.08, 0.02) },
+    con: { bx: -1.95, ax: -1.0, az: -2.7, ...C(-1.5, -0.24, -0.2, -0.04) },
     sup: { ax: -3.0, az: -0.7, bx: -1.0, ...C(-0.6, 0.12, 0, 0.1), ...piedi(-0.6, 0.6) },
     // l'arco si corica: pronta al ventaglio
     gua: { ...teso(-0.9), polsoZ: 0, by: 1.3, ...C(-0.9, 0.16, 0, 0.1), ...piedi(-0.45, 0.45, 0.12) },
@@ -459,7 +459,7 @@ const lia: Terna = [
     contatto: 0.04, fine: 0.72, attesa: 1, peso: 0.8,
     chiavi: [
       [0.02, { ...teso(-0.9), by: 1.4, ...C(-0.9, 0, 0, 0.1) }, 'esce'],
-      [0.06, { ax: -1.2, az: -2.1, ...C(-1.0, -0.2, -0.16, -0.12, 0.2), ...piedi(-0.8, 0.2) }, 'esce'],
+      [0.06, { bx: -2.0, ax: -1.0, az: -2.5, ...C(-1.1, -0.34, -0.22, -0.16, 0.24), ...piedi(-0.9, 0.3) }, 'esce'],
       [0.2, { ax: -0.9, az: -1.8, ...C(-0.9, -0.24, -0.34, -0.08, 0.34), ...piedi(-0.9, -0.3) }, 'esce'],
       [0.34, { ax: -2.9, az: -0.6, by: 0.4, ...C(-0.7, 0.22, -0.3, 0.2, 0), ...piedi(-0.5, 0.6, 0.14) }, 'entra'],
       [0.72, { ...teso(), ...piedi(-0.25, 0.3), apre: 0 }],

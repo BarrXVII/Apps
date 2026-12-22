@@ -5,6 +5,7 @@
  * ma la luce è sfumata, rotta e piena di dettagli, come fuoco ed energia veri.
  */
 import * as THREE from 'three';
+import { aPixel } from './grana';
 
 const cache = new Map<string, THREE.Texture>();
 
@@ -402,7 +403,7 @@ export function columnGeo(rTop: number, rBot: number, h: number): THREE.BufferGe
 export function glowMat(map: THREE.Texture, color: THREE.ColorRepresentation, opacity = 1, extra: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...extra });
   m.userData.steady = true;
-  return m;
+  return aPixel(m);
 }
 
 /**
@@ -466,7 +467,7 @@ export const moonTex = () =>
 export function glowSprite(map: THREE.Texture, color: THREE.ColorRepresentation, size: number, opacity = 1): THREE.Sprite {
   const m = new THREE.SpriteMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
   m.userData.steady = true;
-  const s = new THREE.Sprite(m);
+  const s = new THREE.Sprite(aPixel(m));
   s.scale.setScalar(size);
   return s;
 }

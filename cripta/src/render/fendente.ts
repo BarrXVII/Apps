@@ -1,14 +1,17 @@
 /**
  * FENDENTE A STRATI: l'effetto condiviso di ogni colpo di lama, artiglio, mazza, frusta o affondo.
  *
- * Un colpo è fatto di strati che nascono e muoiono a tempi diversi, mai una forma piena:
- *   1. faville sottili che appaiono per prime lungo la strada della lama;
- *   2. la PENNELLATA: larga, chiara, tagliata netta in testa, coi bordi interni sfrangiati;
- *   3. il filo più acceso sulla testa e sul bordo esterno (prende il bagliore del gioco);
- *   4. le BANDE DI VENTO, larghe e trasparenti, che la seguono in ritardo;
- *   5. la LINEA D'IMPATTO: una lente bianca, tangente alla lama, che schizza via;
- *   6. l'EROSIONE: la pennellata si consuma in trattini lungo l'arco, dalla coda verso la testa;
- *   7. l'IMPATTO sul bersaglio (`impatto`): schegge di luce spezzate, poche e nette.
+ * Aspetto da pixel art (ricetta della mezzaluna, del raffreddamento a gradini, della traccia a puntini e
+ * delle faville adattata da pixelfx, Copyright (c) 2026 Patch, e dallo slash di Sprite Fusion,
+ * Copyright (c) 2026 Hugo Duprez, licenza MIT):
+ *   1. la MEZZALUNA: gira in due fotogrammi, bianca sul filo esterno, a gradini fino allo scuro dentro;
+ *   2. l'ECO, più stretta e più scura, appena dentro e un attimo dopo;
+ *   3. un fermo, poi la coda la raggiunge: si assottiglia, si raffredda e si sbriciola a retino;
+ *   4. dove è passata resta un attimo una traccia di puntini sul filo;
+ *   5. FAVILLE: righe di un pixel che corrono nel verso della lama;
+ *   6. l'IMPATTO sul bersaglio (`impatto`): lampo bianco, raggi a gradini, schegge.
+ * Niente trasparenze: quel che svanisce lo fa a pixel. La geometria sta nel mondo, così segue arma e
+ * prospettiva; i quadretti sono quelli dello schermo (grana.ts).
  * Tutto sta in un solo disegno (istanze di un'unica forma, uno shader), con posti fissi: in gioco non
  * si crea e non si compila niente, e quando non c'è nessun colpo non si disegna nulla.
  *
@@ -19,6 +22,9 @@
  *   fendenti.taglia({ x, z, dir, r: 2, tipo: 'verticale', colore, peso: 1, ritardo: 0.1 }); // dall'alto
  *   fendenti.taglia({ x, z, dir, r: 2, incl: 0.6, senso: -1, colore });                   // diagonale, al contrario
  *   fendenti.impatto({ x, y: 0.8, z, dir, colore, peso: 0.6, critico });                  // sul bersaglio
+ *   fendenti.anello(x, z, r, colore);                       // onda a terra che arriva al raggio vero
+ *   fendenti.saetta(ax, ay, az, bx, by, bz, colore, { largo: 0.06, rami: 3 });             // fulmine
+ *   fendenti.scarica(x, z, r, colore, 6);                   // archi elettrici che strisciano a terra
  *
  * `dir` è lo sguardo (come Unit.face: 0 = +z). `incl` inclina il piano attorno allo sguardo: 0 = orizzontale,
  * +PI/2 = verticale (positivo = più alto dal lato dell'arma). `senso` -1 = dal lato dell'arma attraverso il corpo
@@ -26,6 +32,7 @@
  * `critico: true` lo fa d'oro. `ritardo` in secondi: per farlo cadere sul contatto della posa (recita.ts).
  */
 import * as THREE from 'three';
+import { PX, RETINO } from './grana';
 
 export type TipoTaglio = 'taglio' | 'doppio' | 'giro' | 'verticale' | 'montante' | 'affondo' | 'artigli' | 'falce' | 'frusta';
 
@@ -78,9 +85,9 @@ export interface Impatto {
   sale?: number;
 }
 
-const N = 224;
+const N = 360;
 const PASSO = 28;
-const FORMA = { colpo: 0, vento: 1, lente: 2, affondo: 4, soffio: 5, frusta: 6, stella: 7, solchi: 8 } as const;
+const FORMA = { colpo: 0, lente: 2, filo: 3, affondo: 4, anello: 5, frusta: 6, stella: 7, solchi: 8 } as const;
 const TIPI: Record<Exclude<TipoTaglio, 'doppio'>, { arco: number; largo: number; incl: number; centro: number; durata: number }> = {
   taglio: { arco: 3.3, largo: 0.42, incl: 0.18, centro: 0, durata: 0.12 },
   giro: { arco: Math.PI * 2.05, largo: 0.36, incl: 0.06, centro: 0, durata: 0.2 },
@@ -102,11 +109,12 @@ attribute vec4 iAltro; // larghezza, peso, opacita, additivo
 attribute vec3 iChiaro;
 attribute vec3 iTinta;
 uniform float uOra;
+uniform vec2 uPx;      // pixel dell'effetto: lato in punti dello schermo, e in frazione d'altezza
 varying vec2 vUv;
 varying vec4 vForma;
 varying vec4 vTempo;
 varying vec4 vAltro;
-varying vec3 vChiaro;
+varying vec3 vMis;     // mezza larghezza del foglio e lato di un pixel, nel mondo; vita passata
 varying vec3 vTinta;
 void main() {
   float t = uOra - iTempo.x, f = iForma.x;
@@ -114,48 +122,68 @@ void main() {
   vForma = iForma;
   vTempo = vec4(t, iTempo.y, iTempo.z, iTempo.w);
   vAltro = iAltro;
-  vChiaro = iChiaro;
   vTinta = iTinta;
+  vMis = vec3(1.0);
   // posto libero, o non ancora partito: un punto fuori campo
   if (t < 0.0 || t > iTempo.y + iTempo.z) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 p = iPos.xyz;
   vec3 occhio = normalize(cameraPosition - iPos.xyz);
+  float pm = uPx.y * 2.0 * -(viewMatrix * vec4(p, 1.0)).z / projectionMatrix[1][1];
+  float k = clamp(t / (iTempo.y + iTempo.z), 0.0, 1.0);
   float avanti = 0.18;
-  if (f < 1.5 || f > 7.5) {
-    // arco: anello attorno al centro, appena a scodella
+  if (f > 4.5 && f < 5.5) {
+    // anello a terra: il fronte corre fino al raggio vero e lì si spezza
     float a = iForma.w + iForma.z * uv.x;
-    float dentro = 1.0 - iAltro.x, fuori = 1.0;
-    if (f > 0.5 && f < 1.5) { dentro = 1.0 - iAltro.x * 1.25; fuori = 1.32 + 0.1 * min(1.0, t / 0.3); }
-    float r = iForma.y * mix(dentro, fuori, uv.y) * (1.0 + 0.05 * min(1.0, t / 0.25));
-    p += (iAx * cos(a) + iAy * sin(a)) * r + cross(iAx, iAy) * 0.05 * iForma.y * (uv.y - 0.5);
-  } else if (f < 2.5) {
-    // lente: scatta lungo iAx e si assottiglia (linea d'impatto, faville, schegge)
-    float k = clamp(t / (iTempo.y + iTempo.z), 0.0, 1.0);
-    float cresce = min(1.0, t / max(0.001, iTempo.y));
-    float x = uv.x * 2.0 - 1.0;
-    float lungo = iForma.y * (0.15 + 0.85 * cresce) * (1.0 - 0.35 * k);
+    float r = iForma.y * (0.25 + 0.75 * (1.0 - pow(1.0 - min(1.0, k * 1.5), 3.0)));
+    float w = iAltro.x + pm;
+    p += (iAx * cos(a) + iAy * sin(a)) * (r - iAltro.x * 0.5 + (uv.y - 0.5) * 2.0 * w);
+    vMis = vec3(w, pm, k);
+  } else if (f > 2.5 && f < 3.5) {
+    // filo: un pezzo di saetta, fermo dove è nato
     vec3 lato = normalize(cross(iAx, occhio));
-    float w = iAltro.x * (1.0 - x * x) * (1.0 - k) * (uv.y - 0.5) * 2.0;
-    p += iAx * (x * lungo + iForma.z * (1.0 - (1.0 - k) * (1.0 - k))) + lato * w;
+    float w = iAltro.x + pm;
+    p += iAx * ((uv.x * 2.0 - 1.0) * (iForma.y + pm * 0.3)) + lato * w * (uv.y * 2.0 - 1.0);
+    vMis = vec3(w, pm, k);
+    avanti = 0.6;
+  } else if (f < 0.5 || f > 7.5) {
+    // arco: anello attorno al centro, appena a scodella; un pixel di margine per lato
+    float a = iForma.w + iForma.z * uv.x;
+    float orlo = 1.5 * pm / (iAltro.x * iForma.y);
+    vUv.y = mix(-orlo, 1.0 + orlo, uv.y);
+    float r = iForma.y * mix(1.0 - iAltro.x, 1.0, vUv.y) * (1.0 + 0.05 * min(1.0, t / 0.25));
+    p += (iAx * cos(a) + iAy * sin(a)) * r + cross(iAx, iAy) * 0.05 * iForma.y * (vUv.y - 0.5);
+    vMis = vec3(iAltro.x * iForma.y, pm, k);
+  } else if (f < 2.5) {
+    // lente: scatta lungo iAx e si accorcia (linea d'impatto, faville, schegge)
+    float cresce = min(1.0, t / max(0.001, iTempo.y));
+    float lungo = iForma.y * (0.15 + 0.85 * cresce) * (1.0 - 0.6 * k) + pm * 0.5;
+    vec3 lato = normalize(cross(iAx, occhio));
+    float w = iAltro.x + pm;
+    p += iAx * ((uv.x * 2.0 - 1.0) * lungo + iForma.z * (1.0 - (1.0 - k) * (1.0 - k))) + lato * w * (uv.y * 2.0 - 1.0);
     p.y -= iForma.w * t * t;
+    vMis = vec3(w, pm, k);
     avanti = 0.9;
   } else if (f < 5.5) {
-    // affondo: una lancia di luce dritta, larga a tre quarti e appuntita in testa
+    // affondo: un fascio di strisce dalla mano alla punta
     vec3 lato = normalize(cross(iAx, occhio));
-    float w = f > 4.5 ? iAltro.x * (0.8 + 1.5 * uv.x) : iAltro.x * pow(uv.x, 0.6) * (1.0 - pow(uv.x, 5.0)) * 1.25;
-    p += iAx * iForma.y * uv.x + lato * (uv.y - 0.5) * 2.0 * w;
+    float w = iAltro.x + pm;
+    p += iAx * iForma.y * uv.x + lato * (uv.y * 2.0 - 1.0) * w;
+    vMis = vec3(w, pm, k);
   } else if (f < 6.5) {
     // frusta: una curva a S che si srotola; la punta arriva per ultima e schiocca
     float s = min(1.0, t / iTempo.y), u = uv.x;
     float onda = sin(u * 7.0 - s * 6.0) * (1.0 - s) * 0.34 + sin(u * 3.1) * 0.12 * (1.0 - s * 0.6);
     float allunga = u * mix(0.35, 1.0, 1.0 - (1.0 - s) * (1.0 - s));
     vec3 lato = normalize(cross(iAx, occhio));
-    p += (iAx * allunga + iAy * onda * iForma.z) * iForma.y + lato * (uv.y - 0.5) * 2.0 * iAltro.x * iForma.y * (1.15 - 0.75 * u);
+    float w = iAltro.x * iForma.y + pm;
+    p += (iAx * allunga + iAy * onda * iForma.z) * iForma.y + lato * (uv.y * 2.0 - 1.0) * w;
+    vMis = vec3(w, pm, k);
   } else {
     // stella d'impatto: un foglio sempre rivolto a chi guarda
     vec3 dx = normalize(cross(vec3(0.0, 1.0, 0.0), occhio));
     vec3 dy = cross(occhio, dx);
     p += (dx * (uv.x * 2.0 - 1.0) + dy * (uv.y * 2.0 - 1.0)) * iForma.y;
+    vMis = vec3(iForma.y, pm, k);
     avanti = 0.9;
   }
   p.y = max(p.y, iPos.w + 0.05 + 0.03 * uv.y);
@@ -166,89 +194,127 @@ void main() {
   gl_Position.z = q.z / q.w * gl_Position.w;
 }`;
 
+// Pixel netti: ogni frammento si calcola al centro del suo quadretto, il colore è uno dei sette gradini
+// della tavolozza (dal bianco caldo allo scuro) e quel che svanisce lo fa a retino, mai in trasparenza.
 const FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uRumore;
+uniform vec2 uPx;
 varying vec2 vUv;
 varying vec4 vForma;
 varying vec4 vTempo;
 varying vec4 vAltro;
-varying vec3 vChiaro;
+varying vec3 vMis;
 varying vec3 vTinta;
+float caso(float n) { return fract(sin(n * 91.7 + vTempo.w * 311.3) * 43758.5453); }
+${RETINO}
+// i sette gradini: 6 bianco caldo, 3 il colore pieno, 0 quasi nero ma sporco del colore
+vec3 gradino(float i) {
+  vec3 c = vTinta;
+  if (i > 5.5) return vec3(1.3, 1.24, 1.14);
+  if (i > 4.5) return mix(c, vec3(1.0), 0.66) * 1.1;
+  if (i > 3.5) return mix(c, vec3(1.0), 0.24) * 1.05;
+  if (i > 2.5) return c * 0.85;
+  if (i > 1.5) return c * vec3(0.46, 0.36, 0.44);
+  if (i > 0.5) return c * vec3(0.2, 0.13, 0.2) + vec3(0.006, 0.0, 0.016);
+  return c * 0.06 + vec3(0.008, 0.003, 0.02);
+}
 void main() {
-  float f = vForma.x, t = vTempo.x, u = vUv.x, v = vUv.y, seme = vTempo.w;
+  vec2 cella = floor(gl_FragCoord.xy / uPx.x);
+  vec2 salto = (cella + 0.5) * uPx.x - gl_FragCoord.xy;
+  vec2 q = vUv + dFdx(vUv) * salto.x + dFdy(vUv) * salto.y;
+  float retino = retino4(cella);
+  float f = vForma.x, t = vTempo.x, u = q.x, v = q.y, pm = vMis.y, k = vMis.z;
   float s = clamp(t / vTempo.y, 0.0, 1.0);
   float testa = 1.0 - (1.0 - s) * sqrt(1.0 - s + 1e-4);
-  vec3 col = vChiaro;
-  float a = 1.0, add = vAltro.w;
+  // la coda parte dopo un attimo di fermo e raggiunge la testa
+  float coda = smoothstep(vTempo.y + vTempo.z * 0.16, vTempo.y + vTempo.z * 0.82, t);
+  float a = 1.0, g = 0.0;
   if (f > 1.5 && f < 2.5) {
-    // lente: piena al centro, il bordo appena morbido
-    float x = u * 2.0 - 1.0, y = v * 2.0 - 1.0;
-    a = 1.0 - smoothstep(0.55, 1.0, abs(y));
-    col = mix(vChiaro, vTinta, 0.35 * abs(x));
+    // favilla: una riga di pixel, bianca in testa e più scura in coda, che si raffredda
+    float x = u * 2.0 - 1.0, y = abs(v * 2.0 - 1.0) * vMis.x;
+    if (abs(x) > 1.0 || y > max(vAltro.x * (1.0 - x * x) * (1.0 - k), pm * 0.55)) discard;
+    g = 6.0 - floor((1.0 - u) * 2.6 + k * 3.2);
+    a = 1.5 - k * k * 1.3;
   } else if (f > 6.5 && f < 7.5) {
-    // stella: punte di lunghezza diversa, spezzate, vuota al centro mentre si consuma
-    vec2 q = vUv * 2.0 - 1.0;
-    float r = length(q), an = atan(q.y, q.x) / 6.2831853;
-    float k = clamp(t / (vTempo.y + vTempo.z), 0.0, 1.0);
-    float n1 = texture2D(uRumore, vec2(seme, an)).r, n2 = texture2D(uRumore, vec2(seme + 0.37, an * 2.0)).g;
-    float punta = 0.16 + 0.95 * pow(n1 * 0.65 + n2 * 0.45, 2.6);
-    float apre = 1.0 - pow(1.0 - min(1.0, k * 2.4), 3.0);
-    float fuori = punta * apre, dentro = fuori * smoothstep(0.12, 0.85, k) * 1.02;
-    a = (1.0 - smoothstep(fuori - 0.035, fuori, r)) * smoothstep(dentro - 0.03, dentro + 0.01, r);
-    col = mix(vChiaro, vTinta, smoothstep(0.05, 0.5, r / max(0.05, fuori)));
+    // stella: raggi di pixel di lunghezza diversa, a gradini dal bianco; poi si svuota
+    vec2 c = q * 2.0 - 1.0;
+    float r = length(c), giro = (atan(c.y, c.x) / 6.2831853 + caso(1.0)) * 11.0, i = floor(mod(giro, 11.0));
+    float lungo = (0.34 + 0.62 * caso(i + 3.0) * caso(i + 3.0)) * (k < 0.09 ? 0.75 : 1.0 + 0.12 * k);
+    float largo = (0.13 + 0.08 * caso(i + 20.0)) * (1.0 - smoothstep(0.2, 1.0, k) * 0.85);
+    float d = abs(fract(giro) - 0.5) / 11.0 * 6.2831853 * r;
+    float punta = 1.0 - r / lungo;
+    float nocciolo = 0.24 * (1.0 - smoothstep(0.15, 0.6, k));
+    if (!(d < max(largo * punta, punta > 0.0 ? pm / vMis.x * 0.5 : -1.0) || abs(c.x) + abs(c.y) < nocciolo)) discard;
+    if (r < smoothstep(0.3, 1.0, k) * lungo) discard;
+    g = k < 0.09 ? 6.0 : 6.0 - floor((1.0 - punta) * 3.6 + k * 2.6 + 0.4);
+    a = 1.35 - smoothstep(0.55, 1.0, k);
+  } else if (f > 2.5 && f < 3.5) {
+    // saetta: nucleo bianco, orlo del colore; sfarfalla a scatti e muore tutta insieme
+    float y = abs(v * 2.0 - 1.0) * vMis.x, w = vAltro.x * (1.0 - 0.6 * k);
+    if (y > max(w, pm * 0.55) || (k > 0.2 && caso(floor(t * 30.0)) < 0.3)) discard;
+    g = (y < max(w * 0.4, pm * 0.55) ? 6.0 : 3.0) - floor(k * 2.4);
+    a = 1.6 - k;
+  } else if (f > 4.5 && f < 5.5) {
+    // anello: fascia di pixel che si assottiglia e si rompe in archi
+    float y = (v * 2.0 - 1.0) * vMis.x, w = max(pm * 0.55, vAltro.x * pow(1.0 - k, 1.3));
+    if (abs(y) > w) discard;
+    float n = texture2D(uRumore, vec2(floor(u * 64.0) / 64.0 * 2.0, vTempo.w)).r;
+    if (n < smoothstep(0.15, 1.0, k) * 0.95) discard;
+    g = 6.0 - floor((0.5 - y / w * 0.5) * 2.2 + k * 3.6);
+    a = 1.5 - k;
+  } else if (f > 3.5 && f < 4.5) {
+    // affondo: strisce parallele, ognuna con la sua partenza; la più lunga è bianca e fa la punta
+    float y = (v * 2.0 - 1.0) * vMis.x, riga = floor(y / pm + 0.5), n = caso(riga);
+    float lato = abs(y) / vAltro.x;
+    float fine = testa * (1.0 - lato * lato * 0.55 - 0.1 * n), inizio = mix(0.3 * n * lato, 1.0, coda * (0.75 + 0.35 * n));
+    if (u > fine || u < inizio || (lato > 0.28 && n < 0.34)) discard;
+    g = 6.0 - floor(lato * 3.6 + k * 2.6 + (1.0 - u) * 1.2);
+    a = 1.3 - (1.0 - (u - inizio) / max(0.05, fine - inizio)) * 0.9;
+  } else if (f > 5.5 && f < 6.5) {
+    // frusta: una riga di pixel; l'ultima parte sbianca allo schiocco
+    float y = abs(v * 2.0 - 1.0) * vMis.x;
+    if (y > max(vAltro.x * vForma.y * (1.0 - u * 0.7), pm * 0.55)) discard;
+    if (u < coda) discard;
+    g = 4.0 + floor(u * 1.9 + s * 0.8 - k * 2.0);
+  } else if (f > 7.5) {
+    // tre solchi, uno dopo l'altro: bianchi, poi si raffreddano e si richiudono dai due capi
+    float c = clamp(v, 0.0, 0.999) * 3.0, i = floor(c), w = abs(fract(c) * 2.0 - 1.0);
+    float uu = (u - 0.06 * i) / 0.86, qui = testa * 1.15 - 0.1 * i;
+    if (v < 0.0 || v > 1.0 || uu < 0.0 || uu > min(1.0, qui)) discard;
+    float largo = pow(max(0.0, sin(3.14159 * pow(uu, 1.5))), 0.6) * (1.0 - coda) * 0.86;
+    if (w > max(largo, coda < 0.999 ? pm / vMis.x * 1.4 : 0.0)) discard;
+    float eta = clamp((t - vTempo.y * 0.6) / vTempo.z, 0.0, 1.0);
+    g = 6.0 - floor(w / max(0.05, largo) * 2.0 + eta * 5.0);
+    a = 1.4 - eta;
   } else {
-    float lungo = f > 3.5 && f < 6.5 ? vForma.y * 0.42 : abs(vForma.z) * 0.34;
-    vec2 q = vec2(u * lungo + seme, v * 0.5 + seme * 1.7);
-    vec4 n = texture2D(uRumore, q);
-    vec4 m = texture2D(uRumore, vec2(q.x * 1.8 + 0.21, v * 0.5 + seme));
-    // ogni punto invecchia da quando ci è passata la lama: la coda si consuma per prima
-    float eta = clamp((t - vTempo.y * (0.55 + 0.45 * u)) / vTempo.z, 0.0, 1.0);
-    bool vento = (f > 0.5 && f < 1.5) || (f > 4.5 && f < 5.5);
-    if (vento) {
-      float lag = testa - 0.05;
-      float orlo = smoothstep(0.3, 0.36, v) * (1.0 - smoothstep(0.9, 0.95, v));
-      float bande = smoothstep(0.5, 0.55, n.b * 0.55 + 0.45 * (0.5 + 0.5 * sin(v * 24.0 + seme * 40.0)));
-      a = bande * orlo * smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(lag - 0.12, lag, u));
-      a *= smoothstep(eta * 1.5 - 0.05, eta * 1.5 + 0.03, n.r * 0.55 + m.g * 0.35);
-      col = vTinta;
+    // mezzaluna: più larga appena dietro la testa, un capello in coda; bianca sul filo esterno
+    float eta = clamp(t / (vTempo.y + vTempo.z), 0.0, 1.0), fuori = 1.0 - v;
+    if (fuori < 0.0 || u > testa) discard;
+    if (u < coda) {
+      // dove è già passata resta una traccia di puntini sul filo
+      if (fuori * vMis.x > pm * 0.95) discard;
+      g = 3.0;
+      a = 0.62 * (1.0 - k) * (0.4 + 0.6 * u);
     } else {
-      // la testa è il filo della lama: la punta (bordo esterno) è avanti, il resto la segue di sbieco
-      float capo = f < 0.5 ? testa - (1.0 - v) * (1.35 - 0.35 * v) * 0.42 / max(0.6, abs(vForma.z)) : f < 7.5 ? testa - abs(v * 2.0 - 1.0) * 0.16 : testa;
-      capo += (n.r - 0.5) * 0.03;
-      if (u > capo) discard;
-      float vv = f > 3.5 && f < 6.5 ? 1.0 - abs(v * 2.0 - 1.0) : v;
-      if (f > 7.5) {
-        // tre solchi appuntiti ai due capi, sfalsati
-        float c = v * 3.0, i = floor(c);
-        float w = 1.0 - abs(fract(c) * 2.0 - 1.0);
-        float uu = clamp((u - 0.05 * i) / 0.88, 0.0, 1.0);
-        vv = w - 1.0 + 1.25 * pow(max(0.0, sin(3.14159 * pow(uu, 1.4))), 0.6);
-      }
-      // la coda si assottiglia verso il filo esterno, con il bordo interno sfrangiato
-      float coda = smoothstep(-0.25, 0.75, u);
-      float dentro = f < 0.5 ? min(0.9, 0.84 * pow(max(0.0, 1.0 - u / max(0.2, capo)), 0.8) + 0.3 * eta) : 0.0;
-      float d = (vv - dentro) / (1.0 - dentro) + (n.r - 0.5) * (f < 0.5 ? 0.62 : 0.5) * (0.35 + 0.65 * (1.0 - vv));
-      a = smoothstep(0.05, 0.1, d);
-      // tagli scuri lungo il verso della lama, più fitti dentro
-      a *= smoothstep(-0.04, 0.05, m.g - 0.2 - (f < 0.5 ? 0.13 + 0.24 * (1.0 - vv) : 0.17 * (1.0 - vv)) - 0.16 * eta);
-      // erosione in trattini
-      float dura = n.r * 0.5 + m.g * 0.3 + 0.18 * vv + 0.2 * u;
-      a *= smoothstep(eta * 1.22 - 0.05, eta * 1.22 + 0.03, dura);
-      float presso = 1.0 - clamp((capo - u) / 0.22, 0.0, 1.0);
-      float luce = smoothstep(0.42, 0.56, m.r * 0.6 + vv * 0.32 + presso * 0.38 - eta * 0.12);
-      // tre toni netti: filo e nucleo chiari, corpo saturo, bordo interno scuro
-      float ombra = f < 0.5 ? 1.0 - smoothstep(0.16, 0.24, d + (m.b - 0.5) * 0.3) : 0.0;
-      if (f < 0.5) luce *= smoothstep(0.34, 0.46, vv + presso * 0.4 + (m.b - 0.5) * 0.3);
-      col = mix(mix(vTinta, vTinta * vTinta * 0.42, ombra), vChiaro, luce);
-      // il filo: testa e bordo esterno più accesi
-      col *= 1.0 + 0.85 * smoothstep(0.84, 0.97, vv) + 0.55 * smoothstep(capo - 0.06, capo - 0.03, u) * (1.0 - eta);
-      a *= mix(0.82, 1.0, luce);
+      float w2 = clamp((u - coda) / max(0.02, testa - coda), 0.0, 1.0);
+      float largo = pow(max(0.0, sin(3.14159 * pow(w2, 2.2))), 0.6) * (1.0 - coda * 0.55);
+      if (largo * vMis.x < pm * 0.5) discard;
+      float z = fuori / largo;
+      if (z > 1.0) discard;
+      // colpo pesante: appena arriva sbianca quasi tutta per un attimo
+      float lampo = vAltro.y > 0.75 && s >= 1.0 ? 1.0 - smoothstep(0.0, 0.05, t - vTempo.y) : 0.0;
+      // strappi lungo il verso della lama: la fascia scura si apre, il filo resta intero
+      float n = texture2D(uRumore, vec2(u * abs(vForma.z) * 0.3 + vTempo.w, v * 0.5 + vTempo.w * 1.7)).r;
+      if (n < (z - 0.35) * 0.62 + eta * 0.2 - lampo) discard;
+      g = (z < 0.22 && eta < 0.5) || z < lampo * 0.7 ? 6.0 : 6.0 - floor(z * 4.5 + eta * 2.4 - w2 * 0.8 + 0.9 - lampo * 3.0);
+      a = w2 / 0.4;
+      // l'eco interna non arriva mai al bianco
+      if (vAltro.w > 0.5) g = min(g - 1.0, 4.0);
     }
   }
-  a *= vAltro.z;
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(col * a, a * (1.0 - add));
+  if (a * vAltro.z <= retino) discard;
+  gl_FragColor = vec4(gradino(clamp(g, 0.0, 6.0)), 1.0);
 }`;
 
 /** rumore ripetibile a strisce: r = strisce lunghe, g = strisce fitte, b = bande larghe */
@@ -287,10 +353,7 @@ function rumore(): THREE.DataTexture {
   return t;
 }
 
-const BIANCO = new THREE.Color('#fff4ea');
-const FUMO = new THREE.Color('#7a5a4c');
 const ORO = new THREE.Color('#ffa81c');
-const ORO_CHIARO = new THREE.Color('#ffe45a');
 /** da dove guarda la camera del gioco (55 gradi): serve a non far mai vedere una lama di taglio */
 const VISTA = new THREE.Vector3(0, 0.82, 0.57);
 
@@ -310,7 +373,6 @@ export class Fendenti {
   private v = new THREE.Vector3();
   private c1 = new THREE.Color();
   private c2 = new THREE.Color();
-  private c3 = new THREE.Color();
   private rnd = Math.random;
 
   constructor(scena?: THREE.Object3D) {
@@ -334,17 +396,13 @@ export class Fendenti {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: { uOra: { value: 0 }, uRumore: { value: rumore() } },
+      uniforms: { uOra: { value: 0 }, uRumore: { value: rumore() }, uPx: PX },
+      // opaco (il retino buca), ma in coda agli altri oggetti trasparenti
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
       forceSinglePass: true,
-      // colore già moltiplicato per l'alfa: ogni strato sceglie se coprire (pennellata) o sommare luce
-      blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
-      blendSrcAlpha: THREE.OneFactor,
-      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      blending: THREE.NoBlending,
       toneMapped: false,
     });
     this.mat.userData.steady = true;
@@ -404,28 +462,93 @@ export class Fendenti {
     d[o + 18] = largo; d[o + 19] = peso; d[o + 20] = op; d[o + 21] = add;
     d[o + 22] = chiaro.r; d[o + 23] = chiaro.g; d[o + 24] = chiaro.b;
     d[o + 25] = tinta.r; d[o + 26] = tinta.g; d[o + 27] = tinta.b;
+    return o;
   }
 
+  /** la tinta della tavolozza: satura e di chiarezza media, i sette gradini li fa lo shader */
+  private tinta(in_: THREE.Color, colore: THREE.ColorRepresentation) {
+    in_.set(colore).getHSL(this.hsl);
+    return in_.setHSL(this.hsl.h, this.hsl.s < 0.12 ? this.hsl.s : Math.min(1, this.hsl.s * 1.25 + 0.12), Math.min(0.6, Math.max(0.46, this.hsl.l)));
+  }
+  private hsl = { h: 0, s: 0, l: 0 };
+
   private colori(colore: string, critico: boolean) {
-    this.c2.set(colore);
-    if (critico) {
-      this.c1.copy(ORO_CHIARO).multiplyScalar(1.7);
-      this.c2.copy(ORO).multiplyScalar(1.1);
-    } else {
-      // chiaro come il riferimento, appena sporco del colore dell'eroe; la tinta il colore si vede
-      this.c1.copy(this.c2).lerp(BIANCO, 0.74).multiplyScalar(1.22);
-      this.c2.lerp(BIANCO, 0.06).multiplyScalar(0.95);
+    this.tinta(this.c2, critico ? ORO : colore);
+    this.c1.copy(this.c2);
+  }
+
+  /** Onda a terra di raggio vero r: un fronte di pixel che corre fuori, si raffredda e si rompe in archi. */
+  anello(x: number, z: number, r: number, colore: string, vita = 0.42, largo = 0.1 + Math.min(0.14, r * 0.05), quota = 0, ritardo = 0) {
+    this.colori(colore, false);
+    this.f.set(0, 0, 1);
+    this.l.set(1, 0, 0);
+    this.strato(FORMA.anello, x, quota + 0.06, z, quota, this.f, this.l, r, Math.PI * 2, this.rnd() * 6.28, ritardo, vita * 0.3, vita * 0.7, largo, 0, 1, 0, this.c1, this.c2);
+  }
+
+  private filo(ax: number, ay: number, az: number, bx: number, by: number, bz: number, largo: number, vita: number, ritardo: number, seme: number) {
+    this.v.set(bx - ax, by - ay, bz - az);
+    const l = this.v.length() || 1e-3;
+    this.v.divideScalar(l);
+    const o = this.strato(FORMA.filo, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, -9, this.v, this.v, l / 2, 0, 0, ritardo, vita * 0.3, vita * 0.7, largo, 0, 1, 0, this.c1, this.c2);
+    this.dati[o + 17] = seme;
+  }
+
+  /**
+   * Saetta spezzata da un punto all'altro, con rami. Ricade una seconda volta su un'altra strada.
+   * largo = mezza larghezza in mondo del canale; rami = quanti se ne staccano; vita in secondi.
+   */
+  saetta(ax: number, ay: number, az: number, bx: number, by: number, bz: number, colore: THREE.ColorRepresentation, o: { largo?: number; rami?: number; vita?: number } = {}) {
+    this.tinta(this.c2, colore);
+    this.c1.copy(this.c2);
+    const L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.max(3, Math.min(14, Math.round(L * 2.2))), largo = o.largo ?? 0.05, vita = o.vita ?? 0.2;
+    const rami = o.rami ?? 2, q = Math.min(0.34, L * 0.09), r = this.rnd;
+    for (let volta = 0; volta < (this.leggero ? 1 : 2); volta++) {
+      const seme = r(), rit = volta * vita * 0.55;
+      let px = ax, py = ay, pz = az;
+      for (let i = 1; i <= n; i++) {
+        const k = i / n, j = i < n ? q : 0;
+        const nx = ax + (bx - ax) * k + (r() - 0.5) * 2 * j, ny = ay + (by - ay) * k + (r() - 0.5) * j, nz = az + (bz - az) * k + (r() - 0.5) * 2 * j;
+        this.filo(px, py, pz, nx, ny, nz, largo * (volta ? 0.6 : 1), vita, rit, seme);
+        if (i < n && r() < rami / n) {
+          // un ramo di due pezzi, sempre più sottile
+          let ex = nx, ey = ny, ez = nz;
+          for (let b = 0; b < 2; b++) {
+            const gx = ex + (r() - 0.5) * L * 0.28 + (bx - ax) * 0.08, gy = Math.max(0.1, ey + (r() - 0.6) * L * 0.12 + (by - ay) * 0.08), gz = ez + (r() - 0.5) * L * 0.28 + (bz - az) * 0.08;
+            this.filo(ex, ey, ez, gx, gy, gz, largo * 0.35 * (1 - b * 0.5), vita * 0.7, rit, seme);
+            ex = gx; ey = gy; ez = gz;
+          }
+        }
+        px = nx; py = ny; pz = nz;
+      }
     }
-    this.c3.set(colore).lerp(FUMO, 0.55).multiplyScalar(0.8);
+  }
+
+  /** Scariche che strisciano a terra attorno a un punto: archi spezzati, uno diverso dall'altro. */
+  scarica(x: number, z: number, r: number, colore: THREE.ColorRepresentation, quante = 5) {
+    const giro = this.rnd() * 6.28;
+    this.tinta(this.c2, colore);
+    this.c1.copy(this.c2);
+    for (let i = 0; i < quante; i++) {
+      const seme = this.rnd();
+      let a = giro + (i / quante) * 6.28 + (this.rnd() - 0.5) * 0.7, px = x + Math.sin(a) * 0.15, pz = z + Math.cos(a) * 0.15;
+      const passo = (r / 4) * (0.7 + this.rnd() * 0.6), inizio = this.rnd() * 0.08;
+      for (let k = 0; k < 4; k++) {
+        a += (this.rnd() - 0.5) * 1.7;
+        const sx = Math.sin(a), sz = Math.cos(a);
+        this.filo(px, 0.1, pz, px + sx * passo, 0.1, pz + sz * passo, 0.05 - k * 0.012, 0.2, inizio + k * 0.022, seme);
+        px += sx * passo;
+        pz += sz * passo;
+      }
+    }
   }
 
   /** Una scheggia di luce: dove, verso dove (vettore qualsiasi), quanto lunga, larga e veloce. */
-  scheggia(x: number, y: number, z: number, vx: number, vy: number, vz: number, lunga: number, larga: number, vita: number, colore: string, ritardo = 0, cade = 0) {
+  scheggia(x: number, y: number, z: number, vx: number, vy: number, vz: number, lunga: number, larga: number, vita: number, colore: THREE.ColorRepresentation, ritardo = 0, cade = 0) {
     this.v.set(vx, vy, vz);
     const sp = this.v.length() || 1;
     this.v.divideScalar(sp);
-    this.c1.set(colore).lerp(BIANCO, 0.6).multiplyScalar(1.4);
-    this.c2.set(colore);
+    this.tinta(this.c2, colore);
+    this.c1.copy(this.c2);
     this.strato(FORMA.lente, x, y, z, 0, this.v, this.v, lunga, sp * vita, cade, ritardo, vita * 0.3, vita * 0.7, larga, 0, 1, 0.4, this.c1, this.c2);
   }
 
@@ -452,7 +575,6 @@ export class Fendenti {
       l.set(cd * Math.cos(incl), Math.sin(incl), -sd * Math.cos(incl));
       if (tipo === 'affondo') {
         this.strato(FORMA.affondo, o.x, y, o.z, quota, f, l, r, 0, 0, rit, dur, erode, largo * (0.8 + 0.5 * peso), peso, 1, 0.15, this.c1, this.c2);
-        if (!this.leggero) this.strato(FORMA.soffio, o.x, y, o.z, quota, f, l, r * 1.08, 0, 0, rit + 0.015, dur * 1.2, erode * 1.3, largo * (0.75 + 0.6 * peso), peso, 0.42, 0, this.c3, this.c3);
       } else this.strato(FORMA.frusta, o.x, y, o.z, quota, f, l, r, senso, 0, rit, dur, erode, largo, peso, 1, 0.15, this.c1, this.c2);
       const n = Math.round((3 + 6 * peso) * (this.leggero ? 0.5 : 1));
       for (let i = 0; i < n; i++) {
@@ -461,7 +583,6 @@ export class Fendenti {
       }
       if (!o.muto) {
         // in punta: la linea corre avanti e, per la frusta, lo schiocco
-        this.c2.copy(BIANCO).multiplyScalar(1.8);
         this.strato(FORMA.lente, o.x + f.x * r, y + f.y * r, o.z + f.z * r, quota, f, l, r * (0.3 + 0.25 * peso), 0.5, 0, rit + dur * 0.7, 0.05, 0.1, 0.03 + 0.02 * peso, 0, 1, 0.5, this.c2, this.c2);
         if (tipo === 'frusta') this.impatto({ x: o.x + f.x * r, y: y, z: o.z + f.z * r, dir: o.dir, colore: o.colore, peso: peso * 0.7, critico, ritardo: rit + dur * 0.85 });
       }
@@ -488,7 +609,8 @@ export class Fendenti {
     const da = centro - (senso * arco) / 2;
     const forma = tipo === 'artigli' ? FORMA.solchi : FORMA.colpo;
     this.strato(forma, o.x, y, o.z, quota, f, l, r, senso * arco, da, rit, dur, erode, largo, peso, 1, 0.08, this.c1, this.c2);
-    if (!this.leggero && tipo !== 'artigli') this.strato(FORMA.vento, o.x, y, o.z, quota, f, l, r, senso * arco, da, rit + 0.01, dur * 1.1, erode * 0.8, largo, peso, 0.34 + 0.1 * peso, 0, this.c3, this.c3);
+    // l'eco: più stretta e più scura, appena dentro e un attimo dopo
+    if (!this.leggero && tipo !== 'artigli') this.strato(FORMA.colpo, o.x, y, o.z, quota, f, l, r * 0.76, senso * arco * 0.86, da + senso * arco * 0.08, rit + 0.02, dur * 1.05, erode * 0.8, largo * 0.32, 0, 1, 1, this.c1, this.c2);
     // faville: ci sono già quando la lama parte, e corrono nel suo verso
     const n = Math.round((3 + 7 * peso) * (this.leggero ? 0.5 : 1));
     for (let i = 0; i < n; i++) {
@@ -502,7 +624,6 @@ export class Fendenti {
     const ca = Math.cos(ac), sa = Math.sin(ac), q = r * 0.93;
     v.set((-f.x * sa + l.x * ca) * senso, (-f.y * sa + l.y * ca) * senso, (-f.z * sa + l.z * ca) * senso);
     const passa = Math.min(1, Math.max(0, ((ac - da) * senso) / arco));
-    this.c2.copy(BIANCO).multiplyScalar(1.9);
     this.strato(FORMA.lente, o.x + (f.x * ca + l.x * sa) * q, y + (f.y * ca + l.y * sa) * q, o.z + (f.z * ca + l.z * sa) * q, quota, v, v, r * (0.55 + 0.45 * peso), r * 0.6, 0, rit + dur * passa * 0.8, 0.055, 0.1, 0.028 + 0.022 * peso, 0, 1, 0.5, this.c2, this.c2);
   }
   private tmp = new THREE.Vector3();
@@ -525,4 +646,51 @@ export class Fendenti {
       this.strato(FORMA.lente, o.x + v.x * 0.15, y + v.y * 0.15, o.z + v.z * 0.15, 0, v, v, 0.08 + this.rnd() * 0.12 * (1 + peso), (0.6 + this.rnd() * 0.9) * (0.7 + peso * 0.7), 2.5, rit, vita2 * 0.3, vita2 * 0.7, 0.016 + 0.01 * peso, 0, 1, 0.5, this.c1, this.c2);
     }
   }
+}
+
+/** Materiale a pixel per le particelle: luce = dischetti a due gradini, sbuffo = nuvola con ombra e retino. */
+export function materialePixel(sbuffo: boolean): THREE.ShaderMaterial {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uPx: PX },
+    vertexShader: /* glsl */ `
+      uniform vec2 uPx;
+      varying vec2 vUv;
+      varying vec3 vCol;
+      varying float vVivo;
+      void main() {
+        vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        float lato = length(instanceMatrix[0].xyz) * ${sbuffo ? '1.0' : '0.62'};
+        // mai più piccola di un pixel dell'effetto, o sparirebbe a tratti
+        lato = max(lato, uPx.y * 2.0 * -mv.z / projectionMatrix[1][1] * 1.05);
+        vUv = position.xy * 2.0;
+        vCol = instanceColor;
+        vVivo = length(instanceMatrix[2].xyz);
+        mv.xy += position.xy * lato * 1.3;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec2 uPx;
+      varying vec2 vUv;
+      varying vec3 vCol;
+      varying float vVivo;
+      ${RETINO}
+      void main() {
+        vec2 cella = floor(gl_FragCoord.xy / uPx.x), salto = (cella + 0.5) * uPx.x - gl_FragCoord.xy;
+        vec2 q = (vUv + dFdx(vUv) * salto.x + dFdy(vUv) * salto.y) * 1.3;
+        float r = length(q);
+        if (r > 1.0) discard;
+        ${
+          sbuffo
+            ? `if (vVivo * 1.05 - r * 0.45 <= retino4(cella)) discard;
+        gl_FragColor = vec4(vCol * (q.y - q.x * 0.5 > 0.15 ? 1.1 : 0.62), 1.0);`
+            : `gl_FragColor = vec4(r < 0.5 ? mix(vCol, vec3(dot(vCol, vec3(0.5))), 0.35) * 1.35 : vCol, 1.0);`
+        }
+      }`,
+    transparent: true,
+    blending: THREE.NoBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  m.userData.steady = true;
+  return m;
 }
