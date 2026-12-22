@@ -11,6 +11,20 @@ import { portrait } from '../render/portraits';
 import { coinIcon, fmt, h } from './dom';
 import { deltaPop, rollCounter } from './coinfx';
 
+/** misure delle scritte già viste: cambiano solo col testo o con la classe */
+const MISURE = new WeakMap<HTMLElement, { k: string; w: number; h: number }>();
+function rettangolo(e: HTMLElement & { posto?: { x: number; y: number } }): DOMRect {
+  if (!e.posto) return e.getBoundingClientRect();
+  const k = e.className + e.textContent;
+  let m = MISURE.get(e);
+  if (!m || m.k !== k) {
+    const r = e.getBoundingClientRect();
+    if (!r.width) return r;
+    MISURE.set(e, (m = { k, w: r.width, h: r.height }));
+  }
+  return new DOMRect(e.posto.x - m.w / 2, e.posto.y - m.h, m.w, m.h);
+}
+
 export interface HudHandlers {
   pause(): void;
   journal(): void;
@@ -995,6 +1009,9 @@ export class Hud {
   }
 
   private fixedT = 1;
+  private turno = 0;
+  /** dove sta adesso il segno della missione */
+  private pinQui: DOMRect | null = null;
   private fixed: DOMRect[] = [];
 
   /**
@@ -1027,7 +1044,8 @@ export class Hud {
       }
       const els = [this.plate, this.questEl, this.blessEl, this.bossWrap, this.useBtn, ...Array.from(this.el.querySelectorAll<HTMLElement>('.hud-right > *')), this.seasonEl, this.el.querySelector('.hud-team'), this.el.querySelector('.hud-abilities')];
       this.fixed = els.filter(vis).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-      const placed = [...this.fixed];
+      // in due: gli avvisi grandi girano al largo dei nomi sopra i due eroi
+      const placed = [...this.fixed, ...Array.from(document.querySelectorAll<HTMLElement>('.coop-tag')).filter(vis).map((e) => e.getBoundingClientRect())];
       const W = window.innerWidth;
       const free = (r: DOMRect, dy: number) => r.top + dy > 2 && !placed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       // le scritte di passaggio, dalla più importante: si spostano in su (o in giù) finché non c'è posto
@@ -1060,12 +1078,15 @@ export class Hud {
       }
       this.fixed = placed;
     }
+    // i nomi si guardano a ogni fotogramma (sono conti e basta); segno della missione e numeri uno sì e
+    // uno no: quelli vanno misurati, e misurare costa
+    this.turno ^= 1;
     // nomi sopra NPC e botteghe: i più vicini al centro dello schermo vincono
     const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label, .shop-label')).filter((e) => !e.hidden);
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
     const rects = labels.map((e) => {
-      const r = e.getBoundingClientRect();
+      const r = rettangolo(e);
       return { e, r, d: Math.hypot((r.left + r.right) / 2 - cx, (r.top + r.bottom) / 2 - cy) };
     });
     rects.sort((a, b) => a.d - b.d);
@@ -1074,7 +1095,10 @@ export class Hud {
     // il segno della missione ha la precedenza su nomi e numeri, ma non copre i pannelli
     // né i nomi dei luoghi: scivola in giù (o in su) finché trova posto, altrimenti si nasconde
     const pin = document.querySelector<HTMLElement>('.quest-pin');
-    if (pin && !pin.hidden) {
+    if (pin && !pin.hidden && this.turno) {
+      if (this.pinQui) taken.push(this.pinQui);
+    } else if (pin && !pin.hidden) {
+      this.pinQui = null;
       pin.style.translate = '';
       const r = pin.getBoundingClientRect();
       const clash = (dy: number) => this.fixed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
@@ -1096,7 +1120,7 @@ export class Hud {
       else {
         pin.style.visibility = '';
         if (dy) pin.style.translate = `0 ${dy}px`;
-        taken.push(new DOMRect(r.left, r.top + dy, r.width, r.height));
+        taken.push((this.pinQui = new DOMRect(r.left, r.top + dy, r.width, r.height)));
       }
     }
     const hits = (r: DOMRect, dy: number, m: number) => taken.some((o) => r.left < o.right + m && r.right > o.left - m && r.top + dy < o.bottom + m && r.bottom + dy > o.top - m);
@@ -1119,6 +1143,7 @@ export class Hud {
       } else e.dataset.flip = '0';
       if (!e.classList.contains('covered')) taken.push(r);
     }
+    if (this.turno) return;
     // numeri del danno e scritte nel mondo: i più nuovi salgono sopra gli altri, mai sotto un pannello
     const floaters = Array.from(document.querySelectorAll<HTMLElement>('.floater')).reverse();
     for (const f of floaters) {

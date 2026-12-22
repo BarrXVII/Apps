@@ -179,6 +179,14 @@ function at3<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T
   return o;
 }
 
+/** Mette una scritta col piede in (x, y). I numeri restano sull'elemento: chi controlla che le scritte non si
+ *  tocchino (hud.ts) li legge da lì, senza costringere il browser a rifare l'impaginazione a ogni fotogramma. */
+function posaScritta(el: HTMLElement & { posto?: { x: number; y: number } }, x: number, y: number) {
+  (el.posto ??= { x: 0, y: 0 }).x = x;
+  el.posto.y = y;
+  el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+}
+
 /** Segna una risorsa come condivisa: `disposeTree` non la libera. */
 function shared<T extends { userData: Record<string, unknown> }>(r: T): T {
   r.userData.shared = true;
@@ -1791,7 +1799,7 @@ export class GameView {
       }
       this.tmp.set(sl.x, 2.75, sl.z).project(this.camera);
       sl.el.hidden = this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
-      sl.el.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
+      posaScritta(sl.el, (this.tmp.x * 0.5 + 0.5) * W, (-this.tmp.y * 0.5 + 0.5) * H);
     }
     let folla = 0;
     this.giro ^= 1;
@@ -1868,7 +1876,7 @@ export class GameView {
       const off = hidden || this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
       n.label.hidden = off || (dd > 9 && !n.mark);
       if (!n.label.hidden) {
-        n.label.style.transform = `translate(${((this.tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-this.tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
+        posaScritta(n.label, (this.tmp.x * 0.5 + 0.5) * W, (-this.tmp.y * 0.5 + 0.5) * H);
         n.label.classList.toggle('far', dd > 4);
       }
     }
