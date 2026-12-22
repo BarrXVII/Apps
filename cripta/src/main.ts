@@ -1,5 +1,5 @@
 import { MERCANTI, cosaVende, type MercanteShopId } from "./game/mercanti";
-import { piuRaro, usaEsca } from "./game/esche";
+import { piuRaro, quanteEsche, usaEsca } from "./game/esche";
 import { AVAMPOSTI, avampostoAt, distanza, nomePietra, piuVicino, type AvampostoDef } from "./game/avamposti";
 import { armaKey } from "./game/forge";
 import { Cavalli } from './cavalli';
@@ -4596,6 +4596,7 @@ function startFishing(scelto?: string) {
     fish,
     window: Math.min(0.42, fishWindow(fish, kg) * esca.zona),
     attesa: esca.attesa,
+    esca: esca.esca ? `all’amo: ${esca.esca.name} (ne restano ${quanteEsche(profile, esca.esca.id)})` : undefined,
     big: sizeK(fish, kg),
     largo: !!world.hero.nave,
     done: (ok) => {
