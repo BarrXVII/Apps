@@ -1157,8 +1157,13 @@ export class Hud {
       if (r.width === 0) continue;
       let dy = NaN;
       let dx = 0;
-      for (let i = 0; i < 4; i++) {
-        const d = -i * (r.height * 0.8);
+      // le parole (la voce di un boss, un avviso) cercano posto anche più in basso e non escono mai dallo
+      // schermo: spinte sopra il nome del boss restavano tagliate a metà
+      const parole = f.classList.contains('info');
+      const passi = parole ? [0, -1, -2, 1, 2, 3, 4, 5] : [0, -1, -2, -3];
+      for (const i of passi) {
+        const d = i * (r.height * 0.8);
+        if (parole && r.top + d < 3) continue;
         if (!hits(r, d, 0)) {
           dy = d;
           break;
