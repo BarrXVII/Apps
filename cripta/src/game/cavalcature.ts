@@ -156,7 +156,7 @@ export interface RideWorld {
   heal(u: Unit, n: number, show?: boolean): void;
   damage(src: Unit | null, tgt: Unit, base: number, o?: { canCrit?: boolean; poise?: number }): number;
   push(src: { x: number; z: number }, u: Unit, amount: number): void;
-  buffSum(u: Unit, key: 'spd'): number;
+  buffSum(u: Unit, key: 'spd' | 'gal'): number;
   solidAt(x: number, z: number): boolean;
   team: HeroSlot[];
 }
@@ -361,7 +361,7 @@ export function rideStep(w: RideWorld, h: Unit, dt: number): boolean {
   const mx = fermo ? 0 : w.input.mx;
   const mz = fermo ? 0 : w.input.mz;
   const ml = Math.min(1, Math.hypot(mx, mz));
-  let vmax = def.vel * (1 + w.buffSum(h, 'spd') * 0.5) * (h.slow > 0 ? 1 - h.slowAmt : 1);
+  let vmax = def.vel * (1 + w.buffSum(h, 'spd') * 0.5 + w.buffSum(h, 'gal')) * (h.slow > 0 ? 1 - h.slowAmt : 1);
   if (m.id === 'destriero' && isOverworld(w.d) && onRoad(w.d, h.x, h.z)) vmax *= 1.12;
   let vt = 0;
   if (ml > 0.1) {

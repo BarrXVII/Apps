@@ -18,6 +18,7 @@
 // - `ricorda` (facoltativa) salva due parole del momento (squadra, tempo, peso): il testo le riceve in `v.x`.
 // - `testo` si calcola quando si sfoglia: si può riscrivere anche per le pagine già salvate.
 // - una regola o un argomento sconosciuti restano nel salvataggio ma non si mostrano.
+import { AVAMPOSTO_BY_ID } from './avamposti';
 import { BARRU } from './barru';
 import { DAYS_PER_SEASON, FESTA_BY_ID, SEASONS, calendarAt, dayIndex, type FestaId } from './calendar';
 import { MOUNT_BY_ID, type MountId } from './cavalcature';
@@ -306,10 +307,10 @@ export const REGOLE: Regola[] = [
   {
     id: 'pietra',
     cap: 'luoghi',
-    trova: (p) => p.pietre.filter((r) => REGIONS[r as RegionId]),
+    trova: (p) => p.pietre.filter((r) => REGIONS[r as RegionId] || AVAMPOSTO_BY_ID[r]),
     testo: ([r]) => {
-      const d = REGIONS[r as RegionId];
-      return d ? { titolo: d.name, testo: RIGA_PIETRA[d.id] ?? 'Ho svegliato la pietra del viaggio: da oggi so come tornare qui.', icona: { px: 'sole' } } : null;
+      const d = REGIONS[r as RegionId], a = AVAMPOSTO_BY_ID[r];
+      return d || a ? { titolo: a?.name ?? d.name, testo: a?.diario ?? RIGA_PIETRA[d?.id] ?? 'Ho svegliato la pietra del viaggio: da oggi so come tornare qui.', icona: { px: 'sole' } } : null;
     },
   },
   // ── mare ──
@@ -649,14 +650,15 @@ export function dataDi(t: number): string {
   return `${SEASONS[c.season].name}, giorno ${c.dayInSeason} di ${DAYS_PER_SEASON} · anno ${c.year}`;
 }
 
-/** Versione del calendario: 2 = stagioni di due giorni (prima erano di sette). */
-export const CAL_V = 2;
-/** Le pagine di un salvataggio col calendario lungo: la data resta quella che si leggeva allora. */
-export function dateFerme(d: Diario): void {
+/** Versione del calendario: 3 = stagioni di cinque giorni (la 2 di due, prima ancora di sette). */
+export const CAL_V = 3;
+/** Le pagine di un salvataggio con un altro calendario: la data resta quella che si leggeva allora. */
+export function dateFerme(d: Diario, calV?: number): void {
+  const n = calV === 2 ? 2 : 7;
   for (const v of d.voci) {
     if (v.t < 0 || v.d) continue;
     const g = dayIndex(v.t);
-    v.d = `${SEASONS[SEASON_IDS[Math.floor((g % 28) / 7)]].name}, giorno ${((g % 28) % 7) + 1} di 7 · anno ${Math.floor(g / 28) + 1}`;
+    v.d = `${SEASONS[SEASON_IDS[Math.floor((g % (n * 4)) / n)]].name}, giorno ${(g % n) + 1} di ${n} · anno ${Math.floor(g / (n * 4)) + 1}`;
   }
 }
 

@@ -503,6 +503,50 @@ Object.assign(DRAW, {
 });
 
 /** L'icona di un oggetto come immagine (data URL), disegnata una volta sola. */
+// ── specialità, esche e attrezzi degli avamposti ──
+const cartoccio = (px: Px, c: string, roba: string[]) => {
+  blob(px, [[7, 3, 12], [8, 3, 12], [9, 4, 11], [10, 4, 11], [11, 5, 10], [12, 5, 10], [13, 6, 9], [14, 7, 8]], c);
+  // un mucchietto dorato che trabocca: ogni pezzo ha il suo filo di luce
+  roba.forEach((q, i) => {
+    const x = 3 + i * 2, y = 4 + (i % 2);
+    for (let v = 0; v < 3; v++) for (let u = 0; u < 3; u++) px(x + u, y + v, v === 0 ? shade(q, 0.3) : v === 2 ? shade(q, -0.25) : q);
+  });
+};
+const collare = (px: Px, c: string) => {
+  for (let y = 1; y < 13; y++) for (let x = 1; x < 15; x++) {
+    const d = Math.hypot((x - 7.5) / 6.4, (y - 6.3) / 5.2);
+    if (d < 1.02 && d > 0.62) px(x, y, d > 0.9 ? shade(c, -0.4) : y > 7 ? shade(c, 0.3) : c);
+  }
+  for (const [y, a, b] of [[10, 6, 9], [11, 6, 9], [12, 6, 9], [13, 7, 8]]) for (let x = a; x <= b; x++) px(x, y, y > 11 ? '#c8961e' : '#ffd95a');
+};
+Object.assign(DRAW, {
+  'focaccia-spighe': (px: Px) => { plate(px, '#e0a94e', '#fff0b0'); for (let i = 0; i < 4; i++) px(5 + i * 2, 7, '#fff0b0'); },
+  'castagne-tronco': (px: Px) => { blob(px, [[8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 2, 13], [12, 3, 12], [13, 3, 12]], '#6e4a2c'); for (const [x, y] of [[4, 5], [8, 4], [10, 6], [6, 7]]) blob(px, [[y, x, x + 2], [y + 1, x, x + 2]], '#8a3a22'); px(5, 9, '#ff9a3a'); px(9, 9, '#ff9a3a'); },
+  'infuso-giunco': (px: Px) => { mug(px, '#9fbf4a', '#d8ccb0'); px(6, 2, '#7ac04a'); px(7, 1, '#7ac04a'); px(8, 2, '#9fe07a'); },
+  'pane-veglia': (px: Px) => { blob(px, [[4, 5, 10], [5, 3, 12], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 4, 11], [12, 6, 9]], '#c89a5a'); for (let i = 4; i < 12; i++) { px(i, 8, '#f8ecd0'); px(7, i, '#f8ecd0'); } },
+  'peperone-brace': (px: Px) => { blob(px, [[4, 4, 11], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 4, 11], [10, 4, 11], [11, 5, 10], [12, 6, 9]], '#e0382a'); blob(px, [[1, 8, 9], [2, 7, 8], [3, 6, 9]], '#5a8a3a'); for (const [x, y] of [[6, 5], [7, 4], [9, 5], [8, 6]]) px(x, y, '#ffb03a'); },
+  'datteri-oasi': (px: Px) => { for (const [x, y] of [[3, 6], [8, 5], [5, 10], [10, 9]]) blob(px, [[y - 1, x + 1, x + 2], [y, x, x + 3], [y + 1, x, x + 3], [y + 2, x + 1, x + 2]], '#8a4422'); for (let i = 0; i < 5; i++) px(7 + (i % 2), 1 + i, '#6a9a4a'); },
+  'zuppa-focolare': (px: Px) => { plate(px, '#d8843a', '#ffe27a'); px(5, 3, '#e8f0f8'); px(6, 2, '#e8f0f8'); px(9, 3, '#e8f0f8'); px(10, 2, '#e8f0f8'); px(9, 7, '#8ab04a'); },
+  'spiedo-viola': (px: Px) => { for (let i = 0; i < 14; i++) px(1 + i, 14 - i, '#e8d8b0'); for (const q of [3, 6, 9]) blob(px, [[13 - q - 1, q, q + 2], [13 - q, q - 1, q + 3], [14 - q, q, q + 2]], q === 6 ? '#c88ae0' : '#8a4ab0'); },
+  'fritto-molo': (px: Px) => { cartoccio(px, '#f0e4c8', ['#e0a03c', '#c87a2a', '#e8b04a', '#d8902e']); blob(px, [[2, 9, 12], [3, 9, 12]], '#f8e050'); },
+  'zuppa-radici': (px: Px) => { plate(px, '#b8783a', '#e8883a'); px(6, 7, '#e8dcc0'); px(9, 8, '#a04a6a'); px(6, 3, '#e8f0f8'); px(9, 3, '#e8f0f8'); },
+  'te-guado': (px: Px) => { mug(px, '#a8c860', '#7ab8ac'); px(6, 2, '#e8fff8'); px(8, 1, '#e8fff8'); px(7, 11, '#d8e8e4'); },
+  'frittelle-ceppo': (px: Px) => { blob(px, [[10, 1, 14], [11, 1, 14], [12, 2, 13], [13, 2, 13]], '#8a5a34'); for (const [x, y] of [[2, 7], [8, 7], [5, 4]]) blob(px, [[y, x + 1, x + 4], [y + 1, x, x + 5], [y + 2, x + 1, x + 4]], '#d8963c'); px(7, 4, '#ffd75a'); px(8, 6, '#ffd75a'); },
+  biada: (px: Px) => { blob(px, [[4, 5, 10], [5, 4, 11], [6, 3, 12], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 2, 13], [12, 3, 12], [13, 4, 11]], '#b8925a'); for (let i = 0; i < 5; i++) { px(5 + i, 3 - (i % 2), '#f0d070'); px(5 + i, 4 - (i % 2), '#d8b04a'); } px(7, 9, '#7a5a2a'); px(8, 9, '#7a5a2a'); },
+  'esca-verme': (px: Px) => { for (const [x, y] of [[3, 10], [4, 9], [5, 8], [6, 8], [7, 9], [8, 10], [9, 10], [10, 9], [11, 8], [11, 7], [10, 6]]) { px(x, y, '#e08a7a'); px(x, y + 1, '#b8584a'); } px(10, 5, '#e08a7a'); },
+  'esca-lucciola': (px: Px) => { blob(px, [[7, 5, 10], [8, 4, 11], [9, 4, 11], [10, 5, 10], [11, 6, 9]], '#d8ff6a'); blob(px, [[4, 6, 9], [5, 5, 10], [6, 5, 10]], '#4a3a2a'); for (const [x, y] of [[2, 4], [3, 5], [12, 5], [13, 4]]) px(x, y, '#cfe8f0'); for (const [x, y] of [[2, 10], [13, 11], [7, 14]]) px(x, y, '#f4ffc0'); },
+  'lenza-seta': (px: Px) => { blob(px, [[3, 2, 13], [4, 3, 12]], '#8a5a34'); blob(px, [[5, 4, 11], [6, 4, 11], [7, 4, 11], [8, 4, 11], [9, 4, 11], [10, 4, 11]], '#7fe0d8'); blob(px, [[11, 3, 12], [12, 2, 13]], '#8a5a34'); for (let i = 0; i < 4; i++) px(12, 6 + i, '#c8fff8'); px(13, 10, '#c8fff8'); },
+  'collare': (px: Px) => collare(px, '#7a4a22'),
+  'collare-borchie': (px: Px) => collare(px, '#4a4044'),
+  'bandana-rossa': (px: Px) => collare(px, '#c0242c'),
+  'bandana-blu': (px: Px) => collare(px, '#26407a'),
+  mappa: (px: Px) => { blob(px, [[3, 2, 13], [4, 2, 13], [5, 2, 13], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 2, 13], [12, 2, 13]], '#e0cc98'); for (let i = 0; i < 3; i++) { px(9 + i, 5 + i, '#c82a22'); px(11 - i, 5 + i, '#c82a22'); } for (const [x, y] of [[4, 10], [5, 9], [6, 9], [7, 8]]) px(x, y, '#7a5a34'); },
+  bocconcino: (px: Px) => {
+    for (let i = 0; i < 7; i++) for (const q of [0, 1, 2]) px(5 + i + (q === 2 ? 1 : 0), 10 - i + (q === 1 ? 1 : 0), q === 1 ? '#b89a68' : '#f4e6c4');
+    for (const [x, y] of [[2, 9], [4, 12], [10, 2], [12, 4]]) for (let v = 0; v < 3; v++) for (let u = 0; u < 3; u++) if ((u + v) % 4 || u === v) px(x + u, y + v, v === 2 ? '#c8aa78' : '#fff2d4');
+  },
+});
+
 export function itemIcon(id: string): string {
   const hit = cache.get(id);
   if (hit) return hit;

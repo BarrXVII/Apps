@@ -4,6 +4,8 @@
 import type { AttackKind, Rarity, Stats, Weapon } from './heroes';
 import type { RegionId } from './overworld';
 import type { Forged } from './forge';
+import type { AvampostoId } from './avamposti';
+import { ARMI_AVAMPOSTI, DONI, type DonoId, type Sagoma } from './armi-avamposti';
 
 export interface ArmaDef {
   id: string;
@@ -11,6 +13,8 @@ export interface ArmaDef {
   cls: AttackKind;
   /** modello 3D usato in mano all'eroe */
   look: Weapon;
+  /** modello tutto suo (armi degli avamposti): `look` resta il modo di impugnarla e di colpire */
+  sagoma?: Sagoma;
   rarity: Rarity;
   /** colore delle parti luminose (lama, gemma) */
   glow?: string;
@@ -27,13 +31,15 @@ export interface ArmaDef {
   burn?: boolean;
   /** i colpi rallentano di questa frazione */
   slow?: number;
+  /** dono dell'avamposto: scatta ogni pochi colpi a segno (vedi armi-avamposti.ts) */
+  dono?: DonoId;
   lore: string;
   /** grado, elemento e gemme dati alla forgia (solo nelle armi forgiate, vedi forge.ts) */
   forge?: Forged;
   /** chiave dell'arma forgiata (id + forgia): cambia quando la si forgia, così il modello si rifà */
   key?: string;
   /** dove si trova */
-  from: { kind: 'forziere'; region: RegionId } | { kind: 'boss'; boss: string } | { kind: 'altare'; landmark: string } | { kind: 'negozio'; price: number; fame: number } | { kind: 'segreto'; place: string };
+  from: { kind: 'forziere'; region: RegionId } | { kind: 'boss'; boss: string } | { kind: 'altare'; landmark: string } | { kind: 'negozio'; price: number; fame: number } | { kind: 'segreto'; place: string } | { kind: 'avamposto'; posto: AvampostoId; price: number; fame: number };
 }
 
 export const CLASS_LABEL: Record<AttackKind, string> = { mischia: 'Mischia', freccia: 'Tiro', dardo: 'Magia' };
@@ -96,6 +102,8 @@ export const ARMI: ArmaDef[] = [
   { id: 'bastone-eremita', name: 'Bastone dell’eremita', cls: 'dardo', look: 'bastone-vento', rarity: 'epica', glow: '#ffcf8a', trim: '#5a4a3a', atk: 0.25, hp: 0.12, rate: 0.06, lore: 'Nodoso, storto, saggio. Sa di fumo e di pazienza.', from: { kind: 'segreto', place: 'eremita' } },
   { id: 'sciabola-nebbie', name: 'Sciabola delle nebbie', cls: 'mischia', look: 'katana', rarity: 'leggendaria', glow: '#9ff0e4', trim: '#c8a040', atk: 0.33, rate: 0.1, crit: 0.08, lore: 'Il capitano la piantò nella terra dell’isola e non la riprese più. La lama è sempre umida di nebbia.', from: { kind: 'segreto', place: 'Isola Senza Nome' } },
   { id: 'arco-lunare', name: 'Arco lunare', cls: 'freccia', look: 'arco', rarity: 'leggendaria', glow: '#d8e4ff', trim: '#8a7ad8', atk: 0.34, crit: 0.1, rate: 0.08, lore: 'Si tende solo sotto la luna o la pioggia. Le frecce lasciano una scia d’argento.', from: { kind: 'segreto', place: 'cerchio-lunare' } },
+  // ───── avamposti alleati (si comprano solo lì) ─────
+  ...ARMI_AVAMPOSTI,
 ];
 
 export const ARMA_BY_ID: Record<string, ArmaDef> = Object.fromEntries(ARMI.map((a) => [a.id, a]));
@@ -132,6 +140,7 @@ export function weaponPerks(a: ArmaDef): string[] {
   if (a.lifesteal) p.push(`Furto di vita ${Math.round(a.lifesteal * 100)}%`);
   if (a.burn) p.push('I colpi incendiano');
   if (a.slow) p.push(`I colpi rallentano del ${Math.round(a.slow * 100)}%`);
+  if (a.dono) p.push(`${DONI[a.dono].name}: ${DONI[a.dono].desc}`);
   const el = a.forge?.el;
   if (el) p.push(ELEM_SHORT[el]);
   return p;
@@ -140,5 +149,5 @@ export function weaponPerks(a: ArmaDef): string[] {
 /** Punteggio grezzo per confrontare due armi. */
 export function weaponScore(a: ArmaDef | undefined): number {
   if (!a) return 0;
-  return a.atk + (a.hp ?? 0) * 0.6 + (a.rate ?? 0) * 0.9 + (a.crit ?? 0) * 1.2 + (a.lifesteal ?? 0) * 1.5 + (a.burn ? 0.06 : 0) + (a.slow ?? 0) * 0.2 + (a.forge?.el ? 0.06 : 0);
+  return a.atk + (a.hp ?? 0) * 0.6 + (a.rate ?? 0) * 0.9 + (a.crit ?? 0) * 1.2 + (a.lifesteal ?? 0) * 1.5 + (a.burn ? 0.06 : 0) + (a.slow ?? 0) * 0.2 + (a.dono ? 0.06 : 0) + (a.forge?.el ? 0.06 : 0);
 }

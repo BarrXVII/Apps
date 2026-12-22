@@ -236,7 +236,7 @@ export const HERO_KITS: UniqueDef[] = [
   K('zaira', { id: 'lama-duna', name: 'Lama di duna', desc: '', shape: 'cono', style: 'sabbia', color: '#ffe0a0', pose: 'turbine', charge: 0, mul: 1.5, r: 3, bleed: 2 }),
   // Thalassa
   K('thalassa', { id: 'vortice-abissale', name: 'Vortice abissale', desc: '', shape: 'pioggia', style: 'acqua', color: '#2ab8ff', pose: 'invoca', charge: 0.7, mul: 0.5, r: 3, t: 3, pull: 4, slow: 1 }),
-  K('thalassa', { id: 'kraken', name: 'Risveglio del Kraken', desc: '', shape: 'anello', style: 'acqua', color: '#3ad8ff', pose: 'schianto', charge: 1.0, mul: 2.4, r: 5, stun: 1.6, shield: 0.4 }),
+  K('thalassa', { id: 'kraken', name: 'Risveglio del Kraken', desc: '', shape: 'anello', style: 'acqua', color: '#3ad8ff', pose: 'schianto', charge: 1.0, mul: 5, r: 5, stun: 1.6, shield: 0.4 }),
   K('thalassa', { id: 'colpo-marea', name: 'Colpo di marea', desc: '', shape: 'cono', style: 'acqua', color: '#7ae8ff', pose: 'schianto', charge: 0, mul: 1.6, r: 3.2, push: 1.5 }),
   // Elios
   K('elios', { id: 'raggio-solare', name: 'Raggio solare', desc: '', shape: 'linea', style: 'sacro', color: '#ffe066', pose: 'tiro', charge: 0.7, mul: 2.4, r: 11, burn: 2 }),

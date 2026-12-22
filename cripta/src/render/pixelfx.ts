@@ -33,7 +33,7 @@
  * Se una pagina non c'e' ancora l'effetto si salta e la pagina si carica per la volta dopo: mai un'attesa in lotta.
  */
 import * as THREE from 'three';
-import { PX, RETINO } from './grana';
+import { PX, PXO, RETINO } from './grana';
 import { INDICE_FX, LATO_FX, PAGINE_FX, type RigaFx } from './pixelfx-indice';
 
 export type NomeFx = keyof typeof INDICE_FX;
@@ -77,6 +77,7 @@ const COLONNE = 64;
 const MODO = { cartello: 0, terra: 1, fronte: 2, brucia: 3 } as const;
 
 const VERT = /* glsl */ `
+uniform vec2 uPxO; // dove comincia la griglia (grana.ts)
 uniform vec2 uPx; // lato del quadretto comune: punti, frazione dell'altezza
 attribute vec4 iP; // punto, spinta verso la camera
 attribute vec4 iR; // riquadro nel foglio
@@ -131,7 +132,7 @@ void main() {
     // e l'ancora cade sullo spigolo di un quadretto
     vec4 o = projectionMatrix * viewMatrix * vec4(iP.xyz, 1.0);
     vec2 passi = vec2(uPx.y * 2.0 * projectionMatrix[0][0] / projectionMatrix[1][1], uPx.y * 2.0);
-    vec2 ndc = (o.xy / o.w + 1.0) / passi;
+    vec2 ndc = (o.xy / o.w + 1.0) / passi - uPxO / uPx.x;
     gl_Position.xy += (floor(ndc + 0.5) - ndc) * passi * gl_Position.w;
   }
 }`;
@@ -141,7 +142,6 @@ precision highp float;
 precision highp sampler2DArray;
 uniform sampler2DArray uFogli;
 uniform sampler2D uTav;
-uniform vec2 uPx;
 varying vec2 vT;
 flat varying vec4 vR;
 flat varying vec4 vQ;
@@ -152,7 +152,7 @@ ${RETINO}
 float cas(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   // tutto si legge al centro del quadretto comune: i pixel hanno la stessa grandezza ovunque
-  vec2 cella = floor(gl_FragCoord.xy / uPx.x), salto = (cella + 0.5) * uPx.x - gl_FragCoord.xy;
+  vec2 cella = quadretto(), salto = alCentro(cella);
   vec2 T = vT + dFdx(vT) * salto.x + dFdy(vT) * salto.y, L = vL + dFdx(vL) * salto.x + dFdy(vL) * salto.y;
   if (vQ.z < 1.5) {
     if (T.x < vR.x || T.y < vR.y || T.x >= vR.x + vR.z || T.y >= vR.y + vR.w) discard;
@@ -393,7 +393,7 @@ export class PixFx {
     this.tav.needsUpdate = true;
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
-      uniforms: { uFogli: { value: this.fogli }, uTav: { value: this.tav }, uPx: PX },
+      uniforms: { uFogli: { value: this.fogli }, uTav: { value: this.tav }, uPx: PX, uPxO: PXO },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     });

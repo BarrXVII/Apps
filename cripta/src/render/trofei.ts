@@ -189,7 +189,7 @@ export function salaTrofei(s: SalaData | undefined): THREE.Group {
         const a = ARMA_BY_ID[list[i]];
         if (!a) continue;
         // solo l'arma: lo scudo della mano sinistra resta all'eroe
-        const w = buildWeapon({ look: a.look, glow: a.glow, trim: a.trim }).obj.children[0];
+        const w = buildWeapon({ look: a.look, sagoma: a.sagoma, glow: a.glow, trim: a.trim }).obj.children[0];
         // tutte alte uguali, dritte contro le assi, con la presa in alto
         const bx = new THREE.Box3().setFromObject(w);
         const sz = bx.getSize(new THREE.Vector3());

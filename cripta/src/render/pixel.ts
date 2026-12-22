@@ -302,8 +302,11 @@ export interface PostLook {
   lift: THREE.Color;
 }
 
-/** righe massime sul lato corto dello schermo (oltre non si distinguono) */
+/** righe massime sul lato corto dello schermo con la qualità Nitida (oltre non si distinguono) */
 const MAX_LINES = 1170;
+/** righe con la qualità Normale: su un telefono sono meno della metà dei pixel, e le scritte restano nitide
+ *  perché non le disegna la scheda grafica */
+const RIGHE_NORMALE = 760;
 /** gradini della risoluzione adattiva */
 const STEPS = [1, 0.82, 0.68, 0.56];
 
@@ -418,7 +421,7 @@ export class PixelPipeline {
     const dpr = Math.min(window.devicePixelRatio || 1, 4);
     const short = Math.min(cssW, cssH) * dpr;
     const el = this.renderer.domElement;
-    if (this.sharp) this.scale = short / Math.min(short, MAX_LINES);
+    if (this.sharp) this.scale = short / Math.min(short, this.detail > 1 ? MAX_LINES : RIGHE_NORMALE);
     else this.scale = Math.max(2, Math.round(short / (400 * this.detail)));
     const tondo = this.sharp ? Math.round : Math.ceil;
     const W = Math.max(1, tondo((cssW * dpr) / this.scale)), H = Math.max(1, tondo((cssH * dpr) / this.scale));
@@ -430,7 +433,7 @@ export class PixelPipeline {
     el.style.imageRendering = this.sharp ? 'auto' : 'pixelated';
     // bordi lisci: dove i pixel sono pochi più campioni per pixel; sui telefoni a risoluzione piena
     // costerebbero troppa memoria e li leviga l'ultimo passaggio
-    const samples = this.sharp && this.renderer.capabilities.isWebGL2 && W * H < 1.3e6 ? 4 : 0;
+    const samples = this.sharp && this.renderer.capabilities.isWebGL2 && W * H < 1e6 ? 4 : 0;
     this.mat.uniforms.liscia.value = this.sharp && !samples ? 1 : 0;
     if (this.rt.samples !== samples) {
       this.rt.dispose();

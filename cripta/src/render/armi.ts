@@ -25,16 +25,16 @@ function sguscio(k: Kit, pts: readonly (readonly [number, number])[], w: number,
   return k.loft(pts.map(([y, x], i) => ({ p: [x, y, z] as V3, w: w * (i === pts.length - 1 ? 0.3 : 1), d: t })), c, m, { seg: 4, a: 0.001, b: 0.001 });
 }
 /** impugnatura fasciata, da y0 (in alto) a y1 */
-function presa(k: Kit, y0: number, y1: number, r: number, c = LEATHER, z = 0) {
+export function presa(k: Kit, y0: number, y1: number, r: number, c = LEATHER, z = 0) {
   const n = 7;
   return k.loft(Array.from({ length: n }, (_, i) => ({ p: [0, y0 + ((y1 - y0) * i) / (n - 1), z] as V3, w: r * (i % 2 ? 1.14 : 0.92), l: i % 2 ? 1.3 : 0.8 })), c, undefined, { seg: 6 });
 }
 /** ghiera o anello di metallo attorno a un'asta */
-function ghiera(k: Kit, y: number, h: number, r: number, c: string, m: MatOpt = METAL, z = 0) {
+export function ghiera(k: Kit, y: number, h: number, r: number, c: string, m: MatOpt = METAL, z = 0) {
   return k.loft([{ p: [0, y + h / 2, z], w: r * 0.92, l: 0.85 }, { p: [0, y, z], w: r * 1.08, l: 1.2 }, { p: [0, y - h / 2, z], w: r * 0.92 }], c, m, { seg: 8, a: 0.001, b: 0.001 });
 }
 /** asta di legno un po' viva, con la presa di cuoio dove sta la mano */
-function asta(k: Kit, top: number, bottom: number, r: number, c = WOOD) {
+export function asta(k: Kit, top: number, bottom: number, r: number, c = WOOD) {
   const L = top - bottom;
   return group(
     k.loft([{ p: [0, top, 0], w: r * 0.85, l: 0.8 }, { p: [0.006, top - L * 0.3, 0], w: r }, { p: [-0.005, top - L * 0.6, 0.003], w: r * 0.95, l: 1.05 }, { p: [0, bottom, 0], w: r * 1.12, l: 1.12 }], c, undefined, { seg: 7 }),

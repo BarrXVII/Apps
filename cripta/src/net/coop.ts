@@ -10,7 +10,7 @@
 import { carView, type CarView } from '../game/caravan';
 import { GEAR_BY_ID } from '../game/gear';
 import type { DataConnection, Peer } from 'peerjs';
-import { makeSlot, type GameEvent, type HeroSlot, type Input, type Pickup, type Projectile, type Unit, type World, type Zone } from '../game/combat';
+import { INSIEME, makeSlot, type GameEvent, type HeroSlot, type Input, type Pickup, type Projectile, type Unit, type World, type Zone } from '../game/combat';
 import { heroById, skinOf } from '../game/heroes';
 import { armaFromKey } from '../game/forge';
 import type { Needs } from '../game/items';
@@ -55,13 +55,15 @@ export interface Snapshot {
   team: { hp: number; alive: boolean; skillCd: number; skillCd2: number; ult: number }[];
   active: number;
   hero: number;
+  /** le sue pozioni e le sue benedizioni (non quelle di chi ospita) */
   potions: number;
-  /** monete raccolte dall'ultimo invio (finiscono anche nel borsello del secondo giocatore) */
+  bless?: string[];
+  /** monete del secondo giocatore dall'ultimo invio */
   coins: number;
   events: (GameEvent & { p2?: boolean })[];
   respawn: number;
   /** fiato e potenziamenti della squadra del secondo giocatore */
-  needs?: { sta: number; exhausted: boolean; sprinting: boolean; boosts: Needs['boosts'] };
+  needs?: { hunger: number; thirst: number; sta: number; exhausted: boolean; sprinting: boolean; boosts: Needs['boosts'] };
   /** ora del giorno e meteo di chi ospita: i due giocatori vedono lo stesso cielo */
   sky?: { tempo: number; weather: string };
   /** oggetti già usati qui attorno (incudini, pozzi, altari): così non si paga due volte */
@@ -84,10 +86,18 @@ export type UnitRec = Partial<Unit> & { id: number; look?: Look; del?: string[] 
 export type Loc = string;
 
 export type Msg =
-  | { t: 'ciao'; team: SlotSpec[]; name?: string; pet?: PetSpec | null }
+  | { t: 'ciao'; team: SlotSpec[]; name?: string; pet?: PetSpec | null; zaino?: { potions: number; hunger: number; thirst: number } }
+  /** chi si è unito è stato curato (Mirta, la locanda) */
+  | { t: 'cura' }
+  /** chi si è unito entra nella Torre: da solo da un piano, o (0) dove sta salendo chi ospita */
+  | { t: 'sali'; floor: number }
   | { t: 'benvenuto'; name?: string }
+  /** lobby: chi ospita è ancora nel menu; dice chi è e con che eroe */
+  | { t: 'lobby'; name: string; team: SlotSpec[] }
+  /** chi ospita ha avviato il mondo: si carica insieme */
+  | { t: 'parte' }
   | { t: 'stato'; s: string }
-  | { t: 'comandi'; i: Input }
+  | { t: 'comandi'; i: Input; mira?: boolean }
   | { t: 'pausa'; on: boolean }
   | { t: 'usa'; id: string }
   /** chi si è unito ha viaggiato con una pietra: chi ospita sposta lì la sua squadra */
@@ -108,7 +118,7 @@ export type Msg =
   | { t: 'rifai' }
   | { t: 'avviso'; text: string }
   /** chi ospita porta l'amico nella Torre dell'Infinito (o al piano dopo) */
-  | { t: 'torre'; floor: number; seed: number }
+  | { t: 'torre'; floor: number; seed: number; su?: boolean }
   /** chi si è unito sfida chi ospita a duello */
   | { t: 'duello' }
   /** storia: visioni, bivi morali (chi si è unito vota), finale */
@@ -250,7 +260,8 @@ export class SnapPacker {
       team: p.team.map((s) => ({ hp: s.hp, alive: s.alive, skillCd: s.skillCd, skillCd2: s.skillCd2, ult: s.ult })),
       active: p.active,
       hero: me.id,
-      potions: w.run.potions,
+      potions: p.run.potions,
+      bless: p.run.blessings.length ? p.run.blessings : undefined,
       coins,
       events: packEvents(events, near),
       respawn: w.p2Respawn,
@@ -258,7 +269,7 @@ export class SnapPacker {
       used: w.props.filter((q) => q.used && near(q.x, q.z)).map((q) => q.id),
       needs: (() => {
         const n = w.needsOf(p.team);
-        return { sta: n.sta, exhausted: n.exhausted, sprinting: n.sprinting, boosts: n.boosts };
+        return { hunger: Math.round(n.hunger * 10) / 10, thirst: Math.round(n.thirst * 10) / 10, sta: n.sta, exhausted: n.exhausted, sprinting: n.sprinting, boosts: n.boosts };
       })(),
       loc,
       key: key || undefined,
@@ -268,6 +279,36 @@ export class SnapPacker {
     };
     return JSON.stringify(snap, replacer);
   }
+}
+
+const PER_TUTTI = new Set(['gigante', 'carovana']);
+const DI_UNO = new Set(['abilita', 'caduto', 'scambio', 'casa', 'esci', 'forziere', 'arma', 'raccolto', 'riposo', 'mobile', 'scrigno', 'edificio', 'fame', 'consumo', 'stanco']);
+
+/**
+ * I due giocatori sono lontani nello stesso mondo: a ognuno solo quello che succede dalle sue parti
+ * (niente scosse, suoni, uccisioni e scritte dell'altro). Gli eventi senza posto (suoni, scosse)
+ * seguono chi li ha fatti o l'evento più vicino nella lista.
+ */
+export function eventiMiei(events: GameEvent[], io: { x: number; z: number }, altro: { x: number; z: number }, sonoP2: boolean): GameEvent[] {
+  if (Math.hypot(io.x - altro.x, io.z - altro.z) <= INSIEME) return events;
+  const dove = (e: GameEvent): { x: number; z: number } | null => {
+    const q = e as { x?: number; z?: number; pts?: [number, number][] };
+    if (typeof q.x === 'number' && typeof q.z === 'number') return { x: q.x, z: q.z };
+    return q.pts?.length ? { x: q.pts[0][0], z: q.pts[0][1] } : null;
+  };
+  const qui = (p: { x: number; z: number }) => Math.hypot(p.x - io.x, p.z - io.z) <= INSIEME && Math.hypot(p.x - io.x, p.z - io.z) <= Math.hypot(p.x - altro.x, p.z - altro.z);
+  return events.filter((e, i) => {
+    if (PER_TUTTI.has(e.k) || DI_UNO.has(e.k)) return true;
+    const p = dove(e);
+    if (p) return qui(p);
+    if ((e as { p2?: boolean }).p2) return sonoP2;
+    for (let k = 1; k <= 3; k++)
+      for (const o of [events[i - k], events[i + k]]) {
+        const q = o && !(o as { p2?: boolean }).p2 ? dove(o) : null;
+        if (q) return qui(q);
+      }
+    return !sonoP2;
+  });
 }
 
 /** eventi vicini, senza doppioni (stesso suono nello stesso invio) e al massimo 60 per invio */
@@ -386,6 +427,7 @@ export function applySnap(w: World, raw: string | Snapshot): Applied {
   w.zones = s.zones;
   w.pickups = s.pickups;
   w.run.potions = s.potions;
+  w.run.blessings = s.bless ?? [];
   if (s.needs) Object.assign(w.needs, s.needs);
   return { s, missing };
 }
@@ -422,7 +464,7 @@ export function smoothMirror(w: World, dt: number) {
 }
 
 /** Server per trovarsi: quello pubblico di PeerJS, oppure ?peer=host:porta (prove in locale). */
-function peerOptions() {
+export function peerOptions() {
   const o = new URLSearchParams(location.search).get('peer');
   if (!o) return { debug: 0 };
   const [host, port] = o.split(':');

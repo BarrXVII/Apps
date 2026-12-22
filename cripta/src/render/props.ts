@@ -1,6 +1,6 @@
 import { creaFiamma } from './fiamma';
 import { materialeLiquido } from './acqua';
-import { glowMat as luceMat, runeTex } from './fxtex';
+import { glowMatMorbido as luceMat, runeTex } from './fxtex';
 import * as THREE from 'three';
 import { ALTAR_INFO, type Prop } from '../game/combat';
 import { blocco, masso, ramo, rifinisci, rifinisciPezzo, rullo, tornito } from './forme';

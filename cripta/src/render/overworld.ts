@@ -11,9 +11,10 @@ import * as N from './natura';
 import { Semina } from './semina';
 import { materialeLiquido } from './acqua';
 import { tappeto } from './interni';
-import { glowMat as alonM, glowTex } from './fxtex';
+import { glowMatMorbido as alonM, glowTex } from './fxtex';
 import { costruisciTerreno, SFRANGIA, texRumore, texSuoli } from './terreno';
 import { buildStable } from './stalla';
+import { buildAvamposti } from './avamposti';
 import { VEDETTA_SIDE } from '../game/vedetta';
 import { MareVista } from './mare';
 import { IsoleVista } from './isole';
@@ -78,6 +79,7 @@ export function minimapImage(d: OverworldData): HTMLCanvasElement {
     else if (o === O.SECCO) c = '#4a4034';
     else if (o === O.ROCCIA || o === O.RUPE) c = '#3b3732';
     else if (o === O.CASA) c = '#a0503a';
+    else if (o === O.AVAMPOSTO) c = '#d8c890';
     else if (o === O.BANCO) c = '#5a3a22';
     else if (o === O.EDIFICIO) c = '#8a7a8a';
     // la Torre di Guardia: pietra chiara con la terrazza di legno, si riconosce anche in piccolo
@@ -136,7 +138,7 @@ let cache: { d: OverworldData; scene: OverworldScene } | null = null;
 let cantiere: { d: OverworldData; giro: Generator<void, OverworldScene> } | null = null;
 
 /** quante chiamate servono circa: solo per la barra di avanzamento */
-export const passiOverworld = (d: OverworldData) => Math.floor(d.h / 20) + Math.floor(d.h / 64) + d.houses.length + 52;
+export const passiOverworld = (d: OverworldData) => Math.floor(d.h / 20) + Math.floor(d.h / 64) + d.houses.length + 52 + (d.avamposti?.length ?? 0) + 1;
 
 /**
  * Costruisce il mondo una volta sola, un pezzetto per chiamata: così si può fare mentre si guarda il
@@ -1749,6 +1751,9 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
   // la stalla di Ulderico
   const stalla = buildStable(d, group, { lamps, houses: houseFades }, flame);
   yield;
+  // gli avamposti alleati, uno per chiamata
+  const avamposti = yield* buildAvamposti(d, group, { lamps, smoke, houses: houseFades }, flame);
+  yield;
   // il mondo fermo non trema e non si deforma come i personaggi: niente sfarfallio
   group.traverse((ob) => {
     const m = (ob as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -1760,6 +1765,7 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
       nuovo.animate(t, dt, cx, cz);
       torre.animate(t, dt, cx, cz);
       stalla.animate(t, dt, cx, cz);
+      avamposti.animate(t, dt, cx, cz);
     },
   };
   const campioni = () => {

@@ -406,6 +406,13 @@ export function glowMat(map: THREE.Texture, color: THREE.ColorRepresentation, op
   return aPixel(m);
 }
 
+/** La stessa luce, ma morbida: per lampade, finestre e falò, che restano fermi nel mondo mentre la camera si muove. */
+export function glowMatMorbido(map: THREE.Texture, color: THREE.ColorRepresentation, opacity = 1, extra: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...extra });
+  m.userData.steady = true;
+  return m;
+}
+
 /**
  * Getto a ventaglio, in coordinate polari: u attraverso il ventaglio, v dal centro al bordo.
  * Lingue di luce che partono dall'eroe e si allargano, fronte sfrangiato e chiaro.
@@ -468,6 +475,14 @@ export function glowSprite(map: THREE.Texture, color: THREE.ColorRepresentation,
   const m = new THREE.SpriteMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
   m.userData.steady = true;
   const s = new THREE.Sprite(aPixel(m));
+  s.scale.setScalar(size);
+  return s;
+}
+
+export function glowSpriteMorbido(map: THREE.Texture, color: THREE.ColorRepresentation, size: number, opacity = 1): THREE.Sprite {
+  const m = new THREE.SpriteMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+  m.userData.steady = true;
+  const s = new THREE.Sprite(m);
   s.scale.setScalar(size);
   return s;
 }

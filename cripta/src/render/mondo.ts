@@ -9,7 +9,7 @@ import type { OverworldScene } from './overworld';
 import { blocco, caso, cristallo, fasciaDi, fattoMat, Forme, luceMat, masso, metalloMat, placca, ramo, rullo, tornito, type Fascia, type Pittura } from './forme';
 import { finestra, Lato, porta } from './edifici';
 import { materialeLiquido } from './acqua';
-import { glowMat as luceFx, puffTex, runeTex } from './fxtex';
+import { glowMatMorbido as luceFx, puffTex, runeTex } from './fxtex';
 
 /**
  * Raccoglie primitive colorate e le fonde in un'unica geometria. Le scatole e i cilindri diventano

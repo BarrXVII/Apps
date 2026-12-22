@@ -2,6 +2,7 @@
 // disegnato ai pixel veri dello schermo.
 import * as THREE from 'three';
 import { telaNitida } from './nitido';
+import { pelleMorbida } from './retro';
 import { buildHero, buildWeapon, animateRig, type Rig } from './models';
 import type { Weapon } from '../game/heroes';
 import { skinOf, type HeroDef } from '../game/heroes';
@@ -100,6 +101,7 @@ export function heroPreview(w = 104, hgt = 132): HeroPreview | null {
       const a = armaFromKey(arma);
       rig = buildHero(def, skinOf(def, skin), a && a.cls === def.attack ? a : undefined, gear);
       rig.root.scale.setScalar(1.2);
+      pelleMorbida(rig.root);
       scene.add(rig.root);
     },
     cheer(color) {

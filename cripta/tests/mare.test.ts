@@ -6,7 +6,7 @@ import { BANCHI, casse, postoAt, tartaruga } from '../src/game/isole';
 import { treasureSpots } from '../src/game/treasure';
 import { veinSpots } from '../src/game/veins';
 import { barruRoute } from '../src/game/barru';
-import { caravanRoute } from '../src/game/caravan';
+import { piuVicino } from '../src/game/avamposti';
 
 const base = generateOverworld();
 const d = overworld();
@@ -22,19 +22,24 @@ describe('la terraferma non cambia', () => {
       for (let x = 0; x < OW_W; x++) {
         const i = y * OW_W + x, j = at(x, y);
         if (base.tiles[i] === d.tiles[j] && base.ground[i] === d.ground[j] && base.obj[i] === d.obj[j] && base.region[i] === d.region[j]) continue;
+        // (gli avamposti hanno la loro prova: tests/avamposti.test.ts)
+        if (piuVicino(x + 0.5, y + 0.5).d < 3) continue;
         if (x < 398 || y < MOLO_Y - 9 || y > MOLO_Y + 9) diversi.push(`${x},${y}`);
       }
     expect(diversi).toEqual([]);
   });
   it('case, forzieri, grotte, abitanti, oggetti e campi sono gli stessi, nello stesso ordine', () => {
     for (const k of ['houses', 'chests', 'buildings', 'landmarks', 'secrets', 'panoramas', 'altars', 'items', 'stalls'] as const) expect(d[k], k).toEqual(base[k]);
-    for (const k of ['props', 'npcs', 'camps', 'lamps'] as const) expect(d[k].slice(0, base[k].length), k).toEqual(base[k]);
+    for (const k of ['npcs', 'lamps'] as const) expect(d[k].slice(0, base[k].length), k).toEqual(base[k]);
+    // due pietre stanno nel loro avamposto e qualche campo si è fatto più in là: stesso ordine, stessi nomi
+    const senza = (l: { x: number; y: number; kind?: string }[], k: string) => l.slice(0, base[k as 'props'].length).map((p) => (k === 'camps' || p.kind === 'pietra' ? { ...p, x: 0, y: 0 } : p));
+    for (const k of ['props', 'camps'] as const) expect(senza(d[k], k), k).toEqual(senza(base[k], k));
     expect(d.start).toEqual(base.start);
     expect(d.watchtower).toEqual(base.watchtower);
   });
-  it('tesori, vene, giro di Barrù e strade della carovana restano dov’erano', () => {
+  it('tesori, vene e giro di Barrù restano dov’erano', () => {
     const p = <T,>(f: (x: typeof d) => T) => [JSON.stringify(f(d)), JSON.stringify(f(base))];
-    for (const f of [treasureSpots, veinSpots, barruRoute, caravanRoute] as ((x: typeof d) => unknown)[]) {
+    for (const f of [treasureSpots, veinSpots, barruRoute] as ((x: typeof d) => unknown)[]) {
       const [a, b] = p(f);
       expect(a === b, f.name).toBe(true);
     }

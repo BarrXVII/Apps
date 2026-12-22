@@ -19,6 +19,7 @@ import { ENEMY_BY_ID } from './enemies';
 import { cleanStory, type StoryState } from './story';
 import { cleanHunt } from './treasure';
 import { cleanMats } from './materials';
+import { cleanEsche } from './esche';
 import { cleanForge, type Forged } from './forge';
 import { cleanMare, type MareStato } from './isole';
 import { cleanScambi, type ScambiState } from './scambi';
@@ -152,6 +153,10 @@ export interface Profile {
   activePet?: number;
   /** bocconcini per i compagni */
   petFood?: number;
+  /** sacchetto delle esche da pesca (vedi esche.ts) */
+  esche?: Record<string, number>;
+  /** lenza di seta di mare comprata al porto */
+  lenza?: boolean;
   /** collari e bandane comprati */
   petAccs?: string[];
   /** vecchio segno del cucciolo di Ares: al caricamento diventa `cubs` */
@@ -184,7 +189,7 @@ export interface Profile {
   // --- gioco in due: scambi ---
   /** identità per gli scambi, pacchi in sospeso e scambi chiusi (vedi scambi.ts) */
   scambi?: ScambiState;
-  /** calendario con cui sono scritte le date (2: stagioni di due giorni) */
+  /** calendario con cui sono scritte le date (vedi CAL_V in diario.ts) */
   calV?: number;
   // --- diario del viaggio ---
   /** le pagine che si scrivono da sole (vedi diario.ts) */
@@ -351,6 +356,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
       if (!h.talents.length) delete h.talents;
     }
     cleanPets(p);
+    p.esche = cleanEsche(p.esche);
+    if (!p.esche) delete p.esche;
+    if (p.lenza !== true) delete p.lenza;
     cleanBossRanks(p, (id) => !!ENEMY_BY_ID[id]?.boss);
     // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
     p.gearInv = data.gearInv === true;
@@ -368,7 +376,7 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     if (!p.scambi) delete p.scambi;
     p.diario = cleanDiario(data.diario) ?? primaPagina(p);
     // le pagine scritte con le stagioni lunghe tengono la data che avevano
-    if (data.calV !== CAL_V) dateFerme(p.diario);
+    if (data.calV !== CAL_V) dateFerme(p.diario, data.calV);
     p.calV = CAL_V;
     return p;
   } catch {
