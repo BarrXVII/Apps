@@ -182,10 +182,10 @@ span.inv-tab {
 }
 /* con le voci del gioco in due i gruppi stanno in fila stretti: tre, tre e due */
 .ps-gruppi.n3 {
-  grid-template-columns: 3fr 3fr 2fr;
+  grid-template-columns: var(--ps-col, 3fr 3fr 2fr);
 }
 .ps-gruppi.n4 {
-  grid-template-columns: 3fr 3fr 1fr 1fr;
+  grid-template-columns: var(--ps-col, 3fr 3fr 1fr 1fr);
 }
 .ps-gruppi.n3 > .ps-gruppo,
 .ps-gruppi.n4 > .ps-gruppo {
@@ -350,16 +350,10 @@ span.inv-tab {
   }
 }
 
-/* ── mappa e libro: dentro lo schermo anche con la tacca ── */
-.modal-back > .modal.map-modal,
 .modal-back > .modal.travel {
   width: min(980px, 100%);
   height: 100%;
   max-height: min(640px, 100%);
-}
-.modal.map-modal .icon-btn:not(.close) {
-  min-width: 36px;
-  min-height: 36px;
 }
 .mg-back {
   padding: calc(6px + var(--sat)) max(10px, calc(var(--sar) + 4px)) max(6px, var(--sab)) max(10px, calc(var(--sal) + 4px));
@@ -634,26 +628,7 @@ body:has(.toast.sopra:not(.out)) .mg-sub {
 }
 
 /* ── mappa in colonna: avviso su più righe, legenda che ci sta sempre ── */
-@media (max-height: 500px) {
-  .map-tabs .map-banner {
-    margin: 0;
-    white-space: normal;
-    line-height: 1.2;
-  }
-  .map-legend {
-    min-height: 0;
-    overflow: hidden;
-    gap: 2px;
-    font-size: var(--mini);
-    line-height: 1.25;
-  }
-  .modal.map-modal:has(.map-banner) .map-legend {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-content: start;
-    gap: 3px 6px;
-  }
-}
+
 /* ── botteghe con poca merce: le schede restano alte quanto serve ── */
 .modal.shop .shop-list {
   align-content: start;
@@ -696,4 +671,23 @@ body:has(.menus:not([hidden]) .hub2) .toasts {
 }
 body:has(.menus:not([hidden]) .hub2) .toast {
   max-width: 50vw;
+}
+/* ── mappa sugli schermi alti: la carta lascia sempre il posto alla legenda ── */
+
+/* ── annunci lunghi: su più righe, in alto fra i pannelli, dove non coprono il gioco ── */
+.hud-banner.stretto {
+  top: calc(12px + var(--sat));
+  white-space: normal;
+  width: min(560px, 44vw);
+  font-size: 1.7rem;
+  line-height: 1.15;
+  text-align: center;
+}
+@media (max-height: 500px) {
+  .hud-banner.stretto {
+    top: calc(4px + var(--sat));
+    width: 216px;
+    font-size: 1.02rem;
+    line-height: 1.1;
+  }
 }

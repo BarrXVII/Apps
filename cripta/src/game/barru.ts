@@ -11,6 +11,7 @@
 // Qui ci sono solo regole e numeri: il mondo (combat.ts) gli passa quello che serve.
 import { tileAt, FLOOR } from './dungeon';
 import { LAIRS, VILLAGE, VILLAGE_R, type OverworldData } from './overworld';
+import { AVAMPOSTI, distanza } from './avamposti';
 import type { Zone, Projectile } from './combat';
 
 export const BARRU = 'boss-barru';
@@ -35,6 +36,8 @@ export const GIVE_UP_R = 24;
 export const VILLAGE_KEEP = VILLAGE_R + 9;
 /** il giro passa almeno a questa distanza dal centro del villaggio */
 const ROUTE_KEEP = VILLAGE_R + 5;
+/** e gira al largo dagli avamposti alleati */
+const POST_KEEP = 6;
 
 export interface Route {
   /** punti del giro (centro delle caselle), chiuso: dopo l'ultimo si torna al primo */
@@ -67,6 +70,7 @@ export function barruRoute(d: OverworldData): Route {
       const i = y * W + x;
       if (Math.hypot(x - VILLAGE.x, y - VILLAGE.y) < ROUTE_KEEP) continue;
       if (Math.hypot(x - tw.x, y - tw.y) < 14) continue;
+      if (AVAMPOSTI.some((a) => Math.abs(x - a.x) < 28 && distanza(a, x + 0.5, y + 0.5) < POST_KEEP)) continue;
       if (!roomy(d, x, y)) continue;
       ok[i] = 1;
       // lontano dalle tane degli altri boss (due boss insieme sarebbero troppi)

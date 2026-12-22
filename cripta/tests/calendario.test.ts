@@ -44,22 +44,21 @@ describe('il calendario', () => {
     expect(clockPhase(0)).toBeLessThan(0.33);
   });
 
-  it('ogni stagione dura due giorni di gioco (40 minuti veri), poi si ricomincia', () => {
+  it('ogni stagione dura cinque giorni di gioco (un’ora e 40 minuti veri), poi si ricomincia', () => {
     const seasons = Array.from({ length: DAYS_PER_YEAR + 1 }, (_, d) => calendarAt(at(d, 12)).season);
-    expect(seasons).toEqual(['primavera', 'primavera', 'estate', 'estate', 'autunno', 'autunno', 'inverno', 'inverno', 'primavera']);
-    expect(DAYS_PER_SEASON).toBe(2);
-    expect((DAYS_PER_SEASON * DAY_SECS) / 60).toBeLessThanOrEqual(45);
-    expect(calendarAt(at(8, 12)).year).toBe(2);
-    expect(calendarAt(at(3, 12)).dayInSeason).toBe(2);
+    expect(seasons).toEqual([...['primavera', 'estate', 'autunno', 'inverno'].flatMap((x) => Array(5).fill(x)), 'primavera']);
+    expect((DAYS_PER_SEASON * DAY_SECS) / 60).toBe(100);
+    expect(calendarAt(at(20, 12)).year).toBe(2);
+    expect(calendarAt(at(8, 12)).dayInSeason).toBe(4);
   });
 
   it('la stagione si vede cambiare all’alba, un po’ alla volta, mai a scatti', () => {
     // a mezzanotte il mondo è ancora quello di prima; dalle 9 e mezza è tutto cambiato
-    expect(seasonView(dayStart(6) + 5)).toMatchObject({ season: 'autunno', k: 1 });
-    let prev = seasonView(dayStart(6) + 5);
+    expect(seasonView(dayStart(15) + 5)).toMatchObject({ season: 'autunno', k: 1 });
+    let prev = seasonView(dayStart(15) + 5);
     let da = 0;
     let a = 0;
-    for (let t = dayStart(6); t < dayStart(7); t += 1) {
+    for (let t = dayStart(15); t < dayStart(16); t += 1) {
       const v = seasonView(t);
       if (v.season === prev.season) expect(Math.abs(v.k - prev.k)).toBeLessThan(0.02);
       if (v.season === 'inverno' && !da) da = t;
@@ -73,7 +72,7 @@ describe('il calendario', () => {
   });
 
   it('il giorno cambia a mezzanotte e l’orologio non salta nemmeno cambiando stagione', () => {
-    for (const d of [1, 2, 4, 6, 8, 16]) {
+    for (const d of [1, 2, 5, 10, 15, 20, 40]) {
       expect(dayIndex(dayStart(d) - 0.5)).toBe(d - 1);
       expect(dayIndex(dayStart(d) + 0.5)).toBe(d);
       const before = clockPhase(dayStart(d) - 0.5);
@@ -103,10 +102,10 @@ describe('il calendario', () => {
     expect(rawPhase(0)).toBeCloseTo(0.3);
   });
 
-  it('cinque feste, almeno una per stagione, al giorno giusto della loro stagione, annunciate il giorno prima', () => {
+  it('una festa sola per stagione (in autunno due che si alternano), al giorno giusto della loro stagione, annunciate il giorno prima', () => {
     expect(new Set(FESTE.map((f) => f.season)).size).toBe(4);
     const seen = new Set<string>();
-    for (let d = 0; d < DAYS_PER_YEAR; d++) {
+    for (let d = 0; d < DAYS_PER_YEAR * 2; d++) {
       const f = festaAt(at(d, 12));
       if (!f) continue;
       seen.add(f.id);
@@ -119,11 +118,12 @@ describe('il calendario', () => {
       expect(festaAt(at(d + 1, 12))?.id).not.toBe(f.id);
     }
     expect(seen.size).toBe(FESTE.length);
-    expect(nextFesta(0)).toEqual({ festa: FESTE[0], days: 1 });
-    expect(festaKey(FESTE[0], at(9, 12))).toBe('disgelo:2');
-    // chi comincia oggi arriva alla prima festa in meno di mezz'ora vera
-    expect(minutesTo(0, 1, 9)).toBeGreaterThan(5);
-    expect(minutesTo(0, 1, 9)).toBeLessThan(30);
+    expect(nextFesta(0)).toEqual({ festa: FESTE[0], days: 2 });
+    expect(festaKey(FESTE[0], at(22, 12))).toBe('disgelo:502');
+    // mai due feste vicine: fra una e l'altra passano almeno quattro giorni
+    const giorni = Array.from({ length: DAYS_PER_YEAR * 2 }, (_, d) => d).filter((d) => festaAt(at(d, 12)));
+    expect(giorni).toHaveLength(8);
+    for (let i = 1; i < giorni.length; i++) expect(giorni[i] - giorni[i - 1]).toBeGreaterThanOrEqual(4);
     expect(calendarLine(0)).toContain('Primavera, giorno 1');
     for (const f of FESTE) {
       for (const g of f.goods) expect(ITEM_BY_ID[g], g).toBeTruthy();
@@ -133,17 +133,17 @@ describe('il calendario', () => {
 
   it('la festa è in corso dalle 9 a mezzanotte, e la targhetta lo dice', () => {
     const ora = (d: number, h: number) => minutesTo(at(0, 8), d, h) * 60 + at(0, 8);
-    expect(festaNow(ora(1, 8.8))).toBeNull();
-    expect(festaNow(ora(1, 9.2))?.id).toBe('disgelo');
-    expect(festaNow(at(2, 0.1))).toBeNull();
-    expect(seasonNote(at(0, 12)).text).toBe('Domani è festa');
-    expect(seasonNote(ora(1, 8)).text).toContain('alle 9');
-    expect(seasonNote(ora(1, 14))).toMatchObject({ ora: true, text: 'Festa in piazza!' });
-    const anno = yearDays(at(13, 12));
+    expect(festaNow(ora(2, 8.8))).toBeNull();
+    expect(festaNow(ora(2, 9.2))?.id).toBe('disgelo');
+    expect(festaNow(at(3, 0.1))).toBeNull();
+    expect(seasonNote(at(1, 12)).text).toBe('Domani è festa');
+    expect(seasonNote(ora(2, 8)).text).toContain('alle 9');
+    expect(seasonNote(ora(2, 14))).toMatchObject({ ora: true, text: 'Festa in piazza!' });
+    const anno = yearDays(at(33, 12));
     expect(anno).toHaveLength(DAYS_PER_YEAR);
-    expect(anno[0].day).toBe(8);
-    expect(anno.filter((g) => g.oggi).map((g) => g.day)).toEqual([13]);
-    expect(anno.filter((g) => g.festa)).toHaveLength(5);
+    expect(anno[0].day).toBe(20);
+    expect(anno.filter((g) => g.oggi).map((g) => g.day)).toEqual([33]);
+    expect(anno.filter((g) => g.festa)).toHaveLength(4);
   });
 
   it('il meteo cambia con la stagione: d’inverno al villaggio la pioggia è neve', () => {
@@ -167,7 +167,7 @@ describe('il calendario', () => {
     p.tempo = at(1, 12);
     expect(has('frittata-asparagi')).toBe(true);
     expect(has('vin-brule-festa')).toBe(false);
-    p.tempo = at(6, 12);
+    p.tempo = at(15, 12);
     expect(has('vin-brule-festa')).toBe(true);
     // le cose delle feste non si vendono nelle botteghe normali
     expect(has('torta-zucca')).toBe(false);
@@ -175,11 +175,11 @@ describe('il calendario', () => {
 
   it('la neve copre il terreno d’inverno e si scioglie col disgelo', () => {
     expect(snowCover(at(1, 12))).toBe(0);
-    expect(snowCover(at(6, 0.2))).toBe(0);
-    expect(snowCover(at(6, 12))).toBe(1);
-    expect(snowCover(at(7, 23))).toBe(1);
-    expect(snowCover(at(8, 0.2))).toBe(1);
-    expect(snowCover(at(8, 13))).toBe(0);
+    expect(snowCover(at(15, 0.2))).toBe(0);
+    expect(snowCover(at(15, 12))).toBe(1);
+    expect(snowCover(at(19, 23))).toBe(1);
+    expect(snowCover(at(20, 0.2))).toBe(1);
+    expect(snowCover(at(20, 13))).toBe(0);
   });
 
   it('un salvataggio vecchio, senza calendario, si carica e parte dal primo giorno', () => {
@@ -221,17 +221,17 @@ describe('gli orari del villaggio', () => {
   });
 
   it('la sera molti sono alla locanda, di notte dormono e di giorno lavorano', () => {
-    // giorno 6: inverno, senza feste (ore vere): fa freddo, ci si scalda in locanda
-    const evening = sch.places(at(6, 20.6));
+    // giorno 15: inverno, senza feste (ore vere): fa freddo, ci si scalda in locanda
+    const evening = sch.places(at(15, 20.6));
     const atInn = evening.filter((p) => inInn(p.x, p.z) && !p.moving);
     expect(atInn.length).toBeGreaterThan(8);
-    const night = sch.places(at(6, 23.9) + DAY_SECS * 0.08);
+    const night = sch.places(at(15, 23.9) + DAY_SECS * 0.08);
     const asleep = night.filter((p) => p.asleep);
     expect(asleep.length).toBeGreaterThan(8);
     // il becchino e il capitano no
     expect(night.find((p) => p.id === 'becchino')!.asleep).toBe(false);
     expect(night.find((p) => p.id === 'capitano')!.asleep).toBe(false);
-    const noon = sch.places(at(2, 12));
+    const noon = sch.places(at(1, 12));
     for (const p of noon) {
       if (p.id === FESTAIOLO) continue;
       const w = sch.plans[p.id].work;
@@ -240,7 +240,7 @@ describe('gli orari del villaggio', () => {
     }
     // la locanda non chiude: Fabio e Antonella sempre al loro posto
     for (const t of [at(1, 3), at(1, 12), at(1, 20)]) expect(sch.atWork('fabio', t)).toBe(true);
-    expect(sch.atWork('rocco', at(2, 12))).toBe(true);
+    expect(sch.atWork('rocco', at(1, 12))).toBe(true);
     expect(sch.atWork('rocco', at(2, 2))).toBe(false);
   });
 
@@ -308,9 +308,10 @@ describe('le feste', async () => {
     expect(F.giveReward(p, f, t)).toContain('vinta');
     expect(p.coins).toBe(c0 + f.reward.coins);
     expect(F.giveReward(p, f, t)).toBeNull();
-    expect(F.festaWon(p, f, at(9, 12))).toBe(false);
-    // i premi già presi col calendario lungo restano: nessuna festa si riapre nello stesso anno
-    expect(p.feste).toEqual({ 'disgelo:1': 1 });
+    expect(F.festaWon(p, f, at(22, 12))).toBe(false);
+    // un premio preso col calendario vecchio non chiude la festa di quest'anno
+    expect(F.festaWon({ feste: { 'disgelo:1': 1 } }, f, t)).toBe(false);
+    expect(p.feste).toEqual({ 'disgelo:501': 1 });
   });
 
   it('zucche nascoste e lanterne su caselle libere, uguali per tutti nello stesso anno', () => {
@@ -376,7 +377,7 @@ describe('la locanda la sera', () => {
     const groups: string[] = [];
     for (let day = 3; day < 23; day++) {
       const goers = v.places(at(day, 20.5)).filter((p) => p.act === 'locanda' && v.plans[p.id].kind === 'normale').map((p) => p.id);
-      expect(goers.length, `giorno ${day}`).toBeLessThan(normals * 0.5);
+      expect(goers.length, `giorno ${day}`).toBeLessThanOrEqual(normals * 0.5);
       groups.push(goers.sort().join(','));
       expect(v.placeOf('cecilia', at(day, 20.5))!.act).toBe('locanda');
       expect(v.placeOf('cecilia', at(day, 2))!.act).toBe('locanda');

@@ -13,15 +13,15 @@ const at = (day: number, hour: number) => (day - 0.3 + hour / 24) * DAY_SECS;
 describe('gli abitanti parlano della stagione', () => {
   it('la vigilia e il giorno della festa la prima chiacchiera è quella', () => {
     for (const f of FESTE) {
-      const day = Array.from({ length: 8 }, (_, d) => d).find((d) => festaTomorrow(at(d, 12))?.id === f.id);
-      if (day === undefined) continue;
-      expect(fraseDelMomento('rocco', at(day + 1, 15), 0), f.id).toMatch(/[Oo]ggi|È la|Festa/);
+      const day = Array.from({ length: 40 }, (_, d) => d).find((d) => festaTomorrow(at(d, 12))?.id === f.id);
+      expect(day, f.id).toBeDefined();
+      expect(fraseDelMomento('rocco', at(day! + 1, 15), 0), f.id).toMatch(/[Oo]ggi|È la|Festa/);
     }
-    expect(fraseDelMomento('rocco', at(0, 12), 0)).toContain('Domani');
+    expect(fraseDelMomento('rocco', at(1, 12), 0)).toContain('Domani');
   });
   it('poi una frase di stagione, poi le loro di sempre', () => {
     const viste = new Set<string>();
-    for (const [i, d] of [0, 2, 4, 6].entries()) {
+    for (const [i, d] of [0, 5, 10, 15].entries()) {
       const s = fraseDelMomento('tito', at(d, 15), 1);
       expect(s, SEASON_IDS[i]).toBeTruthy();
       viste.add(s!);
@@ -36,8 +36,8 @@ describe('merce e salvataggi', () => {
     const p = loadProfile({ getItem: () => null });
     const now = new Date(2026, 6, 1);
     const m = (d: number) => stock('ambulante', p, { potions: 1, now, tempo: at(d, 12) }).map((o) => o.id).join();
-    expect(new Set([m(0), m(2), m(4), m(6)]).size).toBeGreaterThan(2);
-    expect(stock('ambulante', p, { potions: 1, now, tempo: at(6, 12) })[0].tag).toBe('inverno');
+    expect(new Set([m(0), m(5), m(10), m(15)]).size).toBeGreaterThan(2);
+    expect(stock('ambulante', p, { potions: 1, now, tempo: at(15, 12) })[0].tag).toBe('inverno');
   });
 
   it('un salvataggio col calendario lungo tiene le date delle pagine, i premi e il tempo', () => {
@@ -53,7 +53,10 @@ describe('merce e salvataggi', () => {
     // riaprendo non cambia più niente, e le pagine nuove usano il calendario nuovo
     const q = loadProfile({ getItem: () => JSON.stringify(p) });
     expect(pagine(q).map((x) => x.data)).toEqual(g.map((x) => x.data));
-    expect(dataDi(t)).toContain('di 2');
+    expect(dataDi(t)).toContain('di 5');
+    // chi aveva le stagioni di due giorni tiene le sue date
+    const due = loadProfile({ getItem: () => JSON.stringify({ ...old, calV: 2 }) });
+    expect(pagine(due)[1].data).toBe('Autunno, giorno 1 di 2 · anno 3');
   });
 });
 

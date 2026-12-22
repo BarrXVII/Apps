@@ -9,7 +9,13 @@ const team = () => ['bruno', 'lia', 'nina'].map((id) => makeSlot(id, 3, 'base'))
 
 describe('parata', () => {
   const d = generateOverworld();
-  const foe = (w: World) => w.units.find((u) => u.team === 'mostri' && !u.dead)!;
+  // accanto all'eroe: chi colpisce da fuori una zona sicura non fa danno a chi è dentro
+  const foe = (w: World) => {
+    const m = w.units.find((u) => u.team === 'mostri' && !u.dead)!;
+    m.x = w.hero.x + 1;
+    m.z = w.hero.z;
+    return m;
+  };
 
   it('appena alzata la guardia il colpo si annulla e stordisce chi colpisce', () => {
     const w = new World(d, team(), 3, newRunState());

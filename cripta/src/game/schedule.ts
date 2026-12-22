@@ -5,7 +5,7 @@
 // stessi posti senza mandarsi niente. Si cammina sulle caselle libere (percorso BFS) con le curve
 // arrotondate, a passo d'uomo.
 import { bfs, walkable } from './dungeon';
-import type { House, Npc, OverworldData } from './overworld';
+import { caselleGente, type House, type Npc, type OverworldData } from './overworld';
 import { DAY_SECS, clockPhase, dayIndex, festaOfDay, seasonAt } from './calendar';
 
 export type Activity = 'lavoro' | 'locanda' | 'casa' | 'festa' | 'passeggio' | 'assente';
@@ -269,7 +269,9 @@ export interface Path {
 /** Percorso a piedi da una casella all'altra (null se non si arriva). */
 export function findPath(d: OverworldData, sx: number, sy: number, tx: number, ty: number, buf?: { dist: Int32Array; q: Int32Array }): Path | null {
   if (sx === tx && sy === ty) return null;
-  const dist = bfs(d, tx, ty, 260, buf);
+  let dist = bfs({ w: d.w, h: d.h, tiles: caselleGente(d) }, tx, ty, 260, buf);
+  // chi parte o arriva proprio accanto alla fontana usa le caselle normali
+  if (dist[sy * d.w + sx] < 0) dist = bfs(d, tx, ty, 260, buf);
   if (dist[sy * d.w + sx] < 0) return null;
   const cells: { x: number; y: number }[] = [{ x: sx + 0.5, y: sy + 0.5 }];
   let x = sx;

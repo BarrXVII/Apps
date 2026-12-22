@@ -1,7 +1,9 @@
 // Modelli low-poly costruiti con forme semplici: eroi (con skin), mostri, boss ed evocazioni.
+import { sagomaArma } from './armi-avamposti';
+import type { Sagoma } from '../game/armi-avamposti';
 import * as THREE from 'three';
 import { buildGranchio } from './granchio';
-import { retroSnap } from './retro';
+import { morbida, retroSnap } from './retro';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { METAL, buildHuman } from './umani';
 import { creatura } from './mostri';
@@ -63,6 +65,8 @@ export interface Rig {
   att?: Attore;
   /** i suoi colpi base sono tutti mosse a chiavi */
   recitaColpi?: boolean;
+  /** in partita la camera sta in alto: la testa si alza di tanto così e il viso si vede dritto (radianti) */
+  insu?: number;
 }
 
 export type AttackStyle = 'fendente' | 'affondo' | 'tiro' | 'incanto' | 'schianto' | 'morso' | 'artiglio';
@@ -123,7 +127,7 @@ function chamferBox(w: number, h: number, d: number, c: number): THREE.BufferGeo
 class Kit {
   mats: THREE.MeshStandardMaterial[] = [];
   private cache = new Map<string, THREE.MeshStandardMaterial>();
-  mat(color: string, o: { emissive?: string; ei?: number; opacity?: number; rough?: number; metal?: number; vc?: boolean } = {}) {
+  mat(color: string, o: { emissive?: string; ei?: number; opacity?: number; rough?: number; metal?: number; vc?: boolean; /** pelle morbida: niente facce piatte (vedi `morbida` in retro.ts) */ liscio?: boolean } = {}) {
     const key = `${color}|${o.emissive ?? ''}|${o.ei ?? 0}|${o.opacity ?? 1}|${o.rough ?? 0.8}|${o.metal ?? 0}|${o.vc ? 1 : 0}`;
     let m = this.cache.get(key);
     if (!m) {
@@ -147,6 +151,7 @@ class Kit {
   }
   mesh(geo: THREE.BufferGeometry, color: string, o?: Parameters<Kit['mat']>[1]) {
     const m = new THREE.Mesh(geo, this.mat(color, o));
+    if (o?.liscio) morbida(geo);
     m.castShadow = true;
     return m;
   }
@@ -258,6 +263,8 @@ export function tieniAsta(rig: Rig, giu = 0) {
 /** Aspetto di un'arma trovata nel mondo: quale modello e di che colore brilla. */
 export interface WeaponLook {
   look: Weapon;
+  /** modello tutto suo (armi degli avamposti) */
+  sagoma?: Sagoma;
   glow?: string;
   trim?: string;
   /** grado ed elemento dati alla forgia */
@@ -347,10 +354,10 @@ export function buildWeapon(w: WeaponLook): { obj: THREE.Object3D; mats: THREE.M
   const k = new Kit();
   const s: Skin = { id: 'arma', name: '', rarity: 'comune', main: '#3a2a1e', second: '#5a4030', trim: w.trim ?? '#c9a227', skin: '#000', glow: w.glow };
   const g = new THREE.Group();
-  const wp = weapon(k, w.look, s);
+  const wp = w.sagoma ? sagomaArma(k, w.sagoma, s) : weapon(k, w.look, s);
   g.add(wp);
   const runes = forgeDeco(k, wp, w);
-  const off = offhand(k, w.look, s);
+  const off = w.sagoma ? null : offhand(k, w.look, s);
   if (off && w.look === 'spada-scudo') g.add(at(off, 0.3, 0, -0.1));
   return { obj: g, mats: k.mats, runes };
 }
@@ -372,8 +379,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   const mani: THREE.Object3D[] = [];
   const rig = buildHuman(k, def, s, gear, root, body, {
     weapon(kk) {
-      const main = weapon(kk, wKind, ws);
-      const off = offhand(kk, wKind, ws);
+      const main = arma?.sagoma ? sagomaArma(kk, arma.sagoma, ws) : weapon(kk, wKind, ws);
+      const off = arma?.sagoma ? null : offhand(kk, wKind, ws);
       if (wKind !== 'pugni' && wKind !== 'artigli' && wKind !== 'nessuna')
         for (const o of [main, off]) if (o) (o.userData.unito = true), mani.push(o);
       // lo scudo resta dritto con la faccia in avanti; pugnale e artigli seguono la mano come l'arma
@@ -1239,7 +1246,7 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     rig.head.rotation.y = b.ry + still * Math.sin(t * 0.7) * 0.22 - twist * 0.6 * mv + headShake - ms.turn * 0.5 + hurt * Math.sin(t * 38) * 0.08;
     // recitando gli occhi restano sul bersaglio anche se il busto gira (le piroette no)
     if (att && rec > 0) rig.head.rotation.y += rec * (canale(att, 'testa') - (Math.abs(twist) < 1.6 ? twist * 0.7 : 0));
-    rig.head.rotation.x = b.rx + mv * (0.05 - ms.lean * 0.6) + still * Math.sin(t * 1.1) * 0.05 - cast * 0.25 + recoil * -0.3 + (att && rec > 0 ? rec * (canale(att, 'mento') - lean * 0.45) : 0);
+    rig.head.rotation.x = b.rx - (rig.insu ?? 0) + mv * (0.05 - ms.lean * 0.6) + still * Math.sin(t * 1.1) * 0.05 - cast * 0.25 + recoil * -0.3 + (att && rec > 0 ? rec * (canale(att, 'mento') - lean * 0.45) : 0);
     rig.head.position.z = b.pz + headLunge * 0.14;
   }
   if (rig.jaw) {
@@ -1370,7 +1377,7 @@ const outlineMat = (() => {
             ndc = floor(ndc * retroSnap + 0.5) / retroSnap;
             gl_Position.xy = ndc * gl_Position.w;
             // un filo più indietro del corpo: dove il guscio sfiorava la superficie spuntava a puntini scuri
-            vec4 dietro = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.055, 1.0);
+            vec4 dietro = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.055 * max(1.0, length(modelViewMatrix[0].xyz)), 1.0);
             gl_Position.z = dietro.z / dietro.w * gl_Position.w;
           }`,
         );
@@ -1386,10 +1393,11 @@ const outlineMat = (() => {
  */
 function guscio(pezzi: { g: THREE.BufferGeometry; n: number; m: THREE.Matrix4 }[]): THREE.BufferGeometry | null {
   const CELLA = 0.026;
-  const celle = new Map<string, number>();
+  // chiavi numeriche (12 bit per asse, 27 direzioni; 17 bit per vertice): le stringhe costavano un terzo del modello
+  const celle = new Map<number, number>();
   const pos: number[] = [], nor: number[] = [], peso: number[] = [], idx: number[] = [];
   const p = new THREE.Vector3(), q = new THREE.Vector3(), nm = new THREE.Matrix3();
-  const visti = new Set<string>();
+  const visti = new Set<number>();
   for (const { g, n, m } of pezzi) {
     const P = g.attributes.position, N = g.attributes.normal, I = g.index;
     nm.getNormalMatrix(m);
@@ -1400,7 +1408,7 @@ function guscio(pezzi: { g: THREE.BufferGeometry; n: number; m: THREE.Matrix4 }[
       p.fromBufferAttribute(P, i).applyMatrix4(m);
       q.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
       // la direzione fa parte della cella: le due facce di una lama sottile restano due
-      const k = `${Math.round(p.x / CELLA)},${Math.round(p.y / CELLA)},${Math.round(p.z / CELLA)},${Math.round(q.x * 0.75)},${Math.round(q.y * 0.75)},${Math.round(q.z * 0.75)}`;
+      const k = (((Math.round(p.x / CELLA) + 2048) * 4096 + Math.round(p.y / CELLA) + 2048) * 4096 + Math.round(p.z / CELLA) + 2048) * 27 + (Math.round(q.x * 0.75) + 1) * 9 + (Math.round(q.y * 0.75) + 1) * 3 + Math.round(q.z * 0.75) + 1;
       let v = celle.get(k);
       if (v === undefined) {
         celle.set(k, (v = peso.length));
@@ -1423,7 +1431,7 @@ function guscio(pezzi: { g: THREE.BufferGeometry; n: number; m: THREE.Matrix4 }[
       if (gira) [b, c] = [c, b];
       if (a === b || b === c || a === c) continue;
       const lo = Math.min(a, b, c);
-      const k = lo === a ? `${a},${b},${c}` : lo === b ? `${b},${c},${a}` : `${c},${a},${b}`;
+      const k = lo === a ? (a * 131072 + b) * 131072 + c : lo === b ? (b * 131072 + c) * 131072 + a : (c * 131072 + a) * 131072 + b;
       if (visti.has(k)) continue;
       visti.add(k);
       idx.push(a, b, c);
@@ -1515,6 +1523,7 @@ function compactRig(rig: Rig, hoist = false): Rig {
           // la forma si porta nelle coordinate della parte (anche se il gruppo era storto o schiacciato)
           const mesh = c as THREE.Mesh;
           mesh.geometry = mesh.geometry.clone().applyMatrix4(w);
+          if (mesh.geometry.userData.liscio) morbida(mesh.geometry);
           if (w.determinant() < 0) flipWinding(mesh.geometry);
           mesh.position.set(0, 0, 0);
           mesh.quaternion.identity();
@@ -1575,6 +1584,8 @@ function compactRig(rig: Rig, hoist = false): Rig {
           }
           g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
         }
+        // applyMatrix4 riporta le normali a uno: la pelle morbida si segna di nuovo
+        if (m.geometry.userData.liscio) morbida(g);
         return g;
       });
       const merged = mergeGeometries(geos, false);

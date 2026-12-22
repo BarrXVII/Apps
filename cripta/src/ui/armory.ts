@@ -8,6 +8,7 @@ import { h, testata } from './dom';
 import { weaponPreview } from '../render/preview';
 import { REGIONS } from '../game/overworld';
 import { ENEMY_BY_ID } from '../game/enemies';
+import { AVAMPOSTO_BY_ID } from '../game/avamposti';
 
 /** Dove si trova un'arma ancora da scoprire: un indizio, non la soluzione. */
 function whereHint(a: ArmaDef): string {
@@ -15,6 +16,7 @@ function whereHint(a: ArmaDef): string {
   if (f.kind === 'forziere') return `Forziere dorato · ${REGIONS[f.region]?.name ?? 'da qualche parte'}`;
   if (f.kind === 'boss') return `La lascia ${ENEMY_BY_ID[f.boss]?.name ?? 'un boss'}`;
   if (f.kind === 'altare') return 'Un altare nascosto';
+  if (f.kind === 'avamposto') return `Armaiolo · ${AVAMPOSTO_BY_ID[f.posto].name} · ${f.price} monete`;
   if (f.kind === 'segreto') return 'Un posto segreto del mondo';
   return `In bottega · fama ${f.fame}`;
 }

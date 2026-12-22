@@ -74,7 +74,7 @@ export function forgeDialog(parent: HTMLElement, p: Profile, hooks: ForgeHooks) 
       .filter((a): a is ArmaDef => !!a)
       .sort((a, b) => Number(!!hooks.holder(b.id)) - Number(!!hooks.holder(a.id)) || (b.forge?.lv ?? 0) - (a.forge?.lv ?? 0));
   const busy = () => !!preview?.busy();
-  const lookOf = (a: ArmaDef | undefined) => (a ? { look: a.look, glow: a.glow, trim: a.trim, forge: a.forge } : null);
+  const lookOf = (a: ArmaDef | undefined) => (a ? { look: a.look, sagoma: a.sagoma, glow: a.glow, trim: a.trim, forge: a.forge } : null);
   let shown = '';
   const showOnAnvil = (a: ArmaDef | undefined) => {
     const k = a ? (a.key ?? a.id) : '';

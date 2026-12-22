@@ -64,6 +64,10 @@ import { FestaFx } from './festa';
 import { CavalliLayer } from './cavalli';
 import { CLIMB_SECS, VEDETTA_H, VEDETTA_SIDE, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
+/** quanto eroi e abitanti alzano la testa in partita, dove si guarda dall'alto */
+const ALZA = 0.22;
+
+
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
 const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
 
@@ -191,7 +195,11 @@ const petKeyOf = (u: Unit) => `${u.pet?.sp}|${u.pet?.acc ?? ''}|${u.pet?.evo ? 1
 const PET_FX_COLOR: Record<string, string> = Object.fromEntries(PETS.map((p) => [p.id, p.fxColor]));
 /** eroi e abitanti un po' più grandi dei mostri comuni, così si leggono meglio */
 const HERO_SCALE = 1.18;
-const TORCH_LIGHTS = 5;
+const TORCH_LIGHTS = 3;
+/** modelli di mostri tenuti da parte quando escono dallo schermo: il prossimo uguale è già pronto */
+const MAX_SCORTA = 28;
+/** millesimi per fotogramma da spendere al massimo in modelli nuovi */
+const MS_MODELLI = 3;
 
 function at3<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T {
   o.position.set(x, y, z);
@@ -345,6 +353,8 @@ export class GameView {
   // hub
   private hub = new THREE.Group();
   private hubRigs: Rig[] = [];
+  /** mezza larghezza da inquadrare nel menu (più larga con l'amico nella lobby) */
+  private hubLargo = 3;
   private shopLabels: { el: HTMLDivElement; x: number; z: number; shop?: string; closed?: boolean }[] = [];
   private hubBanners: THREE.Mesh[] = [];
   private hubFires: THREE.PointLight[] = [];
@@ -561,7 +571,10 @@ export class GameView {
 
   // ───────────────────────── hub ─────────────────────────
 
-  showHub(team: { def: HeroDef; skin: string; arma?: string; gear?: readonly GearDef[] }[]) {
+  /** `amico`: nella lobby, l'eroe in uso dell'altro giocatore sta accanto ai propri, col suo nome */
+  showHub(mia: { def: HeroDef; skin: string; arma?: string; gear?: readonly GearDef[] }[], amico: { nome: string; def: HeroDef; skin: string; arma?: string; gear?: readonly GearDef[] } | null = null) {
+    const team = amico ? [...mia, amico] : mia;
+    this.hubLargo = team.length > 3 ? 3.9 : 3;
     this.sky.group.visible = false;
     this.clearWorld();
     this.mode = 'hub';
@@ -612,13 +625,14 @@ export class GameView {
     this.buildHubHall(tex);
     // tutto ciò che è fermo si smussa, si dipinge e si fonde: meno disegni e più rilievo
     rifinisci(this.hub, new Set<THREE.Object3D>([floor, tiles, ...this.torches.map((q) => q.flame), ...this.hubBanners, ...this.hubGlints, ...this.hubRunes, ...(this.hubMotes ? [this.hubMotes] : [])]));
-    const slots = [-1.85, 0, 1.85];
+    const slots = team.length > 3 ? [-2.85, -0.95, 0.95, 2.85] : [-1.85, 0, 1.85];
     team.forEach((m, i) => {
+      const suo = amico !== null && m === amico;
       const ped = new THREE.Mesh(cilindroUV([[0, -0.15], [0.86, -0.15], [0.84, -0.06], [0.76, -0.02], [0.74, 0.08], [0.78, 0.12], [0.74, 0.15], [0, 0.15]], 12), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
-      ped.position.set(slots[i], 0.15, i === 1 ? 0.3 : 0);
+      ped.position.set(slots[i], 0.15, team.length > 3 ? (i === 1 || i === 2 ? 0.3 : 0) : i === 1 ? 0.3 : 0);
       ped.receiveShadow = ped.castShadow = true;
       this.hub.add(ped);
-      const ringColor = RARITY_COLOR[m.def.rarity];
+      const ringColor = suo ? '#9fe7ff' : RARITY_COLOR[m.def.rarity];
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.035, 4, 24), new THREE.MeshBasicMaterial({ color: ringColor, toneMapped: false }));
       ring.rotation.x = Math.PI / 2;
       ring.position.set(slots[i], 0.27, ped.position.z);
@@ -635,6 +649,12 @@ export class GameView {
       label.className = 'hub-label';
       label.textContent = m.def.name;
       label.style.color = RARITY_COLOR[m.def.rarity];
+      // dell'amico si legge il suo nome: l'eroe si riconosce guardandolo
+      if (suo) {
+        label.textContent = amico.nome;
+        label.style.color = '#9fe7ff';
+        label.classList.add('amico');
+      }
       this.overlay.append(label);
       this.hubLabels.push(label);
     });
@@ -1051,6 +1071,7 @@ export class GameView {
       this.dropExtras(v);
     }
     this.units.clear();
+    this.svuotaScorta();
     for (const o of this.projs.values()) disposeTree(o);
     this.projs.clear();
     for (const o of this.zones.values()) disposeTree(o);
@@ -1097,6 +1118,25 @@ export class GameView {
       (v.ribbon.mesh.material as THREE.Material).dispose();
       v.ribbon = undefined;
     }
+  }
+
+  private scorta = new Map<string, Rig[]>();
+  private scorte = 0;
+  /** Il mostro esce dallo schermo: il suo modello si tiene per il prossimo dello stesso tipo (rifarlo costa). */
+  private riponi(v: UnitView, u: Unit) {
+    const puro = u.team === 'mostri' && u.kind !== 'compagno' && !u.boss && !u.elite && v.tint === '' && v.born > 0.5;
+    if (!puro || this.scorte >= MAX_SCORTA) return this.disposeRig(v.rig);
+    v.rig.root.removeFromParent();
+    const l = this.scorta.get(u.defId);
+    if (l) l.push(v.rig);
+    else this.scorta.set(u.defId, [v.rig]);
+    this.scorte++;
+  }
+
+  private svuotaScorta() {
+    for (const l of this.scorta.values()) for (const r of l) this.disposeRig(r);
+    this.scorta.clear();
+    this.scorte = 0;
   }
 
   private disposeRig(rig: Rig) {
@@ -1853,14 +1893,15 @@ export class GameView {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       n.rig.root.rotation.y += diff * Math.min(1, dt * (n.moving ? 7 : 5));
       if (vs) {
+        n.rig.insu = n.asleep ? 0 : ALZA;
         // guarda l'eroe quando gli passa vicino: un attimo di sorpresa, poi la faccia del suo carattere
         const visto = dd < 5.5 && !n.sit;
-        if (visto && !vs.guarda && dd < 3.5) (vs.lampo = 'sorpresa'), (vs.lampoT = 0.45);
+        if (visto && !vs.guarda && dd < 3.5) (vs.lampo = n.id === 'cecilia' ? 'sorriso' : 'sorpresa'), (vs.lampoT = n.id === 'cecilia' ? 1.6 : 0.45);
         if (dd < 7) sguardo(vs, n.x, n.z, hx, hz, n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0));
         else vs.guarda = null;
         const notte = this.night > 0.8;
         const car = CARATTERE[n.id];
-        vs.umore = dd < 4.5 ? (car ?? 'sorriso') : notte && !n.sit ? 'stanca' : n.sit ? 'sorriso' : car === 'sorriso' ? 'neutra' : (car ?? 'neutra');
+        vs.umore = dd < 4.5 ? (car ?? 'sorriso') : notte && !n.sit ? 'stanca' : n.sit ? (car === 'dolce' ? car : 'sorriso') : car === 'sorriso' || car === 'dolce' ? 'neutra' : (car ?? 'neutra');
       }
       // chi dà le spalle alla camera non mostra il viso: non si disegna nemmeno
       if (vs) vs.gruppo.visible = Math.cos(n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0)) > -0.45;
@@ -1938,6 +1979,7 @@ export class GameView {
     if (best) sguardo(vs, u.x, u.z, best.x, best.z, rig.root.rotation.y, u.kind === 'eroe' && best.boss ? 0.6 : u.boss ? -0.7 : 0);
     else vs.guarda = null;
     if (u.kind !== 'eroe') return;
+    rig.insu = ALZA;
     const k = u.hp / u.maxHp;
     vs.stanco = k < 0.35 ? 1 - k / 0.35 : 0;
     vs.umore = k < 0.3 ? 'stanca' : best && bd < 36 ? 'severa' : 'neutra';
@@ -3483,7 +3525,7 @@ export class GameView {
     // Le tre statue devono stare tutte nell'inquadratura, anche in verticale.
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * aspect);
-    const dist = Math.max(6.4, 3 / Math.tan(hHalf));
+    const dist = Math.max(6.4, this.hubLargo / Math.tan(hHalf));
     this.camera.position.set(Math.sin(t * 0.1) * 0.4, 1.6 + dist * 0.12, dist);
     this.camera.lookAt(0, aspect < 0.8 ? 0.2 - dist * 0.03 : 0.75, 0);
     this.camera.updateMatrixWorld();
@@ -3667,6 +3709,7 @@ export class GameView {
 
     // Unità
     const seen = new Set<number>();
+    let speso = 0;
     for (const u of w.units) {
       if (u.dead) continue;
       seen.add(u.id);
@@ -3677,7 +3720,7 @@ export class GameView {
       const dz = Math.abs(u.z - this.camTarget.z);
       if (u.kind !== 'eroe' && (v ? dx > 30 || dz > 26 : dx > 27 || dz > 23)) {
         if (v) {
-          this.disposeRig(v.rig);
+          this.riponi(v, u);
           this.dropExtras(v);
           this.units.delete(u.id);
         }
@@ -3702,7 +3745,11 @@ export class GameView {
         }
       }
       if (!v) {
+        // un branco che si avvicina si costruisce un modello alla volta: tutti insieme bloccavano il gioco
+        if (u.kind !== 'eroe' && !reborn && speso > MS_MODELLI) continue;
+        const da = performance.now();
         v = this.makeUnitView(u, w);
+        speso += performance.now() - da;
         // la forma evoluta non sale dal pavimento: compare al posto della vecchia, nel lampo
         if (reborn) v.born = 1;
         this.units.set(u.id, v);
@@ -4030,7 +4077,15 @@ export class GameView {
       rig = buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
     else if (u.kind === 'compagno' && u.pet) rig = buildPet(u.pet.sp, u.pet.acc, !!u.pet.evo);
-    else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
+    else {
+      const pronto = u.elite || u.boss ? undefined : this.scorta.get(u.defId)?.pop();
+      if (pronto) {
+        this.scorte--;
+        pronto.root.rotation.set(0, u.face, 0);
+        pronto.root.visible = true;
+      }
+      rig = pronto ?? buildEnemy(ENEMY_BY_ID[u.defId]);
+    }
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
       // niente ombra vera: sotto i personaggi c'è già la macchia scura (due ombre si vedrebbero doppie)
