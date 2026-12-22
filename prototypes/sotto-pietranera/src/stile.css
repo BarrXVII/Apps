@@ -1,0 +1,57 @@
+@import '@fontsource/new-rocker/latin-400.css';
+@import '@fontsource/pixelify-sans/latin-500.css';
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f16; color: #f1e6cf; overscroll-behavior: none; }
+[hidden] { display: none !important; }
+#gioco { position: fixed; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 500 16px/1.25 'Pixelify Sans', monospace; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#runa { pointer-events: none; }
+#velo { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+#hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 0 #000a; }
+#hud.via { visibility: hidden; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; pointer-events: auto; touch-action: none; }
+button:focus-visible { outline: 3px solid #ffcf8a; outline-offset: 2px; }
+#io { position: absolute; left: 16px; top: 14px; width: 26%; max-width: 250px; }
+.barra { position: relative; height: 18px; background: #160c0ce0; border: 2px solid #0008; border-radius: 4px; overflow: hidden; }
+.barra i, .barra b { position: absolute; inset: 0; transform-origin: 0 50%; }
+.barra b { background: linear-gradient(#ff7a5a, #b3202a 60%); }
+.barra i { background: #ffe2a8; transition: transform .5s .25s ease-out; }
+#mana { display: flex; gap: 7px; margin: 8px 0 0 4px; }
+#mana u { width: 15px; height: 15px; transform: rotate(45deg); background: #10182ad0; border: 2px solid #0009; position: relative; overflow: hidden; }
+#mana u::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, #d8f4ff, #3f8fe0); opacity: var(--p); }
+#nemici { position: absolute; left: 32%; right: 32%; top: 12px; display: grid; gap: 5px; font-size: 14px; text-align: center; }
+#nemici .barra { height: 9px; }
+#nemici .barra b { background: #d9c08a; }
+#dove { position: absolute; right: 14px; top: 8px; display: flex; align-items: center; gap: 6px; }
+#muto { width: 44px; height: 44px; font-size: 22px; }
+#muto.no { opacity: .35; }
+#mirino { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff6; box-shadow: 0 0 6px #000; }
+#msg { position: absolute; left: 28%; right: 28%; top: 27%; text-align: center; font: 400 26px/1.1 'New Rocker', serif; color: #ffe3b0; opacity: 0; transition: opacity .3s; }
+#msg.si { opacity: 1; }
+#leva { position: absolute; width: 116px; height: 116px; margin: -58px; left: 100px; bottom: 34px; border-radius: 50%; background: radial-gradient(#0000 45%, #0005 70%, #0000 72%); box-shadow: inset 0 0 0 2px #f1e6cf40; }
+#leva { bottom: auto; top: calc(100% - 96px); }
+#leva i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: radial-gradient(#f1e6cfb0, #b89b6a70); }
+.mouse #leva { display: none; }
+#tasti button { position: absolute; border-radius: 50%; width: 64px; height: 64px; background: radial-gradient(circle at 50% 30%, #4a4f5ce0, #1a1c25e0); box-shadow: inset 0 0 0 2px #f1e6cf50, 0 3px 0 #0008; }
+#tasti svg { width: 56%; display: block; margin: auto; fill: #f1e6cf; pointer-events: none; }
+#tasti button.giu { transform: scale(.92); filter: brightness(1.35); }
+#tasti [data-b=colpo] { width: 98px; height: 98px; right: 22px; bottom: 20px; background: radial-gradient(circle at 50% 30%, #d1452f, #5e1218); }
+#tasti [data-b=schiva] { right: 132px; bottom: 16px; }
+#tasti [data-b=magia] { right: 122px; bottom: 90px; background: radial-gradient(circle at 50% 30%, #3f7fd0, #13244e); }
+#tasti [data-b=suprema] { right: 40px; bottom: 130px; --p: 0; background: conic-gradient(#ffb340 calc(var(--p) * 360deg), #2a2420 0); }
+#tasti [data-b=suprema] svg { background: #1c1512; border-radius: 50%; width: 84%; padding: 16%; }
+#tasti .no { opacity: .45; }
+#tasti .pronta { animation: pulsa .8s infinite alternate ease-in-out; }
+@keyframes pulsa { to { box-shadow: 0 0 22px 6px #ff9a30; } }
+#rune { position: absolute; left: 0; right: 0; bottom: 12px; display: none; justify-content: center; gap: 12px; align-items: end; }
+#rune div { width: 74px; text-align: center; }
+#rune svg { width: 46px; height: 46px; display: block; margin: auto; fill: none; stroke: #bfe6ff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#rune div:first-child svg { stroke: #ff9a4a; }
+#rune div:nth-child(2) svg { stroke: #ffe86a; }
+#rune button { height: 48px; padding: 0 16px; border-radius: 8px; background: #0b0e18c0; box-shadow: inset 0 0 0 2px #f1e6cf50; }
+.disegna #rune { display: flex; }
+.disegna #tasti, .disegna #leva, .disegna #mirino { display: none; }
+.schermo { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; background: radial-gradient(#0d0f1640, #0d0f16e8 85%); }
+.schermo h1 { margin: 0; font: 400 clamp(38px, 13vh, 76px)/1 'New Rocker', serif; color: #ffcf8a; text-shadow: 0 0 34px #ff7a1a90, 0 4px 0 #2a0d05; }
+.schermo p { margin: 0; max-width: 640px; font-size: 17px; text-shadow: 0 1px 4px #000; white-space: pre-line; }
+.schermo button { min-width: 190px; height: 56px; font: 400 27px 'New Rocker', serif; border-radius: 8px; background: linear-gradient(#d1452f, #7a1a1c); box-shadow: inset 0 0 0 2px #ffcf8a70, 0 4px 0 #2a0808; }

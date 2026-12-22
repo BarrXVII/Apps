@@ -1,0 +1,10 @@
+{
+  "name": "sotto-pietranera-prototipo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node ../../cripta/node_modules/vite/bin/vite.js",
+    "test": "node ../../cripta/node_modules/vitest/vitest.mjs run",
+    "build": "node ../../cripta/node_modules/typescript/bin/tsc -p . && node ../../cripta/node_modules/vite/bin/vite.js build"
+  }
+}

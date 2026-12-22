@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<title>Sotto Pietranera</title>
+<meta name="claude:search" content="Prototipo di gioco d'azione dark fantasy in prima persona, in italiano. In una cripta illuminata dalle torce si combatte col martello contro scheletri e un orco, si schiva e si lanciano magie disegnando rune col dito: cerchio, saetta e V. Tre ondate, dungeon crawler low poly da giocare col telefono in orizzontale o con mouse e tastiera." />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#0d0f16" />
+</head>
+<body>
+<div id="gioco">
+  <canvas id="scena" aria-label="La cripta vista con i tuoi occhi"></canvas>
+  <canvas id="runa" aria-hidden="true"></canvas>
+  <div id="velo" aria-hidden="true"></div>
+  <div id="hud">
+    <div id="io"><div class="barra vita"><i></i><b></b></div><div id="mana"></div></div>
+    <div id="nemici"></div>
+    <div id="dove"><span id="ondata"></span><button id="muto" aria-label="Suono">♪</button></div>
+    <div id="mirino" aria-hidden="true"></div>
+    <div id="msg" role="status"></div>
+    <div id="leva" aria-hidden="true"><i></i></div>
+    <div id="tasti">
+      <button data-b="colpo" aria-label="Martello"><svg viewBox="0 0 24 24"><path d="M3 5h11l3 3v3H3zM8 11h3v11H8z"/></svg></button>
+      <button data-b="schiva" aria-label="Schiva"><svg viewBox="0 0 24 24"><path d="M4 5l7 7-7 7V5zm9 0l7 7-7 7V5z"/></svg></button>
+      <button data-b="magia" aria-label="Disegna una runa"><svg viewBox="0 0 24 24"><path d="M12 1l2.6 7.4L22 11l-7.4 2.6L12 21l-2.600-7.400L2 11l7.400-2.600z"/></svg></button>
+      <button data-b="suprema" aria-label="Suprema"><svg viewBox="0 0 24 24"><path d="M13 1L4 14h6l-2 9 11-14h-7z"/></svg></button>
+    </div>
+    <div id="rune">
+      <div><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="14"/></svg><span>Fuoco</span></div>
+      <div><svg viewBox="0 0 40 40"><path d="M8 7h24L8 33h24"/></svg><span>Fulmine</span></div>
+      <div><svg viewBox="0 0 40 40"><path d="M7 7l13 26L33 7"/></svg><span>Gelo</span></div>
+      <button data-b="annulla">Annulla</button>
+    </div>
+  </div>
+  <div id="inizio" class="schermo">
+    <h1>Sotto Pietranera</h1>
+    <p id="come"></p>
+    <button data-b="via">Scendi</button>
+  </div>
+  <div id="fine" class="schermo" hidden>
+    <h1></h1>
+    <p></p>
+    <button data-b="via">Ancora</button>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
