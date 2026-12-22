@@ -102,6 +102,8 @@ export class StoryDirector {
   private recent: string[] = [];
   private queue: Bubble[] = [];
   private queueT = 0;
+  /** una battuta è ancora in vista: la prossima aspetta */
+  private parla = false;
   private choiceOpen: { bivio: string; vote(label: string): void; close(): void } | null = null;
   private guestVote: { bivio: string; opt: string } | null = null;
   private allyT = 0;
@@ -370,7 +372,7 @@ export class StoryDirector {
   }
 
   private queueTick(dt: number) {
-    if (this.queueT <= 0) return;
+    if (this.queueT <= 0 || this.parla) return;
     this.queueT -= dt;
     if (this.queueT > 0 || this.cine || this.host.isBusy()) {
       if (this.queueT <= 0) this.queueT = 0.3;
@@ -383,8 +385,11 @@ export class StoryDirector {
     if (!slot) return;
     const secs = Math.max(3, Math.min(5.5, 1.6 + l.text.length / 20));
     const RC: Record<string, string> = { comune: '#c8d4e4', rara: '#6ec0ff', epica: '#cf8cff', leggendaria: '#ffcc55' };
-    banterBubble(slot.def.name, portrait(slot.def.id, slot.skin), l.text, RC[slot.def.rarity] ?? '#fff', secs);
-    this.queueT = this.queue.length ? secs + 0.3 : 0;
+    banterBubble(slot.def.name, portrait(slot.def.id, slot.skin), l.text, RC[slot.def.rarity] ?? '#fff', secs, () => {
+      this.parla = false;
+      this.queueT = this.queue.length ? 0.3 : 0;
+    });
+    this.parla = true;
   }
 
   // ───────────────────────── amici che accorrono ─────────────────────────

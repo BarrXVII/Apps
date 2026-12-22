@@ -907,7 +907,7 @@ export class Hud {
       this.useBtn.hidden = false;
       const name = near.kind === 'altare' && near.variant ? near.variant : near.kind;
       const label = w.propLabel(near);
-      const shown = near.kind === 'altare' ? 'Altare' : (near.kind === 'sedia' || near.kind === 'targa' || near.kind === 'bacheca' || near.kind === 'discesa') && near.name ? near.name : PROP_INFO[near.kind].name;
+      const shown = near.kind === 'altare' ? 'Altare' : (near.kind === 'sedia' || near.kind === 'letto' || near.kind === 'targa' || near.kind === 'bacheca' || near.kind === 'discesa') && near.name ? near.name : PROP_INFO[near.kind].name;
       if (this.useText.textContent !== label || this.useName.textContent !== shown) {
         this.useText.textContent = label;
         this.useName.textContent = shown;
@@ -1049,13 +1049,15 @@ export class Hud {
       const W = window.innerWidth;
       const free = (r: DOMRect, dy: number) => r.top + dy > 2 && !placed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       // le scritte di passaggio, dalla più importante: si spostano in su (o in giù) finché non c'è posto
-      const movable = [document.querySelector<HTMLElement>('.floor-intro'), document.querySelector<HTMLElement>('.banter'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
+      const movable = [document.querySelector<HTMLElement>('.banter'), document.querySelector<HTMLElement>('.floor-intro'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
       for (const m of movable) {
         m.style.translate = '';
         const r = m.getBoundingClientRect();
         if (r.width === 0 || r.height === 0 || r.left > W) continue;
-        let dy = 0;
-        if (!free(r, 0)) {
+        // chi è già in vista resta dov'è finché può: niente salti mentre si legge
+        const prima = Number(m.dataset.dy ?? 0);
+        let dy = prima && r.bottom + prima < window.innerHeight - 2 && free(r, prima) ? prima : 0;
+        if (!dy && !free(r, 0)) {
           dy = NaN;
           for (let s = 8; s < 260; s += 8) {
             if (free(r, -s)) {
@@ -1073,14 +1075,15 @@ export class Hud {
           continue;
         }
         m.style.visibility = '';
+        m.dataset.dy = String(dy);
         if (dy) m.style.translate = `0 ${dy}px`;
         placed.push(new DOMRect(r.left, r.top + dy, r.width, r.height));
       }
       this.fixed = placed;
     }
-    // i nomi si guardano a ogni fotogramma (sono conti e basta); segno della missione e numeri uno sì e
-    // uno no: quelli vanno misurati, e misurare costa
-    this.turno ^= 1;
+    // i nomi si guardano a ogni fotogramma (sono conti e basta); segno della missione e numeri uno
+    // su tre: quelli vanno misurati, e misurare costa
+    this.turno = (this.turno + 1) % 3;
     // nomi sopra NPC e botteghe: i più vicini al centro dello schermo vincono
     const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label, .shop-label')).filter((e) => !e.hidden);
     const cx = window.innerWidth / 2;

@@ -87,6 +87,31 @@ export function clockPhase(tempo: number): number {
   return seasonalPhase(rawPhase(tempo), seasonAt(tempo));
 }
 
+/**
+ * La prossima volta che l'orologio segna quest'ora (0-23), in secondi di gioco. Serve al letto.
+ * Se è proprio quell'ora si va a domani. La mezzanotte è l'inizio del giorno dopo.
+ */
+export function tempoAlle(tempo: number, ora: number): number {
+  if (ora === 0) {
+    const d = secsToMidnight(tempo);
+    return tempo + (d < 2 ? d + DAY_SECS : d);
+  }
+  const p = ora / 24;
+  // l'orologio in un giorno va sempre avanti: si cerca dentro al giorno giusto, oggi o domani
+  const oggi = tempo + secsToMidnight(tempo) - DAY_SECS;
+  for (const inizio of [oggi, oggi + DAY_SECS]) {
+    let a = inizio + 0.01;
+    let b = inizio + DAY_SECS - 0.01;
+    for (let i = 0; i < 40; i++) {
+      const m = (a + b) / 2;
+      if (clockPhase(m) < p) a = m;
+      else b = m;
+    }
+    if (b > tempo + 2) return b;
+  }
+  return tempo + DAY_SECS;
+}
+
 /** Secondi veri che mancano a domani (per sapere quando annunciare). */
 export function secsToMidnight(tempo: number): number {
   return (1 - rawPhase(tempo)) * DAY_SECS;

@@ -176,7 +176,11 @@ const petKeyOf = (u: Unit) => `${u.pet?.sp}|${u.pet?.acc ?? ''}|${u.pet?.evo ? 1
 const PET_FX_COLOR: Record<string, string> = Object.fromEntries(PETS.map((p) => [p.id, p.fxColor]));
 /** eroi e abitanti un po' più grandi dei mostri comuni, così si leggono meglio */
 const HERO_SCALE = 1.18;
-const TORCH_LIGHTS = 5;
+const TORCH_LIGHTS = 3;
+/** modelli di mostri tenuti da parte quando escono dallo schermo: il prossimo uguale è già pronto */
+const MAX_SCORTA = 28;
+/** millesimi per fotogramma da spendere al massimo in modelli nuovi */
+const MS_MODELLI = 3;
 
 function at3<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T {
   o.position.set(x, y, z);
@@ -345,7 +349,7 @@ export class GameView {
   private sunDir = new THREE.Vector3(-5, 12, 6).normalize();
   private sunDirSet = new THREE.Vector3(-5, 12, 6).normalize();
   private rig = newLightRig();
-  private post: PostLook = { bloom: 0, bloomThr: 1, rays: 0, rayCol: new THREE.Color(), rayDir: new THREE.Vector2(0, 1), grade: new THREE.Color(1, 1, 1), lift: new THREE.Color() };
+  private post: PostLook = { bloom: 0, bloomThr: 1, grade: new THREE.Color(1, 1, 1), lift: new THREE.Color() };
   private lookSet = false;
   private shadowAge = 0;
   private shadowDirty = true;
@@ -354,7 +358,6 @@ export class GameView {
   /** quanto sono bagnati strade e fango (pioggia), si asciuga piano */
   private wet = 0;
   private projA = new THREE.Vector3();
-  private projB = new THREE.Vector3();
   private sunSnap = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
@@ -1019,6 +1022,7 @@ export class GameView {
       this.dropExtras(v);
     }
     this.units.clear();
+    this.svuotaScorta();
     for (const o of this.projs.values()) disposeTree(o);
     this.projs.clear();
     for (const o of this.zones.values()) disposeTree(o);
@@ -1068,6 +1072,25 @@ export class GameView {
       (v.ribbon.mesh.material as THREE.Material).dispose();
       v.ribbon = undefined;
     }
+  }
+
+  private scorta = new Map<string, Rig[]>();
+  private scorte = 0;
+  /** Il mostro esce dallo schermo: il suo modello si tiene per il prossimo dello stesso tipo (rifarlo costa). */
+  private riponi(v: UnitView, u: Unit) {
+    const puro = u.team === 'mostri' && u.kind !== 'compagno' && !u.boss && !u.elite && v.tint === '' && v.born > 0.5;
+    if (!puro || this.scorte >= MAX_SCORTA) return this.disposeRig(v.rig);
+    v.rig.root.removeFromParent();
+    const l = this.scorta.get(u.defId);
+    if (l) l.push(v.rig);
+    else this.scorta.set(u.defId, [v.rig]);
+    this.scorte++;
+  }
+
+  private svuotaScorta() {
+    for (const l of this.scorta.values()) for (const r of l) this.disposeRig(r);
+    this.scorta.clear();
+    this.scorte = 0;
   }
 
   private disposeRig(rig: Rig) {
@@ -1721,22 +1744,11 @@ export class GameView {
     this.heroLight.distance = 10 + 4 * n;
     // raggi, bagliore e tonalità per l'ultimo passaggio
     const P = this.post;
-    // con pioggia e nuvole i raggi quasi spariscono
     const clouds = Math.max(0, 1 - L.dim * 4);
-    P.rays = R.rays * clouds;
-    P.rayCol.copy(R.key);
     P.bloom = R.bloom;
     P.bloomThr = R.bloomThr;
     P.grade.copy(R.grade);
     P.lift.copy(R.lift);
-    // direzione dei raggi sullo schermo: la proiezione della direzione della luce
-    this.camera.updateMatrixWorld();
-    this.projA.copy(this.camTarget).project(this.camera);
-    this.projB.copy(this.camTarget).addScaledVector(R.dir, 6).project(this.camera);
-    const rx = (this.projB.x - this.projA.x) * this.camera.aspect;
-    const ry = this.projB.y - this.projA.y;
-    const rl = Math.hypot(rx, ry);
-    if (rl > 1e-3) P.rayDir.set(rx / rl / this.camera.aspect, ry / rl);
     this.pixel.setLook(P);
     this.lookSet = true;
     // pozzanghere: si riempiono con la pioggia e si asciugano piano
@@ -3384,7 +3396,7 @@ export class GameView {
       this.sunDir.copy(this.sunDirSet);
     }
     this.lookSet = false;
-    this.pixel.render(this.scene, this.camera, dt);
+    this.pixel.render(this.scene, this.camera);
     this.updateFloaters(dt);
   }
 
@@ -3621,6 +3633,7 @@ export class GameView {
 
     // Unità
     const seen = new Set<number>();
+    let speso = 0;
     for (const u of w.units) {
       if (u.dead) continue;
       seen.add(u.id);
@@ -3631,7 +3644,7 @@ export class GameView {
       const dz = Math.abs(u.z - this.camTarget.z);
       if (u.kind !== 'eroe' && (v ? dx > 30 || dz > 26 : dx > 27 || dz > 23)) {
         if (v) {
-          this.disposeRig(v.rig);
+          this.riponi(v, u);
           this.dropExtras(v);
           this.units.delete(u.id);
         }
@@ -3656,7 +3669,11 @@ export class GameView {
         }
       }
       if (!v) {
+        // un branco che si avvicina si costruisce un modello alla volta: tutti insieme bloccavano il gioco
+        if (u.kind !== 'eroe' && !reborn && speso > MS_MODELLI) continue;
+        const da = performance.now();
         v = this.makeUnitView(u, w);
+        speso += performance.now() - da;
         // la forma evoluta non sale dal pavimento: compare al posto della vecchia, nel lampo
         if (reborn) v.born = 1;
         this.units.set(u.id, v);
@@ -3951,7 +3968,15 @@ export class GameView {
       rig = buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
     else if (u.kind === 'compagno' && u.pet) rig = buildPet(u.pet.sp, u.pet.acc, !!u.pet.evo);
-    else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
+    else {
+      const pronto = u.elite || u.boss ? undefined : this.scorta.get(u.defId)?.pop();
+      if (pronto) {
+        this.scorte--;
+        pronto.root.rotation.set(0, u.face, 0);
+        pronto.root.visible = true;
+      }
+      rig = pronto ?? buildEnemy(ENEMY_BY_ID[u.defId]);
+    }
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
       // niente ombra vera: sotto i personaggi c'è già la macchia scura (due ombre si vedrebbero doppie)

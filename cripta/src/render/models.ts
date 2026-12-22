@@ -1,4 +1,6 @@
 // Modelli low-poly costruiti con forme semplici: eroi (con skin), mostri, boss ed evocazioni.
+import { sagomaArma } from './armi-avamposti';
+import type { Sagoma } from '../game/armi-avamposti';
 import * as THREE from 'three';
 import { buildGranchio } from './granchio';
 import { retroSnap } from './retro';
@@ -255,6 +257,8 @@ export function tieniAsta(rig: Rig, giu = 0) {
 /** Aspetto di un'arma trovata nel mondo: quale modello e di che colore brilla. */
 export interface WeaponLook {
   look: Weapon;
+  /** modello tutto suo (armi degli avamposti) */
+  sagoma?: Sagoma;
   glow?: string;
   trim?: string;
   /** grado ed elemento dati alla forgia */
@@ -344,10 +348,10 @@ export function buildWeapon(w: WeaponLook): { obj: THREE.Object3D; mats: THREE.M
   const k = new Kit();
   const s: Skin = { id: 'arma', name: '', rarity: 'comune', main: '#3a2a1e', second: '#5a4030', trim: w.trim ?? '#c9a227', skin: '#000', glow: w.glow };
   const g = new THREE.Group();
-  const wp = weapon(k, w.look, s);
+  const wp = w.sagoma ? sagomaArma(k, w.sagoma, s) : weapon(k, w.look, s);
   g.add(wp);
   const runes = forgeDeco(k, wp, w);
-  const off = offhand(k, w.look, s);
+  const off = w.sagoma ? null : offhand(k, w.look, s);
   if (off && w.look === 'spada-scudo') g.add(at(off, 0.3, 0, -0.1));
   return { obj: g, mats: k.mats, runes };
 }
@@ -369,8 +373,8 @@ function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonl
   const mani: THREE.Object3D[] = [];
   const rig = buildHuman(k, def, s, gear, root, body, {
     weapon(kk) {
-      const main = weapon(kk, wKind, ws);
-      const off = offhand(kk, wKind, ws);
+      const main = arma?.sagoma ? sagomaArma(kk, arma.sagoma, ws) : weapon(kk, wKind, ws);
+      const off = arma?.sagoma ? null : offhand(kk, wKind, ws);
       if (wKind !== 'pugni' && wKind !== 'artigli' && wKind !== 'nessuna')
         for (const o of [main, off]) if (o) (o.userData.unito = true), mani.push(o);
       // lo scudo resta dritto con la faccia in avanti; pugnale e artigli seguono la mano come l'arma

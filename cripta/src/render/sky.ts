@@ -62,8 +62,6 @@ export interface LightRig {
   moon: number;
   /** 0..1 quanto è alba o tramonto */
   golden: number;
-  /** forza dei raggi di luce nell'aria */
-  rays: number;
   grade: THREE.Color;
   lift: THREE.Color;
   bloomThr: number;
@@ -97,7 +95,7 @@ const ss = (a: number, b: number, x: number) => {
 export function newLightRig(): LightRig {
   return {
     dir: new THREE.Vector3(0, 1, 0), key: new THREE.Color(), keyI: 1, sky: new THREE.Color(), ground: new THREE.Color(), hemiI: 1,
-    moon: 0, golden: 0, rays: 0, grade: new THREE.Color(1, 1, 1), lift: new THREE.Color(), bloomThr: 1, bloom: 0, glint: 0, glintPow: 200,
+    moon: 0, golden: 0, grade: new THREE.Color(1, 1, 1), lift: new THREE.Color(), bloomThr: 1, bloom: 0, glint: 0, glintPow: 200,
   };
 }
 
@@ -146,9 +144,6 @@ export function lightAt(phase: number, out: LightRig = newLightRig()): LightRig 
   out.hemiI = 1.08 + 0.3 * Math.max(0, 1 - Math.abs(day - 0.5) * 2.5);
   out.grade.copy(K.gradeD).lerp(K.gradeG, golden).lerp(K.gradeN, n);
   out.lift.copy(K.black).lerp(K.liftN, n);
-  // raggi: forti con il sole basso, deboli a mezzogiorno, un filo d'argento con la luna
-  // i raggi restano finché il sole non tocca l'orizzonte: è lì che sono più belli
-  out.rays = useMoon ? 0.14 * moonW : ss(0.2, 0.6, day) * (0.3 + 0.75 * golden);
   out.bloomThr = 0.95 - 0.4 * n;
   out.bloom = 0.55 + 0.45 * n;
   out.glint = useMoon ? 2.2 * moonW : 3.0 * sunW;

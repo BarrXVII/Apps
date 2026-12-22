@@ -5,7 +5,7 @@
 const LENTO = 19.5;
 /** sotto questa media il telefono tiene il passo dello schermo e si può provare a salire */
 const LISCIO = 17.6;
-const FINESTRA = 90;
+const FINESTRA = 60;
 
 export class Adatta {
   gradino = 0;

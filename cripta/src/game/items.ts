@@ -24,6 +24,8 @@ export interface Boost {
   staRegen?: number;
   /** la corsa non consuma resistenza */
   staFree?: boolean;
+  /** galoppo più veloce per chi è in sella (+0,1 = +10%) */
+  gal?: number;
   /** esperienza (fama) in più dai mostri sconfitti (+0,15 = +15%) */
   xp?: number;
 }
@@ -61,6 +63,8 @@ export interface ItemDef {
   orto?: boolean;
   /** cose delle feste e piatti di stagione: si vendono solo alla festa o alla locanda nella loro stagione */
   festa?: boolean;
+  /** specialità di un avamposto: la vende solo il suo mercante */
+  locale?: boolean;
 }
 
 const b = (id: string, name: string, secs: number, color: string, extra: Partial<Boost>): Omit<Boost, 't'> => ({ id, name, max: secs, color, ...extra });
@@ -180,6 +184,20 @@ export const ITEMS: ItemDef[] = [
   { id: 'anguria', name: 'Fetta d’anguria', kind: 'cibo', festa: true, desc: 'Piatto d’estate della locanda: toglie fame e sete.', stack: 10, price: 12, rarity: 0, food: 15, drink: 35, heal: 0.06 },
   { id: 'zuppa-castagne', name: 'Zuppa di castagne', kind: 'cibo', festa: true, desc: 'Piatto d’autunno della locanda: densa e dolce.', stack: 10, price: 26, rarity: 1, food: 45, heal: 0.15, boost: b('zuppa-castagne', 'Pancia d’autunno', 120, '#c08040', { dr: 0.06 }) },
   { id: 'vin-brule-festa', name: 'Vin brulé della locanda', kind: 'bevanda', festa: true, desc: 'Piatto d’inverno della locanda: vino caldo con chiodi di garofano.', stack: 10, price: 22, rarity: 1, drink: 30, sta: 25, boost: b('vin-brule', 'Caldo dentro', 120, '#c04050', { atk: 0.06, dr: 0.04 }) },
+  // ── specialità degli avamposti: ognuna si trova solo nel suo (niente bauli, niente botteghe) ──
+  { id: 'focaccia-spighe', name: 'Focaccia delle Spighe', kind: 'cibo', locale: true, desc: 'Croccante sopra, morbida sotto, con le spighe intrecciate da Nunzia.', stack: 10, price: 26, rarity: 1, food: 38, heal: 0.1, boost: b('focaccia-spighe', 'Forza del grano', 90, '#ffd76a', { atk: 0.08 }) },
+  { id: 'castagne-tronco', name: 'Castagne nel tronco', kind: 'cibo', locale: true, desc: 'Arrostite dentro un ceppo cavo: sanno di fumo e di bosco.', stack: 10, price: 24, rarity: 1, food: 28, heal: 0.08, boost: b('castagne-tronco', 'Occhio di vedetta', 90, '#a8c060', { crit: 0.06 }) },
+  { id: 'infuso-giunco', name: 'Infuso di giunco', kind: 'bevanda', locale: true, desc: 'Verde, amaro, utile. Fiorenza non promette altro.', stack: 10, price: 24, rarity: 1, drink: 45, boost: b('infuso-giunco', 'Pelle di palude', 100, '#9fbf6a', { dr: 0.08 }) },
+  { id: 'pane-veglia', name: 'Pane della veglia', kind: 'cibo', locale: true, desc: 'Si mangia in silenzio, e le ferite si chiudono piano.', stack: 10, price: 30, rarity: 1, food: 30, heal: 0.08, boost: b('pane-veglia', 'Quiete', 35, '#e8dcff', { regen: 0.01 }) },
+  { id: 'peperone-brace', name: 'Peperone ripieno di brace', kind: 'cibo', locale: true, desc: 'Non è brace davvero. Quasi.', stack: 10, price: 32, rarity: 2, food: 30, heal: 0.1, boost: b('peperone-brace', 'Lingua di fuoco', 90, '#ff7a2a', { atk: 0.1 }) },
+  { id: 'datteri-oasi', name: 'Datteri dell’oasi', kind: 'cibo', locale: true, desc: 'Dolci come un pomeriggio all’ombra.', stack: 10, price: 26, rarity: 1, food: 20, sta: 40, boost: b('datteri-oasi', 'Passo di carovana', 100, '#ffd080', { staRegen: 0.5 }) },
+  { id: 'zuppa-focolare', name: 'Zuppa del focolare', kind: 'cibo', locale: true, desc: 'Bolle da prima che arrivasse Gunnar. Nessuno sa chi l’abbia cominciata.', stack: 10, price: 36, rarity: 2, food: 50, drink: 15, heal: 0.18, boost: b('zuppa-focolare', 'Ossa calde', 100, '#bfe0f0', { dr: 0.08 }) },
+  { id: 'spiedo-viola', name: 'Spiedo di funghi viola', kind: 'cibo', locale: true, desc: 'Per un po’ si vede tutto un po’ viola, e tutto un po’ più lento.', stack: 10, price: 34, rarity: 2, food: 26, heal: 0.1, boost: b('spiedo-viola', 'Mano viola', 80, '#d08aff', { rate: 0.08 }) },
+  { id: 'fritto-molo', name: 'Fritto del molo', kind: 'cibo', locale: true, desc: 'Nel cartoccio, col limone. I gabbiani fanno la fila.', stack: 10, price: 28, rarity: 1, food: 34, heal: 0.12, boost: b('fritto-molo', 'Vento in poppa', 90, '#6ad0e8', { spd: 0.09 }) },
+  { id: 'zuppa-radici', name: 'Zuppa di radici', kind: 'cibo', locale: true, desc: 'La stessa di ieri, e di vent’anni fa. Chi la finisce torna a raccontarlo.', stack: 10, price: 28, rarity: 1, food: 48, heal: 0.12, boost: b('zuppa-radici', 'Storie del valico', 120, '#f0c890', { xp: 0.1 }) },
+  { id: 'te-guado', name: 'Tè del guado', kind: 'bevanda', locale: true, desc: 'Menta d’acqua e un sassolino caldo sul fondo.', stack: 10, price: 24, rarity: 1, drink: 42, sta: 30, boost: b('te-guado', 'Piede leggero', 100, '#7ff0d0', { spd: 0.05, staRegen: 0.25 }) },
+  { id: 'frittelle-ceppo', name: 'Frittelle del ceppo', kind: 'cibo', locale: true, desc: 'Mele e miele, fritte su un ceppo che fa da tavolo.', stack: 10, price: 28, rarity: 1, food: 32, heal: 0.1, boost: b('frittelle-ceppo', 'Lena da boscaiolo', 90, '#e8b070', { atk: 0.05, crit: 0.03 }) },
+  { id: 'biada', name: 'Biada d’avena', kind: 'cibo', locale: true, desc: 'La tua cavalcatura ringrazia al galoppo. A te resta l’avena fra i denti.', stack: 10, price: 28, rarity: 1, food: 4, boost: b('biada', 'Bestia sazia', 180, '#e8c45a', { gal: 0.12 }) },
 ];
 
 // i pezzi d'equipaggiamento sono oggetti come gli altri: uno per casella, unici
@@ -212,6 +230,7 @@ export function effectLines(it: ItemDef): string[] {
     const parts: string[] = [];
     if (bo.atk) parts.push(`attacco +${Math.round(bo.atk * 100)}%`);
     if (bo.dr) parts.push(`danni subiti −${Math.round(bo.dr * 100)}%`);
+    if (bo.gal) parts.push(`in sella +${Math.round(bo.gal * 100)}% di galoppo`);
     if (bo.spd) parts.push(`velocità +${Math.round(bo.spd * 100)}%`);
     if (bo.rate) parts.push(`colpi +${Math.round(bo.rate * 100)}%`);
     if (bo.crit) parts.push(`critico +${Math.round(bo.crit * 100)}%`);
@@ -355,7 +374,7 @@ export function rollLoot(tier: number, rnd: () => number, rich = false): Loot {
   const t = Math.max(1, tier);
   const loot: Loot = { coins: Math.round((8 + t * 6) * (0.7 + rnd() * 0.6) * (rich ? 2 : 1)), potions: 0, items: [] };
   const pick = (kind: ItemKind | null) => {
-    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && !i.festa && !i.orto && !i.gear && (!kind || i.kind === kind));
+    const pool = ITEMS.filter((i) => i.id !== 'pozione' && !i.raw && !i.cooked && !i.festa && !i.locale && !i.orto && !i.gear && (!kind || i.kind === kind));
     // le cose rare escono più spesso andando avanti
     const w = pool.map((i) => [6, 2.2 + t * 0.25, 0.6 + t * 0.18, 0.08 + t * 0.04][i.rarity] * (i.kind === 'pozione' ? 0.7 : 1));
     let r = rnd() * w.reduce((a, x) => a + x, 0);

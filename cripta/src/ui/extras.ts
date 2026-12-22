@@ -518,6 +518,10 @@ export interface FishHooks {
   big?: number;
   /** dalla barca: attorno c'è il mare aperto, non la riva */
   largo?: boolean;
+  /** esca all'amo: quanto si aspetta (0,5 = metà) */
+  attesa?: number;
+  /** cosa c'è all'amo, scritto mentre si lancia */
+  esca?: string;
   done(ok: boolean): void;
 }
 
@@ -564,7 +568,7 @@ function mareAperto(g: CanvasRenderingContext2D, now: number) {
  */
 export function fishingGame(parent: HTMLElement, hooks: FishHooks) {
   const cv = h('canvas', { class: 'fish-cv', width: 320, height: 180 });
-  const tip = h('p', { class: 'fish-tip' }, 'Lancio…');
+  const tip = h('p', { class: 'fish-tip' }, hooks.esca ? `Lancio… ${hooks.esca}` : 'Lancio…');
   const meter = h('div', { class: 'fish-meter' }, h('i', { class: 'zone' }), h('i', { class: 'needle' }));
   const zone = meter.children[0] as HTMLElement;
   const needle = meter.children[1] as HTMLElement;
@@ -575,7 +579,7 @@ export function fishingGame(parent: HTMLElement, hooks: FishHooks) {
   type Phase = 'lancio' | 'attesa' | 'abbocca' | 'barra' | 'fine';
   let phase: Phase = 'lancio';
   let t = 0;
-  let wait = 1.6 + Math.random() * 2.6;
+  let wait = (1.6 + Math.random() * 2.6) * (hooks.attesa ?? 1);
   let nibble = 0;
   let pos = 0;
   let dir = 1;
@@ -583,7 +587,7 @@ export function fishingGame(parent: HTMLElement, hooks: FishHooks) {
   const z0 = 0.2 + Math.random() * (0.8 - w - 0.2);
   zone.style.left = `${z0 * 100}%`;
   zone.style.width = `${w * 100}%`;
-  const speed = 0.9 + (0.26 - w) * 5;
+  const speed = Math.max(0.6, 0.9 + (0.26 - w) * 5);
   let last = performance.now();
   let raf = 0;
   let result: boolean | null = null;
