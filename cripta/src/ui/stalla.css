@@ -272,3 +272,13 @@
 .hud.in-sella .sprint-btn {
   display: none;
 }
+
+/* schermi stretti: il tasto "usa" sta un dito più su, così non tocca quello della sella */
+@media (orientation: landscape) and (max-height: 420px) and (max-width: 800px) {
+  .hud:has(.sella-btn:not([hidden])) .use-btn {
+    bottom: calc(86px + var(--sab));
+  }
+  .hud:has(.sella-btn:not([hidden])) .hud-hint {
+    bottom: calc(142px + var(--sab));
+  }
+}
