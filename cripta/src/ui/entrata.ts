@@ -317,7 +317,7 @@ export function entrataOverlay(
     sopra.style.opacity = String(clamp01((T - (o.fine - 0.42)) / 0.25));
     const botta = T - o.ruggito - 0.16;
     const scossa = botta > 0 && botta < 0.22 && !o.calm ? Math.round(Math.sin(botta * 70) * 3 * (1 - botta / 0.22)) : 0;
-    card.style.opacity = n > 0 ? '1' : '0';
+    card.style.opacity = n > 0 ? String(via) : '0'; // col titolo se ne va anche l'ombra che lo regge
     nome.style.opacity = String(Math.min(1, n * 2) * via);
     nome.style.transform = `translateY(${scossa}px) scale(${o.calm ? 1 : 1 + (1 - easeOutCubic(n)) * 1.1})`;
     const e = easeOutCubic(clamp01((T - o.ruggito - 0.22) / 0.3));

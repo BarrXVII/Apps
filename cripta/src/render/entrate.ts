@@ -245,6 +245,16 @@ function fungoGeo(): THREE.BufferGeometry {
   const p = [[0, 0.98], [0.2, 0.92], [0.36, 0.76], [0.44, 0.58], [0.3, 0.6], [0.1, 0.62], [0.07, 0.3], [0.12, 0]].map(([x, y]) => new THREE.Vector2(x, y));
   const g = new THREE.LatheGeometry(p.reverse(), 7).toNonIndexed();
   const a = g.attributes.position;
+  // cappello viola a macchie di menta e gambo chiaro, come la madre
+  const c = new Float32Array(a.count * 3);
+  const col = new THREE.Color();
+  for (let i = 0; i < a.count; i += 3) {
+    const y = (a.getY(i) + a.getY(i + 1) + a.getY(i + 2)) / 3;
+    const f = i / 3;
+    col.set(y < 0.56 ? '#b9ad92' : y < 0.63 ? '#4a2a5e' : caso(f * 3.3) > 0.74 ? '#8fe8b4' : caso(f * 1.7) > 0.5 ? '#6f35a8' : '#5b2890');
+    for (let j = 0; j < 3; j++) col.toArray(c, (i + j) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + a.getY(i) ** 2 * 0.14);
   g.computeVertexNormals();
   return g;
@@ -279,24 +289,19 @@ function braciereGeo(): THREE.BufferGeometry {
   return g;
 }
 
-const materiali = {
-  lastra: () => {
-    const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.95 });
-    m.userData.steady = true;
-    return m;
-  },
-  /** cristalli e funghi: un po' di luce loro, disegnati sopra il buio */
-  luce: () => {
-    const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.6, transparent: true, emissive: '#ffffff', emissiveIntensity: 0.05 });
-    m.userData.steady = true;
-    return m;
-  },
-  braciere: () => {
-    const m = new THREE.MeshStandardMaterial({ flatShading: true, vertexColors: true, roughness: 0.9 });
-    m.userData.steady = true;
-    return m;
-  },
-};
+/** pietre, cristalli, funghi e bracieri: un solo shader per tutti (istanze, colori ai vertici, niente uv) */
+function solido(luce = false): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ flatShading: true, vertexColors: true, roughness: luce ? 0.6 : 0.95, transparent: true, emissive: luce ? '#ffffff' : '#000000', emissiveIntensity: 0.05 });
+  m.userData.steady = true;
+  return m;
+}
+
+/** colori ai vertici bianchi se la forma non ne ha */
+function conColori(g: THREE.BufferGeometry, uv = false): THREE.BufferGeometry {
+  if (!uv) g.deleteAttribute('uv');
+  if (!g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+  return g;
+}
 
 export class Entrate {
   /** l'entrata in corso */
@@ -363,19 +368,28 @@ export class Entrate {
       this.g.add(m);
       return m;
     };
-    this.lastre = ist(lastraGeo(3), materiali.lastra(), N_LASTRE);
-    this.punte = ist(spireGeo(0.34, 1, 5), materiali.luce(), N_PUNTE, VELO + 1);
-    this.funghi = ist(fungoGeo(), materiali.luce(), N_PUNTE, VELO + 1);
-    this.punti = ist(quadGeo(), glowMat(glowTex(), '#fff', 1), N_PUNTI, VELO + 3);
-    this.pilastro = mk(columnGeo(0.8, 1, 1), glowMat(energyTex(), '#fff', 1, { vertexColors: true }));
-    this.pilastro2 = mk(columnGeo(0.8, 1, 1), glowMat(glowTex(), '#fff', 1, { vertexColors: true }));
+    this.lastre = ist(conColori(lastraGeo(3)), solido(), N_LASTRE);
+    this.punte = ist(conColori(spireGeo(0.34, 1, 5)), solido(true), N_PUNTE, VELO + 1);
+    this.funghi = ist(conColori(fungoGeo()), solido(true), N_PUNTE, VELO + 1);
+    this.punti = ist(conColori(quadGeo().clone(), true), glowMat(glowTex(), '#fff', 1, { vertexColors: true }), N_PUNTI, VELO + 3);
+    // istanza sola: stesso shader dei punti di luce
+    const una = (geo: THREE.BufferGeometry, mat: THREE.Material, ord = VELO + 1) => {
+      const m = ist(geo, mat, 1, ord);
+      m.setMatrixAt(0, this.m4.identity());
+      m.count = 1;
+      return m;
+    };
+    this.pilastro = una(columnGeo(0.8, 1, 1), glowMat(energyTex(), '#fff', 1, { vertexColors: true }));
+    this.pilastro2 = una(columnGeo(0.8, 1, 1), glowMat(glowTex(), '#fff', 1, { vertexColors: true }));
     const ot = occhioTex();
     for (let i = 0; i < N_OCCHI * 2; i++) this.occhi.push(mk(quadGeo(), glowMat(ot, '#fff', 1, { depthTest: false }), VELO + 2));
     const bg = braciereGeo();
-    const bm = materiali.braciere();
+    const bm = solido();
     for (let i = 0; i < N_FUOCHI; i++) {
       const gr = new THREE.Group();
-      gr.add(new THREE.Mesh(bg, bm));
+      const br = una(bg, bm, 0);
+      br.visible = true;
+      gr.add(br);
       const f = creaFiamma('#ff8a2a', 2.4, true);
       f.position.y = 1.5;
       f.renderOrder = VELO + 2;
@@ -444,7 +458,11 @@ export class Entrate {
     for (let i = 0; i < N_LASTRE; i++) this.lastre.setColorAt(i, this.col.tmp.copy(this.col.lastra).multiplyScalar(0.75 + caso(i * 2.7) * 0.5));
     this.lastre.instanceColor!.needsUpdate = true;
     for (const m of [this.punte, this.funghi]) {
-      for (let i = 0; i < N_PUNTE; i++) m.setColorAt(i, this.col.tmp.copy(this.col.luce).lerp(this.col.chiaro, caso(i * 5.1) * 0.4).multiplyScalar(m === this.funghi ? 0.14 + caso(i * 9.7) * 0.22 : 0.7));
+      for (let i = 0; i < N_PUNTE; i++) {
+        if (m === this.funghi) this.col.tmp.setScalar(0.6 + caso(i * 9.7) * 0.4);
+        else this.col.tmp.copy(this.col.luce).lerp(this.col.chiaro, caso(i * 5.1) * 0.4).multiplyScalar(0.7);
+        m.setColorAt(i, this.col.tmp);
+      }
       m.instanceColor!.needsUpdate = true;
     }
   }

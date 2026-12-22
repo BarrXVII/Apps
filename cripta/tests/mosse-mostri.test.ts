@@ -8,9 +8,9 @@ const nemici = Object.values(ENEMY_BY_ID);
 describe('le mosse dei mostri', () => {
   it('ogni forma ha le sue mosse, e un effetto per ognuna', () => {
     for (const e of nemici) {
-      const mosse = BASE[e.shape];
+      const mosse = BASE[e.id] ?? BASE[e.shape];
       expect(mosse, e.shape).toBeTruthy();
-      const fx = e.boss ? EFFETTI_BOSS[e.shape] : EFFETTI[e.shape];
+      const fx = e.boss ? EFFETTI_BOSS[e.id] : EFFETTI[e.shape];
       expect(fx, e.shape).toBeTruthy();
       expect(fx.colpi.length, e.shape).toBe(mosse.length);
     }

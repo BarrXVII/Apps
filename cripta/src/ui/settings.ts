@@ -148,6 +148,8 @@ export function optionsDialog(parent: HTMLElement, s: Settings, onChange: (s: Se
         toggle('calm', 'Riduci lampi e movimento', 'Meno lampi, scosse e scatti della camera'),
         toggle('numbers', 'Numeri del danno', 'Mostra i danni che fai sopra i nemici'),
         toggle('fps', 'Mostra gli FPS', 'Un contatore dei fotogrammi in alto'),
+        // la licenza MIT per intero viaggia col gioco: public/fx/LICENZA-pixelfx.txt
+        h('p', { class: 'opt-grazie' }, 'Riconoscimenti: effetti a pixel adattati da pixelfx, © 2026 Patch e Hugo Duprez, licenza MIT.'),
       ],
     },
   ];

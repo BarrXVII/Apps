@@ -2785,7 +2785,7 @@ export class GameView {
         }
         case 'mossa': {
           const u = this.solido?.units.find((o) => o.id === e.id), v = this.units.get(e.id);
-          if (u) this.fxMostri.dichiara(u, e.n);
+          if (u) this.fxMostri.dichiara(u, e.n, e.w);
           if (u && v) this.belve.speciale(u, e.n, e.w, e.tipo, e.x, e.z, v.rig.height);
           break;
         }
@@ -3639,6 +3639,7 @@ export class GameView {
     const cine = this.cine;
     this.entrate.frame(real);
     this.belve.frame(dt);
+    this.fxMostri.quieto = this.calm;
     this.fxMostri.frame(dt);
     const follow = cine ? Math.min(1, real * (cine.svelta ?? 2.2)) : Math.min(1, dt * 7);
     // sulla scala della Torre di Guardia la camera segue il corpo che sale, poi la quota della terrazza
@@ -4819,6 +4820,7 @@ export class GameView {
   private makeProjectile(p: Projectile): THREE.Object3D {
     if (p.look) return buildShot(p);
     const g = new THREE.Group();
+    if ((g.userData.voce = this.fxMostri.tiro(p, g.position))) return g;
     switch (p.kind) {
       case 'freccia':
       case 'osso': {

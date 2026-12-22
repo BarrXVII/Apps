@@ -3,7 +3,7 @@
 // piegate dall'aria, con il cuore chiaro alla base e la punta che si stacca, più un alone tenue.
 // Un solo programma per tutte: il colore è quello del materiale, il tempo è condiviso.
 import * as THREE from 'three';
-import { PX, RETINO } from './grana';
+import { PX, PXO, RETINO } from './grana';
 import { flameTex } from './fxtex';
 
 /** secondi di gioco: li aggiorna la vista a ogni fotogramma */
@@ -75,7 +75,7 @@ const FRAG = `
 /** A quadretti, come gli effetti di pixelfx: si legge al centro della cella, quattro toni netti e orlo a retino. */
 const FRAG_PIXEL = `
   {
-    vec2 cella = floor(gl_FragCoord.xy / uPx.x), salto = (cella + 0.5) * uPx.x - gl_FragCoord.xy;
+    vec2 cella = quadretto(), salto = alCentro(cella);
     vec2 u = vMapUv + dFdx(vMapUv) * salto.x + dFdy(vMapUv) * salto.y;
     float t = floor(uTempo * 14.0) / 14.0, b = retino4(cella);
     if (vParte < 0.5) {
@@ -105,13 +105,13 @@ export function creaFiamma(color: THREE.ColorRepresentation, s = 1, pixel = fals
     sh.uniforms.uTempo = tempoFiamme;
     sh.uniforms.uBase = { value: s };
     sh.vertexShader = 'uniform float uBase;\nattribute float parte;\nvarying float vParte;\nvarying float vFase;\n' + sh.vertexShader.replace('#include <project_vertex>', 'vec4 mvPosition;' + VERT);
-    sh.fragmentShader = 'uniform float uTempo;\nvarying float vParte;\nvarying float vFase;\n' + sh.fragmentShader.replace('#include <map_fragment>', pixel ? FRAG_PIXEL : FRAG);
-    if (pixel) {
-      sh.uniforms.uPx = PX;
-      sh.fragmentShader = 'uniform vec2 uPx;\n' + RETINO + sh.fragmentShader;
-    }
+    sh.uniforms.uQuadri = { value: pixel ? 1 : 0 };
+    sh.uniforms.uPx = PX;
+    sh.uniforms.uPxO = PXO;
+    // uno shader solo per i due aspetti: la scelta è un uniforme
+    sh.fragmentShader = RETINO + 'uniform float uQuadri;\nuniform float uTempo;\nvarying float vParte;\nvarying float vFase;\n' + sh.fragmentShader.replace('#include <map_fragment>', `if (uQuadri > 0.5) ${FRAG_PIXEL} else ${FRAG}`);
   };
-  m.customProgramCacheKey = () => (pixel ? 'fiamma-pixel' : 'fiamma');
+  m.customProgramCacheKey = () => 'fiamma';
   const f = new THREE.Mesh(pannelli(), m);
   f.renderOrder = 2;
   return f;
