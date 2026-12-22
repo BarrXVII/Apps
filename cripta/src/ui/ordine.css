@@ -706,8 +706,9 @@ body:has(.menus:not([hidden]) .hub2) .toast {
     max-height: calc(100vh - 170px);
   }
 }
-/* ── annunci lunghi: su più righe, nello spazio libero fra i pannelli ── */
+/* ── annunci lunghi: su più righe, in alto fra i pannelli, dove non coprono il gioco ── */
 .hud-banner.stretto {
+  top: calc(12px + var(--sat));
   white-space: normal;
   width: min(560px, 44vw);
   font-size: 1.7rem;
@@ -716,6 +717,7 @@ body:has(.menus:not([hidden]) .hub2) .toast {
 }
 @media (max-height: 500px) {
   .hud-banner.stretto {
+    top: calc(8px + var(--sat));
     width: 236px;
     font-size: 1.15rem;
   }
