@@ -3218,7 +3218,7 @@ export class GameView {
     }
     if (!eroe) return;
     const dx = nemico ? x - nemico.x : -Math.sin(eroe.face), dz = nemico ? z - nemico.z : -Math.cos(eroe.face);
-    this.sobbalza(eroe.id, dx, dz, 0.45);
+    this.sobbalza(eroe.id, dx, dz, 0.85);
   }
 
   /** Colonna di energia: fili di luce che scorrono verso l'alto, base che arde, scintille che salgono. */
