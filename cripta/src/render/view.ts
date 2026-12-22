@@ -101,7 +101,9 @@ interface UnitView {
   /** secondi da quando è comparso: i mostri emergono dal pavimento */
   born: number;
   stars?: THREE.Group;
-  bubble?: THREE.Mesh;
+  /** scudo visto l'ultima volta, e quando ha fermato l'ultimo colpo */
+  scudo?: number;
+  scudoT?: number;
   /** aura dei campioni d'élite e dei boss di grado (elitefx.ts) */
   aura?: Aura;
   /** secondi di bagliore rosso mentre il mostro carica il colpo */
@@ -428,6 +430,9 @@ export class GameView {
       },
       nemici: (x, z, r) => (this.solido?.units ?? []).filter((u) => u.team === 'mostri' && !u.dead && Math.hypot(u.x - x, u.z - z) < r + u.r),
       dopo: (t, fn) => (t > 0 ? this.dopo(t, fn) : fn()),
+      ogni: (fn) => void this.tickers.push(fn),
+      corpo: (id) => this.units.get(id)?.rig.root.position ?? null,
+      cosa: (nome, x, z, dir, n) => this.skillFx.cosa(nome, x, z, dir, n),
       lascia: (id) => {
         const v = this.units.get(id);
         if (v) smetti(v.rig);
@@ -1110,7 +1115,7 @@ export class GameView {
 
   private dropExtras(v: UnitView) {
     // tolti dalla scena E liberati: prima restavano in memoria (barre, stelline, bolle…)
-    for (const o of [v.bar, v.stars, v.bubble, v.aura?.root, v.chargeMark, v.blob]) if (o) disposeTree(o);
+    for (const o of [v.bar, v.stars, v.aura?.root, v.chargeMark, v.blob]) if (o) disposeTree(o);
     v.aura = undefined;
     if (v.ribbon) {
       v.ribbon.mesh.removeFromParent();
@@ -2779,12 +2784,12 @@ export class GameView {
         case 'preparazione':
           {
             const v = this.units.get(e.id), u = this.solido?.units.find((q) => q.id === e.id);
-            if (v && u && this.abilita.prepara(e.id, e.skill, u.x, u.z, u.face, e.t, (m, vel) => recita(v.rig, m, { vel }))) break;
+            if (v && u && this.abilita.prepara(e.id, e.skill, u.x, u.z, u.face, e.t, e.color, (m, vel) => recita(v.rig, m, { vel }))) break;
           }
           this.skillFx.startCharge(e.id, e.skill, e.pose, e.color, e.ult);
           break;
         case 'rilascio': {
-          if (this.abilita.rilascia(e.id, e.skill, e.x, e.z, e.face)) break;
+          if (this.abilita.rilascia(e.id, e.skill, e.x, e.z, e.face, e.color)) break;
           const v = this.units.get(e.id);
           const hand = new THREE.Vector3(e.x, 1.1, e.z);
           if (v?.rig.armR) {
@@ -2840,7 +2845,7 @@ export class GameView {
           }
           break;
         case 'impatto-scudo':
-          this.skillFx.shieldImpact(e.x, e.z, e.fx, e.fz, e.color);
+          this.abilita.urto(e.x, e.z, Math.atan2(e.fx, e.fz), e.color);
           break;
         case 'unico':
           this.skillFx.unique(e);
@@ -4104,8 +4109,8 @@ export class GameView {
     if (u.kind === 'compagno') v.petKey = petKeyOf(u);
     // il nuovo eroe del cambio esce dalla nuvola di fumo
     if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;
-    // le evocazioni arrivano con un cerchio magico e una colonna di luce
-    if (u.kind === 'evocato') this.skillFx.summon(u.x, u.z, u.defId.startsWith('lupo') ? '#cfd8e3' : u.defId === 'torretta' ? '#ffb703' : '#b6ff9e');
+    // le evocazioni escono da terra, da uno sbuffo o dal buio: ognuna il suo arrivo
+    if (u.kind === 'evocato') this.abilita.evoca(u.x, u.z, u.defId);
     v.blob = new THREE.Mesh(this.blobGeo, this.blobMat);
     v.blob.rotation.x = -Math.PI / 2;
     v.blob.renderOrder = 1;
@@ -4238,7 +4243,7 @@ export class GameView {
       v.lastAtk = u.atkAnim;
       v.lastCast = u.castAnim;
       // salto e scatti: scia di polvere e di luce
-      if (u.leap || u.dash) {
+      if ((u.leap || u.dash) && !mossaInCorso(rig)?.sopra) {
         v.trail = (v.trail ?? 0) + dt;
         if (v.trail > 0.025) {
           v.trail = 0;
@@ -4341,12 +4346,10 @@ export class GameView {
       rig.body.rotation.z += Math.sin(this.time * 7 + u.id) * 0.22;
       rig.body.rotation.x += 0.18 + Math.sin(this.time * 4.3) * 0.08;
     }
-    // carica con lo scudo: braccio dello scudo puntato avanti, cupola di energia che lo segue
+    // carica con lo scudo: braccio dello scudo puntato avanti (lo scudo di luce lo fa la regia)
     if (u.dash?.kind === 'scudo') {
       if (rig.armL) rig.armL.rotation.x = -1.5;
-      rig.body.rotation.x += 0.15;
-      this.skillFx.shieldRush(u.id, u.x, u.z, Math.atan2(u.dash.vx, u.dash.vz), dt);
-    } else if (this.skillFx.hasRush(u.id)) this.skillFx.endRush(u.id);
+    }
     // appena emerso si schiaccia un attimo, come chi atterra (volume conservato)
     if (v.born > 0.3 && v.born < 0.6) {
       const sq = 1 - Math.sin(((v.born - 0.3) / 0.3) * Math.PI) * 0.12;
@@ -4480,28 +4483,16 @@ export class GameView {
         updateAura(v.aura, rig.root.position.x, rig.root.position.z, rig.height * u.scale + rig.hover, u.boss ? 1 : u.scale, this.time, dt, this.camera, u.moving, this.lowFx, this.emitAura);
     } else if (v.aura) v.aura.root.visible = false;
 
-    // Scudo
-    if (u.shield > 0) {
-      if (!v.bubble) {
-        v.bubble = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffe28a', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
-        this.scene.add(v.bubble);
+    // Scudo: si vede solo quando ferma un colpo (chi lo accende ha gia' la sua mossa), cosi' non copre nessuno
+    const scudo0 = v.scudo ?? 0;
+    if (u.kind === 'eroe' && u.shield !== scudo0) {
+      if (u.shield < scudo0 - 1 && this.time - (v.scudoT ?? 0) > 0.25) {
+        v.scudoT = this.time;
+        this.abilita.scudo(u.x, u.z, rig.root.position, v.face);
       }
-      v.bubble.visible = true;
-      v.bubble.position.set(u.x, 0.6 * u.scale, u.z);
-      v.bubble.scale.setScalar(u.scale * (1 + Math.sin(this.time * 5) * 0.03));
-    } else if (v.bubble) v.bubble.visible = false;
-
-    // Canalizzazioni: fiato di fuoco e lame
-    if (u.channel) {
-      if (u.channel.kind === 'soffio' && Math.random() < 0.9) {
-        const a = u.face + (Math.random() - 0.5) * 0.9;
-        const s = 6 + Math.random() * 3;
-        this.particles.push({ x: u.x + Math.sin(u.face) * 0.4, y: 0.9 * u.scale, z: u.z + Math.cos(u.face) * 0.4, vx: Math.sin(a) * s, vy: Math.random(), vz: Math.cos(a) * s, life: 0, max: 0.4, size: 0.12 + Math.random() * 0.1, color: new THREE.Color(Math.random() < 0.5 ? '#ff7b00' : '#ffd000') });
-      } else if (u.channel.kind === 'lame') {
-        rig.root.rotation.y = this.time * 25;
-        if (Math.random() < 0.6) this.burst(u.x, 0.6, u.z, '#cfd8e3', 1, 4);
-      }
+      v.scudo = u.shield;
     }
+
     if (u.kind === 'eroe') this.weaponTrail(v, u, dt, w);
     void w;
   }
@@ -4597,7 +4588,10 @@ export class GameView {
   private weaponTrail(v: UnitView, u: Unit, dt: number, w: World) {
     const rig = v.rig;
     // i colpi a chiavi hanno già il loro fendente a strati
-    if (v.mosse && !v.ribbon && u.cast?.pose !== 'turbine' && u.channel?.kind !== 'lame') return;
+    if (v.mosse && (mossaInCorso(rig)?.sopra || (!v.ribbon && u.cast?.pose !== 'turbine' && u.channel?.kind !== 'lame'))) {
+      if (v.ribbon) v.ribbon.mesh.visible = false;
+      return;
+    }
     const melee = rig.style === 'fendente' || rig.style === 'affondo' || rig.style === 'schianto';
     if (!rig.tip || !rig.armR || !melee) return;
     if (!v.ribbon) {
@@ -4682,6 +4676,7 @@ export class GameView {
       }
       o.rotation.y = Math.atan2(p.vx, p.vz);
       // attacco base con l'aspetto del suo eroe: animazione e scia proprie
+      if (o.userData.tiro) continue;
       if (p.look) {
         animateShot(p, o, dt, (q) => {
           // la scia è un filo di luce; attorno volano poche schegge e foglie a punta, mai palline
@@ -4711,7 +4706,9 @@ export class GameView {
     }
     for (const [id, o] of this.projs) {
       if (seen.has(id)) continue;
-      (o.userData.voce as Voce | null | undefined)?.stop();
+      const tiro = o.userData.tiro as { voce: Voce | null; fine: () => void } | undefined;
+      tiro?.voce?.stop(true);
+      if (tiro && o.visible) tiro.fine();
       disposeTree(o);
       this.projs.delete(id);
     }
@@ -4720,6 +4717,13 @@ export class GameView {
   private makeProjectile(p: Projectile): THREE.Object3D {
     if (p.look) return buildShot(p);
     const g = new THREE.Group();
+    g.position.set(p.x, p.kind === 'tornado' ? 0 : 0.75, p.z);
+    // i colpi delle abilita' sono effetti a pixel che seguono questo gruppo vuoto
+    const tiro = this.abilita.tiro(p, g.position);
+    if (tiro) {
+      g.userData.tiro = tiro;
+      return g;
+    }
     switch (p.kind) {
       case 'freccia':
       case 'osso': {
@@ -4729,11 +4733,6 @@ export class GameView {
         g.add(f);
         break;
       }
-      case 'tornado':
-        // il tornado di pixelfx, che segue il proiettile e si disfa dove finisce
-        g.position.set(p.x, 0, p.z);
-        g.userData.voce = this.pixfx.suona('nature/tornado', { x: p.x, z: p.z, segue: g.position, scala: 0.62 + p.r * 0.35 });
-        break;
       case 'pugno': {
         const rock = new THREE.Mesh(jaggedGeo(0.45), new THREE.MeshStandardMaterial({ color: '#8b8c89', emissive: '#7ae7ff', emissiveIntensity: 0.4, flatShading: true }));
         rock.scale.setScalar(0.22);
@@ -4769,6 +4768,7 @@ export class GameView {
         this.zones.set(z.id, g);
         this.scene.add(g);
       }
+      if (g.userData.muta) continue;
       const warn = g.userData.warn as THREE.Mesh;
       const fill = g.userData.fill as THREE.Mesh;
       const area = g.userData.area as THREE.Mesh;
@@ -4807,7 +4807,8 @@ export class GameView {
     }
     for (const [id, g] of this.zones) {
       if (seen.has(id)) continue;
-      this.skillFx.zoneEnd(id);
+      if (g.userData.muta) this.abilita.zonaFine(id);
+      else this.skillFx.zoneEnd(id);
       disposeTree(g);
       this.zones.delete(id);
     }
@@ -4816,6 +4817,10 @@ export class GameView {
   private makeZone(z: Zone): THREE.Group {
     const g = new THREE.Group();
     g.position.set(z.x, 0.06, z.z);
+    if (this.abilita.zona(z)) {
+      g.userData.muta = true;
+      return g;
+    }
     const hostile = z.team === 'mostri';
     const wc = hostile ? '#ff3b3b' : z.color;
     // niente dischi pieni: bordo di luce sfrangiato, velo morbido che si riempie, rune o vapore dentro
@@ -4970,7 +4975,13 @@ export class GameView {
   }
 
   private updateFx(dt: number) {
-    if (this.tickers.length) this.tickers = this.tickers.filter((f) => f(dt));
+    if (this.tickers.length) {
+      // sul posto: chi parte da dentro un altro (dopo, ogni) resta in coda per il prossimo fotogramma
+      const T = this.tickers, n = T.length;
+      let j = 0;
+      for (let i = 0; i < T.length; i++) if (i >= n || T[i](dt)) T[j++] = T[i];
+      T.length = j;
+    }
     this.skillFx.update(dt);
     this.fendenti.tick(dt);
     this.pixfx.tick(dt);

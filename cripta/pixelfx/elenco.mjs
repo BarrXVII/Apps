@@ -2,7 +2,7 @@
 // `t0`/`t1` tratto da tenere (secondi dell'effetto), `contatto` istante del colpo, `strati` 2 = dietro/davanti a chi
 // sta in mezzo, `terra` true = decalcomania vista dall'alto, `luce` forza della luce, `gruppo` chi sta nello stesso
 // foglio (si caricano insieme), `fps` di base, `alto` riga massima sotto i piedi, `conTerra` tiene anelli e aloni a
-// terra dell'originale.
+// terra dell'originale; `su` = quanti pixel sopra i piedi sta l'ancora (raggi e affondi che si girano nel verso del colpo).
 const T = (gruppo, t0, t1, contatto, x) => ({ gruppo, t0, t1, contatto, ...x });
 /** cicli */
 const G = (gruppo, fps = 12, x) => ({ gruppo, fps, ...x });
@@ -17,6 +17,9 @@ export default {
   'ghiaccio-1': { da: 'parti/ghiaccio', o: { seed: 1, h: 58, lean: 0.24 }, gruppo: 'ghiaccio' },
   'ghiaccio-2': { da: 'parti/ghiaccio', o: { seed: 4, h: 42, lean: 0.1 }, gruppo: 'ghiaccio' },
   'ghiaccio-3': { da: 'parti/ghiaccio', o: { seed: 9, h: 27, lean: -0.2 }, gruppo: 'ghiaccio' },
+  'nota-1': { da: 'parti/nota', o: { tipo: 0, seed: 1 }, gruppo: 'musica' },
+  'nota-2': { da: 'parti/nota', o: { tipo: 1, seed: 3 }, gruppo: 'musica' },
+  catena: { da: 'parti/catena', contatto: 0.16, gruppo: 'musica' },
   // fuoco ed esplosioni
   'fire/fireball': G('fuoco'),
   'fire/meteor': T('scoppi', 0.1, 1.9, 0.62, { fps: 12 }),
@@ -71,7 +74,7 @@ export default {
   'critters/ghost': G('ombra', 8),
   'critters/flying-skull': G('ombra', 10),
   // arcano e stelle
-  'arcane/arcane-beam': G('arcano', 12),
+  'arcane/arcane-beam': G('arcano', 12, { su: 24 }),
   'arcane/arcane-orb': G('arcano', 10),
   'arcane/star-fall': T('arcano', 0, 2.0, 0.43, { fps: 12 }),
   'arcane/mana-burst': T('arcano', 0.05, 1.3, 0.23),
@@ -96,13 +99,13 @@ export default {
   'water/geyser': T('acqua', 0.9, 3.3, 1.17, { fps: 12 }),
   'water/splash': T('acqua', 0.1, 1.6, 0.17),
   'water/wave-crash': T('acqua', 0.3, 2.2, 1.22, { fps: 12 }),
-  'water/whirlpool': G('acqua', 10),
+  'water/whirlpool': G('acqua2', 10, { terra: true }),
   'water/water-orb': G('acqua', 10),
   'water/water-jet': G('acqua', 12),
   // colpi e tagli
   'impacts/crit-hit': T('colpi', 0, 0.8, 0.02),
   'impacts/blunt-hit': T('colpi', 0, 0.8, 0.02),
-  'impacts/hit-spark': T('colpi', 0, 0.45, 0.02),
+  'impacts/hit-spark': T('colpi', 0, 0.45, 0.02, { su: 22 }),
   'impacts/parry': T('colpi', 0, 0.8, 0.02),
   'impacts/shield-block': T('colpi', 0, 0.9, 0.02, { fps: 12 }),
   'impacts/heavy-landing': T('colpi', 0, 1.1, 0.02),
@@ -113,8 +116,8 @@ export default {
   'melee/heavy-cleave': T('tagli', 0.26, 1.35, 0.335),
   'melee/scythe-reap': T('tagli', 0.05, 1.2, 0.16),
   'melee/spin-slash': T('tagli', 0, 0.7, 0.17, { fps: 20 }),
-  'melee/thrust': T('tagli', 0, 0.55, 0.07, { fps: 20 }),
-  'melee/whip-crack': T('tagli', 0, 0.7, 0.21, { fps: 20 }),
+  'melee/thrust': T('tagli', 0, 0.55, 0.07, { fps: 20, su: 20 }),
+  'melee/whip-crack': T('tagli', 0, 0.7, 0.21, { fps: 20, su: 21 }),
   // proiettili
   'projectiles/arrow': G('tiri', 10),
   'projectiles/plasma-shot': G('tiri', 12),

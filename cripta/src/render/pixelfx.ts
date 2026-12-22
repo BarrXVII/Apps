@@ -14,11 +14,13 @@
  *   pixfx.prepara(['fire/meteor', ...])                                        carica le pagine che servono (senza fermare)
  *
  * OPZIONI di suona
- *   y         altezza dell'ancora (0 = a terra, dove l'effetto poggia i piedi; 0,8 = petto)
+ *   y         altezza dell'ancora (0 = a terra, dove l'effetto poggia i piedi; 0,8 = petto); negativa: abbassa il
+ *             disegno (sfere e buchi neri stanno alti nel loro foglio) ma l'ancora resta a terra
  *   dir       verso nel mondo, come `face` degli eroi (sin -> x, cos -> z). Gli effetti guardano a destra:
  *             `gira` true li ruota lungo il verso (proiettili, fendenti), altrimenti si specchiano soltanto
  *   scala     1 = un pixel dell'effetto e' 4,6 cm (un eroe e' alto 38 pixel). Meglio restare fra 0,7 e 1,4
- *   tinta     una tavolozza di TAVOLOZZE, un colore '#rrggbb' o una scala di colori scuro -> chiaro
+ *   tinta     una tavolozza di TAVOLOZZE, un colore '#rrggbb' o una scala di colori scuro -> chiaro. Fumo e pietre
+ *             restano grigi; col punto esclamativo ('!sabbia') si tingono anche quelli
  *   ritardo   secondi prima di partire
  *   contatto  fra quanti secondi deve cadere il colpo dell'effetto (0 = adesso): si salta la carica o si aspetta
  *   velocita  1 = tempi originali
@@ -321,6 +323,8 @@ export class Voce {
   ferma = -1;
   segue: { x: number; z: number; y?: number } | null = null;
   dy = 0;
+  /** disegno abbassato, in pixel dell'effetto */
+  giu = 0;
   quadro = -1;
   // fronti e bruciature
   r0 = 0; r1 = 0; corsa = 0; spesso = 0; arco = 0;
@@ -506,7 +510,7 @@ export class PixFx {
       }
       this.righeChi[r] = k;
       this.righe.set(k, r);
-      const s = tinta === undefined ? null : scala8(tinta), h = THREE.DataUtils.toHalfFloat;
+      const tutto = typeof tinta === 'string' && tinta[0] === '!', s = tinta === undefined ? null : scala8(tutto ? (tinta as string).slice(1) : tinta), h = THREE.DataUtils.toHalfFloat;
       const scrivi = (i: number, c: THREE.Vector3, m: number, a: number) => this.tavD.set([h(c.x * m), h(c.y * m), h(c.z * m), h(a)], (r! * COLONNE + i) * 4);
       if (!e) (s ?? scala8('fuoco')).forEach((c, i) => scrivi(i, scena(c[0], c[1], c[2]), 1, 1));
       else
@@ -517,7 +521,7 @@ export class PixFx {
           R /= div; G /= div; B /= div;
           const sat = Math.max(R, G, B) - Math.min(R, G, B);
           // fumo e pietre restano grigi, il resto prende la tinta
-          if (s && (e.grigio || a < 0.001 || sat > 0.16 || luma(R, G, B) > 0.72)) [R, G, B] = sullaScala(s, a > 0 ? luma(R, G, B) : 0.45 + 0.4 * luma(R, G, B));
+          if (s && (tutto || e.grigio || a < 0.001 || sat > 0.16 || luma(R, G, B) > 0.72)) [R, G, B] = sullaScala(s, a > 0 ? luma(R, G, B) : 0.45 + 0.4 * luma(R, G, B));
           if (a > 0) scrivi(i + 1, scena(R, G, B), Math.max(a, M), a);
           else scrivi(i + 1, v3.set(lin(R), lin(G), lin(B)), 1.1 * M * M, 0);
         }
@@ -579,6 +583,8 @@ export class PixFx {
       v.riga = riga;
       v.segue = o.segue ?? null;
       v.dy = o.y ?? 0;
+      v.giu = 0;
+      if (v.dy < 0 && !o.gira && !e.terra) (v.giu = -v.dy / v.passo), (v.y = v.dy = 0);
       v.rot = o.ruota ?? 0;
       v.spec = !!o.specchia;
       if (o.dir !== undefined) {
@@ -707,7 +713,7 @@ export class PixFx {
         const q = (f * e.strati + v.strato) * 6, Q = e.q;
         if (!Q[q + 2]) continue;
         D[k + 4] = Q[q]; D[k + 5] = Q[q + 1]; D[k + 6] = Q[q + 2]; D[k + 7] = Q[q + 3];
-        D[k + 8] = Q[q + 4]; D[k + 9] = Q[q + 5]; D[k + 10] = v.passo;
+        D[k + 8] = Q[q + 4]; D[k + 9] = Q[q + 5] + v.giu; D[k + 10] = v.passo;
         D[k + 12] = p;
         D[k + 16] = resta; D[k + 17] = D[k + 18] = D[k + 19] = 0;
       } else {
