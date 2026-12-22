@@ -48,6 +48,7 @@ import { CaravanView } from './carovana';
 import { CARATTERE, sguardo } from './viso';
 import { BarruFx, animateBarru, isBarruRig } from './barru';
 import { ARRIVO, Entrate } from './entrate';
+import { Belve, segnoCarica } from './belve';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
@@ -100,6 +101,9 @@ interface UnitView {
   /** secondi di bagliore rosso mentre il mostro carica il colpo */
   charge?: number;
   chargeMark?: THREE.Mesh;
+  /** mostro con mosse sue (belve.ts): quale, e se è un boss */
+  belva?: string;
+  capo?: boolean;
   /** boss non ancora entrato in scena: resta invisibile finché non parte la sua entrata */
   celato?: number;
   blob?: THREE.Mesh;
@@ -285,7 +289,7 @@ export class GameView {
   private poofs: { rig: Rig; t: number; s: number }[] = [];
   /** secondi rimasti in cui un eroe che compare o sparisce fa parte del cambio */
   private swapT = 0;
-  private dying: { rig: Rig; t: number; vx: number; vz: number; spin: number; lift: number; attesa?: number; eroe?: boolean }[] = [];
+  private dying: { rig: Rig; t: number; vx: number; vz: number; spin: number; lift: number; attesa?: number; eroe?: boolean; def?: string; boss?: boolean; s0?: number; colpo?: boolean }[] = [];
   /** i colpi a strati (render/fendente.ts): un disegno solo per tutti */
   readonly fendenti = new Fendenti(this.scene);
   /** effetti dei colpi base in attesa del contatto della posa */
@@ -380,6 +384,8 @@ export class GameView {
   private barruFx: BarruFx;
   /** le entrate in scena dei boss (render/entrate.ts) */
   readonly entrate: Entrate;
+  /** le mosse di mostri e boss: attacchi, comparse, barcollamenti, morti */
+  private belve: Belve;
   private scenaQui: { x0: number; x1: number; z0: number; z1: number; k: number } | null = null;
   /** un suono chiesto da un effetto */
   onSuono: ((s: string) => void) | null = null;
@@ -429,6 +435,16 @@ export class GameView {
       suono: (s) => this.onSuono?.(s),
       lowFx: () => this.lowFx,
       camera: () => this.camera,
+    });
+    this.belve = new Belve({
+      spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
+      tocco: (s, c, x, z, fx, fz, big) => this.skillFx.basicHit(s, c, x, z, fx, fz, big),
+      tonfo: (x, z, fx, fz, f, c) => this.skillFx.tonfo(x, z, fx, fz, f, c),
+      shake: (a) => (this.trauma = Math.min(1, this.trauma + a * (this.calm ? 0.3 : 1) * this.shakeMul)),
+      lowFx: () => this.lowFx,
+      fendenti: this.fendenti,
+      camera: () => this.camera,
+      scene: this.scene,
     });
     this.barruFx = new BarruFx(this.scene, {
       spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
@@ -2335,6 +2351,7 @@ export class GameView {
     metti(...this.barruFx.warmObjects());
     yield;
     metti(...this.entrate.warmObjects());
+    metti(...this.belve.warmObjects());
     yield;
     metti(...this.carView.warmObjects());
     yield;
@@ -2698,7 +2715,14 @@ export class GameView {
           }
           break;
         }
+        case 'mossa': {
+          const u = this.solido?.units.find((o) => o.id === e.id), v = this.units.get(e.id);
+          if (u && v) this.belve.speciale(u, e.n, e.w, e.tipo, e.x, e.z, v.rig.height);
+          break;
+        }
         case 'fendente': {
+          // i mostri hanno già dato la loro pennellata mentre scattavano
+          if (e.id !== undefined && this.units.get(e.id)?.belva) break;
           const u = e.shape ? this.eroeQui(e.x, e.z) : null, m = this.mossaOra(u);
           if (u && m) {
             // la seconda pugnalata è già dentro la mossa della prima
@@ -3583,6 +3607,7 @@ export class GameView {
     // Camera dall'alto, un po' inclinata; si allontana sugli schermi stretti.
     const cine = this.cine;
     this.entrate.frame(real);
+    this.belve.frame(dt);
     const follow = cine ? Math.min(1, real * (cine.svelta ?? 2.2)) : Math.min(1, dt * 7);
     // sulla scala della Torre di Guardia la camera segue il corpo che sale, poi la quota della terrazza
     const hc = this.heroClimb;
@@ -3792,7 +3817,7 @@ export class GameView {
         this.dying.push({ rig: v.rig, t: 0, vx: dx * 1.2, vz: dz * 1.2, spin: 0, lift: 0, eroe: true });
         continue;
       }
-      this.dying.push({ rig: v.rig, t: 0, attesa: v.attesa, vx: dx * sp, vz: dz * sp, spin: (Math.random() < 0.5 ? -1 : 1) * (heavy ? 0 : 4 + pw * 3), lift: heavy ? 0 : 0.35 + pw * 0.2 });
+      this.dying.push({ rig: v.rig, t: 0, def: v.belva, boss: v.capo, attesa: v.attesa, vx: dx * sp, vz: dz * sp, spin: (Math.random() < 0.5 ? -1 : 1) * (heavy ? 0 : 4 + pw * 3), lift: heavy ? 0 : 0.35 + pw * 0.2 });
     }
     // cambio d'eroe: chi esce gira su sé stesso, si rimpicciolisce e sparisce nel fumo
     this.swapT = Math.max(0, this.swapT - dt);
@@ -3821,6 +3846,7 @@ export class GameView {
         this.eroeCade(d);
         continue;
       }
+      if (this.belve.muore(d, dt)) continue;
       // lanciato via: rallenta strisciando a terra, con un balzo e una giravolta
       const fly = Math.max(0, 1 - d.t / 0.45);
       r.root.position.x += d.vx * dt * fly;
@@ -3842,7 +3868,7 @@ export class GameView {
       if (d.t > 0.6) r.root.scale.setScalar(Math.max(0.001, r.root.scale.x * (1 - dt * 6)));
     }
     this.dying = this.dying.filter((d) => {
-      if (d.t < (d.eroe ? 1.7 : 0.85)) return true;
+      if (d.t < (d.eroe ? 1.7 : d.def ? this.belve.durataMorte(d) : 0.85)) return true;
       this.disposeRig(d.rig);
       return false;
     });
@@ -4085,6 +4111,7 @@ export class GameView {
     });
     this.scene.add(rig.root);
     const v: UnitView = { rig, tint: '', face: u.face, born: u.kind === 'eroe' ? 1 : 0, hero: u.kind === 'eroe' };
+    if (this.belve.sua(u)) (v.belva = u.defId), (v.capo = !!u.boss);
     if (u.kind === 'eroe') {
       const s = w.slotOf(u);
       v.heroId = s?.def.id;
@@ -4147,7 +4174,7 @@ export class GameView {
     if (v.lampo) v.lampo = Math.max(0, v.lampo - dt);
     if (u.kind !== 'eroe') {
       const gx = (v.ux ?? u.x) - u.x, gz = (v.uz ?? u.z) - u.z, g = Math.hypot(gx, gz);
-      if (g > 0.14 && g < 3 && (v.attesa || v.lampo || v.jolt)) {
+      if (g > 0.14 && g < 3 && (v.attesa || v.lampo || v.jolt) && !(v.belva && this.belve.balza(u.id))) {
         v.sx = (v.sx ?? 0) + gx;
         v.sz = (v.sz ?? 0) + gz;
       }
@@ -4159,7 +4186,7 @@ export class GameView {
     }
     v.ux = u.x;
     v.uz = u.z;
-    rig.root.position.set(u.x + (v.sx ?? 0), rise < 1 ? (backOut(rise, 2.2) - 1) * rig.height * 0.8 : 0, u.z + (v.sz ?? 0));
+    rig.root.position.set(u.x + (v.sx ?? 0), rise < 1 && !v.belva ? (backOut(rise, 2.2) - 1) * rig.height * 0.8 : 0, u.z + (v.sz ?? 0));
     // rotazione morbida
     let da = u.face - v.face;
     da = Math.atan2(Math.sin(da), Math.cos(da));
@@ -4250,8 +4277,8 @@ export class GameView {
     if (v.petKey !== undefined) animatePet(rig as PetRig, u, this.time, frozen ? 0 : dt);
     else {
       // mostri: la carica del colpo (0 → 1) diventa una posa d'anticipazione diversa per ogni tipo
-      const tell = u.kind !== 'eroe' && u.state === 'attacco' && u.atkAnim > 1 ? Math.min(1, Math.max(0, 1 - u.stateT / 0.3)) : -1;
-      animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, u.atkAnim, tell >= 0 ? 9 : u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, v.attesa ? 0 : u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge, tell);
+      const tell = u.kind !== 'eroe' && !v.belva && u.state === 'attacco' && u.atkAnim > 1 ? Math.min(1, Math.max(0, 1 - u.stateT / 0.3)) : -1;
+      animateRig(rig, frozen ? 0 : this.time + u.id * 0.37, u.moving && !frozen, v.belva ? 9 : u.atkAnim, tell >= 0 || (v.belva && this.belve.recita(u.id)) ? 9 : u.castAnim, u.kind === 'eroe' ? 1 : 0.8 + (u.spd / 5) * 0.4, v.attesa ? 0 : u.hitFlash, u.combo || 1, guarding ? 'guardia' : u.cast?.pose ?? u.castPose, charge, tell);
     }
     if (u.kind === 'eroe') this.updateGuard(u, rig, dt);
     if (u.sit) {
@@ -4280,6 +4307,10 @@ export class GameView {
     if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
     this.poseHook?.(u, rig, dt);
     if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
+    if (v.belva && !u.dead) {
+      this.belve.posa(u, rig, v.face, frozen ? 0 : dt, this.time);
+      if (!u.boss) this.belve.nasce(u, rig, v.born, dt, sc);
+    }
     const entra = this.entrate.ora?.id === u.id;
     if (entra) this.entrate.posa(rig, u.id);
     else if (u.boss) {
@@ -4341,7 +4372,7 @@ export class GameView {
     }
     if (rig.asta && (u.sit || u.leap || u.dash || u.roll)) tieniAsta(rig, u.sit ? 0.3 : 0);
     // barcolla: ondeggia sul posto, la testa ciondola
-    if ((u.stagger ?? 0) > 0 && !u.dead) {
+    if ((u.stagger ?? 0) > 0 && !u.dead && !v.belva) {
       rig.body.rotation.z += Math.sin(this.time * 7 + u.id) * 0.22;
       rig.body.rotation.x += 0.18 + Math.sin(this.time * 4.3) * 0.08;
     }
@@ -4352,7 +4383,7 @@ export class GameView {
       this.skillFx.shieldRush(u.id, u.x, u.z, Math.atan2(u.dash.vx, u.dash.vz), dt);
     } else if (this.skillFx.hasRush(u.id)) this.skillFx.endRush(u.id);
     // appena emerso si schiaccia un attimo, come chi atterra (volume conservato)
-    if (v.born > 0.3 && v.born < 0.6) {
+    if (v.born > 0.3 && v.born < 0.6 && !v.belva) {
       const sq = 1 - Math.sin(((v.born - 0.3) / 0.3) * Math.PI) * 0.12;
       const side = 1 / Math.sqrt(sq);
       rig.body.scale.set(rig.body.scale.x * side, rig.body.scale.y * sq, rig.body.scale.z * side);
@@ -4453,23 +4484,24 @@ export class GameView {
       if (v.blob) v.blob.visible = rig.root.visible && rig.root.position.y > -0.2;
     } else if (v.blob && u.boss) v.blob.visible = rig.root.visible;
 
-    // Carica del colpo: un cerchio rosso che si stringe sotto il mostro
+    // Carica del colpo: quattro unghiate rosse che si stringono sotto il mostro
     if (v.charge !== undefined && v.charge > 0) {
       v.charge -= dt;
       if (!v.chargeMark) {
-        v.chargeMark = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 16), new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-        v.chargeMark.rotation.x = -Math.PI / 2;
+        v.chargeMark = segnoCarica();
         this.scene.add(v.chargeMark);
       }
       const k = Math.max(0, v.charge / 0.45);
       v.chargeMark.visible = true;
       v.chargeMark.position.set(u.x, 0.06, u.z);
       // si stringe fino al corpo del mostro: quando si chiude, arriva il colpo
-      v.chargeMark.scale.setScalar(u.scale * (0.9 + k * 0.8));
-      (v.chargeMark.material as THREE.MeshBasicMaterial).opacity = 0.75 - k * 0.45;
+      v.chargeMark.scale.setScalar((u.r + 0.25) * 2.2 * (1 + k * 0.55));
+      v.chargeMark.rotation.z = k * 0.9;
+      (v.chargeMark.material as THREE.MeshBasicMaterial).opacity = 0.95 - k * 0.6;
       if (!tint) for (const m of rig.mats) {
         m.emissive.set('#ff1a1a');
-        m.emissiveIntensity = (1 - k) * 0.5;
+        // appena un velo: la forma e i colori del mostro devono restare leggibili
+        m.emissiveIntensity = (1 - k) * 0.16;
       }
       if (v.charge <= 0) {
         v.chargeMark.visible = false;
@@ -4793,7 +4825,8 @@ export class GameView {
           if (fall) this.skillFx.zoneFall(z.id, fall, z.x, z.z, z.r, z.color, k);
         }
         fill.scale.setScalar(Math.max(0.01, k * z.r * 1.15));
-        (fill.material as THREE.MeshBasicMaterial).opacity = 0.3 + k * 0.4;
+        // il bordo dice dove, il riempimento quando: leggero, così il mostro si vede
+        (fill.material as THREE.MeshBasicMaterial).opacity = z.team === 'mostri' ? 0.14 + k * 0.26 : 0.3 + k * 0.4;
         warn.rotation.y += 0.02;
       } else {
         this.skillFx.zoneEnd(z.id);

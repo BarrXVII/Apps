@@ -146,7 +146,7 @@ export const BASE: Record<string, MossaBestia[]> = {
   ],
   salamandra: [
     // giro su sé stessa: frusta con la coda
-    M({ twist: -0.7, sq: -0.18, push: -0.1, codaZ: -0.35 }, { push: 0.4, codaZ: 0.35, lean: 0.05 }, { d: 0.18, giro: 1, fermo: 0.06, rec: 0.32, taglio: 'falce', senso: 1, stile: 'acqua', scia: 'polvere' }),
+    M({ twist: -0.7, sq: -0.18, push: -0.1, codaZ: -0.35 }, { push: 0.4, codaZ: 0.35, lean: 0.05 }, { d: 0.18, giro: 1, fermo: 0.06, rec: 0.32, taglio: 'falce', senso: 1, scia: 'polvere' }),
     M({ push: -0.3, headZ: -0.12, sq: -0.2, headX: 0.3 }, { push: 0.7, headZ: 0.14, jaw: 1, sq: 0.12, avanti: -0.5, dietro: 0.5 }, { d: 0.09, segno: 'zanne', colore: '#ffd8e0' }),
   ],
   ossario: [
@@ -166,8 +166,8 @@ export const BASE: Record<string, MossaBestia[]> = {
   ],
   annegato: [
     // manata dal basso, poi abbraccio dall'alto
-    M({ lean: 0.35, twist: 0.5, aRx: 0.9, aLx: 0.6, headX: -0.5, sq: -0.14, push: -0.15 }, { lean: 0.05, twist: -0.4, aRx: -2.3, aLx: -0.8, push: 0.5, headX: -0.3, jaw: 1, sq: 0.12 }, { d: 0.11, fermo: 0.08, rec: 0.42, taglio: 'montante', stile: 'acqua', colore: '#7ad8c0' }),
-    M({ lean: -0.4, aLx: -2.4, aRx: -2.4, aLz: 0.8, aRz: 0.8, jaw: 0.6, push: -0.1 }, { lean: 0.6, aLx: -1.2, aRx: -1.2, aLz: -0.35, aRz: -0.35, push: 0.5, jaw: 1 }, { d: 0.12, fermo: 0.12, rec: 0.42, segno: 'schizzo', stile: 'acqua', colore: '#a8ffe0' }),
+    M({ lean: 0.35, twist: 0.5, aRx: 0.9, aLx: 0.6, headX: -0.5, sq: -0.14, push: -0.15 }, { lean: 0.05, twist: -0.4, aRx: -2.3, aLx: -0.8, push: 0.5, headX: -0.3, jaw: 1, sq: 0.12 }, { d: 0.11, fermo: 0.08, rec: 0.42, taglio: 'montante', colore: '#7ad8c0' }),
+    M({ lean: -0.4, aLx: -2.4, aRx: -2.4, aLz: 0.8, aRz: 0.8, jaw: 0.6, push: -0.1 }, { lean: 0.6, aLx: -1.2, aRx: -1.2, aLz: -0.35, aRz: -0.35, push: 0.5, jaw: 1 }, { d: 0.12, fermo: 0.12, rec: 0.42, segno: 'schizzo', colore: '#a8ffe0' }),
   ],
   // ── pesanti ──
   orco: [

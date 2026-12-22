@@ -277,7 +277,7 @@ export type GameEvent =
   | { k: 'entrata'; id: number; x: number; z: number; secs: number }
   | { k: 'gigante'; what: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'gesto' | 'pestone' | 'masso' | 'caduta'; id: number; x: number; z: number; ph?: number; foot?: number; tx?: number; tz?: number }
   /** scia di un attacco in mischia: arco davanti a chi colpisce */
-  | { k: 'fendente'; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
+  | { k: 'fendente'; id?: number; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
   /** un attacco base è arrivato: la firma dell'eroe sul bersaglio (ghiaccio, petali, note, braci...) */
   | { k: 'tocco'; x: number; z: number; style: UniqueStyle; color: string; big: boolean; fx: number; fz: number }
   /** scintille dove arriva un colpo */
@@ -287,6 +287,8 @@ export type GameEvent =
   /** un oggetto della mappa è stato usato */
   | { k: 'oggetto'; id: number; kind: PropKind; text: string; color: string; x?: number; z?: number }
   | { k: 'teletrasporto'; x: number; z: number }
+  /** un boss comincia la mossa speciale `n` (0 o 1): primo colpo fra `w` secondi, balzi fino a x,z. Solo per chi disegna */
+  | { k: 'mossa'; id: number; n: number; w: number; tipo: 'salto' | 'corsa' | 'onda' | 'zona' | 'subito'; x: number; z: number }
   /** un mostro prepara l'attacco */
   | { k: 'carica-colpo'; id: number }
   /** l'eroe atterra da un salto: crepe e polvere */
@@ -3601,7 +3603,7 @@ export class World {
         u.combo = u.combo === 1 ? 2 : 1;
         const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' || def.shape === 'ossario' ? 'ossa' : def.shape === 'automa' ? 'ingranaggio' : def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
         this.events.push({ k: 'suono', s: sound });
-        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'automa' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
+        this.events.push({ k: 'fendente', id: u.id, x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'automa' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
         if (dist(u.x, u.z, t.x, t.z) <= reach + 0.35) this.damage(u, t, this.atkOf(u));
       }
       return;
@@ -3654,6 +3656,20 @@ export class World {
       return;
     }
     this.stepToward(u, t.x, t.z, spd);
+  }
+
+  /** racconta a chi disegna la mossa appena scelta: tempi e bersaglio veri, presi da quello che ha messo in campo */
+  private dichiara(u: Unit, n: number, prima: number) {
+    if (u.defId === BARRU) return; // il gigante ha i suoi gesti (render/barru.ts)
+    let w = u.state === 'salto' || u.state === 'carica-mira' ? u.stateT : Infinity;
+    let onda = false;
+    if (w === Infinity)
+      for (let i = prima; i < this.zones.length; i++) {
+        const z = this.zones[i];
+        if (z.dmg > 0 && z.delay < w) (w = z.delay), (onda = z.kind === 'onda');
+      }
+    const tipo = u.state === 'salto' ? 'salto' : u.state === 'carica-mira' ? 'corsa' : w === Infinity ? 'subito' : onda ? 'onda' : 'zona';
+    this.events.push({ k: 'mossa', id: u.id, n, w: w === Infinity ? 0 : w, tipo, x: tipo === 'salto' ? u.dirX : u.x, z: tipo === 'salto' ? u.dirZ : u.z });
   }
 
   private updateBoss(u: Unit, def: EnemyDef, t: Unit, dt: number) {
@@ -3725,7 +3741,9 @@ export class World {
       u.castAnim = 0;
       const move = u.aiT2 > 0 ? 0 : 1;
       u.aiT2 = move ? 3 : 0;
+      const prima = this.zones.length;
       this.bossSpecial(u, def, t, move, enraged);
+      this.dichiara(u, move, prima);
       if (u.rank) this.rankStrike(u, def, t, enraged);
       return;
     }

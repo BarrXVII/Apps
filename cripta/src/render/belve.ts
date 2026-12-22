@@ -10,7 +10,7 @@ import type { UniqueStyle } from '../game/uniques';
 import type { Fendenti } from './fendente';
 import type { Rig } from './models';
 import { clamp01, easeInOutSine, easeInQuad, easeOutCubic, easeOutQuad } from './motion';
-import { BASE, SPECIALI, type MossaBestia, type Scia, type Segno, type TipoMossa } from './repertorio';
+import { BASE, CARICA, SPECIALI, type MossaBestia, type Scia, type Segno, type TipoMossa } from './repertorio';
 
 const CANALI = ['lean', 'twist', 'roll', 'push', 'side', 'hop', 'sq', 'headX', 'headY', 'headZ', 'jaw', 'aLx', 'aLz', 'aRx', 'aRz', 'legL', 'legR', 'avanti', 'dietro', 'ali', 'codaX', 'codaZ'] as const;
 const N = CANALI.length;
@@ -81,8 +81,8 @@ function foglio(): THREE.CanvasTexture {
   cella(2, 0, () => {
     for (let i = 0; i < 4; i++) {
       const t = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      lama(Math.cos(t - 0.44) * 20, Math.sin(t - 0.44) * 20, Math.cos(t + 0.44) * 20, Math.sin(t + 0.44) * 20, 4, -2);
-      lama(Math.cos(t) * 19, Math.sin(t) * 19, Math.cos(t) * 11, Math.sin(t) * 11, 4);
+      lama(Math.cos(t - 0.44) * 20, Math.sin(t - 0.44) * 20, Math.cos(t + 0.44) * 20, Math.sin(t + 0.44) * 20, 3, -2);
+      lama(Math.cos(t) * 19, Math.sin(t) * 19, Math.cos(t) * 13, Math.sin(t) * 13, 3);
     }
   });
   const t = new THREE.CanvasTexture(cv);
@@ -129,6 +129,7 @@ interface Stato {
   tt: number;
   n: number;
   prima: boolean;
+  mira: boolean;
   tagliato: boolean;
   atk: number;
   /** quanto la posa conta: scende in fretta se la mossa viene interrotta */
@@ -205,6 +206,17 @@ export class Belve {
     return u.team === 'mostri' && !!BASE[u.defId] || (u.team === 'mostri' && !!BASE[ENEMY_BY_ID[u.defId]?.shape ?? '']);
   }
 
+  /** sta recitando una mossa (le pose generiche tacciono) */
+  recita(id: number): boolean {
+    return !!this.stati.get(id)?.m;
+  }
+
+  /** è in volo in un balzo lungo */
+  balza(id: number): boolean {
+    const s = this.stati.get(id);
+    return !!s?.m && s.balzo;
+  }
+
   /** quanto è pesante (per il sobbalzo di chi viene colpito) */
   peso(id: number): number {
     return this.stati.get(id)?.peso ?? 1;
@@ -214,7 +226,7 @@ export class Belve {
     let s = this.stati.get(u.id);
     if (!s) {
       const forma = ENEMY_BY_ID[u.defId]?.shape ?? '';
-      this.stati.set(u.id, (s = { m: null, pc: new Float32Array(N), ps: new Float32Array(N), spec: false, T: 0, W: 0.4, tt: -1, n: u.id, prima: false, tagliato: false, atk: u.atkAnim, k: 0, giro: 0, arco: 0, balzo: false, x0: 0, z0: 0, x1: 0, z1: 0, bar: 0, peso: pesoDi(h, forma), forma: BASE[u.defId] ? u.defId : forma, visto: 0 }));
+      this.stati.set(u.id, (s = { m: null, pc: new Float32Array(N), ps: new Float32Array(N), spec: false, T: 0, W: 0.4, tt: -1, n: u.id, prima: false, mira: false, tagliato: false, atk: u.atkAnim, k: 0, giro: 0, arco: 0, balzo: false, x0: 0, z0: 0, x1: 0, z1: 0, bar: 0, peso: pesoDi(h, forma), forma: BASE[u.defId] ? u.defId : forma, visto: 0 }));
     }
     return s;
   }
@@ -235,8 +247,10 @@ export class Belve {
 
   private avvia(s: Stato, m: MossaBestia, w: number, spec: boolean) {
     s.m = m;
+    // chi è piccolo sullo schermo deve esagerare la carica, altrimenti non si legge
+    const di = s.peso < 1 ? 1.4 : 1;
     for (let i = 0; i < N; i++) {
-      s.pc[i] = m.c[CANALI[i]] ?? 0;
+      s.pc[i] = (m.c[CANALI[i]] ?? 0) * di;
       s.ps[i] = m.s[CANALI[i]] ?? 0;
     }
     s.spec = spec;
@@ -268,6 +282,9 @@ export class Belve {
         s.T = 0.4 - u.attackCd;
       }
     }
+    const mira = u.state === 'carica-mira';
+    if (mira && !s.mira && !u.boss) this.avvia(s, CARICA, 0.6, true);
+    s.mira = mira;
     const uscito = s.prima && !inAtt;
     s.prima = inAtt;
     const m = s.m;
