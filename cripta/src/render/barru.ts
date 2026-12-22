@@ -15,7 +15,7 @@ import { curve, decal, onProfile, oval, profile, sheet, type V3 } from './forme-
 import { limb } from './mostri';
 import { METAL, OSSA, hand, mix, naso, pelleDi, ricciolo, righeDi, rilievoDi, testaUmana, type Ossa, type Tinta } from './umani';
 import { jaggedGeo, puffTex } from './fxtex';
-import { creaViso, type Taglio } from './viso';
+import { E, creaViso, type Taglio, type Umore } from './viso';
 import type { Unit, GameEvent } from '../game/combat';
 import type { EnemyDef } from '../game/enemies';
 import { BARRU, EYES, MIST, STEP_HEAR_R, barruPhase } from '../game/barru';
@@ -49,9 +49,19 @@ const PARTS = new WeakMap<Rig, Parts>();
 export const isBarruRig = (r: Rig) => PARTS.has(r);
 
 /** Ossa: mascella squadrata, zigomi alti, arcata marcata, mento forte, naso dritto. */
-const BARRU_OSSA: Ossa = { ...OSSA, zigomi: 1.0, mascella: 1.05, mento: 1.12, orbita: 0.08, arcata: 0.05, zig: 0.045, incavo: 0.04, angolo: 0.045, fuori: 0.085, nw: 0.125, nl: 0.165, nh: 0.31, gobba: 0.012 };
-/** Occhi: palpebra un po' calata, sopracciglia dritte e scure, una più alta dell'altra. */
-const BARRU_OCCHI: Taglio = { x: 0.39, y: -0.005, w: 0.216, su: 0.152, giu: 0.094, tilt: -0.01, colmo: 0.08, peso: 0.24, cala: 0.12, piega: 0.05, iride: 0.13, by: 0.285, bt: 0.115, arco: 0.004, severo: 0.02, bl: 0.52, ciglia: 0.2, borse: 0.25, alzato: 0.075 };
+const BARRU_OSSA: Ossa = { ...OSSA, zigomi: 1.0, mascella: 1.05, mento: 1.12, orbita: 0.08, arcata: 0.05, zig: 0.045, incavo: 0.045, angolo: 0.05, fuori: 0.085, nw: 0.125, nl: 0.165, nh: 0.31, gobba: 0.012 };
+/** Occhi duri: palpebre basse, tagliate dalle sopracciglia folte che scendono verso il naso. */
+const BARRU_OCCHI: Taglio = { x: 0.39, y: -0.005, w: 0.216, su: 0.152, giu: 0.094, tilt: -0.01, colmo: 0.08, peso: 0.14, cala: 0.1, piega: 0.045, iride: 0.122, pupilla: 0.46, riflesso: 0.18, irisSu: 0.012, by: 0.235, bt: 0.13, arco: 0.012, severo: 0.02, bl: 0.54, ciglia: 0.2, borse: 0.3, alzato: 0.025, ira: 1 };
+/** Incazzato è la sua faccia normale; da lì ringhia, ruggisce e soffre. */
+const ARRABBIATO: Partial<Record<Umore, readonly number[]>> = {
+  // bocca serrata, angoli in giù
+  neutra: E(0.0, 0.7, -0.145, 0.055, -0.045, -0.5, 0, 0.055, 0),
+  // ghigno: denti stretti
+  severa: E(0.02, 0.75, -0.155, 0.055, -0.045, -0.45, 0.085, 0.035, 1),
+  concentrata: E(0.22, 0.65, -0.145, 0.05, -0.045, -0.5, 0.07, 0.02, 1),
+  sforzo: E(0, 0.6, -0.16, 0.06, -0.045, -0.3, 0.19, 0.045, 1),
+  sorpresa: E(-0.1, 0, -0.07, 0.05, 0.02, -0.3, 0.1, -0.03, 0.6),
+};
 
 function buildBarru(def: EnemyDef): Rig {
   void def;
@@ -192,8 +202,11 @@ function buildBarru(def: EnemyDef): Rig {
     { x: s * 0.36, y: 0.16, w: 0.24, h: 0.1, c: SKIN_D, k: 0.6 }, { x: s * 0.17, y: 0.03, w: 0.1, h: 0.16, c: SKIN_D, k: 0.6 }, { x: s * 0.38, y: -0.15, w: 0.2, h: 0.06, c: SKIN_D, k: 0.35 },
     { x: s * 0.86, y: -0.22, w: 0.2, h: 0.4, c: STUBBLE, k: 0.69, pelo: true, rot: -s * 0.2 }, { x: s * 0.62, y: -0.62, w: 0.34, h: 0.24, c: STUBBLE, k: 0.42, pelo: true, rot: s * 0.5 },
     { x: s * 0.55, y: -0.17, w: 0.2, h: 0.1, c: '#c8583c', k: 0.18 });
+  // il cipiglio: ombra tra le sopracciglia e pieghe dal naso alla bocca serrata
+  tinte.push({ x: 0, y: 0.17, w: 0.13, h: 0.1, c: SKIN_D, k: 0.6 });
+  for (const s of [-1, 1]) tinte.push({ x: s * 0.33, y: -0.4, w: 0.045, h: 0.17, c: '#7a4228', k: 0.75, rot: s * 0.45 });
   const luce = (y: number) => (y < -0.4 ? 1.2 + Math.min(1, (-0.4 - y) / 0.5) * 0.3 : 1.06);
-  head.add(testaUmana(k, HR, righe, SKIN, tinte, luce, rel));
+  head.add(testaUmana(k, HR, righe, SKIN, tinte, luce, rel, { liscio: true }));
   const pelle = pelleDi(SKIN, tinte);
   const eyes = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.6, flatShading: true, emissive: new THREE.Color(EYES), emissiveIntensity: 0 });
   eyes.userData.baseEmissive = eyes.emissive.clone();
@@ -262,18 +275,18 @@ function manoRaccolta(k: Kit, side: number): THREE.Group {
   return g;
 }
 
-/** Il viso sfrontato: occhi a mezz'asta sotto sopracciglia dritte, baffetti, pizzetto e bocca aperta che parla. */
+/** Il viso incazzato: sopracciglia corrugate, sguardo duro, bocca serrata; baffetti e pizzetto. */
 function viso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: number) => number, eyes: THREE.MeshStandardMaterial, pelle: (x: number, y: number) => string) {
   const PELO = '#2c1b11', RIGA = '#1a0f0c';
   // occhi veri: palpebre a mezz'asta, sguardo che segue l'eroe, iridi che si accendono nelle ultime fasi
   const volto = creaViso(k, {
-    R, surf, skin: SKIN, iris: '#5a3a22', brow: PELO, line: RIGA, lip: '#a4604e', irisMat: eyes,
-    pelle, taglio: BARRU_OCCHI,
-    bocca: { y: -0.5, w: 0.265, t: 0.05, sorriso: 0.008, aperta: 0.135 },
+    R, surf, skin: SKIN, iris: '#38210f', brow: PELO, line: RIGA, lip: '#a4604e', irisMat: eyes,
+    pelle, taglio: BARRU_OCCHI, espr: ARRABBIATO, liscio: true, gote: false,
+    bocca: { y: -0.5, w: 0.25, t: 0.046, sorriso: 0, aperta: 0 },
   });
   volto.umore = 'neutra';
   head.add(volto.gruppo);
-  naso(k, head, R, surf, BARRU_OSSA, SKIN);
+  naso(k, head, R, surf, BARRU_OSSA, SKIN, { liscio: true });
   // baffetti sottili, in rilievo
   for (const s of [-1, 1]) {
     const p: V3[] = ([[0.02, -0.385], [0.15, -0.375], [0.27, -0.41], [0.345, -0.49]] as const).map(([x, y]) => [s * x * R, y * R, surf(s * x * R, y * R) + 0.035 * R]);
@@ -361,7 +374,7 @@ export function animateBarru(rig: Rig, u: Unit, t: number, dt: number) {
   if (rig.viso) {
     // urla quando fa il gesto, parla quando combatte
     rig.viso.parla = Math.min(1, p.talk * Math.max(0, Math.sin(t * 9.5)) * 0.7 + w * (0.5 + 0.5 * Math.sin(t * 12)));
-    rig.viso.umore = w > 0.4 ? 'concentrata' : 'neutra';
+    rig.viso.umore = w > 0.4 ? 'concentrata' : u.awake ? 'severa' : 'neutra';
   }
   if (rig.jaw) rig.jaw.rotation.x = 0.06 + (rig.viso ? rig.viso.parla : 0) * 0.13;
   // occhi: spenti nella prima fase, poi si accendono (più forte nella terza)

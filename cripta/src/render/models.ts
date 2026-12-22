@@ -58,6 +58,8 @@ export interface Rig {
   pain?: THREE.Object3D;
   /** il viso che si muove: palpebre, sguardo, sopracciglia, bocca (render/viso.ts) */
   viso?: Viso;
+  /** in partita la camera sta in alto: la testa si alza di tanto così e il viso si vede dritto (radianti) */
+  insu?: number;
 }
 
 export type AttackStyle = 'fendente' | 'affondo' | 'tiro' | 'incanto' | 'schianto' | 'morso' | 'artiglio';
@@ -118,15 +120,15 @@ function chamferBox(w: number, h: number, d: number, c: number): THREE.BufferGeo
 class Kit {
   mats: THREE.MeshStandardMaterial[] = [];
   private cache = new Map<string, THREE.MeshStandardMaterial>();
-  mat(color: string, o: { emissive?: string; ei?: number; opacity?: number; rough?: number; metal?: number; vc?: boolean } = {}) {
-    const key = `${color}|${o.emissive ?? ''}|${o.ei ?? 0}|${o.opacity ?? 1}|${o.rough ?? 0.8}|${o.metal ?? 0}|${o.vc ? 1 : 0}`;
+  mat(color: string, o: { emissive?: string; ei?: number; opacity?: number; rough?: number; metal?: number; vc?: boolean; /** pelle morbida: niente facce piatte */ liscio?: boolean } = {}) {
+    const key = `${color}|${o.emissive ?? ''}|${o.ei ?? 0}|${o.opacity ?? 1}|${o.rough ?? 0.8}|${o.metal ?? 0}|${o.vc ? 1 : 0}${o.liscio ? 'l' : ''}`;
     let m = this.cache.get(key);
     if (!m) {
       m = new THREE.MeshStandardMaterial({
         color,
         roughness: o.rough ?? 0.8,
         metalness: o.metal ?? 0,
-        flatShading: true,
+        flatShading: !o.liscio,
         emissive: new THREE.Color(o.emissive ?? '#000000'),
         emissiveIntensity: o.ei ?? 1,
         transparent: (o.opacity ?? 1) < 1,
@@ -1194,7 +1196,7 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     const b = base(rig.head);
     // la testa guarda dove va: compensa il dondolio delle spalle, da ferma si guarda attorno
     rig.head.rotation.y = b.ry + still * Math.sin(t * 0.7) * 0.22 - twist * 0.6 * mv + headShake - ms.turn * 0.5 + hurt * Math.sin(t * 38) * 0.08;
-    rig.head.rotation.x = b.rx + mv * (0.05 - ms.lean * 0.6) + still * Math.sin(t * 1.1) * 0.05 - cast * 0.25 + recoil * -0.3;
+    rig.head.rotation.x = b.rx - (rig.insu ?? 0) + mv * (0.05 - ms.lean * 0.6) + still * Math.sin(t * 1.1) * 0.05 - cast * 0.25 + recoil * -0.3;
     rig.head.position.z = b.pz + headLunge * 0.14;
   }
   if (rig.jaw) {
@@ -1293,7 +1295,7 @@ const outlineMat = (() => {
             ndc = floor(ndc * retroSnap + 0.5) / retroSnap;
             gl_Position.xy = ndc * gl_Position.w;
             // un filo più indietro del corpo: dove il guscio sfiorava la superficie spuntava a puntini scuri
-            vec4 dietro = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.055, 1.0);
+            vec4 dietro = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.055 * max(1.0, length(modelViewMatrix[0].xyz)), 1.0);
             gl_Position.z = dietro.z / dietro.w * gl_Position.w;
           }`,
         );

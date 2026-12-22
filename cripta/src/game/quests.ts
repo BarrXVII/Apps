@@ -45,7 +45,7 @@ export const NPCS: Record<string, NpcDef> = {
     id: 'berta',
     name: 'Nonna Berta',
     title: 'Anziana del villaggio',
-    look: { base: 'nina', hat: 'velo', weapon: 'bastone-fiori', main: '#4a3b5c', second: '#2a2233', trim: '#c9b37a', skin: '#d8b89a', face: ['rughe'] },
+    look: { base: 'nina', hat: 'velo', weapon: 'bastone-fiori', main: '#4a3b5c', second: '#2a2233', trim: '#c9b37a', skin: '#d8b89a', face: ['rughe'], hair: { hair: 'chignon', color: '#cfcac2', iris: '#4a8ad0' } },
     lines: ['Pietranera ha resistito a cento inverni. Resisterà anche a questo.', 'Le Quattro Ombre si sono svegliate tutte insieme. Non è un caso.'],
   },
   mirta: {
@@ -337,10 +337,10 @@ export const NPCS: Record<string, NpcDef> = {
       main: '#1c1f2b',
       second: '#7d8a86',
       trim: '#c9a46e',
-      skin: '#e2b896',
+      skin: '#eabf9f',
       face: ['sorriso', 'dolce', 'orecchini'],
       extras: ['borsa'],
-      hair: { hair: 'boccoli', color: '#221713', iris: '#3a2416' },
+      hair: { hair: 'boccoli', color: '#221713', iris: '#4c2a14' },
     },
     lines: [
       'Che sole oggi! Lassù sui monti c’è già la neve, ma qui si sta da re.',

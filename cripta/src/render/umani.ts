@@ -6,7 +6,7 @@ import type { Extra, HairStyle, Hat, HeroDef, Skin } from '../game/heroes';
 import type { GearDef } from '../game/gear';
 import { at, group, shade, type Kit, type Rig } from './models';
 import { berretto, minuto } from './berretto';
-import { creaViso, type Taglio, type Viso } from './viso';
+import { E, creaViso, type Taglio, type Umore, type Viso } from './viso';
 import { curve, decal, loft, onProfile, oval, profile, ribbon, sheet, wrap, type Profile, type Ring, type V3 } from './forme-corpi';
 
 type MatOpt = Parameters<Kit['mat']>[1];
@@ -77,6 +77,8 @@ export interface Ossa {
   /** incavo sotto lo zigomo e spigolo della mandibola */
   incavo: number;
   angolo: number;
+  /** larghezza di tutto il viso (1 = normale) */
+  largo?: number;
   /** naso: larghezza, sporgenza, lunghezza, gobba (+) o insellato (-), punta in su */
   nw: number;
   nl: number;
@@ -91,7 +93,7 @@ export function righeDi(o: Ossa): Riga[] {
   // mento piatto, mandibola quasi dritta fino all'angolo, zigomi nel punto più largo, tempie più strette
   const k = [o.mento, o.mento * 0.75 + 0.25 * o.mascella, o.mascella, o.zigomi, 1, 1, 1];
   const w0 = [0.33, 0.55, 0.81, 0.985, 0.98, 0.88, 0.57];
-  return liscia(HEAD_ROWS.map((r, i) => ({ ...r, w: w0[i] * k[i], y: r.y - (i === 0 ? o.lungo : i === 1 ? o.lungo * 0.75 : i === 2 ? o.lungo * 0.25 : 0) })), 23);
+  return liscia(HEAD_ROWS.map((r, i) => ({ ...r, w: w0[i] * k[i] * (i < 6 ? o.largo ?? 1 : 1), y: r.y - (i === 0 ? o.lungo : i === 1 ? o.lungo * 0.75 : i === 2 ? o.lungo * 0.25 : 0) })), 23);
 }
 /** Quanto la carne sporge (o rientra) in un punto del viso. */
 export function rilievoDi(o: Ossa, T: { x: number; y: number; w: number; by: number }) {
@@ -130,7 +132,7 @@ export function pelleDi(skin: string, tinte: readonly Tinta[]) {
  * La testa: davanti i punti sono fitti (ci si scolpiscono orbite, zigomi e mento e ci si dipingono
  * ombre e guance: niente ritagli sovrapposti), dietro sono radi perché li coprono i capelli.
  */
-export function testaUmana(k: Kit, R: number, rows: readonly Riga[], skin: string, tinte: readonly Tinta[], luce: (y: number) => number, rel?: (x: number, y: number) => number) {
+export function testaUmana(k: Kit, R: number, rows: readonly Riga[], skin: string, tinte: readonly Tinta[], luce: (y: number) => number, rel?: (x: number, y: number) => number, m0?: MatOpt) {
   const az: number[] = [];
   const A = 24;
   for (let i = 0; i <= A; i++) az.push(-1.35 + (i / A) * 2.7);
@@ -164,7 +166,7 @@ export function testaUmana(k: Kit, R: number, rows: readonly Riga[], skin: strin
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return k.geo(g);
+  return k.geo(g, m0);
 }
 
 /** eroi col viso fine */
@@ -240,6 +242,15 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
     if (style === 'lunghi' || style === 'ricci' || style === 'coda') for (const x of [-1, 1]) add(sideLock(k, R, x, style === 'lunghi' ? -1.5 : -0.75, c, mode === 'coperta'));
     return;
   }
+  // riga in mezzo e ciocche che si aprono come una tenda: corte sulla fronte, lunghe alle tempie, mai sugli occhi
+  const tendina = (giu = 0) => {
+    const t = mode === 'cappello' ? 0.02 : 0.08;
+    for (const [a0, am, a1, y1, w, tone] of [
+      [0.05, 0.3, 0.52, 0.4, 0.26, 1], [0.1, 0.5, 0.82, 0.16, 0.27, 0], [0.16, 0.7, 1.08, -0.2, 0.26, 1],
+      [-0.05, -0.34, -0.6, 0.35, 0.27, 0], [-0.1, -0.54, -0.88, 0.1, 0.27, 1], [-0.16, -0.72, -1.1, -0.24, 0.26, 0],
+    ] as const)
+      add(lock(k, R, [[a0, top, t], [am * (1 - giu), top - (top - y1) * 0.35, t + 0.08], [a1 * (1 - giu), y1 + 0.12 - giu, 0.1], [a1 * (1 - giu), y1 - giu, 0.05]], w * (1 + giu), tone > 0 ? hi : c, 0.3));
+  };
   switch (style) {
     case 'rasati':
       return;
@@ -250,7 +261,7 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
       add(lock(k, R, [[2.6, 0.92, 0.05], [1.2, 0.95, 0.2], [0.5, 0.85, 0.3]], 0.26, hi, 0.5));
       break;
     case 'lunghi':
-      fringe([[0.12, -0.62, 0.3, 1.25, 1], [0.16, -0.95, 0.02, 1.15, 0], [0.2, 0.62, 0.32, 1.2, 0], [0.2, 0.98, 0.02, 1.15, 1]]);
+      tendina();
       for (const x of [-1, 1]) add(sideLock(k, R, x, -1.45, x > 0 ? c : shade(c, 0.92)));
       break;
     case 'coda': {
@@ -304,7 +315,8 @@ function hairOf(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, st
       boccoli(k, head, sway, R, c);
       break;
     case 'chignon':
-      fringe([[0.05, -0.68, 0.32, 1.2, 1], [0.05, -1.0, 0.0, 0.8, 0], [0.12, 0.62, 0.32, 1.2, 0], [0.14, 1.0, 0.0, 0.8, -1]]);
+      tendina(0.1);
+      for (const x of [-1, 1]) add(lock(k, R, [[x * 0.75, 0.7, 0.06], [x * 1.2, 0.36, 0.1], [x * 1.42, -0.12, 0.05]], 0.34, x > 0 ? c : lo, 0.3), lock(k, R, [[x * 0.95, 0.5, 0.06], [x * 1.16, 0.05, 0.12], [x * 1.12, -0.42, 0.06]], 0.13, hi, 0.5));
       add(k.loft([{ p: [0, R * 0.62, -R * 0.52], w: R * 0.3, l: 0.8 }, { p: [0, R * 0.86, -R * 0.66], w: R * 0.46 }, { p: [0, R * 1.14, -R * 0.8], w: R * 0.44, l: 1.12 }, { p: [0, R * 1.3, -R * 0.88], w: R * 0.24, l: 1.2 }], c, undefined, { seg: 9 }));
       add(k.loft([{ p: [0, R * 0.7, -R * 0.57], w: R * 0.42 }, { p: [0, R * 0.79, -R * 0.62], w: R * 0.43 }], trim, undefined, { seg: 9 }));
       break;
@@ -365,8 +377,13 @@ function boccoli(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, c
     const pts = curve([onHead(1, az, y0, 0.03), onHead(1, az, y0 + (y1 - y0) * 0.6, 0.1), onHead(1, m, y1 + 0.12, 0.13), [Math.sin(m) * 0.12, 0.68, -1.0]], 5);
     head.add(k.loft(pts.map((p, i) => ({ p: [p[0] * R, p[1] * R, p[2] * R] as V3, w: [0.08, 0.17, 0.19, 0.17, 0.13, 0.06][i] * R, d: [0.05, 0.075, 0.08, 0.08, 0.07, 0.05][i] * R, l: 1.05 + 0.14 * Math.sin(i * 1.9 + az) })), col, undefined, { seg: 6, side: [Math.cos(az), 0, -Math.sin(az)] }));
   }
-  // qualche ricciolino ribelle sull'attaccatura
-  for (const [az, y1, col, ph] of [[-0.55, 0.4, mid, 0], [-0.15, 0.46, hi, 2], [0.3, 0.44, mid, 4], [0.68, 0.36, hi, 1]] as const) head.add(ricciolo(k, R, [onHead(1, az * 0.8, 0.74, 0.06), onHead(1, az, 0.6, 0.12), onHead(1, az * 1.1, y1, 0.07)], 0.06, 0.05, col, 1, ph));
+  // la frangia: riccioli che partono dalla riga e cadono verso i lati, corti in mezzo e lunghi alle tempie.
+  // Abbassano la fronte e incorniciano gli occhi; uno più lungo degli altri scende verso il sopracciglio
+  for (const [a0, a1, y0, y1, w, col, ph] of [
+    [0.1, 0.26, 0.8, 0.44, 0.075, hi, 0], [0.3, 0.52, 0.78, 0.31, 0.085, mid, 1.4], [0.52, 0.8, 0.74, 0.2, 0.09, hi, 3], [0.74, 1.0, 0.7, 0.02, 0.095, c, 4.4],
+    [-0.08, -0.2, 0.8, 0.47, 0.07, mid, 2], [-0.28, -0.46, 0.78, 0.38, 0.085, hi, 3.6], [-0.5, -0.78, 0.74, 0.22, 0.09, c, 0.8], [-0.74, -1.0, 0.7, 0.0, 0.095, hi, 2.6],
+  ] as const)
+    head.add(ricciolo(k, R, [onHead(1, a0, y0, 0.05), onHead(1, a0 + (a1 - a0) * 0.45, y0 + (y1 - y0) * 0.4, 0.13), onHead(1, a1, y1 + 0.1, 0.12), onHead(1, a1 * 0.97, y1, 0.07)], w, 0.055, col, 1.25, ph));
   // i due ciuffi: tre riccioli intrecciati per lato, dalle tempie alle clavicole, davanti alle orecchie scoperte
   for (const s of [-1, 1]) {
     const g = new THREE.Group();
@@ -374,7 +391,7 @@ function boccoli(k: Kit, head: THREE.Group, sway: THREE.Object3D[], R: number, c
     g.userData.sway = -0.18;
     const P = (x: number, y: number, z: number): V3 => [s * x, y - 0.3, z - 0.1];
     for (const [dx, y1, col, ph] of [[0, -1.02, hi, 0], [0.06, -0.84, mid, 2.6]] as const)
-      g.add(ricciolo(k, R, [P(0.66 + dx, 0.58, 0.6), P(0.9 + dx, 0.2, 0.58), P(0.93 + dx, -0.3, 0.6), P(0.8 + dx * 1.4, y1, 0.76)], 0.115, 0.095, col, 2.2, ph + s));
+      g.add(ricciolo(k, R, [P(0.66 + dx, 0.58, 0.6), P(0.87 + dx, 0.2, 0.6), P(0.86 + dx, -0.3, 0.64), P(0.76 + dx * 1.4, y1, 0.78)], 0.115, 0.095, col, 2.2, ph + s));
     head.add(g);
     sway.push(g);
   }
@@ -446,43 +463,150 @@ interface FaceOpt {
   soft: boolean;
 }
 
-type Volto = Partial<Taglio> & Partial<Ossa> & { /** bocca: larghezza, spessore delle labbra, sorriso, apertura */ bw?: number; lt?: number; sr?: number; ap?: number };
-/** Occhi di un volto medio: aperti e tondi, l'angolo esterno appena più basso. */
-const TAGLIO: Taglio = { x: 0.385, y: -0.01, w: 0.2, su: 0.145, giu: 0.088, tilt: -0.012, colmo: 0.02, peso: 0.08, cala: 0, piega: 0.06, iride: 0.122, by: 0.315, bt: 0.085, arco: 0.035, severo: 0, bl: 0.48, ciglia: 0.1, borse: 0 };
+type Volto = Partial<Taglio> & Partial<Ossa> & {
+  /** base: donna, uomo, bambino (se manca la dicono i tratti del personaggio) */
+  b?: 'D' | 'U' | 'B';
+  /** bocca: larghezza, spessore delle labbra, sorriso, apertura, altezza, colore */
+  bw?: number;
+  lt?: number;
+  sr?: number;
+  ap?: number;
+  boy?: number;
+  labbra?: string;
+  /** rossore delle guance */
+  rosa?: number;
+  /** quanto si vedono gli anni di chi ha le rughe (0..1) */
+  eta?: number;
+  /** quanto le punte dei baffi girano in su */
+  ricciolo?: number;
+};
+/**
+ * Occhi grandi ma non enormi: ognuno è largo circa un quarto del viso, l'iride riempie quasi tutta l'apertura,
+ * la palpebra ne copre la cima e sotto non resta bianco. A riposo nessuno è sbarrato.
+ */
+const TAGLIO: Taglio = { x: 0.405, y: -0.03, w: 0.222, su: 0.152, giu: 0.084, mandorla: 0.35, tilt: -0.018, colmo: 0.06, iride: 0.148, irisSu: 0.032, pupilla: 0.4, riflesso: 0.19, peso: 0.1, cala: 0, piega: 0.05, cuscino: 0.35, by: 0.28, bt: 0.07, arco: 0.035, severo: 0, bl: 0.48, ciglia: 0.2, borse: 0, labbro: 0.75 };
 /** Basi: uomo, donna, bambino, anziano; poi ognuno ha le sue differenze. */
-const UOMO: Volto = { mascella: 1.08, mento: 1.18, orbita: 0.07, arcata: 0.04, zig: 0.022, fuori: 0.07, nw: 0.12, nl: 0.155, su: 0.136, giu: 0.088, w: 0.205, iride: 0.12, by: 0.29, bt: 0.1, arco: 0.022, incavo: 0.03, angolo: 0.035, bw: 0.265, lt: 0.048, sr: 0.012 };
-const DONNA: Volto = { mascella: 0.9, mento: 0.78, orbita: 0.045, arcata: 0.006, zig: 0.042, guance: 0.012, incavo: 0.03, fuori: 0.055, nw: 0.086, nl: 0.115, insu: 0.015, su: 0.166, giu: 0.1, w: 0.222, iride: 0.14, by: 0.335, bt: 0.055, arco: 0.05, ciglia: 0.6, bw: 0.24, lt: 0.066, sr: 0.018 };
-const BIMBO: Volto = { mascella: 1.03, mento: 0.88, lungo: -0.04, orbita: 0.03, arcata: 0, zig: 0, guance: 0.05, fuori: 0.03, nw: 0.075, nl: 0.085, insu: 0.03, su: 0.175, giu: 0.1, w: 0.215, iride: 0.142, by: 0.34, bt: 0.06, arco: 0.04, bw: 0.18, lt: 0.046, sr: 0.02 };
-const VECCHIO: Volto = { borse: 0.65, cala: 0.3, peso: 0.16, orbita: 0.075, guance: 0, piega: 0.05, bt: 0.075 };
+const UOMO: Volto = { largo: 0.97, mascella: 1.04, mento: 1.05, lungo: -0.03, orbita: 0.05, arcata: 0.035, zig: 0.034, guance: 0.004, incavo: 0.02, angolo: 0.03, fuori: 0.06, nw: 0.1, nl: 0.12, nh: 0.25, insu: 0.008, w: 0.212, su: 0.142, giu: 0.08, iride: 0.139, by: 0.255, bt: 0.092, arco: 0.022, bw: 0.215, lt: 0.044, sr: 0.012, boy: -0.485 };
+const DONNA: Volto = { largo: 0.95, mascella: 0.84, mento: 0.64, lungo: -0.07, zigomi: 0.96, orbita: 0.03, arcata: 0, zig: 0.034, guance: 0.018, incavo: 0.01, angolo: 0.005, fuori: 0.04, nw: 0.066, nl: 0.082, nh: 0.225, insu: 0.026, w: 0.226, su: 0.158, giu: 0.086, iride: 0.15, mandorla: 0.48, by: 0.278, bt: 0.048, arco: 0.056, bl: 0.45, ciglia: 1.1, ala: 0.6, bw: 0.18, lt: 0.06, labbro: 0.7, sr: 0.03, boy: -0.45 };
+const BIMBO: Volto = { largo: 1, mascella: 1, mento: 0.8, lungo: -0.1, orbita: 0.02, arcata: 0, zig: 0, guance: 0.05, incavo: 0, angolo: 0, fuori: 0.02, nw: 0.062, nl: 0.065, nh: 0.2, insu: 0.03, y: -0.06, w: 0.226, su: 0.168, giu: 0.092, iride: 0.158, irisSu: 0.03, mandorla: 0.25, by: 0.28, bt: 0.052, arco: 0.04, bl: 0.42, ciglia: 0.4, bw: 0.155, lt: 0.044, sr: 0.03, boy: -0.45 };
+const VECCHIO: Volto = { borse: 0.4, cala: 0.22, peso: 0.13, orbita: 0.055, guance: 0.012, piega: 0.045 };
 const VOLTI: Record<string, Volto> = {
-  // fabbro: occhi incavati sotto sopracciglia pesanti, mascella larga, naso grosso con la gobba
-  bruno: { x: 0.375, w: 0.194, su: 0.126, giu: 0.082, peso: 0.13, iride: 0.111, orbita: 0.105, arcata: 0.075, by: 0.262, bt: 0.14, bl: 0.5, arco: 0.008, severo: 0.028, piega: 0.042, borse: 0.35, mascella: 1.14, mento: 1.3, zigomi: 1.02, nw: 0.148, nl: 0.19, gobba: 0.025, zig: 0.035 },
-  // arciera: occhi grandi e tondi, viso a cuore, naso piccolo all'insù
-  lia: { x: 0.41, w: 0.238, su: 0.184, giu: 0.114, tilt: 0.0, iride: 0.152, peso: 0.06, piega: 0.052, by: 0.35, bt: 0.058, arco: 0.06, ciglia: 0.45, zigomi: 1.02, mascella: 0.88, mento: 0.7, lungo: 0.02, nw: 0.082, nl: 0.108, nh: 0.27, insu: 0.035, zig: 0.055, guance: 0, incavo: 0.045, angolo: 0.03, fuori: 0.07, bw: 0.238, lt: 0.064 },
-  // Nonna: palpebre cadenti, borse e rughe, guance morbide che scendono, mento piccolo, naso lungo
-  'Nonna Berta': { x: 0.385, w: 0.216, su: 0.15, giu: 0.095, tilt: -0.03, cala: 0.6, colmo: -0.12, peso: 0.13, iride: 0.126, piega: 0.05, borse: 0.95, orbita: 0.075, by: 0.31, bt: 0.052, arco: 0.055, ciglia: 0.1, mascella: 0.93, mento: 0.8, lungo: 0.03, guance: 0.024, zig: 0.06, incavo: 0.06, angolo: 0.05, fuori: 0.085, nw: 0.12, nl: 0.18, nh: 0.33, gobba: 0.014, bw: 0.262, lt: 0.04, sr: 0.03 },
-  // Cecilia: occhi grandi, scuri e luminosi, ciglia folte, viso ovale con le guance alte, labbra piene
-  Cecilia: { x: 0.395, w: 0.234, su: 0.176, giu: 0.102, tilt: -0.008, colmo: 0.06, iride: 0.152, peso: 0.08, piega: 0.062, by: 0.365, bt: 0.082, arco: 0.052, bl: 0.52, ciglia: 1, mascella: 0.9, mento: 0.8, zigomi: 1.0, zig: 0.045, guance: 0.02, incavo: 0.03, fuori: 0.055, nw: 0.09, nl: 0.12, insu: 0.012, bw: 0.292, lt: 0.066, sr: 0.032, ap: 0.076 },
+  // ── eroi ──
+  // fabbro: sopracciglia pesanti, mascella larga, naso grosso con la gobba, occhi buoni
+  bruno: { x: 0.39, w: 0.202, su: 0.132, iride: 0.133, orbita: 0.075, arcata: 0.06, by: 0.225, bt: 0.13, bl: 0.5, arco: 0.01, severo: 0.022, mascella: 1.12, mento: 1.22, largo: 1, nw: 0.135, nl: 0.155, gobba: 0.02, zig: 0.04 },
+  // arciera: occhi verdi grandi e tondi, viso a cuore, naso piccolo all'insù
+  lia: { w: 0.232, su: 0.166, giu: 0.09, iride: 0.156, mandorla: 0.32, by: 0.295, bt: 0.05, mento: 0.58, zig: 0.045, nw: 0.062, nl: 0.078, insu: 0.036, bw: 0.17, lt: 0.056 },
+  // scudiero: mascella quadrata, sguardo fermo, naso rotto
+  tobia: { w: 0.204, su: 0.13, iride: 0.134, by: 0.235, bt: 0.1, severo: 0.024, arco: 0.012, mascella: 1.1, mento: 1.2, nw: 0.112, nl: 0.14, gobba: 0.016, bw: 0.22, sr: 0, angolo: 0.045 },
+  // strega delle radici: viso tondo e furbo, ciglia lunghe, labbra piene
+  nina: { b: 'D', largo: 0.98, mandorla: 0.6, tilt: 0.004, w: 0.232, su: 0.162, by: 0.292, bt: 0.04, arco: 0.068, guance: 0.03, mento: 0.62, lungo: -0.1, bw: 0.165, lt: 0.066, sr: 0.034, alzato: 0.025 },
+  // ladro: viso asciutto, un occhio solo, sopracciglio alzato
+  grigio: { largo: 0.94, mascella: 0.96, mento: 0.9, w: 0.212, su: 0.134, mandorla: 0.5, peso: 0.14, by: 0.25, bt: 0.07, severo: 0.014, incavo: 0.035, zig: 0.045, nw: 0.088, nl: 0.13 },
+  // strega dei venti: viso lungo ed elegante, sguardo lento
+  selene: { largo: 0.92, lungo: -0.03, mandorla: 0.62, peso: 0.15, w: 0.23, by: 0.282, bt: 0.042, arco: 0.062, mento: 0.58, nw: 0.06, nl: 0.09, insu: 0.016, bw: 0.17, sr: 0.022 },
+  // cresciuta coi lupi: occhi d'ambra attenti, sopracciglia forti, zigomi larghi
+  mira: { largo: 0.98, w: 0.226, su: 0.156, mandorla: 0.5, by: 0.258, bt: 0.074, arco: 0.032, severo: 0.012, mascella: 0.9, mento: 0.74, zig: 0.05, nw: 0.076, nl: 0.09, ciglia: 0.6, bw: 0.19, sr: 0.014 },
+  // artefice folle: occhi grandi e vispi, naso importante, baffi all'insù
+  pip: { largo: 0.97, w: 0.226, su: 0.166, giu: 0.09, iride: 0.15, mandorla: 0.15, peso: 0.06, by: 0.3, bt: 0.075, arco: 0.05, alzato: 0.045, mascella: 0.94, mento: 0.86, guance: 0.025, nw: 0.112, nl: 0.15, nh: 0.24, insu: 0.02, sr: 0.03, ricciolo: 0.13 },
+  // suora: occhi dolci e calmi, sopracciglia chiare
+  ada: { tilt: -0.02, peso: 0.13, su: 0.154, by: 0.29, bt: 0.04, arco: 0.05, severo: -0.012, mandorla: 0.4, ciglia: 0.8, bw: 0.165, lt: 0.052, rosa: 0.24, sr: 0.024 },
+  // contessa: occhi a mandorla con la coda, zigomi alti, mento fine, labbra rosso sangue
+  vesper: { largo: 0.92, mandorla: 0.7, tilt: 0.012, ala: 1, peso: 0.16, w: 0.234, su: 0.158, by: 0.28, bt: 0.042, arco: 0.07, severo: 0.014, zig: 0.055, incavo: 0.025, mento: 0.54, lungo: -0.04, nw: 0.058, nl: 0.092, insu: 0.012, bw: 0.17, lt: 0.066, sr: 0.022, rosa: 0.12, labbra: '#9a1830' },
+  // il Gelido: arcata pesante, naso largo, sguardo severo
+  orso: { w: 0.204, su: 0.13, iride: 0.134, orbita: 0.07, arcata: 0.06, by: 0.228, bt: 0.13, severo: 0.03, arco: 0.006, mascella: 1.1, mento: 1.2, largo: 1, nw: 0.13, nl: 0.145 },
+  // spadaccino: giovane, asciutto, occhi decisi
+  kaito: { largo: 0.94, mascella: 0.96, mento: 0.86, w: 0.218, su: 0.142, mandorla: 0.5, by: 0.25, bt: 0.072, severo: 0.02, arco: 0.014, orbita: 0.035, nw: 0.082, nl: 0.11, bw: 0.19, sr: 0.004, angolo: 0.02 },
+  // cuoca dei dannati: matrona dai capelli rossi, occhi caldi e svegli, guance piene, sorriso furbo
+  fiamma: { eta: 0.3, borse: 0.06, cala: 0.05, peso: 0.08, largo: 1, w: 0.228, su: 0.162, giu: 0.088, by: 0.29, bt: 0.056, arco: 0.066, alzato: 0.02, mascella: 0.92, mento: 0.76, guance: 0.05, zig: 0.03, orbita: 0.028, nw: 0.078, nl: 0.095, bw: 0.195, lt: 0.066, sr: 0.036, rosa: 0.4 },
+  // re decaduto: viso lungo e nobile, naso aquilino, palpebre fiere, baffi curati
+  corvo: { eta: 0.35, borse: 0.12, cala: 0.08, peso: 0.13, largo: 0.92, lungo: 0.0, mascella: 0.96, mento: 0.92, w: 0.222, su: 0.148, mandorla: 0.42, by: 0.262, bt: 0.074, arco: 0.036, severo: 0.012, alzato: 0.02, orbita: 0.045, zig: 0.05, incavo: 0.035, nw: 0.088, nl: 0.15, nh: 0.27, gobba: 0.018, insu: -0.01, bw: 0.18, lt: 0.04, sr: 0.008, boy: -0.5, ricciolo: 0.07, rosa: 0.08 },
+  // tessitrice del vuoto: eterea, occhi lunghi e limpidi, viso stretto, labbra pallide
+  astra: { largo: 0.92, mandorla: 0.5, w: 0.234, su: 0.164, iride: 0.155, by: 0.292, bt: 0.036, arco: 0.052, mento: 0.56, zig: 0.045, nw: 0.056, nl: 0.078, bw: 0.155, lt: 0.054, sr: 0.018, rosa: 0.16, labbra: '#b06a80' },
+  // pescatrice: abbronzata, occhi d'acqua, sorriso aperto
+  nerea: { w: 0.228, su: 0.16, mandorla: 0.35, by: 0.28, bt: 0.058, arco: 0.044, mascella: 0.88, mento: 0.7, nw: 0.07, insu: 0.03, ciglia: 0.7, bw: 0.195, sr: 0.036 },
+  // taglialegna: faccia larga e bonaria, sopracciglia rosse folte
+  brando: { x: 0.4, w: 0.206, su: 0.14, iride: 0.136, by: 0.248, bt: 0.125, arco: 0.026, severo: 0.004, largo: 1.02, mascella: 1.1, mento: 1.15, nw: 0.13, nl: 0.13, insu: 0.012, guance: 0.022, rosa: 0.24 },
+  // menestrello: bello e sornione, un sopracciglio in su
+  cassio: { largo: 0.94, mascella: 0.94, mento: 0.84, w: 0.22, su: 0.15, mandorla: 0.45, peso: 0.13, by: 0.27, bt: 0.064, arco: 0.042, alzato: 0.04, ciglia: 0.4, nw: 0.084, nl: 0.115, sr: 0.03, bw: 0.19, ricciolo: 0.09 },
+  // balestriera: faccia tonda e testarda, naso a patata
+  dagna: { b: 'D', largo: 1, mascella: 0.96, mento: 0.84, guance: 0.032, w: 0.222, su: 0.156, mandorla: 0.25, by: 0.262, bt: 0.07, arco: 0.03, severo: 0.016, nw: 0.084, nl: 0.085, insu: 0.028, ciglia: 0.6, bw: 0.18, sr: 0.014, rosa: 0.34 },
+  // astronomo: vecchio saggio, sopracciglia bianche lunghe
+  sirio: { eta: 0.9, largo: 0.94, lungo: 0.0, w: 0.214, su: 0.142, by: 0.27, bt: 0.105, arco: 0.04, bl: 0.52, nw: 0.1, nl: 0.15, gobba: 0.012, incavo: 0.04, zig: 0.045 },
+  // danzatrice: occhi scuri con la coda lunga, labbra piene
+  zaira: { largo: 0.95, mandorla: 0.62, tilt: 0.004, ala: 1.2, ciglia: 1.3, w: 0.236, su: 0.162, by: 0.284, bt: 0.052, arco: 0.066, mento: 0.62, nw: 0.07, nl: 0.092, insu: 0.012, bw: 0.185, lt: 0.074, sr: 0.03 },
+  // regina degli abissi: maestosa, palpebre alte, viso scolpito
+  thalassa: { largo: 0.94, lungo: -0.03, mandorla: 0.55, peso: 0.13, w: 0.232, su: 0.16, by: 0.284, bt: 0.046, arco: 0.06, severo: 0.01, zig: 0.055, incavo: 0.022, mento: 0.64, nw: 0.064, nl: 0.096, insu: 0.008, bw: 0.175, sr: 0.016, rosa: 0.14 },
+  // arciere del sole: giovane e radioso
+  elios: { largo: 0.94, mascella: 0.94, mento: 0.84, w: 0.222, su: 0.154, iride: 0.146, mandorla: 0.35, peso: 0.07, by: 0.268, bt: 0.07, arco: 0.034, orbita: 0.032, nw: 0.08, nl: 0.105, ciglia: 0.4, sr: 0.026, bw: 0.195 },
+
+  // ── abitanti ──
+  'Nonna Berta': { b: 'D', eta: 1, w: 0.216, su: 0.152, iride: 0.143, tilt: -0.03, cala: 0.34, peso: 0.12, borse: 0.55, by: 0.29, bt: 0.05, arco: 0.055, ciglia: 0.2, ala: 0, mascella: 0.94, mento: 0.78, guance: 0.035, zig: 0.045, incavo: 0.035, nw: 0.09, nl: 0.125, nh: 0.25, insu: 0.0, bw: 0.18, lt: 0.038, sr: 0.036, labbra: '#b0685e' },
+  Mirta: { b: 'D', eta: 0.3, w: 0.222, by: 0.275, bt: 0.052, mascella: 0.9, mento: 0.72, guance: 0.03, rosa: 0.32, nw: 0.074, ciglia: 0.5, ala: 0, sr: 0.03 },
+  Gualtiero: { w: 0.2, su: 0.13, iride: 0.133, by: 0.23, bt: 0.125, severo: 0.018, arcata: 0.05, largo: 1, mascella: 1.12, mento: 1.2, nw: 0.13, nl: 0.14 },
+  Corrado: { largo: 0.96, w: 0.206, su: 0.134, by: 0.24, bt: 0.092, severo: 0.026, mascella: 1.06, mento: 1.08, nl: 0.145, gobba: 0.014, incavo: 0.035 },
+  'Capitana Ilde': { b: 'D', largo: 0.97, mascella: 0.96, mento: 0.82, w: 0.218, su: 0.148, by: 0.26, bt: 0.066, arco: 0.03, severo: 0.02, ciglia: 0.5, ala: 0.2, nw: 0.074, nl: 0.1, sr: 0.006, angolo: 0.02 },
+  Osvaldo: { eta: 0.9, largo: 0.92, lungo: 0.02, w: 0.21, su: 0.14, peso: 0.18, tilt: -0.03, by: 0.275, bt: 0.07, severo: -0.02, incavo: 0.06, zig: 0.05, nl: 0.15, sr: -0.004, rosa: 0.05 },
+  Agnese: { b: 'D', w: 0.222, su: 0.152, by: 0.262, bt: 0.062, arco: 0.036, severo: 0.012, mascella: 0.9, mento: 0.72, ciglia: 0.6, sr: 0.018 },
+  Selvaggia: { b: 'D', w: 0.23, su: 0.16, mandorla: 0.55, by: 0.275, bt: 0.062, arco: 0.05, nw: 0.08, lt: 0.072, bw: 0.19, sr: 0.036, mento: 0.68 },
+  Fosco: { largo: 0.95, w: 0.224, su: 0.158, mandorla: 0.15, peso: 0.07, by: 0.292, bt: 0.07, arco: 0.045, mascella: 0.94, mento: 0.84, nw: 0.1, nl: 0.15, sr: 0.022 },
+  'Maestra Ofelia': { b: 'D', eta: 0.25, largo: 0.93, mandorla: 0.55, peso: 0.13, by: 0.288, bt: 0.046, arco: 0.064, severo: 0.01, zig: 0.045, nl: 0.095, sr: 0.018, labbra: '#9a4a68' },
+  Tancredi: { w: 0.206, su: 0.134, by: 0.24, bt: 0.1, severo: 0.018, mascella: 1.08, mento: 1.12 },
+  Rocco: { largo: 1.01, mascella: 1.06, mento: 0.96, guance: 0.045, rosa: 0.3, w: 0.214, su: 0.15, by: 0.285, bt: 0.085, arco: 0.045, nw: 0.12, nl: 0.12, sr: 0.036, ricciolo: 0.12 },
+  Ginevra: { b: 'D', largo: 0.93, mandorla: 0.58, w: 0.23, by: 0.286, bt: 0.042, arco: 0.064, mento: 0.58, nw: 0.06, sr: 0.03 },
+  Aurelio: { largo: 0.93, mascella: 0.94, mento: 0.82, w: 0.22, su: 0.15, mandorla: 0.45, peso: 0.14, by: 0.282, bt: 0.058, arco: 0.05, alzato: 0.03, nw: 0.082, nl: 0.125, ricciolo: 0.11, sr: 0.02 },
+  // oste e locandiera: fatti da persone vere, i tratti restano i loro
+  Fabio: { eta: 0.35, borse: 0.12, cala: 0.08, peso: 0.11, w: 0.212, su: 0.144, by: 0.25, bt: 0.082, arco: 0.026, nw: 0.1, nl: 0.125, sr: 0.03, mascella: 1.02 },
+  Antonella: { b: 'D', w: 0.226, su: 0.156, by: 0.276, bt: 0.052, arco: 0.05, mascella: 0.88, mento: 0.7, guance: 0.024, sr: 0.036, bw: 0.19 },
+  'Podestà Ermenegildo': { largo: 1.02, mascella: 1.08, mento: 1.05, guance: 0.05, rosa: 0.28, w: 0.206, su: 0.14, by: 0.27, bt: 0.11, arco: 0.04, alzato: 0.025, nw: 0.128, nl: 0.13 },
+  Clelia: { b: 'D', w: 0.232, su: 0.162, by: 0.29, bt: 0.042, arco: 0.05, tilt: -0.024, ciglia: 0.7, ala: 0.2, bw: 0.155, sr: 0.022 },
+  Lucio: { largo: 0.94, mascella: 0.92, mento: 0.82, w: 0.224, su: 0.156, by: 0.276, bt: 0.062, arco: 0.042, orbita: 0.03, nw: 0.082, nl: 0.11, ciglia: 0.4, sr: 0.032 },
+  Ortensia: { b: 'D', eta: 0.4, tilt: -0.03, mascella: 0.94, mento: 0.78, guance: 0.03, rosa: 0.38, by: 0.28, bt: 0.058, severo: -0.018, ciglia: 0.3, ala: 0, nw: 0.08, sr: 0.012 },
+  Tito: { b: 'B', alzato: 0.02, sr: 0.036, rosa: 0.34 },
+  Sandro: { largo: 0.95, mascella: 0.96, mento: 0.9, w: 0.218, su: 0.148, by: 0.264, bt: 0.074, nl: 0.115 },
+  'Silvano il Ramingo': { largo: 0.94, incavo: 0.04, w: 0.21, su: 0.138, mandorla: 0.45, by: 0.248, bt: 0.082, severo: 0.014, nl: 0.14, sr: 0.006 },
+  Melusina: { b: 'D', eta: 0.8, largo: 0.94, w: 0.226, su: 0.16, mandorla: 0.55, by: 0.292, bt: 0.046, arco: 0.07, severo: 0.016, incavo: 0.035, nw: 0.08, nl: 0.15, gobba: 0.02, insu: -0.01, bw: 0.19, sr: 0.036, labbra: '#6a5a4a' },
+  'Il Collezionista': { largo: 0.92, lungo: 0.0, w: 0.216, su: 0.14, mandorla: 0.55, peso: 0.18, by: 0.27, bt: 0.06, arco: 0.05, severo: 0.012, incavo: 0.05, zig: 0.05, nl: 0.14, sr: 0.028, bw: 0.2, rosa: 0.04 },
+  Nerino: { largo: 1, w: 0.204, su: 0.138, peso: 0.14, by: 0.255, bt: 0.105, severo: -0.012, nw: 0.13, nl: 0.13, guance: 0.02, rosa: 0.26 },
+  Gaspare: { largo: 0.98, w: 0.218, su: 0.154, by: 0.29, bt: 0.078, arco: 0.05, alzato: 0.03, mascella: 0.98, mento: 0.9, nw: 0.11, nl: 0.14, sr: 0.036, ricciolo: 0.09 },
+  Lucrezia: { b: 'D', w: 0.224, su: 0.154, mandorla: 0.55, by: 0.284, bt: 0.05, arco: 0.06, alzato: 0.02, mento: 0.66, sr: 0.028 },
+  Adelina: { b: 'D', largo: 1, mascella: 0.94, mento: 0.78, guance: 0.05, rosa: 0.42, w: 0.222, su: 0.156, by: 0.288, bt: 0.052, nw: 0.078, ciglia: 0.6, ala: 0.2, sr: 0.04, bw: 0.19 },
+  Ettore: { w: 0.204, su: 0.13, by: 0.236, bt: 0.11, severo: 0.026, mascella: 1.12, mento: 1.2, largo: 1, nw: 0.12, gobba: 0.02 },
+  'Mastro Tullio': { w: 0.206, su: 0.14, by: 0.262, bt: 0.11, arco: 0.03, guance: 0.02, nw: 0.125, rosa: 0.22, sr: 0.02 },
+  Cinerino: { w: 0.202, su: 0.13, by: 0.23, bt: 0.13, severo: 0.022, arcata: 0.06, nw: 0.138, nl: 0.15, mascella: 1.1, mento: 1.15 },
+  Nerina: { b: 'D', w: 0.228, su: 0.16, by: 0.276, bt: 0.058, arco: 0.044, mascella: 0.88, mento: 0.7, ciglia: 0.6, ala: 0.2, rosa: 0.32, sr: 0.026, bw: 0.19 },
+  Ulderico: { eta: 0.7, w: 0.206, su: 0.142, tilt: -0.024, by: 0.268, bt: 0.115, arco: 0.036, nw: 0.128, nl: 0.13, guance: 0.024, rosa: 0.26 },
+  'Ottavia la Serraglista': { b: 'D', w: 0.226, su: 0.158, by: 0.272, bt: 0.064, arco: 0.042, mascella: 0.9, mento: 0.74, ciglia: 0.6, nw: 0.078, sr: 0.032, bw: 0.2, rosa: 0.32 },
+  // Cecilia: occhi scuri e vivi a mandorla morbida, ciglia curate, sopracciglia sottili ad arco, viso a cuore,
+  // naso piccolo, labbra piene e chiuse in un sorriso lieve
+  Cecilia: { b: 'D', x: 0.385, y: -0.05, w: 0.226, su: 0.16, giu: 0.086, mandorla: 0.48, colmo: 0.06, iride: 0.15, irisSu: 0.034, pupilla: 0.38, riflesso: 0.19, by: 0.268, bt: 0.052, arco: 0.066, severo: -0.006, ciglia: 1.25, largo: 0.95, mascella: 0.82, mento: 0.6, lungo: -0.08, zigomi: 0.95, zig: 0.03, guance: 0.02, incavo: 0.008, angolo: 0.004, nw: 0.062, nl: 0.078, insu: 0.03, lt: 0.066, labbro: 0.68, sr: 0.022, rosa: 0.3 },
 };
 
+/** Espressioni di chi ne ha di sue. */
+const esprDi = (id: string): Partial<Record<Umore, readonly number[]>> | undefined => ({
+  // Cecilia: anche sorpresa resta morbida, senza sbarrare gli occhi
+  Cecilia: { neutra: E(0.05, 0.2, 0, 0, 0, 0.3, 0, 0, 0), dolce: E(0.09, 0.32, 0.01, 0, 0.012, 0.8, 0, 0.012, 0), sorpresa: E(-0.1, -0.05, 0.03, 0.03, 0.05, 0.3, 0.075, -0.05, 0), sorriso: E(0.08, 0.4, 0.01, 0, 0.015, 1, 0.1, 0.04, 0.6) },
+} as Record<string, Partial<Record<Umore, readonly number[]>>>)[id];
+
 /** Naso: ponte tra gli occhi, dorso, punta e narici, ognuno con la sua forma. Restituisce l'altezza delle narici. */
-export function naso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: number) => number, O: Ossa, skin: string) {
+export function naso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: number) => number, O: Ossa, skin: string, m0?: MatOpt) {
   const Z = (y: number) => surf(0, y * R);
   const { nw, nl, nh, gobba, insu } = O;
-  const N = (t: number) => (0.13 - t * (nh + 0.13)) * R;
+  // naso morbido: comincia sotto gli occhi e sporge piano, senza la colonna in mezzo al viso
+  const N0 = 0.06;
+  const N = (t: number) => (N0 - t * (nh + N0)) * R;
   head.add(minuto(k.loft([
-    { p: [0, N(0), Z(0.13) - 0.04 * R], w: 0.08 * R, d: 0.05 * R, l: 1.0 },
-    { p: [0, N(0.25), Z(N(0.25) / R) + (nl * 0.12 + gobba * 0.6) * R], w: nw * 0.56 * R, d: 0.06 * R, l: 1.05 },
-    { p: [0, N(0.5), Z(N(0.5) / R) + (nl * 0.42 + gobba) * R], w: nw * 0.62 * R, d: 0.068 * R, l: 1.1 },
+    { p: [0, N(0), Z(N0) - 0.09 * R], w: 0.08 * R, d: 0.05 * R, l: 1.0 },
+    { p: [0, N(0.25), Z(N(0.25) / R) + (nl * 0.054 + gobba * 0.6 - 0.04) * R], w: nw * 0.56 * R, d: 0.06 * R, l: 1.05 },
+    { p: [0, N(0.5), Z(N(0.5) / R) + (nl * 0.42 + gobba - 0.022) * R], w: nw * 0.62 * R, d: 0.068 * R, l: 1.1 },
     { p: [0, N(0.72), Z(N(0.72) / R) + nl * 0.74 * R], w: nw * 0.82 * R, d: 0.08 * R, l: 1.12 },
     { p: [0, N(0.86) + insu * 0.5 * R, Z(N(0.86) / R) + nl * R], w: nw * 0.95 * R, d: 0.085 * R, l: 1.08 },
-    { p: [0, N(0.98) + insu * R, Z(N(0.98) / R) + nl * 0.66 * R], w: nw * 0.8 * R, d: 0.07 * R, l: 0.82 },
-    { p: [0, N(1.07) + insu * R, Z(N(1.07) / R) - 0.02 * R], w: nw * 0.5 * R, d: 0.04 * R, l: 0.68 },
-  ], skin, undefined, { seg: 10 })));
+    { p: [0, N(0.98) + insu * R, Z(N(0.98) / R) + nl * 0.66 * R], w: nw * 0.8 * R, d: 0.07 * R, l: 1.25 },
+    { p: [0, N(1.07) + insu * R, Z(N(1.07) / R) - 0.02 * R], w: nw * 0.5 * R, d: 0.04 * R, l: 1.35 },
+  ], skin, m0, { seg: 10 })));
   const yb = N(0.92) + insu * 0.6 * R;
   for (const x of [-1, 1]) {
-    head.add(minuto(k.loft([{ p: [x * nw * 0.7 * R, yb + 0.055 * R, Z(yb / R) - 0.005 * R], w: 0.03 * R }, { p: [x * nw * 1.02 * R, yb, Z(yb / R) + nl * 0.22 * R], w: nw * 0.42 * R, d: nw * 0.5 * R, l: 1.0 }, { p: [x * nw * 0.85 * R, yb - 0.05 * R, Z(yb / R)], w: 0.03 * R, l: 0.74 }], skin, undefined, { seg: 7 })));
-    head.add(minuto(k.loft([{ p: [x * nw * 0.48 * R, yb - 0.034 * R, Z(yb / R) + nl * 0.6 * R], w: 0.02 * R }, { p: [x * nw * 0.54 * R, yb - 0.056 * R, Z(yb / R) + nl * 0.48 * R], w: 0.024 * R, d: 0.03 * R }], shade(skin, 0.3), undefined, { seg: 5, b: 0.004 * R })));
+    head.add(minuto(k.loft([{ p: [x * nw * 0.7 * R, yb + 0.055 * R, Z(yb / R) - 0.005 * R], w: 0.03 * R }, { p: [x * nw * 1.02 * R, yb, Z(yb / R) + nl * 0.1 * R], w: nw * 0.34 * R, d: nw * 0.5 * R, l: 1.0 }, { p: [x * nw * 0.85 * R, yb - 0.05 * R, Z(yb / R)], w: 0.03 * R, l: 1.3 }], skin, m0, { seg: 7 })));
+    head.add(minuto(k.loft([{ p: [x * nw * 0.48 * R, yb - 0.034 * R, Z(yb / R) + nl * 0.6 * R], w: 0.02 * R }, { p: [x * nw * 0.54 * R, yb - 0.056 * R, Z(yb / R) + nl * 0.48 * R], w: 0.024 * R, d: 0.03 * R }], mix(skin, '#8a4434', 0.5), undefined, { seg: 5, b: 0.004 * R })));
   }
   return yb;
 }
@@ -497,7 +621,9 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
   const dolce = face.has('dolce') || lady;
   const vecchio = face.has('rughe');
   const angry = face.has('cicatrice') || face.has('benda');
-  const F: Volto = { ...(o.soft ? BIMBO : dolce ? DONNA : UOMO), ...(vecchio ? VECCHIO : {}), ...(angry ? { severo: 0.02 } : {}), ...VOLTI[o.id] };
+  const V = VOLTI[o.id];
+  const b = V?.b ?? (o.soft ? 'B' : dolce ? 'D' : 'U');
+  const F: Volto = { ...(b === 'B' ? BIMBO : b === 'D' ? DONNA : UOMO), ...(vecchio ? VECCHIO : {}), ...(angry ? { severo: 0.02 } : {}), ...V };
   const T: Taglio = { ...TAGLIO, ...F };
   const O: Ossa = { ...OSSA, ...F };
   const righe = righeDi(O);
@@ -508,28 +634,33 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
   const put = (g: THREE.Object3D, geo: THREE.BufferGeometry, m?: MatOpt) => g.add(k.geo(geo, m));
   const dec = (g: THREE.Object3D, pts: [number, number][], lift: number, c: string, m?: MatOpt, sh?: (x: number, y: number) => number) => put(g, decal(pts, surf, lift, c, sh), m);
   const rib = (g: THREE.Object3D, pts: [number, number][], t: number, lift: number, c: string, t0?: number, t1?: number, m?: MatOpt) => put(g, ribbon(pts.map(([x, y]) => [x * R, y * R]), t * R, surf, lift, c, t0, t1), m);
-  const dark = shade(s.skin, 0.62);
+  const liscio: MatOpt = { liscio: true }, donna = b !== 'U', eta = vecchio ? F.eta ?? 1 : 0;
+  // sulla pelle le ombre sono calde e leggere, mai grigie
+  const dark = mix(shade(s.skin, 0.8), '#9a4a30', 0.36);
+  // ombretto: la tinta dell'abito se ha colore, altrimenti un vinaccia (il grigio farebbe occhi stanchi)
+  const hs = { h: 0, s: 0, l: 0 };
+  new THREE.Color(s.trim).getHSL(hs, THREE.SRGBColorSpace);
+  const ombretto = hs.s > 0.3 ? mix(shade(s.trim, 0.7), '#7a3444', 0.4) : '#8a4450';
   const ew = T.w * R;
   // ciglia quasi nere per tutti e sopracciglia più scure dei capelli: da lontano è il contrasto che fa lo sguardo
   const line = mix(INK, o.hairC, 0.08);
-  const browC = mix(shade(o.hairC, 0.55), INK, 0.35);
+  const browC = donna ? mix(shade(o.hairC, 0.5), '#3a2218', 0.5) : mix(shade(o.hairC, 0.55), INK, 0.35);
   for (const x of [-1, 1]) {
     if (!(face.has('benda') && x < 0)) {
       // orbita: ombra morbida sotto il sopracciglio e accanto al naso, dove l'occhio è incavato
       const inc = Math.min(1.5, O.orbita / 0.055);
-      tinte.push({ x: x * (T.x - 0.03), y: T.y + T.su * 0.9 + 0.03, w: T.w * 1.2, h: 0.1, c: dark, k: 0.3 * inc }, { x: x * (T.x - T.w - 0.02), y: T.y + 0.04, w: 0.1, h: 0.15, c: dark, k: 0.42 * inc }, { x: x * T.x, y: T.y - T.giu - 0.05, w: T.w * 1.05, h: 0.06, c: dark, k: 0.14 * inc });
+      tinte.push({ x: x * (T.x - 0.03), y: T.y + T.su * 0.9 + 0.03, w: T.w * 1.2, h: 0.1, c: dark, k: 0.3 * inc }, { x: x * (T.x - T.w - 0.02), y: T.y + 0.04, w: 0.1, h: 0.15, c: dark, k: 0.42 * inc }, { x: x * T.x, y: T.y - T.giu - 0.05, w: T.w * 1.05, h: 0.06, c: dark, k: 0.05 * inc });
       if (T.borse) tinte.push({ x: x * T.x, y: T.y - T.giu - 0.085, w: T.w * 0.95, h: 0.05, c: mix(dark, '#6a4a5a', 0.3), k: 0.5 * T.borse });
-      if (lady) tinte.push({ x: x * (T.x + 0.02), y: T.y + T.su + 0.05, w: T.w * 1.05, h: 0.09, c: mix(s.trim, s.skin, 0.2), k: 0.7 });
+      if (lady) tinte.push({ x: x * (T.x + 0.02), y: T.y + T.su + 0.05, w: T.w * 1.05, h: 0.09, c: ombretto, k: 0.42 });
     }
     // guance rosate, zigomo in luce e l'ombra sotto, che stringe il viso
-    tinte.push({ x: x * 0.56, y: -0.28, w: 0.22, h: 0.15, c: '#e0483c', k: dolce || o.soft ? 0.27 : 0.17 });
-    if (!o.soft) tinte.push({ x: x * 0.62, y: -0.13, w: 0.18, h: 0.07, c: '#fff0dc', k: 0.2, rot: x * 0.35 }, { x: x * 0.7, y: -0.43, w: 0.27, h: 0.18, c: dark, k: (dolce ? 0.17 : 0.3) + O.incavo * 1.8, rot: x * 0.85 }, { x: x * 0.5, y: -0.72, w: 0.24, h: 0.05, c: '#fff0dc', k: 0.16, rot: x * 0.5 }, { x: x * 0.44, y: -0.9, w: 0.3, h: 0.08, c: dark, k: 0.3, rot: x * 0.35 });
+    tinte.push({ x: x * 0.54, y: -0.25, w: 0.27, h: 0.17, c: '#ea6a5e', k: F.rosa ?? (donna ? 0.28 : 0.15) }, { x: x * 0.8, y: -0.5, w: 0.18, h: 0.3, c: dark, k: donna ? 0.14 : 0.3, rot: x * 0.5 });
     // orecchie: una conchiglia attaccata alla testa, col cavo più scuro
     const e = (l: number) => (u: number, v: number): V3 => {
       const a = (v - 0.5) * 2;
       return [x * (0.96 + u * 0.2) * R, (-0.04 + a * 0.2 * (1 - u * 0.25)) * R, (0.05 - u * 0.12 + l) * R];
     };
-    head.add(k.geo(sheet(x > 0 ? e(0) : (u, v) => e(0)(1 - u, v), 2, 3, R * 0.09, s.skin, (u, v) => (Math.abs(u - 0.5) < 0.3 && Math.abs(v - 0.5) < 0.3 ? 0.68 : 0.95))));
+    head.add(k.geo(sheet(x > 0 ? e(0) : (u, v) => e(0)(1 - u, v), 2, 3, R * 0.09, s.skin, (u, v) => (Math.abs(u - 0.5) < 0.3 && Math.abs(v - 0.5) < 0.3 ? 0.68 : 0.95)), liscio));
   }
   if (face.has('barbetta')) {
     // barba corta dipinta sulla pelle: basette, mascella, mento e baffi, con la bocca libera
@@ -539,42 +670,44 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
   }
   if (!o.masked) {
     const { nw } = O;
-    const yb = naso(k, head, R, surf, O, s.skin);
+    const yb = naso(k, head, R, surf, O, s.skin, liscio);
     // ombre che scolpiscono: lati del naso, sotto il naso, solco sotto il labbro; mento in luce
     for (const x of [-1, 1]) tinte.push({ x: x * (nw + 0.05), y: -0.14, w: 0.06, h: 0.16, c: dark, k: 0.3 });
-    tinte.push({ x: 0, y: yb / R - 0.085, w: 0.13, h: 0.05, c: dark, k: 0.4 }, { x: 0, y: -0.655, w: 0.17, h: 0.045, c: dark, k: 0.42 }, { x: 0, y: -0.79, w: 0.17, h: 0.09, c: '#fff0dc', k: 0.14 });
+    const bo = (F.boy ?? -0.49) + 0.515;
+    tinte.push({ x: 0, y: yb / R - 0.085, w: 0.13, h: 0.05, c: dark, k: 0.4 }, { x: 0, y: -0.655 + bo, w: 0.17, h: 0.045, c: dark, k: 0.42 }, { x: 0, y: -0.79 + bo, w: 0.17, h: 0.09, c: '#fff0dc', k: 0.14 });
   }
   // sotto il mento la luce del cielo non arriva: si alza un poco, così la gola non fa una fascia scura
-  head.add(testaUmana(k, R, righe, s.skin, tinte, (y) => (y < -0.5 ? 1.36 + Math.min(1, (-0.5 - y) / 0.4) * 0.42 : y < 0.15 ? 1.05 + Math.min(1, (0.15 - y) / 0.5) * 0.31 : 1.05), rel));
+  head.add(testaUmana(k, R, righe, s.skin, tinte, (y) => (y < -0.5 ? 1.36 + Math.min(1, (-0.5 - y) / 0.4) * 0.42 : y < 0.15 ? 1.05 + Math.min(1, (0.15 - y) / 0.5) * 0.31 : 1.05), rel, liscio));
   const pelle = pelleDi(s.skin, tinte);
   const luceDi = (y: number) => (y < -0.5 ? 1.36 : y < 0.15 ? 1.05 + Math.min(1, (0.15 - y) / 0.5) * 0.31 : 1.05);
-  const lip = lady ? '#a8283e' : face.has('dolce') ? mix('#c04a58', s.skin, 0.2) : mix(s.skin, '#8a3a34', o.soft ? 0.4 : 0.5);
+  const lip = F.labbra ?? (lady ? mix('#a8283e', s.skin, 0.12) : b === 'D' ? mix('#c4485a', s.skin, 0.25) : mix(s.skin, '#a04a40', 0.5));
   const ride = face.has('sorriso');
   const viso = creaViso(k, {
     R, surf, taglio: T, skin: s.skin, pelle: (x, y) => { const c = pelle(x, y).multiplyScalar(luceDi(y)); return '#' + c.setRGB(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b)).getHexString(); }, iris: o.iris, brow: browC, line, lip,
     arde: s.eyes ? mix(s.eyes, '#ffffff', 0.05) : undefined,
     senza: face.has('benda') ? -1 : undefined,
-    // pitture e cicatrici stanno sulla guancia: lì la pelle non si può gonfiare sopra
-    gote: !face.has('pittura') && !face.has('cicatrice') && !face.has('barbetta'),
-    bocca: o.masked ? undefined : { y: -0.515, w: F.bw ?? 0.21, t: F.lt ?? 0.045, sorriso: F.sr ?? (ride ? 0.05 : angry ? -0.012 : 0.012), aperta: F.ap ?? (ride ? 0.07 : 0) },
+    gote: false,
+    liscio: true,
+    espr: esprDi(o.id),
+    bocca: o.masked ? undefined : { y: F.boy ?? -0.49, w: F.bw ?? 0.21, t: F.lt ?? 0.045, sorriso: (F.sr ?? 0.012) + (ride ? 0.02 : 0), aperta: F.ap ?? 0 },
   });
   head.add(viso.gruppo);
   if (face.has('cicatrice')) {
     // la cicatrice taglia il sopracciglio e riprende sotto l'occhio: la palpebra resta libera
     const sc = mix(s.skin, '#7a2a24', 0.6);
-    for (const l of [[[0.63, 0.64], [0.55, 0.42], [0.53, T.by - 0.03]], [[0.5, T.y - T.giu - 0.05], [0.46, -0.28], [0.4, -0.44]]] as [number, number][][]) rib(head, l, 0.05, 0.0165, sc, 0.35, 0.35);
-    for (const [x, y] of [[0.57, 0.48], [0.485, -0.2], [0.45, -0.32]]) rib(head, [[x - 0.07, y - 0.025], [x + 0.07, y + 0.025]], 0.03, 0.019, sc);
+    for (const l of [[[0.63, 0.64], [0.55, 0.42], [0.53, T.by - 0.03]], [[0.5, T.y - T.giu - 0.05], [0.46, -0.28], [0.4, -0.44]]].slice(0, o.masked ? 1 : 2) as [number, number][][]) rib(head, l, 0.05, 0.0165, sc, 0.35, 0.35);
+    for (const [x, y] of o.masked ? [[0.57, 0.48]] : [[0.57, 0.48], [0.485, -0.2], [0.45, -0.32]]) rib(head, [[x - 0.07, y - 0.025], [x + 0.07, y + 0.025]], 0.03, 0.019, sc);
   }
   if (face.has('pittura')) {
     const pc = s.glow ?? '#a8202a';
     for (const x of [-1, 1]) for (const dy of [0, 0.13]) {
       const l: [number, number][] = [[x * 0.32, -0.3 - dy], [x * 0.56, -0.27 - dy], [x * 0.76, -0.2 - dy]];
-      rib(head, x > 0 ? l : l.reverse(), 0.075, 0.0095, pc, 0.6, 0.6, s.glow ? { emissive: pc, ei: 0.9 } : undefined);
+      rib(head, x > 0 ? l : l.reverse(), 0.06, 0.02, pc, 0.6, 0.6, s.glow ? { emissive: pc, ei: 0.9 } : undefined);
     }
   }
   if (face.has('benda')) {
     // benda: la toppa sull'occhio e il laccio che gira attorno alla testa
-    dec(head, oval(-T.x * R, (T.y + 0.02) * R, ew * 1.35, 0.25 * R, 2.6, 12), 0.02, '#17120f', undefined, (_x, y) => (y > 0 ? 1.6 : 1));
+    dec(head, oval(-T.x * R, (T.y + 0.02) * R, ew * 1.18, 0.235 * R, 2.6, 14), 0.02, '#17120f', undefined, (_x, y) => (y > 0 ? 1.6 : 1));
     const band = Array.from({ length: 17 }, (_, i) => {
       const a = (i / 16) * Math.PI * 2;
       const p = onHead(R, a, 0.3 - Math.sin(a) * 0.24 - Math.cos(a) * 0.02, 0.035);
@@ -583,21 +716,20 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
     head.add(k.loft(band, '#17120f', undefined, { seg: 4, side: [0, 1, 0], a: null, b: null }));
   }
   if (face.has('baffi')) {
-    const hc = shade(o.hairC, 0.95);
-    // due baffi arricciati all'insù
-    for (const x of [-1, 1]) {
-      const z = (px: number, py: number) => surf(px * R, py * R) + 0.03 * R;
-      const pts = curve([[0.02 * x, -0.36, 0], [0.2 * x, -0.42, 0], [0.38 * x, -0.4, 0], [0.5 * x, -0.27, 0]], 5);
-      head.add(k.loft(pts.map(([px, py], i) => ({ p: [px * R, py * R, z(px, py)], w: [0.06, 0.09, 0.085, 0.06, 0.035, 0.015][i] * R, l: 1.15 - i * 0.05 })), hc, undefined, { seg: 5, side: [0, 1, 0] }));
+    // nascono sotto il naso e seguono il labbro: ciocche sovrapposte, sottili in punta; `ricciolo` arriccia le punte
+    const hc = mix(shade(o.hairC, 0.8), INK, 0.15), su = F.ricciolo ?? 0.06, bo = (F.boy ?? -0.49) + 0.115;
+    for (const x of [-1, 1]) for (const [dy, w, l, lung] of [[0, 1.15, 1, 1], [0.012, 0.6, 1.5, 0.72]] as const) {
+      const pts = curve([[0.025 * x, bo + 0.02 + dy, 0], [0.14 * x, bo + 0.012 + dy, 0], [0.27 * x * lung, bo - 0.045 + dy, 0], [0.37 * x * lung, bo - 0.075 + dy + su * 0.35, 0], [0.43 * x * lung, bo - 0.06 + dy + su, 0]], 7);
+      head.add(k.loft(pts.map(([px, py], i) => ({ p: [px * R, py * R, surf(px * R, py * R) + [0.03, 0.05, 0.055, 0.05, 0.045, 0.04, 0.035, 0.03][i] * R], w: [0.035, 0.05, 0.052, 0.047, 0.038, 0.028, 0.018, 0.006][i] * w * R, d: [0.03, 0.045, 0.045, 0.04, 0.03, 0.024, 0.016, 0.006][i] * R, l: l + 0.06 * Math.sin(i * 2) })), hc, undefined, { seg: 6, side: [0, 1, 0] }));
     }
   }
   if (face.has('rughe')) {
-    // fronte, zampe di gallina e pieghe ai lati della bocca, uguali dalle due parti
-    const ruga = mix(s.skin, dark, 0.75);
-    for (const y of [0.55, 0.65]) rib(head, [[-0.3, y - 0.02], [0, y], [0.3, y - 0.02]], 0.022, 0.005, ruga, 0.2, 0.2);
+    // fronte, zampe di gallina e pieghe ai lati della bocca, uguali dalle due parti; `eta` dice quante e quanto
+    const ruga = mix(s.skin, dark, 0.35 + 0.4 * eta);
+    if (eta > 0.6) for (const y of [0.52, 0.61]) rib(head, [[-0.26, y - 0.02], [0, y], [0.26, y - 0.02]], 0.018, 0.005, ruga, 0.2, 0.2);
     for (const x of [-1, 1]) {
-      if (!o.masked) rib(head, [[x * 0.2, -0.29], [x * 0.31, -0.4], [x * 0.335, -0.54]], 0.026, 0.005, ruga, 0.3, 0.2);
-      if (!(face.has('benda') && x < 0)) for (const d of [-0.05, 0.02, 0.085]) rib(head, [[x * (T.x + T.w + 0.05), T.y + d * 0.6], [x * (T.x + T.w + 0.15), T.y + d * 1.9]], 0.018, 0.005, ruga, 0.9, 0.2);
+      if (!o.masked) rib(head, [[x * 0.2, -0.29], [x * 0.3, -0.38], [x * 0.33, -0.49]], 0.012 + 0.012 * eta, 0.005, ruga, 0.3, 0.2);
+      if (!(face.has('benda') && x < 0)) for (const d of eta > 0.6 ? [-0.05, 0.02, 0.085] : [0.0, 0.05]) rib(head, [[x * (T.x + T.w + 0.05), T.y + d * 0.6], [x * (T.x + T.w + 0.13), T.y + d * 1.7]], 0.015, 0.005, ruga, 0.9, 0.2);
     }
   }
   if (face.has('orecchini') && o.hoops) for (const x of [-1, 1]) head.add(at(k.mesh(new THREE.TorusGeometry(R * 0.12, R * 0.028, 5, 12), '#f0cc60', { ...METAL, emissive: '#a87818', ei: 0.35 }), x * 1.12 * R, -0.36 * R, 0.02 * R, 0, Math.PI / 2 - x * 0.5, 0));
@@ -612,7 +744,7 @@ function beard(k: Kit, head: THREE.Group, R: number, c: string) {
   for (const x of [-1, 1]) head.add(k.loft(curve([[x * 0.98 * R, 0.02 * R, 0.16 * R], [x * 0.92 * R, -0.4 * R, 0.36 * R], [x * 0.6 * R, -0.78 * R, 0.62 * R], [x * 0.2 * R, -0.92 * R, 0.8 * R]], 4).map((p, i) => ({ p, w: [0.12, 0.24, 0.32, 0.34, 0.28][i] * R, d: [0.12, 0.2, 0.26, 0.28, 0.26][i] * R })), c, undefined, { seg: 7, side: [0, 0, 1] }));
   for (const [x, y, w, z, t] of [[0, -1.62, 0.34, 0.66, 1], [-0.32, -1.42, 0.3, 0.6, 0.86], [0.32, -1.42, 0.3, 0.6, 0.86]] as const)
     head.add(k.loft([{ p: [x * 0.7 * R, -0.72 * R, 0.72 * R], w: w * R, d: w * 0.75 * R, l: 1.08 * t }, { p: [x * 1.05 * R, -1.08 * R, 0.74 * R], w: w * 0.92 * R, d: w * 0.6 * R, l: t }, { p: [x * 0.8 * R, y * R, z * R], w: 0.05 * R, l: 0.78 * t }], t === 1 ? c : lo, undefined, { seg: 7 }));
-  for (const x of [-1, 1]) head.add(k.loft(curve([[0.03 * x * R, -0.33 * R, 1.0 * R], [0.24 * x * R, -0.41 * R, 0.95 * R], [0.5 * x * R, -0.6 * R, 0.78 * R]], 3).map((p, i) => ({ p, w: [0.09, 0.12, 0.1, 0.03][i] * R, l: 1.2 })), mix(c, '#ffffff', 0.1), undefined, { seg: 5, side: [0, 1, 0] }));
+  for (const x of [-1, 1]) head.add(k.loft(curve([[0.03 * x * R, -0.33 * R, 1.0 * R], [0.24 * x * R, -0.41 * R, 0.95 * R], [0.5 * x * R, -0.6 * R, 0.78 * R]], 3).map((p, i) => ({ p, w: [0.09, 0.12, 0.1, 0.03][i] * R, l: 1.2 })), mix(shade(c, 1.3), '#ffb070', 0.06), undefined, { seg: 5, side: [0, 1, 0] }));
 }
 
 // ───────────────────────── cappelli ─────────────────────────
@@ -1468,7 +1600,7 @@ export function buildHuman(k: Kit, def: HeroDef, skin: Skin, gear: readonly Gear
   const ht = helm ? null : hat(k, hatKind, s, headR, sway, { c: new THREE.Vector3(0, headR * 0.12, -headR * 0.06), R: headR * 1.12 });
   if (ht) head.add(ht);
   // il viso guarda un po' in su: dall'alto, com'è inquadrato il gioco, occhi e bocca si leggono
-  head.rotation.x = -0.23;
+  head.rotation.x = -0.29;
   body.add(head);
 
   if (ex.has('pelliccia')) {

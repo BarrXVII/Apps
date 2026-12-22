@@ -57,6 +57,10 @@ import { FestaFx } from './festa';
 import { CavalliLayer } from './cavalli';
 import { CLIMB_SECS, VEDETTA_H, VEDETTA_SIDE, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
+/** quanto eroi e abitanti alzano la testa in partita, dove si guarda dall'alto */
+const ALZA = 0.22;
+
+
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
 const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
 
@@ -1831,14 +1835,15 @@ export class GameView {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       n.rig.root.rotation.y += diff * Math.min(1, dt * (n.moving ? 7 : 5));
       if (vs) {
+        n.rig.insu = n.asleep ? 0 : ALZA;
         // guarda l'eroe quando gli passa vicino: un attimo di sorpresa, poi la faccia del suo carattere
         const visto = dd < 5.5 && !n.sit;
-        if (visto && !vs.guarda && dd < 3.5) (vs.lampo = 'sorpresa'), (vs.lampoT = 0.45);
+        if (visto && !vs.guarda && dd < 3.5) (vs.lampo = n.id === 'cecilia' ? 'sorriso' : 'sorpresa'), (vs.lampoT = n.id === 'cecilia' ? 1.6 : 0.45);
         if (dd < 7) sguardo(vs, n.x, n.z, hx, hz, n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0));
         else vs.guarda = null;
         const notte = this.night > 0.8;
         const car = CARATTERE[n.id];
-        vs.umore = dd < 4.5 ? (car ?? 'sorriso') : notte && !n.sit ? 'stanca' : n.sit ? 'sorriso' : car === 'sorriso' ? 'neutra' : (car ?? 'neutra');
+        vs.umore = dd < 4.5 ? (car ?? 'sorriso') : notte && !n.sit ? 'stanca' : n.sit ? (car === 'dolce' ? car : 'sorriso') : car === 'sorriso' || car === 'dolce' ? 'neutra' : (car ?? 'neutra');
       }
       // chi dà le spalle alla camera non mostra il viso: non si disegna nemmeno
       if (vs) vs.gruppo.visible = Math.cos(n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0)) > -0.45;
@@ -1916,6 +1921,7 @@ export class GameView {
     if (best) sguardo(vs, u.x, u.z, best.x, best.z, rig.root.rotation.y, u.kind === 'eroe' && best.boss ? 0.6 : u.boss ? -0.7 : 0);
     else vs.guarda = null;
     if (u.kind !== 'eroe') return;
+    rig.insu = ALZA;
     const k = u.hp / u.maxHp;
     vs.stanco = k < 0.35 ? 1 - k / 0.35 : 0;
     vs.umore = k < 0.3 ? 'stanca' : best && bd < 36 ? 'severa' : 'neutra';

@@ -38,6 +38,21 @@ export interface Taglio {
   borse: number;
   /** un sopracciglio più alto dell'altro (sfrontati, furbi) */
   alzato?: number;
+  /** pupilla e riflesso, in raggi dell'iride */
+  pupilla?: number;
+  riflesso?: number;
+  /** 0 = occhio tondo, 1 = angoli affusolati (l'altezza resta la stessa) */
+  mandorla?: number;
+  /** la riga delle ciglia si allunga e sale all'angolo esterno */
+  ala?: number;
+  /** iride più in alto (>0): la palpebra ne copre la cima e sotto non resta bianco */
+  irisSu?: number;
+  /** quanto è gonfia la palpebra sotto (1 = normale) */
+  cuscino?: number;
+  /** labbro sotto rispetto a quello sopra (1 = carnoso) */
+  labbro?: number;
+  /** quanto la palpebra scende verso il naso quando il sopracciglio si corruga */
+  ira?: number;
 }
 
 export interface VisoOpt {
@@ -60,6 +75,10 @@ export interface VisoOpt {
   irisMat?: THREE.MeshStandardMaterial;
   /** falso: guance che non si gonfiano sorridendo (sopra ci sono segni dipinti) */
   gote?: boolean;
+  /** espressioni di chi ne ha di sue (il resto da ESPRESSIONI) */
+  espr?: Partial<Record<Umore, readonly number[]>>;
+  /** pelle morbida invece che a facce piatte */
+  liscio?: boolean;
   /** occhio coperto da una benda: -1 sinistro */
   senza?: number;
 }
@@ -67,12 +86,14 @@ export interface VisoOpt {
 /** palpebra, strizzata, sopracciglia dentro/fuori/tutte, sorriso, apertura, larghezza, denti, sguardo */
 const N = 11;
 const LID = 0, STR = 1, BI = 2, BO = 3, BY = 4, SOR = 5, APE = 6, LAR = 7, DEN = 8, GX = 9, GY = 10;
-export type Umore = 'neutra' | 'sorriso' | 'concentrata' | 'sforzo' | 'dolore' | 'stanca' | 'sorpresa' | 'triste' | 'severa' | 'sonno';
-const E = (lid: number, str: number, bi: number, bo: number, by: number, sor: number, ape: number, lar: number, den: number) => [lid, str, bi, bo, by, sor, ape, lar, den];
+export type Umore = 'neutra' | 'sorriso' | 'dolce' | 'concentrata' | 'sforzo' | 'dolore' | 'stanca' | 'sorpresa' | 'triste' | 'severa' | 'sonno';
+export const E = (lid: number, str: number, bi: number, bo: number, by: number, sor: number, ape: number, lar: number, den: number) => [lid, str, bi, bo, by, sor, ape, lar, den];
 /** ogni espressione muove insieme palpebre, sopracciglia e bocca */
 export const ESPRESSIONI: Record<Umore, readonly number[]> = {
   neutra: E(0, 0, 0, 0, 0, 0, 0, 0, 0),
   sorriso: E(0.06, 0.42, 0.01, 0.0, 0.02, 1, 0.045, 0.02, 0.6),
+  // a bocca chiusa: si sorride con gli occhi
+  dolce: E(0.08, 0.32, 0.01, 0.0, 0.012, 0.75, 0, 0.01, 0),
   concentrata: E(0.3, 0.55, -0.135, 0.03, -0.045, -0.45, 0, -0.035, 0),
   sforzo: E(0.4, 0.75, -0.14, 0.03, -0.045, -0.6, 0.095, 0.055, 1),
   dolore: E(1, 1, -0.12, -0.05, -0.075, -0.8, 0.145, 0.075, 1),
@@ -158,6 +179,13 @@ export interface Viso {
   subito(battito?: number): void;
 }
 
+/** il colore di uno sguardo che arde, saturo: chiaro com'è sembrerebbe un occhio vuoto */
+const vivo = (c: string) => {
+  const h = { h: 0, s: 0, l: 0 };
+  new THREE.Color(c).getHSL(h, THREE.SRGBColorSpace);
+  return '#' + new THREE.Color().setHSL(h.h, Math.max(0.72, h.s * 0.9), Math.min(0.56, Math.max(0.46, h.l)), THREE.SRGBColorSpace).getHexString();
+};
+
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
 export function creaViso(k: Kit, o: VisoOpt): Viso {
@@ -172,25 +200,26 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
   const palp = mix(skin, '#c86a5a', 0.1);
   const piega = shade(skin, 0.62);
   const rosa = mix(skin, '#b8584e', 0.4);
-  const bianco = o.arde ? '#120c12' : '#f3ece2';
-  const ir = o.arde ?? o.iris;
+  // anche gli occhi che ardono restano occhi: bianco, iride satura, pupilla e riflesso; di loro c'è solo la luce
+  const ir = o.arde ? vivo(o.arde) : o.iris;
+  const bianco = o.arde ? mix('#f3ece2', ir, 0.1) : '#f3ece2';
   /** luce lungo la mandorla: angoli in ombra */
   const ang = (i: number, n: number) => 1 - Math.pow(Math.abs((i / n) * 2 - 1), 3) * 0.3;
   const vicino = (s: number, i: number, n: number, y: number) => o.pelle(s * T.x + (-1 + (2 * i) / n) * T.w, y);
   const E0 = occhi.map((s) => ({
     s,
     bianco: f.striscia(NU, 3, (i, j) => [j === 3 ? mix(bianco, '#6a4a48', 0.4) : bianco, [0.92, 1, 0.94, 0.66][j] * ang(i, NU)]),
-    fuori: fi.corona(16, (i, u) => { const y = Math.sin((i / 16) * Math.PI * 2); return [ir, o.arde ? (u ? 0.25 : 0.5) : u ? 0.22 : (y > 0 ? 0.5 : 0.85)]; }),
-    dentro: fi.corona(16, (i, u) => { const y = Math.sin((i / 16) * Math.PI * 2); return [o.arde ? mix(ir, '#ffffff', 0.12) : mix(ir, '#ffe0b0', 0.1), o.arde ? (u ? 0.62 : 0.9) : u ? (y > 0.2 ? 0.66 : y < -0.4 ? 1.5 : 1.02) : 0.8]; }),
+    fuori: fi.corona(16, (i, u) => { const y = Math.sin((i / 16) * Math.PI * 2); return [ir, u ? 0.22 : (y > 0 ? 0.5 : 0.85)]; }),
+    dentro: fi.corona(16, (i, u) => { const y = Math.sin((i / 16) * Math.PI * 2); return [mix(ir, o.arde ? '#ffffff' : '#ffe0b0', 0.1), u ? (y > 0.2 ? 0.66 : y < -0.4 ? 1.5 : 1.02) : 0.8]; }),
     pupilla: f.corona(12, () => ['#0b0708', 1]),
-    riflesso: o.arde ? null : f.corona(7, () => ['#ffffff', 1]),
-    riflesso2: o.arde ? null : f.corona(5, () => [mix(ir, '#ffffff', 0.5), 1]),
+    riflesso: f.corona(7, () => ['#ffffff', 1]),
+    riflesso2: f.corona(5, () => [mix(ir, '#ffffff', 0.5), 1]),
     // palpebra sotto: bordo umido e rosato, un piccolo cuscino, poi la pelle del viso
     sotto: f.striscia(NU, 3, (i, j) => [j === 3 ? rosa : j === 2 ? mix(vicino(s, i, NU, T.y - T.giu - 0.02), '#ffffff', 0.06) : j === 1 ? shade(vicino(s, i, NU, T.y - T.giu - 0.06), 1 - T.borse * 0.16) : vicino(s, i, NU, T.y - T.giu - 0.12), 1]),
     // bordo delle ciglia (ha spessore: fa ombra sull'occhio), palpebra, piega e pelle sopra
     ciglia: f.striscia(NU, 2, () => [o.line, 1]),
     sopra: f.striscia(NU, 4, (i, j) => [j < 2 ? mix(vicino(s, i, NU, T.y + T.su + 0.03), palp, 0.6) : j === 2 ? shade(vicino(s, i, NU, T.y + T.su + 0.07), 0.62) : vicino(s, i, NU, T.y + T.su + 0.1 + (j - 3) * 0.06), [0.98, 1.1, 1, 1.02, 1][j]]),
-    punte: Array.from({ length: T.ciglia > 0.3 && !o.arde ? 6 : 0 }, () => f.striscia(1, 1, () => [o.line, 1])),
+    punte: Array.from({ length: T.ciglia > 0.3 ? 6 : 0 }, () => f.striscia(1, 1, () => [o.line, 1])),
     ciglio: f.striscia(7, 2, (_i, j) => [o.brow, [0.85, 1.12, 0.95][j]]),
     // pieghe che compaiono solo strizzando: due all'angolo dell'occhio, una tra le sopracciglia
     grinze: [0, 1, 2].map(() => f.striscia(2, 1, () => [piega, 0.8])),
@@ -204,7 +233,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
         lingua: f.striscia(8, 1, (_i, j) => ['#b04a55', j ? 0.75 : 1]),
         denti: f.striscia(NB, 1, (_i, j) => ['#f1e9dc', j ? 0.86 : 1]),
         dentiG: f.striscia(NB, 1, (_i, j) => ['#e4dac9', j ? 0.95 : 0.7]),
-        sopra: f.striscia(NB, 2, (i, j) => [j === 2 ? mix(o.lip, o.pelle((-1 + (2 * i) / NB) * b.w, b.y + 0.06), 0.45) : j ? o.lip : lipD, 1]),
+        sopra: f.striscia(NB, 2, (i, j) => [j === 2 ? mix(o.lip, o.pelle((-1 + (2 * i) / NB) * b.w, b.y + 0.06), o.liscio ? 0.2 : 0.45) : j ? o.lip : lipD, 1]),
         sotto: f.striscia(NB, 3, (i, j) => [j === 0 ? o.pelle((-1 + (2 * i) / NB) * b.w, b.y - 0.13) : j === 1 ? shade(o.lip, 0.88) : j === 2 ? mix(o.lip, '#ffffff', 0.13) : lipD, 1]),
         // sorridendo la guancia si gonfia e si alza, e dal naso scende una piega morbida
         gote: (o.gote === false ? [] : [-1, 1]).map((q) => f.striscia(6, 5, (i, j) => { const x = q * GX0 + (i / 6 - 0.5) * 2 * GW, y = GY0 + (j / 5 - 0.5) * 2 * GH, c = Math.max(0, 1 - ((i / 3 - 1) ** 2 + (j / 2.5 - 1) ** 2) * 0.5); return [mix(o.pelle(x, y), '#e0584a', 0.1 * c), 1 + 0.05 * c]; })),
@@ -217,11 +246,11 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
   const gi = fi === f ? null : fi.geo();
   const gruppo = new THREE.Group();
   gruppo.userData.unito = true;
-  const m1 = k.geo(geo);
+  const m1 = k.geo(geo, o.liscio ? { liscio: true } : undefined);
   m1.castShadow = false;
   gruppo.add(m1);
   if (gi) {
-    const m2 = o.irisMat ? new THREE.Mesh(gi, o.irisMat) : k.geo(gi, { emissive: o.arde!, ei: 0.5 });
+    const m2 = o.irisMat ? new THREE.Mesh(gi, o.irisMat) : k.geo(gi, { emissive: ir, ei: 0.2, liscio: o.liscio });
     m2.castShadow = false;
     gruppo.add(m2);
   }
@@ -255,17 +284,18 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       const cx = s * T.x, cy = T.y;
       // archi tondi, non a mandorla: scendono in fretta solo vicino agli angoli
       const arco = (u: number, n: number, p: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), n)), p);
-      const inc = (u: number) => T.tilt * u;
+      const inc = (u: number) => T.tilt * u, cusc = T.cuscino ?? 1;
+      const mand = T.mandorla ?? 0, rabbia = (T.ira ?? 0) * Math.max(0, Math.min(1, -cur[BI] * 8)) * 0.07;
       // colonna i → u (dentro -1, fuori 1); le colonne vanno sempre verso +x, più fitte agli angoli
       const U = (i: number, n: number) => { const t = -1 + (2 * i) / n; const q = Math.sin(t * 1.35) / Math.sin(1.35); return s > 0 ? q : -q; };
       const X = (u: number) => cx + s * u * T.w;
-      const Lo = (u: number) => cy + inc(u) - T.giu * arco(u - 0.12 * (1 - u * u), 2.1, 0.72) * (1 - str * 0.55);
-      const Aperta = (u: number) => cy + inc(u) + T.su * arco(u - T.colmo * (1 - u * u), 2.2, 0.62) * (1 - T.cala * Math.max(0, u + 0.15) ** 1.4);
-      const Hi = (u: number) => { const a = Aperta(u), c = Lo(u) + 0.001; return a + (c - a) * Math.max(-0.22, chiusa); };
+      const Lo = (u: number) => cy + inc(u) - T.giu * arco(u - 0.12 * (1 - u * u), 2.1, 0.72 + mand * 0.2) * (1 - str * 0.55);
+      const Aperta = (u: number) => cy + inc(u) + T.su * arco(u - T.colmo * (1 - u * u), 2.2, 0.62 + mand * 0.3) * (1 - T.cala * Math.max(0, u + 0.15) ** 1.4);
+      const Hi = (u: number) => { const a = Aperta(u), c = Lo(u) + 0.001; return Math.max(c, a + (c - a) * Math.max(-0.22, chiusa) - rabbia * (0.55 - u * 0.75)); };
       const bomba = (u: number) => 0.034 * (1 - u * u);
       for (let j = 0; j <= 3; j++) for (let i = 0; i <= NU; i++) { const u = U(i, NU); const l = Lo(u), h = Hi(u); const q = [0, 0.4, 0.75, 1][j]; put(P, e.bianco.at + j * (NU + 1) + i, X(u), l + (h - l) * q, 0.006 + bomba(u)); }
       // iride, pupilla e riflessi: dischi tagliati dalle due palpebre
-      const ix = cx + cur[GX] * 0.07 - s * 0.012, iy = cy + (T.su - T.giu) * 0.4 + cur[GY] * 0.035;
+      const ix = cx + cur[GX] * 0.07 - s * 0.012, iy = cy + (T.su - T.giu) * 0.4 + (T.irisSu ?? 0) + cur[GY] * 0.035;
       const disco = (a: Float32Array, st: Striscia, r0: number, r1: number, px: number, py: number, l: number) => {
         for (let q = 0; q < 2; q++) for (let i = 0; i < st.nu; i++) {
           const t = (i / st.nu) * Math.PI * 2, r = q ? r1 : r0;
@@ -280,20 +310,20 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       const r = T.iride;
       disco(Pi, e.fuori, r * 0.78, r, ix, iy, 0.014);
       disco(Pi, e.dentro, r * 0.36, r * 0.8, ix, iy, 0.0145);
-      disco(P, e.pupilla, 0, r * (o.arde ? 0.4 : 0.44), ix, iy, 0.022);
-      if (e.riflesso) disco(P, e.riflesso, 0, r * 0.25, ix + r * 0.32, iy + r * 0.34, 0.03);
-      if (e.riflesso2) disco(P, e.riflesso2, 0, r * 0.14, ix - r * 0.3, iy - r * 0.42, 0.029);
+      disco(P, e.pupilla, 0, r * (T.pupilla ?? 0.44), ix, iy, 0.022);
+      disco(P, e.riflesso, 0, r * (T.riflesso ?? 0.25), ix + r * 0.32, iy + r * (T.riflesso ? 0.24 : 0.34), 0.03);
+      disco(P, e.riflesso2, 0, r * (T.riflesso ? 0.1 : 0.14), ix - r * 0.3, iy - r * 0.42, 0.029);
       // palpebra sotto: bordo sottile, cuscinetto (più gonfio strizzando e nelle borse), poi guancia
       for (let j = 0; j <= 3; j++) for (let i = 0; i <= NU; i++) {
         const u = U(i, NU) * [1.14, 1.09, 1.04, 1][j];
         const g = Math.max(0, 1 - u * u), y = Lo(Math.max(-1, Math.min(1, u)));
-        put(P, e.sotto.at + j * (NU + 1) + i, X(u), y - [0.1 + T.borse * 0.05, 0.055 + T.borse * 0.03, 0.018, 0][j] * (0.3 + 0.7 * g), [0.003, 0.02 + T.borse * 0.03 + Math.max(0, str) * 0.012, 0.04 + Math.max(0, str) * 0.012, 0.042][j] * (0.35 + 0.65 * g) + (j === 3 ? bomba(u) * 0.4 : 0));
+        put(P, e.sotto.at + j * (NU + 1) + i, X(u), y - [0.1 + T.borse * 0.05, 0.055 + T.borse * 0.03, 0.018, 0][j] * (0.3 + 0.7 * g), [0.003, (0.02 + T.borse * 0.03 + Math.max(0, str) * 0.012) * cusc, 0.04 * (0.5 + 0.5 * cusc) + Math.max(0, str) * 0.012 * cusc, 0.042][j] * (0.35 + 0.65 * g) + (j === 3 ? bomba(u) * 0.4 : 0));
       }
       // bordo delle ciglia: segue l'occhio e si assottiglia ai due angoli, senza allungarlo
-      const te = 0.02 + T.ciglia * 0.013;
+      const te = 0.024 + T.ciglia * 0.015;
       const bordo = (u: number) => te * (0.35 + 0.65 * arco(u, 2.4, 0.5));
       const sp = 0.028;
-      for (let j = 0; j <= 2; j++) for (let i = 0; i <= NU; i++) { const u = U(i, NU); put(P, e.ciglia.at + j * (NU + 1) + i, X(u), Hi(u) + (j === 2 ? bordo(u) : 0), [0.016 + bomba(u), sp + bomba(u) * 0.55, sp + 0.004 + bomba(u) * 0.55][j]); }
+      for (let j = 0; j <= 2; j++) for (let i = 0; i <= NU; i++) { const u = U(i, NU), al = (T.ala ?? 0) * Math.max(0, (u - 0.45) / 0.55) ** 2; put(P, e.ciglia.at + j * (NU + 1) + i, X(u) + s * al * [0.012, 0.028, 0.05][j], Hi(u) - (j ? 0 : al * 0.012) + (j === 2 ? bordo(u) : 0) + al * [0, 0.008, 0.026][j], [0.016 + bomba(u), sp + bomba(u) * 0.55, sp + 0.004 + bomba(u) * 0.55][j]); }
       // palpebra sopra: dal bordo alla piega (ben staccata), poi l'orbita fino al sopracciglio
       for (let j = 0; j <= 4; j++) for (let i = 0; i <= NU; i++) {
         const u = U(i, NU), g = arco(u, 2.6, 0.5);
@@ -303,9 +333,9 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       }
       // ciglia folte: corte, a ventaglio sulla metà esterna, scendono con la palpebra
       e.punte.forEach((q, i) => {
-        const u = -0.15 + i * 0.2, L = (0.03 + T.ciglia * 0.03) * (0.7 + 0.3 * Math.min(1, i / 3));
+        const u = -0.15 + i * 0.2, L = (0.03 + T.ciglia * 0.03) * (T.ala ? 0.25 + i * 0.16 : 1) * (0.7 + 0.3 * Math.min(1, i / 3));
         const x = X(u), y = Hi(u) + bordo(u) * 0.5, z0 = sp + bomba(u) * 0.55;
-        const dx = s * (0.12 + i * 0.13), dy = 0.95 - i * 0.08 - Math.max(0, chiusa) * 1.6;
+        const dx = s * (0.12 + i * (T.ala ? 0.2 : 0.13)), dy = 0.95 - i * 0.08 - Math.max(0, chiusa) * 1.6;
         for (const [d, w] of [[0, -0.009], [1, 0.009]] as const) { put(P, q.at + d, x + w, y, z0 + 0.002); put(P, q.at + d + 2, x + dx * L + w * 0.2, y + dy * L, z0 + 0.018); }
       });
       const strizza = Math.max(0, Math.min(1, (cur[STR] - 0.62) * 2.6)), cruccio = Math.max(0, Math.min(1, (-cur[BI] - 0.04) * 12));
@@ -317,7 +347,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       for (let i = 0; i <= 2; i++) for (let j = 0; j < 2; j++) {
         // la ruga del cipiglio è verticale: due punti per riga, tre altezze (qui i e j si scambiano)
         const v = j;
-        put(P, e.grinze[2].at + j * 3 + i, s * 0.075 + (i / 2 - 0.5) * 0.03 * cruccio * (v ? 0.4 : 1), T.by - 0.09 + v * 0.1 * cruccio, 0.012);
+        put(P, e.grinze[2].at + j * 3 + i, s * 0.075 + (i / 2 - 0.5) * (0.03 + (T.ira ?? 0) * 0.012) * cruccio * (T.ira ? 0.5 : v ? 0.4 : 1), T.by - 0.09 - (T.ira ?? 0) * 0.075 + v * (0.1 + (T.ira ?? 0) * 0.07) * cruccio, 0.012);
       }
       // sopracciglio: in rilievo, più folto verso il naso
       for (let j = 0; j <= 2; j++) for (let i = 0; i <= 7; i++) {
@@ -326,7 +356,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
         // quando scende sulla palpebra ci passa sopra, non dentro
         const uu = Math.max(-1, Math.min(1, -1.12 + (v * T.bl) / T.w));
         const sopra = Math.max(0, Math.min(1, (Aperta(uu) + T.piega + 0.03 - y) / 0.07)) * 0.075 * (1 - uu * uu * 0.7);
-        const t = T.bt * (v < 0.15 ? 0.75 + v * 1.7 : 1 - (v - 0.15) * 0.82);
+        const t = T.bt * (v < 0.15 ? (T.ala ? 0.4 + v * 4 : 0.75 + v * 1.7) : 1 - (v - 0.15) * 0.82);
         put(P, e.ciglio.at + j * 8 + i, s * (T.x - T.w * 1.12 + v * T.bl), y + (j - 1) * t * 0.5, [0.02, 0.058, 0.026][j] + sopra);
       }
     }
@@ -341,19 +371,19 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       const su = (u: number) => linea(u) + ap * 0.2 * tondo(u, 3);
       const giu = (u: number) => linea(u) - ap * 0.86 * tondo(u, 2.6) - 0.002;
       const st = (S: Striscia, q: number, fy: (u: number, j: number) => number, l: readonly number[]) => { for (let j = 0; j <= S.nv; j++) for (let i = 0; i <= S.nu; i++) { const t = -1 + (2 * i) / S.nu; const u = (Math.sin(t * 1.3) / Math.sin(1.3)) * q; put(P, S.at + j * (S.nu + 1) + i, u * w, fy(u, j), l[j]); } };
-      st(M.dentro, 1, (u, j) => (j ? su(u) : giu(u)), [0.008, 0.008]);
+      st(M.dentro, 1, (u, j) => (j ? su(u) : giu(u)), [0.0135, 0.0135]);
       const gola = ap > 0.05 ? 1 : 0;
-      st(M.lingua, 0.66, (u, j) => (j ? giu(u) + (su(u) - giu(u)) * 0.42 * gola * (1 - u * u) : giu(u)), [0.013, 0.013]);
+      st(M.lingua, 0.66, (u, j) => (j ? giu(u) + (su(u) - giu(u)) * 0.42 * gola * (1 - u * u) : giu(u)), [0.0175, 0.0175]);
       // una fila sola di denti che segue il labbro di sopra
       const mostra = b.aperta > 0.03 ? Math.max(0.75, cur[DEN]) : cur[DEN];
-      st(M.denti, 0.9, (u, j) => { const a = su(u), c = giu(u); return j ? a + 0.004 : a - Math.min((a - c) * 0.62, 0.062) * mostra; }, [0.019, 0.019]);
+      st(M.denti, 0.9, (u, j) => { const a = su(u), c = giu(u); return j ? a + 0.004 : a - Math.min((a - c) * 0.62, 0.062) * mostra; }, [0.023, 0.023]);
       const sottoD = Math.max(0, cur[DEN] - 0.6) * 2.5;
       st(M.dentiG, 0.8, (u, j) => { const a = su(u), c = giu(u); return j ? c + Math.min((a - c) * 0.3, 0.04) * sottoD : c; }, [0.019, 0.019]);
       // labbra piene che si chiudono tonde agli angoli: sopra l'arco leggero, sotto più carnoso
       const pieno = (u: number) => 0.22 + 0.78 * tondo(u, 2.4);
       const cupido = (u: number) => 1 + 0.2 * Math.exp(-((Math.abs(u) - 0.24) ** 2) * 60) - 0.14 * Math.exp(-u * u * 90);
       st(M.sopra, 1.07, (u, j) => { const v = Math.max(-1, Math.min(1, u)); return su(v) + (j ? b.t * [0, 0.42, 0.88][j] * pieno(v) * cupido(v) : 0); }, [0.024, 0.044, 0.006]);
-      st(M.sotto, 1.05, (u, j) => { const v = Math.max(-1, Math.min(1, u)); return giu(v) - b.t * [1.75, 1.2, 0.6, 0][j] * pieno(v); }, [0.003, 0.03, 0.054, 0.028]);
+      st(M.sotto, 1.05, (u, j) => { const v = Math.max(-1, Math.min(1, u)); return giu(v) - b.t * (T.labbro ?? 1) * [1.75, 1.2, 0.6, 0][j] * pieno(v); }, [0.003, 0.03, 0.054, 0.028]);
       // fossette: una piccola ombra curva accanto all'angolo, cresce sorridendo
       const fo = Math.max(0, Math.min(1, (sor - 0.03) * 16));
       const alza = Math.max(0, cur[SOR]);
@@ -373,6 +403,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
         for (let j = 0; j <= 3; j++) for (let i = 0; i < 2; i++) { const v = j / 3 - 0.5; put(P, S.at + j * 2 + i, q * (w + 0.05 + fo * 0.018 - v * v * 0.09) + (i - 0.5) * 0.024 * fo, y + 0.012 + v * 0.115 * fo, 0.0045); }
       });
     }
+    if (o.liscio) geo.computeVertexNormals();
     geo.attributes.position.needsUpdate = true;
     if (gi) gi.attributes.position.needsUpdate = true;
   };
@@ -396,7 +427,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       if (v.fermo || dt <= 0) return;
       if (v.lampo && (v.lampoT -= dt) <= 0) v.lampo = null;
       const m = v.lampo ?? v.umore;
-      const e = ESPRESSIONI[m];
+      const e = o.espr?.[m] ?? ESPRESSIONI[m];
       // il dolore scatta, il resto scivola
       const rapido = m === 'dolore' || m === 'sorpresa' ? 26 : m === 'sforzo' || m === 'concentrata' ? 15 : 8;
       const q = 1 - Math.exp(-rapido * dt);
@@ -428,7 +459,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
       seServe();
     },
     subito(battito = 0) {
-      const e = ESPRESSIONI[v.lampo ?? v.umore];
+      const e = o.espr?.[v.lampo ?? v.umore] ?? ESPRESSIONI[v.lampo ?? v.umore];
       for (let i = 0; i < 9; i++) cur[i] = e[i];
       batte = battito;
       seServe();
@@ -450,7 +481,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
 
 /** Chi incontra l'eroe: carattere degli abitanti (il resto sorride appena). */
 export const CARATTERE: Partial<Record<string, Umore>> = {
-  cecilia: 'sorriso', berta: 'sorriso', mirta: 'sorriso', antonella: 'sorriso', fabio: 'sorriso', tito: 'sorriso', rocco: 'sorriso', cuoca: 'sorriso', festaiolo: 'sorriso', ambulante: 'sorriso', esploratrice: 'sorriso', serraglista: 'sorriso',
+  cecilia: 'dolce', berta: 'sorriso', mirta: 'sorriso', antonella: 'sorriso', fabio: 'sorriso', tito: 'sorriso', rocco: 'sorriso', cuoca: 'sorriso', festaiolo: 'sorriso', ambulante: 'sorriso', esploratrice: 'sorriso', serraglista: 'sorriso',
   fabbro: 'severa', corrado: 'severa', capitano: 'severa', guardiano: 'severa', arena: 'severa', ramingo: 'severa', collezionista: 'severa', cinerino: 'severa',
   becchino: 'triste', ortensia: 'triste', pescivendolo: 'stanca', falegname: 'stanca',
 };
