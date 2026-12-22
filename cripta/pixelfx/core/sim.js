@@ -4,7 +4,7 @@
 // MIT License, Copyright (c) 2026 Hugo Duprez. Units here are art pixels and seconds; draw through a Painter,
 // so effects stay in local space and mirror or rotate like any other.
 
-import { Rng, clamp, TAU } from "./math.js";
+import { modo, Rng, clamp, TAU } from "./math.js";
 import { hex, scale, mix, rgb, WHITE } from "./color.js";
 
 export const GRAVITY = 950; // px/s²
@@ -392,9 +392,6 @@ export function flare(p, x, y, L, k, ramp) {
  * colored by depth through the band with ramp (dark to bright). keep(angle) picks which part to draw, so the
  * far half can go behind things and the near half in front: (g) => Math.sin(g) < 0 is the far half.
  */
-/** Cripta: `modo.terra` spento = niente anelli a terra, li disegna il gioco nella prospettiva vera. */
-export const modo = { terra: true };
-
 export function band(p, cx, cy, r, sy, th, k, ramp, keep = () => true, hot = false) {
   if (!modo.terra) return;
   if (r <= 0 || k <= 0) return;

@@ -7,10 +7,10 @@ import type { RegionId } from './overworld';
 /** Un giorno di gioco dura 20 minuti. */
 export const DAY_SECS = 1200;
 /**
- * Ogni stagione dura due giorni di gioco: 40 minuti veri, un anno intero in 2 ore e 40.
- * Prima erano sette giorni (2 ore e 20 a stagione): in una partita normale non si vedeva mai cambiare.
+ * Ogni stagione dura cinque giorni di gioco: un'ora e 40 minuti veri. Con due giorni (40 minuti)
+ * cambiava di continuo ed era quasi sempre festa; con sette non si vedeva mai cambiare.
  */
-export const DAYS_PER_SEASON = 2;
+export const DAYS_PER_SEASON = 5;
 export const DAYS_PER_YEAR = DAYS_PER_SEASON * 4;
 
 export type SeasonId = 'primavera' | 'estate' | 'autunno' | 'inverno';
@@ -38,7 +38,7 @@ export interface CalendarDay {
   /** giorni passati dall'inizio (0 = il primo) */
   day: number;
   season: SeasonId;
-  /** giorno della stagione, da 1 a 7 */
+  /** giorno della stagione, da 1 */
   dayInSeason: number;
   /** anno, da 1 */
   year: number;
@@ -87,6 +87,31 @@ export function clockPhase(tempo: number): number {
   return seasonalPhase(rawPhase(tempo), seasonAt(tempo));
 }
 
+/**
+ * La prossima volta che l'orologio segna quest'ora (0-23), in secondi di gioco. Serve al letto.
+ * Se è proprio quell'ora si va a domani. La mezzanotte è l'inizio del giorno dopo.
+ */
+export function tempoAlle(tempo: number, ora: number): number {
+  if (ora === 0) {
+    const d = secsToMidnight(tempo);
+    return tempo + (d < 2 ? d + DAY_SECS : d);
+  }
+  const p = ora / 24;
+  // l'orologio in un giorno va sempre avanti: si cerca dentro al giorno giusto, oggi o domani
+  const oggi = tempo + secsToMidnight(tempo) - DAY_SECS;
+  for (const inizio of [oggi, oggi + DAY_SECS]) {
+    let a = inizio + 0.01;
+    let b = inizio + DAY_SECS - 0.01;
+    for (let i = 0; i < 40; i++) {
+      const m = (a + b) / 2;
+      if (clockPhase(m) < p) a = m;
+      else b = m;
+    }
+    if (b > tempo + 2) return b;
+  }
+  return tempo + DAY_SECS;
+}
+
 /** Secondi veri che mancano a domani (per sapere quando annunciare). */
 export function secsToMidnight(tempo: number): number {
   return (1 - rawPhase(tempo)) * DAY_SECS;
@@ -105,6 +130,8 @@ export interface FestaDef {
   season: SeasonId;
   /** giorno della stagione (da 1) */
   day: number;
+  /** solo negli anni pari (0) o dispari (1): due feste della stessa stagione si alternano */
+  anni?: 0 | 1;
   /** cosa si fa: una riga per l'annuncio e il diario */
   desc: string;
   activity: FestaActivity;
@@ -124,7 +151,7 @@ export const FESTE: FestaDef[] = [
     id: 'disgelo',
     name: 'Festa del Disgelo',
     season: 'primavera',
-    day: 2,
+    day: 3,
     desc: 'ghirlande di fiori, il palo di maggio e la danza in piazza',
     activity: 'danza',
     challenge: 'La danza del Disgelo',
@@ -137,7 +164,7 @@ export const FESTE: FestaDef[] = [
     id: 'lanterne',
     name: 'Notte delle Lanterne',
     season: 'estate',
-    day: 2,
+    day: 3,
     desc: 'lanterne di carta sul lago e fuochi d’artificio a mezzanotte',
     activity: 'lanterne',
     challenge: 'Acchiappa le lanterne',
@@ -150,7 +177,8 @@ export const FESTE: FestaDef[] = [
     id: 'raccolto',
     name: 'Festa del Raccolto',
     season: 'autunno',
-    day: 1,
+    day: 3,
+    anni: 1,
     desc: 'bancarelle, sidro nuovo e la gara della zucca gigante',
     activity: 'zucca-gigante',
     challenge: 'La gara della zucca gigante',
@@ -163,7 +191,8 @@ export const FESTE: FestaDef[] = [
     id: 'zucche',
     name: 'Notte delle Zucche',
     season: 'autunno',
-    day: 2,
+    day: 3,
+    anni: 0,
     desc: 'zucche intagliate, fantasmi buoni e dolcetti per tutti',
     activity: 'caccia-zucche',
     challenge: 'Caccia alle zucche',
@@ -176,7 +205,7 @@ export const FESTE: FestaDef[] = [
     id: 'ceppo',
     name: 'Notte del Ceppo',
     season: 'inverno',
-    day: 2,
+    day: 4,
     desc: 'il grande abete acceso, il ceppo che arde e i lumini nella neve',
     activity: 'lumini',
     challenge: 'La corsa dei lumini',
@@ -193,7 +222,8 @@ export function festaOfDay(day: number): FestaDef | null {
   const inYear = ((day % DAYS_PER_YEAR) + DAYS_PER_YEAR) % DAYS_PER_YEAR;
   const season = SEASON_IDS[Math.floor(inYear / DAYS_PER_SEASON)];
   const d = (inYear % DAYS_PER_SEASON) + 1;
-  return FESTE.find((f) => f.season === season && f.day === d) ?? null;
+  const anno = Math.floor(day / DAYS_PER_YEAR) + 1;
+  return FESTE.find((f) => f.season === season && f.day === d && (f.anni === undefined || f.anni === anno % 2)) ?? null;
 }
 
 /** La festa di oggi. */
@@ -211,9 +241,11 @@ export function nextFesta(tempo: number): { festa: FestaDef; days: number } {
   return { festa: FESTE[0], days: 0 };
 }
 
+/** Con le stagioni allungate gli anni si contano da capo: i premi degli anni vecchi non chiudono le feste nuove. */
+const ANNO_0 = 500;
 /** Chiave della festa di un certo anno: la sfida si vince una volta per festa. */
 export function festaKey(f: FestaDef, tempo: number): string {
-  return `${f.id}:${calendarAt(tempo).year}`;
+  return `${f.id}:${ANNO_0 + calendarAt(tempo).year}`;
 }
 
 /** Una riga sul calendario per diario e pausa. */

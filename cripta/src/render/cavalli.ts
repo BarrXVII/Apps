@@ -324,8 +324,9 @@ export class CavalliLayer {
     for (const m of MOUNTS) {
       if (!this.pronte.get(m.id)?.length) this.pronte.set(m.id, [this.fai(m.id)]);
       const p = this.pronte.get(m.id)![0];
+      // una copia: chi prova i campioni li smonta pezzo per pezzo, e la bestia vera resterebbe vuota
       const g = new THREE.Group();
-      g.add(p.rig.root, p.redini.mesh);
+      g.add(p.rig.root.clone(), p.redini.mesh.clone());
       out.push(g);
     }
     return out;

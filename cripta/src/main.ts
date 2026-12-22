@@ -1,3 +1,6 @@
+import { MERCANTI, cosaVende, type MercanteShopId } from "./game/mercanti";
+import { piuRaro, quanteEsche, usaEsca } from "./game/esche";
+import { AVAMPOSTI, avampostoAt, distanza, nomePietra, piuVicino, type AvampostoDef } from "./game/avamposti";
 import { armaKey } from "./game/forge";
 import { Cavalli } from './cavalli';
 import { carryMount } from './game/cavalcature';
@@ -9,6 +12,8 @@ import { aggiorna, annota, dataDi, giorno, nuove, type Contesto } from "./game/d
 import { diarioDialog } from "./ui/diario";
 import { MATS, addMat, isMat, matCount, materialDrops } from "./game/materials";
 import { ENEMY_BY_ID } from "./game/enemies";
+import { mapDialog, type Segno, type Zona } from "./ui/mappa";
+import { lettoDialog, sonno } from "./ui/letto";
 import { installPixelIcons, pxIconImage } from "./ui/pxicons";
 import "@fontsource/pixelify-sans/400.css";
 import "@fontsource/pixelify-sans/600.css";
@@ -16,6 +21,7 @@ import "@fontsource/pixelify-sans/700.css";
 import "@fontsource/jacquard-12/400.css";
 import "./styles.css";
 import {
+  INSIEME,
   MAX_POTIONS,
   World,
   makeSlot,
@@ -25,11 +31,13 @@ import {
   type RunState,
   type Unit,
 } from "./game/combat";
-import { HEROES, heroById } from "./game/heroes";
+import { Fluido, PASSO, pulisci } from "./game/ritmo";
+import { HEROES, HERO_BY_ID, heroById } from "./game/heroes";
 import {
   LAIRS,
   REGIONS,
   VILLAGE,
+  VILLAGE_R,
   overworld,
   regionOf,
   type Building,
@@ -66,10 +74,7 @@ import {
   dialogueBox,
   grimoireDialog,
   journalDialog,
-  mapDialog,
   shopDialog,
-  type MapMode,
-  type MapView,
 } from "./ui/rpg";
 import {
   MERCHANTS,
@@ -223,9 +228,13 @@ import {
   type Link,
   type Msg,
   type SlotSpec,
+  eventiMiei,
 } from "./net/coop";
 import { coopDialog } from "./ui/coop";
+import { amiciDialog, avvisoAmici } from "./ui/amici";
+import { Amici, caricaRubrica, type Evento } from "./net/amici";
 import {
+  tempoAlle,
   FESTA_BY_ID,
   SEASONS,
   calendarAt,
@@ -400,7 +409,13 @@ const story = new StoryDirector({
   enterCrypt: () => enterBuilding(CRYPT_ID),
   coop: () =>
     coop
-      ? { role: coop.role, send: (d) => coop?.link.send({ t: "storia", d }) }
+      ? {
+          role: coop.role,
+          // visioni e scelte arrivano all'amico solo se è lì accanto: se gioca altrove non lo si interrompe
+          send: (d) => {
+            if (coop?.role === "guest" || d.k === "chiudi-scelta" || vicini()) coop?.link.send({ t: "storia", d });
+          },
+        }
       : null,
 });
 
@@ -408,10 +423,21 @@ const app: MenuApp = {
   profile,
   save: () => saveProfile(profile),
   show,
-  explore: () => void entra(startWorld),
+  explore: () => {
+    if (lobby?.ruolo === "guest") return toast(`Il mondo lo avvia ${peerName}`);
+    if (lobby) coop?.link.send({ t: "parte" });
+    void entra(startWorld);
+  },
   coop: openCoop,
+  amici: () => openAmici(),
+  richieste: () => amici.r.richieste.length,
+  lobby: () => (lobby ? { ospite: lobby.ruolo === "guest", nome: peerName } : null),
+  esciLobby: () => {
+    endCoop();
+    toast("Hai lasciato la lobby");
+  },
   openPack: doOpenPack,
-  refreshHub: () => view.showHub(teamForHub()),
+  refreshHub: () => view.showHub(teamForHub(), eroeAmico()),
   toast,
   options: () => openOptions(),
   saves: () => openSaves(),
@@ -694,7 +720,7 @@ function show(s: "hub" | "buste" | "collezione" | "squadra") {
   menuRoot.hidden = false;
   playMusic("menu");
   if (s === "hub") {
-    view.showHub(teamForHub());
+    view.showHub(teamForHub(), eroeAmico());
     hubScreen(menuRoot, app);
   } else if (s === "buste") packsScreen(menuRoot, app);
   else if (s === "collezione") collectionScreen(menuRoot, app);
@@ -792,7 +818,6 @@ function doOpenPack(id: PackId, paid: boolean) {
 const mapFull = mapPixels(MAP);
 const mapPx = mapFull.slice();
 const miniBlit: MapBlit = { key: "", img: null };
-const bigBlit: MapBlit = { key: "", img: null };
 let region: RegionId | null = null;
 let tickT = 0;
 let flushT = 0;
@@ -986,6 +1011,9 @@ async function entra(parti: () => void) {
     parti();
   } finally {
     entrando = false;
+    // messaggi arrivati durante il caricamento
+    while (inAttesa.length) inAttesa.shift()!();
+    partiInsieme();
     // i primi fotogrammi mandano il mondo alla scheda grafica: si guardano quando sono passati
     for (let i = 0; i < 4; i++) await giro();
     c.via();
@@ -1079,14 +1107,14 @@ function saveWorld() {
   saveProfile(profile);
 }
 
-function leaveWorld() {
+function leaveWorld(tieniCoop = false) {
   if (tower) exitTower();
   if (outside) {
     if (coop?.role === "guest") guestLeaveHouse();
     else exitHouse();
   }
   saveWorld();
-  endCoop();
+  if (!tieniCoop) endCoop();
   setAmbience(null);
   hud.detach();
   world = null;
@@ -1245,6 +1273,7 @@ function openTalk(id: string) {
     else if (c.kind === "stanza") {
       // una notte alla locanda: Antonella prepara la stanza, la squadra si sveglia come nuova
       if (world.rest(ROOM_PRICE)) {
+        if (coop?.role === "guest") curaMia();
         saveWorld();
         hud.flash("Una notte alla locanda: squadra in piena salute e piena di forze", "ult");
       } else hud.flash(`Una stanza costa ${ROOM_PRICE} monete`, "");
@@ -1254,7 +1283,7 @@ function openTalk(id: string) {
     else if (c.kind === "pesci") openFishMarket("vendi");
     else if (c.kind === "catalogo-pesci") openFishMarket("catalogo");
     else if (c.kind === "cura") {
-      world.restoreTeam();
+      curaMia();
       run.potions = Math.max(run.potions, 3);
       world.events.push({
         k: "boom",
@@ -1317,7 +1346,7 @@ function openShop(id: ShopId) {
       }
       if (r.potions !== undefined) run.potions = r.potions;
       if (r.heal) {
-        world.restoreTeam();
+        curaMia();
         world.events.push({
           k: "boom",
           x: world.hero.x,
@@ -1327,6 +1356,7 @@ function openShop(id: ShopId) {
         });
       }
       if (r.weapon) bought.push(r.weapon);
+      if (r.gear) gearQueue.push(GEAR_BY_ID[r.gear]);
       if (r.tech || r.level) teamChanged();
       if (r.pet) syncPet();
       if (r.level) {
@@ -1366,6 +1396,7 @@ function openShop(id: ShopId) {
       for (const w of bought)
         if (ARMA_BY_ID[w]) weaponQueue.push(ARMA_BY_ID[w]);
       showNextWeapon();
+      if (!modal) showNextGear();
     },
   });
 }
@@ -1401,6 +1432,7 @@ function enterHouse() {
     safe: true,
   });
   home.autoAim = settings.autoTarget;
+  home.chiediOra = true;
   home.hero.face = Math.PI;
   // in due ognuno entra per conto suo: l'amico resta fuori a esplorare (e può raggiungerci)
   const p2 = outside.p2;
@@ -1556,6 +1588,10 @@ function guestLeaveHouse() {
   world = outside;
   outside = null;
   if (guestTower) {
+    logClimb(towerRec(), guestTower.floor, world.team.map((s) => s.def.id), today());
+    for (const k of Object.keys(profile.bauli)) if (k.startsWith("torre:")) delete profile.bauli[k];
+    saveProfile(profile);
+    regionIntro("Torre dell’Infinito", `Sei arrivato al piano ${guestTower.floor}`);
     guestTower = null;
     view.leaveTower();
   } else view.leaveHouse();
@@ -1644,10 +1680,6 @@ function towerDoorNear(): boolean {
 
 function openTowerGate() {
   if (!world || modal || outside) return;
-  if (coop?.role === "guest") {
-    toast("In due la Torre la apre chi ospita: tu resti a esplorare fuori");
-    return;
-  }
   const rec = towerRec();
   modal = true;
   freezeInput();
@@ -1692,6 +1724,9 @@ function openTowerGate() {
           "div",
           { class: "tower-col tower-starts" },
           h("h3", null, "Parti dal piano"),
+          coop?.role === "guest"
+            ? h("button", { class: "btn wide", type: "button", onclick: () => (close(), coop?.link.send({ t: "sali", floor: 0 })) }, `Raggiungi ${peerName || "l’amico"}`)
+            : null,
           ...starts
             .slice()
             .reverse()
@@ -1704,7 +1739,9 @@ function openTowerGate() {
                   type: "button",
                   onclick: () => {
                     close();
-                    enterTower(f);
+                    // chi si è unito sale per conto suo: il piano glielo prepara chi muove il mondo
+                    if (coop?.role === "guest") coop.link.send({ t: "sali", floor: f });
+                    else enterTower(f);
                   },
                 },
                 `Piano ${f} · ${towerTheme(f).name}`,
@@ -1739,9 +1776,9 @@ function enterTower(floor: number) {
   const { w, data } = makeTowerWorld(floor, world);
   tower.data = data;
   outside = world;
+  // in due ognuno sale per conto suo: l'amico resta dov'è (e dal portone può raggiungerci)
+  if (coop?.role === "host" && outside.p2) splitFrom(outside, "nella Torre dell’Infinito");
   world = w;
-  // in due si sale insieme: l'amico entra con noi
-  if (coop?.role === "host" && outside.p2) towerBringP2(outside, w);
   insideBld = null;
   nearNpc = null;
   view.questGoal = null;
@@ -1798,7 +1835,7 @@ function nextTowerFloor() {
   w.hero.buffs.push(...keep);
   tower.data = data;
   world = w;
-  if (coop?.role === "host" && old.p2) towerBringP2(old, w);
+  if (coop?.role === "host" && old.p2) towerBringP2(old, w, true);
   view.enterTower(data);
   view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
   view.startArrival();
@@ -1819,13 +1856,13 @@ function exitTower(fallen = false) {
   outside.coins += room.coins;
   outside.kills += room.kills;
   room.coins = room.kills = 0;
-  // l'amico esce con noi
+  // l'amico era con noi: resta nella torre e continua da solo finché vuole
   if (coop?.role === "host" && room.p2) {
-    const p2 = room.p2;
-    room.removePlayer2(true);
-    outside.addPlayer2(p2.team, p2.active, true);
+    room.state = "gioco";
+    hideHost(room);
+    p2Room = { w: room, bld: null, data: tower.data as unknown as HouseData, owner: "guest", tower: { floor: tower.floor, seed: tower.seed, next: 0 } };
     netReset();
-    coop.link.send({ t: "fuori" });
+    coop.link.send({ t: "avviso", text: `${myName()} è uscito dalla Torre: tu puoi continuare a salire` });
   }
   world = outside;
   outside = null;
@@ -1848,7 +1885,7 @@ function exitTower(fallen = false) {
 }
 
 /** In due: l'amico passa dal mondo di prima a quello del piano, e gli si dice dove costruirlo. */
-function towerBringP2(from: World, to: World) {
+function towerBringP2(from: World, to: World, su = false) {
   if (!from.p2 || !tower) return;
   const p2 = from.p2;
   from.removePlayer2(true);
@@ -1856,14 +1893,77 @@ function towerBringP2(from: World, to: World) {
   to.addPlayer2(p2.team, p2.active, true);
   to.p2Respawn = from.p2Respawn;
   netReset();
-  coop?.link.send({ t: "torre", floor: tower.floor, seed: tower.seed });
+  coop?.link.send({ t: "torre", floor: tower.floor, seed: tower.seed, su });
+}
+
+/** Chi si è unito entra nella Torre: da un piano suo, oppure (0) dove sta salendo chi ospita. */
+function p2ClimbTower(floor: number) {
+  if (coop?.role !== "host" || !world || p2Room) return;
+  if (floor === 0) {
+    const out = splitWorld();
+    if (tower && out?.p2) towerBringP2(out, world);
+    else coop.link.send({ t: "avviso", text: `${myName()} non è nella Torre` });
+    return;
+  }
+  const ow = openWorld();
+  if (ow.p2 && !ow.p2.hero.dead) p2TowerFloor(ow, Math.max(1, Math.min(9999, floor)), randomSeed() >>> 0, false);
+}
+
+/** Un piano della Torre solo per l'amico: chi ospita resta dov'è. */
+function p2TowerFloor(from: World, floor: number, seed: number, su: boolean) {
+  if (!world || !run || !from.p2) return;
+  const p2 = from.p2;
+  const paused2 = from.sheltered.has(p2.team);
+  const data = towerFloor(floor, seed);
+  const room = new World(data, world.team, randomSeed() ^ floor, run, { active: world.active, needs: world.needs });
+  hideHost(room);
+  from.removePlayer2(true);
+  room.addPlayer2(p2.team, p2.active, true);
+  if (paused2) room.sheltered.add(p2.team);
+  p2Room = { w: room, bld: null, data: data as unknown as HouseData, owner: "guest", tower: { floor, seed, next: 0 } };
+  netReset();
+  coop?.link.send({ t: "torre", floor, seed, su });
+}
+
+/** La salita dell'amico da solo: scale, piano dopo, caduta. */
+function p2TowerTick(dt: number) {
+  const t = p2Room?.tower;
+  const w = p2Room?.w;
+  if (!t || !w?.p2) return;
+  if (t.next > 0) {
+    t.next -= dt;
+    if (t.next <= 0) p2TowerFloor(w, t.floor + 1, t.seed, true);
+  } else if (w.state === "scale") t.next = 1.6;
+  else if (w.p2.hero.dead && w.p2Respawn > 0 && w.p2Respawn < 6) {
+    // caduto: la salita finisce e si rialza davanti al portone
+    for (const s of w.p2.team) {
+      s.alive = true;
+      s.hp = Math.round(s.stats.hp * 0.6);
+    }
+    w.p2Respawn = 0;
+    p2LeaveRoom();
+  }
 }
 
 /** Chi si è unito: il piano della torre in cui l'ha portato chi ospita (null se è fuori). */
 let guestTower: { floor: number; seed: number } | null = null;
 
-function guestEnterTower(floor: number, seed: number) {
+function guestEnterTower(floor: number, seed: number, su = false) {
   if (!world || !run || coop?.role !== "guest") return;
+  const rec = towerRec();
+  if (!guestTower) rec.runs++;
+  else if (su && floor === guestTower.floor + 1) {
+    // piano superato: premio e record sono i suoi
+    const done = guestTower.floor;
+    const coins = floorReward(done);
+    profile.coins += coins;
+    const up = grantXp(profile, floorXp(done));
+    if (up) applyFame(up);
+    if (isGuardianFloor(done)) guardianDown(rec, done);
+    const record = reachFloor(rec, floor);
+    toast(`Piano ${done} superato: +${coins} monete${record ? " · nuovo record!" : ""}`, 3, record ? "#ffd166" : undefined);
+  }
+  saveProfile(profile);
   if (outside && !guestTower) guestLeaveHouse();
   const out = outside ?? world;
   const data = towerFloor(floor, seed);
@@ -1974,6 +2074,8 @@ let p2Room: {
   bld: Building | null;
   data: HouseData;
   owner: "host" | "guest";
+  /** l'amico sta salendo da solo la Torre dell'Infinito */
+  tower?: { floor: number; seed: number; next: number };
 } | null = null;
 
 /** Il mondo aperto, ovunque sia chi ospita. */
@@ -1981,6 +2083,7 @@ const openWorld = () => (outside ?? world)!;
 
 /** Fa l'eroe di chi ospita invisibile e fermo in un mondo dove resta solo l'amico. */
 function hideHost(w: World) {
+  w.hostVia = true;
   w.sheltered.add(w.team);
   const i = w.input;
   i.mx = i.mz = 0;
@@ -2005,7 +2108,7 @@ function p2EnterAlone(where: { bld: number; pieno?: boolean } | { posti: Record<
   const b = "bld" in where ? bldById(where.bld) ?? null : null;
   if ("bld" in where && !b) return;
   // chi ospita è già lì dentro: l'amico lo raggiunge
-  if (outside && !world.p2 && (b ? insideBld?.id === b.id : !insideBld))
+  if (outside && !world.p2 && !tower && (b ? insideBld?.id === b.id : !insideBld))
     return p2JoinInside();
   let room: World;
   let data: HouseData;
@@ -2060,7 +2163,11 @@ function p2LeaveRoom() {
   const ow = openWorld();
   let x: number;
   let z: number;
-  if (p2Room.bld) {
+  const gate = p2Room.tower ? MAP.tower?.door : null;
+  if (gate) {
+    x = gate.x + 0.5;
+    z = gate.y + 1.4;
+  } else if (p2Room.bld) {
     x = p2Room.bld.door.x + 0.5;
     z = p2Room.bld.door.y + 1.4;
   } else {
@@ -2114,6 +2221,7 @@ function hostJoinRoom() {
 /** Dove sta l'amico, per lo stato del mondo (chi si è unito controlla di essere nel posto giusto). */
 function p2Loc(): string {
   if (tower && world?.p2) return `t${tower.floor}:${tower.seed}`;
+  if (p2Room?.tower) return `t${p2Room.tower.floor}:${p2Room.tower.seed}`;
   if (p2Room) return p2Room.bld ? `b${p2Room.bld.id}` : p2Room.owner === "guest" ? "hg" : "hh";
   if (world?.p2 && outside) return insideBld ? `b${insideBld.id}` : "hh";
   return "o";
@@ -2123,7 +2231,9 @@ function p2Loc(): string {
 function sendLoc() {
   if (!coop || coop.role !== "host") return;
   netReset();
-  if (p2Room) {
+  const t = p2Room?.tower ?? (tower && world?.p2 ? tower : null);
+  if (t) coop.link.send({ t: "torre", floor: t.floor, seed: t.seed });
+  else if (p2Room) {
     if (p2Room.bld)
       coop.link.send({ t: "dentro", posti: {}, owner: "host", bld: p2Room.bld.id, enemies: p2Room.w.enemiesLeft() > 0 });
     else coop.link.send({ t: "dentro", posti: {}, owner: "guest" });
@@ -2149,6 +2259,7 @@ function dropP2Room() {
  * continua a girare per lui; l'eroe di chi ospita resta sulla soglia, nascosto e al riparo.
  */
 function splitFrom(out: World, where: string) {
+  out.hostVia = true;
   out.sheltered.add(out.team);
   const i = out.input;
   i.mx = i.mz = 0;
@@ -2383,7 +2494,6 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
       if (id === "pozione") {
         const k = Math.max(0, Math.min(n, MAX_POTIONS - r.potions));
         r.potions += k;
-        if (guest && k) coop!.link.send({ t: "pozioni", n: k });
         return k;
       }
       const k = isMat(id) ? addMat(profile, id, n) : addItem(profile.inv, id, n);
@@ -2585,7 +2695,6 @@ function lootChest(idx: number) {
   if (a) grantWeapon(a);
   else {
     run!.potions = Math.min(MAX_POTIONS, run!.potions + 1);
-    if (coop?.role === "guest") coop.link.send({ t: "pozioni", n: 1 });
     toast("Nel forziere c’è anche una pozione");
     saveWorld();
   }
@@ -2604,6 +2713,22 @@ function openArmory() {
       showNextWeapon();
     },
   });
+}
+
+/** Il segno degli avamposti alleati: una tendina verde col bordo scuro e la porta aperta. */
+function tendina(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  const tri = (q: number, c: string, dy = 0) => {
+    g.fillStyle = c;
+    g.beginPath();
+    g.moveTo(x, y - q + dy);
+    g.lineTo(x + q, y + q * 0.8);
+    g.lineTo(x - q, y + q * 0.8);
+    g.closePath();
+    g.fill();
+  };
+  tri(r + 2, "#12200f");
+  tri(r, "#8be07a");
+  tri(r * 0.45, "#1c3a1a", r * 0.35);
 }
 
 function drawMarkers(
@@ -2675,6 +2800,11 @@ function drawMarkers(
             : "#c8c0b0",
     );
   }
+  for (const a of AVAMPOSTI) {
+    // avamposti alleati: una tenda verde, più grande degli altri segni
+    const x = (a.x + 0.5 - sx) * k, y = (a.y + 0.5 - sy) * k;
+    tendina(g, x, y, full ? 5 : 7);
+  }
   for (const st of stones())
     dot(
       st.x,
@@ -2733,25 +2863,17 @@ function drawMinimap() {
   g.drawImage(im, Math.max(2, Math.min(cv.width - s - 2, fx - s / 2)), Math.max(2, Math.min(cv.height - s - 2, fy - s / 2)), s, s);
 }
 
-/**
- * Mappa intera, a tutta finestra. "mondo": regioni, villaggio, luoghi, boss, mercanti, forzieri.
- * "villaggio": le botteghe con il nome, la casa e gli abitanti. Le scritte non si sovrappongono:
- * ognuna prova sotto, sopra, a destra e a sinistra del suo segno e salta se non c'è posto.
- */
-/** Il riquadro del villaggio: tutte le botteghe e gli abitanti, con un po' di margine. */
-/** "Bottega del fabbro" → "Fabbro", "Galleria delle skin" → "Galleria": il nome breve per la mappa. */
+/** "Bottega del fabbro" → "Fabbro", "Avamposto dell’Oasi" → "Oasi": il nome breve per la mappa. */
 function shortShop(name: string): string {
-  const m = name.match(
-    /^(?:Bottega|Banco|Negozio)\s+(?:del(?:la|l'|lo)?|di)\s*(.+)$/i,
-  );
+  const m = name.match(/^(?:Bottega|Banco|Negozio|Avamposto)\s+(?:dell[’']|del(?:la|lo|le)?|de[ig]l?i?|di)\s*(.+)$/i);
   const n = m ? m[1] : name;
   return n.charAt(0).toUpperCase() + n.slice(1);
 }
 
 /** Centro di ogni regione (media delle sue caselle, spostata sulla casella della regione più vicina). */
-let regionCentersCache: [RegionId, { x: number; y: number }][] | null = null;
-function regionCenters() {
-  if (regionCentersCache) return regionCentersCache;
+let zoneCarta: Zona[] | null = null;
+function zoneMappa(): Zona[] {
+  if (zoneCarta) return zoneCarta;
   const acc = new Map<number, { x: number; y: number; n: number }>();
   for (let y = 0; y < MAP.h; y += 2)
     for (let x = 0; x < MAP.w; x += 2) {
@@ -2762,35 +2884,20 @@ function regionCenters() {
       a.n++;
       acc.set(r, a);
     }
-  const out: [RegionId, { x: number; y: number }][] = [];
+  const out: Zona[] = [];
   for (const [r, a] of acc) {
     const id = REGION_IDS[r];
     if (!id || id === "villaggio") continue;
-    let cx = a.x / a.n;
-    let cy = a.y / a.n;
-    // una regione a "C" può avere il centro fuori da sé: si prende la sua casella più vicina
-    if (MAP.region[Math.round(cy) * MAP.w + Math.round(cx)] !== r) {
-      let best = Infinity;
-      for (let y = 0; y < MAP.h; y += 2)
-        for (let x = 0; x < MAP.w; x += 2)
-          if (MAP.region[y * MAP.w + x] === r) {
-            const d = (x - cx) ** 2 + (y - cy) ** 2;
-            if (d < best) ((best = d), (cx = x), (cy = y));
-          }
-    }
-    out.push([id, { x: cx, y: cy }]);
+    out.push({
+      id,
+      nome: REGIONS[id].name,
+      x: a.x / a.n,
+      y: a.y / a.n,
+      dentro: (x, y) => x >= 0 && y >= 0 && x < MAP.w && y < MAP.h && MAP.region[Math.floor(y) * MAP.w + Math.floor(x)] === r,
+    });
   }
-  return (regionCentersCache = out);
+  return (zoneCarta = out);
 }
-
-const MAP_SHORT: Partial<Record<string, string>> = {
-  taverna: "Taverna",
-  emporio: "Emporio",
-  sarto: "Sartoria",
-  galleria: "Galleria",
-  maestro: "Scuola d’armi",
-  erboristeria: "Erboristeria",
-};
 
 const villageBox = (() => {
   const xs: number[] = [];
@@ -2804,536 +2911,253 @@ const villageBox = (() => {
   const tw = MAP.watchtower;
   if (tw) xs.push(tw.stairX, tw.x0 + 7), ys.push(tw.y0, tw.y0 + 8);
   const pad = 4;
-  return {
-    x0: Math.min(...xs) - pad,
-    x1: Math.max(...xs) + pad,
-    y0: Math.min(...ys) - pad,
-    y1: Math.max(...ys) + pad,
-  };
+  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
+  return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
 })();
 
-function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
-  if (!world) return;
-  const g = cv.getContext("2d")!;
-  g.imageSmoothingEnabled = false;
-  const W = cv.width;
-  const H = cv.height;
-  // scala di partenza: il mondo intero in larghezza, o il villaggio intero con tutte le botteghe
-  const vb = villageBox;
-  const k0 =
-    mode === "villaggio"
-      ? Math.min(W / (vb.x1 - vb.x0), H / (vb.y1 - vb.y0))
-      : Math.min(W / MAP.w, H / MAP.h);
-  const k = k0 * view.zoom;
-  const hero0 = outHero();
-  const v2 = view as MapView & { onHero?: boolean };
-  if (v2.onHero) {
-    view.cx = hero0.x;
-    view.cy = hero0.z;
-    v2.onHero = false;
+/**
+ * I colori della carta grande: gli stessi della minimappa ma più puliti, così i nomi si leggono.
+ * L'erba e gli alberi si avvicinano al colore della loro terra, strade e acqua restano nette, e un
+ * filo scuro tratteggiato segna i confini fra le regioni.
+ */
+let cartaPx: Uint32Array | null = null;
+function terraCarta(): Uint32Array {
+  if (cartaPx) return cartaPx;
+  const out = mapPx.slice();
+  const base = REGION_IDS.map((id) => {
+    const n = parseInt(REGIONS[id].grass.slice(1), 16);
+    return [n >> 16, (n >> 8) & 255, n & 255];
+  });
+  for (let y = 0; y < MAP.h; y++)
+    for (let x = 0; x < RIVA_X; x++) {
+      const i = y * MAP.w + x;
+      const gr = MAP.ground[i];
+      const r = MAP.region[i];
+      if (gr === G.ACQUA) continue;
+      const via = gr === G.SENTIERO || gr === G.PONTE || gr === G.PIAZZA;
+      const c = mapPx[i];
+      let q = [c & 255, (c >> 8) & 255, (c >> 16) & 255];
+      if (via) q = q.map((v) => Math.min(255, v * 1.18 + 14));
+      else q = q.map((v, j) => v * 0.42 + base[r][j] * 0.58);
+      const conf = !via && (x + y) % 5 < 3 && ((x + 1 < RIVA_X && MAP.region[i + 1] !== r) || (y + 1 < MAP.h && MAP.region[i + MAP.w] !== r));
+      if (conf) q = q.map((v) => v * 0.45);
+      out[i] = (0xff000000 | (Math.round(q[2]) << 16) | (Math.round(q[1]) << 8) | Math.round(q[0])) >>> 0;
+    }
+  return (cartaPx = out);
+}
+
+/** Icona, nome breve e mestiere di ogni bottega del villaggio. */
+const BOTTEGHE: Record<string, [icona: string, nome?: string, info?: string]> = {
+  casa: ["casa", "Casa tua", "Letto, cucina e forziere"],
+  municipio: ["torre", "Municipio", "Incarichi e missioni"],
+  taverna: ["boccale", "Taverna", "Cibo, letti e compagnia"],
+  emporio: ["borsa", "Emporio"],
+  sarto: ["carte", "Sartoria"],
+  galleria: ["carte", "Galleria"],
+  maestro: ["pugno", "Scuola d’armi", "Tecniche del tuo eroe"],
+  erboristeria: ["fiore", "Erboristeria", "Pozioni ed erbe"],
+  fabbro: ["spada", undefined, "Armi e potenziamenti"],
+  falegname: ["ingranaggio", undefined, "Mobili per la casa"],
+  serraglio: ["carne", "Serraglio", "Compagni animali"],
+  cartografo: ["pergamena"],
+};
+
+function segniVillaggio(): Segno[] {
+  const out: Segno[] = [];
+  const bot = (id: string, x: number, z: number, nome: string, icona: string, colore: string, info = "", rango = 5, forma: Segno["forma"] = "tondo") =>
+    out.push({ id, cat: "botteghe", x, z, nome, tipo: info || "Bottega", colore, icona, forma, rango, r: 10 });
+  for (const ho of MAP.houses) {
+    if (!ho.shop) continue;
+    const def = houseShopInfo(ho.shop);
+    const b = BOTTEGHE[ho.shop];
+    bot(ho.shop, ho.x + ho.w / 2, ho.y + ho.h / 2, b?.[1] ?? shortShop(def.name), b?.[0] ?? "borsa", def.color, b?.[2], ho.shop === "casa" ? 2 : ho.shop === "municipio" ? 3 : 5, ho.shop === "casa" || ho.shop === "municipio" ? "quadro" : "tondo");
+    out[out.length - 1].intero = ho.shop === "casa" ? "Casa tua" : def.name;
   }
-  if (view.cx === null || view.cy === null) {
-    view.cx = mode === "villaggio" ? (vb.x0 + vb.x1) / 2 : W / k0 / 2;
-    view.cy = mode === "villaggio" ? (vb.y0 + vb.y1) / 2 : H / k0 / 2;
+  const st = MAP.stalla;
+  bot("stalla", st.x0 + 5.5, st.y0 + 3, st.name, "cavallo", "#e6b64c", "Cavalcature");
+  const tw = MAP.watchtower;
+  if (tw) bot("torre", tw.x0 + 3.5, tw.y0 + 3.5, tw.name, "torre", "#d8c8a8", "Panchine panoramiche in cima", 6, "quadro");
+  if (MAP.pozzo) {
+    const giu = !chiuso(profile, 1);
+    bot("pozzo", MAP.pozzo.x + 0.5, MAP.pozzo.y + 0.5, "Pozzo dei Fondatori", "pozzo", "#5aa8c8", giu ? "Scende nei sotterranei" : "Ancora chiuso", 6, "quadro");
+    out[out.length - 1].spento = !giu;
   }
-  // la mappa non esce mai dal riquadro: il centro resta dove si vede ancora terra
-  const hw = W / k / 2;
-  const hhv = H / k / 2;
-  view.cx =
-    MAP.w > hw * 2 ? Math.max(hw, Math.min(MAP.w - hw, view.cx)) : MAP.w / 2;
-  view.cy =
-    MAP.h > hhv * 2 ? Math.max(hhv, Math.min(MAP.h - hhv, view.cy)) : MAP.h / 2;
-  view.k = k;
-  if (mode === "mondo") mapK = k;
-  const sx = view.cx - hw;
-  const sy = view.cy - hhv;
-  blitMap(g, mapPx, MAP.w, MAP.h, W, H, sx, sy, k, bigBlit);
-  // di notte la mappa si vede uguale, appena più scura e fredda
-  if (isNight) {
-    g.fillStyle = "rgba(12,16,40,0.22)";
-    g.fillRect(0, 0, W, H);
+  bot("orto", MAP.orto.x0 + MAP.orto.w / 2, MAP.orto.y0 + MAP.orto.h / 2, "Orto", "fiore", "#7ac04a", "Orto del villaggio", 6);
+  for (const b of (outside ?? world!).props) {
+    if (Math.hypot(b.x - VILLAGE.x, b.z - VILLAGE.y) > VILLAGE_R) continue;
+    if (b.kind === "bacheca") bot("bacheca", b.x, b.z, "Bacheca", "pergamena", "#e8c890", "Commissioni e taglie", 6, "rombo");
+    if (b.kind === "pietra") bot("pietra", b.x, b.z, "Pietra del viaggio", "gemma", "#3fc7d8", "Viaggio rapido", 6, "rombo");
   }
-  // vignettatura ai bordi, come una pergamena vecchia
-  const vg = g.createRadialGradient(
-    W / 2,
-    H / 2,
-    H * 0.35,
-    W / 2,
-    H / 2,
-    W * 0.7,
-  );
-  vg.addColorStop(0, "rgba(0,0,0,0)");
-  vg.addColorStop(1, "rgba(10,6,4,0.55)");
-  g.fillStyle = vg;
-  g.fillRect(0, 0, W, H);
-  const P = (x: number, z: number) => [(x - sx) * k, (z - sy) * k] as const;
-  const t = performance.now() / 1000;
-  // sullo schermo piccolo la mappa si rimpicciolisce: scritte e segni crescono per restare leggibili
-  const fs = Math.min(2, Math.max(1, (W / (cv.clientWidth || W)) * 0.7));
-  const taken: [number, number, number, number][] = [];
-  // i tasti dello zoom stanno sopra la mappa in basso a destra: lì le scritte non vanno
-  const zb = cv.parentElement
-    ?.querySelector(".map-zoom")
-    ?.getBoundingClientRect();
-  const cr = cv.getBoundingClientRect();
-  if (zb && cr.width > 0) {
-    const sc = W / cr.width;
-    taken.push([
-      (zb.left - cr.left - 6) * sc,
-      (zb.top - cr.top - 6) * sc,
-      (zb.width + 12) * sc,
-      (zb.height + 12) * sc,
-    ]);
-  }
-  const free = (r: [number, number, number, number]) =>
-    r[0] > 2 &&
-    r[1] > 2 &&
-    r[0] + r[2] < W - 2 &&
-    r[1] + r[3] < H - 2 &&
-    !taken.some(
-      (o) =>
-        r[0] < o[0] + o[2] &&
-        r[0] + r[2] > o[0] &&
-        r[1] < o[1] + o[3] &&
-        r[1] + r[3] > o[1],
-    );
-  const label = (
-    text: string,
-    x: number,
-    y: number,
-    size0: number,
-    color: string,
-    off = 10,
-    center = false,
-    inRegion = -1,
-  ) => {
-    const size = Math.round(size0 * fs);
-    off *= fs;
-    g.font = `700 ${size}px "Pixelify Sans", sans-serif`;
-    const w = g.measureText(text).width + 6;
-    const hh = size + 4;
-    const tries: [number, number][] = center
-      ? [
-          [x - w / 2, y - hh / 2],
-          [x - w / 2, y - hh / 2 - hh],
-          [x - w / 2, y + hh / 2],
-          [x - w / 2 - w / 3, y - hh / 2],
-          [x - w / 2 + w / 3, y - hh / 2],
-          [x - w / 2, y - hh / 2 - 2 * hh],
-          [x - w / 2, y + hh * 1.5],
-        ]
-      : [
-          [x - w / 2, y + off],
-          [x - w / 2, y - off - hh],
-          [x + off, y - hh / 2],
-          [x - off - w, y - hh / 2],
-        ];
-    // se i posti vicini sono occupati, si cerca più in là a spirale (i nomi delle zone devono esserci sempre)
-    const spiral = center ? 18 : 8;
-    for (let i = 1; i <= spiral; i++) {
-      const a = i * 2.4;
-      const d = (center ? hh * 0.9 : off + hh * 0.5) * (1 + i * 0.28);
-      tries.push([
-        x - w / 2 + Math.cos(a) * d * 1.6,
-        y - hh / 2 + Math.sin(a) * d,
-      ]);
-    }
-    // l'ancora deve vedersi; la scritta poi si sposta dentro il riquadro, mai tagliata dal bordo
-    if (x < -4 || y < -4 || x > W + 4 || y > H + 4) return false;
-    // per i nomi delle zone: prima solo sopra la loro terra, poi (se non c'è posto) appena accanto
-    const passes = inRegion >= 0 ? [tries, tries.slice(0, 7)] : [tries];
-    for (let pass = 0; pass < passes.length; pass++)
-      for (const [tx, ty] of passes[pass]) {
-        const rx = Math.max(4, Math.min(W - w - 4, tx));
-        const ry = Math.max(4, Math.min(H - hh - 4, ty));
-        const r: [number, number, number, number] = [rx, ry, w, hh];
-        if (!free(r)) continue;
-        // il nome di una zona sta sopra la sua terra: il centro della scritta deve cadere nella regione
-        if (inRegion >= 0 && pass === 0) {
-          const mx = Math.floor((rx + w / 2) / k + sx);
-          const my = Math.floor((ry + hh / 2) / k + sy);
-          if (
-            mx < 0 ||
-            my < 0 ||
-            mx >= MAP.w ||
-            my >= MAP.h ||
-            MAP.region[my * MAP.w + mx] !== inRegion
-          )
-            continue;
-        }
-        taken.push(r);
-        g.textAlign = "left";
-        g.textBaseline = "top";
-        g.lineJoin = "round";
-        g.lineWidth = Math.max(3, size / 4);
-        g.strokeStyle = "rgba(8,5,4,0.92)";
-        g.strokeText(text, rx + 3, ry + 2);
-        g.fillStyle = color;
-        g.fillText(text, rx + 3, ry + 2);
-        return true;
-      }
-    return false;
-  };
-  const reserve = (x: number, y: number, r: number) =>
-    taken.push([x - r, y - r, r * 2, r * 2]);
-  /** spillo: cerchio con il bordo scuro e un segno dentro */
-  const pin = (
-    x0: number,
-    y0: number,
-    r0: number,
-    color: string,
-    glyph = "",
-  ) => {
-    const r = r0 * fs;
-    // fuori dal riquadro non si disegna; vicino al bordo entra tutto, mai mezzo tagliato
-    if (x0 < -r || y0 < -r || x0 > W + r || y0 > H + r) return;
-    const x = Math.max(r + 3, Math.min(W - r - 3, x0));
-    const y = Math.max(r + 3, Math.min(H - r - 3, y0));
-    g.beginPath();
-    g.arc(x, y + 1.5, r + 2, 0, Math.PI * 2);
-    g.fillStyle = "rgba(0,0,0,0.6)";
-    g.fill();
-    g.beginPath();
-    g.arc(x, y, r + 1.5, 0, Math.PI * 2);
-    g.fillStyle = "#1a1210";
-    g.fill();
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fillStyle = color;
-    g.fill();
-    const icon = glyph ? pxIconImage(glyph) : null;
-    if (
-      glyph &&
-      !icon &&
-      /[\u2600-\u27BF]|\p{Extended_Pictographic}/u.test(glyph)
-    ) {
-      // icona pixel non ancora pronta (si caricano all'avvio): meglio niente che l'emoji del sistema
-    } else if (icon) {
-      const sz = Math.round(r * 1.5);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(icon, Math.round(x - sz / 2), Math.round(y - sz / 2), sz, sz);
-    } else if (glyph) {
-      g.font = `700 ${Math.round(r * 1.5)}px "Pixelify Sans", sans-serif`;
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillStyle = "#1a1210";
-      g.fillText(glyph, x, y + 1);
-    }
-    reserve(x, y, r + 2);
-  };
-  const village = mode === "villaggio";
-  // prima i segni (che riservano il loro posto), poi le scritte, dalla più importante
-  const labels: [
-    string,
-    number,
-    number,
-    number,
-    string,
-    number,
-    boolean?,
-    number?,
-  ][] = [];
-  // eroe: freccia bianca che pulsa, nella direzione in cui guarda
-  const hh = outHero();
-  const [hx, hy] = P(hh.x, hh.z);
-  const pulse = 1 + Math.sin(t * 5) * 0.15;
-  g.beginPath();
-  g.arc(hx, hy, 13 * pulse, 0, Math.PI * 2);
-  g.strokeStyle = "rgba(255,255,255,0.5)";
-  g.lineWidth = 2;
-  g.stroke();
-  g.save();
-  g.translate(hx, hy);
-  g.rotate(-hh.face + Math.PI);
-  g.beginPath();
-  g.moveTo(0, -10);
-  g.lineTo(7, 8);
-  g.lineTo(0, 4);
-  g.lineTo(-7, 8);
-  g.closePath();
-  g.fillStyle = "#ffffff";
-  g.strokeStyle = "#1a1210";
-  g.lineWidth = 3;
-  g.stroke();
-  g.fill();
-  g.restore();
-  reserve(hx, hy, 12);
-  labels.push(["Tu", hx, hy, 15, "#ffffff", 14]);
-  const mate = outside ? null : partnerHero();
-  if (mate) {
-    const [mx, my] = P(mate.x, mate.z);
-    pin(mx, my, 9, "#5ab0ff", "👥");
-    labels.unshift([peerName || "Compagno", mx, my, 15, "#9fd0ff", 14]);
-  }
-  if (target) {
-    const [tx, ty] = P(target.x, target.z);
-    const r = 8 + Math.sin(t * 6) * 2;
-    g.beginPath();
-    g.arc(tx, ty, r + 6, 0, Math.PI * 2);
-    g.strokeStyle = "#ffd23f";
-    g.lineWidth = 3;
-    g.stroke();
-    pin(tx, ty, 7, "#ffd23f", "!");
-    const q = tracked(profile);
-    if (q) labels.push([q.title, tx, ty, 14, "#ffd23f", 14]);
-  }
-  if (village) {
-    const fo = festaAt(worldTempo());
-    const fd = fo ?? festaTomorrow(worldTempo());
-    if (fd) {
-      const [x, y] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
-      pin(x, y, fo ? 13 + Math.sin(t * 4) * 1.5 : 10, fd.color, "⚑");
-      labels.unshift([`${fo ? "Oggi" : "Domani"}: ${fd.name}`, x, y, 16, fd.color, 16]);
-    }
-    for (const ho of MAP.houses) {
-      if (!ho.shop) continue;
-      const [x, y] = P(ho.x + ho.w / 2, ho.y + ho.h / 2);
-      const casa = ho.shop === "casa";
-      const def = houseShopInfo(ho.shop);
-      const glyph = casa
-        ? "⌂"
-        : ho.shop === "municipio"
-          ? "♜"
-          : ho.shop === "falegname"
-            ? "⌂"
-            : "$";
-      pin(
-        x,
-        y,
-        ho.shop === "municipio" ? 11 : 10,
-        casa ? "#ffffff" : def.color,
-        glyph,
-      );
-      // nomi corti sulla mappa: "Bottega del fabbro" → "Fabbro", così stanno dentro e non si accavallano
-      labels.push([
-        casa ? "Casa tua" : (MAP_SHORT[ho.shop] ?? shortShop(def.name)),
-        x,
-        y,
-        14,
-        casa ? "#ffffff" : def.color,
-        14,
-      ]);
-    }
-    {
-      const st = MAP.stalla;
-      const [x, y] = P(st.x0 + 5.5, st.y0 + 3);
-      pin(x, y, 10, "#e6b64c", "$");
-      labels.push([st.name, x, y, 14, "#f0d090", 13]);
-    }
-    // la Torre di Guardia, con le sue panchine panoramiche in cima
-    const tw = MAP.watchtower;
-    if (tw) {
-      const [x, y] = P(tw.x0 + 3.5, tw.y0 + 3.5);
-      const seen = MAP.panoramas.filter(
-        (v) => v.id.startsWith("torre-vedetta") && profile.panorami?.includes(v.id),
-      ).length;
-      pin(x, y, 10, seen === 2 ? "#ffe7a8" : "#d8c8a8", "♜");
-      labels.push([tw.name, x, y, 14, "#ffe7a8", 13]);
-    }
-    // il pozzo dei Fondatori: acceso quando sotto c'è almeno un piano aperto
-    if (MAP.pozzo) {
-      const [x, y] = P(MAP.pozzo.x + 0.5, MAP.pozzo.y + 0.5);
-      const giu = !chiuso(profile, 1);
-      pin(x, y, 9, giu ? "#8fe8ff" : "#7a8088", "▼");
-      labels.push(["Pozzo dei Fondatori", x, y, 13, giu ? "#c8f4ff" : "#a8adb4", 12]);
-    }
-    // l'orto condiviso, accanto alla via del sud
-    {
-      const o = MAP.orto;
-      const [x, y] = P(o.x0 + o.w / 2, o.y0 + o.h / 2);
-      pin(x, y, 9, "#8ae05a", "❀");
-      labels.push(["Orto del villaggio", x, y, 13, "#c8f0a0", 12]);
-    }
-    for (const b of (outside ?? world).props) {
-      if (b.kind !== "bacheca" && b.kind !== "pietra") continue;
-      const [x, y] = P(b.x, b.z);
-      pin(
-        x,
-        y,
-        8,
-        b.kind === "bacheca" ? "#e8c890" : "#5ef0ff",
-        b.kind === "bacheca" ? "✎" : "◆",
-      );
-      labels.push([
-        b.kind === "bacheca" ? "Bacheca" : "Pietra del viaggio",
-        x,
-        y,
-        13,
-        b.kind === "bacheca" ? "#f0d8a8" : "#9ff8ff",
-        11,
-      ]);
-    }
-  } else {
-    // regioni: il nome al centro della loro terra, prima di ogni altra scritta (solo il villaggio viene prima)
-    for (const [rid, c] of regionCenters()) {
-      const [x, y] = P(c.x, c.y);
-      labels.splice(1, 0, [
-        REGIONS[rid].name.toUpperCase(),
-        x,
-        y,
-        Math.max(12, Math.min(22, Math.round(k * 9))),
-        "#f2e6c8",
-        0,
-        true,
-        REGION_IDS.indexOf(rid),
-      ]);
-    }
-    const [vx, vy] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
-    // la festa di oggi (o di domani) è scritta accanto al nome del villaggio, con la bandierina
-    const fo = festaAt(worldTempo());
-    const fd = fo ?? festaTomorrow(worldTempo());
-    pin(vx, vy - 26, fo ? 11 + Math.sin(t * 4) * 1.5 : 9, fd?.color ?? "#ffd166", fd ? "⚑" : "♜");
-    labels.unshift([fd ? `Pietranera · ${fo ? "festa oggi!" : "domani festa"}` : "Pietranera", vx, vy - 26, fd ? 16 : 20, fd?.color ?? "#ffd166", 13]);
-    for (const l of MAP.landmarks) {
-      const [x, y] = P(l.x + 0.5, l.y + 0.5);
-      pin(x, y, 5, "#c8c0b0");
-      labels.push([l.name, x, y, 13, "#e0d6c0", 8]);
-    }
-    // grotte: ingresso scuro con il nome; teschio rosso finché il loro boss è vivo
-    for (const b of MAP.buildings) {
-      if (b.kind !== "grotta") continue;
-      const [x, y] = P(b.x + b.w / 2, b.y + b.h / 2);
-      const alive = !!b.boss && !bossStaysDown(b);
-      pin(x, y, 8, alive ? "#ff6a3a" : "#8a7a6a", alive ? "☠" : "∩");
-      labels.push([b.name, x, y, 13, alive ? "#ffb08a" : "#c8b8a8", 11]);
-    }
-    for (const [id, l] of Object.entries(LAIRS)) {
-      if (bossAway(profile, id)) continue;
-      const [x, y] = P(l.x + 0.5, l.y + 0.5);
-      const rk = bossRankNext(profile, id);
-      pin(x, y, 8, "#ff3030", "☠");
-      labels.push([(ENEMY_BY_ID[id]?.name ?? "Boss") + (rk ? ` · ${rankRoman(rk)}` : ""), x, y, 13, "#ff8a80", 11]);
-    }
-    // i covi dei ricercati di oggi (dopo aver letto le taglie alla bacheca)
-    for (const c of paese().covi()) {
-      const [x, y] = P(c.x, c.y);
-      pin(x, y, 8, "#ffb03a", "☠");
-      labels.push([`Taglia: ${c.t.name.split(" ")[0]}`, x, y, 13, "#ffd08a", 11]);
-    }
-    // Barrù non ha una tana: sulla mappa restano le sue orme, dalla più vecchia (sbiadita) alla più fresca
-    if (!bossAway(profile, BARRU)) {
-      const trail = barruTrail(MAP, worldTempo(), 7, 7);
-      trail.forEach((s, i) => {
-        const [x, y] = P(s.x, s.z);
-        const a = 0.25 + (0.6 * i) / trail.length;
-        const fx = Math.sin(s.face), fz = Math.cos(s.face);
-        for (const side of [-1, 1]) {
-          g.save();
-          g.translate(x + fz * side * 3 * fs, y - fx * side * 3 * fs);
-          g.rotate(Math.atan2(fz, fx));
-          g.beginPath();
-          g.ellipse(0, 0, 4 * fs, 2.2 * fs, 0, 0, Math.PI * 2);
-          g.fillStyle = `rgba(20,24,32,${a})`;
-          g.fill();
-          g.restore();
-        }
-      });
-      const last = trail[trail.length - 1];
-      const [x, y] = P(last.x, last.z);
-      const rk = bossRankNext(profile, BARRU);
-      pin(x, y, 8, "#cfd8e3", "☠");
-      labels.push([`Orme di Barrù${rk ? ` · ${rankRoman(rk)}` : ""}`, x, y, 13, "#dfe8f3", 11]);
-    }
-    // la carovana in viaggio e la sua prossima sosta
-    {
-      const car = (outside ?? world)?.car;
-      if (car) {
-        const [x, y] = P(car.x, car.z);
-        pin(x, y, 7, car.st === "assalto" ? "#ff6a3a" : "#e0a050", "$");
-        labels.push([car.st === "sosta" ? "Carovana in sosta" : `Carovana → ${REGIONS[car.to]?.name ?? ""}`, x, y, 12, "#f2d6a8", 10]);
-      }
-    }
-    for (const m of MERCHANTS) {
-      const n = MAP.npcs.find((x) => x.id === m.shop);
-      if (!n) continue;
-      const [x, y] = P(n.x + 0.5, n.y + 0.5);
-      pin(x, y, 7, "#5ce1e6", "$");
-      labels.push([SHOPS[m.shop].name, x, y, 13, "#9ff3f5", 10]);
-    }
-    MAP.chests.forEach((c, i) => {
-      if (profile.chests.includes(i)) return;
-      const [x, y] = P(c.x + 0.5, c.y + 0.5);
-      g.fillStyle = "#1a1210";
-      g.fillRect(x - 5, y - 4, 10, 8);
-      g.fillStyle = "#ffd23f";
-      g.fillRect(x - 4, y - 3, 8, 6);
-      g.fillStyle = "#8a5a1a";
-      g.fillRect(x - 4, y - 1, 8, 1);
-      reserve(x, y, 5);
-    });
-    for (const a of MAP.altars) {
-      if (profile.armi.includes(a.arma)) continue;
-      const [x, y] = P(a.x + 0.5, a.y + 0.5);
-      pin(x, y, 6, "#c77dff", "✦");
-    }
-    // pietre del viaggio: azzurre e pulsanti se attive (si toccano per viaggiare), grigie se no
-    for (const st of stones()) {
-      const [x, y] = P(st.x, st.z);
-      const on = profile.pietre.includes(st.name!);
-      if (on) {
-        g.beginPath();
-        g.arc(x, y, (11 + Math.sin(t * 4 + st.x) * 2) * fs, 0, Math.PI * 2);
-        g.strokeStyle = "rgba(94,240,255,0.55)";
-        g.lineWidth = 2;
-        g.stroke();
-      }
-      pin(x, y, 7, on ? "#5ef0ff" : "#6a7078", "◆");
-    }
-    // mondo: Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro
-    for (const m of [...mondo().mapMarks(), ...isole().mapMarks()]) {
-      const [x, y] = P(m.x, m.z);
-      if (m.ring) {
-        g.beginPath();
-        g.arc(x, y, m.ring * k, 0, Math.PI * 2);
-        g.setLineDash([5, 4]);
-        g.strokeStyle = "rgba(255,106,90,0.8)";
-        g.lineWidth = 2;
-        g.stroke();
-        g.setLineDash([]);
-      }
-      pin(x, y, m.r, m.color, m.glyph);
-      // (le isole prima delle altre: accanto ai tasti dello zoom c'è poco posto)
-      if (m.label) labels.splice(m.x > RIVA_X ? 1 : labels.length, 0, [m.label, x, y, 12, m.labelColor ?? "#f2e6c8", 9]);
-    }
-    if (wevent) {
-      const [x, y] = P(wevent.x, wevent.z);
-      g.beginPath();
-      g.arc(x, y, (12 + Math.sin(t * 7) * 3) * fs, 0, Math.PI * 2);
-      g.strokeStyle = "#ff5a8a";
-      g.lineWidth = 3;
-      g.stroke();
-      pin(x, y, 8, "#ff5a8a", "!");
-      labels.unshift([EVENT_NAME[wevent.kind], x, y, 14, "#ff9ab8", 13]);
-    }
-  }
-  // abitanti: "!" missione nuova, "?" da consegnare; nel villaggio anche i loro nomi
+  const fd = festaAt(worldTempo()) ?? festaTomorrow(worldTempo());
+  if (fd) out.push({ id: "festa", cat: "eventi", x: VILLAGE.x + 0.5, z: VILLAGE.y + 0.5, nome: `${festaAt(worldTempo()) ? "Oggi" : "Domani"}: ${fd.name}`, tipo: "Festa in piazza", colore: fd.color, icona: "festa", forma: "rombo", rango: 1, r: 10, pulsa: !!festaAt(worldTempo()) });
   for (const n of MAP.npcs) {
-    if (MERCHANTS.some((m) => m.shop === n.id)) continue;
-    const [x, y] = P(n.x + 0.5, n.y + 0.5);
-    if (x < 0 || y < 0 || x > W || y > H) continue;
+    if (Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) > VILLAGE_R) continue;
     const m = npcMark(profile, n.id);
-    if (m) {
-      pin(x, y, village ? 8 : 6, m === "?" ? "#7dff9a" : "#ffd23f", m);
-      if (village)
-        labels.push([
-          NPCS[n.id]?.name ?? "",
-          x,
-          y,
-          13,
-          m === "?" ? "#9dffb4" : "#ffe27a",
-          11,
-        ]);
-    } else if (village) {
-      g.fillStyle = "#1a1210";
-      g.fillRect(x - 3, y - 3, 6, 6);
-      g.fillStyle = "#c8c0b0";
-      g.fillRect(x - 2, y - 2, 4, 4);
+    const nome = NPCS[n.id]?.name ?? "";
+    out.push(
+      m
+        ? { id: `n-${n.id}`, cat: "missioni", x: n.x + 0.5, z: n.y + 0.5, nome, tipo: m === "?" ? "Ti aspetta per la ricompensa" : "Ha una missione per te", colore: m === "?" ? "#5ad87a" : "#ffc93c", icona: m === "?" ? "domanda" : "esclama", forma: "rombo", rango: 4, r: 8 }
+        : { id: `n-${n.id}`, cat: "luoghi", x: n.x + 0.5, z: n.y + 0.5, nome, tipo: "Abitante", colore: "#c8c0b0", icona: "", forma: "punto", rango: 20, r: 3, segnoDa: 1.7, nomeDa: 2.2 },
+    );
+  }
+  return out;
+}
+
+function segniMondo(): Segno[] {
+  const out: Segno[] = [];
+  const add = (s: Segno) => out.push(s);
+  const pietre = stones();
+  const attiva = (id: string) => profile.pietre.includes(id);
+  // Pietranera: tutto il villaggio in un segno solo (il dettaglio è nell'altra scheda)
+  const fo = festaAt(worldTempo());
+  const inPaese = MAP.npcs.filter((n) => Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) <= VILLAGE_R);
+  const nMiss = inPaese.filter((n) => npcMark(profile, n.id)).length;
+  const casaP = pietre.find((p) => !AVAMPOSTI.some((a) => a.id === p.name) && Math.hypot(p.x - VILLAGE.x, p.z - VILLAGE.y) < VILLAGE_R);
+  add({ id: "villaggio", cat: "avamposti", x: VILLAGE.x + 0.5, z: VILLAGE.y + 0.5, nome: "Pietranera", tipo: "Il villaggio", info: fo ? `oggi ${fo.name}` : nMiss ? `${nMiss} mission${nMiss === 1 ? "e" : "i"} da vedere` : undefined, colore: "#f0b840", icona: "casa", forma: "scudo", rango: 1, r: 12, viaggia: casaP?.name && attiva(casaP.name) ? casaP.name : undefined });
+  if (target) {
+    const q = tracked(profile);
+    add({ id: "obiettivo", cat: "missioni", x: target.x, z: target.z, nome: q?.title ?? "Obiettivo", tipo: "Missione seguita", colore: "#ffc93c", icona: "esclama", forma: "rombo", rango: 0, r: 10, pulsa: true });
+  }
+  if (wevent) add({ id: "evento", cat: "eventi", x: wevent.x, z: wevent.z, nome: EVENT_NAME[wevent.kind], tipo: "Succede adesso", colore: "#ff5a8a", icona: "esclama", forma: "rombo", rango: 2, r: 9, pulsa: true });
+  for (const a of AVAMPOSTI) {
+    const p = pietre.find((q) => q.name === a.id);
+    const on = attiva(a.id);
+    add({ id: `av-${a.id}`, cat: "avamposti", x: p?.x ?? a.x, z: p?.z ?? a.y, nome: a.id === "porto" ? "Porto" : shortShop(a.name), intero: a.name, tipo: "Avamposto alleato", info: on ? "zona sicura" : "pietra da attivare", colore: "#3fc7d8", icona: "tenda", forma: "scudo", rango: 3, spento: !on, viaggia: on ? a.id : undefined });
+  }
+  for (const p of pietre)
+    if (p !== casaP && !AVAMPOSTI.some((a) => a.id === p.name))
+      add({ id: `p-${p.name}`, cat: "avamposti", x: p.x, z: p.z, nome: "Pietra", intero: nomePietra(p.name!), tipo: "Pietra del viaggio", colore: "#3fc7d8", icona: "gemma", forma: "rombo", rango: 4, spento: !attiva(p.name!), viaggia: attiva(p.name!) ? p.name : undefined });
+  const boss = (id: string, x: number, z: number, extra: Partial<Segno> = {}) => {
+    const rk = bossRankNext(profile, id);
+    const nome = ENEMY_BY_ID[id]?.name ?? "Boss";
+    add({ id, cat: "boss", x, z, nome: nome.split(",")[0], intero: nome, tipo: "Boss", info: rk ? `rivincita ${rankRoman(rk)}` : undefined, colore: "#e23a34", icona: "teschio", forma: "tondo", rango: 4, nomeDa: 1.5, ...extra });
+  };
+  for (const [id, l] of Object.entries(LAIRS)) if (!bossAway(profile, id)) boss(id, l.x + 0.5, l.y + 0.5);
+  if (!bossAway(profile, BARRU)) {
+    const trail = barruTrail(MAP, worldTempo(), 7, 7);
+    const l = trail[trail.length - 1];
+    boss(BARRU, l.x, l.z, { nome: "Barrù", tipo: "Boss errante", info: "le orme portano a lui", colore: "#7a88a8", rango: 3.5 });
+  }
+  for (const c of paese().covi()) add({ id: `t-${c.t.name}`, cat: "boss", x: c.x, z: c.y, nome: c.t.name.split(" ")[0], intero: c.t.name, tipo: "Ricercato", info: "taglia di oggi", colore: "#ff9a2a", icona: "bersaglio", forma: "tondo", rango: 5, nomeDa: 1.8 });
+  for (const b of MAP.buildings) {
+    const x = b.x + b.w / 2, z = b.y + b.h / 2;
+    const vivo = !!b.boss && !bossStaysDown(b);
+    if (b.kind === "grotta") add({ id: `e${b.id}`, cat: "grotte", x, z, nome: b.name, tipo: "Grotta", info: vivo ? `boss: ${(ENEMY_BY_ID[b.boss!]?.name ?? "").split(",")[0]}` : b.boss ? "boss sconfitto" : undefined, colore: vivo ? "#d8632e" : "#a07850", icona: "grotta", forma: "quadro", rango: vivo ? 5 : 7, segnoDa: 1.3, nomeDa: 1.8 });
+    else {
+      const t = profile.edifici[String(b.id)];
+      const calma = t !== undefined && profile.tempo - t < RESPAWN_SECS;
+      add({ id: `e${b.id}`, cat: "grotte", x, z, nome: b.name, tipo: b.kind === "chiesa" ? "Chiesa" : b.kind === "torre" ? "Torre" : "Casa abbandonata", info: calma ? "ripulita da poco" : "mostri e bauli", colore: "#7a92b8", icona: b.kind === "torre" ? "torre" : "casa", forma: "quadro", rango: 9, r: 7.5, segnoDa: 1.5, nomeDa: 2.6 });
     }
   }
-  for (const [text, x, y, size, color, off, center, reg] of labels)
-    // il nome del villaggio c'è sempre: se la scritta lunga non sta, resta quella corta
-    if (!label(text, x, y, size, color, off, center, reg ?? -1) && text.startsWith("Pietranera · "))
-      label(text.includes("oggi") ? "Festa oggi!" : "Pietranera", x, y, 15, color, off, center, reg ?? -1);
+  for (const m of MERCHANTS) {
+    const n = MAP.npcs.find((q) => q.id === m.shop);
+    if (n) add({ id: `m-${m.shop}`, cat: "mercanti", x: n.x + 0.5, z: n.y + 0.5, nome: NPCS[m.shop]?.name ?? SHOPS[m.shop].name, intero: SHOPS[m.shop].name, tipo: "Mercante errante", info: "tecnica unica", colore: "#e8c890", icona: "borsa", forma: "tondo", rango: 6, segnoDa: 1.3, nomeDa: 1.8 });
+  }
+  // i mercanti degli avamposti: compaiono avvicinando la mappa, il segno dell'avamposto passa sempre avanti
+  for (const shop of Object.keys(MERCANTI) as MercanteShopId[]) {
+    const d = MERCANTI[shop];
+    const n = MAP.npcs.find((q) => q.id === d.keeper);
+    if (n) add({ id: `m-${shop}`, cat: "mercanti", x: n.x + 0.5, z: n.y + 0.5, nome: NPCS[d.keeper]?.name ?? "", intero: `${NPCS[d.keeper]?.name}: ${d.name}`, ...cosaVende(shop), colore: "#e8c890", icona: shop.startsWith("av-armi-") ? "spada" : "borsa", forma: "tondo", rango: 7, r: 7.5, segnoDa: 1.6, nomeDa: 2.4 });
+  }
+  const car = (outside ?? world)?.car;
+  if (car) add({ id: "carovana", cat: "mercanti", x: car.x, z: car.z, nome: "Carovana", tipo: car.st === "assalto" ? "Sotto attacco!" : "Mercanti in viaggio", info: car.st === "sosta" ? "in sosta" : `verso ${REGIONS[car.to]?.name ?? "…"}`, colore: car.st === "assalto" ? "#ff6a3a" : "#e0a050", icona: "cavallo", forma: "tondo", rango: 6, nomeDa: 1.5, pulsa: car.st === "assalto" });
+  for (const n of MAP.npcs) {
+    if (Math.hypot(n.x - VILLAGE.x, n.y - VILLAGE.y) <= VILLAGE_R) continue;
+    const m = npcMark(profile, n.id);
+    if (m) add({ id: `n-${n.id}`, cat: "missioni", x: n.x + 0.5, z: n.y + 0.5, nome: NPCS[n.id]?.name ?? "", tipo: m === "?" ? "Ti aspetta per la ricompensa" : "Ha una missione per te", colore: m === "?" ? "#5ad87a" : "#ffc93c", icona: m === "?" ? "domanda" : "esclama", forma: "rombo", rango: 5, r: 7.5, segnoDa: 1.4, nomeDa: 2 });
+  }
+  MAP.chests.forEach((c, i) => {
+    if (!profile.chests.includes(i)) add({ id: `f${i}`, cat: "tesori", x: c.x + 0.5, z: c.y + 0.5, nome: "", intero: "Forziere", tipo: "Custodisce un’arma", colore: "#e8b030", icona: "forziere", forma: "rombo", rango: 12, r: 7, segnoDa: 1.8 });
+  });
+  for (const a of MAP.altars)
+    if (!profile.armi.includes(a.arma)) add({ id: `a-${a.arma}`, cat: "tesori", x: a.x + 0.5, z: a.y + 0.5, nome: "", intero: "Altare leggendario", tipo: "Arma leggendaria", colore: "#b87aff", icona: "stella", forma: "rombo", rango: 8, r: 8, segnoDa: 1.4 });
+  for (const l of MAP.landmarks) add({ id: `l-${l.id}`, cat: "luoghi", x: l.x + 0.5, z: l.y + 0.5, nome: l.name, tipo: "Luogo", info: REGIONS[l.region].name, colore: "#a8b87a", icona: "occhio", forma: "tondo", rango: 10, r: 7.5, segnoDa: 1.5, nomeDa: 2.2 });
+  // Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro, isole e barca
+  for (const m of [...mondo().mapMarks(), ...isole().mapMarks()]) {
+    if (m.glyph === "⚓") continue; // il porto è già un avamposto
+    const id = `w-${m.glyph}${m.label ?? ""}${Math.round(m.x)},${Math.round(m.z)}`;
+    const c = { id, x: m.x, z: m.z, nome: m.label ?? "" };
+    if (m.ring) add({ ...c, cat: "tesori", intero: "Mappa del tesoro", tipo: "Scava qui attorno", colore: "#ff6a5a", icona: "bersaglio", forma: "rombo", rango: 6, r: 7, anello: m.ring });
+    else if (m.glyph === "▲") add({ ...c, cat: "grotte", tipo: "Torre senza fine", colore: "#e8c25a", icona: "torre", forma: "quadro", rango: 5, nomeDa: 1.5 });
+    else if (m.glyph === "⛵") add({ ...c, cat: "luoghi", tipo: "La tua barca", colore: "#4aa0b8", icona: "barca", forma: "tondo", rango: 6, nomeDa: 1.5 });
+    else if (m.glyph === "◉") add({ ...c, cat: "luoghi", tipo: "Panorama", colore: "#ffe7a8", icona: "occhio", forma: "tondo", rango: 11, r: 7, segnoDa: 2, nomeDa: 2.8 });
+    else if (m.glyph === "◇") add({ ...c, cat: "luoghi", tipo: "Segreto scoperto", colore: "#9fe7ff", icona: "stella", forma: "tondo", rango: 9, r: 7, segnoDa: 1.8, nomeDa: 2.4 });
+    else add({ ...c, cat: "luoghi", tipo: "Isola", colore: "#d8c078", icona: "onda", forma: "tondo", rango: 5, r: 8 });
+  }
+  return out;
+}
+
+function apriMappa(from?: string) {
+  if (!world) return;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  // in due ognuno viaggia per conto suo
+  const puo = !outside;
+  mapDialog(ui, {
+    terra: () => ({ px: terraCarta(), w: MAP.w, h: MAP.h }),
+    vista: (m) => (m === "mondo" ? { x: 0, y: 0, w: MAP.w, h: MAP.h } : villageBox),
+    zone: zoneMappa(),
+    segni: (m) => {
+      const out = m === "mondo" ? segniMondo() : segniVillaggio();
+      const h = outHero();
+      out.push({ id: "io", cat: "tu", x: h.x, z: h.z, nome: m === "mondo" && Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < VILLAGE_R ? "Tu, a Pietranera" : "Tu", tipo: "Sei qui", colore: "#ffffff", icona: "", forma: "tondo", rango: -2, r: 9 });
+      const ph = outside ? null : partnerHero();
+      if (ph) out.push({ id: "amico", cat: "tu", x: ph.x, z: ph.z, nome: peerName || "Compagno", tipo: "Gioca con te", colore: "#4a9aff", icona: "coppia", forma: "tondo", rango: -1, r: 9 });
+      return out;
+    },
+    io: () => {
+      const h = outHero();
+      return { x: h.x, z: h.z, face: h.face };
+    },
+    orme: () => (bossAway(profile, BARRU) ? [] : barruTrail(MAP, worldTempo(), 7, 7)),
+    notte: isNight,
+    invito: !puo ? undefined : profile.pietre.length > 1 ? "Per viaggiare tocca un avamposto acceso" : "Attiva le pietre degli avamposti per viaggiare",
+    viaggia: puo
+      ? (s, close) => {
+          const p = stones().find((q) => q.name === s.viaggia);
+          if (!p || !world) return;
+          if (p.name === from || Math.hypot(p.x - world.hero.x, p.z - world.hero.z) < 4) return toast("Sei già qui");
+          close();
+          travelTo(p.x, p.z, nomePietra(p.name!));
+        }
+      : undefined,
+    onClose: () => {
+      modal = false;
+    },
+  });
+}
+
+/** Il letto di casa: si sceglie la sveglia e il tempo del mondo salta fin lì (in due vale per tutti e due). */
+function openBed(propId?: number) {
+  if (!world || modal || paused) return;
+  const w = world;
+  const bed = w.props.find((p) => p.id === propId);
+  const adesso = dayPhase() * 24;
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  lettoDialog(ui, adesso, {
+    onClose: () => {
+      modal = false;
+    },
+    dormi: (ora) =>
+      sonno(
+        ui,
+        dayPhase() * 24,
+        ora,
+        () => {
+          profile.tempo = tempoAlle(profile.tempo, ora);
+          if (world === w) w.rest(0, bed?.x, bed?.z);
+        },
+        () => {
+          modal = false;
+          saveWorld();
+          if (hostCoop()) coop!.link.send({ t: "avviso", text: `${myName()} ha dormito: ora sono le ${String(ora).padStart(2, "0")}:00` });
+          toast(`Sono le ${String(ora).padStart(2, "0")}:00. Squadra riposata e in piena salute`, 3.5, "#9fe7ff");
+        },
+      ),
+  });
 }
 
 /** Il calendario: stagioni, feste, quando e dove (dalla targhetta accanto alla minimappa). */
@@ -3348,19 +3172,7 @@ function openCalendar() {
 
 function openMap() {
   if (!world || modal || paused) return;
-  modal = true;
-  freezeInput();
-  mapDialog(ui, {
-    draw: drawWorldMap,
-    tap: (mode, x, y, close) => mapTap(mode, x, y, close),
-    banner:
-      !outside && !coop && profile.pietre.length > 1
-        ? "Tocca una pietra azzurra per viaggiare"
-        : undefined,
-    onClose: () => {
-      modal = false;
-    },
-  });
+  apriMappa();
 }
 
 function openJournal() {
@@ -3392,6 +3204,7 @@ function whereName(): string {
   if (tw) return `Torre dell’Infinito, piano ${tw.floor}`;
   if (outside) return insideBld ? insideBld.name : houseOwner === "mia" ? "Casa mia" : "Casa di un amico";
   if (!world) return "";
+  if (avamposto) return avamposto.name;
   return REGIONS[region ?? regionOf(MAP, world.hero.x, world.hero.z)]?.name ?? "";
 }
 
@@ -4100,9 +3913,7 @@ function openBoard() {
   modal = true;
   freezeInput();
   let up = 0;
-  // la ricompensa è di chi l'ha guadagnata: in due non si conta fra le monete raccolte insieme
-  const paga = (before: number, xp: number) => {
-    coinsSeen += profile.coins - before;
+  const paga = (_before: number, xp: number) => {
     up += grantXp(profile, xp);
     saveProfile(profile);
   };
@@ -4245,10 +4056,27 @@ function openGear() {
 
 // ───────────────────────── viaggio rapido ─────────────────────────
 
-/** Le pietre del viaggio del mondo (una per regione), col nome della regione in `name`. */
+/** Le pietre del viaggio del mondo: una in piazza e una per avamposto (il suo id in `name`). */
 const stones = () =>
   (outside ?? world)?.props.filter((p) => p.kind === "pietra" && p.name) ?? [];
-let mapK = 1;
+
+/** L'avamposto alleato in cui si trova la squadra (null fuori). */
+let avamposto: AvampostoDef | null = null;
+const avampostoVisto = new Map<string, number>();
+/** Entrando in un avamposto: nome e «Zona sicura», nello stesso cartello delle regioni. */
+function avampostoTick(x: number, z: number) {
+  const a = avampostoAt(MAP, x, z);
+  if (a === avamposto) return;
+  // sul confine non si va avanti e indietro: per uscire bisogna fare due passi fuori
+  if (!a && avamposto && distanza(avamposto, x, z) < 1.2) return;
+  avamposto = a;
+  if (!a) return;
+  if (clock - (avampostoVisto.get(a.id) ?? -99) > 20) {
+    regionIntro(a.name, "Zona sicura");
+    play("arrivo");
+  }
+  avampostoVisto.set(a.id, clock);
+}
 
 function stonesTick() {
   if (!world || outside) return;
@@ -4265,62 +4093,21 @@ function stonesTick() {
       k: "testo",
       x: p.x,
       z: p.z,
-      text: "Pietra del viaggio attivata",
+      text: nomePietra(p.name),
       color: "#9ff8ff",
     });
     play("pietra");
     hud.flash(
-      `Pietra di ${REGIONS[p.name as RegionId]?.name ?? p.name} attivata: toccala sulla mappa per tornarci`,
-      "ult",
+      "Pietra del viaggio attivata: toccala sulla mappa per tornarci",
+      "ult stretto",
     );
     saveProfile(profile);
   }
 }
 
-/** Tocco sulla mappa del mondo: se è su una pietra attiva (non quella dove sei) ci si viaggia. */
-function mapTap(
-  mode: MapMode,
-  x: number,
-  y: number,
-  close: () => void,
-  from?: string,
-): boolean {
-  if (mode !== "mondo" || !world || outside || coop) return false;
-  const reach = Math.max(2.5, 22 / mapK);
-  let best: (typeof world.props)[number] | null = null;
-  let bd = reach;
-  for (const p of stones()) {
-    if (!profile.pietre.includes(p.name!)) continue;
-    const d = Math.hypot(p.x - x, p.z - y);
-    if (d < bd) ((bd = d), (best = p));
-  }
-  if (!best) return false;
-  if (
-    best.name === from ||
-    Math.hypot(best.x - world.hero.x, best.z - world.hero.z) < 4
-  ) {
-    toast("Sei già qui");
-    return true;
-  }
-  close();
-  travelTo(best.x, best.z, REGIONS[best.name as RegionId]?.name ?? "");
-  return true;
-}
-
 function openTravel(from?: string) {
   if (!world || modal || paused || outside) return;
-  modal = true;
-  freezeInput();
-  hud.hideHint();
-  mapDialog(ui, {
-    draw: drawWorldMap,
-    banner:
-      profile.pietre.length > 1
-        ? "Tocca una pietra azzurra per viaggiare"
-        : "Attiva altre pietre nelle regioni per viaggiare",
-    tap: (mode, x, y, close) => mapTap(mode, x, y, close, from),
-    onClose: () => (modal = false),
-  });
+  apriMappa(from);
 }
 
 /** Il viaggio: colonna di luce e rune, lampo bianco, e si riappare accanto all'altra pietra. */
@@ -4494,6 +4281,8 @@ function eventTick(dt: number) {
     const z = h.z + Math.sin(a) * d;
     if (x < 3 || z < 3 || x > MAP.w - 3 || z > MAP.h - 3) continue;
     if (regionOf(MAP, x, z) !== r || !w.walkable(x, z, 0.9)) continue;
+    // gli incontri restano fuori vista dagli avamposti
+    if (piuVicino(x, z).d < 9) continue;
     spawnEvent(x, z, r);
     return;
   }
@@ -4810,7 +4599,11 @@ function nearWater(x: number, z: number) {
 function startFishing(scelto?: string) {
   if (!world || modal) return;
   const reg = region ?? regionOf(MAP, world.hero.x, world.hero.z);
-  const fish = scelto ?? seasonFish(seasonAt(worldTempo()), reg, rollFish(reg, Math.random), Math.random);
+  // l'esca migliore del sacchetto si usa da sola: meno attesa, zona più larga e, se è una lucciola, pesci più rari
+  const esca = usaEsca(profile);
+  const tira = () => seasonFish(seasonAt(worldTempo()), reg, rollFish(reg, Math.random), Math.random);
+  const fish = scelto ?? (esca.raro ? piuRaro(tira(), tira()) : tira());
+  if (esca.esca) saveProfile(profile);
   // il peso si decide prima: un pesce grosso tira di più e la zona verde è più stretta
   const kg = rollWeight(fish, Math.random);
   modal = true;
@@ -4818,7 +4611,9 @@ function startFishing(scelto?: string) {
   hud.hideHint();
   fishingGame(ui, {
     fish,
-    window: fishWindow(fish, kg),
+    window: Math.min(0.42, fishWindow(fish, kg) * esca.zona),
+    attesa: esca.attesa,
+    esca: esca.esca ? `all’amo: ${esca.esca.name} (ne restano ${quanteEsche(profile, esca.esca.id)})` : undefined,
     big: sizeK(fish, kg),
     largo: !!world.hero.nave,
     done: (ok) => {
@@ -5076,7 +4871,7 @@ function worldTick(dt: number) {
     chestT = 0;
     refreshChests(world);
   }
-  if (outside && tower) {
+  if (outside && (tower || guestTower)) {
     // nella torre: niente regioni né NPC; si esce dalla pausa o cadendo
     nearNpc = null;
     return;
@@ -5127,8 +4922,7 @@ function worldTick(dt: number) {
   // il portone della Torre dell'Infinito
   if (!nearNpc && world.input.use && !world.nearProp() && towerDoorNear()) {
     world.input.use = false;
-    if (coop?.role === "guest") toast("La Torre la apre chi ospita: chiediglielo!", 3);
-    else openTowerGate();
+    openTowerGate();
     return;
   }
   // mondo: scavare sulla croce di una mappa del tesoro (prima della pesca)
@@ -5193,7 +4987,8 @@ function worldTick(dt: number) {
     const def = REGIONS[r];
     const recent = clock - (announced.get(r) ?? -99) < 20;
     announced.set(r, clock);
-    if (!recent)
+    // dentro un avamposto parla il suo cartello, non quello della regione
+    if (!recent && !avampostoAt(MAP, h.x, h.z))
       regionIntro(
         def.name,
         r === "mare"
@@ -5204,6 +4999,7 @@ function worldTick(dt: number) {
       );
     if (!first && !recent) play("arrivo");
   }
+  avampostoTick(h.x, h.z);
   pickMusic();
   skyTick();
   stonesTick();
@@ -5301,12 +5097,12 @@ function hudInfo() {
         ? houseOwner === "mia"
           ? "Casa tua"
           : "Casa del tuo amico"
-        : (isole().luogo()?.name ?? r.name),
+        : (avamposto?.name ?? isole().luogo()?.name ?? r.name),
     tier: tower || guestTower
       ? (tower ?? guestTower)!.floor
       : insideBld
       ? insideBld.tier
-      : outside || !r.enemies.length
+      : outside || avamposto || !r.enemies.length
         ? 0
         : (isole().luogo()?.tier ?? (region === "mare" ? 0 : r.tier)),
     fame: profile.fame,
@@ -5385,13 +5181,14 @@ function pauseMenu() {
   };
   const imprese = trophiesReady(profile).length;
   const suono = () => (profile.sound ? "acceso" : "spento");
-  const inDue: VocePausa[] = [];
-  if (coop) inDue.push({ icona: "👥", nome: "Scambia", sotto: `con ${peerName || "l’amico"}`, fai: via(() => scambio().open()) });
-  if (coop && !tower)
+  const rich = amici.r.richieste.length;
+  const inDue: VocePausa[] = [{ icona: "👥", nome: "Amici", sotto: rich ? `${rich} da accettare` : "invita e gioca", acceso: rich > 0, fai: via(() => openAmici()) }];
+  if (coop) inDue.push({ icona: "🎴", nome: "Scambia", sotto: `con ${peerName || "l’amico"}`, fai: via(() => scambio().open()) });
+  if (coop && !tower && !guestTower)
     inDue.push({
       icona: "⚡",
       nome: "Duello",
-      sotto: "sfida amichevole",
+      sotto: "sfida",
       fai: via(() => {
         if (coop?.role === "guest") {
           coop.link.send({ t: "duello" });
@@ -5433,7 +5230,8 @@ function pauseMenu() {
     },
   ];
   if (inDue.length) gruppi.push({ titolo: "In due", voci: inDue });
-  if (tower) gruppi.push({ titolo: "Torre", voci: [{ icona: "♜", nome: "Esci", sotto: `dal piano ${tower.floor}`, fai: via(() => exitTower()) }] });
+  const piano = tower ?? guestTower;
+  if (piano) gruppi.push({ titolo: "Torre", voci: [{ icona: "♜", nome: "Esci", sotto: `dal piano ${piano.floor}`, fai: via(() => (tower ? exitTower() : exitHouse())) }] });
   pausaDialog(ui, {
     data: calendarLine(worldTempo()),
     nota: coop ? "In due il mondo va avanti: la tua squadra resta ferma e al riparo finché non riprendi." : undefined,
@@ -5597,6 +5395,11 @@ function handleEvents(events: GameEvent[]) {
           const id = e.id;
           setTimeout(() => p2EnterAlone({ bld: id }), 0);
         }
+    // lontani nello stesso mondo: qui solo quello che succede dalle nostre parti
+    if (coop.role === "host" && world.p2) {
+      const miei = eventiMiei(events, world.hero, world.p2.hero, false);
+      if (miei !== events) events.splice(0, events.length, ...miei);
+    }
     // in due ognuno vede tutti gli effetti, ma le scritte e gli oggetti della squadra solo se sono suoi
     const mineIsP2 = coop.role === "guest";
     for (let i = events.length - 1; i >= 0; i--) {
@@ -5608,7 +5411,16 @@ function handleEvents(events: GameEvent[]) {
     }
   }
   view.consume(events);
+  // i colpi dell'amico si vedono, ma non fermano né fanno vibrare il nostro schermo
+  let fermo = hitStop;
+  let altrui = false;
+  const vibra = (p: number | number[]) => {
+    if (settings.vibrate && !altrui) navigator.vibrate?.(p);
+  };
   for (const e of events) {
+    if (altrui) hitStop = fermo;
+    fermo = hitStop;
+    altrui = !!coop && !!(e as { p2?: boolean }).p2 !== (coop.role === "guest");
     if (e.k === "suono") {
       play(e.s);
     } else if (e.k === "colpo") {
@@ -5627,10 +5439,10 @@ function handleEvents(events: GameEvent[]) {
       if (!coop) slowMo = Math.max(slowMo, e.t);
     } else if (e.k === "esecuzione") {
       hitStop = Math.max(hitStop, 0.1);
-      if (settings.vibrate) navigator.vibrate?.([40, 30, 80]);
+      vibra([40, 30, 80]);
     } else if (e.k === "parata") {
       hitStop = Math.max(hitStop, e.perfect ? 0.12 : 0.04);
-      if (settings.vibrate) navigator.vibrate?.(e.perfect ? [30, 30, 60] : 20);
+      vibra(e.perfect ? [30, 30, 60] : 20);
     } else if (e.k === "unico-colpo") hitStop = Math.max(hitStop, 0.08);
     else if (
       e.k === "rilascio" &&
@@ -5644,7 +5456,7 @@ function handleEvents(events: GameEvent[]) {
       const u = world.units.find((x) => x.id === e.id);
       const d = u?.pet ? PET_BY_ID[u.pet.sp] : null;
       if (d) hud.flash(`${e.name} è diventato ${d.evoName}!`, "ult");
-      if (settings.vibrate) navigator.vibrate?.([30, 40, 90]);
+      vibra([30, 40, 90]);
     }
     else if (e.k === "gigante") giantNews(e);
     else if (e.k === "carovana") caravanNews(e);
@@ -5653,6 +5465,7 @@ function handleEvents(events: GameEvent[]) {
       hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
     else if (e.k === "uccisione") {
       lite.kills++;
+      if (coop?.role === "guest") profile.kills++;
       // i piatti "di gloria" danno più esperienza dai mostri
       const up = grantXp(profile, e.xp * (1 + xpBonus(world.needs.boosts)));
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
@@ -5667,7 +5480,12 @@ function handleEvents(events: GameEvent[]) {
         night: atNight,
       });
       if (e.boss && guestTower && !tower) {
+        const t = guestTower;
         hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
+        play("vittoria");
+        guardianDown(towerRec(), t.floor);
+        toast(`Da ora puoi ripartire dal piano ${t.floor + 1}`, 4, "#ffd166");
+        setTimeout(() => openChest(`torre:${t.seed}:${t.floor}:custode`, guardianChestTier(t.floor), "Scrigno del Custode", true), 1600);
       } else if (e.boss && tower) {
         hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
         play("vittoria");
@@ -5718,7 +5536,7 @@ function handleEvents(events: GameEvent[]) {
       applyFame(up);
     } else if (e.k === "forziere") {
       if (tower) towerChest(e.idx);
-      else lootChest(e.idx);
+      else if (!guestTower) lootChest(e.idx);
     }
     // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
     else if (e.k === "casa") setTimeout(enterHouse, 0);
@@ -5752,6 +5570,7 @@ function handleEvents(events: GameEvent[]) {
         else if (e.what === "albo") openBestiary();
         else if (e.what === "fondatori") openSotto();
         else if (e.what === "discesa" && insideBld) vaiSotto(insideBld.id + 1);
+        else if (e.what === "letto") openBed(e.propId);
         else if (e.what === "targa") openTarga(e.name ?? "");
         else if (e.what === "stanza") saveWorld();
         else if (e.what === "freccette") openInnGames();
@@ -5773,7 +5592,6 @@ let coop: { role: "host" | "guest"; link: Link } | null = null;
 let coopUi: { close: () => void; status: (t: string) => void } | null = null;
 let snapT = 0;
 let sendT = 0;
-let coinsSeen = 0;
 let hostEvents: GameEvent[] = [];
 /** chi ospita: manda solo i cambiamenti (e ogni tanto tutto); si azzera quando l'amico cambia mondo */
 const packer = new SnapPacker();
@@ -5823,22 +5641,17 @@ function mySpecs(): SlotSpec[] {
   });
 }
 
-function openCoop() {
-  fixTeam(profile);
-  if (!profile.team.length) return toast("Prima trova una squadra nelle buste");
-  if (coop) endCoop();
-  coopUi = coopDialog(ui, {
-    name: profile.nome ?? "",
-    setName: (n) => {
-      profile.nome = n;
-      saveProfile(profile);
-    },
-    waiting: scambio().sospesi(),
-    host: async (shown, fail) => {
+/** Apre il mondo a un amico: `shown` riceve il codice della partita, il risultato annulla l'attesa. */
+async function ospita(shown: (code: string) => void, fail: (msg: string) => void): Promise<() => void> {
       const h = await hostGame((link) => {
         coop = { role: "host", link };
-        link.onMsg = (m) => conMondoPronto(m.t === "ciao", () => onHostMsg(m));
+        coopAmico = null;
+        link.onMsg = (m) => {
+          if (m.t === "ciao" && !world && !entrando && !inAttesa.length && (lobby || invito)) return amicoInLobby(m);
+          conMondoPronto(m.t === "ciao", () => onHostMsg(m));
+        };
         link.onWobble = (lost) => {
+          if (lobby) return;
           // l'amico non risponde: la sua squadra resta ferma e al riparo finché torna
           const pw = p2World();
           if (pw?.p2) {
@@ -5870,22 +5683,35 @@ function openCoop() {
           coop = null;
           scambio().lost();
           paese().lost();
+          if (lobby) return fineLobby(`${peerName} ha lasciato la lobby`);
           hud.flash("L’altro giocatore è uscito dalla partita", "bad");
         };
         coopUi?.status("Collegati! Si parte…");
       }, fail);
       shown(h.code);
       return h.cancel;
-    },
-    join: async (code, fail) => {
+    }
+
+/** Prima di andare nel mondo di un altro si esce da torre, casa e grotte del proprio (e si salva). */
+function esciDaTutto() {
+  if (coop) endCoop();
+  if (tower) exitTower();
+  if (outside) exitHouse();
+  saveWorld();
+}
+
+async function unisciti(code: string, fail: (msg: string) => void) {
       try {
         const link = await joinGame(code);
+        esciDaTutto();
         coop = { role: "guest", link };
+        coopAmico = null;
         guestStarted = false;
         guestFlashed = false;
         snapQ = [];
         link.onMsg = (m) => conMondoPronto(m.t === "benvenuto", () => onGuestMsg(m));
         link.onWobble = (lost) => {
+          if (lobby) return;
           if (lost) {
             scambio().lost();
             paese().lost();
@@ -5902,22 +5728,276 @@ function openCoop() {
           coop = null;
           scambio().lost();
           paese().lost();
+          if (lobby) return fineLobby(`${peerName} ha chiuso la lobby`);
           if (was && world) {
             leaveWorld();
             toast("La partita in due è finita: l’ospite è uscito");
           }
         };
-        link.send({
-          t: "ciao",
-          team: mySpecs(),
-          name: myName(),
-          pet: activePetSpec(profile),
-        });
+        mandaCiao(link);
         coopUi?.status("Collegati! Aspetto il mondo dell’amico…");
       } catch (e) {
         fail((e as Error).message);
       }
+    }
+
+// ───────────────────────── lobby ─────────────────────────
+
+/** Collegati ma ancora nel menu: si vede l'eroe dell'altro e, quando chi ospita parte, si entra in due. */
+type Ciao = Extract<Msg, { t: "ciao" }>;
+let lobby: { ruolo: "host" | "guest"; suo: SlotSpec | null; ciao: Ciao | null; mio: string } | null = null;
+
+const firmaMia = () => JSON.stringify([mySpecs(), myName(), activePetSpec(profile)]);
+
+function mandaCiao(link: Link) {
+  link.send({
+    t: "ciao",
+    team: mySpecs(),
+    name: myName(),
+    pet: activePetSpec(profile),
+    zaino: { potions: profile.potions, hunger: profile.hunger, thirst: profile.thirst },
+  });
+}
+
+/** l'eroe in uso dell'altro giocatore, vestito e armato come sul suo telefono */
+function eroeAmico() {
+  const s = lobby?.suo;
+  const def = s && typeof s.id === "string" ? HERO_BY_ID[s.id] : undefined;
+  if (!s || !def) return null;
+  return {
+    nome: peerName,
+    def,
+    skin: typeof s.skin === "string" ? s.skin : "base",
+    arma: typeof s.arma === "string" ? s.arma : undefined,
+    gear: s.hideGear || !Array.isArray(s.gear) ? [] : s.gear.map((g) => GEAR_BY_ID[g]).filter(Boolean),
+  };
+}
+
+function mostraLobby() {
+  amiciUi?.refresh();
+  if (screen === "hub" && !world && !entrando) show("hub");
+}
+
+/** Chi ospita: l'amico è arrivato (o ha cambiato eroe) mentre si è nel menu. */
+function amicoInLobby(m: Ciao) {
+  if (invito) {
+    clearTimeout(invito.timer);
+    coopAmico = invito.codice;
+    invito = null;
+  }
+  const nuova = !lobby;
+  peerName = cleanName(m.name) || "Amico";
+  lobby = { ruolo: "host", suo: m.team?.[0] ?? null, ciao: m, mio: firmaMia() };
+  coop?.link.send({ t: "lobby", name: myName(), team: mySpecs().slice(0, 1) });
+  if (nuova) {
+    amiciUi?.close();
+    play("arrivo");
+  }
+  mostraLobby();
+}
+
+/** Il mondo di chi ospita è partito: l'amico della lobby entra. */
+function partiInsieme() {
+  if (lobby?.ruolo !== "host" || !world) return;
+  const m = lobby.ciao;
+  lobby = null;
+  if (m && coop) onHostMsg(m);
+}
+
+function fineLobby(testo?: string) {
+  lobby = null;
+  coopAmico = null;
+  if (testo) toast(testo);
+  mostraLobby();
+}
+
+// eroe, skin, armi o armature cambiate nel menu: l'altro le vede subito
+setInterval(() => {
+  if (!lobby || !coop || world) return;
+  const f = firmaMia();
+  if (f === lobby.mio) return;
+  lobby.mio = f;
+  if (lobby.ruolo === "guest") mandaCiao(coop.link);
+  else coop.link.send({ t: "lobby", name: myName(), team: mySpecs().slice(0, 1) });
+}, 1000);
+
+// ───────────────────────── amici ─────────────────────────
+
+/** l'amico (codice di 4 cifre) con cui si sta giocando, se è arrivato da un invito */
+let coopAmico: string | null = null;
+let amiciUi: ReturnType<typeof amiciDialog> | null = null;
+/** invito mandato: la partita è aperta e aspetta solo lui */
+let invito: { codice: string; annulla: () => void; timer: number } | null = null;
+/** a chi ho chiesto di entrare, e quando: se dice di sì si entra senza un'altra domanda */
+let chiesto: { codice: string; t: number } | null = null;
+const amici = new Amici(caricaRubrica(), {
+  presenza: () => {
+    const id = (world ? profile.team[world.active] : undefined) ?? profile.team[0] ?? "";
+    return {
+      nome: myName(),
+      eroe: id,
+      skin: profile.heroes[id]?.skin ?? "base",
+      fama: profile.fame,
+      dove: coop ? "indue" : world ? "mondo" : "menu",
+      luogo: !world || coop ? "" : tower ? "Torre dell’Infinito" : outside ? (insideBld?.name ?? "in casa") : region ? REGIONS[region].name : "",
+    };
+  },
+  cambia: () => amiciUi?.refresh(),
+  evento: (e) => onAmici(e),
+});
+// chi ha già usato gli Amici torna visibile appena apre il gioco
+if (amici.r.codice) setTimeout(() => amici.accendi(), 2500);
+
+const nomeAmico = (c: string) => amici.r.lista.find((a) => a.codice === c)?.nome || "L’amico";
+
+function chiudiInvito(avvisa: boolean) {
+  if (!invito) return;
+  const i = invito;
+  invito = null;
+  clearTimeout(i.timer);
+  i.annulla();
+  if (avvisa) amici.di(i.codice, "annulla");
+  amiciUi?.refresh();
+}
+
+function invitaAmico(codice: string, subito = false) {
+  if (coop) return toast("State già giocando in due");
+  fixTeam(profile);
+  if (!profile.team.length) return toast("Prima trova una squadra nelle buste");
+  chiudiInvito(true);
+  const mio = (invito = { codice, annulla: () => {}, timer: 0 });
+  const male = (msg: string) => {
+    if (invito !== mio) return;
+    chiudiInvito(false);
+    toast(msg);
+  };
+  mio.timer = window.setTimeout(() => {
+    if (invito !== mio) return;
+    chiudiInvito(true);
+    toast(`${nomeAmico(codice)} non ha risposto`);
+  }, 60000);
+  void ospita((partita) => {
+    if (invito !== mio) return;
+    if (!amici.invita(codice, partita, subito)) return male(`${nomeAmico(codice)} non è più online`);
+    if (world) toast(subito ? `${nomeAmico(codice)} sta arrivando…` : `Invito mandato a ${nomeAmico(codice)}`);
+  }, male)
+    .then((annulla) => {
+      // annullato mentre la partita si preparava: si chiude subito
+      if (invito === mio) mio.annulla = annulla;
+      else if (!coop) annulla();
+    })
+    .catch(() => male("Non riesco ad aprire la partita. Riprova."));
+}
+
+function chiediEntrata(codice: string) {
+  if (coop) return toast("State già giocando in due");
+  if (!amici.di(codice, "chiedi")) return toast(`${nomeAmico(codice)} non è più online`);
+  chiesto = { codice, t: Date.now() };
+  toast(`Ho chiesto a ${nomeAmico(codice)} di entrare`);
+}
+
+function accettaInvito(codice: string, partita: string) {
+  fixTeam(profile);
+  if (!profile.team.length) return toast("Prima trova una squadra nelle buste");
+  chiudiInvito(true);
+  amiciUi?.close();
+  toast(`Mi collego con ${nomeAmico(codice)}…`);
+  void unisciti(partita, (msg) => toast(msg)).then(() => {
+    if (coop?.role === "guest") coopAmico = codice;
+  });
+}
+
+/** domande arrivate mentre c'è una finestra aperta: si mostrano appena si chiude */
+let domande: (() => void)[] = [];
+setInterval(() => {
+  if (domande.length && !document.querySelector(".am-avviso") && (amiciUi || (!finestraAperta() && !modal && !entrando))) domande.shift()!();
+}, 400);
+
+function onAmici(e: Evento) {
+  const { codice, nome } = e;
+  if (e.k === "online") toast(`${nome} è online`);
+  else if (e.k === "accettata") toast(`${nome} ha accettato la tua amicizia!`);
+  else if (e.k === "rifiutata") toast("La tua richiesta di amicizia non è stata accettata");
+  else if (e.k === "richiesta") {
+    toast(`${nome} vuole diventare tuo amico: guarda in Amici`);
+    if (screen === "hub" && !world) hubScreen(menuRoot, app);
+  } else if (e.k === "declinato" || e.k === "impegnato") {
+    const perInvito = invito?.codice === codice;
+    if (perInvito) chiudiInvito(false);
+    if (chiesto?.codice === codice) chiesto = null;
+    toast(e.k === "impegnato" ? `${nome} sta già giocando in due` : `${nome} dice: non ora`);
+  } else if (e.k === "annullato") {
+    domande = [];
+    if (avvisoDi === codice) avviso?.via();
+  } else if (e.k === "chiede") {
+    if (coop || invito) return void amici.di(codice, "occupato");
+    const t = Date.now();
+    domande.push(() => {
+      if (Date.now() - t > 40000) return;
+      avvisoDi = codice;
+      avviso = avvisoAmici(`${nome} vuole entrare`, { t: "Fai entrare", f: () => invitaAmico(codice, true) }, { t: "Non ora", f: () => void amici.di(codice, "no") });
+    });
+  } else if (e.k === "invito") {
+    if (coop) return void amici.di(codice, "occupato");
+    if (chiesto?.codice === codice && Date.now() - chiesto.t < 90000 && e.subito) {
+      chiesto = null;
+      return accettaInvito(codice, e.partita);
+    }
+    const t = Date.now();
+    domande.push(() => {
+      if (Date.now() - t > 55000) return;
+      avvisoDi = codice;
+      avviso = avvisoAmici(`${nome} ti invita a giocare`, { t: "Entra", f: () => accettaInvito(codice, e.partita) }, { t: "Non ora", f: () => void amici.di(codice, "no") });
+    });
+  }
+}
+let avviso: { via(): void } | null = null;
+let avvisoDi = "";
+
+function openAmici() {
+  if (amiciUi || (world && modal)) return;
+  amici.accendi();
+  amici.cerca();
+  if (world) {
+    modal = true;
+    freezeInput();
+  }
+  amiciUi = amiciDialog(ui, amici, {
+    nome: profile.nome ?? "",
+    setNome: (n) => {
+      if (profile.nome === n) return;
+      profile.nome = n;
+      saveProfile(profile);
     },
+    insieme: () => (coop ? coopAmico : null),
+    invitato: () => invito?.codice ?? null,
+    inLobby: () => !!lobby,
+    pieno: () => !!coop,
+    invita: (c) => invitaAmico(c),
+    chiedi: chiediEntrata,
+    annulla: () => chiudiInvito(true),
+    toast,
+    onClose: () => {
+      amiciUi = null;
+      if (world) modal = false;
+      else if (screen === "hub") hubScreen(menuRoot, app);
+    },
+  });
+}
+
+function openCoop() {
+  fixTeam(profile);
+  if (!profile.team.length) return toast("Prima trova una squadra nelle buste");
+  if (coop) endCoop();
+  coopUi = coopDialog(ui, {
+    name: profile.nome ?? "",
+    setName: (n) => {
+      profile.nome = n;
+      saveProfile(profile);
+    },
+    waiting: scambio().sospesi(),
+    host: ospita,
+    join: unisciti,
   });
 }
 
@@ -5945,6 +6025,7 @@ function endCoop() {
   scambio().lost();
   paese().lost();
   c.link.close();
+  if (lobby) fineLobby();
   world?.removePlayer2();
   if (outside) {
     outside.removePlayer2(true);
@@ -5975,13 +6056,29 @@ function onHostMsg(m: Msg) {
     coopUi = null;
     if (!world) startWorld();
     if (!world) return;
-    if (outside) exitHouse();
+    if (invito) {
+      clearTimeout(invito.timer);
+      coopAmico = invito.codice;
+      invito = null;
+    }
+    amiciUi?.close();
     dropP2Room();
     world.removePlayer2(true);
-    world.addPlayer2(m.team.map(slotFromSpec));
+    // chi ospita è in casa, in una grotta o nella torre: resta dov'è, l'amico arriva nel mondo aperto
+    const aperto = outside ?? world;
+    aperto.removePlayer2(true);
+    aperto.addPlayer2(m.team.map(slotFromSpec));
+    if (outside) hideHost(outside);
     // il compagno di chi si unisce: lo fa vivere chi ospita
-    if (world.p2) spawnPet(world, world.p2.team, petSpecOf(m.pet));
-    coinsSeen = profile.coins + world.coins;
+    if (aperto.p2) {
+      spawnPet(aperto, aperto.p2.team, petSpecOf(m.pet));
+      // pozioni, fame e sete sono quelle del suo salvataggio
+      const n01 = (v: unknown, max: number, def: number) => (typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(max, v)) : def);
+      aperto.p2.run.potions = Math.round(n01(m.zaino?.potions, MAX_POTIONS, 2));
+      const nd = aperto.needsOf(aperto.p2.team);
+      nd.hunger = n01(m.zaino?.hunger, 100, 100);
+      nd.thirst = n01(m.zaino?.thirst, 100, 100);
+    }
     netReset();
     lastNet = null;
     peerName = cleanName(m.name) || "Giocatore 2";
@@ -6000,6 +6097,7 @@ function onHostMsg(m: Msg) {
   } else if (m.t === "comandi" && p2World()) {
     const i = p2World()!.p2!.input;
     const n = m.i;
+    p2World()!.p2!.autoAim = m.mira !== false;
     i.mx = n.mx;
     i.mz = n.mz;
     i.attack = n.attack;
@@ -6026,12 +6124,13 @@ function onHostMsg(m: Msg) {
   } else if (m.t === "usa" && p2World()) {
     p2World()!.useItemP2(m.id);
   } else if (m.t === "pozioni" && p2World()) {
-    // l'amico ha trovato pozioni in un suo baule: le pozioni rosse sono in comune
-    run &&
-      (run.potions = Math.min(
-        MAX_POTIONS,
-        run.potions + Math.max(0, Math.min(3, m.n | 0)),
-      ));
+    // l'amico ha trovato, comprato o usato pozioni sul suo telefono: ognuno ha le sue
+    const z = p2World()!.p2!.run;
+    z.potions = Math.max(0, Math.min(MAX_POTIONS, z.potions + (m.n | 0)));
+  } else if (m.t === "cura" && p2World()) {
+    p2World()!.curaP2();
+  } else if (m.t === "sali") {
+    p2ClimbTower(m.floor | 0);
   } else if (m.t === "pausa" && p2World()) {
     // l'amico è in un menu: il mondo va avanti, la sua squadra resta ferma e al riparo
     const pw = p2World()!;
@@ -6089,8 +6188,13 @@ function hostTick(dt: number) {
     lastNet = net;
     netReset();
   }
-  for (const e of net.events) hostEvents.push(e);
+  // lontani nello stesso mondo: all'amico solo quello che succede dalle sue parti
+  const suoi = split ? net.events : eventiMiei(net.events, net.p2!.hero, net.hero, true);
+  for (const e of suoi) hostEvents.push(e);
   if (split) splitEvents(net);
+  p2TowerTick(dt);
+  // è appena passato a un altro mondo: lo stato nuovo parte dal prossimo giro
+  if (!net.p2) return;
   // l'amico da solo ha ripulito un edificio
   const rb = p2Room?.bld;
   if (rb && profile.edifici[String(rb.id)] === undefined && p2Room!.w.enemiesLeft() === 0) {
@@ -6100,14 +6204,12 @@ function hostTick(dt: number) {
   snapT += dt;
   if (snapT < 0.05) return;
   snapT = 0;
-  const total = profile.coins + world.coins + (split ? net.coins : 0);
-  const gained = Math.max(0, total - coinsSeen);
-  coinsSeen = total;
+  // le monete dell'amico sono solo le sue: quello che guadagna o spende chi ospita non lo tocca
+  const gained = Math.floor(net.p2.coins);
   // separati: l'eroe di chi ospita (rimasto sulla soglia) non si vede
   // rete lenta: questo stato si salta (gli effetti restano in coda per il prossimo)
   if (coop.link.busy) {
     if (hostEvents.length > 300) hostEvents.splice(0, hostEvents.length - 300);
-    coinsSeen -= gained;
     return;
   }
   const s = packer.pack(
@@ -6120,14 +6222,26 @@ function hostTick(dt: number) {
   );
   hostEvents = [];
   // non è partito: il prossimo sarà intero (le monete si riprovano)
-  if (s && !coop.link.send({ t: "stato", s })) {
-    packer.reset();
-    coinsSeen -= gained;
-  }
+  if (s && !coop.link.send({ t: "stato", s })) packer.reset();
+  else net.p2.coins -= gained;
 }
 
 function onGuestMsg(m: Msg) {
-  if (m.t === "benvenuto") {
+  if (m.t === "lobby") {
+    // chi ospita è nel menu: ci si ritrova lì, con i personaggi uno accanto all'altro
+    peerName = cleanName(m.name) || "Amico";
+    const nuova = !lobby;
+    lobby = { ruolo: "guest", suo: m.team?.[0] ?? null, ciao: null, mio: lobby?.mio ?? firmaMia() };
+    coopUi?.close();
+    coopUi = null;
+    if (world) leaveWorld(true);
+    else mostraLobby();
+    if (nuova) play("arrivo");
+  } else if (m.t === "parte") {
+    // si carica nello stesso momento: quando il mondo dell'amico è pronto si entra subito
+    if (!world && !view.pronta(MAP)) void entra(() => {});
+  } else if (m.t === "benvenuto") {
+    lobby = null;
     peerName = cleanName(m.name) || "Giocatore 1";
     coopUi?.close();
     coopUi = null;
@@ -6168,7 +6282,7 @@ function onGuestMsg(m: Msg) {
       snapQ = [];
       return;
     }
-    guestEnterTower(m.floor | 0, m.seed >>> 0);
+    guestEnterTower(m.floor | 0, m.seed >>> 0, m.su === true);
   } else if (m.t === "fuori") {
     if (outside) guestLeaveHouse();
     snapQ = [];
@@ -6191,9 +6305,11 @@ function startGuestWorld() {
   fixTeam(profile);
   goLandscape();
   run = newRunState();
+  run.potions = potViste = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
   world = new World(MAP, teamSlots(), randomSeed(), run, {
     bossesDown: lairsDown(),
     chestsLooted: profile.chests,
+    needs: newNeeds(profile.hunger, profile.thirst),
   });
   world.autoAim = settings.autoTarget;
   world.units = world.units.filter((u) => u.kind === "eroe");
@@ -6284,7 +6400,9 @@ function guestApply(raw: string): boolean {
     // mondo nuovo: servono le unità intere
     if (!s.key) askResync();
   }
+  mandaPozioni();
   const r = applySnap(world, s);
+  potViste = run!.potions;
   if (r.missing) askResync();
   if (s.sky) {
     hostTempo = s.sky.tempo;
@@ -6311,15 +6429,37 @@ function guestApply(raw: string): boolean {
   const down = s.respawn > 0;
   if (down && !wasDown)
     hud.flash(
-      "La tua squadra è a terra: torni in piedi tra pochi secondi",
+      "La tua squadra è a terra: ti rialzi tra pochi secondi",
       "bad",
     );
   wasDown = down;
   return true;
 }
 
+/** pozioni come le ha chi ospita all'ultimo stato: se qui ne sono comparse o sparite, glielo si dice */
+let potViste = 0;
+function mandaPozioni() {
+  if (!run || run.potions === potViste) return;
+  coop?.link.send({ t: "pozioni", n: run.potions - potViste });
+  potViste = run.potions;
+}
+
+/** Curati da qualcuno (Mirta, la locanda): se siamo ospiti lo si fa sapere a chi muove il mondo. */
+function curaMia() {
+  if (coop?.role === "guest") coop.link.send({ t: "cura" });
+  else world?.restoreTeam();
+}
+
+/** I due giocatori sono nello stesso posto e a portata di vista. */
+function vicini(): boolean {
+  const a = world?.hero;
+  const b = partnerHero();
+  return !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) <= INSIEME;
+}
+
 function guestTick(dt: number) {
   if (!world || !coop) return;
+  const prima = { w: world, x: world.hero.x, z: world.hero.z };
   if (snapQ.length) {
     // tutti gli stati arrivati, in ordine: sono cambiamenti, saltarne uno lascerebbe buchi
     const q = snapQ;
@@ -6343,6 +6483,11 @@ function guestTick(dt: number) {
     askResync();
   }
   smoothMirror(world, dt);
+  // un salto lungo (pietra del viaggio, risveglio): la camera ci va subito, senza attraversare la mappa
+  if (prima.w === world && Math.hypot(world.hero.x - prima.x, world.hero.z - prima.z) > 9) {
+    view.snapCamera(world.hero.x, world.hero.z);
+    region = null;
+  }
   // i bauli di chi si è unito: aperti o chiusi secondo il suo salvataggio, non quello di chi ospita
   chestT += dt;
   if (chestT > 1) {
@@ -6360,7 +6505,7 @@ function guestTick(dt: number) {
     sendT = 0;
     const i = world.input;
     if (i.use && !guestPays()) i.use = false;
-    coop.link.send({ t: "comandi", i: { ...i } });
+    coop.link.send({ t: "comandi", i: { ...i }, mira: settings.autoTarget });
     // i tasti premuti una volta sono partiti: non si ripetono
     i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = i.dodge = false;
     delete i.barca;
@@ -6452,7 +6597,7 @@ function paese(): Paese {
     rain: () => (weather === "pioggia" || weather === "temporale") && region === "villaggio" && !outside,
     save: () => saveWorld(),
     store: () => saveProfile(profile),
-    own: (d) => (coinsSeen += d),
+    own: () => {},
     toast,
     flash: (t, c) => hud.flash(t, c),
     ensureDaily: () => (profile.daily = ensureDaily(profile.daily, today(), profile.fame)),
@@ -6489,11 +6634,7 @@ function isole(): Isole {
     },
     addCoins: (n) => {
       if (coop?.role === "guest" || !world) profile.coins += n;
-      else {
-        // il bottino delle isole è di chi lo trova: non si divide con l'amico
-        world.coins += n;
-        if (coop) coinsSeen += n;
-      }
+      else world.coins += n;
     },
     addItem: (id, n) => addItem(profile.inv, id, n),
     grantWeapon: (id) => grantWeapon(ARMA_BY_ID[id]),
@@ -6512,7 +6653,8 @@ function isole(): Isole {
     },
     carta: () => {
       isoleObj!.colora(mapPx, mapFull);
-      miniBlit.key = bigBlit.key = "";
+      miniBlit.key = "";
+      cartaPx = null;
     },
   });
   isoleObj.colora(mapPx, mapFull);
@@ -6544,8 +6686,7 @@ function scambio(): Scambio {
       hud.hideHint();
     },
     flush: () => saveWorld(),
-    // le monete raccolte da chi ospita vanno a tutti e due: quelle di uno scambio no
-    coins: (d) => (coinsSeen += d),
+    coins: () => {},
     toast,
     done: (peer, dato, ricevuto) => {
       const c = diaryNow();
@@ -6587,7 +6728,8 @@ let fermoTra = 0;
 let fermoPer = 0;
 /** rallentatore dopo parate e schivate perfette ed esecuzioni (solo da soli: in due il tempo è di tutti) */
 let slowMo = 0;
-const STEP = 1 / 60;
+const STEP = PASSO;
+const fluido = new Fluido();
 // in due il mondo dell'amico non si ferma mai (anche se è separato da quello di chi ospita)
 const hostCoop = () => coop?.role === "host" && !!p2World();
 let loopErr = 0;
@@ -6606,11 +6748,13 @@ function loop(now: number) {
       snapQ = [];
       askResync();
     }
+  } finally {
+    fluido.rimetti();
   }
 }
 function frame(now: number) {
   // `slowmo` serve solo ai test nel browser per guardare un colpo al rallentatore
-  const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)) * debug.slowmo;
+  const dt = pulisci(Math.min(0.1, Math.max(0, (now - lastT) / 1000))) * debug.slowmo;
   lastT = now;
   const live = !!world && !paused && !modal;
   if (fermoTra > 0 && live && (fermoTra -= dt) <= 0) {
@@ -6620,7 +6764,7 @@ function frame(now: number) {
   if (world && run && live) {
     hud.update(dt, world, hudInfo());
     worldTick(dt);
-  }
+  } else if (world && run && hostCoop()) profile.tempo += dt; // chi ospita è in un menu: per l'amico il tempo passa lo stesso
   if (world && run && coop?.role === "guest") {
     // il secondo giocatore non fa girare il mondo: lo riceve dall'ospite e manda i suoi comandi
     guestTick(dt);
@@ -6633,7 +6777,11 @@ function frame(now: number) {
       world.input.sprint = world.input.block = false;
       world.sheltered.add(world.team);
     } else world.sheltered.delete(world.team);
-    if (hitStop > 0) hitStop -= dt;
+    // in due il mondo non si ferma mai ai colpi: il fermo-immagine è solo nelle animazioni di chi colpisce
+    if (hostCoop()) {
+      if (hitStop > 0) hitStop -= dt;
+      acc += dt;
+    } else if (hitStop > 0) hitStop -= dt;
     else if (slowMo > 0) {
       slowMo -= dt;
       // entra e esce morbido: più lento a metà
@@ -6641,7 +6789,12 @@ function frame(now: number) {
     } else acc += dt;
     let n = 0;
     const split = splitWorld();
-    while (acc >= STEP && n < 6) {
+    while (acc >= STEP - 1e-6 && n < 6) {
+      // prima dell'ultimo passo si segna dove sta tutto: il disegno scorre fra i due punti
+      if (acc < STEP * 2 - 1e-6) {
+        const { x, z } = world.hero;
+        fluido.segna(world.units.filter((u) => Math.abs(u.x - x) + Math.abs(u.z - z) < 45), world.projectiles);
+      }
       world.step(STEP);
       split?.step(STEP);
       acc -= STEP;
@@ -6672,6 +6825,7 @@ function frame(now: number) {
   if (!world && !entrando && screen === "hub" && !modal && now > menuDa + 500 && !document.querySelector(".opening")) view.prepara(MAP, Math.max(5, Math.min(32, dt * 350)));
   // sotto la schermata di caricamento il menu non si vede: niente disegno, tutto il tempo al mondo
   if (entrando && !world) return;
+  fluido.mostra(world && coop?.role !== "guest" ? Math.max(0, Math.min(1, acc / STEP)) : 1);
   view.frame(live || coop || story.cine || view.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
@@ -6736,6 +6890,8 @@ document.addEventListener("visibilitychange", () => {
     if (!modal) pauseMenu();
   }
   suspendAudio(document.hidden);
+  // di nuovo in primo piano: si riguarda chi c'è fra gli amici
+  if (!document.hidden) setTimeout(() => amici.cerca(), 3000);
 });
 
 applySettings();
@@ -6763,6 +6919,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
 // Per i test nel browser
 Object.assign(window, {
   __cripta: {
+    amici,
     get world() {
       return world;
     },
@@ -6793,6 +6950,7 @@ Object.assign(window, {
       return coop;
     },
     openCoop,
+    openAmici,
     get caricando() {
       return entrando;
     },

@@ -165,10 +165,11 @@ describe('casa da arredare', () => {
 });
 
 describe('mondo e salvataggi', () => {
-  it('una pietra del viaggio per regione e la bacheca nel villaggio', () => {
+  it('una pietra del viaggio per avamposto (le regioni comprese), una in piazza, e la bacheca nel villaggio', () => {
     const m = overworld();
     const stones = m.props.filter((p) => p.kind === 'pietra');
-    expect(new Set(stones.map((p) => p.name))).toEqual(new Set(Object.keys(REGIONS).filter((r) => r !== 'mare')));
+    expect(new Set(stones.map((p) => p.name))).toEqual(new Set([...Object.keys(REGIONS).filter((r) => r !== 'mare'), 'porto', 'valico', 'sudest', 'sudovest']));
+    expect(stones.length).toBe(13);
     expect(m.props.some((p) => p.kind === 'bacheca')).toBe(true);
     expect(m.npcs.some((n) => n.id === 'falegname')).toBe(true);
   });

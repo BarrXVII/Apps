@@ -162,6 +162,17 @@ for (const [nome, d] of Object.entries(elenco)) {
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
     if (x1 < 0) return { w: 0, h: 0, ox: 0, oy: 0 };
+    // le scintille isolate ai bordi allargherebbero il riquadro di molto per pochi pixel: si lasciano fuori
+    let lit = 0, persi = 0;
+    for (const v of px) if (v) lit++;
+    const max = lit * (d.perdi ?? 0.035), S = 6, conta = (ax, ay, bx, by) => { let n = 0; for (let y = Math.max(ay, y0); y <= Math.min(by, y1); y++) for (let x = Math.max(ax, x0); x <= Math.min(bx, x1); x++) if (px[y * w + x]) n++; return n; };
+    for (;;) {
+      const lati = [[conta(x0, y0, x0 + S - 1, y1), y1 - y0], [conta(x1 - S + 1, y0, x1, y1), y1 - y0], [conta(x0, y0, x1, y0 + S - 1), x1 - x0], [conta(x0, y1 - S + 1, x1, y1), x1 - x0]].map(([n, l], i) => ({ n, q: n / (l + 8), i })).sort((a, b) => a.q - b.q);
+      const l = lati[0];
+      if (persi + l.n > max || x1 - x0 < 3 * S || y1 - y0 < 3 * S) break;
+      persi += l.n;
+      if (l.i === 0) x0 += S; else if (l.i === 1) x1 -= S; else if (l.i === 2) y0 += S; else y1 -= S;
+    }
     const q = { w: x1 - x0 + 1, h: y1 - y0 + 1, ox: x0 - M - OX, oy: y0 - M - OY };
     q.px = new Uint8Array(q.w * q.h);
     for (let y = 0; y < q.h; y++) q.px.set(px.subarray((y0 + y) * w + x0, (y0 + y) * w + x0 + q.w), y * q.w);
@@ -187,6 +198,7 @@ for (const [nome, d] of Object.entries(elenco)) {
 }
 
 // un effetto sta tutto in una pagina; i gruppi restano vicini
+for (const e of fatti) if (e.area > 420000) console.log('GRANDE', e.nome, (e.area / 1024) | 0, 'K', e.quadri.length);
 const pagine = [];
 const ordine = [...fatti].sort((a, b) => (a.gruppo < b.gruppo ? -1 : a.gruppo > b.gruppo ? 1 : b.area - a.area));
 for (const e of ordine) {

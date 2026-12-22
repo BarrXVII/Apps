@@ -7,6 +7,7 @@ import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from '.
 import type { HouseShop } from './shops';
 import { VEDETTA_SIDE, type Watchtower } from './vedetta';
 import { conMare, type Mare } from './mare';
+import { conAvamposti, type AvampostoPosto } from './avamposti';
 import { STALLIERE, placeStable, type Stable } from './stalla';
 
 /** settima mappa: ancora 1,3 per lato (più spazio in ogni regione, villaggio più grande) */
@@ -49,6 +50,8 @@ export const O = {
   MENHIR: 16,
   /** pietre, conchiglie e palme delle isole: blocca il passo, la disegna render/isole.ts */
   MENHIR_MARE: 17,
+  /** cinta, tende e tutto ciò che sta in piedi negli avamposti: li disegna render/avamposti.ts */
+  AVAMPOSTO: 18,
   DECOR: 20,
   CESPUGLIO: 20,
   FIORI: 21,
@@ -250,6 +253,8 @@ export interface OverworldData extends DungeonData {
   watchtower: Watchtower;
   /** il mare e le isole (solo nella mappa intera, quella di `overworld()`) */
   mare?: Mare;
+  /** gli avamposti alleati (solo nella mappa intera) */
+  avamposti?: AvampostoPosto[];
   /** la stalla delle cavalcature, col cortile e lo stalliere */
   stalla: Stable;
   /** l'orto condiviso accanto alla piazza: recinto, letti da coltivare e cancelletto (vedi orto.ts) */
@@ -278,6 +283,26 @@ const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7
 export const VILLAGE = { x: 211, y: 240 };
 const sc = (v: number) => Math.round(v * S);
 export const VILLAGE_R = 56;
+
+/** Oggetti tondi e pieni del mondo aperto (raggio): ci si gira intorno, non ci si passa attraverso. */
+export const TONDI: Partial<Record<PropSpot['kind'], number>> = { fontana: 0.86, pozzo: 0.55, incudine: 0.4 };
+
+const tilesGente = new WeakMap<OverworldData, Uint8Array>();
+/** Le caselle come le vede chi passeggia: attorno alla fontana si gira largo, senza sfiorare la vasca. */
+export function caselleGente(d: OverworldData): Uint8Array {
+  let t = tilesGente.get(d);
+  if (!t) {
+    t = Uint8Array.from(d.tiles);
+    for (const p of d.props) {
+      const r = TONDI[p.kind];
+      if (!r) continue;
+      const q = r > 0.7 ? 1 : 0;
+      for (let y = p.y - q; y <= p.y + q; y++) for (let x = p.x - q; x <= p.x + q; x++) t[y * d.w + x] = WALL;
+    }
+    tilesGente.set(d, t);
+  }
+  return t;
+}
 /** Alberi e rocce: ingombrano più di una casella, quindi due di loro non stanno mai vicini. */
 export const SOLID_NATURE = new Set<number>([O.QUERCIA, O.ABETE, O.SECCO, O.ROCCIA, O.CACTUS, O.PINO_NEVE, O.GHIACCIOLO, O.FUNGO_GIGANTE]);
 export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> = {
@@ -349,7 +374,7 @@ let cached: OverworldData | null = null;
 
 /** La mappa è sempre la stessa: la si genera una volta sola. */
 export function overworld(): OverworldData {
-  return (cached ??= conMare(generateOverworld()));
+  return (cached ??= conAvamposti(conMare(generateOverworld())));
 }
 
 export function generateOverworld(): OverworldData {

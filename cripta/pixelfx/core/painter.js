@@ -2,7 +2,7 @@
 // blended) and `light` (additive glow, composited on top). Effects draw in local coordinates around their
 // origin; the painter places, mirrors and rotates them, so an effect never needs to know where it is.
 
-import { clamp } from "./math.js";
+import { clamp, modo } from "./math.js";
 import { hex } from "./color.js";
 import { rasterText, textWidth, FONTS } from "./font.js";
 
@@ -253,6 +253,8 @@ export class Painter {
   // ---- light
   /** Radial glow into the light buffer: k at the center, falling to 0 at radius r. */
   glow(x, y, r, c, k = 0.5) {
+    // Cripta: senza parti a terra anche i grandi aloni si attenuano (nel gioco diventerebbero veli)
+    if (!modo.terra && r > 56) k *= 0.25;
     if (r < 1 || k <= 0.004) return;
     const cx = this.toX(x, y), cy = this.toY(x, y);
     const x0 = Math.floor(cx - r), x1 = Math.ceil(cx + r), y0 = Math.floor(cy - r), y1 = Math.ceil(cy + r);

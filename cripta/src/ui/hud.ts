@@ -907,7 +907,7 @@ export class Hud {
       this.useBtn.hidden = false;
       const name = near.kind === 'altare' && near.variant ? near.variant : near.kind;
       const label = w.propLabel(near);
-      const shown = near.kind === 'altare' ? 'Altare' : (near.kind === 'sedia' || near.kind === 'targa' || near.kind === 'bacheca' || near.kind === 'discesa') && near.name ? near.name : PROP_INFO[near.kind].name;
+      const shown = near.kind === 'altare' ? 'Altare' : (near.kind === 'sedia' || near.kind === 'letto' || near.kind === 'targa' || near.kind === 'bacheca' || near.kind === 'discesa') && near.name ? near.name : PROP_INFO[near.kind].name;
       if (this.useText.textContent !== label || this.useName.textContent !== shown) {
         this.useText.textContent = label;
         this.useName.textContent = shown;
@@ -1081,9 +1081,9 @@ export class Hud {
       }
       this.fixed = placed;
     }
-    // i nomi si guardano a ogni fotogramma (sono conti e basta); segno della missione e numeri uno sì e
-    // uno no: quelli vanno misurati, e misurare costa
-    this.turno ^= 1;
+    // i nomi si guardano a ogni fotogramma (sono conti e basta); segno della missione e numeri uno
+    // su tre: quelli vanno misurati, e misurare costa
+    this.turno = (this.turno + 1) % 3;
     // nomi sopra NPC e botteghe: i più vicini al centro dello schermo vincono
     const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label, .shop-label')).filter((e) => !e.hidden);
     const cx = window.innerWidth / 2;

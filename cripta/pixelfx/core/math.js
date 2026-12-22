@@ -150,3 +150,6 @@ export function loopNoise(phase, radius = 1, seed = 0) {
   const a = phase * TAU;
   return noise2(Math.cos(a) * radius + 50, Math.sin(a) * radius + 50, seed);
 }
+
+/** Cripta: `modo.terra` spento = niente anelli a terra e aloni larghi, li disegna il gioco nella prospettiva vera. */
+export const modo = { terra: true };
