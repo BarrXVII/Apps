@@ -145,6 +145,10 @@ export function pelleDi(skin: string, tinte: readonly Tinta[]) {
  * La testa: davanti i punti sono fitti (ci si scolpiscono orbite, zigomi e mento e ci si dipingono
  * ombre e guance: niente ritagli sovrapposti), dietro sono radi perché li coprono i capelli.
  */
+/** Piega della bocca a riposo. In gioco si guarda dall'alto e una bocca piatta pare un broncio:
+ *  chi non è severo di suo (piega negativa) tiene gli angoli un filo su. */
+const riposo = (sr = 0.012) => (sr < 0 ? sr : Math.max(0.04, sr));
+
 export function testaUmana(k: Kit, R: number, rows: readonly Riga[], skin: string, tinte: readonly Tinta[], luce: (y: number) => number, rel?: (x: number, y: number) => number, m0?: MatOpt) {
   const az: number[] = [];
   const A = 24;
@@ -723,7 +727,7 @@ function faceOf(k: Kit, head: THREE.Group, o: FaceOpt): Viso {
     gote: false,
     liscio: true,
     espr: esprDi(o.id),
-    bocca: o.masked ? undefined : { y: F.boy ?? -0.49, w: F.bw ?? 0.21, t: F.lt ?? 0.045, sorriso: (F.sr ?? 0.012) + (ride ? 0.02 : 0), aperta: F.ap ?? 0 },
+    bocca: o.masked ? undefined : { y: F.boy ?? -0.49, w: F.bw ?? 0.21, t: F.lt ?? 0.045, sorriso: riposo(F.sr) + (ride ? 0.02 : 0), aperta: F.ap ?? 0 },
   });
   head.add(viso.gruppo);
   if (face.has('cicatrice')) {
