@@ -71,6 +71,31 @@ export function weapon(k: Kit, w: Weapon, s: Skin): THREE.Object3D {
       g.add(k.loft([{ p: [-0.198, -0.58, 0], w: 0.07, d: 0.07, n: 5 }, { p: [-0.208, -0.58, 0], w: 0.066, d: 0.066, n: 5 }], '#d8dee8', METAL, { seg: 8, side: X, a: 0.001, b: 0.001 }));
       return g;
     }
+    case 'serratura': {
+      // Maglio di Ottone: la cassa di una serratura, con la toppa accesa sulle due facce, i chiavistelli che
+      // sporgono ai lati (sono loro che battono) e l'arco del lucchetto in cima; manico a canna di chiave
+      const OT = '#c08038', CH = '#e8b460', SC = '#5e3a1c', M = { metal: 0.5, rough: 0.42 }, L = { metal: 0.65, rough: 0.3 }, luce = s.glow ?? '#8fe8ff';
+      const X: V3 = [0, 1, 0], y = -0.6;
+      const g = group(asta(k, 0.1, -0.5, 0.03), k.loft([{ p: [0, -0.42, 0], w: 0.036 }, { p: [0, -0.5, 0], w: 0.052, l: 1.1 }], CH, L, { seg: 8, a: 0.002, b: 0.002 }));
+      g.add(at(k.mesh(new THREE.TorusGeometry(0.04, 0.012, 5, 10), CH, L), 0, 0.135, 0));
+      // cassa bombata col bordo ribattuto
+      g.add(k.loft([{ p: [0, y, -0.078], w: 0.128, d: 0.128, n: 4, l: 0.9 }, { p: [0, y, -0.06], w: 0.145, d: 0.145, n: 4 }, { p: [0, y, 0.06], w: 0.145, d: 0.145, n: 4 }, { p: [0, y, 0.078], w: 0.128, d: 0.128, n: 4, l: 1.12 }], OT, M, { seg: 12, a: 0.002, b: 0.002 }));
+      g.add(k.loft([{ p: [0, y, -0.02], w: 0.154, d: 0.154, n: 4 }, { p: [0, y, 0.02], w: 0.154, d: 0.154, n: 4 }], SC, M, { seg: 12, a: 0.002, b: 0.002 }));
+      for (const q of [-1, 1]) {
+        // mascherina tonda, toppa di luce e quattro ribattini
+        g.add(k.loft([{ p: [0, y, q * 0.072], w: 0.088 }, { p: [0, y, q * 0.09], w: 0.08, l: 1.15 }], CH, L, { seg: 14, a: 0.001, b: 0.001 }));
+        g.add(k.loft([{ p: [0, y + 0.022, q * 0.084], w: 0.031 }, { p: [0, y + 0.022, q * 0.096], w: 0.028 }], luce, { emissive: luce, ei: 1.5 }, { seg: 9, a: 0.001, b: 0.001 }));
+        g.add(k.loft([{ p: [0, y + 0.015, q * 0.09], w: 0.012, d: 0.005 }, { p: [0, y - 0.052, q * 0.09], w: 0.026, d: 0.005 }], luce, { emissive: luce, ei: 1.5 }, { seg: 4, a: 0.001, b: 0.001 }));
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) g.add(at(k.sph(0.013, CH, L, 5), sx * 0.097, y + sy * 0.097, q * 0.078));
+        // chiavistelli: gola scura, corpo squadrato, muso smussato e lucido
+        g.add(k.loft([{ p: [q * 0.13, y, 0], w: 0.074, d: 0.062, n: 4, l: 0.7 }, { p: [q * 0.165, y, 0], w: 0.066, d: 0.056, n: 4, l: 0.8 }], SC, M, { seg: 8, side: X, a: 0.001, b: 0.001 }));
+        g.add(k.loft([{ p: [q * 0.16, y, 0], w: 0.09, d: 0.07, n: 5, l: 0.92 }, { p: [q * 0.235, y, 0], w: 0.094, d: 0.073, n: 5, l: 1.05 }, { p: [q * 0.26, y, 0], w: 0.08, d: 0.06, n: 5, l: 1.25 }], CH, L, { seg: 8, side: X, a: 0.002, b: 0.002 }));
+      }
+      // l'arco del lucchetto, oltre la testa
+      g.add(limb(k, [[-0.082, y - 0.12, 0], [-0.088, y - 0.2, 0], [-0.05, y - 0.262, 0], [0, y - 0.282, 0], [0.05, y - 0.262, 0], [0.088, y - 0.2, 0], [0.082, y - 0.12, 0]], [0.024, 0.024, 0.023, 0.023, 0.023, 0.024, 0.024], '#cfc6b4', { n: 12, seg: 7, m: L }));
+      for (const q of [-1, 1]) g.add(k.loft([{ p: [q * 0.083, y - 0.125, 0], w: 0.037 }, { p: [q * 0.084, y - 0.155, 0], w: 0.034, l: 1.15 }], CH, L, { seg: 8, a: 0.001, b: 0.001 }));
+      return g;
+    }
     case 'arco': {
       // arco ricurvo: i flettenti si assottigliano, si piegano avanti e tornano indietro fino alla corda
       const g = new THREE.Group();

@@ -12,7 +12,7 @@ import { CHAINS } from '../src/game/story';
 import { DAY_SECS } from '../src/game/calendar';
 import { custodeFase, custodeSpecial } from '../src/game/custode';
 import { Rng } from '../src/game/rng';
-import type { Unit, Zone } from '../src/game/combat';
+import { World, makeSlot, newRunState, type Unit, type Zone } from '../src/game/combat';
 
 const MAP = overworld();
 const pianta = (giro: number, n: number, mostri = true, giu = false) => generateInterior(storyBuilding(MAP, sottoId(giro, n))!, mostri, giu);
@@ -69,6 +69,60 @@ describe('le piante', () => {
     expect(v.spawns).toEqual([]);
     expect(v.boss).toBe(false);
     expect(d.props.some((p) => p.kind === 'fonte')).toBe(true);
+  });
+});
+
+describe('i campioni non si incastrano', () => {
+  it('da ogni punto della loro stanza, attorno alle colonne, raggiungono l’eroe', () => {
+    for (const n of [1, 2, 3])
+      for (const giro of [0, 7]) {
+        const d = pianta(giro, n), g = SOTTO[n - 1].guardia!, st = d.sotto!.stanze.find((r) => r.ruolo === 'sigillo')!;
+        const w = new World(d, [makeSlot('bruno', 3, 'base', undefined, { fame: 7 })], 5, newRunState());
+        const u = w.units.find((x) => x.defId === g.enemy && x.team === 'mostri')!;
+        w.units = w.units.filter((x) => x === u || x.team === 'eroi');
+        w.makeElite(u, g.forza, g.trait, g.name);
+        const p: [number, number][] = [];
+        for (const y of [st.y + 1, st.y + 2.5, st.y + st.h / 2, st.y + st.h - 2.5, st.y + st.h - 1]) for (const x of [st.x + 1, st.x + 4, st.x + st.w - 1]) p.push([x, y]);
+        for (const [ax, ay] of p)
+          for (const [bx, by] of p) {
+            if (Math.hypot(ax - bx, ay - by) < 4) continue;
+            const s = w.spotNear(ax, ay, u.r), h = w.spotNear(bx, by, 0.4);
+            u.x = s.x, u.z = s.z, u.awake = true, u.state = 'idle', u.stun = 0;
+            w.zones = [];
+            let vicino = 99;
+            for (let i = 0; i < 300 && vicino > 2.7; i++) {
+              w.hero.x = h.x, w.hero.z = h.z, w.hero.hp = w.hero.maxHp;
+              w.step(1 / 30);
+              w.events.length = 0;
+              vicino = Math.hypot(u.x - h.x, u.z - h.z);
+            }
+            expect(vicino, `piano ${n} giro ${giro}: da ${ax},${ay} a ${bx},${by}, fermo in ${u.x.toFixed(2)},${u.z.toFixed(2)}`).toBeLessThanOrEqual(2.7);
+          }
+      }
+  });
+});
+
+describe('Ottone non si pianta dietro le colonne', () => {
+  it('con l’eroe al riparo di una colonna, da ogni lato, lo raggiunge', () => {
+    const d = pianta(3, 4);
+    const w = new World(d, [makeSlot('bruno', 5, 'base', undefined, { fame: 21 })], 5, newRunState());
+    const u = w.units.find((x) => x.defId === CUSTODE)!;
+    for (const [cx, cy] of [[9.5, 9.5], [20.5, 9.5], [9.5, 19.5], [20.5, 19.5]])
+      for (let a = 0; a < 8; a++) {
+        const c = Math.cos((a * Math.PI) / 4), s = Math.sin((a * Math.PI) / 4);
+        const h = w.spotNear(cx + c * 1.4, cy + s * 1.4, 0.4), b = w.spotNear(cx - c * 3.4, cy - s * 3.4, u.r);
+        if (Math.hypot(b.x - 15, b.z - 14.5) > 8.2) continue; // lì c'è la parete
+        u.x = b.x, u.z = b.z, u.awake = true, u.state = 'idle', u.stun = 0;
+        let vicino = 99;
+        for (let i = 0; i < 360 && vicino > 4; i++) {
+          w.hero.x = h.x, w.hero.z = h.z, w.hero.hp = w.hero.maxHp, u.aiT = 9;
+          w.step(1 / 30);
+          w.zones = [];
+          w.events.length = 0;
+          vicino = Math.hypot(u.x - h.x, u.z - h.z);
+        }
+        expect(vicino, `colonna ${cx},${cy} lato ${a}, fermo in ${u.x.toFixed(2)},${u.z.toFixed(2)}`).toBeLessThanOrEqual(4);
+      }
   });
 });
 

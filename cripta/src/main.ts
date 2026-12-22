@@ -1504,7 +1504,7 @@ function makeBuilding(b: Building, from: World, pieno = false): { w: World; data
   const posto = g && data.spawns.find((s) => s.room === SALA_SIGILLO);
   if (posto) {
     const u = w.units.find((x) => x.defId === g.enemy && Math.hypot(x.x - posto.x - 0.5, x.z - posto.y - 0.5) < 0.6);
-    if (u) w.makeElite(u, 3.2, g.trait, g.name);
+    if (u) w.makeElite(u, g.forza, g.trait, g.name);
   }
   refreshChests(w);
   return { w, data, enemies: withEnemies };

@@ -200,6 +200,7 @@ export function shade(c: string, f: number) {
 
 const WEAPON_STYLE: Record<Weapon, AttackStyle> = {
   martello: 'schianto',
+  serratura: 'schianto',
   arco: 'tiro',
   'spada-scudo': 'fendente',
   'bastone-fiori': 'incanto',
