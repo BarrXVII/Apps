@@ -29,6 +29,7 @@ import {
   type RunState,
   type Unit,
 } from "./game/combat";
+import { Fluido, PASSO, pulisci } from "./game/ritmo";
 import { HEROES, heroById } from "./game/heroes";
 import {
   LAIRS,
@@ -6402,7 +6403,8 @@ let acc = 0;
 let hitStop = 0;
 /** rallentatore dopo parate e schivate perfette ed esecuzioni (solo da soli: in due il tempo è di tutti) */
 let slowMo = 0;
-const STEP = 1 / 60;
+const STEP = PASSO;
+const fluido = new Fluido();
 // in due il mondo dell'amico non si ferma mai (anche se è separato da quello di chi ospita)
 const hostCoop = () => coop?.role === "host" && !!p2World();
 let loopErr = 0;
@@ -6421,11 +6423,13 @@ function loop(now: number) {
       snapQ = [];
       askResync();
     }
+  } finally {
+    fluido.rimetti();
   }
 }
 function frame(now: number) {
   // `slowmo` serve solo ai test nel browser per guardare un colpo al rallentatore
-  const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)) * debug.slowmo;
+  const dt = pulisci(Math.min(0.1, Math.max(0, (now - lastT) / 1000))) * debug.slowmo;
   lastT = now;
   const live = !!world && !paused && !modal;
   if (world && run && live) {
@@ -6456,7 +6460,12 @@ function frame(now: number) {
     } else acc += dt;
     let n = 0;
     const split = splitWorld();
-    while (acc >= STEP && n < 6) {
+    while (acc >= STEP - 1e-6 && n < 6) {
+      // prima dell'ultimo passo si segna dove sta tutto: il disegno scorre fra i due punti
+      if (acc < STEP * 2 - 1e-6) {
+        const { x, z } = world.hero;
+        fluido.segna(world.units.filter((u) => Math.abs(u.x - x) + Math.abs(u.z - z) < 45), world.projectiles);
+      }
       world.step(STEP);
       split?.step(STEP);
       acc -= STEP;
@@ -6487,6 +6496,7 @@ function frame(now: number) {
   if (!world && !entrando && screen === "hub" && !modal && now > menuDa + 500 && !document.querySelector(".opening")) view.prepara(MAP, Math.max(5, Math.min(32, dt * 350)));
   // sotto la schermata di caricamento il menu non si vede: niente disegno, tutto il tempo al mondo
   if (entrando && !world) return;
+  fluido.mostra(world && coop?.role !== "guest" ? Math.max(0, Math.min(1, acc / STEP)) : 1);
   view.frame(live || coop || story.cine || view.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");

@@ -172,7 +172,11 @@ const petKeyOf = (u: Unit) => `${u.pet?.sp}|${u.pet?.acc ?? ''}|${u.pet?.evo ? 1
 const PET_FX_COLOR: Record<string, string> = Object.fromEntries(PETS.map((p) => [p.id, p.fxColor]));
 /** eroi e abitanti un po' più grandi dei mostri comuni, così si leggono meglio */
 const HERO_SCALE = 1.18;
-const TORCH_LIGHTS = 5;
+const TORCH_LIGHTS = 3;
+/** modelli di mostri tenuti da parte quando escono dallo schermo: il prossimo uguale è già pronto */
+const MAX_SCORTA = 28;
+/** millesimi per fotogramma da spendere al massimo in modelli nuovi */
+const MS_MODELLI = 3;
 
 function at3<T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T {
   o.position.set(x, y, z);
@@ -1014,6 +1018,7 @@ export class GameView {
       this.dropExtras(v);
     }
     this.units.clear();
+    this.svuotaScorta();
     for (const o of this.projs.values()) disposeTree(o);
     this.projs.clear();
     for (const o of this.zones.values()) disposeTree(o);
@@ -1063,6 +1068,25 @@ export class GameView {
       (v.ribbon.mesh.material as THREE.Material).dispose();
       v.ribbon = undefined;
     }
+  }
+
+  private scorta = new Map<string, Rig[]>();
+  private scorte = 0;
+  /** Il mostro esce dallo schermo: il suo modello si tiene per il prossimo dello stesso tipo (rifarlo costa). */
+  private riponi(v: UnitView, u: Unit) {
+    const puro = u.team === 'mostri' && u.kind !== 'compagno' && !u.boss && !u.elite && v.tint === '' && v.born > 0.5;
+    if (!puro || this.scorte >= MAX_SCORTA) return this.disposeRig(v.rig);
+    v.rig.root.removeFromParent();
+    const l = this.scorta.get(u.defId);
+    if (l) l.push(v.rig);
+    else this.scorta.set(u.defId, [v.rig]);
+    this.scorte++;
+  }
+
+  private svuotaScorta() {
+    for (const l of this.scorta.values()) for (const r of l) this.disposeRig(r);
+    this.scorta.clear();
+    this.scorte = 0;
   }
 
   private disposeRig(rig: Rig) {
@@ -3603,6 +3627,7 @@ export class GameView {
 
     // Unità
     const seen = new Set<number>();
+    let speso = 0;
     for (const u of w.units) {
       if (u.dead) continue;
       seen.add(u.id);
@@ -3613,7 +3638,7 @@ export class GameView {
       const dz = Math.abs(u.z - this.camTarget.z);
       if (u.kind !== 'eroe' && (v ? dx > 30 || dz > 26 : dx > 27 || dz > 23)) {
         if (v) {
-          this.disposeRig(v.rig);
+          this.riponi(v, u);
           this.dropExtras(v);
           this.units.delete(u.id);
         }
@@ -3638,7 +3663,11 @@ export class GameView {
         }
       }
       if (!v) {
+        // un branco che si avvicina si costruisce un modello alla volta: tutti insieme bloccavano il gioco
+        if (u.kind !== 'eroe' && !reborn && speso > MS_MODELLI) continue;
+        const da = performance.now();
         v = this.makeUnitView(u, w);
+        speso += performance.now() - da;
         // la forma evoluta non sale dal pavimento: compare al posto della vecchia, nel lampo
         if (reborn) v.born = 1;
         this.units.set(u.id, v);
@@ -3933,7 +3962,15 @@ export class GameView {
       rig = buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
     else if (u.kind === 'compagno' && u.pet) rig = buildPet(u.pet.sp, u.pet.acc, !!u.pet.evo);
-    else rig = buildEnemy(ENEMY_BY_ID[u.defId]);
+    else {
+      const pronto = u.elite || u.boss ? undefined : this.scorta.get(u.defId)?.pop();
+      if (pronto) {
+        this.scorte--;
+        pronto.root.rotation.set(0, u.face, 0);
+        pronto.root.visible = true;
+      }
+      rig = pronto ?? buildEnemy(ENEMY_BY_ID[u.defId]);
+    }
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
       // niente ombra vera: sotto i personaggi c'è già la macchia scura (due ombre si vedrebbero doppie)

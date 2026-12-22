@@ -4946,11 +4946,17 @@ export class World {
     const CELL = 2.5;
     const grid = this.sepGrid;
     for (const list of grid.values()) list.length = 0;
+    // le celle visitate si accumulavano per tutta la partita: ogni tanto si riparte puliti
+    if (grid.size > 160) grid.clear();
+    const { x: hx, z: hz } = this.hero;
+    const h2 = this.p2?.hero;
     const key = (cx: number, cz: number) => (cx + 1024) * 4096 + (cz + 1024);
     for (const u of this.units) {
       // un eroe al riparo (nascosto sulla soglia) non fa da ostacolo invisibile
       // i compagni animali non spingono nessuno: non bloccano mai l'eroe né la strada
       if (u.dead || u.kind === 'compagno' || (u.kind === 'eroe' && u.pteam && this.sheltered.has(u.pteam))) continue;
+      // i mostri lontani che dormono non si muovono: non c'è niente da separare
+      if (this.open && !u.awake && !u.returning && u.kind !== 'eroe' && Math.abs(u.x - hx) + Math.abs(u.z - hz) > 32 && (!h2 || Math.abs(u.x - h2.x) + Math.abs(u.z - h2.z) > 32)) continue;
       const k = key(Math.floor(u.x / CELL), Math.floor(u.z / CELL));
       let list = grid.get(k);
       if (!list) grid.set(k, (list = []));
