@@ -12,6 +12,8 @@ import { retroizeScene } from './retro';
 import { sheet, type V3 } from './forme-corpi';
 import { limb } from './mostri';
 import { solidMat, type MondoScene } from './mondo';
+import { fascia, fasciaDi } from './forme';
+import { materialeLiquido } from './acqua';
 import type { OverworldScene } from './overworld';
 import { buildMount, type MountRig } from './cavalcature';
 
@@ -41,7 +43,12 @@ function fondi(g: THREE.Group, mat: THREE.Material): THREE.Mesh {
       col[i * 3 + 2] = c.b * l * (own ? own.getZ(i) : 1);
     }
     q.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    // legno, pietra e stoffa con la loro grana, come il resto del villaggio
+    let r = 0, gg = 0, b = 0;
+    for (let i = 0; i < n; i++) (r += col[i * 3]), (gg += col[i * 3 + 1]), (b += col[i * 3 + 2]);
+    fascia(q, fasciaDi('#' + TMPC.setRGB(Math.min(1, r / n), Math.min(1, gg / n), Math.min(1, b / n)).getHexString()));
+    const uv = q.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < n; i++) uv.setX(i, uv.getX(i) / 8);
     for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) q.deleteAttribute(k);
     list.push(q);
   });
@@ -52,6 +59,7 @@ function fondi(g: THREE.Group, mat: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
+const TMPC = new THREE.Color();
 const caso = (a: number, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 /** Asse di legno lunga, coi bordi consumati: da un punto all'altro, larga `w` e spessa `d`. */
@@ -87,6 +95,24 @@ function balla(k: Kit, x: number, z: number, ry: number, y = 0) {
 /** Paglia a terra: un tappeto irregolare coi fili che spuntano. */
 function lettiera(k: Kit, x: number, z: number, w: number, d: number, s: number) {
   const g = new THREE.Group();
+  // un letto di steli incrociati, uno diverso dall'altro: fitti al centro, radi e sparsi sul bordo
+  {
+    const P: number[] = [], C: number[] = [], N: number[] = [];
+    const col = PAGLIA.map((c) => new THREE.Color(c));
+    for (let i = 0; i < 260; i++) {
+      const a = caso(i, s + 11) * 6.28, r = Math.sqrt(caso(i, s + 12)) * 1.12, px = x + Math.cos(a) * r * w, pz = z + Math.sin(a) * r * d;
+      const b = caso(i, s + 13) * 3.14, l = 0.12 + caso(i, s + 14) * 0.16, e = 0.011 + caso(i, s + 15) * 0.009, y = 0.035 + (1 - Math.min(1, r)) * 0.055 + caso(i, s + 16) * 0.03;
+      const dx = Math.cos(b) * l, dz = Math.sin(b) * l, ex = -Math.sin(b) * e, ez = Math.cos(b) * e, su = (caso(i, s + 17) - 0.4) * 0.05;
+      const v = [[px - dx - ex, y, pz - dz - ez], [px + dx - ex, y + su, pz + dz - ez], [px + dx + ex, y + su, pz + dz + ez], [px - dx + ex, y, pz - dz + ez]];
+      const c = col[i % 3], q = 0.62 + caso(i, s + 18) * 0.6;
+      for (const j of [0, 2, 1, 0, 3, 2]) P.push(...v[j]), C.push(c.r * q, c.g * q, c.b * q), N.push(0, 1, 0);
+    }
+    const q = new THREE.BufferGeometry();
+    q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    q.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    q.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.add(k.geo(q));
+  }
   g.add(k.geo(sheet((u, v) => { const a = -u * Math.PI * 2; const r = v * (0.86 + caso(Math.round(u * 14) % 14, s) * 0.22); return [x + Math.cos(a) * r * w, 0.075 - v * 0.055 + caso(u * 9, v + s) * 0.018, z + Math.sin(a) * r * d]; }, 14, 3, 0.02, PAGLIA[1], (u, v) => 0.86 + caso(u * 14, v * 3 + s) * 0.36)));
   for (let i = 0; i < 14; i++) { const a = caso(i, s) * 6.28, r = 0.4 + caso(i, s + 1) * 0.55, px = x + Math.cos(a) * r * w, pz = z + Math.sin(a) * r * d; const b = caso(i, s + 2) * 6.28; g.add(limb(k, [[px, 0.05, pz], [px + Math.cos(b) * 0.09, 0.12 + caso(i, 5) * 0.05, pz + Math.sin(b) * 0.09]], [0.013, 0.004], PAGLIA[i % 3], { seg: 4 })); }
   return g;
@@ -96,7 +122,6 @@ function abbeveratoio(k: Kit, x: number, z: number, len: number) {
   const g = new THREE.Group();
   // vasca scavata in un tronco: fuori tonda, dentro l'acqua
   g.add(k.loft([{ p: [0, 0.3, -len / 2], w: 0.36, d: 0.26, n: 3, l: 0.8 }, { p: [0, 0.3, -len / 2 + 0.05], w: 0.4, d: 0.29, n: 3 }, { p: [0, 0.3, len / 2 - 0.05], w: 0.4, d: 0.29, n: 3, l: 1.05 }, { p: [0, 0.3, len / 2], w: 0.36, d: 0.26, n: 3, l: 0.9 }], LEGNO[1], undefined, { seg: 12, a: 0.002, b: 0.002 }));
-  g.add(k.geo(sheet((u, v) => [(0.5 - u) * -0.6, 0.603 + Math.sin(u * 7 + v * 9) * 0.004, (0.5 - v) * (len - 0.24)], 4, 6, 0.01, '#4f8fb0', (u, v) => 0.9 + Math.sin(u * 5 + v * 11) * 0.2)));
   for (const s of [-1, 1]) {
     g.add(asse(k, [s * 0.35, 0.6, -len / 2 + 0.03], [s * 0.35, 0.6, len / 2 - 0.03], 0.055, 0.035, LEGNO[2], [1, 0, 0]));
     g.add(k.loft([{ p: [0, 0.29, s * (len / 2 - 0.3) - 0.03], w: 0.415, d: 0.3, n: 3 }, { p: [0, 0.29, s * (len / 2 - 0.3) + 0.03], w: 0.415, d: 0.3, n: 3, l: 1.2 }], '#4c4f5a', undefined, { seg: 12, a: 0.001, b: 0.001 }));
@@ -181,6 +206,9 @@ export function buildStable(d: OverworldData, group: THREE.Group, ow: Pick<Overw
   B.add(cavalletto(k, x1 - 0.35, z0 + 2.2));
   for (const [sx, h] of [[0, 0.28]] as const) B.add(k.loft([{ p: [x1 - 0.42 + sx, 0.0, z1 + 0.32], w: 0.15, l: 0.8 }, { p: [x1 - 0.42 + sx, h, z1 + 0.32], w: 0.19, l: 1.1 }], '#7a8290', undefined, { seg: 10, a: 0, b: -0.05 }));
 
+  const vasca = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.62).rotateX(-Math.PI / 2), materialeLiquido('vasca', '#6ab4dc', 1));
+  vasca.position.set(x0 + acqua[0].x + 0.5, 0.605, z0 + (acqua[0].y + acqua[1].y) / 2 + 0.5);
+  group.add(vasca);
   const corpo = fondi(B, solidMat());
   const tetto = fondi(T, solidMat());
   group.add(corpo, tetto);

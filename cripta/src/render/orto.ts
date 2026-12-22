@@ -3,6 +3,7 @@
 // l'insegna accanto al cancelletto. Le parti ferme sono in due mesh; ogni letto ne ha una sola, che
 // si cambia quando la pianta cresce o la terra si bagna. Gocce, terra e luccichii: un solo mazzo di punti.
 import * as THREE from 'three';
+import { materialeLiquido } from './acqua';
 import type { OrtoSpot } from '../game/overworld';
 import { Forme, blocco, caso, condivisiMat, masso, ramo, rullo, tornito, type Posa } from './forme';
 import { glowTex } from './fxtex';
@@ -153,9 +154,17 @@ function lettoGeo(c: string | undefined, s: number, wet: boolean): THREE.BufferG
   const hit = cache.get(key);
   if (hit) return hit;
   const F = new Forme();
-  const terra = wet ? '#4a2f1e' : '#8a623c', solco = wet ? '#3a2416' : '#6e4a2a';
+  const terra = wet ? '#432a1b' : '#70492a', solco = wet ? '#2e1c12' : '#4e331e';
   F.pezzo(blocco(1.76, 0.2, 0.74, 0.03), 0, 0.14, 0, solco, { f: 'pietra', ombra: false });
-  for (const z of [-0.2, 0.2]) F.pezzo(ramo([[-0.86, 0.225, z], [-0.4, 0.25, z + 0.02], [0.1, 0.24, z - 0.02], [0.86, 0.225, z]], [0.075, 0.1, 0.1, 0.07], 6), 0, 0, 0, terra, { f: 'pietra', ombra: false, p: { giu: 0.85, su: 1.15 } });
+// tre porche di terra zappata fra i solchi, con le zolle rotte e qualche sassolino
+  const T = wet ? ['#4a2f1e', '#573824', '#3d2618'] : ['#7a5230', '#8c6140', '#684526'];
+  for (const z of [-0.22, 0, 0.22]) F.pezzo(ramo([[-0.86, 0.2, z], [-0.45, 0.225, z + 0.015], [0.1, 0.215, z - 0.015], [0.5, 0.23, z + 0.01], [0.86, 0.2, z]], [0.06, 0.095, 0.09, 0.095, 0.06], 7), 0, 0, 0, terra, { f: 'pietra', ombra: false, p: { giu: 0.7, su: 1.15 } });
+  for (let i = 0; i < 74; i++) {
+    const z = (caso(i, 2, 9) - 0.5) * 0.64, x = (caso(i, 7, 4) - 0.5) * 1.64, k = 0.026 + caso(i, 5, 1) * 0.034;
+    // a filo della porca più vicina: le zolle stanno sulla cresta e rotolano nei solchi
+    const dz = Math.min(0.09, Math.abs(z - Math.max(-1, Math.min(1, Math.round(z / 0.22))) * 0.22));
+    F.pezzo(masso(i, k * 1.35, k * 0.75, k, 9), x, 0.215 + Math.sqrt(0.0083 - dz * dz), z, i % 13 === 0 ? '#9a9080' : T[i % 3], { f: 'pietra', ombra: false, ry: i, p: { giu: 0.6, su: 1.3 } });
+  }
   if (c && s === 0) {
     // appena seminato: mucchietti smossi con il seme che si intravede
     for (const [x, z] of POSTI8) {
@@ -188,7 +197,9 @@ function fermi(d: OrtoSpot): THREE.Group {
     const x = d.x0 + 1.5, z = d.y0 + 1.5;
     F.pezzo(tornito([[0, 0], [0.27, 0], [0.34, 0.26], [0.34, 0.46], [0.29, 0.72], [0.24, 0.72], [0.24, 0.64], [0, 0.64]], 12), x, 0, z, '#8a5c36', { f: 'legno' });
     for (const [y, r] of [[0.12, 0.315], [0.36, 0.352], [0.6, 0.325]]) M.pezzo(tornito([[r - 0.02, -0.025], [r, -0.02], [r, 0.02], [r - 0.02, 0.025]], 12), x, y, z, '#5a5a64');
-    F.pezzo(tornito([[0, 0], [0.235, 0], [0, 0.012]], 12), x, 0.648, z, '#5ab0d8', { ombra: false, p: { giu: 1.1, su: 1.3 } });
+    const h2o = new THREE.Mesh(new THREE.CircleGeometry(0.238, 16).rotateX(-Math.PI / 2), materialeLiquido('vasca', '#6ab4dc', 1));
+    h2o.position.set(x, 0.655, z);
+    g.add(h2o);
     annaffiatoio(M, x + 0.5, 0, z + 0.34, 0.6);
   }
   // spaventapasseri: croce di pali, camicia, mani di paglia, testa di sacco e cappellaccio
