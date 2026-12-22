@@ -1,7 +1,25 @@
 // Chi vive negli avamposti alleati: guardie e abitanti, con la loro faccia e le loro battute.
 import type { NpcDef } from './quests';
+import type { ShopId } from './shops';
 
-const g = (id: string, name: string, title: string, look: NpcDef['look'], lines: string[]): [string, NpcDef] => [id, { id, name, title, look, lines }];
+/** la bottega di ognuno: le stesse di mercanti.ts (un test controlla che combacino) */
+const coppie = (a: string, prov: string, armi: string, altro?: [string, string]): [string, ShopId][] => [[`av-${prov}`, `av-prov-${a}` as ShopId], [`av-${armi}`, `av-armi-${a}` as ShopId], ...(altro ? [[`av-${altro[0]}`, `av-${altro[1]}` as ShopId] as [string, ShopId]] : [])];
+const BOTTEGA: Record<string, ShopId> = Object.fromEntries([
+  ...coppie('prati', 'nunzia', 'oreste', ['amaranta', 'semi']),
+  ...coppie('bosco', 'bastiano', 'ilaria', ['gildo', 'mangimi']),
+  ...coppie('palude', 'fiorenza', 'quinto'),
+  ...coppie('cimitero', 'celso', 'mafalda'),
+  ...coppie('cenere', 'dalia', 'egidio', ['brunello', 'forgia']),
+  ...coppie('dune', 'leila', 'samir', ['zahra', 'accessori']),
+  ...coppie('gelo', 'gunnar', 'astrid'),
+  ...coppie('selva', 'folco', 'micol'),
+  ...coppie('porto', 'marinella', 'salvo', ['nando', 'pesca']),
+  ...coppie('valico', 'costanza', 'ruggero', ['fiammetta', 'ventura']),
+  ...coppie('sudest', 'zita', 'amedeo'),
+  ...coppie('sudovest', 'delfino', 'ersilia'),
+]);
+
+const g = (id: string, name: string, title: string, look: NpcDef['look'], lines: string[]): [string, NpcDef] => [id, { id, name, title, look, lines, shop: BOTTEGA[id] }];
 
 export const GENTE: Record<string, NpcDef> = Object.fromEntries([
   g('av-nunzia', 'Nunzia', 'Mugnaia dell’avamposto', { base: 'nina', hat: 'nessuno', weapon: 'nessuna', main: '#b8863a', second: '#f0e4c8', trim: '#7a9a3a', skin: '#d8a888', face: ['sorriso'], hair: { hair: 'chignon', color: '#8a4a24', iris: '#4a6a2a' } }, [
@@ -123,5 +141,36 @@ export const GENTE: Record<string, NpcDef> = Object.fromEntries([
     'Dentro ogni ceppo c’è già una sedia. Bisogna solo convincerla a uscire.',
     'Ho intagliato un lupo così bene che i lupi veri gli girano al largo.',
     'Fermati finché le ferite non bruciano più. Il bosco ti aspetta, non ha impegni.',
+  ]),
+  // ── i mercanti venuti da fuori: uno solo per avamposto, ognuno col suo mestiere ──
+  g('av-amaranta', 'Amaranta', 'Seminatrice', { base: 'nina', hat: 'bandana', weapon: 'nessuna', main: '#6a9a4a', second: '#e8d8a8', trim: '#d85a7a', skin: '#a87450', face: ['sorriso'], extras: ['borsa'], hair: { hair: 'coda', color: '#2e1c14', iris: '#6a4a24' } }, [
+    'Un seme di zucca, una volta, mi è germogliato in tasca. L’ho portato a spasso tutta l’estate.',
+    'Pianta quello che è di stagione. Il resto cresce lo stesso, ma brontola.',
+    'Oreste dice che i semi non sono armi. Non ha mai pestato una castagna d’acqua.',
+  ]),
+  g('av-gildo', 'Gildo', 'Mangimi e finimenti', { base: 'bruno', hat: 'nessuno', weapon: 'nessuna', main: '#8a6a34', second: '#3a3a24', trim: '#e8b04a', skin: '#c8906c', face: ['sorriso', 'rughe'], extras: ['barba', 'borsa'], hair: { hair: 'corti', color: '#8a8078', iris: '#4a6a4a' } }, [
+    'Le bestie capiscono tutto. Fanno finta di no quando gli conviene. Come me.',
+    'La mia biada la vogliono anche i lupi. I lupi, capisci?',
+    'Il tuo compagno ha l’aria di uno che ha già mangiato. Non credergli.',
+  ]),
+  g('av-nando', 'Nando', 'Esche e lenze', { base: 'bruno', hat: 'cappuccio', weapon: 'nessuna', main: '#d8a83a', second: '#2f4a5a', trim: '#e8e0d0', skin: '#d0987a', face: ['rughe', 'dolce'], extras: ['barba', 'borsa'] }, [
+    'Il più grosso che ho preso? Così. No, più largo. Ti mancano le braccia per farlo.',
+    'I vermi di molo non mordono. Quasi mai. Solo il martedì.',
+    'Se il galleggiante balla, aspetta. Se affonda, tira. Se parla, torna a casa.',
+  ]),
+  g('av-brunello', 'Brunello', 'Mercante di metalli', { base: 'bruno', hat: 'nessuno', weapon: 'nessuna', main: '#4a4248', second: '#8a4a2a', trim: '#c8d0da', skin: '#a8704c', face: ['cicatrice'], extras: ['barba', 'borsa'], hair: { hair: 'corti', color: '#1e1816', iris: '#6a4a34' } }, [
+    'Il ferro nero canta, se lo batti piano. Questo pezzo è un tenore.',
+    'Le vene dei picchi sono gratis. Anche le scottature.',
+    'Egidio compra, forgia, rompe e ricompra. Il cliente ideale.',
+  ]),
+  g('av-zahra', 'Zahra', 'Gioielliera della carovana', { base: 'mira', hat: 'velo', weapon: 'nessuna', main: '#7a3a8a', second: '#2e2440', trim: '#ffd23f', skin: '#9a6444', face: ['dolce'], hair: { hair: 'lunghi', color: '#1c1416', iris: '#8a6a24' } }, [
+    'Questo anello ha avuto tre proprietari. Tutti contenti. Uno è ancora vivo.',
+    'L’oro non cambia chi lo porta. Però lo si vede meglio da lontano.',
+    'Torna domani: la carovana arriva di notte e io scelgo per prima.',
+  ]),
+  g('av-fiammetta', 'Fiammetta', 'Cacciatrice di tesori', { base: 'mira', hat: 'bandana', weapon: 'nessuna', main: '#b8482e', second: '#3a3040', trim: '#f0c050', skin: '#dca888', face: ['sorriso', 'cicatrice'], extras: ['borsa', 'mantello'], hair: { hair: 'coda', color: '#d0702a', iris: '#4a7a5a' } }, [
+    'Ogni croce su una mappa è una promessa o una trappola. Costano uguale.',
+    'La bomba si accende di qua e si lancia di là. Il contrario l’ho provato io per te.',
+    'Ruggero dice che faccio rumore. Ruggero non ha mai trovato un tesoro.',
   ]),
 ]);

@@ -9,6 +9,7 @@ import type { AvampostoId, AvampostoPosto, Pezzo } from '../game/avamposti';
 import type { MondoScene } from './mondo';
 import type { OverworldScene } from './overworld';
 import { Forme, blocco, caso, cristallo, fattoMat, luceMat, masso, ramo, rullo, tornito, type Posa } from './forme';
+import { banco, merce, rastrelliera } from './banchi';
 import { Lato, comignolo, finestra, porta, tetto, timpano, vesti, type Falda } from './edifici';
 
 type P3 = [number, number, number];
@@ -1075,6 +1076,11 @@ export function* buildAvamposti(d: OverworldData, group: THREE.Group, ow: Pick<O
       else if (q.k === 'carro') carro(F, t, q);
       else if (q.k === 'legna') legna(F, t, q);
       else if (q.k === 'tavolo') tavolo(F, V, t, def.id, q);
+      else if (q.k === 'banco') {
+        const fumo = banco(F, V, t, def.id, q);
+        if (fumo) ow.smoke.push({ x: fumo[0], y: fumo[1], z: fumo[2], color: '#e4e0d8' });
+      } else if (q.k === 'rastrelliera') rastrelliera(F, V, t, def.id, q);
+      else if (q.k === 'merce') merce(F, V, t, def.id, q);
       else if (q.k === 'speciale') for (const f of speciale(F, V, new Forme(), t, def.id, q)) fuoco(...f);
     }
     posa(F, fattoMat());

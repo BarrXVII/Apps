@@ -19,6 +19,7 @@ import { ENEMY_BY_ID } from './enemies';
 import { cleanStory, type StoryState } from './story';
 import { cleanHunt } from './treasure';
 import { cleanMats } from './materials';
+import { cleanEsche } from './esche';
 import { cleanForge, type Forged } from './forge';
 import { cleanMare, type MareStato } from './isole';
 import { cleanScambi, type ScambiState } from './scambi';
@@ -152,6 +153,10 @@ export interface Profile {
   activePet?: number;
   /** bocconcini per i compagni */
   petFood?: number;
+  /** sacchetto delle esche da pesca (vedi esche.ts) */
+  esche?: Record<string, number>;
+  /** lenza di seta di mare comprata al porto */
+  lenza?: boolean;
   /** collari e bandane comprati */
   petAccs?: string[];
   /** vecchio segno del cucciolo di Ares: al caricamento diventa `cubs` */
@@ -351,6 +356,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
       if (!h.talents.length) delete h.talents;
     }
     cleanPets(p);
+    p.esche = cleanEsche(p.esche);
+    if (!p.esche) delete p.esche;
+    if (p.lenza !== true) delete p.lenza;
     cleanBossRanks(p, (id) => !!ENEMY_BY_ID[id]?.boss);
     // i salvataggi di prima non hanno il segno: i loro pezzi passano nella bisaccia una volta
     p.gearInv = data.gearInv === true;

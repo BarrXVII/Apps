@@ -51,7 +51,7 @@ describe('avamposti: la mappa', () => {
       expect(altri).not.toContain(n.name);
       expect(n.lines.length).toBeGreaterThanOrEqual(3);
     }
-    expect(new Set(Object.values(GENTE).map((n) => n.name)).size).toBe(24);
+    expect(new Set(Object.values(GENTE).map((n) => n.name)).size).toBe(30);
   });
   it('niente sopra le strade né sopra bauli, oggetti, vene e tesori; le strade restano larghe come prima', () => {
     for (let i = 0; i < d.w * d.h; i++) {
