@@ -7,6 +7,7 @@ import { animateBeam, buildBeam } from './beams';
 import { retroizeScene } from './retro';
 import { creaFiamma, tempoFiamme } from './fiamma';
 import { campioniGrotta } from './grotta';
+import { campioniLiquidi } from './acqua';
 import { QuestMarker, type QuestGoal } from './questmark';
 import { houseShopInfo } from '../game/shops';
 import { FLOOR, PILLAR, WALL, tileAt, type DungeonData } from '../game/dungeon';
@@ -1868,6 +1869,7 @@ export class GameView {
     for (const o of VeinLayer.warmObjects()) g.add(o);
     for (const o of this.ow?.campioni() ?? []) g.add(o);
     for (const o of campioniGrotta()) g.add(o);
+    for (const o of campioniLiquidi()) g.add(o);
     g.add(creaFiamma('#ffffff'));
     // oggetti a terra: bastano le forme, i materiali sono quelli del mondo costruito
     for (const o of [moneta(), cosciotto(), ampolla(), forziere().root, altareArma(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);

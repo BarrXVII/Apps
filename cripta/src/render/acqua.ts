@@ -159,3 +159,8 @@ export function materialeLiquido(tipo: keyof typeof LIQUIDI, color: THREE.ColorR
   m.customProgramCacheKey = () => 'liquido-' + tipo;
   return m;
 }
+
+/** Un esemplare per ogni liquido: i programmi si preparano prima di giocare. */
+export function campioniLiquidi(): THREE.Object3D[] {
+  return (Object.keys(LIQUIDI) as (keyof typeof LIQUIDI)[]).map((k) => new THREE.Mesh(new THREE.PlaneGeometry(1, 1), materialeLiquido(k, '#ffffff')));
+}
