@@ -717,8 +717,9 @@ body:has(.menus:not([hidden]) .hub2) .toast {
 }
 @media (max-height: 500px) {
   .hud-banner.stretto {
-    top: calc(8px + var(--sat));
-    width: 236px;
-    font-size: 1.15rem;
+    top: calc(4px + var(--sat));
+    width: 216px;
+    font-size: 1.02rem;
+    line-height: 1.1;
   }
 }
