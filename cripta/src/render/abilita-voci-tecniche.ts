@@ -37,7 +37,7 @@ voce('fendente-luna', {
   gesto: fende('fendente-luna', 0.65, { verso: 1, alto: 0.5, salto: 0.25 }),
   carica: (a) => void a.voce('ice/snowflake-burst', { x: a.x, z: a.z, y: -0.4, contatto: a.t * 0.8, tinta: 'notte', scala: 0.45 }),
   via(a) {
-    a.px.suona('melee/scythe-reap', { x: a.x + a.fx * 0.3, z: a.z + a.fz * 0.3, dir: a.dir, contatto: 0, tinta: 'notte', scala: 1.35 });
+    a.px.suona('melee/scythe-reap', { x: a.x + a.fx * 0.3, z: a.z + a.fz * 0.3, dir: a.dir, contatto: 0, tinta: 'notte', scala: 0.95, velocita: 1.6 });
     a.px.suona('melee/double-slash', { x: a.x, z: a.z, dir: a.dir, contatto: 0.09, tinta: 'metallo', scala: 0.8 });
     for (let i = 0; i < 2; i++) a.px.fronte(a.x, a.z, 0.8, 4.2, { tinta: i ? 'metallo' : 'notte', corsa: 0.3, ritardo: i * 0.09, spesso: 10 - i * 5, dir: a.dir, arco: 2.1 });
     scuotili(a, a.x + a.fx * 2, a.z + a.fz * 2, 2.4, 1, 0.05);
@@ -51,7 +51,7 @@ voce('salto-predatore', {
   unico(a, e) {
     a.host.dopo(0.42, () => {
       for (let i = 0; i < 3; i++) a.px.suona('melee/claw-swipe', { x: e.tx + (i - 1) * 0.5 - 0.5, z: e.tz + 0.3, y: 0.1 + (i % 2) * 0.3, contatto: i * 0.06, tinta: 'sangue', scala: 1.1, specchia: i === 1 });
-      a.px.suona('nature/acid-splash', { x: e.tx, z: e.tz, tinta: 'sangue', scala: 0.75 });
+      a.px.suona('nature/acid-splash', { x: e.tx, z: e.tz, tinta: 'sangue', scala: 0.75, velocita: 2.8 });
       a.px.fronte(e.tx, e.tz, 0.3, 2.6, { tinta: 'sangue', corsa: 0.26, spesso: 7 });
       a.px.suona('crepe', { x: e.tx, z: e.tz, tinta: 'sangue', scala: 0.75 });
       scuotili(a, e.tx, e.tz, 2.6, 1);
@@ -79,7 +79,7 @@ voce('furia-berserker', {
 voce('muro-pietra', {
   gesto: schianto('muro-pietra', 0.8, { salto: 0.08, torce: -0.2, fermo: 0.5, fine: 1.0 }),
   via(a) {
-    cerchio(a.x, a.z, 3, 13, 0.1, (x, z, g, i) => a.px.suona('ghiaccio-' + (1 + (i % 2)), { x, z, tinta: 'terra', ritardo: 0.05 + (i % 3) * 0.025, scala: 1.0 + (i % 3) * 0.08, specchia: Math.sin(g) < 0, velocita: 0.85 }));
+    cerchio(a.x, a.z, 3, 13, 0.1, (x, z, g, i) => a.px.suona('ghiaccio-' + (1 + (i % 2)), { x, z, tinta: 'terra', ritardo: 0.05 + (i % 3) * 0.025, scala: 0.66 + (i % 3) * 0.06, specchia: Math.sin(g) < 0, velocita: 1.1 }));
     cerchio(a.x, a.z, 3, 5, 0.6, (x, z, _g, i) => a.px.suona('impacts/heavy-landing', { x, z, ritardo: 0.05 + i * 0.02, scala: 0.6 }));
     a.px.fronte(a.x, a.z, 0.3, 3.4, { tinta: 'terra', corsa: 0.24, spesso: 12 });
     a.px.suona('crepe', { x: a.x, z: a.z, tinta: 'terra', scala: 1.1 });
@@ -104,7 +104,7 @@ voce('scossa-terra', {
   gesto: pesta('scossa-terra', 0.75, [], { fine: 0.8 }),
   unico(a, e) {
     fila(a, 1.2, e.r - 0.3, 6, 0.36, (x, z, t, q, i) => {
-      a.px.suona('explosions/dirt-explosion', { x, z, contatto: t + 0.02, scala: 0.28 + 0.12 * q, specchia: i % 2 > 0, velocita: 1.2 });
+      a.px.suona('explosions/dirt-explosion', { x, z, contatto: t + 0.02, scala: 0.28 + 0.12 * q, specchia: i % 2 > 0, velocita: 1.9 });
       a.px.suona('crepe', { x, z, ritardo: t, tinta: 'fuoco', scala: 0.38, ruota: i * 1.7 });
       a.px.suona('impacts/heavy-landing', { x: x + a.fz * (i % 2 ? 0.7 : -0.7), z: z - a.fx * (i % 2 ? 0.7 : -0.7), ritardo: t, scala: 0.5 });
       scuotili(a, x, z, 1.1, 1, t);
@@ -153,9 +153,8 @@ voce('sorgente', {
 /** NEBBIA DI VELENO: funghi che sbuffano spore, la nube bassa si allarga */
 voce('nebbia-veleno', { gesto: lancia('nebbia-veleno', 0.6, { basso: 1, giro: -1 }) });
 zona('pioggia', '#8be04e', 3, (z) => {
-  z.voce('nature/poison-cloud', { x: z.x, z: z.z + 0.5, tinta: 'veleno', scala: 0.62, durata: z.delay + z.t, velocita: 1.6 });
-  z.voce('nature/poison-cloud', { x: z.x, z: z.z - 1.4, tinta: 'veleno', scala: 0.5, durata: z.delay + z.t, velocita: 1.6, specchia: true });
-  z.ritmo(0.42, (i) => {
+  // funghi che scoppiano a giro: la nebbia la fanno le loro spore, niente veli fermi
+  z.ritmo(0.24, (i) => {
     const g = i * 2.4, d = 0.5 + ((i * 0.618) % 1) * 2;
     z.px.suona('nature/spore-burst', { x: z.x + Math.sin(g) * d, z: z.z + Math.cos(g) * d, contatto: 0.12, tinta: i % 3 ? 'veleno' : undefined, scala: 0.5, velocita: 1.5 });
     if (i % 2) scuotili(z, z.x, z.z, z.r, 0.25);
@@ -181,7 +180,6 @@ voce('benedizione-alata', {
   gesto: prega('benedizione-alata', 0.85, { tiene: 0.7, fine: 1.2 }),
   via(a) {
     a.px.suona('holy/resurrection', { x: a.x, z: a.z - 0.1, contatto: 0.03, scala: 1, strato: 'dietro', velocita: 1.3 });
-    a.px.suona('holy/feather-burst', { x: a.x, z: a.z, y: 1.6, scala: 0.95, ritardo: 0.1 });
     a.px.fronte(a.x, a.z, 0.3, 3, { tinta: 'sacro', corsa: 0.6, spesso: 9 });
     a.host.shake(0.12, 0.05);
   },
@@ -190,7 +188,6 @@ voce('benedizione-alata', {
 voce('gelo-protettivo', {
   gesto: abbraccia('gelo-protettivo', 0.7, { basso: 0.2 }),
   via(a) {
-    a.px.suona('ice/frost-nova', { x: a.x, z: a.z, contatto: 0, scala: 0.58 });
     a.px.suona('ice/snowflake-burst', { x: a.x, z: a.z, y: -0.9, scala: 0.95 });
     a.px.fronte(a.x, a.z, 0.3, 3.4, { tinta: 'ghiaccio', corsa: 0.4, spesso: 9 });
     cerchio(a.x, a.z, 0.95, 5, 0.4, (x, z, _g, i) => a.px.suona('ice/ice-crystal', { x, z, y: -0.3, ritardo: i * 0.04, scala: 0.6, durata: 1.0 }));
@@ -244,8 +241,7 @@ tiro('fuoco', '#ff8a1f', { nome: 'fire/fireball', o: { scala: 0.5 }, fine: (px, 
 voce('trappola-ghiaccio', { gesto: lancia('trappola-ghiaccio', 0.7, { basso: 1, giro: 0.8 }) });
 zona('esplosione', '#9fd8ff', 2.4, (z) => {
   z.voce('mirino', { x: z.x, z: z.z, contatto: z.delay, tinta: 'ghiaccio', scala: 1.1 });
-  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) z.voce('ghiaccio-' + (1 + (i % 2)), { x: z.x + s * (0.8 + Math.abs(i - 2) * 0.12), z: z.z + (i - 2) * 0.55, ritardo: z.delay - 0.03, scala: 0.9, specchia: s > 0, velocita: 0.95 });
-  z.voce('ice/ice-shatter', { x: z.x, z: z.z, contatto: z.delay + 0.5, scala: 0.7 });
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) z.voce('ghiaccio-' + (1 + (i % 2)), { x: z.x + s * (0.8 + Math.abs(i - 2) * 0.12), z: z.z + (i - 2) * 0.55, ritardo: z.delay - 0.03, scala: 0.6, specchia: s > 0, velocita: 1.2 });
   z.px.fronte(z.x, z.z, 0.2, z.r, { tinta: 'ghiaccio', corsa: 0.24, ritardo: z.delay, spesso: 7 });
   scuotili(z, z.x, z.z, z.r, 0.8, z.delay);
   z.host.dopo(z.delay, () => z.host.shake(0.22, 0.06));
@@ -356,8 +352,9 @@ voce('balzo', {
 voce('nova', {
   gesto: palmo('nova', 0.55, { tiene: 0.25 }),
   via(a) {
-    a.px.suona('ice/frost-nova', { x: a.x, z: a.z, contatto: 0, scala: 0.52 });
-    a.px.aTerra('ice/ice-spikes', a.x, a.z, 3);
+    a.px.suona('ice/snowflake-burst', { x: a.x, z: a.z, y: -0.8, scala: 0.8, velocita: 1.4 });
+    // due corone di lame, basse vicino a chi lancia: si vede sempre
+    for (const [r, n, t] of [[1.7, 8, 0.05], [2.75, 12, 0.1]]) cerchio(a.x, a.z, r, n, 0.12, (x, z, g, i) => a.px.suona('ghiaccio-' + (1 + (i % 3)), { x, z, ritardo: t, scala: 0.26 * r, specchia: Math.sin(g) < 0, velocita: 1.3 }));
     scuotili(a, a.x, a.z, 3, 0.8, 0.08);
     a.host.shake(0.18, 0.06);
   },
@@ -401,7 +398,7 @@ voce('sanguisuga', {
 voce('baluardo', {
   gesto: pianta('baluardo', 0.5, { fine: 0.7 }),
   via(a) {
-    for (const s of [-0.7, 0, 0.7]) a.px.suona('impacts/shield-block', { x: a.x + Math.sin(a.dir + s) * 0.3, z: a.z + Math.cos(a.dir + s) * 0.3, dir: a.dir + s, tinta: 'metallo', scala: 0.85, ritardo: Math.abs(s) * 0.12 });
+    for (const s of [-0.7, 0, 0.7]) a.px.suona('impacts/shield-block', { x: a.x + Math.sin(a.dir + s) * 0.3, z: a.z + Math.cos(a.dir + s) * 0.3, dir: a.dir + s, tinta: 'oro', scala: 0.85, ritardo: Math.abs(s) * 0.12 });
     a.px.fronte(a.x, a.z, 0.3, 1.6, { tinta: 'metallo', corsa: 0.3, spesso: 6 });
     a.px.suona('impacts/heavy-landing', { x: a.x, z: a.z, scala: 0.6 });
     a.host.shake(0.12, 0.05);
@@ -410,10 +407,10 @@ voce('baluardo', {
 /** MIASMA: pozze di acido che ribollono, schizzi verdi */
 voce('miasma', { gesto: lancia('miasma', 0.5, { giro: 0.9 }) });
 zona('pioggia', '#7fd34e', 2.4, (z) => {
-  cerchio(z.x, z.z, 1.2, 4, 0.4, (x, zz, _g, i) => z.voce('nature/toxic-puddle', { x, z: zz, ritardo: i * 0.07, scala: 0.6, durata: z.t, velocita: 1.6, specchia: i % 2 > 0 }));
+  cerchio(z.x, z.z, 1.2, 4, 0.4, (x, zz, _g, i) => z.voce('pozza', { x, z: zz, ritardo: i * 0.07, scala: 0.62 + (i % 2) * 0.15, durata: z.t, ruota: i * 1.9 }));
   z.ritmo(0.36, (i) => {
     const g = i * 2.4, d = 0.4 + ((i * 0.618) % 1) * 1.7;
-    z.px.suona('nature/acid-splash', { x: z.x + Math.sin(g) * d, z: z.z + Math.cos(g) * d, scala: 0.46 });
+    z.px.suona('nature/acid-splash', { x: z.x + Math.sin(g) * d, z: z.z + Math.cos(g) * d, scala: 0.46, velocita: 2.8 });
     if (i % 2) scuotili(z, z.x, z.z, z.r, 0.25);
   });
 });
@@ -478,10 +475,10 @@ tiro('stella', '#9fffb0', { nome: 'projectiles/energy-disc', o: { tinta: 'cura',
 voce('abbraccio-palude', { gesto: abbraccia('abbraccio-palude', 0.75, { basso: 0.7, fine: 0.9 }) });
 zona('pioggia', '#5a8a3a', 2.2, (z) => {
   for (let i = 0; i < 2; i++) richiamo(z.px, z.x, z.z, 5, 'veleno', 0.45, i * 0.14, 14 - i * 5);
-  z.voce('nature/toxic-puddle', { x: z.x, z: z.z, scala: 1.1, durata: z.delay + z.t, velocita: 1.4 });
-  z.voce('shadow/grasping-hands', { x: z.x, z: z.z, contatto: 0.12, tinta: 'veleno', scala: 1.1, velocita: 1.1 });
+  z.voce('pozza', { x: z.x, z: z.z, scala: 1.3, durata: z.delay + z.t });
+  z.voce('shadow/grasping-hands', { x: z.x, z: z.z, contatto: 0.12, tinta: 'veleno', scala: 0.75, velocita: 1.6 });
   cerchio(z.x, z.z, 2.6, 5, 0.3, (x, zz, g, i) => z.voce('shadow/shadow-tendrils', { x, z: zz, contatto: 0.05 + i * 0.03, tinta: 'veleno', scala: 0.6, specchia: Math.sin(g) > 0, velocita: 1.5 }));
-  z.ritmo(0.6, (i) => i && z.px.suona('nature/acid-splash', { x: z.x + Math.sin(i * 2.4) * 1.3, z: z.z + Math.cos(i * 2.4) * 1.3, scala: 0.42 }));
+  z.ritmo(0.6, (i) => i && z.px.suona('nature/acid-splash', { x: z.x + Math.sin(i * 2.4) * 1.3, z: z.z + Math.cos(i * 2.4) * 1.3, scala: 0.42, velocita: 2.8 }));
   scuotili(z, z.x, z.z, 5, -1, 0.05);
   z.host.shake(0.2, 0.06);
 });
@@ -489,7 +486,7 @@ zona('pioggia', '#5a8a3a', 2.2, (z) => {
 voce('mietitura', {
   gesto: fende('mietitura', 0.75, { verso: -1, alto: 0.2, fine: 0.9 }),
   via(a) {
-    a.px.suona('melee/scythe-reap', { x: a.x, z: a.z, contatto: 0, tinta: 'arcano', scala: 1.6, velocita: 0.95 });
+    a.px.suona('melee/scythe-reap', { x: a.x, z: a.z, contatto: 0, tinta: 'arcano', scala: 1.1, velocita: 1.5 });
     a.px.suona('melee/spin-slash', { x: a.x, z: a.z, contatto: 0.05, tinta: 'ombra', scala: 1.0 });
     a.px.fronte(a.x, a.z, 0.4, 4.8, { tinta: 'arcano', corsa: 0.4, spesso: 10 });
     scuotili(a, a.x, a.z, 4.8, 1, 0.08);

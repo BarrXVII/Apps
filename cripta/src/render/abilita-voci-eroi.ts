@@ -192,7 +192,7 @@ voce('bastione', {
 voce('pozione', {
   gesto: versa('pozione', 0.5),
   via(a) {
-    a.px.suona('nature/acid-splash', { x: a.x, z: a.z, tinta: 'cura', scala: 0.85 });
+    a.px.suona('nature/acid-splash', { x: a.x, z: a.z, tinta: 'cura', scala: 0.85, velocita: 2.8 });
     a.px.fronte(a.x, a.z, 0.3, 1.8, { tinta: 'cura', corsa: 0.4, spesso: 6 });
     a.px.suona('nature/healing-bloom', { x: a.x - 0.9, z: a.z + 0.35, contatto: 0.2, tinta: 'cura', scala: 0.7, velocita: 1.5 });
     a.px.suona('nature/healing-bloom', { x: a.x + 0.95, z: a.z + 0.2, contatto: 0.32, tinta: 'rosa', scala: 0.6, velocita: 1.5, specchia: true });
@@ -294,10 +294,10 @@ voce('ventaglio-pugnali', {
   gesto: fende('ventaglio-pugnali', 0.55, { verso: -1, salto: 0.12 }),
   via(a) {
     a.px.suona('melee/dagger-flurry', { x: a.x, z: a.z, dir: a.dir, tinta: 'veleno', scala: 0.6, contatto: 0.02 });
-    a.px.suona('nature/acid-splash', { x: a.x + a.fx * 0.8, z: a.z + a.fz * 0.8, tinta: 'veleno', scala: 0.4 });
+    a.px.suona('nature/acid-splash', { x: a.x + a.fx * 0.8, z: a.z + a.fz * 0.8, tinta: 'veleno', scala: 0.4, velocita: 2.8 });
   },
 });
-tiro('stella', '#9be15d', { nome: 'projectiles/arrow', o: { tinta: 'veleno', scala: 0.55 }, fine: (px, x, z) => px.suona('nature/acid-splash', { x, z, tinta: 'veleno', scala: 0.32 }) });
+tiro('stella', '#9be15d', { nome: 'projectiles/arrow', o: { tinta: 'veleno', scala: 0.55 }, fine: (px, x, z) => px.suona('nature/acid-splash', { x, z, tinta: 'veleno', scala: 0.32, velocita: 2.8 }) });
 /** BOMBA FUMOGENA: la sbatte ai piedi e una nuvola viola inghiotte tutto per un istante */
 voce('bomba-fumo', {
   gesto: palmo('bomba-fumo', 0.6, { lato: -1, tiene: 0.2, fine: 0.6 }),

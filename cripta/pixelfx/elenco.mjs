@@ -19,6 +19,7 @@ export default {
   'ghiaccio-3': { da: 'parti/ghiaccio', o: { seed: 9, h: 27, lean: -0.2 }, gruppo: 'ghiaccio' },
   'nota-1': { da: 'parti/nota', o: { tipo: 0, seed: 1 }, gruppo: 'musica' },
   'nota-2': { da: 'parti/nota', o: { tipo: 1, seed: 3 }, gruppo: 'musica' },
+  pozza: { da: 'parti/pozza', terra: true, gruppo: 'musica' },
   catena: { da: 'parti/catena', contatto: 0.16, gruppo: 'musica' },
   // fuoco ed esplosioni
   'fire/fireball': G('fuoco'),

@@ -16,7 +16,7 @@ const filo = (a: Atto, p: [number, number], q: [number, number], colore: string,
 voce('squarcio', {
   gesto: scatta('squarcio', 0.45, 0.28, { lama: 1 }),
   via(a) {
-    a.px.suona('nature/acid-splash', { x: a.x, z: a.z, tinta: 'sangue', scala: 0.45 });
+    a.px.suona('nature/acid-splash', { x: a.x, z: a.z, tinta: 'sangue', scala: 0.45, velocita: 2.8 });
     fila(a, 1.1, 4.2, 3, 0.24, (x, z, t, _q, i) => {
       a.px.suona('melee/scythe-reap', { x, z, dir: a.dir, contatto: t, tinta: 'sangue', scala: 0.75, y: i * 0.1, velocita: 1.7 });
       scuotili(a, x, z, 1, 0.8, t);
@@ -42,7 +42,7 @@ voce('danza-sangue', {
     const p = a.host.corpo(a.id) ?? undefined;
     for (let i = 0; i < 3; i++) a.px.suona('melee/spin-slash', { x: a.x, z: a.z, segue: p, y: i * 0.2, contatto: 0.05 + i * 0.1, tinta: 'sangue', scala: 0.62 + i * 0.08, specchia: i % 2 > 0 });
     fila(a, 1.6, 4.8, 3, 0.3, (x, z, t) => {
-      a.px.suona('nature/acid-splash', { x, z, ritardo: t, tinta: 'sangue', scala: 0.45 });
+      a.px.suona('nature/acid-splash', { x, z, ritardo: t, tinta: 'sangue', scala: 0.45, velocita: 2.8 });
       scuotili(a, x, z, 1, 0.7, t);
     });
     a.host.shake(0.12, 0.05);
@@ -55,7 +55,7 @@ zona('pioggia', '#c1121f', 2.8, (z) => {
   z.ritmo(0.12, (i) => {
     const g = i * 2.4, d = Math.sqrt((i * 0.618) % 1) * z.r * 0.95, x = z.x + Math.sin(g) * d, zz = z.z + Math.cos(g) * d;
     const t = cade(z.px, 'ice/ice-lance', x, zz, { tinta: 'sangue', scala: 0.5, vel: 17, alto: 4 });
-    z.px.suona('nature/acid-splash', { x, z: zz, ritardo: t, tinta: 'sangue', scala: 0.3 });
+    z.px.suona('nature/acid-splash', { x, z: zz, ritardo: t, tinta: 'sangue', scala: 0.3, velocita: 2.8 });
     if (i % 3 === 0) scuotili(z, z.x, z.z, z.r, 0.35, t);
   });
 });
@@ -77,7 +77,6 @@ voce('inverno', {
   gesto: evoca('inverno', 1.0, { tiene: 0.6, fine: 1.2, largo: 1.0 }),
   carica: (a) => void a.voce('nature/tornado', { x: a.x, z: a.z, tinta: 'ghiaccio', scala: 0.75, durata: a.t + 0.25, velocita: 1.4 }),
   via(a) {
-    a.px.suona('ice/frost-nova', { x: a.x, z: a.z, scala: 1.1, contatto: 0 });
     for (let i = 0; i < 2; i++) a.px.fronte(a.x, a.z, 0.4, 7, { tinta: 'ghiaccio', corsa: 0.6, ritardo: i * 0.12, spesso: 14 - i * 6 });
     cerchio(a.x, a.z, 6.3, 16, 0, (x, z, g, i) => a.px.suona('ghiaccio-' + (1 + (i % 2)), { x, z, ritardo: 0.36 + (i % 4) * 0.02, scala: 0.95, specchia: Math.sin(g) < 0 }));
     suOgnuno(a, a.x, a.z, 7, 9, (f, d) => {
@@ -174,8 +173,8 @@ voce('calderone', {
     a.px.fronte(a.x, a.z, 0.4, 4.5, { tinta: 'fuoco', corsa: 0.4, spesso: 14, dir: a.dir, arco: 2 });
     for (let i = 0; i < 6; i++) {
       const g = a.dir + (i % 3 - 1) * 0.55, d = i < 3 ? 1.7 : 3.4, x = a.x + Math.sin(g) * d, z = a.z + Math.cos(g) * d;
-      a.px.suona('nature/acid-splash', { x, z, ritardo: d * 0.06, tinta: 'fuoco', scala: 0.5 + d * 0.06 });
-      a.px.suona('nature/toxic-puddle', { x, z, ritardo: d * 0.07, durata: 0.9, tinta: 'brace', scala: 0.5, velocita: 1.6 });
+      a.px.suona('nature/acid-splash', { x, z, ritardo: d * 0.06, tinta: 'fuoco', scala: 0.5 + d * 0.06, velocita: 2.8 });
+      a.px.suona('pozza', { x, z, ritardo: d * 0.07, durata: 0.9, tinta: 'brace', scala: 0.45, ruota: d * 2.1 });
       scuotili(a, x, z, 1, 0.6, d * 0.06);
     }
     a.host.shake(0.15, 0.05);
@@ -185,8 +184,8 @@ voce('calderone', {
 voce('spezie', {
   gesto: versa('spezie', 0.7),
   via(a) {
-    a.px.suona('nature/spore-burst', { x: a.x, z: a.z - 0.1, tinta: 'fuoco', scala: 0.75, contatto: 0 });
-    cerchio(a.x, a.z, 1.3, 5, 0.5, (x, z, _g, i) => a.px.suona('spawn/poof', { x, z, tinta: i % 2 ? 'brace' : 'oro', scala: 0.45, ritardo: 0.05 + i * 0.05 }));
+    a.px.suona('nature/spore-burst', { x: a.x, z: a.z - 0.1, tinta: 'fuoco', scala: 0.5, contatto: 0, velocita: 1.5, strato: 'dietro' });
+    cerchio(a.x, a.z, 1.3, 5, 0.5, (x, z, _g, i) => a.px.suona('spawn/poof', { x, z, tinta: i % 2 ? 'brace' : 'oro', scala: 0.34, velocita: 1.6, ritardo: 0.05 + i * 0.05 }));
     a.px.suona('fire/spirit-flame', { x: a.x + a.fx * 0.3, z: a.z - 0.25, y: 1.2, tinta: 'fuoco', scala: 0.4, durata: 0.6, strato: 'dietro' });
   },
 });
@@ -217,7 +216,7 @@ voce('stormo', {
   gesto: abbraccia('stormo', 0.65, { fine: 0.55 }),
   via(a) {
     a.px.suona('spawn/poof', { x: a.x + a.fx * 0.4, z: a.z + a.fz * 0.4, tinta: 'notte', scala: 0.55, velocita: 1.5, strato: 'dietro' });
-    a.px.suona('holy/feather-burst', { x: a.x, z: a.z, y: 1, tinta: 'notte', scala: 0.65 });
+    a.px.suona('holy/feather-burst', { x: a.x, z: a.z, y: 1.3, tinta: 'notte', scala: 0.5, strato: 'dietro' });
   },
 });
 tiro('magia', '#9b8cff', { nome: 'critters/bat', o: { gira: false, tinta: 'arcano', scala: 0.6, velocita: 3 }, fine: (px, x, z) => px.suona('spawn/poof', { x, z, y: 0.4, tinta: 'notte', scala: 0.35 }) });
