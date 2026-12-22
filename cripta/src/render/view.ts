@@ -24,6 +24,8 @@ import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
 import { PixFx } from './pixelfx';
 import './pixelfx-terra';
+import { FxMostri } from './fxmostri';
+import { SVELA } from './terreno';
 import { Fendenti, type Taglio, materialePixel } from './fendente';
 import { misuraPixel } from './grana';
 import { recita, sobbalzo, type Mossa } from './recita';
@@ -391,6 +393,7 @@ export class GameView {
   /** le mosse di mostri e boss: attacchi, comparse, barcollamenti, morti */
   private belve: Belve;
   private alberiGiu = 0;
+  private fxMostri!: FxMostri;
   private scenaQui: { x0: number; x1: number; z0: number; z1: number; k: number } | null = null;
   /** un suono chiesto da un effetto */
   onSuono: ((s: string) => void) | null = null;
@@ -441,7 +444,9 @@ export class GameView {
       lowFx: () => this.lowFx,
       camera: () => this.camera,
     });
+    this.fxMostri = new FxMostri(this.pixfx);
     this.belve = new Belve({
+      fx: this.fxMostri,
       spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
       tocco: (s, c, x, z, fx, fz, big) => this.skillFx.basicHit(s, c, x, z, fx, fz, big),
       tonfo: (x, z, fx, fz, f, c) => this.skillFx.tonfo(x, z, fx, fz, f, c),
@@ -2615,7 +2620,7 @@ export class GameView {
           this.floatText(e.x, 1.9, e.z, e.text, 'info', e.color);
           break;
         case 'boom':
-          if (this.swapT > 0 && e.color === '#ffffff') break;
+          if ((this.swapT > 0 && e.color === '#ffffff') || this.fxMostri.disegnato(e.x, e.z)) break;
           this.ring(e.x, e.z, e.r, e.color);
           this.burst(e.x, 0.4, e.z, e.color, Math.min(40, 8 + e.r * 6), 2 + e.r * 1.4);
           break;
@@ -2725,6 +2730,7 @@ export class GameView {
         }
         case 'mossa': {
           const u = this.solido?.units.find((o) => o.id === e.id), v = this.units.get(e.id);
+          if (u) this.fxMostri.dichiara(u, e.n);
           if (u && v) this.belve.speciale(u, e.n, e.w, e.tipo, e.x, e.z, v.rig.height);
           break;
         }
@@ -2787,7 +2793,7 @@ export class GameView {
           this.skillFx.anvilImpact(e.x, e.z, e.r);
           break;
         case 'detonazione':
-          this.skillFx.detonate(e.kind, e.x, e.z, e.r, e.color, e.team === 'eroi', e.style);
+          if (!this.fxMostri.disegnato(e.x, e.z)) this.skillFx.detonate(e.kind, e.x, e.z, e.r, e.color, e.team === 'eroi', e.style);
           break;
         case 'immune':
           this.skillFx.immune(e.id, e.x, e.z, e.color);
@@ -3573,6 +3579,7 @@ export class GameView {
     const cine = this.cine;
     this.entrate.frame(real);
     this.belve.frame(dt);
+    this.fxMostri.frame(dt);
     const follow = cine ? Math.min(1, real * (cine.svelta ?? 2.2)) : Math.min(1, dt * 7);
     // sulla scala della Torre di Guardia la camera segue il corpo che sale, poi la quota della terrazza
     const hc = this.heroClimb;
@@ -3625,6 +3632,9 @@ export class GameView {
       const k = easeInOutSine(Math.min(1, this.entrate.basso * 1.25));
       if (sc) this.scenaQui = { x0: Math.min(h.x, sc.x) - 3, x1: Math.max(h.x, sc.x) + 3, z0: Math.min(h.z, sc.z) - 0.6, z1: Math.max(h.z, sc.z) + 4.6, k };
       // con gli alberi giù (e poi tornati su) si ridisegna anche la loro ombra, una volta sola
+      // via anche l'ombra dipinta sul prato sotto gli alberi nascosti
+      if (this.scenaQui) SVELA.zona.value.set(this.scenaQui.x0, this.scenaQui.z0, this.scenaQui.x1, this.scenaQui.z1);
+      SVELA.k.value = k;
       const giu = k > 0.98 ? 1 : k > 0 ? this.alberiGiu : 0;
       if (giu !== this.alberiGiu) {
         this.alberiGiu = giu;
@@ -4783,8 +4793,10 @@ export class GameView {
 
   private syncZones(zs: Zone[]) {
     const seen = new Set<number>();
+    let boss: Unit | null | undefined;
     for (const z of zs) {
       seen.add(z.id);
+      if (z.team === 'mostri') this.fxMostri.zona(z, (boss ??= this.solido?.units.find((u) => u.boss && !u.dead) ?? null));
       let g = this.zones.get(z.id);
       if (!g) {
         g = this.makeZone(z);
@@ -4831,6 +4843,7 @@ export class GameView {
     for (const [id, g] of this.zones) {
       if (seen.has(id)) continue;
       this.skillFx.zoneEnd(id);
+      this.fxMostri.via(id);
       disposeTree(g);
       this.zones.delete(id);
     }

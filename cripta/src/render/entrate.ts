@@ -376,7 +376,7 @@ export class Entrate {
     for (let i = 0; i < N_FUOCHI; i++) {
       const gr = new THREE.Group();
       gr.add(new THREE.Mesh(bg, bm));
-      const f = creaFiamma('#ff8a2a', 2.4);
+      const f = creaFiamma('#ff8a2a', 2.4, true);
       f.position.y = 1.5;
       f.renderOrder = VELO + 2;
       const terra = new THREE.Mesh(disc(), glowMat(glowTex(), '#fff'));

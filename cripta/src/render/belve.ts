@@ -3,6 +3,7 @@
 // Le regole stanno in combat.ts e non cambiano: qui si guarda solo lo stato del mostro, e il contatto
 // cade sull'istante in cui parte il colpo vero. Per gli eroi (e le pose a due gambe) c'è recita.ts;
 // qui servono anche zampe, ali, code e mandibole. Tagli e impatti sono quelli di fendente.ts.
+import type { FxMostri } from './fxmostri';
 import * as THREE from 'three';
 import type { Unit } from '../game/combat';
 import { ENEMY_BY_ID } from '../game/enemies';
@@ -150,6 +151,8 @@ interface Stato {
 }
 
 export interface BelveHooks {
+  /** effetti a pixel: vero se l'hanno disegnato loro */
+  fx: FxMostri;
   spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, max: number, size: number, color: THREE.Color, g?: number): void;
   tocco(style: UniqueStyle, color: string, x: number, z: number, fx: number, fz: number, big: boolean): void;
   tonfo(x: number, z: number, fx: number, fz: number, forza: number, color: string): void;
@@ -377,9 +380,11 @@ export class Belve {
     }
     const grande = u.boss || s.peso > 1.4;
     const { x, z, col } = this.dove(u, m, face);
-    if (m.segno) this.segna(m.segno, col, x, z, u.boss ? 2.6 : grande ? 1.7 : 1.15, s.n % 2 ? 1 : -1);
+    const px = this.h.fx.colpo(u, Math.max(0, BASE[s.forma].indexOf(m)), x, z, face, !!m.terra);
+    if (m.segno && !px) this.segna(m.segno, col, x, z, u.boss ? 2.6 : grande ? 1.7 : 1.15, s.n % 2 ? 1 : -1);
     if (m.stile) this.h.tocco(m.stile, col, x, z, fx, fz, grande);
-    if (m.terra) this.h.tonfo(x, z, fx, fz, u.boss ? 1 : grande ? 0.65 : 0.2, col);
+    if (px) this.h.shake(u.boss ? 0.22 : grande ? 0.1 : 0);
+    else if (m.terra) this.h.tonfo(x, z, fx, fz, u.boss ? 1 : grande ? 0.65 : 0.2, col);
     else this.h.fendenti.impatto({ x, y: grande ? 0.9 : 0.7, z, dir: face, colore: col, peso: u.boss ? 0.85 : grande ? 0.6 : 0.25, sale: m.taglio === 'montante' ? 0.9 : undefined });
   }
 
@@ -501,6 +506,7 @@ export class Belve {
   nasce(u: Unit, rig: Rig, born: number, dt: number, sc: number) {
     const D = ENEMY_BY_ID[u.defId]!, max = PESANTI.has(D.shape) ? 0.7 : 0.5;
     if (born > max + 0.1) return;
+    if (born <= dt && dt > 0) this.h.fx.scena(D.id, false, 'comparsa', u.x, u.z);
     const q = clamp01(born / max), r = rig.root;
     if (rig.kind === 'volante') {
       const e = easeOutCubic(q);
@@ -551,6 +557,7 @@ export class Belve {
       b.position.set(0, r.hover, 0);
       const k = b.scale;
       b.scale.setScalar(Math.cbrt(k.x * k.y * k.z));
+      if (!d.boss) this.h.fx.scena(D.id, false, 'morte', p.x, p.z);
     }
     if (d.boss) return this.muoreBoss(d, D.accent, dt);
     const via = Math.max(0, 1 - T / 0.45);
@@ -666,6 +673,7 @@ export class Belve {
       d.colpo = true;
       const l = inPiedi ? 1.4 : 0.4, fx = Math.sin(r.root.rotation.y), fz = Math.cos(r.root.rotation.y);
       this.h.shake(0.3);
+      this.h.fx.scena(d.def!, true, 'morte', p.x, p.z);
       this.h.tonfo(p.x + fx * l, p.z + fz * l, fx, fz, 1, colore);
       this.polvere(p.x + fx * l, p.z + fz * l, 1.6, 26);
     }
