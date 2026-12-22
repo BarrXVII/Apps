@@ -448,7 +448,7 @@ export class PixelPipeline {
    *  eliminato, three.js butta anche lo shader e la volta dopo lo ricompila (20-35 ms di
    *  blocco sul telefono). Teniamo vivo ogni shader già compilato: sono poche decine. */
   private pinned = 0;
-  private pinPrograms() {
+  pinPrograms() {
     const progs = (this.renderer.info as unknown as { programs: { usedTimes: number }[] | null }).programs;
     if (!progs || progs.length === this.pinned) return;
     for (const p of progs) {

@@ -346,7 +346,7 @@ function dipingiSuolo(k: number): Tela {
 
 let suoli: THREE.DataArrayTexture | null = null;
 /** Tutte le texture dei suoli, una per strato: rgb = tono (128 = pieno), oppure colore proprio con alfa 0. */
-function texSuoli(): THREE.DataArrayTexture {
+export function texSuoli(): THREE.DataArrayTexture {
   if (suoli) return suoli;
   const data = new Uint8Array(M * M * 4 * TIPI);
   for (let k = 0; k < TIPI; k++) {

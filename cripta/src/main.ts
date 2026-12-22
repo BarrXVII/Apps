@@ -137,6 +137,7 @@ import {
   type MenuApp,
 } from "./ui/menus";
 import { openingOverlay } from "./ui/opening";
+import { caricamento, finisceApertura } from "./ui/carica";
 import { h } from "./ui/dom";
 import {
   GEAR,
@@ -404,7 +405,7 @@ const app: MenuApp = {
   profile,
   save: () => saveProfile(profile),
   show,
-  explore: startWorld,
+  explore: () => void entra(startWorld),
   coop: openCoop,
   openPack: doOpenPack,
   refreshHub: () => view.showHub(teamForHub()),
@@ -682,8 +683,11 @@ function teamForHub() {
   }));
 }
 
+/** da quando si vede il menu (all'apertura della pagina: dal primo fotogramma) */
+let menuDa = Infinity;
 function show(s: "hub" | "buste" | "collezione" | "squadra") {
   screen = s;
+  if (menuDa !== Infinity) menuDa = performance.now();
   menuRoot.hidden = false;
   playMusic("menu");
   if (s === "hub") {
@@ -906,6 +910,52 @@ function goLandscape() {
     .requestFullscreen?.()
     .then(() => o.lock?.("landscape"))
     .catch(() => {});
+}
+
+/**
+ * Si parte per il mondo: quello che non è già stato preparato mentre si guardava il menu si finisce qui,
+ * sotto una schermata di caricamento, a pezzetti (lo schermo non si blocca mai).
+ */
+let entrando = false;
+async function entra(parti: () => void) {
+  if (entrando || world) return;
+  fixTeam(profile);
+  if (!profile.team.length) return;
+  // (lo schermo intero va chiesto subito: il browser lo concede solo durante il tocco)
+  goLandscape();
+  entrando = true;
+  const giro = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+  const c = caricamento();
+  c.passo(view.prepK, view.prepVoce);
+  await giro();
+  await giro();
+  try {
+    while (!view.prepara(MAP, 40)) {
+      c.passo(view.prepK, view.prepVoce);
+      await giro();
+    }
+    c.passo(1, "Si parte");
+    parti();
+  } finally {
+    entrando = false;
+    // i primi fotogrammi mandano il mondo alla scheda grafica: si guardano quando sono passati
+    for (let i = 0; i < 4; i++) await giro();
+    c.via();
+  }
+}
+
+/** In due: i messaggi che arrivano mentre il mondo si prepara aspettano, in ordine, che sia pronto. */
+const inAttesa: (() => void)[] = [];
+function conMondoPronto(serve: boolean, f: () => void) {
+  if (entrando || inAttesa.length) {
+    inAttesa.push(f);
+    return;
+  }
+  if (!serve || world || view.pronta(MAP)) return f();
+  inAttesa.push(f);
+  void entra(() => {
+    while (inAttesa.length) inAttesa.shift()!();
+  });
 }
 
 function startWorld() {
@@ -5810,7 +5860,7 @@ function openCoop() {
     host: async (shown, fail) => {
       const h = await hostGame((link) => {
         coop = { role: "host", link };
-        link.onMsg = onHostMsg;
+        link.onMsg = (m) => conMondoPronto(m.t === "ciao", () => onHostMsg(m));
         link.onWobble = (lost) => {
           // l'amico non risponde: la sua squadra resta ferma e al riparo finché torna
           const pw = p2World();
@@ -5857,7 +5907,7 @@ function openCoop() {
         guestStarted = false;
         guestFlashed = false;
         snapQ = [];
-        link.onMsg = onGuestMsg;
+        link.onMsg = (m) => conMondoPronto(m.t === "benvenuto", () => onGuestMsg(m));
         link.onWobble = (lost) => {
           if (lost) {
             scambio().lost();
@@ -6634,6 +6684,10 @@ function frame(now: number) {
   if (coop) scambio().tick();
   if (world && run) diaryTick(dt);
   if (world && run) cavalli().tick(live || coop ? dt : 0);
+  // dal menu si prepara già il mondo, poco per fotogramma (mai durante l'apertura di una busta)
+  if (!world && !entrando && screen === "hub" && !modal && now > menuDa + 500) view.prepara(MAP, Math.max(5, Math.min(32, dt * 350)));
+  // sotto la schermata di caricamento il menu non si vede: niente disegno, tutto il tempo al mondo
+  if (entrando && !world) return;
   view.frame(live || coop || story.cine || view.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
@@ -6702,6 +6756,12 @@ document.addEventListener("visibilitychange", () => {
 
 applySettings();
 show("hub");
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
+    finisceApertura();
+    menuDa = performance.now();
+  }),
+);
 try {
   if (sessionStorage.getItem("cripta-caricata")) {
     sessionStorage.removeItem("cripta-caricata");
@@ -6749,6 +6809,9 @@ Object.assign(window, {
       return coop;
     },
     openCoop,
+    get caricando() {
+      return entrando;
+    },
     ui: {
       house: () => enterHouse(),
       bag: () => openInventory(),

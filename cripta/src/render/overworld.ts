@@ -12,7 +12,7 @@ import { Semina } from './semina';
 import { materialeLiquido } from './acqua';
 import { tappeto } from './interni';
 import { glowMat as alonM, glowTex } from './fxtex';
-import { costruisciTerreno, SFRANGIA, texRumore } from './terreno';
+import { costruisciTerreno, SFRANGIA, texRumore, texSuoli } from './terreno';
 import { buildStable } from './stalla';
 import { VEDETTA_SIDE } from '../game/vedetta';
 import { MareVista } from './mare';
@@ -133,22 +133,41 @@ export interface OverworldScene {
 }
 
 let cache: { d: OverworldData; scene: OverworldScene } | null = null;
+let cantiere: { d: OverworldData; giro: Generator<void, OverworldScene> } | null = null;
 
-/** Costruisce il mondo una volta sola (dipingere il terreno costa): poi lo riusa. */
-export function buildOverworld(d: OverworldData, flame: (color: string) => THREE.Mesh): OverworldScene {
-  if (cache?.d === d) return cache.scene;
-  const scene = buildOnce(d, flame);
-  cache = { d, scene };
-  return scene;
+/** quante chiamate servono circa: solo per la barra di avanzamento */
+export const passiOverworld = (d: OverworldData) => Math.floor(d.h / 20) + Math.floor(d.h / 64) + d.houses.length + 52;
+
+/**
+ * Costruisce il mondo una volta sola, un pezzetto per chiamata: così si può fare mentre si guarda il
+ * menu, o sotto la schermata di caricamento, senza bloccare lo schermo. Vero quando è finito.
+ */
+export function avanzaOverworld(d: OverworldData, flame: (color: string) => THREE.Mesh): boolean {
+  if (cache?.d === d) return true;
+  if (cantiere?.d !== d) cantiere = { d, giro: buildOnce(d, flame) };
+  const r = cantiere.giro.next();
+  if (!r.done) return false;
+  cache = { d, scene: r.value };
+  cantiere = null;
+  return true;
 }
 
-function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): OverworldScene {
+/** Il mondo pronto (finisce qui, tutto insieme, quello che manca ancora). */
+export function buildOverworld(d: OverworldData, flame: (color: string) => THREE.Mesh): OverworldScene {
+  while (!avanzaOverworld(d, flame));
+  return cache!.scene;
+}
+
+function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Generator<void, OverworldScene> {
   const group = new THREE.Group();
   const rnd = rngFrom(97);
   const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95, ...extra });
 
+  texSuoli();
+  yield;
   // terreno: a pezzi di CHUNK caselle (una texture unica sarebbe troppo grande per i telefoni)
   group.add(costruisciTerreno(d.mare?.costa ?? d).mesh);
+  yield;
   // bordo del mondo: un prato scuro tutto intorno, così oltre la mappa non c'è il vuoto
   // (a est no: lì c'è il mare)
   const terraW = d.mare?.costa.w ?? d.w;
@@ -182,6 +201,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     g.fillStyle = '#ff0000';
     for (let y = 0; y < d.h; y++)
       for (let x = 0; x < d.w; x++) if (d.ground[y * d.w + x] === G.ACQUA) g.fillRect(x * S, y * S, S, S);
+    yield;
     g.fillStyle = '#00ff00';
     // dove serve la superficie: solo i quadretti d'acqua e quelli con una pozzanghera
     const surf = new Uint8Array(d.w * d.h);
@@ -209,6 +229,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           py += (wr() - 0.5) * 0.8;
         }
       }
+    yield;
     water = new THREE.CanvasTexture(cv);
     water.magFilter = water.minFilter = THREE.LinearFilter;
     water.generateMipmaps = false;
@@ -376,9 +397,11 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
   const wood: Pezzo = { fatto: 'legno' };
   const stick: Pezzo = { fatto: 'canna' };
 
+  yield;
   const isObj = (x: number, y: number, o: number) => x >= 0 && y >= 0 && x < d.w && y < d.h && d.obj[y * d.w + x] === o;
 
-  for (let y = 0; y < d.h; y++)
+  for (let y = 0; y < d.h; y++) {
+    if (y % 20 === 19) yield;
     for (let x = 0; x < d.w; x++) {
       const i = y * d.w + x;
       const o = d.obj[i];
@@ -530,6 +553,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           break;
       }
     }
+  }
+  yield;
 
   // ── sponde: sassi e giunchi sul bordo dell'acqua (nella casella d'acqua, dove non si cammina),
   // ninfee nelle acque ferme; ponti e pontili: palafitte e ringhiere sul lato dell'acqua
@@ -538,7 +563,8 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     const asse = (x: number, y: number) => gr(x, y) === G.PONTE || gr(x, y) === G.TAVOLATO;
     const sasso = batch('sponda', () => N.sponda(), nat(rockM0));
     const ninfea = batch('ninfea', N.ninfea, liscioM);
-    for (let y = 1; y < d.h - 1; y++)
+    for (let y = 1; y < d.h - 1; y++) {
+      if (y % 64 === 0) yield;
       for (let x = 1; x < d.w - 1; x++) {
         const k = gr(x, y);
         if (k === G.ACQUA && !d.obj[y * d.w + x]) {
@@ -567,6 +593,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
           }
         }
       }
+    }
   }
   const lamps: OverworldScene['lamps'] = [];
   const houseFades: OverworldScene['houses'] = [];
@@ -1049,6 +1076,7 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     }
   };
   for (const hs of d.houses) {
+    yield;
     // insegna, tenda e lanterna stanno con la parte davanti: sbiadiscono con lei
     let insegnaDi: Forme = fatto;
     let vetriDi: Forme = luci;
@@ -1702,18 +1730,25 @@ function buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Over
     if (!b.items.length) continue;
     const tipo = nome.split(':')[0];
     natura.aggiungi(tipo, b.geo, b.mat, b.items, !SENZA_OMBRA.has(tipo));
+    yield;
   }
   group.userData.natura = natura; // le stagioni ricolorano chiome, coni, ciuffi e cespugli
   for (const m of [...fatto.riquadri(fattoMat(), CELL), ...luci.riquadri(luceMat(), CELL)]) group.add(m);
+  yield;
   // mondo nuovo: Torre dell'Infinito, mercato, arena, monumenti e luoghi segreti
   const nuovo = buildMondoScene(d, group, { lamps, smoke, houses: houseFades }, flame);
+  yield;
   // la Torre di Guardia del villaggio, con la terrazza e le panchine panoramiche in cima
   const torre = buildWatchtower(d, group, { lamps, houses: houseFades }, flame);
+  yield;
   // il mare a est, col fondale, le isole e il pontile di Nerina
   const mare = d.mare ? new MareVista(d, group) : null;
+  yield;
   const isole = mare ? new IsoleVista(d, group, mare, { lamps, houses: houseFades }, flame) : null;
+  yield;
   // la stalla di Ulderico
   const stalla = buildStable(d, group, { lamps, houses: houseFades }, flame);
+  yield;
   // il mondo fermo non trema e non si deforma come i personaggi: niente sfarfallio
   group.traverse((ob) => {
     const m = (ob as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;

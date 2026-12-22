@@ -36,7 +36,7 @@ import { OrtoLayer } from './orto';
 import { veinSpots } from '../game/veins';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
-import { buildOverworld, type OverworldScene } from './overworld';
+import { avanzaOverworld, buildOverworld, passiOverworld, type OverworldScene } from './overworld';
 import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
@@ -1282,6 +1282,7 @@ export class GameView {
 
   /** Mondo aperto: terreno, vegetazione, villaggio e NPC, con la luce del giorno. */
   setOverworld(d: OverworldData) {
+    this.finisciPreparazione(d);
     this.mode = 'gioco';
     this.clearGame();
     this.clearWorld();
@@ -1297,9 +1298,6 @@ export class GameView {
     // mare: ciò che si muove sta fuori dal gruppo fermo
     if (this.ow.mare) {
       this.level.add(this.ow.mare.vivo);
-      this.barche ??= new BarcheVista(this.ow.mare, {
-        spruzzo: (x, y, z, vx, vy, vz) => this.spark(x, y, z, vx, vy, vz, 0.55, 0.07, this.schiumaCol, 7),
-      });
     }
     // vene di minerale e cristallo (la forgia le svuota e le riempie: vedi src/forgia.ts)
     this.veins = new VeinLayer(veinSpots(d));
@@ -1307,15 +1305,6 @@ export class GameView {
     // l'orto condiviso del villaggio (lo aggiorna src/paese.ts)
     this.orto = new OrtoLayer(d.orto);
     this.level.add(this.orto.group);
-    // il mondo è fermo: le sue matrici si calcolano una volta sola e poi three.js lo salta
-    // (erano migliaia di nodi ricalcolati a ogni fotogramma); le fiamme si aggiornano a mano
-    this.ow.group.matrixWorldAutoUpdate = true;
-    this.ow.group.updateMatrixWorld(true);
-    this.ow.group.matrixWorldAutoUpdate = false;
-    this.ow.group.userData.retroSkip = false;
-    retroizeScene(this.ow.group);
-    this.ow.group.userData.retroSkip = true;
-    this.warmUp(d.start.x + 0.5, d.start.y + 0.5);
     for (const l of this.ow.lamps) this.torches.push({ x: l.x, z: l.z, flame: l.flame, phase: Math.random() * 10 });
     const r = REGIONS[regionOf(d, d.start.x, d.start.y)];
     this.fogColor.set(r.fog).lerp(new THREE.Color('#a8b8c8'), 0.55);
@@ -1335,17 +1324,12 @@ export class GameView {
     for (const n of d.npcs) {
       const def = NPCS[n.id];
       if (!def) continue;
-      const base = heroById(def.look.base);
-      const fake: HeroDef = { ...base, hat: def.look.hat, weapon: def.look.weapon, chest: def.look.chest ?? base.chest, face: def.look.face ?? base.face, look: def.look.hair, cape: false, outfit: [] };
-      const rig = buildHero(fake, { id: 'npc', name: def.name, rarity: 'comune', main: def.look.main, second: def.look.second, trim: def.look.trim, skin: def.look.skin, hat: def.look.hat, extras: def.look.extras, specs: def.look.specs, badge: def.look.badge });
+      const rig = this.corpoNpc(n.id);
+      rig.root.visible = true;
       const x = n.x + 0.5;
       const z = n.y + 0.5;
       rig.root.position.set(x, 0, z);
       rig.root.rotation.y = n.face;
-      // gli abitanti un po' più grandi degli eroi: si riconoscono meglio dall'alto
-      rig.root.scale.setScalar(HERO_SCALE * 1.12);
-      // niente ombra vera, come eroi e mostri: la mappa d'ombra è ferma, chi cammina lascerebbe la sua indietro
-      rig.root.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.castShadow = false) : 0));
       this.scene.add(rig.root);
       const blob = new THREE.Mesh(this.blobGeo, this.blobMat);
       blob.rotation.x = -Math.PI / 2;
@@ -2021,8 +2005,6 @@ export class GameView {
     }
   }
 
-  private warm: THREE.Group | null = null;
-  private warmFrames = 0;
 
   /**
    * Prepara in anticipo i programmi della scheda video: un esemplare minuscolo di ogni mostro,
@@ -2043,43 +2025,239 @@ export class GameView {
     this.veins = this.orto = null;
   }
 
-  private warmUp(x: number, z: number) {
-    if (this.warm) return;
-    const g = new THREE.Group();
-    for (const o of VeinLayer.warmObjects()) g.add(o);
-    g.add(warmTrofei());
-    for (const o of OrtoLayer.warmObjects()) g.add(o);
-    // la neve si posa anche sui materiali di prova: sono gli stessi shader che si vedranno d'inverno
-    if (this.owData) this.seasonFx.prepara(this.owData);
-    for (const o of this.ow?.campioni() ?? []) {
-      this.seasonFx.innevabile(o);
-      g.add(o);
+  /** corpi degli abitanti: si fanno una volta e si riusano ogni volta che si torna nel mondo */
+  private corpiNpc = new Map<string, Rig>();
+  private corpoNpc(id: string): Rig {
+    let rig = this.corpiNpc.get(id);
+    if (rig) return rig;
+    const def = NPCS[id];
+    const base = heroById(def.look.base);
+    const fake: HeroDef = { ...base, hat: def.look.hat, weapon: def.look.weapon, chest: def.look.chest ?? base.chest, face: def.look.face ?? base.face, look: def.look.hair, cape: false, outfit: [] };
+    rig = buildHero(fake, { id: 'npc', name: def.name, rarity: 'comune', main: def.look.main, second: def.look.second, trim: def.look.trim, skin: def.look.skin, hat: def.look.hat, extras: def.look.extras, specs: def.look.specs, badge: def.look.badge });
+    // gli abitanti un po' più grandi degli eroi: si riconoscono meglio dall'alto
+    rig.root.scale.setScalar(HERO_SCALE * 1.12);
+    // niente ombra vera, come eroi e mostri: la mappa d'ombra è ferma, chi cammina lascerebbe la sua indietro
+    rig.root.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.castShadow = false) : 0));
+    this.corpiNpc.set(id, rig);
+    return rig;
+  }
+
+  // ───────────────────────── preparazione ─────────────────────────
+  // Costruire il mondo, i campioni di ogni materiale e gli shader prendeva il primo fotogramma tutto per sé.
+  // Qui è un lavoro a pezzetti: va avanti mentre si guarda il menu (`prepara` con pochi millisecondi a giro)
+  // e quello che manca si finisce sotto la schermata di caricamento.
+
+  private prep: { d: OverworldData; giro: Generator<void, void> } | null = null;
+  private prontoPer: OverworldData | null = null;
+  /** avanzamento vero, 0-1, e che cosa si sta facendo */
+  prepK = 0;
+  prepVoce = '';
+  /** se si deve finire subito (in due, l'amico è già dentro) gli shader si aspettano nel disegno */
+  private prepFretta = false;
+
+  pronta(d: OverworldData) {
+    return this.prontoPer === d;
+  }
+
+  /** Lavora per circa `ms` millisecondi. Vero quando il mondo è pronto. */
+  prepara(d: OverworldData, ms: number): boolean {
+    if (this.prontoPer === d) return true;
+    if (this.prep?.d !== d) this.prep = { d, giro: this.preparaPassi(d) };
+    const fine = performance.now() + ms;
+    // nel menu pochi campioni per volta: anche la scheda grafica deve restare libera
+    this.prepLotto = ms < 40 ? 2 : 6;
+    do {
+      const finito = this.prep.giro.next().done;
+      this.prepSpedisci?.();
+      if (finito) {
+        this.prep = null;
+        this.prontoPer = d;
+        this.prepK = 1;
+        return true;
+      }
+    } while (performance.now() < fine && !this.prepAttesa);
+    this.prepAttesa = false;
+    return false;
+  }
+  /** manda alla scheda grafica i prossimi campioni, se ha finito quelli di prima */
+  private prepSpedisci: (() => void) | null = null;
+  private prepLotto = 6;
+  /** si aspetta la scheda grafica: inutile girare a vuoto */
+  private prepAttesa = false;
+
+  private finisciPreparazione(d: OverworldData) {
+    this.prepFretta = true;
+    while (!this.prepara(d, 1000));
+    this.prepFretta = false;
+  }
+
+  private *preparaPassi(d: OverworldData): Generator<void, void> {
+    const fase = (k: number, voce: string) => ((this.prepK = k), (this.prepVoce = voce));
+    // una scena finta con le stesse luci del mondo: gli shader dipendono da quante sono
+    const prova = new THREE.Scene();
+    prova.fog = new THREE.Fog('#0e0c16', 10, 26);
+    const sole = new THREE.DirectionalLight('#ffffff', 1);
+    sole.castShadow = !this.lowFx;
+    sole.shadow.mapSize.set(64, 64);
+    prova.add(new THREE.HemisphereLight(), sole, sole.target);
+    // (torce, eroe, bagliore delle abilità: tutte quelle che restano sempre in scena, non quelle del menu)
+    let punti = 0;
+    const conta = (q: THREE.Object3D) => {
+      if (q === this.hub || q === this.level || !q.visible) return;
+      if ((q as THREE.PointLight).isPointLight) punti++;
+      q.children.forEach(conta);
+    };
+    conta(this.scene);
+    for (let i = 0; i < punti; i++) prova.add(new THREE.PointLight('#ffffff', 1, 7, 1.4));
+    const cam = new THREE.PerspectiveCamera(48, 1, 0.5, 80);
+    cam.position.set(0, 2.6, 3.4);
+    cam.lookAt(0, 0.6, 0);
+    cam.updateMatrixWorld();
+    /** chiede alla scheda grafica gli shader di un oggetto, senza aspettarli */
+    const compila = (o: THREE.Object3D) => {
+      const rt = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(this.pixel.rt);
+      this.renderer.compile(o, cam, prova);
+      this.renderer.setRenderTarget(rt);
+    };
+    // Ogni campione si disegna una volta su una tela minuscola: al primo disegno la scheda grafica
+    // prepara altre cose, e le ombre hanno i loro shader. Si spedisce a gruppetti, senza aspettare,
+    // mentre qui si continua a costruire: il gruppo dopo parte quando il primo è finito.
+    const rt = this.pixel.rt;
+    const tela = new THREE.WebGLRenderTarget(16, 16, { type: rt.texture.type, samples: rt.samples, depthTexture: new THREE.DepthTexture(16, 16) });
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const fatti: THREE.Object3D[] = [];
+    let coda: THREE.Object3D[] = [];
+    let pronti = 0, spediti = 0, attesi = 0;
+    let segnale: WebGLSync | null = null;
+    // di ogni combinazione (shader, forma dei vertici, velo; e per l'ombra: istanze, facce, ritaglio)
+    // basta un esemplare: le altre sono già pronte così
+    const visti = new Set<string>();
+    const nuovo = (k: string) => !visti.has(k) && !!visti.add(k);
+    const shader = (q: THREE.Material) => (this.renderer.properties.get(q) as { currentProgram?: { id: number; isReady(): boolean } }).currentProgram;
+    const serve = (o: THREE.Object3D) => {
+      const m = o as THREE.InstancedMesh;
+      const at = ['position', 'normal', 'uv', 'color'].filter((q) => m.geometry?.attributes[q]).join();
+      let si = false;
+      for (const q of Array.isArray(m.material) ? m.material : [m.material]) {
+        if (nuovo([shader(q)?.id, q.transparent, q.blending, q.depthWrite, at].join())) si = true;
+        if (o.castShadow && nuovo(['ombra', !!m.geometry?.attributes.normal, !!m.isInstancedMesh, !!m.instanceColor, q.side, q.shadowSide, q.alphaTest > 0, !!(q as THREE.MeshBasicMaterial).map, !!(q as THREE.MeshBasicMaterial).alphaMap].join())) si = true;
+      }
+      return si;
+    };
+    const libera = () => {
+      if (!segnale) return true;
+      if (!this.prepFretta && gl.getSyncParameter(segnale, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - attesi < 6000) return false;
+      gl.deleteSync(segnale);
+      segnale = null;
+      pronti = spediti;
+      return true;
+    };
+    this.prepSpedisci = () => {
+      if (!coda.length || !libera()) return;
+      const ora: THREE.Object3D[] = [], dopo: THREE.Object3D[] = [];
+      for (const o of coda) {
+        const mats = ([] as THREE.Material[]).concat((o as THREE.Mesh).material);
+        if (ora.length >= this.prepLotto || (!this.prepFretta && !mats.every((q) => shader(q)?.isReady() !== false))) dopo.push(o);
+        else ora.push(o);
+      }
+      coda = dopo;
+      if (!ora.length) return;
+      for (const o of ora) {
+        o.visible = true;
+        prova.add(o);
+      }
+      const prima = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(tela);
+      this.renderer.shadowMap.needsUpdate = true;
+      this.renderer.render(prova, cam);
+      this.renderer.setRenderTarget(prima);
+      this.pixel.pinPrograms();
+      for (const o of ora) o.removeFromParent();
+      fatti.push(...ora);
+      spediti += ora.length;
+      segnale = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      attesi = performance.now();
+      gl.flush();
+    };
+    const metti = (...l: THREE.Object3D[]) => {
+      for (const o of l) {
+        retroizeScene(o);
+        compila(o);
+        const pezzi: THREE.Object3D[] = [];
+        o.traverse((c) => {
+          c.frustumCulled = false;
+          if ((c as THREE.Mesh).material) pezzi.push(c);
+        });
+        // ogni pezzo da solo, al centro della tela
+        for (const c of pezzi) {
+          for (const f of [...c.children]) f.removeFromParent();
+          c.removeFromParent();
+          c.position.set(0, 0, 0);
+          c.scale.setScalar(1);
+          if (serve(c)) coda.push(c);
+          else fatti.push(c);
+        }
+      }
+    };
+
+    fase(0, 'Sveglio le creature');
+    this.seasonFx.prepara(d);
+    // quello che vive sempre in scena: particelle, cielo, foglie, orme
+    for (const c of this.scene.children) {
+      if (c === this.hub || c === this.level) continue;
+      retroizeScene(c);
+      compila(c);
     }
-    if (this.ow) for (const o of this.seasonFx.provini(this.ow.group)) g.add(o);
-    for (const o of this.seasonFx.warmObjects()) g.add(o);
-    if (this.owData) for (const o of this.festaFx.warmObjects(this.owData)) g.add(o);
-    for (const o of this.barche?.campioni() ?? []) g.add(o);
-    for (const o of campioniGrotta()) g.add(o);
-    for (const o of campioniLiquidi()) g.add(o);
-    g.add(creaFiamma('#ffffff'));
+    yield;
+    metti(...VeinLayer.warmObjects());
+    yield;
+    metti(warmTrofei());
+    metti(...OrtoLayer.warmObjects());
+    yield;
+    metti(...this.seasonFx.warmObjects());
+    yield;
+    metti(...(yield* this.festaFx.warmPassi(d)));
+    yield;
+    metti(...campioniGrotta());
+    yield;
+    metti(...campioniLiquidi());
+    yield;
+    metti(creaFiamma('#ffffff'));
     // oggetti a terra: bastano le forme, i materiali li prepara il resto del riscaldamento
-    for (const o of [moneta(), cosciotto(), pozione(), forziere().base, forziere().lid, altare(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);
+    metti(...[moneta(), cosciotto(), pozione(), forziere().base, forziere().lid, altare(), reliquia('fiore-lunare', '#9ad8ff')]);
+    yield;
     // armi forgiate (riflessi, rune, gemme dell'elemento): pronte prima di uscire dalla forgia
     for (const key of ['mannaia-boscaiolo@5.fuoco.rubino,zaffiro', 'arco-frassino@1..']) {
       const a = armaFromKey(key);
       const def = heroById(a?.cls === 'freccia' ? 'lia' : 'bruno');
-      if (a && a.cls === def.attack) g.add(buildHero(def, skinOf(def, 'base'), a).root);
+      if (a && a.cls === def.attack) metti(buildHero(def, skinOf(def, 'base'), a).root);
+      yield;
     }
-    for (const def of Object.values(ENEMY_BY_ID)) g.add(buildEnemy(def).root);
+    const mostri = Object.values(ENEMY_BY_ID);
+    for (const [i, def] of mostri.entries()) {
+      metti(buildEnemy(def).root);
+      this.prepK = 0.06 + (0.1 * i) / mostri.length;
+      yield;
+    }
     // i compagni (base ed evoluti): le gemme, le fiamme e i colori ai vertici si compilano qui
-    for (const p of PETS) for (const evo of [false, true]) g.add(buildPet(p.id, undefined, evo).root);
-    g.add(buildBeam({ color: '#ffd23f', h: 2, r: 0.3, tier: 2 }));
+    for (const p of PETS)
+      for (const evo of [false, true]) {
+        metti(buildPet(p.id, undefined, evo).root);
+        yield;
+      }
+    this.prepK = 0.2;
+    metti(buildBeam({ color: '#ffd23f', h: 2, r: 0.3, tier: 2 }));
     // aure dei campioni e dei boss di grado
-    g.add(warmAura());
-    for (const o of this.barruFx.warmObjects()) g.add(o);
-    for (const o of this.carView.warmObjects()) g.add(o);
-    for (const o of this.cavalli.warmObjects()) g.add(o);
-    for (const o of this.skillFx.warmObjects()) g.add(o);
+    metti(warmAura());
+    metti(...this.barruFx.warmObjects());
+    yield;
+    metti(...this.carView.warmObjects());
+    yield;
+    metti(...this.cavalli.warmObjects());
+    yield;
+    metti(...this.skillFx.warmObjects());
+    yield;
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
     // vertici, maschera alfa, sprite): compilate qui, non alla prima esplosione in battaglia
     // (gli effetti sono "fermi" per la pipeline retrò: niente vertici agganciati, quindi
@@ -2106,7 +2284,7 @@ export class GameView {
     for (const m of wm) {
       if ((m as THREE.SpriteMaterial).isSpriteMaterial) continue;
       m.userData.steady = true;
-      g.add(new THREE.Mesh((m as THREE.MeshBasicMaterial).vertexColors ? gCol : gUv, m));
+      metti(new THREE.Mesh((m as THREE.MeshBasicMaterial).vertexColors ? gCol : gUv, m));
     }
     // un materiale prepara un solo shader per volta: i fogli senza normali (scie, aloni sul mare) e le
     // luci delle finestre, fatte di sola maschera, ne vogliono uno tutto loro
@@ -2115,23 +2293,88 @@ export class GameView {
     const scia = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const scheggia = new THREE.MeshStandardMaterial({ flatShading: true });
     for (const m of [senzaNormali, lume, scia, scheggia]) m.userData.steady = true;
-    g.add(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
+    metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
     for (const steady of [true, false])
       for (const m of wm) {
         const c = steady ? m : m.clone();
         c.userData.steady = steady;
-        g.add((c as THREE.SpriteMaterial).isSpriteMaterial ? new THREE.Sprite(c as THREE.SpriteMaterial) : new THREE.Mesh(wq, c));
+        metti((c as THREE.SpriteMaterial).isSpriteMaterial ? new THREE.Sprite(c as THREE.SpriteMaterial) : new THREE.Mesh(wq, c));
       }
     // vetri e veli dei personaggi (senza grana): entrando in locanda si compilavano lì per lì
-    g.add(new THREE.Mesh(wq, new THREE.MeshStandardMaterial({ transparent: true })));
-    g.children.forEach((c, i) => c.position.set((i % 8) * 0.01, 0, Math.floor(i / 8) * 0.01));
-    g.scale.setScalar(0.002);
-    g.position.set(x, 0.5, z);
-    // chi riprende la partita lontano dalla piazza ha la camera altrove: si disegnano comunque
-    g.traverse((o) => (o.frustumCulled = false));
-    this.scene.add(g);
-    this.warm = g;
-    this.warmFrames = 3;
+    metti(new THREE.Mesh(wq, new THREE.MeshStandardMaterial({ transparent: true })));
+    // le ombre dei fogli dipinti a doppia faccia (vele e palme delle isole)
+    const foglio = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3)), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    foglio.castShadow = true;
+    metti(foglio);
+    yield;
+    // abitanti
+    fase(0.24, 'Chiamo gli abitanti');
+    for (const n of d.npcs) {
+      if (!NPCS[n.id]) continue;
+      const rig = this.corpoNpc(n.id);
+      retroizeScene(rig.root);
+      yield;
+    }
+
+    fase(0.32, 'Costruisco Pietranera');
+    const tot = passiOverworld(d);
+    for (let i = 0; !avanzaOverworld(d, (c) => this.flame(c)); i++) {
+      this.prepK = 0.32 + 0.4 * Math.min(1, i / tot);
+      if (i > tot * 0.8) this.prepVoce = 'Poso strade, mare e isole';
+      yield;
+    }
+    const ow = buildOverworld(d, (c) => this.flame(c));
+    if (ow.mare) {
+      retroizeScene(ow.mare.vivo);
+      compila(ow.mare.vivo);
+    }
+    if (ow.mare)
+      this.barche ??= new BarcheVista(ow.mare, {
+        spruzzo: (x, y, z, vx, vy, vz) => this.spark(x, y, z, vx, vy, vz, 0.55, 0.07, this.schiumaCol, 7),
+      });
+    // il mondo è fermo: le sue matrici si calcolano una volta sola e poi three.js lo salta
+    // (erano migliaia di nodi ricalcolati a ogni fotogramma); le fiamme si aggiornano a mano
+    ow.group.matrixWorldAutoUpdate = true;
+    ow.group.updateMatrixWorld(true);
+    ow.group.matrixWorldAutoUpdate = false;
+    ow.group.userData.retroSkip = false;
+    retroizeScene(ow.group);
+    ow.group.userData.retroSkip = true;
+    yield;
+    // la neve si posa anche sui materiali di prova: sono gli stessi shader che si vedranno d'inverno
+    for (const o of ow.campioni()) {
+      this.seasonFx.innevabile(o);
+      metti(o);
+      yield;
+    }
+    metti(...this.seasonFx.provini(ow.group));
+    yield;
+    // e il mondo vero, ogni pezzo: ciò che sta lontano non deve compilare niente quando ci si arriva
+    for (const [i, c] of ow.group.children.entries()) {
+      compila(c);
+      if (i % 40 === 39) yield;
+    }
+    metti(...(this.barche?.campioni() ?? []));
+    yield;
+
+    // il resto lo fa la scheda grafica: qui si aspetta e basta
+    fase(0.74, 'Accendo luci e ombre');
+    const da = pronti, mancano = Math.max(1, coda.length + spediti - pronti);
+    while (coda.length || !libera()) {
+      this.prepK = 0.74 + 0.26 * Math.min(1, (pronti - da) / mancano);
+      this.prepAttesa = true;
+      yield;
+    }
+    this.prepSpedisci = null;
+    // i campioni hanno finito: via le loro forme dalla memoria della scheda grafica (gli shader restano)
+    tela.depthTexture?.dispose();
+    tela.dispose();
+    sole.dispose();
+    for (const o of fatti) {
+      const m = o as THREE.InstancedMesh;
+      if (m.isInstancedMesh) m.dispose();
+      else if (m.isMesh) m.geometry.dispose();
+    }
   }
 
   /** mette o toglie un oggetto dalla scena, senza distruggerlo */
@@ -3047,15 +3290,6 @@ export class GameView {
   }
 
   frame(dt: number, world: World | null, slow = 1) {
-    if (this.warm && this.warmFrames-- <= 0) {
-      this.warm.removeFromParent();
-    }
-    // i campioni stanno sotto la camera ovunque si riprenda la partita: fuori campo non si compilavano
-    // (e il giro delle ombre si rifà, così si compilano anche le loro)
-    else if (this.warm?.parent) {
-      this.warm.position.set(this.camTarget.x, 0.5, this.camTarget.z);
-      this.shadowDirty = true;
-    }
     // la tela segue sempre lo schermo: niente bande nere se il browser cambia misura senza avvisare
     const now = performance.now();
     if (now - this.sizeCheck > 500) {
@@ -3594,9 +3828,14 @@ export class GameView {
           this.props.delete(id);
         }
     }
+    let nuovi = 0;
     for (const p of w.props) {
       let v = this.props.get(p.id);
       if (!v) {
+        // chi è lontano si costruisce quando ci si avvicina, ben prima che entri nello schermo
+        const lx = Math.abs(p.x - this.camTarget.x), lz = Math.abs(p.z - this.camTarget.z);
+        if (w.open && (lx > 40 || lz > 36 || ((lx > 30 || lz > 26) && nuovi >= 1))) continue;
+        nuovi++;
         v = buildProp(p);
         // in cima alla Torre di Guardia (panchine e varco della scala): in quota
         v.root.position.y += propHeight(w.d, p.x, p.z);

@@ -688,7 +688,7 @@ export class FestaFx {
    * Per il giro di preparazione della vista: un pezzo per ogni tipo di materiale di tutte le feste,
    * così al mattino della festa non si compila niente.
    */
-  warmObjects(d: OverworldData): THREE.Object3D[] {
+  *warmPassi(d: OverworldData): Generator<void, THREE.Object3D[]> {
     this.d = d;
     this.cx = VILLAGE.x + 0.5;
     this.cz = VILLAGE.y + 0.5;
@@ -715,6 +715,7 @@ export class FestaFx {
       this.deco.clear();
       this.addobbi.stacca();
       this.clearDeco();
+      yield;
     }
     for (const g of [this.lumino(true), this.lumino(false), this.lanternMesh(), this.carvedPumpkin(1, true)]) prendi(g);
     this.built = '';
