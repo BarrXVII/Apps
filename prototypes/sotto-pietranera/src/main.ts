@@ -135,6 +135,8 @@ function polvere(p: THREE.Vector3, n: number, v = 1.6, r = 0.7, col = '#8a8078',
 const DET = 130, geoSasso = jaggedGeo(0.5, 9), detMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85, flatShading: true });
 const det = new THREE.InstancedMesh(geoSasso, detMat, DET), detriti: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: THREE.Vector3; t: number }[] = [];
 det.frustumCulled = false;
+M.bracD.scale.set(0.68, 0.68, 1);
+M.bracS.scale.set(0.68, 0.68, 1);
 scene.add(det);
 for (let i = 0; i < DET; i++) detriti.push({ p: V(0, -5, 0), v: V(), r: new THREE.Euler(), w: V(), s: V(), t: 0 });
 let detI = 0;
