@@ -182,7 +182,8 @@ vec3 bright(vec2 uv) {
 float lit(vec2 uv) {
   vec3 c = punto(uv);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return smoothstep(0.08, 0.5, l);
+  // i lampi dei colpi non sono sole: niente fasci che velano chi combatte
+  return smoothstep(0.08, 0.5, l) * (1.0 - smoothstep(0.6, 0.9, l));
 }
 void main() {
   vec2 px = 1.0 / res;

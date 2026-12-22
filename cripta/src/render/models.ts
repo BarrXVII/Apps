@@ -14,6 +14,7 @@ import { loft, onProfile, sheet, type LoftOpts, type Profile, type Ring, type V3
 import type { HeroDef, Skin, Weapon } from '../game/heroes';
 import type { EnemyDef } from '../game/enemies';
 import type { GearDef } from '../game/gear';
+import { canale, passoAttore, type Attore } from './recita';
 import { swing, recoilCurve, easeOutCubic, easeOutQuad, easeInQuad, easeInOutSine, backOut, clamp01 } from './motion';
 
 export interface Rig {
@@ -58,6 +59,10 @@ export interface Rig {
   pain?: THREE.Object3D;
   /** il viso che si muove: palpebre, sguardo, sopracciglia, bocca (render/viso.ts) */
   viso?: Viso;
+  /** chi recita una mossa a chiavi o torna a molla da un colpo (render/recita.ts) */
+  att?: Attore;
+  /** i suoi colpi base sono tutti mosse a chiavi */
+  recitaColpi?: boolean;
 }
 
 export type AttackStyle = 'fendente' | 'affondo' | 'tiro' | 'incanto' | 'schianto' | 'morso' | 'artiglio';
@@ -649,6 +654,10 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   const atkLen = (combo === 3 ? 0.6 : 0.42) * (heavy ? 1.12 : 1);
   const ms = motionState(rig, t, moving, speed);
   const dt = ms.dt;
+  // mossa a chiavi (recita.ts): quando comanda lei, i vecchi colpi per stile tacciono
+  const att = rig.att;
+  const rec = att ? passoAttore(rig, dt, charge >= 0 || (!!castPose && castAnim < 0.55)) : 0;
+  if (att && (att.m || rig.recitaColpi)) atkAnim = 9;
   // il passo segue la strada fatta davvero (piedi che non scivolano); mv sale e scende morbido
   const mv = ms.mv;
   const walk = Math.sin(ms.ph) * mv;
@@ -672,7 +681,8 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   const cast = castPose || charge >= 0 ? 0 : cp < 1 ? (cp < 0.22 ? backOut(cp / 0.22, 1.4) : 1 - easeInOutSine((cp - 0.22) / 0.78)) : 0;
   const breath = Math.sin(t * 2.4);
   // scatto all'indietro e piccolo rimbalzo oltre la posa di riposo
-  const recoil = hit > 0 ? recoilCurve(1 - hit / 0.15) : 0;
+  // (chi ha già preso un sobbalzo a molla si piega con quello)
+  const recoil = hit > 0 && !(att && (att.px || att.pz)) ? recoilCurve(1 - hit / 0.15) : 0;
   // il colpo resta in faccia un po' più del contraccolpo: abbastanza da leggerlo
   if (hit > 0) ms.pain = 0.5;
   else ms.pain = Math.max(0, ms.pain - ms.dt);
@@ -1143,6 +1153,36 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     if (rig.legL) rig.legL.rotation.x += stance * 0.45;
     if (rig.legR) rig.legR.rotation.x -= stance * 0.55;
   }
+  // la mossa a chiavi copre quanto pesa: braccia, busto, piedi
+  let cala = 0;
+  if (att && rec > 0) {
+    const P = (a: number, n: Parameters<typeof canale>[1], k = rec) => a + (canale(att, n) - a) * k;
+    // il busto chino porterebbe braccia e lama sotto terra: le spalle le tengono su
+    const chino = Math.max(0, canale(att, 'china') - 0.15) * 0.95 * rec;
+    lx = P(lx, 'ax') - chino;
+    lz = P(lz, 'az');
+    rx = P(rx, 'bx') - chino;
+    rz = P(rz, 'bz');
+    lean = P(lean, 'china');
+    twist = P(twist, 'giro');
+    push = P(push, 'avanti');
+    side = P(side, 'lato');
+    hop = P(hop, 'su');
+    roll = P(roll, 'fianco');
+    castSq = castSq * (1 - rec) - canale(att, 'tozzo') * rec;
+    // camminando le gambe restano al passo
+    const g = rec * (1 - mv * 0.9), apre = canale(att, 'apre') * g, ruota = -twist * canale(att, 'anche') * g;
+    let alto = 0;
+    for (const [o, n, segno] of [[rig.legL, 'gs', 1], [rig.legR, 'gd', -1]] as const) {
+      if (!o) continue;
+      o.rotation.x = P(o.rotation.x, n, g);
+      o.rotation.y = ruota;
+      o.rotation.z = -segno * apre;
+      alto = Math.max(alto, Math.cos(o.rotation.x) * Math.cos(o.rotation.z));
+    }
+    // piedi larghi: il bacino scende quanto serve perché restino a terra
+    if (rig.legL && alto > 0) cala = base(rig.legL).py * (1 - alto) * g;
+  } else if (rig.recitaColpi) for (const o of [rig.legL, rig.legR]) if (o) o.rotation.y = o.rotation.z = 0;
   if (rig.armL) {
     rig.armL.rotation.x = lx;
     rig.armL.rotation.z = lz;
@@ -1173,7 +1213,10 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     rig.armR.rotation.x = rx;
     rig.armR.rotation.z = rz;
   }
+  if (rig.armL) rig.armL.rotation.y = att && rec > 0 ? canale(att, 'ay') * rec : 0;
+  if (rig.armR) rig.armR.rotation.y = att && rec > 0 ? canale(att, 'by') * rec : 0;
   tieniAsta(rig);
+  if (rig.recitaColpi) posaLame(rig, rec);
   if (rig.extraLegs) {
     const quad = rig.kind === 'quadrupede';
     rig.extraLegs.forEach((l, i) => {
@@ -1194,7 +1237,9 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     const b = base(rig.head);
     // la testa guarda dove va: compensa il dondolio delle spalle, da ferma si guarda attorno
     rig.head.rotation.y = b.ry + still * Math.sin(t * 0.7) * 0.22 - twist * 0.6 * mv + headShake - ms.turn * 0.5 + hurt * Math.sin(t * 38) * 0.08;
-    rig.head.rotation.x = b.rx + mv * (0.05 - ms.lean * 0.6) + still * Math.sin(t * 1.1) * 0.05 - cast * 0.25 + recoil * -0.3;
+    // recitando gli occhi restano sul bersaglio anche se il busto gira (le piroette no)
+    if (att && rec > 0) rig.head.rotation.y += rec * (canale(att, 'testa') - (Math.abs(twist) < 1.6 ? twist * 0.7 : 0));
+    rig.head.rotation.x = b.rx + mv * (0.05 - ms.lean * 0.6) + still * Math.sin(t * 1.1) * 0.05 - cast * 0.25 + recoil * -0.3 + (att && rec > 0 ? rec * (canale(att, 'mento') - lean * 0.45) : 0);
     rig.head.position.z = b.pz + headLunge * 0.14;
   }
   if (rig.jaw) {
@@ -1246,7 +1291,7 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   const bob = rig.kind === 'melma' ? Math.abs(Math.sin(t * 6)) * 0.12 : Math.abs(Math.sin(ms.ph)) * mv * (0.035 + 0.04 * stride) * (rig.kind === 'quadrupede' ? 0.7 : 1);
   // atterraggio: quando il salto finisce il corpo si schiaccia e rimbalza (molla, volume costante)
   const land = landing(ms, hop, dt);
-  rig.body.position.y = rig.hover + bob + (rig.hover ? Math.sin(t * 3) * 0.08 : 0) + hop;
+  rig.body.position.y = rig.hover + bob + (rig.hover ? Math.sin(t * 3) * 0.08 : 0) + hop - cala;
   rig.body.position.z = push - recoil * 0.12;
   // da fermo il peso passa piano da un piede all'altro
   rig.body.position.x = side + still * Math.sin(t * 0.9) * 0.012;
@@ -1258,7 +1303,7 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
     // si schiaccia quando viene colpito e appena appoggia il piede camminando
     const br = 1 + breath * (moving ? 0.008 : 0.02);
     const footfall = (1 - Math.abs(Math.sin(ms.ph))) ** 4 * 0.035 * mv;
-    const sy = br * (1 - antic * 0.07 + snap * 0.08 - Math.max(0, recoil) * 0.08 - footfall + castSq - land);
+    const sy = br * (1 - antic * 0.07 + snap * 0.08 - Math.max(0, recoil) * 0.08 - footfall + castSq - land - (att ? Math.max(-0.12, Math.min(0.2, att.sq)) : 0));
     const sxz = 1 / Math.sqrt(sy / br);
     rig.body.scale.set(bb.s * sxz, bb.s * sy, bb.s * sxz);
   }
@@ -1268,6 +1313,38 @@ export function animateRig(rig: Rig, t: number, moving: boolean, atkAnim: number
   rig.body.rotation.y = twist;
   // anche che dondolano a ogni passo; in curva ci si inclina verso l'interno
   rig.body.rotation.z = (rig.kind === 'fantasma' ? Math.sin(t * 1.3) * 0.08 : rig.kind === 'umano' ? Math.sin(ms.ph) * 0.045 * mv : 0) + roll + ms.turn * 0.35 + still * Math.sin(t * 0.9 + 1) * 0.012;
+  // colpito: si piega nel verso del colpo e torna oltre la posa, a molla
+  if (att && (att.px || att.pz)) {
+    rig.body.rotation.x += Math.max(-0.6, Math.min(0.6, att.px));
+    rig.body.rotation.z += Math.max(-0.5, Math.min(0.5, att.pz));
+    rig.body.position.z += att.px * 0.3;
+    rig.body.position.x -= att.pz * 0.3;
+  }
+}
+
+/** Le lame in mano durante una mossa a chiavi: il polso le stende in fila col braccio o le tira indietro. */
+function posaLame(rig: Rig, k: number) {
+  const m = rig.mani, a = rig.att;
+  if (!m) return;
+
+  for (let i = 0; i < m.length; i++) {
+    const o = m[i];
+    if (!o.userData.unito || (o.parent !== rig.armR && o.parent !== rig.armL)) continue;
+    const b = base(o);
+    if (rig.asta?.o === o) {
+      if (!a || k <= 0) continue;
+      o.rotation.x += (canale(a, 'polso') - 1.309 - o.rotation.x) * k;
+      o.rotation.z += (canale(a, 'polsoZ') - o.rotation.z) * k;
+      o.position.y += (-0.38 - o.position.y) * k;
+      o.position.z += (0.05 - o.position.z) * k;
+      o.updateMatrix();
+      rig.tip?.copy(rig.asta.punta).applyMatrix4(o.matrix);
+      continue;
+    }
+    const main = o.parent === rig.armR;
+    o.rotation.x = b.rx + (a && k > 0 ? canale(a, main ? 'polso' : 'polsoA') * k : 0);
+    o.rotation.z = b.rz + (a && k > 0 && main ? canale(a, 'polsoZ') * k : 0);
+  }
 }
 
 /**
