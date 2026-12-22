@@ -21,6 +21,7 @@ import "@fontsource/pixelify-sans/700.css";
 import "@fontsource/jacquard-12/400.css";
 import "./styles.css";
 import {
+  INSIEME,
   MAX_POTIONS,
   World,
   makeSlot,
@@ -226,6 +227,7 @@ import {
   type Link,
   type Msg,
   type SlotSpec,
+  eventiMiei,
 } from "./net/coop";
 import { coopDialog } from "./ui/coop";
 import {
@@ -404,7 +406,13 @@ const story = new StoryDirector({
   enterCrypt: () => enterBuilding(CRYPT_ID),
   coop: () =>
     coop
-      ? { role: coop.role, send: (d) => coop?.link.send({ t: "storia", d }) }
+      ? {
+          role: coop.role,
+          // visioni e scelte arrivano all'amico solo se è lì accanto: se gioca altrove non lo si interrompe
+          send: (d) => {
+            if (coop?.role === "guest" || d.k === "chiudi-scelta" || vicini()) coop?.link.send({ t: "storia", d });
+          },
+        }
       : null,
 });
 
@@ -1248,6 +1256,7 @@ function openTalk(id: string) {
     else if (c.kind === "stanza") {
       // una notte alla locanda: Antonella prepara la stanza, la squadra si sveglia come nuova
       if (world.rest(ROOM_PRICE)) {
+        if (coop?.role === "guest") curaMia();
         saveWorld();
         hud.flash("Una notte alla locanda: squadra in piena salute e piena di forze", "ult");
       } else hud.flash(`Una stanza costa ${ROOM_PRICE} monete`, "");
@@ -1257,7 +1266,7 @@ function openTalk(id: string) {
     else if (c.kind === "pesci") openFishMarket("vendi");
     else if (c.kind === "catalogo-pesci") openFishMarket("catalogo");
     else if (c.kind === "cura") {
-      world.restoreTeam();
+      curaMia();
       run.potions = Math.max(run.potions, 3);
       world.events.push({
         k: "boom",
@@ -1320,7 +1329,7 @@ function openShop(id: ShopId) {
       }
       if (r.potions !== undefined) run.potions = r.potions;
       if (r.heal) {
-        world.restoreTeam();
+        curaMia();
         world.events.push({
           k: "boom",
           x: world.hero.x,
@@ -1562,6 +1571,10 @@ function guestLeaveHouse() {
   world = outside;
   outside = null;
   if (guestTower) {
+    logClimb(towerRec(), guestTower.floor, world.team.map((s) => s.def.id), today());
+    for (const k of Object.keys(profile.bauli)) if (k.startsWith("torre:")) delete profile.bauli[k];
+    saveProfile(profile);
+    regionIntro("Torre dell’Infinito", `Sei arrivato al piano ${guestTower.floor}`);
     guestTower = null;
     view.leaveTower();
   } else view.leaveHouse();
@@ -1650,10 +1663,6 @@ function towerDoorNear(): boolean {
 
 function openTowerGate() {
   if (!world || modal || outside) return;
-  if (coop?.role === "guest") {
-    toast("In due la Torre la apre chi ospita: tu resti a esplorare fuori");
-    return;
-  }
   const rec = towerRec();
   modal = true;
   freezeInput();
@@ -1698,6 +1707,9 @@ function openTowerGate() {
           "div",
           { class: "tower-col tower-starts" },
           h("h3", null, "Parti dal piano"),
+          coop?.role === "guest"
+            ? h("button", { class: "btn wide", type: "button", onclick: () => (close(), coop?.link.send({ t: "sali", floor: 0 })) }, `Raggiungi ${peerName || "l’amico"}`)
+            : null,
           ...starts
             .slice()
             .reverse()
@@ -1710,7 +1722,9 @@ function openTowerGate() {
                   type: "button",
                   onclick: () => {
                     close();
-                    enterTower(f);
+                    // chi si è unito sale per conto suo: il piano glielo prepara chi muove il mondo
+                    if (coop?.role === "guest") coop.link.send({ t: "sali", floor: f });
+                    else enterTower(f);
                   },
                 },
                 `Piano ${f} · ${towerTheme(f).name}`,
@@ -1745,9 +1759,9 @@ function enterTower(floor: number) {
   const { w, data } = makeTowerWorld(floor, world);
   tower.data = data;
   outside = world;
+  // in due ognuno sale per conto suo: l'amico resta dov'è (e dal portone può raggiungerci)
+  if (coop?.role === "host" && outside.p2) splitFrom(outside, "nella Torre dell’Infinito");
   world = w;
-  // in due si sale insieme: l'amico entra con noi
-  if (coop?.role === "host" && outside.p2) towerBringP2(outside, w);
   insideBld = null;
   nearNpc = null;
   view.questGoal = null;
@@ -1804,7 +1818,7 @@ function nextTowerFloor() {
   w.hero.buffs.push(...keep);
   tower.data = data;
   world = w;
-  if (coop?.role === "host" && old.p2) towerBringP2(old, w);
+  if (coop?.role === "host" && old.p2) towerBringP2(old, w, true);
   view.enterTower(data);
   view.snapCamera(data.start.x + 0.5, data.start.y + 0.5);
   view.startArrival();
@@ -1825,13 +1839,13 @@ function exitTower(fallen = false) {
   outside.coins += room.coins;
   outside.kills += room.kills;
   room.coins = room.kills = 0;
-  // l'amico esce con noi
+  // l'amico era con noi: resta nella torre e continua da solo finché vuole
   if (coop?.role === "host" && room.p2) {
-    const p2 = room.p2;
-    room.removePlayer2(true);
-    outside.addPlayer2(p2.team, p2.active, true);
+    room.state = "gioco";
+    hideHost(room);
+    p2Room = { w: room, bld: null, data: tower.data as unknown as HouseData, owner: "guest", tower: { floor: tower.floor, seed: tower.seed, next: 0 } };
     netReset();
-    coop.link.send({ t: "fuori" });
+    coop.link.send({ t: "avviso", text: `${myName()} è uscito dalla Torre: tu puoi continuare a salire` });
   }
   world = outside;
   outside = null;
@@ -1854,7 +1868,7 @@ function exitTower(fallen = false) {
 }
 
 /** In due: l'amico passa dal mondo di prima a quello del piano, e gli si dice dove costruirlo. */
-function towerBringP2(from: World, to: World) {
+function towerBringP2(from: World, to: World, su = false) {
   if (!from.p2 || !tower) return;
   const p2 = from.p2;
   from.removePlayer2(true);
@@ -1862,14 +1876,77 @@ function towerBringP2(from: World, to: World) {
   to.addPlayer2(p2.team, p2.active, true);
   to.p2Respawn = from.p2Respawn;
   netReset();
-  coop?.link.send({ t: "torre", floor: tower.floor, seed: tower.seed });
+  coop?.link.send({ t: "torre", floor: tower.floor, seed: tower.seed, su });
+}
+
+/** Chi si è unito entra nella Torre: da un piano suo, oppure (0) dove sta salendo chi ospita. */
+function p2ClimbTower(floor: number) {
+  if (coop?.role !== "host" || !world || p2Room) return;
+  if (floor === 0) {
+    const out = splitWorld();
+    if (tower && out?.p2) towerBringP2(out, world);
+    else coop.link.send({ t: "avviso", text: `${myName()} non è nella Torre` });
+    return;
+  }
+  const ow = openWorld();
+  if (ow.p2 && !ow.p2.hero.dead) p2TowerFloor(ow, Math.max(1, Math.min(9999, floor)), randomSeed() >>> 0, false);
+}
+
+/** Un piano della Torre solo per l'amico: chi ospita resta dov'è. */
+function p2TowerFloor(from: World, floor: number, seed: number, su: boolean) {
+  if (!world || !run || !from.p2) return;
+  const p2 = from.p2;
+  const paused2 = from.sheltered.has(p2.team);
+  const data = towerFloor(floor, seed);
+  const room = new World(data, world.team, randomSeed() ^ floor, run, { active: world.active, needs: world.needs });
+  hideHost(room);
+  from.removePlayer2(true);
+  room.addPlayer2(p2.team, p2.active, true);
+  if (paused2) room.sheltered.add(p2.team);
+  p2Room = { w: room, bld: null, data: data as unknown as HouseData, owner: "guest", tower: { floor, seed, next: 0 } };
+  netReset();
+  coop?.link.send({ t: "torre", floor, seed, su });
+}
+
+/** La salita dell'amico da solo: scale, piano dopo, caduta. */
+function p2TowerTick(dt: number) {
+  const t = p2Room?.tower;
+  const w = p2Room?.w;
+  if (!t || !w?.p2) return;
+  if (t.next > 0) {
+    t.next -= dt;
+    if (t.next <= 0) p2TowerFloor(w, t.floor + 1, t.seed, true);
+  } else if (w.state === "scale") t.next = 1.6;
+  else if (w.p2.hero.dead && w.p2Respawn > 0 && w.p2Respawn < 6) {
+    // caduto: la salita finisce e si rialza davanti al portone
+    for (const s of w.p2.team) {
+      s.alive = true;
+      s.hp = Math.round(s.stats.hp * 0.6);
+    }
+    w.p2Respawn = 0;
+    p2LeaveRoom();
+  }
 }
 
 /** Chi si è unito: il piano della torre in cui l'ha portato chi ospita (null se è fuori). */
 let guestTower: { floor: number; seed: number } | null = null;
 
-function guestEnterTower(floor: number, seed: number) {
+function guestEnterTower(floor: number, seed: number, su = false) {
   if (!world || !run || coop?.role !== "guest") return;
+  const rec = towerRec();
+  if (!guestTower) rec.runs++;
+  else if (su && floor === guestTower.floor + 1) {
+    // piano superato: premio e record sono i suoi
+    const done = guestTower.floor;
+    const coins = floorReward(done);
+    profile.coins += coins;
+    const up = grantXp(profile, floorXp(done));
+    if (up) applyFame(up);
+    if (isGuardianFloor(done)) guardianDown(rec, done);
+    const record = reachFloor(rec, floor);
+    toast(`Piano ${done} superato: +${coins} monete${record ? " · nuovo record!" : ""}`, 3, record ? "#ffd166" : undefined);
+  }
+  saveProfile(profile);
   if (outside && !guestTower) guestLeaveHouse();
   const out = outside ?? world;
   const data = towerFloor(floor, seed);
@@ -1980,6 +2057,8 @@ let p2Room: {
   bld: Building | null;
   data: HouseData;
   owner: "host" | "guest";
+  /** l'amico sta salendo da solo la Torre dell'Infinito */
+  tower?: { floor: number; seed: number; next: number };
 } | null = null;
 
 /** Il mondo aperto, ovunque sia chi ospita. */
@@ -1987,6 +2066,7 @@ const openWorld = () => (outside ?? world)!;
 
 /** Fa l'eroe di chi ospita invisibile e fermo in un mondo dove resta solo l'amico. */
 function hideHost(w: World) {
+  w.hostVia = true;
   w.sheltered.add(w.team);
   const i = w.input;
   i.mx = i.mz = 0;
@@ -2011,7 +2091,7 @@ function p2EnterAlone(where: { bld: number; pieno?: boolean } | { posti: Record<
   const b = "bld" in where ? bldById(where.bld) ?? null : null;
   if ("bld" in where && !b) return;
   // chi ospita è già lì dentro: l'amico lo raggiunge
-  if (outside && !world.p2 && (b ? insideBld?.id === b.id : !insideBld))
+  if (outside && !world.p2 && !tower && (b ? insideBld?.id === b.id : !insideBld))
     return p2JoinInside();
   let room: World;
   let data: HouseData;
@@ -2066,7 +2146,11 @@ function p2LeaveRoom() {
   const ow = openWorld();
   let x: number;
   let z: number;
-  if (p2Room.bld) {
+  const gate = p2Room.tower ? MAP.tower?.door : null;
+  if (gate) {
+    x = gate.x + 0.5;
+    z = gate.y + 1.4;
+  } else if (p2Room.bld) {
     x = p2Room.bld.door.x + 0.5;
     z = p2Room.bld.door.y + 1.4;
   } else {
@@ -2120,6 +2204,7 @@ function hostJoinRoom() {
 /** Dove sta l'amico, per lo stato del mondo (chi si è unito controlla di essere nel posto giusto). */
 function p2Loc(): string {
   if (tower && world?.p2) return `t${tower.floor}:${tower.seed}`;
+  if (p2Room?.tower) return `t${p2Room.tower.floor}:${p2Room.tower.seed}`;
   if (p2Room) return p2Room.bld ? `b${p2Room.bld.id}` : p2Room.owner === "guest" ? "hg" : "hh";
   if (world?.p2 && outside) return insideBld ? `b${insideBld.id}` : "hh";
   return "o";
@@ -2129,7 +2214,9 @@ function p2Loc(): string {
 function sendLoc() {
   if (!coop || coop.role !== "host") return;
   netReset();
-  if (p2Room) {
+  const t = p2Room?.tower ?? (tower && world?.p2 ? tower : null);
+  if (t) coop.link.send({ t: "torre", floor: t.floor, seed: t.seed });
+  else if (p2Room) {
     if (p2Room.bld)
       coop.link.send({ t: "dentro", posti: {}, owner: "host", bld: p2Room.bld.id, enemies: p2Room.w.enemiesLeft() > 0 });
     else coop.link.send({ t: "dentro", posti: {}, owner: "guest" });
@@ -2155,6 +2242,7 @@ function dropP2Room() {
  * continua a girare per lui; l'eroe di chi ospita resta sulla soglia, nascosto e al riparo.
  */
 function splitFrom(out: World, where: string) {
+  out.hostVia = true;
   out.sheltered.add(out.team);
   const i = out.input;
   i.mx = i.mz = 0;
@@ -2389,7 +2477,6 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
       if (id === "pozione") {
         const k = Math.max(0, Math.min(n, MAX_POTIONS - r.potions));
         r.potions += k;
-        if (guest && k) coop!.link.send({ t: "pozioni", n: k });
         return k;
       }
       const k = isMat(id) ? addMat(profile, id, n) : addItem(profile.inv, id, n);
@@ -2591,7 +2678,6 @@ function lootChest(idx: number) {
   if (a) grantWeapon(a);
   else {
     run!.potions = Math.min(MAX_POTIONS, run!.potions + 1);
-    if (coop?.role === "guest") coop.link.send({ t: "pozioni", n: 1 });
     toast("Nel forziere c’è anche una pozione");
     saveWorld();
   }
@@ -2989,7 +3075,8 @@ function apriMappa(from?: string) {
   modal = true;
   freezeInput();
   hud.hideHint();
-  const puo = !outside && !coop;
+  // in due ognuno viaggia per conto suo
+  const puo = !outside;
   mapDialog(ui, {
     terra: () => ({ px: terraCarta(), w: MAP.w, h: MAP.h }),
     vista: (m) => (m === "mondo" ? { x: 0, y: 0, w: MAP.w, h: MAP.h } : villageBox),
@@ -3049,6 +3136,7 @@ function openBed(propId?: number) {
         () => {
           modal = false;
           saveWorld();
+          if (hostCoop()) coop!.link.send({ t: "avviso", text: `${myName()} ha dormito: ora sono le ${String(ora).padStart(2, "0")}:00` });
           toast(`Sono le ${String(ora).padStart(2, "0")}:00. Squadra riposata e in piena salute`, 3.5, "#9fe7ff");
         },
       ),
@@ -3808,9 +3896,7 @@ function openBoard() {
   modal = true;
   freezeInput();
   let up = 0;
-  // la ricompensa è di chi l'ha guadagnata: in due non si conta fra le monete raccolte insieme
-  const paga = (before: number, xp: number) => {
-    coinsSeen += profile.coins - before;
+  const paga = (_before: number, xp: number) => {
     up += grantXp(profile, xp);
     saveProfile(profile);
   };
@@ -4767,7 +4853,7 @@ function worldTick(dt: number) {
     chestT = 0;
     refreshChests(world);
   }
-  if (outside && tower) {
+  if (outside && (tower || guestTower)) {
     // nella torre: niente regioni né NPC; si esce dalla pausa o cadendo
     nearNpc = null;
     return;
@@ -4818,8 +4904,7 @@ function worldTick(dt: number) {
   // il portone della Torre dell'Infinito
   if (!nearNpc && world.input.use && !world.nearProp() && towerDoorNear()) {
     world.input.use = false;
-    if (coop?.role === "guest") toast("La Torre la apre chi ospita: chiediglielo!", 3);
-    else openTowerGate();
+    openTowerGate();
     return;
   }
   // mondo: scavare sulla croce di una mappa del tesoro (prima della pesca)
@@ -5126,7 +5211,8 @@ function pauseMenu() {
     },
   ];
   if (inDue.length) gruppi.push({ titolo: "In due", voci: inDue });
-  if (tower) gruppi.push({ titolo: "Torre", voci: [{ icona: "♜", nome: "Esci", sotto: `dal piano ${tower.floor}`, fai: via(() => exitTower()) }] });
+  const piano = tower ?? guestTower;
+  if (piano) gruppi.push({ titolo: "Torre", voci: [{ icona: "♜", nome: "Esci", sotto: `dal piano ${piano.floor}`, fai: via(() => (tower ? exitTower() : exitHouse())) }] });
   pausaDialog(ui, {
     data: calendarLine(worldTempo()),
     nota: coop ? "In due il mondo va avanti: la tua squadra resta ferma e al riparo finché non riprendi." : undefined,
@@ -5290,6 +5376,11 @@ function handleEvents(events: GameEvent[]) {
           const id = e.id;
           setTimeout(() => p2EnterAlone({ bld: id }), 0);
         }
+    // lontani nello stesso mondo: qui solo quello che succede dalle nostre parti
+    if (coop.role === "host" && world.p2) {
+      const miei = eventiMiei(events, world.hero, world.p2.hero, false);
+      if (miei !== events) events.splice(0, events.length, ...miei);
+    }
     // in due ognuno vede tutti gli effetti, ma le scritte e gli oggetti della squadra solo se sono suoi
     const mineIsP2 = coop.role === "guest";
     for (let i = events.length - 1; i >= 0; i--) {
@@ -5301,7 +5392,16 @@ function handleEvents(events: GameEvent[]) {
     }
   }
   view.consume(events);
+  // i colpi dell'amico si vedono, ma non fermano né fanno vibrare il nostro schermo
+  let fermo = hitStop;
+  let altrui = false;
+  const vibra = (p: number | number[]) => {
+    if (settings.vibrate && !altrui) navigator.vibrate?.(p);
+  };
   for (const e of events) {
+    if (altrui) hitStop = fermo;
+    fermo = hitStop;
+    altrui = !!coop && !!(e as { p2?: boolean }).p2 !== (coop.role === "guest");
     if (e.k === "suono") {
       play(e.s);
     } else if (e.k === "colpo") {
@@ -5316,10 +5416,10 @@ function handleEvents(events: GameEvent[]) {
       if (!coop) slowMo = Math.max(slowMo, e.t);
     } else if (e.k === "esecuzione") {
       hitStop = Math.max(hitStop, 0.1);
-      if (settings.vibrate) navigator.vibrate?.([40, 30, 80]);
+      vibra([40, 30, 80]);
     } else if (e.k === "parata") {
       hitStop = Math.max(hitStop, e.perfect ? 0.12 : 0.04);
-      if (settings.vibrate) navigator.vibrate?.(e.perfect ? [30, 30, 60] : 20);
+      vibra(e.perfect ? [30, 30, 60] : 20);
     } else if (e.k === "unico-colpo") hitStop = Math.max(hitStop, 0.08);
     else if (
       e.k === "rilascio" &&
@@ -5333,7 +5433,7 @@ function handleEvents(events: GameEvent[]) {
       const u = world.units.find((x) => x.id === e.id);
       const d = u?.pet ? PET_BY_ID[u.pet.sp] : null;
       if (d) hud.flash(`${e.name} è diventato ${d.evoName}!`, "ult");
-      if (settings.vibrate) navigator.vibrate?.([30, 40, 90]);
+      vibra([30, 40, 90]);
     }
     else if (e.k === "gigante") giantNews(e);
     else if (e.k === "carovana") caravanNews(e);
@@ -5342,6 +5442,7 @@ function handleEvents(events: GameEvent[]) {
       hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
     else if (e.k === "uccisione") {
       lite.kills++;
+      if (coop?.role === "guest") profile.kills++;
       // i piatti "di gloria" danno più esperienza dai mostri
       const up = grantXp(profile, e.xp * (1 + xpBonus(world.needs.boosts)));
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
@@ -5356,7 +5457,12 @@ function handleEvents(events: GameEvent[]) {
         night: atNight,
       });
       if (e.boss && guestTower && !tower) {
+        const t = guestTower;
         hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
+        play("vittoria");
+        guardianDown(towerRec(), t.floor);
+        toast(`Da ora puoi ripartire dal piano ${t.floor + 1}`, 4, "#ffd166");
+        setTimeout(() => openChest(`torre:${t.seed}:${t.floor}:custode`, guardianChestTier(t.floor), "Scrigno del Custode", true), 1600);
       } else if (e.boss && tower) {
         hud.flash(`Custode sconfitto: ${ENEMY_BY_ID[e.defId].name}!`, "ult");
         play("vittoria");
@@ -5407,7 +5513,7 @@ function handleEvents(events: GameEvent[]) {
       applyFame(up);
     } else if (e.k === "forziere") {
       if (tower) towerChest(e.idx);
-      else lootChest(e.idx);
+      else if (!guestTower) lootChest(e.idx);
     }
     // camino, cucina, letto, altari: il messaggio resta a schermo abbastanza da leggerlo
     else if (e.k === "casa") setTimeout(enterHouse, 0);
@@ -5463,7 +5569,6 @@ let coop: { role: "host" | "guest"; link: Link } | null = null;
 let coopUi: { close: () => void; status: (t: string) => void } | null = null;
 let snapT = 0;
 let sendT = 0;
-let coinsSeen = 0;
 let hostEvents: GameEvent[] = [];
 /** chi ospita: manda solo i cambiamenti (e ogni tanto tutto); si azzera quando l'amico cambia mondo */
 const packer = new SnapPacker();
@@ -5602,6 +5707,7 @@ function openCoop() {
           team: mySpecs(),
           name: myName(),
           pet: activePetSpec(profile),
+          zaino: { potions: profile.potions, hunger: profile.hunger, thirst: profile.thirst },
         });
         coopUi?.status("Collegati! Aspetto il mondo dell’amico…");
       } catch (e) {
@@ -5670,8 +5776,15 @@ function onHostMsg(m: Msg) {
     world.removePlayer2(true);
     world.addPlayer2(m.team.map(slotFromSpec));
     // il compagno di chi si unisce: lo fa vivere chi ospita
-    if (world.p2) spawnPet(world, world.p2.team, petSpecOf(m.pet));
-    coinsSeen = profile.coins + world.coins;
+    if (world.p2) {
+      spawnPet(world, world.p2.team, petSpecOf(m.pet));
+      // pozioni, fame e sete sono quelle del suo salvataggio
+      const n01 = (v: unknown, max: number, def: number) => (typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(max, v)) : def);
+      world.p2.run.potions = Math.round(n01(m.zaino?.potions, MAX_POTIONS, 2));
+      const nd = world.needsOf(world.p2.team);
+      nd.hunger = n01(m.zaino?.hunger, 100, 100);
+      nd.thirst = n01(m.zaino?.thirst, 100, 100);
+    }
     netReset();
     lastNet = null;
     peerName = cleanName(m.name) || "Giocatore 2";
@@ -5690,6 +5803,7 @@ function onHostMsg(m: Msg) {
   } else if (m.t === "comandi" && p2World()) {
     const i = p2World()!.p2!.input;
     const n = m.i;
+    p2World()!.p2!.autoAim = m.mira !== false;
     i.mx = n.mx;
     i.mz = n.mz;
     i.attack = n.attack;
@@ -5716,12 +5830,13 @@ function onHostMsg(m: Msg) {
   } else if (m.t === "usa" && p2World()) {
     p2World()!.useItemP2(m.id);
   } else if (m.t === "pozioni" && p2World()) {
-    // l'amico ha trovato pozioni in un suo baule: le pozioni rosse sono in comune
-    run &&
-      (run.potions = Math.min(
-        MAX_POTIONS,
-        run.potions + Math.max(0, Math.min(3, m.n | 0)),
-      ));
+    // l'amico ha trovato, comprato o usato pozioni sul suo telefono: ognuno ha le sue
+    const z = p2World()!.p2!.run;
+    z.potions = Math.max(0, Math.min(MAX_POTIONS, z.potions + (m.n | 0)));
+  } else if (m.t === "cura" && p2World()) {
+    p2World()!.curaP2();
+  } else if (m.t === "sali") {
+    p2ClimbTower(m.floor | 0);
   } else if (m.t === "pausa" && p2World()) {
     // l'amico è in un menu: il mondo va avanti, la sua squadra resta ferma e al riparo
     const pw = p2World()!;
@@ -5779,8 +5894,13 @@ function hostTick(dt: number) {
     lastNet = net;
     netReset();
   }
-  for (const e of net.events) hostEvents.push(e);
+  // lontani nello stesso mondo: all'amico solo quello che succede dalle sue parti
+  const suoi = split ? net.events : eventiMiei(net.events, net.p2!.hero, net.hero, true);
+  for (const e of suoi) hostEvents.push(e);
   if (split) splitEvents(net);
+  p2TowerTick(dt);
+  // è appena passato a un altro mondo: lo stato nuovo parte dal prossimo giro
+  if (!net.p2) return;
   // l'amico da solo ha ripulito un edificio
   const rb = p2Room?.bld;
   if (rb && profile.edifici[String(rb.id)] === undefined && p2Room!.w.enemiesLeft() === 0) {
@@ -5790,14 +5910,12 @@ function hostTick(dt: number) {
   snapT += dt;
   if (snapT < 0.05) return;
   snapT = 0;
-  const total = profile.coins + world.coins + (split ? net.coins : 0);
-  const gained = Math.max(0, total - coinsSeen);
-  coinsSeen = total;
+  // le monete dell'amico sono solo le sue: quello che guadagna o spende chi ospita non lo tocca
+  const gained = Math.floor(net.p2.coins);
   // separati: l'eroe di chi ospita (rimasto sulla soglia) non si vede
   // rete lenta: questo stato si salta (gli effetti restano in coda per il prossimo)
   if (coop.link.busy) {
     if (hostEvents.length > 300) hostEvents.splice(0, hostEvents.length - 300);
-    coinsSeen -= gained;
     return;
   }
   const s = packer.pack(
@@ -5810,10 +5928,8 @@ function hostTick(dt: number) {
   );
   hostEvents = [];
   // non è partito: il prossimo sarà intero (le monete si riprovano)
-  if (s && !coop.link.send({ t: "stato", s })) {
-    packer.reset();
-    coinsSeen -= gained;
-  }
+  if (s && !coop.link.send({ t: "stato", s })) packer.reset();
+  else net.p2.coins -= gained;
 }
 
 function onGuestMsg(m: Msg) {
@@ -5858,7 +5974,7 @@ function onGuestMsg(m: Msg) {
       snapQ = [];
       return;
     }
-    guestEnterTower(m.floor | 0, m.seed >>> 0);
+    guestEnterTower(m.floor | 0, m.seed >>> 0, m.su === true);
   } else if (m.t === "fuori") {
     if (outside) guestLeaveHouse();
     snapQ = [];
@@ -5881,9 +5997,11 @@ function startGuestWorld() {
   fixTeam(profile);
   goLandscape();
   run = newRunState();
+  run.potions = potViste = Math.max(0, Math.min(MAX_POTIONS, Math.round(profile.potions)));
   world = new World(MAP, teamSlots(), randomSeed(), run, {
     bossesDown: lairsDown(),
     chestsLooted: profile.chests,
+    needs: newNeeds(profile.hunger, profile.thirst),
   });
   world.autoAim = settings.autoTarget;
   world.units = world.units.filter((u) => u.kind === "eroe");
@@ -5974,7 +6092,9 @@ function guestApply(raw: string): boolean {
     // mondo nuovo: servono le unità intere
     if (!s.key) askResync();
   }
+  mandaPozioni();
   const r = applySnap(world, s);
+  potViste = run!.potions;
   if (r.missing) askResync();
   if (s.sky) {
     hostTempo = s.sky.tempo;
@@ -6001,15 +6121,37 @@ function guestApply(raw: string): boolean {
   const down = s.respawn > 0;
   if (down && !wasDown)
     hud.flash(
-      "La tua squadra è a terra: torni in piedi tra pochi secondi",
+      "La tua squadra è a terra: ti rialzi tra pochi secondi",
       "bad",
     );
   wasDown = down;
   return true;
 }
 
+/** pozioni come le ha chi ospita all'ultimo stato: se qui ne sono comparse o sparite, glielo si dice */
+let potViste = 0;
+function mandaPozioni() {
+  if (!run || run.potions === potViste) return;
+  coop?.link.send({ t: "pozioni", n: run.potions - potViste });
+  potViste = run.potions;
+}
+
+/** Curati da qualcuno (Mirta, la locanda): se siamo ospiti lo si fa sapere a chi muove il mondo. */
+function curaMia() {
+  if (coop?.role === "guest") coop.link.send({ t: "cura" });
+  else world?.restoreTeam();
+}
+
+/** I due giocatori sono nello stesso posto e a portata di vista. */
+function vicini(): boolean {
+  const a = world?.hero;
+  const b = partnerHero();
+  return !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) <= INSIEME;
+}
+
 function guestTick(dt: number) {
   if (!world || !coop) return;
+  const prima = { w: world, x: world.hero.x, z: world.hero.z };
   if (snapQ.length) {
     // tutti gli stati arrivati, in ordine: sono cambiamenti, saltarne uno lascerebbe buchi
     const q = snapQ;
@@ -6033,6 +6175,11 @@ function guestTick(dt: number) {
     askResync();
   }
   smoothMirror(world, dt);
+  // un salto lungo (pietra del viaggio, risveglio): la camera ci va subito, senza attraversare la mappa
+  if (prima.w === world && Math.hypot(world.hero.x - prima.x, world.hero.z - prima.z) > 9) {
+    view.snapCamera(world.hero.x, world.hero.z);
+    region = null;
+  }
   // i bauli di chi si è unito: aperti o chiusi secondo il suo salvataggio, non quello di chi ospita
   chestT += dt;
   if (chestT > 1) {
@@ -6050,7 +6197,7 @@ function guestTick(dt: number) {
     sendT = 0;
     const i = world.input;
     if (i.use && !guestPays()) i.use = false;
-    coop.link.send({ t: "comandi", i: { ...i } });
+    coop.link.send({ t: "comandi", i: { ...i }, mira: settings.autoTarget });
     // i tasti premuti una volta sono partiti: non si ripetono
     i.attackTap = i.skill = i.skill2 = i.ult = i.potion = i.use = i.dodge = false;
     delete i.barca;
@@ -6142,7 +6289,7 @@ function paese(): Paese {
     rain: () => (weather === "pioggia" || weather === "temporale") && region === "villaggio" && !outside,
     save: () => saveWorld(),
     store: () => saveProfile(profile),
-    own: (d) => (coinsSeen += d),
+    own: () => {},
     toast,
     flash: (t, c) => hud.flash(t, c),
     ensureDaily: () => (profile.daily = ensureDaily(profile.daily, today(), profile.fame)),
@@ -6179,11 +6326,7 @@ function isole(): Isole {
     },
     addCoins: (n) => {
       if (coop?.role === "guest" || !world) profile.coins += n;
-      else {
-        // il bottino delle isole è di chi lo trova: non si divide con l'amico
-        world.coins += n;
-        if (coop) coinsSeen += n;
-      }
+      else world.coins += n;
     },
     addItem: (id, n) => addItem(profile.inv, id, n),
     grantWeapon: (id) => grantWeapon(ARMA_BY_ID[id]),
@@ -6235,8 +6378,7 @@ function scambio(): Scambio {
       hud.hideHint();
     },
     flush: () => saveWorld(),
-    // le monete raccolte da chi ospita vanno a tutti e due: quelle di uno scambio no
-    coins: (d) => (coinsSeen += d),
+    coins: () => {},
     toast,
     done: (peer, dato, ricevuto) => {
       const c = diaryNow();
@@ -6304,7 +6446,7 @@ function frame(now: number) {
   if (world && run && live) {
     hud.update(dt, world, hudInfo());
     worldTick(dt);
-  }
+  } else if (world && run && hostCoop()) profile.tempo += dt; // chi ospita è in un menu: per l'amico il tempo passa lo stesso
   if (world && run && coop?.role === "guest") {
     // il secondo giocatore non fa girare il mondo: lo riceve dall'ospite e manda i suoi comandi
     guestTick(dt);
@@ -6317,7 +6459,11 @@ function frame(now: number) {
       world.input.sprint = world.input.block = false;
       world.sheltered.add(world.team);
     } else world.sheltered.delete(world.team);
-    if (hitStop > 0) hitStop -= dt;
+    // in due il mondo non si ferma mai ai colpi: il fermo-immagine è solo nelle animazioni di chi colpisce
+    if (hostCoop()) {
+      if (hitStop > 0) hitStop -= dt;
+      acc += dt;
+    } else if (hitStop > 0) hitStop -= dt;
     else if (slowMo > 0) {
       slowMo -= dt;
       // entra e esce morbido: più lento a metà
