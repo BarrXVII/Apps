@@ -22,11 +22,12 @@ import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo,
 import { ENEMY_BY_ID } from '../game/enemies';
 import { heroById, skinOf, RARITY_COLOR, type HeroDef } from '../game/heroes';
 import { HERO_KITS } from '../game/uniques';
-import { PixFx } from './pixelfx';
+import { PixFx, type Voce } from './pixelfx';
 import './pixelfx-terra';
 import { Fendenti, type Taglio, materialePixel } from './fendente';
 import { misuraPixel } from './grana';
-import { recita, sobbalzo, type Mossa } from './recita';
+import { mossaInCorso, recita, smetti, sobbalzo, type Mossa } from './recita';
+import { Abilita, type AbilitaHost } from './abilita';
 import { ENTRATA, mosseDi, PARATA, PARATA_PERFETTA, RIALZO } from './mosse';
 import { animateRig, tieniAsta, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig, unisciFolla } from './models';
 // --- talenti e compagni ---
@@ -52,7 +53,7 @@ import { CARATTERE, sguardo } from './viso';
 import { BarruFx, animateBarru, isBarruRig } from './barru';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
-import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
+import { columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
@@ -289,6 +290,7 @@ export class GameView {
   /** i colpi a strati (render/fendente.ts): un disegno solo per tutti */
   /** effetti a pixel (pixelfx): vedi pixelfx.ts */
   readonly pixfx = new PixFx(this.scene);
+  private abilita: Abilita;
   readonly fendenti = new Fendenti(this.scene);
   /** effetti dei colpi base in attesa del contatto della posa */
   private coda: { t: number; e: GameEvent }[] = [];
@@ -398,7 +400,7 @@ export class GameView {
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.overlay = overlay;
-    this.skillFx = new SkillFx({
+    const fxHost: AbilitaHost = {
       scene: this.scene,
       emit: (p) => {
         if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
@@ -414,7 +416,15 @@ export class GameView {
         this.trauma = Math.min(1, this.trauma + tr * (this.calm ? 0.3 : 1) * this.shakeMul);
         if (pu && !this.calm) this.punch = Math.max(this.punch, pu);
       },
-    });
+      nemici: (x, z, r) => (this.solido?.units ?? []).filter((u) => u.team === 'mostri' && !u.dead && Math.hypot(u.x - x, u.z - z) < r + u.r),
+      dopo: (t, fn) => (t > 0 ? this.dopo(t, fn) : fn()),
+      lascia: (id) => {
+        const v = this.units.get(id);
+        if (v) smetti(v.rig);
+      },
+    };
+    this.skillFx = new SkillFx(fxHost);
+    this.abilita = new Abilita(this.pixfx, fxHost);
     this.barruFx = new BarruFx(this.scene, {
       spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
       ring: (x, z, r, c) => this.ring(x, z, r, c),
@@ -1067,6 +1077,7 @@ export class GameView {
     this.particles = [];
     this.skillFx.clear();
     this.pixfx.pulisci();
+    this.abilita.pulisci();
     for (const f of this.floaters) f.el.remove();
     this.floaters = [];
     for (const gv of this.guards.values()) gv.g.removeFromParent();
@@ -2497,6 +2508,7 @@ export class GameView {
     }
     this.critico = false;
     this.mostra(events);
+    this.abilita.fineLotto();
   }
 
   private critico = false;
@@ -2565,6 +2577,7 @@ export class GameView {
 
   private mostra(events: GameEvent[]) {
     for (const e of events) {
+      if (this.abilita.prende(e)) continue;
       switch (e.k) {
         case 'danno':
           if (this.showNumbers || e.team === 'eroi') this.floatText(e.x, 1.4, e.z, e.heal ? `+${e.amount}` : `${e.amount}`, e.heal ? 'heal' : e.team === 'eroi' ? 'hurt' : e.crit ? 'crit' : 'dmg');
@@ -2722,9 +2735,14 @@ export class GameView {
           break;
         }
         case 'preparazione':
+          {
+            const v = this.units.get(e.id), u = this.solido?.units.find((q) => q.id === e.id);
+            if (v && u && this.abilita.prepara(e.id, e.skill, u.x, u.z, u.face, e.t, (m, vel) => recita(v.rig, m, { vel }))) break;
+          }
           this.skillFx.startCharge(e.id, e.skill, e.pose, e.color, e.ult);
           break;
         case 'rilascio': {
+          if (this.abilita.rilascia(e.id, e.skill, e.x, e.z, e.face)) break;
           const v = this.units.get(e.id);
           const hand = new THREE.Vector3(e.x, 1.1, e.z);
           if (v?.rig.armR) {
@@ -4210,6 +4228,7 @@ export class GameView {
     if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
     this.poseHook?.(u, rig, dt);
     if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
+    if (u.kind === 'eroe') this.abilita.controlla(u.id, !!u.cast, dt);
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);
@@ -4219,9 +4238,10 @@ export class GameView {
       v.tint = 'x';
     }
     // salto ad arco: sale, si raccoglie in avanti e si allunga scendendo
-    if (u.leap) {
+    const recitaSopra = !!mossaInCorso(rig)?.sopra;
+    if (u.leap) rig.root.position.y = Math.sin(Math.min(1, u.leap.t / u.leap.max) * Math.PI) * 1.5;
+    if (u.leap && !recitaSopra) {
       const k = Math.min(1, u.leap.t / u.leap.max);
-      rig.root.position.y = Math.sin(k * Math.PI) * 1.5;
       rig.body.rotation.x += Math.sin(k * Math.PI) * 0.6;
       if (rig.armR) rig.armR.rotation.x = -2.6 + k * 2.2;
       if (rig.armL) rig.armL.rotation.x = -2.4 + k * 2;
@@ -4229,7 +4249,7 @@ export class GameView {
       rig.body.scale.set(rig.body.scale.x / Math.sqrt(st), rig.body.scale.y * st, rig.body.scale.z / Math.sqrt(st));
     }
     // scatto: tutto proteso in avanti, braccia indietro come chi corre a perdifiato
-    if (u.dash) {
+    if (u.dash && !recitaSopra) {
       rig.body.rotation.x += 0.45;
       if (rig.armR) rig.armR.rotation.x = 0.9;
       if (rig.armL) rig.armL.rotation.x = 0.7;
@@ -4599,7 +4619,7 @@ export class GameView {
         o.userData.nasce = Math.max(0, (o.userData.nasce as number) - dt);
         o.visible = o.userData.nasce <= 0;
       }
-      o.position.set(p.x, p.kind === 'tornado' ? 0.1 : 0.75, p.z);
+      o.position.set(p.x, p.kind === 'tornado' ? 0 : 0.75, p.z);
       const via = o.userData.via as { q: THREE.Vector3; t: number } | undefined;
       if (via && via.t < 0.16) {
         o.position.addScaledVector(via.q, (1 - via.t / 0.16) ** 2);
@@ -4624,7 +4644,6 @@ export class GameView {
         }
         continue;
       }
-      if (p.kind === 'tornado') o.children[0].rotation.y += dt * 14;
       for (const ch of o.children) if (ch.userData.spin) (ch as THREE.Sprite).material.rotation += ch.userData.spin * dt;
       // scia: ogni proiettile lascia dietro di sé una coda del suo colore
       const magic = p.kind === 'stella' || p.kind === 'magia' || p.kind === 'fuoco' || p.kind === 'dardo' || p.kind === 'pugno' || p.kind === 'gelo';
@@ -4637,6 +4656,7 @@ export class GameView {
     }
     for (const [id, o] of this.projs) {
       if (seen.has(id)) continue;
+      (o.userData.voce as Voce | null | undefined)?.stop();
       disposeTree(o);
       this.projs.delete(id);
     }
@@ -4654,19 +4674,11 @@ export class GameView {
         g.add(f);
         break;
       }
-      case 'tornado': {
-        // vortice di vento: scie a spirale sovrapposte, più larghe in alto, che girano
-        const spin = new THREE.Group();
-        for (let i = 0; i < 5; i++) {
-          const arm = new THREE.Mesh(arcGeometry(Math.PI * 1.3, 0.6, 24, i * 1.3), glowMat(arcTex(), i % 2 ? '#ffffff' : '#cae9ff', 0.8));
-          arm.rotation.x = -Math.PI / 2;
-          arm.position.y = 0.15 + i * 0.3;
-          arm.scale.setScalar(0.25 + i * 0.12);
-          spin.add(arm);
-        }
-        g.add(spin);
+      case 'tornado':
+        // il tornado di pixelfx, che segue il proiettile e si disfa dove finisce
+        g.position.set(p.x, 0, p.z);
+        g.userData.voce = this.pixfx.suona('nature/tornado', { x: p.x, z: p.z, segue: g.position, scala: 0.62 + p.r * 0.35 });
         break;
-      }
       case 'pugno': {
         const rock = new THREE.Mesh(jaggedGeo(0.45), new THREE.MeshStandardMaterial({ color: '#8b8c89', emissive: '#7ae7ff', emissiveIntensity: 0.4, flatShading: true }));
         rock.scale.setScalar(0.22);
