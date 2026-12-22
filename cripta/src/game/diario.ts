@@ -650,14 +650,15 @@ export function dataDi(t: number): string {
   return `${SEASONS[c.season].name}, giorno ${c.dayInSeason} di ${DAYS_PER_SEASON} · anno ${c.year}`;
 }
 
-/** Versione del calendario: 2 = stagioni di due giorni (prima erano di sette). */
-export const CAL_V = 2;
-/** Le pagine di un salvataggio col calendario lungo: la data resta quella che si leggeva allora. */
-export function dateFerme(d: Diario): void {
+/** Versione del calendario: 3 = stagioni di cinque giorni (la 2 di due, prima ancora di sette). */
+export const CAL_V = 3;
+/** Le pagine di un salvataggio con un altro calendario: la data resta quella che si leggeva allora. */
+export function dateFerme(d: Diario, calV?: number): void {
+  const n = calV === 2 ? 2 : 7;
   for (const v of d.voci) {
     if (v.t < 0 || v.d) continue;
     const g = dayIndex(v.t);
-    v.d = `${SEASONS[SEASON_IDS[Math.floor((g % 28) / 7)]].name}, giorno ${((g % 28) % 7) + 1} di 7 · anno ${Math.floor(g / 28) + 1}`;
+    v.d = `${SEASONS[SEASON_IDS[Math.floor((g % (n * 4)) / n)]].name}, giorno ${(g % n) + 1} di ${n} · anno ${Math.floor(g / (n * 4)) + 1}`;
   }
 }
 

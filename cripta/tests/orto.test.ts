@@ -64,7 +64,7 @@ describe('orto: crescita e azioni', () => {
     for (let t = 37; t < 1000; t += 37) (st.g = crescita(st, t)), (st.u = t);
     expect(crescita(st, 1000)).toBeCloseTo(once, 6);
     // la stessa pianta in primavera e in autunno
-    const aut = Array.from({ length: 8 }, (_, d) => d * DAY_SECS + 60).find((t) => seasonAt(t) === 'autunno')!;
+    const aut = Array.from({ length: 20 }, (_, d) => d * DAY_SECS + 60).find((t) => seasonAt(t) === 'autunno')!;
     const a = crescita({ c: 'zucca', g: 0, w: 1e9, u: aut }, aut + 300), pr = crescita({ c: 'zucca', g: 0, w: 1e9, u: 60 }, 360);
     expect(a).toBeGreaterThan(pr * 1.5);
     expect(maturo({ c: 'zucca', g: 0, w: 0, u: 0 }, 1e7)).toBe(1);

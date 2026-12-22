@@ -63,7 +63,7 @@ export function pagineCalendario(left: HTMLElement, right: HTMLElement, p: Profi
     const f = g.festa;
     const ora = festaNow(tempo)?.id === f.id && g.oggi;
     const vinta = (p.feste?.[festaKey(f, tempo)] ?? 0) >= 1;
-    const quando = g.passato ? 'è passata: torna l’anno prossimo' : ora ? 'ADESSO, fino a mezzanotte' : `dalle ${FESTA_ORA}:00 a mezzanotte (${fra(minutesTo(tempo, g.day, FESTA_ORA))})`;
+    const quando = g.passato ? f.anni === undefined ? 'è passata: torna l’anno prossimo' : 'è passata: torna fra due anni' : ora ? 'ADESSO, fino a mezzanotte' : `dalle ${FESTA_ORA}:00 a mezzanotte (${fra(minutesTo(tempo, g.day, FESTA_ORA))})`;
     right.replaceChildren(
       h('div', { class: 'x-big', style: { '--rc': f.color } }, h('img', { src: figura(f.id), alt: '' }), h('div', null, h('b', { style: { color: f.color } }, f.name), h('small', null, `${S.name}, giorno ${g.dayInSeason} di ${DAYS_PER_SEASON}`))),
       h('dl', { class: 'cal-q' }, h('dt', null, 'Quando'), h('dd', null, quando), h('dt', null, 'Dove'), h('dd', null, 'in piazza a Pietranera'), h('dt', null, 'Sfida'), h('dd', null, `${f.challenge}, da Gelsomina`), h('dt', null, 'Premio'), h('dd', null, vinta ? 'già vinto quest’anno!' : [coinIcon(), ` ${fmt(f.reward.coins)} e ${f.reward.n}× ${ITEM_BY_ID[f.reward.item].name}`])),
@@ -90,7 +90,7 @@ export function calendarioDialog(parent: HTMLElement, p: Profile, tempo: () => n
   let sel = giornoUtile(tempo());
   const render = () => {
     const c = calendarAt(tempo());
-    P.sub.textContent = `Anno ${c.year} · una stagione dura ${DAYS_PER_SEASON} giorni, circa 40 minuti`;
+    P.sub.textContent = `Anno ${c.year} · una stagione dura ${DAYS_PER_SEASON} giorni, circa un’ora e 40`;
     pagineCalendario(P.left, P.right, p, tempo(), sel, (d) => ((sel = d), render()));
   };
   render();

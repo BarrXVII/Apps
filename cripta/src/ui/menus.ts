@@ -27,6 +27,12 @@ export interface MenuApp {
   explore(): void;
   /** gioco in due */
   coop(): void;
+  amici(): void;
+  /** amico già collegato, in attesa di partire insieme */
+  lobby(): { ospite: boolean; nome: string } | null;
+  esciLobby(): void;
+  /** richieste di amicizia da guardare */
+  richieste(): number;
   openPack(id: PackId, paid: boolean): void;
   refreshHub(): void;
   toast(text: string): void;
@@ -72,6 +78,8 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
       opts.badge ? h('span', { class: 'badge' }, String(opts.badge)) : null,
     );
   const none = owned === 0;
+  const lobby = app.lobby();
+  const attesa = !!lobby?.ospite;
   root.append(
     h(
       'div',
@@ -97,11 +105,18 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
           { class: 'hub-main' },
           h(
             'button',
-            { class: 'btn primary big hub-play', type: 'button', onclick: firstTime ? () => (play('tap'), app.openPack('benvenuto', false)) : play1 },
-            h('span', { class: 'hub-play-t' }, firstTime ? 'Apri la busta' : p.pos ? 'Continua' : 'Inizia l’avventura'),
-            h('small', null, firstTime ? 'di benvenuto' : 'Terre di Pietranera'),
+            { class: `btn primary big hub-play${attesa ? ' attesa' : ''}`, type: 'button', disabled: attesa, onclick: firstTime ? () => (play('tap'), app.openPack('benvenuto', false)) : play1 },
+            h('span', { class: 'hub-play-t' }, firstTime ? 'Apri la busta' : attesa ? `Aspetta ${lobby!.nome}` : lobby ? 'Partite insieme' : p.pos ? 'Continua' : 'Inizia l’avventura'),
+            h('small', null, firstTime ? 'di benvenuto' : attesa ? 'entrate insieme' : lobby ? `tu e ${lobby.nome}, nel tuo mondo` : 'Terre di Pietranera'),
           ),
-          h('button', { class: 'btn coop-btn', type: 'button', disabled: none, onclick: () => (play('tap'), app.coop()) }, '👥 Gioca in 2'),
+          h(
+            'div',
+            { class: 'hub-due' },
+            lobby
+              ? h('button', { class: 'btn', type: 'button', onclick: () => (play('tap'), app.esciLobby()) }, 'Lascia')
+              : h('button', { class: 'btn', type: 'button', disabled: none, onclick: () => (play('tap'), app.coop()) }, 'Gioca in 2'),
+            h('button', { class: 'btn', type: 'button', disabled: none, onclick: () => (play('tap'), app.amici()) }, '👥 Amici', app.richieste() ? h('span', { class: 'badge' }, String(app.richieste())) : null),
+          ),
         ),
         h(
           'nav',

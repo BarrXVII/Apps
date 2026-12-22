@@ -92,6 +92,10 @@ export type Msg =
   /** chi si è unito entra nella Torre: da solo da un piano, o (0) dove sta salendo chi ospita */
   | { t: 'sali'; floor: number }
   | { t: 'benvenuto'; name?: string }
+  /** lobby: chi ospita è ancora nel menu; dice chi è e con che eroe */
+  | { t: 'lobby'; name: string; team: SlotSpec[] }
+  /** chi ospita ha avviato il mondo: si carica insieme */
+  | { t: 'parte' }
   | { t: 'stato'; s: string }
   | { t: 'comandi'; i: Input; mira?: boolean }
   | { t: 'pausa'; on: boolean }
@@ -460,7 +464,7 @@ export function smoothMirror(w: World, dt: number) {
 }
 
 /** Server per trovarsi: quello pubblico di PeerJS, oppure ?peer=host:porta (prove in locale). */
-function peerOptions() {
+export function peerOptions() {
   const o = new URLSearchParams(location.search).get('peer');
   if (!o) return { debug: 0 };
   const [host, port] = o.split(':');

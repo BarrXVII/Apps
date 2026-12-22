@@ -182,10 +182,10 @@ span.inv-tab {
 }
 /* con le voci del gioco in due i gruppi stanno in fila stretti: tre, tre e due */
 .ps-gruppi.n3 {
-  grid-template-columns: 3fr 3fr 2fr;
+  grid-template-columns: var(--ps-col, 3fr 3fr 2fr);
 }
 .ps-gruppi.n4 {
-  grid-template-columns: 3fr 3fr 1fr 1fr;
+  grid-template-columns: var(--ps-col, 3fr 3fr 1fr 1fr);
 }
 .ps-gruppi.n3 > .ps-gruppo,
 .ps-gruppi.n4 > .ps-gruppo {
