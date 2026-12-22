@@ -50,6 +50,52 @@ function grainTex(): THREE.Texture {
   return grain;
 }
 
+/**
+ * Pelle morbida senza un materiale (e uno shader) in più: le normali lunghe due dicono allo shader a facce
+ * piatte di sfumare quel pezzo. Così il viso resta fuso col resto del corpo e i disegni non aumentano.
+ */
+export function morbida(g: THREE.BufferGeometry) {
+  g.userData.liscio = true;
+  const N = g.attributes.normal?.array as Float32Array | undefined;
+  if (!N) return;
+  for (let i = 0; i < N.length; i += 3) {
+    const l = 2 / (Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) || 1);
+    N[i] *= l;
+    N[i + 1] *= l;
+    N[i + 2] *= l;
+  }
+}
+
+type Sorgente = { vertexShader: string; fragmentShader: string };
+/** la parte di shader che legge le normali di `morbida` */
+function sfuma(sh: Sorgente) {
+  const v = '#ifdef FLAT_SHADED\nvarying vec4 vMorbida;\n#endif\n';
+  sh.vertexShader = v + sh.vertexShader.replace(
+    '#include <normal_vertex>',
+    `#include <normal_vertex>
+        #ifdef FLAT_SHADED
+          vMorbida = vec4(transformedNormal, step(1.5, length(normal)));
+        #endif`,
+  );
+  sh.fragmentShader = v + sh.fragmentShader.replace(
+    '#include <normal_fragment_begin>',
+    `#include <normal_fragment_begin>
+        #ifdef FLAT_SHADED
+          if (vMorbida.w > 0.5) normal = normalize(vMorbida.xyz) * faceDirection;
+        #endif`,
+  );
+}
+/** Per chi disegna i modelli senza l'aspetto anni '90 (l'anteprima dell'equipaggiamento): solo la pelle morbida. */
+export function pelleMorbida(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (!m || Array.isArray(m) || !m.isMeshStandardMaterial || !m.flatShading || done.has(m)) return;
+    done.add(m);
+    m.onBeforeCompile = sfuma;
+    m.customProgramCacheKey = () => 'morbida';
+  });
+}
+
 const done = new WeakSet<THREE.Material>();
 
 function patch(m: THREE.Material) {
@@ -71,6 +117,7 @@ function patch(m: THREE.Material) {
   // che si muove, centinaia di vertici agganciati a scatti facevano sfarfallare tutto
   if (m.userData.steady) return;
   m.onBeforeCompile = (sh) => {
+    sfuma(sh);
     sh.uniforms.retroSnap = retroSnap;
     sh.vertexShader =
       'uniform vec2 retroSnap;\nvarying vec3 vAffine;\n' +

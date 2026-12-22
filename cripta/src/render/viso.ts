@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { shade, type Kit } from './models';
 import { mix } from './umani';
+import { morbida } from './retro';
 
 /** Forma degli occhi e delle sopracciglia, in raggi della testa. Ognuno ha la sua. */
 export interface Taglio {
@@ -404,7 +405,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
         for (let j = 0; j <= 3; j++) for (let i = 0; i < 2; i++) { const v = j / 3 - 0.5; put(P, S.at + j * 2 + i, q * (w + 0.05 + fo * 0.018 - v * v * 0.09) + (i - 0.5) * 0.024 * fo, y + 0.012 + v * 0.115 * fo, 0.0045); }
       });
     }
-    if (o.liscio) geo.computeVertexNormals();
+    if (o.liscio) normali(geo);
     geo.attributes.position.needsUpdate = true;
     if (gi) gi.attributes.position.needsUpdate = true;
   };
@@ -509,6 +510,33 @@ export function palpebre(head: THREE.Object3D): THREE.Group {
   }
   return g;
 }
+/** Le normali morbide del viso, sugli array nudi: si rifanno a ogni battito, e quelle di three.js costano il triplo. */
+function normali(geo: THREE.BufferGeometry) {
+  const P = geo.attributes.position.array, ix = geo.index?.array, n = geo.attributes.normal as THREE.BufferAttribute | undefined;
+  if (!ix || !n) {
+    geo.computeVertexNormals();
+    morbida(geo);
+    return;
+  }
+  const N = n.array;
+  N.fill(0);
+  for (let i = 0; i < ix.length; i += 3) {
+    const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+    const x = P[b], y = P[b + 1], z = P[b + 2];
+    const ux = P[c] - x, uy = P[c + 1] - y, uz = P[c + 2] - z, vx = P[a] - x, vy = P[a + 1] - y, vz = P[a + 2] - z;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    N[a] += nx; N[a + 1] += ny; N[a + 2] += nz;
+    N[b] += nx; N[b + 1] += ny; N[b + 2] += nz;
+    N[c] += nx; N[c + 1] += ny; N[c + 2] += nz;
+  }
+  for (let i = 0; i < N.length; i += 3) {
+    // lunghe due: così lo shader sa che questa pelle è morbida (`morbida` in retro.ts)
+    const l = 2 / (Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) || 1);
+    N[i] *= l; N[i + 1] *= l; N[i + 2] *= l;
+  }
+  n.needsUpdate = true;
+}
+
 export function batti(head: THREE.Object3D | undefined, dt: number, dorme = false) {
   const g = head?.userData.palp as THREE.Group | undefined;
   if (!g) return;

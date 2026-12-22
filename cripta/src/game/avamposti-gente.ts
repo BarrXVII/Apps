@@ -27,12 +27,12 @@ export const GENTE: Record<string, NpcDef> = Object.fromEntries([
     'Le lepri dalle corna storte arrivano fin sulla palizzata, guardano, e se ne vanno offese.',
     'Se senti un tonfo di notte è Oreste che russa. I mostri fanno meno rumore.',
   ]),
-  g('av-oreste', 'Oreste', 'Guardia dei prati', { base: 'bruno', hat: 'elmo', weapon: 'spada-scudo', main: '#5a7a3a', second: '#3a3024', trim: '#d8b04a', skin: '#c08a68', extras: ['barba'], hair: { hair: 'corti', color: '#5a3a20', iris: '#3a3020' } }, [
+  g('av-oreste', 'Oreste', 'Guardia dei prati', { base: 'bruno', hat: 'elmo', weapon: 'spada-scudo', main: '#5a7a3a', second: '#3a3024', trim: '#d8b04a', skin: '#c08a68', face: [], extras: ['barba'], hair: { hair: 'corti', color: '#5a3a20', iris: '#3a3020' } }, [
     'Alt! Chi va… ah, sei tu. Passa, passa.',
     'Il segreto della guardia? Stare in piedi e sembrare più alti. Il resto lo fa la palizzata.',
     'Da qui vedo fino al bosco. Cosa vedo? Bosco.',
   ]),
-  g('av-bastiano', 'Bastiano', 'Capo dei guardaboschi', { base: 'bruno', hat: 'cappuccio', weapon: 'ascia', main: '#3a5a34', second: '#3a2a1c', trim: '#a8804a', skin: '#b8805c', face: ['rughe'], extras: ['barba', 'pelliccia'] }, [
+  g('av-bastiano', 'Bastiano', 'Capo dei guardaboschi', { base: 'bruno', hat: 'cappuccio', weapon: 'ascia', main: '#3a5a34', second: '#3a2a1c', trim: '#a8804a', skin: '#b8805c', face: ['rughe'], extras: ['barba', 'pelliccia'], hair: { hair: 'corti', color: '#6e6a62', iris: '#4a5a34' } }, [
     'Ogni tronco di questa cinta l’ho scelto io. Quello storto là in fondo l’ha scelto Ilaria.',
     'I lupi si fermano al confine. Hanno più educazione di certi viandanti.',
     'Il fuoco non si spegne mai: è la regola. L’altra regola è che tocca sempre a me.',
@@ -42,7 +42,7 @@ export const GENTE: Record<string, NpcDef> = Object.fromEntries([
     'Se torni ferito, resta un po’ accanto al fuoco: qui le ferite si chiudono da sole.',
     'Bastiano dice che il tronco storto l’ho scelto io. È vero. È il migliore.',
   ]),
-  g('av-quinto', 'Quinto', 'Traghettatore di palude', { base: 'bruno', hat: 'cappuccio', weapon: 'bastone-fiori', main: '#4a5a3a', second: '#2a3028', trim: '#e0a84a', skin: '#b08868', face: ['rughe'], extras: ['barba'] }, [
+  g('av-quinto', 'Quinto', 'Traghettatore di palude', { base: 'bruno', hat: 'cappuccio', weapon: 'bastone-fiori', main: '#4a5a3a', second: '#2a3028', trim: '#e0a84a', skin: '#b08868', face: ['rughe'], extras: ['barba'], hair: { hair: 'corti', color: '#b8b09c', iris: '#6a7a4a' } }, [
     'Se la lanterna è verde, cammina. Se è gialla, cammina piano. Se è spenta, corri.',
     'Le assi scricchiolano per salutare. Quando non salutano, preoccupati.',
     'Quarto era mio fratello. Non chiedermi di Terzo.',
@@ -52,17 +52,17 @@ export const GENTE: Record<string, NpcDef> = Object.fromEntries([
     'Tieni gli stivali vicino al fuoco, non dentro. L’ho già spiegato a Quinto tre volte.',
     'Barrù passa al largo, ultimamente. Avrà sentito l’odore della zuppa.',
   ]),
-  g('av-celso', 'Frate Celso', 'Custode della cappella', { base: 'nina', hat: 'cappuccio', weapon: 'bastone-fiori', main: '#5a4a3a', second: '#d8ccb0', trim: '#d8b04a', skin: '#c89a78', face: ['rughe', 'sorriso'], extras: ['barba'] }, [
+  g('av-celso', 'Frate Celso', 'Custode della cappella', { base: 'nina', hat: 'cappuccio', weapon: 'bastone-fiori', main: '#5a4a3a', second: '#d8ccb0', trim: '#d8b04a', skin: '#c89a78', face: ['rughe', 'sorriso'], extras: ['barba'], hair: { hair: 'rasati', color: '#8a6a48', iris: '#5a4228' } }, [
     'Qui si veglia chi dorme. E chi non riesce a dormire è il benvenuto.',
     'Suono la campana al tramonto: così i morti sanno che è ora di restare sotto.',
     'Un fantasma ha chiesto di entrare, una volta. Gli ho detto: da vivo, forse.',
   ]),
-  g('av-mafalda', 'Mafalda', 'Lampionaia', { base: 'mira', hat: 'velo', weapon: 'nessuna', main: '#3a3a5a', second: '#22202e', trim: '#ffd07a', skin: '#e0bca0', face: ['dolce'] }, [
+  g('av-mafalda', 'Mafalda', 'Lampionaia', { base: 'mira', hat: 'velo', weapon: 'nessuna', main: '#3a3a5a', second: '#22202e', trim: '#ffd07a', skin: '#e0bca0', face: ['dolce'], hair: { hair: 'lunghi', color: '#6a4a3a', iris: '#5a6a9a' } }, [
     'Una candela per ogni nome. Quando finiscono i nomi ricomincio.',
     'Non è paura, è rispetto. Va bene: è anche paura.',
     'Riposati un momento. Fuori di qui nessuno ti lascerà farlo.',
   ]),
-  g('av-egidio', 'Egidio', 'Fabbro della brace', { base: 'bruno', hat: 'bandana', weapon: 'martello', main: '#5a3024', second: '#2a2220', trim: '#ff9a4a', skin: '#a06848', extras: ['barba'] }, [
+  g('av-egidio', 'Egidio', 'Fabbro della brace', { base: 'bruno', hat: 'bandana', weapon: 'martello', main: '#5a3024', second: '#2a2220', trim: '#ff9a4a', skin: '#a06848', extras: ['barba'], hair: { hair: 'corti', color: '#2a1c16', iris: '#7a3a1a' } }, [
     'Qui il ferro si scalda da solo: basta posarlo per terra.',
     'Hai la suola che fuma. Tranquillo, succede a tutti.',
     'Queste pietre erano già nere quando sono arrivato io. Io no.',
@@ -72,12 +72,12 @@ export const GENTE: Record<string, NpcDef> = Object.fromEntries([
     'Cenere negli occhi, cenere nella minestra. Poi uno si affeziona.',
     'Oltre il muretto non rispondo di niente. Di qua, di tutto.',
   ]),
-  g('av-samir', 'Samir', 'Guida delle dune', { base: 'mira', hat: 'bandana', weapon: 'spada-scudo', main: '#d8b878', second: '#7a3a2a', trim: '#3a8a8a', skin: '#a87048', face: ['sorriso'], extras: ['borsa'] }, [
+  g('av-samir', 'Samir', 'Guida delle dune', { base: 'mira', hat: 'bandana', weapon: 'spada-scudo', main: '#d8b878', second: '#7a3a2a', trim: '#3a8a8a', skin: '#a87048', face: ['sorriso'], extras: ['borsa'], hair: { hair: 'corti', color: '#1c1512', iris: '#5a3a1c' } }, [
     'La sabbia cambia strada ogni notte. Le tende no: per questo le ho piantate.',
     'Bevi. Non hai sete? Bevi lo stesso.',
     'Uno scorpione ha provato a entrare. Ha visto il tappeto pulito e ci ha ripensato.',
   ]),
-  g('av-leila', 'Leila', 'Tessitrice dell’oasi', { base: 'nina', hat: 'velo', weapon: 'nessuna', main: '#b84a5a', second: '#f0dcb0', trim: '#e8b84a', skin: '#b07c54', face: ['dolce'] }, [
+  g('av-leila', 'Leila', 'Tessitrice dell’oasi', { base: 'nina', hat: 'velo', weapon: 'nessuna', main: '#b84a5a', second: '#f0dcb0', trim: '#e8b84a', skin: '#b07c54', face: ['dolce'], hair: { hair: 'lunghi', color: '#1f1512', iris: '#7a5a24' } }, [
     'Questo tappeto l’ho cominciato io. L’ha finito mia nipote. Quindi è ancora da finire.',
     'L’ombra qui è gratis. Il tè pure, se mi racconti da dove vieni.',
     'Quando il vento canta fra le tende, vuol dire che domani farà caldo. Lo vuol dire sempre.',
@@ -87,7 +87,7 @@ export const GENTE: Record<string, NpcDef> = Object.fromEntries([
     'Il ghiaccio racconta tutto: chi è passato, quanti erano, e chi non è tornato.',
     'Gunnar dice che questo non è freddo. Gunnar ha la barba.',
   ]),
-  g('av-gunnar', 'Gunnar', 'Guardiano del focolare', { base: 'bruno', hat: 'elmo', weapon: 'ascia', main: '#4a5a6a', second: '#8a6a4a', trim: '#d8e0e8', skin: '#e0b098', face: ['rughe'], extras: ['barba', 'pelliccia'] }, [
+  g('av-gunnar', 'Gunnar', 'Guardiano del focolare', { base: 'bruno', hat: 'elmo', weapon: 'ascia', main: '#4a5a6a', second: '#8a6a4a', trim: '#d8e0e8', skin: '#e0b098', face: ['rughe'], extras: ['barba', 'pelliccia'], hair: { hair: 'corti', color: '#d0a860', iris: '#4a80a8' } }, [
     'Questo non è freddo. Il freddo vero ha i denti.',
     'Ho visto il Wyrm passare sopra i pini. Lui ha visto me. Abbiamo deciso di non parlarne.',
     'Legna asciutta, zuppa calda, cinta alta. Il resto sono poesie.',
@@ -97,7 +97,7 @@ export const GENTE: Record<string, NpcDef> = Object.fromEntries([
     'La casa è un fungo, sì. No, non si mangia. Sì, Folco ci ha provato.',
     'Le spore si posano prima della cinta. Hanno più buon senso di noi.',
   ]),
-  g('av-folco', 'Folco', 'Scavatore', { base: 'bruno', hat: 'bandana', weapon: 'nessuna', main: '#6a4a3a', second: '#8a6a9a', trim: '#e8a8d8', skin: '#b88464', face: ['sorriso'], extras: ['barba', 'borsa'] }, [
+  g('av-folco', 'Folco', 'Scavatore', { base: 'bruno', hat: 'bandana', weapon: 'nessuna', main: '#6a4a3a', second: '#8a6a9a', trim: '#e8a8d8', skin: '#b88464', face: ['sorriso'], extras: ['barba', 'borsa'], hair: { hair: 'ricci', color: '#a05a2c', iris: '#4a6a4a' } }, [
     'Scavare un fungo è come scavare il pane: si comincia dalla mollica.',
     'Ne ho assaggiato solo un angolino. Vedo ancora un po’ viola.',
     'Dormi dentro un cappello, una volta. Poi le stanze quadrate ti sembrano sbagliate.',
@@ -107,12 +107,12 @@ export const GENTE: Record<string, NpcDef> = Object.fromEntries([
     'Dal pontile in qua nessun mostro ha mai messo zampa. Le uova del gabbiano, invece…',
     'Nerina conosce ogni onda per nome. Io conosco ogni pesce. Loro non salutano.',
   ]),
-  g('av-salvo', 'Salvo', 'Guardia del porto', { base: 'bruno', hat: 'bandana', weapon: 'lancia', main: '#2f4a6a', second: '#e0d4b8', trim: '#c8483a', skin: '#a87452', extras: ['barba'] }, [
+  g('av-salvo', 'Salvo', 'Guardia del porto', { base: 'bruno', hat: 'bandana', weapon: 'lancia', main: '#2f4a6a', second: '#e0d4b8', trim: '#c8483a', skin: '#a87452', face: [], extras: ['barba'], hair: { hair: 'corti', color: '#1e1a1a', iris: '#2f5a78' } }, [
     'Mi chiamo Salvo e sto in una zona sicura. Le battute le ho già sentite tutte.',
     'Se arriva qualcosa dal mare suono la campana. Se arriva da terra, pure. È una bella campana.',
     'Riposati pure sulla branda: è asciutta quasi sempre.',
   ]),
-  g('av-ruggero', 'Ruggero', 'Vecchia guardia del valico', { base: 'bruno', hat: 'elmo', weapon: 'lancia', main: '#5a5a64', second: '#3a3030', trim: '#c8b070', skin: '#c49a7c', face: ['rughe', 'cicatrice'], extras: ['barba'] }, [
+  g('av-ruggero', 'Ruggero', 'Vecchia guardia del valico', { base: 'bruno', hat: 'elmo', weapon: 'lancia', main: '#5a5a64', second: '#3a3030', trim: '#c8b070', skin: '#c49a7c', face: ['rughe', 'cicatrice'], extras: ['barba'], hair: { hair: 'corti', color: '#d8d4cc', iris: '#5a6a74' } }, [
     'Vent’anni che guardo questa strada. Lei non ha mai guardato me.',
     'A destra la cenere, a sinistra le tombe. Bel posto per andare in pensione, vero?',
     'Fermati finché vuoi. Costanza finge di brontolare, ma mette un piatto in più.',
