@@ -63,10 +63,13 @@ function mercante(k: Kit) {
   // il cappellaccio: tesa larga che ondeggia, cupola ammaccata, nastro rosso e una penna
   const R = 0.29;
   const h = new THREE.Group();
-  h.add(k.geo(sheet((u, v) => { const t = -u * Math.PI * 2; const r = (1.0 + (1 - v) * 0.78) * R; return [Math.sin(t) * r, (0.44 + (1 - v) * (0.04 + Math.cos(t * 2) * 0.1)) * R, Math.cos(t) * r - 0.03 * R]; }, 16, 2, 0.05 * R, '#7a4e2c', (_u, v) => 1.12 - v * 0.35)));
+  h.add(k.geo(sheet((u, v) => { const t = -u * Math.PI * 2; const r = (1.0 + (1 - v) * (0.66 - 0.2 * Math.max(0, Math.cos(t)))) * R; return [Math.sin(t) * r, (0.44 + (1 - v) * (0.04 + Math.cos(t * 2) * 0.1)) * R, Math.cos(t) * r - 0.03 * R]; }, 16, 2, 0.05 * R, '#7a4e2c', (_u, v) => 1.12 - v * 0.35)));
   h.add(k.loft([{ p: [0, 0.4 * R, -0.03 * R], w: 1.08 * R, d: 1.08 * R, l: 0.8 }, { p: [0, 0.85 * R, -0.03 * R], w: 0.98 * R, d: 0.96 * R }, { p: [0, 1.2 * R, -0.05 * R], w: 0.82 * R, d: 0.74 * R, l: 1.12, f: 0.05 }, { p: [0, 1.3 * R, -0.06 * R], w: 0.6 * R, d: 0.5 * R, l: 1.2, f: 0.08 }], '#7a4e2c', undefined, { seg: 14, folds: 2, b: -0.12 * R }));
   h.add(k.loft([{ p: [0, 0.5 * R, -0.03 * R], w: 1.1 * R, d: 1.1 * R, l: 0.85 }, { p: [0, 0.72 * R, -0.03 * R], w: 1.05 * R, d: 1.04 * R, l: 1.15 }], STRIPE, undefined, { seg: 14, a: 0.001, b: 0.001 }));
   h.add(k.geo(sheet((u, v) => { const w = Math.sin(Math.min(1, 0.1 + v * 0.9) * Math.PI) * 0.16; return [(1.06 + v * 0.12) * R, (0.55 + v * 1.0) * R, (0.1 - v * 0.75 + (0.5 - u) * w * 2) * R]; }, 2, 5, 0.02 * R, '#e8dcc0', (u, v) => (v > 0.75 ? '#c23a2a' : u === 0.5 ? 0.7 : 1))));
+  // calato all'indietro: dall'alto la tesa non copre gli occhi
+  h.rotation.x = -0.3;
+  h.position.set(0, 0.02, -0.03);
   rig.head!.add(h);
   // sciarpa e catena da mercante con la moneta d'oro
   body.add(k.loft(curve([[0.13, 0.86, 0.1], [0.16, 0.89, -0.03], [0, 0.9, -0.13], [-0.16, 0.89, -0.03], [-0.1, 0.84, 0.13], [0.05, 0.78, 0.18]], 12).map((p) => ({ p, w: 0.045, d: 0.035 })), '#c8963a', undefined, { seg: 6, side: [0, 1, 0] }));
