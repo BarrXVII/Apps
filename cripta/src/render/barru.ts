@@ -292,23 +292,33 @@ function viso(k: Kit, head: THREE.Group, R: number, surf: (x: number, y: number)
     const p: V3[] = ([[0.02, -0.385], [0.15, -0.375], [0.27, -0.41], [0.345, -0.49]] as const).map(([x, y]) => [s * x * R, y * R, surf(s * x * R, y * R) + 0.035 * R]);
     head.add(minuto(limb(k, p, [0.028 * R, 0.043 * R, 0.034 * R, 0.01 * R], PELO, { seg: 6, n: 7, side: [0, 1, 0] })));
   }
-  // la mascella che si muove col parlare: il mento e il pizzetto, pieno e scuro, ci sono attaccati.
-  // Parte da sotto il labbro, copre il mento davanti e sotto e gira un poco sui lati: si vede da ovunque
+  // la mascella che si muove col parlare: ci è attaccato il pizzetto, corto e curato. È steso sulla
+  // pelle: segue il mento, spesso il giusto per vedersi anche di profilo e dall'alto
   const jaw = new THREE.Group();
   const J = -0.4;
-  const Z = (y: number) => surf(0, y * R) / R;
-  const g = (x: number, y: number, z: number): V3 => [x * R, (y - J) * R, z * R];
-  jaw.add(k.loft([
-    { p: g(0, -0.665, Z(-0.665) - 0.01), w: 0.085 * R, d: 0.05 * R, l: 1.25 },
-    { p: g(0, -0.72, Z(-0.72) + 0.015), w: 0.14 * R, d: 0.075 * R, l: 1.2 },
-    { p: g(0, -0.8, Z(-0.8) + 0.03), w: 0.27 * R, d: 0.12 * R, l: 1.15 },
-    { p: g(0, -0.9, Z(-0.88) + 0.03), w: 0.31 * R, d: 0.17 * R, l: 1.05 },
-    { p: g(0, -1.0, Z(-0.9) + 0.02), w: 0.27 * R, d: 0.19 * R, l: 0.95 },
-    { p: g(0, -1.1, Z(-0.9) + 0.0), w: 0.18 * R, d: 0.15 * R, l: 0.85 },
-    { p: g(0, -1.2, Z(-0.9) + 0.0), w: 0.06 * R, d: 0.06 * R, l: 0.75 },
-  ], '#6a4328', undefined, { seg: 12 }));
-  // ciocche: qualche solco chiaro e scuro dà il pelo
-  for (const [x, t] of [[-0.15, 0], [-0.05, 1], [0.06, 0], [0.16, 1]] as const) jaw.add(minuto(limb(k, [g(x * 0.7, -0.76, Z(-0.76) + 0.115), g(x * 1.2, -0.9, Z(-0.88) + 0.2), g(x * 0.9, -1.05, Z(-0.9) + 0.18), g(x * 0.3, -1.18, Z(-0.9) + 0.06)], [0.012 * R, 0.022 * R, 0.018 * R, 0.005 * R], t ? '#8a5c38' : '#462a18', { seg: 4, n: 6 })));
+  const NU = 12, NV = 8;
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const tinta = new THREE.Color();
+  for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+    const v = j / NV, u = (2 * i) / NU - 1;
+    // stretto sotto il labbro, largo sul mento, chiuso tondo sotto
+    const w = v < 0.55 ? 0.1 + 0.18 * Math.sin((v / 0.55) * Math.PI * 0.5) : 0.28 * Math.sqrt(Math.max(0.12, 1 - ((v - 0.55) / 0.5) ** 3));
+    const x = u * w, y = -0.66 - 0.31 * v + u * u * (0.09 * v - 0.03);
+    const pieno = Math.max(0, 1 - u ** 4) * Math.min(1, v * 5, (1 - v) * 5 + 0.25);
+    const z = surf(x * R, y * R) / R - 0.02 + pieno * (0.075 + 0.15 * v);
+    pos.push(x * R, (y - 0.05 * v * v * Math.max(0, 1 - u * u) - J) * R, z * R);
+    // i peli: strisce chiare e scure, più scuri ai bordi
+    tinta.set(['#4e2e1a', '#3e2413', '#5c3820'][(i * 2 + (j >> 1)) % 3]).multiplyScalar(1.1 - 0.15 * v);
+    col.push(tinta.r, tinta.g, tinta.b);
+    if (i < NU && j < NV) { const a = j * (NU + 1) + i, b = a + NU + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  }
+  const pelo = new THREE.BufferGeometry();
+  pelo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  pelo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  pelo.setIndex(idx);
+  const steso = pelo.toNonIndexed();
+  steso.computeVertexNormals();
+  jaw.add(minuto(k.geo(steso)));
   at(jaw, 0, J * R, 0, 0.06, 0, 0);
   head.add(jaw);
   return { jaw, volto };
