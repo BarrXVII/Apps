@@ -1,4 +1,4 @@
-import { h } from './dom';
+import { h, testata } from './dom';
 import { play } from '../audio';
 
 export interface CoopHooks {
@@ -30,7 +30,7 @@ export function coopDialog(root: HTMLElement, hooks: CoopHooks): { close: () => 
   const box = h(
     'div',
     { class: 'modal-back', onclick: (e: Event) => e.target === box && close() },
-    h('div', { class: 'modal small coop', role: 'dialog', 'aria-label': 'Gioca in 2' }, h('h2', null, 'Gioca in 2'), body, status, h('button', { class: 'btn ghost wide', type: 'button', onclick: close }, 'Chiudi')),
+    h('div', { class: 'modal small coop', role: 'dialog', 'aria-label': 'Gioca in 2' }, testata('Gioca in 2', null, close), body, status),
   );
 
   const nameIn = h('input', { class: 'coop-input coop-name', type: 'text', maxlength: '12', autocomplete: 'off', spellcheck: 'false', placeholder: 'Il tuo nome', 'aria-label': 'Il tuo nome', value: hooks.name }) as HTMLInputElement;

@@ -1,6 +1,6 @@
 // Opzioni del gioco: joystick, volumi, scossa, numeri del danno, qualità, vibrazione, FPS.
 // Si salvano a parte dal profilo, così valgono per tutti i salvataggi.
-import { h } from './dom';
+import { h, testata } from './dom';
 import { play } from '../audio';
 
 export type JoyMode = 'segue' | 'tocco' | 'fisso';
@@ -188,8 +188,7 @@ export function optionsDialog(parent: HTMLElement, s: Settings, onChange: (s: Se
     h(
       'div',
       { class: 'modal options', role: 'dialog', 'aria-label': 'Opzioni' },
-      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h('h2', null, 'Opzioni'),
+      testata('Opzioni', null, close),
       tabBar,
       list,
       h(

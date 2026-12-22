@@ -1,7 +1,8 @@
 // Interfaccia di gioco: piano, monete, boss, joystick, abilità, suprema e ritratti della squadra.
 import { TRAITS } from '../game/elites';
 import { rankLabel, rankRoman } from '../game/rematch';
-import type { Boost } from '../game/items';
+import { ITEMS, type Boost } from '../game/items';
+import { itemIcon } from './icons';
 import { MAX_POTIONS, PROP_INFO, ULT_MAX, type World } from '../game/combat';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { CATEGORY_BY_ID, RARITY_COLOR, categoryOf } from '../game/heroes';
@@ -50,6 +51,10 @@ export interface HudInfo {
   /** tasto della cavalcatura (null: non se ne ha, o al chiuso) */
   mount?: { on: boolean; label: string; name: string; color: string } | null;
 }
+
+/** l'icona di ciò che ha dato il potenziamento (se non viene da un oggetto, una scintilla) */
+const BOOST_ITEM = new Map(Object.values(ITEMS).filter((i) => i.boost).map((i) => [i.boost!.id, i.id]));
+const iconaBoost = (id: string) => (BOOST_ITEM.has(id) ? itemIcon(BOOST_ITEM.get(id)!) : pxIconUrl('fulmine'));
 
 /** Cosa fa un potenziamento, in breve. */
 function boostText(b: Boost): string {
@@ -933,12 +938,12 @@ export class Hud {
       this.blessEl.textContent = '';
       const counts = new Map<string, number>();
       for (const b of w.run.blessings) counts.set(b, (counts.get(b) ?? 0) + 1);
-      // piastrine piccole in due colonne sotto la missione: nome accorciato e secondi, al massimo
+      // piastrine in fila sotto la missione: icona e secondi, al massimo
       // quattro (le altre in "+N"), così non arrivano mai a coprire la visuale
       const chips: HTMLElement[] = [];
       for (const [b, n] of counts) chips.push(h('span', { class: 'bless', title: b, 'data-tip': b }, h('span', { class: 'bless-n' }, b), n > 1 ? h('b', {}, `×${n}`) : ''));
       for (const b of [...boosts].sort((a, c) => a.t - c.t))
-        chips.push(h('span', { class: `bless boost${b.t < 6 ? ' ending' : ''}`, style: `--c:${b.color}`, title: b.name, 'data-tip': b.id }, h('i', { class: 'bless-dot' }), h('span', { class: 'bless-n' }, b.name), h('b', {}, `${Math.ceil(b.t)}s`)));
+        chips.push(h('span', { class: `bless boost${b.t < 6 ? ' ending' : ''}`, style: `--c:${b.color}`, title: b.name, 'data-tip': b.id }, h('img', { src: iconaBoost(b.id), alt: b.name }), h('b', {}, `${Math.ceil(b.t)}s`)));
       const MAX = 4;
       if (chips.length > MAX) {
         const more = chips.length - (MAX - 1);
@@ -990,7 +995,6 @@ export class Hud {
   }
 
   private fixedT = 1;
-  private labelTick = 0;
   private fixed: DOMRect[] = [];
 
   /**
@@ -1056,9 +1060,6 @@ export class Hud {
       }
       this.fixed = placed;
     }
-    // nomi e numeri si controllano un fotogramma sì e uno no: misurarli costa
-    this.labelTick = (this.labelTick + 1) % 2;
-    if (this.labelTick) return;
     // nomi sopra NPC e botteghe: i più vicini al centro dello schermo vincono
     const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label, .shop-label')).filter((e) => !e.hidden);
     const cx = window.innerWidth / 2;
@@ -1103,14 +1104,15 @@ export class Hud {
     for (const { e, r } of rects) {
       // isteresi: un nome cambia stato solo se lo stesso esito si ripete, così non lampeggia
       // mentre la camera si muove e i rettangoli si sfiorano
-      const m = e.classList.contains('covered') ? 0 : 4;
+      // (si nasconde appena sta per toccare; torna solo quando c'è posto davvero, e per un po')
+      const m = e.classList.contains('covered') ? 9 : 3;
       // al galoppo i nomi scorrono in fretta: spariscono prima di arrivare a toccare un pannello
       const hit = hits(r, 0, m) || (gal > 0 && this.fixed.some((o) => r.left < o.right + gal + m && r.right > o.left - gal - m && r.top < o.bottom + gal + m && r.bottom > o.top - gal - m));
       const was = e.classList.contains('covered');
       if (hit !== was) {
         const n = Number(e.dataset.flip ?? 0) + 1;
         e.dataset.flip = String(n);
-        if (n >= 3) {
+        if (hit || n >= 10) {
           e.classList.toggle('covered', hit);
           e.dataset.flip = '0';
         }

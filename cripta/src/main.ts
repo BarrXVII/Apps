@@ -137,6 +137,7 @@ import {
   type MenuApp,
 } from "./ui/menus";
 import { openingOverlay } from "./ui/opening";
+import { pausaDialog, type VocePausa } from "./ui/pausa";
 import { caricamento, finisceApertura } from "./ui/carica";
 import { h } from "./ui/dom";
 import {
@@ -315,6 +316,8 @@ import {
 } from "./game/pets";
 import { petDialog } from "./ui/pets";
 import { Mondo } from "./mondo";
+// (per ultimo: dà a tutte le finestre la stessa struttura)
+import './ui/ordine.css';
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const fx = document.getElementById("fx") as HTMLElement;
@@ -5326,148 +5329,68 @@ function pauseMenu() {
   if (!world || paused || modal) return;
   paused = true;
   freezeInput();
-  const box = h(
-    "div",
-    { class: "modal-back" },
-    h(
-      "div",
-      { class: "modal small pause", role: "dialog", "aria-label": "Pausa" },
-      h("h2", null, "Pausa"),
-      h("p", { class: "cal-line" }, calendarLine(worldTempo())),
-      coop
-        ? h(
-            "p",
-            { class: "coop-tip small" },
-            "In due il mondo va avanti: la tua squadra resta ferma e al riparo finché non riprendi.",
-          )
-        : null,
-      h(
-        "button",
+  const via = (f: () => void) => () => {
+    paused = false;
+    f();
+  };
+  const imprese = trophiesReady(profile).length;
+  const suono = () => (profile.sound ? "acceso" : "spento");
+  const inDue: VocePausa[] = [];
+  if (coop) inDue.push({ icona: "👥", nome: "Scambia", sotto: `con ${peerName || "l’amico"}`, fai: via(() => scambio().open()) });
+  if (coop && !tower)
+    inDue.push({
+      icona: "⚡",
+      nome: "Duello",
+      sotto: "sfida amichevole",
+      fai: via(() => {
+        if (coop?.role === "guest") {
+          coop.link.send({ t: "duello" });
+          toast("Sfida mandata: preparati!");
+          return;
+        }
+        const why = world && p2World() === world ? world.startDuel() : "Per il duello dovete essere nello stesso posto";
+        if (why) toast(why);
+        else coop?.link.send({ t: "avviso", text: `${myName()} ti sfida a duello!` });
+      }),
+    });
+  const gruppi: { titolo: string; voci: VocePausa[] }[] = [
+    {
+      titolo: "Squadra",
+      voci: [
+        { icona: "⚔", nome: "Armeria", sotto: `${profile.armi.length} armi`, fai: via(() => openArmory()) },
+        { icona: "🛡", nome: "Armature", sotto: `${profile.gear.length} su ${GEAR.length}`, fai: via(() => openGear()) },
+        { icona: "☠", nome: "Bestiario", sotto: imprese ? `${imprese} da ritirare!` : "mostri e imprese", acceso: imprese > 0, fai: via(() => openBestiary()) },
+      ],
+    },
+    {
+      titolo: "Partita",
+      voci: [
+        { icona: "💾", nome: "Salvataggi", sotto: "tre slot", fai: via(() => openSaves()) },
+        { icona: "⚙", nome: "Opzioni", sotto: "come si gioca", fai: via(() => openOptions()) },
         {
-          class: "btn primary wide",
-          type: "button",
-          onclick: () => ((paused = false), box.remove(), showNextWeapon()),
-        },
-        "Riprendi",
-      ),
-      coop && !tower
-        ? h(
-            "button",
-            {
-              class: "btn wide",
-              type: "button",
-              onclick: () => {
-                paused = false;
-                box.remove();
-                if (coop?.role === "guest") {
-                  coop.link.send({ t: "duello" });
-                  toast("Sfida mandata: preparati!");
-                  return;
-                }
-                const why = world && p2World() === world ? world.startDuel() : "Per il duello dovete essere nello stesso posto";
-                if (why) toast(why);
-                else coop?.link.send({ t: "avviso", text: `${myName()} ti sfida a duello!` });
-              },
-            },
-            "Sfida l’amico a duello",
-          )
-        : null,
-      coop
-        ? h(
-            "button",
-            {
-              class: "btn wide",
-              type: "button",
-              onclick: () => ((paused = false), box.remove(), scambio().open()),
-            },
-            "Scambia con l’amico",
-          )
-        : null,
-      tower
-        ? h(
-            "button",
-            {
-              class: "btn wide",
-              type: "button",
-              onclick: () => ((paused = false), box.remove(), exitTower()),
-            },
-            `Esci dalla Torre (piano ${tower.floor})`,
-          )
-        : null,
-      h(
-        "button",
-        {
-          class: "btn wide",
-          type: "button",
-          onclick: () => ((paused = false), box.remove(), openArmory()),
-        },
-        `Armeria (${profile.armi.length})`,
-      ),
-      h(
-        "button",
-        {
-          class: "btn wide",
-          type: "button",
-          onclick: () => ((paused = false), box.remove(), openGear()),
-        },
-        `Equipaggiamento (${profile.gear.length}/${GEAR.length})`,
-      ),
-      h(
-        "button",
-        {
-          class: `btn wide${trophiesReady(profile).length ? " glow" : ""}`,
-          type: "button",
-          onclick: () => ((paused = false), box.remove(), openBestiary()),
-        },
-        trophiesReady(profile).length
-          ? `Bestiario (${trophiesReady(profile).length} imprese!)`
-          : "Bestiario e imprese",
-      ),
-      h(
-        "button",
-        {
-          class: "btn wide",
-          type: "button",
-          onclick: () => ((paused = false), box.remove(), openSaves()),
-        },
-        "Salvataggi",
-      ),
-      h(
-        "button",
-        {
-          class: "btn wide",
-          type: "button",
-          onclick: () => ((paused = false), box.remove(), openOptions()),
-        },
-        "Opzioni",
-      ),
-      h(
-        "button",
-        {
-          class: "btn wide",
-          type: "button",
-          onclick: () => {
+          icona: "♫",
+          nome: "Suono",
+          sotto: suono(),
+          resta: true,
+          fai: () => {
             profile.sound = !profile.sound;
             setSound(profile.sound);
             saveProfile(profile);
-            (box.querySelector(".snd") as HTMLElement).textContent =
-              profile.sound ? "Suono: sì" : "Suono: no";
+            return suono();
           },
         },
-        h("span", { class: "snd" }, profile.sound ? "Suono: sì" : "Suono: no"),
-      ),
-      h(
-        "button",
-        {
-          class: "btn ghost wide",
-          type: "button",
-          onclick: () => (box.remove(), leaveWorld()),
-        },
-        "Torna al campo base (salva)",
-      ),
-    ),
-  );
-  ui.append(box);
+      ],
+    },
+  ];
+  if (inDue.length) gruppi.push({ titolo: "In due", voci: inDue });
+  if (tower) gruppi.push({ titolo: "Torre", voci: [{ icona: "♜", nome: "Esci", sotto: `dal piano ${tower.floor}`, fai: via(() => exitTower()) }] });
+  pausaDialog(ui, {
+    data: calendarLine(worldTempo()),
+    nota: coop ? "In due il mondo va avanti: la tua squadra resta ferma e al riparo finché non riprendi." : undefined,
+    gruppi,
+    riprendi: via(() => showNextWeapon()),
+    campo: () => leaveWorld(),
+  });
 }
 
 /** Eventi che riguardano solo la squadra di un giocatore (scritte dell'HUD, oggetti, porte). */

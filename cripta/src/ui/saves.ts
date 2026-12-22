@@ -1,6 +1,6 @@
 // Salvataggi manuali: tre slot in cui copiare tutta la partita, da ricaricare quando vuoi.
 // L'autosalvataggio continua a funzionare come prima: gli slot sono copie a parte.
-import { h } from './dom';
+import { h, testata } from './dom';
 import { play } from '../audio';
 import type { Profile } from '../game/save';
 import { heroById } from '../game/heroes';
@@ -182,11 +182,7 @@ export function savesDialog(parent: HTMLElement, hooks: SavesHooks) {
     h(
       'div',
       { class: 'modal saves', role: 'dialog', 'aria-label': 'Salvataggi' },
-      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      hooks.travel
-        ? h('div', { class: 'save-top' }, h('h2', null, 'Salvataggi'), h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.travel!()) }, 'Sfoglia il diario del viaggio'))
-        : h('h2', null, 'Salvataggi'),
-      h('p', { class: 'save-sub' }, 'Tre slot per conservare la partita. Il gioco continua anche a salvare da solo.'),
+      testata('Salvataggi', hooks.travel ? null : 'Il gioco salva anche da solo', close, hooks.travel ? h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.travel!()) }, 'Sfoglia il diario del viaggio') : null),
       list,
       msg,
     ),

@@ -4,7 +4,7 @@ import type { Profile } from '../game/save';
 import { ARMI, ARMA_BY_ID, CLASS_LABEL, weaponPerks, weaponScore, type ArmaDef } from '../game/weapons';
 import { armaOf } from '../game/forge';
 import { play } from '../audio';
-import { h } from './dom';
+import { h, testata } from './dom';
 import { weaponPreview } from '../render/preview';
 import { REGIONS } from '../game/overworld';
 import { ENEMY_BY_ID } from '../game/enemies';
@@ -195,9 +195,7 @@ export function armoryDialog(parent: HTMLElement, p: Profile, hooks: ArmoryHooks
     h(
       'div',
       { class: 'modal grimoire armory', role: 'dialog', 'aria-label': 'Armeria' },
-      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h('h2', null, 'Armeria'),
-      h('p', { class: 'grim-sub' }, `Armi trovate: ${found}/${ARMI.length}. Ogni eroe impugna armi della sua classe: mischia, tiro o magia.`),
+      testata('Armeria', `${found} armi su ${ARMI.length}. Ogni eroe impugna quelle della sua classe`, close),
       tabs,
       list,
     ),

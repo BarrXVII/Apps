@@ -33,6 +33,18 @@ export function clear(el: Element) {
   while (el.firstChild) el.firstChild.remove();
 }
 
+/** Testata uguale per tutte le finestre: titolo, una riga piccola o quello che serve, e la chiusura in alto a destra. */
+export function testata(titolo: string, sotto: Child, chiudi: () => void, ...altro: Child[]): HTMLElement {
+  return h(
+    'div',
+    { class: 'x-head' },
+    h('h2', null, titolo),
+    h('span', { class: 'x-sub' }, sotto),
+    ...altro,
+    h('button', { class: 'btn tiny ghost x-chiudi', type: 'button', 'aria-label': 'Chiudi', onclick: chiudi }, '✕'),
+  );
+}
+
 export function coinIcon(): HTMLSpanElement {
   return h('span', { class: 'coin-icon', 'aria-hidden': 'true' });
 }

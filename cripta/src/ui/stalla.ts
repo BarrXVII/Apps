@@ -4,7 +4,7 @@ import './stalla.css';
 import type { Profile } from '../game/save';
 import { MOUNTS, MOUNT_BY_ID, bossWins, mountInUse, mountLock, type MountId } from '../game/cavalcature';
 import { mountPreview, mountPortrait } from '../render/sellavista';
-import { coinIcon, fmt, h } from './dom';
+import { coinIcon, fmt, h, testata } from './dom';
 import { pxIcon } from './pxicons';
 import { play } from '../audio';
 
@@ -42,7 +42,7 @@ export function stallaDialog(parent: HTMLElement, p: Profile, hooks: StallaHooks
   const dlg = h(
     'div',
     { class: 'modal stalla-modal', role: 'dialog', 'aria-label': 'La stalla' },
-    h('header', { class: 'st-head' }, h('h2', null, 'La stalla di Ulderico'), coins, h('button', { class: 'icon-btn st-close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×')),
+    testata('La stalla di Ulderico', null, close, coins),
     h('div', { class: 'st-body' }, h('div', { class: 'st-left' }, stage, act), h('div', { class: 'st-right' }, list, info)),
   );
   const box = h('div', { class: 'modal-back stalla-back' }, dlg);

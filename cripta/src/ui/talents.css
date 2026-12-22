@@ -321,7 +321,7 @@
   border-top: 1px dashed var(--line);
 }
 .tal-sum small {
-  font-size: 0.65rem;
+  font-size: 0.66rem;
   color: var(--muted);
 }
 .tal-sum p {

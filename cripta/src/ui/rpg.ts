@@ -5,7 +5,7 @@ import { CATEGORIES, CATEGORY_BY_ID, TECHNIQUES, TECH_CAT, canUseTechnique, cate
 import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
 import type { Profile } from '../game/save';
 import { play } from '../audio';
-import { coinIcon, h, guideLine } from './dom';
+import { coinIcon, h, guideLine, testata } from './dom';
 import { deltaPop, rollCounter, spendCoins } from './coinfx';
 import { MERCHANT_TECHS, type Offer, type ShopDef } from '../game/shops';
 import { UNIQUE_BY_ID } from '../game/uniques';
@@ -275,10 +275,7 @@ export function grimoireDialog(parent: HTMLElement, p: Profile, hooks: GrimoireH
     h(
       'div',
       { class: 'modal grimoire', role: 'dialog', 'aria-label': 'Grimorio' },
-      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h('h2', null, 'Grimorio'),
-      h('p', { class: 'grim-sub' }, 'Ogni livello di fama dà un punto abilità, e così alcune missioni. Ogni tecnica la usano solo gli eroi della sua categoria.'),
-      pts,
+      testata('Grimorio', 'Un punto a ogni livello di fama e da alcune missioni', close, pts),
       heroes,
       tabs,
       info,
@@ -449,29 +446,28 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
     h(
       'div',
       { class: 'modal journal', role: 'dialog', 'aria-label': 'Diario delle missioni' },
-      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h(
-        'header',
-        { class: 'jq-top' },
-        h('h2', null, 'Diario'),
+      testata(
+        'Diario',
+        hooks.calendar ? hooks.calendar() : null,
+        close,
         h(
           'div',
           { class: 'jq-fame' },
           h('b', null, `Fama ${p.fame}`),
           h('span', { class: 'jq-bar xp' }, h('i', { style: `width:${next ? Math.round((p.xp / next) * 100) : 100}%` }), h('em', null, next ? `${p.xp} / ${next} XP` : 'massima')),
         ),
-        h(
-          'div',
-          { class: 'journal-btns' },
-          hooks.travel ? h('button', { class: `btn tiny${hooks.travelNews ? ' glow' : ''}`, type: 'button', onclick: () => (close(), hooks.travel!()) }, `Viaggio${hooks.travelNews ? ` (${hooks.travelNews})` : ''}`) : null,
-          h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.map()) }, 'Mappa'),
-          h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points})`),
-          h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),
-          hooks.secrets ? h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.secrets!()) }, 'Segreti') : null,
-          hooks.treasure && p.tesori?.mappe.length ? h('button', { class: 'btn tiny', type: 'button', onclick: () => (close(), hooks.treasure!()) }, `Tesori (${p.tesori.mappe.length})`) : null,
-        ),
-        hooks.calendar ? h('div', { class: 'jq-cal' }, hooks.calendar()) : null,
       ),
+        h(
+          'nav',
+          { class: 'x-tabs jq-nav', 'aria-label': 'Altre pagine' },
+          h('span', { class: 'inv-tab on', 'aria-current': 'page' }, 'Missioni'),
+          hooks.travel ? h('button', { class: `inv-tab${hooks.travelNews ? ' glow' : ''}`, type: 'button', onclick: () => (close(), hooks.travel!()) }, `Viaggio${hooks.travelNews ? ` (${hooks.travelNews})` : ''}`) : null,
+          h('button', { class: 'inv-tab', type: 'button', onclick: () => (close(), hooks.map()) }, 'Mappa'),
+          h('button', { class: 'inv-tab', type: 'button', onclick: () => (close(), hooks.grimoire()) }, `Grimorio (${p.points})`),
+          h('button', { class: 'inv-tab', type: 'button', onclick: () => (close(), hooks.armory()) }, `Armeria (${p.armi.length})`),
+          hooks.secrets ? h('button', { class: 'inv-tab', type: 'button', onclick: () => (close(), hooks.secrets!()) }, 'Segreti') : null,
+          hooks.treasure && p.tesori?.mappe.length ? h('button', { class: 'inv-tab', type: 'button', onclick: () => (close(), hooks.treasure!()) }, `Tesori (${p.tesori.mappe.length})`) : null,
+        ),
       h('div', { class: 'jq-cols' }, listEl, detail),
     ),
   );
@@ -807,11 +803,9 @@ export function shopDialog(parent: HTMLElement, shop: ShopDef, hooks: ShopHooks)
     h(
       'div',
       { class: 'modal shop', role: 'dialog', 'aria-label': shop.name },
-      h('button', { class: 'icon-btn close', type: 'button', 'aria-label': 'Chiudi', onclick: close }, '×'),
-      h('h2', { style: `color:${shop.color}` }, shop.name),
+      testata(shop.name, null, close, coins),
       h('p', { class: 'shop-intro' }, `«${shop.intro}»`),
       hooks.team ? teamBar : null,
-      coins,
       guide.el,
       list,
     ),

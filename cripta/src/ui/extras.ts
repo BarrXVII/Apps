@@ -62,7 +62,7 @@ export function panel(parent: HTMLElement, title: string, cls: string, onClose: 
   const frame = h(
     'div',
     { class: `modal x-panel ${cls}`, role: 'dialog', 'aria-label': title },
-    h('div', { class: 'x-head' }, h('h2', null, title), sub, h('button', { class: 'btn tiny ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+    h('div', { class: 'x-head' }, h('h2', null, title), sub, h('button', { class: 'btn tiny ghost x-chiudi', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
     tabs,
     h('div', { class: 'x-body' }, left, right),
     noteEl,
