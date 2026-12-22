@@ -187,6 +187,9 @@ export function fuoriDa(a: AvampostoDef, x: number, z: number, m: number): { x: 
   return { x: cx + (ux / l) * k, z: cz + (uz / l) * k };
 }
 
+/** Quanto sta lontana dalla strada, almeno, una pietra del viaggio (il basamento è largo poco più di una casella). */
+export const PIETRA_STRADA = 1.5;
+
 /** Quanto lontano dal confine stanno i campi dei mostri. */
 export const CAMPO_LONTANO = 9;
 
@@ -208,6 +211,12 @@ export function conAvamposti(d: OverworldData): OverworldData {
   const vicinoStrada = (x: number, y: number) => {
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (strada(x + a, y + b)) return true;
     return false;
+  };
+  /** quanto dista il bordo della strada più vicina dal centro di questa casella */
+  const bordoStrada = (x: number, y: number) => {
+    let m = 99;
+    for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) if (strada(x + a, y + b)) m = Math.min(m, Math.hypot(Math.max(Math.abs(a) - 0.5, 0), Math.max(Math.abs(b) - 0.5, 0)));
+    return m;
   };
   const posti: AvampostoPosto[] = [];
   for (const def of AVAMPOSTI) {
@@ -231,6 +240,21 @@ export function conAvamposti(d: OverworldData): OverworldData {
       if (pietra) {
         d.props[d.props.indexOf(pietra)] = pietra = { ...pietra, ...p };
       } else d.props.push((pietra = { ...p, kind: 'pietra', name: def.id } as PropSpot));
+    }
+    // il basamento non tocca mai la strada: se ci arriva, la pietra si sposta nel posto libero più vicino
+    if (bordoStrada(pietra!.x, pietra!.y) < PIETRA_STRADA) {
+      const o = pietra!;
+      let best: { x: number; y: number } | null = null, bd = 1e9;
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= Math.min(x1, 420); x++) {
+          const e = Math.hypot(x - o.x, y - o.y);
+          if (e >= bd || bordoStrada(x, y) < PIETRA_STRADA) continue;
+          let libero = true;
+          for (let b = -2; b <= 2 && libero; b++) for (let a = -2; a <= 2 && libero; a++) libero = dentro(x + a, y + b) && !acqua(x + a, y + b) && d.tiles[at(x + a, y + b)] === FLOOR;
+          if (!libero || [...d.props, ...d.npcs, ...d.items, ...d.chests, ...d.altars].some((q) => (q as unknown) !== o && Math.hypot(q.x - x, q.y - y) < 2.5)) continue;
+          ((bd = e), (best = { x, y }));
+        }
+      if (best) d.props[d.props.indexOf(o)] = pietra = { ...o, ...(best as { x: number; y: number }) };
     }
     const st = pietra!;
     // 3. la cinta: aperta dove passa una strada, e sempre almeno due ingressi

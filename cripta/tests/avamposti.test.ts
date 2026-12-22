@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FLOOR, bfs } from '../src/game/dungeon';
 import { G, LAIRS, O, VILLAGE, generateOverworld, overworld, regionOf } from '../src/game/overworld';
-import { AVAMPOSTI, CAMPO_LONTANO, PIETRE_TOTALI, avampostoAt, distanza, fuoriDa, nomePietra, piuVicino, zonaSicura } from '../src/game/avamposti';
+import { AVAMPOSTI, CAMPO_LONTANO, PIETRA_STRADA, PIETRE_TOTALI, avampostoAt, distanza, fuoriDa, nomePietra, piuVicino, zonaSicura } from '../src/game/avamposti';
 import { GENTE } from '../src/game/avamposti-gente';
 import { NPCS } from '../src/game/quests';
 import { World, makeSlot, type Unit } from '../src/game/combat';
@@ -60,6 +60,10 @@ describe('avamposti: la mappa', () => {
       expect(d.tiles[i]).not.toBe(FLOOR);
       for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) expect(strada(x + a, y + b), `${x},${y}`).toBe(false);
     }
+    // il basamento delle pietre non arriva alla strada
+    for (const p of d.avamposti!)
+      for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++)
+        if (strada(p.pietra.x + a, p.pietra.y + b)) expect(Math.hypot(Math.max(Math.abs(a) - 0.5, 0), Math.max(Math.abs(b) - 0.5, 0)), p.def.id).toBeGreaterThanOrEqual(PIETRA_STRADA);
     const pieno = (x: number, y: number) => d.obj[at(x, y)] === O.AVAMPOSTO;
     for (const p of d.props) if (p.kind !== 'letto') expect(pieno(p.x, p.y), `${p.kind} ${p.x},${p.y}`).toBe(false);
     for (const p of [...d.chests, ...d.items, ...d.altars, ...d.npcs, ...veinSpots(d), ...treasureSpots(d)]) expect(pieno(p.x, p.y), `${p.x},${p.y}`).toBe(false);

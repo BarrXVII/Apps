@@ -4315,13 +4315,13 @@ function stonesTick() {
       k: "testo",
       x: p.x,
       z: p.z,
-      text: "Pietra del viaggio attivata",
+      text: nomePietra(p.name),
       color: "#9ff8ff",
     });
     play("pietra");
     hud.flash(
-      `Pietra del viaggio: ${nomePietra(p.name)}. Toccala sulla mappa per tornarci`,
-      "ult",
+      "Pietra del viaggio attivata: toccala sulla mappa per tornarci",
+      "ult stretto",
     );
     saveProfile(profile);
   }

@@ -706,3 +706,17 @@ body:has(.menus:not([hidden]) .hub2) .toast {
     max-height: calc(100vh - 170px);
   }
 }
+/* ── annunci lunghi: su più righe, nello spazio libero fra i pannelli ── */
+.hud-banner.stretto {
+  white-space: normal;
+  width: min(560px, 44vw);
+  font-size: 1.7rem;
+  line-height: 1.15;
+  text-align: center;
+}
+@media (max-height: 500px) {
+  .hud-banner.stretto {
+    width: 236px;
+    font-size: 1.15rem;
+  }
+}
