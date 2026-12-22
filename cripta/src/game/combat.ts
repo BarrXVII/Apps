@@ -13,6 +13,7 @@ import { CLIMB_SECS, onTerrace, onTower, watchtowerOf } from './vedetta';
 import { enemyXp, ROOM_PRICE } from './quests';
 import { ARMA_BY_ID, type ArmaDef, withWeapon } from './weapons';
 import { armaFromKey, type Elem } from './forge';
+import { DONI, DONO_COLPI, type DonoId } from './armi-avamposti';
 import { GEAR_BY_ID, type GearDef, withGear } from './gear';
 // --- talenti e compagni ---
 import { applyTalentStats, talentFx, type TalentFx } from './talents';
@@ -44,6 +45,8 @@ export interface Buff {
   explodeOnHit?: boolean;
   giant?: boolean;
   shield?: boolean;
+  /** galoppo più veloce (biada): conta solo in sella */
+  gal?: number;
 }
 
 /** capriola: resistenza che costa e strada che fa */
@@ -1261,7 +1264,7 @@ export class World {
     u.buffs = u.buffs.filter((x) => x.id !== 'discesa');
     u.buffs.push({ id: 'discesa', t: Infinity, atk: b.atk, dr: b.dr, rate: b.rate, spd: b.spd, crit: b.crit, lifesteal: b.lifesteal });
   }
-  private buffSum(u: Unit, key: 'atk' | 'rate' | 'spd' | 'def' | 'dr' | 'lifesteal' | 'crit'): number {
+  private buffSum(u: Unit, key: 'gal' | 'atk' | 'rate' | 'spd' | 'def' | 'dr' | 'lifesteal' | 'crit'): number {
     let s = 0;
     for (const b of u.buffs) s += b[key] ?? 0;
     // cibi, bevande e pozioni valgono per tutta la squadra di quel giocatore
@@ -1426,6 +1429,7 @@ export class World {
       const arma = this.slotOf(src)?.arma;
       if (arma?.burn) this.burnU(tgt, 3, this.atkOf(src) * 0.25);
       if (arma?.slow) this.slowU(tgt, 1.6, arma.slow);
+      if (arma?.dono && tgt.team === 'mostri') this.donoHit(src, tgt, arma.dono, dmg);
     }
     if (src && src.team === 'eroi') {
       const ls = this.buffSum(src, 'lifesteal') + (this.passive(src) === 'vampira' ? 0.1 : 0);
@@ -1450,6 +1454,84 @@ export class World {
     this.talentHit(src, tgt, dmg, opts);
     if (tgt.hp <= 0) this.kill(tgt, src);
     return dmg;
+  }
+
+  /** colpi a segno di ogni eroe con un'arma degli avamposti: ogni DONO_COLPI scatta il suo dono */
+  private donoN = new Map<number, number>();
+
+  private donoHit(src: Unit, tgt: Unit, dono: DonoId, dmg: number) {
+    const n = (this.donoN.get(src.id) ?? 0) + 1;
+    this.donoN.set(src.id, n % DONO_COLPI);
+    if (n < DONO_COLPI) return;
+    const atk = this.atkOf(src);
+    const color = DONI[dono].color;
+    const vicini = (r: number) => this.units.filter((o) => o !== tgt && o.team === 'mostri' && !o.dead && Math.hypot(o.x - tgt.x, o.z - tgt.z) < r);
+    const colpo = (o: Unit, k: number) => this.damage(src, o, atk * k, { canCrit: false, chain: true, color });
+    const buff = (b: Buff) => {
+      const i = src.buffs.findIndex((x) => x.id === b.id);
+      if (i >= 0) src.buffs[i] = b;
+      else src.buffs.push(b);
+    };
+    let r = 0.9;
+    switch (dono) {
+      case 'mietitura':
+        r = 2;
+        for (const o of vicini(r)) colpo(o, 0.4);
+        break;
+      case 'radici':
+        this.slowU(tgt, 1.1, tgt.boss ? 0.3 : 0.95);
+        break;
+      case 'fatuo': {
+        const due = vicini(3.4).sort((a, b) => Math.hypot(a.x - tgt.x, a.z - tgt.z) - Math.hypot(b.x - tgt.x, b.z - tgt.z)).slice(0, 2);
+        for (const o of due) {
+          this.events.push({ k: 'boom', x: o.x, z: o.z, r: 0.7, color });
+          colpo(o, 0.45);
+        }
+        break;
+      }
+      case 'veglia':
+        this.heal(src, src.maxHp * 0.02, false);
+        break;
+      case 'brace':
+        r = 1.7;
+        for (const o of [tgt, ...vicini(r)]) this.burnU(o, 2.5, atk * 0.16);
+        break;
+      case 'miraggio':
+        buff({ id: 'dono', t: 3, spd: 0.12, rate: 0.1 });
+        break;
+      case 'gelata':
+        this.freezeU(tgt, 0.7);
+        break;
+      case 'spore':
+        r = 1.8;
+        for (const o of [tgt, ...vicini(r)]) {
+          const had = (o.poison ?? 0) > 0 ? (o.poisonDps ?? 0) : 0;
+          o.poison = 3;
+          o.poisonDps = Math.min(atk * 0.3, had + atk * 0.1);
+        }
+        break;
+      case 'marea':
+        r = 1.8;
+        for (const o of [tgt, ...vicini(r)]) {
+          this.push(src, o, 0.7);
+          this.slowU(o, 1.5, 0.3);
+        }
+        break;
+      case 'guardia':
+        src.shield = Math.max(src.shield, src.maxHp * 0.05);
+        buff({ id: 'dono', t: 4, shield: true });
+        break;
+      case 'corrente': {
+        const nd = this.needsOf(src.pteam);
+        nd.sta = Math.min(STA_MAX, nd.sta + STA_MAX * 0.12);
+        break;
+      }
+      case 'schegge':
+        if (!tgt.dead && tgt.hp > 0) this.damage(src, tgt, dmg * 0.5, { canCrit: false, chain: true, color });
+        break;
+    }
+    const su = dono === 'veglia' || dono === 'miraggio' || dono === 'guardia' || dono === 'corrente' ? src : tgt;
+    this.events.push({ k: 'boom', x: su.x, z: su.z, r, color });
   }
 
   /** ultimo effetto d'elemento mostrato su ogni bersaglio e ultimo rimbalzo di saetta di ogni eroe */
@@ -3059,7 +3141,8 @@ export class World {
     if (u.buffs.some((b) => b.t <= 0)) {
       for (const b of u.buffs) {
         if (b.t > 0) continue;
-        if (b.shield) u.shield = 0;
+        // un altro scudo ancora attivo non si spegne insieme a questo
+        if (b.shield && !u.buffs.some((o) => o.shield && o.t > 0)) u.shield = 0;
         if (b.giant) {
           u.maxHp = this.slotOf(u)?.stats.hp ?? u.maxHp;
           u.hp = Math.min(u.hp, u.maxHp);

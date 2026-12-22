@@ -7989,3 +7989,37 @@ body:has(.modal) .banter {
 .x-panel .inv-note { left: auto; right: 62px; bottom: auto; top: 9px; max-width: calc(100% - 330px); transform: translateY(-6px); text-align: right; line-height: 1.2; }
 .x-panel .inv-note.show { transform: none; }
 .x-panel:has(.inv-note.show) .x-sub { visibility: hidden; }
+
+/* botteghe degli avamposti: ogni merce ha la sua figura (le armi quella vera, dal modello) */
+.shop-item.con-icona {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  grid-template-rows: auto auto 1fr auto;
+  column-gap: 9px;
+  row-gap: 2px;
+  align-items: start;
+}
+.shop-item.con-icona > :not(.shop-ico) {
+  grid-column: 2;
+  min-width: 0;
+}
+.shop-ico {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+.shop-item.con-icona.arma {
+  grid-template-columns: 112px 1fr;
+}
+.shop-item.arma .shop-ico {
+  width: 112px;
+  height: 112px;
+  image-rendering: auto;
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 230, 170, 0.2), rgba(0, 0, 0, 0.18) 70%);
+}
+.shop-list:has(> .arma) {
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+}

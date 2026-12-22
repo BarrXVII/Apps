@@ -14,7 +14,7 @@ import { G, LAIRS, O, REGIONS, isOverworld, regionOf, type Camp, type OverworldD
 export type AvampostoId = 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva' | 'porto' | 'valico' | 'sudest' | 'sudovest';
 
 /** Cosa si può trovare in un avamposto (lo disegna render/avamposti.ts). */
-export type PezzoTipo = 'falo' | 'casa' | 'tenda' | 'torretta' | 'casse' | 'armi' | 'carro' | 'branda' | 'panca' | 'speciale' | 'legna' | 'tavolo';
+export type PezzoTipo = 'falo' | 'casa' | 'tenda' | 'torretta' | 'casse' | 'armi' | 'carro' | 'branda' | 'panca' | 'speciale' | 'legna' | 'tavolo' | 'banco' | 'rastrelliera' | 'merce';
 
 export interface Pezzo {
   k: PezzoTipo;
@@ -24,6 +24,9 @@ export interface Pezzo {
   w: number;
   h: number;
 }
+
+/** I banchi dei mercanti: provviste, armi del posto e, in sei avamposti, un mestiere in più. */
+export type Banco = 'banco' | 'rastrelliera' | 'merce';
 
 type Voluto = [k: PezzoTipo, dx: number, dy: number, w: number, h: number];
 
@@ -42,8 +45,8 @@ export interface AvampostoDef {
   pietra?: [number, number];
   /** suolo battuto attorno al fuoco */
   suolo?: number;
-  /** abitanti: id in GENTE e scarto dal centro del fuoco */
-  gente: { id: string; dx: number; dy: number }[];
+  /** abitanti: id in GENTE; ognuno sta di fianco al suo banco (provviste, armi, mestiere) */
+  gente: { id: string; banco: Banco }[];
   pezzi: Voluto[];
   /** pagina del diario quando si sveglia la pietra (le regioni hanno già la loro) */
   diario?: string;
@@ -66,66 +69,66 @@ const V = 9;
 export const AVAMPOSTI: AvampostoDef[] = [
   {
     id: 'prati', name: 'Avamposto delle Spighe', region: 'prati', x: 211, y: 150, r: V, pietra: [4, -1], suolo: 1,
-    gente: [{ id: 'av-nunzia', dx: -2, dy: -1 }, { id: 'av-oreste', dx: 2, dy: 1 }],
-    pezzi: [['casa', -4, -4, 4, 3], ['torretta', 5, -5, 2, 2], ['speciale', 5, 4, 2, 2], ['tenda', -5, 1, 3, 2], ['carro', -3, 6, 3, 1], ['casse', 6, 1, 1, 1], ['branda', -6, 3, 2, 1], ['panca', -3, 3, 1, 1], ['armi', -6, -1, 2, 1], ['legna', 3, -6, 2, 1]],
+    gente: [{ id: 'av-nunzia', banco: 'banco' }, { id: 'av-oreste', banco: 'rastrelliera' }, { id: 'av-amaranta', banco: 'merce' }],
+    pezzi: [['banco', -5, 1, 3, 1], ['rastrelliera', 5, -3, 2, 1], ['merce', -3, 6, 2, 1], ['casa', -4, -4, 4, 3], ['torretta', 5, -5, 2, 2], ['speciale', 5, 4, 2, 2], ['carro', -3, 6, 3, 1], ['casse', 6, 1, 1, 1], ['branda', -6, 3, 2, 1], ['panca', -3, 3, 1, 1]],
   },
   {
     id: 'bosco', name: 'Avamposto dei Tronchi', region: 'bosco', x: 74, y: 235, r: V, suolo: 1,
-    gente: [{ id: 'av-bastiano', dx: -2, dy: 0 }, { id: 'av-ilaria', dx: 1, dy: 2 }],
-    pezzi: [['casa', -4, -4, 4, 3], ['torretta', 6, -4, 2, 2], ['speciale', -6, 1, 2, 2], ['tenda', 6, 2, 3, 2], ['legna', -3, 6, 2, 1], ['branda', -6, 4, 2, 1], ['panca', -3, 3, 1, 1], ['armi', 0, -7, 2, 1], ['casse', 7, -1, 1, 1], ['casse', -7, -1, 1, 1]],
+    gente: [{ id: 'av-bastiano', banco: 'banco' }, { id: 'av-ilaria', banco: 'rastrelliera' }, { id: 'av-gildo', banco: 'merce' }],
+    pezzi: [['banco', -5, -1, 3, 1], ['rastrelliera', 3, -3, 2, 1], ['merce', -3, 0, 2, 1], ['casa', -4, -4, 4, 3], ['torretta', 6, -4, 2, 2], ['speciale', -6, 1, 2, 2], ['branda', -4, 7, 2, 1], ['panca', -3, 3, 1, 1], ['casse', 7, -1, 1, 1], ['casse', -7, -1, 1, 1]],
   },
   {
     id: 'palude', name: 'Avamposto delle Lanterne', region: 'palude', x: 374, y: 248, r: V, pietra: [-1, 5], suolo: 2,
-    gente: [{ id: 'av-quinto', dx: -2, dy: 0 }, { id: 'av-fiorenza', dx: 2, dy: 1 }],
-    pezzi: [['casa', 1, -5, 4, 3], ['torretta', -3, -6, 2, 2], ['speciale', 5, 3, 3, 2], ['tenda', 5, -1, 3, 2], ['casse', -4, 0, 1, 1], ['branda', 3, 6, 2, 1], ['panca', -3, 2, 1, 1], ['tavolo', -4, 3, 1, 1], ['armi', 6, -3, 1, 1]],
+    gente: [{ id: 'av-fiorenza', banco: 'banco' }, { id: 'av-quinto', banco: 'rastrelliera' }],
+    pezzi: [['banco', -5, 1, 3, 1], ['rastrelliera', 4, 1, 2, 1], ['casa', 1, -5, 4, 3], ['torretta', -3, -6, 2, 2], ['speciale', 5, 3, 3, 2], ['casse', -4, 0, 1, 1], ['branda', 3, 6, 2, 1], ['panca', -3, 2, 1, 1], ['tavolo', -4, 3, 1, 1]],
   },
   {
     id: 'cimitero', name: 'Avamposto della Veglia', region: 'cimitero', x: 100, y: 61, r: V, suolo: 1,
-    gente: [{ id: 'av-celso', dx: 2, dy: -1 }, { id: 'av-mafalda', dx: -2, dy: 1 }],
-    pezzi: [['speciale', 3, -5, 4, 3], ['torretta', -3, -6, 2, 2], ['tenda', -5, 4, 3, 2], ['casse', 6, -1, 1, 1], ['branda', -4, 6, 2, 1], ['panca', 3, 2, 1, 1], ['armi', -1, -7, 2, 1], ['tavolo', 6, 1, 1, 1], ['legna', 3, 6, 2, 1]],
+    gente: [{ id: 'av-celso', banco: 'banco' }, { id: 'av-mafalda', banco: 'rastrelliera' }],
+    pezzi: [['banco', -5, 0, 3, 1], ['rastrelliera', 4, 2, 2, 1], ['speciale', 3, -5, 4, 3], ['torretta', -3, -6, 2, 2], ['tenda', -5, 4, 3, 2], ['casse', 6, -1, 1, 1], ['branda', -4, 6, 2, 1], ['panca', 3, 2, 1, 1], ['tavolo', 6, 1, 1, 1], ['legna', 3, 6, 2, 1]],
   },
   {
     id: 'cenere', name: 'Avamposto della Brace', region: 'cenere', x: 325, y: 69, r: V, suolo: 1,
-    gente: [{ id: 'av-egidio', dx: 2, dy: 1 }, { id: 'av-dalia', dx: -2, dy: 1 }],
-    pezzi: [['casa', -5, 4, 4, 3], ['torretta', 6, 2, 2, 2], ['speciale', 2, 4, 3, 2], ['tenda', -4, -4, 3, 2], ['casse', 7, -1, 1, 1], ['branda', -6, -2, 2, 1], ['panca', 4, 1, 1, 1], ['armi', 0, -7, 2, 1], ['legna', 5, 5, 1, 1]],
+    gente: [{ id: 'av-dalia', banco: 'banco' }, { id: 'av-egidio', banco: 'rastrelliera' }, { id: 'av-brunello', banco: 'merce' }],
+    pezzi: [['banco', -5, 1, 3, 1], ['rastrelliera', 3, -4, 2, 1], ['merce', 3, 2, 2, 1], ['casa', -5, 4, 4, 3], ['torretta', 6, 2, 2, 2], ['speciale', 2, 4, 3, 2], ['casse', 7, -1, 1, 1], ['branda', -6, -2, 2, 1], ['panca', 4, 1, 1, 1], ['legna', 5, 5, 1, 1]],
   },
   {
     id: 'dune', name: 'Avamposto dell’Oasi', region: 'dune', x: 224, y: 391, r: V,
-    gente: [{ id: 'av-samir', dx: 2, dy: -1 }, { id: 'av-leila', dx: -1, dy: 2 }],
-    pezzi: [['casa', 3, -5, 4, 3], ['speciale', 5, 4, 3, 2], ['tenda', 6, 0, 3, 2], ['tenda', -6, -3, 3, 2], ['torretta', -6, 3, 2, 2], ['casse', 2, 6, 1, 1], ['branda', 4, -1, 2, 1], ['panca', 3, 2, 1, 1], ['armi', -7, 0, 1, 1], ['tavolo', 0, -7, 1, 1]],
+    gente: [{ id: 'av-leila', banco: 'banco' }, { id: 'av-samir', banco: 'rastrelliera' }, { id: 'av-zahra', banco: 'merce' }],
+    pezzi: [['banco', 5, 0, 3, 1], ['rastrelliera', -6, -3, 2, 1], ['merce', 1, 4, 2, 1], ['speciale', 5, 4, 3, 2], ['tenda', 4, -3, 3, 2], ['torretta', -6, 3, 2, 2], ['casse', 2, 6, 1, 1], ['branda', -4, 5, 2, 1], ['panca', 3, 2, 1, 1], ['tavolo', 0, -7, 1, 1]],
   },
   {
     id: 'gelo', name: 'Avamposto del Focolare', region: 'gelo', x: 73, y: 394, r: V, suolo: 1,
-    gente: [{ id: 'av-astrid', dx: 2, dy: 1 }, { id: 'av-gunnar', dx: 2, dy: -2 }],
-    pezzi: [['casa', 4, -4, 4, 3], ['torretta', -5, -3, 2, 2], ['speciale', 4, -2, 2, 1], ['tenda', -1, -7, 3, 2], ['legna', 7, 0, 1, 1], ['branda', 4, 0, 2, 1], ['panca', 2, 3, 1, 1], ['armi', 6, 3, 1, 1], ['casse', -5, -3, 1, 1]],
+    gente: [{ id: 'av-gunnar', banco: 'banco' }, { id: 'av-astrid', banco: 'rastrelliera' }],
+    pezzi: [['banco', 1, 6, 3, 1], ['rastrelliera', 3, 3, 2, 1], ['torretta', -5, -3, 2, 2], ['speciale', 4, -2, 2, 1], ['tenda', 4, -3, 3, 2], ['legna', 7, 0, 1, 1], ['branda', 4, 0, 2, 1], ['panca', 2, 3, 1, 1], ['casse', -5, -3, 1, 1]],
   },
   {
     id: 'selva', name: 'Avamposto delle Spore', region: 'selva', x: 356, y: 390, r: V, suolo: 1,
-    gente: [{ id: 'av-micol', dx: 2, dy: 1 }, { id: 'av-folco', dx: -2, dy: 1 }],
-    pezzi: [['casa', -4, -4, 4, 4], ['speciale', 1, -6, 2, 2], ['torretta', -6, 0, 2, 2], ['tenda', 1, 6, 3, 2], ['casse', -3, 6, 1, 1], ['branda', -1, 4, 2, 1], ['panca', -3, 3, 1, 1], ['armi', 8, 1, 1, 1], ['tavolo', 2, -4, 1, 1]],
+    gente: [{ id: 'av-folco', banco: 'banco' }, { id: 'av-micol', banco: 'rastrelliera' }],
+    pezzi: [['banco', 4, -1, 3, 1], ['rastrelliera', -4, 2, 2, 1], ['casa', -4, -4, 4, 4], ['speciale', 1, -6, 2, 2], ['torretta', -6, 0, 2, 2], ['casse', -3, 6, 1, 1], ['branda', -1, 4, 2, 1], ['panca', -3, 3, 1, 1], ['tavolo', 2, -4, 1, 1]],
   },
   {
     id: 'porto', name: 'Porto di Nerina', region: 'palude', x: 414, y: 270, r: 0, box: { x0: 406, y0: 261, x1: 433, y1: 278 }, pietra: [3, 5], suolo: 3,
-    gente: [{ id: 'av-marinella', dx: 2, dy: 0 }, { id: 'av-salvo', dx: -1, dy: 2 }],
-    pezzi: [['speciale', 1, -7, 3, 3], ['torretta', -7, -7, 2, 2], ['tavolo', 4, -3, 2, 1], ['casse', 5, 2, 2, 1], ['tenda', -6, 5, 3, 2], ['branda', -2, 6, 2, 1], ['panca', -5, 3, 1, 1], ['casse', -2, -5, 1, 1], ['armi', -8, 3, 1, 1], ['legna', -8, -3, 1, 1], ['casse', 6, 6, 1, 1]],
+    gente: [{ id: 'av-marinella', banco: 'banco' }, { id: 'av-salvo', banco: 'rastrelliera' }, { id: 'av-nando', banco: 'merce' }],
+    pezzi: [['banco', -4, 0, 3, 1], ['rastrelliera', -2, -4, 2, 1], ['merce', 3, 1, 2, 1], ['speciale', 1, -7, 3, 3], ['torretta', -7, -7, 2, 2], ['tavolo', 4, -3, 2, 1], ['casse', 5, 2, 2, 1], ['tenda', -6, 5, 3, 2], ['branda', -2, 6, 2, 1], ['panca', -5, 3, 1, 1], ['casse', -2, -5, 1, 1], ['legna', -8, -3, 1, 1], ['casse', 6, 6, 1, 1]],
     diario: 'Reti stese, odore di pece, e la pietra accesa accanto alle barche. Nerina dice che adesso il porto è anche casa nostra.',
   },
   {
     id: 'valico', name: 'Avamposto del Valico', region: 'cimitero', x: 238, y: 61, r: V, pietra: [5, 1], suolo: 1,
-    gente: [{ id: 'av-ruggero', dx: -2, dy: 0 }, { id: 'av-costanza', dx: 2, dy: 1 }],
-    pezzi: [['casa', -4, 2, 4, 3], ['torretta', 5, -2, 2, 2], ['speciale', 1, 5, 2, 2], ['tenda', 4, 4, 3, 2], ['carro', -6, -1, 3, 1], ['casse', 7, 1, 1, 1], ['branda', 0, 7, 2, 1], ['panca', -3, 5, 1, 1], ['armi', 1, -2, 2, 1]],
+    gente: [{ id: 'av-costanza', banco: 'banco' }, { id: 'av-ruggero', banco: 'rastrelliera' }, { id: 'av-fiammetta', banco: 'merce' }],
+    pezzi: [['banco', 3, -3, 3, 1], ['rastrelliera', -6, -2, 2, 1], ['merce', 3, 3, 2, 1], ['casa', -4, 3, 4, 3], ['torretta', 5, -2, 2, 2], ['speciale', 1, 5, 2, 2], ['casse', 7, 1, 1, 1], ['branda', 0, 7, 2, 1], ['panca', -3, 5, 1, 1]],
     diario: 'Fra le tombe e la cenere, un fuoco acceso. Ruggero guarda la strada da vent’anni e dice che non passa più nessuno. Poi sono passato io.',
   },
   {
     id: 'sudest', name: 'Avamposto del Guado', region: 'palude', x: 333, y: 306, r: V, pietra: [5, 5], suolo: 1,
-    gente: [{ id: 'av-amedeo', dx: -2, dy: 0 }, { id: 'av-zita', dx: 2, dy: 1 }],
-    pezzi: [['casa', -1, -5, 4, 3], ['torretta', -4, 6, 2, 2], ['speciale', 6, 1, 3, 2], ['tenda', 1, 6, 3, 2], ['casse', -5, 1, 1, 1], ['branda', 4, 3, 2, 1], ['panca', -3, 2, 1, 1], ['armi', -3, -3, 1, 1], ['legna', 7, -1, 1, 1]],
+    gente: [{ id: 'av-zita', banco: 'banco' }, { id: 'av-amedeo', banco: 'rastrelliera' }],
+    pezzi: [['banco', -4, -1, 3, 1], ['rastrelliera', 4, -1, 2, 1], ['casa', -1, -5, 4, 3], ['torretta', -4, 6, 2, 2], ['speciale', 6, 1, 3, 2], ['casse', -5, 1, 1, 1], ['branda', 4, 3, 2, 1], ['panca', -3, 2, 1, 1], ['legna', 7, -1, 1, 1]],
     diario: 'Tre strade e un guado. Zita conta chi passa con dei sassolini in un barattolo: il mio era il primo della settimana.',
   },
   {
     id: 'sudovest', name: 'Avamposto dei Boscaioli', region: 'bosco', x: 131, y: 300, r: V, pietra: [2, -4], suolo: 1,
-    gente: [{ id: 'av-delfino', dx: 2, dy: 0 }, { id: 'av-ersilia', dx: -2, dy: 1 }],
-    pezzi: [['casa', 5, -3, 4, 3], ['torretta', -2, -6, 2, 2], ['speciale', 0, -7, 3, 1], ['tenda', 0, 7, 3, 2], ['legna', 7, 1, 2, 1], ['legna', 4, 7, 2, 1], ['branda', 4, 2, 2, 1], ['panca', -2, 2, 1, 1], ['armi', -5, -4, 1, 1], ['casse', -5, 6, 1, 1]],
+    gente: [{ id: 'av-delfino', banco: 'banco' }, { id: 'av-ersilia', banco: 'rastrelliera' }],
+    pezzi: [['banco', -4, -1, 3, 1], ['rastrelliera', 1, 7, 2, 1], ['casa', 5, -3, 4, 3], ['torretta', -2, -6, 2, 2], ['speciale', 0, -7, 3, 1], ['branda', 5, -2, 2, 1], ['panca', -2, 2, 1, 1], ['casse', -5, 6, 1, 1]],
     diario: 'Trucioli dappertutto e una sega che canta. Ersilia mi ha fatto sedere su un ceppo «comodo»: era comodo davvero.',
   },
 ];
@@ -290,12 +293,12 @@ export function conAvamposti(d: OverworldData): OverworldData {
         }
       return true;
     };
-    const cerca = (dx: number, dy: number, w: number, h: number) => {
+    const cerca = (dx: number, dy: number, w: number, h: number, via?: Set<number>) => {
       let best: { x: number; y: number } | null = null, bd = 1e9;
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= Math.min(x1, 420); x++) {
           const e = Math.hypot(x + (w - 1) / 2 - cx - dx, y + (h - 1) / 2 - cy - dy);
-          if (e < bd - 1e-6 && sta(x, y, w, h)) ((bd = e), (best = { x, y }));
+          if (e < bd - 1e-6 && sta(x, y, w, h) && !(via && (via.has(at(x, y)) || via.has(at(x + w - 1, y))))) ((bd = e), (best = { x, y }));
         }
       return best as { x: number; y: number } | null;
     };
@@ -303,38 +306,41 @@ export function conAvamposti(d: OverworldData): OverworldData {
     metti(fuoco.x, fuoco.y, { obj: O.AVAMPOSTO, tile: WALL });
     segna(fuoco.x, fuoco.y, 1, 1, 2);
     const pezzi: Pezzo[] = [{ k: 'falo', ...fuoco, w: 1, h: 1 }];
-    // la gente attorno al fuoco
-    for (const g of def.gente) {
-      const p = cercaNpc(fuoco.x + g.dx, fuoco.y + g.dy);
-      if (!p) continue;
-      d.npcs.push({ id: g.id, x: p.x, y: p.y, face: Math.atan2(fuoco.x - p.x, fuoco.y - p.y) * 0.35 });
-      segna(p.x, p.y, 1, 1, 1);
-    }
-    function cercaNpc(x: number, y: number) {
-      let best: { x: number; y: number } | null = null, bd = 1e9;
-      for (let b = y - 5; b <= y + 5; b++)
-        for (let a = x - 5; a <= x + 5; a++) {
-          const e = Math.hypot(a - x, b - y);
-          const lontano = Math.hypot(a - fuoco.x, b - fuoco.y);
-          if (e >= bd || lontano < 1.4 || !dentro(a, b) || strada(a, b) || acqua(a, b) || d.tiles[at(a, b)] !== FLOOR) continue;
-          if (Math.hypot(a - st.x, b - st.y) < 2.3 || d.npcs.some((n) => Math.hypot(n.x - a, n.y - b) < 2)) continue;
-          ((bd = e), (best = { x: a, y: b }));
-        }
-      return best as { x: number; y: number } | null;
-    }
+    /** il mercante sta di fianco al suo banco (o davanti, a un angolo): mai su strada, mai addosso a un altro */
+    const accanto = (q: Pezzo) => {
+      const destra = fuoco.x >= q.x + q.w / 2;
+      const lati = destra ? [[q.w, 0], [-1, 0], [q.w, 1], [-1, 1]] : [[-1, 0], [q.w, 0], [-1, 1], [q.w, 1]];
+      for (const [a, b] of [...lati, [0, 1], [q.w - 1, 1]]) {
+        const x = q.x + a, y = q.y + b;
+        if (!dentro(x, y) || strada(x, y) || acqua(x, y) || d.tiles[at(x, y)] !== FLOOR) continue;
+        if (Math.hypot(x - st.x, y - st.y) < 2.3 || d.npcs.some((n) => Math.hypot(n.x - x, n.y - y) < 2)) continue;
+        return { x, y };
+      }
+      return null;
+    };
     // prima le cose grandi e quelle che servono (un letto, un posto a sedere), poi il contorno
-    const prima: PezzoTipo[] = ['casa', 'speciale', 'torretta', 'branda', 'tenda', 'panca'];
+    const prima: PezzoTipo[] = ['casa', 'speciale', 'torretta', 'banco', 'rastrelliera', 'branda', 'merce', 'tenda', 'panca'];
+    const alti = new Set<number>();
+    const alto = (k: PezzoTipo) => k === 'banco' || k === 'rastrelliera' || k === 'merce';
     const conto = (k: PezzoTipo) => (prima.indexOf(k) + prima.length + 1) % (prima.length + 1);
     for (const [k, dx, dy, w, h] of [...def.pezzi].sort((p, q) => conto(p[0]) - conto(q[0]))) {
-      const p = cerca(dx, dy, w, h);
+      const p = cerca(dx, dy, w, h, alto(k) ? alti : undefined);
       if (!p) continue;
       pezzi.push({ k, ...p, w, h });
       segna(p.x, p.y, w, h, 1);
+      // i banchi sono alti: una fila in più libera sopra e sotto, così uno non copre la merce dell'altro
+      if (alto(k)) for (let b = p.y - 2; b < p.y + h + 2; b++) for (let a = p.x - 1; a <= p.x + w; a++) alti.add(at(a, b));
       if (k === 'panca') {
         d.props.push({ x: p.x, y: p.y, kind: 'sedia', name: 'Panchina', face: Math.atan2(fuoco.x - p.x, fuoco.y - p.y) });
         continue;
       }
       for (let b = p.y; b < p.y + h; b++) for (let a = p.x; a < p.x + w; a++) metti(a, b, { obj: O.AVAMPOSTO, tile: WALL });
+      const chi = def.gente.find((g) => g.banco === k);
+      const posto = chi && accanto({ k, ...p, w, h });
+      if (chi && posto) {
+        d.npcs.push({ id: chi.id, ...posto, face: Math.max(-0.5, Math.min(0.5, (p.x + w / 2 - posto.x - 0.5) * 0.2)) });
+        segna(posto.x, posto.y, 1, 1, 0);
+      }
       if (k === 'branda') d.props.push({ x: p.x, y: p.y, kind: 'letto', name: 'Branda da campo' });
     }
     // 5. terra battuta fra il fuoco, la pietra e i pezzi

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateOverworld } from '../src/game/overworld';
+import { generateOverworld, overworld } from '../src/game/overworld';
 import { ENEMY_BY_ID } from '../src/game/enemies';
 import { World, makeSlot, newRunState } from '../src/game/combat';
 import { newProfile } from '../src/game/save';
@@ -11,7 +11,7 @@ const d = generateOverworld();
 describe('negozi e mercanti', () => {
   it('ogni bottega ha un negoziante nel villaggio e ogni mercante è nella sua zona', () => {
     for (const id of Object.keys(SHOPS) as ShopId[]) {
-      expect(d.npcs.some((n) => n.id === SHOPS[id].keeper) || MERCHANTS.some((m) => m.shop === id), id).toBe(true);
+      expect(d.npcs.some((n) => n.id === SHOPS[id].keeper) || (id.startsWith('av-') && overworld().npcs.some((n) => n.id === SHOPS[id].keeper)) || MERCHANTS.some((m) => m.shop === id), id).toBe(true);
       const p = newProfile();
       p.heroes.bruno = { level: 1, copies: 0, skins: ['base'], skin: 'base' } as never;
       expect(stock(id, p, { potions: 0, hero: 'bruno' }).length, id).toBeGreaterThan(0);
