@@ -9,7 +9,7 @@ import { MAX_POTIONS } from './combat';
 import type { RegionId } from './overworld';
 import type { Rarity } from './heroes';
 import { UNIQUE_BY_ID, uniquesOf } from './uniques';
-import { SEASON_FOODS, seasonAt } from './calendar';
+import { SEASON_FOODS, calendarAt, seasonAt } from './calendar';
 import { buyPetOffer, petOffers } from './pets';
 import { ITEMS, ITEM_BY_ID, addItem, countItem, effectLines, roomFor, type ItemKind } from './items';
 import { MAX_MAPS, drawMap, huntState, mapBlocked, mapPrice } from './treasure';
@@ -64,13 +64,6 @@ export const SHOPS: Record<ShopId, ShopDef> = {
   arena: { id: 'arena', name: 'Arena di Pietranera', keeper: 'arena', intro: 'Qui ci si batte per gloria e per qualche moneta. Nessuno muore, quasi mai.', color: '#ff6a5a' },
 };
 
-/** Stagione dell'ambulante dal mese vero: 0 inverno, 1 primavera, 2 estate, 3 autunno. */
-export function seasonOf(d: Date): 0 | 1 | 2 | 3 {
-  const m = d.getMonth();
-  return (m === 11 || m < 2 ? 0 : m < 5 ? 1 : m < 8 ? 2 : 3) as 0 | 1 | 2 | 3;
-}
-export const SEASON_NAME = ['inverno', 'primavera', 'estate', 'autunno'] as const;
-
 /** Scelta fissa per un giorno o una stagione: lo stesso seme dà la stessa merce. */
 function pickDaily<T>(list: readonly T[], n: number, seed: number): T[] {
   let h = seed | 0;
@@ -123,6 +116,8 @@ export interface ShopCtx {
   hero?: string;
   /** data di oggi (ambulante e mercatino cambiano merce): di solito quella vera */
   now?: Date;
+  /** tempo del mondo (stagione della merce): in due quello di chi ospita; se manca, quello del profilo */
+  tempo?: number;
   /** c'è già un duello in corso nell'arena */
   duel?: boolean;
 }
@@ -249,12 +244,13 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
       break;
     }
     case 'ambulante': {
-      const now = ctx.now ?? new Date();
-      const se = seasonOf(now);
+      // la stagione è quella del mondo: quando cambia, cambia anche la merce sul carretto
+      const cal = calendarAt(ctx.tempo ?? p.tempo ?? 0);
+      const se = cal.season;
       const pool = ITEMS.filter((it) => !it.raw && !it.cooked && !it.gear && !it.festa && !it.orto && it.id !== 'pozione' && it.rarity >= 1);
-      for (const it of pickDaily(pool, 5, now.getFullYear() * 7 + se * 131)) {
+      for (const it of pickDaily(pool, 5, cal.year * 7 + ['inverno', 'primavera', 'estate', 'autunno'].indexOf(se) * 131)) {
         const have = countItem(p.inv, it.id);
-        out.push({ id: `item:${it.id}`, name: it.name, desc: `${effectLines(it).join(' · ')} · merce di ${SEASON_NAME[se]}${have ? ` · ne hai ${have}` : ''}`, price: Math.round(it.price * 0.9), tag: SEASON_NAME[se], locked: roomFor(p.inv, it.id) <= 0 ? 'bisaccia piena' : undefined });
+        out.push({ id: `item:${it.id}`, name: it.name, desc: `${effectLines(it).join(' · ')} · merce di ${se}${have ? ` · ne hai ${have}` : ''}`, price: Math.round(it.price * 0.9), tag: se, locked: roomFor(p.inv, it.id) <= 0 ? 'bisaccia piena' : undefined });
       }
       break;
     }
@@ -285,7 +281,7 @@ export function stock(shop: ShopId, p: Profile, ctx: ShopCtx): Offer[] {
       out.push({ id: 'dicerie', name: 'Ascolta le dicerie', desc: 'Fabio sa dove si trovano i mercanti erranti.', price: 0, tag: 'notizie' });
       itemOffers(out, p, ['cibo', 'bevanda'], 2);
       // il piatto della stagione
-      for (const id of SEASON_FOODS[seasonAt(p.tempo ?? 0)]) {
+      for (const id of SEASON_FOODS[seasonAt(ctx.tempo ?? p.tempo ?? 0)]) {
         const it = ITEM_BY_ID[id];
         if (it) out.push({ id: `item:${id}`, name: it.name, desc: `${effectLines(it).join(' · ')} · solo in questa stagione`, price: it.price, tag: 'stagione', locked: roomFor(p.inv, id) <= 0 ? 'bisaccia piena' : undefined });
       }

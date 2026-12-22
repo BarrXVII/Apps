@@ -13,6 +13,7 @@ import { deltaPop, rollCounter } from './coinfx';
 export interface HudHandlers {
   pause(): void;
   journal(): void;
+  calendar(): void;
   map(): void;
   /** apre la bisaccia */
   bag(): void;
@@ -35,6 +36,8 @@ export interface HudInfo {
   useLabel?: string;
   quest: { title: string; label: string; ready: boolean; angle: number | null; dist: number } | null;
   /** ora e tempo atmosferico, es. "☾ 22:10 ☂" (vuoto al chiuso) */
+  /** stagione e prossima festa (null in casa e nelle grotte) */
+  season?: { id: string; name: string; note: string; color: string; festa: boolean } | null;
   sky?: string;
   /** acqua a portata di canna (e niente di meglio da usare) */
   fish?: boolean;
@@ -101,6 +104,12 @@ export class Hud {
   private journalBtn: HTMLButtonElement;
   private quill: HTMLElement;
   minimap: HTMLCanvasElement;
+  /** targhetta della stagione, accanto alla minimappa: si tocca per aprire il calendario */
+  private seasonEl: HTMLButtonElement;
+  private seasonIcon: HTMLElement;
+  private seasonName: HTMLElement;
+  private seasonNote: HTMLElement;
+  private seasonKey = '';
   private skillBtn: HTMLButtonElement;
   private skillCd: HTMLElement;
   private skillName: HTMLElement;
@@ -219,6 +228,10 @@ export class Hud {
     this.questArrow = h('span', { class: 'q-arrow', 'aria-hidden': 'true' }, '➤');
     this.questEl = h('button', { class: 'hud-quest', type: 'button', hidden: true, onclick: () => handlers.journal() }, this.questArrow, h('span', { class: 'q-words' }, this.questTitle, this.questLabel));
     this.journalBtn = h('button', { class: 'icon-btn journal', type: 'button', 'aria-label': 'Diario e mappa', onclick: () => handlers.journal() }, '📜', (this.quill = h('span', { class: 'hud-quill', hidden: true, 'aria-hidden': 'true', style: { '--quill': `url("${pxIconUrl('penna')}")` } })));
+    this.seasonIcon = h('i', { class: 'hs-ic', 'aria-hidden': 'true' });
+    this.seasonName = h('b');
+    this.seasonNote = h('small');
+    this.seasonEl = h('button', { class: 'hud-season', type: 'button', hidden: true, 'aria-label': 'Apri il calendario', onclick: () => handlers.calendar() }, this.seasonIcon, h('span', { class: 'hs-w' }, this.seasonName, this.seasonNote));
     this.minimap = h('canvas', { class: 'minimap', width: 168, height: 120, 'aria-label': 'Apri la mappa', onclick: () => handlers.map() });
     this.potionCount = h('b', { class: 'potion-count' });
     this.potionBtn = h('button', { class: 'potion-btn', type: 'button', 'aria-label': 'Bevi una pozione' }, h('span', { class: 'flask' }), this.potionCount);
@@ -265,7 +278,7 @@ export class Hud {
           { class: 'hud-right' },
           h('div', { class: 'hud-row' }, (this.coinsBox = h('div', { class: 'hud-coins' }, coinIcon(), this.coinsEl)), h('button', { class: 'icon-btn bag', type: 'button', 'aria-label': 'Bisaccia (I)', onclick: () => handlers.bag() }, h('span', { class: 'bag-ico' })), this.journalBtn, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Pausa', onclick: () => handlers.pause() }, '❚❚')),
           this.floorEl,
-          this.minimap,
+          h('div', { class: 'hud-mini' }, this.seasonEl, this.minimap),
         ),
       ),
       this.questEl,
@@ -565,9 +578,25 @@ export class Hud {
     if (this.bannerQueue.length > 3) this.bannerQueue.splice(0, this.bannerQueue.length - 3);
     if (this.bannerT <= 0) this.nextBanner();
   }
-  private bannerQueue: { text: string; cls: string }[] = [];
+  /**
+   * Annuncio grande con l'immagine (arriva una stagione, comincia una festa): sta nella stessa fila
+   * degli avvisi, così non si accavalla con niente, e resta a schermo un po' di più.
+   */
+  annuncio(a: { icon: string; title: string; text: string; color: string }) {
+    if (this.bannerNow === a.title || this.bannerQueue.some((q) => q.text === a.title)) return;
+    const node = h(
+      'div',
+      { class: 'ann', style: { '--ac': a.color } },
+      h('i', { class: 'ann-ic', style: { backgroundImage: `url("${pxIconUrl(a.icon)}")` } }),
+      h('span', { class: 'ann-w' }, h('b', null, a.title), h('small', null, a.text)),
+    );
+    this.bannerQueue.unshift({ text: a.title, cls: 'big', node });
+    if (this.bannerT <= 0) this.nextBanner();
+  }
+  private bannerQueue: { text: string; cls: string; node?: HTMLElement }[] = [];
   private bannerNow = '';
   private bannerShown = 0;
+  private bannerBig = false;
   private nextBanner() {
     const n = this.bannerQueue.shift();
     if (!n) {
@@ -576,11 +605,13 @@ export class Hud {
       return;
     }
     this.bannerNow = n.text;
-    this.banner.textContent = n.text;
+    this.bannerBig = !!n.node;
+    if (n.node) this.banner.replaceChildren(n.node);
+    else this.banner.textContent = n.text;
     this.banner.className = `hud-banner show ${n.cls}`;
     // riparte l'animazione d'entrata anche se la classe era già "show"
     void this.banner.offsetWidth;
-    this.bannerT = Math.max(2.4, Math.min(4.5, 1.2 + n.text.length / 18));
+    this.bannerT = n.node ? 6 : Math.max(2.4, Math.min(4.5, 1.2 + n.text.length / 18));
     this.bannerShown = 0;
   }
 
@@ -699,10 +730,23 @@ export class Hud {
       this.bannerT -= dt;
       this.bannerShown += dt;
       // c'è un altro avviso in fila: quello a schermo cede dopo 1,8 s invece di aspettare tutto
-      if (this.bannerQueue.length && this.bannerShown > 1.8) this.bannerT = 0;
+      if (this.bannerQueue.length && this.bannerShown > (this.bannerBig ? 5 : 1.8)) this.bannerT = 0;
       if (this.bannerT <= 0) this.nextBanner();
     }
 
+    const se = info.season;
+    const sk = se ? `${se.id}|${se.note}|${se.festa}` : '';
+    if (sk !== this.seasonKey) {
+      this.seasonKey = sk;
+      this.seasonEl.hidden = !se;
+      if (se) {
+        this.seasonIcon.style.backgroundImage = `url("${pxIconUrl(se.festa ? 'festa' : se.id)}")`;
+        this.seasonName.textContent = se.name;
+        this.seasonNote.textContent = se.note;
+        this.seasonEl.style.setProperty('--sc', se.color);
+        this.seasonEl.classList.toggle('festa', se.festa);
+      }
+    }
     const slot = w.team[w.active];
     const key = `${info.region}|${info.tier}|${info.sky ?? ''}|${info.coins + w.coins}|${w.active}|${slot.skill.id}|${slot.skill2?.id}|${info.fame}|${info.points}`;
     if (key !== this.last) {
@@ -955,7 +999,7 @@ export class Hud {
         const b = right.getBoundingClientRect();
         if (a.left < b.right && a.right > b.left && a.top < b.bottom + 4 && a.bottom > b.top) this.sprintBtn.classList.add('low');
       }
-      const els = [this.plate, this.questEl, this.blessEl, this.bossWrap, this.useBtn, this.el.querySelector('.hud-right'), this.el.querySelector('.hud-team'), this.el.querySelector('.hud-abilities')];
+      const els = [this.plate, this.questEl, this.blessEl, this.bossWrap, this.useBtn, ...Array.from(this.el.querySelectorAll<HTMLElement>('.hud-right > *')), this.seasonEl, this.el.querySelector('.hud-team'), this.el.querySelector('.hud-abilities')];
       this.fixed = els.filter(vis).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       const placed = [...this.fixed];
       const W = window.innerWidth;

@@ -42,7 +42,7 @@ import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, 
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
-import { SeasonFx } from './seasons';
+import { SeasonFx, type Passo } from './seasons';
 import { FestaFx } from './festa';
 import { CLIMB_SECS, VEDETTA_H, VEDETTA_SIDE, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
@@ -1575,6 +1575,27 @@ export class GameView {
     this.camTarget.set(x, 0, z);
   }
 
+  private camminano: Passo[] = [];
+  /** chi lascia orme nella neve: eroi, mostri a terra e abitanti (lista riusata) */
+  private chiCammina(w: World): readonly Passo[] {
+    const l = this.camminano;
+    let n = 0;
+    const metti = (id: number | string, x: number, z: number, s: number) => {
+      const p = (l[n] ??= { id, x, z, s });
+      p.id = id;
+      p.x = x;
+      p.z = z;
+      p.s = s;
+      n++;
+    };
+    if (this.seasonFx.neve > 0.3) {
+      for (const u of w.units) if (!u.dead) metti(u.id, u.x, u.z, Math.min(2.4, u.scale || 1));
+      for (const q of this.npcs) if (!q.asleep) metti(q.id, q.x, q.z, 1);
+    }
+    l.length = n;
+    return l;
+  }
+
   private skySnap = false;
   private torchWarm = new THREE.Color('#ff8a38');
 
@@ -1599,6 +1620,7 @@ export class GameView {
     if (L.fogTint) target.lerp(C.a.set(L.fogTint), L.fogMix);
     // luce dell'ora: arco del sole (oro all'alba e al tramonto, bianco a mezzogiorno), poi la luna
     const R = lightAt(this.dayPhase, this.rig);
+    this.seasonFx.luce(R, target);
     target.lerp(C.dusk, R.golden * 0.4);
     target.lerp(C.night, n * 0.38);
     if (this.sky.flash > 0) target.lerp(C.flash, this.sky.flash * 0.8);
@@ -1752,6 +1774,16 @@ export class GameView {
         if (rig.armL) rig.armL.rotation.x = -0.75;
         if (rig.armR) rig.armR.rotation.x = -0.7;
       }
+      // giorno di festa: chi è in piazza balla sul posto, ognuno col suo tempo
+      const balla = !n.moving && !n.sit && this.festaFx.balla(n.x, n.z);
+      const salto = balla ? Math.abs(Math.sin(this.time * 3.3 + n.x)) : 0;
+      n.rig.root.position.y = salto * 0.13;
+      n.rig.root.rotation.z = balla ? Math.sin(this.time * 3.3 + n.x) * 0.07 : 0;
+      if (balla) {
+        const su = Math.max(0, Math.sin(this.time * 0.8 + n.z));
+        if (n.rig.armL) n.rig.armL.rotation.x = -0.3 - su * 2.3 - salto * 0.3;
+        if (n.rig.armR) n.rig.armR.rotation.x = -0.3 - su * 2.3 - salto * 0.3;
+      }
       // la scritta non si disegna sopra la Torre di Guardia quando la torre copre chi la porta
       const hidden = this.behindTower(n.x, 2.5, n.z);
       this.tmp.set(n.x, 2.5, n.z).project(this.camera);
@@ -1882,7 +1914,14 @@ export class GameView {
     for (const o of VeinLayer.warmObjects()) g.add(o);
     g.add(warmTrofei());
     for (const o of OrtoLayer.warmObjects()) g.add(o);
-    for (const o of this.ow?.campioni() ?? []) g.add(o);
+    // la neve si posa anche sui materiali di prova: sono gli stessi shader che si vedranno d'inverno
+    if (this.owData) this.seasonFx.prepara(this.owData);
+    for (const o of this.ow?.campioni() ?? []) {
+      this.seasonFx.innevabile(o);
+      g.add(o);
+    }
+    for (const o of this.seasonFx.warmObjects()) g.add(o);
+    if (this.owData) for (const o of this.festaFx.warmObjects(this.owData)) g.add(o);
     // oggetti a terra: bastano le forme, i materiali sono quelli del mondo costruito
     for (const o of [moneta(), cosciotto(), ampolla(), forziere().root, altareArma(), reliquia('fiore-lunare', '#9ad8ff')]) g.add(o);
     // armi forgiate (riflessi, rune, gemme dell'elemento): pronte prima di uscire dalla forgia
@@ -3184,7 +3223,7 @@ export class GameView {
     this.barruFx.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
     this.carView.frame(dt, w.open ? w.car : null, this.camTarget.x, this.camTarget.z, this.camera.quaternion);
     if (this.ow) this.frameWorld(dt, w);
-    this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
+    this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night, this.chiCammina(w), this.lowFx);
     this.festaFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night);
     if (this.house) this.frameHouse(dt);
     if (this.descent) this.updateDescent(dt, w);

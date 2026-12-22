@@ -6,8 +6,11 @@ import type { RegionId } from './overworld';
 
 /** Un giorno di gioco dura 20 minuti. */
 export const DAY_SECS = 1200;
-/** Ogni stagione dura una settimana di gioco. */
-export const DAYS_PER_SEASON = 7;
+/**
+ * Ogni stagione dura due giorni di gioco: 40 minuti veri, un anno intero in 2 ore e 40.
+ * Prima erano sette giorni (2 ore e 20 a stagione): in una partita normale non si vedeva mai cambiare.
+ */
+export const DAYS_PER_SEASON = 2;
 export const DAYS_PER_YEAR = DAYS_PER_SEASON * 4;
 
 export type SeasonId = 'primavera' | 'estate' | 'autunno' | 'inverno';
@@ -91,14 +94,16 @@ export function secsToMidnight(tempo: number): number {
 
 // ───────────────────────── feste ─────────────────────────
 
-export type FestaId = 'disgelo' | 'lanterne' | 'raccolto' | 'zucche';
-export type FestaActivity = 'danza' | 'lanterne' | 'zucca-gigante' | 'caccia-zucche';
+export type FestaId = 'disgelo' | 'lanterne' | 'raccolto' | 'zucche' | 'ceppo';
+export type FestaActivity = 'danza' | 'lanterne' | 'zucca-gigante' | 'caccia-zucche' | 'lumini';
+/** La festa comincia alle 9 di mattina e finisce a mezzanotte (una decina di minuti veri). */
+export const FESTA_ORA = 9;
 
 export interface FestaDef {
   id: FestaId;
   name: string;
   season: SeasonId;
-  /** giorno della stagione (1-7) */
+  /** giorno della stagione (da 1) */
   day: number;
   /** cosa si fa: una riga per l'annuncio e il diario */
   desc: string;
@@ -119,7 +124,7 @@ export const FESTE: FestaDef[] = [
     id: 'disgelo',
     name: 'Festa del Disgelo',
     season: 'primavera',
-    day: 4,
+    day: 2,
     desc: 'ghirlande di fiori, il palo di maggio e la danza in piazza',
     activity: 'danza',
     challenge: 'La danza del Disgelo',
@@ -132,7 +137,7 @@ export const FESTE: FestaDef[] = [
     id: 'lanterne',
     name: 'Notte delle Lanterne',
     season: 'estate',
-    day: 5,
+    day: 2,
     desc: 'lanterne di carta sul lago e fuochi d’artificio a mezzanotte',
     activity: 'lanterne',
     challenge: 'Acchiappa le lanterne',
@@ -145,7 +150,7 @@ export const FESTE: FestaDef[] = [
     id: 'raccolto',
     name: 'Festa del Raccolto',
     season: 'autunno',
-    day: 3,
+    day: 1,
     desc: 'bancarelle, sidro nuovo e la gara della zucca gigante',
     activity: 'zucca-gigante',
     challenge: 'La gara della zucca gigante',
@@ -158,7 +163,7 @@ export const FESTE: FestaDef[] = [
     id: 'zucche',
     name: 'Notte delle Zucche',
     season: 'autunno',
-    day: 7,
+    day: 2,
     desc: 'zucche intagliate, fantasmi buoni e dolcetti per tutti',
     activity: 'caccia-zucche',
     challenge: 'Caccia alle zucche',
@@ -166,6 +171,19 @@ export const FESTE: FestaDef[] = [
     color: '#ff7a1a',
     goods: ['dolcetti-ossa', 'zucca-intagliata', 'cioccolata-calda'],
     reward: { coins: 180, item: 'dolcetti-ossa', n: 4 },
+  },
+  {
+    id: 'ceppo',
+    name: 'Notte del Ceppo',
+    season: 'inverno',
+    day: 2,
+    desc: 'il grande abete acceso, il ceppo che arde e i lumini nella neve',
+    activity: 'lumini',
+    challenge: 'La corsa dei lumini',
+    rules: 'Prendi una torcia dal ceppo e accendi i 9 lumini di neve del villaggio prima che si spenga. Ogni lumino la ravviva!',
+    color: '#8fd8ff',
+    goods: ['pan-speziato', 'cioccolata-calda', 'vin-brule-festa'],
+    reward: { coins: 200, item: 'pan-speziato', n: 3 },
   },
 ];
 export const FESTA_BY_ID: Record<FestaId, FestaDef> = Object.fromEntries(FESTE.map((f) => [f.id, f])) as Record<FestaId, FestaDef>;
@@ -209,11 +227,15 @@ export function calendarLine(tempo: number): string {
   return `${s.icon} ${s.name}, giorno ${c.dayInSeason} di ${DAYS_PER_SEASON} · anno ${c.year} · ${fest}`;
 }
 
-/** Testo breve per l'HUD, accanto all'orologio. */
-export function seasonBadge(tempo: number): string {
+/** Riga sotto la stagione nell'HUD: la prossima cosa da sapere (corta, sta in una targhetta). */
+export function seasonNote(tempo: number): { text: string; festa: FestaDef | null; ora: boolean } {
+  const f = festaAt(tempo);
+  if (f && festaNow(tempo)) return { text: 'Festa in piazza!', festa: f, ora: true };
+  if (f) return { text: 'Festa alle 9!', festa: f, ora: false };
+  const t = festaTomorrow(tempo);
+  if (t) return { text: 'Domani è festa', festa: t, ora: false };
   const c = calendarAt(tempo);
-  const s = SEASONS[c.season];
-  return `${s.icon}${s.short} ${c.dayInSeason}`;
+  return { text: `giorno ${c.dayInSeason} di ${DAYS_PER_SEASON}`, festa: null, ora: false };
 }
 
 // ───────────────────────── regole di stagione ─────────────────────────
@@ -237,7 +259,7 @@ export function seasonWeather<W extends string>(season: SeasonId, region: Region
         if (kind === 'sereno' && x < 0.35) return 'neve';
         return kind;
       case 'estate':
-        if ((kind === 'pioggia' || kind === 'nebbia') && x < 0.55) return 'sereno';
+        if ((kind === 'pioggia' || kind === 'nebbia') && x < 0.75) return 'sereno';
         return kind;
       case 'autunno':
         if (kind === 'sereno') return x < 0.2 ? 'pioggia' : x < 0.35 ? 'nebbia' : kind;
@@ -289,11 +311,70 @@ export const SEASON_FOODS: Record<SeasonId, string[]> = {
   inverno: ['vin-brule-festa'],
 };
 
-/** Quanta neve c'è per terra (0-1): arriva col primo giorno d'inverno e si scioglie a inizio primavera. */
-export function snowCover(tempo: number): number {
-  const c = calendarAt(tempo);
-  if (c.season === 'inverno') return Math.min(1, 0.55 + (c.dayInSeason - 1) * 0.45);
-  // il disgelo: i primi due giorni di primavera resta qualche chiazza
-  if (c.season === 'primavera' && c.dayInSeason <= 2 && c.day >= DAYS_PER_YEAR) return c.dayInSeason === 1 ? 0.4 : 0.15;
-  return 0;
+// ───────────────────────── il cambio di stagione ─────────────────────────
+
+/** Ore dell'orologio in cui il mondo passa da una stagione all'altra, la prima mattina: circa tre minuti veri. */
+export const CAMBIO_DA = 5.6;
+export const CAMBIO_A = 9.4;
+
+export interface SeasonView {
+  /** la stagione che si vede (cambia all'alba, non a mezzanotte quando è buio e nessuno se ne accorge) */
+  season: SeasonId;
+  /** da dove si viene, e quanto è avanti il passaggio (1 = finito) */
+  from: SeasonId;
+  k: number;
+  /** quanto manca alla prossima stagione nelle ultime ore dell'ultimo giorno (0 → 1): le prime avvisaglie */
+  eve: number;
 }
+
+/** La stagione come si vede nel mondo: il passaggio comincia all'alba del primo giorno e dura una mattina. */
+export function seasonView(tempo: number): SeasonView {
+  const c = calendarAt(tempo);
+  const h = clockPhase(tempo) * 24;
+  const i = SEASON_IDS.indexOf(c.season);
+  const prev = SEASON_IDS[(i + 3) % 4];
+  // il primissimo giorno della partita è già primavera piena
+  if (c.dayInSeason > 1 || c.day === 0) return { season: c.season, from: c.season, k: 1, eve: c.dayInSeason === DAYS_PER_SEASON ? Math.max(0, Math.min(1, (h - 15) / 9)) : 0 };
+  const x = Math.max(0, Math.min(1, (h - CAMBIO_DA) / (CAMBIO_A - CAMBIO_DA)));
+  if (x <= 0) return { season: prev, from: prev, k: 1, eve: 1 };
+  return { season: c.season, from: prev, k: x * x * (3 - 2 * x), eve: 0 };
+}
+
+/** Quanta neve c'è per terra (0-1): si posa la prima mattina d'inverno, si scioglie la prima di primavera. */
+export function snowCover(tempo: number): number {
+  const v = seasonView(tempo);
+  if (v.season === 'inverno') return v.k;
+  return v.from === 'inverno' ? 1 - v.k : 0;
+}
+
+/** Cosa porta la stagione, in poche parole: per l'annuncio e il calendario. */
+export const SEASON_NEWS: Record<SeasonId, { arrivo: string; porta: string }> = {
+  primavera: { arrivo: 'È arrivata la primavera', porta: 'La neve si scioglie, i prati fioriscono, risalgono le trote' },
+  estate: { arrivo: 'È arrivata l’estate', porta: 'Giornate lunghe, girasoli al villaggio, lucciole di notte' },
+  autunno: { arrivo: 'È arrivato l’autunno', porta: 'Le foglie cadono, è tempo di zucche, migrano le anguille' },
+  inverno: { arrivo: 'È arrivato l’inverno', porta: 'Nevica: orme nella neve, notti lunghe, piatti caldi in locanda' },
+};
+
+/** Il calendario di un anno: i giorni, uno per casella, con la stagione e la festa. */
+export function yearDays(tempo: number): { day: number; season: SeasonId; dayInSeason: number; festa: FestaDef | null; oggi: boolean; passato: boolean }[] {
+  const oggi = dayIndex(tempo);
+  const start = Math.floor(oggi / DAYS_PER_YEAR) * DAYS_PER_YEAR;
+  return Array.from({ length: DAYS_PER_YEAR }, (_, i) => ({ day: start + i, season: SEASON_IDS[Math.floor(i / DAYS_PER_SEASON)], dayInSeason: (i % DAYS_PER_SEASON) + 1, festa: festaOfDay(start + i), oggi: start + i === oggi, passato: start + i < oggi }));
+}
+
+/** Minuti veri che mancano a un'ora dell'orologio di un certo giorno (0 se è già passata). */
+export function minutesTo(tempo: number, day: number, hour: number): number {
+  const season = SEASON_IDS[Math.floor((((day % DAYS_PER_YEAR) + DAYS_PER_YEAR) % DAYS_PER_YEAR) / DAYS_PER_SEASON)];
+  // l'orologio della stagione si allunga: si cerca il momento vero con quell'ora
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 20; i++) {
+    const m = (lo + hi) / 2;
+    if (seasonalPhase(m, season) * 24 < hour) lo = m;
+    else hi = m;
+  }
+  return Math.max(0, ((day - 0.3 + lo) * DAY_SECS - tempo) / 60);
+}
+
+/** La festa è in corso adesso (dalle 9 a mezzanotte)? */
+export const festaNow = (tempo: number): FestaDef | null => (clockPhase(tempo) * 24 >= FESTA_ORA ? festaAt(tempo) : null);

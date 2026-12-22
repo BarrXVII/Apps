@@ -6,7 +6,7 @@
 // arrotondate, a passo d'uomo.
 import { bfs, walkable } from './dungeon';
 import type { House, Npc, OverworldData } from './overworld';
-import { DAY_SECS, clockPhase, dayIndex, festaOfDay } from './calendar';
+import { DAY_SECS, clockPhase, dayIndex, festaOfDay, seasonAt } from './calendar';
 
 export type Activity = 'lavoro' | 'locanda' | 'casa' | 'festa' | 'passeggio' | 'assente';
 
@@ -19,32 +19,32 @@ type Plan = [number, Activity][];
 const DAYS: Record<DayKind, { normal: Plan; festa: Plan }> = {
   normale: {
     normal: [[0, 'casa'], [6.5, 'lavoro'], [18.5, 'locanda'], [22.5, 'casa']],
-    festa: [[0, 'casa'], [6.5, 'lavoro'], [14, 'festa'], [23.5, 'casa']],
+    festa: [[0, 'casa'], [6.5, 'lavoro'], [12, 'festa'], [23.5, 'casa']],
   },
   // il becchino scava di notte e dorme di giorno
   gufo: {
     normal: [[0, 'lavoro'], [9, 'casa'], [16, 'locanda'], [19, 'lavoro']],
-    festa: [[0, 'lavoro'], [9, 'casa'], [15, 'festa'], [23.5, 'lavoro']],
+    festa: [[0, 'lavoro'], [9, 'casa'], [13, 'festa'], [23.5, 'lavoro']],
   },
   // il capitano fa la ronda anche di notte: passa solo un'oretta alla locanda
   guardia: {
     normal: [[0, 'lavoro'], [20, 'locanda'], [23, 'lavoro']],
-    festa: [[0, 'lavoro'], [16, 'festa'], [23.5, 'lavoro']],
+    festa: [[0, 'lavoro'], [14, 'festa'], [23.5, 'lavoro']],
   },
   // il bardo suona alla locanda fino a tardi
   bardo: {
     normal: [[0, 'locanda'], [1, 'casa'], [9.5, 'lavoro'], [17, 'locanda']],
-    festa: [[0, 'locanda'], [1, 'casa'], [9.5, 'lavoro'], [12, 'festa'], [23.8, 'locanda']],
+    festa: [[0, 'locanda'], [1, 'casa'], [9.5, 'festa'], [23.8, 'locanda']],
   },
   // Cecilia è di passaggio: dorme alla locanda e la sera chiacchiera accanto al camino
   ospite: {
     normal: [[0, 'locanda'], [7, 'lavoro'], [19, 'locanda']],
-    festa: [[0, 'locanda'], [7, 'lavoro'], [14, 'festa'], [23.5, 'locanda']],
+    festa: [[0, 'locanda'], [7, 'lavoro'], [11, 'festa'], [23.5, 'locanda']],
   },
   // i bambini vanno a letto presto
   bambino: {
     normal: [[0, 'casa'], [7.5, 'lavoro'], [18, 'locanda'], [20.5, 'casa']],
-    festa: [[0, 'casa'], [7.5, 'lavoro'], [13, 'festa'], [22, 'casa']],
+    festa: [[0, 'casa'], [7.5, 'lavoro'], [9.5, 'festa'], [22, 'casa']],
   },
   fisso: { normal: [[0, 'lavoro']], festa: [[0, 'lavoro']] },
   // la festaiola arriva solo nei giorni di festa
@@ -65,6 +65,8 @@ const KIND_OF: Record<string, DayKind> = {
   guardiano: 'fisso',
 };
 
+/** Dove sta Gelsomina col suo banco, dal centro della piazza (in caselle). */
+export const BANCO = { x: 3, y: 6 };
 /** Id della venditrice che arriva in piazza nei giorni di festa. */
 export const FESTAIOLO = 'festaiolo';
 
@@ -114,6 +116,8 @@ export interface NpcPlace {
  */
 export const INN_SHARE = 0.25;
 const STROLL_SHARE = 0.3;
+/** d'inverno ci si scalda alla locanda, d'estate si sta in piazza fino a tardi */
+const SERATE = { primavera: [INN_SHARE, STROLL_SHARE], estate: [0.2, 0.65], autunno: [INN_SHARE, STROLL_SHARE], inverno: [0.36, 0.06] } as const;
 /** Numero 0-1 ben mescolato da un abitante, un giorno e un sale (finalizzatore di murmur3). */
 function roll(id: string, day: number, salt: number): number {
   let h = (Math.floor(hashId(id) * 4294967296) ^ Math.imul(day + 1, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b)) >>> 0;
@@ -122,8 +126,9 @@ function roll(id: string, day: number, salt: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 function eveningOf(id: string, day: number): Activity {
-  if (roll(id, day, 1) < INN_SHARE) return 'locanda';
-  return roll(id, day, 2) < STROLL_SHARE ? 'passeggio' : 'casa';
+  const [inn, stroll] = SERATE[seasonAt(day * DAY_SECS)];
+  if (roll(id, day, 1) < inn) return 'locanda';
+  return roll(id, day, 2) < stroll ? 'passeggio' : 'casa';
 }
 /** Il programma di una giornata per un abitante: la sera si sceglie fra locanda, piazza e casa. */
 function planOf(id: string, kind: DayKind, festa: boolean, day: number): Plan {
@@ -214,8 +219,11 @@ export function buildPlans(d: OverworldData, npcs: Npc[], center: { x: number; y
     sqTaken.add(p.y * d.w + p.x);
     return { x: p.x, y: p.y, face: Math.atan2(center.x - p.x, center.y - p.y) };
   };
-  // la festaiola ha il suo banco a sud-est della fontana
-  const vendorSpot = squareSpot(1, 8, 4);
+  // la festaiola ha il suo banco a sud della fontana, lontano dalla pietra del viaggio; attorno al
+  // bancone (vedi render/addobbi.ts) nessuno si mette in mezzo
+  const vs = freeNear(d, center.x + BANCO.x, center.y + BANCO.y, 4) ?? { x: center.x, y: center.y + 4 };
+  const vendorSpot: Spot = { x: vs.x, y: vs.y, face: 0 };
+  for (let dy = -2; dy <= 4; dy++) for (let dx = -3; dx <= 3; dx++) sqTaken.add((vs.y + dy) * d.w + vs.x + dx);
   let innI = 0;
   let sqI = 0;
   const nLocal = locals.length;

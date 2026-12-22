@@ -21,7 +21,7 @@ import { cleanForge, type Forged } from './forge';
 import { cleanScambi, type ScambiState } from './scambi';
 import { cleanOrto, type OrtoState } from './orto';
 import { cleanBacheca, type BachecaState } from './bacheca';
-import { cleanDiario, primaPagina, type Diario } from './diario';
+import { CAL_V, cleanDiario, dateFerme, primaPagina, type Diario } from './diario';
 
 export interface OwnedHero {
   level: number;
@@ -177,6 +177,8 @@ export interface Profile {
   // --- gioco in due: scambi ---
   /** identità per gli scambi, pacchi in sospeso e scambi chiusi (vedi scambi.ts) */
   scambi?: ScambiState;
+  /** calendario con cui sono scritte le date (2: stagioni di due giorni) */
+  calV?: number;
   // --- diario del viaggio ---
   /** le pagine che si scrivono da sole (vedi diario.ts) */
   diario?: Diario;
@@ -233,6 +235,7 @@ export function newProfile(): Profile {
     pietre: [],
     stat: {},
     diario: { voci: [] },
+    calV: CAL_V,
   };
 }
 
@@ -343,6 +346,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.scambi = cleanScambi(p.scambi);
     if (!p.scambi) delete p.scambi;
     p.diario = cleanDiario(data.diario) ?? primaPagina(p);
+    // le pagine scritte con le stagioni lunghe tengono la data che avevano
+    if (data.calV !== CAL_V) dateFerme(p.diario);
+    p.calV = CAL_V;
     return p;
   } catch {
     return newProfile();

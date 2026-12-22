@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { blocco, masso, proietta, ramo, tornito } from './forme';
-import { corolla } from './natura';
+import { abete, corolla, troncoAbete } from './natura';
+import { Addobbi, tappeto } from './addobbi';
 import { G, VILLAGE, type OverworldData } from '../game/overworld';
 import type { FestaId } from '../game/calendar';
 
@@ -15,7 +16,7 @@ import type { FestaId } from '../game/calendar';
 export interface FestaTarget {
   x: number;
   z: number;
-  kind: 'lanterna' | 'zucca';
+  kind: 'lanterna' | 'zucca' | 'lumino' | 'lumino-acceso';
   /** quota in più (lanterne che salgono e scendono) */
   y?: number;
 }
@@ -68,10 +69,22 @@ function zucca(): THREE.BufferGeometry {
   return proietta(g);
 }
 
+/** Il ghigno: occhi a triangolo, naso e sorriso a denti in una sola geometria. */
+function visoGeo(): THREE.BufferGeometry {
+  const pezzi: [number, number][][] = [
+    [[-0.2, 0.05], [-0.06, 0.05], [-0.13, 0.15]],
+    [[0.06, 0.05], [0.2, 0.05], [0.13, 0.15]],
+    [[-0.03, -0.02], [0.03, -0.02], [0, 0.04]],
+    [[-0.22, -0.04], [-0.14, -0.14], [-0.08, -0.1], [-0.04, -0.16], [0.04, -0.16], [0.08, -0.1], [0.14, -0.14], [0.22, -0.04], [0.12, -0.08], [0.06, -0.06], [0, -0.09], [-0.06, -0.06], [-0.12, -0.08]],
+  ];
+  return unite(pezzi.map((p) => new THREE.ShapeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y)))).toNonIndexed()));
+}
+
 export class FestaFx {
   group = new THREE.Group();
   private deco = new THREE.Group();
   private festa: FestaId | null = null;
+  private viva = false;
   private built = '';
   private d: OverworldData | null = null;
   private cx = 0;
@@ -86,7 +99,7 @@ export class FestaFx {
   private embers: { x: number; z: number } | null = null;
   // cose della sfida
   private targetPool: THREE.Group[] = [];
-  private targetKind: ('lanterna' | 'zucca')[] = [];
+  private targetKind: FestaTarget['kind'][] = [];
   // fuochi d'artificio e sbuffi
   private fw: THREE.Points;
   private fwPos = new Float32Array(FW * 3);
@@ -98,8 +111,12 @@ export class FestaFx {
   private fwT = 2;
   /** callback: è scoppiato un fuoco d'artificio (per il suono), con la distanza dall'eroe */
   onFirework: ((dist: number) => void) | null = null;
-  /** fuochi d'artificio accesi (la notte delle lanterne) */
-  fireworks = false;
+  /** fuochi d'artificio: ogni quanti secondi (0 = spenti) */
+  fireworks = 0;
+  /** festoni, portali, luminarie, coriandoli e il banco di Gelsomina */
+  private addobbi = new Addobbi();
+  /** cose piene in piazza: chi gioca ci gira intorno (main.ts sposta gli eroi) */
+  solidi: { x: number; z: number; r: number }[] = [];
 
   constructor() {
     const g = new THREE.BufferGeometry();
@@ -109,12 +126,13 @@ export class FestaFx {
     this.fw = new THREE.Points(g, m);
     this.fw.frustumCulled = false;
     for (let i = 0; i < FW; i++) this.fwPos[i * 3 + 1] = -99;
-    this.group.add(this.deco, this.fw);
+    this.group.add(this.deco, this.addobbi.group, this.fw);
   }
 
-  /** Quale festa mostrare (null = nessuna). */
-  set(f: FestaId | null) {
+  /** Quale festa mostrare (null = nessuna); `viva`: è in corso (sennò ci sono solo gli addobbi). */
+  set(f: FestaId | null, viva = true) {
     this.festa = f;
+    this.viva = viva;
   }
 
   /** Sbuffo di scintille (lanterna presa, zucca trovata). */
@@ -155,12 +173,12 @@ export class FestaFx {
       if (!tg) return;
       if (this.targetKind[i] !== tg.kind || !g.children.length) {
         g.clear();
-        g.add(tg.kind === 'lanterna' ? this.lanternMesh(1.25) : this.carvedPumpkin(0.9, true));
+        g.add(tg.kind === 'lanterna' ? this.lanternMesh(1.25) : tg.kind === 'zucca' ? this.carvedPumpkin(0.9, true) : this.lumino(tg.kind === 'lumino-acceso'));
         this.targetKind[i] = tg.kind;
       }
       const bob = Math.sin(t * 2 + i) * 0.12;
       g.position.set(tg.x, (tg.y ?? (tg.kind === 'lanterna' ? 1.6 : 0)) + (tg.kind === 'lanterna' ? bob : 0), tg.z);
-      if (tg.kind === 'zucca') g.rotation.y = Math.atan2(this.cx - tg.x, this.cz - tg.z);
+      if (tg.kind !== 'lanterna') g.rotation.y = Math.atan2(this.cx - tg.x, this.cz - tg.z);
       else g.rotation.y = t * 0.6 + i;
     });
   }
@@ -189,19 +207,39 @@ export class FestaFx {
     if (lit) {
       const face = steady(new THREE.MeshBasicMaterial({ color: '#ffd84a', toneMapped: false }));
       // occhi a triangolo, naso e sorriso a denti (sagome vere, non rettangoli)
-      const viso = (pts: [number, number][]) => {
-        const q = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * s, y * s)))), face);
-        q.position.set(0, 0.26 * s, 0.425 * s);
-        g.add(q);
-      };
-      viso([[-0.2, 0.05], [-0.06, 0.05], [-0.13, 0.15]]);
-      viso([[0.06, 0.05], [0.2, 0.05], [0.13, 0.15]]);
-      viso([[-0.03, -0.02], [0.03, -0.02], [0, 0.04]]);
-      viso([[-0.22, -0.04], [-0.14, -0.14], [-0.08, -0.1], [-0.04, -0.16], [0.04, -0.16], [0.08, -0.1], [0.14, -0.14], [0.22, -0.04], [0.12, -0.08], [0.06, -0.06], [0, -0.09], [-0.06, -0.06], [-0.12, -0.08]]);
+      const q = new THREE.Mesh(visoGeo().scale(s, s, s), face);
+      q.position.set(0, 0.26 * s, 0.425 * s);
+      g.add(q);
       const halo = new THREE.Sprite(steady(new THREE.SpriteMaterial({ map: this.glowTex, color: '#ff9a2a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55, toneMapped: false })));
       halo.scale.setScalar(1.3 * s);
       halo.position.y = 0.3 * s;
       g.add(halo);
+    }
+    return g;
+  }
+
+  /** Lumino di neve: una cupoletta di palle di neve con la candela dentro. */
+  private lumino(acceso: boolean): THREE.Group {
+    const g = new THREE.Group();
+    const palle: THREE.BufferGeometry[] = [];
+    for (const [n, r, y, s] of [[7, 0.3, 0.1, 0.13], [6, 0.23, 0.27, 0.11], [4, 0.12, 0.41, 0.1]] as const)
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + y * 5;
+        palle.push(masso(k + n, s, s * 0.85, s, 12).translate(Math.sin(a) * r, y, Math.cos(a) * r));
+      }
+    const neve = new THREE.Mesh(unite(palle), steady(new THREE.MeshStandardMaterial({ color: '#dfe9f6', flatShading: true, roughness: 0.9, emissive: acceso ? '#8a4a10' : '#000000' })));
+    g.add(neve);
+    // un paletto col nastro rosso: nella neve si trova da lontano anche spento
+    const asta = new THREE.Mesh(unite([ramo([[0, 0, 0], [0.02, 0.7, 0], [0, 1.45, 0]], [0.045, 0.04, 0.03], 5).translate(0.42, 0, -0.1), tornito([[0, 0], [0.06, 0.03], [0.05, 0.1], [0, 0.14]], 6).translate(0.42, 1.44, -0.1)]), steady(new THREE.MeshStandardMaterial({ color: '#6a4426', flatShading: true, roughness: 0.9 })));
+    const nastro = new THREE.Mesh(unite([blocco(0.06, 0.34, 0.44, 0.02).translate(0.42, 1.24, 0.14), ramo([[0, 0, 0], [0.03, -0.2, 0.05], [0, -0.42, 0.02]], [0.05, 0.06, 0.02], 4).translate(0.44, 1.12, 0.3)]), steady(new THREE.MeshStandardMaterial({ color: acceso ? '#ffb040' : '#e0342e', flatShading: true, roughness: 0.9, emissive: acceso ? '#8a4a10' : '#000000' })));
+    g.add(asta, nastro);
+    if (acceso) {
+      const luce = new THREE.Mesh(tornito([[0.05, 0], [0.09, 0.12], [0.05, 0.26], [0, 0.36]], 7), steady(new THREE.MeshBasicMaterial({ color: '#ffd070', toneMapped: false })));
+      luce.position.y = 0.38;
+      const halo = new THREE.Sprite(steady(new THREE.SpriteMaterial({ map: this.glowTex, color: '#ffa040', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.75, toneMapped: false })));
+      halo.scale.setScalar(3);
+      halo.position.y = 0.55;
+      g.add(luce, halo);
     }
     return g;
   }
@@ -264,8 +302,27 @@ export class FestaFx {
       lanterne: ['#ffb84a', '#ff7a3a', '#ffe27a', '#e8384f'],
       raccolto: ['#e8901e', '#c0501e', '#f2d04a', '#8a5a2a'],
       zucche: ['#ff7a1a', '#6a2a9a', '#1a1a1a', '#ffd84a'],
+      ceppo: ['#e0443a', '#ffffff', '#4a9a5a', '#ffd166'],
     };
     const cols = pal[f];
+    this.solidi = [];
+    this.deco.add(tappeto(f, cx, cz));
+    this.addobbi.monta(f, d, cx, cz, cols);
+    this.solidi.push(...this.addobbi.solidi);
+    // zucche e lanterne ferme: a istanze, sennò sono centinaia di disegni
+    const luci: { x: number; y: number; z: number; c: string; s: number }[] = [];
+    const mettiZucca = (x: number, y: number, z: number, ry: number, s: number, lit: boolean) => {
+      put(lit ? 'zucca-lit' : 'zucca', zucca, () => new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.8, emissive: lit ? '#5a1a00' : '#000000' }), x, y + 0.26 * s, z, 0, ry, 0, s, s, s, '#e8701a');
+      put('picciolo', () => proietta(ramo([[0, -0.08, 0], [0.01, 0.02, 0], [0.07, 0.1, 0.02]], [0.06, 0.04, 0.035], 6)), std, x, y + 0.55 * s, z, 0, ry, 0, s, s, s, '#4a6a2a');
+      if (!lit) return;
+      put('ghigno', visoGeo, () => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), x + Math.sin(ry) * 0.425 * s, y + 0.26 * s, z + Math.cos(ry) * 0.425 * s, 0, ry, 0, s, s, s, '#ffd84a');
+      luci.push({ x, y: y + 0.3 * s, z, c: '#ff9a2a', s: 0.01 });
+    };
+    const mettiLanterna = (x: number, y: number, z: number, s: number) => {
+      put('lan-corpo', () => unite([tornito([[0.06, -0.15], [0.12, -0.09], [0.145, 0], [0.12, 0.09], [0.06, 0.15]], 8)]), () => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), x, y, z, 0, x, 0, s, s, s, '#ffb04a');
+      put('lan-legno', () => unite([tornito([[0, 0], [0.075, 0], [0.08, 0.03], [0.03, 0.06], [0, 0.06]], 8), tornito([[0, -0.4], [0.07, -0.39], [0.075, -0.355], [0, -0.35]], 8), tornito([[0.0, -0.56], [0.035, -0.54], [0.018, -0.4], [0, -0.4]], 5)]), std, x, y + 0.18 * s, z, 0, x, 0, s, s, s, '#c0302a');
+      luci.push({ x, y, z, c: '#ffa040', s: 0.01 });
+    };
     // ghirlande fra i lampioni della piazza: bandierine (o lanterne, o fiori) su un filo che pende
     const lamps = d.lamps
       .map((l) => ({ x: l.x + 0.5, z: l.y + 0.5 }))
@@ -297,10 +354,7 @@ export class FestaFx {
         if (i === 0 || i === n) continue;
         const c = cols[ci++ % cols.length];
         if (f === 'lanterne' && i % 2 === 0) {
-          const l = this.lanternMesh(0.8);
-          l.position.set(x, y - 0.2, z);
-          this.deco.add(l);
-          this.floaters.push({ m: l, y: y - 0.2, ph: Math.random() * 6 });
+          mettiLanterna(x, y - 0.2, z, 0.8);
         } else if (f === 'disgelo') {
           put('fiore', fioreGeo, fioreMat, x, y - 0.04, z, 0, i, 0, 1, 1, 1, c);
           put('foglia', () => proietta(ramo([[-0.06, 0, 0], [0, 0.015, 0], [0.07, 0, 0]], [0.01, 0.035, 0.005], 4)), std, x + 0.08, y - 0.02, z, 0, 0, 0, 1.4, 0.6, 1, '#4caf50');
@@ -327,6 +381,7 @@ export class FestaFx {
       }
     }
     const at = (ang: number, r: number) => ({ x: cx + Math.cos(ang) * r, z: cz + Math.sin(ang) * r });
+    if (f !== 'lanterne') this.solidi.push({ ...at((Math.PI * 3) / 4, 9.3), r: 1.05 });
     // falò (non alla notte delle lanterne: lì bastano le lanterne)
     if (f !== 'lanterne') {
       const b = at((Math.PI * 3) / 4, 9.3);
@@ -350,6 +405,7 @@ export class FestaFx {
     if (f === 'disgelo') {
       // il palo di maggio coi nastri che girano e la corona di fiori
       const m = at(-Math.PI / 4, 9.3);
+      this.solidi.push({ ...m, r: 0.5 });
       pole(m.x, m.z, 4.4, '#e8e0d0');
       const rib = new THREE.Group();
       rib.position.set(m.x, 0, m.z);
@@ -366,15 +422,65 @@ export class FestaFx {
       // cesti di fiori ai piedi dei lampioni
       for (const e of ends) for (let k = 0; k < 5; k++) put('fiore', fioreGeo, fioreMat, e.x + Math.cos(k * 1.3) * 0.3, 0.12, e.z + Math.sin(k * 1.3) * 0.3, 0, k, 0, 1.5, 1.5, 1.5, cols[k % cols.length]);
     }
+    if (f === 'ceppo') {
+      // il grande abete della piazza: rami carichi di neve, palline, nastri di luci e la stella in cima
+      const m = at(-Math.PI / 4, 9.7);
+      this.solidi.push({ ...m, r: 1.5 });
+      const albero = (geo: THREE.BufferGeometry, color: string, s: [number, number, number], y: number) => {
+        const q = new THREE.Mesh(unite([geo]), steady(new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9 })));
+        q.scale.set(...s);
+        q.position.set(m.x, y, m.z);
+        q.castShadow = true;
+        this.deco.add(q);
+        return q;
+      };
+      const g0 = abete(0, false);
+      g0.computeBoundingBox();
+      const alto = g0.boundingBox!.max.y;
+      const lato = Math.max(g0.boundingBox!.max.x, g0.boundingBox!.max.z);
+      const H = 6.2, L = 2.15;
+      albero(g0, '#2f6a3a', [L / lato, H / alto, L / lato], 0.35);
+      albero(troncoAbete(), '#5a3a20', [2.2, 1.6, 2.2], 0);
+      const luci: { x: number; y: number; z: number; c: string; s: number }[] = [];
+      for (let k = 0; k < 92; k++) {
+        // una spirale di luci che sale stringendosi
+        const u = k / 92;
+        const a = u * Math.PI * 2 * 6.5;
+        const r = (1 - u) * L * 0.95 + 0.1;
+        luci.push({ x: m.x + Math.cos(a) * r, y: 1 + u * (H - 1.1), z: m.z + Math.sin(a) * r, c: ['#ffd166', '#ff5a4a', '#ffe9b0', '#7dd0ff'][k % 4], s: 1 });
+      }
+      for (let k = 0; k < 26; k++) {
+        const u = (k + 0.5) / 26;
+        const a = k * 2.4;
+        const r = (1 - u) * L * 0.98 + 0.05;
+        put('pallina', () => proietta(tornito([[0, -0.13], [0.09, -0.09], [0.13, 0], [0.09, 0.09], [0.03, 0.13], [0, 0.17]], 9)), std, m.x + Math.cos(a) * r, 0.85 + u * (H - 1.3), m.z + Math.sin(a) * r, 0, 0, 0, 1.2, 1.2, 1.2, cols[k % cols.length]);
+      }
+      this.addobbi.luci(luci);
+      const punte: [number, number][] = Array.from({ length: 10 }, (_, k) => [Math.sin((k * Math.PI) / 5) * (k % 2 ? 0.17 : 0.42), Math.cos((k * Math.PI) / 5) * (k % 2 ? 0.17 : 0.42)]);
+      const stella = new THREE.Mesh(unite([new THREE.ExtrudeGeometry(new THREE.Shape(punte.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.1, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.05, bevelSegments: 1 }).toNonIndexed()]), steady(new THREE.MeshBasicMaterial({ color: '#ffe07a', toneMapped: false })));
+      stella.position.set(m.x, H + 0.75, m.z);
+      stella.rotation.x = -0.5;
+      const halo = new THREE.Sprite(steady(new THREE.SpriteMaterial({ map: this.glowTex, color: '#ffc040', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.7, toneMapped: false })));
+      halo.scale.setScalar(3);
+      halo.position.copy(stella.position);
+      this.deco.add(stella, halo);
+      // pacchi coi nastri ai piedi dell'abete
+      for (let k = 0; k < 7; k++) {
+        const a = k * 0.9 + 0.3;
+        const px = m.x + Math.cos(a) * (1.75 + (k % 2) * 0.35), pz = m.z + Math.sin(a) * (1.75 + (k % 2) * 0.35);
+        const s = 0.34 + (k % 3) * 0.09;
+        put('pacco', () => proietta(blocco(1, 1, 1, 0.08)), std, px, s / 2, pz, 0, k, 0, s, s, s, cols[k % 3]);
+        for (const g of [0, Math.PI / 2]) put('nastro', () => proietta(blocco(1.03, 1.03, 0.16, 0.04)), std, px, s / 2 + 0.004, pz, 0, k + g, 0, s, s, s, k % 3 === 1 ? '#e0443a' : '#ffe07a');
+        put('fiocco', () => proietta(unite([masso(1, 0.1, 0.06, 0.05, 10).rotateY(0.5).translate(0.08, 0, 0), masso(2, 0.1, 0.06, 0.05, 10).rotateY(-0.5).translate(-0.08, 0, 0)])), std, px, s + 0.04, pz, 0, k, 0, 1.1, 1.1, 1.1, k % 3 === 1 ? '#e0443a' : '#ffe07a');
+      }
+    }
     if (f === 'raccolto' || f === 'zucche') {
       // balle di fieno e zucche intorno alla piazza
       for (let k = 0; k < 6; k++) {
         const p = at(k * 1.05 + 0.5, 10.2);
         put('fieno', () => proietta(unite([tornito([[0, -0.36], [0.3, -0.37], [0.4, -0.33], [0.43, 0], [0.4, 0.33], [0.3, 0.37], [0, 0.36]], 12), tornito([[0.42, -0.2], [0.45, -0.17], [0.42, -0.14]], 12), tornito([[0.42, 0.14], [0.45, 0.17], [0.42, 0.2]], 12)])), std, p.x, 0.42, p.z, 0, k, Math.PI / 2, 1, 1, 1, '#d8b04a');
         if (f === 'raccolto') {
-          const pk = this.carvedPumpkin(0.9, false);
-          pk.position.set(p.x + 0.3, 0.84, p.z);
-          this.deco.add(pk);
+          mettiZucca(p.x + 0.3, 0.84, p.z, k, 0.9, false);
         }
       }
     }
@@ -382,6 +488,7 @@ export class FestaFx {
       // bancarelle con il tendone a righe e la merce
       for (const [ang, cloth] of [[Math.PI / 4, '#c0302a'], [(Math.PI * 5) / 4, '#2a6ab0'], [Math.PI * 1.6, '#3a8a3a']] as const) {
         const s = at(ang, 9.6);
+        this.solidi.push({ ...s, r: 1.05 });
         const ry = -ang + Math.PI / 2;
         put('banco', () => proietta(blocco(1, 1, 1, 0.03)), std, s.x, 0.42, s.z, 0, ry, 0, 1.8, 0.08, 0.8, '#7a5a38');
         for (const dx of [-0.8, 0.8]) for (const dz of [-0.35, 0.35]) {
@@ -396,20 +503,14 @@ export class FestaFx {
       const z0 = at(Math.PI, 9.3);
       put('pedana', () => proietta(blocco(1, 1, 1, 0.03)), std, z0.x, 0.1, z0.z, 0, Math.PI / 2, 0, 3.6, 0.2, 1.4, '#7a5a38');
       [1.25, 1.6, 1.4].forEach((s, k) => {
-        const pk = this.carvedPumpkin(s * 1.6, false);
-        pk.position.set(z0.x, 0.2, z0.z + (k - 1) * 1.15);
-        pk.rotation.y = Math.PI / 2;
-        this.deco.add(pk);
+        mettiZucca(z0.x, 0.2, z0.z + (k - 1) * 1.15, Math.PI / 2, s * 1.6, false);
       });
     }
     if (f === 'zucche') {
       // zucche intagliate accese in cerchio e fantasmi buoni che girano intorno alla fontana
       for (let k = 0; k < 12; k++) {
         const p = at((k / 12) * Math.PI * 2 + 0.15, 8.6);
-        const pk = this.carvedPumpkin(0.8, true);
-        pk.position.set(p.x, 0, p.z);
-        pk.rotation.y = Math.atan2(cx - p.x, cz - p.z);
-        this.deco.add(pk);
+        mettiZucca(p.x, 0, p.z, Math.atan2(cx - p.x, cz - p.z), 0.8, true);
       }
       for (let k = 0; k < 5; k++) {
         const gh = this.ghost();
@@ -450,6 +551,7 @@ export class FestaFx {
         }
       }
     }
+    if (luci.length) this.addobbi.luci(luci);
     for (const b of batches.values()) {
       const m = new THREE.InstancedMesh(b.geo, b.mat, b.items.length);
       b.items.forEach((it, i) => {
@@ -464,6 +566,8 @@ export class FestaFx {
   }
 
   private clearDeco() {
+    this.addobbi.smonta();
+    this.solidi = [];
     this.deco.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
@@ -490,6 +594,7 @@ export class FestaFx {
       this.cz = VILLAGE.y + 0.5;
       this.built = '';
     }
+    // si monta e si smonta quando nessuno guarda, o con calma all'alba: mai a metà di un fotogramma pieno
     const key = this.festa ?? '';
     if (key !== this.built) {
       this.built = key;
@@ -498,6 +603,7 @@ export class FestaFx {
     }
     const near = Math.hypot(hx - this.cx, hz - this.cz) < 70;
     this.deco.visible = near && !!this.festa;
+    this.addobbi.frame(near && !!this.festa, dt, t, night, hx, hz, this.viva);
     if (this.deco.visible) {
       for (const f of this.flames) {
         const k = f.base * (0.85 + Math.sin(t * 9 + f.ph) * 0.1 + Math.sin(t * 23 + f.ph * 2) * 0.06);
@@ -527,7 +633,7 @@ export class FestaFx {
       if (this.fireworks && night > 0.6) {
         this.fwT -= dt;
         if (this.fwT <= 0) {
-          this.fwT = 1.4 + Math.random() * 2.2;
+          this.fwT = this.fireworks * (0.6 + Math.random() * 0.8);
           // sopra la piazza, un po' verso chi guarda: dall'alto si vedono bene anche da vicino
           const x = (Math.abs(hx - this.cx) < 20 ? hx : this.cx) + (Math.random() - 0.5) * 12;
           const z = (Math.abs(hz - this.cz) < 20 ? hz : this.cz) + 0.5 + Math.random() * 2.5;
@@ -569,5 +675,46 @@ export class FestaFx {
       (this.fw.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
       (this.fw.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
     }
+  }
+
+  /** Dove si balla: gli abitanti fermi qui muovono i piedi. */
+  balla(x: number, z: number): boolean {
+    return this.viva && !!this.festa && Math.hypot(x - this.cx, z - this.cz) < 12;
+  }
+
+  /**
+   * Per il giro di preparazione della vista: un pezzo per ogni tipo di materiale di tutte le feste,
+   * così al mattino della festa non si compila niente.
+   */
+  warmObjects(d: OverworldData): THREE.Object3D[] {
+    this.d = d;
+    this.cx = VILLAGE.x + 0.5;
+    this.cz = VILLAGE.y + 0.5;
+    const out = new Map<string, THREE.Object3D>();
+    const prendi = (r: THREE.Object3D) =>
+      r.traverse((o) => {
+        const m = o as THREE.InstancedMesh;
+        const mat = m.material as THREE.MeshStandardMaterial | undefined;
+        if (!mat) return;
+        const k = [o.type, mat.type, !!m.isInstancedMesh, !!m.instanceColor, !!mat.map, mat.transparent, mat.side, mat.blending, mat.toneMapped, mat.vertexColors, mat.flatShading, mat.fog, m.receiveShadow, Object.keys(m.geometry?.attributes ?? {}).join()].join('|');
+        if (out.has(k)) return;
+        const c = o.clone(false);
+        if (m.isInstancedMesh) (c as THREE.InstancedMesh).count = Math.min(1, m.count);
+        c.visible = true;
+        c.frustumCulled = false;
+        out.set(k, c);
+      });
+    for (const f of ['disgelo', 'lanterne', 'raccolto', 'zucche', 'ceppo'] as FestaId[]) {
+      this.build(f);
+      prendi(this.deco);
+      prendi(this.addobbi.group);
+      // si stacca senza buttare: i materiali servono al giro di preparazione
+      this.deco.clear();
+      this.addobbi.stacca();
+      this.clearDeco();
+    }
+    for (const g of [this.lumino(true), this.lumino(false), this.lanternMesh(), this.carvedPumpkin(1, true)]) prendi(g);
+    this.built = '';
+    return [...out.values()];
   }
 }

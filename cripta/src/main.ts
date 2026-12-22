@@ -157,6 +157,10 @@ import {
   currentTrack,
   setSound,
   setVolumes,
+  setMusicMix,
+  musicState,
+  stacco,
+  playStagione,
   suspendAudio,
   unlockAudio,
   setAmbience,
@@ -225,19 +229,31 @@ import {
   festaKey,
   festaTomorrow,
   seasonAt,
-  seasonBadge,
+  SEASON_NEWS,
+  FESTA_ORA,
+  festaNow,
+  seasonNote,
+  seasonView,
+  type SeasonId,
+  isTemperate,
   seasonFish,
   seasonWeather,
   snowCover,
   type FestaDef,
 } from "./game/calendar";
 import { FESTAIOLO, VillageSchedule } from "./game/schedule";
+import { fraseDelMomento } from "./game/stagioni";
+import { UmoreMusica, type Umore } from "./game/musica";
+import { calendarioDialog } from "./ui/calendario";
 import {
   HUNT_N,
   LANTERN_GOAL,
   LanternGame,
   buyFesta,
   countBits,
+  LuminiGame,
+  LUMINI_N,
+  luminiSpots,
   festaOffers,
   festaWon,
   giveReward,
@@ -326,6 +342,7 @@ ui.append(menuRoot);
 const hud = new Hud(ui, {
   pause: () => pauseMenu(),
   journal: () => openJournal(),
+  calendar: () => openCalendar(),
   map: () => openMap(),
   bag: () => openInventory(),
 });
@@ -897,6 +914,7 @@ function startWorld() {
   story.refreshVillage();
   view.snapCamera(sp.x, sp.z);
   hud.attach(world);
+  resetCalendar();
   playMusic(regionOf(MAP, sp.x, sp.z));
   paused = false;
   modal = false;
@@ -1156,6 +1174,7 @@ function openShop(id: ShopId) {
     offers: () =>
       stock(id, profile, {
         potions: run!.potions,
+        tempo: worldTempo(),
         hero: world?.team[world.active].def.id,
         duel: mondo().dueling,
       }),
@@ -1164,6 +1183,7 @@ function openShop(id: ShopId) {
       const spent = profile.coins;
       const r = buy(id, offer, profile, {
         potions: run.potions,
+        tempo: worldTempo(),
         hero: world.team[world.active].def.id,
         duel: mondo().dueling,
       });
@@ -2513,6 +2533,15 @@ function drawMinimap() {
   const sy = Math.max(0, Math.min(MAP.h - vh, outHero().z - vh / 2));
   blitMap(g, mapPx, MAP.w, MAP.h, cv.width, cv.height, sx, sy, k, miniBlit);
   drawMarkers(g, sx, sy, k, false);
+  // giorno di festa: la bandierina indica la piazza, anche dal bordo se è lontana
+  const f = festaAt(worldTempo());
+  if (!f || outside) return;
+  const fx = (VILLAGE.x + 0.5 - sx) * k;
+  const fy = (VILLAGE.y + 0.5 - sy) * k;
+  const im = pxIconImage("⚑");
+  if (!im) return;
+  const s = 20 + Math.sin(performance.now() / 220) * 2;
+  g.drawImage(im, Math.max(2, Math.min(cv.width - s - 2, fx - s / 2)), Math.max(2, Math.min(cv.height - s - 2, fy - s / 2)), s, s);
 }
 
 /**
@@ -2860,6 +2889,13 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
     if (q) labels.push([q.title, tx, ty, 14, "#ffd23f", 14]);
   }
   if (village) {
+    const fo = festaAt(worldTempo());
+    const fd = fo ?? festaTomorrow(worldTempo());
+    if (fd) {
+      const [x, y] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
+      pin(x, y, fo ? 13 + Math.sin(t * 4) * 1.5 : 10, fd.color, "⚑");
+      labels.unshift([`${fo ? "Oggi" : "Domani"}: ${fd.name}`, x, y, 16, fd.color, 16]);
+    }
     for (const ho of MAP.houses) {
       if (!ho.shop) continue;
       const [x, y] = P(ho.x + ho.w / 2, ho.y + ho.h / 2);
@@ -2941,8 +2977,11 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
       ]);
     }
     const [vx, vy] = P(VILLAGE.x + 0.5, VILLAGE.y + 0.5);
-    pin(vx, vy - 26, 9, "#ffd166", "♜");
-    labels.unshift(["Pietranera", vx, vy - 26, 20, "#ffd166", 13]);
+    // la festa di oggi (o di domani) è scritta accanto al nome del villaggio, con la bandierina
+    const fo = festaAt(worldTempo());
+    const fd = fo ?? festaTomorrow(worldTempo());
+    pin(vx, vy - 26, fo ? 11 + Math.sin(t * 4) * 1.5 : 9, fd?.color ?? "#ffd166", fd ? "⚑" : "♜");
+    labels.unshift([fd ? `Pietranera · ${fo ? "oggi" : "domani"} ${fd.name}` : "Pietranera", vx, vy - 26, fd ? 17 : 20, fd?.color ?? "#ffd166", 13]);
     for (const l of MAP.landmarks) {
       const [x, y] = P(l.x + 0.5, l.y + 0.5);
       pin(x, y, 5, "#c8c0b0");
@@ -3092,6 +3131,16 @@ function drawWorldMap(cv: HTMLCanvasElement, mode: MapMode, view: MapView) {
     label(text, x, y, size, color, off, center, reg ?? -1);
 }
 
+/** Il calendario: stagioni, feste, quando e dove (dalla targhetta accanto alla minimappa). */
+function openCalendar() {
+  if (!world || modal || paused) return;
+  modal = true;
+  freezeInput();
+  calendarioDialog(ui, profile, worldTempo, () => {
+    modal = false;
+  });
+}
+
 function openMap() {
   if (!world || modal || paused) return;
   modal = true;
@@ -3190,7 +3239,6 @@ function openTravelBook() {
 // ───────────────────────── musica, giorno e notte, meteo ─────────────────────────
 
 /** Un giorno dura 20 minuti di gioco; si parte di mattina. */
-const DAY_SECS = 1200;
 const NIGHT_BOOST = 1.2;
 /** chi si unisce a una partita usa l'ora di chi ospita (arriva con lo stato) */
 let hostTempo: number | null = null;
@@ -3204,7 +3252,6 @@ function worldTempo(): number {
 }
 /** Ora dell'orologio: la notte d'inverno dura di più (vedi game/calendar.ts). */
 const dayPhase = () => clockPhase(worldTempo());
-void DAY_SECS;
 let isNight = false;
 let weather: WeatherKind = "sereno";
 let weatherReg: RegionId | null = null;
@@ -3217,24 +3264,59 @@ view.sky.onThunder = () => {
 };
 
 /** La musica giusta: casa, edificio, boss sveglio vicino, oppure quella della regione. */
+const umore = new UmoreMusica();
+let umoreAt = 0;
+let umoreOra: Umore | null = null;
+/** la battaglia in corso, per lo stacco di vittoria */
+let lite = { kills: 0, vuoto: 0, ultimo: -99 };
 function pickMusic() {
   if (!world || screen !== "gioco") return;
-  let t: Track;
-  if (outside) t = insideBld ? "cripta" : "casa";
-  else {
-    const h = world.hero;
-    const big = world.units.some(
-      (u) =>
-        u.team === "mostri" &&
-        !u.dead &&
-        (u.boss || (u.elite && wevent?.kind === "antico")) &&
-        u.awake !== false &&
-        Math.hypot(u.x - h.x, u.z - h.z) <
-          (currentTrack() === "boss" ? 26 : 20),
-    );
-    t = big ? "boss" : (festaMusic() ?? region ?? regionOf(MAP, h.x, h.z));
+  const ora = performance.now();
+  const dt = Math.min(0.5, (ora - umoreAt) / 1000);
+  umoreAt = ora;
+  const h = world.hero;
+  // chi c'è attorno: svegli (ti stanno addosso) o ancora ignari
+  let nemici = 0;
+  let ombre = 0;
+  let boss = false;
+  let bossVita = 1;
+  const era = umoreOra?.brano === "boss";
+  for (const u of world.units) {
+    if (u.team !== "mostri" || u.dead) continue;
+    const d = Math.hypot(u.x - h.x, u.z - h.z);
+    if (d > 28) continue;
+    const sveglio = u.awake !== false;
+    if (sveglio && d < (era ? 27 : 20) && (u.boss || (u.elite && !outside && wevent?.kind === "antico"))) {
+      boss = true;
+      bossVita = Math.min(bossVita, u.hp / u.maxHp);
+    }
+    if (sveglio && d < 13) nemici += u.elite ? 2.5 : 1;
+    else if (d < 12) ombre++;
   }
-  if (currentTrack() !== t) playMusic(t);
+  const casa = !!outside && !insideBld && !tower && !guestTower;
+  umoreOra = umore.passo(dt, {
+    luogo: casa ? "casa" : outside ? "grotta" : "mondo",
+    region: region ?? regionOf(MAP, h.x, h.z),
+    boss,
+    bossVita,
+    nemici,
+    ombre,
+    vita: h.dead ? 1 : h.hp / h.maxHp,
+    notte: outside ? 0 : 1 - daylight(dayPhase()),
+    stagione: seasonView(worldTempo()).season,
+    festa: !!festaMusic(),
+  });
+  if (currentTrack() !== umoreOra.brano) playMusic(umoreOra.brano);
+  setMusicMix(umoreOra.mix, umoreOra.stagione, umoreOra.ovatta);
+  // la battaglia è finita davvero: uno stacco, solo se è stata una battaglia (almeno tre mostri)
+  if (nemici || boss) lite.vuoto = 0;
+  else if (lite.kills && (lite.vuoto += dt) > 0.9) {
+    if (lite.kills >= 3 && clock - lite.ultimo > 35 && !h.dead) {
+      lite.ultimo = clock;
+      stacco("vittoria");
+    }
+    lite.kills = 0;
+  }
 }
 
 function rollWeather(r: RegionId): WeatherKind {
@@ -3266,6 +3348,19 @@ function rollWeather(r: RegionId): WeatherKind {
   }
 }
 
+/** Il tempo che la stagione pretende: neve la prima mattina d'inverno, sereno nelle altre e alle feste. */
+function seasonSky(r: RegionId): WeatherKind | null {
+  if (!isTemperate(r)) return null;
+  const t = worldTempo();
+  const v = seasonView(t);
+  if (v.k < 1) return v.season === "inverno" ? "neve" : "sereno";
+  if (r === "villaggio" || r === "prati") {
+    const f = festaAt(t);
+    if (f) return f.id === "ceppo" ? "neve" : "sereno";
+  }
+  return null;
+}
+
 /** Notte e meteo: ogni 0,2 s all'aperto. */
 function skyTick() {
   if (!world || outside) return;
@@ -3293,9 +3388,12 @@ function skyTick() {
   // ogni regione tiene il suo tempo per qualche minuto: tornando indietro sul confine non
   // si ritira a sorte (pioggia e nebbia si accendevano e spegnevano a ogni passo)
   let cur = weatherOf.get(r);
+  // la mattina del cambio e il giorno della festa il cielo fa la sua parte; poi si torna al caso
+  const vuole = seasonSky(r);
+  if (vuole && cur?.kind !== vuole) weatherOf.set(r, (cur = { kind: vuole, until: clock + 45 }));
   if (!cur || clock > cur.until) {
     cur = {
-      kind: seasonWeather(seasonAt(worldTempo()), r, rollWeather(r), Math.random) as WeatherKind,
+      kind: vuole ?? seasonWeather(seasonAt(worldTempo()), r, rollWeather(r), Math.random) as WeatherKind,
       until: clock + 120 + Math.random() * 120,
     };
     weatherOf.set(r, cur);
@@ -3333,6 +3431,7 @@ let shopT = 0;
 let ambT = 0;
 let lanternGame: LanternGame | null = null;
 let lanternWarn = 0;
+let luminiGame: LuminiGame | null = null;
 const innHouse = MAP.houses.find((hs) => hs.shop === "taverna" && hs.open);
 const innFire = (() => {
   const f = innHouse?.furn?.find((x) => x.kind === "camino");
@@ -3344,6 +3443,9 @@ const bonfire = {
   x: VILLAGE.x + 0.5 + Math.cos((Math.PI * 3) / 4) * 9.3,
   z: VILLAGE.y + 0.5 + Math.sin((Math.PI * 3) / 4) * 9.3,
 };
+view.seasonFx.arredi.onScossa = (k) => {
+  if (!outside) playStagione(k);
+};
 view.festaFx.onFirework = (dist) => {
   if (!outside) fireworkSound(dist);
 };
@@ -3352,10 +3454,10 @@ view.festaFx.onFirework = (dist) => {
 function festaMusic(): Track | null {
   if (!world) return null;
   const f = festaAt(worldTempo());
-  if (!f || dayPhase() * 24 < 9) return null;
+  if (!f || !festaNow(worldTempo())) return null;
   const h = world.hero;
   const r = region ?? regionOf(MAP, h.x, h.z);
-  return r === "villaggio" && Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < 30
+  return r === "villaggio" && Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < (currentTrack() === "festa" ? 46 : 40)
     ? "festa"
     : null;
 }
@@ -3364,11 +3466,27 @@ function festaMusic(): Track | null {
 function villageTick(dt: number) {
   if (!world) return;
   const t = worldTempo();
-  const cal = calendarAt(t);
   const festa = festaAt(t);
-  view.seasonFx.set(cal.season, snowCover(t));
-  view.festaFx.set(festa?.id ?? null);
-  view.festaFx.fireworks = festa?.id === "lanterne";
+  view.seasonFx.set(seasonView(t), snowCover(t));
+  // gli addobbi si montano dal pomeriggio della vigilia: chi passa in piazza capisce che si prepara qualcosa
+  const vigilia = !festa && dayPhase() * 24 >= 15 ? festaTomorrow(t) : null;
+  const inCorso = !!festaNow(t);
+  view.festaFx.set(festa?.id ?? vigilia?.id ?? null, inCorso);
+  view.festaFx.fireworks = !inCorso ? 0 : festa?.id === "lanterne" ? 1.6 : 4.5;
+  // attorno alle cose piene della piazza ci si gira (in due decide chi ospita)
+  if (coop?.role !== "guest" && !outside)
+    for (const e of [world.hero, world.p2?.hero]) {
+      if (!e || e.dead) continue;
+      for (const o of view.festaFx.solidi) {
+        const dx = e.x - o.x;
+        const dz = e.z - o.z;
+        const r = o.r + 0.32;
+        const d = Math.hypot(dx, dz);
+        if (d >= r) continue;
+        e.x = o.x + (d > 0.01 ? dx / d : 0) * r;
+        e.z = o.z + (d > 0.01 ? dz / d : 1) * r;
+      }
+    }
   // abitanti: dove sono adesso (anche la posizione "vera" per parlare, mappa e missioni)
   asleepNow.clear();
   for (const pl of village.places(t)) {
@@ -3381,12 +3499,8 @@ function villageTick(dt: number) {
     if (pl.asleep) asleepNow.add(pl.id);
     view.placeNpc(pl.id, pl.x, pl.z, pl.face, pl.moving, pl.asleep, pl.sit);
   }
-  // un giorno nuovo: festa di oggi o di domani, stagione nuova
-  if (cal.day !== calDay) {
-    const first = calDay < 0;
-    calDay = cal.day;
-    announceDay(first);
-  }
+  // stagione, festa e vigilia: ogni annuncio alla sua ora (chi si è unito aspetta l'ora di chi ospita)
+  if (coop?.role !== "guest" || hostTempo != null) calendarNews(t);
   // campane dell'alba (alle 6), se si è dalle parti del villaggio
   const ph = dayPhase();
   const h = world.hero;
@@ -3409,26 +3523,54 @@ function villageTick(dt: number) {
   }
 }
 
-function announceDay(first: boolean) {
-  const t = worldTempo();
-  const cal = calendarAt(t);
-  const today = festaAt(t);
-  const tomorrow = festaTomorrow(t);
-  if (!first && cal.dayInSeason === 1) {
-    const s = SEASONS[cal.season];
-    const arrivo = { primavera: "È arrivata la primavera", estate: "È arrivata l’estate", autunno: "È arrivato l’autunno", inverno: "È arrivato l’inverno" }[cal.season];
-    hud.flash(`${s.icon} ${arrivo}`, "");
-  }
-  if (today) {
-    hud.flash(`${today.name}! ${cap(today.desc)}: vieni in piazza`, "ult");
-    if (!first) villageBells(5, 0.07);
-  } else if (tomorrow)
-    setTimeout(
-      () => toast(`Domani a Pietranera: ${tomorrow.name}, con ${tomorrow.desc}!`, 6, tomorrow.color),
-      first ? 2500 : 600,
-    );
+/** la stagione che si vede (cambia all'alba) e l'ultima ora guardata: per annunciare al momento giusto */
+let visSeason: SeasonId | null = null;
+let calHour = -1;
+/** Si ricomincia da capo quando si entra in un mondo (nostro o dell'amico): niente annunci a sproposito. */
+function resetCalendar() {
+  calDay = -1;
+  calHour = -1;
+  calPhase = -1;
+  visSeason = null;
+  umore.azzera();
 }
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Gli annunci del calendario, ognuno alla sua ora: la stagione all'alba, la festa alle 9, la vigilia la sera. */
+function calendarNews(t: number) {
+  const cal = calendarAt(t);
+  const v = seasonView(t);
+  const hour = dayPhase() * 24;
+  const first = calDay < 0;
+  const newDay = !first && cal.day !== calDay;
+  const from = first ? hour : newDay ? 0 : calHour;
+  calDay = cal.day;
+  calHour = hour;
+  const oggi = festaAt(t);
+  const domani = festaTomorrow(t);
+  const passa = (h: number) => !first && from < h && hour >= h;
+  // il primo momento della nuova stagione: cartiglio, accordo e il paesaggio che comincia a cambiare
+  if (visSeason !== v.season) {
+    if (visSeason) {
+      const n = SEASON_NEWS[v.season];
+      hud.annuncio({ icon: v.season, title: n.arrivo, text: n.porta, color: SEASONS[v.season].color });
+      stacco("stagione");
+      if (settings.vibrate) navigator.vibrate?.(40);
+      if (annota(profile, "stagione", [v.season, String(cal.year)], diaryNow())) diaryWritten();
+    }
+    visSeason = v.season;
+  }
+  const inizio = (f: FestaDef) => hud.annuncio({ icon: "festa", title: f.name, text: `Adesso in piazza, fino a mezzanotte: ${f.desc}`, color: f.color });
+  if (oggi) {
+    if (passa(FESTA_ORA)) {
+      inizio(oggi);
+      stacco("festa");
+      villageBells(5, 0.07);
+    } else if (passa(6.5)) toast(`Oggi a Pietranera: ${oggi.name}! Si comincia alle 9, in piazza`, 5, oggi.color);
+    else if (passa(21) && oggi.id === "lanterne") toast("Fra poco i fuochi d’artificio, sopra la piazza!", 4, oggi.color);
+    else if (first) setTimeout(() => festaAt(worldTempo()) === oggi && (festaNow(worldTempo()) ? inizio(oggi) : toast(`Oggi a Pietranera: ${oggi.name}! Si comincia alle 9, in piazza`, 5, oggi.color)), 2500);
+  }
+  if (domani && (passa(12) || (first && !oggi))) setTimeout(() => toast(`Domani a Pietranera: ${domani.name}, con ${domani.desc}!`, 6, domani.color), first ? 2500 : oggi ? 5000 : 600);
+}
 
 /** Dialogo con la festaiola: il banco della festa e la sfida. */
 function openFestaiolo() {
@@ -3450,7 +3592,9 @@ function openFestaiolo() {
         ? `${f.challenge} (${hunt}/${HUNT_N})`
         : lanternGame && !lanternGame.over
           ? `${f.challenge} (in corso)`
-          : `Sfida: ${f.challenge}`,
+          : luminiGame && !luminiGame.over
+            ? `${f.challenge} (in corso)`
+            : `Sfida: ${f.challenge}`,
   };
   const bye: Choice = { kind: "chiudi", label: "Arrivederci" };
   const text = won
@@ -3538,11 +3682,16 @@ function startChallenge(f: FestaDef) {
       lanternWarn = 0;
     }
     hud.flash(`Acchiappa le lanterne: prendine ${LANTERN_GOAL} in 2 minuti!`, "ult");
+  } else if (f.activity === "lumini") {
+    if (!luminiGame || luminiGame.over) luminiGame = new LuminiGame(MAP, VILLAGE, year);
+    play("fuoco");
+    hud.flash(`Accendi i ${LUMINI_N} lumini prima che la torcia si spenga!`, "ult");
   } else if (f.activity === "caccia-zucche") {
     hud.flash(`Caccia alle zucche: cercale per il villaggio (${countBits(profile.feste?.[huntKey(f, t)] ?? 0)}/${HUNT_N})`, "ult");
   }
 }
 
+let luminiSpotsOf: { x: number; z: number; acceso: boolean }[] | null = null;
 /** Lanterne volanti e zucche nascoste: si prendono passandoci vicino. */
 function festaChallengeTick(dt: number, festa: FestaDef | null, t: number) {
   if (!world) return;
@@ -3568,6 +3717,34 @@ function festaChallengeTick(dt: number, festa: FestaDef | null, t: number) {
     );
     return;
   }
+  if (luminiGame && festa?.id !== "ceppo") luminiGame = null;
+  if (festa?.activity === "lumini") {
+    const vinta = festaWon(profile, festa, t);
+    if (luminiGame && !luminiGame.over && !outside) {
+      const prima = Math.ceil(luminiGame.torcia);
+      for (const l of luminiGame.update(dt, h.x, h.z)) {
+        view.festaFx.burst(l.x, 0.7, l.z, "#ffb84a", 46, 2.8);
+        play("moneta");
+        toast(`Lumino acceso! ${luminiGame.accesi}/${LUMINI_N}`, 1.6, "#ffb84a");
+      }
+      // la torcia in mano: scintille calde che si diradano quando sta per finire
+      if (Math.random() < dt * (4 + luminiGame.torcia * 0.8)) view.festaFx.burst(h.x + (Math.random() - 0.5) * 0.3, 1.5, h.z, Math.random() < 0.5 ? "#ffb03a" : "#ff6a1a", 1, 0.7);
+      const ora = Math.ceil(luminiGame.torcia);
+      if (ora !== prima && ora === 8) hud.flash("La torcia si spegne: 8 secondi!", "bad");
+      if (luminiGame.over) {
+        if (luminiGame.won) festaWin(festa);
+        else hud.flash(`La torcia si è spenta (${luminiGame.accesi}/${LUMINI_N}). Riprova da Gelsomina!`, "");
+      }
+    }
+    // spenti prima della corsa, accesi per tutta la notte dopo averla vinta
+    const list = luminiGame?.spots ?? (luminiSpotsOf ??= luminiSpots(MAP, VILLAGE, calendarAt(t).year).map((s) => ({ x: s.x + 0.5, z: s.y + 0.5, acceso: false })));
+    view.festaFx.setTargets(
+      list.map((s) => ({ x: s.x, z: s.z, kind: vinta || s.acceso ? ("lumino-acceso" as const) : ("lumino" as const) })),
+      performance.now() / 1000,
+    );
+    return;
+  }
+  luminiSpotsOf = null;
   if (festa?.activity === "caccia-zucche" && !festaWon(profile, festa, t)) {
     const key = huntKey(festa, t);
     let mask = profile.feste?.[key] ?? 0;
@@ -3605,6 +3782,11 @@ function scheduleTalk(id: string, t: { text: string; choices: Choice[]; quest?: 
   if (closed) t.choices = t.choices.filter((c) => !shopKinds.has(c.kind));
   const pre = asleep ? "(Bussi alla porta. Una voce assonnata risponde da dentro.) " : "";
   const shut = closed ? (asleep ? "«Chi è a quest’ora? La bottega è chiusa: torna domattina!» " : "«La bottega è chiusa: torna domattina!» ") : asleep ? "«Mmh… chi è? Va bene, dimmi pure, ma fai presto.» " : "";
+  // la stagione e le feste passano di bocca in bocca
+  if (!pre && !shut && !t.quest) {
+    const frase = fraseDelMomento(id, tempo, chatCount[id] ?? 0);
+    if (frase) t.text = frase;
+  }
   if (pre || shut) t.text = `${pre}${shut}${t.quest ? t.text : closed ? "" : t.text}`.trim();
 }
 
@@ -3740,6 +3922,7 @@ function openBoard() {
         return `+${t.coins} monete, +${t.xp} XP${extra}`;
       },
       bacheca: () => ensureBacheca(profile, today()),
+      tempo: worldTempo,
       consegna: (c) => {
         const before = profile.coins;
         const err = consegna(profile, c);
@@ -4709,7 +4892,8 @@ function worldTick(dt: number) {
   let best: string | null = null;
   let bd = 2.2;
   for (const n of MAP.npcs) {
-    const d = Math.hypot(n.x + 0.5 - h.x, n.y + 0.5 - h.z);
+    // a Gelsomina si parla da davanti al bancone, che sta in mezzo
+    const d = Math.hypot(n.x + 0.5 - h.x, n.y + 0.5 - h.z) - (n.id === FESTAIOLO ? 0.9 : 0);
     if (d < bd) ((bd = d), (best = n.id));
   }
   // un oggetto (incudine, pozzo, porta…) più vicino del mercante ha la precedenza
@@ -4812,6 +4996,15 @@ function worldTick(dt: number) {
   drawMinimap();
 }
 
+/** La targhetta della stagione (null in casa, nelle grotte e nella torre). */
+function seasonHud() {
+  if (outside) return null;
+  const t = worldTempo();
+  const id = seasonView(t).season;
+  const n = seasonNote(t);
+  return { id, name: SEASONS[id].name, note: n.text, color: n.festa?.color ?? SEASONS[id].color, festa: !!n.festa && festaAt(t) !== null };
+}
+
 function hudInfo() {
   const q = tracked(profile, profile.track);
   let quest: {
@@ -4903,7 +5096,8 @@ function hudInfo() {
     quest,
     sky: outside
       ? ""
-      : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""} · ${seasonBadge(worldTempo())}`,
+      : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""}`,
+    season: seasonHud(),
     fish: fishHere,
     act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act() ?? paese().act()),
   };
@@ -5131,6 +5325,7 @@ function bossWin(e: Extract<GameEvent, { k: "uccisione" }>) {
   const rank = e.rank ?? 0;
   const r = recordBossWin(profile, e.defId, e.secs, rank);
   const name = ENEMY_BY_ID[e.defId]?.name ?? "Boss";
+  stacco("boss-vinto");
   if (rank > 0) {
     setTimeout(() => {
       hud.flash(`Rivincita vinta: ${name}, ${rankLabel(rank)}!`, "ult");
@@ -5307,6 +5502,7 @@ function handleEvents(events: GameEvent[]) {
     else if (e.k === "caduto")
       hud.flash(`${world.team[e.slot].def.name} è a terra!`, "bad");
     else if (e.k === "uccisione") {
+      lite.kills++;
       // i piatti "di gloria" danno più esperienza dai mostri
       const up = grantXp(profile, e.xp * (1 + xpBonus(world.needs.boosts)));
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
@@ -5823,7 +6019,8 @@ function startGuestWorld() {
   view.setOverworld(MAP);
   story.refreshVillage();
   hud.attach(world);
-  playMusic("cripta");
+  resetCalendar();
+  playMusic(regionOf(MAP, world.hero.x, world.hero.z));
   paused = false;
   modal = false;
   region = null;
@@ -6339,6 +6536,8 @@ Object.assign(window, {
       towerExit: () => exitTower(),
       forge: () => forgia().open(),
       travelBook: () => openTravelBook(),
+      calendar: () => openCalendar(),
+      festa: () => openFestaiolo(),
       trade: () => scambio().open(),
     },
     forgia: () => forgia(),
@@ -6352,6 +6551,15 @@ Object.assign(window, {
     },
     village,
     calendar: () => calendarAt(worldTempo()),
+    /** per i controlli: sposta l'orologio del mondo */
+    setTempo: (t: number) => (profile.tempo = t),
+    get umore() {
+      return umoreOra;
+    },
+    musica: () => musicState(),
+    get lumini() {
+      return luminiGame;
+    },
     get lanterns() {
       return lanternGame;
     },

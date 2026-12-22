@@ -15,8 +15,9 @@ import { play, playBanco } from '../audio';
 import { coinIcon, fmt, h } from './dom';
 import { bar, panel, row, tabBar } from './extras';
 import { itemIcon } from './icons';
+import { giornoUtile, pagineCalendario } from './calendario';
 
-export type BoardTab = 'incarichi' | 'commissioni' | 'taglie';
+export type BoardTab = 'incarichi' | 'commissioni' | 'taglie' | 'feste';
 
 export interface BoardHooks {
   state(): DailyState;
@@ -25,6 +26,8 @@ export interface BoardHooks {
   /** consegna la roba: messaggio, o errore con il punto esclamativo davanti */
   consegna(c: Commissione): { err?: string; ok?: string };
   riscuoti(t: Taglia): { err?: string; ok?: string };
+  /** tempo del mondo, per la pagina delle feste */
+  tempo(): number;
   /** nota sul boss di una taglia (via per ora, grado con cui torna) */
   boss(id: string): string;
   onClose(): void;
@@ -36,7 +39,7 @@ const icona = (id: string) => h('img', { src: itemIcon(id), alt: '', class: 'inl
 export function boardDialog(parent: HTMLElement, p: Profile, hooks: BoardHooks, start: BoardTab = 'incarichi') {
   const P = panel(parent, 'Bacheca di Pietranera', 'board-panel', hooks.onClose);
   let tab: BoardTab = start;
-  const sel: Record<BoardTab, number> = { incarichi: 0, commissioni: 0, taglie: 0 };
+  const sel: Record<BoardTab, number> = { incarichi: 0, commissioni: 0, taglie: 0, feste: giornoUtile(hooks.tempo()) };
   /** commissioni che si potevano già chiudere quando si è letto il foglio */
   const subito = new Set(hooks.bacheca().com.filter((c) => !c.fatta && quanti(p, c.item) >= c.n).map((c) => c.id));
 
@@ -167,16 +170,21 @@ export function boardDialog(parent: HTMLElement, p: Profile, hooks: BoardHooks, 
     );
   };
 
+  const feste = () => {
+    P.sub.textContent = 'Le feste si fanno in piazza, dalle 9 a mezzanotte';
+    pagineCalendario(P.left, P.right, p, hooks.tempo(), sel.feste, (d) => ((sel.feste = d), render()));
+  };
+
   const render = () => {
     const now = new Date();
     const left = 24 * 60 - (now.getHours() * 60 + now.getMinutes());
     P.sub.textContent = `Fogli nuovi tra ${Math.floor(left / 60)} h ${left % 60} min`;
     const b = hooks.bacheca();
-    const da = { incarichi: hooks.state().tasks.filter((t) => t.n >= t.goal && !t.claimed).length, commissioni: b.com.filter((c) => !c.fatta && quanti(p, c.item) >= c.n).length, taglie: b.tag.filter((t) => t.presa && !t.riscossa).length };
+    const da = { incarichi: hooks.state().tasks.filter((t) => t.n >= t.goal && !t.claimed).length, commissioni: b.com.filter((c) => !c.fatta && quanti(p, c.item) >= c.n).length, taglie: b.tag.filter((t) => t.presa && !t.riscossa).length, feste: 0 };
     const nome = (k: BoardTab, s: string) => (da[k] ? `${s} (${da[k]})` : s);
-    tabBar(P.tabs, [['incarichi', nome('incarichi', 'Incarichi')], ['commissioni', nome('commissioni', 'Commissioni')], ['taglie', nome('taglie', 'Taglie')]], tab, (k) => ((tab = k as BoardTab), playBanco('pagina'), render()));
+    tabBar(P.tabs, [['incarichi', nome('incarichi', 'Incarichi')], ['commissioni', nome('commissioni', 'Commissioni')], ['taglie', nome('taglie', 'Taglie')], ['feste', 'Feste']], tab, (k) => ((tab = k as BoardTab), playBanco('pagina'), render()));
     P.left.textContent = P.right.textContent = '';
-    ({ incarichi, commissioni, taglie })[tab]();
+    ({ incarichi, commissioni, taglie, feste })[tab]();
   };
   render();
 }

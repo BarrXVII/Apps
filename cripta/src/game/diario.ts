@@ -19,7 +19,7 @@
 // - `testo` si calcola quando si sfoglia: si può riscrivere anche per le pagine già salvate.
 // - una regola o un argomento sconosciuti restano nel salvataggio ma non si mostrano.
 import { BARRU } from './barru';
-import { DAYS_PER_SEASON, FESTA_BY_ID, SEASONS, calendarAt, dayIndex, type FestaId } from './calendar';
+import { DAYS_PER_SEASON, FESTA_BY_ID, SEASONS, SEASON_IDS, calendarAt, dayIndex, type FestaId, type SeasonId } from './calendar';
 import { ENEMY_BY_ID } from './enemies';
 import { FISH_DEF, fmtKg, sizeK } from './fish';
 import { ELEM_INFO, MAX_FORGE, type Elem } from './forge';
@@ -47,6 +47,8 @@ export interface Voce {
   c?: string;
   /** due parole del momento (vedi `ricorda`) */
   x?: string[];
+  /** data già scritta (pagine di prima che le stagioni si accorciassero) */
+  d?: string;
 }
 
 export interface Diario {
@@ -125,6 +127,13 @@ const RIGA_PIETRA: Partial<Record<RegionId, string>> = {
   dune: 'Ho dovuto scavarla dalla sabbia con le mani, ma si è accesa.',
   gelo: 'Ho rotto il ghiaccio che la copriva. Sotto, la pietra era tiepida.',
   selva: 'Funghi alti come case, e in mezzo la pietra che si accende.',
+};
+
+const RIGA_STAGIONE: Record<SeasonId, [string, string]> = {
+  primavera: ['La neve si scioglie', 'Stamattina gocciolava tutto: i tetti, i rami, il naso di Nonna Berta. A mezzogiorno i prati erano già pieni di fiori.'],
+  estate: ['Il primo giorno d’estate', 'Il sole non voleva più andarsene. Al villaggio sono spuntati i girasoli e nell’erba ronzava qualcosa.'],
+  autunno: ['Cadono le foglie', 'All’alba gli alberi erano verdi, a colazione erano d’oro. Ho attraversato un mucchio di foglie di corsa, e non me ne vergogno.'],
+  inverno: ['La prima neve', 'Ha cominciato piano, all’alba. Quando mi sono voltato, dietro di me c’erano solo le mie orme.'],
 };
 
 export const REGOLE: Regola[] = [
@@ -402,6 +411,15 @@ export const REGOLE: Regola[] = [
   },
   // ── amici e feste ──
   {
+    // il primo giorno di ogni stagione vissuta (la scrive main.ts all'alba, con `annota`)
+    id: 'stagione',
+    cap: 'luoghi',
+    testo: ([s, y]) => {
+      const r = RIGA_STAGIONE[s as SeasonId];
+      return r ? { titolo: num(y) > 1 ? `${r[0]} (anno ${y})` : r[0], testo: r[1], icona: { px: s } } : null;
+    },
+  },
+  {
     id: 'festa',
     cap: 'amici',
     testo: ([f, y]) => {
@@ -525,6 +543,7 @@ export function cleanDiario(raw: unknown): Diario | undefined {
     if (typeof o.l === 'string') v.l = breve(o.l, 60);
     if (typeof o.c === 'string') v.c = breve(o.c, 12);
     if (Array.isArray(o.x)) v.x = o.x.slice(0, 4).map((s) => (typeof s === 'string' ? breve(s, 120) : ''));
+    if (typeof o.d === 'string') v.d = breve(o.d, 60);
     voci.push(v);
   }
   const l = (raw as Diario).lette;
@@ -551,6 +570,17 @@ export function dataDi(t: number): string {
   return `${SEASONS[c.season].name}, giorno ${c.dayInSeason} di ${DAYS_PER_SEASON} · anno ${c.year}`;
 }
 
+/** Versione del calendario: 2 = stagioni di due giorni (prima erano di sette). */
+export const CAL_V = 2;
+/** Le pagine di un salvataggio col calendario lungo: la data resta quella che si leggeva allora. */
+export function dateFerme(d: Diario): void {
+  for (const v of d.voci) {
+    if (v.t < 0 || v.d) continue;
+    const g = dayIndex(v.t);
+    v.d = `${SEASONS[SEASON_IDS[Math.floor((g % 28) / 7)]].name}, giorno ${((g % 28) % 7) + 1} di 7 · anno ${Math.floor(g / 28) + 1}`;
+  }
+}
+
 /** Le pagine da mostrare, dalla prima all'ultima. */
 export function pagine(p: Profile, cap?: Capitolo): Pagina[] {
   const out: Pagina[] = [];
@@ -564,7 +594,7 @@ export function pagine(p: Profile, cap?: Capitolo): Pagina[] {
     } catch {
       /* una pagina che non si riesce a leggere non rovina il libro */
     }
-    if (t) out.push({ ...t, v, i, cap: r.cap, data: dataDi(v.t), sotto: [v.l, v.c ? `con ${v.c}` : ''].filter(Boolean).join(' · ') });
+    if (t) out.push({ ...t, v, i, cap: r.cap, data: v.d ?? dataDi(v.t), sotto: [v.l, v.c ? `con ${v.c}` : ''].filter(Boolean).join(' · ') });
   });
   return out;
 }

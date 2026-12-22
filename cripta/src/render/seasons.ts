@@ -1,37 +1,50 @@
 import * as THREE from 'three';
 import { REGION_IDS, type OverworldData, type RegionId } from '../game/overworld';
 import type { Semina } from './semina';
-import { isTemperate, type SeasonId } from '../game/calendar';
+import type { LightRig } from './sky';
+import { Fogliame } from './fogliame';
+import { ArrediStagione } from './arredistagione';
+import { SEASON_IDS, isTemperate, type SeasonId, type SeasonView } from '../game/calendar';
 
 /**
  * Le stagioni sul mondo, a poco prezzo:
- * - il terreno: un ritocco nello shader del suo materiale (tinta dell'erba, fiori o foglie
- *   cadute a puntini, chiazze di neve), con una maschera delle regioni "temperate";
- * - alberi, cespugli e ciuffi d'erba: si ricolorano le istanze una volta sola al cambio di stagione;
- * - i tetti del villaggio: imbiancati d'inverno;
- * - poche particelle attorno alla camera: petali in primavera, lucciole nelle notti d'estate,
- *   foglie che cadono in autunno.
+ * - il terreno: un ritocco nello shader del suo materiale (tinta dell'erba, fiori o foglie cadute a
+ *   mazzi, neve che si posa a chiazze), con una maschera delle regioni "temperate";
+ * - tutto ciò che è costruito o cresce (alberi, tetti, staccionate, sassi, panchine): d'inverno la
+ *   neve si posa solo sulle facce che guardano in su, così le forme e i colori restano;
+ * - le chiome cambiano una pianta alla volta, a fette, mentre la mattina passa;
+ * - luce, cielo e foschia prendono il tono della stagione;
+ * - foglie, petali, farfalle, orme nella neve (fogliame.ts) e gli arredi del villaggio
+ *   (arredistagione.ts): fiori, girasoli, mucchi di foglie, pupazzi di neve.
  */
 
 interface Look {
   /** moltiplicatore dell'erba (spazio lineare) */
   tint: [number, number, number];
-  /** puntini colorati sull'erba (fiori, foglie cadute): quantità e due colori */
+  /** fiori o foglie cadute sull'erba: quantità e due colori */
   dots: number;
   dotA: string;
   dotB: string;
+  foglia: boolean;
+  /** luce: colore e forza del sole, colore del cielo, tono finale, foschia */
+  sole: [number, number, number];
+  cielo: [number, number, number];
+  tono: [number, number, number];
+  foschia: string;
+  foschiaK: number;
 }
 
 const LOOKS: Record<SeasonId, Look> = {
-  primavera: { tint: [0.92, 1.12, 0.82], dots: 1, dotA: '#ff9ad0', dotB: '#fff27a' },
-  estate: { tint: [1.12, 1.04, 0.62], dots: 0.3, dotA: '#ffe04a', dotB: '#ffffff' },
-  autunno: { tint: [1.55, 0.92, 0.42], dots: 1.3, dotA: '#d8501a', dotB: '#f0a020' },
-  inverno: { tint: [0.86, 0.92, 0.98], dots: 0, dotA: '#ffffff', dotB: '#ffffff' },
+  primavera: { tint: [0.95, 1.2, 0.74], dots: 1, dotA: '#ff9ad0', dotB: '#fff27a', foglia: false, sole: [1.02, 1.0, 0.95], cielo: [1.02, 1.04, 1.02], tono: [1.0, 1.02, 0.98], foschia: '#c8dcc8', foschiaK: 0.15 },
+  estate: { tint: [1.42, 1.12, 0.46], dots: 0.32, dotA: '#ffe04a', dotB: '#e8483a', foglia: false, sole: [1.2, 1.06, 0.8], cielo: [1.0, 1.0, 0.94], tono: [1.06, 1.01, 0.9], foschia: '#e8d8a0', foschiaK: 0.22 },
+  autunno: { tint: [1.75, 0.92, 0.36], dots: 1.5, dotA: '#d8501a', dotB: '#f0b020', foglia: true, sole: [1.14, 0.92, 0.7], cielo: [1.04, 0.96, 0.92], tono: [1.07, 0.97, 0.87], foschia: '#d09a68', foschiaK: 0.28 },
+  inverno: { tint: [0.92, 0.95, 0.98], dots: 0, dotA: '#ffffff', dotB: '#ffffff', foglia: false, sole: [0.8, 0.88, 1.02], cielo: [0.84, 0.92, 1.06], tono: [0.95, 0.99, 1.06], foschia: '#c8d8ea', foschiaK: 0.42 },
 };
 
-const SNOW = new THREE.Color('#eef3fa');
 const AUTUMN = ['#d8541e', '#e8901e', '#c0301e', '#e8b82a', '#a8401a'].map((c) => new THREE.Color(c));
-const BLOSSOM = new THREE.Color('#e2a8be');
+const BLOSSOM = [new THREE.Color('#f0a8c4'), new THREE.Color('#f8dce6')];
+const SECCO = new THREE.Color('#5a4a3a');
+const GELO = new THREE.Color('#a8bccc');
 
 interface Foliage {
   /** colori di tutte le istanze del tipo, da ritoccare */
@@ -42,290 +55,413 @@ interface Foliage {
   mask: Uint8Array;
 }
 
-const PARTS = 140;
+/** istanze ricolorate al massimo in un fotogramma: il cambio non si sente */
+const FETTA = 5000;
+
+let rumore: THREE.DataTexture | null = null;
+/** Rumore morbido che si ripete: R macchie larghe, G fini, B granelli. */
+function texRumore(): THREE.DataTexture {
+  if (rumore) return rumore;
+  const N = 128;
+  let s = 41;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const strato = (passi: number) => {
+    const g = Array.from({ length: passi * passi }, rnd);
+    return (x: number, y: number) => {
+      const fx = (x / N) * passi, fy = (y / N) * passi;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const u = fx - x0, v = fy - y0;
+      const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+      const q = (i: number, j: number) => g[(j % passi) * passi + (i % passi)];
+      return (q(x0, y0) * (1 - a) + q(x0 + 1, y0) * a) * (1 - b) + (q(x0, y0 + 1) * (1 - a) + q(x0 + 1, y0 + 1) * a) * b;
+    };
+  };
+  const l1 = strato(8), l2 = strato(16), f1 = strato(32), f2 = strato(64);
+  const d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const o = (y * N + x) * 4;
+      d[o] = (l1(x, y) * 0.65 + l2(x, y) * 0.35) * 255;
+      d[o + 1] = (f1(x, y) * 0.6 + f2(x, y) * 0.4) * 255;
+      d[o + 2] = rnd() * 255;
+      d[o + 3] = 255;
+    }
+  rumore = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+  rumore.wrapS = rumore.wrapT = THREE.RepeatWrapping;
+  rumore.magFilter = rumore.minFilter = THREE.LinearFilter;
+  rumore.needsUpdate = true;
+  return rumore;
+}
+
+const POSTO = `
+  {
+    vec4 stq = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      stq = instanceMatrix * stq;
+    #endif
+    vSeasonXZ = (modelMatrix * stq).xz;
+  }`;
+
+const UNI = `varying vec2 vSeasonXZ;
+uniform float uSeasonSnow;
+uniform sampler2D uSeasonMask;
+uniform sampler2D uSeasonNoise;
+uniform vec2 uSeasonSize;
+`;
+
+const TERRENO = `
+  {
+    vec3 c = diffuseColor.rgb;
+    float region = texture2D(uSeasonMask, vSeasonXZ / uSeasonSize).g;
+    float water = smoothstep(0.01, 0.05, c.b - max(c.r, c.g));
+    float green = smoothstep(0.0, 0.035, c.g - max(c.r, c.b) * 0.95) * (1.0 - water) * region;
+    vec4 largo = texture2D(uSeasonNoise, vSeasonXZ / 23.0);
+    c = mix(c, c * uSeasonTint * (0.86 + 0.28 * largo.r), green);
+    // fiorellini e foglie cadute, disegnati a pixel (32 per casella): a mazzi, mai a tappeto
+    float lontano = max(length(dFdx(vSeasonXZ)), length(dFdy(vSeasonXZ))) * 32.0;
+    if (uSeasonDots * green > 0.01 && lontano < 2.4) {
+      vec2 cella = floor(vSeasonXZ * 2.0);
+      vec4 h = fract(sin(vec4(dot(cella, vec2(12.9898, 78.233)), dot(cella, vec2(39.346, 11.135)), dot(cella, vec2(73.156, 52.235)), dot(cella, vec2(26.651, 91.417)))) * 43758.5453);
+      float mazzo = texture2D(uSeasonNoise, cella / 41.0).r;
+      if (h.x < uSeasonDots * (0.05 + 0.62 * smoothstep(0.42, 0.7, mazzo))) {
+        vec2 p = floor(vSeasonXZ * 32.0 - (cella * 16.0 + 4.0 + floor(h.yz * 8.0)));
+        vec3 col = mix(uSeasonDotA, uSeasonDotB, step(0.62, h.w));
+        float vivo = 1.0 - smoothstep(1.2, 2.4, lontano);
+        float forma, cuore = 0.0;
+        if (uSeasonFoglia > 0.5) {
+          // foglia: una losanga storta con la nervatura
+          vec2 q = h.w > 0.5 ? p : p.yx;
+          forma = step(abs(q.x + q.y), 2.0) * step(abs(q.x - q.y), 4.0);
+          col *= q.x == q.y ? 0.72 : 0.8 + 0.25 * step(q.x, q.y);
+        } else {
+          // quattro petali attorno a un cuore giallo; i piccoli sono una croce di tre pixel
+          vec2 a = abs(p);
+          forma = h.w > 0.4 ? step(max(a.x, a.y), 2.0) * step(a.x + a.y, 3.0) * (1.0 - step(1.5, max(a.x, a.y)) * step(min(a.x, a.y), 0.5)) : step(a.x + a.y, 1.0);
+          col *= 1.0 - 0.22 * step(a.x, 0.5) * step(0.5, a.y);
+          cuore = step(abs(p.x) + abs(p.y), 0.5);
+          col *= 0.84 + 0.16 * step(p.y, 0.0);
+        }
+        // l'ombra di sotto stacca il fiore dall'erba
+        float ombra = step(abs(p.x - 1.0) + abs(p.y - 2.0), 2.0);
+        c *= 1.0 - 0.38 * ombra * vivo;
+        c = mix(c, mix(col * 0.8, vec3(0.75, 0.42, 0.04), cuore), clamp(forma, 0.0, 1.0) * vivo);
+      }
+    }
+    // neve: si posa a chiazze che si allargano. I prati si coprono del tutto; su strade e piazza
+    // resta calpestata, a tratti, così si vede sempre dove si cammina
+    if (uSeasonSnow > 0.001) {
+      vec2 ps = floor(vSeasonXZ * 32.0) / 32.0;
+      vec4 na = texture2D(uSeasonNoise, ps / 11.0);
+      vec4 nb = texture2D(uSeasonNoise, ps / 4.0);
+      float n = na.r * 0.6 + nb.g * 0.4;
+      float f = uSeasonSnow * region * (1.0 - water);
+      float soglia = 1.0 - f * mix(0.5, 1.15, green);
+      float s = smoothstep(soglia - 0.025, soglia + 0.025, n) * step(0.001, f);
+      // il bordo della chiazza fa un filo d'ombra: la neve ha uno spessore
+      float orlo = smoothstep(soglia - 0.09, soglia - 0.02, n) * (1.0 - s) * step(0.001, f);
+      c *= 1.0 - 0.35 * orlo;
+      vec3 neve = mix(vec3(0.37, 0.46, 0.62), vec3(0.57, 0.63, 0.73), smoothstep(0.3, 0.62, nb.r * 0.5 + na.g * 0.5));
+      neve *= 0.93 + 0.1 * texture2D(uSeasonNoise, ps / 4.0 + 0.37).b;
+      neve += step(0.993, texture2D(uSeasonNoise, floor(vSeasonXZ * 32.0) / 128.0).b) * 0.3;
+      c = mix(mix(c, neve, 0.16 * f), neve, s);
+    }
+    diffuseColor.rgb = c;
+  }`;
+
+/** La neve sulle facce che guardano in su (dopo la normale, prima della luce). */
+const POSATA = `
+  if (uSeasonSnow > 0.001) {
+    float region = dot(texture2D(uSeasonMask, vSeasonXZ / uSeasonSize).rg, uSeasonCanale);
+    float su = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+    vec4 nn = texture2D(uSeasonNoise, vSeasonXZ / 3.0);
+    float s = smoothstep(0.0, 0.1, su - 0.32 - (1.0 - uSeasonSnow) * 0.9 - (nn.g - 0.5) * 0.5) * region;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.61, 0.72) * (0.9 + 0.14 * nn.r), s * 0.94);
+  }`;
 
 export class SeasonFx {
   group = new THREE.Group();
+  /** foglie, petali, farfalle e orme */
+  fogliame = new Fogliame();
+  /** cose di stagione sparse per il villaggio */
+  arredi = new ArrediStagione(this.fogliame);
   private root: THREE.Object3D | null = null;
   private uni = {
     uSeasonTint: { value: new THREE.Vector3(1, 1, 1) },
     uSeasonDots: { value: 0 },
     uSeasonDotA: { value: new THREE.Color('#ffffff') },
     uSeasonDotB: { value: new THREE.Color('#ffffff') },
+    uSeasonFoglia: { value: 0 },
     uSeasonSnow: { value: 0 },
+    uSeasonNoise: { value: texRumore() as THREE.Texture },
     uSeasonMask: { value: null as THREE.Texture | null },
     uSeasonSize: { value: new THREE.Vector2(1, 1) },
   };
-  private want = { tint: new THREE.Vector3(1, 1, 1), dots: 0, snow: 0, a: new THREE.Color(), b: new THREE.Color() };
   private foliage: Foliage[] = [];
   private natura: Semina | null = null;
-  private roofs: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
-  private season: SeasonId | null = null;
-  private snow = -1;
+  private view: SeasonView | null = null;
+  private snow = 0;
+  /** passaggio di colore delle piante in corso: da, a, quanto; e dove si è arrivati */
   private painted = '';
-  // particelle
-  private pts: THREE.Points;
-  private pos = new Float32Array(PARTS * 3);
-  private col = new Float32Array(PARTS * 3);
-  private vel = new Float32Array(PARTS * 3);
-  private seed = new Float32Array(PARTS);
-  private mat: THREE.PointsMaterial;
-  private mode: 'none' | 'petali' | 'lucciole' | 'foglie' = 'none';
+  private job: { a: SeasonId; b: SeasonId; k: number; snow: number; f: number; i: number } | null = null;
+  /** quanto si è in terra temperata (0-1), sfumato: luce e particelle della stagione */
+  private qui = 1;
+  private snap = true;
+  private col = { v: new THREE.Vector3(), c: new THREE.Color(), d: new THREE.Color() };
 
   constructor() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
-    this.mat = new THREE.PointsMaterial({ size: 0.12, vertexColors: true, transparent: true, depthWrite: false, map: dotTex(), toneMapped: false });
-    this.pts = new THREE.Points(g, this.mat);
-    this.pts.frustumCulled = false;
-    this.group.add(this.pts);
-    for (let i = 0; i < PARTS; i++) {
-      this.seed[i] = Math.random() * 100;
-      this.pos[i * 3 + 1] = -50;
-    }
+    this.group.add(this.fogliame.group, this.arredi.group);
   }
 
-  /** Stagione e neve (0-1) da mostrare. */
-  set(season: SeasonId, snow: number) {
-    const L = LOOKS[season];
-    this.want.tint.set(...L.tint);
-    this.want.dots = L.dots;
-    this.want.snow = snow;
-    this.want.a.set(L.dotA);
-    this.want.b.set(L.dotB);
-    if (season !== this.season || Math.abs(snow - this.snow) > 0.01) {
-      this.season = season;
-      this.snow = snow;
-      this.repaint();
-    }
+  /** Quanta neve si vede adesso (per i passi e i suoni). */
+  get neve() {
+    return this.uni.uSeasonSnow.value * this.qui;
   }
 
-  /** Il mondo disegnato: si cercano terreno, chiome, ciuffi e tetti (una volta per mondo). */
+  /** Stagione, passaggio e neve (0-1) da mostrare. */
+  set(v: SeasonView, snow: number) {
+    this.view = v;
+    this.snow = snow;
+  }
+
+  /** Il mondo disegnato: si cercano terreno, piante e tutto ciò su cui può nevicare (una volta per mondo). */
   private attach(root: THREE.Object3D, d: OverworldData) {
     this.root = root;
     this.foliage = [];
-    this.roofs = [];
     this.painted = '';
-    // maschera delle regioni temperate (1 = la stagione si vede), sfumata ai bordi
-    const mask = new Uint8Array(d.w * d.h);
-    for (let i = 0; i < mask.length; i++) mask[i] = isTemperate((REGION_IDS[d.region[i]] ?? 'prati') as RegionId) ? 255 : 0;
-    const tex = new THREE.DataTexture(mask, d.w, d.h, THREE.RedFormat, THREE.UnsignedByteType);
-    tex.magFilter = tex.minFilter = THREE.LinearFilter;
-    tex.needsUpdate = true;
-    this.uni.uSeasonMask.value = tex;
-    this.uni.uSeasonSize.value.set(d.w, d.h);
-    const inMask = (x: number, z: number) => {
-      const tx = Math.floor(x);
-      const tz = Math.floor(z);
-      return tx >= 0 && tz >= 0 && tx < d.w && tz < d.h && mask[tz * d.w + tx] > 0;
-    };
-    root.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const m = mesh.material as THREE.MeshStandardMaterial;
-      if (o.userData.season === 'terreno') this.patchGround(m);
-      else if (o.userData.season === 'tetto' && m.color) this.roofs.push({ mat: m, base: m.color.clone() });
-    });
+    this.job = null;
+    this.snap = true;
+    this.prepara(d);
+    const mask = this.mask!;
+    root.traverse((o) => this.innevabile(o));
     this.natura = (root.userData.natura as Semina | undefined) ?? null;
     for (const t of this.natura?.tipi ?? []) {
+      this.innevabile(t.mesh);
       if (!['chioma', 'cono', 'ciuffo', 'cespuglio', 'corolla', 'stelo'].includes(t.kind)) continue;
       const maskI = new Uint8Array(t.n);
       let any = false;
       for (let i = 0; i < t.n; i++) {
-        maskI[i] = inMask(t.M[i * 16 + 12], t.M[i * 16 + 14]) ? 1 : 0;
+        const tx = Math.floor(t.M[i * 16 + 12]);
+        const tz = Math.floor(t.M[i * 16 + 14]);
+        maskI[i] = tx >= 0 && tz >= 0 && tx < d.w && tz < d.h && mask[(tz * d.w + tx) * 2] > 0 ? 1 : 0;
         any ||= !!maskI[i];
       }
       if (any) this.foliage.push({ colori: t.C, base: t.C.slice(), kind: t.kind, mask: maskI });
     }
-    this.repaint();
+    this.arredi.posa(d);
   }
 
-  private patchGround(m: THREE.MeshStandardMaterial) {
-    if (m.userData.seasonPatched) return;
-    m.userData.seasonPatched = true;
+  private mask: Uint8Array | null = null;
+  private maskOf: OverworldData | null = null;
+  /** Maschera del mondo: R dove la stagione si vede, G lo stesso ma senza l'interno delle botteghe. */
+  prepara(d: OverworldData) {
+    if (this.maskOf === d) return;
+    this.maskOf = d;
+    const mask = (this.mask = new Uint8Array(d.w * d.h * 2));
+    for (let i = 0; i < d.w * d.h; i++) mask[i * 2] = mask[i * 2 + 1] = isTemperate((REGION_IDS[d.region[i]] ?? 'prati') as RegionId) ? 255 : 0;
+    for (const h of d.houses) if (h.open) for (let y = h.y; y < h.y + h.h; y++) for (let x = h.x; x < h.x + h.w; x++) mask[(y * d.w + x) * 2 + 1] = 0;
+    const tex = new THREE.DataTexture(mask, d.w, d.h, THREE.RGFormat, THREE.UnsignedByteType);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.unpackAlignment = 1;
+    tex.needsUpdate = true;
+    this.uni.uSeasonMask.value?.dispose();
+    this.uni.uSeasonMask.value = tex;
+    this.uni.uSeasonSize.value.set(d.w, d.h);
+  }
+
+  /** Aggancia la stagione al materiale di un oggetto del mondo (una volta sola per materiale). */
+  innevabile(o: THREE.Object3D) {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const terreno = o.userData.season === 'terreno';
+    for (const m of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
+      if (m.userData.seasonPatched || !m.isMeshStandardMaterial) continue;
+      // vetri accesi e metalli lucidi restano puliti
+      if (!terreno && m.metalness > 0.6) continue;
+      m.userData.seasonPatched = true;
+      this.aggancia(m, terreno ? 'terreno' : o.userData.season === 'tetto' ? 'r' : 'g');
+    }
+  }
+
+  private aggancia(m: THREE.MeshStandardMaterial, dove: 'terreno' | 'r' | 'g') {
     const prev = m.onBeforeCompile;
     const uni = this.uni;
     m.onBeforeCompile = (sh, r) => {
       prev.call(m, sh, r);
       Object.assign(sh.uniforms, uni);
-      sh.vertexShader = 'varying vec2 vSeasonXZ;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vSeasonXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      sh.fragmentShader =
-        `varying vec2 vSeasonXZ;
-uniform vec3 uSeasonTint;
+      sh.vertexShader = 'varying vec2 vSeasonXZ;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + POSTO);
+      if (dove !== 'terreno') {
+        sh.uniforms.uSeasonCanale = { value: dove === 'r' ? CANALE_R : CANALE_G };
+        sh.fragmentShader = UNI + 'uniform vec2 uSeasonCanale;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + POSATA);
+        return;
+      }
+      const testa = `${UNI}uniform vec3 uSeasonTint;
 uniform float uSeasonDots;
+uniform float uSeasonFoglia;
 uniform vec3 uSeasonDotA;
 uniform vec3 uSeasonDotB;
-uniform float uSeasonSnow;
-uniform sampler2D uSeasonMask;
-uniform vec2 uSeasonSize;
-float seasonHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float seasonNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(seasonHash(i), seasonHash(i + vec2(1.0, 0.0)), f.x), mix(seasonHash(i + vec2(0.0, 1.0)), seasonHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-` +
-        sh.fragmentShader.replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-  {
-    vec3 c = diffuseColor.rgb;
-    float region = texture2D(uSeasonMask, vSeasonXZ / uSeasonSize).r;
-    float water = smoothstep(0.01, 0.05, c.b - max(c.r, c.g));
-    float green = smoothstep(0.0, 0.035, c.g - max(c.r, c.b) * 0.95) * (1.0 - water) * region;
-    c = mix(c, c * uSeasonTint, green);
-    // fiori o foglie cadute: puntini di due pixel sui prati
-    vec2 cell = floor(vSeasonXZ * 8.0);
-    float h = seasonHash(cell);
-    float patchy = seasonNoise(vSeasonXZ * 0.35);
-    if (h < uSeasonDots * 0.05 * green * (0.4 + patchy)) c = mix(uSeasonDotA, uSeasonDotB, step(0.5, fract(h * 97.0))) * (0.75 + 0.25 * fract(h * 31.0));
-    // neve: chiazze che si allargano col freddo, più fitta sui prati che sulle strade
-    float n = seasonNoise(vSeasonXZ * 0.6) * 0.6 + seasonNoise(vSeasonXZ * 2.3) * 0.4;
-    float snow = uSeasonSnow * region * (1.0 - water) * (1.0 - smoothstep(0.5, 0.62, n + 0.25 - uSeasonSnow * 0.6 - green * 0.1));
-    c = mix(c, vec3(0.82, 0.86, 0.93) * (0.92 + 0.08 * h), snow);
-    diffuseColor.rgb = c;
-  }`,
-        );
+`;
+      // il terreno composto dalla scheda grafica (terreno.ts) segna da sé dove va la stagione
+      const segno = '/*STAGIONI*/';
+      sh.fragmentShader = testa + (sh.fragmentShader.includes(segno) ? sh.fragmentShader.replace(segno, TERRENO) : sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + TERRENO));
     };
     const key = m.customProgramCacheKey.bind(m);
-    m.customProgramCacheKey = () => key() + '|stagioni';
+    m.customProgramCacheKey = () => key() + (dove === 'terreno' ? '|stagioni-terreno' : '|stagioni');
     m.needsUpdate = true;
   }
 
-  /** Ricolora alberi, cespugli, ciuffi e tetti per la stagione (una volta al cambio). */
-  private repaint() {
-    if (!this.root || !this.season) return;
-    const key = `${this.season}:${this.snow.toFixed(2)}`;
-    if (key === this.painted) return;
-    this.painted = key;
-    const s = this.season;
-    const snow = this.snow;
-    const c = new THREE.Color();
-    for (const f of this.foliage) {
-      const arr = f.colori;
-      for (let i = 0; i < f.mask.length; i++) {
-        const o = i * 3;
-        c.setRGB(f.base[o], f.base[o + 1], f.base[o + 2]);
-        if (f.mask[i]) {
-          const r = ((i * 2654435761) >>> 0) / 4294967296;
-          const leafy = f.kind === 'chioma' || f.kind === 'cespuglio';
-          if (s === 'primavera') {
-            if (leafy) c.multiply(TMP.setRGB(0.92, 1.15, 0.85));
-            if (f.kind === 'chioma' && r < 0.18) c.lerp(BLOSSOM, 0.7);
-            if (f.kind === 'ciuffo') c.multiply(TMP.setRGB(0.92, 1.12, 0.82));
-          } else if (s === 'estate') {
-            if (leafy || f.kind === 'ciuffo') c.multiply(TMP.setRGB(1.1, 1.04, 0.7));
-          } else if (s === 'autunno') {
-            if (leafy) c.lerp(AUTUMN[Math.floor(r * AUTUMN.length)], 0.78);
-            if (f.kind === 'ciuffo') c.multiply(TMP.setRGB(1.5, 0.95, 0.45));
-          }
-          if (snow > 0) c.lerp(SNOW, snow * (f.kind === 'ciuffo' || f.kind === 'corolla' || f.kind === 'stelo' ? 0.75 : f.kind === 'cono' ? 0.45 : 0.55));
-        }
-        arr[o] = c.r;
-        arr[o + 1] = c.g;
-        arr[o + 2] = c.b;
-      }
+  // ───────────────────────── le piante ─────────────────────────
+
+  /** Il colore di una pianta in una stagione (scritto in `c`, che entra col colore di base). */
+  private colora(c: THREE.Color, s: SeasonId, kind: string, r: number) {
+    const leafy = kind === 'chioma' || kind === 'cespuglio';
+    if (s === 'primavera') {
+      if (leafy) c.multiply(TMP.setRGB(1.0, 1.24, 0.74));
+      if (kind === 'chioma' && r < 0.3) c.lerp(BLOSSOM[r < 0.17 ? 0 : 1], 0.78);
+      if (kind === 'ciuffo') c.multiply(TMP.setRGB(0.95, 1.2, 0.74));
+    } else if (s === 'estate') {
+      if (leafy) c.multiply(TMP.setRGB(1.2, 1.12, 0.6));
+      if (kind === 'ciuffo') c.multiply(TMP.setRGB(1.42, 1.12, 0.5));
+    } else if (s === 'autunno') {
+      if (leafy) c.lerp(AUTUMN[Math.floor(r * 97) % AUTUMN.length], 0.84);
+      if (kind === 'ciuffo') c.multiply(TMP.setRGB(1.7, 0.95, 0.4));
+    } else {
+      // d'inverno le chiome sono secche e brune: la neve ce la mette lo shader, sopra
+      if (leafy) c.lerp(SECCO, 0.72);
+      if (kind === 'ciuffo') c.lerp(GELO, 0.6);
+      if (kind === 'corolla') c.lerp(GELO, 0.8);
+      if (kind === 'cono') c.multiply(TMP.setRGB(0.85, 0.98, 1.0));
     }
-    this.natura?.ricolora();
-    for (const r of this.roofs) r.mat.color.copy(r.base).lerp(SNOW, snow * 0.72);
   }
 
-  /** Ogni fotogramma: aggancia il mondo nuovo, sfuma lo shader, muove le particelle. */
-  frame(scene: THREE.Scene, root: THREE.Object3D | null, d: OverworldData | null, dt: number, hx: number, hz: number, t: number, night: number) {
+  /** Porta avanti la ricolorazione: a fette, una pianta alla volta. */
+  private ridipingi(tutto: boolean) {
+    const v = this.view!;
+    // le prime foglie girano già la sera prima
+    const next = SEASON_IDS[(SEASON_IDS.indexOf(v.season) + 1) % 4];
+    const a = v.eve > 0 && v.k >= 1 ? v.season : v.from;
+    const b = v.eve > 0 && v.k >= 1 ? next : v.season;
+    const k = Math.round((v.eve > 0 && v.k >= 1 ? v.eve * 0.12 : v.k) * 30) / 30;
+    const key = `${a}>${b}:${k}`;
+    if (key !== this.painted) {
+      this.painted = key;
+      this.job = { a, b, k, snow: this.snow, f: 0, i: 0 };
+    }
+    const j = this.job;
+    if (!j) return;
+    let left = tutto ? Infinity : FETTA;
+    const { c, d } = this.col;
+    while (j.f < this.foliage.length && left > 0) {
+      const f = this.foliage[j.f];
+      const end = Math.min(f.mask.length, j.i + left);
+      left -= end - j.i;
+      for (let i = j.i; i < end; i++) {
+        if (!f.mask[i]) continue;
+        const o = i * 3;
+        const r = ((i * 2654435761) >>> 0) / 4294967296;
+        // ogni pianta ha il suo momento: il bosco cambia un albero alla volta
+        const mio = Math.max(0, Math.min(1, j.k * 1.7 - ((r * 7) % 1) * 0.7));
+        c.setRGB(f.base[o], f.base[o + 1], f.base[o + 2]);
+        if (mio >= 1 || j.a === j.b) this.colora(c, j.b, f.kind, r);
+        else {
+          d.copy(c);
+          this.colora(c, j.a, f.kind, r);
+          if (mio > 0) {
+            this.colora(d, j.b, f.kind, r);
+            c.lerp(d, mio);
+          }
+        }
+        f.colori[o] = c.r;
+        f.colori[o + 1] = c.g;
+        f.colori[o + 2] = c.b;
+      }
+      j.i = end;
+      if (end >= f.mask.length) (j.f++, (j.i = 0));
+    }
+    if (j.f >= this.foliage.length) {
+      this.job = null;
+      this.natura?.ricolora();
+    }
+  }
+
+  // ───────────────────────── luce ─────────────────────────
+
+  /** Il tono della stagione su sole, cielo, colore finale e foschia (la luce si ricalcola a ogni fotogramma). */
+  luce(R: LightRig, fog: THREE.Color) {
+    const v = this.view;
+    if (!v || !this.qui) return;
+    const A = LOOKS[v.from];
+    const B = LOOKS[v.season];
+    const giorno = 1 - R.moon * 0.6;
+    const m = (t: THREE.Color, x: [number, number, number], y: [number, number, number]) => {
+      const q = this.qui * giorno;
+      t.r *= 1 + (x[0] + (y[0] - x[0]) * v.k - 1) * q;
+      t.g *= 1 + (x[1] + (y[1] - x[1]) * v.k - 1) * q;
+      t.b *= 1 + (x[2] + (y[2] - x[2]) * v.k - 1) * q;
+    };
+    m(R.key, A.sole, B.sole);
+    m(R.sky, A.cielo, B.cielo);
+    m(R.grade, A.tono, B.tono);
+    // la neve è chiara per conto suo: meno alone, sennò vela anche chi ci cammina sopra
+    const bianco = this.neve * giorno;
+    R.bloomThr += bianco * 0.75;
+    R.bloom *= 1 - bianco * 0.45;
+    R.keyI *= 1 - bianco * 0.12;
+    fog.lerp(this.col.c.set(A.foschia).lerp(this.col.d.set(B.foschia), v.k), (A.foschiaK + (B.foschiaK - A.foschiaK) * v.k) * this.qui * (1 - R.moon * 0.85));
+  }
+
+  // ───────────────────────── ogni fotogramma ─────────────────────────
+
+  /** Aggancia il mondo nuovo, porta avanti il passaggio, muove le particelle. `passi`: chi cammina qui attorno. */
+  frame(scene: THREE.Scene, root: THREE.Object3D | null, d: OverworldData | null, dt: number, hx: number, hz: number, t: number, night: number, passi: readonly Passo[], leggero: boolean) {
     if (this.group.parent !== scene) scene.add(this.group);
     this.group.visible = !!root;
-    if (!root || !d) return;
-    if (root !== this.root) this.attach(root, d);
-    const k = Math.min(1, dt * 0.8);
     const u = this.uni;
-    u.uSeasonTint.value.lerp(this.want.tint, k);
-    u.uSeasonDots.value += (this.want.dots - u.uSeasonDots.value) * k;
-    u.uSeasonSnow.value += (this.want.snow - u.uSeasonSnow.value) * k;
-    u.uSeasonDotA.value.lerp(this.want.a, k);
-    u.uSeasonDotB.value.lerp(this.want.b, k);
-    // particelle della stagione, solo dove la stagione si vede
+    if (!root || !d || !this.view) {
+      // in casa e nelle grotte non nevica
+      u.uSeasonSnow.value = 0;
+      this.snap = true;
+      return;
+    }
+    if (root !== this.root) this.attach(root, d);
+    const v = this.view;
+    const A = LOOKS[v.from];
+    const B = LOOKS[v.season];
+    const e = this.snap ? 1 : Math.min(1, dt * 1.2);
+    u.uSeasonTint.value.lerp(this.col.v.set(...A.tint).lerp(TMPV.set(...B.tint), v.k), e);
+    // i fiori di prima spariscono, poi spuntano quelli nuovi
+    const L = v.k < 0.5 ? A : B;
+    const dots = v.from === v.season ? B.dots : v.k < 0.5 ? A.dots * (1 - v.k * 2) : B.dots * (v.k * 2 - 1);
+    u.uSeasonDots.value += (dots - u.uSeasonDots.value) * e;
+    u.uSeasonDotA.value.set(L.dotA);
+    u.uSeasonDotB.value.set(L.dotB);
+    u.uSeasonFoglia.value = L.foglia ? 1 : 0;
+    u.uSeasonSnow.value += (this.snow - u.uSeasonSnow.value) * e;
     const tx = Math.floor(hx);
     const tz = Math.floor(hz);
-    const temperate = tx >= 0 && tz >= 0 && tx < d.w && tz < d.h && isTemperate((REGION_IDS[d.region[tz * d.w + tx]] ?? 'prati') as RegionId);
-    const mode = !temperate ? 'none' : this.season === 'primavera' && night < 0.5 ? 'petali' : this.season === 'estate' && night > 0.55 ? 'lucciole' : this.season === 'autunno' ? 'foglie' : 'none';
-    this.particles(mode, dt, hx, hz, t);
+    const temperate = tx >= 0 && tz >= 0 && tx < d.w && tz < d.h && this.mask![(tz * d.w + tx) * 2] > 0;
+    this.qui = this.snap ? +temperate : Math.max(0, Math.min(1, this.qui + (temperate ? dt : -dt) * 0.5));
+    this.ridipingi(this.snap);
+    this.snap = false;
+    this.fogliame.frame(temperate ? v : null, dt, hx, hz, t, night, this.neve, passi, leggero);
+    this.arredi.frame(v, this.snow, dt, hx, hz, t);
   }
 
-  private particles(mode: SeasonFx['mode'], dt: number, hx: number, hz: number, t: number) {
-    if (mode !== this.mode) {
-      this.mode = mode;
-      this.mat.blending = mode === 'lucciole' ? THREE.AdditiveBlending : THREE.NormalBlending;
-      this.mat.size = mode === 'lucciole' ? 0.16 : mode === 'foglie' ? 0.15 : 0.1;
-      this.mat.needsUpdate = true;
-      for (let i = 0; i < PARTS; i++) this.respawn(i, hx, hz, true);
-    }
-    this.pts.visible = mode !== 'none';
-    if (mode === 'none') return;
-    const n = mode === 'lucciole' ? 90 : mode === 'foglie' ? 110 : 70;
-    const P = this.pos;
-    for (let i = 0; i < PARTS; i++) {
-      const o = i * 3;
-      if (i >= n) {
-        P[o + 1] = -50;
-        continue;
-      }
-      const s = this.seed[i];
-      if (mode === 'lucciole') {
-        // le lucciole vagano piano a mezz'aria e si accendono a intermittenza
-        P[o] += Math.sin(t * 0.7 + s) * dt * 0.35;
-        P[o + 2] += Math.cos(t * 0.6 + s * 1.3) * dt * 0.35;
-        P[o + 1] = 0.35 + (s % 1.4) + Math.sin(t * 1.1 + s) * 0.25;
-        const blink = Math.max(0, Math.sin(t * (1.3 + (s % 1)) + s * 7));
-        const b = blink * blink;
-        this.col[o] = 0.75 * b;
-        this.col[o + 1] = 1.0 * b;
-        this.col[o + 2] = 0.3 * b;
-      } else {
-        // petali e foglie: cadono ondeggiando, girando su se stessi (il colore "lampeggia" col giro)
-        const v = this.vel;
-        P[o] += (v[o] + Math.sin(t * 1.7 + s) * 0.6) * dt;
-        P[o + 1] += v[o + 1] * dt;
-        P[o + 2] += (v[o + 2] + Math.cos(t * 1.3 + s) * 0.4) * dt;
-        const flip = 0.65 + 0.35 * Math.abs(Math.sin(t * 3 + s));
-        const base = mode === 'foglie' ? AUTUMN[Math.floor(s) % AUTUMN.length] : s % 2 < 1 ? BLOSSOM : TMP2.set('#ffffff');
-        this.col[o] = base.r * flip;
-        this.col[o + 1] = base.g * flip;
-        this.col[o + 2] = base.b * flip;
-        if (P[o + 1] < 0.02) this.respawn(i, hx, hz, false);
-      }
-      if (Math.abs(P[o] - hx) > 16 || Math.abs(P[o + 2] - hz) > 13) this.respawn(i, hx, hz, mode === 'lucciole');
-    }
-    (this.pts.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (this.pts.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
-  }
-
-  private respawn(i: number, hx: number, hz: number, anyHeight: boolean) {
-    const o = i * 3;
-    this.pos[o] = hx + (Math.random() - 0.5) * 28;
-    this.pos[o + 2] = hz + (Math.random() - 0.5) * 22;
-    this.pos[o + 1] = anyHeight ? Math.random() * 5 : 4 + Math.random() * 2.5;
-    this.vel[o] = 0.3 + Math.random() * 0.4;
-    this.vel[o + 1] = -(0.45 + Math.random() * 0.5);
-    this.vel[o + 2] = (Math.random() - 0.5) * 0.3;
+  /** Un pezzo per ogni materiale nuovo: li compila il giro di preparazione della vista. */
+  warmObjects(): THREE.Object3D[] {
+    return [...this.fogliame.warmObjects(), ...this.arredi.warmObjects()];
   }
 }
 
+export interface Passo {
+  id: number | string;
+  x: number;
+  z: number;
+  /** grandezza del piede (1 = una persona) */
+  s: number;
+}
+
+/** tetti: tutta la regione; il resto: fuori dalle botteghe aperte */
+const CANALE_R = new THREE.Vector2(1, 0);
+const CANALE_G = new THREE.Vector2(0, 1);
 const TMP = new THREE.Color();
-const TMP2 = new THREE.Color();
-
-function dotTex(): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 16;
-  const g = c.getContext('2d')!;
-  const gr = g.createRadialGradient(8, 8, 0, 8, 8, 8);
-  gr.addColorStop(0, 'rgba(255,255,255,1)');
-  gr.addColorStop(0.45, 'rgba(255,255,255,0.85)');
-  gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 16, 16);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+const TMPV = new THREE.Vector3();

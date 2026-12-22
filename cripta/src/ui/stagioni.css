@@ -1,0 +1,104 @@
+/* targhetta della stagione, accanto alla minimappa */
+.hud-mini { position: relative; display: flex; }
+.hud-season {
+  --sc: #ffd76a;
+  position: absolute;
+  top: 0;
+  right: calc(100% + 6px);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px 3px 4px;
+  font: inherit;
+  text-align: left;
+  color: var(--bone);
+  background: #0a0709d9;
+  border: 1px solid var(--bronze);
+  border-left: 3px solid var(--sc);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hud-season[hidden] { display: none; }
+.hud-season:active { transform: scale(0.95); }
+.hs-ic { flex: none; width: 24px; height: 24px; background: center / contain no-repeat; image-rendering: pixelated; }
+.hs-w { display: flex; flex-direction: column; line-height: 1.1; }
+.hs-w b { font-size: 0.72rem; font-weight: 700; color: var(--sc); }
+.hs-w small { font-size: 0.56rem; color: #d8ccb0; }
+/* giorno di festa: la targhetta si accende */
+.hud-season.festa { border-color: var(--sc); box-shadow: 0 0 10px color-mix(in srgb, var(--sc) 60%, transparent); }
+.hud-season.festa .hs-ic { animation: hs-festa 1.1s cubic-bezier(0.34, 1.56, 0.64, 1) infinite alternate; transform-origin: 50% 0; }
+@keyframes hs-festa { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+
+/* annuncio grande: la stagione che arriva, la festa che comincia */
+.hud-banner.big { white-space: normal; width: min(372px, 44vw); font-size: 1rem; text-shadow: none; }
+.ann {
+  --ac: #ffd76a;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px 8px 10px;
+  color: var(--bone);
+  background: linear-gradient(90deg, #0a0709f2, #171019f2 70%, #0a0709d9);
+  border-top: 2px solid var(--ac);
+  border-bottom: 2px solid var(--ac);
+  box-shadow: 0 0 26px color-mix(in srgb, var(--ac) 45%, transparent);
+  overflow: hidden;
+}
+.ann::after {
+  /* un lampo di luce attraversa il cartiglio appena compare */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--ac) 55%, #fff) 50%, transparent 65%);
+  opacity: 0;
+  animation: ann-luce 1.1s 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ann-luce { from { transform: translateX(-100%); opacity: 0.5; } to { transform: translateX(100%); opacity: 0; } }
+.ann-ic { flex: none; width: 48px; height: 48px; background: center / contain no-repeat; image-rendering: pixelated; animation: ann-ic 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes ann-ic { from { transform: scale(0.2) rotate(-120deg); opacity: 0; } }
+.ann-w { display: flex; flex-direction: column; gap: 1px; min-width: 0; text-align: left; }
+.ann-w b { font-family: var(--gothic); font-weight: 400; font-size: 1.6rem; line-height: 1; color: var(--ac); text-shadow: 2px 2px 0 #000; animation: ann-w 0.5s 0.12s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ann-w small { font-family: 'Pixelify Sans', sans-serif; font-size: 0.72rem; line-height: 1.2; color: #e8dcc0; animation: ann-w 0.5s 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes ann-w { from { transform: translateX(26px); opacity: 0; } }
+
+/* calendario: l'anno in quattro colonne, una casella per giorno */
+.cal-anno { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; flex: 1; min-height: 0; }
+.cal-st { --sc: #ffd76a; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; padding: 4px; background: #120e18; border: 1px solid #2c2438; border-top: 3px solid var(--sc); }
+.cal-st.ora { background: color-mix(in srgb, var(--sc) 14%, #120e18); }
+.cal-t { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 0.72rem; font-weight: 700; color: var(--sc); white-space: nowrap; }
+.cal-t i { width: 16px; height: 16px; background: center / contain no-repeat; image-rendering: pixelated; }
+.cal-g {
+  position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 3px 2px;
+  font: inherit; color: var(--text); background: #1b1524; border: 1px solid #342a44; cursor: pointer; overflow: hidden;
+}
+.cal-g img { width: 44px; height: 44px; image-rendering: pixelated; }
+.cal-g small { font-size: 0.6rem; line-height: 1.1; text-align: center; color: #b8ab90; }
+.cal-g b { font-size: 0.62rem; line-height: 1.1; text-align: center; color: #ffe6b0; }
+.cal-g.passato { opacity: 0.5; }
+.cal-g.festa { border-color: var(--fc); background: color-mix(in srgb, var(--fc) 18%, #1b1524); }
+.cal-g.oggi { box-shadow: inset 0 0 0 2px #ffd166; }
+.cal-g.on { background: #2f2542; border-color: #ffd166; }
+.cal-oggi { font-size: 0.56rem; font-weight: 700; color: #1a1210; background: #ffd166; padding: 0 5px; }
+.cal-q { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; font-size: 0.7rem; line-height: 1.25; }
+.cal-q dt { color: #b8ab90; }
+.cal-q dd { margin: 0; color: #f0e4c8; }
+.cal-panel .x-list { overflow: hidden; padding-right: 0; }
+.cal-panel .x-list, .board-panel .x-list:has(.cal-anno) { flex: 1.7; overflow: hidden; }
+@media (max-height: 440px) {
+  .ann-ic { width: 40px; height: 40px; }
+  .ann-w b { font-size: 1.35rem; }
+  .ann-w small { font-size: 0.66rem; }
+  .cal-g img { width: 36px; height: 36px; }
+  .cal-q { font-size: 0.66rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-season.festa .hs-ic, .ann::after, .ann-ic, .ann-w b, .ann-w small { animation: none; }
+}
+@media (max-width: 800px) {
+  .hud-banner.big { width: 268px; }
+  .ann { gap: 8px; padding: 5px 9px 6px 7px; }
+  .ann-ic { width: 32px; height: 32px; }
+  .ann-w b { font-size: 1.2rem; }
+  .ann-w small { font-size: 0.6rem; }
+}

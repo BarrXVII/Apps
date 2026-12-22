@@ -59,6 +59,45 @@ export const countBits = (m: number) => {
   return c;
 };
 
+// ───────────────────────── la corsa dei lumini (Notte del Ceppo) ─────────────────────────
+
+export const LUMINI_N = 9;
+/** quanto dura la torcia appena accesa e quanto la ravviva ogni lumino (secondi) */
+export const TORCIA_SECS = 26;
+export const TORCIA_PIU = 9;
+/** I lumini di neve di quest'anno: gli stessi per tutti e due. */
+export function luminiSpots(d: OverworldData, center: { x: number; y: number }, year: number) {
+  return villageSpots(d, center, 6007 * year + 5, LUMINI_N, 8, 27, 7);
+}
+
+/** La corsa: si passa accanto ai lumini prima che la torcia si spenga; ognuno la ravviva. */
+export class LuminiGame {
+  spots: { x: number; z: number; acceso: boolean }[];
+  torcia = TORCIA_SECS;
+  accesi = 0;
+  over = false;
+  constructor(d: OverworldData, center: { x: number; y: number }, year: number) {
+    this.spots = luminiSpots(d, center, year).map((s) => ({ x: s.x + 0.5, z: s.y + 0.5, acceso: false }));
+  }
+  get won() {
+    return this.accesi >= this.spots.length;
+  }
+  update(dt: number, hx: number, hz: number): { x: number; z: number }[] {
+    if (this.over) return [];
+    this.torcia -= dt;
+    const got: { x: number; z: number }[] = [];
+    for (const s of this.spots)
+      if (!s.acceso && Math.hypot(s.x - hx, s.z - hz) < 1.35) {
+        s.acceso = true;
+        this.accesi++;
+        this.torcia = Math.min(TORCIA_SECS + TORCIA_PIU, this.torcia + TORCIA_PIU);
+        got.push(s);
+      }
+    if (this.won || this.torcia <= 0) this.over = true;
+    return got;
+  }
+}
+
 /** La sfida di questa festa è già stata vinta quest'anno. */
 export function festaWon(p: Pick<Profile, 'feste'>, f: FestaDef, tempo: number): boolean {
   return (p.feste?.[festaKey(f, tempo)] ?? 0) >= 1;

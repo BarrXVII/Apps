@@ -335,6 +335,13 @@ Object.assign(DRAW, {
   },
   'zucca-intagliata': (px: Px) => pumpkin(px, true),
   'cioccolata-calda': (px: Px) => mug(px, '#6a3a1a', '#e8e0d0'),
+  'pan-speziato': (px: Px) => {
+    // stellina di pan speziato con la glassa
+    blob(px, [[1, 7, 8], [2, 7, 8], [3, 6, 9], [4, 6, 9], [5, 1, 14], [6, 2, 13], [7, 3, 12], [8, 4, 11], [9, 3, 12], [10, 3, 12], [11, 2, 13], [12, 2, 5], [13, 2, 4]], '#9a5a2a');
+    blob(px, [[12, 10, 13], [13, 11, 13]], '#9a5a2a');
+    for (const [x, y] of [[7, 3], [8, 5], [5, 6], [10, 6], [7, 8], [8, 8], [5, 10], [10, 10], [4, 11], [11, 11]]) px(x, y, '#fff4e0');
+    for (const [x, y] of [[7, 6], [6, 9], [9, 9]]) px(x, y, '#e0443a');
+  },
   'frittata-asparagi': (px: Px) => plate(px, '#f2d04a', '#4caf50'),
   anguria: (px: Px) => {
     blob(px, [[6, 2, 13], [7, 2, 13], [8, 3, 12], [9, 4, 11], [10, 5, 10], [11, 6, 9]], '#e8384f');

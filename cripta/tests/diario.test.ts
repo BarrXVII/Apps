@@ -66,7 +66,7 @@ describe('il diario si scrive da solo', () => {
     p.runs = 1;
     p.heroes = { [HEROES[0].id]: { level: 1, copies: 0, skins: ['base'], skin: 'base' } };
     p.team = [HEROES[0].id];
-    p.tempo = DAY_SECS * 8;
+    p.tempo = DAY_SECS * 3;
     aggiorna(p, { t: p.tempo });
     p.bosses.push('boss-ratto');
     recordBossWin(p, 'boss-ratto', 95, 0);
@@ -76,7 +76,7 @@ describe('il diario si scrive da solo', () => {
     expect(g.titolo).toBe('Vittoria: Re dei Ratti');
     expect(g.testo).toContain(HEROES[0].name);
     expect(g.testo).toContain('1:35');
-    expect(g.data).toBe('Estate, giorno 2 di 7 · anno 1');
+    expect(g.data).toBe('Estate, giorno 2 di 2 · anno 1');
     expect(g.sotto).toBe('Prati del Vespro · con Lia');
     for (let r = 1; r <= 7; r++) {
       recordBossWin(p, 'boss-ratto', 90, Math.min(5, r));
@@ -110,6 +110,7 @@ describe('il diario si scrive da solo', () => {
     const p = tutto();
     aggiorna(p, { t: 100 });
     for (const f of FESTE) annota(p, 'festa', [f.id, '2'], { t: 200 });
+    for (const s of ['primavera', 'estate', 'autunno', 'inverno']) annota(p, 'stagione', [s, '1'], { t: 1 });
     annota(p, 'barru-visto', [], { t: 1 });
     annota(p, 'insieme', ['Lia'], { t: 1 });
     annota(p, 'scambio', ['Lia', '1'], { t: 1 }, ['una mela', '3 monete']);
@@ -180,6 +181,6 @@ describe('diario e salvataggi', () => {
     expect(p.diario!.voci.length).toBe(MAX_VOCI);
     expect(chiavi(p)[0]).toBe('inizio:1');
     expect(chiavi(p).at(-1)).toBe(`scambio:Lia:${MAX_VOCI + 49}`);
-    expect(dataDi(0)).toBe('Primavera, giorno 1 di 7 · anno 1');
+    expect(dataDi(0)).toBe('Primavera, giorno 1 di 2 · anno 1');
   });
 });

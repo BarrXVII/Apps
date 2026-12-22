@@ -219,7 +219,7 @@ const LOOKS: Record<WeatherKind, Look> = {
   sereno: { rain: 0, flakes: 0, color: '#ffffff', size: 0.1, fall: 0, wind: 0, sway: 0, fogNear: 20, fogFar: 44, fogMix: 0, dim: 0 },
   pioggia: { rain: 0.75, flakes: 0, color: '#a8c4e8', size: 0.1, fall: 22, wind: 3, sway: 0, fogNear: 14, fogFar: 36, fogTint: '#5a6a7a', fogMix: 0.35, dim: 0.22 },
   temporale: { rain: 1, flakes: 0, color: '#b8d0f0', size: 0.1, fall: 28, wind: 6, sway: 0, fogNear: 10, fogFar: 30, fogTint: '#3a4452', fogMix: 0.55, dim: 0.4 },
-  neve: { rain: 0, flakes: 0.8, color: '#ffffff', size: 0.16, fall: 1.6, wind: 0.8, sway: 0.8, fogNear: 16, fogFar: 38, fogTint: '#d8e4f0', fogMix: 0.35, dim: 0.05 },
+  neve: { rain: 0, flakes: 0.8, color: '#ffffff', size: 0.16, fall: 1.6, wind: 0.8, sway: 0.8, fogNear: 21, fogFar: 46, fogTint: '#d8e4f0', fogMix: 0.35, dim: 0.05 },
   tormenta: { rain: 0, flakes: 1, color: '#f4f8ff', size: 0.14, fall: 3.5, wind: 11, sway: 1.2, fogNear: 8, fogFar: 27, fogTint: '#e0e8f2', fogMix: 0.6, dim: 0.15 },
   sabbia: { rain: 0, flakes: 1, color: '#e8c88a', size: 0.12, fall: 0.6, wind: 13, sway: 0.6, fogNear: 8, fogFar: 28, fogTint: '#c8a060', fogMix: 0.55, dim: 0.18 },
   spore: { rain: 0, flakes: 0.6, color: '#c8ff7a', size: 0.13, fall: -0.5, wind: 0.4, sway: 0.9, additive: true, fogNear: 14, fogFar: 36, fogTint: '#3a2a5a', fogMix: 0.3, dim: 0.1 },
