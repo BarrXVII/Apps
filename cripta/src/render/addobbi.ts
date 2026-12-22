@@ -5,7 +5,7 @@ import { VEDETTA_SIDE } from '../game/vedetta';
 import type { FestaId } from '../game/calendar';
 import { BANCO } from '../game/schedule';
 import { blocco, fattoMat, Forme, masso, ramo, tornito } from './forme';
-import { glowMat, glowTex } from './fxtex';
+import { glowMatMorbido as glowMat, glowTex } from './fxtex';
 
 /**
  * Gli addobbi che fanno capire da lontano che è festa: festoni alti che attraversano tutta la

@@ -481,7 +481,7 @@ export class GameView {
     const glowM = materialePixel(false), puffM = materialePixel(true);
     this.pMesh = new THREE.InstancedMesh(quadGeo(), glowM, MAX_PARTICLES);
     this.puffMesh = new THREE.InstancedMesh(quadGeo(), puffM, MAX_PARTICLES);
-    this.scene.onBeforeRender = (r) => misuraPixel(r as THREE.WebGLRenderer);
+    this.scene.onBeforeRender = (r, _s, cam) => misuraPixel(r as THREE.WebGLRenderer, cam);
     for (const pm of [this.pMesh, this.puffMesh]) {
       pm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       pm.setColorAt(0, new THREE.Color('#ffffff'));

@@ -11,7 +11,7 @@ import * as N from './natura';
 import { Semina } from './semina';
 import { materialeLiquido } from './acqua';
 import { tappeto } from './interni';
-import { glowMat as alonM, glowTex } from './fxtex';
+import { glowMatMorbido as alonM, glowTex } from './fxtex';
 import { costruisciTerreno, SFRANGIA, texRumore, texSuoli } from './terreno';
 import { buildStable } from './stalla';
 import { VEDETTA_SIDE } from '../game/vedetta';

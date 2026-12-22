@@ -32,7 +32,7 @@
  * `critico: true` lo fa d'oro. `ritardo` in secondi: per farlo cadere sul contatto della posa (recita.ts).
  */
 import * as THREE from 'three';
-import { PX, RETINO } from './grana';
+import { PX, PXO, RETINO } from './grana';
 
 export type TipoTaglio = 'taglio' | 'doppio' | 'giro' | 'verticale' | 'montante' | 'affondo' | 'artigli' | 'falce' | 'frusta';
 
@@ -199,7 +199,6 @@ void main() {
 const FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uRumore;
-uniform vec2 uPx;
 varying vec2 vUv;
 varying vec4 vForma;
 varying vec4 vTempo;
@@ -220,8 +219,7 @@ vec3 gradino(float i) {
   return c * 0.06 + vec3(0.008, 0.003, 0.02);
 }
 void main() {
-  vec2 cella = floor(gl_FragCoord.xy / uPx.x);
-  vec2 salto = (cella + 0.5) * uPx.x - gl_FragCoord.xy;
+  vec2 cella = quadretto(), salto = alCentro(cella);
   vec2 q = vUv + dFdx(vUv) * salto.x + dFdy(vUv) * salto.y;
   float retino = retino4(cella);
   float f = vForma.x, t = vTempo.x, u = q.x, v = q.y, pm = vMis.y, k = vMis.z;
@@ -396,7 +394,7 @@ export class Fendenti {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: { uOra: { value: 0 }, uRumore: { value: rumore() }, uPx: PX },
+      uniforms: { uOra: { value: 0 }, uRumore: { value: rumore() }, uPx: PX, uPxO: PXO },
       // opaco (il retino buca), ma in coda agli altri oggetti trasparenti
       transparent: true,
       depthWrite: false,
@@ -651,7 +649,7 @@ export class Fendenti {
 /** Materiale a pixel per le particelle: luce = dischetti a due gradini, sbuffo = nuvola con ombra e retino. */
 export function materialePixel(sbuffo: boolean): THREE.ShaderMaterial {
   const m = new THREE.ShaderMaterial({
-    uniforms: { uPx: PX },
+    uniforms: { uPx: PX, uPxO: PXO },
     vertexShader: /* glsl */ `
       uniform vec2 uPx;
       varying vec2 vUv;
@@ -669,13 +667,12 @@ export function materialePixel(sbuffo: boolean): THREE.ShaderMaterial {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec2 uPx;
       varying vec2 vUv;
       varying vec3 vCol;
       varying float vVivo;
       ${RETINO}
       void main() {
-        vec2 cella = floor(gl_FragCoord.xy / uPx.x), salto = (cella + 0.5) * uPx.x - gl_FragCoord.xy;
+        vec2 cella = quadretto(), salto = alCentro(cella);
         vec2 q = (vUv + dFdx(vUv) * salto.x + dFdy(vUv) * salto.y) * 1.3;
         float r = length(q);
         if (r > 1.0) discard;
