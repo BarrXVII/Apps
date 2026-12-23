@@ -107,7 +107,7 @@ export class Fight {
   }
   /** quanto corre il tempo: rallenta sul KO, accelera col modificatore Turbo */
   get rate() {
-    const s = this.s, turbo = this.o.mods.turbo ? 1.25 : 1;
+    const s = this.s, turbo = this.o.mods.turbo ? 1.15 : 0.9;
     if (s.phase === 'ko' && s.pt < 34) return 0.28;
     return turbo;
   }
@@ -425,7 +425,7 @@ export class Fight {
     const t = f.t, d = this.defs[f.i], ab = f.ab as AbilityId, el = d.elem, dir = f.dir;
     const say = (n: number, x = f.x, y = f.y, x2 = o.x, y2 = o.y) => this.ev.push({ t: 'cast', ab, n, x, y, x2, y2, who: f.i });
     const dx = (o.x - f.x) * dir, ady = Math.abs(o.y - f.y);
-    const body = (r: number, h: Hit) => { if (!f.ct && dx > -30 && dx < r && ady < 120) { const q = this.hit(f, o, { ability: true, el, ...h }, o.x - dir * 14, o.y - 100); if (q) f.ct = q; } };
+    const body = (r: number, h: Hit) => { if (!f.ct && dx > -30 && dx < r + 20 && ady < 120) { const q = this.hit(f, o, { ability: true, el, ...h }, o.x - dir * 14, o.y - 100); if (q) f.ct = q; } };
     let len = CLIPS[ABILITY[ab].clip].len - 6;
     switch (ab) {
       case 'pugnodrago':
@@ -499,7 +499,7 @@ export class Fight {
         if (t === 1) f.arm = Math.max(f.arm, 12);
         if (t >= 16 && t <= 21 && !f.ct) {
           f.vx = dir * 7;
-          if (dx > -20 && dx < 94 && ady < 60 && o.inv <= 0 && o.st !== 'terra' && o.hp > 0 && !o.arm) {
+          if (dx > -20 && dx < 128 && ady < 60 && o.inv <= 0 && o.st !== 'terra' && o.hp > 0 && !o.arm) {
             f.ct = 3; f.arm = 80; o.dir = -dir as 1 | -1; this.set(o, 'tenuto', 'tenuto', 5); o.stun = 999; say(1);
             this.set(f, 'cast', 'hammer', 6); f.ab = 'presa'; f.t = 200;
           }
@@ -548,7 +548,7 @@ export class Fight {
       const ry = f.y + j[limb === 'anN' || limb === 'anF' || limb === 'knN' ? 'hip' : 'chest'].y;
       for (const q of [1, 0.75, 0.5]) {
         const x = lerp(rx, tip.x, q) + f.dir * (q === 1 ? 6 : 0), y = lerp(ry, tip.y, q);
-        if (Math.abs(x - o.x) < w + 12 && y > o.y - h - 14 && y < o.y + 14) {
+        if (Math.abs(x - o.x) < w + 20 && y > o.y - h - 14 && y < o.y + 14) {
           const wp = f.wk && m.limb === 'arma' ? WEAPONS[f.wk] : null;
           const cx = clamp(tip.x, o.x - w, o.x + w), cy = clamp(tip.y, o.y - h + 8, o.y - 14);
           const r = this.hit(f, o, { dmg: m.dmg * (wp && !this.defs[f.i].blade ? wp.mul * 1.12 : 1), w: m.w, push: m.push, lift: m.lift, low: m.low, trip: m.trip, melee: true, el: m.w === 'h' && f.chain >= 3 ? this.defs[f.i].elem : undefined, wall: m.push > 10 }, cx, cy);
@@ -595,7 +595,7 @@ export class Fight {
       if (f) f.en = Math.min(100, f.en + h.dmg * 0.05);
       o.en = Math.min(100, o.en + h.dmg * 0.04);
       o.vx = dir * Math.min(9, h.push * 0.7 + 1.5);
-      s.stop = 3;
+      s.stop = 6;
       if (o.gd <= 0) {
         o.gd = 60; this.set(o, 'stord', 'stordito', 4); o.stun = 76; s.stop = 14;
         this.ev.push({ t: 'break', x, y, who: o.i });
@@ -617,7 +617,7 @@ export class Fight {
     if (f) { f.en = Math.min(100, f.en + h.dmg * (h.ability ? 0.05 : 0.13)); f.dealt += dmg; f.best = Math.max(f.best, o.cb); }
     o.en = Math.min(100, o.en + h.dmg * 0.085);
     this.ev.push({ t: 'hit', x, y, w: h.w, dir, el: h.el ?? '', who: o.i, big: !!h.big, arma: !!(f?.wk && h.melee), dmg });
-    s.stop = Math.max(s.stop, h.big ? 11 : h.w === 'h' ? 9 : h.w === 'm' ? 6 : 4);
+    s.stop = Math.max(s.stop, h.big ? 14 : h.w === 'h' ? 12 : h.w === 'm' ? 9 : 7);
     if (h.burn) o.burn = Math.max(o.burn, h.burn);
     if (h.poi) o.poi = Math.max(o.poi, h.poi);
     if (h.chill) o.chill = Math.max(o.chill, h.chill);
@@ -841,9 +841,9 @@ export class Fight {
   private bodies(f: Fr, g: Fr) {
     const solid = (q: Fr) => !['volo', 'terra', 'ko', 'tenuto', 'sup'].includes(q.st) && !(q.st === 'cast' && (q.ab === 'fulmineo' || q.ab === 'passo'));
     if (this.s.sup || !solid(f) || !solid(g) || Math.abs(f.y - g.y) > 110) return;
-    const min = 27 * (this.defs[0].build.bulk + this.defs[1].build.bulk), dx = g.x - f.x;
+    const min = Math.min(98, 48 * (this.defs[0].build.bulk + this.defs[1].build.bulk)), dx = g.x - f.x;
     if (Math.abs(dx) < min) {
-      const p = ((min - Math.abs(dx)) / 2) * 0.6, s = Math.sign(dx) || 1;
+      const p = ((min - Math.abs(dx)) / 2) * 0.85, s = Math.sign(dx) || 1;
       f.x = clamp(f.x - s * p, -WALL + 26, WALL - 26); g.x = clamp(g.x + s * p, -WALL + 26, WALL - 26);
     }
   }
