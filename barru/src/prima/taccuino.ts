@@ -1,5 +1,7 @@
 // Il Taccuino di Barrù (missioni, albero, zaino, armi, cataloghi, trofei) e i banchi dei mercanti:
 // carta, inchiostro e linguette. La pagina resta ferma: scorre solo l'elenco.
+import { COMBO } from './combo';
+import { PAESI, fama, grado } from './fama';
 import { h } from '../ui/dom';
 import { play } from '../audio';
 import type { Profile } from '../game/save';
@@ -19,8 +21,8 @@ import { acquista, compra, merce, vendi, type Venduta, type Voce } from './merca
 import { iconaSegno } from './segni';
 import { BELVEDERI, STRANEZZE } from './vita';
 
-export type Pagina = 'missioni' | 'albero' | 'zaino' | 'armi' | 'creature' | 'persone' | 'pesci' | 'luoghi' | 'trofei';
-const PAGINE: [Pagina, string][] = [['missioni', 'Missioni'], ['albero', 'Albero'], ['zaino', 'Zaino'], ['armi', 'Armi'], ['creature', 'Creature'], ['persone', 'Persone'], ['pesci', 'Pesci'], ['luoghi', 'Luoghi'], ['trofei', 'Trofei']];
+export type Pagina = 'missioni' | 'albero' | 'zaino' | 'armi' | 'creature' | 'persone' | 'pesci' | 'luoghi' | 'segni' | 'borghi' | 'trofei';
+const PAGINE: [Pagina, string][] = [['missioni', 'Missioni'], ['albero', 'Albero'], ['zaino', 'Zaino'], ['armi', 'Armi'], ['creature', 'Creature'], ['persone', 'Persone'], ['pesci', 'Pesci'], ['luoghi', 'Luoghi'], ['segni', 'Segni'], ['borghi', 'Borghi'], ['trofei', 'Trofei']];
 export interface TaccuinoHooks {
   salva(): void;
   segui(id: string): void;
@@ -157,6 +159,23 @@ export function taccuino(ui: HTMLElement, p: Profile, inizio: Pagina, k: Taccuin
       const f = FISH.find((v) => v.id === scelta) ?? FISH.find((v) => p.pesca[v.id] > 0) ?? FISH[0], n = p.pesca[f.id] ?? 0, o = ITEM_BY_ID[f.id];
       foglio(L.corpo, 'Pesci', `${FISH.filter((v) => p.pesca[v.id] > 0).length} su ${FISH.length}`, FISH.map((v) => casella(v === f, !p.pesca[v.id], itemIcon(v.id), ITEM_BY_ID[v.id].name, () => sc(v.id), p.pesca[v.id] ? h('em', null, `×${p.pesca[v.id]}`) : null)),
         h('div', { class: 'tq-s' }, img(itemIcon(f.id), n ? 'pix' : 'pix buia'), h('h3', null, n ? o.name : '???'), n ? h('p', { class: 'tq-nota' }, `Il più pesante: ${fmtKg(p.recordPesci?.[f.id] ?? 0)}`) : null, h('p', { class: 'tq-lore' }, n ? o.desc : `Vive qui: ${FISH_DEF[f.id].where}`)), 'griglia');
+    },
+    segni() {
+      const s = p.combo ?? [];
+      foglio(L.corpo, 'Segni combinati', `${s.length} su ${COMBO.length}`, [
+        h('p', { class: 'tq-nota' }, 'Fai un segno, poi subito un altro mentre il primo è ancora nell’aria.'),
+        ...COMBO.map((c) => {
+          const ok = s.includes(c.id), a = h('span'), b = h('span');
+          if (ok) (a.innerHTML = iconaSegno(c.a)), (b.innerHTML = iconaSegno(c.b));
+          return h('div', { class: `tq-voce${ok ? ' tq-combo' : ' ignota'}` }, ok ? a : null, ok ? h('b', null, '+') : null, ok ? b : null, h('div', null, h('b', null, ok ? c.name : '???'), h('p', null, ok ? c.desc : c.indizio)));
+        }),
+      ], null, 'voci');
+    },
+    borghi() {
+      foglio(L.corpo, 'Che si dice di te', p.scelta ? (p.scelta === 'tieni' ? 'Il Gigante della valle' : 'La valle senza nebbia') : '', PAESI.map((id) => {
+        const g = grado(p, id), f = Math.round(fama(p, id));
+        return h('div', { class: 'tq-voce' }, h('b', null, `${REGIONS[id as keyof typeof REGIONS].name}: ${g.nome}`), h('p', null, `${g.nota} · ${f > 0 ? '+' : ''}${f}`));
+      }), null, 'voci');
     },
     luoghi() {
       const s = p.sorprese ?? [], b = p.belvedere ?? [];

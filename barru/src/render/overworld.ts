@@ -159,6 +159,14 @@ export function avanzaOverworld(d: OverworldData, flame: (color: string) => THRE
 }
 
 /** Il mondo pronto (finisce qui, tutto insieme, quello che manca ancora). */
+/** La mappa è cambiata: si butta il mondo costruito, alla prossima si rifà. */
+export function dimenticaOverworld() {
+  cache?.scene.group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !m.geometry.userData.shared) m.geometry.dispose();
+  });
+  cache = null;
+}
 export function buildOverworld(d: OverworldData, flame: (color: string) => THREE.Mesh): OverworldScene {
   while (!avanzaOverworld(d, flame));
   return cache!.scene;

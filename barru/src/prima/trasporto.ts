@@ -11,8 +11,8 @@ import { mani } from './mani';
 import { occhi } from './occhi';
 
 export interface Cosa { tipo: Carico; g: THREE.Group; x: number; z: number; y: number; vx: number; vy: number; vz: number; vola: boolean; colpiti: Set<number>; missione?: string; casa?: [number, number]; giro: number }
-export const NOME: Record<Carico, string> = { barile: 'Barile', cassa: 'Cassa', botte: 'Botte' };
-const ALTO: Record<Carico, number> = { barile: 0.74, cassa: 0.6, botte: 0.92 };
+export const NOME: Record<Carico, string> = { barile: 'Barile', cassa: 'Cassa', botte: 'Botte', legna: 'Travi', pietre: 'Pietre' };
+const ALTO: Record<Carico, number> = { barile: 0.74, cassa: 0.6, botte: 0.92, legna: 0.36, pietre: 0.42 };
 
 export class Trasporto {
   cose: Cosa[] = [];
@@ -76,7 +76,7 @@ export class Trasporto {
     c.x = h.x + Math.sin(a) * 0.6;
     c.z = h.z + Math.cos(a) * 0.6;
     c.y = 1.05;
-    const v = c.tipo === 'botte' ? 8.5 : 10.5;
+    const v = c.tipo === 'botte' || c.tipo === 'pietre' ? 8.5 : 10.5;
     c.vx = Math.sin(a) * v * Math.cos(p);
     c.vz = Math.cos(a) * v * Math.cos(p);
     c.vy = 2.6 + Math.sin(p) * v * 0.8;

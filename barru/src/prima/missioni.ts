@@ -47,6 +47,7 @@ export class Missioni {
   /** Dove porta il passo di adesso (uccidi e raccogli li cerca main.ts). */
   meta(s: Passo): P | null {
     if (s.k === 'vai' || s.k === 'usa' || s.k === 'difendi') return s.k === 'usa' ? spotPos(this.host.map, s.luogo) : this.luogo(s.luogo);
+    if (s.k === 'boss' && !LAIRS[s.nemico]) return this.luogo('menhir');
     if (s.k === 'boss') return { x: LAIRS[s.nemico].x + 0.5, z: LAIRS[s.nemico].y + 0.5 };
     if (s.k === 'parla') {
       const n = this.host.map.npcs.find((m) => m.id === s.npc);

@@ -428,9 +428,13 @@ export type Passo = { label: string; /** cosa pensa Barrù appena finito il pass
   | { k: 'scorta'; npc: string; a: string; agguati: string[][] }
   /** cose che si fanno: vendere, comprare, svegliare una pietra, viaggiare, pescare… */
   | { k: 'evento'; tipo: Evento; id?: string; n: number }
+  /** un pezzo di storia che si gioca in un altro momento (prima/ricordi.ts) */
+  | { k: 'vivi'; ricordo: 'notte' | 'disastro' }
+  /** la domanda finale della Voce */
+  | { k: 'scelta' }
 );
-export type Carico = 'barile' | 'cassa' | 'botte';
-export type Evento = 'compra' | 'vendi' | 'pietra' | 'viaggio' | 'pesca' | 'segno' | 'abilita' | 'accarezza';
+export type Carico = 'barile' | 'cassa' | 'botte' | 'legna' | 'pietre';
+export type Evento = 'compra' | 'vendi' | 'pietra' | 'viaggio' | 'pesca' | 'segno' | 'abilita' | 'accarezza' | 'gigante' | 'casa' | 'notte' | 'combo' | 'ares';
 
 export interface Reward {
   xp: number;

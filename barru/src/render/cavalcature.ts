@@ -270,9 +270,9 @@ function destriero(x: Pezzi) {
 
 // ───────────────────────── lupo gigante ─────────────────────────
 
-function lupo(x: Pezzi) {
+function lupo(x: Pezzi, ares = false) {
   const { k, body, collo, testa } = x;
-  const C = '#76839a', DK = '#3a4257', LT = '#b9c4d2', BL = '#e8ecf0', EYE = '#ffc53a';
+  const [C, DK, LT, BL, EYE] = ares ? ['#262a36', '#12141c', '#3a4258', '#4a5874', '#6ad0ff'] : ['#76839a', '#3a4257', '#b9c4d2', '#e8ecf0', '#ffc53a'];
   const rows: Riga[] = [[-0.7, 0.8, 0.07, 0.09, 0.85], [-0.6, 0.83, 0.165, 0.19, 0.95], [-0.42, 0.84, 0.195, 0.215, 1], [-0.15, 0.82, 0.19, 0.2, 1], [0.1, 0.81, 0.225, 0.25, 1.03], [0.32, 0.84, 0.24, 0.27, 1.05], [0.48, 0.9, 0.19, 0.22, 1.05], [0.58, 0.95, 0.12, 0.15, 1.02]];
   const sul = pelle(rows);
   body.add(k.loft(rows.map(([z, y, w, d, l]) => ({ p: [0, y, z] as V3, w, d, l })), C, undefined, { seg: 13 }));
@@ -440,7 +440,7 @@ function cervo(x: Pezzi) {
   return { morso, criniera, coda, sella: v3(0, 1.165, -0.09), larga: 0.215, perno: 0.95, altezza: 2.25, peso: 0.85, zampe: [zampaDi(k, { ...bk, x: -0.115 }, 0), zampaDi(k, { ...bk, x: 0.115 }, 1), zampaDi(k, { ...fr, x: -0.11 }, 2), zampaDi(k, { ...fr, x: 0.11 }, 3)], faville };
 }
 
-const FATTE: Record<MountId, (x: Pezzi) => Omit<MountRig, 'id' | 'root' | 'body' | 'collo' | 'testa' | 'mats'>> = { destriero, lupo, cinghiale, cervo };
+const FATTE: Record<MountId, (x: Pezzi) => Omit<MountRig, 'id' | 'root' | 'body' | 'collo' | 'testa' | 'mats'>> = { destriero, lupo, cinghiale, cervo, ares: (x) => lupo(x, true) };
 
 /**
  * Costruisce la cavalcatura. `ferma` = quelle in mostra nella stalla: le zampe si fondono col busto,

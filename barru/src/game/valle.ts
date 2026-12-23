@@ -29,11 +29,13 @@ export const BORGHI: Borgo[] = [
   { id: 'santacroce', x: 40, y: 132, r: 18, anelli: [3, 6], stati: ['rotta', 'vuota', 'rotta'], muro: ['pietra', 'pietra', 'graticcio'] },
   { id: 'borgobrace', x: 226, y: 86, r: 25, anelli: [6, 11], stati: ['bruciata', 'bruciata', 'bruciata', 'rotta'], muro: ['pietra', 'legno'] },
   { id: 'fontescura', x: 34, y: 48, r: 14, anelli: [6], stati: ['vuota', 'vuota', 'rotta'], muro: ['graticcio', 'legno', 'pietra'] },
+  // il borgo che non ricorda nessuno: le case sono intere, gli abitanti no
+  { id: 'malanome', x: 238, y: 216, r: 13, anelli: [7], stati: ['vuota'], muro: ['pietra', 'graticcio'] },
 ];
 const B = Object.fromEntries(BORGHI.map((b) => [b.id, b])) as Record<string, Borgo>;
 export const TOLLO = B.tollo;
 /** gli abitanti di questi borghi stanno al sicuro: niente mostri a ridosso */
-const VIVI = ['tollo', 'mulini'];
+const VIVI = ['tollo', 'mulini', 'malanome'];
 /** dov'è in agguato ogni boss */
 export const TANE: Record<string, { x: number; y: number; region: RegionId }> = {
   'boss-ratto': { x: 42, y: 242, region: 'valchiara' },
@@ -44,7 +46,7 @@ export const TANE: Record<string, { x: number; y: number; region: RegionId }> = 
   'boss-ragno': { x: 24, y: 82, region: 'bosco' },
 };
 /** le strade: chi è collegato con chi */
-const VIE: [string, string][] = [['tollo', 'mulini'], ['tollo', 'valchiara'], ['mulini', 'cadelponte'], ['valchiara', 'santacroce'], ['santacroce', 'fontescura'], ['cadelponte', 'borgobrace']];
+const VIE: [string, string][] = [['tollo', 'mulini'], ['tollo', 'valchiara'], ['mulini', 'cadelponte'], ['valchiara', 'santacroce'], ['santacroce', 'fontescura'], ['cadelponte', 'borgobrace'], ['mulini', 'malanome']];
 
 /** Sposta tutto ciò che ha coordinate (x, y e affini) di (dx, dy). */
 function sposta<T>(v: T, dx: number, dy: number, visti = new Set<unknown>()): T {
@@ -339,7 +341,8 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
   for (const p of PERSONE) {
     const b = B[p.paese];
     if (!b) continue;
-    const q = p.dove === 'stagno' ? sbirciaLibero(133, 270, 1.6) : sbirciaLibero(b.x + (p.dove[0] as number), b.y + (p.dove[1] as number), 1.6);
+    const campo0 = landmarks.find((l) => l.id === 'accampamento')!;
+    const q = p.dove === 'stagno' ? sbirciaLibero(133, 270, 1.6) : p.dove === 'accampamento' ? sbirciaLibero(campo0.x + Math.round(Math.cos(PERSONE.indexOf(p) * 1.26) * 4), campo0.y + Math.round(Math.sin(PERSONE.indexOf(p) * 1.26) * 4), 1.6) : sbirciaLibero(b.x + (p.dove[0] as number), b.y + (p.dove[1] as number), 1.6);
     npcs.push({ id: p.id, ...q, face: p.dove === 'stagno' ? Math.PI / 2 : Math.atan2(b.x - q.x, b.y - q.y) });
   }
 

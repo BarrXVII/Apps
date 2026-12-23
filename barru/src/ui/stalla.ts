@@ -15,7 +15,7 @@ export interface StallaHooks {
 }
 
 /** barre a tacche: 1-5 */
-const PREGI: Record<MountId, [vel: number, agile: number, salda: number]> = { destriero: [3, 3, 3], lupo: [4, 5, 2], cinghiale: [2, 2, 5], cervo: [5, 4, 2] };
+const PREGI: Record<MountId, [vel: number, agile: number, salda: number]> = { destriero: [3, 3, 3], lupo: [4, 5, 2], cinghiale: [2, 2, 5], cervo: [5, 4, 2], ares: [5, 5, 4] };
 
 export function stallaDialog(parent: HTMLElement, p: Profile, hooks: StallaHooks) {
   let sel: MountId = mountInUse(p) ?? 'destriero';

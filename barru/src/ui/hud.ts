@@ -1066,7 +1066,7 @@ export class Hud {
         const b = right.getBoundingClientRect();
         if (a.left < b.right && a.right > b.left && a.top < b.bottom + 4 && a.bottom > b.top) this.sprintBtn.classList.add('low');
       }
-      const els = [this.plate, this.questEl, this.blessEl, this.bossWrap, this.useBtn, ...Array.from(this.el.querySelectorAll<HTMLElement>('.hud-right > *')), this.seasonEl, this.el.querySelector('.hud-team'), ...Array.from(this.el.querySelectorAll<HTMLElement>('.hud-abilities > *'))];
+      const els = [document.querySelector<HTMLElement>('.bx-missione'), this.plate, this.questEl, this.blessEl, this.bossWrap, this.useBtn, ...Array.from(this.el.querySelectorAll<HTMLElement>('.hud-right > *')), this.seasonEl, this.el.querySelector('.hud-team'), ...Array.from(this.el.querySelectorAll<HTMLElement>('.hud-abilities > *'))];
       this.fixed = els.filter(vis).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       // in due: gli avvisi grandi girano al largo dei nomi sopra i due eroi
       const placed = [...this.fixed, ...Array.from(document.querySelectorAll<HTMLElement>('.coop-tag')).filter(vis).map((e) => e.getBoundingClientRect())];

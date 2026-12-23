@@ -375,6 +375,7 @@ export const BOSS_INTROS: Record<string, BossIntro> = {
   'boss-ares': { title: 'Ares', epithet: 'il Gatto di Brace', line: 'Mrrraaaow… ROOOAR!', color: '#ffb347' },
   'boss-custode': { title: 'Ottone', epithet: 'il Guardiano senza Chiave', line: 'CHI VA LÀ. FORNIRE LA CHIAVE.', color: '#8fe8ff' },
   'boss-barru': { title: 'Barrù', epithet: 'il Gigante delle Nebbie', line: 'Ma che vuoi? Ma chi ti conosce? Vieni qua, vieni!', color: '#cfd8e3' },
+  'boss-voce': { title: 'La Voce', epithet: 'Quella che ti dà ragione', line: 'Hai visto? Senza di me sei solo uno grande e grosso che chiede scusa.', color: '#dff0ff' },
   'boss-vigilio': { title: 'Vigilio', epithet: 'il Re Senza Sepolcro', line: 'Grazie per aver spezzato le mie catene. Ora inginocchiati.', color: '#7dffcf' },
 };
 
@@ -437,6 +438,7 @@ export const REGION_MOOD: Record<RegionId, string> = {
   mulini: 'aperto',
   tollo: 'aperto',
   fontescura: 'strano',
+  malanome: 'strano',
 };
 
 // ───────────────────────── la Cripta sotto il villaggio ─────────────────────────

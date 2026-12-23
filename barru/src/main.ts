@@ -1,7 +1,12 @@
+import { RIFIUTO, chiuso as portaChiusa, fama, muta } from "./prima/fama";
+import { Secondo } from "./prima/secondo";
+import { sistemaTollo } from "./prima/tollo";
 import { benvenuto, primaSquadra } from "./prima/avvio";
 import { Vita } from "./prima/vita";
 import { Pesca } from "./prima/pesca";
-import { arti } from "./prima/arti";
+import { Arti, arti } from "./prima/arti";
+/** le magie di chi si è unito, lanciate qui da chi ospita */
+const artiAmico = new Arti();
 import { bottega, taccuino, type Pagina } from "./prima/taccuino";
 import { Cruscotto } from "./prima/cruscotto";
 import { armaInMostra, trovata } from "./prima/trovata";
@@ -860,6 +865,7 @@ const SOTTOTITOLI: Partial<Record<RegionId, string>> = {
   santacroce: "Qui i morti non stanno fermi",
   borgobrace: "Bruciato da fuori verso dentro",
   fontescura: "Ventidue banchi vuoti",
+  malanome: "Il borgo che nessuno nomina",
 };
 /** le scene aspettano che la luce del viaggio si spenga */
 let arrivoDopo = 0;
@@ -993,7 +999,9 @@ function teamChanged() {
 function teamSlots() {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return makeSlot(id, vigore(profile.fame), o.skin, o.skill, {
+    // chi si unisce è Isotta anche ai propri occhi: spada, scudo e divisa sue
+    const isotta = id === "barru" && coop?.role === "guest";
+    return makeSlot(isotta ? "isotta" : id, vigore(profile.fame), isotta ? "base" : o.skin, o.skill, {
       skill2: o.skill2,
       grimoire: profile.grimoire,
       fame: profile.fame,
@@ -1055,8 +1063,9 @@ function goLandscape() {
  * sotto una schermata di caricamento, a pezzetti (lo schermo non si blocca mai).
  */
 let entrando = false;
-async function entra(parti: () => void) {
+async function entra(parti: () => void, voce?: string) {
   if (entrando || world) return;
+  if (sistemaTollo(MAP, profile)) view.rifai();
   fixTeam(profile);
   if (!profile.team.length) return;
   // (lo schermo intero va chiesto subito: il browser lo concede solo durante il tocco)
@@ -1064,12 +1073,12 @@ async function entra(parti: () => void) {
   entrando = true;
   const giro = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
   const c = caricamento();
-  c.passo(view.prepK, view.prepVoce);
+  c.passo(voce ? 0 : view.prepK, voce ?? view.prepVoce);
   await giro();
   await giro();
   try {
     while (!view.prepara(MAP, 40)) {
-      c.passo(view.prepK, view.prepVoce);
+      c.passo(view.prepK, voce ?? view.prepVoce);
       await giro();
     }
     c.passo(1, "Si parte");
@@ -1172,7 +1181,72 @@ const vita = () =>
     arma: (id) => grantWeapon(ARMA_BY_ID[id]),
     salva: () => saveWorld(),
     compagno: () => petChanged(),
+    due,
   }));
+let dueObj: Secondo | null = null;
+/** il secondo atto: Gigante, ricordi, case da rifare, notti di nebbia, memoria dei borghi */
+const due = () =>
+  (dueObj ??= new Secondo({
+    profile, map: MAP, view, ui, vita,
+    world: () => world,
+    luogo: (id) => (MAP.npcs.some((n) => n.id === id) ? npcPos(id) : missioni().luogo(id)),
+    news: questNews,
+    flash: (t, c) => hud.flash(t, c ?? ""),
+    toast,
+    salva: () => saveWorld(),
+    tempo: (v) => {
+      profile.tempo = v;
+      resetCalendar();
+      isNight = daylight(dayPhase()) < 0.3;
+      if (world) world.nightBoost = isNight ? NIGHT_BOOST : 1;
+      weatherReg = null;
+      skyTick();
+    },
+    giorno: () => calendarAt(worldTempo()).day,
+    notte: () => isNight,
+    rifai: rifaiMondo,
+    chiedi: (titolo, testo, scelte, fatto) => {
+      modal = true;
+      freezeInput();
+      hud.hideHint();
+      const npc = { ...NPCS.ines, name: titolo, title: "Con la tua faccia" };
+      dialogueBox(ui, { npc, text: testo, choices: scelte.map((s) => ({ kind: "storia", id: s.id, label: `${s.label} (${s.nota})` })) } as Parameters<typeof dialogueBox>[1], (c) => {
+        modal = false;
+        fatto((c as { id: string }).id);
+      });
+    },
+    ares: () => petChanged(),
+    arti: () => (arti.sapute = artiDi(profile)),
+    ospite: () => coop?.role === "guest",
+  }));
+segni.ordine = () => dueObj?.ordina() ?? null;
+segni.combinato = (c) => {
+  const l = (profile.combo ??= []);
+  if (!l.includes(c.id)) {
+    l.push(c.id);
+    toast(`Combinazione scoperta: ${c.name}`, 4, c.color);
+    play("altare");
+  }
+  profile.stat.combo = (profile.stat.combo ?? 0) + 1;
+  vita().evento("combo", c.id);
+};
+/** Le case di Tollo sono cambiate: si smonta il mondo e si rimonta sotto la schermata di caricamento. */
+function rifaiMondo(voce: string, dopo: () => void) {
+  if (outside) exitHouse();
+  saveWorld();
+  sistemaTollo(MAP, profile);
+  dueObj?.via();
+  setAmbience(null);
+  hud.detach();
+  world = null;
+  run = null;
+  modal = paused = false;
+  view.rifai();
+  void entra(() => {
+    startWorld();
+    dopo();
+  }, voce);
+}
 let pescaObj: Pesca | null = null;
 const lenza = () =>
   (pescaObj ??= new Pesca({
@@ -1200,7 +1274,7 @@ segni.riuscito = () => {
   profile.stat.segni = (profile.stat.segni ?? 0) + 1;
   vita().evento("segno");
 };
-segni.vietato = () => (vitaObj?.pieneMani ? "Hai le mani piene" : pescaObj?.attiva ? "Hai in mano la canna" : null);
+segni.vietato = () => (dueObj?.gigante ? "Le mani sono troppo grandi" : vitaObj?.pieneMani ? "Hai le mani piene" : pescaObj?.attiva ? "Hai in mano la canna" : null);
 
 /** Il Taccuino di Barrù, aperto a una pagina. */
 function apriTaccuino(p: Pagina) {
@@ -1237,6 +1311,10 @@ function apriTaccuino(p: Pagina) {
 /** Il banco di un mercante. */
 function apriBanco(id: string) {
   if (!world || !run || modal) return;
+  if (portaChiusa(profile, PERSONA[id].paese)) {
+    toast(RIFIUTO[Math.floor(Math.random() * RIFIUTO.length)], 4, "#ff9a8a");
+    return;
+  }
   saveWorld();
   modal = true;
   freezeInput();
@@ -1293,6 +1371,7 @@ function leaveWorld(tieniCoop = false) {
   if (!tieniCoop) endCoop();
   setAmbience(null);
   hud.detach();
+  dueObj?.via();
   world = null;
   run = null;
   modal = false;
@@ -1433,6 +1512,7 @@ function openTalk(id: string) {
       const q = QUEST_BY_ID[c.quest];
       const r = turnIn(profile, c.quest);
       if (!r) return;
+      if (PERSONA[id]) muta(profile, PERSONA[id].paese, 12);
       if (q.reward.potions)
         run.potions = Math.min(MAX_POTIONS, run.potions + q.reward.potions);
       if (profile.track === c.quest) delete profile.track;
@@ -3451,6 +3531,8 @@ function rollWeather(r: RegionId): WeatherKind {
           : x < 0.9
             ? "pioggia"
             : "temporale";
+    case "malanome":
+      return x < 0.6 ? "nebbia" : "sereno";
     case "fontescura":
     case "palude":
       return x < 0.3 ? "sereno" : x < 0.7 ? "nebbia" : "pioggia";
@@ -3512,7 +3594,7 @@ function skyTick() {
   // si ritira a sorte (pioggia e nebbia si accendevano e spegnevano a ogni passo)
   let cur = weatherOf.get(r);
   // la mattina del cambio e il giorno della festa il cielo fa la sua parte; poi si torna al caso
-  const vuole = seasonSky(r);
+  const vuole = dueObj?.nebbia ? "nebbia" : seasonSky(r);
   if (vuole && cur?.kind !== vuole) weatherOf.set(r, (cur = { kind: vuole, until: clock + 45 }));
   if (!cur || clock > cur.until) {
     cur = {
@@ -4491,6 +4573,9 @@ function petNear(): Unit | null {
     )
   )
     return null;
+  // si accarezza solo se lo si guarda
+  const verso = Math.atan2(pet.x - h.x, pet.z - h.z) - occhi.yaw;
+  if (Math.cos(verso) < 0.75) return null;
   return Math.hypot(pet.x - h.x, pet.z - h.z) < 2 ? pet : null;
 }
 
@@ -4881,7 +4966,9 @@ function worldTick(dt: number) {
     }
     return;
   }
+  arti.remoto = coop?.role === "guest" ? (tecnica, name, forza) => coop?.link.send({ t: "arte", tecnica, name, forza }) : null;
   arti.passo(world, dt);
+  if (coop?.role === "host") p2World()?.daP2(() => artiAmico.passo(p2World()!, dt));
   // la lenza in acqua: il tasto serve solo a lei
   if (lenza().attiva) {
     if (world.input.use) (world.input.use = false), lenza().usa();
@@ -4890,8 +4977,15 @@ function worldTick(dt: number) {
     nearPet = null;
     return;
   }
+  due().tick(world, dt);
+  if (!world || scena.attiva) return;
   vita().tick(world, dt);
-  if (scena.attiva) return;
+  if (!world || scena.attiva) return;
+  // da Gigante non si parla e non si tocca niente
+  if (due().gigante) {
+    nearNpc = nearPet = null;
+    fishHere = false;
+  } else {
   // parlare ha la precedenza sull'oggetto vicino
   let best: string | null = null;
   let bd = 2.2;
@@ -4970,6 +5064,7 @@ function worldTick(dt: number) {
     world.input.use = false;
     lenza().parti(world);
     return;
+  }
   }
   if (!outside) missioni().tick(world, dt);
   tickT += dt;
@@ -5090,6 +5185,17 @@ function hudInfo() {
     if (quest) quest.angle = null;
   }
   const r = REGIONS[region ?? "villaggio"];
+  // con un boss già lì la colonna di luce lo coprirebbe
+  const g = view.questGoal;
+  if (g && world!.units.some((u) => u.defId?.startsWith("boss-") && !u.dead && Math.hypot(u.x - g.x, u.z - g.z) < 9)) view.questGoal = null;
+  // nei ricordi la riga della missione la scrive chi racconta
+  const riga = dueObj?.riga;
+  if (riga) {
+    const m = dueObj!.arrivo;
+    target = m ?? null;
+    view.questGoal = m ? { x: m.x, z: m.z, ready: false, icon: "★", title: riga.title } : null;
+    quest = { ...riga, ready: false, angle: null, dist: m ? Math.hypot(m.x - world!.hero.x, m.z - world!.hero.z) : 0 };
+  }
   return {
     coins: profile.coins,
     region: tower || guestTower
@@ -5192,6 +5298,9 @@ function pauseMenu() {
     {
       titolo: "Partita",
       voci: [
+        coop
+          ? { icona: "⚭", nome: "Lascia", sotto: "si torna da soli", fai: via(() => leaveWorld()) }
+          : { icona: "⚭", nome: "In due", sotto: "invita qualcuno", fai: via(() => openCoop()) },
         { icona: "💾", nome: "Salvataggi", sotto: "tre slot", fai: via(() => openSaves()) },
         { icona: "⚙", nome: "Opzioni", sotto: "come si gioca", fai: via(() => openOptions()) },
         {
@@ -5452,6 +5561,7 @@ function handleEvents(events: GameEvent[]) {
       if (Math.random() < (e.boss || e.elite ? 1 : 0.2)) vita().trova(gingillo(Math.random, e.boss ? 1 : 0));
       forgia().onKill(e);
       paese().onKill(e);
+      if (e.region && fama(profile, e.region) < 40) muta(profile, e.region, 0.5);
       const atNight = isNight && !outside;
       if (atNight) profile.stat.notte = (profile.stat.notte ?? 0) + 1;
       daily({
@@ -5481,7 +5591,7 @@ function handleEvents(events: GameEvent[]) {
           const s = nuovo[nuovo.length - 1];
           setTimeout(() => toast(s.n === 1 ? "Al villaggio, nel pozzo dei Fondatori, si è aperta una scala" : `Sotto il villaggio si è aperto un altro piano: ${s.name}`, 6, s.color), 7000);
         }
-        setTimeout(() => (hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult"), play("vittoria")), durata(MORTE_BOSS) * 1000 + 300);
+        setTimeout(() => (hud.flash(`${ENEMY_BY_ID[e.defId].name}: vittoria!`, "ult"), play("vittoria")), durata(MORTE_BOSS) * 1000 + 300);
         const caduto = world.caduto?.defId === e.defId ? world.caduto : null;
         if (caduto && !world.units.includes(caduto)) world.units.push(caduto);
         if (caduto && !world.hero.dead && !coop) scena.parti(MORTE_BOSS, { rivale: caduto, fine: saveWorld });
@@ -5608,10 +5718,12 @@ function askResync() {
 function mySpecs(): SlotSpec[] {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
+    // chi si unisce è Isotta: stessa forza, un'altra persona accanto a Barrù
+    const isotta = id === "barru" && coop?.role === "guest";
     return {
-      id,
+      id: isotta ? "isotta" : id,
       level: o.level,
-      skin: o.skin,
+      skin: isotta ? "base" : o.skin,
       skill: o.skill,
       skill2: o.skill2,
       arma: armaKey(profile, o.arma),
@@ -6096,6 +6208,9 @@ function onHostMsg(m: Msg) {
     if (typeof n.barca === "string") i.barca = n.barca.slice(0, 60);
     i.sella = n.sella ?? i.sella;
     if (n.swap !== null) i.swap = n.swap;
+  } else if (m.t === "arte" && p2World()) {
+    const w = p2World()!;
+    w.daP2(() => artiAmico.perAmico(w, String(m.tecnica), String(m.name), Number(m.forza)));
   } else if (m.t === "duello") {
     const w = p2World();
     const why = w && w === world ? w.startDuel() : "Per il duello dovete essere nello stesso posto";
@@ -6907,6 +7022,7 @@ requestAnimationFrame(loop);
 // Per i test nel browser
 Object.assign(window, {
   __cripta: {
+    get due() { return due(); },
     get vita() { return vita(); },
     get pesca() { return lenza(); },
     arti,

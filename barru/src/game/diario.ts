@@ -128,6 +128,7 @@ const RIGA_SELLA: Record<MountId, string> = {
   lupo: 'Brina mi ha guardato negli occhi a lungo. Poi ha abbassato la testa, e ho capito che potevo salire.',
   cinghiale: 'Macigno pesa più di me e di tutta la squadra messa insieme. Non chiede permesso, e nemmeno io.',
   cervo: 'Un cervo color della luna mi ha scelto. Non l’ho comprato: mi aspettava, Chiaraluna.',
+  ares: 'Oggi Ares si è abbassato e ha aspettato. Ci ho messo un po’ a capire che dovevo salire.',
 };
 /** Una riga per ogni regione, quando se ne sveglia la pietra del viaggio. */
 const RIGA_PIETRA: Partial<Record<RegionId, string>> = {

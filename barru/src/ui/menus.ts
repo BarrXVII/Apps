@@ -74,6 +74,7 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
         'nav',
         { class: 'cop-voci' },
         h('button', { class: 'hub-play', type: 'button', onclick: play1 }, p.pos ? 'Continua' : 'Inizia', h('small', null, p.pos ? `Livello ${p.fame}` : 'Tre giorni dopo')),
+        h('button', { type: 'button', onclick: () => (play('tap'), app.coop()) }, 'Gioca in due'),
         h('button', { type: 'button', onclick: () => (play('tap'), app.saves()) }, 'Salvataggi'),
         h('button', { type: 'button', onclick: () => (play('tap'), app.options()) }, 'Opzioni'),
       ),

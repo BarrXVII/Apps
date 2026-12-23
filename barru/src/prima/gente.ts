@@ -140,6 +140,28 @@ P('ombretta', 'Ombretta', 'Mercante di nebbia', 'fontescura', [6, -5], L('mira',
   ['La merce non è rubata. È… avanzata.', 'Non chiedermi se sono viva. È scortese, e non sono sicura.'],
   'Nessuno a Fontescura ricorda di averla mai avuta come vicina. Il suo banco c’è solo quando c’è la nebbia, cioè sempre. Accetta monete, gingilli e, una volta, un nome.', 'armi');
 
+// ───────────── Malanome, che nessuno nomina ─────────────
+P('ines', 'Ines', 'Chi c’era prima di te', 'malanome', [2, 5], L('mira', 'velo' as never, '#7a8490', '#3a424c', '#dfe8ee', '#cdbcb0', 'lunghi', '#e6e8ea', ['rughe', 'cicatrice'], ['mantello']),
+  ['Dillo ancora. Il nome. …Ines. Suona meglio quando lo dice un altro.', 'Cent’anni sono pochi, se non li conta nessuno.', 'Ero alta come il campanile. Adesso non arrivo allo scaffale.'],
+  'Fece il patto cent’anni prima di Barrù, per salvare Malanome. Ci riuscì. Poi il paese ebbe paura e smise di dire il suo nome, e il paese stesso svanì dalle carte. Ogni mattina lo riscrive sul muro: l’inchiostro dura un giorno.');
+
+// ───────────── i profughi: tornano a Tollo quando la loro casa è in piedi ─────────────
+P('amelia', 'Amelia', 'Fornaia senza forno', 'tollo', 'accampamento', L('nina', 'nessuno', '#c07a4a', '#5a3424', '#f0dcb0', '#c89070', 'chignon', '#6a3a22', ['lentiggini', 'dolce']),
+  ['Il pane si fa anche su una pietra. Viene brutto, ma viene.', 'A Valchiara avevo il forno più grande della valle. Adesso ho una padella.'],
+  'Il forno di Valchiara era suo. Quella sera era andata a prendere la legna. Quando perde la pazienza impasta, e nell’accampamento c’è sempre pane.', 'locanda');
+P('berto', 'Berto', 'Carpentiere', 'tollo', 'accampamento', L('bruno', 'bandana', '#5a7a8a', '#2a3a44', '#d8c090', '#b87a54', 'corti', '#2a1a14', ['baffi'], ['borsa']),
+  ['Misura due volte, taglia una. Piangi zero.', 'Mi gira la testa in alto. Faccio il carpentiere. Sì, lo so.'],
+  'Soffre di vertigini e costruisce tetti. Dice che è per questo che i suoi non cadono: li fa stando con la pancia attaccata alle travi.');
+P('sofia', 'Sofia', 'Erborista', 'tollo', 'accampamento', L('nina', 'cappuccio', '#5a8a5a', '#2a4430', '#e8e0b0', '#a87050', 'ricci', '#1a1210', ['dolce']),
+  ['Questa fa bene al cuore. Quest’altra lo ferma. Ho scritto quale, da qualche parte.', 'Vera dice che le ho rubato il mestiere. Ha ragione.'],
+  'Allieva di Vera, ma non ditelo a Vera. Sa distinguere quaranta erbe a occhi chiusi, e a occhi aperti ne confonde due.', 'speziale');
+P('tullio', 'Tullio', 'Pescatore di fiume', 'tollo', 'accampamento', L('grigio', 'cappuccio', '#4a6a8a', '#22323f', '#c8d8e0', '#b8886a', 'rasati', '#8a8478', ['barbetta']),
+  ['Il pesce buono non si vanta.', 'Duilio pesca nello stagno. Nello STAGNO. Non commento.'],
+  'In guerra aperta con Duilio da trent’anni su chi abbia preso il luccio del ’62. Se compri da uno, l’altro lo viene a sapere entro sera.', 'pesci');
+P('mirella', 'Mirella', 'Rigattiera a domicilio', 'tollo', 'accampamento', L('mira', 'bandana', '#9a5a8a', '#4a2a44', '#ffd8a0', '#d8a888', 'coda', '#8a3a1a', ['lentiggini', 'sorriso'], ['borsa']),
+  ['Non è robaccia. È memoria con la polvere sopra.', 'Se l’hai perso, ce l’ho. Se ce l’ho, si paga.'],
+  'Quando il paese scappava, lei tornava indietro a prendere le cose degli altri. Non per rubarle: per ridarle. Tiene un quaderno con scritto di chi è ogni cucchiaio.', 'rigattiere');
+
 export const PERSONE: Persona[] = l;
 export const PERSONA: Record<string, Persona> = Object.fromEntries(l.map((p) => [p.id, p]));
 export const BANCO_NOME: Record<Banco, string> = { armi: 'Armeria', emporio: 'Emporio', speziale: 'Spezieria', rigattiere: 'Rigattiera', pesci: 'Banco del pesce', locanda: 'Locanda del Focolare' };

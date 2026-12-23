@@ -104,6 +104,8 @@ export const BOSSES: EnemyDef[] = [
 export const WANDERERS: EnemyDef[] = [
   // il boss errante: Barrù, il Gigante delle Nebbie (cammina fra le regioni, mai nel villaggio; barru.ts)
   { id: 'boss-barru', name: 'Barrù, il Gigante delle Nebbie', ai: 'boss', hp: 4200, atk: 64, def: 24, spd: 2.5, rate: 0.6, range: 2.4, radius: 1.45, coins: 420, from: 99, weight: 0, color: '#1c1c22', accent: '#cfd8e3', shape: 'boss-barru', boss: true },
+  // chi parla con la voce di Barrù (prima/atto2.ts): esce dal Cerchio con la sua faccia
+  { id: 'boss-voce', name: 'La Voce', ai: 'boss', hp: 3600, atk: 60, def: 24, spd: 2.7, rate: 0.6, range: 2.4, radius: 1.45, coins: 500, from: 99, weight: 0, color: '#5a6a80', accent: '#dff0ff', shape: 'boss-barru', boss: true },
 ];
 
 export const ENEMY_BY_ID: Record<string, EnemyDef> = Object.fromEntries([...ENEMIES, ...BOSSES, ...WANDERERS].map((e) => [e.id, e]));

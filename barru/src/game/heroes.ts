@@ -202,6 +202,26 @@ export const HEROES: HeroDef[] = [
     passive: { id: 'pelle-dura', name: 'Pelle dura', desc: 'Subisce il 10% di danni in meno.' },
     skins: [{ id: 'base', name: 'Pelle e jeans', rarity: 'leggendaria', main: '#3d3e46', second: '#4a5064', trim: '#c9ced6', skin: '#e0ab86' }],
   },
+  // chi gioca in due accanto a Barrù
+  {
+    id: 'isotta',
+    area: { r: 2, mul: 0.65 },
+    name: 'Isotta',
+    title: 'Comandante della guardia',
+    rarity: 'leggendaria',
+    role: 'Guerriero',
+    lore: 'Quella notte è uscita dalla finestra, non dalla porta: dalla porta passava la paura.',
+    stats: { hp: 700, atk: 46, def: 28, spd: 4, rate: 1, range: 1.6, crit: 0.1 },
+    attack: 'mischia',
+    build: 'umano',
+    chest: 'cappotto',
+    hat: 'nessuno',
+    weapon: 'spada-scudo',
+    skill: { id: 'incudine', name: 'Carica della guardia', desc: 'Colpisce il suolo: danni ad area e stordisce i nemici vicini per 1,2 s.', cost: 6 },
+    ultimate: { id: 'terremoto', name: 'A me la guardia!', desc: 'Tre onde d’urto sempre più grandi.', cost: ULT },
+    passive: { id: 'pelle-dura', name: 'Pelle dura', desc: 'Subisce il 10% di danni in meno.' },
+    skins: [{ id: 'base', name: 'Divisa', rarity: 'leggendaria', main: '#4a5a7a', second: '#262e3e', trim: '#d8c070', skin: '#c08a68' }],
+  },
   // ───────────── Comuni ─────────────
   {
     id: 'bruno',

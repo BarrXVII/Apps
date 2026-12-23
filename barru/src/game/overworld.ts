@@ -22,7 +22,7 @@ export const OW_W = 421;
 /** la sesta mappa si allunga verso sud: dune, ghiacci e la selva delle spore */
 export const OW_H = 452;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 21;
+export const MAP_VERSION = 22;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -63,8 +63,8 @@ export const O = {
   SPORE: 26,
 } as const;
 
-export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva' | 'mare' | 'valchiara' | 'santacroce' | 'borgobrace' | 'cadelponte' | 'mulini' | 'fontescura' | 'tollo';
-export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere', 'dune', 'gelo', 'selva', 'mare', 'valchiara', 'santacroce', 'borgobrace', 'cadelponte', 'mulini', 'fontescura', 'tollo'];
+export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva' | 'mare' | 'valchiara' | 'santacroce' | 'borgobrace' | 'cadelponte' | 'mulini' | 'fontescura' | 'tollo' | 'malanome';
+export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere', 'dune', 'gelo', 'selva', 'mare', 'valchiara', 'santacroce', 'borgobrace', 'cadelponte', 'mulini', 'fontescura', 'tollo', 'malanome'];
 
 export interface RegionDef {
   id: RegionId;
@@ -98,6 +98,7 @@ export const REGIONS: Record<RegionId, RegionDef> = {
   cadelponte: { id: 'cadelponte', name: 'Ca’ del Ponte', tier: 2, enemies: ['lupo', 'cinghiale', 'topo'], grass: '#5f7a40', grass2: '#58723c', fog: '#24302a' },
   tollo: { id: 'tollo', name: 'Tollo', tier: 1, enemies: [], grass: '#6b8a3e', grass2: '#638039', fog: '#2a3224' },
   mulini: { id: 'mulini', name: 'I Mulini', tier: 1, enemies: ['topo'], grass: '#768a40', grass2: '#6d803c', fog: '#2a3024' },
+  malanome: { id: 'malanome', name: 'Malanome', tier: 7, enemies: ['fantasma'], grass: '#5a6458', grass2: '#525c52', fog: '#39424a' },
   fontescura: { id: 'fontescura', name: 'Fontescura', tier: 6, enemies: ['fantasma', 'ghoul', 'fantasma', 'scheletro'], grass: '#46564a', grass2: '#405046', fog: '#28323a' },
 };
 

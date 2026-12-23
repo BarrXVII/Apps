@@ -1,4 +1,6 @@
 // I trofei di Barrù. Solo dati: il premio si riscuote dal Taccuino.
+import { COMBO } from './combo';
+import { PAESI, fama } from './fama';
 import type { Trophy } from '../game/bestiary';
 import type { Profile } from '../game/save';
 import { FISH } from '../game/fish';
@@ -33,5 +35,10 @@ export const TROFEI: Trophy[] = [
   T('t-carichi', 'Facchino della corona', 'Porta a destinazione 8 carichi', 8, (p) => st(p, 'carichi'), 200),
   T('t-lanci', 'Consegna a domicilio', 'Colpisci 10 mostri lanciando barili o casse', 10, (p) => st(p, 'lanci'), 300),
   T('t-panchine', 'Un momento di pace', 'Siediti a tutti i belvedere', 4, (p) => p.belvedere?.length ?? 0, 250),
+  T('t-gigante', 'Aria di montagna', 'Diventa il Gigante dieci volte', 10, (p) => st(p, 'gigante'), 300),
+  T('t-combo', 'Frasi intere', 'Scopri tutte le combinazioni di segni', COMBO.length, (p) => p.combo?.length ?? 0, 800),
+  T('t-veglie', 'Chi veglia', 'Veglia tre notti di nebbia fino all’alba', 3, (p) => st(p, 'veglie'), 500),
+  T('t-tollo', 'Cinque camini', 'Ricostruisci tutta Tollo', 5, (p) => p.tollo?.filter((c) => c.ok).length ?? 0, 900),
+  T('t-amato', 'Uno di casa', 'Fatti voler bene davvero in un borgo', 80, (p) => Math.max(0, ...PAESI.map((b) => Math.round(fama(p, b)))), 600),
   T('t-uova', 'Ma cosa ho visto', 'Trova tutte le stranezze della regione', 6, (p) => p.sorprese?.length ?? 0, 777),
 ];

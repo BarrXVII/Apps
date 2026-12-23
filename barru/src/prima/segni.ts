@@ -1,5 +1,6 @@
 // Il dito a destra: gira la testa quando si esplora, disegna i segni quando si combatte.
 // Cerchio e V = le due abilità, saetta = suprema. Colpo, parata e schivata sono tasti normali.
+import { FINESTRA, seguiti, trovaCombo, type Combo } from './combo';
 import type { World } from '../game/combat';
 import { play } from '../audio';
 import { h } from '../ui/dom';
@@ -42,6 +43,11 @@ class Segni {
   conta: Record<string, number> = {};
   /** avvisa quando un segno riesce davvero */
   riuscito: (s: Segno) => void = () => {};
+  /** l'ultimo segno riuscito: per qualche secondo il prossimo può fondercisi */
+  private ultimo: { s: Segno; t: number } | null = null;
+  /** una riga dritta: un ordine per Ares (null = non c'è) */
+  ordine: () => string | null = () => null;
+  combinato: (c: Combo) => void = () => {};
   /** perché adesso non si può (mani occupate) */
   vietato: () => string | null = () => null;
   private fila = h('div', { class: 'arti-fila', 'aria-hidden': 'true' });
@@ -49,7 +55,7 @@ class Segni {
 
   monta(hud: HTMLElement) {
     this.mirino.innerHTML = '<svg viewBox="0 0 100 100"><g fill="none" stroke-linecap="round"><path d="M50 6A44 44 0 0 1 88 28M94 50A44 44 0 0 1 72 88M50 94A44 44 0 0 1 12 72M6 50A44 44 0 0 1 28 12"/><path d="M50 0v13M100 50H87M50 100V87M0 50h13"/></g></svg>';
-    hud.append(this.tela, this.mirino, this.voce, this.fila);
+    hud.append(this.tela, this.mirino, this.voce, this.fila, this.ecoEl);
     this.tasto.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       const no = this.vietato();
@@ -119,13 +125,25 @@ class Segni {
     if (mani.occupate) return;
     const xs = p.map((a) => a[0]), ys = p.map((a) => a[1]);
     this.lampo = { p, s, t: 0, x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, r: Math.max(60, Math.min(150, this.misura(p) * 0.72)) };
-    // una riga dritta non è un segno: svanisce e basta
-    if (s === 'linea') return;
+    // una riga dritta non è un segno: se c'è Ares, è un ordine
+    if (s === 'linea') {
+      const r = this.ordine();
+      if (r) this.di(r, '#9fd0ff'), (occhi.segni = r.startsWith('Ares,') ? false : occhi.segni);
+      return;
+    }
     const arte = s && arti.di(s);
     if (!s || (!arte && s !== 'cerchio' && s !== 'vu' && s !== 'saetta')) return (this.lampo.s = null), this.di('Segno non riuscito', '#ff9a8a');
     this.conta[s] = (this.conta[s] ?? 0) + 1;
     for (const q of p) this.brace(q[0], q[1], s, s === 'saetta' ? 3 : 1);
     const slot = w.team[w.active];
+    const c = trovaCombo(this.ultimo?.s ?? null, s);
+    if (c && !arti.resta(`combo:${c.id}`)) {
+      return this.lancia(s, () => {
+        if (!arti.combo(w, c)) return;
+        this.ultimo = null;
+        this.combinato(c);
+      });
+    }
     if (arte) {
       const r = arti.resta(arte.id);
       if (r > 0) return this.di(`${arte.name}: ancora ${Math.ceil(r)} s`, '#c8d0d8');
@@ -145,6 +163,7 @@ class Segni {
   private lancia(s: Segno, via: () => void) {
     occhi.segni = false;
     mani.traccia(s, COL[s][1], via);
+    this.ultimo = { s, t: FINESTRA };
     this.riuscito(s);
   }
   private di(t: string, c: string) {
@@ -161,6 +180,9 @@ class Segni {
   aggiorna(dt: number) {
     const w = this.mondo;
     if (this.voceT > 0 && (this.voceT -= dt) <= 0) this.voce.hidden = true;
+    if (this.ultimo && (this.ultimo.t -= dt) <= 0) this.ultimo = null;
+    const seme = this.ultimo && seguiti(this.ultimo.s).length ? this.ultimo.s : null;
+    if (seme !== this.eco) this.mostraEco(seme);
     if (w) {
       const d = this.dito;
       if (d) {
@@ -183,6 +205,16 @@ class Segni {
     this.disegna(dt);
   }
 
+  private eco: Segno | null = null;
+  private ecoEl = h('div', { class: 'segno-eco', hidden: true, 'aria-hidden': 'true' });
+  /** Il primo segno resta nell'aria, piccolo, finché il prossimo può fondersi con lui. */
+  private mostraEco(s: Segno | null) {
+    this.eco = s;
+    this.ecoEl.hidden = !s;
+    if (!s) return;
+    this.ecoEl.innerHTML = iconaSegno(s) + '<b>+</b>';
+    this.ecoEl.style.color = COL[s][0];
+  }
   /** Le magie dell'albero: una fila in basso, col segno, il nome corto e i secondi che mancano. */
   private rifaiFila() {
     this.fila.textContent = '';

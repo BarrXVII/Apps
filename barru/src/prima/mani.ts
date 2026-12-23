@@ -6,6 +6,7 @@ import type { HeroSlot, Unit } from '../game/combat';
 import { heroById, skinOf } from '../game/heroes';
 import { glowTex } from '../render/fxtex';
 import { Kit, buildWeapon } from '../render/models';
+import { POLSO, mano, puntaIndice, type Presa } from './mano';
 import { occhi } from './occhi';
 import { FORMA, type P, type Segno } from './rune';
 import { canna, carico } from './modelli';
@@ -41,6 +42,9 @@ function avanzata(s: Segno, lati: number, q: number, k: number) {
   const f = FORMA[s], l = f.slice(1).map((a, i) => Math.hypot((a[0] - f[i][0]) * 0.6, (a[1] - f[i][1]) * 0.52)), tot = l.reduce((a, b) => a + b, 0);
   return (l.slice(0, q).reduce((a, b) => a + b, 0) + l[q] * k) / tot;
 }
+/** dove sta la mano rispetto al manico, e la mano che indica */
+const IMPUGNA: [number, number, number] = [0.066, 0, 0.046];
+const INDICA: Presa = { dita: [0.05, 0.8, 0.86, 0.9], pollice: 0.95 };
 type Modo = 'taglio' | 'affondo' | 'arco' | 'magia' | 'pugni';
 const MODO: Record<string, Modo> = { fendente: 'taglio', schianto: 'taglio', affondo: 'affondo', tiro: 'arco', incanto: 'magia', artiglio: 'pugni' };
 
@@ -127,6 +131,7 @@ export class Mani {
   private peso = new THREE.Group();
   private pesoT: Carico | null = null;
   private pesoK = 0;
+  private pesoLargo = 0.4;
   private pesoSu = true;
   private lancioT = 9;
   /** Porta qualcosa con due mani: `k` 0 = l'arma va via, 1 = sollevato davanti al petto. */
@@ -135,6 +140,10 @@ export class Mani {
       this.svuota(this.peso);
       this.peso.add(carico(t));
       this.peso.traverse((o) => ((o.castShadow = false), (o.frustumCulled = false)));
+      // le mani si appoggiano dove finisce davvero il carico
+      const b = new THREE.Box3();
+      this.peso.children[0].traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.updateMatrix(), m.geometry.computeBoundingBox(), b.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrix)); });
+      this.pesoLargo = Math.max(Math.abs(b.min.x), b.max.x);
     }
     this.pesoT = t;
     this.pesoK = k;
@@ -223,45 +232,26 @@ export class Mani {
     const avambraccio = () => {
       const g = new THREE.Group();
       g.add(
-        k.loft([{ p: [0, 0, 0.03], w: 0.046, d: 0.04 }, { p: [0, 0, 0.12], w: 0.054, d: 0.047, l: 1.1 }], PELLE, undefined, { seg: 9 }),
+        k.loft([{ p: [0, 0, -0.012], w: 0.034, d: 0.027 }, { p: [0, 0, 0.03], w: 0.037, d: 0.03 }, { p: [0, 0, 0.12], w: 0.05, d: 0.044, l: 1.1 }], PELLE, undefined, { seg: 9 }),
         k.loft([{ p: [0, 0, 0.09], w: 0.06, d: 0.054 }, { p: [0, 0, 0.2], w: 0.074, d: 0.066, l: 1.15 }, { p: [0, 0, 0.4], w: 0.086, d: 0.078, l: 0.95 }], skin.second, undefined, { seg: 10 }),
         k.loft([{ p: [0, 0, 0.36], w: 0.092 }, { p: [0, 0, 0.7], w: 0.108, l: 0.9 }, { p: [0, 0, 1.3], w: 0.12, l: 0.6 }], skin.main, undefined, { seg: 9 }),
       );
       for (const [z, r] of [[0.1, 0.066], [0.37, 0.095]]) g.add(k.loft([{ p: [0, 0, z - 0.014], w: r }, { p: [0, 0, z], w: r * 1.07, l: 1.2 }, { p: [0, 0, z + 0.014], w: r }], skin.trim, METALLO, { seg: 10 }));
       return g;
     };
-    /** pugno chiuso attorno a un manico lungo y (q = 1 destra, -1 sinistra) */
-    const pugno = (q: number) => {
-      const g = new THREE.Group();
-      g.add(k.loft([{ p: [0, -0.056, 0.035], w: 0.043, d: 0.034, n: 3 }, { p: [0, 0, 0.042], w: 0.054, d: 0.043, n: 3, l: 1.1 }, { p: [0, 0.06, 0.036], w: 0.045, d: 0.034, n: 3 }], PELLE, undefined, { seg: 9 }));
-      for (let i = 0; i < 4; i++) {
-        const y = 0.05 - i * 0.034;
-        g.add(k.loft([{ p: [q * 0.052, y, 0.03], w: 0.017 }, { p: [q * 0.056, y, -0.018], w: 0.019, l: 1.2 }, { p: [q * 0.018, y, -0.05], w: 0.018, l: 1.1 }, { p: [-q * 0.026, y, -0.038], w: 0.015 }], PELLE, undefined, { seg: 7 }));
-      }
-      g.add(k.loft([{ p: [-q * 0.045, 0.02, 0.03], w: 0.02 }, { p: [-q * 0.05, 0.05, -0.015], w: 0.02, l: 1.15 }, { p: [-q * 0.012, 0.066, -0.05], w: 0.015 }], PELLE, undefined, { seg: 7 }));
+    /** la destra chiusa sul manico (lungo y): il palmo guarda a sinistra, il pollice sta verso la testa dell'arma */
+    const pugno = () => {
+      const g = new THREE.Group(), m = mano(k, -1, { dita: [1, 1, 1, 1], pollice: 0.9, manico: true }, PELLE);
+      m.rotation.z = -Math.PI / 2;
+      m.position.set(...IMPUGNA);
+      g.add(m);
       return g;
     };
-    /** mano aperta verso l'alto, che regge la magia */
-    const palmo = () => {
-      const g = new THREE.Group();
-      g.add(k.loft([{ p: [0, 0, 0.05], w: 0.045, d: 0.026, n: 3 }, { p: [0, -0.006, -0.01], w: 0.06, d: 0.028, n: 3, l: 1.1 }, { p: [0, 0, -0.06], w: 0.057, d: 0.02, n: 3 }], PELLE, undefined, { seg: 9 }));
-      for (let i = 0; i < 4; i++) {
-        const x = -0.043 + i * 0.029, l = [0.8, 1, 0.95, 0.75][i];
-        g.add(k.loft([{ p: [x, 0, -0.055], w: 0.014 }, { p: [x * 1.25, 0.004, -0.055 - 0.05 * l], w: 0.0145, l: 1.15 }, { p: [x * 1.35, 0.045, -0.055 - 0.085 * l], w: 0.01 }], PELLE, undefined, { seg: 7 }));
-      }
-      g.add(k.loft([{ p: [0.045, 0, 0.02], w: 0.018 }, { p: [0.085, 0.016, -0.015], w: 0.017, l: 1.15 }, { p: [0.09, 0.05, -0.04], w: 0.011 }], PELLE, undefined, { seg: 7 }));
-      return g;
-    };
-    /** mano che indica: indice teso in avanti, le altre dita chiuse, il pollice sopra */
-    const punta = () => {
-      const g = new THREE.Group();
-      g.add(k.loft([{ p: [0, 0, 0.05], w: 0.043, d: 0.036, n: 3 }, { p: [0, -0.002, 0], w: 0.056, d: 0.042, n: 3, l: 1.1 }, { p: [0, 0, -0.05], w: 0.052, d: 0.036, n: 3 }], PELLE, undefined, { seg: 9 }));
-      g.add(k.loft([{ p: [0.036, 0.012, -0.045], w: 0.0175 }, { p: [0.034, 0.016, -0.1], w: 0.0172, l: 1.15 }, { p: [0.03, 0.013, -0.15], w: 0.0145, l: 1.1 }, { p: [0.026, 0.008, -0.182], w: 0.0095 }], PELLE, undefined, { seg: 8 }));
-      for (let i = 0; i < 3; i++) {
-        const x = 0.006 - i * 0.029;
-        g.add(k.loft([{ p: [x, 0.012, -0.045], w: 0.0165 }, { p: [x, 0.006, -0.085 + i * 0.006], w: 0.0175, l: 1.15 }, { p: [x, -0.034, -0.078 + i * 0.006], w: 0.016, l: 1.1 }, { p: [x, -0.046, -0.035], w: 0.013 }], PELLE, undefined, { seg: 7 }));
-      }
-      g.add(k.loft([{ p: [0.05, -0.012, 0.02], w: 0.019 }, { p: [0.052, -0.03, -0.035], w: 0.018, l: 1.15 }, { p: [0.014, -0.04, -0.072], w: 0.013 }], PELLE, undefined, { seg: 7 }));
+    /** mano aperta col palmo in su, che regge la magia o un carico (il pollice sta all'esterno) */
+    const palmo = (q: 1 | -1) => {
+      const g = new THREE.Group(), m = mano(k, q, { dita: [0.13, 0.17, 0.21, 0.26], pollice: 0.12, apre: 0.5 }, PELLE);
+      m.rotation.z = Math.PI;
+      g.add(m);
       return g;
     };
     const stile = STILE[look.look] ?? 'fendente';
@@ -278,13 +268,10 @@ export class Mani {
     giro.scale.setScalar(Math.min(1, 0.95 / alta));
     this.lungo = Math.min(alta, 0.95);
     this.armaG = giro;
-    this.destra.add(giro, pugno(1));
-    this.sinistra.add(palmo());
-    this.indice.add(punta());
-    const dx = palmo();
-    dx.scale.x = -1;
-    dx.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.side = THREE.DoubleSide; });
-    this.aperta.add(dx);
+    this.destra.add(giro, pugno());
+    this.sinistra.add(palmo(1));
+    this.indice.add(mano(k, 1, INDICA, PELLE));
+    this.aperta.add(palmo(-1));
     this.bracD.add(avambraccio());
     this.bracS.add(avambraccio());
     this.gruppo.traverse((o) => ((o.castShadow = false), (o.frustumCulled = false)));
@@ -430,9 +417,10 @@ export class Mani {
       const via = this.pesoSu ? clamp(pk / 0.3) : 1, giu = clamp((pk - 0.3) / 0.22), alza = morbido(clamp((pk - 0.52) / 0.48));
       if (via < 1) P.lerp(V(0.75, -1.35, -0.4), entra(via)), T.lerp(V(0.5, 1, 0.4), via), (S = V(-0.4, -0.8, -0.6)), (scatto = 30);
       else {
-        const lar = (pt === 'botte' ? 0.43 : pt === 'cassa' ? 0.4 : 0.36) + 0.12 * (1 - giu), y = -1.25 + 0.72 * alza + py * 1.4 + Math.sin(alza * Math.PI) * 0.05, z = -1.02;
-        P.set(lar + px, y, z + 0.06);
-        S.set(-lar + px, y, z + 0.06);
+        const lar = this.pesoLargo * (pt === 'botte' ? 1.02 : pt === 'pietre' ? 0.74 : 1.12) + (pt === 'cassa' ? 0.07 : pt === 'botte' ? 0.035 : -0.02) + 0.12 * (1 - giu), y = -1.25 + 0.72 * alza + py * 1.4 + Math.sin(alza * Math.PI) * 0.05, z = -1.02;
+        const sopra = pt === 'cassa' ? 0.2 : 0.06;
+        P.set(lar + px, y + sopra, z + 0.1);
+        S.set(-lar + px, y + sopra, z + 0.1);
         nude = true;
         scatto = 45;
         this.peso.visible = pk >= 0.52 || !this.pesoSu;
@@ -488,8 +476,9 @@ export class Mani {
       const asse = this.posS.clone().sub(gomito).normalize().multiplyScalar(0.75).add(V(0.06, 0, -0.7)).normalize();
       this.indice.quaternion.setFromUnitVectors(V(0, 0, -1), asse);
       this.indice.rotateZ(-0.25 - this.posS.x * 0.5);
-      polso = this.posS.clone().sub(V(0.026, 0.008, -0.182).applyQuaternion(this.indice.quaternion));
+      polso = this.posS.clone().sub(puntaIndice(INDICA).applyQuaternion(this.indice.quaternion));
       this.indice.position.copy(polso);
+      polso.add(POLSO.clone().applyQuaternion(this.indice.quaternion));
     }
     this.sinistra.position.copy(this.posS);
     this.sinistra.rotation.set(0.35, -0.35, -0.2);
@@ -501,13 +490,16 @@ export class Mani {
       this.aperta.position.copy(this.pos);
       if (pt || this.lancioT < 0.42) {
         // i palmi stringono i fianchi del carico
-        this.sinistra.rotation.set(0.5, -0.5, -1.25);
-        this.aperta.rotation.set(0.5, 0.5, 1.25);
+        this.sinistra.rotation.set(0.42, -0.32, -1.02);
+        this.aperta.rotation.set(0.42, 0.32, 1.02);
       }
     }
-    this.braccio(this.bracD, this.pos, V(0.62, -0.95, 0.1));
+    // l'avambraccio parte dal polso, non dal centro della mano
+    if (!this.scrive) polso = this.posS.clone().add(POLSO.clone().applyQuaternion(this.sinistra.quaternion));
+    const polsoD = nude ? this.pos.clone().add(POLSO.clone().applyQuaternion(this.aperta.quaternion)) : this.pos.clone().add(V(...IMPUGNA).add(POLSO).applyQuaternion(this.destra.quaternion));
+    this.braccio(this.bracD, polsoD, V(0.62, -0.95, 0.1));
     this.braccio(this.bracS, polso, nude ? (pt ? V(-0.6, -1.5, 0.1) : V(-0.4, -1.3, -0.3)) : gomito);
-    if (nude) this.braccio(this.bracD, this.pos, pt ? V(0.6, -1.5, 0.1) : V(0.4, -1.3, -0.3));
+    if (nude) this.braccio(this.bracD, polsoD, pt ? V(0.6, -1.5, 0.1) : V(0.4, -1.3, -0.3));
 
     this.luceS += (luce - this.luceS) * Math.min(1, dt * 20);
     const base = arco || this.modo === 'magia' ? this.pos.clone().addScaledVector(this.punta, this.modo === 'magia' && !h.cast && h.castAnim > 0.45 ? this.lungo : 0) : null;

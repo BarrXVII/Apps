@@ -53,7 +53,7 @@ export class Cavalli {
     if (k < 0) return playMount(id as 'lupo', vol);
     const m = this.host.map;
     const g = w.d === m ? m.ground[Math.floor(z) * m.w + Math.floor(x)] : G.ERBA;
-    playMount(id === 'lupo' ? 'zampa' : 'zoccolo', k * vol * vol, g === G.PIAZZA || g === G.PIETRA || g === G.PONTE);
+    playMount(id === 'lupo' || id === 'ares' ? 'zampa' : 'zoccolo', k * vol * vol, g === G.PIAZZA || g === G.PIETRA || g === G.PONTE);
   }
 
   /** Il tasto: fischia e sale, o scende. */

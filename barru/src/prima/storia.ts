@@ -3,6 +3,7 @@
 import type { NpcDef, QuestDef } from '../game/quests';
 import type { StorySpot } from '../game/story';
 import { PERSONE } from './gente';
+import { ATTO_DUE, LUOGHI_DUE, SECONDARIE_DUE } from './atto2';
 
 export const GENTE_VALLE: Record<string, NpcDef> = Object.fromEntries(PERSONE.map((p) => [p.id, p]));
 
@@ -10,6 +11,7 @@ export const GENTE_VALLE: Record<string, NpcDef> = Object.fromEntries(PERSONE.ma
 const q = (id: string, name: string, lm: string, dx: number, dz: number, action: string, color = '#ffd9a0'): StorySpot => ({ id, name, anchor: { kind: 'landmark', id: lm }, dx, dz, color, action });
 const NEB = '#a8b8d8';
 export const LUOGHI: StorySpot[] = [
+  ...LUOGHI_DUE,
   q('pozzo-tollo', 'Pozzo di Tollo', 'tollo', 0, 2.4, 'Guarda nell’acqua', '#7fd6ff'),
   q('porta-casa', 'La porta di casa', 'casa-barru', 0, 3, 'Tocca lo stipite', NEB),
   q('berretto', 'Baule di famiglia', 'casa-barru', 3.6, 2.4, 'Apri il baule'),
@@ -197,6 +199,7 @@ export const PRINCIPALI: QuestDef[] = [
       { k: 'difendi', luogo: 'menhir', nemici: [['fantasma', 'fantasma', 'fantasma', 'fantasma'], ['ghoul', 'fantasma', 'fantasma', 'ghoul'], ['orco', 'fantasma', 'fantasma', 'orco']], label: 'Tieni fuori la Nebbia ancora una volta' },
     ] },
   }),
+  ...ATTO_DUE,
 ];
 
 export const SECONDARIE: QuestDef[] = [
@@ -311,4 +314,5 @@ export const SECONDARIE: QuestDef[] = [
     progress: 'Nel bosco, a sud di Fontescura.', done: 'Peccato. Faceva una seta magnifica. Il suo caratteraccio, invece, non mancherà a nessuno.',
     objective: { kind: 'boss', enemy: 'boss-ragno', label: 'Affronta la Regina delle Volte' },
   }, false),
+  ...SECONDARIE_DUE,
 ];
