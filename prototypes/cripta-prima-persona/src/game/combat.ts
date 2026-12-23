@@ -4421,7 +4421,7 @@ export class World {
     const fallen = this.team.some((s) => !s.alive);
     const useful =
       (it.heal && h.hp < h.maxHp - 1) || (it.revive && fallen) || (it.sta && n.sta < STA_MAX - 1) || (it.food && n.hunger < HUNGER_MAX - 1) || (it.drink && n.thirst < THIRST_MAX - 1) || it.boost;
-    if (!useful) return it.kind === 'cibo' ? 'Sei già sazio' : it.kind === 'bevanda' ? 'Non hai sete' : 'Non serve adesso';
+    if (!useful) return 'Sei già in forze';
     return null;
   }
 

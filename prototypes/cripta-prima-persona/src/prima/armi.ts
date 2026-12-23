@@ -63,7 +63,7 @@ export const ARMI_BARRU: ArmaDef[] = [
   a('ombrello', 'Ombrello di Donna Elvira', 'lancia', 'rara', '#c86aa8', '#5a2a4a', 0.2, { hp: 0.15 }, 'Ha fermato grandine, pretendenti e un orco.', segreto('altalena')),
   a('campana-muta', 'Campana muta', 'mazza-sacra', 'epica', '#e0d0ff', '#d8a84a', 0.27, { sagoma: 'campana', dono: 'gelata' }, 'Suona solo per chi non torna.', segreto('campanile')),
   a('falce-luna', 'Falce di luna', 'falce', 'leggendaria', '#d8e4ff', '#8a7ad8', 0.36, { crit: 0.12, rate: 0.06 }, 'Cresce e cala. Oggi, a quanto pare, è piena.', segreto('cerchio-funghi')),
-  a('fenicottero', 'Fenicottero di plastica', 'martello', 'leggendaria', '#ff6ab0', '#ff9acb', 0.3, { rate: 0.2, dono: 'fatuo' }, 'Rosa. Vuoto. Imbattibile. Nessuno a Pietranera sa cosa sia la plastica.', segreto('fenicottero')),
+  a('fenicottero', 'Fenicottero di plastica', 'martello', 'leggendaria', '#ff6ab0', '#ff9acb', 0.3, { rate: 0.2, sagoma: 'fenicottero', dono: 'fatuo' }, 'Rosa. Vuoto. Imbattibile. Nessuno a Pietranera sa cosa sia la plastica.', segreto('fenicottero')),
 ];
 
 /** Le armi che un paese vende: quelle di tutti e le sue. */

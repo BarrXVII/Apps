@@ -3521,8 +3521,10 @@ export class GameView {
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * aspect);
     const dist = Math.max(6.4, this.hubLargo / Math.tan(hHalf));
-    this.camera.position.set(Math.sin(t * 0.1) * 0.4, 1.6 + dist * 0.12, dist);
-    this.camera.lookAt(0, aspect < 0.8 ? 0.2 - dist * 0.03 : 0.75, 0);
+    // l'eroe sta a destra: a sinistra ci sono titolo e voci
+    const lato = aspect > 1 ? -1.9 : 0;
+    this.camera.position.set(lato + Math.sin(t * 0.1) * 0.4, 1.6 + dist * 0.12, dist);
+    this.camera.lookAt(lato, aspect < 0.8 ? 0.2 - dist * 0.03 : 0.75, 0);
     this.camera.updateMatrixWorld();
     const W = window.innerWidth;
     const H = window.innerHeight;
@@ -3856,7 +3858,7 @@ export class GameView {
       if (!corpo && io.ribbon) io.ribbon.mesh.visible = false;
     }
     const el = slot.arma?.forge?.el;
-    mani.aggiorna(dt, t, h, slot, el ? ELEM_GLOW[el] : slot.arma?.glow ?? w.dartColor(slot.def.id), (scena.attiva ? !corpo : this.dentro) && !h.mount && !h.dead);
+    mani.aggiorna(dt, t, h, slot, el ? ELEM_GLOW[el] : slot.arma?.glow ?? w.dartColor(slot.def.id), (scena.attiva ? !corpo : this.dentro) && !occhi.volto && !h.mount && !h.dead);
     this.heroRing.position.set(h.x, 0.04, h.z);
     (this.heroRing.material as THREE.MeshBasicMaterial).color.set(RARITY_COLOR[slot.def.rarity]);
     this.heroRing.scale.setScalar(h.scale * (1 + this.rideK * 0.35));

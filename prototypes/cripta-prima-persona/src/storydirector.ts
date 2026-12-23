@@ -312,6 +312,8 @@ export class StoryDirector {
   // ───────────────────────── battute fra eroi ─────────────────────────
 
   private banterTick(w: World, dt: number) {
+    // Barrù è solo: niente battute di squadra
+    if (this.p.team.length < 2) return;
     if (this.host.isBusy() || this.cine) return;
     this.banterT -= dt;
     const hero = w.hero;
@@ -548,6 +550,8 @@ export class StoryDirector {
 
   /** Dopo una consegna: amicizia con chi l'ha data, premi dei capitoli leggendari. */
   afterTurnIn(q: QuestDef) {
+    // amicizie, leggende e indizi sono di Cripta: qui la storia sta tutta in prima/storia.ts
+    if (this.p.team[0] === 'barru') return;
     const p = this.p;
     const personal = Object.values(PERSONAL_LINES).some((l) => l.includes(q.id));
     const up = addBond(p, q.giver, QUEST_POINTS + (personal ? 6 : 0));
@@ -571,6 +575,7 @@ export class StoryDirector {
 
   /** Un boss è caduto: frammenti d'indizio, il sigillo che si incrina, una battuta della squadra. */
   onBossKilled(defId: string) {
+    if (this.p.team[0] === 'barru') return this.refreshVillage();
     const p = this.p;
     const w = this.host.world();
     const clue = CLUES.find((c) => c.boss === defId && !story(p).indizi.includes(c.id));

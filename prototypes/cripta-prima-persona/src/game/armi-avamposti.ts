@@ -28,7 +28,7 @@ export const DONI: Record<DonoId, { name: string; desc: string; color: string }>
 
 /** Il nome del modello: uno per arma. */
 export type Sagoma =
-  | 'correggiato' | 'fionda' | 'roncola' | 'arco-corna' | 'remo' | 'lanterna' | 'badile' | 'campana'
+  | 'fenicottero' | 'correggiato' | 'fionda' | 'roncola' | 'arco-corna' | 'remo' | 'lanterna' | 'badile' | 'campana'
   | 'piccone' | 'turibolo' | 'khopesh' | 'cerbottana' | 'bipenne' | 'arco-zanne' | 'cappello' | 'balestra-spore'
   | 'ancora' | 'arpione' | 'alabarda' | 'corno' | 'conchiglia' | 'arco-canna' | 'sega' | 'totem';
 

@@ -43,15 +43,18 @@ class Occhi {
 
   /** chi sta parlando: lo sguardo va sul suo viso e l'inquadratura si stringe piano */
   volto: { x: number; z: number; y: number } | null = null;
+  /** passo indietro quando si parla da troppo vicino */
+  arretra = 0;
   segui(h: Unit, dt: number, calma: boolean) {
     const v = this.volto, k = 1 - Math.exp(-dt * 3.2);
+    this.arretra += ((v ? Math.max(0, 2.7 - Math.hypot(v.x - h.x, v.z - h.z)) : 0) - this.arretra) * k;
     if (v) {
       const d = Math.max(0.6, Math.hypot(v.x - h.x, v.z - h.z));
       this.yaw = giro(this.yaw + giro(Math.atan2(v.x - h.x, v.z - h.z) - this.yaw) * k);
       // il viso sta nella metà alta: sotto c'è il riquadro delle parole
       this.pitch += (Math.atan2(v.y - OCCHI_Y, d) - 0.2 - this.pitch) * k;
     }
-    const f = v && !calma ? 50 : FOV;
+    const f = v && !calma ? FOV - 14 : FOV;
     this.fov += (f - this.fov) * k;
     if (Math.abs(this.fov - f) < 0.05) this.fov = f;
   }
@@ -148,7 +151,7 @@ class Occhi {
     storta += this.storta;
     this.rollio += (storta - this.rollio) * Math.min(1, dt * 18);
     const st = t * 34;
-    c.position.set(h.x, y, h.z);
+    c.position.set(h.x - Math.sin(this.yaw) * this.arretra, y, h.z - Math.cos(this.yaw) * this.arretra);
     c.rotation.set(
       this.pitch + giu + Math.sin(st * 2.3) * scossa * 0.05,
       this.yaw + Math.PI + Math.sin(st * 1.7) * scossa * 0.05,

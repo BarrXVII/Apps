@@ -1,6 +1,7 @@
 // Le ventiquattro armi degli avamposti: una sagoma tutta sua per ognuna, da riconoscere anche da
 // lontano (un'ancora, un remo, una lanterna su un'asta, un corno). Stesse regole di armi.ts: punta
 // verso -y, impugnatura attorno allo zero, archi nel piano y-z. Ogni pezzo tocca il suo vicino.
+import { fenicottero } from '../prima/modelli';
 import * as THREE from 'three';
 import type { Skin } from '../game/heroes';
 import type { Sagoma } from '../game/armi-avamposti';
@@ -142,6 +143,15 @@ export function sagomaArma(k: Kit, w: Sagoma, s: Skin): THREE.Object3D {
       for (const q of [-1, 1]) g.add(at(k.box(0.08, 0.03, 0.05, '#5e5c70', METAL), q * 0.08, -0.475, 0));
       for (const z of [-0.013, 0.013]) g.add(at(k.box(0.014, 0.13, 0.006, luce, lm), 0, -0.68, z), at(k.box(0.07, 0.014, 0.006, luce, lm), 0, -0.655, z));
       g.add(ghiera(k, -0.3, 0.05, 0.034, s.trim, mm));
+      return g;
+    }
+    case 'fenicottero': {
+      // si impugna per le zampe
+      const g = new THREE.Group(), f = fenicottero().g;
+      f.scale.setScalar(0.6);
+      f.rotation.x = Math.PI;
+      f.position.y = 0.16;
+      g.add(f);
       return g;
     }
     case 'campana': {

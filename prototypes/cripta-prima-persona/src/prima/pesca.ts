@@ -34,7 +34,7 @@ export function pescato(id: string, kg: number, o: { record: boolean; primo: boo
   return {
     id: 'pescato', bande: true, fine: 'dovera',
     inq: [
-      { id: 'mostra', vista: 'terza', dur: 6.5, posa: 'mostra-pesce', curva: 'esce', fov: [52, 42], cam: [{ di: 'eroe', p: [1.5, 1.0, 2.5] }, { di: 'eroe', p: [0.75, 1.35, 2.45] }], mira: [{ di: 'eroe', p: [0.35, 1.0, 0] }, { di: 'eroe', p: [0.78, 1.18, 0] }], colpi: [[0.15, 'pescato'], [0.8, 'festa']],
+      { id: 'mostra', vista: 'terza', dur: 6.5, posa: 'mostra-pesce', curva: 'esce', fov: [52, 42], cam: [{ di: 'eroe', p: [1.5, 1.0, 2.5] }, { di: 'eroe', p: [0.75, 1.35, 2.45] }], mira: [{ di: 'eroe', p: [-0.6, 1.0, 0] }, { di: 'eroe', p: [-0.78, 1.18, 0] }], colpi: [[0.15, 'pescato'], [0.8, 'festa']],
         scheda: { sopra: o.primo ? 'Specie nuova' : o.record ? 'Il più pesante di sempre' : `Pesce ${NOMI[r]}`, nome: it.name, misura: `${fmtKg(kg)} · ${sizeLabel(id, kg)}`, testo: it.desc, sotto: `Vive qui: ${FISH_DEF[id]?.where ?? 'acque ferme'}`, colore: COL[r] } },
       { id: 'rientra', vista: 'prima', dur: 0.8, modo: 'continuo', posa: 'arma', sguardo: { yaw: [0, 0], pitch: [0, 0] } },
     ],

@@ -1,3 +1,13 @@
+:root:root { --pixel: Georgia, 'Noto Serif', 'Times New Roman', serif; --gothic: Georgia, 'Noto Serif', 'Times New Roman', serif; }
+/* mentre si parla restano solo il viso e le parole */
+body:has(.dlg-back) .hud, body:has(.dlg-back) .npc-label, body:has(.dlg-back) .quest-pin { visibility: hidden; }
+.dlg-back { background: none !important; }
+.dlg .btn { background: #2c2119 !important; border: 0 !important; border-bottom: 2px solid #c8a868 !important; box-shadow: none !important; color: #f4ead2 !important; border-radius: 2px; }
+.dlg .btn.primary { background: #8a3220 !important; }
+.dlg .btn.ghost { background: none !important; border-bottom-color: #c8a86855 !important; }
+.hud.barru .use-btn { border: 0; border-radius: 24px; padding: 6px 18px 6px 8px; background: #14100ce0; box-shadow: 0 0 0 1.5px #efe4c8aa, 0 3px 14px #000a; animation: none; }
+.hud.barru .use-key { border-radius: 50%; box-shadow: none; }
+.toast { border: 0 !important; border-radius: 3px 10px 4px 11px !important; background: #17110dee !important; box-shadow: 0 0 0 1px #c8a86899, 0 4px 18px #000a !important; }
 /* ═════ L'interfaccia di Barrù: inchiostro e carta, bussola al posto della minimappa ═════ */
 .hud.barru > .hud-top, .hud.barru > .hud-quest, .hud.barru > .hud-team, .hud.barru > .hud-blessings, .hud.barru .need-alert, .hud.barru .sella-btn { display: none !important; }
 .bx { --carta: #efe4c8; --ink: #17120e; position: absolute; inset: 0; pointer-events: none; z-index: 4; font-family: Georgia, 'Noto Serif', 'Times New Roman', serif; color: var(--carta); }
@@ -18,15 +28,15 @@
 .bx-monete { grid-column: 1 / 3; display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.92rem; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .bx-monete i, .tq-soldi i { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe9a0, #d89a2a 60%, #8a5a14); display: inline-block; }
 .bx-bussola { position: absolute; left: 50%; top: calc(8px + var(--sat)); width: min(37vw, 380px); transform: translateX(-50%); }
-.bx-nastro { position: relative; height: 26px; border-bottom: 1px solid #efe4c866; -webkit-mask-image: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); mask-image: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); }
+.bx-nastro { position: relative; height: 34px; border-bottom: 1px solid #efe4c866; -webkit-mask-image: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); mask-image: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); }
 .bx-nastro > span { position: absolute; left: 0; bottom: 3px; text-shadow: 0 1px 3px #000, 0 0 3px #000; }
 .bx-nastro .punto { font-weight: 700; font-size: 1.05rem; }
 .bx-nastro .mezzo { font-size: 0.68rem; opacity: 0.8; }
 .bx-nastro .tacca { width: 1px; height: 6px; background: #efe4c8aa; }
 .bx-meta { position: absolute; left: 0; top: 0; width: 0; }
 .bx-meta[hidden] { display: none; }
-.bx-meta i { position: absolute; left: -7px; top: 11px; width: 13px; height: 13px; background: #f0b84a; transform: rotate(45deg); box-shadow: 0 0 0 2px #17120e; }
-.bx-meta small { position: absolute; left: 0; top: -3px; transform: translateX(-50%); font: 700 0.68rem/1 Georgia, serif; white-space: nowrap; color: #ffd98a; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.bx-meta i { position: absolute; left: -6px; top: 17px; width: 11px; height: 11px; background: #f0b84a; transform: rotate(45deg); box-shadow: 0 0 0 2px #17120e; }
+.bx-meta small { position: absolute; left: 0; top: 2px; transform: translateX(-50%); font: 700 0.72rem/1 Georgia, serif; white-space: nowrap; color: #ffd98a; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .bx-meta.lato i { border-radius: 50%; }
 .bx-missione { display: block; width: 100%; margin-top: 4px; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: center; text-shadow: 0 1px 3px #000, 0 0 4px #000; }
 .bx-missione[hidden] { display: none; }
@@ -39,10 +49,11 @@
 .bx-tasto svg { width: 100%; height: 100%; display: block; }
 .bx-tasto.nuovo::after { content: ''; position: absolute; right: 1px; top: 1px; width: 11px; height: 11px; border-radius: 50%; background: #f0b84a; box-shadow: 0 0 0 2px #14100c; }
 /* i tasti d'azione: tondi di carta scura, bordo sottile */
-.hud.barru .hud-abilities :is(.atk-in, .block-in, .dodge-in, .sprint-in), .hud.barru .segni-ic { background: #14100cb8 !important; border: 0 !important; border-radius: 50% !important; box-shadow: 0 0 0 1.5px #efe4c8aa, 0 2px 10px #0008 !important; clip-path: none !important; }
+.hud.barru .hud-abilities :is(.atk-in, .block-in, .dodge-in, .sprint-in) { background: #14100cb8 !important; border: 0 !important; border-radius: 50% !important; box-shadow: 0 0 0 1.5px #efe4c8aa, 0 2px 10px #0008 !important; clip-path: none !important; }
+.hud.barru .segni-ic { border: 0 !important; box-shadow: 0 0 0 1.5px #ffd98a, 0 2px 10px #0008 !important; background-color: #14100c !important; }
 .hud.barru .hud-abilities .atk-in { box-shadow: 0 0 0 2px #efe4c8, 0 2px 12px #000a !important; background: radial-gradient(circle at 40% 32%, #6a3426ee, #24100cee) !important; }
 .hud.barru .segni-tasto.segna .segni-ic { box-shadow: 0 0 0 2px #ffd98a, 0 0 18px #ffb35a99 !important; }
-.hud.barru .ab-label { font-family: Georgia, 'Noto Serif', serif; }
+.hud.barru .ab-label, .hud.barru .hud-abilities button, .hud.barru .use-btn, .hud.barru .use-btn * { font-family: Georgia, 'Noto Serif', serif; }
 /* magie dell'albero */
 .arti-fila { display: none; }
 .modo-segni .arti-fila { position: absolute; right: calc(184px + var(--sar)); bottom: calc(16px + var(--sab)); display: flex; gap: 7px; pointer-events: none; }
@@ -141,7 +152,8 @@
 .tq-ramo > div small { font-size: 0.72rem; color: #5e4630; }
 .tq-nodo { position: relative; width: 44px; height: 44px; padding: 9px; border-radius: 50%; border: 1.5px dashed #2a1d1466; background: #f3e9cf; font-weight: 700; font-size: 0.86rem; }
 .tq-nodo svg { width: 100%; height: 100%; display: block; }
-.tq-nodo svg * { stroke: #2a1d14 !important; }
+.tq-nodo svg path { stroke: #2a1d14 !important; stroke-width: 2.3; }
+.tq-nodo svg path:not(:last-child) { display: none; }
 .tq-nodo:not(:nth-child(2))::before { content: ''; position: absolute; right: 100%; top: 50%; width: 14px; border-top: 2px dotted #2a1d1466; }
 .tq-nodo.pronto { border: 2px solid #8a3220; animation: tq-pronto 1.6s ease-in-out infinite; }
 @keyframes tq-pronto { 50% { box-shadow: 0 0 0 4px #8a322033; } }
@@ -176,3 +188,14 @@
 .cop-voci .hub-play { font-size: 1.9rem; font-weight: 700; color: #fff4dc; }
 .cop-voci .hub-play small { margin-left: 12px; font: italic 1rem Georgia, serif; color: #d8c39a; }
 .cop-voci button:is(:hover, :focus-visible) { color: #f0b84a; }
+
+/* il nome del luogo sta sotto la missione, mai sopra */
+.floor-intro { top: calc(148px + var(--sat)) !important; }
+.floor-intro b { font: 700 clamp(1.7rem, 8.5vh, 2.8rem)/1 Georgia, 'Noto Serif', serif !important; text-shadow: 0 2px 0 #000a, 0 0 18px #000 !important; }
+.floor-intro span { color: #f4ead2 !important; letter-spacing: 0 !important; text-transform: none !important; font: italic 1rem Georgia, serif !important; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.hud.barru .hud-banner { top: calc(148px + var(--sat)) !important; }
+body:has(.feni-barra:not([hidden])) .floor-intro { display: none; }
+
+.hud.barru .hud-banner { white-space: normal !important; width: min(520px, 48vw) !important; text-align: center; font: 700 1.25rem/1.2 Georgia, 'Noto Serif', serif !important; color: #ffe2a0; text-shadow: 0 1px 3px #000, 0 0 10px #000, 0 0 3px #000 !important; }
+.hud.barru .hud-banner.bad { color: #ff9a8a; }
+body:has(.hud-banner.show) .floor-intro { display: none; }

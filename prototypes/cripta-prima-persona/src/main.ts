@@ -4,6 +4,7 @@ import { Pesca } from "./prima/pesca";
 import { arti } from "./prima/arti";
 import { bottega, taccuino, type Pagina } from "./prima/taccuino";
 import { Cruscotto } from "./prima/cruscotto";
+import { armaInMostra, trovata } from "./prima/trovata";
 import { artiDi, dimentica, vigore } from "./prima/albero";
 import { armaDiMissione } from "./prima/armi";
 import { pesca as gingillo } from "./prima/gingilli";
@@ -107,6 +108,7 @@ import { weaponFoundDialog } from "./ui/armory";
 import {
   ARMA_BY_ID,
   bossWeapon,
+  weaponScore,
   chestPool,
   type ArmaDef,
 } from "./game/weapons";
@@ -1382,8 +1384,7 @@ function openTalk(id: string) {
   const t0 = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
   scheduleTalk(id, t0);
   // storia: bivi morali al posto della chiacchierata, cuori e regali dell'amicizia nel dialogo
-  if (story.interceptTalk(id, t0)) return;
-  const t = story.decorate(id, t0);
+  const t = t0;
   dialogueBox(ui, t, (c) => {
     modal = false;
     if (!world || !run) return;
@@ -2718,7 +2719,11 @@ function grantWeapon(a: ArmaDef | undefined) {
 }
 
 function showNextWeapon() {
-  if (!world || modal || paused) return;
+  if (!world) return;
+  if (modal || paused || scena.attiva) {
+    if (weaponQueue.length) setTimeout(showNextWeapon, 600);
+    return;
+  }
   const a = weaponQueue.shift();
   if (!a) {
     showNextGear();
@@ -2727,12 +2732,12 @@ function showNextWeapon() {
   modal = true;
   freezeInput();
   hud.hideHint();
-  weaponFoundDialog(ui, profile, a, (heroId) => {
-    modal = false;
-    if (heroId) equipWeapon(heroId, a.id);
-    else toast(`${a.name} è nell’Armeria`);
-    setTimeout(showNextWeapon, 250);
-  });
+  modal = false;
+  // se è migliore la impugna subito, e la mostra come si mostra un pesce: niente finestre
+  const ora = ARMA_BY_ID[profile.heroes.barru.arma ?? ""], meglio = !ora || weaponScore(a) > weaponScore(ora);
+  if (meglio) equipWeapon("barru", a.id);
+  const o = armaInMostra(a);
+  scena.parti(trovata(a, meglio), { asse: occhi.yaw, oggetto: o, fine: () => setTimeout(showNextWeapon, 250) });
 }
 
 function equipWeapon(heroId: string, armaId: string) {
@@ -6860,6 +6865,9 @@ requestAnimationFrame(loop);
 // Per i test nel browser
 Object.assign(window, {
   __cripta: {
+    get vita() { return vita(); },
+    get pesca() { return lenza(); },
+    arti,
     occhi,
     segni,
     amici,
