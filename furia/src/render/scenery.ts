@@ -1,30 +1,31 @@
 import { TAU, lerp, mix, rgba, rng, type Rng } from '../core/util';
 import type { ArenaId } from '../game/arenas';
 import { arenaOf } from '../game/arenas';
+import { MAKE2 } from './zone2';
 import { BAYER, U, pixela, tela, type Ctx } from './pix';
 
 /** ogni strato copre x -1000..1000, y -660..160 */
-const X0 = -1000, Y0 = -660, WW = 2000, HH = 820;
+export const X0 = -1000, Y0 = -660, WW = 2000, HH = 820;
 interface Layer { cv: HTMLCanvasElement; p: number }
 export interface Scene {
   layers: Layer[]; ground: HTMLCanvasElement;
   rim: string; amb: string; k: number; side: number; dust: string; wind: number; fog: string; shadow: number; mirror: number;
-  back?: (c: Ctx, t: number, cam: number) => void; front?: (c: Ctx, t: number, cam: number) => void;
+  back?: Dipinto; front?: Dipinto;
 }
 /** ogni strato è dipinto sulla griglia dei pixel e ridotto a poche tinte col retino */
-const layer = (tinte: number, paint: (c: Ctx) => void, y0 = Y0, h = HH) => {
+export const layer = (tinte: number, paint: (c: Ctx) => void, y0 = Y0, h = HH) => {
   const [cv, c] = tela(WW / U, h / U, true);
   c.scale(1 / U, 1 / U); c.translate(-X0, -y0); c.lineJoin = 'round'; c.lineCap = 'round'; paint(c); pixela(cv, c, tinte < 1 ? 26 : 34, 1, 0.42); return cv;
 };
-const grad = (c: Ctx, y0: number, y1: number, st: [number, string][]) => { const g = c.createLinearGradient(0, y0, 0, y1); for (const [k, s] of st) g.addColorStop(k, s); return g; };
-const all = (c: Ctx, f: CanvasGradient | string) => { c.fillStyle = f; c.fillRect(X0, Y0, WW, HH); };
-const pol = (c: Ctx, p: [number, number][], f?: string | CanvasGradient) => { c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); if (f) { c.fillStyle = f; c.fill(); } };
-const orb = (c: Ctx, x: number, y: number, r: number, col: string, a = 1) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(0.4, rgba(col, a * 0.35)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
-function cloud(c: Ctx, r: Rng, x: number, y: number, w: number, col: string, lit: string, a = 0.5) {
+export const grad = (c: Ctx, y0: number, y1: number, st: [number, string][]) => { const g = c.createLinearGradient(0, y0, 0, y1); for (const [k, s] of st) g.addColorStop(k, s); return g; };
+export const all = (c: Ctx, f: CanvasGradient | string) => { c.fillStyle = f; c.fillRect(X0, Y0, WW, HH); };
+export const pol = (c: Ctx, p: [number, number][], f?: string | CanvasGradient) => { c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); if (f) { c.fillStyle = f; c.fill(); } };
+export const orb = (c: Ctx, x: number, y: number, r: number, col: string, a = 1) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(0.4, rgba(col, a * 0.35)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
+export function cloud(c: Ctx, r: Rng, x: number, y: number, w: number, col: string, lit: string, a = 0.5) {
   for (let i = 0; i < 26; i++) { const q = (r() - 0.5) * 2, px = x + q * w, py = y + (r() - 0.5) * w * 0.16 * (1 - Math.abs(q)), s = w * (0.1 + 0.2 * r()) * (1.1 - Math.abs(q)); const g = c.createRadialGradient(px, py - s * 0.3, 0, px, py, s); g.addColorStop(0, rgba(i % 3 ? col : lit, a * 0.5)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(px - s, py - s, s * 2, s * 2); }
 }
 /** cresta di monti sfaccettata: faccia in luce e faccia in ombra */
-function ridge(c: Ctx, r: Rng, y: number, amp: number, step: number, col: string, lit: string, base = 160) {
+export function ridge(c: Ctx, r: Rng, y: number, amp: number, step: number, col: string, lit: string, base = 160) {
   let x = X0 - 60; const p: [number, number][] = [];
   while (x < X0 + WW + 120) { p.push([x, y - r() * amp]); x += step * (0.6 + r() * 0.9); }
   pol(c, [[X0 - 60, base], ...p, [X0 + WW + 120, base]], col);
@@ -35,19 +36,19 @@ function tree(c: Ctx, r: Rng, x: number, y: number, a: number, l: number, w: num
   if (depth > 3) { tips.push([nx, ny]); return; } if (depth > 1) tips.push([nx, ny]);
   for (let i = 0, n = 2 + (r() < 0.4 ? 1 : 0); i < n; i++) tree(c, r, nx, ny, a + (r() - 0.5) * 1.5, l * (0.62 + r() * 0.22), w * 0.62, col, tips, depth + 1);
 }
-const blob = (c: Ctx, r: Rng, x: number, y: number, s: number, col: string) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, q = s * (0.75 + r() * 0.45); if (i) c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.72); else c.moveTo(x + q, y); } c.closePath(); c.fill(); };
-function rock(c: Ctx, r: Rng, x: number, y: number, w: number, h: number, col: string, lit: string) {
+export const blob = (c: Ctx, r: Rng, x: number, y: number, s: number, col: string) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, q = s * (0.75 + r() * 0.45); if (i) c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.72); else c.moveTo(x + q, y); } c.closePath(); c.fill(); };
+export function rock(c: Ctx, r: Rng, x: number, y: number, w: number, h: number, col: string, lit: string) {
   const t: [number, number][] = [[x - w * 0.5, y], [x - w * 0.42, y - h * (0.5 + r() * 0.2)], [x - w * 0.14, y - h * (0.85 + r() * 0.15)], [x + w * 0.2, y - h * (0.75 + r() * 0.2)], [x + w * 0.46, y - h * 0.4], [x + w * 0.52, y]];
   pol(c, t, col); pol(c, [t[1], t[2], t[3], [x + w * 0.05, y - h * 0.55], [x - w * 0.2, y - h * 0.45]], lit); pol(c, [t[3], t[4], t[5], [x + w * 0.1, y]], mix(col, '#0a0612', 0.35));
 }
 /** pavimento: bordo in luce, profondità, macchie */
-function slab(c: Ctx, top: string, mid: string, low: string, edge: string) {
+export function slab(c: Ctx, top: string, mid: string, low: string, edge: string) {
   c.fillStyle = grad(c, -26, 160, [[0, top], [0.35, mid], [1, low]]); c.fillRect(X0, -26, WW, 190);
   c.fillStyle = grad(c, -26, -14, [[0, rgba(edge, 0.9)], [1, rgba(edge, 0)]]); c.fillRect(X0, -26, WW, 12);
 }
 function platforms(c: Ctx, id: ArenaId, paint: (x: number, y: number, w: number) => void) { for (const p of arenaOf(id).platforms) { c.save(); paint(p.x - p.w / 2, p.y, p.w); c.restore(); } }
 
-const GH = 830; // il terreno copre anche le pedane
+export const GH = 830; // il terreno copre anche le pedane
 type Make = () => Scene;
 const MAKE: Record<ArenaId, Make> = {
   tetti: () => {
@@ -129,6 +130,8 @@ const MAKE: Record<ArenaId, Make> = {
   },
   ghiaccio: () => {
     const r = rng(53);
+    // un velo di aurora già sfumato per colore: durante la lotta si stira soltanto
+    const velo = Object.fromEntries(['#38ffb0', '#4ab0ff', '#c06aff'].map((col) => { const [cv, c] = tela(4, 96, true), g = c.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, rgba(col, 0)); g.addColorStop(0.75, rgba(col, 1)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(0, 0, 4, 96); return [col, cv]; }));
     return {
       layers: [
         { p: 0.04, cv: layer(0.5, (c) => { all(c, grad(c, Y0, 40, [[0, '#050b24'], [0.5, '#0f2a56'], [1, '#4f9ac0']])); for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.7})`; const s = r() * 2; c.fillRect(X0 + r() * WW, Y0 + r() * 460, s, s); } }) },
@@ -138,8 +141,8 @@ const MAKE: Record<ArenaId, Make> = {
       ],
       ground: layer(1.25, (c) => { slab(c, '#b5e6f7', '#4a9ac6', '#0f3a6c', '#ffffff'); for (let i = 0; i < 30; i++) { let a = X0 + r() * WW, b = -14 + r() * 150; c.beginPath(); c.moveTo(a, b); for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 120; b += (r() - 0.4) * 20; c.lineTo(a, b); } c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1 + r() * 1.6; c.stroke(); } for (let i = 0; i < 16; i++) { const x = X0 + r() * WW, y = r() * 120, w = 90 + r() * 150; c.fillStyle = 'rgba(255,255,255,.16)'; pol(c, [[x, y], [x + w, y - 6], [x + w * 0.8, y + 9], [x - 20, y + 12]], 'rgba(255,255,255,.16)'); } }, Y0, GH),
       rim: '#c8fff0', amb: '#0e2a66', k: 0.2, side: -1, dust: '#dff4ff', wind: -0.28, fog: '#2a6a9c', shadow: 0.32, mirror: 0.3,
-      back: (c, t) => { // aurora: veli verticali che ondeggiano
-        c.globalCompositeOperation = 'lighter'; for (const [col, y, s, ph] of [['#38ffb0', -390, 1, 0], ['#4ab0ff', -430, 0.8, 2], ['#c06aff', -450, 0.7, 4]] as const) for (let x = -760; x < 760; x += 18) { const q = Math.sin(x * 0.006 * s + t * 0.008 + ph) * 46 + Math.sin(x * 0.017 + t * 0.013 + ph) * 18, h = 170 + Math.sin(x * 0.011 + t * 0.017 + ph) * 60, a = 0.24 + 0.12 * Math.sin(x * 0.04 + t * 0.03 + ph); const g = c.createLinearGradient(0, y + q, 0, y + q + h); g.addColorStop(0, rgba(col, 0)); g.addColorStop(0.75, rgba(col, a)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(x, y + q, 19, h); } c.globalCompositeOperation = 'source-over'; },
+      back: (c, t, _cam, v) => { // aurora: veli verticali che ondeggiano, solo quelli in vista
+        c.imageSmoothingEnabled = false; for (const [col, y, s, ph] of [['#38ffb0', -390, 1, 0], ['#4ab0ff', -430, 0.8, 2], ['#c06aff', -450, 0.7, 4]] as const) for (let x = -760; x < 760; x += 30) { const q = Math.sin(x * 0.006 * s + t * 0.008 + ph) * 46 + Math.sin(x * 0.017 + t * 0.013 + ph) * 18, h = 170 + Math.sin(x * 0.011 + t * 0.017 + ph) * 60, a = 0.24 + 0.12 * Math.sin(x * 0.04 + t * 0.03 + ph); if (x > v[2] || x + 31 < v[0] || y + q > v[3] || y + q + h < v[1]) continue; c.globalAlpha = a; c.drawImage(velo[col], x, y + q, 31, h); } c.globalAlpha = 1; },
       front: (c, t, cam) => { c.fillStyle = '#ffffff'; for (let i = 0; i < 70; i++) { const x = cam + 720 - ((i * 199 + t * (1.6 + (i % 5) * 0.5)) % 1440), y = -560 + ((i * 89 + t * (1.4 + (i % 4) * 0.5)) % 700); c.globalAlpha = 0.45 + (i % 5) * 0.1; c.beginPath(); c.arc(x + Math.sin(t * 0.02 + i) * 14, y, 1.2 + (i % 4) * 0.8, 0, TAU); c.fill(); } c.globalAlpha = 1; },
     };
   },
@@ -228,22 +231,34 @@ const MAKE: Record<ArenaId, Make> = {
     };
   },
 };
-const cache = new Map<ArenaId, Scene>();
-export function sceneOf(id: ArenaId): Scene {
-  let s = cache.get(id);
-  if (!s) { if (cache.size > 1) cache.clear(); s = MAKE[id](); cache.set(id, s); }
+const cache = new Map<string, Scene>();
+/** zona 1: quella oltre la parete */
+export function sceneOf(id: ArenaId, zona: 0 | 1 = 0): Scene {
+  const k = id + zona; let s = cache.get(k);
+  if (!s) { if (cache.size > 3) cache.clear(); s = (zona ? MAKE2 : MAKE)[id](); cache.set(k, s); }
   return s;
 }
-/** animazioni dello sfondo: ridisegnate dieci volte al secondo e portate sulla griglia */
-class Vivo { cv: HTMLCanvasElement; c: Ctx; n = -99; ox = 0; oy = 0; constructor() { [this.cv, this.c] = tela(4, 4, true); } }
+/**
+ * Animazioni dello sfondo, portate sulla griglia. Un quadro nuovo è pesante: si dipinge a strisce, una per fotogramma,
+ * su una tela nascosta, e quando è intero prende il posto del vecchio. Così nessun fotogramma si ferma.
+ */
+type Dipinto = (c: Ctx, t: number, cam: number, vista: number[]) => void;
+const STRISCE = 6, BORDO = 18;
+class Vivo { cv: HTMLCanvasElement; c: Ctx; b: HTMLCanvasElement; bc: Ctx; n = -99; ox = 0; oy = 0; k = STRISCE; t = 0; cam = 0; nx = 0; ny = 0; di: unknown = null; constructor() { [this.cv, this.c] = tela(4, 4, true); [this.b, this.bc] = tela(4, 4, true); } }
 const vb = new Vivo(), vf = new Vivo();
-function vivo(v: Vivo, w: number, h: number, t: number, cam: number, x0: number, y0: number, paint: (c: Ctx, t: number, cam: number) => void) {
-  if (v.cv.width !== w || v.cv.height !== h) { v.cv.width = w; v.cv.height = h; v.n = -99; }
-  const n = Math.floor(t / 6);
-  if (n !== v.n) {
-    v.n = n; v.ox = x0; v.oy = y0; const c = v.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(1 / U, 0, 0, 1 / U, -x0, -y0); paint(c, t, cam);
-    const im = c.getImageData(0, 0, w, h), d = im.data; for (let i = 3, p = 0; i < d.length; i += 4, p++) if (d[i]) d[i] = d[i] > 150 || d[i] / 210 > BAYER[(((((p / w) | 0) + y0) & 3) << 2) | ((p % w + x0) & 3)] ? 255 : 0; c.setTransform(1, 0, 0, 1, 0, 0); c.putImageData(im, 0, 0);
-  }
+function striscia(v: Vivo, y: number, a: number, paint: Dipinto) {
+  const c = v.bc, w = v.b.width; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.beginPath(); c.rect(0, y, w, a); c.clip(); c.clearRect(0, y, w, a); c.setTransform(1 / U, 0, 0, 1 / U, -v.nx, -v.ny); paint(c, v.t, v.cam, [v.nx * U, (v.ny + y) * U, (v.nx + w) * U, (v.ny + y + a) * U]); c.restore();
+  const im = c.getImageData(0, y, w, a), d = im.data, x0 = v.nx & 3; let i = 3;
+  for (let r = 0; r < a; r++) { const q = ((r + y + v.ny) & 3) << 2; for (let x = 0; x < w; x++, i += 4) { const g = d[i]; if (g) d[i] = g > 150 || g > 210 * BAYER[q | ((x + x0) & 3)] ? 255 : 0; } }
+  c.putImageData(im, 0, y);
+}
+function vivo(v: Vivo, di: unknown, w0: number, h: number, t: number, cam: number, x: number, y0: number, paint: Dipinto) {
+  const w = w0 + BORDO * 2, x0 = x - BORDO, nuovo = v.di !== di || Math.abs(v.b.width - w) > 24 || Math.abs(v.b.height - h) > 24 || Math.abs(x0 - v.ox) > 90;
+  if (nuovo) v.k = STRISCE;
+  if (v.k >= STRISCE && (nuovo || Math.floor(t / 7) !== v.n)) { v.n = Math.floor(t / 7); v.di = di; v.t = t; v.cam = cam; v.nx = x0; v.ny = y0; v.k = 0; if (v.b.width !== w || v.b.height !== h) { v.b.width = w; v.b.height = h; } }
+  if (v.k >= STRISCE) return; const a = Math.ceil(v.b.height / STRISCE);
+  do { const y = v.k * a; if (y < v.b.height) striscia(v, y, Math.min(a, v.b.height - y), paint); v.k++; } while (nuovo && v.k < STRISCE);
+  if (v.k >= STRISCE) { [v.cv, v.b] = [v.b, v.cv]; [v.c, v.bc] = [v.bc, v.c]; v.ox = v.nx; v.oy = v.ny; }
 }
 /** Sfondo. Il contesto è in pixel di gioco, con (px, py) = angolo in alto a sinistra della vista. */
 export function drawBack(c: Ctx, s: Scene, px: number, py: number, w: number, h: number, t: number) {
@@ -251,13 +266,13 @@ export function drawBack(c: Ctx, s: Scene, px: number, py: number, w: number, h:
   s.layers.forEach((l, i) => {
     c.drawImage(l.cv, Math.round((X0 + camX * (1 - l.p)) / U) - px, Math.round((Y0 + up * (1 - l.p) * 0.55) / U) - py);
     if (i === s.layers.length - 1 - (s.layers.length > 2 ? 1 : 0) && s.back) {
-      const ox = Math.round(px - (camX * 0.5) / U), oy = Math.round(py - (up * 0.2) / U); vivo(vb, w, h, t, camX, ox, oy, s.back); c.drawImage(vb.cv, vb.ox - ox, vb.oy - oy);
+      const ox = Math.round(px - (camX * 0.5) / U), oy = Math.round(py - (up * 0.2) / U); vivo(vb, s, w, h, t, camX, ox, oy, s.back); c.drawImage(vb.cv, vb.ox - ox, vb.oy - oy);
     }
   });
 }
 export const drawGround = (c: Ctx, s: Scene, px: number, py: number) => c.drawImage(s.ground, Math.round(X0 / U) - px, Math.round(Y0 / U) - py);
 export function drawFront(c: Ctx, s: Scene, px: number, py: number, w: number, h: number, t: number) {
-  if (!s.front) return; vivo(vf, w, h, t, (px + w / 2) * U, px, py, s.front); c.drawImage(vf.cv, vf.ox - px, vf.oy - py);
+  if (!s.front) return; vivo(vf, s, w, h, t, (px + w / 2) * U, px, py, s.front); c.drawImage(vf.cv, vf.ox - px, vf.oy - py);
 }
 /** miniatura per la scelta dell'arena */
 export function thumb(id: ArenaId, w: number, h: number): HTMLCanvasElement {

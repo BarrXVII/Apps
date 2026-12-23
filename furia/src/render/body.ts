@@ -23,8 +23,15 @@ export const SKINS: Record<FighterId, Skin[]> = {
   marea: [S('#b87a56', '#0f7d8c', '#12609a', '#0c4270', '#5cf0e0', '#d9b978', '#38e0ff'), S('#e4b79a', '#ff7a5c', '#e85a4a', '#b23a34', '#ffd9a0', '#f3e2c4', '#ffa06a'), S('#8a5638', '#dfe9f7', '#4a3a9a', '#2f256b', '#b58bff', '#c7c0e8', '#9d8bff')],
   toro: [S('#b9764c', '#17151c', '#c81e2e', '#8a121f', '#ffc22e', '#f3e2c4', '#ffc22e'), S('#d99a6c', '#17151c', '#1c5fc8', '#123f8a', '#f0f0f6', '#d8dce6', '#7fc8ff'), S('#8a5638', '#17151c', '#1f9c56', '#146b3a', '#ff7a1f', '#f3e2c4', '#7dffa8')],
   azrak: [S('#5a3a6e', '#1a0f24', '#2a1a38', '#180e22', '#e0359d', '#6e5a86', '#ff4fc0'), S('#3a5a4e', '#0f241c', '#1a382c', '#0e2219', '#35e09a', '#5a8674', '#4fffb0'), S('#8a8a96', '#24242c', '#d9d4cc', '#a8a298', '#e8b34a', '#f0e8d8', '#ffd35a')],
+  zaira: [S('#9c5f3c', '#5a2a1c', '#1f6f74', '#14484f', '#ffb347', '#c9c3b8', '#4ff0d8'), S('#d9a27c', '#f0e6d2', '#8a2f3a', '#5c1c28', '#ffe08a', '#6a5a50', '#ffb347'), S('#6e4028', '#17151c', '#e8dcc0', '#b5a27e', '#d8432f', '#7a5230', '#ff7a4a')],
+  fosco: [S('#e8d2c4', '#2a1420', '#6e1838', '#2a1626', '#f0788c', '#f4ece0', '#ff8fa4'), S('#cfc4d8', '#e8e4f0', '#2c3560', '#171c38', '#8fb4ff', '#e9e4d6', '#8fb4ff'), S('#b98a6a', '#17151c', '#e9e2d2', '#5a4a3a', '#e0a83a', '#3a2a24', '#ffd35a')],
+  sahir: [S('#8a5434', '#2a1812', '#c89a4c', '#8a6428', '#e4552e', '#f2dfb4', '#ffd98a'), S('#5e3a28', '#17151c', '#3a5a8a', '#24395c', '#ffd23d', '#e8e2d4', '#9fd0ff'), S('#c98f64', '#6a4020', '#7a3a52', '#4e2236', '#7fe0c0', '#f0e4d0', '#7fe0c0')],
+  dissa: [S('#e4b79a', '#ff4fb0', '#241c30', '#15101e', '#8f5cff', '#c3ccda', '#ff5cc8'), S('#8a5638', '#5cff9a', '#2a2a30', '#17171c', '#5cff9a', '#d8c060', '#8affb8'), S('#f2cdb8', '#ffd23d', '#8a1c2c', '#54101c', '#2fb8ff', '#d0d6e2', '#7fd8ff')],
+  ora: [S('#d9b8a4', '#dfe4f6', '#3a48a8', '#222a6e', '#e8c660', '#f0eee6', '#a8beff'), S('#8a5638', '#17151c', '#7a2a6a', '#4c1844', '#f0b0d8', '#f0e4ec', '#ff9de0'), S('#c98f6b', '#a8522c', '#2a6a5a', '#184438', '#f0e0a0', '#e8efe8', '#9fffd8')],
 };
-export const FEMALE = new Set<FighterId>(['nyx', 'vesna', 'mirta', 'marea']);
+export const FEMALE = new Set<FighterId>(['nyx', 'vesna', 'mirta', 'marea', 'zaira', 'dissa', 'ora']);
+/** i colori di chi combatte: una variante del lottatore, o quelli scelti da chi l'ha creato */
+export const pelle = (id: FighterId, sk: number, tinte?: string[]): Skin => (tinte ? S(tinte[0], tinte[1], tinte[2], tinte[3], tinte[4], tinte[5], tinte[6]) : SKINS[id][sk] ?? SKINS[id][0]);
 
 /** Un arto come tubo morbido: centro, normali e profilo dei muscoli lungo tutta la lunghezza. */
 interface Tube { p: V[]; n: V[]; f: number[]; b: number[]; len: number }
@@ -117,6 +124,11 @@ export class Wardrobe {
       case 'marea': add('onda', (j) => back(j, -11, -9), 11, 8.5, { x: -0.8, y: 0.7 }, 0.2, 0.93, 0.1); add('onda', (j) => back(j, -13, -2), 10, 8.5, { x: -0.7, y: 0.9 }, 0.22, 0.93, 0.08); add('velo', hip(-9), 8, 10.5, { x: -0.6, y: 1 }, 0.22, 0.93, 0.08); break;
       case 'toro': add('mantellina', (j) => ({ x: j.chest.x - 16, y: j.chest.y - 2 }), 8, 9.5, { x: -0.8, y: 0.9 }, 0.26, 0.92, 0.08); break;
       case 'azrak': add('mantello', (j) => ({ x: j.chest.x - 14, y: j.chest.y - 4 }), 13, 11.5, { x: -0.7, y: 1 }, 0.26, 0.93, 0.1); add('mantello2', (j) => ({ x: j.chest.x - 4, y: j.chest.y - 6 }), 13, 11.5, { x: -0.4, y: 1 }, 0.28, 0.93, 0.08); add('lembo', hip(6), 7, 11, { x: 0.1, y: 1 }); break;
+      case 'zaira': add('treccione', (j) => back(j, -13, -4), 11, 8.5, { x: -0.7, y: 0.8 }, 0.3, 0.92, 0.08); add('pelo', (j) => ({ x: j.chest.x - 15, y: j.chest.y }), 6, 9, { x: -0.8, y: 0.8 }, 0.3, 0.9, 0.1); add('coda', hip(-11), 8, 8.5, { x: -0.9, y: 0.5 }, 0.24, 0.92, 0.12); break;
+      case 'fosco': add('frac', hip(-9), 9, 11, { x: -0.6, y: 1 }, 0.3, 0.92, 0.07); add('frac', hip(-3), 9, 10.5, { x: -0.3, y: 1 }, 0.34, 0.9, 0.05); add('fiocco', (j) => ({ x: j.neck.x + 5, y: j.neck.y + 6 }), 4, 6, { x: 0.3, y: 1 }, 0.3, 0.9, 0.05); break;
+      case 'sahir': add('telo', (j) => back(j, -13, -4), 11, 9, { x: -1, y: 0.3 }, 0.18, 0.93, 0.14); add('telo2', (j) => back(j, -13, 0), 8, 8.5, { x: -0.9, y: 0.6 }, 0.22, 0.93, 0.1); add('fusciacca', hip(7), 6, 9, { x: 0.2, y: 1 }, 0.36, 0.9); break;
+      case 'dissa': add('catena', hip(8, 2), 6, 6.5, { x: 0, y: 1 }, 0.5, 0.92); add('camicia', hip(-10), 6, 9, { x: -0.4, y: 1 }, 0.36, 0.9, 0.05); break;
+      case 'ora': add('manto', (j) => ({ x: j.chest.x - 11, y: j.chest.y + 4 }), 12, 11.5, { x: -0.5, y: 1 }, 0.24, 0.93, 0.08); add('gonna', hip(-8), 9, 11, { x: -0.4, y: 1 }, 0.32, 0.9, 0.05); add('gonna', hip(6), 8, 11, { x: 0.2, y: 1 }, 0.34, 0.9, 0.04); break;
     }
   }
   step(j: Joints, x: number, y: number, dir: number, wind: number, floor = 0) {
@@ -159,6 +171,12 @@ export function drawBody(c: Ctx, L: Look, W: Wardrobe, ox: number, oy: number, d
   if (id === 'oryn') ribbon(c, chain('fuscia')[0], 9, 11, s.c, shade(s.c), true, true);
   if (id === 'volt') ribbon(c, chain('cavo')[0], 4, 4, s.d, shade(s.d));
 
+  if (id === 'zaira') { ribbon(c, chain('coda')[0], 7, 15, s.d, shade(s.d)); ribbon(c, chain('treccione')[0], 16, 5, s.hair, shade(s.hair)); { const q = chain('treccione')[0]; for (const i of [3, 6, 9]) { c.beginPath(); c.arc(q[i].x, q[i].y, 3.6, 0, TAU); c.fillStyle = s.c; c.strokeStyle = INK; c.lineWidth = 1.4; c.stroke(); c.fill(); } } ribbon(c, chain('pelo')[0], 26, 20, s.d, shade(s.d), true, true); }
+  if (id === 'fosco') for (const f of chain('frac')) ribbon(c, f, 15, 20, s.a, shade(s.a), true, true);
+  if (id === 'sahir') { ribbon(c, chain('telo2')[0], 10, 8, shade(s.c), deep(s.c), true, true); ribbon(c, chain('telo')[0], 12, 10, s.c, shade(s.c), true, true); }
+  if (id === 'dissa') ribbon(c, chain('camicia')[0], 22, 26, s.c, shade(s.c), true, true);
+  if (id === 'ora') { orologio(c, j, s, L.t); ribbon(c, chain('manto')[0], 22, 38, s.b, deep(s.b)); ribbon(c, chain('manto')[0].map((p) => ({ x: p.x - 1, y: p.y })), 2, 4, s.c, s.c, false); }
+
   const back = j.back;
   // ---- arto lontano: braccio e gamba
   arm(c, L, back ? 'N' : 'F', true, far, mk);
@@ -167,6 +185,13 @@ export function drawBody(c: Ctx, L: Look, W: Wardrobe, ox: number, oy: number, d
   torso(c, L, mk, fem, chain);
   neckHead(c, L, chain);
   arm(c, L, back ? 'F' : 'N', false, (x) => x, mk);
+}
+
+/** quadrante sospeso dietro la testa, con le lancette che girano */
+function orologio(c: Ctx, j: Joints, s: Skin, t: number) {
+  const x = j.head.x - 7, y = j.head.y - 4, R = 33; c.strokeStyle = INK; c.lineWidth = 9; c.beginPath(); c.arc(x, y, R, 0, TAU); c.stroke(); c.strokeStyle = s.c; c.lineWidth = 5; c.stroke(); c.strokeStyle = shade(s.c); c.lineWidth = 2; c.beginPath(); c.arc(x, y, R - 3, 0.4, 3.4); c.stroke();
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; c.strokeStyle = i % 3 ? s.c : s.glow; c.lineWidth = i % 3 ? 2.4 : 4; c.beginPath(); c.moveTo(x + Math.cos(a) * (R - 8), y + Math.sin(a) * (R - 8)); c.lineTo(x + Math.cos(a) * (R - 3), y + Math.sin(a) * (R - 3)); c.stroke(); }
+  for (const [a, l] of [[t * 0.05, 29], [t * 0.008 - 1, 23]]) { c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); c.strokeStyle = s.glow; c.lineWidth = 2.6; c.stroke(); }
 }
 
 function cape(c: Ctx, a: V[], b: V[], col: string, acc: string) {
@@ -198,7 +223,7 @@ function leg(c: Ctx, L: Look, side: 'N' | 'F', isFar: boolean, tone: (s: string)
   const hi = side === 'N' ? j.hiN : j.hiF, kn = side === 'N' ? j.knN : j.knF, an = side === 'N' ? j.anN : j.anF, fa = side === 'N' ? j.ftN : j.ftF;
   const base = Math.pow(mk, 0.92) * (def.build.leg / 96), t = tube(hi, kn, an, fem ? LEG.map(([a, f, b]) => [a, f * (a < 0.3 ? 1.08 : 1.04), b * (a < 0.3 ? 1.12 : 1.04)]) as Prof : LEG, base);
   const n = t.len - 1, sk = tone(s.skin), A = tone(s.a), B = tone(s.b), C = tone(s.c), D = tone(s.d);
-  const bare = id === 'toro' || id === 'mirta' || id === 'marea';
+  const bare = id === 'toro' || id === 'mirta' || id === 'marea' || id === 'sahir' || id === 'zaira';
   foot(c, L, an, kn, fa, tone, base);
   if (bare) {
     limb(c, t, sk); muscle(c, t, shade(sk), 3, 6, 0.3); muscle(c, t, lite(sk), 1, 5, 0.66, 2.2); muscle(c, t, lite(sk), 9, 12, 0.6, 1.6);
@@ -224,10 +249,16 @@ function leg(c: Ctx, L: Look, side: 'N' | 'F', isFar: boolean, tone: (s: string)
     case 'marea': { limb(c, t, A, 0, 3, 1.6); limb(c, t, A, 8, n, 1.6); muscle(c, t, C, 8, n, 0.3, 2.4); muscle(c, t, C, 0, 3, 0.3, 2.4); break; }
     case 'toro': { limb(c, t, A, 0, 3, 2.6); limb(c, t, D, 6, 8, 2.6); limb(c, t, A, 8, n, 3); muscle(c, t, C, 8, n, 0.1, 3); break; }
     case 'azrak': { limb(c, t, B); limb(c, t, D, 1, 5, 3); limb(c, t, D, 8, n, 3.4); muscle(c, t, C, 9, n, 0.2, 2.2); muscle(c, t, C, 1, 5, 0.3, 1.8); const p = t.p[7], m = t.n[7]; c.fillStyle = D; c.strokeStyle = INK; c.lineWidth = 2; poly(c, [p.x - 9, p.y + 7, p.x + m.x * 26 - 2, p.y + m.y * 26 - 10, p.x + 8, p.y + 10]); c.stroke(); c.fill(); break; }
+    case 'zaira': { limb(c, t, A, 0, 4, 2.4); muscle(c, t, C, 1, 4, 0.2, 2); limb(c, t, B, 9, n, 2); limb(c, t, D, 8, 9, 5); wraps(c, t, 10, n, C); break; }
+    case 'fosco': { limb(c, t, B, 0, n, 0.6); muscle(c, t, C, 1, n, 0.05, 1.8); muscle(c, t, lite(B), 1, 6, 0.65, 1.8); limb(c, t, D, 11, n, 1.6); for (const i of [11, 13]) muscle(c, t, INK, i, Math.min(n, i + 1), 0.1, 2); break; }
+    case 'sahir': { baggy(7, 5, 9, A); band(c, t, 0, 7, -0.25, 0.1, 0, false); c.fillStyle = C; c.fill(); limb(c, t, D, 11, n, 1.4); wraps(c, t, 11, n, shade(D)); break; }
+    case 'dissa': { limb(c, t, B); for (const i of [2, 4, 5]) muscle(c, t, sk, i, i + 1, isFar ? 0.1 : 0.4, 3); muscle(c, t, lite(B), 1, 6, 0.75, 1.8); limb(c, t, A, 9, n, 3.4); for (const i of [9, 11, 13]) muscle(c, t, D, i, Math.min(n, i + 1), 0.1, 2.4); break; }
+    case 'ora': { limb(c, t, D, 0, n, 0.4); limb(c, t, A, 9, n, 1.8); muscle(c, t, C, 9, n, 0.3, 2); limb(c, t, C, 9, 9, 3); break; }
   }
   // stoffa davanti alla gamba vicina
   if (!isFar) {
     if (id === 'kenji') ribbon(c, chain('hakama')[0].slice(0, 6), 16, 24, s.a, shade(s.a));
+    if (id === 'ora') { const v = chain('gonna'); ribbon(c, v[0], 22, 34, s.a, shade(s.a)); ribbon(c, v[1].slice(0, 7), 16, 22, mix(s.a, '#ffffff', 0.1), s.a); }
     if (id === 'oryn') { const v = chain('veste'); ribbon(c, v[0], 22, 28, s.a, shade(s.a)); }
   }
 }
@@ -241,11 +272,11 @@ function foot(c: Ctx, L: Look, a: V, kn: V, ang: number, tone: (s: string) => st
   // il piede segue un po' lo stinco quando è staccato da terra
   const sh = Math.atan2(a.x - kn.x, a.y - kn.y), r = ang + (Math.abs(ang) > 0.02 ? -sh * 0.25 : 0);
   c.save(); c.translate(a.x, a.y); c.rotate(r); c.scale(k * 1.05, k * 1.05);
-  const bare = id === 'kael' || id === 'oryn' || id === 'marea';
-  const col = tone(bare ? s.skin : id === 'nyx' || id === 'azrak' || id === 'boro' ? s.d : id === 'vesna' || id === 'toro' ? s.a : id === 'mirta' ? s.d : s.b);
+  const bare = id === 'kael' || id === 'oryn' || id === 'marea' || id === 'sahir';
+  const col = tone(bare ? s.skin : id === 'nyx' || id === 'azrak' || id === 'boro' ? s.d : id === 'vesna' || id === 'toro' || id === 'dissa' || id === 'ora' ? s.a : id === 'mirta' ? s.d : s.b);
   c.beginPath(); c.moveTo(-6.4, -6); c.bezierCurveTo(-9.6, 0, -9.4, 6.6, -5, 7); c.lineTo(17, 7); c.bezierCurveTo(23.5, 7, 22, 0.6, 16, -0.6); c.bezierCurveTo(10, -2, 7.4, -3.6, 5.8, -6.6); c.closePath();
   c.strokeStyle = INK; c.lineWidth = 2.7; c.stroke(); c.fillStyle = col; c.fill();
-  c.beginPath(); c.moveTo(-8, 3); c.lineTo(19, 3.4); c.lineTo(17, 7); c.lineTo(-5, 7); c.closePath(); c.fillStyle = bare ? shade(col) : tone(id === 'volt' ? '#e8ecf2' : deep(col)); c.fill();
+  c.beginPath(); c.moveTo(-8, 3); c.lineTo(19, 3.4); c.lineTo(17, 7); c.lineTo(-5, 7); c.closePath(); c.fillStyle = bare ? shade(col) : tone(id === 'volt' ? '#e8ecf2' : id === 'dissa' ? s.d : deep(col)); c.fill();
   if (id === 'volt') { c.fillStyle = tone(s.c); poly(c, [4, -4, 14, 0, 12, 2, 2, 0]); c.fill(); }
   if (id === 'azrak') { c.fillStyle = tone(s.d); c.strokeStyle = INK; c.lineWidth = 1.6; poly(c, [15, -1, 29, 5, 16, 7]); c.stroke(); c.fill(); }
   if (bare) { c.strokeStyle = deep(col); c.lineWidth = 1; for (const x of [14, 17]) { c.beginPath(); c.moveTo(x, 1.6); c.lineTo(x + 1, 4.6); c.stroke(); } }
@@ -259,7 +290,7 @@ function arm(c: Ctx, L: Look, side: 'N' | 'F', isFar: boolean, tone: (s: string)
   const t = tube(sh, el, ha, ARM, k), n = t.len - 1;
   const sk = tone(s.skin), A = tone(s.a), B = tone(s.b), C = tone(s.c), D = tone(s.d);
   const holds = side === (j.back ? 'F' : 'N') && !!L.wk && !isFar;
-  if (holds) weapon(c, L.wk as WeaponKind, ha, j.wp, id === 'kenji' ? s : null);
+  if (holds) weapon(c, L.wk as WeaponKind, ha, j.wp, id === 'kenji' || id === 'dissa' ? s : null);
   const mech = id === 'volt' && !isFar;
   limb(c, t, mech ? D : sk);
   if (!mech) {
@@ -284,10 +315,20 @@ function arm(c: Ctx, L: Look, side: 'N' | 'F', isFar: boolean, tone: (s: string)
     case 'marea': limb(c, t, A, 8, n, 1); muscle(c, t, C, 8, 13, 0.3, 2.2); limb(c, t, D, 8, 8, 2); muscle(c, t, tone(s.a), 2, 5, 0.1, 2); break;
     case 'toro': limb(c, t, D, 9, n, 2); wraps(c, t, 9, n, shade(D)); limb(c, t, C, 9, 9, 3); if (!isFar) { muscle(c, t, tone('#5a2a18'), 1, 4, -0.2, 2); muscle(c, t, tone('#5a2a18'), 2, 4, 0.3, 1.6); } break;
     case 'azrak': limb(c, t, B, 0, n, 1); limb(c, t, D, 8, n, 4); muscle(c, t, C, 9, 13, 0.1, 2.4); { const p = t.p[1], m = t.n[1]; c.fillStyle = D; c.strokeStyle = INK; c.lineWidth = 2.2; poly(c, [p.x + 14, p.y + 9, p.x - 4, p.y - 15, p.x - m.x * 30 - 6, p.y - 24, p.x - 17, p.y + 10]); c.stroke(); c.fill(); c.fillStyle = shade(D); poly(c, [p.x + 2, p.y + 9, p.x - 9, p.y - 10, p.x - 17, p.y + 10]); c.fill(); } break;
+    case 'zaira': limb(c, t, B, 9, n, 1.6); limb(c, t, D, 8, 9, 4); limb(c, t, C, 3, 3, 1.6); muscle(c, t, C, 10, 13, 0.2, 2); { const p = t.p[1]; ciuffi(c, p.x - 2, p.y - 2, 15, D); } break;
+    case 'fosco': limb(c, t, A, 0, 12, 1.8); muscle(c, t, C, 1, 11, 0.4, 1.8); limb(c, t, D, 12, n, 3.2); { const p = t.p[1]; c.fillStyle = C; c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.ellipse(p.x, p.y - 4, 13, 7, 0.1, 0, TAU); c.stroke(); c.fill(); c.strokeStyle = shade(C); for (const x of [-7, 0, 7]) { c.beginPath(); c.moveTo(p.x + x, p.y - 9); c.lineTo(p.x + x, p.y + 1); c.stroke(); } } break;
+    case 'sahir': limb(c, t, D, 8, n, 1.2); wraps(c, t, 8, n, shade(D)); limb(c, t, C, 3, 3, 1.4); if (!isFar) { muscle(c, t, tone('#f2dfb4'), 1, 3, -0.1, 1.8); muscle(c, t, tone('#f2dfb4'), 4, 6, 0.1, 1.6); } break;
+    case 'dissa': limb(c, t, A, 0, 6, 2.2); muscle(c, t, lite(A), 1, 5, 0.6, 2.2); limb(c, t, D, 11, 12, 2); limb(c, t, A, 13, n, 1.4); { const p = t.p[1]; c.fillStyle = D; c.strokeStyle = INK; c.lineWidth = 1.6; for (const x of [-10, -2, 6]) { poly(c, [p.x + x - 3.4, p.y - 6, p.x + x, p.y - 18, p.x + x + 3.4, p.y - 6]); c.stroke(); c.fill(); } } break;
+    case 'ora': { const w: Tube = { ...t, f: t.f.map((v, i) => v + 1 + i * 0.7), b: t.b.map((v, i) => v + 1 + i * 1.2) }; limb(c, w, isFar ? B : A, 0, 11); muscle(c, w, C, 10, 11, 0.4, 2.4); limb(c, t, D, 12, n, 1.2); limb(c, t, C, 13, 13, 2.4); break; }
   }
   if (id === 'boro' && !isFar) { const p = t.p[1]; c.fillStyle = D; c.strokeStyle = INK; c.lineWidth = 2.4; c.beginPath(); c.ellipse(p.x - 1, p.y - 3, 19, 15, -0.2, Math.PI * 0.95, Math.PI * 2.1); c.closePath(); c.stroke(); c.fill(); c.fillStyle = lite(D); for (const x of [-9, 0, 9]) { c.beginPath(); c.arc(p.x + x, p.y - 7, 2, 0, TAU); c.fill(); } }
   hand(c, L, t, ha, el, tone, k);
   if (holds) { c.save(); c.translate(ha.x, ha.y); c.restore(); }
+}
+/** bordo di pelliccia */
+function ciuffi(c: Ctx, x: number, y: number, r: number, col: string) {
+  c.beginPath(); for (let i = 0; i <= 18; i++) { const a = (i / 18) * TAU, q = i % 2 ? r * 0.78 : r * 1.2; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.74); } c.closePath(); c.strokeStyle = INK; c.lineWidth = 2.2; c.stroke(); c.fillStyle = col; c.fill();
+  c.fillStyle = shade(col); c.beginPath(); c.ellipse(x - r * 0.2, y + r * 0.3, r * 0.75, r * 0.3, 0, 0, TAU); c.fill(); c.fillStyle = lite(col); c.beginPath(); c.ellipse(x + r * 0.2, y - r * 0.36, r * 0.5, r * 0.16, 0, 0, TAU); c.fill();
 }
 function beads(c: Ctx, t: Tube, i: number, col: string) {
   const p = t.p[i], m = t.n[i];
@@ -295,8 +336,8 @@ function beads(c: Ctx, t: Tube, i: number, col: string) {
 }
 function hand(c: Ctx, L: Look, t: Tube, h: V, el: V, tone: (s: string) => string, k: number) {
   const { s, def } = L, id = def.id;
-  const a = Math.atan2(h.y - el.y, h.x - el.x), g = id === 'boro' ? 1.5 : id === 'azrak' ? 1.2 : 1.06;
-  const col = tone(id === 'boro' || id === 'azrak' ? s.d : id === 'nyx' ? s.b : id === 'volt' ? s.d : id === 'kael' || id === 'toro' ? s.d : s.skin);
+  const a = Math.atan2(h.y - el.y, h.x - el.x), g = id === 'boro' ? 1.5 : id === 'sahir' ? 1.62 : id === 'azrak' ? 1.2 : 1.06;
+  const col = tone(id === 'boro' || id === 'azrak' ? s.d : id === 'nyx' ? s.b : id === 'volt' ? s.d : id === 'kael' || id === 'toro' || id === 'fosco' ? s.d : id === 'sahir' ? s.c : id === 'dissa' ? s.a : s.skin);
   c.save(); c.translate(t.p[t.len - 1].x, t.p[t.len - 1].y); c.rotate(a); c.scale(k * g, k * g);
   c.strokeStyle = INK; c.lineWidth = 2.5; c.fillStyle = col;
   if (L.open && !L.wk) {
@@ -305,6 +346,7 @@ function hand(c: Ctx, L: Look, t: Tube, h: V, el: V, tone: (s: string) => string
     c.beginPath(); c.moveTo(-3, -5); c.bezierCurveTo(3, -8.4, 11, -7.4, 12.4, -2.4); c.bezierCurveTo(13.4, 2.6, 11, 7.6, 5, 7.6); c.bezierCurveTo(0, 7.8, -3, 5, -3, 4.6); c.closePath(); c.stroke(); c.fill();
     c.fillStyle = shade(col); c.beginPath(); c.moveTo(-2, 1); c.bezierCurveTo(4, 3.6, 9, 3, 12.6, 0.6); c.bezierCurveTo(12.6, 5, 9, 7.6, 5, 7.6); c.bezierCurveTo(0, 7.8, -3, 5, -2, 1); c.fill();
     c.strokeStyle = deep(col); c.lineWidth = 1.2; for (const x of [5.4, 8.6]) { c.beginPath(); c.moveTo(x, -6); c.lineTo(x + 1.4, -1); c.stroke(); }
+    if (id === 'sahir') { c.fillStyle = tone(s.d); poly(c, [-3, -5, 1, -6.6, 1, 7, -3, 5]); c.fill(); c.fillStyle = tone(lite(s.c)); c.beginPath(); c.ellipse(7, -4, 3.4, 1.6, 0.2, 0, TAU); c.fill(); }
     if (id === 'azrak') { c.fillStyle = tone(s.d); for (const y of [-4, 1]) { poly(c, [10, y - 2, 20, y + 1, 10, y + 3]); c.fill(); } }
   }
   c.restore();
@@ -329,6 +371,16 @@ export function weapon(c: Ctx, k: WeaponKind, h: V, wp: number, own: Skin | null
     c.beginPath(); c.moveTo(88, 0); c.quadraticCurveTo(94, -8, 120, 0); c.quadraticCurveTo(94, 8, 88, 0); put('#cfd8e6');
     c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(90, 0); c.quadraticCurveTo(98, 5, 119, 0); c.closePath(); c.fill();
     c.beginPath(); c.moveTo(84, -3); c.quadraticCurveTo(70, 2, 68, 15); c.quadraticCurveTo(80, 10, 88, 3); put('#c8203c');
+  } else if (k === 'chitarra') { // impugnata dal manico, il corpo a punte è la testa della mazza
+    const a = own?.hair ?? '#ff4fb0', b = own?.d ?? '#c3ccda';
+    poly(c, [-24, -3, 36, -3, 36, 3, -24, 3]); put('#5a3a28'); poly(c, [-24, -3, -36, -7, -34, 4, -24, 3]); put(shade(a)); c.fillStyle = b; for (const x of [-34, -30, -27]) c.fillRect(x, -8, 2, 3);
+    poly(c, [30, -8, 46, -9, 62, -27, 64, -10, 76, -2, 88, 22, 62, 14, 44, 20, 40, 9, 30, 7]); put(a); c.fillStyle = shade(a); poly(c, [32, 2, 74, 4, 86, 20, 62, 13, 45, 18, 41, 8, 32, 6]); c.fill(); c.fillStyle = lite(a); poly(c, [47, -9, 60, -23, 60, -14, 50, -7]); c.fill();
+    c.fillStyle = INK; c.fillRect(44, -4, 5, 8); c.fillRect(56, -4, 5, 8); c.strokeStyle = b; c.lineWidth = 1; for (const y of [-1.6, 0, 1.6]) { c.beginPath(); c.moveTo(-24, y); c.lineTo(64, y); c.stroke(); }
+  } else if (k === 'palo') {
+    poly(c, [-34, -4, 104, -3.4, 104, 3.4, -34, 4]); put('#4a5468'); c.fillStyle = '#8a97b0'; c.fillRect(-34, -3, 138, 2); poly(c, [-34, -9, -26, -9, -26, 9, -34, 9]); put('#2f3748');
+    poly(c, [100, -7, 112, -15, 132, -12, 136, 0, 132, 12, 112, 15, 100, 7]); put('#2f3748'); poly(c, [110, -9, 128, -8, 131, 0, 128, 8, 110, 9]); put('#ffe08a'); c.fillStyle = '#ffffff'; poly(c, [113, -6, 124, -5, 126, -1, 113, -1]); c.fill();
+  } else if (k === 'cassa') {
+    c.rotate(-(Math.PI / 2 - wp * DEG)); poly(c, [-29, -56, 29, -56, 29, 2, -29, 2]); put('#a8703c'); c.fillStyle = '#7a4c28'; c.fillRect(-29, -20, 58, 22); c.fillStyle = '#d09a58'; c.fillRect(-29, -56, 58, 7); c.fillRect(-29, -56, 7, 58); c.fillStyle = '#5a3620'; c.fillRect(22, -56, 7, 58); c.fillRect(-29, -5, 58, 7); c.strokeStyle = '#d09a58'; c.lineWidth = 6; c.beginPath(); c.moveTo(-20, -6); c.lineTo(20, -47); c.stroke(); c.strokeStyle = '#5a3620'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-22, -28); c.lineTo(22, -28); c.stroke();
   } else {
     c.beginPath(); c.moveTo(-18, -2.6); c.lineTo(34, -5); c.quadraticCurveTo(78, -12, 82, -3); c.lineTo(82, 4); c.quadraticCurveTo(78, 12, 34, 5); c.lineTo(-18, 2.6); c.closePath(); put('#8a5a34');
     c.fillStyle = shade('#8a5a34'); c.beginPath(); c.moveTo(-18, 0); c.lineTo(82, 1); c.quadraticCurveTo(78, 12, 34, 5); c.lineTo(-18, 2.6); c.fill();
@@ -351,7 +403,7 @@ function torso(c: Ctx, L: Look, mk: number, fem: boolean, chain: (k: string) => 
   // la normale "davanti" del busto punta in basso-avanti: qui il tubo sale, quindi si inverte
   t.n = t.n.map((v) => ({ x: -v.x, y: -v.y }));
   const sk = s.skin;
-  const top = id === 'nyx' || id === 'vesna' || id === 'azrak' ? s.a : sk;
+  const top = id === 'nyx' || id === 'vesna' || id === 'azrak' || id === 'ora' || id === 'fosco' ? s.a : sk;
   limb(c, t, top);
   const P = (i: number, o: number): V => { const w = o >= 0 ? t.f[i] * o : t.b[i] * o; return { x: t.p[i].x + t.n[i].x * w, y: t.p[i].y + t.n[i].y * w }; };
   const line = (pts: V[], col: string, w: number) => { c.beginPath(); smooth(c, pts, true); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
@@ -381,6 +433,11 @@ function torso(c: Ctx, L: Look, mk: number, fem: boolean, chain: (k: string) => 
     case 'marea': limb(c, t, s.a, 8, 12, 1.4); limb(c, t, s.a, 0, 3, 1.6); line([P(12, 0.6), P(10, 0.3), P(8, 0.7)], s.c, 2.4); limb(c, t, s.d, 3, 3, 2); line([P(12, -0.4), P(10, -0.6), P(8, -0.3)], s.c, 2); break;
     case 'toro': limb(c, t, s.a, 0, 2, 3); limb(c, t, s.d, 2, 4, 4); { const q = P(3, 0.5); c.beginPath(); c.ellipse(q.x, q.y, 11, 8.6, 0, 0, TAU); c.fillStyle = s.c; c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(); c.fill(); c.fillStyle = shade(s.c); c.beginPath(); c.arc(q.x, q.y, 4, 0, TAU); c.fill(); } break;
     case 'azrak': patch([P(13, -0.8), P(13, 0.9), P(9, 1.04), P(7, 0.2), P(9, -0.96)], s.d); line([P(13, 0.2), P(10, 0.3), P(7, 0.2)], INK, 2); line([P(12, 0.9), P(9, 0.96)], lite(s.d), 2.6); for (const i of [6, 4]) { patch([P(i, 0.96), P(i, -0.9), P(i - 1, -0.86), P(i - 1, 0.92)], s.d); } { const q = P(10, 0.34), g = 0.7 + Math.sin(L.t * 0.08) * 0.3; c.beginPath(); c.arc(q.x, q.y, 6, 0, TAU); c.fillStyle = mix(s.b, s.glow, g); c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); c.fill(); } limb(c, t, s.b, 0, 1, 3); limb(c, t, s.d, 2, 3, 3.6); break;
+    case 'zaira': limb(c, t, s.a, 8, 13, 1.8); line([P(12, 0.9), P(10, 0.6), P(8, 0.9)], s.c, 2.4); limb(c, t, s.a, 0, 2, 2.2); limb(c, t, s.b, 2, 3, 2.8); { const q = P(3, 0.7); c.beginPath(); c.arc(q.x, q.y, 4.4, 0, TAU); c.fillStyle = s.c; c.strokeStyle = INK; c.lineWidth = 1.8; c.stroke(); c.fill(); } for (let i = 0; i < 5; i++) { const a = P(13, 0.1 + i * 0.2), y = 4 + Math.sin((i / 4) * Math.PI) * 8; c.fillStyle = '#fff6e0'; c.strokeStyle = INK; c.lineWidth = 1.2; poly(c, [a.x - 2.4, a.y + y, a.x + 2.4, a.y + y, a.x, a.y + y + 8]); c.stroke(); c.fill(); } break;
+    case 'fosco': patch([P(13, 0.1), P(13, 0.98), P(3, 0.96), P(4, 0.5)], s.d); line([P(13, 0.1), P(9, 0.36), P(3, 0.52)], INK, 5); line([P(13, 0.1), P(9, 0.36), P(3, 0.52)], s.c, 3); for (const i of [10, 7, 4]) { const q = P(i, 0.78); c.beginPath(); c.arc(q.x, q.y, 2, 0, TAU); c.fillStyle = s.b; c.fill(); } line([P(12, -0.5), P(7, -0.4), P(3, -0.6)], shade(s.a), 2.4); limb(c, t, s.b, 0, 2, 2); limb(c, t, s.c, 2, 3, 1.8); break;
+    case 'sahir': line([P(11, -0.6), P(9, -0.2), P(10, 0.1)], s.d, 2); line([P(6, 0.4), P(5, 0.8)], s.d, 1.8); limb(c, t, s.a, 0, 2, 3); limb(c, t, s.d, 2, 4, 3); line([P(3, -0.9), P(3, 0.9)], s.c, 3); { const q = P(3, 0.6); c.beginPath(); c.ellipse(q.x, q.y, 7, 5, 0, 0, TAU); c.fillStyle = s.glow; c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); c.fill(); } break;
+    case 'dissa': limb(c, t, s.c, 7, 12, 1); limb(c, t, s.b, 0, 2, 2); limb(c, t, s.d, 2, 3, 2.6); patch([P(13, -1.04), P(13, 0.1), P(9, 0.34), P(5, 0.2), P(4, -1.08), P(9, -1.1)], s.a); line([P(13, 0.1), P(9, 0.34), P(5, 0.2)], INK, 3); line([P(12, -0.02), P(9, 0.18), P(6, 0.08)], s.d, 1.8); { const q = P(9, 0.74); c.fillStyle = s.hair; poly(c, [q.x - 5, q.y + 1, q.x + 1, q.y - 6, q.x, q.y - 1, q.x + 5, q.y - 1, q.x - 1, q.y + 7, q.x, q.y + 1]); c.fill(); } break;
+    case 'ora': patch([P(13, 0.3), P(13, 0.98), P(8, 0.98), P(4, 0.7), P(8, 0.4)], s.d); line([P(13, 0.3), P(8, 0.4), P(4, 0.7)], s.c, 2.6); limb(c, t, s.a, 0, 1, 2); limb(c, t, s.c, 2, 3, 2.4); { const q = P(10, 0.66); c.beginPath(); c.arc(q.x, q.y, 5.4, 0, TAU); c.fillStyle = s.glow; c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); c.fill(); c.lineWidth = 1.4; c.beginPath(); c.moveTo(q.x, q.y - 4); c.lineTo(q.x, q.y); c.lineTo(q.x + 3, q.y + 1); c.stroke(); } break;
   }
   void n;
   // cadute davanti ai fianchi
@@ -389,11 +446,13 @@ function torso(c: Ctx, L: Look, mk: number, fem: boolean, chain: (k: string) => 
   if (id === 'oryn') ribbon(c, chain('veste')[1], 17, 20, s.a, shade(s.a));
   if (id === 'mirta') for (const b of chain('foglie')) ribbon(c, b, 13, 3, s.a, shade(s.a));
   if (id === 'azrak') ribbon(c, chain('lembo')[0], 15, 9, s.b, deep(s.b));
+  if (id === 'sahir') ribbon(c, chain('fusciacca')[0], 9, 11, s.c, shade(s.c), true, true);
+  if (id === 'dissa') { const q = chain('catena')[0]; ribbon(c, q, 3, 3, s.d, shade(s.d)); }
 }
 
 function neckHead(c: Ctx, L: Look, chain: (k: string) => V[][]) {
   const { j, s, def } = L, id = def.id, fem = FEMALE.has(id), K = def.build.head / 16 * L.head;
-  const sk = id === 'nyx' ? s.b : s.skin;
+  const sk = id === 'nyx' ? s.b : id === 'fosco' ? s.d : s.skin;
   // collo
   const w = fem ? 5 : 7 * Math.pow(def.build.bulk, 0.6);
   c.beginPath(); c.moveTo(j.chest.x - w * 1.5, j.chest.y - 1); c.quadraticCurveTo(j.neck.x - w, j.neck.y, j.head.x - w * 0.8, j.head.y + 4); c.lineTo(j.head.x + w * 0.7, j.head.y + 6); c.quadraticCurveTo(j.neck.x + w * 0.8, j.neck.y, j.chest.x + w * 1.1, j.chest.y + 1); c.closePath();
@@ -401,6 +460,9 @@ function neckHead(c: Ctx, L: Look, chain: (k: string) => V[][]) {
   if (id === 'vesna') { c.beginPath(); c.ellipse(j.chest.x + 1, j.chest.y - 2, 15, 7, 0.1, 0, TAU); c.fillStyle = s.d; c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); c.fill(); }
   if (id === 'nyx') { c.beginPath(); c.ellipse(j.neck.x, j.neck.y + 4, 13, 7.6, 0.1, 0, TAU); c.fillStyle = s.c; c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(); c.fill(); c.beginPath(); c.ellipse(j.neck.x - 2, j.neck.y + 6, 10, 4, 0.1, 0, TAU); c.fillStyle = shade(s.c); c.fill(); }
   if (id === 'vesna') { const tr = chain('treccia')[0]; ribbon(c, tr, 11, 5, s.hair, shade(s.hair)); c.strokeStyle = shade(s.hair); c.lineWidth = 1.6; for (let i = 1; i < tr.length - 1; i++) { const p = tr[i], q = tr[i + 1]; c.beginPath(); c.moveTo(p.x - 4, p.y); c.lineTo(q.x + 2, q.y); c.lineTo(p.x + 4.4, p.y); c.stroke(); } const e = tr[tr.length - 1]; c.beginPath(); c.arc(e.x, e.y, 3.6, 0, TAU); c.fillStyle = s.c; c.fill(); }
+  if (id === 'zaira') ciuffi(c, j.chest.x - 3, j.chest.y - 2, 19, s.d);
+  if (id === 'fosco') { ribbon(c, chain('fiocco')[0], 14, 18, '#ffffff', '#c9c0d0', true, true); }
+  if (id === 'dissa') { c.beginPath(); c.ellipse(j.neck.x, j.neck.y + 2, 9, 3.6, 0.1, 0, TAU); c.fillStyle = s.d; c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); c.fill(); }
   if (id === 'kenji') ribbon(c, chain('codino')[0], 9, 2, s.hair, shade(s.hair));
   if (id === 'nyx') { ribbon(c, chain('coda')[0], 12, 2, s.hair, shade(s.hair)); }
 
@@ -416,7 +478,7 @@ function face(c: Ctx, L: Look, fem: boolean) {
   const P = (d: string) => new Path2D(d);
   const ink = (p: Path2D, f: string, w = 2.4) => { c.strokeStyle = INK; c.lineWidth = w; c.stroke(p); c.fillStyle = f; c.fill(p); };
   const fill = (p: Path2D, f: string) => { c.fillStyle = f; c.fill(p); };
-  const hairBack = id === 'marea' || id === 'mirta' || id === 'vesna';
+  const hairBack = id === 'marea' || id === 'mirta' || id === 'vesna' || id === 'ora' || id === 'zaira';
   if (hairBack) ink(P('M2 -19 C-14 -20 -20 -8 -18 4 C-17 11 -12 13 -8 11 L2 0 Z'), shade(s.hair));
   const heavy = id === 'boro' || id === 'toro' || id === 'azrak';
   // profilo di tre quarti
@@ -432,7 +494,7 @@ function face(c: Ctx, L: Look, fem: boolean) {
   fill(P('M13.4 -1 L17.4 1.6 L14 2.6 Z'), shade(sk));
   c.restore();
   // orecchio
-  if (id !== 'nyx' && id !== 'azrak' && id !== 'toro') { ink(P('M-5 -4 C-9 -6 -10 1 -6 4 C-4 5 -3 2 -3 0 Z'), sk, 1.8); fill(P('M-6 -2 C-8 -1 -7 2 -5.4 2.6 Z'), deep(sk)); }
+  if (id !== 'nyx' && id !== 'azrak' && id !== 'toro' && id !== 'ora') { ink(P('M-5 -4 C-9 -6 -10 1 -6 4 C-4 5 -3 2 -3 0 Z'), sk, 1.8); fill(P('M-6 -2 C-8 -1 -7 2 -5.4 2.6 Z'), deep(sk)); }
   // occhio e sopracciglio
   const glow = id === 'nyx' || id === 'azrak' || mood === 'atk';
   if (mood === 'ko') { c.strokeStyle = INK; c.lineWidth = 1.8; c.beginPath(); c.moveTo(7, -4); c.lineTo(12, -1); c.moveTo(12, -4.4); c.lineTo(7, -0.6); c.stroke(); }
@@ -512,6 +574,36 @@ function face(c: Ctx, L: Look, fem: boolean) {
       fill(P('M5 -5.4 L17 -3.6 L16 1.4 L8 0.6 Z'), INK); if (mood !== 'ko') { fill(P('M7 -3.6 L16 -2 L14.6 0.4 L8.6 -0.6 Z'), s.glow); fill(P('M10 -2.6 L15 -1.6 L14 0 L11 -0.6 Z'), '#ffffff'); }
       c.strokeStyle = INK; c.lineWidth = 1.6; for (const x of [9, 11.6, 14]) { c.beginPath(); c.moveTo(x, 4.6); c.lineTo(x - 0.8, 12); c.stroke(); }
       ink(P('M4 -19 C4 -30 12 -38 22 -39 C16 -33 14 -26 13 -15 Z'), s.b, 2.2); fill(P('M7 -20 C8 -29 14 -35 22 -39 C16 -33 14 -26 13 -15 Z'), s.c); ink(P('M-11 -15 C-20 -20 -24 -32 -19 -41 C-16 -32 -10 -27 -3 -21 Z'), s.b, 2.2); fill(P('M-9 -17 C-16 -22 -20 -32 -19 -41 C-16 -32 -10 -27 -3 -21 Z'), mix(s.c, s.b, 0.4));
+      break;
+    case 'zaira': // cappuccio con orecchie e muso di lupo
+      ink(P('M14 -7 C10 -12 4 -13 -2 -11 C-7 -8 -8 -2 -9 4 C-10 10 -15 9 -16 3 L-16 -8 L8 -17 Z'), H);
+      ink(P('M19 -12 C22 -15 21 -19 17 -21 C14 -28 6 -31 -2 -30 C-15 -29 -23 -18 -22 -4 C-22 4 -20 11 -16 16 C-14 10 -14 2 -12 -4 C-8 -12 2 -15 19 -12 Z'), s.d, 2.4); fill(P('M-2 -30 C-15 -29 -23 -18 -22 -4 C-22 4 -20 11 -16 16 C-15 6 -17 -14 -2 -30 Z'), shade(s.d));
+      ink(P('M-9 -27 L-15 -44 L1 -31 Z'), s.d, 2.2); fill(P('M-8 -29 L-12.6 -39 L-2 -31 Z'), s.c); ink(P('M3 -29 L4 -45 L13 -28 Z'), shade(s.d), 2.2); fill(P('M6 -30 L6 -40 L11 -29 Z'), shade(s.c));
+      fill(P('M17 -21 L22 -18 L19 -15 L16 -17 Z'), INK); fill(P('M8 -22 L13 -21 L9 -19 Z'), s.glow); for (const x of [6, 11, 16]) fill(P(`M${x} -13.6 L${x + 3} -13 L${x + 1} -8 Z`), '#ffffff');
+      c.strokeStyle = s.c; c.lineWidth = 2; c.beginPath(); c.moveTo(3, 2); c.lineTo(8, 3); c.moveTo(3, 4.8); c.lineTo(8, 5.4); c.stroke();
+      break;
+    case 'fosco': { // cilindro, maschera di porcellana crepata
+      const m = P('M1 -12 C8 -14 14 -12 15 -6 L18.4 1.8 L15.4 3.6 L15.6 9 C14 14.6 9 15 6 14 C2 10 -1 0 1 -12 Z'); ink(m, '#fbf6f0', 2); fill(P('M1 -12 C0 -2 3 8 6 14 C3 12 -1 6 -1 -2 Z'), '#c9bccb');
+      ink(P('M4.6 -4 C7 -7.6 12 -7.4 14 -4 C11 -1 8 -0.8 4.6 -4 Z'), INK, 0.6); fill(P('M8 -5 L12 -4.4 L10 -2.4 Z'), s.glow); fill(P('M6 -1 L10 -0.6 L7.4 8 Z'), s.c); c.strokeStyle = INK; c.lineWidth = 1.7; c.beginPath(); if (mood === 'hurt' || mood === 'ko') { c.moveTo(8, 11); c.quadraticCurveTo(11, 6.6, 15, 8.6); } else { c.moveTo(7, 6.4); c.quadraticCurveTo(11, 12, 15.6, 6); } c.stroke(); c.lineWidth = 1; c.beginPath(); c.moveTo(11, -13); c.lineTo(12.4, -9.6); c.lineTo(10.6, -8); c.stroke();
+      ink(P('M4 -12 C-2 -12 -5 -6 -6 2 C-8 7 -13 6 -15 0 C-17 -8 -14 -16 -6 -18 Z'), H, 2); ink(P('M-24 -10 C-14 -16 12 -19 25 -15 C27 -13 24 -10 20 -10 C8 -12 -10 -9 -20 -6 C-25 -6 -26 -8 -24 -10 Z'), s.b, 2.4);
+      ink(P('M-15 -13 L-20 -46 C-10 -51 8 -52 17 -48 L15 -15 C6 -17 -6 -16 -15 -13 Z'), s.b, 2.4); fill(P('M-15 -13 L-20 -46 C-17 -48 -13 -49 -9 -49.6 L-7 -15 Z'), deep(s.b)); fill(P('M8 -47 L13 -46.6 L12 -26 L8 -25 Z'), mix(s.b, '#ffffff', 0.24)); ink(P('M-15.6 -17 L-17 -26 C-6 -29 6 -29.6 15.8 -27 L15.2 -17.6 C6 -19.6 -6 -19 -15.6 -17 Z'), s.c, 1.6);
+      break;
+    }
+    case 'sahir': // turbante, barba corta
+      ink(P('M-6 3 C-2 8 3 7 7 7.4 L15 6.4 C15.6 12 14 17 9 17.6 C2 17 -5 12 -6 3 Z'), H, 1.8); fill(P('M8.6 8.6 L14 8 L13 10.4 L10 10.6 Z'), '#ffffff');
+      ink(P('M-17 -4 C-21 -14 -17 -26 -4 -29 C8 -31 18 -23 17 -11 C10 -9 0 -9 -6 -6 C-9 -2 -13 0 -17 -4 Z'), s.c, 2.4); fill(P('M-4 -29 C-17 -26 -21 -14 -17 -4 C-14 -1 -11 -1 -9 -3 C-14 -12 -12 -22 -4 -29 Z'), shade(s.c));
+      c.strokeStyle = shade(s.c); c.lineWidth = 2.2; for (const d of ['M-12 -24 C0 -18 10 -16 17 -14', 'M-17 -14 C-6 -14 4 -20 11 -27', 'M-16 -8 C-8 -11 0 -13 6 -10']) c.stroke(P(d)); { c.beginPath(); c.ellipse(9, -17, 3.6, 4.6, 0.2, 0, TAU); c.fillStyle = s.glow; c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke(); c.fill(); }
+      c.strokeStyle = s.d; c.lineWidth = 1.8; c.beginPath(); c.moveTo(4, 1); c.lineTo(9, 2.4); c.stroke();
+      break;
+    case 'dissa': // cresta, tempie rasate, occhio dipinto
+      c.strokeStyle = mix(sk, H, 0.42); c.lineWidth = 6; c.beginPath(); c.moveTo(-9, -12); c.quadraticCurveTo(-12, -5, -10, 1); c.stroke();
+      ink(P('M12 -13 C16 -22 17 -31 22 -36 C14 -36 10 -33 7 -30 C8 -37 6 -42 2 -47 C-2 -41 -5 -37 -7 -32 C-10 -37 -15 -40 -21 -41 C-19 -34 -19 -30 -19 -26 C-23 -28 -28 -27 -32 -24 C-25 -20 -21 -15 -17 -4 C-12 -13 0 -17 12 -13 Z'), H); fill(P('M-17 -4 C-21 -15 -25 -20 -32 -24 C-28 -27 -23 -28 -19 -26 C-14 -20 -11 -16 -8 -13 C-12 -11 -15 -8 -17 -4 Z'), HS); for (const d of ['M22 -36 C16 -34 13 -30 11 -24 C14 -24 16 -26 17 -28 Z', 'M2 -47 C-1 -40 0 -34 2 -28 C5 -33 5 -40 2 -47 Z', 'M-21 -41 C-19 -34 -16 -30 -12 -26 C-12 -32 -16 -37 -21 -41 Z']) fill(P(d), HL);
+      fill(P('M4 -2 L14 -1.6 L10 4 L9 0.6 L6 3 Z'), s.c); for (const [x, y] of [[-6.6, 3.4], [-8, 0.6], [14, 5]]) { c.beginPath(); c.arc(x, y, 1.5, 0, TAU); c.fillStyle = s.d; c.fill(); }
+      break;
+    case 'ora': // caschetto d'argento, diadema a ingranaggio, monocolo
+      ink(P('M15 -5 C18 -17 10 -24 0 -23.6 C-13 -23 -21 -13 -20 1 C-20 9 -17 15 -10 16 C-5 15 -5 9 -6 3 C-6 -4 -3 -8 2 -11 L6 -6 L9 -11 L12 -6 Z'), H); fill(P('M-4 -23 C-16 -20 -21 -12 -20 1 C-20 9 -17 15 -10 16 C-13 6 -13 -12 -4 -23 Z'), HS); fill(P('M0 -20 C6 -21 10 -18 12 -13 C7 -17 3 -17 -2 -16 Z'), '#ffffff');
+      { c.save(); c.translate(3, -20); for (let i = 0; i < 8; i++) { c.rotate(TAU / 8); c.fillStyle = s.c; c.fillRect(-1.8, -9, 3.6, 5); } c.beginPath(); c.arc(0, 0, 5.4, 0, TAU); c.fillStyle = s.c; c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke(); c.fill(); c.beginPath(); c.arc(0, 0, 2, 0, TAU); c.fillStyle = s.glow; c.fill(); c.restore(); }
+      c.strokeStyle = s.c; c.lineWidth = 1.9; c.beginPath(); c.arc(9.4, -2.8, 5.4, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(4, -1); c.quadraticCurveTo(-1, 6, -5, 8); c.stroke();
       break;
   }
   void HL;

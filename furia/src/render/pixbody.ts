@@ -1,8 +1,8 @@
 import { hex } from '../core/util';
 import { solve } from '../anim/rig';
 import { STANCE, idle, sample, type ClipId } from '../anim/poses';
-import { defOf, type FighterId } from '../game/fighters';
-import { BodyPainter, SKINS, Wardrobe, type Look } from './body';
+import { defDi, type Chi, type FighterId } from '../game/fighters';
+import { BodyPainter, Wardrobe, pelle, type Look } from './body';
 import { U, palette, tela, vicino, type Ctx } from './pix';
 
 export type Luce = { rim: string; side: number; amb: string; k: number };
@@ -20,12 +20,12 @@ export class PixBody {
   cv: HTMLCanvasElement; private x: Ctx;
   constructor() { [this.cv, this.x] = tela(PixBody.N, PixBody.N, true); this.bp.resize(SS / U); }
   tavola(L: Look, luce: Luce) {
-    const k = L.def.id + L.s.a + L.s.hair + luce.rim + luce.amb; let q = tavole.get(k);
+    const k = L.def.id + L.def.style + Object.values(L.s).join('') + luce.rim + luce.amb; let q = tavole.get(k);
     if (!q) {
       const bp = new BodyPainter(); bp.resize(1); const j = solve(STANCE[L.def.style], L.def.build), w = new Wardrobe(L.def.id); for (let i = 0; i < 40; i++) w.step(j, 0, 0, 1, -0.2);
       const cv = bp.paint({ ...L, j, stone: 0, ice: 0, mood: 'atk', head: 1.4 }, w, 0, 0, 0, -110, 1, luce), [, x] = tela(cv.width, cv.height, true); x.drawImage(cv, 0, 0);
       const pal = palette(x.getImageData(0, 0, cv.width, cv.height).data, 30, 1); pal.push(hex('#120d18'), hex(L.s.glow), hex(luce.rim), hex('#ffffff'));
-      q = vicino(pal); if (tavole.size > 40) tavole.clear(); tavole.set(k, q);
+      q = vicino(pal); if (tavole.size > 60) tavole.clear(); tavole.set(k, q);
     }
     return q;
   }
@@ -78,11 +78,11 @@ let banco: PixBody | null = null;
  * Ritratto a pixel: `zoom` pixel per unità di mondo, inquadrato attorno al punto (fx, fy) del personaggio
  * (fy in frazione dell'altezza della testa). Serve per menu, vita e primo piano della suprema.
  */
-export function ritratto(id: FighterId, skin: number, w: number, h: number, zoom: number, clip: ClipId | 'guardia' | 'idle' = 'guardia', t = 12, su = 0, dir = 1, avanti = 0, piedi = false): HTMLCanvasElement {
+export function ritratto(chi: FighterId | Chi, skin: number, w: number, h: number, zoom: number, clip: ClipId | 'guardia' | 'idle' = 'guardia', t = 12, su = 0, dir = 1, avanti = 0, piedi = false): HTMLCanvasElement {
   banco ??= new PixBody();
-  const def = defOf(id), pose = clip === 'guardia' ? { ...STANCE[def.style] } : clip === 'idle' ? idle(def.style, t) : sample(clip, def.style, t), j = solve(pose, def.build), W = new Wardrobe(id);
+  const q0: Chi = typeof chi === 'string' ? { id: chi, sk: skin } : chi, id = q0.id, def = defDi(q0), pose = clip === 'guardia' ? { ...STANCE[def.style] } : clip === 'idle' ? idle(def.style, t) : sample(clip, def.style, t, id), j = solve(pose, def.build), W = new Wardrobe(id);
   for (let i = 0; i < 70; i++) W.step(j, 0, 0, dir, -0.3 * dir);
-  const L: Look = { def, s: SKINS[id][skin] ?? SKINS[id][0], j, wk: def.blade ?? '', open: false, mood: clip === 'guardia' || clip === 'idle' ? 'calm' : 'atk', head: 1.2, stone: 0, ice: 0, t: 10 };
+  const L: Look = { def, s: pelle(id, q0.sk, q0.cr?.tinte), j, wk: def.blade ?? '', open: false, mood: clip === 'guardia' || clip === 'idle' ? 'calm' : 'atk', head: 1.2, stone: 0, ice: 0, t: 10 };
   const q = banco.tavola(L, LUCE_R), bp = new BodyPainter(); bp.resize(zoom * 2);
   const cx = piedi ? avanti * dir : (j.head.x + avanti) * dir, cy = piedi ? su : j.head.y + su, src = bp.paint(L, W, 0, 0, cx, cy, dir, LUCE_R);
   const [b, bc] = tela(w * 2, h * 2, true); bc.drawImage(src, Math.round(w - src.width / 2), Math.round(h - src.height / 2));
@@ -97,9 +97,9 @@ export function ritratto(id: FighterId, skin: number, w: number, h: number, zoom
 }
 
 /** ingombro della testa (capelli, corna e cappello compresi) attorno al suo centro: alto, sinistra, destra */
-const TESTA: Record<FighterId, [number, number, number]> = { kael: [-51, -42, 31], nyx: [-30, -28, 24], boro: [-30, -26, 26], vesna: [-36, -27, 25], volt: [-52, -27, 29], oryn: [-42, -40, 43], mirta: [-49, -36, 24], kenji: [-48, -27, 26], marea: [-36, -29, 23], toro: [-46, -26, 26], azrak: [-62, -30, 37] };
+const TESTA: Record<FighterId, [number, number, number]> = { kael: [-51, -42, 31], nyx: [-30, -28, 24], boro: [-30, -26, 26], vesna: [-36, -27, 25], volt: [-52, -27, 29], oryn: [-42, -40, 43], mirta: [-49, -36, 24], kenji: [-48, -27, 26], marea: [-36, -29, 23], toro: [-46, -26, 26], azrak: [-62, -30, 37], zaira: [-59, -32, 29], fosco: [-68, -34, 38], sahir: [-41, -30, 27], dissa: [-62, -41, 33], ora: [-52, -47, 31] };
 /** viso intero: la testa entra sempre tutta nei `vis` pixel centrali, il resto della tela è spalla che riempie la casella */
-export function viso(id: FighterId, skin: number, w: number, h: number, dir = 1, vis = h, sotto = 27): HTMLCanvasElement {
-  const [t, l, r] = TESTA[id], z = Math.min((h - 4) / (sotto - t), (vis - 4) / (r - l), h / 64);
-  return ritratto(id, skin, w, h, z, 'guardia', 12, t + (h / 2 - 3) / z, dir, (l + r) / 2);
+export function viso(chi: FighterId | Chi, skin: number, w: number, h: number, dir = 1, vis = h, sotto = 27): HTMLCanvasElement {
+  const [t, l, r] = TESTA[typeof chi === 'string' ? chi : chi.id], z = Math.min((h - 4) / (sotto - t), (vis - 4) / (r - l), h / 64);
+  return ritratto(chi, skin, w, h, z, 'guardia', 12, t + (h / 2 - 3) / z, dir, (l + r) / 2);
 }

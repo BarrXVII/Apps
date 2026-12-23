@@ -5,25 +5,30 @@
  */
 import type { DataConnection, Peer } from 'peerjs';
 import type { ArenaId } from '../game/arenas';
-import type { FighterId } from '../game/fighters';
+import type { Chi } from '../game/fighters';
+import type { BossId } from '../game/boss';
 import type { Mods } from '../game/fight';
 import type { NetMsg } from './rollback';
 
-export interface Regole { arena: ArenaId; need: number; time: number; armi: boolean; trappole: boolean; mods: Mods }
+export interface Regole { arena: ArenaId; need: number; time: number; armi: boolean; trappole: boolean; mods: Mods; f: Formato; boss: BossId }
+/** uno contro uno (con un aiuto), squadre di due, tutti e due contro un gigante */
+export type Formato = '1' | '2' | 'g';
 export type Msg =
   | NetMsg
   /** versione del gioco e scelta attuale; `p` = pronto */
-  | { t: 'io'; v: number; ch: FighterId; sk: number; p: boolean }
+  | { t: 'io'; v: number; ch: Chi; due: Chi | null; p: boolean; id: string; nome: string }
   | { t: 'reg'; r: Regole }
   /** chi ospita dà il via: i due partono dagli stessi dati */
-  | { t: 'via'; n: number; seed: number; chars: [FighterId, FighterId]; skins: [number, number]; r: Regole }
+  | { t: 'via'; n: number; seed: number; squadre: [Chi[], Chi[]]; aiuti: [Chi | null, Chi | null]; r: Regole }
+  /** faccina o frase veloce durante la lotta */
+  | { t: 're'; n: number }
   | { t: 'inviato'; n: number }
   /** lotta finita: si torna alla sala */
   | { t: 'sala' }
   | { t: 'battito' }
   | { t: 'ciao-ciao' };
 /** cambia quando cambiano le regole della lotta: due versioni diverse non possono giocare insieme */
-export const VERSIONE = 3;
+export const VERSIONE = 4;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 /** Server per trovarsi: quello pubblico di PeerJS, oppure ?peer=host:porta (prove in locale). */

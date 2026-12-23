@@ -1,5 +1,6 @@
 import type { Look, Wardrobe } from './body';
 import type { Luce } from './pixbody';
+import type { Chi as Combattente } from '../game/fighters';
 import type { Risposta } from './pittore';
 
 /** 0 non ancora pronto, 1 al lavoro, -1 non disponibile su questo dispositivo (si dipinge come prima, nella pagina) */
@@ -15,9 +16,9 @@ export function avvia() {
     w.onerror = () => { stato = -1; w?.terminate(); };
   } catch { stato = -1; }
 }
-export function chiedi(chi: number, chiede: Chi, L: Look, W: Wardrobe, skin: number, ox: number, oy: number, cy: number, dir: number, luce: Luce): number {
+export function chiedi(chi: number, chiede: Chi, L: Look, W: Wardrobe, q: Combattente, ox: number, oy: number, cy: number, dir: number, luce: Luce): number {
   per = chiede; let k = 0; for (const h of W.chains) k += h.c.p.length * 2;
   const stoffe = new Float32Array(k); k = 0; for (const h of W.chains) for (const q of h.c.p) { stoffe[k++] = q.x; stoffe[k++] = q.y; }
-  const { def, s: _s, ...look } = L; void _s;
-  w!.postMessage({ chi, n: ++n, id: def.id, skin, look, stoffe, ox, oy, cy, dir, luce: { rim: luce.rim, side: luce.side, amb: luce.amb, k: luce.k } }, [stoffe.buffer]); return n;
+  const { def: _d, s: _s, ...look } = L; void _s; void _d;
+  w!.postMessage({ chi, n: ++n, q, look, stoffe, ox, oy, cy, dir, luce: { rim: luce.rim, side: luce.side, amb: luce.amb, k: luce.k } }, [stoffe.buffer]); return n;
 }

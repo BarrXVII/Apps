@@ -1,4 +1,5 @@
 import { ease, lerp, type Ease } from '../core/util';
+import { firma, hafirma } from './firme';
 
 /**
  * Una posa, guardando a destra. "N" è il lato vicino a chi guarda, "F" quello lontano.
@@ -20,7 +21,7 @@ const base: Pose = {
   aN: 88, rN: 0.55, aF: 104, rF: 0.68,
   nx: -0.34, ny: 0, fx: 0.3, fy: 0, tN: -6, tF: 0, rot: 0, yaw: 0, wp: 150,
 };
-export type Style = 'striker' | 'ronin' | 'ombra' | 'selva' | 'gigante' | 'campione' | 'dama' | 'onda' | 'cyber' | 'monaco' | 're';
+export type Style = 'striker' | 'ronin' | 'ombra' | 'selva' | 'gigante' | 'campione' | 'dama' | 'onda' | 'cyber' | 'monaco' | 're' | 'belva' | 'fili' | 'pugile' | 'rock' | 'orologio';
 /** Una guardia per lottatore: la sagoma deve bastare a riconoscerlo. Braccia oltre 0 vanno dietro, 0 lungo il corpo. */
 export const STANCE: Record<Style, Pose> = {
   // karate: mano avanti aperta, pugno caricato al fianco
@@ -45,6 +46,16 @@ export const STANCE: Record<Style, Pose> = {
   monaco: { ...base, hy: 0.86, lean: 0, bend: 2, tw: 0.85, head: 0, aN: -54, rN: 0.4, aF: 94, rF: 0.9, nx: -0.34, fx: 0.4, wp: 130 },
   // re: immobile, braccia aperte e basse, mento alto
   re: { ...base, hy: 0.98, lean: -5, bend: -6, tw: 0.5, head: -4, aN: -26, rN: 0.92, aF: 28, rF: 0.92, nx: -0.2, fx: 0.22, wp: -10 },
+  // domatrice: il braccio avanti indica la preda, l'altro tiene la frusta in alto dietro la testa
+  belva: { ...base, hy: 0.86, lean: -8, bend: 4, tw: 0.8, head: 2, aN: -128, rN: 0.7, aF: 66, rF: 0.98, nx: -0.48, fx: 0.34, tN: -20, wp: -100 },
+  // burattinaio: gomiti alti e mani che pendono, come se tirasse fili
+  fili: { ...base, hy: 0.96, lean: 10, bend: 22, tw: 0.3, head: 14, aN: 118, rN: 0.72, aF: 74, rF: 0.8, nx: -0.18, fx: 0.2, wp: 60 },
+  // pugile di spalla: braccio avanti basso sul ventre, il destro alla mascella, busto girato
+  pugile: { ...base, hy: 0.8, lean: -4, bend: 20, tw: 1.05, head: 14, aN: 142, rN: 0.36, aF: 12, rF: 0.5, nx: -0.5, fx: 0.36, tN: -26, wp: 90 },
+  // chitarrista: gambe larghissime, busto indietro, strumento di traverso
+  rock: { ...base, hy: 0.76, lean: -14, bend: -4, tw: 0.35, head: 16, aN: 10, rN: 0.44, aF: 48, rF: 0.7, nx: -0.56, fx: 0.52, wp: 122 },
+  // lancette: un braccio dritto in alto, uno dritto in basso, piedi uniti
+  orologio: { ...base, hy: 1, lean: 0, bend: 0, tw: 0.6, head: 0, aN: -10, rN: 0.98, aF: 176, rF: 0.98, nx: -0.12, fx: 0.14, tN: -4, wp: 0 },
 };
 
 /** 'S' torna in guardia; 'G' e 'R' anche, ma dopo un giro intero su sé stessi o una capriola all'indietro */
@@ -230,6 +241,16 @@ export const CLIPS = {
   entra: C([[1, 'l', { hy: 0.5, lean: 44, bend: 24, aN: 30, rN: 0.9, aF: 60, rF: 0.6, nx: -0.46, fx: 0.4, head: 20 }], [26, 'io', { lean: 46 }], [52, 'io', { hy: 0.96, lean: -4, bend: -6, aN: -20, rN: 0.8, aF: 20, rF: 0.8, head: -8, tw: 0.2, nx: -0.24, fx: 0.24 }], [84, 'b', 'S']]),
   vince: C([[14, 'io', { hy: 0.84, lean: 14, aN: 20, rN: 0.5, aF: 20, rF: 0.6, tw: 0.3 }], [26, 'b', { hy: 1, lean: -10, bend: -10, aN: 178, rN: 0.98, aF: 10, rF: 0.7, head: -18, nx: -0.22, fx: 0.24, tw: -0.3 }], [60, 'io', { hy: 0.98 }]]),
   braccia: C([[18, 'io', { hy: 0.98, lean: -6, aN: 88, rN: 0.32, aF: 96, rF: 0.34, tw: 0.1, head: 6, nx: -0.24, fx: 0.24 }], [60, 'io', { hy: 0.97 }]]),
+  // presa: braccia che si chiudono, corpo sollevato sopra la testa, i quattro modi di buttare giù
+  afferra: C([[6, 'o', { aN: -20, rN: 0.8, aF: 30, rF: 0.8, lean: -4, hx: -0.06, hy: 0.8, tw: 0.4 }], [10, 'i', { aN: 78, rN: 0.86, aF: 96, rF: 0.86, lean: 26, hx: 0.26, fx: 0.56, hy: 0.78, tN: -40, tw: 0.1 }], [18, 'o', { lean: 30 }], [34, 'io', 'S']], true),
+  solleva: C([[6, 'o', { aN: 70, rN: 0.6, aF: 84, rF: 0.6, lean: 22, hy: 0.66, bend: 16 }], [16, 'i', { aN: 172, rN: 0.96, aF: 180, rF: 0.96, lean: -10, bend: -12, hy: 0.98, head: -14, nx: -0.34, fx: 0.34 }], [60, 'o', { hy: 1 }]], true),
+  getto: C([[12, 'o', { aN: 60, rN: 0.5, aF: 76, rF: 0.5, lean: -14, tw: 1, hx: -0.14, hy: 0.78 }], [23, 'i', { aN: 90, rN: 1, aF: 100, rF: 0.96, lean: 34, tw: -0.9, hx: 0.34, fx: 0.62, tN: -50, hy: 0.76 }], [32, 'o', { lean: 38 }], [46, 'io', 'S']], true),
+  sopra: C([[12, 'o', { aN: 84, rN: 0.5, aF: 92, rF: 0.5, lean: 20, hy: 0.62, bend: 14 }], [23, 'i', { aN: 206, rN: 0.96, aF: 214, rF: 0.96, lean: -58, bend: -34, head: -40, hy: 0.7, hx: -0.1, fx: 0.4, nx: -0.4 }], [32, 'o', { lean: -62 }], [48, 'io', 'S']], true),
+  alto: C([[12, 'o', { aN: 40, rN: 0.6, aF: 48, rF: 0.6, lean: 34, hy: 0.58, bend: 18 }], [23, 'i', { aN: 176, rN: 1, aF: 168, rF: 1, lean: -14, bend: -14, hy: 1.04, head: -26, ny: 0.04, tN: -40 }], [34, 'o', { hy: 1.02 }], [46, 'io', 'S']], true),
+  // furia: si raccoglie e poi si spalanca urlando
+  urlo: C([[10, 'o', { hy: 0.62, lean: 36, bend: 30, head: 30, aN: 40, rN: 0.4, aF: 50, rF: 0.4, nx: -0.4, fx: 0.4 }], [18, 'i', { hy: 1, lean: -22, bend: -26, head: -34, aN: -64, rN: 0.98, aF: 72, rF: 0.98, tw: 0.2, nx: -0.46, fx: 0.46 }], [34, 'o', { hy: 0.98 }], [42, 'io', 'S']], true),
+  // barcolla: a un passo dal cadere, aspetta il colpo finale
+  barcolla: C([[10, 'o', { hy: 0.74, lean: 24, bend: 34, head: 40, aN: -6, rN: 0.98, aF: 6, rF: 0.98, tw: 0.3, hx: 0.08, nx: -0.2, fx: 0.34, tF: -20 }], [36, 'io', { lean: -14, bend: 10, head: -18, hx: -0.14, aN: 20, aF: -24, nx: -0.4, fx: 0.16 }], [66, 'io', { lean: 24, bend: 34, head: 40, hx: 0.08, aN: -6, aF: 6, nx: -0.2, fx: 0.34 }]]),
   raccogli: C([[6, 'o', { hy: 0.5, lean: 50, aN: 40, rN: 1 }], [16, 'io', 'S']]),
 } satisfies Record<string, Clip>;
 export type ClipId = keyof typeof CLIPS;
@@ -247,6 +268,11 @@ const PARATE: Record<Style, Partial<Pose>> = {
   cyber: { aN: -16, rN: 0.5, aF: 40, rF: 0.36, lean: -30, bend: 6, hy: 0.76, tw: 1, head: 22, fx: 0.5 },
   monaco: { aN: -54, rN: 0.4, aF: 112, rF: 0.66, lean: -6, hy: 0.76, tw: 1, head: 4 },
   re: { aN: -22, rN: 0.92, aF: 86, rF: 1, lean: -8, bend: -4, hy: 0.95, tw: 0.8, head: 2 },
+  belva: { aN: -120, rN: 0.8, aF: 120, rF: 0.42, lean: 18, bend: 10, hy: 0.7, tw: 0.7, head: -4 },
+  fili: { aN: 60, rN: 0.9, aF: 130, rF: 0.8, lean: -10, bend: 20, hy: 0.88, tw: 0.9, head: 12 },
+  pugile: { aN: 136, rN: 0.34, aF: 128, rF: 0.36, lean: 16, bend: 34, hy: 0.7, tw: 0.2, head: 18 },
+  rock: { aN: 70, rN: 0.5, aF: 100, rF: 0.6, wp: 176, lean: -10, bend: 0, hy: 0.78, tw: 0.3, head: 8 },
+  orologio: { aN: 92, rN: 0.98, aF: 88, rF: 0.5, lean: -8, bend: 0, hy: 0.94, tw: 1, head: 2 },
 };
 
 export function lerpPose(a: Pose, b: Pose, t: number): Pose {
@@ -256,14 +282,14 @@ export function lerpPose(a: Pose, b: Pose, t: number): Pose {
 }
 
 const cache = new Map<string, { t: number; e: Ease; p: Pose }[]>();
-function compile(id: ClipId, st: Style) {
-  const key = id + st;
+function compile(id: ClipId, st: Style, chi: string) {
+  const key = id + st + (hafirma(id) ? chi : '');
   let c = cache.get(key);
   if (!c) {
     let prev: Pose = STANCE[st];
     c = [{ t: 0, e: 'l' as Ease, p: prev }];
     const via = PARATE[st], alta = { ...CLIPS.parata.keys[0][2] as Partial<Pose>, ...via };
-    const keys: Key[] = id === 'parata' ? [[4, 'o', alta]] : id === 'parataColpo' ? [[3, 'o', { ...alta, lean: (alta.lean ?? 0) - 12, hx: -0.2, hy: (alta.hy ?? 0.8) - 0.05, head: (alta.head ?? 0) + 8 }], [14, 'io', alta]] : CLIPS[id].keys as Key[];
+    const keys: Key[] = id === 'parata' ? [[4, 'o', alta]] : id === 'parataColpo' ? [[3, 'o', { ...alta, lean: (alta.lean ?? 0) - 12, hx: -0.2, hy: (alta.hy ?? 0.8) - 0.05, head: (alta.head ?? 0) + 8 }], [14, 'io', alta]] : hafirma(id) ? (firma(id, chi, CLIPS[id].keys) as Key[]) : CLIPS[id].keys as Key[];
     for (const [t, e, d] of keys) {
       prev = typeof d === 'string' ? { ...STANCE[st], yaw: d === 'G' ? 360 : 0, rot: d === 'R' ? -360 : 0 } : { ...prev, ...d };
       c.push({ t, e, p: prev });
@@ -273,8 +299,9 @@ function compile(id: ClipId, st: Style) {
   return c;
 }
 
-export function sample(id: ClipId, st: Style, t: number): Pose {
-  const c = compile(id, st);
+/** `chi`: le pose di dolore, presa e urlo sono diverse per ogni lottatore */
+export function sample(id: ClipId, st: Style, t: number, chi = ''): Pose {
+  const c = compile(id, st, chi);
   for (let i = 1; i < c.length; i++) {
     if (t <= c[i].t) {
       const a = c[i - 1], b = c[i];
@@ -286,7 +313,7 @@ export function sample(id: ClipId, st: Style, t: number): Pose {
 
 /** Respiro in guardia: bacino, torace e braccia salgono sfasati, mai tutti insieme. */
 export function idle(st: Style, t: number): Pose {
-  const s = STANCE[st], w = t * (st === 'cyber' ? 0.12 : st === 'striker' || st === 'selva' ? 0.09 : 0.058);
+  const s = STANCE[st], w = t * (st === 'cyber' ? 0.12 : st === 'striker' || st === 'selva' || st === 'pugile' || st === 'rock' ? 0.09 : 0.058);
   const bounce = st === 'cyber' ? 0.022 : st === 'striker' ? 0.018 : 0.012;
   return {
     ...s,
