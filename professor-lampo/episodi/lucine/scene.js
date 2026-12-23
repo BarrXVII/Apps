@@ -1,5 +1,5 @@
 // Perche' una lucina rotta puo' spegnere tutto l'albero
-CAPPELLO='natale';
+CAPPELLO='natale';FINE=FINE_NATALE;
 const fondo=(a,b)=>{rays(540,900,a,b,20,t*.08);shade(540,900,480,1250,.5)};
 const vai=(a,r)=>r*(t-a);
 S=[

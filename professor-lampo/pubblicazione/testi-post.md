@@ -14,6 +14,18 @@ Buon Natale! 🎄
 Voce: "Ugo" di Einrich99 (Piper TTS), CC BY 4.0, modificata
 #panettone #natale #comefunziona #lievitomadre #rubberhose #cartoon #scienza #curiosità
 
+## burocrazia.mp4 (satira)
+La fisica dice che il moto perpetuo non esiste. La fisica non è mai stata allo sportello 4. 🏛️🌀
+Tagga chi è ancora in fila dal 2019 👇
+Voce: "Ugo" di Einrich99 (Piper TTS), CC BY 4.0, modificata
+#burocrazia #italia #satira #ironia #sportello #rubberhose #cartoon #umorismo
+
+## scroll.mp4 (ironico)
+"Un video e dormo." Sono le 3. 📱🎰 Il Professor Lampo ti spiega perché non riesci a smettere!
+Salvalo, tanto lo riguardi stanotte 😴
+Voce: "Ugo" di Einrich99 (Piper TTS), CC BY 4.0, modificata
+#scrolling #dopamina #insonnia #ironia #comefunziona #rubberhose #cartoon #curiosità
+
 ## pistola.mp4 (quando il profilo è avviato)
 Cosa succede dentro una pistola quando premi il grilletto? 💥 Te lo spiega il Professor Lampo! 💡
 Salva il reel e dimmi: cosa ti spiego nel prossimo?

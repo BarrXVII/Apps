@@ -56,7 +56,15 @@ def gulp():
 def zap(d=.5):
     t=T(d); return np.sign(np.sin(2*np.pi*95*t))*np.abs(bp(rng.normal(size=len(t)),900,8000))*np.exp(-t*5)
 IV={'M':(0,4,7,12),'7':(0,4,7,10),'m':(0,3,7,12)}
-def episodio(cart,LINES,ev_fn,fx_fn,chords,mel,BPM=168,PITCH=.975):
+# ragtime originale della serie
+RAG_ACCORDI=[(48,'M'),(45,'7'),(50,'7'),(43,'7'),(48,'M'),(45,'7'),(50,'7'),(43,'7')]
+RAG_ACCORDI+=[(52,'7'),(45,'7'),(50,'7'),(43,'7'),(41,'M'),(48,'M'),(43,'7'),(48,'M')]
+# melodia originale: (nota, durata in ottavi) per battuta di 4/4
+RAG=[[(76,1),(79,2),(76,1),(84,2),(79,2)],[(81,1),(79,1),(73,2),(76,1),(73,1),(69,2)],[(74,1),(78,2),(81,1),(84,2),(81,2)],[(83,1),(81,1),(79,2),(74,4)],
+[(76,1),(79,2),(76,1),(84,2),(88,2)],[(85,1),(84,1),(81,2),(79,1),(76,1),(73,2)],[(74,1),(76,1),(78,1),(81,1),(80,2),(78,2)],[(79,2),(77,1),(74,1),(71,4)],
+[(83,2),(80,1),(83,1),(88,4)],[(85,2),(81,1),(85,1),(88,2),(85,2)],[(86,1),(84,1),(81,2),(78,1),(81,1),(84,2)],[(83,1),(81,1),(79,1),(77,1),(74,4)],
+[(81,1),(84,2),(81,1),(77,2),(80,2)],[(79,1),(84,2),(79,1),(76,4)],[(74,1),(77,1),(79,1),(83,1),(86,2),(83,2)],[(84,2),(79,1),(80,1),(84,4)]]
+def episodio(cart,LINES,ev_fn,fx_fn,chords,mel,BPM=168,PITCH=.975,campanelli=True):
     """chords: [(basso,tipo)] e mel: [[(nota,ottavi)]] per battuta; ev_fn(ls,scenes)->eventi; fx_fn(put,ls,ev,scenes)."""
     V=[]
     for i in range(len(LINES)):
@@ -77,7 +85,8 @@ def episodio(cart,LINES,ev_fn,fx_fn,chords,mel,BPM=168,PITCH=.975):
             if bt%2==0: add(music,tuba((r if bt==0 else r-5)-12),tt,.7)
             else:
                 for k in IV[q]: add(music,piano(r+12+k,.13),tt,.3)
-            add(music,brush(.12 if bt%2 else .07),tt,.22); add(music,bells(),tt,.75); add(music,bells(.08),tt+b*.62,.4)
+            add(music,brush(.12 if bt%2 else .07),tt,.22); add(music,brush(.05),tt+b*.62,.15)
+            if campanelli: add(music,bells(),tt,.75); add(music,bells(.08),tt+b*.62,.4)
         i=0; rep=bar//len(chords)
         for m,d in mel[bar%len(mel)]:
             du=(eighth(i+d)-eighth(i))*.92
@@ -86,7 +95,8 @@ def episodio(cart,LINES,ev_fn,fx_fn,chords,mel,BPM=168,PITCH=.975):
             i+=d
     for k,m in enumerate([79,77,76,74]): add(music,piano(m,.12),ev['fine']+k*b*.5,.8)
     for m in (36,48,60,64,67,72,84): add(music,piano(m,1.6),ev['fine']+2.2*b,.7)
-    for k in range(10): add(music,bells(.2),ev['fine']+2.2*b+k*.075,.9)
+    if campanelli:
+      for k in range(10): add(music,bells(.2),ev['fine']+2.2*b+k*.075,.9)
     for s in range(1,ns): add(sfx,whoosh(.45),scenes[s]-.2,.45)
     fx_fn(lambda x,t0,g=1.:add(sfx,x,t0,g),ls,ev,scenes)
     music/=np.abs(music).max(); music=bp(music,130,7500)*1.1; voice=np.zeros(N)

@@ -1,5 +1,5 @@
 // Perche' il panettone si raffredda a testa in giu'
-CAPPELLO='natale';
+CAPPELLO='natale';FINE=FINE_NATALE;
 const PASTA='#f0cf86',CROSTA='#b5672f',CARTA='#7d4a2e';
 function cucina(){c.fillStyle='#e8c98d';c.fillRect(-60,-60,W+120,H+120);P(k=>{for(let i=0;i<9;i++){k.moveTo(i*140-20,-60);k.lineTo(i*140-20,1500)}for(let j=0;j<11;j++){k.moveTo(-60,j*140);k.lineTo(W+60,j*140)}},null,5,'#cfa968');shade(540,900,420,1250,.5);P(k=>k.rect(-40,1500,W+80,70),MUST,10);P(k=>k.rect(-40,1570,W+80,420),'#8a4a30',10);P(k=>{for(let i=0;i<4;i++)k.roundRect(i*290-20,1630,250,320,14)},null,7,'#5e2f1e');ghirlanda()}
 const chicchi=(n,w,h,f)=>{for(let i=0;i<n;i++){const a=rnd(i+11)*TAU,r=Math.sqrt(rnd(i+23));el(cos(a)*r*w,f+sin(a)*r*h,11,8,i%3?'#4a2a1c':(i%2?'#d9743a':'#6fa04f'),4,rnd(i)*3)}};

@@ -30,5 +30,4 @@ function presa(x,y,s=1){at(x,y,0,s,s,()=>{rr(-70,-56,140,112,20,'#fffaf0',10);rr
 function esplode(x,y,a,R=190,par='PUF!'){if(t<a)return;for(let i=0;i<18;i++){const q=t-a,g=rnd(i)*TAU,v=260+rnd(i+2)*420;if(q<1.4)at(x+cos(g)*v*q,y+sin(g)*v*q+700*q*q,t*9+i,1,1,()=>poly([[-9,8],[0,-13],[10,7]],COL[i%5],4))}
  const k=back(pr(a,.2)),f=1-pr(a+.55,.25);if(f>0){star(x,y,12,R*k*f,R*.62*k*f,MUST,11,t*2);star(x,y,10,R*.66*k*f,R*.4*k*f,CREAM,8,-t);if(par)at(x,y,-.1,k*f,k*f,()=>txt(par,0,4,R*.5,RED,{sh:6}))}}
 function scintille(x,y,a,n=30,g=700){if(t<a)return;const q=t-a;if(q<2.4)for(let i=0;i<n;i++){const u=rnd(i)*TAU,v=350+rnd(i+1)*650;at(x+cos(u)*v*q,y+sin(u)*v*q+g*q*q*.7,t*7+i,1,1,()=>star(0,0,5,24,11,COL[i%5],6))}}
-NOIRIS=[];
-FINE=q=>{neve(50,H,0);at(540,900,-.06,q,q,()=>{txt('Buon',0,-150,270,CREAM,{font:'LO',lw:4});txt('Natale!',0,110,270,RED,{font:'LO',lw:4});P(k=>{k.moveTo(-300,290);k.quadraticCurveTo(0,345,320,270)},null,14,MUST);star(330,-190,5,56,25,MUST,8,t)})};
+const FINE_NATALE=q=>{neve(50,H,0);at(540,900,-.06,q,q,()=>{txt('Buon',0,-150,270,CREAM,{font:'LO',lw:4});txt('Natale!',0,110,270,RED,{font:'LO',lw:4});P(k=>{k.moveTo(-300,290);k.quadraticCurveTo(0,345,320,270)},null,14,MUST);star(330,-190,5,56,25,MUST,8,t)})};
