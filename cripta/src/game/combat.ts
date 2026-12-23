@@ -163,6 +163,10 @@ export interface Unit {
   rank?: number;
   /** boss: quando si è svegliato (per il tempo dello scontro) */
   wokeAt?: number;
+  /** boss: secondi che mancano alla fine della sua entrata in scena (fermo, non fa e non riceve danni) */
+  entra?: number;
+  /** boss: l'entrata l'ha già fatta (una volta per vita) */
+  entrato?: boolean;
   /** mondo aperto: casa del mostro, campo di provenienza e livello della regione */
   homeX: number;
   homeZ: number;
@@ -275,9 +279,11 @@ export type GameEvent =
   /** la barca (barca.ts): i rumori li fa src/isole.ts */
   | { k: 'barca'; what: 'sale' | 'scende' | 'timone' | 'urto' | 'largo' | 'banco'; x: number; z: number; f?: number }
   | { k: 'carovana'; what: 'partenza' | 'scorta' | 'assalto' | 'salvi' | 'paga'; x: number; z: number; to: RegionId; coins?: number; hp?: number; p2?: boolean }
+  /** un boss si sveglia: la sua entrata in scena, lunga `secs` secondi per tutti e due i giocatori */
+  | { k: 'entrata'; id: number; x: number; z: number; secs: number }
   | { k: 'gigante'; what: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'gesto' | 'pestone' | 'masso' | 'caduta'; id: number; x: number; z: number; ph?: number; foot?: number; tx?: number; tz?: number }
   /** scia di un attacco in mischia: arco davanti a chi colpisce */
-  | { k: 'fendente'; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
+  | { k: 'fendente'; id?: number; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
   /** un attacco base è arrivato: la firma dell'eroe sul bersaglio (ghiaccio, petali, note, braci...) */
   | { k: 'tocco'; x: number; z: number; style: UniqueStyle; color: string; big: boolean; fx: number; fz: number; da?: string; n?: number }
   /** scintille dove arriva un colpo */
@@ -287,6 +293,8 @@ export type GameEvent =
   /** un oggetto della mappa è stato usato */
   | { k: 'oggetto'; id: number; kind: PropKind; text: string; color: string; x?: number; z?: number }
   | { k: 'teletrasporto'; x: number; z: number }
+  /** un boss comincia la mossa speciale `n` (0 o 1): primo colpo fra `w` secondi, balzi fino a x,z. Solo per chi disegna */
+  | { k: 'mossa'; id: number; n: number; w: number; tipo: 'salto' | 'corsa' | 'onda' | 'zona' | 'subito'; x: number; z: number }
   /** un mostro prepara l'attacco */
   | { k: 'carica-colpo'; id: number }
   /** l'eroe atterra da un salto: crepe e polvere */
@@ -617,6 +625,10 @@ export class World {
   duel: { round: number; score: [number, number]; phase: 'conta' | 'via' | 'pausa' | 'fine'; t: number; said: number } | null = null;
   /** in due: le squadre dei giocatori che sono in un menu (non prendono danni) */
   sheltered = new Set<HeroSlot[]>();
+  /** quanto dura l'entrata in scena di un boss (la decide chi racconta la storia; senza, i boss si svegliano e basta) */
+  static durataEntrata: ((defId: string) => number) | null = null;
+  /** appena parte un'entrata gli eroi sono al riparo per un attimo: il tempo che l'altro giocatore la veda partire */
+  private riparoT = 0;
   /** secondi prima che il secondo giocatore, caduto con tutta la squadra, torni in piedi */
   p2Respawn = 0;
   /** chi ospita è altrove (il suo eroe qui è solo nascosto sulla soglia) */
@@ -949,8 +961,10 @@ export class World {
     if (d < WAKE_R && !h.dead && !this.sicura(h.x, h.z) && !nearVillage(h.x, h.z)) {
       this.wake(u);
       // l'entrata: si gira, fa il suo gesto e la nebbia esplode attorno (prima mossa dopo un po')
-      this.events.push({ k: 'gigante', what: 'entrata', id: u.id, x: u.x, z: u.z, ph: 1 });
-      this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: 'Ma che vuoi? Ma chi sei?', color: MIST });
+      if (!u.entra) {
+        this.events.push({ k: 'gigante', what: 'entrata', id: u.id, x: u.x, z: u.z, ph: 1 });
+        this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: 'Ma che vuoi? Ma chi sei?', color: MIST });
+      }
       u.face = Math.atan2(h.x - u.x, h.z - u.z);
       u.state = 'gesto';
       u.stateT = 2.2;
@@ -1304,6 +1318,13 @@ export class World {
 
   damage(src: Unit | null, tgt: Unit, base: number, opts: { canCrit?: boolean; fromHit?: boolean; color?: string; dot?: boolean; poise?: number; chain?: boolean } = {}): number {
     if (tgt.dead || base <= 0) return 0;
+    if (tgt.kind === 'eroe' && this.riparoT > 0) return 0;
+    if ((tgt.entra ?? 0) > 0) {
+      // il boss sta entrando in scena: finché tutti guardano niente lo tocca; il colpo di chi ha saltato la scena la chiude
+      const gioca = (h: Unit | undefined) => !!h && !h.dead && !(h.pteam && this.sheltered.has(h.pteam));
+      if (this.riparoT > 0 || opts.dot || !(gioca(this.hero) || gioca(this.p2?.hero))) return 0;
+      tgt.entra = 0;
+    }
     // in due: chi è in un menu (pausa, dialogo, bottega) resta al riparo finché non torna a giocare
     if (tgt.kind === 'eroe' && tgt.pteam && this.sheltered.has(tgt.pteam)) return 0;
     // terra amica: dentro il villaggio e gli avamposti i nemici non fanno danno, e da lì non si colpisce fuori
@@ -1733,6 +1754,15 @@ export class World {
     u.returning = 0;
     if (u.boss) {
       u.wokeAt = this.time;
+      const secs = u.entrato ? 0 : (World.durataEntrata?.(u.defId) ?? 0);
+      u.entrato = true;
+      if (secs > 0) {
+        u.entra = secs;
+        this.riparoT = 0.8;
+        this.events.push({ k: 'entrata', id: u.id, x: u.x, z: u.z, secs });
+        for (const o of this.units) if (o.team === 'mostri' && !o.awake && !o.boss && dist(o.x, o.z, u.x, u.z) < 5) o.awake = true;
+        return;
+      }
       this.events.push({ k: 'suono', s: 'boss' });
       this.events.push({ k: 'scuoti', amount: 0.4 + (u.rank ?? 0) * 0.06 });
       if (u.rank) this.events.push({ k: 'boom', x: u.x, z: u.z, r: 3 + u.rank * 0.4, color: ENEMY_BY_ID[u.defId]?.accent ?? '#ff4040' });
@@ -3044,6 +3074,7 @@ export class World {
   step(dt: number) {
     if (this.state !== 'gioco') return;
     this.time += dt;
+    if (this.riparoT > 0) this.riparoT -= dt;
     this.stepPlayer(dt);
 
     this.flowT -= dt;
@@ -3550,6 +3581,14 @@ export class World {
   }
 
   private updateEnemy(u: Unit, dt: number) {
+    if ((u.entra ?? 0) > 0) {
+      // l'entrata in scena: fermo al suo posto, rivolto all'eroe
+      u.entra = Math.max(0, u.entra! - dt);
+      u.moving = false;
+      const h = this.nearHero(u);
+      u.face = Math.atan2(h.x - u.x, h.z - u.z);
+      return;
+    }
     if (u.defId === BARRU && this.open) {
       // il gigante errante: cammina sul suo giro, si annuncia, combatte, e non entra mai nel villaggio
       const px = u.x;
@@ -3726,7 +3765,7 @@ export class World {
         u.combo = u.combo === 1 ? 2 : 1;
         const sound: SoundId = def.shape === 'melma' ? 'melma' : def.shape === 'pipistrello' ? 'ali' : def.shape === 'scheletro' || def.shape === 'ossario' ? 'ossa' : def.shape === 'automa' ? 'ingranaggio' : def.shape === 'orco' || def.shape === 'golem-roccia' || def.shape === 'cinghiale' ? 'tonfo' : def.shape === 'fantasma' ? 'gelo' : 'morso';
         this.events.push({ k: 'suono', s: sound });
-        this.events.push({ k: 'fendente', x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'automa' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
+        this.events.push({ k: 'fendente', id: u.id, x: u.x, z: u.z, face: u.face, r: u.range + u.r + 0.3, color: def.accent, big: u.elite || def.shape === 'orco' || def.shape === 'automa' || def.shape === 'golem-roccia', flip: u.id % 2 === 0 });
         if (dist(u.x, u.z, t.x, t.z) <= reach + 0.35) this.damage(u, t, this.atkOf(u));
       }
       return;
@@ -3779,6 +3818,20 @@ export class World {
       return;
     }
     this.stepToward(u, t.x, t.z, spd);
+  }
+
+  /** racconta a chi disegna la mossa appena scelta: tempi e bersaglio veri, presi da quello che ha messo in campo */
+  private dichiara(u: Unit, n: number, prima: number) {
+    if (u.defId === BARRU) return; // il gigante ha i suoi gesti (render/barru.ts)
+    let w = u.state === 'salto' || u.state === 'carica-mira' ? u.stateT : Infinity;
+    let onda = false;
+    if (w === Infinity)
+      for (let i = prima; i < this.zones.length; i++) {
+        const z = this.zones[i];
+        if (z.dmg > 0 && z.delay < w) (w = z.delay), (onda = z.kind === 'onda');
+      }
+    const tipo = u.state === 'salto' ? 'salto' : u.state === 'carica-mira' ? 'corsa' : w === Infinity ? 'subito' : onda ? 'onda' : 'zona';
+    this.events.push({ k: 'mossa', id: u.id, n, w: w === Infinity ? 0 : w, tipo, x: tipo === 'salto' ? u.dirX : u.x, z: tipo === 'salto' ? u.dirZ : u.z });
   }
 
   private updateBoss(u: Unit, def: EnemyDef, t: Unit, dt: number) {
@@ -3850,7 +3903,9 @@ export class World {
       u.castAnim = 0;
       const move = u.aiT2 > 0 ? 0 : 1;
       u.aiT2 = move ? 3 : 0;
+      const prima = this.zones.length;
       this.bossSpecial(u, def, t, move, enraged);
+      this.dichiara(u, move, prima);
       if (u.rank) this.rankStrike(u, def, t, enraged);
       return;
     }

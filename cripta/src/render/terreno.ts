@@ -470,7 +470,12 @@ function mappaOmbre(d: OverworldData): THREE.DataTexture {
 /** lo stesso spostamento dei confini del terreno, per chi deve combaciare (il velo dell'acqua) */
 export const SFRANGIA = `(texture2D(uRumore, ps / 5.3).rg - 0.5) * 0.75 + (texture2D(uRumore, ps / 1.9).ba - 0.5) * 0.42`;
 
+/** dove l'ombra dipinta sotto gli alberi sparisce (entrate dei boss): x0, z0, x1, z1 e quanto */
+export const SVELA = { zona: { value: new THREE.Vector4() }, k: { value: 0 } };
+
 const TESTA = `
+uniform vec4 uSvela;
+uniform float uSvelaK;
 uniform sampler2D uMappa;
 uniform sampler2D uOmbre;
 uniform sampler2D uRumore;
@@ -547,7 +552,8 @@ vec4 rumLargo = texture2D(uRumore, vXZ / 21.0);
   // chiazze larghe: il disegno che si ripete non si riconosce più
   c *= 0.9 + (rumLargo.r - 0.5) * 0.36;
   c *= mix(vec3(1.0), vec3(1.12, 1.03, 0.82), suErba * smoothstep(0.62, 0.85, rumLargo.b));
-  c *= 1.0 - texture2D(uOmbre, vXZ / uLati).r;
+  vec2 fuori = max(uSvela.xy - vXZ, vXZ - uSvela.zw);
+  c *= 1.0 - texture2D(uOmbre, vXZ / uLati).r * (1.0 - uSvelaK * (1.0 - smoothstep(0.4, 1.6, max(fuori.x, fuori.y))));
   // i colori sono scritti in sRGB: si passa allo spazio lineare delle luci
   c = clamp(c, 0.0, 1.0);
   diffuseColor.rgb = c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
@@ -575,6 +581,8 @@ export function costruisciTerreno(d: OverworldData): Terreno {
     uTinte: { value: TINTE.map((c) => { const n = parseInt(c.slice(1), 16); return new THREE.Vector3((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }) },
     uQuota: { value: QUOTA },
     uLati: { value: new THREE.Vector2(d.w, d.h) },
+    uSvela: SVELA.zona,
+    uSvelaK: SVELA.k,
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);

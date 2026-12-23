@@ -74,3 +74,91 @@ ricetta('holy/smite', 1.5, 0.3, ['holy/smite', 'crepe'], (px, x, z, r, o) => {
   px.suona('crepe', { x, z, y, tinta: tinta ?? 'sacro', ritardo: c, scala: r / (84 * PASSO), ruota: px.rnd() * 6 });
   px.fronte(x, z, 0.3, r, { y, tinta: tinta ?? 'sacro', corsa: 0.36, spesso: 7, ritardo: c });
 });
+
+/** secondi al colpo: `contatto` se c'e', senno' il ritardo */
+const colpo = (o: { contatto?: number; ritardo?: number }) => o.contatto ?? o.ritardo ?? 0;
+
+/** FROST NOVA: il gelo corre in cerchio, l'orlo si alza in lame, i fiocchi scoppiano sopra chi lancia. */
+ricetta('ice/frost-nova', 1.4, 0, [...GHIACCI, 'ice/snowflake-burst'], (px, x, z, r, o) => {
+  const c = colpo(o), y = o.y, tinta = o.tinta ?? 'ghiaccio', corsa = Math.min(0.5, 0.14 + r * 0.06);
+  px.fronte(x, z, 0.3, r, { y, tinta, corsa, spesso: 12, ritardo: c, dir: o.dir, arco: o.arco });
+  px.suona('ice/snowflake-burst', { x, z, y: (y ?? 0) + 0.1, tinta: o.tinta, contatto: c, scala: 0.7, strato: 'dietro' });
+  semina(px, r - 0.2, corsa, r * 0.78, 0.6, px.leggero ? 1.5 : 0.9, o, (dx, dz, _q, t) => px.suona(GHIACCI[Math.floor(px.rnd() * 3)], { x: x + dx, z: z + dz, y, tinta: o.tinta, ritardo: c + t, scala: 0.42 + 0.2 * px.rnd(), specchia: dx < 0, velocita: 1.4 }));
+});
+
+/** GROUND SLAM: crepe che si aprono fino all'orlo, zolle che saltano dove passa l'urto. */
+ricetta('impacts/ground-slam', 1.3, 0, ['crepe', 'explosions/dirt-explosion', 'impacts/heavy-landing'], (px, x, z, r, o) => {
+  const c = colpo(o), y = o.y, tinta = o.tinta ?? 'terra', corsa = Math.min(0.4, 0.12 + r * 0.05);
+  px.suona('crepe', { x, z, y, tinta, ritardo: c, scala: r / (84 * PASSO), ruota: px.rnd() * 6 });
+  px.fronte(x, z, 0.3, r, { y, tinta, corsa, spesso: 9, ritardo: c, dir: o.dir, arco: o.arco });
+  semina(px, r * 0.85, corsa, r * 0.6, r, px.leggero ? 3.2 : 2.2, o, (dx, dz, _q, t) => px.suona('explosions/dirt-explosion', { x: x + dx, z: z + dz, y, contatto: c + t, scala: 0.26 + 0.1 * px.rnd(), specchia: dx < 0, velocita: 2.4 }));
+});
+
+/** HEAVY LANDING: polvere schiacciata tutt'attorno e una crepa corta: un atterraggio, non un colpo di maglio. */
+ricetta('impacts/heavy-landing', 0.9, 0, ['impacts/heavy-landing', 'crepe'], (px, x, z, r, o) => {
+  const c = colpo(o), y = o.y;
+  px.suona('crepe', { x, z, y, tinta: o.tinta ?? 'pietra', ritardo: c, scala: (0.6 * r) / (84 * PASSO), ruota: px.rnd() * 6 });
+  px.fronte(x, z, 0.2, r, { y, tinta: o.tinta ?? 'sabbia', corsa: 0.28, spesso: 7, ritardo: c, dir: o.dir, arco: o.arco });
+  for (let i = 0, n = px.leggero ? 3 : 5; i < n; i++) {
+    const g = (i / n) * Math.PI * 2 + 0.5;
+    px.suona('impacts/heavy-landing', { x: x + Math.sin(g) * r * 0.5, z: z + Math.cos(g) * r * 0.5, y, contatto: c + 0.03, scala: 0.45, specchia: Math.sin(g) < 0 });
+  }
+});
+
+/** QUAKE: tre scosse, ognuna apre nuove crepe piu' lontano. */
+ricetta('nature/quake', 1.7, 0, ['crepe', 'nature/earth-spike', 'impacts/heavy-landing'], (px, x, z, r, o) => {
+  const c = colpo(o), y = o.y, tinta = o.tinta ?? 'terra';
+  for (let i = 0; i < 3; i++) {
+    const q = (i + 1) / 3, t = c + i * 0.16;
+    px.fronte(x, z, r * (q - 0.3), r * q, { y, tinta, corsa: 0.2, spesso: 10 - i * 2, ritardo: t, dir: o.dir, arco: o.arco });
+    for (let k = 0, n = px.leggero ? 1 + i : 2 + i * 2; k < n; k++) {
+      const a = o.arco ? (o.dir ?? 0) + ((k + 0.5) / n - 0.5) * o.arco : (k / n) * Math.PI * 2 + i, d = r * (q - 0.2);
+      px.suona('crepe', { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, y, tinta, ritardo: t, scala: 0.34 + 0.1 * px.rnd(), ruota: px.rnd() * 6 });
+      if (k % 2 === 0) px.suona('nature/earth-spike', { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, y, tinta: o.tinta, contatto: t + 0.05, scala: 0.4, specchia: k % 4 > 0, velocita: 1.6 });
+    }
+  }
+});
+
+/** THORNS: rovi che spuntano dal centro verso l'orlo. */
+ricetta('nature/thorns', 1.6, 0, GHIACCI, (px, x, z, r, o) => {
+  const c = colpo(o), y = o.y, corsa = Math.min(0.5, 0.15 + r * 0.07);
+  px.fronte(x, z, 0.3, r, { y, tinta: o.tinta ?? 'foglia', corsa, spesso: 6, ritardo: c, dir: o.dir, arco: o.arco });
+  semina(px, r - 0.3, corsa, Math.min(1, r * 0.5), 1.0, px.leggero ? 2.4 : 1.6, o, (dx, dz, q, t) => px.suona(GHIACCI[Math.floor(px.rnd() * 3)], { x: x + dx, z: z + dz, y, tinta: o.tinta ?? (px.rnd() < 0.5 ? 'foglia' : 'terra'), ritardo: c + t, scala: 0.42 + 0.22 * q, specchia: dx < 0, velocita: 1.3 }));
+});
+
+const pozze = (px: PixFx, x: number, z: number, r: number, o: { y?: number; tinta?: Parameters<PixFx['suona']>[1]['tinta']; ritardo?: number; contatto?: number }, vita: number) => {
+  const c = colpo(o);
+  px.suona('pozza', { x, z, y: o.y, tinta: o.tinta, ritardo: c, scala: (r * 0.62) / (30 * PASSO), durata: vita, ruota: px.rnd() * 6 });
+  for (let i = 0, n = r > 1.4 ? 4 : 2; i < n; i++) {
+    const g = (i / n) * Math.PI * 2 + 0.6;
+    px.suona('pozza', { x: x + Math.sin(g) * r * 0.66, z: z + Math.cos(g) * r * 0.66, y: o.y, tinta: o.tinta, ritardo: c + 0.06 + i * 0.05, scala: (r * 0.34) / (30 * PASSO), durata: vita, ruota: i * 1.9 });
+  }
+};
+/** TOXIC PUDDLE: pozze piene viste dall'alto, con uno spruzzo quando si formano. */
+ricetta('nature/toxic-puddle', 1.6, 0, ['pozza', 'nature/acid-splash'], (px, x, z, r, o) => {
+  pozze(px, x, z, r, o, 1.6);
+  px.suona('nature/acid-splash', { x, z, y: o.y, tinta: o.tinta, contatto: colpo(o), scala: Math.min(0.6, r * 0.3), velocita: 2.8 });
+});
+/** POISON CLOUD: funghi di spore che scoppiano in cerchio, nessun velo fermo. */
+ricetta('nature/poison-cloud', 1.6, 0, ['nature/spore-burst'], (px, x, z, r, o) => {
+  const c = colpo(o);
+  px.fronte(x, z, 0.3, r, { y: o.y, tinta: o.tinta ?? 'veleno', corsa: 0.4, spesso: 6, ritardo: c, dir: o.dir, arco: o.arco });
+  semina(px, r * 0.75, 0.5, 0.4, Math.max(0.8, r * 0.36), px.leggero ? 3 : 2.3, o, (dx, dz, _q, t) => px.suona('nature/spore-burst', { x: x + dx, z: z + dz, y: o.y, tinta: o.tinta ?? 'veleno', contatto: c + 0.08 + t, scala: 0.38, specchia: dx < 0, velocita: 1.6 }));
+});
+
+/** THUNDERCLAP: il tuono batte e i fulmini corrono a terra fino all'orlo. */
+ricetta('lightning/thunderclap', 1, 0, ['crepe', 'lightning/zap-hit'], (px, x, z, r, o) => {
+  const c = colpo(o), y = o.y, tinta = o.tinta ?? 'fulmine', corsa = 0.26;
+  px.suona('crepe', { x, z, y, tinta, ritardo: c, scala: r / (84 * PASSO), ruota: px.rnd() * 6 });
+  for (let i = 0; i < 2; i++) px.fronte(x, z, 0.3, r, { y, tinta, corsa, spesso: 9 - i * 4, ritardo: c + i * 0.09, dir: o.dir, arco: o.arco });
+  semina(px, r * 0.9, corsa, r * 0.55, r * 0.35, px.leggero ? 2.4 : 1.5, o, (dx, dz, _q, t) => px.suona('lightning/zap-hit', { x: x + dx, z: z + dz, y, tinta: o.tinta, contatto: c + t, scala: 0.5, specchia: dx < 0 }));
+});
+
+/** SPAWN PORTAL: il cerchio di rune si traccia a terra, il lampo e poi le anime che salgono. */
+ricetta('spawn/spawn-portal', 1.6, 0.6, ['mirino', 'crepe', 'spawn/soul-rise'], (px, x, z, r, o) => {
+  const c = o.contatto ?? 0.6 + (o.ritardo ?? 0), y = o.y, tinta = o.tinta ?? 'arcano';
+  px.suona('mirino', { x, z, y, tinta, contatto: c, scala: r / (36 * PASSO) });
+  px.fronte(x, z, r, 0.2, { y, tinta, corsa: 0.35, spesso: 7, ritardo: Math.max(0, c - 0.35) });
+  px.suona('crepe', { x, z, y, tinta, ritardo: c, scala: (0.8 * r) / (84 * PASSO), ruota: px.rnd() * 6 });
+  px.suona('spawn/soul-rise', { x, z, y, tinta, contatto: c, scala: Math.min(0.8, 0.4 + r * 0.15), velocita: 1.7, strato: 'dietro' });
+});

@@ -7,7 +7,7 @@ export const meta = {
 };
 export function draw(p, t, o) {
   const C = fit(o.palette, 7), ph = (t / 2) * TAU, R = 30;
-  const bordo = (a) => R * (0.8 + 0.09 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 5 + 2.2) + 0.035 * Math.sin(a * 9 + ph));
+  const bordo = (a) => R * (0.8 + 0.08 * Math.sin(a * 2 + 0.4) + 0.075 * Math.sin(a * 3 + 2) + 0.05 * Math.sin(a * 7 + 1 + 0.4 * Math.sin(ph)));
   p.shade(-35, -35, 35, 35, (x, y, out) => {
     const d = Math.hypot(x, y), b = bordo(Math.atan2(y, x));
     if (d > b) return;
