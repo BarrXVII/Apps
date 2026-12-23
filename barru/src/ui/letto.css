@@ -1,0 +1,130 @@
+/* ── il letto: quattro sveglie affiancate, tutto in una schermata ── */
+.modal.letto {
+  width: min(640px, 100%);
+  text-align: center;
+}
+.modal.letto h2 {
+  padding: 0 44px;
+}
+.modal.letto p {
+  margin: 6px 0 12px;
+  color: #d8c8b0;
+}
+.letto-ore {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.letto-ora {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 4px 10px;
+  border: 2px solid var(--c);
+  background: linear-gradient(color-mix(in srgb, var(--c) 26%, #140c0e), #140c0e);
+  color: #f4e6c8;
+  font-family: var(--pixel);
+  cursor: pointer;
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.letto-ora:active {
+  transform: scale(0.96);
+}
+.letto-ora img {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+.letto-ora b {
+  font-size: 1.45rem;
+  color: #fff3d6;
+}
+.letto-ora span {
+  font-size: 0.86rem;
+}
+.letto-ora small {
+  color: var(--c);
+  font-size: 0.74rem;
+}
+.sonno {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  background: linear-gradient(#04050f, #0d1230 60%, #1c1a3c);
+  animation: sonno-giu 0.5s ease-in both;
+}
+.sonno.via {
+  pointer-events: none;
+  animation: sonno-su 0.7s ease-out both;
+}
+.sonno b {
+  color: #fff3d6;
+  font: 600 3.2rem var(--pixel);
+  font-variant-numeric: tabular-nums;
+}
+.sonno small {
+  color: #a9b4e8;
+  font-size: 1rem;
+}
+.sonno i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: #dfe6ff;
+  animation: sonno-stella 1.3s ease-in-out infinite alternate;
+}
+.sonno-zzz {
+  display: flex;
+  gap: 8px;
+  color: #bdf2ff;
+  font: 600 1.6rem var(--pixel);
+}
+.sonno-zzz span {
+  animation: sonno-z 1.2s ease-in-out infinite;
+}
+.sonno-zzz span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.sonno-zzz span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes sonno-giu {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sonno-su {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sonno-stella {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+@keyframes sonno-z {
+  0%,
+  100% {
+    transform: translateY(4px);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translateY(-6px);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sonno i,
+  .sonno-zzz span {
+    animation: none;
+  }
+}

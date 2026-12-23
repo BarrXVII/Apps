@@ -1,0 +1,259 @@
+/* Finestra del compagno: ferma, scorre solo l'elenco a destra. */
+.pet-modal {
+  width: min(640px, 100%);
+  height: min(330px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  padding: 10px 12px;
+  gap: 6px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-color: #e8b04a;
+}
+.pet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pet-head h2 {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  font-size: 1.3rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pet-close {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+.pet-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(170px, 38%);
+  gap: 10px;
+  min-height: 0;
+}
+.pet-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.pet-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  background: #120f1c;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  min-width: 0;
+}
+.pet-icon {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  font-size: 1.9rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--c) 70%, #fff3), #15111f);
+  border: 2px solid #e8b04a;
+  animation: pet-bob 2.4s ease-in-out infinite;
+}
+.pet-icon.small {
+  width: 30px;
+  height: 30px;
+  font-size: 1rem;
+  border-width: 1px;
+  animation: none;
+}
+@keyframes pet-bob {
+  50% { transform: translateY(-3px) rotate(-3deg); }
+}
+.pet-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.pet-id b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pet-id b small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.pet-id p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #d8cfee;
+}
+.pet-bond {
+  display: block;
+  height: 7px;
+  background: #0b0912;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.pet-bond i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ff7aa8, #ffcf5a);
+}
+.pet-actions,
+.pet-rename {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pet-actions .btn,
+.pet-rename .btn {
+  min-height: 38px;
+  padding: 0.3em 0.7em;
+  font-size: 0.85rem;
+}
+.pet-input {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 8px;
+  font-size: 1rem;
+  color: var(--text);
+  background: #0b0912;
+  border: 1px solid #e8b04a;
+  border-radius: 3px;
+}
+.pet-sub {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+}
+.pet-chip {
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: 0.75rem;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: #1b1726;
+  color: var(--text);
+  box-shadow: inset 4px 0 0 var(--c, #555);
+}
+.pet-chip.on {
+  border-color: #ffcf5a;
+  background: #3a2e18;
+}
+.pet-side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 4px;
+  min-height: 0;
+}
+.pet-list {
+  overflow-y: auto;
+  touch-action: pan-y;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pet-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: #15111f;
+  color: var(--text);
+  text-align: left;
+  min-width: 0;
+}
+.pet-row.on {
+  border-color: #e8b04a;
+  background: #2a2216;
+}
+.pet-row.home {
+  justify-content: center;
+  color: var(--muted);
+}
+.pet-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pet-row-name small,
+.pet-row-tag {
+  color: var(--muted);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+.pet-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+@media (max-height: 420px) {
+  .pet-back {
+    padding: 6px;
+  }
+}
+
+/* icona pixel del compagno; gli evoluti hanno il bordo d'oro che pulsa e una stellina */
+.pet-pix {
+  display: block;
+  width: 70%;
+  height: 70%;
+  background: center / contain no-repeat;
+  image-rendering: pixelated;
+}
+.pet-icon {
+  position: relative;
+}
+.pet-icon.evo {
+  border-color: #ffe27a;
+  box-shadow: 0 0 8px #ffd23f88;
+}
+.pet-icon.evo::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 12px;
+  height: 12px;
+  background: radial-gradient(circle, #fff6c0 0 30%, #ffd23f 31% 55%, transparent 56%);
+}
+.pet-icon.small.evo::after {
+  width: 9px;
+  height: 9px;
+  right: -2px;
+  top: -2px;
+}
+.pet-bond.evo i {
+  background: linear-gradient(90deg, #ffd23f, #fff6c0, #ffd23f);
+}
+.pet-id p.pet-next {
+  font-size: 0.72rem;
+  color: #ffcf5a;
+}

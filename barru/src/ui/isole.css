@@ -1,0 +1,134 @@
+.modal.mare-pagina {
+  width: min(560px, 94vw);
+  max-height: 94vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+.mare-pagina h2 {
+  margin: 0;
+}
+.mp-sopra {
+  color: #7fe0d8;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 12px;
+}
+.mare-pagina.carta .mp-sopra {
+  color: #e8c890;
+}
+.mare-pagina.luce .mp-sopra {
+  color: #ffe7a8;
+}
+.mp-text {
+  margin: 2px 0;
+  min-height: 4.4em;
+  display: grid;
+  place-items: center;
+  line-height: 1.4;
+  font-size: 16px;
+}
+.mare-pagina.carta .mp-text,
+.mare-pagina.luce .mp-text {
+  font-style: italic;
+}
+.mp-text.in {
+  animation: mp-in 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes mp-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.mp-dots {
+  display: flex;
+  gap: 6px;
+}
+.mp-dots[hidden],
+.mp-doni[hidden] {
+  display: none;
+}
+.mp-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff33;
+}
+.mp-dots i.on {
+  background: #ffd98a;
+}
+.mp-doni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.mp-doni span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #0006;
+  border: 1px solid #c9a24a66;
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-size: 14px;
+  color: #ffd98a;
+}
+.mp-doni img {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+.mare-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 55%, #1c4a5ae6, #081620f7 75%);
+  color: #dff6f2;
+  font-size: 20px;
+  text-align: center;
+  animation: mv-in 420ms ease-out;
+  transition: opacity 700ms ease;
+}
+.mare-velo.out {
+  opacity: 0;
+}
+@keyframes mv-in {
+  from {
+    opacity: 0;
+  }
+}
+/* le scene del mare (varo, faro, santuario) si guardano senza interfaccia */
+body.mare-scena .hud,
+body.mare-scena .npc-label,
+body.mare-scena .toast,
+body.mare-scena [class*='quest-'] {
+  visibility: hidden !important;
+}
+/* ai remi le armi si fanno da parte: restano leggeri i tasti che non servono */
+body.in-barca .hud .atk-btn,
+body.in-barca .hud .block-btn,
+body.in-barca .hud .dodge-btn,
+body.in-barca .hud .ab-btn {
+  opacity: 0.28;
+  transition: opacity 0.5s ease;
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .modal.mare-pagina {
+    gap: 5px;
+    padding: 10px 16px;
+  }
+  .mare-pagina h2 {
+    font-size: 1.15rem;
+  }
+  .mp-text {
+    font-size: 14px;
+    min-height: 4.2em;
+  }
+}
