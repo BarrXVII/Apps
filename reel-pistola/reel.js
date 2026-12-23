@@ -169,7 +169,7 @@ function(){ // caricatore
  shop();const a=L(2,0),b=L(2,1),z=lerp(.98,1.5,io(pr(a.a+.35,.9))*(1-0)),q=io(pr(b.a-.15,.6));
  const gx=lerp(lerp(400,170,io(pr(a.a+.35,.9))),330,q),gy=lerp(lerp(310,360,io(pr(a.a+.35,.9))),70,q),Z=lerp(z,1.75,q);
  const pu=abs(sin((t-a.a)*5.5))*exp(-max(0,t-a.a-1.8)*2);
- gunCam(gx,gy,Z,lerp(540,480,q),lerp(830,860,q),0,{sl:0,n:5,lift:t<b.a?1-pu*.35:1,jig:1,up:t<b.a,ch:{x:250,y:65,sd:9,wide:1+.2*spring(b.a+.4,3,3),op:t>b.a+.3?1:0,ly:0}});
+ gunCam(gx,gy,Z,lerp(540,480,q),lerp(lerp(830,1050,io(pr(a.a+.35,.9))),860,q),0,{sl:0,n:5,lift:t<b.a?1-pu*.35:1,jig:1,up:t<b.a,ch:{x:250,y:65,sd:9,wide:1+.2*spring(b.a+.4,3,3),op:t>b.a+.3?1:0,ly:0}});
  if(q<.5)label('MOLLA',800,1120,a.a+1.,420,1190,'#b27a1e');label('IN CANNA',600,640,b.a+.35,460,790);
  host(850,1640,.66,{lh:[-200,-300+sin(t*7)*14],lp:'point',lx:-.9,ly:-.8});
 },
