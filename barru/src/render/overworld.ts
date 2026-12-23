@@ -20,6 +20,7 @@ import { VEDETTA_SIDE } from '../game/vedetta';
 import { MareVista } from './mare';
 import { IsoleVista } from './isole';
 import { barkTex, leafTex, needleTex, rockTex } from './worldtex';
+import { riparo } from './riparo';
 
 function rngFrom(seed: number) {
   let s = seed >>> 0 || 1;
@@ -1783,12 +1784,10 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
     if (!m) return;
     for (const mm of Array.isArray(m) ? m : [m]) mm.userData.steady = true;
   });
+  const vivi = [{ nome: 'mondo', s: nuovo }, { nome: 'torre', s: torre }, { nome: 'stalla', s: stalla }, { nome: 'avamposti', s: avamposti }];
   const mondo: MondoScene = {
     animate(t, dt, cx, cz) {
-      nuovo.animate(t, dt, cx, cz);
-      torre.animate(t, dt, cx, cz);
-      stalla.animate(t, dt, cx, cz);
-      avamposti.animate(t, dt, cx, cz);
+      for (const q of vivi) riparo(q.nome, () => q.s.animate(t, dt, cx, cz));
     },
   };
   const campioni = () => {

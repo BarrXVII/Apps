@@ -237,7 +237,8 @@ export function buildStable(d: OverworldData, group: THREE.Group, ow: Pick<Overw
       if (stallo.visible !== near) stallo.visible = near;
       if (!near) return;
       if (!vive) {
-        vive = mostra().map((m, i) => {
+        // mai più bestie che poste: una di troppo fermava il disegno di tutto il gioco
+        vive = mostra().slice(0, s.poste.length).map((m, i) => {
           const p = s.poste[i];
           m.root.position.set(p.x, 0, p.z - 0.05);
           m.root.rotation.y = [0.72, 0.62, -0.66, -0.7][i] ?? 0;
@@ -266,5 +267,5 @@ export function buildStable(d: OverworldData, group: THREE.Group, ow: Pick<Overw
 let pronte: MountRig[] | null = null;
 /** Le quattro in mostra: costruite una volta sola, anche prima di giocare (warmUp della vista). */
 export function mostra(): MountRig[] {
-  return (pronte ??= MOUNTS.map((m) => buildMount(m.id, true)));
+  return (pronte ??= MOUNTS.filter((m) => m.id !== 'ares').map((m) => buildMount(m.id, true)));
 }
