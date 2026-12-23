@@ -39,6 +39,7 @@ import { warmTrofei } from './trofei';
 import { OrtoLayer } from './orto';
 import { veinSpots } from '../game/veins';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
+import { riparo } from './riparo';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
 import { avanzaOverworld, buildOverworld, dimenticaOverworld, passiOverworld, type OverworldScene } from './overworld';
 import { overworld, REGIONS, regionOf, type OverworldData } from '../game/overworld';
@@ -447,7 +448,11 @@ export class GameView {
     this.pixel = new PixelPipeline(this.renderer);
     // Il telefono può perdere la grafica (memoria piena, app in secondo piano). three.js la
     // ricrea da solo, ma le texture dipinte e poi liberate (il terreno) vanno ridipinte.
-    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.persa = true;
+      this.onPersa?.();
+    });
     // ombre del sole e della luna solo nel mondo aperto, per alberi, case e rocce: sotto i
     // personaggi resta la macchia scura degli anni '90
     this.renderer.shadowMap.enabled = true;
@@ -506,6 +511,9 @@ export class GameView {
     this.resize();
   }
 
+  /** la scheda grafica ha buttato via tutto: da qui non si disegna più niente */
+  persa = false;
+  onPersa: (() => void) | null = null;
   private sizeW = 0;
   private sizeH = 0;
   /** misura della tela in pixel CSS, letta solo quando cambia: rileggerla per ogni nome
@@ -3508,9 +3516,12 @@ export class GameView {
     this.time += sdt;
     tempoFiamme.value = this.time;
     this.realTime += dt;
-    if (this.mode === 'hub') this.frameHub(sdt);
-    else if (world) this.frameGame(sdt, world, dt);
-    this.updateFx(sdt);
+    // qualunque cosa succeda qui, la scena si disegna lo stesso
+    riparo('scena', () => {
+      if (this.mode === 'hub') this.frameHub(sdt);
+      else if (world) this.frameGame(sdt, world, dt);
+    });
+    riparo('effetti', () => this.updateFx(sdt));
     if (!this.lookSet) {
       // fuori dal mondo aperto: luce fissa. Nelle case, nelle grotte e nella Torre
       // restano le ombre (stesse luci del mondo aperto = stessi programmi: niente ricompilazioni)
@@ -3933,7 +3944,7 @@ export class GameView {
     this.solido = w;
     this.cavalli.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
     this.carView.frame(dt, w.open ? w.car : null, this.camTarget.x, this.camTarget.z, this.camera.quaternion);
-    if (this.ow) this.frameWorld(dt, w);
+    if (this.ow) riparo('mondo', () => this.frameWorld(dt, w));
     this.seasonFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night, this.chiCammina(w), this.lowFx);
     this.festaFx.frame(this.scene, this.ow?.group ?? null, this.owData, dt, w.hero.x, w.hero.z, this.time, this.night, this.camera);
     if (this.house) this.frameHouse(dt);
@@ -4915,9 +4926,20 @@ export class GameView {
     }
   }
 
+  private unaMoneta: THREE.Object3D | null = null;
   private makePickup(p: Pickup): THREE.Object3D {
     if (p.kind === 'moneta') {
-      const m = moneta();
+      // tutte le monete condividono un solo modello: a decine per terra riempivano la memoria del telefono
+      if (!this.unaMoneta) {
+        this.unaMoneta = moneta();
+        this.unaMoneta.traverse((o) => {
+          const q = o as THREE.Mesh;
+          if (!q.isMesh) return;
+          shared(q.geometry);
+          for (const y of ([] as THREE.Material[]).concat(q.material)) shared(y);
+        });
+      }
+      const m = this.unaMoneta.clone();
       m.rotation.x = Math.PI / 2;
       const g = new THREE.Group();
       g.add(m);

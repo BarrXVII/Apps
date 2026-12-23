@@ -5026,6 +5026,15 @@ export class World {
         else take();
       }
     }
+    // il bottino lasciato per terra non resta per sempre: dopo un minuto le monete vanno nel borsello
+    for (const p of this.pickups) {
+      if (p.open || p.t < 60 || (p.kind !== 'moneta' && (p.kind !== 'cibo' || p.t < 180))) continue;
+      p.open = true;
+      if (p.kind === 'moneta') {
+        this.coins += p.value;
+        if (this.p2 && !this.hostVia && dist(host.x, host.z, this.p2.hero.x, this.p2.hero.z) < INSIEME) this.p2.coins += p.value;
+      }
+    }
     this.pickups = this.pickups.filter((p) => p.kind === 'forziere' || !p.open);
   }
 
