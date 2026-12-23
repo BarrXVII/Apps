@@ -1,3 +1,4 @@
+import { foglioVuoto } from './pix';
 import { DEG, TAU, clamp, lerp, mix, rgba, type V } from '../core/util';
 import type { Joints } from '../anim/rig';
 import { ELEM, type FighterDef, type FighterId } from '../game/fighters';
@@ -518,13 +519,15 @@ function face(c: Ctx, L: Look, fem: boolean) {
 
 /** Disegna con ombra, luce di contorno e stati, su una tela d'appoggio. */
 export class BodyPainter {
-  private a = document.createElement('canvas');
-  private b = document.createElement('canvas');
+  private a = foglioVuoto();
+  private b = foglioVuoto();
   /** riquadro usato dall'ultima posa, in pixel della tela */
   box = [0, 0, 1, 1];
   // in memoria centrale: ogni posa viene riletta pixel per pixel, dalla scheda video sarebbe lento
   private ac = this.a.getContext('2d', { willReadFrequently: true })!;
   private bc = this.b.getContext('2d', { willReadFrequently: true })!;
+  /** i pixel del riquadro, letti senza copie intermedie */
+  leggi(x: number, y: number, w: number, h: number) { return this.ac.getImageData(x, y, w, h).data; }
   static R = 250;
   size = 0; scale = 0;
   resize(scale: number) {
@@ -534,7 +537,7 @@ export class BodyPainter {
     this.a.width = this.a.height = this.b.width = this.b.height = n;
   }
   /** tela pronta: il centro corrisponde al punto (cx, cy) del mondo */
-  paint(L: Look, W: Wardrobe, ox: number, oy: number, cx: number, cy: number, dir: number, light: { rim: string; side: number; amb: string; k: number }, flash = 0, flashCol = '#ffffff'): HTMLCanvasElement {
+  paint(L: Look, W: Wardrobe, ox: number, oy: number, cx: number, cy: number, dir: number, light: { rim: string; side: number; amb: string; k: number }, flash = 0, flashCol = '#ffffff', nudo = false): HTMLCanvasElement {
     const c = this.ac, n = this.size, R = BodyPainter.R, s = this.scale;
     // si lavora solo sul riquadro occupato: articolazioni, stoffe, e margine più largo per chi ha un'arma in mano
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const m = L.wk || L.def.blade ? 165 : 62;
@@ -545,8 +548,8 @@ export class BodyPainter {
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, n, n);
     c.setTransform(s * dir, 0, 0, s, (R + (ox - cx)) * s, (R + (oy - cy)) * s);
     drawBody(c, L, W, ox, oy, dir);
+    c.setTransform(1, 0, 0, 1, 0, 0); if (nudo) return this.a; // le luci le mette chi riduce a pixel, in un passaggio solo
     // colore dell'ambiente
-    c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-atop';
     const g = c.createLinearGradient(0, n * 0.3, 0, n * 0.86); g.addColorStop(0, rgba(light.amb, light.k * 0.4)); g.addColorStop(1, rgba(light.amb, Math.min(0.9, light.k * 1.5)));
     c.fillStyle = g; c.fillRect(bx, by, bw, bh);

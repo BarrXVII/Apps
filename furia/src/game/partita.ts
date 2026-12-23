@@ -36,7 +36,7 @@ export class Partita {
   }
   private giro = (t: number) => {
     if (!this.viva) return; this.raf = requestAnimationFrame(this.giro);
-    let dt = this.prima ? (t - this.prima) / (1000 / 60) : 1; this.prima = t; if (dt > 6) dt = this.roll ? 6 : 1; if (Math.abs(dt - 1) < 0.06) dt = 1;
+    let dt = this.prima ? (t - this.prima) / (1000 / 60) : 1; if (this.prima) this.stage.ritmo(t - this.prima); this.prima = t; if (dt > 6) dt = this.roll ? 6 : 1; if (Math.abs(dt - 1) < 0.06) dt = 1;
     this.acc += dt; let g = 0; while (this.acc >= 0.999 && g < 7) { this.acc -= 1; g++; this.tick(); } if (g === 7) this.acc = 0;
     if (g) { this.stage.disegna(); this.hud?.disegna(); }
   };

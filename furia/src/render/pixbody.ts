@@ -5,7 +5,7 @@ import { defOf, type FighterId } from '../game/fighters';
 import { BodyPainter, SKINS, Wardrobe, type Look } from './body';
 import { U, palette, tela, vicino, type Ctx } from './pix';
 
-type Luce = { rim: string; side: number; amb: string; k: number };
+export type Luce = { rim: string; side: number; amb: string; k: number };
 type C3 = [number, number, number];
 const tavole = new Map<string, (r: number, g: number, b: number) => C3>();
 const SS = 2;
@@ -17,9 +17,8 @@ const SS = 2;
 export class PixBody {
   static N = Math.ceil((BodyPainter.R * 2) / U);
   private bp = new BodyPainter();
-  private rd: Ctx; private rc: HTMLCanvasElement;
   cv: HTMLCanvasElement; private x: Ctx;
-  constructor() { [this.cv, this.x] = tela(PixBody.N, PixBody.N, true); this.bp.resize(SS / U); [this.rc, this.rd] = tela(PixBody.N * SS, PixBody.N * SS, true); }
+  constructor() { [this.cv, this.x] = tela(PixBody.N, PixBody.N, true); this.bp.resize(SS / U); }
   tavola(L: Look, luce: Luce) {
     const k = L.def.id + L.s.a + L.s.hair + luce.rim + luce.amb; let q = tavole.get(k);
     if (!q) {
@@ -30,27 +29,46 @@ export class PixBody {
     }
     return q;
   }
-  /** (cx, cy): punto di mondo al centro della tela. */
-  paint(L: Look, W: Wardrobe, ox: number, oy: number, cx: number, cy: number, dir: number, luce: Luce, lampo = 0, col = '#ffffff', orlo = '#0e0a16'): HTMLCanvasElement {
-    const N = PixBody.N, q = L.stone > 0.1 || L.ice > 0.1 ? null : this.tavola(L, luce), src = this.bp.paint(L, W, ox, oy, cx, cy, dir, luce);
-    const [kx, ky, kw, kh] = this.bp.box, x0 = Math.max(0, (kx >> 1) - 1), y0 = Math.max(0, (ky >> 1) - 1), nw = Math.min(N, Math.ceil((kx + kw) / SS) + 1) - x0, nh = Math.min(N, Math.ceil((ky + kh) / SS) + 1) - y0;
-    this.rd.clearRect(0, 0, this.rc.width, this.rc.height); this.rd.drawImage(src, 0, 0); this.x.clearRect(0, 0, N, N);
-    const a = this.rd.getImageData(x0 * SS, y0 * SS, nw * SS, nh * SS).data, im = this.x.createImageData(nw, nh), o = im.data, W2 = nw * SS * 4;
-    const cs: C3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], fl = hex(col);
-    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
-      const p = y * SS * W2 + x * SS * 4; if (!(a[p + 3] | a[p + 7] | a[p + W2 + 3] | a[p + W2 + 7])) continue;
-      const at = [p, p + 4, p + W2, p + W2 + 4]; let n = 0;
-      for (const i of at) if (a[i + 3] > 130) { cs[n++] = q ? q(a[i], a[i + 1], a[i + 2]) : [a[i] & 0xe0 | 16, a[i + 1] & 0xe0 | 16, a[i + 2] & 0xe0 | 16]; }
-      if (n < 2) continue;
-      // il più frequente; a pari merito il più lontano dal nero, così i dettagli non spariscono
-      let best = 0, bs = -1; for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < n; j++) if (cs[i][0] === cs[j][0] && cs[i][1] === cs[j][1] && cs[i][2] === cs[j][2]) s += 1; s += (cs[i][0] + cs[i][1] + cs[i][2]) / 3000; if (s > bs) { bs = s; best = i; } }
-      const c = cs[best], j = (y * nw + x) * 4;
-      if (lampo >= 1) { o[j] = fl[0]; o[j + 1] = fl[1]; o[j + 2] = fl[2]; } else { o[j] = c[0] + (fl[0] - c[0]) * lampo; o[j + 1] = c[1] + (fl[1] - c[1]) * lampo; o[j + 2] = c[2] + (fl[2] - c[2]) * lampo; }
-      o[j + 3] = 255;
+  private im = new ImageData(PixBody.N, PixBody.N);
+  /** sagoma già ridotta, senza lampi né contorno: cambiarli non costa un altro disegno */
+  nudo = new Uint8ClampedArray(PixBody.N * PixBody.N * 4);
+  box = [0, 0, 0, 0];
+  /** Disegna la posa e la riduce a pixel. (cx, cy): punto di mondo al centro della tela. */
+  posa(L: Look, W: Wardrobe, ox: number, oy: number, cx: number, cy: number, dir: number, luce: Luce) {
+    const N = PixBody.N, tinto = L.stone > 0.1 || L.ice > 0.1, q = tinto ? null : this.tavola(L, luce); this.bp.paint(L, W, ox, oy, cx, cy, dir, luce, 0, '', !tinto);
+    const [kx, ky, kw, kh] = this.bp.box, x0 = Math.max(1, (kx >> 1) - 1), y0 = Math.max(1, (ky >> 1) - 1), nw = Math.min(N - 1, Math.ceil((kx + kw) / SS) + 1) - x0, nh = Math.min(N - 1, Math.ceil((ky + kh) / SS) + 1) - y0;
+    const o = this.nudo; o.fill(0); this.box = [x0, y0, nw, nh]; if (nw < 1 || nh < 1) return;
+    const a = this.bp.leggi(x0 * SS, y0 * SS, nw * SS, nh * SS), RW = nw * SS, RH = nh * SS, W2 = RW * 4, am = hex(luce.amb), or = hex(luce.rim), lato = luce.side * 2, n2 = N * SS;
+    const cs: C3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (let y = 0; y < nh; y++) {
+      const g = Math.max(0, Math.min(1, ((y + y0) * SS / n2 - 0.3) / 0.56)), ka = tinto ? 0 : luce.k * 0.4 + (Math.min(0.9, luce.k * 1.5) - luce.k * 0.4) * g;
+      for (let x = 0; x < nw; x++) {
+        const p = y * SS * W2 + x * SS * 4; if (!(a[p + 3] | a[p + 7] | a[p + W2 + 3] | a[p + W2 + 7])) continue; let n = 0;
+        for (let e = 0; e < 4; e++) {
+          const ex = x * SS + (e & 1), ey = y * SS + (e >> 1), i = ey * W2 + ex * 4; if (a[i + 3] <= 130) continue;
+          let r = a[i], v = a[i + 1], b = a[i + 2];
+          if (q) {
+            r += (am[0] - r) * ka; v += (am[1] - v) * ka; b += (am[2] - b) * ka;
+            const sx = ex + lato, sy = ey - 2; // luce di contorno: dove la sagoma spostata non copre
+            if (sx < 0 || sy < 0 || sx >= RW || sy >= RH || a[sy * W2 + sx * 4 + 3] < 128) { r += (or[0] - r) * 0.85; v += (or[1] - v) * 0.85; b += (or[2] - b) * 0.85; }
+            cs[n++] = q(r | 0, v | 0, b | 0);
+          } else cs[n++] = [r & 0xe0 | 16, v & 0xe0 | 16, b & 0xe0 | 16];
+        }
+        if (n < 2) continue;
+        // il più frequente; a pari merito il più lontano dal nero, così i dettagli non spariscono
+        let best = cs[0], bs = -1; for (let i = 0; i < n; i++) { const c = cs[i]; let s = (c[0] + c[1] + c[2]) / 3000; for (let j = 0; j < n; j++) { const d = cs[j]; if (c === d || (c[0] === d[0] && c[1] === d[1] && c[2] === d[2])) s++; } if (s > bs) { bs = s; best = c; } }
+        const j = ((y + y0) * N + x + x0) * 4; o[j] = best[0]; o[j + 1] = best[1]; o[j + 2] = best[2]; o[j + 3] = 255;
+      }
     }
-    const k = hex(orlo);
-    for (let y = 1; y < nh - 1; y++) for (let x = 1; x < nw - 1; x++) { const j = (y * nw + x) * 4; if (o[j + 3]) continue; if (o[j - 1] === 255 || o[j + 7] === 255 || o[j - nw * 4 + 3] === 255 || o[j + nw * 4 + 3] === 255) { o[j] = k[0]; o[j + 1] = k[1]; o[j + 2] = k[2]; o[j + 3] = 254; } }
-    this.x.putImageData(im, x0, y0); return this.cv;
+  }
+  /** Lampo e contorno sopra all'ultima posa. */
+  finisci(lampo = 0, col = '#ffffff', orlo = '#0e0a16'): HTMLCanvasElement {
+    const N = PixBody.N, R = N * 4, o = this.im.data, [x0, y0, nw, nh] = this.box, fl = hex(col), k = hex(orlo); o.set(this.nudo);
+    for (let y = y0; y < y0 + nh; y++) for (let j = (y * N + x0) * 4, e = j + nw * 4; j < e; j += 4) {
+      if (o[j + 3] === 255) { if (lampo > 0) { const l = Math.min(1, lampo); o[j] += (fl[0] - o[j]) * l; o[j + 1] += (fl[1] - o[j + 1]) * l; o[j + 2] += (fl[2] - o[j + 2]) * l; } }
+      else if (o[j - 1] === 255 || o[j + 7] === 255 || o[j - R + 3] === 255 || o[j + R + 3] === 255) { o[j] = k[0]; o[j + 1] = k[1]; o[j + 2] = k[2]; o[j + 3] = 254; }
+    }
+    this.x.putImageData(this.im, 0, 0); return this.cv;
   }
 }
 

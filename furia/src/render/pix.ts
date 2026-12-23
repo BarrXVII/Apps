@@ -5,8 +5,10 @@ import { INDICE_FX, LATO_FX, PAGINE_FX } from './pixelfx-indice';
 export const U = 3;
 export type Ctx = CanvasRenderingContext2D;
 export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+/** una tela, anche fuori dalla pagina (nel secondo processore non esiste `document`) */
+export const foglioVuoto = () => (typeof document === 'undefined' ? (new OffscreenCanvas(1, 1) as unknown as HTMLCanvasElement) : document.createElement('canvas'));
 export function tela(w: number, h: number, letta = false): [HTMLCanvasElement, Ctx] {
-  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+  const c = foglioVuoto(); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
   const x = c.getContext('2d', letta ? { willReadFrequently: true } : undefined)!; x.imageSmoothingEnabled = false; return [c, x];
 }
 
@@ -98,6 +100,7 @@ const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export interface Foglio { a: HTMLCanvasElement; b: HTMLCanvasElement | null; t: Uint16Array; q: Int16Array; strati: number; ciclo: boolean; dur: number; con: number; bx: number; by: number; n: number; my: number }
 const fogli = new Map<string, Foglio>();
 /** `tinta`: tre colori (chiaro, pieno, scuro) con cui ridipingere l'effetto */
+export const fogliPronti = () => [...fogli.keys()];
 export function foglio(nome: FxName, tinta?: readonly [string, string, string]): Foglio | null {
   const key = nome + (tinta ? tinta.join('') : ''), g = fogli.get(key); if (g) return g;
   const e = INDICE_FX[nome] as readonly [number, number, number, number, number, number, string, string, string], src = pagine[e[0]]; if (!src) return null;
@@ -113,12 +116,10 @@ export function foglio(nome: FxName, tinta?: readonly [string, string, string]):
     }
   }
   const w = x1 - x0, h = y1 - y0, [a, ac] = tela(w, h), [b, bc] = tela(w, h), A = ac.createImageData(w, h), B = bc.createImageData(w, h); let luce = false;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const v = src[(y + y0) * LATO_FX + x + x0]; if (!v) continue;
-    const j = (y * w + x) * 4, p = (v - 1) * 4, al = pal[p + 3];
-    if (al > 20) { const k = 255 / al; A.data[j] = pal[p] * k; A.data[j + 1] = pal[p + 1] * k; A.data[j + 2] = pal[p + 2] * k; A.data[j + 3] = al; }
-    else { B.data[j] = pal[p]; B.data[j + 1] = pal[p + 1]; B.data[j + 2] = pal[p + 2]; B.data[j + 3] = 255; luce = true; }
-  }
+  const PA = new Uint32Array(256), PB = new Uint32Array(256), m = pal.length / 4, u = (r: number, g: number, bl: number, al: number) => ((al << 24) | (Math.min(255, bl) << 16) | (Math.min(255, g) << 8) | Math.min(255, r)) >>> 0;
+  for (let i = 0; i < m && i < 255; i++) { const p = i * 4, al = pal[p + 3], k = 255 / al; if (al > 20) PA[i + 1] = u(pal[p] * k, pal[p + 1] * k, pal[p + 2] * k, al); else PB[i + 1] = u(pal[p], pal[p + 1], pal[p + 2], 255); }
+  const A32 = new Uint32Array(A.data.buffer), B32 = new Uint32Array(B.data.buffer);
+  for (let y = 0, j = 0; y < h; y++) for (let i = (y + y0) * LATO_FX + x0, e = i + w; i < e; i++, j++) { const v = src[i]; if (!v) continue; if (PA[v]) A32[j] = PA[v]; else if (PB[v]) { B32[j] = PB[v]; luce = true; } }
   ac.putImageData(A, 0, 0); if (luce) bc.putImageData(B, 0, 0);
   // il centro del colpo: metà del riquadro nell'istante del contatto
   let c = 0; while (c < t.length - 1 && t[c] < e[5]) c++;
