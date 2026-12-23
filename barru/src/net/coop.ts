@@ -471,7 +471,7 @@ export function peerOptions() {
   return { host, port: Number(port) || 9000, path: '/', secure: false, debug: 0 };
 }
 
-const PREFIX = 'cripta-pietranera-';
+const PREFIX = 'barru-pietranera-';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export interface Link {

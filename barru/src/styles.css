@@ -2,14 +2,14 @@
    diverse e nette; il resto del testo resta in pixel. */
 @font-face {
   font-family: 'Cifre';
-  src: url('../../../cripta/node_modules/@fontsource/new-rocker/files/new-rocker-latin-400-normal.woff2') format('woff2');
+  src: url('@fontsource/new-rocker/files/new-rocker-latin-400-normal.woff2') format('woff2');
   unicode-range: U+0030-0039;
   font-display: swap;
   size-adjust: 96%;
 }
 @font-face {
   font-family: 'Cifre';
-  src: url('../../../cripta/node_modules/@fontsource/new-rocker/files/new-rocker-latin-400-normal.woff2') format('woff2');
+  src: url('@fontsource/new-rocker/files/new-rocker-latin-400-normal.woff2') format('woff2');
   unicode-range: U+0030-0039;
   font-weight: 600 900;
   font-display: swap;

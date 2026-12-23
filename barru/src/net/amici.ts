@@ -61,7 +61,7 @@ export type Rete = 'spento' | 'collego' | 'pronto' | 'occupato' | 'senza-rete';
 
 export const MAX_AMICI = 30;
 const MAX_RICHIESTE = 12;
-const PREFISSO = 'cripta-amico-';
+const PREFISSO = 'barru-amico-';
 const CHIAVE_LS = 'cripta-prima-amici-v1';
 export const codiceValido = (c: unknown): c is string => typeof c === 'string' && /^\d{4}$/.test(c);
 

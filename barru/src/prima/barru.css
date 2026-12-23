@@ -271,3 +271,8 @@ body:has(.boss-bar:not([hidden])) .floor-intro { display: none; }
 
 /* durante una scena niente numeri né insegne sopra il quadro */
 body:has(.sc) .floater { visibility: hidden; }
+
+/* la spiegazione dei segni: stessa carta delle altre finestre */
+.prima-guida > div { background: #e8dab8 !important; color: #2a1d14 !important; border: 0 !important; border-radius: 4px 14px 5px 16px !important; box-shadow: 0 0 0 2px #3a261a, 0 14px 40px #000a !important; text-shadow: none !important; }
+.prima-guida :is(h1, h2, h3, p, b, span, small) { color: #2a1d14 !important; text-shadow: none !important; }
+.prima-guida .btn { background: #8a3220 !important; color: #fff4dc !important; border: 1.5px solid #5e2014 !important; border-radius: 3px 9px 4px 10px !important; box-shadow: none !important; text-shadow: none !important; }

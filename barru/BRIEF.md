@@ -13,4 +13,4 @@ RESULT:     provvisorio, in attesa della prova su telefono.
 - **Scene:** `regia.ts` (regole, senza grafica), `copione.ts` (inquadrature come dati), `scena.ts` (camera e recitazione). Ogni scena parte e finisce negli occhi.
 - **Schermate:** `taccuino.ts` (diario, albero, cataloghi, banchi), `mappa.ts` (carta e viaggio), `cruscotto.ts` (quello che si vede giocando), `barru.css`.
 - **Vita del mondo:** `vita.ts` (stranezze, panchine, Ares), `trasporto.ts` (barili e casse), `pesca.ts`, `mercanti.ts`, `gente.ts`.
-- Salvataggi con chiavi proprie (`cripta-prima-*`). Le dipendenze vengono da `cripta/node_modules`.
+- Salvataggi con chiavi proprie (`cripta-prima-*`). `npm run pagina` fa la versione in un file solo.

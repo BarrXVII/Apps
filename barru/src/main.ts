@@ -517,7 +517,7 @@ function openSaves(after?: () => void, desk = false) {
       // la partita caricata diventa quella in corso: si riparte dal campo base con quel profilo
       saveProfile(p);
       try {
-        sessionStorage.setItem("cripta-caricata", "1");
+        sessionStorage.setItem("barru-caricata", "1");
       } catch {
         /* niente */
       }
@@ -6894,8 +6894,8 @@ requestAnimationFrame(() =>
   }),
 );
 try {
-  if (sessionStorage.getItem("cripta-caricata")) {
-    sessionStorage.removeItem("cripta-caricata");
+  if (sessionStorage.getItem("barru-caricata")) {
+    sessionStorage.removeItem("barru-caricata");
     toast("Partita caricata", 3);
   }
 } catch {
@@ -7014,3 +7014,7 @@ Object.assign(window, {
     isole: () => isole(),
   },
 });
+
+if ("serviceWorker" in navigator && import.meta.env.PROD && location.protocol === "https:" && import.meta.env.MODE !== "pagina") {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}

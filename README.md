@@ -10,6 +10,7 @@ Le mie app web (PWA), pubblicate insieme su GitHub Pages:
 | Spunta | le cose di ogni giorno, con minigiochi e collezionabili | https://barrxvii.github.io/Apps/spunta/ |
 | Cripta | dungeon 3D con eroi da collezionare in buste di carte | https://barrxvii.github.io/Apps/cripta/ |
 | Avamposto | survival zombie dall'alto: costruisci la base, recluta sopravvissuti, scopri chi comanda i morti | https://barrxvii.github.io/Apps/avamposto/ |
+| Barrù | avventura in prima persona nella valle di Pietranera: storia, missioni e magie disegnate col dito | https://barrxvii.github.io/Apps/barru/ |
 
 Ogni app sta nella sua cartella ed è un progetto Vite a sé (`npm ci`, `npm test`, `npm run build`).
 La pubblicazione è in `.github/workflows/pages.yml` e parte a ogni push su `master`.
