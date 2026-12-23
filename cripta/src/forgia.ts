@@ -13,6 +13,8 @@ import { VEIN_REACH, mineVein, veinAt, veinReady, veinSpots, type Vein } from '.
 import type { GameView } from './render/view';
 import { playForge } from './audio';
 import { forgeDialog } from './ui/forge';
+import { buyBack, sellGear, sellMat, sellWeapon } from './game/vendita';
+import { sellDialog } from './ui/vendita';
 
 export interface ForgiaHost {
   map: OverworldData;
@@ -27,7 +29,7 @@ export interface ForgiaHost {
   save(): void;
   toast(text: string, secs?: number, color?: string): void;
   freezeInput(): void;
-  /** nome dell'eroe che impugna quest'arma, se qualcuno */
+  /** nome dell'eroe che ha addosso quest'arma o questo pezzo, se qualcuno */
   holder(armaId: string): string | null;
   /** le armi sono cambiate: la squadra si ricostruisce (e in due lo sa anche l'altro) */
   teamChanged(): void;
@@ -195,6 +197,32 @@ export class Forgia {
       upgrade: (id) => done(upgradeWeapon(p, id)),
       element: (id, el: Elem) => done(setElement(p, id, el)),
       socket: (id, slot, gem) => done(socketGem(p, id, slot, gem)),
+      onClose: () => {
+        this.host.setModal(false);
+        if (changed) this.host.teamChanged();
+      },
+    });
+  }
+
+  /** Gualtiero compra armi, armature, accessori e materiali. */
+  openVendita() {
+    if (!this.host.world()) return;
+    const p = this.host.profile;
+    this.host.save();
+    this.host.setModal(true);
+    this.host.freezeInput();
+    let changed = false;
+    const done = <T>(r: T, team: boolean): T => {
+      if (team) changed = true;
+      this.host.save();
+      return r;
+    };
+    sellDialog(this.host.ui, p, {
+      holder: (id) => this.host.holder(id),
+      weapon: (id) => done(sellWeapon(p, id), true),
+      gear: (id) => done(sellGear(p, id), true),
+      mat: (id, n) => done(sellMat(p, id, n), false),
+      back: (id) => done(buyBack(p, id), false),
       onClose: () => {
         this.host.setModal(false);
         if (changed) this.host.teamChanged();

@@ -3474,7 +3474,6 @@ export class GameView {
       for (let i = 0; i < (finale ? 5 : 2); i++) this.fendenti.scheggia(p.x, p.y, p.z, fx * 4 + (Math.random() - 0.5) * 2, (Math.random() - 0.3) * 1.5, fz * 4 + (Math.random() - 0.5) * 2, 0.22, 0.02, 0.18, color);
       dust(finale ? 6 : 1, -0.2, -1);
       if (finale) {
-        if (magia) this.magicCircle(u.x, u.z, 1.5, color, 0.6);
         this.burst(u.x + fx * 0.8, 1, u.z + fz * 0.8, color, 8, 3);
       }
     });
@@ -4330,7 +4329,7 @@ export class GameView {
       }
     }
     const frozen = u.freeze > 0;
-    // ogni colpo nuovo dell'eroe porta i suoi effetti; gli incantesimi un cerchio magico
+    // ogni colpo nuovo dell'eroe porta i suoi effetti; niente cerchi a terra
     if (u.kind === 'eroe') {
       if (u.atkAnim < (v.lastAtk ?? 0) && u.atkAnim < 0.5) {
         if (v.mosse) recita(rig, v.mosse[(u.combo || 1) - 1], { da: u.atkAnim });
@@ -4339,7 +4338,6 @@ export class GameView {
       if (u.castAnim < (v.lastCast ?? 99) && !u.castPose) {
         const s = w.slotOf(u);
         const col = s?.arma?.glow ?? w.dartColor(s?.def.id ?? '');
-        this.magicCircle(u.x, u.z, 1.5, col, 0.6);
         this.burst(u.x, 1.4, u.z, col, 12, 2.5);
       }
       v.lastAtk = u.atkAnim;

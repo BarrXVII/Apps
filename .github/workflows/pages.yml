@@ -1,5 +1,5 @@
 # Compila le app e le pubblica insieme su GitHub Pages a ogni push su master che le tocca.
-# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/, Avamposto in /avamposto/ e Furia in /furia/.
+# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/, Avamposto in /avamposto/, Barrù in /barru/ e Furia in /furia/.
 # Una volta: Settings → Pages → Source: "GitHub Actions".
 # Indirizzo: https://barrxvii.github.io/Apps/ (prima era https://barrxvii.github.io/eattheblocks/).
 name: App su GitHub Pages
@@ -7,7 +7,7 @@ name: App su GitHub Pages
 on:
   push:
     branches: [master]
-    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', 'furia/**', '.github/workflows/pages.yml']
+    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', 'barru/**', 'furia/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -35,6 +35,7 @@ jobs:
             spunta/package-lock.json
             cripta/package-lock.json
             avamposto/package-lock.json
+            barru/package-lock.json
             furia/package-lock.json
       - name: Luna
         working-directory: luna
@@ -54,6 +55,9 @@ jobs:
       - name: Avamposto
         working-directory: avamposto
         run: npm ci && npm test && npm run build
+      - name: Barrù
+        working-directory: barru
+        run: npm ci && npm test && npm run build
       - name: Furia
         working-directory: furia
         run: npm ci && npm test && npm run build
@@ -71,6 +75,8 @@ jobs:
           cp -r cripta/dist/. site/cripta/
           mkdir -p site/avamposto
           cp -r avamposto/dist/. site/avamposto/
+          mkdir -p site/barru
+          cp -r barru/dist/. site/barru/
           mkdir -p site/furia
           cp -r furia/dist/. site/furia/
       - uses: actions/upload-pages-artifact@v3

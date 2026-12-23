@@ -1,0 +1,148 @@
+/* ── schermata di caricamento (e d'apertura) ── */
+.carica {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + var(--sat)) calc(24px + var(--sar)) calc(16px + var(--sab)) calc(24px + var(--sal));
+  background: radial-gradient(90% 80% at 50% 112%, #4a2413 0%, #22141c 42%, #0b0912 78%);
+  color: var(--bone);
+  overflow: hidden;
+  touch-action: none;
+  transition: opacity 0.42s cubic-bezier(0.55, 0, 1, 0.45);
+}
+.carica.via {
+  opacity: 0;
+  pointer-events: none;
+}
+.carica-centro {
+  width: min(440px, 72vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* il consiglio sta in fondo: il centro sale un poco e i due non si toccano mai */
+  margin-bottom: 34px;
+}
+.carica-nome {
+  font-family: var(--gothic);
+  font-weight: 400;
+  font-size: clamp(56px, 19vh, 112px);
+  line-height: 1;
+  color: #f3dfae;
+  text-shadow: 0 0 26px rgba(255, 140, 50, 0.5), 0 3px 0 #2a120a;
+}
+.carica-riga {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 12px 0 10px;
+  font-size: 15px;
+  color: #d9cbb0;
+  white-space: nowrap;
+}
+.carica-perc {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+/* solco di pietra con la brace che avanza; sette rune si accendono al passaggio */
+.carica-barra {
+  position: relative;
+  width: 100%;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+}
+.carica-solco {
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 4px;
+  background: #0a0810;
+  box-shadow: inset 0 1px 2px #000, 0 0 0 1px #5a4630;
+  overflow: hidden;
+}
+.carica-piena {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #8e2f12, #e0761c 70%, #ffd98a);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.carica-runa {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: #2c2431;
+  box-shadow: 0 0 0 1px #6b5537, inset 0 0 0 2px #17121d;
+  transition: background 0.3s, box-shadow 0.3s;
+}
+.carica-runa.on {
+  background: #ffcf6a;
+  box-shadow: 0 0 0 1px #ffdf9a, 0 0 12px 3px rgba(255, 150, 50, 0.7);
+}
+.carica-consiglio {
+  position: absolute;
+  left: calc(24px + var(--sal));
+  right: calc(24px + var(--sar));
+  bottom: calc(18px + var(--sab));
+  margin: 0 auto;
+  max-width: 560px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #a4937f;
+}
+/* faville che salgono dal fuoco sotto lo schermo: solo transform e opacity, vanno anche se la pagina lavora */
+.carica-faville i {
+  position: absolute;
+  bottom: -12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffe7ae 0%, rgba(255, 150, 50, 0.75) 38%, rgba(255, 90, 20, 0) 72%);
+  opacity: 0;
+  animation: favilla 5s cubic-bezier(0.3, 0.1, 0.5, 1) infinite;
+}
+@keyframes favilla {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.1);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    transform: translate3d(22px, -34vh, 0) scale(0.85);
+  }
+  75% {
+    transform: translate3d(-12px, -62vh, 0) scale(0.6);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(14px, -88vh, 0) scale(0.25);
+    opacity: 0;
+  }
+}
+.carica-faville i:nth-child(1) { left: 6%; animation-delay: -0.4s; }
+.carica-faville i:nth-child(2) { left: 15%; animation-delay: -3.1s; animation-duration: 6.2s; }
+.carica-faville i:nth-child(3) { left: 22%; animation-delay: -1.7s; animation-duration: 4.4s; }
+.carica-faville i:nth-child(4) { left: 31%; animation-delay: -4.6s; animation-duration: 5.6s; }
+.carica-faville i:nth-child(5) { left: 39%; animation-delay: -2.3s; animation-duration: 6.8s; }
+.carica-faville i:nth-child(6) { left: 47%; animation-delay: -0.9s; animation-duration: 4.8s; }
+.carica-faville i:nth-child(7) { left: 56%; animation-delay: -3.9s; animation-duration: 5.9s; }
+.carica-faville i:nth-child(8) { left: 64%; animation-delay: -1.2s; animation-duration: 4.2s; }
+.carica-faville i:nth-child(9) { left: 73%; animation-delay: -2.8s; animation-duration: 6.4s; }
+.carica-faville i:nth-child(10) { left: 81%; animation-delay: -5.2s; animation-duration: 5.3s; }
+.carica-faville i:nth-child(11) { left: 89%; animation-delay: -2s; animation-duration: 4.6s; }
+.carica-faville i:nth-child(12) { left: 96%; animation-delay: -3.5s; animation-duration: 6s; }
+@media (prefers-reduced-motion: reduce) {
+  .carica-faville {
+    display: none;
+  }
+}

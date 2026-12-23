@@ -1,3 +1,4 @@
+import { venduto, wearer } from "./game/vendita";
 import { MERCANTI, cosaVende, type MercanteShopId } from "./game/mercanti";
 import { piuRaro, quanteEsche, usaEsca } from "./game/esche";
 import { AVAMPOSTI, avampostoAt, distanza, nomePietra, piuVicino, type AvampostoDef } from "./game/avamposti";
@@ -1056,7 +1057,7 @@ function startWorld() {
   syncPet();
   syncQuestItems();
   world.addWeaponAltars(
-    MAP.altars.filter((a) => !profile.armi.includes(a.arma)),
+    MAP.altars.filter((a) => !profile.armi.includes(a.arma) && !venduto(profile, a.arma)),
   );
   screen = "gioco";
   menuRoot.hidden = true;
@@ -1269,6 +1270,7 @@ function openTalk(id: string) {
     else if (c.kind === "negozio") openShop(c.shop);
     else if (c.kind === "compagni") openPetMenu();
     else if (c.kind === "forgia") forgia().open();
+    else if (c.kind === "vendi") forgia().openVendita();
     else if (c.kind === "stalla") cavalli().open();
     else if (c.kind === "falegname") openCarpenter();
     else if (c.kind === "stanza") {
@@ -2632,7 +2634,8 @@ const weaponQueue: ArmaDef[] = [];
 
 /** Un'arma trovata: va nell'Armeria e si può dare subito a un eroe della squadra. */
 function grantWeapon(a: ArmaDef | undefined) {
-  if (!a || profile.armi.includes(a.id)) return;
+  // venduta a Gualtiero: sta da lui, il mondo non la ridà
+  if (!a || profile.armi.includes(a.id) || venduto(profile, a.id)) return;
   profile.armi.push(a.id);
   saveWorld();
   weaponQueue.push(a);
@@ -2775,7 +2778,7 @@ function drawMarkers(
     if (!profile.chests.includes(i)) dot(c.x + 0.5, c.y + 0.5, 1.5, "#ffd23f");
   });
   for (const a of MAP.altars)
-    if (!profile.armi.includes(a.arma))
+    if (!profile.armi.includes(a.arma) && !venduto(profile, a.arma))
       dot(a.x + 0.5, a.y + 0.5, 2.5, "#c77dff");
   // edifici esplorabili: azzurro se ci sono mostri, grigio se ripuliti da poco
   for (const b of MAP.buildings) {
@@ -3071,7 +3074,7 @@ function segniMondo(): Segno[] {
     if (!profile.chests.includes(i)) add({ id: `f${i}`, cat: "tesori", x: c.x + 0.5, z: c.y + 0.5, nome: "", intero: "Forziere", tipo: "Custodisce un’arma", colore: "#e8b030", icona: "forziere", forma: "rombo", rango: 12, r: 7, segnoDa: 1.8 });
   });
   for (const a of MAP.altars)
-    if (!profile.armi.includes(a.arma)) add({ id: `a-${a.arma}`, cat: "tesori", x: a.x + 0.5, z: a.y + 0.5, nome: "", intero: "Altare leggendario", tipo: "Arma leggendaria", colore: "#b87aff", icona: "stella", forma: "rombo", rango: 8, r: 8, segnoDa: 1.4 });
+    if (!profile.armi.includes(a.arma) && !venduto(profile, a.arma)) add({ id: `a-${a.arma}`, cat: "tesori", x: a.x + 0.5, z: a.y + 0.5, nome: "", intero: "Altare leggendario", tipo: "Arma leggendaria", colore: "#b87aff", icona: "stella", forma: "rombo", rango: 8, r: 8, segnoDa: 1.4 });
   for (const l of MAP.landmarks) add({ id: `l-${l.id}`, cat: "luoghi", x: l.x + 0.5, z: l.y + 0.5, nome: l.name, tipo: "Luogo", info: REGIONS[l.region].name, colore: "#a8b87a", icona: "occhio", forma: "tondo", rango: 10, r: 7.5, segnoDa: 1.5, nomeDa: 2.2 });
   // Torre dell'Infinito, panorami e segreti scoperti, zone delle mappe del tesoro, isole e barca
   for (const m of [...mondo().mapMarks(), ...isole().mapMarks()]) {
@@ -3988,7 +3991,8 @@ const gearQueue: GearDef[] = [];
 
 /** Un pezzo trovato: entra nella bisaccia (o nel forziere di casa, se è piena) e si può indossare subito. */
 function grantGear(g: GearDef | null | undefined) {
-  if (!g || profile.gear.includes(g.id)) return;
+  // i pezzi unici venduti a Gualtiero stanno da lui; quelli comuni si ritrovano nei bauli
+  if (!g || profile.gear.includes(g.id) || (!g.tier && venduto(profile, g.id))) return;
   profile.gear.push(g.id);
   if (!addItem(profile.inv, g.id, 1)) {
     stashPut(profile.stash, g.id, 1);
@@ -4237,7 +4241,7 @@ function eventTick(dt: number) {
       } else if (ev.kind === "antico") {
         hud.flash("Il mostro antico è caduto!", "ult");
         play("vittoria");
-        const g = !profile.gear.includes("anello-luna")
+        const g = !profile.gear.includes("anello-luna") && !venduto(profile, "anello-luna")
           ? GEAR_BY_ID["anello-luna"]
           : rollGear(
               REGIONS[ev.region].tier + 2,
@@ -6569,7 +6573,7 @@ function forgia(): Forgia {
       hud.hideHint();
     },
     holder: (id) => {
-      const h = Object.keys(profile.heroes).find((k) => profile.heroes[k].arma === id);
+      const h = wearer(profile, id);
       return h ? heroById(h).name : null;
     },
     teamChanged: () => teamChanged(),

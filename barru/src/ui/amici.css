@@ -1,0 +1,271 @@
+/* ── Amici: a sinistra il tuo codice, a destra l'elenco (scorre solo quello) ── */
+.modal.amici {
+  width: min(780px, 100%);
+  height: min(430px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+.am-corpo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 218px minmax(0, 1fr);
+  gap: 14px;
+}
+.am-io {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.am-io label,
+.am-tit {
+  font-size: 0.72rem;
+  color: var(--muted, #b8ab90);
+}
+.am-riga {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.am-riga > .btn {
+  flex: 1;
+}
+.am-io input {
+  font: inherit;
+  font-size: 16px;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  color: #fff4dc;
+  background: #120d0a;
+  border: 2px solid #6b5a3a;
+  border-radius: 4px;
+}
+.am-io input:focus {
+  outline: none;
+  border-color: #9fe7ff;
+}
+.am-io input.am-cifre {
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+.am-codice {
+  font-family: var(--pixel);
+  font-weight: 700;
+  font-size: 2rem;
+  line-height: 1;
+  letter-spacing: 0.24em;
+  color: #9fe7ff;
+  text-shadow: 0 2px 0 #0b1a24;
+}
+.am-stato {
+  font-size: 0.74rem;
+  line-height: 1.25;
+  min-height: 2.5em;
+  color: #ffd166;
+}
+.am-destra {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.am-schede {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.am-schede button {
+  flex: 1;
+}
+.am-schede .acceso {
+  border-color: #ffcf5a;
+  color: #ffe9a8;
+}
+.am-lista {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 4px;
+}
+.am-vuoto {
+  margin: auto;
+  padding: 0 18px;
+  text-align: center;
+  font-size: 0.86rem;
+  color: #d8cdb8;
+}
+.am-uno {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.am-uno.off {
+  opacity: 0.72;
+}
+.am-volto {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+.am-volto img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.am-volto i {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #17121a;
+  background: #6d6672;
+  border-radius: 50%;
+}
+.am-volto i.on {
+  background: #58e07a;
+}
+.am-chi {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.am-chi b,
+.am-chi small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.am-chi small {
+  font-size: 0.72rem;
+  color: var(--muted, #b8ab90);
+}
+.am-azioni {
+  flex: none;
+  display: flex;
+  gap: 5px;
+}
+
+/* ── invito o richiesta: una striscia in alto, si può ignorare e continuare a giocare ── */
+.am-avviso {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 66px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(440px, 43vw);
+  padding: 6px 8px 6px 12px;
+  border: 1px solid #9fe7ff;
+  border-radius: 6px;
+  background: #0d1420f2;
+  color: #f4e6c8;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  animation: am-entra 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.am-avviso .btn {
+  flex: none;
+}
+@keyframes am-entra {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+}
+.hub-due {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.hub-due .btn {
+  position: relative;
+  padding: 0.45em 0.3em;
+  font-size: 0.86rem;
+}
+@media (orientation: portrait) {
+  .am-corpo {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .modal.amici {
+    height: min(640px, 100%);
+  }
+  .am-avviso {
+    max-width: 92vw;
+    width: 92vw;
+    box-sizing: border-box;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .am-avviso {
+    animation: none;
+  }
+}
+
+.am-ignoto {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.am-ignoto > * {
+  width: 24px;
+  height: 24px;
+}
+/* nel menu principale: in cima, sopra i nomi degli eroi */
+body:has(.menus:not([hidden])) .am-avviso {
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+}
+body:has(.am-avviso) .hub-label {
+  visibility: hidden;
+}
+/* in pausa le tre voci "In due" stringono le altre: nomi un filo più piccoli, mai fuori dal tasto */
+.ps-gruppi.n3 .hub-lbl,
+.ps-gruppi.n4 .hub-lbl {
+  font-size: 0.72rem;
+  letter-spacing: -0.01em;
+}
+/* schermi bassi: la striscia sta fra la barra del boss e l'avviso della festa */
+@media (max-height: 380px) and (orientation: landscape) {
+  .am-avviso {
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    padding: 1px 6px 1px 10px;
+    font-size: 0.72rem;
+  }
+  .am-avviso .btn {
+    min-height: 30px;
+    padding-block: 2px;
+  }
+}
+/* un avviso nel menu sta dove stanno i nomi degli eroi: finché c'è, i nomi si tolgono */
+body:has(.menus:not([hidden])):has(.toast:not(.out)) .hub-label {
+  visibility: hidden;
+}
+.hub-play.attesa:disabled {
+  opacity: 0.9;
+  filter: saturate(0.45);
+}

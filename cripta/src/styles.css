@@ -8023,3 +8023,10 @@ body:has(.modal) .banter {
 .shop-list:has(> .arma) {
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
 }
+
+/* ── vendere a Gualtiero ── */
+.sell-panel .inv-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+.sell-panel .inv-fx { margin: 0; }
+@media (max-height: 440px) {
+  .sell-panel .inv-actions .btn { font-size: 0.72rem; }
+}

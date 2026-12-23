@@ -1,0 +1,208 @@
+/* ───────────── la mappa: legenda a sinistra, carta a tutta altezza a destra ───────────── */
+.modal-back > .modal.carta {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 10px;
+  width: min(1180px, 100%);
+  height: 100%;
+  max-height: min(680px, 100%);
+  padding: 10px;
+  overflow: hidden;
+}
+.carta-lato {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.carta-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 2px solid var(--bronze);
+  background: #0c0709;
+}
+.carta-tab {
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 0.82rem var(--pixel);
+  cursor: pointer;
+}
+.carta-tab.on {
+  background: linear-gradient(#f0c768, #c98f32);
+  color: #1d1008;
+}
+.carta-voci {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.carta-voci.lungo .carta-voce {
+  flex: 0 0 31px;
+}
+.carta-voci.lungo {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.carta-voce {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 31px;
+  min-height: 22px;
+  padding: 1px 8px 1px 3px;
+  border: 1px solid transparent;
+  background: none;
+  color: #f4e6c8;
+  font: 500 0.82rem var(--pixel);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.carta-voce span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.carta-voce b {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.76rem;
+}
+.carta-voce.on {
+  border-color: #f0c768;
+  background: #f0c76826;
+}
+.carta-voce.giu {
+  opacity: 0.55;
+}
+.carta-ico {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+}
+.carta-nota {
+  margin: auto 2px 0;
+  padding-top: 4px;
+  color: #8fe8f2;
+  font-size: 0.7rem;
+  line-height: 1.25;
+}
+.carta-campo {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 3px solid var(--bronze);
+  box-shadow: 0 0 0 2px #0a0506;
+}
+.carta-tela {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.carta-tela.presa {
+  cursor: grabbing;
+}
+.modal.carta > .icon-btn.close {
+  top: 17px;
+  right: 17px;
+  z-index: 2;
+}
+.carta-zoom {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.carta-zoom .icon-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  background: #140c0ee6;
+  border: 2px solid var(--bronze);
+  color: #f3e3c2;
+}
+.carta-scheda {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: calc(100% - 66px);
+  padding: 6px 9px;
+  border: 2px solid #f0c768;
+  background: #140c0ef2;
+  animation: carta-su 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.carta-scheda[hidden] {
+  display: none;
+}
+.carta-scheda .carta-ico {
+  width: 30px;
+  height: 30px;
+}
+.carta-scheda div {
+  min-width: 0;
+}
+.carta-scheda b {
+  display: block;
+  color: #ffe9b8;
+  font-size: 0.92rem;
+}
+.carta-scheda small {
+  display: block;
+  color: #d8c8b0;
+  font-size: 0.74rem;
+  line-height: 1.25;
+}
+@keyframes carta-su {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (max-height: 420px) {
+  .modal-back > .modal.carta {
+    grid-template-columns: 164px minmax(0, 1fr);
+    padding: 7px;
+    gap: 8px;
+  }
+  .carta-lato {
+    gap: 5px;
+  }
+  .carta-tab {
+    padding: 7px 2px;
+  }
+}
+@media (min-height: 560px) {
+  .modal-back > .modal.carta {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .carta-voce,
+  .carta-voci.lungo .carta-voce {
+    flex-basis: 38px;
+    font-size: 0.95rem;
+  }
+  .carta-ico {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carta-scheda {
+    animation: none;
+  }
+}
