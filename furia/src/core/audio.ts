@@ -40,6 +40,11 @@ function elem(e: Elem | string, p = 0) {
     case 'lama': tono(3200, 900, 0.3, 0.2, 'triangle', 0, p); soffio(0.25, 0.5, 8000, 1800, 'highpass', 0, p); break;
     case 'acqua': soffio(0.6, 0.6, 500, 1800, 'bandpass', 0, p, 1.4); for (let i = 0; i < 5; i++) tono(500 + i * 130, 900 + i * 160, 0.07, 0.12, 'sine', i * 0.05, p); break;
     case 'oro': for (const [i, f] of [523, 659, 784, 1046].entries()) tono(f, f, 0.18, 0.2, 'square', i * 0.045, p); break;
+    case 'bestia': tono(520, 90, 0.35, 0.4, 'sawtooth', 0, p); tono(260, 60, 0.4, 0.3, 'square', 0.05, p); soffio(0.25, 0.4, 1800, 300, 'bandpass', 0, p, 2); break;
+    case 'filo': for (let i = 0; i < 5; i++) tono(900 + i * 220, 880 + i * 220, 0.12, 0.13, 'triangle', i * 0.03, p); soffio(0.12, 0.3, 9000, 4000, 'highpass', 0.1, p); break;
+    case 'sabbia': soffio(0.8, 0.6, 3000, 500, 'bandpass', 0, p, 0.7); tono(100, 36, 0.35, 0.4, 'square', 0.05, p); break;
+    case 'suono': for (const f of [110, 165, 220, 330]) tono(f, f * 0.98, 0.55, 0.2, 'sawtooth', 0, p); break;
+    case 'tempo': for (let i = 0; i < 4; i++) tono(i % 2 ? 1320 : 1760, i % 2 ? 1320 : 1760, 0.04, 0.24, 'square', i * 0.09, p); tono(880, 440, 0.4, 0.18, 'triangle', 0.3, p); break;
   }
 }
 /** voci del menu */
@@ -77,6 +82,19 @@ export function suona(e: Ev, elemDi: (i: number) => Elem) {
     case 'super': for (let i = 0; i < 9; i++) tono(130 * 1.122 ** (i * 2), 130 * 1.122 ** (i * 2 + 2), 0.1, 0.26, 'square', i * 0.055); soffio(0.9, 0.5, 200, 7000, 'bandpass', 0, 0, 1.2); break;
     case 'superhit': tono(240, 40, e.n === 9 ? 0.9 : 0.16, 0.7, 'square', 0, p); soffio(e.n === 9 ? 1.1 : 0.15, 0.8, 4000, 60, 'lowpass', 0, p); elem(elemDi(e.who), p); break;
     case 'ko': gong('ko'); break;
+    case 'fuori': gong('ko'); break;
+    case 'grab': tono(260, 130, 0.12, 0.4, 'square', 0, p); soffio(0.1, 0.4, 1600, 500, 'bandpass', 0, p); break;
+    case 'lancio': soffio(0.25, 0.5, 500, 3200, 'bandpass', 0, p, 1.5); break;
+    case 'libero': tono(784, 1568, 0.16, 0.3, 'square', 0, p); soffio(0.15, 0.4, 5000, 1500, 'bandpass', 0, p); break;
+    case 'furia': for (let i = 0; i < 6; i++) tono(90 + i * 45, 60 + i * 70, 0.35, 0.28, 'sawtooth', i * 0.03, p); soffio(0.8, 0.7, 300, 3000, 'lowpass', 0, p); break;
+    case 'cambio': tono(392, 784, 0.12, 0.28, 'square', 0, p); tono(587, 1174, 0.14, 0.28, 'square', 0.08, p); break;
+    case 'crepa': soffio(0.4, 0.7, 1400, 120, 'lowpass', 0, p); tono(140, 50, 0.25, 0.5, 'square', 0, p); break;
+    case 'zona': soffio(1.1, 0.9, 2600, 50, 'lowpass', 0, p); tono(110, 24, 0.9, 0.8, 'square', 0, p); for (let i = 0; i < 6; i++) tono(300 - i * 30, 60, 0.1, 0.25, 'square', 0.15 + i * 0.09, p); break;
+    case 'finisci': tono(196, 98, 0.9, 0.4, 'sawtooth'); tono(207, 104, 0.9, 0.3, 'sawtooth'); break;
+    case 'rimbalzo': tono(300, 700, 0.12, 0.25, 'square', 0, p); break;
+    case 'fin': tono(e.n === 9 ? 160 : 260, 30, e.n === 9 ? 1.2 : 0.2, 0.7, 'square', 0, p); soffio(e.n === 9 ? 1.3 : 0.18, 0.8, 4200, 50, 'lowpass', 0, p); if (e.n < 10) elem(elemDi(e.who), p); break;
+    case 'bhit': tono(e.crit ? 230 : 480, e.crit ? 50 : 300, 0.14, e.crit ? 0.6 : 0.3, 'square', 0, p); soffio(0.12, 0.5, 2600, 300, 'lowpass', 0, p); if (e.el) elem(e.el, p); break;
+    case 'boss': if (e.f === 'avviso') { tono(110, 82, 0.5, 0.4, 'sawtooth', 0, p); } else if (e.f === 'raggio') { tono(1200, 200, 1, 0.4, 'sawtooth', 0, p); soffio(1, 0.6, 5000, 500, 'bandpass', 0, p); } else { tono(100, 24, 0.7, 0.9, 'square', 0, p); soffio(0.8, 0.9, 1200, 50, 'lowpass', 0, p); } break;
   }
 }
 
@@ -92,19 +110,22 @@ const BRANI: Record<ArenaId | 'menu', Brano> = {
 let chi: keyof typeof BRANI | null = null, passo = 0, prossimo = 0, timer = 0;
 export function musica(k: keyof typeof BRANI | null) { if (k === chi) return; chi = k; passo = 0; prossimo = 0; if (!timer) timer = window.setInterval(batti, 60); }
 let furia = 0;
-/** 0 calma, 1 vita quasi finita: la musica stringe */
+/** 0 studio, 1 si scalda, 2 vita agli sgoccioli o Furia, 3 suprema e colpo finale: ogni livello aggiunge strumenti */
 export const tensione = (k: number) => { furia = k; };
 function nota(m: number, t: number, d: number, v: number, tipo: OscillatorType) { const o = ac!.createOscillator(), g = ac!.createGain(); o.type = tipo; o.frequency.value = 440 * 2 ** ((m - 69) / 12); g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v * 0.7, t + d * 0.5); g.gain.linearRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(mus); o.start(t); o.stop(t + d + 0.01); }
 function colpo(t: number, d: number, v: number, f: number, tipo: BiquadFilterType) { const s = ac!.createBufferSource(), g = ac!.createGain(), b = ac!.createBiquadFilter(); s.buffer = rumore; b.type = tipo; b.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); s.connect(b); b.connect(g); g.connect(mus); s.start(t, Math.random() * 0.8, d + 0.02); }
 function batti() {
   if (!ac || ac.state !== 'running' || !chi || vm <= 0) { prossimo = 0; return; }
-  const b = BRANI[chi], q = 15 / (b.bpm * (1 + furia * 0.12)); if (prossimo < ac.currentTime) prossimo = ac.currentTime + 0.05;
+  const b = BRANI[chi], q = 15 / (b.bpm * [1, 1.03, 1.12, 1.16][furia]); if (prossimo < ac.currentTime) prossimo = ac.currentTime + 0.05;
   while (prossimo < ac.currentTime + 0.16) {
     const t = prossimo, i = passo % 16, bar = Math.floor(passo / 16), acc = b.acc[bar % 4], gr = (n: number) => b.root + b.scala[((n % 7) + 7) % 7] + 12 * Math.floor(n / 7), pieno = bar % 8 >= 2;
     if (b.basso[i % 8] !== '.') nota(gr(acc) - (i % 8 === 6 ? 0 : 12), t, q * 1.5, 0.5, 'triangle');
     const l = b.lead[(i + (bar % 4 === 3 ? 4 : 0)) % 16]; if (l !== '.' && pieno) nota(gr(acc + Number(l)) + 12, t, q * 1.7, 0.2, 'square');
     if (i % 2 === 0) nota(gr(acc + [0, 2, 4, 2][(i / 2) % 4]) + 12, t, q * 0.8, 0.08, 'square');
-    if (i % 8 === 0 || (furia > 0.5 && i % 4 === 0)) { colpo(t, 0.12, 0.9, 160, 'lowpass'); nota(28, t, 0.08, 0.6, 'triangle'); } if (i % 8 === 4) colpo(t, 0.12, 0.5, 1800, 'bandpass'); if (i % 2 === 0) colpo(t, 0.03, 0.18, 7000, 'highpass');
+    if (furia === 3) { // la suprema: accordi larghi e rullo che sale
+      if (i % 4 === 0) for (const n of [0, 2, 4, 7]) nota(gr(acc + n), t, q * 3.6, 0.17, 'sawtooth'); colpo(t, 0.04, 0.15 + (i / 16) * 0.35, 1600 + i * 120, 'bandpass'); if (i % 4 === 2) nota(gr(acc + 9 + (bar % 2) * 2) + 12, t, q * 2, 0.2, 'square');
+    } else if (furia >= 1) { if (i % 2) colpo(t, 0.02, 0.1, 9000, 'highpass'); if (furia >= 2) { nota(gr(acc) - 12 + (i % 2 ? 12 : 0), t, q * 0.8, 0.26, 'sawtooth'); if (i % 4 === 2) nota(gr(acc + 4) + 24, t, q * 0.9, 0.09, 'square'); } }
+    if (i % 8 === 0 || (furia >= 1 && i % 4 === 0)) { colpo(t, 0.12, 0.9, 160, 'lowpass'); nota(28, t, 0.08, 0.6, 'triangle'); } if (i % 8 === 4) colpo(t, 0.12, 0.5, 1800, 'bandpass'); if (i % 2 === 0) colpo(t, 0.03, 0.18, 7000, 'highpass');
     passo++; prossimo += q;
   }
 }

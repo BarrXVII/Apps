@@ -130,3 +130,10 @@ export const bustoBoss = (id: BossId) => fai('bb' + id, 176, 170, (c) => {
 }, 22);
 const mix2 = (a: string, b: string) => { const h = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)), x = h(a), y = h(b); return `rgb(${x.map((v, i) => Math.round(v * 0.7 + y[i] * 0.3)).join(',')})`; };
 const orbita = (c: Ctx, x: number, y: number, a: string, b: string) => { c.strokeStyle = INK; c.lineWidth = 7; c.fillStyle = a; c.beginPath(); c.arc(x, y, 30, 0, TAU); c.stroke(); c.fill(); c.fillStyle = b; c.beginPath(); c.arc(x - 6, y - 6, 14, 0, TAU); c.fill(); };
+/** un pezzo di parete che vola via */
+export const pezzo = (id: ArenaId, n: number) => fai(`pz${id}${n % 4}${(n >> 2) % 4}`, 18, 18, (c) => { const [a, b, d] = PARETE[id]; c.rotate(((n >> 2) % 4) * 0.4); P(c, n % 2 ? 'M-20 -12 L8 -18 L21 0 L10 17 L-16 14 Z' : 'M-22 -8 L16 -14 L20 10 L-14 16 Z', b, 4); P(c, 'M-18 -10 L8 -15 L15 -4 L-8 -2 Z', a, 0); P(c, 'M-12 12 L10 14 L16 2 Z', d, 0); });
+/** tessera della tendina di mattoni fra una zona e l'altra */
+export const tessera = (id: ArenaId) => fai('tes' + id, 26, 26, (c) => { const [a, b, d] = PARETE[id]; c.fillStyle = d; c.fillRect(-60, -60, 120, 120); for (const [x, y, w] of [[-39, -39, 78], [-39, -12, 36], [0, -12, 39], [-39, 15, 78]]) { c.fillStyle = b; c.fillRect(x + 2, y + 2, w - 4, 23); c.fillStyle = a; c.fillRect(x + 2, y + 2, w - 4, 4); } }, 14);
+const sagome = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** la stessa figura tutta bianca: il lampo di chi è colpito */
+export function bianca(im: HTMLCanvasElement) { let s = sagome.get(im); if (!s) { const [cv, c] = tela(im.width, im.height); c.drawImage(im, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#ffffff'; c.fillRect(0, 0, im.width, im.height); sagome.set(im, (s = cv)); } return s; }

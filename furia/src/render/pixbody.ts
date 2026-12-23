@@ -80,7 +80,7 @@ let banco: PixBody | null = null;
  */
 export function ritratto(chi: FighterId | Chi, skin: number, w: number, h: number, zoom: number, clip: ClipId | 'guardia' | 'idle' = 'guardia', t = 12, su = 0, dir = 1, avanti = 0, piedi = false): HTMLCanvasElement {
   banco ??= new PixBody();
-  const q0: Chi = typeof chi === 'string' ? { id: chi, sk: skin } : chi, id = q0.id, def = defDi(q0), pose = clip === 'guardia' ? { ...STANCE[def.style] } : clip === 'idle' ? idle(def.style, t) : sample(clip, def.style, t), j = solve(pose, def.build), W = new Wardrobe(id);
+  const q0: Chi = typeof chi === 'string' ? { id: chi, sk: skin } : chi, id = q0.id, def = defDi(q0), pose = clip === 'guardia' ? { ...STANCE[def.style] } : clip === 'idle' ? idle(def.style, t) : sample(clip, def.style, t, id), j = solve(pose, def.build), W = new Wardrobe(id);
   for (let i = 0; i < 70; i++) W.step(j, 0, 0, dir, -0.3 * dir);
   const L: Look = { def, s: pelle(id, q0.sk, q0.cr?.tinte), j, wk: def.blade ?? '', open: false, mood: clip === 'guardia' || clip === 'idle' ? 'calm' : 'atk', head: 1.2, stone: 0, ice: 0, t: 10 };
   const q = banco.tavola(L, LUCE_R), bp = new BodyPainter(); bp.resize(zoom * 2);

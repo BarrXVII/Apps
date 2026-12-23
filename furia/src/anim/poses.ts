@@ -1,4 +1,5 @@
 import { ease, lerp, type Ease } from '../core/util';
+import { firma, hafirma } from './firme';
 
 /**
  * Una posa, guardando a destra. "N" è il lato vicino a chi guarda, "F" quello lontano.
@@ -281,14 +282,14 @@ export function lerpPose(a: Pose, b: Pose, t: number): Pose {
 }
 
 const cache = new Map<string, { t: number; e: Ease; p: Pose }[]>();
-function compile(id: ClipId, st: Style) {
-  const key = id + st;
+function compile(id: ClipId, st: Style, chi: string) {
+  const key = id + st + (hafirma(id) ? chi : '');
   let c = cache.get(key);
   if (!c) {
     let prev: Pose = STANCE[st];
     c = [{ t: 0, e: 'l' as Ease, p: prev }];
     const via = PARATE[st], alta = { ...CLIPS.parata.keys[0][2] as Partial<Pose>, ...via };
-    const keys: Key[] = id === 'parata' ? [[4, 'o', alta]] : id === 'parataColpo' ? [[3, 'o', { ...alta, lean: (alta.lean ?? 0) - 12, hx: -0.2, hy: (alta.hy ?? 0.8) - 0.05, head: (alta.head ?? 0) + 8 }], [14, 'io', alta]] : CLIPS[id].keys as Key[];
+    const keys: Key[] = id === 'parata' ? [[4, 'o', alta]] : id === 'parataColpo' ? [[3, 'o', { ...alta, lean: (alta.lean ?? 0) - 12, hx: -0.2, hy: (alta.hy ?? 0.8) - 0.05, head: (alta.head ?? 0) + 8 }], [14, 'io', alta]] : hafirma(id) ? (firma(id, chi, CLIPS[id].keys) as Key[]) : CLIPS[id].keys as Key[];
     for (const [t, e, d] of keys) {
       prev = typeof d === 'string' ? { ...STANCE[st], yaw: d === 'G' ? 360 : 0, rot: d === 'R' ? -360 : 0 } : { ...prev, ...d };
       c.push({ t, e, p: prev });
@@ -298,8 +299,9 @@ function compile(id: ClipId, st: Style) {
   return c;
 }
 
-export function sample(id: ClipId, st: Style, t: number): Pose {
-  const c = compile(id, st);
+/** `chi`: le pose di dolore, presa e urlo sono diverse per ogni lottatore */
+export function sample(id: ClipId, st: Style, t: number, chi = ''): Pose {
+  const c = compile(id, st, chi);
   for (let i = 1; i < c.length; i++) {
     if (t <= c[i].t) {
       const a = c[i - 1], b = c[i];

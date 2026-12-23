@@ -238,7 +238,7 @@ export class Fight {
     const e = n & ~f.prev;
     const dec = (v: number) => (v > 0 ? v - 1 : 0);
     f.bp = e & IN.P ? BUF : dec(f.bp); f.bk = e & IN.K ? BUF : dec(f.bk); f.bs = e & IN.S ? BUF : dec(f.bs);
-    f.aC = dec(f.aC); f.bx = e & IN.X ? BUF : dec(f.bx); f.bd = e & IN.F ? BUF : dec(f.bd);
+    f.aC = dec(f.aC); f.bx = e & IN.X ? BUF : this.s.fin && !this.s.fin.go && this.s.fin.own === f.i && f.bx > 0 ? f.bx : dec(f.bx); f.bd = e & IN.F ? BUF : dec(f.bd);
     // doppio tocco avanti o indietro: scatto
     f.tapL = dec(f.tapL); f.tapR = dec(f.tapR);
     if (e & IN.L) { if (f.tapL) f.bd = -BUF; f.tapL = 14; }
@@ -481,7 +481,7 @@ export class Fight {
     const s = this.s, d = this.def(f.i);
     if (s.fin && !s.fin.go) {
       if ((f.bx > 0 || f.bs > 0) && this.onGround(f) && s.fin.t > ATTESA + 20) { f.bx = f.bs = 0; f.vx = 0; f.chain = 0; f.dir = o.x >= f.x ? 1 : -1; Object.assign(s.fin, { go: true, t: 0, fx: f.x, fy: 0, oy: 0 }); f.inv = o.inv = 999; s.e = s.e.filter((e) => e.own < 0); this.set(f, 'sup', 'carica', 5); this.ev.push({ t: 'fin', who: f.i, n: -1, x: f.x, y: f.y }); return true; }
-      f.bx = f.bs = 0; return false;
+      f.bs = 0; return false;
     }
     if (f.bx > 0 && f.en >= 100 && !s.sup && s.phase === 'lotta' && o.hp > 0 && this.onGround(f)) {
       f.bx = 0; f.en = 0; f.vx = 0; f.chain = 0;
@@ -1237,7 +1237,7 @@ export class Fight {
         if (f.st === 'cast' && f.ab === 'pestata') t = f.t < 14 ? f.t : f.t < 900 ? 17 : 25 + Math.min(15, f.t - 900);
         if (f.st === 'cast' && f.ab === 'raffica' && f.t >= 12 && f.t < 50) { const q = (f.t - 12) % 12; p = sample(q < 6 ? 'jab' : 'cross', st, q < 6 ? 6 + q : 5 + q - 6 + 3); break; }
         if (f.st === 'cast' && f.ab === 'raffica' && f.t >= 50) { p = sample('palm', st, 8 + (f.t - 50)); break; }
-        p = sample(f.clip, st, t);
+        p = sample(f.clip, st, t, this.def(f.i).id);
         if (f.wk && f.st !== 'atk' && f.st !== 'cast' && p.wp === STANCE[st].wp) p.wp += Math.sin(s.n * 0.05) * 3;
         if (f.st === 'volo' && f.clip !== 'voloGiu') p.rot += f.rot;
         if (f.st === 'volo' && f.clip !== 'voloGiu' && f.vy > 0 && f.bnc) p.rot = Math.max(-88, Math.min(p.rot, -70));
