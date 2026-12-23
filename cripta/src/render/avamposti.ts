@@ -3,6 +3,7 @@
 // le lanterne ai due lati di ogni ingresso e il fuoco acceso con la pentola sopra.
 // Ogni avamposto è una mesh sola per le cose ferme e una per le luci; casa e torretta stanno a parte
 // perché si velano quando coprono l'eroe. Si muovono solo gli stendardi, e solo da vicino.
+import { vivo } from './fermo';
 import * as THREE from 'three';
 import type { OverworldData } from '../game/overworld';
 import type { AvampostoId, AvampostoPosto, Pezzo } from '../game/avamposti';
@@ -1007,7 +1008,7 @@ export function* buildAvamposti(d: OverworldData, group: THREE.Group, ow: Pick<O
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     m.castShadow = true;
-    group.add(m);
+    group.add(vivo(m));
     vivi.push({ m, f: x * 1.3 + z });
     return m;
   };

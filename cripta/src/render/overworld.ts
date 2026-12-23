@@ -1,5 +1,6 @@
 // Grafica delle Terre di Pietranera: terreno dipinto in una texture a pixel, alberi, rocce,
 // lapidi, recinti e rupi con mesh istanziate, case del villaggio, lampioni e luoghi notevoli.
+import { ferma } from './fermo';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { houseShopInfo } from '../game/shops';
@@ -1802,6 +1803,7 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
     return [...out, ...(mare?.campioni() ?? []), ...(isole?.campioni() ?? [])];
   };
   stringi(group);
+  ferma(group);
   return { group, lamps, water, waterMat, smoke, houses: houseFades, natura, mondo, mare, isole, campioni };
 }
 
