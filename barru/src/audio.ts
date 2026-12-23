@@ -910,6 +910,7 @@ TRACKS.cadelponte = TRACKS.bosco;
 TRACKS.santacroce = TRACKS.cimitero;
 TRACKS.borgobrace = TRACKS.cenere;
 TRACKS.fontescura = TRACKS.palude;
+TRACKS.malanome = TRACKS.gelo;
 
 /** Frequenza del grado `deg` della scala del brano (oltre 6 sale d'ottava). */
 function note(def: TrackDef, deg: number, oct = 0): number {
@@ -1063,7 +1064,7 @@ function startTrack(track: Track, quando: number, secs = 1.6) {
 }
 
 /** volume di ogni brano, in decibel, misurato: passando da un posto all'altro il volume non salta */
-const PAREGGIO: Record<Track, number> = { menu: 0, villaggio: 3.5, prati: 2, bosco: -1.6, palude: -3.4, cimitero: -3.4, cenere: -3.8, dune: -1.4, gelo: 1.4, selva: -0.4, mare: 0, casa: 2.5, cripta: -4, festa: 5, boss: 1.5, valchiara: 2, tollo: 3.5, mulini: 2.5, cadelponte: -1.6, santacroce: -3.4, borgobrace: -3.8, fontescura: -3.4 };
+const PAREGGIO: Record<Track, number> = { menu: 0, villaggio: 3.5, prati: 2, bosco: -1.6, palude: -3.4, cimitero: -3.4, cenere: -3.8, dune: -1.4, gelo: 1.4, selva: -0.4, mare: 0, casa: 2.5, cripta: -4, festa: 5, boss: 1.5, valchiara: 2, tollo: 3.5, mulini: 2.5, cadelponte: -1.6, santacroce: -3.4, borgobrace: -3.8, fontescura: -3.4, malanome: 1.4 };
 /** la battaglia sta sopra al resto: è lì che la musica deve crescere */
 const SPINTA: Partial<Record<Strato, number>> = { lotta: 1.6, furia: 1.5, tensione: 1.35 };
 /** Quanto si deve sentire uno strato in questo brano. */
@@ -1932,7 +1933,7 @@ export function playMare(
 
 let zoccoloT = 0;
 /** Zoccoli e zampe sul terreno (k = forza 0..1, già scalata con la distanza) e i versi delle bestie. */
-export function playMount(s: 'zoccolo' | 'zampa' | 'destriero' | 'lupo' | 'cinghiale' | 'cervo', k = 1, duro = false) {
+export function playMount(s: 'zoccolo' | 'zampa' | 'destriero' | 'lupo' | 'cinghiale' | 'cervo' | 'ares', k = 1, duro = false) {
   if (!ctx || !enabled) return;
   const T = ctx.currentTime;
   const q = Math.max(0.02, Math.min(1, k));
@@ -1961,6 +1962,10 @@ export function playMount(s: 'zoccolo' | 'zampa' | 'destriero' | 'lupo' | 'cingh
       voice(T, 620 * v, 0.28, 'sawtooth', 0.045 * q, 1.5, { lp: 2400, attack: 0.05, rev: 0.25, vib: 16 });
       voice(T + 0.24, 930 * v, 0.62, 'sawtooth', 0.05 * q, 0.5, { lp: 2200, attack: 0.03, rev: 0.3, vib: 13 });
       noiseAt(T + 0.85, 0.26, 0.12 * q, 900, { type: 'bandpass', q: 0.9, sweep: 380 });
+      break;
+    case 'ares':
+      playGiant('richiamo', 0.25 * q);
+      voice(T, 150 * v, 0.7, 'sawtooth', 0.09 * q, 0.55, { lp: 800, attack: 0.05, vib: 9 });
       break;
     case 'lupo':
       // un abbaio profondo e un accenno d'ululato

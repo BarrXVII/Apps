@@ -26,7 +26,7 @@ it('quaranta armi: 20 in vendita, 10 di missione, 5 dei boss, 5 segrete, tutte o
   expect(['sasso-stagno', 'altalena', 'campanile', 'cerchio-funghi', 'fenicottero'].filter((p) => armaSegreta(p)).length).toBe(5);
   const vendute = new Set([...BORGHI.map((b) => b.id), 'villaggio'].flatMap((b) => armiDi(b).map((a) => a.id)));
   expect(vendute.size).toBe(20);
-  for (const b of [...BORGHI.map((v) => v.id), 'villaggio']) expect(PERSONE.some((p) => p.paese === b && p.banco === 'armi'), b).toBe(true);
+  for (const b of [...BORGHI.map((v) => v.id), 'villaggio'].filter((v) => v !== 'malanome')) expect(PERSONE.some((p) => p.paese === b && p.banco === 'armi'), b).toBe(true);
 });
 it('la capitale è in alto ed è la più grande, Tollo è in basso e di misura media', () => {
   const r = BORGHI.map((b) => b.r).sort((a, b) => a - b), tollo = BORGHI.find((b) => b.id === 'tollo')!, re = VC;

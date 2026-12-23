@@ -6,6 +6,7 @@ import type { Profile } from '../game/save';
 import { armiDi } from './armi';
 import { GINGILLI } from './gingilli';
 import type { Persona } from './gente';
+import { prezzo } from './fama';
 
 export interface Voce {
   id: string;
@@ -27,7 +28,11 @@ const oggetto = (id: string, k = 1): Voce[] => {
 const vetrina = (giorno: number) => [0, 1, 2].map((i) => GINGILLI.filter((g) => g.id !== 'bustina' && g.id !== 'piuma-rosa')[(giorno * 5 + i * 7) % 15].id);
 
 export function merce(p: Profile, chi: Persona, giorno = 0, pozioni = p.potions): Voce[] {
-  const paga = (v: Voce): Voce => (v.no || v.mia || p.coins >= v.price ? v : { ...v, no: 'Non hai abbastanza monete' });
+  const sconto = prezzo(p, chi.paese);
+  const paga = (q: Voce): Voce => {
+    const v = sconto === 1 ? q : { ...q, price: Math.max(1, Math.round(q.price * sconto)) };
+    return v.no || v.mia || p.coins >= v.price ? v : { ...v, no: 'Non hai abbastanza monete' };
+  };
   switch (chi.banco) {
     case 'armi':
       return armiDi(chi.paese)

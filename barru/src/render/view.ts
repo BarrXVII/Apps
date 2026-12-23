@@ -40,7 +40,7 @@ import { OrtoLayer } from './orto';
 import { veinSpots } from '../game/veins';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
-import { avanzaOverworld, buildOverworld, passiOverworld, type OverworldScene } from './overworld';
+import { avanzaOverworld, buildOverworld, dimenticaOverworld, passiOverworld, type OverworldScene } from './overworld';
 import { overworld, REGIONS, regionOf, type OverworldData } from '../game/overworld';
 import { base } from '../prima/mappa';
 import { NPCS } from '../game/quests';
@@ -63,7 +63,8 @@ import { CavalliLayer } from './cavalli';
 import { CLIMB_SECS, VEDETTA_H, VEDETTA_SIDE, climbPath, pathAt, pathLengths, propHeight, unitHeight, watchtowerOf } from '../game/vedetta';
 
 /** quanto eroi e abitanti alzano la testa in partita, dove si guarda dall'alto */
-const ALZA = 0.22;
+/** la testa dei modelli è inclinata in su di 0,29 (nati per la vista dall'alto): qui torna dritta */
+const DRITTA = -0.29;
 
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
@@ -81,6 +82,8 @@ interface NpcView {
   tz?: number;
   moving?: boolean;
   asleep?: boolean;
+    /** quanto guarda in su o in giù, morbido */
+    sguardo?: number;
   sit?: boolean;
   label: HTMLDivElement;
   markEl: HTMLSpanElement;
@@ -1705,6 +1708,49 @@ export class GameView {
   private skySnap = false;
   private torchWarm = new THREE.Color('#ff8a38');
 
+  /** quanto la Nebbia stringe la vista, 0..1 (prima/secondo.ts) */
+  nebbione = 0;
+  /** le case sono cambiate: alla prossima `prepara` il mondo si ricostruisce */
+  rifai() {
+    dimenticaOverworld();
+    this.prontoPer = null;
+    this.prep = null;
+  }
+
+  /** Una casa viene giù (prima/secondo.ts): i vertici dentro la pianta scendono in un mucchio, in mezzo secondo. */
+  schiaccia(x0: number, z0: number, x1: number, z1: number) {
+    const v = new THREE.Vector3(), sfera = new THREE.Sphere(), box = new THREE.Box3(new THREE.Vector3(x0 - 0.9, -1, z0 - 0.9), new THREE.Vector3(x1 + 0.9, 14, z1 + 0.9));
+    const pezzi: { a: THREE.BufferAttribute; i: number[]; da: number[]; giu: number[] }[] = [];
+    this.level?.updateMatrixWorld(true);
+    this.level?.traverse((o) => {
+      const m = o as THREE.Mesh, a = m.geometry?.attributes?.position as THREE.BufferAttribute | undefined;
+      if (!m.isMesh || !a || (o as THREE.InstancedMesh).isInstancedMesh) return;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      if (!box.intersectsSphere(sfera.copy(m.geometry.boundingSphere!).applyMatrix4(m.matrixWorld))) return;
+      const p = { a, i: [] as number[], da: [] as number[], giu: [] as number[] };
+      for (let i = 0; i < a.count; i++) {
+        v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld);
+        if (v.y < 0.5 || !box.containsPoint(v)) continue;
+        // stesso punto, stessa altezza: le facce restano attaccate
+        const r = Math.abs(Math.sin(v.x * 12.98 + v.z * 78.2)) % 1;
+        p.i.push(i);
+        p.da.push(a.getY(i));
+        p.giu.push(a.getY(i) - (v.y - (0.35 + r * 0.7 + v.y * 0.1)) / (m.matrixWorld.elements[5] || 1));
+      }
+      if (p.i.length) pezzi.push(p);
+    });
+    const t0 = performance.now(), cade = () => {
+      const k = Math.min(1, (performance.now() - t0) / 520), e = k * k;
+      for (const p of pezzi) {
+        p.i.forEach((i, n) => p.a.setY(i, p.da[n] + (p.giu[n] - p.da[n]) * e));
+        p.a.needsUpdate = true;
+      }
+      if (k < 1) requestAnimationFrame(cade);
+    };
+    cade();
+    return pezzi.length;
+  }
+
   private frameWorld(dt: number, w: World) {
     const d = this.owData;
     if (!d || !this.ow) return;
@@ -1739,8 +1785,9 @@ export class GameView {
       fog.far = L.fogFar * 1.4 * (1 - n * 0.05);
       this.skySnap = false;
     }
-    fog.near += (L.fogNear * 1.25 * (1 - n * 0.1) + this.panoK * 10 - fog.near) * Math.min(1, dt);
-    fog.far += (L.fogFar * 1.4 * (1 - n * 0.05) + this.panoK * 30 - fog.far) * Math.min(1, dt);
+    const chiude = 1 - this.nebbione * 0.42;
+    fog.near += (L.fogNear * 1.25 * chiude * (1 - n * 0.1) + this.panoK * 10 - fog.near) * Math.min(1, dt);
+    fog.far += (L.fogFar * 1.4 * chiude * (1 - n * 0.05) + this.panoK * 30 - fog.far) * Math.min(1, dt);
     this.camera.far = 90 + this.panoK * 40;
     this.camera.updateProjectionMatrix();
     this.cielo.aggiorna(this.time, this.fogColor, R.sky, R.dir, R.key, n, L.dim);
@@ -1866,16 +1913,20 @@ export class GameView {
       }
       const dd = Math.hypot(n.x - hx, n.z - hz);
       // chi cammina guarda dove va; chi è seduto non si gira verso l'eroe
-      const want = n.moving || n.sit ? n.face : dd < 4 ? Math.atan2(hx - n.x, hz - n.z) : n.face;
+      const want = n.moving || n.sit ? n.face : dd < 6 ? Math.atan2(hx - n.x, hz - n.z) : n.face;
       let diff = want - n.rig.root.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       n.rig.root.rotation.y += diff * Math.min(1, dt * (n.moving ? 7 : 5));
       if (vs) {
-        n.rig.insu = n.asleep ? 0 : ALZA;
+        // la testa si inclina quanto serve per guardare dritto negli occhi chi gioca (in su, se è il Gigante)
+        const alto = n.rig.head ? n.rig.head.getWorldPosition(this.tmp).y + 0.12 : 1.2;
+        const su = n.asleep || n.sit || dd > 9 ? 0 : Math.max(-0.5, Math.min(0.7, Math.atan2(this.camera.position.y - alto, Math.max(0.8, Math.hypot(this.camera.position.x - n.x, this.camera.position.z - n.z)))));
+        n.sguardo = (n.sguardo ?? 0) + (su - (n.sguardo ?? 0)) * Math.min(1, dt * 6);
+        n.rig.insu = DRITTA + n.sguardo;
         // guarda l'eroe quando gli passa vicino: un attimo di sorpresa, poi la faccia del suo carattere
         const visto = dd < 5.5 && !n.sit;
         if (visto && !vs.guarda && dd < 3.5) (vs.lampo = n.id === 'cecilia' ? 'sorriso' : 'sorpresa'), (vs.lampoT = n.id === 'cecilia' ? 1.6 : 0.45);
-        if (dd < 7) sguardo(vs, n.x, n.z, hx, hz, n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0));
+        if (dd < 7) sguardo(vs, n.x, n.z, hx, hz, n.rig.root.rotation.y + (n.rig.head?.rotation.y ?? 0), 0);
         else vs.guarda = null;
         const notte = this.night > 0.8;
         const car = CARATTERE[n.id];
@@ -1957,7 +2008,7 @@ export class GameView {
     if (best) sguardo(vs, u.x, u.z, best.x, best.z, rig.root.rotation.y, u.kind === 'eroe' && best.boss ? 0.6 : u.boss ? -0.7 : 0);
     else vs.guarda = null;
     if (u.kind !== 'eroe') return;
-    rig.insu = ALZA;
+    rig.insu = DRITTA;
     const k = u.hp / u.maxHp;
     vs.stanco = k < 0.35 ? 1 - k / 0.35 : 0;
     vs.umore = k < 0.3 ? 'stanca' : best && bd < 36 ? 'severa' : 'neutra';
@@ -2085,6 +2136,8 @@ export class GameView {
   /** cose sparse nella valle (carichi, panchine, stranezze): spariscono quando si entra in una casa */
   readonly sparsi = new THREE.Group();
   /** corpi degli abitanti: si fanno una volta e si riusano ogni volta che si torna nel mondo */
+  /** vero mentre va una scena (lo dice src/prima) */
+  scenaAttiva: (() => boolean) | null = null;
   private corpiNpc = new Map<string, Rig>();
   corpoNpc(id: string): Rig {
     let rig = this.corpiNpc.get(id);
@@ -4250,7 +4303,14 @@ export class GameView {
     }
     if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
     this.poseHook?.(u, rig, dt);
-    if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
+    // nelle scene il gatto non passa davanti alla camera
+    if (u.kind === 'compagno') {
+      const via = !!this.scenaAttiva?.() && Math.hypot(this.camera.position.x - rig.root.position.x, this.camera.position.z - rig.root.position.z) < 3.2;
+      if (via) rig.root.visible = false;
+      else if (rig.root.userData.viaScena) rig.root.visible = true;
+      rig.root.userData.viaScena = via;
+    }
+    if (u.defId === BARRU || u.defId === 'boss-voce') animateBarru(rig, u, this.time, frozen ? 0 : dt);
     else if (u.kind === 'eroe') animaEroe(rig, u.moving);
     if (scena.attiva) scena.posa(u, rig, this.time);
     if (u.cast) {

@@ -89,4 +89,51 @@ export function arrivo(id: string, nome: string, sotto: string): Scena {
     ],
   };
 }
-export const TUTTE = () => [RISVEGLIO, ingresso({ title: 'X', epithet: 'Y', line: 'Z', color: '#fff' }), MORTE_BOSS, SUPREMA, FINALE, luogo('prova', 3), arrivo('valchiara', 'X', 'Y'), ...['boss-cavaliere', 'boss-golem', 'boss-ragno', 'boss-troll'].map((id) => ingresso({ id, title: 'X', epithet: 'Y', line: 'Z', color: '#fff' }))];
+/** Dentro il ricordo: Barrù al Cerchio, quando dice «Prendi me». `meta` è il centro delle pietre. */
+export const PATTO: Scena = {
+  id: 'patto', bande: true, fine: 'meta',
+  inq: [
+    { id: 'nebbia-chiusa', vista: 'prima', dur: 3.4, posa: 'arma', voce: '«Non puoi portarli via tutti», dice la Nebbia. «Hai solo due mani.»', fov: [66, 58], sguardo: { yaw: [0.5, 0], pitch: [0.2, 0.12] }, colpi: [[0, 'silenzio'], [0.4, 'cuore'], [2, 'cuore']] },
+    { id: 'ginocchio', vista: 'terza', dur: 3.8, posa: 'riprende-fiato', voce: '«Allora fammele più grandi. Prendi me.»', fov: [46, 40], cam: [E(2.4, 1.2, 0.6), E(1.9, 1.25, 0.8)], mira: [E(0, 0.95, 0), E(0, 1.1, 0)], colpi: [[0.4, 'respiro'], [2.4, 'tamburo']] },
+    { id: 'cresce', vista: 'cinema', dur: 3.4, posa: 'suprema', curva: 'esce', fov: [44, 66], giro: { di: 'eroe', da: 150, a: 200, r: [2.4, 6.5], y: [0.3, 0.5] }, mira: [E(0, 1.1, 0), E(0, 2.4, 0)], colpi: [[0.1, 'incanto'], [0.5, 'braci'], [1.2, 'scricchiolio'], [2, 'braci'], [2.7, 'scossa']] },
+  ],
+};
+export const FINE_RICORDO: Scena = {
+  id: 'fine-ricordo', bande: true, fine: 'dovera',
+  inq: [
+    { id: 'mani', vista: 'prima', dur: 4.6, posa: 'guarda-mani', voce: 'Gridavano. Pensavo fosse per la Nebbia.', fov: [64, 58], sguardo: { yaw: [0, 0.04], pitch: [0.1, -0.5], giu: [0, 0.1], rollio: [0, 0] }, colpi: [[0, 'silenzio'], [0.6, 'cuore'], [2.2, 'cuore'], [3.8, 'cuore']] },
+    { id: 'rientra', vista: 'prima', dur: 2.6, posa: 'arma', voce: '«Apri gli occhi, Barrù. Sono Isotta. È passato.»', sguardo: { yaw: [0, 0], pitch: [-0.4, 0] }, colpi: [[0.3, 'respiro'], [0.8, 'campana']] },
+  ],
+};
+/** La sera da Berta: gli occhi si chiudono, e quando si riaprono sono troppo in alto. */
+export const SONNO: Scena = {
+  id: 'sonno', bande: true, fine: 'meta',
+  inq: [
+    { id: 'letto', vista: 'prima', dur: 3.6, posa: 'arma', voce: 'Solo cinque minuti. Il cuscino sa di lavanda.', fov: [66, 60], sguardo: { yaw: [0, 0], pitch: [0.2, -0.3], giu: [0.2, 0.9], rollio: [0, 0.2] }, colpi: [[0.3, 'respiro'], [2, 'cuore']] },
+    { id: 'voce-dentro', vista: 'prima', dur: 3.6, posa: 'a-terra', voce: '«Dormi, dormi. Le gambe le muovo io.»', fov: [60, 72], sguardo: { yaw: [0, 0], pitch: [0.9, 0.05], giu: [1, 0.4], rollio: [0.2, 0] }, colpi: [[0, 'silenzio'], [0.8, 'cuore'], [1.8, 'scricchiolio'], [2.9, 'passo-pesante']] },
+  ],
+};
+/** L'alba dopo il disastro. `meta` è la piazza di Tollo. */
+export const ALBA: Scena = {
+  id: 'alba', bande: true, fine: 'meta',
+  inq: [
+    { id: 'terra', vista: 'prima', dur: 4, posa: 'a-terra', voce: 'Travi. Odore di polvere. Nessuno che gridi.', fov: [60, 68], sguardo: { yaw: [0.3, 0], pitch: [0.9, 0.3], giu: [1.1, 0.9], rollio: [0.25, 0.05] }, colpi: [[0, 'silenzio'], [0.6, 'cuore'], [2.2, 'corvo']] },
+    { id: 'paese-rotto', vista: 'cinema', dur: 6, posa: 'guarda-lontano', curva: 'morbida', fov: [58, 50], cam: [M(7, 8, -17), M(-5, 12, -21)], mira: [M(0, 1, 0), M(0, 1, 0)], titolo: { sopra: 'L’alba dopo', testo: 'Tollo', sotto: 'Cinque case. Nessun morto. Tutti ti hanno visto.', colore: '#c8d4e4' }, colpi: [[0.4, 'campana'], [3, 'campana']] },
+    { id: 'capisce', vista: 'terza', dur: 3.6, posa: 'riprende-fiato', voce: 'Stavolta non c’era nessuno da salvare.', fov: [44, 38], cam: [E(2.3, 1.2, 0.5), E(1.9, 1.25, 0.6)], mira: [E(0, 0.95, 0), E(0, 1.05, 0)], colpi: [[0.5, 'respiro']] },
+    { id: 'rientra', vista: 'prima', dur: 1.6, posa: 'arma', sguardo: { yaw: [0, 0], pitch: [-0.3, 0] } },
+  ],
+};
+/** La risposta alla Voce. `meta` è il Cerchio. */
+export function risposta(quale: 'tieni' | 'libera'): Scena {
+  const tieni = quale === 'tieni';
+  return {
+    id: `risposta-${quale}`, bande: true, fine: 'meta',
+    inq: [
+      { id: 'domanda', vista: 'prima', dur: 4, posa: 'arma', voce: tieni ? '«Resta. Ma comando io.»' : '«Vattene. E dimenticami.»', fov: [64, 54], sguardo: { yaw: [0, 0], pitch: [0.1, 0.02] }, colpi: [[0, 'silenzio'], [1, 'cuore'], [2.6, 'cuore']] },
+      { id: 'cerchio', vista: 'cinema', dur: 5.4, posa: tieni ? 'suprema' : 'riprende-fiato', curva: 'morbida', fov: [46, 58], giro: { di: 'eroe', da: 30, a: 190, r: [3.2, 7], y: [1, 4.5] }, mira: [E(0, 1.1, 0), E(0, 1.4, 0)], voce: tieni ? '«Allora siamo in due», dice la Voce. «Come sempre.»' : '«Mi avevano sempre detto: prendi. Mai: vai.»', colpi: [[0.2, 'incanto'], [1.4, 'braci'], [3, tieni ? 'scossa' : 'braci']] },
+      { id: 'valle', vista: 'cinema', dur: 7, posa: 'guarda-lontano', curva: 'morbida', fov: [48, 60], cam: [E(1.2, 1.9, -2.8), E(3, 12, -16)], mira: [E(0, 1.3, 3), E(0, 1.5, 7)], titolo: { sopra: tieni ? 'Il Gigante della valle' : 'La valle senza nebbia', testo: 'Barrù', sotto: tieni ? 'Grande quanto serve, quando serve' : 'Piccolo quanto basta', colore: tieni ? '#c8dcff' : '#ffe2a0' }, colpi: [[0.1, 'arrivo'], [0.8, 'campana'], [2.6, 'campana'], [4.4, 'campana']] },
+      { id: 'rientra', vista: 'prima', dur: 2.6, posa: 'arma', voce: 'Ines aspetta. E qualcuno deve pur dire il suo nome.', sguardo: { yaw: [0, 0], pitch: [0.02, 0] }, colpi: [[0.3, 'respiro']] },
+    ],
+  };
+}
+export const TUTTE = () => [PATTO, FINE_RICORDO, SONNO, ALBA, risposta('tieni'), risposta('libera'), RISVEGLIO, ingresso({ title: 'X', epithet: 'Y', line: 'Z', color: '#fff' }), MORTE_BOSS, SUPREMA, FINALE, luogo('prova', 3), arrivo('valchiara', 'X', 'Y'), ...['boss-cavaliere', 'boss-golem', 'boss-ragno', 'boss-troll'].map((id) => ingresso({ id, title: 'X', epithet: 'Y', line: 'Z', color: '#fff' }))];

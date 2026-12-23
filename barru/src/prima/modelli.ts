@@ -19,6 +19,20 @@ export function carico(t: Carico): THREE.Group {
     for (let i = 0; i < 4; i++) g.add(at(k.mesh(blocco(0.13, 0.03, 0.56, 0.008), i % 2 ? '#94693d' : '#7d5731'), -0.21 + i * 0.14, 0.585, 0));
     return g;
   }
+  if (t === 'legna') {
+    // tre travi legate: una sopra, due sotto, la corda in due punti
+    for (const [x, y, q] of [[-0.13, 0.1, 0], [0.13, 0.1, 0.03], [0, 0.29, -0.02]] as const) {
+      const b = k.loft([{ p: [0, 0, -0.62], w: 0.1, d: 0.095, n: 3 }, { p: [0, 0.01, 0], w: 0.112, d: 0.1, n: 3 }, { p: [0, 0, 0.62], w: 0.1, d: 0.095, n: 3 }], q ? '#8a6238' : '#74502d', undefined, { seg: 8 });
+      g.add(at(b, x, y, 0, 0, q, 0));
+      for (const z of [-0.62, 0.62]) g.add(at(k.cyl(0.07, 0.07, 0.02, '#c49a62'), x, y, z, Math.PI / 2));
+    }
+    for (const z of [-0.3, 0.3]) g.add(at(k.mesh(tornito([[0.255, -0.025], [0.275, 0], [0.255, 0.025]], 12), '#c8b080'), 0, 0.17, z, Math.PI / 2));
+    return g;
+  }
+  if (t === 'pietre') {
+    for (const [x, y, z, r, c] of [[-0.17, 0.13, 0.08, 0.19, '#8a8478'], [0.18, 0.12, 0.06, 0.18, '#7a756a'], [0.01, 0.12, -0.19, 0.17, '#948d80'], [0.02, 0.32, 0.01, 0.16, '#827c70']] as const) g.add(at(k.mesh(masso(Math.round(r * 100), r, r * 0.8, r), c), x, y, z, x, r * 9, z));
+    return g;
+  }
   const r = t === 'botte' ? 0.36 : 0.29, h = t === 'botte' ? 0.92 : 0.74, legno = t === 'botte' ? ['#6e3f22', '#7c4a2a'] : ['#8d6034', '#9c6f40'];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2, d = new THREE.Group();
@@ -211,5 +225,104 @@ export function arcoViaggio(luci: THREE.Object3D[], gira: THREE.Object3D[]) {
   at(al, 0, 1.35, 0);
   g.add(al);
   void glowMat;
+  return g;
+}
+
+/** Braciere di ferro su tre piedi: la fiamma la mette chi lo accende. */
+export function braciere() {
+  const k = new Kit(), g = new THREE.Group();
+  g.add(k.mesh(tornito([[0, 0.62], [0.16, 0.64], [0.3, 0.76], [0.35, 0.92], [0.39, 0.95], [0.37, 0.98], [0.3, 0.93], [0.2, 0.82], [0, 0.8]], 16), '#3a332e'));
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * 6.283, s = Math.sin(a), c = Math.cos(a);
+    g.add(k.loft([{ p: [s * 0.36, 0, c * 0.36], w: 0.035, d: 0.035 }, { p: [s * 0.2, 0.34, c * 0.2], w: 0.026, d: 0.026 }, { p: [s * 0.27, 0.8, c * 0.27], w: 0.034, d: 0.034 }], '#2e2824', undefined, { seg: 7 }));
+  }
+  for (let i = 0; i < 6; i++) g.add(at(k.mesh(masso(i + 31, 0.1, 0.07, 0.09), i % 2 ? '#2a201a' : '#4a2a1c'), Math.sin(i * 1.05) * 0.16, 0.88, Math.cos(i * 1.05) * 0.16));
+  return g;
+}
+/** La catasta in piazza: travi o pietre, da cui ne prendi una alla volta. */
+export function catasta(t: 'legna' | 'pietre') {
+  const g = new THREE.Group();
+  for (const [x, y, z, r] of t === 'legna' ? [[-0.55, 0, 0, 0.03], [0.05, 0, 0.05, -0.04], [0.62, 0, 0, 0.02], [-0.24, 0.36, 0, 0], [0.34, 0.36, 0.04, 0.05]] : [[-0.5, 0, 0, 0.4], [0.35, 0, 0.1, 2], [-0.05, 0, 0.55, 1.1], [-0.08, 0.3, 0.12, 2.7]]) g.add(at(carico(t), x, y, z, 0, r, 0));
+  return g;
+}
+/** La statua di Ines: una donna enorme in ginocchio, le mani a coppa, il viso consumato. */
+export function statua() {
+  const g = new THREE.Group(), k = new Kit(), P = '#8d8f92', Q = '#7c7e82', M = '#5f7046';
+  g.add(at(k.mesh(tornito([[0, 0], [1.25, 0], [1.2, 0.16], [1.08, 0.2], [1.04, 0.42], [0, 0.42]], 10), '#6a665d'), 0, 0, 0));
+  // la veste che si allarga sulle ginocchia, il busto, le spalle
+  g.add(k.loft([{ p: [0, 0.4, 0.12], w: 0.86, d: 0.92, n: 3 }, { p: [0, 0.72, 0.1], w: 0.78, d: 0.84, n: 3 }, { p: [0, 1.05, -0.08], w: 0.52, d: 0.46 }, { p: [0, 1.5, -0.1], w: 0.43, d: 0.32 }, { p: [0, 1.95, -0.06], w: 0.56, d: 0.33 }, { p: [0, 2.14, -0.04], w: 0.42, d: 0.26 }, { p: [0, 2.28, -0.01], w: 0.16, d: 0.15 }], P, undefined, { seg: 14 }));
+  // la testa china, liscia; il velo le scende sulla schiena
+  g.add(k.loft([{ p: [0, 2.24, 0.02], w: 0.13, d: 0.13 }, { p: [0, 2.4, 0.09], w: 0.2, d: 0.22 }, { p: [0, 2.62, 0.12], w: 0.24, d: 0.255 }, { p: [0, 2.82, 0.07], w: 0.18, d: 0.2 }, { p: [0, 2.9, 0.04], w: 0.05, d: 0.06 }], '#a2a4a6', undefined, { seg: 14 }));
+  g.add(k.loft([{ p: [0, 2.94, 0], w: 0.12, d: 0.13 }, { p: [0, 2.74, -0.05], w: 0.29, d: 0.25 }, { p: [0, 2.4, -0.13], w: 0.32, d: 0.2 }, { p: [0, 1.9, -0.26], w: 0.46, d: 0.16 }, { p: [0, 1.2, -0.38], w: 0.5, d: 0.13 }, { p: [0, 0.6, -0.55], w: 0.62, d: 0.14 }], Q, undefined, { seg: 13 }));
+  for (const s of [-1, 1]) {
+    g.add(k.loft([{ p: [s * 0.5, 1.98, -0.04], w: 0.17 }, { p: [s * 0.62, 1.6, 0.08], w: 0.15 }, { p: [s * 0.54, 1.3, 0.3], w: 0.135 }, { p: [s * 0.3, 1.24, 0.66], w: 0.105 }, { p: [s * 0.15, 1.27, 0.84], w: 0.085 }], P, undefined, { seg: 10 }));
+    // una mano a coppa: palmo e quattro dita che salgono
+    g.add(k.loft([{ p: [s * 0.15, 1.27, 0.82], w: 0.085, d: 0.05 }, { p: [s * 0.1, 1.25, 0.98], w: 0.12, d: 0.045 }, { p: [s * 0.08, 1.29, 1.1], w: 0.1, d: 0.035 }], P, undefined, { seg: 9 }));
+    for (let i = 0; i < 4; i++) g.add(k.loft([{ p: [s * (0.02 + i * 0.05), 1.28, 1.07], w: 0.026 }, { p: [s * (0.02 + i * 0.053), 1.34, 1.16 - i * 0.015], w: 0.025 }, { p: [s * (0.02 + i * 0.05), 1.42, 1.17 - i * 0.02], w: 0.014 }], P, undefined, { seg: 7 }));
+  }
+  for (const [i, x, y, z, w] of [[1, -0.6, 0.5, 0.7, 0.36], [2, 0.7, 0.44, 0.5, 0.28], [3, 0.2, 2.1, -0.32, 0.22]] as const) g.add(at(k.mesh(masso(i + 50, w, 0.07, w * 0.7), M), x, y, z));
+  return g;
+}
+/** Il letto fatto con le travi di una stalla, e dieci coperte cucite insieme. */
+export function lettone() {
+  const g = new THREE.Group(), k = new Kit(), L = ['#6b4a2c', '#7c5733', '#5b3e24'], C = ['#8a5a4a', '#5a6f86', '#a08a58', '#6d7f5a', '#7a5a78', '#a87a4a', '#52687a', '#8f6a5a', '#6f7a4e', '#94806a'];
+  for (const s of [-1, 1]) {
+    g.add(at(k.mesh(blocco(0.26, 0.34, 6.2, 0.04), L[0]), s * 1.35, 0.42, 0));
+    for (const z of [-3, 3]) g.add(at(k.mesh(blocco(0.34, z < 0 ? 1.7 : 1.05, 0.34, 0.05), L[2]), s * 1.35, z < 0 ? 0.85 : 0.52, z));
+  }
+  for (let i = 0; i < 4; i++) g.add(at(k.mesh(blocco(2.6, 0.24, 0.14, 0.03), L[i % 3]), 0, 0.62 + i * 0.27, -3, 0, 0, (i % 2 ? 1 : -1) * 0.012));
+  for (let i = 0; i < 2; i++) g.add(at(k.mesh(blocco(2.6, 0.24, 0.14, 0.03), L[i]), 0, 0.5 + i * 0.27, 3));
+  g.add(k.loft([{ p: [0, 0.52, -2.85], w: 1.2, d: 0.13, n: 5 }, { p: [0, 0.6, 0], w: 1.24, d: 0.17, n: 5 }, { p: [0, 0.52, 2.85], w: 1.2, d: 0.13, n: 5 }], '#cbbf9f', undefined, { seg: 14 }));
+  // le coperte: dieci pezze diverse, un po' storte
+  for (let i = 0; i < 10; i++) g.add(at(k.mesh(blocco(1.27, 0.1, 0.9, 0.04), C[i]), (i % 2 ? 0.63 : -0.63), 0.75 + (i % 3) * 0.012, -1 + Math.floor(i / 2) * 0.88, 0, ((i * 7) % 5 - 2) * 0.012, 0));
+  g.add(at(k.loft([{ p: [-0.8, 0, 0], w: 0.12, d: 0.1 }, { p: [-0.4, 0.03, 0], w: 0.34, d: 0.17 }, { p: [0.4, 0.03, 0], w: 0.34, d: 0.17 }, { p: [0.8, 0, 0], w: 0.12, d: 0.1 }], '#ddd3bb', undefined, { seg: 12 }), 0, 0.82, -2.25));
+  return g;
+}
+/** Un muro di nomi raschiati: in fondo se ne legge uno. Oppure la lavagna di Fontescura. */
+export function scritta(tipo: 'muro' | 'lavagna') {
+  const g = new THREE.Group(), k = new Kit(), muro = tipo === 'muro', c = document.createElement('canvas');
+  c.width = 512;
+  c.height = muro ? 300 : 280;
+  const x = c.getContext('2d')!;
+  x.fillStyle = muro ? '#8b867b' : '#25332c';
+  x.fillRect(0, 0, 512, c.height);
+  let s = 7;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  if (muro) {
+    for (let i = 0; i < 900; i++) (x.fillStyle = r() > 0.5 ? '#968f8233' : '#6f6a6033'), x.fillRect(r() * 512, r() * 300, 4 + r() * 16, 2 + r() * 5);
+    for (let q = 0; q < 6; q++) for (let n = 0; n < 11; n++) {
+      const X = 26 + q * 80, Y = 28 + n * 21;
+      x.strokeStyle = '#5b554b';
+      x.lineWidth = 2;
+      x.beginPath();
+      for (let j = 0; j < 9; j++) x.lineTo(X + j * 6, Y + (r() - 0.5) * 9);
+      x.stroke();
+      x.strokeStyle = '#a8a193';
+      for (let j = 0; j < 5; j++) x.beginPath(), x.moveTo(X - 6 + r() * 18, Y - 7 + r() * 12), x.lineTo(X + 34 + r() * 26, Y - 7 + r() * 12), x.stroke();
+    }
+    x.fillStyle = '#17130f';
+    x.font = 'bold 38px Georgia, serif';
+    x.textAlign = 'center';
+    x.fillText('INES', 256, 288);
+  } else {
+    x.fillStyle = '#ffffff10';
+    for (let i = 0; i < 60; i++) x.fillRect(r() * 512, r() * 280, 50 + r() * 90, 5);
+    x.fillStyle = '#e8ece4';
+    x.font = 'italic 34px Georgia, serif';
+    x.textAlign = 'center';
+    ['Non sei il primo.', 'Chiedi a chi manca.'].forEach((t, i) => x.fillText(t, 256, 120 + i * 58));
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const W = muro ? 3 : 2, H = muro ? 1.75 : 1.1, Y = muro ? 1.1 : 1.35, m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }));
+  if (muro) {
+    for (let i = 0; i < 4; i++) g.add(at(k.mesh(masso(i + 70, 0.5, 0.28, 0.36), '#746f66'), -1.5 + i, 0.12, 0.05));
+    g.add(at(k.mesh(blocco(3.3, 2.05, 0.36, 0.06), '#7d786e'), 0, 1.05, 0), at(m, 0, Y, 0.195));
+    for (let i = 0; i < 5; i++) g.add(at(k.mesh(masso(i + 80, 0.42, 0.2, 0.3), i % 2 ? '#8a857a' : '#6b665d'), -1.35 + i * 0.68, 2.1, 0, 0, i));
+  } else {
+    g.add(at(k.mesh(blocco(2.2, 1.3, 0.09, 0.03), '#6b4a2c'), 0, Y, 0), at(m, 0, Y, 0.052));
+    for (const q of [-1, 1]) g.add(k.loft([{ p: [q * 1.05, 0, 0.3], w: 0.045 }, { p: [q * 0.95, 2.1, -0.05], w: 0.035 }], '#5b3e24', undefined, { seg: 6 }), k.loft([{ p: [q * 0.95, 0, -0.6], w: 0.04 }, { p: [q * 0.95, 1.8, -0.06], w: 0.03 }], '#5b3e24', undefined, { seg: 6 }));
+    g.add(at(k.mesh(blocco(2, 0.05, 0.14, 0.015), '#7c5733'), 0, 0.74, 0.08));
+  }
   return g;
 }

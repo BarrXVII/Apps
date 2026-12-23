@@ -18,6 +18,9 @@ import { occhi } from './occhi';
 import { scena } from './scena';
 import { Trasporto, NOME, type Cosa } from './trasporto';
 import type { Scena } from './regia';
+import type { Secondo } from './secondo';
+import { muta } from './fama';
+import { regionOf } from '../game/overworld';
 
 export interface VitaHost {
   profile: Profile;
@@ -32,6 +35,8 @@ export interface VitaHost {
   arma(id: string): void;
   salva(): void;
   compagno(): void;
+  /** il secondo atto (gesti, posti e mete in più) */
+  due(): Secondo;
 }
 interface Atto { label: string; name: string; kind: string; fai(w: World): void }
 interface Punto { x: number; z: number; r: number; atto(): Omit<Atto, 'fai'> | null; fai(w: World): void }
@@ -88,6 +93,8 @@ export class Vita {
     this.carichi = new Trasporto({
       view: host.view, map: host.map,
       rotto: (c) => {
+        const b = BORGHI.find((q) => Math.hypot(q.x - c.x, q.y - c.z) < q.r + 3);
+        if (b) muta(host.profile, b.id, -3);
         if (c.casa) this.respawn.push({ tipo: c.tipo, x: c.casa[0], z: c.casa[1], t: 90 });
         if (Math.random() < 0.3) this.trova(gingillo(Math.random));
       },
@@ -261,7 +268,7 @@ export class Vita {
     }
   }
   private posato(c: Cosa) {
-    if (!c.missione) return;
+    if (!c.missione) return void this.host.due().posato(c);
     const v = this.passiPorta().find(({ q }) => c.missione!.startsWith(q.id + ':'));
     const a = v && this.host.luogo(v.s.a);
     if (!v || !a || Math.hypot(a.x - c.x, a.z - c.z) > 4.6) return;
@@ -271,12 +278,15 @@ export class Vita {
     m.casa = undefined;
     this.host.view.polvere(c.x, c.z, 0.7, 12);
     this.conta('carichi');
+    muta(this.host.profile, regionOf(this.host.map, c.x, c.z), 4);
     play('campana');
     avanza(this.host.profile, v.q);
     this.host.news([v.q]);
   }
   /** Dove va la freccia per i passi che questo modulo conosce. */
   meta(s: Passo): { x: number; z: number } | null | undefined {
+    const due = this.host.due().meta(s);
+    if (due !== undefined) return due;
     if (s.k === 'porta') {
       if (this.carichi.mano?.missione) return this.host.luogo(s.a);
       const u = this.host.world()?.hero, l = this.carichi.cose.filter((c) => c.missione);
@@ -299,6 +309,8 @@ export class Vita {
   /** Dove sta adesso un abitante, se non è al suo posto. */
   posto(id: string): { x: number; z: number; face: number; moving: boolean } | null {
     const o = this.scorta;
+    const due = o?.npc === id ? null : this.host.due().posto(id);
+    if (due) return due;
     if (o?.npc === id) return { x: o.x, z: o.z, face: o.face, moving: o.muove };
     const a = this.arrivati.get(id);
     return a ? { ...a, moving: false } : null;
@@ -421,11 +433,14 @@ export class Vita {
       }
       const c = C.vicina(w);
       if (c && Math.hypot(c.x - u.x, c.z - u.z) < bd) (bd = Math.hypot(c.x - u.x, c.z - u.z)), this.ora = { label: 'Afferra', name: NOME[c.tipo], kind: 'carico', fai: () => C.prendi(c) };
+      const g = this.host.due().gesto(w);
+      if (g && g.d < bd) (bd = g.d), (this.ora = g);
       if (this.ora) this.vicinoA = bd;
     }
     if ((this.tick0 -= dt) > 0) return;
     this.tick0 = 0.4;
     this.sincronizza();
+    this.host.due().controlla();
     // Ares: quando gli tendi la mano, resta
     const p = this.host.profile;
     if (!p.ares && (conPasso(p, (s) => s.k === 'evento' && s.tipo === 'accarezza').length || p.quests.cenere?.s === 'fatta' || p.quests.cenere?.s === 'pronta')) {

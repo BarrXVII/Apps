@@ -141,6 +141,8 @@ export interface PetState {
   name: string;
   acc?: string;
   lvl: number;
+  /** il nemico indicato con un segno */
+  ordine?: number;
   /** secondi (interi) di riposo dopo essere stato abbattuto */
   rest: number;
   /** secondi di coccole (si siede e fa le fusa) */
@@ -661,6 +663,12 @@ function teleport(w: World, u: Unit, leader: Unit, d: PetDef) {
 
 /** Il nemico da attaccare: solo quelli già in battaglia vicino all'eroe (non sveglia i campi). */
 function pickFoe(w: World, u: Unit, leader: Unit, m: Mem): Unit | null {
+  // mandato con un segno: va anche lontano, finché il bersaglio è in piedi
+  if (u.pet?.ordine !== undefined) {
+    const t = w.units.find((o) => o.id === u.pet!.ordine);
+    if (t && !t.dead && t.team === 'mostri' && dist(t.x, t.z, leader.x, leader.z) < 18) return (t.awake = true), t;
+    delete u.pet.ordine;
+  }
   if (m.tgt >= 0) {
     const t = w.units.find((o) => o.id === m.tgt);
     if (t && !t.dead && t.team === 'mostri' && t.awake && dist(t.x, t.z, leader.x, leader.z) < 8) return t;
@@ -760,6 +768,20 @@ function strike(w: World, u: Unit, d: PetDef, m: Mem) {
         w.damage(u, o, u.atk * 0.45, { fromHit: true, color: '#6ad0ff' });
         if (!o.dead) api.burn(o, 2, u.atk * 0.15);
       });
+      // crescendo impara: dal secondo livello stordisce col ruggito, dal terzo la fiammata si allarga
+      if ((u.pet?.lvl ?? 1) >= 2 && api.rand() < 0.22) {
+        w.events.push({ k: 'testo', x: u.x, z: u.z, text: 'ROOOAR!', color: '#7fd0ff' }, { k: 'suono', s: 'ruggito' });
+        if (!t.dead && !t.boss) api.stun(t, 1.1);
+        around(w, t, 3, (o) => void (o.boss || api.stun(o, 0.9)));
+      }
+      if (((u.pet?.lvl ?? 1) >= 3 && api.rand() < 0.3) || u.pet?.ordine === t.id) {
+        w.events.push({ k: 'boom', x: t.x, z: t.z, r: 2.4, color: '#4aa8ff' });
+        if (!t.dead) w.damage(u, t, u.atk * 0.8, { fromHit: true, color: '#6ad0ff' });
+        around(w, t, 2.6, (o) => {
+          w.damage(u, o, u.atk * 0.8, { fromHit: true, color: '#6ad0ff' });
+          if (!o.dead) api.burn(o, 3, u.atk * 0.2);
+        });
+      }
       fx(1.1 + 0.4 * E);
       break;
     case 'ratto':

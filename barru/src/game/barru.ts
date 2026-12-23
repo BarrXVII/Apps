@@ -271,11 +271,16 @@ export const PHASE_LINES: Record<1 | 2 | 3, string> = {
 };
 
 /** Le provocazioni del gesto "ma che vuoi?" (una a caso prima dei colpi forti). */
+/** La Voce parla con la bocca di Barrù, ma non dice le stesse cose. */
+const VOCE_FASI: Record<1 | 2 | 3, string> = { 1: 'Finalmente fuori.', 2: 'Sono te. Dove credi di colpire?', 3: 'SENZA DI ME SEI PICCOLO!' };
+const VOCE_DETTI = ['Hai ragione tu.', 'Lo volevi anche tu.', 'Dormi, dai.', 'Prendi me, dicevi.', 'Piano, li svegli.'];
+
 export const TAUNTS = ['Ma che vuoi?', 'Ma che stai a fa’?', 'Eh? Eh?!', 'Ma dove vai?', 'Ma va’ là!'];
 
 type ZoneIn = Partial<Zone> & Pick<Zone, 'kind' | 'x' | 'z' | 'r'>;
 
 export interface BarruCtx {
+  voce?: boolean;
   atk: number;
   u: { id: number; x: number; z: number; hp: number; maxHp: number; dirX: number; dirZ: number; face: number; state: string; stateT: number };
   t: { x: number; z: number };
@@ -311,7 +316,7 @@ export function barruSpecial(c: BarruCtx): void {
   const ph = barruPhase(u.hp, u.maxHp);
   if (seen.get(u.id) !== ph) {
     seen.set(u.id, ph);
-    c.text(PHASE_LINES[ph], ph === 1 ? MIST : EYES);
+    c.text((c.voce ? VOCE_FASI : PHASE_LINES)[ph], ph === 1 ? MIST : EYES);
     c.shake(0.45 + ph * 0.1);
     c.fx('fase', ph);
     // ogni fase si apre con un'onda di nebbia avvisata attorno a lui
@@ -321,7 +326,7 @@ export function barruSpecial(c: BarruCtx): void {
     u.stateT = 1.2;
     return;
   }
-  const taunt = TAUNTS[Math.floor(rng.next() * TAUNTS.length)];
+  const detti = c.voce ? VOCE_DETTI : TAUNTS, taunt = detti[Math.floor(rng.next() * detti.length)];
   if (ph === 1) {
     if (c.move === 0) {
       // il gesto, poi il pestone: un'onda tutto attorno (scappa fuori dal cerchio)
@@ -340,7 +345,7 @@ export function barruSpecial(c: BarruCtx): void {
         const d = 0.8 + i * 1.25;
         c.zone({ kind: 'esplosione', x: u.x + u.dirX * d, z: u.z + u.dirZ * d, r: 1.15, delay: 0.85 + i * 0.11, t: 0.05, dmg: atk * 1.15, once: true, color: MIST, style: 'vento' });
       }
-      c.text('Via di qua!', MIST);
+      c.text(c.voce ? 'Fammi posto.' : 'Via di qua!', MIST);
     }
     return;
   }
@@ -361,7 +366,7 @@ export function barruSpecial(c: BarruCtx): void {
       // banchi di nebbia che rallentano, e gli spettri della nebbia che escono dal fumo
       for (let i = 0; i < 3; i++) c.zone({ kind: 'ragnatela', x: t.x + rng.range(-2.6, 2.6), z: t.z + rng.range(-2.6, 2.6), r: 1.8, delay: 0.7, t: 5, tick: 0.3, slow: 0.5, dmg: atk * 0.12, color: MIST, style: 'spettro' });
       c.minion('fantasma', c.enraged ? 3 : 2);
-      c.text('Nebbia, prendili!', EYES);
+      c.text(c.voce ? 'Vieni, nebbia.' : 'Nebbia, prendili!', EYES);
     }
     return;
   }
@@ -373,7 +378,7 @@ export function barruSpecial(c: BarruCtx): void {
     u.face = Math.atan2(t.x - u.x, t.z - u.z);
     u.dirX = t.x;
     u.dirZ = t.z;
-    c.text('Eccomi!', EYES);
+    c.text(c.voce ? 'Dietro di te.' : 'Eccomi!', EYES);
     c.zone({ kind: 'salto', x: t.x, z: t.z, r: 2.6, delay: 1.3, t: 0.05, dmg: atk * 2, stun: 0.6, once: true, color: EYES, style: 'roccia' });
     for (let k = 1; k <= 2; k++) c.zone({ kind: 'onda', x: t.x, z: t.z, r: 2.6 + k * 1.5, delay: 1.3 + k * 0.4, t: 0.05, dmg: atk * 0.9, once: true, color: MIST, style: 'vento' });
   } else {

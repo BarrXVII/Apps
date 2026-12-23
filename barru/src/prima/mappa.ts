@@ -173,6 +173,7 @@ export const NOTE_BORGHI: Record<string, string> = {
   cadelponte: 'Chi va a nord passa di qui. Il ponte è l’unica cosa che la Nebbia non ha voluto.',
   santacroce: 'Il camposanto è più grande del paese. Il tuo maestro è rimasto a guardia.',
   borgobrace: 'È bruciato in una notte. I segni del fuoco vanno da fuori verso dentro.',
+  malanome: 'Duecentosei nomi raschiati da un muro. Uno, qualcuno lo riscrive ogni mattina.',
   fontescura: 'La scuola aveva ventidue banchi. Il più lontano dei borghi, e il più zitto.',
 };
 export const nomeBorgo = (id: string) => REGIONS[id as keyof typeof REGIONS]?.name ?? id;

@@ -103,6 +103,8 @@ export interface Unit {
   castAnim: number;
   hitFlash: number;
   scale: number;
+  /** da Gigante: quanto è alto (prima/secondo.ts) */
+  grande?: number;
   // Eroe
   slot: number;
   hitCount: number;
@@ -3156,7 +3158,7 @@ export class World {
       }
       u.buffs = u.buffs.filter((b) => b.t > 0);
     }
-    u.scale = this.hasBuff(u, (b) => b.giant) ? 1.6 : u.small ? 0.62 : 1;
+    u.scale = u.grande ?? (this.hasBuff(u, (b) => b.giant) ? 1.6 : u.small ? 0.62 : 1);
     if (u.life !== Infinity) {
       u.life -= dt;
       if (u.life <= 0) {
@@ -3956,8 +3958,9 @@ export class World {
         this.shoot(u, kind, Math.sin(a), Math.cos(a), speed, atk * k, { r: 0.3, life: 2.2, color });
       }
     };
-    if (def.id === BARRU) {
+    if (def.id === BARRU || def.id === 'boss-voce') {
       barruSpecial({
+        voce: def.id === 'boss-voce',
         atk,
         u,
         t,
@@ -5370,6 +5373,17 @@ export class World {
     this.flip();
     try {
       return this.useItem(id);
+    } finally {
+      this.flip();
+    }
+  }
+
+  /** Fa girare fn dal punto di vista del secondo giocatore. */
+  daP2(fn: () => void) {
+    if (!this.p2) return;
+    this.flip();
+    try {
+      fn();
     } finally {
       this.flip();
     }

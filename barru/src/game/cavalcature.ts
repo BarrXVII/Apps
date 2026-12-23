@@ -10,7 +10,7 @@ import type { Profile } from './save';
 import { isOverworld, regionOf, G, type OverworldData } from './overworld';
 import type { DungeonData } from './dungeon';
 
-export type MountId = 'destriero' | 'lupo' | 'cinghiale' | 'cervo';
+export type MountId = 'destriero' | 'lupo' | 'cinghiale' | 'cervo' | 'ares';
 
 /** in arrivo (fischio, corsa, balzo in groppa) → in sella → smonta, oppure viene disarcionato */
 export type MountStage = 'sale' | 'sella' | 'scende' | 'sbalza';
@@ -48,6 +48,7 @@ export const MOUNTS: MountDef[] = [
   { id: 'lupo', name: 'Lupo gigante', nick: 'Brina', desc: 'Capobranco dei boschi del nord. Si lascia sellare solo da chi non ha paura di guardarlo negli occhi.', dote: 'Passo felpato: i mostri si svegliano solo da molto vicino. Gira in un fazzoletto.', price: 1600, fame: 4, vel: 9, acc: 13, frena: 18, giro: 5.4, tenuta: 0.13, color: '#9fc0e0' },
   { id: 'cinghiale', name: 'Cinghiale da sella', nick: 'Macigno', desc: 'Duecento chili di setole e testardaggine, con due zanne lunghe come pugnali.', dote: 'Al galoppo travolge i mostri che trova davanti, e buttarti giù è dura.', price: 1300, fame: 3, vel: 8, acc: 7.5, frena: 11, giro: 3.5, tenuta: 0.26, color: '#d98a4a' },
   { id: 'cervo', name: 'Cervo della luna', nick: 'Chiaraluna', desc: 'Si dice che nasca quando la luna tocca il bosco. Sceglie da solo chi portare, e sceglie i coraggiosi.', dote: 'Il più veloce di tutti. In sella la vita torna piano.', price: 0, fame: 0, vel: 10, acc: 10.5, frena: 15, giro: 4.4, tenuta: 0.12, color: '#9beeff', boss: 4 },
+  { id: 'ares', name: 'Ares', nick: 'Ares', desc: 'Il tuo gatto. Adesso però ci sali sopra.', dote: 'Dove passa lascia faville azzurre.', price: 0, fame: 0, vel: 9.4, acc: 18, frena: 24, giro: 5.4, tenuta: 0.4, color: '#7fb8ff', boss: 99 },
 ];
 export const MOUNT_BY_ID = Object.fromEntries(MOUNTS.map((m) => [m.id, m])) as Record<MountId, MountDef>;
 

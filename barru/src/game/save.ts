@@ -59,6 +59,17 @@ export interface Profile {
   /** stranezze trovate, panchine provate, armi segrete raccolte */
   sorprese?: string[];
   belvedere?: string[];
+  /** quanto ti vuole bene ogni borgo, -100..100 (prima/fama.ts) */
+  fama?: Record<string, number>;
+  /** combinazioni di segni già scoperte */
+  combo?: string[];
+  /** le cinque case di Tollo dopo il disastro (prima/tollo.ts) */
+  tollo?: { l: number; p: number; ok?: boolean }[];
+  /** il Gigante: quanta nebbia ha richiamato, 0..100 */
+  gigante?: { nebbia: number };
+  scelta?: 'tieni' | 'libera';
+  /** l'ultimo giorno di veglia ai fuochi */
+  veglia?: number;
   /** luoghi già raggiunti: compaiono sulla carta */
   posti?: string[];
   /** Ares cammina con Barrù */
@@ -329,6 +340,17 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     p.conosciuti = ids(p.conosciuti);
     p.sorprese = ids(p.sorprese);
     p.belvedere = ids(p.belvedere);
+    // --- secondo atto ---
+    p.fama = Object.fromEntries(Object.entries(numMap(p.fama)).map(([k, v]) => [k, Math.max(-100, Math.min(100, v))]));
+    p.combo = ids(p.combo);
+    if (Array.isArray(p.tollo) && p.tollo.length === 5) {
+      const q = (v: unknown) => (typeof v === 'number' && v > 0 ? Math.min(2, Math.floor(v)) : 0);
+      p.tollo = p.tollo.map((c) => ({ l: q(c?.l), p: q(c?.p), ...(c?.ok === true ? { ok: true } : {}) }));
+    } else delete p.tollo;
+    if (p.gigante && isFinite(p.gigante.nebbia)) p.gigante = { nebbia: Math.max(0, Math.min(100, p.gigante.nebbia)) };
+    else delete p.gigante;
+    if (p.scelta !== 'tieni' && p.scelta !== 'libera') delete p.scelta;
+    if (typeof p.veglia !== 'number') delete p.veglia;
     p.tesori = cleanHunt(p.tesori);
     if (!p.segreti) delete p.segreti;
     if (!p.panorami) delete p.panorami;

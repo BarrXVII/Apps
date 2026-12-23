@@ -99,6 +99,8 @@ export type Msg =
   | { t: 'stato'; s: string }
   | { t: 'comandi'; i: Input; mira?: boolean }
   | { t: 'pausa'; on: boolean }
+  /** una magia dell'albero o una combinazione, disegnata da chi si è unito */
+  | { t: 'arte'; tecnica: string; name: string; forza: number }
   | { t: 'usa'; id: string }
   /** chi si è unito ha viaggiato con una pietra: chi ospita sposta lì la sua squadra */
   | { t: 'viaggio'; x: number; z: number }
