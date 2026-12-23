@@ -85,15 +85,15 @@ interface Urto {
 }
 const URTI: Record<string, Urto> = {
   // chi tira (per aspetto del proiettile)
-  spettrale: { fx: 'impacts/hit-spark', tinta: 'cura', verso: true, y: 0.8, cuore: 20 },
-  giavellotto: { fx: 'impacts/hit-spark', tinta: 'ghiaccio', verso: true, y: 0.8, cuore: 20, grande: 1.8 },
+  spettrale: { fx: 'impacts/hit-spark', tinta: 'cura', verso: true, y: 0.8 },
+  giavellotto: { fx: 'impacts/hit-spark', tinta: 'ghiaccio', verso: true, y: 0.8, grande: 1.8 },
   quadrello: { fx: 'impacts/blunt-hit', tinta: 'brace', y: 0.7, cuore: 28, scala: 0.7, fino: 0.4 },
   // il lampo tondo dell'inizio non serve: subito le piume
   alba: { fx: 'holy/feather-burst', scala: 0.6, y: 0.8, tinta: 'oro', fino: 1.1, velocita: 1.5, contatto: -0.26 },
   // i rovi spuntano sotto al bersaglio e non oltre: più lunghi sembrerebbero una portata che non c'è
   seme: { fx: 'nature/thorns', scala: 0.42, velocita: 1.6, grande: 1, verso: true, prima: 0.9 },
   'lama-vento': { fx: 'spawn/poof', scala: 0.45, velocita: 2, contatto: -0.1, grande: 1.5 },
-  ingranaggio: { fx: 'impacts/hit-spark', tinta: 'oro', verso: true, y: 0.8, cuore: 20 },
+  ingranaggio: { fx: 'impacts/hit-spark', tinta: 'oro', verso: true, y: 0.8 },
   // il blocco intero non si vede: si parte quando è già in frantumi
   scheggia: { fx: 'ice/ice-shatter', scala: 0.45, velocita: 1.5, contatto: -0.2 },
   anima: { fx: 'spawn/soul-rise', scala: 0.42, velocita: 2, fino: 1.3 },

@@ -14,11 +14,13 @@
  *   pixfx.prepara(['fire/meteor', ...])                                        carica le pagine che servono (senza fermare)
  *
  * OPZIONI di suona
- *   y         altezza dell'ancora (0 = a terra, dove l'effetto poggia i piedi; 0,8 = petto)
+ *   y         altezza dell'ancora (0 = a terra, dove l'effetto poggia i piedi; 0,8 = petto); negativa: abbassa il
+ *             disegno (sfere e buchi neri stanno alti nel loro foglio) ma l'ancora resta a terra
  *   dir       verso nel mondo, come `face` degli eroi (sin -> x, cos -> z). Gli effetti guardano a destra:
  *             `gira` true li ruota lungo il verso (proiettili, fendenti), altrimenti si specchiano soltanto
  *   scala     1 = un pixel dell'effetto e' 4,6 cm (un eroe e' alto 38 pixel). Meglio restare fra 0,7 e 1,4
- *   tinta     una tavolozza di TAVOLOZZE, un colore '#rrggbb' o una scala di colori scuro -> chiaro
+ *   tinta     una tavolozza di TAVOLOZZE, un colore '#rrggbb' o una scala di colori scuro -> chiaro. Fumo e pietre
+ *             restano grigi; col punto esclamativo ('!sabbia') si tingono anche quelli
  *   ritardo   secondi prima di partire
  *   contatto  fra quanti secondi deve cadere il colpo dell'effetto (0 = adesso): si salta la carica o si aspetta
  *   velocita  1 = tempi originali
@@ -50,8 +52,8 @@ export const TAVOLOZZE = {
   sacro: ['#2a1c08', '#5a3e10', '#9a6c18', '#d8a428', '#ffd84a', '#fff09a', '#fffbe6', '#ffffff'],
   cura: ['#08201a', '#0f3f2c', '#17663e', '#24924e', '#3ec466', '#7ee88a', '#c8ffc4', '#ffffff'],
   arcano: ['#140a26', '#2b1252', '#481c88', '#6b2cc0', '#9a48ec', '#c684ff', '#ecc8ff', '#ffffff'],
-  ombra: ['#050308', '#0f0a18', '#1c1230', '#2c1a4a', '#432468', '#5e3290', '#8048b8', '#a970e0'],
-  sangue: ['#14040a', '#3a0a14', '#6a101c', '#a01824', '#d42a30', '#ff5a50', '#ff9a8a'],
+  ombra: ['#050308', '#0f0a18', '#1c1230', '#2c1a4a', '#4a2478', '#7a3cc0', '#b886f0', '#f2e2ff'],
+  sangue: ['#14040a', '#3a0a14', '#6a101c', '#a01824', '#d42a30', '#ff5040', '#ffb49a', '#fff0e0'],
   terra: ['#140e0a', '#2a1e14', '#47321e', '#69492a', '#8e6638', '#b88a52', '#dcb47c'],
   pietra: ['#0e0e12', '#1c1c24', '#2c2c38', '#42424f', '#5c5c6b', '#7d7d8c', '#a4a4b2', '#d0d0da'],
   oro: ['#1e1206', '#4a2c08', '#86520c', '#c48412', '#f0b424', '#ffe066', '#fff6c4', '#ffffff'],
@@ -324,6 +326,8 @@ export class Voce {
   ferma = -1;
   segue: { x: number; z: number; y?: number } | null = null;
   dy = 0;
+  /** disegno abbassato, in pixel dell'effetto */
+  giu = 0;
   quadro = -1;
   // fronti e bruciature
   r0 = 0; r1 = 0; corsa = 0; spesso = 0; arco = 0;
@@ -516,7 +520,7 @@ export class PixFx {
       }
       this.righeChi[r] = k;
       this.righe.set(k, r);
-      const s = tinta === undefined ? null : scala8(tinta), h = THREE.DataUtils.toHalfFloat;
+      const tutto = typeof tinta === 'string' && tinta[0] === '!', s = tinta === undefined ? null : scala8(tutto ? (tinta as string).slice(1) : tinta), h = THREE.DataUtils.toHalfFloat;
       const scrivi = (i: number, c: THREE.Vector3, m: number, a: number) => this.tavD.set([h(c.x * m), h(c.y * m), h(c.z * m), h(a)], (r! * COLONNE + i) * 4);
       if (!e) (s ?? scala8('fuoco')).forEach((c, i) => scrivi(i, scena(c[0], c[1], c[2]), 1, 1));
       else
@@ -527,7 +531,7 @@ export class PixFx {
           R /= div; G /= div; B /= div;
           const sat = Math.max(R, G, B) - Math.min(R, G, B);
           // fumo e pietre restano grigi, il resto prende la tinta
-          if (s && (e.grigio || a < 0.001 || sat > 0.16 || luma(R, G, B) > 0.72)) [R, G, B] = sullaScala(s, a > 0 ? luma(R, G, B) : 0.45 + 0.4 * luma(R, G, B));
+          if (s && (tutto || e.grigio || a < 0.001 || sat > 0.16 || luma(R, G, B) > 0.72)) [R, G, B] = sullaScala(s, a > 0 ? luma(R, G, B) : 0.45 + 0.4 * luma(R, G, B));
           if (a > 0) scrivi(i + 1, scena(R, G, B), Math.max(a, M), a);
           else scrivi(i + 1, v3.set(lin(R), lin(G), lin(B)), 1.1 * M * M, 0);
         }
@@ -589,6 +593,8 @@ export class PixFx {
       v.riga = riga;
       v.segue = o.segue ?? null;
       v.dy = o.y ?? 0;
+      v.giu = 0;
+      if (v.dy < 0 && !o.gira && !e.terra) (v.giu = -v.dy / v.passo), (v.y = v.dy = 0);
       v.rot = o.ruota ?? 0;
       v.spec = !!o.specchia;
       v.cuore = o.cuore ?? 0;
@@ -718,7 +724,7 @@ export class PixFx {
         const q = (f * e.strati + v.strato) * 6, Q = e.q;
         if (!Q[q + 2]) continue;
         D[k + 4] = Q[q]; D[k + 5] = Q[q + 1]; D[k + 6] = Q[q + 2]; D[k + 7] = Q[q + 3];
-        D[k + 8] = Q[q + 4]; D[k + 9] = Q[q + 5] + v.cuore; D[k + 10] = v.passo;
+        D[k + 8] = Q[q + 4]; D[k + 9] = Q[q + 5] + v.giu + v.cuore; D[k + 10] = v.passo;
         D[k + 12] = p;
         D[k + 16] = resta; D[k + 17] = D[k + 18] = D[k + 19] = 0;
       } else {

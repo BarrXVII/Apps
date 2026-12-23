@@ -150,6 +150,22 @@ export function optionsDialog(parent: HTMLElement, s: Settings, onChange: (s: Se
         toggle('fps', 'Mostra gli FPS', 'Un contatore dei fotogrammi in alto'),
       ],
     },
+    {
+      id: 'grazie',
+      name: 'Crediti',
+      rows: () => [
+        h(
+          'div',
+          { class: 'opt-row' },
+          h(
+            'span',
+            { class: 'opt-label' },
+            'Effetti a pixel delle mosse',
+            h('small', { class: 'opt-note' }, 'Adattati da pixelfx (patch.gg). Copyright (c) 2026 Patch, Copyright (c) 2026 Hugo Duprez, licenza MIT; alcuni attrezzi vengono da rehan-remade. Testo completo nel file licenza-pixelfx.txt del gioco.'),
+          ),
+        ),
+      ],
+    },
   ];
 
   let tab = tabs[0].id;

@@ -83,6 +83,8 @@ interface Fade {
   max: number;
   /** come cambia nel tempo: k va da 0 a 1 */
   fn: (obj: THREE.Object3D, k: number, dt: number) => void;
+  /** alla fine l'oggetto resta in scena: lo prende in carico qualcun altro */
+  tieni?: boolean;
 }
 
 const col = (c: string) => new THREE.Color(c);
@@ -944,6 +946,28 @@ export class SkillFx {
     this.dust(x, z, 0, 0, 10, 2);
   }
 
+  /** Oggetti di scena per la regia delle abilita' (abilita.ts): incudine, tronco, quercia, campana. */
+  cosa(nome: 'incudine' | 'tronco' | 'quercia' | 'campana', x: number, z: number, dir: number, n: number) {
+    const fx = Math.sin(dir), fz = Math.cos(dir);
+    if (nome === 'tronco') this.rollingLog(x, z, fx, fz, n);
+    else if (nome === 'quercia') this.fallingOak(x - fx * 4, z - fz * 4, x, z, n, true);
+    else if (nome === 'campana') this.bell(x, z, n, '#ffe28a', true);
+    else {
+      // l'incudine cala dal cielo e tocca terra fra `n` secondi, insieme al martello
+      const a = buildAnvil(), cade = Math.min(0.34, n);
+      a.visible = false;
+      a.rotation.set(-0.5, dir + Math.PI / 2, 0.35);
+      heatAnvil(a, 1.2);
+      this.host.scene.add(a);
+      this.fades.push({ obj: a, t: 0, max: n, tieni: true, fn: (_o, k) => {
+        const q = clamp01((k * n - (n - cade)) / cade);
+        a.visible = q > 0;
+        a.position.set(x, 6.5 * (1 - q * q), z);
+        if (k >= 1) this.dropAnvil(a, x, z, dir);
+      } });
+    }
+  }
+
   /** L'incudine cade a terra davanti all'eroe e ci resta piantata, rovente, poi sprofonda. */
   private dropAnvil(a: THREE.Group, x: number, z: number, face: number) {
     a.position.set(x, -0.08, z);
@@ -1637,9 +1661,9 @@ export class SkillFx {
   }
 
   /** campana di luce che scende dal cielo, oscilla e suona: anelli di suono che si allargano */
-  private bell(x: number, z: number, r: number, color: string) {
+  private bell(x: number, z: number, r: number, color: string, sola = false) {
     const g = new THREE.Group();
-    const gold = new THREE.MeshStandardMaterial({ color: '#c9a227', emissive: color, emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.35, flatShading: true, transparent: true });
+    const gold = new THREE.MeshStandardMaterial({ color: sola ? '#a8742a' : '#c9a227', emissive: sola ? '#6a3a08' : color, emissiveIntensity: sola ? 0.35 : 0.6, metalness: 0.7, roughness: 0.35, flatShading: true, transparent: true });
     gold.userData.steady = true;
     gold.side = THREE.DoubleSide;
     // campana fusa: labbro spesso, gola che si apre, fasce in rilievo, corona con i quattro manici
@@ -1653,7 +1677,8 @@ export class SkillFx {
     const clapper = new THREE.Mesh(loft([{ p: [0, 0.5, 0], w: 0.03 }, { p: [0, -0.3, 0], w: 0.045 }, { p: [0, -0.42, 0], w: 0.15 }, { p: [0, -0.58, 0], w: 0.2 }, { p: [0, -0.76, 0], w: 0.11 }], '#ffffff', { seg: 9 }), gold);
     clapper.position.y = -0.18;
     g.add(body, clapper);
-    g.position.set(x, 7, z);
+    g.position.set(x, 7, sola ? z - 0.7 : z);
+    if (sola) g.scale.setScalar(0.72);
     this.host.scene.add(g);
     let rang = false;
     this.fades.push({ obj: g, t: 0, max: 1.5, fn: (o, k) => {
@@ -1664,7 +1689,7 @@ export class SkillFx {
       o.rotation.z = t > 0.25 ? Math.sin((t - 0.25) * 14) * 0.35 * Math.max(0, 1 - (t - 0.25)) : 0;
       if (!rang && t > 0.28) {
         rang = true;
-        for (let i = 0; i < 4; i++) {
+        if (!sola) for (let i = 0; i < 4; i++) {
           this.later(i * 0.13, () => {
             const ring = new THREE.Mesh(discGeo(), glowMat(shockTex(), i % 2 ? '#ffffff' : color, 1));
             ring.position.set(x, 2.2 - i * 0.5, z);
@@ -2644,14 +2669,14 @@ export class SkillFx {
     g.add(log);
     log.rotation.z = Math.PI / 2;
     g.position.set(x, 0.45, z);
-    g.rotation.y = Math.atan2(fx, fz) + Math.PI / 2;
+    g.rotation.y = Math.atan2(fx, fz); // di traverso alla corsa, e rotola davvero attorno al suo asse
     this.host.scene.add(g);
     const time = 0.7;
     this.fades.push({ obj: g, t: 0, max: time + 0.25, fn: (o, k) => {
       const t = Math.min(1, (k * (time + 0.25)) / time);
       const d = t * len;
       o.position.set(x + fx * d, 0.45 + Math.abs(Math.sin(t * 14)) * 0.08, z + fz * d);
-      log.rotation.y = -d / 0.44;
+      log.rotation.x = d / 0.44;
       o.scale.setScalar(t >= 1 ? Math.max(0.01, 1 - (k * (time + 0.25) - time) / 0.25) : 1);
       if (Math.random() < 0.7) this.dust(o.position.x, o.position.z, -fx, -fz, 2, 1.5);
       if (Math.random() < 0.3) this.petals(o.position.x, o.position.z, ['#5a8a2a', '#8ab84a', '#c8a04a'], 2, 1.5);
@@ -2675,7 +2700,8 @@ export class SkillFx {
   }
 
   /** una quercia intera spunta dietro al bersaglio, scricchiola e crolla sopra di lui */
-  private fallingOak(hx: number, hz: number, x: number, z: number, r: number) {
+  /** `svelta`: tocca terra a mezzo secondo, insieme al danno, e gli effetti a terra li fa la regia */
+  private fallingOak(hx: number, hz: number, x: number, z: number, r: number, svelta = false) {
     const tree = new THREE.Group();
     const bark = new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 1, flatShading: true, transparent: true });
     const leafA = new THREE.MeshStandardMaterial({ color: '#3a7a2a', roughness: 0.9, flatShading: true, transparent: true });
@@ -2690,19 +2716,18 @@ export class SkillFx {
       bark,
     );
     tree.add(trunk);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const crown = new THREE.Mesh(jaggedGeo(0.3, i * 31), i % 2 ? leafA : leafB);
-      const s = 0.9 + Math.random() * 0.6;
-      crown.scale.setScalar(s);
-      crown.position.set(Math.cos(a) * 1.0, 4.4 + Math.sin(i * 2.3) * 0.5, Math.sin(a) * 1.0);
-      crown.castShadow = true;
-      tree.add(crown);
+    // la chioma: tanti ciuffi piccoli, fusi in due forme (chiara e scura)
+    for (const [k, mat] of [leafA, leafB].entries()) {
+      const ciuffi: THREE.BufferGeometry[] = [];
+      for (let i = k; i < 34; i += 2) {
+        const a = i * 2.4, q = (i + 0.5) / 34, y = 1 - 2 * q, rr = Math.sqrt(1 - y * y), s = 0.5 + ((i * 0.37) % 1) * 0.35;
+        ciuffi.push(jaggedGeo(0.3, i * 31).clone().scale(s, s * 0.85, s).translate(Math.cos(a) * rr * 1.3, 4.5 + y * 0.95, Math.sin(a) * rr * 1.3));
+      }
+      const chioma = new THREE.Mesh(mergeGeometries(ciuffi)!, mat);
+      for (const g of ciuffi) g.dispose();
+      chioma.castShadow = true;
+      tree.add(chioma);
     }
-    const top = new THREE.Mesh(jaggedGeo(0.3, 99), leafB);
-    top.scale.setScalar(1.5);
-    top.position.y = 4.9;
-    tree.add(top);
     trunk.castShadow = true;
     // la quercia cade dalla parte opposta all'eroe, verso il bersaglio
     let dx = x - hx;
@@ -2718,7 +2743,7 @@ export class SkillFx {
     this.host.scene.add(pivot);
     let landed = false;
     this.fades.push({ obj: pivot, t: 0, max: 1.8, fn: (_o, k) => {
-      const t = k * 1.8;
+      const t0 = k * 1.8, t = svelta ? (t0 < 0.5 ? t0 * 1.64 : t0 + 0.32) : t0;
       // spunta dal terreno con un rimbalzo, trema, poi crolla accelerando fino a terra
       const grow = backOut(Math.min(1, t / 0.18), 1.6) * 0.72;
       tree.scale.set(grow, Math.max(0.01, grow), grow);
@@ -2734,6 +2759,7 @@ export class SkillFx {
           this.host.emit({ x: x + Math.cos(a) * 0.6, y: 0.6 + Math.random() * 0.8, z: z + Math.sin(a) * 0.6, vx: Math.cos(a) * sp, vy: 0.8 + Math.random() * 1.6, vz: Math.sin(a) * sp, life: 0, max: 0.9 + Math.random() * 0.6, size: 0.05 + Math.random() * 0.03, color: col(leaves[i % 4]), g: 3 });
         }
         this.splinters(x, z, dx, dz, 14);
+        if (svelta) return;
         this.shockWall(x, z, r, '#9a8a6a', 0.6);
         this.cracks(x, z, r, '#c8a070');
         this.dust(x, z, 0, 0, 40, 5);
@@ -2884,6 +2910,7 @@ export class SkillFx {
     }
     this.fades = this.fades.filter((f) => {
       if (f.t < f.max) return true;
+      if (f.tieni) return false;
       this.host.scene.remove(f.obj);
       dispose(f.obj);
       return false;
