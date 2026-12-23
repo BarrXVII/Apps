@@ -81,7 +81,7 @@ export class Stage {
       case 'pick': this.play('pickups/power-star', e.x, e.y + 60, { loop: 30 }); this.spruzzo(e.x, e.y, 14, ELEM.oro, 5, { up: 2 }); break;
       case 'spezza': this.spruzzo(e.x, e.y, 26, ['#ffffff', '#c3ccda', '#7a5230'], 8, { s: 2 }); this.scossa(0.2); break;
       case 'freeze': this.play('ice/frost-nova', e.x, e.y); this.play('ice/snowflake-burst', e.x, e.y - 100, { mid: true }); this.scossa(0.35); break;
-      case 'shatter': this.play('ice/ice-shatter', e.x, e.y + 90, { at: foglio('ice/ice-shatter')?.con ?? 0 }); this.play('ice/snowflake-burst', e.x, e.y, { mid: true }); this.spruzzo(e.x, e.y, 34, ELEM.ghiaccio, 9, { s: 2, r: 60 }); this.scossa(0.3); break;
+      case 'shatter': this.play('ice/ice-shatter', e.x, e.y + 90, { at: 780 }); this.play('ice/snowflake-burst', e.x, e.y, { mid: true }); this.spruzzo(e.x, e.y, 34, ELEM.ghiaccio, 9, { s: 2, r: 60 }); this.scossa(0.3); break;
       case 'armor': this.play('impacts/shield-block', e.x, e.y, { mid: true, tinta: ELEM.pietra }); this.spruzzo(e.x, e.y, 14, ELEM.pietra, 7, { s: 2 }); break;
       case 'cast': this.magia(e); break;
       case 'ent': this.cosa(e); break;
@@ -168,7 +168,7 @@ export class Stage {
       case 'spore-colpo': this.play('nature/spore-burst', e.x, 0, { at: 480 }); break;
       case 'nera-fine': this.play('explosions/plasma-explosion', e.x, e.y - 30, { mid: true, tinta: T }); this.play('explosions/dirt-explosion', e.x, 0); this.scossa(0.5); break;
       case 'meteora-fine': this.play('explosions/big-explosion', e.x, 0); this.spruzzo(e.x, -10, 26, ELEM.fuoco, 10, { a: -Math.PI / 2, ap: 2.6, s: 2 }); this.scossa(0.6); break;
-      case 'ghiacciolo-fine': this.play('ice/ice-shatter', e.x, 0, { at: foglio('ice/ice-shatter')?.con ?? 0 }); this.spruzzo(e.x, -20, 14, T, 7, { s: 2, a: -Math.PI / 2, ap: 2.4 }); this.scossa(0.25); break;
+      case 'ghiacciolo-fine': this.play('ice/ice-shatter', e.x, 0, { at: 780 }); this.spruzzo(e.x, -20, 14, T, 7, { s: 2, a: -Math.PI / 2, ap: 2.4 }); this.scossa(0.25); break;
       case 'a_fulmine-via': this.cade('lightning/lightning-strike', e.x, 0, 66); this.play('lightning/storm-cloud', e.x, -250, { loop: 100, back: true }); break;
       case 'a_fulmine-colpo': this.play('lightning/thunderclap', e.x, 0); this.scossa(0.6); this.lampo(0.4); break;
       case 'a_geyser-via': this.cade('fire/flame-pillar', e.x, 0, 62); break;
@@ -195,7 +195,7 @@ export class Stage {
         if (t === ultimo) { this.play('impacts/ground-slam', x, 0); this.play('explosions/dirt-explosion', x, 0); for (const q of [-110, -56, 56, 110]) this.play('nature/earth-spike', x + q, 0, { at: 260, dir: Math.sign(q) }); this.play('nature/quake', x, 0); } break;
       case 'vesna':
         if (t === 6) { this.play('ice/blizzard-vortex', x, 0, { loop: 134 }); this.play('ice/blizzard-vortex', x - 90, 0, { loop: 130, dir: -1 }); this.play('ice/blizzard-vortex', x + 90, 0, { loop: 130 }); } if (ogni(20, 120, 12)) this.cade('ice/icicle-fall', x + rr(-150, 150), 0, 26); if (ogni(40, 90, 12)) this.play('ice/ice-spikes', x + rr(-30, 30), 0, { dir: R() < 0.5 ? 1 : -1 });
-        if (t === 96) { this.play('ice/frost-nova', x, 0); this.play('ice/ice-crystal', x, 0, { loop: 44 }); } if (t === ultimo) { this.play('ice/ice-shatter', x, 0, { at: 600 }); this.play('ice/frost-nova', x, 0); for (const q of [-90, 90]) this.play('ice/ice-spikes', x + q, 0, { dir: Math.sign(q), at: 200 }); } break;
+        if (t === 96) { this.play('ice/frost-nova', x, 0); this.play('ice/ice-crystal', x, 0, { loop: 44 }); } if (t === ultimo) { this.play('ice/ice-shatter', x, 0, { at: 780 }); this.play('ice/frost-nova', x, 0); for (const q of [-90, 90]) this.play('ice/ice-spikes', x + q, 0, { dir: Math.sign(q), at: 200 }); } break;
       case 'volt':
         if (t === 2) { this.play('lightning/storm-cloud', x, -300, { loop: 150, back: true }); this.play('lightning/storm-cloud', x - 190, -330, { loop: 150, back: true }); this.play('lightning/storm-cloud', x + 190, -330, { loop: 150, back: true }); this.play('lightning/ball-lightning', f.x, -230, { loop: 120, mid: true, tinta: T }); }
         for (const [h] of H) if (t === h - 24) this.cade('lightning/lightning-strike', x + (h === ultimo ? 0 : rr(-50, 50)), 0, 24, { tinta: h === ultimo ? undefined : T }); if (H.some(([h]) => h === t)) { this.saette.push({ a: [x + rr(-60, 60), -560, x, -60], t: 8, c: T, w: t === ultimo ? 4 : 2 }); this.lampo(t === ultimo ? 0.7 : 0); this.play('lightning/zap-hit', x, -90, { mid: true }); }
