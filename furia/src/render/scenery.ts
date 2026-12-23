@@ -1,10 +1,11 @@
 import { TAU, lerp, mix, rgba, rng, type Rng } from '../core/util';
 import type { ArenaId } from '../game/arenas';
 import { arenaOf } from '../game/arenas';
+import { MAKE2 } from './zone2';
 import { BAYER, U, pixela, tela, type Ctx } from './pix';
 
 /** ogni strato copre x -1000..1000, y -660..160 */
-const X0 = -1000, Y0 = -660, WW = 2000, HH = 820;
+export const X0 = -1000, Y0 = -660, WW = 2000, HH = 820;
 interface Layer { cv: HTMLCanvasElement; p: number }
 export interface Scene {
   layers: Layer[]; ground: HTMLCanvasElement;
@@ -12,19 +13,19 @@ export interface Scene {
   back?: (c: Ctx, t: number, cam: number) => void; front?: (c: Ctx, t: number, cam: number) => void;
 }
 /** ogni strato è dipinto sulla griglia dei pixel e ridotto a poche tinte col retino */
-const layer = (tinte: number, paint: (c: Ctx) => void, y0 = Y0, h = HH) => {
+export const layer = (tinte: number, paint: (c: Ctx) => void, y0 = Y0, h = HH) => {
   const [cv, c] = tela(WW / U, h / U, true);
   c.scale(1 / U, 1 / U); c.translate(-X0, -y0); c.lineJoin = 'round'; c.lineCap = 'round'; paint(c); pixela(cv, c, tinte < 1 ? 26 : 34, 1, 0.42); return cv;
 };
-const grad = (c: Ctx, y0: number, y1: number, st: [number, string][]) => { const g = c.createLinearGradient(0, y0, 0, y1); for (const [k, s] of st) g.addColorStop(k, s); return g; };
-const all = (c: Ctx, f: CanvasGradient | string) => { c.fillStyle = f; c.fillRect(X0, Y0, WW, HH); };
-const pol = (c: Ctx, p: [number, number][], f?: string | CanvasGradient) => { c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); if (f) { c.fillStyle = f; c.fill(); } };
-const orb = (c: Ctx, x: number, y: number, r: number, col: string, a = 1) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(0.4, rgba(col, a * 0.35)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
-function cloud(c: Ctx, r: Rng, x: number, y: number, w: number, col: string, lit: string, a = 0.5) {
+export const grad = (c: Ctx, y0: number, y1: number, st: [number, string][]) => { const g = c.createLinearGradient(0, y0, 0, y1); for (const [k, s] of st) g.addColorStop(k, s); return g; };
+export const all = (c: Ctx, f: CanvasGradient | string) => { c.fillStyle = f; c.fillRect(X0, Y0, WW, HH); };
+export const pol = (c: Ctx, p: [number, number][], f?: string | CanvasGradient) => { c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); if (f) { c.fillStyle = f; c.fill(); } };
+export const orb = (c: Ctx, x: number, y: number, r: number, col: string, a = 1) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(0.4, rgba(col, a * 0.35)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
+export function cloud(c: Ctx, r: Rng, x: number, y: number, w: number, col: string, lit: string, a = 0.5) {
   for (let i = 0; i < 26; i++) { const q = (r() - 0.5) * 2, px = x + q * w, py = y + (r() - 0.5) * w * 0.16 * (1 - Math.abs(q)), s = w * (0.1 + 0.2 * r()) * (1.1 - Math.abs(q)); const g = c.createRadialGradient(px, py - s * 0.3, 0, px, py, s); g.addColorStop(0, rgba(i % 3 ? col : lit, a * 0.5)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(px - s, py - s, s * 2, s * 2); }
 }
 /** cresta di monti sfaccettata: faccia in luce e faccia in ombra */
-function ridge(c: Ctx, r: Rng, y: number, amp: number, step: number, col: string, lit: string, base = 160) {
+export function ridge(c: Ctx, r: Rng, y: number, amp: number, step: number, col: string, lit: string, base = 160) {
   let x = X0 - 60; const p: [number, number][] = [];
   while (x < X0 + WW + 120) { p.push([x, y - r() * amp]); x += step * (0.6 + r() * 0.9); }
   pol(c, [[X0 - 60, base], ...p, [X0 + WW + 120, base]], col);
@@ -35,19 +36,19 @@ function tree(c: Ctx, r: Rng, x: number, y: number, a: number, l: number, w: num
   if (depth > 3) { tips.push([nx, ny]); return; } if (depth > 1) tips.push([nx, ny]);
   for (let i = 0, n = 2 + (r() < 0.4 ? 1 : 0); i < n; i++) tree(c, r, nx, ny, a + (r() - 0.5) * 1.5, l * (0.62 + r() * 0.22), w * 0.62, col, tips, depth + 1);
 }
-const blob = (c: Ctx, r: Rng, x: number, y: number, s: number, col: string) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, q = s * (0.75 + r() * 0.45); if (i) c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.72); else c.moveTo(x + q, y); } c.closePath(); c.fill(); };
-function rock(c: Ctx, r: Rng, x: number, y: number, w: number, h: number, col: string, lit: string) {
+export const blob = (c: Ctx, r: Rng, x: number, y: number, s: number, col: string) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, q = s * (0.75 + r() * 0.45); if (i) c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.72); else c.moveTo(x + q, y); } c.closePath(); c.fill(); };
+export function rock(c: Ctx, r: Rng, x: number, y: number, w: number, h: number, col: string, lit: string) {
   const t: [number, number][] = [[x - w * 0.5, y], [x - w * 0.42, y - h * (0.5 + r() * 0.2)], [x - w * 0.14, y - h * (0.85 + r() * 0.15)], [x + w * 0.2, y - h * (0.75 + r() * 0.2)], [x + w * 0.46, y - h * 0.4], [x + w * 0.52, y]];
   pol(c, t, col); pol(c, [t[1], t[2], t[3], [x + w * 0.05, y - h * 0.55], [x - w * 0.2, y - h * 0.45]], lit); pol(c, [t[3], t[4], t[5], [x + w * 0.1, y]], mix(col, '#0a0612', 0.35));
 }
 /** pavimento: bordo in luce, profondità, macchie */
-function slab(c: Ctx, top: string, mid: string, low: string, edge: string) {
+export function slab(c: Ctx, top: string, mid: string, low: string, edge: string) {
   c.fillStyle = grad(c, -26, 160, [[0, top], [0.35, mid], [1, low]]); c.fillRect(X0, -26, WW, 190);
   c.fillStyle = grad(c, -26, -14, [[0, rgba(edge, 0.9)], [1, rgba(edge, 0)]]); c.fillRect(X0, -26, WW, 12);
 }
 function platforms(c: Ctx, id: ArenaId, paint: (x: number, y: number, w: number) => void) { for (const p of arenaOf(id).platforms) { c.save(); paint(p.x - p.w / 2, p.y, p.w); c.restore(); } }
 
-const GH = 830; // il terreno copre anche le pedane
+export const GH = 830; // il terreno copre anche le pedane
 type Make = () => Scene;
 const MAKE: Record<ArenaId, Make> = {
   tetti: () => {
@@ -228,10 +229,11 @@ const MAKE: Record<ArenaId, Make> = {
     };
   },
 };
-const cache = new Map<ArenaId, Scene>();
-export function sceneOf(id: ArenaId): Scene {
-  let s = cache.get(id);
-  if (!s) { if (cache.size > 1) cache.clear(); s = MAKE[id](); cache.set(id, s); }
+const cache = new Map<string, Scene>();
+/** zona 1: quella oltre la parete */
+export function sceneOf(id: ArenaId, zona: 0 | 1 = 0): Scene {
+  const k = id + zona; let s = cache.get(k);
+  if (!s) { if (cache.size > 3) cache.clear(); s = (zona ? MAKE2 : MAKE)[id](); cache.set(k, s); }
   return s;
 }
 /** animazioni dello sfondo: ridisegnate dieci volte al secondo e portate sulla griglia */
