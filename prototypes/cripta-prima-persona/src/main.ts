@@ -1106,7 +1106,7 @@ function startWorld() {
   const w0 = world;
   if (daVedere(profile.scene, RISVEGLIO)) {
     // tre giorni dopo la Notte: ci si sveglia nell'erba, fuori dalla porta del villaggio
-    const p = w0.spotNear(RISVEGLIO_A.x, RISVEGLIO_A.z), meta = { x: VILLAGE.x + 0.5, z: VILLAGE.y + 0.5 };
+    const p = w0.spotNear(RISVEGLIO_A.x, RISVEGLIO_A.z), meta = { x: TOLLO.x + 0.5, z: TOLLO.y + 0.5 };
     w0.restoreTeam(p.x, p.z);
     view.snapCamera(p.x, p.z);
     occhi.yaw = Math.atan2(meta.x - p.x, meta.z - p.z);
@@ -1115,7 +1115,8 @@ function startWorld() {
   } else benvenuto(ui, w0);
 }
 /** fuori dalla porta, sulla strada dei Mulini */
-const RISVEGLIO_A = { x: VILLAGE.x + Math.cos(Math.PI / 3) * 62 + 2.5, z: VILLAGE.y + Math.sin(Math.PI / 3) * 62 - 1 };
+const TOLLO = MAP.landmarks.find((l) => l.id === "tollo")!;
+const RISVEGLIO_A = { x: TOLLO.x + 25, z: TOLLO.y - 7 };
 let missioniObj: Missioni | null = null;
 const missioni = () => (missioniObj ??= new Missioni({ profile, map: MAP, view, news: questNews, flash: (s, c) => hud.flash(s, c ?? "") }));
 scena.monta({ view, ui, world: () => world, setModal: (on) => (modal = on), freezeInput });
@@ -3387,6 +3388,7 @@ function rollWeather(r: RegionId): WeatherKind {
   switch (r) {
     case "villaggio":
     case "prati":
+    case "tollo":
     case "mulini":
     case "valchiara":
       return x < 0.55 ? "sereno" : x < 0.85 ? "pioggia" : "temporale";

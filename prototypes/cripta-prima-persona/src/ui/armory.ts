@@ -1,3 +1,4 @@
+import { QUEST_BY_ID } from '../game/quests';
 // Finestre delle armi: "Nuova arma!" quando se ne trova una e l'Armeria per scegliere chi impugna cosa.
 import { RARITY_COLOR, RARITY_LABEL, heroById } from '../game/heroes';
 import type { Profile } from '../game/save';
@@ -18,7 +19,8 @@ function whereHint(a: ArmaDef): string {
   if (f.kind === 'altare') return 'Un altare nascosto';
   if (f.kind === 'avamposto') return `Armaiolo · ${AVAMPOSTO_BY_ID[f.posto].name} · ${f.price} monete`;
   if (f.kind === 'segreto') return 'Un posto segreto del mondo';
-  return `In bottega · fama ${f.fame}`;
+  if (f.kind === 'missione') return `Ricompensa: ${QUEST_BY_ID[f.quest]?.title ?? 'una missione'}`;
+  return `${f.paese ? 'Armeria di ' + REGIONS[f.paese].name : 'Ogni armeria'} · livello ${f.fame}`;
 }
 
 function perksList(a: ArmaDef) {

@@ -905,6 +905,7 @@ const TRACKS = {
 // i borghi della valle suonano come le terre a cui somigliano
 TRACKS.valchiara = TRACKS.prati;
 TRACKS.mulini = TRACKS.casa;
+TRACKS.tollo = TRACKS.villaggio;
 TRACKS.cadelponte = TRACKS.bosco;
 TRACKS.santacroce = TRACKS.cimitero;
 TRACKS.borgobrace = TRACKS.cenere;
@@ -1062,7 +1063,7 @@ function startTrack(track: Track, quando: number, secs = 1.6) {
 }
 
 /** volume di ogni brano, in decibel, misurato: passando da un posto all'altro il volume non salta */
-const PAREGGIO: Record<Track, number> = { menu: 0, villaggio: 3.5, prati: 2, bosco: -1.6, palude: -3.4, cimitero: -3.4, cenere: -3.8, dune: -1.4, gelo: 1.4, selva: -0.4, mare: 0, casa: 2.5, cripta: -4, festa: 5, boss: 1.5, valchiara: 2, mulini: 2.5, cadelponte: -1.6, santacroce: -3.4, borgobrace: -3.8, fontescura: -3.4 };
+const PAREGGIO: Record<Track, number> = { menu: 0, villaggio: 3.5, prati: 2, bosco: -1.6, palude: -3.4, cimitero: -3.4, cenere: -3.8, dune: -1.4, gelo: 1.4, selva: -0.4, mare: 0, casa: 2.5, cripta: -4, festa: 5, boss: 1.5, valchiara: 2, tollo: 3.5, mulini: 2.5, cadelponte: -1.6, santacroce: -3.4, borgobrace: -3.8, fontescura: -3.4 };
 /** la battaglia sta sopra al resto: è lì che la musica deve crescere */
 const SPINTA: Partial<Record<Strato, number>> = { lotta: 1.6, furia: 1.5, tensione: 1.35 };
 /** Quanto si deve sentire uno strato in questo brano. */

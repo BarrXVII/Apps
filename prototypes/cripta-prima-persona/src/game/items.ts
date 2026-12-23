@@ -2,9 +2,10 @@
 // niente grafica: l'inventario è una lista di caselle con pile, come nei giochi di sopravvivenza.
 import type { RegionId } from './overworld';
 import { GEAR, gearPerks, type GearDef } from './gear';
+import { GINGILLI } from '../prima/gingilli';
 import { MATS, MAT_KIND_LABEL, MAT_BY_ID } from './materials';
 
-export type ItemKind = 'pozione' | 'cibo' | 'bevanda' | 'equip' | 'arnese' | 'materiale';
+export type ItemKind = 'pozione' | 'cibo' | 'bevanda' | 'equip' | 'arnese' | 'materiale' | 'gingillo';
 
 /** Un piccolo potenziamento a tempo, per tutta la squadra del giocatore. */
 export interface Boost {
@@ -208,10 +209,11 @@ export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(
 // i materiali della forgia hanno nome, icona e scheda come gli oggetti, ma stanno nella loro sacca
 // (non in ITEMS: così non finiscono nelle botteghe, nei bauli di cibo o tra i premi a caso)
 for (const m of MATS) ITEM_BY_ID[m.id] = { id: m.id, name: m.name, kind: 'materiale', desc: m.desc, stack: 999, price: [0, 8, 20, 45, 160][m.tier], rarity: Math.min(3, m.tier - 1) as 0 | 1 | 2 | 3 };
+for (const g of GINGILLI) ITEM_BY_ID[g.id] = { id: g.id, name: g.name, kind: 'gingillo', desc: g.desc, stack: 20, price: g.price, rarity: g.rarity };
 export const isGearItem = (id: string) => !!ITEM_BY_ID[id]?.gear;
 
 export const RARITY_ITEM_COLOR = ['#c8c0b0', '#7fd6ff', '#c77dff', '#ffd23f'];
-export const KIND_LABEL: Record<ItemKind, string> = { pozione: 'Pozione', cibo: 'Cibo', bevanda: 'Bevanda', equip: 'Equipaggiamento', arnese: 'Arnese', materiale: 'Materiale' };
+export const KIND_LABEL: Record<ItemKind, string> = { pozione: 'Pozione', cibo: 'Cibo', bevanda: 'Bevanda', equip: 'Equipaggiamento', arnese: 'Arnese', materiale: 'Materiale', gingillo: 'Gingillo' };
 
 /** Le righe con l'effetto, da mostrare nell'inventario e nelle botteghe. */
 export function effectLines(it: ItemDef): string[] {
@@ -250,7 +252,7 @@ export interface Stack {
   n: number;
 }
 
-export const INV_SLOTS = 24;
+export const INV_SLOTS = 40;
 
 /** Quanti `id` entrano ancora nella bisaccia (riempiendo le pile aperte e poi le caselle vuote). */
 export function roomFor(inv: Stack[], id: string): number {

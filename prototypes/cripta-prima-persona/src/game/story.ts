@@ -435,6 +435,7 @@ export const REGION_MOOD: Record<RegionId, string> = {
   borgobrace: 'fuoco',
   cadelponte: 'aperto',
   mulini: 'aperto',
+  tollo: 'aperto',
   fontescura: 'strano',
 };
 

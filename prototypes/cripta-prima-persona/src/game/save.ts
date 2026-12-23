@@ -54,6 +54,13 @@ export interface OwnedHero {
 export interface Profile {
   /** scene già viste (prima/scena.ts): non ripartono da sole */
   scene?: string[];
+  /** abitanti con cui si è parlato (schede del Taccuino) */
+  conosciuti?: string[];
+  /** stranezze trovate, panchine provate, armi segrete raccolte */
+  sorprese?: string[];
+  belvedere?: string[];
+  /** Ares cammina con Barrù */
+  ares?: boolean;
   v: 1;
   coins: number;
   heroes: Record<string, OwnedHero>;
@@ -317,6 +324,9 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     const ids = (a: unknown) => (Array.isArray(a) ? [...new Set(a.filter((x): x is string => typeof x === 'string'))].slice(0, 100) : undefined);
     p.segreti = ids(p.segreti);
     p.panorami = ids(p.panorami);
+    p.conosciuti = ids(p.conosciuti);
+    p.sorprese = ids(p.sorprese);
+    p.belvedere = ids(p.belvedere);
     p.tesori = cleanHunt(p.tesori);
     if (!p.segreti) delete p.segreti;
     if (!p.panorami) delete p.panorami;

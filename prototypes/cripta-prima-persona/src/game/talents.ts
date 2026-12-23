@@ -1,6 +1,7 @@
 // Talenti degli eroi: un piccolo albero per eroe, 3 rami × 4 gradini.
 // Solo dati e regole (niente grafica). I punti vengono dal livello dell'eroe e dalla fama;
 // le scelte stanno nell'OwnedHero (`talents`) e si azzerano pagando monete.
+import { NODO, pulisci } from '../prima/albero';
 import { categoryOf, heroById, type Category, type HeroDef, type Stats } from './heroes';
 import type { Profile } from './save';
 
@@ -246,6 +247,7 @@ export function resetTalents(p: Profile, heroId: string): string | null {
  * sotto. Se i punti non bastano più (salvataggio modificato) si tolgono dall'alto.
  */
 export function cleanTalents(heroId: string, raw: unknown, level: number, fame: number): string[] {
+  if (heroId === 'barru') return pulisci(raw);
   if (!Array.isArray(raw)) return [];
   let list = [...new Set(raw.filter((x): x is string => typeof x === 'string' && !!nodeOf(heroId, x)))];
   // un nodo vale solo se c'è quello sotto
@@ -273,9 +275,9 @@ export function talentFx(heroId: string, learned: readonly string[] | undefined)
   const fx: TalentFx = { ...NO_FX };
   if (!learned) return fx;
   for (const id of learned) {
-    const n = nodeOf(heroId, id);
+    const n = heroId === 'barru' ? NODO[id] : nodeOf(heroId, id);
     if (!n) continue;
-    for (const [k, v] of Object.entries(n.fx) as [keyof TalentFx, number][]) fx[k] += v;
+    for (const [k, v] of Object.entries(n.fx ?? {}) as [keyof TalentFx, number][]) fx[k] += v;
   }
   // tetti di sicurezza
   fx.cdr = Math.min(0.4, fx.cdr);

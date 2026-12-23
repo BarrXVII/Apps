@@ -5,7 +5,7 @@ import type { PackId } from './packs';
 import type { RegionId } from './overworld';
 import type { Hat, Weapon, Extra, Chest, Face, HairLook } from './heroes';
 import type { ShopId } from './shops';
-import { GENTE_VALLE, OGGETTI, PRINCIPALI, RIGHE, SECONDARIE } from '../prima/storia';
+import { GENTE_VALLE, OGGETTI, PRINCIPALI, SECONDARIE } from '../prima/storia';
 
 // ───────────────────────── NPC ─────────────────────────
 
@@ -398,7 +398,6 @@ export const NPCS: Record<string, NpcDef> = {
 
 /** prezzo di una notte alla locanda: tutta la squadra torna in piena salute e piena di forze */
 Object.assign(NPCS, GENTE_VALLE);
-for (const [id, l] of Object.entries(RIGHE)) if (NPCS[id]) NPCS[id].lines = l;
 
 export const ROOM_PRICE = 25;
 
@@ -422,7 +421,15 @@ export type Passo = { label: string; /** cosa pensa Barrù appena finito il pass
   | { k: 'raccogli'; item: string; n: number }
   | { k: 'difendi'; luogo: string; nemici: string[][] }
   | { k: 'boss'; nemico: string }
+  /** oggetti pesanti da prendere con due mani e posare in un altro posto */
+  | { k: 'porta'; oggetto: Carico; da: string; a: string; n: number }
+  /** qualcuno che cammina con te, e chi prova a fermarvi */
+  | { k: 'scorta'; npc: string; a: string; agguati: string[][] }
+  /** cose che si fanno: vendere, comprare, svegliare una pietra, viaggiare, pescare… */
+  | { k: 'evento'; tipo: Evento; id?: string; n: number }
 );
+export type Carico = 'barile' | 'cassa' | 'botte';
+export type Evento = 'compra' | 'vendi' | 'pietra' | 'viaggio' | 'pesca' | 'segno' | 'abilita' | 'accarezza';
 
 export interface Reward {
   xp: number;
@@ -500,7 +507,7 @@ export interface QuestProfile {
 
 // ───────────────────────── fama (livello della compagnia) ─────────────────────────
 
-export const FAME_CAP = 25;
+export const FAME_CAP = 30;
 
 /** XP per passare dal livello L al successivo: veloce all'inizio, più lento poi. */
 export function xpToNext(level: number): number {
@@ -663,7 +670,7 @@ export function passoOra(p: QuestProfile, q: QuestDef): Passo | null {
   const st = p.quests[q.id];
   return st?.s === 'attiva' && q.objective.kind === 'passi' ? q.objective.passi[st.passo ?? 0] ?? null : null;
 }
-export const quantoPasso = (s: Passo) => (s.k === 'uccidi' || s.k === 'raccogli' ? s.n : s.k === 'difendi' ? s.nemici.length : 1);
+export const quantoPasso = (s: Passo) => (s.k === 'uccidi' || s.k === 'raccogli' || s.k === 'porta' || s.k === 'evento' ? s.n : s.k === 'difendi' ? s.nemici.length : 1);
 /** pensieri di Barrù da mostrare (li svuota chi disegna) */
 export const pensieri: string[] = [];
 /** Avanza di `n` il passo attuale; finito l'ultimo la missione è pronta da consegnare. */
@@ -755,6 +762,11 @@ export function onVisit(p: QuestProfile, place: string): QuestDef[] {
     bump(p, q) && out.push(q);
   }
   return out;
+}
+
+/** Qualcosa che Barrù ha appena fatto (vendere, pescare, viaggiare…): fa avanzare chi lo aspettava. */
+export function onEvento(p: QuestProfile, tipo: Evento, id?: string): QuestDef[] {
+  return conPasso(p, (s) => s.k === 'evento' && s.tipo === tipo && (!s.id || s.id === id)).flatMap(({ q }) => avanza(p, q) ?? []);
 }
 
 /** Le parole che un NPC ha in serbo per il passo di adesso (da chiedere prima di onTalk). */

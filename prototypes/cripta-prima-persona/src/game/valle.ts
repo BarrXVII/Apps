@@ -1,12 +1,13 @@
-// La Valle di Pietranera: il villaggio di Cripta, com'era, al centro di sei borghi. Prima della Notte
-// della Nebbia ci abitavano in tremila; adesso quasi tutti i borghi sono vuoti. Solo dati.
+// La regione di Pietranera: in alto la città del Re, in basso Tollo, dove Barrù è nato, e in mezzo
+// i borghi sparsi com'erano prima della Notte della Nebbia, quando ci abitavano in tremila. Solo dati.
 import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type PropSpot } from './dungeon';
 import { G, O, REGIONS, REGION_IDS, type Building, type Camp, type House, type Landmark, type Npc, type OverworldData, type QuestItemSpot, type RegionId } from './overworld';
+import { PERSONE } from '../prima/gente';
 
-export const VW = 237, VH = 227;
-/** centro di Pietranera nella valle, e quanto si sposta ogni cosa della mappa vecchia */
-export const VC = { x: 118, y: 113 };
+export const VW = 262, VH = 304;
+/** centro della città del Re */
+export const VC = { x: 132, y: 66 };
 const R_PAESE = 56;
 
 export type Stato = 'vuota' | 'rotta' | 'bruciata';
@@ -20,34 +21,30 @@ export interface Borgo {
   stati: (Stato | null)[];
   muro: House['style'][];
 }
-const giro = (gradi: number, d = 88) => ({ x: Math.round(VC.x + Math.cos((gradi * Math.PI) / 180) * d), y: Math.round(VC.y + Math.sin((gradi * Math.PI) / 180) * d) });
 export const BORGHI: Borgo[] = [
-  { id: 'valchiara', ...giro(180), r: 21, anelli: [5, 8], stati: ['vuota', 'rotta', 'rotta', 'vuota', 'rotta'], muro: ['graticcio', 'legno'] },
-  { id: 'santacroce', ...giro(240), r: 22, anelli: [4, 7], stati: ['rotta', 'vuota', 'rotta'], muro: ['pietra', 'pietra', 'graticcio'] },
-  { id: 'borgobrace', ...giro(300), r: 22, anelli: [6, 9], stati: ['bruciata', 'bruciata', 'bruciata', 'rotta'], muro: ['pietra', 'legno'] },
-  { id: 'cadelponte', ...giro(0), r: 21, anelli: [5, 8], stati: [null, 'vuota', null, 'rotta', 'vuota'], muro: ['graticcio', 'pietra'] },
-  { id: 'mulini', ...giro(60), r: 19, anelli: [5, 5], stati: [null, null, 'vuota', null, 'rotta'], muro: ['legno', 'graticcio'] },
-  { id: 'fontescura', ...giro(120), r: 21, anelli: [5, 8], stati: ['vuota', 'vuota', 'rotta'], muro: ['graticcio', 'legno', 'pietra'] },
+  { id: 'tollo', x: 112, y: 258, r: 22, anelli: [6, 8], stati: [null, null, null, 'vuota', null, null, 'rotta'], muro: ['graticcio', 'pietra', 'legno'] },
+  { id: 'valchiara', x: 44, y: 214, r: 20, anelli: [5, 7], stati: ['vuota', 'rotta', 'rotta', 'vuota', 'rotta'], muro: ['graticcio', 'legno'] },
+  { id: 'mulini', x: 178, y: 228, r: 15, anelli: [6], stati: [null, null, 'vuota', null, 'rotta'], muro: ['legno', 'graticcio'] },
+  { id: 'cadelponte', x: 214, y: 162, r: 18, anelli: [4, 6], stati: [null, 'vuota', null, 'rotta', 'vuota'], muro: ['graticcio', 'pietra'] },
+  { id: 'santacroce', x: 40, y: 132, r: 18, anelli: [3, 6], stati: ['rotta', 'vuota', 'rotta'], muro: ['pietra', 'pietra', 'graticcio'] },
+  { id: 'borgobrace', x: 226, y: 86, r: 25, anelli: [6, 11], stati: ['bruciata', 'bruciata', 'bruciata', 'rotta'], muro: ['pietra', 'legno'] },
+  { id: 'fontescura', x: 34, y: 48, r: 14, anelli: [6], stati: ['vuota', 'vuota', 'rotta'], muro: ['graticcio', 'legno', 'pietra'] },
 ];
 const B = Object.fromEntries(BORGHI.map((b) => [b.id, b])) as Record<string, Borgo>;
-/** dov'è in agguato ogni boss: sempre in uno slargo ai margini del suo borgo */
+export const TOLLO = B.tollo;
+/** gli abitanti di questi borghi stanno al sicuro: niente mostri a ridosso */
+const VIVI = ['tollo', 'mulini'];
+/** dov'è in agguato ogni boss */
 export const TANE: Record<string, { x: number; y: number; region: RegionId }> = {
-  'boss-ratto': { x: B.valchiara.x - 1, y: B.valchiara.y + 27, region: 'valchiara' },
-  'boss-cavaliere': { x: B.santacroce.x - 2, y: B.santacroce.y - 23, region: 'santacroce' },
-  'boss-ares': { x: B.borgobrace.x + 28, y: B.borgobrace.y + 1, region: 'borgobrace' },
+  'boss-ratto': { x: 42, y: 242, region: 'valchiara' },
+  'boss-cavaliere': { x: 37, y: 106, region: 'santacroce' },
+  'boss-golem': { x: 228, y: 50, region: 'borgobrace' },
+  // questi due non li cerca nessuna missione principale: girano per conto loro
+  'boss-troll': { x: 92, y: 176, region: 'bosco' },
+  'boss-ragno': { x: 24, y: 82, region: 'bosco' },
 };
-
-/** chi resta a Pietranera dopo la Notte (gli altri sono andati via, o non sono mai tornati) */
-const RESTANO = new Set(['berta', 'mirta', 'fabbro', 'capitano', 'becchino', 'fabio', 'antonella', 'rocco', 'cecilia', 'tito', 'maestra', 'sindaco', 'bardo', 'ortensia', 'cacciatrice']);
-/** e chi si incontra nei borghi: [id, borgo, dx, dy] */
-const FUORI: [string, RegionId, number, number][] = [
-  ['nora', 'mulini', 3, 3],
-  ['dario', 'cadelponte', -3, 3],
-  ['lucia', 'cadelponte', 5, -3],
-  ['ezio', 'valchiara', 13, -4],
-  ['fraMauro', 'santacroce', 10, 9],
-  ['guglielmo', 'fontescura', -4, 4],
-];
+/** le strade: chi è collegato con chi */
+const VIE: [string, string][] = [['tollo', 'mulini'], ['tollo', 'valchiara'], ['mulini', 'cadelponte'], ['valchiara', 'santacroce'], ['santacroce', 'fontescura'], ['cadelponte', 'borgobrace']];
 
 /** Sposta tutto ciò che ha coordinate (x, y e affini) di (dx, dy). */
 function sposta<T>(v: T, dx: number, dy: number, visti = new Set<unknown>()): T {
@@ -102,7 +99,7 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
         keep[i] = 1;
         continue;
       }
-      let r: RegionId = rum(x * 0.45, y * 0.45) + (x < VC.x ? 0.14 : -0.06) > 0.56 ? 'bosco' : 'prati';
+      let r: RegionId = rum(x * 0.45, y * 0.45) + (x < VC.x ? 0.12 : -0.06) - (Math.hypot(x - B.tollo.x, y - B.tollo.y) < 40 ? 0.2 : 0) > 0.56 ? 'bosco' : 'prati';
       for (const b of BORGHI) if (Math.hypot(x - b.x, y - b.y) < b.r + 5 + rum(x, y) * 4) r = b.id;
       for (const t of Object.values(TANE)) if (Math.hypot(x - t.x, y - t.y) < 11) r = t.region;
       region[i] = cod(r);
@@ -131,30 +128,33 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
       strade.push([px, py]);
     }
   };
-  BORGHI.forEach((b, k) => {
-    const n = BORGHI[(k + 1) % BORGHI.length];
-    const L = Math.hypot(VC.x - b.x, VC.y - b.y);
-    via([b.x, b.y], [b.x + ((VC.x - b.x) / L) * (L - 47), b.y + ((VC.y - b.y) / L) * (L - 47)], false);
-    // l'anello passa un po' più in fuori della linea dritta
-    const mx = (b.x + n.x) / 2, my = (b.y + n.y) / 2, m = Math.hypot(mx - VC.x, my - VC.y) || 1;
-    const o: [number, number] = [mx + ((mx - VC.x) / m) * 5, my + ((my - VC.y) / m) * 5];
-    via([b.x, b.y], o);
-    via(o, [n.x, n.y]);
-  });
+  const versoCitta = (x: number, y: number) => {
+    const L = Math.hypot(VC.x - x, VC.y - y);
+    via([x, y], [x + ((VC.x - x) / L) * (L - 47), y + ((VC.y - y) / L) * (L - 47)]);
+  };
+  for (const [a, b] of VIE) via([B[a].x, B[a].y], [B[b].x, B[b].y]);
+  // la via maestra: da Tollo al crocevia, e dal crocevia alla porta sud della città
+  const CRO: [number, number] = [130, 178];
+  via([B.tollo.x, B.tollo.y], CRO);
+  versoCitta(...CRO);
+  via(CRO, [B.cadelponte.x, B.cadelponte.y]);
+  via(CRO, [B.santacroce.x, B.santacroce.y]);
+  versoCitta(B.borgobrace.x, B.borgobrace.y);
+  versoCitta(B.fontescura.x, B.fontescura.y);
   for (const [k, t] of Object.entries(TANE)) {
-    const b = B[t.region];
+    const b = B[t.region] ?? (k === 'boss-troll' ? { x: CRO[0], y: CRO[1] } : B.fontescura);
     via([b.x, b.y], [t.x, t.y]);
     disco(t.x, t.y, 9, (_x, _y, d, i) => {
       keep[i] = 1;
       obj[i] = O.NULLA;
-      if (d < 7.5) ground[i] = k === 'boss-ares' ? G.CENERE : k === 'boss-cavaliere' ? G.PIETRA : G.FANGO;
+      if (d < 7.5) ground[i] = k === 'boss-golem' ? G.CENERE : k === 'boss-cavaliere' ? G.PIETRA : G.FANGO;
     });
   }
 
   // 3. un torrente a est, col ponte che dà il nome al borgo
   const px = B.cadelponte.x - 25;
   for (let y = 0; y < VH; y++) {
-    const x = px + Math.sin(y / 14) * 3.4 + (y > 150 ? (y - 150) * 0.42 : 0) + (y < 70 ? (70 - y) * 0.2 : 0);
+    const x = px + Math.sin(y / 14) * 3.4 + (y > 178 ? (y - 178) * 0.55 : 0) + (y < 122 ? (122 - y) * 0.09 : 0);
     disco(x, y, 1.8, (qx, qy, _d, i) => {
       if (paese(qx, qy) || BORGHI.some((b) => Math.hypot(qx - b.x, qy - b.y) < b.r + 1)) return;
       ground[i] = ground[i] === G.SENTIERO || ground[i] === G.PONTE ? G.PONTE : G.ACQUA;
@@ -162,6 +162,16 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
       keep[i] = 1;
     });
   }
+
+  // due stagni: quello di Duilio e quello, dimenticato, nel bosco
+  const stagno = (cx: number, cy: number, r: number) =>
+    disco(cx, cy, r + 2.5, (x, y, d, i) => {
+      if (d < r + Math.sin(Math.atan2(y - cy, x - cx) * 3) * 0.7) (ground[i] = G.ACQUA), (obj[i] = O.NULLA);
+      else if (ground[i] !== G.SENTIERO && d < r + 1.4) ground[i] = G.FANGO;
+      keep[i] = 1;
+    });
+  stagno(140, 272, 5.5);
+  stagno(74, 192, 4);
 
   // 4. i borghi: piazza col pozzo, case in due anelli con la porta verso la piazza
   const tetti = ['#7a2e2a', '#5a4630', '#6b4a2a', '#4a4438', '#8a5a1a', '#3d5a3a'];
@@ -216,7 +226,6 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
   edificio('rovina', 'Granaio di Valchiara', 'valchiara', -11, 8, 5, 4);
   edificio('rovina', 'Casa del Console', 'borgobrace', -12, -9, 5, 4);
   edificio('torre', 'Torre del Dazio', 'cadelponte', 12, 11, 4, 4);
-  edificio('rovina', 'Casa di Barrù', 'fontescura', 11, 9, 5, 4);
 
   const landmarks: Landmark[] = [];
   const luogo = (lid: string, name: string, x: number, y: number, r: RegionId, spazio = 3) => {
@@ -236,21 +245,40 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
   // il mulino a vento e il cerchio di pietre li disegna già la mappa (render/mondo.ts)
   const mul = luogo('colle-vento', 'Mulino di Nora', B.mulini.x + 9, B.mulini.y - 11, 'mulini', 4);
   for (let x = mul.x; x <= mul.x + 1; x++) for (let y = mul.y - 2; y <= mul.y - 1; y++) obj[id(x, y)] = O.MENHIR;
-  const men = luogo('menhir', 'Cerchio della Nebbia', VC.x - 88, VC.y + 62, 'bosco', 6);
+  const men = luogo('menhir', 'Cerchio della Nebbia', 78, 146, 'bosco', 6);
   for (let k = 0; k < 7; k++) obj[id(Math.round(men.x + Math.cos((k / 7) * 6.283 + 0.3) * 3.4), Math.round(men.y + Math.sin((k / 7) * 6.283 + 0.3) * 3.4))] = O.MENHIR;
-  luogo('orme', 'Impronte nel fango', VC.x - 60, VC.y - 32, 'bosco', 3);
-  luogo('accampamento', 'Accampamento dei profughi', VC.x + 58, VC.y + 34, 'prati', 4);
-  luogo('quercia', 'Quercia dei Giuramenti', VC.x - 2, VC.y - 78, 'prati', 3);
-  luogo('guado', 'Vecchio guado', VC.x + 62, VC.y - 32, 'prati', 2);
+  luogo('orme', 'Impronte nel fango', 192, 190, 'bosco', 3);
+  luogo('accampamento', 'Accampamento dei profughi', 106, 146, 'prati', 4);
+  luogo('quercia', 'Quercia dei Giuramenti', 150, 206, 'prati', 3);
+  luogo('guado', 'Vecchio guado', 196, 204, 'prati', 2);
   luogo('statua', 'Statua dell’Eroe', B.borgobrace.x - 9, B.borgobrace.y + 9, 'borgobrace', 2);
   luogo('cimitero', 'Camposanto', B.santacroce.x - 13, B.santacroce.y - 2, 'santacroce', 4);
+
+  luogo('stagno', 'Stagno di Duilio', 140, 272, 'prati', 0);
+  // casa di Barrù: una casa vera, chiusa con le assi
+  const casa = luogo('casa-barru', 'Casa di Barrù', TOLLO.x - 13, TOLLO.y - 9, 'tollo', 4);
+  // i cinque posti che nessuna mappa segna
+  luogo('sasso-stagno', 'Lo stagno dimenticato', 74, 197, 'bosco', 1);
+  luogo('altalena', 'L’altalena', 62, 170, 'prati', 2);
+  luogo('campanile', 'Dietro il campanile', B.santacroce.x + 14, B.santacroce.y - 15, 'santacroce', 1);
+  luogo('cerchio-funghi', 'Il cerchio di funghi', 160, 146, 'bosco', 3);
+  luogo('fenicottero', 'Qualcosa di rosa', 244, 268, 'prati', 3);
+  luogo('scatola', 'Una porta senza casa', 88, 288, 'prati', 2);
+  luogo('sosta', 'Panchina del viandante', 124, 204, 'prati', 2);
+
+  {
+    const x = casa.x - 2, y = casa.y - 2, w = 5, h = 4;
+    houses.push({ x, y, w, h, roof: '#3d5a3a', wall: '#9a8a6e', door: 0, style: 'graticcio', floors: 2, stato: 'vuota' });
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) (obj[id(xx, yy)] = O.CASA), (ground[id(xx, yy)] = G.PIETRA);
+    vialetto(casa.x, y + h, TOLLO);
+  }
 
   for (const b of BORGHI) {
     let k = 0;
     b.anelli.forEach((n, a) => {
       const R = a ? b.r - 5 : 9.5;
       for (let j = 0; j < n + 5; j++) {
-        if (houses.filter((q) => Math.hypot(q.x - b.x, q.y - b.y) < b.r + 5).length >= b.anelli.slice(0, a + 1).reduce((s, v) => s + v, 0)) break;
+        if (houses.filter((q) => Math.hypot(q.x - b.x, q.y - b.y) < b.r + 5 && Math.hypot(q.x + 2 - casa.x, q.y + 2 - casa.y) > 2).length >= b.anelli.slice(0, a + 1).reduce((s, v) => s + v, 0)) break;
         const an = ((j + (a ? 0.35 : 0.1)) / (n + 1)) * Math.PI * 2 + a * 0.4;
         const stato = b.stati[k % b.stati.length], rotta = stato === 'rotta' || stato === 'bruciata';
         const w = rotta ? 6 : 4 + (k % 3 === 1 ? 1 : 0), h = rotta ? 5 : 4;
@@ -282,7 +310,11 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
   // 5. il villaggio com'era, senza ciò che stava fuori dal recinto
   const S = sposta({ houses: old.houses, lamps: old.lamps, stalls: old.stalls, market: old.market, arena: old.arena, watchtower: old.watchtower, stalla: old.stalla, orto: old.orto, pozzo: old.pozzo, npcs: old.npcs, props: old.props, panoramas: old.panoramas, start: old.start }, -OX, -OY);
   const inP = (q: { x: number; y: number }) => Math.hypot(q.x - VC.x, q.y - VC.y) < R_PAESE;
-  const npcs: Npc[] = S.npcs.filter((n) => RESTANO.has(n.id) && inP(n));
+  // in città ognuno prende il posto (e il banco) di un abitante di Cripta
+  const npcs: Npc[] = PERSONE.flatMap((p) => {
+    const n = typeof p.dove === 'string' ? S.npcs.find((q) => q.id === p.dove) : null;
+    return n && inP(n) ? [{ ...n, id: p.id }] : [];
+  });
   props.push(...S.props.filter((p) => inP(p) && p.kind !== 'ingresso' && p.kind !== 'vaso' && p.kind !== 'fondatori' && p.kind !== 'terme' && p.kind !== 'altare'));
 
   // 6. cosa c'è nei borghi
@@ -304,9 +336,11 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
         }
     return { x, y };
   };
-  for (const [nid, r, dx, dy] of FUORI) {
-    const q = sbirciaLibero(B[r].x + dx, B[r].y + dy, 1.6);
-    npcs.push({ id: nid, ...q, face: Math.atan2(B[r].x - q.x, B[r].y - q.y) });
+  for (const p of PERSONE) {
+    const b = B[p.paese];
+    if (!b) continue;
+    const q = p.dove === 'stagno' ? sbirciaLibero(133, 270, 1.6) : sbirciaLibero(b.x + (p.dove[0] as number), b.y + (p.dove[1] as number), 1.6);
+    npcs.push({ id: p.id, ...q, face: p.dove === 'stagno' ? Math.PI / 2 : Math.atan2(b.x - q.x, b.y - q.y) });
   }
 
   // 7. natura: alberi e cespugli, mai attaccati tra loro né ai muri
@@ -347,7 +381,7 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
   // 8. dove si cammina; ciò che non si raggiunge diventa bosco fitto
   for (let i = 0; i < N; i++) tiles[i] = ground[i] !== G.ACQUA && (obj[i] === O.NULLA || obj[i] >= O.DECOR) ? FLOOR : WALL;
   for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) if (paese(x, y)) tiles[id(x, y)] = obj[id(x, y)] === O.NULLA || obj[id(x, y)] >= O.DECOR ? old.tiles[(y + OY) * old.w + x + OX] | (ground[id(x, y)] === G.ACQUA ? 0 : FLOOR) : WALL;
-  const start = { x: VC.x, y: VC.y + 3 };
+  const start = { x: TOLLO.x, y: TOLLO.y + 4 };
   const d0 = bfs({ w: VW, h: VH, tiles }, start.x, start.y);
   for (let i = 0; i < N; i++) if (tiles[i] === FLOOR && d0[i] < 0 && !paese(i % VW, Math.floor(i / VW))) (tiles[i] = WALL), (obj[i] = O.ROCCIA);
   const cammina = (x: number, y: number) => dentro(x, y, 3) && tiles[id(x, y)] === FLOOR && d0[id(x, y)] >= 0;
@@ -355,13 +389,13 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
   // 9. mostri: dentro i borghi vuoti e nelle terre di mezzo
   const campo = (x: number, y: number, r: RegionId, enemies: string[], extra: Partial<Camp> = {}) => camps.push({ id: camps.length, x, y, region: r, enemies, tier: REGIONS[r].tier, ...extra });
   const porte = buildings.map((b) => b.door), tane = Object.values(TANE), fuori = npcs.filter((n) => !inP(n));
-  const quanti: Partial<Record<RegionId, number>> = { prati: 17, bosco: 20, valchiara: 6, santacroce: 7, borgobrace: 8, cadelponte: 3, fontescura: 7 };
+  const quanti: Partial<Record<RegionId, number>> = { prati: 22, bosco: 24, valchiara: 6, santacroce: 6, borgobrace: 8, cadelponte: 2, fontescura: 5 };
   for (const [r, n] of Object.entries(quanti) as [RegionId, number][]) {
     for (let k = 0, t = 0; k < n && t < 9000; t++) {
       const b = B[r];
       const x = b ? Math.round(b.x + (rng.next() - 0.5) * 2 * (b.r + 4)) : rng.int(6, VW - 7), y = b ? Math.round(b.y + (rng.next() - 0.5) * 2 * (b.r + 4)) : rng.int(6, VH - 7);
       if (!cammina(x, y) || REGION_IDS[region[id(x, y)]] !== r || Math.hypot(x - VC.x, y - VC.y) < R_PAESE + 9) continue;
-      if (vicino(x, y, camps, 9) || vicino(x, y, tane, 13) || vicino(x, y, fuori, 9) || vicino(x, y, porte, 4) || vicino(x, y, [{ x: B.mulini.x, y: B.mulini.y }], 23) || (b && Math.hypot(x - b.x, y - b.y) < 6)) continue;
+      if (vicino(x, y, camps, 9) || vicino(x, y, tane, 13) || vicino(x, y, fuori, 9) || vicino(x, y, porte, 4) || VIVI.some((v) => Math.hypot(x - B[v].x, y - B[v].y) < B[v].r + 9) || (b && Math.hypot(x - b.x, y - b.y) < 6)) continue;
       const m = rng.int(2, r === 'prati' ? 3 : 4);
       campo(x, y, r, Array.from({ length: m }, () => rng.pick(REGIONS[r].enemies)), { elite: r !== 'prati' && r !== 'valchiara' && rng.chance(0.2) });
       k++;
@@ -373,24 +407,24 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
   const items: QuestItemSpot[] = [];
   const semina = (r: RegionId, n: number, dist: number, fn: (x: number, y: number, k: number) => void, attorno?: { x: number; y: number; r: number }) => {
     for (let k = 0, t = 0; k < n && t < 6000; t++) {
-      const b = attorno ?? B[r] ?? { x: VC.x, y: VC.y, r: 104 };
-      const x = Math.round(b.x + (rng.next() - 0.5) * 2 * (b.r + 3)), y = Math.round(b.y + (rng.next() - 0.5) * 2 * (b.r + 3));
+      const b = attorno ?? B[r] ?? null;
+      const x = b ? Math.round(b.x + (rng.next() - 0.5) * 2 * (b.r + 3)) : rng.int(8, VW - 9), y = b ? Math.round(b.y + (rng.next() - 0.5) * 2 * (b.r + 3)) : rng.int(8, VH - 9);
       if (!cammina(x, y) || REGION_IDS[region[id(x, y)]] !== r || ground[id(x, y)] === G.SENTIERO || ground[id(x, y)] === G.PONTE || (paese(x, y) && r !== 'villaggio')) continue;
       if (vicino(x, y, props, dist) || vicino(x, y, items, 3) || vicino(x, y, npcs, 2.5) || vicino(x, y, tane, 9)) continue;
       fn(x, y, k++);
     }
   };
   let wk = 0;
-  for (const r of ['prati', 'bosco', 'valchiara', 'santacroce', 'borgobrace', 'cadelponte', 'mulini', 'fontescura'] as RegionId[]) {
-    semina(r, B[r] ? 4 : 9, 5, (x, y, k) => props.push({ x, y, kind: 'scrigno', key: `v${wk++}`, tier: REGIONS[r].tier, rich: k === 0 && !!B[r], name: 'Cassa abbandonata' }));
-    semina(r, B[r] ? 7 : 12, 3, (x, y) => props.push({ x, y, kind: 'vaso' }));
+  for (const r of ['tollo', 'prati', 'bosco', 'valchiara', 'santacroce', 'borgobrace', 'cadelponte', 'mulini', 'fontescura'] as RegionId[]) {
+    semina(r, B[r] ? 4 : 13, 5, (x, y, k) => props.push({ x, y, kind: 'scrigno', key: `v${wk++}`, tier: REGIONS[r].tier, rich: k === 0 && !!B[r], name: 'Cassa abbandonata' }));
+    semina(r, B[r] ? 7 : 18, 3, (x, y) => props.push({ x, y, kind: 'vaso' }));
   }
   const sacchi = (item: string, r: RegionId, n: number) => semina(r, n, 3, (x, y) => items.push({ item, x, y }));
   sacchi('sacco-grano', 'valchiara', 6);
   sacchi('medaglia', 'santacroce', 6);
   sacchi('giocattolo', 'fontescura', 5);
   sacchi('erba-luna', 'bosco', 8);
-  sacchi('campanella', 'prati', 5);
+  semina('prati', 5, 3, (x, y) => items.push({ item: 'campanella', x, y }), { x: TOLLO.x, y: TOLLO.y, r: 34 });
   for (const p of [...props, ...items]) if (obj[id(p.x, p.y)] !== O.NULLA) (obj[id(p.x, p.y)] = O.NULLA), (tiles[id(p.x, p.y)] = FLOOR);
   for (const n of npcs) (obj[id(n.x, n.y)] = O.NULLA), (tiles[id(n.x, n.y)] = FLOOR);
 
@@ -399,7 +433,7 @@ export function valle(old: OverworldData, vecchio: { x: number; y: number }): Ov
     w: VW, h: VH, tiles, ground, obj, region, start,
     camps, npcs, landmarks, buildings, items, props,
     houses: [...S.houses.filter(inP), ...houses],
-    lamps: [...S.lamps.filter(inP), ...['cadelponte', 'mulini'].flatMap((r) => [-1, 1].map((s) => ({ x: B[r].x + s * 5, y: B[r].y - 3 })))],
+    lamps: [...S.lamps.filter(inP), ...['tollo', 'cadelponte', 'mulini'].flatMap((r) => [-1, 1].map((s) => ({ x: B[r].x + s * 5, y: B[r].y - 3 })))],
     panoramas: S.panoramas.filter(inP),
     altars: [], chests: [], secrets: [], tower: undefined, pozzo: undefined,
   };

@@ -1,6 +1,6 @@
 // Riconosce il segno disegnato col dito confrontandolo con dei modelli, senza girarlo: una V
 // rovesciata è un altro segno. Conti puri, niente schermo: si prova con `npm test`.
-export type Segno = 'linea' | 'cerchio' | 'vu' | 'tetto' | 'saetta';
+export type Segno = 'linea' | 'cerchio' | 'vu' | 'tetto' | 'saetta' | 'triangolo' | 'spirale' | 'enne' | 'emme' | 'cappio';
 export type P = [number, number];
 const N = 40;
 /** oltre questa distanza media dal modello il segno non vale */
@@ -41,6 +41,15 @@ for (let k = 0; k < 12; k++) {
   modello('cerchio', Array.from({ length: 33 }, (_, i): P => [Math.cos(a0 + (i / 32) * Math.PI * 2), Math.sin(a0 + (i / 32) * Math.PI * 2)]));
 }
 modello('saetta', [[0, 0], [1, 0], [0, 1], [1, 1]], [[1, 0], [0, 0.55], [1, 0.45], [0, 1]], [[0.7, 0], [0, 0.6], [1, 0.45], [0.3, 1]]);
+// un triangolo si può cominciare da ogni punta e da metà di ogni lato
+const TRI: P[] = [[0.5, 0], [0.75, 0.5], [1, 1], [0.5, 1], [0, 1], [0.25, 0.5]];
+for (let k = 0; k < 6; k++) modello('triangolo', Array.from({ length: 7 }, (_, i) => TRI[(i + k) % 6]));
+const giro = (a0: number, v: number, giri: number): P[] => Array.from({ length: 50 }, (_, i): P => [Math.cos(a0 + v * (i / 49) * giri * Math.PI * 2) * (0.06 + i / 49), Math.sin(a0 + v * (i / 49) * giri * Math.PI * 2) * (0.06 + i / 49)]);
+for (let k = 0; k < 8; k++) for (const v of [1, -1]) for (const g of [1.75, 2.25, 2.75]) MODELLI.push({ s: 'spirale', p: normalizza(giro((k / 8) * Math.PI * 2, v, g)) });
+modello('enne', [[0, 1], [0, 0], [1, 1], [1, 0]]);
+modello('emme', [[0, 1], [0.12, 0], [0.5, 0.75], [0.88, 0], [1, 1]], [[0, 1], [0.25, 0], [0.5, 1], [0.75, 0], [1, 1]], [[0, 1], [0, 0], [0.5, 0.5], [1, 0], [1, 1]]);
+const CAPPIO: P[] = [[0, 0], [0.3, 0.42], [0.62, 0.78], [0.72, 0.92], [0.5, 1], [0.28, 0.92], [0.38, 0.78], [0.7, 0.42], [1, 0]];
+modello('cappio', CAPPIO, [[0, 0], [0.4, 0.5], [0.8, 0.8], [0.75, 0.97], [0.5, 1], [0.25, 0.97], [0.2, 0.8], [0.6, 0.5], [1, 0]]);
 modello('vu', [[0, 0], [0.5, 1], [1, 0]]);
 modello('tetto', [[0, 1], [0.5, 0], [1, 1]]);
 
@@ -75,5 +84,10 @@ export const FORMA: Record<Segno, P[]> = {
   cerchio: Array.from({ length: 29 }, (_, i): P => [0.5 + Math.sin((i / 28) * Math.PI * 2) * 0.42, 0.5 - Math.cos((i / 28) * Math.PI * 2) * 0.42]),
   vu: [[0.1, 0.12], [0.5, 0.88], [0.9, 0.12]],
   tetto: [[0.1, 0.88], [0.5, 0.12], [0.9, 0.88]],
+  triangolo: [[0.5, 0.1], [0.9, 0.86], [0.1, 0.86], [0.5, 0.1]],
+  spirale: Array.from({ length: 45 }, (_, i): P => { const k = i / 44, a = k * Math.PI * 4.5; return [0.5 + Math.cos(a) * (0.03 + k * 0.41), 0.5 + Math.sin(a) * (0.03 + k * 0.41)]; }),
+  enne: [[0.14, 0.88], [0.14, 0.12], [0.86, 0.88], [0.86, 0.12]],
+  emme: [[0.08, 0.88], [0.2, 0.12], [0.5, 0.7], [0.8, 0.12], [0.92, 0.88]],
+  cappio: CAPPIO.map(([x, y]): P => [0.1 + x * 0.8, 0.1 + y * 0.8]),
   saetta: [[0.14, 0.12], [0.86, 0.12], [0.14, 0.88], [0.86, 0.88]],
 };

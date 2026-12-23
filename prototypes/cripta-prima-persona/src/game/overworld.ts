@@ -22,7 +22,7 @@ export const OW_W = 421;
 /** la sesta mappa si allunga verso sud: dune, ghiacci e la selva delle spore */
 export const OW_H = 452;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 20;
+export const MAP_VERSION = 21;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -63,8 +63,8 @@ export const O = {
   SPORE: 26,
 } as const;
 
-export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva' | 'mare' | 'valchiara' | 'santacroce' | 'borgobrace' | 'cadelponte' | 'mulini' | 'fontescura';
-export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere', 'dune', 'gelo', 'selva', 'mare', 'valchiara', 'santacroce', 'borgobrace', 'cadelponte', 'mulini', 'fontescura'];
+export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva' | 'mare' | 'valchiara' | 'santacroce' | 'borgobrace' | 'cadelponte' | 'mulini' | 'fontescura' | 'tollo';
+export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere', 'dune', 'gelo', 'selva', 'mare', 'valchiara', 'santacroce', 'borgobrace', 'cadelponte', 'mulini', 'fontescura', 'tollo'];
 
 export interface RegionDef {
   id: RegionId;
@@ -96,6 +96,7 @@ export const REGIONS: Record<RegionId, RegionDef> = {
   santacroce: { id: 'santacroce', name: 'Santa Croce', tier: 3, enemies: ['scheletro', 'scheletro', 'arciere', 'ghoul'], grass: '#56604a', grass2: '#4e5844', fog: '#20262c' },
   borgobrace: { id: 'borgobrace', name: 'Borgobrace', tier: 5, enemies: ['diavoletto', 'orco', 'diavoletto', 'ghoul'], grass: '#5a4c44', grass2: '#52453e', fog: '#2c1c18' },
   cadelponte: { id: 'cadelponte', name: 'Ca’ del Ponte', tier: 2, enemies: ['lupo', 'cinghiale', 'topo'], grass: '#5f7a40', grass2: '#58723c', fog: '#24302a' },
+  tollo: { id: 'tollo', name: 'Tollo', tier: 1, enemies: [], grass: '#6b8a3e', grass2: '#638039', fog: '#2a3224' },
   mulini: { id: 'mulini', name: 'I Mulini', tier: 1, enemies: ['topo'], grass: '#768a40', grass2: '#6d803c', fog: '#2a3024' },
   fontescura: { id: 'fontescura', name: 'Fontescura', tier: 6, enemies: ['fantasma', 'ghoul', 'fantasma', 'scheletro'], grass: '#46564a', grass2: '#405046', fog: '#28323a' },
 };

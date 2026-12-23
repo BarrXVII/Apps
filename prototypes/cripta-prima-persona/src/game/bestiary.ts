@@ -1,7 +1,7 @@
 // Il bestiario: ogni mostro incontrato nel mondo, con quante volte l'hai sconfitto, dove vive e cosa
 // lascia. Più ne sconfiggi, più il libro ti racconta (3 gradi di conoscenza). In fondo, le imprese:
 // traguardi che si riscuotono una volta sola con un premio.
-import { PIETRE_TOTALI } from './avamposti';
+import { TROFEI } from '../prima/trofei';
 import { FISH } from './fish';
 import { BOSSES, ENEMIES, ENEMY_BY_ID, WANDERERS, floorScale, type EnemyDef } from './enemies';
 import { CAVE_BOSSES, LAIRS, REGIONS, type RegionId } from './overworld';
@@ -92,39 +92,11 @@ const species = (p: Profile) => BESTIARY.filter((e) => !e.boss && (p.bestiario[e
 const worldSpecies = BESTIARY.filter((e) => !e.boss).length;
 const worldBosses = BESTIARY.filter((e) => e.boss).length;
 
-export const TROPHIES: Trophy[] = [
-  { id: 'kill-50', name: 'Primo sangue', desc: 'Sconfiggi 50 mostri', check: (p) => [totalKills(p), 50], coins: 120 },
-  { id: 'kill-300', name: 'Flagello', desc: 'Sconfiggi 300 mostri', check: (p) => [totalKills(p), 300], coins: 400, item: 'pozione-grande' },
-  { id: 'kill-1000', name: 'Leggenda vivente', desc: 'Sconfiggi 1000 mostri', check: (p) => [totalKills(p), 1000], coins: 1200, item: 'elisir-fenice' },
-  { id: 'specie-10', name: 'Naturalista', desc: 'Scopri 10 specie di mostri', check: (p) => [species(p), 10], coins: 200 },
-  { id: 'specie-all', name: 'Il grande bestiario', desc: `Scopri tutte le ${worldSpecies} specie del mondo`, check: (p) => [species(p), worldSpecies], coins: 1000, gear: 'anello-falco' },
-  { id: 'boss-4', name: 'Le Quattro Ombre', desc: 'Sconfiggi i quattro boss del nord', check: (p) => [p.bosses.filter((b) => ['boss-ratto', 'boss-ragno', 'boss-cavaliere', 'boss-golem'].includes(b)).length, 4], coins: 600 },
-  { id: 'boss-all', name: 'Ammazzaombre', desc: `Sconfiggi tutti i ${worldBosses} boss`, check: (p) => [p.bosses.filter((b) => BESTIARY.some((e) => e.boss && e.id === b)).length, worldBosses], coins: 2000, item: 'elisir-fenice' },
-  // campioni e rivincite
-  { id: 'elite-10', name: 'Cacciatore di campioni', desc: 'Abbatti 10 campioni d’élite', check: (p) => [p.stat.elite ?? 0, 10], coins: 500, item: 'pozione-grande' },
-  { id: 'rivincita-5', name: 'Ombra leggendaria', desc: 'Batti un boss al Grado V', check: (p) => [Math.min(1, Object.values(p.bossRanks ?? {}).filter((r) => r.v > 5).length), 1], coins: 1500, item: 'elisir-fenice' },
-  { id: 'pesca-10', name: 'Lenza paziente', desc: 'Pesca 10 pesci', check: (p) => [Object.values(p.pesca).reduce((a, n) => a + n, 0), 10], coins: 150, item: 'zuppa-pesce' },
-  { id: 'pesca-oro', name: 'Fortuna d’oro', desc: 'Pesca una carpa dorata', check: (p) => [Math.min(1, p.pesca['carpa-dorata'] ?? 0), 1], coins: 500 },
-  { id: 'pesca-tutti', name: 'Maestro pescatore', desc: 'Pesca ogni tipo di pesce', check: (p) => [Object.keys(p.pesca).filter((k) => (p.pesca[k] ?? 0) > 0).length, FISH.length], coins: 800 },
-  { id: 'cuoco-10', name: 'Mestolo d’oro', desc: 'Cucina 10 piatti a casa', check: (p) => [p.stat.cucinati ?? 0, 10], coins: 250 },
-  { id: 'notte-50', name: 'Figlio della notte', desc: 'Sconfiggi 50 mostri di notte', check: (p) => [p.stat.notte ?? 0, 50], coins: 400, gear: 'cappuccio-ombra' },
-  { id: 'eventi-5', name: 'Buon samaritano', desc: 'Completa 5 eventi casuali', check: (p) => [p.stat.eventi ?? 0, 5], coins: 500 },
-  { id: 'pietre-all', name: 'Viandante', desc: 'Attiva tutte le pietre del viaggio', check: (p) => [p.pietre.length, PIETRE_TOTALI], coins: 600 },
-  { id: 'arredo-6', name: 'Casa dolce casa', desc: 'Sistema 6 mobili in casa', check: (p) => [Object.keys(p.casa?.posti ?? {}).length, 6], coins: 300 },
-  { id: 'daily-10', name: 'Bacheca vuota', desc: 'Completa 10 incarichi della bacheca', check: (p) => [p.stat.incarichi ?? 0, 10], coins: 500 },
-  // orto, commissioni e taglie
-  { id: 'orto-20', name: 'Pollice verde', desc: 'Raccogli 20 letti dell’orto del villaggio', check: (p) => [p.stat.raccolti ?? 0, 20], coins: 350, item: 'minestrone' },
-  { id: 'commissioni-10', name: 'Parola mantenuta', desc: 'Consegna 10 commissioni della bacheca', check: (p) => [p.stat.commissioni ?? 0, 10], coins: 400 },
-  { id: 'taglie-10', name: 'Il terrore dei fuorilegge', desc: 'Riscuoti 10 taglie', check: (p) => [p.stat.taglie ?? 0, 10], coins: 700, item: 'pozione-grande' },
-  // locanda e mercatino
-  { id: 'locanda-10', name: 'Re della locanda', desc: 'Vinci 10 partite ai giochi della locanda', check: (p) => [p.stat.vittorieLocanda ?? 0, 10], coins: 300, item: 'spezzatino' },
-  { id: 'locanda-tutti', name: 'Asso di ogni tavolo', desc: 'Vinci almeno una volta a ogni gioco della locanda', check: (p) => [['vinteFreccette', 'vinteDadi', 'vinteCarte', 'vinteBraccio', 'vinteBevute'].filter((k) => (p.stat[k] ?? 0) > 0).length, 5], coins: 500 },
-  { id: 'mercato-10', name: 'Mercante nato', desc: 'Vendi 10 oggetti al mercatino', check: (p) => [p.stat.venduteMercato ?? 0, 10], coins: 250 },
-];
+export const TROPHIES = (): Trophy[] => TROFEI;
 
 /** Imprese completate e non ancora riscosse. */
 export function trophiesReady(p: Profile): Trophy[] {
-  return TROPHIES.filter((t) => !p.trofei.includes(t.id) && (() => {
+  return TROFEI.filter((t) => !p.trofei.includes(t.id) && (() => {
     const [n, g] = t.check(p);
     return n >= g;
   })());
