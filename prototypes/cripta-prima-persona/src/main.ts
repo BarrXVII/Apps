@@ -16,7 +16,7 @@ import { scena } from "./prima/scena";
 import { BORGHI } from "./game/valle";
 import { BOSS_INTROS } from "./game/story";
 import { carta, NOTE_BORGHI, nomeBorgo, type Voce as VoceCarta } from "./prima/mappa";
-import { arrivo, MORTE_BOSS, RISVEGLIO, SUPREMA } from "./prima/copione";
+import { FINALE, arrivo, MORTE_BOSS, RISVEGLIO, SUPREMA } from "./prima/copione";
 import { daVedere, durata, segnaVista } from "./prima/regia";
 import { Missioni } from "./prima/missioni";
 import { MERCANTI, cosaVende, type MercanteShopId } from "./game/mercanti";
@@ -1456,7 +1456,12 @@ function openTalk(id: string) {
         );
       applyFame(r.levels);
       const pr = armaDiMissione(q.id);
-      if (pr) setTimeout(() => grantWeapon(ARMA_BY_ID[pr.id]), 1500);
+      const premio = () => pr && grantWeapon(ARMA_BY_ID[pr.id]);
+      // l'ultima missione: prima la scena che chiude la storia, poi il premio
+      if (c.quest === "nome" && daVedere(profile.scene, FINALE)) {
+        const chi = MAP.npcs.find((n) => n.id === id), h0 = world.hero;
+        setTimeout(() => scena.parti(FINALE, { meta: chi ? { x: chi.x + 0.5, z: chi.y + 0.5 } : { x: h0.x, z: h0.z - 3 }, fine: () => { segnaVista(profile, FINALE.id); saveWorld(); setTimeout(premio, 900); } }), 2200);
+      } else if (pr) setTimeout(premio, 1500);
       story.afterTurnIn(q);
       // se c'è il capitolo successivo, il personaggio continua a parlare
       if (npcMark(profile, id) === "!") setTimeout(() => openTalk(id), 450);

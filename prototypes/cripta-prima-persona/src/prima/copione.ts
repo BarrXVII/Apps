@@ -56,6 +56,17 @@ export const SUPREMA: Scena = {
   ],
 };
 
+/** L'ultima pagina: Berta ha detto il suo nome, e Barrù sa chi è il Gigante. `meta` è Berta. */
+export const FINALE: Scena = {
+  id: 'finale', una: true, bande: true, fine: 'meta',
+  inq: [
+    { id: 'mani', vista: 'prima', dur: 4.4, posa: 'guarda-mani', voce: 'Queste mani li hanno portati fuori dalla nebbia.', fov: [64, 58], sguardo: { yaw: [0, 0.04], pitch: [0.1, -0.5], giu: [0, 0.1], rollio: [0, 0] }, colpi: [[0, 'silenzio'], [0.5, 'cuore'], [1.8, 'cuore'], [3.1, 'cuore']] },
+    { id: 'respiro', vista: 'terza', dur: 3.8, posa: 'riprende-fiato', voce: 'Il Gigante sono io.', fov: [46, 40], cam: [E(2.5, 1.25, 0.35), E(2.05, 1.32, 0.45)], mira: [E(0, 1.02, 0.1), E(0, 1.14, 0.1)], colpi: [[0.4, 'respiro'], [2.2, 'passo-pesante']] },
+    { id: 'paese', vista: 'cinema', dur: 7.6, posa: 'guarda-lontano', curva: 'morbida', fov: [48, 60], cam: [E(1.1, 1.8, -2.6), E(2.6, 11, -15)], mira: [E(0, 1.3, 3), E(0, 1.5, 7)], titolo: { sopra: 'Sei ancora tu', testo: 'Barrù', sotto: 'Finché qualcuno sa il tuo nome', colore: '#ffe2a0' }, colpi: [[0.1, 'arrivo'], [0.8, 'campana'], [2.6, 'campana'], [4.4, 'campana']] },
+    { id: 'rientra', vista: 'prima', dur: 3.2, posa: 'arma', voce: 'La valle è ancora lunga. Andiamo.', colpi: [[0.3, 'respiro']], sguardo: { yaw: [0, 0], pitch: [0.02, 0] } },
+  ],
+};
+
 /** Scene brevi scritte sul momento: un luogo da guardare, poi si torna negli occhi. */
 export function luogo(id: string, secs: number, extra: Partial<Inquadratura> = {}): Scena {
   return {
@@ -78,4 +89,4 @@ export function arrivo(id: string, nome: string, sotto: string): Scena {
     ],
   };
 }
-export const TUTTE = () => [RISVEGLIO, ingresso({ title: 'X', epithet: 'Y', line: 'Z', color: '#fff' }), MORTE_BOSS, SUPREMA, luogo('prova', 3), arrivo('valchiara', 'X', 'Y'), ...['boss-cavaliere', 'boss-golem', 'boss-ragno', 'boss-troll'].map((id) => ingresso({ id, title: 'X', epithet: 'Y', line: 'Z', color: '#fff' }))];
+export const TUTTE = () => [RISVEGLIO, ingresso({ title: 'X', epithet: 'Y', line: 'Z', color: '#fff' }), MORTE_BOSS, SUPREMA, FINALE, luogo('prova', 3), arrivo('valchiara', 'X', 'Y'), ...['boss-cavaliere', 'boss-golem', 'boss-ragno', 'boss-troll'].map((id) => ingresso({ id, title: 'X', epithet: 'Y', line: 'Z', color: '#fff' }))];
