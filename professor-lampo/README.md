@@ -4,6 +4,7 @@ Reel verticali 1080×1920 in stile rubber hose, disegnati e sonorizzati tutti in
 - `pubblicazione/`: video finiti e testi dei post
 - `episodi/X/`: un reel ciascuno (`audio.py` testi, tempi ed effetti; `scene.js` disegni; `voce/` frasi registrate)
 - `mascotte.js`: il Professor Lampo, fisso in ogni reel. `CAPPELLO='natale'` o `'notte'` per cambiare cappello
+- Scritta finale: "Fine!" in ogni reel (automatica), tranne quelli di Natale che hanno "Buon Natale!"
 - `reel.js` motore grafico, `natale.js` scenografie natalizie, `suono.py` musica ed effetti
 - `voce.py`: registra le frasi e tiene il tentativo più comprensibile
 - `foto-profilo.png`, `profilo-e-argomenti.md`: profilo Instagram

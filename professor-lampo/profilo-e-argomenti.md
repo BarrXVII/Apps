@@ -10,9 +10,15 @@
 Professor Lampo | Come funziona
 
 ## Bio
-💡 Come funzionano le cose, in 1 minuto
-🎬 Cartoni anni '30 e scienza vera
-👇 Scrivimi cosa vuoi che ti spieghi
+💡 Ho una lampadina al posto della testa. E la uso!
+🎬 Ti spiego il mondo con i cartoni anni '30
+🤯 1 minuto e lo capisci
+👇 Cosa vuoi sapere?
+
+## Bio TikTok (massimo 80 caratteri)
+💡 Testa di lampadina, e la uso!
+🎬 Ti spiego il mondo a cartoni
+👇 Chiedimi!
 
 ## Categoria
 Istruzione (account professionale: Creator)

@@ -1,6 +1,5 @@
 // Ancora un video e dormo: il telefono come slot machine
 CAPPELLO='notte';
-FINE=q=>{for(let i=0;i<40;i++)star(rnd(i)*W,rnd(i+5)*H,4,8+4*sin(t*3+i),4,'#f7e3a0',0);at(540,900,-.06,q,q,()=>{txt('Buona',0,-140,250,CREAM,{font:'LO',lw:4});txt('notte!',0,110,250,'#8fb6d8',{font:'LO',lw:4});P(k=>{k.moveTo(-260,270);k.quadraticCurveTo(0,325,280,250)},null,14,MUST)})};
 const NOTTE='#2f4668';
 function camera(l=0){c.fillStyle=NOTTE;c.fillRect(-60,-60,W+120,H+120);c.fillStyle='#36507a';for(let i=0;i<9;i++)for(let j=0;j<9;j++)star(i*140-20+(j%2)*70,60+j*170,4,14,6,'#3f5c88',0);P(k=>k.rect(-40,1500,W+80,480),'#6b4a5c',10);P(k=>{for(let i=0;i<5;i++){k.moveTo(-40,1580+i*80);k.lineTo(W+40,1580+i*80)}},null,5,'#4a3142');shade(540,1000,420,1250,.6);finestra(90,540,270,330)}
 function orologio(x,y,s,h,col='#ff7a4a'){at(x,y,0,s,s,()=>{rr(-190,-90,380,180,28,'#2b2a2a',12);rr(-160,-62,320,124,14,'#151313',6);txt(h,0,6,112,col,{lw:0});for(const d of[-1,1])rr(d*120-28,86,56,26,8,'#2b2a2a',8)})}

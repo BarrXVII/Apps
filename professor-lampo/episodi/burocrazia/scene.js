@@ -1,6 +1,5 @@
 // La burocrazia: la macchina del moto perpetuo
 CAPPELLO='bombetta';const VERDEU='#8fae8b';
-FINE=q=>{at(540,900,-.06,q,q,()=>{txt('Avanti',0,-140,240,CREAM,{font:'LO',lw:4});txt('il prossimo!',0,100,190,RED,{font:'LO',lw:4});P(k=>{k.moveTo(-330,240);k.quadraticCurveTo(0,300,340,215)},null,14,MUST)})};
 // foglio con faccia; tipo: 'A','B','CERT'
 function foglio(x,y,s,r,o={}){if(s<=0)return;at(x,y,r,s,s,()=>{if(o.gambe){const f=t*14;for(const d of[-1,1]){const lx=d*34+sin(f+d*1.57)*30,ly=165-max(0,cos(f+d*1.57))*26;hose(d*30,104,lx,ly,d*.15,14);shoe(lx,ly+12,1,0,.55)}}
  const cert=o.tipo=='CERT',G=k=>{k.moveTo(-88,-118);k.lineTo(50,-118);k.lineTo(88,-80);k.lineTo(88,118);k.lineTo(-88,118);k.closePath()};P(G,cert?'#fbe7a8':'#fffaf0',10);poly([[50,-118],[88,-80],[50,-80]],cert?MUST:'#d8ccb2',7);
