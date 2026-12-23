@@ -2,6 +2,7 @@
 // lapidi, recinti e rupi con mesh istanziate, case del villaggio, lampioni e luoghi notevoli.
 import { ferma } from './fermo';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
 import { buildMondoScene, type MondoScene } from './mondo';
@@ -174,9 +175,16 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
   // bordo del mondo: un prato scuro tutto intorno, così oltre la mappa non c'è il vuoto
   // (a est no: lì c'è il mare)
   const terraW = d.mare?.costa.w ?? d.w;
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(terraW + (d.mare ? 40 : 80), d.h + 80, 28, 24), std('#1d2a18'));
-  skirt.rotation.x = -Math.PI / 2;
-  skirt.position.set(d.mare ? (terraW - 40) / 2 : d.w / 2, -0.02, d.h / 2);
+  // È una cornice, non un foglio intero: steso sotto il terreno a due centimetri, ogni tanto la scheda
+  // grafica lo dava per più vicino e un triangolo di prato diventava nero.
+  const est = d.mare ? 0 : 40;
+  const lati = [
+    [-40, -40, terraW + est, 0],
+    [-40, d.h, terraW + est, d.h + 40],
+    [-40, 0, 0, d.h],
+    ...(est ? [[terraW, 0, terraW + est, d.h]] : []),
+  ].map(([x0, z0, x1, z1]) => new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 16), Math.ceil((z1 - z0) / 16)).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, -0.02, (z0 + z1) / 2));
+  const skirt = new THREE.Mesh(mergeGeometries(lati)!, std('#1d2a18'));
   group.add(skirt);
 
   // superficie dell'acqua e delle pozzanghere: increspature che si muovono, il cielo riflesso e

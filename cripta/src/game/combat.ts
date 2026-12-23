@@ -285,7 +285,7 @@ export type GameEvent =
   /** scia di un attacco in mischia: arco davanti a chi colpisce */
   | { k: 'fendente'; id?: number; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
   /** un attacco base è arrivato: la firma dell'eroe sul bersaglio (ghiaccio, petali, note, braci...) */
-  | { k: 'tocco'; x: number; z: number; style: UniqueStyle; color: string; big: boolean; fx: number; fz: number }
+  | { k: 'tocco'; x: number; z: number; style: UniqueStyle; color: string; big: boolean; fx: number; fz: number; da?: string; n?: number }
   /** scintille dove arriva un colpo */
   | { k: 'impatto'; x: number; z: number; color: string; big: boolean }
   /** onda d'urto dell'attacco base ad area */
@@ -2834,7 +2834,7 @@ export class World {
       let marks = 0;
       const mark = (f: Unit, big: boolean) => {
         this.basicEffects(u, f, prof, atk, combo);
-        if (marks++ < 2) this.events.push({ k: 'tocco', x: f.x, z: f.z, style: prof.style, color, big, fx: dir.x, fz: dir.z });
+        if (marks++ < 2) this.events.push({ k: 'tocco', x: f.x, z: f.z, style: prof.style, color, big, fx: dir.x, fz: dir.z, da: def.id, n: combo });
       };
       this.swing = { hit: new Set(), at: [] };
       if (finale) {
@@ -4259,7 +4259,7 @@ export class World {
           }
           if (p.style) {
             const l = Math.hypot(p.vx, p.vz) || 1;
-            this.events.push({ k: 'tocco', x: u.x, z: u.z, style: p.style, color: p.color, big: p.r > 0.3, fx: p.vx / l, fz: p.vz / l });
+            this.events.push({ k: 'tocco', x: u.x, z: u.z, style: p.style, color: p.color, big: p.r > 0.3, fx: p.vx / l, fz: p.vz / l, da: p.look });
           }
           // l'ingranaggio rimbalza sul nemico più vicino (danno al 40%)
           if (p.bounce && p.bounce > 0 && !p.pierce) {

@@ -1295,10 +1295,10 @@ export function buildHouseView(d: HouseData, flameFn: (c: string) => THREE.Mesh)
   floor.position.set(W / 2, 0, H / 2);
   floor.receiveShadow = true;
   if (style !== 'grotta') group.add(floor);
-  // sotto la casa: buio, così fuori dai muri non si vede nulla
+  // sotto la casa: buio, così fuori dai muri non si vede nulla (non troppo vicino al pavimento, o ogni tanto lo copre)
   const under = new THREE.Mesh(new THREE.PlaneGeometry(W + 40, H + 40), new THREE.MeshBasicMaterial({ color: style === 'grotta' ? '#040405' : '#0a0705' }));
   under.rotation.x = -Math.PI / 2;
-  under.position.set(W / 2, style === 'grotta' ? -0.6 : -0.02, H / 2);
+  under.position.set(W / 2, style === 'grotta' ? -0.6 : -0.2, H / 2);
   group.add(under);
 
   // muri: alti dietro e ai lati, bassi davanti (vista in sezione), con travi a graticcio

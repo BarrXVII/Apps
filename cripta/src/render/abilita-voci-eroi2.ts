@@ -729,7 +729,7 @@ zona('pioggia', '#e8b060', 4.2, (z) => {
 /** LAMA DI DUNA (colpo finale): una falce di sabbia */
 voce('lama-duna', {
   via(a) {
-    a.px.suona('melee/scythe-reap', { x: a.x, z: a.z, dir: a.dir, contatto: 0, tinta: 'sabbia', scala: 0.95, velocita: 1.3 });
+    // la pennellata la fa già il giro di ventaglio della mossa (mosse.ts): una seconda falce le copriva il volto
     a.px.fronte(a.x, a.z, 0.5, 3, { tinta: 'sabbia', corsa: 0.26, spesso: 12, dir: a.dir, arco: 2.1 });
     a.px.suona('explosions/dirt-explosion', { x: a.x + a.fx * 1.8, z: a.z + a.fz * 1.8, tinta: '!sabbia', scala: 0.26, velocita: 1.4 });
   },

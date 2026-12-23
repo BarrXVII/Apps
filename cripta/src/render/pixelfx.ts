@@ -287,6 +287,8 @@ export interface OpzioniFx {
   vy?: number;
   vz?: number;
   segue?: { x: number; z: number; y?: number };
+  /** centra il disegno sul punto dato: quanti pixel sta il suo cuore sopra l'origine */
+  cuore?: number;
   /** si ferma prima della fine (secondi dell'effetto) */
   fino?: number;
 }
@@ -318,6 +320,7 @@ export class Voce {
   fine = 0;
   spinta = 0;
   strato = 0;
+  cuore = 0;
   resta = 1;
   /** quando si e' chiesto di finire (secondi della voce), -1 = no */
   ferma = -1;
@@ -336,6 +339,13 @@ export class Voce {
     if (this.ferma < 0) this.ferma = subito ? -2 : this.t;
     if (subito) this.fine = 0;
     this.altra?.stop(subito);
+  }
+  /** gira il disegno verso `dir` (per chi segue un oggetto che curva) */
+  verso(dir: number) {
+    const dx = Math.sin(dir), a = Math.atan2(-Math.cos(dir) * 0.82, dx);
+    this.spec = dx < 0;
+    this.rot = dx < 0 ? a - Math.PI : a;
+    this.altra?.verso(dir);
   }
   sposta(x: number, z: number, y = this.y) {
     this.x = x; this.z = z; this.y = y;
@@ -587,6 +597,7 @@ export class PixFx {
       if (v.dy < 0 && !o.gira && !e.terra) (v.giu = -v.dy / v.passo), (v.y = v.dy = 0);
       v.rot = o.ruota ?? 0;
       v.spec = !!o.specchia;
+      v.cuore = o.cuore ?? 0;
       if (o.dir !== undefined) {
         const dx = Math.sin(o.dir), dz = Math.cos(o.dir);
         if (e.terra) v.rot += o.dir - Math.PI / 2;
@@ -713,7 +724,7 @@ export class PixFx {
         const q = (f * e.strati + v.strato) * 6, Q = e.q;
         if (!Q[q + 2]) continue;
         D[k + 4] = Q[q]; D[k + 5] = Q[q + 1]; D[k + 6] = Q[q + 2]; D[k + 7] = Q[q + 3];
-        D[k + 8] = Q[q + 4]; D[k + 9] = Q[q + 5] + v.giu; D[k + 10] = v.passo;
+        D[k + 8] = Q[q + 4]; D[k + 9] = Q[q + 5] + v.giu + v.cuore; D[k + 10] = v.passo;
         D[k + 12] = p;
         D[k + 16] = resta; D[k + 17] = D[k + 18] = D[k + 19] = 0;
       } else {

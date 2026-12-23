@@ -45,6 +45,19 @@ export function freccia(len: number, thick: number, wood: string, tip: string, t
   return g;
 }
 
+/** Bocciolo di rovo in volo: cinque petali aperti verso l'alto, cuore giallo e due spine verdi sotto. L'asse è y. */
+export function bocciolo(r = 0.3): THREE.Mesh {
+  const parts = [L([{ p: [0, 0.02, 0], w: 0.05 }, { p: [0, r * 0.35, 0], w: r * 0.24 }, { p: [0, r * 0.5, 0], w: 0.01 }], '#ffd23f', { seg: 6 })];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), g = a + 0.63;
+    parts.push(
+      L([{ p: [c * r * 0.1, 0, s * r * 0.1], w: r * 0.1 }, { p: [c * r * 0.6, r * 0.12, s * r * 0.6], w: r * 0.36, d: r * 0.1, l: 1.05 }, { p: [c * r, r * 0.34, s * r], w: r * 0.12, d: r * 0.05, l: 1.35 }], i % 2 ? '#ff7ac0' : '#ff9ad2', { seg: 5 }),
+      L([{ p: [Math.cos(g) * r * 0.2, -0.02, Math.sin(g) * r * 0.2], w: r * 0.13 }, { p: [Math.cos(g) * r * 1.05, -r * 0.12, Math.sin(g) * r * 1.05], w: 0.003, l: 1.3 }], '#4fae3a', { seg: 4 }),
+    );
+  }
+  return fuso(parts, { rough: 0.5, metal: 0.2 });
+}
+
 /** Moneta: orlo rialzato, campo più scuro e una testa coronata in rilievo sulle due facce. L'asse è y, come un cilindro. */
 export function moneta(): THREE.Mesh {
   const parts = [L([{ p: [0, 0, -0.024], w: 0.135, l: 0.85 }, { p: [0, 0, 0], w: 0.148, l: 1.1 }, { p: [0, 0, 0.024], w: 0.135, l: 0.85 }], '#ffd23f', { seg: 14, a: 0, b: 0 })];

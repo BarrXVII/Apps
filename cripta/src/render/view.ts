@@ -58,6 +58,7 @@ import { ARRIVO, Entrate } from './entrate';
 import { Belve, segnoCarica } from './belve';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
+import { urta, vesti } from './tiri';
 import { columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
@@ -2429,6 +2430,8 @@ export class GameView {
     metti(...this.skillFx.warmObjects());
     metti(...this.fendenti.warmObjects());
     metti(...this.pixfx.warmObjects());
+    // la luce a quadretti (grana.ts): piatta e in piedi
+    metti(glowSprite(glowTex(), '#ffffff', 0.1), new THREE.Mesh(quadGeo(), glowMat(glowTex(), '#ffffff')));
     this.pixfx.caricaTutto();
     yield;
     // le varianti di materiale degli effetti (con o senza texture, doppia faccia, colori ai
@@ -2467,12 +2470,14 @@ export class GameView {
     const scheggia = new THREE.MeshStandardMaterial({ flatShading: true });
     // la scia che gira attorno ai colpi: stessa forma, ma con la luce a quadretti
     const sciaPiena = aPixel(new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    // lo scudo di luce della parata: si preparava alla prima parata, nel mezzo della lotta
+    const scudoParata = glowMat(energyTex(), '#ffffff', 0.55, { vertexColors: true });
     for (const m of [senzaNormali, sciaPiena, lume, scia, scheggia]) m.userData.steady = true;
     // le colonne di luce (oggetti usati, abilità): si compilavano alla prima, spesso appena entrati nel villaggio
     metti(new THREE.Mesh(columnGeo(0.5, 0.5, 1), glowMat(glowTex(), '#ffffff', 1, { vertexColors: true })));
     // e il disegno dell'onda d'urto, che nasceva insieme alla prima colonna
     this.renderer.initTexture(shockTex());
-    metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(gUv, sciaPiena), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
+    metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(gUv, sciaPiena), new THREE.Mesh(guardGeo(), scudoParata), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
     for (const steady of [true, false])
       for (const m of wm) {
         const c = steady ? m : m.clone();
@@ -2809,7 +2814,7 @@ export class GameView {
           break;
         }
         case 'tocco':
-          this.skillFx.basicHit(e.style, e.color, e.x, e.z, e.fx, e.fz, e.big);
+          if (!urta(this.pixfx, e, this.critico)) this.skillFx.basicHit(e.style, e.color, e.x, e.z, e.fx, e.fz, e.big);
           break;
         case 'impatto':
           this.impact(e.x, e.z, e.color, e.big);
@@ -3339,7 +3344,7 @@ export class GameView {
     }
     if (!eroe) return;
     const dx = nemico ? x - nemico.x : -Math.sin(eroe.face), dz = nemico ? z - nemico.z : -Math.cos(eroe.face);
-    this.sobbalza(eroe.id, dx, dz, 0.45);
+    this.sobbalza(eroe.id, dx, dz, 0.85);
   }
 
   /** Colonna di energia: fili di luce che scorrono verso l'alto, base che arde, scintille che salgono. */
@@ -4760,6 +4765,7 @@ export class GameView {
       let o = this.projs.get(p.id);
       if (!o) {
         o = this.makeProjectile(p);
+        if (p.look) o.position.set(p.x, 0.75, p.z);
         if (this.lancio > 0 && this.units.get(p.src)?.mosse) o.userData.nasce = this.lancio;
         this.projs.set(p.id, o);
         this.scene.add(o);
@@ -4783,6 +4789,7 @@ export class GameView {
         via.t += dt;
       }
       o.rotation.y = Math.atan2(p.vx, p.vz);
+      if (o.userData.gira) (o.userData.voce as Voce).verso(o.rotation.y);
       // attacco base con l'aspetto del suo eroe: animazione e scia proprie
       if (o.userData.tiro) continue;
       if (p.look) {
@@ -4794,8 +4801,10 @@ export class GameView {
         // un tratto a punta per ogni pezzo di strada: sovrapposti fanno una coda che si assottiglia
         const ux = (o.userData.fx as number | undefined) ?? o.position.x, uy = (o.userData.fy as number | undefined) ?? o.position.y, uz = (o.userData.fz as number | undefined) ?? o.position.z;
         const fatto = Math.hypot(o.position.x - ux, o.position.y - uy, o.position.z - uz);
-        if (fatto > 0.22 || o.userData.fx === undefined) {
-          if (fatto > 0.22 && fatto < 2 && o.visible) this.fendenti.scheggia((ux + o.position.x) / 2, (uy + o.position.y) / 2, (uz + o.position.z) / 2, o.position.x - ux, o.position.y - uy, o.position.z - uz, fatto * 1.5, 0.06, 0.2, p.color);
+        if (fatto > (p.look === 'lama-vento' ? 0.75 : 0.22) || o.userData.fx === undefined) {
+          // Selene: la mezzaluna di vento corre davanti, un taglio corto dopo l'altro
+          if (p.look === 'lama-vento' && o.visible) this.fendenti.taglia({ x: o.position.x - Math.sin(o.rotation.y) * p.r * 2, z: o.position.z - Math.cos(o.rotation.y) * p.r * 2, y: o.position.y, dir: o.rotation.y, r: 0.35 + p.r * 2.4, arco: 2.3, largo: 0.34, incl: 0.3, senso: 1, colore: p.color, peso: 0, durata: 0.035, muto: true });
+          else if (fatto > 0.22 && fatto < 2 && o.visible) this.fendenti.scheggia((ux + o.position.x) / 2, (uy + o.position.y) / 2, (uz + o.position.z) / 2, o.position.x - ux, o.position.y - uy, o.position.z - uz, fatto * 1.5, 0.06, 0.2, p.color);
           o.userData.fx = o.position.x;
           o.userData.fy = o.position.y;
           o.userData.fz = o.position.z;
@@ -4816,7 +4825,7 @@ export class GameView {
       if (seen.has(id)) continue;
       const tiro = o.userData.tiro as { voce: Voce | null; fine: () => void } | undefined;
       tiro?.voce?.stop(true);
-      (o.userData.voce as Voce | null | undefined)?.stop();
+      (o.userData.voce as Voce | null | undefined)?.stop(!!o.userData.secco);
       if (tiro && o.visible) tiro.fine();
       disposeTree(o);
       this.projs.delete(id);
@@ -4824,7 +4833,6 @@ export class GameView {
   }
 
   private makeProjectile(p: Projectile): THREE.Object3D {
-    if (p.look) return buildShot(p);
     const g = new THREE.Group();
     g.position.set(p.x, p.kind === 'tornado' ? 0 : 0.75, p.z);
     // i colpi di boss e mostri, poi quelli delle abilita': effetti a pixel che seguono questo gruppo vuoto
@@ -4832,6 +4840,14 @@ export class GameView {
     const tiro = this.abilita.tiro(p, g.position);
     if (tiro) {
       g.userData.tiro = tiro;
+      return g;
+    }
+    if (p.look) {
+      const v = vesti(this.pixfx, p, g, this.lancio > 0 && this.units.get(p.src)?.mosse ? this.lancio : 0);
+      if (v?.modello || !v) g.add(buildShot(p));
+      g.userData.t = 0;
+      g.userData.voce = v?.voce;
+      g.userData.secco = true;
       return g;
     }
     switch (p.kind) {
