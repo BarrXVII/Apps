@@ -61,7 +61,7 @@ export class Cruscotto {
     this.vita.style.transform = this.resta.style.transform = `scaleX(${v.toFixed(3)})`;
     this.fiato.style.transform = `scaleX(${Math.max(0, Math.min(1, w.needs.sta / 100)).toFixed(3)})`;
     this.el.classList.toggle('male', v < 0.3 && v > 0);
-    this.el.classList.toggle('carica', w.team[w.active].ult >= ULT_MAX);
+    this.el.classList.toggle('piena', w.team[w.active].ult >= ULT_MAX);
     const W = this.nastro.clientWidth || 300, x = (a: number) => {
       // l'angolo cresce verso sinistra: a destra dello sguardo sta quello più piccolo
       const d = Math.atan2(Math.sin(occhi.yaw - a), Math.cos(occhi.yaw - a));
