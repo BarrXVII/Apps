@@ -348,6 +348,7 @@ saveProfile(profile);
 setSound(profile.sound);
 
 const view = new GameView(canvas, fx);
+view.onSuono = (s) => (s === "barru" ? playGiant("entrata") : play(s as Parameters<typeof play>[0]));
 let world: World | null = null;
 /** il mondo aperto, tenuto da parte mentre si è dentro casa (world è allora l'interno) */
 let outside: World | null = null;
@@ -5426,10 +5427,14 @@ function handleEvents(events: GameEvent[]) {
     } else if (e.k === "colpo") {
       // fermo-immagine solo quando il colpo arriva davvero: più lungo per critici e colpi finali.
       // Un colpo durante un fermo già in corso non lo allunga (sennò la raffica si inchioda).
-      if (hitStop <= 0)
-        hitStop = e.power === 3 ? 0.09 : e.power === 2 ? 0.065 : 0.045;
+      // In mischia aspetta che la lama della posa sia arrivata (view.ritardo): si ferma sul contatto, non prima.
+      const f = e.power === 3 ? 0.09 : e.power === 2 ? 0.065 : 0.045;
+      if (view.ritardo > 0) {
+        fermoTra = view.ritardo;
+        fermoPer = Math.max(fermoPer, f);
+      } else if (hitStop <= 0) hitStop = f;
     } else if (e.k === "incudine") hitStop = Math.max(hitStop, 0.13);
-    else if (e.k === "urto" && e.big) hitStop = Math.max(hitStop, 0.06);
+    else if (e.k === "urto" && e.big && !view.ritardo) hitStop = Math.max(hitStop, 0.06);
     else if (e.k === "impatto-scudo") hitStop = Math.max(hitStop, 0.07);
     else if (e.k === "rallenta") {
       if (!coop) slowMo = Math.max(slowMo, e.t);
@@ -5454,7 +5459,11 @@ function handleEvents(events: GameEvent[]) {
       if (d) hud.flash(`${e.name} è diventato ${d.evoName}!`, "ult");
       vibra([30, 40, 90]);
     }
-    else if (e.k === "gigante") giantNews(e);
+    else if (e.k === "entrata") {
+      story.entrata(e);
+      if (settings.vibrate) navigator.vibrate?.([80, 40, 120]);
+      if (world.units.find((u) => u.id === e.id)?.defId === BARRU && annota(profile, "barru-visto", [], diaryNow())) diaryWritten();
+    } else if (e.k === "gigante") giantNews(e);
     else if (e.k === "carovana") caravanNews(e);
     else if (e.k === "barca") isole().onEvent(e);
     else if (e.k === "caduto")
@@ -6719,6 +6728,9 @@ let lastT = performance.now();
 const debug = { slowmo: 1 };
 let acc = 0;
 let hitStop = 0;
+/** fermo-immagine già deciso che parte al contatto della lama */
+let fermoTra = 0;
+let fermoPer = 0;
 /** rallentatore dopo parate e schivate perfette ed esecuzioni (solo da soli: in due il tempo è di tutti) */
 let slowMo = 0;
 const STEP = PASSO;
@@ -6750,6 +6762,10 @@ function frame(now: number) {
   const dt = pulisci(Math.min(0.1, Math.max(0, (now - lastT) / 1000))) * debug.slowmo;
   lastT = now;
   const live = !!world && !paused && !modal;
+  if (fermoTra > 0 && live && (fermoTra -= dt) <= 0) {
+    hitStop = Math.max(hitStop, fermoPer);
+    fermoPer = 0;
+  }
   if (world && run && live) {
     hud.update(dt, world, hudInfo());
     worldTick(dt);

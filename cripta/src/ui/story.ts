@@ -5,7 +5,7 @@ import { h } from './dom';
 import { play } from '../audio';
 import './story.css';
 
-const onKeys = (fn: (e: KeyboardEvent) => void) => {
+export const onKeys = (fn: (e: KeyboardEvent) => void) => {
   window.addEventListener('keydown', fn, true);
   return () => window.removeEventListener('keydown', fn, true);
 };
@@ -91,51 +91,6 @@ export function visionOverlay(parent: HTMLElement, v: { title: string; lines: st
   parent.append(box);
   document.body.classList.add('cine');
   play('arrivo');
-  return finish;
-}
-
-// ───────────────────────── scena d'ingresso dei boss ─────────────────────────
-
-/** Bande nere che entrano, cartello col nome del boss e la sua frase. Un tocco o un tasto la salta. */
-export function bossIntroOverlay(parent: HTMLElement, b: { title: string; epithet: string; line: string; color: string }, secs: number, onDone: () => void): () => void {
-  let done = false;
-  const card = h(
-    'div',
-    { class: 'boss-card', style: { '--bc': b.color } },
-    h('small', null, b.epithet),
-    h('b', null, b.title),
-    h('i', { class: 'boss-rule', 'aria-hidden': 'true' }),
-    h('em', null, `«${b.line}»`),
-  );
-  const box = h(
-    'div',
-    { class: 'boss-intro', role: 'dialog', 'aria-label': b.title },
-    h('div', { class: 'cine-bar top' }),
-    h('div', { class: 'cine-bar bottom' }),
-    card,
-    h('button', { class: 'btn tiny cine-skip', type: 'button' }, 'Salta ›'),
-  );
-  const finish = () => {
-    if (done) return;
-    done = true;
-    off();
-    clearTimeout(t);
-    box.classList.add('out');
-    setTimeout(() => {
-      box.remove();
-      document.body.classList.remove('cine');
-      onDone();
-    }, 380);
-  };
-  box.addEventListener('pointerdown', (e) => (e.preventDefault(), finish()));
-  const off = onKeys((e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    finish();
-  });
-  const t = setTimeout(finish, secs * 1000);
-  parent.append(box);
-  document.body.classList.add('cine');
   return finish;
 }
 

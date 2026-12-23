@@ -81,7 +81,13 @@ function sfuma(sh: Sorgente) {
     '#include <normal_fragment_begin>',
     `#include <normal_fragment_begin>
         #ifdef FLAT_SHADED
-          if (vMorbida.w > 0.5) normal = normalize(vMorbida.xyz) * faceDirection;
+          // palpebre e labbra chiuse schiacciano i triangoli: normale lunga zero, luce divisa per zero e pixel
+          // bianchi che lampeggiavano sul viso. Lì si guarda verso la camera
+          vec3 nFaccia = cross(fdx, fdy);
+          float lFaccia = dot(nFaccia, nFaccia), lPelle = dot(vMorbida.xyz, vMorbida.xyz);
+          normal = lFaccia > 1e-24 && lFaccia < 1e24 ? nFaccia * inversesqrt(lFaccia) : vec3(0.0, 0.0, 1.0);
+          nonPerturbedNormal = normal;
+          if (vMorbida.w > 0.5 && lPelle > 1e-6) normal = vMorbida.xyz * (inversesqrt(lPelle) * faceDirection);
         #endif`,
   );
 }
@@ -153,6 +159,13 @@ function patch(m: THREE.Material) {
           diffuseColor *= sampledDiffuseColor;
         #endif`,
       );
+    // sui triangoli visti di taglio il colore dei vertici, calcolato appena fuori dal bordo, esce dai limiti
+    // (negativo, enorme o non valido) e nell'immagine finale diventava un pixel bianco che lampeggia
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = dot(diffuseColor.rgb, diffuseColor.rgb) >= 0.0 ? clamp(diffuseColor.rgb, 0.0, 1.5) : vec3(0.2);`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        gl_FragColor.rgb = dot(gl_FragColor.rgb, gl_FragColor.rgb) >= 0.0 ? max(gl_FragColor.rgb, 0.0) : diffuseColor.rgb * 0.5;`);
   };
   m.customProgramCacheKey = () => 'retro90';
   m.needsUpdate = true;

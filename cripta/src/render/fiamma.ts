@@ -3,6 +3,7 @@
 // piegate dall'aria, con il cuore chiaro alla base e la punta che si stacca, più un alone tenue.
 // Un solo programma per tutte: il colore è quello del materiale, il tempo è condiviso.
 import * as THREE from 'three';
+import { PX, PXO, RETINO } from './grana';
 import { flameTex } from './fxtex';
 
 /** secondi di gioco: li aggiorna la vista a ogni fotogramma */
@@ -71,15 +72,44 @@ const FRAG = `
     }
   }`;
 
+/** A quadretti, come gli effetti di pixelfx: si legge al centro della cella, quattro toni netti e orlo a retino. */
+const FRAG_PIXEL = `
+  {
+    vec2 cella = quadretto(), salto = alCentro(cella);
+    vec2 u = vMapUv + dFdx(vMapUv) * salto.x + dFdy(vMapUv) * salto.y;
+    float t = floor(uTempo * 14.0) / 14.0, b = retino4(cella);
+    if (vParte < 0.5) {
+      float a = pow(max(0.0, 1.0 - length(u - 0.5) * 2.0), 1.6) * 0.55;
+      if (a <= b * 0.9) discard;
+      diffuseColor.a *= 0.3;
+    } else {
+      float y = u.y;
+      float aria = sin(y * 6.0 - t * 5.5 + vFase) * 0.12 + sin(y * 13.0 - t * 9.7 + vFase * 1.7) * 0.06;
+      // lingua larga in basso e appuntita, con morsi che salgono
+      float largo = 0.47 * pow(max(0.0, 1.0 - y), 0.8) * smoothstep(0.0, 0.12, y + 0.05);
+      float morso = 0.12 * sin(y * 15.0 - t * 13.0 + u.x * 6.0 + vFase);
+      float f = 1.0 - abs(u.x - 0.5 + aria * 0.8 * y) / max(0.001, largo) + morso + 0.25 * sin(u.x * 26.0 + vFase - t * 6.0) * y;
+      f -= y * 0.35;
+      if (f < 0.0 || y > 0.97) discard;
+      float g = f + (b - 0.5) * 0.16;
+      vec3 c = diffuseColor.rgb;
+      diffuseColor.rgb = g > 0.62 ? mix(c, vec3(1.0, 0.96, 0.8), 0.85) * 1.25 : g > 0.38 ? mix(c, vec3(1.0, 0.85, 0.4), 0.45) * 1.15 : g > 0.16 ? c : c * vec3(0.72, 0.4, 0.42);
+    }
+  }`;
+
 /** Una fiamma alta circa mezza casella (`s` la ingrandisce, la scala resta libera per il tremolio), con l'origine poco sopra la base. */
-export function creaFiamma(color: THREE.ColorRepresentation, s = 1): THREE.Mesh {
+export function creaFiamma(color: THREE.ColorRepresentation, s = 1, pixel = false): THREE.Mesh {
   const m = new THREE.MeshBasicMaterial({ map: flameTex(), color, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
   m.userData.steady = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTempo = tempoFiamme;
     sh.uniforms.uBase = { value: s };
     sh.vertexShader = 'uniform float uBase;\nattribute float parte;\nvarying float vParte;\nvarying float vFase;\n' + sh.vertexShader.replace('#include <project_vertex>', 'vec4 mvPosition;' + VERT);
-    sh.fragmentShader = 'uniform float uTempo;\nvarying float vParte;\nvarying float vFase;\n' + sh.fragmentShader.replace('#include <map_fragment>', FRAG);
+    sh.uniforms.uQuadri = { value: pixel ? 1 : 0 };
+    sh.uniforms.uPx = PX;
+    sh.uniforms.uPxO = PXO;
+    // uno shader solo per i due aspetti: la scelta è un uniforme
+    sh.fragmentShader = RETINO + 'uniform float uQuadri;\nuniform float uTempo;\nvarying float vParte;\nvarying float vFase;\n' + sh.fragmentShader.replace('#include <map_fragment>', `if (uQuadri > 0.5) ${FRAG_PIXEL} else ${FRAG}`);
   };
   m.customProgramCacheKey = () => 'fiamma';
   const f = new THREE.Mesh(pannelli(), m);

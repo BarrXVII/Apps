@@ -5,7 +5,7 @@
  * Mai forme piene: luce sfumata, scie, particelle. Skill usate: game-feel, natural-motion.
  */
 import * as THREE from 'three';
-import { freccia } from './oggetti-terra';
+import { bocciolo, freccia } from './oggetti-terra';
 import type { Projectile } from '../game/combat';
 import type { FxParticle } from './skillfx';
 import { arcGeometry, arcTex, flareTex, gearTex, glowMat, glowSprite, glowTex, noteTex, puffTex, quadGeo, spireGeo, streakTex } from './fxtex';
@@ -56,13 +56,9 @@ export function buildShot(p: Projectile): THREE.Group {
     }
     case 'giavellotto': {
       // giavellotto lungo con la punta larga e uno spirito di lupo azzurro attorno al ferro
-      g.add(arrowBody(0.95 * Math.max(1, s * 0.7), 0.026, '#7a5a3a', '#d8e4f0', 0.24));
-      g.add(streak(1.5 * Math.max(1, s * 0.7), 0.3 * s, c, 0.75));
-      const spirit = glowSprite(glowTex(), pale(c, 0.2), 0.7 * s, 0.85);
-      spirit.position.z = 0.15;
-      const star = spin(glowSprite(flareTex(), '#ffffff', 0.55 * s, 0.7), -5);
-      star.position.z = 0.15;
-      g.add(spirit, star);
+      // il legno si deve vedere: niente aloni sulla punta, solo un filo di luce dietro
+      const k = Math.max(1, s * 0.8);
+      g.add(arrowBody(1.25 * k, 0.045 * k, '#8a5a34', '#dfeaf6', 0.34 * k), streak(1.1 * k, 0.12 * s, '#bfe0ff', 0.5));
       break;
     }
     case 'quadrello': {
@@ -84,38 +80,18 @@ export function buildShot(p: Projectile): THREE.Group {
       break;
     }
     case 'seme': {
-      // seme spinoso verde con petali rosa che gli girano attorno
-      g.add(glowSprite(glowTex(), '#7fd34e', 0.7 * s, 0.9));
-      g.add(spin(glowSprite(flareTex(), '#d8ff9a', 0.7 * s, 1), 4));
-      g.add(glowSprite(glowTex(), '#ffffff', 0.16 * s, 1));
-      for (let i = 0; i < 3; i++) {
-        const pet = glowSprite(glowTex(), i % 2 ? '#ffb3e6' : '#fff1a8', 0.2 * s, 1);
-        pet.userData.orbit = { a: (i / 3) * Math.PI * 2, r: 0.24 * s, v: 9 };
-        g.add(pet);
-      }
+      // un bocciolo di rovo che gira come una trottola, inclinato verso chi guarda
+      const f = bocciolo(0.42 * s);
+      f.userData.spinY = 11;
+      const piega = new THREE.Group();
+      piega.rotation.z = p.id % 2 ? 0.35 : -0.35;
+      piega.add(f);
+      g.add(piega);
       break;
     }
-    case 'lama-vento': {
-      // mezzaluna di vento che gira su se stessa, filo bianco e alone del colore dell'eroe
-      const blade = new THREE.Group();
-      const geo = arcGeometry(Math.PI * 1.15, 0.62, 28, -Math.PI * 0.575);
-      for (const [col, op, k] of [
-        [c, 1, 1],
-        ['#ffffff', 0.5, 1.02],
-      ] as [string, number, number][]) {
-        const m = new THREE.Mesh(geo, glowMat(arcTex(), col, op));
-        m.rotation.x = -Math.PI / 2;
-        m.scale.setScalar(0.95 * s * k);
-        blade.add(m);
-      }
-      blade.userData.spinY = -14;
-      // un po' inclinata verso la camera: si vede la mezzaluna, non una riga
-      const tiltB = new THREE.Group();
-      tiltB.rotation.x = 0.45;
-      tiltB.add(blade);
-      g.add(tiltB, glowSprite(glowTex(), pale(c, 0.3), 0.4 * s, 0.5));
+    case 'lama-vento':
+      // la mezzaluna la disegna la vista col fendente (syncProjectiles): qui non serve altro
       break;
-    }
     case 'ingranaggio': {
       // ruota dentata rovente che gira forte, nucleo arancio e vapore
       const gear = spin(glowSprite(gearTex(), '#ffc070', 1.05 * s, 1), 12);

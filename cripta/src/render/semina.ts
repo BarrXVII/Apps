@@ -94,6 +94,31 @@ export class Semina {
     this.sporca = true;
   }
 
+  private via: { x0: number; x1: number; z0: number; z1: number; k: number } | null = null;
+  /**
+   * Durante le scene: le piante alte fra la camera e chi recita (il riquadro davanti a loro) si
+   * abbassano finché k = 1. Si toccano solo le istanze copiate, quelle vere restano come sono.
+   */
+  sgombra(o: { x0: number; x1: number; z0: number; z1: number; k: number } | null) {
+    if (!o && !this.via) return;
+    if (o && this.via && Math.abs(o.k - this.via.k) < 0.004) return;
+    this.via = o;
+    this.sporca = true;
+  }
+
+  private abbassa(t: Tipo, M: Float32Array, n: number) {
+    const v = this.via!, giu = Math.max(0.001, 1 - v.k);
+    if (!/^(chioma|cono|pino|fusto|rupe|rovina|gambo|cappello|cactus|ghiaccio|cespuglio|bacche)/.test(t.kind)) return;
+    // un cespuglio copre solo chi gli sta subito dietro
+    const basso = /^(cespuglio|bacche)/.test(t.kind);
+    for (let i = 0; i < n; i++) {
+      const o = i * 16, x = M[o + 12], z = M[o + 14];
+      if (x < v.x0 || x > v.x1 || z < v.z0 || z > v.z1 - (basso ? 3 : 0)) continue;
+      for (let j = 0; j < 11; j++) M[o + j] *= giu;
+      M[o + 13] *= giu;
+    }
+  }
+
   /** a ogni fotogramma, dopo aver messo la camera al suo posto */
   tick(cam: THREE.PerspectiveCamera, hx: number, hz: number) {
     if (!this.sporca && cam.position.distanceToSquared(this.da) < PASSO * PASSO && Math.abs(cam.quaternion.dot(this.verso)) > 0.99995 && Math.hypot(hx - this.hx, hz - this.hz) < PASSO) return;
@@ -131,6 +156,7 @@ export class Semina {
       t.vista = n;
       if (t.ombra) for (const k of ombra) copia(k);
       t.tutte = n;
+      if (this.via) this.abbassa(t, M.array as Float32Array, n);
       t.mesh.count = t.vista;
       t.mesh.visible = n > 0;
       if (!n) continue;

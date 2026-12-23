@@ -5,6 +5,7 @@
  * ma la luce è sfumata, rotta e piena di dettagli, come fuoco ed energia veri.
  */
 import * as THREE from 'three';
+import { aPixel } from './grana';
 
 const cache = new Map<string, THREE.Texture>();
 
@@ -402,6 +403,13 @@ export function columnGeo(rTop: number, rBot: number, h: number): THREE.BufferGe
 export function glowMat(map: THREE.Texture, color: THREE.ColorRepresentation, opacity = 1, extra: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...extra });
   m.userData.steady = true;
+  return aPixel(m);
+}
+
+/** La stessa luce, ma morbida: per lampade, finestre e falò, che restano fermi nel mondo mentre la camera si muove. */
+export function glowMatMorbido(map: THREE.Texture, color: THREE.ColorRepresentation, opacity = 1, extra: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...extra });
+  m.userData.steady = true;
   return m;
 }
 
@@ -464,6 +472,14 @@ export const moonTex = () =>
 
 /** Sprite che guarda sempre la camera, con luce additiva. */
 export function glowSprite(map: THREE.Texture, color: THREE.ColorRepresentation, size: number, opacity = 1): THREE.Sprite {
+  const m = new THREE.SpriteMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+  m.userData.steady = true;
+  const s = new THREE.Sprite(aPixel(m));
+  s.scale.setScalar(size);
+  return s;
+}
+
+export function glowSpriteMorbido(map: THREE.Texture, color: THREE.ColorRepresentation, size: number, opacity = 1): THREE.Sprite {
   const m = new THREE.SpriteMaterial({ map, color, transparent: true, opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
   m.userData.steady = true;
   const s = new THREE.Sprite(m);
@@ -656,3 +672,6 @@ export const gearTex = () =>
     }
     g.fill('evenodd');
   });
+
+/** Tutte le luci degli effetti: dipingerle la prima volta che servono fermava la battaglia (l'onda d'urto, 60 millesimi). */
+export const teleEffetti = () => [glowTex(), puffTex(), flareTex(), shockTex(), streakTex(), flameTex(), energyTex(), runeTex(), arcTex(), fanTex(), moonTex(), noteTex(0), noteTex(1), waveTex(), gearTex()];
