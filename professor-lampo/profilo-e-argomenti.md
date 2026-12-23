@@ -10,15 +10,14 @@
 Professor Lampo | Come funziona
 
 ## Bio
-💡 Non sono un genio, sono 60 watt
-🎩 Però coi baffi sembro intelligente
-🎬 Ti spiego tutto in 1 minuto
-🔌 Seguimi o stacco la corrente
+🔧 Per chi da bambino smontava tutto
+💭 Per chi si chiede ancora perché
+✨ Il mondo è pieno di meraviglie nascoste
+💡 Basta accendere la luce
 
 ## Bio TikTok (massimo 80 caratteri)
-💡 Non sono un genio, sono 60 watt
-🎬 Ti spiego tutto
-🔌 Seguimi o stacco!
+🔧 Per chi da bambino smontava tutto
+💡 E non ha mai smesso di chiedersi perché
 
 ## Categoria
 Istruzione (account professionale: Creator)
