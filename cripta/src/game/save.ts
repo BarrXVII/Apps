@@ -1,4 +1,5 @@
 // Profilo del giocatore, salvato in localStorage.
+import { cleanVenduti, type Venduti } from './vendita';
 import { CAL_V, dateFerme } from './diario';
 import { cleanSotto, type SottoRec } from './sotterranei';
 import { MAP_VERSION } from './overworld';
@@ -178,6 +179,8 @@ export interface Profile {
   mat?: Record<string, number>;
   /** armi forgiate: id dell'arma → grado, elemento e gemme (vedi forge.ts) */
   forgia?: Record<string, Forged>;
+  /** armi e armature vendute a Gualtiero, che si possono ricomprare (vedi vendita.ts) */
+  venduti?: Venduti;
   /** vene di minerale picconate: indice della vena → momento (in `tempo`) */
   vene?: Record<string, number>;
   // --- mare e isole ---
@@ -324,6 +327,8 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> | undefined = glob
     if (!p.mat) delete p.mat;
     p.forgia = cleanForge(p.forgia, p.armi);
     if (!p.forgia) delete p.forgia;
+    p.venduti = cleanVenduti(p.venduti, p.armi, p.gear);
+    if (!p.venduti) delete p.venduti;
     p.vene = numMap(p.vene);
     if (!Object.keys(p.vene).length) delete p.vene;
     // --- cavalcature ---
