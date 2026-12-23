@@ -56,7 +56,7 @@ export class Ai {
     const helpless = o.st === 'stord' || o.st === 'gelo' || (o.st === 'tenuto' && o.stun < 900);
     if (f.en >= 100 && !o.inv && r() < 0.012 + L * 0.05 + (helpless ? 0.2 : 0) && o.st !== 'terra' && o.st !== 'rialzo') return done(press(IN.X));
     if (o.st === 'volo' && d < 120 && o.y > -170 && r() < 0.05 + L * 0.2) return done(press(IN.K));
-    if (helpless) return done(d > 84 ? fw : press(r() < 0.5 ? IN.P : IN.K));
+    if (helpless) return done(d > 116 ? fw : press(r() < 0.5 ? IN.P : IN.K));
 
     if (f.st === 'air') {
       if (d < 130 && f.vy > -2 && r() < 0.05 + L * 0.12) return done(press(r() < 0.5 ? IN.P : IN.K));
@@ -79,7 +79,7 @@ export class Ai {
     if (a && r() < 0.1 + L * 0.24) return set(a, 2);
     if (o.st === 'terra' || o.st === 'rialzo') return set(d < 150 ? (r() < 0.5 ? bw : 0) : fw, 10);
     if (d > 280) { const c = r(); return c < 0.3 ? set(fw | IN.F, 2) : c < 0.4 ? set(fw | IN.U, 3) : set(fw, 14); }
-    if (d > 112) {
+    if (d > 126) {
       const c = r();
       if (c < 0.1 + L * 0.06) return set(fw | IN.F, 2);
       if (c < 0.2) return set(fw | IN.U, 3);
@@ -98,10 +98,10 @@ export class Ai {
   private pickAbility(F: Fight, d: number): number {
     const f = F.s.f[this.i], o = F.s.f[1 - this.i], def = F.defs[this.i];
     const good: Record<AbilityId, boolean> = {
-      pugnodrago: d > 80 && d < 300, fenice: d < 90 && o.y < -20, passo: d > 120, kunai: d > 170, spaccaterra: d > 90 && d < 460 && o.y > -20,
+      pugnodrago: d > 80 && d < 300, fenice: d < 120 && o.y < -20, passo: d > 120, kunai: d > 170, spaccaterra: d > 90 && d < 460 && o.y > -20,
       pietra: d > 220 && !f.arm, lance: d > 180, fiore: d > 100 && d < 260, scarica: d > 120 && d < 520, fulmineo: d < 340, tornado: d > 110 && d < 420,
       mantra: d < 140, liana: d > 150 && d < 460, spore: d > 110 && d < 330, mezzaluna: d > 130, iai: d < 130 && o.st === 'atk', onda: d > 90 && d < 460,
-      bolla: d > 130, presa: d < 110 && o.y > -20, carica: d > 90 && d < 380, artiglio: d > 100 && d < 460, meteore: d > 200,
+      bolla: d > 130, presa: d < 125 && o.y > -20, carica: d > 90 && d < 380, artiglio: d > 100 && d < 460, meteore: d > 200,
     };
     // tiene da parte l'energia se la suprema è vicina
     if (f.en > 72 && f.en < 100 && this.r() < 0.6) return 0;

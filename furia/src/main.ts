@@ -7,7 +7,7 @@ import { Partita, type Esito, type Scelte } from './game/partita';
 import type { Mods } from './game/fight';
 import type { ClipId } from './anim/poses';
 import { caricaFx } from './render/pix';
-import { ritratto } from './render/pixbody';
+import { ritratto, viso } from './render/pixbody';
 import { thumb } from './render/scenery';
 import { clic, musica, sveglia, volumi, zitto } from './core/audio';
 import { COLORI, haColore, sal, salva } from './core/save';
@@ -48,13 +48,13 @@ function casa() {
   <div class="riga"><button data-a="sfide">Sfide</button><button data-a="aiuto">Comandi</button><button data-a="opz">Opzioni</button></div></nav>`,
   { off: modi, on: online, sfide, aiuto: () => aiuto(casa), opz: () => opzioni(casa) });
 }
-const volto = (id: FighterId, s = 0, w = 56, h = 56, z = 1.15, dir = 1) => ritratto(id, s, w, h, z, 'guardia', 12, 6, dir, 5);
+const volto = (id: FighterId, s = 0, w = 116, h = 62, dir = 1, vis = 66, sotto = 27) => viso(id, s, w, h, dir, vis, sotto);
 function modi() {
   demo(); musica('menu');
   const M: [string, string, string, FighterId][] = [['scontro', 'Scontro', 'Scegli tu, l’avversario e l’arena', 'kael'], ['torneo', 'Torneo', 'Sei lotte e un boss in fondo', 'toro'], ['soprav', 'Sopravvivenza', sal.record ? `Una vita sola. Record: ${sal.record}` : 'Una vita sola, avversari infiniti', 'nyx'], ['due', 'In due qui', 'Tastiera o gamepad', 'kenji'], ['allena', 'Allenamento', 'Prova ogni mossa', 'oryn']];
   pagina('modi', `${testa('Gioca offline')}<div class="carte">${M.map(([k, n, d, f]) => `<button class="carta" data-a="${k}" data-s="ok" style="--c1:${ELEM[defOf(f).elem][1]};--c2:${ELEM[defOf(f).elem][2]}"><i data-f="${f}"></i><b>${n}</b><span>${d}</span></button>`).join('')}</div>`,
   { scontro: () => scelta('cpu'), torneo: () => scelta('torneo'), soprav: () => scelta('soprav'), due: () => scelta('due'), allena: () => scelta('allena') }, casa);
-  ui.querySelectorAll<HTMLElement>('[data-f]').forEach((i) => i.append(volto(i.dataset.f as FighterId, 0, 72, 92, 1.2)));
+  ui.querySelectorAll<HTMLElement>('[data-f]').forEach((i) => i.append(volto(i.dataset.f as FighterId, 0, 120, 92, 1, 74, 58)));
 }
 
 // ------------------------------------------------------------------ figura animata
@@ -161,7 +161,7 @@ function torneo() {
   const tu = sceltaDi.tu, tuS = sceltaDi.tuS, fila = mescola(FIGHTERS.filter((f) => !f.boss && f.id !== tu)).slice(0, 5).map((f) => f.id); fila.push('azrak'); const ar = mescola(ARENAS.filter((a) => a.id !== 'vuoto').map((a) => a.id)); let k = 0;
   const tab = () => { demo(); musica('menu');
     pagina('tabellone', `${testa(`Torneo · lotta ${k + 1} di 6`, '<button class="ok" data-a="via" data-s="via">Combatti!</button>')}<div class="scala">${fila.map((f, i) => `<div class="${i < k ? 'vinto' : i === k ? 'ora' : ''}" style="--c1:${ELEM[defOf(f).elem][1]};--c2:${ELEM[defOf(f).elem][2]}"><i data-f="${f}"></i><b>${i <= k || f !== 'azrak' ? defOf(f).name : '???'}</b><span>${i < k ? 'battuto' : i === k ? 'adesso' : i === 5 ? 'finale' : ''}</span></div>`).join('')}</div><p class="contro">${defOf(tu).name} contro <b>${defOf(fila[k]).name}</b>, ${defOf(fila[k]).title}. Si combatte in: ${arenaOf(k === 5 ? 'vuoto' : ar[k]).name}.</p>`, { via }, () => scelta('torneo'));
-    ui.querySelectorAll<HTMLElement>('[data-f]').forEach((i) => i.append(volto(i.dataset.f as FighterId, 0, 56, 56, 1.15, -1))); };
+    ui.querySelectorAll<HTMLElement>('[data-f]').forEach((i) => i.append(volto(i.dataset.f as FighterId, 0, 56, 62, -1, 56))); };
   const via = () => { const o: Scelte = { modo: 'cpu', chars: [tu, fila[k]], skins: [tuS, tu === fila[k] ? (tuS + 1) % 3 : 0], arena: k === 5 ? 'vuoto' : ar[k], seed: seme(), need: 2, time: 90, armi: true, trappole: true, mods: {}, liv: Math.min(1, LIVELLI[sal.diff][1] - 0.12 + k * 0.07), mul1: k === 5 ? 1.05 : 1 };
     gioca(o, (e) => {
       if (e.win !== 0) return risultato(e, o, { bis: via, cambia: () => scelta('torneo'), bisT: 'Ritenta', cambiaT: 'Lascia il torneo' });

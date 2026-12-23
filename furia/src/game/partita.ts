@@ -23,12 +23,13 @@ export class Partita {
   constructor(cv: HTMLCanvasElement, private box: HTMLElement, public o: Scelte, private fine: (e: Esito) => void, private pausaBtn: () => void = () => {}) {
     this.f = new Fight({ chars: o.chars, arena: o.arena, seed: o.seed, need: o.need, time: o.time, armi: o.armi, trappole: o.trappole, mods: o.mods, training: o.modo === 'allena', hp0: o.hp0, mul1: o.mul1 });
     this.stage = new Stage(cv, this.f, o.skins, { scossa: o.modo === 'demo' ? 0.4 : sal.scossa, lampi: sal.lampi && o.modo !== 'demo' });
+    this.stage.io = o.modo === 'demo' ? -1 : o.me ?? 0; if (o.nota) this.stage.cima = 0.27;
     if (o.modo === 'cpu' || o.modo === 'allena') this.ai[1] = new Ai(1, o.liv ?? 0.5, o.seed);
     if (o.modo === 'demo') this.ai = [new Ai(0, 0.7, o.seed), new Ai(1, 0.7, o.seed + 1)];
     if (o.link) this.roll = new Rollback(this.f, o.me ?? 0, (m) => o.link!.send({ ...m, p: o.gara ?? 0 }));
     if (o.modo !== 'demo') {
       box.innerHTML = '<div class="hud"></div><div class="dita"></div>'; this.hud = new Hud(box.querySelector('.hud')!, this, () => this.pausaBtn());
-      if (tocco()) this.dita = new Dita(box.querySelector('.dita')!); else box.querySelector('.dita')!.remove();
+      if (tocco()) { this.dita = new Dita(box.querySelector('.dita')!); let l = 1, t = 1, r = 0; box.querySelectorAll('.tasti b').forEach((b) => { const q = b.getBoundingClientRect(); l = Math.min(l, q.left / innerWidth); t = Math.min(t, q.top / innerHeight); r = Math.max(r, q.right / innerWidth); }); this.stage.tasti = [l, t, r]; } else box.querySelector('.dita')!.remove();
       inGioco(true); musica(o.arena); tensione(0); this.hud.fase({ t: 'fase', f: 'entra', round: 1, win: -1 });
     }
     this.raf = requestAnimationFrame(this.giro);

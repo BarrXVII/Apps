@@ -77,3 +77,11 @@ export function ritratto(id: FighterId, skin: number, w: number, h: number, zoom
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = (y * w + x) * 4; if (o[k + 3]) continue; if (o[k - 1] === 255 || o[k + 7] === 255 || o[k - w * 4 + 3] === 255 || o[k + w * 4 + 3] === 255) { o[k] = 14; o[k + 1] = 10; o[k + 2] = 22; o[k + 3] = 254; } }
   c.putImageData(im, 0, 0); void b; return cv;
 }
+
+/** ingombro della testa (capelli, corna e cappello compresi) attorno al suo centro: alto, sinistra, destra */
+const TESTA: Record<FighterId, [number, number, number]> = { kael: [-51, -42, 31], nyx: [-30, -28, 24], boro: [-30, -26, 26], vesna: [-36, -27, 25], volt: [-52, -27, 29], oryn: [-42, -40, 43], mirta: [-49, -36, 24], kenji: [-48, -27, 26], marea: [-36, -29, 23], toro: [-46, -26, 26], azrak: [-62, -30, 37] };
+/** viso intero: la testa entra sempre tutta nei `vis` pixel centrali, il resto della tela è spalla che riempie la casella */
+export function viso(id: FighterId, skin: number, w: number, h: number, dir = 1, vis = h, sotto = 27): HTMLCanvasElement {
+  const [t, l, r] = TESTA[id], z = Math.min((h - 4) / (sotto - t), (vis - 4) / (r - l), h / 64);
+  return ritratto(id, skin, w, h, z, 'guardia', 12, t + (h / 2 - 3) / z, dir, (l + r) / 2);
+}
