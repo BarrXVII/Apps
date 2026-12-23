@@ -10,15 +10,15 @@
 Professor Lampo | Come funziona
 
 ## Bio
-💡 Ho una lampadina al posto della testa. E la uso!
-🎬 Ti spiego il mondo con i cartoni anni '30
-🤯 1 minuto e lo capisci
-👇 Cosa vuoi sapere?
+💡 Non sono un genio, sono 60 watt
+🎩 Però coi baffi sembro intelligente
+🎬 Ti spiego tutto in 1 minuto
+🔌 Seguimi o stacco la corrente
 
 ## Bio TikTok (massimo 80 caratteri)
-💡 Testa di lampadina, e la uso!
-🎬 Ti spiego il mondo a cartoni
-👇 Chiedimi!
+💡 Non sono un genio, sono 60 watt
+🎬 Ti spiego tutto
+🔌 Seguimi o stacco!
 
 ## Categoria
 Istruzione (account professionale: Creator)
