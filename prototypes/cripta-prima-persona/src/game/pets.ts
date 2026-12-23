@@ -573,7 +573,8 @@ export function updatePet(w: World, u: Unit, dt: number) {
   }
   if (foe) {
     const fd = dist(u.x, u.z, foe.x, foe.z);
-    const reach = u.range + u.r + foe.r;
+    // Ares salta addosso: gli basta essere vicino, anche col pozzo in mezzo
+    const reach = u.range + u.r + foe.r + (p.sp === 'ares' ? 0.9 : 0);
     u.face = Math.atan2(foe.x - u.x, foe.z - u.z);
     if (fd <= reach + 0.05) {
       // a portata: fermo, colpisce quando è pronto
@@ -700,7 +701,7 @@ function strike(w: World, u: Unit, d: PetDef, m: Mem) {
   const t = w.units.find((o) => o.id === m.tgt);
   if (!t || t.dead) return;
   const api = w.petApi;
-  if (dist(u.x, u.z, t.x, t.z) > u.range + u.r + t.r + 0.5) return;
+  if (dist(u.x, u.z, t.x, t.z) > u.range + u.r + t.r + (d.id === 'ares' ? 1.4 : 0.5)) return;
   const evo = !!u.pet?.evo;
   const E = evo ? 1 : 0;
   let mul = 1;

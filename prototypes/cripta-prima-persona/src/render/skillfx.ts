@@ -297,7 +297,7 @@ export class SkillFx {
     bm.map = hexTexture().clone();
     bm.map.needsUpdate = true;
     bm.map.repeat.set(2, 1.5);
-    bm.side = THREE.DoubleSide;
+    bm.side = THREE.FrontSide;
     const bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), bm);
     bubble.renderOrder = 3;
     bubble.scale.setScalar(0.01);

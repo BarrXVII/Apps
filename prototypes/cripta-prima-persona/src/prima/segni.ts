@@ -76,7 +76,7 @@ class Segni {
   giu(e: PointerEvent): boolean {
     if (this.fermi) return true;
     const mouse = e.pointerType === 'mouse';
-    if (!mouse && e.clientX < window.innerWidth * 0.42) return false;
+    if (!mouse && e.clientX < window.innerWidth * (occhi.segni ? 0.16 : 0.42)) return false;
     if (this.dito) return true;
     this.dito = { id: e.pointerId, x: e.clientX, y: e.clientY, t: 0, guarda: !occhi.segni || e.button === 2, mouse, p: [[e.clientX, e.clientY]] };
     return true;

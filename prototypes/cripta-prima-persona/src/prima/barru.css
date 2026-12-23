@@ -248,3 +248,7 @@ body:has(.boss-bar:not([hidden])) .floor-intro { display: none; }
 .mp-leg { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 7px; font-size: 0.88rem; }
 .mp-leg li { display: flex; align-items: center; gap: 10px; }
 .mp-leg li i { margin: 0 2px; }
+
+/* lo strato del cruscotto non prende mai i tocchi: sotto ci sono il pollice che cammina e quello che disegna */
+.hud .bx.bx, .bx-bussola { pointer-events: none !important; }
+.bx.bx button { pointer-events: auto !important; }

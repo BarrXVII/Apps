@@ -5087,7 +5087,7 @@ export class GameView {
         }
         const up = k * Math.min(70, h * 0.16);
         const sc = 0.85 + 0.15 * Math.min(1, k / 0.06);
-        f.el.style.transform = `translate(${f.sx.toFixed(1)}px, ${(f.sy - up).toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+        f.el.style.transform = `translate(${f.sx.toFixed(1)}px, ${Math.max(96, f.sy - up).toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
         f.el.style.opacity = String(k < 0.04 ? k / 0.04 : k > 0.62 ? (1 - k) / 0.38 : 1);
         return true;
       }
@@ -5098,7 +5098,7 @@ export class GameView {
       const y = (-this.tmp.y * 0.5 + 0.5) * h;
       // compare con un rimbalzo oltre la misura, senza scatti
       const sc = 0.5 + 0.5 * backOut(Math.min(1, k / 0.22), f.pop);
-      f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+      f.el.style.transform = `translate(${x}px, ${Math.max(96, +y)}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       // le scritte degli oggetti restano piene per circa 4 secondi e poi sfumano piano
       const fadeFrom = f.rise > 1.2 ? 0.62 : 0.7;
       f.el.style.opacity = String(k > fadeFrom ? (1 - k) / (1 - fadeFrom) : 1);
