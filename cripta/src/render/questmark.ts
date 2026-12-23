@@ -30,7 +30,8 @@ export class QuestMarker {
   private ringMat: THREE.MeshBasicMaterial;
   private chevrons: THREE.Mesh[] = [];
   private chevMat: THREE.MeshBasicMaterial;
-  private pin: HTMLDivElement;
+  /** `posto`: il centro sullo schermo, così l'HUD non deve misurarlo */
+  private pin: HTMLDivElement & { posto?: { x: number; y: number } };
   private pinIcon: HTMLSpanElement;
   private pinDist: HTMLSpanElement;
   private pinArrow: HTMLSpanElement;
@@ -99,7 +100,7 @@ export class QuestMarker {
     if (!goal || this.shown < 0.02) {
       this.root.visible = false;
       for (const c of this.chevrons) c.visible = false;
-      this.pin.hidden = true;
+      if (!this.pin.hidden) this.pin.hidden = true;
       return;
     }
     const col = goal.ready ? '#7dff9a' : '#ffd23f';
@@ -167,7 +168,9 @@ export class QuestMarker {
       sx = cx + Math.cos(ang) * t;
       sy = cy + Math.sin(ang) * t;
     }
-    this.pin.hidden = false;
+    if (this.pin.hidden) this.pin.hidden = false;
+    (this.pin.posto ??= { x: 0, y: 0 }).x = sx;
+    this.pin.posto.y = sy;
     this.pin.classList.toggle('edge', !inside);
     this.pin.classList.toggle('ready', goal.ready);
     this.pin.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
@@ -176,6 +179,6 @@ export class QuestMarker {
     if (this.pinIcon.textContent !== goal.icon) this.pinIcon.textContent = goal.icon;
     const m = `${Math.round(dist)} m`;
     if (this.pinDist.textContent !== m) this.pinDist.textContent = m;
-    this.pin.title = goal.title;
+    if (this.pin.title !== goal.title) this.pin.title = goal.title;
   }
 }

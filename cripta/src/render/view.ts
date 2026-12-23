@@ -28,6 +28,7 @@ import { FxMostri } from './fxmostri';
 import { SVELA } from './terreno';
 import { Fendenti, type Taglio, materialePixel } from './fendente';
 import { aPixel, misuraPixel } from './grana';
+import { spedisciIstanze } from './spedisci';
 import { mossaInCorso, recita, smetti, sobbalzo, type Mossa } from './recita';
 import { Abilita, type AbilitaHost } from './abilita';
 import { ENTRATA, mosseDi, PARATA, PARATA_PERFETTA, RIALZO } from './mosse';
@@ -390,6 +391,7 @@ export class GameView {
   private lookSet = false;
   private shadowAge = 0;
   private shadowDirty = true;
+  private firmaRaccolte = 0;
   /** qualità bassa: niente ombre, bagliore e raggi */
   private lowFx = false;
   /** quanto sono bagnati strade e fango (pioggia), si asciuga piano */
@@ -1903,7 +1905,7 @@ export class GameView {
     for (const sl of this.shopLabels) {
       const dd = Math.hypot(sl.x - hx, sl.z - hz);
       if (dd > 11) {
-        sl.el.hidden = true;
+        if (!sl.el.hidden) sl.el.hidden = true;
         continue;
       }
       this.tmp.set(sl.x, 2.75, sl.z).project(this.camera);
@@ -1930,7 +1932,7 @@ export class GameView {
       const vs = n.rig.viso;
       if (vs) vs.fermo = !near || !!n.asleep;
       if (!near) {
-        n.label.hidden = true;
+        if (!n.label.hidden) n.label.hidden = true;
         continue;
       }
       const dd = Math.hypot(n.x - hx, n.z - hz);
@@ -2133,7 +2135,6 @@ export class GameView {
 
 
   /**
-   * Prepara in anticipo i programmi della scheda video: un esemplare minuscolo di ogni mostro,
    * dei fasci di luce e degli effetti viene disegnato per tre fotogrammi e poi tolto.
    * Così il primo incontro con un mostro nuovo o il primo colpo non fanno scattare il gioco.
    * I materiali non si distruggono: i loro programmi restano pronti.
@@ -2467,6 +2468,10 @@ export class GameView {
     // la scia che gira attorno ai colpi: stessa forma, ma con la luce a quadretti
     const sciaPiena = aPixel(new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     for (const m of [senzaNormali, sciaPiena, lume, scia, scheggia]) m.userData.steady = true;
+    // le colonne di luce (oggetti usati, abilità): si compilavano alla prima, spesso appena entrati nel villaggio
+    metti(new THREE.Mesh(columnGeo(0.5, 0.5, 1), glowMat(glowTex(), '#ffffff', 1, { vertexColors: true })));
+    // e il disegno dell'onda d'urto, che nasceva insieme alla prima colonna
+    this.renderer.initTexture(shockTex());
     metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(gUv, sciaPiena), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
     for (const steady of [true, false])
       for (const m of wm) {
@@ -2513,11 +2518,7 @@ export class GameView {
       this.barche ??= new BarcheVista(ow.mare, {
         spruzzo: (x, y, z, vx, vy, vz) => this.spark(x, y, z, vx, vy, vz, 0.55, 0.07, this.schiumaCol, 7),
       });
-    // il mondo è fermo: le sue matrici si calcolano una volta sola e poi three.js lo salta
-    // (erano migliaia di nodi ricalcolati a ogni fotogramma); le fiamme si aggiornano a mano
-    ow.group.matrixWorldAutoUpdate = true;
-    ow.group.updateMatrixWorld(true);
-    ow.group.matrixWorldAutoUpdate = false;
+    // il mondo è fermo: matrici calcolate una volta sola (`ferma` in fermo.ts), le fiamme si aggiornano a mano
     ow.group.userData.retroSkip = false;
     retroizeScene(ow.group);
     ow.group.userData.retroSkip = true;
@@ -3727,6 +3728,9 @@ export class GameView {
     const step = Math.max(1, Math.round(4 / tex)) * tex;
     snap.x = Math.round(snap.x / step) * step;
     snap.y = Math.round(snap.y / step) * step;
+    // anche lungo il raggio del sole (basta un passo più largo: sposta solo la profondità). Lasciata libera
+    // cambiava a ogni metro, e camminando la mappa d'ombra si ridisegnava a ogni fotogramma
+    snap.z = Math.round(snap.z / (step * 3)) * step * 3;
     snap.applyMatrix4(this.sunRot);
     this.shadowAge += real;
     if (this.sun.castShadow && ((this.shadowAge > 6 && !this.house && !this.tower) || !this.sun.target.position.equals(snap) || this.shadowDirty)) {
@@ -4132,7 +4136,9 @@ export class GameView {
       const near = Math.abs(p.x - w.hero.x) < 14 && Math.abs(p.z - w.hero.z) < 12;
       // ben oltre il bordo dello schermo si nascondono: la mappa è grande e disegnarli tutti costa
       const far = Math.abs(p.x - this.camTarget.x) > 30 || Math.abs(p.z - this.camTarget.z) > 26;
-      v.root.visible = !(v.broken !== undefined && v.broken > 1.2);
+      const intero = !(v.broken !== undefined && v.broken > 1.2);
+      if (v.root.visible !== intero) this.shadowDirty = true; // via anche la sua ombra
+      v.root.visible = intero;
       // lontani escono proprio dalla scena: nascosti costavano lo stesso a ogni fotogramma
       this.inScene(v.root, !far);
       // il baule si riempie di nuovo col tempo: il coperchio torna giù
@@ -4967,6 +4973,8 @@ export class GameView {
 
   private syncPickups(ps: Pickup[]) {
     const seen = new Set<number>();
+    // quello che cade a terra o vola verso l'eroe si porta dietro la sua ombra (a mezzi passi)
+    let firma = 0;
     for (const p of ps) {
       seen.add(p.id);
       let o = this.picks.get(p.id);
@@ -5016,6 +5024,11 @@ export class GameView {
       const hop = p.t < 0.35 ? Math.sin((Math.max(0, p.t) / 0.35) * Math.PI) * 0.6 : 0;
       o.position.set(p.x, 0.3 + hop + Math.sin(this.time * 4 + p.id) * 0.06, p.z);
       o.rotation.y = this.time * 3 + p.id;
+      firma += p.id * (1 + (hop > 0 ? 1 : 0)) + Math.round(p.x * 2) * 7 + Math.round(p.z * 2) * 13;
+    }
+    if (firma !== this.firmaRaccolte) {
+      this.firmaRaccolte = firma;
+      this.shadowDirty = true;
     }
     for (const [id, o] of this.picks) {
       if (seen.has(id)) continue;
@@ -5152,10 +5165,7 @@ export class GameView {
     this.particles = alive;
     this.pMesh.count = n;
     this.puffMesh.count = np;
-    for (const pm of [this.pMesh, this.puffMesh]) {
-      pm.instanceMatrix.needsUpdate = true;
-      if (pm.instanceColor) pm.instanceColor.needsUpdate = true;
-    }
+    for (const pm of [this.pMesh, this.puffMesh]) spedisciIstanze(pm);
 
     for (const c of this.circles) {
       c.t += dt;

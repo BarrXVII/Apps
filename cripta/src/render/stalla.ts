@@ -2,6 +2,7 @@
 // bestie), quattro poste con la paglia, insegna col ferro di cavallo, abbeveratoio, fieno e selle.
 // Il fermo è una mesh sola a colori per vertice, col materiale del resto del mondo. Nelle poste stanno
 // le cavalcature: vive solo testa, collo e coda, e solo quando si è vicini.
+import { vivo } from './fermo';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { OverworldData } from '../game/overworld';
@@ -228,7 +229,7 @@ export function buildStable(d: OverworldData, group: THREE.Group, ow: Pick<Overw
 
   // le bestie in mostra: si costruiscono la prima volta che ci si avvicina (già pronte: vedi mostra())
   let vive: { m: MountRig; seme: number }[] | null = null;
-  const stallo = new THREE.Group();
+  const stallo = vivo(new THREE.Group());
   group.add(stallo);
   stallo.visible = false;
   return {
