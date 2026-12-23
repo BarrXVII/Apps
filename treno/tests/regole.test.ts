@@ -1,0 +1,10 @@
+import { expect, test } from 'vitest';
+import { Battaglia, caso, doni, nuovaPartita, prendi } from '../src/sim';
+const passi = (b: Battaglia, s: number) => { for (let i = 0; i < s * 60; i++) b.aggiorna(1 / 60, { mira: null }); };
+const boss = () => { const p = nuovaPartita('berta', 3); p.tratta = 3; const b = new Battaglia(p, caso(3)); while (!b.boss || b.boss.modo === 'entra') b.aggiorna(1 / 60, { mira: null }); const e = b.boss; Object.assign(e, { modo: 'carica', atk: 'zampa', mt: 0, durata: 1, rotto: 0, fatto: false, mirati: [b.v[2].id] }); b.n = [e]; b.v[2].hp = b.v[2].max; return b; };
+test('la frenata al momento giusto fa mancare il colpo', () => { const b = boss(); passi(b, 0.6); expect(b.frena()).toBe(true); passi(b, 0.6); expect(b.boss!.modo).toBe('stordito'); expect(b.v[2].hp).toBe(b.v[2].max); expect(b.frena()).toBe(false); });
+test('senza frenata il colpo arriva', () => { const b = boss(); passi(b, 1.7); expect(b.v[2].hp).toBeLessThan(b.v[2].max - 20); });
+test('un vagone perso porta via persone e il capotreno resta sul treno', () => { const p = nuovaPartita('berta', 1), b = new Battaglia(p, caso(1)); b.vai(2); passi(b, 1.5); expect(b.dove()).toBe(b.v[2]); b.colpisci(b.v[2], 9999, false); expect(b.v.length).toBe(2); expect(p.pass).toBeLessThan(40); passi(b, 2); expect(b.dove()).toBeTruthy(); });
+test('senza locomotiva è finita', () => { const b = new Battaglia(nuovaPartita('berta', 1), caso(1)); b.colpisci(b.v[0], 9999, false); expect(b.stato).toBe('perso'); });
+test('la suprema parte solo dal vagone dove ti trovi e solo se è carica', () => { const b = new Battaglia(nuovaPartita('berta', 1), caso(1)); const w = b.dove()!; w.ult = 0.5; expect(b.suprema()).toBe(false); w.ult = 1; expect(b.suprema()).toBe(true); expect(w.ult).toBe(0); });
+test('i doni sono sempre tre, anche a treno pieno, e la partita si salva in JSON', () => { for (let s = 0; s < 60; s++) { const p = nuovaPartita('berta', s), r = caso(s); for (let i = 0; i < 16; i++) { const d = doni(p, r); expect(d.length).toBe(3); prendi(p, d[Math.floor(r() * 3)]); expect(p.vagoni.length).toBeLessThanOrEqual(8); expect(JSON.parse(JSON.stringify(p))).toEqual(p); } } });
