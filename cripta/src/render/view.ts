@@ -4717,6 +4717,7 @@ export class GameView {
       if (seen.has(id)) continue;
       const tiro = o.userData.tiro as { voce: Voce | null; fine: () => void } | undefined;
       tiro?.voce?.stop(true);
+      (o.userData.voce as Voce | null | undefined)?.stop(true);
       if (tiro && o.visible) tiro.fine();
       disposeTree(o);
       this.projs.delete(id);

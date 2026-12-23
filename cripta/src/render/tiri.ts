@@ -45,15 +45,18 @@ const VOLI: Record<string, Volo> = {
 /** il colpo grosso di Nyxara: un piccolo sole viola invece della stella di Sirio */
 const SFERA: Volo = { fx: 'arcane/arcane-orb', scala: 1, cuore: 60 };
 
-export function vesti(px: PixFx, p: Projectile, g: THREE.Object3D, ritardo: number): { voce: Voce; modello: boolean } | null {
+export function vesti(px: PixFx, p: Projectile, g: THREE.Object3D, ritardo: number): { voce: Voce | null; modello: boolean } | null {
   // Zaira: la sabbia corre a terra davanti al ventaglio, uno spicchio di fronte a pixel lungo quanto l'onda
-  if (p.look === 'sabbia') return { voce: px.fronte(p.x, p.z, 0.4, 3 + p.r, { tinta: 'sabbia', corsa: 0.4, spesso: 16, ritardo: 0.06, dir: Math.atan2(p.vx, p.vz), arco: 0.9 }), modello: false };
+  if (p.look === 'sabbia') {
+    px.fronte(p.x, p.z, 0.4, 3 + p.r, { tinta: 'sabbia', corsa: 0.4, spesso: 16, ritardo: 0.06, dir: Math.atan2(p.vx, p.vz), arco: 0.9 });
+    return { voce: null, modello: false };
+  }
   const v = p.look === 'astro' && p.pierce ? SFERA : p.look ? VOLI[p.look] : undefined;
   if (!v) return null;
   const grande = p.r > 0.3 ? 1.35 : 1;
   const voce = px.suona(v.fx, {
     x: p.x, z: p.z, segue: g.position, tinta: v.tinta ?? (p.look === 'globo' ? p.color : undefined),
-    scala: (v.scala ?? 1) * (v === SFERA ? 1 : grande), cuore: v.cuore, ritardo,
+    scala: (v.scala ?? 1) * (v === SFERA ? 1 : grande), cuore: v.cuore, ritardo, durata: 8,
     dir: v.gira ? Math.atan2(p.vx, p.vz) : undefined, gira: v.gira, strato: v.modello || v.dietro ? 'dietro' : undefined,
   });
   if (!voce) return null;
@@ -86,7 +89,7 @@ interface Urto {
 const URTI: Record<string, Urto> = {
   // chi tira (per aspetto del proiettile)
   spettrale: { fx: 'impacts/hit-spark', tinta: 'cura', verso: true, y: 0.8 },
-  giavellotto: { fx: 'impacts/hit-spark', tinta: 'ghiaccio', verso: true, y: 0.8, grande: 1.8 },
+  giavellotto: { fx: 'impacts/hit-spark', tinta: 'ghiaccio', verso: true, y: 0.8, grande: 1.25 },
   quadrello: { fx: 'impacts/blunt-hit', tinta: 'brace', y: 0.7, cuore: 28, scala: 0.7, fino: 0.4 },
   // il lampo tondo dell'inizio non serve: subito le piume
   alba: { fx: 'holy/feather-burst', scala: 0.6, y: 0.8, tinta: 'oro', fino: 1.1, velocita: 1.5, contatto: -0.26 },
