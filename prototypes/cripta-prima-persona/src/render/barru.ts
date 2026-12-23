@@ -9,7 +9,7 @@
 // seconda fase. Qui non si toccano i modelli degli altri: models.ts lo chiama dal registro.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Kit, at, ENEMY_BUILDERS, type Rig } from './models';
+import { Kit, at, buildWeapon, ENEMY_BUILDERS, HERO_BUILDERS, type Rig } from './models';
 import { berretto, minuto, sbuffi, scritta, stendi } from './berretto';
 import { curve, decal, onProfile, oval, profile, sheet, type V3 } from './forme-corpi';
 import { limb } from './mostri';
@@ -63,9 +63,9 @@ const ARRABBIATO: Partial<Record<Umore, readonly number[]>> = {
   sorpresa: E(-0.1, 0, -0.07, 0.05, 0.02, -0.3, 0.1, -0.03, 0.6),
 };
 
-function buildBarru(def: EnemyDef): Rig {
-  void def;
-  const k = new Kit();
+function buildBarru(def: EnemyDef | null, k = new Kit()): Rig {
+  /** da eroe: grande come un uomo e senza la nebbia addosso */
+  const uomo = !def, SCALA = uomo ? 1 : BARRU_SCALE;
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -229,11 +229,13 @@ function buildBarru(def: EnemyDef): Rig {
   body.add(head);
 
   // ── la nebbia ai piedi: sbuffi sfumati stesi a terra che gli girano attorno piano ──
-  const mist = nebbia();
-  spin.push(mist);
-  body.add(mist);
+  if (!uomo) {
+    const mist = nebbia();
+    spin.push(mist);
+    body.add(mist);
+  }
 
-  body.scale.setScalar(BARRU_SCALE);
+  body.scale.setScalar(SCALA);
   const rig: Rig = {
     root,
     body,
@@ -248,11 +250,11 @@ function buildBarru(def: EnemyDef): Rig {
     spin,
     pulse: [],
     mats: [...k.mats, eyes],
-    height: 1.42 * BARRU_SCALE,
+    height: 1.42 * SCALA,
     hover: 0,
     kind: 'umano',
     style: 'schianto',
-    mass: 3.4,
+    mass: uomo ? 1.25 : 3.4,
     tip: new THREE.Vector3(0, -0.42, 0.02),
   };
   PARTS.set(rig, { foreL: L.fore, foreR: R.fore, riposo, raccolta, eyes, gw: 0, talk: 0, eyeK: 0 });
@@ -350,6 +352,39 @@ function nebbia(): THREE.Group {
 // il registro dei modelli speciali: buildEnemy (models.ts) lo usa per la forma 'boss-barru'
 ENEMY_BUILDERS['boss-barru'] = buildBarru;
 
+// Barrù prima della Nebbia: lo stesso ragazzone, grande come un uomo, con la sua arma in pugno
+/** Il disegno della sua suola: l'orma del Gigante è la stessa, solo più grande. */
+export function suola(): THREE.BufferGeometry {
+  const geo = mergeGeometries([
+    ...[0.36, 0.23, 0.1, -0.03].map((z, i) => decal(oval(0, z, [0.17, 0.23, 0.235, 0.2][i], 0.05, 3, 12), () => 0, 0.005, '#ffffff')),
+    decal(oval(0, 0.45, 0.1, 0.03, 2.4, 8), () => 0, 0.005, '#ffffff'),
+    ...[-0.24, -0.34].map((z) => decal(oval(0, z, 0.17, 0.04, 3, 10), () => 0, 0.005, '#ffffff')),
+    decal(oval(0, -0.43, 0.13, 0.035, 2.4, 10), () => 0, 0.005, '#ffffff'),
+  ])!.rotateX(-Math.PI / 2).scale(1, 1, -1);
+  geo.deleteAttribute('color');
+  return geo;
+}
+HERO_BUILDERS.barru = (_skin, arma, weapon) => {
+  const k = new Kit(), rig = buildBarru(null, k), p = PARTS.get(rig)!;
+  const w = buildWeapon(arma ?? { look: weapon, trim: '#c9ced6' });
+  w.obj.position.set(0, -0.35, 0.01);
+  w.obj.userData.unito = true;
+  p.foreR.add(w.obj);
+  k.mats.push(...w.mats);
+  rig.mats.push(...w.mats);
+  rig.mani = [w.obj];
+  rig.tip = new THREE.Vector3(0, -1.5, 0.05);
+  return { rig, k };
+};
+/** Gli avambracci dell'eroe: appena piegati, di più quando cammina o si difende. */
+export function animaEroe(rig: Rig, moving: boolean) {
+  const p = PARTS.get(rig);
+  if (!p) return;
+  p.foreL.rotation.x = moving ? -0.6 : -0.24;
+  p.foreR.rotation.x = -0.3;
+  if (rig.viso && rig.jaw) rig.jaw.rotation.x = 0.06 + rig.viso.parla * 0.13;
+}
+
 /** Dopo la posa comune: il gesto "ma che vuoi?", la bocca che parla, gli occhi della fase. */
 export function animateBarru(rig: Rig, u: Unit, t: number, dt: number) {
   const p = PARTS.get(rig);
@@ -442,13 +477,7 @@ export class BarruFx {
     private hooks: BarruFxHooks,
   ) {
     // un'orma: il disegno della suola (tacchetti e tacco), scura e un po' trasparente, piatta sul terreno
-    const geo = mergeGeometries([
-      ...[0.36, 0.23, 0.1, -0.03].map((z, i) => decal(oval(0, z, [0.17, 0.23, 0.235, 0.2][i], 0.05, 3, 12), () => 0, 0.005, '#ffffff')),
-      decal(oval(0, 0.45, 0.1, 0.03, 2.4, 8), () => 0, 0.005, '#ffffff'),
-      ...[-0.24, -0.34].map((z) => decal(oval(0, z, 0.17, 0.04, 3, 10), () => 0, 0.005, '#ffffff')),
-      decal(oval(0, -0.43, 0.13, 0.035, 2.4, 10), () => 0, 0.005, '#ffffff'),
-    ])!.rotateX(-Math.PI / 2).scale(1, 1, -1);
-    geo.deleteAttribute('color');
+    const geo = suola();
     this.prints = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#2a241c', transparent: true, opacity: 0.42, depthWrite: false }), MAX_PRINTS);
     this.prints.frustumCulled = false;
     this.prints.renderOrder = 1;

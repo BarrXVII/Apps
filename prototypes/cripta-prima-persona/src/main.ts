@@ -1,6 +1,10 @@
 import { benvenuto, primaSquadra } from "./prima/avvio";
 import { occhi } from "./prima/occhi";
 import { segni } from "./prima/segni";
+import { scena } from "./prima/scena";
+import { MORTE_BOSS, RISVEGLIO, SUPREMA } from "./prima/copione";
+import { daVedere, durata, segnaVista } from "./prima/regia";
+import { Missioni } from "./prima/missioni";
 import { MERCANTI, cosaVende, type MercanteShopId } from "./game/mercanti";
 import { piuRaro, quanteEsche, usaEsca } from "./game/esche";
 import { AVAMPOSTI, avampostoAt, distanza, nomePietra, piuVicino, type AvampostoDef } from "./game/avamposti";
@@ -72,6 +76,9 @@ import {
   turnIn,
   xpToNext,
   type QuestDef,
+  parolePasso,
+  passoOra,
+  pensieri,
 } from "./game/quests";
 import { blitMap, mapPixels, type MapBlit } from "./render/overworld";
 import {
@@ -904,6 +911,18 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
       }
       return best;
     }
+    case "passi": {
+      const s = passoOra(profile, q);
+      if (!s) return null;
+      if (s.k === "uccidi") return livingCamp(q.id, s.nemici, s.regione, h.x, h.z) ?? nearestCamp(s.nemici, s.regione, h.x, h.z);
+      if (s.k !== "raccogli") return missioni().meta(s);
+      let best: { x: number; z: number } | null = null, bd = Infinity;
+      for (const p of world.pickups) {
+        const d = (p.x - h.x) ** 2 + (p.z - h.z) ** 2;
+        if (p.kind === "reliquia" && p.item === s.item && d < bd) ((bd = d), (best = { x: p.x, z: p.z }));
+      }
+      return best;
+    }
     case "parla":
       return npcPos(o.npc);
     case "esplora": {
@@ -1084,8 +1103,22 @@ function startWorld() {
   world.nightBoost = isNight ? NIGHT_BOOST : 1;
   setNightMusic(isNight);
   view.dayPhase = dayPhase();
-  benvenuto(ui, world);
+  const w0 = world;
+  if (daVedere(profile.scene, RISVEGLIO)) {
+    // tre giorni dopo la Notte: ci si sveglia nell'erba, fuori dalla porta del villaggio
+    const p = w0.spotNear(RISVEGLIO_A.x, RISVEGLIO_A.z), meta = { x: VILLAGE.x + 0.5, z: VILLAGE.y + 0.5 };
+    w0.restoreTeam(p.x, p.z);
+    view.snapCamera(p.x, p.z);
+    occhi.yaw = Math.atan2(meta.x - p.x, meta.z - p.z);
+    occhi.pitch = 0;
+    scena.parti(RISVEGLIO, { meta, fine: () => { segnaVista(profile, RISVEGLIO.id); saveWorld(); if (world === w0) benvenuto(ui, w0); } });
+  } else benvenuto(ui, w0);
 }
+/** fuori dalla porta, sulla strada dei Mulini */
+const RISVEGLIO_A = { x: VILLAGE.x + Math.cos(Math.PI / 3) * 62 + 2.5, z: VILLAGE.y + Math.sin(Math.PI / 3) * 62 - 1 };
+let missioniObj: Missioni | null = null;
+const missioni = () => (missioniObj ??= new Missioni({ profile, map: MAP, view, news: questNews, flash: (s, c) => hud.flash(s, c ?? "") }));
+scena.monta({ view, ui, world: () => world, setModal: (on) => (modal = on), freezeInput });
 
 /** Mette al sicuro monete, pozioni e posizione nel profilo. */
 function saveWorld() {
@@ -1179,7 +1212,9 @@ function questNews(list: QuestDef[]) {
       play("campana");
     } else toast(`${q.title}: ${progressLabel(q, st)}`);
   }
+  while (pensieri.length) toast(`«${pensieri.shift()}»`, 5, "#cfd8e3");
   if (list.length) {
+    syncQuestItems();
     refreshMarks();
     saveProfile(profile);
   }
@@ -1204,13 +1239,25 @@ function openTalk(id: string) {
   if (!world || modal) return;
   if (id === FESTAIOLO) return openFestaiolo();
   if (id === "nerina") return isole().parla();
-  questNews(onTalk(profile, id));
+  const dette = parolePasso(profile, id);
+  const nuove = onTalk(profile, id);
   hud.hideHint();
   modal = true;
   freezeInput();
+  const chi = MAP.npcs.find((n) => n.id === id);
+  occhi.volto = chi ? { x: chi.x + 0.5, z: chi.y + 0.5, y: 1.3 } : null;
+  play("tap");
+  if (dette) {
+    // il passo di una missione: prima quello che ha da dire, poi si va avanti
+    dialogueBox(ui, dette, () => {
+      modal = false;
+      questNews(nuove);
+    });
+    return;
+  }
+  questNews(nuove);
   const t0 = talk(profile, id, (chatCount[id] = (chatCount[id] ?? -1) + 1));
   scheduleTalk(id, t0);
-  play("tap");
   // storia: bivi morali al posto della chiacchierata, cuori e regali dell'amicizia nel dialogo
   if (story.interceptTalk(id, t0)) return;
   const t = story.decorate(id, t0);
@@ -3340,7 +3387,10 @@ function rollWeather(r: RegionId): WeatherKind {
   switch (r) {
     case "villaggio":
     case "prati":
+    case "mulini":
+    case "valchiara":
       return x < 0.55 ? "sereno" : x < 0.85 ? "pioggia" : "temporale";
+    case "cadelponte":
     case "bosco":
       return x < 0.45
         ? "sereno"
@@ -3349,10 +3399,13 @@ function rollWeather(r: RegionId): WeatherKind {
           : x < 0.9
             ? "pioggia"
             : "temporale";
+    case "fontescura":
     case "palude":
       return x < 0.3 ? "sereno" : x < 0.7 ? "nebbia" : "pioggia";
+    case "santacroce":
     case "cimitero":
       return x < 0.4 ? "sereno" : x < 0.85 ? "nebbia" : "temporale";
+    case "borgobrace":
     case "cenere":
       return x < 0.45 ? "sereno" : "cenere";
     case "dune":
@@ -4963,6 +5016,7 @@ function worldTick(dt: number) {
     startFishing();
     return;
   }
+  if (!outside) missioni().tick(world, dt);
   tickT += dt;
   flushT += dt;
   if (flushT > 4) {
@@ -5437,6 +5491,10 @@ function handleEvents(events: GameEvent[]) {
     } else if (e.k === "parata") {
       hitStop = Math.max(hitStop, e.perfect ? 0.12 : 0.04);
       vibra(e.perfect ? [30, 30, 60] : 20);
+    } else if (e.k === "preparazione" && e.ult && !coop) {
+      // la prima suprema è una scena; dopo, solo un colpo di vista che non toglie i comandi
+      if (daVedere(profile.scene, SUPREMA)) scena.parti(SUPREMA, { fine: () => segnaVista(profile, SUPREMA.id) });
+      else occhi.spinta = 1;
     } else if (e.k === "unico-colpo") hitStop = Math.max(hitStop, 0.08);
     else if (
       e.k === "rilascio" &&
@@ -5494,10 +5552,11 @@ function handleEvents(events: GameEvent[]) {
           const s = nuovo[nuovo.length - 1];
           setTimeout(() => toast(s.n === 1 ? "Al villaggio, nel pozzo dei Fondatori, si è aperta una scala" : `Sotto il villaggio si è aperto un altro piano: ${s.name}`, 6, s.color), 7000);
         }
-        hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult");
-        play("vittoria");
+        setTimeout(() => (hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult"), play("vittoria")), durata(MORTE_BOSS) * 1000 + 300);
+        const caduto = world.units.find((u) => u.boss && u.dead && u.defId === e.defId);
+        if (caduto && !world.hero.dead && !coop) scena.parti(MORTE_BOSS, { rivale: caduto, fine: saveWorld });
         // Barrù crolla piano (5 secondi): il suo premio si apre quando è a terra
-        const late = e.defId === BARRU ? 4600 : 0;
+        const late = durata(MORTE_BOSS) * 1000 + 400;
         const bw = bossWeapon(e.defId);
         if (bw) setTimeout(() => grantWeapon(bw), 1200 + late);
         const bg = bossGear(e.defId);
@@ -6606,6 +6665,11 @@ let isoleObj: Isole | null = null;
 /** Mare, barca e isole (src/isole.ts). */
 function isole(): Isole {
   if (isoleObj) return isoleObj;
+  // nella valle non c'è il mare: barca e isole stanno ferme
+  if (!MAP.mare) {
+    const fermo = { dove: (u: { x: number; z: number }) => ({ x: u.x, z: u.z }), mapMarks: () => [], nascosto: () => false, luogo: () => null, act: () => null, use: () => false, tick: () => {}, onEvent: () => {}, parla: () => {} };
+    return (isoleObj = fermo as unknown as Isole);
+  }
   isoleObj = new Isole({
     map: MAP,
     profile,
@@ -6814,7 +6878,12 @@ function frame(now: number) {
   // sotto la schermata di caricamento il menu non si vede: niente disegno, tutto il tempo al mondo
   if (entrando && !world) return;
   fluido.mostra(world && coop?.role !== "guest" ? Math.max(0, Math.min(1, acc / STEP)) : 1);
-  view.frame(live || coop || story.cine || view.cine ? dt : 0, world, hitStop > 0 ? 0.06 : 1);
+  if (world && run) {
+    if (occhi.volto && !modal) occhi.volto = null;
+    if (!scena.attiva) occhi.segui(world.hero, dt, view.calm);
+    scena.passo(dt);
+  }
+  view.frame(live || coop || story.cine ? dt * scena.tempo : scena.attiva ? dt * scena.tempo : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
   if (world) {
@@ -7001,6 +7070,8 @@ Object.assign(window, {
       return lanternGame;
     },
     story: { ...story.debug(), use: (id: string) => story.useSpot(id), refresh: () => (story.refreshVillage(), refreshMarks()) },
+    scena,
+    missioni: () => missioni(),
     mondo: () => mondo(),
     isole: () => isole(),
   },

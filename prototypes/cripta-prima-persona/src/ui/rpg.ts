@@ -4,7 +4,7 @@ import { itemIcon } from './icons';
 import { heartsEl } from './story';
 import { worldCounts } from '../game/mondo';
 import { CATEGORIES, CATEGORY_BY_ID, TECHNIQUES, TECH_CAT, canUseTechnique, categoryOf, equippedPair, heroById, type Category } from '../game/heroes';
-import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
+import { GRIMOIRE_COST, NPCS, QUESTS, active, goal, learn, progressLabel, xpToNext, FAME_CAP, type Choice, type QuestDef, type Talk } from '../game/quests';
 import type { Profile } from '../game/save';
 import { play } from '../audio';
 import { coinIcon, h, guideLine, testata } from './dom';
@@ -373,7 +373,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
         'span',
         { class: 'jq-txt' },
         h('b', null, q.title, p.track === q.id ? h('em', { class: 'jq-on' }, 'seguita') : null),
-        h('span', null, ready ? `Torna da ${NPCS[q.giver].name}` : g > 1 ? `${q.objective.label}` : q.objective.label),
+        h('span', null, ready ? `Torna da ${NPCS[q.giver].name}` : progressLabel(q, st)),
         h('span', { class: 'jq-bar' }, h('i', { style: `width:${ready ? 100 : Math.round((st.n / g) * 100)}%` })),
       ),
     );
@@ -412,7 +412,7 @@ export function journalDialog(parent: HTMLElement, p: Profile, hooks: JournalHoo
         'div',
         { class: `jq-goal${ready ? ' ready' : ''}` },
         h('small', null, ready ? 'Fatto! Ora:' : 'Obiettivo'),
-        h('b', null, ready ? `Torna da ${NPCS[q.giver].name} per la ricompensa` : q.objective.label),
+        h('b', null, ready ? `Torna da ${NPCS[q.giver].name} per la ricompensa` : progressLabel(q, st)),
         g > 1 || ready ? h('span', { class: 'jq-bar big' }, h('i', { style: `width:${ready ? 100 : Math.round((st.n / g) * 100)}%` }), h('em', null, ready ? 'Completato' : `${st.n} / ${g}`)) : null,
       ),
       h('small', { class: 'jq-rw-head' }, 'Ricompensa'),

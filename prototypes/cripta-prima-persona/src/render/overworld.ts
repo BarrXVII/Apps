@@ -1,5 +1,6 @@
 // Grafica delle Terre di Pietranera: terreno dipinto in una texture a pixel, alberi, rocce,
 // lapidi, recinti e rupi con mesh istanziate, case del villaggio, lampioni e luoghi notevoli.
+import { crollata, rovina } from '../prima/rovine';
 import * as THREE from 'three';
 import { houseShopInfo } from '../game/shops';
 import { G, O, REGIONS, REGION_IDS, type OverworldData } from '../game/overworld';
@@ -62,6 +63,9 @@ function groundColor(d: OverworldData, i: number): string {
       return (i * 7) % 3 ? r.grass : r.grass2;
   }
 }
+
+/** i vetri di una casa dove non c'è più nessuno */
+const BUIO = new THREE.MeshStandardMaterial({ color: '#10141a', roughness: 0.35 });
 
 /** Piccola mappa: un pixel per casella, per l'HUD. */
 export function minimapImage(d: OverworldData): HTMLCanvasElement {
@@ -1077,8 +1081,13 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
       }
     }
   };
+  const crolli = new Forme(), braci = new Forme(true);
   for (const hs of d.houses) {
     yield;
+    if (crollata(hs)) {
+      rovina(crolli, braci, hs);
+      continue;
+    }
     // insegna, tenda e lanterna stanno con la parte davanti: sbiadiscono con lei
     let insegnaDi: Forme = fatto;
     let vetriDi: Forme = luci;
@@ -1240,13 +1249,13 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
       const chz = cz + (along ? -0.45 : hs.h * 0.25);
       const chy = wallH + rh * 1.5 + 0.42;
       comignolo(f, chx, wallH + rh * 0.6, chy, chz, style === 'pietra' ? '#77716a' : '#97604a');
-      smoke.push({ x: chx, y: chy + 0.3, z: chz, color: '#b8b0a8' });
+      if (!hs.stato) smoke.push({ x: chx, y: chy + 0.3, z: chz, color: '#b8b0a8' });
       insegnaDi = f;
       vetriDi = vetri;
       chiudiCasa = () => {
         const roof = posaTetto();
         const top = [roof, pose(f, fattoMat())!];
-        const v = pose(vetri, luceMat());
+        const v = pose(vetri, hs.stato ? BUIO : luceMat());
         if (v) {
           v.userData.velo = 0.2; // i vetri accesi non restano sospesi quando la casa si vela
           top.push(v);
@@ -1340,6 +1349,8 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
     void vetriDi;
     chiudiCasa();
   }
+  // le case crollate non si sbiadiscono: ci si cammina dentro
+  for (const m of [...crolli.riquadri(fattoMat(), 30), ...braci.riquadri(luceMat(), 30)]) group.add(m);
 
   // lampioni del villaggio
   for (const l of d.lamps) {

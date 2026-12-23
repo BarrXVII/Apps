@@ -5,7 +5,7 @@ import type { PackId } from './packs';
 import type { RegionId } from './overworld';
 import type { Hat, Weapon, Extra, Chest, Face, HairLook } from './heroes';
 import type { ShopId } from './shops';
-import { STORY_QUESTS } from './storyquests';
+import { GENTE_VALLE, OGGETTI, PRINCIPALI, RIGHE, SECONDARIE } from '../prima/storia';
 
 // ───────────────────────── NPC ─────────────────────────
 
@@ -397,6 +397,9 @@ export const NPCS: Record<string, NpcDef> = {
 };
 
 /** prezzo di una notte alla locanda: tutta la squadra torna in piena salute e piena di forze */
+Object.assign(NPCS, GENTE_VALLE);
+for (const [id, l] of Object.entries(RIGHE)) if (NPCS[id]) NPCS[id].lines = l;
+
 export const ROOM_PRICE = 25;
 
 // ───────────────────────── missioni ─────────────────────────
@@ -406,7 +409,20 @@ export type Objective =
   | { kind: 'raccogli'; item: string; count: number; label: string }
   | { kind: 'parla'; npc: string; label: string }
   | { kind: 'esplora'; places: string[]; label: string }
-  | { kind: 'boss'; enemy: string; label: string };
+  | { kind: 'boss'; enemy: string; label: string }
+  /** più passi di fila: lo stato `passo` dice a che punto si è, `n` quanto manca al passo */
+  | { kind: 'passi'; label: string; passi: Passo[] };
+
+export interface Lettura { titolo: string; tipo: string; testo: string }
+export type Passo = { label: string; /** cosa pensa Barrù appena finito il passo */ pensa?: string } & (
+  | { k: 'vai'; luogo: string; /** le orme del Gigante partono da questo luogo */ orme?: string }
+  | { k: 'usa'; luogo: string; leggi?: Lettura; visione?: { titolo: string; righe: string[] } }
+  | { k: 'parla'; npc: string; dice: string }
+  | { k: 'uccidi'; nemici: string[]; regione?: RegionId; n: number }
+  | { k: 'raccogli'; item: string; n: number }
+  | { k: 'difendi'; luogo: string; nemici: string[][] }
+  | { k: 'boss'; nemico: string }
+);
 
 export interface Reward {
   xp: number;
@@ -435,455 +451,17 @@ export interface QuestDef {
   gate?: (p: QuestProfile) => boolean;
 }
 
-export const ITEM_NAMES: Record<string, string> = {
-  'fiore-lunare': 'Fiore lunare',
-  'osso-antico': 'Osso antico',
-  'pietra-brace': 'Pietra di brace',
-  'cristallo-brina': 'Cristallo di brina',
-  'spora-lucente': 'Spora lucente',
-};
+export const ITEM_NAMES: Record<string, string> = OGGETTI;
 
-export const QUESTS: QuestDef[] = [
-  // ───── storia principale: le Quattro Ombre ─────
-  {
-    id: 'granaio',
-    title: 'Ratti nel granaio',
-    giver: 'berta',
-    main: true,
-    requires: [],
-    level: 1,
-    objective: { kind: 'uccidi', enemies: ['topo'], region: 'prati', count: 6, label: 'Topi nei Prati del Vespro' },
-    reward: { xp: 140, coins: 40, points: 1 },
-    offer: 'Sei arrivato al momento giusto. I topi si sono presi il granaio e i prati qui attorno. Scacciane qualcuno e vediamo di che pasta sei fatto.',
-    progress: 'Ancora topi nei prati, li sento squittire fin da qui.',
-    done: 'Bene! Le Quattro Ombre si sono risvegliate e ogni bestia della zona impazzisce. Ho bisogno di qualcuno come te.',
-  },
-  {
-    id: 'quercia',
-    title: 'Il silenzio del bosco',
-    giver: 'berta',
-    main: true,
-    requires: ['granaio'],
-    level: 2,
-    objective: { kind: 'esplora', places: ['quercia-cava'], label: 'Raggiungi la Quercia Cava nel Bosco dei Sussurri' },
-    reward: { xp: 180, coins: 50, points: 1 },
-    offer: 'Nel Bosco dei Sussurri c’è una quercia cava dove i cacciatori lasciavano le offerte. Da settimane non torna nessuno. Va’ a vedere.',
-    progress: 'La Quercia Cava è a ovest, segui il sentiero oltre il recinto.',
-    done: 'Ossa rosicchiate e una corona di paglia? Allora è vero: il Re dei Ratti è tornato.',
-  },
-  {
-    id: 're-ratti',
-    title: 'Il Re dei Ratti',
-    giver: 'berta',
-    main: true,
-    requires: ['quercia'],
-    level: 3,
-    objective: { kind: 'boss', enemy: 'boss-ratto', label: 'Sconfiggi il Re dei Ratti nella sua tana a ovest' },
-    reward: { xp: 450, coins: 120, points: 2, pack: 'argento' },
-    offer: 'Il Re dei Ratti ha la tana in fondo al bosco. È la prima delle Quattro Ombre. Abbattilo e il bosco tornerà a respirare.',
-    progress: 'La tana è in fondo al bosco, dove finisce il sentiero dell’ovest.',
-    done: 'Ce l’hai fatta! Tieni, è quello che resta del tesoro del villaggio. Ma le Ombre sono quattro.',
-  },
-  {
-    id: 'regina',
-    title: 'La Regina delle Volte',
-    giver: 'berta',
-    main: true,
-    requires: ['re-ratti'],
-    level: 5,
-    objective: { kind: 'boss', enemy: 'boss-ragno', label: 'Sconfiggi la Regina delle Volte nella Palude Grigia' },
-    reward: { xp: 700, coins: 180, points: 2, pack: 'argento' },
-    offer: 'La seconda Ombra tesse le sue tele nella Palude Grigia, oltre il ponte a est. Tancredi, il guardiano, conosce la strada.',
-    progress: 'La palude è a est, oltre il Ponte del Guado. La Regina sta nell’angolo più profondo.',
-    done: 'La palude è libera. Restano due Ombre, e sono le peggiori.',
-  },
-  {
-    id: 'cavaliere',
-    title: 'Il Cavaliere d’Ossa',
-    giver: 'berta',
-    main: true,
-    requires: ['regina'],
-    level: 7,
-    objective: { kind: 'boss', enemy: 'boss-cavaliere', label: 'Sconfiggi il Cavaliere d’Ossa nel Cimitero dei Re' },
-    reward: { xp: 1000, coins: 240, points: 2, pack: 'argento' },
-    offer: 'Il Cavaliere d’Ossa era il re di queste terre, mille anni fa. Ora comanda i morti del cimitero a nord-ovest.',
-    progress: 'Il cimitero è a nord-ovest. Il Cavaliere aspetta sul lastricato in fondo.',
-    done: 'Un re che non voleva restare sepolto. Ne resta solo una: il Cuore di Lava.',
-  },
-  {
-    id: 'cuore',
-    title: 'Il Cuore di Lava',
-    giver: 'berta',
-    main: true,
-    requires: ['cavaliere'],
-    level: 9,
-    objective: { kind: 'boss', enemy: 'boss-golem', label: 'Sconfiggi il Cuore di Lava sui Picchi di Cenere' },
-    reward: { xp: 1500, coins: 400, points: 3, pack: 'oro' },
-    offer: 'L’ultima Ombra è un cuore di roccia fusa sui Picchi di Cenere, a nord-est. Se cade, cadono tutte.',
-    progress: 'I Picchi di Cenere sono a nord-est, dopo il ponte sul fiume.',
-    done: 'Le Quattro Ombre sono cadute. Pietranera ti deve tutto. Le canzoni parleranno della tua squadra.',
-  },
-  // ───── le terre del sud: le Tre Ombre antiche ─────
-  {
-    id: 'sabbie',
-    title: 'L’Imperatore delle Sabbie',
-    giver: 'esploratrice',
-    main: true,
-    requires: ['cuore'],
-    level: 10,
-    objective: { kind: 'boss', enemy: 'boss-scorpione', label: 'Sconfiggi l’Imperatore delle Sabbie al centro delle Dune di Sale' },
-    reward: { xp: 2000, coins: 500, points: 3, pack: 'oro' },
-    offer: 'Le Quattro Ombre erano solo le figlie. Al sud dormono le madri. La prima è uno scorpione grande come una casa, sepolto sotto le Dune di Sale.',
-    progress: 'Le Dune di Sale sono a sud del villaggio. L’Imperatore aspetta in mezzo alle rocce, dove la sabbia trema.',
-    done: 'Il suo pungiglione era lungo quanto la mia lancia. Ne mancano due, e fa sempre più freddo.',
-  },
-  {
-    id: 'brina',
-    title: 'Il Wyrm di Brina',
-    giver: 'esploratrice',
-    main: true,
-    requires: ['sabbie'],
-    level: 11,
-    objective: { kind: 'boss', enemy: 'boss-wyrm', label: 'Sconfiggi il Wyrm di Brina nei Ghiacci di Brinamorta' },
-    reward: { xp: 2400, coins: 600, points: 3, pack: 'oro' },
-    offer: 'A sud-ovest c’è un drago di ghiaccio che dorme sotto la neve dei Ghiacci di Brinamorta. Il suo respiro congela il sangue. Copriti bene.',
-    progress: 'I Ghiacci sono a sud-ovest. Il Wyrm sta sulla lastra di ghiaccio in fondo, oltre il lago gelato.',
-    done: 'Un drago! Un drago vero! Ne resta una sola, ed è la più antica di tutte.',
-  },
-  {
-    id: 'madre',
-    title: 'La Madre delle Spore',
-    giver: 'esploratrice',
-    main: true,
-    requires: ['brina'],
-    level: 13,
-    objective: { kind: 'boss', enemy: 'boss-spore', label: 'Sconfiggi la Madre delle Spore nella Selva delle Spore' },
-    reward: { xp: 3200, coins: 900, points: 4, pack: 'oro' },
-    offer: 'L’ultima è a sud-est, nella Selva delle Spore. È lei che ha seminato tutte le Ombre. Se cade, la terra smette di avere incubi.',
-    progress: 'La Selva è a sud-est, oltre il Fungo Antico. La Madre sta nel cuore del bosco, dove il muschio brilla.',
-    done: 'È finita. Sette Ombre, tutte cadute. Scriverò il tuo nome su ogni mappa che disegnerò.',
-  },
-  // ───── missioni secondarie ─────
-  {
-    id: 'erbe',
-    title: 'Fiori di luna',
-    giver: 'mirta',
-    requires: ['granaio'],
-    level: 4,
-    objective: { kind: 'raccogli', item: 'fiore-lunare', count: 5, label: 'Fiori lunari nella Palude Grigia' },
-    reward: { xp: 320, coins: 80, points: 1, potions: 2 },
-    offer: 'Mi servono i fiori lunari: crescono solo nella Palude Grigia, brillano di azzurro. Cinque mi bastano.',
-    progress: 'I fiori lunari brillano d’azzurro tra le canne della palude.',
-    done: 'Perfetti. Eccoti due pozioni fresche, e qualcosa per il disturbo.',
-  },
-  {
-    id: 'ossa',
-    title: 'I morti non dormono',
-    giver: 'becchino',
-    requires: ['re-ratti'],
-    level: 6,
-    objective: { kind: 'uccidi', enemies: ['scheletro', 'arciere'], region: 'cimitero', count: 10, label: 'Scheletri nel Cimitero dei Re' },
-    reward: { xp: 500, coins: 120, points: 1 },
-    offer: 'Gli scheletri escono dalle tombe e girano per il cimitero. Rimettine a dormire una decina, ti pago bene.',
-    progress: 'Il cimitero è a nord-ovest. Fai attenzione agli arcieri.',
-    done: 'Silenzio, finalmente. Torna quando vuoi: c’è sempre qualcuno da riseppellire.',
-  },
-  {
-    id: 'reliquie',
-    title: 'Ossa antiche',
-    giver: 'becchino',
-    requires: ['ossa'],
-    level: 7,
-    objective: { kind: 'raccogli', item: 'osso-antico', count: 5, label: 'Ossa antiche nel Cimitero dei Re' },
-    reward: { xp: 560, coins: 140, points: 1, pack: 'bronzo' },
-    offer: 'Tra le lapidi ci sono le ossa dei vecchi re, sparpagliate dagli scheletri. Riportamene cinque e le ricomporrò.',
-    progress: 'Le ossa antiche hanno un bagliore dorato. Cercale tra le lapidi.',
-    done: 'Ora possono riposare. Prendi questa busta: l’ho trovata in una cripta, non chiedermi quale.',
-  },
-  {
-    id: 'ali',
-    title: 'Ali nella notte',
-    giver: 'cacciatrice',
-    requires: ['granaio'],
-    level: 3,
-    objective: { kind: 'uccidi', enemies: ['pipistrello'], count: 8, label: 'Pipistrelli (Bosco e Picchi)' },
-    reward: { xp: 260, coins: 70, points: 1 },
-    offer: 'I pipistrelli del bosco attaccano le pecore. Abbattine otto e ti insegno un paio di trucchi.',
-    progress: 'I pipistrelli volano a zig-zag: aspetta che si avvicinino, poi colpisci.',
-    done: 'Bel lavoro. Hai la mano ferma, per essere uno che combatte con… quello.',
-  },
-  {
-    id: 'ragni',
-    title: 'Tele nel bosco',
-    giver: 'cacciatrice',
-    requires: ['ali'],
-    level: 4,
-    objective: { kind: 'uccidi', enemies: ['ragno'], count: 8, label: 'Ragni (Bosco e Palude)' },
-    reward: { xp: 380, coins: 90, points: 1 },
-    offer: 'I ragni hanno coperto di tele mezzo bosco. Non riesco più a seguire una traccia. Pensaci tu.',
-    progress: 'I ragni sono veloci ma fragili. Colpisci per primo.',
-    done: 'Il bosco si vede di nuovo. Grazie.',
-  },
-  {
-    id: 'lettera',
-    title: 'Una lettera per il ponte',
-    giver: 'capitano',
-    requires: ['granaio'],
-    level: 2,
-    objective: { kind: 'parla', npc: 'guardiano', label: 'Porta la lettera a Tancredi, al Ponte del Guado' },
-    reward: { xp: 160, coins: 40, points: 1 },
-    offer: 'Porta questa lettera a Tancredi, il guardiano del Ponte del Guado, a est. Sono ordini: niente deve passare dalla palude.',
-    progress: 'Il Ponte del Guado è appena fuori dalla porta est.',
-    done: 'Tancredi ha risposto? Bene. Uno in meno di cui preoccuparmi.',
-  },
-  {
-    id: 'orchi',
-    title: 'La guerra degli orchi',
-    giver: 'capitano',
-    requires: ['cavaliere'],
-    level: 8,
-    objective: { kind: 'uccidi', enemies: ['orco'], region: 'cenere', count: 6, label: 'Orchi sui Picchi di Cenere' },
-    reward: { xp: 900, coins: 220, points: 2 },
-    offer: 'Gli orchi dei Picchi stanno scendendo verso valle. Abbattine sei prima che arrivino al ponte nord.',
-    progress: 'Gli orchi caricano: quando vedi il cerchio rosso, spostati di lato.',
-    done: 'Sei orchi! Al villaggio ne parleranno per anni.',
-  },
-  {
-    id: 'melme',
-    title: 'Melma ovunque',
-    giver: 'mirta',
-    requires: ['erbe'],
-    level: 5,
-    objective: { kind: 'uccidi', enemies: ['melma'], count: 10, label: 'Melme (Prati e Palude)' },
-    reward: { xp: 420, coins: 100, points: 1 },
-    offer: 'Le melme rovinano le mie erbe. Dieci in meno e il mio orto torna a vivere.',
-    progress: 'Le melme sono lente. Non lasciarti circondare.',
-    done: 'L’orto ringrazia. E anche io.',
-  },
-  {
-    id: 'brace',
-    title: 'Pietre di brace',
-    giver: 'fabbro',
-    requires: ['regina'],
-    level: 8,
-    objective: { kind: 'raccogli', item: 'pietra-brace', count: 4, label: 'Pietre di brace sui Picchi di Cenere' },
-    reward: { xp: 760, coins: 200, points: 2 },
-    offer: 'Per forgiare come si deve mi servono le pietre di brace dei Picchi. Brillano di arancione, non puoi sbagliarti.',
-    progress: 'Le pietre di brace sono calde: le vedrai fumare tra le rocce.',
-    done: 'Che fuoco! Ora posso lavorare. Tieni, te lo sei guadagnato.',
-  },
-  {
-    id: 'mappa',
-    title: 'Ai confini della mappa',
-    giver: 'cartografo',
-    requires: ['quercia'],
-    level: 4,
-    objective: { kind: 'esplora', places: ['torre', 'lago-nero', 'cratere'], label: 'Visita la Torre in rovina, il Lago Nero e il Cratere fumante' },
-    reward: { xp: 600, coins: 150, points: 2 },
-    offer: 'Mi mancano tre posti sulla mappa: la Torre in rovina nel cimitero, il Lago Nero nella palude e il Cratere fumante sui Picchi. Vai a vederli per me.',
-    progress: 'Non serve combattere: basta arrivarci. Ma i mostri non lo sanno.',
-    done: 'Tre segni in più sulla mia mappa. Sei un esploratore nato.',
-  },
-  {
-    id: 'cristalli',
-    title: 'Cristalli di brina',
-    giver: 'fabbro',
-    requires: ['sabbie'],
-    level: 11,
-    objective: { kind: 'raccogli', item: 'cristallo-brina', count: 5, label: 'Cristalli di brina nei Ghiacci di Brinamorta' },
-    reward: { xp: 1300, coins: 320, points: 2 },
-    offer: 'Una lama temprata nella brina non si spezza mai. Mi servono cinque cristalli dei Ghiacci, quelli che brillano d’azzurro.',
-    progress: 'I cristalli spuntano dalla neve nei Ghiacci. Attento agli yeti, non amano chi ruba.',
-    done: 'Freddi come la morte. Perfetti. Questi valgono una fortuna.',
-  },
-  {
-    id: 'spore',
-    title: 'Spore lucenti',
-    giver: 'mirta',
-    requires: ['brina'],
-    level: 12,
-    objective: { kind: 'raccogli', item: 'spora-lucente', count: 5, label: 'Spore lucenti nella Selva delle Spore' },
-    reward: { xp: 1500, coins: 360, points: 2, potions: 3 },
-    offer: 'Nella Selva al sud crescono spore che brillano di verde. Con quelle faccio pozioni che resuscitano un mulo. Me ne porti cinque?',
-    progress: 'Le spore lucenti brillano verdi sul muschio. Non respirarle troppo.',
-    done: 'Guarda come brillano! Tieni queste pozioni, sono le prime che ci faccio.',
-  },
-  {
-    id: 'scorpioni',
-    title: 'Code velenose',
-    giver: 'cacciatrice',
-    requires: ['cuore'],
-    level: 10,
-    objective: { kind: 'uccidi', enemies: ['scorpione'], region: 'dune', count: 12, label: 'Scorpioni nelle Dune di Sale' },
-    reward: { xp: 1100, coins: 280, points: 2 },
-    offer: 'Le carovane del sud non passano più: gli scorpioni le assaltano. Dodici code e la strada torna libera.',
-    progress: 'Gli scorpioni si nascondono tra le rocce delle dune. Occhio alla coda.',
-    done: 'Dodici code! Le appenderò sopra il camino.',
-  },
-  {
-    id: 'yeti',
-    title: 'Caccia allo yeti',
-    giver: 'capitano',
-    requires: ['sabbie'],
-    level: 11,
-    objective: { kind: 'uccidi', enemies: ['yeti'], region: 'gelo', count: 6, label: 'Yeti nei Ghiacci di Brinamorta' },
-    reward: { xp: 1400, coins: 340, points: 2 },
-    offer: 'Gli yeti scendono dai ghiacci e spaventano le pattuglie. Sei bestioni in meno e le mie guardie tornano a dormire.',
-    progress: 'Gli yeti caricano a testa bassa. Spostati di lato e colpisci.',
-    done: 'Sei yeti! Le guardie parleranno di te per un anno.',
-  },
-  {
-    id: 'sud',
-    title: 'Le meraviglie del sud',
-    giver: 'cartografo',
-    requires: ['cuore'],
-    level: 10,
-    objective: { kind: 'esplora', places: ['oasi', 'lago-gelato', 'fungo-antico'], label: 'Visita l’Oasi di Sale, il Lago Ghiacciato e il Fungo Antico' },
-    reward: { xp: 1600, coins: 400, points: 2 },
-    offer: 'Le terre del sud sono ancora bianche sulla mia mappa. Un’oasi tra le dune, un lago di ghiaccio, un fungo più vecchio del villaggio. Portami i dettagli.',
-    progress: 'Basta arrivarci. Selvaggia, all’oasi, conosce la strada.',
-    done: 'Tre meraviglie in più! La mia mappa ora arriva fino al mare… quasi.',
-  },
-  // ───── il municipio: le grotte attorno a Pietranera ─────
-  {
-    id: 'goblin-miniere',
-    title: 'Goblin nelle miniere',
-    giver: 'archivista',
-    requires: ['granaio'],
-    level: 3,
-    objective: { kind: 'uccidi', enemies: ['goblin'], count: 8, label: 'Goblin minatori nelle grotte' },
-    reward: { xp: 320, coins: 110, points: 1 },
-    offer: 'I registri dicono che le vecchie miniere sono piene di goblin. Ne servono otto in meno, per poter scrivere “bonificate”.',
-    progress: 'I goblin stanno nell’Antro del Troll, nel bosco a ovest. Seguono la luce delle candele.',
-    done: 'Otto goblin. Lo scrivo in bella calligrafia: “bonificate, più o meno”.',
-  },
-  {
-    id: 'antro-troll',
-    title: 'Il Re Troll',
-    giver: 'sindaco',
-    requires: ['re-ratti'],
-    level: 4,
-    objective: { kind: 'boss', enemy: 'boss-troll', label: 'Sconfiggi Re Grumolo in fondo all’Antro del Troll' },
-    reward: { xp: 650, coins: 220, points: 2, pack: 'argento' },
-    offer: 'Nell’Antro del Troll, nel Bosco dei Sussurri, un troll si è proclamato re e chiede un pedaggio in pecore. Pietranera non paga pedaggi. Scendi giù e fagli cambiare idea.',
-    progress: 'L’antro è nel bosco: entra dalla bocca della grotta e scendi fino alla sala più profonda.',
-    done: 'Re Grumolo abdica! Il municipio ti è riconoscente, e anche le pecore.',
-  },
-  {
-    id: 'cristalli-viventi',
-    title: 'Cristalli che camminano',
-    giver: 'archivista',
-    requires: ['antro-troll'],
-    level: 8,
-    objective: { kind: 'uccidi', enemies: ['cristallino'], count: 6, label: 'Cristalli viventi nella Miniera dei Cristalli' },
-    reward: { xp: 700, coins: 260, points: 1 },
-    offer: 'Dalla Miniera dei Cristalli, sui Picchi di Cenere, arrivano voci di sassi che camminano e sparano schegge. Portami la prova: sei frantumi.',
-    progress: 'La miniera è sui Picchi di Cenere, a nord-est. Attento alle schegge.',
-    done: 'Sei frantumi che brillano ancora. Li metto sotto vetro, li etichetto e non li tocco mai più.',
-  },
-  {
-    id: 'miniera-cristalli',
-    title: 'Il Colosso di Cristallo',
-    giver: 'sindaco',
-    requires: ['antro-troll', 'cavaliere'],
-    level: 9,
-    objective: { kind: 'boss', enemy: 'boss-cristallo', label: 'Sconfiggi il Colosso di Cristallo nella Miniera dei Cristalli' },
-    reward: { xp: 1200, coins: 380, points: 2, pack: 'oro' },
-    offer: 'In fondo alla Miniera dei Cristalli qualcosa è cresciuto fino a diventare un colosso. Finché resta lì, nessun minatore torna al lavoro.',
-    progress: 'La Miniera dei Cristalli è sui Picchi di Cenere. Il Colosso aspetta nella sala in fondo.',
-    done: 'Il Colosso è in frantumi e la miniera riapre. Ho già firmato tre permessi di scavo.',
-  },
-  {
-    id: 'tana-verme',
-    title: 'Il Grande Verme',
-    giver: 'sindaco',
-    requires: ['miniera-cristalli', 'sabbie'],
-    level: 11,
-    objective: { kind: 'boss', enemy: 'boss-verme', label: 'Sconfiggi il Grande Verme nella sua tana sotto le Dune di Sale' },
-    reward: { xp: 1700, coins: 520, points: 3, pack: 'oro' },
-    offer: 'Le carovane del sud spariscono nella sabbia, carri e cammelli compresi. L’esploratrice dice che sotto le dune c’è una tana, e nella tana un verme grande come un fiume.',
-    progress: 'La Tana del Grande Verme è nelle Dune di Sale. Quando la sabbia trema, spostati.',
-    done: 'Il Grande Verme non mangerà più carovane. Il sud è aperto, e il municipio ha un eroe ufficiale.',
-  },
-  {
-    id: 'crematorio-ares',
-    title: 'Ares, il Gatto di Brace',
-    giver: 'sindaco',
-    requires: ['cavaliere', 'miniera-cristalli'],
-    level: 10,
-    objective: { kind: 'boss', enemy: 'boss-ares', label: 'Sconfiggi Ares nel Crematorio sotto il Cimitero dei Re' },
-    reward: { xp: 1500, coins: 460, points: 2, pack: 'oro' },
-    offer: 'Sotto il Cimitero dei Re c’è un vecchio crematorio. Ci dorme un gatto arancione grande come una casa, con il pelo che brucia: si chiama Ares. Ogni volta che sbadiglia, le lapidi si sciolgono.',
-    progress: 'Il Crematorio di Ares è nel Cimitero dei Re. Quando si acquatta, sta per balzare: spostati.',
-    done: 'Ares è sconfitto e fa le fusa tra la cenere. Il cimitero torna fresco, e qualcuno giura di averlo sentito miagolare.',
-  },
-];
-
-// la storia nuova (capitolo finale, missioni personali, eroi leggendari, dopo la guerra): src/game/storyquests.ts
-QUESTS.push(...STORY_QUESTS);
+/** la storia di Barrù e le secondarie (prima/storia.ts) */
+export const QUESTS: QuestDef[] = [...PRINCIPALI, ...SECONDARIE];
 
 // ───── commissioni di Cecilia: sempre qualcosa da fare, ma non una dopo l'altra ─────
 
 /** pausa fra una commissione e la successiva (millisecondi di tempo vero) */
 export const ERRAND_PAUSE = 6 * 60 * 1000;
 
-const errand = (id: string, level: number, title: string, objective: Objective, xp: number, coins: number, offer: string, progress: string, done: string, potions?: number): QuestDef => ({
-  id: `cecilia-${id}`,
-  title,
-  giver: 'cecilia',
-  requires: [],
-  level,
-  objective,
-  reward: { xp, coins, points: 0, potions },
-  offer,
-  progress,
-  done,
-  repeat: true,
-});
-
-/** Cecilia le propone a giro, scegliendo fra quelle adatte alla fama della compagnia. */
-export const ERRANDS: QuestDef[] = [
-  errand('topi', 1, 'Il muretto dei topi', { kind: 'uccidi', enemies: ['topo'], region: 'prati', count: 5, label: 'Topi nei Prati del Vespro' }, 70, 30,
-    'Ehi, tu! Mi daresti una mano? I topi rosicchiano il muretto dove mi siedo a guardare i monti. Cinque in meno e torno a sorridere tranquilla.',
-    'Sento ancora squittire là sotto… dai, che ce la fai!',
-    'Grazie mille! Il mio muretto è salvo. Tieni, te lo sei proprio meritato.'),
-  errand('lupi', 2, 'Ululati sul sentiero', { kind: 'uccidi', enemies: ['lupo'], count: 4, label: 'Lupi grigi (Prati e Bosco)' }, 110, 45,
-    'Stanotte i lupi ululavano così forte che non ho chiuso occhio. Ne scacci un po’? Io intanto ti preparo qualcosa di caldo.',
-    'Ancora ululati… ma meno di ieri, giuro!',
-    'Stanotte dormo come un sasso, finalmente. Grazie, sei un tesoro!', 1),
-  errand('cinghiali', 2, 'Cinghiali nell’orto', { kind: 'uccidi', enemies: ['cinghiale'], count: 4, label: 'Cinghiali (Prati e Bosco)' }, 120, 50,
-    'I cinghiali hanno scavato tutto l’orto di Ortensia. Lei è troppo orgogliosa per chiedertelo… quindi te lo chiedo io!',
-    'Ortensia continua a brontolare: qualche cinghiale c’è ancora.',
-    'Ortensia mi ha detto “grazie” due volte. Due! È un record, credimi.'),
-  errand('quercia', 3, 'Una passeggiata fino alla Quercia', { kind: 'esplora', places: ['quercia-cava'], label: 'Raggiungi la Quercia Cava' }, 130, 40,
-    'Mi racconti com’è la Quercia Cava? Dicono che d’inverno sembri coperta di zucchero. Vai a vederla per me?',
-    'La Quercia è nel Bosco dei Sussurri. Vai, e guarda bene i rami!',
-    'Coperta di brina, eh? Lo sapevo! Un giorno ci vengo anch’io, promesso.'),
-  errand('ragni', 4, 'Ragnatele sui balconi', { kind: 'uccidi', enemies: ['ragno'], count: 6, label: 'Ragni (Bosco e Palude)' }, 190, 70,
-    'Ho trovato una ragnatela grande come un lenzuolo sul balcone! Se ne togli un po’ dal bosco, forse smettono di venire fin qui.',
-    'Stamattina un altro ragno sulla ringhiera. Brr!',
-    'Niente più ragnatele! Il balcone è di nuovo mio. Grazie davvero!', 1),
-  errand('melme', 4, 'Scarpe infangate', { kind: 'uccidi', enemies: ['melma'], count: 8, label: 'Melme (Prati e Palude)' }, 200, 75,
-    'Le melme lasciano scie appiccicose dappertutto, e io ci ho appena rovinato gli stivali. Me ne togli otto di torno?',
-    'Ancora scie verdi sul sentiero… che schifo!',
-    'Sentiero pulito, stivali salvi! Sei il mio eroe preferito, non dirlo agli altri.'),
-  errand('lago', 5, 'Il Lago Nero', { kind: 'esplora', places: ['lago-nero'], label: 'Raggiungi il Lago Nero' }, 220, 70,
-    'Mia nonna diceva che nel Lago Nero si specchiano le stelle anche di giorno. Ci vai a vedere se è vero?',
-    'Il Lago Nero è oltre la palude. Stai attento all’acqua!',
-    'Le stelle di giorno… allora la nonna aveva ragione! Grazie per avermelo detto.'),
-  errand('scheletri', 7, 'Ossa che camminano', { kind: 'uccidi', enemies: ['scheletro', 'arciere'], region: 'cimitero', count: 8, label: 'Scheletri nel Cimitero dei Re' }, 340, 110,
-    'Osvaldo il becchino è disperato: gli scheletri gli rubano le pale. Gli diamo una mano? Cioè… gliela dai tu, io faccio il tifo!',
-    'Osvaldo dice che manca ancora qualche scheletro all’appello.',
-    'Osvaldo ha ritrovato tutte le sue pale. E io ho una storia nuova da raccontare!', 2),
-  errand('cratere', 8, 'Fumo sui Picchi', { kind: 'esplora', places: ['cratere'], label: 'Raggiungi il Cratere fumante' }, 360, 100,
-    'Dal mio muretto vedo il fumo del Cratere salire sopra le nuvole. Vai a vedere da vicino e poi mi racconti tutto?',
-    'Il Cratere è su per i Picchi di Cenere. Copriti, lassù brucia!',
-    'Caldo come un forno, eh? E io che ho freddo col cappuccio! Grazie del racconto.'),
-  errand('diavoletti', 9, 'Scintille dispettose', { kind: 'uccidi', enemies: ['diavoletto'], region: 'cenere', count: 6, label: 'Diavoletti sui Picchi di Cenere' }, 440, 140,
-    'I diavoletti dei Picchi lanciano scintille fin giù al villaggio. Una mi ha quasi bruciato la pelliccia del cappuccio!',
-    'Altre scintille stanotte… ne restano ancora.',
-    'La mia pelliccia è salva! Prendi, e grazie di cuore.', 2),
-];
+export const ERRANDS: QuestDef[] = [];
 
 export const ERRAND_BY_ID: Record<string, QuestDef> = Object.fromEntries(ERRANDS.map((q) => [q.id, q]));
 
@@ -897,6 +475,8 @@ export interface QuestState {
   s: 'attiva' | 'pronta' | 'fatta';
   /** avanzamento: uccisioni o oggetti raccolti */
   n: number;
+  /** passo attuale delle missioni a passi */
+  passo?: number;
   /** luoghi già visitati (esplora) */
   seen?: string[];
   /** l'obiettivo era già stato raggiunto prima di accettare: l'NPC se ne stupisce */
@@ -1071,8 +651,43 @@ export function settleDone(p: QuestProfile): QuestDef[] {
       st.early = true;
       out.push(q);
     }
+    // un boss già caduto non torna: il suo passo si chiude da solo
+    const s = passoOra(p, q);
+    if (s?.k === 'boss' && p.bosses?.includes(s.nemico)) avanza(p, q) && out.push(q);
   }
   return out;
+}
+
+/** Il passo da fare adesso di una missione a passi. */
+export function passoOra(p: QuestProfile, q: QuestDef): Passo | null {
+  const st = p.quests[q.id];
+  return st?.s === 'attiva' && q.objective.kind === 'passi' ? q.objective.passi[st.passo ?? 0] ?? null : null;
+}
+export const quantoPasso = (s: Passo) => (s.k === 'uccidi' || s.k === 'raccogli' ? s.n : s.k === 'difendi' ? s.nemici.length : 1);
+/** pensieri di Barrù da mostrare (li svuota chi disegna) */
+export const pensieri: string[] = [];
+/** Avanza di `n` il passo attuale; finito l'ultimo la missione è pronta da consegnare. */
+export function avanza(p: QuestProfile, q: QuestDef, n = 1): QuestDef | null {
+  const s = passoOra(p, q), st = p.quests[q.id];
+  if (!s || q.objective.kind !== 'passi') return null;
+  st.n += n;
+  if (st.n < quantoPasso(s)) return q;
+  if (s.pensa) pensieri.push(s.pensa);
+  st.n = 0;
+  st.passo = (st.passo ?? 0) + 1;
+  if (st.passo >= q.objective.passi.length) st.s = 'pronta';
+  else {
+    const dopo = passoOra(p, q);
+    if (dopo?.k === 'boss' && p.bosses?.includes(dopo.nemico)) return avanza(p, q);
+  }
+  return q;
+}
+/** Le missioni attive il cui passo attuale soddisfa la prova. */
+export function conPasso(p: QuestProfile, ok: (s: Passo) => boolean): { q: QuestDef; s: Passo }[] {
+  return active(p).flatMap((q) => {
+    const s = passoOra(p, q);
+    return s && ok(s) ? [{ q, s }] : [];
+  });
 }
 
 /** Cosa dice chi ti dà una missione che avevi già portato a termine. */
@@ -1094,6 +709,8 @@ export function goal(q: QuestDef): number {
 export function progressLabel(q: QuestDef, st: QuestState): string {
   if (st.s === 'pronta') return `Torna da ${NPCS[q.giver].name}`;
   if (st.s === 'fatta') return 'Completata';
+  const s = q.objective.kind === 'passi' ? q.objective.passi[st.passo ?? 0] : null;
+  if (s) return quantoPasso(s) > 1 ? `${s.label} ${st.n}/${quantoPasso(s)}` : s.label;
   const g = goal(q);
   return g > 1 ? `${q.objective.label} ${st.n}/${g}` : q.objective.label;
 }
@@ -1113,6 +730,8 @@ export function onKill(p: QuestProfile, enemyId: string, region: RegionId): Ques
     const o = q.objective;
     if (o.kind === 'uccidi' && o.enemies.includes(enemyId) && (!o.region || o.region === region)) bump(p, q) && out.push(q);
     if (o.kind === 'boss' && o.enemy === enemyId) bump(p, q) && out.push(q);
+    const s = passoOra(p, q);
+    if ((s?.k === 'uccidi' && s.nemici.includes(enemyId) && (!s.regione || s.regione === region)) || (s?.k === 'boss' && s.nemico === enemyId)) avanza(p, q) && out.push(q);
   }
   return out;
 }
@@ -1120,6 +739,7 @@ export function onKill(p: QuestProfile, enemyId: string, region: RegionId): Ques
 export function onCollect(p: QuestProfile, item: string): QuestDef[] {
   const out: QuestDef[] = [];
   for (const q of active(p)) if (q.objective.kind === 'raccogli' && q.objective.item === item) bump(p, q) && out.push(q);
+  for (const { q } of conPasso(p, (s) => s.k === 'raccogli' && s.item === item)) avanza(p, q) && out.push(q);
   return out;
 }
 
@@ -1137,9 +757,16 @@ export function onVisit(p: QuestProfile, place: string): QuestDef[] {
   return out;
 }
 
+/** Le parole che un NPC ha in serbo per il passo di adesso (da chiedere prima di onTalk). */
+export function parolePasso(p: QuestProfile, npc: string): Talk | null {
+  const c = conPasso(p, (s) => s.k === 'parla' && s.npc === npc)[0];
+  return c && c.s.k === 'parla' ? { npc: NPCS[npc], text: c.s.dice, quest: c.q, choices: [{ kind: 'chiudi', label: 'Ho capito' }] } : null;
+}
+
 /** Parlare con un NPC completa le consegne verso di lui. */
 export function onTalk(p: QuestProfile, npc: string): QuestDef[] {
   const out: QuestDef[] = [];
+  for (const { q } of conPasso(p, (s) => s.k === 'parla' && s.npc === npc)) avanza(p, q) && out.push(q);
   for (const q of active(p)) if (q.objective.kind === 'parla' && q.objective.npc === npc) bump(p, q) && out.push(q);
   return out;
 }
@@ -1148,6 +775,7 @@ export function onTalk(p: QuestProfile, npc: string): QuestDef[] {
 export function itemsNeeded(p: QuestProfile, item: string): number {
   let n = 0;
   for (const q of active(p)) if (q.objective.kind === 'raccogli' && q.objective.item === item && p.quests[q.id].s === 'attiva') n = Math.max(n, q.objective.count - p.quests[q.id].n);
+  for (const { q, s } of conPasso(p, (s) => s.k === 'raccogli' && s.item === item)) if (s.k === 'raccogli') n = Math.max(n, s.n - p.quests[q.id].n);
   return n;
 }
 
@@ -1261,6 +889,7 @@ export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now())
 /** Segno sopra la testa: "!" nuova missione, "?" da consegnare, niente altrimenti. */
 export function npcMark(p: QuestProfile, npcId: string, now = Date.now()): '!' | '?' | '' {
   if (openWith(p, npcId).some((q) => p.quests[q.id].s === 'pronta')) return '?';
+  if (conPasso(p, (s) => s.k === 'parla' && s.npc === npcId).length) return '?';
   if (offers(p, npcId, now).length) return '!';
   return '';
 }

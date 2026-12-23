@@ -6,8 +6,9 @@ import { Rng } from './rng';
 import { FLOOR, WALL, bfs, type DungeonData, type PropSpot, type Theme } from './dungeon';
 import type { HouseShop } from './shops';
 import { VEDETTA_SIDE, type Watchtower } from './vedetta';
-import { conMare, type Mare } from './mare';
-import { conAvamposti, type AvampostoPosto } from './avamposti';
+import type { Mare } from './mare';
+import type { AvampostoPosto } from './avamposti';
+import { TANE, VC, valle, type Stato } from './valle';
 import { STALLIERE, placeStable, type Stable } from './stalla';
 
 /** settima mappa: ancora 1,3 per lato (più spazio in ogni regione, villaggio più grande) */
@@ -21,7 +22,7 @@ export const OW_W = 421;
 /** la sesta mappa si allunga verso sud: dune, ghiacci e la selva delle spore */
 export const OW_H = 452;
 /** versione della mappa: se cambia, posizione salvata e forzieri aperti non valgono più */
-export const MAP_VERSION = 10;
+export const MAP_VERSION = 20;
 const SEED = 0x5eed_c41;
 
 /** Terreno sotto i piedi. */
@@ -62,8 +63,8 @@ export const O = {
   SPORE: 26,
 } as const;
 
-export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva' | 'mare';
-export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere', 'dune', 'gelo', 'selva', 'mare'];
+export type RegionId = 'villaggio' | 'prati' | 'bosco' | 'palude' | 'cimitero' | 'cenere' | 'dune' | 'gelo' | 'selva' | 'mare' | 'valchiara' | 'santacroce' | 'borgobrace' | 'cadelponte' | 'mulini' | 'fontescura';
+export const REGION_IDS: RegionId[] = ['villaggio', 'prati', 'bosco', 'palude', 'cimitero', 'cenere', 'dune', 'gelo', 'selva', 'mare', 'valchiara', 'santacroce', 'borgobrace', 'cadelponte', 'mulini', 'fontescura'];
 
 export interface RegionDef {
   id: RegionId;
@@ -80,7 +81,7 @@ export interface RegionDef {
 export const REGIONS: Record<RegionId, RegionDef> = {
   villaggio: { id: 'villaggio', name: 'Pietranera', tier: 1, enemies: [], grass: '#5d7a3c', grass2: '#56723a', fog: '#273024' },
   prati: { id: 'prati', name: 'Prati del Vespro', tier: 1, enemies: ['topo', 'topo', 'melma', 'lupo', 'cinghiale'], grass: '#62803e', grass2: '#5a773a', fog: '#273024' },
-  bosco: { id: 'bosco', name: 'Bosco dei Sussurri', tier: 2, enemies: ['lupo', 'ragno', 'pipistrello', 'cinghiale', 'topo'], grass: '#3f5e2f', grass2: '#3a562c', fog: '#16201a' },
+  bosco: { id: 'bosco', name: 'Boschi di mezzo', tier: 2, enemies: ['lupo', 'ragno', 'pipistrello', 'cinghiale', 'lupo'], grass: '#3f5e2f', grass2: '#3a562c', fog: '#16201a' },
   palude: { id: 'palude', name: 'Palude Grigia', tier: 4, enemies: ['melma', 'annegato', 'rospo', 'sciamano', 'ragno'], grass: '#4f5a3a', grass2: '#485236', fog: '#1d2420' },
   cimitero: { id: 'cimitero', name: 'Cimitero dei Re', tier: 6, enemies: ['scheletro', 'arciere', 'fantasma', 'ghoul', 'ghoul'], grass: '#4a5040', grass2: '#43493b', fog: '#1a1a22' },
   cenere: { id: 'cenere', name: 'Picchi di Cenere', tier: 8, enemies: ['orco', 'diavoletto', 'golem-roccia', 'sciamano', 'diavoletto'], grass: '#5a4c44', grass2: '#52453e', fog: '#241814' },
@@ -90,6 +91,13 @@ export const REGIONS: Record<RegionId, RegionDef> = {
   selva: { id: 'selva', name: 'Selva delle Spore', tier: 12, enemies: ['fungo', 'falena', 'ragno-spore', 'fungo', 'falena'], grass: '#3b3352', grass2: '#362e4c', fog: '#1a1428' },
   // il mare a est e le sue isole (mare.ts): ogni isola ha il suo livello
   mare: { id: 'mare', name: 'Mare delle Nebbie', tier: 7, enemies: ['granchio'], grass: '#7c9448', grass2: '#728a42', fog: '#2c4a58' },
+  // i sei borghi della valle (valle.ts)
+  valchiara: { id: 'valchiara', name: 'Valchiara', tier: 1, enemies: ['topo', 'topo', 'topo', 'melma'], grass: '#7d8038', grass2: '#737634', fog: '#2c2a1c' },
+  santacroce: { id: 'santacroce', name: 'Santa Croce', tier: 3, enemies: ['scheletro', 'scheletro', 'arciere', 'ghoul'], grass: '#56604a', grass2: '#4e5844', fog: '#20262c' },
+  borgobrace: { id: 'borgobrace', name: 'Borgobrace', tier: 5, enemies: ['diavoletto', 'orco', 'diavoletto', 'ghoul'], grass: '#5a4c44', grass2: '#52453e', fog: '#2c1c18' },
+  cadelponte: { id: 'cadelponte', name: 'Ca’ del Ponte', tier: 2, enemies: ['lupo', 'cinghiale', 'topo'], grass: '#5f7a40', grass2: '#58723c', fog: '#24302a' },
+  mulini: { id: 'mulini', name: 'I Mulini', tier: 1, enemies: ['topo'], grass: '#768a40', grass2: '#6d803c', fog: '#2a3024' },
+  fontescura: { id: 'fontescura', name: 'Fontescura', tier: 6, enemies: ['fantasma', 'ghoul', 'fantasma', 'scheletro'], grass: '#46564a', grass2: '#405046', fog: '#28323a' },
 };
 
 export interface Camp {
@@ -146,6 +154,8 @@ export interface House {
   style?: 'graticcio' | 'pietra' | 'legno';
   /** case a due piani */
   floors?: number;
+  /** dopo la Notte: vuota (chiusa e buia), rotta (senza tetto, ci si entra) o bruciata */
+  stato?: Stato;
   /** orticello recintato davanti alla porta */
   garden?: boolean;
 }
@@ -240,7 +250,7 @@ export interface OverworldData extends DungeonData {
   buildings: Building[];
   // --- settima mappa ---
   /** la Torre dell'Infinito, appena fuori dal villaggio a nord-est: centro, angolo, misure e casella davanti alla porta */
-  tower: { x: number; y: number; x0: number; y0: number; w: number; h: number; door: { x: number; y: number } };
+  tower?: { x: number; y: number; x0: number; y0: number; w: number; h: number; door: { x: number; y: number } };
   /** bancarelle della piazza del mercato */
   stalls: Stall[];
   /** piazza del mercato (caselle, estremi compresi) */
@@ -280,7 +290,9 @@ export const ORTO_H = 8;
 const OW_THEME: Theme = { id: 'mondo', name: 'Terre di Pietranera', floor: '#5d7a3c', floor2: '#56723a', wall: '#3a3f33', wallTop: '#7a7f6c', fog: '#273024', light: '#ffd9a0' };
 
 // Punti fissi della mappa
-export const VILLAGE = { x: 211, y: 240 };
+/** dov'è il villaggio nella mappa vecchia, da cui lo si ritaglia */
+const VG0 = { x: 211, y: 240 };
+export const VILLAGE = VC;
 const sc = (v: number) => Math.round(v * S);
 export const VILLAGE_R = 56;
 
@@ -305,7 +317,7 @@ export function caselleGente(d: OverworldData): Uint8Array {
 }
 /** Alberi e rocce: ingombrano più di una casella, quindi due di loro non stanno mai vicini. */
 export const SOLID_NATURE = new Set<number>([O.QUERCIA, O.ABETE, O.SECCO, O.ROCCIA, O.CACTUS, O.PINO_NEVE, O.GHIACCIOLO, O.FUNGO_GIGANTE]);
-export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> = {
+const LAIRS0: Record<string, { x: number; y: number; region: RegionId }> = {
   'boss-ratto': { x: 60, y: 181, region: 'bosco' },
   'boss-ragno': { x: 368, y: 274, region: 'palude' },
   'boss-cavaliere': { x: 64, y: 48, region: 'cimitero' },
@@ -315,8 +327,10 @@ export const LAIRS: Record<string, { x: number; y: number; region: RegionId }> =
   'boss-spore': { x: 367, y: 416, region: 'selva' },
 };
 
-/** I boss delle grotte e la regione della loro grotta. */
-export const CAVE_BOSSES: Record<string, RegionId> = { 'boss-troll': 'bosco', 'boss-cristallo': 'cenere', 'boss-verme': 'dune', 'boss-ares': 'cimitero' };
+/** Le tane dei tre boss della valle (valle.ts). */
+export const LAIRS = TANE;
+/** nella valle non ci sono boss nelle grotte */
+export const CAVE_BOSSES: Record<string, RegionId> = {};
 
 function idx(x: number, y: number) {
   return y * OW_W + x;
@@ -353,7 +367,7 @@ function regionAt(x: number, y: number, n: (x: number, y: number) => number): Re
   const oy = y / S;
   const wx = ox + (n(x / 13, y / 13) - 0.5) * 12;
   const wy = oy + (n(x / 13 + 40, y / 13 + 40) - 0.5) * 12;
-  if (Math.hypot(x - VILLAGE.x, y - VILLAGE.y) < VILLAGE_R) return 'villaggio';
+  if (Math.hypot(x - VG0.x, y - VG0.y) < VILLAGE_R) return 'villaggio';
   // a sud dei prati: ghiacci a ovest, dune al centro, la selva delle spore a est
   if (wy > 117) {
     if (wx < 50) return 'gelo';
@@ -374,7 +388,7 @@ let cached: OverworldData | null = null;
 
 /** La mappa è sempre la stessa: la si genera una volta sola. */
 export function overworld(): OverworldData {
-  return (cached ??= conAvamposti(conMare(generateOverworld())));
+  return (cached ??= valle(generateOverworld(), VG0));
 }
 
 export function generateOverworld(): OverworldData {
@@ -420,7 +434,7 @@ export function generateOverworld(): OverworldData {
   for (let k = 0; k < 46; k++) {
     const cx = rng.int(f(153), f(207));
     const cy = rng.int(f(84), f(156));
-    if (Math.hypot(cx - LAIRS['boss-ragno'].x, cy - LAIRS['boss-ragno'].y) < 8) continue;
+    if (Math.hypot(cx - LAIRS0['boss-ragno'].x, cy - LAIRS0['boss-ragno'].y) < 8) continue;
     disk(cx, cy, rng.range(1.5, 3), (x, y) => setG(x, y, G.ACQUA));
   }
   // laghetto nei prati
@@ -501,8 +515,8 @@ export function generateOverworld(): OverworldData {
 
   // 4. Villaggio di Pietranera: una piazza grande con la fontana, vie lastricate a croce,
   //    botteghe con l'insegna attorno alla piazza, la taverna, la casa del giocatore e le case
-  const cx = VILLAGE.x;
-  const cy = VILLAGE.y;
+  const cx = VG0.x;
+  const cy = VG0.y;
   const pave = (x: number, y: number) => {
     if (!inside(x, y) || ground[idx(x, y)] === G.ACQUA) return;
     ground[idx(x, y)] = G.PIAZZA;
@@ -786,7 +800,7 @@ export function generateOverworld(): OverworldData {
     { id: 'gigante', name: 'Gigante di Ghiaccio', x: 42, y: 132, region: 'gelo' },
     { id: 'rupe-re', name: 'Rupe dei Re', x: 56, y: 40, region: 'cimitero' },
   ].map((l) => ({ ...l, x: sc(l.x), y: sc(l.y) })) as Landmark[];
-  for (const l of Object.values(LAIRS)) disk(l.x, l.y, 5.5, (x, y) => (keep[idx(x, y)] = 1));
+  for (const l of Object.values(LAIRS0)) disk(l.x, l.y, 5.5, (x, y) => (keep[idx(x, y)] = 1));
   for (const l of landmarks) disk(l.x, l.y, 3, (x, y) => (keep[idx(x, y)] = 1));
   // monumenti dei luoghi nuovi: pietre ritte, relitto, gigante, statue dei re, mulino. Le caselle
   // MENHIR bloccano il passo; l'aspetto lo decide chi disegna (render/mondo.ts). Mai sulle strade.
@@ -816,12 +830,12 @@ export function generateOverworld(): OverworldData {
     else ground[idx(x, y)] = G.PIETRA;
   });
   // arena del cavaliere: lastricato
-  disk(LAIRS['boss-cavaliere'].x, LAIRS['boss-cavaliere'].y, 5, (x, y) => setG(x, y, G.PIETRA));
-  disk(LAIRS['boss-golem'].x, LAIRS['boss-golem'].y, 5, (x, y) => setG(x, y, G.PIETRA));
+  disk(LAIRS0['boss-cavaliere'].x, LAIRS0['boss-cavaliere'].y, 5, (x, y) => setG(x, y, G.PIETRA));
+  disk(LAIRS0['boss-golem'].x, LAIRS0['boss-golem'].y, 5, (x, y) => setG(x, y, G.PIETRA));
   // arene del sud: sabbia battuta, un lago di ghiaccio, un cerchio di muschio luminoso
-  disk(LAIRS['boss-scorpione'].x, LAIRS['boss-scorpione'].y, 5, (x, y) => setG(x, y, G.PIETRA));
-  disk(LAIRS['boss-wyrm'].x, LAIRS['boss-wyrm'].y, 5.5, (x, y) => setG(x, y, G.GHIACCIO));
-  disk(LAIRS['boss-spore'].x, LAIRS['boss-spore'].y, 5, (x, y) => setG(x, y, G.MUSCHIO));
+  disk(LAIRS0['boss-scorpione'].x, LAIRS0['boss-scorpione'].y, 5, (x, y) => setG(x, y, G.PIETRA));
+  disk(LAIRS0['boss-wyrm'].x, LAIRS0['boss-wyrm'].y, 5.5, (x, y) => setG(x, y, G.GHIACCIO));
+  disk(LAIRS0['boss-spore'].x, LAIRS0['boss-spore'].y, 5, (x, y) => setG(x, y, G.MUSCHIO));
   // luoghi del sud: l'oasi con la pozza d'acqua, il lago ghiacciato su cui si cammina
   {
     const oa = landmarks.find((l) => l.id === 'oasi')!;
@@ -857,7 +871,7 @@ export function generateOverworld(): OverworldData {
       const want = regionAt(px, py, noise);
       const bad = (ax: number, ay: number) => {
         if (!inside(ax, ay, r + 6) || regionAt(ax, ay, noise) !== want) return true;
-        if (Object.values(LAIRS).some((l) => Math.hypot(l.x - ax, l.y - ay) < r + 9)) return true;
+        if (Object.values(LAIRS0).some((l) => Math.hypot(l.x - ax, l.y - ay) < r + 9)) return true;
         if (landmarks.some((l) => l.id !== 'cascata' && Math.hypot(l.x - ax, l.y - ay) < r + 6)) return true;
         if (secrets.some((q) => Math.hypot(q.x - ax, q.y - ay) < r + 16)) return true;
         let hit = false;
@@ -1042,7 +1056,7 @@ export function generateOverworld(): OverworldData {
     for (let i = 0; i < N; i++) tiles[i] = ground[i] !== G.ACQUA && (obj[i] === O.NULLA || obj[i] >= O.DECOR) ? FLOOR : WALL;
   };
   rebuild();
-  const start = { x: VILLAGE.x, y: VILLAGE.y + 3 };
+  const start = { x: VG0.x, y: VG0.y + 3 };
   // tutto ciò che non si raggiunge dal villaggio diventa roccia: niente zone irraggiungibili
   const d0 = bfs({ w: OW_W, h: OW_H, tiles }, start.x, start.y);
   for (let i = 0; i < N; i++)
@@ -1257,15 +1271,15 @@ export function generateOverworld(): OverworldData {
 
   // 11. Campi di mostri, lontani dal villaggio e tra loro
   const camps: Camp[] = [];
-  const want: Record<RegionId, number> = { villaggio: 0, prati: 42, bosco: 54, palude: 48, cimitero: 54, cenere: 54, dune: 43, gelo: 43, selva: 43, mare: 0 };
+  const want: Partial<Record<RegionId, number>> = { villaggio: 0, prati: 42, bosco: 54, palude: 48, cimitero: 54, cenere: 54, dune: 43, gelo: 43, selva: 43, mare: 0 };
   for (const r of REGION_IDS) {
     const def = REGIONS[r];
-    for (let k = 0, tries = 0; k < want[r] && tries < 16000; tries++) {
+    for (let k = 0, tries = 0; k < (want[r] ?? 0) && tries < 16000; tries++) {
       const x = rng.int(4, OW_W - 5);
       const y = rng.int(4, OW_H - 5);
       if (REGION_IDS[region[idx(x, y)]] !== r || !free(x, y)) continue;
-      if (Math.hypot(x - VILLAGE.x, y - VILLAGE.y) < VILLAGE_R + 8) continue;
-      if (near(x, y, camps, 8.5) || near(x, y, Object.values(LAIRS), 9) || near(x, y, npcs, 8)) continue;
+      if (Math.hypot(x - VG0.x, y - VG0.y) < VILLAGE_R + 8) continue;
+      if (near(x, y, camps, 8.5) || near(x, y, Object.values(LAIRS0), 9) || near(x, y, npcs, 8)) continue;
       const n = rng.int(2, r === 'prati' ? 3 : 4);
       const enemies: string[] = [];
       for (let e = 0; e < n; e++) enemies.push(rng.pick(def.enemies));
@@ -1275,7 +1289,7 @@ export function generateOverworld(): OverworldData {
       k++;
     }
   }
-  for (const [boss, l] of Object.entries(LAIRS)) camps.push({ id: camps.length, x: l.x, y: l.y, region: l.region, enemies: [boss], tier: REGIONS[l.region].tier + 1, boss });
+  for (const [boss, l] of Object.entries(LAIRS0)) camps.push({ id: camps.length, x: l.x, y: l.y, region: l.region, enemies: [boss], tier: REGIONS[l.region].tier + 1, boss });
 
   // 12. Forzieri: un numero fisso per regione, perché ciascuno custodisce un'arma
   const chests: { x: number; y: number }[] = [];
@@ -1382,7 +1396,7 @@ export function generateOverworld(): OverworldData {
       const dx = x + Math.floor(w / 2);
       const dy = y + h;
       if (REGION_IDS[region[idx(dx, dy)]] !== r) continue;
-      if (Math.hypot(dx - VILLAGE.x, dy - VILLAGE.y) < VILLAGE_R + 10) continue;
+      if (Math.hypot(dx - VG0.x, dy - VG0.y) < VILLAGE_R + 10) continue;
       let ok = true;
       // niente acqua, ponti, rupi o sentieri sotto l'edificio; gli alberi in mezzo si tolgono
       for (let yy = y - 1; yy <= y + h + 2 && ok; yy++)
@@ -1400,7 +1414,7 @@ export function generateOverworld(): OverworldData {
       for (let yy = y + h; yy <= y + h + 3 && !reach; yy++) for (let xx = x - 1; xx <= x + w; xx++) if (inside(xx, yy) && d0[idx(xx, yy)] >= 0 && tiles[idx(xx, yy)] === FLOOR) reach = true;
       if (!reach) continue;
       const c = { x: dx, y: dy };
-      if (near(c.x, c.y, buildings.map((b) => b.door), 30) || near(c.x, c.y, secrets, 12) || near(c.x, c.y, landmarks, 7) || near(c.x, c.y, Object.values(LAIRS), 12) || near(c.x, c.y, chests, 4) || near(c.x, c.y, props, 3) || near(c.x, c.y, npcs, 8) || near(c.x, c.y, altars, 6)) continue;
+      if (near(c.x, c.y, buildings.map((b) => b.door), 30) || near(c.x, c.y, secrets, 12) || near(c.x, c.y, landmarks, 7) || near(c.x, c.y, Object.values(LAIRS0), 12) || near(c.x, c.y, chests, 4) || near(c.x, c.y, props, 3) || near(c.x, c.y, npcs, 8) || near(c.x, c.y, altars, 6)) continue;
       const cave = kind === 'grotta' ? CAVES[r] : undefined;
       const openCave = kind === 'grotta' && !cave ? OPEN_CAVES[r] : undefined;
       const southName = SOUTH_NAME[r]?.[kind];

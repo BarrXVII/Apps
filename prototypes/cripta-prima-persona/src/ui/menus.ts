@@ -44,7 +44,7 @@ function topBar(app: MenuApp, title: string, back = true) {
   return h(
     'header',
     { class: 'topbar' },
-    back ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Indietro', onclick: () => (play('tap'), app.show('hub')) }, '‹') : h('span', { class: 'logo' }, 'Cripta'),
+    back ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Indietro', onclick: () => (play('tap'), app.show('hub')) }, '‹') : h('span', { class: 'logo' }, 'Barrù'),
     back ? h('h1', null, title) : null,
     h('div', { class: 'wallet', 'aria-label': `${fmt(app.profile.coins)} monete` }, coinIcon(), h('b', null, fmt(app.profile.coins))),
   );
@@ -55,7 +55,7 @@ function topBar(app: MenuApp, title: string, back = true) {
 export function hubScreen(root: HTMLElement, app: MenuApp) {
   const p = app.profile;
   clear(root);
-  const free = p.freePacks.length;
+
   const owned = Object.keys(p.heroes).length;
   const firstTime = owned === 0;
 
@@ -87,7 +87,7 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
       h(
         'header',
         { class: 'topbar hub-top' },
-        h('div', { class: 'hub-brand' }, h('span', { class: 'logo' }, 'Cripta'), h('small', { class: 'hub-sub' }, firstTime ? 'In prima persona · bozza' : `In prima persona · bozza · Fama ${p.fame}${p.points > 0 ? ` · ${p.points} punti abilità` : ''}`)),
+        h('div', { class: 'hub-brand' }, h('span', { class: 'logo' }, 'Cripta'), h('small', { class: 'hub-sub' }, firstTime ? 'La Notte della Nebbia' : `La Notte della Nebbia · Fama ${p.fame}${p.points > 0 ? ` · ${p.points} punti abilità` : ''}`)),
         h(
           'div',
           { class: 'hub-actions' },
@@ -107,15 +107,12 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
             'button',
             { class: `btn primary big hub-play${attesa ? ' attesa' : ''}`, type: 'button', disabled: attesa, onclick: firstTime ? () => (play('tap'), app.openPack('benvenuto', false)) : play1 },
             h('span', { class: 'hub-play-t' }, firstTime ? 'Apri la busta' : attesa ? `Aspetta ${lobby!.nome}` : lobby ? 'Partite insieme' : p.pos ? 'Continua' : 'Inizia l’avventura'),
-            h('small', null, firstTime ? 'di benvenuto' : attesa ? 'entrate insieme' : lobby ? `tu e ${lobby.nome}, nel tuo mondo` : 'Terre di Pietranera'),
+            h('small', null, firstTime ? 'di benvenuto' : attesa ? 'entrate insieme' : lobby ? `tu e ${lobby.nome}, nel tuo mondo` : 'La valle di Pietranera'),
           ),
         ),
         h(
           'nav',
           { class: 'hub-grid' },
-          tile('🎴', 'Buste', null, () => app.show('buste'), { badge: free }),
-          tile('📖', 'Collezione', `${owned}/${HEROES.length}`, () => app.show('collezione'), { badge: newSkinCount(p) }),
-          tile('🛡', 'Squadra', null, () => app.show('squadra'), { disabled: none }),
           tile('✦', 'Grimorio', null, () => grimoireDialog(root, p, { save: app.save, toast: app.toast, onChange: () => hubScreen(root, app) }), { disabled: none, badge: p.points }),
           tile('⚔', 'Armeria', `${p.armi.length}/${ARMI.length}`, () => armoryDialog(root, p, { save: app.save, onChange: () => app.refreshHub() }), { disabled: none }),
           tile('💾', 'Salvataggi', null, () => app.saves()),

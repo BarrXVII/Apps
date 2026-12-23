@@ -69,7 +69,7 @@ export function barruRoute(d: OverworldData): Route {
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
       if (Math.hypot(x - VILLAGE.x, y - VILLAGE.y) < ROUTE_KEEP) continue;
-      if (Math.hypot(x - tw.x, y - tw.y) < 14) continue;
+      if (tw && Math.hypot(x - tw.x, y - tw.y) < 14) continue;
       if (AVAMPOSTI.some((a) => Math.abs(x - a.x) < 28 && distanza(a, x + 0.5, y + 0.5) < POST_KEEP)) continue;
       if (!roomy(d, x, y)) continue;
       ok[i] = 1;

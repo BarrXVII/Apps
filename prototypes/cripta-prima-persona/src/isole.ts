@@ -4,6 +4,8 @@
 // game/isole.ts e game/mare.ts; la grafica in render/mare.ts, render/barca.ts, render/isole.ts.
 // main.ts lo chiama con pochi agganci, come forgia.ts e mondo.ts. In due ognuno ha la sua barca, le
 // sue scoperte e i suoi premi: qui si guarda sempre il profilo di chi gioca su questo telefono.
+import { luogo } from './prima/copione';
+import { scena } from './prima/scena';
 import type { GameEvent, Unit, World } from './game/combat';
 import type { OverworldData } from './game/overworld';
 import type { Profile } from './game/save';
@@ -345,7 +347,7 @@ export class Isole {
     const V = this.host.view, I = V.ow?.isole;
     const fx = w.hero.x, fz = w.hero.z;
     // si sale: la camera va in cima, la lampada prende, il fascio parte e si vede la nebbia aprirsi
-    V.cine = { x: fx, z: fz - 4, zoom: 1.25 };
+    scena.parti(luogo('faro', 3.4), { meta: { x: fx, z: fz - 4, y: 3 } });
     playMare('lente');
     this.dopo(1.1, () => {
       if (I) {
@@ -357,14 +359,12 @@ export class Isole {
       for (let k = 0; k < 3; k++) this.dopo(0.9 + k * 0.35, () => w.events.push({ k: 'boom', x: fx, z: fz - 3, r: 3 + k * 2, color: '#ffe9b0' }));
     });
     this.dopo(4.4, () => {
-      V.cine = { x: BANCO.x - 6, z: BANCO.z - 2, zoom: 1.75 };
-      V.snapCamera(BANCO.x - 6, BANCO.z - 2);
+      scena.salta();
+      scena.parti(luogo('nebbia', 4.6), { meta: { x: BANCO.x - 6, z: BANCO.z - 2 } });
       playMare('onda');
     });
     this.dopo(5.3, () => V.ow?.mare?.dirada(true));
     this.dopo(10, () => {
-      V.cine = null;
-      V.snapCamera(w.hero.x, w.hero.z);
       this.acceso = true;
       this.scena(false);
       this.host.flash('Il faro è acceso: a sud la nebbia si è aperta', 'ult');
@@ -402,14 +402,13 @@ export class Isole {
     const V = this.host.view, I = V.ow?.isole;
     this.scena(true);
     this.dopo(1.0, () => {
-      V.cine = { x: s.x, z: s.z - 0.5, zoom: 0.95 };
+      scena.parti(luogo('santuario', 2.8), { meta: { x: s.x, z: s.z - 0.5 } });
       playMare('santuario');
       if (I) I.aperto = true;
       w.events.push({ k: 'scuoti', amount: 0.25 });
     });
     for (let k = 0; k < 4; k++) this.dopo(1.8 + k * 0.45, () => w.events.push({ k: 'boom', x: s.x, z: s.z - 1, r: 1.6 + k * 0.9, color: k % 2 ? '#8affea' : '#ffe0f0' }));
     this.dopo(4.6, () => {
-      V.cine = null;
       this.scena(false);
       const d = this.dai(premio('conche', Math.random));
       this.pagina({ sopra: 'Atollo delle Conche', titolo: 'La marea ha risposto', testi: [TESTI.conche], doni: d.doni, tono: 'luce', fine: 'Grazie, mare' }, d.poi);
@@ -504,8 +503,8 @@ export class Isole {
     this.host.save();
     this.varo = 0;
     this.scena(true);
-    const V = this.host.view, q = this.m.molo;
-    V.cine = { x: RIVA_X + 3, z: q.bz + 1, zoom: 1.12 };
+    const q = this.m.molo;
+    scena.parti(luogo('varo', 4.3), { meta: { x: RIVA_X + 3, z: q.bz + 1 } });
     for (const d of [0.1, 0.55, 1.0]) this.dopo(d, () => playMare('martello'));
     this.dopo(1.5, () => playMare('varo'));
     this.dopo(2.75, () => {
@@ -514,7 +513,6 @@ export class Isole {
       playMare('tuffo');
     });
     this.dopo(5.2, () => {
-      V.cine = null;
       this.varo = -1;
       this.scena(false);
       this.host.flash('La Rondine è tua: ti aspetta al pontile', 'ult');

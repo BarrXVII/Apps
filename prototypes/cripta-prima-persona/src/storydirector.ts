@@ -3,10 +3,10 @@
 // con qualcuno, quando si consegna una missione, quando cade un boss e una volta per fotogramma.
 import type { Profile } from './game/save';
 import { today, saveProfile } from './game/save';
-import type { World, Unit } from './game/combat';
+import type { World } from './game/combat';
 import type { OverworldData } from './game/overworld';
 import { regionOf } from './game/overworld';
-import { NPCS, QUEST_BY_ID, onVisit, type Choice, type QuestDef, type Talk } from './game/quests';
+import { NPCS, QUEST_BY_ID, onVisit, type Choice, type QuestDef, type Talk, avanza, conPasso } from './game/quests';
 import {
   BIVIO_BY_ID,
   BOSS_INTROS,
@@ -60,8 +60,12 @@ import type { GameView } from './render/view';
 import { StoryLayer } from './render/storylayer';
 import { portrait } from './render/portraits';
 import { itemIcon } from './ui/icons';
-import { banterBubble, bossIntroOverlay, choiceDialog, endingOverlay, giftDialog, hideBanter, readDialog, storyJournal, visionOverlay } from './ui/story';
+import { banterBubble, choiceDialog, endingOverlay, giftDialog, hideBanter, readDialog, storyJournal, visionOverlay } from './ui/story';
 import { play } from './audio';
+import { ingresso } from './prima/copione';
+import { daVedere, segnaVista } from './prima/regia';
+import { scena } from './prima/scena';
+import { segni } from './prima/segni';
 
 export interface StoryHost {
   profile: Profile;
@@ -136,7 +140,7 @@ export class StoryDirector {
       if (!q || st.s !== 'attiva' || q.objective.kind !== 'esplora') continue;
       for (const pl of q.objective.places) if (!st.seen?.includes(pl) && SPOTS.some((s) => s.id === pl)) out.add(pl);
     }
-    if (this.cryptOpen()) out.add('fontana');
+    for (const { s } of conPasso(p, (s) => s.k === 'usa')) if (s.k === 'usa') out.add(s.luogo);
     return [...out];
   }
 
@@ -206,6 +210,19 @@ export class StoryDirector {
   /** Si tocca un luogo della storia: missione, indizio, visione, oppure la discesa nella Cripta. */
   useSpot(id: string) {
     const p = this.p;
+    const c = conPasso(p, (s) => s.k === 'usa' && s.luogo === id)[0];
+    if (c && c.s.k === 'usa') {
+      const s = c.s, poi = () => {
+        avanza(p, c.q);
+        this.host.questNews([c.q]);
+        this.host.save();
+      };
+      play('campana');
+      if (s.visione) this.showVision(s.visione.titolo, s.visione.righe, poi);
+      else if (s.leggi) this.read(s.leggi.titolo, s.leggi.tipo, s.leggi.testo, undefined, poi);
+      else poi();
+      return;
+    }
     if (id === 'fontana' && this.cryptOpen()) {
       play('portale');
       this.host.enterCrypt();
@@ -241,12 +258,13 @@ export class StoryDirector {
   private showVision(title: string, lines: string[], then?: () => void) {
     hideBanter();
     this.host.setModal(true);
+    // la visione si guarda dagli occhi: lo sguardo resta dov'è e il mondo si tinge di seppia
     this.cine = true;
-    const w = this.host.world();
-    if (w) this.host.view.cine = { x: w.hero.x, z: w.hero.z - 0.5, zoom: 0.72 };
+    segni.lascia();
+    segni.fermi = true;
     visionOverlay(this.host.ui, { title, lines }, (k) => this.host.view.setSepia(k), () => {
       this.cine = false;
-      this.host.view.cine = null;
+      segni.fermi = false;
       this.host.setModal(false);
       then?.();
     });
@@ -279,54 +297,16 @@ export class StoryDirector {
 
   private introCheck(w: World) {
     const b = w.boss();
-    if (!b || !b.awake || this.intro.has(b.id) || this.cine) return;
-    this.intro.add(b.id);
+    if (!b || !b.awake || this.intro.has(b.id) || scena.attiva) return;
     const info = BOSS_INTROS[b.defId];
-    if (!info || this.host.isBusy()) return;
-    const s = story(this.p);
-    const seen = s.intro.includes(b.defId);
-    if (!seen) s.intro.push(b.defId);
-    this.bossIntro(w, b, info, seen ? 2.4 : 4.2);
-  }
-
-  private bossIntro(w: World, b: Unit, info: (typeof BOSS_INTROS)[string], secs: number) {
+    if (!info) return void this.intro.add(b.id);
+    // se è aperta una finestra o si traccia un segno, la scena aspetta il suo momento
+    if (this.host.isBusy() || w.hero.dead || w.hero.cast) return;
+    this.intro.add(b.id);
+    const s = ingresso(info), chiave = `ingresso:${b.defId}`;
+    if (!daVedere(this.p.scene, s, chiave)) return;
     hideBanter();
-    const guest = this.host.coop()?.role === 'guest';
-    if (!guest) this.host.setModal(true);
-    this.cine = true;
-    const view = this.host.view;
-    view.cine = { x: b.x, z: b.z, zoom: 0.62 };
-    // ingresso: il boss si gonfia da piccolo, ruggisce, la terra trema e le scintille del suo colore esplodono
-    const scale0 = b.scale || 1;
-    b.scale = scale0 * 0.45;
-    b.castAnim = 0;
-    play('boss');
-    const t0 = performance.now();
-    const fx = (k: number) => {
-      if (k === 0) view.consume([{ k: 'boom', x: b.x, z: b.z, r: 1.6, color: info.color }, { k: 'scuoti', amount: 0.35 }]);
-      if (k === 1) {
-        b.scale = scale0;
-        play('ruggito');
-        view.consume([
-          { k: 'boom', x: b.x, z: b.z, r: 3.2, color: info.color },
-          { k: 'detonazione', kind: 'onda', x: b.x, z: b.z, r: 3.4, color: info.color, team: 'mostri' },
-          { k: 'scuoti', amount: 0.7 },
-          { k: 'testo', x: b.x, z: b.z, text: info.title.toUpperCase(), color: info.color },
-        ]);
-      }
-    };
-    fx(0);
-    const steps = [setTimeout(() => fx(1), Math.min(900, secs * 300))];
-    const anim = window.setInterval(() => (b.castAnim = (performance.now() - t0) / 1000), 33);
-    bossIntroOverlay(this.host.ui, info, secs, () => {
-      steps.forEach(clearTimeout);
-      window.clearInterval(anim);
-      b.scale = scale0;
-      this.cine = false;
-      view.cine = null;
-      if (!guest) this.host.setModal(false);
-      void w;
-    });
+    scena.parti(s, { rivale: b, fine: () => { segnaVista(this.p, chiave); this.host.save(); } });
   }
 
   // ───────────────────────── battute fra eroi ─────────────────────────

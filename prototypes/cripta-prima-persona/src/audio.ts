@@ -869,7 +869,7 @@ interface TrackDef {
   ostinato?: number;
 }
 
-const TRACKS: Record<Track, TrackDef> = {
+const TRACKS = {
   // menu: coro lento e campane lontane
   menu: { bpm: 56, root: 146.83, mode: AEOLIO, chords: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [73.42], droneVol: 0.05, pad: 0.022, bells: 0.35 },
   // cripta (edifici): bordone basso, accordi frigi, gocce e battito sordo
@@ -900,7 +900,15 @@ const TRACKS: Record<Track, TrackDef> = {
   casa: { bpm: 70, root: 174.61, mode: IONICO, chords: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], beats: 8, drone: [87.31], droneVol: 0.025, pad: 0.012, padWave: 'triangle', bells: 0, musicBox: true },
   // festa del villaggio: la maggiore saltellante, liuto veloce, flauto, tamburello e campanelli
   festa: { bpm: 126, root: 220, mode: IONICO, chords: [[0, 2, 4], [4, 6, 1], [5, 0, 2], [3, 5, 0], [0, 2, 4], [3, 5, 0], [4, 6, 1], [0, 2, 4]], beats: 4, drone: [110], droneVol: 0.02, pad: 0.006, padWave: 'triangle', bells: 0.14, drums: 'mano', arp: 0.055, arpPer: 2, arpWave: 'triangle', flute: 0.042 },
-};
+} as Record<Track, TrackDef>;
+
+// i borghi della valle suonano come le terre a cui somigliano
+TRACKS.valchiara = TRACKS.prati;
+TRACKS.mulini = TRACKS.casa;
+TRACKS.cadelponte = TRACKS.bosco;
+TRACKS.santacroce = TRACKS.cimitero;
+TRACKS.borgobrace = TRACKS.cenere;
+TRACKS.fontescura = TRACKS.palude;
 
 /** Frequenza del grado `deg` della scala del brano (oltre 6 sale d'ottava). */
 function note(def: TrackDef, deg: number, oct = 0): number {
@@ -1054,7 +1062,7 @@ function startTrack(track: Track, quando: number, secs = 1.6) {
 }
 
 /** volume di ogni brano, in decibel, misurato: passando da un posto all'altro il volume non salta */
-const PAREGGIO: Record<Track, number> = { menu: 0, villaggio: 3.5, prati: 2, bosco: -1.6, palude: -3.4, cimitero: -3.4, cenere: -3.8, dune: -1.4, gelo: 1.4, selva: -0.4, mare: 0, casa: 2.5, cripta: -4, festa: 5, boss: 1.5 };
+const PAREGGIO: Record<Track, number> = { menu: 0, villaggio: 3.5, prati: 2, bosco: -1.6, palude: -3.4, cimitero: -3.4, cenere: -3.8, dune: -1.4, gelo: 1.4, selva: -0.4, mare: 0, casa: 2.5, cripta: -4, festa: 5, boss: 1.5, valchiara: 2, mulini: 2.5, cadelponte: -1.6, santacroce: -3.4, borgobrace: -3.8, fontescura: -3.4 };
 /** la battaglia sta sopra al resto: è lì che la musica deve crescere */
 const SPINTA: Partial<Record<Strato, number>> = { lotta: 1.6, furia: 1.5, tensione: 1.35 };
 /** Quanto si deve sentire uno strato in questo brano. */

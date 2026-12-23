@@ -23,10 +23,10 @@ export function homesOf(id: string): RegionId[] {
   const lair = LAIRS[id];
   if (lair) return [lair.region];
   // Barrù cammina avanti e indietro fra queste regioni (mai nel villaggio)
-  if (id === 'boss-barru') return ['gelo', 'dune', 'selva', 'palude', 'cenere', 'cimitero', 'bosco'];
+  if (id === 'boss-barru') return [];
   if (CAVE_BOSSES[id]) return [CAVE_BOSSES[id]];
   if (sotto(id)) return [];
-  const caves = Object.entries(CAVE_POOL).filter(([, pool]) => pool.includes(id)).map(([b]) => CAVE_BOSSES[b]);
+  const caves = Object.entries(CAVE_POOL).filter(([, pool]) => pool.includes(id)).map(([b]) => CAVE_BOSSES[b]).filter((r) => r && REGIONS[r]);
   return [...new Set([...(Object.keys(REGIONS) as RegionId[]).filter((r) => REGIONS[r].enemies.includes(id)), ...caves])];
 }
 

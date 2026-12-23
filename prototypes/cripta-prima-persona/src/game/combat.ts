@@ -2944,6 +2944,7 @@ export class World {
       case 'astra':
         return '#f0c8ff';
       // ogni eroe ha il suo colore: scie, onde e scintille non sono mai solo bianche
+      case 'barru':
       case 'bruno':
         return '#ff9a3d';
       case 'lia':

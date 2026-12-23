@@ -357,7 +357,17 @@ export function buildWeapon(w: WeaponLook): { obj: THREE.Object3D; mats: THREE.M
   return { obj: g, mats: k.mats, runes };
 }
 
+/** Eroi con un modello tutto loro (Barrù: render/barru.ts). */
+export const HERO_BUILDERS: Record<string, (skin: Skin, arma: WeaponLook | undefined, weapon: Weapon) => { rig: Rig; k: Kit }> = {};
+
 function buildHeroRaw(def: HeroDef, skin: Skin, arma?: WeaponLook, gear: readonly GearDef[] = []): Rig {
+  const suo = HERO_BUILDERS[def.id];
+  if (suo) {
+    const { rig, k } = suo(skin, arma, def.weapon);
+    rig.style = WEAPON_STYLE[arma?.look ?? def.weapon];
+    // il berretto non se lo toglie: gli altri pezzi si vedono addosso
+    return dressBeast(k, new Map(gear.filter((g) => g.slot !== 'elmo').map((g) => [g.slot, g])), rig);
+  }
   const k = new Kit();
   const root = new THREE.Group();
   const body = new THREE.Group();

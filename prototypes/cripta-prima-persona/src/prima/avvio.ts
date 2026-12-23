@@ -1,4 +1,4 @@
-// La partenza della bozza: una squadra pronta, la spiegazione dei segni e il tasto per provarli.
+// La partenza: Barrù pronto, la spiegazione dei segni e il tasto per provarli.
 import type { World } from '../game/combat';
 import { grantHero } from '../game/packs';
 import type { Profile } from '../game/save';
@@ -10,12 +10,9 @@ import type { Segno } from './rune';
 
 export function primaSquadra(p: Profile) {
   if (Object.keys(p.heroes).length) return;
-  // per ora solo Bruno: gli altri eroi arrivano dopo la prima prova
-  for (const id of ['bruno']) {
-    grantHero(p, id);
-    p.heroes[id].level = 6;
-  }
-  p.team = ['bruno'];
+  grantHero(p, 'barru');
+  p.heroes.barru.level = 8;
+  p.team = ['barru'];
   p.freePacks = [];
   // si comincia di mattina, col sole
   p.tempo = 150;
@@ -57,10 +54,10 @@ export function benvenuto(ui: HTMLElement, w: World) {
     'div',
     { class: 'prima-guida', role: 'dialog', 'aria-label': 'Come si gioca' },
     h('div', { class: 'pg-in' },
-      h('h2', null, 'Con gli occhi dell’eroe'),
+      h('h2', null, 'Con gli occhi di Barrù'),
       h('p', null, 'Pollice sinistro per camminare, destro per guardarti intorno. Per le magie tocca Segni: il tempo rallenta, la mira si aggancia al nemico e col dito disegni uno di questi:'),
       h('ul', null, ...righe),
-      h('button', { class: 'btn primary', type: 'button', onclick: () => (play('tap'), g.remove()) }, 'Entra a Pietranera'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => (play('tap'), g.remove()) }, 'Alzati e cammina'),
     ),
   );
   g.addEventListener('pointerdown', (e) => e.stopPropagation());

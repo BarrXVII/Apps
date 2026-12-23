@@ -33,6 +33,8 @@ class Segni {
   private voceT = 0;
   private pulita = true;
   private stato = '';
+  /** durante una scena nessun dito vale, nemmeno quello già appoggiato */
+  fermi = false;
   /** segni riusciti, per l'aiuto dei primi minuti e per le prove */
   conta: Record<string, number> = {};
 
@@ -61,6 +63,7 @@ class Segni {
   // ───────── dito ─────────
   /** Vero se il tocco è per la mano destra (guardare o disegnare): il joystick non lo prende. */
   giu(e: PointerEvent): boolean {
+    if (this.fermi) return true;
     const mouse = e.pointerType === 'mouse';
     if (!mouse && e.clientX < window.innerWidth * 0.42) return false;
     if (this.dito) return true;

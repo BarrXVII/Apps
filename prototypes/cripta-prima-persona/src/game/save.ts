@@ -52,6 +52,8 @@ export interface OwnedHero {
 }
 
 export interface Profile {
+  /** scene già viste (prima/scena.ts): non ripartono da sole */
+  scene?: string[];
   v: 1;
   coins: number;
   heroes: Record<string, OwnedHero>;
@@ -206,7 +208,7 @@ export interface Profile {
   bacheca?: BachecaState;
 }
 
-const KEY = 'cripta-prima-profilo-v1';
+const KEY = 'cripta-prima-profilo-v2';
 
 export function newProfile(): Profile {
   return {

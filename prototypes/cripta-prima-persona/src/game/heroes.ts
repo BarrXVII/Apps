@@ -181,6 +181,27 @@ export interface HeroDef {
 const ULT = 100;
 
 export const HEROES: HeroDef[] = [
+  // l'unico eroe che si gioca: gli altri restano solo come aspetto degli abitanti
+  {
+    id: 'barru',
+    area: { r: 2, mul: 0.65 },
+    name: 'Barrù',
+    title: 'L’eroe di Pietranera',
+    rarity: 'leggendaria',
+    role: 'Guerriero',
+    lore: 'Undici volte ha salvato la valle. La dodicesima non se la ricorda.',
+    stats: { hp: 760, atk: 46, def: 30, spd: 3.8, rate: 0.95, range: 1.6, crit: 0.08 },
+    attack: 'mischia',
+    build: 'robusto',
+    chest: 'cappotto',
+    hat: 'nessuno',
+    weapon: 'martello',
+    outfit: ['barba'],
+    skill: { id: 'incudine', name: "Colpo d'incudine", desc: 'Colpisce il suolo: danni ad area e stordisce i nemici vicini per 1,2 s.', cost: 6 },
+    ultimate: { id: 'terremoto', name: 'Terremoto', desc: 'Tre onde d’urto sempre più grandi.', cost: ULT },
+    passive: { id: 'pelle-dura', name: 'Pelle dura', desc: 'Subisce il 10% di danni in meno.' },
+    skins: [{ id: 'base', name: 'Pelle e jeans', rarity: 'leggendaria', main: '#3d3e46', second: '#4a5064', trim: '#c9ced6', skin: '#e0ab86' }],
+  },
   // ───────────── Comuni ─────────────
   {
     id: 'bruno',
@@ -913,6 +934,7 @@ export const CATEGORIES: { id: Category; name: string; who: string; icon: string
 export const CATEGORY_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c])) as Record<Category, (typeof CATEGORIES)[number]>;
 
 const HERO_CAT: Record<string, Category> = {
+  barru: 'assalto',
   bruno: 'assalto',
   grigio: 'assalto',
   vesper: 'assalto',
@@ -975,6 +997,7 @@ export function canUseTechnique(def: HeroDef, id: string): boolean {
 
 /** Le due tecniche che ogni eroe sblocca salendo di livello: sempre della sua categoria. */
 const HERO_TECHNIQUES: Record<string, [string, string]> = {
+  barru: ['balzo', 'vortice'],
   bruno: ['balzo', 'vortice'],
   grigio: ['passo-spettrale', 'vortice'],
   vesper: ['sanguisuga', 'vortice'],

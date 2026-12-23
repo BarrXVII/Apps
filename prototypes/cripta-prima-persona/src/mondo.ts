@@ -360,7 +360,7 @@ export class Mondo {
     const p = this.host.profile;
     const d = this.host.map;
     const out: ReturnType<Mondo['mapMarks']> = [];
-    out.push({ x: d.tower.door.x + 0.5, z: d.tower.y + 0.5, r: 8, color: '#e8c25a', glyph: '▲', label: 'Torre dell’Infinito', labelColor: '#ffe7a8' });
+    if (d.tower) out.push({ x: d.tower.door.x + 0.5, z: d.tower.y + 0.5, r: 8, color: '#e8c25a', glyph: '▲', label: 'Torre dell’Infinito', labelColor: '#ffe7a8' });
     for (const v of d.panoramas) if (p.panorami?.includes(v.id)) out.push({ x: v.x + 0.5, z: v.y + 0.5, r: 6, color: '#ffe7a8', glyph: '◉', label: v.name, labelColor: '#ffe7a8' });
     for (const s of d.secrets) if (p.segreti?.includes(s.id)) out.push({ x: s.x + 0.5, z: s.y + 0.5, r: 6, color: '#9fe7ff', glyph: '◇', label: s.name, labelColor: '#bff0ff' });
     const spots = treasureSpots(d);

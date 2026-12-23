@@ -412,9 +412,9 @@ export const STA_MAX = 100;
 export const HUNGER_MAX = 100;
 export const THIRST_MAX = 100;
 /** fame persa al secondo (piena → vuota in circa 14 minuti) */
-export const HUNGER_DRAIN = 0.12;
+export const HUNGER_DRAIN = 0;
 /** sete persa al secondo (piena → vuota in circa 9 minuti); correre non la cambia: corsa = resistenza */
-export const THIRST_DRAIN = 0.18;
+export const THIRST_DRAIN = 0;
 /** resistenza consumata al secondo correndo e recuperata da fermi/camminando */
 export const STA_DRAIN = 20;
 export const STA_REGEN = 26;

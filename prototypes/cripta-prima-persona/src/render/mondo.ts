@@ -106,7 +106,7 @@ export function buildMondoScene(d: OverworldData, group: THREE.Group, ow: Pick<O
   };
 
   // ───────────────────────── Torre dell'Infinito ─────────────────────────
-  {
+  if (d.tower) {
     const T = new Merge();
     const TM = new Merge();
     const TG = new Merge(true);

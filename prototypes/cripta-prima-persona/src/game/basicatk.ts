@@ -111,6 +111,8 @@ export const CLASS_BASIC: Record<AttackKind, BasicProfile> = {
  * chi divide il colpo in più proiettili o aggiunge fuoco e sangue fa meno danno diretto.
  */
 export const HERO_BASIC: Record<string, Partial<BasicProfile>> = {
+  // Barrù: il martello cade dall'alto e la terra si spacca
+  barru: { swing: 'schianto', style: 'roccia', sound: 'tonfo', mul: 0.95, push: 0.4 },
   // ── mischia ──
   // Bruno: martellata dall'alto, la terra si crepa e restano braci sul bersaglio
   bruno: { swing: 'schianto', style: 'fuoco', sound: 'tonfo', mul: 0.87, burn: [1.4, 0.1], push: 0.25 },

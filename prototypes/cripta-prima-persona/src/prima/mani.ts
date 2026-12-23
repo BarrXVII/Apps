@@ -107,13 +107,21 @@ export class Mani {
     this.nastro.renderOrder = 9;
     // tutto in piccolo e vicino: stessa grandezza a schermo, ma dentro lo spazio libero attorno all'eroe
     this.gruppo.scale.setScalar(0.42);
-    this.gruppo.add(this.destra, this.sinistra, this.bracD, this.bracS, this.palla, this.nucleo, this.scia, this.indice, this.nastro);
+    this.gruppo.add(this.destra, this.sinistra, this.bracD, this.bracS, this.palla, this.nucleo, this.scia, this.indice, this.nastro, this.aperta);
   }
 
   /** L'eroe traccia il segno con l'indice; `fine` lancia la magia quando il segno è completo. */
   traccia(s: Segno, colore: string, fine: () => void) {
     this.runa = { p: passo(FORMA[s], RUNA).map(([x, y]): P => [-0.17 + (x - 0.5) * 0.6, 0.07 - (y - 0.5) * 0.52]), s, colore: new THREE.Color(colore), t: 0, fine };
   }
+  /** Nelle scene le mani recitano: nome della posa e avanzamento. */
+  posa(n: string | null, k: number) {
+    this.scenaP = n;
+    this.scenaK = k;
+  }
+  private scenaP: string | null = null;
+  private scenaK = 0;
+  private aperta = new THREE.Group();
   get occupate() {
     return !!this.runa?.fine;
   }
@@ -178,7 +186,7 @@ export class Mani {
   /** Rifà le mani quando cambia l'eroe, l'aspetto o l'arma. */
   private vesti(s: HeroSlot) {
     const def = heroById(s.def.id), skin = skinOf(def, s.skin), look = s.arma ?? { look: def.weapon, trim: skin.trim, glow: skin.glow };
-    for (const g of [this.destra, this.sinistra, this.indice, this.bracD, this.bracS]) this.svuota(g);
+    for (const g of [this.destra, this.sinistra, this.indice, this.bracD, this.bracS, this.aperta]) this.svuota(g);
     const k = new Kit(), PELLE = def.build === 'golem' || def.build === 'drago' ? skin.main : skin.skin, METALLO = { metal: 0.55, rough: 0.45 };
     const avambraccio = () => {
       const g = new THREE.Group();
@@ -240,6 +248,10 @@ export class Mani {
     this.destra.add(giro, pugno(1));
     this.sinistra.add(palmo());
     this.indice.add(punta());
+    const dx = palmo();
+    dx.scale.x = -1;
+    dx.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.side = THREE.DoubleSide; });
+    this.aperta.add(dx);
     this.bracD.add(avambraccio());
     this.bracS.add(avambraccio());
     this.gruppo.traverse((o) => ((o.castShadow = false), (o.frustumCulled = false)));
@@ -355,6 +367,31 @@ export class Mani {
       else S = V(-0.27 + px * 0.5, -0.2 + py * 0.6, -0.86);
     }
 
+    // ── scene: le mani recitano ──
+    const sp = this.scenaP, sk = this.scenaK;
+    let nude = false;
+    if (sp === 'a-terra') {
+      P.set(0.7, -1.3, -0.5);
+      S.set(-0.7, -1.3, -0.5);
+      nude = true;
+      scatto = 200;
+    } else if (sp === 'guarda-mani') {
+      // salgono tremando davanti al viso, si girano, si chiudono appena, poi scendono
+      const su = esci(clamp(sk * 3)) * (1 - entra(clamp((sk - 0.82) / 0.18))), tr = Math.sin(t * 23) * 0.008, gi = Math.sin(clamp((sk - 0.3) / 0.5) * Math.PI) * 0.05;
+      P.set(0.2 + tr + gi, -1.1 + su * 0.98, -0.62);
+      S.set(-0.2 - tr - gi, -1.1 + su * 1.0 + tr, -0.6);
+      nude = true;
+      scatto = 40;
+    } else if (sp === 'colpo') {
+      const via = clamp(sk / 0.3), dopo = morbido(clamp((sk - 0.45) / 0.55));
+      P.set(0.34 - 0.42 * entra(via), 0.2 - 0.5 * entra(via) - 0.1 * dopo, -0.55 - 0.2 * Math.sin(via * Math.PI));
+      T.set(-0.2 - 0.4 * via, 1 - 1.2 * entra(via), 0.4 - 1.5 * entra(via));
+      taglia = via > 0.2 && via < 1;
+      scatto = 70;
+    }
+    this.aperta.visible = nude;
+    this.destra.visible = !nude;
+
     const m = 1 - Math.exp(-dt * scatto);
     this.pos.lerp(P, m);
     this.punta.lerp(T.normalize(), m).normalize();
@@ -376,8 +413,16 @@ export class Mani {
     }
     this.sinistra.position.copy(this.posS);
     this.sinistra.rotation.set(0.35, -0.35, -0.2);
+    if (nude) {
+      // i palmi verso il viso, con le dita in su
+      const g = 1.05 + Math.sin(sk * 9) * 0.12;
+      this.sinistra.rotation.set(g, -0.25 + Math.sin(sk * 5) * 0.2, 0.18);
+      this.aperta.rotation.set(g, 0.25 - Math.sin(sk * 5) * 0.2, -0.18);
+      this.aperta.position.copy(this.pos);
+    }
     this.braccio(this.bracD, this.pos, V(0.62, -0.95, 0.1));
-    this.braccio(this.bracS, polso, gomito);
+    this.braccio(this.bracS, polso, nude ? V(-0.4, -1.3, -0.3) : gomito);
+    if (nude) this.braccio(this.bracD, this.pos, V(0.4, -1.3, -0.3));
 
     this.luceS += (luce - this.luceS) * Math.min(1, dt * 20);
     const base = arco || this.modo === 'magia' ? this.pos.clone().addScaledVector(this.punta, this.modo === 'magia' && !h.cast && h.castAnim > 0.45 ? this.lungo : 0) : null;

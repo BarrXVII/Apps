@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Cielo } from '../prima/cielo';
 import { mani } from '../prima/mani';
+import { scena } from '../prima/scena';
 import { occhi } from '../prima/occhi';
 import type { GearDef } from '../game/gear';
 import { Sky, daylight, lightAt, newLightRig } from './sky';
@@ -46,7 +47,7 @@ import { SkillFx } from './skillfx';
 import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitefx';
 import { CaravanView } from './carovana';
 import { CARATTERE, sguardo } from './viso';
-import { BarruFx, animateBarru, isBarruRig } from './barru';
+import { BarruFx, animaEroe, animateBarru, isBarruRig } from './barru';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
 import { arcGeometry, arcTex, columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
@@ -65,6 +66,7 @@ const ALZA = 0.22;
 
 
 /** le mosse dei nuovi eroi: hanno un loro effetto d'arrivo, niente meteora dal cielo */
+const POLVERE = ['#8a7a62', '#6e6152', '#a39378', '#5a5048', '#c8a878', '#ffb24a', '#ff6a2a'].map((c) => new THREE.Color(c));
 const KIT_IDS = new Set(HERO_KITS.map((k) => k.id));
 
 interface NpcView {
@@ -1669,9 +1671,6 @@ export class GameView {
     }
   }
 
-  // --- storia: scene dei boss e visioni ---
-  /** camera da cinema: guarda qui invece che l'eroe, più o meno vicina (null = segue l'eroe) */
-  cine: { x: number; z: number; zoom: number } | null = null;
   /** seppia delle visioni (0-1) */
   setSepia(k: number) {
     this.pixel.setSepia(k);
@@ -1825,8 +1824,8 @@ export class GameView {
       const inShop = hs.open && hx > hs.x0 + 0.5 && hx < hs.x1 - 0.5 && hz > hs.z0 && hz < hs.z1;
       const cover = !inShop && hx > hs.x0 && hx < hs.x1 && hz < hs.z1 && hz > hs.z0 - 4.5;
       // dagli occhi i muri e i tetti restano interi
-      const wantTop = this.dentro ? 1 : inShop ? 0.1 : cover ? 0.28 : 1;
-      const wantRest = this.dentro ? 1 : cover ? 0.28 : 1;
+      const wantTop = this.dentro || scena.attiva ? 1 : inShop ? 0.1 : cover ? 0.28 : 1;
+      const wantRest = this.dentro || scena.attiva ? 1 : cover ? 0.28 : 1;
       if (hs.fadeTop !== wantTop) setFade(hs.top, (hs.fadeTop = step(hs.fadeTop, wantTop)));
       if (hs.fade !== wantRest) setFade(hs.meshes, (hs.fade = step(hs.fade, wantRest)));
     }
@@ -3078,6 +3077,46 @@ export class GameView {
     this.particles.push(p);
   };
 
+  // ───────── attrezzi delle scene (prima/scena.ts) ─────────
+  altezza(id: number): number | null {
+    const v = this.units.get(id);
+    return v ? v.rig.height * v.rig.root.scale.y : null;
+  }
+  mostraArma(id: number) {
+    for (const m of this.units.get(id)?.rig.mani ?? []) m.visible = true;
+  }
+  butta(rig: Rig) {
+    this.disposeRig(rig);
+  }
+  private sfocato = 0;
+  sfoca(px: number) {
+    const v = Math.round(px * 2) / 2;
+    if (v === this.sfocato) return;
+    this.sfocato = v;
+    this.renderer.domElement.style.filter = v ? `blur(${v}px)` : '';
+  }
+  /** Polvere che si allarga bassa da terra. */
+  polvere(x: number, z: number, r: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = (0.5 + Math.random()) * r;
+      this.spark(x + Math.cos(a) * r * 0.35, 0.08 + Math.random() * 0.2, z + Math.sin(a) * r * 0.35, Math.cos(a) * s, 0.35 + Math.random() * 0.9, Math.sin(a) * s, 0.7 + Math.random() * 0.8, 0.12 + Math.random() * 0.16, POLVERE[i % 3], 0.6);
+    }
+  }
+  /** Sassi e schegge che saltano e ricadono. */
+  schegge(x: number, y: number, z: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 3.6;
+      this.spark(x, y, z, Math.cos(a) * s, 2 + Math.random() * 3.5, Math.sin(a) * s, 0.5 + Math.random() * 0.6, 0.05 + Math.random() * 0.07, POLVERE[3 + (i % 2)], 11);
+    }
+  }
+  /** Braci che salgono a spirale attorno a chi carica la suprema. */
+  braci(x: number, z: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, r = 0.7 + Math.random() * 0.8;
+      this.spark(x + Math.cos(a) * r, 0.1 + Math.random() * 0.4, z + Math.sin(a) * r, -Math.sin(a) * 1.6 - Math.cos(a) * 0.5, 1.6 + Math.random() * 2.2, Math.cos(a) * 1.6 - Math.sin(a) * 0.5, 0.7 + Math.random() * 0.5, 0.06 + Math.random() * 0.07, POLVERE[5 + (i % 2)], -1.2);
+    }
+  }
+
   private burst(x: number, y: number, z: number, color: string, n: number, speed: number) {
     const c = new THREE.Color(color);
     for (let i = 0; i < n; i++) {
@@ -3419,7 +3458,7 @@ export class GameView {
       this.sunDir.copy(this.sunDirSet);
     }
     this.lookSet = false;
-    this.cielo.mesh.visible = this.mode === 'gioco' && !!this.ow && !this.house && !this.tower && this.dentro;
+    this.cielo.mesh.visible = this.mode === 'gioco' && !!this.ow && !this.house && !this.tower && (this.dentro || scena.attiva);
     if (this.mode !== 'gioco') mani.gruppo.visible = false;
     this.pixel.render(this.scene, this.camera);
     this.updateFloaters(dt);
@@ -3532,7 +3571,7 @@ export class GameView {
     const t = this.time;
 
     // Camera dall'alto, un po' inclinata; si allontana sugli schermi stretti.
-    const cine = this.cine;
+    const sc = scena.centro, cine = sc ? { x: sc[0], z: sc[1], zoom: 1 } : null;
     const follow = cine ? Math.min(1, real * 2.2) : Math.min(1, dt * 7);
     // sulla scala della Torre di Guardia la camera segue il corpo che sale, poi la quota della terrazza
     const hc = this.heroClimb;
@@ -3579,12 +3618,16 @@ export class GameView {
       ctz + Math.cos(elev) * distance + Math.sin(st * 1.3) * shake * 0.25,
     );
     this.camera.lookAt(ctx, 0.5 + ce, ctz);
-    this.dentro = !cine && pk < 0.02 && !h.dead && !h.nave && !this.descent && !this.arrival;
-    if (this.dentro) {
+    this.dentro = scena.occhi ?? (pk < 0.02 && !h.nave && !this.descent && !this.arrival);
+    const negliOcchi = () => occhi.camera(this.camera, h, hc ? hc.y : ce + this.cavalli.alto(h.id) * 0.9, real, this.time, shake, this.calm);
+    if (sc && scena.camera(this.camera, w, shake, this.time, this.calm, negliOcchi)) {
+      this.camTarget.x = sc[0];
+      this.camTarget.z = sc[1];
+    } else if (this.dentro) {
       // tutto ciò che si accende attorno alla camera si accende attorno all'eroe
       this.camTarget.x = h.x;
       this.camTarget.z = h.z;
-      occhi.camera(this.camera, h, hc ? hc.y : ce + this.cavalli.alto(h.id) * 0.9, real, this.time, shake, this.calm);
+      negliOcchi();
     } else if (this.camera.near !== 0.5) {
       this.camera.fov = 48;
       this.camera.near = 0.5;
@@ -3732,7 +3775,8 @@ export class GameView {
       }
       v.rig.root.rotation.order = 'YXZ';
       // Barrù non vola via: barcolla, cade in ginocchio e crolla in avanti (render/barru.ts)
-      if (isBarruRig(v.rig)) {
+      if (scena.prendi(id, v.rig)) continue;
+      if (isBarruRig(v.rig) && !v.hero) {
         this.barruFx.die(v.rig);
         continue;
       }
@@ -3793,17 +3837,19 @@ export class GameView {
       return false;
     });
 
+    scena.cade(this.time);
     // Anello sotto l'eroe
     const slot = w.team[w.active];
-    this.heroRing.visible = this.heroArrow.visible = !h.dead && !h.nave && !this.dentro;
+    const corpo = scena.attiva ? scena.corpoVisibile : !this.dentro;
+    this.heroRing.visible = this.heroArrow.visible = !h.dead && !h.nave && corpo && !scena.attiva;
     // dagli occhi il corpo non si vede: restano l'ombra per terra, le mani e l'arma
     const io = this.units.get(h.id);
     if (io) {
-      io.rig.root.visible = !this.dentro;
-      if (this.dentro && io.ribbon) io.ribbon.mesh.visible = false;
+      io.rig.root.visible = corpo;
+      if (!corpo && io.ribbon) io.ribbon.mesh.visible = false;
     }
     const el = slot.arma?.forge?.el;
-    mani.aggiorna(dt, t, h, slot, el ? ELEM_GLOW[el] : slot.arma?.glow ?? w.dartColor(slot.def.id), this.dentro && !h.mount);
+    mani.aggiorna(dt, t, h, slot, el ? ELEM_GLOW[el] : slot.arma?.glow ?? w.dartColor(slot.def.id), (scena.attiva ? !corpo : this.dentro) && !h.mount && !h.dead);
     this.heroRing.position.set(h.x, 0.04, h.z);
     (this.heroRing.material as THREE.MeshBasicMaterial).color.set(RARITY_COLOR[slot.def.rarity]);
     this.heroRing.scale.setScalar(h.scale * (1 + this.rideK * 0.35));
@@ -4191,6 +4237,8 @@ export class GameView {
     if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
     this.poseHook?.(u, rig, dt);
     if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
+    else if (u.kind === 'eroe') animaEroe(rig, u.moving);
+    if (scena.attiva) scena.posa(u, rig, this.time);
     if (u.cast) {
       rig.root.updateMatrixWorld(true);
       this.skillFx.updateCharge(u.id, rig, u.x, u.z, v.face, charge, dt, this.time);
@@ -4304,6 +4352,7 @@ export class GameView {
         v.bar.position.set(u.x, rig.height * u.scale + 0.35 + rig.hover, u.z);
         v.bar.quaternion.copy(this.camera.quaternion);
         // da vicino, vista dagli occhi, la barra non deve coprire mezzo schermo
+        if (scena.attiva) v.bar.visible = false;
         v.bar.scale.setScalar(this.dentro ? Math.max(0.3, Math.min(1, Math.hypot(u.x - w.hero.x, u.z - w.hero.z) / 5)) : 1);
         const k = Math.max(0, u.hp / u.maxHp);
         v.barFill.scale.x = Math.max(0.001, k);

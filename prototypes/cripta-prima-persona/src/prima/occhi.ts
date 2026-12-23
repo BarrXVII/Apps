@@ -4,6 +4,7 @@ import type { Unit, World } from '../game/combat';
 
 const OCCHI_Y = 1.42;
 /** entro questa distanza un nemico sveglio accende il combattimento, oltre l'altra si spegne */
+const FOV = 68;
 const VICINO = 9, LONTANO = 13;
 const giro = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const morbido = (k: number) => k * k * (3 - 2 * k);
@@ -29,8 +30,31 @@ class Occhi {
   private rollio = 0;
   /** il dito sta girando la testa */
   tocca = false;
+  /** le scene: quanto scende la testa, quanto si inclina, e il campo visivo */
+  giu = 0;
+  storta = 0;
+  fov = 68;
+  /** colpo di zoom della suprema (0..1), si spegne da solo */
+  spinta = 0;
+  /** l'eroe è caduto: secondi da quando è a terra */
+  caduto = 0;
   /** rallenta il mondo mentre si traccia un segno (1 = normale) */
   tempo = 1;
+
+  /** chi sta parlando: lo sguardo va sul suo viso e l'inquadratura si stringe piano */
+  volto: { x: number; z: number; y: number } | null = null;
+  segui(h: Unit, dt: number, calma: boolean) {
+    const v = this.volto, k = 1 - Math.exp(-dt * 3.2);
+    if (v) {
+      const d = Math.max(0.6, Math.hypot(v.x - h.x, v.z - h.z));
+      this.yaw = giro(this.yaw + giro(Math.atan2(v.x - h.x, v.z - h.z) - this.yaw) * k);
+      // il viso sta nella metà alta: sotto c'è il riquadro delle parole
+      this.pitch += (Math.atan2(v.y - OCCHI_Y, d) - 0.2 - this.pitch) * k;
+    }
+    const f = v && !calma ? 50 : FOV;
+    this.fov += (f - this.fov) * k;
+    if (Math.abs(this.fov - f) < 0.05) this.fov = f;
+  }
 
   gira(dx: number, dy: number) {
     this.yaw = giro(this.yaw - dx);
@@ -86,8 +110,10 @@ class Occhi {
   /** Mette la camera negli occhi. `alto` = quota del terreno o della sella, `scossa` 0..1 circa. */
   camera(c: THREE.PerspectiveCamera, h: Unit, alto: number, dt: number, t: number, scossa: number, calma: boolean) {
     this.cam = c;
-    if (c.near !== 0.05) {
-      c.fov = 68;
+    this.spinta = Math.max(0, this.spinta - dt / 0.8);
+    const fov = this.fov + (calma ? 0 : Math.sin(Math.min(1, this.spinta) * Math.PI) * 13);
+    if (c.near !== 0.05 || Math.abs(c.fov - fov) > 0.01) {
+      c.fov = fov;
       c.near = 0.05;
       c.updateProjectionMatrix();
     }
@@ -111,6 +137,15 @@ class Occhi {
     if (h.hitFlash > 0.1 && this.colpito <= 0) this.colpito = 0.3;
     this.colpito = Math.max(0, this.colpito - dt);
     if (!calma) (giu += morbido(this.colpito / 0.3) * 0.045), (storta += morbido(this.colpito / 0.3) * 0.03);
+    // caduto: la vista crolla di lato fino a terra
+    if (h.dead) {
+      this.caduto += dt;
+      const k = Math.min(1, this.caduto / 0.75), e = calma ? 1 : k * k * (1 + 0.12 * Math.sin(k * Math.PI));
+      y -= (y - alto - 0.24) * Math.min(1, e);
+      if (!calma) (storta += 1.15 * e), (giu -= 0.12 * e);
+    } else this.caduto = 0;
+    y -= this.giu;
+    storta += this.storta;
     this.rollio += (storta - this.rollio) * Math.min(1, dt * 18);
     const st = t * 34;
     c.position.set(h.x, y, h.z);
