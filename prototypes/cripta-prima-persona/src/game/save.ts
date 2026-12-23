@@ -59,6 +59,8 @@ export interface Profile {
   /** stranezze trovate, panchine provate, armi segrete raccolte */
   sorprese?: string[];
   belvedere?: string[];
+  /** luoghi già raggiunti: compaiono sulla carta */
+  posti?: string[];
   /** Ares cammina con Barrù */
   ares?: boolean;
   v: 1;

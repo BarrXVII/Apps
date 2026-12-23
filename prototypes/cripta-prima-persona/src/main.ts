@@ -13,7 +13,10 @@ import "./prima/barru.css";
 import { occhi } from "./prima/occhi";
 import { segni } from "./prima/segni";
 import { scena } from "./prima/scena";
-import { MORTE_BOSS, RISVEGLIO, SUPREMA } from "./prima/copione";
+import { BORGHI } from "./game/valle";
+import { BOSS_INTROS } from "./game/story";
+import { carta, NOTE_BORGHI, nomeBorgo, type Voce as VoceCarta } from "./prima/mappa";
+import { arrivo, MORTE_BOSS, RISVEGLIO, SUPREMA } from "./prima/copione";
 import { daVedere, durata, segnaVista } from "./prima/regia";
 import { Missioni } from "./prima/missioni";
 import { MERCANTI, cosaVende, type MercanteShopId } from "./game/mercanti";
@@ -858,6 +861,19 @@ const SOTTOTITOLI: Partial<Record<RegionId, string>> = {
   borgobrace: "Bruciato da fuori verso dentro",
   fontescura: "Ventidue banchi vuoti",
 };
+/** le scene aspettano che la luce del viaggio si spenga */
+let arrivoDopo = 0;
+/** La prima volta in un borgo, con calma (nessun mostro addosso): la scena d'arrivo. */
+function arrivoTick() {
+  if (!world || outside || !region || modal || paused || scena.attiva || performance.now() < arrivoDopo) return;
+  const id = region, b = id === "villaggio" ? { x: VILLAGE.x, y: VILLAGE.y } : BORGHI.find((q) => q.id === id);
+  if (!b || id === "tollo" || !SOTTOTITOLI[id]) return;
+  const s = arrivo(id, REGIONS[id].name, SOTTOTITOLI[id]!), h0 = world.hero;
+  if (!daVedere(profile.scene, s)) return;
+  if (h0.dead || h0.cast || vita().carichi.mano || world.units.some((u) => u.team === "mostri" && !u.dead && u.awake && Math.hypot(u.x - h0.x, u.z - h0.z) < 16)) return;
+  document.querySelector(".floor-intro")?.remove();
+  scena.parti(s, { meta: { x: b.x + 0.5, z: b.y + 0.5 }, fine: () => { segnaVista(profile, s.id); saveWorld(); } });
+}
 function nearestCamp(
   enemies: string[],
   reg: RegionId | undefined,
@@ -2735,7 +2751,7 @@ function grantWeapon(a: ArmaDef | undefined) {
 
 function showNextWeapon() {
   if (!world) return;
-  if (modal || paused || scena.attiva) {
+  if (modal || paused || scena.attiva || performance.now() < arrivoDopo) {
     if (weaponQueue.length) setTimeout(showNextWeapon, 600);
     return;
   }
@@ -3175,42 +3191,46 @@ function segniMondo(): Segno[] {
   return out;
 }
 
+/** La carta della valle: borghi, missioni, boss e luoghi già visti. Dagli Archi accesi si viaggia. */
 function apriMappa(from?: string) {
   if (!world) return;
   modal = true;
   freezeInput();
   hud.hideHint();
-  // in due ognuno viaggia per conto suo
-  const puo = !outside;
-  mapDialog(ui, {
-    terra: () => ({ px: terraCarta(), w: MAP.w, h: MAP.h }),
-    vista: (m) => (m === "mondo" ? { x: 0, y: 0, w: MAP.w, h: MAP.h } : villageBox),
-    zone: zoneMappa(),
-    segni: (m) => {
-      const out = m === "mondo" ? segniMondo() : segniVillaggio();
-      const h = outHero();
-      out.push({ id: "io", cat: "tu", x: h.x, z: h.z, nome: m === "mondo" && Math.hypot(h.x - VILLAGE.x, h.z - VILLAGE.y) < VILLAGE_R ? "Tu, a Pietranera" : "Tu", tipo: "Sei qui", colore: "#ffffff", icona: "", forma: "tondo", rango: -2, r: 9 });
-      const ph = outside ? null : partnerHero();
-      if (ph) out.push({ id: "amico", cat: "tu", x: ph.x, z: ph.z, nome: peerName || "Compagno", tipo: "Gioca con te", colore: "#4a9aff", icona: "coppia", forma: "tondo", rango: -1, r: 9 });
-      return out;
+  const voci: VoceCarta[] = [], archi = stones();
+  const borgo = (id: string, x: number, z: number, capitale = false) => {
+    const a = archi.find((p) => p.name === id);
+    voci.push({ id, x, z, nome: nomeBorgo(id), tipo: capitale ? "capitale" : "borgo", testo: NOTE_BORGHI[id] ?? "", arco: a ? profile.pietre.includes(id) : undefined });
+  };
+  borgo("villaggio", VILLAGE.x + 0.5, VILLAGE.y + 0.5, true);
+  for (const b of BORGHI) borgo(b.id, b.x + 0.5, b.y + 0.5);
+  const posti = profile.posti ?? [], capo = new Set(voci.map((v) => v.id));
+  for (const l of MAP.landmarks) if (!capo.has(l.id) && posti.includes(l.id)) voci.push({ id: `l-${l.id}`, x: l.x + 0.5, z: l.y + 0.5, nome: l.name, tipo: "luogo", testo: "Ci sei già stato." });
+  for (const [id, l] of Object.entries(LAIRS)) {
+    const vinto = profile.bosses.includes(id), nome = BOSS_INTROS[id]?.title ?? ENEMY_BY_ID[id].name;
+    voci.push({ id, x: l.x + 0.5, z: l.y + 0.5, nome, tipo: vinto ? "vinto" : "boss", testo: vinto ? "Non si rialzerà più." : `${BOSS_INTROS[id]?.epithet ?? "Un boss"}. Vacci preparato.` });
+  }
+  const q = tracked(profile, profile.track), meta = q ? questTarget(q) : null;
+  // qualcuno ti cerca: uno per borgo, sennò i segni si coprono
+  for (const n of MAP.npcs) {
+    const m = npcMark(profile, n.id);
+    if (!m || voci.some((v) => v.tipo === "altra" && Math.hypot(v.x - n.x, v.z - n.y) < 14)) continue;
+    if (meta && Math.hypot(meta.x - n.x, meta.z - n.y) < 12) continue;
+    voci.push({ id: `n-${n.id}`, x: n.x + 0.5, z: n.y + 0.5 + 6, nome: NPCS[n.id]?.name ?? "", tipo: "altra", testo: m === "?" ? "Hai fatto quello che serviva: ti aspetta." : "Vuole parlarti." });
+  }
+  if (q && meta) voci.push({ id: "meta", x: meta.x, z: meta.z, nome: q.title, tipo: "missione", testo: progressLabel(q, profile.quests[q.id]) });
+  const io = outHero();
+  carta(ui, MAP, {
+    io: { x: io.x, z: io.z, face: outside ? io.face : occhi.yaw },
+    voci,
+    viaggia: outside ? undefined : (v, chiudi) => {
+      const p = archi.find((r) => r.name === v.id);
+      if (!p || !world) return;
+      if (v.id === from || Math.hypot(p.x - world.hero.x, p.z - world.hero.z) < 4) return toast("Sei già qui");
+      chiudi();
+      travelTo(p.x, p.z, nomeBorgo(v.id));
     },
-    io: () => {
-      const h = outHero();
-      return { x: h.x, z: h.z, face: h.face };
-    },
-    orme: () => (SOLO_STORIA || bossAway(profile, BARRU) ? [] : barruTrail(MAP, worldTempo(), 7, 7)),
-    notte: isNight,
-    invito: !puo ? undefined : profile.pietre.length > 1 ? "Per viaggiare tocca un avamposto acceso" : "Attiva le pietre degli avamposti per viaggiare",
-    viaggia: puo
-      ? (s, close) => {
-          const p = stones().find((q) => q.name === s.viaggia);
-          if (!p || !world) return;
-          if (p.name === from || Math.hypot(p.x - world.hero.x, p.z - world.hero.z) < 4) return toast("Sei già qui");
-          close();
-          travelTo(p.x, p.z, nomePietra(p.name!));
-        }
-      : undefined,
-    onClose: () => {
+    chiudi: () => {
       modal = false;
     },
   });
@@ -4125,15 +4145,8 @@ function stonesTick() {
     world.events.push({ k: "teletrasporto", x: p.x, z: p.z });
     world.events.push({ k: "boom", x: p.x, z: p.z, r: 3.2, color: "#5ef0ff" });
     world.events.push({ k: "scuoti", amount: 0.35 });
-    world.events.push({
-      k: "testo",
-      x: p.x,
-      z: p.z,
-      text: nomePietra(p.name),
-      color: "#9ff8ff",
-    });
     play("pietra");
-    hud.flash("L’Arco si accende: sulla mappa puoi tornare qui", "ult stretto");
+    hud.flash("L’Arco si accende", "ult stretto");
     vita().evento("pietra", p.name);
     saveProfile(profile);
   }
@@ -4149,6 +4162,7 @@ function travelTo(x: number, z: number, name: string) {
   if (!world) return;
   const w = world;
   const hero = w.hero;
+  arrivoDopo = performance.now() + 2900;
   vita().carichi.posa();
   setTimeout(() => vita().evento("viaggio", name), 2600);
   modal = true;
@@ -4987,6 +5001,7 @@ function worldTick(dt: number) {
       );
     if (!first && !recent) play("arrivo");
   }
+  arrivoTick();
   avampostoTick(h.x, h.z);
   pickMusic();
   skyTick();
@@ -4999,7 +5014,10 @@ function worldTick(dt: number) {
   }
   for (const lm of MAP.landmarks)
     if (Math.hypot(lm.x + 0.5 - h.x, lm.y + 0.5 - h.z) < 3.5)
+{
+      if (!(profile.posti ??= []).includes(lm.id)) profile.posti.push(lm.id);
       questNews(onVisit(profile, lm.id));
+    }
   drawMinimap();
 }
 

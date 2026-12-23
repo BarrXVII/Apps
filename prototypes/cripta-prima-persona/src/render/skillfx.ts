@@ -2184,6 +2184,8 @@ export class SkillFx {
     const mat = add(color, 0.55);
     mat.map = tex;
     mat.userData.base = 0.55;
+    // si vede solo da fuori: dagli occhi dell’eroe coprirebbe tutto
+    mat.side = THREE.FrontSide;
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1.25, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), mat);
     dome.position.set(x, 0, z);
     this.host.scene.add(dome);

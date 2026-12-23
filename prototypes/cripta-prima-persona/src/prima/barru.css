@@ -218,3 +218,33 @@ body:has(.boss-bar:not([hidden])) .floor-intro { display: none; }
 
 /* la direzione e i metri li dà la bussola */
 .quest-pin { display: none !important; }
+
+/* la carta della valle */
+.tq.mp { width: min(860px, 100vw - 24px - var(--sal) - var(--sar)); height: min(680px, 100dvh - 12px); grid-template-columns: auto minmax(0, 1fr); background: #e8dab8; overflow: hidden; }
+.mp-foglio { position: relative; height: min(680px, 100dvh - 12px); max-width: 62vw; box-shadow: 0 0 0 2px #3a261a; }
+.mp-foglio canvas { display: block; width: 100%; height: 100%; }
+.tq .mp-s { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+.tq .mp-s.luogo { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
+.tq .mp-s b { position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 0.8rem; line-height: 1; color: #2a1d14; text-shadow: 0 0 3px #f6ebcb, 0 0 3px #f6ebcb, 0 0 4px #f6ebcb, 0 1px 2px #f6ebcb; }
+.tq .mp-s.capitale b { font-size: 1.02rem; }
+.mp-s.scelto .mp-i { transform: scale(1.35); }
+.mp-i { display: inline-block; box-sizing: border-box; width: 14px; height: 14px; flex: none; transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.mp-i.arco { height: 16px; border: 3px solid #1f6d80; border-bottom: 0; border-radius: 8px 8px 0 0; background: #8fe4ee; }
+.mp-i.arco.spento { border-color: #5a4a38; background: #cbb68c; }
+.mp-i.missione, .mp-i.altra { width: 17px; height: 17px; border-radius: 50% 50% 50% 4px; rotate: -45deg; background: #c9341c; border: 2px solid #fff2d0; box-shadow: 0 1px 3px #0008; }
+.mp-i.altra { width: 14px; height: 14px; background: #c98a1c; }
+.mp-i.boss, .mp-i.vinto { background: linear-gradient(45deg, #0000 40%, #8a1a10 41% 59%, #0000 60%), linear-gradient(-45deg, #0000 40%, #8a1a10 41% 59%, #0000 60%); width: 18px; height: 18px; }
+.mp-i.vinto { filter: grayscale(1) opacity(0.6); }
+.mp-i.luogo { width: 9px; height: 9px; margin: 2px; border-radius: 50%; background: #2a1d14; border: 2px solid #f6ebcb; }
+.mp-io { position: absolute; width: 0; height: 0; pointer-events: none; }
+.mp-io i { position: absolute; left: -8px; top: -11px; width: 16px; height: 22px; background: #17120e; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
+.mp-io::before { content: ''; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle, #fff8 30%, #fff0 70%); }
+.mp-nota { min-width: 0; padding: 16px 44px 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+.mp-nota small { font-size: 0.8rem; font-style: italic; color: #6a4a2a; }
+.mp-nota h3 { margin: 0; font: 700 1.3rem/1.15 Georgia, serif; color: #2a1d14; }
+.mp-nota p { margin: 0; font-size: 0.95rem; line-height: 1.4; }
+.mp-nota .mp-arco { color: #1f5a6a; }
+.tq .mp-nota .tq-btn { flex: none; margin-top: auto; }
+.mp-leg { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 7px; font-size: 0.88rem; }
+.mp-leg li { display: flex; align-items: center; gap: 10px; }
+.mp-leg li i { margin: 0 2px; }
