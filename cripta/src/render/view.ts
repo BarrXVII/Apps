@@ -1639,6 +1639,7 @@ export class GameView {
     if (!this.outside) return;
     const o = this.outside;
     this.outside = null;
+    this.shadowDirty = true;
     this.ow = o.ow;
     this.owData = o.owData;
     this.ow.group.visible = true;
@@ -2473,9 +2474,7 @@ export class GameView {
     // lo scudo di luce della parata: si preparava alla prima parata, nel mezzo della lotta
     const scudoParata = glowMat(energyTex(), '#ffffff', 0.55, { vertexColors: true });
     for (const m of [senzaNormali, sciaPiena, lume, scia, scheggia]) m.userData.steady = true;
-    // le colonne di luce (oggetti usati, abilità): si compilavano alla prima, spesso appena entrati nel villaggio
-    metti(new THREE.Mesh(columnGeo(0.5, 0.5, 1), glowMat(glowTex(), '#ffffff', 1, { vertexColors: true })));
-    // e il disegno dell'onda d'urto, che nasceva insieme alla prima colonna
+    // il disegno dell'onda d'urto nasceva con la prima colonna di luce, spesso appena entrati nel villaggio
     this.renderer.initTexture(shockTex());
     metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(gUv, sciaPiena), new THREE.Mesh(guardGeo(), scudoParata), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
     for (const steady of [true, false])
