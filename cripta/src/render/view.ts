@@ -2384,7 +2384,7 @@ export class GameView {
     yield;
     metti(...campioniLiquidi());
     yield;
-    metti(creaFiamma('#ffffff'));
+    metti(creaFiamma('#ffffff'), glowSprite(glowTex(), '#ffffff', 1));
     // oggetti a terra: bastano le forme, i materiali li prepara il resto del riscaldamento
     metti(...[moneta(), cosciotto(), pozione(), forziere().base, forziere().lid, altare(), reliquia('fiore-lunare', '#9ad8ff')]);
     yield;
@@ -4860,12 +4860,22 @@ export class GameView {
     return g;
   }
 
+  /** il boss sveglio più vicino a una zona: sulla mappa ce ne sono altri che dormono */
+  private bossDi = (z: Zone): Unit | null => {
+    let m: Unit | null = null, d = Infinity;
+    for (const u of this.solido?.units ?? []) {
+      if (!u.boss || u.dead || !u.awake) continue;
+      const q = (u.x - z.x) ** 2 + (u.z - z.z) ** 2;
+      if (q < d) (d = q), (m = u);
+    }
+    return m;
+  };
+
   private syncZones(zs: Zone[]) {
     const seen = new Set<number>();
-    let boss: Unit | null | undefined;
     for (const z of zs) {
       seen.add(z.id);
-      if (z.team === 'mostri') this.fxMostri.zona(z, (boss ??= this.solido?.units.find((u) => u.boss && !u.dead) ?? null));
+      if (z.team === 'mostri') this.fxMostri.zona(z, this.bossDi);
       let g = this.zones.get(z.id);
       if (!g) {
         g = this.makeZone(z);

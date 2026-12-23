@@ -74,6 +74,7 @@ export class FxMostri {
 
   /** opzione «riduci lampi»: un pezzo solo per colpo */
   quieto = false;
+  private dt = 0.016;
 
   constructor(private px: PixFx) {}
 
@@ -109,11 +110,12 @@ export class FxMostri {
   }
 
   /** a ogni fotogramma per ogni zona dei mostri: parte in tempo perché il colpo cada allo scoppio */
-  zona(z: Zone, boss: Unit | null) {
+  zona(z: Zone, cerca: (z: Zone) => Unit | null) {
     if (z.kind === 'avviso' || z.style === 'vuoto') return;
     let s = this.zone.get(z.id);
     if (!s) {
-      if (!boss || z.delay <= 0) return;
+      const boss = z.delay > 0 ? cerca(z) : null;
+      if (!boss) return;
       const forma = chi(boss.defId);
       const l = this.ultima.boss === forma ? this.ultima : { n: 0 as const, dir: boss.face };
       this.zone.set(z.id, (s = { boss: forma, n: l.n, dir: l.dir, fatto: false }));
@@ -125,7 +127,8 @@ export class FxMostri {
     // le pozze che restano accese bruciano basse: la colonna è solo per lo schianto
     if (!z.once && id === 'fire/flame-pillar') id = 'fire/fire-ring';
     const c = this.px.info(id)!.contatto;
-    if (z.delay > Math.max(0.06, c)) return;
+    // si prenota con un po' d'anticipo (l'istante del contatto resta quello vero): a pochi fps non va perso
+    if (z.delay > Math.max(0.12, c) + this.dt * 1.5) return;
     s.fatto = true;
     if (!this.componi(id, z.x, z.z, z.r, COMPOSIZIONI[s.boss][s.n], Math.max(0, z.delay), s.dir, c, z.once ? 0.9 : z.t, z.id)) return;
     this.fatti.push({ x: z.x, z: z.z, t: z.delay + 0.3 });
@@ -210,6 +213,7 @@ export class FxMostri {
   }
 
   frame(dt: number) {
+    this.dt = dt;
     for (let i = this.fatti.length - 1; i >= 0; i--) if ((this.fatti[i].t -= dt) < 0) this.fatti.splice(i, 1);
   }
 }
