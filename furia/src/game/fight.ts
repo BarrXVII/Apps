@@ -32,7 +32,7 @@ export interface Ent {
   r: number; h: number; hits: number; rh: number; el: Elem; d: number; wk: WeaponKind | '';
 }
 export interface Hit {
-  dmg: number; w: 'l' | 'm' | 'h'; push: number; lift?: number; el?: Elem; low?: boolean; trip?: boolean; unb?: boolean;
+  dmg: number; w: 'l' | 'm' | 'h'; push: number; lift?: number; el?: Elem; low?: boolean; trip?: boolean; giu?: boolean; unb?: boolean;
   burn?: number; poi?: number; chill?: number; freeze?: number; shock?: number; melee?: boolean; ability?: boolean; big?: boolean; wall?: boolean;
 }
 export type Ev =
@@ -293,7 +293,7 @@ export class Fight {
         f.rot += f.rv;
         break;
       }
-      case 'terra': if (f.t >= (n & (IN.U | IN.G) ? 12 : 30)) { this.set(f, 'rialzo', 'rialzo', 4); f.inv = 40; this.ev.push({ t: 'getup', x: f.x, y: f.y, who: f.i }); } break;
+      case 'terra': if (f.t >= (n & (IN.U | IN.G) ? 12 : 30)) { this.set(f, 'rialzo', f.clip === 'terraGiu' ? 'rialzoGiu' : 'rialzo', 4); f.inv = 40; this.ev.push({ t: 'getup', x: f.x, y: f.y, who: f.i }); } break;
       case 'rialzo': if (f.t >= 30) this.set(f, 'idle', '', 6); break;
       case 'stord': if (f.t >= f.stun) this.set(f, 'idle', '', 10); break;
       case 'gelo': if (f.t >= f.stun) { this.ev.push({ t: 'shatter', x: f.x, y: f.y - 90, who: f.i }); this.set(f, 'idle', '', 8); } break;
@@ -350,7 +350,7 @@ export class Fight {
         return true;
       }
       if (f.hp <= 0) return false;
-      this.set(f, 'terra', 'terra', 5); f.inv = 90;
+      this.set(f, 'terra', f.clip === 'voloGiu' ? 'terraGiu' : f.clip === 'voloSu' ? 'terra' : 'terraFianco', 5); f.inv = 90;
       this.ev.push({ t: 'land', x: f.x, y: f.y, who: f.i });
     } else if (f.st === 'air' || f.st === 'airatk') { this.set(f, 'idle', '', 7); this.ev.push({ t: 'land', x: f.x, y: f.y, who: f.i }); }
     else if (f.st === 'cast' && (f.ab === 'fenice')) this.set(f, 'idle', '', 9);
@@ -551,7 +551,7 @@ export class Fight {
         if (Math.abs(x - o.x) < w + 20 && y > o.y - h - 14 && y < o.y + 14) {
           const wp = f.wk && m.limb === 'arma' ? WEAPONS[f.wk] : null;
           const cx = clamp(tip.x, o.x - w, o.x + w), cy = clamp(tip.y, o.y - h + 8, o.y - 14);
-          const r = this.hit(f, o, { dmg: m.dmg * (wp && !this.defs[f.i].blade ? wp.mul * 1.12 : 1), w: m.w, push: m.push, lift: m.lift, low: m.low, trip: m.trip, melee: true, el: m.w === 'h' && f.chain >= 3 ? this.defs[f.i].elem : undefined, wall: m.push > 10 }, cx, cy);
+          const r = this.hit(f, o, { dmg: m.dmg * (wp && !this.defs[f.i].blade ? wp.mul * 1.12 : 1), w: m.w, push: m.push, lift: m.lift, low: m.low, trip: m.trip, giu: m.giu, melee: true, el: m.w === 'h' && f.chain >= 3 ? this.defs[f.i].elem : undefined, wall: m.push > 10 }, cx, cy);
           if (r) {
             f.ct = r;
             if (wp && !this.defs[f.i].blade && --f.wu <= 0) { f.wk = ''; this.ev.push({ t: 'spezza', x: tip.x, y: tip.y, who: f.i }); }
@@ -632,18 +632,18 @@ export class Fight {
     const k = 1 / Math.sqrt(this.defs[o.i].build.bulk);
     if (h.lift || air) {
       o.jug++;
-      this.launch(o, dir * h.push * k, Math.max(air ? 5.6 - Math.min(3, o.jug * 0.5) : 0, (h.lift ?? 0) * (0.86 + 0.14 * k)));
+      this.launch(o, dir * h.push * k, Math.max(air ? 5.6 - Math.min(3, o.jug * 0.5) : 0, (h.lift ?? 0) * (0.86 + 0.14 * k)), h.giu);
       if (h.trip) { o.rv = -4; }
       if (o.jug > 7) o.inv = 60;
     } else if (h.shock) { this.set(o, 'stord', 'stordito', 3); o.stun = h.shock; o.vx = dir * h.push * 0.5; }
     else {
-      this.set(o, 'hit', h.w === 'l' ? (y > o.y - 110 ? 'hitBasso' : 'hitAlto') : h.w === 'm' ? (y > o.y - 118 ? 'hitBasso' : 'hitAlto') : 'hitForte', 2);
+      this.set(o, 'hit', h.w === 'h' ? 'hitForte' : y > o.y - (h.w === 'l' ? 110 : 118) ? 'hitBasso' : o.cb % 2 ? 'hitAlto' : 'hitGiro', 2);
       o.stun = h.w === 'l' ? 19 : h.w === 'm' ? 25 : 32; o.vx = dir * h.push * k * 1.2;
     }
     return 1;
   }
-  private launch(o: Fr, vx: number, up: number) {
-    this.set(o, 'volo', 'volo', 5);
+  private launch(o: Fr, vx: number, up: number, giu = false) {
+    this.set(o, 'volo', giu ? 'voloGiu' : up > 8.5 ? 'voloSu' : 'volo', 5);
     o.vx = vx; o.vy = -up; o.y -= 0.1; o.bnc = 0;
     // più va veloce, più gira
     o.rot = 0; o.rv = -clamp(2.2 + Math.abs(vx) * 0.34 + up * 0.12, 2.4, 9);
@@ -863,8 +863,8 @@ export class Fight {
         if (f.st === 'cast' && f.ab === 'presa' && f.t >= 200) t = f.t < 300 ? Math.min(14, (f.t - 200)) : 20 + Math.min(8, f.t - 300);
         p = sample(f.clip, st, t);
         if (f.wk && f.st !== 'atk' && f.st !== 'cast' && p.wp === STANCE[st].wp) p.wp += Math.sin(s.n * 0.05) * 3;
-        if (f.st === 'volo') p.rot += f.rot;
-        if (f.st === 'volo' && f.vy > 0 && f.bnc) p.rot = Math.max(-88, Math.min(p.rot, -70));
+        if (f.st === 'volo' && f.clip !== 'voloGiu') p.rot += f.rot;
+        if (f.st === 'volo' && f.clip !== 'voloGiu' && f.vy > 0 && f.bnc) p.rot = Math.max(-88, Math.min(p.rot, -70));
       }
     }
     if (f.bt < f.bn) { const k = f.bt / f.bn; p = lerpPose(f.from, p, 1 - (1 - k) * (1 - k)); }

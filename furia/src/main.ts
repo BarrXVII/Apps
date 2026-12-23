@@ -7,6 +7,7 @@ import { Partita, type Esito, type Scelte } from './game/partita';
 import type { Mods } from './game/fight';
 import type { ClipId } from './anim/poses';
 import { caricaFx } from './render/pix';
+import { avvia } from './render/squadra';
 import { ritratto, viso } from './render/pixbody';
 import { thumb } from './render/scenery';
 import { clic, musica, sveglia, volumi, zitto } from './core/audio';
@@ -286,4 +287,5 @@ addEventListener('beforeunload', () => link?.close());
 /** Prove automatiche: ?prova=1 espone la partita alla pagina. */
 if (new URLSearchParams(location.search).has('prova')) Object.assign(window, { furia: { get P() { return P; }, gioca, seme, get link() { return link; } } });
 ui.className = 'carica'; ui.innerHTML = '<div><b>FURIA</b><i><s></s></i></div>';
+avvia();
 Promise.race([Promise.all([caricaFx((k) => { const s = ui.querySelector<HTMLElement>('.carica s, s'); if (s) s.style.transform = `scaleX(${k})`; }), document.fonts.load('20px "Press Start 2P"'), document.fonts.load('20px "Jersey 15"')]), new Promise((r) => setTimeout(r, 9000))]).then(() => { if (new URLSearchParams(location.search).has('codice')) online(); else casa(); });

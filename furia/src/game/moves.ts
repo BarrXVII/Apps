@@ -19,6 +19,8 @@ export interface Move {
   low?: boolean;
   /** fa cadere */
   trip?: boolean;
+  /** schiaccia a terra a faccia in giù */
+  giu?: boolean;
   /** seconda mano o secondo piede che colpisce */
   also?: Limb;
 }
@@ -32,13 +34,13 @@ export const MOVES = M({
   elbow: { clip: 'elbow', a: [9, 14], limb: 'elN', dmg: 40, w: 'm', push: 4, step: 6 },
   backfist: { clip: 'backfist', a: [11, 17], limb: 'haN', dmg: 46, w: 'm', push: 5, step: 4 },
   palm: { clip: 'palm', a: [14, 19], limb: 'haN', also: 'haF', dmg: 62, w: 'h', push: 12, lift: 4.6, step: 6 },
-  hammer: { clip: 'hammer', a: [18, 23], limb: 'haN', also: 'haF', dmg: 78, w: 'h', push: 6, lift: 6, step: 3 },
+  hammer: { clip: 'hammer', a: [18, 23], limb: 'haN', also: 'haF', dmg: 78, w: 'h', push: 6, lift: 6, step: 3, giu: true },
   frontkick: { clip: 'frontkick', a: [11, 15], limb: 'anN', dmg: 38, w: 'm', push: 5, step: 3 },
   lowkick: { clip: 'lowkick', a: [9, 13], limb: 'anN', dmg: 28, w: 'l', push: 2.4, step: 3, low: true },
   roundhouse: { clip: 'roundhouse', a: [13, 19], limb: 'anN', dmg: 60, w: 'h', push: 9, lift: 5.4, step: 3.6 },
   sidekick: { clip: 'sidekick', a: [12, 18], limb: 'anN', dmg: 56, w: 'h', push: 13, lift: 3.6, step: 4 },
   spinheel: { clip: 'spinheel', a: [15, 21], limb: 'anN', dmg: 68, w: 'h', push: 11, lift: 6, step: 4 },
-  axe: { clip: 'axe', a: [14, 21], limb: 'anN', dmg: 64, w: 'h', push: 5, lift: 7, step: 3 },
+  axe: { clip: 'axe', a: [14, 21], limb: 'anN', dmg: 64, w: 'h', push: 5, lift: 7, step: 3, giu: true },
   flipkick: { clip: 'flipkick', a: [11, 20], limb: 'anN', also: 'anF', dmg: 62, w: 'h', push: 3, lift: 13, step: 2 },
   knee: { clip: 'knee', a: [9, 14], limb: 'knN', dmg: 42, w: 'm', push: 3.4, step: 7 },
   sweep: { clip: 'sweep', a: [12, 19], limb: 'anN', dmg: 40, w: 'm', push: 2, lift: 4.6, low: true, trip: true, step: 2 },

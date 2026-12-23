@@ -15,7 +15,7 @@ export class Chain {
     }
     p[0].x = a.x; p[0].y = a.y;
     for (let i = 1; i < p.length; i++) {
-      const q = p[i], vx = (q.x - q.ox) * this.drag, vy = (q.y - q.oy) * this.drag;
+      const q = p[i], v = Math.hypot(q.x - q.ox, q.y - q.oy), f = this.drag * (v > 9 ? 9 / v : 1), vx = (q.x - q.ox) * f, vy = (q.y - q.oy) * f; // uno scatto della posa non deve frustare la stoffa
       q.ox = q.x; q.oy = q.y;
       const k = i / p.length;
       q.x += vx + wind * k + rest.x * this.stiff; q.y += vy + this.grav + rest.y * this.stiff;

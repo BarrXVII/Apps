@@ -8,6 +8,8 @@ import { tocco } from '../core/input';
 import { SKINS, Wardrobe, type Look } from './body';
 import { U, disegnaFx, foglio, linea, saetta, tela, type Ctx, type FxName } from './pix';
 import { PixBody, ritratto } from './pixbody';
+import * as pittore from './squadra';
+import { FX_ARENA, FX_DI } from './scorta';
 import * as P from './props';
 import { drawBack, drawFront, drawGround, sceneOf, type Scene } from './scenery';
 
@@ -16,7 +18,9 @@ interface Fx { n: FxName; x: number; y: number; dir: number; t: number; at: numb
 /** numero del danno (o parola) accanto a chi è stato colpito */
 interface Segno { who: number; n: number; colpi: number; txt: string; sub: string; c: [string, string]; t: number; via: number }
 interface Px { x: number; y: number; vx: number; vy: number; g: number; dr: number; t: number; l: number; s: number; c: readonly string[]; b: boolean; rim: boolean }
-interface Corpo { P: PixBody; W: Wardrobe; j: Joints; ox: number; oy: number; n: number; chi: string; skin: number; rag: Ragdoll | null; lampo: number; lc: string; lb: number; tr: { x: number; y: number }[]; tk: string; ombre: { cv: HTMLCanvasElement; x: number; y: number; t: number; l: number }[]; via: number; vivo: boolean }
+interface Corpo { P: PixBody; W: Wardrobe; j: Joints; ox: number; oy: number; n: number; chi: string; skin: number; rag: Ragdoll | null; lampo: number; lc: string; lb: number; tr: { x: number; y: number }[]; tk: string; ombre: { cv: HTMLCanvasElement; x: number; y: number; t: number; l: number }[]; via: number; vivo: boolean; kp: string; kl: string; att: number; dal: number }
+/** larghezza massima della tela d'uscita: i pixel del gioco sono grossi, oltre non si vede differenza */
+const LARGHE = [1280, 960, 720];
 const N = PixBody.N, R = Math.random, rr = (a: number, b: number) => a + (b - a) * R();
 const BLU = ['#4fc0ff', '#1c5fb8'], ROSSO = ['#ff4d62', '#96142c'];
 /** effetti piccoli che per un attimo stanno davanti ai corpi: il punto esatto del colpo */
@@ -44,8 +48,11 @@ export class Stage {
   constructor(private cv: HTMLCanvasElement, public f: Fight, public skins: [number, number], public gusti: Gusti) {
     [this.buf, this.c] = tela(560, 300); this.out = cv.getContext('2d', { alpha: false })!;
     this.scene = sceneOf(f.o.arena); this.corpi = [this.corpo(0), this.corpo(1)];
+    this.coda = [...new Set([...(FX_ARENA[f.o.arena] ?? []), ...f.defs.flatMap((d) => FX_DI[d.id] ?? [])])];
   }
-  private corpo(i: 0 | 1): Corpo { return { P: new PixBody(), W: new Wardrobe(this.f.defs[i].id), j: this.f.joints(this.f.s.f[i]), ox: 0, oy: 0, n: -99, chi: '', skin: this.skins[i], rag: null, lampo: 0, lc: '#ffffff', lb: 0, tr: [], tk: '', ombre: [], via: 0, vivo: false }; }
+  private corpo(i: 0 | 1): Corpo { return { P: new PixBody(), W: new Wardrobe(this.f.defs[i].id), j: this.f.joints(this.f.s.f[i]), ox: 0, oy: 0, n: -99, chi: '', skin: this.skins[i], rag: null, lampo: 0, lc: '#ffffff', lb: 0, tr: [], tk: '', ombre: [], via: 0, vivo: false, kp: '', kl: '', att: 0, dal: 0 }; }
+  /** arriva una sagoma dal pittore: vale solo l'ultima chiesta */
+  arrivo(i: number, n: number, px: ArrayBuffer, box: number[]) { const C = this.corpi[i]; if (!C || C.att !== n) return; C.att = 0; C.P.nudo = new Uint8ClampedArray(px); C.P.box = box; C.kl = ''; }
   azzera() { this.segno = null; this.fx = []; this.px = []; this.saette = []; this.corpi = [this.corpo(0), this.corpo(1)]; this.nero = this.bianco = this.trauma = 0; this.supT = -999; this.buio = 0; }
 
   // ---------------------------------------------------------------- effetti
@@ -266,9 +273,9 @@ export class Stage {
     if (C.lampo > 0) C.lampo--;
     if (C.rag && f.st !== 'ko') C.rag = null;
     if (C.rag) { C.rag.step((x, y) => this.f.floorAt(x, y), -WALL + 8, WALL - 8, 0.62 * rate); C.ox = C.rag.p.hip.x; C.oy = Math.min(0, C.rag.p.hip.y); }
-    const chi = f.st + f.clip + f.dir + f.mv, svelto = f.st === 'atk' || f.st === 'airatk' || f.st === 'cast' || f.st === 'dash' || f.st === 'volo' ? 3 : 5;
+    const chi = f.st + f.clip + f.dir + f.mv, svelto = f.st === 'atk' || f.st === 'airatk' || f.st === 'cast' || f.st === 'dash' || f.st === 'volo' ? 3 + (this.lento >> 1) : 5 + this.lento, altro = this.corpi[1 - i];
     // la posa cambia a scatti, come i fotogrammi di uno sprite
-    if (C.rag ? this.t - C.n >= 3 : chi !== C.chi || this.t - C.n >= svelto) { C.j = C.rag ? C.rag.joints(C.ox, C.oy) : this.f.joints(f); C.n = this.t; C.chi = chi; C.vivo = true; }
+    if (C.rag ? this.t - C.n >= 3 : chi !== C.chi || (this.t - C.n >= svelto && (altro.n !== this.t || this.t - C.n > svelto + 1))) { C.j = C.rag ? C.rag.joints(C.ox, C.oy) : this.f.joints(f); C.n = this.t; C.chi = chi; C.vivo = true; }
     if (!C.rag) { C.ox = f.x; C.oy = f.y; }
     const jj = C.j; C.W.step(jj, C.ox, C.oy, f.dir, this.scene.wind * 0.8, 0);
     // scie dei colpi e delle lame
@@ -308,11 +315,22 @@ export class Stage {
 
   // ---------------------------------------------------------------- disegno
   misura() {
-    const r = this.cv.getBoundingClientRect(), k = Math.min(window.devicePixelRatio || 1, 1900 / Math.max(1, r.width)), w = Math.max(2, Math.round(r.width * k)), h = Math.max(2, Math.round(r.height * k));
+    const r = this.cv.getBoundingClientRect(), k = Math.min(window.devicePixelRatio || 1, LARGHE[this.lento] / Math.max(1, r.width)), w = Math.max(2, Math.round(r.width * k)), h = Math.max(2, Math.round(r.height * k));
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } this.out.imageSmoothingEnabled = false;
   }
+  /** Un telefono che non sta al passo alleggerisce da solo: tela più piccola e corpi ridisegnati un po' meno spesso. */
+  ritmo(ms: number) {
+    if (ms > 120) return; this.somma += ms; if (++this.conta < 90) return;
+    const m = this.somma / this.conta; this.somma = this.conta = 0; if (m > 19.5 && this.lento < 2) this.lento++;
+  }
+  /** Prepara in anticipo gli effetti dei due lottatori, pochi per fotogramma: così il primo colpo non fa scattare il gioco. */
+  private scalda() {
+    const t0 = performance.now(); while (this.coda.length && performance.now() - t0 < 2.5) { const k = this.coda.pop()!, i = k.indexOf('#'), t = i < 0 ? undefined : [k.slice(i, i + 7), k.slice(i + 7, i + 14), k.slice(i + 14)] as [string, string, string]; const g = foglio((i < 0 ? k : k.slice(0, i)) as FxName, t); if (g) { this.c.drawImage(g.a, 0, 0); if (g.b) this.c.drawImage(g.b, 0, 0); } }
+  }
+  private coda: string[] = [];
+  private lento = 0; private somma = 0; private conta = 0;
   disegna() {
-    this.misura(); const W = this.cv.width, H = this.cv.height, asp = clamp(W / H, 0.6, 2.5), c = this.c, s = this.f.s;
+    this.misura(); this.scalda(); const W = this.cv.width, H = this.cv.height, asp = clamp(W / H, 0.6, 2.5), c = this.c, s = this.f.s;
     const punch = this.botta > 0 ? 1 - this.botta * 0.006 : 1; let h = Math.round((this.cam.h * punch) / 2) * 2, w = Math.round(h * asp);
     if (w > 556) { w = 556; h = Math.round(w / asp); } if (h > 296) { h = 296; w = Math.round(h * asp); } this.vw = w; this.vh = h;
     const lim = Math.max(0, (WALL + 150) / U - w / 2), q = this.trauma ** 2 * this.gusti.scossa * 9, sx = Math.round(Math.sin(this.t * 1.7) * q), sy = Math.round(Math.sin(this.t * 2.3 + 1) * q * 0.8);
@@ -411,8 +429,12 @@ export class Stage {
     const orlo = f.en >= 100 && s.phase === 'lotta' && (this.t >> 3) % 3 === 0 ? el[1] : mio ? el[1] : f.arm > 0 && f.st !== 'sup' ? el[0] : '#0e0a16';
     const cy = C.rag ? C.oy : C.oy - 110;
     // si ridipinge solo quando cambia la posa o la luce
-    const key = `${C.n}|${lam}|${chi}|${orlo}|${L.mood}|${L.ice}|${L.stone}|${f.wk}|${f.dir}`;
-    if ((C as { key?: string }).key !== key) { (C as { key?: string }).key = key; C.P.paint(L, C.W, C.ox, C.oy, C.ox, cy, f.dir, this.scene, lam, chi, orlo); }
+    const kp = `${C.n}|${L.mood}|${L.ice}|${L.stone}|${f.wk}|${f.dir}`, kl = `${kp}|${lam}|${chi}|${orlo}`;
+    if (C.kp !== kp) {
+      if (!C.kp || pittore.stato !== 1 || L.stone || L.ice) { C.kp = kp; C.att = 0; C.P.posa(L, C.W, C.ox, C.oy, C.ox, cy, f.dir, this.scene); C.kl = ''; }
+      else if (!C.att || this.t - C.dal > 30) { C.kp = kp; C.att = pittore.chiedi(i, this, L, C.W, C.skin, C.ox, C.oy, cy, f.dir, this.scene); C.dal = this.t; }
+    }
+    if (C.kl !== kl) { C.kl = kl; C.P.finisci(lam, chi, orlo); }
     const tre = f.st === 'gelo' || (f.st === 'stord' && f.t < 12) || (C.lampo > 0 && s.stop > 0) ? (this.t & 2 ? 1 : -1) * (s.stop > 0 && f.st !== 'gelo' ? 2 : 1) : 0, gx = X(C.ox) - (N >> 1) + tre, gy = Y(cy) - (N >> 1);
     if (f.inv > 0 && f.inv < 200 && f.st !== 'cast' && f.st !== 'sup' && (this.t >> 2) % 2 && s.phase === 'lotta') c.globalAlpha = 0.55;
     if (this.scene.mirror > 0 && !nero) { c.save(); c.globalAlpha *= this.scene.mirror; c.translate(gx, 2 * Y(fl) - gy + 1); c.scale(1, -1); c.beginPath(); c.rect(0, 0, N, Y(fl) - gy); c.clip(); c.drawImage(C.P.cv, 0, 0); c.restore(); }
