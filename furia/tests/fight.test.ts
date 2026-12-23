@@ -23,8 +23,8 @@ describe('pose', () => {
 });
 
 describe('combattimento', () => {
-  it('undici personaggi, tutti con due abilità, combo e suprema diverse', () => {
-    expect(FIGHTERS.length).toBeGreaterThanOrEqual(10);
+  it('sedici personaggi, tutti con due abilità, combo e suprema diverse', () => {
+    expect(FIGHTERS.length).toBe(16);
     expect(new Set(FIGHTERS.flatMap((f) => [f.s1, f.s2])).size).toBe(FIGHTERS.length * 2);
     expect(new Set(FIGHTERS.map((f) => [...f.p, ...f.k].join())).size).toBe(FIGHTERS.length);
   });
@@ -39,7 +39,7 @@ describe('combattimento', () => {
     for (const d of FIGHTERS) for (const down of [false, true]) {
       const ab = down ? d.s2 : d.s1;
       if (ab === 'pietra' || ab === 'iai') continue;
-      const F = mk(d.id, 'kael'); start(F); near(F, ab === 'presa' || ab === 'mantra' || ab === 'fenice' ? 85 : 170); F.s.f[0].en = 100;
+      const F = mk(d.id, 'kael'); start(F); near(F, ab === 'presa' || ab === 'mantra' || ab === 'fenice' || ab === 'miraggio' || ab === 'assolo' || ab === 'riavvolgi' ? 85 : 170); F.s.f[0].en = 100;
       const hp = F.s.f[1].hp;
       run(F, 190, (i) => (i < 3 ? IN.S | (down ? IN.D : 0) : 0));
       expect(F.s.f[1].hp, `${d.id} ${ab}`).toBeLessThan(hp - 15);
@@ -106,7 +106,7 @@ describe('partite intere', () => {
       let i = 0;
       for (; i < 60 * 60 * 9 && F.s.phase !== 'fine'; i++) {
         F.step(A.think(F), B.think(F));
-        for (const f of F.s.f) { if (!Number.isFinite(f.x + f.y + f.vx + f.vy + f.hp) || Math.abs(f.x) > WALL || f.y > 0.01 || f.y < -900) throw new Error(`${a.id} ${f.st} ${f.x} ${f.y}`); }
+        for (const f of F.s.f) { if (!Number.isFinite(f.x + f.y + f.vx + f.vy + f.hp) || (Math.abs(f.x) > WALL && !F.s.tr) || f.y > 0.01 || f.y < -900) throw new Error(`${a.id} ${f.st} ${f.x} ${f.y}`); }
       }
       expect(F.s.phase, a.id).toBe('fine');
     });

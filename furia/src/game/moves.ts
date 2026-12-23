@@ -55,11 +55,14 @@ export const MOVES = M({
 });
 export type MoveId = keyof typeof MOVES;
 
-export type WeaponKind = 'katana' | 'martello' | 'lancia' | 'mazza';
+export type WeaponKind = 'katana' | 'martello' | 'lancia' | 'mazza' | 'chitarra' | 'palo' | 'cassa';
 /** lunghezza, peso del colpo e quanti colpi regge */
 export const WEAPONS: Record<WeaponKind, { len: number; mul: number; uses: number; name: string }> = {
   katana: { len: 92, mul: 1, uses: 9, name: 'Katana' },
   martello: { len: 74, mul: 1.4, uses: 6, name: 'Martello' },
   lancia: { len: 118, mul: 0.95, uses: 8, name: 'Lancia' },
   mazza: { len: 80, mul: 1.15, uses: 8, name: 'Mazza chiodata' },
+  chitarra: { len: 74, mul: 1, uses: 99, name: 'Chitarra' },
+  palo: { len: 132, mul: 1.3, uses: 5, name: 'Lampione' },
+  cassa: { len: 24, mul: 1, uses: 1, name: 'Cassa' },
 };

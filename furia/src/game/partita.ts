@@ -77,7 +77,7 @@ export class Partita {
   private mostra(ev: Ev[], suoni: boolean) {
     for (const e of ev) {
       this.stage.evento(e); if (this.o.modo === 'demo') continue;
-      if (suoni) suona(e, (i) => this.f.defs[i].elem);
+      if (suoni) suona(e, (i) => this.f.def(i).elem);
       if (e.t === 'ko') { this.conKo = true; this.supKo = !!this.f.s.sup || this.supKo; }
       if (e.t === 'fase') { if (e.f === 'lotta') gong('lotta'); if (e.f === 'entra') { this.ko = -1; this.rec = []; this.conKo = this.supKo = false; } }
       this.hud?.evento(e);
@@ -87,7 +87,7 @@ export class Partita {
   private salta = () => { if (this.rep >= 0 && this.n > 0) this.rep = 9999; };
   private replay() {
     const c = this.clip!, r = this.rep > 56 && this.rep < 100 ? 0.3 : 0.62; this.repT += r;
-    while (this.repT >= 1 && this.rep < c.length) { this.repT -= 1; const q = c[this.rep++]; this.f.s = q.s; for (const e of q.ev) { this.stage.evento(e); if (e.t === 'ko' || e.t === 'hit' || e.t === 'superhit') suona(e, (i) => this.f.defs[i].elem); } }
+    while (this.repT >= 1 && this.rep < c.length) { this.repT -= 1; const q = c[this.rep++]; this.f.s = q.s; for (const e of q.ev) { this.stage.evento(e); if (e.t === 'ko' || e.t === 'hit' || e.t === 'superhit') suona(e, (i) => this.f.def(i).elem); } }
     this.stage.passo(r);
     if (this.rep >= c.length) { this.rep = -1; this.clip = null; this.f.s = this.vera!; this.box.removeEventListener('pointerdown', this.salta); removeEventListener('keydown', this.salta); this.hud!.replay(false); this.stage.zoomSu = this.f.s.win; this.chiude(); }
   }
