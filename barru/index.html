@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0e0c16" />
+    <meta name="description" content="Barrù: un gioco in prima persona nella valle di Pietranera, con missioni, magie disegnate col dito e una storia da ricostruire." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Barrù" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Barrù</title>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Il mondo di gioco"></canvas>
+    <div id="fx" aria-hidden="true"></div>
+    <div id="ui"></div>
+    <div id="apertura" class="carica"><div class="carica-faville" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="carica-centro"><b class="carica-nome">Barrù</b><span class="carica-riga" style="justify-content:center">Accendo le torce</span></div></div>
+    <div class="rotate" role="alert"><div class="rotate-phone" aria-hidden="true"></div><b>Gira il telefono</b><span>Barrù si gioca in orizzontale.</span></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

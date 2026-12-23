@@ -1,0 +1,284 @@
+/* Finestra della stalla: tutto fermo, niente scorre. */
+.stalla-modal {
+  width: min(760px, 100%);
+  height: min(400px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  padding: 8px 12px 10px;
+  gap: 6px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-color: #d8a84a;
+}
+.st-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.st-head h2 {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  font-size: 1.3rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #ffd166;
+}
+.st-close {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+.st-body {
+  display: grid;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.st-left {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+  min-height: 0;
+}
+.st-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--mc) 34%, #17120e), #0e0b12 72%);
+}
+.st-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.st-act {
+  display: grid;
+  gap: 4px;
+}
+.st-go {
+  min-height: 40px;
+  width: 100%;
+}
+.st-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.st-msg {
+  margin: 0;
+  min-height: 1.25em;
+  text-align: center;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  color: #cfe8c0;
+}
+.st-msg.lock {
+  color: #ffb98a;
+}
+.st-right {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+.st-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.st-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 1px;
+  min-width: 0;
+  padding: 4px 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #15111f;
+  color: var(--text);
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.st-card img {
+  width: 100%;
+  height: 66px;
+  object-fit: contain;
+  filter: grayscale(0.85) brightness(0.72);
+}
+.st-card.mia img,
+.st-card.on img {
+  filter: none;
+}
+.st-card b {
+  font-size: 0.72rem;
+  line-height: 1.1;
+  text-align: center;
+  min-height: 2.2em;
+  display: grid;
+  align-items: center;
+}
+.st-card small {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.st-card.mia small {
+  color: #9be28a;
+}
+.st-card.on {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 18%, #15111f);
+  transform: translateY(-2px);
+}
+.st-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  overflow: hidden;
+}
+.st-info h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--mc);
+}
+.st-info h3 small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.st-info p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: #d8cfee;
+}
+.st-info p.st-dote {
+  color: #ffe2a0;
+}
+.st-bars {
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+}
+.st-bar {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.st-bar small {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.st-pips {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+}
+.st-pips i {
+  height: 8px;
+  border-radius: 2px;
+  background: #241c30;
+  border: 1px solid #000;
+}
+.st-pips i.on {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mc) 80%, #fff), var(--mc));
+}
+@media (max-height: 420px) {
+  .stalla-back {
+    padding: 6px;
+  }
+  .st-card img {
+    height: 54px;
+  }
+  .st-info {
+    gap: 3px;
+  }
+  .st-info p {
+    font-size: 0.75rem;
+    line-height: 1.22;
+  }
+}
+@media (max-width: 760px) {
+  .st-body {
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+  }
+  .st-card img {
+    height: 46px;
+  }
+}
+
+/* il tasto della cavalcatura: a sinistra della pozione, lontano dal pollice che combatte */
+.hud-abilities .sella-btn {
+  right: 282px;
+  bottom: 14px;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+.sella-in {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  margin: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, #5a4226, #1c120a 68%, #0a0604);
+  box-shadow: inset 0 0 0 3px var(--mc, #e6b64c), inset 0 0 0 5px #140c06, 0 4px 0 #000a;
+  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+}
+.sella-icon {
+  width: 30px;
+  height: 30px;
+  image-rendering: pixelated;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%23120a06' d='M4 0h2v1h-2z'/%3E%3Cpath fill='%23120a06' d='M3 1h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M4 1h2v1h-2z'/%3E%3Cpath fill='%23120a06' d='M6 1h2v1h-2z'/%3E%3Cpath fill='%23120a06' d='M2 2h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M3 2h5v1h-5z'/%3E%3Cpath fill='%23120a06' d='M8 2h1v1h-1z'/%3E%3Cpath fill='%23120a06' d='M1 3h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M2 3h2v1h-2z'/%3E%3Cpath fill='%23120a06' d='M4 3h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M5 3h4v1h-4z'/%3E%3Cpath fill='%23120a06' d='M9 3h1v1h-1z'/%3E%3Cpath fill='%23120a06' d='M0 4h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M1 4h7v1h-7z'/%3E%3Cpath fill='%23120a06' d='M8 4h2v1h-2z'/%3E%3Cpath fill='%23120a06' d='M0 5h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M1 5h8v1h-8z'/%3E%3Cpath fill='%23120a06' d='M9 5h2v1h-2z'/%3E%3Cpath fill='%23120a06' d='M1 6h4v1h-4z'/%3E%3Cpath fill='%23c98a50' d='M5 6h4v1h-4z'/%3E%3Cpath fill='%23120a06' d='M9 6h2v1h-2z'/%3E%3Cpath fill='%23120a06' d='M4 7h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M5 7h5v1h-5z'/%3E%3Cpath fill='%23120a06' d='M10 7h1v1h-1z'/%3E%3Cpath fill='%23120a06' d='M4 8h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M5 8h5v1h-5z'/%3E%3Cpath fill='%23120a06' d='M10 8h1v1h-1z'/%3E%3Cpath fill='%23120a06' d='M3 9h1v1h-1z'/%3E%3Cpath fill='%23c98a50' d='M4 9h6v1h-6z'/%3E%3Cpath fill='%23120a06' d='M10 9h1v1h-1z'/%3E%3Cpath fill='%23120a06' d='M3 10h1v1h-1z'/%3E%3Cpath fill='%23ffd166' d='M4 10h6v1h-6z'/%3E%3Cpath fill='%23120a06' d='M10 10h1v1h-1z'/%3E%3Cpath fill='%23120a06' d='M3 11h8v1h-8z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.sella-btn.on .sella-in {
+  box-shadow: inset 0 0 0 3px #fff0c8, inset 0 0 0 5px #140c06, 0 4px 0 #000a, 0 0 16px var(--mc, #e6b64c);
+}
+.sella-btn:active .sella-in {
+  transform: scale(0.88);
+}
+.sella-btn .ab-label {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  font-family: var(--pixel);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #ffe9c0;
+  text-shadow: 0 1px 0 #000, 0 0 3px #000;
+}
+/* in sella non si corre a piedi: il tasto Corri si toglie */
+.hud.in-sella .sprint-btn {
+  display: none;
+}
+
+/* schermi stretti: il tasto "usa" sta un dito più su, così non tocca quello della sella */
+@media (orientation: landscape) and (max-height: 420px) and (max-width: 800px) {
+  .hud:has(.sella-btn:not([hidden])) .use-btn {
+    bottom: calc(86px + var(--sab));
+  }
+  .hud:has(.sella-btn:not([hidden])) .hud-hint {
+    bottom: calc(142px + var(--sab));
+  }
+}
