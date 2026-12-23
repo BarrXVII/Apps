@@ -76,6 +76,8 @@ interface Urto {
   contatto?: number;
   /** segue il verso del colpo */
   verso?: boolean;
+  /** comincia questi metri prima del bersaglio, lungo il colpo */
+  prima?: number;
   /** quanto cresce sul colpo finale */
   grande?: number;
   /** tiene anche l'impatto della sua scuola */
@@ -88,11 +90,12 @@ const URTI: Record<string, Urto> = {
   quadrello: { fx: 'impacts/blunt-hit', tinta: 'brace', y: 0.7, cuore: 28, scala: 0.7, fino: 0.4 },
   // il lampo tondo dell'inizio non serve: subito le piume
   alba: { fx: 'holy/feather-burst', scala: 0.6, y: 0.8, tinta: 'oro', fino: 1.1, velocita: 1.5, contatto: -0.26 },
-  seme: { fx: 'nature/thorns', velocita: 1.6, grande: 1.1 },
+  // i rovi spuntano sotto al bersaglio e non oltre: più lunghi sembrerebbero una portata che non c'è
+  seme: { fx: 'nature/thorns', scala: 0.42, velocita: 1.6, grande: 1, verso: true, prima: 0.9 },
   'lama-vento': { fx: 'spawn/poof', scala: 0.45, velocita: 2, contatto: -0.1, grande: 1.5 },
   ingranaggio: { fx: 'impacts/hit-spark', tinta: 'oro', verso: true, y: 0.8, cuore: 20 },
   // il blocco intero non si vede: si parte quando è già in frantumi
-  scheggia: { fx: 'ice/ice-shatter', scala: 0.6, velocita: 1.5, contatto: -0.2 },
+  scheggia: { fx: 'ice/ice-shatter', scala: 0.45, velocita: 1.5, contatto: -0.2 },
   anima: { fx: 'spawn/soul-rise', scala: 0.42, velocita: 2, fino: 1.3 },
   raggio: { fx: 'arcane/mana-burst', scala: 0.5, cuore: 40, y: 0.8, velocita: 1.6, contatto: -0.03 },
   goccia: { fx: 'water/splash', scala: 0.6, velocita: 1.4 },
@@ -117,6 +120,6 @@ export function urta(px: PixFx, e: Tocco, critico: boolean): boolean {
 }
 const suona = (px: PixFx, u: Urto, e: Tocco) =>
   !!px.suona(u.fx, {
-    x: e.x, z: e.z, y: u.y, cuore: u.cuore, tinta: u.tinta, contatto: u.contatto ?? 0, velocita: u.velocita, fino: u.fino, durata: u.durata, strato: 'davanti',
+    x: e.x - e.fx * (u.prima ?? 0), z: e.z - e.fz * (u.prima ?? 0), y: u.y, cuore: u.cuore, tinta: u.tinta, contatto: u.contatto ?? 0, velocita: u.velocita, fino: u.fino, durata: u.durata, strato: 'davanti',
     scala: (u.scala ?? 1) * (e.big ? (u.grande ?? 1.35) : 1), dir: u.verso ? Math.atan2(e.fx, e.fz) : undefined,
   });
