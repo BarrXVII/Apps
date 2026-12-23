@@ -27,7 +27,7 @@ import './pixelfx-terra';
 import { FxMostri } from './fxmostri';
 import { SVELA } from './terreno';
 import { Fendenti, type Taglio, materialePixel } from './fendente';
-import { misuraPixel } from './grana';
+import { aPixel, misuraPixel } from './grana';
 import { mossaInCorso, recita, smetti, sobbalzo, type Mossa } from './recita';
 import { Abilita, type AbilitaHost } from './abilita';
 import { ENTRATA, mosseDi, PARATA, PARATA_PERFETTA, RIALZO } from './mosse';
@@ -2459,8 +2459,10 @@ export class GameView {
     const lume = new THREE.MeshBasicMaterial({ alphaMap: glowTex(), transparent: true, depthWrite: false });
     const scia = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const scheggia = new THREE.MeshStandardMaterial({ flatShading: true });
-    for (const m of [senzaNormali, lume, scia, scheggia]) m.userData.steady = true;
-    metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
+    // la scia che gira attorno ai colpi: stessa forma, ma con la luce a quadretti
+    const sciaPiena = aPixel(new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    for (const m of [senzaNormali, sciaPiena, lume, scia, scheggia]) m.userData.steady = true;
+    metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(gUv, sciaPiena), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
     for (const steady of [true, false])
       for (const m of wm) {
         const c = steady ? m : m.clone();
