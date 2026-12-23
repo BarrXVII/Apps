@@ -1,6 +1,6 @@
 # Furia
 
-Gioco di combattimento 2D in pixel art per browser: 11 lottatori con mosse proprie, 8 arene, da soli, in due sullo stesso dispositivo o online con un amico.
+Gioco di combattimento 2D in pixel art per browser: 16 lottatori con due stili ciascuno, 8 arene che si rompono, storie, squadre 2 contro 2, giganti e un creatore di lottatori. Si gioca da soli, in due sullo stesso dispositivo o online con un amico.
 
 - `npm run dev` avvia, `npm test` prova regole e online, `npm run build` crea `dist/`.
 - `src/game`: regole a passo fisso (60 al secondo) con stato JSON puro, uguale su tutti i dispositivi.

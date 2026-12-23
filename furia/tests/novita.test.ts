@@ -1,3 +1,5 @@
+import { Guida } from '../src/game/tutorial';
+import { sample } from '../src/anim/poses';
 import { describe, expect, it } from 'vitest';
 import { Ai } from '../src/game/ai';
 import { ARENAS, WALL } from '../src/game/arenas';
@@ -109,5 +111,41 @@ describe('ripetibile', () => {
       for (let i = 0; i < 7000; i++) { const a = A.think(F), b = B.think(F); F.step(a, b); if (i % 150 === 0) G.s = JSON.parse(JSON.stringify(cloneState(G.s))); G.step(a, b); }
       expect(G.s).toEqual(F.s);
     }
+  });
+});
+
+describe('animazioni personali', () => {
+  it('colpito, sopra e urlo sono diversi per ogni lottatore, a parità di corpo', () => {
+    for (const [c, t] of [['hitAlto', 8], ['hitGiro', 8], ['hitBasso', 8], ['hitForte', 10], ['sopra', 26], ['urlo', 30]] as const) {
+      const viste = new Set(FIGHTERS.map((f) => JSON.stringify(sample(c, 'striker', t, f.id)))); expect(viste.size, c).toBe(FIGHTERS.length);
+    }
+  });
+});
+describe('fine di una lotta', () => {
+  it('la suprema premuta appena appare FINISCILO parte lo stesso', () => {
+    const F = new Fight({ squadre: [[{ id: 'kael', sk: 0 }], [{ id: 'boro', sk: 0 }]], arena: 'tempio', seed: 4, need: 1, time: 90, armi: false, trappole: false, mods: {} });
+    for (let i = 0; i < 600 && F.s.phase !== 'lotta'; i++) F.step(0, 0);
+    const [a, b] = F.s.f; a.x = -45; b.x = 45; b.hp = 2; b.fuU = 3; F.step(IN.P, 0); for (let i = 0; i < 60 && !F.s.fin; i++) F.step(0, 0);
+    expect(F.s.fin).toBeTruthy(); F.step(IN.X, 0); let go = false; for (let i = 0; i < 120 && !go; i++) { F.step(0, 0); go = !!F.s.fin?.go; } expect(go).toBe(true);
+  });
+});
+describe('tutorial', () => {
+  it('ogni lezione si può finire: nella contromossa il manichino afferra davvero', () => {
+    for (const d of FIGHTERS) {
+      const F = mk('kael', d.id, { training: true }), G = new Guida(false, () => {}); G.i = 5; start(F);
+      for (let i = 0; i < 1500 && G.i === 5; i++) { const ev = F.step(F.s.f[0].st === 'tenuto' && i % 4 < 2 ? IN.P : 0, G.tasti(F)); G.passo(ev, F); }
+      expect(G.i, d.id).toBe(6);
+    }
+  });
+});
+describe('tutorial intero', () => {
+  it('si completa dalla prima all’ultima lezione', () => {
+    const F = mk('kael', 'boro', { training: true, chars: undefined, squadre: [[{ id: 'kael', sk: 0 }], [{ id: 'boro', sk: 1 }]], aiuti: [{ id: 'zaira', sk: 0 }, null] }); let fatto = false; const G = new Guida(false, () => { fatto = true; }); start(F);
+    for (let i = 0; i < 12000 && !fatto; i++) {
+      const [a, b] = F.s.f, d = Math.abs(a.x - b.x), v = b.x > a.x ? IN.R : IN.L, t = i % 40 < 3, vic = d > 105 ? v : 0;
+      const k = [i % 100 < 50 ? IN.R : IN.L, vic || (i % 16 < 3 ? IN.P : 0), vic || (i % 24 < 3 ? IN.K : 0), IN.G, vic || (t ? IN.G | IN.P : 0), a.st === 'tenuto' && i % 4 < 2 ? IN.P : 0, t ? IN.S : 0, t ? IN.A : 0, vic || (t ? IN.X : 0)][G.i];
+      const ev = F.step(k, G.tasti(F)); if (F.o.training) { if (a.en < 100) a.en++; b.hp = Math.max(b.hp, 500); } G.passo(ev, F);
+    }
+    expect(G.i).toBe(8); expect(fatto).toBe(true);
   });
 });

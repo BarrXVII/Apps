@@ -11,7 +11,7 @@ const PASSI: Passo[] = [
   { t: 'Presa', tasti: ['E', 'Presa'], d: 'Lui adesso para sempre. Avvicinati e afferralo: la presa non si può parare.', n: 1, conta: (ev) => ev.filter((e) => e.t === 'lancio' && e.who === 0).length, lui: 'para', dopo: 'Al volo!' },
   { t: 'Contromossa', tasti: ['F', 'Pugno'], d: 'Ora è lui che ti afferra. Appena ti prende, premi Pugno per liberarti.', n: 1, conta: (ev) => ev.filter((e) => e.t === 'libero' && e.who === 0).length, lui: 'fermo', dopo: 'Libero!' },
   { t: 'Magia', tasti: ['H', 'Magia'], d: 'Usa un po’ di energia, la barra sotto la vita. Con Giù ne fai un’altra.', n: 2, conta: (ev) => ev.filter((e) => e.t === 'cast' && e.n === 0 && e.who === 0).length, dopo: 'Che botta!' },
-  { t: 'Aiuto', tasti: ['Q', 'Aiuto'], d: 'Entra un compagno, dà un colpo e se ne va. Poi si ricarica.', n: 1, conta: (ev) => ev.filter((e) => e.t === 'ent' && e.k === 'aiuto' && e.what === 'fine').length, dopo: 'Grazie, amico!' },
+  { t: 'Aiuto', tasti: ['Q', 'Aiuto'], d: 'Entra un compagno, dà un colpo e se ne va. Poi si ricarica.', n: 1, conta: (ev) => ev.filter((e) => e.t === 'ent' && e.k === 'aiuto' && e.what === 'via').length, dopo: 'Grazie, amico!' },
   { t: 'Suprema', tasti: ['T', 'Suprema'], d: 'Quando l’energia è piena, avvicinati e scatena la mossa più forte.', n: 1, conta: (ev) => ev.filter((e) => e.t === 'superend' && e.who === 0).length, dopo: 'Sai tutto!' },
 ];
 export class Guida {
@@ -31,7 +31,7 @@ export class Guida {
     const p = PASSI[this.i], a = F.s.f[0], b = F.s.f[1], d = Math.abs(a.x - b.x), v = a.x < b.x ? IN.L : IN.R; this.k++; if (F.s.phase !== 'lotta' || this.attesa) return 0;
     if (p.lui === 'para') return IN.G;
     if (p.lui === 'attacca') return d > 105 ? v : this.k % 80 < 2 ? IN.P : 0;
-    if (p.t === 'Contromossa') return d > 82 ? v : this.k % 110 < 2 ? IN.G | IN.P : 0;
+    if (p.t === 'Contromossa') return d > 106 ? v : this.k % 110 < 2 ? IN.G | IN.P : 0;
     return 0;
   }
 }

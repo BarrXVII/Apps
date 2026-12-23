@@ -108,3 +108,8 @@ header { display: flex; align-items: center; gap: .6rem; flex: none; margin-bott
 .finisci { top: 4.7rem; font-size: clamp(1.1rem, 3.3vw, 2.6rem); } .finisci small { margin-top: .25rem; font-size: 1.3rem; }
 .nomesup.basso.basso { top: auto; bottom: max(.9rem, env(safe-area-inset-bottom)); left: 0; right: 0; max-width: none; transform: none; text-align: center; white-space: nowrap; font-size: clamp(1rem, 3vw, 2.2rem); } .nomesup.basso small { display: inline; margin-right: .7em; font-size: 1.4rem; }
 .tasti, .base { transition: opacity .15s steps(3); } .scena .tasti, .scena .base { opacity: 0; }
+.fumetto.gg { top: 8.9rem; }
+.guida { top: 4.5rem; width: min(74%, 46rem); padding: .4rem 5.6rem .7rem .9rem; } .guida em { float: right; } .guida span { font-size: 1.15rem; line-height: 1.05; }
+.guida { min-height: 3.4rem; } .guida.fatto button { display: none; }
+.avviso { top: max(.7rem, env(safe-area-inset-top)); bottom: auto; left: auto; right: max(1rem, env(safe-area-inset-right)); transform: translate(0, -260%); max-width: min(56%, 34rem); } .avviso.su { transform: none; }
+.dialogo { overflow: hidden; } .dialogo .battuta { flex-shrink: 0; } .dialogo .attori { min-height: 0; }

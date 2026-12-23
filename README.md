@@ -11,7 +11,7 @@ Le mie app web (PWA), pubblicate insieme su GitHub Pages:
 | Cripta | dungeon 3D con eroi da collezionare in buste di carte | https://barrxvii.github.io/Apps/cripta/ |
 | Avamposto | survival zombie dall'alto: costruisci la base, recluta sopravvissuti, scopri chi comanda i morti | https://barrxvii.github.io/Apps/avamposto/ |
 | Barrù | avventura in prima persona nella valle di Pietranera: storia, missioni e magie disegnate col dito | https://barrxvii.github.io/Apps/barru/ |
-| Furia | combattimento 2D in pixel art: 11 lottatori, 8 arene, da soli o online con un amico | https://barrxvii.github.io/Apps/furia/ |
+| Furia | combattimento 2D in pixel art: 16 lottatori, 8 arene, storie, giganti, da soli o online con un amico | https://barrxvii.github.io/Apps/furia/ |
 
 Ogni app sta nella sua cartella ed è un progetto Vite a sé (`npm ci`, `npm test`, `npm run build`).
 La pubblicazione è in `.github/workflows/pages.yml` e parte a ogni push su `master`.

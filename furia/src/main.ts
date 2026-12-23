@@ -399,8 +399,8 @@ function fumetto(i: number, n: number) {
 }
 function reazioni() {
   const r = document.createElement('div'); r.className = 'reaz'; r.innerHTML = `<button aria-label="Faccine"></button><div class="scelte">${FACCINE.map(([t], i) => `<button data-n="${i}"><span>${t}</span></button>`).join('')}</div>`; r.querySelector('button')!.append(faccina(0, 2)); r.querySelectorAll<HTMLElement>('[data-n]').forEach((b) => b.prepend(faccina(Number(b.dataset.n), 2)));
-  let ult = 0; r.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.n === undefined) { r.classList.toggle('su'); return; } r.classList.remove('su'); if (performance.now() - ult < 1200) return; ult = performance.now(); const n = Number(b.dataset.n); link?.send({ t: 're', n }); fumetto(ospite ? 1 : 0, n); };
-  box.append(r, ...[0, 1].map((i) => Object.assign(document.createElement('div'), { className: `fumetto f${i}` })));
+  let ult = 0; r.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.n === undefined) { P!.stage.menu = r.classList.toggle('su'); return; } r.classList.remove('su'); P!.stage.menu = false; if (performance.now() - ult < 1200) return; ult = performance.now(); const n = Number(b.dataset.n); link?.send({ t: 're', n }); fumetto(ospite ? 1 : 0, n); };
+  box.append(r, ...[0, 1].map((i) => Object.assign(document.createElement('div'), { className: `fumetto f${i} ${P?.o.boss ? 'gg' : ''}` })));
 }
 function lotta(m: Extract<Msg, { t: 'via' }>) {
   inLotta = true; ultimoVia = m; pronto = false; if (lui) lui.p = false; rifai = () => {}; const l = link!, me = ospite ? 1 : 0, chi = lui?.id ?? '';

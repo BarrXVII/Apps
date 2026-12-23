@@ -46,7 +46,7 @@ export class Stage {
   /** quale lottatore è di chi guarda (-1: nessuno) e quanto schermo in alto è già occupato */
   io = 0; cima = 0.18;
   /** quanto scende la scritta al centro, finché c'è */
-  sotto = 0;
+  sotto = 0; menu = false; guida = false;
   /** riquadro dei tasti a schermo (frazioni): le scritte ci girano attorno */
   tasti: number[] | null = null;
   zoomSu = -1; lato = false; fermo = false;
@@ -58,6 +58,7 @@ export class Stage {
     const tutti = [0, 1].flatMap((i) => [...this.f.rose[i].map((_, m) => this.chiE(i, m)), ...(f.o.aiuti?.[i] ? [f.o.aiuti[i]!] : [])]);
     this.coda = [...new Set([...(FX_ARENA[f.o.arena] ?? []), ...tutti.flatMap((q) => FX_DI[q.id] ?? [])])];
     // le stanze oltre la parete e le tavolozze di chi entrerà si preparano mentre i lottatori si presentano
+    for (const i of [0, 1]) this.f.rose[i].forEach((_, m) => this.compiti.push(() => { this.fascia(i, m); }));
     const luci = f.boss ? [1] : [0, 1]; if (!f.boss) this.compiti.push(() => sceneOf(f.o.arena, 1)); for (const z of luci) for (const q of tutti) this.compiti.push(() => { const C = this.corpo(0, q), d = C.d, L = this.aspetto(C, {}); C.j = solve(sample('entra', d.style, 0), d.build); L.j = C.j; if (pittore.stato === 1) pittore.chiedi(9, this, L, C.W, q, 0, 0, -110, 1, sceneOf(f.o.arena, z as 0)); C.P.tavola(L, sceneOf(f.o.arena, z as 0)); });
   }
   private compiti: (() => void)[] = [];
@@ -69,7 +70,7 @@ export class Stage {
   /** ridipinge solo quando cambia la posa (`kp`) o la luce */
   private dipingi(C: Corpo, idx: number, L: Look, cy: number, dir: number, kp: string, lam: number, chi: string, orlo: string) {
     if (C.kp !== kp) {
-      if (!C.kp || pittore.stato !== 1 || L.stone || L.ice) { C.kp = kp; C.att = 0; C.P.posa(L, C.W, C.ox, C.oy, C.ox, cy, dir, this.scene); C.kl = ''; }
+      if (!C.kp || pittore.stato !== 1) { C.kp = kp; C.att = 0; C.P.posa(L, C.W, C.ox, C.oy, C.ox, cy, dir, this.scene); C.kl = ''; }
       else if (!C.att || this.t - C.dal > 30) { C.kp = kp; C.att = pittore.chiedi(idx, this, L, C.W, C.q, C.ox, C.oy, cy, dir, this.scene); this.pitt[idx] = C; C.dal = this.t; }
     }
     const kl = `${kp}|${lam}|${chi}|${orlo}`; if (C.kl !== kl) { C.kl = kl; C.P.finisci(lam, chi, orlo); }
@@ -432,10 +433,11 @@ export class Stage {
     if (s.sup) { if (s.sup.t < 0) { need = 118; mx = s.f[s.sup.own].x; my = 0; } else need = Math.max(need, 190); }
     if (s.fin) { need = s.fin.go ? 158 : 164; mx = (a.x + b.x) / 2 + (this.mano && this.tasti && !s.fin.go ? (this.tasti[0] > 0.4 ? 1 : -1) * this.vw * U * 0.1 : 0); my = Math.min(a.y, b.y) * 0.5; }
     if (s.tr) { need = 170; mx = s.f[s.tr.who].x; }
-    if (s.b && !(s.sup && s.sup.t < 0)) { const v = s.f.filter((q) => q.hp > 0), l = Math.min(...(v.length ? v : s.f).map((q) => q.x)) - 200, r = BX + 210 + (this.mano && this.tasti && this.tasti[0] > 0.4 ? 130 : 0); need = clamp((r - l) / U / asp, 218, 250); mx = r - (need * asp * U) / 2; my = 0; }
+    if (s.b && !(s.sup && s.sup.t < 0)) { const v = s.f.filter((q) => q.hp > 0), l = Math.min(...(v.length ? v : s.f).map((q) => q.x)) - 200, r = BX + 210 + (this.mano && this.tasti && this.tasti[0] > 0.4 ? 175 : 0); need = clamp((r - l) / U / asp, 218, 250); mx = r - (need * asp * U) / 2; my = 0; }
     if (this.zoomSu >= 0) { need = 116; mx = s.f[this.zoomSu].x + (this.lato ? this.cam.h * asp * U * 0.27 : 0); my = s.f[this.zoomSu].y * 0.8; }
     if (s.phase === 'entra' && s.round === 1 && s.pt < 130 && this.zoomSu < 0 && !s.b) { const c0 = s.pt < 62 ? a : b; need = 138; mx = c0.x; }
-    if (this.mano && !s.sup && this.zoomSu < 0 && s.phase === 'lotta' && this.tasti && !s.b && !s.fin && !s.tr) mx += (this.tasti[0] > 0.4 ? 1 : -1) * this.vw * U * 0.13; // i tasti coprono la destra
+    if (this.guida && !s.sup && this.zoomSu < 0) need = Math.max(need, 196); // il riquadro della lezione sta sopra le teste
+    if (this.mano && !s.sup && this.zoomSu < 0 && s.phase === 'lotta' && this.tasti && !s.b && !s.fin && !s.tr) mx += (this.tasti[0] > 0.4 ? 1 : -1) * this.vw * U * (this.guida ? 0.18 : 0.13); // i tasti coprono la destra
     need = clamp(need, 116, s.b ? 250 : 224); const v = (s.sup && s.sup.t < 0) || need > this.cam.h + 6 ? 0.15 : 0.075;
     this.cam.h = lerp(this.cam.h, need, v); this.cam.x = lerp(this.cam.x, mx, v * 1.4); this.cam.y = lerp(this.cam.y, my, v);
   }
@@ -590,7 +592,7 @@ export class Stage {
       b.textContent = g.txt; b.style.cssText = `font-size:${z}px;color:${g.c[0]};text-shadow:${om(g.c[1])}`; q.textContent = g.sub; q.style.cssText = `font-size:${z2}px;text-shadow:${om('#5a4a80')}`; et.style.textAlign = lato < 0 ? 'right' : 'left'; et.style.transformOrigin = lato < 0 ? '100% 50%' : '0 50%'; this.etW = et.offsetWidth; this.etH = et.offsetHeight;
     }
     const w = this.etW, hh = this.etH, hx = f.x + C.j.head.x * f.dir, fuori = g.x ?? (lato > 0 ? Math.max(hx, f.x + 20) : Math.min(hx, f.x - 20));
-    let x = X(fuori) * k + lato * 19 * k - (lato < 0 ? w : 0), y = (Y(g.y ?? f.y + C.j.head.y) - 8 - Math.min(8, g.t)) * k; const alto = H * Math.max(this.cima, this.sotto);
+    let x = X(fuori) * k + lato * 19 * k - (lato < 0 ? w : 0), y = (Y(g.y ?? f.y + C.j.head.y) - 8 - Math.min(8, g.t)) * k; const alto = H * Math.max(this.cima, this.sotto, this.menu ? 0.44 : 0);
     if (x < m || x + w > W - m) { x = clamp(x, m, W - m - w); y -= 24 * k; } // al bordo passa sopra la testa
     y = clamp(y, alto, H * 0.6);
     const T = this.tasti;
@@ -766,10 +768,13 @@ export class Stage {
   private amplificatore(c: Ctx, x: number, y: number, T: Tinta) {
     for (let k = 0; k < 3; k++) { const y0 = y - 38 * (k + 1), p = ((this.t >> 2) + k) % 3; c.fillStyle = '#0e0a16'; c.fillRect(x - 21, y0, 42, 38); c.fillStyle = '#2c1f46'; c.fillRect(x - 19, y0 + 2, 38, 34); c.fillStyle = '#4a3478'; c.fillRect(x - 19, y0 + 2, 38, 2); for (const [r, col] of [[14, '#0e0a16'], [11 + (p ? 1 : 0), T[2]], [7, T[1]], [3 + p, T[0]]] as [number, string][]) for (let q = -r; q <= r; q++) { const w = Math.round(Math.sqrt(r * r - q * q)); c.fillStyle = col; c.fillRect(x - w, y0 + 19 + q, w * 2, 1); } }
   }
+  /** il volto grande è pesante da dipingere: si prepara durante la presentazione */
+  private volti = new Map<string, HTMLCanvasElement>();
+  private fascia(i: number, m: number) { const k = `${i}${m}`; let v = this.volti.get(k); if (!v) this.volti.set(k, (v = ritratto(this.chiE(i, m), 0, 270, 104, 1.4, 'cross', 9, 2, i ? -1 : 1, 10))); return v; }
   /** la fascia col volto prima della suprema */
   private primoPiano(c: Ctx, w: number, h: number, i: 0 | 1, t: number) {
     const d = this.f.def(i), T = ELEM[d.elem], dx = i ? -1 : 1, hh = 104;
-    if (!this.bande || this.bandaDi !== i) { this.bande = ritratto(this.corpi[i].q, 0, 270, hh, 1.4, 'cross', 9, 2, dx, 10); this.bandaDi = i; }
+    if (!this.bande || this.bandaDi !== i) { this.bande = this.fascia(i, this.f.s.f[i].m); this.bandaDi = i; }
     const k = t < 10 ? 1 - (1 - t / 10) ** 3 : t > 46 ? 1 - ((t - 46) / 12) ** 2 : 1, y0 = Math.round(h * 0.5 - hh / 2), off = Math.round((1 - k) * (w + 60)) * -dx;
     if (k <= 0.02) return;
     for (let y = 0; y < hh; y++) { // fascia inclinata con righe di velocità

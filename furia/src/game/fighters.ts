@@ -61,7 +61,7 @@ export const FIGHTERS: FighterDef[] = [
   { id: 'nyx', name: 'Nyx', title: 'Lama d’Ombra', elem: 'ombra', style: 'ombra', build: B(94, 55, 67, 0.8, 13, 16), hp: 880, speed: 5.1, power: 0.92, jump: 16.4,
     p: ['jab', 'elbow', 'backfist'], k: ['lowkick', 'sidekick', 'spinheel'], dp: 'flipkick', dk: 'slide', rp: 'elbow', rk: 'slide', s1: 'passo', s2: 'kunai', supName: 'Mille Lame', win: 'braccia', lancio: 'dietro',
     bio: 'La vedi solo quando è già dietro di te.' },
-  { id: 'boro', name: 'Boro', title: 'Pugno di Montagna', elem: 'pietra', style: 'gigante', build: B(94, 74, 84, 1.45, 25, 18), hp: 1200, speed: 3.1, power: 1.03, jump: 13,
+  { id: 'boro', name: 'Boro', title: 'Pugno di Montagna', elem: 'pietra', style: 'gigante', build: B(94, 74, 84, 1.45, 25, 18), hp: 1140, speed: 3.1, power: 0.99, jump: 13,
     p: ['hook', 'elbow', 'hammer'], k: ['frontkick', 'knee', 'sidekick'], dp: 'uppercut', dk: 'sweep', rp: 'shoulder', rk: 'shoulder', s1: 'spaccaterra', s2: 'pietra', supName: 'Pugno del Titano', win: 'vince', lancio: 'giu',
     bio: 'Lento come una frana. E come una frana, arriva.' },
   { id: 'vesna', name: 'Vesna', title: 'Regina del Gelo', elem: 'ghiaccio', style: 'dama', build: B(98, 56, 68, 0.82, 13, 16), hp: 940, speed: 4.1, power: 1.03, jump: 15.4,
@@ -97,7 +97,7 @@ export const FIGHTERS: FighterDef[] = [
   { id: 'sahir', name: 'Sahir', title: 'Pugno di Sabbia', elem: 'sabbia', style: 'pugile', build: B(94, 64, 73, 1.12, 19, 16.5), hp: 1010, speed: 4.2, power: 0.98, jump: 14.6,
     p: ['jab', 'cross', 'hook'], k: ['knee', 'lowkick', 'roundhouse'], dp: 'uppercut', dk: 'sweep', rp: 'elbow', rk: 'shoulder', s1: 'pugnosabbia', s2: 'miraggio', supName: 'Tempesta del Deserto', win: 'vince', lancio: 'giu',
     bio: 'Colpisci pure: metà delle volte non era lui.' },
-  { id: 'dissa', name: 'Dissa', title: 'Regina del Rumore', elem: 'suono', style: 'rock', build: B(97, 57, 69, 0.9, 14.5, 16.5), hp: 950, speed: 4.4, power: 1.07, jump: 15.6, blade: 'chitarra',
+  { id: 'dissa', name: 'Dissa', title: 'Regina del Rumore', elem: 'suono', style: 'rock', build: B(97, 57, 69, 0.9, 14.5, 16.5), hp: 990, speed: 4.5, power: 1.12, jump: 15.6, blade: 'chitarra',
     p: ['risalita', 'fendente', 'mulinello'], k: ['sidekick', 'frontkick', 'roundhouse'], dp: 'risalita', dk: 'slide', rp: 'mulinello', rk: 'flyknee', s1: 'accordo', s2: 'assolo', supName: 'Ultimo Concerto', win: 'vince', lancio: 'dietro',
     bio: 'Tre accordi, zero pietà. Il volume non si abbassa.' },
   { id: 'ora', name: 'Ora', title: 'Custode del Tempo', elem: 'tempo', style: 'orologio', build: B(100, 57, 70, 0.82, 13.5, 16), hp: 930, speed: 4.2, power: 1.08, jump: 15.8,
@@ -195,7 +195,7 @@ const STILI: Record<FighterId, Stile2> = {
   ora: ['Pendolo', 'Lancetta', 'monaco', ['elbow', 'cross', 'hammer'], ['frontkick', 'spinheel', 'axe'], ['flipkick', 'slide', 'elbow', 'flyknee'], 'rallenta', 'scia', 'Secondo Rubato'],
 };
 /** ritocchi trovati facendo combattere tutti contro tutti */
-const FORZA2: Partial<Record<FighterId, number>> = { toro: 1.2, dissa: 1.12, nyx: 1.07, kael: 1.05, vesna: 0.94, mirta: 0.92, azrak: 0.92, zaira: 1.06, boro: 1.02, ora: 0.94 };
+const FORZA2: Partial<Record<FighterId, number>> = { toro: 1.32, dissa: 1.1, nyx: 1.07, kael: 1.05, vesna: 0.94, mirta: 0.92, azrak: 0.88, zaira: 1.06, boro: 1.0, ora: 0.94 };
 export const nomeStile = (id: FighterId, st: number) => STILI[id][st ? 0 : 1];
 
 // ------------------------------------------------------------------ lottatore creato

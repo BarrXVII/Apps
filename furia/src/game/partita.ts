@@ -25,7 +25,7 @@ export class Partita {
   constructor(cv: HTMLCanvasElement, private box: HTMLElement, public o: Scelte, private fine: (e: Esito) => void, private pausaBtn: () => void = () => {}) {
     this.f = new Fight({ squadre: o.squadre, aiuti: o.aiuti, boss: o.boss, finali: o.modo !== 'demo' && o.modo !== 'allena', arena: o.arena, seed: o.seed, need: o.need, time: o.time, armi: o.armi, trappole: o.trappole, mods: o.mods, training: o.modo === 'allena', hp0: o.hp0, mul1: o.mul1 });
     this.stage = new Stage(cv, this.f, { scossa: o.modo === 'demo' ? 0.4 : sal.scossa, lampi: sal.lampi && o.modo !== 'demo' });
-    this.stage.io = o.modo === 'demo' ? -1 : o.me ?? 0; this.stage.cima = o.guida ? 0.36 : o.boss ? 0.33 : o.nota ? 0.29 : 0.24;
+    this.stage.io = o.modo === 'demo' ? -1 : o.me ?? 0; this.stage.guida = !!o.guida; this.stage.cima = o.guida ? 0.36 : o.boss ? 0.33 : o.nota ? 0.29 : 0.24;
     if (o.modo === 'cpu' || o.modo === 'allena') this.ai[1] = new Ai(1, o.liv ?? 0.5, o.seed);
     if (o.modo === 'demo') this.ai = [new Ai(0, 0.7, o.seed), new Ai(1, 0.7, o.seed + 1)];
     if (o.link) this.roll = new Rollback(this.f, o.me ?? 0, (m) => o.link!.send({ ...m, p: o.gara ?? 0 }));

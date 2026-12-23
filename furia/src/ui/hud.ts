@@ -22,9 +22,11 @@ export class Hud {
   private volto(i: number) {
     const f = this.p.f, d = f.def(i), l = this.q['l' + i], mio = this.p.o.me ?? 0; this.col(l, i === 2 ? ELEM[f.boss!.elem] : ELEM[d.elem]);
     this.q['c' + i].innerHTML = `${d.name}${this.p.o.modo === 'due' ? `<small>G${i + 1}</small>` : i === mio ? '<small>TU</small>' : ''}`; if (i === 2) { this.q['vo2'].remove(); return; }
-    this.q['vo' + i].replaceChildren(viso(this.chiE(i, f.s.f[i].m), 0, 44, 44, i && !f.boss ? -1 : 1)); if (!this.q['sp' + i]) return;
-    const q = f.squadra ? this.chiE(i, 1 - f.s.f[i].m) : this.p.o.aiuti![i]!; this.q['sv' + i].replaceChildren(viso(q, 0, 44, 44, i && !f.boss ? -1 : 1));
+    this.q['vo' + i].replaceChildren(this.faccia('g', this.chiE(i, f.s.f[i].m), i && !f.boss ? -1 : 1)); if (!this.q['sp' + i]) return;
+    const q = f.squadra ? this.chiE(i, 1 - f.s.f[i].m) : this.p.o.aiuti![i]!; this.q['sv' + i].replaceChildren(this.faccia('p', q, i && !f.boss ? -1 : 1));
   }
+  private facce = new Map<string, HTMLCanvasElement>();
+  private faccia(p: string, q: Chi, dir: number) { const k = p + dir + JSON.stringify(q); let v = this.facce.get(k); if (!v) this.facce.set(k, (v = viso(q, 0, 44, 44, dir))); return v; }
   private set(k: string, v: string | number, f: () => void) { if (this.prima[k] !== v) { this.prima[k] = v; f(); } }
   annuncia(t: string, cls = '', n = 80) { const a = this.q.annuncio; a.className = 'annuncio'; void a.offsetWidth; a.innerHTML = t; a.className = 'annuncio su ' + cls; this.avT = n; this.p.stage.sotto = cls === 'poco' || cls === 'via' ? 0.33 : 0.54; }
   /** il nome della mossa appena usata, sotto le barre di chi la fa */
