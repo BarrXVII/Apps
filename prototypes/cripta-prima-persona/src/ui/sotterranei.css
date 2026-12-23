@@ -1,0 +1,114 @@
+/* Il pozzo dei Fondatori: quattro piani affiancati, niente scorre. */
+.sotto-modal {
+  width: min(820px, 100%);
+  height: min(360px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  padding: 8px 12px 12px;
+  gap: 8px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-color: #b8803c;
+}
+.so-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.so-head h2 {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  font-size: 1.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.so-head small {
+  flex: none;
+  color: var(--muted, #b0a08a);
+}
+.so-close {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+.so-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-height: 0;
+}
+.so-card {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  gap: 6px;
+  min-height: 0;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, #1c1610);
+  border-radius: 3px;
+  background: linear-gradient(#0000, color-mix(in srgb, var(--c) 12%, #0000)), #14100d;
+}
+.so-card.chiusa {
+  border-color: #3a332c;
+  background: #100d0b;
+}
+.so-pic {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.so-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.so-sig {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  font-size: 0.72rem;
+  color: #1a120a;
+  background: #e8b060;
+}
+.so-card h3 {
+  margin: 0;
+  text-align: left;
+  font-size: 0.95rem;
+  line-height: 1.15;
+  color: var(--c);
+}
+.so-card.chiusa h3 {
+  color: #9a9080;
+}
+.so-card h3 small {
+  display: block;
+  font-size: 0.7rem;
+  color: #a89a84;
+}
+.so-card p {
+  margin: 0;
+  min-height: 3.7em;
+  font-size: 0.74rem;
+  line-height: 1.22;
+  text-align: left;
+  color: #cfc3ae;
+}
+.so-card .btn {
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 6px;
+}
+@media (max-height: 380px) {
+  .so-card {
+    gap: 4px;
+  }
+}

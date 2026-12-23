@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "lib": ["ES2022", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler",
+    "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "skipLibCheck": true, "noEmit": true, "types": ["../../cripta/node_modules/vite/client"],
+    "paths": { "three": ["../../cripta/node_modules/@types/three"], "three/*": ["../../cripta/node_modules/@types/three/*"], "peerjs": ["../../cripta/node_modules/peerjs"], "vitest": ["../../cripta/node_modules/vitest"] }
+  },
+  "include": ["src"]
+}
