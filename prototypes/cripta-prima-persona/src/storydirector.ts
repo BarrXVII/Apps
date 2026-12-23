@@ -186,8 +186,6 @@ export class StoryDirector {
     const hero = w.hero;
     this.near = null;
     if (hero.dead) return false;
-    // un abitante vicino ha la precedenza (si parla prima)
-    if (this.host.map.npcs.some((n) => Math.hypot(n.x + 0.5 - hero.x, n.y + 0.5 - hero.z) < 2.2)) return false;
     let best: (typeof this.spots)[number] | null = null;
     let bd = 1.7;
     for (const s of this.spots) {
@@ -195,6 +193,8 @@ export class StoryDirector {
       if (d < bd) ((bd = d), (best = s));
     }
     if (!best) return false;
+    // un abitante vicino ha la precedenza, tranne quando il posto serve a una missione
+    if (!conPasso(this.p, (s) => s.k === 'usa' && s.luogo === best!.id).length && this.host.map.npcs.some((n) => Math.hypot(n.x + 0.5 - hero.x, n.y + 0.5 - hero.z) < 2.2)) return false;
     const def = SPOTS.find((s) => s.id === best!.id)!;
     const crypt = best.id === 'fontana' && this.cryptOpen();
     this.near = { id: best.id, name: crypt ? 'Cripta di Pietranera' : def.name, action: crypt ? 'Scendi nella Cripta' : def.action };

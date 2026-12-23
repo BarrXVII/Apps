@@ -199,3 +199,12 @@ body:has(.feni-barra:not([hidden])) .floor-intro { display: none; }
 .hud.barru .hud-banner { white-space: normal !important; width: min(520px, 48vw) !important; text-align: center; font: 700 1.25rem/1.2 Georgia, 'Noto Serif', serif !important; color: #ffe2a0; text-shadow: 0 1px 3px #000, 0 0 10px #000, 0 0 3px #000 !important; }
 .hud.barru .hud-banner.bad { color: #ff9a8a; }
 body:has(.hud-banner.show) .floor-intro { display: none; }
+
+/* con le mani occupate resta solo il lancio, e «Posa» sta accanto al peso */
+.a-carico .hud .hud-abilities > :not(.atk-btn) { visibility: hidden; }
+.a-carico .hud.barru .use-btn { left: auto; right: calc(118px + var(--sar)); bottom: calc(26px + var(--sab)); transform: none; }
+/* avvisi, luogo, comando: tre fasce una sotto l'altra */
+body:has(.hud.barru:not([hidden])):not(:has(.modal-back, .dlg-back, .tq)) .toasts { bottom: auto; top: calc(78px + var(--sat)); }
+.hud.barru ~ * .toast, .toast { font-size: 0.95rem; padding: 7px 14px !important; }
+body:has(.toast:not(.out)) .floor-intro { top: calc(163px + var(--sat)) !important; }
+body:has(.toast:not(.out)) .hud.barru .hud-banner { top: calc(163px + var(--sat)) !important; }

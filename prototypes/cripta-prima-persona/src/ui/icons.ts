@@ -1,5 +1,6 @@
 // Icone in pixel art degli oggetti della bisaccia, disegnate su una griglia 16×16 con luce in alto a
 // sinistra e ombra in basso a destra (lo stesso rilievo del resto del gioco). Una per oggetto, in cache.
+import { GINGILLI } from '../prima/gingilli';
 import { ITEM_BY_ID } from '../game/items';
 
 type Px = (x: number, y: number, c: string) => void;
@@ -91,6 +92,25 @@ function plate(px: Px, food: string, garnish: string) {
 }
 
 const DRAW: Record<string, (px: Px) => void> = {
+  // ── gingilli ──
+  bottone: (px) => { blob(px, [[4, 5, 10], [5, 4, 11], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 4, 11], [11, 5, 10]], '#4a78b0'); for (const [x, y] of [[6, 7], [9, 7], [6, 9], [9, 9]]) px(x, y, '#101828'); },
+  cucchiaio: (px) => { blob(px, [[2, 9, 12], [3, 8, 13], [4, 8, 13], [5, 8, 12], [6, 8, 10]], '#c8d0d8'); for (const [x, y] of [[8, 7], [7, 8], [7, 9], [6, 10], [5, 11], [5, 12], [6, 13], [7, 13]]) px(x, y, '#8a949e'), px(x - 1, y, '#e8eef2'); },
+  dado: (px) => { blob(px, [[3, 3, 12], [4, 3, 12], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 3, 12], [11, 3, 12], [12, 3, 12]], '#efe6d0'); for (const x of [5, 10]) for (const y of [5, 10]) px(x, y, '#2a1a14'); },
+  ditale: (px) => { blob(px, [[3, 6, 9], [4, 5, 10], [5, 5, 10], [6, 4, 11], [7, 4, 11], [8, 4, 11], [9, 4, 11], [10, 3, 12], [11, 3, 12]], '#b8c0c8'); for (const [x, y] of [[6, 6], [8, 6], [7, 8], [9, 8], [6, 9]]) px(x, y, '#5a646e'); },
+  dente: (px) => blob(px, [[3, 4, 11], [4, 3, 12], [5, 3, 12], [6, 3, 12], [7, 4, 11], [8, 4, 11], [9, 4, 6], [10, 4, 6], [11, 5, 6], [9, 9, 11], [10, 9, 11], [11, 9, 10]], '#f6f0e0'),
+  nastro: (px) => { blob(px, [[4, 2, 5], [5, 2, 6], [6, 2, 7], [7, 2, 6], [8, 2, 5]], '#c8323a'); blob(px, [[4, 10, 13], [5, 9, 13], [6, 8, 13], [7, 9, 13], [8, 10, 13]], '#c8323a'); blob(px, [[8, 6, 9], [9, 5, 10], [10, 4, 7], [11, 4, 6], [12, 3, 5]], '#a8222c'); for (let i = 0; i < 4; i++) px(9 + i, 10 + i, '#a8222c'), px(10 + i, 10 + i, '#7a1420'); },
+  pipa: (px) => { blob(px, [[6, 10, 14], [7, 10, 14], [8, 10, 14], [9, 9, 14], [10, 8, 13], [11, 9, 12]], '#ece4d0'); for (let i = 0; i < 8; i++) px(1 + i, 6 + (i >> 1), '#c8bca0'), px(1 + i, 7 + (i >> 1), '#8a7e66'); px(12, 5, '#c8c8c8'); px(13, 3, '#d8d8d8'); },
+  occhiali: (px) => { for (const c of [4, 11]) for (let a = 0; a < 16; a++) px(Math.round(c + Math.cos(a * 0.4) * 2.6), Math.round(8 + Math.sin(a * 0.4) * 2.6), '#c89a3a'); px(7, 7, '#c89a3a'); px(8, 7, '#c89a3a'); px(1, 6, '#8a6420'); px(14, 6, '#8a6420'); },
+  carillon: (px) => { blob(px, [[7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 2, 13], [12, 2, 13]], '#8a4a2a'); for (let x = 4; x < 12; x += 2) px(x, 9, '#ffd166'); blob(px, [[2, 7, 8], [3, 6, 9], [4, 6, 9], [5, 7, 8], [6, 5, 10]], '#f0b8c8'); },
+  soldatino: (px) => { blob(px, [[1, 6, 9], [2, 6, 9], [3, 6, 9]], '#2a2a34'); blob(px, [[4, 6, 9], [5, 6, 9]], '#e8b48a'); blob(px, [[6, 4, 11], [7, 4, 11], [8, 5, 10], [9, 5, 10]], '#c8323a'); blob(px, [[10, 6, 9], [11, 6, 9], [12, 6, 9], [13, 5, 10]], '#3a4a7a'); },
+  medaglione: (px) => { for (let i = 0; i < 5; i++) px(3 + i, 1 + i, '#c89a3a'), px(12 - i, 1 + i, '#c89a3a'); blob(px, [[6, 5, 10], [7, 4, 11], [8, 4, 11], [9, 4, 11], [10, 4, 11], [11, 5, 10], [12, 6, 9]], '#e8b83a'); for (const x of [6, 9]) px(x, 9, '#e8c4a0'), px(x, 8, '#5a3420'); },
+  orologio: (px) => { px(7, 1, '#c89a3a'); px(8, 1, '#c89a3a'); blob(px, [[2, 6, 9], [3, 4, 11], [4, 3, 12], [5, 2, 13], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 3, 12], [11, 4, 11], [12, 6, 9]], '#d8a83a'); blob(px, [[4, 5, 10], [5, 4, 11], [6, 4, 11], [7, 4, 11], [8, 4, 11], [9, 5, 10]], '#f4ecd8'); for (const [x, y] of [[7, 7], [7, 6], [7, 5], [8, 7], [9, 8]]) px(x, y, '#1a1210'); },
+  'corona-latta': (px) => blob(px, [[3, 2, 2], [3, 7, 8], [3, 13, 13], [4, 2, 3], [4, 7, 8], [4, 12, 13], [5, 2, 4], [5, 6, 9], [5, 11, 13], [6, 2, 13], [7, 2, 13], [8, 2, 13], [9, 2, 13], [10, 2, 13], [11, 2, 13]], '#c8c4a8'),
+  uovo: (px) => { blob(px, [[2, 6, 9], [3, 5, 10], [4, 5, 10], [5, 4, 11], [6, 4, 11], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 3, 12], [11, 4, 11], [12, 5, 10]], '#3a7ab8'); for (let x = 4; x < 12; x++) px(x, x % 2 ? 7 : 8, '#ffd166'); },
+  anello: (px) => { for (let a = 0; a < 32; a++) for (const r of [3.6, 4.4]) px(Math.round(7.5 + Math.cos(a / 5) * r), Math.round(9.5 + Math.sin(a / 5) * r), r > 4 ? '#e8b83a' : '#a87a20'); blob(px, [[2, 6, 9], [3, 5, 10], [4, 6, 9]], '#cfefff'); },
+  bustina: (px) => { blob(px, [[3, 4, 11], [4, 4, 11], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 3, 12], [11, 3, 12], [12, 4, 11]], '#cfe4f0'); blob(px, [[7, 4, 11], [8, 4, 11], [9, 4, 11], [10, 4, 11], [11, 4, 11]], '#fbf8f0'); for (let x = 4; x < 12; x++) px(x, 3, '#d8483a'); },
+  piuma: (px) => { blob(px, [[2, 10, 13], [3, 9, 13], [4, 8, 13], [5, 7, 12], [6, 6, 11], [7, 5, 10], [8, 5, 9], [9, 4, 7]], '#ff6fae'); for (let i = 0; i < 10; i++) px(11 - i, 4 + i, '#c83a7a'); },
+
   trota: (px) => fish(px, '#8aa86a', '#6a7a4a', '#d84a4a'),
   carpa: (px) => fish(px, '#c8a04a', '#a8783a'),
   luccio: (px) => fish(px, '#5a7a4a', '#3a5a2a', '#c8d88a'),
@@ -559,7 +579,7 @@ export function itemIcon(id: string): string {
   };
   const gear = ITEM_BY_ID[id]?.gear;
   if (gear) return gearIcon(gear.slot, gear.color, gear.trim, id);
-  (DRAW[id] ?? ((p: Px) => bottle(p, ITEM_BY_ID[id]?.boost?.color ?? '#cccccc', false)))(px);
+  (DRAW[id] ?? DRAW[GINGILLI.find((q) => q.id === id)?.px ?? ''] ?? ((p: Px) => bottle(p, ITEM_BY_ID[id]?.boost?.color ?? '#cccccc', false)))(px);
   const url = cv.toDataURL();
   cache.set(id, url);
   return url;

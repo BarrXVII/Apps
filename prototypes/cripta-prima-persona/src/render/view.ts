@@ -1914,7 +1914,7 @@ export class GameView {
       const hidden = this.behindTower(n.x, 2.5, n.z);
       this.tmp.set(n.x, 2.5, n.z).project(this.camera);
       const off = hidden || this.tmp.z > 1 || Math.abs(this.tmp.x) > 1.1 || Math.abs(this.tmp.y) > 1.1;
-      n.label.hidden = off || (dd > 9 && !n.mark);
+      n.label.hidden = off || (dd > 9 && !n.mark) || (dd > 2.5 && !w.los(w.hero.x, w.hero.z, n.x, n.z));
       if (!n.label.hidden) {
         posaScritta(n.label, (this.tmp.x * 0.5 + 0.5) * W, (-this.tmp.y * 0.5 + 0.5) * H);
         n.label.classList.toggle('far', dd > 4);

@@ -24,7 +24,7 @@ const oggetto = (id: string, k = 1): Voce[] => {
   return o ? [{ id, tipo: 'oggetto', name: o.name, desc: o.desc, price: Math.max(2, Math.round(o.price * k)) }] : [];
 };
 /** Tre gingilli al giorno, sempre gli stessi per quel giorno. */
-const vetrina = (giorno: number) => [0, 1, 2].map((i) => GINGILLI.filter((g) => g.id !== 'farina' && g.id !== 'piuma-rosa')[(giorno * 5 + i * 7) % 15].id);
+const vetrina = (giorno: number) => [0, 1, 2].map((i) => GINGILLI.filter((g) => g.id !== 'bustina' && g.id !== 'piuma-rosa')[(giorno * 5 + i * 7) % 15].id);
 
 export function merce(p: Profile, chi: Persona, giorno = 0, pozioni = p.potions): Voce[] {
   const paga = (v: Voce): Voce => (v.no || v.mia || p.coins >= v.price ? v : { ...v, no: 'Non hai abbastanza monete' });

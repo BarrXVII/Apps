@@ -63,11 +63,14 @@ const seduto = (pensa: string): Scena => ({
 export class Vita {
   readonly carichi: Trasporto;
   private punti: Punto[] = [];
-  private fatto = false;
+  /** il mondo per cui è già tutto al suo posto */
+  private fatto: World | null = null;
   private scorta: Scorta | null = null;
   /** chi è arrivato con te resta lì finché non ti allontani */
   private arrivati = new Map<string, { x: number; z: number; face: number }>();
   private ora: Atto | null = null;
+  /** quanto dista la cosa da toccare */
+  vicinoA = Infinity;
   private t = 0;
   private tick0 = 0;
   // il fenicottero
@@ -135,7 +138,17 @@ export class Vita {
 
   /** Si monta una volta sola, quando il mondo c'è. */
   private monta(w: World) {
-    this.fatto = true;
+    // un mondo nuovo (si rientra dal menù): si sgombra e si rimette tutto
+    if (this.fatto) {
+      this.carichi.svuota();
+      this.punti = [];
+      this.scorta = null;
+      this.arrivati.clear();
+      this.respawn = [];
+      this.voli = [];
+      this.host.view.sparsi.clear();
+    }
+    this.fatto = w;
     const { map, profile: p } = this.host, L = (id: string) => map.landmarks.find((m) => m.id === id)!;
     // carichi sparsi: tre per borgo, accanto alla piazza
     BORGHI.forEach((b, i) => {
@@ -373,9 +386,10 @@ export class Vita {
     return true;
   }
   tick(w: World, dt: number) {
-    if (!this.fatto) this.monta(w);
+    if (this.fatto !== w) this.monta(w);
     this.t += dt;
     const u = w.hero, C = this.carichi;
+    document.body.classList.toggle('a-carico', !!C.mano);
     if (C.mano && w.input.use) (w.input.use = false), C.posa();
     C.passo(w, dt);
     this.accompagna(w, dt);
@@ -395,6 +409,7 @@ export class Vita {
       return false;
     });
     this.ora = null;
+    this.vicinoA = Infinity;
     if (C.mano) this.ora = { label: 'Posa', name: NOME[C.mano.tipo], kind: 'carico', fai: () => C.posa() };
     else if (!u.dead && !u.mount) {
       let bd = 9;
@@ -405,7 +420,8 @@ export class Vita {
         if (a) (bd = d), (this.ora = { ...a, fai: (w) => p.fai(w) });
       }
       const c = C.vicina(w);
-      if (c && Math.hypot(c.x - u.x, c.z - u.z) < bd) this.ora = { label: 'Afferra', name: NOME[c.tipo], kind: 'carico', fai: () => C.prendi(c) };
+      if (c && Math.hypot(c.x - u.x, c.z - u.z) < bd) (bd = Math.hypot(c.x - u.x, c.z - u.z)), this.ora = { label: 'Afferra', name: NOME[c.tipo], kind: 'carico', fai: () => C.prendi(c) };
+      if (this.ora) this.vicinoA = bd;
     }
     if ((this.tick0 -= dt) > 0) return;
     this.tick0 = 0.4;
@@ -499,7 +515,7 @@ export class Vita {
     play('esplosione');
     play('vittoria');
     this.scopri('fenicottero');
-    this.trova('farina', 6);
+    this.trova('bustina', 6);
     this.trova('piuma-rosa');
     const a = armaSegreta('fenicottero');
     if (a && !p.armi.includes(a.id)) setTimeout(() => this.host.arma(a.id), 1600);

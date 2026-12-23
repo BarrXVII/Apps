@@ -3002,7 +3002,7 @@ function terraCarta(): Uint32Array {
     return [n >> 16, (n >> 8) & 255, n & 255];
   });
   for (let y = 0; y < MAP.h; y++)
-    for (let x = 0; x < RIVA_X; x++) {
+    for (let x = 0; x < Math.min(RIVA_X, MAP.w); x++) {
       const i = y * MAP.w + x;
       const gr = MAP.ground[i];
       const r = MAP.region[i];
@@ -3011,8 +3011,8 @@ function terraCarta(): Uint32Array {
       const c = mapPx[i];
       let q = [c & 255, (c >> 8) & 255, (c >> 16) & 255];
       if (via) q = q.map((v) => Math.min(255, v * 1.18 + 14));
-      else q = q.map((v, j) => v * 0.42 + base[r][j] * 0.58);
-      const conf = !via && (x + y) % 5 < 3 && ((x + 1 < RIVA_X && MAP.region[i + 1] !== r) || (y + 1 < MAP.h && MAP.region[i + MAP.w] !== r));
+      else q = q.map((v, j) => v * 0.42 + (base[r]?.[j] ?? v) * 0.58);
+      const conf = !via && (x + y) % 5 < 3 && ((x + 1 < Math.min(RIVA_X, MAP.w) && MAP.region[i + 1] !== r) || (y + 1 < MAP.h && MAP.region[i + MAP.w] !== r));
       if (conf) q = q.map((v) => v * 0.45);
       out[i] = (0xff000000 | (Math.round(q[2]) << 16) | (Math.round(q[1]) << 8) | Math.round(q[0])) >>> 0;
     }
@@ -4869,6 +4869,9 @@ function worldTick(dt: number) {
   // un oggetto (incudine, pozzo, porta…) più vicino del mercante ha la precedenza
   const np = world.nearProp();
   if (np && Math.hypot(np.x - h.x, np.z - h.z) < bd) best = null;
+  // la cosa da toccare per una missione, o un peso più vicino di chi parla, vengono prima
+  if (best && missioni().daUsare().some((id) => { const m = missioni().luogo(id); return m && Math.hypot(m.x - h.x, m.z - h.z) < 1.7; })) best = null;
+  if (best && vita().vicinoA < bd) best = null;
   nearNpc = h.dead || vita().pieneMani ? null : best;
   if (!nearNpc && world.input.use && !world.nearProp() && vita().usa(world)) {
     world.input.use = false;
@@ -4880,7 +4883,7 @@ function worldTick(dt: number) {
     return;
   }
   // il proprio compagno vicino: si accarezza (e si apre la sua finestra)
-  const myPet = !nearNpc && !h.dead && !world.nearProp() ? petNear() : null;
+  const myPet = !nearNpc && !h.dead && !world.nearProp() && !vita().atto && !story.nearSpot() ? petNear() : null;
   nearPet = myPet?.pet?.name ?? null;
   // il portone della Torre dell'Infinito
   if (!nearNpc && world.input.use && !world.nearProp() && towerDoorNear()) {
@@ -6965,6 +6968,8 @@ Object.assign(window, {
     },
     story: { ...story.debug(), use: (id: string) => story.useSpot(id), refresh: () => (story.refreshVillage(), refreshMarks()) },
     scena,
+    meta: (id: string) => questTarget(QUEST_BY_ID[id]),
+    missione: (id: string) => QUEST_BY_ID[id],
     missioni: () => missioni(),
     mondo: () => mondo(),
     isole: () => isole(),
