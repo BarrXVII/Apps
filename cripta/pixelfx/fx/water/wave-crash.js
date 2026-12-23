@@ -105,6 +105,7 @@ export function create(o) {
 
   // the sea it rolls on: a lit line along the surface, dark water under it, glints sliding along
   function sea(p, fade) {
+    return; // (Cripta) seen from above this side-on waterline would be a hard stripe across the grass
     for (let X = -EDGE; X < EDGE; X++) {
       const x = X + 0.5, edge = 1 - smooth(EDGE - 30, EDGE, Math.abs(x)), a = fade * edge;
       if (a <= 0.02) continue;

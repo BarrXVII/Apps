@@ -7,8 +7,8 @@ export const meta = {
   name: "Whirlpool",
   desc: "Seen from above, dark water winds into a vortex: foam arms spiral in, darkening as they're drawn down into a deep eye with a lit far rim, flecks of foam circling in after them.",
   tags: ["water", "whirlpool", "vortex", "maelstrom", "swirl", "top-down", "loop"],
-  size: [128, 84],
-  origin: [64, 42],
+  size: [128, 128],
+  origin: [64, 64],
   duration: 3,
   loop: true,
   fps: 30,
@@ -16,7 +16,7 @@ export const meta = {
   options: { palette: WATER, seed: 5 },
 };
 
-const D = meta.duration, R = 60, SY = 0.76, K = 2.4, EYE = 0.16;
+const D = meta.duration, R = 60, SY = 1, K = 2.4, EYE = 0.16;
 
 // the flow at radius rho (0 eye, 1 rim), angle th: thin streaks of foam laid along a log spiral that turns once a
 // loop (a turning log spiral reads as water drawn inward), dashed and brightest where two sets of streaks cross
@@ -46,9 +46,9 @@ export function draw(p, t, o) {
       return;
     }
     const k = (rho - EYE) / (1 - EYE), fade = 1 - smooth(0.62, 1, k);
-    // dark see-through water, darker toward the eye, a faint sheen mid-way
-    p.blend(x, y, k < 0.25 ? C[0] : C[1], (0.75 - 0.25 * k) * (1 - smooth(0.8, 1, k)));
-    if (k > 0.3 && k < 0.8) p.blend(x, y, C[2], 0.18 * Math.sin(Math.PI * (k - 0.3) / 0.5));
+    // (Cripta) solid dark water, no veil: the rim breaks up pixel by pixel on a 4x4 grid instead of fading
+    const px = Math.floor(x + 64) & 3, py = Math.floor(y + 64) & 3, bay = ([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][py * 4 + px] + 0.5) / 16;
+    if (bay > smooth(0.72, 1, k + 0.05 * Math.sin(th * 5 + 1))) out.c = k + 0.25 * (bay - 0.5) < 0.3 ? C[0] : k + 0.25 * (bay - 0.5) < 0.62 ? C[1] : C[2];
     // the foam ring round the eye
     if (k < 0.035) {
       const g = 0.5 + 0.5 * Math.cos(th * 9 - ph * TAU * 6);

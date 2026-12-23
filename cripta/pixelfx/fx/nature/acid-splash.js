@@ -143,7 +143,8 @@ export function create(o) {
         if (age < 0.5) p.glow(s.x, -1, 5, C[5], 0.3 * (1 - age / 0.5));
       }
       crown(p, true);
-      if (t > HIT && w > 1) {
+      // (Cripta) no side-on pit: seen from above it is a stripe; the pools on the ground are parti/pozza.js
+      if (false && t > HIT && w > 1) {
         // the pit: an etched bowl in the floor, its edge glowing where the acid is still eating, cooling to a burnt lip
         for (let x = Math.floor(-w) - 1; x <= Math.ceil(w) + 1; x++) {
           const dp = depth(x + 0.5);

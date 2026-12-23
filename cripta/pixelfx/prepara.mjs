@@ -131,12 +131,12 @@ function png(w, h, rgb) {
 
 const fatti = [];
 for (const [nome, d] of Object.entries(elenco)) {
-  const mod = await import(`./fx/${d.da ?? nome}.js`), meta = mod.meta, [W, H] = meta.size, [OX, OY] = d.terra ? meta.origin : meta.origin;
+  const mod = await import(`./fx/${d.da ?? nome}.js`), meta = mod.meta, [W, H] = meta.size, [OX, OY0] = meta.origin, OY = OY0 - (d.su ?? 0);
   modo.terra = !!d.conTerra;
   const M = 24, w = W + M * 2, h = H + M * 2, ciclo = !!meta.loop && !d.unaVolta;
   const t0 = d.t0 ?? 0, t1 = Math.min(d.t1 ?? meta.duration, meta.duration), contatto = d.contatto ?? (ciclo ? undefined : mod.act?.hits?.[0]?.t);
   const T = tempi(t0, t1, contatto, d.fps ?? 15, ciclo), strati = d.strati ?? 1;
-  const fx = createFx({ ...mod, meta }, { x: OX, y: OY, ...(d.o ?? {}) });
+  const fx = createFx({ ...mod, meta }, { x: OX, y: OY0, ...(d.o ?? {}) });
   const f = createFrame(w, h, -M, -M), imgs = [];
   let ora = 0;
   for (const t of T) {
