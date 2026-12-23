@@ -2469,8 +2469,10 @@ export class GameView {
     const scheggia = new THREE.MeshStandardMaterial({ flatShading: true });
     // la scia che gira attorno ai colpi: stessa forma, ma con la luce a quadretti
     const sciaPiena = aPixel(new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    // lo scudo di luce della parata: si preparava alla prima parata, nel mezzo della lotta
+    const scudoParata = glowMat(energyTex(), '#ffffff', 0.55, { vertexColors: true });
     for (const m of [senzaNormali, sciaPiena, lume, scia, scheggia]) m.userData.steady = true;
-    metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(gUv, sciaPiena), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
+    metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(gUv, sciaPiena), new THREE.Mesh(guardGeo(), scudoParata), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
     for (const steady of [true, false])
       for (const m of wm) {
         const c = steady ? m : m.clone();
