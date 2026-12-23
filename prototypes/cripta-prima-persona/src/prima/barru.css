@@ -208,3 +208,13 @@ body:has(.hud.barru:not([hidden])):not(:has(.modal-back, .dlg-back, .tq)) .toast
 .hud.barru ~ * .toast, .toast { font-size: 0.95rem; padding: 7px 14px !important; }
 body:has(.toast:not(.out)) .floor-intro { top: calc(163px + var(--sat)) !important; }
 body:has(.toast:not(.out)) .hud.barru .hud-banner { top: calc(163px + var(--sat)) !important; }
+
+/* la barra di un boss o di un nemico col nome: sotto la missione, mai sopra la bussola */
+.boss-bar { top: calc(78px + var(--sat)) !important; }
+.boss-bar .boss-name { font: 700 1rem/1 Georgia, serif !important; }
+.boss-bar .boss-frame, .boss-bar .boss-track { border-radius: 5px; }
+body:has(.boss-bar:not([hidden])) .toasts, body:has(.feni-barra:not([hidden])) .toasts { top: calc(120px + var(--sat)) !important; }
+body:has(.boss-bar:not([hidden])) .floor-intro { display: none; }
+
+/* la direzione e i metri li dà la bussola */
+.quest-pin { display: none !important; }

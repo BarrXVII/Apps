@@ -853,6 +853,8 @@ export class World {
   roamClock: (() => number) | null = null;
   /** Barrù può essere in giro? (no se battuto da meno di un giorno) */
   barruBack: (() => boolean) | null = null;
+  /** l'ultimo boss abbattuto: serve alla scena, che arriva quando è già fuori dall'elenco */
+  caduto: Unit | null = null;
   /** la carovana in viaggio (caravan.ts): cosa si disegna (anche all'amico) */
   car: CarView | null = null;
   /** chi ospita la fa muovere: lo stato intero (lo stesso oggetto di `car`) */
@@ -1756,6 +1758,7 @@ export class World {
     if (u.team === 'mostri' && src?.kind === 'eroe' && src.pteam && this.p2 && src.pteam === this.p2.team) return this.asOwner(src, () => this.kill(u, src));
     u.dead = true;
     u.hp = 0;
+    if (u.boss && u.team === 'mostri') this.caduto = u;
     const color = u.team === 'mostri' ? ENEMY_BY_ID[u.defId]?.color ?? '#fff' : '#9fe7ff';
     this.events.push({ k: 'morte', id: u.id, x: u.x, z: u.z, color, boss: u.boss });
     if (u.defId === BARRU) this.events.push({ k: 'gigante', what: 'caduta', id: u.id, x: u.x, z: u.z, ph: 3 });

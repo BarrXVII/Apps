@@ -4405,15 +4405,15 @@ export class GameView {
     if (v.charge !== undefined && v.charge > 0) {
       v.charge -= dt;
       if (!v.chargeMark) {
-        v.chargeMark = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 16), new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-        v.chargeMark.rotation.x = -Math.PI / 2;
+        v.chargeMark = new THREE.Mesh(discGeo(), glowMat(shockTex(), '#ff4a2a', 0.8));
         this.scene.add(v.chargeMark);
       }
       const k = Math.max(0, v.charge / 0.45);
       v.chargeMark.visible = true;
       v.chargeMark.position.set(u.x, 0.06, u.z);
       // si stringe fino al corpo del mostro: quando si chiude, arriva il colpo
-      v.chargeMark.scale.setScalar(u.scale * (0.9 + k * 0.8));
+      v.chargeMark.scale.setScalar(u.scale * (0.5 + k * 0.75));
+      v.chargeMark.rotation.y = this.time * 3;
       (v.chargeMark.material as THREE.MeshBasicMaterial).opacity = 0.75 - k * 0.45;
       if (!tint) for (const m of rig.mats) {
         m.emissive.set('#ff1a1a');

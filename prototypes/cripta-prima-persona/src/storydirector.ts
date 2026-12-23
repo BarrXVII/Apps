@@ -303,7 +303,7 @@ export class StoryDirector {
     // se è aperta una finestra o si traccia un segno, la scena aspetta il suo momento
     if (this.host.isBusy() || w.hero.dead || w.hero.cast) return;
     this.intro.add(b.id);
-    const s = ingresso(info), chiave = `ingresso:${b.defId}`;
+    const s = ingresso({ ...info, id: b.defId }), chiave = `ingresso:${b.defId}`;
     if (!daVedere(this.p.scene, s, chiave)) return;
     hideBanter();
     scena.parti(s, { rivale: b, fine: () => { segnaVista(this.p, chiave); this.host.save(); } });

@@ -4,15 +4,15 @@ import './carica.css';
 import { h } from './dom';
 
 const CONSIGLI = [
-  'I boss battuti tornano dopo un giorno, un grado più forti e con un bottino migliore.',
-  'Nerina, al pontile a est, ha una barca: ci sono isole che la mappa non segna.',
-  'Alla forgia un’arma sale fino a +5 e prende elementi e gemme.',
-  'Barrù non entra mai nel villaggio. Se la terra trema, guarda dove si alza la nebbia.',
-  'Un compagno al livello massimo si evolve, e il suo dono diventa più forte.',
-  'In due ognuno tiene i propri bauli, compagni e monete.',
-  'Le verdure dell’orto servono per le ricette migliori.',
-  'La capriola fatta all’ultimo istante apre la guardia del nemico.',
-  'Le stagioni cambiano il mondo, e ogni festa ha il suo gioco in piazza.',
+  'Gli armaioli tengono i ferri migliori per chi è salito di livello.',
+  'I gingilli non servono a niente. Per questo c’è chi li compra.',
+  'Un barile si prende con due mani, e si può anche lanciare.',
+  'Prima di disegnare un segno guarda bene chi hai davanti: la mira si aggancia da sola.',
+  'Quando la lenza diventa rossa, lascia andare. Il pesce lo sa.',
+  'Dai belvedere si riprende fiato, e si vede chi eri.',
+  'Le pietre del viaggio cantano quando hanno perso qualcuno.',
+  'La schivata fatta all’ultimo istante apre la guardia del nemico.',
+  'Chi cammina con te si ferma se vede un mostro. Tu no.',
 ];
 let giro = Math.floor(Math.random() * CONSIGLI.length);
 const RUNE = 7;

@@ -847,6 +847,17 @@ const chatCount: Record<string, number> = {};
 let target: { x: number; z: number } | null = null;
 
 /** Centro dei campi di una regione: dove andare per le missioni di caccia. */
+/** sotto il nome di un borgo, chi è adesso */
+const SOTTOTITOLI: Partial<Record<RegionId, string>> = {
+  villaggio: "La città del Re, dove si chiudono le porte",
+  tollo: "Il paese di Barrù",
+  mulini: "La farina di tutta la valle",
+  valchiara: "Quattrocento piatti, nessuna voce",
+  cadelponte: "L’unico passaggio per il nord",
+  santacroce: "Qui i morti non stanno fermi",
+  borgobrace: "Bruciato da fuori verso dentro",
+  fontescura: "Ventidue banchi vuoti",
+};
 function nearestCamp(
   enemies: string[],
   reg: RegionId | undefined,
@@ -1711,14 +1722,18 @@ const bldById = (id: number) => MAP.buildings[id] ?? storyBuilding(MAP, id);
  */
 const bossStaysDown = (b: Building) => !!b.boss && b.boss !== ARES && bossAway(profile, b.boss);
 /** boss delle tane battuti da poco (chi non ha ancora lasciato il suo cucciolo torna subito) */
-const lairsDown = () => bossesAway(profile);
+/** Barrù è uno solo ed è l'eroe: niente boss errante, niente rivincite */
+const SOLO_STORIA: boolean = true;
+const lairsDown = () => [...profile.bosses, BARRU];
 /** rivincite: il grado dei boss e quando possono tornare nelle tane del mondo aperto */
 const rankOpts = { bossRank: (id: string) => bossRankNext(profile, id) };
 function rematchWorld(w: World) {
-  w.bossBack = (id) => !bossAway(profile, id);
+  // qui chi cade resta a terra: la storia non torna indietro
+  w.bossBack = () => false;
   // Barrù, il gigante errante: dove si trova dipende dal tempo del mondo; torna un giorno dopo la vittoria
   w.roamClock = () => worldTempo();
-  w.barruBack = () => !bossAway(profile, BARRU);
+  // il Gigante delle Nebbie non gira per la valle: è chi tiene il martello
+  w.barruBack = () => false;
   // la carovana in viaggio (caravan.ts): la muove chi ospita, l'amico la riceve nello stato
   if (w.open) w.car = w.carSim = newCaravan(MAP, worldTempo());
   return w;
@@ -2827,10 +2842,10 @@ function drawMarkers(
       dot(u.x, u.z, u.boss ? 3 : 1.5, u.boss ? "#ff3030" : "#d04040");
     }
   for (const [id, l] of Object.entries(LAIRS))
-    if (!bossAway(profile, id))
+    if (!profile.bosses.includes(id))
       dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, "#ff3030");
   // Barrù in cammino: un punto color nebbia dove si trova ora
-  if (!bossAway(profile, BARRU)) {
+  if (!SOLO_STORIA && !bossAway(profile, BARRU)) {
     const b = barruAt(MAP, worldTempo());
     dot(b.x, b.z, 4, "#0a0c10");
     dot(b.x, b.z, 3, "#cfd8e3");
@@ -3105,8 +3120,8 @@ function segniMondo(): Segno[] {
     const nome = ENEMY_BY_ID[id]?.name ?? "Boss";
     add({ id, cat: "boss", x, z, nome: nome.split(",")[0], intero: nome, tipo: "Boss", info: rk ? `rivincita ${rankRoman(rk)}` : undefined, colore: "#e23a34", icona: "teschio", forma: "tondo", rango: 4, nomeDa: 1.5, ...extra });
   };
-  for (const [id, l] of Object.entries(LAIRS)) if (!bossAway(profile, id)) boss(id, l.x + 0.5, l.y + 0.5);
-  if (!bossAway(profile, BARRU)) {
+  for (const [id, l] of Object.entries(LAIRS)) if (!profile.bosses.includes(id)) boss(id, l.x + 0.5, l.y + 0.5);
+  if (!SOLO_STORIA && !bossAway(profile, BARRU)) {
     const trail = barruTrail(MAP, worldTempo(), 7, 7);
     const l = trail[trail.length - 1];
     boss(BARRU, l.x, l.z, { nome: "Barrù", tipo: "Boss errante", info: "le orme portano a lui", colore: "#7a88a8", rango: 3.5 });
@@ -3183,7 +3198,7 @@ function apriMappa(from?: string) {
       const h = outHero();
       return { x: h.x, z: h.z, face: h.face };
     },
-    orme: () => (bossAway(profile, BARRU) ? [] : barruTrail(MAP, worldTempo(), 7, 7)),
+    orme: () => (SOLO_STORIA || bossAway(profile, BARRU) ? [] : barruTrail(MAP, worldTempo(), 7, 7)),
     notte: isNight,
     invito: !puo ? undefined : profile.pietre.length > 1 ? "Per viaggiare tocca un avamposto acceso" : "Attiva le pietre degli avamposti per viaggiare",
     viaggia: puo
@@ -4966,9 +4981,9 @@ function worldTick(dt: number) {
         def.name,
         r === "mare"
           ? "Isole e secche, dove la carta è bianca"
-          : def.enemies.length
+          : SOTTOTITOLI[r] ?? (def.enemies.length
           ? `Mostri di livello ${def.tier}${def.tier > profile.fame + 2 ? " · pericoloso!" : ""}`
-          : "Zona sicura",
+          : "Zona sicura"),
       );
     if (!first && !recent) play("arrivo");
   }
@@ -5226,7 +5241,7 @@ function bossWin(e: Extract<GameEvent, { k: "uccisione" }>) {
   }
   const next = Math.min(RANK_MAX, r.v);
   if (r.newBest && r.best) toast(`Nuovo record contro ${name}: ${fmtTime(r.best)}`, 4, "#ffd166");
-  else if (next > rank)
+  else if (next > rank && !SOLO_STORIA)
     // Barrù: l'avviso arriva mentre crolla, prima del suo berretto (che si apre a caduta finita)
     setTimeout(() => toast(e.defId === ARES ? `${name} tornerà più forte: ${rankLabel(next)}` : `Fra un giorno ${name} tornerà più forte: ${rankLabel(next)}`, 4.5, "#ff8a80"), e.defId === BARRU ? 900 : 4200);
 }
@@ -5444,7 +5459,8 @@ function handleEvents(events: GameEvent[]) {
           setTimeout(() => toast(s.n === 1 ? "Al villaggio, nel pozzo dei Fondatori, si è aperta una scala" : `Sotto il villaggio si è aperto un altro piano: ${s.name}`, 6, s.color), 7000);
         }
         setTimeout(() => (hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult"), play("vittoria")), durata(MORTE_BOSS) * 1000 + 300);
-        const caduto = world.units.find((u) => u.boss && u.dead && u.defId === e.defId);
+        const caduto = world.caduto?.defId === e.defId ? world.caduto : null;
+        if (caduto && !world.units.includes(caduto)) world.units.push(caduto);
         if (caduto && !world.hero.dead && !coop) scena.parti(MORTE_BOSS, { rivale: caduto, fine: saveWorld });
         // Barrù crolla piano (5 secondi): il suo premio si apre quando è a terra
         const late = durata(MORTE_BOSS) * 1000 + 400;
