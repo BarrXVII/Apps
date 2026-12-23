@@ -2137,6 +2137,7 @@ export class GameView {
 
 
   /**
+   * Prepara in anticipo i programmi della scheda video: un esemplare minuscolo di ogni mostro,
    * dei fasci di luce e degli effetti viene disegnato per tre fotogrammi e poi tolto.
    * Così il primo incontro con un mostro nuovo o il primo colpo non fanno scattare il gioco.
    * I materiali non si distruggono: i loro programmi restano pronti.
