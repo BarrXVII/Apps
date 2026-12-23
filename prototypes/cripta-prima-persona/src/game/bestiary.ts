@@ -2,7 +2,6 @@
 // lascia. Più ne sconfiggi, più il libro ti racconta (3 gradi di conoscenza). In fondo, le imprese:
 // traguardi che si riscuotono una volta sola con un premio.
 import { TROFEI } from '../prima/trofei';
-import { FISH } from './fish';
 import { BOSSES, ENEMIES, ENEMY_BY_ID, WANDERERS, floorScale, type EnemyDef } from './enemies';
 import { CAVE_BOSSES, LAIRS, REGIONS, type RegionId } from './overworld';
 import { CAVE_POOL } from './interiors';
@@ -87,10 +86,6 @@ export interface Trophy {
   gear?: string;
 }
 
-const totalKills = (p: Profile) => Object.values(p.bestiario).reduce((a, n) => a + n, 0);
-const species = (p: Profile) => BESTIARY.filter((e) => !e.boss && (p.bestiario[e.id] ?? 0) > 0).length;
-const worldSpecies = BESTIARY.filter((e) => !e.boss).length;
-const worldBosses = BESTIARY.filter((e) => e.boss).length;
 
 export const TROPHIES = (): Trophy[] => TROFEI;
 

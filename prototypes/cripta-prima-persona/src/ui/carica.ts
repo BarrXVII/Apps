@@ -36,7 +36,7 @@ export function caricamento(): Caricamento {
     'div',
     { class: 'carica', role: 'progressbar', 'aria-label': 'Caricamento', 'aria-valuemin': '0', 'aria-valuemax': '100' },
     h('div', { class: 'carica-faville', 'aria-hidden': 'true' }, ...Array.from({ length: 12 }, () => h('i', null))),
-    h('div', { class: 'carica-centro' }, h('b', { class: 'carica-nome' }, 'Cripta'), h('div', { class: 'carica-riga' }, voce, perc), h('div', { class: 'carica-barra' }, h('div', { class: 'carica-solco' }, piena), ...rune)),
+    h('div', { class: 'carica-centro' }, h('b', { class: 'carica-nome' }, 'Barrù'), h('div', { class: 'carica-riga' }, voce, perc), h('div', { class: 'carica-barra' }, h('div', { class: 'carica-solco' }, piena), ...rune)),
     h('p', { class: 'carica-consiglio' }, CONSIGLI[giro++ % CONSIGLI.length]),
   );
   document.body.append(el);

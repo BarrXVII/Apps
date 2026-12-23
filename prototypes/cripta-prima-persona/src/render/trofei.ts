@@ -249,7 +249,7 @@ export function salaTrofei(s: SalaData | undefined): THREE.Group {
       B.s(blocco(1.5, 0.12, 0.6, 0.03), LEGNO, 0, 2.17, 0, 0, 0, 0, { f: 'legno' });
       B.m(blocco(0.5, 0.15, 0.03, 0.006), OTTONE, 0, 0.21, 0.37);
       const slots = 21;
-      const mostra = Math.min(slots, n ? Math.max(1, Math.round((n / TROPHIES.length) * slots)) : 0);
+      const mostra = Math.min(slots, n ? Math.max(1, Math.round((n / TROPHIES().length) * slots)) : 0);
       for (let i = 0; i < mostra; i++) {
         const riga = Math.floor(i / 7);
         coppa(B, x - 0.69 + (i % 7) * 0.23, [1.525, 0.985, 0.445][riga], z + (i % 2 ? 0.1 : -0.06), 0.8 + ((i * 5) % 3) * 0.13, ['#ffd24a', '#dfe6ee', '#c98a4a'][riga]);

@@ -182,7 +182,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
   const P = panel(parent, 'Bestiario', 'beast-panel', hooks.onClose);
   const render = () => {
     const seen = BESTIARY.filter((e) => (p.bestiario[e.id] ?? 0) > 0 || (e.boss && p.bosses.includes(e.id))).length;
-    const ready = TROPHIES.filter((t) => !p.trofei.includes(t.id) && t.check(p)[0] >= t.check(p)[1]).length;
+    const ready = TROPHIES().filter((t) => !p.trofei.includes(t.id) && t.check(p)[0] >= t.check(p)[1]).length;
     P.sub.textContent = `${seen}/${BESTIARY.length} scoperti`;
     tabBar(P.tabs, [['mostri', 'Mostri'], ['imprese', ready ? `Imprese (${ready}!)` : 'Imprese']], tab, (k) => ((tab = k as typeof tab), (sel = null), render()));
     P.left.textContent = '';
@@ -226,7 +226,7 @@ export function bestiaryDialog(parent: HTMLElement, p: Profile, hooks: BestiaryH
         e.boss ? rematchLines(p, e.id) : '',
       );
     } else {
-      TROPHIES.forEach((t, i) => {
+      TROPHIES().forEach((t, i) => {
         const [n, goal] = t.check(p);
         const done = p.trofei.includes(t.id);
         const can = !done && n >= goal;

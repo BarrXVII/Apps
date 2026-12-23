@@ -1,4 +1,14 @@
 import { benvenuto, primaSquadra } from "./prima/avvio";
+import { Vita } from "./prima/vita";
+import { Pesca } from "./prima/pesca";
+import { arti } from "./prima/arti";
+import { bottega, taccuino, type Pagina } from "./prima/taccuino";
+import { Cruscotto } from "./prima/cruscotto";
+import { artiDi, dimentica, vigore } from "./prima/albero";
+import { armaDiMissione } from "./prima/armi";
+import { pesca as gingillo } from "./prima/gingilli";
+import { PERSONA } from "./prima/gente";
+import "./prima/barru.css";
 import { occhi } from "./prima/occhi";
 import { segni } from "./prima/segni";
 import { scena } from "./prima/scena";
@@ -17,7 +27,7 @@ import { RIVA_X } from "./game/mare";
 import { Scambio } from "./scambio";
 import { aggiorna, annota, dataDi, giorno, nuove, type Contesto } from "./game/diario";
 import { diarioDialog } from "./ui/diario";
-import { MATS, addMat, isMat, matCount, materialDrops } from "./game/materials";
+import { MATS, addMat, isMat, materialDrops } from "./game/materials";
 import { ENEMY_BY_ID } from "./game/enemies";
 import { mapDialog, type Segno, type Zona } from "./ui/mappa";
 import { lettoDialog, sonno } from "./ui/letto";
@@ -83,8 +93,6 @@ import {
 import { blitMap, mapPixels, type MapBlit } from "./render/overworld";
 import {
   dialogueBox,
-  grimoireDialog,
-  journalDialog,
   shopDialog,
 } from "./ui/rpg";
 import {
@@ -95,7 +103,7 @@ import {
   stock,
   type ShopId,
 } from "./game/shops";
-import { armoryDialog, weaponFoundDialog } from "./ui/armory";
+import { weaponFoundDialog } from "./ui/armory";
 import {
   ARMA_BY_ID,
   bossWeapon,
@@ -126,7 +134,6 @@ import {
   addItem,
   removeItem,
   rollLoot,
-  sortInv,
   newNeeds,
   stashDeposit,
   stashPut,
@@ -134,7 +141,7 @@ import {
   type Loot,
 } from "./game/items";
 import { RESPAWN_SECS, generateInterior } from "./game/interiors";
-import { inventoryDialog, lootDialog, stashDialog } from "./ui/inventory";
+import { lootDialog, stashDialog } from "./ui/inventory";
 import {
   claimDaily,
   equipPiece,
@@ -157,7 +164,6 @@ import { pausaDialog, type VocePausa } from "./ui/pausa";
 import { caricamento, finisceApertura } from "./ui/carica";
 import { h } from "./ui/dom";
 import {
-  GEAR,
   GEAR_BY_ID,
   SLOTS,
   bossGear,
@@ -197,7 +203,6 @@ import { fishValue, fishWindow, rollWeight, reconcileBag, sizeK, type Catch } fr
 import {
   dailyProgress,
   ensureDaily,
-  taskText,
   type DailyEvent,
 } from "./game/daily";
 import { TROPHIES, trophiesReady } from "./game/bestiary";
@@ -208,7 +213,6 @@ import {
   type WeatherKind,
 } from "./render/sky";
 import {
-  bestiaryDialog,
   carpenterDialog,
   catchReveal,
   cookDialog,
@@ -249,7 +253,6 @@ import {
   FESTA_BY_ID,
   SEASONS,
   calendarAt,
-  calendarLine,
   clockPhase,
   dayIndex,
   festaAt,
@@ -393,6 +396,11 @@ const hud = new Hud(ui, {
   bag: () => openInventory(),
 });
 hud.detach();
+const cruscotto = new Cruscotto(ui.querySelector<HTMLElement>(".hud")!, {
+  taccuino: () => apriTaccuino("missioni"),
+  mappa: () => openMap(),
+  pausa: () => pauseMenu(),
+});
 
 // ───────────────────────── storia, legami e scelte ─────────────────────────
 const story = new StoryDirector({
@@ -887,6 +895,8 @@ function livingCamp(q: string, enemies: string[], reg: RegionId | undefined, x: 
 }
 
 function npcPos(id: string) {
+  const via = vitaObj?.posto(id);
+  if (via) return { x: via.x, z: via.z };
   const n = MAP.npcs.find((n) => n.id === id);
   return n ? { x: n.x + 0.5, z: n.y + 0.5 } : null;
 }
@@ -915,7 +925,10 @@ function questTarget(q: QuestDef): { x: number; z: number } | null {
       const s = passoOra(profile, q);
       if (!s) return null;
       if (s.k === "uccidi") return livingCamp(q.id, s.nemici, s.regione, h.x, h.z) ?? nearestCamp(s.nemici, s.regione, h.x, h.z);
-      if (s.k !== "raccogli") return missioni().meta(s);
+      if (s.k !== "raccogli") {
+        const v = vita().meta(s);
+        return v === undefined ? missioni().meta(s) : v;
+      }
       let best: { x: number; z: number } | null = null, bd = Infinity;
       for (const p of world.pickups) {
         const d = (p.x - h.x) ** 2 + (p.z - h.z) ** 2;
@@ -951,7 +964,7 @@ function teamChanged() {
 function teamSlots() {
   return profile.team.map((id) => {
     const o = profile.heroes[id];
-    return makeSlot(id, o.level, o.skin, o.skill, {
+    return makeSlot(id, vigore(profile.fame), o.skin, o.skill, {
       skill2: o.skill2,
       grimoire: profile.grimoire,
       fame: profile.fame,
@@ -1075,6 +1088,7 @@ function startWorld() {
   settleDone(profile);
   const sp = spawnPoint();
   world.restoreTeam(sp.x, sp.z);
+  arti.sapute = artiDi(profile);
   syncPet();
   syncQuestItems();
   world.addWeaponAltars(
@@ -1117,6 +1131,109 @@ function startWorld() {
 /** fuori dalla porta, sulla strada dei Mulini */
 const TOLLO = MAP.landmarks.find((l) => l.id === "tollo")!;
 const RISVEGLIO_A = { x: TOLLO.x + 25, z: TOLLO.y - 7 };
+let vitaObj: Vita | null = null;
+const vita = () =>
+  (vitaObj ??= new Vita({
+    profile, map: MAP, view, ui,
+    world: () => world,
+    luogo: (id) => (MAP.npcs.some((n) => n.id === id) ? npcPos(id) : missioni().luogo(id)),
+    news: questNews,
+    flash: (t, c) => hud.flash(t, c ?? ""),
+    toast,
+    arma: (id) => grantWeapon(ARMA_BY_ID[id]),
+    salva: () => saveWorld(),
+    compagno: () => petChanged(),
+  }));
+let pescaObj: Pesca | null = null;
+const lenza = () =>
+  (pescaObj ??= new Pesca({
+    view, map: MAP, ui,
+    tira: () => {
+      const reg = region ?? regionOf(MAP, world!.hero.x, world!.hero.z), esca = usaEsca(profile), uno = () => rollFish(reg, Math.random);
+      const id = esca.raro ? piuRaro(uno(), uno()) : uno();
+      return { id, kg: rollWeight(id, Math.random), attesa: esca.attesa, esca: esca.esca?.name };
+    },
+    preso: (id, kg) => {
+      const prima = reconcileBag(profile.cesta ?? [], profile.inv);
+      if (!addItem(profile.inv, id, 1)) return null;
+      const primo = !(profile.pesca[id] > 0), recs = (profile.recordPesci ??= {}), record = kg > (recs[id] ?? 0);
+      profile.pesca[id] = (profile.pesca[id] ?? 0) + 1;
+      if (record) recs[id] = kg;
+      profile.cesta = [...prima, { id, kg }];
+      vita().evento("pesca");
+      checkTrophies();
+      saveProfile(profile);
+      return { record, primo };
+    },
+    dillo: (t) => toast(t),
+  }));
+segni.riuscito = () => {
+  profile.stat.segni = (profile.stat.segni ?? 0) + 1;
+  vita().evento("segno");
+};
+segni.vietato = () => (vitaObj?.pieneMani ? "Hai le mani piene" : pescaObj?.attiva ? "Hai in mano la canna" : null);
+
+/** Il Taccuino di Barrù, aperto a una pagina. */
+function apriTaccuino(p: Pagina) {
+  if (!world || !run || modal || paused || scena.attiva) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  taccuino(ui, profile, p, {
+    salva: () => saveProfile(profile),
+    segui: (id) => ((profile.track = id), saveProfile(profile)),
+    mappa: () => setTimeout(() => openMap(), 30),
+    impugna: (id) => equipWeapon("barru", id),
+    cambiata: () => {
+      arti.sapute = artiDi(profile);
+      teamChanged();
+    },
+    usa: (id) => {
+      const w = world!, no = w.itemBlock(id);
+      if (no) return no;
+      if (!removeItem(profile.inv, id, 1)) return "Non ne hai più";
+      w.useItem(id);
+      handleEvents(w.events);
+      return null;
+    },
+    premio: ritiraTrofeo,
+    chiudi: () => {
+      modal = false;
+      saveWorld();
+      setTimeout(showNextWeapon, 200);
+    },
+  });
+}
+/** Il banco di un mercante. */
+function apriBanco(id: string) {
+  if (!world || !run || modal) return;
+  saveWorld();
+  modal = true;
+  freezeInput();
+  hud.hideHint();
+  bottega(ui, profile, PERSONA[id], {
+    giorno: calendarAt(worldTempo()).day,
+    pozioni: () => run!.potions,
+    comprato: (v) => {
+      if (v.tipo === "pozione") run!.potions = Math.min(MAX_POTIONS, run!.potions + 1);
+      if (v.id === "letto") curaMia();
+      vita().evento("compra", v.id);
+      saveWorld();
+    },
+    venduto: (v) => {
+      profile.stat.venduti = (profile.stat.venduti ?? 0) + 1;
+      vita().evento("vendi", v.id);
+      saveProfile(profile);
+    },
+    impugna: (a) => equipWeapon("barru", a),
+    chiudi: () => {
+      modal = false;
+      checkTrophies();
+      saveWorld();
+    },
+  });
+}
 let missioniObj: Missioni | null = null;
 const missioni = () => (missioniObj ??= new Missioni({ profile, map: MAP, view, news: questNews, flash: (s, c) => hud.flash(s, c ?? "") }));
 scena.monta({ view, ui, world: () => world, setModal: (on) => (modal = on), freezeInput });
@@ -1195,11 +1312,11 @@ function applyFame(levels: number) {
     k: "testo",
     x: world.hero.x,
     z: world.hero.z,
-    text: `FAMA ${profile.fame}!`,
+    text: `LIVELLO ${profile.fame}!`,
     color: "#ffd23f",
   });
   hud.flash(
-    `Fama ${profile.fame}! +${levels} punt${levels > 1 ? "i" : "o"} abilità: apri il Grimorio`,
+    `Livello ${profile.fame}! ${levels > 1 ? `${levels} punti` : "Un punto"} per l’Albero, nel Taccuino`,
     "ult",
   );
   play("vittoria");
@@ -1240,13 +1357,18 @@ function openTalk(id: string) {
   if (!world || modal) return;
   if (id === FESTAIOLO) return openFestaiolo();
   if (id === "nerina") return isole().parla();
+  if (PERSONA[id] && !(profile.conosciuti ??= []).includes(id)) {
+    profile.conosciuti.push(id);
+    toast(`${PERSONA[id].name} è nel Taccuino`, 2.6, "#ffe9b0");
+  }
   const dette = parolePasso(profile, id);
   const nuove = onTalk(profile, id);
   hud.hideHint();
   modal = true;
   freezeInput();
   const chi = MAP.npcs.find((n) => n.id === id);
-  occhi.volto = chi ? { x: chi.x + 0.5, z: chi.y + 0.5, y: 1.3 } : null;
+  const chiSta = vitaObj?.posto(id);
+  occhi.volto = chi ? { x: chiSta?.x ?? chi.x + 0.5, z: chiSta?.z ?? chi.y + 0.5, y: 1.3 } : null;
   play("tap");
   if (dette) {
     // il passo di una missione: prima quello che ha da dire, poi si va avanti
@@ -1305,9 +1427,21 @@ function openTalk(id: string) {
           600,
         );
       applyFame(r.levels);
+      const pr = armaDiMissione(q.id);
+      if (pr) setTimeout(() => grantWeapon(ARMA_BY_ID[pr.id]), 1500);
       story.afterTurnIn(q);
       // se c'è il capitolo successivo, il personaggio continua a parlare
       if (npcMark(profile, id) === "!") setTimeout(() => openTalk(id), 450);
+    } else if (c.kind === "banco") setTimeout(() => apriBanco(id), 0);
+    else if (c.kind === "oblio") {
+      const no = dimentica(profile);
+      if (no) toast(no);
+      else {
+        arti.sapute = artiDi(profile);
+        teamChanged();
+        play("altare");
+        hud.flash("L’Albero è di nuovo spoglio: i punti sono tornati", "ult");
+      }
     } else if (c.kind === "grimorio") openGrimoire();
     else if (c.kind === "negozio") openShop(c.shop);
     else if (c.kind === "compagni") openPetMenu();
@@ -2562,111 +2696,12 @@ function openChest(key: string, tier: number, name: string, rich: boolean) {
 }
 
 /** La bisaccia: usa e getta oggetti; il gioco resta fermo mentre è aperta. */
-function openInventory(start: "bag" | "equip" = "bag") {
-  if (!world || !run || modal || paused) return;
-  const r = run;
-  modal = true;
-  freezeInput();
-  hud.hideHint();
-  inventoryDialog(ui, {
-    inv: () => profile.inv,
-    trade: coop ? () => setTimeout(() => scambio().open(), 0) : undefined,
-    mats: () => MATS.filter((m) => matCount(profile, m.id) > 0).map((m) => ({ id: m.id, n: matCount(profile, m.id) })),
-    potions: () => r.potions,
-    maxPotions: MAX_POTIONS,
-    needs: () => world!.needs,
-    use: (id) => {
-      const w = world;
-      if (!w) return "chiuso";
-      if (id === "pozione") {
-        if (coop?.role === "guest") {
-          w.input.potion = true;
-          return null;
-        }
-        return w.usePotion() ? null : "Non serve adesso";
-      }
-      const why = w.itemBlock(id);
-      if (why) return why;
-      if (!removeItem(profile.inv, id, 1)) return "Non ne hai più";
-      // in due chi si è unito manda l'oggetto a chi ospita, che lo applica alla sua squadra
-      if (coop?.role === "guest") {
-        coop.link.send({ t: "usa", id });
-        saveProfile(profile);
-        return null;
-      }
-      w.useItem(id);
-      // gli effetti si vedono subito anche se il gioco è fermo
-      handleEvents(w.events);
-      return null;
-    },
-    drop: (id) => {
-      removeItem(profile.inv, id, 1);
-      saveProfile(profile);
-    },
-    sort: () => sortInv(profile.inv),
-    start,
-    team: () =>
-      profile.team.map((id) => ({
-        id,
-        def: heroById(id),
-        skin: profile.heroes[id].skin,
-        arma: armaKey(profile, profile.heroes[id].arma),
-        worn: Object.fromEntries(
-          SLOTS.map((k) => [k, profile.heroes[id][k]]),
-        ) as Partial<Record<GearSlot, string>>,
-        stats: teamSlots().find((s) => s.def.id === id)?.stats,
-      })),
-    activeHero: () => world?.team[world.active]?.def.id ?? profile.team[0],
-    equip: (heroId, slot, id) => {
-      const err = equipGear(heroId, slot, id);
-      if (!err) handleEvents(world?.events ?? []);
-      return err;
-    },
-    skins: (hid) => {
-      const def = heroById(hid);
-      const own = profile.heroes[hid];
-      return def.skins
-        .filter((sk) => own.skins.includes(sk.id))
-        .map((sk) => ({
-          id: sk.id,
-          name: sk.name,
-          rarity: sk.rarity,
-          isNew: isNewSkin(profile, hid, sk.id),
-        }));
-    },
-    setSkin: (hid, sk) => {
-      profile.heroes[hid].skin = sk;
-      saveProfile(profile);
-      teamChanged();
-    },
-    seenSkins: (hid) => {
-      seenSkins(profile, hid);
-      saveProfile(profile);
-    },
-    showGear: () => profile.mostraArmatura !== false,
-    setShowGear: (on) => {
-      profile.mostraArmatura = on;
-      saveProfile(profile);
-      // solo l'aspetto cambia: le statistiche dei pezzi restano le stesse
-      teamChanged();
-    },
-    onClose: () => {
-      modal = false;
-      saveWorld();
-    },
-  });
+function openInventory(_?: string) {
+  apriTaccuino("zaino");
 }
 
-function openGrimoire() {
-  modal = true;
-  freezeInput();
-  grimoireDialog(ui, profile, {
-    save: () => saveProfile(profile),
-    toast,
-    heroId: world ? world.team[world.active].def.id : undefined,
-    onChange: () => teamChanged(),
-    onClose: () => (modal = false),
-  });
+function openGrimoire(_?: string) {
+  apriTaccuino("albero");
 }
 
 // ───────────────────────── armi ─────────────────────────
@@ -2744,19 +2779,8 @@ function lootChest(idx: number) {
   }
 }
 
-function openArmory() {
-  if (!world || modal || paused) return;
-  modal = true;
-  freezeInput();
-  armoryDialog(ui, profile, {
-    save: () => saveProfile(profile),
-    heroId: world.team[world.active].def.id,
-    onChange: () => teamChanged(),
-    onClose: () => {
-      modal = false;
-      showNextWeapon();
-    },
-  });
+function openArmory(_?: string) {
+  apriTaccuino("armi");
 }
 
 /** Il segno degli avamposti alleati: una tendina verde col bordo scuro e la porta aperta. */
@@ -3219,27 +3243,8 @@ function openMap() {
   apriMappa();
 }
 
-function openJournal() {
-  if (!world || modal || paused) return;
-  modal = true;
-  freezeInput();
-  journalDialog(ui, profile, {
-    map: () => openMap(),
-    track: (id) => {
-      profile.track = id;
-      saveProfile(profile);
-    },
-    grimoire: () => openGrimoire(),
-    armory: () => openArmory(),
-    calendar: () => calendarLine(worldTempo()),
-    secrets: () => setTimeout(() => story.openJournal(), 0),
-    travel: () => setTimeout(() => openTravelBook(), 0),
-    travelNews: nuove(profile),
-    treasure: () => setTimeout(() => mondo().showMaps(), 0),
-    onClose: () => {
-      if (!document.querySelector(".modal.grimoire")) modal = false;
-    },
-  });
+function openJournal(_?: string) {
+  apriTaccuino("missioni");
 }
 
 /** Dove si trova la squadra, detto a parole (per le pagine del diario). */
@@ -3569,11 +3574,16 @@ function villageTick(dt: number) {
       n.y = pl.z - 0.5;
       n.face = pl.face;
     }
+    const via = vitaObj?.posto(pl.id);
+    if (via) {
+      if (n) ((n.x = via.x - 0.5), (n.y = via.z - 0.5), (n.face = via.face));
+      view.placeNpc(pl.id, via.x, via.z, via.face, via.moving, false, false);
+      continue;
+    }
     if (pl.asleep) asleepNow.add(pl.id);
     view.placeNpc(pl.id, pl.x, pl.z, pl.face, pl.moving, pl.asleep, pl.sit);
   }
   // stagione, festa e vigilia: ogni annuncio alla sua ora (chi si è unito aspetta l'ora di chi ospita)
-  if (coop?.role !== "guest" || hostTempo != null) calendarNews(t);
   // campane dell'alba (alle 6), se si è dalle parti del villaggio
   const ph = dayPhase();
   const h = world.hero;
@@ -3609,41 +3619,6 @@ function resetCalendar() {
 }
 
 /** Gli annunci del calendario, ognuno alla sua ora: la stagione all'alba, la festa alle 9, la vigilia la sera. */
-function calendarNews(t: number) {
-  const cal = calendarAt(t);
-  const v = seasonView(t);
-  const hour = dayPhase() * 24;
-  const first = calDay < 0;
-  const newDay = !first && cal.day !== calDay;
-  const from = first ? hour : newDay ? 0 : calHour;
-  calDay = cal.day;
-  calHour = hour;
-  const oggi = festaAt(t);
-  const domani = festaTomorrow(t);
-  const passa = (h: number) => !first && from < h && hour >= h;
-  // il primo momento della nuova stagione: cartiglio, accordo e il paesaggio che comincia a cambiare
-  if (visSeason !== v.season) {
-    if (visSeason) {
-      const n = SEASON_NEWS[v.season];
-      hud.annuncio({ icon: v.season, title: n.arrivo, text: n.porta, color: SEASONS[v.season].color });
-      stacco("stagione");
-      if (settings.vibrate) navigator.vibrate?.(40);
-      if (annota(profile, "stagione", [v.season, String(cal.year)], diaryNow())) diaryWritten();
-    }
-    visSeason = v.season;
-  }
-  const inizio = (f: FestaDef) => hud.annuncio({ icon: "festa", title: f.name, text: `Adesso in piazza, fino a mezzanotte: ${f.desc}`, color: f.color });
-  if (oggi) {
-    if (passa(FESTA_ORA)) {
-      inizio(oggi);
-      stacco("festa");
-      villageBells(5, 0.07);
-    } else if (passa(6.5)) toast(`Oggi a Pietranera: ${oggi.name}! Si comincia alle 9, in piazza`, 5, oggi.color);
-    else if (passa(21) && oggi.id === "lanterne") toast("Fra poco i fuochi d’artificio, sopra la piazza!", 4, oggi.color);
-    else if (first) setTimeout(() => festaAt(worldTempo()) === oggi && (festaNow(worldTempo()) ? inizio(oggi) : toast(`Oggi a Pietranera: ${oggi.name}! Si comincia alle 9, in piazza`, 5, oggi.color)), 2500);
-  }
-  if (domani && (passa(12) || (first && !oggi))) setTimeout(() => toast(`Domani a Pietranera: ${domani.name}, con ${domani.desc}!`, 6, domani.color), first ? 2500 : oggi ? 5000 : 600);
-}
 
 /** Dialogo con la festaiola: il banco della festa e la sfida. */
 function openFestaiolo() {
@@ -3910,29 +3885,23 @@ void FESTA_BY_ID;
 
 function daily(e: DailyEvent) {
   profile.daily = ensureDaily(profile.daily, today(), profile.fame);
-  for (const t of dailyProgress(profile.daily, e)) {
-    hud.flash(`Incarico fatto: ${taskText(t)}. Riscuoti alla bacheca`, "ult");
-    play("campana");
-  }
+  dailyProgress(profile.daily, e);
 }
 
 function checkTrophies() {
   for (const t of trophiesReady(profile)) {
     if (trophySeen.has(t.id)) continue;
     trophySeen.add(t.id);
-    hud.flash(`Impresa: ${t.name}! Riscuotila nel Bestiario (pausa)`, "ult");
+    hud.flash(`Trofeo: ${t.name}! Ritiralo nel Taccuino`, "ult");
     play("trofeo");
   }
 }
 
-function openBestiary() {
-  if (!world || modal) return;
-  saveWorld();
-  modal = true;
-  freezeInput();
-  bestiaryDialog(ui, profile, {
-    claim: (id) => {
-      const t = TROPHIES.find((x) => x.id === id);
+function openBestiary(_?: string) {
+  apriTaccuino("creature");
+}
+function ritiraTrofeo(id: string): string {
+  const t = TROPHIES().find((x) => x.id === id);
       if (!t || profile.trofei.includes(id)) return "";
       const [n, goal] = t.check(profile);
       if (n < goal) return "Non ancora";
@@ -3948,12 +3917,6 @@ function openBestiary() {
       }
       saveProfile(profile);
       return `${t.name}: ${parts.join(", ")}`;
-    },
-    onClose: () => {
-      modal = false;
-      setTimeout(showNextGear, 200);
-    },
-  });
 }
 
 /** La bacheca (in piazza o in municipio): incarichi del giorno, commissioni e taglie. */
@@ -4150,10 +4113,8 @@ function stonesTick() {
       color: "#9ff8ff",
     });
     play("pietra");
-    hud.flash(
-      "Pietra del viaggio attivata: toccala sulla mappa per tornarci",
-      "ult stretto",
-    );
+    hud.flash("L’Arco si accende: sulla mappa puoi tornare qui", "ult stretto");
+    vita().evento("pietra", p.name);
     saveProfile(profile);
   }
 }
@@ -4168,6 +4129,8 @@ function travelTo(x: number, z: number, name: string) {
   if (!world) return;
   const w = world;
   const hero = w.hero;
+  vita().carichi.posa();
+  setTimeout(() => vita().evento("viaggio", name), 2600);
   modal = true;
   freezeInput();
   w.events.push({
@@ -4267,80 +4230,6 @@ const EVENT_NAME = {
   antico: "Mostro antico",
 } as const;
 
-function eventTick(dt: number) {
-  if (!world || outside || coop) return;
-  const w = world;
-  const h = w.hero;
-  if (wevent) {
-    const ev = wevent;
-    if (
-      !ev.cleared &&
-      ev.units.length &&
-      !w.units.some((u) => ev.units.includes(u.id) && !u.dead)
-    ) {
-      ev.cleared = true;
-      ev.until = Math.max(ev.until, clock + 60);
-      if (ev.kind === "carovana") {
-        hud.flash(
-          "Carovana salva! Parla col carovaniere per la ricompensa",
-          "ult",
-        );
-        play("vittoria");
-      } else if (ev.kind === "antico") {
-        hud.flash("Il mostro antico è caduto!", "ult");
-        play("vittoria");
-        const g = !profile.gear.includes("anello-luna")
-          ? GEAR_BY_ID["anello-luna"]
-          : rollGear(
-              REGIONS[ev.region].tier + 2,
-              profile.gear,
-              Math.random,
-              true,
-            );
-        w.coins += 60 + REGIONS[ev.region].tier * 25;
-        finishEvent();
-        setTimeout(() => grantGear(g), 1200);
-      }
-    }
-    if (clock > ev.until) {
-      if (ev.propId !== undefined) {
-        const p = w.props.find((x) => x.id === ev.propId);
-        if (p) w.events.push({ k: "teletrasporto", x: p.x, z: p.z });
-        w.removeProp(ev.propId);
-      }
-      // i mostri rimasti tornano da dove sono venuti
-      for (const u of w.units)
-        if (
-          ev.units.includes(u.id) &&
-          !u.dead &&
-          Math.hypot(u.x - h.x, u.z - h.z) > 14
-        )
-          u.dead = true;
-      if (!ev.cleared && ev.kind !== "misterioso")
-        hud.flash(`${EVENT_NAME[ev.kind]}: troppo tardi…`, "");
-      wevent = null;
-      eventCd = 150 + Math.random() * 150;
-    }
-    return;
-  }
-  eventCd -= dt;
-  const r = region;
-  if (eventCd > 0 || !r || r === "villaggio" || r === "mare" || h.dead) return;
-  // un posto a 10-16 caselle, nella stessa regione, dove si cammina
-  for (let i = 0; i < 24; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const d = 10 + Math.random() * 6;
-    const x = h.x + Math.cos(a) * d;
-    const z = h.z + Math.sin(a) * d;
-    if (x < 3 || z < 3 || x > MAP.w - 3 || z > MAP.h - 3) continue;
-    if (regionOf(MAP, x, z) !== r || !w.walkable(x, z, 0.9)) continue;
-    // gli incontri restano fuori vista dagli avamposti
-    if (piuVicino(x, z).d < 9) continue;
-    spawnEvent(x, z, r);
-    return;
-  }
-  eventCd = 10;
-}
 
 function spawnEvent(x: number, z: number, r: RegionId) {
   if (!world) return;
@@ -4916,6 +4805,7 @@ function worldTick(dt: number) {
   const h = world.hero;
   profile.tempo += dt;
   view.dayPhase = dayPhase();
+  world.needs.hunger = world.needs.thirst = 100;
   villageTick(dt);
   fishHere = false;
   // i bauli si riempiono di nuovo col tempo: si controlla ogni tanto
@@ -4952,6 +4842,17 @@ function worldTick(dt: number) {
     }
     return;
   }
+  arti.passo(world, dt);
+  // la lenza in acqua: il tasto serve solo a lei
+  if (lenza().attiva) {
+    if (world.input.use) (world.input.use = false), lenza().usa();
+    lenza().passo(world, dt);
+    nearNpc = null;
+    nearPet = null;
+    return;
+  }
+  vita().tick(world, dt);
+  if (scena.attiva) return;
   // parlare ha la precedenza sull'oggetto vicino
   let best: string | null = null;
   let bd = 2.2;
@@ -4963,7 +4864,11 @@ function worldTick(dt: number) {
   // un oggetto (incudine, pozzo, porta…) più vicino del mercante ha la precedenza
   const np = world.nearProp();
   if (np && Math.hypot(np.x - h.x, np.z - h.z) < bd) best = null;
-  nearNpc = h.dead ? null : best;
+  nearNpc = h.dead || vita().pieneMani ? null : best;
+  if (!nearNpc && world.input.use && !world.nearProp() && vita().usa(world)) {
+    world.input.use = false;
+    return;
+  }
   if (nearNpc && world.input.use) {
     world.input.use = false;
     openTalk(nearNpc);
@@ -5000,7 +4905,12 @@ function worldTick(dt: number) {
   }
   if (myPet && world.input.use) {
     world.input.use = false;
-    openPetMenu();
+    petPat(world, myPet);
+    patPet(profile);
+    profile.stat.carezze = (profile.stat.carezze ?? 0) + 1;
+    vita().evento("accarezza");
+    play("fischio");
+    saveProfile(profile);
     return;
   }
   fishHere =
@@ -5008,6 +4918,7 @@ function worldTick(dt: number) {
     !nearPet &&
     !h.dead &&
     !world.nearProp() &&
+    !vita().atto &&
     !mondo().act() &&
     !forgia().act() &&
     !isole().act() &&
@@ -5015,7 +4926,7 @@ function worldTick(dt: number) {
     nearWater(h.x, h.z);
   if (fishHere && world.input.use) {
     world.input.use = false;
-    startFishing();
+    lenza().parti(world);
     return;
   }
   if (!outside) missioni().tick(world, dt);
@@ -5057,7 +4968,6 @@ function worldTick(dt: number) {
   pickMusic();
   skyTick();
   stonesTick();
-  eventTick(0.2);
   if ((trophyT += 0.2) > 1) {
     trophyT = 0;
     checkTrophies();
@@ -5071,13 +4981,6 @@ function worldTick(dt: number) {
 }
 
 /** La targhetta della stagione (null in casa, nelle grotte e nella torre). */
-function seasonHud() {
-  if (outside) return null;
-  const t = worldTempo();
-  const id = seasonView(t).season;
-  const n = seasonNote(t);
-  return { id, name: SEASONS[id].name, note: n.text, color: n.festa?.color ?? SEASONS[id].color, festa: !!n.festa && festaAt(t) !== null };
-}
 
 function hudInfo() {
   const q = tracked(profile, profile.track);
@@ -5171,10 +5074,11 @@ function hudInfo() {
     sky: outside
       ? ""
       : `${isNight ? "☾" : "☀"} ${clockText(dayPhase())}${WEATHER_ICON[weather] ? ` ${WEATHER_ICON[weather]}` : ""}`,
-    season: seasonHud(),
+    season: null,
     fish: fishHere,
     mount: outside ? null : cavalli().hud(),
-    act: outside || nearNpc ? null : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act() ?? paese().act() ?? isole().act()),
+    forza: !outside && (lenza().attiva || vita().pieneMani),
+    act: outside || nearNpc ? null : lenza().attiva ? (lenza().azione ? { label: lenza().azione!, name: "Canna", kind: "pesca" } : null) : vita().atto ? vita().atto : towerDoorNear() ? { label: "Entra", name: "Torre dell’Infinito", kind: "torre" } : (mondo().act() ?? forgia().act() ?? paese().act() ?? isole().act()),
   };
 }
 
@@ -5188,18 +5092,18 @@ function defeated() {
     h(
       "div",
       { class: "modal small result", role: "dialog" },
-      h("h2", null, "La squadra è caduta"),
+      h("h2", null, "Barrù è caduto"),
       tower ? h("p", { class: "result-tip" }, `Torre dell’Infinito: sei arrivato al piano ${tower.floor}.`) : null,
       h(
         "p",
         { class: "result-tip" },
-        "Vi risvegliate a Pietranera, nella casa di Mirta. Monete, esperienza e missioni restano vostre.",
+        "Qualcuno ti ha riportato a Tollo. Monete, esperienza e missioni restano tue.",
       ),
       h(
         "p",
         { class: "result-tip" },
         REGIONS[region ?? "prati"].tier > profile.fame + 2
-          ? "Quella zona è ancora troppo forte: sali di fama con le missioni più vicine."
+          ? "Quella zona è ancora troppo dura: sali di livello con le missioni più vicine."
           : "Usa le abilità e bevi una pozione quando la vita è bassa.",
       ),
       h(
@@ -5218,7 +5122,7 @@ function defeated() {
             saveWorld();
           },
         },
-        "Risvegliati al villaggio",
+        "Rialzati",
       ),
     ),
   );
@@ -5233,35 +5137,11 @@ function pauseMenu() {
     paused = false;
     f();
   };
-  const imprese = trophiesReady(profile).length;
   const suono = () => (profile.sound ? "acceso" : "spento");
-  const rich = amici.r.richieste.length;
-  const inDue: VocePausa[] = [{ icona: "👥", nome: "Amici", sotto: rich ? `${rich} da accettare` : "invita e gioca", acceso: rich > 0, fai: via(() => openAmici()) }];
-  if (coop) inDue.push({ icona: "🎴", nome: "Scambia", sotto: `con ${peerName || "l’amico"}`, fai: via(() => scambio().open()) });
-  if (coop && !tower && !guestTower)
-    inDue.push({
-      icona: "⚡",
-      nome: "Duello",
-      sotto: "sfida",
-      fai: via(() => {
-        if (coop?.role === "guest") {
-          coop.link.send({ t: "duello" });
-          toast("Sfida mandata: preparati!");
-          return;
-        }
-        const why = world && p2World() === world ? world.startDuel() : "Per il duello dovete essere nello stesso posto";
-        if (why) toast(why);
-        else coop?.link.send({ t: "avviso", text: `${myName()} ti sfida a duello!` });
-      }),
-    });
   const gruppi: { titolo: string; voci: VocePausa[] }[] = [
     {
-      titolo: "Squadra",
-      voci: [
-        { icona: "⚔", nome: "Armeria", sotto: `${profile.armi.length} armi`, fai: via(() => openArmory()) },
-        { icona: "🛡", nome: "Armature", sotto: `${profile.gear.length} su ${GEAR.length}`, fai: via(() => openGear()) },
-        { icona: "☠", nome: "Bestiario", sotto: imprese ? `${imprese} da ritirare!` : "mostri e imprese", acceso: imprese > 0, fai: via(() => openBestiary()) },
-      ],
+      titolo: "Barrù",
+      voci: [{ icona: "✎", nome: "Taccuino", sotto: "missioni, albero, cataloghi", fai: via(() => apriTaccuino("missioni")) }],
     },
     {
       titolo: "Partita",
@@ -5283,11 +5163,10 @@ function pauseMenu() {
       ],
     },
   ];
-  if (inDue.length) gruppi.push({ titolo: "In due", voci: inDue });
   const piano = tower ?? guestTower;
   if (piano) gruppi.push({ titolo: "Torre", voci: [{ icona: "♜", nome: "Esci", sotto: `dal piano ${piano.floor}`, fai: via(() => (tower ? exitTower() : exitHouse())) }] });
   pausaDialog(ui, {
-    data: calendarLine(worldTempo()),
+    data: `Livello ${profile.fame}`,
     nota: coop ? "In due il mondo va avanti: la tua squadra resta ferma e al riparo finché non riprendi." : undefined,
     gruppi,
     riprendi: via(() => showNextWeapon()),
@@ -5441,6 +5320,7 @@ function caravanShop(to: string, stock: Offer2[], broken: boolean) {
 
 function handleEvents(events: GameEvent[]) {
   if (!world) return;
+  if (vitaObj && !outside) for (const e of events) vitaObj.sente(e, world);
   if (coop) {
     // l'amico è davanti a una porta: chi ospita porta dentro tutti e due
     if (coop.role === "host")
@@ -5523,6 +5403,7 @@ function handleEvents(events: GameEvent[]) {
       // i piatti "di gloria" danno più esperienza dai mostri
       const up = grantXp(profile, e.xp * (1 + xpBonus(world.needs.boosts)));
       profile.bestiario[e.defId] = (profile.bestiario[e.defId] ?? 0) + 1;
+      if (Math.random() < (e.boss || e.elite ? 1 : 0.2)) vita().trova(gingillo(Math.random, e.boss ? 1 : 0));
       forgia().onKill(e);
       paese().onKill(e);
       const atNight = isNight && !outside;
@@ -5578,7 +5459,7 @@ function handleEvents(events: GameEvent[]) {
       if (e.elite) profile.stat.elite = (profile.stat.elite ?? 0) + 1;
       // ogni boss lascia il suo cucciolo, una volta sola (anche a chi lo aveva già battuto prima)
       if (e.boss && !tower && !guestTower) {
-        const cub = giveBossCub(profile, e.defId);
+        const cub = null as ReturnType<typeof giveBossCub>;
         if (cub)
           setTimeout(() => {
             petChanged();
@@ -6814,7 +6695,9 @@ function frame(now: number) {
   lastT = now;
   const live = !!world && !paused && !modal;
   if (world && run && live) {
-    hud.update(dt, world, hudInfo());
+    const info = hudInfo();
+    hud.update(dt, world, info);
+    if (!outside || info.quest) cruscotto.aggiorna(dt, world, profile, info.quest, outside ? null : target);
     segni.aggiorna(dt);
     worldTick(dt);
   } else if (world && run && hostCoop()) profile.tempo += dt; // chi ospita è in un menu: per l'amico il tempo passa lo stesso
@@ -6879,6 +6762,7 @@ function frame(now: number) {
   if (!world && !entrando && screen === "hub" && !modal && now > menuDa + 500 && !document.querySelector(".opening")) view.prepara(MAP, Math.max(5, Math.min(32, dt * 350)));
   // sotto la schermata di caricamento il menu non si vede: niente disegno, tutto il tempo al mondo
   if (entrando && !world) return;
+  view.sparsi.visible = !outside;
   fluido.mostra(world && coop?.role !== "guest" ? Math.max(0, Math.min(1, acc / STEP)) : 1);
   if (world && run) {
     if (occhi.volto && !modal) occhi.volto = null;

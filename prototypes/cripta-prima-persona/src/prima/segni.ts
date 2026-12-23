@@ -4,11 +4,14 @@ import type { World } from '../game/combat';
 import { play } from '../audio';
 import { h } from '../ui/dom';
 import { mani } from './mani';
+import { arti } from './arti';
+import { ARTI } from './albero';
 import { occhi } from './occhi';
 import { FORMA, riconosci, type P, type Segno } from './rune';
 
 const COL: Record<Segno, [string, string]> = {
   linea: ['#fff3d0', '#ffb35a'], cerchio: ['#e8f6ff', '#5ab4ff'], vu: ['#eafff4', '#3fe0b0'], tetto: ['#f4faff', '#9fc0e0'], saetta: ['#fff0ff', '#c46aff'],
+  ...(Object.fromEntries(ARTI.map((a) => [a.segno, ['#ffffff', a.color]])) as Record<'triangolo' | 'spirale' | 'enne' | 'emme' | 'cappio', [string, string]>),
 };
 type Brace = { x: number; y: number; vx: number; vy: number; t: number; max: number; r: number; c: string };
 
@@ -37,12 +40,20 @@ class Segni {
   fermi = false;
   /** segni riusciti, per l'aiuto dei primi minuti e per le prove */
   conta: Record<string, number> = {};
+  /** avvisa quando un segno riesce davvero */
+  riuscito: (s: Segno) => void = () => {};
+  /** perché adesso non si può (mani occupate) */
+  vietato: () => string | null = () => null;
+  private fila = h('div', { class: 'arti-fila', 'aria-hidden': 'true' });
+  private chip: { id: string; el: HTMLElement; cd: HTMLElement }[] = [];
 
   monta(hud: HTMLElement) {
     this.mirino.innerHTML = '<svg viewBox="0 0 100 100"><g fill="none" stroke-linecap="round"><path d="M50 6A44 44 0 0 1 88 28M94 50A44 44 0 0 1 72 88M50 94A44 44 0 0 1 12 72M6 50A44 44 0 0 1 28 12"/><path d="M50 0v13M100 50H87M50 100V87M0 50h13"/></g></svg>';
-    hud.append(this.tela, this.mirino, this.voce);
+    hud.append(this.tela, this.mirino, this.voce, this.fila);
     this.tasto.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      const no = this.vietato();
+      if (no) return this.di(no, '#c8d0d8');
       occhi.alterna();
       play('tap');
     });
@@ -110,10 +121,16 @@ class Segni {
     this.lampo = { p, s, t: 0, x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, r: Math.max(60, Math.min(150, this.misura(p) * 0.72)) };
     // una riga dritta non è un segno: svanisce e basta
     if (s === 'linea') return;
-    if (!s || s === 'tetto') return (this.lampo.s = null), this.di('Segno non riuscito', '#ff9a8a');
+    const arte = s && arti.di(s);
+    if (!s || (!arte && s !== 'cerchio' && s !== 'vu' && s !== 'saetta')) return (this.lampo.s = null), this.di('Segno non riuscito', '#ff9a8a');
     this.conta[s] = (this.conta[s] ?? 0) + 1;
     for (const q of p) this.brace(q[0], q[1], s, s === 'saetta' ? 3 : 1);
     const slot = w.team[w.active];
+    if (arte) {
+      const r = arti.resta(arte.id);
+      if (r > 0) return this.di(`${arte.name}: ancora ${Math.ceil(r)} s`, '#c8d0d8');
+      return this.lancia(s, () => void arti.lancia(w, arte));
+    }
     if (s === 'saetta') {
       if (!w.canUseUlt()) return this.di('La suprema non è ancora carica', '#d8b0ff');
       return this.lancia(s, () => (w.input.ult = true));
@@ -128,6 +145,7 @@ class Segni {
   private lancia(s: Segno, via: () => void) {
     occhi.segni = false;
     mani.traccia(s, COL[s][1], via);
+    this.riuscito(s);
   }
   private di(t: string, c: string) {
     this.voce.textContent = t;
@@ -152,6 +170,7 @@ class Segni {
     // coi segni aperti il mondo rallenta, e riparte appena il segno è fatto
     occhi.tempo += ((occhi.segni ? 0.18 : 1) - occhi.tempo) * Math.min(1, dt * (occhi.segni ? 10 : 14));
     this.punta();
+    if (occhi.segni) this.aggiornaFila();
     occhi.tocca = !!this.dito?.guarda;
     const st = `${occhi.segni}`;
     if (st !== this.stato) {
@@ -159,10 +178,28 @@ class Segni {
       this.tasto.classList.toggle('segna', occhi.segni);
       this.tasto.lastElementChild!.textContent = occhi.segni ? 'Chiudi' : 'Segni';
       this.tasto.parentElement?.parentElement?.classList.toggle('modo-segni', occhi.segni);
+      if (occhi.segni) this.rifaiFila();
     }
     this.disegna(dt);
   }
 
+  /** Le magie dell'albero: una fila in basso, col segno, il nome corto e i secondi che mancano. */
+  private rifaiFila() {
+    this.fila.textContent = '';
+    this.chip = arti.sapute.map((a) => {
+      const ic = h('span', { class: 'arte-ic' }), cd = h('b', { class: 'arte-cd' });
+      ic.innerHTML = iconaSegno(a.segno);
+      const el = h('div', { class: 'arte-chip', style: { '--ac': a.color } }, ic, cd, h('small', null, a.breve));
+      this.fila.append(el);
+      return { id: a.id, el, cd };
+    });
+  }
+  private aggiornaFila() {
+    for (const c of this.chip) {
+      const r = arti.resta(c.id), v = r > 0 ? String(Math.ceil(r)) : '';
+      if (c.cd.textContent !== v) (c.cd.textContent = v), c.el.classList.toggle('riposa', r > 0);
+    }
+  }
   /** Il mirino si stringe sul nemico agganciato finché il segno non è lanciato. */
   private punta() {
     const p = (occhi.segni || mani.occupate) && occhi.mira ? occhi.schermo(occhi.mira) : null;

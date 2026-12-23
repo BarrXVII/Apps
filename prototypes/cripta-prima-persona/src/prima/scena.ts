@@ -26,6 +26,8 @@ interface Opz {
   /** direzione "avanti" se non c'è un rivale */
   asse?: number;
   fine?: () => void;
+  /** qualcosa che l'eroe tiene in mano per tutta la scena */
+  oggetto?: THREE.Object3D;
 }
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const c01 = (k: number) => Math.max(0, Math.min(1, k));
@@ -147,6 +149,7 @@ class Regista {
     }
     mani.posa(null, 0);
     this.togliArma();
+    o.oggetto?.removeFromParent();
     if (this.corpo) this.via.push({ rig: this.corpo.rig, t: 0 }), (this.corpo = null);
     p.view.sfoca(0);
     setMusicDuck(1);
@@ -196,6 +199,9 @@ class Regista {
       const t = q.titolo, box = h('div', { class: 'sc-titolo' }, t.sopra ? h('small', null, t.sopra) : null, h('b', null, t.testo), h('i', { 'aria-hidden': 'true' }), t.sotto ? h('em', null, t.sotto) : null);
       if (t.colore) box.style.setProperty('--tc', t.colore);
       st.testo.append(box);
+    } else if (q.scheda) {
+      const s = q.scheda, box = h('div', { class: 'sc-scheda', style: { '--tc': s.colore } }, h('small', null, s.sopra), h('b', null, s.nome), s.misura ? h('strong', null, s.misura) : null, h('p', null, s.testo), s.sotto ? h('em', null, s.sotto) : null);
+      st.testo.append(box);
     } else if (q.voce) st.testo.append(h('p', { class: 'sc-voce' }, q.voce));
     void w;
   }
@@ -213,6 +219,8 @@ class Regista {
       case 'passo': return play('passo');
       case 'ferro': return play('equip');
       case 'campana': return play('campana');
+      case 'pescato': return play('pescato');
+      case 'festa': return play('vittoria');
       case 'arrivo': return setMusicDuck(1), play('arrivo');
       case 'boss': return play('boss');
       case 'incanto': return play('runa');
@@ -427,6 +435,35 @@ class Regista {
         g(D, 0.4 * giu - 2.95 * su + tr, 0.15 * su);
         if (T) T.rotation.x = 0.2 * giu - 0.5 * su;
         if (vs) (vs.umore = 'sforzo'), (vs.parla = su);
+        break;
+      }
+      case 'mostra-pesce': {
+        // lo alza con due mani davanti al petto, lo guarda, poi lo mostra fiero
+        const su = tra(k, 0.02, 0.14), o = this.opz.oggetto, sob = Math.sin(t * 9) * 0.03 * (1 - tra(k, 0.2, 0.5));
+        B.rotation.set(-0.06 * su + respiro * 0.01, 0, respiro * 0.01);
+        g(A, -0.5 - 0.72 * su + sob, 0.3 * su);
+        g(D, -0.5 - 0.72 * su - sob, -0.3 * su);
+        if (T) T.rotation.set(0.28 * (1 - tra(k, 0.3, 0.42)) - 0.06, 0, 0.07 * Math.sin(t * 1.4));
+        if (vs) vs.umore = 'sorriso';
+        for (const m of rig.mani ?? []) m.visible = false;
+        if (o) {
+          if (o.parent !== rig.root) rig.root.add(o);
+          o.position.set(0, 0.82 + 0.2 * su + respiro * 0.008, 0.5);
+          o.rotation.set(Math.sin(t * 13) * 0.12 * (1 - tra(k, 0.3, 0.7)), 0, sob * 2 + 0.05);
+        }
+        break;
+      }
+      case 'siede': {
+        const giu = tra(k, 0, 0.16) * (1 - tra(k, 0.9, 1));
+        B.position.y = -0.34 * giu;
+        B.rotation.set(-0.08 * giu + respiro * 0.012, 0, 0);
+        g(L, -1.5 * giu, 0.05);
+        g(R, -1.5 * giu, -0.05);
+        g(A, -0.55 * giu, -0.08);
+        g(D, -0.55 * giu, 0.08);
+        if (T) T.rotation.set(-0.1, 0.3 * Math.sin(t * 0.5), 0);
+        if (vs) vs.umore = 'triste';
+        for (const m of rig.mani ?? []) m.visible = false;
         break;
       }
       case 'riprende-fiato': {

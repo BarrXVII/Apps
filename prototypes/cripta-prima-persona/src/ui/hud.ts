@@ -64,6 +64,8 @@ export interface HudInfo {
   pet?: string | null;
   /** azione del mondo aperto senza oggetto (es. "Scava" sul punto di una mappa del tesoro) */
   act?: { label: string; name: string; kind: string } | null;
+  /** le mani sono occupate: conta solo `act` */
+  forza?: boolean;
   /** tasto della cavalcatura (null: non se ne ha, o al chiuso) */
   mount?: { on: boolean; label: string; name: string; color: string } | null;
 }
@@ -915,7 +917,7 @@ export class Hud {
     this.potionBtn.classList.toggle('empty', w.run.potions === 0);
     this.potionBtn.classList.toggle('ready', w.canUsePotion());
     // oggetto vicino: pulsante "usa"
-    const near = w.nearProp();
+    const near = info.forza ? null : w.nearProp();
     if (info.npc) {
       this.useBtn.hidden = false;
       const label = info.useLabel ?? info.npcVerb ?? 'Parla';

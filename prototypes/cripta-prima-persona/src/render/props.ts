@@ -1,4 +1,5 @@
 import { creaFiamma } from './fiamma';
+import { arcoViaggio } from '../prima/modelli';
 import { materialeLiquido } from './acqua';
 import { glowMat as luceMat, runeTex } from './fxtex';
 import * as THREE from 'three';
@@ -803,49 +804,12 @@ export function buildProp(p: Prop): PropView {
       }
       break;
     }
-    case 'pietra': {
-      // pietra del viaggio: un menhir scolpito con rune azzurre, un cristallo che fluttua sopra e un
-      // cerchio di rune incise per terra, da cui sale una polvere di luce
-      v.color = '#8fd8ff';
-      v.mist = '#bdeaff';
-      const rock = std('#6e6a78');
-      const rockD = std('#4e4a58');
-      root.add(mesh(tornito([[0, 0], [0.88, 0], [0.86, 0.07], [0.72, 0.1], [0.7, 0.17], [0, 0.17]], 9), rockD));
-      // obelisco che si stringe, con le fasce scolpite, la punta a piramide e i sassi incastrati alla base
-      root.add(mesh(tornito([[0, 0.12], [0.44, 0.12], [0.42, 0.2], [0.36, 0.24], [0.27, 1.62], [0.32, 1.66], [0.32, 1.76], [0.24, 1.8], [0.0, 2.2]], 4), std('#7e7a8a')));
-      for (const y of [0.42, 1.5]) root.add(mesh(tornito([[0.33 - y * 0.05, y - 0.04], [0.375 - y * 0.055, y - 0.02], [0.375 - y * 0.055, y + 0.02], [0.33 - y * 0.05, y + 0.04]], 4), std('#a09cb0')));
-      for (let i = 0; i < 6; i++) root.add(mesh(masso(i + 14, 0.17, 0.13 + (i % 2) * 0.05, 0.15, 12), i % 2 ? rock : rockD, Math.cos(i * 1.05 + 0.5) * 0.47, 0.2, Math.sin(i * 1.05 + 0.5) * 0.47));
-      for (let i = 0; i < 4; i++) {
-        const r = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.16), glowMat('#8fd8ff'));
-        r.position.set(0, 0.6 + i * 0.25, 0.262 - i * 0.012);
-        r.rotation.x = -0.05;
-        root.add(r);
-        v.glow.push(r);
-      }
-      // cerchio di otto pietre runiche piantate nel terreno, con la runa accesa sul lato rivolto al menhir
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const st = new THREE.Group();
-        st.add(mesh(masso(i + 30, 0.15, 0.09, 0.13, 11), rockD, 0, 0.04, 0));
-        const up = mesh(blocco(0.18, 0.3 + (i % 3) * 0.06, 0.12, 0.03), rock, 0, 0.17, 0);
-        up.rotation.z = ((i % 3) - 1) * 0.08;
-        st.add(up);
-        const rr = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.012), glowMat('#dff4ff'));
-        rr.position.set(0, 0.2, -0.066);
-        st.add(rr);
-        v.glow.push(rr);
-        st.position.set(Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95);
-        st.lookAt(st.position.x * 2, 0, st.position.z * 2);
-        root.add(st);
-      }
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), glowMat('#c8f0ff'));
-      gem.position.set(0, 2.45, 0);
-      gem.scale.y = 1.5;
-      root.add(gem);
-      v.glow.push(gem);
-      v.spin.push(gem);
+    case 'pietra':
+      // pietra del viaggio: un arco di pietra viva con tre gocce di luce che cantano nel mezzo
+      v.color = '#ffb347';
+      v.mist = '#ffe0a0';
+      root.add(arcoViaggio(v.glow, v.spin));
       break;
-    }
     case 'bacheca': {
       // bacheca degli incarichi: due pali, tettoia di tegole, fogli appuntati e una lanterna
       v.color = '#ffd166';

@@ -4,14 +4,12 @@ import { grantHero } from '../game/packs';
 import type { Profile } from '../game/save';
 import { play } from '../audio';
 import { h } from '../ui/dom';
-import { occhi } from './occhi';
 import { iconaSegno } from './segni';
 import type { Segno } from './rune';
 
 export function primaSquadra(p: Profile) {
   if (Object.keys(p.heroes).length) return;
   grantHero(p, 'barru');
-  p.heroes.barru.level = 8;
   p.team = ['barru'];
   p.freePacks = [];
   // si comincia di mattina, col sole
@@ -21,28 +19,7 @@ export function primaSquadra(p: Profile) {
 const VOCI: [Segno, string][] = [['cerchio', 'Prima abilità'], ['vu', 'Seconda abilità'], ['saetta', 'Suprema']];
 let spiegato = false;
 
-/** Tre mostri nella direzione dello sguardo, a qualche passo, e la suprema carica. */
-function prova(w: World) {
-  const u = w.hero;
-  for (const [i, id] of ['scheletro', 'scheletro', 'orco'].entries()) {
-    const a = occhi.yaw + (i - 1) * 0.42, d = i === 2 ? 7.5 : 6.5;
-    const p = w.spotNear(u.x + Math.sin(a) * d, u.z + Math.cos(a) * d);
-    const m = w.spawnAt(id, p.x, p.z, 1);
-    m.awake = true;
-  }
-  for (const s of w.team) s.ult = 100;
-}
-
-export function benvenuto(ui: HTMLElement, w: World) {
-  ui.querySelector('.prima-prova')?.remove();
-  const b = h('button', { class: 'prima-prova', type: 'button' }, 'Prova i segni');
-  b.addEventListener('pointerdown', (e) => e.stopPropagation());
-  b.addEventListener('click', () => {
-    if (w.units.some((u) => u.team !== w.hero.team && u.awake && !u.dead)) return;
-    play('tap');
-    prova(w);
-  });
-  ui.querySelector('.hud')!.append(b);
+export function benvenuto(ui: HTMLElement, _w: World) {
   if (spiegato) return;
   spiegato = true;
   const righe = VOCI.map(([s, t]) => {

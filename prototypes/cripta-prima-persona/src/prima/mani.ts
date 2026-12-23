@@ -8,6 +8,8 @@ import { glowTex } from '../render/fxtex';
 import { Kit, buildWeapon } from '../render/models';
 import { occhi } from './occhi';
 import { FORMA, type P, type Segno } from './rune';
+import { canna, carico } from './modelli';
+import type { Carico } from '../game/quests';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SU = V(0, 1, 0);
@@ -53,6 +55,7 @@ export class Mani {
   private scia: THREE.Mesh;
   private tracce: { a: THREE.Vector3; b: THREE.Vector3; t: number }[] = [];
   private chiave = '';
+  private armaG: THREE.Object3D | null = null;
   private modo: Modo = 'taglio';
   private lungo = 1;
   private prima = 99;
@@ -107,7 +110,8 @@ export class Mani {
     this.nastro.renderOrder = 9;
     // tutto in piccolo e vicino: stessa grandezza a schermo, ma dentro lo spazio libero attorno all'eroe
     this.gruppo.scale.setScalar(0.42);
-    this.gruppo.add(this.destra, this.sinistra, this.bracD, this.bracS, this.palla, this.nucleo, this.scia, this.indice, this.nastro, this.aperta);
+    this.gruppo.add(this.destra, this.sinistra, this.bracD, this.bracS, this.palla, this.nucleo, this.scia, this.indice, this.nastro, this.aperta, this.peso, this.canna.g);
+    this.canna.g.visible = this.peso.visible = false;
   }
 
   /** L'eroe traccia il segno con l'indice; `fine` lancia la magia quando il segno è completo. */
@@ -118,6 +122,34 @@ export class Mani {
   posa(n: string | null, k: number) {
     this.scenaP = n;
     this.scenaK = k;
+  }
+  // ───────── carichi e canna da pesca ─────────
+  private peso = new THREE.Group();
+  private pesoT: Carico | null = null;
+  private pesoK = 0;
+  private pesoSu = true;
+  private lancioT = 9;
+  /** Porta qualcosa con due mani: `k` 0 = l'arma va via, 1 = sollevato davanti al petto. */
+  carica(t: Carico | null, k: number, su = true) {
+    if (t && t !== this.pesoT) {
+      this.svuota(this.peso);
+      this.peso.add(carico(t));
+      this.peso.traverse((o) => ((o.castShadow = false), (o.frustumCulled = false)));
+    }
+    this.pesoT = t;
+    this.pesoK = k;
+    this.pesoSu = su;
+  }
+  lanciato() {
+    this.lancioT = 0;
+  }
+  private canna = canna();
+  /** la canna in mano: gesto (nome e avanzamento), quanto si piega, e se si gira il mulinello */
+  lenza: { gesto: 'fermo' | 'carica' | 'frusta' | 'tira'; k: number; piega: number; gira: boolean } | null = null;
+  /** la punta della canna nel mondo */
+  punta3(v: THREE.Vector3) {
+    this.canna.punta.updateWorldMatrix(true, false);
+    return this.canna.punta.getWorldPosition(v);
   }
   private scenaP: string | null = null;
   private scenaK = 0;
@@ -245,6 +277,7 @@ export class Mani {
     const alta = Math.max(0.2, b.max.y);
     giro.scale.setScalar(Math.min(1, 0.95 / alta));
     this.lungo = Math.min(alta, 0.95);
+    this.armaG = giro;
     this.destra.add(giro, pugno(1));
     this.sinistra.add(palmo());
     this.indice.add(punta());
@@ -389,6 +422,51 @@ export class Mani {
       taglia = via > 0.2 && via < 1;
       scatto = 70;
     }
+    // ── un carico in braccio: prima l'arma va via, poi le due mani lo stringono ai fianchi e lo alzano ──
+    this.lancioT += dt;
+    const pt = this.pesoT, pk = this.pesoK;
+    this.peso.visible = false;
+    if (pt) {
+      const via = this.pesoSu ? clamp(pk / 0.3) : 1, giu = clamp((pk - 0.3) / 0.22), alza = morbido(clamp((pk - 0.52) / 0.48));
+      if (via < 1) P.lerp(V(0.75, -1.35, -0.4), entra(via)), T.lerp(V(0.5, 1, 0.4), via), (S = V(-0.4, -0.8, -0.6)), (scatto = 30);
+      else {
+        const lar = (pt === 'botte' ? 0.43 : pt === 'cassa' ? 0.4 : 0.36) + 0.12 * (1 - giu), y = -1.25 + 0.72 * alza + py * 1.4 + Math.sin(alza * Math.PI) * 0.05, z = -1.02;
+        P.set(lar + px, y, z + 0.06);
+        S.set(-lar + px, y, z + 0.06);
+        nude = true;
+        scatto = 45;
+        this.peso.visible = pk >= 0.52 || !this.pesoSu;
+        this.peso.scale.setScalar(pt === 'botte' ? 1.02 : 1.12);
+        this.peso.position.set(px, y - 0.36, z - 0.04);
+        this.peso.rotation.set(0.1 + py * 0.5, px * 0.6, px * 0.35);
+      }
+    } else if (this.lancioT < 0.42) {
+      // dopo il lancio le due mani restano tese in avanti e poi tornano
+      const k = this.lancioT / 0.42, f = k < 0.3 ? esci(k / 0.3) : 1 - morbido((k - 0.3) / 0.7);
+      P.set(0.25, -0.5 + 0.35 * f, -0.75 - 0.35 * f);
+      S.set(-0.25, -0.5 + 0.35 * f, -0.75 - 0.35 * f);
+      nude = true;
+      scatto = 50;
+    }
+    // ── la canna: carica dietro la spalla, frustata in avanti, poi si aspetta o si tira ──
+    const ln = this.lenza;
+    this.canna.g.visible = !!ln && !pt;
+    if (ln) {
+      const k = ln.k, g = ln.gesto;
+      P.set(0.34 + px * 0.5, -0.4 + py * 0.6, -0.72);
+      T.set(-0.12, 0.72, -0.8);
+      S = V(-0.02, -0.52 + py * 0.6, -0.6);
+      if (g === 'carica') P.lerp(V(0.5, -0.12, -0.42), esci(k)), T.lerp(V(0.35, 0.9, 0.55), esci(k)), (S = V(-0.3, -0.45, -0.62));
+      else if (g === 'frusta') {
+        const f = esci(clamp(k * 1.6));
+        P.lerpVectors(V(0.5, -0.12, -0.42), V(0.3, -0.34, -0.86), f);
+        T.lerpVectors(V(0.35, 0.9, 0.55), V(-0.1, 0.35, -1), f);
+        scatto = 60;
+      } else if (g === 'tira') P.add(V(-0.03 + Math.sin(t * 29) * 0.006 * ln.piega, 0.1 * ln.piega, 0.12 * ln.piega)), T.lerp(V(-0.05, 1, -0.32), 0.75 * ln.piega);
+      if (ln.gira) S.add(V(Math.cos(t * 15) * 0.035, Math.sin(t * 15) * 0.045, 0)), (this.canna.mulinello.rotation.x = t * 15);
+      this.canna.piega(ln.piega * 0.55 + (g === 'carica' ? 0.12 : g === 'frusta' ? -0.25 * Math.sin(clamp(k) * Math.PI) : 0), Math.sin(t * 9) * 0.05 * ln.piega);
+      luce = 0;
+    }
     this.aperta.visible = nude;
     this.destra.visible = !nude;
 
@@ -398,6 +476,8 @@ export class Mani {
     this.posS.lerp(S, m);
     this.destra.position.copy(this.pos);
     this.destra.quaternion.setFromUnitVectors(SU, this.punta);
+    if (this.armaG) this.armaG.visible = !ln;
+    if (ln) this.canna.g.position.copy(this.destra.position), this.canna.g.quaternion.copy(this.destra.quaternion);
     this.indice.visible = this.scrive;
     this.sinistra.visible = !this.scrive;
     const gomito = V(-0.6, -1.05, 0.1);
@@ -419,10 +499,15 @@ export class Mani {
       this.sinistra.rotation.set(g, -0.25 + Math.sin(sk * 5) * 0.2, 0.18);
       this.aperta.rotation.set(g, 0.25 - Math.sin(sk * 5) * 0.2, -0.18);
       this.aperta.position.copy(this.pos);
+      if (pt || this.lancioT < 0.42) {
+        // i palmi stringono i fianchi del carico
+        this.sinistra.rotation.set(0.5, -0.5, -1.25);
+        this.aperta.rotation.set(0.5, 0.5, 1.25);
+      }
     }
     this.braccio(this.bracD, this.pos, V(0.62, -0.95, 0.1));
-    this.braccio(this.bracS, polso, nude ? V(-0.4, -1.3, -0.3) : gomito);
-    if (nude) this.braccio(this.bracD, this.pos, V(0.4, -1.3, -0.3));
+    this.braccio(this.bracS, polso, nude ? (pt ? V(-0.6, -1.5, 0.1) : V(-0.4, -1.3, -0.3)) : gomito);
+    if (nude) this.braccio(this.bracD, this.pos, pt ? V(0.6, -1.5, 0.1) : V(0.4, -1.3, -0.3));
 
     this.luceS += (luce - this.luceS) * Math.min(1, dt * 20);
     const base = arco || this.modo === 'magia' ? this.pos.clone().addScaledVector(this.punta, this.modo === 'magia' && !h.cast && h.castAnim > 0.45 ? this.lungo : 0) : null;

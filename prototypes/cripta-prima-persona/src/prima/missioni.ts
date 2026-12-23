@@ -21,6 +21,19 @@ export interface MissioniHost {
 type P = { x: number; z: number };
 const RAGGIO = 7, LONTANO = 30;
 
+const banchi = new Map<string, P>();
+/** Un luogo per nome: un posto della mappa, un punto della storia o il banco di qualcuno ("banco-rocco"). */
+export function luogoDi(d: OverworldData, id: string): P | null {
+  const l = d.landmarks.find((m) => m.id === id);
+  if (l) return { x: l.x + 0.5, z: l.y + 0.5 };
+  const chi = id === 'piazza-re' ? 're' : id.startsWith('banco-') ? id.slice(6) : '';
+  if (!chi) return spotPos(d, id);
+  // il banco resta dov'era all'inizio, anche se chi ci lavora va a spasso
+  const n = d.npcs.find((m) => m.id === chi);
+  if (n && !banchi.has(id)) banchi.set(id, { x: n.x + 0.5, z: n.y + 0.5 });
+  return banchi.get(id) ?? null;
+}
+
 export class Missioni {
   private onda: { q: string; passo: number; n: number; mostri: Unit[]; pausa: number } | null = null;
   private orme: THREE.InstancedMesh | null = null;
@@ -29,8 +42,7 @@ export class Missioni {
   constructor(private host: MissioniHost) {}
 
   luogo(id: string): P | null {
-    const l = this.host.map.landmarks.find((m) => m.id === id);
-    return l ? { x: l.x + 0.5, z: l.y + 0.5 } : spotPos(this.host.map, id);
+    return luogoDi(this.host.map, id);
   }
   /** Dove porta il passo di adesso (uccidi e raccogli li cerca main.ts). */
   meta(s: Passo): P | null {

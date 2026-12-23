@@ -56,9 +56,6 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
   const p = app.profile;
   clear(root);
 
-  const owned = Object.keys(p.heroes).length;
-  const firstTime = owned === 0;
-
   const play1 = () => {
     play('tap');
     if (p.team.length === 0) {
@@ -68,55 +65,17 @@ export function hubScreen(root: HTMLElement, app: MenuApp) {
     app.explore();
   };
 
-  const tile = (icon: string, label: string, sub: string | null, run: () => void, opts: { disabled?: boolean; badge?: number } = {}) =>
-    h(
-      'button',
-      { class: 'hub-tile', type: 'button', disabled: !!opts.disabled, onclick: () => (play('tap'), run()) },
-      h('span', { class: 'hub-ico', 'aria-hidden': 'true' }, icon),
-      h('span', { class: 'hub-lbl' }, label),
-      sub ? h('small', null, sub) : null,
-      opts.badge ? h('span', { class: 'badge' }, String(opts.badge)) : null,
-    );
-  const none = owned === 0;
-  const lobby = app.lobby();
-  const attesa = !!lobby?.ospite;
   root.append(
     h(
       'div',
-      { class: 'screen hub hub2' },
+      { class: 'screen hub hub2 copertina' },
+      h('div', { class: 'cop-titolo' }, h('h1', null, 'Barrù'), h('p', null, 'L’ultimo eroe di Pietranera')),
       h(
-        'header',
-        { class: 'topbar hub-top' },
-        h('div', { class: 'hub-brand' }, h('span', { class: 'logo' }, 'Cripta'), h('small', { class: 'hub-sub' }, firstTime ? 'La Notte della Nebbia' : `La Notte della Nebbia · Fama ${p.fame}${p.points > 0 ? ` · ${p.points} punti abilità` : ''}`)),
-        h(
-          'div',
-          { class: 'hub-actions' },
-          h('div', { class: 'wallet', 'aria-label': `${fmt(p.coins)} monete` }, coinIcon(), h('b', null, fmt(p.coins))),
-          h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Salvataggi', title: 'Salvataggi', onclick: () => (play('tap'), app.saves()) }, '💾'),
-          h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Opzioni', title: 'Opzioni', onclick: () => (play('tap'), app.options()) }, '⚙'),
-        ),
-      ),
-      firstTime ? h('p', { class: 'hub-hint' }, 'Apri la busta di benvenuto per trovare la tua prima squadra.') : null,
-      h(
-        'div',
-        { class: 'hub-bottom' },
-        h(
-          'div',
-          { class: 'hub-main' },
-          h(
-            'button',
-            { class: `btn primary big hub-play${attesa ? ' attesa' : ''}`, type: 'button', disabled: attesa, onclick: firstTime ? () => (play('tap'), app.openPack('benvenuto', false)) : play1 },
-            h('span', { class: 'hub-play-t' }, firstTime ? 'Apri la busta' : attesa ? `Aspetta ${lobby!.nome}` : lobby ? 'Partite insieme' : p.pos ? 'Continua' : 'Inizia l’avventura'),
-            h('small', null, firstTime ? 'di benvenuto' : attesa ? 'entrate insieme' : lobby ? `tu e ${lobby.nome}, nel tuo mondo` : 'La valle di Pietranera'),
-          ),
-        ),
-        h(
-          'nav',
-          { class: 'hub-grid' },
-          tile('✦', 'Grimorio', null, () => grimoireDialog(root, p, { save: app.save, toast: app.toast, onChange: () => hubScreen(root, app) }), { disabled: none, badge: p.points }),
-          tile('⚔', 'Armeria', `${p.armi.length}/${ARMI.length}`, () => armoryDialog(root, p, { save: app.save, onChange: () => app.refreshHub() }), { disabled: none }),
-          tile('💾', 'Salvataggi', null, () => app.saves()),
-        ),
+        'nav',
+        { class: 'cop-voci' },
+        h('button', { class: 'hub-play', type: 'button', onclick: play1 }, p.pos ? 'Continua' : 'Inizia', h('small', null, p.pos ? `Livello ${p.fame}` : 'Tre anni dopo')),
+        h('button', { type: 'button', onclick: () => (play('tap'), app.saves()) }, 'Salvataggi'),
+        h('button', { type: 'button', onclick: () => (play('tap'), app.options()) }, 'Opzioni'),
       ),
     ),
   );

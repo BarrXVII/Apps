@@ -5,6 +5,7 @@ import type { PackId } from './packs';
 import type { RegionId } from './overworld';
 import type { Hat, Weapon, Extra, Chest, Face, HairLook } from './heroes';
 import type { ShopId } from './shops';
+import { BANCO_NOME, PERSONA } from '../prima/gente';
 import { GENTE_VALLE, OGGETTI, PRINCIPALI, SECONDARIE } from '../prima/storia';
 
 // ───────────────────────── NPC ─────────────────────────
@@ -830,6 +831,8 @@ export function nextGiver(p: QuestProfile): string | null {
 export type Choice =
   | { kind: 'accetta'; quest: string; label: string }
   | { kind: 'consegna'; quest: string; label: string }
+  | { kind: 'banco'; label: string }
+  | { kind: 'oblio'; label: string }
   | { kind: 'grimorio'; label: string }
   | { kind: 'cura'; label: string }
   | { kind: 'falegname'; label: string }
@@ -867,18 +870,9 @@ export interface Talk {
 export function talk(p: QuestProfile, npcId: string, chat = 0, now = Date.now()): Talk {
   const npc = NPCS[npcId];
   const extra: Choice[] = [];
-  if (npc.role === 'grimorio') extra.push({ kind: 'grimorio', label: `Apri il Grimorio (${p.points} punti)` });
-  if (npc.shop) extra.push({ kind: 'negozio', shop: npc.shop, label: npc.shop === 'galleria' ? 'Guarda i ritratti' : 'Vedi la merce' });
-  if (npcId === 'serraglista') extra.push({ kind: 'compagni', label: 'I tuoi compagni' });
-  if (npcId === 'stalliere') extra.push({ kind: 'stalla', label: 'Vedi le cavalcature' });
-  if (npcId === 'fabbro') extra.push({ kind: 'forgia', label: 'Alla forgia: potenzia le armi' });
-  if (npc.role === 'guaritrice') extra.push({ kind: 'cura', label: 'Curami la squadra' });
-  if (npc.role === 'falegname') extra.push({ kind: 'falegname', label: 'Vedi i mobili' });
-  if (npc.role === 'locandiera') extra.push({ kind: 'stanza', label: `Prendi una stanza (${ROOM_PRICE} monete)` }, { kind: 'negozio', shop: 'taverna', label: 'Qualcosa da mangiare' });
-  // giochi della locanda da Fabio, il banco del mercatino da Rocco
-  if (npcId === 'fabio') extra.push({ kind: 'minigiochi', label: 'Giochiamo? (freccette, dadi, carte…)' });
-  if (npcId === 'rocco') extra.push({ kind: 'mercatino', label: 'Il tuo banco al mercatino' });
-  if (npc.role === 'pescheria') extra.push({ kind: 'pesci', label: 'Vendi il pescato' }, { kind: 'catalogo-pesci', label: 'Catalogo dei pesci' });
+  const chi = PERSONA[npcId];
+  if (chi?.banco) extra.push({ kind: 'banco', label: `Vedi il banco: ${BANCO_NOME[chi.banco].toLowerCase()}` });
+  if (npcId === 'rosvita') extra.push({ kind: 'oblio', label: 'Fammi dimenticare quello che so' });
   const ready = openWith(p, npcId).find((q) => p.quests[q.id].s === 'pronta');
   if (ready) {
     const st = p.quests[ready.id];

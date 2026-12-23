@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { heroById, skinOf } from '../game/heroes';
 import { animateRig, buildEnemy, buildHero, buildWeapon, type Rig } from './models';
 import { ARMA_BY_ID } from '../game/weapons';
+import { NPCS } from '../game/quests';
 import { ENEMY_BY_ID } from '../game/enemies';
 import { retroSnap, retroizeScene } from './retro';
 
@@ -101,6 +102,15 @@ export function enemyFace(id: string): string {
     const def = ENEMY_BY_ID[id];
     const rig = buildEnemy(def);
     return snap(rig, def.accent, true, rig.kind === 'umano' && !!rig.head, VOLTO);
+  });
+}
+
+/** Un abitante della valle, a mezzo busto. */
+export function personaRitratto(id: string): string {
+  return chiedi(`persona:${id}`, () => {
+    const { look } = NPCS[id], base = heroById(look.base);
+    const rig = buildHero({ ...base, hat: look.hat, weapon: look.weapon, chest: look.chest ?? base.chest, face: look.face ?? base.face, look: look.hair, cape: false, outfit: [] }, { id: 'npc', name: id, rarity: 'comune', main: look.main, second: look.second, trim: look.trim, skin: look.skin, hat: look.hat, extras: look.extras, specs: look.specs, badge: look.badge });
+    return snap(rig, look.trim, true, !!rig.head, VOLTO);
   });
 }
 

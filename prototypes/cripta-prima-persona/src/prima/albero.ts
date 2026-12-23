@@ -23,14 +23,14 @@ export interface Nodo {
   arte?: string;
 }
 /** Una magia che si impara: la tecnica del motore, il suo segno e quanto riposa. */
-export interface Arte { id: string; segno: Segno; name: string; cd: number; color: string; come: string }
+export interface Arte { id: string; segno: Segno; name: string; breve: string; cd: number; color: string; come: string }
 export const ARTI: Arte[] = [
-  { id: 'grido', segno: 'tetto', name: 'Grido di guerra', cd: 14, color: '#ffb35a', come: 'Un tetto: su e giù, come una montagna' },
-  { id: 'vortice', segno: 'spirale', name: 'Vortice di martello', cd: 11, color: '#8fd8ff', come: 'Una spirale, dal centro verso fuori' },
-  { id: 'baluardo', segno: 'triangolo', name: 'Baluardo', cd: 18, color: '#9fc0ff', come: 'Un triangolo chiuso' },
-  { id: 'sentiero-lava', segno: 'enne', name: 'Sentiero di lava', cd: 15, color: '#ff7a3a', come: 'Una N: su, giù di traverso, su' },
-  { id: 'meteora', segno: 'emme', name: 'Meteora', cd: 20, color: '#ff9a4a', come: 'Una M: due cime vicine' },
-  { id: 'mietitura', segno: 'cappio', name: 'Mietitura d’anime', cd: 24, color: '#d29bff', come: 'Un cappio: scendi, gira e risali incrociando' },
+  { id: 'grido', segno: 'tetto', name: 'Grido di guerra', breve: 'Grido', cd: 14, color: '#ffb35a', come: 'Un tetto: su e giù, come una montagna' },
+  { id: 'vortice', segno: 'spirale', name: 'Vortice di martello', breve: 'Vortice', cd: 11, color: '#8fd8ff', come: 'Una spirale, dal centro verso fuori' },
+  { id: 'baluardo', segno: 'triangolo', name: 'Baluardo', breve: 'Baluardo', cd: 18, color: '#9fc0ff', come: 'Un triangolo chiuso' },
+  { id: 'sentiero-lava', segno: 'enne', name: 'Sentiero di lava', breve: 'Lava', cd: 15, color: '#ff7a3a', come: 'Una N: su, giù di traverso, su' },
+  { id: 'meteora', segno: 'emme', name: 'Meteora', breve: 'Meteora', cd: 20, color: '#ff9a4a', come: 'Una M: due cime vicine' },
+  { id: 'mietitura', segno: 'cappio', name: 'Mietitura d’anime', breve: 'Mietitura', cd: 24, color: '#d29bff', come: 'Un cappio: scendi, gira e risali incrociando' },
 ];
 export const ARTE = Object.fromEntries(ARTI.map((a) => [a.id, a])) as Record<string, Arte>;
 export const ARTE_DI = Object.fromEntries(ARTI.map((a) => [a.segno, a])) as Partial<Record<Segno, Arte>>;

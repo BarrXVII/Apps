@@ -35,6 +35,8 @@ export interface Inquadratura {
   rivale?: string;
   titolo?: { sopra?: string; testo: string; sotto?: string; colore?: string };
   voce?: string;
+  /** descrizione accanto al soggetto, senza finestre */
+  scheda?: { sopra: string; nome: string; misura?: string; testo: string; sotto?: string; colore: string };
   /** suoni ed effetti: secondi dall'inizio dell'inquadratura e nome */
   colpi?: [number, string][];
   /** il mondo continua a girare (di norma è fermo) */

@@ -88,7 +88,7 @@ export function salaDi(p: Profile): SalaData {
   for (const id of LEGG_PESCI) if ((p.pesca[id] ?? 0) > 0 || rec[id] > 0) pesci[id] = Math.max(0, rec[id] ?? 0);
   let grosso: SalaData['grosso'];
   for (const [id, kg] of Object.entries(rec)) if (FISH_DEF[id] && !LEGG_PESCI.includes(id) && kg > (grosso?.kg ?? 0)) grosso = { id, kg };
-  return { boss, pesci, ...(grosso ? { grosso } : {}), armi: LEGG_ARMI.filter((a) => p.armi.includes(a)), campioni: Math.floor(p.stat.elite ?? 0), imprese: p.trofei.filter((t) => TROPHIES.some((x) => x.id === t)).length };
+  return { boss, pesci, ...(grosso ? { grosso } : {}), armi: LEGG_ARMI.filter((a) => p.armi.includes(a)), campioni: Math.floor(p.stat.elite ?? 0), imprese: p.trofei.filter((t) => TROPHIES().some((x) => x.id === t)).length };
 }
 
 /** Quanti cimeli sono esposti (per il diario e la targa all'ingresso) e quanti possono essere. */
@@ -121,7 +121,7 @@ export function leggiSala(posti: Record<string, string> | undefined): SalaData |
       ...(r.grosso && FISH_DEF[r.grosso.id] && num(r.grosso.kg) ? { grosso: { id: r.grosso.id, kg: num(r.grosso.kg, 999) } } : {}),
       armi: (Array.isArray(r.armi) ? r.armi : []).filter((a) => LEGG_ARMI.includes(a)),
       campioni: Math.floor(num(r.campioni)),
-      imprese: Math.min(TROPHIES.length, Math.floor(num(r.imprese))),
+      imprese: Math.min(TROPHIES().length, Math.floor(num(r.imprese))),
     };
   } catch {
     return undefined;
@@ -192,7 +192,7 @@ export function targa(key: string, s: SalaData | undefined): Targa {
     return { key, titolo: 'Lo stendardo dei campioni', righe: [n === 1 ? 'Un campione abbattuto' : `Campioni abbattuti: ${n}`, ...(next ? [`Il prossimo teschio a ${next}`] : ['Tutti i teschi al loro posto'])], testo: n ? 'Un teschio d’ottone per ogni traguardo. Lo stendardo si fa più pesante, e più bello.' : 'Un’asta nuda. Chi porta un nome, là fuori, può vestirla.', c: n > 0, icona: { px: 'teschio' } };
   }
   const n = s?.imprese ?? 0;
-  return { key: 'imprese', titolo: 'La vetrina delle imprese', righe: [`Imprese riscosse: ${n} su ${TROPHIES.length}`], testo: n ? 'Una coppa per ogni impresa riscossa nel Bestiario.' : 'Ripiani vuoti e vetro pulito. Le coppe arrivano riscuotendo le imprese nel Bestiario.', c: n > 0, icona: { px: 'torre' } };
+  return { key: 'imprese', titolo: 'La vetrina delle imprese', righe: [`Imprese riscosse: ${n} su ${TROPHIES().length}`], testo: n ? 'Una coppa per ogni impresa riscossa nel Bestiario.' : 'Ripiani vuoti e vetro pulito. Le coppe arrivano riscuotendo le imprese nel Bestiario.', c: n > 0, icona: { px: 'torre' } };
 }
 
 /** L'elenco completo della sala, posto per posto. */

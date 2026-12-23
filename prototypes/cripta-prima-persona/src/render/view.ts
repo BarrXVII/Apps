@@ -1357,6 +1357,7 @@ export class GameView {
     this.portal = null;
     this.stairs = new THREE.Group();
     this.owData = d;
+    this.scene.add(this.sparsi);
     this.ow = buildOverworld(d, (c) => this.flame(c));
     this.level.add(this.ow.group);
     // mare: ciò che si muove sta fuori dal gruppo fermo
@@ -2080,9 +2081,11 @@ export class GameView {
     this.veins = this.orto = null;
   }
 
+  /** cose sparse nella valle (carichi, panchine, stranezze): spariscono quando si entra in una casa */
+  readonly sparsi = new THREE.Group();
   /** corpi degli abitanti: si fanno una volta e si riusano ogni volta che si torna nel mondo */
   private corpiNpc = new Map<string, Rig>();
-  private corpoNpc(id: string): Rig {
+  corpoNpc(id: string): Rig {
     let rig = this.corpiNpc.get(id);
     if (rig) return rig;
     const def = NPCS[id];
@@ -3101,6 +3104,10 @@ export class GameView {
       const a = Math.random() * Math.PI * 2, s = (0.5 + Math.random()) * r;
       this.spark(x + Math.cos(a) * r * 0.35, 0.08 + Math.random() * 0.2, z + Math.sin(a) * r * 0.35, Math.cos(a) * s, 0.35 + Math.random() * 0.9, Math.sin(a) * s, 0.7 + Math.random() * 0.8, 0.12 + Math.random() * 0.16, POLVERE[i % 3], 0.6);
     }
+  }
+  /** Spruzzo colorato: acqua, piume, farina. */
+  spruzzo(x: number, y: number, z: number, colore: string, n: number, forza: number) {
+    this.burst(x, y, z, colore, n, forza);
   }
   /** Sassi e schegge che saltano e ricadono. */
   schegge(x: number, y: number, z: number, n: number) {

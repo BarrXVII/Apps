@@ -45,7 +45,7 @@ modello('saetta', [[0, 0], [1, 0], [0, 1], [1, 1]], [[1, 0], [0, 0.55], [1, 0.45
 const TRI: P[] = [[0.5, 0], [0.75, 0.5], [1, 1], [0.5, 1], [0, 1], [0.25, 0.5]];
 for (let k = 0; k < 6; k++) modello('triangolo', Array.from({ length: 7 }, (_, i) => TRI[(i + k) % 6]));
 const giro = (a0: number, v: number, giri: number): P[] => Array.from({ length: 50 }, (_, i): P => [Math.cos(a0 + v * (i / 49) * giri * Math.PI * 2) * (0.06 + i / 49), Math.sin(a0 + v * (i / 49) * giri * Math.PI * 2) * (0.06 + i / 49)]);
-for (let k = 0; k < 8; k++) for (const v of [1, -1]) for (const g of [1.75, 2.25, 2.75]) MODELLI.push({ s: 'spirale', p: normalizza(giro((k / 8) * Math.PI * 2, v, g)) });
+for (let k = 0; k < 8; k++) for (const v of [1, -1]) for (const g of [1.75, 2.25, 2.75]) modello('spirale', giro((k / 8) * Math.PI * 2, v, g));
 modello('enne', [[0, 1], [0, 0], [1, 1], [1, 0]]);
 modello('emme', [[0, 1], [0.12, 0], [0.5, 0.75], [0.88, 0], [1, 1]], [[0, 1], [0.25, 0], [0.5, 1], [0.75, 0], [1, 1]], [[0, 1], [0, 0], [0.5, 0.5], [1, 0], [1, 1]]);
 const CAPPIO: P[] = [[0, 0], [0.3, 0.42], [0.62, 0.78], [0.72, 0.92], [0.5, 1], [0.28, 0.92], [0.38, 0.78], [0.7, 0.42], [1, 0]];
