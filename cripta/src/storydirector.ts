@@ -1,6 +1,7 @@
 // Il regista della storia: collega i dati puri (story, bonds, banter, storyquests) al gioco vero.
 // main.ts gli passa un'interfaccia piccola (StoryHost) e lo chiama in pochi punti: quando si parla
 // con qualcuno, quando si consegna una missione, quando cade un boss e una volta per fotogramma.
+import { venduto } from './game/vendita';
 import type { Profile } from './game/save';
 import { today, saveProfile } from './game/save';
 import { World } from './game/combat';
@@ -595,7 +596,7 @@ export class StoryDirector {
         markNewSkin(p, hero, skin);
         const sk = def.skins.find((s) => s.id === skin);
         setTimeout(() => this.host.flash(`Capitolo di ${def.name} completato: nuova skin «${sk?.name ?? skin}»!`, 'ult'), 1200);
-      } else if (!p.gear.includes(ch.gear)) setTimeout(() => this.host.grantGear(ch.gear), 1200);
+      } else if (!p.gear.includes(ch.gear) && !venduto(p, ch.gear)) setTimeout(() => this.host.grantGear(ch.gear), 1200);
       else p.coins += 500;
     }
     if (q.id === 'sigillo' || q.id === 'cripta') this.refreshVillage();
