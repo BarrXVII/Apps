@@ -1,6 +1,6 @@
 """Testo -> tempi (timeline.json) + colonna sonora (audio.wav).
-Uso: python build_audio.py it_IT-paola-medium.onnx   (richiede numpy, scipy, piper-tts)"""
-import json, sys, os, wave
+Uso: python build_audio.py   (richiede numpy, scipy; prima voce.py)"""
+import json, os, wave
 import numpy as np
 from scipy.signal import butter, sosfilt, resample_poly
 SR=44100; rng=np.random.default_rng(7); HERE=os.path.dirname(os.path.abspath(__file__))
@@ -29,12 +29,11 @@ LINES=[
 (8,"Ma ricorda: un'arma vera *non è mai un gioco*.","Ma ricorda: un'arma vera, non è mai un gioco.",.5),
 ]
 def voices():
-    """Voce italiana Piper "paola" (CC0), resa un filo piu' acuta e svelta: timbro da cartone."""
-    from piper import PiperVoice, SynthesisConfig
-    v=PiperVoice.load(sys.argv[1]); out=[]; PITCH=1.09
-    for l in LINES:
-        a=np.concatenate([c.audio_float_array for c in v.synthesize(l[2],SynthesisConfig(length_scale=1.1,noise_scale=.6))])
-        a=resample_poly(a,int(SR/PITCH),v.config.sample_rate)
+    """Legge voce/NN.wav (creati da voce.py): voce fissa della mascotte, un filo piu' grave."""
+    out=[]; PITCH=.975
+    for i in range(len(LINES)):
+        with wave.open(f'{HERE}/voce/{i:02d}.wav') as w: sr=w.getframerate(); a=np.frombuffer(w.readframes(w.getnframes()),'<i2')/32768
+        a=resample_poly(a,int(SR/PITCH/50)*50,sr)
         nz=np.where(np.abs(a)>.012)[0]; a=a[max(0,nz[0]-400):nz[-1]+1500]
         out.append(a/np.abs(a).max())
     return out
@@ -165,7 +164,7 @@ voice=np.zeros(N)
 for l,v in zip(L,V):
     if v is not None: add(voice,v,l['a'],.9)
 if V[0] is not None:
-    voice=bp(voice,120,8500,1); voice=np.tanh(voice*1.7)*.85
+    voice=bp(voice,70,7500,1); voice=voice+.55*bp(voice,90,260); voice=np.tanh(voice*1.9); voice*=.9/np.abs(voice).max()
     env=np.convolve(np.abs(voice),np.ones(6000)/6000,'same'); duck=1-.62*np.minimum(1,env/.06)
 else: duck=np.full(N,1.); env=None
 crk=(rng.random(N)>.99985)*rng.normal(size=N); crk=bp(crk,900,7000)*1.2+bp(rng.normal(size=N),400,6000)*.006
