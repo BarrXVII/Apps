@@ -179,7 +179,7 @@ body:has(.dlg-back) .hud, body:has(.dlg-back) .npc-label, body:has(.dlg-back) .q
 @media (max-height: 380px) { .tq-s > img { height: 62px; } .tq-corpo { padding-top: 7px; } .tq-lati button { font-size: 0.8rem; } .tq { grid-template-columns: 88px 1fr; } }
 
 /* ═════ La copertina ═════ */
-.copertina { font-family: Georgia, 'Noto Serif', serif; color: #f4ead2; background: linear-gradient(90deg, #0b0806e8, #0b080690 42%, #0b080600 68%); position: relative; }
+.copertina { font-family: Georgia, 'Noto Serif', serif; color: #f4ead2; background: linear-gradient(90deg, #0b0806f0, #0b0806c0 30%, #0b080600 58%); position: relative; }
 .cop-titolo { position: absolute; left: calc(7vw + var(--sal)); top: calc(9vh + var(--sat)); }
 .cop-titolo h1 { margin: 0; font: 700 clamp(3.4rem, 19vh, 7.5rem)/0.95 Georgia, 'Noto Serif', serif; letter-spacing: -0.02em; color: #f4ead2; text-shadow: 0 3px 0 #000a, 0 0 40px #000; }
 .cop-titolo p { margin: 6px 0 0; font-size: clamp(1rem, 4.6vh, 1.6rem); font-style: italic; color: #f0b84a; text-shadow: 0 2px 6px #000; }
@@ -204,13 +204,13 @@ body:has(.hud-banner.show) .floor-intro { display: none; }
 .a-carico .hud .hud-abilities > :not(.atk-btn) { visibility: hidden; }
 .a-carico .hud.barru .use-btn { left: auto; right: calc(118px + var(--sar)); bottom: calc(26px + var(--sab)); transform: none; }
 /* avvisi, luogo, comando: tre fasce una sotto l'altra */
-body:has(.hud.barru:not([hidden])):not(:has(.modal-back, .dlg-back, .tq)) .toasts { bottom: auto; top: calc(78px + var(--sat)); }
+body:has(.hud.barru:not([hidden])):not(:has(.modal-back, .dlg-back, .tq)) .toasts { bottom: auto; top: calc(88px + var(--sat)); }
 .hud.barru ~ * .toast, .toast { font-size: 0.95rem; padding: 7px 14px !important; }
 body:has(.toast:not(.out)) .floor-intro { top: calc(163px + var(--sat)) !important; }
 body:has(.toast:not(.out)) .hud.barru .hud-banner { top: calc(163px + var(--sat)) !important; }
 
 /* la barra di un boss o di un nemico col nome: sotto la missione, mai sopra la bussola */
-.boss-bar { top: calc(78px + var(--sat)) !important; }
+.boss-bar { top: calc(88px + var(--sat)) !important; }
 .boss-bar .boss-name { font: 700 1rem/1 Georgia, serif !important; }
 .boss-bar .boss-frame, .boss-bar .boss-track { border-radius: 5px; }
 body:has(.boss-bar:not([hidden])) .toasts, body:has(.feni-barra:not([hidden])) .toasts { top: calc(120px + var(--sat)) !important; }
@@ -252,3 +252,19 @@ body:has(.boss-bar:not([hidden])) .floor-intro { display: none; }
 /* lo strato del cruscotto non prende mai i tocchi: sotto ci sono il pollice che cammina e quello che disegna */
 .hud .bx.bx, .bx-bussola { pointer-events: none !important; }
 .bx.bx button { pointer-events: auto !important; }
+@media (max-width: 800px) { .tq-ramo { grid-template-columns: 74px repeat(6, minmax(0, 1fr)); gap: 0; } .tq-ramo .tq-nodo { width: 36px; height: 36px; padding: 6px; } .tq-nodo::after { content: ''; position: absolute; inset: -5px; } }
+
+/* ═════ Finestre di servizio (pausa, opzioni, salvataggi): la stessa carta del Taccuino ═════ */
+.hub-label { display: none; }
+.modal-back { background: #0a0705c4; }
+.modal-back .modal:not(.tq) { background: #e8dab8 !important; color: #2a1d14 !important; border: 0 !important; border-radius: 4px 14px 5px 16px; box-shadow: 0 0 0 2px #3a261a, 0 14px 40px #000a; text-shadow: none; }
+.modal:not(.tq) :is(h1, h2, h3, h4, b, strong, .opt-label, .hub-label2) { color: #2a1d14 !important; text-shadow: none !important; }
+.modal:not(.tq) h2 { font: 700 1.35rem/1.1 Georgia, serif !important; }
+.modal:not(.tq) :is(small, p, .x-sub, .opt-note) { color: #5e4630 !important; text-shadow: none !important; }
+.modal:not(.tq) :is(.btn, .hub-tile, .opt-tab, .opt-chip) { background: #f3e9cf !important; color: #2a1d14 !important; border: 1.5px solid #2a1d1455 !important; border-radius: 3px 9px 4px 10px !important; box-shadow: none !important; text-shadow: none !important; }
+.modal:not(.tq) :is(.btn.primary, .opt-tab.on, .opt-chip.on) { background: #8a3220 !important; color: #fff4dc !important; border-color: #5e2014 !important; }
+.modal:not(.tq) .btn.primary :is(b, small) { color: #fff4dc !important; }
+.modal:not(.tq) .btn:disabled { opacity: 0.45; }
+.modal:not(.tq) .x-chiudi { border: 0 !important; background: none !important; font-size: 1.1rem; }
+.modal:not(.tq) :is(.opt-row, .slot, .sv-riga, [class*='slot']) { background: #f3e9cf88 !important; border-color: #2a1d1433 !important; color: #2a1d14; }
+.modal:not(.tq) .btn::before, .modal:not(.tq) .hub-tile::before { display: none; }

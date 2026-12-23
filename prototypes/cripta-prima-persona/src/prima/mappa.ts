@@ -25,7 +25,7 @@ let fondo: { d: OverworldData; c: HTMLCanvasElement } | null = null;
 const S = 4;
 
 /** Il disegno di base: si fa una volta sola. */
-function base(d: OverworldData): HTMLCanvasElement {
+export function base(d: OverworldData): HTMLCanvasElement {
   if (fondo?.d === d) return fondo.c;
   const c = document.createElement('canvas');
   c.width = d.w * S;

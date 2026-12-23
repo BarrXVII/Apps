@@ -1178,6 +1178,10 @@ function* buildOnce(d: OverworldData, flame: (color: string) => THREE.Mesh): Gen
       }
       // cima dei muri: la trave che regge il tetto (si vede quando il tetto sbiadisce)
       for (const [ax, az, w, d2] of [[cx, nz0 + T2 / 2, ex1 - wx0, T2 + 0.08], [wx0 + T2 / 2, cz, T2 + 0.08, sz0 - nz0], [ex0 + T2 / 2, cz, T2 + 0.08, sz0 - nz0]]) resto.asse(w, 0.1, d2, ax, wallH + 0.0, az, LEGNO);
+      // il soffitto di assi con le travi: in prima persona si guarda anche in su
+      const assi = Math.max(1, Math.round((ex1 - wx0) / 0.62)), passoA = (ex1 - wx0) / assi;
+      for (let i = 0; i < assi; i++) resto.asse(passoA + 0.06, 0.05, sz0 + T2 - nz0, wx0 + (i + 0.5) * passoA, wallH + 0.075 + (i % 2) * 0.012, cz, i % 2 ? LEGNO : LEGNO_S);
+      for (let q = nz0 + 1.6; q < sz0 - 0.6; q += 2) resto.asse(ex1 - wx0, 0.17, 0.2, cx, wallH - 0.03, q, LEGNO_S);
       const verso = hs.door === 0 ? davanti : resto;
       insegnaDi = verso;
       vetriDi = hs.door === 0 ? vetri : luci;

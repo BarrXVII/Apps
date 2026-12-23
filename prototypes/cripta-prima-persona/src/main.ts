@@ -3262,7 +3262,7 @@ function openBed(propId?: number) {
           modal = false;
           saveWorld();
           if (hostCoop()) coop!.link.send({ t: "avviso", text: `${myName()} ha dormito: ora sono le ${String(ora).padStart(2, "0")}:00` });
-          toast(`Sono le ${String(ora).padStart(2, "0")}:00. Squadra riposata e in piena salute`, 3.5, "#9fe7ff");
+          toast(`Sono le ${String(ora).padStart(2, "0")}:00. Hai dormito: sei in piena salute`, 3.5, "#9fe7ff");
         },
       ),
   });

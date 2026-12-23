@@ -41,7 +41,8 @@ import { veinSpots } from '../game/veins';
 import { PixelPipeline, pixelTextures, texColor } from './pixel';
 import { backOut, easeInQuad, easeOutCubic, reducedMotion } from './motion';
 import { avanzaOverworld, buildOverworld, passiOverworld, type OverworldScene } from './overworld';
-import { REGIONS, regionOf, type OverworldData } from '../game/overworld';
+import { overworld, REGIONS, regionOf, type OverworldData } from '../game/overworld';
+import { base } from '../prima/mappa';
 import { NPCS } from '../game/quests';
 import { SkillFx } from './skillfx';
 import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitefx';
@@ -560,59 +561,15 @@ export class GameView {
     this.hubRunes = [];
     this.hubGlints = [];
     this.clearHubLabels();
-    this.scene.background = new THREE.Color('#0e0c16');
-    this.scene.fog = new THREE.Fog('#0e0c16', 10, 26);
-    const tex = pixelTextures();
-    const floorMat = new THREE.MeshStandardMaterial({ color: '#2a2535', roughness: 0.9, flatShading: true });
-    const floor = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.2, 40), floorMat);
-    floor.position.y = -0.1;
-    floor.receiveShadow = true;
-    this.hub.add(floor);
-    const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.05, 0.95), new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.9, flatShading: true }), 400);
-    let n = 0;
-    for (let x = -8; x <= 8; x++)
-      for (let z = -8; z <= 8; z++) {
-        if (x * x + z * z > 64) continue;
-        this.dummy.position.set(x, 0.02, z);
-        this.dummy.rotation.set(0, ((x * 7 + z * 13) & 3) * (Math.PI / 2), 0);
-        this.dummy.updateMatrix();
-        tiles.setMatrixAt(n, this.dummy.matrix);
-        tiles.setColorAt(n, new THREE.Color().setHSL(0.72, 0.14, 0.21 + ((x + z) & 1) * 0.04 + Math.random() * 0.03));
-        n++;
-      }
-    tiles.count = n;
-    tiles.receiveShadow = true;
-    this.hub.add(tiles);
-    this.dummy.rotation.set(0, 0, 0);
-    // pilastri e torce sullo sfondo
-    for (const x of [-4.5, 4.5]) {
-      const p = new THREE.Mesh(colonnaUV(4, 1.25), new THREE.MeshStandardMaterial({ map: tex.pillar, color: texColor('#4a4358'), flatShading: true }));
-      p.position.set(x, 2, -3.2);
-      p.castShadow = true;
-      this.hub.add(p);
-      const flame = this.flame('#ffb766');
-      flame.position.set(x, 2.6, -2.65);
-      this.hub.add(flame);
-      this.torches.push({ x, z: -2.6, flame, phase: Math.random() * 10 });
-    }
-    this.buildHubHall(tex);
-    // tutto ciò che è fermo si smussa, si dipinge e si fonde: meno disegni e più rilievo
-    rifinisci(this.hub, new Set<THREE.Object3D>([floor, tiles, ...this.torches.map((q) => q.flame), ...this.hubBanners, ...this.hubGlints, ...this.hubRunes, ...(this.hubMotes ? [this.hubMotes] : [])]));
+    this.scene.background = new THREE.Color('#0c0806');
+    this.scene.fog = new THREE.Fog('#0c0806', 9, 17);
+    this.diorama();
     const slots = team.length > 3 ? [-2.85, -0.95, 0.95, 2.85] : [-1.85, 0, 1.85];
     team.forEach((m, i) => {
       const suo = amico !== null && m === amico;
-      const ped = new THREE.Mesh(cilindroUV([[0, -0.15], [0.86, -0.15], [0.84, -0.06], [0.76, -0.02], [0.74, 0.08], [0.78, 0.12], [0.74, 0.15], [0, 0.15]], 12), new THREE.MeshStandardMaterial({ map: tex.cap, color: texColor('#544b66'), flatShading: true }));
-      ped.position.set(slots[i], 0.15, team.length > 3 ? (i === 1 || i === 2 ? 0.3 : 0) : i === 1 ? 0.3 : 0);
-      ped.receiveShadow = ped.castShadow = true;
-      this.hub.add(ped);
-      const ringColor = suo ? '#9fe7ff' : RARITY_COLOR[m.def.rarity];
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.035, 4, 24), new THREE.MeshBasicMaterial({ color: ringColor, toneMapped: false }));
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(slots[i], 0.27, ped.position.z);
-      this.hub.add(ring);
       const arma = armaFromKey(m.arma);
       const rig = buildHero(m.def, skinOf(m.def, m.skin), arma && arma.cls === m.def.attack ? arma : undefined, m.gear);
-      rig.root.position.set(slots[i], 0.3, ped.position.z);
+      rig.root.position.set(slots[i], 0.05, i === 1 ? 0.3 : 0);
       rig.root.rotation.y = -slots[i] * 0.18;
       rig.root.scale.setScalar(1.28);
       this.hub.add(rig.root);
@@ -638,6 +595,48 @@ export class GameView {
     this.sun.intensity = 2.2;
     this.heroLight.color.set('#ffc98a');
     this.hemi.intensity = 1.6;
+  }
+
+  /** La copertina: la carta della valle stesa su un tavolo, con le case in miniatura e due candele. */
+  private diorama() {
+    const d = overworld(), k = 0.05, X = (x: number) => (x - 124) * k, Z = (z: number) => (z - 232) * k;
+    const legno = new THREE.Mesh(new THREE.BoxGeometry(26, 0.3, 26), new THREE.MeshStandardMaterial({ color: '#2a1a10', roughness: 0.8 }));
+    legno.position.set(0, -0.17, -3);
+    const tex = new THREE.CanvasTexture(base(d));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const foglio = new THREE.Mesh(new THREE.PlaneGeometry(d.w * k, d.h * k), new THREE.MeshStandardMaterial({ map: tex, color: '#8f7a5a', roughness: 1 }));
+    foglio.rotation.x = -Math.PI / 2;
+    foglio.position.set(X(d.w / 2), 0.01, Z(d.h / 2));
+    foglio.receiveShadow = legno.receiveShadow = true;
+    this.hub.add(legno, foglio);
+    const muri = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), d.houses.length);
+    const tetti = new THREE.InstancedMesh(new THREE.ConeGeometry(0.78, 1, 4).rotateY(Math.PI / 4), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), d.houses.length);
+    d.houses.forEach((q, i) => {
+      const st = (q as { stato?: string | null }).stato, w = q.w * k, p = q.h * k, a = 0.17 + (i % 3) * 0.03;
+      const x = X(q.x + q.w / 2), z = Z(q.y + q.h / 2);
+      // sotto i piedi dell'eroe niente case
+      const via = Math.hypot(x, z - 0.2) < 0.55 ? 0.0001 : 1;
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.position.set(x, a / 2, z);
+      this.dummy.scale.set(w * via, a * via, p * via);
+      this.dummy.updateMatrix();
+      muri.setMatrixAt(i, this.dummy.matrix);
+      muri.setColorAt(i, new THREE.Color(st === 'bruciata' ? '#2a211d' : st ? '#8a7a62' : '#e2cfa4'));
+      this.dummy.position.y = a + 0.07;
+      this.dummy.scale.set(w * 1.1 * via, (st ? 0.05 : 0.15) * via, p * 1.1 * via);
+      this.dummy.updateMatrix();
+      tetti.setMatrixAt(i, this.dummy.matrix);
+      tetti.setColorAt(i, new THREE.Color(st === 'bruciata' ? '#191412' : st ? '#5e4a3a' : ['#a8402a', '#8c3a2c', '#6e5a34'][i % 3]));
+    });
+    this.dummy.scale.set(1, 1, 1);
+    muri.castShadow = tetti.castShadow = muri.receiveShadow = true;
+    this.hub.add(muri, tetti);
+    for (const [x, z, a] of [[2.9, 0.9, 0.8], [3.35, 0.35, 0.5], [-3.4, -2.6, 0.7]] as const) {
+      const c = this.candle(a);
+      c.position.set(x, 0, z);
+      this.hub.add(c);
+    }
   }
 
   /**
@@ -1830,9 +1829,11 @@ export class GameView {
       if (hs.fadeTop !== wantTop) setFade(hs.top, (hs.fadeTop = step(hs.fadeTop, wantTop)));
       if (hs.fade !== wantRest) setFade(hs.meshes, (hs.fade = step(hs.fade, wantRest)));
     }
+    // dentro una bottega si legge solo la sua insegna
+    const qui = this.ow.houses.find((q) => q.open && hx > q.x0 && hx < q.x1 && hz > q.z0 && hz < q.z1);
     for (const sl of this.shopLabels) {
       const dd = Math.hypot(sl.x - hx, sl.z - hz);
-      if (dd > 11) {
+      if (dd > 11 || (qui && (sl.x < qui.x0 || sl.x > qui.x1 || sl.z < qui.z0 - 1 || sl.z > qui.z1 + 1))) {
         sl.el.hidden = true;
         continue;
       }
@@ -3517,6 +3518,10 @@ export class GameView {
       p.needsUpdate = true;
     }
     const aspect = this.camera.aspect;
+    if (this.camera.fov !== 48) {
+      this.camera.fov = 48;
+      this.camera.updateProjectionMatrix();
+    }
     // Le tre statue devono stare tutte nell'inquadratura, anche in verticale.
     const vfov = (this.camera.fov * Math.PI) / 180;
     const hHalf = Math.atan(Math.tan(vfov / 2) * aspect);

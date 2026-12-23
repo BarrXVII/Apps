@@ -46,7 +46,7 @@ export function pausaDialog(root: HTMLElement, o: { data: string; nota?: string;
       h(
         'div',
         { class: 'ps-fondo' },
-        h('button', { class: 'btn ghost', type: 'button', onclick: () => (chiudi(), o.campo()) }, 'Salva e torna al campo'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => (chiudi(), o.campo()) }, 'Salva ed esci'),
         h('button', { class: 'btn primary', type: 'button', onclick: () => (chiudi(), o.riprendi()) }, 'Riprendi'),
       ),
     ),

@@ -94,7 +94,7 @@ export type HouseShop = ShopId | 'casa' | 'falegname' | 'municipio';
 export function houseShopInfo(s: HouseShop): { name: string; color: string } {
   if (s === 'casa') return { name: 'Casa tua', color: '#9fe7ff' };
   if (s === 'falegname') return { name: 'Bottega del falegname', color: '#e0b878' };
-  if (s === 'municipio') return { name: 'Municipio', color: '#f0d8a8' };
+  if (s === 'municipio') return { name: 'Palazzo del Re', color: '#f0d8a8' };
   return SHOPS[s];
 }
 
