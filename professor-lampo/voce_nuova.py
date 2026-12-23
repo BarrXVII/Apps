@@ -39,9 +39,10 @@ for giro in range(3):
             if d>1.2+len(LINES[i][2])*.11: q-=.2
             f=altezza(a/np.abs(a).max(),sr)
             if not 105<f<215: q-=.15 # timbro fuori dal solito
+            q-=abs(f-170)/1000 # a parita di parole, quello piu vicino al timbro scelto
             if q>best.get(i,(-1,))[0]: best[i]=(q,); sf.write(f'{H}/voce/{i:02d}.wav',a/np.abs(a).max()*.95,sr,subtype='PCM_16')
-            print(giro,i,round(q,2),round(d,1),round(f),h,flush=True)
-            if best[i][0]<.94: fatti.append(i)
-    todo=sorted(set(i for i in fatti if best[i][0]<.94))
+            print(giro,i,round(q,3),round(d,1),round(f),h,flush=True)
+            if best[i][0]<.92: fatti.append(i)
+    todo=sorted(set(i for i in fatti if best[i][0]<.92))
     if not todo: break
-print('FATTO',{i:round(v[0],2) for i,v in best.items() if v[0]<.94})
+print('FATTO',{i:round(v[0],2) for i,v in best.items() if v[0]<.92})
