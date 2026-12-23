@@ -672,3 +672,6 @@ export const gearTex = () =>
     }
     g.fill('evenodd');
   });
+
+/** Tutte le luci degli effetti: dipingerle la prima volta che servono fermava la battaglia (l'onda d'urto, 60 millesimi). */
+export const teleEffetti = () => [glowTex(), puffTex(), flareTex(), shockTex(), streakTex(), flameTex(), energyTex(), runeTex(), arcTex(), fanTex(), moonTex(), noteTex(0), noteTex(1), waveTex(), gearTex()];

@@ -19,8 +19,12 @@ export function altezzaVista(root: THREE.Object3D): number {
   root.traverseVisible((o) => {
     const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry.getAttribute('position') : null;
     if (!g) return;
+    // i mostri sono una mesh sola: ogni vertice segue la sua parte del corpo
+    const ossa = (o as THREE.SkinnedMesh).skeleton?.bones, di = (o as THREE.Mesh).geometry.getAttribute('skinIndex');
     m.multiplyMatrices(inv, o.matrixWorld);
+    let chi = -1;
     for (let i = 0; i < g.count; i += 3) {
+      if (ossa && di.getX(i) !== chi) m.multiplyMatrices(inv, ossa[(chi = di.getX(i))].matrixWorld);
       p.fromBufferAttribute(g as THREE.BufferAttribute, i).applyMatrix4(m);
       alto = Math.max(alto, p.y - p.z * (S / C));
     }

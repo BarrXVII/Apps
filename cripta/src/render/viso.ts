@@ -414,6 +414,7 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
   let prossimo = 0.6 + Math.random() * 4.5;
   let bt = -1;
   let doppio = false;
+  let pari = Math.random() < 0.5;
   /** quando nessuno è vicino gli occhi vagano: un punto nuovo ogni tanto */
   let vago = { a: 0, su: 0, t: 1 + Math.random() * 2 };
   const v: Viso = {
@@ -458,7 +459,8 @@ export function creaViso(k: Kit, o: VisoOpt): Viso {
           doppio = !doppio && Math.random() < 0.16;
         }
       } else if ((prossimo -= dt) <= 0) bt = 0;
-      seServe();
+      // i vertici si riscrivono un fotogramma sì e uno no: a trenta volte al secondo un viso è già fluido
+      if ((pari = !pari)) seServe();
     },
     subito(battito = 0) {
       const e = o.espr?.[v.lampo ?? v.umore] ?? ESPRESSIONI[v.lampo ?? v.umore];

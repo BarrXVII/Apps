@@ -4577,6 +4577,8 @@ export class World {
     // sulla scala della Torre di Guardia non si usa niente finché non si arriva
     if ((h.climb ?? 0) > 0) return null;
     for (const p of this.props) {
+      // quasi tutti sono lontani: si scartano subito (questo giro si fa più volte a fotogramma)
+      if (Math.abs(p.x - h.x) >= bd || Math.abs(p.z - h.z) >= bd) continue;
       // i bauli del secondo giocatore li tiene il suo salvataggio: per lui un baule aperto da chi ospita è ancora chiuso
       if ((p.used && !(this.flipped && p.kind === 'scrigno')) || p.kind === 'vaso' || p.kind === 'barile') continue;
       // in barca non si usa quello che sta a riva

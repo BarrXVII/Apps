@@ -1022,6 +1022,9 @@ export class Hud {
    */
   private declutter(dt: number) {
     if (this.el.hidden) return;
+    // letta una volta sola: ogni lettura dopo una scrittura fa rifare l'impaginazione
+    const W = window.innerWidth;
+    const H = window.innerHeight;
     // offsetParent è null anche per gli elementi in position: fixed (il nome della regione): si guardano i rettangoli
     const vis = (e: Element | null): e is HTMLElement => !!e && !(e as HTMLElement).hidden && e.getClientRects().length > 0;
     this.fixedT += dt;
@@ -1046,17 +1049,18 @@ export class Hud {
       this.fixed = els.filter(vis).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       // in due: gli avvisi grandi girano al largo dei nomi sopra i due eroi
       const placed = [...this.fixed, ...Array.from(document.querySelectorAll<HTMLElement>('.coop-tag')).filter(vis).map((e) => e.getBoundingClientRect())];
-      const W = window.innerWidth;
       const free = (r: DOMRect, dy: number) => r.top + dy > 2 && !placed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       // le scritte di passaggio, dalla più importante: si spostano in su (o in giù) finché non c'è posto
       const movable = [document.querySelector<HTMLElement>('.banter'), document.querySelector<HTMLElement>('.floor-intro'), this.banner, this.hint, document.querySelector<HTMLElement>('.toasts')].filter(vis);
-      for (const m of movable) {
-        m.style.translate = '';
-        const r = m.getBoundingClientRect();
+      // prima si rimettono tutte a posto, poi si misurano tutte: alternando, il browser rifà l'impaginazione ogni volta
+      for (const m of movable) if (m.style.translate) m.style.translate = '';
+      const misure = movable.map((m) => m.getBoundingClientRect());
+      for (const [i, m] of movable.entries()) {
+        const r = misure[i];
         if (r.width === 0 || r.height === 0 || r.left > W) continue;
         // chi è già in vista resta dov'è finché può: niente salti mentre si legge
         const prima = Number(m.dataset.dy ?? 0);
-        let dy = prima && r.bottom + prima < window.innerHeight - 2 && free(r, prima) ? prima : 0;
+        let dy = prima && r.bottom + prima < H - 2 && free(r, prima) ? prima : 0;
         if (!dy && !free(r, 0)) {
           dy = NaN;
           for (let s = 8; s < 260; s += 8) {
@@ -1064,7 +1068,7 @@ export class Hud {
               dy = -s;
               break;
             }
-            if (r.bottom + s < window.innerHeight - 2 && free(r, s)) {
+            if (r.bottom + s < H - 2 && free(r, s)) {
               dy = s;
               break;
             }
@@ -1086,8 +1090,8 @@ export class Hud {
     this.turno = (this.turno + 1) % 3;
     // nomi sopra NPC e botteghe: i più vicini al centro dello schermo vincono
     const labels = Array.from(document.querySelectorAll<HTMLElement>('.npc-label, .shop-label')).filter((e) => !e.hidden);
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight / 2;
+    const cx = W / 2;
+    const cy = H / 2;
     const rects = labels.map((e) => {
       const r = rettangolo(e);
       return { e, r, d: Math.hypot((r.left + r.right) / 2 - cx, (r.top + r.bottom) / 2 - cy) };
@@ -1107,9 +1111,9 @@ export class Hud {
       const clash = (dy: number) => this.fixed.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top + dy < o.bottom + 4 && r.bottom + dy > o.top - 4);
       let dy = NaN;
       const prev = Number(pin.dataset.dy ?? 0);
-      if (prev && !clash(prev) && r.bottom + prev < window.innerHeight * 0.75 && r.top + prev > 4) dy = prev;
+      if (prev && !clash(prev) && r.bottom + prev < H * 0.75 && r.top + prev > 4) dy = prev;
       for (let s = 0; s < 200 && Number.isNaN(dy); s += 6) {
-        if (!clash(s) && r.bottom + s < window.innerHeight * 0.75) {
+        if (!clash(s) && r.bottom + s < H * 0.75) {
           dy = s;
           break;
         }
@@ -1149,14 +1153,16 @@ export class Hud {
     if (this.turno) return;
     // numeri del danno e scritte nel mondo: i più nuovi salgono sopra gli altri, mai sotto un pannello
     const floaters = Array.from(document.querySelectorAll<HTMLElement>('.floater')).reverse();
-    for (const f of floaters) {
+    // come sopra: prima si scrive su tutti, poi si legge da tutti (con venti numeri erano venti impaginazioni)
+    for (const f of floaters) if (!f.dataset.off && f.style.translate) f.style.translate = '';
+    const posti = floaters.map((f) => f.getBoundingClientRect());
+    for (const [n, f] of floaters.entries()) {
+      const r = posti[n];
       // le scritte degli oggetti si piazzano una volta sola: poi restano ferme e salgono piano
       if (f.dataset.off) {
-        taken.push(f.getBoundingClientRect());
+        taken.push(r);
         continue;
       }
-      f.style.translate = '';
-      const r = f.getBoundingClientRect();
       if (r.width === 0) continue;
       let dy = NaN;
       let dx = 0;
@@ -1175,8 +1181,6 @@ export class Hud {
       // le scritte degli oggetti con cui interagisci non spariscono mai: cercano un posto libero
       // (su, giù, di lato) e, se non c'è, restano dove sono finché non sfumano da sole
       if (Number.isNaN(dy) && f.classList.contains('object')) {
-        const W = window.innerWidth;
-        const H = window.innerHeight;
         const sx = (x: number) => Math.max(4 - r.left, Math.min(W - 4 - r.right, x));
         search: for (let step = 1; step <= 10; step++) {
           for (const [ox, oy] of [[0, -step * 14], [0, step * 14], [-step * 22, 0], [step * 22, 0], [-step * 22, -step * 14], [step * 22, -step * 14]]) {

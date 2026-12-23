@@ -16,6 +16,7 @@ import { QuestMarker, type QuestGoal } from './questmark';
 import { houseShopInfo } from '../game/shops';
 import { FLOOR, PILLAR, tileAt, type DungeonData } from '../game/dungeon';
 import type { GameEvent, Unit, World, Projectile, Zone, Pickup } from '../game/combat';
+import { gearKey } from '../game/combat';
 import { buildProp, animateProp, type PropView } from './props';
 import { StairsPortal } from './portal';
 import { blocco, cilindroUV, colonnaUV, masso, proietta, ramo, rifinisci, rullo, tornito } from './forme';
@@ -31,7 +32,10 @@ import { aPixel, misuraPixel } from './grana';
 import { mossaInCorso, recita, smetti, sobbalzo, type Mossa } from './recita';
 import { Abilita, type AbilitaHost } from './abilita';
 import { ENTRATA, mosseDi, PARATA, PARATA_PERFETTA, RIALZO } from './mosse';
-import { animateRig, tieniAsta, buildEnemy, buildHero, buildSummon, buildWeapon, type Rig, unisciFolla } from './models';
+import { Riserva } from './riserva';
+import { Barre, nuovaVita, type Macchia, type Vita } from './barre';
+import { calco, liberaOssa, mostro } from './stampi';
+import { animateRig, tieniAsta, buildHero, buildSummon, buildWeapon, type Rig, unisciFolla } from './models';
 // --- talenti e compagni ---
 import { animatePet, buildPet, evoJust, type PetRig } from './pets';
 import { EVO_TIME, PETS, type PetFx } from '../game/pets';
@@ -58,7 +62,7 @@ import { Belve, segnoCarica } from './belve';
 import { BARRU } from '../game/barru';
 import { animateShot, buildShot } from './basicfx';
 import { urta, vesti } from './tiri';
-import { columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex } from './fxtex';
+import { columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex, teleEffetti } from './fxtex';
 import { buildHouseView, type HouseView } from './house';
 import type { HouseData } from '../game/house';
 import { Pippo } from './pippo';
@@ -96,11 +100,8 @@ interface NpcView {
 
 interface UnitView {
   rig: Rig;
-  bar?: THREE.Group;
-  barFill?: THREE.Mesh;
-  /** equilibrio: barra sottile sotto la vita, gialla; lampeggia quando il mostro barcolla */
-  poiseFill?: THREE.Mesh;
-  poiseBg?: THREE.Mesh;
+  /** vita ed equilibrio sopra la testa (barre.ts) */
+  bar?: Vita;
   tint: string;
   face: number;
   /** secondi da quando è comparso: i mostri emergono dal pavimento */
@@ -119,7 +120,7 @@ interface UnitView {
   capo?: boolean;
   /** boss non ancora entrato in scena: resta invisibile finché non parte la sua entrata */
   celato?: number;
-  blob?: THREE.Mesh;
+  blob?: Macchia;
   /** secondi di tremolio dopo essere stato colpito (si vede anche durante il fermo-immagine) */
   jolt?: number;
   /** passi: tempo dall'ultimo sbuffo di polvere */
@@ -248,6 +249,16 @@ function disposeTree(root: THREE.Object3D) {
     }
   });
 }
+
+type Posto = ReturnType<World['slotOf']>;
+const chiaveEroe = (s: Posto) => s.def.id + '|' + gearKey(s);
+const modelloEroe = (s: Posto) => {
+  const def = heroById(s.def.id);
+  return buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
+};
+
+/** le frecce volano a decine: una forma sola per tipo */
+const frecce = (k: string) => (k === 'osso' ? calco('freccia-osso', () => freccia(0.6, 0.02, '#e8e2d0', '#f8f2e0', 0.15, '#6a7a5a', '#3a4a34')) : calco('freccia', () => freccia(0.6, 0.02, '#9a7450', '#e4eaf2', 0.15)));
 
 export class GameView {
   renderer: THREE.WebGLRenderer;
@@ -379,6 +390,7 @@ export class GameView {
 
   private blobGeo = shared(new THREE.CircleGeometry(0.42, 8));
   private blobMat = shared(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.5, depthWrite: false }));
+  private barre = new Barre(this.scene, this.blobGeo, this.blobMat);
   private tmp = new THREE.Vector3();
   /** orientamento fisso del sole (dalla direzione -5, 12, 6) e il suo inverso, per allineare l'ombra ai texel */
   private sunRot = new THREE.Matrix4().lookAt(new THREE.Vector3(-5, 12, 6), new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
@@ -1153,11 +1165,13 @@ export class GameView {
     this.torches = [];
     for (const tl of this.torchSlots) (tl.tr = null), (tl.fade = 0);
     this.heroRing.visible = this.heroArrow.visible = false;
+    this.barre.nascondi();
+    this.guardaSquadra = 0;
   }
 
   private dropExtras(v: UnitView) {
     // tolti dalla scena E liberati: prima restavano in memoria (barre, stelline, bolle…)
-    for (const o of [v.bar, v.stars, v.aura?.root, v.chargeMark, v.blob]) if (o) disposeTree(o);
+    for (const o of [v.stars, v.aura?.root, v.chargeMark]) if (o) disposeTree(o);
     v.aura = undefined;
     if (v.ribbon) {
       v.ribbon.mesh.removeFromParent();
@@ -1169,6 +1183,15 @@ export class GameView {
 
   private scorta = new Map<string, Rig[]>();
   private scorte = 0;
+  /** gli eroi della squadra, già costruiti per il cambio */
+  private riserva = new Riserva((r) => this.buttaRig(r));
+  private guardaSquadra = 0;
+  /** chi aspetta in squadra si costruisce appena si entra in scena, non quando lo si chiama a metà della lotta */
+  private preparaSquadra(w: World) {
+    if (this.guardaSquadra-- > 0) return;
+    for (const [i, s] of w.team.entries()) if (i !== w.active && this.riserva.prepara(chiaveEroe(s), () => modelloEroe(s))) return;
+    this.guardaSquadra = 60;
+  }
   /** Il mostro esce dallo schermo: il suo modello si tiene per il prossimo dello stesso tipo (rifarlo costa). */
   private riponi(v: UnitView, u: Unit) {
     const puro = u.team === 'mostri' && u.kind !== 'compagno' && !u.boss && !u.elite && v.tint === '' && v.born > 0.5;
@@ -1189,6 +1212,12 @@ export class GameView {
   private disposeRig(rig: Rig) {
     // ogni modello ha geometrie e materiali suoi: vanno liberati, altrimenti ogni mostro
     // ucciso (o uscito dallo schermo) lasciava qualche geometria in memoria per sempre
+    if (this.riserva.riponi(rig)) return;
+    this.buttaRig(rig);
+  }
+
+  private buttaRig(rig: Rig) {
+    liberaOssa(rig.root);
     disposeTree(rig.root);
   }
 
@@ -1867,8 +1896,8 @@ export class GameView {
       }
     }
     // NPC: respirano, guardano l'eroe quando è vicino, nome sopra la testa
-    const W = window.innerWidth;
-    const H = window.innerHeight;
+    const W = this.sizeW;
+    const H = this.sizeH;
     this.updatePippo(dt, hx, hz, W, H);
     // segno della missione seguita: fascio, frecce a terra ed etichetta con la distanza
     this.questMark ??= new QuestMarker(this.scene, this.overlay);
@@ -2401,9 +2430,15 @@ export class GameView {
       if (a && a.cls === def.attack) metti(buildHero(def, skinOf(def, 'base'), a).root);
       yield;
     }
+    // quello che in battaglia nasce di continuo si modella adesso, e così le luci degli effetti
+    for (const o of ['moneta', 'cibo', 'pozione', 'forziere'] as const) disposeTree(this.makePickup({ kind: o, x: 0, z: 0 } as Pickup));
+    frecce('osso');
+    frecce('freccia');
+    for (const t of teleEffetti()) this.renderer.initTexture(t);
+    yield;
     const mostri = Object.values(ENEMY_BY_ID);
     for (const [i, def] of mostri.entries()) {
-      metti(buildEnemy(def).root);
+      metti(mostro(def).root);
       this.prepK = 0.06 + (0.1 * i) / mostri.length;
       yield;
     }
@@ -3594,8 +3629,8 @@ export class GameView {
     this.camera.position.set(Math.sin(t * 0.1) * 0.4, 1.6 + dist * 0.12, dist);
     this.camera.lookAt(0, aspect < 0.8 ? 0.2 - dist * 0.03 : 0.75, 0);
     this.camera.updateMatrixWorld();
-    const W = window.innerWidth;
-    const H = window.innerHeight;
+    const W = this.sizeW;
+    const H = this.sizeH;
     this.hubRigs.forEach((r, i) => {
       const l = this.hubLabels[i];
       if (!l) return;
@@ -3879,6 +3914,9 @@ export class GameView {
       }
       this.dying.push({ rig: v.rig, t: 0, def: v.belva, boss: v.capo, attesa: v.attesa, vx: dx * sp, vz: dz * sp, spin: (Math.random() < 0.5 ? -1 : 1) * (heavy ? 0 : 4 + pw * 3), lift: heavy ? 0 : 0.35 + pw * 0.2 });
     }
+    this.preparaSquadra(w);
+    for (const v of this.units.values()) this.barre.metti(v.bar, v.blob);
+    this.barre.scrivi(this.camera);
     // cambio d'eroe: chi esce gira su sé stesso, si rimpicciolisce e sparisce nel fumo
     this.swapT = Math.max(0, this.swapT - dt);
     for (const p of this.poofs) {
@@ -4159,8 +4197,7 @@ export class GameView {
     let rig: Rig;
     if (u.kind === 'eroe') {
       const s = w.slotOf(u);
-      const def = heroById(s.def.id);
-      rig = buildHero(def, skinOf(def, s.skin), s.arma, s.gear);
+      rig = this.riserva.prendi(chiaveEroe(s), () => modelloEroe(s));
     } else if (u.kind === 'evocato') rig = buildSummon(u.defId);
     else if (u.kind === 'compagno' && u.pet) rig = buildPet(u.pet.sp, u.pet.acc, !!u.pet.evo);
     else {
@@ -4170,7 +4207,7 @@ export class GameView {
         pronto.root.rotation.set(0, u.face, 0);
         pronto.root.visible = true;
       }
-      rig = pronto ?? buildEnemy(ENEMY_BY_ID[u.defId]);
+      rig = pronto ?? mostro(ENEMY_BY_ID[u.defId]);
     }
     rig.root.position.set(u.x, 0, u.z);
     rig.root.traverse((o) => {
@@ -4193,36 +4230,8 @@ export class GameView {
     if (u.kind === 'eroe' && this.swapT > 0) v.poofIn = 0;
     // le evocazioni escono da terra, da uno sbuffo o dal buio: ognuna il suo arrivo
     if (u.kind === 'evocato') this.abilita.evoca(u.x, u.z, u.defId);
-    v.blob = new THREE.Mesh(this.blobGeo, this.blobMat);
-    v.blob.rotation.x = -Math.PI / 2;
-    v.blob.renderOrder = 1;
-    this.scene.add(v.blob);
-    if (u.team === 'mostri' && !u.boss) {
-      const bar = new THREE.Group();
-      // cornice di bronzo, fondo nero e sangue
-      const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.15), new THREE.MeshBasicMaterial({ color: '#6b5537', depthTest: false, toneMapped: false }));
-      const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.09), new THREE.MeshBasicMaterial({ color: '#0a0506', depthTest: false, toneMapped: false }));
-      const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.06), new THREE.MeshBasicMaterial({ color: '#d0202e', depthTest: false, toneMapped: false }));
-      bg.position.z = 0.001;
-      fill.position.z = 0.002;
-      frame.renderOrder = 10;
-      bg.renderOrder = 11;
-      fill.renderOrder = 12;
-      bar.add(frame, bg, fill);
-      const pbg = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.05), new THREE.MeshBasicMaterial({ color: '#0a0506', depthTest: false, toneMapped: false }));
-      const pfill = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.03), new THREE.MeshBasicMaterial({ color: '#ffc14a', depthTest: false, toneMapped: false }));
-      pbg.position.set(0, -0.11, 0.001);
-      pfill.position.set(0, -0.11, 0.002);
-      pbg.renderOrder = 11;
-      pfill.renderOrder = 12;
-      bar.add(pbg, pfill);
-      bar.visible = false;
-      this.scene.add(bar);
-      v.bar = bar;
-      v.barFill = fill;
-      v.poiseFill = pfill;
-      v.poiseBg = pbg;
-    }
+    v.blob = { visible: true, x: u.x, y: 0, z: u.z, s: 1 };
+    if (u.team === 'mostri' && !u.boss) v.bar = nuovaVita();
     return v;
   }
 
@@ -4500,26 +4509,16 @@ export class GameView {
     this.towerLift(v, u, rig, w, dt);
 
     // Barra della vita dei mostri
-    if (v.bar && v.barFill) {
-      const staggered = (u.stagger ?? 0) > 0;
+    if (v.bar) {
+      const b = v.bar, staggered = (u.stagger ?? 0) > 0;
       const poiseK = u.poiseMax ? Math.max(0, (u.poise ?? u.poiseMax) / u.poiseMax) : 1;
-      const show = u.hp < u.maxHp || poiseK < 1 || staggered;
-      v.bar.visible = show;
-      if (show) {
-        v.bar.position.set(u.x, rig.height * u.scale + 0.35 + rig.hover, u.z);
-        v.bar.quaternion.copy(this.camera.quaternion);
-        const k = Math.max(0, u.hp / u.maxHp);
-        v.barFill.scale.x = Math.max(0.001, k);
-        v.barFill.position.x = -0.33 * (1 - k);
-        if (v.poiseFill && v.poiseBg) {
-          const pk = staggered ? 1 : poiseK;
-          const showP = staggered || poiseK < 1;
-          v.poiseFill.visible = v.poiseBg.visible = showP;
-          v.poiseFill.scale.x = Math.max(0.001, pk);
-          v.poiseFill.position.x = -0.29 * (1 - pk);
-          (v.poiseFill.material as THREE.MeshBasicMaterial).color.set(staggered ? (Math.sin(this.realTime * 18) > 0 ? '#ffffff' : '#ff6b4a') : '#ffc14a');
-        }
-      }
+      b.visible = u.hp < u.maxHp || poiseK < 1 || staggered;
+      b.x = u.x;
+      b.y = rig.height * u.scale + 0.35 + rig.hover;
+      b.z = u.z;
+      b.k = Math.max(0, u.hp / u.maxHp);
+      b.e = staggered ? 1 : poiseK < 1 ? poiseK : -1;
+      b.ce = staggered ? (Math.sin(this.realTime * 18) > 0 ? '#ffffff' : '#ff6b4a') : '#ffc14a';
     }
 
     // Stelline dello stordimento
@@ -4542,8 +4541,10 @@ export class GameView {
     if (v.blob) {
       const base = v.elevY ?? 0;
       const lift = rig.hover + Math.max(0, rig.root.position.y - base);
-      v.blob.position.set(rig.root.position.x, 0.03 + base, rig.root.position.z);
-      v.blob.scale.setScalar(u.scale * (u.r / 0.4) * Math.max(0.5, 1 - lift * 0.25));
+      v.blob.x = rig.root.position.x;
+      v.blob.y = 0.03 + base;
+      v.blob.z = rig.root.position.z;
+      v.blob.s = u.scale * (u.r / 0.4) * Math.max(0.5, 1 - lift * 0.25);
     }
 
     if (entra) {
@@ -4848,7 +4849,7 @@ export class GameView {
       case 'freccia':
       case 'osso': {
         // freccia di legno e ferro, o d'osso con le piume scure
-        const f = p.kind === 'osso' ? freccia(0.6, 0.02, '#e8e2d0', '#f8f2e0', 0.15, '#6a7a5a', '#3a4a34') : freccia(0.6, 0.02, '#9a7450', '#e4eaf2', 0.15);
+        const f = frecce(p.kind);
         f.position.z = 0;
         g.add(f);
         break;
@@ -5042,7 +5043,7 @@ export class GameView {
 
   private makePickup(p: Pickup): THREE.Object3D {
     if (p.kind === 'moneta') {
-      const m = moneta();
+      const m = calco('moneta', moneta);
       m.rotation.x = Math.PI / 2;
       const g = new THREE.Group();
       g.add(m);
@@ -5050,13 +5051,13 @@ export class GameView {
     }
     if (p.kind === 'cibo') {
       const g = new THREE.Group();
-      g.add(cosciotto());
+      g.add(calco('cosciotto', cosciotto));
       return g;
     }
     if (p.kind === 'pozione') {
       const g = new THREE.Group();
       const halo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff5f8a', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
-      g.add(pozione(), halo);
+      g.add(calco('pozione', pozione), halo);
       return g;
     }
     if (p.kind === 'arma') {
@@ -5064,7 +5065,7 @@ export class GameView {
       const a = ARMA_BY_ID[p.item ?? ''];
       const glow = a?.glow ?? '#ffe9a0';
       const g = new THREE.Group();
-      const step = altare();
+      const step = calco('altare', altare);
       const rune = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.72, 6), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
       rune.rotation.x = -Math.PI / 2;
       rune.position.y = 0.2;
@@ -5095,7 +5096,7 @@ export class GameView {
       return g;
     }
     const g = new THREE.Group();
-    const { base, lid } = forziere();
+    const base = calco('forziere', () => forziere().base), lid = calco('coperchio', () => forziere().lid);
     g.add(base, lid);
     g.userData.lid = lid;
     if (p.loot) {
@@ -5168,9 +5169,16 @@ export class GameView {
     this.particles = alive;
     this.pMesh.count = n;
     this.puffMesh.count = np;
+    this.pMesh.visible = n > 0;
+    this.puffMesh.visible = np > 0;
     for (const pm of [this.pMesh, this.puffMesh]) {
-      pm.instanceMatrix.needsUpdate = true;
-      if (pm.instanceColor) pm.instanceColor.needsUpdate = true;
+      // alla scheda grafica vanno solo quelle vive, non tutte e mille
+      if (!pm.count) continue;
+      for (const a of [pm.instanceMatrix, pm.instanceColor!]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, pm.count * a.itemSize);
+        a.needsUpdate = true;
+      }
     }
 
     for (const c of this.circles) {
@@ -5227,8 +5235,9 @@ export class GameView {
   }
 
   private updateFloaters(dt: number) {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    // la misura è già nota: chiederla alla finestra costringe il browser a rifare l'impaginazione
+    const w = this.sizeW;
+    const h = this.sizeH;
     this.floaters = this.floaters.filter((f) => {
       f.t += dt;
       if (f.t >= f.max) {
