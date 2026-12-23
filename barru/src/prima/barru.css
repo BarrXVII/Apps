@@ -304,3 +304,5 @@ body.cine .gig, body.cine .ares-sella, body.cine .veglia, body:has(.dlg-back) .g
 body.gigante :is(.block-btn, .dodge-btn, .sprint-btn, .segni-tasto, .ab-btn, .potion-btn, .use-btn, .sella-btn) { display: none !important; }
 /* dall'alto i nomi della gente finirebbero sopra la riga della missione */
 body.gigante :is(.npc-label, .npc-mark, .shop-label) { display: none !important; }
+
+.grafica-persa { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; background: #14100cf2; color: #f3e6c8; font-size: 18px; text-align: center; }

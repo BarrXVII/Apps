@@ -5,6 +5,7 @@ import { benvenuto, primaSquadra } from "./prima/avvio";
 import { Vita } from "./prima/vita";
 import { Pesca } from "./prima/pesca";
 import { Arti, arti } from "./prima/arti";
+import { riparo } from "./render/riparo";
 /** le magie di chi si è unito, lanciate qui da chi ospita */
 const artiAmico = new Arti();
 import { bottega, taccuino, type Pagina } from "./prima/taccuino";
@@ -871,7 +872,7 @@ const SOTTOTITOLI: Partial<Record<RegionId, string>> = {
 let arrivoDopo = 0;
 /** La prima volta in un borgo, con calma (nessun mostro addosso): la scena d'arrivo. */
 function arrivoTick() {
-  if (!world || outside || !region || modal || paused || scena.attiva || performance.now() < arrivoDopo) return;
+  if (!world || outside || !region || modal || paused || scena.attiva || performance.now() < arrivoDopo || document.querySelector(".prima-guida")) return;
   const id = region, b = id === "villaggio" ? { x: VILLAGE.x, y: VILLAGE.y } : BORGHI.find((q) => q.id === id);
   if (!b || id === "tollo" || !SOTTOTITOLI[id]) return;
   const s = arrivo(id, REGIONS[id].name, SOTTOTITOLI[id]!), h0 = world.hero;
@@ -6832,9 +6833,11 @@ const fluido = new Fluido();
 // in due il mondo dell'amico non si ferma mai (anche se è separato da quello di chi ospita)
 const hostCoop = () => coop?.role === "host" && !!p2World();
 let loopErr = 0;
+let disegnato = false;
 function loop(now: number) {
   // il prossimo giro si prenota subito: un errore in un giro non deve bloccare il gioco per sempre
   requestAnimationFrame(loop);
+  disegnato = false;
   try {
     frame(now);
   } catch (e) {
@@ -6842,6 +6845,8 @@ function loop(now: number) {
       loopErr = now;
       console.error("errore nel ciclo del gioco", e);
     }
+    // l'errore era nelle regole, prima del disegno: l'immagine va avanti lo stesso
+    if (!disegnato && !(entrando && !world)) riparo("riserva", () => view.frame(0, world, 1));
     // chi si è unito si fa rimandare lo stato intero (spesso l'errore viene da uno stato a metà)
     if (coop?.role === "guest") {
       snapQ = [];
@@ -6931,6 +6936,7 @@ function frame(now: number) {
     if (!scena.attiva) occhi.segui(world.hero, dt, view.calm);
     scena.passo(dt);
   }
+  disegnato = true;
   view.frame(live || coop || story.cine ? dt * scena.tempo : scena.attiva ? dt * scena.tempo : 0, world, hitStop > 0 ? 0.06 : 1);
   // Pippo, la calopsite della locanda, fischietta: si sente solo da vicino
   if (view.takePippoWhistle()) play("fischio");
@@ -7013,11 +7019,38 @@ try {
     sessionStorage.removeItem("barru-caricata");
     toast("Partita caricata", 3);
   }
+  if (sessionStorage.getItem("barru-riaperta")) {
+    sessionStorage.removeItem("barru-riaperta");
+    toast("La grafica si era fermata: ho salvato e riaperto il gioco", 5);
+  }
 } catch {
   /* niente */
 }
 requestAnimationFrame(loop);
 
+
+// ───────── la grafica persa ─────────
+// Se il telefono finisce la memoria grafica l'immagine si ferma per sempre, coi tasti che vanno ancora.
+// Si salva e si riapre la pagina da soli; se succede di nuovo subito, lo si chiede con un pulsante.
+function graficaPersa() {
+  if (!view.persa || document.hidden) return;
+  riparo("salvataggio", () => saveWorld());
+  let ultima = 0;
+  try {
+    ultima = Number(sessionStorage.getItem("barru-grafica")) || 0;
+    sessionStorage.setItem("barru-grafica", String(Date.now()));
+    sessionStorage.setItem("barru-riaperta", "1");
+  } catch {
+    /* niente */
+  }
+  if (Date.now() - ultima > 90000) return location.reload();
+  if (document.querySelector(".grafica-persa")) return;
+  document.body.append(h("div", { class: "grafica-persa" },
+    h("p", null, "Il telefono ha finito la memoria grafica. La partita è salvata."),
+    h("button", { class: "btn", type: "button", onclick: () => location.reload() }, "Riprendi")));
+}
+view.onPersa = graficaPersa;
+document.addEventListener("visibilitychange", graficaPersa);
 
 // Per i test nel browser
 Object.assign(window, {
