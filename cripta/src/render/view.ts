@@ -2420,6 +2420,8 @@ export class GameView {
     const scia = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const scheggia = new THREE.MeshStandardMaterial({ flatShading: true });
     for (const m of [senzaNormali, lume, scia, scheggia]) m.userData.steady = true;
+    // il bagliore a quadretti dei colpi: senza questo si compilava alla prima mossa con un lampo
+    metti(glowSprite(glowTex(), '#ffffff', 1));
     metti(new THREE.Mesh(gUv, senzaNormali), new THREE.Mesh(wq, lume), new THREE.Mesh(gCol, scia), new THREE.Mesh(wq, scheggia));
     for (const steady of [true, false])
       for (const m of wm) {
