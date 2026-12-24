@@ -64,6 +64,7 @@ RAG=[[(76,1),(79,2),(76,1),(84,2),(79,2)],[(81,1),(79,1),(73,2),(76,1),(73,1),(6
 [(76,1),(79,2),(76,1),(84,2),(88,2)],[(85,1),(84,1),(81,2),(79,1),(76,1),(73,2)],[(74,1),(76,1),(78,1),(81,1),(80,2),(78,2)],[(79,2),(77,1),(74,1),(71,4)],
 [(83,2),(80,1),(83,1),(88,4)],[(85,2),(81,1),(85,1),(88,2),(85,2)],[(86,1),(84,1),(81,2),(78,1),(81,1),(84,2)],[(83,1),(81,1),(79,1),(77,1),(74,4)],
 [(81,1),(84,2),(81,1),(77,2),(80,2)],[(79,1),(84,2),(79,1),(76,4)],[(74,1),(77,1),(79,1),(83,1),(86,2),(83,2)],[(84,2),(79,1),(80,1),(84,4)]]
+VOLUME=.62 # volume finale: .93 era troppo alto, ora circa 3,5 dB in meno
 def episodio(cart,LINES,ev_fn,fx_fn,chords,mel,BPM=168,PITCH=1,campanelli=True):
     """chords: [(basso,tipo)] e mel: [[(nota,ottavi)]] per battuta; ev_fn(ls,scenes)->eventi; fx_fn(put,ls,ev,scenes)."""
     V=[]
@@ -105,7 +106,7 @@ def episodio(cart,LINES,ev_fn,fx_fn,chords,mel,BPM=168,PITCH=1,campanelli=True):
     env=np.convolve(np.abs(voice),np.ones(6000)/6000,'same'); duck=1-.62*np.minimum(1,env/.06)
     crk=bp((rng.random(N)>.99985)*rng.normal(size=N),900,7000)*1.2+bp(rng.normal(size=N),400,6000)*.006
     mix=(music*.42*duck+sfx*.42*(.6+.4*duck)+voice*.95+crk*.35)[:int(END*SR)]
-    mix[-int(.5*SR):]*=np.linspace(1,0,int(.5*SR)); mix=np.tanh(mix*1.15); mix*=.93/np.abs(mix).max()
+    mix[-int(.5*SR):]*=np.linspace(1,0,int(.5*SR)); mix=np.tanh(mix*1.15); mix*=VOLUME/np.abs(mix).max()
     with wave.open(cart+'/audio.wav','wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix*32767).astype('<i2').tobytes())
     talk=[round(float(min(1,np.abs(voice[int(n/30*SR):int(n/30*SR)+1470]).mean()/.22)),2) for n in range(int(END*30))]
     json.dump(dict(end=END,fps=30,bpm=BPM,lines=L,scenes=scenes,ev=ev,talk=talk),open(cart+'/timeline.json','w'),ensure_ascii=False)
