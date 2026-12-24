@@ -20,13 +20,18 @@ interface Fx { n: FxName; x: number; y: number; dir: number; t: number; at: numb
 /** numero del danno (o parola) accanto a chi è stato colpito */
 interface Segno { x?: number; y?: number; who: number; n: number; colpi: number; txt: string; sub: string; c: [string, string]; t: number; via: number }
 interface Px { x: number; y: number; vx: number; vy: number; g: number; dr: number; t: number; l: number; s: number; c: readonly string[]; b: boolean; rim: boolean }
-interface Corpo { q: Chi; d: FighterDef; s: Skin; m: number; dir: number; P: PixBody; W: Wardrobe; j: Joints; ox: number; oy: number; n: number; chi: string; rag: Ragdoll | null; lampo: number; lc: string; lb: number; tr: { x: number; y: number }[]; tk: string; ombre: { cv: HTMLCanvasElement; x: number; y: number; t: number; l: number }[]; via: number; vivo: boolean; kp: string; kl: string; att: number; dal: number }
+interface Corpo { q: Chi; d: FighterDef; s: Skin; m: number; dir: number; P: PixBody; W: Wardrobe; j: Joints; ox: number; oy: number; n: number; chi: string; rag: Ragdoll | null; lampo: number; lc: string; lb: number; tr: { x: number; y: number }[]; tk: string; tf: number; ombre: { cv: HTMLCanvasElement; x: number; y: number; t: number; l: number }[]; via: number; vivo: boolean; kp: string; kl: string; att: number; dal: number }
 const N = PixBody.N, R = Math.random, rr = (a: number, b: number) => a + (b - a) * R();
 const BLU = ['#4fc0ff', '#1c5fb8'], ROSSO = ['#ff4d62', '#96142c'], VERDE = ['#7af0a0', '#1f7a48'];
 /** la tela del gioco è piccola e fissa: la ingrandisce la pagina, senza costare nulla al disegno */
 const LW = 560, LH = 300;
 /** effetti piccoli che per un attimo stanno davanti ai corpi: il punto esatto del colpo */
 const DAVANTI = new Set<string>(['impacts/hit-spark', 'impacts/blunt-hit', 'impacts/crit-hit', 'impacts/shield-block', 'impacts/parry']);
+/** una sciabolata che resta nell'aria: punti di mondo, spessore, età, seme, lama */
+interface Taglio { p: { x: number; y: number }[]; cx: number; cy: number; w: number; t: number; l: number; n: number; k: FighterId; el: Tinta; lama: boolean; i: number }
+/** la forma della scia: spessore, lunghezza delle punte, passo fra le punte */
+const SCIA: Record<FighterId, [number, number, number]> = { kael: [1.1, 5, 6], nyx: [0.8, 8, 5], boro: [1.5, 5, 11], vesna: [0.75, 7, 9], volt: [0.8, 9, 7], oryn: [1.2, 2, 13], mirta: [0.9, 6, 4], kenji: [0.8, 3, 12], marea: [1.35, 3, 9], toro: [1.4, 4, 8], azrak: [1.3, 9, 10], zaira: [0.85, 5, 8], fosco: [0.6, 6, 3], sahir: [1.25, 3, 4], dissa: [1, 9, 8], ora: [0.9, 4, 12] };
+const caso = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 const POLVERE = ['#e8dcc8', '#b8a690', '#7d6d62'];
 export interface Gusti { scossa: number; lampi: boolean }
 
@@ -38,7 +43,7 @@ export class Stage {
   private fx: Fx[] = []; private px: Px[] = []; private corpi: [Corpo, Corpo];
   private cam = { x: 0, y: 0, h: 170 }; private vw = 390; private vh = 180;
   private trauma = 0; private botta = 0; private nero = 0; private neroC = '#0a0612'; private bianco = 0; private supT = -999; private buio = 0;
-  private bande: HTMLCanvasElement | null = null; private bandaDi = -1; private saette: { a: [number, number, number, number]; t: number; c: Tinta; w: number }[] = [];
+  private bande: HTMLCanvasElement | null = null; private bandaDi = -1; private tagli: Taglio[] = []; private fessure: { x: number; y: number; a: number; t: number; c: Tinta }[] = []; private saette: { a: [number, number, number, number]; t: number; c: Tinta; w: number }[] = [];
   /** la lente segue solo questo giocatore (primo piano a fine lotta) */
   /** a fine lotta il vincitore sta a sinistra, il pannello del risultato a destra */
   /** riquadro dell'ultima scritta, in frazioni di schermo: lo leggono le prove */
@@ -63,7 +68,7 @@ export class Stage {
   }
   private compiti: (() => void)[] = [];
   private chiE(i: number, m = 0): Chi { return this.f.o.squadre?.[i][m] ?? { id: this.f.rose[i][m].id, sk: 0 }; }
-  private corpo(i: 0 | 1, q?: Chi): Corpo { const m = this.f.s.f[i].m, k = q ?? this.chiE(i, m), d = defDi(k); return { q: k, d, s: pelle(k.id, k.sk, k.cr?.tinte), m, dir: 1, P: new PixBody(), W: new Wardrobe(d.id), j: this.f.joints(this.f.s.f[i]), ox: 0, oy: 0, n: -99, chi: '', rag: null, lampo: 0, lc: '#ffffff', lb: 0, tr: [], tk: '', ombre: [], via: 0, vivo: false, kp: '', kl: '', att: 0, dal: 0 }; }
+  private corpo(i: 0 | 1, q?: Chi): Corpo { const m = this.f.s.f[i].m, k = q ?? this.chiE(i, m), d = defDi(k); return { q: k, d, s: pelle(k.id, k.sk, k.cr?.tinte), m, dir: 1, P: new PixBody(), W: new Wardrobe(d.id), j: this.f.joints(this.f.s.f[i]), ox: 0, oy: 0, n: -99, chi: '', rag: null, lampo: 0, lc: '#ffffff', lb: 0, tr: [], tk: '', tf: -1, ombre: [], via: 0, vivo: false, kp: '', kl: '', att: 0, dal: 0 }; }
   private aspetto(C: Corpo, o: Partial<Look>): Look { return { def: C.d, s: C.s, j: C.j, wk: C.d.blade ?? '', open: false, mood: 'atk', head: this.f.o.mods.testone ? 2.1 : 1.2, stone: 0, ice: 0, t: this.t, ...o }; }
   /** arriva una sagoma dal pittore: vale solo l'ultima chiesta */
   arrivo(i: number, n: number, px: ArrayBuffer, box: number[]) { const C = this.pitt[i]; if (!C || C.att !== n) return; C.att = 0; C.P.nudo = new Uint8ClampedArray(px); C.P.box = box; C.kl = ''; }
@@ -75,7 +80,7 @@ export class Stage {
     }
     const kl = `${kp}|${lam}|${chi}|${orlo}`; if (C.kl !== kl) { C.kl = kl; C.P.finisci(lam, chi, orlo); }
   }
-  azzera() { this.segno = null; this.extra.clear(); this.caduti = []; this.detriti = []; this.finT = -999; this.fx = []; this.px = []; this.saette = []; this.corpi = [this.corpo(0), this.corpo(1)]; this.nero = this.bianco = this.trauma = 0; this.supT = -999; this.buio = 0; }
+  azzera() { this.segno = null; this.extra.clear(); this.caduti = []; this.detriti = []; this.finT = -999; this.fx = []; this.px = []; this.saette = []; this.tagli = []; this.fessure = []; this.corpi = [this.corpo(0), this.corpo(1)]; this.nero = this.bianco = this.trauma = 0; this.supT = -999; this.buio = 0; }
 
   // ---------------------------------------------------------------- effetti
   play(n: FxName, x: number, y: number, o: { dir?: number; tinta?: Tinta; mid?: boolean; back?: boolean; at?: number; tra?: number; vel?: number; loop?: number; seg?: () => [number, number] } = {}) {
@@ -104,6 +109,7 @@ export class Stage {
         // un solo effetto per colpo, tanto più grande quanto fa male
         this.play(e.w === 'h' ? 'impacts/crit-hit' : e.w === 'm' ? 'impacts/blunt-hit' : 'impacts/hit-spark', e.x, e.y, { dir: e.dir, mid: true, tinta: e.el && e.w === 'h' ? cs : undefined });
         this.spruzzo(e.x, e.y, e.w === 'l' ? 3 : e.w === 'm' ? 6 : 11, cs, e.w === 'h' ? 9 : 6, { a: e.dir > 0 ? -0.35 : Math.PI + 0.35, ap: 1.4 });
+        { const g = s.f[1 - e.who]; if (e.who < 2 && e.w !== 'l' && g.mv && MOVES[g.mv].limb === 'arma' && !this.f.boss) { this.fessure.push({ x: e.x, y: e.y, a: g.mv === 'risalita' ? -0.9 * e.dir : g.mv === 'fendente' ? 0.7 * e.dir : 0.08 * e.dir, t: 0, c: ELEM[this.f.def(g.i).elem] }); if (this.fessure.length > 3) this.fessure.shift(); } }
         if (e.el && e.big) this.scoppio(e.el, e.x, e.y, s.f[e.who].y, e.dir, true);
         this.scossa(e.big ? 0.62 : e.w === 'h' ? 0.45 : e.w === 'm' ? 0.24 : 0.12); if (e.w === 'h') this.botta = Math.max(this.botta, e.big ? 7 : 4);
         break;
@@ -415,6 +421,7 @@ export class Stage {
     this.fx = this.fx.filter((e) => { if (e.t < 0) return true; if (e.loop) return e.t < e.loop; const g = foglio(e.n, e.tinta); return g ? e.at + ((e.t * e.vel) / 60) * 1000 < g.dur : e.t < 10; });
     for (const p of this.px) { p.t += rate; p.vx *= p.dr ** rate; p.vy = p.vy * p.dr ** rate + p.g * rate; p.x += p.vx * rate; p.y += p.vy * rate; if (p.rim && p.y > -2 && p.vy > 0) { p.y = -2; p.vy *= -0.45; p.vx *= 0.7; } }
     this.px = this.px.filter((p) => p.t < p.l);
+    for (const z of this.tagli) if (this.f.s.stop <= 0 || z.t < 3) z.t += rate; this.tagli = this.tagli.filter((z) => z.t < z.l); for (const z of this.fessure) z.t += rate; this.fessure = this.fessure.filter((z) => z.t < 12);
     for (const q of this.saette) q.t -= rate; this.saette = this.saette.filter((q) => q.t > 0);
     if (s.sup) { if (s.sup.t !== this.supT) { this.supT = s.sup.t; if (s.sup.t >= 0) { this.inSup = true; this.suprema(supDi(this.f.def(s.sup.own)), s.sup.t, s.f[s.sup.own], this.f.nem(s.sup.own)); this.inSup = false; } } } else this.supT = -999;
     if (s.fin?.go) { if (s.fin.t !== this.finT) { this.finT = s.fin.t; this.finale(supDi(this.f.def(s.fin.own)), s.fin.t, s.f[s.fin.own], s.f[1 - s.fin.own]); } } else this.finT = -999;
@@ -446,15 +453,23 @@ export class Stage {
     if (C.lampo > 0) C.lampo--;
     if (C.rag && f.st !== 'ko') C.rag = null;
     if (C.rag) { C.rag.step((x, y) => this.f.floorAt(x, y), -WALL + 8, WALL - 8, 0.62 * rate); C.ox = C.rag.p.hip.x; C.oy = Math.min(0, C.rag.p.hip.y); }
-    const chi = f.st + f.clip + f.dir + f.mv, svelto = f.st === 'atk' || f.st === 'airatk' || f.st === 'cast' || f.st === 'dash' || f.st === 'volo' ? 3 + (this.lento >> 1) : 5 + this.lento, altro = this.corpi[1 - i];
+    const tm = (f.st === 'atk' || f.st === 'airatk') && f.mv ? MOVES[f.mv].a : null, chi = f.st + f.clip + f.dir + f.mv + (tm ? (f.t >= tm[0] ? 'c' : f.t >= tm[0] - 3 ? 'b' : 'a') : ''), svelto = f.st === 'atk' || f.st === 'airatk' || f.st === 'cast' || f.st === 'dash' || f.st === 'volo' ? 3 + (this.lento >> 1) : 5 + this.lento, altro = this.corpi[1 - i];
     // la posa cambia a scatti, come i fotogrammi di uno sprite
     if (C.rag ? this.t - C.n >= 3 : chi !== C.chi || (this.t - C.n >= svelto && (altro.n !== this.t || this.t - C.n > svelto + 1))) { C.j = C.rag ? C.rag.joints(C.ox, C.oy) : this.f.joints(f); C.n = this.t; C.chi = chi; C.vivo = true; }
     if (!C.rag) { C.ox = f.x; C.oy = f.y; }
     const jj = C.j; C.W.step(jj, C.ox, C.oy, f.dir, this.scene.wind * 0.8, 0);
     // scie dei colpi e delle lame
     const m = f.mv ? MOVES[f.mv] : null, key = f.st + f.mv + f.chain;
-    if (m && (f.st === 'atk' || f.st === 'airatk') && f.t >= m.a[0] - 5 && f.t <= m.a[1] + 3) { if (C.tk !== key) { C.tr = []; C.tk = key; } C.tr.push(this.f.tip(f, m.limb)); if (C.tr.length > 11) C.tr.shift(); }
-    else if (C.tr.length) C.tr.shift();
+    if (m && tm) {
+      if (C.tk !== key || f.t < 2) { C.tr = []; C.tk = key; C.tf = -1; }
+      if (f.t !== C.tf && f.t >= tm[0] - 4 && f.t <= tm[0] + 3) {
+        C.tf = f.t; C.tr.push(this.f.tip(f, m.limb));
+        if (f.t === tm[0]) { const calcio = m.limb[1] === 'n', g = f.y + C.j[calcio ? 'hip' : 'chest'].y; this.tagli.push({ p: C.tr, cx: f.x + C.j[calcio ? 'hip' : 'chest'].x * f.dir, cy: g, w: (m.limb === 'arma' ? (m.w === 'h' ? 17 : 13) : m.w === 'h' ? 25 : m.w === 'm' ? 19 : 12) * SCIA[d.id][0], t: 0, l: m.w === 'h' ? 22 : 16, n: s.n % 997, k: d.id, el: ELEM[d.elem], lama: m.limb === 'arma', i }); if (this.tagli.length > 3) this.tagli.shift(); if (f.y > -4 && m.w !== 'l') this.polvere(f.x - f.dir * 24, f.y, m.w === 'h' ? 5 : 3, 2.6, -f.dir); }
+        if (f.t === tm[0] && m.w === 'h' && C.vivo) { this.ombra(i); C.ombre[C.ombre.length - 1].l = 6; }
+      }
+      // mentre si carica un colpo pesante, piccole scariche attorno ai piedi
+      if (m.w === 'h' && f.t < tm[0] - 2 && f.t % 3 === 0) { const x = f.x + rr(-34, 34); this.spruzzo(x, f.y - 3, 1, ELEM[d.elem], 1.6, { r: 10, g: -0.16, l: 16, s: 1, rim: false, b: true }); }
+    }
     if (C.via > 0 && --C.via % 4 === 0 && C.vivo) this.ombra(i);
     for (const o of C.ombre) o.t += rate; C.ombre = C.ombre.filter((o) => o.t < o.l);
     // stati che si vedono addosso
@@ -524,12 +539,14 @@ export class Stage {
     }
     this.fondoSuprema(c, w, h, X, Y);
     for (const e of s.e) this.ente(c, e, X, Y, true);
-    this.effetti(c, X, Y, 0); for (const i of [0, 1] as const) this.striscia(c, i, X, Y);
+    this.effetti(c, X, Y, 0); for (const z of this.fessure) this.fessura(c, z, X, Y);
     // chi lancia la suprema o sta colpendo sta davanti
     const primo = s.sup ? s.sup.own : s.f[0].st === 'atk' || s.f[0].st === 'airatk' ? 0 : 1;
     for (const C of this.caduti) this.caduto(c, C, X, Y);
     for (const e of s.e) if (e.k === 'aiuto' || e.k === 'miraggio') this.comparsa(c, e, X, Y);
-    for (const i of [1 - primo, primo] as (0 | 1)[]) this.lottatore(c, i, X, Y);
+    // la scia passa davanti a chi subisce e dietro a chi colpisce
+    for (const z of this.tagli) if (z.i !== primo) this.mezzaluna(c, z, X, Y);
+    this.lottatore(c, (1 - primo) as 0 | 1, X, Y); for (const z of this.tagli) if (z.i === primo) this.mezzaluna(c, z, X, Y); this.lottatore(c, primo as 0 | 1, X, Y);
     if (s.b && this.nero <= 0) this.gigante(c, X, Y, true);
     for (const e of s.e) this.ente(c, e, X, Y, false);
     this.effetti(c, X, Y, 1); this.davantiSuprema(c, X, Y);
@@ -566,12 +583,30 @@ export class Stage {
       disegnaFx(c, g, ms, X(x), Y(y) - (e.mid ? Math.round(g.my) : 0), e.dir, g.strati === 2 ? (su ? (back ? 0 : 1) : -1) : 0, e.loop && e.loop - e.t < 8 ? Math.ceil((e.loop - e.t) / 2) / 4 : 1);
     }
   }
-  /** scia del colpo: sta dietro ai corpi, così il pugno e il calcio si vedono */
-  private striscia(c: Ctx, i: 0 | 1, X: (n: number) => number, Y: (n: number) => number) {
-    const f = this.f.s.f[i], C = this.corpi[i], d = this.f.def(i), el = ELEM[d.elem]; if (C.tr.length < 2 || this.nero > 0) return;
-      const m = f.mv ? MOVES[f.mv] : null, lama = !!m && m.limb === 'arma', cs = lama ? [ '#ffffff', d.blade ? el[1] : '#bcd4ff', d.blade ? el[2] : '#4a6ad0'] : f.chain >= 3 ? el : ['#ffffff', '#ffe9b0', el[1]], n = C.tr.length;
-      for (let q = 1; q < n; q++) { const a = C.tr[q - 1], b = C.tr[q], u = q / n, w = Math.max(1, Math.round((lama ? 9 : m?.w === 'h' ? 8 : 5) * u * u)); linea(c, X(a.x), Y(a.y), X(b.x), Y(b.y), w + 2, cs[2]); }
-      for (let q = 1; q < n; q++) { const a = C.tr[q - 1], b = C.tr[q], u = q / n, w = Math.round((lama ? 9 : m?.w === 'h' ? 8 : 5) * u * u); if (w < 1) continue; linea(c, X(a.x), Y(a.y), X(b.x), Y(b.y), w, cs[1]); if (w > 2) linea(c, X(a.x), Y(a.y) - 1, X(b.x), Y(b.y) - 1, w - 2, cs[0]); }
+  /** la scia del colpo: mezzaluna dal cuore scuro e l'orlo a punte, poi si spezza in schegge. */
+  private mezzaluna(c: Ctx, z: Taglio, X: (n: number) => number, Y: (n: number) => number) {
+    const n = z.p.length; if (n < 2 || this.nero > 0) return;
+    const [, denti, passo] = SCIA[z.k], P: [number, number][] = [];
+    // punti fitti lungo la curva
+    for (let i = 0; i < n - 1; i++) { const a = z.p[Math.max(0, i - 1)], b = z.p[i], d = z.p[i + 1], e = z.p[Math.min(n - 1, i + 2)], m = Math.max(2, Math.ceil(Math.hypot(d.x - b.x, d.y - b.y) / (U * 1.6)));
+      for (let q = 0; q < m; q++) { const t = q / m, h = (p0: number, p1: number, p2: number, p3: number) => 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t); P.push([h(a.x, b.x, d.x, e.x), h(a.y, b.y, d.y, e.y)]); } }
+    const N0 = P.length; if (N0 < 6) return; const rotto = clamp((z.t - 5) / (z.l - 5), 0, 1), da = Math.floor(N0 * Math.min(0.75, z.t * 0.05)), cx = X(z.cx), cy = Y(z.cy);
+    const bordo = z.lama ? '#ffffff' : z.el[1], cuore = z.lama ? z.el[1] : '#170a1c', orlo = z.lama ? z.el[2] : z.el[2];
+    for (let pass = 0; pass < 3; pass++) for (let i = da; i < N0; i++) {
+      const u = (i - da) / Math.max(1, N0 - 1 - da), g = Math.floor(i / passo), r = caso(g + z.n); if (rotto > 0 && r < rotto * 1.05) continue;
+      const A = P[Math.max(0, i - 2)], B = P[Math.min(N0 - 1, i + 2)], x = X(P[i][0]), y = Y(P[i][1]); let nx = -(B[1] - A[1]), ny = B[0] - A[0]; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l; if (nx * (cx - x) + ny * (cy - y) < 0) { nx = -nx; ny = -ny; }
+      const w = z.w * Math.sin(Math.PI * Math.min(1, 0.06 + u * 0.88)) ** 0.8 * (0.45 + 0.75 * u) * (1 - rotto * 0.7), dente = (1 - (i % passo) / passo) * denti * (0.5 + r) * (w / z.w), via = rotto * rotto * (6 + r * 12);
+      const base = z.lama ? 0 : w * 0.42, fuori = base + (pass === 0 ? dente + 1.5 : pass === 1 ? dente * 0.6 : -1.8), dentro = (z.lama ? w : w * 0.58) + (pass === 0 ? 1.5 : pass === 1 ? 0 : -1.8); if (dentro + fuori <= 0.4) continue;
+      c.fillStyle = pass === 0 ? orlo : pass === 1 ? bordo : cuore; const ox = x - nx * via, oy = y - ny * via + rotto * rotto * r * 7;
+      for (let q = -fuori; q <= dentro; q += 1.6) c.fillRect(Math.round(ox + nx * q), Math.round(oy + ny * q), 2, 2);
+    }
+    // il filo bianco in testa, solo appena parte
+    if (z.t < 4) { c.fillStyle = '#ffffff'; for (let i = Math.floor(N0 * 0.55); i < N0; i++) c.fillRect(Math.round(X(P[i][0])), Math.round(Y(P[i][1])), 2, 1); }
+  }
+  /** taglio dritto e sottile che attraversa lo schermo per un attimo */
+  private fessura(c: Ctx, z: { x: number; y: number; a: number; t: number; c: Tinta }, X: (n: number) => number, Y: (n: number) => number) {
+    const k = z.t < 3 ? 1 : 1 - (z.t - 3) / 9, L = 190, x = X(z.x), y = Y(z.y), dx = Math.cos(z.a), dy = Math.sin(z.a);
+    for (let q = -L; q <= L; q++) { const w = (1 - Math.abs(q) / L) * 4 * k; if (w < 0.5 && (q + z.t) % 3) continue; const h = Math.max(1, Math.round(w)); c.fillStyle = z.c[1]; c.fillRect(Math.round(x + dx * q), Math.round(y + dy * q) - (h >> 1) - 1, 1, h + 2); c.fillStyle = '#ffffff'; c.fillRect(Math.round(x + dx * q), Math.round(y + dy * q) - (h >> 1), 1, h); }
   }
   /** cerchio a terra e freccia: azzurro chi guarda, rosso l'avversario */
   private cerchio(c: Ctx, i: 0 | 1, x: number, y: number, r: number) {
@@ -605,7 +640,7 @@ export class Stage {
     const ai = e.k === 'aiuto', q = ai ? this.f.o.aiuti?.[e.own] : this.corpi[e.own].q; if (!q) return; let C = this.extra.get(e.id);
     if (!C) { this.extra.set(e.id, (C = this.corpo(e.own as 0, q))); if (this.extra.size > 4) this.extra.delete(this.extra.keys().next().value!); }
     const d = C.d, dir = ai ? (e.m === 1 ? e.d : Math.sign(e.vx) * (e.m === 2 ? -1 : 1) || e.d) : e.m;
-    if (this.t - C.n >= 4 || C.n < 0) { C.n = this.t; const st = d.style; C.j = solve(ai ? (e.m === 0 ? sample('scatto', st, 8 + (e.mt % 12)) : e.m === 1 ? sample(MOVES[d.k[2]].clip, st, e.mt) : sample('capriola', st, e.mt)) : sample('alcielo', st, 20 + e.t), d.build); }
+    if (this.t - C.n >= 4 || C.n < 0) { C.n = this.t; const st = d.style; C.j = solve(ai ? (e.m === 0 ? sample('scatto', st, 8 + (e.mt % 12), d.id) : e.m === 1 ? sample(MOVES[d.k[2]].clip, st, e.mt, d.id) : sample('capriola', st, e.mt)) : sample('alcielo', st, 20 + e.t), d.build); }
     C.ox = e.x; C.oy = e.y; C.W.step(C.j, e.x, e.y, dir, 0, 0); const cy = e.y - 110;
     this.dipingi(C, (ai ? 2 : 4) + e.own, this.aspetto(C, {}), cy, dir, `${C.n}|${dir}`, this.nero > 0 ? 1 : ai ? 0 : 0.55, this.nero > 0 ? '#0a0612' : ELEM[e.el][1], ai ? this.tono(e.own)[0] : ELEM[e.el][2]);
     const ax = X(e.x); c.fillStyle = '#07040f'; c.globalAlpha = 0.45; c.fillRect(ax - 15, Y(0), 30, 2); c.globalAlpha = 1; c.drawImage(C.P.cv, ax - (N >> 1), Y(cy) - (N >> 1)); if (ai && e.t % 3 === 0) this.polvere(e.x, e.y, 1, 2);

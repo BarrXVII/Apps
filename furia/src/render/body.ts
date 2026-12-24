@@ -408,6 +408,7 @@ function torso(c: Ctx, L: Look, mk: number, fem: boolean, chain: (k: string) => 
   const P = (i: number, o: number): V => { const w = o >= 0 ? t.f[i] * o : t.b[i] * o; return { x: t.p[i].x + t.n[i].x * w, y: t.p[i].y + t.n[i].y * w }; };
   const line = (pts: V[], col: string, w: number) => { c.beginPath(); smooth(c, pts, true); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
   const patch = (pts: V[], col: string) => { c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y); c.closePath(); c.fillStyle = col; c.fill(); };
+  if (j.dorso) schiena(c, L, fem, top, t, P, line, patch); else {
   if (top === sk && !fem) {
     // pettorali, addominali, costato
     line([P(10, 0.98), P(9, 0.7), P(9, 0.3), P(10, 0.02)], deep(sk), 2);
@@ -439,6 +440,7 @@ function torso(c: Ctx, L: Look, mk: number, fem: boolean, chain: (k: string) => 
     case 'dissa': limb(c, t, s.c, 7, 12, 1); limb(c, t, s.b, 0, 2, 2); limb(c, t, s.d, 2, 3, 2.6); patch([P(13, -1.04), P(13, 0.1), P(9, 0.34), P(5, 0.2), P(4, -1.08), P(9, -1.1)], s.a); line([P(13, 0.1), P(9, 0.34), P(5, 0.2)], INK, 3); line([P(12, -0.02), P(9, 0.18), P(6, 0.08)], s.d, 1.8); { const q = P(9, 0.74); c.fillStyle = s.hair; poly(c, [q.x - 5, q.y + 1, q.x + 1, q.y - 6, q.x, q.y - 1, q.x + 5, q.y - 1, q.x - 1, q.y + 7, q.x, q.y + 1]); c.fill(); } break;
     case 'ora': patch([P(13, 0.3), P(13, 0.98), P(8, 0.98), P(4, 0.7), P(8, 0.4)], s.d); line([P(13, 0.3), P(8, 0.4), P(4, 0.7)], s.c, 2.6); limb(c, t, s.a, 0, 1, 2); limb(c, t, s.c, 2, 3, 2.4); { const q = P(10, 0.66); c.beginPath(); c.arc(q.x, q.y, 5.4, 0, TAU); c.fillStyle = s.glow; c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); c.fill(); c.lineWidth = 1.4; c.beginPath(); c.moveTo(q.x, q.y - 4); c.lineTo(q.x, q.y); c.lineTo(q.x + 3, q.y + 1); c.stroke(); } break;
   }
+  }
   void n;
   // cadute davanti ai fianchi
   if (id === 'kael') for (const b of chain('cintura')) ribbon(c, b, 5, 5, s.c, shade(s.c));
@@ -448,6 +450,49 @@ function torso(c: Ctx, L: Look, mk: number, fem: boolean, chain: (k: string) => 
   if (id === 'azrak') ribbon(c, chain('lembo')[0], 15, 9, s.b, deep(s.b));
   if (id === 'sahir') ribbon(c, chain('fusciacca')[0], 9, 11, s.c, shade(s.c), true, true);
   if (id === 'dissa') { const q = chain('catena')[0]; ribbon(c, q, 3, 3, s.d, shade(s.d)); }
+}
+
+type Punto = (i: number, o: number) => V;
+/** il busto visto da dietro: spina, scapole, il retro del costume e un segno che è solo suo */
+function schiena(c: Ctx, L: Look, fem: boolean, top: string, t: Tube, P: Punto, line: (p: V[], col: string, w: number) => void, patch: (p: V[], col: string) => void) {
+  const { s, def } = L, id = def.id, sk = s.skin, a = Math.atan2(t.p[10].x - t.p[6].x, -(t.p[10].y - t.p[6].y));
+  const segno = (i: number, o: number, k: number, f: () => void) => { const q = P(i, o); c.save(); c.translate(q.x, q.y); c.rotate(a); c.scale(k, k); f(); c.restore(); };
+  const disco = (r: number, col: string, orlo = true) => { c.beginPath(); c.arc(0, 0, r, 0, TAU); if (orlo) { c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); } c.fillStyle = col; c.fill(); };
+  const forma = (d: string, col: string, orlo = 2) => { const q = new Path2D(d); if (orlo) { c.strokeStyle = INK; c.lineWidth = orlo; c.stroke(q); } c.fillStyle = col; c.fill(q); };
+  const nuda = () => {
+    line([P(13, 0.05), P(9, 0.02), P(5, 0.05), P(2, 0.05)], deep(sk), 2);
+    line([P(12, 0.72), P(10, 0.42), P(8, 0.56)], shade(sk), fem ? 1.8 : 2.6); line([P(12, -0.66), P(10, -0.36), P(8, -0.52)], shade(sk), fem ? 1.8 : 2.6);
+    line([P(12, 0.88), P(11, 0.66)], lite(sk), 2.6); line([P(12, -0.4), P(11, -0.5)], lite(sk), 2.2);
+    if (!fem) { line([P(8, 0.86), P(6, 0.5), P(4, 0.3)], shade(sk), 1.8); line([P(8, -0.8), P(6, -0.44), P(4, -0.24)], shade(sk), 1.8); }
+  };
+  if (top === sk) nuda(); else { line([P(13, 0.05), P(8, 0.02), P(3, 0.05)], shade(top), 2.2); line([P(12, 0.7), P(10, 0.44), P(8, 0.6)], shade(top), 2); line([P(12, -0.62), P(10, -0.36), P(8, -0.5)], shade(top), 2); line([P(12, 0.9), P(10, 0.86)], lite(top), 2.4); }
+  switch (id) {
+    case 'kael': segno(9, 0.02, 1, () => { forma('M-2 -15 C10 -16 12 -5 3 -2 C-6 1 -8 6 0 9 C5 11 9 9 10 5 C12 13 3 18 -5 13 C-14 7 -9 -2 -1 -5 C5 -7 3 -11 -3 -10 L-7 -13 Z', s.c, 0); forma('M-3 -16 L-9 -19 L-6 -13 L-11 -11 L-3 -9 Z', s.glow, 0); }); limb(c, t, s.a, 0, 2, 3); limb(c, t, s.c, 2, 3, 2.6); break;
+    case 'nyx': patch([P(13, 0.3), P(9, 0.08), P(3, 0.3), P(3, -0.3), P(9, -0.08), P(13, -0.3)], s.b); segno(9, 0, 1, () => forma('M3 -11 C-9 -9 -9 8 3 10 C-3 5 -3 -6 3 -11 Z', s.c, 0)); line([P(12, 0.8), P(4, -0.7)], s.d, 2.2); limb(c, t, s.d, 2, 3, 1.6); limb(c, t, s.b, 0, 1, 1); break;
+    case 'boro': line([P(12, 0.8), P(9, 0), P(3, -0.8)], INK, 9); line([P(12, 0.8), P(9, 0), P(3, -0.8)], s.a, 6.4); segno(9, 0.02, 1, () => { forma('M-11 5 L-6 -8 L5 -10 L11 -1 L7 9 L-5 10 Z', s.d); forma('M-6 -8 L0 0 L-5 10 L-11 5 Z', shade(s.d), 0); }); limb(c, t, s.a, 0, 2, 3); limb(c, t, s.d, 2, 3, 4); break;
+    case 'vesna': for (const i of [11, 9, 7, 5]) { line([P(i, 0.24), P(i - 1, -0.24)], s.c, 1.6); line([P(i, -0.24), P(i - 1, 0.24)], s.c, 1.6); } segno(12, 0, 0.9, () => { for (let q = 0; q < 6; q++) { c.rotate(TAU / 6); forma('M-1 0 L-1 -8 L0 -10 L1 -8 L1 0 Z', s.d, 0); } }); limb(c, t, s.b, 0, 1, 2); limb(c, t, s.c, 2, 3, 1.8); break;
+    case 'volt': limb(c, t, s.a, 3, 13, 1.8); line([P(12, 0.6), P(4, 0.5)], s.b, 3); line([P(12, -0.6), P(4, -0.5)], s.b, 3); segno(9, 0, 1.1, () => forma('M3 -13 L-7 2 L-1 2 L-4 13 L8 -3 L1 -3 Z', s.c)); limb(c, t, s.b, 0, 2, 2.4); break;
+    case 'oryn': patch([P(13, -1.04), P(13, 1.04), P(6, 1.1), P(0, 1.1), P(0, -1.1), P(6, -1.1)], s.a); line([P(12, 0.6), P(8, 0.2), P(4, 0.7)], shade(s.a), 3); line([P(11, -0.6), P(7, -0.2), P(3, -0.5)], shade(s.a), 3); segno(9, 0, 1, () => { c.strokeStyle = s.c; c.lineWidth = 3; c.beginPath(); for (let q = 0; q < 26; q++) { const w = q * 0.42, r = 1 + q * 0.42; c.lineTo(Math.cos(w) * r, Math.sin(w) * r); } c.stroke(); }); limb(c, t, s.a, 0, 2, 4); limb(c, t, s.c, 2, 3, 3.6); break;
+    case 'mirta': limb(c, t, s.a, 9, 12, 1.6); segno(8, 0, 1, () => { for (const [x, y, r] of [[0, -9, 0], [-5, -2, -0.9], [5, 0, 0.9], [0, 6, 3.1]]) { c.save(); c.translate(x, y); c.rotate(r); forma('M0 5 C-5 0 -4 -6 0 -9 C4 -6 5 0 0 5 Z', s.a, 1.4); c.restore(); } }); line([P(6, 0.7), P(4, 0.1), P(3, 0.6)], mix(s.c, sk, 0.4), 2.4); limb(c, t, s.a, 0, 2, 2); limb(c, t, s.d, 2, 3, 2); break;
+    case 'kenji': limb(c, t, s.c, 3, 13, 2); line([P(13, 0), P(3, 0)], shade(s.c), 2.4); segno(9, 0, 1, () => { disco(11, s.a); disco(7.4, s.c, false); forma('M-7 3 C-3 -3 3 4 7 -3 L7 2 C3 8 -3 1 -7 7 Z', s.a, 0); }); limb(c, t, s.a, 0, 2, 4); segno(2, 0, 1, () => forma('M-9 -4 L0 0 L9 -4 L8 5 L0 2 L-8 5 Z', s.d)); limb(c, t, s.d, 2, 3, 3); break;
+    case 'marea': limb(c, t, s.a, 11, 12, 1.4); line([P(12, 0.6), P(9, 0.1), P(6, 0.5)], s.c, 2.4); line([P(12, -0.6), P(9, -0.1), P(6, -0.5)], s.c, 2.4); segno(8, 0, 1, () => forma('M-10 4 C-8 -8 4 -10 8 -3 C4 -5 0 -3 2 1 C5 5 10 2 11 0 C10 9 -4 11 -10 4 Z', s.a, 1.6)); limb(c, t, s.a, 0, 3, 1.6); limb(c, t, s.d, 3, 3, 2); break;
+    case 'toro': segno(10, 0, 1.15, () => { forma('M-13 -9 C-11 -2 -7 -1 -5 -3 L5 -3 C7 -1 11 -2 13 -9 C15 1 9 5 5 5 L3 13 L-3 13 L-5 5 C-9 5 -15 1 -13 -9 Z', mix(s.a, sk, 0.2), 0); }); limb(c, t, s.a, 0, 2, 3); limb(c, t, s.d, 2, 4, 4); break;
+    case 'azrak': patch([P(13, -1), P(13, 1), P(9, 1.06), P(8, 0), P(9, -1.06)], s.d); for (const i of [11, 9, 7, 5, 3]) segno(i, 0, 1 - (11 - i) * 0.05, () => forma('M-6 3 L0 -9 L6 3 L0 6 Z', i % 4 === 3 ? s.c : s.d)); limb(c, t, s.b, 0, 1, 3); limb(c, t, s.d, 2, 3, 3.6); break;
+    case 'zaira': limb(c, t, s.a, 8, 13, 1.8); line([P(12, 0.5), P(9, -0.2), P(5, -0.7)], INK, 6); line([P(12, 0.5), P(9, -0.2), P(5, -0.7)], s.b, 3.6); segno(7, 0.36, 0.9, () => { disco(3.6, s.c, false); for (const [x, y] of [[-6, -5], [-2, -8], [3, -8], [7, -4]]) { c.beginPath(); c.arc(x, y, 2, 0, TAU); c.fill(); } }); limb(c, t, s.a, 0, 2, 2.2); limb(c, t, s.b, 2, 3, 2.8); break;
+    case 'fosco': line([P(13, 0.4), P(8, 0.2), P(1, 0.3)], shade(s.a), 3); line([P(13, -0.4), P(8, -0.2), P(1, -0.3)], shade(s.a), 3); segno(8, 0, 1, () => { c.strokeStyle = '#ffffff'; c.lineWidth = 1.2; for (const x of [-8, 0, 8]) { c.beginPath(); c.moveTo(x, -20); c.lineTo(x * 0.6, 3); c.stroke(); } forma('M-11 0 L11 0 L11 3 L2 3 L2 11 L-2 11 L-2 3 L-11 3 Z', s.c); }); limb(c, t, s.b, 0, 2, 2); segno(2, 0, 1, () => { disco(2.4, s.c); }); break;
+    case 'sahir': segno(9, 0, 1, () => { for (let q = 0; q < 8; q++) { c.rotate(TAU / 8); forma('M-2 -5 L0 -13 L2 -5 Z', s.d, 0); } disco(5, s.d, false); disco(2.6, sk, false); }); limb(c, t, s.a, 0, 2, 3); limb(c, t, s.d, 2, 4, 3); line([P(3, -0.9), P(3, 0.9)], s.c, 3); break;
+    case 'dissa': limb(c, t, s.b, 0, 2, 2); limb(c, t, s.d, 2, 3, 2.6); patch([P(13, -1.04), P(13, 1.04), P(8, 1.06), P(4, 1), P(4, -1.08), P(9, -1.1)], s.a); line([P(4, 1), P(4, -1.08)], INK, 3); segno(9, 0, 1.05, () => { forma('M-9 -3 C-9 -14 9 -14 9 -3 C9 1 6 3 5 4 L5 9 L-5 9 L-5 4 C-6 3 -9 1 -9 -3 Z', s.hair); forma('M-6 -3 L-1 -4 L-2 1 L-6 1 Z M6 -3 L1 -4 L2 1 L6 1 Z', INK, 0); c.strokeStyle = INK; c.lineWidth = 1.3; for (const x of [-2, 1, 4]) { c.beginPath(); c.moveTo(x - 1, 5); c.lineTo(x - 1, 9); c.stroke(); } }); for (const o of [0.86, -0.86]) line([P(12, o), P(11, o)], s.d, 3); break;
+    case 'ora': segno(9, 0, 1.1, () => { for (let q = 0; q < 8; q++) { c.rotate(TAU / 8); forma('M-2.4 -7 L-2 -12 L2 -12 L2.4 -7 Z', s.c, 1.2); } disco(8, s.c); disco(4, s.glow, false); }); limb(c, t, s.a, 0, 1, 2); limb(c, t, s.c, 2, 3, 2.4); break;
+  }
+}
+/** cosa copre la nuca di ognuno */
+const NUCA: Record<FighterId, 'hair' | 'skin' | 'a' | 'c' | 'd'> = { kael: 'hair', nyx: 'hair', boro: 'skin', vesna: 'hair', volt: 'hair', oryn: 'hair', mirta: 'hair', kenji: 'hair', marea: 'hair', toro: 'a', azrak: 'd', zaira: 'd', fosco: 'hair', sahir: 'c', dissa: 'hair', ora: 'hair' };
+function nuca(c: Ctx, L: Look) {
+  const id = L.def.id, col = L.s[NUCA[id]], sotto = id === 'oryn' || id === 'fosco';
+  const q = new Path2D(sotto ? 'M-15 -8 L18 -8 C18 2 15 10 9 14 C4 16 -6 14 -10 9 C-15 4 -16 -2 -15 -8 Z' : 'M-16 -7 C-14 -21 14 -21 17 -8 C20 1 17 10 11 15 L8 11 L5 17 L1 12 L-3 16 L-6 10 L-11 11 C-16 5 -17 -1 -16 -7 Z');
+  c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(q); c.fillStyle = col; c.fill(q); c.save(); c.clip(q); c.fillStyle = shade(col); c.fill(new Path2D('M-20 -20 L-6 -20 C-10 -6 -4 8 4 20 L-20 20 Z'));
+  c.strokeStyle = id === 'boro' ? shade(col) : deep(col); c.lineWidth = 1.7; for (const x of id === 'boro' ? [1] : [-7, 0, 7, 12]) { c.beginPath(); c.moveTo(x * 0.6, id === 'boro' ? 4 : -13); c.quadraticCurveTo(x * 1.3, 0, x, 14); c.stroke(); }
+  c.strokeStyle = lite(col); c.lineWidth = 2.6; c.beginPath(); c.moveTo(4, -13); c.quadraticCurveTo(12, -12, 14, -4); c.stroke(); c.restore();
 }
 
 function neckHead(c: Ctx, L: Look, chain: (k: string) => V[][]) {
@@ -467,7 +512,7 @@ function neckHead(c: Ctx, L: Look, chain: (k: string) => V[][]) {
   if (id === 'nyx') { ribbon(c, chain('coda')[0], 12, 2, s.hair, shade(s.hair)); }
 
   c.save(); c.translate(j.head.x, j.head.y); c.rotate(j.headA); c.scale(K * (j.back ? -1 : 1) * 1.04, K * 1.04);
-  face(c, L, fem);
+  face(c, L, fem); if (j.nuca) nuca(c, L);
   c.restore();
   if (id === 'oryn') { const b = chain('barba')[0]; ribbon(c, b, 15, 3, s.hair, shade(s.hair)); }
 }

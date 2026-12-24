@@ -28,7 +28,7 @@ export type Msg =
   | { t: 'battito' }
   | { t: 'ciao-ciao' };
 /** cambia quando cambiano le regole della lotta: due versioni diverse non possono giocare insieme */
-export const VERSIONE = 4;
+export const VERSIONE = 5;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 /** Server per trovarsi: quello pubblico di PeerJS, oppure ?peer=host:porta (prove in locale). */
