@@ -106,7 +106,7 @@ function usa(id: IdSostanza) {
   if (fase !== 'gioco' || !mani.libera || presa || vita <= 0 || vomito > 0 || tasche[id] <= 0) return; tasche[id]--; mani.usa(id); disegnaVizi();
 }
 function gestoSuono(id: IdSostanza, f: number) {
-  if (id === 'whisky' || id === 'moka') { if (f) suono.gola(); } else if (id === 'sigaretta' || id === 'canna') { if (f) suono.tiro(); else suono.accendino(); } else if (id === 'polvere') { if (f) suono.sniff(); } else if (f) suono.morso();
+  if (id === 'whisky' || id === 'moka') { if (f) suono.gola(); } else if (id === 'sigaretta' || id === 'canna') { if (f) suono.tiro(); else suono.accendino(); } else if (id === 'polvere') { if (f) suono.sniff(); } else if (f) { suono.morso(); fx.schegge(occhi.clone().addScaledVector(guarda(), 0.4).setY(occhi.y - 0.14), 12, 0xe0592a, { v: 0.8, s: 0.009, su: 0.6, vita: 0.8, sparsi: 0.03 }); }
 }
 function fattoVizio(id: IdSostanza) {
   const s = sostanza(id), dur = s.durata * (1 + 0.4 * conta(salvo.vizi, 'fegato')); effetti.set(id, { t: dur, tot: dur }); vita = Math.min(maxVita, vita + s.cura); carica = 1; cose.vizi++; suono.carica(); avviso(s.nome, s.effetto); aiutoFatto('bevi');
@@ -295,7 +295,7 @@ function fotogramma(dtR: number) {
   trauma = Math.max(0, trauma - 1.5 * dtR); const sh = trauma * trauma, eb = cl(botta / 100, 0, 1) + (ha('whisky') ? 0.15 : 0); rollio *= Math.exp(-4 * dtR);
   if (fase === 'titolo') { cam.position.set(1.9 + Math.sin(tReale * 0.2) * 0.12, 1.5, 0.5); cam.rotation.set(-0.08 + Math.sin(tReale * 0.31) * 0.012, 1.52 + Math.sin(tReale * 0.17) * 0.05, 0, 'YXZ'); }
   else {
-    const by = Math.abs(Math.cos(passoT)) * 0.035 * camminata, giu = morteT > 0 ? T.MathUtils.smoothstep(morteT, 0, 1.1) : 0; cam.position.copy(occhi); cam.position.y += by - giu * 1.25; const m = mani.gesto; const su = m && (m.id === 'whisky' || m.id === 'moka') ? Math.sin(cl((m.t - 0.25) / 0.85, 0, 1) * Math.PI) * 0.26 : m?.id === 'polvere' ? -Math.sin(cl((m.t - 0.2) / 0.95, 0, 1) * Math.PI) * 0.25 : 0; alza += (su - alza) * (1 - Math.exp(-14 * dtR));
+    const by = Math.abs(Math.cos(passoT)) * 0.035 * camminata, giu = morteT > 0 ? T.MathUtils.smoothstep(morteT, 0, 1.1) : 0; cam.position.copy(occhi); cam.position.y += by - giu * 1.25; const su = mani.testa; alza += (su - alza) * (1 - Math.exp(-14 * dtR));
     cam.rotation.set(pitch + alza + sh * 0.05 * Math.sin(tReale * 51) + Math.sin(tReale * 1.1) * 0.022 * eb, yaw + sh * 0.05 * Math.sin(tReale * 43) + Math.sin(tReale * 0.8) * 0.03 * eb, sh * 0.06 * Math.sin(tReale * 37) + Math.sin(tReale * 0.9) * 0.07 * eb + rollio + giu * 1.2 + Math.sin(passoT) * 0.006 * camminata, 'YXZ');
   }
   fovExtra *= Math.exp(-5 * dtR); lente(); cam.updateMatrixWorld();
