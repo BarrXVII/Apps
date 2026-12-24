@@ -9,9 +9,9 @@ LINES=[
 (3,"Un menù in giapponese? *Te lo traduce*.","Un menù in giapponese? Te lo traduce.",.7),
 (4,"Il video diventa *tante foto*, e ogni foto, *numeri*.","Il video diventa tante foto, e ogni foto, numeri.",.7),
 (5,"Su ChatGPT è *per chi paga*.","Su ChatGPT è per chi paga.",.35),
-(5,"Su Gemini c'è *anche gratis*.","Su Gemini c'è anche gratis.",.7),
+(5,"Su Gemini, invece, c'è *anche gratis*.","Su Gemini, invece, c'è anche gratis.",.7),
 (6,"Occhio, però: quello che inquadri, *lo vede*.","Occhio, però: quello che inquadri, lo vede.",.4),
-(6,"Quindi sì al rubinetto... *no* alla carta di credito!","Quindi, sì al rubinetto. No, alla carta di credito!",.8),
+(6,"Quindi: rubinetto, sì. Carta di credito... *no*!","Quindi: rubinetto, sì. Carta di credito, no!",.8),
 ]
 if __name__=='__main__':
     from suono import *
