@@ -5,13 +5,20 @@ import './stile.css';
 import * as T from 'three';
 import { avviaFisica, nuovoMondo, passo, mondo, R, G, strato, CASA, MOBILE, PEZZO, NEMICO, IO, FORI, TUTTO, v3 } from './fisica';
 import { creaTexture } from './tex';
-import { Casa, modello, DIV, LX, LZ, type Cosa } from './casa';
+import { Casa, DEF, modello, modelloDef, DIV, LX, LZ, type Cosa, type Def } from './casa';
+import { Moviola } from './replay';
+import { soglia } from './paese';
+import { vestitoFisso } from './gente';
+import { ARMI, BANCHI, BIBITE, CIBI, MOBILI, MURI, NOMI, NOMI_MISCELA, PAESANI, PANCIA_MAX, RANCORE_MAX, SBOLLE, TERRE, TRAPPOLE, VISITE, durezzaNotte, frase, miscela, nomeMobile, nuovaVita, orario, paesano, paga, prezzo, reagisce, ricarico, riparazione, umore, visita, type IdArma, type IdCibo, type IdTrappola, type Merce, type Miscela, type Ospite, type Paesano, type PezzoCasa, type Posto, type Visita, type Vita } from './mondo';
 import { Mani } from './mani';
+import type { IdGesto } from './gesti';
 import { Effetti, Pellicola } from './fx';
 import { Nemico, muoviColpi, togliColpi, SANGUE, type Gioco } from './nemici';
 import { O } from './rig';
 import { avviaAudio, musica, muto, ovatta, suono, zitto } from './audio';
-import { NEMICI, SOSTANZE, conta, dannoLancio, dannoPugno, dannoSubito, durezza, nottata, sostanza, treVizi, zaino, type IdSostanza, type IdVizio, type Notte, type Specie } from './dati';
+import { LUOGHI, TIPI, insieme, luogo, ondataArcade, premio, tosti, volte, type IdTipo, type Luogo } from './arcade';
+import { PARTENZA } from './locali';
+import { NEMICI, SOSTANZE, conta, dannoLancio, dannoPugno, dannoSubito, sostanza, treVizi, zaino, type IdSostanza, type IdVizio, type Specie } from './dati';
 
 const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as E;
 const cl = T.MathUtils.clamp, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -19,16 +26,18 @@ const SU = V(0, 1, 0);
 
 // ---------- salvataggio ----------
 const CHIAVE = 'botte-v1';
-interface Dati { notte: number; vizi: IdVizio[]; muto: boolean; lampi: boolean; sens: number }
-const salvo: Dati = { notte: 0, vizi: [], muto: false, lampi: true, sens: 1 };
+interface Dati { vita?: Vita; notte: number; vizi: IdVizio[]; muto: boolean; lampi: boolean; sens: number; record: Partial<Record<Luogo, { ondata: number; punti: number }>> }
+const salvo: Dati = { notte: 0, vizi: [], muto: false, lampi: true, sens: 1, record: {} };
 try { Object.assign(salvo, JSON.parse(localStorage.getItem(CHIAVE) ?? '{}')); } catch { /* si gioca lo stesso */ }
-const salva = () => { try { localStorage.setItem(CHIAVE, JSON.stringify(salvo)); } catch { /* idem */ } };
+// chi aveva già giocato alla versione a notti tiene notti e vizi
+let v: Vita = { ...nuovaVita(), ...(salvo.vita ?? { notte: Math.min(salvo.notte, 9), vizi: salvo.vizi }) }; const nuovoGioco = () => !salvo.vita && !salvo.notte;
+const salva = () => { try { salvo.vita = v; localStorage.setItem(CHIAVE, JSON.stringify(salvo)); } catch { /* idem */ } };
 
 // ---------- motore ----------
 const tela = $<HTMLCanvasElement>('#gioco');
 const ren = new T.WebGLRenderer({ canvas: tela, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
 ren.autoClear = false; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFShadowMap; ren.outputColorSpace = T.LinearSRGBColorSpace;
-const cam = new T.PerspectiveCamera(74, 1, 0.05, 45); const film = new Pellicola();
+const cam = new T.PerspectiveCamera(74, 1, 0.05, 45); const film = new Pellicola(), moviola = new Moviola();
 let punti = 430000;
 function misura() {
   const w = innerWidth, h = innerHeight; ren.setPixelRatio(1); ren.setSize(w, h, false); const s = Math.min(devicePixelRatio, Math.sqrt(punti / (w * h)));
@@ -42,26 +51,36 @@ let tex: ReturnType<typeof creaTexture>, scena: T.Scene, casa: Casa, mani: Mani,
 const icone = {} as Record<IdSostanza, string>;
 
 // ---------- stato della partita ----------
-type Fase = 'titolo' | 'cartello' | 'gioco' | 'pausa' | 'vinta' | 'persa';
-let fase: Fase = 'titolo', notte: Notte, nNotte = 0, ondata = -1, tOndata = 0, nemici: Nemico[] = [], tNotte = 0;
+type Fase = 'titolo' | 'cartello' | 'gioco' | 'pausa' | 'pannello' | 'replay' | 'vinta' | 'persa';
+type Modo = 'giorno' | 'notte' | 'arcade' | 'titolo';
+/** Nell'arcade i vizi valgono solo per quella partita. */
+let arcade = false, giorno = false, dove: Posto = 'casa', vizi: IdVizio[] = v.vizi;
+const arc = { luogo: 'pub' as Luogo, ondata: 0, coda: [] as IdTipo[], tot: 0, punti: 0, serie: 0, tSerie: 0, migliore: 0, stesi: 0, tNuovo: 0, porta: 0, finita: true, scelta: false };
+let fase: Fase = 'titolo', notte: Visita = VISITE[0], nNotte = 0, ondata = -1, tOndata = 0, nemici: Nemico[] = [], tNotte = 0;
 const occhi = V(0, 1.6, 0), io = V(); let corpo: R.RigidBody, yaw = 0, pitch = 0, vita = 100, maxVita = 100, carica = 0, botta = 0, tasche = zaino();
 const effetti = new Map<IdSostanza, { t: number; tot: number }>(); const ha = (i: IdSostanza) => effetti.has(i);
-let cose = { cazzotti: 0, pugni: 0, lanciati: 0, vizi: 0 };
+let cose = { cazzotti: 0, pugni: 0, lanciati: 0, vizi: 0, soldi: 0 };
+/** arma in mano; `da`: il mobile da cui viene, per rimetterlo al suo posto */
+let arma: { id: IdArma; colpi: number; def?: Def; posto?: PezzoCasa } | null = null, vuotaDopo = false, bibita: string | null = null, mix: Miscela = { fuoco: false, volo: false, raffica: false }, premuto = false, postumiOra = false, bussaT = 0, svegliaT = 0, ultimoCattivo: Nemico | null = null; const poi: { t: number; f: () => void }[] = [];
 let trauma = 0, bn = 0, bnTot = 1, fermo = 0, lampo = 0, male = 0, aber = 0, buioT = 0, buioK = 0, gravT = 0, gravK = 1, scudo = 0, vomito = 0, morteT = 0, passoT = 0, tPara = 9, prossimoVizio = 8, rinc = V(), rollio = 0, tReale = 0;
 let presa: Cosa | null = null; const daRimettere: { c: Cosa; t: number }[] = []; let miraA: { n: Nemico; t: number } | null = null; let colpiMobile = new WeakMap<Cosa, number>();
 
 const g: Gioco = {
-  get casa() { return casa; }, get fx() { return fx; }, io, get tex() { return tex; }, get scena() { return scena; },
+  get casa() { return casa; }, get fx() { return fx; }, io, get tex() { return tex; }, get scena() { return scena; }, get nemici() { return nemici; },
+  turno: (n) => !n.tipo || nemici.filter((x) => x !== n && x.vivo && ['prepara', 'colpisce', 'mossa'].includes(x.stato)).length < (arcade && arc.ondata > 6 ? 3 : 2),
+  offeso: (n) => offeso(n),
+  strike(n) { trema(0.35); fx.schegge(n.centro(), 12, SANGUE[n.specie], { v: 4, s: 0.05 }); if (arcade) segna(50, 'Strike'); },
   prendoColpo(d, da, sp, chi) {
     if (fase !== 'gioco' || scudo > 0 || vita <= 0) return 'niente';
     const v = V().subVectors(da, io).setY(0).normalize(), avanti = V(-Math.sin(yaw), 0, -Math.cos(yaw)), davanti = v.dot(avanti) > 0.1;
     if (mani.parata && davanti && tPara < 0.26) { carica = 1; suono.contro(); lampo = Math.max(lampo, 0.35); trema(0.35); scudo = 0.35; fermo = 0.07; avviso('Contro!', 'Cazzotto carico'); fx.schegge(occhi.clone().addScaledVector(avanti, 0.7), 14, 0x9feaff, { luce: true, v: 3, s: 0.03, vita: 0.4 }); aiutoFatto('para'); return 'contro'; }
-    const parata = mani.parata && davanti; const q = dannoSubito(d, { canna: ha('canna'), parata, vizi: salvo.vizi }); vita -= q; rinc.addScaledVector(v, -sp * (parata ? 0.4 : 1)); trema(parata ? 0.3 : 0.65); scudo = 0.3;
-    if (parata) suono.para(); else { suono.male(); male = 1; rollio += (Math.random() - 0.5) * 0.35; } if (chi && !parata && chi.specie === 'ladro' && Math.random() < 0.3) ruba();
+    const parata = mani.parata && davanti; const q = dannoSubito(d, { canna: ha('canna'), parata, vizi }); vita -= q; rinc.addScaledVector(v, -sp * (parata ? 0.4 : 1)); trema(parata ? 0.3 : 0.65); scudo = 0.3;
+    if (parata) suono.para(); else { suono.male(); male = 1; rollio += (Math.random() - 0.5) * 0.35; } if (chi) ultimoCattivo = chi; if (chi && !parata && chi.specie === 'ladro' && Math.random() < 0.3) ruba();
     if (vita <= 0) muoio(); return parata ? 'parato' : 'preso';
   },
   trema: (k) => trema(k), gravita: (s, k) => { gravT = s; gravK = k; avviso('Gravità zero', 'Occhio ai mobili'); }, buio: (k, s) => { buioK = k; buioT = s; },
-  morto(n) { fx.schegge(n.centro(), 26, SANGUE[n.specie], { v: 5, s: 0.06, su: 1.5 }); if (nemici.every((x) => !x.vivo)) { rallenta(1.9); tOndata = 0; } },
+  morto(n) { fx.schegge(n.centro(), 26, SANGUE[n.specie], { v: 5, s: 0.06, su: 1.5 }); if (arcade && n.tipo) { arc.stesi++; arc.serie++; arc.tSerie = 5.5; arc.migliore = Math.max(arc.migliore, arc.serie); segna(TIPI[n.tipo].punti, ''); if (TIPI[n.tipo].capo) avviso(TIPI[n.tipo].nome, 'è andato giù'); } if (n.chi) steso(n); if (!arcade && !giorno) for (let k = 0, m = n.grosso ? 4 : 2; k < m; k++) { const c = n.centro(); casa.soldi(Math.max(2, Math.round((n.grosso ? 8 : 4) * (0.6 + Math.random()))), cl(c.x, -LX + 0.8, LX - 0.8), 1, cl(c.z, -LZ + 0.8, LZ - 0.8)); }
+    if (nemici.every((x) => !x.vivo || !x.ostile) && !(arcade && arc.coda.length) && !coda.length) { rallenta(1.9); tOndata = 0; } },
   impatto(n, v) { trema(Math.min(0.7, v * 0.06)); if (v > 5) fx.schegge(n.centro(), 8, SANGUE[n.specie], { v: 3, s: 0.045 }); },
 };
 const trema = (k: number) => { trauma = Math.min(1, trauma + k); };
@@ -69,21 +88,38 @@ function rallenta(sec: number) { bn = Math.max(bn, sec); bnTot = bn; }
 function ruba() { const l = SOSTANZE.filter((s) => tasche[s.id] > 0); if (!l.length) return; const s = l[(Math.random() * l.length) | 0]; tasche[s.id]--; casa.posa(s.id, io.x + (Math.random() - 0.5), 1.2, io.z + (Math.random() - 0.5)).nata = casa.tempo + 0.7; avviso('Ti è caduto: ' + s.nome, ''); disegnaVizi(); }
 
 // ---------- una notte ----------
-function prepara(n: number) {
+/** Punti dell'arcade, moltiplicati dalla fila di stesi. */
+function segna(p: number, perche: string) { const v = volte(arc.serie); arc.punti += p * v; if (perche) avviso(perche, `+${p * v}`); }
+function prepara(posto: Posto, modo: Modo, da?: Posto) {
+  arcade = modo === 'arcade'; giorno = modo === 'giorno'; dove = posto; vizi = arcade ? [] : v.vizi; coda = []; poi.length = 0; az = null; annullaArredo(); moviola.azzera();
   for (const x of nemici) if (!x.sparito) x.corpo.butta(scena); nemici = []; if (scena) togliColpi(scena); casa?.smonta(); presa = null; daRimettere.length = 0; colpiMobile = new WeakMap();
-  nuovoMondo(); nNotte = n; notte = nottata(n); scena = new T.Scene(); scena.background = new T.Color(0x05060b); scena.fog = new T.FogExp2(0x0a0403, 0.045);
-  casa = new Casa(tex, scena, notte.scritta); casa.suRotto = rottura; casa.suBotto = (c, _p, k) => { const d = v3(c.corpo.translation()).distanceTo(io); if (d < 9) suono.tonfo(Math.min(1, k * 0.13 * Math.sqrt(c.massa / 10)) * (1 - d / 11)); };
-  fx = new Effetti(scena);
-  corpo = mondo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(2.5, 0.9, 0.4).lockRotations()); mondo.createCollider(R.ColliderDesc.capsule(0.55, 0.3).setMass(80).setFriction(0).setCollisionGroups(strato(IO, CASA | MOBILE | NEMICO | FORI)), corpo);
-  yaw = Math.PI / 2; pitch = -0.06; maxVita = 100 + 25 * conta(salvo.vizi, 'cuore'); vita = maxVita; carica = 0.35; botta = 0; effetti.clear(); tasche = zaino(); tasche.whisky = 1; tasche.sigaretta = 1;
-  for (let i = 0; i < 2 * conta(salvo.vizi, 'tasche'); i++) tasche[SOSTANZE[(Math.random() * 6) | 0].id]++;
-  ondata = -1; tOndata = 0; tNotte = 0; trauma = bn = fermo = lampo = male = aber = buioT = gravT = scudo = vomito = morteT = 0; prossimoVizio = 12; cose = { cazzotti: 0, pugni: 0, lanciati: 0, vizi: 0 }; rinc.set(0, 0, 0); rollio = 0; mani.gesto = null; mani.pugno = null; mani.via = false;
-  const posti: [number, number, number][] = [[0.6, 0.86, -2.2], [-4.6, 0.5, 2], [6.3, 0.97, -5], [5.8, 0.82, 1], [1.5, 1.32, 4.75], [-7.3, 0.75, -1.8], [1, 0.86, -2.9]];
-  const ids: IdSostanza[] = ['whisky', 'polvere', 'canna', 'funghi', 'whisky', 'moka', 'sigaretta']; posti.forEach((p, i) => casa.posa(ids[i], ...p));
-  for (let i = 0; i < 20; i++) passo(1 / 60); leggiCorpo(); casa.aggiorna(0, 0); disegnaVizi();
+  nuovoMondo(); nNotte = v.notte; scena = new T.Scene(); const luce = cl(1 - Math.abs(v.ora - 13) / 8, 0, 1); scena.background = giorno ? new T.Color(0x1a2036).lerp(new T.Color(0x9cc4d8), luce) : new T.Color(0x05060b); scena.fog = giorno ? new T.FogExp2(0x2a1c12, 0.012) : new T.FogExp2(0x0a0403, 0.045);
+  casa = new Casa(tex, scena, modo === 'notte' || modo === 'titolo' ? notte.scritta : '', posto, posto === 'casa' ? { giorno: giorno && luce > 0.12, arredo: v.arredo, muri: v.muri, terra: v.terra } : { giorno, ora: v.ora }); if (giorno && posto === 'casa' && !casa.porte.length) casa.porte.push({ a: 'paese', x: -LX, z: 0, nx: 1, nz: 0 });
+  casa.suRotto = rottura; casa.suBotto = (c, _p, k) => { const d = v3(c.corpo.translation()).distanceTo(io); if (d < 9) suono.tonfo(Math.min(1, k * 0.13 * Math.sqrt(c.massa / 10)) * (1 - d / 11)); };
+  fx = new Effetti(scena); cam.far = posto === 'paese' ? 130 : 45; if (posto === 'casa') for (const t of v.trappole) casa.tendi(t.id, t.x, t.z, TRAPPOLE[t.id].usi);
+  let x = 2.5, z = 0.4, y = Math.PI / 2; const letto = v.arredo.find((p) => p.m === 'letto');
+  if (posto === 'paese') [x, z, y] = soglia(da ?? 'casa');
+  else if (arcade) [x, z, y] = PARTENZA[posto as Luogo]; else if (modo === 'titolo') { /* al solito posto */ }
+  else if (giorno && (posto !== 'casa' || da === 'paese')) [x, z, y] = [-6.7, 0, -Math.PI / 2]; else if (letto) { x = letto.x + Math.cos(letto.ry) * 1.35; z = letto.z + 0.5 - Math.sin(letto.ry) * 1.35; y = Math.atan2(x - 0, z - 0); }
+  [x, z] = libero(x, z);
+  corpo = mondo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, 0.9, z).lockRotations()); mondo.createCollider(R.ColliderDesc.capsule(0.55, 0.3).setMass(80).setFriction(0).setCollisionGroups(strato(IO, CASA | MOBILE | NEMICO | FORI)), corpo);
+  yaw = y; pitch = -0.06; botta = giorno ? botta : 0; postumiOra = !arcade && v.postumi && giorno; maxVita = 100 + 25 * conta(vizi, 'cuore') + (modo === 'notte' ? v.pancia : 0) - (postumiOra ? 15 : 0); vita = giorno ? cl(v.vitaOra, 5, maxVita) : maxVita; carica = giorno ? carica : 0.35; if (!giorno) effetti.clear();
+  if (arcade) { tasche = zaino(); tasche.whisky = 1; tasche.sigaretta = 1; arma = null; } else { tasche = v.tasche; if (arma?.def) arma = null; arma ??= v.arma && { ...v.arma }; }
+  if (modo === 'notte') for (let i = 0; i < 2 * conta(vizi, 'tasche'); i++) tasche[SOSTANZE[(Math.random() * 6) | 0].id]++;
+  ondata = -1; tOndata = 0; tNotte = 0; trauma = bn = fermo = lampo = male = aber = buioT = gravT = scudo = vomito = morteT = bussaT = svegliaT = 0; prossimoVizio = 12; cose = { cazzotti: 0, pugni: 0, lanciati: 0, vizi: 0, soldi: 0 }; rinc.set(0, 0, 0); vio.set(0, 0, 0); rollio = 0; mani.gesto = null; mani.pugno = null; mani.via = false; mani.arma = arma?.id ?? null; vuotaDopo = false; bibita = null; miraA = null; premuto = false;
+  const posti: [number, number, number][] = [[0.6, 0.86, -2.2], [-4.6, 0.5, 2], [6.3, 0.97, -5], [5.8, 0.82, 1], [1.5, 1.32, 4.75]];
+  const ids: IdSostanza[] = ['whisky', 'polvere', 'canna', 'funghi', 'moka', 'whisky', 'sigaretta']; if (arcade) for (const [x, z] of [[1.4, -1.2], [-6.3, 1.4], [3.6, 2.2], [-1.2, 2]]) casa.posa(ids[(Math.random() * ids.length) | 0], x, 1.3, z); else if (!giorno) posti.forEach((p, i) => casa.posa(ids[i], ...p));
+  for (let i = 0; i < 20; i++) passo(1 / 60); leggiCorpo(); casa.occhio.copy(occhi); casa.aggiorna(0, 0); if (giorno) popola(); disegnaVizi();
 }
-const INGRESSO: Record<Specie, string> = { fantasma: 'buio', ladro: 'porta', bigfoot: 'muro', alieno: 'raggio', diavolo: 'camino' };
-function arriva(fila: Specie[]) {
+/** Il punto libero più vicino dove ci si può stare in piedi. */
+function libero(x: number, z: number): [number, number] {
+  mondo.step(); const c = new R.Capsule(0.45, 0.34); for (let i = 0; i < 90; i++) { const a = i * 2.4, r = 0.17 * Math.sqrt(i) * 1.6, p = { x: cl(x + Math.cos(a) * r, -casa.lx + 0.5, casa.lx - 0.5), y: 0.98, z: cl(z + Math.sin(a) * r, -casa.lz + 0.5, casa.lz - 0.5) }; if (dove === 'casa' && Math.abs(p.x - DIV) < 0.5) continue; if (!mondo.intersectionWithShape(p, { x: 0, y: 0, z: 0, w: 1 }, c, undefined, strato(IO, CASA | MOBILE | NEMICO))) return [p.x, p.z]; }
+  return [x, z];
+}
+const INGRESSO: Record<Specie, string> = { fantasma: 'buio', ladro: 'porta', bigfoot: 'muro', alieno: 'raggio', diavolo: 'camino', gente: 'porta' };
+let coda: Ospite[] = [];
+function arriva(tutti: Ospite[]) {
+  const fila = tutti.filter((o): o is Specie => o in INGRESSO), tipi = tutti.filter((o): o is IdTipo => o in TIPI); arrivaGente(tipi);
   const quanti: Partial<Record<Specie, number>> = {};
   if (fila.includes('ladro') && casa.porta?.viva) { casa.rompi(casa.porta, V(1, 0, 0), 9); trema(0.6); suono.schianto(); }
   if (fila.includes('bigfoot') && casa.muro?.viva) { casa.rompi(casa.muro, V(0, 0, 1), 9); casa.luna.position.set(-0.3, 2.9, -LZ - 2.8); casa.luna.intensity = 70; casa.onda(V(-0.3, 0, -LZ), 4.5, 8, 0.6, 0); trema(1); suono.schianto(); fx.fumo(V(-0.3, 1, -LZ + 0.3), 22, 0xa88c6c, { r: 0.8, v: 2.2, dir: V(0, 0, 2.4), vita: 2.2, sparsi: 0.9 }); }
@@ -93,11 +129,55 @@ function arriva(fila: Specie[]) {
     const i = (quanti[s] = (quanti[s] ?? 0) + 1) - 1; let x = -6.3, z = 0.2;
     if (s === 'ladro') { x = -LX - 1.3 - i * 0.5; z = (i % 2 ? 1 : -1) * 0.25; } else if (s === 'bigfoot') { x = -0.3; z = -LZ - 1.5; } else if (s === 'diavolo') { x = -1.8; z = LZ - 1.5; }
     else if (s === 'alieno') { const a = (i / 3) * Math.PI * 2 + tNotte; x = cl(io.x + Math.cos(a) * 3.6, -LX + 1, DIV - 1); z = cl(io.z + Math.sin(a) * 3.6, -LZ + 1, LZ - 1.3); } else if (io.x < -1.5) x = 2.4;
-    nemici.push(new Nemico(s, g, x, z, i + ondata * 2, durezza(nNotte), INGRESSO[s], s === 'ladro' ? 0.15 + i * 0.8 : s === 'alieno' ? i * 0.35 : 0));
+    nemici.push(new Nemico(s, g, x, z, i + ondata * 2, durezzaNotte(nNotte), INGRESSO[s], s === 'ladro' ? 0.15 + i * 0.8 : s === 'alieno' ? i * 0.35 : 0));
   }
 }
+/** Vicini, suocera, clown e compagnia: ognuno entra a modo suo. */
+function arrivaGente(l: IdTipo[]) {
+  l.forEach((t, i) => {
+    let x = -LX - 1.4 - i * 0.5, z = (i % 2 ? 1 : -1) * 0.22, come = 'porta', rit = 0.1 + i * 0.7; const chi = notte.chi?.[i], p = chi ? paesano(chi) : null;
+    if (t === 'clown') { const d = casa.cose.filter((c) => c.nome === 'divano').map((c) => v3(c.corpo.translation())).sort((a, b) => b.distanceTo(io) - a.distanceTo(io))[0]; const c = d && casa.cose.find((c) => c.nome === 'divano' && v3(c.corpo.translation()).distanceTo(d) < 0.01); [x, z] = d ? [d.x, d.z] : [-4, 2]; come = 'divano'; rit = 0; if (c) { casa.rompi(c, V(0, 1, 0), 7); } suono.schianto(); fx.schegge(V(x, 0.8, z), 60, 0xe8c83a, { v: 6, su: 3, s: 0.05 }); fx.schegge(V(x, 0.8, z), 40, 0xc0281e, { v: 6, su: 3, s: 0.05 }); fx.fumo(V(x, 0.6, z), 12, 0xb89a8a, { r: 0.6, v: 1.6 }); casa.onda(V(x, 0, z), 3, 5, 0.8, 0); trema(0.8); }
+    else if (t === 'babbo') { x = -1.8; z = LZ - 1.5; come = 'camino'; casa.fuoco.color.set(0xff5a2a); fx.fumo(V(-1.8, 0.8, LZ - 1), 16, 0x3a302a, { r: 0.6, v: 1.4, dir: V(0, 0, -1.6) }); }
+    else if (t === 'bambola') { x = io.x < -1.5 ? 2.2 : -6; z = -0.6; come = 'buio'; suono.buio(); buioK = 0.92; buioT = 1.5; }
+    else if (i === 0 && casa.porta?.viva) { casa.rompi(casa.porta, V(1, 0, 0), 9); trema(0.6); suono.schianto(); }
+    const n = new Nemico('gente', g, x, z, i, durezzaNotte(nNotte) * (p && !TIPI[t].capo ? 1.6 : 1), come, rit, t, p ? { look: vestitoFisso(p.nome, p.tipo, true), chi: p.id } : {}); if (come === 'buio') n.opaco = 0; nemici.push(n);
+  });
+}
+// ---------- arcade ----------
+function entraCliente(t: IdTipo) {
+  const retro = arc.porta++ % 2 === 1, p = retro ? casa.porta2 : casa.porta; if (p?.viva) { casa.rompi(p, retro ? V(0, 0, 1) : V(1, 0, 0), 8); trema(0.5); suono.schianto(); }
+  const k = (Math.random() - 0.5) * 0.4; nemici.push(new Nemico('gente', g, retro ? -0.3 + k : -LX - 1.4, retro ? -LZ - 1.4 : k, 0, tosti(arc.ondata), retro ? 'retro' : 'porta', 0.05, t));
+  if (TIPI[t].capo) { avviso(TIPI[t].nome, 'è arrivato il capo'); suono.ruggito(); trema(0.4); }
+}
+function nuovaOndata() {
+  arc.ondata++; arc.finita = false; arc.scelta = false; arc.coda = ondataArcade(arc.ondata, luogo(arc.luogo)); arc.tot = arc.coda.length; arc.tNuovo = 0; tOndata = 0; musica(true, 1); if (arc.ondata > 1 && !TIPI[arc.coda[0]].capo) avviso(`Ondata ${arc.ondata}`, `Ne arrivano ${arc.tot}`);
+}
+function regiaArcade(dt: number) {
+  if (vita <= 0) return; nemici = nemici.filter((n) => !n.sparito); if (arc.tSerie > 0 && (arc.tSerie -= dt) <= 0) arc.serie = 0; const vivi = nemici.filter((n) => n.vivo).length;
+  if (arc.finita) { tOndata += dt; if (arc.ondata > 0 && premio(arc.ondata) && !arc.scelta) { if (tOndata > 2) { arc.scelta = true; scegli(); } } else if (tOndata > (arc.ondata ? 3.2 : 0.2)) nuovaOndata(); return; }
+  if (arc.coda.length) { arc.tNuovo -= dt; if (arc.tNuovo <= 0 && vivi < insieme(arc.ondata)) { entraCliente(arc.coda.shift()!); arc.tNuovo = 0.9; } }
+  else if (!vivi) { arc.finita = true; tOndata = 0; const b = 100 * arc.ondata; arc.punti += b; vita = Math.min(maxVita, vita + 18); avviso('Locale pulito', `+${b} punti, riprendi fiato`); for (let i = 0; i < 2; i++) casa.posa(SOSTANZE[(Math.random() * 6) | 0].id, io.x + (Math.random() - 0.5) * 3, 1.6, cl(io.z + (Math.random() - 0.5) * 3, -4.8, 4.8)); }
+}
+/** Ogni tre ondate: un vizio, e il locale torna in piedi. */
+function scegli() {
+  fase = 'vinta'; suono.vinto(); document.exitPointerLock?.(); para(false); tasti.clear(); const t = treVizi();
+  schermo(`<div class="pagina centro"><h2>Ondata ${arc.ondata} pulita</h2><p>Scegli un vizio. Intanto rimettono in piedi il locale.</p><div class="carte">${t.map((v, i) => `<button class="carta" id="v${i}"><b>${v.nome}</b><span>${v.testo}</span></button>`).join('')}</div></div>`);
+  t.forEach((v, i) => su('#v' + i, () => { vizi.push(v.id); if (v.id === 'cuore') maxVita += 25; if (v.id === 'tasche') { for (let k = 0; k < 2; k++) tasche[SOSTANZE[(Math.random() * 6) | 0].id]++; disegnaVizi(); } vita = Math.min(maxVita, vita + 35); for (const n of nemici) if (!n.sparito && !n.vivo) n.butta(); casa.riordina(io); tOndata = 1.6; schermo(''); fase = 'gioco'; blocca(); }));
+}
+function menuArcade() {
+  schermo(`<div class="pagina centro"><h2>Arcade</h2><p>Ondate senza fine di gente che ce l\u2019ha con te. Dove la fai scoppiare?</p><div class="carte">${LUOGHI.map((l) => { const r = salvo.record[l.id]; return `<button class="carta" id="l-${l.id}"><b>${l.nome}</b><span>${l.sotto}</span><em>${r ? `Record: ${r.punti.toLocaleString('it-IT')} punti, ondata ${r.ondata}` : 'Mai giocato'}</em></button>`; }).join('')}</div><div class="azioni"><button class="btn" id="es">Indietro</button></div></div>`);
+  for (const l of LUOGHI) su('#l-' + l.id, () => iniziaArcade(l.id)); su('#es', () => { prepara('casa', 'titolo'); titolo(); });
+}
+function iniziaArcade(l: Luogo) { Object.assign(arc, { luogo: l, ondata: 0, coda: [], tot: 0, punti: 0, serie: 0, tSerie: 0, migliore: 0, stesi: 0, tNuovo: 0, porta: 0, finita: true, scelta: false }); avviaAudio(); zitto(salvo.muto); schermo(''); prepara(l, 'arcade'); cartello('Arcade', luogo(l).nome, luogo(l).sotto); }
+function persaArcade() {
+  const r = salvo.record[arc.luogo], nuovo = arc.punti > (r?.punti ?? 0); if (nuovo) { salvo.record[arc.luogo] = { ondata: arc.ondata, punti: arc.punti }; salva(); }
+  schermo(`<div class="pagina centro"><h2>${nuovo ? 'Nuovo record' : 'Steso'}</h2><div class="numeri"><span><b>${arc.punti.toLocaleString('it-IT')}</b>punti</span><span><b>${arc.ondata}</b>ondata</span><span><b>${arc.stesi}</b>stesi</span><span><b>${arc.migliore}</b>di fila</span><span><b>${euro(casa.danni)}</b>di danni</span></div><p>${nuovo ? 'Meglio di così in questo locale non avevi mai fatto.' : `Il record qui è ${r!.punti.toLocaleString('it-IT')} punti.`}</p><div class="azioni"><button class="btn primo" id="ri">Riprova</button><button class="btn" id="al">Cambia locale</button><button class="btn" id="es">Esci</button></div></div>`);
+  su('#ri', () => iniziaArcade(arc.luogo)); su('#al', menuArcade); su('#es', () => { prepara('casa', 'titolo'); titolo(); });
+}
+const DI_VETRO = ['finestra', 'bottiglia', 'lampada', 'televisore', 'boccale', 'piatto', 'acquario', 'bottigliera', 'jukebox', 'cabinato'];
 function rottura(c: Cosa, p: T.Vector3, forza: number) {
-  if (c.nome === 'finestra' || c.nome === 'bottiglia' || c.nome === 'lampada' || c.nome === 'televisore') { suono.vetro(); fx.schegge(p, c.nome === 'finestra' ? 40 : 14, c.nome === 'bottiglia' ? 0x7a4a1a : 0xbfd8e8, { v: 3.5, s: 0.045, sparsi: 0.25 }); if (c.nome === 'televisore') { fx.lampo(p, 0x9fd0ff, 30); fx.schegge(p, 24, 0x9fdcff, { luce: true, v: 4, s: 0.03, vita: 0.7 }); } }
+  if (giorno && dove !== 'casa' && c.euro >= 15) { const b = nemici.find((n) => n.chi && paesano(n.chi).banco && n.vivo); if (b) { v.rancori[b.chi!] = Math.min(RANCORE_MAX, (v.rancori[b.chi!] ?? 0) + 0.25); avviso(paesano(b.chi!).nome, 'Quello me lo paghi!'); } }
+  if (DI_VETRO.includes(c.nome)) { suono.vetro(); fx.schegge(p, c.massa > 10 ? 40 : 14, c.nome === 'bottiglia' ? 0x7a4a1a : c.nome === 'boccale' ? 0xd89030 : c.nome === 'acquario' ? 0x4ab0e8 : c.nome === 'piatto' ? 0xe8dcc8 : 0xbfd8e8, { v: 3.5, s: 0.045, sparsi: 0.25 }); if (c.nome === 'televisore' || c.nome === 'jukebox' || c.nome === 'cabinato') { fx.lampo(p, 0x9fd0ff, 30); fx.schegge(p, 24, 0x9fdcff, { luce: true, v: 4, s: 0.03, vita: 0.7 }); } }
   if (c.massa > 2.5) { suono.legno(Math.min(1, 0.5 + forza * 0.08)); fx.schegge(p, Math.min(26, 8 + c.massa * 0.5), c.nome === 'divano' ? 0x7a2a20 : 0x7a4a2a, { v: 2 + forza * 0.6, s: 0.055, sparsi: 0.35, su: 1 }); fx.fumo(p, 4, 0x8a6a50, { r: 0.35, v: 1.1 }); trema(0.15); }
 }
 
@@ -105,15 +185,25 @@ function rottura(c: Cosa, p: T.Vector3, forza: number) {
 function usa(id: IdSostanza) {
   if (fase !== 'gioco' || !mani.libera || presa || vita <= 0 || vomito > 0 || tasche[id] <= 0) return; tasche[id]--; mani.usa(id); disegnaVizi();
 }
-function gestoSuono(id: IdSostanza, f: number) {
-  if (id === 'whisky' || id === 'moka') { if (f) suono.gola(); } else if (id === 'sigaretta' || id === 'canna') { if (f) suono.tiro(); else suono.accendino(); } else if (id === 'polvere') { if (f) suono.sniff(); } else if (f) { suono.morso(); fx.schegge(occhi.clone().addScaledVector(guarda(), 0.4).setY(occhi.y - 0.14), 12, 0xe0592a, { v: 0.8, s: 0.009, su: 0.6, vita: 0.8, sparsi: 0.03 }); }
+function gestoSuono(id: IdGesto, f: number) {
+  if (id === 'whisky' || id === 'moka' || id === 'birra') { if (f) suono.gola(); } else if (id === 'sigaretta' || id === 'canna') { if (f) suono.tiro(); else suono.accendino(); } else if (id === 'polvere') { if (f) suono.sniff(); } else if (f) { suono.morso(); fx.schegge(occhi.clone().addScaledVector(guarda(), 0.4).setY(occhi.y - 0.14), 12, 0xe0592a, { v: 0.8, s: 0.009, su: 0.6, vita: 0.8, sparsi: 0.03 }); }
 }
-function fattoVizio(id: IdSostanza) {
-  const s = sostanza(id), dur = s.durata * (1 + 0.4 * conta(salvo.vizi, 'fegato')); effetti.set(id, { t: dur, tot: dur }); vita = Math.min(maxVita, vita + s.cura); carica = 1; cose.vizi++; suono.carica(); avviso(s.nome, s.effetto); aiutoFatto('bevi');
+function fattoVizio(id: IdGesto) {
+  if (!SOSTANZE.some((s) => s.id === id)) return fattoAltro(id);
+  if (bibita === 'amaro') { bibita = null; vuotaDopo = !arma; carica = 1; suono.carica(); vita = Math.min(maxVita, vita + 10); botta = Math.min(99, botta + 14); effetti.set('whisky', { t: 9, tot: 9 }); return avviso('Amaro', 'Pugni più forti'); }
+  if (id === 'moka' && postumiOra) { postumiOra = false; v.postumi = false; maxVita += 15; }
+  if (id === 'whisky') vuotaDopo = !arma; bibita = null; fattoSostanza(id as IdSostanza);
+}
+function fattoAltro(id: IdGesto) {
+  if (id === 'birra') { vuotaDopo = true; carica = 1; suono.carica(); vita = Math.min(maxVita, vita + 8); botta = Math.min(99, botta + 9); effetti.set('whisky', { t: 7, tot: 7 }); return avviso('Birra', 'La bottiglia ti resta in mano'); }
+  const c = CIBI[id as IdCibo]; suono.morso(); vita = Math.min(maxVita, vita + c.vita); v.vitaOra = vita; v.pancia = Math.min(PANCIA_MAX, v.pancia + c.pancia); botta = Math.max(0, botta - 15); avviso(c.nome, `Stanotte hai ${v.pancia} punti vita in più`); aiutoFatto('mangia'); salva();
+}
+function fattoSostanza(id: IdSostanza) {
+  const s = sostanza(id), dur = s.durata * (1 + 0.4 * conta(vizi, 'fegato')); effetti.set(id, { t: dur, tot: dur }); vita = Math.min(maxVita, vita + s.cura); carica = 1; cose.vizi++; suono.carica(); const pm = mix; mix = miscela(ha); const nm = (Object.keys(mix) as (keyof Miscela)[]).find((k) => mix[k] && !pm[k]); if (nm) { avviso(NOMI_MISCELA[nm][0], NOMI_MISCELA[nm][1]); lampo = Math.max(lampo, 0.5); trema(0.4); suono.cazzotto(); } else avviso(s.nome, s.effetto); aiutoFatto('bevi');
   const av = guarda();
   if (id === 'sigaretta' || id === 'canna') { suono.espira(); fx.fumo(occhi.clone().addScaledVector(av, 0.45).setY(occhi.y - 0.12), 20, id === 'canna' ? 0x9cb58a : 0xb8b0a4, { r: 0.24, v: 0.35, dir: av.clone().multiplyScalar(3), vita: 2.4, op: 0.5, sparsi: 0.06 }); if (id === 'sigaretta') for (const n of nemici) if (n.vivo && n.pos.distanceTo(io) < 4.2) n.lento = 5; }
   if (id === 'polvere') { aber = 1; lampo = Math.max(lampo, 0.3); } if (id === 'canna') casa.onda(io, 12, 0.7, 1.5);
-  botta = Math.max(0, botta + s.botta); if (botta >= 100) { vomito = 1.7; suono.vomito(); avviso('Troppa roba', 'Hai dato di stomaco'); }
+  botta = Math.max(0, botta + s.botta); if (botta >= 100) { vomito = 1.7; suono.vomito(); avviso('Troppa roba', arcade ? 'Hai dato di stomaco' : 'Domani avrai i postumi'); if (!arcade) v.postumi = true; }
 }
 const guarda = () => V(0, 0, -1).applyEuler(new T.Euler(pitch, yaw, 0, 'YXZ'));
 function bersaglio(ragg: number, largo: number) {
@@ -121,37 +211,72 @@ function bersaglio(ragg: number, largo: number) {
   for (const n of nemici) { if (!n.colpibile) continue; const c = n.centro(), d = c.sub(io).setY(0), l = d.length() - (n.corpo.t.s - 1) * 0.5; if (l > ragg) continue; const a = d.normalize().dot(av); if (a < largo && l > 0.7) continue; const p = l + (1 - a) * 1.6 + (n.terra ? 0.7 : 0); if (p < best) { best = p; m = n; } }
   return m;
 }
-const portata = () => 2.15 + (ha('funghi') ? 0.7 : 0) + 0.35 * conta(salvo.vizi, 'braccia');
+const portata = () => 2.15 + (ha('funghi') ? 0.7 : 0) + 0.35 * conta(vizi, 'braccia') + (arma ? ARMI[arma.id].portata : 0) + (mix.volo ? 0.4 : 0);
 function pugno() {
+  if (arr) return arrConferma();
   if (fase !== 'gioco' || vita <= 0 || vomito > 0) return; if (presa) return lancia(); if (!mani.libera) return; mani.parata = false;
-  const n = bersaglio(portata() + 0.9, 0.35); mani.tira(carica >= 1 && !!n, ha('moka')); suono.vento(); if (n) miraA = { n, t: 0.22 };
+  const n = bersaglio(portata() + 0.9, 0.35); mani.tira(carica >= 1 && !!n && (!n.chi || n.ostile || carica >= 1), ha('moka')); suono.vento(); if (n) miraA = { n, t: 0.22 };
 }
 function colpoDato(carico: boolean) {
+  const A = arma && ARMI[arma.id];
   const n = bersaglio(portata() + (carico ? 0.5 : 0), 0.25), av = V(-Math.sin(yaw), 0, -Math.cos(yaw));
   if (n) {
-    const c = n.centro(), dir = c.clone().sub(io).setY(0).normalize().lerp(av, 0.35).normalize(); const f = dannoPugno({ carico, whisky: ha('whisky'), funghi: ha('funghi'), vizi: salvo.vizi }); const punto = c.clone().addScaledVector(dir, -0.2); punto.y += n.terra ? 0 : 0.15;
+    const c = n.centro(), dir = c.clone().sub(io).setY(0).normalize().lerp(av, 0.35).normalize(); const f = dannoPugno({ carico, whisky: ha('whisky'), funghi: ha('funghi'), vizi }) * (A ? (carico ? 1 + (A.danno - 1) * 0.3 : A.danno) : 1) * (mix.fuoco ? 1.25 : 1); if (mix.fuoco) n.brucia = 3; const punto = c.clone().addScaledVector(dir, -0.2); punto.y += n.terra ? 0 : 0.15;
     if (carico) {
-      const vola = n.d.volo * (ha('funghi') ? 1.35 : 1) * (ha('whisky') ? 1.1 : 1); const aria = n.terra;
-      carica = 0; cose.cazzotti++; vita = Math.min(maxVita, vita + 8 * conta(salvo.vizi, 'sete')); suono.cazzotto(); suono.coro(); lampo = 1; fermo = 0.1; rallenta(1.25); trema(1); aber = 1; fovExtra = 9; aiutoFatto('cazzotto');
-      n.subisci(f, dir, { vola, su: aria ? 4.5 : undefined, osso: pitch > 0.05 ? O.testa : undefined });
+      const vola = n.d.volo * (ha('funghi') ? 1.35 : 1) * (ha('whisky') ? 1.1 : 1) * (mix.volo ? 1.35 : 1); const aria = n.terra;
+      carica = 0; cose.cazzotti++; vita = Math.min(maxVita, vita + 8 * conta(vizi, 'sete')); suono.cazzotto(); suono.coro(); lampo = 1; fermo = 0.1; rallenta(1.25); trema(1); aber = 1; fovExtra = 9; aiutoFatto('cazzotto');
+      moviola.riprendi(f + (n.grosso ? 20 : 0), 'Cazzotto carico', io.clone(), Math.atan2(-dir.x, -dir.z), dir, () => n.centro(), scena, tex);
+      n.subisci(f, dir, { vola, su: aria ? 4.5 : mix.volo ? 6 : undefined, osso: pitch > 0.05 ? O.testa : undefined });
       for (const m of nemici) if (m !== n && m.colpibile && m.pos.distanceTo(n.pos) < 1.5) m.subisci(f * 0.4, dir, { vola: vola * 0.6 });
       fx.schegge(punto, 60, SANGUE[n.specie], { v: 8, dir, s: 0.075, su: 1.6, vita: 2.2 }); fx.schegge(punto, 26, 0xffe2a0, { luce: true, v: 9, dir, s: 0.04, vita: 0.6 }); fx.fumo(punto, 5, 0xb8a888, { v: 1.6, r: 0.16, dir: dir.clone().multiplyScalar(3), op: 0.5, vita: 0.8 }); fx.lampo(punto, 0xffe0a0, 9);
       casa.onda(n.pos, 2.6, 5, 0.5, 0);
     } else {
-      cose.pugni++; suono.pugno(); fermo = 0.035; trema(0.24); carica = Math.min(1, carica + 0.11); const giu = n.terra; n.subisci(f, dir, { vola: giu ? 2.4 : 0, su: giu ? 1.6 : 0 }); fx.schegge(punto, 11, SANGUE[n.specie], { v: 3.4, dir, s: 0.05 });
+      cose.pugni++; suono.pugno(); fermo = 0.035; trema(0.24); carica = Math.min(1, carica + 0.11); const giu = n.terra; n.subisci(f, dir, { vola: giu ? 2.4 : mix.volo ? 6.5 : A && A.spinta > 2 && !n.grosso && Math.random() < 0.35 ? A.spinta : 0, su: giu ? 1.6 : mix.volo ? 4 : A ? 1.5 : 0 }); fx.schegge(punto, 11, SANGUE[n.specie], { v: 3.4, dir, s: 0.05 });
     }
-    disegnaVizi(); return;
+    if (mix.fuoco) { fx.schegge(punto, 26, 0xff7a1a, { luce: true, v: 5, dir, s: 0.06, g: -1, vita: 0.8 }); fx.lampo(punto, 0xff7a2a, 16); suono.fuoco(); }
+    usura(punto, dir); disegnaVizi(); return;
   }
   const h = mondo.castRay(new R.Ray(occhi, guarda()), portata(), true, undefined, strato(IO, CASA | MOBILE)); if (!h) return; const p = occhi.clone().addScaledVector(guarda(), h.timeOfImpact); const c = casa.cose.find((x) => x.corpo.handle === h.collider.parent()?.handle);
   suono.pugno(); trema(0.2); fx.schegge(p, 7, 0x8a6a48, { v: 2, s: 0.035 });
-  if (c && !c.def.fermo) { const k = (colpiMobile.get(c) ?? 0) + 1; colpiMobile.set(c, k); if (c.def.rompi < 90 && k >= 1 + c.massa / 16) casa.rompi(c, av, 5); else { const f = Math.min(5, 90 / c.massa); c.corpo.applyImpulseAtPoint({ x: av.x * f * c.massa, y: f * 0.3 * c.massa, z: av.z * f * c.massa }, p, true); } } else casa.crepa(p, av.clone().negate(), 0.3);
+  if (A) usura(p, av);
+  if (c && !c.def.fermo) { const k = (colpiMobile.get(c) ?? 0) + (A ? 2 : 1); colpiMobile.set(c, k); if (c.def.rompi < 90 && k >= 1 + c.massa / 16) casa.rompi(c, av, 5); else { const f = Math.min(5, 90 / c.massa); c.corpo.applyImpulseAtPoint({ x: av.x * f * c.massa, y: f * 0.3 * c.massa, z: av.z * f * c.massa }, p, true); } } else casa.crepa(p, av.clone().negate(), 0.3);
 }
 function afferrabile() { if (presa) return null; const av = guarda(); let m: Cosa | null = null, b = 1e9; for (const c of casa.cose) { if (c.def.fermo || c.sostanza || c.massa > 27) continue; const p = v3(c.corpo.translation()); p.y += c.dim.y / 2; const d = p.sub(occhi), l = d.length(); if (l > 2.6) continue; const a = d.normalize().dot(av); if (a < 0.72) continue; const k = l + (1 - a) * 4; if (k < b) { b = k; m = c; } } return m; }
 function gruppi(c: Cosa, con: number) { for (let i = 0; i < c.corpo.numColliders(); i++) c.corpo.collider(i).setCollisionGroups(c.massa < 3 ? strato(PEZZO, CASA | MOBILE | PEZZO) : strato(MOBILE, con)); }
+// ---------- armi ----------
+const DA_ARMA: Record<string, IdArma> = { bottiglia: 'bottiglia', boccale: 'boccale', coccio: 'rotta', padella: 'padella', mazza: 'mazza', sedia: 'sedia', sgabello: 'sgabello' };
+function impugna(id: IdArma, colpi = ARMI[id].colpi, def?: Def, posto?: PezzoCasa) { arma = { id, colpi, def, posto }; mani.arma = id; if (!arcade) v.arma = def?.nome === 'sedia' || def?.nome === 'sgabello' ? null : { id, colpi }; suono.prendi(); }
+function disarmato() { arma = null; mani.arma = null; if (!arcade) v.arma = null; }
+/** Rimette in scena l'arma come oggetto: la si lascia cadere o la si lancia. */
+function fuoriArma(vel: T.Vector3) { const a = arma!; const av = guarda(), p = occhi.clone().addScaledVector(av, 0.75); const c = casa.crea(a.def ?? DEF[a.id], p.x, Math.max(0.3, p.y - 0.35), p.z, yaw); if (a.posto) { c.posto = a.posto; a.posto.rotto = false; } c.corpo.setLinvel(vel, true); c.vel.copy(vel); disarmato(); return c; }
+function usura(p: T.Vector3, dir: T.Vector3) {
+  if (!arma) return; const A = ARMI[arma.id]; if (--arma.colpi > 0) { if (v.arma && !arcade) v.arma.colpi = arma.colpi; if (arma.id === 'padella') suono.contro(); return; }
+  const a = arma; if (A.vetro) { suono.vetro(); fx.schegge(p, 26, a.id === 'boccale' ? 0xd89030 : 0x7a4a1a, { v: 5, dir, s: 0.045 }); } else { suono.legno(); fx.schegge(p, 26, 0x7a4a2a, { v: 5, dir, s: 0.07 }); if (a.posto) a.posto.rotto = true; if (a.def) casa.danni += a.def.euro; }
+  disarmato(); if (A.diventa) { impugna(A.diventa); } else avviso(A.nome, 'si è rotta');
+}
+// ---------- mossa finale ----------
+function finibile() { if (vita <= 0 || !mani.libera || presa) return null; const n = bersaglio(2.4, 0.4); return n && n.ostile && n.vivo && n.vita <= n.max * 0.24 && !n.terra && n.stato !== 'entra' ? n : null; }
+function finisci(n: Nemico) {
+  const c = n.centro(), vede = (p: T.Vector3, k = 0.7) => { const d = p.clone().sub(c), l = d.length(); const h = mondo.castRay(new R.Ray(c, d.normalize()), l, true, undefined, strato(IO, CASA)); return !h || h.timeOfImpact > l - k; };
+  let m: T.Vector3 | null = null, nome = '', tipo = ''; const via = (p: T.Vector3, a: string, t: string) => { m = p; nome = a; tipo = t; };
+  if (dove === 'casa') { const w = V(-4.8, 1.75, -LZ), f = V(-1.8, 0.7, LZ - 0.5); if (casa.finestra?.viva && c.distanceTo(w) < 7 && vede(w, 0.5)) via(V(-4.8, 1.75, -LZ - 0.7), 'Fuori dalla finestra', 'finestra'); else if (c.distanceTo(f) < 6.5 && vede(f)) via(f, 'Nel camino', 'camino'); }
+  if (!m) { let b = 1e9; for (const x of casa.cose) { if (x.def.fermo || x.massa < 12 || x.def.rompi > 90) continue; const p = v3(x.corpo.translation()); p.y += x.dim.y * 0.6; const d = p.distanceTo(c); if (d < 1.3 || d > 6 || !vede(p)) continue; const k = d - x.massa * 0.03; if (k < b) { b = k; via(p, x.nome.startsWith('tavol') || x.nome === 'imbandito' ? 'Attraverso il tavolo' : 'Dritto sui mobili', 'mobile'); } } }
+  const su0 = !m; if (!m) via(c.clone().add(V(-Math.sin(yaw) * 0.8, 3, -Math.cos(yaw) * 0.8)), dove === 'paese' ? 'In orbita' : 'Al soffitto', 'su');
+  const d = m!.clone().sub(c), dy = d.y; d.y = 0; const l = d.length(), t = cl(0.3 + l * 0.05, 0.3, 0.62), dir = d.clone().normalize();
+  carica = 0; suono.cazzotto(); suono.coro(); lampo = 1; fermo = 0.14; rallenta(2.1); trema(1); aber = 1; fovExtra = 12; mani.tira(true, false); if (mani.pugno) { mani.pugno.colpito = true; mani.pugno.t = 0.22; } cose.cazzotti++; const p = c.clone(); p.y += 0.2;
+  fx.schegge(p, 80, SANGUE[n.specie], { v: 9, dir, s: 0.08, su: 2, vita: 2.4 }); fx.schegge(p, 40, 0xffe2a0, { luce: true, v: 10, dir, s: 0.045, vita: 0.7 }); fx.lampo(p, 0xffe0a0, 14);
+  moviola.riprendi(200 + n.max * 0.05 + (tipo === 'finestra' || tipo === 'camino' ? 60 : 0), nome, io.clone(), yaw, dir, () => n.centro(), scena, tex); avviso(nome, arcade ? '' : '+20 €'); if (arcade) segna(150, nome); else v.soldi += 20; aiutoFatto('finisci');
+  if (tipo === 'finestra' && casa.finestra) { const f = casa.finestra; poi.push({ t: Math.max(0.05, t - 0.12), f: () => { if (f.viva) { casa.rompi(f, V(0, 0, -1), 6); fx.schegge(V(-4.8, 1.6, -LZ), 50, 0xbfd8e8, { v: 5, dir: V(0, 0, -1), s: 0.05 }); } } }); }
+  if (tipo === 'camino') poi.push({ t, f: () => { suono.fuoco(); trema(0.6); for (let i = 0; i < 3; i++) { fx.schegge(V(-1.8, 0.7, LZ - 0.7), 40, 0xff7a1a, { luce: true, v: 5, su: 2, dir: V(0, 0, -0.7), s: 0.06, g: 2 }); } fx.fumo(V(-1.8, 1, LZ - 0.8), 16, 0xff6a1a, { r: 0.6, v: 1.6, su: 1.5 }); fx.lampo(V(-1.8, 1, LZ - 1), 0xff7a2a, 50); } });
+  n.invulnerabile = false; n.subisci(99999, dir, { vola: Math.min(13, l / t), su: su0 ? 9 : dy / t + 4.905 * t, osso: O.petto });
+}
 function afferra() {
-  if (fase !== 'gioco' || vita <= 0) return; if (presa) return lancia(); if (!mani.libera) return; const c = afferrabile(); if (!c) return;
+  if (arr) return arrAnnulla(); if (fase !== 'gioco' || vita <= 0) return; if (az && !presa) { suono.clic(); return az.fai(); }
+  if (presa) return lancia(); if (!mani.libera) return; const c = afferrabile(); if (!c) { if (arma) lanciaArma(); return; }
+  const ia = DA_ARMA[c.nome]; if (ia) { if (arma) fuoriArma(V(0, 0.5, 0)); const p = c.posto, r = p?.rotto; casa.togli(c); if (p) p.rotto = r; impugna(ia, undefined, c.def, p); aiutoFatto('arma'); return; }
   presa = c; c.presa = true; c.lanciata = 0; c.corpo.setGravityScale(0, true); gruppi(c, TUTTO & ~(IO | NEMICO)); suono.prendi();
 }
+function lanciaArma() { const n = bersaglio(9, 0.8), av = guarda(), p = occhi.clone().addScaledVector(av, 0.75), d = n ? n.centro().sub(p).normalize() : av; const vel = d.multiplyScalar(14); vel.y += 0.9; const c = fuoriArma(vel); c.corpo.setAngvel({ x: av.z * 11, y: 4, z: -av.x * 11 }, true); c.lanciata = 1.4; c.daMe = true; cose.lanciati++; suono.vento(); trema(0.15); mani.tira(false, false); mani.pugno!.colpito = true; aiutoFatto('lancia'); }
 function molla(v: T.Vector3) { const c = presa!; presa = null; c.presa = false; if (!c.viva) return; c.corpo.setGravityScale(1, true); c.corpo.setLinvel(v, true); c.vel.copy(v); daRimettere.push({ c, t: 0.5 }); }
 function lancia() {
   if (!presa) return; const c = presa, av = guarda(), n = bersaglio(9, 0.8); let d = av.clone(); const p = v3(c.corpo.translation()); if (n) d = n.centro().sub(p).normalize();
@@ -163,17 +288,17 @@ const tasti = new Set<string>(); const leva = V(); let tocco = matchMedia('(poin
 const blocca = () => { if (!tocco && fase === 'gioco' && !document.pointerLockElement) { try { void (tela.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* si gira trascinando */ } } };
 function gira(dx: number, dy: number, k: number) { if (fase !== 'gioco') return; const e = 1 + botta * 0.002; yaw -= dx * k * salvo.sens * e; pitch = cl(pitch - dy * k * salvo.sens, -1.25, 1.2); if (miraA && Math.abs(dx) > 14) miraA = null; }
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (fase === 'gioco') pausa(); else if (fase === 'pausa') riprendi(); return; } if (fase === 'cartello' && (e.code === 'Space' || e.code === 'Enter')) return viaCartello(); if (fase !== 'gioco' || e.repeat) return;
-  tasti.add(e.code); const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code); if (n) usa(SOSTANZE[+n[1] - 1].id); if (e.code === 'KeyE') afferra(); if (e.code === 'Space') { e.preventDefault(); pugno(); } if (e.code === 'KeyQ' || e.code === 'ShiftLeft') para(true);
+  if (fase === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) return fineReplay(); if (e.code === 'Escape' || e.code === 'KeyP') { if (arr) return arrAnnulla(); if (fase === 'pannello') return chiudi(); if (fase === 'gioco') pausa(); else if (fase === 'pausa') riprendi(); return; } if (fase === 'cartello' && (e.code === 'Space' || e.code === 'Enter')) return viaCartello(); if (fase !== 'gioco' || e.repeat) return;
+  tasti.add(e.code); const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code); if (n) usa(SOSTANZE[+n[1] - 1].id); if (e.code === 'KeyE') afferra(); if (e.code === 'KeyB') apriArredo(); if (e.code === 'Space') { e.preventDefault(); premuto = true; pugno(); } if (e.code === 'KeyQ' || e.code === 'ShiftLeft') para(true);
 });
-addEventListener('keyup', (e) => { tasti.delete(e.code); if (e.code === 'KeyQ' || e.code === 'ShiftLeft') para(false); }); addEventListener('blur', () => { tasti.clear(); if (fase === 'gioco' && !tocco) pausa(); });
+addEventListener('keyup', (e) => { tasti.delete(e.code); if (e.code === 'Space') premuto = false; if (e.code === 'KeyQ' || e.code === 'ShiftLeft') para(false); }); addEventListener('blur', () => { tasti.clear(); if (fase === 'gioco' && !tocco) pausa(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && fase === 'gioco') pausa(); });
 let eraBloccato = false; document.addEventListener('pointerlockchange', () => { const b = !!document.pointerLockElement; if (eraBloccato && !b && fase === 'gioco') pausa(); eraBloccato = b; });
-let trascina = false; tela.addEventListener('mousedown', (e) => { if (tocco || fase !== 'gioco') return; const era = !!document.pointerLockElement; blocca(); trascina = true; if (e.button === 0) { if (era || !primoClic) pugno(); primoClic = false; } else para(true); }); let primoClic = true;
-addEventListener('mouseup', (e) => { trascina = false; if (e.button === 2) para(false); }); addEventListener('contextmenu', (e) => e.preventDefault());
+let trascina = false; tela.addEventListener('mousedown', (e) => { if (tocco || fase !== 'gioco') return; const era = !!document.pointerLockElement; blocca(); trascina = true; if (e.button === 0) { premuto = true; if (era || !primoClic) pugno(); primoClic = false; } else para(true); }); let primoClic = true;
+addEventListener('mouseup', (e) => { trascina = premuto = false; if (e.button === 2) para(false); }); addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => { if (!tocco && (document.pointerLockElement || trascina)) gira(e.movementX, e.movementY, 0.0023); });
 addEventListener('touchstart', () => { if (!tocco) { tocco = true; document.body.classList.add('tocco'); } }, { passive: true });
-function para(on: boolean) { if (on && !mani.parata && !presa && mani.libera && fase === 'gioco' && vomito <= 0) { mani.parata = true; tPara = 0; } if (!on) mani.parata = false; $('#bPara').classList.toggle('giu', mani.parata); }
+function para(on: boolean) { if (arr) { if (on) arrGira(); return; } if (on && !mani.parata && !presa && mani.libera && fase === 'gioco' && vomito <= 0) { mani.parata = true; tPara = 0; } if (!on) mani.parata = false; $('#bPara').classList.toggle('giu', mani.parata); }
 {
   const z = $('#zonaSx'), l = $('#leva'), p = l.firstElementChild as HTMLElement; let id = -1, x0 = 0, y0 = 0;
   z.addEventListener('pointerdown', (e) => { if (id >= 0) return; id = e.pointerId; prendi(z, id); const r = z.getBoundingClientRect(); x0 = e.clientX; y0 = e.clientY; l.style.left = x0 - r.left + 'px'; l.style.top = y0 - r.top + 'px'; });
@@ -182,8 +307,8 @@ function para(on: boolean) { if (on && !mani.parata && !presa && mani.libera && 
   const d = $('#zonaDx'); let id2 = -1, xx = 0, yy = 0; d.addEventListener('pointerdown', (e) => { if (id2 >= 0) return; id2 = e.pointerId; prendi(d, id2); xx = e.clientX; yy = e.clientY; }); d.addEventListener('pointermove', (e) => { if (e.pointerId !== id2) return; gira(e.clientX - xx, e.clientY - yy, 0.0062); xx = e.clientX; yy = e.clientY; });
   const v2 = (e: PointerEvent) => { if (e.pointerId === id2) id2 = -1; }; d.addEventListener('pointerup', v2); d.addEventListener('pointercancel', v2);
   // sul tasto pugno si può anche trascinare per girarsi
-  const b = $('#bPugno'); let id3 = -1, bx = 0, by = 0; b.addEventListener('pointerdown', (e) => { id3 = e.pointerId; prendi(b, id3); bx = e.clientX; by = e.clientY; pugno(); }); b.addEventListener('pointermove', (e) => { if (e.pointerId !== id3) return; gira(e.clientX - bx, e.clientY - by, 0.0062); bx = e.clientX; by = e.clientY; }); const v3b = () => { id3 = -1; }; b.addEventListener('pointerup', v3b); b.addEventListener('pointercancel', v3b);
-  $('#bAfferra').addEventListener('pointerdown', afferra); const bp = $('#bPara'); bp.addEventListener('pointerdown', (e) => { prendi(bp, e.pointerId); para(true); }); bp.addEventListener('pointerup', () => para(false)); bp.addEventListener('pointercancel', () => para(false)); $('#pausa').addEventListener('click', () => pausa());
+  const b = $('#bPugno'); let id3 = -1, bx = 0, by = 0; b.addEventListener('pointerdown', (e) => { id3 = e.pointerId; prendi(b, id3); bx = e.clientX; by = e.clientY; premuto = true; pugno(); }); b.addEventListener('pointermove', (e) => { if (e.pointerId !== id3) return; gira(e.clientX - bx, e.clientY - by, 0.0062); bx = e.clientX; by = e.clientY; }); const v3b = () => { id3 = -1; premuto = false; }; b.addEventListener('pointerup', v3b); b.addEventListener('pointercancel', v3b);
+  $('#bAfferra').addEventListener('pointerdown', afferra); const bp = $('#bPara'); bp.addEventListener('pointerdown', (e) => { prendi(bp, e.pointerId); para(true); }); bp.addEventListener('pointerup', () => para(false)); bp.addEventListener('pointercancel', () => para(false)); $('#pausa').addEventListener('click', () => pausa()); $('#bArreda').addEventListener('click', () => apriArredo());
 }
 
 // ---------- pannelli ----------
@@ -193,59 +318,197 @@ function schermo(html: string, scuro = true) { scr.innerHTML = html; scr.classNa
 const su = (s: string, f: () => void) => scr.querySelector(s)?.addEventListener('click', () => { avviaAudio(); suono.clic(); f(); });
 function titolo() {
   fase = 'titolo'; musica(true, 0); ovatta(0); bn = 0; $('#hud').hidden = true; document.exitPointerLock?.(); mani.via = false;
-  const c = salvo.notte > 0;
-  schermo(`<div class="pagina titolo"><h1><span>Botte di</span>Notte</h1><p>Casa tua, di notte, entra gente. Bevi, fuma, pippa, e poi menali.</p><div class="azioni">${c ? `<button class="btn primo" id="va">Continua, notte ${salvo.notte + 1}</button><button class="btn" id="nuova">Ricomincia</button>` : '<button class="btn primo" id="va">Gioca</button>'}<button class="btn" id="audio">${salvo.muto ? 'Audio spento' : 'Audio acceso'}</button></div><p class="piccolo">Per adulti. È una presa in giro: fuori dal gioco questa roba fa male e basta.</p></div>`, false);
-  su('#va', () => inizia(salvo.notte)); su('#nuova', () => { salvo.notte = 0; salvo.vizi = []; salva(); inizia(0); }); su('#audio', () => { salvo.muto = !salvo.muto; zitto(salvo.muto); salva(); $('#audio').textContent = salvo.muto ? 'Audio spento' : 'Audio acceso'; });
+  const c = !nuovoGioco();
+  schermo(`<div class="pagina titolo"><h1><span>Botte di</span>Notte</h1><p>Di giorno fai la spesa, arredi casa e litighi col paese. Alle tre di notte entra qualcuno.</p><div class="azioni">${c ? `<button class="btn primo" id="va">Continua, giorno ${v.giorno}</button><button class="btn" id="nuova">Ricomincia</button>` : '<button class="btn primo" id="va">Gioca</button>'}<button class="btn" id="ar">Arcade</button><button class="btn" id="audio">${salvo.muto ? 'Audio spento' : 'Audio acceso'}</button></div><p class="piccolo">Per adulti. È una presa in giro: fuori dal gioco questa roba fa male e basta.</p></div>`, false);
+  su('#va', comincia); su('#ar', menuArcade); su('#nuova', () => { schermo(`<div class="pagina centro"><h2>Ricominciare?</h2><p>Perdi casa, soldi e notti. I record dell\u2019arcade restano.</p><div class="azioni"><button class="btn" id="no">No, torna indietro</button><button class="btn primo" id="si">Sì, ricomincia</button></div></div>`); su('#no', titolo); su('#si', () => { v = nuovaVita(); arma = null; botta = 0; effetti.clear(); salva(); comincia(); }); }); su('#audio', () => { salvo.muto = !salvo.muto; zitto(salvo.muto); salva(); $('#audio').textContent = salvo.muto ? 'Audio spento' : 'Audio acceso'; });
 }
+function comincia() { avviaAudio(); zitto(salvo.muto); schermo(''); const primo = v.giorno === 1 && v.notte === 0; botta = 0; carica = 0.35; prepara('casa', 'giorno'); salva(); cartello(`Giorno ${v.giorno}`, primo ? 'Casa tua' : 'Buongiorno', primo ? 'In paese c\u2019è tutto. Fatti trovare pronto per le tre.' : 'Si ricomincia da qui.'); }
 let tCart = 0;
-function inizia(n: number) {
-  avviaAudio(); zitto(salvo.muto); schermo(''); prepara(n); fase = 'cartello'; musica(true, 0); ovatta(0); suono.buio(); const c = $('#cartello'); c.hidden = false; c.className = ''; c.querySelector('small')!.textContent = `Notte ${n + 1}`; c.querySelector('h2')!.textContent = notte.titolo; c.querySelector('p')!.textContent = notte.sotto; tCart = 2.6; $('#hud').hidden = true;
+/** Ci si addormenta, e alle tre entra qualcuno. `forza`: una visita precisa, per le prove. */
+function inizia(forza?: number) {
+  avviaAudio(); zitto(salvo.muto); schermo(''); notte = forza != null ? VISITE[forza % VISITE.length] : visita(v.notte, v.ultimo, v.rancori); botta = 0; prepara('casa', 'notte'); cartello('Ore 3:00', notte.titolo, notte.sotto);
+}
+function cartello(a: string, b: string, d: string) {
+  fase = 'cartello'; musica(true, 0); ovatta(0); suono.buio(); const c = $('#cartello'); c.hidden = false; c.className = ''; c.querySelector('small')!.textContent = a; c.querySelector('h2')!.textContent = b; c.querySelector('p')!.textContent = d; tCart = 2.6; $('#hud').hidden = true;
 }
 $('#cartello').addEventListener('pointerdown', () => viaCartello());
-function viaCartello() { if (fase !== 'cartello') return; fase = 'gioco'; $('#cartello').classList.add('via'); setTimeout(() => { if (fase !== 'cartello') $('#cartello').hidden = true; }, 700); $('#hud').hidden = false; aiuti = nNotte === 0 ? ['bevi', 'cazzotto', 'lancia', 'para'] : []; primoClic = true; blocca(); }
+function viaCartello() { if (fase !== 'cartello') return; fase = 'gioco'; $('#cartello').classList.add('via'); setTimeout(() => { if (fase !== 'cartello') $('#cartello').hidden = true; }, 700); $('#hud').hidden = false; if (!arcade && !giorno) svegliaT = 1.5; aiuti = arcade ? [] : giorno ? (v.giorno === 1 ? (dove === 'casa' ? ['esci'] : ['gira']) : v.giorno === 2 && dove === 'casa' ? ['arreda'] : []) : nNotte === 0 ? ['bevi', 'cazzotto', 'finisci', 'lancia', 'para'] : nNotte === 1 ? ['arma', 'finisci'] : []; primoClic = true; blocca(); }
 function pausa() {
   if (fase !== 'gioco') return; fase = 'pausa'; para(false); tasti.clear(); musica(false); document.exitPointerLock?.();
-  schermo(`<div class="pagina centro"><h2>Pausa</h2><p class="piccolo">${tocco ? 'Leva a sinistra per camminare, dito a destra per guardarti intorno.' : 'WASD cammini, mouse guardi, clic sinistro pugno, clic destro o Q pari, E afferri, 1-6 vizi.'}</p><div class="azioni"><button class="btn primo" id="ri">Riprendi</button><button class="btn" id="rc">Rifai la notte</button><button class="btn" id="es">Esci</button></div><div class="azioni"><button class="btn" id="au">${muto ? 'Audio spento' : 'Audio acceso'}</button><button class="btn" id="la">${salvo.lampi ? 'Lampi pieni' : 'Lampi ridotti'}</button><button class="btn" id="se">Sguardo ×${salvo.sens}</button></div></div>`);
-  su('#ri', riprendi); su('#rc', () => inizia(nNotte)); su('#es', () => { prepara(salvo.notte); titolo(); }); su('#au', () => { salvo.muto = !salvo.muto; zitto(salvo.muto); salva(); $('#au').textContent = salvo.muto ? 'Audio spento' : 'Audio acceso'; }); su('#la', () => { salvo.lampi = !salvo.lampi; salva(); $('#la').textContent = salvo.lampi ? 'Lampi pieni' : 'Lampi ridotti'; }); su('#se', () => { salvo.sens = salvo.sens >= 1.75 ? 0.5 : salvo.sens + 0.25; salva(); $('#se').textContent = `Sguardo ×${salvo.sens}`; });
+  schermo(`<div class="pagina centro"><h2>Pausa</h2><p class="piccolo">${tocco ? 'Leva a sinistra per camminare, dito a destra per guardarti intorno.' : 'WASD cammini, mouse guardi, clic sinistro pugno, clic destro o Q pari, E afferri o usi, B arredi, 1-6 vizi.'}</p><div class="azioni"><button class="btn primo" id="ri">Riprendi</button><button class="btn" id="rc">${arcade ? 'Ricomincia' : giorno ? 'Torna a casa' : 'Rifai la notte'}</button><button class="btn" id="es">Esci</button></div><div class="azioni"><button class="btn" id="au">${muto ? 'Audio spento' : 'Audio acceso'}</button><button class="btn" id="la">${salvo.lampi ? 'Lampi pieni' : 'Lampi ridotti'}</button><button class="btn" id="se">Sguardo ×${salvo.sens}</button></div></div>`);
+  su('#ri', riprendi); su('#rc', () => (arcade ? iniziaArcade(arc.luogo) : giorno ? (schermo(''), vai('casa')) : rifai())); su('#es', () => { prepara('casa', 'titolo'); titolo(); }); su('#au', () => { salvo.muto = !salvo.muto; zitto(salvo.muto); salva(); $('#au').textContent = salvo.muto ? 'Audio spento' : 'Audio acceso'; }); su('#la', () => { salvo.lampi = !salvo.lampi; salva(); $('#la').textContent = salvo.lampi ? 'Lampi pieni' : 'Lampi ridotti'; }); su('#se', () => { salvo.sens = salvo.sens >= 1.75 ? 0.5 : salvo.sens + 0.25; salva(); $('#se').textContent = `Sguardo ×${salvo.sens}`; });
 }
 function riprendi() { schermo(''); fase = 'gioco'; blocca(); }
 const euro = (n: number) => n.toLocaleString('it-IT') + ' €';
-function conti() { return `<div class="numeri"><span><b>${euro(casa.danni)}</b>di danni in casa</span><span><b>${cose.cazzotti}</b>cazzotti carichi</span><span><b>${cose.lanciati}</b>mobili lanciati</span><span><b>${cose.vizi}</b>vizi presi</span></div>`; }
-function vinta() {
-  fase = 'vinta'; suono.vinto(); musica(true, 0); ovatta(0); document.exitPointerLock?.(); $('#hud').hidden = true; salvo.notte = nNotte + 1; salva(); const t = treVizi();
-  schermo(`<div class="pagina centro"><h2>${nNotte === 4 ? 'Hai pestato il Diavolo' : 'È l\u2019alba'}</h2>${conti()}<p>${nNotte === 4 ? 'Da domani vengono tutti insieme. Scegli un vizio.' : 'Scegli un vizio da tenerti.'}</p><div class="carte">${t.map((v, i) => `<button class="carta" id="v${i}"><b>${v.nome}</b><span>${v.testo}</span></button>`).join('')}</div></div>`);
-  t.forEach((v, i) => su('#v' + i, () => { salvo.vizi.push(v.id); salva(); inizia(salvo.notte); }));
+function conti() { return `<div class="numeri"><span><b>${euro(casa.danni)}</b>di danni</span><span><b>${cose.cazzotti}</b>cazzotti carichi</span><span><b>${cose.lanciati}</b>cose lanciate</span><span><b>${cose.vizi}</b>vizi presi</span></div>`; }
+function rifai() { const n = notte; schermo(''); prepara('casa', 'notte'); notte = n; cartello('Ore 3:00', notte.titolo, notte.sotto); }
+/** Fine della notte: prima si rivede il colpo più bello, poi i conti. */
+function vinta() { suono.vinto(); musica(true, 0); ovatta(0); document.exitPointerLock?.(); para(false); tasti.clear(); $('#hud').hidden = true; for (const c of casa.cose) if (c.valore) cose.soldi += c.valore; if (moviola.pronta) { fase = 'replay'; tRep = 0; $('#replay').hidden = false; $('#replay b').textContent = moviola.titolo; } else mattina(true); }
+let tRep = 0; function fineReplay() { if (fase !== 'replay') return; $('#replay').hidden = true; mattina(true); }
+$('#replay').addEventListener('pointerdown', fineReplay);
+function mattina(vinto: boolean) {
+  fase = vinto ? 'vinta' : 'persa'; const p = vinto ? paga(notte, v.notte) : -Math.min(80, Math.round(v.soldi * 0.2)), rac = vinto ? cose.soldi : 0; v.soldi = Math.max(0, v.soldi + p + rac); v.ultimo = notte.id; if (vinto) v.notte++; if (notte.chi && vinto) for (const c of notte.chi) v.rancori[c] = Math.max(1, (v.rancori[c] ?? 0) - 3);
+  v.trappole = casa.trappole.map((t) => ({ id: t.id, x: t.x, z: t.z })); v.giorno++; v.ora = vinto ? 9 : 11; for (const k in v.rancori) if ((v.rancori[k] -= SBOLLE) <= 0) delete v.rancori[k]; for (const k in v.stesi) if (v.stesi[k] < v.giorno - 1) delete v.stesi[k];
+  v.pancia = 0; const le = v.arredo.find((x) => x.m === 'letto'); if (le) le.rotto = false; v.vitaOra = vinto ? 100 + 25 * conta(v.vizi, 'cuore') : 55; const rotti = v.arredo.filter((x) => x.rotto).length, r = riparazione(v.arredo), t = vinto && (v.notte < 10 || v.notte % 3 === 0) ? treVizi() : []; salva();
+  const via = () => { botta = 0; effetti.clear(); mix = miscela(ha); carica = 0.35; schermo(''); prepara('casa', 'giorno'); cartello(`Giorno ${v.giorno}`, v.postumi ? 'I postumi' : vinto ? 'Buongiorno' : 'Che botta', v.postumi ? 'Ieri hai esagerato. Un caffè li manda via.' : r ? `${rotti} ${rotti === 1 ? 'mobile rotto' : 'mobili rotti'} da sistemare.` : 'La casa è intera. Per ora.'); };
+  schermo(`<div class="pagina centro"><h2>${vinto ? 'È l\u2019alba' : 'Steso'}</h2><p>${vinto ? `${p + rac} € guadagnati: ${p} per la notte, ${rac} raccolti da terra.` : `Ti svegli sul pavimento. Si sono portati via ${-p} €.`}</p>${conti()}${t.length ? `<p>Scegli un vizio da tenerti.</p><div class="carte">${t.map((x, i) => `<button class="carta" id="v${i}"><b>${x.nome}</b><span>${x.testo}</span></button>`).join('')}</div>` : `<div class="azioni"><button class="btn primo" id="ok">${vinto ? 'Vai al giorno dopo' : 'Rialzati'}</button></div>`}</div>`);
+  t.forEach((x, i) => su('#v' + i, () => { v.vizi.push(x.id); if (x.id === 'cuore') v.vitaOra += 25; salva(); via(); })); su('#ok', via);
 }
 function muoio() { vita = 0; morteT = 0.001; rallenta(1.6); suono.perso(); if (presa) molla(V()); mani.via = true; para(false); }
-function persa() { fase = 'persa'; document.exitPointerLock?.(); $('#hud').hidden = true; schermo(`<div class="pagina centro"><h2>Steso</h2><p>Ti svegli sul pavimento. ${nemici.length > 1 ? 'Sono' : 'È'} ancora in casa.</p>${conti()}<div class="azioni"><button class="btn primo" id="ri">Rialzati</button><button class="btn" id="es">Esci</button></div></div>`); su('#ri', () => inizia(nNotte)); su('#es', () => { prepara(salvo.notte); titolo(); }); }
+function persa() {
+  document.exitPointerLock?.(); $('#hud').hidden = true; if (arcade) { fase = 'persa'; return persaArcade(); } if (!giorno) return mattina(false);
+  fase = 'persa'; const legge = ultimoCattivo?.chi === 'bruni', m = Math.min(v.soldi, legge ? 50 : Math.round(v.soldi * 0.1)); v.soldi -= m; v.ora = Math.min(23, v.ora + 2); v.vitaOra = 45; botta = 0; for (const k in v.rancori) v.rancori[k] = Math.max(0.5, v.rancori[k] - 0.8); salva();
+  schermo(`<div class="pagina centro"><h2>${legge ? 'Multa' : 'Steso'}</h2><p>${legge ? `Il Maresciallo ti ha riportato a casa di peso. ${m} € di multa.` : `Ti hanno riportato a casa a spalla. Mancano ${m} € dal portafoglio.`}</p><div class="azioni"><button class="btn primo" id="ri">Rialzati</button></div></div>`); su('#ri', () => { schermo(''); vai('casa'); });
+}
+
+// ---------- il giorno: gente, porte, negozi ----------
+const eSera = () => v.ora >= 18;
+const POSTO_BANCO: Partial<Record<Posto, [number, number]>> = { pub: [6.4, -1], ristorante: [6.45, -1.9], alimentari: [6.2, -0.7], mobili: [6.4, 0.1], paese: [14.6, -13] };
+const IN_GIRO: Partial<Record<Posto, [number, number][]>> = { pub: [[-1.6, 1.6], [3.3, 1.6], [-5.6, -3.6]], ristorante: [[0.4, 0.4], [-4.4, 0.8], [-0.5, -3.4]], cinema: [[4.2, 1.5], [3.4, -2.6]], paese: [[-8, -9.6], [3, 8.6], [-3.6, 3.6], [9, -8.8], [-17.5, 3], [16, 4]] };
+function popola() {
+  let k = 0; for (const p of PAESANI) {
+    if (p.dove[eSera() ? 1 : 0] !== dove || (v.stesi[p.id] ?? 0) >= v.giorno) continue; const b = p.banco ? POSTO_BANCO[dove] : null, l = IN_GIRO[dove] ?? [[0, 0]]; const [x, z] = b ?? libero(...l[k++ % l.length]); const r = v.rancori[p.id] ?? 0;
+    const n = new Nemico('gente', g, x, z, 0, 1.25, '', 0, p.tipo, { look: vestitoFisso(p.nome, p.tipo, r >= 2), chi: p.id, casaMia: [x, z, p.id === 'smilzo' ? Math.PI : b ? -Math.PI / 2 : Math.random() * 6] }); n.corpo.radice.visible = true; nemici.push(n);
+    if (umore(r) === 'nemico' && (p.car === 'rissoso' || p.car === 'legge')) poi.push({ t: 2, f: () => { if (n.vivo && !n.ostile) { n.arrabbia(); avviso(p.nome, frase(p, r)); suono.ruggito(); } } });
+  }
+}
+/** Hai menato qualcuno: se lo ricorda lui, e un po' anche chi guardava. */
+function offeso(n: Nemico) {
+  const p = paesano(n.chi!), prima = v.rancori[n.chi!] ?? 0, nuovo = !n.ostile && n.fuga <= 0; if (!giorno) return; v.rancori[n.chi!] = Math.min(RANCORE_MAX, prima + (nuovo ? 1.2 : 0.3));
+  if (nuovo) { for (const m of nemici) if (m !== n && m.chi && m.vivo && !m.ostile && m.pos.distanceTo(n.pos) < 11) { const q = paesano(m.chi); v.rancori[m.chi] = Math.min(RANCORE_MAX, (v.rancori[m.chi] ?? 0) + 0.35); if (q.car === 'legge' || (q.car === 'rissoso' && dove !== 'paese') || v.rancori[m.chi] >= 4) poi.push({ t: 0.7 + Math.random(), f: () => { if (!m.ostile && m.vivo) { m.arrabbia(); avviso(q.nome, q.car === 'legge' ? 'Fermo lì!' : 'Ehi! Lascialo stare!'); } } }); else m.scappa(8); } }
+  if (reagisce(p, prima)) { if (!n.ostile) avviso(p.nome, prima >= 1 ? 'Ancora tu?!' : 'Ma sei scemo?!'); n.arrabbia(); } else n.scappa(9);
+}
+function steso(n: Nemico) { if (!giorno) return; const p = paesano(n.chi!); v.rancori[p.id] = Math.min(RANCORE_MAX, (v.rancori[p.id] ?? 0) + 1.5); v.stesi[p.id] = v.giorno; const c = n.centro(); casa.soldi(3 + ((Math.random() * 9) | 0), c.x, 1, c.z); avviso(p.nome, 'Domani se lo ricorda'); }
+interface Azione { testo: string; breve: string; fai: () => void }
+let az: Azione | null = null;
+function azione(): Azione | null {
+  if (arr || presa || vita <= 0 || fase !== 'gioco') return null; if (!giorno) { const n = finibile(); return n ? { testo: 'Mossa finale', breve: 'Finiscilo', fai: () => finisci(n) } : null; } if (!mani.libera) return null;
+  const f = finibile(); if (f) return { testo: 'Mossa finale', breve: 'Finiscilo', fai: () => finisci(f) }; const av = V(-Math.sin(yaw), 0, -Math.cos(yaw)), verso = (x: number, z: number) => { const d = V(x - io.x, 0, z - io.z), l = d.length(); return { l, a: l < 0.6 ? 1 : d.normalize().dot(av) }; };
+  let m: Nemico | null = null, b = 9; for (const n of nemici) { if (!n.chi || !n.vivo || n.ostile || n.stato !== 'calmo') continue; const { l, a } = verso(n.pos.x, n.pos.z); if (a > 0.82 && l < (paesano(n.chi).banco ? 3.3 : 2.4) && l < b) { b = l; m = n; } }
+  if (m) { const n = m, p = paesano(n.chi!); return { testo: p.banco ? `Compra da ${p.nome}` : `Parla con ${p.nome}`, breve: p.banco ? 'Compra' : 'Parla', fai: () => parla(n, p) }; }
+  for (const p of casa.porte) { const { l } = verso(p.x, p.z); if (l < 1.9 && av.x * p.nx + av.z * p.nz < -0.35) return { testo: dove === 'paese' ? `Entra: ${NOMI[p.a]}` : 'Esci in paese', breve: dove === 'paese' ? 'Entra' : 'Esci', fai: () => { if (nemici.some((n) => n.ostile && n.vivo)) avviso('Te la sei data a gambe', 'Se lo ricorderanno'); vai(p.a); } }; }
+  if (dove === 'casa') { const vicino = (k: string) => casa.cose.some((c) => { if (c.nome !== k) return false; const t = c.corpo.translation(), q = verso(t.x, t.z); return q.l < 2.1 && q.a > 0.45; }); if (vicino('letto')) return { testo: 'Vai a dormire', breve: 'Dormi', fai: vaiADormire }; if (vicino('frigorifero') || vicino('frigo')) return { testo: 'Apri il frigo', breve: 'Frigo', fai: apriFrigo }; }
+  return null;
+}
+/** Si cambia posto con una dissolvenza veloce. */
+let velo = 0; function vai(a: Posto) { const da = dove; v.vitaOra = Math.max(5, vita > 0 ? vita : v.vitaOra); v.ora = Math.min(23.9, v.ora + 0.08); suono.legno(0.5); salva(); prepara(a, 'giorno', da); velo = 1; fase = 'gioco'; $('#hud').hidden = false; musica(true, 0); aiutoFatto('esci'); if (v.giorno === 1) aiuti = a === 'paese' ? ['gira'] : a === 'casa' ? ['dormi'] : a === 'pub' ? ['bar'] : []; blocca(); }
+function pannello(html: string) { fase = 'pannello'; para(false); tasti.clear(); premuto = false; leva.set(0, 0, 0); document.exitPointerLock?.(); $('#hud').hidden = true; schermo(html); su('#chiudi', chiudi); }
+function chiudi() { schermo(''); fase = 'gioco'; $('#hud').hidden = false; blocca(); }
+const soldiVeri = () => `<em class="soldi">${euro(v.soldi)}</em>`;
+function parla(n: Nemico, p: Paesano) {
+  n.saluta(); const r = v.rancori[p.id] ?? 0; if (p.banco && r < 5) return apriBanco(p); if (r < 1) { avviso(p.nome, frase(p, r)); suono.gemito(230); return; } const c = Math.round(6 + r * 4);
+  pannello(`<div class="pagina centro"><h2>${p.nome}</h2><p>«${frase(p, r)}»</p><div class="azioni"><button class="btn primo" id="pace" ${v.soldi < c ? 'disabled' : ''}>Chiedi scusa, ${c} €</button><button class="btn" id="chiudi">Lascia stare</button></div>${v.soldi < c ? '<p class="piccolo">Non hai abbastanza soldi per le scuse.</p>' : ''}</div>`);
+  su('#pace', () => { v.soldi -= c; v.rancori[p.id] = Math.max(0, r - 3); if (v.rancori[p.id] < 1) delete v.rancori[p.id]; salva(); chiudi(); avviso(p.nome, r - 3 < 1 ? 'E va bene. Pace.' : 'Ci penserò.'); });
+}
+const testoMerce = (m: Merce): [string, string] => {
+  switch (m.tipo) {
+    case 'vizio': return [sostanza(m.id).nome, `${sostanza(m.id).effetto}. Ne hai ${v.tasche[m.id]}`]; case 'cibo': return [CIBI[m.id].nome, `Cura ${CIBI[m.id].vita}, più ${CIBI[m.id].pancia} vita stanotte`]; case 'arma': return [ARMI[m.id].nome, `Regge ${ARMI[m.id].colpi} colpi`]; case 'trappola': return [TRAPPOLE[m.id].nome, `${TRAPPOLE[m.id].testo}. Ne hai ${v.scorta[m.id] ?? 0}`];
+    case 'mobile': return [MOBILI[m.id].nome, v.magazzino[m.id] ? `In magazzino: ${v.magazzino[m.id]}` : 'Lo metti dove vuoi']; case 'muro': return [MURI[m.id].nome, v.pelli.includes(m.id) ? 'Già tua: cambiala da Arreda' : 'Pareti']; case 'terra': return [TERRE[m.id].nome, v.pelli.includes(m.id) ? 'Già tuo: cambialo da Arreda' : 'Pavimento'];
+    case 'bevi': return [BIBITE[m.id].nome, m.id === 'caffe' ? 'Manda via la botta e i postumi' : 'La bottiglia vuota resta a te'];
+  }
+};
+function apriBanco(p: Paesano) {
+  const b = BANCHI[p.id], r = v.rancori[p.id] ?? 0, k = ricarico(r), detto = r >= 1 ? frase(p, r) : b.titolo;
+  const disegna = () => {
+    const y = scr.querySelector('.lista')?.scrollTop ?? 0;
+    pannello(`<div class="pagina negozio"><header><div><h2>${p.nome}</h2><p>«${detto}»${k > 1 ? ' Ti fa pagare di più.' : ''}</p></div>${soldiVeri()}<button class="btn" id="chiudi">Esci</button></header><div class="lista">${b.merce.map((m, i) => { const [a, t] = testoMerce(m), c = Math.ceil(prezzo(m) * k), mio = (m.tipo === 'muro' || m.tipo === 'terra') && v.pelli.includes(m.id); return `<button class="voce" id="m${i}" ${mio || c > v.soldi ? 'disabled' : ''}><span><b>${a}</b>${t}</span><em>${mio ? 'Tuo' : c + ' €'}</em></button>`; }).join('')}</div></div>`);
+    scr.querySelector('.lista')!.scrollTop = y; b.merce.forEach((m, i) => su('#m' + i, () => { const c = Math.ceil(prezzo(m) * k); if (c > v.soldi) return; v.soldi -= c; suono.prendi(); compra(m); salva(); if (fase === 'pannello') disegna(); }));
+  }; disegna(); suono.gemito(230);
+}
+function compra(m: Merce) {
+  switch (m.tipo) {
+    case 'vizio': v.tasche[m.id]++; disegnaVizi(); break; case 'trappola': v.scorta[m.id] = (v.scorta[m.id] ?? 0) + 1; break; case 'mobile': v.magazzino[m.id] = (v.magazzino[m.id] ?? 0) + 1; break;
+    case 'arma': if (arma) fuoriArma(V(0, 0.4, 0)); impugna(m.id); break; case 'muro': v.pelli.push(m.id); v.muri = m.id; break; case 'terra': v.pelli.push(m.id); v.terra = m.id; break;
+    case 'cibo': if (dove === 'alimentari') v.frigo[m.id] = (v.frigo[m.id] ?? 0) + 1; else { chiudi(); mani.usa(m.id); } break;
+    case 'bevi': chiudi(); aiutoFatto('bar'); if (arma && m.id !== 'caffe') fuoriArma(V(0, 0.4, 0)); bibita = m.id; mani.usa(m.id === 'birra' ? 'birra' : m.id === 'caffe' ? 'moka' : 'whisky'); break;
+  }
+}
+function apriFrigo() {
+  const l = (Object.keys(v.frigo) as IdCibo[]).filter((k) => v.frigo[k]); pannello(`<div class="pagina negozio"><header><div><h2>Frigo</h2><p>${l.length ? 'Mangia prima di dormire: di notte hai più vita.' : 'Vuoto. Gli alimentari sono in piazza.'}</p></div><button class="btn" id="chiudi">Chiudi</button></header><div class="lista">${l.map((k) => `<button class="voce" id="f-${k}"><span><b>${CIBI[k].nome}</b>Cura ${CIBI[k].vita}, più ${CIBI[k].pancia} vita stanotte</span><em>×${v.frigo[k]}</em></button>`).join('')}</div></div>`);
+  for (const k of l) su('#f-' + k, () => { v.frigo[k]!--; salva(); chiudi(); mani.usa(k); });
+}
+function vaiADormire() {
+  aiutoFatto('dormi'); const t = v.trappole.length, s = Object.values(v.scorta).reduce((a, b) => a + (b ?? 0), 0);
+  pannello(`<div class="pagina centro"><h2>A letto?</h2><p>Alle tre ti svegli, e in casa c\u2019è qualcuno.</p><div class="numeri"><span><b>${v.pancia}</b>vita in più dal cibo</span><span><b>${t}</b>${t === 1 ? 'trappola pronta' : 'trappole pronte'}</span><span><b>${arma ? ARMI[arma.id].nome : 'Mani nude'}</b></span></div>${s ? `<p class="piccolo">Hai ancora ${s === 1 ? 'una trappola' : s + ' trappole'} da mettere: tocca Arreda.</p>` : ''}<div class="azioni"><button class="btn primo" id="do">Dormi</button><button class="btn" id="chiudi">Non ancora</button></div></div>`); su('#do', () => { v.vitaOra = vita; salva(); inizia(); });
+}
+
+// ---------- arredare ----------
+interface Arr { modo: 'posa' | 'scegli'; m: string; trappola?: IdTrappola; vista?: T.Group; mat?: T.MeshLambertMaterial; dim: T.Vector3; ry: number; ok: boolean; da?: PezzoCasa; x: number; z: number; punta?: Cosa | null }
+let arr: Arr | null = null;
+function annullaArredo() { if (arr?.vista) scena.remove(arr.vista); arr = null; }
+function fineArredo() { annullaArredo(); mani.via = false; }
+function apriArredo() {
+  if (fase !== 'gioco' || !giorno || dove !== 'casa' || presa) return; if (arr) return arrAnnulla(); aiutoFatto('arreda'); const disegna = () => {
+    const y = scr.querySelector('.lista')?.scrollTop ?? 0; const r = riparazione(v.arredo), nr = v.arredo.filter((p) => p.rotto).length, voci: [string, string, string, string, () => void, boolean?][] = [];
+    voci.push(['sposta', 'Sposta o riponi', 'Punta un mobile di casa', 'Scegli', () => { chiudi(); arr = { modo: 'scegli', m: '', dim: V(), ry: 0, ok: false, x: 0, z: 0 }; mani.via = true; }]);
+    if (nr) { voci.push(['ripara', 'Ripara tutto', `${nr} ${nr === 1 ? 'mobile rotto' : 'mobili rotti'}`, r + ' €', () => { v.soldi -= r; for (const p of v.arredo) if (p.rotto) { p.rotto = false; if (casa.cose.every((c) => c.posto !== p)) casa.piazza(p); } suono.legno(); salva(); disegna(); }, r > v.soldi]); voci.push(['butta', 'Butta i rotti', 'Liberi il posto', 'Gratis', () => { v.arredo = v.arredo.filter((p) => !p.rotto || p.m === 'letto'); casa.o.arredo = v.arredo; salva(); disegna(); }]); }
+    for (const k of Object.keys(v.scorta) as IdTrappola[]) if (v.scorta[k]) voci.push(['t-' + k, TRAPPOLE[k].nome, TRAPPOLE[k].testo, '×' + v.scorta[k], () => { if (k === 'assi') { if (v.trappole.some((t) => t.id === 'assi')) return; v.scorta[k]!--; v.trappole.push({ id: 'assi', x: -LX, z: 0 }); casa.tendi('assi', -LX, 0); suono.legno(); salva(); disegna(); } else posaNuovo(k, k); }, k === 'assi' && v.trappole.some((t) => t.id === 'assi')]);
+    if (v.trappole.length) voci.push(['togli', 'Togli le trappole', `${v.trappole.length} in giro per casa`, 'Togli', () => { for (const t of v.trappole) v.scorta[t.id] = (v.scorta[t.id] ?? 0) + 1; v.trappole = []; for (const t of [...casa.trappole]) casa.disarma(t); salva(); disegna(); }]);
+    for (const k in v.magazzino) if (v.magazzino[k]) voci.push(['g-' + k, nomeMobile(k), 'In magazzino', '×' + v.magazzino[k], () => posaNuovo(k)]);
+    for (const k of v.pelli) { const mu = MURI[k], te = TERRE[k], ora = v.muri === k || v.terra === k; voci.push(['p-' + k, (mu ?? te).nome, mu ? 'Pareti' : 'Pavimento', ora ? 'Messo' : 'Metti', () => { if (mu) v.muri = k; else v.terra = k; salva(); const x = io.x, z = io.z, a = yaw; prepara('casa', 'giorno', 'casa'); corpo.setTranslation({ x, y: 0.9, z }, true); yaw = a; leggiCorpo(); disegna(); }, ora]); }
+    pannello(`<div class="pagina negozio"><header><div><h2>Arreda</h2><p>Mobili e trappole li compri in paese.</p></div>${soldiVeri()}<button class="btn" id="chiudi">Chiudi</button></header><div class="lista">${voci.map(([id, a, t, e, , no]) => `<button class="voce" id="${id}" ${no ? 'disabled' : ''}><span><b>${a}</b>${t}</span><em>${e}</em></button>`).join('')}</div></div>`);
+    scr.querySelector('.lista')!.scrollTop = y; for (const x of voci) su('#' + x[0], x[4]);
+  }; disegna();
+}
+function posaNuovo(m: string, trappola?: IdTrappola, da?: PezzoCasa) {
+  if (fase === 'pannello') chiudi(); const c = trappola ? casa.tendi(trappola, 0, 0) : null; const vista = c ? c.vista : modelloDef(DEF[m].parti, casa.mat); if (c) casa.disarma(c); vista.rotation.y = 0; const mat = new T.MeshLambertMaterial({ transparent: true, opacity: 0.72, emissive: 0x103018 }); vista.traverse((o) => { if (o instanceof T.Mesh) o.material = mat; }); const b = new T.Box3().setFromObject(vista), dim = b.getSize(V()); vista.position.y = 0; scena.add(vista);
+  arr = { modo: 'posa', m, trappola, vista, mat, dim, ry: da?.ry ?? Math.round((yaw + Math.PI) / (Math.PI / 4)) * (Math.PI / 4), ok: false, da, x: 0, z: 0 }; mani.via = true;
+}
+function muoviArredo() {
+  if (!arr) return; if (arr.modo === 'scegli') { const av = guarda(); let m: Cosa | null = null, b = 9; for (const c of casa.cose) { if (!c.posto) continue; const p = v3(c.corpo.translation()); p.y += c.dim.y * 0.45; const d = p.sub(occhi), l = d.length(); if (l > 4.5) continue; const a = d.normalize().dot(av); if (a < 0.86) continue; const k = l * 0.4 + (1 - a) * 14; if (k < b) { b = k; m = c; } } if (arr.punta !== m) { arr.punta = m; } const u = arr.punta; if (u) { u.vista.scale.setScalar(1 + 0.02 * Math.sin(tReale * 9)); fx.lampo(v3(u.corpo.translation()).setY(u.dim.y + 0.3), 0x7fdbe6, 5); } return; }
+  const av = guarda(), k = av.y < -0.08 ? cl(-occhi.y / av.y, 1.3, 4.6) : 4.6, piano = V(av.x, 0, av.z), l = cl(piano.length() * k, 1.3, 4.6); piano.normalize(); const c = Math.abs(Math.cos(arr.ry)), s = Math.abs(Math.sin(arr.ry)), hx = (arr.dim.x * c + arr.dim.z * s) / 2, hz = (arr.dim.x * s + arr.dim.z * c) / 2; const x = (arr.x = cl(io.x + piano.x * l, -LX + hx + 0.05, LX - hx - 0.05)), z = (arr.z = cl(io.z + piano.z * l, -LZ + hz + 0.05, LZ - hz - 0.05));
+  let ok = !(x < -LX + 1.5 + hx * 0.6 && Math.abs(z) < 0.75 + hz) && !(Math.abs(x - DIV) < 0.5 + hx && Math.abs(z) < 0.9 + hz && !arr.trappola); if (!arr.trappola) { const q = new T.Quaternion().setFromAxisAngle(SU, arr.ry); if (mondo.intersectionWithShape({ x, y: arr.dim.y / 2 + 0.06, z }, q, new R.Cuboid(arr.dim.x * 0.47, arr.dim.y * 0.44, arr.dim.z * 0.47), undefined, strato(IO, CASA | MOBILE))) ok = false; if (Math.hypot(Math.max(0, Math.abs(x - io.x) - hx), Math.max(0, Math.abs(z - io.z) - hz)) < 0.32) ok = false; }
+  arr.ok = ok; arr.vista!.position.set(x, arr.trappola === 'lampadario' ? 2.05 : 0.015, z); arr.vista!.rotation.y = arr.ry; arr.mat!.color.set(ok ? 0x7fe69a : 0xff5a4a); arr.mat!.emissive.set(ok ? 0x103818 : 0x5a1008);
+}
+function arrGira() { if (!arr) return; if (arr.modo === 'scegli') { fineArredo(); return; } arr.ry += Math.PI / 4; suono.clic(); }
+function arrAnnulla() { if (!arr) return; suono.clic(); if (arr.modo === 'scegli') { const c = arr.punta; if (c?.posto && c.posto.m !== 'letto') { const p = c.posto; v.arredo.splice(v.arredo.indexOf(p), 1); v.magazzino[p.m] = (v.magazzino[p.m] ?? 0) + 1; casa.togli(c); avviso(nomeMobile(p.m), 'in magazzino'); salva(); } else fineArredo(); return; } const d = arr.da; fineArredo(); if (d) { v.arredo.push(d); casa.piazza(d); } }
+function arrConferma() {
+  if (!arr) return; if (arr.modo === 'scegli') { const c = arr.punta; if (!c?.posto) return; const p = c.posto; v.arredo.splice(v.arredo.indexOf(p), 1); casa.togli(c); fineArredo(); posaNuovo(p.m, undefined, p); suono.prendi(); return; }
+  if (!arr.ok) { suono.para(); return avviso('Qui non ci sta', ''); } const a = arr; fineArredo(); suono.tonfo(1); trema(0.12); if (a.trappola) { v.scorta[a.trappola]!--; v.trappole.push({ id: a.trappola, x: a.x, z: a.z }); casa.tendi(a.trappola, a.x, a.z, TRAPPOLE[a.trappola].usi); if (v.scorta[a.trappola]) posaNuovo(a.m, a.trappola); }
+  else { const p: PezzoCasa = { m: a.m, x: a.x, z: a.z, ry: a.ry }; v.arredo.push(p); casa.piazza(p); fx.fumo(V(a.x, 0.1, a.z), 6, 0x9a7a5a, { r: 0.3, v: 0.8 }); if (!a.da) { v.magazzino[a.m]--; if (v.magazzino[a.m] > 0) posaNuovo(a.m); } } casa.o.arredo = v.arredo; salva();
+}
+// ---------- trappole ----------
+function trappoleVive(dt: number) {
+  for (const t of [...casa.trappole]) {
+    if (t.id === 'assi') continue; if (t.id === 'lampadario' && t.t > 0) { t.t += dt; const y = 2.05 - 4.9 * t.t * t.t; t.vista.position.y = Math.max(0, y); if (y <= 1.2 && t.usi > 0) { t.usi = 0; suono.vetro(); suono.schianto(); trema(0.7); fx.schegge(V(t.x, 1.2, t.z), 50, 0xffd98a, { luce: true, v: 5, s: 0.045 }); fx.schegge(V(t.x, 1.2, t.z), 30, 0xa87a30, { v: 5, s: 0.06 }); for (const n of nemici) if (n.colpibile && Math.hypot(n.pos.x - t.x, n.pos.z - t.z) < 1.25) n.subisci(60, V(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(), { vola: 2.5, su: 0.5, osso: O.testa }); } if (y <= 0) casa.disarma(t); continue; }
+    if (t.t > 0 && t.id !== 'lampadario') { t.t -= dt; continue; }
+    for (const n of nemici) {
+      if (!n.colpibile || n.corpo.floscio || (n.specie === 'fantasma' && t.id !== 'lampadario') || Math.hypot(n.pos.x - t.x, n.pos.z - t.z) > (t.id === 'olio' ? 0.75 : t.id === 'tagliola' ? 0.42 : 0.7)) continue;
+      if (t.id === 'olio') { const d = n.pos.clone().sub(io).setY(0).normalize().negate(); suono.vento(); avviso('Scivolone', ''); n.subisci(8, d, { vola: 3.6, su: 3, osso: O.testa }); t.t = 1.6; if (--t.usi <= 0) casa.disarma(t); }
+      else if (t.id === 'tagliola') { suono.contro(); suono.schianto(); trema(0.4); avviso('Tagliola', 'Non si muove più'); n.subisci(26, V(0, 0, 1), { vola: 0 }); n.stordisci(4.5); fx.schegge(V(t.x, 0.2, t.z), 24, SANGUE[n.specie], { v: 3, su: 2 }); casa.disarma(t); }
+      else { t.t = 0.001; suono.legno(); } break;
+    }
+  }
+}
 
 // ---------- scritte in gioco ----------
 let tAvv = 0; function avviso(a: string, b: string) { const e = $('#avviso'); e.innerHTML = ''; const x = document.createElement('b'); x.textContent = a; e.append(x, b); e.classList.add('on'); tAvv = 2.4; }
 let aiuti: string[] = []; const aiutoFatto = (k: string) => { aiuti = aiuti.filter((x) => x !== k); };
-const AIUTI: Record<string, [string, string]> = { bevi: ['Tocca il whisky: carica il cazzotto', '<kbd>1</kbd> bevi il whisky, carica il cazzotto'], cazzotto: ['Avvicinati e tira il pugno carico', '<kbd>Clic</kbd> da vicino: cazzotto carico'], lancia: ['Afferra un mobile e lancialo', '<kbd>E</kbd> afferra un mobile, <kbd>Clic</kbd> lo lanci'], para: ['Para un attimo prima del colpo: contrattacchi', '<kbd>Q</kbd> un attimo prima del colpo: contrattacchi'] };
+const AIUTI: Record<string, [string, string]> = { esci: ['Vai alla porta di casa ed esci in paese', 'Vai alla porta di casa, <kbd>E</kbd> esci in paese'], gira: ['Bar, trattoria, alimentari, mobili: entra dalle porte', 'Bar, trattoria, alimentari, mobili: <kbd>E</kbd> alle porte'], bar: ['Gina è al bancone: fatti una birra', 'Gina è al bancone: <kbd>E</kbd> per una birra'], dormi: ['Quando sei pronto, vai a letto', 'Quando sei pronto, <kbd>E</kbd> al letto'], arreda: ['Arreda: sposti mobili e metti trappole', '<kbd>B</kbd> arreda: sposti mobili e metti trappole'], mangia: ['', ''], arma: ['Afferra una bottiglia o una sedia e mena', '<kbd>E</kbd> afferra una bottiglia o una sedia, <kbd>Clic</kbd> meni'], finisci: ['Quando è quasi andato, tocca Finiscilo', 'Quando è quasi andato, <kbd>E</kbd> mossa finale'], bevi: ['Tocca il whisky: carica il cazzotto', '<kbd>1</kbd> bevi il whisky, carica il cazzotto'], cazzotto: ['Avvicinati e tira il pugno carico', '<kbd>Clic</kbd> da vicino: cazzotto carico'], lancia: ['Afferra un mobile e lancialo', '<kbd>E</kbd> afferra un mobile, <kbd>Clic</kbd> lo lanci'], para: ['Para un attimo prima del colpo: contrattacchi', '<kbd>Q</kbd> un attimo prima del colpo: contrattacchi'] };
 const bott = {} as Record<IdSostanza, HTMLElement>;
 function creaVizi() { SOSTANZE.forEach((s, i) => { const b = document.createElement('button'); b.setAttribute('aria-label', `${s.verbo}: ${s.nome}`); b.innerHTML = `<img src="${icone[s.id]}" alt=""><b></b><u>${i + 1}</u>`; b.addEventListener('pointerdown', (e) => { e.stopPropagation(); usa(s.id); }); $('#vizi').append(b); bott[s.id] = b; }); }
 function disegnaVizi() { for (const s of SOSTANZE) { const b = bott[s.id]; if (!b) continue; b.querySelector('b')!.textContent = String(tasche[s.id]); b.classList.toggle('no', tasche[s.id] <= 0); } }
 let effKey = '';
 function cruscotto(dt: number) {
   const q = (s: string) => $(s); (q('.vita i') as HTMLElement).style.transform = `scaleX(${cl(vita / maxVita, 0, 1)})`; q('.vita').classList.toggle('poca', vita < maxVita * 0.3); (q('.botta i') as HTMLElement).style.transform = `scaleX(${cl(botta / 100, 0, 1)})`; q('.botta').classList.toggle('tanta', botta > 70);
-  q('#arco').style.strokeDasharray = `${cl(carica, 0, 1) * 100} 200`; q('#anello').classList.toggle('pieno', carica >= 1); q('#bPugno').classList.toggle('carico', carica >= 1 && !presa); q('#bPugno span').textContent = presa ? 'Lancia' : 'Pugno';
+  q('#arco').style.strokeDasharray = `${cl(carica, 0, 1) * 100} 200`; q('#anello').classList.toggle('pieno', carica >= 1); q('#bPugno').classList.toggle('carico', carica >= 1 && !presa); az = azione(); const bt = (s: string, t: string) => { const e = q(s); if (e.textContent !== t) e.textContent = t; }; bt('#bPugno span', arr ? (arr.modo === 'posa' ? 'Posa' : 'Prendi') : presa ? 'Lancia' : arma ? 'Mena' : 'Pugno'); bt('#bPara span', arr ? (arr.modo === 'posa' ? 'Gira' : 'Fine') : 'Para'); bt('#bAfferra span', arr ? (arr.modo === 'posa' ? 'Annulla' : 'Riponi') : az ? az.breve : arma && !afferrabile() ? 'Lancia' : 'Afferra'); q('#bArreda').hidden = !(giorno && dove === 'casa') || !!arr;
   const k = [...effetti.keys()].join(); if (k !== effKey) { effKey = k; q('#effetti').innerHTML = [...effetti.keys()].map((i) => `<div><img src="${icone[i]}" alt=""><i></i></div>`).join(''); } [...effetti.values()].forEach((e, i) => { const b = q('#effetti').children[i]?.querySelector('i'); if (b) b.style.transform = `scaleX(${e.t / e.tot})`; });
-  const vivi = nemici.filter((n) => n.vivo); q('#lui').classList.toggle('on', nemici.length > 0); if (nemici.length) { const m = nemici.reduce((a, n) => a + n.max, 0), v = nemici.reduce((a, n) => a + n.vita, 0); const sp = new Set(nemici.map((n) => n.specie)); q('#lui b').textContent = sp.size > 1 ? 'Ospiti' : NEMICI[nemici[0].specie].nome; for (const s of ['.nemico i', '.nemico s']) (q(s) as HTMLElement).style.transform = `scaleX(${v / m})`; }
-  let sx = false, dx = false; for (const n of vivi) { if (n.opaco < 0.3 || !n.corpo.radice.visible) continue; const p = n.centro().applyMatrix4(cam.matrixWorldInverse); const a = Math.atan2(p.x, -p.z), lim = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect); if (a < -lim) sx = true; else if (a > lim) dx = true; } q('#frecce .sx').classList.toggle('on', sx); q('#frecce .dx').classList.toggle('on', dx);
-  if (tAvv > 0 && (tAvv -= dt) <= 0) q('#avviso').classList.remove('on'); const h = aiuti[0]; const testo = presa ? (tocco ? 'Pugno per lanciare' : '<kbd>Clic</kbd> lancia') : h ? AIUTI[h][tocco ? 0 : 1] : ''; const ah = q('#aiuto'); if (ah.dataset.t !== testo) { ah.dataset.t = testo; ah.innerHTML = testo; }
-  bott.whisky.classList.toggle('usa', h === 'bevi'); q('#bAfferra').classList.toggle('puo', !!afferrabile());
+  const vivi = nemici.filter((n) => n.vivo); const cattivi = nemici.filter((n) => n.ostile && !n.sparito); q('#lui').classList.toggle('on', nemici.length > 0 || arcade || giorno); q('#lui .nemico').classList.toggle('via', !arcade && !cattivi.length); const em = arcade ? `${arc.punti.toLocaleString('it-IT')}${volte(arc.serie) > 1 ? ` ×${volte(arc.serie)}` : ''}` : euro(v.soldi); if (q('#lui em').textContent !== em) q('#lui em').textContent = em;
+  if (arcade) { q('#lui b').textContent = `Ondata ${Math.max(1, arc.ondata)}`; const f = arc.finita ? 0 : (arc.coda.length + vivi.reduce((a, n) => a + n.vita / n.max, 0)) / Math.max(1, arc.tot); for (const s of ['.nemico i', '.nemico s']) (q(s) as HTMLElement).style.transform = `scaleX(${f})`; } else if (cattivi.length) { const m = cattivi.reduce((a, n) => a + n.max, 0), r = cattivi.reduce((a, n) => a + n.vita, 0); const sp = new Set(cattivi.map((n) => n.chi ?? n.tipo ?? n.specie)); bt('#lui b', sp.size > 1 ? (cattivi.every((n) => n.chi) ? 'Paesani' : 'Ospiti') : cattivi[0].chi ? paesano(cattivi[0].chi).nome : cattivi[0].tipo ? TIPI[cattivi[0].tipo].nome : NEMICI[cattivi[0].specie].nome); for (const s of ['.nemico i', '.nemico s']) (q(s) as HTMLElement).style.transform = `scaleX(${r / m})`; } else if (giorno) bt('#lui b', `Giorno ${v.giorno}, ${orario(v.ora)}`); else bt('#lui b', 'Ore 3:00');
+  let sx = false, dx = false; for (const n of vivi) { if (!n.ostile || n.opaco < 0.3 || !n.corpo.radice.visible) continue; const p = n.centro().applyMatrix4(cam.matrixWorldInverse); const a = Math.atan2(p.x, -p.z), lim = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect); if (a < -lim) sx = true; else if (a > lim) dx = true; } q('#frecce .sx').classList.toggle('on', sx); q('#frecce .dx').classList.toggle('on', dx);
+  if (tAvv > 0 && (tAvv -= dt) <= 0) q('#avviso').classList.remove('on'); const h = aiuti[0]; const testo = arr ? (tocco ? (arr.modo === 'posa' ? 'Guarda dove metterlo' : arr.punta ? nomeMobile(arr.punta.posto!.m) : 'Punta un mobile') : arr.modo === 'posa' ? '<kbd>Clic</kbd> posa, <kbd>Q</kbd> gira, <kbd>E</kbd> annulla' : `${arr.punta ? nomeMobile(arr.punta.posto!.m) : 'Punta un mobile'}: <kbd>Clic</kbd> prendi, <kbd>E</kbd> riponi, <kbd>Q</kbd> fine`) : presa ? (tocco ? 'Pugno per lanciare' : '<kbd>Clic</kbd> lancia') : az ? (tocco ? az.testo : `<kbd>E</kbd> ${az.testo}`) : h ? AIUTI[h][tocco ? 0 : 1] : ''; const ah = q('#aiuto'); if (ah.dataset.t !== testo) { ah.dataset.t = testo; ah.innerHTML = testo; }
+  bott.whisky.classList.toggle('usa', h === 'bevi'); q('#bAfferra').classList.toggle('puo', !!az || !!afferrabile());
 }
 
 // ---------- ciclo ----------
 function leggiCorpo() { const t = corpo.translation(); io.set(t.x, 0, t.z); occhi.set(t.x, t.y + 0.72, t.z); }
 function giocatore(dt: number, tsM: number, tsI: number) {
   const x = (tasti.has('KeyD') || tasti.has('ArrowRight') ? 1 : 0) - (tasti.has('KeyA') || tasti.has('ArrowLeft') ? 1 : 0) + leva.x, z = (tasti.has('KeyS') || tasti.has('ArrowDown') ? 1 : 0) - (tasti.has('KeyW') || tasti.has('ArrowUp') ? 1 : 0) + leva.z; const d = V(x, 0, z); if (d.length() > 1) d.normalize(); if (vita <= 0 || vomito > 0) d.set(0, 0, 0);
-  if (botta > 45 && d.lengthSq() > 0.1) d.x += Math.sin(tReale * 1.6) * (botta - 45) * 0.006; const corsa = d.length(); d.applyAxisAngle(SU, yaw).multiplyScalar((ha('polvere') ? 4.8 : 4.1) * (mani.parata ? 0.5 : 1) * (mani.gesto ? 0.75 : 1) * (presa ? 0.8 : 1)); d.addScaledVector(rinc, 1); rinc.multiplyScalar(Math.exp(-6 * dt));
+  if (botta > 45 && d.lengthSq() > 0.1) d.x += Math.sin(tReale * 1.6) * (botta - 45) * 0.006; const corsa = d.length(); d.applyAxisAngle(SU, yaw).multiplyScalar((ha('polvere') ? 4.8 : 4.1) * (mani.parata ? 0.5 : 1) * (mani.gesto ? 0.75 : 1) * (presa ? 0.8 : 1) * (dove === 'paese' ? 1.25 : 1)); d.addScaledVector(rinc, 1); rinc.multiplyScalar(Math.exp(-6 * dt));
   const v = corpo.linvel(), k = Math.min(9, tsI / Math.max(0.01, tsM)); const f = 1 - Math.exp(-12 * dt); vio.lerp(d, f); corpo.setLinvel({ x: vio.x * k, y: Math.min(0.2, v.y), z: vio.z * k }, true);
   const r = v3(corpo.linvel()).setY(0).length() / k; const pa = passoT; passoT += Math.min(r, 5) * dt * 2.3 * tsI; if (Math.floor(pa / Math.PI) !== Math.floor(passoT / Math.PI) && corsa > 0.3) suono.passo(); return Math.min(1, r / 4);
 }
-const vio = V(); let camminata = 0;
+const vio = V(); let camminata = 0, rissa = false;
 function mondoVivo(dtR: number) {
   // scala del tempo: fermo-immagine, poi rallentatore in bianco e nero che si scioglie
   let ts = 1, sat = 1; if (fermo > 0) { fermo -= dtR; ts = 0.015; }
@@ -255,12 +518,13 @@ function mondoVivo(dtR: number) {
   if (fase === 'gioco') {
     tNotte += dt; tPara += dtR; scudo -= dtI; if (vomito > 0) { vomito -= dtI; const av = guarda(); pitch += (-0.55 - pitch) * dtI * 4; if (vomito > 0.35) { fx.schegge(occhi.clone().addScaledVector(av, 0.4).add(V(0, -0.2, 0)), 5, 0x9aa83a, { v: 1, dir: av.clone().multiplyScalar(4.5), s: 0.05, vita: 0.9, sparsi: 0.05 }); for (const n of nemici) if (n.vivo && n.pos.distanceTo(io) < 2.6) n.lento = 4; } if (vomito <= 0) botta = 42; } else botta = Math.max(0, botta - 1.7 * dtI);
     for (const [k, e] of effetti) if ((e.t -= dtI) <= 0) effetti.delete(k); if (ha('sigaretta') && vita > 0) vita = Math.min(maxVita, vita + 2.4 * dtI); carica = Math.min(1, carica + 0.012 * dtI);
-    camminata = giocatore(dtR, tsM, tsI);
+    camminata = giocatore(dtR, tsM, tsI); mix = miscela(ha); if (premuto && mix.raffica && mani.libera && !presa && !arr) pugno(); if (svegliaT > 0) svegliaT -= dtR; if (vuotaDopo && !mani.gesto) { vuotaDopo = false; if (!arma) { impugna('bottiglia'); aiutoFatto('arma'); } }
+    if (giorno) { v.ora = Math.min(23.9, v.ora + dtR / 50); muoviArredo(); const o = nemici.some((n) => n.ostile && n.vivo); if (o !== rissa) { rissa = o; musica(true, o ? 1 : 0); } } else if (!arcade) trappoleVive(dt); for (let i = poi.length - 1; i >= 0; i--) if ((poi[i].t -= dt) <= 0) poi.splice(i, 1)[0].f();
     if (gravT > 0) { gravT -= dt; if (gravT <= 0) { suono.schianto(); trema(0.6); } } mondo.gravity = { x: 0, y: G * (gravT > 0 ? gravK : ha('canna') ? 0.28 : 1), z: 0 };
     // in mano
     if (presa) { if (!presa.viva) presa = null; else { const c = presa, av = guarda(), m = occhi.clone().addScaledVector(av, 0.75 + Math.max(c.dim.x, c.dim.z) * 0.5); m.y -= 0.32 + c.dim.y * 0.5; m.y = Math.max(0.15, m.y); const p = v3(c.corpo.translation()); if (p.distanceTo(m) > 2.6) molla(V()); else { const k = Math.min(9, 1 / Math.max(0.05, tsM)); c.corpo.setLinvel(m.sub(p).multiplyScalar(13 * k), true); const q = c.corpo.rotation(), e = new T.Quaternion(q.x, q.y, q.z, q.w).invert().premultiply(new T.Quaternion().setFromAxisAngle(SU, yaw)); if (e.w < 0) e.set(-e.x, -e.y, -e.z, -e.w); c.corpo.setAngvel({ x: e.x * 14, y: e.y * 14, z: e.z * 14 }, true); c.vel.copy(v3(c.corpo.linvel())); } } }
     for (let i = daRimettere.length - 1; i >= 0; i--) { const r = daRimettere[i]; if ((r.t -= dt) <= 0) { if (r.c.viva) gruppi(r.c, TUTTO); daRimettere.splice(i, 1); } }
-    if (ondata >= 0 || tNotte > 3.4) regia(dt);
+    if (!giorno && (arcade ? tNotte > 1.2 : ondata >= 0 || tNotte > 3.4)) regia(dt); casa.occhio.copy(occhi); if (giorno) nemici = nemici.filter((n) => !n.sparito);
   }
   passo(dt); if (fase === 'gioco' || fase === 'persa' || fase === 'vinta') { leggiCorpo(); for (const n of nemici) if (!n.sparito) n.aggiorna(dt); muoviColpi(g, nemici, dt, occhi); }
   casa.buio += ((buioT > 0 ? buioK : 0) - casa.buio) * (1 - Math.exp(-14 * dtR)); if (buioT > 0) buioT -= dt; casa.aggiorna(dt, tReale); fx.aggiorna(dt, cam, gravT > 0 ? 0 : ha('canna') ? 0.3 : 1);
@@ -270,16 +534,20 @@ function mondoVivo(dtR: number) {
 function volanti() {
   for (const c of [...casa.cose]) {
     if (c.lanciata <= 0 || c.presa || !c.viva) continue; const p = v3(c.corpo.translation()), v = c.vel.length(); if (v < 4) continue; const r = Math.max(c.dim.x, c.dim.z) * 0.5; p.y += c.dim.y * 0.4;
-    if (c.daMe) { for (const n of nemici) { if (!n.colpibile) continue; const q = n.centro().sub(p); if (Math.abs(q.y) > 1 + c.dim.y / 2 || Math.hypot(q.x, q.z) > 0.42 * n.corpo.t.s + r) continue; const d = c.vel.clone().setY(0).normalize(), grosso = c.massa > 5; n.subisci(dannoLancio(c.massa, v, salvo.vizi), d, { vola: grosso ? 6.5 * Math.sqrt(70 / n.d.massa) : 0 }); if (!grosso) n.stordisci(0.7); carica = Math.min(1, carica + 0.3); fermo = 0.07; trema(0.5); suono.cazzotto(); c.lanciata = 0; if (c.def.rompi < 90) casa.rompi(c, d, 5); break; } }
+    if (c.daMe) { for (const n of nemici) { if (!n.colpibile) continue; const q = n.centro().sub(p); if (Math.abs(q.y) > 1 + c.dim.y / 2 || Math.hypot(q.x, q.z) > 0.42 * n.corpo.t.s + r) continue; const d = c.vel.clone().setY(0).normalize(), grosso = c.massa > 5; n.subisci(dannoLancio(c.massa, v, vizi), d, { vola: grosso ? 6.5 * Math.sqrt(70 / n.d.massa) : 0 }); if (!grosso) n.stordisci(0.7); carica = Math.min(1, carica + 0.3); fermo = 0.07; trema(0.5); suono.cazzotto(); c.lanciata = 0; if (c.def.rompi < 90) casa.rompi(c, d, 5); break; } }
     else { const q = occhi.clone().sub(p); if (Math.abs(q.y - 0.3) < 1 + c.dim.y / 2 && Math.hypot(q.x, q.z) < 0.35 + r) { c.lanciata = 0; const e = g.prendoColpo(6 + Math.sqrt(c.massa) * 2.4, p.clone().sub(c.vel), 5); const d = c.vel.clone().normalize(); if (e === 'contro') { c.corpo.setLinvel(d.multiplyScalar(-13).setY(2), true); c.vel.copy(d); c.daMe = true; c.lanciata = 1.2; } else if (e !== 'niente' && c.def.rompi < 90) casa.rompi(c, d.negate(), 2.5); } }
   }
 }
 function raccogli(dt: number) {
+  for (const c of [...casa.cose]) if (c.valore && casa.tempo > c.nata + 0.5) { const p = v3(c.corpo.translation()); if (Math.hypot(p.x - io.x, p.z - io.z) < 1.3 && vita > 0) { if (giorno) { v.soldi += c.valore; salva(); } else cose.soldi += c.valore; suono.prendi(); avviso(`+${c.valore} €`, ''); casa.togli(c); } }
+  if (giorno) return;
   for (const c of [...casa.cose]) if (c.sostanza && casa.tempo > c.nata + 0.4) { const p = v3(c.corpo.translation()); if (Math.hypot(p.x - io.x, p.z - io.z) < 1.25 && vita > 0) { tasche[c.sostanza]++; suono.prendi(); avviso(sostanza(c.sostanza).nome, 'in tasca'); casa.togli(c); disegnaVizi(); } }
-  if ((prossimoVizio -= dt) < 0) { prossimoVizio = 13; if (casa.cose.filter((c) => c.sostanza).length < 5) { const l: IdSostanza[] = ['whisky', 'whisky', 'sigaretta', 'polvere', 'canna', 'funghi', 'moka']; for (let i = 0; i < 12; i++) { const x = (Math.random() - 0.5) * 14, z = (Math.random() - 0.5) * 8; if (Math.hypot(x - io.x, z - io.z) > 2.5 && Math.abs(x - DIV) > 0.6) { casa.posa(l[(Math.random() * l.length) | 0], x, 1.4, z); break; } } } }
+  if ((prossimoVizio -= dt) < 0) { prossimoVizio = 13; if (casa.cose.filter((c) => c.sostanza).length < 5) { const l: IdSostanza[] = ['whisky', 'whisky', 'sigaretta', 'polvere', 'canna', 'funghi', 'moka']; for (let i = 0; i < 12; i++) { const x = (Math.random() - 0.5) * 14, z = (Math.random() - 0.5) * 8; if (Math.hypot(x - io.x, z - io.z) > 2.5 && (arcade || Math.abs(x - DIV) > 0.6)) { casa.posa(l[(Math.random() * l.length) | 0], x, 1.4, z); break; } } } }
 }
 function regia(dt: number) {
-  if (vita <= 0) { morteT += dt; return; } if (ondata < 0) { ondata = 0; arriva(notte.ondate[0]); musica(true, 1); return; } if (nemici.some((n) => n.vivo)) return; tOndata += dt;
+  if (vita <= 0) { morteT += dt; return; } if (arcade) return regiaArcade(dt); if (ondata < 0) {
+    const assi = casa.trappole.find((t) => t.id === 'assi'), porta = notte.ondate[0].some((o) => o === 'ladro' || ['vicino', 'suocera'].includes(o)) || !!notte.chi; if (assi && porta && bussaT < 6) { bussaT += dt; if (Math.floor(bussaT / 1.4) !== Math.floor((bussaT - dt) / 1.4)) { suono.bussa(); trema(0.3); fx.schegge(V(-LX + 0.2, 1.2, 0), 8, 0xa87a4a, { v: 2, dir: V(1, 0, 0) }); if (bussaT < 1.6) avviso('Le assi reggono', 'Hai qualche secondo'); } return; }
+    ondata = 0; arriva(notte.ondate[0]); if (assi && porta) { casa.disarma(assi); fx.schegge(V(-LX + 0.2, 1.2, 0), 50, 0xa87a4a, { v: 6, dir: V(1, 0, 0), s: 0.08 }); for (const n of nemici) n.vita = Math.round(n.vita * 0.75); } musica(true, 1); return; } if (nemici.some((n) => n.vivo)) return; tOndata += dt;
   if (ondata < notte.ondate.length - 1) { if (tOndata > 2.4) { ondata++; tOndata = 0; for (const n of nemici) if (!n.sparito && !n.vivo) n.butta(); nemici = []; arriva(notte.ondate[ondata]); avviso('Non è finita', ''); } } else if (tOndata > 3.2) vinta();
 }
 let prima = 0, media = 16, tMis = 0, manuale = false;
@@ -287,27 +555,29 @@ function quadroVideo(ora: number) { if (!manuale) requestAnimationFrame(quadroVi
 let primaVera = 0;
 function fotogramma(dtR: number) {
   tReale += dtR; if (fase === 'cartello' && (tCart -= dtR) <= 0) viaCartello();
-  if (fase !== 'cartello' && fase !== 'titolo' && (tMis += dtR) > 4) { tMis = 0; if (media > 27 && punti > 170000) { punti *= 0.72; misura(); if (punti < 260000 && casa.spot.castShadow) { casa.spot.castShadow = false; } } }
-  let s = { ts: 1, tsI: 1, sat: 1 }; if (fase !== 'pausa') s = mondoVivo(dtR);
+  if (fase !== 'cartello' && fase !== 'titolo' && fase !== 'pannello' && (tMis += dtR) > 4) { tMis = 0; if (media > 27 && punti > 170000) { punti *= 0.72; misura(); if (punti < 260000 && casa.spot.castShadow) { casa.spot.castShadow = false; } } }
+  let s = { ts: 1, tsI: 1, sat: 1 }; if (fase === 'replay') { tRep += dtR; moviola.mostra(tRep < 2.6 ? tRep / 2.4 : (tRep - 2.8) / 3.4); if (tRep > 6.6) fineReplay(); } else if (fase !== 'pausa' && fase !== 'pannello') s = mondoVivo(dtR); velo = Math.max(0, velo - dtR * 2.2);
   if (fase === 'gioco' && vita <= 0) { morteT += dtR; if (morteT > 2.6) persa(); }
   // camera
   if (miraA && fase === 'gioco') { miraA.t -= dtR; const p = miraA.n.centro().sub(occhi); const y = Math.atan2(-p.x, -p.z); let d = ((y - yaw + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; const k = 1 - Math.exp(-13 * dtR); yaw += d * k; const pi = cl(Math.atan2(p.y + 0.1, Math.hypot(p.x, p.z)), -0.95, 0.4); pitch += (pi - pitch) * k * 0.8; if (miraA.t <= 0) miraA = null; }
-  trauma = Math.max(0, trauma - 1.5 * dtR); const sh = trauma * trauma, eb = cl(botta / 100, 0, 1) + (ha('whisky') ? 0.15 : 0); rollio *= Math.exp(-4 * dtR);
+  trauma = Math.max(0, trauma - 1.5 * dtR); const sh = trauma * trauma, eb = cl(botta / 100, 0, 1) + (ha('whisky') ? 0.15 : 0) + (postumiOra ? 0.3 : 0); rollio *= Math.exp(-4 * dtR);
   if (fase === 'titolo') { cam.position.set(1.9 + Math.sin(tReale * 0.2) * 0.12, 1.5, 0.5); cam.rotation.set(-0.08 + Math.sin(tReale * 0.31) * 0.012, 1.52 + Math.sin(tReale * 0.17) * 0.05, 0, 'YXZ'); }
   else {
-    const by = Math.abs(Math.cos(passoT)) * 0.035 * camminata, giu = morteT > 0 ? T.MathUtils.smoothstep(morteT, 0, 1.1) : 0; cam.position.copy(occhi); cam.position.y += by - giu * 1.25; const su = mani.testa; alza += (su - alza) * (1 - Math.exp(-14 * dtR));
-    cam.rotation.set(pitch + alza + sh * 0.05 * Math.sin(tReale * 51) + Math.sin(tReale * 1.1) * 0.022 * eb, yaw + sh * 0.05 * Math.sin(tReale * 43) + Math.sin(tReale * 0.8) * 0.03 * eb, sh * 0.06 * Math.sin(tReale * 37) + Math.sin(tReale * 0.9) * 0.07 * eb + rollio + giu * 1.2 + Math.sin(passoT) * 0.006 * camminata, 'YXZ');
+    const by = Math.abs(Math.cos(passoT)) * 0.035 * camminata, giu = morteT > 0 ? T.MathUtils.smoothstep(morteT, 0, 1.1) : 0; cam.position.copy(occhi); const sv = svegliaT > 0 ? T.MathUtils.smoothstep(svegliaT, 0, 1.5) : 0; cam.position.y += by - giu * 1.25 - sv * 0.85; pitchSveglia = sv * 0.9; const su = mani.testa; alza += (su - alza) * (1 - Math.exp(-14 * dtR));
+    cam.rotation.set(pitch + pitchSveglia + alza + sh * 0.05 * Math.sin(tReale * 51) + Math.sin(tReale * 1.1) * 0.022 * eb, yaw + sh * 0.05 * Math.sin(tReale * 43) + 0 + Math.sin(tReale * 0.8) * 0.03 * eb, sh * 0.06 * Math.sin(tReale * 37) + Math.sin(tReale * 0.9) * 0.07 * eb + rollio + giu * 1.2 + pitchSveglia * 0.35 + Math.sin(passoT) * 0.006 * camminata, 'YXZ');
   }
   fovExtra *= Math.exp(-5 * dtR); lente(); cam.updateMatrixWorld();
   mani.reggo = !!presa; tono.setRGB(1, 0.75, 0.48).multiplyScalar(1 - casa.buio * 0.8).lerp(freddo, cl(nemici.some((n) => n.specie === 'fantasma' && n.vivo && n.pos.distanceTo(io) < 3) ? 0.22 : 0, 0, 1));
-  if (fase !== 'pausa') mani.aggiorna(dtR * Math.max(0.3, s.tsI), passoT, camminata, sh, ha('funghi') ? 1.55 : 1, tono);
+  if (fase !== 'pausa' && fase !== 'pannello' && fase !== 'replay') mani.aggiorna(dtR * Math.max(0.3, s.tsI), passoT, camminata, sh, mix.volo ? 1.95 : ha('funghi') ? 1.55 : 1, tono);
   // pellicola
-  lampo = Math.max(0, lampo - dtR * 5.5); male = Math.max(0, male - dtR * 1.8); aber = Math.max(ha('polvere') ? 0.55 : 0, aber - dtR * 1.3); const u = film.u; u.sat.value = s.sat; u.lampo.value = lampo * (salvo.lampi ? 0.92 : 0.18); u.male.value = Math.max(male, vita < maxVita * 0.3 && fase === 'gioco' ? 0.28 + 0.12 * Math.sin(tReale * 6) : 0); u.aber.value = aber; u.ebbro.value += (eb - u.ebbro.value) * dtR * 2; u.tinta.value += ((ha('funghi') ? 0.75 : 0) - u.tinta.value) * dtR * 2.5; u.tempo.value = tReale; u.freddo.value += ((gravT > 0 ? 0.8 : casa.buio * 0.8) - u.freddo.value) * dtR * 5; u.nero.value = morteT > 0 ? cl((morteT - 1.6) / 1, 0, 0.75) : 0;
+  lampo = Math.max(0, lampo - dtR * 5.5); male = Math.max(0, male - dtR * 1.8); aber = Math.max(ha('polvere') ? 0.55 : 0, aber - dtR * 1.3); const u = film.u; u.sat.value = s.sat; u.lampo.value = lampo * (salvo.lampi ? 0.92 : 0.18); u.male.value = Math.max(male, vita < maxVita * 0.3 && fase === 'gioco' ? 0.28 + 0.12 * Math.sin(tReale * 6) : 0); u.aber.value = aber; u.ebbro.value += (eb - u.ebbro.value) * dtR * 2; u.tinta.value += ((ha('funghi') ? 0.75 : 0) - u.tinta.value) * dtR * 2.5; u.tempo.value = tReale; u.freddo.value += ((gravT > 0 ? 0.8 : casa.buio * 0.8) - u.freddo.value) * dtR * 5; u.nero.value = Math.max(velo, svegliaT > 0 ? cl((svegliaT - 0.9) / 0.6, 0, 1) : 0, morteT > 0 && fase !== 'replay' ? cl((morteT - 1.6) / 1, 0, 0.75) : 0); if (fase === 'replay') { u.sat.value = 1; u.lampo.value = 0; u.male.value = 0; u.ebbro.value = 0; }
   if (fase === 'gioco') cruscotto(dtR);
   if (cieco) return;
+  if (fase === 'replay') { ren.setRenderTarget(film.rt); ren.clear(); ren.render(moviola.sc, film.cam); ren.setRenderTarget(null); ren.clear(); ren.render(film.sc, film.cam); return; }
+  if (fase === 'gioco' && !giorno && !arcade) moviola.scatta(dtR * s.ts, ren, scena);
   ren.setRenderTarget(film.rt); ren.clear(); ren.render(scena, cam); ren.clearDepth(); ren.render(mani.scena, mani.cam); ren.setRenderTarget(null); ren.clear(); ren.render(film.sc, film.cam);
 }
-let cieco = false, alza = 0; const tono = new T.Color(), freddo = new T.Color(0.5, 0.95, 1);
+let cieco = false, alza = 0, pitchSveglia = 0; const tono = new T.Color(), freddo = new T.Color(0.5, 0.95, 1);
 
 function disegnaIcone() {
   const s = new T.Scene(); s.add(new T.HemisphereLight(0xffd8b0, 0x553322, 2.2)); const l = new T.DirectionalLight(0xffe0b0, 3.4); l.position.set(-1, 2, 2); s.add(l); const c = new T.PerspectiveCamera(24, 1, 0.01, 10); const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d')!; ren.setPixelRatio(1); ren.setSize(96, 96, false); ren.setClearColor(0, 0); ren.outputColorSpace = T.SRGBColorSpace;
@@ -316,11 +586,10 @@ function disegnaIcone() {
 }
 async function via() {
   try { await Promise.all([document.fonts.load('40px "Permanent Marker"'), document.fonts.load('600 16px "Barlow Condensed"'), avviaFisica()]); } catch (e) { schermo(`<div class="pagina centro"><h2>Non parte</h2><p>Questo telefono o browser non carica la fisica del gioco. Prova ad aprire il link nel browser normale, aggiornato.</p></div>`); throw e; }
-  tex = creaTexture(); nuovoMondo(); const prova = new T.Scene(); casa = new Casa(tex, prova, notteScritta()); mani = new Mani(tex, casa.mat); mani.suEffetto = fattoVizio; mani.suGesto = gestoSuono; mani.suColpo = colpoDato; disegnaIcone(); creaVizi();
+  tex = creaTexture(); nuovoMondo(); const prova = new T.Scene(); casa = new Casa(tex, prova, ''); mani = new Mani(tex, casa.mat); mani.suEffetto = fattoVizio; mani.suGesto = gestoSuono; mani.suColpo = colpoDato; disegnaIcone(); creaVizi();
   const q = $('#anello span'); q.innerHTML = `<svg viewBox="0 0 24 24" width="30" style="transform:none;fill:var(--crema);height:30px"><path d="M5 9.5C5 8 6 7 7.3 7c.4-1.3 1.3-1.8 2.3-1.8.8 0 1.5.3 1.9.9.5-.5 1.1-.7 1.8-.7 1 0 1.8.5 2.1 1.4.3-.1.6-.2 1-.2 1.500 0 2.600 1 2.600 2.500V14c0 3-2 5-5 5h-4C7 19 5 17 5 14zM8 8.500V12h1.500V8zm3.200-1V12h1.500V7.300zm3.200.300V12h1.500V8.300z"/></svg>`;
-  prepara(salvo.notte); misura(); lente(); titolo(); requestAnimationFrame(quadroVideo);
+  prepara('casa', 'titolo'); misura(); lente(); titolo(); requestAnimationFrame(quadroVideo);
   // appiglio per le prove automatiche
-  Object.assign(window, { __botte: { mani, inizia, viaCartello, usa, pugno, afferra, para, get s() { return { fase, vita, carica, botta, ondata, nemici, casa, io, tasche, ha, media, occhi, presa, bn, notte: nNotte }; }, guarda: (y: number, p: number) => { yaw = y; pitch = p; }, vai: (x: number, z: number) => corpo.setTranslation({ x, y: 0.9, z }, true), manuale: (v: boolean) => { if (manuale && !v) requestAnimationFrame(quadroVideo); manuale = v; }, avanza: (s: number, dt = 1 / 60) => { cieco = true; for (let t = 0; t < s; t += dt) fotogramma(dt); cieco = false; }, regola: (o: { vita?: number; carica?: number; botta?: number; tasche?: number }) => { if (o.vita != null) vita = o.vita; if (o.carica != null) carica = o.carica; if (o.botta != null) botta = o.botta; if (o.tasche != null) { tasche = zaino(o.tasche); disegnaVizi(); } }, disegna: () => fotogramma(0.001), info: () => ren.info.render } });
+  Object.assign(window, { __botte: { mani, inizia, comincia, posto: vai, moviola, impugna, apriArredo, posaNuovo, compra, afferra2: () => az?.fai(), get az() { return az; }, get arr() { return arr; }, get arma() { return arma; }, get v() { return v; }, get dove() { return dove; }, premi: (b: boolean) => { premuto = b; }, effetto: (i: IdSostanza) => effetti.set(i, { t: 20, tot: 20 }), fineReplay, iniziaArcade, arc, viaCartello, usa, pugno, afferra, para, get s() { return { fase, vita, carica, botta, ondata, nemici, casa, io, tasche, ha, media, occhi, presa, bn, notte: nNotte }; }, guarda: (y: number, p: number) => { yaw = y; pitch = p; }, vai: (x: number, z: number) => corpo.setTranslation({ x, y: 0.9, z }, true), manuale: (v: boolean) => { if (manuale && !v) requestAnimationFrame(quadroVideo); manuale = v; }, avanza: (s: number, dt = 1 / 60) => { cieco = true; for (let t = 0; t < s; t += dt) fotogramma(dt); cieco = false; }, regola: (o: { vita?: number; carica?: number; botta?: number; tasche?: number }) => { if (o.vita != null) vita = o.vita; if (o.carica != null) carica = o.carica; if (o.botta != null) botta = o.botta; if (o.tasche != null) { tasche = zaino(o.tasche); disegnaVizi(); } }, disegna: (dt = 0.001) => fotogramma(dt), info: () => ren.info.render } });
 }
-const notteScritta = () => nottata(salvo.notte).scritta;
 void via(); void FORI; void LX;

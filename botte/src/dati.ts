@@ -17,8 +17,9 @@ export const SOSTANZE: Sostanza[] = [
 export const sostanza = (id: IdSostanza) => SOSTANZE.find((s) => s.id === id)!;
 export const zaino = (n = 0): Record<IdSostanza, number> => ({ whisky: n, sigaretta: n, polvere: n, canna: n, funghi: n, moka: n });
 
-export type Specie = 'fantasma' | 'ladro' | 'bigfoot' | 'alieno' | 'diavolo';
-export type Mossa = 'artiglio' | 'carica' | 'schianto' | 'telecinesi' | 'sparo' | 'svanisci' | 'gravita';
+/** `gente` sono i clienti dell'arcade: numeri e mosse arrivano dal tipo, in arcade.ts. */
+export type Specie = 'fantasma' | 'ladro' | 'bigfoot' | 'alieno' | 'diavolo' | 'gente';
+export type Mossa = 'artiglio' | 'carica' | 'schianto' | 'telecinesi' | 'sparo' | 'svanisci' | 'gravita' | 'lancia';
 export interface DatiNemico { nome: string; vita: number; danno: number; passo: number; massa: number; portata: number; mosse: [Mossa, number][]; volo: number }
 /** `mosse`: mossa speciale e secondi di attesa fra un uso e l'altro. `volo`: quanto lontano parte col cazzotto carico. */
 export const NEMICI: Record<Specie, DatiNemico> = {
@@ -27,6 +28,7 @@ export const NEMICI: Record<Specie, DatiNemico> = {
   bigfoot: { nome: 'Bigfoot', vita: 640, danno: 18, passo: 2.1, massa: 190, portata: 2.3, mosse: [['carica', 8], ['schianto', 10], ['telecinesi', 12]], volo: 8 },
   alieno: { nome: 'I grigi', vita: 95, danno: 8, passo: 2.2, massa: 38, portata: 1.4, mosse: [['sparo', 3.4], ['gravita', 17]], volo: 13 },
   diavolo: { nome: 'Il Diavolo', vita: 950, danno: 17, passo: 2.4, massa: 95, portata: 2.2, mosse: [['sparo', 5], ['carica', 9], ['svanisci', 11], ['schianto', 13]], volo: 9.5 },
+  gente: { nome: 'Clienti', vita: 46, danno: 6, passo: 2.3, massa: 72, portata: 1.55, mosse: [], volo: 10.5 },
 };
 
 export interface Notte { titolo: string; sotto: string; scritta: string; ondate: Specie[][] }
@@ -43,7 +45,7 @@ export function nottata(n: number, caso: () => number = Math.random): Notte {
   if (n < NOTTI.length) return NOTTI[n];
   const giro = n - NOTTI.length;
   const tutti: Specie[] = ['fantasma', 'ladro', 'bigfoot', 'alieno', 'diavolo'];
-  const costo: Record<Specie, number> = { fantasma: 3, ladro: 1, bigfoot: 4, alieno: 1, diavolo: 5 };
+  const costo: Record<Specie, number> = { fantasma: 3, ladro: 1, bigfoot: 4, alieno: 1, diavolo: 5, gente: 1 };
   const ondate: Specie[][] = [];
   for (let o = 0; o < 2; o++) {
     let soldi = 5 + giro;

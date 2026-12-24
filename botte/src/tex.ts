@@ -91,7 +91,7 @@ export function creaTexture() {
     }, 1),
     tappeto: tela(192, 128, (c) => tappeto(c, 192, 128, ['#7d6a44', '#4c1c14', '#c0a468', '#2c2a20']), 1),
     tondo: tela(160, 160, (c) => { tappeto(c, 160, 160, ['#6d3322', '#c79a55', '#33201a', '#a5793f']); }, 1),
-    erba: tela(64, 64, (c) => { c.fillStyle = '#1c2418'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(${caso() < 0.5 ? '70,92,60' : '4,8,4'},${fra(0.1, 0.5)})`; c.fillRect(fra(0, 64) | 0, fra(0, 64) | 0, 1, fra(1, 5) | 0); } }, 2),
+    erba: tela(64, 64, (c) => { c.fillStyle = '#3a4a26'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(${caso() < 0.5 ? '70,92,60' : '4,8,4'},${fra(0.1, 0.5)})`; c.fillRect(fra(0, 64) | 0, fra(0, 64) | 0, 1, fra(1, 5) | 0); } }, 2),
     /** Grana grigia che si moltiplica sui colori dei vertici: pelle, pelo, vestiti. */
     pelle: tela(64, 64, (c) => {
       c.fillStyle = '#e8e8e8'; c.fillRect(0, 0, 64, 64);
@@ -99,6 +99,20 @@ export function creaTexture() {
     }, 1),
     pelo: tela(64, 64, (c) => { c.fillStyle = '#cfcfcf'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 460; i++) { c.fillStyle = `rgba(${caso() < 0.6 ? '0,0,0' : '255,240,220'},${fra(0.08, 0.45)})`; c.fillRect(fra(0, 64) | 0, fra(-6, 64) | 0, 1, fra(4, 13) | 0); } }, 1),
     vetro: tela(32, 32, (c) => { c.fillStyle = '#0e1622'; c.fillRect(0, 0, 32, 32); c.strokeStyle = 'rgba(150,180,210,.35)'; for (const o of [4, 9, 26]) { c.beginPath(); c.moveTo(o, 32); c.lineTo(o + 16, 0); c.stroke(); } }),
+    // paese
+    ciottoli: tela(128, 128, (c) => { c.fillStyle = '#4a4034'; c.fillRect(0, 0, 128, 128); for (let y = 0; y < 12; y++) for (let x = -1; x < 11; x++) { c.fillStyle = tinta(156, 138, 112, fra(0.66, 1.08)); c.fillRect(x * 12.8 + (y % 2) * 6 + 1, y * 10.7 + 1, 11, 9); } sporco(c, 128, 128, 70, 0.18); }, 2.4),
+    tegole: tela(64, 64, (c) => { c.fillStyle = '#2a1008'; c.fillRect(0, 0, 64, 64); for (let y = 0; y < 8; y++) for (let x = -1; x < 8; x++) { c.fillStyle = tinta(164, 78, 48, fra(0.65, 1.1)); c.fillRect(x * 8 + (y % 2) * 4 + 1, y * 8, 7, 7); } sporco(c, 64, 64, 20, 0.25); }, 0.24),
+    cipresso: tela(16, 16, (c) => { c.fillStyle = '#2a4426'; c.fillRect(0, 0, 16, 16); sporco(c, 16, 16, 30, 0.3); }, 1),
+    colle: tela(32, 32, (c) => { c.fillStyle = '#5a7040'; c.fillRect(0, 0, 32, 32); sporco(c, 32, 32, 40, 0.18); }, 0.2),
+    // locali dell'arcade
+    damasco: tela(128, 128, (c) => { c.fillStyle = tinta(46, 70, 54); c.fillRect(0, 0, 128, 128); for (let y = 0; y < 128; y += 32) for (let x = 0; x < 128; x += 32) { const o = (y / 32) % 2 ? 16 : 0; c.fillStyle = 'rgba(150,150,84,.3)'; c.fillRect((x + o + 13) % 128, y + 5, 6, 21); c.fillRect((x + o + 8) % 128, y + 10, 16, 3); c.fillRect((x + o + 10) % 128, y + 18, 12, 3); } sporco(c, 128, 128, 80, 0.2); }, 1.6),
+    intonaco: tela(128, 128, (c) => { c.fillStyle = tinta(186, 128, 78); c.fillRect(0, 0, 128, 128); sporco(c, 128, 128, 120, 0.1); sporco(c, 128, 128, 80, 0.12, '255,210,150'); for (let i = 0; i < 3; i++) { const x = fra(6, 80) | 0, y = fra(10, 90) | 0; for (let k = 0; k < 9; k++) { c.fillStyle = tinta(140, 66, 42, fra(0.6, 1)); c.fillRect(x + (k % 3) * 10 + ((k / 3) | 0) % 2 * 4, y + ((k / 3) | 0) * 6, 9, 5); } } }, 2.4),
+    velluto: tela(64, 64, (c) => { for (let x = 0; x < 64; x++) { const k = 0.55 + 0.45 * Math.abs(Math.sin((x / 64) * Math.PI * 4)); c.fillStyle = tinta(112, 22, 24, k); c.fillRect(x, 0, 1, 64); } sporco(c, 64, 64, 20, 0.15); }, 1.3),
+    tenda: tela(64, 64, (c) => { for (let x = 0; x < 64; x++) { const k = 0.4 + 0.75 * Math.abs(Math.sin((x / 64) * Math.PI * 3)) ** 1.5; c.fillStyle = tinta(150, 24, 22, k); c.fillRect(x, 0, 1, 64); } c.fillStyle = 'rgba(210,160,70,.7)'; c.fillRect(0, 60, 64, 3); }, 0.9),
+    moquette: tela(128, 128, (c) => { c.fillStyle = tinta(62, 20, 30); c.fillRect(0, 0, 128, 128); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const X = x * 32 + (y % 2) * 16, Y = y * 32; c.fillStyle = tinta(150, 104, 44); for (let i = 0; i < 8; i++) { c.fillRect((X + 8 + i) % 128, Y + 16 - i, 1, 2 * i + 1); c.fillRect((X + 24 - i) % 128, Y + 16 - i, 1, 2 * i + 1); } c.fillStyle = tinta(30, 44, 70); c.fillRect((X + 13) % 128, Y + 13, 7, 7); } sporco(c, 128, 128, 90, 0.25); }, 2.2),
+    tovaglia: tela(64, 64, (c) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const n = (x % 2) + (y % 2); c.fillStyle = n === 2 ? '#8e1c18' : n ? '#bf6a5e' : '#d9cdb8'; c.fillRect(x * 8, y * 8, 8, 8); } sporco(c, 64, 64, 14, 0.14, '90,40,10'); }, 0.75),
+    cotto: tela(128, 128, (c) => { c.fillStyle = '#1c0e08'; c.fillRect(0, 0, 128, 128); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { c.fillStyle = tinta(134, 74, 48, fra(0.68, 1.1)); c.fillRect(x * 16 + 1, y * 16 + 1, 15, 15); } sporco(c, 128, 128, 70, 0.22); }, 2.2),
+    mattoni: tela(64, 64, (c) => { c.fillStyle = '#120b09'; c.fillRect(0, 0, 64, 64); for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { c.fillStyle = tinta(84, 48, 38, fra(0.5, 1)); c.fillRect(x * 16 + (y % 2) * 8 + 1, y * 8 + 1, 15, 7); } sporco(c, 64, 64, 30, 0.3); }, 1.3),
   };
 }
 export type Texture = ReturnType<typeof creaTexture>;
@@ -146,4 +160,12 @@ export function crepa() {
 }
 export function sfumo() {
   return tela(64, 64, (c) => { for (let i = 0; i < 16; i++) { const x = fra(20, 44), y = fra(20, 44), r = fra(9, 19), g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); } }, 1, false);
+}
+
+/** Insegna al neon: tubo chiaro dentro, alone colorato intorno. */
+export function insegna(testo: string, col: string) {
+  return tela(512, 176, (c) => {
+    c.fillStyle = '#000'; c.fillRect(0, 0, 512, 176); c.textAlign = 'center'; c.textBaseline = 'middle'; let px = 130; do { c.font = `${px}px "Permanent Marker"`; px -= 6; } while (c.measureText(testo).width > 440);
+    c.shadowColor = col; c.strokeStyle = col; c.lineJoin = 'round'; for (const [b, l] of [[34, 9], [14, 7]]) { c.shadowBlur = b; c.lineWidth = l; c.strokeText(testo, 256, 92); } c.shadowBlur = 0; c.strokeStyle = '#fff6e8'; c.lineWidth = 2.5; c.strokeText(testo, 256, 92);
+  }, 1, false);
 }
