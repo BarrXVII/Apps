@@ -7,17 +7,18 @@ import type { Cosa, Casa } from './casa';
 import type { Effetti } from './fx';
 import type { Sangue } from './sangue';
 import type { IdArma } from './mondo';
+import type { IdFerro } from './ferri';
 import { guida, type Guida } from './mosse';
 import { suono } from './audio';
 
 export interface Palco {
-  n: Nemico; mani: Mani; casa: Casa; fx: Effetti; sangue: Sangue; arma: IdArma | null; /** bottiglia o mobile vicino, se serve */ cosa: Cosa | null;
+  n: Nemico; mani: Mani; casa: Casa; fx: Effetti; sangue: Sangue; arma: IdArma | null; ferro: IdFerro | null; /** bottiglia o mobile vicino, se serve */ cosa: Cosa | null;
   /** avanti e destra di chi gioca, sul piano */ F: T.Vector3; D: T.Vector3; io: T.Vector3; occhi: T.Vector3;
   aMani(p: T.Vector3): T.Vector3; daMani(p: T.Vector3): T.Vector3; guarda(p: T.Vector3, k?: number): void; stringi(fov: number): void; lento(sec: number, ts?: number): void; trema(k: number): void; rolla(k: number): void; botto(k: number): void; schizzi(k: number): void; impugna(id: IdArma | null): void; muovi(x: number, z: number): void;
-  uccidi(dir: T.Vector3, vola: number, su: number): void; ciak(): void;
+  uccidi(dir: T.Vector3, vola: number, su: number): void; ciak(): void; /** un colpo vero dell'arma in mano, dentro quell'osso */ spara(osso: number, dir: T.Vector3): void; /** il volo finale, contro finestra, camino o mobile */ lancia(): void;
 }
 export interface Copione { nome: string; dur: number; ev: [number, () => void][]; ogni(t: number, dt: number): void }
-export type IdFinale = 'braccio' | 'gamba' | 'testa' | 'due' | 'bottiglia' | 'spigolo' | 'lama' | 'fuoricampo' | 'pestone';
+export type IdFinale = 'braccio' | 'gamba' | 'testa' | 'due' | 'bottiglia' | 'spigolo' | 'lama' | 'fuoricampo' | 'pestone' | 'colpo' | 'lancio';
 const ls = T.MathUtils.smoothstep, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const u = (t: number, a: number, b: number) => ls(t, a, b);
 const PRESO: Posa = { petto: [-0.12, 0, 0], testa: [-0.2, 0, 0], brL: [-0.5, 0, 0.35], avL: [-1.1, 0, 0], brR: [-0.5, 0, -0.35], avR: [-1.1, 0, 0], coL: [-0.1, 0, 0.1], coR: [0.1, 0, -0.1], stL: [0.25, 0, 0], stR: [0.2, 0, 0] };
@@ -144,10 +145,27 @@ const pestone = (P: Palco): Copione => {
   return { nome: 'Sotto la scarpa', dur: 2.5, ev: [[0.3, () => { P.mani.tira('pestone', 0.9); P.mani.pugno!.colpito = true; }], [0.58, () => giu(0.6, false)], [1.05, () => { P.mani.tira('pestone', 0.75); P.mani.pugno!.colpito = true; }], [1.38, () => { P.lento(0.7, 0.25); giu(1, true); P.botto(0.6); P.ciak(); n.amputa(2, P.F, 2, true); P.uccidi(P.F, 0.3, 0.2); }]],
   ogni(t) { const h = c.attaccato(2) ? c.posto(2) : c.bocca(2).p; P.guarda(h, 14); const a = h.clone().sub(P.io).setY(0), l = a.length(); if (t < 1.3 && l > 0.5) { a.normalize(); const m = (l - 0.5) * 0.16; P.muovi(P.io.x + a.x * m, P.io.z + a.z * m); } } };
 };
-export const FINALI: Record<IdFinale, (P: Palco) => Copione> = { braccio, gamba, testa, due, bottiglia, spigolo, lama, fuoricampo, pestone };
+/** Ginocchio, canna in fronte, un respiro, bang. */
+const colpo = (P: Palco): Copione => {
+  const { n } = P, c = n.corpo, T1 = 1.78; let via = false; const grosso = P.ferro === 'revolver' || P.ferro === 'canne';
+  return { nome: P.ferro === 'canne' ? 'Due canne, un buco' : 'In mezzo agli occhi', dur: 3.7, ev: [
+    [0.34, () => { suono.vento(); P.mani.tira('frontale', 1.1); P.mani.pugno!.colpito = true; }], [0.56, () => { suono.osso(); suono.pugno(); n.strazia(12, P.F, { forte: true }); P.trema(0.4); }], [1.12, () => suono.scatto(2)],
+    [T1, () => { P.lento(0.75, 0.2); via = true; const h = c.posto(2); P.spara(2, P.F); P.sangue.schizza(h, 170, n.tinta.sangue, { dir: P.F, v: 7.5, su: 1.6, r: 0.03, apri: 0.45 }); P.sangue.brandelli(h, 16, n.tinta.carne, n.tinta.osso, { v: 5, r: 0.034 }); if (grosso) n.amputa(2, P.F, 6, true); P.uccidi(P.F, 1.7, 0.2); P.trema(1); P.botto(0.6); P.schizzi(1); P.ciak(); }]],
+  ogni(t) {
+    const g = u(t, 0.5, 0.85); if (n.preso) { davanti(P, 1.02); n.preso.k = 14; n.preso.posa = posa({ petto: [0.12 * g, 0, 0], testa: [-0.42 * g, 0.1 * Math.sin(t * 5) * (1 - u(t, 1.1, 1.4)), 0], coL: [-0.2 * g, 0, 0.1], stL: [1.7 * g, 0, 0], coR: [-0.2 * g, 0, -0.1], stR: [1.7 * g, 0, 0], giu: 0.42 * g, brL: [-0.9 * g, 0, 0.5], avL: [-1.9, 0, 0], brR: [-0.9 * g, 0, -0.5], avR: [-1.9, 0, 0] }); }
+    const h = c.attaccato(2) ? c.posto(2) : c.centro(); P.guarda(via ? c.centro() : h, via ? 4 : 10); P.stringi(-8 * u(t, 0.9, 1.5)); const m = u(t, 0.9, 1.25), ind = via ? Math.exp(-(t - T1) * 5) : 0, giu = u(t, 2.7, 3.2);
+    const pf = P.aMani(h.clone().addScaledVector(P.F, -0.4 * (P.ferro === 'canne' ? 1.35 : 1)).add(V(0, 0.04, 0))), p0 = V(0.24, -0.1, -0.34), p = p0.lerp(pf, m * (1 - giu)); p.y += 0.12 * ind; p.z += 0.16 * ind; const v = P.aMani(h).sub(p).normalize().lerp(V(0, 0.5 * ind + 0.1, -1), via ? 1 : 1 - m).normalize(); P.mani.posaFerro = { p, v }; P.mani.sx.guida = null;
+  } };
+};
+/** Un cazzotto solo, e se ne va attraverso qualcosa. */
+const lancio = (P: Palco): Copione => {
+  const { n } = P; return { nome: 'Attraverso la stanza', dur: 2.6, ev: [[0.08, () => { P.mani.tira('cazzotto', 0.85); P.mani.pugno!.colpito = true; suono.vento(); }], [0.36, () => { P.lento(1.1, 0.24); P.trema(1); P.lancia(); }]],
+    ogni(t) { if (n.preso) { davanti(P, 0.95); n.preso.k = 16; n.preso.posa = posa({ petto: [-0.1, 0, 0], testa: [-0.2, 0.2 * Math.sin(t * 9), 0] }); } P.guarda(n.centro(), 8); } };
+};
+export const FINALI: Record<IdFinale, (P: Palco) => Copione> = { braccio, gamba, testa, due, bottiglia, spigolo, lama, fuoricampo, pestone, colpo, lancio };
 /** Quale scena si può girare adesso. */
-export function possibili(n: Nemico, arma: IdArma | null, bott: boolean, mobile: boolean): IdFinale[] {
-  if (n.corpo.floscio) return n.corpo.attaccato(2) ? ['pestone'] : []; const c = n.corpo, l: IdFinale[] = [], fant = n.specie === 'fantasma'; if (n.striscia) return [];
+export function possibili(n: Nemico, arma: IdArma | null, bott: boolean, mobile: boolean, ferro = false): IdFinale[] {
+  if (n.corpo.floscio) return n.corpo.attaccato(2) ? ['pestone'] : []; const c = n.corpo, l: IdFinale[] = [], fant = n.specie === 'fantasma'; if (n.striscia) return []; if (ferro) return c.attaccato(2) ? ['colpo'] : [];
   if (arma === 'mannaia' || arma === 'rotta') { if (arma === 'mannaia') l.push('lama', 'lama'); else l.push('bottiglia', 'bottiglia'); } else if (arma === 'bottiglia') l.push('bottiglia', 'bottiglia'); else if (arma) l.push('fuoricampo', 'fuoricampo'); if (arma && arma !== 'bottiglia' && arma !== 'rotta') return c.attaccato(2) ? l : [];
   if (!c.attaccato(2)) return []; l.push('testa', 'due'); if (c.attaccato(3) && c.attaccato(4)) l.push('braccio'); if (!fant && c.attaccato(9) && c.attaccato(10)) l.push('gamba'); if (bott && !arma) l.push('bottiglia', 'bottiglia'); if (mobile && !fant) l.push('spigolo', 'spigolo'); return l;
 }

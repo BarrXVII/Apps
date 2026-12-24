@@ -9,9 +9,14 @@ const fra = (a: number, b: number) => a + (b - a) * caso();
 
 /** Schegge, scintille e fumo: tutto in due sole chiamate di disegno. */
 export class Effetti {
+  private scie: { m: T.Mesh; t: number }[] = []; private nScia = 0; private sc0!: T.Scene;
+  /** Scia di un proiettile: sottile e brevissima. */
+  scia(a: T.Vector3, b: T.Vector3) { let x = this.scie[this.nScia++ % 10]; if (!x) { x = { m: new T.Mesh(new T.CylinderGeometry(0.004, 0.0015, 1, 4, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffdf9a, transparent: true, blending: T.AdditiveBlending, depthWrite: false })), t: 0 }; this.scie.push(x); this.sc0.add(x.m); } x.t = 0.07; x.m.visible = true; x.m.position.copy(b); x.m.lookAt(a); x.m.scale.set(1, 1, a.distanceTo(b)); }
+  private passaScie(dt: number) { for (const x of this.scie) if (x.m.visible) { x.t -= dt; (x.m.material as T.MeshBasicMaterial).opacity = Math.max(0, x.t / 0.07) * 0.7; if (x.t <= 0) x.m.visible = false; } }
   private sch: T.InstancedMesh; private ls: Scheggia[] = []; private fum: T.InstancedMesh; private lf: Fumo[] = []; private vela: T.InstancedBufferAttribute; private luci: T.InstancedMesh; private ll: Scheggia[] = [];
   raggio = new T.PointLight(0xffffff, 0, 9, 1.6); private colpoLuce = 0;
   constructor(sc: T.Scene) {
+    this.sc0 = sc;
     const g = sfaccetta(new T.TetrahedronGeometry(1, 0), 0.15); g.scale(0.35, 1, 0.3);
     this.sch = new T.InstancedMesh(g, facce(new T.MeshLambertMaterial({ flatShading: true })), NS); this.luci = new T.InstancedMesh(g, new T.MeshBasicMaterial({ blending: T.AdditiveBlending, transparent: true, depthWrite: false }), NS);
     const q = sasso(0.42, 0.34, 1, 0.12, 0.06); q.setAttribute('vela', (this.vela = new T.InstancedBufferAttribute(new Float32Array(NF), 1)));
@@ -37,6 +42,7 @@ export class Effetti {
   }
   lampo(p: T.Vector3, col: number, i: number) { this.raggio.position.copy(p); this.raggio.color.set(col); this.colpoLuce = i * 0.45; }
   aggiorna(dt: number, _cam: T.Camera, gr: number) {
+    this.passaScie(dt);
     const m = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), nero = new T.Color(0, 0, 0);
     for (const [l, me] of [[this.ls, this.sch], [this.ll, this.luci]] as const) {
       l.forEach((x, i) => {

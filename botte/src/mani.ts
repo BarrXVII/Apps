@@ -3,13 +3,15 @@ import { Carne, type Anello } from './rig';
 import { DEF, modello, modelloDef, type Cosa as Mobile, type Mat } from './casa';
 import type { IdSostanza } from './dati';
 import type { IdArma } from './mondo';
+import { FERRI, ID_FERRI, type IdFerro } from './ferri';
+import { POSE, Vampa, pistola, type Modello } from './pistole';
 import { sfumo, type Texture } from './tex';
 import { facce } from './poli';
 import { COLPI, type IdColpo } from './combo';
 import { Gamba, PUGNI, guida, polso, presaMano, type Guida } from './mosse';
-import { CANNUCCIA, GESTI, LU, LX, RIGHE, lungo, manoPer, presaCilindro, presaDueDita, presaManico, presaPunta, presaVassoio, testa, type IdCiboG, type IdGesto, type Presa } from './gesti';
+import { CANNUCCIA, GESTI, LU, LX, RIGHE, lungo, manoPer, presaCilindro, presaDueDita, presaManico, presaPistola, presaPunta, presaVassoio, testa, type IdCiboG, type IdGesto, type Presa } from './gesti';
 
-type Cosa = IdGesto | IdArma | 'bricco' | 'accendino' | 'vassoio';
+type Cosa = IdGesto | IdArma | IdFerro | 'bricco' | 'accendino' | 'vassoio';
 /** Come sta una mano: posto e giro davanti agli occhi, dita (prima, seconda, terza falange), pollice. */
 interface Stato { p: [number, number, number]; r: [number, number, number]; d: [number, number, number]; i?: number; po: number; s?: number }
 const PUGNO_D: [number, number, number] = [1.42, 1.75, 1.05];
@@ -80,7 +82,7 @@ class Mano {
   }
 }
 
-const GP = new T.Vector3(), GQ = new T.Quaternion();
+const UNO2 = new T.Vector3(); const GP = new T.Vector3(), GQ = new T.Quaternion();
 const ASSE = new T.Vector3(), VERSO = new T.Vector3(), ID = new T.Quaternion();
 /** Dove sta l'arma nella mano destra: impugnatura e verso della punta. */
 const U_CORTA = new T.Vector3();
@@ -99,7 +101,7 @@ export class Mani {
   constructor(tex: Texture, mat: Record<Mat, T.Material>) {
     this.dx = new Mano(tex, false); this.sx = new Mano(tex, true); this.gamba = new Gamba((m) => facce(m, { bordo: 0.08 })); this.scena.add(this.dx.g, this.sx.g, this.gamba.g);
     this.amb = new T.HemisphereLight(0xb89a90, 0x6a4a48, 1.25); this.chiave = new T.DirectionalLight(0xffc07a, 2.5); this.chiave.position.set(-0.6, 1.3, 0.35); this.bordo = new T.DirectionalLight(0xd87a50, 0.9); this.bordo.position.set(1, -0.7, 0.4);
-    this.scena.add(this.amb, this.chiave, this.bordo);
+    this.scena.add(this.amb, this.chiave, this.bordo, this.lucV);
     const lam = (color: number) => new T.MeshLambertMaterial({ color, flatShading: true }), piena = (color: number) => new T.MeshBasicMaterial({ color });
     const pezzo = (g: T.Object3D, ge: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(ge, m); o.position.set(x, y, z); g.add(o); return o; };
     const cil = (a: number, b: number, h: number, n = 7) => new T.CylinderGeometry(a, b, h, n);
@@ -154,6 +156,9 @@ export class Mani {
       arma('braccio', 0.026, (g) => { const pelle = this.braccioM[0] = lam(0xc98a62), manica = this.braccioM[1] = lam(0x6a2a24), carne = lam(0x9a1410), osso = lam(0xe4d8bc); pezzo(g, cil(0.03, 0.026, 0.12, 7), pelle); pezzo(g, cil(0.036, 0.032, 0.16, 7), pelle, 0, 0.13); pezzo(g, new T.IcosahedronGeometry(0.044, 0), manica, 0, 0.225); pezzo(g, cil(0.056, 0.046, 0.2, 7), manica, 0, 0.33); pezzo(g, new T.IcosahedronGeometry(0.055, 1), carne, 0, 0.435).scale.y = 0.6; pezzo(g, cil(0.014, 0.018, 0.08, 5), osso, 0, 0.47); for (let i = 0; i < 5; i++) { const c = pezzo(g, new T.ConeGeometry(0.014, 0.07, 3), carne, Math.cos(i * 1.26) * 0.04, 0.455, Math.sin(i * 1.26) * 0.04); c.rotation.z = -Math.cos(i * 1.26) * 0.5; } pezzo(g, new T.BoxGeometry(0.075, 0.075, 0.032), pelle, 0, -0.1); for (let i = 0; i < 4; i++) { const d = pezzo(g, new T.BoxGeometry(0.015, 0.075, 0.018), pelle, -0.028 + i * 0.019, -0.168, 0.008); d.rotation.x = -0.35 - i * 0.12; } });
       const pm = presaManico(0.0125, 0.078, -0.0); arma('boccale', 0, (g) => { pezzo(g, cil(0.046, 0.044, 0.12, 9), mat.vetroc.clone(), 0, 0); pezzo(g, cil(0.041, 0.04, 0.014, 9), mat.birra, 0, -0.045); pezzo(g, cil(0.048, 0.048, 0.01, 9), mat.metallo, 0, -0.06); pezzo(g, new T.BoxGeometry(0.018, 0.13, 0.02), mat.birra, 0.078, 0); for (const y of [0.06, -0.06]) pezzo(g, new T.BoxGeometry(0.05, 0.012, 0.018), mat.birra, 0.06, y); }, pm);
     }
+    { // pistole: canna verso -X, la fiammata sta sulla bocca
+      for (const id of ID_FERRI) { const m = pistola(id); attacca(id, this.dx, presaPistola(id === 'canne' ? 0.0165 : 0.0155), m.g); this.ferri[id] = m; }
+    }
     { // banconota arrotolata: origine sul naso
       const g = new T.Group(); pezzo(g, cil(0.0068, 0.0068, CANNUCCIA), lam(0x86a57c), 0, -CANNUCCIA / 2); attacca('polvere', this.dx, presaPunta(0.0068, 0.05, 0.7), g, () => { for (const y of [0.0006, -CANNUCCIA - 0.0006]) pezzo(g, cil(0.0048, 0.0048, 0.001), piena(0x1a120c), 0, y); for (const y of [-0.028, -0.135]) pezzo(g, cil(0.0071, 0.0071, 0.012), lam(0xd9dfc0), 0, y); });
     }
@@ -181,6 +186,32 @@ export class Mani {
     this.tenuto = { o, due, dim: d.multiplyScalar(k), k, p: new T.Vector3(due ? 0 : 0.26, -0.75, -0.55), a: new T.Vector3(0, 1, 0), pr: due ? null : sottile ? presaCilindro(Math.max(0.01, (largo * k) / 2), 0) : presaVassoio(0.4) }; return due;
   }
   getta(tipo: 'lancia' | 'mena') { if (this.tenuto && !this.gettata) this.gettata = { t: 0, tipo, fatto: false }; }
+  // ---------- pistole ----------
+  ferri = {} as Record<IdFerro, Modello>; private vampa = new Vampa(); ferro: IdFerro | null = null; private fP = new T.Vector3(0.3, -0.6, -0.35); private fV = new T.Vector3(0, 0.3, -1); private rin = { z: 0, vz: 0, a: 0, va: 0, l: 0, vl: 0 }; private slitta = 0; private giroT = 0; private giroTm = 0; mira = 0; mirando = false; private lucV = new T.PointLight(0xffb050, 0, 1.6, 1.2);
+  /** Ricarica in corso; `fasi`: rumori già fatti. */ ricarica: { t: number; dur: number; fasi: number } | null = null; suRicarica: (fase: number) => void = () => {}; private ombraF = new T.Matrix4(); posaFerro: { p: T.Vector3; v: T.Vector3 } | null = null;
+  spara(id: IdFerro) { const F = FERRI[id], k = 1 - 0.35 * this.mira; this.rin.vz += 1.5 * F.rinculo * k; this.rin.va += 7.5 * F.rinculo * k; this.rin.vl += (Math.random() - 0.5) * 5 * F.rinculo; this.slitta = 1; this.giroTm += Math.PI / 3; const m = this.ferri[id]; m.g.add(this.vampa.g); this.vampa.g.position.copy(m.bocca); this.vampa.spara(id === 'canne' ? 1.9 : id === 'revolver' ? 1.5 : id === 'mitraglietta' ? 0.85 : 1); }
+  /** Un punto del ferro in mano, nello spazio delle mani. */
+  puntoFerro(q: 'bocca' | 'espelle', v = new T.Vector3()) { const m = this.ferro && this.ferri[this.ferro]; return m ? v.copy(m[q]).applyMatrix4(this.ombraF) : v.set(0.1, -0.1, -0.6); }
+  private reggiFerro(dt: number, corsa: number) {
+    const id = this.ferro!, m = this.ferri[id], P0 = POSE[id], { dx, sx } = this, q = this.oggetti[id], r = this.rin; this.mira += ((this.mirando && !this.ricarica ? 1 : 0) - this.mira) * (1 - Math.exp(-14 * dt));
+    const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n; for (let i = 0; i < n; i++) { r.vz += (-420 * r.z - 30 * r.vz) * h; r.z += r.vz * h; r.va += (-300 * r.a - 23 * r.va) * h; r.a += r.va * h; r.vl += (-300 * r.l - 23 * r.vl) * h; r.l += r.vl * h; }
+    const ls = T.MathUtils.smoothstep, rc = this.ricarica; if (rc) { rc.t += dt; for (const [i, k] of [0.22, 0.55, 0.86].entries()) if (rc.fasi === i && rc.t >= rc.dur * k) { rc.fasi++; this.suRicarica(i); } if (rc.t >= rc.dur) { this.ricarica = null; this.suRicarica(3); } }
+    const u = rc ? rc.t / rc.dur : 1, giu = rc ? ls(u, 0, 0.16) * (1 - ls(u, 0.84, 1)) : 0, fuori = rc ? ls(u, 0.2, 0.32) * (1 - ls(u, 0.5, 0.62)) : 0, corre = this.pugno ? 1 : 0;
+    const P = new T.Vector3(...P0.p).lerp(ASSE.set(...P0.mira), this.mira), v = new T.Vector3(-0.03 * (1 - this.mira), 0.015 * (1 - this.mira), -1); if (this.posaFerro) { P.copy(this.posaFerro.p); v.copy(this.posaFerro.v); } P.addScaledVector(ASSE.set(-0.03, 0.05, 0.07), giu); v.addScaledVector(ASSE.set(-0.3, 0.55, 0), giu); if (corre) P.add(ASSE.set(0.06, -0.05, 0.08)); P.x += Math.sin(this.t * 1.3) * 0.0025; P.y += Math.sin(this.t * 1.9) * 0.0025 + 0.01 * corsa * Math.sin(this.t * 9) * (1 - this.mira);
+    const f = 1 - Math.exp(-(this.posaFerro ? 24 : 17) * dt); this.fP.lerp(P, f); this.fV.lerp(v.normalize(), f).normalize();
+    const av = this.fV.clone().applyAxisAngle(ASSE.set(1, 0, 0), Math.min(0.75, r.a)).applyAxisAngle(ASSE.set(0, 1, 0), r.l * 0.4), su = new T.Vector3(0.42 * giu + 0.05 * (1 - this.mira), 1, 0), X = av.clone().negate(), Z = X.clone().cross(su).normalize(), Y = Z.clone().cross(X), G = new T.Matrix4().makeBasis(X, Y, Z), p = this.fP.clone(); p.z += r.z; p.y += r.a * 0.05; G.setPosition(p); this.ombraF.copy(G);
+    const H = G.clone().multiply(q.pr.m.clone().invert()); H.decompose(dx.bersP, dx.bersQ, UNO2); dx.presaOra = q.pr; dx.gomito.set(0.36, -0.62, 0.12); q.o.visible = true;
+    // le parti che si muovono
+    this.slitta = Math.max(0, this.slitta - dt / 0.085); if (m.carrello) m.carrello.position.x = 0.034 * Math.sin(Math.PI * Math.min(1, this.slitta)) + (rc && u > 0.78 && u < 0.92 ? 0.034 * Math.sin(((u - 0.78) / 0.14) * Math.PI) : 0); if (m.caricatore) { m.caricatore.position.set(0.03 * fuori, -0.19 * fuori, 0); m.caricatore.visible = fuori < 0.97; }
+    if (m.tamburo) { this.giroT += (this.giroTm - this.giroT) * (1 - Math.exp(-26 * dt)); m.tamburo.rotation.x = this.giroT; m.perno!.rotation.x = 1.75 * (rc ? ls(u, 0.12, 0.26) * (1 - ls(u, 0.76, 0.86)) : 0); } else if (m.perno) m.perno.rotation.z = 0.85 * (rc ? ls(u, 0.12, 0.28) * (1 - ls(u, 0.76, 0.87)) : 0);
+    this.vampa.passo(dt); this.lucV.intensity = this.vampa.g.visible ? 2.4 : 0; this.lucV.position.copy(this.puntoFerro('bocca'));
+    if (P0.due && !this.sxOccupata) { // la sinistra sostiene, e nella ricarica va a prendere i colpi
+      const a = m.appoggio.clone().applyMatrix4(G), prende = rc ? ls(u, 0.1, 0.24) * (1 - ls(u, 0.88, 1)) : 0, tasca = rc ? ls(u, 0.3, 0.42) * (1 - ls(u, 0.48, 0.58)) : 0; const b = (m.caricatore ? new T.Vector3(0.012, -0.075 - 0.19 * fuori, 0) : new T.Vector3(-0.05, 0.05, 0.05)).applyMatrix4(G); a.lerp(b, prende); a.lerp(ASSE.set(-0.2, -0.55, -0.32), tasca); const lungo = id === 'mitraglietta' || id === 'canne'; const g = guida(a, lungo && !rc ? [0.15, 1, 0] : [0.85, 0.5, -0.1], lungo && !rc ? [0.75, 0.1, -0.7] : [0.35, 0.25, -0.9], lungo ? 0.62 : 0.72, [0.4, -0.6, 0.1]); g.k = 34; g.mia = true; sx.guida = g; }
+  }
+  /** Il modello dell'arma e dove sta rispetto al polso: serve a chi la fa vedere da fuori. */
+  modelloIn(id: IdFerro | IdArma) { return this.oggetti[id].o.children[0]; }
+  rispettoMano(id: IdFerro | IdArma) { return this.oggetti[id].pr.m; }
+  sxOccupata = false; private metti0() { if (this.sx.guida?.mia) this.sx.guida = null; }
   /** Posa dell'arma chiesta da una scena: mano e verso della punta. */
   private braccioM: T.MeshLambertMaterial[] = []; /** Il braccio strappato ha i colori del suo vecchio padrone. */
   vestiBraccio(c: { mano: number; manica: number }) { this.braccioM[0].color.set(c.mano); this.braccioM[1].color.set(c.manica); }
@@ -212,6 +243,7 @@ export class Mani {
       const st = this.posaArma ?? (p && u < colpo * 0.7 ? SU : p && u < colpo + 0.28 ? FUORI : this.parata ? ARMA.para : ARMA.guardia), f = 1 - Math.exp(-dt * (this.posaArma ? 22 : p ? (u < colpo * 0.7 ? 30 : u < colpo + 0.28 ? 52 : 13) : 12));
       this.aP.lerp(ASSE.set(...(st[0] as [number, number, number])).add(U_CORTA.set(0, st === ARMA.guardia && (this.arma === 'boccale' || this.arma === 'rotta') ? 0.075 : 0, 0)), f); this.aA.lerp(VERSO.set(...(st[1] as [number, number, number])).normalize(), f).normalize(); const q = this.oggetti[this.arma]; q.o.visible = true; dx.presaOra = q.pr; dx.gomito.set(0.42, -0.62, 0.05); manoPer(q.pr, this.aP, this.aA, dx.gomito, dx.bersP, dx.bersQ);
     } else this.aP.set(0.4, -0.65, -0.42);
+    if (this.ferro && !this.gesto && !this.via && !this.tenuto && !dx.guida) this.reggiFerro(dt, corsa); else { this.fP.set(0.32, -0.62, -0.36); this.fV.set(0.1, 0.5, -1).normalize(); this.lucV.intensity = 0; this.vampa.g.visible = false; if (!this.ferro || this.gesto || this.via || this.tenuto) { this.metti0(); this.ricarica = null; } }
     if (this.tenuto) this.reggi(dt, corsa); else if (!this.tenuto) this.gettata = null;
     const bx = Math.sin(passo) * 0.011 * corsa, by = Math.abs(Math.cos(passo)) * 0.015 * corsa + Math.sin(this.t * 1.7) * 0.0035;
     if (this.gesto) grande = 1; dx.passo(dt, bx + scossa * 0.02 * Math.sin(this.t * 60), by, grande); sx.passo(dt, -bx, by * 0.9 + scossa * 0.02 * Math.cos(this.t * 53), grande);
@@ -229,7 +261,7 @@ export class Mani {
     if (w && !w.fatto && u >= TL) { w.fatto = true; h.o.visible = false; this.suGettata(w.tipo); } if (w && u > TL + 0.16) { this.gettata = null; if (w.fatto) { this.tieni(null); } }
   }
   /** Lascia andare le mani guidate. */
-  sciogli() { this.dx.guida = this.sx.guida = null; this.posaArma = null; }
+  sciogli() { this.dx.guida = this.sx.guida = null; this.posaArma = null; this.posaFerro = null; }
   /** Mette gli oggetti al loro posto e ci porta le mani. Restituisce quanto si sta tirando (0-1). */
   private recita(id: IdGesto, t: number) {
     const d = GESTI[id], fumo = id === 'sigaretta' || id === 'canna', P = new T.Vector3(), A = new T.Vector3(), G = new T.Vector3(), cl = T.MathUtils.clamp, liscio = T.MathUtils.smoothstep;

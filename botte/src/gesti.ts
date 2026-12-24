@@ -132,6 +132,8 @@ export function presaVassoio(gira: number): Presa {
 }
 const mU = new T.Matrix4(), mW = new T.Matrix4(), v = new T.Vector3(), w = new T.Vector3(), u = new T.Vector3();
 /** Dove dev'essere la mano perché l'oggetto stia in `p` con l'asse `a` e il gomito verso `gomito`. */
+/** Impugnatura di pistola: tre dita attorno, l'indice disteso fino al grilletto. */
+export function presaPistola(r: number): Presa { const pr = presaCilindro(r, 0.006), g = new T.Vector3(-0.037, 0.036, -0.013).applyMatrix4(pr.m); const d = pr.dita.map((x) => [...x]); d[0] = ditoSu(0, g); return { ...pr, dita: d, apri: [0.06, 0.01, -0.01, -0.03] }; }
 export function manoPer(pr: Presa, p: T.Vector3, a: T.Vector3, gomito: T.Vector3, pos: T.Vector3, q: T.Quaternion) {
   u.setFromMatrixColumn(pr.m, 1).normalize(); v.set(0, 0, 1).addScaledVector(u, -u.z).normalize(); mU.makeBasis(u, v, w.crossVectors(u, v));
   v.copy(gomito).sub(p); v.addScaledVector(a, -v.dot(a)).normalize(); mW.makeBasis(a, v, w.crossVectors(a, v)).multiply(mU.transpose()); q.setFromRotationMatrix(mW);

@@ -68,7 +68,7 @@ export class Gamba {
 
 // ---------- mani guidate: afferrare corpi, spingere, strappare ----------
 /** Il palmo va in `p`, guarda verso `n`, le dita puntano a `f`. `c`: quanto stringe (0-1). */
-export interface Guida { p: T.Vector3; n: T.Vector3; f: T.Vector3; c: number; gomito?: V3; k?: number }
+export interface Guida { p: T.Vector3; n: T.Vector3; f: T.Vector3; c: number; gomito?: V3; k?: number; /** messa dalla pistola, non da una scena */ mia?: boolean }
 export const guida = (p: T.Vector3, n: V3, f: V3, c = 0.7, gomito?: V3): Guida => ({ p, n: new T.Vector3(...n), f: new T.Vector3(...f), c, gomito });
 /** Dita che si chiudono di `c`, pollice compreso. */
 export function presaMano(c: number): Presa { return { dita: [0, 1, 2, 3].map((f) => [0.12 + 0.95 * c + f * 0.03, 0.22 + 1.15 * c, 0.15 + 0.65 * c]), apri: [0.12 - 0.1 * c, 0.04 - 0.03 * c, -0.05 + 0.04 * c, -0.14 + 0.1 * c], poll: [[-0.45 - 0.35 * c, 0.75 - 0.45 * c], [-0.05 - 0.1 * c, -0.1 - 0.5 * c], [-0.05, -0.1 - 0.4 * c]], m: new T.Matrix4() }; }

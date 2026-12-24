@@ -1,14 +1,19 @@
 /** Il lato crudo: gocce che volano e macchiano, pozze che si allargano, getti dai monconi, brandelli e lente sporca. */
 import * as T from 'three';
-import { R, mondo, strato, CASA, IO, v3 } from './fisica';
+import { R, mondo, strato, CASA, MOBILE, IO, v3 } from './fisica';
+import { allunga, polso, portataGetto, raggioPozza, velocitaGetto } from './ferri';
 import { caso } from './tex';
 
-const tC = new T.Color(), NG = 340, NM = 900, NP = 200, NB = 90;
+const tC = new T.Color(), NG = 640, NM = 900, NP = 240, NB = 90;
 const fra = (a: number, b: number) => a + (b - a) * caso(), SU = new T.Vector3(0, 1, 0), AV = new T.Vector3(0, 0, 1);
-interface Goccia { p: T.Vector3; v: T.Vector3; r: number; col: T.Color; viva: boolean; muro: number; n: T.Vector3 | null }
-interface Macchia { p: T.Vector3; q: T.Quaternion; r: number; fin: number; vel: number; k: number }
+/** `urto`: tra quanto sbatte, e su cosa. `prec`: la goccia uscita prima dallo stesso buco: finché sono vicine il getto è un filo solo. `l`: litri. */
+interface Goccia { p: T.Vector3; v: T.Vector3; r: number; col: T.Color; viva: boolean; urto: number; n: T.Vector3 | null; q: T.Vector3 | null; fermo: boolean; prec: Goccia | null; eta: number; l: number }
+interface Pozza { x: number; z: number; y: number; l: number; m: Macchia }
+/** Un buco da cui esce sangue in pressione. `press`: 0-1, col battito dentro. `perso`: litri usciti in questo passo. */
+export interface Vena { da: () => { p: T.Vector3; d: T.Vector3 } | null; press: () => number; r: number; col: number; perso?: (l: number) => void; /** secondi, per i getti che finiscono da soli */ t: number; f: number; ult: Goccia | null; a: number; chiude: number }
+interface Macchia { p: T.Vector3; q: T.Quaternion; r: number; fin: number; vel: number; k: number; /** quanto è allungata */ e?: number }
 interface Brandello { p: T.Vector3; v: T.Vector3; q: T.Quaternion; a: T.Vector3; s: T.Vector3; vita: number; muro: number; n: T.Vector3 | null; col: number; urti: number }
-interface Getto { da: () => { p: T.Vector3; d: T.Vector3 } | null; t: number; tot: number; col: number; forza: number; f: number }
+const MAX_VENE = 16, TRATTO = 0.15;
 
 /** Carne tagliata: grumo irregolare. Il rumore dipende dal punto, così le facce restano attaccate. */
 export function grumo(r: number, y = 1, det = 1, k = 0.25) {
@@ -56,7 +61,7 @@ function sagoma(cola: boolean) {
 }
 
 export class Sangue {
-  private g: T.InstancedMesh; private gocce: Goccia[] = []; private terra: T.InstancedMesh; private muri: T.InstancedMesh; private lt: Macchia[] = []; private lm: Macchia[] = []; private it = 0; private im = 0; private br: T.InstancedMesh; private lb: Brandello[] = []; private getti: Getto[] = [];
+  private g: T.InstancedMesh; private gocce: Goccia[] = []; private terra: T.InstancedMesh; private muri: T.InstancedMesh; private lt: Macchia[] = []; private lm: Macchia[] = []; private it = 0; private im = 0; private br: T.InstancedMesh; private lb: Brandello[] = []; private vene: Vena[] = []; private pozze: Pozza[] = []; private gr = 1;
   private m4 = new T.Matrix4(); private s = new T.Vector3(); private q = new T.Quaternion(); private sporcoT = true; private sporcoM = true;
   constructor(private sc: T.Scene, public pieno: boolean) {
     const lucido = () => new T.MeshPhongMaterial({ color: 0xffffff, shininess: 70, specular: 0x4a3030, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -75,16 +80,36 @@ export class Sangue {
     if (!this.pieno) return; const v = o.v ?? 3, ap = o.apri ?? 0.6;
     for (let i = 0; i < n; i++) {
       const vel = new T.Vector3(fra(-1, 1), fra(-0.5, 1), fra(-1, 1)).multiplyScalar(ap * v * fra(0.3, 1)); if (o.dir) vel.addScaledVector(o.dir, v * fra(0.35, 1.25)); vel.y += (o.su ?? 0.8) * fra(0.3, 1.2);
-      const [t, no] = this.davanti(p, vel), g: Goccia = { p: p.clone(), v: vel, r: (o.r ?? 0.02) * fra(0.5, 1.6), col: this.col(col), viva: true, muro: t, n: no }; let k = this.gocce.findIndex((x) => !x.viva); if (k < 0) k = this.gocce.length < NG ? this.gocce.length : (caso() * NG) | 0; this.gocce[k] = g; this.g.setColorAt(k, g.col);
+      this.goccia(p, vel, (o.r ?? 0.02) * fra(0.5, 1.6), this.col(col), 0);
     }
-    if (this.g.instanceColor) this.g.instanceColor.needsUpdate = true;
   }
-  macchiaTerra(x: number, z: number, r: number, col: T.Color, vel = 9) {
-    if (!this.pieno) return; const i = this.it++ % NM, q = new T.Quaternion().setFromUnitVectors(AV, SU).premultiply(new T.Quaternion().setFromAxisAngle(SU, fra(0, 6.28)));
-    this.lt[i] = { p: new T.Vector3(x, 0.028 + (i % 40) * 0.0002, z), q, r: r * 0.35, fin: r, vel, k: 1 }; this.terra.setColorAt(i, tC.copy(col).multiplyScalar(0.52)); this.terra.instanceColor!.needsUpdate = true; this.sporcoT = true;
+  /** Mette in volo una goccia e calcola subito dove andrà a finire: pavimento, mobile, muro o soffitto. */
+  private goccia(p: T.Vector3, vel: T.Vector3, r: number, col: T.Color, l: number, prec: Goccia | null = null) {
+    const g: Goccia = { p: p.clone(), v: vel, r, col, viva: true, urto: 1e9, n: null, q: null, fermo: true, prec, eta: 0, l }; this.mira(g);
+    let k = -1; for (let i = 0; i < this.gocce.length; i++) { const j = (this.cerca + i) % this.gocce.length; if (!this.gocce[j].viva) { k = j; break; } } if (k < 0) k = this.gocce.length < NG ? this.gocce.length : (caso() * NG) | 0; this.cerca = k + 1; this.gocce[k] = g; this.g.setColorAt(k, col); this.colG = true; return g;
+  }
+  private cerca = 0; private colG = false;
+  /** Segue la parabola a tratti con dei raggi. */
+  private mira(g: Goccia) {
+    const a = g.p.clone(), v = g.v.clone(), b = new T.Vector3(), dt = TRATTO; for (let i = 0; i < 6; i++) {
+      b.copy(a).addScaledVector(v, dt); b.y -= 4.9 * this.gr * dt * dt; const d = b.clone().sub(a), l = d.length(); if (l < 1e-4) return; d.multiplyScalar(1 / l);
+      const h = mondo.castRayAndGetNormal(new R.Ray(a, d), l, false, undefined, strato(IO, CASA | MOBILE)); if (h) { g.urto = i * dt + (h.timeOfImpact / l) * dt; g.n = v3(h.normal); g.q = a.clone().addScaledVector(d, h.timeOfImpact); g.fermo = !!h.collider.parent()?.isFixed(); return; }
+      a.copy(b); v.y -= 9.8 * this.gr * dt; if (a.y < 0) return;
+    }
+  }
+  /** Sangue che arriva per terra: se c'è già una pozza ci finisce dentro e la allarga. */
+  private atterra(g: Goccia, x: number, y: number, z: number) {
+    if (g.l > 0) { let v0: Pozza | null = null, b = 1e9; for (const q of this.pozze) { if (Math.abs(q.y - y) > 0.05) continue; const d = Math.hypot(q.x - x, q.z - z) - q.m.r * 0.8; if (d < 0.1 && d < b) { b = d; v0 = q; } }
+      if (v0 && this.lt.includes(v0.m)) { v0.l += g.l; v0.m.fin = Math.max(v0.m.fin, Math.min(1.5, raggioPozza(v0.l))); v0.m.vel = 1.6; this.sporcoT = true; if (caso() < 0.8) return; }
+      else if (this.pozze.length < 40 && caso() < 0.3) { this.macchiaTerra(x, z, 0.03, g.col, 1.6, undefined, y); this.pozze.push({ x, z, y, l: g.l * 3, m: this.lt[(this.it - 1) % NM] }); return; } }
+    this.macchiaTerra(x, z, g.r * fra(2.4, 4.6), g.col, 14, g.v, y);
+  }
+  macchiaTerra(x: number, z: number, r: number, col: T.Color, vel = 9, v?: T.Vector3, y = 0) {
+    if (!this.pieno) return; const i = this.it++ % NM, q = new T.Quaternion().setFromUnitVectors(AV, SU).premultiply(new T.Quaternion().setFromAxisAngle(SU, v && Math.hypot(v.x, v.z) > 0.6 ? Math.atan2(-v.x, -v.z) : fra(0, 6.28)));
+    this.lt[i] = { p: new T.Vector3(x, Math.max(0, y) + 0.028 + (i % 40) * 0.0002, z), q, r: r * 0.35, fin: r, vel, k: 1, e: v ? allunga(v.y, v.length()) : 1 }; this.terra.setColorAt(i, tC.copy(col).multiplyScalar(0.52)); this.terra.instanceColor!.needsUpdate = true; this.sporcoT = true;
   }
   private macchiaMuro(p: T.Vector3, n: T.Vector3, r: number, col: T.Color) {
-    if (Math.abs(n.y) > 0.5) return; const i = this.im++ % NP, x = new T.Vector3().crossVectors(SU, n).normalize(); const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, SU, n));
+    const alto = Math.abs(n.y) > 0.5, i = this.im++ % NP, x = alto ? new T.Vector3(1, 0, 0) : new T.Vector3().crossVectors(SU, n).normalize(); const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, alto ? new T.Vector3().crossVectors(n, x) : SU, n));
     this.lm[i] = { p: p.clone().addScaledVector(n, 0.03 + (i % 30) * 0.0003), q, r, fin: r, vel: 0, k: 0.15 }; this.muri.setColorAt(i, tC.copy(col).multiplyScalar(0.62)); this.muri.instanceColor!.needsUpdate = true; this.sporcoM = true;
   }
   /** Pozza che si allarga piano sotto un corpo. */
@@ -95,18 +120,36 @@ export class Sangue {
       this.lb[k] = { p: p.clone(), v: vel, q: new T.Quaternion().setFromEuler(new T.Euler(fra(0, 6), fra(0, 6), 0)), a: new T.Vector3(fra(-1, 1), fra(-1, 1), fra(-1, 1)).multiplyScalar(14), s: new T.Vector3(r * (bi ? 0.35 : 1), r * (bi ? 0.35 : 0.8), r * (bi ? 1.5 : 1.2)), vita: 26, muro: t, n: no, col, urti: 0 }; this.br.setColorAt(k, bi ? new T.Color(osso) : this.col(col)); }
     this.br.instanceColor!.needsUpdate = true;
   }
-  getto(da: Getto['da'], sec: number, col: number, forza = 3) { if (this.pieno) this.getti.push({ da, t: sec, tot: sec, col, forza, f: 0 }); }
+  /** Getto da un moncone: la pressione cala da sola in `sec` secondi. */
+  getto(da: Vena['da'], sec: number, col: number, forza = 3) { const x: Vena = { da, press: () => 0, r: 0.0042 + forza * 0.0011, col, t: sec, f: 0, ult: null, a: fra(0, 9), chiude: 0 }; let fase = fra(0, 1), pr = sec; x.press = () => { const dt = pr - x.t; pr = x.t; fase += Math.max(0, dt) * 2.3; const k = Math.max(0, x.t / sec); return Math.min(1.1, forza / 3.2) * (0.12 + 0.88 * polso(fase)) * Math.sqrt(k); }; this.vena(x); }
+  /** Ferita viva, comandata da chi la porta addosso. */
+  apri(da: Vena['da'], press: () => number, r: number, col: number, perso: (l: number) => void) { const x: Vena = { da, press, r, col, perso, t: 1e9, f: 0, ult: null, a: fra(0, 9), chiude: 0.022 }; this.vena(x); return x; }
+  private vena(x: Vena) { if (!this.pieno) return; if (this.vene.length >= MAX_VENE) this.vene.shift(); this.vene.push(x); }
+  /** Il sangue esce a pacchetti regolari, ognuno col suo volume vero: vicini fanno un filo, lontani si rompono in gocce. */
+  private zampilla(dt: number) {
+    const ritmo = Math.min(48, 420 / Math.max(1, this.vene.length)); this.vene = this.vene.filter((x) => {
+      x.t -= dt; if (x.t <= 0) return false; const o = x.da(); if (!o) return false; const pr = x.press(), v = velocitaGetto(pr); x.r *= Math.exp(-x.chiude * dt); const q = portataGetto(pr, x.r); x.perso?.(q * dt); if (v < 0.12) { x.ult = null; return x.r > 0.0012; }
+      x.f += dt * ritmo * Math.min(1, 0.3 + v * 0.4); x.a += dt; while (x.f >= 1) { x.f -= 1; const ind = (x.f / ritmo), w = 0.045 + 0.05 * (1 - Math.min(1, pr)); // il filo ondeggia piano, non trema a caso
+        const d = o.d.clone(); d.x += Math.sin(x.a * 7.3) * w + fra(-0.02, 0.02); d.y += Math.sin(x.a * 9.1 + 1) * w * 0.7 + 0.1; d.z += Math.cos(x.a * 6.1) * w + fra(-0.02, 0.02); const vel = d.normalize().multiplyScalar(v * fra(0.94, 1.05)), l = q / ritmo, r = Math.min(0.034, Math.max(0.01, Math.cbrt((l / 1000) * 0.239) * 1.9)), p = o.p.clone().addScaledVector(vel, ind);
+        x.ult = this.goccia(p, vel, r, this.col(x.col), l, x.ult?.viva ? x.ult : null); if (caso() < 0.32) this.goccia(p, vel.clone().multiplyScalar(fra(0.5, 0.9)).add(new T.Vector3(fra(-0.5, 0.5), fra(-0.2, 0.5), fra(-0.5, 0.5))), r * 0.45, this.col(x.col), 0); }
+      return true;
+    });
+  }
+  get getti() { return this.vene.length; }
   aggiorna(dt: number, gr: number) {
     if (dt <= 0) return; const { m4, s, q } = this;
-    for (const g of this.getti) { g.t -= dt; const k = Math.max(0, g.t / g.tot), polso = Math.max(0, Math.sin(g.t * 11)) ** 2; g.f += dt * (14 + 95 * polso) * (0.25 + k); const x = g.f >= 1 ? g.da() : null; if (g.f >= 1) { if (!x) g.t = 0; else this.schizza(x.p, Math.min(8, Math.floor(g.f)), g.col, { dir: x.d, v: g.forza * (0.35 + 0.65 * k) * (0.5 + 0.7 * polso), apri: 0.13, su: 0.3, r: 0.017 }); g.f %= 1; } }
-    this.getti = this.getti.filter((g) => g.t > 0);
+    this.gr = gr; if (this.vene.length) this.zampilla(dt); if (this.colG && this.g.instanceColor) { this.g.instanceColor.needsUpdate = true; this.colG = false; } const dd = new T.Vector3();
     this.gocce.forEach((g, i) => {
-      if (g.viva) { g.v.y -= 9.8 * gr * dt; g.p.addScaledVector(g.v, dt); g.muro -= dt;
-        if (g.p.y < 0.03) { g.viva = false; if (caso() < 0.6) this.macchiaTerra(g.p.x, g.p.z, g.r * fra(2.6, 5.5), g.col); }
-        else if (g.muro <= 0 && g.n) { g.viva = false; if (g.p.y < 3) this.macchiaMuro(g.p, g.n, g.r * fra(2.4, 5), g.col); } else if (g.p.y > 9) g.viva = false; }
-      if (g.viva) { q.setFromUnitVectors(SU, s.copy(g.v).normalize()); m4.compose(g.p, q, s.set(g.r, g.r * (1 + g.v.length() * 0.16), g.r)); } else m4.makeScale(0, 0, 0); this.g.setMatrixAt(i, m4);
+      if (g.viva) { g.eta += dt; g.urto -= dt; g.v.y -= 9.8 * gr * dt; g.v.multiplyScalar(1 - Math.min(0.3, (0.0009 / g.r) * g.v.length() * dt)); g.p.addScaledVector(g.v, dt);
+        if (g.urto <= 0 && g.n && g.q) {
+          const n = g.n, q0 = g.q; if (!g.fermo) { g.p.copy(q0); g.v.reflect(n).multiplyScalar(0.14).add(dd.set(fra(-0.3, 0.3), 0.1, fra(-0.3, 0.3))); g.r *= 0.8; g.prec = null; g.n = null; g.urto = 1e9; } // su un mobile: schizza e cola giù
+          else if (n.y > 0.5) { g.viva = false; this.atterra(g, q0.x, q0.y, q0.z); if (g.r > 0.011 && caso() < 0.16) this.goccia(q0.clone().addScaledVector(n, 0.03), new T.Vector3(g.v.x * 0.15 + fra(-0.6, 0.6), fra(0.5, 1.2), g.v.z * 0.15 + fra(-0.6, 0.6)), g.r * 0.35, g.col, 0); }
+          else { if (caso() < 0.75) this.macchiaMuro(q0, n, g.r * fra(2.4, 5), g.col); if (n.y < -0.5 && caso() < 0.5) { g.p.copy(q0); g.p.y -= 0.03; g.v.set(0, 0, 0); g.r *= 0.7; g.prec = null; g.n = null; g.urto = 1e9; } else g.viva = false; }
+        } else if (g.p.y < 0.03) { g.viva = false; if (g.l > 0 || caso() < 0.6) this.atterra(g, g.p.x, 0, g.p.z); } else if (g.p.y > 9) g.viva = false; }
+      if (g.viva) { const c = g.prec; let fatto = false; if (c) { const d = dd.copy(c.p).sub(g.p), l = d.length(); if (!c.viva || g.eta > 0.42 || l > 0.34) g.prec = null; else { const w = g.r * (0.62 + 0.38 * Math.min(1, 0.08 / Math.max(0.01, l))) * (1 - g.eta * 0.7); q.setFromUnitVectors(SU, d.normalize()); m4.compose(s.copy(g.p).lerp(c.p, 0.5), q, s.set(w * 1.7, Math.max(g.r, l * 0.62), w * 1.7)); m4.setPosition((g.p.x + c.p.x) / 2, (g.p.y + c.p.y) / 2, (g.p.z + c.p.z) / 2); fatto = true; } }
+        if (!fatto) { q.setFromUnitVectors(SU, s.copy(g.v).normalize()); m4.compose(g.p, q, s.set(g.r, g.r * (1 + g.v.length() * 0.16), g.r)); } } else { g.prec = null; m4.makeScale(0, 0, 0); } this.g.setMatrixAt(i, m4);
     }); this.g.count = this.gocce.length; this.g.instanceMatrix.needsUpdate = true;
-    if (this.sporcoT) { this.sporcoT = false; this.lt.forEach((x, i) => { if (x.fin - x.r > 0.002) { x.r += (x.fin - x.r) * (1 - Math.exp(-x.vel * dt)); this.sporcoT = true; } this.terra.setMatrixAt(i, m4.compose(x.p, x.q, s.set(x.r, x.r, 1))); }); this.terra.count = this.lt.length; this.terra.instanceMatrix.needsUpdate = true; }
+    if (this.sporcoT) { this.sporcoT = false; this.lt.forEach((x, i) => { if (x.fin - x.r > 0.002) { x.r += (x.fin - x.r) * (1 - Math.exp(-x.vel * dt)); this.sporcoT = true; } this.terra.setMatrixAt(i, m4.compose(x.p, x.q, s.set(x.r, x.r * (x.e ?? 1), 1))); }); this.terra.count = this.lt.length; this.terra.instanceMatrix.needsUpdate = true; }
     if (this.sporcoM) { this.sporcoM = false; this.lm.forEach((x, i) => { if (x.k < 0.99) { x.k += (1 - x.k) * (1 - Math.exp(-0.7 * dt)); this.sporcoM = true; } this.muri.setMatrixAt(i, m4.compose(x.p, x.q, s.set(x.r, x.r * (0.7 + 0.6 * x.k), 1))); }); this.muri.count = this.lm.length; this.muri.instanceMatrix.needsUpdate = true; }
     this.lb.forEach((b, i) => {
       if (b.vita > 0) { b.vita -= dt; if (b.urti < 4) { b.v.y -= 9.8 * gr * dt; b.p.addScaledVector(b.v, dt); b.muro -= dt; q.setFromAxisAngle(s.copy(b.a).normalize(), b.a.length() * dt); b.q.premultiply(q); if (b.muro <= 0 && b.n) { this.macchiaMuro(b.p, b.n, fra(0.08, 0.16), this.col(b.col)); b.v.reflect(b.n).multiplyScalar(0.25); b.muro = 1e9; } if (b.p.y < b.s.y * 0.6 + 0.02 && b.v.y < 0) { b.p.y = b.s.y * 0.6 + 0.02; b.v.y *= -0.3; b.v.x *= 0.5; b.v.z *= 0.5; b.a.multiplyScalar(0.4); if (b.urti++ < 2) this.macchiaTerra(b.p.x, b.p.z, fra(0.06, 0.13), this.col(b.col)); } } }

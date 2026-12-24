@@ -1,4 +1,5 @@
 /** Il paese: chi ci vive, cosa si compra, chi viene a trovarti alle tre. Solo regole, niente grafica. */
+import { FERRI, ID_FERRI, fondina, type Fondina, type IdFerro } from './ferri';
 import type { IdTipo } from './arcade';
 import { NOTTI, zaino, type IdSostanza, type IdVizio, type Notte, type Specie } from './dati';
 
@@ -35,7 +36,7 @@ export const TRAPPOLE: Record<IdTrappola, { nome: string; testo: string; prezzo:
 };
 
 // ---------- negozi ----------
-export type Merce = { tipo: 'vizio'; id: IdSostanza } | { tipo: 'cibo'; id: IdCibo } | { tipo: 'arma'; id: IdArma } | { tipo: 'trappola'; id: IdTrappola } | { tipo: 'mobile'; id: string } | { tipo: 'muro'; id: string } | { tipo: 'terra'; id: string } | { tipo: 'bevi'; id: 'birra' | 'amaro' | 'caffe' };
+export type Merce = { tipo: 'vizio'; id: IdSostanza } | { tipo: 'cibo'; id: IdCibo } | { tipo: 'arma'; id: IdArma } | { tipo: 'trappola'; id: IdTrappola } | { tipo: 'mobile'; id: string } | { tipo: 'muro'; id: string } | { tipo: 'terra'; id: string } | { tipo: 'bevi'; id: 'birra' | 'amaro' | 'caffe' } | { tipo: 'ferro'; id: IdFerro } | { tipo: 'colpi'; id: IdFerro };
 export type IdCibo = 'panino' | 'mela' | 'arancino' | 'pizza';
 /** `vita` subito, `pancia`: punti vita in più per la notte che viene. */
 export const CIBI: Record<IdCibo, { nome: string; vita: number; pancia: number; prezzo: number }> = { mela: { nome: 'Mela', vita: 15, pancia: 3, prezzo: 2 }, panino: { nome: 'Panino', vita: 35, pancia: 8, prezzo: 6 }, arancino: { nome: 'Arancino', vita: 55, pancia: 14, prezzo: 9 }, pizza: { nome: 'Pizza', vita: 100, pancia: 25, prezzo: 16 } };
@@ -53,13 +54,13 @@ export const BANCHI: Record<string, { titolo: string; merce: Merce[] }> = {
   gino: { titolo: 'Accomodati', merce: [{ tipo: 'cibo', id: 'pizza' }, { tipo: 'cibo', id: 'arancino' }, { tipo: 'arma', id: 'padella' }] },
   pina: { titolo: 'Dimmi tutto', merce: [{ tipo: 'cibo', id: 'mela' }, { tipo: 'cibo', id: 'panino' }, vizio('moka'), vizio('whisky'), vizio('sigaretta'), { tipo: 'arma', id: 'padella' }, { tipo: 'arma', id: 'mazza' }, { tipo: 'arma', id: 'mannaia' }, ...(Object.keys(TRAPPOLE) as IdTrappola[]).map((id): Merce => ({ tipo: 'trappola', id }))] },
   ivo: { titolo: 'Tutto legno vero', merce: [...Object.keys(MOBILI).map((id): Merce => ({ tipo: 'mobile', id })), ...Object.keys(MURI).filter((k) => MURI[k].prezzo).map((id): Merce => ({ tipo: 'muro', id })), ...Object.keys(TERRE).filter((k) => TERRE[k].prezzo).map((id): Merce => ({ tipo: 'terra', id }))] },
-  smilzo: { titolo: 'Parla piano', merce: [vizio('polvere'), vizio('canna'), vizio('funghi')] },
+  smilzo: { titolo: 'Parla piano', merce: [vizio('polvere'), vizio('canna'), vizio('funghi'), ...ID_FERRI.flatMap((id): Merce[] => (id === 'pistola' ? [{ tipo: 'colpi', id }] : [{ tipo: 'ferro', id }, { tipo: 'colpi', id }]))] },
 };
 const PREZZI_VIZI: Record<IdSostanza, number> = { whisky: 12, sigaretta: 5, polvere: 30, canna: 14, funghi: 20, moka: 7 };
 const PREZZI_ARMI: Partial<Record<IdArma, number>> = { padella: 40, mazza: 85, mannaia: 120 };
 export const BIBITE = { birra: { nome: 'Birra', prezzo: 4 }, amaro: { nome: 'Amaro', prezzo: 6 }, caffe: { nome: 'Caffè', prezzo: 1 } };
 export function prezzo(m: Merce) {
-  switch (m.tipo) { case 'vizio': return PREZZI_VIZI[m.id]; case 'cibo': return CIBI[m.id].prezzo; case 'arma': return PREZZI_ARMI[m.id] ?? 10; case 'trappola': return TRAPPOLE[m.id].prezzo; case 'mobile': return MOBILI[m.id].prezzo; case 'muro': return MURI[m.id].prezzo; case 'terra': return TERRE[m.id].prezzo; case 'bevi': return BIBITE[m.id].prezzo; }
+  switch (m.tipo) { case 'vizio': return PREZZI_VIZI[m.id]; case 'cibo': return CIBI[m.id].prezzo; case 'arma': return PREZZI_ARMI[m.id] ?? 10; case 'trappola': return TRAPPOLE[m.id].prezzo; case 'mobile': return MOBILI[m.id].prezzo; case 'muro': return MURI[m.id].prezzo; case 'terra': return TERRE[m.id].prezzo; case 'bevi': return BIBITE[m.id].prezzo; case 'ferro': return FERRI[m.id].prezzo; case 'colpi': return FERRI[m.id].prezzoScatola; }
 }
 
 // ---------- paesani ----------
@@ -99,12 +100,12 @@ export const RANCORE_MAX = 10, SBOLLE = 0.35;
 // ---------- salvataggio ----------
 export interface PezzoCasa { m: string; x: number; z: number; ry: number; y?: number; rotto?: boolean }
 export interface Vita {
-  giorno: number; ora: number; soldi: number; notte: number; ultimo: string; vizi: IdVizio[]; tasche: Record<IdSostanza, number>; arma: { id: IdArma; colpi: number } | null; rancori: Record<string, number>;
+  giorno: number; ora: number; soldi: number; notte: number; ultimo: string; vizi: IdVizio[]; tasche: Record<IdSostanza, number>; arma: { id: IdArma; colpi: number } | null; ferri: Fondina; rancori: Record<string, number>;
   arredo: PezzoCasa[]; magazzino: Record<string, number>; trappole: { id: IdTrappola; x: number; z: number }[]; scorta: Partial<Record<IdTrappola, number>>; muri: string; terra: string; pelli: string[]; pancia: number; vitaOra: number; postumi: boolean;
   /** da mangiare in frigo; `stesi`: giorno in cui li hai mandati in infermeria */
   frigo: Partial<Record<IdCibo, number>>; stesi: Record<string, number>;
 }
-export const nuovaVita = (): Vita => ({ giorno: 1, ora: 9, soldi: 60, notte: 0, ultimo: '', vizi: [], tasche: { ...zaino(), whisky: 1, sigaretta: 1 }, arma: null, rancori: {}, arredo: ARREDO.map((p) => ({ ...p })), magazzino: {}, trappole: [], scorta: { tagliola: 1 }, muri: 'parati', terra: 'pavimento', pelli: ['parati', 'pavimento'], pancia: 0, vitaOra: 100, postumi: false, frigo: { panino: 1 }, stesi: {} });
+export const nuovaVita = (): Vita => ({ giorno: 1, ora: 9, soldi: 60, notte: 0, ultimo: '', vizi: [], tasche: { ...zaino(), whisky: 1, sigaretta: 1 }, arma: null, ferri: fondina(), rancori: {}, arredo: ARREDO.map((p) => ({ ...p })), magazzino: {}, trappole: [], scorta: { tagliola: 1 }, muri: 'parati', terra: 'pavimento', pelli: ['parati', 'pavimento'], pancia: 0, vitaOra: 100, postumi: false, frigo: { panino: 1 }, stesi: {} });
 const A = (m: string, x: number, z: number, ry = 0): PezzoCasa => ({ m, x, z, ry });
 export const ARREDO: PezzoCasa[] = [
   A('letto', -6.9, -4.1, 0), A('divano', -4.9, 4.35, Math.PI), A('divano', -7.1, 2, Math.PI / 2), A('poltrona', -2.9, 2.6, -1.9), A('tavolino', -4.9, 2), A('piantana', -7.2, 4.6), A('mobiletto', -7.35, -1.5, Math.PI / 2), A('tv', -2.6, -4.95, 0.15), A('libreria', 2.3, -5.15),
