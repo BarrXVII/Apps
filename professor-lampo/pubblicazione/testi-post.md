@@ -28,14 +28,27 @@ Buon Natale dal Professor Lampo 🎩
 #panettone #natale #comefunziona #curiosità #pandoro
 
 ## burocrazia.mp4 (satira)
-La fisica dice che il moto perpetuo non esiste. La fisica non è mai stata allo sportello 4. 🏛️🌀
-Tagga chi è ancora in fila dal 2019 👇
-#burocrazia #italia #satira #ironia #sportello #rubberhose #cartoon #umorismo
+Per la fisica il moto perpetuo non esiste. La fisica non è mai stata allo sportello 4. 🏛️
+
+Chiedi un certificato. Serve il modulo A. Per il modulo A serve il modulo B. E per il modulo B... serve il certificato. 🌀
+
+Dopo tre ore tocca a te: manca una fotocopia. 📄
+
+👇 Qual è il documento più assurdo che ti hanno chiesto?
+
+#burocrazia #satira #ironia #italia #comefunziona
 
 ## scroll.mp4 (ironico)
-"Un video e dormo." Sono le 3. 📱🎰 Il Professor Lampo ti spiega perché non riesci a smettere!
-Salvalo, tanto lo riguardi stanotte 😴
-#scrolling #dopamina #insonnia #ironia #comefunziona #rubberhose #cartoon #curiosità
+"Un video e dormo." Sono le 3. 📱
+
+Non è solo colpa tua: il telefono funziona come una slot machine. 🎰 Un video noioso, un altro noioso, poi uno bellissimo. Non sai mai quando arriva il premio, e il cervello continua a tirare la leva. 🧠
+
+Il rimedio? Telefono in un'altra stanza. 🚪
+Certo... dopo questo video.
+
+👇 Il tuo record: fino a che ora sei arrivato?
+
+#scrolling #dopamina #comefunziona #ironia #curiosità
 
 ## pistola.mp4 (quando il profilo è avviato)
 Cosa succede dentro una pistola quando premi il grilletto? 💥 Te lo spiega il Professor Lampo! 💡
