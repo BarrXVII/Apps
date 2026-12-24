@@ -4,7 +4,7 @@ import { caso, type Texture } from './tex';
 import { facce } from './poli';
 import type { Specie } from './dati';
 import type { Look } from './gente';
-import { moncone, squarcio, type Tinta } from './sangue';
+import { moncone, budella, squarcio, type Tinta } from './sangue';
 
 export type Peso = [number, number][];
 type PesoF = Peso | ((x: number, z: number) => Peso);
@@ -159,10 +159,10 @@ export class Corpo {
   }
 
   // ---------- smembramento ----------
-  raggioTaglio(o: number) { const t = this.t, b = 0.055 * t.s * t.br, g = 0.075 * t.s * t.ga; return o === 2 ? 0.058 * t.s * Math.max(0.9, t.vita * 0.9) : o === 3 || o === 6 ? b * 1.15 : o === 4 || o === 7 ? b * 0.92 : o === 9 || o === 11 ? g * 1.15 : g * 0.82; }
+  raggioTaglio(o: number) { const t = this.t, b = 0.055 * t.s * t.br, g = 0.075 * t.s * t.ga; return o === 1 ? 0.13 * t.s * t.vita : o === 2 ? 0.058 * t.s * Math.max(0.9, t.vita * 0.9) : o === 3 || o === 6 ? b * 1.15 : o === 4 || o === 7 ? b * 0.92 : o === 9 || o === 11 ? g * 1.15 : g * 0.82; }
   /** Stacca l'arto che comincia da quest'osso: pelle divisa in due, due monconi, e il pezzo se ne va con la sua fisica. */
   stacca(o: number, vel: T.Vector3, su: number, t: Tinta) {
-    if (o < 2 || o === 5 || o === 8 || this.tagliati.has(o)) return false; const tutti = sotto(o), ossa = tutti.filter((i) => !this.tagliati.has(i)); this.radice.updateMatrixWorld(true);
+    if (o < 1 || o === 5 || o === 8 || this.tagliati.has(o)) return false; const tutti = sotto(o), ossa = tutti.filter((i) => !this.tagliati.has(i)); this.radice.updateMatrixWorld(true);
     if (this.floscio) { const g = this.giunti.get(o); if (g) { mondo.removeImpulseJoint(g, true); this.giunti.delete(o); } }
     else { const l = this.pezzi.filter((p) => ossa.includes(p.o)); for (const p of l) this.ragazzi[this.idx(p.o)] = this.solido(p, vel, su); for (const p of l) if (p.o !== o) this.lega(p); }
     const B = this.ragazzi[this.idx(o)]; if (B) { B.setLinvel({ x: vel.x, y: vel.y + su, z: vel.z }, true); B.setAngvel({ x: (caso() - 0.5) * 22, y: (caso() - 0.5) * 14, z: (caso() - 0.5) * 22 }, true); }
@@ -174,14 +174,19 @@ export class Corpo {
       for (let j = i; j < i + 3; j++) { let tot = 0; for (let c = 0; c < 4; c++) if (dentro.has(si.getComponent(j, c)) === suo) tot += sw.getComponent(j, c); for (let c = 0; c < 4; c++) sw.setComponent(j, c, tot > 1e-4 && dentro.has(si.getComponent(j, c)) === suo ? sw.getComponent(j, c) / tot : 0); if (tot <= 1e-4) { si.setComponent(j, 0, suo ? o : PADRE[o]); sw.setComponent(j, 0, 1); } }
     }
     si.needsUpdate = sw.needsUpdate = true;
-    const r = this.raggioTaglio(o), v: 1 | -1 = o === 2 ? 1 : -1, a = moncone(r, v, t), b = moncone(r * 0.96, -v as 1 | -1, t); a.position.copy(this.bind[o]).sub(this.bind[PADRE[o]]); this.ossa[PADRE[o]].add(a); this.ossa[o].add(b);
+    const r = this.raggioTaglio(o), v: 1 | -1 = o <= 2 ? 1 : -1, a = moncone(r, v, t), b = moncone(r * 0.96, -v as 1 | -1, t); a.position.copy(this.bind[o]).sub(this.bind[PADRE[o]]); this.ossa[PADRE[o]].add(a); this.ossa[o].add(b); if (o === 1) { a.scale.z = b.scale.z = 0.72; const bu = budella(r, t); bu.position.copy(a.position); this.ossa[0].add(bu); const b2 = budella(r * 0.8, t); b2.rotation.x = Math.PI; this.ossa[1].add(b2); }
     for (const i of ossa) this.tagliati.add(i); this.tinge(o, this.ossa[o].getWorldPosition(new T.Vector3()), r * 2.6, t.sangue); this.seguiTagliati(); return true;
   }
   /** La testa (o altro) va in poltiglia: resta solo il moncone. */
-  spappola(o: number, t: Tinta) { if (!this.stacca(o, new T.Vector3(), 0, t)) return false; for (const i of sotto(o)) { const k = this.idx(i), b = this.ragazzi[k]; if (k >= 0 && b) { mondo.removeRigidBody(b); this.ragazzi[k] = undefined; } } this.via.add(o); this.ossa[o].scale.setScalar(1e-4); return true; }
+  spappola(o: number, t: Tinta) { return this.stacca(o, new T.Vector3(), 0, t) && this.nascondi(o); }
+  /** Il pezzo staccato sparisce dalla scena (l'ha preso qualcuno). */
+  nascondi(o: number) { for (const i of sotto(o)) { const k = this.idx(i), b = this.ragazzi[k]; if (k >= 0 && b) { mondo.removeRigidBody(b); this.ragazzi[k] = undefined; } } this.via.add(o); this.ossa[o].scale.setScalar(1e-4); return true; }
+  /** Tiene un pezzo staccato in un punto preciso (di solito in mano): il resto dell'arto penzola. */
+  reggi(o: number, p: T.Vector3, q: T.Quaternion) { const b = this.ragazzi[this.idx(o)]; if (!b) return; b.setTranslation(p, true); b.setRotation(q, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); }
+  tira(o: number, v: T.Vector3, giro = 8) { const b = this.ragazzi[this.idx(o)]; if (!b) return; b.setLinvel(v, true); b.setAngvel({ x: (caso() - 0.5) * giro, y: (caso() - 0.5) * giro, z: (caso() - 0.5) * giro }, true); }
   attaccato(o: number) { return !this.tagliati.has(o); }
   /** Dov'è il taglio e da che parte spruzza. */
-  bocca(o: number) { const pa = this.ossa[PADRE[o]], p = pa.localToWorld(this.bind[o].clone().sub(this.bind[PADRE[o]])), d = new T.Vector3(0, o === 2 ? 1 : -1, 0).transformDirection(pa.matrixWorld); return { p, d }; }
+  bocca(o: number) { const pa = this.ossa[PADRE[o]], p = pa.localToWorld(this.bind[o].clone().sub(this.bind[PADRE[o]])), d = new T.Vector3(0, o <= 2 ? 1 : -1, 0).transformDirection(pa.matrixWorld); return { p, d }; }
   private seguiTagliati() {
     if (!this.tagliati.size) return; const m = new T.Matrix4(), p = new T.Vector3(), uno = new T.Vector3(1, 1, 1);
     for (const o of this.tagliati) { const k = this.idx(o), b = k < 0 ? undefined : this.ragazzi[k]; if (!b || this.via.has(o)) continue; const q = q4(b.rotation()), pa = PADRE[o];
@@ -196,6 +201,7 @@ export class Corpo {
   /** Centro di un pezzo del corpo. */
   posto(o: number, v = new T.Vector3()) { const k = this.idx(o), b = this.ragazzi[k]; return b && (this.floscio || this.tagliati.has(o)) ? v3(b.translation(), v) : this.ossa[o].localToWorld(v.copy(this.pezzi[k].c)); }
   /** Sporca di sangue le facce intorno a un punto. */
+  colori = { mano: 0xb9805c, manica: 0x555555 };
   tinge(o: number, p: T.Vector3, r: number, col: number, forza = 0.85) {
     const g = this.mesh.geometry, pos = g.getAttribute('position'), c = g.getAttribute('color'), l = this.ossa[o].worldToLocal(p.clone()).add(this.bind[o]), k = new T.Color(col).multiplyScalar(0.7), a = new T.Color();
     for (let i = 0; i < pos.count; i += 3) { const d = Math.hypot((pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3 - l.x, ((pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3 - l.y) * 0.75, (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3 - l.z); if (d > r * (0.55 + caso() * 0.7)) continue; const f = forza * (0.6 + caso() * 0.4); for (let j = i; j < i + 3; j++) { a.fromBufferAttribute(c, j).lerp(k, f); c.setXYZ(j, a.r, a.g, a.b); } }
@@ -258,6 +264,7 @@ function vesti(k: Carne, C: Corpo, sp: Specie, va: number, L0: Look | undefined,
     alieno: { p: 0x8fa58c, b: 0x7f9a80, g: 0x74907a, m: 0xa3b89c, f: 0x6c8671 }, diavolo: { p: 0xb8281a, b: 0x211a1e, g: 0x1a1518, m: 0xd1371f, f: 0x0c0808 },
     gente: { p: L0?.pelle ?? 0xb9805c, b: L0?.maglia ?? 0x555555, g: L0?.gambe ?? 0x2c3444, m: L0?.pelle ?? 0xb9805c, f: L0?.scarpe ?? 0x120f0f },
   }[sp];
+  C.colori = { mano: pal.m, manica: pal.b };
   const umano = sp === 'ladro' || sp === 'gente';
   const fr = sp === 'bigfoot' ? 0.34 : 0, v = t.vita, pr = t.prof;
   // busto

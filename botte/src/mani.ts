@@ -1,10 +1,12 @@
 import * as T from 'three';
 import { Carne, type Anello } from './rig';
-import { DEF, modello, modelloDef, type Mat } from './casa';
+import { DEF, modello, modelloDef, type Cosa as Mobile, type Mat } from './casa';
 import type { IdSostanza } from './dati';
 import type { IdArma } from './mondo';
 import { sfumo, type Texture } from './tex';
 import { facce } from './poli';
+import { COLPI, type IdColpo } from './combo';
+import { Gamba, PUGNI, guida, polso, presaMano, type Guida } from './mosse';
 import { CANNUCCIA, GESTI, LU, LX, RIGHE, lungo, manoPer, presaCilindro, presaDueDita, presaManico, presaPunta, presaVassoio, testa, type IdCiboG, type IdGesto, type Presa } from './gesti';
 
 type Cosa = IdGesto | IdArma | 'bricco' | 'accendino' | 'vassoio';
@@ -13,12 +15,11 @@ interface Stato { p: [number, number, number]; r: [number, number, number]; d: [
 const PUGNO_D: [number, number, number] = [1.42, 1.75, 1.05];
 const GUARDIA: Stato = { p: [0.235, -0.185, -0.43], r: [0.85, 0.5, -0.62], d: PUGNO_D, po: 1 };
 const PARATA: Stato = { p: [0.1, -0.09, -0.4], r: [1.25, 0.3, -1.35], d: PUGNO_D, po: 1 };
-const REGGI: Stato = { p: [0.27, -0.25, -0.52], r: [0.1, 0.25, 2.75], d: [0.35, 0.5, 0.4], po: 0.2 };
 const GIU: Stato = { p: [0.36, -0.62, -0.4], r: [0.7, 0.2, -0.8], d: [0.6, 0.7, 0.4], po: 0.3 };
 
 class Mano {
   g = new T.Group(); ossa: T.Bone[] = []; presa = new T.Group();
-  p = new T.Vector3(...GIU.p); v = new T.Vector3(); r = new T.Vector3(...GIU.r); vr = new T.Vector3(); d = [0.6, 0.7, 0.4, 0]; po = 0.3; s = 1; meta: Stato = GIU; k = 190; presaOra: Presa | null = null; bersP = new T.Vector3(); bersQ = new T.Quaternion(); gomito = new T.Vector3(0.4, -0.5, 0.1); private avam = new T.Quaternion();
+  p = new T.Vector3(...GIU.p); v = new T.Vector3(); r = new T.Vector3(...GIU.r); vr = new T.Vector3(); d = [0.6, 0.7, 0.4, 0]; po = 0.3; s = 1; meta: Stato = GIU; k = 190; presaOra: Presa | null = null; bersP = new T.Vector3(); bersQ = new T.Quaternion(); gomito = new T.Vector3(0.4, -0.5, 0.1); private avam = new T.Quaternion(); guida: Guida | null = null; private eraG = false;
   constructor(_tex: Texture, private sx: boolean) {
     const O: [number, [number, number, number]][] = [[-1, [0, 0, 0]], [0, [0, 0, 0]]];
     for (let f = 0; f < 4; f++) { O.push([1, [LX[f], 0.004, -0.098 + (f === 3 ? 0.008 : 0)]]); O.push([O.length - 1, [0, 0, -LU[f][0]]]); O.push([O.length - 1, [0, 0, -LU[f][1]]]); }
@@ -47,7 +48,7 @@ class Mano {
     this.ossa[1].add(this.presa); this.pelle = m; this.pulita = (m.geometry.getAttribute('color').array as Float32Array).slice();
     if (sx) this.g.scale.x = -1;
   }
-  private pelle!: T.SkinnedMesh; private pulita!: Float32Array;
+  private stringe = 0.3; private pelle!: T.SkinnedMesh; private pulita!: Float32Array;
   /** Schizzi sulla pelle: a facce, soprattutto su nocche e dita, e restano lì finché non ci si lava. */
   sporca(k: number, col: number) { const c = this.pelle.geometry.getAttribute('color'), p = this.pelle.geometry.getAttribute('position'), a = new T.Color(col), b = new T.Color(); for (let i = 0; i < c.count; i += 3) { if (Math.random() > k * (p.getZ(i) < -0.05 ? 1 : p.getZ(i) < 0.1 ? 0.45 : 0.12)) continue; const f = 0.35 + Math.random() * 0.45; for (let j = i; j < i + 3; j++) { b.fromBufferAttribute(c, j).lerp(a, f); c.setXYZ(j, b.r, b.g, b.b); } } c.needsUpdate = true; }
   lava() { const c = this.pelle.geometry.getAttribute('color'); (c.array as Float32Array).set(this.pulita); c.needsUpdate = true; }
@@ -59,7 +60,9 @@ class Mano {
       this.vr.x += (k * (m.r[0] - this.r.x) - c * this.vr.x) * h; this.vr.y += (k * (m.r[1] - this.r.y) - c * this.vr.y) * h; this.vr.z += (k * (m.r[2] - this.r.z) - c * this.vr.z) * h; this.r.addScaledVector(this.vr, h);
     }
     const f = 1 - Math.exp(-dt * 22); for (let i = 0; i < 3; i++) this.d[i] += (m.d[i] - this.d[i]) * f; this.d[3] += ((m.i ?? 0) - this.d[3]) * f; this.po += (m.po - this.po) * f; this.s += ((m.s ?? 1) * grande - this.s) * (1 - Math.exp(-dt * 9));
-    const x = this.sx ? -1 : 1, pr = this.presaOra;
+    const x = this.sx ? -1 : 1; if (this.guida) { const g = this.guida; if (!this.eraG) { this.eraG = true; this.bersP.set(this.g.position.x * x, this.g.position.y, this.g.position.z); this.bersQ.copy(this.g.quaternion); if (this.sx) this.bersQ.set(this.bersQ.x, -this.bersQ.y, -this.bersQ.z, this.bersQ.w); this.bersQ.multiply(this.ossa[1].quaternion); } polso(g, this.sx, GP, GQ); const e = 1 - Math.exp(-(g.k ?? 24) * dt); this.bersP.lerp(GP, e); this.bersQ.slerp(GQ, e); this.stringe += (g.c - this.stringe) * (1 - Math.exp(-20 * dt)); this.presaOra = presaMano(this.stringe); this.gomito.set(...(g.gomito ?? [0.42, -0.62, 0.08])); ox = oy = 0; }
+    else if (this.eraG) { this.eraG = false; this.p.copy(this.bersP); this.v.set(0, 0, 0); }
+    const pr = this.presaOra;
     if (pr) { // la mano segue l'oggetto
       const b = this.bersP, q = this.bersQ; this.g.scale.set(x, 1, 1); this.g.position.set((b.x + ox) * x, b.y + oy, b.z); 
       // il polso si piega: la mano sta come vuole l'oggetto, l'avambraccio scende verso il gomito
@@ -77,21 +80,24 @@ class Mano {
   }
 }
 
+const GP = new T.Vector3(), GQ = new T.Quaternion();
 const ASSE = new T.Vector3(), VERSO = new T.Vector3(), ID = new T.Quaternion();
 /** Dove sta l'arma nella mano destra: impugnatura e verso della punta. */
 const U_CORTA = new T.Vector3();
-const ARMA = { guardia: [[0.26, -0.2, -0.47], [-0.16, 1, -0.3]], para: [[0.17, -0.1, -0.42], [-1, 0.35, -0.12]], su: [[0.34, 0.02, -0.36], [0.45, 0.9, 0.35]], giu: [[0.05, -0.1, -0.62], [-0.5, 0.12, -0.85]] } as const;
+const ARMA = { guardia: [[0.26, -0.2, -0.47], [-0.16, 1, -0.3]], para: [[0.17, -0.1, -0.42], [-1, 0.35, -0.12]], su: [[0.34, 0.02, -0.36], [0.45, 0.9, 0.35]], giu: [[0.05, -0.1, -0.62], [-0.5, 0.12, -0.85]], su2: [[-0.12, 0.02, -0.38], [-1, 0.55, 0.1]], giu2: [[0.16, -0.08, -0.62], [0.75, 0.1, -0.75]], indietro: [[0.3, -0.16, -0.24], [-0.12, 0.05, -1]], affondo: [[0.03, -0.09, -0.72], [-0.06, 0.06, -1]], alto: [[0.12, 0.16, -0.34], [0.1, 1, 0.5]], sotto: [[0.02, -0.2, -0.66], [0, -0.1, -1]] } as const;
 
 export class Mani {
   scena = new T.Scene(); cam = new T.PerspectiveCamera(62, 1, 0.01, 5);
   dx: Mano; sx: Mano; private oggetti = {} as Record<Cosa, { o: T.Object3D; pr: Presa; m: Mano }>; private brace: T.Mesh[] = []; private righe: T.Mesh[][] = [[], []]; private fiamma: T.Sprite[] = []; private ardore!: T.Sprite; private luce = new T.PointLight(0xffa040, 0, 0.8, 1.4); private fili: { s: T.Sprite; v: number; x: number }[] = []; private getto: T.Mesh; private caffe!: T.Object3D; private morsi: Partial<Record<IdGesto, T.Object3D[]>> = {}; private labbra: Partial<Record<IdSostanza, T.Object3D>> = {};
   arma: IdArma | null = null; private aP = new T.Vector3(0.4, -0.6, -0.4); private aA = new T.Vector3(0, 1, 0);
   gesto: { id: IdGesto; t: number; fatto: boolean } | null = null;
-  pugno: { t: number; destro: boolean; carico: boolean; colpito: boolean; dur: number } | null = null;
-  parata = false; reggo = false; via = false; private ultimoDx = false; private t = 0; private chiave: T.DirectionalLight; private bordo: T.DirectionalLight; private amb: T.HemisphereLight;
-  suEffetto: (id: IdGesto) => void = () => {}; suGesto: (id: IdGesto, fase: number) => void = () => {}; suColpo: (carico: boolean) => void = () => {};
+  pugno: { t: number; destro: boolean; carico: boolean; colpito: boolean; dur: number; id: IdColpo; giro: number } | null = null; gamba: Gamba;
+  /** Quello che si tiene davvero in mano, copiato davanti agli occhi. */
+  tenuto: { o: T.Group; due: boolean; dim: T.Vector3; k: number; p: T.Vector3; a: T.Vector3; pr: Presa | null } | null = null; gettata: { t: number; tipo: 'lancia' | 'mena'; fatto: boolean } | null = null; suGettata: (tipo: 'lancia' | 'mena') => void = () => {}; private giroArma = 0;
+  parata = false; via = false; private t = 0; private chiave: T.DirectionalLight; private bordo: T.DirectionalLight; private amb: T.HemisphereLight;
+  suEffetto: (id: IdGesto) => void = () => {}; suGesto: (id: IdGesto, fase: number) => void = () => {}; suColpo: (carico: boolean, id: IdColpo) => void = () => {};
   constructor(tex: Texture, mat: Record<Mat, T.Material>) {
-    this.dx = new Mano(tex, false); this.sx = new Mano(tex, true); this.scena.add(this.dx.g, this.sx.g);
+    this.dx = new Mano(tex, false); this.sx = new Mano(tex, true); this.gamba = new Gamba((m) => facce(m, { bordo: 0.08 })); this.scena.add(this.dx.g, this.sx.g, this.gamba.g);
     this.amb = new T.HemisphereLight(0xb89a90, 0x6a4a48, 1.25); this.chiave = new T.DirectionalLight(0xffc07a, 2.5); this.chiave.position.set(-0.6, 1.3, 0.35); this.bordo = new T.DirectionalLight(0xd87a50, 0.9); this.bordo.position.set(1, -0.7, 0.4);
     this.scena.add(this.amb, this.chiave, this.bordo);
     const lam = (color: number) => new T.MeshLambertMaterial({ color, flatShading: true }), piena = (color: number) => new T.MeshBasicMaterial({ color });
@@ -145,6 +151,7 @@ export class Mani {
       arma('mannaia', 0.0145, (g) => { pezzo(g, cil(0.0145, 0.0135, 0.13, 7), mat.legno); for (const y of [-0.035, 0.03]) pezzo(g, cil(0.0152, 0.0152, 0.006, 7), mat.metallo, 0, y); const l = lam(0xa8acb0), t = lam(0xe2e6e8); pezzo(g, new T.BoxGeometry(0.02, 0.03, 0.02), l, 0, 0.078); pezzo(g, new T.BoxGeometry(0.006, 0.19, 0.085), l, 0, 0.185, 0.03); pezzo(g, new T.BoxGeometry(0.003, 0.19, 0.016), t, 0, 0.185, 0.079); pezzo(g, new T.BoxGeometry(0.0068, 0.07, 0.03), lam(0x7a0806), 0, 0.235, 0.05); pezzo(g, new T.BoxGeometry(0.0068, 0.045, 0.02), lam(0x5a0604), 0, 0.15, 0.062); });
       arma('mazza', 0.0165, (g) => { pezzo(g, cil(0.0165, 0.0165, 0.2, 7), lam(0x3a2a20)); pezzo(g, cil(0.022, 0.022, 0.014, 7), mat.chiaro, 0, -0.105); pezzo(g, cil(0.032, 0.0165, 0.18, 8), mat.chiaro, 0, 0.19); pezzo(g, cil(0.036, 0.032, 0.2, 8), mat.chiaro, 0, 0.38); pezzo(g, cil(0.028, 0.036, 0.018, 8), mat.chiaro, 0, 0.489); });
       arma('sedia', 0.021, daGamba('sedia', 0.6, 0.18, 0.2, 0.18)); arma('sgabello', 0.0125, daGamba('alto', 0.6, 0, 0.2, 0));
+      arma('braccio', 0.026, (g) => { const pelle = this.braccioM[0] = lam(0xc98a62), manica = this.braccioM[1] = lam(0x6a2a24), carne = lam(0x9a1410), osso = lam(0xe4d8bc); pezzo(g, cil(0.03, 0.026, 0.12, 7), pelle); pezzo(g, cil(0.036, 0.032, 0.16, 7), pelle, 0, 0.13); pezzo(g, new T.IcosahedronGeometry(0.044, 0), manica, 0, 0.225); pezzo(g, cil(0.056, 0.046, 0.2, 7), manica, 0, 0.33); pezzo(g, new T.IcosahedronGeometry(0.055, 1), carne, 0, 0.435).scale.y = 0.6; pezzo(g, cil(0.014, 0.018, 0.08, 5), osso, 0, 0.47); for (let i = 0; i < 5; i++) { const c = pezzo(g, new T.ConeGeometry(0.014, 0.07, 3), carne, Math.cos(i * 1.26) * 0.04, 0.455, Math.sin(i * 1.26) * 0.04); c.rotation.z = -Math.cos(i * 1.26) * 0.5; } pezzo(g, new T.BoxGeometry(0.075, 0.075, 0.032), pelle, 0, -0.1); for (let i = 0; i < 4; i++) { const d = pezzo(g, new T.BoxGeometry(0.015, 0.075, 0.018), pelle, -0.028 + i * 0.019, -0.168, 0.008); d.rotation.x = -0.35 - i * 0.12; } });
       const pm = presaManico(0.0125, 0.078, -0.0); arma('boccale', 0, (g) => { pezzo(g, cil(0.046, 0.044, 0.12, 9), mat.vetroc.clone(), 0, 0); pezzo(g, cil(0.041, 0.04, 0.014, 9), mat.birra, 0, -0.045); pezzo(g, cil(0.048, 0.048, 0.01, 9), mat.metallo, 0, -0.06); pezzo(g, new T.BoxGeometry(0.018, 0.13, 0.02), mat.birra, 0.078, 0); for (const y of [0.06, -0.06]) pezzo(g, new T.BoxGeometry(0.05, 0.012, 0.018), mat.birra, 0.06, y); }, pm);
     }
     { // banconota arrotolata: origine sul naso
@@ -165,13 +172,27 @@ export class Mani {
   }
   /** Piega della testa chiesta dal gesto in corso. */
   get testa() { return this.gesto ? testa(this.gesto.id, this.gesto.t) : 0; }
-  get libera() { return !this.gesto && !this.pugno && !this.via; }
+  get libera() { return !this.gesto && !this.via && !this.gettata && (!this.pugno || this.pugno.t / this.pugno.dur > 0.66); }
+  /** Prende in mano la cosa: una copia vera davanti agli occhi, con le mani attorno. */
+  tieni(c: Mobile | null) {
+    if (this.tenuto) { this.scena.remove(this.tenuto.o); this.tenuto = null; this.dx.guida = this.sx.guida = null; } this.gettata = null; if (!c) return false; const o = new T.Group(), b = new T.Box3(), v = new T.Group();
+    c.vista.children.forEach((x) => { if (x instanceof T.Mesh) { const m = new T.Mesh(x.geometry, x.material); v.add(m); x.geometry.computeBoundingBox(); b.union(x.geometry.boundingBox!); } }); const d = b.getSize(new T.Vector3()), m = b.getCenter(new T.Vector3()), largo = Math.max(d.x, d.z), due = c.massa >= 3 || largo > 0.36 || d.y > 0.6, sottile = !due && largo < 0.11 && d.y > 0.08;
+    const k = due ? Math.min(0.85, 0.5 / largo, 0.62 / d.y) : Math.min(1, 0.3 / largo); v.position.set(-m.x, due || sottile ? -m.y : -b.min.y, -m.z).multiplyScalar(k); v.scale.setScalar(k); o.add(v); contorno(v); this.scena.add(o);
+    this.tenuto = { o, due, dim: d.multiplyScalar(k), k, p: new T.Vector3(due ? 0 : 0.26, -0.75, -0.55), a: new T.Vector3(0, 1, 0), pr: due ? null : sottile ? presaCilindro(Math.max(0.01, (largo * k) / 2), 0) : presaVassoio(0.4) }; return due;
+  }
+  getta(tipo: 'lancia' | 'mena') { if (this.tenuto && !this.gettata) this.gettata = { t: 0, tipo, fatto: false }; }
+  /** Posa dell'arma chiesta da una scena: mano e verso della punta. */
+  private braccioM: T.MeshLambertMaterial[] = []; /** Il braccio strappato ha i colori del suo vecchio padrone. */
+  vestiBraccio(c: { mano: number; manica: number }) { this.braccioM[0].color.set(c.mano); this.braccioM[1].color.set(c.manica); }
+  posaArma: readonly [readonly [number, number, number], readonly [number, number, number]] | null = null;
   usa(id: IdGesto) { this.gesto = { id, t: 0, fatto: false }; for (const m of this.morsi[id] ?? []) m.visible = true; for (const l of this.righe) for (const o of l) o.visible = true; }
-  tira(carico: boolean, raffica: boolean) { this.ultimoDx = carico || this.arma ? true : !this.ultimoDx; this.pugno = { t: 0, destro: this.ultimoDx, carico, colpito: false, dur: (carico ? 0.62 : this.arma ? 0.46 : 0.34) / (raffica ? 1.55 : 1) }; }
+  tira(id: IdColpo, svelto = 1) {
+    const c = COLPI[id], dur = (this.arma && c.dove !== 'piede' ? (id === 'cazzotto' ? 0.6 : 0.42) : c.dur) / svelto; this.pugno = { t: 0, destro: c.dove === 'dx' || !!this.arma, carico: id === 'cazzotto', colpito: false, dur, id, giro: this.giroArma++ % 3 }; if (c.dove === 'piede') this.gamba.tira(id, dur);
+  }
 
   aggiorna(dt: number, passo: number, corsa: number, scossa: number, grande: number, tono: T.Color) {
     this.t += dt; const { dx, sx } = this; this.chiave.color.copy(tono);
-    let D = this.via ? GIU : this.parata ? PARATA : this.reggo ? REGGI : GUARDIA, S = D; dx.k = sx.k = 150;
+    let D: Stato = this.via ? GIU : this.parata ? PARATA : GUARDIA, S = D; dx.k = sx.k = 150;
     for (const k in this.oggetti) this.oggetti[k as Cosa].o.visible = false; dx.presaOra = sx.presaOra = null; this.cam.rotation.x = 0; for (const k in this.labbra) this.labbra[k as IdSostanza]!.visible = false; let tira = 0;
     this.ardore.visible = false; for (const f of this.fiamma) f.visible = false; for (const f of this.fili) f.s.visible = false; this.getto.visible = false; this.luce.intensity = 0;
     if (this.gesto) {
@@ -180,20 +201,35 @@ export class Mani {
       D = S = GIU; dx.k = sx.k = 620; if (g.t > 0.12 && g.t < d.dur) tira = this.recita(g.id, g.t); const ls = T.MathUtils.smoothstep; this.cam.rotation.x = -d.occhio * ls(g.t, 0.05, 0.42) * (1 - ls(g.t, d.dur - 0.4, d.dur - 0.02));
       if (!g.fatto && g.t >= d.effetto) { g.fatto = true; this.suEffetto(g.id); } if (g.t >= d.dur) this.gesto = null;
     } else if (this.pugno) {
-      const p = this.pugno; p.t += dt; const u = p.t / p.dur, c = p.carico, m = p.destro ? dx : sx; const colpo = c ? 0.42 : 0.24;
-      const st: Stato = u < colpo * 0.75 ? { p: c ? [0.33, -0.12, -0.2] : [0.27, -0.17, -0.33], r: [0.75, 0.55, -1.1], d: PUGNO_D, po: 1, s: c ? 1.12 : 1 } : u < (c ? 0.72 : 0.62) ? { p: c ? [0.0, -0.045, -0.72] : [0.035, -0.07, -0.7], r: [0.22, 0.3, -0.35], d: PUGNO_D, po: 1, s: c ? 1.25 : 1.02 } : GUARDIA;
-      if (p.destro) D = st; else S = st; m.k = u < colpo * 0.75 ? (c ? 260 : 700) : u < 0.65 ? 1500 : 170;
-      if (!p.colpito && u >= colpo) { p.colpito = true; this.suColpo(c); } if (u >= 1) this.pugno = null;
+      const p = this.pugno; p.t += dt; const c = COLPI[p.id], u = p.t / p.dur, q = c.impatto, mosse = PUGNI[p.id];
+      if (mosse && !(this.arma && p.destro)) { const m = p.destro ? dx : sx, w = u < q * 0.62 ? mosse.su : u < q + 0.16 ? mosse.giu : u < q + 0.32 && mosse.oltre ? mosse.oltre : null, st: Stato = w ? { p: w.p, r: w.r, d: PUGNO_D, po: 1, s: p.carico ? (w === mosse.su ? 1.12 : 1.25) : w === mosse.giu ? 1.04 : 1 } : GUARDIA; if (p.destro) D = st; else S = st; m.k = w ? w.k : 230; const al = p.destro ? sx : dx; if (w) { const x: Stato = { p: [0.215, -0.14, -0.36], r: GUARDIA.r, d: PUGNO_D, po: 1 }; if (p.destro) S = x; else D = x; al.k = 240; } }
+      else if (c.dove === 'piede') { const v = p.id === 'volante', b: Stato = { p: v ? [0.34, -0.06, -0.38] : [0.3, -0.22, -0.4], r: [0.9, 0.35, -0.9], d: PUGNO_D, po: 1 }; if (u < 0.75) D = S = b; dx.k = sx.k = 220; }
+      if (!p.colpito && u >= q) { p.colpito = true; this.suColpo(p.carico, p.id); } if (u >= 1) this.pugno = null;
     }
     dx.meta = D; sx.meta = S;
-    if (this.arma && !this.gesto && !this.via && !this.reggo) { // l'arma segue la sua strada, la mano la impugna
-      const p = this.pugno, u = p ? p.t / p.dur : 1, colpo = p?.carico ? 0.42 : 0.24, st = p && u < colpo * 0.75 ? ARMA.su : p && u < 0.62 ? ARMA.giu : this.parata ? ARMA.para : ARMA.guardia, f = 1 - Math.exp(-dt * (p ? (u < colpo * 0.75 ? 26 : u < 0.62 ? 46 : 12) : 11));
+    this.gamba.passo(dt); if (this.arma && !this.gesto && !this.via && !this.tenuto && !dx.guida) { // l'arma segue la sua strada, la mano la impugna
+      const p = this.pugno && COLPI[this.pugno.id].dove !== 'piede' ? this.pugno : null, u = p ? p.t / p.dur : 1, colpo = p ? COLPI[p.id].impatto : 0.3, tg = this.arma === 'rotta' || this.arma === 'mannaia', v = !p ? 0 : p.id === 'montante' ? (this.arma === 'rotta' ? 1 : 3) : p.giro === 1 ? 2 : p.giro === 2 && tg && this.arma === 'rotta' ? 1 : 0, [SU, FUORI] = v === 1 ? [ARMA.indietro, ARMA.affondo] : v === 2 ? [ARMA.su2, ARMA.giu2] : v === 3 ? [ARMA.alto, ARMA.sotto] : [ARMA.su, ARMA.giu];
+      const st = this.posaArma ?? (p && u < colpo * 0.7 ? SU : p && u < colpo + 0.28 ? FUORI : this.parata ? ARMA.para : ARMA.guardia), f = 1 - Math.exp(-dt * (this.posaArma ? 22 : p ? (u < colpo * 0.7 ? 30 : u < colpo + 0.28 ? 52 : 13) : 12));
       this.aP.lerp(ASSE.set(...(st[0] as [number, number, number])).add(U_CORTA.set(0, st === ARMA.guardia && (this.arma === 'boccale' || this.arma === 'rotta') ? 0.075 : 0, 0)), f); this.aA.lerp(VERSO.set(...(st[1] as [number, number, number])).normalize(), f).normalize(); const q = this.oggetti[this.arma]; q.o.visible = true; dx.presaOra = q.pr; dx.gomito.set(0.42, -0.62, 0.05); manoPer(q.pr, this.aP, this.aA, dx.gomito, dx.bersP, dx.bersQ);
     } else this.aP.set(0.4, -0.65, -0.42);
+    if (this.tenuto) this.reggi(dt, corsa); else if (!this.tenuto) this.gettata = null;
     const bx = Math.sin(passo) * 0.011 * corsa, by = Math.abs(Math.cos(passo)) * 0.015 * corsa + Math.sin(this.t * 1.7) * 0.0035;
     if (this.gesto) grande = 1; dx.passo(dt, bx + scossa * 0.02 * Math.sin(this.t * 60), by, grande); sx.passo(dt, -bx, by * 0.9 + scossa * 0.02 * Math.cos(this.t * 53), grande);
     const e = 1 + 0.5 * Math.sin(this.t * 9); for (const b of this.brace) (b.material as T.MeshBasicMaterial).color.setRGB(1.5 * e + tira * 2.6, 0.32 * e + tira * 1.1, 0.06 + tira * 0.25);
   }
+  /** Le cose grandi si tengono con due mani ai lati, quelle piccole nella destra. */
+  private reggi(dt: number, corsa: number) {
+    const h = this.tenuto!, w = this.gettata, { dx, sx } = this, u = w ? (w.t += dt) : -1, grosso = h.due, h2 = h.dim.y / 2, P = new T.Vector3(), A = new T.Vector3(0, 1, 0); let k = 13; const TC = grosso ? 0.2 : 0.13, TL = TC + (grosso ? 0.1 : 0.07);
+    const bal = Math.sin(this.t * 1.7) * 0.004 + Math.sin(this.t * 9) * 0.006 * corsa;
+    if (grosso) { const dietro = h.dim.z / 2; P.set(0, Math.max(-0.37, -0.12 - h2) + bal, -0.56 - dietro); if (u >= 0) { if (u < TC) { P.y += 0.26; P.z += 0.12; A.set(0, 1, 0.55); k = 17; } else if (u < TL + 0.1) { P.y += w!.tipo === 'mena' ? -0.02 : 0.16; P.z -= 0.42; A.set(0, 1, w!.tipo === 'mena' ? -1.3 : -0.8); k = 32; } } }
+    else { P.set(0.22, -0.16 + bal, -0.52); if (h.pr && h.dim.x < 0.11) A.set(-0.15, 1, -0.2); if (u >= 0) { if (u < TC) { P.set(0.32, 0.01, -0.3); A.set(0.25, 1, 0.75); k = 24; } else if (u < TL + 0.1) { P.set(w!.tipo === 'mena' ? 0.03 : 0.06, -0.04, -0.72); A.set(-0.2, 0.45, -1); k = 42; } } }
+    const f = 1 - Math.exp(-k * dt); h.p.lerp(P, f); h.a.lerp(A.normalize(), f).normalize(); h.o.position.copy(h.p); h.o.quaternion.setFromUnitVectors(SU3, h.a);
+    if (grosso) { const y = Math.min(h2 - 0.05, Math.max(-h2 + 0.05, h2 * 0.35)), x = h.dim.x / 2, z = h.dim.z * 0.08, m = (s: number) => new T.Vector3(s * x, y, z).applyQuaternion(h.o.quaternion).add(h.p); dx.guida = guida(m(1), [-1, 0.12, -0.08], [-0.12, 0.12, -1], 0.24, [0.46, -0.62, 0.05]); sx.guida = guida(m(-1), [1, 0.12, -0.08], [0.12, 0.12, -1], 0.24, [0.46, -0.62, 0.05]); dx.guida.k = sx.guida.k = 40; }
+    else { dx.gomito.set(0.42, -0.62, 0.05); dx.presaOra = h.pr; manoPer(h.pr!, h.p, h.a, dx.gomito, dx.bersP, dx.bersQ); const g = new T.Matrix4().compose(dx.bersP, dx.bersQ, UNO).multiply(h.pr!.m); h.o.quaternion.setFromRotationMatrix(g); }
+    if (w && !w.fatto && u >= TL) { w.fatto = true; h.o.visible = false; this.suGettata(w.tipo); } if (w && u > TL + 0.16) { this.gettata = null; if (w.fatto) { this.tieni(null); } }
+  }
+  /** Lascia andare le mani guidate. */
+  sciogli() { this.dx.guida = this.sx.guida = null; this.posaArma = null; }
   /** Mette gli oggetti al loro posto e ci porta le mani. Restituisce quanto si sta tirando (0-1). */
   private recita(id: IdGesto, t: number) {
     const d = GESTI[id], fumo = id === 'sigaretta' || id === 'canna', P = new T.Vector3(), A = new T.Vector3(), G = new T.Vector3(), cl = T.MathUtils.clamp, liscio = T.MathUtils.smoothstep;
@@ -239,6 +275,7 @@ export class Mani {
     this.fili.forEach((f, i) => { const k = (this.t * 0.9 + f.v) % 1, s = f.s; s.visible = true; s.position.set(da.x + f.x * largo + Math.sin(k * 7 + i) * 0.008 * k, da.y + 0.006 + k * 0.1, da.z); s.scale.setScalar(0.012 + k * 0.04); s.material.opacity = op * Math.min(1, k * 6) * (1 - k); s.material.rotation = i + k * 2; });
   }
 }
+const SU3 = new T.Vector3(0, 1, 0), UNO = new T.Vector3(1, 1, 1);
 function contorno(o: T.Object3D) {
   const l: T.Mesh[] = []; o.traverse((x) => { if (x instanceof T.Mesh) l.push(x); }); const n = new T.MeshBasicMaterial({ color: 0x080302, side: T.BackSide });
   for (const m of l) { const g = m.geometry.clone(); g.computeBoundingBox(); const s = g.boundingBox!.getSize(new T.Vector3()); const k = new T.Mesh(g, n); k.scale.set(1 + 0.005 / Math.max(0.01, s.x), 1 + 0.005 / Math.max(0.01, s.y), 1 + 0.005 / Math.max(0.01, s.z)); m.add(k); }

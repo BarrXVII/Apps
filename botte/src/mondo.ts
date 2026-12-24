@@ -6,13 +6,14 @@ export type Posto = 'casa' | 'paese' | 'pub' | 'ristorante' | 'cinema' | 'alimen
 export const NOMI: Record<Posto, string> = { casa: 'Casa tua', paese: 'Il paese', pub: 'Bar da Gina', ristorante: 'Trattoria da Gino', cinema: 'Cinema Lumière', alimentari: 'Alimentari Pina', mobili: 'Mobili Ivo' };
 
 // ---------- armi ----------
-export type IdArma = 'bottiglia' | 'rotta' | 'padella' | 'mazza' | 'sedia' | 'sgabello' | 'boccale' | 'mannaia';
+export type IdArma = 'braccio' | 'bottiglia' | 'rotta' | 'padella' | 'mazza' | 'sedia' | 'sgabello' | 'boccale' | 'mannaia';
 /** `colpi`: quanti ne regge. `diventa`: cosa resta in mano quando si rompe. */
 export const ARMI: Record<IdArma, { nome: string; danno: number; colpi: number; portata: number; spinta: number; diventa?: IdArma; vetro?: boolean; /** apre la carne e stacca gli arti */ taglia?: boolean }> = {
   bottiglia: { nome: 'Bottiglia vuota', danno: 2.4, colpi: 1, portata: 0.25, spinta: 0, diventa: 'rotta', vetro: true },
   rotta: { nome: 'Bottiglia rotta', danno: 1.8, colpi: 6, portata: 0.15, spinta: 0, vetro: true, taglia: true },
   mannaia: { nome: 'Mannaia', danno: 2.1, colpi: 30, portata: 0.3, spinta: 0, taglia: true },
   boccale: { nome: 'Boccale', danno: 2.2, colpi: 1, portata: 0.1, spinta: 0, vetro: true },
+  braccio: { nome: 'Un braccio', danno: 2, colpi: 9, portata: 0.4, spinta: 2 },
   padella: { nome: 'Padella', danno: 1.9, colpi: 22, portata: 0.4, spinta: 1 },
   mazza: { nome: 'Mazza', danno: 2.5, colpi: 26, portata: 0.65, spinta: 3 },
   sedia: { nome: 'Sedia', danno: 2.8, colpi: 3, portata: 0.6, spinta: 5 },

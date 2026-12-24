@@ -79,7 +79,7 @@ export function treVizi(caso: () => number = Math.random) {
   return r;
 }
 
-export const PUGNO = 9, CAZZOTTO = 46;
+export const PUGNO = 7, CAZZOTTO = 46;
 export interface Forza { carico: boolean; whisky: boolean; funghi: boolean; vizi: IdVizio[] }
 export function dannoPugno(f: Forza) {
   return (f.carico ? CAZZOTTO : PUGNO) * (f.whisky ? 1.5 : 1) * (f.funghi ? 1.25 : 1) * (1 + 0.2 * conta(f.vizi, 'nocche'));

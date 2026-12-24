@@ -39,6 +39,12 @@ export function moncone(r: number, verso: 1 | -1, t: Tinta) {
 /** Ferita aperta, da appoggiare sul corpo. */
 export function squarcio(r: number, t: Tinta) { const o = fondi([[grumo(r, 1, 1, 0.35), new T.Color(t.carne).multiplyScalar(0.4).getHex(), M4(0, 0, 0)], [grumo(r * 0.62, 1, 0, 0.3), t.sangue, M4(0, 0, r * 0.55)]], t.luce); o.scale.set(1, 1.5, 0.55); return o; }
 
+/** Quello che stava dentro: due anse che pendono dal taglio. */
+export function budella(r: number, t: Tinta) {
+  const l: [T.BufferGeometry, number, T.Matrix4][] = [], c = new T.Color(t.carne).lerp(new T.Color(0xe89a8a), t.luce ? 0.1 : 0.55); for (let k = 0; k < 3; k++) { const a = k * 2.3 + fra(0, 1), pt: T.Vector3[] = []; for (let i = 0; i < 7; i++) { const f = i / 6; pt.push(new T.Vector3(Math.cos(a + i * 0.9) * r * (0.35 + f * 0.75), r * (0.35 - f * (1.6 + k * 0.7) + 0.25 * Math.sin(i * 2 + k)), Math.sin(a + i * 0.9) * r * (0.3 + f * 0.6) + r * 0.35)); } l.push([new T.TubeGeometry(new T.CatmullRomCurve3(pt), 14, r * 0.15, 5), c.clone().multiplyScalar(0.75 + k * 0.15).getHex(), new T.Matrix4()]); }
+  return fondi(l, t.luce);
+}
+
 /** Sagoma schizzata sul piano XY. `cola`: con le colature verso il basso, per i muri. */
 function sagoma(cola: boolean) {
   const p: number[] = [], tri = (...v: number[]) => { for (let i = 0; i < 6; i += 2) p.push(v[i], v[i + 1], 0); };
