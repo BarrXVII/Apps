@@ -28,6 +28,8 @@ let ultimo: Record<string, number> = {};
 const raro = (n: string, s: number) => { const t = performance.now(); if (t - (ultimo[n] ?? 0) < s * 1000) return false; ultimo[n] = t; return true; };
 
 export const suono = {
+  carne: () => { if (!raro('carne', 0.05)) return; for (let i = 0; i < 4; i++) soffio(r(300, 900), 5, r(0.05, 0.12), 0.6, { rit: i * r(0.02, 0.05), f1: r(140, 300) }); soffio(180, 1.2, 0.18, 0.6); },
+  osso: () => { if (!raro('osso', 0.08)) return; for (let i = 0; i < 5; i++) { soffio(r(1800, 3600), 6, 0.025, 0.8, { rit: i * r(0.012, 0.035) }); tono(r(320, 620), 120, 0.05, 0.4, 'triangle', i * 0.022); } tono(100, 38, 0.2, 0.7); },
   vento: () => soffio(700, 1.2, 0.16, 0.25, { f1: 1900, a: 0.03 }),
   pugno: () => { tono(170, 48, 0.16, 0.8); soffio(1500, 0.8, 0.07, 0.6); soffio(260, 1, 0.12, 0.7); },
   cazzotto: () => { tono(130, 26, 0.75, 1.1, 'sine', 0, true); tono(70, 30, 0.5, 0.7, 'triangle'); soffio(2400, 0.6, 0.12, 0.9, { riv: true }); soffio(190, 0.9, 0.4, 1, { riv: true }); soffio(5200, 2, 0.05, 0.5); },

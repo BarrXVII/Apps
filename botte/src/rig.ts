@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { R, mondo, strato, CASA, MOBILE, PEZZO, BAMBOLA, FORI, v3, q4 } from './fisica';
 import { caso, type Texture } from './tex';
+import { facce } from './poli';
 import type { Specie } from './dati';
 import type { Look } from './gente';
+import { moncone, budella, squarcio, type Tinta } from './sangue';
 
 export type Peso = [number, number][];
 type PesoF = Peso | ((x: number, z: number) => Peso);
@@ -31,8 +33,8 @@ export class Carne {
       });
     };
     for (let r = 0; r < an.length - 1; r++) for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n, d = cen[r].clone().add(cen[r + 1]).multiplyScalar(0.5), A = an[r].col, B = an[r + 1].col;
-      tri(ring[r][i], ring[r][j], ring[r + 1][i], [A, A, B], d); tri(ring[r][j], ring[r + 1][j], ring[r + 1][i], [A, B, B], d);
+      const j = (i + 1) % n, d = cen[r].clone().add(cen[r + 1]).multiplyScalar(0.5), A = an[r].col;
+      tri(ring[r][i], ring[r][j], ring[r + 1][i], [A, A, A], d); tri(ring[r][j], ring[r + 1][j], ring[r + 1][i], [A, A, A], d);
     }
     const tappo = (r: number, verso: T.Vector3) => { const c: P = { v: cen[r].clone(), w: ring[r][0].w, d: verso, u: 0 }; for (let i = 0; i < n; i++) tri(ring[r][i], ring[r][(i + 1) % n], c, [an[r].col, an[r].col, an[r].col], cen[r].clone().addScaledVector(verso, -1)); };
     const asse = (a: number, b: number) => cen[a].clone().sub(cen[b]).normalize();
@@ -52,19 +54,24 @@ export const O = { bacino: 0, petto: 1, testa: 2, brL: 3, avL: 4, maL: 5, brR: 6
 export type Osso = keyof typeof O;
 export type Posa = Partial<Record<Osso, [number, number, number]>> & { giu?: number; avanti?: number };
 const PADRE = [-1, 0, 1, 1, 3, 4, 1, 6, 7, 0, 9, 0, 11];
+const sotto = (o: number) => PADRE.map((_, i) => i).filter((i) => { for (let k = i; k >= 0; k = PADRE[k]) if (k === o) return true; return false; });
+/** Quanto si può piegare ogni giuntura prima che i legamenti tirino (radianti). */
+const PIEGA: Record<number, number> = { 1: 0.75, 2: 0.7, 3: 2.5, 6: 2.5, 9: 1.7, 11: 1.7 };
 
 interface Taglia { s: number; spalle: number; anche: number; vita: number; prof: number; br: number; ga: number; lb: number; lg: number; dita: number; collo: number }
 interface Pezzetto { o: number; c: T.Vector3; forma: 'cap' | 'box' | 'ball'; r: number; h: number; peso: number }
 
 export class Corpo {
   radice = new T.Group(); ossa: T.Bone[] = []; mesh!: T.SkinnedMesh; mat!: T.MeshLambertMaterial;
-  private bind: T.Vector3[] = []; private pezzi: Pezzetto[] = []; private ragazzi: R.RigidBody[] = [];
+  private bind: T.Vector3[] = []; private pezzi: Pezzetto[] = []; private ragazzi: (R.RigidBody | undefined)[] = []; private giunti = new Map<number, R.ImpulseJoint>();
+  /** ossa staccate dal corpo: vanno per conto loro, con la loro fisica */
+  tagliati = new Set<number>(); private via = new Set<number>(); private sc = PADRE.map(() => new T.Vector3()); private vsc = PADRE.map(() => new T.Vector3()); private prima = new T.Vector3(); private velPrima = new T.Vector3(); private squarci = 0;
   private cur: T.Vector3[] = []; private salva: T.Quaternion[] | null = null; private salvaY = 0; private mescola = 0; private durata = 1;
   giu = 0; avanti = 0; floscio = false; t: Taglia; altezza = 1.75;
   scossa = new T.Vector3(); private vScossa = new T.Vector3();
   extra: Record<string, T.Object3D> = {};
 
-  constructor(public specie: Specie, tex: Texture, public massa: number, variante = 0, look?: Look) {
+  constructor(public specie: Specie, _tex: Texture, public massa: number, variante = 0, look?: Look) {
     this.t = look ? { ...TAGLIE.gente, s: look.s, spalle: look.spalle, vita: look.pancia, prof: 0.55 + look.pancia * 0.5, br: 0.75 + (look.spalle - 0.17) * 4, ga: 0.85 + look.pancia * 0.22 } : TAGLIE[specie]; const t = this.t, s = t.s;
     const anca = 0.92 * t.lg * s, bac = anca + 0.04 * s, spa = bac + 0.46 * s, gom = spa - 0.3 * t.lb * s, pol = gom - 0.27 * t.lb * s, gin = anca - 0.43 * t.lg * s;
     const X = t.spalle * s, xa = 0.1 * s * t.anche;
@@ -75,7 +82,7 @@ export class Corpo {
     this.ossa.forEach((b, i) => (PADRE[i] >= 0 ? this.ossa[PADRE[i]] : this.radice).add(b));
     this.cur = P.map(() => new T.Vector3());
     const carne = new Carne(); vesti(carne, this, specie, variante, look, { bac, spa, gom, pol, gin, anca, X, xa });
-    this.mat = new T.MeshLambertMaterial({ map: specie === 'bigfoot' ? tex.pelo : tex.pelle, vertexColors: true, flatShading: true, transparent: specie === 'fantasma' });
+    this.mat = facce(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: specie === 'fantasma' }), { bordo: 0.08 });
     this.mat.onBeforeCompile = (x) => { x.fragmentShader = x.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;'); };
     if (specie === 'fantasma') { this.mat.emissive.set(0x9adfe4); this.mat.emissiveIntensity = 1; }
     if (specie === 'ladro' || specie === 'gente') this.mat.emissive.set(0xa08060); if (specie === 'diavolo') this.mat.emissive.set(0x7a2a20); if (specie === 'alieno') this.mat.emissive.set(0x55806a); if (specie === 'bigfoot') this.mat.emissive.set(0xffd8b8);
@@ -96,16 +103,25 @@ export class Corpo {
     this.giu += ((p.giu ?? 0) - this.giu) * f; this.avanti += ((p.avanti ?? 0) - this.avanti) * f;
   }
   colpo(x: number, y: number, z: number) { this.vScossa.add(new T.Vector3(x, y, z)); }
+  /** Botta su un osso solo: scatta lui, e chi lo regge gli va un po' dietro. */
+  colpoOsso(o: number, x: number, y: number, z: number) { for (let i = o, k = 1; i > 0 && k > 0.15; i = PADRE[i], k *= 0.45) this.vsc[i].add(new T.Vector3(x, y, z).multiplyScalar(k)); }
+  private inerzia(dt: number) {
+    if (dt <= 0) return; const v = this.radice.position.clone().sub(this.prima).divideScalar(dt); this.prima.copy(this.radice.position); if (v.length() > 14) v.set(0, 0, 0);
+    const a = v.clone().sub(this.velPrima).applyAxisAngle(new T.Vector3(0, 1, 0), -this.radice.rotation.y).clampLength(0, 3); this.velPrima.copy(v);
+    for (const [o, k] of [[2, 0.5], [3, 1.1], [4, 0.9], [6, 1.1], [7, 0.9]]) { this.vsc[o].x += a.z * k; this.vsc[o].z -= a.x * k * 0.6; }
+    for (let i = 1; i < 13; i++) { const c = this.sc[i], w = this.vsc[i], molle = i > 2; w.addScaledVector(c, -(molle ? 130 : 190) * dt).multiplyScalar(Math.exp(-(molle ? 7 : 11) * dt)); c.addScaledVector(w, dt).clampLength(0, 1.1); }
+  }
   anima(dt: number) {
+    this.inerzia(Math.min(dt, 0.04));
     this.vScossa.addScaledVector(this.scossa, -190 * dt); this.vScossa.multiplyScalar(Math.exp(-11 * dt)); this.scossa.addScaledVector(this.vScossa, dt);
     const e = new T.Euler(), q = new T.Quaternion(), m = this.mescola > 0 && this.salva ? T.MathUtils.smootherstep(this.mescola, 0, 1) : 0;
     for (let i = 0; i < this.ossa.length; i++) {
       const c = this.cur[i], s = i === 1 ? 1 : i === 2 ? 1.5 : i === 3 || i === 6 ? 0.7 : 0;
-      e.set(c.x + this.scossa.x * s, c.y + this.scossa.y * s, c.z + this.scossa.z * s, 'YXZ'); q.setFromEuler(e);
+      const z = this.sc[i]; e.set(c.x + this.scossa.x * s + z.x, c.y + this.scossa.y * s + z.y, c.z + this.scossa.z * s + z.z, 'YXZ'); q.setFromEuler(e);
       if (m > 0) this.ossa[i].quaternion.slerpQuaternions(q, this.salva![i], m); else this.ossa[i].quaternion.copy(q);
     }
     const y = this.bind[0].y - this.giu * this.t.s; this.ossa[0].position.set(0, T.MathUtils.lerp(y, this.salvaY, m), this.avanti * this.t.s * (1 - m));
-    if (this.mescola > 0) this.mescola -= dt / this.durata;
+    if (this.mescola > 0) this.mescola -= dt / this.durata; this.seguiTagliati();
   }
   puntoOsso(o: Osso, v = new T.Vector3()) { return this.ossa[O[o]].getWorldPosition(v); }
 
@@ -113,31 +129,93 @@ export class Corpo {
   affloscia(vel: T.Vector3, su: number, colpito = 1) {
     if (this.floscio) return this.spingi(vel, su, colpito);
     this.radice.updateMatrixWorld(true); this.floscio = true;
-    const wp = new T.Vector3(), wq = new T.Quaternion();
-    this.ragazzi = this.pezzi.map((p) => {
-      const b = this.ossa[p.o]; b.getWorldPosition(wp); b.getWorldQuaternion(wq); const c = p.c.clone().applyQuaternion(wq).add(wp); c.y = Math.max(c.y, p.r + 0.02);
-      const braccio = p.o >= 3 && p.o <= 8, k = 0.75 + caso() * 0.35;
-      const corpo = mondo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x, c.y, c.z).setRotation(wq).setLinvel(vel.x * k, vel.y * k + su * (0.8 + caso() * 0.4), vel.z * k)
-        .setLinearDamping(0.05).setAngularDamping(p.o === 2 ? 4 : braccio ? 1.6 : 2.2).setCcdEnabled(true));
-      const cd = p.forma === 'box' ? R.ColliderDesc.cuboid(p.r, p.h, p.r * 0.68) : p.forma === 'ball' ? R.ColliderDesc.ball(p.r) : R.ColliderDesc.capsule(p.h, p.r);
-      mondo.createCollider(cd.setMass(p.peso * this.massa).setFriction(0.75).setRestitution(0.1).setCollisionGroups(strato(BAMBOLA, CASA | MOBILE | PEZZO | FORI)), corpo);
-      return corpo;
-    });
-    const idx = (o: number) => this.pezzi.findIndex((p) => p.o === o);
-    for (const p of this.pezzi) {
-      const pa = PADRE[p.o]; if (pa < 0) continue; const a = this.pezzi[idx(pa)], A = this.ragazzi[idx(pa)], B = this.ragazzi[idx(p.o)];
-      const giunto = this.bind[p.o], a1 = giunto.clone().sub(this.bind[pa]).sub(a.c), a2 = p.c.clone().negate();
-      if (p.o === 4 || p.o === 7 || p.o === 10 || p.o === 12) {
-        const j = R.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 }); j.limitsEnabled = true; j.limits = p.o < 9 ? [-2.5, 0.02] : [-0.02, 2.4];
-        mondo.createImpulseJoint(j, A, B, true).setContactsEnabled(false);
-      } else mondo.createImpulseJoint(R.JointData.spherical(a1, a2), A, B, true).setContactsEnabled(false);
-    }
+    this.pezzi.forEach((p, i) => { if (!this.tagliati.has(p.o)) this.ragazzi[i] = this.solido(p, vel, su); });
+    for (const p of this.pezzi) if (!this.tagliati.has(p.o)) this.lega(p);
     this.spingi(vel, su, colpito);
+  }
+  private idx(o: number) { return this.pezzi.findIndex((p) => p.o === o); }
+  private solido(p: Pezzetto, vel: T.Vector3, su: number) {
+    const wq = new T.Quaternion(), b = this.ossa[p.o], wp = b.getWorldPosition(new T.Vector3()); b.getWorldQuaternion(wq); const c = p.c.clone().applyQuaternion(wq).add(wp); c.y = Math.max(c.y, p.r + 0.02);
+    const braccio = p.o >= 3 && p.o <= 8, k = 0.75 + caso() * 0.35;
+    const corpo = mondo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x, c.y, c.z).setRotation(wq).setLinvel(vel.x * k, vel.y * k + su * (0.8 + caso() * 0.4), vel.z * k)
+      .setLinearDamping(0.05).setAngularDamping(p.o === 2 ? 4 : braccio ? 1.6 : 2.2).setCcdEnabled(true));
+    const cd = p.forma === 'box' ? R.ColliderDesc.cuboid(p.r, p.h, p.r * 0.68) : p.forma === 'ball' ? R.ColliderDesc.ball(p.r) : R.ColliderDesc.capsule(p.h, p.r);
+    mondo.createCollider(cd.setMass(p.peso * this.massa).setFriction(0.75).setRestitution(0.1).setCollisionGroups(strato(BAMBOLA, CASA | MOBILE | PEZZO | FORI)), corpo);
+    return corpo;
+  }
+  private lega(p: Pezzetto) {
+    const pa = PADRE[p.o]; if (pa < 0) return; const a = this.pezzi[this.idx(pa)], A = this.ragazzi[this.idx(pa)], B = this.ragazzi[this.idx(p.o)]; if (!A || !B) return;
+    const giunto = this.bind[p.o], a1 = giunto.clone().sub(this.bind[pa]).sub(a.c), a2 = p.c.clone().negate(); let g: R.ImpulseJoint;
+    if (p.o === 4 || p.o === 7 || p.o === 10 || p.o === 12) { const j = R.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 }); j.limitsEnabled = true; j.limits = p.o < 9 ? [-2.5, 0.02] : [-0.02, 2.4]; g = mondo.createImpulseJoint(j, A, B, true); }
+    else g = mondo.createImpulseJoint(R.JointData.spherical(a1, a2), A, B, true);
+    g.setContactsEnabled(false); this.giunti.set(p.o, g);
+  }
+  /** Collo, schiena, spalle e anche non girano oltre il possibile: chi esagera viene riportato indietro. */
+  limiti(dt: number) {
+    if (!this.floscio || dt <= 0) return; const rel = new T.Quaternion(), qa = new T.Quaternion(), ax = new T.Vector3();
+    for (const p of this.pezzi) { const lim = PIEGA[p.o]; if (!lim || this.tagliati.has(p.o)) continue; const A = this.ragazzi[this.idx(PADRE[p.o])], B = this.ragazzi[this.idx(p.o)]; if (!A || !B || B.isSleeping()) continue;
+      q4(A.rotation(), qa); q4(B.rotation(), rel).premultiply(qa.clone().invert()); if (rel.w < 0) rel.set(-rel.x, -rel.y, -rel.z, -rel.w); const an = 2 * Math.acos(Math.min(1, rel.w)); if (an <= lim) continue; ax.set(rel.x, rel.y, rel.z).normalize().applyQuaternion(qa);
+      const w = B.angvel(), wa = A.angvel(), v = (w.x - wa.x) * ax.x + (w.y - wa.y) * ax.y + (w.z - wa.z) * ax.z, voglio = -Math.min(9, (an - lim) * 14), d = Math.min(0, voglio - v) * 0.8; B.setAngvel({ x: w.x + ax.x * d, y: w.y + ax.y * d, z: w.z + ax.z * d }, true); }
+  }
+
+  // ---------- smembramento ----------
+  raggioTaglio(o: number) { const t = this.t, b = 0.055 * t.s * t.br, g = 0.075 * t.s * t.ga; return o === 1 ? 0.13 * t.s * t.vita : o === 2 ? 0.058 * t.s * Math.max(0.9, t.vita * 0.9) : o === 3 || o === 6 ? b * 1.15 : o === 4 || o === 7 ? b * 0.92 : o === 9 || o === 11 ? g * 1.15 : g * 0.82; }
+  /** Stacca l'arto che comincia da quest'osso: pelle divisa in due, due monconi, e il pezzo se ne va con la sua fisica. */
+  stacca(o: number, vel: T.Vector3, su: number, t: Tinta) {
+    if (o < 1 || o === 5 || o === 8 || this.tagliati.has(o)) return false; const tutti = sotto(o), ossa = tutti.filter((i) => !this.tagliati.has(i)); this.radice.updateMatrixWorld(true);
+    if (this.floscio) { const g = this.giunti.get(o); if (g) { mondo.removeImpulseJoint(g, true); this.giunti.delete(o); } }
+    else { const l = this.pezzi.filter((p) => ossa.includes(p.o)); for (const p of l) this.ragazzi[this.idx(p.o)] = this.solido(p, vel, su); for (const p of l) if (p.o !== o) this.lega(p); }
+    const B = this.ragazzi[this.idx(o)]; if (B) { B.setLinvel({ x: vel.x, y: vel.y + su, z: vel.z }, true); B.setAngvel({ x: (caso() - 0.5) * 22, y: (caso() - 0.5) * 14, z: (caso() - 0.5) * 22 }, true); }
+    // ogni triangolo finisce tutto da una parte o tutto dall'altra
+    const g = this.mesh.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), dentro = new Set(tutti);
+    for (let i = 0; i < si.count; i += 3) {
+      let k = 0; for (let j = i; j < i + 3; j++) for (let c = 0; c < 4; c++) if (dentro.has(si.getComponent(j, c))) k += sw.getComponent(j, c); const suo = k > 1.5;
+      if (k < 1e-4 || k > 2.9999) continue;
+      for (let j = i; j < i + 3; j++) { let tot = 0; for (let c = 0; c < 4; c++) if (dentro.has(si.getComponent(j, c)) === suo) tot += sw.getComponent(j, c); for (let c = 0; c < 4; c++) sw.setComponent(j, c, tot > 1e-4 && dentro.has(si.getComponent(j, c)) === suo ? sw.getComponent(j, c) / tot : 0); if (tot <= 1e-4) { si.setComponent(j, 0, suo ? o : PADRE[o]); sw.setComponent(j, 0, 1); } }
+    }
+    si.needsUpdate = sw.needsUpdate = true;
+    const r = this.raggioTaglio(o), v: 1 | -1 = o <= 2 ? 1 : -1, a = moncone(r, v, t), b = moncone(r * 0.96, -v as 1 | -1, t); a.position.copy(this.bind[o]).sub(this.bind[PADRE[o]]); this.ossa[PADRE[o]].add(a); this.ossa[o].add(b); if (o === 1) { a.scale.z = b.scale.z = 0.72; const bu = budella(r, t); bu.position.copy(a.position); this.ossa[0].add(bu); const b2 = budella(r * 0.8, t); b2.rotation.x = Math.PI; this.ossa[1].add(b2); }
+    for (const i of ossa) this.tagliati.add(i); this.tinge(o, this.ossa[o].getWorldPosition(new T.Vector3()), r * 2.6, t.sangue); this.seguiTagliati(); return true;
+  }
+  /** La testa (o altro) va in poltiglia: resta solo il moncone. */
+  spappola(o: number, t: Tinta) { return this.stacca(o, new T.Vector3(), 0, t) && this.nascondi(o); }
+  /** Il pezzo staccato sparisce dalla scena (l'ha preso qualcuno). */
+  nascondi(o: number) { for (const i of sotto(o)) { const k = this.idx(i), b = this.ragazzi[k]; if (k >= 0 && b) { mondo.removeRigidBody(b); this.ragazzi[k] = undefined; } } this.via.add(o); this.ossa[o].scale.setScalar(1e-4); return true; }
+  /** Tiene un pezzo staccato in un punto preciso (di solito in mano): il resto dell'arto penzola. */
+  reggi(o: number, p: T.Vector3, q: T.Quaternion) { const b = this.ragazzi[this.idx(o)]; if (!b) return; b.setTranslation(p, true); b.setRotation(q, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); }
+  tira(o: number, v: T.Vector3, giro = 8) { const b = this.ragazzi[this.idx(o)]; if (!b) return; b.setLinvel(v, true); b.setAngvel({ x: (caso() - 0.5) * giro, y: (caso() - 0.5) * giro, z: (caso() - 0.5) * giro }, true); }
+  attaccato(o: number) { return !this.tagliati.has(o); }
+  /** Dov'è il taglio e da che parte spruzza. */
+  bocca(o: number) { const pa = this.ossa[PADRE[o]], p = pa.localToWorld(this.bind[o].clone().sub(this.bind[PADRE[o]])), d = new T.Vector3(0, o <= 2 ? 1 : -1, 0).transformDirection(pa.matrixWorld); return { p, d }; }
+  private seguiTagliati() {
+    if (!this.tagliati.size) return; const m = new T.Matrix4(), p = new T.Vector3(), uno = new T.Vector3(1, 1, 1);
+    for (const o of this.tagliati) { const k = this.idx(o), b = k < 0 ? undefined : this.ragazzi[k]; if (!b || this.via.has(o)) continue; const q = q4(b.rotation()), pa = PADRE[o];
+      if (this.tagliati.has(pa) && this.giunti.has(o)) { const P = this.ragazzi[this.idx(pa)]; if (P) this.ossa[o].quaternion.copy(q4(P.rotation()).invert().multiply(q)); continue; }
+      v3(b.translation(), p); if (p.y < -5) { b.setEnabled(false); } p.sub(this.pezzi[k].c.clone().applyQuaternion(q)); this.ossa[pa].updateWorldMatrix(true, false); m.copy(this.ossa[pa].matrixWorld).invert().multiply(new T.Matrix4().compose(p, q, uno)); m.decompose(this.ossa[o].position, this.ossa[o].quaternion, this.ossa[o].scale); }
+  }
+  /** Quale parte del corpo si sta guardando. */
+  mirato(da: T.Vector3, dir: T.Vector3, sparso = 0) {
+    let m = 1, b = 1e9; const c = new T.Vector3(); for (const p of this.pezzi) { if (this.tagliati.has(p.o)) continue; this.posto(p.o, c); const d = c.clone().sub(da), l = Math.max(0, d.dot(dir)), k = d.addScaledVector(dir, -l).length() - p.r + (p.o === 2 ? 0.17 : p.o < 2 ? 0.05 : 0) + caso() * sparso; if (k < b) { b = k; m = p.o; } }
+    return m;
+  }
+  /** Centro di un pezzo del corpo. */
+  posto(o: number, v = new T.Vector3()) { const k = this.idx(o), b = this.ragazzi[k]; return b && (this.floscio || this.tagliati.has(o)) ? v3(b.translation(), v) : this.ossa[o].localToWorld(v.copy(this.pezzi[k].c)); }
+  /** Sporca di sangue le facce intorno a un punto. */
+  colori = { mano: 0xb9805c, manica: 0x555555 };
+  tinge(o: number, p: T.Vector3, r: number, col: number, forza = 0.85) {
+    const g = this.mesh.geometry, pos = g.getAttribute('position'), c = g.getAttribute('color'), l = this.ossa[o].worldToLocal(p.clone()).add(this.bind[o]), k = new T.Color(col).multiplyScalar(0.7), a = new T.Color();
+    for (let i = 0; i < pos.count; i += 3) { const d = Math.hypot((pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3 - l.x, ((pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3 - l.y) * 0.75, (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3 - l.z); if (d > r * (0.55 + caso() * 0.7)) continue; const f = forza * (0.6 + caso() * 0.4); for (let j = i; j < i + 3; j++) { a.fromBufferAttribute(c, j).lerp(k, f); c.setXYZ(j, a.r, a.g, a.b); } }
+    c.needsUpdate = true;
+  }
+  /** Una ferita aperta sul lato da cui arriva il colpo. */
+  squarcia(o: number, dir: T.Vector3, t: Tinta) {
+    if (this.squarci >= 9 || this.tagliati.has(o)) return; this.squarci++; const p = this.pezzi[this.idx(o)], b = this.ossa[o], d = dir.clone().negate().setY(0).normalize().transformDirection(b.matrixWorld.clone().invert()); d.y = 0; d.normalize(); const g = squarcio(Math.min(0.045, p.r * 0.42) * (0.8 + caso() * 0.5), t);
+    g.position.copy(p.c).addScaledVector(d, p.r * (o < 2 ? 0.86 : 0.95)); if (o < 2) g.position.z = p.c.z + d.z * p.r * 0.72; g.position.y += (caso() - 0.5) * p.h * 1.2; g.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), d); g.rotateZ((caso() - 0.5) * 2); b.add(g);
   }
   /** Il colpo entra da un punto preciso: quel pezzo parte per primo e si tira dietro gli altri. */
   spingi(vel: T.Vector3, su: number, colpito = 1) {
     const d = vel.clone().normalize(), l = vel.length();
-    this.ragazzi.forEach((b, i) => { const k = this.pezzi[i].o === colpito ? 1.35 : 0.8; const v = b.linvel(); b.setLinvel({ x: v.x * 0.2 + vel.x * k, y: Math.max(v.y * 0.3, 0) + su * k, z: v.z * 0.2 + vel.z * k }, true); });
+    this.ragazzi.forEach((b, i) => { if (!b || this.tagliati.has(this.pezzi[i].o)) return; const k = this.pezzi[i].o === colpito ? 1.35 : 0.8; const v = b.linvel(); b.setLinvel({ x: v.x * 0.2 + vel.x * k, y: Math.max(v.y * 0.3, 0) + su * k, z: v.z * 0.2 + vel.z * k }, true); });
     this.ragazzi[1]?.setAngvel({ x: d.z * -l * 0.7 + (caso() - 0.5) * 5, y: (caso() - 0.5) * 9, z: d.x * l * 0.7 + (caso() - 0.5) * 5 }, true);
   }
   segui() {
@@ -146,25 +224,26 @@ export class Corpo {
     const glob: T.Quaternion[] = []; const inv = new T.Quaternion();
     for (let i = 0; i < this.ossa.length; i++) {
       const k = this.pezzi.findIndex((p) => p.o === i), pa = PADRE[i];
-      if (k < 0) { glob[i] = glob[pa].clone().multiply(this.ossa[i].quaternion); continue; }
-      const q = q4(this.ragazzi[k].rotation()); glob[i] = q;
-      if (pa < 0) { this.ossa[i].quaternion.copy(q); this.ossa[i].position.copy(v3(this.ragazzi[k].translation())).sub(this.pezzi[k].c.clone().applyQuaternion(q)); }
+      if (k < 0 || !this.ragazzi[k]) { glob[i] = glob[pa].clone().multiply(this.ossa[i].quaternion); continue; }
+      const q = q4(this.ragazzi[k]!.rotation()); glob[i] = q;
+      if (pa < 0) { this.ossa[i].quaternion.copy(q); this.ossa[i].position.copy(v3(this.ragazzi[k]!.translation())).sub(this.pezzi[k].c.clone().applyQuaternion(q)); }
       else this.ossa[i].quaternion.copy(inv.copy(glob[pa]).invert().multiply(q));
     }
+    this.seguiTagliati();
   }
-  centro(v = new T.Vector3()) { return this.floscio ? v3(this.ragazzi[1].translation(), v) : this.puntoOsso('petto', v); }
-  velocita(v = new T.Vector3()) { return this.floscio ? v3(this.ragazzi[1].linvel(), v) : v.set(0, 0, 0); }
-  corpi() { return this.ragazzi; }
-  spegni() { for (const b of this.ragazzi) mondo.removeRigidBody(b); this.ragazzi = []; this.floscio = false; }
+  centro(v = new T.Vector3()) { return this.floscio ? v3(this.ragazzi[1]!.translation(), v) : this.puntoOsso('petto', v); }
+  velocita(v = new T.Vector3()) { return this.floscio ? v3(this.ragazzi[1]!.linvel(), v) : v.set(0, 0, 0); }
+  corpi() { return this.ragazzi.filter((b, i): b is R.RigidBody => !!b && !this.tagliati.has(this.pezzi[i].o)); }
+  spegni(tutto = false) { this.ragazzi.forEach((b, i) => { if (b && (tutto || !this.tagliati.has(this.pezzi[i].o))) { mondo.removeRigidBody(b); this.ragazzi[i] = undefined; this.giunti.delete(this.pezzi[i].o); } }); this.floscio = false; }
   /** Da terra a in piedi: riparte dalla posa in cui è caduto e si raddrizza. */
   rialza(yaw: number, durata: number) {
     this.segui(); const p = this.ossa[0].position.clone(); const q0 = this.ossa.map((o) => o.quaternion.clone());
     this.spegni(); this.radice.position.set(p.x, 0, p.z); this.radice.rotation.set(0, yaw, 0);
     q0[0].premultiply(new T.Quaternion().setFromEuler(new T.Euler(0, -yaw, 0))); this.salva = q0; this.salvaY = p.y; this.mescola = 1; this.durata = durata; this.cur.forEach((c) => c.set(0, 0, 0)); this.giu = 0;
-    this.scossa.set(0, 0, 0); this.vScossa.set(0, 0, 0);
+    this.scossa.set(0, 0, 0); this.vScossa.set(0, 0, 0); this.prima.copy(this.radice.position); this.velPrima.set(0, 0, 0); for (let i = 0; i < 13; i++) { this.sc[i].set(0, 0, 0); this.vsc[i].set(0, 0, 0); } this.seguiTagliati();
     return p;
   }
-  butta(scena: T.Object3D) { this.spegni(); scena.remove(this.radice); this.radice.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); }); this.mesh.skeleton.dispose(); if (this.specie !== 'gente') this.mat.dispose(); }
+  butta(scena: T.Object3D) { this.spegni(true); scena.remove(this.radice); this.radice.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); }); this.mesh.skeleton.dispose(); if (this.specie !== 'gente') this.mat.dispose(); }
 }
 
 const TAGLIE: Record<Specie, Taglia> = {
@@ -185,6 +264,7 @@ function vesti(k: Carne, C: Corpo, sp: Specie, va: number, L0: Look | undefined,
     alieno: { p: 0x8fa58c, b: 0x7f9a80, g: 0x74907a, m: 0xa3b89c, f: 0x6c8671 }, diavolo: { p: 0xb8281a, b: 0x211a1e, g: 0x1a1518, m: 0xd1371f, f: 0x0c0808 },
     gente: { p: L0?.pelle ?? 0xb9805c, b: L0?.maglia ?? 0x555555, g: L0?.gambe ?? 0x2c3444, m: L0?.pelle ?? 0xb9805c, f: L0?.scarpe ?? 0x120f0f },
   }[sp];
+  C.colori = { mano: pal.m, manica: pal.b };
   const umano = sp === 'ladro' || sp === 'gente';
   const fr = sp === 'bigfoot' ? 0.34 : 0, v = t.vita, pr = t.prof;
   // busto
@@ -264,7 +344,7 @@ function vesti(k: Carne, C: Corpo, sp: Specie, va: number, L0: Look | undefined,
 type Agg = (nome: string, geo: T.BufferGeometry, mat: T.Material, p: [number, number, number], o?: Osso, r?: [number, number, number]) => T.Mesh;
 const tinte = new Map<string, T.Material>();
 /** I materiali dei vestiti si riusano: a ondate infinite non se ne creano di nuovi. */
-const tinta = (c: number, lucido = false) => { const k = c + (lucido ? 'l' : ''); if (!tinte.has(k)) tinte.set(k, lucido ? new T.MeshPhongMaterial({ color: c, flatShading: true, shininess: 70, emissive: c, emissiveIntensity: 0.12 }) : new T.MeshLambertMaterial({ color: c, flatShading: true, emissive: c, emissiveIntensity: 0.16 })); return tinte.get(k)!; };
+const tinta = (c: number, lucido = false) => { const k = c + (lucido ? 'l' : ''); if (!tinte.has(k)) tinte.set(k, lucido ? new T.MeshPhongMaterial({ color: c, flatShading: true, shininess: 70, emissive: c, emissiveIntensity: 0.12 }) : facce(new T.MeshLambertMaterial({ color: c, flatShading: true, emissive: c, emissiveIntensity: 0.16 }))); return tinte.get(k)!; };
 const fascio = new T.MeshBasicMaterial({ color: new T.Color(3, 2.6, 1.6) });
 const rosso = new T.MeshBasicMaterial({ color: new T.Color(4, 0.2, 0.1) });
 const bx = (x: number, y: number, z: number) => new T.BoxGeometry(x, y, z), cy = (a: number, b: number, h: number, n = 8) => new T.CylinderGeometry(a, b, h, n);
