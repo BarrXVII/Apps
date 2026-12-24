@@ -360,7 +360,7 @@ function inquadra(dt, dtr) {
     // 3. dalla testa alla spalla, poi indietro: se c'è un muro ci si avvicina subito, ci si allontana piano
     B1.copy(perno).addScaledVector(d, cm.spalla).add(V(0, 0.12, 0)); B1.lerpVectors(perno, B1, libera(perno, B1, RAGGIO)); B2.copy(B1).addScaledVector(dir, vuole);
     const D = Math.max(0.35, vuole * libera(B1, B2, RAGGIO)); cm.dist += (D - cm.dist) * (D < cm.dist ? ex(32) : ex(3.6)); cam.position.copy(B1).addScaledVector(dir, cm.dist); cam.position.y = Math.max(cam.position.y, alt(cam.position.x, cam.position.z) + 0.25);
-    cm.menu = (cm.menu || 0) + ((magia === 1 && !nuovi[modo] ? 1 : 0) - (cm.menu || 0)) * ex(7); cam.rotation.x -= cm.menu * (stretto ? 0.24 : cam.aspect > 1.7 && innerHeight < 500 ? 0.17 : 0.1); // col menu aperto il mago sale sopra i pulsanti
+    cm.menu = (cm.menu || 0) + ((magia === 1 && !nuovi[modo] ? 1 : 0) - (cm.menu || 0)) * ex(7); cam.rotation.x -= cm.menu * (stretto ? 0.12 : 0.04); // col menu aperto il mago sale sopra i pulsanti
     cm.vicino = cm.vicino ? cm.dist < 1.25 : cm.dist < 1.0; eroe.g.visible = !cm.vicino; fov += 6 * ss(PASSO, CORSA, io.vel);
     mv += (mk - mv) * (1 - Math.exp(-dtr * 3.4)); if (mirino && mv > 0.002) { miraP.lerp(mirino, 1 - Math.exp(-dtr * 9)); const q0 = cam.quaternion.clone(); cam.lookAt(miraP); const q1 = cam.quaternion.clone(); cam.quaternion.slerpQuaternions(q0, q1, mv); if (nuovi[modo]) fov += 9 * mv; } else mirino = null;
     if (modo === 'viola' && fine !== null && fine < 90) fov += 12 * ss(0.3, 0.6, fine) * (1 - ss(1.4, 3, fine));
@@ -476,7 +476,7 @@ function giro(ora) {
 const NOMI_S = { punta: 'Indice', pizzico: 'Pizzico', due: 'Due dita', palmo: 'Mano aperta', pugno: 'Pugno', corna: 'Corna', tre: 'Tre dita', elle: 'Pollice e indice', mignolo: 'Mignolo', telefono: 'Telefono', pollice: 'Pollice su', quattro: 'Quattro dita' };
 for (const e of document.querySelectorAll('[data-i]')) e.innerHTML = icona(e.dataset.i);
 const suona = () => suono.avvia(), punto = e => ({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }); let dito = null, sguardo = null, ult = null;
-$('mosse').innerHTML = Object.entries(MOSSE).map(([k, [n, s]], i) => `<button class="${k}" data-m="${k}"><span>${icona(s)}</span><b>${n}</b><small>${NOMI_S[s]}</small></button>`).join('');
+$('mosse').innerHTML = Object.entries(MOSSE).map(([k, [n, s]], i) => `<button class="${k}" data-m="${k}" aria-label="${n}: ${NOMI_S[s]}"><span>${icona(s)}</span><b>${n}</b><small>${NOMI_S[s]}</small></button>`).join('');
 $('mosse').addEventListener('click', e => { const b = e.target.closest('button'); if (b) scegli(b.dataset.m); });
 canvas.addEventListener('pointerdown', e => { if (!giocando) return; suona(); try { canvas.setPointerCapture(e.pointerId); } catch {}
   if (magia === 2 && modo === 'libero' && dito === null) { dito = e.pointerId; mani.finto = { ...punto(e), segno: 'pizzico' }; } else if (sguardo === null) { sguardo = e.pointerId; ult = [e.clientX, e.clientY]; } });
