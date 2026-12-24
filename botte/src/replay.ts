@@ -9,10 +9,10 @@ const COL = 4, RIG = 5, N = COL * RIG, W = 448, H = 252, OGNI = 0.058;
 export class Moviola {
   private rt = new T.WebGLRenderTarget(COL * W, RIG * H, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
   private cam = new T.PerspectiveCamera(52, W / H, 0.05, 40); private fatti = 0; private t = 0; private gira = false; private io: Corpo | null = null; private centro = new T.Vector3(); private seguito: (() => T.Vector3) | null = null;
-  punti = 0; titolo = ''; sc = new T.Scene(); private u = { img: { value: this.rt.texture }, f: { value: 0 }, n: { value: 1 } };
+  punti = 0; titolo = ''; sc = new T.Scene(); private u = { img: { value: this.rt.texture }, f: { value: 0 }, n: { value: 1 }, k: { value: 1 } };
   constructor() {
     this.sc.add(new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: this.u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-      fragmentShader: `varying vec2 v; uniform sampler2D img; uniform float f,n; vec3 q(float i){ i=min(i,n-1.); vec2 c=vec2(mod(i,${COL}.),floor(i/${COL}.)); vec2 p=clamp(v,.003,.997); return texture2D(img,(c+p)/vec2(${COL}.,${RIG}.)).rgb; } void main(){ float i=floor(f); gl_FragColor=vec4(mix(q(i),q(i+1.),smoothstep(.25,.75,f-i)),1.); }` })));
+      fragmentShader: `varying vec2 v; uniform sampler2D img; uniform float f,n,k; vec3 q(float i){ i=min(i,n-1.); vec2 c=vec2(mod(i,${COL}.),floor(i/${COL}.)); vec2 p=clamp(vec2(v.x,.5+(v.y-.5)/k),.003,.997); return texture2D(img,(c+p)/vec2(${COL}.,${RIG}.)).rgb; } void main(){ float i=floor(f); if(abs(v.y-.5)>.5*k){ gl_FragColor=vec4(.012,.004,.002,1.); return; } gl_FragColor=vec4(mix(q(i),q(i+1.),smoothstep(.25,.75,f-i)),1.); }` })));
   }
   azzera() { this.punti = 0; this.fatti = 0; this.gira = false; this.io = null; }
   get pronta() { return this.fatti >= 8; }
@@ -31,5 +31,5 @@ export class Moviola {
     const p = this.seguito!(); if (Number.isFinite(p.x)) this.centro.lerp(p.clone().lerp(c.radice.position.clone().setY(1.2), 0.35), 0.3); this.cam.lookAt(this.centro); this.cam.updateMatrixWorld(); c.radice.visible = true;
     this.rt.viewport.set(x, y, W, H); this.rt.scissor.set(x, y, W, H); this.rt.scissorTest = true; ren.setRenderTarget(this.rt); ren.clear(); ren.render(scena, this.cam); c.radice.visible = false; if (this.fatti >= N) this.gira = false;
   }
-  mostra(u: number) { this.u.n.value = this.fatti; this.u.f.value = Math.max(0, Math.min(1, u)) * (this.fatti - 1); }
+  mostra(u: number, aspetto: number) { this.u.k.value = aspetto / (W / H); this.u.n.value = this.fatti; this.u.f.value = Math.max(0, Math.min(1, u)) * (this.fatti - 1); }
 }

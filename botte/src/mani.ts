@@ -74,6 +74,7 @@ class Mano {
 
 const ASSE = new T.Vector3(), VERSO = new T.Vector3(), ID = new T.Quaternion();
 /** Dove sta l'arma nella mano destra: impugnatura e verso della punta. */
+const U_CORTA = new T.Vector3();
 const ARMA = { guardia: [[0.26, -0.2, -0.47], [-0.16, 1, -0.3]], para: [[0.17, -0.1, -0.42], [-1, 0.35, -0.12]], su: [[0.34, 0.02, -0.36], [0.45, 0.9, 0.35]], giu: [[0.05, -0.1, -0.62], [-0.5, 0.12, -0.85]] } as const;
 
 export class Mani {
@@ -100,12 +101,12 @@ export class Mani {
     { // tazza, origine al centro del bordo
       const g = new T.Group(), smalto = lam(0xd9c8a4); pezzo(g, cil(0.04, 0.033, 0.095, 9), smalto, 0, -0.0475);
       for (const [x, y, w, h] of [[0.064, -0.006, 0.055, 0.01], [0.088, -0.062, 0.013, 0.122]]) pezzo(g, new T.BoxGeometry(w, h, 0.016), smalto, x, y);
-      attacca('moka', this.dx, presaManico(0.0095, 0.088, -0.074), g, () => { pezzo(g, cil(0.042, 0.041, 0.008, 9), lam(0xb3120c), 0, -0.004); this.caffe = pezzo(g, cil(0.034, 0.034, 0.002, 9), piena(0x1c0a05), 0, 0.001); });
+      attacca('moka', this.dx, presaManico(0.0095, 0.088, -0.083), g, () => { pezzo(g, cil(0.042, 0.041, 0.008, 9), lam(0xb3120c), 0, -0.004); this.caffe = pezzo(g, cil(0.034, 0.034, 0.002, 9), piena(0x1c0a05), 0, 0.001); });
     }
     { // moka: origine sul beccuccio, manico nella mano
       const g = new T.Group(), b = modello('moka', mat); b.children.length = 3; b.scale.setScalar(0.72); b.position.set(0.055, -0.135, 0); g.add(b);
       const be = pezzo(g, new T.ConeGeometry(0.016, 0.04, 4), mat.metallo, 0.008, -0.006); be.rotation.z = 0.85; pezzo(g, cil(0.007, 0.007, 0.012), mat.nero, 0.055, 0.03); pezzo(g, new T.BoxGeometry(0.018, 0.14, 0.02), mat.nero, 0.143, -0.066); pezzo(g, new T.BoxGeometry(0.06, 0.012, 0.018), mat.nero, 0.117, 0.004);
-      const pr = presaManico(0.012, 0.143, -0.075); attacca('bricco', this.sx, pr, g);
+      const pr = presaManico(0.012, 0.143, -0.087); attacca('bricco', this.sx, pr, g);
     }
     // sigaretta e canna: origine sul filtro, brace dall'altra parte
     const fumo = (r1: number, r2: number, l: number, carta: number, filtro: number) => { const g = new T.Group(), lf = l * 0.27; pezzo(g, cil(r1, r1, lf), lam(filtro), 0, -lf / 2); pezzo(g, cil(r1, r2, l - lf), lam(carta), 0, -lf - (l - lf) / 2); return { g, l, r: r2 }; };
@@ -181,7 +182,7 @@ export class Mani {
     dx.meta = D; sx.meta = S;
     if (this.arma && !this.gesto && !this.via && !this.reggo) { // l'arma segue la sua strada, la mano la impugna
       const p = this.pugno, u = p ? p.t / p.dur : 1, colpo = p?.carico ? 0.42 : 0.24, st = p && u < colpo * 0.75 ? ARMA.su : p && u < 0.62 ? ARMA.giu : this.parata ? ARMA.para : ARMA.guardia, f = 1 - Math.exp(-dt * (p ? (u < colpo * 0.75 ? 26 : u < 0.62 ? 46 : 12) : 11));
-      this.aP.lerp(ASSE.set(...(st[0] as [number, number, number])), f); this.aA.lerp(VERSO.set(...(st[1] as [number, number, number])).normalize(), f).normalize(); const q = this.oggetti[this.arma]; q.o.visible = true; dx.presaOra = q.pr; dx.gomito.set(0.42, -0.62, 0.05); manoPer(q.pr, this.aP, this.aA, dx.gomito, dx.bersP, dx.bersQ);
+      this.aP.lerp(ASSE.set(...(st[0] as [number, number, number])).add(U_CORTA.set(0, st === ARMA.guardia && (this.arma === 'boccale' || this.arma === 'rotta') ? 0.075 : 0, 0)), f); this.aA.lerp(VERSO.set(...(st[1] as [number, number, number])).normalize(), f).normalize(); const q = this.oggetti[this.arma]; q.o.visible = true; dx.presaOra = q.pr; dx.gomito.set(0.42, -0.62, 0.05); manoPer(q.pr, this.aP, this.aA, dx.gomito, dx.bersP, dx.bersQ);
     } else this.aP.set(0.4, -0.65, -0.42);
     const bx = Math.sin(passo) * 0.011 * corsa, by = Math.abs(Math.cos(passo)) * 0.015 * corsa + Math.sin(this.t * 1.7) * 0.0035;
     if (this.gesto) grande = 1; dx.passo(dt, bx + scossa * 0.02 * Math.sin(this.t * 60), by, grande); sx.passo(dt, -bx, by * 0.9 + scossa * 0.02 * Math.cos(this.t * 53), grande);

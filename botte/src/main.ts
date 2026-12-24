@@ -345,7 +345,7 @@ function rifai() { const n = notte; schermo(''); prepara('casa', 'notte'); notte
 /** Fine della notte: prima si rivede il colpo più bello, poi i conti. */
 function vinta() { suono.vinto(); musica(true, 0); ovatta(0); document.exitPointerLock?.(); para(false); tasti.clear(); $('#hud').hidden = true; for (const c of casa.cose) if (c.valore) cose.soldi += c.valore; if (moviola.pronta) { fase = 'replay'; tRep = 0; $('#replay').hidden = false; $('#replay b').textContent = moviola.titolo; } else mattina(true); }
 let tRep = 0; function fineReplay() { if (fase !== 'replay') return; $('#replay').hidden = true; mattina(true); }
-$('#replay').addEventListener('pointerdown', fineReplay);
+$('#replay').addEventListener('click', fineReplay);
 function mattina(vinto: boolean) {
   fase = vinto ? 'vinta' : 'persa'; const p = vinto ? paga(notte, v.notte) : -Math.min(80, Math.round(v.soldi * 0.2)), rac = vinto ? cose.soldi : 0; v.soldi = Math.max(0, v.soldi + p + rac); v.ultimo = notte.id; if (vinto) v.notte++; if (notte.chi && vinto) for (const c of notte.chi) v.rancori[c] = Math.max(1, (v.rancori[c] ?? 0) - 3);
   v.trappole = casa.trappole.map((t) => ({ id: t.id, x: t.x, z: t.z })); v.giorno++; v.ora = vinto ? 9 : 11; for (const k in v.rancori) if ((v.rancori[k] -= SBOLLE) <= 0) delete v.rancori[k]; for (const k in v.stesi) if (v.stesi[k] < v.giorno - 1) delete v.stesi[k];
@@ -435,7 +435,7 @@ function vaiADormire() {
 // ---------- arredare ----------
 interface Arr { modo: 'posa' | 'scegli'; m: string; trappola?: IdTrappola; vista?: T.Group; mat?: T.MeshLambertMaterial; dim: T.Vector3; ry: number; ok: boolean; da?: PezzoCasa; x: number; z: number; punta?: Cosa | null }
 let arr: Arr | null = null;
-function annullaArredo() { if (arr?.vista) scena.remove(arr.vista); arr = null; }
+function annullaArredo() { if (arr?.vista) scena.remove(arr.vista); if (arr?.da && !v.arredo.includes(arr.da)) v.arredo.push(arr.da); arr = null; }
 function fineArredo() { annullaArredo(); mani.via = false; }
 function apriArredo() {
   if (fase !== 'gioco' || !giorno || dove !== 'casa' || presa) return; if (arr) return arrAnnulla(); aiutoFatto('arreda'); const disegna = () => {
@@ -461,10 +461,10 @@ function muoviArredo() {
   arr.ok = ok; arr.vista!.position.set(x, arr.trappola === 'lampadario' ? 2.05 : 0.015, z); arr.vista!.rotation.y = arr.ry; arr.mat!.color.set(ok ? 0x7fe69a : 0xff5a4a); arr.mat!.emissive.set(ok ? 0x103818 : 0x5a1008);
 }
 function arrGira() { if (!arr) return; if (arr.modo === 'scegli') { fineArredo(); return; } arr.ry += Math.PI / 4; suono.clic(); }
-function arrAnnulla() { if (!arr) return; suono.clic(); if (arr.modo === 'scegli') { const c = arr.punta; if (c?.posto && c.posto.m !== 'letto') { const p = c.posto; v.arredo.splice(v.arredo.indexOf(p), 1); v.magazzino[p.m] = (v.magazzino[p.m] ?? 0) + 1; casa.togli(c); avviso(nomeMobile(p.m), 'in magazzino'); salva(); } else fineArredo(); return; } const d = arr.da; fineArredo(); if (d) { v.arredo.push(d); casa.piazza(d); } }
+function arrAnnulla() { if (!arr) return; suono.clic(); if (arr.modo === 'scegli') { const c = arr.punta; if (c?.posto && c.posto.m !== 'letto') { const p = c.posto; v.arredo.splice(v.arredo.indexOf(p), 1); v.magazzino[p.m] = (v.magazzino[p.m] ?? 0) + 1; casa.togli(c); avviso(nomeMobile(p.m), 'in magazzino'); salva(); } else fineArredo(); return; } const d = arr.da; fineArredo(); if (d) casa.piazza(d); }
 function arrConferma() {
   if (!arr) return; if (arr.modo === 'scegli') { const c = arr.punta; if (!c?.posto) return; const p = c.posto; v.arredo.splice(v.arredo.indexOf(p), 1); casa.togli(c); fineArredo(); posaNuovo(p.m, undefined, p); suono.prendi(); return; }
-  if (!arr.ok) { suono.para(); return avviso('Qui non ci sta', ''); } const a = arr; fineArredo(); suono.tonfo(1); trema(0.12); if (a.trappola) { v.scorta[a.trappola]!--; v.trappole.push({ id: a.trappola, x: a.x, z: a.z }); casa.tendi(a.trappola, a.x, a.z, TRAPPOLE[a.trappola].usi); if (v.scorta[a.trappola]) posaNuovo(a.m, a.trappola); }
+  if (!arr.ok) { suono.para(); return avviso('Qui non ci sta', ''); } const a = { ...arr }; arr.da = undefined; fineArredo(); suono.tonfo(1); trema(0.12); if (a.trappola) { v.scorta[a.trappola]!--; v.trappole.push({ id: a.trappola, x: a.x, z: a.z }); casa.tendi(a.trappola, a.x, a.z, TRAPPOLE[a.trappola].usi); if (v.scorta[a.trappola]) posaNuovo(a.m, a.trappola); }
   else { const p: PezzoCasa = { m: a.m, x: a.x, z: a.z, ry: a.ry }; v.arredo.push(p); casa.piazza(p); fx.fumo(V(a.x, 0.1, a.z), 6, 0x9a7a5a, { r: 0.3, v: 0.8 }); if (!a.da) { v.magazzino[a.m]--; if (v.magazzino[a.m] > 0) posaNuovo(a.m); } } casa.o.arredo = v.arredo; salva();
 }
 // ---------- trappole ----------
@@ -556,7 +556,7 @@ let primaVera = 0;
 function fotogramma(dtR: number) {
   tReale += dtR; if (fase === 'cartello' && (tCart -= dtR) <= 0) viaCartello();
   if (fase !== 'cartello' && fase !== 'titolo' && fase !== 'pannello' && (tMis += dtR) > 4) { tMis = 0; if (media > 27 && punti > 170000) { punti *= 0.72; misura(); if (punti < 260000 && casa.spot.castShadow) { casa.spot.castShadow = false; } } }
-  let s = { ts: 1, tsI: 1, sat: 1 }; if (fase === 'replay') { tRep += dtR; moviola.mostra(tRep < 2.6 ? tRep / 2.4 : (tRep - 2.8) / 3.4); if (tRep > 6.6) fineReplay(); } else if (fase !== 'pausa' && fase !== 'pannello') s = mondoVivo(dtR); velo = Math.max(0, velo - dtR * 2.2);
+  let s = { ts: 1, tsI: 1, sat: 1 }; if (fase === 'replay') { tRep += dtR; moviola.mostra(tRep < 2.6 ? tRep / 2.4 : (tRep - 2.8) / 3.4, cam.aspect); if (tRep > 6.6) fineReplay(); } else if (fase !== 'pausa' && fase !== 'pannello') s = mondoVivo(dtR); velo = Math.max(0, velo - dtR * 2.2);
   if (fase === 'gioco' && vita <= 0) { morteT += dtR; if (morteT > 2.6) persa(); }
   // camera
   if (miraA && fase === 'gioco') { miraA.t -= dtR; const p = miraA.n.centro().sub(occhi); const y = Math.atan2(-p.x, -p.z); let d = ((y - yaw + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; const k = 1 - Math.exp(-13 * dtR); yaw += d * k; const pi = cl(Math.atan2(p.y + 0.1, Math.hypot(p.x, p.z)), -0.95, 0.4); pitch += (pi - pitch) * k * 0.8; if (miraA.t <= 0) miraA = null; }
