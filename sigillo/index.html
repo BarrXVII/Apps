@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Sigillo</title>
+<meta name="claude:search" content="Gioco di magia 3D in prima persona comandato con le mani davanti alla webcam. Si pizzica l'aria per tirare una linea di luce che taglia case, torri e alberi, si alzano due dita per entrare in una dimensione con un buco nero, si apre la mano per fondere due sfere e scavare un fiume. Si gioca anche con dito o mouse. Stile anime, prato verde.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reggae+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#17182e;color:#fff;font:500 16px/1.4 "M PLUS Rounded 1c",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+:root{--t:max(12px,env(safe-area-inset-top));--b:max(12px,env(safe-area-inset-bottom));--l:max(12px,env(safe-area-inset-left));--r:max(12px,env(safe-area-inset-right));--notte:#17182ecc;--oro:#ffdf8a}
+#gioco{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none}
+button:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+
+#hud{position:fixed;inset:0;pointer-events:none;display:none}
+.gioca #hud{display:block}
+#hud button,#leva{pointer-events:auto}
+#cam{position:absolute;top:var(--t);left:var(--l);width:clamp(112px,22vmin,210px);display:none}
+.cam #cam{display:block}
+#specchio{display:block;width:100%;aspect-ratio:4/3;border-radius:14px;background:#17182e}
+#vedo{margin-top:4px;background:var(--notte);border-radius:9px;padding:2px 8px;font-size:13px;text-align:center}
+#alto{position:absolute;top:var(--t);right:var(--r);display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#alto button{min-height:44px;padding:0 14px;border-radius:14px;background:var(--notte);font-size:14px}
+#basso{position:absolute;bottom:var(--b);right:var(--r);display:flex;gap:8px}
+#basso button{width:76px;height:92px;border-radius:18px;background:var(--notte);padding:6px 4px;font-size:14px;font-weight:800;line-height:1.1;transition:transform .18s cubic-bezier(.3,1.6,.5,1),background .2s}
+#basso button>span:first-child{display:block;height:54px;margin-bottom:4px;color:var(--c)}
+#basso button>*{pointer-events:none}
+#basso button.on{background:var(--c);color:#17182e;transform:translateY(-6px)}
+#basso button.on>span:first-child{color:#17182e}
+#leva{position:absolute;left:var(--l);bottom:var(--b);width:92px;height:92px;border-radius:50%;background:var(--notte);touch-action:none;display:grid;place-items:center}
+#leva i{width:40px;height:40px;border-radius:50%;background:#fff;opacity:.85}
+#dritta{position:absolute;left:var(--l);right:var(--r);bottom:calc(var(--b) + 108px);text-align:center;font-weight:800;font-size:clamp(16px,2.6vmin,22px);text-shadow:0 2px 0 #17182e,0 0 12px #17182e,0 0 4px #17182e;text-wrap:balance}
+#mira{--q:0;position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px;border-radius:50%;opacity:calc(var(--q)*4);background:conic-gradient(var(--oro) calc(var(--q)*360deg),#fff3 0);mask:radial-gradient(closest-side,#0000 82%,#000 84%);-webkit-mask:radial-gradient(closest-side,#0000 82%,#000 84%)}
+
+#inizio{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:calc(var(--t) + 8px) calc(var(--r) + 12px) calc(var(--b) + 8px) calc(var(--l) + 12px);background:linear-gradient(#17182e99,#17182e00 34%,#17182e00 45%,#17182ee6 78%)}
+.gioca #inizio{display:none}
+h1{margin:0;font:400 clamp(52px,17vmin,132px)/1.12 "Reggae One",Impact,sans-serif;text-shadow:0 .05em 0 #17182e}
+#inizio p{margin:.3em 0 0;max-width:34ch;font-size:17px;text-shadow:0 1px 6px #17182e}
+#sotto{display:grid;gap:14px;width:100%;max-width:640px}
+#segni{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none;font-size:14px;line-height:1.3}
+#segni b{display:block;font-size:17px}
+#segni span{display:block;width:52px;height:52px;margin-left:-8px;color:var(--c)}
+#scelte{display:flex;flex-wrap:wrap;gap:10px}
+#scelte button{flex:1 1 200px;min-height:54px;border-radius:16px;font-weight:800;font-size:18px;background:var(--oro);color:#17182e}
+#scelte button+button{background:#fff;}
+#scelte button:disabled{opacity:.6}
+#avviso{min-height:1.4em;font-size:14px;margin:0}
+.t{--c:#ffdf8a}.v{--c:#9fd4ff}.k{--c:#d79bff}
+@media(max-height:480px){
+ #inizio{flex-direction:row;align-items:flex-end;background:linear-gradient(90deg,#17182ecc,#17182e55 45%,#17182ee6)}
+ #inizio header{align-self:flex-start;flex:1}#sotto{flex:1.5;gap:8px}#inizio p{font-size:15px}
+ #segni span{width:40px;height:40px}#segni{font-size:13px}
+ #basso button{height:80px;width:72px}#basso button>span:first-child{height:44px}#leva{width:80px;height:80px}
+ #dritta{bottom:var(--b);left:calc(var(--l) + 92px);right:calc(var(--r) + 244px);min-height:80px;display:grid;place-items:center}
+ #alto{flex-direction:row}
+}
+@media(max-width:360px){#basso button{width:66px}#leva{width:80px;height:80px}}
+</style>
+</head>
+<body>
+<canvas id="gioco" aria-label="Mondo di gioco"></canvas>
+<div id="hud">
+ <div id="cam"><canvas id="specchio" width="320" height="240"></canvas><div id="vedo">Mostra una mano</div></div>
+ <div id="alto"><button id="b-suono" aria-pressed="false">Audio: sì</button><button id="b-rifai">Ricostruisci</button></div>
+ <div id="mira"></div>
+ <div id="dritta" role="status"></div>
+ <div id="leva" aria-label="Cammina"><i></i></div>
+ <div id="basso">
+  <button id="b-taglio" class="t"><span data-i="pizzico"></span><span>Taglio</span></button>
+  <button id="b-vuoto" class="v"><span data-i="due"></span><span>Vuoto</span></button>
+  <button id="b-viola" class="k"><span data-i="palmo"></span><span>Viola</span></button>
+ </div>
+</div>
+<main id="inizio">
+ <header><h1>Sigillo</h1><p>Le tue mani lanciano le magie.</p></header>
+ <div id="sotto">
+  <ul id="segni">
+   <li class="t"><span data-i="pizzico"></span><b>Taglio</b>Pizzica, tira una linea, apri</li>
+   <li class="v"><span data-i="due"></span><b>Vuoto</b>Due dita unite, ferme</li>
+   <li class="k"><span data-i="palmo"></span><b>Viola</b>Mano aperta, poi pugno</li>
+  </ul>
+  <div id="scelte"><button id="con-mani">Gioca con le mani</button><button id="con-dito">Gioca col dito</button></div>
+  <p id="avviso" role="status">Le immagini della webcam restano su questo dispositivo.</p>
+ </div>
+</main>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
