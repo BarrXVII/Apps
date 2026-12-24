@@ -8,6 +8,7 @@ import { suono } from './audio';
 import { NEMICI, type DatiNemico, type Mossa, type Specie } from './dati';
 import type { Texture } from './tex';
 import { TIPI, type IdTipo } from './arcade';
+import { FERRI, battiti, dannoSparo, litri, polso, pressione, type IdFerro } from './ferri';
 import { vestito, type Look } from './gente';
 
 export interface Gioco {
@@ -93,6 +94,40 @@ export class Nemico {
   /** Anche da morto si può continuare. */
   scempio(osso: number, dir: T.Vector3, o: { taglia?: boolean; forte?: boolean }) { const p = this.corpo.posto(osso); this.corpo.spingi(dir.clone().multiplyScalar(o.forte ? 5 : 1.8), o.forte ? 3 : 1.2, osso); this.ferisci(osso, this.max * (o.forte ? 0.5 : 0.12), dir, { ...o, punto: p }); }
   dissangua(k: number) { this.perde += k; }
+  // ---------- pallottole ----------
+  /** Litri che ha in corpo, battito e pressione: i buchi spruzzano a ogni pulsazione finché ce n'è. */
+  private sangue = 0; private cuore = Math.random(); private pres = 1; private fermoCuore = 1; private falla: (() => { p: T.Vector3; d: T.Vector3 } | null) | null = null; private tFalla = 0;
+  get pieno() { return this.sangue ? Math.max(0, this.sangue / litri(this.d.massa)) : 1; }
+  private circola(dt: number) {
+    if (!this.sangue || dt <= 0) return; const p = this.pieno; this.cuore += (battiti(p) / 60) * dt; if (!this.vivo) this.fermoCuore = Math.max(0, this.fermoCuore - dt / 3.2); this.pres = pressione(p, this.cuore) * this.fermoCuore * (this.vivo ? 1 : 0.85); this.tFalla = Math.max(0, this.tFalla - dt);
+    void polso; if (this.vivo && p < 0.6 && !this.corpo.floscio && !this.preso && !this.grosso && Math.random() < dt * 0.9) this.crolla(this.vel.clone().multiplyScalar(0.6), 0.2);
+  }
+  /** Vena aperta che segue l'arto: `r` raggio del buco. */
+  private vena(da: () => { p: T.Vector3; d: T.Vector3 } | null, r: number) {
+    this.sangue ||= litri(this.d.massa); const tot = litri(this.d.massa);
+    this.g.sangue.apri(() => (this.sparito ? null : da()), () => this.pres, r, this.tinta.sangue, (l) => { this.sangue = Math.max(0, this.sangue - l); if (this.vivo) this.sofferto((l / tot) * this.max * (this.grosso ? 0.6 : 1.1) * (this.ostile ? 1 : 0.6)); });
+  }
+  /** Un proiettile che entra in `p` nell'osso `o`. Restituisce vero se ha passato il corpo da parte a parte. */
+  sparato(id: IdFerro, o: number, p: T.Vector3, dir: T.Vector3, dist: number, buchi = true) {
+    const F = FERRI[id], c = this.corpo, S0 = this.g.sangue, t = this.tinta, s = c.t.s, testa = o === 2, era = this.vivo, dietro = c.trafitto(p.clone().addScaledVector(dir, 0.9), dir.clone().negate()), esce = !!dietro && dietro.o === o;
+    if (S0.pieno && buchi) {
+      const r = F.foro * (testa ? 1.6 : 1.3); this.vena(c.foro(o, p, dir.clone().negate(), 0.016 * s + F.foro * 1.6, t) ?? (() => null), r * 0.62);
+      if (esce && F.palle === 1) { const q = dietro!.p; this.vena(c.foro(o, q, dir, 0.03 * s + F.foro * 3, t) ?? (() => null), r * 1.05); S0.schizza(q, F.sfascia ? 90 : 42, t.sangue, { dir, v: F.sfascia ? 8 : 5.5, su: 0.7, r: 0.02, apri: 0.45 }); S0.brandelli(q, F.sfascia ? 9 : 3, t.carne, t.osso, { v: 3.6, r: 0.026 }); c.tinge(o, q, 0.13 * s, t.sangue); }
+    }
+    if (S0.pieno) { S0.schizza(p, 12, t.sangue, { dir: dir.clone().negate(), v: 2.6, su: 0.6, r: 0.014, apri: 0.6 }); c.tinge(o, p, 0.075 * s, t.sangue); }
+    const v0 = dir.clone(); if (c.floscio) c.urta(o, p, v0.multiplyScalar(F.spinta * 2.4)); if (testa && Math.random() < 0.5) this.g.fx.schegge(p, 5, t.osso, { v: 3.5, dir, s: 0.03 });
+    const z = ZONA(o), f = dannoSparo(id, dist, testa) * (testa ? 0.8 : 0.6) * (this.grosso ? 1.4 : 1); this.falla = c.attaccato(o) ? () => ({ p: c.posto(o), d: dir }) : null; this.tFalla = 5;
+    if (!era) { if (S0.pieno) { this.ferite[z] += F.sfascia ? 0.22 : 0.1; if (z !== 'busto' && this.ferite[z] > 1.4 && F.sfascia) this.amputa(testa ? 2 : o, dir, 5, testa); } return esce; }
+    if (!this.colpibile) return esce; this.subisci(f, dir, { vola: F.sfascia && f > 90 && !this.grosso && Math.random() < 0.5 ? 2.6 : 0, su: 0.9, osso: o, punto: p, cade: Math.min(3.6, F.spinta * 0.9 + 0.5), piega: true });
+    if (S0.pieno && F.sfascia && z !== 'busto' && c.attaccato(o)) { this.ferite[z] += F.palle > 1 ? 0.16 * Math.max(0, 1 - dist / 5) : 0.6; if (this.ferite[z] >= 1) this.amputa(testa ? 2 : o, dir, 5.5, testa); }
+    if (!this.vivo && c.floscio && era) c.urta(o, p, dir.clone().multiplyScalar(F.spinta * 5)); return esce;
+  }
+  /** Porta la mano dove gli esce il sangue, se in quel momento non sta menando. */
+  private tappa() {
+    if (this.tFalla <= 0 || !this.falla || this.corpo.floscio || ['prepara', 'colpisce', 'mossa', 'rialza'].includes(this.stato) || this.striscia) return; const q = this.falla(); if (!q) return; const c = this.corpo, y = q.p.y - this.pos.y; if (y < 0.45 * c.t.s) return;
+    const D = new T.Vector3(Math.cos(this.yaw), 0, -S(this.yaw)), F = new T.Vector3(S(this.yaw), 0, Math.cos(this.yaw)), l = q.p.clone().sub(this.pos).dot(D); let br: 3 | 6 = l > 0 ? 6 : 3; if (this.fuori(br === 3 ? 'L' : 'R')) br = br === 3 ? 6 : 3; if (this.fuori(br === 3 ? 'L' : 'R')) return;
+    c.raggiungi(br, q.p.clone().addScaledVector(F, 0.13 * c.t.s), D.multiplyScalar(br === 3 ? 0.7 : -0.7).addScaledVector(F, 0.2).add(new T.Vector3(0, -1, 0)));
+  }
   private crolla(vel: T.Vector3, su: number) { if (this.corpo.floscio || (this.preso && this.vivo)) return; this.preso = null; this.corpo.affloscia(vel, su); this.lancioVel.copy(vel); this.caps.setEnabled(false); this.passa(this.vivo ? 'terra' : 'ko'); this.urtoT = 0.3; }
   private sanguina(dt: number) {
     if (this.perde <= 0 || dt <= 0) return; const c = this.corpo, t = this.tinta, S0 = this.g.sangue, corre = this.stato === 'ko' ? 0 : 1; if (this.vivo) this.sofferto(this.max * this.perde * (this.grosso ? 0.2 : 0.4) * dt * (this.ostile ? 1 : 0.5)); this.perde *= Math.exp(-0.09 * dt);
@@ -102,15 +137,15 @@ export class Nemico {
   }
 
   // ---------- prendere botte ----------
-  subisci(danno: number, dir: T.Vector3, o: { vola: number; su?: number; osso?: number; taglia?: boolean; forte?: boolean; punto?: T.Vector3; spinta?: number; piega?: boolean }) {
+  subisci(danno: number, dir: T.Vector3, o: { vola: number; su?: number; osso?: number; taglia?: boolean; forte?: boolean; punto?: T.Vector3; spinta?: number; piega?: boolean; /** a che velocità cade se ci resta secco */ cade?: number }) {
     if (!this.colpibile) return false; if (o.piega && this.grinta > 0 && !this.corpo.floscio) o = { ...o, vola: 0 }; const osso = o.osso != null && this.corpo.attaccato(o.osso) ? o.osso : [1, 1, 0, 2, 4, 7, 9, 12].filter((x) => this.corpo.attaccato(x))[(Math.random() * 6) | 0] ?? 1; if (ZONA(osso) === 'testa') danno *= 1.25; else if (osso > 2) danno *= 0.85; if (this.chi) this.g.offeso(this);
     if (this.corpo.floscio && !o.vola) danno *= 0.5; if (this.corpo.floscio && o.vola < 4) danno *= 0.5;
     this.vita = Math.max(0, this.vita - danno); this.botte++; if (this.t0 - this.ultima > 1.6) this.fila = 0; this.ultima = this.t0; this.fila++; this.liberaPreda();
     const locale = dir.clone().applyAxisAngle(new T.Vector3(0, 1, 0), -this.corpo.radice.rotation.y);
     if (this.preso && this.vivo) { this.corpo.colpo(locale.z * 7, (Math.random() - 0.5) * 9, -locale.x * 6); if (osso > 1) this.corpo.colpoOsso(osso, locale.z * -13, (Math.random() - 0.5) * 6, locale.x * 9); suono.gemito({ fantasma: 420, ladro: 150, bigfoot: 80, alieno: 520, diavolo: 95, gente: this.voceF }[this.specie]); }
     else if (o.vola > 0 || !this.vivo || this.corpo.floscio) { this.preso = null;
-      const v = Math.max(o.vola, this.vivo ? 0 : 5.5); const vel = dir.clone().setY(0).normalize().multiplyScalar(v); const era = this.corpo.floscio;
-      this.corpo.affloscia(vel, o.su ?? 2.2 + v * 0.17, osso); this.lancioVel.copy(vel);
+      const v = Math.max(o.vola, this.vivo ? 0 : o.cade ?? 5.5); const vel = dir.clone().setY(0).normalize().multiplyScalar(v); const era = this.corpo.floscio;
+      this.corpo.affloscia(vel, o.cade != null && !o.vola ? 0.15 : o.su ?? 2.2 + v * 0.17, osso); this.lancioVel.copy(vel);
       this.caps.setEnabled(false); this.passa(this.vivo ? 'terra' : 'ko'); if (!this.vivo && !(era && this.morte)) { this.morte = true; this.g.morto(this); }
       this.urtoT = 0;
     } else {
@@ -133,7 +168,7 @@ export class Nemico {
     this.corpo.radice.visible = this.opaco > 0.02; if (this.brucia > 0 && this.vivo) { this.brucia -= dt; if (Math.random() < dt * 26) this.g.fx.schegge(this.centro(), 1, 0xff7a1a, { luce: true, v: 0.8, g: -3, s: 0.05, sparsi: 0.35, vita: 0.6 }); this.sofferto(7 * dt); }
     if (this.lento > 0) { this.lento -= dt; dt *= 0.5; }
     this.t += dt; this.fase += dt; this.t0 += dt; const c = this.corpo;
-    this.grinta = Math.max(0, this.grinta - dt); this.sanguina(dt); if (c.floscio) return this.aTerra(dt); if (this.preso) return this.tenuto(dt); if (this.stato === 'ko') return;
+    this.grinta = Math.max(0, this.grinta - dt); this.sanguina(dt); this.circola(dt); if (c.floscio) return this.aTerra(dt); if (this.preso) return this.tenuto(dt); if (this.stato === 'ko') return;
     const io = this.g.io, ver = new T.Vector3().subVectors(io, this.pos).setY(0), dist = ver.length(); ver.normalize();
     v3(this.caps.translation(), this.pos); this.pos.y = Math.max(0, this.pos.y - 0.8 * c.t.s - 0.001);
     for (const [m, a] of this.attesa) this.attesa.set(m, a - dt); this.pausa -= dt;
@@ -173,13 +208,13 @@ export class Nemico {
       case 'rialza': posa = this.t < 0.45 ? { petto: [0.9, 0, 0], testa: [-0.4, 0, 0], coL: [-1.3, 0, 0], stL: [1.8, 0, 0], coR: [-0.3, 0, 0], stR: [1.4, 0, 0], brL: [-0.8, 0, 0.3], brR: [-0.8, 0, -0.3], giu: 0.34 } : this.riposo(); k = 9; this.invulnerabile = this.t < 0.6; if (this.t > 0.95) { this.invulnerabile = false; this.pausa = 0.1; this.passa('insegue'); } break;
       case 'mossa': [posa, k, gira] = this.faiMossa(dt, ver, dist, voglio); break;
     }
-    const zop = this.zoppo; if (this.striscia) { voglio.multiplyScalar(this.stato === 'colpisce' ? 0.25 : 0.27); posa = this.strisciando(); k = Math.min(k, 14); gira *= 0.45; } else { if (zop > 0.25) voglio.multiplyScalar(1 - 0.6 * zop); this.acciacchi(posa); }
+    const zop = this.zoppo; if (this.striscia) { voglio.multiplyScalar(this.stato === 'colpisce' ? 0.25 : 0.27); posa = this.strisciando(); k = Math.min(k, 14); gira *= 0.45; } else { if (zop > 0.25) voglio.multiplyScalar(1 - 0.6 * zop); if (this.sangue) voglio.multiplyScalar(Math.max(0.35, 1 - (1 - this.pieno) * 1.5)); this.acciacchi(posa); }
     // movimento: accelera e frena, non scatta
     const inerzia = 1 - Math.exp(-(this.stato === 'mossa' ? 7 : 6) * dt); this.vel.lerp(voglio, inerzia); const vy = Math.min(0, this.caps.linvel().y); this.caps.setLinvel({ x: this.vel.x, y: vy, z: this.vel.z }, true);
     const yv = Math.atan2(volto.x, volto.z); let dy = ((yv - this.yaw + PI) % (2 * PI)) - PI; if (dy < -PI) dy += 2 * PI; this.yaw += dy * (1 - Math.exp(-gira * dt));
     c.radice.position.copy(this.pos); if (this.specie === 'fantasma') c.radice.position.y += 0.1 + 0.05 * S(this.fase * 2.2); c.radice.rotation.y = this.yaw;
     if (this.tremito > 0) { this.tremito -= dt; c.radice.position.x += (Math.random() - 0.5) * 0.04; }
-    c.verso(posa, dt, k); c.anima(dt); if (this.specie === 'fantasma') c.mat.opacity = this.opaco * 0.94; else if (this.opaco < 1) c.radice.scale.setScalar(Math.max(0.01, this.opaco)); else c.radice.scale.setScalar(1);
+    c.verso(posa, dt, k); c.anima(dt); this.tappa(); if (this.specie === 'fantasma') c.mat.opacity = this.opaco * 0.94; else if (this.opaco < 1) c.radice.scale.setScalar(Math.max(0.01, this.opaco)); else c.radice.scale.setScalar(1);
     c.mat.emissiveIntensity = (this.specie === 'fantasma' ? 0.42 : 0.3) * (1 + this.molla * 1.5); this.molla *= Math.exp(-4 * dt);
   }
   private get zoppo() { return this.specie === 'fantasma' ? 0 : Math.min(1, Math.max(this.ferite.gambaL, this.ferite.gambaR)); }
@@ -295,7 +330,7 @@ export class Nemico {
     this.acciacchi(p); c.radice.position.set(this.pos.x, q.su ?? 0, this.pos.z); c.radice.rotation.y = this.yaw; c.radice.scale.setScalar(1); c.verso(p, dt, q.k); c.anima(dt); this.t = 0;
   }
   private aTerra(dt: number) {
-    const c = this.corpo; c.limiti(dt); c.segui(); const p = c.centro(), v = c.velocita(), sp = v.length(); this.urtoT -= dt;
+    const c = this.corpo; c.limiti(dt); c.muscoli(dt, this.vivo, Math.min(1, this.perde * 12 + (1 - this.vita / this.max) * 0.6)); c.segui(); const p = c.centro(), v = c.velocita(), sp = v.length(); this.urtoT -= dt;
     // mobili sulla traiettoria: si sfasciano addosso a lui
     if (sp > 4.2) for (const x of [...this.g.casa.cose]) {
       if (x.def.fermo ? sp < 7 || (x.nome !== 'porta' && x.nome !== 'finestra') : x.def.rompi > 90 || x.sostanza) continue;

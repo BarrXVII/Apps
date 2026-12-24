@@ -12,7 +12,7 @@ export async function avviaFisica() { await R.init(); }
 export function nuovoMondo() {
   mondo?.free();
   mondo = new R.World({ x: 0, y: G, z: 0 });
-  mondo.numSolverIterations = 6;
+  mondo.numSolverIterations = 8;
 }
 /** Passo legato al tempo del gioco: al rallentatore i passi si accorciano e il moto resta liscio. */
 export function passo(dt: number) {

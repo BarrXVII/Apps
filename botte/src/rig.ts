@@ -128,7 +128,7 @@ export class Corpo {
   // ---------- bambola di pezza ----------
   affloscia(vel: T.Vector3, su: number, colpito = 1) {
     if (this.floscio) return this.spingi(vel, su, colpito);
-    this.radice.updateMatrixWorld(true); this.floscio = true;
+    this.radice.updateMatrixWorld(true); this.floscio = true; this.tono = 0.7; this.tonoG = -1;
     this.pezzi.forEach((p, i) => { if (!this.tagliati.has(p.o)) this.ragazzi[i] = this.solido(p, vel, su); });
     for (const p of this.pezzi) if (!this.tagliati.has(p.o)) this.lega(p);
     this.spingi(vel, su, colpito);
@@ -233,6 +233,36 @@ export class Corpo {
   }
   centro(v = new T.Vector3()) { return this.floscio ? v3(this.ragazzi[1]!.translation(), v) : this.puntoOsso('petto', v); }
   velocita(v = new T.Vector3()) { return this.floscio ? v3(this.ragazzi[1]!.linvel(), v) : v.set(0, 0, 0); }
+  /** Dove passa un proiettile: il primo pezzo che incontra, col punto d'ingresso. `lasco`: tolleranza in metri. */
+  trafitto(da: T.Vector3, dir: T.Vector3, lasco = 0.012): { o: number; p: T.Vector3; l: number } | null {
+    let m: { o: number; p: T.Vector3; l: number } | null = null; const c = new T.Vector3(), a = new T.Vector3(), w = new T.Vector3(), k = this.t.s;
+    for (const p of this.pezzi) { if (this.via.has(p.o)) continue; const b = this.ossa[p.o]; b.localToWorld(c.copy(p.c)); a.set(0, 1, 0).transformDirection(b.matrixWorld); const box = p.forma === 'box', r = (box ? p.r * 0.95 : p.r) + (p.o === 2 ? 0.02 * k : 0) + lasco, h = p.forma === 'ball' ? 0 : box ? Math.max(0, p.h - p.r * 0.35) : p.h;
+      w.copy(da).sub(c); const B = dir.dot(a), D = dir.dot(w), E = a.dot(w), den = 1 - B * B; let u = den > 1e-4 ? (E - B * D) / den : 0; u = Math.max(-h, Math.min(h, u)); const l = B * u - D; if (l < 0.05) continue;
+      const d2 = da.clone().addScaledVector(dir, l).sub(c.addScaledVector(a, u)).lengthSq(); if (d2 > r * r) continue; const in0 = l - Math.sqrt(r * r - d2); if (!m || in0 < m.l) m = { o: p.o, p: da.clone().addScaledVector(dir, Math.max(0.05, in0)), l: Math.max(0.05, in0) }; }
+    return m;
+  }
+  /** Buco di proiettile: resta attaccato alla pelle. Restituisce da dove e verso dove spruzza. */
+  foro(o: number, p: T.Vector3, fuori: T.Vector3, r: number, t: Tinta): () => { p: T.Vector3; d: T.Vector3 } | null {
+    const b = this.ossa[o], l = b.worldToLocal(p.clone()), d = fuori.clone().transformDirection(b.matrixWorld.clone().invert()); if (this.fori.length > 13) { const x = this.fori.shift()!; x.removeFromParent(); x.geometry.dispose(); } const g = squarcio(r, t); g.position.copy(l); g.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), d); g.scale.set(1, 1, 0.4); b.add(g); this.fori.push(g);
+    return () => (this.via.has(o) ? null : { p: b.localToWorld(l.clone()), d: d.clone().transformDirection(b.matrixWorld) });
+  }
+  private fori: T.Mesh[] = [];
+  /** Spinta su un pezzo solo, nel punto preciso: il resto del corpo la sente attraverso le giunture. */
+  urta(o: number, p: T.Vector3, imp: T.Vector3) { const b = this.ragazzi[this.idx(o)]; if (b) b.applyImpulseAtPoint(imp, p, true); }
+  /** Muscoli: 1 = teso, 0 = peso morto. Chi muore si affloscia in un attimo, chi è vivo si raggomitola e si agita. */
+  tono = 0; private tonoG = -1; private agita = 0;
+  muscoli(dt: number, vivo: boolean, dolore: number) {
+    if (!this.floscio || dt <= 0) return; this.tono = vivo ? Math.min(0.75, this.tono + dt * 0.8) : Math.max(0, this.tono - dt * 1.5); const g = Math.round(this.tono * 5) / 5;
+    if (g !== this.tonoG) { this.tonoG = g; for (const [o, j] of this.giunti) if (!this.tagliati.has(o) && this.ragazzi[this.idx(o)] && this.ragazzi[this.idx(PADRE[o])] && j.isValid()) if (o === 4 || o === 7 || o === 10 || o === 12) (j as R.RevoluteImpulseJoint).configureMotorPosition(o < 9 ? -0.9 * g - 0.15 : 0.7 * g + 0.12, 70 * g, 2.5 + 9 * g); }
+    if (this.tono > 0.05) for (const p of this.pezzi) { if (!PIEGA[p.o] || this.tagliati.has(p.o)) continue; const A = this.ragazzi[this.idx(PADRE[p.o])], B = this.ragazzi[this.idx(p.o)]; if (!A || !B || B.isSleeping()) continue; const w = B.angvel(), wa = A.angvel(), f = 1 - Math.exp(-5 * this.tono * dt); B.setAngvel({ x: w.x + (wa.x - w.x) * f, y: w.y + (wa.y - w.y) * f, z: w.z + (wa.z - w.z) * f }, true); }
+    if (vivo && dolore > 0.2 && (this.agita -= dt) <= 0) { this.agita = 0.25 + caso() * 0.5; const l = this.pezzi.filter((p) => p.o > 2 && !this.tagliati.has(p.o)); const p = l[(caso() * l.length) | 0], b = p && this.ragazzi[this.idx(p.o)]; if (b) b.applyTorqueImpulse({ x: (caso() - 0.5) * b.mass() * 0.5 * dolore, y: (caso() - 0.5) * b.mass() * 0.3 * dolore, z: (caso() - 0.5) * b.mass() * 0.5 * dolore }, true); }
+  }
+  /** Porta la fine di un braccio (3, 6) o di una gamba (9, 11) in un punto, con gomito o ginocchio verso `polo`. */
+  raggiungi(o: number, dove: T.Vector3, polo: T.Vector3) {
+    const A = this.ossa[o], B = this.ossa[o + 1], b0 = this.bind[o], b1 = this.bind[o + 1], u1 = b1.clone().sub(b0), u2 = o < 9 ? this.bind[o + 2].clone().sub(b1) : new T.Vector3(0, 0.085 * this.t.s - b1.y, 0), l1 = u1.length(), l2 = u2.length(), S = A.getWorldPosition(new T.Vector3());
+    const d = dove.clone().sub(S), L = Math.max(0.12, Math.min(d.length(), (l1 + l2) * 0.995)); d.normalize(); const po = polo.clone().addScaledVector(d, -polo.dot(d)).normalize(), x = Math.max(-l1, Math.min(l1, (l1 * l1 - l2 * l2 + L * L) / (2 * L))), E1 = d.clone().multiplyScalar(x).addScaledVector(po, Math.sqrt(Math.max(0, l1 * l1 - x * x))), E2 = d.clone().multiplyScalar(L).sub(E1).normalize(); E1.normalize();
+    const w = new T.Quaternion(); for (const [os, u, v] of [[A, u1, E1], [B, u2, E2]] as const) { os.parent!.getWorldQuaternion(w).invert(); os.quaternion.setFromUnitVectors(u.clone().normalize(), v.clone().applyQuaternion(w)); os.updateMatrixWorld(true); }
+  }
   corpi() { return this.ragazzi.filter((b, i): b is R.RigidBody => !!b && !this.tagliati.has(this.pezzi[i].o)); }
   spegni(tutto = false) { this.ragazzi.forEach((b, i) => { if (b && (tutto || !this.tagliati.has(this.pezzi[i].o))) { mondo.removeRigidBody(b); this.ragazzi[i] = undefined; this.giunti.delete(this.pezzi[i].o); } }); this.floscio = false; }
   /** Da terra a in piedi: riparte dalla posa in cui è caduto e si raddrizza. */

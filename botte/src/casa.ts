@@ -1,3 +1,4 @@
+import type { IdFerro } from './ferri';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { R, mondo, strato, CASA, MOBILE, PEZZO, IO, NEMICO, BAMBOLA, FORI, TUTTO, v3, q4 } from './fisica';
@@ -16,7 +17,7 @@ export interface Def { nome: string; massa: number; rompi: number; euro: number;
 export interface Cosa {
   nome: string; corpo: R.RigidBody; vista: T.Group; def: Def; massa: number; euro: number;
   vel: T.Vector3; dim: T.Vector3; viva: boolean; luce?: T.PointLight;
-  lanciata: number; daMe: boolean; presa: boolean; sostanza?: IdSostanza; alone?: T.Sprite; nata: number; posto?: PezzoCasa; /** banconote */ valore?: number;
+  lanciata: number; daMe: boolean; presa: boolean; sostanza?: IdSostanza; alone?: T.Sprite; nata: number; posto?: PezzoCasa; /** banconote */ valore?: number; /** scatola di munizioni */ colpi?: IdFerro;
 }
 interface Pezzo { corpo: R.RigidBody; vista: T.Mesh; vita: number }
 
@@ -239,6 +240,13 @@ m.fac1 = tinto(0xf0d8ac); m.fac2 = tinto(0xe89a78); m.fac3 = tinto(0xe8cc7a); m.
   disarma(t: Casa['trappole'][number]) { this.gruppo.remove(t.vista); const i = this.trappole.indexOf(t); if (i >= 0) this.trappole.splice(i, 1); }
 
   soldi(n: number, x: number, y: number, z: number) { const c = this.crea(SOLDI, x, y, z, caso() * 6); c.valore = n; c.corpo.setLinvel({ x: g(1.6), y: 2.6, z: g(1.6) }, true); const s = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xa8f08a, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 })); s.scale.setScalar(0.5); this.gruppo.add(s); c.alone = s; return c; }
+  lascia(id: IdFerro, x: number, y: number, z: number, cosa = false) { const c = this.crea(DEF[cosa ? id : 'munizioni'], x, y, z, caso() * 6); if (!cosa) c.colpi = id; c.corpo.setLinvel({ x: g(1.4), y: 2.6, z: g(1.4) }, true); const s = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: cosa ? 0xffa040 : 0xff6a4a, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 })); s.scale.setScalar(0.55); this.gruppo.add(s); c.alone = s; return c; }
+  /** Buco di proiettile in un muro o in un mobile fermo: cratere scuro con le crepe attorno. */
+  private buchi: T.InstancedMesh | null = null; private nBuchi = 0;
+  foro(p: T.Vector3, n: T.Vector3, r: number) {
+    if (!this.buchi) { const v: number[] = [], c: number[] = [], k = [new T.Color(0x080504), new T.Color(0x2a1c14), new T.Color(0x8a745c)], N = 9, pt = (i: number, q: number) => { const a = (i / N) * 6.2832, j = 1 + 0.35 * Math.sin(i * 12.9 + q * 4); return [Math.cos(a) * q * j, Math.sin(a) * q * j, 0]; }, t = (a: number[], b: number[], d: number[], x: T.Color, y: T.Color) => { v.push(...a, ...b, ...d); c.push(x.r, x.g, x.b, y.r, y.g, y.b, y.r, y.g, y.b); }; for (let i = 0; i < N; i++) { t([0, 0, 0], pt(i, 0.45), pt((i + 1) % N, 0.45), k[0], k[0]); t(pt(i, 0.45), pt(i, 1), pt((i + 1) % N, 1), k[1], k[2]); t(pt(i, 0.45), pt((i + 1) % N, 1), pt((i + 1) % N, 0.45), k[1], k[1]); } const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(v, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(c, 3)); ge.computeVertexNormals(); this.buchi = new T.InstancedMesh(ge, new T.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3 }), 90); this.buchi.count = 0; this.buchi.frustumCulled = false; this.gruppo.add(this.buchi); }
+    const o = new T.Object3D(); o.position.copy(p).addScaledVector(n, 0.012); o.lookAt(o.position.clone().add(n)); o.rotateZ(caso() * 6); o.scale.setScalar(r); o.updateMatrix(); this.buchi.setMatrixAt(this.nBuchi++ % 90, o.matrix); this.buchi.count = Math.min(90, this.nBuchi); this.buchi.instanceMatrix.needsUpdate = true;
+  }
   posa(id: IdSostanza, x: number, y: number, z: number) {
     const c = this.crea(OGGETTI[id], x, y, z, caso() * 6); c.sostanza = id;
     const s = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xffd98a, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 }));
@@ -405,6 +413,11 @@ const attrezzi: Record<string, Def> = {
   padella: { nome: 'padella', massa: 2.2, rompi: 99, euro: 0, parti: [{ s: [0.34, 0.05, 0.3], p: [0, 0.03, 0], m: 'nero', tondo: true }, { s: [0.04, 0.03, 0.26], p: [0, 0.045, 0.27], m: 'legno' }] },
   braccio: { nome: 'braccio', massa: 2.2, rompi: 99, euro: 0, parti: [{ s: [0.09, 0.09, 0.3], p: [0, 0.05, -0.16], m: 'rossovivo', tondo: false }, { s: [0.07, 0.07, 0.28], p: [0, 0.05, 0.13], m: 'crosta' }, { s: [0.08, 0.04, 0.13], p: [0, 0.05, 0.33], m: 'crosta' }] },
   mannaia: { nome: 'mannaia', massa: 1.3, rompi: 99, euro: 0, parti: [{ s: [0.035, 0.035, 0.17], p: [0, 0.02, -0.14], m: 'legno' }, { s: [0.13, 0.012, 0.24], p: [0.04, 0.02, 0.06], m: 'metallo' }] },
+  pistola: { nome: 'pistola', massa: 1, rompi: 99, euro: 0, parti: [{ s: [0.03, 0.035, 0.18], p: [0, 0.03, 0], m: 'metallo' }, { s: [0.028, 0.035, 0.1], p: [0.04, 0.025, -0.06], r: [0, 1.4, 0], m: 'nero' }] },
+  revolver: { nome: 'revolver', massa: 1.2, rompi: 99, euro: 0, parti: [{ s: [0.025, 0.025, 0.2], p: [0, 0.03, 0.05], m: 'metallo' }, { s: [0.05, 0.05, 0.05], p: [0, 0.03, -0.05], m: 'metallo' }, { s: [0.03, 0.03, 0.1], p: [0.04, 0.025, -0.1], r: [0, 1.3, 0], m: 'legno' }] },
+  mitraglietta: { nome: 'mitraglietta', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.04, 0.05, 0.28], p: [0, 0.03, 0], m: 'nero' }, { s: [0.17, 0.03, 0.03], p: [0.09, 0.025, -0.03], m: 'metallo' }] },
+  canne: { nome: 'canne', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.05, 0.035, 0.34], p: [0, 0.03, 0.05], m: 'nero' }, { s: [0.05, 0.03, 0.12], p: [0, 0.02, 0], m: 'legno' }, { s: [0.035, 0.035, 0.14], p: [0.04, 0.025, -0.16], r: [0, 1.1, 0], m: 'legno' }] },
+  munizioni: { nome: 'munizioni', massa: 0.9, rompi: 99, euro: 0, parti: [{ s: [0.16, 0.08, 0.1], p: [0, 0.04, 0], m: 'rossovivo' }, { s: [0.162, 0.03, 0.102], p: [0, 0.05, 0], m: 'oro' }] },
   mazza: { nome: 'mazza', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.04, 0.5, 0.05], p: [0, 0.25, 0], m: 'chiaro', tondo: true }, { s: [0.075, 0.36, 0.055], p: [0, 0.62, 0], m: 'chiaro', tondo: true }] },
 };
 /** Tutto quello che si può mettere, comprare o tirare, per nome. */
