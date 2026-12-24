@@ -12,6 +12,8 @@ export function leggi(p, prima) {
   const giu = [8, 12, 16, 20].map(t => dist(p[t], p[0]) < S * 1.22);
   const pz = dist(p[4], p[8]) / S;
   if (su[0] && su[1] && !su[2] && !su[3] && dist(p[8], p[12]) < S * 0.55 && pz > 0.5) return 'due';
+  if (su[0] && !su[1] && !su[2] && su[3]) return 'corna';
+  if (su[0] && su[1] && su[2] && !su[3] && pz > 0.5) return 'tre';
   if (pz < (prima === 'pizzico' ? 0.48 : 0.3) && (prima === 'pizzico' || dist(p[8], p[0]) > S * 1.12)) return 'pizzico';
   if (su.every(Boolean) && pz > 0.55) return 'palmo';
   if (giu.every(Boolean)) return 'pugno';
@@ -23,8 +25,8 @@ export function leggi(p, prima) {
 export function posa(nome) {
   const P = new Array(21); P[0] = [0, 0, 0];
   const base = [[-0.026, 0.088, 0], [-0.004, 0.092, 0.003], [0.017, 0.086, 0.001], [0.036, 0.074, -0.004]], L = [[0.042, 0.026, 0.021], [0.046, 0.029, 0.022], [0.042, 0.027, 0.022], [0.033, 0.021, 0.02]];
-  const C = { punta: [0.08, 1.5, 1.6, 1.6], due: [0.05, 0.08, 1.6, 1.65], palmo: [0.05, 0.03, 0.05, 0.08], pugno: [1.6, 1.65, 1.65, 1.6], pizzico: [0.78, 0.95, 1.1, 1.2] }[nome];
-  const ap = { palmo: 0.13, due: 0.0 }[nome] ?? 0.04;
+  const C = { punta: [0.08, 1.5, 1.6, 1.6], due: [0.05, 0.08, 1.6, 1.65], corna: [0.08, 1.6, 1.6, 0.08], tre: [0.06, 0.05, 0.08, 1.65], palmo: [0.05, 0.03, 0.05, 0.08], pugno: [1.6, 1.65, 1.65, 1.6], pizzico: [0.78, 0.95, 1.1, 1.2] }[nome];
+  const ap = { palmo: 0.13, due: 0.0, tre: 0.1, corna: 0.09 }[nome] ?? 0.04;
   for (let f = 0; f < 4; f++) {
     let q = base[f], a = 0; P[5 + f * 4] = q; const s = (f - 1.4) * ap + (nome === 'due' ? [0.07, -0.05, 0, 0][f] : 0);
     for (let k = 0; k < 3; k++) { a += C[f] * (k ? 0.95 : 0.85); q = [q[0] + Math.sin(s) * L[f][k] * Math.cos(a), q[1] + Math.cos(a) * L[f][k], q[2] - Math.sin(a) * L[f][k]]; P[6 + f * 4 + k] = q; }
@@ -38,7 +40,7 @@ export function posa(nome) {
 }
 
 export class Mani {
-  constructor() { this.vis = false; this.punto = { x: 0, y: 0 }; this.p = posa('punta'); this.segno = null; this.grezzo = null; this.da = 0; this.persa = 1e9; this.attiva = false; this.finto = null; }
+  constructor() { this.vis = false; this.punto = { x: 0, y: 0 }; this.p = posa('punta'); this.segno = null; this.grezzo = null; this.da = 0; this.persa = 1e9; this.attiva = false; this.finto = null; this.serve = true; }
 
   async accendi(avviso) {
     const f = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
@@ -68,6 +70,7 @@ export class Mani {
     }
     if (!this.attiva) { this.vis = false; this.segno = null; return; }
     const v = this.video;
+    if (!this.serve) { this.vis = false; this.segno = this.grezzo = null; this.im = null; return; }
     if (v.currentTime !== this.ultimo && v.readyState >= 2) {
       this.ultimo = v.currentTime;
       const r = this.lm.detectForVideo(v, ora);

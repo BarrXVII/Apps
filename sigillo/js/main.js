@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { alt, base, creaTerra, comuni, fossi, MAXF, RUMORE } from './terra.js';
+import { alt, base, creaTerra, comuni, fossi, MAXF, RUMORE, fiumeZ } from './terra.js';
 import { Oggetti, pinete, uCaldo } from './oggetti.js';
 import { Fumo } from './fumo.js';
 import { Mani } from './mani.js';
 import { Eroe, ManoFP, icona } from './eroe.js';
 import { Suono } from './suono.js';
+import { Gente } from './gente.js';
+import { creaPoteri, Saette } from './poteri.js';
 
 /* ---------- valori da ritoccare ---------- */
+const CONFINE = 118;     // metri di mondo dal centro
 const TIENI = 0.42;      // secondi in cui il segno va tenuto fermo prima che parta
 const CARICA = 2.6;      // secondi per fondere blu e rosso
 const GITTATA = 78;      // metri scavati dal Viola
@@ -21,13 +24,19 @@ const canvas = $('gioco'), ren = new THREE.WebGLRenderer({ canvas, antialias: fa
 let dpr = Math.min(devicePixelRatio || 1, tocco ? 1.6 : 1.75);
 ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFShadowMap; ren.autoClear = false;
 const cam = new THREE.PerspectiveCamera(62, 1, 0.05, 900); cam.rotation.order = 'YXZ';
-const mondo = new THREE.Scene(); mondo.fog = new THREE.Fog(new THREE.Color(0.4, 0.55, 0.76), 32, 210);
-const luci = s => { const sole = new THREE.DirectionalLight(0xfff0d2, 3.1); s.add(sole, sole.target, new THREE.HemisphereLight(0xa8c4ff, 0x4a6a3a, 1.75)); return sole; };
-const sole = luci(mondo); sole.castShadow = true; sole.shadow.mapSize.setScalar(tocco ? 1536 : 2048); Object.assign(sole.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 140 }); sole.shadow.bias = -0.0006; sole.shadow.normalBias = 0.05;
-const terra = creaTerra(mondo, tocco ? 24000 : 46000); pinete(mondo, 900);
-const suono = new Suono(), fumo = new Fumo(mondo), ogg = new Oggetti(mondo, fumo, suono, tocco ? 130 : 260), mani = new Mani(), eroe = new Eroe();
+const mondo = new THREE.Scene(); mondo.fog = new THREE.Fog(new THREE.Color(0.4, 0.55, 0.76), 45, 260);
+const sole = new THREE.DirectionalLight(0xfff0d2, 3.1), volta = new THREE.HemisphereLight(0xa8c4ff, 0x4a6a3a, 1.75); mondo.add(sole, sole.target, volta); sole.castShadow = true; sole.shadow.mapSize.setScalar(tocco ? 1536 : 2048); Object.assign(sole.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 140 }); sole.shadow.bias = -0.0006; sole.shadow.normalBias = 0.05;
+const terra = creaTerra(mondo, tocco ? 24000 : 46000, tocco ? 270 : 380); pinete(mondo, tocco ? 900 : 1500); Oggetti.prototype.leggero = tocco;
+const suono = new Suono(), fumo = new Fumo(mondo), ogg = new Oggetti(mondo, fumo, suono, tocco ? 130 : 260), mani = new Mani(), eroe = new Eroe(), gente = new Gente(mondo, ogg, fumo, suono, tocco ? 20 : 34), saette = new Saette(mondo, cam);
 mondo.add(eroe.g);
 let trauma = 0; const scuoti = x => { trauma = Math.min(1, trauma + x * forza); }; ogg.colpo = scuoti;
+
+// umori del cielo: viola, tempesta, inferno, gelo → nebbia, sole, volta, intensità
+const um = new THREE.Vector4(0, 0, 0, 0), C3 = (r, g, b) => new THREE.Color(r, g, b), GIORNO = [C3(0.4, 0.55, 0.76), C3(1, 0.87, 0.65), C3(0.39, 0.55, 1), 3.1, 1.75], UMORI = [[C3(0.2, 0.06, 0.42), C3(0.72, 0.4, 1), C3(0.62, 0.28, 1), 2.1, 1.7], [C3(0.07, 0.1, 0.17), C3(0.45, 0.62, 1), C3(0.3, 0.42, 0.75), 1, 1.05], [C3(0.32, 0.075, 0.03), C3(1, 0.38, 0.13), C3(1, 0.32, 0.2), 2.7, 1.15], [C3(0.13, 0.36, 0.48), C3(0.6, 0.9, 1), C3(0.4, 0.85, 1), 1.9, 1.6]];
+function cieloVivo(dt) {
+  const u = comuni.uUm.value; u.lerp(um, 1 - Math.exp(-dt * 3.2)); let tot = 0; const w = [u.x, u.y, u.z, u.w]; for (let i = 0; i < 4; i++) { if (w[i] < 0.003) w[i] = 0; tot += w[i]; } const g = Math.max(0, 1 - tot), n = g + tot, q = [0, 1, 2].map(k => { const c = C3(0, 0, 0); c.r = GIORNO[k].r * g; c.g = GIORNO[k].g * g; c.b = GIORNO[k].b * g; w.forEach((x, i) => { c.r += UMORI[i][k].r * x; c.g += UMORI[i][k].g * x; c.b += UMORI[i][k].b * x; }); return c.multiplyScalar(1 / n); });
+  mondo.fog.color.copy(q[0]); sole.color.copy(q[1]); volta.color.copy(q[2]); const f = comuni.uFl.value; sole.intensity = (GIORNO[3] * g + w.reduce((a, x, i) => a + x * UMORI[i][3], 0)) / n + f * 3; volta.intensity = (GIORNO[4] * g + w.reduce((a, x, i) => a + x * UMORI[i][4], 0)) / n + f * 2;
+}
 
 // sovrapposizioni attaccate alla vista: mano, scia, stella
 const davanti = new THREE.Scene(), mano = new ManoFP(); davanti.add(mano.o);
@@ -108,18 +117,30 @@ const lampo = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 20), new THREE.Sh
 const opz = { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
 const tA = new THREE.WebGLRenderTarget(4, 4, opz), tGelo = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
 const post = new THREE.ShaderMaterial({
-  depthTest: false, depthWrite: false, uniforms: { tA: { value: tA.texture }, uAsp: { value: 1 }, uT: comuni.uT, uDuo: { value: 0 }, uLampo: { value: new THREE.Vector4(1, 0.96, 0.84, 0) }, uTinta: { value: new THREE.Vector4(1, 1, 1, 0) }, uLn: { value: new THREE.Vector4() }, uAb: { value: 0 } },
+  depthTest: false, depthWrite: false, uniforms: { tA: { value: tA.texture }, uAsp: { value: 1 }, uT: comuni.uT, uDuo: { value: 0 }, uLampo: { value: new THREE.Vector4(1, 0.96, 0.84, 0) }, uTinta: { value: new THREE.Vector4(1, 1, 1, 0) }, uLn: { value: new THREE.Vector4() }, uAb: { value: 0 }, uBN: { value: 0 }, uTieni: { value: new THREE.Vector4(1, 0.7, 0.2, 1) }, uRiv: { value: 0 }, uLama: { value: 0 }, uNeg: { value: 0 }, uLinee: { value: 0 }, uOnda: { value: new THREE.Vector4(0, 0, 0, 0) }, uBande: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uDp: { value: 1 } },
   vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `varying vec2 vU;uniform sampler2D tA;uniform float uAsp,uT,uDuo,uAb;uniform vec4 uLampo,uTinta,uLn;${RUMORE}
+  fragmentShader: `varying vec2 vU;uniform sampler2D tA;uniform float uAsp,uT,uDuo,uAb,uBN,uRiv,uLama,uNeg,uLinee,uBande,uDp;uniform vec2 uPx;uniform vec4 uLampo,uTinta,uLn,uTieni,uOnda;${RUMORE}
   float an(float r,float R,float w){return smoothstep(w,0.,abs(r-R));}
-  void main(){vec2 u=vU,d=u-.5;vec3 c=uAb>.001?vec3(texture2D(tA,u+d*uAb*.03).r,texture2D(tA,u).g,texture2D(tA,u-d*uAb*.03).b):texture2D(tA,u).rgb;
+  float lu(vec2 u){vec3 c=texture2D(tA,u).rgb;return dot(c/(c+.6),vec3(.3,.55,.15));}
+  void main(){vec2 u=vU,d=u-.5;float bordo=0.;
+  if(uOnda.w>.001){vec2 q=(vU*2.-1.-uOnda.xy)*vec2(uAsp,1.);float r=length(q),k=(r-uOnda.z)/.16;float w=exp(-k*k)*uOnda.w*smoothstep(.02,.3,r);u-=normalize(q+1e-5)/vec2(uAsp,1.)*-w*.11*k;bordo=w;}
+  vec3 c=uAb>.001?vec3(texture2D(tA,u+d*uAb*.03).r,texture2D(tA,u).g,texture2D(tA,u-d*uAb*.03).b):texture2D(tA,u).rgb;
   vec3 b=max(textureLod(tA,u,3.).rgb-.95,0.)*.3+max(textureLod(tA,u,4.5).rgb-.8,0.)*.4+max(textureLod(tA,u,6.).rgb-.7,0.)*.35;c+=min(b,vec3(1.6));
   float l=dot(c,vec3(.3,.55,.15));c=mix(c,(c*.45+l*.35)*uTinta.rgb,uTinta.a);
   c*=1.12;c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));c=mix(vec3(dot(c,vec3(.33))),c,1.1);
+  if(uBN>.001){ // tavola da fumetto in bianco e nero, resta solo il colore della magia
+   float l0=lu(u),ex=lu(u+vec2(uPx.x,0.))-lu(u-vec2(uPx.x,0.)),ey=lu(u+vec2(0.,uPx.y))-lu(u-vec2(0.,uPx.y));float e=smoothstep(.07,.2,length(vec2(ex,ey)));float g=dot(c,vec3(.32,.52,.16));
+   vec2 h=mat2(.707,-.707,.707,.707)*(gl_FragCoord.xy/uDp)/5.;float pt=length(fract(h)-.5);float to=smoothstep(.16,.62,g);float k=mix(smoothstep(.0,.12,to*.78-pt+.06),1.,smoothstep(.55,.8,to));k=mix(k,to,.35);vec3 cr=texture2D(tA,u).rgb;float br=smoothstep(1.25,1.9,max(cr.r,max(cr.g,cr.b)));k*=1.-e*.9*(1.-br);
+   vec3 n=normalize(c+.001);float sa=(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));float m=smoothstep(.93,.985,dot(n,normalize(uTieni.rgb)))*smoothstep(.3,.55,sa)*smoothstep(.72,.95,max(c.r,max(c.g,c.b)))*uTieni.a;
+   vec3 q=mix(vec3(k),c*1.15,m);q=mix(q,mix(uTieni.rgb*1.15,vec3(1.),smoothstep(2.2,5.,max(cr.r,max(cr.g,cr.b)))),br);float r=length((vU*2.-1.)*vec2(uAsp,1.));float den=step(uRiv,r)*step(.0001,uRiv)+step(uRiv,.0001);if(uLama>.001){vec2 a=uLn.xy*vec2(uAsp,1.),v=normalize(uLn.zw*vec2(uAsp,1.)-a),s=(vU*2.-1.)*vec2(uAsp,1.)-a;float dl=abs(dot(s,vec2(-v.y,v.x)));q=mix(q,vec3(1.),smoothstep(.03*uLama,.018*uLama,dl));q=mix(q,uTieni.rgb,smoothstep(.016*uLama,.006*uLama,dl));}
+   c=mix(c,q,uBN*den);c+=vec3(1.,.85,.5)*exp(-abs(r-uRiv)*14.)*step(.001,uRiv)*.9*(1.-smoothstep(1.5,2.6,uRiv));}
+  if(uNeg>.001)c=mix(c,1.-c,uNeg);
+  if(uLinee>.001){vec2 q=(vU*2.-1.)*vec2(uAsp,1.);float a=atan(q.y,q.x),r=length(q),k=floor(uT*18.);float li=smoothstep(.72,.98,vn(vec2(a*34.,k*7.)))*smoothstep(.5,1.5,r+.35*h21(vec2(floor(a*30.),k)));c=mix(c,uBN>.5?vec3(0.):vec3(1.),li*uLinee);}
+  c+=bordo*.12;
   if(uDuo>.001){vec2 p=(vU*2.-1.)*vec2(uAsp,1.);float n=fbm(p*9.);float k=step(.52,dot(c,vec3(.33,.5,.17))+(n-.5)*.5);vec3 G=vec3(.95,.8,.46),P=vec3(.23,.15,.47);vec3 q=mix(P,G,k);
    vec2 a=uLn.xy*vec2(uAsp,1.),e=uLn.zw*vec2(uAsp,1.),m=mix(a,e,.62);float r=length(p-m),t=atan(p.y-m.y,p.x-m.x)+uT*.4;float o=an(r,.86,.012)+an(r,.8,.006)+an(r,.62,.01)+an(r,.45,.006)+step(.82,r)*step(r,.85)*step(.8,fract(t*9.55));q=mix(q,mix(G,P,k),clamp(o,0.,1.));
    vec2 s=e-a;float h=abs((p.x-a.x)*s.y-(p.y-a.y)*s.x)/max(length(s),.01);q=mix(q,vec3(1.,.99,.95),exp(-h*26.));q=mix(q,vec3(1.),smoothstep(.02,.008,h));c=mix(c,q,uDuo);}
-  c=mix(c,uLampo.rgb,uLampo.a);c*=1.-dot(d,d)*.42;gl_FragColor=vec4(c,1.);}`,
+  c=mix(c,uLampo.rgb,uLampo.a);c*=1.-dot(d,d)*.42;c*=step(uBande,vU.y)*step(vU.y,1.-uBande);gl_FragColor=vec4(c,1.);}`,
 });
 const pieno = new THREE.Scene(), camP = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); m.frustumCulled = false; pieno.add(m); }
 const P = post.uniforms;
@@ -140,8 +161,9 @@ function rompi() {
 function pulisciVetri() { for (const s of schegge) { vetri.remove(s.m); s.m.children.forEach(o => o.geometry.dispose()); } schegge = []; }
 
 /* ---------- stato ---------- */
-const io = { x: 1.5, z: 13, yaw: 0, tp: 0, vuole: 0, vel: 0 }, leva = { x: 0, y: 0 }, tasti = {};
-let modo = 'libero', t = 0, tieni = 0, tenuto = null, passato = null, linea = null, ronzio = null, pausa = 0, fine = null, bottone = { viola: false }, ultimoTaglio = -9, scena = mondo, domYaw = 0, orario = 0, giocando = false, fossoN = 0;
+const io = { x: 1.5, z: 13, yaw: 0, su: 0, tp: 0, vuole: 0, vel: 0 }, leva = { x: 0, y: 0 }, tasti = {};
+let magia = 0, ritmo = 1, mirino = null, mk = 0, mv = 0, tempoMagia = 0; const miraP = V(0, 0, 0), onde = [];
+let modo = 'libero', t = 0, tieni = 0, tenuto = null, passato = null, linea = null, ronzio = null, pausa = 0, fine = null, ultimoTaglio = -9, scena = mondo, domYaw = 0, orario = 0, giocando = false, fossoN = 0;
 const riempi = new Array(MAXF).fill(0), stato = { tagli: 0, crolli: 0 }, tp = {};
 const avanti = () => V(-Math.sin(io.yaw), 0, -Math.cos(io.yaw)), destra = () => V(Math.cos(io.yaw), 0, -Math.sin(io.yaw));
 const verso = p => V(p.x, p.y, 0.5).unproject(cam).sub(cam.position).normalize();
@@ -160,10 +182,10 @@ function traccia(dt) {
 function rilascia() {
   ronzio?.ferma(); ronzio = null; const p = linea.p, a = p[0]; let b = p[p.length - 1], m = 0;
   for (const q of p) { const d = Math.hypot((q.x - a.x) * cam.aspect, q.y - a.y); if (d > m) { m = d; b = q; } }
-  if (m < TRATTO_MIN) { linea = null; dici('Linea troppo corta: tieni il pizzico e allungala'); return; }
+  if (m < TRATTO_MIN) { linea = null; dici('Linea troppo corta: allungala'); return; }
   const da = verso(a), db = verso(b), n = da.clone().cross(db).normalize(); if (n.y < 0) n.negate();
   P.uLn.value.set(a.x, a.y, b.x, b.y); P.uDuo.value = calmo ? 0 : 1; linea.via = 0.001; ultimoTaglio = orario;
-  modo = 'taglio'; t = 0; pausa = 0.17; suono.fendente(); scuoti(0.75); uCaldo.value = 2.6;
+  modo = 'taglio'; t = 0; pausa = 0.17; suono.fendente(); scuoti(0.75); uCaldo.value = 3.4; tp.scatto = false; P.uTieni.value.set(1, 0.72, 0.28, 1); P.uBN.value = 1; P.uRiv.value = 0; gente.spavento(cam.position, 70); classi();
   const q = ogg.fendi(cam.position, da, db); stato.tagli += q;
   // quadrante sul piano del taglio, appena inclinato perché si veda
   const c = da.clone().add(db).normalize(); quad.forEach((o, i) => { o.visible = true; o.position.copy(cam.position).addScaledVector(c, 11).addScaledVector(n, 0.75 + i * 0.35); o.quaternion.setFromUnitVectors(V(0, 0, 1), n.clone().addScaledVector(c, -0.16).normalize()); o.userData.q = o.quaternion.clone(); });
@@ -172,11 +194,11 @@ function rilascia() {
 }
 
 /* --- Viola --- */
-function carica() { if (modo !== 'libero') return; modo = 'viola'; t = 0; fine = null; tp.fuso = 0; io.vuole = 1; eroe.posa = 'alza'; eroe.spada.visible = true; suono.sfera(520); suono.sfera(300); ronzio = suono.tenuto([55, 82.6, 110], 'sawtooth'); dici(bottone.viola ? 'Tieni premuto: blu e rosso si fondono…' : 'Tieni la mano aperta: blu e rosso si fondono…'); }
+function carica() { if (modo !== 'libero') return; modo = 'viola'; t = 0; fine = null; tp.fuso = 0; tp.presto = false; um.x = 1; gente.spavento(V(io.x, 0, io.z), 26); io.vuole = 1; eroe.posa = 'alza'; eroe.spada.visible = true; suono.sfera(520); suono.sfera(300); ronzio = suono.tenuto([55, 82.6, 110], 'sawtooth'); dici('Blu e rosso si fondono… intanto puoi mirare'); }
 function lancia() { if (modo !== 'viola' || fine !== null) return; if (t < CARICA) { tp.presto = true; return; } fine = 0; tp.o = viola.position.clone(); tp.boom = false; ronzio?.ferma(); ronzio = null; eroe.posa = 'lancia'; suono.lancio(); dici(''); }
 function passoViola(dt) {
   const f = avanti(), d = destra(), y = base(io.x, io.z), punta = V(io.x, y + 3.35, io.z).addScaledVector(d, 0.35).addScaledVector(f, 0.55), k = ss(0, 0.7, t);
-  P.uTinta.value.set(0.95, 0.62, 1.35, (fine === null ? ss(0.3, CARICA, t) * 0.8 : 0.8 * (1 - ss(1.6, 3.2, fine))));
+  P.uTinta.value.set(0.95, 0.62, 1.35, (fine === null ? ss(0.3, CARICA, t) * 0.25 : 0.25 * (1 - ss(1.6, 3.2, fine))));
   if (fine === null) {
     ronzio?.vol(0.1 + 0.18 * ss(0, CARICA, t), 1 + ss(0, CARICA, t) * 0.7);
     if (t < CARICA - 0.35) {
@@ -184,28 +206,30 @@ function passoViola(dt) {
       [[blu, 1], [rossa, -1]].forEach(([o, s]) => { o.visible = true; o.position.copy(punta).addScaledVector(d, Math.cos(a) * r * s).add(V(0, Math.sin(a) * r * s * 0.55, 0)).addScaledVector(f, Math.sin(a) * r * s * 0.6); o.scale.setScalar(0.2 * k * (1 + Math.sin(t * 9) * 0.05)); if (Math.random() < 0.5) fumo.scintille(o.position, 1, 0.9, s > 0 ? [0.3, 0.9, 1.8] : [1.8, 0.5, 0.15], 0.07); });
       viola.visible = false;
     } else {
-      if (!tp.fuso) { tp.fuso = 1; blu.visible = rossa.visible = false; viola.visible = true; suono.fusione(); scuoti(0.45); fumo.scintille(punta, 90, 6, [1.6, 0.8, 2], 0.13); dici(bottone.viola ? 'Pronto! Lascia per lanciarlo' : 'Pronto! Chiudi il pugno per lanciarlo'); }
+      if (!tp.fuso) { tp.fuso = 1; blu.visible = rossa.visible = false; viola.visible = true; suono.fusione(); scuoti(0.45); fumo.scintille(punta, 90, 6, [1.6, 0.8, 2], 0.13); dici(mani.attiva ? 'Pronto! Chiudi il pugno o tocca Lancia' : 'Pronto! Tocca Lancia'); }
       const c = t - CARICA + 0.35, e = 1 - Math.exp(-c * 5) * Math.cos(c * 13); viola.position.copy(punta); viola.scale.setScalar((0.5 + 0.22 * ss(0, 4, c)) * e * (1 + Math.sin(t * 6) * 0.025));
       if (Math.random() < 0.7) { const a = Math.random() * 6.28, q = V(Math.cos(a), R() * 2, Math.sin(a)).multiplyScalar(1.7), o = punta.clone().add(q); fumo.nasci(o.x, o.y, o.z, q.multiplyScalar(-1.7), [1.3, 0.5, 1.8], 0.55, 0.09, 0.02, 1, 1, 0, 0); }
       scuoti(dt * 0.5); if (tp.presto && t > CARICA + 0.25) { tp.presto = false; lancia(); }
     }
-    if (mani.attiva && !bottone.viola && !mani.finto && mani.persa > 5000 && t > 5) { fine = 99; ronzio?.ferma(); ronzio = null; fumo.scintille(viola.position, 50, 3, [1.2, 0.5, 1.7]); }
+    if (Math.random() < 0.6) { const a = Math.random() * 6.28, r = 1.5 + Math.random() * 9, x = io.x + Math.cos(a) * r, z = io.z + Math.sin(a) * r; fumo.nasci(x, base(x, z) + 0.1, z, V(R() * 0.3, 1 + Math.random() * 2.2, R() * 0.3), Math.random() < 0.5 ? [1.2, 0.45, 1.9] : [0.24, 0.16, 0.26], 2.2, 0.16, 0.05, +(Math.random() < 0.5), 1, -0.6, 0.2); }
+    if (Math.random() < dt * 5 && t > 0.8) { const a = Math.random() * 6.28, o = viola.visible ? viola.position : punta; saette.lancia(o.clone(), o.clone().add(V(Math.cos(a) * 3, R() * 3, Math.sin(a) * 3)), 0.09, 0.25, [1.3, 0.35, 2.2], 0, 0.35); }
     return;
   }
   fine += dt; const s = fine, r = 0.72 + 2.9 * ss(0.05, 0.5, s) + 0.7 * ss(0.5, 1.8, s), av = s < 0.42 ? 0 : Math.min(GITTATA, 4 + Math.pow(s - 0.42, 1.35) * 46), i = tp.i;
   const g = V(io.x, 0, io.z).addScaledVector(f, 5.5 + av); g.y = base(g.x, g.z) + r * 0.62;
   viola.position.lerpVectors(tp.o, g, ss(0, 0.42, s)); viola.scale.setScalar(r * (av >= GITTATA ? Math.max(0.001, 1 - (s - tp.arr) * 2.2) : 1));
   if (s > 0.42 && !tp.boom) {
-    tp.boom = true; const j = tp.i = fossoN++ % MAXF, o = V(io.x, 0, io.z).addScaledVector(f, 2.4); fossi.uTr.value[j].set(o.x, o.z, io.yaw + Math.PI, 5); fossi.uTd.value[j] = 0; riempi[j] = 0; scuoti(1); P.uLampo.value.set(1, 0.72, 1, 0.75 * forza); pausa = 0.09; tp.arr = 0;
+    tp.boom = true; const j = tp.i = fossoN++ % MAXF, o = V(io.x, 0, io.z).addScaledVector(f, 2.4); fossi.uTr.value[j].set(o.x, o.z, io.yaw + Math.PI, 5); fossi.uTd.value[j] = 0; riempi[j] = 0; scuoti(1); P.uLampo.value.set(1, 0.72, 1, 0); pausa = 0.18; tp.arr = 0; P.uBN.value = 1; P.uTieni.value.set(0.62, 0.22, 0.9, 1); P.uNeg.value = calmo ? 0 : 1; onda(g, 1.2); anello(g, [1.5, 0.5, 2.4], 40); gente.spavento(g, 80);
   }
   if (tp.boom) {
-    const j = tp.i, q = fossi.uTr.value[j]; if (av < GITTATA) { q.w = Math.max(5, av + 3.5); stato.crolli += ogg.travolgi(g, r); scuoti(dt * 2.6); } else if (!tp.arr) { tp.arr = s; scuoti(0.7); fumo.scintille(g, 160, 26, [1.6, 0.6, 2], 0.8); for (let k = 0; k < 20; k++) fumo.nasci(g.x + R() * 9, g.y + R() * 5, g.z + R() * 9, V(R() * 12, Math.random() * 8, R() * 12), [0.85, 0.6, 1], 2.6, 4, 12, 0, 0.8, 0, 1); }
+    const j = tp.i, q = fossi.uTr.value[j]; if (av < GITTATA) { q.w = Math.max(5, av + 3.5); stato.crolli += ogg.travolgi(g, r); gente.travolgi(g, r + 2, 12); scuoti(dt * 2.6); } else if (!tp.arr) { tp.arr = s; scuoti(0.7); fumo.scintille(g, 160, 26, [1.6, 0.6, 2], 0.8); for (let k = 0; k < 20; k++) fumo.nasci(g.x + R() * 9, g.y + R() * 5, g.z + R() * 9, V(R() * 12, Math.random() * 8, R() * 12), [0.85, 0.6, 1], 2.6, 4, 12, 0, 0.8, 0, 1); }
     fossi.uTd.value[j] = 2.9 * ss(0.42, 0.8, s); riempi[j] = ss(1.3, 3.4, s);
     const L = Math.max(0.1, Math.min(av, GITTATA)), z = V(io.x, 0, io.z).addScaledVector(f, 4.5 + L / 2); plasma.visible = s < 2.7; plasma.position.set(z.x, base(z.x, z.z) - 0.3, z.z); plasma.rotation.y = io.yaw; const w = 1 - ss(1.3, 2.7, s); plasma.scale.set(4.3 * (0.5 + w * 0.5), 3.1 * w + 0.01, L / 2 + 1); plasma.material.uniforms.uA.value = w;
     if (s < 2.5) for (let k = 0; k < 5; k++) { const l = Math.random() * av, m = Math.random() < 0.5 ? -1 : 1, o = V(io.x, 0, io.z).addScaledVector(f, 5 + l).addScaledVector(d, m * 4.4); fumo.nasci(o.x, base(o.x, o.z) + 0.6, o.z, d.clone().multiplyScalar(m * (3 + Math.random() * 5)).add(V(0, 1 + Math.random() * 2, 0)), [0.74, 0.62, 0.9], 1.6 + Math.random() * 1.6, 1.8, 7, 0, 0.6, -0.2, 1.2); if (k < 2) fumo.nasci(o.x - d.x * m * 3, base(o.x, o.z) + 0.4, o.z - d.z * m * 3, V(R() * 2, 3 + Math.random() * 5, R() * 2), [1.5, 0.6, 1.9], 1.1, 0.28, 0.03, 1, 1, 5, 0.6); if (k === 0) fumo.nasci(o.x, base(o.x, o.z) + 0.3, o.z, d.clone().multiplyScalar(m * 4).add(V(0, 5 + Math.random() * 4, 0)), [0.3, 0.17, 0.08], 1.3, 0.35, 0.25, 0, 1.6, 13, 0.2); }
   }
+  if (tp.boom) { const q = s - 0.42; if (q > 0.05) P.uNeg.value = 0; P.uBN.value = 1 - ss(0.9, 1.5, q); P.uLinee.value = 0.55 * (1 - ss(0.5, 1.3, q)); if (q < 1.5 && Math.random() < 0.4) saette.lancia(viola.position.clone(), viola.position.clone().add(V(R() * 16, Math.random() * 9, R() * 16)), 0.3, 0.25, [1.5, 0.4, 2.4], 0, 0.3); if (s > 2.6) um.x = 0; }
   if (s > 1.5) eroe.posa = 'alza';
-  if (s > 4.2 || s >= 99) { viola.visible = blu.visible = rossa.visible = plasma.visible = false; P.uTinta.value.w = 0; if (s < 99) riempi[tp.i] = 1; modo = 'libero'; fine = null; io.vuole = 0; eroe.posa = 'fermo'; eroe.spada.visible = false; dici('Il fiume è tuo. Prova un altro segno'); }
+  if (s > 4.2 || s >= 99) { viola.visible = blu.visible = rossa.visible = plasma.visible = false; P.uTinta.value.w = P.uBN.value = P.uLinee.value = P.uNeg.value = 0; riempi[tp.i] = 1; um.x = 0; fine = null; finita('Il fiume è tuo'); }
 }
 
 /* --- Vuoto --- */
@@ -214,34 +238,61 @@ function esci() { if (modo !== 'vuoto') return; modo = 'esce'; t = 0; tp.s = 0; 
 function cambiaScena(s) { scena = s; (s === mondo ? mondo : s).add(eroe.g); }
 function passoVuoto() {
   if (modo === 'entra') {
-    if (t < 1.75) { P.uTinta.value.set(0.62, 0.7, 1.15, ss(0.25, 1.4, t) * 0.92); if (t > 0.25 && t < 1.7) scuoti(0.006); }
-    else if (t < 3.3) { if (tp.s < 1) { tp.s = 1; cambiaScena(soglia); P.uTinta.value.w = 0; scuoti(0.8); } lampo.material.uniforms.uQ.value = Math.pow(ss(1.95, 2.9, t), 1.4); P.uAb.value = ss(2, 2.4, t) * 0.9; P.uLampo.value.set(0.93, 0.92, 0.88, ss(3.05, 3.3, t)); }
+    if (t < 1.75) { P.uTinta.value.set(0.62, 0.7, 1.15, ss(0.25, 1.4, t) * 0.92); P.uTieni.value.set(0.35, 0.85, 1, 1); P.uBN.value = ss(0.85, 1, t); P.uLinee.value = ss(0.9, 1.1, t) * 0.6; if (t > 0.25 && t < 1.7) scuoti(0.006); }
+    else if (t < 3.3) { if (tp.s < 1) { tp.s = 1; cambiaScena(soglia); P.uTinta.value.w = P.uBN.value = P.uLinee.value = 0; gente.spavento(V(io.x, 0, io.z), 40); scuoti(0.8); } lampo.material.uniforms.uQ.value = Math.pow(ss(1.95, 2.9, t), 1.4); P.uAb.value = ss(2, 2.4, t) * 0.9; P.uLampo.value.set(0.93, 0.92, 0.88, ss(3.05, 3.3, t)); }
     else { if (tp.s < 2) { tp.s = 2; cambiaScena(vuoto); P.uAb.value = 0; scuoti(0.5); } P.uLampo.value.w = 1 - ss(3.4, 4.1, t); buco.material.uniforms.uK.value = 0.55 + 0.45 * ss(3.3, 6, t); if (t > 5.4) { modo = 'vuoto'; t = 0; eroe.posa = 'fermo'; } }
-  } else if (modo === 'vuoto') dici(mani.attiva ? 'Sei nel Vuoto. Rifai le due dita per romperlo' : 'Sei nel Vuoto. Tocca di nuovo Vuoto per romperlo');
+  } else if (modo === 'vuoto') dici(mani.attiva ? 'Sei nel Vuoto. Rifai le due dita o tocca Rompi' : 'Sei nel Vuoto. Guardati intorno, poi tocca Rompi');
   else if (modo === 'esce' && t > 0.25) {
     if (tp.s < 1) { tp.s = 1; ren.setRenderTarget(tGelo); ren.clear(); ren.render(vuoto, cam); ren.setRenderTarget(null); rompi(); cambiaScena(mondo); tp.dietro = true; }
     const s = t - 0.25; if (s > 0.8 && tp.s < 2) { tp.s = 2; suono.vetro(); scuoti(0.8); }
     matB.opacity = 1; for (const q of schegge) { const k = clamp((s - q.a * 1.3) * 9); q.m.children[0].scale.setScalar(1 - (1 - q.m.children[0].userData.k) * k); q.m.children[1].visible = k > 0.02; const f = s - 0.8 - q.a * 0.35; if (f > 0) { const h = f * f; q.m.position.x += q.v.x * dtv; q.m.position.y += (q.v.y - f * 4.2) * dtv; q.m.position.z += q.v.z * dtv; q.m.rotation.x += q.w.x * dtv; q.m.rotation.y += q.w.y * dtv; q.m.rotation.z += q.w.z * dtv; q.m.scale.setScalar(Math.max(0.001, 1 - h * 0.16)); } }
-    if (s > 3) { pulisciVetri(); modo = 'libero'; tp.dietro = false; eroe.posa = 'fermo'; io.vuole = 0; dici('Sei tornato'); }
+    if (s > 3) { pulisciVetri(); tp.dietro = false; finita('Sei tornato nel mondo'); }
   }
 }
 let dtv = 0;
 
-/* ---------- segni della mano → poteri ---------- */
+/* ---------- effetti comuni alle mosse ---------- */
+const anelloT = tela(512, (x, n) => { x.translate(n / 2, n / 2); for (let i = 0; i < 420; i++) { const a = Math.random() * 6.283, r = n * (0.47 - Math.pow(Math.random(), 2) * 0.2), l = n * (0.01 + Math.random() * 0.05); x.strokeStyle = `rgba(255,255,255,${0.12 + Math.random() * 0.4})`; x.lineWidth = 1 + Math.random() * 3; x.beginPath(); x.arc(0, 0, r, a, a + 0.05 + Math.random() * 0.35); x.stroke(); x.beginPath(); x.moveTo(Math.cos(a) * r, Math.sin(a) * r); x.lineTo(Math.cos(a) * (r - l), Math.sin(a) * (r - l)); x.stroke(); } });
+const anelli = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: anelloT, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, fog: false })); m.visible = false; m.renderOrder = 4; mondo.add(m); return m; }); let na = 0;
+/** Anello d'urto che corre sul terreno. */
+function anello(p, c, r) { const m = anelli[na++ % 4]; m.position.copy(p).add(V(0, 0.7, 0)); m.material.color.setRGB(...c); Object.assign(m.userData, { t: 0, r }); m.visible = true; }
+/** Onda che piega l'immagine attorno al punto p. */
+function onda(p, f = 1) { const q = p.clone().project(cam); P.uOnda.value.set(clamp(q.x, -1.2, 1.2), clamp(q.y, -1.2, 1.2), 0.03, f * (calmo ? 0.3 : 1)); }
+function effetti(dt, dtr) {
+  saette.passo(dt); const o = P.uOnda.value; if (o.w > 0) { o.z += dt * 2.3; o.w = Math.max(0, o.w - dt * 0.95); }
+  for (const m of anelli) if (m.visible) { const u = m.userData; u.t += dt; const k = 1 - Math.pow(1 - clamp(u.t / 1.1), 2.4); m.scale.setScalar(1 + u.r * k); m.rotation.y = u.t; m.material.opacity = 1 - clamp(u.t / 1.1); m.visible = u.t < 1.1; }
+  const cin = modo !== 'libero' && modo !== 'vuoto' && !(modo === 'viola' && fine === null); P.uBande.value += ((cin ? 0.07 : 0) - P.uBande.value) * (1 - Math.exp(-dtr * 8)); if (P.uBande.value < 0.0005) P.uBande.value = 0;
+  if (comuni.uBr.value > 0 && !nuovi[modo]) comuni.uBr.value = Math.max(0.12, comuni.uBr.value - dt * 0.09);
+}
+const X = { scene: mondo, fumo, suono, ogg, gente, io, eroe, P, um, saette, onda, anello, scuoti, avanti, destra, dici, forza, leggero: tocco, mira(p, k = 0.7) { if (p) { if (!mirino) miraP.copy(p); mirino = p.clone(); mk = k; } else mk = 0; }, ferma(s) { pausa = s; }, lento(k) { ritmo = k; } };
+const nuovi = creaPoteri(X);
+
+/* ---------- magia: si apre col tasto, si sceglie col segno o con un tocco ---------- */
+const MOSSE = { taglio: ['Taglio', 'pizzico', 'Taglio del Mondo'], vuoto: ['Vuoto', 'due', 'Vuoto Infinito'], viola: ['Viola', 'palmo', 'Sfera Viola'], drago: ['Drago', 'corna', 'Drago di Fulmini'], meteora: ['Meteora', 'pugno', 'Pioggia di Stelle'], gelo: ['Gelo', 'tre', 'Giardino di Ghiaccio'] };
+let nomeT = 0; function titolo(m) { const e = $('nome'); e.textContent = MOSSE[m][2]; e.className = ''; void e.offsetWidth; e.className = 'su ' + m; document.body.classList.add('titolo'); clearTimeout(nomeT); nomeT = setTimeout(() => { e.className = ''; document.body.classList.remove('titolo'); }, 1500); }
+function classi() { const b = document.body.classList; b.toggle('menu', magia === 1); b.toggle('mira', magia === 2); b.toggle('scena', modo !== 'libero' && modo !== 'vuoto'); b.toggle('azione', modo === 'viola' && fine === null || modo === 'vuoto' && t > 0); $('b-magia').textContent = magia ? 'Chiudi' : modo === 'viola' ? 'Lancia!' : modo === 'vuoto' ? 'Rompi' : 'Magia'; }
+function apri() { if (modo !== 'libero' || !giocando) return; magia = 1; tieni = -0.35; tenuto = null; suono.menu(true); dici(mani.attiva ? 'Fai un segno davanti alla webcam, o tocca una mossa' : 'Scegli una mossa'); ritmo = 0.25; classi(); }
+function chiudi(zitto) { magia = 0; linea = null; ronzio?.ferma(); ronzio = null; ritmo = 1; mani.finto = null; mani.vis = false; $('mira').style.setProperty('--q', 0); if (!zitto) { suono.menu(false); dici(''); } classi(); }
+function scegli(m) {
+  if (modo !== 'libero' || !magia) return; suona();
+  if (m === 'taglio') { magia = 2; mani.finto = mani.attiva ? null : { x: 0.35, y: 0, segno: 'punta' }; dici('Trascina sullo schermo per tirare la linea'); classi(); return; }
+  chiudi(true); titolo(m); dici('');
+  if (m === 'vuoto') { passato = 'due'; entra(); } else if (m === 'viola') carica(); else { modo = m; t = 0; io.vuole = 1; eroe.spada.visible = false; nuovi[m].inizia(); } classi();
+}
+/** Chiude una mossa e rimette tutto a posto. */
+function finita(s) { if (nuovi[modo]) nuovi[modo].fine(); modo = 'libero'; ritmo = 1; magia = 0; um.set(0, 0, 0, 0); mk = 0; io.vuole = 0; eroe.posa = 'fermo'; eroe.spada.visible = false; P.uBN.value = P.uNeg.value = P.uLinee.value = 0; if (dito === null) { mani.finto = null; mani.vis = false; } dici(s || ''); classi(); }
 function segni(dt) {
+  if (magia || modo === 'taglio') { tempoMagia += dt; }
   let s = mani.vis ? mani.segno : null;
-  if (modo === 'libero') {
-    if (s === 'pizzico' && !linea) inizia();
-    else if (linea && !linea.via) { if (s === 'pizzico') { traccia(dt); return; } rilascia(); return; }
-  }
+  if (modo === 'libero' && magia) { if (s === 'pizzico' && !linea && (!mani.finto || dito !== null)) { if (magia === 1) { magia = 2; classi(); dici('Tira la linea, poi apri le dita'); } inizia(); } else if (linea && !linea.via) { if (s === 'pizzico') { traccia(dt); return; } titolo('taglio'); rilascia(); if (modo === 'taglio') { magia = 0; classi(); } else document.body.classList.remove('titolo'), $('nome').className = ''; return; } }
   if (mani.finto) return;
   if (modo === 'viola' && s === 'pizzico') s = 'pugno'; // chiudere la mano, comunque venga letta, lancia
-  if (s !== tenuto) { tenuto = s; tieni = 0; if (s !== 'due') passato = passato === 'due' ? null : passato; } else tieni += dt;
-  const serve = s === 'palmo' ? TIENI + 0.25 : TIENI; $('mira').style.setProperty('--q', (s === 'due' && passato !== 'due' && (modo === 'libero' || modo === 'vuoto')) || (s === 'palmo' && modo === 'libero' && orario - ultimoTaglio > 1.6) ? clamp(tieni / serve) : 0);
-  if (tieni < serve && s !== 'pugno') return;
-  if (s === 'due' && passato !== 'due') { if (modo === 'libero') { passato = 'due'; entra(); } else if (modo === 'vuoto') { passato = 'due'; esci(); } }
-  if (s === 'palmo' && modo === 'libero' && orario - ultimoTaglio > 1.6) carica();
-  if (s === 'pugno' && modo === 'viola' && tieni > 0.08) lancia();
+  if (s !== tenuto) { tenuto = s; tieni = Math.min(tieni, 0); if (s !== 'due') passato = passato === 'due' ? null : passato; } else tieni += dt;
+  const m = magia ? Object.keys(MOSSE).find(k => k !== 'taglio' && MOSSE[k][1] === s) : null, serve = s === 'pugno' ? 0.8 : TIENI + 0.1, puo = m || (modo === 'vuoto' && s === 'due' && passato !== 'due');
+  $('mira').style.setProperty('--q', puo ? clamp(tieni / serve) : 0);
+  if (modo === 'viola' && s === 'pugno' && tieni > 0.08 && t > 0.8) { lancia(); return; }
+  if (!puo || tieni < serve) return; tieni = 0;
+  if (m) scegli(m); else { passato = 'due'; esci(); }
 }
 
 /* ---------- camera ---------- */
@@ -249,37 +300,42 @@ const occhio = V(0, 0, 0), pTP = V(0, 0, 0);
 function inquadra(dt, dtr) {
   const f = avanti(), d = destra(), stretto = cam.aspect < 0.8; let fov = stretto ? 72 : 62;
   io.tp += (io.vuole - io.tp) * (1 - Math.exp(-dtr * 7)); if (Math.abs(io.vuole - io.tp) < 0.002) io.tp = io.vuole;
-  const suolo = Math.max(alt(io.x, io.z), -1.9); io.y = io.y === undefined ? suolo : io.y + (suolo - io.y) * (1 - Math.exp(-dtr * 10));
+  const suolo = quota(io.x, io.z); io.y = io.y === undefined ? suolo : io.y + (suolo - io.y) * (1 - Math.exp(-dtr * 10));
   eroe.g.visible = scena !== mondo || io.tp > 0.3 || modo === 'entra' || modo === 'esce';
   if (scena === mondo) { eroe.g.position.set(io.x, io.y, io.z); eroe.g.rotation.y = io.yaw; } else { eroe.g.position.set(0, 0, 0); eroe.g.rotation.y = scena === vuoto ? domYaw : 0; }
   if (modo === 'entra' && t < 1.75) { // primo piano, di fronte
     const q = 1 - Math.pow(1 - ss(0, 1.5, t), 2), D = 1.02 - q * 0.12 + (stretto ? 0.35 : 0); occhio.set(io.x, io.y + 1.5, io.z).addScaledVector(f, D).addScaledVector(d, 0.22 - q * 0.1); cam.position.copy(occhio); cam.lookAt(io.x, io.y + 1.5 + q * 0.04, io.z); fov = 50;
   } else if (scena === soglia) { const q = t - 1.75; cam.position.set(0.3, 1.0, -3.3 - q * 0.9); cam.lookAt(0, 1.12, 0); fov = 58; }
-  else if (scena === vuoto) { const q = modo === 'entra' ? ss(3.3, 5.6, t) : 1, D = 11 - q * 7.4, w = Math.sin(orario * 0.4) * 0.05; cam.position.set(0.75 * Math.cos(domYaw) + Math.sin(domYaw) * D, 2.1 + (1 - q) * 1.2 + w, -0.75 * Math.sin(domYaw) + Math.cos(domYaw) * D); cam.rotation.set(0.16 - (1 - q) * 0.02, domYaw, 0); }
+  else if (scena === vuoto) { const q = modo === 'entra' ? ss(3.3, 5.6, t) : 1, D = 11 - q * 7.4, w = Math.sin(orario * 0.4) * 0.05; cam.position.set(0.75 * Math.cos(domYaw) + Math.sin(domYaw) * D, 2.1 + (1 - q) * 1.2 + w, -0.75 * Math.sin(domYaw) + Math.cos(domYaw) * D); cam.rotation.set(0.16 - (1 - q) * 0.02 + io.su * 0.7, domYaw, 0); }
   else {
     if (modo === 'esce') { io.tp = 1; io.vuole = 1; }
     const e = io.tp * io.tp * (3 - 2 * io.tp); occhio.set(io.x, io.y + 1.72 + Math.sin(tp.passo || 0) * 0.035 * io.vel, io.z);
-    pTP.set(io.x, 0, io.z).addScaledVector(f, -(stretto ? 5.2 : 4.4)).addScaledVector(d, stretto ? 0.35 : 0.95); pTP.y = Math.max(io.y + 2.5, base(pTP.x, pTP.z) + 0.7);
-    cam.position.lerpVectors(occhio, pTP, e); cam.rotation.set(-0.02 - 0.06 * e + (modo === 'esce' ? 0.14 * (1 - ss(1, 3, t)) : 0), io.yaw, 0);
+    pTP.set(io.x, 0, io.z).addScaledVector(f, -(stretto ? 5.2 : 4.4)).addScaledVector(d, stretto ? 0.35 : 0.95); pTP.y = Math.max(io.y + 2.5 - clamp(io.su, -0.9, 0.45) * 2.6, base(pTP.x, pTP.z) + 0.7);
+    cam.position.lerpVectors(occhio, pTP, e); cam.rotation.set(io.su * (1 - e * 0.2) - 0.02 - 0.06 * e + (modo === 'esce' ? 0.14 * (1 - ss(1, 3, t)) : 0), io.yaw, 0);
+    mv += (mk - mv) * (1 - Math.exp(-dtr * 3.4)); if (mirino && mv > 0.002) { miraP.lerp(mirino, 1 - Math.exp(-dtr * 9)); const q0 = cam.quaternion.clone(); cam.lookAt(miraP); const q1 = cam.quaternion.clone(); cam.quaternion.slerpQuaternions(q0, q1, mv); if (nuovi[modo]) fov += 8 * mv; } else mirino = null;
     if (modo === 'viola' && fine !== null && fine < 90) fov += 12 * ss(0.3, 0.6, fine) * (1 - ss(1.4, 3, fine));
   }
   trauma = Math.max(0, trauma - dtr * 0.95); const k = trauma * trauma, o = orario * 31; cam.rotation.x += k * 0.035 * Math.sin(o * 1.7); cam.rotation.y += k * 0.035 * Math.sin(o * 2.3 + 1); cam.rotation.z += k * 0.03 * Math.sin(o * 1.3 + 2);
   if (cam.fov !== fov) { cam.fov += (fov - cam.fov) * (scena === mondo && !(modo === 'entra') ? 1 - Math.exp(-dtr * 9) : 1); cam.updateProjectionMatrix(); }
   cam.updateMatrixWorld();
 }
+/** Altezza dei piedi: terreno, oppure il ponte. */
+function quota(x, z) { const p = ogg.ponte; return Math.abs(x - p.x) < 1.75 && Math.abs(z - p.z) < 13.4 ? Math.max(p.h - 0.5, alt(x, z)) : Math.max(alt(x, z), -2.3); }
+function guarda(dx, dy) { const k = tocco ? 0.0062 : 0.0045; if (modo === 'vuoto') domYaw -= dx * k; else if (modo === 'libero' || (modo === 'viola' && fine === null)) io.yaw -= dx * k; else return; io.su = clamp(io.su - dy * k * 0.85, -1.05, 1.2); }
 function cammina(dt) {
   let x = leva.x + (tasti.d || tasti.arrowright ? 1 : 0) - (tasti.a || tasti.arrowleft ? 1 : 0), y = leva.y + (tasti.w || tasti.arrowup ? 1 : 0) - (tasti.s || tasti.arrowdown ? 1 : 0);
-  if (modo === 'vuoto') { domYaw -= x * dt * 1.4; io.vel = 0; return; } if (modo !== 'libero' || !giocando) { io.vel = 0; return; }
-  x = clamp(x, -1, 1); y = clamp(y, -1, 1); io.yaw -= x * dt * 1.7; io.vel += (Math.abs(y) - io.vel) * (1 - Math.exp(-dt * 9)); tp.passo = (tp.passo || 0) + dt * 9 * io.vel;
-  const f = avanti(); io.x += f.x * y * PASSO * dt; io.z += f.z * y * PASSO * dt;
-  for (const b of ogg.blocchi) { const p = b.mesh.position; if (b.gira || p.y - b.h / 2 > io.y + 1.8 || b.h < 1.4) continue; const r = Math.min(b.largo, 4.2) * 0.85 + 0.5, dx = io.x - p.x, dz = io.z - p.z, q = Math.hypot(dx, dz); if (q < r && q > 0.01) { io.x = p.x + dx / q * r; io.z = p.z + dz / q * r; } }
-  const r = Math.hypot(io.x, io.z); if (r > 52) { io.x *= 52 / r; io.z *= 52 / r; } io.z = Math.max(io.z, -50);
+  if (modo === 'vuoto') { domYaw -= x * dt * 1.4; io.vel = 0; return; } if (modo !== 'libero' || !giocando || magia) { io.vel = 0; return; }
+  x = clamp(x, -1, 1); y = clamp(y, -1, 1); const n = Math.max(1, Math.hypot(x, y)); x /= n; y /= n; const lx = x + (tasti.x || 0); io.vel += (Math.hypot(x, y) - io.vel) * (1 - Math.exp(-dt * 9)); tp.passo = (tp.passo || 0) + dt * 9 * io.vel;
+  const f = avanti(), d = destra(), c = PASSO * (tasti.shift ? 1.7 : 1) * dt, ox = io.x, oz = io.z; io.x += (f.x * y + d.x * lx) * c; io.z += (f.z * y + d.z * lx) * c;
+  for (const b of ogg.blocchi) { const p = b.mesh.position; if (b.gira || b.fisso || b.h < 0.9 || b.largo < 0.35 || p.y - b.h / 2 > io.y + 1.8) continue; const r = Math.min(b.largo, 4.2) * (b.h > 2.4 && b.parti[0]?.nucleo ? 0.9 : 0.45) + 0.45, dx = io.x - p.x, dz = io.z - p.z, q = Math.hypot(dx, dz); if (q < r && q > 0.01) { io.x = p.x + dx / q * r; io.z = p.z + dz / q * r; } }
+  const r = Math.hypot(io.x, io.z); if (r > CONFINE) { io.x *= CONFINE / r; io.z *= CONFINE / r; }
+  const pn = ogg.ponte, su = Math.abs(io.z - pn.z) < 13.2; if (su && Math.abs(ox - pn.x) < 1.6 && Math.abs(oz - pn.z) < 13.4 && Math.abs(io.z - fiumeZ(io.x)) < 10.5) io.x = clamp(io.x, pn.x - 1.5, pn.x + 1.5); else if (base(io.x, io.z) < -1.95 && base(ox, oz) >= -1.95) { io.x = ox; io.z = oz; }
 }
 
 /* ---------- mano davanti alla vista ---------- */
 let luceMano = 0;
 function disegnaMano(dt) {
-  const si = mani.vis && giocando && modo !== 'entra' && modo !== 'esce' && scena === mondo && io.tp < 0.3; mano.o.visible = stella.visible = bagliore.visible = si;
+  const si = mani.vis && giocando && magia > 0 && modo === 'libero' && io.tp < 0.3; mano.o.visible = stella.visible = bagliore.visible = si;
   scia.visible = !!linea;
   if (linea) {
     if (linea.via) { linea.via += dt; if (linea.via > 0.5) { linea = null; scia.visible = false; } }
@@ -294,19 +350,26 @@ function disegnaMano(dt) {
 const camD = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
 
 /* ---------- ciclo ---------- */
-function misura() { const W = innerWidth, H = innerHeight; ren.setPixelRatio(dpr); ren.setSize(W, H, false); const w = Math.round(W * dpr), h = Math.round(H * dpr); tA.setSize(w, h); tGelo.setSize(w, h); cam.aspect = camV.aspect = camD.aspect = W / H; cam.updateProjectionMatrix(); camV.updateProjectionMatrix(); fumo.m.uniforms.uH.value = h * 0.8; P.uAsp.value = W / H; lampo.material.uniforms.uR.value.set(W / H, 1); }
+function misura() { const W = innerWidth, H = innerHeight; ren.setPixelRatio(dpr); ren.setSize(W, H, false); const w = Math.round(W * dpr), h = Math.round(H * dpr); tA.setSize(w, h); tGelo.setSize(w, h); cam.aspect = camV.aspect = camD.aspect = W / H; cam.updateProjectionMatrix(); camV.updateProjectionMatrix(); fumo.m.uniforms.uH.value = h * 0.8; P.uAsp.value = W / H; P.uPx.value.set(1.3 * dpr / w, 1.3 * dpr / h); P.uDp.value = dpr; lampo.material.uniforms.uR.value.set(W / H, 1); }
 addEventListener('resize', misura); misura();
 let prec = performance.now(), lenti = 0;
 function passo(dtr, ora) {
-  orario += dtr; mani.aggiorna(ora, dtr); segni(dtr);
-  let dt = dtr; if (pausa > 0) { pausa -= dtr; dt = 0; } else P.uDuo.value = 0; dtv = dt;
-  t += dt; comuni.uT.value += dtr; cammina(dt);
-  if (modo === 'taglio') { P.uLampo.value.set(1, 0.96, 0.84, pausa > 0 ? 0 : 0.92 * forza * (1 - ss(0, 0.5, t))); quad.forEach((o, i) => { const k = 1 - Math.pow(1 - clamp(t / 1.5), 3); o.scale.setScalar(5 + k * (30 + i * 12)); o.quaternion.copy(o.userData.q).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), (i ? -1 : 1) * t * 0.9)); o.material.opacity = 1 - ss(0.35, 1.3, t); o.visible = t < 1.3; }); if (t > 1.3) modo = 'libero'; }
+  orario += dtr; mani.serve = magia > 0 || modo === 'vuoto' || modo === 'viola' || !!linea; mani.aggiorna(ora, dtr); segni(dtr);
+  let dt = dtr * ritmo; if (pausa > 0) { pausa -= dtr; dt = 0; } else P.uDuo.value = 0; dtv = dt;
+  t += modo === 'taglio' && dt ? dtr : dt; comuni.uT.value += dtr; cammina(dt);
+  if (modo === 'taglio') { // il mondo resta in bianco e nero, quasi fermo, finché la lama non scatta
+    const s = t - 1.55; if (!tp.scatto) { P.uLampo.value.set(1, 0.96, 0.84, pausa > 0 ? 0 : 0.85 * forza * (1 - ss(0, 0.3, t))); ritmo = 0.22; P.uLinee.value = 0.3 * (1 - ss(0.2, 0.9, t)); P.uLama.value = 1 + 1.6 * (1 - ss(0, 0.5, t)) - 0.7 * ss(0.8, 1.5, t); }
+    if (s > 0 && !tp.scatto) { tp.scatto = true; ritmo = 1; P.uLama.value = 0; suono.sciabola(); scuoti(0.8); P.uLampo.value.set(1, 0.95, 0.8, 0.7 * forza); P.uOnda.value.set(0, 0, 0.05, 1); }
+    if (tp.scatto) { P.uRiv.value = 0.02 + s * 4.2; P.uLampo.value.w = Math.max(0, P.uLampo.value.w - dtr * 2.4); if (s > 0.75) P.uBN.value = P.uRiv.value = 0; }
+    quad.forEach((o, i) => { const k = 1 - Math.pow(1 - clamp(t / 1.7), 3); o.scale.setScalar(5 + k * (34 + i * 14)); o.quaternion.copy(o.userData.q).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), (i ? -1 : 1) * t * 0.7)); o.material.opacity = 1 - ss(0.12, 0.45, t); o.visible = t < 0.45; });
+    if (t > 2.7) { P.uBN.value = P.uRiv.value = P.uLinee.value = 0; finita(); } }
   else if (modo === 'viola') { passoViola(dt); if (tp.boom || fine === null) P.uLampo.value.w = Math.max(0, P.uLampo.value.w - dt * 2.4); }
+  else if (nuovi[modo]) { P.uLampo.value.w = Math.max(0, P.uLampo.value.w - dtr * 1.9); if (nuovi[modo].passo(t, dt)) finita(); }
   else if (modo !== 'libero') passoVuoto();
   else P.uLampo.value.w = Math.max(0, P.uLampo.value.w - dt * 2);
   uCaldo.value = Math.max(0, uCaldo.value - dt * 0.8);
-  if (scena === mondo) { ogg.passo(dt); for (let i = 0; i < MAXF; i++) terra.riempi(i, riempi[i]); }
+  cieloVivo(dtr); effetti(dt, dtr);
+  if (scena === mondo) { ogg.passo(dt, cam.position); gente.passo(dt, io); for (let i = 0; i < MAXF; i++) terra.riempi(i, riempi[i]); }
   fumo.passo(dt); eroe.passo(dt); inquadra(dt, dtr); disegnaMano(dtr);
   const c = scena === mondo ? cam.position : occhio; comuni.uC.value.set(c.x, c.z); terra.cielo.position.copy(c);
   const g = Math.round(io.x / 4) * 4, h = Math.round(io.z / 4) * 4; sole.position.set(g + 34, 52, h + 26); sole.target.position.set(g - Math.sin(io.yaw) * 14, 0, h - Math.cos(io.yaw) * 14); sole.position.add(V(-Math.sin(io.yaw) * 14, 0, -Math.cos(io.yaw) * 14));
@@ -324,36 +387,40 @@ function giro(ora) {
 }
 
 /* ---------- comandi ---------- */
+const NOMI_S = { punta: 'Indice', pizzico: 'Pizzico', due: 'Due dita', palmo: 'Mano aperta', pugno: 'Pugno', corna: 'Corna', tre: 'Tre dita' };
 for (const e of document.querySelectorAll('[data-i]')) e.innerHTML = icona(e.dataset.i);
-const suona = () => suono.avvia(), punto = e => ({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }); let dito = null, stacco = 0;
-canvas.addEventListener('pointerdown', e => { if (!giocando || dito !== null) return; suona(); dito = e.pointerId; try { canvas.setPointerCapture(dito); } catch {} clearTimeout(stacco); const q = punto(e); mani.finto = { ...q, segno: 'pizzico' }; if (modo === 'vuoto') mani.finto = { ...q, segno: 'punta' }; });
-canvas.addEventListener('pointermove', e => { if (!giocando) return; if (dito === e.pointerId) Object.assign(mani.finto, punto(e)); else if (dito === null && e.pointerType === 'mouse' && !mani.attiva) mani.finto = { ...punto(e), segno: 'punta' }; });
-const alza = e => { if (e.pointerId !== dito) return; dito = null; mani.finto.segno = 'punta'; clearTimeout(stacco); if (e.pointerType !== 'mouse' || mani.attiva) stacco = setTimeout(() => { if (dito === null) { mani.finto = null; mani.vis = false; } }, 700); };
+const suona = () => suono.avvia(), punto = e => ({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }); let dito = null, sguardo = null, ult = null;
+$('mosse').innerHTML = Object.entries(MOSSE).map(([k, [n, s]], i) => `<button class="${k}" data-m="${k}"><span>${icona(s)}</span><b>${n}</b><small>${NOMI_S[s]}</small></button>`).join('');
+$('mosse').addEventListener('click', e => { const b = e.target.closest('button'); if (b) scegli(b.dataset.m); });
+canvas.addEventListener('pointerdown', e => { if (!giocando) return; suona(); try { canvas.setPointerCapture(e.pointerId); } catch {}
+  if (magia === 2 && modo === 'libero' && dito === null) { dito = e.pointerId; mani.finto = { ...punto(e), segno: 'pizzico' }; } else if (sguardo === null) { sguardo = e.pointerId; ult = [e.clientX, e.clientY]; } });
+canvas.addEventListener('pointermove', e => { if (!giocando) return; if (dito === e.pointerId && mani.finto) Object.assign(mani.finto, punto(e)); else if (sguardo === e.pointerId) { guarda(e.clientX - ult[0], e.clientY - ult[1]); ult = [e.clientX, e.clientY]; } else if (magia === 2 && dito === null && e.pointerType === 'mouse' && mani.finto) Object.assign(mani.finto, punto(e)); });
+const alza = e => { if (e.pointerId === sguardo) sguardo = null; if (e.pointerId !== dito) return; dito = null; if (mani.finto) mani.finto.segno = 'punta'; };
 canvas.addEventListener('pointerup', alza); canvas.addEventListener('pointercancel', alza);
-const premiVuoto = () => { suona(); modo === 'vuoto' ? esci() : entra(); }, giuViola = () => { suona(); bottone.viola = true; carica(); }, suViola = () => { if (!bottone.viola) return; bottone.viola = false; lancia(); };
-$('b-vuoto').onclick = premiVuoto; $('b-viola').addEventListener('pointerdown', e => { e.preventDefault(); try { e.target.setPointerCapture?.(e.pointerId); } catch {} giuViola(); }); for (const n of ['pointerup', 'pointercancel']) $('b-viola').addEventListener(n, suViola); $('b-taglio').onclick = () => dici(mani.attiva ? 'Pizzica pollice e indice, tira una linea, poi apri' : 'Trascina sullo schermo per tirare una linea');
-addEventListener('keydown', e => { if (!giocando || e.repeat || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); tasti[k] = true; if (k.startsWith('arrow') || k === ' ') e.preventDefault(); if (k === 'q') premiVuoto(); if (k === 'e') giuViola(); if (k === 'r') rifai(); });
-addEventListener('keyup', e => { const k = e.key.toLowerCase(); tasti[k] = false; if (k === 'e') suViola(); }); addEventListener('blur', () => { for (const k in tasti) tasti[k] = false; suViola(); });
+function premi() { suona(); if (magia) chiudi(); else if (modo === 'viola') lancia(); else if (modo === 'vuoto') esci(); else apri(); classi(); }
+$('b-magia').onclick = premi;
+addEventListener('keydown', e => { if (!giocando || e.repeat || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); tasti[k] = true; if (k.startsWith('arrow') || k === ' ') e.preventDefault(); if (k === ' ' || k === 'f') { document.activeElement?.blur?.(); premi(); } if (k === 'escape' && magia) chiudi(); if (k === 'r') rifai(); if (k >= '1' && k <= '6') { if (!magia) apri(); scegli(Object.keys(MOSSE)[k - 1]); } });
+addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; }); addEventListener('blur', () => { for (const k in tasti) tasti[k] = false; });
 { const l = $('leva'), p = l.firstElementChild; let id = null; const m = e => { const r = l.getBoundingClientRect(), R0 = r.width / 2; let x = (e.clientX - r.left - R0) / R0, y = (e.clientY - r.top - R0) / R0; const n = Math.max(1, Math.hypot(x, y)); x /= n; y /= n; p.style.transform = `translate(${x * R0 * 0.55}px,${y * R0 * 0.55}px)`; leva.x = Math.abs(x) < 0.15 ? 0 : x; leva.y = Math.abs(y) < 0.15 ? 0 : -y; }, s = e => { if (e.pointerId !== id) return; id = null; leva.x = leva.y = 0; p.style.transform = ''; };
   l.addEventListener('pointerdown', e => { id = e.pointerId; try { l.setPointerCapture(id); } catch {} m(e); }); l.addEventListener('pointermove', e => { if (e.pointerId === id) m(e); }); l.addEventListener('pointerup', s); l.addEventListener('pointercancel', s); }
-function rifai() { if (modo !== 'libero') return; ogg.ricostruisci(); for (let i = 0; i < MAXF; i++) { fossi.uTd.value[i] = 0; fossi.uTr.value[i].w = 0; riempi[i] = 0; } P.uLampo.value.set(1, 1, 1, 0.8 * forza); suono.sfera(660); dici('Mondo ricostruito'); }
+function rifai() { if (modo !== 'libero') return; if (magia) chiudi(true); for (const c of fossi.uCr.value) c.w = 0; comuni.uBr.value = 0; ogg.ricostruisci(); for (let i = 0; i < MAXF; i++) { fossi.uTd.value[i] = 0; fossi.uTr.value[i].w = 0; riempi[i] = 0; } P.uLampo.value.set(1, 1, 1, 0.8 * forza); suono.sfera(660); dici('Mondo ricostruito'); }
 $('b-rifai').onclick = () => { suona(); rifai(); }; $('b-suono').onclick = e => { suona(); suono.silenzio(!suono.muto); e.currentTarget.setAttribute('aria-pressed', suono.muto); e.currentTarget.textContent = suono.muto ? 'Audio: no' : 'Audio: sì'; };
 
-const NOMI = { punta: 'Indice', pizzico: 'Pizzico', due: 'Due dita', palmo: 'Mano aperta', pugno: 'Pugno' }; let hud = '';
+let hud = '', vdt = 0, vm = '', vt = 0;
 function aggiornaHud() {
-  const s = mani.vis ? mani.segno : null, a = modo === 'taglio' || linea ? 'taglio' : modo === 'viola' ? 'viola' : modo === 'libero' ? '' : 'vuoto', k = [s, a, modo, mani.attiva, mani.vis].join(); if (k === hud) return; hud = k;
-  for (const n of ['taglio', 'vuoto', 'viola']) $('b-' + n).classList.toggle('on', a === n); $('vedo').textContent = mani.vis ? NOMI[s] || 'Mano vista' : 'Mostra una mano';
+  const s = mani.vis ? mani.segno : null, k = [s, modo, magia, mani.vis, fine === null, t > 0].join(); if (k !== hud) { hud = k; $('vedo').textContent = !magia && modo !== 'vuoto' && modo !== 'viola' ? 'Premi Magia' : mani.vis ? NOMI_S[s] || 'Mano vista' : 'Mostra una mano'; for (const b of $('mosse').children) b.classList.toggle('on', !mani.finto && MOSSE[b.dataset.m][1] === s); classi(); }
+  if (giocando && modo === 'libero' && !magia && orario - vdt > 0.25) { vdt = orario; const v = gente.voce(io); if (v) dici(v); else if (msg.includes(': ')) dici(''); else if (msg !== vm) { vm = msg; vt = orario; } else if (msg && orario - vt > 6) dici(''); }
 }
 function parti() { giocando = true; document.body.classList.add('gioca'); suona(); }
 $('con-mani').onclick = async () => {
   suona(); const b = $('con-mani'), st = $('avviso'); b.disabled = $('con-dito').disabled = true; st.textContent = 'Permetti l’uso della webcam…';
-  try { await mani.accendi(x => { st.textContent = x; }); document.body.classList.add('cam'); parti(); dici('Alza l’indice: la punta si accende'); }
+  try { await mani.accendi(x => { st.textContent = x; }); document.body.classList.add('cam'); parti(); dici('Trascina per guardarti intorno. Tocca Magia per i segni'); }
   catch (e) { console.warn(e); st.textContent = e.name === 'NotAllowedError' ? 'Qui la webcam non è permessa. Apri il gioco nel browser e consentila, oppure gioca col dito.' : e.name === 'NotFoundError' ? 'Non trovo una webcam. Puoi giocare col dito.' : 'Il riconoscimento delle mani non è partito. Puoi giocare col dito.'; }
   b.disabled = $('con-dito').disabled = false;
 };
-$('con-dito').onclick = () => { parti(); dici('Trascina sullo schermo: tira una linea di luce e lasciala'); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { suono.c?.suspend(); suViola(); } else if (giocando) suono.c?.resume(); });
+$('con-dito').onclick = () => { parti(); dici('Trascina per guardarti intorno. Tocca Magia per le mosse'); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) suono.c?.suspend(); else if (giocando) suono.c?.resume(); });
 addEventListener('pagehide', () => mani.spegni());
 document.body.classList.add('pronto'); ren.setAnimationLoop(giro);
 // Per le prove automatiche
-self.prova = { io, mani, ogg, stato, fossi, avanza(s) { ren.setAnimationLoop(null); const n = Math.round(s * 30); for (let i = 0; i < n; i++) passo(1 / 30, performance.now()); disegna(); aggiornaHud(); }, get modo() { return modo; }, get t() { return t; } };
+self.prova = { ren, apri, scegli, premi, P, um, gente, guarda, io, mani, ogg, stato, fossi, avanza(s) { ren.setAnimationLoop(null); const n = Math.round(s * 30); for (let i = 0; i < n; i++) passo(1 / 30, performance.now()); disegna(); aggiornaHud(); }, get modo() { return modo; }, get t() { return t; } };
