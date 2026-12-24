@@ -1,4 +1,4 @@
-// Tutte le particelle in un solo disegno: fumo (copre) e luce (si somma), scelti dal valore "som".
+// Tutte le particelle in un solo disegno: fumo (copre) e luce (si somma), scelti dal valore "som". Ognuna è un sasso di luce o di fumo a facce.
 import * as THREE from 'three';
 const N = 2600, V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - 0.5;
 export class Fumo {
@@ -8,15 +8,19 @@ export class Fumo {
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aC', new THREE.BufferAttribute(this.c, 4)); g.setAttribute('aD', new THREE.BufferAttribute(this.d, 3));
     this.m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 600 } },
-      vertexShader: `attribute vec4 aC;attribute vec3 aD;varying vec4 vC;varying vec2 vS;uniform float uH;
-      void main(){vC=aC;vS=aD.yz;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_PointSize=min(aD.x*uH/max(.2,-v.z),900.);if(aC.a<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
-      fragmentShader: `varying vec4 vC;varying vec2 vS;
-      float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
-      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-      void main(){vec2 u=gl_PointCoord-.5;float r=length(u)*2.;float a;
-      if(vS.x>.5)a=pow(max(0.,1.-r),2.2)+smoothstep(.35,.1,r);
-      else{float b=n(u*5.+vS.y*40.)*.6+n(u*11.+vS.y*20.)*.4;a=smoothstep(1.,.15,r+(b-.5)*.9);}
-      a*=vC.a;if(a<.004)discard;float l=vS.x>.5?1.:.82+.36*(.5-u.y);gl_FragColor=vec4(vC.rgb*a*l,vS.x>.5?0.:a);}`,
+      vertexShader: `attribute vec4 aC;attribute vec3 aD;varying vec4 vC;varying vec2 vS;varying float vP;uniform float uH;
+      void main(){vC=aC;vS=aD.yz;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;float g=aD.x*uH/max(.2,-v.z),m=aD.y>.5?3.5:3.;vP=clamp(g,m,900.);vC.a*=min(1.,g/m)*smoothstep(.5,2.2,-v.z);if(aD.y<.5)vC.a*=1.-smoothstep(.3,.8,g/uH);gl_PointSize=vP;if(aC.a<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
+      fragmentShader: `varying vec4 vC;varying vec2 vS;varying float vP;
+      float h(float n){return fract(sin(n*91.7+vS.y*37.)*4375.5);}
+      // una faccia del poligono: x = quanto si è dentro (in raggi), y = numero della faccia, z = verso in cui guarda
+      vec3 faccia(vec2 u,float N){float w=6.2831853/N,a=atan(u.y,u.x)+vS.y*6.28,i=floor(a/w),t=a-i*w,r0=.74+.26*h(mod(i,N)),r1=.74+.26*h(mod(i+1.,N));
+       float R=r0*r1*sin(w)/(r0*sin(t)+r1*sin(w-t));return vec3(1.-length(u)/R,mod(i,N),sin((i+.5)*w-vS.y*6.28));}
+      void main(){vec2 u=(gl_PointCoord-.5)*2.;u.y=-u.y;float e=2.2/vP;
+      if(vS.x>.5){ // luce: scheggia a quattro punte con le facce accese in modo diverso, e un alone morbido
+       vec3 f=faccia(u,vP<14.?4.:6.);float d=smoothstep(0.,e,f.x),k=.55+.6*h(f.y+3.)+.8*smoothstep(.5,.75,f.x);float a=(d*k*.75+pow(max(0.,1.-length(u)),2.)*.35)*vC.a;gl_FragColor=vec4(vC.rgb*a,0.);}
+      else{ // fumo: nuvoletta low poly, chiara sopra e scura sotto
+       vec3 f=faccia(u,7.),g=faccia(u*1.9-vec2(.12,.3),5.);float a=smoothstep(0.,e*1.5+.1,f.x)*vC.a;float l=.8+.2*f.z+.1*(h(f.y)-.5);if(g.x>0.)l=1.02+.12*g.z+.08*(h(g.y+9.)-.5);gl_FragColor=vec4(vC.rgb*l*a,a);}
+      }`,
     });
     this.o = new THREE.Points(g, this.m); this.o.frustumCulled = false; this.o.renderOrder = 5; scene.add(this.o);
   }
