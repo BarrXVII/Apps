@@ -1,0 +1,76 @@
+:root { --crema: #f0dcb8; --rosso: #c4160f; --azzurro: #7fdbe6; --buio: #0c0504; --legno: #2a140c; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--buio); color: var(--crema); font: 600 16px/1.3 'Barlow Condensed', 'Arial Narrow', sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: none; }
+button:focus-visible { outline: 3px solid var(--azzurro); outline-offset: 2px; }
+#gioco { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+
+#alto { position: absolute; top: 10px; left: 12px; right: 12px; display: grid; grid-template-columns: 150px minmax(0, 1fr) 150px; gap: 14px; align-items: start; }
+.barra { position: relative; height: 9px; background: #1a0806cc; overflow: hidden; clip-path: polygon(0 12%, 100% 0, 99.4% 88%, .6% 100%); }
+.barra i, .barra s { position: absolute; inset: 0; transform-origin: 0 50%; background: var(--crema); }
+.vita { height: 13px; } .vita i { background: linear-gradient(#e8c48a, #a86a3a); } .vita.poca i { background: var(--rosso); }
+.botta { margin-top: 5px; height: 7px; width: 78%; } .botta i { background: #86b04a; } .botta.tanta i { background: #d8e04a; }
+#effetti { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+#effetti div { position: relative; width: 30px; height: 30px; }
+#effetti img { width: 30px; height: 30px; display: block; }
+#effetti i { position: absolute; left: 2px; right: 2px; bottom: -2px; height: 3px; background: var(--azzurro); transform-origin: 0 50%; }
+#lui { text-align: center; justify-self: center; width: min(100%, 420px); opacity: 0; transition: opacity .4s; } #lui.on { opacity: 1; }
+#lui b { display: block; font: 400 19px/1 'Permanent Marker', cursive; margin-bottom: 5px; white-space: nowrap; }
+.nemico { height: 12px; } .nemico i { background: linear-gradient(#e0241a, #7c0a06); } .nemico s { background: #f0dcb8aa; transition: transform .5s .25s ease-out; }
+#pausa { pointer-events: auto; justify-self: end; width: 44px; height: 44px; display: grid; place-items: center; } #pausa svg { width: 24px; fill: var(--crema); filter: drop-shadow(0 1px 2px #000); }
+
+#avviso { position: absolute; top: 78px; left: 170px; right: 170px; text-align: center; font-size: 21px; opacity: 0; transform: translateY(-6px); transition: opacity .2s, transform .2s; } #avviso.on { opacity: 1; transform: none; }
+#avviso b { font: 400 24px/1.1 'Permanent Marker', cursive; display: block; }
+#mirino { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #f0dcb8aa; }
+#frecce i { position: absolute; top: 50%; width: 16px; height: 34px; margin-top: -17px; background: var(--rosso); opacity: 0; transition: opacity .15s; filter: drop-shadow(0 0 5px #000); }
+#frecce .sx { left: 10px; clip-path: polygon(100% 0, 40% 50%, 100% 100%, 0 50%); } #frecce .dx { right: 10px; clip-path: polygon(0 0, 60% 50%, 0 100%, 100% 50%); } #frecce i.on { opacity: .95; }
+
+#zonaSx, #zonaDx { position: absolute; top: 60px; bottom: 0; width: 45%; display: none; } #zonaSx { left: 0; } #zonaDx { right: 0; width: 55%; }
+.tocco #zonaSx, .tocco #zonaDx { display: block; pointer-events: auto; }
+#leva { position: absolute; width: 104px; height: 104px; margin: -52px; border-radius: 50%; border: 2px solid #f0dcb855; background: #0c050433; left: 92px; top: calc(100% - 150px); } #leva i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: #f0dcb877; }
+#tasti { display: none; } .tocco #tasti { display: block; }
+.tondo { position: absolute; pointer-events: auto; width: 66px; height: 66px; border-radius: 50%; background: #1a0a06b8; border: 2px solid #f0dcb88c; font-size: 15px; } .tondo span { pointer-events: none; }
+.tondo.giu { background: #f0dcb8; color: #1a0a06; text-shadow: none; }
+.grande { width: 94px; height: 94px; font: 400 20px/1 'Permanent Marker', cursive; background: #7c0f0ab8; } .grande.carico { background: var(--azzurro); color: #06262b; border-color: #fff; text-shadow: none; animation: polso .7s infinite alternate ease-in-out; }
+@keyframes polso { to { transform: scale(1.08); box-shadow: 0 0 22px var(--azzurro); } }
+#bPugno { right: 18px; bottom: 20px; } #bPara { right: 124px; bottom: 14px; } #bAfferra { right: 106px; bottom: 108px; } #bAfferra.puo { border-color: var(--azzurro); }
+
+#basso { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#fila { display: flex; align-items: center; gap: 8px; }
+#aiuto { font-size: 19px; text-align: center; padding: 0 12px; min-height: 25px; }
+#aiuto kbd { font: inherit; background: var(--crema); color: #1a0a06; padding: 0 7px; text-shadow: none; border-radius: 3px; }
+#anello { position: relative; width: 62px; height: 62px; flex: none; } #anello svg { width: 100%; height: 100%; transform: rotate(-90deg); filter: drop-shadow(0 0 3px #000); }
+#anello circle { fill: #0c0504a6; stroke: #f0dcb82e; stroke-width: 5; } #anello #arco { fill: none; stroke: var(--azzurro); stroke-dasharray: 0 100; } #anello.pieno svg { filter: drop-shadow(0 0 7px var(--azzurro)); }
+#anello span { position: absolute; inset: 0; display: grid; place-items: center; } #anello img { width: 40px; opacity: .5; } #anello.pieno img { opacity: 1; }
+#vizi { display: flex; gap: 4px; }
+#vizi button { position: relative; pointer-events: auto; width: 48px; height: 52px; background: #140806a6; border-bottom: 3px solid #f0dcb833; } #vizi button.no { opacity: .3; } #vizi button.usa { border-color: var(--azzurro); }
+#vizi img { width: 42px; height: 42px; display: block; margin: 1px auto 0; pointer-events: none; } #vizi b { position: absolute; right: 4px; bottom: 1px; font-size: 16px; line-height: 1; } #vizi u { position: absolute; left: 4px; top: 2px; font-size: 13px; line-height: 1; text-decoration: none; opacity: .75; } .tocco #vizi u { display: none; }
+
+#cartello { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; background: #060202; } #cartello.via { opacity: 0; transition: opacity .7s; pointer-events: none; }
+#cartello small { font-size: 22px; color: var(--crema); opacity: .75; } #cartello h2 { margin: 4px 0 10px; font: 400 clamp(46px, 11vw, 96px)/1 'Permanent Marker', cursive; color: var(--rosso); } #cartello p { margin: 0; font-size: 21px; max-width: 30ch; text-wrap: balance; }
+
+#schermo { position: fixed; inset: 0; overflow: hidden; display: none; } #schermo.on { display: block; } #schermo.scuro { background: #060202c9; }
+.pagina { position: absolute; inset: 0; padding: 20px max(24px, 5vw); display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.titolo { background: linear-gradient(90deg, #060202e6 0%, #06020299 46%, transparent 78%); }
+h1 { margin: 0; font: 400 clamp(54px, 13.5vmin, 112px)/.86 'Permanent Marker', cursive; color: var(--rosso); text-shadow: 0 3px 0 #2a0503; transform: rotate(-2.5deg); transform-origin: 0 50%; } h1 span { display: block; color: var(--crema); font-size: .62em; }
+.pagina h2 { margin: 0; font: 400 clamp(34px, 8.5vmin, 60px)/1 'Permanent Marker', cursive; color: var(--rosso); }
+.pagina p { margin: 0; font-size: 19px; max-width: 44ch; text-wrap: pretty; } .piccolo { font-size: 15px !important; opacity: .72; }
+.azioni { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.btn { min-height: 48px; padding: 8px 22px; font-size: 21px; background: #2a140ce0; color: var(--crema); clip-path: polygon(1% 6%, 99% 0, 100% 93%, 0 100%); } .btn.primo { background: var(--rosso); } .btn:hover, .carta:hover { filter: brightness(1.25); }
+.centro { align-items: center; text-align: center; } .centro .azioni { justify-content: center; }
+.numeri { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; font-size: 18px; } .numeri b { font-size: 25px; margin-right: 5px; }
+.carte { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: min(100%, 760px); }
+.carta { background: #2a140ce8; padding: 14px 12px; min-height: 104px; text-align: left; clip-path: polygon(0 2%, 99% 0, 100% 98%, 1% 100%); touch-action: manipulation; } .carta b { display: block; font: 400 21px/1.05 'Permanent Marker', cursive; margin-bottom: 6px; } .carta span { font-size: 17px; font-weight: 500; }
+@media (max-width: 640px) {
+  #alto { grid-template-columns: minmax(0, 1fr) 44px; row-gap: 10px; } #lui { grid-column: 1 / -1; grid-row: 2; width: 100%; } #io { max-width: 180px; } #avviso { top: 160px; left: 14px; right: 14px; }
+  #vizi button { width: 45px; } #vizi img { width: 38px; height: 38px; } #anello { width: 56px; height: 56px; } #fila { gap: 5px; }
+  .tocco #tasti { position: absolute; right: 0; left: 0; bottom: 104px; height: 0; } #leva { top: calc(100% - 200px); left: 84px; }
+  .titolo { justify-content: flex-end; padding-bottom: 40px; background: linear-gradient(0deg, #060202f2 0%, #060202a6 50%, transparent 80%); }
+  .carte { grid-template-columns: 1fr; } .carta { min-height: 0; }
+}
+@media (max-height: 420px) { .carta { min-height: 0; padding: 10px; } .pagina { gap: 8px; padding-block: 12px; } #avviso { top: 66px; } }
+@media (max-height: 420px) and (max-width: 900px) and (min-width: 641px) { .tocco #basso { left: 12px; right: 190px; } .tocco #vizi button { width: 46px; } .tocco #leva { top: calc(100% - 135px); } .tocco #aiuto { font-size: 17px; } }
+
+#hud.sotto { visibility: hidden; } #hud.sotto * { visibility: hidden; }
