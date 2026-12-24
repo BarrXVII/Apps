@@ -1,5 +1,5 @@
 # Compila le app e le pubblica insieme su GitHub Pages a ogni push su master che le tocca.
-# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/, Avamposto in /avamposto/, Barrù in /barru/, Furia in /furia/ e Botte di Notte in /botte/.
+# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/, Avamposto in /avamposto/, Barrù in /barru/, Furia in /furia/, Botte di Notte in /botte/ e Sigillo in /sigillo/.
 # Una volta: Settings → Pages → Source: "GitHub Actions".
 # Indirizzo: https://barrxvii.github.io/Apps/ (prima era https://barrxvii.github.io/eattheblocks/).
 name: App su GitHub Pages
@@ -7,7 +7,7 @@ name: App su GitHub Pages
 on:
   push:
     branches: [master]
-    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', 'barru/**', 'furia/**', 'botte/**', '.github/workflows/pages.yml']
+    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', 'barru/**', 'furia/**', 'botte/**', 'sigillo/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -38,6 +38,7 @@ jobs:
             barru/package-lock.json
             furia/package-lock.json
             botte/package-lock.json
+            sigillo/package-lock.json
       - name: Luna
         working-directory: luna
         run: npm ci && npm test && npm run build
@@ -65,6 +66,9 @@ jobs:
       - name: Botte di Notte
         working-directory: botte
         run: npm ci && npm test && npm run build
+      - name: Sigillo
+        working-directory: sigillo
+        run: ./prepara.sh
       - name: Unisci le app in un solo sito
         run: |
           mkdir -p site
@@ -85,6 +89,8 @@ jobs:
           cp -r furia/dist/. site/furia/
           mkdir -p site/botte
           cp -r botte/dist/. site/botte/
+          mkdir -p site/sigillo
+          cp -r sigillo/index.html sigillo/js sigillo/lib site/sigillo/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
