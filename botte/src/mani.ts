@@ -4,6 +4,7 @@ import { DEF, modello, modelloDef, type Mat } from './casa';
 import type { IdSostanza } from './dati';
 import type { IdArma } from './mondo';
 import { sfumo, type Texture } from './tex';
+import { facce } from './poli';
 import { CANNUCCIA, GESTI, LU, LX, RIGHE, lungo, manoPer, presaCilindro, presaDueDita, presaManico, presaPunta, presaVassoio, testa, type IdCiboG, type IdGesto, type Presa } from './gesti';
 
 type Cosa = IdGesto | IdArma | 'bricco' | 'accendino' | 'vassoio';
@@ -18,7 +19,7 @@ const GIU: Stato = { p: [0.36, -0.62, -0.4], r: [0.7, 0.2, -0.8], d: [0.6, 0.7, 
 class Mano {
   g = new T.Group(); ossa: T.Bone[] = []; presa = new T.Group();
   p = new T.Vector3(...GIU.p); v = new T.Vector3(); r = new T.Vector3(...GIU.r); vr = new T.Vector3(); d = [0.6, 0.7, 0.4, 0]; po = 0.3; s = 1; meta: Stato = GIU; k = 190; presaOra: Presa | null = null; bersP = new T.Vector3(); bersQ = new T.Quaternion(); gomito = new T.Vector3(0.4, -0.5, 0.1); private avam = new T.Quaternion();
-  constructor(tex: Texture, private sx: boolean) {
+  constructor(_tex: Texture, private sx: boolean) {
     const O: [number, [number, number, number]][] = [[-1, [0, 0, 0]], [0, [0, 0, 0]]];
     for (let f = 0; f < 4; f++) { O.push([1, [LX[f], 0.004, -0.098 + (f === 3 ? 0.008 : 0)]]); O.push([O.length - 1, [0, 0, -LU[f][0]]]); O.push([O.length - 1, [0, 0, -LU[f][1]]]); }
     O.push([1, [-0.036, -0.008, -0.03]]); O.push([O.length - 1, [0, 0, -0.045]]); O.push([O.length - 1, [0, 0, -0.036]]);
@@ -27,7 +28,7 @@ class Mano {
     O.forEach(([pa], i) => (pa >= 0 ? this.ossa[pa] : this.g).add(this.ossa[i]));
     this.g.updateMatrixWorld(true);
     const Z = new T.Matrix4().makeRotationX(-Math.PI / 2);
-    const k = new Carne(), chiaro = 0xe09a62, medio = 0xc67a4a, scuro = 0x9a4c30, nocca = 0xb35a3a;
+    const k = new Carne(), chiaro = 0xe8ac7c, medio = 0xd6925f, scuro = 0xa8623e, nocca = 0xc4744e;
     // attenzione: dopo la rotazione y locale = avanti, z locale = su
     const A = (x: number, av: number, su: number, rx: number, rz: number, col: number, o: number, o2 = o, f = 0): Anello => ({ c: [x, av, su], rx, rz, col, w: [[o, 1 - f], [o2, f]] });
     k.anelli([A(0.03, -0.62, -0.02, 0.07, 0.066, medio, 0), A(0.014, -0.36, -0.01, 0.066, 0.058, chiaro, 0), A(0.004, -0.2, 0, 0.056, 0.047, medio, 0), A(0, -0.06, 0, 0.035, 0.029, chiaro, 0), A(0, 0.005, 0, 0.034, 0.025, medio, 0, 1, 0.5), A(0, 0.045, 0.001, 0.047, 0.026, chiaro, 1), A(0, 0.092, 0.004, 0.05, 0.021, nocca, 1), A(0, 0.104, 0.003, 0.044, 0.014, scuro, 1)], 7, { m: Z, varia: 0.13 });
@@ -40,8 +41,8 @@ class Mano {
     falange(14, 0.045, 0.0175, medio, scuro, false); falange(15, 0.036, 0.0145, chiaro, scuro, false); falange(16, 0.03, 0.0132, chiaro, nocca, true);
     { this.ossa[17].getWorldPosition(wp); const m = new T.Matrix4().makeTranslation(wp.x, wp.y, wp.z).multiply(new T.Matrix4().makeRotationZ(Math.PI / 2)); k.anelli([{ c: [0, -0.041, 0], rx: 0.031, rz: 0.034, col: scuro, w: [[17, 1]] }, { c: [0, 0.04, 0], rx: 0.036, rz: 0.038, col: nocca, w: [[17, 1]] }, { c: [0, 0.051, 0], rx: 0.024, rz: 0.026, col: medio, w: [[17, 1]] }], 6, { m }); }
     const sk = new T.Skeleton(this.ossa);
-    const m = new T.SkinnedMesh(k.geo(), new T.MeshLambertMaterial({ map: tex.pelle, vertexColors: true, flatShading: true }));
-    const n = new T.SkinnedMesh(k.geo(0.0026), new T.MeshBasicMaterial({ color: 0x080302, side: T.BackSide }));
+    const m = new T.SkinnedMesh(k.geo(), facce(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { bordo: 0.1 }));
+    const n = new T.SkinnedMesh(k.geo(0.0016), new T.MeshBasicMaterial({ color: 0x080302, side: T.BackSide }));
     for (const x of [m, n]) { x.frustumCulled = false; this.g.add(x); x.bind(sk); }
     this.ossa[1].add(this.presa);
     if (sx) this.g.scale.x = -1;
@@ -87,7 +88,7 @@ export class Mani {
   suEffetto: (id: IdGesto) => void = () => {}; suGesto: (id: IdGesto, fase: number) => void = () => {}; suColpo: (carico: boolean) => void = () => {};
   constructor(tex: Texture, mat: Record<Mat, T.Material>) {
     this.dx = new Mano(tex, false); this.sx = new Mano(tex, true); this.scena.add(this.dx.g, this.sx.g);
-    this.amb = new T.HemisphereLight(0xa8623c, 0x4a1410, 1.15); this.chiave = new T.DirectionalLight(0xffc07a, 2.5); this.chiave.position.set(-0.6, 1.3, 0.35); this.bordo = new T.DirectionalLight(0xc02a10, 1.3); this.bordo.position.set(1, -0.7, 0.4);
+    this.amb = new T.HemisphereLight(0xb89a90, 0x6a4a48, 1.25); this.chiave = new T.DirectionalLight(0xffc07a, 2.5); this.chiave.position.set(-0.6, 1.3, 0.35); this.bordo = new T.DirectionalLight(0xd87a50, 0.9); this.bordo.position.set(1, -0.7, 0.4);
     this.scena.add(this.amb, this.chiave, this.bordo);
     const lam = (color: number) => new T.MeshLambertMaterial({ color, flatShading: true }), piena = (color: number) => new T.MeshBasicMaterial({ color });
     const pezzo = (g: T.Object3D, ge: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(ge, m); o.position.set(x, y, z); g.add(o); return o; };

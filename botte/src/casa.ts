@@ -4,10 +4,12 @@ import { R, mondo, strato, CASA, MOBILE, PEZZO, IO, NEMICO, BAMBOLA, FORI, TUTTO
 import { caso, crepa, quadro, scritta, type Texture } from './tex';
 import type { IdSostanza } from './dati';
 import { ARREDO, type IdTrappola, type PezzoCasa, type Posto } from './mondo';
+import { abete, facce, pezzo, rivestita, scheggia, sfaccetta, tappeto, type Stile } from './poli';
+import { cielo, pulviscolo, raggio } from './atmosfera';
 import { ALTRI, costruisci } from './locali';
 import { costruisciPaese } from './paese';
 
-export type Mat = keyof Texture | 'luce' | 'bottiglia' | 'bianco' | 'schermo' | 'oro' | 'verdefoglia' | 'arancio' | 'bverde' | 'rossovivo' | 'specchio' | 'birra' | 'feltro' | 'neon' | 'schermoc' | 'sugo' | 'crosta' | 'acqua' | 'brace' | 'vetroc' | 'mais' | 'ombra' | 'fac1' | 'fac2' | 'fac3' | 'fac4' | 'fogliame' | 'lampione' | 'cielo' | 'olio';
+export type Mat = keyof Texture | 'luce' | 'bottiglia' | 'bianco' | 'schermo' | 'oro' | 'verdefoglia' | 'arancio' | 'bverde' | 'rossovivo' | 'specchio' | 'birra' | 'feltro' | 'neon' | 'schermoc' | 'sugo' | 'crosta' | 'acqua' | 'brace' | 'vetroc' | 'mais' | 'ombra' | 'fac1' | 'fac2' | 'fac3' | 'fac4' | 'fogliame' | 'lampione' | 'cielo' | 'olio' | 'sabbia';
 export interface Parte { s: [number, number, number]; p: [number, number, number]; r?: [number, number, number]; m: Mat; tondo?: boolean }
 export interface Def { nome: string; massa: number; rompi: number; euro: number; parti: Parte[]; luce?: { y: number; col: number; i: number }; fermo?: boolean }
 
@@ -37,13 +39,13 @@ export class Casa {
   /** Colori e altezza dei muri; `anima` muove quello che c'è di vivo nel locale. */
   muri: { su: Mat; giu: Mat; alt: number } = { su: 'parati', giu: 'boiserie', alt: H };
   occhio = new T.Vector3();
-  anima: ((t: number) => void) | null = null; forzaSpot = 34;
+  anima: ((t: number) => void) | null = null; forzaSpot = 24;
   private pianta: { c: Cosa; x: number; y: number; z: number; ry: number }[] = [];
   /** mezza misura dello spazio dove si cammina, porte da usare, punti per passeggiare */
   lx = LX; lz = LZ; porte: Porta[] = []; passi: [number, number][] = []; sole?: T.DirectionalLight; hemi!: T.HemisphereLight;
   private blocco: Map<Mat, T.BufferGeometry[]> | null = null;
   muro?: Cosa; porta?: Cosa; porta2?: Cosa; finestra?: Cosa;
-  fuoco!: T.PointLight; luna!: T.PointLight; fiamme: T.Sprite[] = [];
+  fuoco!: T.PointLight; luna!: T.PointLight; fiamme: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>[] = [];
   private crepe: T.Mesh[] = []; private tCrepa = crepa(); private nCrepa = 0;
   private geoPezzi = new Map<string, T.BufferGeometry>();
   suRotto: (c: Cosa, p: T.Vector3, forza: number) => void = () => {};
@@ -52,19 +54,19 @@ export class Casa {
 
   constructor(public tex: Texture, public scena: T.Scene, notteScritta: string, public luogo: Posto = 'casa', public o: Opzioni = {}) {
     const m = {} as Record<Mat, T.Material>;
-    for (const [k, t] of Object.entries(tex)) m[k as Mat] = new T.MeshLambertMaterial({ map: t, flatShading: true });
+    for (const [k, t] of Object.entries(tex)) m[k as Mat] = facce(k === 'metallo' ? new T.MeshPhongMaterial({ color: t, shininess: 50, specular: 0x8899a0, flatShading: true }) : new T.MeshLambertMaterial({ color: t, flatShading: true }), { mosso: k === 'cipresso' ? 'foglie' : undefined });
     m.luce = new T.MeshBasicMaterial({ color: new T.Color(3.2, 1.75, 0.7) });
-    m.bottiglia = new T.MeshPhongMaterial({ color: 0x3a1c08, shininess: 90, specular: 0xaa7744, flatShading: true });
-    m.bianco = new T.MeshLambertMaterial({ color: 0xe8e2d4, flatShading: true });
-    m.oro = new T.MeshPhongMaterial({ color: 0xa87a30, shininess: 60, specular: 0xffcc77, flatShading: true });
-    m.verdefoglia = new T.MeshLambertMaterial({ color: 0x4d6a30, flatShading: true });
-    m.arancio = new T.MeshLambertMaterial({ color: 0xc23a26, flatShading: true });
+    m.bottiglia = facce(new T.MeshPhongMaterial({ color: 0x7a3e14, shininess: 90, specular: 0xffb066, flatShading: true }), { bordo: 0.25 });
+    m.bianco = facce(new T.MeshLambertMaterial({ color: 0xf0eadc, flatShading: true }));
+    m.oro = facce(new T.MeshPhongMaterial({ color: 0xd09a3a, shininess: 60, specular: 0xffcc77, flatShading: true }));
+    m.verdefoglia = facce(new T.MeshLambertMaterial({ color: 0x5f9a44, flatShading: true }), { mosso: 'foglie' });
+    m.arancio = facce(new T.MeshLambertMaterial({ color: 0xe0562e, flatShading: true }));
     m.schermo = new T.MeshBasicMaterial({ color: new T.Color(0.1, 0.17, 0.22) });
-    const tinto = (c: number, o: T.MeshLambertMaterialParameters = {}) => new T.MeshLambertMaterial({ color: c, flatShading: true, ...o }), lucido = (c: number) => new T.MeshPhongMaterial({ color: c, shininess: 80, specular: 0x998877, flatShading: true });
-    m.bverde = lucido(0x1c3a16); m.rossovivo = tinto(0xa81c16); m.specchio = lucido(0x3a3a42); m.birra = lucido(0xb87218); m.feltro = tinto(0x1f6a3c); m.sugo = tinto(0xb0301a); m.crosta = tinto(0xb8743a); m.mais = tinto(0xe8cf86, { emissive: 0x4a3a10 });
-    m.neon = new T.MeshBasicMaterial({ color: new T.Color(3, 0.5, 1.1) }); m.schermoc = new T.MeshBasicMaterial({ color: new T.Color(0.35, 0.6, 1.9) }); m.brace = new T.MeshBasicMaterial({ color: new T.Color(2.6, 0.7, 0.2) }); m.acqua = new T.MeshBasicMaterial({ color: new T.Color(0.07, 0.36, 0.62) }); m.vetroc = new T.MeshPhongMaterial({ color: 0xcfe0e8, transparent: true, opacity: 0.22, depthWrite: false, shininess: 90 }); m.ombra = tinto(0x2a1a14, { side: T.DoubleSide });
-    m.fac1 = new T.MeshLambertMaterial({ map: tex.intonaco, color: 0xffffff }); m.fac2 = new T.MeshLambertMaterial({ map: tex.intonaco, color: 0xe8b8a0 }); m.fac3 = new T.MeshLambertMaterial({ map: tex.intonaco, color: 0xd8d8b0 }); m.fac4 = new T.MeshLambertMaterial({ map: tex.intonaco, color: 0xb8c4d0 }); m.fogliame = tinto(0x4a6a30); m.lampione = new T.MeshBasicMaterial({ color: 0xffe0a0 }); m.cielo = new T.MeshBasicMaterial({ color: 0xffffff });
-    m.olio = new T.MeshPhongMaterial({ color: 0x4a3a10, shininess: 160, specular: 0xffe0a0, transparent: true, opacity: 0.75, depthWrite: false });
+    const tinto = (c: number, o: T.MeshLambertMaterialParameters = {}) => facce(new T.MeshLambertMaterial({ color: c, flatShading: true, ...o })), lucido = (c: number) => facce(new T.MeshPhongMaterial({ color: c, shininess: 80, specular: 0x998877, flatShading: true }), { bordo: 0.2 });
+    m.bverde = lucido(0x3a7a34); m.rossovivo = tinto(0xd03a2a); m.specchio = lucido(0x6a7a8a); m.birra = lucido(0xe09a28); m.feltro = tinto(0x2f8a54); m.sugo = tinto(0xd0482a); m.crosta = tinto(0xd08e4a); m.mais = tinto(0xe8cf86, { emissive: 0x4a3a10 });
+    m.neon = new T.MeshBasicMaterial({ color: new T.Color(3, 0.5, 1.1) }); m.schermoc = new T.MeshBasicMaterial({ color: new T.Color(0.35, 0.6, 1.9) }); m.brace = new T.MeshBasicMaterial({ color: new T.Color(2.6, 0.7, 0.2) }); m.acqua = facce(new T.MeshPhongMaterial({ color: 0x3aa8d0, emissive: 0x0c4a6a, shininess: 120, specular: 0xffffff, flatShading: true }), { mosso: 'acqua', bordo: 0.4 }); m.vetroc = new T.MeshPhongMaterial({ color: 0xcfe0e8, transparent: true, opacity: 0.22, depthWrite: false, shininess: 90 }); m.ombra = tinto(0x2a1a14, { side: T.DoubleSide });
+m.fac1 = tinto(0xf0d8ac); m.fac2 = tinto(0xe89a78); m.fac3 = tinto(0xe8cc7a); m.fac4 = tinto(0x9ab8c8); m.fogliame = facce(new T.MeshLambertMaterial({ color: 0x6aa046, flatShading: true }), { mosso: 'foglie' }); m.lampione = new T.MeshBasicMaterial({ color: new T.Color(1.45, 0.86, 0.34) }); m.cielo = new T.MeshBasicMaterial({ color: 0xffffff });
+    m.sabbia = tinto(0x7c6a54); m.olio = new T.MeshPhongMaterial({ color: 0x4a3a10, shininess: 160, specular: 0xffe0a0, transparent: true, opacity: 0.75, depthWrite: false });
     this.mat = m;
     scena.add(this.gruppo);
     this.luciFisse();
@@ -74,7 +76,11 @@ export class Casa {
 
   // ---------- muri ----------
   scatola(s: [number, number, number], p: [number, number, number], m: Mat, solido = true, ombra = true) {
-    const mesh = new T.Mesh(geoScatola(s, p), this.mat[m]);
+    const st = STILI[m], paese = this.luogo === 'paese', ord = [...s].sort((a, b) => a - b), dentro = Math.max(Math.abs(p[0]) - this.lx, Math.abs(p[2]) - this.lz) < 0.5;
+    // i lati che danno verso l'esterno della stanza non li vede nessuno: non si disegnano
+    const vede = (n: number[]) => (paese ? n[1] === 0 || s[1] < 1.2 && n[1] > 0 : n[1] < 0 ? p[1] > 1 : n[1] > 0 ? p[1] < 1.5 : p[0] * n[0] < this.lx * 0.9 && p[2] * n[2] < this.lz * 0.9);
+    const ge = st && ord[1] > 0.6 ? rivestita(s, st, paese ? (m === 'mattoni' ? 2.2 : 1.7) : 1, dentro && !(s[1] < 0.03) ? vede : (n) => n[1] >= 0) : paese && ord[0] < 0.3 ? sfaccettaBox(s) : pezzo(s);
+    const mesh = new T.Mesh(ge, this.mat[m]);
     mesh.position.set(...p); mesh.receiveShadow = ombra; if (this.blocco) this.statico(mesh.geometry.translate(...p), m); else this.gruppo.add(mesh);
     if (solido) mondo.createCollider(R.ColliderDesc.cuboid(s[0] / 2, s[1] / 2, s[2] / 2).setTranslation(...p).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.8));
     return mesh;
@@ -99,7 +105,7 @@ export class Casa {
   private guscio(testo: string) {
     this.scatola([2 * LX, 0.2, 2 * LZ], [0, -0.1, 0], (this.o.terra as Mat) ?? 'pavimento', false);
     mondo.createCollider(R.ColliderDesc.cuboid(30, 1, 30).setTranslation(0, -1, 0).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.85));
-    const cucina = this.scatola([LX - DIV, 0.02, 2 * LZ], [(LX + DIV) / 2, 0.005, 0], 'maiolica', false); cucina.name = 'cucina';
+    this.scatola([LX - DIV, 0.02, 2 * LZ], [(LX + DIV) / 2, 0.018, 0], 'maiolica', false);
     this.scatola([2 * LX, 0.2, 2 * LZ], [0, H + 0.1, 0], 'soffitto');
     for (let x = -7; x < LX; x += 2) this.scatola([0.18, 0.2, 2 * LZ], [x, H - 0.1, 0], 'scuro', false);
     const tratto = this.tratto.bind(this);
@@ -126,7 +132,7 @@ export class Casa {
     this.scatola([1.95, 0.3, 0.75], [-1.8, 1.3, LZ - 0.37], 'pietra'); this.scatola([2.2, 0.1, 0.9], [-1.8, 1.5, LZ - 0.42], 'legno');
     this.scatola([1.3, 1.5, 0.4], [-1.8, 2.28, LZ - 0.2], 'pietra'); this.scatola([1.3, 1.2, 0.1], [-1.8, 0.6, LZ - 0.04], 'nero', false);
     for (const [x, r] of [[-2, 0.3], [-1.6, -0.35], [-1.8, 0.05]]) { const l = this.scatola([0.7, 0.13, 0.13], [x, 0.1 + Math.abs(r) * 0.25, LZ - 0.35], 'scuro', false); l.rotation.y = r; }
-    for (let i = 0; i < 16; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xff7a22, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); this.gruppo.add(m); this.fiamme.push(m); }
+    for (let i = 0; i < 16; i++) { const m = new T.Mesh(LINGUA, new T.MeshBasicMaterial({ transparent: true })); this.gruppo.add(m); this.fiamme.push(m); }
     this.fuoco = this.lampada(0xff7a2a, 9, 0.35); this.fuoco.position.set(-1.8, 0.7, LZ - 0.9); this.gruppo.add(this.fuoco);
     // barriere invisibili: io non esco, i corpi non finiscono nel bosco
     const muroFori = (hx: number, hy: number, hz: number, x: number, y: number, z: number, con: number) =>
@@ -137,14 +143,18 @@ export class Casa {
     muroFori(14, 0.2, 14, 0, 3.6, 0, TUTTO);
     if (this.o.giorno) this.porte.push({ a: 'paese', x: -LX, z: 0, nx: 1, nz: 0 });
     // bosco
-    const er = new T.Mesh(geoScatola([60, 0.1, 60], [0, 0, 0]), this.mat.erba); er.position.y = -0.16; this.gruppo.add(er);
-    const chioma = new T.MeshLambertMaterial({ color: this.o.giorno ? 0x4a6a34 : 0x18261f, flatShading: true });
-    for (let i = 0; i < 26; i++) {
-      const lato = i % 2, x = lato ? -LX - 3 - caso() * 9 : -9 + caso() * 16, z = lato ? -6 + caso() * 12 : -LZ - 3 - caso() * 9;
-      const h = 4 + caso() * 4, t = new T.Mesh(new T.ConeGeometry(0.9 + caso() * 0.6, h, 5), chioma); t.position.set(x, h / 2 + 0.5, z); t.rotation.y = caso() * 6; this.gruppo.add(t);
-      const tr = new T.Mesh(new T.CylinderGeometry(0.12, 0.17, 1.2, 5), this.mat.scuro); tr.position.set(x, 0.5, z); this.gruppo.add(tr);
+    const er = new T.Mesh(rivestita([44, 0.1, 44], 'prato', 1, (n) => n[1] > 0), this.mat.erba); er.position.y = -0.16; er.receiveShadow = true; this.gruppo.add(er);
+    const chioma = facce(new T.MeshLambertMaterial({ color: this.o.giorno ? 0x5a8a4a : 0x2f5a50, flatShading: true }), { mosso: 'foglie' });
+    this.mat.erba = facce(new T.MeshLambertMaterial({ color: this.o.giorno ? 0x7fa648 : 0x2c4a40, flatShading: true })); er.material = this.mat.erba;
+    for (let i = 0; i < 30; i++) {
+      const lato = i % 2, x = lato ? -LX - 3.4 - caso() * 9 : -9 + caso() * 16, z = lato ? -6 + caso() * 12 : -LZ - 3.4 - caso() * 9;
+      const h = 4 + caso() * 4, t = new T.Mesh(abete(h, 1.1 + caso() * 0.6), chioma); t.position.set(x, 0.6, z); t.rotation.y = caso() * 6; this.gruppo.add(t);
+      const tr = new T.Mesh(pezzo([0.26, 1.2, 0.36], true), this.mat.scuro); tr.position.set(x, 0.4, z); this.gruppo.add(tr);
     }
-    const gi = this.o.giorno, luna = (this.luna = new T.PointLight(gi ? 0xffe8c0 : 0x6f9cff, gi ? 70 : 26, gi ? 18 : 14, 1.6)); luna.position.set(-5.6, 3.4, -LZ - 2.6); this.gruppo.add(luna);
+    const ci = cielo(this.o.giorno ? 0x4a9ad8 : 0x0b1230, this.o.giorno ? 0xf0d8b0 : 0x2a3a6a, 40, this.o.giorno ? 0 : 90); this.gruppo.add(ci);
+    if (!this.o.giorno) { const lu = new T.Mesh(new T.IcosahedronGeometry(1.5, 1), new T.MeshBasicMaterial({ color: new T.Color(1.5, 1.6, 1.8), fog: false })); lu.position.set(-9, 13, -30); this.gruppo.add(lu); }
+    this.gruppo.add(raggio([-4.8, 1.65, -LZ + 0.02], [1.5, 1.3], [0.9, -1.55, 3.4], this.o.giorno ? 0xffe4b8 : 0x7aa0ff, this.o.giorno ? 0.07 : 0.07));
+    const gi = this.o.giorno, luna = (this.luna = new T.PointLight(gi ? 0xffe8c0 : 0x6f9cff, gi ? 40 : 15, gi ? 18 : 14, 1.6)); luna.position.set(-5.6, 3.4, -LZ - 2.6); this.gruppo.add(luna);
     // quadri e scritte
     const appeso = (t: T.Texture, w: number, h: number, x: number, y: number, z: number, ry: number, cornice: boolean, rz = 0) => {
       const o = new T.Group();
@@ -157,17 +167,18 @@ export class Casa {
     appeso(quadro(1), 0.5, 0.66, -5.4, 1.95, LZ - 0.05, Math.PI, true, -0.18); appeso(quadro(0), 0.42, 0.55, 0.3, 2, LZ - 0.05, Math.PI, true, 0.08);
     if (testo) appeso(scritta(testo), 2.6, 1.3, 1.9, 1.75, LZ - 0.075, Math.PI, false);
     // tappeti
-    const tap = (t: T.Texture, w: number, d: number, x: number, z: number, r = 0) => { const k = t.clone(); k.repeat.set(1, 1); k.needsUpdate = true; const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshLambertMaterial({ map: k })); m.rotation.set(-Math.PI / 2, 0, r); m.position.set(x, 0.012 + caso() * 0.004, z); m.receiveShadow = true; this.gruppo.add(m); };
-    tap(this.tex.tappeto, 4.2, 2.9, -4.9, 1.9); tap(this.tex.tondo, 2.6, 2.6, 0.6, -2.6, 0.4); tap(this.tex.tappeto, 2.4, 1.3, -6.6, -2.6, 1.2);
+    const tap = (tondo: boolean, w: number, d: number, x: number, z: number, r: number, col: number[]) => { const m = new T.Mesh(tappeto(w, d, tondo, col), facce(new T.MeshLambertMaterial({ flatShading: true }))); m.rotation.y = r; m.position.set(x, 0.008 + caso() * 0.004, z); m.receiveShadow = true; this.gruppo.add(m); };
+    tap(false, 4.2, 2.9, -4.9, 1.9, 0, [0x7a2028, 0xb83a34, 0xe8bc6a, 0x2c5a6a]); tap(true, 2.6, 2.6, 0.6, -2.6, 0.4, [0x24485a, 0x3a7a86, 0xf0d090, 0xc84a34]); tap(false, 2.4, 1.3, -6.6, -2.6, 1.2, [0x3a5a40, 0x5a8a58, 0xf0d8a0, 0xb8482e]);
+    this.gruppo.add(pulviscolo(110, [LX, 1.4, LZ], [0, 1.5, 0], this.o.giorno ? 0xffe8c0 : 0xffb878, 0.03));
   }
 
   // ---------- luci ----------
   lampada(col: number, i: number, tremolio: number) {
-    const l = new T.PointLight(col, i, 8.5, 1.7); this.luci.push({ l, base: i, tremolio }); return l;
+    const l = new T.PointLight(new T.Color(col).lerp(new T.Color(0xfff4e6), 0.42), i * 0.72, 8.5, 1.7); i *= 0.72; this.luci.push({ l, base: i, tremolio }); return l;
   }
   private luciFisse() {
-    const gi = this.o.giorno && this.luogo === 'casa'; this.hemi = new T.HemisphereLight(gi ? 0xe0cdb0 : 0x8a6a58, gi ? 0x5a4030 : 0x2a1410, gi ? 1.5 : 0.62); this.gruppo.add(this.hemi);
-    const s = (this.spot = new T.SpotLight(0xffb066, 34, 13, 1.16, 0.7, 1.5));
+    const gi = this.o.giorno && this.luogo === 'casa'; this.hemi = new T.HemisphereLight(gi ? 0xe4e6ea : 0x8a86a8, gi ? 0x7a6450 : 0x3a2a30, gi ? 1.35 : 0.8); this.gruppo.add(this.hemi);
+    const s = (this.spot = new T.SpotLight(0xffd2a4, 34, 13, 1.16, 0.7, 1.5));
     s.position.set(-2.4, 2.85, 0.4); s.target.position.set(-2.4, 0, 0.3); s.castShadow = true;
     s.shadow.mapSize.set(768, 768); s.shadow.camera.near = 0.2; s.shadow.camera.far = 6; s.shadow.bias = -0.004; s.shadow.normalBias = 0.03;
     this.gruppo.add(s, s.target);
@@ -182,7 +193,7 @@ export class Casa {
     const corpo = mondo.createRigidBody((d.fermo ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.dynamic()).setTranslation(x, y, z).setRotation(q).setLinearDamping(0.12).setAngularDamping(0.5));
     let vol = 0; for (const p of d.parti) vol += p.s[0] * p.s[1] * p.s[2];
     for (const p of d.parti) {
-      const ge = p.tondo ? geoTondo(p.s) : geoScatola(p.s, [x + p.p[0], p.p[1], z + p.p[2]]);
+      const ge = d.nome.startsWith('mur') ? sfaccettaBox(p.s) : pezzo(p.s, p.tondo);
       const mq = new T.Quaternion().setFromEuler(new T.Euler(...(p.r ?? [0, 0, 0])));
       ge.applyMatrix4(new T.Matrix4().compose(new T.Vector3(...p.p), mq, new T.Vector3(1, 1, 1)));
       ge.computeBoundingBox(); box.union(ge.boundingBox!);
@@ -259,7 +270,7 @@ export class Casa {
   pezzo(s: [number, number, number], p: T.Vector3, q: T.Quaternion, m: Mat, vel: T.Vector3) {
     const k = s.map((v) => v.toFixed(2)).join() + (caso() < 0.5 ? 'a' : 'b');
     let ge = this.geoPezzi.get(k);
-    if (!ge) { ge = geoScatola(s, [caso(), caso(), caso()], 0.16); this.geoPezzi.set(k, ge); }
+    if (!ge) { ge = scheggia(s); this.geoPezzi.set(k, ge); }
     const vista = new T.Mesh(ge, this.mat[m]); vista.receiveShadow = true; vista.castShadow = Math.max(...s) > 0.5;
     const corpo = mondo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinvel(vel.x, vel.y, vel.z).setAngvel({ x: g(7), y: g(7), z: g(7) }).setLinearDamping(0.15).setAngularDamping(0.7));
     mondo.createCollider(R.ColliderDesc.cuboid(Math.max(0.012, s[0] * 0.43), Math.max(0.012, s[1] * 0.43), Math.max(0.012, s[2] * 0.43)).setDensity(420).setFriction(0.7).setRestitution(0.18).setCollisionGroups(strato(PEZZO, CASA | MOBILE | PEZZO | BAMBOLA)), corpo);
@@ -324,7 +335,7 @@ export class Casa {
     if (this.sole) { const p = this.sole.userData.da as T.Vector3; this.sole.position.copy(this.occhio).add(p); this.sole.target.position.copy(this.occhio); }
     this.spot.intensity = this.forzaSpot * k; this.anima?.(this.tempo);
     // ogni lingua di fuoco sale, si stringe e si scurisce, poi ricomincia
-    this.fiamme.forEach((f, i) => { const u = (this.tempo * (0.9 + (i % 5) * 0.13) + i * 0.37) % 1; f.position.set(-1.8 + Math.sin(i * 2.4) * 0.3 * (1 - u * 0.5) + Math.sin(this.tempo * 6 + i) * 0.03, 0.18 + u * 0.68, LZ - 0.36); f.scale.set(0.34 * (1 - u * 0.75), 0.5 * (1 - u * 0.45), 1); f.material.color.setRGB(2.6 * (1 - u * 0.5), 1.15 * (1 - u) ** 1.4, 0.3 * (1 - u) ** 3); f.material.opacity = Math.min(1, u * 8) * (1 - u); });
+    this.fiamme.forEach((f, i) => { const u = (this.tempo * (0.9 + (i % 5) * 0.13) + i * 0.37) % 1; f.position.set(-1.8 + Math.sin(i * 2.4) * 0.3 * (1 - u * 0.5) + Math.sin(this.tempo * 6 + i) * 0.03, 0.18 + u * 0.68, LZ - 0.36); f.scale.set(0.13 * (1 - u * 0.8), 0.3 * (1 - u * 0.55), 0.13 * (1 - u * 0.8)); f.rotation.y = this.tempo * 3 + i; f.material.color.setRGB(2.6 * (1 - u * 0.5), 1.15 * (1 - u) ** 1.4, 0.3 * (1 - u) ** 3); f.material.opacity = Math.min(1, u * 8) * (1 - u * u); });
   }
   smonta() { this.scena.remove(this.gruppo); this.gruppo.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); }); this.spot.shadow.map?.dispose(); }
 }
@@ -337,24 +348,11 @@ export function alone() {
   return (_alone = new T.CanvasTexture(k));
 }
 
-/** Scatola con le UV in metri; `storta` sposta gli angoli per avere schegge irregolari. */
-export function geoScatola(s: number[], o: number[] = [0, 0, 0], storta = 0) {
-  const ge = new T.BoxGeometry(s[0], s[1], s[2]); const p = ge.attributes.position, n = ge.attributes.normal, uv = ge.attributes.uv;
-  if (storta) {
-    const j = new Map<string, number[]>();
-    for (let i = 0; i < p.count; i++) { const k = `${Math.sign(p.getX(i))}${Math.sign(p.getY(i))}${Math.sign(p.getZ(i))}`; if (!j.has(k)) j.set(k, [1 - caso() * storta * 2.4, 1 - caso() * storta * 2.4, 1 - caso() * storta * 2.4]); const q = j.get(k)!; p.setXYZ(i, p.getX(i) * q[0], p.getY(i) * q[1], p.getZ(i) * q[2]); }
-  }
-  const L = s[0] >= s[1] && s[0] >= s[2] ? 0 : s[1] >= s[2] ? 1 : 2;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) + o[0], y = p.getY(i) + o[1], z = p.getZ(i) + o[2]; const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
-    let u = ax > 0.5 ? z : x, v = ay > 0.5 ? z : y;
-    // le venature seguono il lato lungo
-    if ((L === 0 && ax < 0.5) || (L === 2 && ax > 0.5)) if (s[1] < 0.6) [u, v] = [v, u];
-    uv.setXY(i, u, v);
-  }
-  return ge;
-}
-function geoTondo(s: number[]) { return new T.CylinderGeometry(s[0] / 2, s[2] / 2, s[1], 7, 1); }
+/** Come sono fatte le superfici grandi di ogni materiale. */
+const STILI: Partial<Record<Mat, Stile>> = { pavimento: 'assi', parati: 'righe', damasco: 'damasco', boiserie: 'doghe', soffitto: 'listoni', maiolica: 'scacchi', cotto: 'piastrelle', moquette: 'moquette', pietra: 'blocchi', mattoni: 'mattoni', velluto: 'pieghe', tenda: 'pieghe', intonaco: 'facce', fac1: 'facce', fac2: 'facce', fac3: 'facce', fac4: 'facce', erba: 'prato' };
+const sfaccettaBox = (s: number[]) => sfaccetta(new T.BoxGeometry(s[0], s[1], s[2]), 0.05, 0.05);
+/** Lingua di fuoco: una goccia sfaccettata. */
+const LINGUA = new T.LatheGeometry([[0, -0.5], [0.6, -0.2], [0.8, 0.15], [0.35, 0.75], [0, 1.4]].map(([x, y]) => new T.Vector2(x, y)), 5);
 
 const gamba = (x: number, z: number, h: number, m: Mat = 'scuro', l = 0.07): Parte => ({ s: [l, h, l], p: [x, h / 2, z], m });
 const quattro = (x: number, z: number, h: number, m: Mat = 'scuro', l = 0.07) => [gamba(x, z, h, m, l), gamba(-x, z, h, m, l), gamba(x, -z, h, m, l), gamba(-x, -z, h, m, l)];
@@ -415,11 +413,11 @@ const TRAPPOLE_DEF: Record<IdTrappola, Parte[]> = {
   lampadario: [{ s: [0.03, 0.5, 0.03], p: [0, 0.7, 0], m: 'nero' }, { s: [0.1, 0.3, 0.16], p: [0, 0.35, 0], m: 'oro', tondo: true }, { s: [1.1, 0.05, 0.05], p: [0, 0.25, 0], m: 'oro' }, { s: [0.05, 0.05, 1.1], p: [0, 0.25, 0], m: 'oro' }, ...[[0.53, 0], [-0.53, 0], [0, 0.53], [0, -0.53]].flatMap(([x, z]): Parte[] => [{ s: [0.05, 0.14, 0.05], p: [x, 0.34, z], m: 'panna' }, { s: [0.02, 0.07, 0.045], p: [x, 0.45, z], m: 'luce', tondo: true }])],
   assi: [[0.55, 0.12], [1.15, -0.1], [1.75, 0.07]].map(([y, r]): Parte => ({ s: [0.06, 0.2, 1.75], p: [0, y, 0], r: [r, 0, 0], m: 'chiaro' })),
 };
-export function modelloDef(parti: Parte[], mat: Record<Mat, T.Material>) { const o = new T.Group(); for (const p of parti) { const m = new T.Mesh(p.tondo ? geoTondo(p.s) : geoScatola(p.s), mat[p.m]); m.position.set(...p.p); if (p.r) m.rotation.set(...p.r); m.receiveShadow = true; o.add(m); } return o; }
+export function modelloDef(parti: Parte[], mat: Record<Mat, T.Material>) { const o = new T.Group(); for (const p of parti) { const m = new T.Mesh(pezzo(p.s, p.tondo), mat[p.m]); m.position.set(...p.p); if (p.r) m.rotation.set(...p.r); m.receiveShadow = true; o.add(m); } return o; }
 export const mobili = { vuota, abat, sedia, sgabello, pianoforte, credenza, frigo, scatolone, sacco, porta: portaDef };
 export function modello(id: IdSostanza, mat: Record<Mat, T.Material>) {
   const o = new T.Group();
-  for (const p of OGGETTI[id].parti) { const m = new T.Mesh(p.tondo ? geoTondo(p.s) : geoScatola(p.s), mat[p.m]); m.position.set(...p.p); if (p.r) m.rotation.set(...p.r); o.add(m); }
+  for (const p of OGGETTI[id].parti) { const m = new T.Mesh(pezzo(p.s, p.tondo), mat[p.m]); m.position.set(...p.p); if (p.r) m.rotation.set(...p.r); o.add(m); }
   return o;
 }
 void NEMICO;

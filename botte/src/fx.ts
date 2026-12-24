@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { caso, sfumo } from './tex';
+import { caso } from './tex';
+import { sasso, sfaccetta, facce } from './poli';
 
 interface Scheggia { p: T.Vector3; v: T.Vector3; q: T.Quaternion; a: T.Vector3; s: T.Vector3; vita: number; tot: number; g: number; rimb: number }
 interface Fumo { p: T.Vector3; v: T.Vector3; r: number; cr: number; vita: number; tot: number; col: T.Color; op: number; a: number }
@@ -11,10 +12,10 @@ export class Effetti {
   private sch: T.InstancedMesh; private ls: Scheggia[] = []; private fum: T.InstancedMesh; private lf: Fumo[] = []; private vela: T.InstancedBufferAttribute; private luci: T.InstancedMesh; private ll: Scheggia[] = [];
   raggio = new T.PointLight(0xffffff, 0, 9, 1.6); private colpoLuce = 0;
   constructor(sc: T.Scene) {
-    const g = new T.TetrahedronGeometry(1, 0); g.scale(0.35, 1, 0.3);
-    this.sch = new T.InstancedMesh(g, new T.MeshLambertMaterial({ flatShading: true }), NS); this.luci = new T.InstancedMesh(g, new T.MeshBasicMaterial({ blending: T.AdditiveBlending, transparent: true, depthWrite: false }), NS);
-    const q = new T.PlaneGeometry(1, 1); q.setAttribute('vela', (this.vela = new T.InstancedBufferAttribute(new Float32Array(NF), 1)));
-    const mf = new T.MeshBasicMaterial({ map: sfumo(), transparent: true, depthWrite: false }); mf.onBeforeCompile = (x) => { x.vertexShader = 'attribute float vela; varying float vV;\n' + x.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vV = vela;'); x.fragmentShader = 'varying float vV;\n' + x.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= vV;'); };
+    const g = sfaccetta(new T.TetrahedronGeometry(1, 0), 0.15); g.scale(0.35, 1, 0.3);
+    this.sch = new T.InstancedMesh(g, facce(new T.MeshLambertMaterial({ flatShading: true })), NS); this.luci = new T.InstancedMesh(g, new T.MeshBasicMaterial({ blending: T.AdditiveBlending, transparent: true, depthWrite: false }), NS);
+    const q = sasso(0.42, 0.34, 1, 0.12, 0.06); q.setAttribute('vela', (this.vela = new T.InstancedBufferAttribute(new Float32Array(NF), 1)));
+    const mf = new T.MeshLambertMaterial({ transparent: true, depthWrite: false, flatShading: true, emissive: 0x2a2622 }); mf.onBeforeCompile = (x) => { x.vertexShader = 'attribute float vela; varying float vV;\n' + x.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vV = vela;'); x.fragmentShader = 'varying float vV;\n' + x.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= vV * smoothstep(.12, .9, length(vViewPosition));'); };
     this.fum = new T.InstancedMesh(q, mf, NF);
     for (const m of [this.sch, this.fum, this.luci]) { m.frustumCulled = false; m.count = 0; m.setColorAt(0, new T.Color()); sc.add(m); }
     this.fum.renderOrder = 5; sc.add(this.raggio);
@@ -34,8 +35,8 @@ export class Effetti {
       this.lf.push({ p: p.clone().add(new T.Vector3(fra(-sp, sp), fra(-sp, sp), fra(-sp, sp))), v: new T.Vector3(fra(-v, v), fra(-0.2, 0.6) * v + (o.su ?? 0.2), fra(-v, v)).addScaledVector(o.dir ?? new T.Vector3(), fra(0.6, 1.2)), r: (o.r ?? 0.4) * fra(0.6, 1.2), cr: fra(0.6, 1.2), vita: t, tot: t, col: new T.Color(col).multiplyScalar(fra(0.75, 1.1)), op: o.op ?? 0.7, a: fra(0, 6) });
     }
   }
-  lampo(p: T.Vector3, col: number, i: number) { this.raggio.position.copy(p); this.raggio.color.set(col); this.colpoLuce = i; }
-  aggiorna(dt: number, cam: T.Camera, gr: number) {
+  lampo(p: T.Vector3, col: number, i: number) { this.raggio.position.copy(p); this.raggio.color.set(col); this.colpoLuce = i * 0.45; }
+  aggiorna(dt: number, _cam: T.Camera, gr: number) {
     const m = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), nero = new T.Color(0, 0, 0);
     for (const [l, me] of [[this.ls, this.sch], [this.ll, this.luci]] as const) {
       l.forEach((x, i) => {
@@ -43,45 +44,56 @@ export class Effetti {
         const k = x.vita > 0 ? Math.min(1, (x.vita / x.tot) * 3) : 0; m.compose(x.p, x.q, s.copy(x.s).multiplyScalar(k)); me.setMatrixAt(i, m);
       }); me.count = l.length; me.instanceMatrix.needsUpdate = true;
     }
-    this.lf = this.lf.filter((x) => (x.vita -= dt) > 0); const c = new T.Color(), giro = new T.Quaternion(), asse = new T.Vector3(0, 0, 1);
-    this.lf.forEach((x, i) => { const k = x.vita / x.tot; x.p.addScaledVector(x.v, dt); x.v.multiplyScalar(Math.exp(-1.6 * dt)); giro.setFromAxisAngle(asse, x.a + (1 - k)); q.copy(cam.quaternion).multiply(giro); const r = x.r * (1 + (1 - k) * x.cr * 1.6) * Math.min(1, k * 4); m.compose(x.p, q, s.setScalar(r * 2)); this.fum.setMatrixAt(i, m); this.fum.setColorAt(i, c.copy(x.col).lerp(nero, 0.35 + (1 - k) * 0.3)); this.vela.setX(i, x.op * 0.42 * Math.min(1, k * 1.8) * Math.min(1, (1 - k) * 9)); });
+    this.lf = this.lf.filter((x) => (x.vita -= dt) > 0); const c = new T.Color(), giro = new T.Quaternion(), asse = new T.Vector3();
+    this.lf.forEach((x, i) => { const k = x.vita / x.tot; x.p.addScaledVector(x.v, dt); x.v.multiplyScalar(Math.exp(-1.6 * dt)); giro.setFromAxisAngle(asse.set(Math.sin(x.a), 1, Math.cos(x.a)).normalize(), x.a * 3 + (1 - k) * 1.6); q.copy(giro); const r = x.r * (1 + (1 - k) * x.cr * 1.6) * Math.min(1, k * 2.2); m.compose(x.p, q, s.setScalar(r * 2)); this.fum.setMatrixAt(i, m); this.fum.setColorAt(i, c.copy(x.col).lerp(nero, 0.05 + (1 - k) * 0.2)); this.vela.setX(i, x.op * 0.6 * Math.min(1, k * 1.8) * Math.min(1, (1 - k) * 9)); });
     this.fum.count = this.lf.length; this.fum.instanceMatrix.needsUpdate = true; this.vela.needsUpdate = true; if (this.fum.instanceColor) this.fum.instanceColor.needsUpdate = true;
     this.colpoLuce *= Math.exp(-7 * dt); this.raggio.intensity = this.colpoLuce;
   }
   pulisci() { this.ls = []; this.lf = []; this.ll = []; }
 }
 
-/** Ultimo passaggio sull'immagine: lampo giallo, bianco e nero, sbandamento da ubriachi, grana. */
+/** Ultimo passaggio sull'immagine: bagliore delle luci, lampo giallo, bianco e nero, sbandamento da ubriachi. */
 export class Pellicola {
   rt: T.WebGLRenderTarget; sc = new T.Scene(); cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); mat: T.ShaderMaterial;
   u: Record<'sat' | 'lampo' | 'aber' | 'ebbro' | 'tinta' | 'male' | 'tempo' | 'grana' | 'nero' | 'freddo', T.IUniform<number>>;
+  private lv = [0, 1].map(() => [0, 1].map(() => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false })));
+  private sfoca = new T.ShaderMaterial({ uniforms: { img: { value: null as T.Texture | null }, d: { value: new T.Vector2() }, soglia: { value: 0 } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D img; uniform vec2 d; uniform float soglia; vec3 t(float i){ vec3 k=min(texture2D(img,v+d*i).rgb,vec3(6.)); return k*mix(1.,smoothstep(.85,1.7,max(k.r,max(k.g,k.b))),soglia); } void main(){ gl_FragColor=vec4(t(0.)*.227+(t(1.385)+t(-1.385))*.316+(t(3.231)+t(-3.231))*.0703,1.); }' });
   constructor() {
-    this.rt = new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.NearestFilter });
+    this.rt = new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, samples: 4 });
     this.u = { sat: { value: 1 }, lampo: { value: 0 }, aber: { value: 0 }, ebbro: { value: 0 }, tinta: { value: 0 }, male: { value: 0 }, tempo: { value: 0 }, grana: { value: 1 }, nero: { value: 0 }, freddo: { value: 0 } };
     this.mat = new T.ShaderMaterial({
-      uniforms: { ...this.u, img: { value: this.rt.texture } }, depthTest: false, depthWrite: false,
+      uniforms: { ...this.u, img: { value: this.rt.texture }, b1: { value: this.lv[0][0].texture }, b2: { value: this.lv[1][0].texture } }, depthTest: false, depthWrite: false,
       vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-      fragmentShader: `varying vec2 v; uniform sampler2D img; uniform float sat,lampo,aber,ebbro,tinta,male,tempo,grana,nero,freddo;
+      fragmentShader: `varying vec2 v; uniform sampler2D img,b1,b2; uniform float sat,lampo,aber,ebbro,tinta,male,tempo,grana,nero,freddo;
       float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       vec3 gira(vec3 c,float a){ const vec3 k=vec3(.57735); float s=sin(a),o=cos(a); return c*o+cross(k,c)*s+k*dot(k,c)*(1.-o); }
       vec3 film(vec3 x){ x*=1.32; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
       void main(){
         vec2 c=v-.5, p=v; float e=ebbro;
         p+=vec2(sin(v.y*5.+tempo*1.3),cos(v.x*4.+tempo*1.1))*.011*e; float r2=dot(c,c);
-        vec2 ca=c*(.004+.02*aber)*(.3+r2*3.);
+        vec2 ca=c*(.0012+.02*aber)*(.3+r2*3.);
         vec3 k=vec3(texture2D(img,p+ca).r,texture2D(img,p).g,texture2D(img,p-ca).b);
         if(e>.02){ vec2 d=vec2(sin(tempo*.9),cos(tempo*.7)*.4)*.022*e; k=mix(k,(texture2D(img,p+d).rgb+texture2D(img,p-d).rgb)*.5,min(.62,e*.8)); }
-        k=film(k*vec3(.9,1.05,1.04));
+        k+=(texture2D(b1,p).rgb*.5+texture2D(b2,p).rgb*.5)*(.3+.7*sat);
+        k=film(k*vec3(1.,1.,1.02));
         if(tinta>.01) k=mix(k,clamp(gira(k*1.15,sin(tempo*1.4)*2.2),0.,1.),tinta*.65);
-        k=mix(vec3(dot(k,vec3(.34,.5,.16))),k,.8); k=mix(k,k*vec3(.72,.98,1.25),freddo*.5);
+        k=clamp(mix(vec3(dot(k,vec3(.34,.5,.16))),k,1.08),0.,1.); k=mix(k,k*vec3(.72,.98,1.25),freddo*.5);
         float l=dot(k,vec3(.34,.5,.16)); vec3 bn=vec3(smoothstep(.0,.62,pow(l,.72)))*.66; k=mix(bn,k,sat);
-        k*=1.-smoothstep(.16,.62,r2)*.72;
+        k*=1.-smoothstep(.16,.62,r2)*.4;
         k=mix(k,vec3(.72,.03,.0)*(.3+l),clamp(male*smoothstep(.05,.42,r2),0.,.6));
         k=pow(k,vec3(1./2.2));
-        k+=(h(floor(v*vec2(520.,400.))+fract(tempo)*91.)-.5)*.05*grana;
+        k+=(h(floor(v*vec2(520.,400.))+fract(tempo)*91.)-.5)*.014*grana;
         k=mix(k,vec3(1.,.93,.62)*(.55+l*1.6),clamp(lampo,0.,1.));
         gl_FragColor=vec4(k*(1.-nero),1.); }`,
     });
-    this.sc.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.mat));
+    this.quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false; this.sc.add(this.quad);
+  }
+  private quad: T.Mesh;
+  misura(w: number, h: number) { this.rt.setSize(w, h); this.lv.forEach((l, i) => l.forEach((t) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))))); }
+  /** Prende solo quello che brilla, lo sfuma su due misure e manda tutto allo schermo. */
+  fine(ren: T.WebGLRenderer) {
+    const giro = (a: T.Texture, b: T.WebGLRenderTarget, dx: number, dy: number, soglia: number) => { const u = this.sfoca.uniforms; u.img.value = a; u.d.value.set(dx / b.width, dy / b.height); u.soglia.value = soglia; ren.setRenderTarget(b); ren.render(this.sc, this.cam); };
+    this.quad.material = this.sfoca; const [[a, a2], [b, b2]] = this.lv; giro(this.rt.texture, a2, 1, 0, 1); giro(a2.texture, a, 0, 1, 0); giro(a.texture, b2, 1.6, 0, 0); giro(b2.texture, b, 0, 1.6, 0);
+    this.quad.material = this.mat; ren.setRenderTarget(null); ren.clear(); ren.render(this.sc, this.cam);
   }
 }

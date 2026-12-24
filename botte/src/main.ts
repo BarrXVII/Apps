@@ -5,6 +5,7 @@ import './stile.css';
 import * as T from 'three';
 import { avviaFisica, nuovoMondo, passo, mondo, R, G, strato, CASA, MOBILE, PEZZO, NEMICO, IO, FORI, TUTTO, v3 } from './fisica';
 import { creaTexture } from './tex';
+import { vento } from './poli';
 import { Casa, DEF, modello, modelloDef, DIV, LX, LZ, type Cosa, type Def } from './casa';
 import { Moviola } from './replay';
 import { soglia } from './paese';
@@ -38,10 +39,10 @@ const tela = $<HTMLCanvasElement>('#gioco');
 const ren = new T.WebGLRenderer({ canvas: tela, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
 ren.autoClear = false; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFShadowMap; ren.outputColorSpace = T.LinearSRGBColorSpace;
 const cam = new T.PerspectiveCamera(74, 1, 0.05, 45); const film = new Pellicola(), moviola = new Moviola();
-let punti = 430000;
+let punti = matchMedia('(pointer: coarse)').matches ? 800000 : 1100000;
 function misura() {
   const w = innerWidth, h = innerHeight; ren.setPixelRatio(1); ren.setSize(w, h, false); const s = Math.min(devicePixelRatio, Math.sqrt(punti / (w * h)));
-  film.rt.setSize(Math.round(w * s), Math.round(h * s)); cam.aspect = w / h; mani && (mani.cam.aspect = w / h);
+  film.misura(Math.round(w * s), Math.round(h * s)); cam.aspect = w / h; mani && (mani.cam.aspect = w / h);
 }
 addEventListener('resize', () => { misura(); lente(); });
 let fovExtra = 0;
@@ -555,7 +556,7 @@ function quadroVideo(ora: number) { if (!manuale) requestAnimationFrame(quadroVi
 let primaVera = 0;
 function fotogramma(dtR: number) {
   tReale += dtR; if (fase === 'cartello' && (tCart -= dtR) <= 0) viaCartello();
-  if (fase !== 'cartello' && fase !== 'titolo' && fase !== 'pannello' && (tMis += dtR) > 4) { tMis = 0; if (media > 27 && punti > 170000) { punti *= 0.72; misura(); if (punti < 260000 && casa.spot.castShadow) { casa.spot.castShadow = false; } } }
+  if (fase !== 'cartello' && fase !== 'titolo' && fase !== 'pannello' && (tMis += dtR) > 4) { tMis = 0; if (media > 27 && punti > 170000) { punti *= 0.72; if (punti < 400000) film.rt.samples = 0; misura(); if (punti < 260000 && casa.spot.castShadow) { casa.spot.castShadow = false; } } }
   let s = { ts: 1, tsI: 1, sat: 1 }; if (fase === 'replay') { tRep += dtR; moviola.mostra(tRep < 2.6 ? tRep / 2.4 : (tRep - 2.8) / 3.4, cam.aspect); if (tRep > 6.6) fineReplay(); } else if (fase !== 'pausa' && fase !== 'pannello') s = mondoVivo(dtR); velo = Math.max(0, velo - dtR * 2.2);
   if (fase === 'gioco' && vita <= 0) { morteT += dtR; if (morteT > 2.6) persa(); }
   // camera
@@ -567,15 +568,16 @@ function fotogramma(dtR: number) {
     cam.rotation.set(pitch + pitchSveglia + alza + sh * 0.05 * Math.sin(tReale * 51) + Math.sin(tReale * 1.1) * 0.022 * eb, yaw + sh * 0.05 * Math.sin(tReale * 43) + 0 + Math.sin(tReale * 0.8) * 0.03 * eb, sh * 0.06 * Math.sin(tReale * 37) + Math.sin(tReale * 0.9) * 0.07 * eb + rollio + giu * 1.2 + pitchSveglia * 0.35 + Math.sin(passoT) * 0.006 * camminata, 'YXZ');
   }
   fovExtra *= Math.exp(-5 * dtR); lente(); cam.updateMatrixWorld();
-  mani.reggo = !!presa; tono.setRGB(1, 0.75, 0.48).multiplyScalar(1 - casa.buio * 0.8).lerp(freddo, cl(nemici.some((n) => n.specie === 'fantasma' && n.vivo && n.pos.distanceTo(io) < 3) ? 0.22 : 0, 0, 1));
+  mani.reggo = !!presa; tono.setRGB(1, 0.85, 0.68).multiplyScalar(1 - casa.buio * 0.8).lerp(freddo, cl(nemici.some((n) => n.specie === 'fantasma' && n.vivo && n.pos.distanceTo(io) < 3) ? 0.22 : 0, 0, 1));
   if (fase !== 'pausa' && fase !== 'pannello' && fase !== 'replay') mani.aggiorna(dtR * Math.max(0.3, s.tsI), passoT, camminata, sh, mix.volo ? 1.95 : ha('funghi') ? 1.55 : 1, tono);
   // pellicola
+  vento.value = tReale;
   lampo = Math.max(0, lampo - dtR * 5.5); male = Math.max(0, male - dtR * 1.8); aber = Math.max(ha('polvere') ? 0.55 : 0, aber - dtR * 1.3); const u = film.u; u.sat.value = s.sat; u.lampo.value = lampo * (salvo.lampi ? 0.92 : 0.18); u.male.value = Math.max(male, vita < maxVita * 0.3 && fase === 'gioco' ? 0.28 + 0.12 * Math.sin(tReale * 6) : 0); u.aber.value = aber; u.ebbro.value += (eb - u.ebbro.value) * dtR * 2; u.tinta.value += ((ha('funghi') ? 0.75 : 0) - u.tinta.value) * dtR * 2.5; u.tempo.value = tReale; u.freddo.value += ((gravT > 0 ? 0.8 : casa.buio * 0.8) - u.freddo.value) * dtR * 5; u.nero.value = Math.max(velo, svegliaT > 0 ? cl((svegliaT - 0.9) / 0.6, 0, 1) : 0, morteT > 0 && fase !== 'replay' ? cl((morteT - 1.6) / 1, 0, 0.75) : 0); if (fase === 'replay') { u.sat.value = 1; u.lampo.value = 0; u.male.value = 0; u.ebbro.value = 0; }
   if (fase === 'gioco') cruscotto(dtR);
   if (cieco) return;
-  if (fase === 'replay') { ren.setRenderTarget(film.rt); ren.clear(); ren.render(moviola.sc, film.cam); ren.setRenderTarget(null); ren.clear(); ren.render(film.sc, film.cam); return; }
+  if (fase === 'replay') { ren.setRenderTarget(film.rt); ren.clear(); ren.render(moviola.sc, film.cam); film.fine(ren); return; }
   if (fase === 'gioco' && !giorno && !arcade) moviola.scatta(dtR * s.ts, ren, scena);
-  ren.setRenderTarget(film.rt); ren.clear(); ren.render(scena, cam); ren.clearDepth(); ren.render(mani.scena, mani.cam); ren.setRenderTarget(null); ren.clear(); ren.render(film.sc, film.cam);
+  ren.setRenderTarget(film.rt); ren.clear(); ren.render(scena, cam); ren.clearDepth(); ren.render(mani.scena, mani.cam); film.fine(ren);
 }
 let cieco = false, alza = 0, pitchSveglia = 0; const tono = new T.Color(), freddo = new T.Color(0.5, 0.95, 1);
 

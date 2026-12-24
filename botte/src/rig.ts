@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { R, mondo, strato, CASA, MOBILE, PEZZO, BAMBOLA, FORI, v3, q4 } from './fisica';
 import { caso, type Texture } from './tex';
+import { facce } from './poli';
 import type { Specie } from './dati';
 import type { Look } from './gente';
 
@@ -31,8 +32,8 @@ export class Carne {
       });
     };
     for (let r = 0; r < an.length - 1; r++) for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n, d = cen[r].clone().add(cen[r + 1]).multiplyScalar(0.5), A = an[r].col, B = an[r + 1].col;
-      tri(ring[r][i], ring[r][j], ring[r + 1][i], [A, A, B], d); tri(ring[r][j], ring[r + 1][j], ring[r + 1][i], [A, B, B], d);
+      const j = (i + 1) % n, d = cen[r].clone().add(cen[r + 1]).multiplyScalar(0.5), A = an[r].col;
+      tri(ring[r][i], ring[r][j], ring[r + 1][i], [A, A, A], d); tri(ring[r][j], ring[r + 1][j], ring[r + 1][i], [A, A, A], d);
     }
     const tappo = (r: number, verso: T.Vector3) => { const c: P = { v: cen[r].clone(), w: ring[r][0].w, d: verso, u: 0 }; for (let i = 0; i < n; i++) tri(ring[r][i], ring[r][(i + 1) % n], c, [an[r].col, an[r].col, an[r].col], cen[r].clone().addScaledVector(verso, -1)); };
     const asse = (a: number, b: number) => cen[a].clone().sub(cen[b]).normalize();
@@ -64,7 +65,7 @@ export class Corpo {
   scossa = new T.Vector3(); private vScossa = new T.Vector3();
   extra: Record<string, T.Object3D> = {};
 
-  constructor(public specie: Specie, tex: Texture, public massa: number, variante = 0, look?: Look) {
+  constructor(public specie: Specie, _tex: Texture, public massa: number, variante = 0, look?: Look) {
     this.t = look ? { ...TAGLIE.gente, s: look.s, spalle: look.spalle, vita: look.pancia, prof: 0.55 + look.pancia * 0.5, br: 0.75 + (look.spalle - 0.17) * 4, ga: 0.85 + look.pancia * 0.22 } : TAGLIE[specie]; const t = this.t, s = t.s;
     const anca = 0.92 * t.lg * s, bac = anca + 0.04 * s, spa = bac + 0.46 * s, gom = spa - 0.3 * t.lb * s, pol = gom - 0.27 * t.lb * s, gin = anca - 0.43 * t.lg * s;
     const X = t.spalle * s, xa = 0.1 * s * t.anche;
@@ -75,7 +76,7 @@ export class Corpo {
     this.ossa.forEach((b, i) => (PADRE[i] >= 0 ? this.ossa[PADRE[i]] : this.radice).add(b));
     this.cur = P.map(() => new T.Vector3());
     const carne = new Carne(); vesti(carne, this, specie, variante, look, { bac, spa, gom, pol, gin, anca, X, xa });
-    this.mat = new T.MeshLambertMaterial({ map: specie === 'bigfoot' ? tex.pelo : tex.pelle, vertexColors: true, flatShading: true, transparent: specie === 'fantasma' });
+    this.mat = facce(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: specie === 'fantasma' }), { bordo: 0.08 });
     this.mat.onBeforeCompile = (x) => { x.fragmentShader = x.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;'); };
     if (specie === 'fantasma') { this.mat.emissive.set(0x9adfe4); this.mat.emissiveIntensity = 1; }
     if (specie === 'ladro' || specie === 'gente') this.mat.emissive.set(0xa08060); if (specie === 'diavolo') this.mat.emissive.set(0x7a2a20); if (specie === 'alieno') this.mat.emissive.set(0x55806a); if (specie === 'bigfoot') this.mat.emissive.set(0xffd8b8);
@@ -264,7 +265,7 @@ function vesti(k: Carne, C: Corpo, sp: Specie, va: number, L0: Look | undefined,
 type Agg = (nome: string, geo: T.BufferGeometry, mat: T.Material, p: [number, number, number], o?: Osso, r?: [number, number, number]) => T.Mesh;
 const tinte = new Map<string, T.Material>();
 /** I materiali dei vestiti si riusano: a ondate infinite non se ne creano di nuovi. */
-const tinta = (c: number, lucido = false) => { const k = c + (lucido ? 'l' : ''); if (!tinte.has(k)) tinte.set(k, lucido ? new T.MeshPhongMaterial({ color: c, flatShading: true, shininess: 70, emissive: c, emissiveIntensity: 0.12 }) : new T.MeshLambertMaterial({ color: c, flatShading: true, emissive: c, emissiveIntensity: 0.16 })); return tinte.get(k)!; };
+const tinta = (c: number, lucido = false) => { const k = c + (lucido ? 'l' : ''); if (!tinte.has(k)) tinte.set(k, lucido ? new T.MeshPhongMaterial({ color: c, flatShading: true, shininess: 70, emissive: c, emissiveIntensity: 0.12 }) : facce(new T.MeshLambertMaterial({ color: c, flatShading: true, emissive: c, emissiveIntensity: 0.16 }))); return tinte.get(k)!; };
 const fascio = new T.MeshBasicMaterial({ color: new T.Color(3, 2.6, 1.6) });
 const rosso = new T.MeshBasicMaterial({ color: new T.Color(4, 0.2, 0.1) });
 const bx = (x: number, y: number, z: number) => new T.BoxGeometry(x, y, z), cy = (a: number, b: number, h: number, n = 8) => new T.CylinderGeometry(a, b, h, n);
