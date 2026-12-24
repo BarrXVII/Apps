@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Botte di Notte</title>
+<meta name="claude:search" content="Botte di Notte è un gioco 3D in prima persona, comico e per adulti: difendi casa a cazzotti da un fantasma, dai ladri, da Bigfoot, dagli alieni e dal Diavolo. Bevi, fumi e prendi altri vizi per caricare il colpo, poi spacchi tutto con fisica realistica e rallentatore in bianco e nero. Stile low poly, casa di legno scura." />
+<meta name="theme-color" content="#0c0504" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+</head>
+<body>
+<canvas id="gioco"></canvas>
+<div id="hud" hidden>
+  <div id="alto">
+    <div id="io"><div class="barra vita"><i></i></div><div class="barra botta"><i></i></div><div id="effetti"></div></div>
+    <div id="lui"><b></b><div class="barra nemico"><s></s><i></i></div></div>
+    <button id="pausa" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM14 4h4v16h-4z"/></svg></button>
+  </div>
+  <div id="avviso"></div>
+  <div id="frecce"><i class="sx"></i><i class="dx"></i></div>
+  <div id="mirino"></div>
+  <div id="zonaSx"><div id="leva"><i></i></div></div>
+  <div id="zonaDx"></div>
+  <div id="tasti">
+    <button id="bAfferra" class="tondo"><span>Afferra</span></button>
+    <button id="bPara" class="tondo"><span>Para</span></button>
+    <button id="bPugno" class="tondo grande"><span>Pugno</span></button>
+  </div>
+  <div id="basso">
+    <div id="aiuto"></div>
+    <div id="fila"><div id="anello"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26"/><circle id="arco" cx="32" cy="32" r="26" pathLength="100"/></svg><span></span></div><div id="vizi"></div></div>
+  </div>
+</div>
+<div id="cartello" hidden><small></small><h2></h2><p></p></div>
+<div id="schermo"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

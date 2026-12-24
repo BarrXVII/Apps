@@ -1,0 +1,247 @@
+import * as T from 'three';
+import { R, mondo, strato, CASA, MOBILE, IO, NEMICO, FORI, v3 } from './fisica';
+import { Corpo, O, type Posa } from './rig';
+import { ARCO, DIV, LX, LZ, type Casa, type Cosa } from './casa';
+import type { Effetti } from './fx';
+import { suono } from './audio';
+import { NEMICI, type DatiNemico, type Mossa, type Specie } from './dati';
+import type { Texture } from './tex';
+
+export interface Gioco {
+  casa: Casa; fx: Effetti; io: T.Vector3; tex: Texture; scena: T.Scene;
+  prendoColpo(danno: number, da: T.Vector3, spinta: number, chi?: Nemico): 'parato' | 'contro' | 'preso' | 'niente';
+  trema(k: number): void; gravita(sec: number, k: number): void; buio(k: number, sec: number): void; morto(n: Nemico): void; impatto(n: Nemico, vel: number): void;
+}
+type Stato = 'entra' | 'insegue' | 'prepara' | 'colpisce' | 'riprende' | 'stordito' | 'terra' | 'rialza' | 'mossa' | 'ko';
+const S = Math.sin, PI = Math.PI;
+const VERSO: Record<Specie, () => void> = { fantasma: () => suono.urlo(), ladro: () => suono.gemito(150), bigfoot: () => suono.ruggito(), alieno: () => suono.bip(), diavolo: () => suono.ruggito() };
+const SANGUE: Record<Specie, number> = { fantasma: 0xc8fff6, ladro: 0xf4ecd8, bigfoot: 0x6a4224, alieno: 0x8dff9a, diavolo: 0xff7a2a };
+
+export class Nemico {
+  d: DatiNemico; corpo: Corpo; caps: R.RigidBody; vita: number; max: number; stato: Stato = 'entra'; t = 0; yaw = 0; fase = Math.random() * 6; pos = new T.Vector3();
+  private attesa = new Map<Mossa, number>(); private pausa = 1; private mossa: Mossa | null = null; private fatto = false; private combo = 0; private lato = Math.random() < 0.5 ? 1 : -1; private fermo = 0; private vel = new T.Vector3(); private preda: Cosa[] = []; private urtoT = 0;
+  lento = 0; opaco = 1; invulnerabile = false; botte = 0; private lancioVel = new T.Vector3(); danno: number; private mira = new T.Vector3(); private molla = 0; private tremito = 0;
+  constructor(public specie: Specie, private g: Gioco, x: number, z: number, public variante: number, dur: number, private entrata: string, private ritardo = 0) {
+    this.d = NEMICI[specie]; this.max = this.vita = Math.round(this.d.vita * dur); this.danno = this.d.danno * Math.sqrt(dur);
+    this.corpo = new Corpo(specie, g.tex, this.d.massa, variante); g.scena.add(this.corpo.radice);
+    const s = this.corpo.t.s; this.caps = mondo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, 0.86 * s, z).lockRotations().setLinearDamping(0));
+    mondo.createCollider(R.ColliderDesc.capsule(0.5 * s, 0.3 * s).setMass(this.d.massa).setFriction(0).setCollisionGroups(strato(NEMICO, CASA | NEMICO | IO | FORI | (specie === 'fantasma' ? 0 : MOBILE))), this.caps);
+    this.pos.set(x, 0, z); for (const [m, a] of this.d.mosse) this.attesa.set(m, a * (0.35 + Math.random() * 0.4));
+    if (specie === 'fantasma' || entrata === 'camino') this.invulnerabile = true;
+    if (entrata === 'raggio' || specie === 'fantasma') this.opaco = 0; this.corpo.radice.visible = false;
+  }
+  get vivo() { return this.vita > 0; }
+  get colpibile() { return this.vivo && !this.invulnerabile && this.ritardo <= 0; }
+  get terra() { return this.stato === 'terra' || this.stato === 'ko'; }
+  centro(v = new T.Vector3()) { return this.corpo.centro(v); }
+  private passa(s: Stato) { this.stato = s; this.t = 0; this.fatto = false; }
+
+  // ---------- prendere botte ----------
+  subisci(danno: number, dir: T.Vector3, o: { vola: number; su?: number; osso?: number }) {
+    if (!this.colpibile) return false;
+    if (this.corpo.floscio && !o.vola) danno *= 0.5; if (this.corpo.floscio && o.vola < 4) danno *= 0.5;
+    this.vita = Math.max(0, this.vita - danno); this.botte++; if (this.t0 - this.ultima > 1.6) this.fila = 0; this.ultima = this.t0; this.fila++; this.liberaPreda();
+    const locale = dir.clone().applyAxisAngle(new T.Vector3(0, 1, 0), -this.corpo.radice.rotation.y);
+    if (o.vola > 0 || !this.vivo || this.corpo.floscio) {
+      const v = Math.max(o.vola, this.vivo ? 0 : 5.5); const vel = dir.clone().setY(0).normalize().multiplyScalar(v); const era = this.corpo.floscio;
+      this.corpo.affloscia(vel, o.su ?? 2.2 + v * 0.17, o.osso ?? (Math.random() < 0.4 ? O.testa : O.petto)); this.lancioVel.copy(vel);
+      this.caps.setEnabled(false); this.passa(this.vivo ? 'terra' : 'ko'); if (!this.vivo && !(era && this.morte)) { this.morte = true; this.g.morto(this); }
+      this.urtoT = 0;
+    } else {
+      this.corpo.colpo(-locale.z * -6, (Math.random() - 0.5) * 9, -locale.x * 6); this.spinta(dir, 2.4 * Math.sqrt(60 / this.d.massa));
+      if ((this.stato !== 'mossa' || this.specie !== 'bigfoot') && this.specie !== 'bigfoot' && this.specie !== 'diavolo') { if (this.stato !== 'mossa' && this.fila <= 2) this.passa('stordito'); else if (this.fila === 3) this.pausa = Math.min(this.pausa, 0.05); if (this.fila > 5) this.fila = 0; } else if (this.stato === 'prepara' && Math.random() < 0.3) this.passa('stordito');
+      suono.gemito({ fantasma: 420, ladro: 150, bigfoot: 80, alieno: 520, diavolo: 95 }[this.specie]);
+    }
+    return true;
+  }
+  morte = false; private fila = 0; private ultima = -9; private t0 = 0;
+  stordisci(sec: number) { if (this.vivo && !this.corpo.floscio) { this.liberaPreda(); this.passa('stordito'); this.t = -sec; } }
+  private spinta(d: T.Vector3, v: number) { this.vel.addScaledVector(d, v); }
+  private liberaPreda() { for (const c of this.preda) if (c.viva) { c.corpo.setGravityScale(1, true); } this.preda = []; }
+
+  // ---------- cervello ----------
+  aggiorna(dt: number) {
+    if (this.ritardo > 0) { this.ritardo -= dt; if (this.ritardo > 0) return; }
+    this.corpo.radice.visible = this.opaco > 0.02;
+    if (this.lento > 0) { this.lento -= dt; dt *= 0.5; }
+    this.t += dt; this.fase += dt; this.t0 += dt; const c = this.corpo;
+    if (c.floscio) return this.aTerra(dt);
+    const io = this.g.io, ver = new T.Vector3().subVectors(io, this.pos).setY(0), dist = ver.length(); ver.normalize();
+    v3(this.caps.translation(), this.pos); this.pos.y = Math.max(0, this.pos.y - 0.8 * c.t.s - 0.001);
+    for (const [m, a] of this.attesa) this.attesa.set(m, a - dt); this.pausa -= dt;
+    let posa: Posa = this.riposo(), k = 9; const voglio = new T.Vector3(); let gira = 5;
+    switch (this.stato) {
+      case 'entra': [posa, k] = this.entrando(dt, ver, voglio); gira = 3; break;
+      case 'insegue': {
+        const meta = this.strada(io); const dm = meta.clone().sub(this.pos).setY(0); const l = dm.length(); dm.normalize();
+        const giro = new T.Vector3(-ver.z, 0, ver.x).multiplyScalar(this.lato);
+        if (dist > this.d.portata * 0.82 || meta !== io) voglio.copy(dm).addScaledVector(giro, dist < 4 ? 0.35 : 0.1).normalize().multiplyScalar(this.d.passo * (dist > 5 ? 1.3 : 1));
+        else if (this.pausa > 0) voglio.copy(giro).multiplyScalar(this.d.passo * 0.4);
+        if (l > 0.3) posa = this.cammina(Math.max(0.4, this.vel.length()));
+        if (this.vel.length() < voglio.length() * 0.3 && voglio.length() > 1) { this.fermo += dt; if (this.fermo > 0.5) { this.fermo = 0; this.lato *= -1; this.sfonda(voglio); } } else this.fermo = 0;
+        if (Math.random() < dt * 0.4) this.lato *= -1;
+        const sp = this.pausa <= 0.4 ? this.scegli(dist) : null;
+        if (sp) { this.mossa = sp; this.passa('mossa'); this.mira.copy(ver); this.iniziaMossa(); } else if (dist < this.d.portata && this.pausa <= 0) { this.combo = this.vita < this.max * 0.5 ? 1 : 0; this.passa('prepara'); }
+        break;
+      }
+      case 'prepara': { posa = this.caricaBraccio(this.t); k = 14; const tp = this.specie === 'bigfoot' || this.specie === 'diavolo' ? 0.62 : 0.5; if (this.t > tp) { this.passa('colpisce'); suono.vento(); } if (dist > 1.2) voglio.copy(ver).multiplyScalar(0.8); break; }
+      case 'colpisce':
+        posa = this.stende(); k = 30; gira = 1; if (dist > 1) voglio.copy(ver).multiplyScalar(3.4);
+        if (!this.fatto && this.t > 0.09) { this.fatto = true; if (dist < this.d.portata + 0.25) this.picchia(this.danno, ver, 3.5); }
+        if (this.t > 0.28) { if (this.combo-- > 0 && dist < this.d.portata + 0.6) { this.lato *= -1; this.passa('prepara'); this.t = 0.18; } else this.passa('riprende'); } break;
+      case 'riprende': if (this.t > 0.5) { this.pausa = 0.35 + Math.random() * 0.8; this.passa('insegue'); } break;
+      case 'stordito': posa = { petto: [-0.35, 0.2 * this.lato, 0], testa: [-0.5, 0.3, 0.3], brL: [-0.5, 0, 0.5], brR: [-0.3, 0, -0.6], avL: [-0.7, 0, 0], avR: [-0.9, 0, 0], coL: [0.2, 0, 0], stL: [0.4, 0, 0], giu: 0.05 }; k = 15; if (this.t > 0.38) { this.pausa = 0.3; this.passa('insegue'); } break;
+      case 'rialza': posa = this.t < 0.45 ? { petto: [0.9, 0, 0], testa: [-0.4, 0, 0], coL: [-1.3, 0, 0], stL: [1.8, 0, 0], coR: [-0.3, 0, 0], stR: [1.4, 0, 0], brL: [-0.8, 0, 0.3], brR: [-0.8, 0, -0.3], giu: 0.34 } : this.riposo(); k = 9; this.invulnerabile = this.t < 0.6; if (this.t > 0.95) { this.invulnerabile = false; this.pausa = 0.1; this.passa('insegue'); } break;
+      case 'mossa': [posa, k, gira] = this.faiMossa(dt, ver, dist, voglio); break;
+    }
+    // movimento: accelera e frena, non scatta
+    const inerzia = 1 - Math.exp(-(this.stato === 'mossa' ? 7 : 6) * dt); this.vel.lerp(voglio, inerzia); const vy = Math.min(0, this.caps.linvel().y); this.caps.setLinvel({ x: this.vel.x, y: vy, z: this.vel.z }, true);
+    const yv = Math.atan2(ver.x, ver.z); let dy = ((yv - this.yaw + PI) % (2 * PI)) - PI; if (dy < -PI) dy += 2 * PI; this.yaw += dy * (1 - Math.exp(-gira * dt));
+    c.radice.position.copy(this.pos); if (this.specie === 'fantasma') c.radice.position.y += 0.1 + 0.05 * S(this.fase * 2.2); c.radice.rotation.y = this.yaw;
+    if (this.tremito > 0) { this.tremito -= dt; c.radice.position.x += (Math.random() - 0.5) * 0.04; }
+    c.verso(posa, dt, k); c.anima(dt); if (this.specie === 'fantasma') c.mat.opacity = this.opaco * 0.94; else if (this.opaco < 1) c.radice.scale.setScalar(Math.max(0.01, this.opaco)); else c.radice.scale.setScalar(1);
+    c.mat.emissiveIntensity = (this.specie === 'fantasma' ? 0.42 : 0.3) * (1 + this.molla * 1.5); this.molla *= Math.exp(-4 * dt);
+  }
+  private picchia(d: number, ver: T.Vector3, sp: number) { const e = this.g.prendoColpo(d, this.pos, sp, this); if (e === 'contro') { this.stordisci(1.1); this.corpo.colpo(-9, 0, 0); this.spinta(ver, -5); } }
+  private strada(io: T.Vector3) { const q = this.pos; if (q.x < -LX + 0.25) return new T.Vector3(Math.abs(q.z) > 0.35 ? -LX - 1.1 : -LX + 1.2, 0, 0); if (q.z < -LZ + 0.25) return new T.Vector3(-0.3, 0, Math.abs(q.x + 0.3) > 0.8 ? -LZ - 1.3 : -LZ + 1.2); const a = this.pos.x > DIV, b = io.x > DIV; if (a === b || (Math.abs(this.pos.z) < ARCO - 0.4 && Math.abs(this.pos.x - DIV) < 0.6)) return io; return new T.Vector3(DIV + (a ? -0.5 : 0.5), 0, T.MathUtils.clamp(io.z, -0.8, 0.8)); }
+  /** Bloccato da un mobile: Bigfoot e Diavolo lo spaccano, gli altri lo prendono a calci. */
+  private sfonda(d: T.Vector3) {
+    const dir = d.clone().normalize(), p = this.pos.clone().addScaledVector(dir, 0.6);
+    let m: Cosa | null = null, md = 1.4; for (const c of this.g.casa.cose) if (!c.def.fermo && c.massa > 3) { const l = v3(c.corpo.translation()).sub(p).setY(0).length(); if (l < md) { md = l; m = c; } }
+    if (!m) return; if (this.d.massa > 90 && m.def.rompi < 90) this.g.casa.rompi(m, dir, 4); else { const f = 60 / Math.max(12, m.massa); m.corpo.setLinvel({ x: dir.x * f, y: 1.4, z: dir.z * f }, true); suono.tonfo(0.8); }
+  }
+  private scegli(dist: number): Mossa | null {
+    for (const [m] of this.d.mosse) { if ((this.attesa.get(m) ?? 0) > 0) continue; if (m === 'carica' && (dist < 2.6 || this.strada(this.g.io) !== this.g.io)) continue; if (m === 'schianto' && dist > 3.4) continue; if (m === 'telecinesi' && dist < 2) continue; if (m === 'sparo' && (dist < 2 || this.strada(this.g.io) !== this.g.io)) continue; return m; }
+    return null;
+  }
+  private iniziaMossa() {
+    const m = this.mossa!; this.attesa.set(m, this.d.mosse.find((x) => x[0] === m)![1] * (0.85 + Math.random() * 0.4));
+    if (m === 'telecinesi') { VERSO[this.specie](); const n = this.specie === 'fantasma' ? (this.vita < this.max / 2 ? 3 : 2) : 1; this.preda = this.g.casa.cose.filter((c) => c.viva && !c.def.fermo && !c.presa && !c.sostanza && c.massa > 0.6 && c.massa < (n === 1 ? 60 : 30)).map((c) => ({ c, l: v3(c.corpo.translation()).distanceTo(n === 1 ? this.pos : this.g.io) + (n === 1 ? 0 : Math.random() * 3) })).filter((x) => x.l < 6 && x.l > (n === 1 ? 0 : 1.4)).sort((a, b) => a.l - b.l).slice(0, n).map((x) => x.c); }
+    if (m === 'gravita') { suono.zero(); } if (m === 'carica') VERSO[this.specie](); if (m === 'svanisci') suono.buio(); if (m === 'schianto') suono.gemito(70);
+  }
+  private faiMossa(dt: number, ver: T.Vector3, dist: number, voglio: T.Vector3): [Posa, number, number] {
+    const t = this.t, casa = this.g.casa, fine = (p = 0.7) => { this.liberaPreda(); this.invulnerabile = false; this.pausa = p; this.passa('riprende'); };
+    const suB: Posa = { petto: [-0.35, 0, 0], testa: [-0.3, 0, 0], brL: [-2.7, 0, 0.35], brR: [-2.7, 0, -0.35], avL: [-0.5, 0, 0], avR: [-0.5, 0, 0], coL: [-0.25, 0, 0.1], stL: [0.4, 0, 0], coR: [-0.2, 0, -0.1], stR: [0.35, 0, 0], giu: 0.03 };
+    switch (this.mossa) {
+      case 'telecinesi': {
+        if (!this.preda.length) { fine(0.2); break; }
+        const ap: Posa = this.specie === 'fantasma' ? { petto: [-0.2, 0, 0], testa: [0.25, 0, 0.2 * S(t * 9)], brL: [-0.5, 0, 1.5], brR: [-0.5, 0, -1.5], avL: [-0.7 + 0.2 * S(t * 11), 0, 0], avR: [-0.7 + 0.2 * S(t * 12), 0, 0], coL: [0.15, 0, 0.05], coR: [0.1, 0, -0.05], stL: [0.3, 0, 0], stR: [0.4, 0, 0] } : suB;
+        const lancio = 1.15; this.molla = Math.max(this.molla, this.specie === 'fantasma' ? Math.min(1.6, t * 1.4) : 0);
+        this.preda = this.preda.filter((c) => c.viva && !c.presa);
+        this.preda.forEach((c, i) => {
+          const p = v3(c.corpo.translation()); if (t < lancio + i * 0.32) {
+            const su = this.specie === 'fantasma' ? new T.Vector3(p.x, 1.35 + 0.25 * i + 0.08 * S(t * 7 + i), p.z) : this.pos.clone().add(new T.Vector3(0, 2.15 * this.corpo.t.s - c.dim.y * 0.3, 0)); const f = Math.min(1, t * 1.6);
+            const v = su.sub(p).multiplyScalar(5 * f); c.corpo.setGravityScale(0, true); c.corpo.setLinvel(v, true); if (t < 0.4) c.corpo.setAngvel({ x: S(i * 3 + t) * 2.5, y: 2, z: S(i * 5) * 2.5 }, true); c.vel.copy(v);
+            if (this.specie === 'fantasma' && Math.random() < dt * 14) this.g.fx.schegge(p, 1, 0x7ff0ff, { luce: true, v: 0.7, g: -0.6, s: 0.025, sparsi: 0.35 });
+          } else if (c.lanciata <= 0) { const a = this.g.io.clone(); a.y = 1.25; const d = a.sub(p), l = d.length(), v = 12.5; const tt = l / v; d.multiplyScalar(1 / tt); d.y += 4.9 * tt; c.corpo.setGravityScale(1, true); c.corpo.setLinvel(d, true); c.vel.copy(d); c.lanciata = 1.3; c.daMe = false; suono.vento(); }
+        });
+        if (t > lancio + 0.95) { fine(0.8); } return [t < lancio ? ap : this.stende(), t < lancio ? 8 : 20, 4];
+      }
+      case 'svanisci':
+        this.invulnerabile = true; if (t < 0.5) { this.opaco = Math.max(0, 1 - t / 0.45); if (Math.random() < dt * 40) this.g.fx.fumo(this.centro(), 1, this.specie === 'fantasma' ? 0x8fe6e0 : 0x5a1408, { r: 0.35, op: 0.5 }); this.g.buio(0.85, 0.5); }
+        else if (!this.fatto) { this.fatto = true; const dietro = this.g.io.clone().addScaledVector(ver, 1.9); dietro.x = T.MathUtils.clamp(dietro.x, -LX + 0.6, LX - 0.6); dietro.z = T.MathUtils.clamp(dietro.z, -LZ + 0.6, LZ - 0.6); if (Math.abs(dietro.x - DIV) < 0.6) dietro.x = DIV - 0.8; this.caps.setTranslation({ x: dietro.x, y: 0.86 * this.corpo.t.s, z: dietro.z }, true); }
+        else { this.opaco = Math.min(1, (t - 0.55) / 0.3); if (t > 0.9) { this.opaco = 1; this.invulnerabile = false; VERSO[this.specie](); this.pausa = 0; this.passa('prepara'); this.t = -0.25; } } return [suB, 8, 12];
+      case 'carica': {
+        if (t < 0.75) { this.mira.copy(ver); this.tremito = 0.05; return [{ petto: [0.65, 0, 0], testa: [-0.5, 0, 0], brL: [0.7, 0, 0.3], brR: [0.7, 0, -0.3], avL: [-1.2, 0, 0], avR: [-1.2, 0, 0], coL: [-0.9, 0, 0], stL: [1.1, 0, 0], coR: [0.5, 0, 0], stR: [0.6, 0, 0], giu: 0.14 }, 10, 9]; }
+        voglio.copy(this.mira).multiplyScalar(this.specie === 'bigfoot' ? 8 : 7.2);
+        for (const c of [...casa.cose]) if (!c.def.fermo && !c.sostanza && c.massa > 2) { const q = v3(c.corpo.translation()).sub(this.pos).setY(0); if (q.length() < 0.95 * this.corpo.t.s + 0.2 && q.dot(this.mira) > -0.1) { if (this.d.massa > 90 && c.def.rompi < 90) { casa.rompi(c, this.mira, 6); this.g.trema(0.35); } else c.corpo.setLinvel({ x: this.mira.x * 6, y: 2.4, z: this.mira.z * 6 }, true); } }
+        if (!this.fatto && dist < 1.15 * this.corpo.t.s) { this.fatto = true; this.picchia(this.danno * 1.4, ver, 8); if (this.stato !== 'mossa') return [this.stende(), 20, 1]; }
+        const muro = t > 0.95 && this.vel.length() > 1 && v3(this.caps.linvel()).length() < 1.2;
+        if (muro && this.vel.length() > 4) { suono.schianto(); this.g.trema(0.6); casa.crepa(this.pos.clone().addScaledVector(this.mira, 0.42 * this.corpo.t.s).setY(1.3), this.mira.clone().negate(), 1.3); this.vel.set(0, 0, 0); this.stordisci(0.9); return [this.riposo(), 10, 1]; }
+        if (t > 1.65) fine(0.7); const c = this.cammina(8); c.petto = [0.6, 0, 0]; c.testa = [-0.45, 0, 0]; return [c, 18, 0.5];
+      }
+      case 'schianto':
+        if (t < 0.85) return [{ ...suB, giu: -0.05 }, 9, 4];
+        if (!this.fatto) { this.fatto = true; const p = this.pos.clone().addScaledVector(ver, 0.8); suono.schianto(); suono.legno(); this.g.trema(1); casa.crepa(p.clone().setY(0.015), new T.Vector3(0, 1, 0), 2.4); casa.onda(p, 5, 7, 0.85, 1.25); this.g.fx.fumo(p.setY(0.15), 16, 0x9a7a5a, { v: 2.6, r: 0.5, vita: 1.2, sparsi: 0.6 }); this.g.fx.schegge(p, 34, 0x5a3820, { v: 5, su: 3, s: 0.07 }); if (dist < 3.4) this.picchia(this.danno * (1.25 - dist * 0.15), ver, 7); }
+        if (t > 1.5) fine(0.9); return [{ petto: [1.1, 0, 0], testa: [-0.5, 0, 0], brL: [-1.3, 0, 0.1], brR: [-1.3, 0, -0.1], avL: [-0.1, 0, 0], avR: [-0.1, 0, 0], coL: [-1.1, 0, 0.1], stL: [1.5, 0, 0], coR: [-0.7, 0, -0.1], stR: [1.3, 0, 0], giu: 0.3 }, 28, 1];
+      case 'sparo': {
+        const mirando: Posa = { petto: [0, -0.35, 0], testa: [0, 0.3, 0], brR: [-1.5, 0.25, 0], avR: [-0.08, 0, 0], brL: [-1.1, -0.3, 0], avL: [-0.9, 0, 0], coL: [-0.3, 0, 0], stL: [0.3, 0, 0], coR: [0.25, 0, 0], stR: [0.2, 0, 0], giu: 0.03 }; const n = this.specie === 'diavolo' ? 3 : 1; const quando = 0.6 + this.combo * 0.32;
+        if (t < 0.02) this.combo = 0; if (t < 0.6) { const p = this.corpo.puntoOsso('maR'); if (Math.random() < dt * 30) this.g.fx.schegge(p, 1, this.specie === 'diavolo' ? 0xff7a1a : 0x66ff88, { luce: true, v: 0.6, g: 0, s: 0.03, vita: 0.5 }); }
+        if (t > quando && this.combo < n) { this.combo++; const p = this.corpo.puntoOsso('maR').addScaledVector(ver, 0.35); const a = this.g.io.clone().setY(1.3).sub(p).normalize(); spara(this.g, p, a, this.specie === 'diavolo', this.danno); this.corpo.colpo(-3, 0, 0); }
+        if (t > 0.6 + n * 0.32 + 0.3) fine(0.7); return [mirando, 14, 8];
+      }
+      case 'gravita': this.molla = 1; if (!this.fatto && t > 0.7) { this.fatto = true; this.g.gravita(4.2, -0.05); casa.onda(this.pos, 14, 1.4, 1.5); this.g.fx.lampo(this.pos.clone().setY(2), 0x77ffaa, 40); } if (t > 1.5) fine(1); return [suB, 8, 4];
+      default: fine();
+    }
+    return [this.riposo(), 9, 4];
+  }
+
+  // ---------- entrate in scena ----------
+  private entrando(dt: number, ver: T.Vector3, voglio: T.Vector3): [Posa, number] {
+    const t = this.t; const via = (p = 0.5) => { this.opaco = 1; this.invulnerabile = false; this.pausa = p; this.passa('insegue'); };
+    switch (this.entrata) {
+      case 'porta': voglio.copy(this.pos.x < -LX + 0.9 ? new T.Vector3(1, 0, -this.pos.z * 0.8) : ver).multiplyScalar(3.2); if (this.pos.x > -LX + 1.1 || t > 4) via(0.8); return [this.cammina(3.4), 12];
+      case 'muro': if (t < 0.1) { this.tremito = 0.2; } voglio.set(0, 0, this.pos.z < -LZ + 1.2 ? 3.4 : 0); if (this.pos.z > -LZ + 1.1 && t < 2.6) { if (!this.fatto) { this.fatto = true; suono.ruggito(); this.g.trema(0.7); } return [{ petto: [-0.4, 0, 0], testa: [-0.5, 0.2 * S(t * 14), 0], brL: [-0.5, 0, 1.3], brR: [-0.5, 0, -1.3], avL: [-1.1, 0, 0], avR: [-1.1, 0, 0], coL: [-0.2, 0, 0.2], coR: [-0.2, 0, -0.2], stL: [0.4, 0, 0], stR: [0.4, 0, 0], giu: 0.06 }, 10]; } if (t > 2.6) via(0.4); return [this.cammina(3), 12];
+      case 'raggio': this.opaco = Math.min(1, t / 0.9); if (t < 0.9 && Math.random() < dt * 60) this.g.fx.schegge(this.pos.clone().setY(Math.random() * 3), 1, 0x77ffa0, { luce: true, v: 0.4, g: -4, s: 0.04, sparsi: 0.5, vita: 0.8 }); if (t < 0.1) { suono.bip(); this.g.fx.lampo(this.pos.clone().setY(2), 0x66ff99, 50); } if (t > 1.2) via(0.8 + Math.random()); return [this.riposo(), 6];
+      case 'camino': if (!this.fatto) { this.fatto = true; suono.fuoco(); this.g.trema(0.5); } if (t < 1.4) { voglio.set(0, 0, -1.6); this.g.fx.fumo(this.pos.clone().setY(0.4 + Math.random() * 1.2), Math.random() < dt * 30 ? 1 : 0, 0xff6a1a, { r: 0.4, su: 1.4, vita: 0.7 }); this.g.fx.schegge(this.pos.clone().setY(0.6), Math.random() < dt * 40 ? 2 : 0, 0xff8a2a, { luce: true, v: 2, su: 2, g: 2, s: 0.04 }); } else if (t > 2.4) via(0.3); return [t < 1.4 ? this.cammina(1.6) : { petto: [-0.15, 0, 0], testa: [0.1, 0, 0], brL: [-0.3, 0, 1.2], brR: [-0.4, 0, -1.2], avL: [-1, 0, 0], avR: [-0.6, 0, 0] }, 8];
+      default: this.opaco = Math.min(1, Math.max(0, (t - 0.3) / 1.2)); if (t > 1.1 && !this.fatto) { this.fatto = true; VERSO[this.specie](); this.g.trema(0.3); } if (t > 2.3) via(0.3); return [this.riposo(), 6];
+    }
+  }
+
+  // ---------- bambola ----------
+  private aTerra(dt: number) {
+    const c = this.corpo; c.segui(); const p = c.centro(), v = c.velocita(), sp = v.length(); this.urtoT -= dt;
+    // mobili sulla traiettoria: si sfasciano addosso a lui
+    if (sp > 4.2) for (const x of [...this.g.casa.cose]) {
+      if (x.def.fermo ? sp < 7 || (x.nome !== 'porta' && x.nome !== 'finestra') : x.def.rompi > 90 || x.sostanza) continue;
+      const q = v3(x.corpo.translation()); q.y += x.dim.y / 2; const d = q.sub(p); const rx = x.dim.x / 2 + 0.35, ry = x.dim.y / 2 + 0.35; if (Math.abs(d.y) > ry || Math.hypot(d.x, d.z) > Math.max(rx, x.dim.z / 2 + 0.3) || d.dot(v) < 0) continue;
+      this.g.casa.rompi(x, v.clone().normalize(), Math.min(7, sp * 0.6)); const f = x.massa > 25 ? 0.6 : 0.8; for (const b of c.corpi()) { const w = b.linvel(); b.setLinvel({ x: w.x * f, y: w.y * 0.9 + 0.5, z: w.z * f }, true); } if (this.vivo) this.sofferto(5 + x.massa * 0.12); this.g.impatto(this, sp * 0.7);
+    }
+    const dv = this.lancioVel.distanceTo(v); if (this.t > 0.03 && dv > 4.2 && this.urtoT <= 0 && dt > 0) {
+      this.urtoT = 0.2; const dir = this.lancioVel.clone().sub(v).normalize(); const casa = this.g.casa; suono.schianto(); this.g.impatto(this, dv); if (this.vivo) this.sofferto(dv * 1.1);
+      const h = mondo.castRay(new R.Ray(p, dir), 0.9, true, undefined, strato(IO, CASA)); if (h && dv > 5) { const q = p.clone().addScaledVector(dir, h.timeOfImpact); const n = Math.abs(dir.y) > 0.7 ? new T.Vector3(0, -Math.sign(dir.y), 0) : Math.abs(dir.x) > Math.abs(dir.z) ? new T.Vector3(-Math.sign(dir.x), 0, 0) : new T.Vector3(0, 0, -Math.sign(dir.z)); casa.crepa(q, n, 0.9 + dv * 0.09); this.g.fx.fumo(q, 8, 0xa08464, { r: 0.35, v: 1.4 }); this.g.fx.schegge(q, 12, 0xa88a62, { v: 3, dir: n, s: 0.045 }); }
+    }
+    this.lancioVel.copy(v); this.pos.set(p.x, 0, p.z);
+    if (p.y < -2) for (const b of c.corpi()) { b.setTranslation({ x: 0, y: 1.5, z: 0 }, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+    if (this.stato === 'ko') {
+      const svanisce = this.specie !== 'ladro' && this.specie !== 'bigfoot'; if (this.t > (svanisce ? 1.5 : 7)) { const col = { fantasma: 0x9ff5ee, ladro: 0x5a4a40, bigfoot: 0x5a4a40, alieno: 0x7dff95, diavolo: 0xff6a20 }[this.specie]; if (svanisce) { this.g.fx.schegge(p, 46, col, { luce: true, v: 2.4, g: -1.4, s: 0.06, vita: 2, sparsi: 0.5 }); this.g.fx.lampo(p, col, 24); } this.g.fx.fumo(p, 9, col, { r: 0.5, op: 0.6 }); this.butta(); }
+      return;
+    }
+    if (this.t > 0.9 && (sp < 0.7 || this.t > 2.6)) { const yaw = Math.atan2(this.g.io.x - p.x, this.g.io.z - p.z); this.yaw = yaw; const q = c.rialza(yaw, 0.85); const fuori = q.x < -LX - 0.2 || q.z < -LZ - 0.2; let x = T.MathUtils.clamp(q.x, fuori ? -LX - 2 : -LX + 0.45, LX - 0.45), z = T.MathUtils.clamp(q.z, fuori ? -LZ - 2.2 : -LZ + 0.45, LZ - 0.45); if (q.x < -LX - 0.2) x = Math.min(x, -LX - 1); else if (q.z < -LZ - 0.2) z = Math.min(z, -LZ - 1); if (Math.abs(x - DIV) < 0.45 && Math.abs(z) > ARCO - 0.3) x = DIV + (this.g.io.x > DIV ? 0.6 : -0.6); this.caps.setEnabled(true); this.caps.setTranslation({ x, y: 0.86 * c.t.s, z }, true); this.vel.set(0, 0, 0); this.pos.set(x, 0, z); this.passa('rialza'); }
+  }
+  private sofferto(d: number) { this.vita = Math.max(0, this.vita - d); if (!this.vivo && !this.morte) { this.morte = true; this.passa('ko'); this.g.morto(this); } }
+  sparito = false;
+  butta() { this.liberaPreda(); this.corpo.butta(this.g.scena); if (!this.sparito) mondo.removeRigidBody(this.caps); this.sparito = true; }
+
+  // ---------- pose ----------
+  private riposo(): Posa {
+    const f = this.fase;
+    switch (this.specie) {
+      case 'fantasma': return { petto: [0.08 + 0.04 * S(f * 1.7), 0, 0.05 * S(f * 1.1)], testa: [0.28, 0.1 * S(f * 0.9), 0.22 * S(f * 0.7)], brL: [-0.15 + 0.08 * S(f * 1.6), 0, 0.22], brR: [-0.12 + 0.08 * S(f * 1.5 + 1), 0, -0.22], avL: [-0.45, 0, 0], avR: [-0.4, 0, 0], maL: [-0.3 + 0.2 * S(f * 3), 0, 0], maR: [-0.3 + 0.2 * S(f * 3.3), 0, 0], coL: [0.05, 0, 0], coR: [0.12, 0, 0], stL: [0.18, 0, 0], stR: [0.3, 0, 0] };
+      case 'bigfoot': return { petto: [0.42 + 0.05 * S(f * 1.8), 0, 0], testa: [-0.32, 0.1 * S(f), 0], brL: [-0.25, 0, 0.28 + 0.03 * S(f * 1.8)], brR: [-0.25, 0, -0.28], avL: [-0.5, 0, 0], avR: [-0.5, 0, 0], coL: [-0.3, 0, 0.12], stL: [0.5, 0, 0], coR: [-0.2, 0, -0.12], stR: [0.4, 0, 0], giu: 0.06 };
+      case 'alieno': return { petto: [0.12, 0, 0.03 * S(f * 3)], testa: [0, 0.2 * S(f * 1.3), 0.15 * S(f * 2.1)], brL: [-0.5, 0, 0.2], brR: [-0.9, 0, -0.1], avL: [-0.9, 0, 0], avR: [-0.7, 0, 0], coL: [-0.2, 0, 0.05], stL: [0.35, 0, 0], coR: [-0.1, 0, -0.05], stR: [0.25, 0, 0], giu: 0.03 };
+      case 'diavolo': return { petto: [-0.05 + 0.03 * S(f * 1.4), 0, 0], testa: [0.12, 0.08 * S(f), 0], brL: [0.1, 0, 0.5], avL: [-1.5, 0, 0], brR: [-0.55, 0, -0.25], avR: [-0.7, 0, 0], coL: [-0.08, 0, 0.1], coR: [0.05, 0, -0.1], stL: [0.1, 0, 0], stR: [0.05, 0, 0] };
+      default: return { petto: [0.18 + 0.03 * S(f * 3), 0.25, 0], testa: [-0.1, -0.2, 0], brL: [-0.9, 0, 0.25], avL: [-1.3, 0, 0], brR: [-0.6, 0, -0.35], avR: [-1.2 + 0.1 * S(f * 3), 0, 0], coL: [-0.4, 0, 0.1], stL: [0.5, 0, 0], coR: [0.15, 0, -0.1], stR: [0.4, 0, 0], giu: 0.05 };
+    }
+  }
+  private cammina(v: number): Posa {
+    const r = this.riposo(), a = Math.min(1, v / 3), w = this.fase * (2.6 + v * 1.7) / Math.sqrt(this.corpo.t.s), s = S(w), A = (0.4 + 0.35 * a);
+    if (this.specie === 'fantasma') { r.petto = [0.3, 0, 0.06 * S(w)]; r.brL = [-1.1 + 0.15 * S(w), 0, 0.15]; r.brR = [-1.0 - 0.15 * S(w), 0, -0.15]; r.avL = [-0.35, 0, 0]; r.avR = [-0.45, 0, 0]; r.maL = [0.5, 0, 0]; r.maR = [0.5, 0, 0]; r.coL = [0.25 + 0.2 * s, 0, 0]; r.coR = [0.25 - 0.2 * s, 0, 0]; r.stL = [0.5, 0, 0]; r.stR = [0.6, 0, 0]; return r; }
+    r.coL = [-0.12 + s * -A, 0, 0.05]; r.coR = [-0.12 + s * A, 0, -0.05]; r.stL = [0.2 + Math.max(0, Math.cos(w)) * A * 1.7, 0, 0]; r.stR = [0.2 + Math.max(0, -Math.cos(w)) * A * 1.7, 0, 0]; r.giu = (r.giu ?? 0) * 0.5 + 0.03 * Math.abs(S(w));
+    const b = r.brL!, d = r.brR!; r.brL = [b[0] + s * A * 0.8, 0, b[2]]; r.brR = [d[0] - s * A * 0.6, 0, d[2]]; r.petto = [(r.petto![0] ?? 0) + 0.1 * a, 0.12 * s, 0.05 * S(w)];
+    return r;
+  }
+  private caricaBraccio(t: number): Posa { const r = this.riposo(), l = this.lato > 0; const su: [number, number, number] = [-2.5 - 0.1 * S(t * 30), 0, l ? 0.5 : -0.5]; r.petto = [-0.15, l ? 0.65 : -0.65, 0]; r.testa = [0.05, l ? -0.5 : 0.5, 0]; if (l) { r.brL = su; r.avL = [-1.1, 0, 0]; } else { r.brR = su; r.avR = [-1.1, 0, 0]; } r.coL = [-0.35, 0, 0.1]; r.stL = [0.45, 0, 0]; r.giu = 0.06; return r; }
+  private stende(): Posa { const r = this.riposo(), l = this.lato > 0; const g: [number, number, number] = [-1.05, 0, l ? -0.35 : 0.35]; r.petto = [0.5, l ? -0.7 : 0.7, 0]; r.testa = [-0.4, l ? 0.5 : -0.5, 0]; if (l) { r.brL = g; r.avL = [-0.1, 0, 0]; r.maL = [-0.3, 0, 0]; } else { r.brR = g; r.avR = [-0.1, 0, 0]; r.maR = [-0.3, 0, 0]; } r.coL = [-0.7, 0, 0]; r.stL = [0.7, 0, 0]; r.coR = [0.5, 0, 0]; r.stR = [0.2, 0, 0]; r.giu = 0.09; r.avanti = 0.12; return r; }
+}
+
+// ---------- colpi a distanza ----------
+interface Colpo { p: T.Vector3; v: T.Vector3; m: T.Object3D; vita: number; fuoco: boolean; danno: number; mio: boolean }
+export const colpi: Colpo[] = [];
+function spara(g: Gioco, p: T.Vector3, d: T.Vector3, fuoco: boolean, danno: number) {
+  const m = new T.Group(); const c = new T.Color().setRGB(...((fuoco ? [4, 1.3, 0.25] : [0.6, 3.6, 1]) as [number, number, number]));
+  for (const [s, k] of [[0.075, 1], [0.05, 1.7]]) { const x = new T.Mesh(new T.IcosahedronGeometry(s * (fuoco ? 1.7 : 1), 0), new T.MeshBasicMaterial({ color: c.clone().multiplyScalar(k) })); x.scale.z = fuoco ? 1.4 : 3; m.add(x); }
+  m.position.copy(p); m.lookAt(p.clone().add(d)); g.scena.add(m); colpi.push({ p: p.clone(), v: d.clone().multiplyScalar(fuoco ? 8.5 : 10.5), m, vita: 3, fuoco, danno: danno * (fuoco ? 0.9 : 1), mio: false }); if (fuoco) suono.fuoco(); else suono.laser(); g.fx.lampo(p, fuoco ? 0xff7a2a : 0x66ff99, 14);
+}
+export function muoviColpi(g: Gioco, nemici: Nemico[], dt: number, occhi: T.Vector3) {
+  for (let i = colpi.length - 1; i >= 0; i--) {
+    const c = colpi[i]; c.vita -= dt; const l = c.v.length() * dt, d = c.v.clone().normalize(); let fine = c.vita <= 0;
+    const h = dt > 0 ? mondo.castRay(new R.Ray(c.p, d), l + 0.05, true, undefined, strato(IO, CASA | MOBILE)) : null; if (h) fine = true;
+    c.p.addScaledVector(c.v, dt); c.m.position.copy(c.p); c.m.rotateZ(dt * 9); if (Math.random() < dt * 30) g.fx.schegge(c.p, 1, c.fuoco ? 0xff7a1a : 0x66ff99, { luce: true, v: 0.6, g: 0, s: c.fuoco ? 0.05 : 0.025, vita: 0.45 });
+    if (!c.mio && c.p.distanceTo(occhi) < 0.55) { const e = g.prendoColpo(c.danno, c.p.clone().sub(c.v), 4); if (e === 'contro') { c.mio = true; c.v.multiplyScalar(-1.6); c.vita = 3; const n = nemici.filter((x) => x.colpibile).sort((a, b) => a.pos.distanceTo(c.p) - b.pos.distanceTo(c.p))[0]; if (n) c.v.copy(n.centro().sub(c.p).normalize().multiplyScalar(17)); c.m.lookAt(c.p.clone().add(c.v)); } else if (e !== 'niente') fine = true; }
+    if (c.mio) for (const n of nemici) if (n.colpibile && n.centro().distanceTo(c.p) < 0.6) { n.subisci(34, c.v.clone().normalize(), { vola: n.d.volo * 0.7 }); fine = true; break; }
+    if (fine) { g.fx.schegge(c.p, 14, c.fuoco ? 0xff7a1a : 0x7dffa8, { luce: true, v: 3, g: 4, s: 0.045, vita: 0.6 }); g.fx.lampo(c.p, c.fuoco ? 0xff7a2a : 0x66ff99, 16); if (c.fuoco) { g.casa.onda(c.p.clone().setY(0), 1.8, 5, 0.6, 0.6); suono.fuoco(); } g.scena.remove(c.m); colpi.splice(i, 1); }
+  }
+}
+export function togliColpi(sc: T.Scene) { for (const c of colpi) sc.remove(c.m); colpi.length = 0; }
+export { SANGUE };

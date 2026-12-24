@@ -1,0 +1,371 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { R, mondo, strato, CASA, MOBILE, PEZZO, IO, NEMICO, BAMBOLA, FORI, TUTTO, v3, q4 } from './fisica';
+import { caso, crepa, quadro, scritta, type Texture } from './tex';
+import type { IdSostanza } from './dati';
+
+export type Mat = keyof Texture | 'luce' | 'bottiglia' | 'bianco' | 'schermo' | 'oro' | 'verdefoglia' | 'arancio';
+export interface Parte { s: [number, number, number]; p: [number, number, number]; r?: [number, number, number]; m: Mat; tondo?: boolean }
+interface Def { nome: string; massa: number; rompi: number; euro: number; parti: Parte[]; luce?: { y: number; col: number; i: number }; fermo?: boolean }
+
+export interface Cosa {
+  nome: string; corpo: R.RigidBody; vista: T.Group; def: Def; massa: number; euro: number;
+  vel: T.Vector3; dim: T.Vector3; viva: boolean; luce?: T.PointLight;
+  lanciata: number; daMe: boolean; presa: boolean; sostanza?: IdSostanza; alone?: T.Sprite; nata: number;
+}
+interface Pezzo { corpo: R.RigidBody; vista: T.Mesh; vita: number }
+
+export const LX = 8, LZ = 5.5, H = 3, DIV = 3.6, ARCO = 1.7;
+const g = (x: number) => (caso() - 0.5) * 2 * x;
+
+export class Casa {
+  gruppo = new T.Group();
+  cose: Cosa[] = [];
+  pezzi: Pezzo[] = [];
+  mat: Record<Mat, T.Material>;
+  danni = 0;
+  luci: { l: T.PointLight; base: number; tremolio: number }[] = [];
+  libere: T.PointLight[] = [];
+  spot!: T.SpotLight;
+  buio = 0;
+  muro?: Cosa; porta?: Cosa; finestra?: Cosa;
+  fuoco!: T.PointLight; luna!: T.PointLight; fiamme: T.Sprite[] = [];
+  private crepe: T.Mesh[] = []; private tCrepa = crepa(); private nCrepa = 0;
+  private geoPezzi = new Map<string, T.BufferGeometry>();
+  suRotto: (c: Cosa, p: T.Vector3, forza: number) => void = () => {};
+  suBotto: (c: Cosa, p: T.Vector3, forza: number) => void = () => {};
+  tempo = 0;
+
+  constructor(private tex: Texture, private scena: T.Scene, notteScritta: string) {
+    const m = {} as Record<Mat, T.Material>;
+    for (const [k, t] of Object.entries(tex)) m[k as Mat] = new T.MeshLambertMaterial({ map: t, flatShading: true });
+    m.luce = new T.MeshBasicMaterial({ color: new T.Color(3.2, 1.75, 0.7) });
+    m.bottiglia = new T.MeshPhongMaterial({ color: 0x3a1c08, shininess: 90, specular: 0xaa7744, flatShading: true });
+    m.bianco = new T.MeshLambertMaterial({ color: 0xe8e2d4, flatShading: true });
+    m.oro = new T.MeshPhongMaterial({ color: 0xa87a30, shininess: 60, specular: 0xffcc77, flatShading: true });
+    m.verdefoglia = new T.MeshLambertMaterial({ color: 0x4d6a30, flatShading: true });
+    m.arancio = new T.MeshLambertMaterial({ color: 0xc23a26, flatShading: true });
+    m.schermo = new T.MeshBasicMaterial({ color: new T.Color(0.1, 0.17, 0.22) });
+    this.mat = m;
+    scena.add(this.gruppo);
+    this.luciFisse();
+    this.guscio(notteScritta);
+    this.arreda();
+  }
+
+  // ---------- muri ----------
+  private scatola(s: [number, number, number], p: [number, number, number], m: Mat, solido = true, ombra = true) {
+    const mesh = new T.Mesh(geoScatola(s, p), this.mat[m]);
+    mesh.position.set(...p); mesh.receiveShadow = ombra; this.gruppo.add(mesh);
+    if (solido) mondo.createCollider(R.ColliderDesc.cuboid(s[0] / 2, s[1] / 2, s[2] / 2).setTranslation(...p).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.8));
+    return mesh;
+  }
+  private guscio(testo: string) {
+    this.scatola([2 * LX, 0.2, 2 * LZ], [0, -0.1, 0], 'pavimento', false);
+    mondo.createCollider(R.ColliderDesc.cuboid(30, 1, 30).setTranslation(0, -1, 0).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.85));
+    const cucina = this.scatola([LX - DIV, 0.02, 2 * LZ], [(LX + DIV) / 2, 0.005, 0], 'maiolica', false); cucina.name = 'cucina';
+    this.scatola([2 * LX, 0.2, 2 * LZ], [0, H + 0.1, 0], 'soffitto');
+    for (let x = -7; x < LX; x += 2) this.scatola([0.18, 0.2, 2 * LZ], [x, H - 0.1, 0], 'scuro', false);
+    const sp = 0.6;
+    // tratto di muro lungo x (z fisso) o lungo z (x fisso), con la boiserie sotto
+    const tratto = (asse: 'x' | 'z', a: number, b: number, fisso: number, verso: number, y0 = 0, y1 = H) => {
+      const c = (a + b) / 2, l = b - a, f = fisso + (sp / 2) * verso;
+      const pezzo = (ya: number, yb: number, m: Mat, sporge: number) => {
+        if (yb - ya < 0.02) return;
+        const s: [number, number, number] = asse === 'x' ? [l, yb - ya, sp + sporge] : [sp + sporge, yb - ya, l];
+        const p: [number, number, number] = asse === 'x' ? [c, (ya + yb) / 2, f] : [f, (ya + yb) / 2, c];
+        this.scatola(s, p, m, sporge === 0);
+      };
+      pezzo(y0, y1, 'parati', 0);
+      if (y0 < 1) { pezzo(y0, Math.min(1.05, y1), 'boiserie', 0.05); if (y1 > 1.1) pezzo(1.05, 1.13, 'scuro', 0.12); }
+      if (y0 === 0) pezzo(0, 0.14, 'scuro', 0.09);
+      if (y1 === H) pezzo(H - 0.1, H, 'scuro', 0.1);
+    };
+    // sinistra: porta di casa
+    tratto('z', -LZ - 0.6, -0.65, -LX, -1); tratto('z', 0.65, LZ + 0.6, -LX, -1); tratto('z', -0.65, 0.65, -LX, -1, 2.25);
+    // dietro: finestra e muro che può cedere
+    tratto('x', -LX, -5.6, -LZ, -1); tratto('x', -5.6, -4, -LZ, -1, 0, 0.95); tratto('x', -5.6, -4, -LZ, -1, 2.3);
+    tratto('x', -4, -1.7, -LZ, -1); tratto('x', -1.7, 1.1, -LZ, -1, 2.75); tratto('x', 1.1, LX, -LZ, -1);
+    tratto('x', -LX, LX, LZ, 1); tratto('z', -LZ - 0.6, LZ + 0.6, LX, 1);
+    // divisorio con arco
+    for (const v of [-1, 1]) {
+      const z = (v * (LZ + ARCO)) / 2, l = LZ - ARCO;
+      this.scatola([0.24, H, l], [DIV, H / 2, z], 'parati'); this.scatola([0.3, 1.05, l], [DIV, 0.52, z], 'boiserie', false); this.scatola([0.36, 0.08, l], [DIV, 1.09, z], 'scuro', false);
+      this.scatola([0.36, H, 0.16], [DIV, H / 2, v * ARCO], 'legno', false);
+    }
+    this.scatola([0.24, 0.55, 2 * ARCO], [DIV, H - 0.27, 0], 'parati'); this.scatola([0.38, 0.14, 2 * ARCO], [DIV, H - 0.6, 0], 'legno', false);
+    // stipiti
+    for (const z of [-0.7, 0.7]) this.scatola([0.14, 2.3, 0.12], [-LX + 0.02, 1.15, z], 'scuro', false);
+    this.scatola([0.14, 0.12, 1.5], [-LX + 0.02, 2.31, 0], 'scuro', false);
+    for (const x of [-5.62, -3.98]) this.scatola([0.12, 1.5, 0.14], [x, 1.62, -LZ + 0.02], 'scuro', false);
+    this.scatola([1.8, 0.1, 0.24], [-4.8, 0.95, -LZ + 0.06], 'scuro', false); this.scatola([1.8, 0.1, 0.14], [-4.8, 2.33, -LZ + 0.02], 'scuro', false);
+    // camino
+    for (const x of [-2.6, -1]) this.scatola([0.35, 1.2, 0.7], [x, 0.6, LZ - 0.35], 'pietra');
+    this.scatola([1.95, 0.3, 0.75], [-1.8, 1.3, LZ - 0.37], 'pietra'); this.scatola([2.2, 0.1, 0.9], [-1.8, 1.5, LZ - 0.42], 'legno');
+    this.scatola([1.3, 1.5, 0.4], [-1.8, 2.28, LZ - 0.2], 'pietra'); this.scatola([1.3, 1.2, 0.1], [-1.8, 0.6, LZ - 0.04], 'nero', false);
+    for (const [x, r] of [[-2, 0.3], [-1.6, -0.35], [-1.8, 0.05]]) { const l = this.scatola([0.7, 0.13, 0.13], [x, 0.1 + Math.abs(r) * 0.25, LZ - 0.35], 'scuro', false); l.rotation.y = r; }
+    for (let i = 0; i < 16; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xff7a22, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); this.gruppo.add(m); this.fiamme.push(m); }
+    this.fuoco = this.lampada(0xff7a2a, 9, 0.35); this.fuoco.position.set(-1.8, 0.7, LZ - 0.9); this.gruppo.add(this.fuoco);
+    // barriere invisibili: io non esco, i corpi non finiscono nel bosco
+    const muroFori = (hx: number, hy: number, hz: number, x: number, y: number, z: number, con: number) =>
+      mondo.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setCollisionGroups(strato(FORI, con)));
+    muroFori(0.1, 1.5, 0.9, -LX - 0.1, 1.5, 0, IO); muroFori(1.6, 1.5, 0.1, -0.3, 1.5, -LZ - 0.1, IO);
+    muroFori(0.2, 5, 14, -LX - 2.6, 5, 0, TUTTO); muroFori(14, 5, 0.2, 0, 5, -LZ - 2.8, TUTTO);
+    muroFori(0.2, 5, 14, LX + 5, 5, 0, TUTTO); muroFori(14, 5, 0.2, 0, 5, LZ + 5, TUTTO);
+    muroFori(14, 0.2, 14, 0, 3.6, 0, TUTTO);
+    // bosco
+    const er = new T.Mesh(geoScatola([60, 0.1, 60], [0, 0, 0]), this.mat.erba); er.position.y = -0.16; this.gruppo.add(er);
+    const chioma = new T.MeshLambertMaterial({ color: 0x18261f, flatShading: true });
+    for (let i = 0; i < 26; i++) {
+      const lato = i % 2, x = lato ? -LX - 3 - caso() * 9 : -9 + caso() * 16, z = lato ? -6 + caso() * 12 : -LZ - 3 - caso() * 9;
+      const h = 4 + caso() * 4, t = new T.Mesh(new T.ConeGeometry(0.9 + caso() * 0.6, h, 5), chioma); t.position.set(x, h / 2 + 0.5, z); t.rotation.y = caso() * 6; this.gruppo.add(t);
+      const tr = new T.Mesh(new T.CylinderGeometry(0.12, 0.17, 1.2, 5), this.mat.scuro); tr.position.set(x, 0.5, z); this.gruppo.add(tr);
+    }
+    const luna = (this.luna = new T.PointLight(0x6f9cff, 26, 14, 1.6)); luna.position.set(-5.6, 3.4, -LZ - 2.6); this.gruppo.add(luna);
+    // quadri e scritte
+    const appeso = (t: T.Texture, w: number, h: number, x: number, y: number, z: number, ry: number, cornice: boolean, rz = 0) => {
+      const o = new T.Group();
+      const m = new T.Mesh(new T.PlaneGeometry(w, h), cornice ? new T.MeshLambertMaterial({ map: t }) : new T.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, emissive: 0x5a0603, emissiveMap: t }));
+      m.position.z = cornice ? 0.032 : 0; o.add(m);
+      if (cornice) { const c = new T.Mesh(new T.BoxGeometry(w + 0.1, h + 0.1, 0.05), this.mat.scuro); o.add(c); }
+      o.position.set(x, y, z); o.rotation.set(0, ry, rz); this.gruppo.add(o); return o;
+    };
+    appeso(quadro(0), 0.5, 0.66, -3.2, 1.95, -LZ + 0.05, 0, true, 0.12); appeso(quadro(2), 0.8, 0.6, 2.2, 1.95, -LZ + 0.05, 0, true, -0.06);
+    appeso(quadro(1), 0.5, 0.66, -5.4, 1.95, LZ - 0.05, Math.PI, true, -0.18); appeso(quadro(0), 0.42, 0.55, 0.3, 2, LZ - 0.05, Math.PI, true, 0.08);
+    appeso(scritta(testo), 2.6, 1.3, 1.9, 1.75, LZ - 0.075, Math.PI, false);
+    appeso(scritta('X X X', '#8a0f0a'), 1.2, 0.6, -LX + 0.075, 1.8, 2.6, Math.PI / 2, false);
+    // tappeti
+    const tap = (t: T.Texture, w: number, d: number, x: number, z: number, r = 0) => { const k = t.clone(); k.repeat.set(1, 1); k.needsUpdate = true; const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshLambertMaterial({ map: k })); m.rotation.set(-Math.PI / 2, 0, r); m.position.set(x, 0.012 + caso() * 0.004, z); m.receiveShadow = true; this.gruppo.add(m); };
+    tap(this.tex.tappeto, 4.2, 2.9, -4.9, 1.9); tap(this.tex.tondo, 2.6, 2.6, 0.6, -2.6, 0.4); tap(this.tex.tappeto, 2.4, 1.3, -6.6, -2.6, 1.2);
+  }
+
+  // ---------- luci ----------
+  private lampada(col: number, i: number, tremolio: number) {
+    const l = new T.PointLight(col, i, 8.5, 1.7); this.luci.push({ l, base: i, tremolio }); return l;
+  }
+  private luciFisse() {
+    this.gruppo.add(new T.HemisphereLight(0x8a6a58, 0x2a1410, 0.62));
+    const s = (this.spot = new T.SpotLight(0xffb066, 34, 13, 1.16, 0.7, 1.5));
+    s.position.set(-2.4, 2.85, 0.4); s.target.position.set(-2.4, 0, 0.3); s.castShadow = true;
+    s.shadow.mapSize.set(768, 768); s.shadow.camera.near = 0.2; s.shadow.camera.far = 6; s.shadow.bias = -0.004; s.shadow.normalBias = 0.03;
+    this.gruppo.add(s, s.target);
+  }
+
+  // ---------- mobili ----------
+  crea(d: Def, x: number, y: number, z: number, ry = 0, rx = 0): Cosa {
+    const vista = new T.Group();
+    const perMat = new Map<Mat, T.BufferGeometry[]>();
+    const box = new T.Box3();
+    const q = new T.Quaternion().setFromEuler(new T.Euler(rx, ry, 0));
+    const corpo = mondo.createRigidBody((d.fermo ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.dynamic()).setTranslation(x, y, z).setRotation(q).setLinearDamping(0.12).setAngularDamping(0.5));
+    let vol = 0; for (const p of d.parti) vol += p.s[0] * p.s[1] * p.s[2];
+    for (const p of d.parti) {
+      const ge = p.tondo ? geoTondo(p.s) : geoScatola(p.s, [x + p.p[0], p.p[1], z + p.p[2]]);
+      const mq = new T.Quaternion().setFromEuler(new T.Euler(...(p.r ?? [0, 0, 0])));
+      ge.applyMatrix4(new T.Matrix4().compose(new T.Vector3(...p.p), mq, new T.Vector3(1, 1, 1)));
+      ge.computeBoundingBox(); box.union(ge.boundingBox!);
+      if (!perMat.has(p.m)) perMat.set(p.m, []); perMat.get(p.m)!.push(ge);
+      const cd = p.tondo ? R.ColliderDesc.cylinder(p.s[1] / 2, Math.max(p.s[0], p.s[2]) / 2) : R.ColliderDesc.cuboid(p.s[0] / 2, p.s[1] / 2, p.s[2] / 2);
+      const st = d.fermo ? strato(CASA, TUTTO) : d.massa < 3 ? strato(PEZZO, CASA | MOBILE | PEZZO | BAMBOLA) : strato(MOBILE, TUTTO);
+      cd.setTranslation(...p.p).setRotation(mq).setMass((d.massa * p.s[0] * p.s[1] * p.s[2]) / vol).setCollisionGroups(st).setFriction(0.65).setRestitution(0.12);
+      mondo.createCollider(cd, corpo);
+    }
+    for (const [k, l] of perMat) { const m = new T.Mesh(l.length > 1 ? mergeGeometries(l) : l[0], this.mat[k]); m.castShadow = k !== 'luce' && d.massa > 1; m.receiveShadow = true; vista.add(m); }
+    vista.position.set(x, y, z); vista.quaternion.copy(q); this.gruppo.add(vista);
+    const c: Cosa = { nome: d.nome, corpo, vista, def: d, massa: d.massa, euro: d.euro, vel: new T.Vector3(), dim: box.getSize(new T.Vector3()), viva: true, lanciata: 0, daMe: false, presa: false, nata: this.tempo };
+    if (d.luce) { const l = this.lampada(d.luce.col, d.luce.i, 0.06); l.position.y = d.luce.y; vista.add(l); c.luce = l; }
+    if (d.massa < 1.2 && !d.fermo) corpo.enableCcd(true);
+    this.cose.push(c);
+    return c;
+  }
+
+  private arreda() {
+    const C = (d: Def, x: number, z: number, ry = 0, y = 0) => this.crea(d, x, y, z, ry);
+    // salotto
+    C(divano, -4.9, 4.35, Math.PI); C(divano, -7.1, 2, Math.PI / 2); C(poltrona, -2.9, 2.6, -1.9);
+    C(tavolino, -4.9, 2, 0); C(abat, -5.45, 2.05, 0, 0.47); C(piantana, -7.2, 4.6); C(mobiletto, -7.35, -1.5, Math.PI / 2); C(abat, -7.35, -1.5, 0, 0.72);
+    C(tv, -2.6, -4.95, 0.15); C(libreria, 2.3, -5.15, 0); C(libreria, -7.2, -4.7, Math.PI / 2 + 0.03);
+    // sala da pranzo
+    C(tavolo, 0.8, -2.5, 0.1);
+    for (const [x, z, r] of [[0.1, -3.45, 0.15], [1.5, -3.4, -0.1], [0.1, -1.5, 3.3], [1.55, -1.55, 2.9]]) C(sedia, x, z, r);
+    C(pianoforte, 1.9, 4.85, Math.PI); C(sgabello, 1.8, 4, 0.3); C(orologio, -3.55, 5.15, Math.PI);
+    C(sacco, 3, 2.7, 1); C(sacco, 2.6, 3.3, 2); C(sacco, -6.4, -3.7, 0.5); C(scatolone, -5.5, -4.7, 0.4); C(scatolone, -5.4, -4.65, 0.9, 0.5);
+    // cucina
+    C(credenza, 6.2, -5.05, 0); C(credenza, 7.55, -3.4, -Math.PI / 2); C(frigo, 7.45, 4.7, -Math.PI / 2 - 0.05); C(tavolino2, 5.7, 0.9, 0.2);
+    C(sedia, 5.5, 1.9, 3.3); C(sedia, 6.7, 0.7, -1.7); C(sacco, 4.5, 4.7, 0); C(scatolone, 4.4, -4.7, 0.2);
+    // cianfrusaglie da lanciare
+    for (const [x, y, z] of [[0.5, 0.85, -2.6], [1.3, 0.85, -2.3], [-4.6, 0.5, 2.2], [6.1, 1, -5], [5.6, 0.8, 0.8], [-7.3, 0.76, -1.2]]) C(vuota, x, z, 0, y);
+    for (const [x, y, z] of [[0.9, 0.85, -2.7], [-4.4, 0.5, 1.8], [6.6, 1, -5.1], [0.4, 0.85, -2.1]]) C(libro, x, z, caso() * 3, y);
+    // lampadine appese
+    for (const [x, z] of [[-2.4, 0.4], [5.8, -0.6], [0.9, -2]]) {
+      const f = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.5, 4), this.mat.nero); f.position.set(x, H - 0.25, z); const b = new T.Mesh(new T.IcosahedronGeometry(0.07, 1), this.mat.luce); b.position.set(x, H - 0.53, z); this.gruppo.add(f, b);
+    }
+    const cu = this.lampada(0xffc27a, 9, 0.05); cu.position.set(5.8, 2.3, -0.6); this.gruppo.add(cu); const pr = this.lampada(0xffae5a, 10, 0.12); pr.position.set(0.9, 2.3, -2); this.gruppo.add(pr);
+    // porta, finestra, muro fragile
+    this.porta = this.crea(portaDef, -LX - 0.05, 0, 0, Math.PI / 2);
+    this.finestra = this.crea(finestraDef, -4.8, 1.62, -LZ - 0.05);
+    this.muro = this.crea(muroDef(), -0.3, 0, -LZ - 0.12);
+  }
+
+  posa(id: IdSostanza, x: number, y: number, z: number) {
+    const c = this.crea(OGGETTI[id], x, y, z, caso() * 6); c.sostanza = id;
+    const s = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xffd98a, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 }));
+    s.scale.setScalar(0.62); this.gruppo.add(s); c.alone = s;
+    return c;
+  }
+
+  // ---------- rompere ----------
+  rompi(c: Cosa, verso: T.Vector3, forza = 4) {
+    if (!c.viva) return;
+    c.viva = false;
+    const p0 = v3(c.corpo.translation()), q0 = q4(c.corpo.rotation()), v0 = v3(c.corpo.linvel());
+    this.danni += c.euro;
+    for (const p of c.def.parti) {
+      if (p.m === 'luce') continue;
+      const s = [...p.s] as [number, number, number]; const L = s.indexOf(Math.max(...s)); const n = s[L] > 0.75 ? 3 : s[L] > 0.4 ? 2 : 1;
+      const mq = new T.Quaternion().setFromEuler(new T.Euler(...(p.r ?? [0, 0, 0])));
+      s[L] /= n;
+      for (let i = 0; i < n; i++) {
+        const o = new T.Vector3(); o.setComponent(L, (i - (n - 1) / 2) * s[L]);
+        const loc = o.applyQuaternion(mq).add(new T.Vector3(...p.p)); const w = loc.clone().applyQuaternion(q0).add(p0);
+        const vel = v0.clone().multiplyScalar(0.7).addScaledVector(verso, forza * (0.4 + caso() * 0.8)).add(new T.Vector3(g(1.6), caso() * forza * 0.45, g(1.6)));
+        this.pezzo(s, w, q0.clone().multiply(mq), p.m, vel);
+      }
+    }
+    this.togli(c);
+    this.suRotto(c, p0.add(new T.Vector3(0, c.dim.y / 2, 0)), forza);
+  }
+  pezzo(s: [number, number, number], p: T.Vector3, q: T.Quaternion, m: Mat, vel: T.Vector3) {
+    const k = s.map((v) => v.toFixed(2)).join() + (caso() < 0.5 ? 'a' : 'b');
+    let ge = this.geoPezzi.get(k);
+    if (!ge) { ge = geoScatola(s, [caso(), caso(), caso()], 0.16); this.geoPezzi.set(k, ge); }
+    const vista = new T.Mesh(ge, this.mat[m]); vista.receiveShadow = true; vista.castShadow = Math.max(...s) > 0.5;
+    const corpo = mondo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinvel(vel.x, vel.y, vel.z).setAngvel({ x: g(7), y: g(7), z: g(7) }).setLinearDamping(0.15).setAngularDamping(0.7));
+    mondo.createCollider(R.ColliderDesc.cuboid(Math.max(0.012, s[0] * 0.43), Math.max(0.012, s[1] * 0.43), Math.max(0.012, s[2] * 0.43)).setDensity(420).setFriction(0.7).setRestitution(0.18).setCollisionGroups(strato(PEZZO, CASA | MOBILE | PEZZO | BAMBOLA)), corpo);
+    this.gruppo.add(vista); this.pezzi.push({ corpo, vista, vita: 0 });
+    if (this.pezzi.length > 130) { const o = this.pezzi.shift()!; mondo.removeRigidBody(o.corpo); this.gruppo.remove(o.vista); }
+  }
+  togli(c: Cosa) {
+    c.viva = false; mondo.removeRigidBody(c.corpo); this.gruppo.remove(c.vista);
+    if (c.alone) this.gruppo.remove(c.alone);
+    if (c.luce) { const l = this.luci.find((x) => x.l === c.luce); if (l) { l.base = 0; l.l.intensity = 0; } this.gruppo.add(c.luce); }
+    this.cose.splice(this.cose.indexOf(c), 1);
+    c.vista.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); });
+  }
+  /** Una crepa sul muro o sul pavimento dove qualcosa ha sbattuto forte. */
+  crepa(p: T.Vector3, n: T.Vector3, r: number) {
+    let m = this.crepe[this.nCrepa % 14];
+    if (!m) { m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshLambertMaterial({ map: this.tCrepa, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); this.crepe.push(m); this.gruppo.add(m); }
+    this.nCrepa++; m.position.copy(p).addScaledVector(n, 0.035); m.lookAt(m.position.clone().add(n)); m.rotateZ(caso() * 6); m.scale.setScalar(r);
+  }
+  /** Spinta a tutto quello che c'è intorno; quello troppo vicino si spacca. */
+  onda(p: T.Vector3, raggio: number, forza: number, su = 0.6, rompe = 0) {
+    for (const c of [...this.cose]) {
+      if (c.def.fermo || c.presa) continue;
+      const d = v3(c.corpo.translation()).sub(p); d.y = 0; const l = d.length(); if (l > raggio) continue;
+      d.normalize(); const k = 1 - l / raggio;
+      if (l < rompe && c.def.rompi < 90) { this.rompi(c, d, forza); continue; }
+      const f = (forza * k) / Math.max(1, Math.sqrt(c.massa) / 4); const v = c.corpo.linvel();
+      c.corpo.setLinvel({ x: v.x + d.x * f, y: v.y + f * su, z: v.z + d.z * f }, true); c.corpo.setAngvel({ x: g(f * 0.6), y: g(f * 0.4), z: g(f * 0.6) }, true);
+      c.vel.copy(v3(c.corpo.linvel()));
+    }
+    for (const c of this.pezzi) { const d = v3(c.corpo.translation()).sub(p); d.y = 0; const l = d.length(); if (l > raggio) continue; d.normalize(); const f = forza * (1 - l / raggio); const v = c.corpo.linvel(); c.corpo.setLinvel({ x: v.x + d.x * f, y: v.y + f * su, z: v.z + d.z * f }, true); }
+  }
+
+  /** Dopo ogni passo di fisica: sposta i modelli e guarda chi ha preso una botta. */
+  aggiorna(dt: number, tReale: number) {
+    this.tempo += dt;
+    const nv = new T.Vector3();
+    for (const c of [...this.cose]) {
+      if (c.def.fermo) continue;
+      const t = c.corpo.translation(); c.vista.position.set(t.x, t.y, t.z); q4(c.corpo.rotation(), c.vista.quaternion);
+      if (c.alone) { c.alone.position.set(t.x, t.y + 0.12, t.z); c.alone.material.opacity = 0.3 + 0.2 * Math.sin(this.tempo * 4 + t.x); }
+      if (t.y < -3) { c.corpo.setTranslation({ x: 0, y: 1, z: 0 }, true); c.corpo.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+      if (c.lanciata > 0) c.lanciata -= dt;
+      if (c.corpo.isSleeping()) { c.vel.set(0, 0, 0); continue; }
+      v3(c.corpo.linvel(), nv); const urto = nv.distanceTo(c.vel) - 9.81 * dt; c.vel.copy(nv);
+      if (c.presa || dt <= 0 || this.tempo < 1.2) continue;
+      if (urto > c.def.rompi) this.rompi(c, nv.clone().normalize(), Math.min(5, urto * 0.4));
+      else if (urto > 1.6) this.suBotto(c, c.vista.position, urto);
+    }
+    for (const p of this.pezzi) { if (p.corpo.isSleeping()) continue; const t = p.corpo.translation(); p.vista.position.set(t.x, t.y, t.z); q4(p.corpo.rotation(), p.vista.quaternion); }
+    const k = 1 - this.buio;
+    for (const l of this.luci) l.l.intensity = l.base * k * (1 - l.tremolio * (0.5 + 0.5 * Math.sin(tReale * 11 + l.base * 7) * Math.sin(tReale * 7.3)));
+    this.spot.intensity = 34 * k;
+    // ogni lingua di fuoco sale, si stringe e si scurisce, poi ricomincia
+    this.fiamme.forEach((f, i) => { const u = (this.tempo * (0.9 + (i % 5) * 0.13) + i * 0.37) % 1; f.position.set(-1.8 + Math.sin(i * 2.4) * 0.3 * (1 - u * 0.5) + Math.sin(this.tempo * 6 + i) * 0.03, 0.18 + u * 0.68, LZ - 0.36); f.scale.set(0.34 * (1 - u * 0.75), 0.5 * (1 - u * 0.45), 1); f.material.color.setRGB(2.6 * (1 - u * 0.5), 1.15 * (1 - u) ** 1.4, 0.3 * (1 - u) ** 3); f.material.opacity = Math.min(1, u * 8) * (1 - u); });
+  }
+  smonta() { this.scena.remove(this.gruppo); this.gruppo.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); }); this.spot.shadow.map?.dispose(); }
+}
+
+let _alone: T.Texture;
+export function alone() {
+  if (_alone) return _alone;
+  const k = document.createElement('canvas'); k.width = k.height = 64; const c = k.getContext('2d')!; const r = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,.75)'); r.addColorStop(0.3, 'rgba(255,255,255,.22)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, 64, 64);
+  return (_alone = new T.CanvasTexture(k));
+}
+
+/** Scatola con le UV in metri; `storta` sposta gli angoli per avere schegge irregolari. */
+export function geoScatola(s: number[], o: number[] = [0, 0, 0], storta = 0) {
+  const ge = new T.BoxGeometry(s[0], s[1], s[2]); const p = ge.attributes.position, n = ge.attributes.normal, uv = ge.attributes.uv;
+  if (storta) {
+    const j = new Map<string, number[]>();
+    for (let i = 0; i < p.count; i++) { const k = `${Math.sign(p.getX(i))}${Math.sign(p.getY(i))}${Math.sign(p.getZ(i))}`; if (!j.has(k)) j.set(k, [1 - caso() * storta * 2.4, 1 - caso() * storta * 2.4, 1 - caso() * storta * 2.4]); const q = j.get(k)!; p.setXYZ(i, p.getX(i) * q[0], p.getY(i) * q[1], p.getZ(i) * q[2]); }
+  }
+  const L = s[0] >= s[1] && s[0] >= s[2] ? 0 : s[1] >= s[2] ? 1 : 2;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) + o[0], y = p.getY(i) + o[1], z = p.getZ(i) + o[2]; const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
+    let u = ax > 0.5 ? z : x, v = ay > 0.5 ? z : y;
+    // le venature seguono il lato lungo
+    if ((L === 0 && ax < 0.5) || (L === 2 && ax > 0.5)) if (s[1] < 0.6) [u, v] = [v, u];
+    uv.setXY(i, u, v);
+  }
+  return ge;
+}
+function geoTondo(s: number[]) { return new T.CylinderGeometry(s[0] / 2, s[2] / 2, s[1], 7, 1); }
+
+const gamba = (x: number, z: number, h: number, m: Mat = 'scuro', l = 0.07): Parte => ({ s: [l, h, l], p: [x, h / 2, z], m });
+const quattro = (x: number, z: number, h: number, m: Mat = 'scuro', l = 0.07) => [gamba(x, z, h, m, l), gamba(-x, z, h, m, l), gamba(x, -z, h, m, l), gamba(-x, -z, h, m, l)];
+const divano: Def = { nome: 'divano', massa: 46, rompi: 8, euro: 640, parti: [
+  { s: [2, 0.26, 0.85], p: [0, 0.27, 0], m: 'rosso' }, { s: [2, 0.55, 0.22], p: [0, 0.62, -0.34], r: [-0.14, 0, 0], m: 'rosso' }, { s: [0.2, 0.42, 0.85], p: [1, 0.42, 0], m: 'scuro' }, { s: [0.2, 0.42, 0.85], p: [-1, 0.42, 0], m: 'scuro' },
+  { s: [0.88, 0.13, 0.6], p: [0.45, 0.46, 0.08], m: 'rosso' }, { s: [0.88, 0.13, 0.6], p: [-0.45, 0.46, 0.08], m: 'rosso' }, ...quattro(0.9, 0.35, 0.14)] };
+const poltrona: Def = { nome: 'poltrona', massa: 24, rompi: 7.5, euro: 320, parti: [
+  { s: [0.85, 0.26, 0.8], p: [0, 0.28, 0], m: 'verde' }, { s: [0.85, 0.65, 0.2], p: [0, 0.68, -0.33], r: [-0.16, 0, 0], m: 'verde' }, { s: [0.15, 0.4, 0.8], p: [0.42, 0.45, 0], m: 'verde' }, { s: [0.15, 0.4, 0.8], p: [-0.42, 0.45, 0], m: 'verde' }, ...quattro(0.34, 0.32, 0.15)] };
+const tavolino: Def = { nome: 'tavolino', massa: 13, rompi: 6, euro: 150, parti: [{ s: [1.15, 0.07, 0.65], p: [0, 0.43, 0], m: 'legno' }, { s: [1.05, 0.08, 0.55], p: [0, 0.36, 0], m: 'scuro' }, ...quattro(0.5, 0.25, 0.36, 'scuro', 0.08)] };
+const tavolino2: Def = { nome: 'tavolo da cucina', massa: 17, rompi: 6, euro: 180, parti: [{ s: [1.05, 0.06, 0.85], p: [0, 0.75, 0], m: 'chiaro' }, ...quattro(0.45, 0.35, 0.72, 'chiaro', 0.07)] };
+const tavolo: Def = { nome: 'tavolo', massa: 34, rompi: 7, euro: 420, parti: [{ s: [2.1, 0.08, 1.05], p: [0, 0.78, 0], m: 'legno' }, { s: [1.9, 0.1, 0.05], p: [0, 0.69, 0.42], m: 'scuro' }, { s: [1.9, 0.1, 0.05], p: [0, 0.69, -0.42], m: 'scuro' }, ...quattro(0.94, 0.42, 0.74, 'scuro', 0.1)] };
+const sedia: Def = { nome: 'sedia', massa: 6, rompi: 6.5, euro: 60, parti: [{ s: [0.44, 0.05, 0.44], p: [0, 0.46, 0], m: 'legno' }, ...quattro(0.18, 0.18, 0.44, 'scuro', 0.05), { s: [0.05, 0.56, 0.05], p: [0.19, 0.76, -0.19], m: 'scuro' }, { s: [0.05, 0.56, 0.05], p: [-0.19, 0.76, -0.19], m: 'scuro' }, { s: [0.42, 0.1, 0.04], p: [0, 0.98, -0.19], m: 'legno' }, { s: [0.05, 0.4, 0.03], p: [0, 0.73, -0.19], m: 'scuro' }, { s: [0.05, 0.4, 0.03], p: [0.1, 0.73, -0.19], m: 'scuro' }, { s: [0.05, 0.4, 0.03], p: [-0.1, 0.73, -0.19], m: 'scuro' }] };
+const sgabello: Def = { nome: 'sgabello', massa: 4, rompi: 7, euro: 40, parti: [{ s: [0.6, 0.1, 0.36], p: [0, 0.48, 0], m: 'rosso' }, ...quattro(0.24, 0.12, 0.44, 'scuro', 0.05)] };
+const mobiletto: Def = { nome: 'mobiletto', massa: 16, rompi: 6.5, euro: 130, parti: [{ s: [0.8, 0.05, 0.45], p: [0, 0.69, 0], m: 'legno' }, { s: [0.72, 0.5, 0.4], p: [0, 0.42, 0], m: 'scuro' }, { s: [0.62, 0.18, 0.03], p: [0, 0.52, 0.21], m: 'legno' }, ...quattro(0.32, 0.17, 0.17)] };
+const abat: Def = { nome: 'lampada', massa: 1.6, rompi: 4.5, euro: 45, luce: { y: 0.42, col: 0xff9a3c, i: 7.5 }, parti: [{ s: [0.14, 0.04, 0.16], p: [0, 0.02, 0], m: 'oro', tondo: true }, { s: [0.04, 0.24, 0.07], p: [0, 0.15, 0], m: 'oro', tondo: true }, { s: [0.17, 0.2, 0.3], p: [0, 0.34, 0], m: 'luce', tondo: true }] };
+const piantana: Def = { nome: 'piantana', massa: 5, rompi: 5.5, euro: 90, luce: { y: 1.5, col: 0xffa04a, i: 12 }, parti: [{ s: [0.28, 0.04, 0.3], p: [0, 0.02, 0], m: 'oro', tondo: true }, { s: [0.035, 1.4, 0.035], p: [0, 0.72, 0], m: 'nero' }, { s: [0.24, 0.26, 0.42], p: [0, 1.52, 0], m: 'luce', tondo: true }] };
+const tv: Def = { nome: 'televisore', massa: 19, rompi: 6, euro: 400, parti: [{ s: [1.2, 0.5, 0.45], p: [0, 0.25, 0], m: 'scuro' }, { s: [0.75, 0.58, 0.45], p: [0, 0.8, 0], m: 'nero' }, { s: [0.55, 0.42, 0.02], p: [-0.06, 0.81, 0.235], m: 'schermo' }, { s: [0.02, 0.5, 0.02], p: [0.12, 1.3, 0], r: [0, 0, -0.4], m: 'metallo' }, { s: [0.02, 0.5, 0.02], p: [-0.12, 1.3, 0], r: [0, 0, 0.4], m: 'metallo' }] };
+const libreria: Def = { nome: 'libreria', massa: 40, rompi: 6.5, euro: 380, parti: [{ s: [0.06, 2.1, 0.36], p: [0.6, 1.05, 0], m: 'scuro' }, { s: [0.06, 2.1, 0.36], p: [-0.6, 1.05, 0], m: 'scuro' }, { s: [1.2, 2.1, 0.03], p: [0, 1.05, -0.17], m: 'scuro' }, ...[0.08, 0.72, 1.36, 2.06].map((y): Parte => ({ s: [1.16, 0.05, 0.34], p: [0, y, 0], m: 'legno' })), ...[0.38, 1.02, 1.66].flatMap((y): Parte[] => [-0.38, 0, 0.38].map((x) => ({ s: [0.37, 0.5, 0.24], p: [x, y, -0.02], m: 'libri' })))] };
+const pianoforte: Def = { nome: 'pianoforte', massa: 95, rompi: 9, euro: 1800, parti: [{ s: [1.5, 1.2, 0.34], p: [0, 0.62, -0.12], m: 'scuro' }, { s: [1.56, 0.06, 0.42], p: [0, 1.25, -0.1], m: 'legno' }, { s: [1.5, 0.1, 0.3], p: [0, 0.72, 0.2], m: 'scuro' }, { s: [1.36, 0.03, 0.17], p: [0, 0.785, 0.24], m: 'bianco' }, { s: [0.08, 0.68, 0.08], p: [0.68, 0.34, 0.28], m: 'scuro' }, { s: [0.08, 0.68, 0.08], p: [-0.68, 0.34, 0.28], m: 'scuro' }] };
+const orologio: Def = { nome: 'pendola', massa: 27, rompi: 6, euro: 520, parti: [{ s: [0.46, 0.4, 0.32], p: [0, 0.2, 0], m: 'scuro' }, { s: [0.36, 1.1, 0.26], p: [0, 0.95, 0], m: 'legno' }, { s: [0.48, 0.46, 0.32], p: [0, 1.73, 0], m: 'scuro' }, { s: [0.32, 0.32, 0.02], p: [0, 1.74, 0.17], m: 'panna' }, { s: [0.12, 0.7, 0.02], p: [0, 0.95, 0.14], m: 'oro' }] };
+const sacco: Def = { nome: 'sacco', massa: 5, rompi: 99, euro: 0, parti: [{ s: [0.55, 0.42, 0.5], p: [0, 0.21, 0], r: [0.05, 0.3, 0.06], m: 'sacco' }, { s: [0.38, 0.24, 0.36], p: [0.03, 0.46, 0], r: [0.2, 0.8, 0.1], m: 'sacco' }, { s: [0.1, 0.14, 0.1], p: [0.04, 0.63, 0], r: [0.1, 0.4, 0.3], m: 'sacco' }] };
+const scatolone: Def = { nome: 'scatolone', massa: 4, rompi: 8, euro: 15, parti: [{ s: [0.6, 0.48, 0.5], p: [0, 0.24, 0], m: 'chiaro' }, { s: [0.62, 0.02, 0.1], p: [0, 0.485, 0], m: 'panna' }] };
+const credenza: Def = { nome: 'credenza', massa: 42, rompi: 7.5, euro: 350, parti: [{ s: [1.5, 0.84, 0.55], p: [0, 0.44, 0], m: 'verde' }, { s: [1.56, 0.07, 0.62], p: [0, 0.9, 0], m: 'panna' }, { s: [0.62, 0.6, 0.03], p: [0.36, 0.44, 0.285], m: 'legno' }, { s: [0.62, 0.6, 0.03], p: [-0.36, 0.44, 0.285], m: 'legno' }] };
+const frigo: Def = { nome: 'frigorifero', massa: 58, rompi: 10, euro: 700, parti: [{ s: [0.7, 1.75, 0.62], p: [0, 0.89, 0], m: 'panna' }, { s: [0.66, 1.1, 0.05], p: [0, 0.6, 0.33], m: 'bianco' }, { s: [0.66, 0.5, 0.05], p: [0, 1.45, 0.33], m: 'bianco' }, { s: [0.03, 0.4, 0.05], p: [0.26, 0.9, 0.37], m: 'metallo' }] };
+const vuota: Def = { nome: 'bottiglia', massa: 0.8, rompi: 4.5, euro: 2, parti: [{ s: [0.08, 0.19, 0.085], p: [0, 0.095, 0], m: 'bottiglia', tondo: true }, { s: [0.03, 0.12, 0.055], p: [0, 0.25, 0], m: 'bottiglia', tondo: true }] };
+const libro: Def = { nome: 'libro', massa: 0.7, rompi: 99, euro: 0, parti: [{ s: [0.19, 0.045, 0.26], p: [0, 0.022, 0], m: 'panna' }, { s: [0.2, 0.012, 0.27], p: [0, 0.05, 0], m: 'rosso' }] };
+const portaDef: Def = { nome: 'porta', massa: 30, rompi: 99, euro: 450, fermo: true, parti: [...[-0.44, -0.15, 0.15, 0.44].map((x): Parte => ({ s: [0.29, 2.22, 0.07], p: [x, 1.11, 0], m: 'legno' })), { s: [1.18, 0.16, 0.04], p: [0, 0.5, 0.05], m: 'scuro' }, { s: [1.18, 0.16, 0.04], p: [0, 1.75, 0.05], m: 'scuro' }, { s: [0.07, 0.07, 0.1], p: [0.45, 1.05, 0.08], m: 'oro' }] };
+const finestraDef: Def = { nome: 'finestra', massa: 12, rompi: 99, euro: 160, fermo: true, parti: [...[-0.4, 0.4].flatMap((x): Parte[] => [-0.33, 0.33].map((y) => ({ s: [0.74, 0.62, 0.015], p: [x, y, 0], m: 'vetro' }))), { s: [0.06, 1.35, 0.06], p: [0, 0, 0], m: 'scuro' }, { s: [1.6, 0.06, 0.06], p: [0, 0, 0], m: 'scuro' }] };
+const muroDef = (): Def => { const parti: Parte[] = []; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) parti.push({ s: [0.56, 0.55, 0.2], p: [-1.12 + i * 0.56, 0.275 + j * 0.55, 0], m: j < 2 ? 'boiserie' : 'parati' }); parti.push({ s: [2.8, 0.08, 0.27], p: [0, 1.12, 0.02], m: 'scuro' }); return { nome: 'muro', massa: 200, rompi: 99, euro: 3800, fermo: true, parti }; };
+
+/** Le stesse forme servono sul pavimento, in mano e nelle icone. */
+export const OGGETTI: Record<IdSostanza, Def> = {
+  whisky: { nome: 'whisky', massa: 1, rompi: 99, euro: 0, parti: [{ s: [0.1, 0.2, 0.105], p: [0, 0.1, 0], m: 'bottiglia', tondo: true }, { s: [0.045, 0.11, 0.09], p: [0, 0.25, 0], m: 'bottiglia', tondo: true }, { s: [0.05, 0.05, 0.05], p: [0, 0.32, 0], m: 'oro', tondo: true }, { s: [0.108, 0.055, 0.111], p: [0, 0.075, 0], m: 'panna', tondo: true }] },
+  sigaretta: { nome: 'sigarette', massa: 0.6, rompi: 99, euro: 0, parti: [{ s: [0.11, 0.14, 0.05], p: [0, 0.07, 0], m: 'arancio' }, { s: [0.112, 0.05, 0.052], p: [0, 0.145, 0], m: 'bianco' }, { s: [0.018, 0.08, 0.018], p: [0.03, 0.2, 0], m: 'bianco' }, { s: [0.018, 0.06, 0.018], p: [0, 0.19, 0], m: 'bianco' }] },
+  polvere: { nome: 'polverina', massa: 0.6, rompi: 99, euro: 0, parti: [{ s: [0.24, 0.02, 0.18], p: [0, 0.01, 0], m: 'metallo' }, { s: [0.13, 0.012, 0.018], p: [0, 0.026, 0.03], r: [0, 0.2, 0], m: 'bianco' }, { s: [0.13, 0.012, 0.018], p: [0, 0.026, -0.02], r: [0, 0.12, 0], m: 'bianco' }, { s: [0.05, 0.03, 0.05], p: [0.07, 0.03, -0.055], r: [0, 0.6, 0], m: 'bianco' }] },
+  canna: { nome: 'canna', massa: 0.6, rompi: 99, euro: 0, parti: [{ s: [0.05, 0.24, 0.022], p: [0, 0.03, 0], r: [0, 0, 1.45], m: 'panna', tondo: true }, { s: [0.052, 0.03, 0.05], p: [-0.125, 0.045, 0], r: [0, 0, 1.45], m: 'verdefoglia', tondo: true }] },
+  funghi: { nome: 'funghetti', massa: 0.6, rompi: 99, euro: 0, parti: [{ s: [0.035, 0.1, 0.05], p: [0, 0.05, 0], m: 'panna', tondo: true }, { s: [0.04, 0.06, 0.15], p: [0, 0.12, 0], m: 'arancio', tondo: true }, { s: [0.025, 0.07, 0.035], p: [0.08, 0.035, 0.02], m: 'panna', tondo: true }, { s: [0.03, 0.045, 0.1], p: [0.08, 0.085, 0.02], m: 'arancio', tondo: true }] },
+  moka: { nome: 'moka', massa: 1, rompi: 99, euro: 0, parti: [{ s: [0.09, 0.09, 0.13], p: [0, 0.045, 0], m: 'metallo', tondo: true }, { s: [0.13, 0.11, 0.09], p: [0, 0.145, 0], m: 'metallo', tondo: true }, { s: [0.04, 0.03, 0.12], p: [0, 0.215, 0], m: 'metallo', tondo: true }, { s: [0.025, 0.1, 0.03], p: [0.1, 0.15, 0], m: 'nero' }, { s: [0.05, 0.025, 0.03], p: [0.08, 0.2, 0], m: 'nero' }] },
+};
+export function modello(id: IdSostanza, mat: Record<Mat, T.Material>) {
+  const o = new T.Group();
+  for (const p of OGGETTI[id].parti) { const m = new T.Mesh(p.tondo ? geoTondo(p.s) : geoScatola(p.s), mat[p.m]); m.position.set(...p.p); if (p.r) m.rotation.set(...p.r); o.add(m); }
+  return o;
+}
+void NEMICO;
