@@ -30,7 +30,7 @@ LINES=[
 ]
 def voices():
     """Legge voce/NN.wav (creati da voce.py): voce fissa della mascotte, un filo piu' grave."""
-    out=[]; PITCH=.975
+    out=[]; PITCH=1
     for i in range(len(LINES)):
         with wave.open(f'{HERE}/voce/{i:02d}.wav') as w: sr=w.getframerate(); a=np.frombuffer(w.readframes(w.getnframes()),'<i2')/32768
         a=resample_poly(a,int(SR/PITCH/50)*50,sr)
