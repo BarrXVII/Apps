@@ -46,5 +46,12 @@ export class Suono {
   fiore() { [392, 523, 659, 784, 1046, 1318].forEach((f, i) => this.nota(i * 0.05, 3, f, f, 0.1, 'triangle', 0.02)); this.rumore(0, 1.1, 3800, 300, 0.5, 0.7); this.nota(0, 1.1, 130, 38, 0.8); }
   menu(su) { [523, 659, 880].forEach((f, i) => this.nota(i * 0.05, 0.5, su ? f : f * 0.75, su ? f * 1.01 : f * 0.6, 0.07, 'triangle')); if (su) this.rumore(0, 0.6, 400, 2600, 0.14); }
   sciabola() { this.nota(0, 0.6, 3100, 3000, 0.09, 'triangle', 0.003); this.rumore(0, 0.12, 6000, 4000, 0.4, 3); this.rumore(0.02, 1.8, 1000, 40, 1, 0.4, 'lowpass'); this.nota(0.02, 1.5, 110, 26, 0.9); }
+  vento(d) { this.rumore(0, d, 180, 520, 0.9, 0.8, 'bandpass'); this.rumore(0.2, d, 420, 1500, 0.4, 2.4, 'bandpass'); this.nota(0, d, 42, 66, 0.4, 'sawtooth', d * 0.4); for (let i = 0; i < 5; i++) this.nota(0.4 + i * d / 6, 1.1, 260 + i * 30, 420, 0.05, 'triangle', 0.4); }
+  fuoco() { this.rumore(0, 1.6, 300, 2400, 0.8, 0.5, 'lowpass'); this.nota(0, 1.4, 70, 260, 0.3, 'sawtooth', 0.8); for (let i = 0; i < 12; i++) this.rumore(Math.random() * 1.6, 0.05, 2600, 1200, 0.2, 2, 'highpass'); }
+  strido() { for (const k of [1, 1.5, 2.02]) { this.nota(0, 0.9, 1250 * k, 640 * k, 0.09, 'sawtooth', 0.05); this.nota(0.35, 1.3, 1500 * k, 520 * k, 0.07, 'triangle', 0.08); } this.rumore(0, 1.1, 4200, 1500, 0.3, 2.2); this.rumore(0, 2.2, 900, 160, 0.6, 0.5, 'lowpass'); }
+  titano() { for (let i = 0; i < 7; i++) this.rumore(i * 0.24, 0.35, 380 - i * 20, 70, 0.7, 0.8, 'lowpass'); for (const f of [41, 55, 82]) this.nota(0.2, 2.6, f, f * 1.12, 0.22, 'sawtooth', 0.7); }
+  orologio() { for (const f of [131, 196, 262, 392]) this.nota(0, 3.4, f, f * 0.995, 0.13, 'triangle', 0.01); this.rumore(0, 2.8, 5200, 400, 0.18, 1.4); this.nota(0.2, 2.4, 1200, 160, 0.06, 'sine', 1.8); }
+  rinasce() { [262, 330, 392, 523, 659, 784, 1046].forEach((f, i) => this.nota(i * 0.09, 2.2, f, f, 0.1, 'triangle', 0.02)); this.rumore(0, 1.8, 300, 3200, 0.4, 0.8); this.nota(0, 1.2, 55, 160, 0.5, 'sine', 0.3); }
+  salto(su) { if (su) { this.rumore(0, 0.16, 500, 1500, 0.14, 1); this.nota(0, 0.14, 220, 380, 0.05, 'triangle'); } else this.rumore(0, 0.14, 420, 120, 0.28, 0.7, 'lowpass'); }
   voce(s) { for (let i = 0; i < 4; i++) { const f = (190 + Math.random() * 90) / s; this.nota(i * 0.1, 0.09, f, f * 1.15, 0.09, 'triangle', 0.01); } }
 }

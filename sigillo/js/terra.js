@@ -1,5 +1,6 @@
 // Il terreno: la stessa altezza calcolata qui (per oggetti e passi) e nella scheda grafica (per prato e zolle).
 import * as THREE from 'three';
+import { illumina, luce, specchio, CIELO_R, CAUSTICA } from './luce.js';
 
 export const MAXF = 4;
 export const fossi = { uTr: { value: [] }, uTd: { value: new Array(MAXF).fill(0) } };
@@ -8,6 +9,7 @@ export const MAXB = 3; // crateri lasciati dalla meteora: x, z, raggio, profondi
 fossi.uCr = { value: Array.from({ length: MAXB }, () => new THREE.Vector4(0, 0, 1, 0)) };
 /** Valori letti da tutti i materiali. uUm: quanto il cielo è viola, tempesta, inferno, gelo. uGh: brina (x, z, raggio, forza). */
 export const comuni = { uT: { value: 0 }, uC: { value: new THREE.Vector2() }, uUm: { value: new THREE.Vector4(0, 0, 0, 0) }, uFl: { value: 0 }, uGh: { value: new THREE.Vector4(0, 0, 0, 0) }, uBr: { value: 0 }, uDir: { value: new THREE.Vector3(0, 0.6, -1) } };
+comuni.uPieno = { value: 0 }; // quanto sono pieni i fiumi scavati
 export const PIAZZA = { x: 10, z: 7, r: 9.5 };
 export const viaX = z => 8 + 5 * Math.sin(z * 0.07), viaZ = x => 5 + 4 * Math.sin(x * 0.06), fiumeZ = x => -62 + 9 * Math.sin(x * 0.035);
 /** Distanza dal sentiero più vicino. */
@@ -61,12 +63,12 @@ export function creaTerra(scene, fili, maglie) {
   const aggancia = (m, vs, fs) => { m.onBeforeCompile = s => { Object.assign(s.uniforms, uni); vs(s); fs(s); }; return m; };
 
   const g = new THREE.PlaneGeometry(540, 540, maglie, maglie).rotateX(-Math.PI / 2);
-  const terra = new THREE.Mesh(g, aggancia(new THREE.MeshLambertMaterial({ color: 0xffffff }), s => {
+  const terra = new THREE.Mesh(g, aggancia(new THREE.MeshStandardMaterial({ color: 0xffffff }), s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GLSL}\nvarying vec3 vP;varying float vS;`)
       .replace('#include <beginnormal_vertex>', `vec2 q=position.xz;float h0=H(q);vec3 objectNormal=normalize(vec3(H(q-vec2(.6,0.))-H(q+vec2(.6,0.)),1.2,H(q-vec2(0.,.6))-H(q+vec2(0.,.6))));`)
       .replace('#include <begin_vertex>', `vec3 transformed=vec3(position.x,h0,position.z);vP=transformed;vS=scavo(q);`);
   }, s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL}\nvarying vec3 vP;varying float vS;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL}\n${CAUSTICA}\nuniform float uPieno;varying vec3 vP;varying float vS;`)
       .replace('#include <color_fragment>', `
       float n=fbm(vP.xz*.35),n2=vn(vP.xz*3.);
       vec3 erba=mix(vec3(.045,.19,.03),vec3(.13,.36,.05),n)*(.8+.35*n2);
@@ -81,12 +83,26 @@ export function creaTerra(scene, fili, maglie) {
       float sc=scavo(vP.xz);
       vec3 c=mix(erba,terr,st);
       c=mix(c,mix(vec3(.2,.09,.045),vec3(.42,.2,.1),.5+.5*sin(vP.y*7.+n2*3.)),smoothstep(.06,.3,sc));
-      c=mix(c,vec3(.5,.4,.24),1.-smoothstep(-1.75,-1.2,baseH(vP.xz)));
+      float bh=baseH(vP.xz),riva=1.-smoothstep(-1.6,-.9,bh+n2*.25),pz=piazza(vP.xz);
+      vec3 sab=mix(vec3(.62,.44,.24),vec3(.42,.27,.14),fbm(vP.xz*.8))*(.75+.5*vn(vP.xz*26.));sab=mix(sab,vec3(.36,.33,.3)*(.5+vn(vP.xz*9.)),smoothstep(.66,.74,vn(vP.xz*4.3)));
+      c=mix(c,sab,riva);
+      // altezza dei dettagli: fughe, sassi, zolle, dune di sabbia
+      float gr=vn(vP.xz*13.),fi=vn(vP.xz*34.),alt_=n2*.05+gr*.03+fi*.01;
+      alt_=mix(alt_,sasso*.05+gr*.022+fi*.012-.03*smoothstep(.0,.06,.06-abs(vn(vP.xz*1.7)-.5)),st);
+      alt_=mix(alt_,smoothstep(0.,.45,lastra)*.07+gr*.014+fi*.005+cu*.02,pz);
+      alt_=mix(alt_,sin((vP.x*.5+vP.z)*5.+n*9.)*.018+fi*.008+smoothstep(.62,.76,vn(vP.xz*4.3))*.07,riva);
+      float ruv=mix(.95,.88,st);ruv=mix(ruv,.62+.25*gr,pz);
+      // pozzanghere: lisce e piatte, riflettono il cielo
+      float poz=max(pz*smoothstep(.55,.63,vn(vP.xz*.5+7.)*.8+n*.2),st*(1.-pz)*smoothstep(.72,.78,vn(vP.xz*.42+31.)))*(1.-riva)*(1.-smoothstep(.02,.1,sc));
+      c*=1.-.55*poz;alt_*=1.-poz;ruv=mix(ruv,.05,poz);
+      float umido=riva*(1.-smoothstep(-1.62,-1.3,bh));c*=1.-.45*umido;ruv=mix(ruv,.3,umido);
+      float sott=max(1.-smoothstep(${(ACQUA - 0.25).toFixed(2)},${(ACQUA - 0.02).toFixed(2)},vP.y),uPieno*smoothstep(1.1,1.7,sc));alt_*=.5;float met=0.,pas=0.,spes=0.,fondo=sott>.01?sott*(caustica(vP.xz*.55,uT*.7)*2.6-.12):0.;
       float bru=0.,cal=0.;for(int i=0;i<${MAXB};i++){vec4 k=uCr[i];float dd=distance(vP.xz,k.xy)/k.z,w=step(.01,k.w);bru=max(bru,w*(1.-smoothstep(.7,1.6,dd+n*.4)));cal=max(cal,w*(1.-smoothstep(.2,1.1,dd)));}
       c=mix(c,vec3(.03,.022,.02)*(1.+n2),bru*.92);
       float ge=brina(vP.xz);c=mix(c,mix(vec3(.55,.8,.95),vec3(.95,1.,1.),n2*.6+n*.5),ge*.9);
-      diffuseColor.rgb=c;float crepa=1.-smoothstep(0.,.07,abs(fbm(vP.xz*1.1)-.47));`)
+      diffuseColor.rgb=c;float crepa=1.-smoothstep(0.,.07,abs(fbm(vP.xz*1.1)-.47));alt_+=bru*.06*vn(vP.xz*5.)-crepa*cal*.05;ruv=mix(ruv,.35,ge);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(2.6,.75,.12)*crepa*cal*uBr+vec3(.05,.12,.16)*ge;');
+    illumina(s, { bordo: 0 });
   }));
   terra.receiveShadow = true; terra.frustumCulled = false; scene.add(terra);
 
@@ -100,7 +116,7 @@ export function creaTerra(scene, fili, maglie) {
   ig.setAttribute('aO', new THREE.InstancedBufferAttribute(o, 4));
   ig.instanceCount = fili;
   const prato = new THREE.Mesh(ig, aggancia(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GLSL}\nattribute vec4 aO;varying vec3 vG;`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GLSL}\nattribute vec4 aO;varying vec4 vG4;\n#define vG vG4.rgb`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);')
       .replace('#include <begin_vertex>', `
       vec2 w=mod(aO.xy-uC,${S}.)+uC-${S / 2}.;float ds=distance(w,uC);
@@ -112,22 +128,32 @@ export function creaTerra(scene, fili, maglie) {
       vec3 transformed=vec3(w.x+cos(a)*position.x*lw+(sin(a)*.3+vento*.28)*y*y*hh,H(w)+y*hh-.02,w.y+sin(a)*position.x*lw+cos(a)*.3*y*y*hh);
       float n=fbm(w*.35);
       vG=mix(vec3(.04,.17,.02),mix(vec3(.2,.5,.06),vec3(.42,.66,.1),aO.z*.6+n*.4),y);
-      float zo=vn(w*.09+aO.z);vG=mix(vG,zo>.6?vec3(.95,.3,.6):zo>.42?vec3(.98,.8,.2):aO.z>.5?vec3(.45,.4,.95):vec3(.95,.9,.95),fiore*step(.4,y));vG=mix(vG,vec3(.72,.92,1.),brina(w)*(.55+.45*y));`);
+      float zo=vn(w*.09+aO.z);vG=mix(vG,zo>.6?vec3(.95,.3,.6):zo>.42?vec3(.98,.8,.2):aO.z>.5?vec3(.45,.4,.95):vec3(.95,.9,.95),fiore*step(.4,y));vG=mix(vG,vec3(.72,.92,1.),brina(w)*(.55+.45*y));vG4.a=y*y*step(.01,k);`);
   }, s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vG4;\n#define vG vG4.rgb')
       .replace('#include <color_fragment>', 'diffuseColor.rgb=vG;')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
+      // luce che attraversa i fili guardando verso il sole
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse+=directLight.color*vG*RECIPROCAL_PI*vG4.a*(.2+2.6*pow(saturate(dot(-geometryViewDir,directLight.direction)),3.));');
   }));
   prato.receiveShadow = true; prato.frustumCulled = false; scene.add(prato);
 
   // Acqua del fiume e dei fossi scavati dal Viola.
   const acqua = new THREE.ShaderMaterial({
-    transparent: true, uniforms: { ...comuni, uF: { value: scene.fog.color } },
+    transparent: true, uniforms: { ...comuni, ...fossi, ...luce, ...specchio },
     vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader: `varying vec3 vW;uniform float uT;uniform vec3 uF;${RUMORE}
-    void main(){vec2 p=vW.xz;float a=fbm(p*.7+vec2(uT*.35,uT*.12)),b=vn(p*3.2-vec2(uT*.7,uT*.2));
-    vec3 c=mix(vec3(.02,.13,.42),vec3(.1,.36,.75),a);c+=vec3(.75,.9,1.)*smoothstep(.86,.97,b*.6+a*.55+.12);
-    float d=distance(vW,cameraPosition);c=mix(c,uF,smoothstep(45.,210.,d));gl_FragColor=vec4(c,.9);}`,
+    fragmentShader: `varying vec3 vW;uniform sampler2D tR;uniform mat4 uTM;uniform float uRq;${GLSL}${CIELO_R}
+    float onde(vec2 p){return fbm(p*.9+vec2(uT*.4,uT*.16))*.6+vn(p*3.1-vec2(uT*.9,uT*.3))*.13;}
+    void main(){vec2 p=vW.xz;vec3 V=cameraPosition-vW;float d=length(V);V/=d;float e=.05+d*.004,o=onde(p);
+    float dh=vW.y-H(p);if(dh<-.02)discard;float calma=.3/(1.+d*.07);
+    vec3 N=normalize(vec3((o-onde(p+vec2(e,0.)))/e*calma*.35,1.,(o-onde(p+vec2(0.,e)))/e*calma*.35));
+    float F=.03+.97*pow(1.-max(dot(N,V),0.),4.2);vec3 R=reflect(-V,N);R.y=abs(R.y);
+    vec3 ci=cieloR(R,.02);vec4 q=uTM*vec4(vW,1.);vec2 u=q.xy/q.w+N.xz*vec2(.55,.9)/(1.+d*.05);vec3 ri=mix(ci,texture2D(tR,clamp(u,.003,.997)).rgb,uRq);
+    float lu=dot(uCa,vec3(.4))+dot(uSc,vec3(.12));vec3 corpo=mix(vec3(.10,.24,.2),vec3(.012,.075,.11),1.-exp(-max(dh,0.)*1.1))*lu*1.5;
+    float a=1.-exp(-max(dh,0.)*.85);float A=mix(a,1.,F);vec3 c=mix(corpo*a,ri,F)/max(A,.001);
+    float g=pow(max(dot(R,uSl),0.),520.);c+=uSc*g*9.;
+    float sch=smoothstep(.62,.8,vn(p*5.+uT*.5)+.5*(1.-smoothstep(0.,.22,dh)))*(1.-smoothstep(.05,.3,dh));c=mix(c,vec3(.85,.9,.92)*lu*1.6,sch*.7);A=max(A,sch*.7);
+    float ge=brina(p);c=mix(c,vec3(.62,.85,.95)*(.7+.4*o),ge);A=mix(A,1.,ge);gl_FragColor=vec4(c,A*smoothstep(-.02,.05,dh));}`,
   });
   const fiume = new THREE.Mesh(new THREE.PlaneGeometry(540, 48).rotateX(-Math.PI / 2), acqua);
   fiume.position.set(0, ACQUA, -62); scene.add(fiume);
@@ -143,7 +169,7 @@ export function creaTerra(scene, fili, maglie) {
   /** Riempie d'acqua il fosso i; q va da 0 (asciutto) a 1 (pieno). */
   function riempi(i, q) {
     const t = fossi.uTr.value[i], m = nastri[i], p = m.geometry.attributes.position;
-    m.visible = q > 0.02 && t.w > 4;
+    m.visible = q > 0.02 && t.w > 4; if (i === 0) comuni.uPieno.value = 0; if (m.visible) comuni.uPieno.value = Math.max(comuni.uPieno.value, q);
     if (!m.visible) return;
     const sx = Math.sin(t.z), cz = Math.cos(t.z);
     for (let k = 0; k <= N; k++) {
@@ -156,9 +182,9 @@ export function creaTerra(scene, fili, maglie) {
 
   // Cielo
   const cielo = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 20), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, uniforms: { ...comuni },
+    side: THREE.BackSide, depthWrite: false, uniforms: { ...comuni, ...luce },
     vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 vD;uniform float uT,uFl;uniform vec4 uUm;uniform vec3 uDir;${RUMORE}
+    fragmentShader: `varying vec3 vD;uniform float uT,uFl;uniform vec4 uUm;uniform vec3 uDir,uSl,uSc,uCa,uCz;${RUMORE}
     float stelle(vec3 d){vec2 p=vec2(atan(d.x,d.z)*70.,d.y*95.),i=floor(p),f=fract(p)-.5;float h=h21(i);return smoothstep(.93,1.,h)*smoothstep(.34,0.,length(f-(vec2(h21(i+5.),h21(i+9.))-.5)*.5))*(.55+.45*sin(uT*(2.+h*5.)+h*90.))*smoothstep(-.02,.12,d.y);}
     vec3 gira(vec3 F,vec3 d){vec3 X=normalize(cross(vec3(0,1,0),F));return vec3(dot(d,X),dot(d,cross(F,X)),dot(d,F));}
     void pianeta(inout vec3 v,vec3 d,vec3 F,float R,vec3 a,vec3 b,float an){vec3 q=gira(F,d);if(q.z<0.)return;vec2 p=q.xy/q.z/R;float r=length(p);vec2 e=vec2(p.x*.94+p.y*.34,(p.y*.94-p.x*.34)*3.4);float re=length(e),al=an*smoothstep(1.35,1.42,re)*smoothstep(2.25,2.1,re)*(.45+.55*vn(vec2(re*17.,1.)));bool dav=e.y<0.;
@@ -166,10 +192,10 @@ export function creaTerra(scene, fili, maglie) {
      if(r<1.){vec3 n=vec3(p,sqrt(1.-r*r));float l=max(dot(n,normalize(vec3(-.5,.6,.6))),0.);float s=fbm(vec2(n.x*1.5,n.y*5.)+fbm(n.xy*4.));v=mix(a*.5,b,s)*(l*1.15+.04)+b*pow(1.-n.z,3.)*.6;}
      if(dav)v=mix(v,b*1.1,al);}
     void main(){vec3 d=normalize(vD);float y=max(d.y,0.);
-    vec3 c=mix(vec3(.4,.55,.76),vec3(.07,.24,.66),smoothstep(0.,.55,y));
+    float so=max(dot(d,uSl),0.);vec3 c=mix(uCa*1.12,uCz,smoothstep(0.,.55,y));c+=uSc*(pow(so,5.)*.22+pow(so,40.)*.45);
     vec2 p=d.xz/(d.y+.22)*1.5+uT*.006;float n=fbm(p*1.6+fbm(p*3.)*.5);
     float k=smoothstep(.52,.62,n)*smoothstep(.04,.2,d.y);
-    c=mix(c,mix(vec3(.72,.56,.68),vec3(1.05,1.,1.),smoothstep(.54,.72,n)),k*.92);
+    c=mix(c,mix(vec3(.62,.5,.56),vec3(1.05,.98,.92),smoothstep(.54,.72,n))*(.85+uSc*.25)+uSc*pow(so,9.)*(1.-smoothstep(.54,.66,n))*1.1,k*.9);c+=uSc*(1.-k*.6)*(smoothstep(.99955,.9997,so)*22.+pow(so,900.)*5.);
     vec4 m=uUm;
     if(m.x>.003){ // universo viola
       vec3 v=mix(vec3(.24,.07,.5),vec3(.02,.006,.075),smoothstep(-.05,.5,d.y));float a=fbm(d.xy*2.6+d.z*1.7+uT*.03),b=fbm(d.zy*4.1-d.x*2.+a*1.5-uT*.02);
@@ -192,5 +218,5 @@ export function creaTerra(scene, fili, maglie) {
     gl_FragColor=vec4(c,1.);}`,
   }));
   cielo.renderOrder = -10; cielo.frustumCulled = false; scene.add(cielo);
-  return { prato, cielo, riempi };
+  return { prato, cielo, riempi, acque: [fiume, ...nastri], nastri };
 }
