@@ -27,11 +27,11 @@ materia.onBeforeCompile = s => {
    else if(k>.65&&k<.75){float g=n3(vL*15.),c=smoothstep(.0,.05,abs(n3(vL*2.7+4.)-.5));float mu=smoothstep(.45,.75,n3(vMo*.9)+vNo.y*.28)*.7;diffuseColor.rgb*=(.72+.5*g)*(.55+.45*c);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.17,.035)*(.6+g),mu);alt_=g*.028+c*.05+n3(vL*5.)*.05+mu*.02;ruv=.78+.2*g;}
    else if(k>.75&&k<.85){float m=n3(vL*1.6),g=n3(vL*26.);float cr=smoothstep(.64,.7,n3(vL*1.15+6.));diffuseColor.rgb*=(.86+.2*g)*(.74+.34*m);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.23,.19),cr*.5);alt_=g*.006+n3(vL*7.)*.02-cr*.022;ruv=.93;}
    else if(k>.85&&k<.95){vec2 q=vec2(vL.x*3.3,vL.y*4.6);q.x+=.5*mod(floor(q.y),2.);vec2 f=fract(q);float o=smoothstep(0.,.13,f.x)*smoothstep(1.,.87,f.x)*smoothstep(0.,.2,f.y+.12*sin(f.x*3.14));float tn=n3(vec3(floor(q),2.)*3.7);diffuseColor.rgb*=(.5+.55*o)*(.72+.5*tn);alt_=o*.05+f.y*.02+nn*.012;ruv=.42+.3*tn;}
-   else if(k>.1&&k<.2){float u=(k-.11)/.08;if(u>.02&&(u>.66+.4*n3(vec3(vL.y*6.,3.,1.))||(u>.2&&n3(vL*vec3(4.,4.,0.)+vec3(2.,0.,7.))>.86)))discard;alt_=(sin(vL.x*190.)*sin(vL.y*190.))*.0015+n3(vL*9.)*.02;ruv=.85;pas=1.15;}
+   else if(k>.1&&k<.2){float u=(k-.11)/.08;if(u>.02&&(u>.66+.4*n3(vec3(vL.y*6.,3.,1.))||(u>.2&&n3(vL*vec3(4.,4.,0.)+vec3(2.,0.,7.))>.86)))discard;alt_=n3(vL*9.)*.02;ruv=.85;pas=1.15;}
    else if(k>1.05&&k<1.15){float ru=smoothstep(.46,.58,n3(vL*3.1+1.)*.62+n3(vL*12.)*.38);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.23,.07,.025),vec3(.46,.19,.07),nn),ru);met=1.-ru;ruv=mix(.14+.12*nn,.95,ru);alt_=ru*(.012+.02*n3(vL*24.));}
    else if(k>1.15){vec2 w=vMo.xz*3.;alt_=(sin(w.x*3.+uT*3.)*sin(w.y*2.6-uT*2.4)+sin(length(w)*5.-uT*6.))*.006;ruv=.04;fondo=caustica(vMo.xz*1.4,uT)*.8;}
   }
-  alt_*=.55;diffuseColor.rgb=mix(vColor.rgb,diffuseColor.rgb,k0>1.05||k0<.2?1.:.62);
+  alt_*=.55;diffuseColor.rgb=mix(vColor.rgb,diffuseColor.rgb,k0>1.05||k0<.2?1.:.82);
   float ge=uGh.w*(1.-smoothstep(uGh.z-3.,uGh.z,distance(vMo.xz,uGh.xy)+1.6*nn));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.4,.72,.95),vec3(.95,1.,1.),nn*.7+.4*max(vNo.y,0.)),ge*.64);ruv=mix(ruv,.28,ge);alt_+=ge*nn*.03;pas*=1.-ge*.7;
   if(vMo.y<${ACQUA.toFixed(2)}&&k0>.55)fondo=caustica((vMo.xz+vMo.y*.4)*.55,uT*.7)*2.4;`)
     .replace('#include <emissivemap_fragment>', `

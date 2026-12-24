@@ -68,28 +68,33 @@ export function creaTerra(scene, fili, maglie) {
       .replace('#include <beginnormal_vertex>', `vec2 q=position.xz;float h0=H(q);vec3 objectNormal=normalize(vec3(H(q-vec2(.6,0.))-H(q+vec2(.6,0.)),1.2,H(q-vec2(0.,.6))-H(q+vec2(0.,.6))));`)
       .replace('#include <begin_vertex>', `vec3 transformed=vec3(position.x,h0,position.z);vP=transformed;vS=scavo(q);`);
   }, s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL}\n${CAUSTICA}\nuniform float uPieno;varying vec3 vP;varying float vS;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL}\n${CAUSTICA}\nuniform float uPieno;varying vec3 vP;varying float vS;
+      vec2 hh(vec2 p){return vec2(h21(p),h21(p+17.3));}
+      // lastre a poligoni: x = distanza dalla fuga, y = numero della pietra, zw = posizione dentro la pietra
+      vec4 lastre(vec2 p){vec2 n=floor(p),f=fract(p),mr,mg;float md=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+.5+(hh(n+g)-.5)*.62-f;float d=dot(r,r);if(d<md){md=d;mr=r;mg=g;}}
+       md=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=mg+vec2(i,j),r=g+.5+(hh(n+g)-.5)*.62-f;if(dot(mr-r,mr-r)>1e-5)md=min(md,dot(.5*(mr+r),normalize(r-mr)));}return vec4(md,h21(n+mg+5.),mr);}
+      // prato a triangoli: ogni faccia ha la sua tinta
+      float triangoli(vec2 p){vec2 q=vec2(p.x+p.y*.577,p.y*1.155),i=floor(q),f=fract(q);return h21(i+step(1.,f.x+f.y)*31.7);}`)
       .replace('#include <color_fragment>', `
       float n=fbm(vP.xz*.35),n2=vn(vP.xz*3.);
       vec3 erba=mix(vec3(.045,.19,.03),vec3(.13,.36,.05),n)*(.8+.35*n2);
       vec3 terr=mix(vec3(.4,.2,.1),vec3(.58,.33,.17),n2*.6+.4*vn(vP.xz*.8));
-      float sasso=smoothstep(.72,.8,vn(vP.xz*7.));terr=mix(terr,vec3(.5,.45,.4)*(.7+.6*vn(vP.xz*21.)),sasso*.75);
+      float px=length(fwidth(vP.xz)),pz=piazza(vP.xz);vec4 sa=lastre(vP.xz*2.3);float sasso=step(.62,sa.y)*smoothstep(.1,.1+px*3.+.02,sa.x);terr*=.88+.24*triangoli(vP.xz*1.3);terr=mix(terr,mix(vec3(.42,.37,.33),vec3(.62,.56,.5),fract(sa.y*17.))*(1.+.5*(sa.w-sa.z)),sasso);
       terr*=1.-.22*smoothstep(.55,.75,vn(vP.xz*vec2(2.1,1.7)+9.));
-      erba*=.82+.36*vn(vP.xz*11.);erba=mix(erba,vec3(.27,.29,.06),smoothstep(.6,.8,fbm(vP.xz*.11+4.))*.55);
-      vec2 cq=vP.xz*1.25;cq.x+=.5*mod(floor(cq.y),2.);vec2 ci=floor(cq),cf=fract(cq)-.5;float cu=h21(ci);cf+=(vec2(cu,h21(ci+3.))-.5)*.14;
-      float lastra=1.-smoothstep(.3,.47,length(pow(abs(cf),vec2(3.)))*1.9+.02);vec3 ciot=mix(vec3(.17,.14,.12),mix(vec3(.4,.39,.42),vec3(.6,.55,.5),cu)*(.78+.4*vn(vP.xz*9.))*(1.+.5*(cf.x-cf.y)),smoothstep(0.,.35,lastra));
-      terr=mix(terr,ciot,piazza(vP.xz));
+      erba*=.82+.36*vn(vP.xz*11.);erba*=.84+.32*triangoli(vP.xz*.62);erba=mix(erba,vec3(.27,.29,.06),smoothstep(.6,.8,fbm(vP.xz*.11+4.))*.55);
+      float lastra=0.,cu=0.,pietra=0.;if(pz>.001){vec4 la=lastre(vP.xz*.95);float fu=.028;lastra=smoothstep(fu,fu+.02+px*1.4,la.x);cu=la.y;pietra=la.x;float sm=smoothstep(.1,.1+px*1.4+.01,la.x); // bordo smussato e faccia piana
+       vec3 pi=mix(vec3(.38,.38,.43),vec3(.62,.57,.52),cu)*(.93+.14*vn(vP.xz*17.))*(1.+.22*(la.w-la.z));pi*=mix(1.+.3*clamp((la.w-la.z)*5.,-1.,1.),1.,sm);terr=mix(terr,mix(vec3(.15,.125,.1),pi,lastra),pz);}
       float st=sentiero(vP.xz+(n2-.5)*.5);
       float sc=scavo(vP.xz);
       vec3 c=mix(erba,terr,st);
       c=mix(c,mix(vec3(.2,.09,.045),vec3(.42,.2,.1),.5+.5*sin(vP.y*7.+n2*3.)),smoothstep(.06,.3,sc));
-      float bh=baseH(vP.xz),riva=1.-smoothstep(-1.6,-.9,bh+n2*.25),pz=piazza(vP.xz);
+      float bh=baseH(vP.xz),riva=1.-smoothstep(-1.6,-.9,bh+n2*.25);
       vec3 sab=mix(vec3(.62,.44,.24),vec3(.42,.27,.14),fbm(vP.xz*.8))*(.75+.5*vn(vP.xz*26.));sab=mix(sab,vec3(.36,.33,.3)*(.5+vn(vP.xz*9.)),smoothstep(.66,.74,vn(vP.xz*4.3)));
       c=mix(c,sab,riva);
       // altezza dei dettagli: fughe, sassi, zolle, dune di sabbia
       float gr=vn(vP.xz*13.),fi=vn(vP.xz*34.),alt_=n2*.05+gr*.03+fi*.01;
       alt_=mix(alt_,sasso*.05+gr*.022+fi*.012-.03*smoothstep(.0,.06,.06-abs(vn(vP.xz*1.7)-.5)),st);
-      alt_=mix(alt_,smoothstep(0.,.45,lastra)*.07+gr*.014+fi*.005+cu*.02,pz);
+      alt_=mix(alt_,smoothstep(0.,.14,pietra)*.03+gr*.008,pz);
       alt_=mix(alt_,sin((vP.x*.5+vP.z)*5.+n*9.)*.018+fi*.008+smoothstep(.62,.76,vn(vP.xz*4.3))*.07,riva);
       float ruv=mix(.95,.88,st);ruv=mix(ruv,.62+.25*gr,pz);
       // pozzanghere: lisce e piatte, riflettono il cielo
