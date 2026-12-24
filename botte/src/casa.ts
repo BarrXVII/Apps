@@ -3,21 +3,27 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { R, mondo, strato, CASA, MOBILE, PEZZO, IO, NEMICO, BAMBOLA, FORI, TUTTO, v3, q4 } from './fisica';
 import { caso, crepa, quadro, scritta, type Texture } from './tex';
 import type { IdSostanza } from './dati';
+import { ARREDO, type IdTrappola, type PezzoCasa, type Posto } from './mondo';
+import { ALTRI, costruisci } from './locali';
+import { costruisciPaese } from './paese';
 
-export type Mat = keyof Texture | 'luce' | 'bottiglia' | 'bianco' | 'schermo' | 'oro' | 'verdefoglia' | 'arancio';
+export type Mat = keyof Texture | 'luce' | 'bottiglia' | 'bianco' | 'schermo' | 'oro' | 'verdefoglia' | 'arancio' | 'bverde' | 'rossovivo' | 'specchio' | 'birra' | 'feltro' | 'neon' | 'schermoc' | 'sugo' | 'crosta' | 'acqua' | 'brace' | 'vetroc' | 'mais' | 'ombra' | 'fac1' | 'fac2' | 'fac3' | 'fac4' | 'fogliame' | 'lampione' | 'cielo' | 'olio';
 export interface Parte { s: [number, number, number]; p: [number, number, number]; r?: [number, number, number]; m: Mat; tondo?: boolean }
-interface Def { nome: string; massa: number; rompi: number; euro: number; parti: Parte[]; luce?: { y: number; col: number; i: number }; fermo?: boolean }
+export interface Def { nome: string; massa: number; rompi: number; euro: number; parti: Parte[]; luce?: { y: number; col: number; i: number }; fermo?: boolean }
 
 export interface Cosa {
   nome: string; corpo: R.RigidBody; vista: T.Group; def: Def; massa: number; euro: number;
   vel: T.Vector3; dim: T.Vector3; viva: boolean; luce?: T.PointLight;
-  lanciata: number; daMe: boolean; presa: boolean; sostanza?: IdSostanza; alone?: T.Sprite; nata: number;
+  lanciata: number; daMe: boolean; presa: boolean; sostanza?: IdSostanza; alone?: T.Sprite; nata: number; posto?: PezzoCasa; /** banconote */ valore?: number;
 }
 interface Pezzo { corpo: R.RigidBody; vista: T.Mesh; vita: number }
 
 export const LX = 8, LZ = 5.5, H = 3, DIV = 3.6, ARCO = 1.7;
 const g = (x: number) => (caso() - 0.5) * 2 * x;
 
+/** `giorno`: luce dalla finestra. `arredo`: i mobili scelti dal giocatore. `ora`: 0-24, conta solo all'aperto. */
+export interface Opzioni { giorno?: boolean; arredo?: PezzoCasa[]; muri?: string; terra?: string; ora?: number }
+export interface Porta { a: Posto; x: number; z: number; nx: number; nz: number }
 export class Casa {
   gruppo = new T.Group();
   cose: Cosa[] = [];
@@ -28,7 +34,15 @@ export class Casa {
   libere: T.PointLight[] = [];
   spot!: T.SpotLight;
   buio = 0;
-  muro?: Cosa; porta?: Cosa; finestra?: Cosa;
+  /** Colori e altezza dei muri; `anima` muove quello che c'è di vivo nel locale. */
+  muri: { su: Mat; giu: Mat; alt: number } = { su: 'parati', giu: 'boiserie', alt: H };
+  occhio = new T.Vector3();
+  anima: ((t: number) => void) | null = null; forzaSpot = 34;
+  private pianta: { c: Cosa; x: number; y: number; z: number; ry: number }[] = [];
+  /** mezza misura dello spazio dove si cammina, porte da usare, punti per passeggiare */
+  lx = LX; lz = LZ; porte: Porta[] = []; passi: [number, number][] = []; sole?: T.DirectionalLight; hemi!: T.HemisphereLight;
+  private blocco: Map<Mat, T.BufferGeometry[]> | null = null;
+  muro?: Cosa; porta?: Cosa; porta2?: Cosa; finestra?: Cosa;
   fuoco!: T.PointLight; luna!: T.PointLight; fiamme: T.Sprite[] = [];
   private crepe: T.Mesh[] = []; private tCrepa = crepa(); private nCrepa = 0;
   private geoPezzi = new Map<string, T.BufferGeometry>();
@@ -36,7 +50,7 @@ export class Casa {
   suBotto: (c: Cosa, p: T.Vector3, forza: number) => void = () => {};
   tempo = 0;
 
-  constructor(private tex: Texture, private scena: T.Scene, notteScritta: string) {
+  constructor(public tex: Texture, public scena: T.Scene, notteScritta: string, public luogo: Posto = 'casa', public o: Opzioni = {}) {
     const m = {} as Record<Mat, T.Material>;
     for (const [k, t] of Object.entries(tex)) m[k as Mat] = new T.MeshLambertMaterial({ map: t, flatShading: true });
     m.luce = new T.MeshBasicMaterial({ color: new T.Color(3.2, 1.75, 0.7) });
@@ -46,41 +60,49 @@ export class Casa {
     m.verdefoglia = new T.MeshLambertMaterial({ color: 0x4d6a30, flatShading: true });
     m.arancio = new T.MeshLambertMaterial({ color: 0xc23a26, flatShading: true });
     m.schermo = new T.MeshBasicMaterial({ color: new T.Color(0.1, 0.17, 0.22) });
+    const tinto = (c: number, o: T.MeshLambertMaterialParameters = {}) => new T.MeshLambertMaterial({ color: c, flatShading: true, ...o }), lucido = (c: number) => new T.MeshPhongMaterial({ color: c, shininess: 80, specular: 0x998877, flatShading: true });
+    m.bverde = lucido(0x1c3a16); m.rossovivo = tinto(0xa81c16); m.specchio = lucido(0x3a3a42); m.birra = lucido(0xb87218); m.feltro = tinto(0x1f6a3c); m.sugo = tinto(0xb0301a); m.crosta = tinto(0xb8743a); m.mais = tinto(0xe8cf86, { emissive: 0x4a3a10 });
+    m.neon = new T.MeshBasicMaterial({ color: new T.Color(3, 0.5, 1.1) }); m.schermoc = new T.MeshBasicMaterial({ color: new T.Color(0.35, 0.6, 1.9) }); m.brace = new T.MeshBasicMaterial({ color: new T.Color(2.6, 0.7, 0.2) }); m.acqua = new T.MeshBasicMaterial({ color: new T.Color(0.07, 0.36, 0.62) }); m.vetroc = new T.MeshPhongMaterial({ color: 0xcfe0e8, transparent: true, opacity: 0.22, depthWrite: false, shininess: 90 }); m.ombra = tinto(0x2a1a14, { side: T.DoubleSide });
+    m.fac1 = new T.MeshLambertMaterial({ map: tex.intonaco, color: 0xffffff }); m.fac2 = new T.MeshLambertMaterial({ map: tex.intonaco, color: 0xe8b8a0 }); m.fac3 = new T.MeshLambertMaterial({ map: tex.intonaco, color: 0xd8d8b0 }); m.fac4 = new T.MeshLambertMaterial({ map: tex.intonaco, color: 0xb8c4d0 }); m.fogliame = tinto(0x4a6a30); m.lampione = new T.MeshBasicMaterial({ color: 0xffe0a0 }); m.cielo = new T.MeshBasicMaterial({ color: 0xffffff });
+    m.olio = new T.MeshPhongMaterial({ color: 0x4a3a10, shininess: 160, specular: 0xffe0a0, transparent: true, opacity: 0.75, depthWrite: false });
     this.mat = m;
     scena.add(this.gruppo);
     this.luciFisse();
-    this.guscio(notteScritta);
-    this.arreda();
+    if (luogo === 'casa') { this.muri.su = (o.muri as Mat) ?? 'parati'; this.guscio(notteScritta); this.arreda(); } else if (luogo === 'paese') costruisciPaese(this); else costruisci(this, luogo);
+    this.pianta = this.cose.filter((c) => !c.def.fermo).map((c) => { const p = c.corpo.translation(), q = q4(c.corpo.rotation()); return { c, x: p.x, y: p.y, z: p.z, ry: new T.Euler().setFromQuaternion(q, 'YXZ').y }; });
   }
 
   // ---------- muri ----------
-  private scatola(s: [number, number, number], p: [number, number, number], m: Mat, solido = true, ombra = true) {
+  scatola(s: [number, number, number], p: [number, number, number], m: Mat, solido = true, ombra = true) {
     const mesh = new T.Mesh(geoScatola(s, p), this.mat[m]);
-    mesh.position.set(...p); mesh.receiveShadow = ombra; this.gruppo.add(mesh);
+    mesh.position.set(...p); mesh.receiveShadow = ombra; if (this.blocco) this.statico(mesh.geometry.translate(...p), m); else this.gruppo.add(mesh);
     if (solido) mondo.createCollider(R.ColliderDesc.cuboid(s[0] / 2, s[1] / 2, s[2] / 2).setTranslation(...p).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.8));
     return mesh;
   }
+  /** Dentro `fondi` tutto quello che è fermo finisce in una maglia sola per materiale: il paese intero costa come una stanza. */
+  fondi(f: () => void, ombra = true) { this.blocco = new Map(); f(); for (const [m, l] of this.blocco) { const x = new T.Mesh(mergeGeometries(l), this.mat[m]); x.castShadow = ombra; x.receiveShadow = true; this.gruppo.add(x); } this.blocco = null; }
+  statico(g: T.BufferGeometry, m: Mat) { const l = this.blocco!; if (!l.has(m)) l.set(m, []); l.get(m)!.push(g); }
+  /** Tratto di muro lungo x (z fisso) o lungo z (x fisso), con la fascia di legno sotto. */
+  tratto(asse: 'x' | 'z', a: number, b: number, fisso: number, verso: number, y0 = 0, y1 = this.muri.alt) {
+    const sp = 0.6, c = (a + b) / 2, l = b - a, f = fisso + (sp / 2) * verso, { su, giu, alt } = this.muri;
+    const pezzo = (ya: number, yb: number, m: Mat, sporge: number) => {
+      if (yb - ya < 0.02) return;
+      const s: [number, number, number] = asse === 'x' ? [l, yb - ya, sp + sporge] : [sp + sporge, yb - ya, l];
+      const p: [number, number, number] = asse === 'x' ? [c, (ya + yb) / 2, f] : [f, (ya + yb) / 2, c];
+      this.scatola(s, p, m, sporge === 0);
+    };
+    pezzo(y0, y1, su, 0);
+    if (y0 < 1) { pezzo(y0, Math.min(1.05, y1), giu, 0.05); if (y1 > 1.1) pezzo(1.05, 1.13, 'scuro', 0.12); }
+    if (y0 === 0) pezzo(0, 0.14, 'scuro', 0.09);
+    if (y1 === alt) pezzo(alt - 0.1, alt, 'scuro', 0.1);
+  }
   private guscio(testo: string) {
-    this.scatola([2 * LX, 0.2, 2 * LZ], [0, -0.1, 0], 'pavimento', false);
+    this.scatola([2 * LX, 0.2, 2 * LZ], [0, -0.1, 0], (this.o.terra as Mat) ?? 'pavimento', false);
     mondo.createCollider(R.ColliderDesc.cuboid(30, 1, 30).setTranslation(0, -1, 0).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.85));
     const cucina = this.scatola([LX - DIV, 0.02, 2 * LZ], [(LX + DIV) / 2, 0.005, 0], 'maiolica', false); cucina.name = 'cucina';
     this.scatola([2 * LX, 0.2, 2 * LZ], [0, H + 0.1, 0], 'soffitto');
     for (let x = -7; x < LX; x += 2) this.scatola([0.18, 0.2, 2 * LZ], [x, H - 0.1, 0], 'scuro', false);
-    const sp = 0.6;
-    // tratto di muro lungo x (z fisso) o lungo z (x fisso), con la boiserie sotto
-    const tratto = (asse: 'x' | 'z', a: number, b: number, fisso: number, verso: number, y0 = 0, y1 = H) => {
-      const c = (a + b) / 2, l = b - a, f = fisso + (sp / 2) * verso;
-      const pezzo = (ya: number, yb: number, m: Mat, sporge: number) => {
-        if (yb - ya < 0.02) return;
-        const s: [number, number, number] = asse === 'x' ? [l, yb - ya, sp + sporge] : [sp + sporge, yb - ya, l];
-        const p: [number, number, number] = asse === 'x' ? [c, (ya + yb) / 2, f] : [f, (ya + yb) / 2, c];
-        this.scatola(s, p, m, sporge === 0);
-      };
-      pezzo(y0, y1, 'parati', 0);
-      if (y0 < 1) { pezzo(y0, Math.min(1.05, y1), 'boiserie', 0.05); if (y1 > 1.1) pezzo(1.05, 1.13, 'scuro', 0.12); }
-      if (y0 === 0) pezzo(0, 0.14, 'scuro', 0.09);
-      if (y1 === H) pezzo(H - 0.1, H, 'scuro', 0.1);
-    };
+    const tratto = this.tratto.bind(this);
     // sinistra: porta di casa
     tratto('z', -LZ - 0.6, -0.65, -LX, -1); tratto('z', 0.65, LZ + 0.6, -LX, -1); tratto('z', -0.65, 0.65, -LX, -1, 2.25);
     // dietro: finestra e muro che può cedere
@@ -90,10 +112,10 @@ export class Casa {
     // divisorio con arco
     for (const v of [-1, 1]) {
       const z = (v * (LZ + ARCO)) / 2, l = LZ - ARCO;
-      this.scatola([0.24, H, l], [DIV, H / 2, z], 'parati'); this.scatola([0.3, 1.05, l], [DIV, 0.52, z], 'boiserie', false); this.scatola([0.36, 0.08, l], [DIV, 1.09, z], 'scuro', false);
+      this.scatola([0.24, H, l], [DIV, H / 2, z], this.muri.su); this.scatola([0.3, 1.05, l], [DIV, 0.52, z], 'boiserie', false); this.scatola([0.36, 0.08, l], [DIV, 1.09, z], 'scuro', false);
       this.scatola([0.36, H, 0.16], [DIV, H / 2, v * ARCO], 'legno', false);
     }
-    this.scatola([0.24, 0.55, 2 * ARCO], [DIV, H - 0.27, 0], 'parati'); this.scatola([0.38, 0.14, 2 * ARCO], [DIV, H - 0.6, 0], 'legno', false);
+    this.scatola([0.24, 0.55, 2 * ARCO], [DIV, H - 0.27, 0], this.muri.su); this.scatola([0.38, 0.14, 2 * ARCO], [DIV, H - 0.6, 0], 'legno', false);
     // stipiti
     for (const z of [-0.7, 0.7]) this.scatola([0.14, 2.3, 0.12], [-LX + 0.02, 1.15, z], 'scuro', false);
     this.scatola([0.14, 0.12, 1.5], [-LX + 0.02, 2.31, 0], 'scuro', false);
@@ -113,15 +135,16 @@ export class Casa {
     muroFori(0.2, 5, 14, -LX - 2.6, 5, 0, TUTTO); muroFori(14, 5, 0.2, 0, 5, -LZ - 2.8, TUTTO);
     muroFori(0.2, 5, 14, LX + 5, 5, 0, TUTTO); muroFori(14, 5, 0.2, 0, 5, LZ + 5, TUTTO);
     muroFori(14, 0.2, 14, 0, 3.6, 0, TUTTO);
+    if (this.o.giorno) this.porte.push({ a: 'paese', x: -LX, z: 0, nx: 1, nz: 0 });
     // bosco
     const er = new T.Mesh(geoScatola([60, 0.1, 60], [0, 0, 0]), this.mat.erba); er.position.y = -0.16; this.gruppo.add(er);
-    const chioma = new T.MeshLambertMaterial({ color: 0x18261f, flatShading: true });
+    const chioma = new T.MeshLambertMaterial({ color: this.o.giorno ? 0x4a6a34 : 0x18261f, flatShading: true });
     for (let i = 0; i < 26; i++) {
       const lato = i % 2, x = lato ? -LX - 3 - caso() * 9 : -9 + caso() * 16, z = lato ? -6 + caso() * 12 : -LZ - 3 - caso() * 9;
       const h = 4 + caso() * 4, t = new T.Mesh(new T.ConeGeometry(0.9 + caso() * 0.6, h, 5), chioma); t.position.set(x, h / 2 + 0.5, z); t.rotation.y = caso() * 6; this.gruppo.add(t);
       const tr = new T.Mesh(new T.CylinderGeometry(0.12, 0.17, 1.2, 5), this.mat.scuro); tr.position.set(x, 0.5, z); this.gruppo.add(tr);
     }
-    const luna = (this.luna = new T.PointLight(0x6f9cff, 26, 14, 1.6)); luna.position.set(-5.6, 3.4, -LZ - 2.6); this.gruppo.add(luna);
+    const gi = this.o.giorno, luna = (this.luna = new T.PointLight(gi ? 0xffe8c0 : 0x6f9cff, gi ? 70 : 26, gi ? 18 : 14, 1.6)); luna.position.set(-5.6, 3.4, -LZ - 2.6); this.gruppo.add(luna);
     // quadri e scritte
     const appeso = (t: T.Texture, w: number, h: number, x: number, y: number, z: number, ry: number, cornice: boolean, rz = 0) => {
       const o = new T.Group();
@@ -132,19 +155,18 @@ export class Casa {
     };
     appeso(quadro(0), 0.5, 0.66, -3.2, 1.95, -LZ + 0.05, 0, true, 0.12); appeso(quadro(2), 0.8, 0.6, 2.2, 1.95, -LZ + 0.05, 0, true, -0.06);
     appeso(quadro(1), 0.5, 0.66, -5.4, 1.95, LZ - 0.05, Math.PI, true, -0.18); appeso(quadro(0), 0.42, 0.55, 0.3, 2, LZ - 0.05, Math.PI, true, 0.08);
-    appeso(scritta(testo), 2.6, 1.3, 1.9, 1.75, LZ - 0.075, Math.PI, false);
-    appeso(scritta('X X X', '#8a0f0a'), 1.2, 0.6, -LX + 0.075, 1.8, 2.6, Math.PI / 2, false);
+    if (testo) appeso(scritta(testo), 2.6, 1.3, 1.9, 1.75, LZ - 0.075, Math.PI, false);
     // tappeti
     const tap = (t: T.Texture, w: number, d: number, x: number, z: number, r = 0) => { const k = t.clone(); k.repeat.set(1, 1); k.needsUpdate = true; const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshLambertMaterial({ map: k })); m.rotation.set(-Math.PI / 2, 0, r); m.position.set(x, 0.012 + caso() * 0.004, z); m.receiveShadow = true; this.gruppo.add(m); };
     tap(this.tex.tappeto, 4.2, 2.9, -4.9, 1.9); tap(this.tex.tondo, 2.6, 2.6, 0.6, -2.6, 0.4); tap(this.tex.tappeto, 2.4, 1.3, -6.6, -2.6, 1.2);
   }
 
   // ---------- luci ----------
-  private lampada(col: number, i: number, tremolio: number) {
+  lampada(col: number, i: number, tremolio: number) {
     const l = new T.PointLight(col, i, 8.5, 1.7); this.luci.push({ l, base: i, tremolio }); return l;
   }
   private luciFisse() {
-    this.gruppo.add(new T.HemisphereLight(0x8a6a58, 0x2a1410, 0.62));
+    const gi = this.o.giorno && this.luogo === 'casa'; this.hemi = new T.HemisphereLight(gi ? 0xe0cdb0 : 0x8a6a58, gi ? 0x5a4030 : 0x2a1410, gi ? 1.5 : 0.62); this.gruppo.add(this.hemi);
     const s = (this.spot = new T.SpotLight(0xffb066, 34, 13, 1.16, 0.7, 1.5));
     s.position.set(-2.4, 2.85, 0.4); s.target.position.set(-2.4, 0, 0.3); s.castShadow = true;
     s.shadow.mapSize.set(768, 768); s.shadow.camera.near = 0.2; s.shadow.camera.far = 6; s.shadow.bias = -0.004; s.shadow.normalBias = 0.03;
@@ -170,7 +192,7 @@ export class Casa {
       cd.setTranslation(...p.p).setRotation(mq).setMass((d.massa * p.s[0] * p.s[1] * p.s[2]) / vol).setCollisionGroups(st).setFriction(0.65).setRestitution(0.12);
       mondo.createCollider(cd, corpo);
     }
-    for (const [k, l] of perMat) { const m = new T.Mesh(l.length > 1 ? mergeGeometries(l) : l[0], this.mat[k]); m.castShadow = k !== 'luce' && d.massa > 1; m.receiveShadow = true; vista.add(m); }
+    for (const [k, l] of perMat) { const m = new T.Mesh(l.length > 1 ? mergeGeometries(l) : l[0], this.mat[k]); m.castShadow = k !== 'luce' && k !== 'vetroc' && d.massa > 1; m.receiveShadow = true; vista.add(m); }
     vista.position.set(x, y, z); vista.quaternion.copy(q); this.gruppo.add(vista);
     const c: Cosa = { nome: d.nome, corpo, vista, def: d, massa: d.massa, euro: d.euro, vel: new T.Vector3(), dim: box.getSize(new T.Vector3()), viva: true, lanciata: 0, daMe: false, presa: false, nata: this.tempo };
     if (d.luce) { const l = this.lampada(d.luce.col, d.luce.i, 0.06); l.position.y = d.luce.y; vista.add(l); c.luce = l; }
@@ -181,21 +203,12 @@ export class Casa {
 
   private arreda() {
     const C = (d: Def, x: number, z: number, ry = 0, y = 0) => this.crea(d, x, y, z, ry);
-    // salotto
-    C(divano, -4.9, 4.35, Math.PI); C(divano, -7.1, 2, Math.PI / 2); C(poltrona, -2.9, 2.6, -1.9);
-    C(tavolino, -4.9, 2, 0); C(abat, -5.45, 2.05, 0, 0.47); C(piantana, -7.2, 4.6); C(mobiletto, -7.35, -1.5, Math.PI / 2); C(abat, -7.35, -1.5, 0, 0.72);
-    C(tv, -2.6, -4.95, 0.15); C(libreria, 2.3, -5.15, 0); C(libreria, -7.2, -4.7, Math.PI / 2 + 0.03);
-    // sala da pranzo
-    C(tavolo, 0.8, -2.5, 0.1);
-    for (const [x, z, r] of [[0.1, -3.45, 0.15], [1.5, -3.4, -0.1], [0.1, -1.5, 3.3], [1.55, -1.55, 2.9]]) C(sedia, x, z, r);
-    C(pianoforte, 1.9, 4.85, Math.PI); C(sgabello, 1.8, 4, 0.3); C(orologio, -3.55, 5.15, Math.PI);
-    C(sacco, 3, 2.7, 1); C(sacco, 2.6, 3.3, 2); C(sacco, -6.4, -3.7, 0.5); C(scatolone, -5.5, -4.7, 0.4); C(scatolone, -5.4, -4.65, 0.9, 0.5);
-    // cucina
-    C(credenza, 6.2, -5.05, 0); C(credenza, 7.55, -3.4, -Math.PI / 2); C(frigo, 7.45, 4.7, -Math.PI / 2 - 0.05); C(tavolino2, 5.7, 0.9, 0.2);
-    C(sedia, 5.5, 1.9, 3.3); C(sedia, 6.7, 0.7, -1.7); C(sacco, 4.5, 4.7, 0); C(scatolone, 4.4, -4.7, 0.2);
+    for (const p of this.o.arredo ?? ARREDO) if (!p.rotto) this.piazza(p);
+    const su = (x: number, z: number) => this.cose.some((c) => c.nome.startsWith('tavol') && Math.hypot(v3(c.corpo.translation()).x - x, v3(c.corpo.translation()).z - z) < 0.8) || this.cose.some((c) => (c.nome === 'credenza' || c.nome === 'mobiletto') && Math.hypot(v3(c.corpo.translation()).x - x, v3(c.corpo.translation()).z - z) < 0.5);
     // cianfrusaglie da lanciare
-    for (const [x, y, z] of [[0.5, 0.85, -2.6], [1.3, 0.85, -2.3], [-4.6, 0.5, 2.2], [6.1, 1, -5], [5.6, 0.8, 0.8], [-7.3, 0.76, -1.2]]) C(vuota, x, z, 0, y);
-    for (const [x, y, z] of [[0.9, 0.85, -2.7], [-4.4, 0.5, 1.8], [6.6, 1, -5.1], [0.4, 0.85, -2.1]]) C(libro, x, z, caso() * 3, y);
+    for (const [x, y, z] of [[0.5, 0.85, -2.6], [1.3, 0.85, -2.3], [-4.6, 0.5, 2.2], [6.1, 1, -5], [5.6, 0.8, 0.8], [-7.3, 0.76, -1.2]]) if (su(x, z)) C(vuota, x, z, 0, y);
+    for (const [x, y, z] of [[0.9, 0.85, -2.7], [-4.4, 0.5, 1.8], [6.6, 1, -5.1], [0.4, 0.85, -2.1]]) if (su(x, z)) C(libro, x, z, caso() * 3, y);
+    if (su(-5.45, 2.05)) C(abat, -5.45, 2.05, 0, 0.47); if (su(-7.35, -1.6)) C(abat, -7.35, -1.6, 0, 0.72);
     // lampadine appese
     for (const [x, z] of [[-2.4, 0.4], [5.8, -0.6], [0.9, -2]]) {
       const f = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.5, 4), this.mat.nero); f.position.set(x, H - 0.25, z); const b = new T.Mesh(new T.IcosahedronGeometry(0.07, 1), this.mat.luce); b.position.set(x, H - 0.53, z); this.gruppo.add(f, b);
@@ -207,6 +220,14 @@ export class Casa {
     this.muro = this.crea(muroDef(), -0.3, 0, -LZ - 0.12);
   }
 
+  /** Mette in casa un mobile del giocatore. */
+  piazza(p: PezzoCasa) { const c = this.crea(DEF[p.m] ?? scatolone, p.x, p.y ?? 0, p.z, p.ry); c.posto = p; return c; }
+  // ---------- trappole ----------
+  trappole: { id: IdTrappola; x: number; z: number; usi: number; vista: T.Group; t: number }[] = [];
+  tendi(id: IdTrappola, x: number, z: number, usi = 1) { const vista = modelloDef(TRAPPOLE_DEF[id], this.mat); vista.position.set(x, id === 'lampadario' ? this.muri.alt - 0.95 : 0.012, z); if (id === 'assi') vista.position.set(-this.lx + 0.13, 0, 0); else vista.rotation.y = x * 3; this.gruppo.add(vista); const t = { id, x, z, usi, vista, t: 0 }; this.trappole.push(t); return t; }
+  disarma(t: Casa['trappole'][number]) { this.gruppo.remove(t.vista); const i = this.trappole.indexOf(t); if (i >= 0) this.trappole.splice(i, 1); }
+
+  soldi(n: number, x: number, y: number, z: number) { const c = this.crea(SOLDI, x, y, z, caso() * 6); c.valore = n; c.corpo.setLinvel({ x: g(1.6), y: 2.6, z: g(1.6) }, true); const s = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xa8f08a, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 })); s.scale.setScalar(0.5); this.gruppo.add(s); c.alone = s; return c; }
   posa(id: IdSostanza, x: number, y: number, z: number) {
     const c = this.crea(OGGETTI[id], x, y, z, caso() * 6); c.sostanza = id;
     const s = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xffd98a, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 }));
@@ -217,11 +238,11 @@ export class Casa {
   // ---------- rompere ----------
   rompi(c: Cosa, verso: T.Vector3, forza = 4) {
     if (!c.viva) return;
-    c.viva = false;
+    c.viva = false; if (c.posto) c.posto.rotto = true;
     const p0 = v3(c.corpo.translation()), q0 = q4(c.corpo.rotation()), v0 = v3(c.corpo.linvel());
     this.danni += c.euro;
     for (const p of c.def.parti) {
-      if (p.m === 'luce') continue;
+      if (p.m === 'luce' || p.m === 'vetroc') continue;
       const s = [...p.s] as [number, number, number]; const L = s.indexOf(Math.max(...s)); const n = s[L] > 0.75 ? 3 : s[L] > 0.4 ? 2 : 1;
       const mq = new T.Quaternion().setFromEuler(new T.Euler(...(p.r ?? [0, 0, 0])));
       s[L] /= n;
@@ -252,6 +273,15 @@ export class Casa {
     this.cose.splice(this.cose.indexOf(c), 1);
     c.vista.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); });
   }
+  /** Fra un'ondata e l'altra: via le macerie e di nuovo in piedi quello che è stato sfasciato, dove c'è posto. */
+  riordina(io: T.Vector3) {
+    for (const o of this.pezzi) { mondo.removeRigidBody(o.corpo); this.gruppo.remove(o.vista); } this.pezzi = [];
+    for (const o of this.pianta) {
+      if (o.c.viva || Math.hypot(o.x - io.x, o.z - io.z) < 1.3 + o.c.dim.x / 2) continue;
+      if (this.cose.some((c) => { if (c.def.fermo) return false; const p = c.corpo.translation(); return Math.hypot(p.x - o.x, p.z - o.z) < (Math.max(c.dim.x, c.dim.z) + Math.min(o.c.dim.x, o.c.dim.z)) * 0.42 && p.y + c.dim.y > o.y + 0.03 && p.y < o.y + o.c.dim.y; })) continue;
+      o.c = this.crea(o.c.def, o.x, o.y + 0.01, o.z, o.ry);
+    }
+  }
   /** Una crepa sul muro o sul pavimento dove qualcosa ha sbattuto forte. */
   crepa(p: T.Vector3, n: T.Vector3, r: number) {
     let m = this.crepe[this.nCrepa % 14];
@@ -280,7 +310,7 @@ export class Casa {
       if (c.def.fermo) continue;
       const t = c.corpo.translation(); c.vista.position.set(t.x, t.y, t.z); q4(c.corpo.rotation(), c.vista.quaternion);
       if (c.alone) { c.alone.position.set(t.x, t.y + 0.12, t.z); c.alone.material.opacity = 0.3 + 0.2 * Math.sin(this.tempo * 4 + t.x); }
-      if (t.y < -3) { c.corpo.setTranslation({ x: 0, y: 1, z: 0 }, true); c.corpo.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+      if (t.y < -3) { c.corpo.setTranslation({ x: 0, y: 1, z: 2 }, true); c.corpo.setLinvel({ x: 0, y: 0, z: 0 }, true); }
       if (c.lanciata > 0) c.lanciata -= dt;
       if (c.corpo.isSleeping()) { c.vel.set(0, 0, 0); continue; }
       v3(c.corpo.linvel(), nv); const urto = nv.distanceTo(c.vel) - 9.81 * dt; c.vel.copy(nv);
@@ -291,7 +321,8 @@ export class Casa {
     for (const p of this.pezzi) { if (p.corpo.isSleeping()) continue; const t = p.corpo.translation(); p.vista.position.set(t.x, t.y, t.z); q4(p.corpo.rotation(), p.vista.quaternion); }
     const k = 1 - this.buio;
     for (const l of this.luci) l.l.intensity = l.base * k * (1 - l.tremolio * (0.5 + 0.5 * Math.sin(tReale * 11 + l.base * 7) * Math.sin(tReale * 7.3)));
-    this.spot.intensity = 34 * k;
+    if (this.sole) { const p = this.sole.userData.da as T.Vector3; this.sole.position.copy(this.occhio).add(p); this.sole.target.position.copy(this.occhio); }
+    this.spot.intensity = this.forzaSpot * k; this.anima?.(this.tempo);
     // ogni lingua di fuoco sale, si stringe e si scurisce, poi ricomincia
     this.fiamme.forEach((f, i) => { const u = (this.tempo * (0.9 + (i % 5) * 0.13) + i * 0.37) % 1; f.position.set(-1.8 + Math.sin(i * 2.4) * 0.3 * (1 - u * 0.5) + Math.sin(this.tempo * 6 + i) * 0.03, 0.18 + u * 0.68, LZ - 0.36); f.scale.set(0.34 * (1 - u * 0.75), 0.5 * (1 - u * 0.45), 1); f.material.color.setRGB(2.6 * (1 - u * 0.5), 1.15 * (1 - u) ** 1.4, 0.3 * (1 - u) ** 3); f.material.opacity = Math.min(1, u * 8) * (1 - u); });
   }
@@ -363,6 +394,29 @@ export const OGGETTI: Record<IdSostanza, Def> = {
   funghi: { nome: 'funghetti', massa: 0.6, rompi: 99, euro: 0, parti: [{ s: [0.035, 0.1, 0.05], p: [0, 0.05, 0], m: 'panna', tondo: true }, { s: [0.04, 0.06, 0.15], p: [0, 0.12, 0], m: 'arancio', tondo: true }, { s: [0.025, 0.07, 0.035], p: [0.08, 0.035, 0.02], m: 'panna', tondo: true }, { s: [0.03, 0.045, 0.1], p: [0.08, 0.085, 0.02], m: 'arancio', tondo: true }] },
   moka: { nome: 'moka', massa: 1, rompi: 99, euro: 0, parti: [{ s: [0.09, 0.09, 0.13], p: [0, 0.045, 0], m: 'metallo', tondo: true }, { s: [0.13, 0.11, 0.09], p: [0, 0.145, 0], m: 'metallo', tondo: true }, { s: [0.04, 0.03, 0.12], p: [0, 0.215, 0], m: 'metallo', tondo: true }, { s: [0.025, 0.1, 0.03], p: [0.1, 0.15, 0], m: 'nero' }, { s: [0.05, 0.025, 0.03], p: [0.08, 0.2, 0], m: 'nero' }] },
 };
+const letto: Def = { nome: 'letto', massa: 62, rompi: 9.5, euro: 300, parti: [
+  { s: [1.5, 0.22, 2.05], p: [0, 0.3, 0], m: 'legno' }, { s: [1.42, 0.2, 1.95], p: [0, 0.5, 0.02], m: 'panna' }, { s: [1.48, 0.12, 1.25], p: [0, 0.59, 0.36], m: 'blu' }, { s: [1.48, 0.13, 0.2], p: [0, 0.6, -0.3], m: 'panna' }, { s: [0.95, 0.14, 0.4], p: [0, 0.65, -0.72], r: [-0.12, 0, 0], m: 'bianco' }, { s: [1.6, 1, 0.09], p: [0, 0.6, -1.03], m: 'scuro' }, { s: [1.6, 0.5, 0.08], p: [0, 0.4, 1.04], m: 'scuro' }, ...quattro(0.72, 0.98, 0.2, 'scuro', 0.09)] };
+const SOLDI: Def = { nome: 'soldi', massa: 0.4, rompi: 99, euro: 0, parti: [{ s: [0.2, 0.025, 0.1], p: [0, 0.013, 0], m: 'verdefoglia' }, { s: [0.05, 0.03, 0.102], p: [0, 0.015, 0], m: 'panna' }, { s: [0.19, 0.02, 0.1], p: [0.02, 0.036, 0.01], r: [0, 0.4, 0], m: 'verdefoglia' }] };
+const lanciabili: Record<string, Def> = {
+  torta: { nome: 'torta', massa: 0.8, rompi: 3, euro: 0, parti: [{ s: [0.32, 0.05, 0.26], p: [0, 0.025, 0], m: 'metallo', tondo: true }, { s: [0.28, 0.08, 0.3], p: [0, 0.08, 0], m: 'bianco', tondo: true }, { s: [0.05, 0.06, 0.07], p: [0, 0.14, 0], m: 'rossovivo', tondo: true }] },
+  regalo: { nome: 'regalo', massa: 2.4, rompi: 5, euro: 0, parti: [{ s: [0.34, 0.28, 0.34], p: [0, 0.14, 0], m: 'rossovivo' }, { s: [0.35, 0.285, 0.06], p: [0, 0.14, 0], m: 'oro' }, { s: [0.06, 0.285, 0.35], p: [0, 0.14, 0], m: 'oro' }, { s: [0.14, 0.07, 0.05], p: [0, 0.31, 0], r: [0, 0.6, 0.3], m: 'oro' }] },
+  ciabatta: { nome: 'ciabatta', massa: 0.7, rompi: 99, euro: 0, parti: [{ s: [0.1, 0.03, 0.28], p: [0, 0.015, 0], m: 'panna' }, { s: [0.11, 0.07, 0.12], p: [0, 0.05, 0.07], m: 'blu' }] },
+};
+const attrezzi: Record<string, Def> = {
+  rotta: { nome: 'coccio', massa: 0.6, rompi: 4, euro: 0, parti: [{ s: [0.03, 0.12, 0.055], p: [0, 0.06, 0], m: 'bottiglia', tondo: true }, { s: [0.075, 0.07, 0.03], p: [0, 0.14, 0], m: 'bottiglia', tondo: true }] },
+  padella: { nome: 'padella', massa: 2.2, rompi: 99, euro: 0, parti: [{ s: [0.34, 0.05, 0.3], p: [0, 0.03, 0], m: 'nero', tondo: true }, { s: [0.04, 0.03, 0.26], p: [0, 0.045, 0.27], m: 'legno' }] },
+  mazza: { nome: 'mazza', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.04, 0.5, 0.05], p: [0, 0.25, 0], m: 'chiaro', tondo: true }, { s: [0.075, 0.36, 0.055], p: [0, 0.62, 0], m: 'chiaro', tondo: true }] },
+};
+/** Tutto quello che si può mettere, comprare o tirare, per nome. */
+export const DEF: Record<string, Def> = { letto, divano, poltrona, tavolino, tavolino2, tavolo, sedia, sgabello, mobiletto, abat, piantana, tv, libreria, pianoforte, orologio, sacco, scatolone, credenza, frigo, bottiglia: vuota, ...lanciabili, ...attrezzi, ...ALTRI };
+const TRAPPOLE_DEF: Record<IdTrappola, Parte[]> = {
+  olio: [{ s: [0.95, 0.008, 0.85], p: [0, 0, 0], m: 'olio', tondo: true }, { s: [0.5, 0.009, 0.6], p: [0.42, 0.001, 0.25], m: 'olio', tondo: true }, { s: [0.12, 0.26, 0.12], p: [0.75, 0.06, -0.4], r: [0, 0.4, 1.5], m: 'bverde', tondo: true }],
+  tagliola: [{ s: [0.5, 0.02, 0.5], p: [0, 0.012, 0], m: 'nero', tondo: true }, { s: [0.2, 0.03, 0.2], p: [0, 0.03, 0], m: 'oro', tondo: true }, ...Array.from({ length: 14 }, (_, i): Parte => { const a = (i / 14) * 6.283; return { s: [0.02, 0.13, 0.035], p: [Math.cos(a) * 0.27, 0.07, Math.sin(a) * 0.27], r: [Math.sin(a) * 0.5, 0, -Math.cos(a) * -0.5], m: 'metallo' }; }), { s: [0.5, 0.02, 0.03], p: [0.5, 0.012, 0], m: 'metallo' }],
+  lampadario: [{ s: [0.03, 0.5, 0.03], p: [0, 0.7, 0], m: 'nero' }, { s: [0.1, 0.3, 0.16], p: [0, 0.35, 0], m: 'oro', tondo: true }, { s: [1.1, 0.05, 0.05], p: [0, 0.25, 0], m: 'oro' }, { s: [0.05, 0.05, 1.1], p: [0, 0.25, 0], m: 'oro' }, ...[[0.53, 0], [-0.53, 0], [0, 0.53], [0, -0.53]].flatMap(([x, z]): Parte[] => [{ s: [0.05, 0.14, 0.05], p: [x, 0.34, z], m: 'panna' }, { s: [0.02, 0.07, 0.045], p: [x, 0.45, z], m: 'luce', tondo: true }])],
+  assi: [[0.55, 0.12], [1.15, -0.1], [1.75, 0.07]].map(([y, r]): Parte => ({ s: [0.06, 0.2, 1.75], p: [0, y, 0], r: [r, 0, 0], m: 'chiaro' })),
+};
+export function modelloDef(parti: Parte[], mat: Record<Mat, T.Material>) { const o = new T.Group(); for (const p of parti) { const m = new T.Mesh(p.tondo ? geoTondo(p.s) : geoScatola(p.s), mat[p.m]); m.position.set(...p.p); if (p.r) m.rotation.set(...p.r); m.receiveShadow = true; o.add(m); } return o; }
+export const mobili = { vuota, abat, sedia, sgabello, pianoforte, credenza, frigo, scatolone, sacco, porta: portaDef };
 export function modello(id: IdSostanza, mat: Record<Mat, T.Material>) {
   const o = new T.Group();
   for (const p of OGGETTI[id].parti) { const m = new T.Mesh(p.tondo ? geoTondo(p.s) : geoScatola(p.s), mat[p.m]); m.position.set(...p.p); if (p.r) m.rotation.set(...p.r); o.add(m); }

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>Botte di Notte</title>
-<meta name="claude:search" content="Botte di Notte è un gioco 3D in prima persona, comico e per adulti: difendi casa a cazzotti da un fantasma, dai ladri, da Bigfoot, dagli alieni e dal Diavolo. Bevi, fumi e prendi altri vizi per caricare il colpo, poi spacchi tutto con fisica realistica e rallentatore in bianco e nero. Stile low poly, casa di legno scura." />
+<meta name="claude:search" content="Botte di Notte è un gioco 3D in prima persona, comico e per adulti, ambientato in un paesino. Di giorno compri cibo, mobili, armi e trappole, arredi casa, bevi al bar e litighi con gente che se lo ricorda. Alle tre di notte entra qualcuno di diverso: fantasmi, ladri, Bigfoot, suocera, clown, Babbo Natale ubriaco, Diavolo. Fisica realistica, vizi da mischiare, mosse finali e replay." />
 <meta name="theme-color" content="#0c0504" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -14,8 +14,8 @@
 <div id="hud" hidden>
   <div id="alto">
     <div id="io"><div class="barra vita"><i></i></div><div class="barra botta"><i></i></div><div id="effetti"></div></div>
-    <div id="lui"><b></b><div class="barra nemico"><s></s><i></i></div></div>
-    <button id="pausa" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM14 4h4v16h-4z"/></svg></button>
+    <div id="lui"><div><b></b><em></em></div><div class="barra nemico"><s></s><i></i></div></div>
+    <div id="dx"><button id="pausa" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM14 4h4v16h-4z"/></svg></button><button id="bArreda" hidden>Arreda</button></div>
   </div>
   <div id="avviso"></div>
   <div id="frecce"><i class="sx"></i><i class="dx"></i></div>
@@ -33,6 +33,7 @@
   </div>
 </div>
 <div id="cartello" hidden><small></small><h2></h2><p></p></div>
+<div id="replay" hidden><small>Il colpo della notte</small><b></b></div>
 <div id="schermo"></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { R, mondo, strato, CASA, MOBILE, PEZZO, BAMBOLA, FORI, v3, q4 } from './fisica';
 import { caso, type Texture } from './tex';
 import type { Specie } from './dati';
+import type { Look } from './gente';
 
 export type Peso = [number, number][];
 type PesoF = Peso | ((x: number, z: number) => Peso);
@@ -63,8 +64,8 @@ export class Corpo {
   scossa = new T.Vector3(); private vScossa = new T.Vector3();
   extra: Record<string, T.Object3D> = {};
 
-  constructor(public specie: Specie, tex: Texture, public massa: number, variante = 0) {
-    this.t = TAGLIE[specie]; const t = this.t, s = t.s;
+  constructor(public specie: Specie, tex: Texture, public massa: number, variante = 0, look?: Look) {
+    this.t = look ? { ...TAGLIE.gente, s: look.s, spalle: look.spalle, vita: look.pancia, prof: 0.55 + look.pancia * 0.5, br: 0.75 + (look.spalle - 0.17) * 4, ga: 0.85 + look.pancia * 0.22 } : TAGLIE[specie]; const t = this.t, s = t.s;
     const anca = 0.92 * t.lg * s, bac = anca + 0.04 * s, spa = bac + 0.46 * s, gom = spa - 0.3 * t.lb * s, pol = gom - 0.27 * t.lb * s, gin = anca - 0.43 * t.lg * s;
     const X = t.spalle * s, xa = 0.1 * s * t.anche;
     this.altezza = bac + 0.82 * s;
@@ -73,11 +74,11 @@ export class Corpo {
     this.ossa = P.map((_, i) => { const b = new T.Bone(); b.position.copy(this.bind[i]); if (PADRE[i] >= 0) b.position.sub(this.bind[PADRE[i]]); return b; });
     this.ossa.forEach((b, i) => (PADRE[i] >= 0 ? this.ossa[PADRE[i]] : this.radice).add(b));
     this.cur = P.map(() => new T.Vector3());
-    const carne = new Carne(); vesti(carne, this, specie, variante, { bac, spa, gom, pol, gin, anca, X, xa });
+    const carne = new Carne(); vesti(carne, this, specie, variante, look, { bac, spa, gom, pol, gin, anca, X, xa });
     this.mat = new T.MeshLambertMaterial({ map: specie === 'bigfoot' ? tex.pelo : tex.pelle, vertexColors: true, flatShading: true, transparent: specie === 'fantasma' });
     this.mat.onBeforeCompile = (x) => { x.fragmentShader = x.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;'); };
     if (specie === 'fantasma') { this.mat.emissive.set(0x9adfe4); this.mat.emissiveIntensity = 1; }
-    if (specie === 'ladro') this.mat.emissive.set(0xa08060); if (specie === 'diavolo') this.mat.emissive.set(0x7a2a20); if (specie === 'alieno') this.mat.emissive.set(0x55806a); if (specie === 'bigfoot') this.mat.emissive.set(0xffd8b8);
+    if (specie === 'ladro' || specie === 'gente') this.mat.emissive.set(0xa08060); if (specie === 'diavolo') this.mat.emissive.set(0x7a2a20); if (specie === 'alieno') this.mat.emissive.set(0x55806a); if (specie === 'bigfoot') this.mat.emissive.set(0xffd8b8);
     this.mesh = new T.SkinnedMesh(carne.geo(), this.mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true;
     this.radice.add(this.mesh); this.radice.updateMatrixWorld(true); this.mesh.bind(new T.Skeleton(this.ossa));
     const med = (a: number, b: number) => (a + b) / 2, r = 0.055 * s * t.br, rg = 0.075 * s * t.ga;
@@ -163,7 +164,7 @@ export class Corpo {
     this.scossa.set(0, 0, 0); this.vScossa.set(0, 0, 0);
     return p;
   }
-  butta(scena: T.Object3D) { this.spegni(); scena.remove(this.radice); this.mesh.geometry.dispose(); this.mat.dispose(); }
+  butta(scena: T.Object3D) { this.spegni(); scena.remove(this.radice); this.radice.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); }); this.mesh.skeleton.dispose(); if (this.specie !== 'gente') this.mat.dispose(); }
 }
 
 const TAGLIE: Record<Specie, Taglia> = {
@@ -172,19 +173,22 @@ const TAGLIE: Record<Specie, Taglia> = {
   bigfoot: { s: 1.36, spalle: 0.31, anche: 1.35, vita: 1.55, prof: 1.45, br: 1.7, ga: 1.55, lb: 1.2, lg: 0.86, dita: 1.1, collo: -0.05 },
   alieno: { s: 0.8, spalle: 0.14, anche: 0.8, vita: 0.68, prof: 0.7, br: 0.6, ga: 0.62, lb: 1.2, lg: 1, dita: 1.8, collo: 0.04 },
   diavolo: { s: 1.16, spalle: 0.24, anche: 1, vita: 1.02, prof: 1, br: 1.05, ga: 1.05, lb: 1.05, lg: 1.05, dita: 1.5, collo: 0.02 },
+  gente: { s: 1, spalle: 0.21, anche: 1.05, vita: 1.1, prof: 1, br: 1, ga: 1.05, lb: 1, lg: 1, dita: 1, collo: 0.01 },
 };
 
 interface Quote { bac: number; spa: number; gom: number; pol: number; gin: number; anca: number; X: number; xa: number }
-function vesti(k: Carne, C: Corpo, sp: Specie, va: number, q: Quote) {
+function vesti(k: Carne, C: Corpo, sp: Specie, va: number, L0: Look | undefined, q: Quote) {
   const t = C.t, s = t.s, w1 = (o: number): Peso => [[o, 1]], w2 = (a: number, b: number, f = 0.5): Peso => [[a, 1 - f], [b, f]];
   const maglie = [[0xd8d2c4, 0x1c1a1c], [0xb0261c, 0x1f1a22], [0x3d5a4a, 0x16181a], [0x9a8a5a, 0x2a1d1a]][va % 4];
   const pal = {
     fantasma: { p: 0xbfeee6, b: 0x9fd4cc, g: 0xaee2da, m: 0xd6fbf4, f: 0x8fc4bf }, ladro: { p: 0xb9805c, b: maglie[0], g: 0x2c3444, m: 0x1a1718, f: 0x120f0f }, bigfoot: { p: 0x7a5030, b: 0x694426, g: 0x5c3a22, m: 0x7a5636, f: 0x6a4a30 },
     alieno: { p: 0x8fa58c, b: 0x7f9a80, g: 0x74907a, m: 0xa3b89c, f: 0x6c8671 }, diavolo: { p: 0xb8281a, b: 0x211a1e, g: 0x1a1518, m: 0xd1371f, f: 0x0c0808 },
+    gente: { p: L0?.pelle ?? 0xb9805c, b: L0?.maglia ?? 0x555555, g: L0?.gambe ?? 0x2c3444, m: L0?.pelle ?? 0xb9805c, f: L0?.scarpe ?? 0x120f0f },
   }[sp];
+  const umano = sp === 'ladro' || sp === 'gente';
   const fr = sp === 'bigfoot' ? 0.34 : 0, v = t.vita, pr = t.prof;
   // busto
-  const riga = (i: number) => (sp === 'ladro' ? maglie[i % 2] : pal.b);
+  const riga = (i: number) => (sp === 'ladro' ? maglie[i % 2] : L0 && i % 2 ? L0.riga : pal.b);
   const an = (y: number, rx: number, rz: number, col: number, w: PesoF, z = 0): Anello => ({ c: [0, q.bac + y * s, z * s], rx: rx * s, rz: rz * s, col, w, frange: fr });
   const sch = t.spalle;
   k.anelli([
@@ -195,14 +199,14 @@ function vesti(k: Carne, C: Corpo, sp: Specie, va: number, q: Quote) {
   for (const l of [1, -1]) {
     const L = l > 0, br = L ? 3 : 6, av = L ? 4 : 7, ma = L ? 5 : 8, co = L ? 9 : 11, st = L ? 10 : 12, x = l * q.X, xg = x + l * 0.02 * s, xp = x + l * 0.03 * s, b = 0.055 * s * t.br, g = 0.075 * s * t.ga;
     const A = (cx: number, y: number, r: number, col: number, w: PesoF, z = 0): Anello => ({ c: [cx, y, z], rx: r, rz: r * 1.05, col, w, frange: fr * 0.8 });
-    const nuda = sp !== 'ladro' && sp !== 'diavolo', cb = (i: number) => (nuda ? pal.p : riga(i));
-    k.anelli([A(x - l * 0.03 * s, q.spa + 0.035 * s, b * 0.8, cb(1), w2(1, br, 0.5)), A(x, q.spa + 0.01 * s, b * 1.18, cb(1), w2(1, br, 0.8)), A(x + l * 0.01 * s, q.spa - 0.1 * s, b * 1.08, cb(0), w1(br)), A(xg, q.gom + 0.05 * s, b * 0.86, cb(1), w2(br, av, 0.2)), A(xg, q.gom - 0.04 * s, b * 0.9, cb(0), w2(br, av, 0.8)), A(xg, q.gom - 0.12 * s, b * 0.92, cb(1), w1(av)), A(xp, q.pol, b * 0.62, cb(0), w1(av))], 6, { giu: true });
+    const nuda = sp !== 'ladro' && sp !== 'diavolo', cb = (i: number, j: number) => (L0 ? (j < [2, 4, 9][L0.maniche] ? (L0.petto.includes('giacca') ? L0.giacca : riga(i)) : pal.p) : nuda ? pal.p : riga(i));
+    k.anelli([A(x - l * 0.03 * s, q.spa + 0.035 * s, b * 0.8, cb(1, 0), w2(1, br, 0.5)), A(x, q.spa + 0.01 * s, b * 1.18, cb(1, 1), w2(1, br, 0.8)), A(x + l * 0.01 * s, q.spa - 0.1 * s, b * 1.08, cb(0, 2), w1(br)), A(xg, q.gom + 0.05 * s, b * 0.86, cb(1, 3), w2(br, av, 0.2)), A(xg, q.gom - 0.04 * s, b * 0.9, cb(0, 4), w2(br, av, 0.8)), A(xg, q.gom - 0.12 * s, b * 0.92, cb(1, 5), w1(av)), A(xp, q.pol, b * 0.62, cb(0, 6), w1(av))], 6, { giu: true });
     const F = 0.5 * t.dita;
     k.anelli([A(xp, q.pol + 0.01 * s, b * 0.62, pal.m, w2(av, ma, 0.6)), { c: [xp, q.pol - 0.04 * s, 0], rx: 0.02 * s * t.br, rz: 0.042 * s * t.br, col: pal.m, w: w1(ma) }, { c: [xp, q.pol - 0.09 * s, 0], rx: 0.017 * s * t.br, rz: 0.044 * s * t.br, col: pal.m, w: w1(ma) }], 6);
     for (let i = 0; i < 5; i++) {
       const pol = i === 4, z0 = pol ? 0.042 * s * t.br : (i - 1.5) * 0.024 * s * t.br, y0 = q.pol - (pol ? 0.04 : 0.085) * s, r = 0.0105 * s * Math.max(0.8, t.br * 0.9), lu = (pol ? 0.7 : 1) * 0.13 * s * F, ap = pol ? 0.7 : (i - 1.5) * 0.22 * Math.min(1.4, t.dita);
       const D = (f: number, rr: number, col: number): Anello => ({ c: [xp - l * Math.sin(f * 1.4) * lu * 0.5, y0 - lu * f, z0 + ap * lu * f], rx: rr, rz: rr, col, w: w1(ma) });
-      k.anelli([D(0, r * 1.1, pal.m), D(0.5, r * 1.15, pal.m), D(0.55, r, pal.p), D(1, sp === 'ladro' ? r * 0.8 : r * 0.25, sp === 'ladro' ? pal.m : sp === 'fantasma' ? 0x365a60 : 0x17110f)], 4);
+      k.anelli([D(0, r * 1.1, pal.m), D(0.5, r * 1.15, pal.m), D(0.55, r, pal.p), D(1, umano ? r * 0.8 : r * 0.25, umano ? pal.m : sp === 'fantasma' ? 0x365a60 : 0x17110f)], 4);
     }
     const xa = l * q.xa, cg = (i: number) => (sp === 'fantasma' || sp === 'alieno' || sp === 'bigfoot' ? pal.p : i ? pal.g : pal.g);
     k.anelli([A(xa * 0.95, q.anca + 0.05 * s, g * 1.0, cg(0), w2(0, co, 0.5)), A(xa, q.anca - 0.06 * s, g * 1.13, cg(0), w1(co)), A(xa * 1.03, q.gin + 0.07 * s, g * 0.8, cg(0), w2(co, st, 0.2)), A(xa * 1.05, q.gin - 0.04 * s, g * 0.78, cg(1), w2(co, st, 0.8)), A(xa * 1.05, q.gin - 0.15 * s, g * 0.8, cg(1), w1(st), -0.012 * s), A(xa * 1.05, 0.09 * s, g * 0.5, cg(1), w1(st))], 6);
@@ -215,7 +219,8 @@ function vesti(k: Carne, C: Corpo, sp: Specie, va: number, q: Quote) {
   const Te = (y: number, rx: number, rz: number, col: number, z = 0, f = 0): Anello => ({ c: [0, y0 + y * s, z * s], rx: rx * s, rz: rz * s, col, w: w1(2), frange: f });
   const agg = (nome: string, geo: T.BufferGeometry, mat: T.Material, p: [number, number, number], o: Osso = 'testa', r: [number, number, number] = [0, 0, 0]) => { const m = new T.Mesh(geo, mat); m.position.set(p[0] * s, p[1] * s, p[2] * s); m.rotation.set(...r); m.castShadow = true; C.ossa[O[o]].add(m); C.extra[nome] = m; return m; };
   const occhio = (col: T.Color | number, x: number, y: number, z: number, rx: number, ry: number, incl = 0) => { for (const l of [1, -1]) { const g = new T.SphereGeometry(1, 6, 4); g.scale(rx * s, ry * s, 0.012 * s); agg('occhio' + l, g, new T.MeshBasicMaterial({ color: col }), [l * x, y, z], 'testa', [0, l * 0.35, l * incl]); } };
-  if (sp === 'fantasma') {
+  if (L0) persona(k, C, L0, q, Te, agg, occhio);
+  else if (sp === 'fantasma') {
     k.anelli([Te(-0.02, 0.05, 0.055, pal.p), Te(0.03, 0.06, 0.075, pal.p, 0.015), Te(0.1, 0.08, 0.09, pal.p, 0.01), Te(0.18, 0.082, 0.09, pal.p), Te(0.25, 0.05, 0.055, pal.p)], 8);
     // capelli lunghi fino al petto, più lunghi dietro; la punta segue il busto
     const cap = (y: number, rx: number, rz: number, col: number, f: number, z = 0): Anello => ({ c: [0, y0 + y * s, z * s], rx: rx * s, rz: rz * s, col, w: w2(2, 1, f), frange: f > 0.5 ? 0.3 : 0.08 });
@@ -253,5 +258,90 @@ function vesti(k: Carne, C: Corpo, sp: Specie, va: number, q: Quote) {
     const oro = new T.MeshPhongMaterial({ color: 0x8c5a22, flatShading: true, shininess: 60, emissive: 0x3a0d00 }); const tr = agg('arma', new T.CylinderGeometry(0.016, 0.016, 1.5, 5), oro, [0, -0.12, 0.3], 'maR', [Math.PI / 2 - 0.1, 0, 0]);
     for (const x of [-0.11, 0, 0.11]) { const p = new T.Mesh(new T.ConeGeometry(0.02, x ? 0.24 : 0.3, 4), oro); p.position.set(x, 0.86, 0); tr.add(p); } const tv = new T.Mesh(new T.BoxGeometry(0.25, 0.03, 0.03), oro); tv.position.y = 0.75; tr.add(tv);
     k.anelli([0, 1, 2, 3, 4, 5].map((i): Anello => ({ c: [Math.sin(i * 0.9) * 0.05 * s, q.bac - 0.02 * s - i * 0.09 * s, (-0.1 - Math.sin(i * 0.6) * 0.2) * s], rx: 0.02 * s, rz: 0.02 * s, col: pal.p, w: w1(0) })), 4);
+  }
+}
+
+type Agg = (nome: string, geo: T.BufferGeometry, mat: T.Material, p: [number, number, number], o?: Osso, r?: [number, number, number]) => T.Mesh;
+const tinte = new Map<string, T.Material>();
+/** I materiali dei vestiti si riusano: a ondate infinite non se ne creano di nuovi. */
+const tinta = (c: number, lucido = false) => { const k = c + (lucido ? 'l' : ''); if (!tinte.has(k)) tinte.set(k, lucido ? new T.MeshPhongMaterial({ color: c, flatShading: true, shininess: 70, emissive: c, emissiveIntensity: 0.12 }) : new T.MeshLambertMaterial({ color: c, flatShading: true, emissive: c, emissiveIntensity: 0.16 })); return tinte.get(k)!; };
+const fascio = new T.MeshBasicMaterial({ color: new T.Color(3, 2.6, 1.6) });
+const rosso = new T.MeshBasicMaterial({ color: new T.Color(4, 0.2, 0.1) });
+const bx = (x: number, y: number, z: number) => new T.BoxGeometry(x, y, z), cy = (a: number, b: number, h: number, n = 8) => new T.CylinderGeometry(a, b, h, n);
+
+/** Faccia, capelli, cappelli, vestiti e quello che tiene in mano un cliente. */
+function persona(k: Carne, C: Corpo, L: Look, q: Quote, Te: (y: number, rx: number, rz: number, col: number, z?: number, f?: number) => Anello, agg: Agg, occhio: (col: number, x: number, y: number, z: number, rx: number, ry: number, incl?: number) => void) {
+  const s = C.t.s, P = L.pelle, H = L.colCap, scuro = new T.Color(P).multiplyScalar(0.72).getHex();
+  k.anelli([Te(-0.03, 0.05, 0.055, P), Te(0, 0.062, 0.075, P, 0.018), Te(0.055, 0.08, 0.092, P, 0.012), Te(0.13, 0.087, 0.1, P, 0.004), Te(0.2, 0.082, 0.095, P), Te(0.255, 0.045, 0.055, P)], 9);
+  // faccia: occhi, sopracciglia arrabbiate, naso, bocca, orecchie
+  if (L.occhiali !== 'sole') { occhio(0xf2ead8, 0.034, 0.123, 0.1, 0.017, 0.012); for (const l of [1, -1]) agg('pup' + l, bx(0.011 * s, 0.014 * s, 0.01 * s), tinta(0x080404), [l * 0.031, 0.121, 0.111]); }
+  for (const l of [1, -1]) { agg('sop' + l, bx(0.042 * s, 0.011 * s, 0.014 * s), tinta(L.cap === 'pelato' && !L.barba ? 0x2a1a10 : H), [l * 0.034, 0.148, 0.101], 'testa', [0, l * 0.3, l * 0.32]); agg('ore' + l, bx(0.014 * s, 0.045 * s, 0.03 * s), tinta(scuro), [l * 0.09, 0.115, 0]); }
+  const na = agg('naso', new T.ConeGeometry(0.018 * s, 0.05 * s, 4), tinta(scuro), [0, 0.098, 0.112]); na.rotation.y = Math.PI / 4;
+  agg('bocca', bx(0.046 * s, 0.012 * s, 0.01 * s), tinta(0x2a0c08), [0, 0.042, 0.1]);
+  if (L.barba) k.anelli([Te(-0.075, 0.028, 0.02, H, 0.06), Te(-0.03, 0.062, 0.05, H, 0.045), Te(0.02, 0.083, 0.078, H, 0.022), Te(0.075, 0.089, 0.06, H, 0.0), Te(0.1, 0.089, 0.03, H, -0.01)], 9, { varia: 0.25 });
+  if (L.baffi) for (const l of [1, -1]) agg('baf' + l, bx(0.04 * s, 0.014 * s, 0.018 * s), tinta(H), [l * 0.021, 0.061, 0.107], 'testa', [0, l * 0.25, -l * 0.3]);
+  // capelli
+  const cappello = L.testa && L.testa !== 'bandana';
+  const calotta = (g: number, y0 = 0.165) => k.anelli([Te(y0 - 0.05, 0.09 * g, 0.07 * g, H, -0.04, 0.06), Te(y0, 0.093 * g, 0.104 * g, H, -0.004, 0.05), Te(0.22, 0.09 * g, 0.1 * g, H, -0.006, 0.08), Te(0.27, 0.052 * g, 0.06 * g, H, -0.008, 0.1)], 9, { varia: 0.25 });
+  if (L.cap !== 'pelato' && L.cap !== 'cresta') calotta(L.cap === 'ricci' && !cappello ? 1.1 : 1);
+  if (L.cap === 'lunghi') k.anelli([Te(0.2, 0.092, 0.075, H, -0.035, 0.05), Te(0.1, 0.108, 0.07, H, -0.05, 0.1), Te(0, 0.11, 0.06, H, -0.06, 0.15), Te(-0.12, 0.085, 0.035, H, -0.08, 0.3)], 8, { varia: 0.3 });
+  if (L.cap === 'coda') k.anelli([Te(0.2, 0.022, 0.022, H, -0.1), Te(0.17, 0.036, 0.036, H, -0.14), Te(0.05, 0.032, 0.03, H, -0.15, 0.2), Te(-0.07, 0.01, 0.01, H, -0.135)], 6, { varia: 0.3 });
+  if (L.cap === 'ricci' && !cappello) for (let i = 0; i < 13; i++) { const a = (i / 13) * 6.28 * 3, y = 0.17 + (i / 13) * 0.11, r = 0.092 * Math.sqrt(Math.max(0.1, 1 - (i / 13) ** 2)); if (Math.cos(a) * r > 0.06 && y < 0.2) continue; agg('ric' + i, new T.IcosahedronGeometry((0.034 + caso() * 0.012) * s, 0), tinta(H), [Math.sin(a) * r, y, Math.cos(a) * r - 0.01], 'testa', [i, i * 2, 0]); }
+  if (L.cap === 'ciuffo' && !cappello) for (let i = 0; i < 4; i++) agg('ciu' + i, new T.IcosahedronGeometry((0.04 - i * 0.003) * s, 0), tinta(H), [-0.035 + i * 0.024, 0.245 + (i % 2) * 0.012, 0.062 - i * 0.006], 'testa', [i, 0.5, 0.3]);
+  if (L.cap === 'cresta') for (let i = 0; i < 6; i++) agg('cre' + i, new T.ConeGeometry(0.026 * s, 0.13 * s, 4), tinta(0xb8201a), [0, 0.285 - Math.abs(i - 1.5) * 0.013, 0.07 - i * 0.034], 'testa', [0.55 - i * 0.3, 0, 0]);
+  // in testa
+  const c = L.colTesta;
+  if (L.testa === 'toque') { agg('cap', cy(0.1 * s, 0.096 * s, 0.09 * s, 9), tinta(c), [0, 0.22, -0.005]); agg('cap2', cy(0.12 * s, 0.1 * s, 0.09 * s, 7), tinta(c), [0.01, 0.31, -0.01], 'testa', [-0.08, 0.3, 0.06]); }
+  if (L.testa === 'cappellino') { agg('cap', cy(0.07 * s, 0.1 * s, 0.085 * s, 8), tinta(c), [0, 0.215, -0.005]); agg('vis', bx(0.13 * s, 0.014 * s, 0.11 * s), tinta(c), [0, 0.18, 0.125], 'testa', [0.16, 0, 0]); }
+  if (L.testa === 'paglia') { agg('cap', cy(0.075 * s, 0.096 * s, 0.09 * s, 8), tinta(c), [0, 0.23, -0.005]); agg('vis', cy(0.19 * s, 0.2 * s, 0.014 * s, 10), tinta(c), [0, 0.186, 0], 'testa', [0.06, 0, 0.05]); agg('nas', cy(0.099 * s, 0.1 * s, 0.024 * s, 8), tinta(0x7a1c14), [0, 0.202, -0.005]); }
+  if (L.testa === 'tamburello') { agg('cap', cy(0.082 * s, 0.086 * s, 0.08 * s, 9), tinta(c), [0.012, 0.262, 0], 'testa', [0, 0, -0.14]); agg('nas', cy(0.088 * s, 0.089 * s, 0.018 * s, 9), tinta(0xc89a3a, true), [0.006, 0.232, 0], 'testa', [0, 0, -0.14]); }
+  if (L.testa === 'coppola') { agg('cap', cy(0.085 * s, 0.108 * s, 0.05 * s, 8), tinta(c), [0, 0.225, 0.004], 'testa', [0.16, 0, 0]); agg('vis', bx(0.12 * s, 0.014 * s, 0.06 * s), tinta(c), [0, 0.19, 0.115], 'testa', [0.25, 0, 0]); }
+  if (L.testa === 'bandana') { agg('cap', cy(0.094 * s, 0.099 * s, 0.05 * s, 9), tinta(c), [0, 0.188, -0.002], 'testa', [-0.1, 0, 0]); agg('vis', bx(0.03 * s, 0.09 * s, 0.012 * s), tinta(c), [0.02, 0.14, -0.108], 'testa', [0.2, 0, 0.3]); }
+  if (L.testa === 'berretto') { agg('cap', cy(0.125 * s, 0.098 * s, 0.055 * s, 10), tinta(c), [0, 0.225, 0.004], 'testa', [0.1, 0, 0]); agg('nas', cy(0.1 * s, 0.1 * s, 0.03 * s, 10), tinta(0x9a1a16), [0, 0.19, 0]); agg('vis', bx(0.13 * s, 0.012 * s, 0.06 * s), tinta(0x0a0a0c, true), [0, 0.172, 0.112], 'testa', [0.35, 0, 0]); agg('ste', new T.OctahedronGeometry(0.018 * s), tinta(0xd8b04a, true), [0, 0.215, 0.112]); }
+  if (L.testa === 'notte' || L.testa === 'natale') { agg('cap', new T.ConeGeometry(0.1 * s, 0.24 * s, 8), tinta(c), [0, 0.28, -0.03], 'testa', [-0.45, 0, 0]); agg('pun', new T.IcosahedronGeometry(0.034 * s, 0), tinta(0xe8e2d6), [0, 0.385, -0.09]); if (L.testa === 'natale') agg('nas', cy(0.108 * s, 0.108 * s, 0.045 * s, 9), tinta(0xe8e2d6), [0, 0.19, -0.002]); }
+  if (L.faccia === 'clown') { agg('nasone', new T.IcosahedronGeometry(0.03 * s, 1), tinta(0xd01a14, true), [0, 0.094, 0.125]); agg('riso', bx(0.1 * s, 0.026 * s, 0.012 * s), tinta(0xc01a14), [0, 0.042, 0.1]); for (const l of [1, -1]) { agg('risu' + l, bx(0.04 * s, 0.02 * s, 0.012 * s), tinta(0xc01a14), [l * 0.055, 0.056, 0.088], 'testa', [0, l * 0.5, l * 0.7]); agg('tri' + l, new T.ConeGeometry(0.014 * s, 0.07 * s, 3), tinta(0x1a4ab0), [l * 0.034, 0.165, 0.1]); } agg('den', bx(0.07 * s, 0.01 * s, 0.014 * s), tinta(0xe8dca0), [0, 0.046, 0.102]); }
+  if (L.faccia === 'bambola') { for (const l of [1, -1]) { agg('bot' + l, cy(0.022 * s, 0.022 * s, 0.01 * s, 8), tinta(0x0a0808, true), [l * 0.034, 0.12, 0.112], 'testa', [Math.PI / 2, 0, 0]); agg('gua' + l, cy(0.018 * s, 0.018 * s, 0.006 * s, 7), tinta(0xc04a4a), [l * 0.052, 0.082, 0.092], 'testa', [Math.PI / 2, 0, -l * 0.5]); agg('luc' + l, bx(0.006 * s, 0.006 * s, 0.006 * s), rosso, [l * 0.034, 0.12, 0.12]); } for (let i = 0; i < 4; i++) agg('crp' + i, bx(0.004 * s, 0.034 * s, 0.004 * s), tinta(0x1a1010), [-0.03 + (i % 2) * 0.013, 0.15 - i * 0.028, 0.104 - i * 0.001], 'testa', [0, 0, i % 2 ? 0.7 : -0.6]); }
+  if (L.cerotto) { agg('cer', bx(0.06 * s, 0.018 * s, 0.008 * s), tinta(0xe0c8a0), [0.04, 0.085, 0.1], 'testa', [0, 0.4, 0.6]); agg('cer2', bx(0.06 * s, 0.018 * s, 0.008 * s), tinta(0xe0c8a0), [0.04, 0.085, 0.101], 'testa', [0, 0.4, -0.6]); k.anelli([Te(0.168, 0.097, 0.108, 0xe0d8c8, -0.004), Te(0.2, 0.095, 0.106, 0xe0d8c8, -0.004)], 9, { su: false, giu: false }); }
+  // occhiali
+  if (L.occhiali === 'sole') for (const l of [1, -1]) agg('len' + l, bx(0.056 * s, 0.034 * s, 0.014 * s), tinta(0x0a0a0c, true), [l * 0.033, 0.122, 0.11], 'testa', [0, l * 0.22, 0]);
+  if (L.occhiali === 'vista') for (const l of [1, -1]) agg('len' + l, new T.TorusGeometry(0.023 * s, 0.0045 * s, 4, 9), tinta(0x17120e), [l * 0.034, 0.122, 0.117], 'testa', [0, l * 0.2, 0]);
+  if (L.occhiali === 'tre') { agg('mont', bx(0.15 * s, 0.05 * s, 0.01 * s), tinta(0xe0d8c8), [0, 0.123, 0.114]); agg('len1', bx(0.05 * s, 0.03 * s, 0.008 * s), tinta(0xd0201a, true), [0.036, 0.122, 0.121]); agg('len-1', bx(0.05 * s, 0.03 * s, 0.008 * s), tinta(0x1a9ad0, true), [-0.036, 0.122, 0.121]); }
+  // vestiti sopra la maglia: pannelli che seguono il busto
+  const V = L.pancia, D = 0.55 + V * 0.5, w1 = (o: number): Peso => [[o, 1]], fronte = 0.108 * D;
+  const an = (y: number, g: number, col: number): Anello => { const r = [[0.03, 0.154, 0.112], [0.13, 0.133, 0.1], [0.22, 0.146, 0.109], [0.31, 0.156, 0.118]].find((x) => x[0] === y)!; return { c: [0, q.bac + y * s, 0], rx: (r[1] * V + 0.008) * g * s, rz: r[2] * D * g * s, col, w: y < 0.1 ? w1(0) : w1(1) }; };
+  if (L.petto.includes('gilet') || L.petto.includes('giacca')) {
+    k.anelli([an(0.03, 1.05, L.giacca), an(0.13, 1.06, L.giacca), an(0.22, 1.05, L.giacca), an(0.31, 1.03, L.giacca), { c: [0, q.bac + 0.415 * s, 0], rx: L.spalle * 0.95 * s, rz: 0.104 * D * s, col: L.giacca, w: w1(1) }, { c: [0, q.bac + 0.485 * s, 0], rx: L.spalle * 0.73 * s, rz: 0.079 * D * s, col: L.giacca, w: w1(1) }], 9, { su: false, giu: false });
+    agg('sparato', bx(0.075 * s, 0.27 * s, 0.014 * s), tinta(L.petto.includes('giacca') ? 0xcfc6b4 : L.maglia), [0, 0.17, fronte + 0.012], 'petto', [-0.05, 0, 0]);
+    for (const l of [1, -1]) agg('rev' + l, bx(0.03 * s, 0.24 * s, 0.014 * s), tinta(new T.Color(L.giacca).multiplyScalar(0.6).getHex()), [l * 0.045, 0.2, fronte + 0.016], 'petto', [-0.05, 0, -l * 0.2]);
+  }
+  if (L.petto.includes('grembiule')) { agg('gre', bx(0.2 * s, 0.3 * s, 0.014 * s), tinta(0xcfc6b0), [0, 0.12, fronte * 1.02 + 0.014], 'petto', [-0.02, 0, 0]); agg('gre2', bx(0.27 * s * Math.sqrt(V), 0.4 * s, 0.012 * s), tinta(0xcfc6b0), [0, -0.2, 0.115 * D + 0.03], 'bacino', [-0.1, 0, 0]); for (const [x, y, r] of [[0.05, 0.1, 0.03], [-0.04, 0.02, 0.02], [0.02, 0.2, 0.017]]) agg('mac' + x, bx(r * 2 * s, r * 1.6 * s, 0.006 * s), tinta(0x7a1c10), [x, y, fronte * 1.02 + 0.022], 'petto', [0, 0, x * 9]); }
+  if (L.petto.includes('cravatta')) agg('cra', new T.ConeGeometry(0.02 * s, 0.24 * s, 4), tinta(0x8a1610), [0, 0.2, fronte + 0.024], 'petto', [-0.05, 0, 0]);
+  if (L.petto.includes('papillon')) for (const l of [1, -1]) agg('pap' + l, new T.ConeGeometry(0.022 * s, 0.045 * s, 4), tinta(L.petto.includes('giacca') ? 0x17120e : 0x14100e), [l * 0.022, 0.345, 0.082 * D + 0.022], 'petto', [0, 0, l * 1.57]);
+  if (L.petto.includes('bottoni')) for (let i = 0; i < 6; i++) agg('bot' + i, bx(0.016 * s, 0.016 * s, 0.01 * s), tinta(L.testa === 'tamburello' ? 0xd0a040 : 0x3a3430, true), [(i % 2 ? 1 : -1) * 0.035, 0.31 - Math.floor(i / 2) * 0.065, fronte + (L.petto.includes('grembiule') ? 0.026 : 0.01)], 'petto');
+  if (L.petto.includes('macchina')) { agg('mac', bx(0.1 * s, 0.07 * s, 0.05 * s), tinta(0x1c1a1c), [0, 0.09, fronte + 0.03], 'petto'); const o = agg('obb', cy(0.022 * s, 0.026 * s, 0.05 * s, 7), tinta(0x3a3a40, true), [0, 0.09, fronte + 0.07], 'petto'); o.rotation.x = Math.PI / 2; }
+  if (L.petto.includes('vestaglia') || L.petto.includes('pelliccia')) { // orlo lungo che segue le gambe
+    const nat = L.petto.includes('pelliccia'), col = nat ? 0xb01a14 : L.maglia, orlo = nat ? 0xe8e2d6 : L.riga, w = (y: number) => (x: number): Peso => { const d = T.MathUtils.clamp((x / (0.13 * s) + 1) / 2, 0, 1), g = T.MathUtils.clamp((q.anca - y) / (0.3 * s), 0, 0.8); return [[0, 1 - g], [9, g * d], [11, g * (1 - d)]]; };
+    const y1 = q.anca - (nat ? 0.1 : 0.24) * s, r = (y: number, a: number, b: number, c: number): Anello => ({ c: [0, y, 0], rx: a * V * s, rz: b * D * s, col: c, w: w(y) });
+    k.anelli([r(q.bac + 0.06 * s, 0.16, 0.118, col), r(q.bac - 0.05 * s, 0.175, 0.135, col), r(y1 + 0.04 * s, 0.19, 0.155, col), r(y1 + 0.035 * s, 0.197, 0.162, orlo), r(y1, 0.2, 0.165, orlo)], 10, { su: false, giu: false });
+    if (nat) { agg('cin', cy(0.158 * V * s, 0.16 * V * s, 0.045 * s, 10), tinta(0x14100e), [0, 0.1, 0], 'bacino').scale.z = 0.72 * D / V * 1.02; agg('fib', bx(0.06 * s, 0.06 * s, 0.02 * s), tinta(0xd8b04a, true), [0, 0.1, 0.118 * D + 0.006], 'bacino'); agg('pel', bx(0.05 * s, 0.3 * s, 0.02 * s), tinta(0xe8e2d6), [0, 0.18, fronte + 0.008], 'petto', [-0.05, 0, 0]); }
+  }
+  if (L.petto.includes('pompon')) { for (let i = 0; i < 3; i++) agg('pom' + i, new T.IcosahedronGeometry(0.032 * s, 0), tinta(0x1a4ab0), [0, 0.28 - i * 0.1, fronte + 0.022], 'petto'); for (let i = 0; i < 9; i++) agg('gor' + i, new T.ConeGeometry(0.04 * s, 0.08 * s, 4), tinta(i % 2 ? 0xe8e0d4 : 0xc0281e), [Math.sin(i * 0.7) * 0.085, 0.36, Math.cos(i * 0.7) * 0.075], 'petto', [Math.cos(i * 0.7) * 1.3, 0, -Math.sin(i * 0.7) * 1.3]); }
+  // in mano
+  const inMano = (geo: T.BufferGeometry, m: T.Material, avanti = 0.12) => agg('arma', geo, m, [0, -0.1, avanti], 'maR', [Math.PI / 2 - 0.15, 0, 0]);
+  const pezzo = (a: T.Object3D, geo: T.BufferGeometry, m: T.Material, x: number, y: number, z: number, rx = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; a.add(o); };
+  const legno = tinta(0x7a4a26), ferro = tinta(0x2a2a2e, true), acciaio = tinta(0x9a9a9c, true);
+  switch (L.arma) {
+    case 'bottiglia': { const a = inMano(cy(0.016, 0.018, 0.12, 6), tinta(0x2a4a1c, true), 0.06); pezzo(a, cy(0.042, 0.02, 0.05, 7), tinta(0x2a4a1c, true), 0, 0.08, 0); pezzo(a, cy(0.042, 0.042, 0.17, 7), tinta(0x2a4a1c, true), 0, 0.185, 0); pezzo(a, cy(0.044, 0.044, 0.07, 7), tinta(0xc8b078), 0, 0.18, 0); break; }
+    case 'boccale': { const a = agg('arma', cy(0.052, 0.048, 0.13, 8), tinta(0xc8861e, true), [0, -0.09, 0.075], 'maR'); pezzo(a, cy(0.056, 0.054, 0.035, 8), tinta(0xf0e8d4), 0, 0.075, 0); break; }
+    case 'padella': { const a = inMano(cy(0.013, 0.015, 0.3, 5), legno, 0.14); pezzo(a, cy(0.15, 0.13, 0.04, 10), ferro, 0, 0.29, 0, Math.PI / 2); break; }
+    case 'mattarello': { const a = inMano(cy(0.034, 0.034, 0.36, 8), tinta(0xb08a58), 0.2); pezzo(a, cy(0.015, 0.015, 0.52, 6), legno, 0, 0, 0); break; }
+    case 'vassoio': { const a = agg('arma', cy(0.17, 0.16, 0.014, 12), acciaio, [0, -0.13, 0.1], 'maR'); pezzo(a, cy(0.026, 0.02, 0.09, 6), tinta(0x8a1a1a, true), 0.05, 0.05, 0.03); pezzo(a, cy(0.06, 0.04, 0.02, 8), tinta(0xe0d8c8), -0.05, 0.02, -0.02); break; }
+    case 'torcia': { const a = inMano(cy(0.02, 0.02, 0.2, 7), ferro, 0.1); pezzo(a, cy(0.036, 0.022, 0.06, 8), ferro, 0, 0.12, 0); pezzo(a, cy(0.031, 0.031, 0.008, 8), fascio, 0, 0.153, 0); break; }
+    case 'stecca': { const a = inMano(cy(0.009, 0.018, 1.15, 6), tinta(0xa87a44), 0.34); pezzo(a, cy(0.019, 0.02, 0.34, 6), tinta(0x2a1008), 0, -0.41, 0); break; }
+    case 'mannaia': { const a = inMano(cy(0.017, 0.019, 0.17, 6), legno, 0.07); pezzo(a, bx(0.012, 0.27, 0.15), acciaio, 0, 0.21, 0.045); break; }
+    case 'popcorn': { const a = agg('arma', cy(0.062, 0.046, 0.15, 6), tinta(0xb8201a), [0, -0.1, 0.085], 'maR'); for (let i = 0; i < 7; i++) pezzo(a, new T.IcosahedronGeometry(0.024, 0), tinta(0xf0e0a8), Math.cos(i * 2.4) * 0.035, 0.085 + (i % 3) * 0.014, Math.sin(i * 2.4) * 0.035); break; }
+    case 'manganello': inMano(cy(0.017, 0.02, 0.5, 7), tinta(0x0c0c10, true), 0.2); break;
+    case 'scopa': { const a = inMano(cy(0.013, 0.013, 1.15, 6), legno, 0.3); pezzo(a, bx(0.26, 0.16, 0.05), tinta(0xb89a4a), 0, 0.62, 0); break; }
+    case 'ombrello': { const a = inMano(cy(0.008, 0.008, 0.7, 5), ferro, 0.28); pezzo(a, new T.ConeGeometry(0.035, 0.5, 7), tinta(0x17161c), 0, 0.12, 0); break; }
   }
 }
