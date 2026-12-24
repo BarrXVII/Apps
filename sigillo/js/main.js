@@ -15,7 +15,7 @@ const TIENI = 0.7;       // secondi in cui il segno va tenuto fermo prima che pa
 const CARICA = 2.6;      // secondi per fondere blu e rosso
 const GITTATA = 78;      // metri scavati dal Viola
 const TRATTO_MIN = 0.22; // lunghezza minima della linea per tagliare
-const ECO = 14;          // secondi in cui l'ultima mossa può fondersi con la prossima
+const ECO = 25;          // secondi in cui l'ultima mossa può fondersi con la prossima
 // corpo
 const PASSO = 4.6, CORSA = 8.4;                  // velocità, m/s
 const SPINTA = 13, SPINTA_ARIA = 3.5, GIRO = 13; // quanto in fretta prende velocità e si volta
@@ -29,11 +29,11 @@ const tocco = matchMedia('(pointer:coarse)').matches, calmo = matchMedia('(prefe
 
 /* ---------- scena ---------- */
 const canvas = $('gioco'), ren = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-let dpr = Math.min(devicePixelRatio || 1, tocco ? 1.6 : 1.75);
+let dpr = Math.min(devicePixelRatio || 1, 2);
 ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFShadowMap; ren.autoClear = false;
 const cam = new THREE.PerspectiveCamera(62, 1, 0.05, 900); cam.rotation.order = 'YXZ';
 const mondo = new THREE.Scene(); mondo.fog = new THREE.Fog(new THREE.Color(0.4, 0.55, 0.76), 45, 260);
-const sole = new THREE.DirectionalLight(0xfff0d2, 3.1), volta = new THREE.HemisphereLight(0xa8c4ff, 0x4a6a3a, 1.75); mondo.add(sole, sole.target, volta); sole.castShadow = true; sole.shadow.mapSize.setScalar(tocco ? 1536 : 2048); Object.assign(sole.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 231 }); sole.shadow.radius = tocco ? 2.2 : 2.8; sole.shadow.bias = -0.0004; sole.shadow.normalBias = 0.05;
+const sole = new THREE.DirectionalLight(0xfff0d2, 3.1), volta = new THREE.HemisphereLight(0xa8c4ff, 0x4a6a3a, 1.75); mondo.add(sole, sole.target, volta); sole.castShadow = true; sole.shadow.mapSize.setScalar(2048); Object.assign(sole.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 231 }); sole.shadow.radius = 1.5; sole.shadow.bias = -0.0004; sole.shadow.normalBias = 0.05;
 const terra = creaTerra(mondo, tocco ? 24000 : 46000, tocco ? 270 : 380); pinete(mondo, tocco ? 900 : 1500); Oggetti.prototype.leggero = tocco;
 const suono = new Suono(), fumo = new Fumo(mondo), ogg = new Oggetti(mondo, fumo, suono, tocco ? 130 : 260), mani = new Mani(), eroe = new Eroe(), gente = new Gente(mondo, ogg, fumo, suono, tocco ? 32 : 54), saette = new Saette(mondo, cam);
 mondo.add(eroe.g);
@@ -124,32 +124,31 @@ const lampo = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 20), new THREE.Sh
   gl_FragColor=vec4(mix(c,b,nero),1.);}` })); lampo.material.uniforms.uR = { value: new THREE.Vector2(1, 1) }; lampo.frustumCulled = false; soglia.add(lampo);
 
 /* ---------- immagine finale ---------- */
-const opz = { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
-const tA = new THREE.WebGLRenderTarget(4, 4, { ...opz, depthTexture: new THREE.DepthTexture(4, 4) }), aria = new Aria(sole, tocco), rifl = new Riflesso(), tGelo = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+const opz = { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
+const tS = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) }), tA = new THREE.WebGLRenderTarget(4, 4, opz), aria = new Aria(sole, tocco), rifl = new Riflesso(), tGelo = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
 const post = new THREE.ShaderMaterial({
-  depthTest: false, depthWrite: false, uniforms: { tA: { value: tA.texture }, uAsp: { value: 1 }, uT: comuni.uT, uDuo: { value: 0 }, uLampo: { value: new THREE.Vector4(1, 0.96, 0.84, 0) }, uTinta: { value: new THREE.Vector4(1, 1, 1, 0) }, uLn: { value: new THREE.Vector4() }, uAb: { value: 0 }, uBN: { value: 0 }, uTieni: { value: new THREE.Vector4(1, 0.7, 0.2, 1) }, uRiv: { value: 0 }, uLama: { value: 0 }, uNeg: { value: 0 }, uLinee: { value: 0 }, uOnda: { value: new THREE.Vector4(0, 0, 0, 0) }, uBande: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uDp: { value: 1 } },
+  depthTest: false, depthWrite: false, uniforms: { tA: { value: tA.texture }, uAsp: { value: 1 }, uT: comuni.uT, uDuo: { value: 0 }, uLampo: { value: new THREE.Vector4(1, 0.96, 0.84, 0) }, uTinta: { value: new THREE.Vector4(1, 1, 1, 0) }, uLn: { value: new THREE.Vector4() }, uAb: { value: 0 }, uBN: { value: 0 }, uTieni: { value: new THREE.Vector4(1, 0.7, 0.2, 1) }, uRiv: { value: 0 }, uLama: { value: 0 }, uNeg: { value: 0 }, uLinee: { value: 0 }, uOnda: { value: new THREE.Vector4(0, 0, 0, 0) }, uBande: { value: 0 }, uUn: { value: new THREE.Vector2(1, 1) }, uPx: { value: new THREE.Vector2(1, 1) }, uDp: { value: 1 } },
   vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `varying vec2 vU;uniform sampler2D tA;uniform float uAsp,uT,uDuo,uAb,uBN,uRiv,uLama,uNeg,uLinee,uBande,uDp;uniform vec2 uPx;uniform vec4 uLampo,uTinta,uLn,uTieni,uOnda;${RUMORE}
+  fragmentShader: `varying vec2 vU;uniform sampler2D tA;uniform float uAsp,uT,uDuo,uAb,uBN,uRiv,uLama,uNeg,uLinee,uBande,uDp;uniform vec2 uPx,uUn;uniform vec4 uLampo,uTinta,uLn,uTieni,uOnda;${RUMORE}
   // ACES da cinema: le luci forti sbiancano piano invece di bruciarsi
   vec3 aces(vec3 c){c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*(c/.6);c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081);return mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c;}
   float an(float r,float R,float w){return smoothstep(w,0.,abs(r-R));}
-  float lu(vec2 u){vec3 c=texture2D(tA,u).rgb;return dot(c/(c+.6),vec3(.3,.55,.15));}
   void main(){vec2 u=vU,d=u-.5;float bordo=0.;
   if(uOnda.w>.001){vec2 q=(vU*2.-1.-uOnda.xy)*vec2(uAsp,1.);float r=length(q),k=(r-uOnda.z)/.16;float w=exp(-k*k)*uOnda.w*smoothstep(.02,.3,r);u-=normalize(q+1e-5)/vec2(uAsp,1.)*-w*.11*k;bordo=w;}
-  vec3 c=uAb>.001?vec3(texture2D(tA,u+d*uAb*.03).r,texture2D(tA,u).g,texture2D(tA,u-d*uAb*.03).b):texture2D(tA,u).rgb;
+  vec3 c=uAb>.001?vec3(texture2D(tA,u+d*uAb*.03).r,texture2D(tA,u).g,texture2D(tA,u-d*uAb*.03).b):textureLod(tA,u,0.).rgb;
+  if(uAb<=.001){vec3 a=textureLod(tA,u+vec2(uUn.x,0.),0.).rgb,b=textureLod(tA,u-vec2(uUn.x,0.),0.).rgb,e=textureLod(tA,u+vec2(0.,uUn.y),0.).rgb,f=textureLod(tA,u-vec2(0.,uUn.y),0.).rgb;c=clamp(c+(c-(a+b+e+f)*.25)*.7,min(c,min(min(a,b),min(e,f)))*.94,max(c,max(max(a,b),max(e,f)))*1.04);} // dettagli più nitidi, senza aloni
   vec3 b=max(textureLod(tA,u,2.5).rgb-1.15,0.)*.3+max(textureLod(tA,u,4.).rgb-1.,0.)*.38+max(textureLod(tA,u,5.8).rgb-.9,0.)*.42;c+=min(b,vec3(1.6));
   float l=dot(c,vec3(.3,.55,.15));c=mix(c,(c*.45+l*.35)*uTinta.rgb,uTinta.a);
   c=aces(c*1.0);c=pow(clamp(c,0.,1.),vec3(1./2.2));c=mix(vec3(dot(c,vec3(.33))),c,1.1);
-  if(uBN>.001){ // tavola da fumetto in bianco e nero, resta solo il colore della magia
-   float l0=lu(u),ex=lu(u+vec2(uPx.x,0.))-lu(u-vec2(uPx.x,0.)),ey=lu(u+vec2(0.,uPx.y))-lu(u-vec2(0.,uPx.y));float e=smoothstep(.07,.2,length(vec2(ex,ey)));float g=dot(c,vec3(.32,.52,.16));
-   vec2 h=mat2(.707,-.707,.707,.707)*(gl_FragCoord.xy/uDp)/5.;float pt=length(fract(h)-.5);float to=smoothstep(.16,.62,g);float k=mix(smoothstep(.0,.12,to*.78-pt+.06),1.,smoothstep(.55,.8,to));k=mix(k,to,.35);vec3 cr=texture2D(tA,u).rgb;float br=smoothstep(1.25,1.9,max(cr.r,max(cr.g,cr.b)));k*=1.-e*.9*(1.-br);
-   vec3 n=normalize(c+.001);float sa=(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));float m=smoothstep(.93,.985,dot(n,normalize(uTieni.rgb)))*smoothstep(.3,.55,sa)*smoothstep(.72,.95,max(c.r,max(c.g,c.b)))*uTieni.a;
-   vec3 q=mix(vec3(k),c*1.15,m);q=mix(q,mix(uTieni.rgb*1.15,vec3(1.),smoothstep(2.2,5.,max(cr.r,max(cr.g,cr.b)))),br);float r=length((vU*2.-1.)*vec2(uAsp,1.));float den=step(uRiv,r)*step(.0001,uRiv)+step(uRiv,.0001);if(uLama>.001){vec2 a=uLn.xy*vec2(uAsp,1.),v=normalize(uLn.zw*vec2(uAsp,1.)-a),s=(vU*2.-1.)*vec2(uAsp,1.)-a;float dl=abs(dot(s,vec2(-v.y,v.x)));q=mix(q,vec3(1.),smoothstep(.03*uLama,.018*uLama,dl));q=mix(q,uTieni.rgb,smoothstep(.016*uLama,.006*uLama,dl));}
+  if(uBN>.001){ // grigi a gradini netti, come facce low poly; resta solo il colore della magia
+   float g=dot(c,vec3(.32,.52,.16));float to=smoothstep(.05,.74,g)*5.,fl=floor(to);float k=mix((fl+smoothstep(.3,.7,to-fl))/5.,to/5.,.45);vec3 cr=texture2D(tA,u).rgb;float br=smoothstep(1.25,1.9,max(cr.r,max(cr.g,cr.b)));
+   vec3 n=normalize(c+.001);float sa=(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));float m=smoothstep(.88,.98,dot(n,normalize(uTieni.rgb)))*smoothstep(.36,.62,sa)*smoothstep(.55,.9,max(c.r,max(c.g,c.b)))*uTieni.a;
+   vec3 q=mix(vec3(k),c*1.15,m);float mc=max(cr.r,max(cr.g,cr.b)),sc=(mc-min(cr.r,min(cr.g,cr.b)))/max(mc,.001);q=mix(q,mix(mix(vec3(1.),uTieni.rgb*1.15,smoothstep(.45,.7,sc)),vec3(1.),smoothstep(2.2,5.,mc)),br);float r=length((vU*2.-1.)*vec2(uAsp,1.));float den=step(uRiv,r)*step(.0001,uRiv)+step(uRiv,.0001);if(uLama>.001){vec2 a=uLn.xy*vec2(uAsp,1.),v=normalize(uLn.zw*vec2(uAsp,1.)-a),s=(vU*2.-1.)*vec2(uAsp,1.)-a;float dl=abs(dot(s,vec2(-v.y,v.x)));q=mix(q,vec3(1.),smoothstep(.03*uLama,.018*uLama,dl));q=mix(q,uTieni.rgb,smoothstep(.016*uLama,.006*uLama,dl));}
    c=mix(c,q,uBN*den);c+=vec3(1.,.85,.5)*exp(-abs(r-uRiv)*14.)*step(.001,uRiv)*.9*(1.-smoothstep(1.5,2.6,uRiv));}
   if(uNeg>.001)c=mix(c,1.-c,uNeg);
-  if(uLinee>.001){vec2 q=(vU*2.-1.)*vec2(uAsp,1.);float a=atan(q.y,q.x),r=length(q),k=floor(uT*18.);float li=smoothstep(.72,.98,vn(vec2(a*34.,k*7.)))*smoothstep(.5,1.5,r+.35*h21(vec2(floor(a*30.),k)));c=mix(c,uBN>.5?vec3(0.):vec3(1.),li*uLinee);}
+  if(uLinee>.001){vec2 q=(vU*2.-1.)*vec2(uAsp,1.);float a=atan(q.y,q.x),r=length(q),k=floor(uT*18.);float li=smoothstep(.7,.98,vn(vec2(a*34.,k*7.)))*smoothstep(.5,1.5,r+.35*h21(vec2(floor(a*30.),k)));c=mix(c,uBN>.5?mix(uTieni.rgb,vec3(1.),.35):vec3(1.),li*uLinee*.8);}
   c+=bordo*.12;
-  if(uDuo>.001){vec2 p=(vU*2.-1.)*vec2(uAsp,1.);float n=fbm(p*9.);float k=step(.52,dot(c,vec3(.33,.5,.17))+(n-.5)*.5);vec3 G=vec3(.95,.8,.46),P=vec3(.23,.15,.47);vec3 q=mix(P,G,k);
+  if(uDuo>.001){vec2 p=(vU*2.-1.)*vec2(uAsp,1.);float n=fbm(p*9.);float k=smoothstep(.45,.55,dot(c,vec3(.33,.5,.17))+(n-.5)*.12);vec3 G=vec3(.95,.8,.46),P=vec3(.23,.15,.47);vec3 q=mix(P,G,k);
    vec2 a=uLn.xy*vec2(uAsp,1.),e=uLn.zw*vec2(uAsp,1.),m=mix(a,e,.62);float r=length(p-m),t=atan(p.y-m.y,p.x-m.x)+uT*.4;float o=an(r,.86,.012)+an(r,.8,.006)+an(r,.62,.01)+an(r,.45,.006)+step(.82,r)*step(r,.85)*step(.8,fract(t*9.55));q=mix(q,mix(G,P,k),clamp(o,0.,1.));
    vec2 s=e-a;float h=abs((p.x-a.x)*s.y-(p.y-a.y)*s.x)/max(length(s),.01);q=mix(q,vec3(1.,.99,.95),exp(-h*26.));q=mix(q,vec3(1.),smoothstep(.02,.008,h));c=mix(c,q,uDuo);}
   c=mix(c,uLampo.rgb,uLampo.a);c*=1.-dot(d,d)*.42;c*=step(uBande,vU.y)*step(vU.y,1.-uBande);gl_FragColor=vec4(c,1.);}`,
@@ -420,7 +419,7 @@ function disegnaMano(dt) {
 const camD = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
 
 /* ---------- ciclo ---------- */
-function misura() { const W = innerWidth, H = innerHeight; ren.setPixelRatio(dpr); ren.setSize(W, H, false); const w = Math.round(W * dpr), h = Math.round(H * dpr); tA.setSize(w, h); tGelo.setSize(w, h); aria.misura(w, h); { const k = tocco ? 0.38 : 0.5; rifl.misura(Math.round(w * k), Math.round(h * k)); } cam.aspect = camV.aspect = camD.aspect = W / H; cam.updateProjectionMatrix(); camV.updateProjectionMatrix(); fumo.m.uniforms.uH.value = h * 0.8; P.uAsp.value = W / H; P.uPx.value.set(1.3 * dpr / w, 1.3 * dpr / h); P.uDp.value = dpr; lampo.material.uniforms.uR.value.set(W / H, 1); }
+function misura() { const W = innerWidth, H = innerHeight; ren.setPixelRatio(dpr); ren.setSize(W, H, false); const w = Math.round(W * dpr), h = Math.round(H * dpr); tS.setSize(w, h); tA.setSize(w, h); P.uUn.value.set(1 / w, 1 / h); tGelo.setSize(w, h); aria.misura(w, h); { const k = tocco ? 0.38 : 0.5; rifl.misura(Math.round(w * k), Math.round(h * k)); } cam.aspect = camV.aspect = camD.aspect = W / H; cam.updateProjectionMatrix(); camV.updateProjectionMatrix(); fumo.m.uniforms.uH.value = h * 0.8; P.uAsp.value = W / H; P.uPx.value.set(1.3 * dpr / w, 1.3 * dpr / h); P.uDp.value = dpr; lampo.material.uniforms.uR.value.set(W / H, 1); }
 addEventListener('resize', misura); misura();
 let prec = performance.now(), lenti = 0;
 function passo(dtr, ora) {
@@ -460,16 +459,21 @@ function rifletti() {
 }
 function mira() { if (io.vel > PASSO + 1 && !io.aria && Math.random() < 0.25) fumo.polvere(V(io.x, io.y + 0.05, io.z), 1, 0.1, [0.62, 0.55, 0.45], 0.35); }
 function disegna() {
-  const vivo = alta && scena === mondo; if (vivo) rifletti();
-  ren.setRenderTarget(tA); ren.clear(); tA.texture.generateMipmaps = !vivo; ren.render(scena, cam);
-  if (vivo) { tA.texture.generateMipmaps = true; aria.stendi(ren, tA, cam); ren.setRenderTarget(tA); }
-  if (schegge.length) { ren.clearDepth(); ren.render(vetri, camV); }
-  if (stella.visible || scia.visible) { camD.fov = cam.fov; camD.updateProjectionMatrix(); ren.clearDepth(); ren.render(davanti, camD); }
+  const vivo = alta && scena === mondo, sopra = stella.visible || scia.visible, vetro = schegge.length > 0; if (vivo) rifletti();
+  ren.setRenderTarget(tS); ren.clear(); ren.render(scena, cam);
+  tA.texture.generateMipmaps = !sopra && !vetro; aria.stendi(ren, tS, tA, cam, vivo); ren.setRenderTarget(tA);
+  if (vetro) { tA.texture.generateMipmaps = !sopra; ren.clearDepth(); ren.render(vetri, camV); }
+  if (sopra) { tA.texture.generateMipmaps = true; camD.fov = cam.fov; camD.updateProjectionMatrix(); ren.clearDepth(); ren.render(davanti, camD); }
   ren.setRenderTarget(null); ren.render(pieno, camP);
 }
 function giro(ora) {
   const vero = (ora - prec) / 1000, dt = Math.min(0.05, vero); prec = ora; passo(dt, ora); disegna(); if (mani.attiva) mani.disegna($('specchio')); aggiornaHud();
-  if (vero < 0.5) lenti = lenti * 0.97 + vero * 0.03; if (lenti > 0.032 && orario > 4 && alta && dpr < 1.2) { grafica(false, true); lenti = 0.02; } else if (lenti > 0.032 && orario > 4 && dpr > 0.8) { dpr = Math.max(0.75, dpr * 0.82); lenti = 0.02; terra.prato.geometry.instanceCount = terra.prato.geometry.instanceCount * 0.8 | 0; misura(); }
+  if (vero < 0.5) lenti = lenti * 0.97 + vero * 0.03; if (lenti > 0.032 && orario > 4) alleggerisci();
+}
+/** Se il gioco rallenta: prima un po' di risoluzione, poi la grafica leggera, e solo alla fine si sfoca. */
+function alleggerisci() {
+  const giu = m => { dpr = Math.max(m, dpr * 0.85); misura(); }; const erba = terra.prato.geometry;
+  if (alta && dpr > 1.5) giu(1.5); else if (alta) grafica(false, true); else if (dpr > 1.2) { giu(1.2); erba.instanceCount = erba.instanceCount * 0.8 | 0; } else if (lenti > 0.045 && dpr > 0.85) giu(0.85); else return; lenti = 0.02;
 }
 
 /* ---------- comandi ---------- */
@@ -511,4 +515,4 @@ addEventListener('pagehide', () => mani.spegni());
 $('b-grafica').onclick = () => { grafica(!alta); lenti = 0; }; { let g = null; try { g = localStorage.getItem('sigillo-grafica'); } catch {} grafica(g !== 'leggera', true); }
 document.body.classList.add('pronto'); ren.setAnimationLoop(giro);
 // Per le prove automatiche
-self.prova = { disegna, COMBO, eroe, cam, cm, salta, titolo, leva, avvia, set eco(x) { eco = x && { m: x, t: orario }; }, finita, grafica, aria, specchio, sole, ren, apri, scegli, premi, P, um, gente, guarda, io, mani, ogg, stato, fossi, avanza(s, fps = 30) { ren.setAnimationLoop(null); const n = Math.round(s * fps); for (let i = 0; i < n; i++) passo(1 / fps, performance.now()); disegna(); aggiornaHud(); }, get modo() { return modo; }, get t() { return t; } };
+self.prova = { tA, tS, disegna, COMBO, eroe, cam, cm, salta, titolo, leva, avvia, set eco(x) { eco = x && { m: x, t: orario }; }, finita, grafica, aria, specchio, sole, ren, apri, scegli, premi, P, um, gente, guarda, io, mani, ogg, stato, fossi, avanza(s, fps = 30) { ren.setAnimationLoop(null); const n = Math.round(s * fps); for (let i = 0; i < n; i++) passo(1 / fps, performance.now()); disegna(); aggiornaHud(); }, get modo() { return modo; }, get t() { return t; } };

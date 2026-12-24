@@ -12,7 +12,7 @@ vec3 cieloR(vec3 d,float r){float k=smoothstep(-.03-r*.7,.05+r*.7,d.y+.04*sin(d.
 /** Rete di luce sul fondo dell'acqua. */
 export const CAUSTICA = `float caustica(vec2 p,float T){vec2 q=mod(p*2.1,6.2831853)-250.,i=q;float c=1.;for(int n=0;n<4;n++){float t=T*(1.-3.5/float(n+1));i=q+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));c+=1./length(vec2(q.x/(sin(i.x+t)/.005),q.y/(cos(i.y+t)/.005)));}c=1.17-pow(c/4.,1.4);return min(pow(abs(c),8.),1.6);}`;
 /** Piega la normale secondo un'altezza in metri calcolata al volo: crepe, venature e tegole prendono luce da sole. */
-const RILIEVO = `vec3 rilievo(vec3 p,vec3 N,float h){vec3 sx=dFdx(p),sy=dFdy(p),a=cross(sy,N),b=cross(N,sx);float d=dot(sx,a);vec3 g=sign(d)*(dFdx(h)*a+dFdy(h)*b);float gm=length(g),mx=abs(d)*.55;g*=min(1.,mx/max(gm,1e-9));return normalize(abs(d)*N-g);}`;
+const RILIEVO = `vec3 rilievo(vec3 p,vec3 N,float h){vec3 sx=dFdx(p),sy=dFdy(p),a=cross(sy,N),b=cross(N,sx);float d=dot(sx,a);vec3 g=sign(d)*(dFdx(h)*a+dFdy(h)*b);float gm=length(g),mx=abs(d)*.55;g*=min(1.,mx/max(gm,1e-9));vec3 r=abs(d)*N-g;return dot(r,r)>1e-18?normalize(r):N;}`;
 
 /**
  * Aggiunge le funzioni di luce a uno shader standard di three. Il colore deve aver definito in <color_fragment>:
@@ -23,7 +23,7 @@ export function illumina(s, { bordo = 1 } = {}) {
   s.fragmentShader = s.fragmentShader
     .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${CIELO_R}\n${RILIEVO}`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=ruv;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=met;')
-    .replace('#include <normal_fragment_maps>', 'float vic=1.-smoothstep(6.,34.,length(vViewPosition));if(vic>0.)normal=rilievo(-vViewPosition,normal,alt_*vic);')
+    .replace('#include <normal_fragment_maps>', 'float vic=1.-smoothstep(14.,60.,length(vViewPosition));if(vic>0.)normal=rilievo(-vViewPosition,normal,alt_*vic);')
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
     #if NUM_DIR_LIGHTS > 0
     {vec3 Lv=directLight.direction,Sc=directLight.color;float contro=saturate(dot(-geometryViewDir,Lv));
@@ -43,7 +43,7 @@ export function standard(colore, { ruv = 0.7, met = 0, pas = 0, trama = 0, ...o 
   m.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vL;uniform float uT;${RUMORE}`)
-      .replace('#include <color_fragment>', `float tr_=vn(vec2(vL.x+vL.z,vL.y)*170.)*.6+vn(vL.xy*23.+vL.z*9.)*.4;float alt_=tr_*${trama.toFixed(4)},ruv=${ruv.toFixed(2)},met=${met.toFixed(2)},pas=${pas.toFixed(2)},spes=.3,fondo=0.;diffuseColor.rgb*=.82+.36*tr_*step(.0001,${trama.toFixed(4)})+.18*step(${trama.toFixed(4)},.0001);`);
+      .replace('#include <color_fragment>', `float tr_=vn(vec2(vL.x+vL.z,vL.y)*60.)*.6+vn(vL.xy*23.+vL.z*9.)*.4;float alt_=tr_*${trama.toFixed(4)},ruv=${ruv.toFixed(2)},met=${met.toFixed(2)},pas=${pas.toFixed(2)},spes=.3,fondo=0.;diffuseColor.rgb*=.82+.36*tr_*step(.0001,${trama.toFixed(4)})+.18*step(${trama.toFixed(4)},.0001);`);
     illumina(s, { bordo: 1.6 });
   };
   m.customProgramCacheKey = () => ['std', ruv, met, pas, trama, !!o.flatShading].join(); return m;
@@ -77,15 +77,23 @@ export class Aria {
        if(D>75.){float y0=cam.y+d.y*75.,l2=min(D,420.)-75.,k=max(abs(d.y)*.11,1e-3);float m=uDens*.85*exp(-max(y0+1.,0.)*.11)*(d.y>0.?(1.-exp(-l2*k))/k:l2);float t=exp(-m);S+=T*(1.-t)*(amb+uSc*hg*1.7);T*=t;}}
       gl_FragColor=vec4(S*uNe,mix(1.,T,uNe)*ao);}`,
     }));
-    const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, uniforms: { tN: { value: this.t.texture }, uPx: u.uPx }, vertexShader: QUADRO,
-      fragmentShader: 'varying vec2 vU;uniform sampler2D tN;uniform vec2 uPx;void main(){vec4 c=vec4(0.);for(int i=0;i<9;i++)c+=texture2D(tN,vU+(vec2(i%3,i/3)-1.)*uPx*1.4);gl_FragColor=c/9.;}' });
+    // stesa a piena risoluzione: ogni pixel prende nebbia e ombre solo da vicini alla sua stessa distanza, così i bordi restano netti
+    const v = this.v = { tN: { value: this.t.texture }, tC: { value: null }, tD: u.tD, uPx: u.uPx, uK: { value: 0 }, uPI: u.uPI, uUn: { value: new THREE.Vector2() } };
+    const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: v, vertexShader: QUADRO,
+      fragmentShader: `varying vec2 vU;uniform sampler2D tN,tC,tD;uniform vec2 uPx,uUn;uniform float uK;uniform mat4 uPI;
+      float lon(vec2 u){float z=textureLod(tD,u,0.).r*2.-1.;return min(400.,-(uPI[2][2]*z+uPI[3][2])/(uPI[2][3]*z+uPI[3][3]));}
+      void main(){vec3 c=clamp(textureLod(tC,vU,0.).rgb,0.,48.);
+      vec3 lo=vec3(48.),hi=vec3(0.);for(int i=0;i<9;i++)if(i!=4){vec3 q=clamp(textureLod(tC,vU+(vec2(i%3,i/3)-1.)*uUn,0.).rgb,0.,48.);lo=min(lo,q);hi=max(hi,q);}c=clamp(c,lo*.92,hi*1.08); // via i pixel isolati, neri o accesi
+      if(uK>.5){float z=lon(vU),W=0.;vec4 s=vec4(0.);for(int i=0;i<9;i++){vec2 q=vU+(vec2(i%3,i/3)-1.)*uPx;float w=(exp(-abs(lon(q)-z)/(z*.03+.06))+1e-4);s+=textureLod(tN,q,0.)*w;W+=w;}s/=W;c=c*s.a+s.rgb;}
+      gl_FragColor=vec4(c,1.);}` });
     this.b = quadro(m);
   }
-  misura(w, h) { const a = Math.max(2, Math.round(w * this.k)), b = Math.max(2, Math.round(h * this.k)); this.t.setSize(a, b); this.u.uPx.value.set(1 / a, 1 / b); }
-  stendi(ren, tA, cam) {
-    if (!this.sole.shadow.map) return; const u = this.u; u.tD.value = tA.depthTexture; u.tS.value = this.sole.shadow.map.depthTexture;
-    u.uPI.value.copy(cam.projectionMatrixInverse); u.uP.value.copy(cam.projectionMatrix); u.uVM.value.copy(cam.matrixWorld);
-    ren.setRenderTarget(this.t); ren.render(this.a, camQ); ren.setRenderTarget(tA); ren.render(this.b, camQ);
+  misura(w, h) { const a = Math.max(2, Math.round(w * this.k)), b = Math.max(2, Math.round(h * this.k)); this.t.setSize(a, b); this.v.uUn.value.set(1 / w, 1 / h); this.u.uPx.value.set(1 / a, 1 / b); }
+  /** da: scena appena disegnata (con profondità) → a: immagine pulita, con nebbia e ombre se attiva. */
+  stendi(ren, da, a, cam, attiva) {
+    const u = this.u, v = this.v; attiva = attiva && !!this.sole.shadow.map; v.uK.value = attiva ? 1 : 0; v.tC.value = da.texture; u.tD.value = da.depthTexture;
+    if (attiva) { u.tS.value = this.sole.shadow.map.depthTexture; u.uPI.value.copy(cam.projectionMatrixInverse); u.uP.value.copy(cam.projectionMatrix); u.uVM.value.copy(cam.matrixWorld); ren.setRenderTarget(this.t); ren.render(this.a, camQ); }
+    ren.setRenderTarget(a); ren.render(this.b, camQ);
   }
 }
 

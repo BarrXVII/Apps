@@ -6,20 +6,31 @@ import { Mano } from './eroe.js';
 import { posa } from './mani.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - 0.5, cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 
-/** Saette: strisce spezzate rivolte alla camera. */
+/** Saette e raggi low poly: un'asta spezzata a quattro facce, appuntita, con un alone morbido intorno. */
 export class Saette {
   constructor(scene, cam) {
-    this.cam = cam; this.s = Array.from({ length: 16 }, () => { const N = 26, g = new THREE.BufferGeometry(), ix = [], uv = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3)); for (let i = 0; i < N; i++) { uv.push(i / N, -1, i / N, 1); if (i < N - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); } g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
-      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 }, uC: { value: new THREE.Color() } }, vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 vU;uniform float uK;uniform vec3 uC;void main(){float y=abs(vU.y);gl_FragColor=vec4((vec3(3.)*smoothstep(.16,.05,y)+uC*pow(1.-y,2.6)*1.6)*uK,1.);}' })); m.frustumCulled = false; m.visible = false; m.renderOrder = 7; scene.add(m); return { m, N, vita: 0 }; }); this.i = 0;
+    const N = 13, vs = 'attribute vec3 aO;varying vec3 vP;varying vec2 vU;uniform float uK;void main(){vU=uv;vec4 p=viewMatrix*vec4(position+aO*uK,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}';
+    this.cam = cam; this.N = N; this.i = 0; this.s = Array.from({ length: 18 }, () => {
+      const geo = (lati, chiuso) => { const g = new THREE.BufferGeometry(), ix = [], uv = []; for (let i = 0; i < N; i++) for (let k = 0; k < lati; k++) uv.push(i / (N - 1), k * 2 - 1); for (let i = 0; i < N - 1; i++) for (let k = 0; k < (chiuso ? lati : 1); k++) { const a = i * lati + k, b = i * lati + (k + 1) % lati; ix.push(a, b, a + lati, a + lati, b, b + lati); } for (const n of ['position', 'aO']) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(N * lati * 3), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g; };
+      const u = { uK: { value: 0 }, uC: { value: new THREE.Color() } }, mesh = (g, o) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: u, vertexShader: vs, ...o })); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
+      const asta = mesh(geo(4, true), { fragmentShader: 'varying vec3 vP;uniform vec3 uC;void main(){vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));if(n.z<0.)n=-n;float l=clamp(.45+.4*n.y-.45*n.x,0.,1.)*smoothstep(.05,.35,n.z);gl_FragColor=vec4(mix(uC*.75,uC*.55+vec3(1.7),l*l),1.);}' });
+      const alone = mesh(geo(2, false), { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fragmentShader: 'varying vec2 vU;uniform float uK;uniform vec3 uC;void main(){float y=1.-abs(vU.y);gl_FragColor=vec4(uC*y*y*y*.75*uK*smoothstep(0.,.08,vU.x)*smoothstep(1.,.92,vU.x),1.);}' }); alone.renderOrder = 7;
+      return { asta, alone, u, vita: 0 }; });
   }
   lancia(a, b, w = 0.5, vita = 0.3, c = [0.3, 0.75, 2], rami = 2, sp = 0.13) {
-    const s = this.s[this.i = (this.i + 1) % 16], p = [], d = b.clone().sub(a), l = d.length(), u = V(0, 0, 0), k = V(0, 0, 0);
-    for (let i = 0; i < s.N; i++) { const t = i / (s.N - 1), f = l * sp * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.03)) * 0.55; p.push(a.clone().addScaledVector(d, t).add(V(R() * f, R() * f * 0.5, R() * f))); }
-    const q = s.m.geometry.attributes.position; p.forEach((o, i) => { u.copy(p[Math.min(s.N - 1, i + 1)]).sub(p[Math.max(0, i - 1)]); k.copy(this.cam.position).sub(o).cross(u).normalize().multiplyScalar(w * (1 - i / s.N * 0.35)); q.setXYZ(i * 2, o.x + k.x, o.y + k.y, o.z + k.z); q.setXYZ(i * 2 + 1, o.x - k.x, o.y - k.y, o.z - k.z); }); q.needsUpdate = true;
-    s.vita = s.tot = vita; s.m.visible = true; s.m.material.uniforms.uC.value.setRGB(...c);
-    for (let i = 0; i < rami; i++) { const o = p[5 + Math.random() * (s.N - 12) | 0]; this.lancia(o, o.clone().add(V(R() * l * 0.5, -Math.random() * l * 0.28, R() * l * 0.5)), w * 0.45, vita * 0.8, c, 0, 0.2); }
+    const N = this.N, s = this.s[this.i = (this.i + 1) % this.s.length], p = [], l = a.distanceTo(b), d = b.clone().sub(a), u = V(0, 0, 0), k = V(0, 0, 0), h = V(0, 0, 0);
+    for (let i = 0; i < N; i++) { const t = i / (N - 1), f = l * sp * Math.sin(Math.PI * t) * 0.8; p.push(a.clone().addScaledVector(d, t).add(V(R() * f, R() * f * 0.5, R() * f))); }
+    const A = s.asta.geometry.attributes, B = s.alone.geometry.attributes;
+    p.forEach((o, i) => { const t = i / (N - 1), punta = Math.min(1, t * 5, (1 - t) * 9), r = w * 0.3 * punta * (0.75 + Math.random() * 0.5);
+      u.copy(p[Math.min(N - 1, i + 1)]).sub(p[Math.max(0, i - 1)]).normalize(); k.copy(this.cam.position).sub(o).cross(u); if (k.lengthSq() < 1e-8) k.set(1, 0, 0); k.normalize(); h.crossVectors(u, k);
+      for (let q = 0; q < 4; q++) { const n = q * Math.PI / 2 + 0.5, x = Math.cos(n) * r, y = Math.sin(n) * r, j = i * 4 + q; A.position.setXYZ(j, o.x, o.y, o.z); A.aO.setXYZ(j, k.x * x + h.x * y, k.y * x + h.y * y, k.z * x + h.z * y); }
+      for (const q of [0, 1]) { const x = (q * 2 - 1) * w * 1.15, j = i * 2 + q; B.position.setXYZ(j, o.x, o.y, o.z); B.aO.setXYZ(j, k.x * x, k.y * x, k.z * x); } });
+    for (const g of [A, B]) g.position.needsUpdate = g.aO.needsUpdate = true;
+    s.vita = s.tot = vita; s.asta.visible = s.alone.visible = true; s.u.uC.value.setRGB(...c); s.u.uK.value = 1;
+    for (let i = 0; i < rami; i++) { const o = p[2 + Math.random() * (N - 6) | 0]; this.lancia(o, o.clone().add(V(R() * l * 0.5, -Math.random() * l * 0.28, R() * l * 0.5)), w * 0.55, vita * 0.8, c, 0, 0.2); }
   }
-  passo(dt) { for (const s of this.s) if (s.vita > 0) { s.vita -= dt; const k = Math.max(0, s.vita / s.tot); s.m.material.uniforms.uK.value = k * (0.65 + 0.35 * Math.sin(s.vita * 90)); s.m.visible = s.vita > 0; } }
+  /** Si assottigliano fino a sparire, invece di sbiadire. */
+  passo(dt) { for (const s of this.s) if (s.vita > 0) { s.vita -= dt; const k = Math.max(0, s.vita / s.tot); s.u.uK.value = Math.min(1, k * 1.8) * (0.85 + 0.15 * Math.sin(s.vita * 70)); s.asta.visible = s.alone.visible = s.vita > 0; } }
 }
 
 export function creaPoteri(X) {
