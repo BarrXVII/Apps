@@ -54,3 +54,32 @@ Certo... dopo questo video.
 Cosa succede dentro una pistola quando premi il grilletto? 💥 Te lo spiega il Professor Lampo! 💡
 Salva il reel e dimmi: cosa ti spiego nel prossimo?
 #comefunziona #rubberhose #cartoon #animazione #fisica #curiosità
+
+## slitta.mp4 (24 dicembre, sera)
+Come fa Babbo Natale a consegnare tutto in una notte? 🎅
+
+Primo trucco: i fusi orari. Volando verso ovest, la sua notte dura 31 ore. 🌍
+Poi i conti: 200 milioni di case sono quasi 2.000 al secondo. 🏠💨
+A quella velocità l'aria diventa rovente... ed ecco spiegato il naso rosso della renna. 🦌
+
+La fisica dice: impossibile. Lui dice: già fatto! 🎁
+
+👇 Stasera cosa gli lasci: latte e biscotti o qualcosa di più forte?
+
+Buon Natale dal Professor Lampo 🎩
+
+#babbonatale #vigiliadinatale #natale #comefunziona #curiosità
+
+## abbiocco.mp4 (25 dicembre, dopo pranzo)
+Antipasti, lasagne, arrosto. E la nonna: "Hai mangiato poco!" 👵
+
+Poi arriva lui: l'abbiocco. 😴 Il corpo passa in modalità digestione, gli zuccheri possono frenare le cellule che ci tengono svegli, e il vino e il calo del primo pomeriggio fanno il resto. 🍷
+
+Il rimedio? Una bella passeggiata. 🚶
+Dopo il panettone, però.
+
+👇 Tagga chi è già sul divano.
+
+Buon Natale dal Professor Lampo 🎩
+
+#abbiocco #pranzodinatale #natale #comefunziona #nonna
