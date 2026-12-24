@@ -3,21 +3,25 @@
 import { FilesetResolver, HandLandmarker } from '../lib/vision.js';
 
 export const OSSA = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+const SINISTRA = 'Left'; // con l'immagine non specchiata il nome dato da MediaPipe è quello vero (controllato su una mano vera)
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** Che segno fa la mano? punta, pizzico, due, palmo, pugno oppure null. */
+/** Che segno fa la mano? Pugno, punta e null non lanciano mai niente. */
 export function leggi(p, prima) {
-  const S = dist(p[0], p[9]) || 1e-3;
-  const su = [8, 12, 16, 20].map(t => dist(p[t], p[0]) > dist(p[t - 2], p[0]) * 1.08 && dist(p[t], p[t - 3]) > S * 0.62);
-  const giu = [8, 12, 16, 20].map(t => dist(p[t], p[0]) < S * 1.22);
-  const pz = dist(p[4], p[8]) / S;
-  if (su[0] && su[1] && !su[2] && !su[3] && dist(p[8], p[12]) < S * 0.55 && pz > 0.5) return 'due';
+  const S = dist(p[0], p[9]) || 1e-3, D = (a, b) => dist(p[a], p[b]) / S;
+  const su = [8, 12, 16, 20].map(t => dist(p[t], p[0]) > dist(p[t - 2], p[0]) * 1.08 && dist(p[t], p[t - 3]) > S * (t === 20 ? 0.52 : 0.62));
+  const giu = [8, 12, 16, 20].map(t => dist(p[t], p[0]) < S * 1.22), pz = D(4, 8), n = su.filter(Boolean).length;
+  const fuori = D(4, 6) > 0.62 && D(4, 17) > 0.95; // pollice staccato dalle altre dita
+  if (su[0] && su[1] && !su[2] && !su[3] && D(8, 12) < 0.55 && pz > 0.5) return 'due';
   if (su[0] && !su[1] && !su[2] && su[3]) return 'corna';
   if (su[0] && su[1] && su[2] && !su[3] && pz > 0.5) return 'tre';
-  if (pz < (prima === 'pizzico' ? 0.48 : 0.3) && (prima === 'pizzico' || dist(p[8], p[0]) > S * 1.12)) return 'pizzico';
-  if (su.every(Boolean) && pz > 0.55) return 'palmo';
+  if (n === 4 && D(4, 17) < 0.78 && pz > 0.55) return 'quattro';
+  if (n === 4 && D(4, 17) > 0.92 && pz > 0.55) return 'palmo';
+  if (!su[0] && !su[1] && !su[2] && su[3]) return fuori ? 'telefono' : 'mignolo';
+  if (pz < (prima === 'pizzico' ? 0.48 : 0.3) && (prima === 'pizzico' || D(8, 0) > 1.12)) return 'pizzico';
+  if (n === 1 && su[0]) return D(4, 6) > 0.69 && D(4, 17) > 1.16 ? 'elle' : 'punta';
+  if (n === 0 && D(4, 17) > 1.02 && D(4, 0) > 1.27 && giu[1] && giu[2] && giu[3]) return 'pollice';
   if (giu.every(Boolean)) return 'pugno';
-  if (su[0] && !su[2] && !su[3]) return 'punta';
   return null;
 }
 
@@ -25,22 +29,26 @@ export function leggi(p, prima) {
 export function posa(nome) {
   const P = new Array(21); P[0] = [0, 0, 0];
   const base = [[-0.026, 0.088, 0], [-0.004, 0.092, 0.003], [0.017, 0.086, 0.001], [0.036, 0.074, -0.004]], L = [[0.042, 0.026, 0.021], [0.046, 0.029, 0.022], [0.042, 0.027, 0.022], [0.033, 0.021, 0.02]];
-  const C = { punta: [0.08, 1.5, 1.6, 1.6], due: [0.05, 0.08, 1.6, 1.65], corna: [0.08, 1.6, 1.6, 0.08], tre: [0.06, 0.05, 0.08, 1.65], palmo: [0.05, 0.03, 0.05, 0.08], pugno: [1.6, 1.65, 1.65, 1.6], pizzico: [0.78, 0.95, 1.1, 1.2] }[nome];
-  const ap = { palmo: 0.13, due: 0.0, tre: 0.1, corna: 0.09 }[nome] ?? 0.04;
+  const C = { punta: [0.08, 1.5, 1.6, 1.6], due: [0.05, 0.08, 1.6, 1.65], corna: [0.08, 1.6, 1.6, 0.08], tre: [0.06, 0.05, 0.08, 1.65], palmo: [0.05, 0.03, 0.05, 0.08], pugno: [1.6, 1.65, 1.65, 1.6], pizzico: [0.78, 0.95, 1.1, 1.2], elle: [0.05, 1.55, 1.6, 1.6], mignolo: [1.6, 1.65, 1.6, 0.06], telefono: [1.6, 1.65, 1.6, 0.06], pollice: [1.6, 1.65, 1.65, 1.6], quattro: [0.05, 0.04, 0.05, 0.07], riposo: [0.3, 0.36, 0.42, 0.48] }[nome];
+  const ap = { palmo: 0.13, quattro: 0.07, telefono: 0.12, due: 0.0, tre: 0.1, corna: 0.09 }[nome] ?? 0.04;
   for (let f = 0; f < 4; f++) {
     let q = base[f], a = 0; P[5 + f * 4] = q; const s = (f - 1.4) * ap + (nome === 'due' ? [0.07, -0.05, 0, 0][f] : 0);
     for (let k = 0; k < 3; k++) { a += C[f] * (k ? 0.95 : 0.85); q = [q[0] + Math.sin(s) * L[f][k] * Math.cos(a), q[1] + Math.cos(a) * L[f][k], q[2] - Math.sin(a) * L[f][k]]; P[6 + f * 4 + k] = q; }
   }
   P[1] = [-0.024, 0.022, -0.008]; P[2] = [-0.045, 0.045, -0.014];
-  if (nome === 'palmo') { P[3] = [-0.066, 0.066, -0.014]; P[4] = [-0.085, 0.084, -0.012]; }
+  if (nome === 'palmo' || nome === 'elle') { P[3] = [-0.066, 0.066, -0.014]; P[4] = [-0.085, 0.084, -0.012]; }
   else if (nome === 'pizzico') { const t = P[8]; P[3] = [t[0] - 0.02, t[1] - 0.034, t[2] + 0.004]; P[4] = [t[0] - 0.004, t[1] - 0.009, t[2] + 0.004]; }
   else if (nome === 'punta') { P[3] = [-0.055, 0.075, -0.03]; P[4] = [-0.045, 0.1, -0.045]; }
+  else if (nome === 'telefono') { P[3] = [-0.07, 0.066, -0.012]; P[4] = [-0.098, 0.078, -0.01]; }
+  else if (nome === 'pollice') { P[3] = [-0.056, 0.085, -0.014]; P[4] = [-0.06, 0.122, -0.012]; }
+  else if (nome === 'riposo') { P[3] = [-0.054, 0.074, -0.03]; P[4] = [-0.05, 0.1, -0.04]; }
+  else if (nome === 'quattro') { P[3] = [-0.024, 0.062, -0.03]; P[4] = [0.006, 0.066, -0.032]; }
   else { P[3] = [-0.03, 0.066, -0.045]; P[4] = [-0.004, 0.074, -0.056]; }
   return P;
 }
 
 export class Mani {
-  constructor() { this.vis = false; this.punto = { x: 0, y: 0 }; this.p = posa('punta'); this.segno = null; this.grezzo = null; this.da = 0; this.persa = 1e9; this.attiva = false; this.finto = null; this.serve = true; }
+  constructor() { this.vis = false; this.punto = { x: 0, y: 0 }; this.p = posa('punta'); this.segno = null; this.grezzo = null; this.da = 0; this.persa = 1e9; this.attiva = false; this.finto = null; this.serve = true; this.sinistra = false; this.fermezza = 0; this.vistaDa = 0; }
 
   async accendi(avviso) {
     const f = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
@@ -75,7 +83,9 @@ export class Mani {
       this.ultimo = v.currentTime;
       const r = this.lm.detectForVideo(v, ora);
       if (r.landmarks.length) {
-        const im = r.landmarks[0], w = r.worldLandmarks[0], o = w[0];
+        const im = r.landmarks[0], w = r.worldLandmarks[0], o = w[0], pv = this.im?.[0];
+        if (this.persa > 300 || !this.vis) this.vistaDa = ora; // quando la mano è entrata nell'inquadratura
+        { const m = pv ? Math.hypot(im[0].x - pv.x, im[0].y - pv.y) : 0.1; this.fermezza += (m - this.fermezza) * 0.4; const sx = r.handedness?.[0]?.[0]?.categoryName; if (sx) this.sinistra = sx === SINISTRA; }
         this.im = im;
         const q = w.map(a => [-(a.x - o.x), -(a.y - o.y), a.z - o.z]), nuova = this.persa > 300, ks = nuova ? 1 : 0.55;
         this.p = this.p.map((a, i) => a.map((x, j) => x + (q[i][j] - x) * ks));
