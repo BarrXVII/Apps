@@ -1,7 +1,7 @@
-"""Libreria sonora dei reel di Valvola: voce, musica da pianola, effetti, tempi e mix."""
-import json, os, wave
+"""Libreria sonora dei reel di Valvola: voce, musica, effetti, tempi e mix. Uso: python suono.py episodio...."""
+import json, os, re, wave, unicodedata, importlib.util
 import numpy as np
-from scipy.signal import butter, sosfilt, resample_poly
+from scipy.signal import butter, sosfilt, resample_poly, fftconvolve
 SR=44100; rng=np.random.default_rng(7)
 def T(d): return np.arange(int(d*SR))/SR
 def f(m): return 440*2**((m-69)/12)
@@ -56,56 +56,92 @@ def gulp():
 def zap(d=.5):
     t=T(d); return np.sign(np.sin(2*np.pi*95*t))*np.abs(bp(rng.normal(size=len(t)),900,8000))*np.exp(-t*5)
 IV={'M':(0,4,7,12),'7':(0,4,7,10),'m':(0,3,7,12)}
-# swing in minore, originale del canale
-SWING_ACCORDI=[(45,'m'),(45,'m'),(50,'m'),(45,'m'),(52,'7'),(45,'m'),(47,'7'),(52,'7'),(45,'m'),(43,'7'),(48,'M'),(41,'M'),(50,'m'),(45,'m'),(52,'7'),(45,'m')]
-SWING=[[(69,1),(72,1),(76,2),(75,1),(76,3)],[(72,1),(71,1),(69,2),(64,4)],[(74,1),(77,1),(81,2),(80,1),(81,3)],[(79,1),(76,1),(72,2),(69,4)],
-[(68,1),(71,1),(74,1),(76,1),(80,2),(76,2)],[(81,2),(76,1),(72,1),(69,4)],[(75,1),(78,1),(81,2),(78,1),(75,3)],[(76,2),(74,1),(71,1),(68,4)],
-[(81,1),(81,1),(84,2),(81,1),(76,3)],[(79,1),(79,1),(83,2),(77,1),(74,3)],[(76,1),(79,1),(84,2),(83,1),(84,3)],[(81,1),(77,1),(72,2),(69,4)],
-[(74,2),(77,1),(81,1),(86,2),(81,2)],[(84,1),(81,1),(76,2),(72,4)],[(71,1),(74,1),(80,1),(83,1),(86,2),(80,2)],[(81,2),(76,1),(75,1),(69,4)]]
+# tre umori, tutti originali: accordi (basso,tipo) e melodia [(nota,ottavi)] per battuta
+UMORI={
+'sornione':dict(acc=[(48,'M'),(45,'7'),(50,'m'),(43,'7'),(48,'M'),(48,'7'),(41,'M'),(43,'7')],
+ mel=[[(None,2),(76,1),(74,1),(72,2),(67,2)],[(69,3),(70,1),(73,4)],[(None,1),(74,1),(77,1),(76,1),(74,2),(69,2)],[(71,3),(74,1),(77,4)],[(None,2),(76,1),(74,1),(72,1),(74,1),(76,2)],[(79,3),(76,1),(70,4)],[(None,1),(72,1),(77,2),(76,1),(72,3)],[(74,2),(71,2),(67,4)]],voce='clar'),
+'notte':dict(acc=[(45,'m'),(43,'7'),(41,'M'),(40,'7'),(45,'m'),(50,'m'),(47,'7'),(40,'7')],
+ mel=[[(76,4),(None,2),(72,2)],[(74,3),(71,1),(67,4)],[(None,2),(69,2),(72,2),(77,2)],[(76,3),(74,1),(68,4)],[(None,2),(81,2),(80,1),(81,1),(76,2)],[(77,3),(76,1),(74,4)],[(None,1),(75,1),(78,2),(81,2),(78,2)],[(76,2),(74,2),(71,4)]],voce='vibra'),
+'sfida':dict(acc=[(45,'m'),(45,'m'),(50,'m'),(52,'7'),(45,'m'),(43,'7'),(41,'M'),(52,'7')],
+ mel=[[(69,1),(69,1),(76,2),(75,1),(76,3)],[(None,1),(72,1),(71,1),(69,1),(64,4)],[(74,1),(74,1),(81,2),(80,1),(81,3)],[(None,2),(80,1),(76,1),(74,1),(71,3)],[(81,2),(76,1),(72,1),(69,4)],[(None,1),(79,1),(77,1),(74,1),(71,4)],[(72,1),(77,1),(81,2),(79,1),(77,3)],[(76,2),(74,1),(71,1),(68,4)]],voce='clar')}
 VOLUME=.62
-def episodio(cart,LINES,ev_fn,fx_fn,chords,mel,BPM=156,PITCH=1,campanelli=False):
-    """chords: [(basso,tipo)] e mel: [[(nota,ottavi)]] per battuta; ev_fn(ls,scenes)->eventi; fx_fn(put,ls,ev,scenes)."""
-    V=[]
-    for i in range(len(LINES)):
-        with wave.open(f'{cart}/voce/{i:02d}.wav') as w: sr=w.getframerate(); a=np.frombuffer(w.readframes(w.getnframes()),'<i2')/32768
-        a=resample_poly(a,int(SR/PITCH/50)*50,sr); nz=np.where(np.abs(a)>.012)[0]; a=a[max(0,nz[0]-400):nz[-1]+1500]; V.append(a/np.abs(a).max())
-    t=.7; L=[]
-    for (s,cap,say,gap),v in zip(LINES,V):
-        d=len(v)/SR
-        if L and L[-1]['s']!=s: t+=.12
-        L.append(dict(s=s,cap=cap,a=round(t,3),b=round(t+d,3))); t+=d+gap
-    END=t+3.; ns=max(l['s'] for l in L)+1; ls=lambda s:[l for l in L if l['s']==s]
-    scenes=[0 if s==0 else ls(s)[0]['a']-.12 for s in range(ns)]; ev=ev_fn(ls,scenes); ev['fine']=L[-1]['b']+.75
-    N=int(END*SR)+SR; music=np.zeros(N); sfx=np.zeros(N); b=60/BPM; eighth=lambda i:(i//2)*b+(i%2)*b*.62
-    for bar in range(int(ev['fine']/(4*b))):
-        r,q=chords[bar%len(chords)]; t0=bar*4*b
-        for bt in range(4):
-            tt=t0+bt*b
-            if bt%2==0: add(music,tuba((r if bt==0 else r-5)-12),tt,.7)
-            else:
-                for k in IV[q]: add(music,piano(r+12+k,.13),tt,.3)
-            add(music,brush(.12 if bt%2 else .07),tt,.22); add(music,brush(.05),tt+b*.62,.15)
-            if campanelli: add(music,bells(),tt,.75); add(music,bells(.08),tt+b*.62,.4)
-        i=0; rep=bar//len(chords)
-        for m,d in mel[bar%len(mel)]:
-            du=(eighth(i+d)-eighth(i))*.92
-            if (bar//8)%2==0: add(music,piano(m,du),t0+eighth(i),.75); add(music,piano(m+12,du*.8),t0+eighth(i),.3)
-            else: add(music,clar(m,du),t0+eighth(i),.5); add(music,piano(m+12,.1),t0+eighth(i),.25)
-            i+=d
-    for k,m in enumerate([76,74,72,71]): add(music,piano(m,.12),ev['fine']+k*b*.5,.8)
-    for m in (33,45,57,60,64,69,81): add(music,piano(m,1.6),ev['fine']+2.2*b,.7)
-    if campanelli:
-      for k in range(10): add(music,bells(.2),ev['fine']+2.2*b+k*.075,.9)
-    for s in range(1,ns): add(sfx,whoosh(.45),scenes[s]-.2,.45)
-    fx_fn(lambda x,t0,g=1.:add(sfx,x,t0,g),ls,ev,scenes)
-    music/=np.abs(music).max(); music=bp(music,130,7500)*1.1; voice=np.zeros(N)
-    for l,v in zip(L,V): add(voice,v,l['a'],.9)
-    voice=bp(voice,70,7500,1); voice=voice+.55*bp(voice,90,260); voice=np.tanh(voice*1.9); voice*=.9/np.abs(voice).max()
-    env=np.convolve(np.abs(voice),np.ones(6000)/6000,'same'); duck=1-.62*np.minimum(1,env/.06)
-    crk=bp((rng.random(N)>.99985)*rng.normal(size=N),900,7000)*1.2+bp(rng.normal(size=N),400,6000)*.006
-    mix=(music*.42*duck+sfx*.42*(.6+.4*duck)+voice*.95+crk*.35)[:int(END*SR)]
-    mix[-int(.5*SR):]*=np.linspace(1,0,int(.5*SR)); mix=np.tanh(mix*1.15); mix*=VOLUME/np.abs(mix).max()
-    with wave.open(cart+'/audio.wav','wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix*32767).astype('<i2').tobytes())
-    talk=[round(float(min(1,np.abs(voice[int(n/30*SR):int(n/30*SR)+1470]).mean()/.22)),2) for n in range(int(END*30))]
-    json.dump(dict(end=END,fps=30,bpm=BPM,lines=L,scenes=scenes,ev=ev,talk=talk),open(cart+'/timeline.json','w'),ensure_ascii=False)
-    print('durata',round(END,1),{k:round(v,1) for k,v in ev.items()})
+def contrabbasso(m,d=.5):
+    t=T(d); y=sum(np.sin(2*np.pi*f(m)*k*t*(1+.0006*k))*np.exp(-t*(3.5+k*1.6))/k**1.1 for k in range(1,8))
+    return (y+rng.normal(size=len(t))*np.exp(-t*160)*.25)*np.minimum(1,t/.004)*np.minimum(1,(d-t)/.04)*.6
+def vibra(m,d):
+    t=T(d+.7); return (np.sin(2*np.pi*f(m)*t)+.25*np.sin(2*np.pi*f(m)*4*t)*np.exp(-t*9))*np.exp(-t*2.2)*(1+.25*np.sin(2*np.pi*5.2*t))*np.minimum(1,t/.004)*.42
+def stanza(x,lung=.45,scuro=3800):
+    n=int(lung*SR); ir=np.random.default_rng(3).normal(size=n)*np.exp(-np.arange(n)/SR*(6.9/lung)); ir=bp(ir,250,scuro); ir/=np.sqrt((ir**2).sum())
+    return fftconvolve(x,ir)[:len(x)]
+def goccia_s(fr=900):
+    t=T(.12); return np.sin(2*np.pi*np.cumsum(fr*(1+t*9))/SR)*np.exp(-t*38)*.8
+def passo(): return bp(rng.normal(size=int(.07*SR)),200,1800)*np.exp(-T(.07)*60)*1.6
+def carta(d=.25):
+    t=T(d); return bp(rng.normal(size=len(t)),1800,9000)*(.4+.6*np.abs(np.sin(t*70)))*np.sin(np.pi*t/d)*.9
+def gong(d=1.6):
+    t=T(d); return sum(np.sin(2*np.pi*q*t)*np.exp(-t*(2.5+i)) for i,q in enumerate((523,1310,2090,2870)))*.4
+def miao(d=.5,f0=620):
+    t=T(d); u=t/d; fr=f0*(1+.55*np.sin(np.pi*u**.7)); ph=2*np.pi*np.cumsum(fr)/SR; y=sum(np.sin(k*ph)/k**(1+1.1*u) for k in range(1,9)); return bp(y,500,3800)*np.sin(np.pi*u)**.7*.45
+def squillo(d=.8):
+    t=T(d); return (np.sin(2*np.pi*425*t)+.4*np.sin(2*np.pi*850*t))*np.minimum(1,t/.01)*np.minimum(1,(d-t)/.02)*.35
+def musica(umore,BPM,fine,N,silenzi):
+    """Suonata 'a mano': tempi e forza un po' irregolari, si ferma sulle battute."""
+    U=UMORI[umore]; r=np.random.default_rng(11); m=np.zeros(N); b=60/BPM; sw=lambda i:(i//2)*b+(i%2)*b*.64
+    h=lambda s=.007:r.normal()*s
+    for bar in range(int(fine/(4*b))+1):
+        t0=bar*4*b+.12; ro,q=U['acc'][bar%8]; nx=U['acc'][(bar+1)%8][0]; I=IV[q]
+        for bt,n in enumerate([ro,ro+I[1],ro+I[2],nx+(1 if nx<ro else -1)]):
+            if t0+bt*b<fine-.05: add(m,contrabbasso(n-12,b*.95),t0+bt*b+h(),.85+h(.08))
+        for bt in (1,3):
+            if r.random()<.85:
+                for k in I[1:]: add(m,piano(ro+12+k,.11 if umore!='notte' else .4),t0+bt*b+h()+(b*.64 if r.random()<.25 else 0),.17+h(.03))
+        for bt in range(4): add(m,brush(.1 if bt%2 else .06),t0+bt*b+h(.004),.16+h(.03)); add(m,brush(.05),t0+bt*b+b*.64+h(.004),.07)
+        if (bar//8)%3!=1 or bar%8>3:
+            i=0
+            for n,d in U['mel'][bar%8]:
+                if n and t0+sw(i)<fine-.1:
+                    du=(sw(i+d)-sw(i))*.9; g=.42+h(.05)
+                    if U['voce']=='vibra': add(m,vibra(n,du),t0+sw(i)+h(.012),g)
+                    else: add(m,clar(n,du),t0+sw(i)+h(.012),g*.8); add(m,piano(n,du*.7),t0+sw(i)+h(.01),g*.35)
+                i+=d
+    env=np.ones(N)
+    for a,z in silenzi: i,j=int(a*SR),int(z*SR); env[i:j]=0
+    m[int(fine*SR):]=0; m*=np.convolve(env,np.ones(1500)/1500,'same')
+    for k,n in enumerate((67,64,60)): add(m,piano(n,.15),fine+k*b*.5,.5)
+    for n in (36,48,60,64,67,72) if umore=='sornione' else (33,45,57,60,64,69): add(m,piano(n,1.6),fine+1.8*b,.5)
+    add(m,contrabbasso(36 if umore=='sornione' else 33,1.4),fine+1.8*b,.9)
+    m=bp(m,60,7000,1); return m/np.abs(m).max()
+def episodio(nome):
+    R=os.path.dirname(os.path.abspath(__file__)); H=f'{R}/episodi/{nome}'
+    def mod(k): sp=importlib.util.spec_from_file_location(k,f'{H}/{k}.py'); M=importlib.util.module_from_spec(sp); sp.loader.exec_module(M); return M
+    C,F=mod('copione'),mod('suoni'); TT=json.load(open(H+'/tempi.json')); t=.3; words=[]; V=[]; scenes=[]; fb=0
+    for i,P in enumerate(TT):
+        with wave.open(f'{H}/voce/{i}.wav') as w: sr=w.getframerate(); a=np.frombuffer(w.readframes(w.getnframes()),'<i2')/32768
+        a=resample_poly(a,147,80); e=np.convolve(np.abs(a),np.ones(900)/900,'same'); vivo=e>.012; nz=np.where(vivo)[0]
+        # accorcia le pause troppo lunghe: sono le "parti lente" della voce
+        tieni=np.ones(len(a),bool); tieni[:max(0,nz[0]-500)]=False; tieni[nz[-1]+3000:]=False; k=nz[0]; mx=int(getattr(C,'PAUSA',.38)*SR)
+        g=np.where(np.diff(nz)>mx)[0]
+        for q in g: tieni[nz[q]+mx//2:nz[q+1]-mx//2]=False
+        mappa=np.cumsum(tieni)/SR; a=a[tieni]; a=a/np.abs(a).max(); f2=lambda x:float(mappa[min(len(mappa)-1,int(x*SR))])
+        scenes.append(0 if i==0 else round(t-.1,3)); V.append((t,a))
+        for p in P: words.append(dict(s=i,f=fb+p['f'],w=p['w'],hot=p['hot'],a=round(t+f2(p['a']),3),b=round(t+f2(p['b']),3)))
+        fb+=P[-1]['f']+1; t+=len(a)/SR+(C.STACCO.get(i,.16) if hasattr(C,'STACCO') else .16)
+    fine=t+.45; END=fine+2.3; N=int(END*SR)+SR
+    n1=lambda s:re.sub(r'[^a-z0-9 ]','',unicodedata.normalize('NFD',s.lower()).encode('ascii','ignore').decode())
+    def w(s,p,n=0,fin=False): return [q for q in words if q['s']==s and n1(p) in n1(q['w'])][n]['b' if fin else 'a']
+    mu=musica(C.MUSICA['umore'],C.MUSICA['BPM'],fine,N,F.silenzi(w,scenes)); sfx=np.zeros(N)
+    F.fx(lambda x,t0,g=1.:add(sfx,x,t0,g),w,scenes)
+    voce=np.zeros(N)
+    for t0,a in V: add(voce,a,t0,.9)
+    voce=bp(voce,75,9500,1); voce=voce+.3*bp(voce,100,240); voce=np.tanh(voce*1.25); voce/=np.abs(voce).max(); secca=voce; voce=voce+.10*stanza(voce,.35)
+    env=np.convolve(np.abs(secca),np.ones(9000)/9000,'same'); duck=1-.55*np.minimum(1,env/.05)
+    sfx=sfx+.18*stanza(sfx,.5); mu=mu+.16*stanza(mu,.7)
+    fru=bp((rng.random(N)>.99992)*rng.normal(size=N),900,7000)*.9+bp(rng.normal(size=N),400,6000)*.004
+    x=(mu*.34*duck+sfx*.4*(.65+.35*duck)+voce*.95+fru*.3)[:int(END*SR)]; x[-int(.4*SR):]*=np.linspace(1,0,int(.4*SR)); x=np.tanh(x*1.05); x*=VOLUME/np.abs(x).max()
+    with wave.open(H+'/audio.wav','wb') as o: o.setnchannels(1); o.setsampwidth(2); o.setframerate(SR); o.writeframes((x*32767).astype('<i2').tobytes())
+    talk=[round(float(min(1,np.abs(secca[int(n/30*SR):int(n/30*SR)+1470]).mean()/.2)),2) for n in range(int(END*30))]
+    json.dump(dict(end=END,fps=30,bpm=C.MUSICA['BPM'],words=words,scenes=scenes,ev=dict(fine=round(fine,3)),talk=talk,occhio=getattr(C,'OCCHIO',None)),open(H+'/timeline.json','w'),ensure_ascii=False)
+    print(nome,'durata',round(END,1),'scene',scenes)
+if __name__=='__main__':
+    import sys
+    for n in sys.argv[1:]: episodio(n)

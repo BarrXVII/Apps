@@ -1,22 +1,23 @@
 # Testi dei post di Valvola
 
 ## lettere.mp4 (curiosità)
-Scrive poesie, ma inciampa sulle erre di "ramarro". 🦎
+Ha superato l'esame da avvocato, ma inciampa sulle erre di "ramarro". 🦎
 
-Perché? L'IA non legge lettera per lettera: affetta le parole in pezzetti, e ogni pezzetto diventa un numero. Contare le erre così è come contare le uvette dallo scontrino. 🧾
+L'IA non legge lettera per lettera: la frase passa dall'affettatrice, e ogni fetta diventa un numero. Contare le erre così è come contare le uvette leggendo lo scontrino. 🧾
 
-Il trucco: chiedile di scrivere la parola una lettera per volta. ✍️
+Il trucco: falle scrivere la parola una lettera alla volta. ✍️
 
-👇 Fai la prova con la tua IA e scrivi cosa ti ha risposto.
+👇 Provaci stasera e scrivimi cosa ti risponde.
 
 #intelligenzaartificiale #ia #curiosità #chatgpt #cartoon
 
-Nota: il taglio "RAM-AR-RO" e i numeri nel video sono un esempio; ogni IA taglia a modo suo.
+Nota: il taglio "RAM-AR-RO" e i numeri sono un esempio; ogni IA taglia a modo suo, e le più nuove sbagliano meno.
+Fonte dell'esame: GPT-4 all'esame da avvocato americano (OpenAI, 2023).
 
 ## novita.mp4 (funzione nuova)
-L'IA ha messo gli occhi. 👀
+Undici di sera, il rubinetto perde, l'idraulico non risponde. 🚰
 
-Accendi la fotocamera, inquadri e le parli: rubinetto che perde, menù in giapponese, pianta moscia. Lei guarda e risponde a voce. 📱
+Adesso all'IA puoi mostrare le cose con la fotocamera, mentre le parli: il rubinetto, il menù in giapponese, la pianta moscia. 📱
 
 A dicembre 2026 su ChatGPT la fotocamera dal vivo è nei piani a pagamento; su Gemini Live c'è anche gratis.
 
@@ -27,14 +28,15 @@ A dicembre 2026 su ChatGPT la fotocamera dal vivo è nei piani a pagamento; su G
 #intelligenzaartificiale #novità #chatgpt #gemini #tecnologia
 
 ## cervello.mp4 (confronto)
-Cervello contro IA: chi vince? 🥊
+Il tuo cervello va a 20 watt, come una lampadina. 💡
 
-🍽️ La fame: il cervello va a circa 20 watt. Con l'energia stimata per addestrare GPT-3 (1.287 MWh) andrebbe avanti per circa 7.000 anni.
-📚 La lettura: GPT-3 è stata addestrata su circa 300 miliardi di pezzetti di parole. A leggerli senza mai dormire, più di 1.000 anni.
-🐱 Imparare: a un bimbo bastano pochi gatti.
+🏘️ Per addestrare GPT-3 è servita la corrente di un paesino per un anno. Con quella, il tuo cervello andrebbe avanti 7.000 anni.
+📚 Lei però ha letto 300 miliardi di pezzetti di parole: tu, giorno e notte, dovevi cominciare ai tempi dei Romani.
+🐱 A un bimbo invece bastano due gatti.
 
-Verdetto: pareggio. Ma in squadra...
-
-👇 Tu per chi tifi: 🧠 o 🤖?
+👇 E il tuo, di cervello, oggi l'hai acceso?
 
 #intelligenzaartificiale #cervello #ia #scienza #curiosità
+
+Conti (stime): 1.287 MWh di addestramento (Patterson e altri, 2021), come circa 480 famiglie a 2.700 kWh l'anno; divisi per 20 watt fanno circa 7.300 anni.
+300 miliardi di pezzetti sono circa 225 miliardi di parole: a 250 al minuto, senza pause, circa 1.700 anni.
