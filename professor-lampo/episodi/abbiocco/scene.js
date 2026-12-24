@@ -36,7 +36,7 @@ function(){sala('#7c5a6c','#886577');const K=EV.calo,X=L(3,1).a-.1;if(t<X){const
  mascotte(900,1720,.62,{lx:-.8,ly:-.6,lh:[-180,-280+sin(t*8)*14],lp:'point',occhiaie:t>K+1});
 },
 function(){const B=EV.bum,g=t>B;salotto();divano(470,1600,1.05);const f=g?0:pr(B-.35,.35);
- if(g){const b=1+.05*spring(B,2,3);at(470,1405,0,b,2-b,()=>at(290,55,-PI/2+.06,1,1,()=>mascotte(0,0,.98,{dorme:1,talk:.25+.25*sin((t-B)*4),lh:[-150,-70],rh:[150,-70]})));zeta(170,1130,B+.5,4);const k=back(pr(B,.25));if(t<B+2.2)at(420,760,-.05,k,k,()=>{star(0,0,15,310,235,RED,13,t*.15);txt("L'ABBIOCCO!",0,4,84,CREAM,{sh:9})})}
+ if(g){const b=1+.05*spring(B,2,3);at(470,1405,0,b,2-b,()=>at(290,55,-PI/2+.06,1,1,()=>mascotte(0,0,.98,{dorme:1,talk:.25+.25*sin((t-B)*4),lh:[-150,-70],rh:[150,-70]})));zeta(330,1330,B+.5,3);const k=back(pr(B,.25));if(t<B+2.2)at(420,760,-.05,k,k,()=>{star(0,0,15,310,235,RED,13,t*.15);txt("L'ABBIOCCO!",0,4,84,CREAM,{sh:9})})}
  else mascotte(470,1660,.98,{lx:0,occhiaie:1,r:sin(t*3)*.12+f*.7,dorme:sin(t*5)>.3,lean:.1});
 },
 function(){const X=EV.torna;const q=t>X;rays(540,900,'#6f9fc0','#7dabc9',18,t*.06);P(k=>{k.moveTo(-60,1980);k.lineTo(-60,1480);k.quadraticCurveTo(300,1390,640,1490);k.quadraticCurveTo(880,1550,1140,1470);k.lineTo(1140,1980);k.closePath()},'#fffaf0',11);
