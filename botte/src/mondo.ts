@@ -6,11 +6,12 @@ export type Posto = 'casa' | 'paese' | 'pub' | 'ristorante' | 'cinema' | 'alimen
 export const NOMI: Record<Posto, string> = { casa: 'Casa tua', paese: 'Il paese', pub: 'Bar da Gina', ristorante: 'Trattoria da Gino', cinema: 'Cinema Lumière', alimentari: 'Alimentari Pina', mobili: 'Mobili Ivo' };
 
 // ---------- armi ----------
-export type IdArma = 'bottiglia' | 'rotta' | 'padella' | 'mazza' | 'sedia' | 'sgabello' | 'boccale';
+export type IdArma = 'bottiglia' | 'rotta' | 'padella' | 'mazza' | 'sedia' | 'sgabello' | 'boccale' | 'mannaia';
 /** `colpi`: quanti ne regge. `diventa`: cosa resta in mano quando si rompe. */
-export const ARMI: Record<IdArma, { nome: string; danno: number; colpi: number; portata: number; spinta: number; diventa?: IdArma; vetro?: boolean }> = {
+export const ARMI: Record<IdArma, { nome: string; danno: number; colpi: number; portata: number; spinta: number; diventa?: IdArma; vetro?: boolean; /** apre la carne e stacca gli arti */ taglia?: boolean }> = {
   bottiglia: { nome: 'Bottiglia vuota', danno: 2.4, colpi: 1, portata: 0.25, spinta: 0, diventa: 'rotta', vetro: true },
-  rotta: { nome: 'Bottiglia rotta', danno: 1.8, colpi: 6, portata: 0.15, spinta: 0, vetro: true },
+  rotta: { nome: 'Bottiglia rotta', danno: 1.8, colpi: 6, portata: 0.15, spinta: 0, vetro: true, taglia: true },
+  mannaia: { nome: 'Mannaia', danno: 2.1, colpi: 30, portata: 0.3, spinta: 0, taglia: true },
   boccale: { nome: 'Boccale', danno: 2.2, colpi: 1, portata: 0.1, spinta: 0, vetro: true },
   padella: { nome: 'Padella', danno: 1.9, colpi: 22, portata: 0.4, spinta: 1 },
   mazza: { nome: 'Mazza', danno: 2.5, colpi: 26, portata: 0.65, spinta: 3 },
@@ -49,12 +50,12 @@ const vizio = (id: IdSostanza): Merce => ({ tipo: 'vizio', id });
 export const BANCHI: Record<string, { titolo: string; merce: Merce[] }> = {
   gina: { titolo: 'Cosa ti do?', merce: [{ tipo: 'bevi', id: 'birra' }, { tipo: 'bevi', id: 'amaro' }, { tipo: 'bevi', id: 'caffe' }, vizio('whisky'), vizio('sigaretta')] },
   gino: { titolo: 'Accomodati', merce: [{ tipo: 'cibo', id: 'pizza' }, { tipo: 'cibo', id: 'arancino' }, { tipo: 'arma', id: 'padella' }] },
-  pina: { titolo: 'Dimmi tutto', merce: [{ tipo: 'cibo', id: 'mela' }, { tipo: 'cibo', id: 'panino' }, vizio('moka'), vizio('whisky'), vizio('sigaretta'), { tipo: 'arma', id: 'padella' }, { tipo: 'arma', id: 'mazza' }, ...(Object.keys(TRAPPOLE) as IdTrappola[]).map((id): Merce => ({ tipo: 'trappola', id }))] },
+  pina: { titolo: 'Dimmi tutto', merce: [{ tipo: 'cibo', id: 'mela' }, { tipo: 'cibo', id: 'panino' }, vizio('moka'), vizio('whisky'), vizio('sigaretta'), { tipo: 'arma', id: 'padella' }, { tipo: 'arma', id: 'mazza' }, { tipo: 'arma', id: 'mannaia' }, ...(Object.keys(TRAPPOLE) as IdTrappola[]).map((id): Merce => ({ tipo: 'trappola', id }))] },
   ivo: { titolo: 'Tutto legno vero', merce: [...Object.keys(MOBILI).map((id): Merce => ({ tipo: 'mobile', id })), ...Object.keys(MURI).filter((k) => MURI[k].prezzo).map((id): Merce => ({ tipo: 'muro', id })), ...Object.keys(TERRE).filter((k) => TERRE[k].prezzo).map((id): Merce => ({ tipo: 'terra', id }))] },
   smilzo: { titolo: 'Parla piano', merce: [vizio('polvere'), vizio('canna'), vizio('funghi')] },
 };
 const PREZZI_VIZI: Record<IdSostanza, number> = { whisky: 12, sigaretta: 5, polvere: 30, canna: 14, funghi: 20, moka: 7 };
-const PREZZI_ARMI: Partial<Record<IdArma, number>> = { padella: 40, mazza: 85 };
+const PREZZI_ARMI: Partial<Record<IdArma, number>> = { padella: 40, mazza: 85, mannaia: 120 };
 export const BIBITE = { birra: { nome: 'Birra', prezzo: 4 }, amaro: { nome: 'Amaro', prezzo: 6 }, caffe: { nome: 'Caffè', prezzo: 1 } };
 export function prezzo(m: Merce) {
   switch (m.tipo) { case 'vizio': return PREZZI_VIZI[m.id]; case 'cibo': return CIBI[m.id].prezzo; case 'arma': return PREZZI_ARMI[m.id] ?? 10; case 'trappola': return TRAPPOLE[m.id].prezzo; case 'mobile': return MOBILI[m.id].prezzo; case 'muro': return MURI[m.id].prezzo; case 'terra': return TERRE[m.id].prezzo; case 'bevi': return BIBITE[m.id].prezzo; }

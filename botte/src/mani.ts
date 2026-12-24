@@ -44,9 +44,13 @@ class Mano {
     const m = new T.SkinnedMesh(k.geo(), facce(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { bordo: 0.1 }));
     const n = new T.SkinnedMesh(k.geo(0.0016), new T.MeshBasicMaterial({ color: 0x080302, side: T.BackSide }));
     for (const x of [m, n]) { x.frustumCulled = false; this.g.add(x); x.bind(sk); }
-    this.ossa[1].add(this.presa);
+    this.ossa[1].add(this.presa); this.pelle = m; this.pulita = (m.geometry.getAttribute('color').array as Float32Array).slice();
     if (sx) this.g.scale.x = -1;
   }
+  private pelle!: T.SkinnedMesh; private pulita!: Float32Array;
+  /** Schizzi sulla pelle: a facce, soprattutto su nocche e dita, e restano lì finché non ci si lava. */
+  sporca(k: number, col: number) { const c = this.pelle.geometry.getAttribute('color'), p = this.pelle.geometry.getAttribute('position'), a = new T.Color(col), b = new T.Color(); for (let i = 0; i < c.count; i += 3) { if (Math.random() > k * (p.getZ(i) < -0.05 ? 1 : p.getZ(i) < 0.1 ? 0.45 : 0.12)) continue; const f = 0.35 + Math.random() * 0.45; for (let j = i; j < i + 3; j++) { b.fromBufferAttribute(c, j).lerp(a, f); c.setXYZ(j, b.r, b.g, b.b); } } c.needsUpdate = true; }
+  lava() { const c = this.pelle.geometry.getAttribute('color'); (c.array as Float32Array).set(this.pulita); c.needsUpdate = true; }
   passo(dt: number, ox: number, oy: number, grande: number) {
     const m = this.meta, k = this.k, c = 2 * Math.sqrt(k) * 0.82;
     const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
@@ -138,6 +142,7 @@ export class Mani {
       arma('bottiglia', 0.024, (g) => { collo(g); pezzo(g, cil(0.041, 0.0235, 0.045, 8), vetro, 0, 0.067); pezzo(g, cil(0.041, 0.041, 0.135, 8), vetro, 0, 0.157); pezzo(g, cil(0.0418, 0.0418, 0.06, 8), lam(0xd8c08a), 0, 0.15); });
       arma('rotta', 0.024, (g) => { collo(g); pezzo(g, cil(0.041, 0.0235, 0.045, 8), vetro, 0, 0.067); for (let i = 0; i < 7; i++) { const a = i * 0.9, h = 0.045 + ((i * 5) % 7) * 0.009; const s = pezzo(g, new T.ConeGeometry(0.019, h, 3), vetro, Math.cos(a) * 0.034, 0.087 + h / 2, Math.sin(a) * 0.034); s.rotation.y = -a; } });
       arma('padella', 0.013, (g) => { pezzo(g, cil(0.012, 0.014, 0.17, 7), mat.legno, 0, 0.005); pezzo(g, cil(0.009, 0.009, 0.05, 6), mat.metallo, 0, 0.105); const f = pezzo(g, cil(0.105, 0.088, 0.032, 12), lam(0x26262a), 0, 0.22); f.rotation.x = Math.PI / 2; const d = pezzo(g, cil(0.094, 0.094, 0.004, 12), lam(0x141416), 0, 0.22, 0.015); d.rotation.x = Math.PI / 2; });
+      arma('mannaia', 0.0145, (g) => { pezzo(g, cil(0.0145, 0.0135, 0.13, 7), mat.legno); for (const y of [-0.035, 0.03]) pezzo(g, cil(0.0152, 0.0152, 0.006, 7), mat.metallo, 0, y); const l = lam(0xa8acb0), t = lam(0xe2e6e8); pezzo(g, new T.BoxGeometry(0.02, 0.03, 0.02), l, 0, 0.078); pezzo(g, new T.BoxGeometry(0.006, 0.19, 0.085), l, 0, 0.185, 0.03); pezzo(g, new T.BoxGeometry(0.003, 0.19, 0.016), t, 0, 0.185, 0.079); pezzo(g, new T.BoxGeometry(0.0068, 0.07, 0.03), lam(0x7a0806), 0, 0.235, 0.05); pezzo(g, new T.BoxGeometry(0.0068, 0.045, 0.02), lam(0x5a0604), 0, 0.15, 0.062); });
       arma('mazza', 0.0165, (g) => { pezzo(g, cil(0.0165, 0.0165, 0.2, 7), lam(0x3a2a20)); pezzo(g, cil(0.022, 0.022, 0.014, 7), mat.chiaro, 0, -0.105); pezzo(g, cil(0.032, 0.0165, 0.18, 8), mat.chiaro, 0, 0.19); pezzo(g, cil(0.036, 0.032, 0.2, 8), mat.chiaro, 0, 0.38); pezzo(g, cil(0.028, 0.036, 0.018, 8), mat.chiaro, 0, 0.489); });
       arma('sedia', 0.021, daGamba('sedia', 0.6, 0.18, 0.2, 0.18)); arma('sgabello', 0.0125, daGamba('alto', 0.6, 0, 0.2, 0));
       const pm = presaManico(0.0125, 0.078, -0.0); arma('boccale', 0, (g) => { pezzo(g, cil(0.046, 0.044, 0.12, 9), mat.vetroc.clone(), 0, 0); pezzo(g, cil(0.041, 0.04, 0.014, 9), mat.birra, 0, -0.045); pezzo(g, cil(0.048, 0.048, 0.01, 9), mat.metallo, 0, -0.06); pezzo(g, new T.BoxGeometry(0.018, 0.13, 0.02), mat.birra, 0.078, 0); for (const y of [0.06, -0.06]) pezzo(g, new T.BoxGeometry(0.05, 0.012, 0.018), mat.birra, 0.06, y); }, pm);

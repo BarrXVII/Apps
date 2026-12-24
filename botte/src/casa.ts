@@ -403,6 +403,7 @@ const lanciabili: Record<string, Def> = {
 const attrezzi: Record<string, Def> = {
   rotta: { nome: 'coccio', massa: 0.6, rompi: 4, euro: 0, parti: [{ s: [0.03, 0.12, 0.055], p: [0, 0.06, 0], m: 'bottiglia', tondo: true }, { s: [0.075, 0.07, 0.03], p: [0, 0.14, 0], m: 'bottiglia', tondo: true }] },
   padella: { nome: 'padella', massa: 2.2, rompi: 99, euro: 0, parti: [{ s: [0.34, 0.05, 0.3], p: [0, 0.03, 0], m: 'nero', tondo: true }, { s: [0.04, 0.03, 0.26], p: [0, 0.045, 0.27], m: 'legno' }] },
+  mannaia: { nome: 'mannaia', massa: 1.3, rompi: 99, euro: 0, parti: [{ s: [0.035, 0.035, 0.17], p: [0, 0.02, -0.14], m: 'legno' }, { s: [0.13, 0.012, 0.24], p: [0.04, 0.02, 0.06], m: 'metallo' }] },
   mazza: { nome: 'mazza', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.04, 0.5, 0.05], p: [0, 0.25, 0], m: 'chiaro', tondo: true }, { s: [0.075, 0.36, 0.055], p: [0, 0.62, 0], m: 'chiaro', tondo: true }] },
 };
 /** Tutto quello che si può mettere, comprare o tirare, per nome. */

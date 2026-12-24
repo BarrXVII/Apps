@@ -78,7 +78,7 @@ export class Pellicola {
         k=film(k*vec3(1.,1.,1.02));
         if(tinta>.01) k=mix(k,clamp(gira(k*1.15,sin(tempo*1.4)*2.2),0.,1.),tinta*.65);
         k=clamp(mix(vec3(dot(k,vec3(.34,.5,.16))),k,1.08),0.,1.); k=mix(k,k*vec3(.72,.98,1.25),freddo*.5);
-        float l=dot(k,vec3(.34,.5,.16)); vec3 bn=vec3(smoothstep(.0,.62,pow(l,.72)))*.66; k=mix(bn,k,sat);
+        float l=dot(k,vec3(.34,.5,.16)); vec3 bn=vec3(smoothstep(.0,.62,pow(l,.72)))*.66; float ro=smoothstep(3.2,6.,k.r/(max(k.g,k.b)+.012))*smoothstep(.05,.14,k.r); bn=mix(bn,vec3(max(k.r,.12)*1.05,.0,.0),ro); k=mix(bn,k,sat);
         k*=1.-smoothstep(.16,.62,r2)*.4;
         k=mix(k,vec3(.72,.03,.0)*(.3+l),clamp(male*smoothstep(.05,.42,r2),0.,.6));
         k=pow(k,vec3(1./2.2));
