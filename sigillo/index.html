@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Sigillo</title>
-<meta name="claude:search" content="Gioco di magia 3D in prima persona comandato con le mani davanti alla webcam. Si pizzica l'aria per tirare una linea di luce che taglia case, torri e alberi, si alzano due dita per entrare in una dimensione con un buco nero, si apre la mano per fondere due sfere e scavare un fiume. Si gioca anche con dito o mouse. Stile anime, prato verde.">
+<meta name="claude:search" content="Gioco di magia 3D in prima persona comandato con le mani davanti alla webcam. Si cammina in un villaggio pieno di abitanti, si tocca Magia e si sceglie fra sei mosse col segno della mano o con un tocco: taglio del mondo, vuoto col buco nero, sfera viola, drago di fulmini, meteora, giardino di ghiaccio. Il cielo cambia e lo schermo diventa in bianco e nero. Stile anime.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reggae+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
 <style>
@@ -24,6 +24,32 @@ svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-wi
 #vedo{margin-top:4px;background:var(--notte);border-radius:9px;padding:2px 8px;font-size:13px;text-align:center}
 #alto{position:absolute;top:var(--t);right:var(--r);display:flex;flex-direction:column;gap:8px;align-items:stretch}
 #alto button{min-height:44px;padding:0 14px;border-radius:14px;background:var(--notte);font-size:14px}
+#b-magia{position:absolute;right:var(--r);bottom:var(--b);width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff6d8,var(--oro) 45%,#f0a83a);color:#17182e;font:400 19px/1 "Reggae One",sans-serif;box-shadow:0 5px 0 #17182ecc;transition:transform .16s cubic-bezier(.3,1.6,.5,1)}
+#b-magia:active{transform:translateY(4px) scale(.96)}
+.menu #b-magia,.mira #b-magia{background:var(--notte);color:#fff;width:76px;height:76px;font-size:16px}
+.azione #b-magia{animation:batte .8s infinite alternate}
+@keyframes batte{to{transform:scale(1.09)}}
+#mosse{position:absolute;left:var(--l);right:var(--r);bottom:calc(var(--b) + 88px);display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.menu #mosse{display:grid}
+#mosse button{height:116px;border-radius:18px;background:#17182ee6;padding:8px 2px 6px;display:flex;flex-direction:column;align-items:center;animation:sale .34s cubic-bezier(.2,1.5,.4,1) backwards;transition:background .15s,color .15s}
+#mosse button:nth-child(2){animation-delay:.03s}#mosse button:nth-child(3){animation-delay:.06s}#mosse button:nth-child(4){animation-delay:.09s}#mosse button:nth-child(5){animation-delay:.12s}#mosse button:nth-child(6){animation-delay:.15s}
+@keyframes sale{from{transform:translateY(60px) scale(.8);opacity:0}}
+#mosse span{width:58px;height:54px;color:var(--c)}#mosse b{font:400 18px/1.2 "Reggae One",sans-serif}#mosse small{font-size:13px;line-height:1.2}
+#mosse button.on,#mosse button:active{background:var(--c);color:#17182e}#mosse button.on span,#mosse button:active span{color:#17182e}
+.menu #leva,.mira #leva,.scena #leva,.scena #alto,.menu #alto{display:none}
+.scena:not(.azione) #b-magia,.scena #cam{display:none}
+.scena.azione #cam{display:block}body:not(.cam) #cam{display:none!important}
+#nome{position:absolute;left:var(--l);right:var(--r);top:58%;text-align:center;font:400 clamp(34px,9.5vmin,84px)/1.05 "Reggae One",Impact,sans-serif;color:var(--c);-webkit-text-stroke:.16em #17182e;paint-order:stroke fill;visibility:hidden;text-wrap:balance}
+#nome.su{visibility:visible;animation:nome 1.5s both}
+@keyframes nome{0%{transform:scale(2.6) rotate(-5deg);opacity:0}14%{transform:scale(.96) rotate(-3deg);opacity:1}22%,80%{transform:scale(1) rotate(-3deg);opacity:1}100%{transform:scale(1.12) rotate(-3deg);opacity:0}}
+.titolo #dritta{visibility:hidden}
+#leva{pointer-events:auto}
+#cam{position:absolute;top:var(--t);left:var(--l);width:clamp(112px,22vmin,210px);display:none}
+.cam #cam{display:block}
+#specchio{display:block;width:100%;aspect-ratio:4/3;border-radius:14px;background:#17182e}
+#vedo{margin-top:4px;background:var(--notte);border-radius:9px;padding:2px 8px;font-size:13px;text-align:center}
+#alto{position:absolute;top:var(--t);right:var(--r);display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#alto button{min-height:44px;padding:0 14px;border-radius:14px;background:var(--notte);font-size:14px}
 #basso{position:absolute;bottom:var(--b);right:var(--r);display:flex;gap:8px}
 #basso button{width:76px;height:92px;border-radius:18px;background:var(--notte);padding:6px 4px;font-size:14px;font-weight:800;line-height:1.1;transition:transform .18s cubic-bezier(.3,1.6,.5,1),background .2s}
 #basso button>span:first-child{display:block;height:54px;margin-bottom:4px;color:var(--c)}
@@ -32,7 +58,8 @@ svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-wi
 #basso button.on>span:first-child{color:#17182e}
 #leva{position:absolute;left:var(--l);bottom:var(--b);width:92px;height:92px;border-radius:50%;background:var(--notte);touch-action:none;display:grid;place-items:center}
 #leva i{width:40px;height:40px;border-radius:50%;background:#fff;opacity:.85}
-#dritta{position:absolute;left:var(--l);right:var(--r);bottom:calc(var(--b) + 108px);text-align:center;font-weight:800;font-size:clamp(16px,2.6vmin,22px);text-shadow:0 2px 0 #17182e,0 0 12px #17182e,0 0 4px #17182e;text-wrap:balance}
+#dritta{position:absolute;left:var(--l);right:var(--r);bottom:calc(var(--b) + 116px);text-align:center;font-weight:800;font-size:clamp(16px,2.6vmin,22px);text-shadow:0 2px 0 #17182e,0 0 12px #17182e,0 0 4px #17182e;text-wrap:balance}
+.menu #dritta{bottom:calc(var(--b) + 340px)}
 #mira{--q:0;position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px;border-radius:50%;opacity:calc(var(--q)*4);background:conic-gradient(var(--oro) calc(var(--q)*360deg),#fff3 0);mask:radial-gradient(closest-side,#0000 82%,#000 84%);-webkit-mask:radial-gradient(closest-side,#0000 82%,#000 84%)}
 
 #inizio{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:calc(var(--t) + 8px) calc(var(--r) + 12px) calc(var(--b) + 8px) calc(var(--l) + 12px);background:linear-gradient(#17182e99,#17182e00 34%,#17182e00 45%,#17182ee6 78%)}
@@ -41,23 +68,28 @@ h1{margin:0;font:400 clamp(52px,17vmin,132px)/1.12 "Reggae One",Impact,sans-seri
 #inizio p{margin:.3em 0 0;max-width:34ch;font-size:17px;text-shadow:0 1px 6px #17182e}
 #sotto{display:grid;gap:14px;width:100%;max-width:640px}
 #segni{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none;font-size:14px;line-height:1.3}
-#segni b{display:block;font-size:17px}
+#segni b{display:block;font:400 17px/1.2 "Reggae One",sans-serif}
 #segni span{display:block;width:52px;height:52px;margin-left:-8px;color:var(--c)}
 #scelte{display:flex;flex-wrap:wrap;gap:10px}
 #scelte button{flex:1 1 200px;min-height:54px;border-radius:16px;font-weight:800;font-size:18px;background:var(--oro);color:#17182e}
 #scelte button+button{background:#fff;}
 #scelte button:disabled{opacity:.6}
 #avviso{min-height:1.4em;font-size:14px;margin:0}
-.t{--c:#ffdf8a}.v{--c:#9fd4ff}.k{--c:#d79bff}
+.taglio{--c:#ffdf8a}.vuoto{--c:#e4e8ff}.viola{--c:#d79bff}.drago{--c:#6fd0ff}.meteora{--c:#ff9a5a}.gelo{--c:#a6fff0}
 @media(max-height:480px){
  #inizio{flex-direction:row;align-items:flex-end;background:linear-gradient(90deg,#17182ecc,#17182e55 45%,#17182ee6)}
  #inizio header{align-self:flex-start;flex:1}#sotto{flex:1.5;gap:8px}#inizio p{font-size:15px}
  #segni span{width:40px;height:40px}#segni{font-size:13px}
- #basso button{height:80px;width:72px}#basso button>span:first-child{height:44px}#leva{width:80px;height:80px}
- #dritta{bottom:var(--b);left:calc(var(--l) + 92px);right:calc(var(--r) + 244px);min-height:80px;display:grid;place-items:center}
+#leva,#b-magia{width:84px;height:84px}#b-magia{font-size:17px}
+ #mosse{grid-template-columns:repeat(6,minmax(0,1fr));right:calc(var(--r) + 88px);bottom:var(--b)}#mosse button{height:112px}
+ #dritta{bottom:var(--b);left:calc(var(--l) + 100px);right:calc(var(--r) + 100px);min-height:84px;display:grid;place-items:center}
+ .menu #dritta{bottom:calc(var(--b) + 120px);min-height:0;left:var(--l);right:var(--r)}.cam.menu #dritta{left:calc(var(--l) + 130px)}
+ #nome{top:auto;bottom:calc(var(--b) + 12px)}.azione #nome{right:calc(var(--r) + 96px)}
  #alto{flex-direction:row}
 }
-@media(max-width:360px){#basso button{width:66px}#leva{width:80px;height:80px}}
+@media(max-height:480px){#cam{width:112px}}
+@media(min-width:700px) and (min-height:481px){#mosse{grid-template-columns:repeat(6,minmax(0,1fr));right:calc(var(--r) + 96px);bottom:var(--b);max-width:860px;margin:auto}.menu #dritta{bottom:calc(var(--b) + 136px)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}#nome.su{animation:none}}
 </style>
 </head>
 <body>
@@ -68,19 +100,20 @@ h1{margin:0;font:400 clamp(52px,17vmin,132px)/1.12 "Reggae One",Impact,sans-seri
  <div id="mira"></div>
  <div id="dritta" role="status"></div>
  <div id="leva" aria-label="Cammina"><i></i></div>
- <div id="basso">
-  <button id="b-taglio" class="t"><span data-i="pizzico"></span><span>Taglio</span></button>
-  <button id="b-vuoto" class="v"><span data-i="due"></span><span>Vuoto</span></button>
-  <button id="b-viola" class="k"><span data-i="palmo"></span><span>Viola</span></button>
- </div>
+ <div id="nome" aria-hidden="true"></div>
+ <div id="mosse"></div>
+ <button id="b-magia">Magia</button>
 </div>
 <main id="inizio">
  <header><h1>Sigillo</h1><p>Le tue mani lanciano le magie.</p></header>
  <div id="sotto">
   <ul id="segni">
-   <li class="t"><span data-i="pizzico"></span><b>Taglio</b>Pizzica, tira una linea, apri</li>
-   <li class="v"><span data-i="due"></span><b>Vuoto</b>Due dita unite, ferme</li>
-   <li class="k"><span data-i="palmo"></span><b>Viola</b>Mano aperta, poi pugno</li>
+   <li class="taglio"><span data-i="pizzico"></span><b>Taglio</b></li>
+   <li class="vuoto"><span data-i="due"></span><b>Vuoto</b></li>
+   <li class="viola"><span data-i="palmo"></span><b>Viola</b></li>
+   <li class="drago"><span data-i="corna"></span><b>Drago</b></li>
+   <li class="meteora"><span data-i="pugno"></span><b>Meteora</b></li>
+   <li class="gelo"><span data-i="tre"></span><b>Gelo</b></li>
   </ul>
   <div id="scelte"><button id="con-mani">Gioca con le mani</button><button id="con-dito">Gioca col dito</button></div>
   <p id="avviso" role="status">Le immagini della webcam restano su questo dispositivo.</p>
