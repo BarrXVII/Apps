@@ -1,0 +1,45 @@
+"""La stanza gira. Ragtime storto originale, suonato da suono.py"""
+import os,sys; H=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[H,H+"/../.."]
+# (scena, sottotitolo con *parole rosse*, frase letta, pausa dopo, cartello (sopra,titolo,sotto) o None, voce)
+LINES=[
+(0,"Sei cotto come *una pera*.","Sei cotto come una pera.",.45,("STATO","COTTO","come una pera"),''),
+(1,"Finalmente ti butti sul letto...","Finalmente ti butti sul letto.",.3,("ORE","04:12","a nanna, forse"),''),
+(1,"e la stanza comincia *a girare*.","E la stanza comincia a girare.",.45,("LA STANZA","GIRA","a sinistra"),''),
+(2,"Niente panico: ti *aggrappi* al letto.","Niente panico: ti aggrappi al letto.",.3,("PIANO A","AGGRAPPARSI","forte forte"),''),
+(2,"Ma il letto *gira con te*.","Ma il letto gira con te.",.45,("IL LETTO","GIRA","pure lui"),''),
+(3,"Rimedio del nonno: *un piede* a terra.","Rimedio del nonno: un piede a terra.",.55,("RIMEDIO","DEL NONNO","un piede a terra"),''),
+(4,"Bravo! Adesso giri *come un disco*.","Bravo! Adesso giri come un disco.",.25,("VELOCITÀ","33 GIRI","alta fedeltà"),''),
+(4,"A trentatré *giri*.","A trentatré giri.",.5,None,''),
+(5,"Ultimo trucco: chiudi *gli occhi*.","Ultimo trucco: chiudi gli occhi.",.45,("PIANO C","OCCHI CHIUSI","che può succedere?"),''),
+(6,"Peggio! Ora gira *a colori*, in alta *definizione*.","Peggio! Ora gira a colori, in alta definizione.",.5,("QUALITÀ","4K","peggio di prima"),''),
+(7,"Un momento di *scienza*.","Un momento di scienza.",.35,("MOMENTO","SCIENZA","qui siamo seri"),''),
+(8,"Nell'orecchio hai un sensore *minuscolo*, immerso in un *liquido*.","Nell'orecchio hai un sensore minuscolo, immerso in un liquido.",.3,None,''),
+(8,"Dice al cervello se stai *girando*.","Dice al cervello se stai girando.",.35,None,''),
+(8,"L'alcol ci entra dentro e lo rende *leggero*.","L'alcol ci entra dentro, e lo rende leggero.",.45,("IL SENSORE","UBRIACO","pure lui"),''),
+(9,"E il cervello crede di essere *in giostra*.","E il cervello crede di essere in giostra.",.5,("IL CERVELLO","IN GIOSTRA","senza biglietto"),''),
+(10,"Allora pensi *in grande*.","Allora pensi in grande.",.35,("PIANO D","GENIALE","si fa per dire"),''),
+(11,"La stanza gira a *sinistra*?","La stanza gira a sinistra?",.25,("LA STANZA","A SINISTRA","gira"),''),
+(11,"Tu fai girare tutta la casa *a destra*!","Tu fai girare tutta la casa a destra!",.4,("LA CASA","A DESTRA","gira"),''),
+(12,"Non basta? Fai girare *la strada*.","Non basta? Fai girare la strada.",.3,("LA STRADA","GIRA","tutta"),''),
+(13,"Poi tutta *la città*!","Poi tutta la città!",.35,("LA CITTÀ","GIRA","proprio tutta"),''),
+(14,"Le macchine *sgommano*.","Le macchine sgommano.",.25,None,''),
+(15,"I piccioni volano *di traverso*.","I piccioni volano di traverso.",.3,None,''),
+(16,"Il cane del vicino finalmente si prende *la coda*.","Il cane del vicino, finalmente, si prende la coda.",.5,("IL CANE","CI RIPROVA","da nove anni"),''),
+(17,"E il sindaco *vomita* dal balcone.","E il sindaco vomita dal balcone.",.7,("IL SINDACO","BLEAH","discorso rinviato"),''),
+(18,"Complimenti: ora gira tutto alla stessa *velocità*.","Complimenti: ora gira tutto alla stessa velocità.",.5,("TUTTO","GIRA","alla stessa velocità"),''),
+(19,"Aaah... la stanza è *ferma*.","Ah! La stanza è ferma.",.9,("LA STANZA","FERMA","finalmente"),''),
+(20,"Poi sorge *il sole*.","Poi sorge il sole.",.4,("ORE","07:30","buongiorno"),''),
+(21,"E quello non è *il tuo letto*.","E quello non è il tuo letto.",.3,None,''),
+(21,"Non ci sei *mai* arrivato.","Non ci sei mai arrivato.",.5,None,''),
+(22,"Sei sulla *giostra* del parco.","Sei sulla giostra del parco.",.35,("POSIZIONE","GIOSTRA","parco giochi"),''),
+(23,"Un bambino ti ha spinto *tutta la notte*.","Un bambino ti ha spinto tutta la notte.",.5,("LUI","STANCO","ma professionale"),''),
+(24,"«Signore, ha vomitato *sullo scivolo*.»","Signore, ha vomitato sullo scivolo.",.6,("LO SCIVOLO","VOMITATO","colpa tua"),'bimbo'),
+(25,"Poi arriva *la mamma*.","Poi arriva la mamma.",.25,("LA MAMMA","ARRABBIATA","coi bigodini"),''),
+(25,"«Gino! Ti cerco *da ieri sera*!»","Gino! Ti cerco da ieri sera!",.45,None,'mamma'),
+(26,"«Signora, sono *cinque euro*. Più lo scivolo.»","Signora, sono cinque euro. Più lo scivolo.",.7,("IL CONTO","5 EURO","più lo scivolo"),'bimbo'),
+(27,"Una cosa seria: se bevi, *non guidare*.","Una cosa seria: se bevi, non guidare.",.45,("SUL SERIO","NIENTE AUTO","chiama un taxi"),''),
+(28,"E a te, quante volte è girata *la stanza*?","E a te, quante volte è girata la stanza?",.5,("E A TE?","GIRA?","scrivilo nei commenti"),''),
+]
+if __name__=='__main__':
+    from suono import *
+    import effetti; effetti.vai(H,LINES)
