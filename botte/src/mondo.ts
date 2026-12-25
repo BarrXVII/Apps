@@ -102,7 +102,7 @@ export const ricarico = (r: number) => (r >= 5 ? Infinity : 1 + Math.min(4, r) *
 /** Reazione a una botta: il fifone scappa, il rissoso e la legge no. */
 export const reagisce = (p: Paesano, r: number) => p.car === 'rissoso' || p.car === 'legge' || (p.car === 'normale' && r >= 1);
 /** Ogni tanto chi meni non è solo. `calme`: quante volte di fila è filata liscia (più ci provi, più rischi). Torna quanti si buttano nel mezzo, 0 se nessuno. */
-export function spalleggiato(calme: number, caso: () => number = Math.random) { if (caso() >= 0.3 + 0.2 * calme) return 0; const k = caso(); return k < 0.45 ? 2 : k < 0.82 ? 3 : 4; }
+export function spalleggiato(calme: number, caso: () => number = Math.random) { if (caso() >= 0.6 + 0.25 * calme) return 0; const k = caso(); return k < 0.4 ? 5 : k < 0.75 ? 6 : k < 0.93 ? 7 : 8; }
 export const RANCORE_MAX = 10, SBOLLE = 0.35;
 
 // ---------- salvataggio ----------

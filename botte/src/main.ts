@@ -85,7 +85,7 @@ let presa: Cosa | null = null; const daRimettere: { c: Cosa; t: number }[] = [];
 
 const g: Gioco = {
   get casa() { return casa; }, get fx() { return fx; }, get sangue() { return sangue; }, io, get passoIo() { return vio; }, get tex() { return tex; }, get scena() { return scena; }, get nemici() { return nemici; },
-  turno: (n) => !n.tipo || nemici.filter((x) => x !== n && x.vivo && ['prepara', 'colpisce', 'mossa'].includes(x.stato)).length < (arcade && arc.ondata > 6 ? 3 : 2),
+  turno: (n) => !n.tipo || nemici.filter((x) => x !== n && x.vivo && ['prepara', 'colpisce', 'mossa'].includes(x.stato)).length < ((arcade && arc.ondata > 6) || (giorno && nemici.filter((x) => x.vivo && x.ostile).length > 4) ? 3 : 2),
   offeso: (n) => offeso(n),
   mozzato(n, z) { cose.pezzi++; trema(0.55); fermo = Math.max(fermo, 0.06); schizzato(n, 0.5); if (n.pos.distanceTo(io) < 9) avviso(MOZZATO[z], n.striscia && n.vivo ? 'Adesso striscia' : ''); if (arcade) segna(z === 'testa' ? 120 : 80, MOZZATO[z]); },
   strike(n) { trema(0.35); fx.schegge(n.centro(), 12, n.tinta.sangue, { v: 4, s: 0.05 }); if (arcade) segna(50, 'Strike'); },
@@ -600,7 +600,7 @@ function amici(n: Nemico) {
   poi.push({ t: 1.5, f: () => {
     if (fase !== 'gioco' || vita <= 0) return; const qui = nemici.filter((m) => m !== n && m.chi && m.vivo && !m.ostile && !['fifone', 'legge'].includes(paesano(m.chi).car) && !paesano(m.chi).banco && m.pos.distanceTo(io) < 14).slice(0, Math.min(2, quanti - 1));
     qui.forEach((m, i) => poi.push({ t: 0.2 + i * 0.35, f: () => { if (m.vivo) m.arrabbia(); } })); const tipi: IdTipo[] = dove === 'pub' || dove === 'ristorante' || dove === 'cinema' ? luogo(dove).gente : ['cliente', 'motociclista', 'ubriaco', 'cliente'];
-    for (let i = qui.length; i < quanti; i++) poi.push({ t: 0.5 + (i - qui.length) * 0.75, f: () => arrivaAmico(tipi[(Math.random() * tipi.length) | 0]) });
+    for (let i = qui.length; i < quanti; i++) poi.push({ t: 0.5 + (i - qui.length) * 0.6, f: () => arrivaAmico(tipi[(Math.random() * tipi.length) | 0]) });
     avviso(n.chi && n.vivo ? `${paesano(n.chi).nome} ha gli amici` : 'Aveva gli amici', `Ti saltano addosso in ${quanti}`); suono.ruggito(); suono.coro(); trema(0.45); aber = 1;
   } });
 }

@@ -33,6 +33,6 @@ test('arcade: ogni ondata ha gente del locale e cresce', () => {
 });
 
 describe('chi meni ha gli amici', () => {
-  it('solo ogni tanto, ma alla lunga succede', () => { expect(spalleggiato(0, () => 0.5)).toBe(0); expect(spalleggiato(1, () => 0.49)).toBeGreaterThan(1); expect(spalleggiato(4, () => 0.99)).toBe(4); });
-  it('ne arrivano da due a quattro', () => { for (let i = 0; i < 300; i++) { const n = spalleggiato(9); expect(n).toBeGreaterThanOrEqual(2); expect(n).toBeLessThanOrEqual(4); } });
+  it('spesso, e la terza volta di sicuro', () => { expect(spalleggiato(0, () => 0.61)).toBe(0); expect(spalleggiato(0, () => 0.59)).toBeGreaterThan(4); expect(spalleggiato(2, () => 0.99)).toBe(8); });
+  it('ne arrivano sempre più di quattro', () => { for (let i = 0; i < 300; i++) { const n = spalleggiato(9); expect(n).toBeGreaterThan(4); expect(n).toBeLessThanOrEqual(8); } });
 });
