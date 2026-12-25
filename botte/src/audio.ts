@@ -1,4 +1,5 @@
 import type { IdFerro } from './ferri';
+import { CANNA, ondaSparo } from './sparo';
 /** Tutti i suoni sono sintetizzati: nessun file. Musica originale in re minore, archi e coro. */
 let ax: AudioContext | null = null, master: GainNode, fx: GainNode, mus: GainNode, filtro: BiquadFilterNode, eco: ConvolverNode, rumore: AudioBuffer;
 export let muto = false;
@@ -11,7 +12,7 @@ export function avviaAudio() {
     rumore = ax.createBuffer(1, ax.sampleRate * 2, ax.sampleRate); const d = rumore.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = ax.createBuffer(2, ax.sampleRate * 2.4, ax.sampleRate); for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 3); }
     eco = ax.createConvolver(); eco.buffer = ir; const g = ax.createGain(); g.gain.value = 0.4; eco.connect(g).connect(filtro);
-    prossima = ax.currentTime + 0.1; setInterval(batti, 120);
+    prossima = ax.currentTime + 0.1; setInterval(batti, 120); preparaSpari();
   } catch { ax = null; }
 }
 export function zitto(v: boolean) { muto = v; if (ax) master.gain.setTargetAtTime(v ? 0 : 0.8, ax.currentTime, 0.02); }
@@ -25,6 +26,15 @@ function soffio(f: number, q: number, dur: number, vol: number, o: { tipo?: Biqu
   if (!ax) return; const t = ax.currentTime + (o.rit ?? 0), s = ax.createBufferSource(), b = ax.createBiquadFilter(), g = ax.createGain(); s.buffer = rumore; s.loop = true; b.type = o.tipo ?? 'bandpass'; b.frequency.setValueAtTime(f, t); if (o.f1) b.frequency.exponentialRampToValueAtTime(o.f1, t + dur); b.Q.value = q; env(g, t, o.a ?? 0.004, vol, dur); s.connect(b).connect(g); g.connect(fx); if (o.riv) g.connect(eco); s.start(t, Math.random()); s.stop(t + dur + (o.a ?? 0) + 0.1);
 }
 const r = (a: number, b: number) => a + Math.random() * (b - a);
+/** Quattro spari diversi per arma, preparati una volta sola; ogni colpo cambia un po' altezza. Intorno tutto si abbassa per un attimo, come fanno le orecchie. */
+const spari = new Map<IdFerro, AudioBuffer[]>();
+function unoSparo(id: IdFerro) { const o = ondaSparo(id, ax!.sampleRate), b = ax!.createBuffer(1, o.length, ax!.sampleRate); b.copyToChannel(o, 0); const l = spari.get(id) ?? []; l.push(b); spari.set(id, l); return l; }
+/** Un po' alla volta, appena c'è l'audio: così il primo colpo non fa scattare il gioco. */
+function preparaSpari() { const f = Array.from({ length: 4 }, () => Object.keys(CANNA) as IdFerro[]).flat(); const giro = () => { const id = f.shift(); if (!id || !ax) return; unoSparo(id); setTimeout(giro, 160); }; setTimeout(giro, 600); }
+function bang(id: IdFerro) {
+  if (!ax) return; const l = spari.get(id) ?? unoSparo(id); const t = ax.currentTime, s = ax.createBufferSource(), g = ax.createGain(); s.buffer = l[(Math.random() * l.length) | 0]; s.playbackRate.value = r(0.95, 1.05); g.gain.value = { pistola: 1.15, revolver: 1.4, mitraglietta: 0.85, canne: 1.6, pompa: 1.5, assalto: 1.1, carabina: 1.6 }[id]; s.connect(g); g.connect(filtro); const e = ax.createGain(); e.gain.value = 0.22; g.connect(e); e.connect(eco); s.start(t);
+  for (const [n, v] of [[fx, 1], [mus, 0.34]] as const) { n.gain.cancelScheduledValues(t); n.gain.setValueAtTime(v * 0.45, t); n.gain.setTargetAtTime(v, t + 0.12, 0.22); }
+}
 let ultimo: Record<string, number> = {};
 const raro = (n: string, s: number) => { const t = performance.now(); if (t - (ultimo[n] ?? 0) < s * 1000) return false; ultimo[n] = t; return true; };
 
@@ -45,6 +55,7 @@ export const suono = {
   sniff: () => { soffio(2100, 2.4, 0.4, 0.55, { a: 0.1, f1: 4300 }); soffio(2400, 2.4, 0.24, 0.5, { a: 0.06, f1: 4600, rit: 0.58 }); },
   morso: () => { for (let i = 0; i < 3; i++) soffio(r(900, 1600), 2, 0.07, 0.4, { rit: i * 0.13 }); },
   carica: () => { tono(110, 440, 0.4, 0.22, 'sawtooth', 0, true); tono(220, 880, 0.45, 0.16, 'sine', 0.05, true); },
+  vroom: (k: number) => { tono(48 + k * 95, 46 + k * 90, 0.13, 0.13 + k * 0.05, 'sawtooth'); soffio(180 + k * 420, 1.2, 0.12, 0.13 + k * 0.08); }, sirena: () => { if (raro('sir', 2.5)) for (let i = 0; i < 4; i++) tono(i % 2 ? 587 : 440, i % 2 ? 587 : 440, 0.42, 0.1, 'square', i * 0.45, true); }, clacson: () => { tono(415, 410, 0.3, 0.12, 'square'); tono(520, 515, 0.3, 0.1, 'square'); },
   prendi: () => { tono(520, 780, 0.09, 0.2, 'triangle'); tono(780, 1040, 0.12, 0.16, 'triangle', 0.07); },
   para: () => { soffio(700, 2, 0.08, 0.6); tono(240, 120, 0.1, 0.4); }, contro: () => { tono(1500, 700, 0.35, 0.28, 'triangle', 0, true); soffio(3000, 2, 0.1, 0.5); },
   male: () => { tono(150, 60, 0.18, 0.7); soffio(600, 1, 0.14, 0.6); tono(r(170, 200), 110, 0.25, 0.24, 'sawtooth', 0.02); },
@@ -56,7 +67,7 @@ export const suono = {
   zero: () => { tono(60, 420, 1.3, 0.3, 'sine', 0, true); tono(90, 640, 1.3, 0.2, 'triangle', 0, true); }, fuoco: () => { soffio(500, 0.7, 0.6, 0.7, { a: 0.04, f1: 1300, riv: true }); tono(90, 50, 0.5, 0.4, 'sawtooth'); },
   passo: () => soffio(r(170, 260), 1.6, 0.05, 0.12), sparo: () => soffio(900, 1, 0.1, 0.3),
   /** Colpo d'arma: schiocco, botta bassa, coda che rimbomba nella stanza. */
-  ferro: (id: IdFerro) => { const [k, b, c] = { pistola: [0.9, 150, 0.3], revolver: [1.25, 105, 0.6], mitraglietta: [0.65, 185, 0.16], canne: [1.4, 80, 0.75], pompa: [1.35, 88, 0.65], assalto: [1.05, 125, 0.32], carabina: [1.55, 70, 0.95] }[id]; soffio(r(3400, 4200), 0.4, 0.035, 1.3 * k, { tipo: 'highpass' }); soffio(r(900, 1300), 0.5, 0.09, 1.5 * k, { f1: 260 }); tono(b * r(0.95, 1.05), 30, 0.16 + c * 0.2, 1.3 * k); soffio(420, 0.6, c, 0.55 * k, { riv: true, f1: 110 }); if (id === 'canne' || id === 'pompa') soffio(1800, 0.5, 0.14, 0.9, { rit: 0.012 }); if (id === 'pompa' || id === 'carabina') for (const [t, f] of [[0.27, 1500], [0.45, 2300]]) { soffio(f, 3, 0.05, 0.55, { rit: t }); tono(f / 6, 110, 0.05, 0.22, 'square', t); } },
+  ferro: (id: IdFerro) => { bang(id); if (id === 'pompa' || id === 'carabina') for (const [t, f] of [[0.27, 1500], [0.45, 2300]]) { soffio(f, 3, 0.05, 0.55, { rit: t }); tono(f / 6, 110, 0.05, 0.22, 'square', t); } },
   vuota: () => { tono(1900, 900, 0.025, 0.2, 'square'); soffio(3200, 4, 0.03, 0.4); }, bossolo: () => { if (raro('bossolo', 0.03)) for (let i = 0; i < 2; i++) tono(r(3200, 5200), r(3000, 4200), 0.09, 0.045, 'triangle', i * 0.08); },
   scatto: (i: number) => { soffio([1500, 2300, 3000][i] ?? 2000, 3, 0.05, 0.6); tono([240, 380, 620][i] ?? 300, 120, 0.05, 0.25, 'square'); soffio(4200, 4, 0.025, 0.4, { rit: 0.035 }); }, rimbalzo: () => { if (raro('rimb', 0.05)) { soffio(1700, 1.5, 0.07, 0.5); if (Math.random() < 0.4) tono(r(2200, 3000), r(700, 1100), 0.35, 0.07, 'sine', 0.01, true); } }, clic: () => tono(420, 300, 0.05, 0.2, 'triangle'),
   buio: () => { tono(52, 34, 2.6, 0.6, 'sawtooth', 0, true); tono(660, 622, 2.2, 0.06, 'sine', 0, true); tono(698, 740, 2.2, 0.05, 'sine', 0, true); }, bussa: () => { for (let i = 0; i < 3; i++) { tono(120, 50, 0.12, 0.8, 'sine', i * 0.3, true); soffio(420, 1.5, 0.08, 0.6, { rit: i * 0.3, riv: true }); } },

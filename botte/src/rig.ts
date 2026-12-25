@@ -487,6 +487,8 @@ function persona(k: Carne, C: Corpo, L: Look, q: Quote, Te: (y: number, rx: numb
     case 'torcia': { const a = inMano(cy(0.02, 0.02, 0.2, 7), ferro, 0.1); pezzo(a, cy(0.036, 0.022, 0.06, 8), ferro, 0, 0.12, 0); pezzo(a, cy(0.031, 0.031, 0.008, 8), fascio, 0, 0.153, 0); break; }
     case 'stecca': { const a = inMano(cy(0.009, 0.018, 1.15, 6), tinta(0xa87a44), 0.34); pezzo(a, cy(0.019, 0.02, 0.34, 6), tinta(0x2a1008), 0, -0.41, 0); break; }
     case 'mannaia': { const a = inMano(cy(0.017, 0.019, 0.17, 6), legno, 0.07); pezzo(a, bx(0.012, 0.27, 0.15), acciaio, 0, 0.21, 0.045); break; }
+    case 'chiave': { const a = inMano(bx(0.035, 0.62, 0.02), acciaio, 0.24); pezzo(a, bx(0.13, 0.05, 0.03), acciaio, 0, 0.33, 0); for (const x of [-0.05, 0.05]) pezzo(a, bx(0.035, 0.1, 0.03), acciaio, x, 0.39, 0); pezzo(a, bx(0.04, 0.2, 0.026), tinta(0xb01a14), 0, -0.2, 0); break; }
+    case 'statuetta': { const a = inMano(bx(0.11, 0.07, 0.11), tinta(0x1a1412), 0.02), oro = tinta(0xe0a828, true); pezzo(a, cy(0.03, 0.05, 0.2, 6), oro, 0, 0.13, 0); pezzo(a, cy(0.055, 0.03, 0.12, 6), oro, 0, 0.28, 0); pezzo(a, new T.IcosahedronGeometry(0.036, 0), oro, 0, 0.38, 0); break; }
     case 'popcorn': { const a = agg('arma', cy(0.062, 0.046, 0.15, 6), tinta(0xb8201a), [0, -0.1, 0.085], 'maR'); for (let i = 0; i < 7; i++) pezzo(a, new T.IcosahedronGeometry(0.024, 0), tinta(0xf0e0a8), Math.cos(i * 2.4) * 0.035, 0.085 + (i % 3) * 0.014, Math.sin(i * 2.4) * 0.035); break; }
     case 'manganello': inMano(cy(0.017, 0.02, 0.5, 7), tinta(0x0c0c10, true), 0.2); break;
     case 'scopa': { const a = inMano(cy(0.013, 0.013, 1.15, 6), legno, 0.3); pezzo(a, bx(0.26, 0.16, 0.05), tinta(0xb89a4a), 0, 0.62, 0); break; }

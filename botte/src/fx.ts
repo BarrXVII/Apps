@@ -66,7 +66,7 @@ export class Pellicola {
   private sfoca = new T.ShaderMaterial({ uniforms: { img: { value: null as T.Texture | null }, d: { value: new T.Vector2() }, soglia: { value: 0 } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D img; uniform vec2 d; uniform float soglia; vec3 t(float i){ vec3 k=min(texture2D(img,v+d*i).rgb,vec3(6.)); return k*mix(1.,smoothstep(.85,1.7,max(k.r,max(k.g,k.b))),soglia); } void main(){ gl_FragColor=vec4(t(0.)*.227+(t(1.385)+t(-1.385))*.316+(t(3.231)+t(-3.231))*.0703,1.); }' });
   // ---------- ombra negli angoli ----------
   /** Occlusione ambientale: a metà risoluzione, dalla sola profondità. Si calcola prima di disegnare le mani. */
-  ao = true; private omK = { value: 0 }; private conMani = { value: 1 }; private om = [0, 1].map(() => new T.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter, type: T.HalfFloatType, format: T.RGFormat }));
+  ao = true; private px = { value: new T.Vector2(1, 1) }; private liscio = { value: 0 }; private omK = { value: 0 }; private conMani = { value: 1 }; private om = [0, 1].map(() => new T.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter, type: T.HalfFloatType, format: T.RGFormat }));
   private ombra = new T.ShaderMaterial({ uniforms: { pr: { value: null as T.Texture | null }, px: { value: new T.Vector2() }, P: { value: new T.Vector4() }, raggio: { value: 0.55 } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `varying vec2 v; uniform highp sampler2D pr; uniform vec2 px; uniform vec4 P; uniform float raggio;
       float lin(vec2 u){ float d=texture2D(pr,u).r; return P.z*P.w/(P.w-d*(P.w-P.z)); }
@@ -89,9 +89,9 @@ export class Pellicola {
     this.rt = new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, samples: 4, depthTexture: new T.DepthTexture(8, 8, T.UnsignedIntType) });
     this.u = { sat: { value: 1 }, lampo: { value: 0 }, aber: { value: 0 }, ebbro: { value: 0 }, tinta: { value: 0 }, male: { value: 0 }, tempo: { value: 0 }, grana: { value: 1 }, nero: { value: 0 }, freddo: { value: 0 } };
     this.mat = new T.ShaderMaterial({
-      uniforms: { ...this.u, img: { value: this.rt.texture }, b1: { value: this.lv[0][0].texture }, b2: { value: this.lv[1][0].texture }, om: { value: this.om[0].texture }, pr: { value: this.rt.depthTexture }, omK: this.omK, conMani: this.conMani }, depthTest: false, depthWrite: false,
+      uniforms: { ...this.u, img: { value: this.rt.texture }, b1: { value: this.lv[0][0].texture }, b2: { value: this.lv[1][0].texture }, om: { value: this.om[0].texture }, pr: { value: this.rt.depthTexture }, omK: this.omK, conMani: this.conMani, px: this.px, liscio: this.liscio }, depthTest: false, depthWrite: false,
       vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-      fragmentShader: `varying vec2 v; uniform sampler2D img,b1,b2,om,pr; uniform float omK,conMani,sat,lampo,aber,ebbro,tinta,male,tempo,grana,nero,freddo;
+      fragmentShader: `varying vec2 v; uniform sampler2D img,b1,b2,om,pr; uniform vec2 px; uniform float liscio,omK,conMani,sat,lampo,aber,ebbro,tinta,male,tempo,grana,nero,freddo;
       float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       vec3 gira(vec3 c,float a){ const vec3 k=vec3(.57735); float s=sin(a),o=cos(a); return c*o+cross(k,c)*s+k*dot(k,c)*(1.-o); }
       vec3 film(vec3 x){ x*=1.32; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
@@ -100,6 +100,10 @@ export class Pellicola {
         p+=vec2(sin(v.y*5.+tempo*1.3),cos(v.x*4.+tempo*1.1))*.011*e; float r2=dot(c,c);
         vec2 ca=c*(.0012+.02*aber)*(.3+r2*3.);
         vec3 k=vec3(texture2D(img,p+ca).r,texture2D(img,p).g,texture2D(img,p-ca).b);
+        { vec2 t=px; vec3 a=min(texture2D(img,p+vec2(t.x,0.)).rgb,3.),b=min(texture2D(img,p-vec2(t.x,0.)).rgb,3.),d=min(texture2D(img,p+vec2(0.,t.y)).rgb,3.),f=min(texture2D(img,p-vec2(0.,t.y)).rgb,3.); const vec3 L=vec3(.3,.59,.11);
+          float lc=dot(min(k,3.),L),la=dot(a,L),lb=dot(b,L),ld=dot(d,L),lf=dot(f,L),mx=max(lc,max(max(la,lb),max(ld,lf))),mi=min(lc,min(min(la,lb),min(ld,lf))),co=(mx-mi)/(mx+.06);
+          if(liscio>.5&&co>.22){ vec2 g=vec2(lf-ld,la-lb); g/=max(abs(g.x),abs(g.y))+1e-4; k=mix(k,(texture2D(img,p+g*t*.5).rgb+texture2D(img,p-g*t*.5).rgb)*.5,.75); }
+          else { vec3 m=(a+b+d+f)*.25; k=max(vec3(0.),k+(min(k,3.)-m)*.32*(1.-smoothstep(.1,.6,co))); } }
         if(e>.02){ vec2 d=vec2(sin(tempo*.9),cos(tempo*.7)*.4)*.022*e; k=mix(k,(texture2D(img,p+d).rgb+texture2D(img,p-d).rgb)*.5,min(.62,e*.8)); }
         if(omK>0.&&(conMani<.5||texture2D(pr,p).r>.9999)){ float o=mix(1.,texture2D(om,p).r,omK); o=mix(o,1.,smoothstep(.55,1.5,max(k.r,max(k.g,k.b)))); k*=mix(vec3(o),vec3(1.),vec3(.12,.04,.0)*(1.-o)); }
         k+=(texture2D(b1,p).rgb*.5+texture2D(b2,p).rgb*.5)*(.3+.7*sat);
@@ -117,7 +121,7 @@ export class Pellicola {
     this.quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false; this.sc.add(this.quad);
   }
   private quad: T.Mesh;
-  misura(w: number, h: number) { this.rt.setSize(w, h); this.om.forEach((t) => t.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1))); this.lv.forEach((l, i) => l.forEach((t) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))))); }
+  misura(w: number, h: number) { this.rt.setSize(w, h); this.px.value.set(1 / w, 1 / h); this.liscio.value = this.rt.samples ? 0 : 1; this.om.forEach((t) => t.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1))); this.lv.forEach((l, i) => l.forEach((t) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))))); }
   /** Prende solo quello che brilla, lo sfuma su due misure e manda tutto allo schermo. */
   fine(ren: T.WebGLRenderer) {
     const giro = (a: T.Texture, b: T.WebGLRenderTarget, dx: number, dy: number, soglia: number) => { const u = this.sfoca.uniforms; u.img.value = a; u.d.value.set(dx / b.width, dy / b.height); u.soglia.value = soglia; ren.setRenderTarget(b); ren.render(this.sc, this.cam); };

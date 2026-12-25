@@ -8,18 +8,31 @@ export const vento = { value: 0 };
 type V = [number, number, number];
 /** `tinta` è uno scarto dal colore del materiale: 0 = uguale. Chi non ce l'ha resta del colore base. */
 const FRAG = 'varying vec3 vTinta;\n', VERT = 'attribute vec3 tinta; varying vec3 vTinta;\n';
+/** Grana dei materiali: calcolata nello shader dalla posizione, così non si ripete mai e non pesa in memoria. */
+export type Grana = 'intonaco' | 'legno' | 'pietra' | 'terra' | 'stoffa';
+const FUN = `float gH(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float gN(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(gH(i),gH(i+vec3(1,0,0)),f.x),mix(gH(i+vec3(0,1,0)),gH(i+vec3(1,1,0)),f.x),f.y),mix(mix(gH(i+vec3(0,0,1)),gH(i+vec3(1,0,1)),f.x),mix(gH(i+vec3(0,1,1)),gH(i+vec3(1,1,1)),f.x),f.y),f.z); }
+`;
+const DISEGNO: Record<Grana, string> = {
+  intonaco: 'gr=(gN(vG*1.1)-.5)*.17+(gN(vG*9.)-.5)*.1*vic+(gN(vG*46.)-.5)*.13*vic2; gr-=smoothstep(.62,.8,gN(vG*vec3(2.6,.55,2.6)))*.1; gr-=(1.-smoothstep(.0,1.3,vG.y))*.13*gN(vG*3.);',
+  legno: 'vec3 q=gO.x>gO.z&&gO.x>gO.y?vG.zyx:gO.y>gO.z?vG.xzy:vG; float ve=gN(vec3(q.x*2.2,q.y*2.2,q.z*2.2)); gr=(gN(vec3(q.x*52.,q.y*3.4,q.z*52.)+ve*2.)-.5)*.3*vic+(ve-.5)*.12; gr-=smoothstep(.72,.8,gN(vec3(q.x*21.,q.y*1.3,q.z*21.)))*.2*vic;',
+  pietra: 'gr=(gN(vG*2.3)-.5)*.2+(gN(vG*13.)-.5)*.2*vic+(gN(vG*58.)-.5)*.24*vic2; gr-=smoothstep(.7,.78,gN(vG*7.))*.17*vic;',
+  terra: 'gr=(gN(vG*.45)-.5)*.3+(gN(vG*3.1)-.5)*.2+(gN(vG*34.)-.5)*.24*vic;',
+  stoffa: 'gr=(sin(vG.x*420.)*sin((vG.y+vG.z)*420.))*.05*vic2+(gN(vG*7.)-.5)*.14;',
+};
 /** Materiale sfaccettato: toni per faccia e un filo di luce sui bordi. */
-export function facce<M extends T.Material>(m: M, o: { bordo?: number; mosso?: 'foglie' | 'acqua' } = {}): M {
-  const bordo = (o.bordo ?? 0.04).toFixed(3), mosso = o.mosso ?? '';
+export function facce<M extends T.Material>(m: M, o: { bordo?: number; mosso?: 'foglie' | 'acqua'; grana?: Grana } = {}): M {
+  const bordo = (o.bordo ?? 0.04).toFixed(3), mosso = o.mosso ?? '', gr = o.grana;
   m.onBeforeCompile = (x) => {
     x.uniforms.vento = vento; let muovi = '';
     if (mosso === 'foglie') muovi = '\n { float a = max(0., transformed.y - .5) * .02; transformed.x += sin(vento * 1.5 + position.x * .6 + position.y * .9) * a; transformed.z += cos(vento * 1.2 + position.z * .7) * a; }';
     if (mosso === 'acqua') muovi = '\n transformed.y += sin(vento * 2.6 + position.x * 3.1) * .022 + sin(vento * 2.1 + position.z * 3.7 + position.x) * .022;';
-    x.vertexShader = VERT + 'uniform float vento;\n' + x.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTinta = tinta;' + muovi);
-    x.fragmentShader = FRAG + x.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= max(vec3(0.), 1. + vTinta);')
+    x.vertexShader = VERT + 'uniform float vento;\n' + x.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTinta = tinta;' + (gr ? '\n vG = (modelMatrix * vec4(transformed, 1.)).xyz; gO = abs(mat3(modelMatrix) * normal);' : '') + muovi); if (gr) x.vertexShader = 'varying vec3 vG; varying vec3 gO;\n' + x.vertexShader;
+    x.fragmentShader = FRAG + x.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= max(vec3(0.), 1. + vTinta);' + (gr ? ` { float gd = length(vViewPosition), vic = 1. - smoothstep(9., 24., gd), vic2 = 1. - smoothstep(3., 9., gd), gr = 0.; ${DISEGNO[gr]} diffuseColor.rgb *= 1. + gr * 1.15; }` : ''))
       .replace('#include <opaque_fragment>', ` { vec3 nb = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); float fb = 1. - abs(dot(nb, normalize(vViewPosition))); fb *= fb * fb; outgoingLight = outgoingLight * (1. + fb * .9) + diffuseColor.rgb * fb * ${bordo}; }\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'facce' + bordo + mosso; return m;
+  const base = m.onBeforeCompile; if (gr) m.onBeforeCompile = (x, r) => { base.call(m, x, r); x.fragmentShader = 'varying vec3 vG; varying vec3 gO;\n' + FUN + x.fragmentShader; };
+  m.customProgramCacheKey = () => 'facce' + bordo + mosso + (gr ?? ''); return m;
 }
 
 /** Raccoglie triangoli col loro tono. */

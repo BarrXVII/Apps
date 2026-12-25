@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { R, mondo, strato, CASA, FORI, IO, TUTTO } from './fisica';
 import { H, LX, LZ, alone, mobili, DEF, type Casa, type Def, type Mat, type Parte } from './casa';
-import { caso, insegna, quadro } from './tex';
+import { caso, quadro } from './tex';
+import { insegna } from './insegne';
 import type { Posto } from './mondo';
 import { selciato } from './poli';
 import { cono, pulviscolo } from './atmosfera';
@@ -73,8 +74,8 @@ export function costruisci(c: Casa, l: Exclude<Posto, 'casa' | 'paese'>) {
   muroFori(0.2, 5, 14, -LX - 2.6, 5, 0, TUTTO); muroFori(14, 5, 0.2, 0, 5, -LZ - 2.8, TUTTO); muroFori(0.2, 5, 14, LX + 5, 5, 0, TUTTO); muroFori(14, 5, 0.2, 0, 5, LZ + 5, TUTTO); muroFori(14, 0.2, 14, 0, alt + 0.6, 0, TUTTO);
   // insegne e quadri
   const appeso = (t: T.Texture, w: number, h: number, x: number, y: number, z: number, ry: number, luce = false, rz = 0) => {
-    const o = new T.Group(), p = new T.Mesh(new T.PlaneGeometry(w, h), luce ? new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: T.AdditiveBlending }) : new T.MeshLambertMaterial({ map: t }));
-    p.position.z = 0.032; o.add(p); if (!luce) o.add(new T.Mesh(new T.BoxGeometry(w + 0.1, h + 0.1, 0.05), c.mat.legno)); o.position.set(x, y, z); o.rotation.set(0, ry, rz); c.gruppo.add(o);
+    const o = new T.Group(), p = new T.Mesh(new T.PlaneGeometry(w, h), luce ? new T.MeshBasicMaterial({ map: t, color: new T.Color(1.9, 1.9, 1.9), transparent: true, depthWrite: false, blending: T.AdditiveBlending }) : new T.MeshLambertMaterial({ map: t }));
+    p.position.z = 0.032; o.add(p); o.add(new T.Mesh(new T.BoxGeometry(w + 0.1, luce ? h * 0.86 : h + 0.1, 0.05), luce ? c.mat.nero : c.mat.legno)); o.position.set(x, y, z); o.rotation.set(0, ry, rz); c.gruppo.add(o);
   };
   const lampadina = (x: number, z: number, y = alt - 0.55) => { const f = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, alt - y, 4), c.mat.nero); f.position.set(x, (alt + y) / 2, z); const p = new T.Mesh(new T.ConeGeometry(0.24, 0.2, 9, 1, true), c.mat.ombra); p.position.set(x, y + 0.06, z); const b = new T.Mesh(new T.IcosahedronGeometry(0.075, 1), c.mat.luce); b.position.set(x, y - 0.03, z); c.gruppo.add(f, p, b, cono(x, y - 0.05, z, 0xffc070)); };
   c.gruppo.add(pulviscolo(l === 'cinema' ? 160 : 100, [LX, alt / 2, LZ], [0, alt / 2, 0], l === 'cinema' ? 0xbcd4ff : 0xffd8a0, 0.03));

@@ -19,7 +19,7 @@ export const zaino = (n = 0): Record<IdSostanza, number> => ({ whisky: n, sigare
 
 /** `gente` sono i clienti dell'arcade: numeri e mosse arrivano dal tipo, in arcade.ts. */
 export type Specie = 'fantasma' | 'ladro' | 'bigfoot' | 'alieno' | 'diavolo' | 'gente';
-export type Mossa = 'artiglio' | 'carica' | 'schianto' | 'telecinesi' | 'sparo' | 'svanisci' | 'gravita' | 'lancia';
+export type Mossa = 'artiglio' | 'carica' | 'schianto' | 'telecinesi' | 'sparo' | 'svanisci' | 'gravita' | 'lancia' | 'vortice';
 export interface DatiNemico { nome: string; vita: number; danno: number; passo: number; massa: number; portata: number; mosse: [Mossa, number][]; volo: number }
 /** `mosse`: mossa speciale e secondi di attesa fra un uso e l'altro. `volo`: quanto lontano parte col cazzotto carico. */
 export const NEMICI: Record<Specie, DatiNemico> = {

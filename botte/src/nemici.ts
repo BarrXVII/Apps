@@ -32,13 +32,19 @@ const TENUTA: Record<Zona, number> = { testa: 0.55, busto: 9, braccioL: 0.3, bra
 
 /** Da quando ci sono combinazioni, calci e prese, i nemici reggono di più. Il fantasma è il primo e resta morbido. */
 const TEMPRA = (s: Specie) => (s === 'fantasma' ? 1.5 : 2.1);
+/** Quanto reggono tutti, secondo la difficoltà scelta. */
+export const DURO = { vita: 1 };
+/** Lo stesso gioco visto da chi ce l'ha con un altro: `io` diventa lui, e le botte le prende lui. */
+const contro = (g: Gioco, t: Nemico): Gioco => Object.create(g, { io: { get: () => t.pos }, turno: { value: () => true }, prendoColpo: { value: (d: number, da: T.Vector3, sp: number) => { if (!t.colpibile) return 'niente'; const v = t.pos.clone().sub(da).setY(0).normalize(); t.subisci(d * 1.3, v, { vola: sp > 6 ? 3.4 : 0, su: 1.4, osso: Math.random() < 0.4 ? 2 : 1, spinta: sp * 0.6, piega: true, impulso: 40 }); suono.pugno(); g.fx.schegge(t.centro(), 5, 0xffe2a0, { luce: true, v: 3, dir: v, s: 0.026, vita: 0.3 }); return 'preso'; } } }) as Gioco;
 export class Nemico {
+  /** sta con te; `nemico`: con chi se la prende, se non sei tu; `guardia`: carabiniere */ alleato = false; nemico: Nemico | null = null; guardia = false; nome?: string; private base: Gioco;
+  punta(t: Nemico | null) { if (t === this.nemico) return; this.nemico = t; this.g = t ? contro(this.base, t) : this.base; if (t && this.alleato && this.stato === 'calmo') this.passa('insegue'); }
   d: DatiNemico; corpo: Corpo; caps: R.RigidBody; vita: number; max: number; stato: Stato = 'entra'; t = 0; yaw = 0; fase = Math.random() * 6; pos = new T.Vector3();
   private attesa = new Map<Mossa, number>(); private pausa = 1; private mossa: Mossa | null = null; private fatto = false; private combo = 0; private lato = Math.random() < 0.5 ? 1 : -1; private fermo = 0; private vel = new T.Vector3(); private preda: Cosa[] = []; private urtoT = 0;
   lento = 0; opaco = 1; invulnerabile = false; botte = 0; private lancioVel = new T.Vector3(); danno: number; private mira = new T.Vector3(); private molla = 0; private tremito = 0;
-  constructor(public specie: Specie, private g: Gioco, x: number, z: number, public variante: number, dur: number, private entrata: string, public ritardo = 0, public tipo?: IdTipo, o: { look?: Look; chi?: string; casaMia?: [number, number, number] } = {}) {
-    this.chi = o.chi; if (o.casaMia) { this.ostile = false; this.stato = 'calmo'; this.casaMia = o.casaMia; this.yaw = o.casaMia[2]; }
-    this.d = tipo ? { ...NEMICI.gente, ...TIPI[tipo] } : NEMICI[specie]; this.voceF = tipo ? (TIPI[tipo].capo ? 90 : 120 + Math.random() * 110) : 0; this.grosso = specie === 'bigfoot' || specie === 'diavolo' || !!(tipo && TIPI[tipo].capo); this.max = this.vita = Math.round(this.d.vita * dur * TEMPRA(specie)); this.danno = this.d.danno * Math.sqrt(dur) * (specie === 'fantasma' ? 1.1 : 1.35);
+  constructor(public specie: Specie, public g: Gioco, x: number, z: number, public variante: number, dur: number, private entrata: string, public ritardo = 0, public tipo?: IdTipo, o: { look?: Look; chi?: string; casaMia?: [number, number, number] } = {}) {
+    this.base = g; this.chi = o.chi; if (o.casaMia) { this.ostile = false; this.stato = 'calmo'; this.casaMia = o.casaMia; this.yaw = o.casaMia[2]; }
+    this.d = tipo ? { ...NEMICI.gente, ...TIPI[tipo] } : NEMICI[specie]; this.voceF = tipo ? (TIPI[tipo].capo ? 90 : 120 + Math.random() * 110) : 0; this.grosso = specie === 'bigfoot' || specie === 'diavolo' || !!(tipo && TIPI[tipo].capo); this.max = this.vita = Math.round(this.d.vita * dur * TEMPRA(specie) * DURO.vita); this.danno = this.d.danno * Math.sqrt(dur) * (specie === 'fantasma' ? 1.1 : 1.35);
     this.corpo = new Corpo(specie, g.tex, this.d.massa, variante, o.look ?? (tipo && vestito(tipo))); g.scena.add(this.corpo.radice);
     const s = this.corpo.t.s; this.caps = mondo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, 0.86 * s, z).lockRotations().setLinearDamping(0));
     mondo.createCollider(R.ColliderDesc.capsule(0.5 * s, 0.3 * s).setMass(this.d.massa).setFriction(0).setCollisionGroups(strato(NEMICO, CASA | NEMICO | IO | FORI | (specie === 'fantasma' ? 0 : MOBILE))), this.caps);
@@ -57,7 +63,7 @@ export class Nemico {
   get colpibile() { return this.vivo && !this.invulnerabile && this.ritardo <= 0; }
   get terra() { return this.stato === 'terra' || this.stato === 'ko'; }
   centro(v = new T.Vector3()) { return this.corpo.centro(v); }
-  private passa(s: Stato) { if (s === 'insegue' && !this.ostile) s = this.fuga > 0 ? 'fugge' : 'calmo'; this.stato = s; this.t = 0; this.fatto = false; }
+  private passa(s: Stato) { if (s === 'insegue' && !this.ostile && !(this.alleato && this.nemico)) s = this.fuga > 0 ? 'fugge' : 'calmo'; this.stato = s; this.t = 0; this.fatto = false; }
 
   // ---------- ferite ----------
   /** 0 = intera, 1 = distrutta. Le gambe fanno zoppicare, le braccia penzolano. */
@@ -182,6 +188,7 @@ export class Nemico {
     switch (this.stato) {
       case 'entra': [posa, k] = this.entrando(dt, ver, voglio); gira = 3; break;
       case 'insegue': {
+        if (this.alleato && !this.nemico) { this.passa('calmo'); break; }
         const meta = this.strada(io); const dm = meta.clone().sub(this.pos).setY(0); const l = dm.length(); dm.normalize();
         const giro = new T.Vector3(-ver.z, 0, ver.x).multiplyScalar(this.lato);
         if (dist > (this.striscia ? 0.8 : this.d.portata * 0.82) || meta !== io) voglio.copy(dm).addScaledVector(giro, dist < 4 ? 0.35 : 0.1).normalize().multiplyScalar(this.d.passo * (dist > 5 ? 1.3 : 1));
@@ -195,8 +202,8 @@ export class Nemico {
         break;
       }
       case 'calmo': { // passeggia da un punto all'altro, oppure sta al suo posto e ti guarda se passi vicino
-        this.parla -= dt; gira = 4; const p = this.g.casa.passi; if (dist < 2.6 || this.parla > 0) { this.sosta = Math.max(this.sosta, 0.6); break; }
-        if (p.length) { if (this.sosta > 0) { this.sosta -= dt; volto = new T.Vector3(S(this.yaw), 0, Math.cos(this.yaw)); break; } if (!this.meta) { const l = p.map((q) => ({ q, d: Math.hypot(q[0] - this.pos.x, q[1] - this.pos.z) })).filter((x) => x.d > 2).sort((a, b) => a.d - b.d).slice(0, 3); const q = l[(Math.random() * l.length) | 0].q; this.meta = new T.Vector3(q[0] + Math.random() * 1.6 - 0.8, 0, q[1] + Math.random() * 1.6 - 0.8); }
+        this.parla -= dt; gira = 4; if (this.alleato) { const dv = this.striscia ? 1.6 : 2.3; if (dist > dv) { volto = this.strada(io).clone().sub(this.pos).setY(0).normalize(); const f = Math.min(5.6, 1.4 + (dist - dv) * 1.3); voglio.copy(volto).multiplyScalar(f); posa = this.cammina(f); if (this.vel.length() < 0.4 && (this.fermo += dt) > 0.7) { this.fermo = 0; this.sfonda(voglio); } } break; } const p = this.g.casa.passi; if (dist < 2.6 || this.parla > 0) { this.sosta = Math.max(this.sosta, 0.6); break; }
+        if (p.length) { if (this.sosta > 0) { this.sosta -= dt; volto = new T.Vector3(S(this.yaw), 0, Math.cos(this.yaw)); break; } if (!this.meta) { const l = p.map((q) => ({ q, d: Math.hypot(q[0] - this.pos.x, q[1] - this.pos.z) })).filter((x) => x.d > 2).sort((a, b) => a.d - b.d).slice(0, 3); const q = (l[(Math.random() * l.length) | 0] ?? { q: p[0] }).q; this.meta = new T.Vector3(q[0] + Math.random() * 1.6 - 0.8, 0, q[1] + Math.random() * 1.6 - 0.8); }
           const m = this.meta.clone().sub(this.pos).setY(0); if (m.length() >= 0.7 && this.g.casa.rete) m.copy(this.strada(this.meta)).sub(this.pos).setY(0); if (m.length() < 0.7 && this.meta.distanceTo(this.pos) < 0.9) { this.meta = null; this.sosta = 1 + Math.random() * 6; break; } volto = m.normalize(); voglio.copy(volto).multiplyScalar(1.15); posa = this.cammina(1.3); if (this.vel.length() < 0.35) { if ((this.fermo += dt) > 1.2) { this.fermo = 0; this.meta = null; } } else this.fermo = 0; break; }
         const h = this.casaMia!, m = new T.Vector3(h[0] - this.pos.x, 0, h[1] - this.pos.z); if (m.length() > 0.7) { volto = m.normalize(); voglio.copy(volto).multiplyScalar(1.15); posa = this.cammina(1.3); } else volto = new T.Vector3(S(h[2]), 0, Math.cos(h[2])); break;
       }
@@ -248,7 +255,7 @@ export class Nemico {
     if (!m) return; if ((this.d.massa > 90 || ++this.incastro > 2) && m.def.rompi < 90) { this.incastro = 0; this.g.casa.rompi(m, dir, 4); } else { const f = 60 / Math.max(12, m.massa); m.corpo.setLinvel({ x: dir.x * f, y: 1.4, z: dir.z * f }, true); suono.tonfo(0.8); }
   }
   private scegli(dist: number): Mossa | null {
-    for (const [m] of this.d.mosse) { if ((this.striscia && !['sparo', 'svanisci', 'gravita', 'telecinesi'].includes(m)) || (m === 'carica' && this.zoppo > 0.5) || ((m === 'lancia' || m === 'sparo') && this.fuori('R')) || (['schianto', 'telecinesi'].includes(m) && this.fuori('L') && this.fuori('R'))) continue; if ((this.attesa.get(m) ?? 0) > 0) continue; if (m === 'carica' && (dist < 2.6 || this.strada(this.g.io) !== this.g.io)) continue; if (m === 'schianto' && dist > 3.4) continue; if (m === 'telecinesi' && dist < 2) continue; if (m === 'lancia' && dist < 2.2) continue; if (m === 'sparo' && (dist < 2 || this.strada(this.g.io) !== this.g.io)) continue; return m; }
+    for (const [m] of this.d.mosse) { if ((this.striscia && !['sparo', 'svanisci', 'gravita', 'telecinesi'].includes(m)) || (m === 'carica' && this.zoppo > 0.5) || ((m === 'lancia' || m === 'sparo') && this.fuori('R')) || (['schianto', 'telecinesi', 'vortice'].includes(m) && this.fuori('L') && this.fuori('R'))) continue; if ((this.attesa.get(m) ?? 0) > 0) continue; if (m === 'carica' && (dist < 2.6 || this.strada(this.g.io) !== this.g.io)) continue; if ((m === 'schianto' || m === 'vortice') && dist > 3.6) continue; if (m === 'telecinesi' && dist < 2) continue; if (m === 'lancia' && dist < 2.2) continue; if (m === 'sparo' && (dist < 2 || this.strada(this.g.io) !== this.g.io)) continue; return m; }
     return null;
   }
   private iniziaMossa() {
@@ -296,6 +303,13 @@ export class Nemico {
         if (t < 0.85) return [{ ...suB, giu: -0.05 }, 9, 4];
         if (!this.fatto) { this.fatto = true; const p = this.pos.clone().addScaledVector(ver, 0.8); suono.schianto(); suono.legno(); this.g.trema(1); casa.crepa(p.clone().setY(0.015), new T.Vector3(0, 1, 0), 2.4); casa.onda(p, 5, 7, 0.85, 1.25); this.g.fx.fumo(p.setY(0.15), 16, 0x9a7a5a, { v: 2.6, r: 0.5, vita: 1.2, sparsi: 0.6 }); this.g.fx.schegge(p, 34, 0x5a3820, { v: 5, su: 3, s: 0.07 }); if (dist < 3.4) this.picchia(this.danno * (1.25 - dist * 0.15), ver, 7); }
         if (t > 1.5) fine(0.9); return [{ petto: [1.1, 0, 0], testa: [-0.5, 0, 0], brL: [-1.3, 0, 0.1], brR: [-1.3, 0, -0.1], avL: [-0.1, 0, 0], avR: [-0.1, 0, 0], coL: [-1.1, 0, 0.1], stL: [1.5, 0, 0], coR: [-0.7, 0, -0.1], stR: [1.3, 0, 0], giu: 0.3 }, 28, 1];
+      case 'vortice': { // gira su se stesso con l'arma in mano e avanza: chi è vicino le prende due volte
+        if (t < 0.6) { this.tremito = 0.04; if (t < 0.03) { VERSO.gente(); this.combo = 0; } return [{ petto: [0.2, -0.9, 0], testa: [0, 0.7, 0], brR: [-1.2, 0, -1.3], avR: [-0.6, 0, 0], brL: [-0.8, 0, 1.1], avL: [-0.8, 0, 0], coL: [-0.5, 0, 0.15], stL: [0.7, 0, 0], coR: [-0.3, 0, -0.15], stR: [0.6, 0, 0], giu: 0.12 }, 11, 6]; }
+        this.yaw += dt * 13; voglio.copy(ver).multiplyScalar(3.4); if (Math.random() < dt * 9) suono.vento(); if (Math.random() < dt * 30) this.g.fx.fumo(this.pos.clone().setY(0.1), 1, 0x9a8a70, { r: 0.3, v: 1.2 });
+        for (const c of casa.cose) if (!c.def.fermo && !c.sostanza && c.massa < 40) { const q = v3(c.corpo.translation()).sub(this.pos).setY(0); if (q.length() < 1.5 && c.vel.length() < 2) { q.normalize(); c.corpo.setLinvel({ x: q.x * 5, y: 2.6, z: q.z * 5 }, true); } }
+        if (this.combo < 2 && t > 0.75 + this.combo * 0.55 && dist < this.d.portata + 0.35) { this.combo++; this.picchia(this.danno * 0.85, ver, 6.5); if (this.stato !== 'mossa') return [this.riposo(), 10, 1]; }
+        if (t > 2.1) { fine(1.1); this.stordisci(0.5); } return [{ petto: [0.15, 0, 0], testa: [0, 0, 0], brR: [-1.5, 0, -1.45], avR: [-0.05, 0, 0], brL: [-0.4, 0, 1.4], avL: [-0.1, 0, 0], coL: [-0.3, 0, 0.2], stL: [0.5, 0, 0], coR: [-0.3, 0, -0.2], stR: [0.5, 0, 0], giu: 0.08 }, 22, 0];
+      }
       case 'sparo': {
         const mirando: Posa = { petto: [0, -0.35, 0], testa: [0, 0.3, 0], brR: [-1.5, 0.25, 0], avR: [-0.08, 0, 0], brL: [-1.1, -0.3, 0], avL: [-0.9, 0, 0], coL: [-0.3, 0, 0], stL: [0.3, 0, 0], coR: [0.25, 0, 0], stR: [0.2, 0, 0], giu: 0.03 }; const n = this.specie === 'diavolo' ? 3 : 1; const quando = 0.6 + this.combo * 0.32;
         if (t < 0.02) this.combo = 0; if (t < 0.6) { const p = this.corpo.puntoOsso('maR'); if (Math.random() < dt * 30) this.g.fx.schegge(p, 1, this.specie === 'diavolo' ? 0xff7a1a : 0x66ff88, { luce: true, v: 0.6, g: 0, s: 0.03, vita: 0.5 }); }
@@ -326,7 +340,7 @@ export class Nemico {
   /** Agguantato: non decide più niente lui. Posto, verso e posa li dà chi lo tiene. */
   preso: { x: number; z: number; yaw: number; posa: Posa; k: number; su?: number; dim?: number; /** tenuto a mani nude: ha un peso, inciampa, si aggrappa ai polsi */ vero?: { polso: T.Vector3; /** vede il braccio che gli stanno strappando */ perso: 0 | 3 | 6; tira: number } } | null = null;
   private presaV = new T.Vector3(); private oscilla = new T.Vector3(); private piedi: { p: T.Vector3; da: T.Vector3; a: T.Vector3; t: number }[] = []; private strattone = 0.8;
-  agguanta(x: number, z: number, yaw: number) { if (!this.vivo || this.corpo.floscio) return false; this.liberaPreda(); this.caps.setEnabled(false); this.vel.set(0, 0, 0); this.ultima = this.t0; this.preso = { x, z, yaw, posa: {}, k: 12, dim: 1 }; this.presaV.set(0, 0, 0); this.oscilla.set(0, 0, 0); this.piedi = []; this.strattone = 0.6; this.passa('stordito'); return true; }
+  agguanta(x: number, z: number, yaw: number) { if (!this.vivo || this.corpo.floscio) return false; this.punta(null); this.liberaPreda(); this.caps.setEnabled(false); this.vel.set(0, 0, 0); this.ultima = this.t0; this.preso = { x, z, yaw, posa: {}, k: 12, dim: 1 }; this.presaV.set(0, 0, 0); this.oscilla.set(0, 0, 0); this.piedi = []; this.strattone = 0.6; this.passa('stordito'); return true; }
   lascia(sec = 0.6, spinta?: T.Vector3) {
     if (!this.preso) return; this.preso = null; { const d = new T.Vector3().subVectors(this.pos, this.g.io).setY(0), l = d.length(), vuole = 0.36 + 0.34 * this.corpo.t.s; if (l < vuole && l > 0.01) this.pos.addScaledVector(d, vuole / l - 1); } this.corpo.radice.rotation.set(0, this.yaw, 0); if (!this.vivo || this.corpo.floscio) return; const { lx, lz } = this.g.casa; const x = T.MathUtils.clamp(this.pos.x, -lx + 0.4, lx - 0.4), z = T.MathUtils.clamp(this.pos.z, -lz + 0.4, lz - 0.4); this.pos.set(x, 0, z);
     this.caps.setEnabled(true); this.caps.setTranslation({ x, y: 0.86 * this.corpo.t.s, z }, true); this.caps.setLinvel({ x: 0, y: 0, z: 0 }, true); this.vel.set(0, 0, 0); this.stordisci(sec); if (spinta) this.vel.copy(spinta); if (this.striscia) { this.crolla(spinta ?? new T.Vector3(), 0.4); }
