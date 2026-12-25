@@ -90,7 +90,7 @@ jobs:
           mkdir -p site/botte
           cp -r botte/dist/. site/botte/
           mkdir -p site/sigillo
-          cp -r sigillo/index.html sigillo/js sigillo/lib site/sigillo/
+          cp -r sigillo/index.html sigillo/manifest.webmanifest sigillo/*.png sigillo/js sigillo/lib site/sigillo/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
