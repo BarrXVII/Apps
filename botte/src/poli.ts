@@ -98,11 +98,11 @@ export function rivestita(s: number[], st: Stile, k = 1, vede: (n: V) => boolean
   return f.geo();
 }
 /** Tetto a quattro falde fatto di file di tegole sovrapposte. */
-export function tetto(w: number, d: number, h: number) {
-  const f = new Facce(), n = Math.max(5, Math.round(Math.hypot(Math.min(w, d) / 2, h) / 0.42)), A: [number, number][] = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]];
+export function tetto(w: number, d: number, h: number, passo = 0.42) {
+  const f = new Facce(), n = Math.max(5, Math.round(Math.hypot(Math.min(w, d) / 2, h) / passo)), A: [number, number][] = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]];
   for (let l = 0; l < 4; l++) { const p = A[l], q = A[(l + 1) % 4], lung = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (p[0] + q[0]) / lung, nz = (p[1] + q[1]) / lung;
     f.tri([p[0], -0.05, p[1]], [q[0], -0.05, q[1]], [0, h - 0.05, 0], tono(-0.4));
-    for (let j = 0; j < n; j++) { const t0 = j / n, t1 = Math.min(1, (j + 1.12) / n), m = Math.max(1, Math.round((lung * (1 - t0)) / 0.62)); for (let i = 0; i < m; i++) { const pt = (u: number, t: number, su: number): V => [(p[0] + (q[0] - p[0]) * u) * (1 - t) + nx * su * 0.5, h * t + su, (p[1] + (q[1] - p[1]) * u) * (1 - t) + nz * su * 0.5]; const u0 = i / m, u1 = (i + 1) / m, um = (u0 + u1) / 2, k = sfaso(0.17, 0.08), a = 0.1; const fr = tono(k[1] - 0.3, k[0] - k[1]); f.tri(pt(u0, t0, 0.05), pt(u1, t0, 0.05), pt(um, t0, a + 0.05), fr); f.quad(pt(u0, t0, -0.17), pt(u1, t0, -0.17), pt(u1, t0, 0.05), pt(u0, t0, 0.05), fr); f.quad(pt(u0, t0, 0.05), pt(um, t0, a + 0.05), pt(um, t1, 0.05), pt(u0, t1, 0), k); f.quad(pt(um, t0, a + 0.05), pt(u1, t0, 0.05), pt(u1, t1, 0), pt(um, t1, 0.05), tono(k[1] - 0.06, k[0] - k[1])); } } }
+    for (let j = 0; j < n; j++) { const t0 = j / n, t1 = Math.min(1, (j + 1.12) / n), m = Math.max(1, Math.round((lung * (1 - t0)) / (passo * 1.48))); for (let i = 0; i < m; i++) { const pt = (u: number, t: number, su: number): V => [(p[0] + (q[0] - p[0]) * u) * (1 - t) + nx * su * 0.5, h * t + su, (p[1] + (q[1] - p[1]) * u) * (1 - t) + nz * su * 0.5]; const u0 = i / m, u1 = (i + 1) / m, um = (u0 + u1) / 2, k = sfaso(0.17, 0.08), a = 0.1; const fr = tono(k[1] - 0.3, k[0] - k[1]); f.tri(pt(u0, t0, 0.05), pt(u1, t0, 0.05), pt(um, t0, a + 0.05), fr); f.quad(pt(u0, t0, -0.17), pt(u1, t0, -0.17), pt(u1, t0, 0.05), pt(u0, t0, 0.05), fr); f.quad(pt(u0, t0, 0.05), pt(um, t0, a + 0.05), pt(um, t1, 0.05), pt(u0, t1, 0), k); f.quad(pt(um, t0, a + 0.05), pt(u1, t0, 0.05), pt(u1, t1, 0), pt(um, t1, 0.05), tono(k[1] - 0.06, k[0] - k[1])); } } }
   return f.geo();
 }
 /** Selciato irregolare dentro una o più zone rettangolari `[x, z, larghezza, profondità]`. */

@@ -3,8 +3,8 @@ import { FERRI, ID_FERRI, fondina, type Fondina, type IdFerro } from './ferri';
 import type { IdTipo } from './arcade';
 import { NOTTI, zaino, type IdSostanza, type IdVizio, type Notte, type Specie } from './dati';
 
-export type Posto = 'casa' | 'paese' | 'pub' | 'ristorante' | 'cinema' | 'alimentari' | 'mobili';
-export const NOMI: Record<Posto, string> = { casa: 'Casa tua', paese: 'Il paese', pub: 'Bar da Gina', ristorante: 'Trattoria da Gino', cinema: 'Cinema Lumière', alimentari: 'Alimentari Pina', mobili: 'Mobili Ivo' };
+export type Posto = 'casa' | 'paese' | 'pub' | 'ristorante' | 'cinema' | 'alimentari' | 'mobili' | 'palestra' | 'discoteca' | 'cella';
+export const NOMI: Record<Posto, string> = { casa: 'Casa tua', paese: 'Il paese', pub: 'Bar da Gina', ristorante: 'Trattoria da Gino', cinema: 'Cinema Lumière', alimentari: 'Alimentari Pina', mobili: 'Mobili Ivo', palestra: 'Palestra di Duilio', discoteca: 'Discoteca Babilonia', cella: 'Caserma' };
 
 // ---------- armi ----------
 export type IdArma = 'braccio' | 'bottiglia' | 'rotta' | 'padella' | 'mazza' | 'sedia' | 'sgabello' | 'boccale' | 'mannaia' | 'coltello' | 'machete' | 'ascia' | 'katana' | 'martello' | 'spranga';
@@ -57,6 +57,7 @@ export const TERRE: Record<string, { nome: string; prezzo: number }> = { pavimen
 const vizio = (id: IdSostanza): Merce => ({ tipo: 'vizio', id });
 export const BANCHI: Record<string, { titolo: string; merce: Merce[] }> = {
   gina: { titolo: 'Cosa ti do?', merce: [{ tipo: 'bevi', id: 'birra' }, { tipo: 'bevi', id: 'amaro' }, { tipo: 'bevi', id: 'caffe' }, vizio('whisky'), vizio('sigaretta')] },
+  samira: { titolo: 'Che bevi?', merce: [{ tipo: 'bevi', id: 'birra' }, { tipo: 'bevi', id: 'amaro' }, vizio('whisky'), vizio('sigaretta'), vizio('polvere')] },
   gino: { titolo: 'Accomodati', merce: [{ tipo: 'cibo', id: 'pizza' }, { tipo: 'cibo', id: 'arancino' }, { tipo: 'arma', id: 'padella' }] },
   pina: { titolo: 'Dimmi tutto', merce: [{ tipo: 'cibo', id: 'mela' }, { tipo: 'cibo', id: 'panino' }, vizio('moka'), vizio('whisky'), vizio('sigaretta'), { tipo: 'arma', id: 'padella' }, { tipo: 'arma', id: 'mazza' }, { tipo: 'arma', id: 'mannaia' }, { tipo: 'arma', id: 'coltello' }, ...(Object.keys(TRAPPOLE) as IdTrappola[]).map((id): Merce => ({ tipo: 'trappola', id }))] },
   ivo: { titolo: 'Tutto legno vero', merce: [{ tipo: 'arma', id: 'martello' }, { tipo: 'arma', id: 'spranga' }, { tipo: 'arma', id: 'ascia' }, ...Object.keys(MOBILI).map((id): Merce => ({ tipo: 'mobile', id })), ...Object.keys(MURI).filter((k) => MURI[k].prezzo).map((id): Merce => ({ tipo: 'muro', id })), ...Object.keys(TERRE).filter((k) => TERRE[k].prezzo).map((id): Merce => ({ tipo: 'terra', id }))] },
@@ -88,6 +89,19 @@ export const PAESANI: Paesano[] = [
   { id: 'sandro', nome: 'Sandro', tipo: 'cliente', car: 'normale', dove: ['paese', 'pub'], ciao: ['Stanotte ho sentito urlare da casa tua.', 'Tutto bene lassù?'] },
   { id: 'carla', nome: 'Carla', tipo: 'cliente', car: 'normale', dove: ['paese', 'cinema'], ciao: ['Hai visto che luna, ieri?', 'Le finestre le chiudi, la notte?'] },
   { id: 'bruni', nome: 'Maresciallo Bruni', tipo: 'maresciallo', car: 'legge', dove: ['paese', 'paese'], ciao: ['Ti tengo d\u2019occhio.', 'Qui non succede mai niente. Che resti così.'] },
+  { id: 'duilio', nome: 'Duilio', tipo: 'buttafuori', car: 'rissoso', dove: ['palestra', 'palestra'], banco: true, ciao: ['Meno chiacchiere e più flessioni.', 'Hai le braccia di mia nonna.'] },
+  { id: 'samira', nome: 'Samira', tipo: 'barista', car: 'rissoso', dove: ['discoteca', 'discoteca'], banco: true, ciao: ['Il DJ è un cane, ma da bere ce n\u2019è.', 'Qui si balla o si mena. Decidi.'] },
+  { id: 'cesira', nome: 'Appuntato Cesira', tipo: 'maresciallo', car: 'legge', dove: ['cella', 'cella'], banco: true, ciao: ['Deve denunciare qualcosa?', 'Le celle sono libere, se vuole favorire.'] },
+  { id: 'brando', nome: 'Brando', tipo: 'buttafuori', car: 'rissoso', dove: ['palestra', 'discoteca'], ciao: ['Settanta di panca. Per braccio.', 'Fammi vedere il gancio.'] },
+  { id: 'katia', nome: 'Katia', tipo: 'motociclista', car: 'rissoso', dove: ['palestra', 'discoteca'], ciao: ['Il ring è libero, se hai fegato.', 'Occhio alla guardia.'] },
+  { id: 'dj', nome: 'DJ Ciro', tipo: 'turista', car: 'fifone', dove: ['discoteca', 'discoteca'], ciao: ['Alza le mani!', 'Questa l\u2019ho fatta io.'] },
+  { id: 'nunzia', nome: 'Nunzia', tipo: 'cliente', car: 'normale', dove: ['paese', 'paese'], ciao: ['In questi vicoli ci si perde.', 'Attento ai panni, sono puliti.'] },
+  { id: 'tano', nome: 'Tano', tipo: 'ubriaco', car: 'normale', dove: ['paese', 'paese'], ciao: ['Il cimitero? In fondo, a sinistra della chiesa.', 'Hai una sigaretta?'] },
+  { id: 'berta', nome: 'Berta', tipo: 'spettatore', car: 'normale', dove: ['paese', 'discoteca'], ciao: ['Di notte nel bosco c\u2019è qualcosa.', 'Vai piano, qui si scivola.'] },
+  { id: 'saro', nome: 'Saro', tipo: 'motociclista', car: 'rissoso', dove: ['paese', 'pub'], ciao: ['Questo vicolo è mio.', 'Gira al largo.'] },
+  { id: 'elvira', nome: 'Elvira', tipo: 'elegante', car: 'fifone', dove: ['paese', 'paese'], ciao: ['Che aria, vero?', 'Non mi sporchi le scarpe.'] },
+  { id: 'nando', nome: 'Nando', tipo: 'cuoco', car: 'normale', dove: ['paese', 'ristorante'], ciao: ['Cerco il basilico buono.', 'Hai fame? Vai da Gino.'] },
+  { id: 'lello', nome: 'Lello', tipo: 'cinefilo', car: 'normale', dove: ['paese', 'cinema'], ciao: ['Ti conosco. Sei quello delle tre.', 'Bella serata per fare a botte.'] },
 ];
 export const paesano = (id: string) => PAESANI.find((p) => p.id === id)!;
 /** Cosa ti dicono, in base a quello che gli hai fatto. */
