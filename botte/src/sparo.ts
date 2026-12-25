@@ -18,5 +18,7 @@ export function ondaSparo(id: IdFerro, sr: number, caso = Math.random): Float32A
   for (let j = 0, d = 0.006 + caso() * 0.004; j < 9; j++, d *= 1.42 + caso() * 0.25) { const s = Math.floor(d * sr), g = 0.3 * Math.pow(0.72, j) * (caso() < 0.5 ? -1 : 1), p = Math.max(0.05, 0.6 - j * 0.07); let q = 0; for (let i = 0; i < secco.length && i + s < n; i++) { q += (secco[i] - q) * p; o[i + s] += q * g; } }
   // coda: l'aria che continua a rotolare
   let l1 = 0, l2 = 0, h = 0; for (let i = 0; i < n; i++) { const t = i / sr, f = 190 + 2300 * Math.exp(-t / (c.coda * 0.22)), g = 1 - Math.exp((-6.283 * f) / sr); l1 += (r() - l1) * g; l2 += (l1 - l2) * g; h += (l2 - h) * 0.004; const su = 1 - Math.exp(-t / 0.012); o[i] += (l2 - h) * su * Math.exp((-t / c.coda) * 4.4) * 0.85 * (0.75 + 0.25 * Math.sin(t * 37 + Math.sin(t * 13))); }
+  // il primo istante resta sempre il più forte
+  for (let i = 0; i < n; i++) o[i] *= 0.42 + 0.58 * Math.exp(-i / sr / 0.012);
   let m = 0; for (const x of o) m = Math.max(m, Math.abs(x)); const fine = Math.floor(sr * 0.05); for (let i = 0; i < n; i++) o[i] = (o[i] / m) * 0.98 * Math.min(1, (n - i) / fine); return o;
 }
