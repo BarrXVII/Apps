@@ -7,39 +7,33 @@ import type { Posto } from './mondo';
 import { pozza, rivestita, sasso, selciato, sfaccetta, smussata, tetto } from './poli';
 import { cielo as volta, cono as fascio, foglie, fumaioli, nuvole, pulviscolo, uccelli } from './atmosfera';
 
-/** Mezza misura del paese. */
-export const PX = 34, PZ = 26;
-/** Edifici: centro, larghezza (x), profondità (z), altezza, lato della porta. */
-interface Ed { x: number; z: number; w: number; d: number; h: number; lato: 'n' | 's' | 'e' | 'o'; m: Mat; a?: Posto; ins?: [string, string]; tetto?: number }
-const EDIFICI: Ed[] = [
-  { x: -24, z: -18, w: 10, d: 8, h: 4.2, lato: 's', m: 'boiserie', a: 'casa', ins: ['CASA TUA', '#ffd8a0'], tetto: 3 },
-  { x: -9, z: -18, w: 12, d: 8, h: 5.6, lato: 's', m: 'fac2', a: 'pub', ins: ['BAR GINA', '#ffb02a'] },
-  { x: 6, z: -18, w: 12, d: 8, h: 6.4, lato: 's', m: 'fac1', a: 'ristorante', ins: ['DA GINO', '#5affb0'] },
-  { x: 24, z: -16, w: 11, d: 11, h: 7.5, lato: 's', m: 'fac4', a: 'cinema', ins: ['CINEMA', '#ff3a5a'], tetto: 1.4 },
-  { x: 25, z: 10, w: 9, d: 12, h: 5.4, lato: 'o', m: 'fac3', a: 'mobili', ins: ['MOBILI IVO', '#5ad0ff'] },
-  { x: 5, z: 18, w: 11, d: 8, h: 5.2, lato: 'n', m: 'fac1', a: 'alimentari', ins: ['ALIMENTARI', '#ffd04a'] },
-  { x: -9, z: 19, w: 10, d: 8, h: 6.6, lato: 'n', m: 'fac3' }, { x: -24, z: 17, w: 9, d: 10, h: 5.8, lato: 'e', m: 'fac2' }, { x: -29, z: 0, w: 7, d: 9, h: 6.2, lato: 'e', m: 'fac4' },
-  { x: 16.5, z: 20, w: 6, d: 7, h: 7.2, lato: 'n', m: 'fac4' },
-];
+import { BOSCO, CAMPANILE, CENTRO, CHIESA, CIMITERO, PX, PZ, Rete, affaccio, dentro, disegna, porta, type Ed, type Lato, type Zona4 } from './pianta';
+
+export const PIANTA = disegna();
+const EDIFICI: Ed[] = [...CENTRO, ...PIANTA.case];
 /** Dove si esce quando si torna fuori. */
-export function soglia(a: Posto): [number, number, number] { const e = EDIFICI.find((e) => e.a === a) ?? EDIFICI[0]; const [x, z, nx, nz] = porta(e); return [x + nx * 1.5, z + nz * 1.5, Math.atan2(-nx, -nz)]; }
-function porta(e: Ed): [number, number, number, number] { const nx = e.lato === 'e' ? 1 : e.lato === 'o' ? -1 : 0, nz = e.lato === 's' ? 1 : e.lato === 'n' ? -1 : 0; return [e.x + (nx * e.w) / 2, e.z + (nz * e.d) / 2, nx, nz]; }
+export function soglia(a: Posto): [number, number, number] { const e = CENTRO.find((e) => e.a === a) ?? CENTRO[0]; const [x, z, nx, nz] = porta(e); return [x + nx * 1.5, z + nz * 1.5, Math.atan2(-nx, -nz)]; }
+/** Strade lastricate del centro e quelle che portano fuori. */
+export const VIE: Zona4[] = [[0, -8.5, 56, 9], [0, 1, 26, 26], [0, 9.5, 56, 7], [-19, 0, 7, 30], [17.5, 0, 7, 30]];
+export const LASTRE: Zona4[] = [[-44.5, -8.3, 33, 5.8], [-43.2, 7.8, 30, 5.2], [44.8, -8.5, 33, 5.4], [44.8, 9.2, 33, 5.6], [0, -23.6, 66, 2.8], [0, 24.7, 66, 3.2], [-34.4, 0, 3, 44], [31.5, 0, 3.4, 44], [-60, 0, 3.6, 98], [60, 0, 3.6, 98], [0, -48, 116, 3.6], [0, 48, 116, 3.6], [-17.2, -18.6, 3.6, 7.2], [-1.5, -18.6, 2.9, 7.2], [15.2, -18.6, 6, 7.2], [-17, 19, 5, 8.4], [-2.2, 19, 3.4, 8.4], [12, 19, 2.8, 8.4], [-18, 28.8, 16, 5], [14.7, -36, 2.4, 22], [26.2, -36, 2.6, 22], [-25, 36, 2.6, 20], [20, -35.6, 9, 2.2]];
 
 export function costruisciPaese(c: Casa) {
   const ora = c.o.ora ?? 10; c.lx = PX; c.lz = PZ; c.muri = { su: 'fac1', giu: 'pietra', alt: 40 };
-  mondo.createCollider(R.ColliderDesc.cuboid(70, 1, 70).setTranslation(0, -1, 0).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.85));
+  mondo.createCollider(R.ColliderDesc.cuboid(110, 1, 110).setTranslation(0, -1, 0).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.85));
   const fori = (hx: number, hz: number, x: number, z: number) => mondo.createCollider(R.ColliderDesc.cuboid(hx, 12, hz).setTranslation(x, 12, z).setCollisionGroups(strato(FORI, TUTTO)));
   fori(0.4, PZ + 2, -PX - 0.4, 0); fori(0.4, PZ + 2, PX + 0.4, 0); fori(PX + 2, 0.4, 0, -PZ - 0.4); fori(PX + 2, 0.4, 0, PZ + 0.4);
-  const prato = new T.Mesh(rivestita([130, 0.1, 130], 'prato', 1.4, (n) => n[1] > 0), c.mat.erba); prato.position.y = -0.09; prato.receiveShadow = true; c.gruppo.add(prato);
-  const strade = selciato([[0, -8.5, 56, 9], [0, 1, 26, 26], [0, 9.5, 56, 7], [-19, 0, 7, 30], [17.5, 0, 7, 30]], 0.72), via = new T.Mesh(strade, c.mat.ciottoli); via.position.y = -0.016; via.receiveShadow = true; c.gruppo.add(via);
+  const prato = new T.Mesh(rivestita([230, 0.1, 210], 'prato', 2.4, (n) => n[1] > 0), c.mat.erba); prato.position.y = -0.09; prato.receiveShadow = true; c.gruppo.add(prato);
+  const via = new T.Mesh(selciato(VIE, 0.72), c.mat.ciottoli); via.position.y = -0.016; via.receiveShadow = true; c.gruppo.add(via);
   for (const [x, z, w, d] of [[0, -8.5, 56.6, 9.6], [0, 1, 26.6, 26.6], [0, 9.5, 56.6, 7.6], [-19, 0, 7.6, 30.6], [17.5, 0, 7.6, 30.6]]) { const t = new T.Mesh(sfaccetta(new T.PlaneGeometry(w, d, Math.ceil(w / 3), Math.ceil(d / 3)).rotateX(-Math.PI / 2), 0.08), c.mat.sabbia); t.position.set(x, -0.045 + x * 0.00008 + z * 0.0001, z); t.receiveShadow = true; c.gruppo.add(t); }
+  const rete = (c.rete = new Rete()); for (const e of [...EDIFICI, CHIESA, CAMPANILE]) rete.blocca(e.x, e.z, e.w / 2, e.d / 2);
   const cono = (r: number, h: number, n: number, x: number, y: number, z: number, m: Mat, ry = 0, sx = 1, sz = 1) => { const g = new T.ConeGeometry(r, h, n); g.rotateY(ry); g.scale(sx, 1, sz); c.statico(sfaccetta(g, 0.1, 0.1).translate(x, y + h / 2, z), m); }, cil = (a: number, b: number, h: number, n: number, x: number, y: number, z: number, m: Mat) => c.statico(sfaccetta(new T.CylinderGeometry(a, b, h, n), 0.09).translate(x, y + h / 2, z), m), palla = (r: number, x: number, y: number, z: number, m: Mat) => c.statico(sasso(r, 0.24, r > 0.4 ? 1 : 0, 0.24).translate(x, y, z), m);
-  const solido = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => mondo.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.8));
+  const solido = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => { rete.blocca(x, z, hx, hz, true); mondo.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.8)); };
   const insegne: (() => void)[] = [], sera = ora < 6.5 || ora > 18.5;
   c.fondi(() => {
-    for (const e of EDIFICI) {
+    vicoli(c, rete, sera);
+    for (const e of CENTRO) {
       const [px, pz, nx, nz] = porta(e), lung = nx ? e.d : e.w, lx = nx ? 0 : 1, lz = nx ? 1 : 0;
-      c.scatola([e.w, e.h, e.d], [e.x, e.h / 2, e.z], e.m); c.scatola([e.w + 0.16, 0.8, e.d + 0.16], [e.x, 0.4, e.z], 'pietra', false); c.scatola([e.w + 0.5, 0.2, e.d + 0.5], [e.x, e.h, e.z], 'legno', false);
+      c.scatola([e.w, e.h, e.d], [e.x, e.h / 2, e.z], e.m as Mat); retro(c, e, rete, sera); c.scatola([e.w + 0.16, 0.8, e.d + 0.16], [e.x, 0.4, e.z], 'pietra', false); c.scatola([e.w + 0.5, 0.2, e.d + 0.5], [e.x, e.h, e.z], 'legno', false);
       c.statico(tetto(e.w + 1.1, e.d + 1.1, e.tetto ?? 2.2).translate(e.x, e.h + 0.08, e.z), 'tegole'); for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { for (let k = 0; k < e.h / 0.5 - 1; k++) c.scatola([0.34 + (k % 2) * 0.16, 0.42, 0.5 - (k % 2) * 0.16], [e.x + (ax * e.w) / 2, 0.8 + k * 0.5 + 0.21, e.z + (az * e.d) / 2], 'pietra', false); }
       const su = (l: number, y: number, w: number, h: number, sp: number, m: Mat, fuori = 0) => c.scatola(nx ? [sp, h, w] : [w, h, sp], [px + lx * l + nx * fuori, y, pz + lz * l + nz * fuori], m, false);
       // porta, finestre con le persiane, balconi
@@ -52,22 +46,23 @@ export function costruisciPaese(c: Casa) {
       cil(0.28, 0.32, 1.4, 5, e.x + e.w * 0.28, e.h + 0.7, e.z - e.d * 0.15, 'mattoni');
     }
     // chiesa col campanile, fuori dalla piazza ma sempre in vista
-    c.scatola([7, 7, 9], [-19, 3.5, 30], 'fac1', false); c.scatola([3.4, 13, 3.4], [-13.4, 6.5, 30], 'mattoni', false); c.statico(tetto(4.2, 4.2, 3.4).translate(-13.4, 13, 30), 'tegole'); c.scatola([1.3, 1.8, 3.5], [-13.4, 11.2, 30], 'nero', false); c.statico(tetto(7.8, 9.8, 3).translate(-19, 7, 30), 'tegole');
+    { const { x, z } = CHIESA, q = CAMPANILE; c.scatola([7, 7, 9], [x, 3.5, z], 'fac1'); c.scatola([3.4, 14, 3.4], [q.x, 7, q.z], 'mattoni'); c.statico(tetto(4.2, 4.2, 3.4).translate(q.x, 14, q.z), 'tegole'); c.scatola([1.3, 1.8, 3.5], [q.x, 12.2, q.z], 'nero', false); c.scatola([3.5, 1.8, 1.3], [q.x, 12.2, q.z], 'nero', false); c.statico(tetto(7.8, 9.8, 3).translate(x, 7, z), 'tegole');
+      const f = z - 4.5; c.scatola([1.9, 3, 0.3], [x, 1.5, f], 'scuro', false); c.scatola([2.5, 0.25, 0.5], [x, 3.1, f], 'pietra', false); for (const v of [-1.1, 1.1]) c.scatola([0.3, 3, 0.5], [x + v, 1.5, f], 'pietra', false); c.statico(new T.CylinderGeometry(0.95, 0.95, 0.25, 10).rotateX(Math.PI / 2).toNonIndexed().translate(x, 4.9, f), sera ? 'lampione' : 'blu'); for (let i = 0; i < 3; i++) c.scatola([4.4 - i * 0.7, 0.14, 0.45], [x, 0.07 + i * 0.14, f - 1.1 + i * 0.42], 'pietra', false); c.scatola([0.16, 1.2, 0.16], [x, 10.3, z], 'nero', false); c.scatola([0.7, 0.16, 0.16], [x, 10.5, z], 'nero', false); }
     // fontana
-    cil(2.7, 2.9, 0.65, 12, 0, 0, 1, 'pietra'); c.statico(pozza(2.45, 6, 18).translate(0, 0.72, 1), 'acqua'); cil(0.35, 0.5, 1.7, 8, 0, 0.4, 1, 'pietra'); cil(1.05, 0.5, 0.25, 10, 0, 1.9, 1, 'pietra'); c.statico(pozza(0.98, 3, 12).translate(0, 2.21, 1), 'acqua'); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; c.statico(smussata([1.02, 0.26, 0.42], 0.05, 0.12).rotateY(a).translate(Math.sin(a) * 2.56, 0.74, 1 + Math.cos(a) * 2.56), 'pietra'); } cil(0.14, 0.22, 0.6, 6, 0, 2.1, 1, 'pietra');
+    cil(2.7, 2.9, 0.65, 12, 0, 0, 1, 'pietra'); c.statico(pozza(2.45, 6, 18).translate(0, 0.72, 1), 'acqua'); cil(0.35, 0.5, 1.7, 8, 0, 0.4, 1, 'pietra'); cil(1.05, 0.5, 0.25, 10, 0, 1.9, 1, 'pietra'); c.statico(pozza(0.98, 3, 12).translate(0, 2.21, 1), 'acqua'); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; c.statico(smussata([1.02, 0.26, 0.42], 0.05, 0.12).rotateY(a).translate(Math.sin(a) * 2.56, 0.74, 1 + Math.cos(a) * 2.56), 'pietra'); } cil(0.14, 0.22, 0.6, 6, 0, 2.1, 1, 'pietra'); rete.blocca(0, 1, 2.6, 2.6, true);
     mondo.createCollider(R.ColliderDesc.cylinder(0.33, 2.85).setTranslation(0, 0.33, 1).setCollisionGroups(strato(CASA, TUTTO))); mondo.createCollider(R.ColliderDesc.cylinder(1.1, 0.5).setTranslation(0, 1.1, 1).setCollisionGroups(strato(CASA, TUTTO)));
     // alberi, lampioni, muretti, Ape parcheggiata
-    const albero = (x: number, z: number, k = 1, urta = true) => { cil(0.13 * k, 0.2 * k, 1.9 * k, 6, x, 0, z, 'scuro'); for (let i = 0; i < 4; i++) palla((1 - i * 0.14) * k, x + Math.sin(i * 2.3 + x) * 0.65 * k, (2.3 + i * 0.55) * k, z + Math.cos(i * 2.3 + x) * 0.65 * k, 'fogliame'); if (urta) solido(0.2, 1, 0.2, x, 1, z); };
-    for (const [x, z] of [[-8.5, -3], [8.8, -3.2], [-8.5, 5.6], [8.6, 5.4], [-29, -9.4], [13.2, -14], [-16.2, 20], [-24, 8.6], [12, 14.6], [24, 0]]) albero(x, z, 0.9 + caso() * 0.35);
-    for (let i = 0; i < 46; i++) { const a = (i / 46) * Math.PI * 2, r = 1.12 + caso() * 0.3, x = Math.cos(a) * (PX + 5) * r, z = Math.sin(a) * (PZ + 6) * r; if (caso() < 0.45) cono(1.3 + caso(), 6 + caso() * 5, 6, x, 0.6, z, 'cipresso'); else albero(x, z, 1.5 + caso() * 0.9, false); }
+    const albero = (x: number, z: number, k = 1, urta = true) => { cil(0.13 * k, 0.2 * k, 1.9 * k, 6, x, 0, z, 'scuro'); for (let i = 0; i < 4; i++) palla((1 - i * 0.14) * k, x + Math.sin(i * 2.3 + x) * 0.65 * k, (2.3 + i * 0.55) * k, z + Math.cos(i * 2.3 + x) * 0.65 * k, 'fogliame'); if (urta) solido(0.2, 1, 0.2, x, 1, z); }; aperto(c, { cono, cil, palla, albero, solido });
+    for (const [x, z] of [[-8.5, -3], [8.8, -3.2], [-8.5, 5.6], [8.6, 5.4], [-29, -9.4], [13.2, -14], [-24, 8.6], [24, 0]]) albero(x, z, 0.9 + caso() * 0.35);
+    for (let i = 0; i < 74; i++) { const a = (i / 74) * Math.PI * 2, r = 1.12 + caso() * 0.3, x = Math.cos(a) * (PX + 5) * r, z = Math.sin(a) * (PZ + 6) * r; if (caso() < 0.45) cono(1.3 + caso(), 6 + caso() * 5, 6, x, 0.6, z, 'cipresso'); else albero(x, z, 1.5 + caso() * 0.9, false); }
     for (const [x, z, w, d] of [[0, -PZ + 0.2, 2 * PX, 0.5], [0, PZ - 0.2, 2 * PX, 0.5], [-PX + 0.2, 0, 0.5, 2 * PZ], [PX - 0.2, 0, 0.5, 2 * PZ]]) c.scatola([w, 1, d], [x, 0.5, z], 'pietra', false);
     for (const [x, z] of LAMPIONI) { cil(0.05, 0.09, 3.3, 6, x, 0, z, 'nero'); c.scatola([0.34, 0.06, 0.34], [x, 3.62, z], 'nero', false); c.scatola([0.24, 0.3, 0.24], [x, 3.45, z], sera ? 'lampione' : 'vetro', false); solido(0.1, 1.6, 0.1, x, 1.6, z); }
     c.scatola([1.25, 0.9, 1.3], [-14.6, 1, 5.6], 'verde', false); c.scatola([1.1, 0.5, 1], [-14.6, 1.6, 5.6], 'vetro', false); c.scatola([1.35, 0.5, 2.1], [-14.6, 0.75, 7.3], 'verde', false); for (const [x, z] of [[-14.6, 5.1], [-15.2, 7.8], [-14, 7.8]]) c.scatola([0.16, 0.45, 0.45], [x, 0.23, z], 'nero', false); solido(0.68, 0.9, 1.7, -14.6, 0.9, 6.4);
     // ciuffi d'erba, fiori e sassi nel prato
-    const libero = (x: number, z: number) => !EDIFICI.some((e) => Math.abs(x - e.x) < e.w / 2 + 0.3 && Math.abs(z - e.z) < e.d / 2 + 0.3) && !([[0, -8.5, 56, 9], [0, 1, 26, 26], [0, 9.5, 56, 7], [-19, 0, 7, 30], [17.5, 0, 7, 30]].some(([a, b, w, d]) => Math.abs(x - a) < w / 2 && Math.abs(z - b) < d / 2));
-    for (let i = 0; i < 420; i++) { const x = (caso() - 0.5) * 2 * PX, z = (caso() - 0.5) * 2 * PZ; if (!libero(x, z)) continue; const t = caso(); if (t < 0.62) for (let k = 0; k < 4; k++) c.statico(sfaccetta(new T.ConeGeometry(0.035, 0.22 + caso() * 0.24, 3), 0.18).rotateZ((caso() - 0.5) * 0.9).rotateY(k * 1.7).translate(x + (caso() - 0.5) * 0.22, 0.06, z + (caso() - 0.5) * 0.22), 'erba'); else if (t < 0.88) { cil(0.012, 0.012, 0.26, 3, x, -0.05, z, 'verde'); c.statico(sfaccetta(new T.OctahedronGeometry(0.075), 0.12).scale(1, 0.6, 1).translate(x, 0.24, z), (['rossovivo', 'bianco', 'oro', 'blu'] as Mat[])[(caso() * 4) | 0]); } else c.statico(sasso(0.12 + caso() * 0.2, 0.3, 0).translate(x, 0, z), 'pietra'); }
+    const libero = (x: number, z: number) => !EDIFICI.some((e) => Math.abs(x - e.x) < e.w / 2 + 0.3 && Math.abs(z - e.z) < e.d / 2 + 0.3) && ![...VIE, ...LASTRE, ...PIANTA.vicoli, ...PIANTA.corti].some((v) => dentro(v, x, z));
+    for (let i = 0; i < 1500; i++) { const x = (caso() - 0.5) * 2 * PX, z = (caso() - 0.5) * 2 * PZ; if (!libero(x, z)) continue; const t = caso(); if (t < 0.62) for (let k = 0; k < 4; k++) c.statico(sfaccetta(new T.ConeGeometry(0.035, 0.22 + caso() * 0.24, 3), 0.18).rotateZ((caso() - 0.5) * 0.9).rotateY(k * 1.7).translate(x + (caso() - 0.5) * 0.22, 0.06, z + (caso() - 0.5) * 0.22), 'erba'); else if (t < 0.88) { cil(0.012, 0.012, 0.26, 3, x, -0.05, z, 'verde'); c.statico(sfaccetta(new T.OctahedronGeometry(0.075), 0.12).scale(1, 0.6, 1).translate(x, 0.24, z), (['rossovivo', 'bianco', 'oro', 'blu'] as Mat[])[(caso() * 4) | 0]); } else c.statico(sasso(0.12 + caso() * 0.2, 0.3, 0).translate(x, 0, z), 'pietra'); }
     // colline
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + 0.3; c.statico(sasso(1, 0.12, 2, 0.12, 0.05).scale(22, 9 + caso() * 9, 22).translate(Math.cos(a) * 74, -2, Math.sin(a) * 74), 'colle'); }
+    for (let i = 0; i < 13; i++) { const a = (i / 13) * Math.PI * 2 + 0.3; c.statico(sasso(1, 0.12, 2, 0.12, 0.05).scale(22, 9 + caso() * 9, 22).translate(Math.cos(a) * 106, -2, Math.sin(a) * 92), 'colle'); }
   });
   for (const f of insegne) f();
   // roba che si rompe e si lancia
@@ -78,21 +73,70 @@ export function costruisciPaese(c: Casa) {
   for (const [x, y] of [[2, 0], [2.7, 0], [2.35, 0.25], [7.4, 0], [8.1, 0]]) C('cassetta', x, 13.1, 0, y);
   for (const [x, z] of [[-16.6, -12.8], [13.4, -10.6], [11.6, 12.4], [-13, 14.2], [19.6, 4.4]]) C('bidone', x, z); for (const [x, z] of [[20.4, 6], [20.4, 14], [-3, -13.3], [-15.1, -13.4]]) C('pianta', x, z);
   C('scatolone', 13.6, -21, 0.3); C('scatolone', 13, -20, 1); C('bidone', 14.3, -19);
+  // roba abbandonata nei vicoli
+  PIANTA.vicoli.forEach(([x, z, w, d], i) => { if (i % 2) return; const lungo = d > w, k = (i % 3) - 1, q = lungo ? [x + (w / 2 - 0.55) * (i % 4 ? 1 : -1), z + k * d * 0.28] : [x + k * w * 0.28, z + (d / 2 - 0.55) * (i % 4 ? 1 : -1)]; C((['cassetta', 'bidone', 'scatolone', 'barile', 'pianta'] as const)[(i / 2) % 5 | 0], q[0], q[1], i); });
   const gr = new T.Mesh(new T.PlaneGeometry(2.4, 1.2), new T.MeshLambertMaterial({ map: scritta('BOTTE', '#7a1410'), transparent: true, depthWrite: false })); gr.position.set(12.05, 1.9, -19); gr.rotation.y = Math.PI / 2; c.gruppo.add(gr);
-  c.passi = [[-19, -10], [-9, -10], [0, -9.5], [9, -9.5], [17.5, -8.5], [17.5, 1], [17.5, 9.5], [9, 9.5], [0, 9], [-9, 9.5], [-19, 9.5], [-19, 0], [-6, 1], [6, 1], [0, -4.5], [0, 6.4]];
+  c.passi = ([[-19, -10], [-9, -10], [0, -9.5], [9, -9.5], [17.5, -8.5], [17.5, 1], [17.5, 9.5], [9, 9.5], [0, 9], [-9, 9.5], [-19, 9.5], [-19, 0], [-6, 1], [6, 1], [0, -4.5], [0, 6.4], ...LASTRE.map(([x, z]) => [x, z]), ...PIANTA.vicoli.map(([x, z]) => [x, z]), [-46, -36], [-46, 30]] as [number, number][]).filter(([x, z]) => rete.libero(x, z));
   // cielo, sole e lampioni
   const h = ora, alto = Math.max(0, Math.sin(((h - 5.5) / 14) * Math.PI)), rosso = Math.pow(1 - alto, 2), notte = h < 5.5 || h > 19.5 ? 1 : Math.max(0, 1 - alto * 5);
-  const cielo = new T.Color(0x7fb0d0).lerp(new T.Color(0xe08a4a), rosso).lerp(new T.Color(0x141a30), notte * 0.92); c.scena.background = cielo; const zen = new T.Color(0x3a86c8).lerp(new T.Color(0x6a5a9a), rosso * 0.8).lerp(new T.Color(0x070c22), notte * 0.95), cu = volta(zen.getHex(), cielo.getHex(), 118, notte > 0.5 ? 170 : 0), nu = nuvole(new T.Color(0xffffff).lerp(new T.Color(0xffb088), rosso * 0.8).lerp(new T.Color(0x3a4a78), notte * 0.9).getHex()); c.scena.fog = new T.Fog(cielo.clone(), 38, 125);
+  const cielo = new T.Color(0x7fb0d0).lerp(new T.Color(0xe08a4a), rosso).lerp(new T.Color(0x141a30), notte * 0.92); c.scena.background = cielo; const zen = new T.Color(0x3a86c8).lerp(new T.Color(0x6a5a9a), rosso * 0.8).lerp(new T.Color(0x070c22), notte * 0.95), cu = volta(zen.getHex(), cielo.getHex(), 172, notte > 0.5 ? 170 : 0), nu = nuvole(new T.Color(0xffffff).lerp(new T.Color(0xffb088), rosso * 0.8).lerp(new T.Color(0x3a4a78), notte * 0.9).getHex()); c.scena.fog = new T.Fog(cielo.clone(), 42, 165);
   c.hemi.color.set(0xcfe0f0).lerp(new T.Color(0xe0a080), rosso * 0.7).lerp(new T.Color(0x5a6a9a), notte); c.hemi.groundColor.set(0x6a5a40).lerp(new T.Color(0x201a20), notte); c.hemi.intensity = 1.35 - notte * 0.75;
   const s = (c.sole = new T.DirectionalLight(new T.Color(0xfff0d0).lerp(new T.Color(0xff9a50), rosso).lerp(new T.Color(0x7a9aff), notte), notte > 0.6 ? 0.7 : 2.5)); const az = ((h - 6) / 14) * Math.PI; s.userData.da = notte > 0.6 ? new T.Vector3(10, 22, -12) : new T.Vector3(Math.cos(az) * 22, 8 + alto * 18, 13);
   s.castShadow = true; s.shadow.mapSize.set(1024, 1024); Object.assign(s.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 60 }); s.shadow.bias = -0.002; s.shadow.normalBias = 0.06; c.gruppo.add(s, s.target);
   c.spot.castShadow = false; c.forzaSpot = 0; c.spot.visible = false;
-  if (sera || notte > 0.3) { LAMPIONI.forEach(([x, z], i) => { if (i < 5) { const p = c.lampada(0xffb45a, 22, 0.04); p.distance = 14; p.position.set(x, 3.4, z); c.gruppo.add(p); } const a = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xffb860, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); a.position.set(x, 3.45, z); a.scale.setScalar(2.4); c.gruppo.add(a); }); }
-  const astro = new T.Mesh(new T.IcosahedronGeometry(notte > 0.6 ? 4 : 5, 1), new T.MeshBasicMaterial({ color: notte > 0.6 ? new T.Color(1.4, 1.5, 1.8) : new T.Color(3.2, 2.5, 1.3).lerp(new T.Color(3.4, 1.3, 0.5), rosso), fog: false })), dove = (s.userData.da as T.Vector3).clone().setZ(notte > 0.6 ? -40 : -16).normalize().multiplyScalar(104);
+  const luci: T.PointLight[] = [], fari = [...LAMPIONI.map(([x, z]) => new T.Vector3(x, 3.4, z)), ...MURALI.map(([x, y, z]) => new T.Vector3(x, y, z))]; let tFari = -1;
+  if (sera || notte > 0.3) { for (let i = 0; i < 5; i++) { const p = c.lampada(0xffb45a, 22, 0.04); p.distance = 14; c.gruppo.add(p); luci.push(p); } [...LAMPIONI.map(([x, z]) => [x, 3.45, z]), ...MURALI].forEach(([x, y, z]) => { const a = new T.Sprite(new T.SpriteMaterial({ map: alone(), color: 0xffb860, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); a.position.set(x, y, z); a.scale.setScalar(2.4); c.gruppo.add(a); }); }
+  const astro = new T.Mesh(new T.IcosahedronGeometry(notte > 0.6 ? 4 : 5, 1), new T.MeshBasicMaterial({ color: notte > 0.6 ? new T.Color(1.4, 1.5, 1.8) : new T.Color(3.2, 2.5, 1.3).lerp(new T.Color(3.4, 1.3, 0.5), rosso), fog: false })), dove = (s.userData.da as T.Vector3).clone().setZ(notte > 0.6 ? -40 : -16).normalize().multiplyScalar(150);
   c.gruppo.add(cu, nu, astro); if (notte > 0.3) for (const [x, z] of LAMPIONI) c.gruppo.add(fascio(x, 3.4, z, 0xffb860, 3.2, 1.7));
-  const fo = foglie(46), uc = uccelli(notte > 0.5 ? 0 : 9), fu = fumaioli(EDIFICI.filter((e) => e.a).map((e) => [e.x + e.w * 0.28, e.h + 2.15, e.z - e.d * 0.15])); c.gruppo.add(fo.o, uc.o, fu.o); if (notte > 0.3) c.gruppo.add(pulviscolo(90, [PX, 1.1, PZ], [0, 1.2, 0], 0xd8ff70, 0.09, true)); else c.gruppo.add(pulviscolo(130, [16, 2, 16], [0, 2, 0], 0xfff0c8, 0.035));
+  const fo = foglie(46), uc = uccelli(notte > 0.5 ? 0 : 9), fu = fumaioli(CENTRO.filter((e) => e.a).map((e) => [e.x + e.w * 0.28, e.h + 2.15, e.z - e.d * 0.15])); c.gruppo.add(fo.o, uc.o, fu.o); if (notte > 0.3) c.gruppo.add(pulviscolo(170, [PX, 1.1, PZ], [0, 1.2, 0], 0xd8ff70, 0.09, true)); else c.gruppo.add(pulviscolo(130, [16, 2, 16], [0, 2, 0], 0xfff0c8, 0.035));
   // zampilli
   const gocce: T.Mesh[] = []; const go = new T.IcosahedronGeometry(0.05, 0), ma = new T.MeshBasicMaterial({ color: 0xbfe4f4 }); for (let i = 0; i < 26; i++) { const g = new T.Mesh(go, ma); c.gruppo.add(g); gocce.push(g); }
-  c.anima = (t) => { cu.position.set(c.occhio.x, 0, c.occhio.z); astro.position.copy(cu.position).add(dove); nu.rotation.y = t * 0.004; fo.muovi(t, c.occhio); uc.muovi(t); fu.muovi(t); gocce.forEach((g, i) => { const u = (t * 0.9 + i / 26) % 1, a = i * 2.4; const r = u * 1.9; g.position.set(Math.cos(a) * r, 2.75 + u * 1.7 - u * u * 3.8, 1 + Math.sin(a) * r); }); };
+  c.anima = (t) => { if (luci.length && t - tFari > 0.4) { tFari = t; const l = fari.map((f) => ({ f, d: f.distanceToSquared(c.occhio) })).sort((a, b) => a.d - b.d); luci.forEach((p, i) => p.position.copy(l[i].f)); } cu.position.set(c.occhio.x, 0, c.occhio.z); astro.position.copy(cu.position).add(dove); nu.rotation.y = t * 0.004; fo.muovi(t, c.occhio); uc.muovi(t); fu.muovi(t); gocce.forEach((g, i) => { const u = (t * 0.9 + i / 26) % 1, a = i * 2.4; const r = u * 1.9; g.position.set(Math.cos(a) * r, 2.75 + u * 1.7 - u * u * 3.8, 1 + Math.sin(a) * r); }); };
 }
-const LAMPIONI: [number, number][] = [[-4.6, -5.6], [4.6, -5.6], [-15.4, -7], [14.2, 6], [-5, 7.6], [15, -6.8], [-21.6, 4], [4, 13.6]];
+const LAMPIONI: [number, number][] = [[-31, -8.5], [-31, 8], [31, -5.5], [31.6, 12], [-22.5, 28], [-52, -8.5], [50, -8.6], [50, 9.2], [-50, 26.2], [-4.6, -5.6], [4.6, -5.6], [-15.4, -7], [14.2, 6], [-5, 7.6], [15, -6.8], [-21.6, 4], [4, 13.6]];
+
+/** Lampade appese ai muri dei vicoli. */
+const MURALI: [number, number, number][] = [];
+const TENDA: Mat[] = ['bianco', 'rossovivo', 'blu', 'panna', 'verde'];
+/** Una facciata semplice: finestre con cornice e persiane, solo dove si vede. */
+function facciata(c: Casa, e: Ed, lato: Lato, rete: Rete, sera: boolean, conPorta: boolean) {
+  if (affaccio({ ...e, lato }, rete) < 0.3) return; const [px, pz, nx, nz] = porta({ ...e, lato }), lung = nx ? e.d : e.w, lx = nx ? 0 : 1, lz = nx ? 1 : 0, scuri = (e.m === 'fac2' ? 'verde' : e.m === 'fac3' || e.m === 'fac7' ? 'rosso' : e.m === 'fac5' || e.m === 'fac6' ? 'verde' : e.m === 'fac8' || e.m === 'mattoni' ? 'legno' : 'blu') as Mat;
+  const su = (l: number, y: number, w: number, h: number, sp: number, m: Mat, fuori = 0) => c.scatola(nx ? [sp, h, w] : [w, h, sp], [px + lx * l + nx * fuori, y, pz + lz * l + nz * fuori], m, false);
+  if (conPorta) { su(0, 1.05, 1.1, 2.1, 0.24, 'scuro'); su(0, 2.2, 1.5, 0.18, 0.4, 'pietra'); for (const v of [-0.65, 0.65]) su(v, 1.05, 0.18, 2.1, 0.36, 'pietra'); for (const v of [-0.26, 0.26]) su(v, 1.1, 0.36, 1.5, 0.3, 'legno'); su(0, 0.06, 1.6, 0.12, 0.7, 'pietra', 0.2); su(0.38, 1.05, 0.06, 0.06, 0.38, 'oro'); }
+  const n = Math.max(1, Math.floor((lung - 1.4) / 2.6)), q = (lung - 1) / n;
+  for (let i = 0; i < n; i++) for (const y of e.h > 5.4 ? [1.75, 4.2] : [e.h > 5 ? 3.6 : 1.8]) { const l = -lung / 2 + 0.5 + q * (i + 0.5); if (conPorta && y < 3 && Math.abs(l) < 1.3) continue; if (caso() < 0.14) continue; su(l, y, 0.85, 1.15, 0.12, sera && caso() < 0.6 ? 'accesa' : 'vetro'); su(l, y, 0.07, 1.15, 0.18, 'scuro'); su(l, y - 0.65, 1.15, 0.1, 0.34, 'pietra'); for (const v of [-0.64, 0.64]) su(l + v, y, 0.38, 1.18, 0.2, scuri); }
+}
+function retro(c: Casa, e: Ed, rete: Rete, sera: boolean) { const l: Record<Lato, Lato> = { n: 's', s: 'n', e: 'o', o: 'e' }; facciata(c, e, l[e.lato], rete, sera, false); }
+/** Case ammassate, archi, panni stesi, lampade e vasi: tutto quello che fa un vicolo. */
+function vicoli(c: Casa, rete: Rete, sera: boolean) {
+  MURALI.length = 0; const lastra = ([x, z, w, d]: Zona4, passo: number) => {
+    c.statico(sfaccetta(new T.PlaneGeometry(w, d, Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(d / 4))).rotateX(-Math.PI / 2), 0.08).translate(x, -0.036, z), 'sabbia');
+    const lungo = d > w, L = lungo ? d : w, l = lungo ? w : d, file = Math.max(2, Math.round(l / passo)), b = l / file; for (let j = 0; j < file; j++) for (let t = -L / 2 + caso() * 0.3; t < L / 2 - 0.3; ) { const k = Math.min(L / 2 - t, passo * (0.9 + caso() * 0.7)), v = -l / 2 + (j + 0.5) * b, g = sfaccetta(new T.PlaneGeometry(lungo ? b - 0.07 : k - 0.07, lungo ? k - 0.07 : b - 0.07).rotateX(-Math.PI / 2), 0.13); c.statico(g.rotateX((caso() - 0.5) * 0.012).translate(x + (lungo ? v : t + k / 2), 0.004 + caso() * 0.008, z + (lungo ? t + k / 2 : v)), 'ciottoli'); t += k; }
+  };
+  for (const v of LASTRE) lastra(v, 1.15); for (const v of PIANTA.vicoli) lastra(v, 0.8);
+  for (const e of PIANTA.case) {
+    const su = Object.fromEntries((['n', 's', 'e', 'o'] as Lato[]).map((lato) => [lato, affaccio({ ...e, lato }, rete) > 0])); c.aVista = (n) => (n[1] ? false : su[n[0] > 0 ? 'e' : n[0] < 0 ? 'o' : n[2] > 0 ? 's' : 'n']);
+    c.scatola([e.w, e.h, e.d], [e.x, e.h / 2, e.z], e.m as Mat); c.scatola([e.w + 0.1, 0.7, e.d + 0.1], [e.x, 0.35, e.z], 'pietra', false); c.aVista = null; c.scatola([e.w + 0.3, 0.18, e.d + 0.3], [e.x, e.h, e.z], 'legno', false); c.statico(tetto(e.w + 0.7, e.d + 0.7, e.tetto ?? 2, 0.95).translate(e.x, e.h + 0.06, e.z), 'tegole'); if (caso() < 0.6) c.scatola([0.55, 1.5, 0.55], [e.x + e.w * 0.24, e.h + 1.2, e.z - e.d * 0.16], 'mattoni', false);
+    for (const l of ['n', 's', 'e', 'o'] as Lato[]) facciata(c, e, l, rete, sera, l === e.lato);
+    const [px, pz, nx, nz] = porta(e); if (caso() < 0.62) { const x = px + nx * 0.42 + nz * 1.05, z = pz + nz * 0.42 + nx * 1.05; c.scatola([0.09 + Math.abs(nx) * 0.45, 0.07, 0.09 + Math.abs(nz) * 0.45], [x - nx * 0.2, 2.95, z - nz * 0.2], 'nero', false); c.scatola([0.22, 0.28, 0.22], [x, 2.74, z], sera ? 'lampione' : 'vetro', false); MURALI.push([x, 2.74, z]); }
+    if (caso() < 0.5) for (const v of [-1, 1]) { const x = px + nx * 0.36 + nz * v * 0.95, z = pz + nz * 0.36 + nx * v * 0.95; c.statico(sfaccetta(new T.CylinderGeometry(0.17, 0.12, 0.3, 6), 0.1).translate(x, 0.15, z), 'crosta'); c.statico(sasso(0.24, 0.3, 0).translate(x, 0.45, z), caso() < 0.5 ? 'fogliame' : 'rossovivo'); }
+  }
+  // archi e panni stesi da un muro all'altro
+  PIANTA.vicoli.forEach(([x, z, w, d], i) => {
+    const lungo = d > w, L = Math.max(w, d), l = Math.min(w, d), asse = (t: number, v: number, y: number): [number, number, number] => (lungo ? [x + v, y, z + t] : [x + t, y, z + v]), S = (a: number, h: number, b: number): [number, number, number] => (lungo ? [b, h, a] : [a, h, b]), muri = (t: number) => { const [a, , b] = asse(t, l / 2 + 0.7, 0), [e, , f] = asse(t, -l / 2 - 0.7, 0); return !rete.libero(a, b) && !rete.libero(e, f); };
+    if (i % 3 === 0) { const t = L * (caso() - 0.5) * 0.3; if (muri(t)) { c.scatola(S(1.5, 1.5, l + 0.1), asse(t, 0, 3.85), (['fac1', 'fac3', 'fac2'] as Mat[])[(i / 3) % 3 | 0], false); c.scatola(S(1.7, 0.16, l + 0.1), asse(t, 0, 4.66), 'legno', false); for (const v of [-1, 1]) c.scatola(S(1.6, 0.35, 0.3), asse(t, v * (l / 2 - 0.16), 2.95), 'pietra', false); c.scatola(S(1.58, 0.7, 0.55), asse(t, 0, 3.95), sera ? 'lampione' : 'vetro', false); } }
+    for (let t = -L / 2 + 2; t < L / 2 - 1.5; t += 5 + caso() * 5) { if (caso() < 0.35 || !muri(t)) continue; const y = 3.5 + caso() * 0.7; c.scatola(S(0.02, 0.02, l), asse(t, 0, y), 'nero', false); const n = Math.floor(l / 0.62); for (let k = 0; k < n; k++) if (caso() < 0.8) { const h = 0.45 + caso() * 0.45; c.scatola(S(0.03, h, 0.46), asse(t, -l / 2 + (k + 0.5) * (l / n), y - h / 2), TENDA[(caso() * 5) | 0], false); } }
+  });
+  for (const [x, z, w, d] of PIANTA.corti) { lastra([x, z, w, d], 0.95); c.statico(sfaccetta(new T.CylinderGeometry(0.75, 0.85, 0.8, 9), 0.1).translate(x, 0.4, z), 'pietra'); c.statico(new T.CylinderGeometry(0.6, 0.6, 0.05, 9).toNonIndexed().translate(x, 0.8, z), 'nero'); for (const v of [-0.7, 0.7]) c.scatola([0.09, 1.6, 0.09], [x + v, 1.4, z], 'scuro', false); c.scatola([1.7, 0.1, 0.1], [x, 2.2, z], 'scuro', false); rete.blocca(x, z, 0.6, 0.6, true); mondo.createCollider(R.ColliderDesc.cylinder(0.5, 0.82).setTranslation(x, 0.5, z).setCollisionGroups(strato(CASA, TUTTO))); }
+}
+interface Attrezzi { cono: (r: number, h: number, n: number, x: number, y: number, z: number, m: Mat) => void; cil: (a: number, b: number, h: number, n: number, x: number, y: number, z: number, m: Mat) => void; palla: (r: number, x: number, y: number, z: number, m: Mat) => void; albero: (x: number, z: number, k?: number) => void; solido: (hx: number, hy: number, hz: number, x: number, y: number, z: number) => void }
+/** Il cimitero dietro la chiesa e il bosco dietro casa. */
+function aperto(c: Casa, { cono, cil, albero, solido }: Attrezzi) {
+  { const [x, z, w, d] = BOSCO; for (let i = 0; i < 46; i++) { const a = x + (caso() - 0.5) * (w - 1.5), b = z + (caso() - 0.5) * (d - 1.5); if (Math.hypot(a - x, b - z) < 3.2 || Math.abs(a - x) < 1.3 && b > z || Math.abs(b - z) < 1.3 && a > x) continue; if (caso() < 0.6) { cil(0.12, 0.2, 1.2, 5, a, 0, b, 'scuro'); for (let k = 0; k < 3; k++) cono(1.5 - k * 0.38, 2.4, 6, a, 0.9 + k * 1.35, b, 'cipresso'); solido(0.2, 1, 0.2, a, 1, b); } else albero(a, b, 1.1 + caso() * 0.5); }
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28; c.statico(sasso(0.24, 0.2, 0).translate(x + Math.sin(a) * 0.75, 0.05, z + Math.cos(a) * 0.75), 'pietra'); } for (const a of [0.4, 1.5, 2.7]) c.statico(sfaccetta(new T.CylinderGeometry(0.08, 0.09, 1, 5), 0.1).rotateZ(1.45).rotateY(a).translate(x, 0.12, z), 'scuro'); }
+  { const [x, z, w, d] = CIMITERO; for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const a = x - w / 2 + 2.6 + i * 3.9 + (caso() - 0.5) * 0.5, b = z - d / 2 + 4.6 + j * 3.5, k = caso(); if (i === 2 && j < 2) continue; c.scatola([0.9, 0.12, 1.7], [a, 0.06, b + 0.9], 'pietra', false); if (k < 0.45) { c.scatola([0.75, 0.95, 0.16], [a, 0.5, b], 'pietra', false); c.statico(new T.CylinderGeometry(0.375, 0.375, 0.16, 10, 1, false).rotateX(Math.PI / 2).toNonIndexed().translate(a, 0.97, b), 'pietra'); } else if (k < 0.8) { c.scatola([0.16, 1.35, 0.14], [a, 0.67, b], 'pietra', false); c.scatola([0.7, 0.16, 0.14], [a, 0.95, b], 'pietra', false); } else c.scatola([0.9, 1.3, 0.3], [a, 0.65, b], 'bianco', false); solido(0.4, 0.5, 0.12, a, 0.5, b); if (caso() < 0.5) { cil(0.09, 0.07, 0.2, 5, a + 0.25, 0.1, b + 0.5, 'crosta'); c.statico(sasso(0.13, 0.3, 0).translate(a + 0.25, 0.38, b + 0.5), 'rossovivo'); } }
+    // cappella, recinto e cancello
+    c.scatola([3, 2.9, 2.6], [x, 1.45, z + d / 2 - 1.6], 'pietra'); c.statico(tetto(3.5, 3.1, 1.3).translate(x, 2.95, z + d / 2 - 1.6), 'tegole'); c.scatola([1, 2, 0.2], [x, 1, z + d / 2 - 2.95], 'nero', false); c.rete!.blocca(x, z + d / 2 - 1.6, 1.5, 1.3);
+    const s = (a: number, b: number, lx: number, lz: number) => { c.scatola([lx || 0.35, 0.7, lz || 0.35], [a, 0.35, b], 'pietra', false); const n = Math.round((lx || lz) / 0.38); for (let i = 0; i <= n; i++) c.scatola([0.045, 1.15, 0.045], [a + (lx ? (i / n - 0.5) * lx : 0), 1.25, b + (lz ? (i / n - 0.5) * lz : 0)], 'nero', false); c.scatola([lx || 0.06, 0.06, lz || 0.06], [a, 1.7, b], 'nero', false); solido((lx || 0.3) / 2, 1, (lz || 0.3) / 2, a, 1, b); };
+    const y = z - d / 2; s(x - w / 4 - 0.8, y, w / 2 - 1.6, 0); s(x + w / 4 + 0.8, y, w / 2 - 1.6, 0); s(x - w / 2, z, 0, d); s(x + w / 2, z, 0, d); s(x, z + d / 2, w, 0); for (const v of [-1.75, 1.75]) { c.scatola([0.5, 2.4, 0.5], [x + v, 1.2, y], 'pietra', false); c.statico(sasso(0.3, 0.1, 1).translate(x + v, 2.6, y), 'pietra'); } }
+}

@@ -1,3 +1,4 @@
+import type { Rete } from './pianta';
 import type { IdFerro } from './ferri';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -10,7 +11,7 @@ import { cielo, pulviscolo, raggio } from './atmosfera';
 import { ALTRI, costruisci } from './locali';
 import { costruisciPaese } from './paese';
 
-export type Mat = keyof Texture | 'luce' | 'bottiglia' | 'bianco' | 'schermo' | 'oro' | 'verdefoglia' | 'arancio' | 'bverde' | 'rossovivo' | 'specchio' | 'birra' | 'feltro' | 'neon' | 'schermoc' | 'sugo' | 'crosta' | 'acqua' | 'brace' | 'vetroc' | 'mais' | 'ombra' | 'fac1' | 'fac2' | 'fac3' | 'fac4' | 'fogliame' | 'lampione' | 'cielo' | 'olio' | 'sabbia';
+export type Mat = keyof Texture | 'luce' | 'bottiglia' | 'bianco' | 'schermo' | 'oro' | 'verdefoglia' | 'arancio' | 'bverde' | 'rossovivo' | 'specchio' | 'birra' | 'feltro' | 'neon' | 'schermoc' | 'sugo' | 'crosta' | 'acqua' | 'brace' | 'vetroc' | 'mais' | 'ombra' | 'fac1' | 'fac2' | 'fac3' | 'fac4' | 'fac5' | 'fac6' | 'fac7' | 'fac8' | 'fogliame' | 'lampione' | 'accesa' | 'cielo' | 'olio' | 'sabbia';
 export interface Parte { s: [number, number, number]; p: [number, number, number]; r?: [number, number, number]; m: Mat; tondo?: boolean }
 export interface Def { nome: string; massa: number; rompi: number; euro: number; parti: Parte[]; luce?: { y: number; col: number; i: number }; fermo?: boolean }
 
@@ -40,12 +41,14 @@ export class Casa {
   /** Colori e altezza dei muri; `anima` muove quello che c'è di vivo nel locale. */
   muri: { su: Mat; giu: Mat; alt: number } = { su: 'parati', giu: 'boiserie', alt: H };
   occhio = new T.Vector3();
+  /** mentre si costruisce una casa dei vicoli: quali facciate dà la pena disegnare */
+  aVista: ((n: number[]) => boolean) | null = null;
   anima: ((t: number) => void) | null = null; forzaSpot = 24;
   private pianta: { c: Cosa; x: number; y: number; z: number; ry: number }[] = [];
   /** mezza misura dello spazio dove si cammina, porte da usare, punti per passeggiare */
-  lx = LX; lz = LZ; porte: Porta[] = []; passi: [number, number][] = []; sole?: T.DirectionalLight; hemi!: T.HemisphereLight;
+  rete?: Rete; lx = LX; lz = LZ; porte: Porta[] = []; passi: [number, number][] = []; sole?: T.DirectionalLight; hemi!: T.HemisphereLight;
   private blocco: Map<Mat, T.BufferGeometry[]> | null = null;
-  muro?: Cosa; porta?: Cosa; porta2?: Cosa; finestra?: Cosa;
+  grata?: Cosa; muro?: Cosa; porta?: Cosa; porta2?: Cosa; finestra?: Cosa;
   fuoco!: T.PointLight; luna!: T.PointLight; fiamme: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>[] = [];
   private crepe: T.Mesh[] = []; private tCrepa = crepa(); private nCrepa = 0;
   private geoPezzi = new Map<string, T.BufferGeometry>();
@@ -66,7 +69,7 @@ export class Casa {
     const tinto = (c: number, o: T.MeshLambertMaterialParameters = {}) => facce(new T.MeshLambertMaterial({ color: c, flatShading: true, ...o })), lucido = (c: number) => facce(new T.MeshPhongMaterial({ color: c, shininess: 80, specular: 0x998877, flatShading: true }), { bordo: 0.2 });
     m.bverde = lucido(0x3a7a34); m.rossovivo = tinto(0xd03a2a); m.specchio = lucido(0x6a7a8a); m.birra = lucido(0xe09a28); m.feltro = tinto(0x2f8a54); m.sugo = tinto(0xd0482a); m.crosta = tinto(0xd08e4a); m.mais = tinto(0xe8cf86, { emissive: 0x4a3a10 });
     m.neon = new T.MeshBasicMaterial({ color: new T.Color(3, 0.5, 1.1) }); m.schermoc = new T.MeshBasicMaterial({ color: new T.Color(0.35, 0.6, 1.9) }); m.brace = new T.MeshBasicMaterial({ color: new T.Color(2.6, 0.7, 0.2) }); m.acqua = facce(new T.MeshPhongMaterial({ color: 0x3aa8d0, emissive: 0x0c4a6a, shininess: 120, specular: 0xffffff, flatShading: true }), { mosso: 'acqua', bordo: 0.4 }); m.vetroc = new T.MeshPhongMaterial({ color: 0xcfe0e8, transparent: true, opacity: 0.22, depthWrite: false, shininess: 90 }); m.ombra = tinto(0x2a1a14, { side: T.DoubleSide });
-m.fac1 = tinto(0xf0d8ac); m.fac2 = tinto(0xe89a78); m.fac3 = tinto(0xe8cc7a); m.fac4 = tinto(0x9ab8c8); m.fogliame = facce(new T.MeshLambertMaterial({ color: 0x6aa046, flatShading: true }), { mosso: 'foglie' }); m.lampione = new T.MeshBasicMaterial({ color: new T.Color(1.45, 0.86, 0.34) }); m.cielo = new T.MeshBasicMaterial({ color: 0xffffff });
+m.fac1 = tinto(0xf0d8ac); m.fac2 = tinto(0xe89a78); m.fac3 = tinto(0xe8cc7a); m.fac4 = tinto(0x9ab8c8); m.fac5 = tinto(0xd9908a); m.fac6 = tinto(0xc4714a); m.fac7 = tinto(0xeee6d8); m.fac8 = tinto(0xa9b88c); m.fogliame = facce(new T.MeshLambertMaterial({ color: 0x6aa046, flatShading: true }), { mosso: 'foglie' }); m.lampione = new T.MeshBasicMaterial({ color: new T.Color(1.45, 0.86, 0.34) }); m.accesa = new T.MeshBasicMaterial({ color: new T.Color(0.95, 0.55, 0.2) }); m.cielo = new T.MeshBasicMaterial({ color: 0xffffff });
     m.sabbia = tinto(0x7c6a54); m.olio = new T.MeshPhongMaterial({ color: 0x4a3a10, shininess: 160, specular: 0xffe0a0, transparent: true, opacity: 0.75, depthWrite: false });
     this.mat = m;
     scena.add(this.gruppo);
@@ -79,15 +82,24 @@ m.fac1 = tinto(0xf0d8ac); m.fac2 = tinto(0xe89a78); m.fac3 = tinto(0xe8cc7a); m.
   scatola(s: [number, number, number], p: [number, number, number], m: Mat, solido = true, ombra = true) {
     const st = STILI[m], paese = this.luogo === 'paese', ord = [...s].sort((a, b) => a - b), dentro = Math.max(Math.abs(p[0]) - this.lx, Math.abs(p[2]) - this.lz) < 0.5;
     // i lati che danno verso l'esterno della stanza non li vede nessuno: non si disegnano
-    const vede = (n: number[]) => (paese ? n[1] === 0 || s[1] < 1.2 && n[1] > 0 : n[1] < 0 ? p[1] > 1 : n[1] > 0 ? p[1] < 1.5 : p[0] * n[0] < this.lx * 0.9 && p[2] * n[2] < this.lz * 0.9);
-    const ge = st && ord[1] > 0.6 ? rivestita(s, st, paese ? (m === 'mattoni' ? 2.2 : 1.7) : 1, dentro && !(s[1] < 0.03) ? vede : (n) => n[1] >= 0) : paese && ord[0] < 0.3 ? sfaccettaBox(s) : pezzo(s);
+    const vede = (n: number[]) => (paese ? n[1] === 0 && (!this.aVista || this.aVista(n)) || s[1] < 1.2 && n[1] > 0 : n[1] < 0 ? p[1] > 1 : n[1] > 0 ? p[1] < 1.5 : p[0] * n[0] < this.lx * 0.9 && p[2] * n[2] < this.lz * 0.9);
+    const ge = st && ord[1] > 0.6 ? rivestita(s, st, paese ? (m === 'mattoni' ? 2.2 : 1.7) * (this.aVista ? 1.5 : 1) : 1, dentro && !(s[1] < 0.03) ? vede : (n) => n[1] >= 0) : paese && ord[0] < 0.3 ? sfaccettaBox(s) : pezzo(s);
     const mesh = new T.Mesh(ge, this.mat[m]);
     mesh.position.set(...p); mesh.receiveShadow = ombra; if (this.blocco) this.statico(mesh.geometry.translate(...p), m); else this.gruppo.add(mesh);
     if (solido) mondo.createCollider(R.ColliderDesc.cuboid(s[0] / 2, s[1] / 2, s[2] / 2).setTranslation(...p).setCollisionGroups(strato(CASA, TUTTO)).setFriction(0.8));
     return mesh;
   }
   /** Dentro `fondi` tutto quello che è fermo finisce in una maglia sola per materiale: il paese intero costa come una stanza. */
-  fondi(f: () => void, ombra = true) { this.blocco = new Map(); f(); for (const [m, l] of this.blocco) { const x = new T.Mesh(mergeGeometries(l), this.mat[m]); x.castShadow = ombra; x.receiveShadow = true; this.gruppo.add(x); } this.blocco = null; }
+  fondi(f: () => void, ombra = true) {
+    this.blocco = new Map(); f(); const pezzi = new Map<string, { m: T.Material; l: T.BufferGeometry[] }>(), unico = facce(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
+    for (const [k, l] of this.blocco) {
+      // i colori pieni finiscono nei vertici: un materiale solo per quasi tutto il paese, diviso a quartieri
+      const mat = this.mat[k], pieno = mat instanceof T.MeshLambertMaterial && !mat.map && !mat.transparent && mat.side === T.FrontSide && mat.emissive.getHex() === 0 && mat.customProgramCacheKey() === unico.customProgramCacheKey(), q = pieno ? (mat as T.MeshLambertMaterial).color : null;
+      for (const g of l) { if (q) { const t = g.getAttribute('tinta') as T.BufferAttribute | undefined, n = g.getAttribute('position').count, v = new Float32Array(n * 3), c = [q.r, q.g, q.b]; for (let i = 0; i < n * 3; i++) v[i] = c[i % 3] * Math.max(0, 1 + (t ? (t.array[i] as number) : 0)) - 1; g.setAttribute('tinta', new T.BufferAttribute(v, 3)); g.deleteAttribute('uv'); }
+        g.computeBoundingBox(); const b = g.boundingBox!, z = b.max.x - b.min.x > 60 ? 'x' : `${Math.floor((b.min.x + b.max.x) / 2 / 26)},${Math.floor((b.min.z + b.max.z) / 2 / 26)}`, id = (q ? 'unico' : k) + z; if (!pezzi.has(id)) pezzi.set(id, { m: q ? unico : mat, l: [] }); pezzi.get(id)!.l.push(g); }
+    }
+    for (const { m, l } of pezzi.values()) { if (!l.every((g) => g.hasAttribute('uv'))) l.forEach((g) => g.deleteAttribute('uv')); if (!l.every((g) => g.hasAttribute('tinta'))) l.forEach((g) => g.deleteAttribute('tinta')); const x = new T.Mesh(mergeGeometries(l), m); x.castShadow = ombra; x.receiveShadow = true; this.gruppo.add(x); } this.blocco = null;
+  }
   statico(g: T.BufferGeometry, m: Mat) { const l = this.blocco!; if (!l.has(m)) l.set(m, []); l.get(m)!.push(g); }
   /** Tratto di muro lungo x (z fisso) o lungo z (x fisso), con la fascia di legno sotto. */
   tratto(asse: 'x' | 'z', a: number, b: number, fisso: number, verso: number, y0 = 0, y1 = this.muri.alt) {
@@ -357,7 +369,7 @@ export function alone() {
 }
 
 /** Come sono fatte le superfici grandi di ogni materiale. */
-const STILI: Partial<Record<Mat, Stile>> = { pavimento: 'assi', parati: 'righe', damasco: 'damasco', boiserie: 'doghe', soffitto: 'listoni', maiolica: 'scacchi', cotto: 'piastrelle', moquette: 'moquette', pietra: 'blocchi', mattoni: 'mattoni', velluto: 'pieghe', tenda: 'pieghe', intonaco: 'facce', fac1: 'facce', fac2: 'facce', fac3: 'facce', fac4: 'facce', erba: 'prato' };
+const STILI: Partial<Record<Mat, Stile>> = { pavimento: 'assi', parati: 'righe', damasco: 'damasco', boiserie: 'doghe', soffitto: 'listoni', maiolica: 'scacchi', cotto: 'piastrelle', moquette: 'moquette', pietra: 'blocchi', mattoni: 'mattoni', velluto: 'pieghe', tenda: 'pieghe', intonaco: 'facce', fac1: 'facce', fac2: 'facce', fac3: 'facce', fac4: 'facce', fac5: 'facce', fac6: 'facce', fac7: 'facce', fac8: 'facce', erba: 'prato' };
 const sfaccettaBox = (s: number[]) => sfaccetta(new T.BoxGeometry(s[0], s[1], s[2]), 0.05, 0.05);
 /** Lingua di fuoco: una goccia sfaccettata. */
 const LINGUA = new T.LatheGeometry([[0, -0.5], [0.6, -0.2], [0.8, 0.15], [0.35, 0.75], [0, 1.4]].map(([x, y]) => new T.Vector2(x, y)), 5);
