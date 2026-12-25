@@ -1,11 +1,12 @@
 /** Tutto quello che in paese non si muove: terreno, strade, case, muri, alberi. Si costruisce una volta sola e resta in memoria. */
 import * as T from 'three';
-import { caso } from './tex';
 import { DISEGNO, FUN, vento } from './poli';
 import { ALBERI, AREE, COLLE, EDIFICI, LAMPIONI, LARGO_N, LARGO_P, MURI, PX, PZ, SCALE, VIE, dentroPoli, passeggia, quota, quotaLarga, type Edificio, type P2 } from './tollo';
 import { BASE, LOCALI, casaA, lati, suolo } from './pianta';
 
 type V = [number, number, number];
+/** Sorte tutta sua: ogni casa ha sempre gli stessi colori, a ogni partita. */
+let seme = 7; const caso = () => ((seme = (seme * 16807) % 2147483647) / 2147483647);
 const fra = (a: number, b: number) => a + (b - a) * caso();
 /** Di che cosa è fatta una faccia: lo legge lo shader. */
 export const G = { liscio: 0, intonaco: 1, pietra: 2, terra: 3, legno: 4, tegole: 5, lastre: 6, mattoni: 7, foglie: 8, finestra: 9, lampada: 10, asfalto: 11, acqua: 12 } as const;
@@ -110,11 +111,12 @@ function falde(e: Edificio) {
 function gonfia(q: P2[], d: number[]): P2[] { const n = q.length; return q.map((p, i) => { const a = q[(i + n - 1) % n], b = q[(i + 1) % n], l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(b[0] - p[0], b[1] - p[1]), n1: P2 = [(p[1] - a[1]) / l1, -(p[0] - a[0]) / l1], n2: P2 = [(b[1] - p[1]) / l2, -(b[0] - p[0]) / l2], d1 = d[(i + n - 1) % n], d2 = d[i], det = n1[0] * n2[1] - n1[1] * n2[0]; if (Math.abs(det) < 0.25) return [p[0] + n2[0] * d2, p[1] + n2[1] * d2]; return [p[0] + (d1 * n2[1] - d2 * n1[1]) / det, p[1] + (d2 * n1[0] - d1 * n2[0]) / det]; }); }
 export const LAMPADE: V[] = [], CAMINI: V[] = []; export let MUNICIPIO: { x: number; z: number; nx: number; nz: number; y: number } | null = null;
 function casa(e: Edificio) {
+  seme = 1 + ((EDIFICI.indexOf(e) * 7919 + 13) % 99991); for (let i = 0; i < 4; i++) caso();
   const L = lati(e), loc = LOCALI.find((l) => l.e === e), alt = e.q.map(([x, z]) => quota(x, z)), min = Math.min(...alt), max = Math.max(...alt), sale = (l: (typeof L)[0]) => { for (let f = 1; f < 14; f++) { const t = suolo(l.x + l.nx * f, l.z + l.nz * f); if (t === 1 || t === 2) return f; } return 99; };
   let iP = loc ? L.findIndex((l) => l.x === loc.x && l.z === loc.z) : -1; if (e.k === 6) { let m = 1e9; L.forEach((l, i) => { const d = Math.hypot(l.x - 97, l.z - 107); if (d < m) { m = d; iP = i; } }); }
   if (iP < 0) { let m = 1e9; L.forEach((l, i) => { if (l.l < 2.2 || !BASE.libero(l.x + l.nx * 1.3, l.z + l.nz * 1.3)) return; const s = sale(l) - l.l * 0.15; if (s < m) { m = s; iP = i; } }); }
   const y0 = iP >= 0 ? quota(L[iP].x, L[iP].z) : (min + max) / 2, base = min - 1, su = Math.max(y0, max - 2.2) + e.h, F = falde(e), tetto = (x: number, z: number) => su + Math.min(...F.map((f) => f.c + f.gx * x + f.gz * z)), piatto = e.tetto === 0;
-  const mu = e.c ? vissuto(e.c, 0.46) : (e.k === 1 ? 0xb8b0a2 : e.k === 4 ? 0xd9b48a : INTONACI[Math.floor(caso() * INTONACI.length)]), pers = PERSIANE[Math.floor(caso() * PERSIANE.length)], mat = e.k === 4 || e.k === 5 || e.k === 3 ? G.mattoni : e.k === 1 ? G.asfalto : caso() < 0.09 && !e.c ? G.pietra : G.intonaco;
+  const mu = e.c ? vissuto(e.c, 0.46) : (e.k === 1 ? 0xb8b0a2 : e.k === 4 ? 0xd9b48a : e.k === 6 ? 0xd2bd94 : INTONACI[Math.floor(caso() * INTONACI.length)]), pers = PERSIANE[Math.floor(caso() * PERSIANE.length)], mat = e.k === 4 || e.k === 5 || e.k === 3 ? G.mattoni : e.k === 1 ? G.asfalto : caso() < 0.09 && !e.c ? G.pietra : G.intonaco;
   if (e.k === 2) { strato = 'case'; for (const [x, z] of e.q) { tinta(0x6a4a30, G.legno); cassa(x, (quota(x, z) + su) / 2, z, 0.09, (su - quota(x, z)) / 2 + 0.1, 0.09, 1, 0, 'NSEO'); } }
   const muta = L.map((l) => { const v = [0.2, 0.5, 0.8].map((t) => casaA(l.a[0] + (l.b[0] - l.a[0]) * t + l.nx * 0.45, l.a[1] + (l.b[1] - l.a[1]) * t + l.nz * 0.45, e)); return { tutto: v.every(Boolean), alto: Math.min(...v.map((c) => (c ? c.h + quota(c.x, c.z) : -99))) }; });
   strato = 'case'; const ep = (EDIFICI.indexOf(e) % 4) * 0.012;
