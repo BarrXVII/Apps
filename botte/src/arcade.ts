@@ -5,6 +5,7 @@ export type Luogo = 'pub' | 'ristorante' | 'cinema';
 export type IdTipo =
   | 'cliente' | 'ubriaco' | 'motociclista' | 'barista' | 'buttafuori' | 'elegante' | 'turista' | 'cameriere' | 'cuoco' | 'spettatore' | 'cinefilo' | 'maschera'
   | 'capobanda' | 'chef' | 'divo'
+  | 'toto' | 'assunta' | 'divino'
   | 'maresciallo' | 'vicino' | 'suocera' | 'clown' | 'babbo' | 'bambola';
 /** `da`: prima ondata in cui può entrare. `forza`: quanto pesa nel conto dell'ondata. */
 export interface Tipo { nome: string; vita: number; danno: number; passo: number; massa: number; portata: number; mosse: [Mossa, number][]; volo: number; punti: number; da: number; forza: number; barcolla?: boolean; capo?: boolean; /** cosa tira con la mossa `lancia` */ tira?: string }
@@ -25,6 +26,10 @@ export const TIPI: Record<IdTipo, Tipo> = {
   chef: { nome: 'Lo Chef', vita: 310, danno: 16, passo: 2.2, massa: 128, portata: 2, mosse: [['telecinesi', 6], ['carica', 9], ['schianto', 13]], volo: 8.5, punti: 1000, da: 5, forza: 5, capo: true },
   divo: { nome: 'Il Divo', vita: 290, danno: 14, passo: 2.7, massa: 100, portata: 1.9, mosse: [['carica', 6], ['schianto', 10]], volo: 9.5, punti: 1000, da: 5, forza: 5, capo: true },
   maresciallo: { nome: 'Maresciallo', vita: 170, danno: 12, passo: 2.7, massa: 95, portata: 1.8, mosse: [['carica', 9]], volo: 9, punti: 400, da: 99, forza: 3 },
+  // capibanda del paese
+  toto: { nome: 'Totò Chiave Inglese', vita: 300, danno: 15, passo: 2.3, massa: 132, portata: 2.1, mosse: [['vortice', 7], ['schianto', 11], ['carica', 9]], volo: 8.5, punti: 1200, da: 99, forza: 5, capo: true },
+  assunta: { nome: 'Donna Assunta', vita: 290, danno: 14, passo: 2.5, massa: 105, portata: 1.95, mosse: [['carica', 6], ['lancia', 5], ['vortice', 8]], volo: 9, punti: 1200, da: 99, forza: 5, capo: true, tira: 'piatto' },
+  divino: { nome: 'Il Commendatore', vita: 280, danno: 16, passo: 2.8, massa: 98, portata: 2, mosse: [['vortice', 5], ['telecinesi', 8], ['carica', 10]], volo: 9.5, punti: 1200, da: 99, forza: 5, capo: true },
   // ospiti delle tre
   vicino: { nome: 'I vicini', vita: 105, danno: 8, passo: 2.3, massa: 78, portata: 1.65, mosse: [['lancia', 9]], volo: 10, punti: 200, da: 99, forza: 2, tira: 'ciabatta' },
   suocera: { nome: 'La suocera', vita: 420, danno: 13, passo: 2.2, massa: 88, portata: 1.8, mosse: [['lancia', 2.6], ['carica', 9]], volo: 9, punti: 900, da: 99, forza: 5, capo: true, tira: 'piatto' },

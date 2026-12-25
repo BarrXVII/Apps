@@ -33,13 +33,20 @@ export const COMBO: Record<string, Combo> = {
   CPP: { nome: 'Calcio, gancio, montante', colpi: ['frontale', 'ganciodx', 'montante'] },
   CPC: { nome: 'Sandwich', colpi: ['frontale', 'ganciodx', 'girato'] },
 };
+/** Quelle che si imparano crescendo: allungano una combinazione che c'è già. */
+export const COMBO_NUOVE: Record<string, Combo> = {
+  CCP: { nome: 'Tritacarne', colpi: ['frontale', 'girato', 'montante'] },
+  PPCC: { nome: 'Ghigliottina', colpi: ['jab', 'diretto', 'girato', 'volante'] },
+  PPPPC: { nome: 'Demolizione', colpi: ['jab', 'diretto', 'ganciosx', 'montante', 'frontale'] },
+};
 export interface Passo { id: IdColpo; storia: string; chiude: Combo | null }
 /** Dato quello che si è già tirato, che colpo esce premendo un tasto. */
-export function prossimo(storia: string, tasto: Tasto, giu = false): Passo {
-  let s = storia + tasto; if (!Object.keys(COMBO).some((k) => k.startsWith(s))) s = tasto;
-  const chiude = COMBO[s] ?? null, ch = chiude ?? COMBO[Object.keys(COMBO).find((k) => k.startsWith(s))!]; let id = ch.colpi[s.length - 1];
+export function prossimo(storia: string, tasto: Tasto, giu = false, sai: readonly string[] = []): Passo {
+  const T: Record<string, Combo> = { ...COMBO }; for (const k of sai) if (COMBO_NUOVE[k]) T[k] = COMBO_NUOVE[k];
+  let s = storia + tasto; if (!Object.keys(T).some((k) => k.startsWith(s))) s = tasto;
+  const chiude = T[s] ?? null, ch = chiude ?? T[Object.keys(T).find((k) => k.startsWith(s))!], continua = Object.keys(T).some((k) => k !== s && k.startsWith(s)); let id = ch.colpi[s.length - 1];
   if (id === 'frontale' && giu) id = 'basso';
-  return { id, storia: chiude ? '' : s, chiude };
+  return { id, storia: chiude && !continua ? '' : s, chiude };
 }
 /** Secondi per tirare il colpo dopo, prima che la combinazione si perda. */
 export const LEGA = 0.75;

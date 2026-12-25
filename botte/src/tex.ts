@@ -62,10 +62,3 @@ export function sfumo() {
   return tela(96, 96, (c) => { const n = 9, r = Array.from({ length: n }, () => fra(34, 45)), P = (i: number, k: number) => { const a = (i / n) * 6.2832; return [48 + Math.cos(a) * r[i % n] * k, 48 + Math.sin(a) * r[i % n] * k]; }; for (let i = 0; i < n; i++) for (const [a, b] of [[0, 0.55], [0.55, 1]]) { const l = 205 - Math.sin(((i + 0.5) / n) * 6.2832) * 40 + fra(-14, 14); c.fillStyle = esa(l, l, l, a ? 0.62 : 0.85); c.beginPath(); for (const [x, y] of [P(i, a), P(i, b), P(i + 1, b), P(i + 1, a)]) c.lineTo(x, y); c.fill(); } }, 1);
 }
 
-/** Insegna al neon: tubo chiaro dentro, alone colorato intorno. */
-export function insegna(testo: string, col: string) {
-  return tela(512, 176, (c) => {
-    c.fillStyle = '#000'; c.fillRect(0, 0, 512, 176); c.textAlign = 'center'; c.textBaseline = 'middle'; let px = 130; do { c.font = `${px}px "Permanent Marker"`; px -= 6; } while (c.measureText(testo).width > 440);
-    c.shadowColor = col; c.strokeStyle = col; c.lineJoin = 'round'; for (const [b, l] of [[34, 9], [14, 7]]) { c.shadowBlur = b; c.lineWidth = l; c.strokeText(testo, 256, 92); } c.shadowBlur = 0; c.strokeStyle = '#fff6e8'; c.lineWidth = 2.5; c.strokeText(testo, 256, 92);
-  });
-}

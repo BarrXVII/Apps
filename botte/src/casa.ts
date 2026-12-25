@@ -6,7 +6,7 @@ import { R, mondo, strato, CASA, MOBILE, PEZZO, IO, NEMICO, BAMBOLA, FORI, TUTTO
 import { caso, crepa, quadro, scritta, type Texture } from './tex';
 import type { IdSostanza } from './dati';
 import { ARREDO, type IdTrappola, type PezzoCasa, type Posto } from './mondo';
-import { abete, facce, pezzo, rivestita, scheggia, sfaccetta, tappeto, type Stile } from './poli';
+import { abete, facce, pezzo, rivestita, scheggia, sfaccetta, tappeto, type Stile, type Grana } from './poli';
 import { cielo, pulviscolo, raggio } from './atmosfera';
 import { ALTRI, costruisci } from './locali';
 import { costruisciPaese } from './paese';
@@ -28,6 +28,7 @@ const g = (x: number) => (caso() - 0.5) * 2 * x;
 /** `giorno`: luce dalla finestra. `arredo`: i mobili scelti dal giocatore. `ora`: 0-24, conta solo all'aperto. */
 export interface Opzioni { giorno?: boolean; arredo?: PezzoCasa[]; muri?: string; terra?: string; ora?: number }
 export interface Porta { a: Posto; x: number; z: number; nx: number; nz: number }
+const GRANA: Record<string, Grana> = { pavimento: 'legno', boiserie: 'legno', soffitto: 'legno', legno: 'legno', scuro: 'legno', chiaro: 'legno', pietra: 'pietra', ciottoli: 'pietra', tegole: 'pietra', mattoni: 'pietra', cotto: 'pietra', maiolica: 'pietra', intonaco: 'intonaco', parati: 'intonaco', damasco: 'intonaco', erba: 'terra', colle: 'terra', velluto: 'stoffa', tenda: 'stoffa', tovaglia: 'stoffa', moquette: 'stoffa', sacco: 'stoffa' };
 export class Casa {
   gruppo = new T.Group();
   cose: Cosa[] = [];
@@ -58,7 +59,7 @@ export class Casa {
 
   constructor(public tex: Texture, public scena: T.Scene, notteScritta: string, public luogo: Posto = 'casa', public o: Opzioni = {}) {
     const m = {} as Record<Mat, T.Material>;
-    for (const [k, t] of Object.entries(tex)) m[k as Mat] = facce(k === 'metallo' ? new T.MeshPhongMaterial({ color: t, shininess: 50, specular: 0x8899a0, flatShading: true }) : new T.MeshLambertMaterial({ color: t, flatShading: true }), { mosso: k === 'cipresso' ? 'foglie' : undefined });
+    for (const [k, t] of Object.entries(tex)) m[k as Mat] = facce(k === 'metallo' ? new T.MeshPhongMaterial({ color: t, shininess: 50, specular: 0x8899a0, flatShading: true }) : new T.MeshLambertMaterial({ color: t, flatShading: true }), { mosso: k === 'cipresso' ? 'foglie' : undefined, grana: GRANA[k] });
     m.luce = new T.MeshBasicMaterial({ color: new T.Color(3.2, 1.75, 0.7) });
     m.bottiglia = facce(new T.MeshPhongMaterial({ color: 0x7a3e14, shininess: 90, specular: 0xffb066, flatShading: true }), { bordo: 0.25 });
     m.bianco = facce(new T.MeshLambertMaterial({ color: 0xf0eadc, flatShading: true }));
@@ -66,11 +67,11 @@ export class Casa {
     m.verdefoglia = facce(new T.MeshLambertMaterial({ color: 0x5f9a44, flatShading: true }), { mosso: 'foglie' });
     m.arancio = facce(new T.MeshLambertMaterial({ color: 0xe0562e, flatShading: true }));
     m.schermo = new T.MeshBasicMaterial({ color: new T.Color(0.1, 0.17, 0.22) });
-    const tinto = (c: number, o: T.MeshLambertMaterialParameters = {}) => facce(new T.MeshLambertMaterial({ color: c, flatShading: true, ...o })), lucido = (c: number) => facce(new T.MeshPhongMaterial({ color: c, shininess: 80, specular: 0x998877, flatShading: true }), { bordo: 0.2 });
+    const tinto = (c: number, o: T.MeshLambertMaterialParameters = {}, grana?: Grana) => facce(new T.MeshLambertMaterial({ color: c, flatShading: true, ...o }), { grana }), lucido = (c: number) => facce(new T.MeshPhongMaterial({ color: c, shininess: 80, specular: 0x998877, flatShading: true }), { bordo: 0.2 });
     m.bverde = lucido(0x3a7a34); m.rossovivo = tinto(0xd03a2a); m.specchio = lucido(0x6a7a8a); m.birra = lucido(0xe09a28); m.feltro = tinto(0x2f8a54); m.sugo = tinto(0xd0482a); m.crosta = tinto(0xd08e4a); m.mais = tinto(0xe8cf86, { emissive: 0x4a3a10 });
     m.neon = new T.MeshBasicMaterial({ color: new T.Color(3, 0.5, 1.1) }); m.schermoc = new T.MeshBasicMaterial({ color: new T.Color(0.35, 0.6, 1.9) }); m.brace = new T.MeshBasicMaterial({ color: new T.Color(2.6, 0.7, 0.2) }); m.acqua = facce(new T.MeshPhongMaterial({ color: 0x3aa8d0, emissive: 0x0c4a6a, shininess: 120, specular: 0xffffff, flatShading: true }), { mosso: 'acqua', bordo: 0.4 }); m.vetroc = new T.MeshPhongMaterial({ color: 0xcfe0e8, transparent: true, opacity: 0.22, depthWrite: false, shininess: 90 }); m.ombra = tinto(0x2a1a14, { side: T.DoubleSide });
-m.fac1 = tinto(0xf0d8ac); m.fac2 = tinto(0xe89a78); m.fac3 = tinto(0xe8cc7a); m.fac4 = tinto(0x9ab8c8); m.fac5 = tinto(0xd9908a); m.fac6 = tinto(0xc4714a); m.fac7 = tinto(0xeee6d8); m.fac8 = tinto(0xa9b88c); m.fogliame = facce(new T.MeshLambertMaterial({ color: 0x6aa046, flatShading: true }), { mosso: 'foglie' }); m.lampione = new T.MeshBasicMaterial({ color: new T.Color(1.45, 0.86, 0.34) }); m.accesa = new T.MeshBasicMaterial({ color: new T.Color(0.95, 0.55, 0.2) }); m.cielo = new T.MeshBasicMaterial({ color: 0xffffff });
-    m.sabbia = tinto(0x7c6a54); m.olio = new T.MeshPhongMaterial({ color: 0x4a3a10, shininess: 160, specular: 0xffe0a0, transparent: true, opacity: 0.75, depthWrite: false });
+m.fac1 = tinto(0xf0d8ac, {}, 'intonaco'); m.fac2 = tinto(0xe89a78, {}, 'intonaco'); m.fac3 = tinto(0xe8cc7a, {}, 'intonaco'); m.fac4 = tinto(0x9ab8c8, {}, 'intonaco'); m.fac5 = tinto(0xd9908a, {}, 'intonaco'); m.fac6 = tinto(0xc4714a, {}, 'intonaco'); m.fac7 = tinto(0xeee6d8, {}, 'intonaco'); m.fac8 = tinto(0xa9b88c, {}, 'intonaco'); m.fogliame = facce(new T.MeshLambertMaterial({ color: 0x6aa046, flatShading: true }), { mosso: 'foglie' }); m.lampione = new T.MeshBasicMaterial({ color: new T.Color(1.45, 0.86, 0.34) }); m.accesa = new T.MeshBasicMaterial({ color: new T.Color(0.95, 0.55, 0.2) }); m.cielo = new T.MeshBasicMaterial({ color: 0xffffff });
+    m.sabbia = tinto(0x7c6a54, {}, 'terra'); m.olio = new T.MeshPhongMaterial({ color: 0x4a3a10, shininess: 160, specular: 0xffe0a0, transparent: true, opacity: 0.75, depthWrite: false });
     this.mat = m;
     scena.add(this.gruppo);
     this.luciFisse();
@@ -352,7 +353,7 @@ m.fac1 = tinto(0xf0d8ac); m.fac2 = tinto(0xe89a78); m.fac3 = tinto(0xe8cc7a); m.
     for (const p of this.pezzi) { if (p.corpo.isSleeping()) continue; const t = p.corpo.translation(); p.vista.position.set(t.x, t.y, t.z); q4(p.corpo.rotation(), p.vista.quaternion); }
     const k = 1 - this.buio;
     for (const l of this.luci) l.l.intensity = l.base * k * (1 - l.tremolio * (0.5 + 0.5 * Math.sin(tReale * 11 + l.base * 7) * Math.sin(tReale * 7.3)));
-    if (this.sole) { const p = this.sole.userData.da as T.Vector3; this.sole.position.copy(this.occhio).add(p); this.sole.target.position.copy(this.occhio); }
+    if (this.sole) { const p = this.sole.userData.da as T.Vector3; const q = this.occhio, k = 34 / 2048 * 8; this.sole.target.position.set(Math.round(q.x / k) * k, 0, Math.round(q.z / k) * k); this.sole.position.copy(this.sole.target.position).add(p); }
     this.spot.intensity = this.forzaSpot * k; this.anima?.(this.tempo);
     // ogni lingua di fuoco sale, si stringe e si scurisce, poi ricomincia
     this.fiamme.forEach((f, i) => { const u = (this.tempo * (0.9 + (i % 5) * 0.13) + i * 0.37) % 1; f.position.set(-1.8 + Math.sin(i * 2.4) * 0.3 * (1 - u * 0.5) + Math.sin(this.tempo * 6 + i) * 0.03, 0.18 + u * 0.68, LZ - 0.36); f.scale.set(0.13 * (1 - u * 0.8), 0.3 * (1 - u * 0.55), 0.13 * (1 - u * 0.8)); f.rotation.y = this.tempo * 3 + i; f.material.color.setRGB(2.6 * (1 - u * 0.5), 1.15 * (1 - u) ** 1.4, 0.3 * (1 - u) ** 3); f.material.opacity = Math.min(1, u * 8) * (1 - u * u); });
@@ -437,6 +438,9 @@ const attrezzi: Record<string, Def> = {
   katana: { nome: 'katana', massa: 1.2, rompi: 99, euro: 0, parti: [{ s: [0.03, 0.03, 0.24], p: [0, 0.02, -0.36], m: 'nero' }, { s: [0.08, 0.05, 0.014], p: [0, 0.025, -0.235], m: 'oro' }, { s: [0.03, 0.009, 0.72], p: [0, 0.02, 0.13], m: 'metallo' }] },
   ascia: { nome: 'ascia', massa: 2.4, rompi: 99, euro: 0, parti: [{ s: [0.035, 0.03, 0.7], p: [0, 0.02, 0], m: 'chiaro' }, { s: [0.2, 0.03, 0.12], p: [0.05, 0.02, 0.3], m: 'rossovivo' }, { s: [0.04, 0.02, 0.17], p: [0.155, 0.02, 0.3], m: 'metallo' }] },
   martello: { nome: 'martello', massa: 1.5, rompi: 99, euro: 0, parti: [{ s: [0.03, 0.028, 0.32], p: [0, 0.02, -0.02], m: 'chiaro' }, { s: [0.14, 0.04, 0.042], p: [0, 0.022, 0.15], m: 'metallo' }] },
+  chiave: { nome: 'chiave', massa: 3, rompi: 99, euro: 0, parti: [{ s: [0.05, 0.03, 0.62], p: [0, 0.02, 0], m: 'metallo' }, { s: [0.17, 0.035, 0.08], p: [0, 0.022, 0.34], m: 'metallo' }, { s: [0.055, 0.036, 0.2], p: [0, 0.02, -0.2], m: 'rosso' }] },
+  mattarello: { nome: 'mattarello', massa: 1.4, rompi: 99, euro: 0, parti: [{ s: [0.08, 0.08, 0.4], p: [0, 0.04, 0], m: 'chiaro' }, { s: [0.035, 0.035, 0.62], p: [0, 0.04, 0], m: 'legno' }] },
+  statuetta: { nome: 'statuetta', massa: 2.4, rompi: 99, euro: 0, parti: [{ s: [0.12, 0.08, 0.12], p: [0, 0.04, 0], m: 'nero' }, { s: [0.08, 0.22, 0.06], p: [0, 0.19, 0], m: 'arancio' }, { s: [0.07, 0.07, 0.07], p: [0, 0.34, 0], m: 'arancio' }] },
   spranga: { nome: 'spranga', massa: 2.2, rompi: 99, euro: 0, parti: [{ s: [0.028, 0.028, 0.78], p: [0, 0.018, 0], m: 'metallo' }, { s: [0.07, 0.028, 0.028], p: [0.025, 0.018, 0.39], m: 'metallo' }] },
   munizioni: { nome: 'munizioni', massa: 0.9, rompi: 99, euro: 0, parti: [{ s: [0.16, 0.08, 0.1], p: [0, 0.04, 0], m: 'rossovivo' }, { s: [0.162, 0.03, 0.102], p: [0, 0.05, 0], m: 'oro' }] },
   mazza: { nome: 'mazza', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.04, 0.5, 0.05], p: [0, 0.25, 0], m: 'chiaro', tondo: true }, { s: [0.075, 0.36, 0.055], p: [0, 0.62, 0], m: 'chiaro', tondo: true }] },
