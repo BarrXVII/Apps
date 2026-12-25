@@ -1,5 +1,5 @@
 /** Le armi da fuoco e il sangue che ne esce: solo regole e numeri, niente grafica. */
-export type IdFerro = 'pistola' | 'revolver' | 'mitraglietta' | 'canne';
+export type IdFerro = 'pistola' | 'revolver' | 'mitraglietta' | 'canne' | 'pompa' | 'assalto' | 'carabina';
 export interface Ferro {
   nome: string; testo: string; danno: number; /** nel caricatore */ colpi: number; /** secondi tra un colpo e l'altro */ cadenza: number; ricarica: number; /** pallini per colpo */ palle: number; /** apertura del tiro, radianti */ sparso: number; auto: boolean;
   /** quanto rincula chi spara e quanto spinge chi prende */ rinculo: number; spinta: number; /** raggio del buco, metri */ foro: number; /** corpi attraversati */ passa: number; /** può portarsi via un pezzo */ sfascia: boolean; prezzo: number; scatola: number; prezzoScatola: number;
@@ -9,11 +9,16 @@ export const FERRI: Record<IdFerro, Ferro> = {
   revolver: { nome: 'Revolver', testo: 'Sei colpi che aprono in due', danno: 105, colpi: 6, cadenza: 0.42, ricarica: 1.8, palle: 1, sparso: 0.004, auto: false, rinculo: 1.15, spinta: 3, foro: 0.0065, passa: 2, sfascia: true, prezzo: 190, scatola: 12, prezzoScatola: 16 },
   mitraglietta: { nome: 'Mitraglietta', testo: 'Tieni premuto e non finisce più', danno: 25, colpi: 28, cadenza: 0.078, ricarica: 1.55, palle: 1, sparso: 0.034, auto: true, rinculo: 0.3, spinta: 0.9, foro: 0.0038, passa: 1, sfascia: false, prezzo: 320, scatola: 56, prezzoScatola: 20 },
   canne: { nome: 'Canne mozze', testo: 'Due colpi, da vicino stacca gli arti', danno: 27, colpi: 2, cadenza: 0.34, ricarica: 1.6, palle: 9, sparso: 0.075, auto: false, rinculo: 1.7, spinta: 1.5, foro: 0.0036, passa: 1, sfascia: true, prezzo: 260, scatola: 10, prezzoScatola: 18 },
+  pompa: { nome: 'Fucile a pompa', testo: 'Sei cartucce, li fa volare', danno: 20, colpi: 6, cadenza: 0.74, ricarica: 2.1, palle: 9, sparso: 0.045, auto: false, rinculo: 1.5, spinta: 1.6, foro: 0.0036, passa: 1, sfascia: true, prezzo: 420, scatola: 12, prezzoScatola: 20 },
+  assalto: { nome: 'Fucile d\u2019assalto', testo: 'Trenta colpi che passano i muri di carne', danno: 36, colpi: 30, cadenza: 0.112, ricarica: 1.9, palle: 1, sparso: 0.02, auto: true, rinculo: 0.5, spinta: 1.5, foro: 0.0048, passa: 2, sfascia: false, prezzo: 560, scatola: 60, prezzoScatola: 28 },
+  carabina: { nome: 'Carabina', testo: 'Un colpo, un buco enorme. Mira da lontano', danno: 190, colpi: 5, cadenza: 0.95, ricarica: 2, palle: 1, sparso: 0.0025, auto: false, rinculo: 1.6, spinta: 5, foro: 0.008, passa: 4, sfascia: true, prezzo: 480, scatola: 10, prezzoScatola: 24 },
 };
 export const ID_FERRI = Object.keys(FERRI) as IdFerro[];
 /** `dentro`: colpi in canna delle armi possedute. `riserva`: colpi in tasca. */
 export interface Fondina { dentro: Partial<Record<IdFerro, number>>; riserva: Record<IdFerro, number> }
-export const fondina = (): Fondina => ({ dentro: { pistola: 12 }, riserva: { pistola: 24, revolver: 0, mitraglietta: 0, canne: 0 } });
+export const fondina = (): Fondina => ({ dentro: { pistola: 12 }, riserva: { pistola: 24, revolver: 0, mitraglietta: 0, canne: 0, pompa: 0, assalto: 0, carabina: 0 } });
+/** Un salvataggio vecchio non conosce le armi nuove: si aggiungono a zero. */
+export const aggiorna = (f?: Partial<Fondina>): Fondina => { const b = fondina(); return { dentro: f?.dentro ?? b.dentro, riserva: { ...b.riserva, ...f?.riserva } }; };
 export const possiede = (f: Fondina, id: IdFerro) => f.dentro[id] != null;
 export const possedute = (f: Fondina) => ID_FERRI.filter((i) => possiede(f, i));
 /** Un colpo in meno. Falso se è scarica. */

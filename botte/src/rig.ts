@@ -4,6 +4,7 @@ import { caso, type Texture } from './tex';
 import { facce } from './poli';
 import type { Specie } from './dati';
 import type { Look } from './gente';
+import { MASSE, distanzaCapsula, raggioCapsula, type Bersaglio, type Punto } from './bersagli';
 import { moncone, budella, squarcio, type Tinta } from './sangue';
 
 export type Peso = [number, number][];
@@ -55,8 +56,15 @@ export type Osso = keyof typeof O;
 export type Posa = Partial<Record<Osso, [number, number, number]>> & { giu?: number; avanti?: number };
 const PADRE = [-1, 0, 1, 1, 3, 4, 1, 6, 7, 0, 9, 0, 11];
 const sotto = (o: number) => PADRE.map((_, i) => i).filter((i) => { for (let k = i; k >= 0; k = PADRE[k]) if (k === o) return true; return false; });
-/** Quanto si può piegare ogni giuntura prima che i legamenti tirino (radianti). */
-const PIEGA: Record<number, number> = { 1: 0.75, 2: 0.7, 3: 2.5, 6: 2.5, 9: 1.7, 11: 1.7 };
+/** Quanto si piega ogni giuntura: avanti e indietro (x), torsione (y), di lato (z). In radianti, rispetto all'osso che la regge. */
+const PIEGA: Record<number, [number, number, number, number, number, number]> = { 1: [-0.42, 1.05, -0.6, 0.6, -0.45, 0.45], 2: [-0.75, 0.8, -1.1, 1.1, -0.55, 0.55], 3: [-2.9, 0.9, -1.2, 1.2, -0.45, 2.4], 6: [-2.9, 0.9, -1.2, 1.2, -2.4, 0.45], 9: [-2.1, 0.32, -0.6, 0.6, -0.3, 0.85], 11: [-2.1, 0.32, -0.6, 0.6, -0.85, 0.3] };
+/** Quanta fatica fa un urto a far girare ogni osso, per un corpo di 75 chili alto uno e settantacinque. */
+const FATICA: Record<number, number> = { 1: 4.2, 2: 0.26, 3: 0.34, 4: 0.2, 6: 0.34, 7: 0.2, 9: 1.9, 10: 0.55, 11: 1.9, 12: 0.55 };
+const LONTANO = (a: number, b: number) => { const via = (x: number) => { const l = [x]; while (PADRE[x] >= 0) l.push((x = PADRE[x])); return l; }, A = via(a), B = via(b), i = A.findIndex((x) => B.includes(x)); return i + B.indexOf(A[i]); };
+const NOME_OSSO = Object.keys(O) as Osso[];
+const fuori = (x: number, a: number, b: number) => (x < a ? x - a : x > b ? x - b : 0);
+/** Da giro a vettore: asse per angolo. */
+const giroV = (q: T.Quaternion, o: T.Vector3) => { const s = Math.sqrt(Math.max(0, 1 - q.w * q.w)); return o.set(q.x, q.y, q.z).multiplyScalar(s < 1e-4 ? 2 : (2 * Math.acos(Math.min(1, q.w))) / s); };
 
 interface Taglia { s: number; spalle: number; anche: number; vita: number; prof: number; br: number; ga: number; lb: number; lg: number; dita: number; collo: number }
 interface Pezzetto { o: number; c: T.Vector3; forma: 'cap' | 'box' | 'ball'; r: number; h: number; peso: number }
@@ -67,6 +75,7 @@ export class Corpo {
   /** ossa staccate dal corpo: vanno per conto loro, con la loro fisica */
   tagliati = new Set<number>(); private via = new Set<number>(); private sc = PADRE.map(() => new T.Vector3()); private vsc = PADRE.map(() => new T.Vector3()); private prima = new T.Vector3(); private velPrima = new T.Vector3(); private squarci = 0;
   private cur: T.Vector3[] = []; private salva: T.Quaternion[] | null = null; private salvaY = 0; private mescola = 0; private durata = 1;
+  bersagli: Bersaglio[] = [];
   giu = 0; avanti = 0; floscio = false; t: Taglia; altezza = 1.75;
   scossa = new T.Vector3(); private vScossa = new T.Vector3();
   extra: Record<string, T.Object3D> = {};
@@ -91,9 +100,18 @@ export class Corpo {
     const med = (a: number, b: number) => (a + b) / 2, r = 0.055 * s * t.br, rg = 0.075 * s * t.ga;
     const cap = (o: number, y0: number, y1: number, rr: number, peso: number, x: number): Pezzetto => ({ o, c: new T.Vector3(x, med(y0, y1), 0).sub(this.bind[o]), forma: 'cap', r: rr, h: Math.max(0.02, Math.abs(y0 - y1) / 2 - rr * 0.6), peso });
     this.pezzi = [
-      { o: 0, c: new T.Vector3(0, 0.05 * s, 0), forma: 'box', r: 0.13 * s * t.vita, h: 0.11 * s, peso: 0.2 }, { o: 1, c: new T.Vector3(0, 0.17 * s, 0), forma: 'box', r: 0.15 * s * t.vita, h: 0.16 * s, peso: 0.3 }, { o: 2, c: new T.Vector3(0, 0.13 * s, 0), forma: 'ball', r: 0.115 * s, h: 0, peso: 0.08 },
-      cap(3, spa, gom, r, 0.035, X), cap(4, gom, pol - 0.12 * s, r * 0.85, 0.035, X + 0.02 * s), cap(6, spa, gom, r, 0.035, -X), cap(7, gom, pol - 0.12 * s, r * 0.85, 0.035, -X - 0.02 * s),
-      cap(9, anca, gin, rg, 0.09, xa), cap(10, gin, 0.02, rg * 0.8, 0.05, xa), cap(11, anca, gin, rg, 0.09, -xa), cap(12, gin, 0.02, rg * 0.8, 0.05, -xa)];
+      { o: 0, c: new T.Vector3(0, 0.05 * s, 0), forma: 'box', r: 0.13 * s * t.vita, h: 0.11 * s, peso: MASSE[0] }, { o: 1, c: new T.Vector3(0, 0.17 * s, 0), forma: 'box', r: 0.15 * s * t.vita, h: 0.16 * s, peso: MASSE[1] }, { o: 2, c: new T.Vector3(0, 0.13 * s, 0), forma: 'ball', r: 0.115 * s, h: 0, peso: MASSE[2] },
+      cap(3, spa, gom, r, MASSE[3], X), cap(4, gom, pol - 0.12 * s, r * 0.85, MASSE[4], X + 0.02 * s), cap(6, spa, gom, r, MASSE[6], -X), cap(7, gom, pol - 0.12 * s, r * 0.85, MASSE[7], -X - 0.02 * s),
+      cap(9, anca, gin, rg, MASSE[9], xa), cap(10, gin, 0.02, rg * 0.8, MASSE[10], xa), cap(11, anca, gin, rg, MASSE[11], -xa), cap(12, gin, 0.02, rg * 0.8, MASSE[12], -xa)];
+    // hitbox: seguono la sagoma, busto largo e piatto compreso
+    const Y = new T.Vector3(0, 1, 0), LA = new T.Vector3(1, 0, 0), AV = new T.Vector3(0, 0, 1), q = (o: number, dove: Punto, x: number, y: number, z: number, rr: number, h: number, a = Y): void => { this.bersagli.push({ o, dove, c: new T.Vector3(x, y, z).sub(this.bind[o]), a, r: rr, h: Math.max(0, h) }); };
+    const fetta = (o: number, dove: Punto, y: number, largo: number, rr: number) => q(o, dove, 0, bac + y * s, 0, rr * s, largo * s - rr * s, LA);
+    fetta(0, 'bacino', 0, 0.155 * t.vita, 0.108 * t.prof); fetta(0, 'pancia', 0.13, 0.135 * t.vita, 0.1 * t.prof); fetta(1, 'petto', 0.27, 0.148 * t.vita, 0.108 * t.prof); fetta(1, 'petto', 0.41, t.spalle * 0.95, 0.098 * t.prof);
+    const te = this.bind[2].y; q(2, 'gola', 0, te + 0.005 * s, 0, 0.052 * s, 0.03 * s); q(2, 'mento', 0, te + 0.055 * s, 0.045 * s, 0.058 * s, 0.02 * s, LA); q(2, 'testa', 0, te + 0.145 * s, 0.005 * s, 0.112 * s, 0.02 * s);
+    for (const [l, b, a, c, st] of [[1, 3, 4, 9, 10], [-1, 6, 7, 11, 12]]) {
+      const lu = (o: number, dove: Punto, x: number, y0: number, y1: number, rr: number) => q(o, dove, x, med(y0, y1), 0, rr, Math.abs(y0 - y1) / 2 - rr * 0.5);
+      lu(b, 'braccio', l * (X + 0.01 * s), spa, gom, r * 1.05); lu(a, 'avambraccio', l * (X + 0.02 * s), gom, pol, r * 0.92); q(a, 'mano', l * (X + 0.03 * s), pol - 0.08 * s, 0, 0.045 * s * Math.max(1, t.br * 0.9), 0.04 * s);
+      lu(c, 'coscia', l * xa, anca, gin + 0.05 * s, rg * 1.02); q(st, 'ginocchio', l * xa, gin, 0.01 * s, rg * 0.86, 0.01 * s); lu(st, 'stinco', l * xa, gin - 0.06 * s, 0.1 * s, rg * 0.72); q(st, 'piede', l * xa, 0.045 * s, 0.055 * s, 0.05 * s, 0.075 * s, AV); }
   }
 
   /** Va verso la posa con un po' di inerzia; `k` alto = scatto secco. */
@@ -105,6 +123,11 @@ export class Corpo {
   colpo(x: number, y: number, z: number) { this.vScossa.add(new T.Vector3(x, y, z)); }
   /** Botta su un osso solo: scatta lui, e chi lo regge gli va un po' dietro. */
   colpoOsso(o: number, x: number, y: number, z: number) { for (let i = o, k = 1; i > 0 && k > 0.15; i = PADRE[i], k *= 0.45) this.vsc[i].add(new T.Vector3(x, y, z).multiplyScalar(k)); }
+  /** Spinta vera (N·s) in un punto preciso: ogni giuntura gira quanto dice la leva, e chi sta sopra se la tira dietro. */
+  urto(o: number, p: T.Vector3, J: T.Vector3) {
+    const k = 1 / ((this.massa / 75) * this.t.s * this.t.s), g = new T.Vector3(), w = new T.Vector3(), q = new T.Quaternion(); this.radice.updateMatrixWorld(true);
+    for (let i = o; i > 0; i = PADRE[i]) { if (!FATICA[i] || this.tagliati.has(i)) continue; this.ossa[i].getWorldPosition(g); w.subVectors(p, g).cross(J).multiplyScalar(k / FATICA[i]); this.ossa[PADRE[i]].getWorldQuaternion(q).invert(); this.vsc[i].add(w.applyQuaternion(q).clampLength(0, i === 1 ? 9 : 17)); }
+  }
   private inerzia(dt: number) {
     if (dt <= 0) return; const v = this.radice.position.clone().sub(this.prima).divideScalar(dt); this.prima.copy(this.radice.position); if (v.length() > 14) v.set(0, 0, 0);
     const a = v.clone().sub(this.velPrima).applyAxisAngle(new T.Vector3(0, 1, 0), -this.radice.rotation.y).clampLength(0, 3); this.velPrima.copy(v);
@@ -126,12 +149,12 @@ export class Corpo {
   puntoOsso(o: Osso, v = new T.Vector3()) { return this.ossa[O[o]].getWorldPosition(v); }
 
   // ---------- bambola di pezza ----------
-  affloscia(vel: T.Vector3, su: number, colpito = 1) {
-    if (this.floscio) return this.spingi(vel, su, colpito);
-    this.radice.updateMatrixWorld(true); this.floscio = true; this.tono = 0.7; this.tonoG = -1;
+  affloscia(vel: T.Vector3, su: number, colpito = 1, punto?: T.Vector3) {
+    if (this.floscio) return this.spingi(vel, su, colpito, punto);
+    this.radice.updateMatrixWorld(true); this.floscio = true; this.tono = 0.3; this.tonoG = '';
     this.pezzi.forEach((p, i) => { if (!this.tagliati.has(p.o)) this.ragazzi[i] = this.solido(p, vel, su); });
     for (const p of this.pezzi) if (!this.tagliati.has(p.o)) this.lega(p);
-    this.spingi(vel, su, colpito);
+    this.spingi(vel, su, colpito, punto);
   }
   private idx(o: number) { return this.pezzi.findIndex((p) => p.o === o); }
   private solido(p: Pezzetto, vel: T.Vector3, su: number) {
@@ -150,13 +173,16 @@ export class Corpo {
     else g = mondo.createImpulseJoint(R.JointData.spherical(a1, a2), A, B, true);
     g.setContactsEnabled(false); this.giunti.set(p.o, g);
   }
-  /** Collo, schiena, spalle e anche non girano oltre il possibile: chi esagera viene riportato indietro. */
+  /** Collo, schiena, spalle e anche non girano oltre il possibile: ogni asse ha il suo limite e chi esagera viene riportato indietro. */
   limiti(dt: number) {
-    if (!this.floscio || dt <= 0) return; const rel = new T.Quaternion(), qa = new T.Quaternion(), ax = new T.Vector3();
-    for (const p of this.pezzi) { const lim = PIEGA[p.o]; if (!lim || this.tagliati.has(p.o)) continue; const A = this.ragazzi[this.idx(PADRE[p.o])], B = this.ragazzi[this.idx(p.o)]; if (!A || !B || B.isSleeping()) continue;
-      q4(A.rotation(), qa); q4(B.rotation(), rel).premultiply(qa.clone().invert()); if (rel.w < 0) rel.set(-rel.x, -rel.y, -rel.z, -rel.w); const an = 2 * Math.acos(Math.min(1, rel.w)); if (an <= lim) continue; ax.set(rel.x, rel.y, rel.z).normalize().applyQuaternion(qa);
-      const w = B.angvel(), wa = A.angvel(), v = (w.x - wa.x) * ax.x + (w.y - wa.y) * ax.y + (w.z - wa.z) * ax.z, voglio = -Math.min(9, (an - lim) * 14), d = Math.min(0, voglio - v) * 0.8; B.setAngvel({ x: w.x + ax.x * d, y: w.y + ax.y * d, z: w.z + ax.z * d }, true); }
+    if (!this.floscio || dt <= 0) return; const v = new T.Vector3(), e = new T.Vector3(), qa = new T.Quaternion();
+    for (const p of this.pezzi) { const L = PIEGA[p.o]; if (!L || this.tagliati.has(p.o)) continue; const A = this.ragazzi[this.idx(PADRE[p.o])], B = this.ragazzi[this.idx(p.o)]; if (!A || !B || B.isSleeping()) continue;
+      const rel = this.relativo(A, B, qa); giroV(rel, v); e.set(fuori(v.x, L[0], L[1]), fuori(v.y, L[2], L[3]), fuori(v.z, L[4], L[5])); const an = e.length(); if (an < 1e-3) continue; e.divideScalar(an).applyQuaternion(qa);
+      // coppia uguale e contraria: ferma il movimento e riporta indietro piano, senza regalare energia
+      const w = B.angvel(), wa = A.angvel(), g = (w.x - wa.x) * e.x + (w.y - wa.y) * e.y + (w.z - wa.z) * e.z, m = this.inerziaDi(p.o), n = this.inerziaDi(PADRE[p.o]), d = Math.max(-14, Math.min(0, -Math.min(2.5, an * 5) - g)) * 0.7 * ((m * n) / (m + n)); if (!d) continue; e.multiplyScalar(d); B.applyTorqueImpulse(e, true); A.applyTorqueImpulse(e.negate(), true); }
   }
+  private inerziaDi(o: number) { const p = this.pezzi[this.idx(o)], l = p.r + p.h; return p.peso * this.massa * (p.r * p.r * 0.3 + (l * l) / 4); }
+  private relativo(A: R.RigidBody, B: R.RigidBody, qa: T.Quaternion) { const q = q4(B.rotation()).premultiply(q4(A.rotation(), qa).clone().invert()); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); return q; }
 
   // ---------- smembramento ----------
   raggioTaglio(o: number) { const t = this.t, b = 0.055 * t.s * t.br, g = 0.075 * t.s * t.ga; return o === 1 ? 0.13 * t.s * t.vita : o === 2 ? 0.058 * t.s * Math.max(0.9, t.vita * 0.9) : o === 3 || o === 6 ? b * 1.15 : o === 4 || o === 7 ? b * 0.92 : o === 9 || o === 11 ? g * 1.15 : g * 0.82; }
@@ -212,12 +238,20 @@ export class Corpo {
     if (this.squarci >= 9 || this.tagliati.has(o)) return; this.squarci++; const p = this.pezzi[this.idx(o)], b = this.ossa[o], d = dir.clone().negate().setY(0).normalize().transformDirection(b.matrixWorld.clone().invert()); d.y = 0; d.normalize(); const g = squarcio(Math.min(0.045, p.r * 0.42) * (0.8 + caso() * 0.5), t);
     g.position.copy(p.c).addScaledVector(d, p.r * (o < 2 ? 0.86 : 0.95)); if (o < 2) g.position.z = p.c.z + d.z * p.r * 0.72; g.position.y += (caso() - 0.5) * p.h * 1.2; g.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), d); g.rotateZ((caso() - 0.5) * 2); b.add(g);
   }
-  /** Il colpo entra da un punto preciso: quel pezzo parte per primo e si tira dietro gli altri. */
-  spingi(vel: T.Vector3, su: number, colpito = 1) {
-    const d = vel.clone().normalize(), l = vel.length();
-    this.ragazzi.forEach((b, i) => { if (!b || this.tagliati.has(this.pezzi[i].o)) return; const k = this.pezzi[i].o === colpito ? 1.35 : 0.8; const v = b.linvel(); b.setLinvel({ x: v.x * 0.2 + vel.x * k, y: Math.max(v.y * 0.3, 0) + su * k, z: v.z * 0.2 + vel.z * k }, true); });
-    this.ragazzi[1]?.setAngvel({ x: d.z * -l * 0.7 + (caso() - 0.5) * 5, y: (caso() - 0.5) * 9, z: d.x * l * 0.7 + (caso() - 0.5) * 5 }, true);
+  /** Il colpo entra da un punto preciso. La quantità di moto è una sola: chi è colpito parte più forte, gli altri meno, e il corpo intero ruota attorno al suo baricentro. */
+  spingi(vel: T.Vector3, su: number, colpito = 1, punto?: T.Vector3) {
+    const l = this.pezzi.map((p, i) => ({ p, b: this.ragazzi[i]! })).filter((x) => x.b && !this.tagliati.has(x.p.o)); if (!l.length) return; const M = l.reduce((a, x) => a + x.p.peso, 0), cm = new T.Vector3(), c = new T.Vector3(), w = new T.Vector3(), r = new T.Vector3();
+    for (const x of l) cm.addScaledVector(v3(x.b.translation(), c), x.p.peso / M); const V = vel.clone().setY(vel.y * 0.4 + su), f = l.map((x) => [1.7, 1.25, 1, 0.82, 0.7, 0.6, 0.55][Math.min(6, LONTANO(colpito, x.p.o))]), media = l.reduce((a, x, i) => a + f[i] * x.p.peso, 0) / M;
+    // leva: in testa vola all'indietro a gambe avanti, alle gambe cade in avanti
+    const q = punto ?? this.posto(this.tagliati.has(colpito) ? l[0].p.o : colpito, new T.Vector3()); w.subVectors(q, cm).cross(vel).multiplyScalar(2.6 / (this.t.s * this.t.s)).clampLength(0, 6.5); w.x += (caso() - 0.5) * 1.6; w.y += (caso() - 0.5) * 3.5; w.z += (caso() - 0.5) * 1.6;
+    l.forEach((x, i) => { const k = f[i] / media, o = x.b.linvel(), g = r.subVectors(v3(x.b.translation(), c), cm); c.crossVectors(w, g); x.b.setLinvel({ x: o.x * 0.25 + V.x * k + c.x, y: Math.max(o.y * 0.3, 0) + V.y * k + c.y, z: o.z * 0.25 + V.z * k + c.z }, true); const a = x.b.angvel(); x.b.setAngvel({ x: a.x * 0.3 + w.x, y: a.y * 0.3 + w.y, z: a.z * 0.3 + w.z }, true); });
   }
+  /** Rimette tutto il corpo entro un rettangolo, senza deformarlo: nessuno finisce oltre il giardino. */
+  entro(lx: number, lz: number) { const c = this.centro(), dx = Math.max(-lx, Math.min(lx, c.x)) - c.x, dz = Math.max(-lz, Math.min(lz, c.z)) - c.z; if (!dx && !dz) return; for (const b of this.ragazzi) { if (!b) continue; const p = b.translation(), v = b.linvel(); b.setTranslation({ x: p.x + dx, y: p.y, z: p.z + dz }, true); b.setLinvel({ x: dx ? 0 : v.x, y: v.y, z: dz ? 0 : v.z }, true); } }
+  /** Qualcuno ci passa sopra: i pezzi che trova sotto i piedi si spostano. */
+  calpesta(io: T.Vector3, v: T.Vector3, dt: number) { for (const b of this.ragazzi) { if (!b) continue; const p = b.translation(), x = p.x - io.x, z = p.z - io.z, d = Math.hypot(x, z); if (d > 0.36 || p.y > 0.75 || d < 0.01) continue; const k = b.mass() * dt * (9 + 5 * v.length()) * (1 - d / 0.45) / d; b.applyImpulse({ x: x * k + v.x * b.mass() * dt * 2.5, y: 0, z: z * k + v.z * b.mass() * dt * 2.5 }, true); } }
+  /** Tira un pezzo verso un punto con una forza limitata: il resto viene dietro se ce la fa. `forza` in newton. */
+  trascina(o: number, dove: T.Vector3, forza: number, dt: number) { const b = this.ragazzi[this.idx(o)]; if (!b) return 9; const p = v3(b.translation()), v = b.linvel(), e = dove.clone().sub(p), l = e.length(); e.multiplyScalar(14).clampLength(0, 7).sub(v3(v)).multiplyScalar(this.massa * 0.3).clampLength(0, forza * dt); b.applyImpulse(e, true); return l; }
   segui() {
     if (!this.floscio) return;
     this.radice.position.set(0, 0, 0); this.radice.rotation.set(0, 0, 0);
@@ -234,13 +268,13 @@ export class Corpo {
   centro(v = new T.Vector3()) { return this.floscio ? v3(this.ragazzi[1]!.translation(), v) : this.puntoOsso('petto', v); }
   velocita(v = new T.Vector3()) { return this.floscio ? v3(this.ragazzi[1]!.linvel(), v) : v.set(0, 0, 0); }
   /** Dove passa un proiettile: il primo pezzo che incontra, col punto d'ingresso. `lasco`: tolleranza in metri. */
-  trafitto(da: T.Vector3, dir: T.Vector3, lasco = 0.012): { o: number; p: T.Vector3; l: number } | null {
-    let m: { o: number; p: T.Vector3; l: number } | null = null; const c = new T.Vector3(), a = new T.Vector3(), w = new T.Vector3(), k = this.t.s;
-    for (const p of this.pezzi) { if (this.via.has(p.o)) continue; const b = this.ossa[p.o]; b.localToWorld(c.copy(p.c)); a.set(0, 1, 0).transformDirection(b.matrixWorld); const box = p.forma === 'box', r = (box ? p.r * 0.95 : p.r) + (p.o === 2 ? 0.02 * k : 0) + lasco, h = p.forma === 'ball' ? 0 : box ? Math.max(0, p.h - p.r * 0.35) : p.h;
-      w.copy(da).sub(c); const B = dir.dot(a), D = dir.dot(w), E = a.dot(w), den = 1 - B * B; let u = den > 1e-4 ? (E - B * D) / den : 0; u = Math.max(-h, Math.min(h, u)); const l = B * u - D; if (l < 0.05) continue;
-      const d2 = da.clone().addScaledVector(dir, l).sub(c.addScaledVector(a, u)).lengthSq(); if (d2 > r * r) continue; const in0 = l - Math.sqrt(r * r - d2); if (!m || in0 < m.l) m = { o: p.o, p: da.clone().addScaledVector(dir, Math.max(0.05, in0)), l: Math.max(0.05, in0) }; }
-    return m;
+  trafitto(da: T.Vector3, dir: T.Vector3, lasco = 0.006, salta?: (o: number) => boolean): { o: number; p: T.Vector3; l: number; dove: Punto } | null {
+    let m: { b: Bersaglio; l: number } | null = null; const c = new T.Vector3(), a = new T.Vector3();
+    for (const b of this.bersagli) { if (this.via.has(b.o) || salta?.(b.o)) continue; const os = this.ossa[b.o]; os.localToWorld(c.copy(b.c)); a.copy(b.a).transformDirection(os.matrixWorld); const l = raggioCapsula(da, dir, c, a, b.h, b.r + lasco); if (l >= 0 && (!m || l < m.l)) m = { b, l }; }
+    return m && { o: m.b.o, dove: m.b.dove, l: m.l, p: da.clone().addScaledVector(dir, m.l + lasco) };
   }
+  /** Che punto del corpo è, il più vicino a `p` su quell'osso. */
+  punto(o: number, p: T.Vector3): Punto { let m: Punto = 'petto', k = 1e9; const c = new T.Vector3(), a = new T.Vector3(); for (const b of this.bersagli) { if (b.o !== o) continue; const os = this.ossa[o]; os.localToWorld(c.copy(b.c)); a.copy(b.a).transformDirection(os.matrixWorld); const d = distanzaCapsula(p, c, a, b.h, b.r); if (d < k) { k = d; m = b.dove; } } return m; }
   /** Buco di proiettile: resta attaccato alla pelle. Restituisce da dove e verso dove spruzza. */
   foro(o: number, p: T.Vector3, fuori: T.Vector3, r: number, t: Tinta): () => { p: T.Vector3; d: T.Vector3 } | null {
     const b = this.ossa[o], l = b.worldToLocal(p.clone()), d = fuori.clone().transformDirection(b.matrixWorld.clone().invert()); if (this.fori.length > 13) { const x = this.fori.shift()!; x.removeFromParent(); x.geometry.dispose(); } const g = squarcio(r, t); g.position.copy(l); g.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), d); g.scale.set(1, 1, 0.4); b.add(g); this.fori.push(g);
@@ -249,12 +283,15 @@ export class Corpo {
   private fori: T.Mesh[] = [];
   /** Spinta su un pezzo solo, nel punto preciso: il resto del corpo la sente attraverso le giunture. */
   urta(o: number, p: T.Vector3, imp: T.Vector3) { const b = this.ragazzi[this.idx(o)]; if (b) b.applyImpulseAtPoint(imp, p, true); }
-  /** Muscoli: 1 = teso, 0 = peso morto. Chi muore si affloscia in un attimo, chi è vivo si raggomitola e si agita. */
-  tono = 0; private tonoG = -1; private agita = 0;
-  muscoli(dt: number, vivo: boolean, dolore: number) {
-    if (!this.floscio || dt <= 0) return; this.tono = vivo ? Math.min(0.75, this.tono + dt * 0.8) : Math.max(0, this.tono - dt * 1.5); const g = Math.round(this.tono * 5) / 5;
-    if (g !== this.tonoG) { this.tonoG = g; for (const [o, j] of this.giunti) if (!this.tagliati.has(o) && this.ragazzi[this.idx(o)] && this.ragazzi[this.idx(PADRE[o])] && j.isValid()) if (o === 4 || o === 7 || o === 10 || o === 12) (j as R.RevoluteImpulseJoint).configureMotorPosition(o < 9 ? -0.9 * g - 0.15 : 0.7 * g + 0.12, 70 * g, 2.5 + 9 * g); }
-    if (this.tono > 0.05) for (const p of this.pezzi) { if (!PIEGA[p.o] || this.tagliati.has(p.o)) continue; const A = this.ragazzi[this.idx(PADRE[p.o])], B = this.ragazzi[this.idx(p.o)]; if (!A || !B || B.isSleeping()) continue; const w = B.angvel(), wa = A.angvel(), f = 1 - Math.exp(-5 * this.tono * dt); B.setAngvel({ x: w.x + (wa.x - w.x) * f, y: w.y + (wa.y - w.y) * f, z: w.z + (wa.z - w.z) * f }, true); }
+  /** Muscoli: 1 = teso, 0 = peso morto. Ogni giuntura insegue la posa con una molla smorzata; appena colpito molla, poi si riprende. */
+  tono = 0; private tonoG = ''; private agita = 0;
+  muscoli(dt: number, vivo: boolean, dolore: number, posa: Posa = {}) {
+    if (!this.floscio || dt <= 0) return; this.tono = vivo ? Math.min(0.85, this.tono + dt * 0.9) : Math.max(0, this.tono - dt * 1.5); const g = Math.round(this.tono * 5) / 5, av = (o: number) => posa[NOME_OSSO[o]]?.[0] ?? (o < 9 ? -0.5 : 0.45), chi = g + [4, 7, 10, 12].map((o) => av(o).toFixed(1)).join();
+    if (chi !== this.tonoG) { this.tonoG = chi; for (const [o, j] of this.giunti) if ((o === 4 || o === 7 || o === 10 || o === 12) && !this.tagliati.has(o) && this.ragazzi[this.idx(o)] && this.ragazzi[this.idx(PADRE[o])] && j.isValid()) (j as R.RevoluteImpulseJoint).configureMotorPosition(av(o), 85 * g * (o < 9 ? 0.55 : 1), 2.2 + 9 * g); }
+    if (this.tono > 0.04) { const qa = new T.Quaternion(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3();
+      for (const p of this.pezzi) { if (!PIEGA[p.o] || this.tagliati.has(p.o)) continue; const A = this.ragazzi[this.idx(PADRE[p.o])], B = this.ragazzi[this.idx(p.o)]; if (!A || !B || B.isSleeping()) continue; const t = posa[NOME_OSSO[p.o]], w = B.angvel(), wa = A.angvel(), rel = this.relativo(A, B, qa);
+        if (t) { q.setFromEuler(e.set(t[0], t[1], t[2], 'YXZ')).multiply(rel.invert()); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); giroV(q, v).multiplyScalar(7.5 * this.tono).clampLength(0, 7).applyQuaternion(qa); } else v.set(0, 0, 0);
+        const f = 1 - Math.exp(-(p.o < 3 ? 6 : 9) * this.tono * dt); B.setAngvel({ x: w.x + (wa.x + v.x - w.x) * f, y: w.y + (wa.y + v.y - w.y) * f, z: w.z + (wa.z + v.z - w.z) * f }, vivo); } }
     if (vivo && dolore > 0.2 && (this.agita -= dt) <= 0) { this.agita = 0.25 + caso() * 0.5; const l = this.pezzi.filter((p) => p.o > 2 && !this.tagliati.has(p.o)); const p = l[(caso() * l.length) | 0], b = p && this.ragazzi[this.idx(p.o)]; if (b) b.applyTorqueImpulse({ x: (caso() - 0.5) * b.mass() * 0.5 * dolore, y: (caso() - 0.5) * b.mass() * 0.3 * dolore, z: (caso() - 0.5) * b.mass() * 0.5 * dolore }, true); }
   }
   /** Porta la fine di un braccio (3, 6) o di una gamba (9, 11) in un punto, con gomito o ginocchio verso `polo`. */
@@ -271,6 +308,7 @@ export class Corpo {
     this.spegni(); this.radice.position.set(p.x, 0, p.z); this.radice.rotation.set(0, yaw, 0);
     q0[0].premultiply(new T.Quaternion().setFromEuler(new T.Euler(0, -yaw, 0))); this.salva = q0; this.salvaY = p.y; this.mescola = 1; this.durata = durata; this.cur.forEach((c) => c.set(0, 0, 0)); this.giu = 0;
     this.scossa.set(0, 0, 0); this.vScossa.set(0, 0, 0); this.prima.copy(this.radice.position); this.velPrima.set(0, 0, 0); for (let i = 0; i < 13; i++) { this.sc[i].set(0, 0, 0); this.vsc[i].set(0, 0, 0); } this.seguiTagliati();
+    this.ossa[0].position.set(0, p.y, 0); this.ossa[0].quaternion.copy(q0[0]); this.radice.updateMatrixWorld(true); // già a posto nel fotogramma in cui si rialza
     return p;
   }
   butta(scena: T.Object3D) { this.spegni(true); scena.remove(this.radice); this.radice.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); }); this.mesh.skeleton.dispose(); if (this.specie !== 'gente') this.mat.dispose(); }

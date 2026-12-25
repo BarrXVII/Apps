@@ -138,9 +138,9 @@ m.fac1 = tinto(0xf0d8ac); m.fac2 = tinto(0xe89a78); m.fac3 = tinto(0xe8cc7a); m.
     // barriere invisibili: io non esco, i corpi non finiscono nel bosco
     const muroFori = (hx: number, hy: number, hz: number, x: number, y: number, z: number, con: number) =>
       mondo.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setCollisionGroups(strato(FORI, con)));
-    muroFori(0.1, 1.5, 0.9, -LX - 0.1, 1.5, 0, IO); muroFori(1.6, 1.5, 0.1, -0.3, 1.5, -LZ - 0.1, IO);
-    muroFori(0.2, 5, 14, -LX - 2.6, 5, 0, TUTTO); muroFori(14, 5, 0.2, 0, 5, -LZ - 2.8, TUTTO);
-    muroFori(0.2, 5, 14, LX + 5, 5, 0, TUTTO); muroFori(14, 5, 0.2, 0, 5, LZ + 5, TUTTO);
+    muroFori(1.5, 1.5, 0.9, -LX - 1.5, 1.5, 0, IO); muroFori(1.6, 1.5, 1.5, -0.3, 1.5, -LZ - 1.5, IO);
+    muroFori(3, 5, 14, -LX - 5.4, 5, 0, TUTTO); muroFori(14, 5, 3, 0, 5, -LZ - 5.6, TUTTO);
+    muroFori(3, 5, 14, LX + 7.8, 5, 0, TUTTO); muroFori(14, 5, 3, 0, 5, LZ + 7.8, TUTTO);
     muroFori(14, 0.2, 14, 0, 3.6, 0, TUTTO);
     if (this.o.giorno) this.porte.push({ a: 'paese', x: -LX, z: 0, nx: 1, nz: 0 });
     // bosco
@@ -417,6 +417,15 @@ const attrezzi: Record<string, Def> = {
   revolver: { nome: 'revolver', massa: 1.2, rompi: 99, euro: 0, parti: [{ s: [0.025, 0.025, 0.2], p: [0, 0.03, 0.05], m: 'metallo' }, { s: [0.05, 0.05, 0.05], p: [0, 0.03, -0.05], m: 'metallo' }, { s: [0.03, 0.03, 0.1], p: [0.04, 0.025, -0.1], r: [0, 1.3, 0], m: 'legno' }] },
   mitraglietta: { nome: 'mitraglietta', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.04, 0.05, 0.28], p: [0, 0.03, 0], m: 'nero' }, { s: [0.17, 0.03, 0.03], p: [0.09, 0.025, -0.03], m: 'metallo' }] },
   canne: { nome: 'canne', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.05, 0.035, 0.34], p: [0, 0.03, 0.05], m: 'nero' }, { s: [0.05, 0.03, 0.12], p: [0, 0.02, 0], m: 'legno' }, { s: [0.035, 0.035, 0.14], p: [0.04, 0.025, -0.16], r: [0, 1.1, 0], m: 'legno' }] },
+  pompa: { nome: 'pompa', massa: 3.4, rompi: 99, euro: 0, parti: [{ s: [0.045, 0.045, 0.62], p: [0, 0.03, 0.14], m: 'nero' }, { s: [0.055, 0.055, 0.14], p: [0, 0.03, 0.2], m: 'legno' }, { s: [0.08, 0.04, 0.24], p: [0.02, 0.025, -0.3], m: 'legno' }] },
+  assalto: { nome: 'assalto', massa: 3.6, rompi: 99, euro: 0, parti: [{ s: [0.05, 0.05, 0.6], p: [0, 0.03, 0.12], m: 'nero' }, { s: [0.06, 0.055, 0.14], p: [0, 0.03, 0.18], m: 'legno' }, { s: [0.16, 0.03, 0.045], p: [0.09, 0.025, 0.04], r: [0, 0.3, 0], m: 'metallo' }, { s: [0.08, 0.04, 0.22], p: [0.02, 0.025, -0.28], m: 'legno' }] },
+  carabina: { nome: 'carabina', massa: 3.8, rompi: 99, euro: 0, parti: [{ s: [0.035, 0.035, 0.7], p: [0, 0.03, 0.18], m: 'metallo' }, { s: [0.045, 0.045, 0.62], p: [0, 0.022, -0.05], m: 'legno' }, { s: [0.035, 0.035, 0.2], p: [-0.05, 0.03, -0.04], m: 'nero' }] },
+  coltello: { nome: 'coltello', massa: 0.5, rompi: 99, euro: 0, parti: [{ s: [0.03, 0.025, 0.12], p: [0, 0.015, -0.08], m: 'legno' }, { s: [0.035, 0.008, 0.19], p: [0, 0.015, 0.07], m: 'metallo' }] },
+  machete: { nome: 'machete', massa: 0.9, rompi: 99, euro: 0, parti: [{ s: [0.035, 0.028, 0.14], p: [0, 0.015, -0.24], m: 'nero' }, { s: [0.06, 0.008, 0.44], p: [0.01, 0.015, 0.05], m: 'metallo' }] },
+  katana: { nome: 'katana', massa: 1.2, rompi: 99, euro: 0, parti: [{ s: [0.03, 0.03, 0.24], p: [0, 0.02, -0.36], m: 'nero' }, { s: [0.08, 0.05, 0.014], p: [0, 0.025, -0.235], m: 'oro' }, { s: [0.03, 0.009, 0.72], p: [0, 0.02, 0.13], m: 'metallo' }] },
+  ascia: { nome: 'ascia', massa: 2.4, rompi: 99, euro: 0, parti: [{ s: [0.035, 0.03, 0.7], p: [0, 0.02, 0], m: 'chiaro' }, { s: [0.2, 0.03, 0.12], p: [0.05, 0.02, 0.3], m: 'rossovivo' }, { s: [0.04, 0.02, 0.17], p: [0.155, 0.02, 0.3], m: 'metallo' }] },
+  martello: { nome: 'martello', massa: 1.5, rompi: 99, euro: 0, parti: [{ s: [0.03, 0.028, 0.32], p: [0, 0.02, -0.02], m: 'chiaro' }, { s: [0.14, 0.04, 0.042], p: [0, 0.022, 0.15], m: 'metallo' }] },
+  spranga: { nome: 'spranga', massa: 2.2, rompi: 99, euro: 0, parti: [{ s: [0.028, 0.028, 0.78], p: [0, 0.018, 0], m: 'metallo' }, { s: [0.07, 0.028, 0.028], p: [0.025, 0.018, 0.39], m: 'metallo' }] },
   munizioni: { nome: 'munizioni', massa: 0.9, rompi: 99, euro: 0, parti: [{ s: [0.16, 0.08, 0.1], p: [0, 0.04, 0], m: 'rossovivo' }, { s: [0.162, 0.03, 0.102], p: [0, 0.05, 0], m: 'oro' }] },
   mazza: { nome: 'mazza', massa: 2, rompi: 99, euro: 0, parti: [{ s: [0.04, 0.5, 0.05], p: [0, 0.25, 0], m: 'chiaro', tondo: true }, { s: [0.075, 0.36, 0.055], p: [0, 0.62, 0], m: 'chiaro', tondo: true }] },
 };
