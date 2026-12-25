@@ -64,13 +64,34 @@ export class Pellicola {
   u: Record<'sat' | 'lampo' | 'aber' | 'ebbro' | 'tinta' | 'male' | 'tempo' | 'grana' | 'nero' | 'freddo', T.IUniform<number>>;
   private lv = [0, 1].map(() => [0, 1].map(() => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false })));
   private sfoca = new T.ShaderMaterial({ uniforms: { img: { value: null as T.Texture | null }, d: { value: new T.Vector2() }, soglia: { value: 0 } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D img; uniform vec2 d; uniform float soglia; vec3 t(float i){ vec3 k=min(texture2D(img,v+d*i).rgb,vec3(6.)); return k*mix(1.,smoothstep(.85,1.7,max(k.r,max(k.g,k.b))),soglia); } void main(){ gl_FragColor=vec4(t(0.)*.227+(t(1.385)+t(-1.385))*.316+(t(3.231)+t(-3.231))*.0703,1.); }' });
+  // ---------- ombra negli angoli ----------
+  /** Occlusione ambientale: a metà risoluzione, dalla sola profondità. Si calcola prima di disegnare le mani. */
+  ao = true; private omK = { value: 0 }; private conMani = { value: 1 }; private om = [0, 1].map(() => new T.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter, type: T.HalfFloatType, format: T.RGFormat }));
+  private ombra = new T.ShaderMaterial({ uniforms: { pr: { value: null as T.Texture | null }, px: { value: new T.Vector2() }, P: { value: new T.Vector4() }, raggio: { value: 0.55 } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
+    fragmentShader: `varying vec2 v; uniform highp sampler2D pr; uniform vec2 px; uniform vec4 P; uniform float raggio;
+      float lin(vec2 u){ float d=texture2D(pr,u).r; return P.z*P.w/(P.w-d*(P.w-P.z)); }
+      vec3 pos(vec2 u){ float z=lin(u); return vec3((u*2.-1.)*z/P.xy,-z); }
+      void main(){ vec3 c=pos(v); float z=-c.z; if(z>26.){ gl_FragColor=vec4(1.,z,0.,1.); return; }
+        vec3 l=pos(v-vec2(px.x,0.)),r=pos(v+vec2(px.x,0.)),b=pos(v-vec2(0.,px.y)),t=pos(v+vec2(0.,px.y));
+        vec3 dx=abs(r.z-c.z)<abs(l.z-c.z)?r-c:c-l, dy=abs(t.z-c.z)<abs(b.z-c.z)?t-c:c-b; vec3 n=normalize(cross(dx,dy));
+        float g=fract(52.9829189*fract(dot(floor(v/px),vec2(.06711056,.00583715))))*6.2831853, s=0., rs=min(.16,raggio*P.y*.5/z); vec2 a=vec2(px.x/px.y,1.);
+        for(int i=0;i<10;i++){ float f=(float(i)+.6)/10., w=g+f*15.08; vec3 q=pos(v+vec2(cos(w),sin(w))*a*rs*f)-c; float d2=dot(q,q); s+=max(0.,dot(q,n)-.012-.003*z)*max(0.,1.-d2/(raggio*raggio))/(d2+.012); }
+        float o=clamp(1.-s*.085*2.1,0.,1.); gl_FragColor=vec4(mix(o,1.,smoothstep(14.,26.,z)),z,0.,1.); }` });
+  private liscia = new T.ShaderMaterial({ uniforms: { img: { value: null as T.Texture | null }, d: { value: new T.Vector2() } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
+    fragmentShader: 'varying vec2 v; uniform sampler2D img; uniform vec2 d; void main(){ vec2 c=texture2D(img,v).rg; float s=c.r*.3,w=.3; for(int i=1;i<=3;i++) for(int k=-1;k<=1;k+=2){ vec2 q=texture2D(img,v+d*float(i*k)).rg; float p=(.27-.06*float(i))*exp(-abs(q.g-c.g)*9./(1.+c.g*.25)); s+=q.r*p; w+=p; } gl_FragColor=vec4(s/w,c.g,0.,1.); }' });
+  /** Da chiamare dopo la scena e prima delle mani. `mani`: se poi verranno disegnate sopra. */
+  occlude(ren: T.WebGLRenderer, cam: T.PerspectiveCamera, mani: boolean) {
+    this.omK.value = this.ao ? 0.85 : 0; this.conMani.value = mani ? 1 : 0; if (!this.ao) return; const e = cam.projectionMatrix.elements, [a, b] = this.om, u = this.ombra.uniforms;
+    u.pr.value = this.rt.depthTexture; u.px.value.set(1 / a.width, 1 / a.height); u.P.value.set(e[0], e[5], cam.near, cam.far); const giro = (m: T.ShaderMaterial, t: T.WebGLRenderTarget) => { this.quad.material = m; ren.setRenderTarget(t); ren.render(this.sc, this.cam); };
+    giro(this.ombra, a); const l = this.liscia.uniforms; l.img.value = a.texture; l.d.value.set(1 / a.width, 0); giro(this.liscia, b); l.img.value = b.texture; l.d.value.set(0, 1 / a.height); giro(this.liscia, a); ren.setRenderTarget(this.rt);
+  }
   constructor() {
-    this.rt = new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, samples: 4 });
+    this.rt = new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, samples: 4, depthTexture: new T.DepthTexture(8, 8, T.UnsignedIntType) });
     this.u = { sat: { value: 1 }, lampo: { value: 0 }, aber: { value: 0 }, ebbro: { value: 0 }, tinta: { value: 0 }, male: { value: 0 }, tempo: { value: 0 }, grana: { value: 1 }, nero: { value: 0 }, freddo: { value: 0 } };
     this.mat = new T.ShaderMaterial({
-      uniforms: { ...this.u, img: { value: this.rt.texture }, b1: { value: this.lv[0][0].texture }, b2: { value: this.lv[1][0].texture } }, depthTest: false, depthWrite: false,
+      uniforms: { ...this.u, img: { value: this.rt.texture }, b1: { value: this.lv[0][0].texture }, b2: { value: this.lv[1][0].texture }, om: { value: this.om[0].texture }, pr: { value: this.rt.depthTexture }, omK: this.omK, conMani: this.conMani }, depthTest: false, depthWrite: false,
       vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-      fragmentShader: `varying vec2 v; uniform sampler2D img,b1,b2; uniform float sat,lampo,aber,ebbro,tinta,male,tempo,grana,nero,freddo;
+      fragmentShader: `varying vec2 v; uniform sampler2D img,b1,b2,om,pr; uniform float omK,conMani,sat,lampo,aber,ebbro,tinta,male,tempo,grana,nero,freddo;
       float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       vec3 gira(vec3 c,float a){ const vec3 k=vec3(.57735); float s=sin(a),o=cos(a); return c*o+cross(k,c)*s+k*dot(k,c)*(1.-o); }
       vec3 film(vec3 x){ x*=1.32; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
@@ -80,6 +101,7 @@ export class Pellicola {
         vec2 ca=c*(.0012+.02*aber)*(.3+r2*3.);
         vec3 k=vec3(texture2D(img,p+ca).r,texture2D(img,p).g,texture2D(img,p-ca).b);
         if(e>.02){ vec2 d=vec2(sin(tempo*.9),cos(tempo*.7)*.4)*.022*e; k=mix(k,(texture2D(img,p+d).rgb+texture2D(img,p-d).rgb)*.5,min(.62,e*.8)); }
+        if(omK>0.&&(conMani<.5||texture2D(pr,p).r>.9999)){ float o=mix(1.,texture2D(om,p).r,omK); o=mix(o,1.,smoothstep(.55,1.5,max(k.r,max(k.g,k.b)))); k*=mix(vec3(o),vec3(1.),vec3(.12,.04,.0)*(1.-o)); }
         k+=(texture2D(b1,p).rgb*.5+texture2D(b2,p).rgb*.5)*(.3+.7*sat);
         k=film(k*vec3(1.,1.,1.02));
         if(tinta>.01) k=mix(k,clamp(gira(k*1.15,sin(tempo*1.4)*2.2),0.,1.),tinta*.65);
@@ -95,7 +117,7 @@ export class Pellicola {
     this.quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false; this.sc.add(this.quad);
   }
   private quad: T.Mesh;
-  misura(w: number, h: number) { this.rt.setSize(w, h); this.lv.forEach((l, i) => l.forEach((t) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))))); }
+  misura(w: number, h: number) { this.rt.setSize(w, h); this.om.forEach((t) => t.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1))); this.lv.forEach((l, i) => l.forEach((t) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))))); }
   /** Prende solo quello che brilla, lo sfuma su due misure e manda tutto allo schermo. */
   fine(ren: T.WebGLRenderer) {
     const giro = (a: T.Texture, b: T.WebGLRenderTarget, dx: number, dy: number, soglia: number) => { const u = this.sfoca.uniforms; u.img.value = a; u.d.value.set(dx / b.width, dy / b.height); u.soglia.value = soglia; ren.setRenderTarget(b); ren.render(this.sc, this.cam); };
