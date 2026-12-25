@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { LUOGHI, TIPI, insieme, ondataArcade, premio, tosti, volte } from '../src/arcade';
-import { ARMI, ARREDO, BANCHI, MOBILI, PAESANI, RANCORE_MAX, TRAPPOLE, VISITE, durezzaNotte, frase, miscela, nuovaVita, orario, paesano, paga, prezzo, reagisce, ricarico, riparazione, umore, visita } from '../src/mondo';
+import { spalleggiato, ARMI, ARREDO, BANCHI, MOBILI, PAESANI, RANCORE_MAX, TRAPPOLE, VISITE, durezzaNotte, frase, miscela, nuovaVita, orario, paesano, paga, prezzo, reagisce, ricarico, riparazione, umore, visita } from '../src/mondo';
 
 test('le prime dieci notti portano dieci ospiti diversi, poi non torna mai lo stesso due volte di fila', () => {
   expect(new Set(Array.from({ length: VISITE.length }, (_, n) => visita(n, '', {}, () => 0.99).id)).size).toBe(VISITE.length);
@@ -30,4 +30,9 @@ test('l’orologio scrive le ore giuste', () => { expect(orario(9)).toBe('9:00')
 test('arcade: ogni ondata ha gente del locale e cresce', () => {
   for (const l of LUOGHI) { let prima = 0; for (let n = 1; n <= 40; n++) { const o = ondataArcade(n, l); expect(o.length).toBeGreaterThan(0); for (const t of o) expect(TIPI[t]).toBeTruthy(); if (n === 1) prima = o.length; if (n === 40) expect(o.length).toBeGreaterThan(prima); } }
   expect(tosti(20)).toBeGreaterThan(tosti(1)); expect(insieme(1)).toBeLessThanOrEqual(insieme(20)); expect(volte(999)).toBe(5); expect(premio(3)).toBe(true);
+});
+
+describe('chi meni ha gli amici', () => {
+  it('solo ogni tanto, ma alla lunga succede', () => { expect(spalleggiato(0, () => 0.5)).toBe(0); expect(spalleggiato(1, () => 0.49)).toBeGreaterThan(1); expect(spalleggiato(4, () => 0.99)).toBe(4); });
+  it('ne arrivano da due a quattro', () => { for (let i = 0; i < 300; i++) { const n = spalleggiato(9); expect(n).toBeGreaterThanOrEqual(2); expect(n).toBeLessThanOrEqual(4); } });
 });
