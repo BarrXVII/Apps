@@ -7,6 +7,7 @@ const unaPagina: Plugin = {
   enforce: 'post',
   generateBundle(_, b) {
     const html = b['index.html'] as { source: string };
+    html.source = html.source.replace(/<link rel="(icon|apple-touch-icon|manifest)"[^>]*>\s*/g, ''); // qui non ci sono altri file
     for (const [k, f] of Object.entries(b)) {
       if (f.type === 'chunk') {
         const js = f.code.replace(/<\/script/g, '<\\/script');
