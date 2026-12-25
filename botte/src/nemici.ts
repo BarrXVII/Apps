@@ -170,11 +170,13 @@ export class Nemico {
   private spinta(d: T.Vector3, v: number) { this.vel.addScaledVector(d, v); }
   private liberaPreda() { for (const c of this.preda) if (c.viva) { c.corpo.setGravityScale(1, true); } this.preda = []; }
 
+  /** Ricompare altrove, quando nessuno lo guarda. */
+  sposta(x: number, z: number) { this.pos.set(x, 0, z); this.meta = null; this.sosta = 0; this.caps.setTranslation({ x, y: 0.86 * this.corpo.t.s, z }, true); this.caps.setLinvel({ x: 0, y: 0, z: 0 }, true); this.vel.set(0, 0, 0); }
   // ---------- cervello ----------
   aggiorna(dt: number) {
     if (this.ritardo > 0) { this.ritardo -= dt; if (this.ritardo > 0) return; }
     if (this.g.casa.rete) { // in paese chi sta dietro le case non si disegna, e se passeggia pensa più piano
-      if ((this.vistaT -= dt) <= 0) { this.vistaT = 0.15 + Math.random() * 0.1; const o = this.g.casa.occhio, p = this.corpo.floscio ? this.centro() : this.pos, d = Math.hypot(p.x - o.x, p.z - o.z); this.nascosto = d > 75 || (d > 5 && this.g.casa.rete.coperto(o.x, o.z, p.x, p.z)); }
+      if ((this.vistaT -= dt) <= 0) { this.vistaT = 0.15 + Math.random() * 0.1; const o = this.g.casa.occhio, p = this.corpo.floscio ? this.centro() : this.pos, d = Math.hypot(p.x - o.x, p.z - o.z); this.nascosto = d > 105 || (d > 5 && this.g.casa.rete.coperto(o.x, o.z, p.x, p.z)); }
       if (this.nascosto && (this.stato === 'calmo' || this.stato === 'fugge') && !this.corpo.floscio) { this.corpo.radice.visible = false; if ((this.arretrato += dt) < 0.1) return; dt = this.arretrato; } this.arretrato = 0;
     }
     this.corpo.radice.visible = this.opaco > 0.02 && !this.nascosto; if (this.brucia > 0 && this.vivo) { this.brucia -= dt; if (Math.random() < dt * 26) this.g.fx.schegge(this.centro(), 1, 0xff7a1a, { luce: true, v: 0.8, g: -3, s: 0.05, sparsi: 0.35, vita: 0.6 }); this.sofferto(7 * dt); }
@@ -208,7 +210,7 @@ export class Nemico {
         const h = this.casaMia!, m = new T.Vector3(h[0] - this.pos.x, 0, h[1] - this.pos.z); if (m.length() > 0.7) { volto = m.normalize(); voglio.copy(volto).multiplyScalar(1.15); posa = this.cammina(1.3); } else volto = new T.Vector3(S(h[2]), 0, Math.cos(h[2])); break;
       }
       case 'fugge': {
-        this.fuga -= dt; const p = this.g.casa.passi, { lx, lz } = this.g.casa; if (!this.meta || this.meta.distanceTo(this.pos) < 1 || (this.vel.length() < 0.6 && (this.fermo += dt) > 0.7)) { this.fermo = 0; const c = p.length ? p : Array.from({ length: 8 }, () => [(Math.random() - 0.5) * 2 * (lx - 1), (Math.random() - 0.5) * 2 * (lz - 1)] as [number, number]); const q = c.map((q) => ({ q, k: Math.hypot(q[0] - io.x, q[1] - io.z) - 0.6 * Math.hypot(q[0] - this.pos.x, q[1] - this.pos.z) + Math.random() * 4 })).sort((a, b) => b.k - a.k)[0].q; this.meta = new T.Vector3(q[0], 0, q[1]); }
+        this.fuga -= dt; const p = this.g.casa.passi, { lx, lz } = this.g.casa; if (!this.meta || this.meta.distanceTo(this.pos) < 1 || (this.vel.length() < 0.6 && (this.fermo += dt) > 0.7)) { this.fermo = 0; const vicini = p.filter((q) => Math.abs(q[0] - this.pos.x) < 55 && Math.abs(q[1] - this.pos.z) < 55), c = vicini.length ? vicini : Array.from({ length: 8 }, () => [Math.max(-lx + 1, Math.min(lx - 1, this.pos.x + (Math.random() - 0.5) * 30)), Math.max(-lz + 1, Math.min(lz - 1, this.pos.z + (Math.random() - 0.5) * 30))] as [number, number]); const q = c.map((q) => ({ q, k: Math.hypot(q[0] - io.x, q[1] - io.z) - 0.6 * Math.hypot(q[0] - this.pos.x, q[1] - this.pos.z) + Math.random() * 4 })).sort((a, b) => b.k - a.k)[0].q; this.meta = new T.Vector3(q[0], 0, q[1]); }
         volto = this.strada(this.meta).clone().sub(this.pos).setY(0).normalize(); voglio.copy(volto).multiplyScalar(this.d.passo * 1.55); posa = this.cammina(4.5); posa.brL = [-2.7 + 0.3 * S(this.fase * 17), 0, 0.3]; posa.brR = [-2.7 - 0.3 * S(this.fase * 17), 0, -0.3]; posa.avL = posa.avR = [-0.5, 0, 0]; if (Math.random() < dt * 0.9) suono.gemito(this.voceF * 1.7); if (this.fuga <= 0) { this.meta = null; this.passa('calmo'); } break;
       }
       case 'prepara': { posa = this.caricaBraccio(this.t); k = 14; const tp = this.grosso ? 0.62 : 0.5; if (this.t > tp) { this.passa('colpisce'); suono.vento(); if (this.tipo && Math.random() < 0.4) suono.gemito(this.voceF * 1.3); } if (dist > 1.2) voglio.copy(ver).multiplyScalar(0.8); break; }

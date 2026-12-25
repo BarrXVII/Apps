@@ -10,10 +10,10 @@ type V = [number, number, number];
 const FRAG = 'varying vec3 vTinta;\n', VERT = 'attribute vec3 tinta; varying vec3 vTinta;\n';
 /** Grana dei materiali: calcolata nello shader dalla posizione, così non si ripete mai e non pesa in memoria. */
 export type Grana = 'intonaco' | 'legno' | 'pietra' | 'terra' | 'stoffa';
-const FUN = `float gH(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+export const FUN = `float gH(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float gN(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(gH(i),gH(i+vec3(1,0,0)),f.x),mix(gH(i+vec3(0,1,0)),gH(i+vec3(1,1,0)),f.x),f.y),mix(mix(gH(i+vec3(0,0,1)),gH(i+vec3(1,0,1)),f.x),mix(gH(i+vec3(0,1,1)),gH(i+vec3(1,1,1)),f.x),f.y),f.z); }
 `;
-const DISEGNO: Record<Grana, string> = {
+export const DISEGNO: Record<Grana, string> = {
   intonaco: 'gr=(gN(vG*1.1)-.5)*.17+(gN(vG*9.)-.5)*.1*vic+(gN(vG*46.)-.5)*.13*vic2; gr-=smoothstep(.62,.8,gN(vG*vec3(2.6,.55,2.6)))*.1; gr-=(1.-smoothstep(.0,1.3,vG.y))*.13*gN(vG*3.);',
   legno: 'vec3 q=gO.x>gO.z&&gO.x>gO.y?vG.zyx:gO.y>gO.z?vG.xzy:vG; float ve=gN(vec3(q.x*2.2,q.y*2.2,q.z*2.2)); gr=(gN(vec3(q.x*52.,q.y*3.4,q.z*52.)+ve*2.)-.5)*.3*vic+(ve-.5)*.12; gr-=smoothstep(.72,.8,gN(vec3(q.x*21.,q.y*1.3,q.z*21.)))*.2*vic;',
   pietra: 'gr=(gN(vG*2.3)-.5)*.2+(gN(vG*13.)-.5)*.2*vic+(gN(vG*58.)-.5)*.24*vic2; gr-=smoothstep(.7,.78,gN(vG*7.))*.17*vic;',

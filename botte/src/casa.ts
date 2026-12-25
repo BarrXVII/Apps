@@ -10,6 +10,7 @@ import { abete, facce, pezzo, rivestita, scheggia, sfaccetta, tappeto, type Stil
 import { cielo, pulviscolo, raggio } from './atmosfera';
 import { ALTRI, costruisci } from './locali';
 import { costruisciPaese } from './paese';
+import { accendi } from './terreno';
 
 export type Mat = keyof Texture | 'luce' | 'bottiglia' | 'bianco' | 'schermo' | 'oro' | 'verdefoglia' | 'arancio' | 'bverde' | 'rossovivo' | 'specchio' | 'birra' | 'feltro' | 'neon' | 'schermoc' | 'sugo' | 'crosta' | 'acqua' | 'brace' | 'vetroc' | 'mais' | 'ombra' | 'fac1' | 'fac2' | 'fac3' | 'fac4' | 'fac5' | 'fac6' | 'fac7' | 'fac8' | 'fogliame' | 'lampione' | 'accesa' | 'cielo' | 'olio' | 'sabbia';
 export interface Parte { s: [number, number, number]; p: [number, number, number]; r?: [number, number, number]; m: Mat; tondo?: boolean }
@@ -47,6 +48,7 @@ export class Casa {
   anima: ((t: number) => void) | null = null; forzaSpot = 24;
   private pianta: { c: Cosa; x: number; y: number; z: number; ry: number }[] = [];
   /** mezza misura dello spazio dove si cammina, porte da usare, punti per passeggiare */
+  /** il paese già costruito, da non buttare quando si esce */ fermo?: T.Group; /** insegne e targhe */ fissi?: T.Group;
   rete?: Rete; lx = LX; lz = LZ; porte: Porta[] = []; passi: [number, number][] = []; sole?: T.DirectionalLight; hemi!: T.HemisphereLight;
   private blocco: Map<Mat, T.BufferGeometry[]> | null = null;
   grata?: Cosa; muro?: Cosa; porta?: Cosa; porta2?: Cosa; finestra?: Cosa;
@@ -353,12 +355,12 @@ m.fac1 = tinto(0xf0d8ac, {}, 'intonaco'); m.fac2 = tinto(0xe89a78, {}, 'intonaco
     for (const p of this.pezzi) { if (p.corpo.isSleeping()) continue; const t = p.corpo.translation(); p.vista.position.set(t.x, t.y, t.z); q4(p.corpo.rotation(), p.vista.quaternion); }
     const k = 1 - this.buio;
     for (const l of this.luci) l.l.intensity = l.base * k * (1 - l.tremolio * (0.5 + 0.5 * Math.sin(tReale * 11 + l.base * 7) * Math.sin(tReale * 7.3)));
-    if (this.sole) { const p = this.sole.userData.da as T.Vector3; const q = this.occhio, k = 34 / 2048 * 8; this.sole.target.position.set(Math.round(q.x / k) * k, 0, Math.round(q.z / k) * k); this.sole.position.copy(this.sole.target.position).add(p); }
+    if (this.sole) { const p = this.sole.userData.da as T.Vector3; const q = this.occhio, k = 54 / 2048 * 8; this.sole.target.position.set(Math.round(q.x / k) * k, 0, Math.round(q.z / k) * k); this.sole.position.copy(this.sole.target.position).add(p); }
     this.spot.intensity = this.forzaSpot * k; this.anima?.(this.tempo);
     // ogni lingua di fuoco sale, si stringe e si scurisce, poi ricomincia
     this.fiamme.forEach((f, i) => { const u = (this.tempo * (0.9 + (i % 5) * 0.13) + i * 0.37) % 1; f.position.set(-1.8 + Math.sin(i * 2.4) * 0.3 * (1 - u * 0.5) + Math.sin(this.tempo * 6 + i) * 0.03, 0.18 + u * 0.68, LZ - 0.36); f.scale.set(0.13 * (1 - u * 0.8), 0.3 * (1 - u * 0.55), 0.13 * (1 - u * 0.8)); f.rotation.y = this.tempo * 3 + i; f.material.color.setRGB(2.6 * (1 - u * 0.5), 1.15 * (1 - u) ** 1.4, 0.3 * (1 - u) ** 3); f.material.opacity = Math.min(1, u * 8) * (1 - u * u); });
   }
-  smonta() { this.scena.remove(this.gruppo); this.gruppo.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); }); this.spot.shadow.map?.dispose(); }
+  smonta() { if (this.fermo) { this.gruppo.remove(this.fermo); if (this.fissi) this.gruppo.add(this.fissi); accendi(null); } this.scena.remove(this.gruppo); this.gruppo.traverse((o) => { if (o instanceof T.Mesh) o.geometry.dispose(); }); this.spot.shadow.map?.dispose(); }
 }
 
 let _alone: T.Texture;

@@ -1,88 +1,82 @@
-/** La pianta del paese: case, vicoli, piazze e la rete per trovare la strada. Solo numeri, niente grafica. */
+/** Dove si passa e dove no, i locali e la rete per trovare la strada. Solo numeri, niente grafica: si prova nei test. */
 import type { Posto } from './mondo';
-
-/** Mezza misura del paese. */
-export const PX = 62, PZ = 50;
-/** `x, z` centro, `w` larghezza, `d` profondità. */
+import { EDIFICI, MURI, PX, PZ, QUOTE, HX, SCALE, VIE, AREE, dentroPoli, lungo, riempi, type Edificio, type P2 } from './tollo';
+export { PX, PZ } from './tollo';
+/** x, z, larghezza, profondità */
 export type Zona4 = [number, number, number, number];
-export type Lato = 'n' | 's' | 'e' | 'o';
-export interface Ed { x: number; z: number; w: number; d: number; h: number; lato: Lato; m: string; a?: Posto; ins?: [string, string]; tetto?: number; /** casa dei vicoli */ v?: boolean }
-export const CENTRO: Ed[] = [
-  { x: -24, z: -18, w: 10, d: 8, h: 4.2, lato: 's', m: 'boiserie', a: 'casa', ins: ['CASA TUA', '#ffd8a0'], tetto: 3 },
-  { x: -9, z: -18, w: 12, d: 8, h: 5.6, lato: 's', m: 'fac2', a: 'pub', ins: ['BAR GINA', '#ffb02a'] },
-  { x: 6, z: -18, w: 12, d: 8, h: 6.4, lato: 's', m: 'fac1', a: 'ristorante', ins: ['DA GINO', '#5affb0'] },
-  { x: 24, z: -16, w: 11, d: 11, h: 7.5, lato: 's', m: 'fac4', a: 'cinema', ins: ['CINEMA', '#ff3a5a'], tetto: 1.4 },
-  { x: 25, z: 10, w: 9, d: 12, h: 5.4, lato: 'o', m: 'fac3', a: 'mobili', ins: ['MOBILI IVO', '#5ad0ff'] },
-  { x: 5, z: 18, w: 11, d: 8, h: 5.2, lato: 'n', m: 'fac1', a: 'alimentari', ins: ['ALIMENTARI', '#ffd04a'] },
-  { x: -9, z: 19, w: 10, d: 8, h: 6.6, lato: 'n', m: 'fac3' }, { x: -24, z: 17, w: 9, d: 10, h: 5.8, lato: 'e', m: 'fac2' }, { x: -29, z: 0, w: 7, d: 9, h: 6.2, lato: 'e', m: 'fac4' },
-  { x: 16.5, z: 20, w: 6, d: 7, h: 7.2, lato: 'n', m: 'fac4' },
-  { x: 38.6, z: 0.4, w: 10, d: 11, h: 6, lato: 'o', m: 'fac5', a: 'discoteca', ins: ['BABILONIA', '#ff4ad8'], tetto: 1.2 },
-  { x: -41.2, z: -0.2, w: 10, d: 9, h: 5.4, lato: 'e', m: 'mattoni', a: 'palestra', ins: ['PALESTRA', '#ff7a2a'], tetto: 1.4 },
-  { x: 20, z: -30.2, w: 10, d: 8.4, h: 5.6, lato: 's', m: 'fac7', a: 'cella', ins: ['CASERMA', '#6aa8ff'] },
-];
-export const CHIESA = { x: -19, z: 36, w: 7, d: 9 }, CAMPANILE = { x: -13.6, z: 38, w: 3.4, d: 3.4 };
-/** Aree all'aperto con una loro vita: di sera ci trovi qualcuno. */
-export const CIMITERO: Zona4 = [-47, 36.5, 21, 18], BOSCO: Zona4 = [-46.5, -35.8, 22, 20];
-export const dentro = ([x, z, w, d]: Zona4, a: number, b: number, bordo = 0) => Math.abs(a - x) < w / 2 + bordo && Math.abs(b - z) < d / 2 + bordo;
-
-const dado = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-/** Rettangoli da riempire di case, `[x0, z0, x1, z1]`. */
-const QUARTIERI: Zona4[] = [
-  [-33, -46, 13.4, -25], [16, -46, 25, -36.8], [27.6, -46, 58, -25],
-  [-34, 26.4, -26.4, 46], [-9.4, 26.4, 58, 46],
-  [-58, -22, -36.2, -11.4], [-58, -5.2, -48.8, 5], [-58, 10.6, -36.2, 23],
-  [33.4, -22, 58, -11.4], [46.2, -5.6, 58, 6.2], [33.4, 12.2, 58, 23],
-];
-export interface Pianta { case: Ed[]; vicoli: Zona4[]; corti: Zona4[] }
-/** Taglia i quartieri: un vicolo ogni volta che il pezzo è grande, un muro in comune quando è piccolo. */
-export function disegna(seme = 7): Pianta {
-  const r = dado(seme), p: Pianta = { case: [], vicoli: [], corti: [] }, m = ['fac1', 'fac2', 'fac3', 'fac4', 'fac5', 'fac6', 'fac7', 'fac8', 'mattoni'];
-  const taglia = (x0: number, z0: number, x1: number, z1: number) => {
-    const w = x1 - x0, d = z1 - z0; if (w <= 10.5 && d <= 10.5) {
-      if (w > 6 && d > 6 && r() < 0.09) { p.corti.push([(x0 + x1) / 2, (z0 + z1) / 2, w, d]); return; }
-      p.case.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w, d, h: 4.6 + r() * 3.6, lato: 's', m: m[(r() * m.length) | 0], tetto: 1.4 + r() * 1.2, v: true }); return;
-    }
-    const l = Math.max(w, d), g = l > 13 ? 2.5 + r() * 0.9 : 0, k = 0.42 + r() * 0.16;
-    if (w >= d) { const c = x0 + w * k; if (g) p.vicoli.push([c, (z0 + z1) / 2, g, d]); taglia(x0, z0, c - g / 2, z1); taglia(c + g / 2, z0, x1, z1); }
-    else { const c = z0 + d * k; if (g) p.vicoli.push([(x0 + x1) / 2, c, w, g]); taglia(x0, z0, x1, c - g / 2); taglia(x0, c + g / 2, x1, z1); }
-  };
-  for (const q of QUARTIERI) taglia(...q);
-  const rete = new Rete(); for (const e of [...CENTRO, ...p.case]) rete.blocca(e.x, e.z, e.w / 2, e.d / 2);
-  // ogni porta guarda un vicolo, non un muro
-  for (const e of p.case) { const l = (['s', 'n', 'e', 'o'] as Lato[]).map((lato) => ({ lato, k: affaccio({ ...e, lato }, rete) + r() * 0.5 })).sort((a, b) => b.k - a.k); e.lato = l[0].lato; }
-  return p;
-}
-const verso = (l: Lato): [number, number] => [l === 'e' ? 1 : l === 'o' ? -1 : 0, l === 's' ? 1 : l === 'n' ? -1 : 0];
-export function porta(e: Ed): [number, number, number, number] { const [nx, nz] = verso(e.lato); return [e.x + (nx * e.w) / 2, e.z + (nz * e.d) / 2, nx, nz]; }
-/** Quanto spazio libero c'è davanti a quel lato: 0 murato, 1 aperto. */
-export function affaccio(e: Ed, rete: Rete) { const [x, z, nx, nz] = porta(e); return [-0.3, 0, 0.3].reduce((s, k) => s + (rete.libero(x + nx * 1.3 + nz * k * e.w, z + nz * 1.3 + nx * k * e.d) ? 1 / 3 : 0), 0); }
-
-const LATO = 0.8, NX = Math.ceil((2 * PX) / LATO), NZ = Math.ceil((2 * PZ) / LATO), LARGO = 0.4;
-/** Griglia di dove si cammina, con i campi di distanza verso le mete già chieste. */
+export const dentro = ([a, b, w, d]: Zona4, x: number, z: number, m = 0) => Math.abs(x - a) < w / 2 + m && Math.abs(z - b) < d / 2 + m;
+/** Il parco intorno a Santa Maria e il bosco sotto il paese: di sera ci succedono cose. */
+export const CIMITERO: Zona4 = [-196, -166, 74, 22], BOSCO: Zona4 = [72, -166, 90, 60];
+const NX = PX * 2, NZ = PZ * 2, LARGO = 0.42;
 export class Rete {
+  /** 0 libero, 1 casa, 2 ostacolo basso */
   muro = new Uint8Array(NX * NZ); private campi = new Map<number, Uint16Array>(); private coda = new Int32Array(NX * NZ);
-  private cella(x: number, z: number) { const i = Math.floor((x + PX) / LATO), j = Math.floor((z + PZ) / LATO); return i < 0 || j < 0 || i >= NX || j >= NZ ? -1 : j * NX + i; }
-  private centro(c: number): [number, number] { return [((c % NX) + 0.5) * LATO - PX, (Math.floor(c / NX) + 0.5) * LATO - PZ]; }
+  cella(x: number, z: number) { const i = Math.floor(x + PX), j = Math.floor(z + PZ); return i < 0 || j < 0 || i >= NX || j >= NZ ? -1 : j * NX + i; }
+  private centro(c: number): P2 { return [(c % NX) + 0.5 - PX, Math.floor(c / NX) + 0.5 - PZ]; }
+  segna(i: number, j: number, v: 1 | 2) { const c = j * NX + i; if (v === 1 || !this.muro[c]) this.muro[c] = v; }
   /** `basso`: ci si sbatte ma ci si vede sopra (recinti, pozzi, tombe). */
-  blocca(x: number, z: number, hx: number, hz: number, basso = false) { for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const [a, b] = this.centro(j * NX + i); if (Math.abs(a - x) < hx + LARGO && Math.abs(b - z) < hz + LARGO) { const c = j * NX + i; if (!basso) this.muro[c] = 1; else if (!this.muro[c]) this.muro[c] = 2; } } this.campi.clear(); }
+  blocca(x: number, z: number, hx: number, hz: number, basso = false) { for (let j = Math.max(0, Math.floor(z - hz - LARGO + PZ)); j < Math.min(NZ, z + hz + LARGO + PZ); j++) for (let i = Math.max(0, Math.floor(x - hx - LARGO + PX)); i < Math.min(NX, x + hx + LARGO + PX); i++) if (Math.abs(i + 0.5 - PX - x) < hx + LARGO && Math.abs(j + 0.5 - PZ - z) < hz + LARGO) this.segna(i, j, basso ? 2 : 1); this.campi.clear(); }
   libero(x: number, z: number) { const c = this.cella(x, z); return c >= 0 && !this.muro[c]; }
   /** Cella libera più vicina. */
-  private vicina(x: number, z: number) { const c = this.cella(x, z); if (c >= 0 && !this.muro[c]) return c; for (let r = 1; r < 8; r++) { let m = -1, md = 1e9; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = x + i * LATO, b = z + j * LATO, k = this.cella(a, b); if (k >= 0 && !this.muro[k] && i * i + j * j < md) { md = i * i + j * j; m = k; } } if (m >= 0) return m; } return -1; }
-  campo(x: number, z: number) {
-    const s = this.vicina(x, z); if (s < 0) return null; const gia = this.campi.get(s); if (gia) { this.campi.delete(s); this.campi.set(s, gia); return gia; }
-    const f = this.campi.size >= 40 ? this.campi.values().next().value! : new Uint16Array(NX * NZ); if (this.campi.size >= 40) this.campi.delete(this.campi.keys().next().value!);
-    f.fill(65535); f[s] = 0; const q = this.coda; let a = 0, b = 0; q[b++] = s; while (a < b) { const c = q[a++], i = c % NX, d = f[c] + 1; for (const n of [i > 0 ? c - 1 : -1, i < NX - 1 ? c + 1 : -1, c - NX, c + NX]) if (n >= 0 && n < f.length && !this.muro[n] && f[n] > d) { f[n] = d; q[b++] = n; } }
-    this.campi.set(s, f); return f;
+  private vicina(x: number, z: number) { const c = this.cella(x, z); if (c >= 0 && !this.muro[c]) return c; for (let r = 1; r < 7; r++) { let m = -1, md = 1e9; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const k = this.cella(x + i, z + j); if (k >= 0 && !this.muro[k] && i * i + j * j < md) { md = i * i + j * j; m = k; } } if (m >= 0) return m; } return -1; }
+  /** Quanti metri mancano per arrivare a (x, z), fino a `raggio` metri di strada. */
+  campo(x: number, z: number, raggio = 130) {
+    const s = this.vicina(x, z); if (s < 0) return null; const id = s * 2 + (raggio > 130 ? 1 : 0), gia = this.campi.get(id); if (gia) { this.campi.delete(id); this.campi.set(id, gia); return gia; }
+    const v = this.campi.size >= 14 ? this.campi.keys().next().value! : -1, f = v >= 0 ? this.campi.get(v)! : new Uint16Array(NX * NZ); if (v >= 0) this.campi.delete(v);
+    f.fill(65535); f[s] = 0; const q = this.coda; let a = 0, b = 0; q[b++] = s; while (a < b) { const c = q[a++], i = c % NX, d = f[c] + 1; if (d > raggio) break; for (let k = 0; k < 4; k++) { const n = k === 0 ? (i > 0 ? c - 1 : -1) : k === 1 ? (i < NX - 1 ? c + 1 : -1) : k === 2 ? c - NX : c + NX; if (n >= 0 && n < f.length && !this.muro[n] && f[n] > d) { f[n] = d; q[b++] = n; } } }
+    this.campi.set(id, f); return f;
   }
   /** Metri di strada, non in linea d'aria. */
-  strada(ax: number, az: number, bx: number, bz: number) { const f = this.campo(bx, bz), c = this.vicina(ax, az); return !f || c < 0 || f[c] === 65535 ? Infinity : f[c] * LATO; }
-  vede(ax: number, az: number, bx: number, bz: number) { const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 0.4); for (let i = 1; i < n; i++) if (!this.libero(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n)) return false; return true; }
+  strada(ax: number, az: number, bx: number, bz: number, raggio = 130) { const f = this.campo(bx, bz, raggio), c = this.vicina(ax, az); return !f || c < 0 || f[c] === 65535 ? Infinity : f[c]; }
+  vede(ax: number, az: number, bx: number, bz: number) { const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 0.4); if (l > 90) return false; for (let i = 1; i < n; i++) if (!this.libero(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n)) return false; return true; }
   /** Una casa intera in mezzo: chi sta dietro non si vede proprio. */
-  coperto(ax: number, az: number, bx: number, bz: number) { const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 0.5), px = -(bz - az) / l, pz = (bx - ax) / l; for (const s of [-0.9, 0, 0.9]) { let chiuso = false; for (let i = 1; i < n; i++) { const k = i / n, c = this.cella(ax + (bx - ax) * k + px * s * k, az + (bz - az) * k + pz * s * k); if (c >= 0 && this.muro[c] === 1) { chiuso = true; break; } } if (!chiuso) return false; } return true; }
+  coperto(ax: number, az: number, bx: number, bz: number) { const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 0.6), px = -(bz - az) / l, pz = (bx - ax) / l; for (const s of [-0.9, 0, 0.9]) { let chiuso = false; for (let i = 1; i < n; i++) { const k = i / n, c = this.cella(ax + (bx - ax) * k + px * s * k, az + (bz - az) * k + pz * s * k); if (c >= 0 && this.muro[c] === 1) { chiuso = true; break; } } if (!chiuso) return false; } return true; }
   /** Il prossimo punto verso cui andare per arrivare da `a` a `b` girando intorno alle case. */
-  passo(ax: number, az: number, bx: number, bz: number): [number, number] {
-    if (this.vede(ax, az, bx, bz)) return [bx, bz]; const f = this.campo(bx, bz); let c = this.vicina(ax, az); if (!f || c < 0 || f[c] === 65535) return [bx, bz];
-    let meglio = this.centro(c); for (let k = 0; k < 14 && f[c] > 0; k++) { let n = c; for (const j of [c - 1, c + 1, c - NX, c + NX]) if (j >= 0 && j < f.length && f[j] < f[n]) n = j; if (n === c) break; c = n; const p = this.centro(c); if (k > 1 && !this.vede(ax, az, p[0], p[1])) break; meglio = p; }
+  passo(ax: number, az: number, bx: number, bz: number): P2 {
+    if (this.vede(ax, az, bx, bz)) return [bx, bz]; let c = this.vicina(ax, az), f = this.campo(bx, bz); if (f && c >= 0 && f[c] === 65535) f = this.campo(bx, bz, 1200); if (!f || c < 0 || f[c] === 65535) return [bx, bz];
+    let meglio = this.centro(c); for (let k = 0; k < 12 && f[c] > 0; k++) { let n = c; for (const j of [c - 1, c + 1, c - NX, c + NX]) if (j >= 0 && j < f.length && f[j] < f[n]) n = j; if (n === c) break; c = n; const p = this.centro(c); if (k > 1 && !this.vede(ax, az, p[0], p[1])) break; meglio = p; }
     return meglio;
   }
 }
+/** Che terreno c'è, metro per metro: 0 prato, 1 strada, 2 lastricato, 3 terra battuta, 4 cortile, 5 vigna, 6 frutteto, 7 bosco, 8 scala, 9 campo coltivato. */
+export const SUOLO = new Uint8Array(NX * NZ);
+/** Cellette troppo ripide per camminarci. */
+export const RIPIDE = new Uint8Array(NX * NZ);
+export const suolo = (x: number, z: number) => { const i = Math.floor(x + PX), j = Math.floor(z + PZ); return i < 0 || j < 0 || i >= NX || j >= NZ ? 0 : SUOLO[j * NX + i]; };
+/** Case vicine a un punto, senza scorrerle tutte. */
+const Q = 14, griglia = new Map<number, Edificio[]>(); for (const e of EDIFICI) for (let i = Math.floor((e.x - e.r) / Q); i <= Math.floor((e.x + e.r) / Q); i++) for (let j = Math.floor((e.z - e.r) / Q); j <= Math.floor((e.z + e.r) / Q); j++) { const k = i * 1000 + j, l = griglia.get(k); if (l) l.push(e); else griglia.set(k, [e]); }
+export const casaA = (x: number, z: number, tranne?: Edificio) => griglia.get(Math.floor(x / Q) * 1000 + Math.floor(z / Q))?.find((e) => e !== tranne && e.mh < 2 && e.k !== 2 && dentroPoli(e.q, x, z));
+/** Un lato di una casa: centro, normale verso fuori, lunghezza. */
+export function lati(e: Edificio) { return e.q.map((a, i) => { const b = e.q[(i + 1) % e.q.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return { a, b, l, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, nx: (b[1] - a[1]) / l, nz: -(b[0] - a[0]) / l }; }); }
+
+function base() {
+  const r = new Rete(), S = SUOLO; const K: Record<number, number> = { 1: 5, 2: 6, 3: 7, 8: 9, 5: 2 };
+  for (const e of EDIFICI) if (e.k !== 2 && e.mh < 2) lungo([...e.q, e.q[0]], 4.5, (i, j) => { S[j * NX + i] = 4; });
+  for (const a of AREE) if (K[a.k]) riempi(a.q, (i, j) => { S[j * NX + i] = K[a.k]; });
+  for (const via of VIE) lungo(via.q, via.m + 0.35, (i, j) => { S[j * NX + i] = via.s === 1 ? 2 : via.s === 3 ? 3 : 1; });
+  // dove il terreno strapiomba non si sale, tranne che sulle scale
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const k = j * HX + i, a = Math.abs(QUOTE[k + 1] - QUOTE[k]) + Math.abs(QUOTE[k + HX + 1] - QUOTE[k + HX]), b = Math.abs(QUOTE[k + HX] - QUOTE[k]) + Math.abs(QUOTE[k + HX + 1] - QUOTE[k + 1]); if (Math.hypot(a, b) / 2 > 0.82) RIPIDE[j * NX + i] = 1; }
+  for (const s of SCALE) { const apre = (q: P2[], m: number) => lungo(q, m, (i, j) => { RIPIDE[j * NX + i] = 0; }); apre(s.q, s.m + 0.2); lungo(s.q, s.m + 0.4, (i, j) => { S[j * NX + i] = 8; }); }
+  for (const via of VIE) lungo(via.q, via.m, (i, j) => { RIPIDE[j * NX + i] = 0; });
+  for (let c = 0; c < RIPIDE.length; c++) if (RIPIDE[c]) r.muro[c] = 2;
+  for (const m of MURI) lungo(m.q, 0.55, (i, j) => { const t = S[j * NX + i]; if (t !== 1 && t !== 8 && t !== 2) r.segna(i, j, 2); });
+  for (const e of EDIFICI) { if (e.k === 2 || e.mh >= 2) continue; riempi(e.q, (i, j) => r.segna(i, j, 1)); lungo([...e.q, e.q[0]], LARGO, (i, j) => r.segna(i, j, 1)); }
+  return r;
+}
+export const BASE = base();
+/** Una rete nuova con le case già dentro: panchine e alberi si aggiungono dopo. */
+export function nuovaRete() { const r = new Rete(); r.muro.set(BASE.muro); return r; }
+
+export interface Locale { a: Posto; x: number; z: number; nx: number; nz: number; e: Edificio; l: number }
+/** I locali del gioco hanno nomi inventati e stanno in case vere: per ognuno si cerca la facciata giusta vicino a dove deve stare. */
+const DOVE: [Posto, number, number][] = [['pub', 84, 66], ['alimentari', 118, 72], ['ristorante', 58, 92], ['cinema', 128, 98], ['cella', 104, 122], ['casa', 58, 48], ['mobili', 34, 28], ['palestra', 12, 4], ['discoteca', -86, -84]];
+export const LOCALI: Locale[] = (() => {
+  const presi = new Set<Edificio>(), out: Locale[] = [], centro = [89, 91] as const, zona = BASE.campo(centro[0], centro[1], 900)!, S = SUOLO;
+  for (const [a, x, z] of DOVE) {
+    let m: Locale | null = null, md = 1e9; for (const e of EDIFICI) { if (e.k !== 0 || e.h < 4 || presi.has(e) || Math.hypot(e.x - x, e.z - z) > 75 || e.nome) continue; for (const l of lati(e)) { if (l.l < 5) continue; const px = l.x + l.nx * 1.6, pz = l.z + l.nz * 1.6, c = BASE.cella(px, pz); if (c < 0 || zona[c] === 65535) continue; let ok = true, via = 99; for (const u of [-1.9, 0, 1.9]) for (const f of [1.1, 2, 3]) if (!BASE.libero(l.x - l.nz * u + l.nx * f, l.z + l.nx * u + l.nz * f)) ok = false; if (!ok) continue; for (let f = 1; f < 12; f++) { const t = S[BASE.cella(l.x + l.nx * f, l.z + l.nz * f)]; if (t === 1 || t === 2) { via = f; break; } } const d = Math.hypot(l.x - x, l.z - z) + via * 3 + (out.some((o) => Math.hypot(o.x - l.x, o.z - l.z) < 11) ? 60 : 0); if (via < 12 && d < md) { md = d; m = { a, x: l.x, z: l.z, nx: l.nx, nz: l.nz, e, l: l.l }; } } }
+    if (m) { presi.add(m.e); out.push(m); }
+  }
+  return out;
+})();
+/** Dove si esce quando si torna fuori. */
+export function soglia(a: Posto): [number, number, number] { const e = LOCALI.find((l) => l.a === a) ?? LOCALI.find((l) => l.a === 'casa')!; return [e.x + e.nx * 1.5, e.z + e.nz * 1.5, Math.atan2(-e.nx, -e.nz)]; }

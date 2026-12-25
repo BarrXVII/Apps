@@ -15,7 +15,8 @@ import { creaTexture } from './tex';
 import { vento } from './poli';
 import { Casa, DEF, modello, modelloDef, DIV, LX, LZ, type Cosa, type Def } from './casa';
 import { Moviola } from './replay';
-import { PIANTA, soglia } from './paese';
+import { soglia } from './paese';
+import { conSalite, guardaDa, pendenza, piano, salto, terreno } from './terreno';
 import { bussola, cartina } from './mappa';
 import { vestitoFisso } from './gente';
 import { spalleggiato, ARMI, BANCHI, BIBITE, CIBI, MOBILI, MURI, NOMI, NOMI_MISCELA, PAESANI, PANCIA_MAX, RANCORE_MAX, SBOLLE, TERRE, TRAPPOLE, VISITE, durezzaNotte, frase, miscela, nomeMobile, nuovaVita, orario, paesano, paga, prezzo, reagisce, ricarico, riparazione, umore, visita, type IdArma, type IdCibo, type IdTrappola, type Merce, type Miscela, type Ospite, type Paesano, type PezzoCasa, type Posto, type Visita, type Vita } from './mondo';
@@ -26,7 +27,9 @@ import { Bossoli } from './pistole';
 import { BANDA_MAX, CAPI, DIFFICOLTA, FETTA, FIATO, GIRO_PREZZO, IMPARA, PER_CAPO, PORTA_ONDE, PORTA_PAGA, PUNTATE, REATI, SFIDE, STAT, avanzamento, bevute, dopoDifficolta, guardie, impara, livello, molt, multa, paura, sbollisce, stelle, type Difficolta, type IdMossa, type Sfida, type Stat } from './regole';
 import { di, grida, taci, tonoDi, voci } from './voci';
 import { bilanciere, manubrioGuida, motorino } from './moto';
-import { BOSCO, CIMITERO, dentro } from './pianta';
+import { BOSCO, CIMITERO, LOCALI, dentro } from './pianta';
+import { quota } from './tollo';
+import { preparaPaese } from './fermo';
 import { Attore, Regia, TAGLI } from './attore';
 import { COLPI, LEGA, MOLT_COMBO, MOLT_CRITICO, prossimo, type Combo, type IdColpo, type Tasto } from './combo';
 import { FINALI, possibili, type Copione, type IdFinale, type Palco } from './finali';
@@ -131,7 +134,7 @@ function prepara(posto: Posto, modo: Modo, da?: Posto) {
   casa = new Casa(tex, scena, modo === 'notte' || modo === 'titolo' ? notte.scritta : '', posto, posto === 'casa' ? { giorno: giorno && luce > 0.12, arredo: v.arredo, muri: v.muri, terra: v.terra } : { giorno, ora: v.ora }); if (giorno && posto === 'casa' && !casa.porte.length) casa.porte.push({ a: 'paese', x: -LX, z: 0, nx: 1, nz: 0 });
   casa.suRotto = rottura; casa.suBotto = (c, _p, k) => { const d = v3(c.corpo.translation()).distanceTo(io); if (d < 9) suono.tonfo(Math.min(1, k * 0.13 * Math.sqrt(c.massa / 10)) * (1 - d / 11)); };
   bossoli = new Bossoli(scena); bossoli.suona = () => suono.bossolo(); attore = new Attore(scena, tex); cintura = null; if (arcade) { fond = fondina(); fond.riserva.pistola = 12; if (ferro !== 'pistola') ferro = null; } else { fond = v.ferri; if (ferro && !possiede(fond, ferro)) ferro = null; } mani.ricarica = null; mani.mirando = false; tSparo = 0;
-  fx = new Effetti(scena); sangue = new Sangue(scena, salvo.sangue); lente2.pulisci(); if (modo !== 'giorno' || da == null) { mani.dx.lava(); mani.sx.lava(); mani.gamba.lava(); } cam.far = posto === 'paese' ? 230 : 60; if (posto === 'casa') for (const t of v.trappole) casa.tendi(t.id, t.x, t.z, TRAPPOLE[t.id].usi);
+  fx = new Effetti(scena); sangue = new Sangue(scena, salvo.sangue); lente2.pulisci(); if (modo !== 'giorno' || da == null) { mani.dx.lava(); mani.sx.lava(); mani.gamba.lava(); } cam.far = posto === 'paese' ? 1100 : 60; cam.near = posto === 'paese' ? 0.09 : 0.05; cam.updateProjectionMatrix(); regista.cam.far = cam.far; regista.cam.updateProjectionMatrix(); if (posto === 'casa') for (const t of v.trappole) casa.tendi(t.id, t.x, t.z, TRAPPOLE[t.id].usi);
   let x = 2.5, z = 0.4, y = Math.PI / 2; const letto = v.arredo.find((p) => p.m === 'letto');
   if (posto === 'paese') [x, z, y] = soglia(da ?? 'casa');
   else if (arcade) [x, z, y] = PARTENZA[posto as Luogo]; else if (modo === 'titolo') { /* al solito posto */ }
@@ -351,19 +354,26 @@ function spara() {
   fx.lampo(bocca, 0xffb860, 10 + e * 16); fx.schegge(bocca, 5 + e * 8, 0xffd890, { luce: true, v: 6 + e * 4, dir, s: 0.018, vita: 0.16 }); fx.fumo(bocca, 2 + Math.round(e * 3), 0xa8a098, { r: 0.07 + e * 0.05, v: 0.7, dir: dir.clone().multiplyScalar(1.6), op: 0.4, vita: 1 }); if (id !== 'revolver' && id !== 'canne') { const butta = () => { if (ferro === id && bossoli) bossoli.fuori(daMani(mani.puntoFerro('espelle')), lati().multiplyScalar(1.5 + Math.random()).add(V(0, 1.7 + Math.random(), 0)), id); }; if (id === 'pompa' || id === 'carabina') poi.push({ t: 0.32, f: butta }); else butta(); }
   if (colpiti.size && F.sfascia) { fermo = Math.max(fermo, 0.045); carica = Math.min(1, carica + 0.05); } if (!arcade && Math.random() < 0.2) salva(); if (giorno) for (const n of nemici) if (n.chi && n.vivo && !n.ostile && !colpiti.has(n) && n.pos.distanceTo(io) < 16) { const q = paesano(n.chi); if (q.car === 'legge') { v.rancori[n.chi] = Math.min(RANCORE_MAX, (v.rancori[n.chi] ?? 0) + 0.8); if (dove !== 'casa') poi.push({ t: 0.6, f: () => { if (!n.ostile && n.vivo) { n.arrabbia(); avviso(q.nome, 'Giù quell\u2019arma!'); } } }); } else n.scappa(9); }
 }
+/** In salita il proiettile segue la vista, non il piano: si va a pezzi di pochi metri. */
 function colpito(da: T.Vector3, d: T.Vector3, passa: number, id: IdFerro, k: number, visti: Map<Nemico, { f: number; o: number }>, bocca: T.Vector3, buco: () => void) {
-  let resta = 34, parte = 0; const F = FERRI[id], saltati = new Set<Nemico>();
+  if (!terreno.acceso) { tiro(da, d, 34, 0, passa, id, k, visti, bocca, buco); return; }
+  let a = da.clone(); for (let l = 0; l < 96; l += 4) { const b = piano(da, d, l + 4), v = b.clone().sub(a), n = v.length(); if (tiro(a, v.multiplyScalar(1 / n), n, l, passa, id, k, visti, bocca, buco)) return; if (b.y < 0) { fx.schegge(b.setY(0.02), 8, 0xb8a284, { v: 3, dir: V(0, 1, 0), s: 0.026 }); fx.fumo(b, 2, 0xb8a890, { r: 0.12, v: 0.7, op: 0.5, vita: 0.7 }); return traccia(bocca, b, id); } a = b; } traccia(bocca, a, id);
+}
+/** Vero se si è fermato. */
+function tiro(da: T.Vector3, d: T.Vector3, resta: number, parte: number, passa: number, id: IdFerro, k: number, visti: Map<Nemico, { f: number; o: number }>, bocca: T.Vector3, buco: () => void): boolean {
+  const lungo = resta, F = FERRI[id], saltati = new Set<Nemico>();
   for (let g0 = 0; g0 < 5 && resta > 0; g0++) {
     const h = mondo.castRayAndGetNormal(new R.Ray(da, d), resta, true, undefined, strato(IO, CASA | MOBILE)), lm = h ? h.timeOfImpact : resta; let b: { n: Nemico; o: number; p: T.Vector3; l: number } | null = null;
     for (const n of nemici) { if (n.sparito || saltati.has(n) || n.alleato || n.opaco < 0.3 || !n.corpo.radice.visible || n.invulnerabile && n.vivo) continue; const t = n.corpo.trafitto(da, d); if (t && t.l < lm && (!b || t.l < b.l)) b = { n, ...t }; }
-    if (b) { saltati.add(b.n); const q = visti.get(b.n), esce = b.n.sparato(id, b.o, b.p, d, parte + b.l, F.palle === 1 || k % 4 === 0); visti.set(b.n, { f: 1, o: b.o === 2 || q?.o === 2 ? 2 : b.o }); traccia(bocca, b.p, id); if (!esce && F.palle > 1 || passa-- <= 0) return; continue; }
-    if (!h) { traccia(bocca, da.clone().addScaledVector(d, resta), id); return; }
+    if (b) { saltati.add(b.n); const q = visti.get(b.n), esce = b.n.sparato(id, b.o, b.p, d, parte + b.l, F.palle === 1 || k % 4 === 0); visti.set(b.n, { f: 1, o: b.o === 2 || q?.o === 2 ? 2 : b.o }); traccia(bocca, b.p, id); if (!esce && F.palle > 1 || passa-- <= 0) return true; continue; }
+    if (!h) { if (lungo > 30) traccia(bocca, da.clone().addScaledVector(d, resta), id); return false; }
     const p = da.clone().addScaledVector(d, h.timeOfImpact), nn = v3(h.normal), c = casa.cose.find((x) => x.corpo.handle === h.collider.parent()?.handle); traccia(bocca, p, id); buco(); suono.rimbalzo();
     if (c && DI_VETRO.includes(c.nome) && c.viva && c.def.rompi < 90 || c?.nome === 'finestra' && c.viva) { casa.rompi(c!, d, 2.5); da = p.addScaledVector(d, 0.12); resta -= h.timeOfImpact; parte += h.timeOfImpact; continue; }
     if (c && !c.def.fermo) { const j = F.spinta * 3.2; c.corpo.applyImpulseAtPoint({ x: d.x * j, y: d.y * j + 0.4, z: d.z * j }, p, true); const q = (colpiMobile.get(c) ?? 0) + (F.danno * 0.03); colpiMobile.set(c, q); if (c.def.rompi < 90 && q > 1 + c.massa / 14) casa.rompi(c, d, 3); fx.schegge(p, F.palle > 1 ? 4 : 9, 0x9a6a3c, { v: 3.2, dir: nn, s: 0.03 }); }
     else { casa.foro(p, nn, F.palle > 1 ? 0.022 : 0.03 + F.foro * 2); fx.schegge(p, F.palle > 1 ? 3 : 8, 0xb8a284, { v: 3, dir: nn, s: 0.026 }); if (k % 3 === 0) fx.fumo(p, 2, 0xb8a890, { r: 0.09, v: 0.7, dir: nn, op: 0.5, vita: 0.7 }); }
-    if (k % 3 === 0) fx.schegge(p, 4, 0xffd890, { luce: true, v: 4, dir: nn, s: 0.014, vita: 0.2 }); return;
+    if (k % 3 === 0) fx.schegge(p, 4, 0xffd890, { luce: true, v: 4, dir: nn, s: 0.014, vita: 0.2 }); return true;
   }
+  return true;
 }
 /** Scia del proiettile: un filo di luce che si vede per un attimo. */
 function traccia(a: T.Vector3, b: T.Vector3, id: IdFerro) { const d = b.clone().sub(a), l = d.length(); if (l < 1.2 || (FERRI[id].palle > 1 && Math.random() < 0.6)) return; fx.scia(a.clone().addScaledVector(d, Math.random() * 0.35), b); }
@@ -498,7 +508,7 @@ function botto(c: Cosa, n: Nemico, d: T.Vector3, vel: number, dove?: T.Vector3) 
 }
 // ---------- salto ----------
 const suTerra = () => { const t = corpo.translation(); return !!mondo.castRay(new R.Ray(t, { x: 0, y: -1, z: 0 }), 0.95, true, undefined, strato(IO, CASA | MOBILE)); };
-let doppio = false;
+let doppio = false, inclina = 0;
 function salta() { if (cine) return saltaCine(); if (sella || occupato) return; if (aria && !doppio && fase === 'gioco' && vita > 0 && sai().includes('doppio')) { doppio = true; tAria = 0; const v0 = corpo.linvel(); corpo.setLinvel({ x: v0.x, y: 4.4, z: v0.z }, true); suono.vento(); fx.fumo(io.clone().setY(occhi.y - 1.5), 6, 0xb8a888, { r: 0.2, v: 1.4 }); return; } if (fase !== 'gioco' || aria || arr || stretta || vita <= 0 || vomito > 0 || !suTerra()) return; aria = true; doppio = false; tAria = 0; const v = corpo.linvel(); corpo.setLinvel({ x: v.x, y: ha('canna') ? 3.2 : 4.5, z: v.z }, true); suono.vento(); suono.passo(); tuffo = -0.05; aiutoFatto('salta'); }
 
 // ---------- comandi ----------
@@ -593,7 +603,7 @@ function persa() {
 // ---------- il giorno: gente, porte, negozi ----------
 const eSera = () => v.ora >= 18;
 const POSTO_BANCO: Partial<Record<Posto, [number, number]>> = { pub: [6.4, -1], ristorante: [6.45, -1.9], alimentari: [6.2, -0.7], mobili: [6.4, 0.1], paese: [14.6, -13], palestra: [7, 0.1], discoteca: [6.5, -1], cella: [-2.4, -4.2] };
-const IN_GIRO: Partial<Record<Posto, [number, number][]>> = { pub: [[-1.6, 1.6], [3.3, 1.6], [-5.6, -3.6]], ristorante: [[0.4, 0.4], [-4.4, 0.8], [-0.5, -3.4]], cinema: [[4.2, 1.5], [3.4, -2.6]], paese: [[-8, -9.6], [3, 8.6], [-3.6, 3.6], [9, -8.8], [-17.5, 3], [16, 4], [-34, -8], [32, 9], [-19, 28], [46, -8.5], [-44, 8], [0, 25], [-1.5, -24], [-46, -36], [30, -18], [-46, 28], [20, 25], [-60, 10], [60, -6]],
+const IN_GIRO: Partial<Record<Posto, [number, number][]>> = { pub: [[-1.6, 1.6], [3.3, 1.6], [-5.6, -3.6]], ristorante: [[0.4, 0.4], [-4.4, 0.8], [-0.5, -3.4]], cinema: [[4.2, 1.5], [3.4, -2.6]], paese: [[89, 72], [80, 82], [98, 96], [76, 94], [66, 74], [110, 82], [104, 70], [56, 62], [124, 80], [72, 104], [40, 34], [20, 12], [50, 50], [132, 92], [-20, -28], [-60, -60], [-96, -92], [-110, -118], [30, 66]],
   palestra: [[-1.2, 0.6], [-1.8, -0.8], [3.2, 2.4]], discoteca: [[-3, -1], [0, 0.6], [-1.6, 1.8], [3.6, -1.8], [-4, 1.2]], cella: [[-5.6, 2.4]] };
 function popola() {
   let k = 0; for (const p of PAESANI) {
@@ -652,7 +662,7 @@ const segniMappa = () => nemici.filter((n) => n.vivo && !n.sparito && (n.ostile 
 const cercato = (k: string) => lavoro?.id === 'debito' && lavoro.chi === k && !lavoro.presi;
 function puntaPorta() { if (lavoro?.id !== 'debito' || lavoro.presi) return []; const d = paesano(lavoro.chi).dove[eSera() ? 1 : 0]; if (d === 'paese') return []; const [x, z] = soglia(d); return [{ x, z, c: '#ff8a1a', r: 2.6 }]; }
 let tMappa = 0; function disegnaMappa(dt: number) { const c = $('#mappa'), si = dove === 'paese'; if (c.hidden === si) c.hidden = !si; if (!si || (tMappa -= dt) > 0) return; tMappa = 0.06; bussola(c.querySelector('canvas')!, io.x, io.z, yaw, segniMappa()); }
-function apriMappa() { if (dove !== 'paese' || fase !== 'gioco') return; suono.clic(); pannello('<div class="pagina mappata"><h2>Il paese</h2><div class="cartina"></div><div class="azioni"><button class="btn primo" id="chiudi">Torna in strada</button></div></div>'); document.querySelector('.cartina')!.append(cartina(io.x, io.z, yaw, segniMappa())); }
+function apriMappa() { if (dove !== 'paese' || fase !== 'gioco') return; suono.clic(); pannello('<div class="pagina mappata"><h2>Tollo</h2><div class="cartina"></div><p class="fonte">Tocca la mappa per ingrandire o vedere tutto.<br>Mappa © OpenStreetMap contributors</p><div class="azioni"><button class="btn primo" id="chiudi">Torna in strada</button></div></div>'); const q = document.querySelector<HTMLElement>('.cartina')!; let vicino = Math.min(innerWidth, innerHeight) < 600; const disegna = () => q.replaceChildren(cartina(io.x, io.z, yaw, segniMappa(), vicino, Math.min(q.clientWidth, q.clientHeight * 1.31))); disegna(); q.onclick = () => { suono.clic(); vicino = !vicino; disegna(); }; }
 function chiudi() { schermo(''); fase = 'gioco'; $('#hud').hidden = false; blocca(); }
 const soldiVeri = () => `<em class="soldi">${euro(v.soldi)}</em>`;
 function parla(n: Nemico, p: Paesano) {
@@ -798,16 +808,17 @@ function fatica(dt: number) {
 }
 // ---------- motorino ----------
 let sella: { v: number; sterzo: number; urto: number; tb: number; visto: WeakMap<Nemico, number> } | null = null, motoV: T.Group | null = null; const manubrio = manubrioGuida();
-function posaMoto() { motoV = null; if (dove !== 'paese' || !v.moto) return; motoV = motorino(); motoV.position.set(v.moto.x, 0, v.moto.z); motoV.rotation.y = v.moto.ry; scena.add(motoV); }
+function posaMoto() { motoV = null; if (dove !== 'paese' || !v.moto) return; if (!casa.rete!.libero(v.moto.x, v.moto.z)) { const [x, z] = soglia('casa'), p = libero(x + 2, z + 1); v.moto = { x: p[0], z: p[1], ry: 0 }; } motoV = motorino(); motoV.position.set(v.moto.x, 0, v.moto.z); motoV.rotation.y = v.moto.ry; scena.add(motoV); }
 function sali() { if (!v.moto) return; if (presa) molla(V()); mollaPiede(); mani.arma = null; mani.ferro = null; mani.mirando = false; mani.parata = false; sella = { v: 0, sterzo: 0, urto: 0, tb: 0, visto: new WeakMap() }; corpo.setTranslation({ x: v.moto.x, y: 0.9, z: v.moto.z }, true); yaw = v.moto.ry; pitch = -0.08; mani.cam.add(manubrio.g); if (motoV) motoV.visible = false; suono.vroom(0.6); trema(0.15); velo = 0.3; aiutoFatto('moto'); }
 function scendi() {
   if (!sella) return; sella = null; mani.sciogli(); mani.cam.remove(manubrio.g); mani.arma = arma?.id ?? null; mani.ferro = ferro; if (dove !== 'paese') return; v.moto = { x: io.x, z: io.z, ry: yaw }; if (motoV) { motoV.visible = true; motoV.position.set(io.x, 0, io.z); motoV.rotation.y = yaw; } const [x, z] = libero(io.x + Math.cos(yaw) * 0.9, io.z - Math.sin(yaw) * 0.9); corpo.setTranslation({ x, y: 0.9, z }, true); vio.set(0, 0, 0); salva();
 }
 /** Gas, freno e sterzo con la stessa leva con cui cammini. Chi non si sposta vola. */
 function guidaMoto(dt: number, x: number, z: number, vera: number) {
-  const q = sella!, gas = Math.max(0, -z), fr = Math.max(0, z), vuole = gas > 0.05 ? 11.5 * gas : fr > 0.1 ? -2.2 * fr : 0; if (vita <= 0) return scendi();
+  const q = sella!, gas = Math.max(0, -z), fr = Math.max(0, z), vuole = gas > 0.05 ? 13 * gas : fr > 0.1 ? -2.2 * fr : 0; if (vita <= 0) return scendi();
   if (q.v > 4 && vera < q.v * 0.4) { if ((q.urto += dt) > 0.07) { const k = q.v; q.v = -k * 0.25; q.urto = 0; suono.schianto(); trema(Math.min(1, k * 0.09)); male = 0.6; vita = Math.max(1, vita - k * 0.9); rollio += (Math.random() - 0.5) * 0.4; fx.schegge(io.clone().add(V(-Math.sin(yaw), 0.7, -Math.cos(yaw))), 22, 0xffd890, { luce: true, v: 5, s: 0.03, vita: 0.5 }); } } else q.urto = 0;
-  q.v += (vuole - q.v) * (1 - Math.exp(-(fr > 0.1 && q.v > 0 ? 3.6 : gas > 0.05 ? 1.25 : 0.9) * dt)); q.sterzo += (x - q.sterzo) * (1 - Math.exp(-7 * dt)); yaw -= q.sterzo * dt * 2.1 * Math.min(1, Math.abs(q.v) / 2.2) * Math.sign(q.v || 1); rollio += (-q.sterzo * 0.15 * Math.min(1, q.v / 7) - rollio) * (1 - Math.exp(-6 * dt)); fovExtra = Math.max(fovExtra, q.v * 0.75);
+  const sale = pendenza(io.x, io.z, -Math.sin(yaw), -Math.cos(yaw)); q.v -= sale * 9.8 * dt * (Math.abs(q.v) > 0.3 || gas > 0.05 ? 0.8 : 0);
+  q.v += (vuole * (1 - cl(sale * 1.6, -0.45, 0.5)) - q.v) * (1 - Math.exp(-(fr > 0.1 && q.v > 0 ? 3.6 : gas > 0.05 ? 1.25 : 0.9) * dt)); q.sterzo += (x - q.sterzo) * (1 - Math.exp(-7 * dt)); yaw -= q.sterzo * dt * 2.1 * Math.min(1, Math.abs(q.v) / 2.2) * Math.sign(q.v || 1); rollio += (-q.sterzo * 0.15 * Math.min(1, q.v / 7) - rollio) * (1 - Math.exp(-6 * dt)); fovExtra = Math.max(fovExtra, q.v * 0.75);
   if ((q.tb -= dt) <= 0) { q.tb = 0.1; suono.vroom(Math.abs(q.v) / 11.5); if (q.v > 1) fx.fumo(io.clone().add(V(Math.sin(yaw) * 0.9, 0.2, Math.cos(yaw) * 0.9)), 1, 0x6a6a70, { r: 0.12, v: 0.5, op: 0.35, vita: 0.9 }); }
   const D = V(-Math.sin(yaw), 0, -Math.cos(yaw)); vio.copy(D).multiplyScalar(q.v); const ry = -q.sterzo * 0.3; manubrio.g.position.set(0, -0.27 + Math.sin(tReale * 47) * 0.0012 * (1 + Math.abs(q.v)), -0.52); manubrio.g.rotation.set(0.1, ry, 0); manubrio.lancetta.rotation.y = 2.2 - Math.abs(q.v) / 11.5 * 4.2;
   for (const s of [1, -1]) { const p = V(s * 0.245, 0.012, 0).applyEuler(manubrio.g.rotation).add(manubrio.g.position), a = guida(p, [0, -1, 0.1], [-s * 0.05, -0.15, -1], 0.92); a.k = 60; (s > 0 ? mani.dx : mani.sx).guida = a; }
@@ -816,12 +827,17 @@ function guidaMoto(dt: number, x: number, z: number, vera: number) {
 // ---------- incontri nel buio ----------
 function buioFuori() {
   if (dove !== 'paese' || !eSera() || vita <= 0 || nemici.some((n) => n.ostile && n.vivo)) return; const da = dentro(CIMITERO, io.x, io.z, -2) ? 'fantasma' as const : dentro(BOSCO, io.x, io.z, -3) ? 'bigfoot' as const : null; if (!da || v.fatto[da]) return; v.fatto[da] = 1; if (sella) scendi();
-  const a = yaw + (Math.random() - 0.5), q = libero(io.x - Math.sin(a) * 6.5, io.z - Math.cos(a) * 6.5), n = new Nemico(da, g, q[0], q[1], 0, 1 + Math.min(12, v.notte) * 0.03, da === 'fantasma' ? 'buio' : 'porta', 0.4); if (da === 'bigfoot') { n.corpo.radice.visible = true; n.stato = 'insegue'; suono.ruggito(); } else suono.urlo(); nemici.push(n); buioK = 0.8; buioT = 1.6; trema(0.7); aber = 1; avviso(da === 'fantasma' ? 'Il cimitero' : 'Il bosco', da === 'fantasma' ? 'Qualcuno si è svegliato' : 'Berta aveva ragione');
+  const a = yaw + (Math.random() - 0.5), q = libero(io.x - Math.sin(a) * 6.5, io.z - Math.cos(a) * 6.5), n = new Nemico(da, g, q[0], q[1], 0, 1 + Math.min(12, v.notte) * 0.03, da === 'fantasma' ? 'buio' : 'porta', 0.4); if (da === 'bigfoot') { n.corpo.radice.visible = true; n.stato = 'insegue'; suono.ruggito(); } else suono.urlo(); nemici.push(n); buioK = 0.8; buioT = 1.6; trema(0.7); aber = 1; avviso(da === 'fantasma' ? 'Il parco della chiesa' : 'Il bosco', da === 'fantasma' ? 'Qualcuno si è svegliato' : 'Berta aveva ragione');
 }
 /** Tutto quello che succede di giorno mentre giri. */
-let tGrida = 3, tCorsa = 0;
+let tGrida = 3, tCorsa = 0, tGiro = 2;
+/** Il paese è grande: chi resta lontano ricompare per strada più vicino, dietro un angolo. */
+function ripopola(dt: number) {
+  if (dove !== 'paese' || (tGiro -= dt) > 0) return; tGiro = 0.8; const n = nemici.find((q) => q.chi && q.vivo && !q.ostile && !q.alleato && q.fuga <= 0 && !cercato(q.chi) && !paesano(q.chi).banco && q.chi !== 'smilzo' && q.chi !== 'cesira' && !q.corpo.floscio && !q.preso && q.pos.distanceTo(io) > 95); if (!n) return;
+  const p = casa.passi.filter(([a, b]) => { const d = Math.hypot(a - io.x, b - io.z); return d > 30 && d < 72; }).sort(() => Math.random() - 0.5).slice(0, 12).find(([a, b]) => casa.rete!.coperto(io.x, io.z, a, b)); if (p) n.sposta(p[0], p[1]);
+}
 function vivere(dt: number) {
-  legge(dt); guidaBanda(dt); lavora(dt); fatica(dt); buioFuori();
+  legge(dt); guidaBanda(dt); lavora(dt); fatica(dt); buioFuori(); ripopola(dt);
   if ((tGrida -= dt) <= 0) { tGrida = 3.5 + Math.random() * 5; const l = nemici.filter((n) => n.vivo && n.tipo && (n.ostile || n.stato === 'fugge') && n.tipo !== 'bambola' && n.pos.distanceTo(io) < 9); const n = l[(Math.random() * l.length) | 0]; if (n) { const t = tonoNemico(n); if (n.guardia) grida.legge(t); else if (n.ostile) grida.insulto(t); else grida.aiuto(t); } }
 }
 const tonoNemico = (n: Nemico) => (n.chi ? tonoDi(paesano(n.chi).nome) : 0.55 + ((n.d.massa * 37) % 80) / 100);
@@ -906,7 +922,7 @@ function cruscotto(dt: number) {
 function leggiCorpo() { const t = corpo.translation(); io.set(t.x, 0, t.z); occhi.set(t.x, t.y + 0.72, t.z); }
 function giocatore(dt: number, tsM: number, tsI: number) {
   const x = (tasti.has('KeyD') || tasti.has('ArrowRight') ? 1 : 0) - (tasti.has('KeyA') || tasti.has('ArrowLeft') ? 1 : 0) + leva.x, z = (tasti.has('KeyS') || tasti.has('ArrowDown') ? 1 : 0) - (tasti.has('KeyW') || tasti.has('ArrowUp') ? 1 : 0) + leva.z; if (sella) { const o0 = corpo.linvel(), k0 = Math.min(9, tsI / Math.max(0.01, tsM)); guidaMoto(dt * tsI, x, z, Math.hypot(o0.x, o0.z) / k0); if (sella) { corpo.setLinvel({ x: vio.x * k0, y: Math.min(0.2, o0.y), z: vio.z * k0 }, true); return 0; } } const d = V(x, 0, z); if (occupato) d.set(0, 0, 0); if (d.length() > 1) d.normalize(); if (vita <= 0 || vomito > 0 || cine) d.set(0, 0, 0);
-  if (botta > 45 && d.lengthSq() > 0.1) d.x += Math.sin(tReale * 1.6) * (botta - 45) * 0.006; const corsa = d.length(); d.applyAxisAngle(SU, yaw).multiplyScalar((ha('polvere') ? 4.8 : 4.1) * (mani.parata ? 0.5 : 1) * (mani.gesto ? 0.75 : 1) * (presa && presa.massa > 5 ? 0.8 : 1) * (stretta ? cl(0.62 * Math.sqrt(75 / stretta.n.d.massa), 0.3, 0.75) : trascino ? cl(0.6 * Math.sqrt(75 / trascino.n.d.massa), 0.25, 0.75) : 1) * (dove === 'paese' ? 1.25 : 1) * molt.passo(liv('velocita')) * (1 - mani.mira * 0.45)); d.addScaledVector(rinc, 1); rinc.multiplyScalar(Math.exp(-6 * dt));
+  if (botta > 45 && d.lengthSq() > 0.1) d.x += Math.sin(tReale * 1.6) * (botta - 45) * 0.006; const corsa = d.length(); d.applyAxisAngle(SU, yaw).multiplyScalar((ha('polvere') ? 4.8 : 4.1) * (mani.parata ? 0.5 : 1) * (mani.gesto ? 0.75 : 1) * (presa && presa.massa > 5 ? 0.8 : 1) * (stretta ? cl(0.62 * Math.sqrt(75 / stretta.n.d.massa), 0.3, 0.75) : trascino ? cl(0.6 * Math.sqrt(75 / trascino.n.d.massa), 0.25, 0.75) : 1) * (dove === 'paese' ? 1.35 : 1) * molt.passo(liv('velocita')) * (1 - mani.mira * 0.45)); if (terreno.acceso) { const l = d.length(); if (l > 0.2) d.multiplyScalar(1 - cl(pendenza(io.x, io.z, d.x / l, d.z / l) * 0.9, -0.16, 0.38)); } d.addScaledVector(rinc, 1); rinc.multiplyScalar(Math.exp(-6 * dt));
   const v = corpo.linvel(), k = Math.min(9, tsI / Math.max(0.01, tsM)); const f = 1 - Math.exp(-12 * dt); vio.lerp(d, aria ? f * 0.22 : f); if (aria) { tAria += dt; if (tAria > 0.12 && v.y <= 0.3 && suTerra()) { aria = false; tuffo = 0.09; suono.tonfo(0.7); trema(0.08); } } corpo.setLinvel({ x: vio.x * k, y: aria ? v.y : Math.min(0.2, v.y), z: vio.z * k }, true);
   const r = v3(corpo.linvel()).setY(0).length() / k; const pa = passoT; passoT += Math.min(r, 5) * dt * 2.3 * tsI; if (Math.floor(pa / Math.PI) !== Math.floor(passoT / Math.PI) && corsa > 0.3 && !aria) suono.passo(); return Math.min(1, r / 4);
 }
@@ -968,12 +984,13 @@ function fotogramma(dtR: number) {
   if (fase === 'gioco' && vita <= 0) { morteT += dtR; if (morteT > 2.6) persa(); }
   // camera
   if (cine?.mira) { const p = cine.mira.clone().sub(occhi), y = Math.atan2(-p.x, -p.z); let d = ((y - yaw + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; const k = 1 - Math.exp(-cine.k * dtR); yaw += d * k; pitch += (cl(Math.atan2(p.y, Math.hypot(p.x, p.z)), -1.45, 0.6) - pitch) * k; }
-  else if (miraA && fase === 'gioco') { miraA.t -= dtR; const p = (miraA.n.vivo && miraA.n.corpo.attaccato(osso) ? miraA.n.corpo.posto(osso) : miraA.n.centro()).sub(occhi); const y = Math.atan2(-p.x, -p.z); let d = ((y - yaw + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; const k = 1 - Math.exp(-13 * dtR); yaw += d * k; const pi = cl(Math.atan2(p.y + 0.1, Math.hypot(p.x, p.z)), -0.95, 0.4); pitch += (pi - pitch) * k * 0.8; if (miraA.t <= 0) miraA = null; }
+  else if (miraA && fase === 'gioco') { miraA.t -= dtR; const p = (miraA.n.vivo && miraA.n.corpo.attaccato(osso) ? miraA.n.corpo.posto(osso) : miraA.n.centro()).sub(occhi); p.y += salto(miraA.n.pos.x, miraA.n.pos.z); const y = Math.atan2(-p.x, -p.z); let d = ((y - yaw + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; const k = 1 - Math.exp(-13 * dtR); yaw += d * k; const pi = cl(Math.atan2(p.y + 0.1, Math.hypot(p.x, p.z)), -0.95, 0.4); pitch += (pi - pitch) * k * 0.8; if (miraA.t <= 0) miraA = null; }
   trauma = Math.max(0, trauma - 1.5 * dtR); const sh = trauma * trauma, eb = cl(botta / 100, 0, 1) + (ha('whisky') ? 0.15 : 0) + (postumiOra ? 0.3 : 0); rollio *= Math.exp(-4 * dtR);
   if (fase === 'titolo') { cam.position.set(1.9 + Math.sin(tReale * 0.2) * 0.12, 1.5, 0.5); cam.rotation.set(-0.08 + Math.sin(tReale * 0.31) * 0.012, 1.52 + Math.sin(tReale * 0.17) * 0.05, 0, 'YXZ'); }
   else {
     const by = Math.abs(Math.cos(passoT)) * 0.035 * camminata, giu = morteT > 0 ? T.MathUtils.smoothstep(morteT, 0, 1.1) : 0; cam.position.copy(occhi); const sv = svegliaT > 0 ? T.MathUtils.smoothstep(svegliaT, 0, 1.5) : 0; tuffo *= Math.exp(-9 * dtR); cam.position.y += (aria ? 0 : by) - giu * 1.25 - sv * 0.85 - tuffo; pitchSveglia = sv * 0.9; const su = mani.testa; alza += (su - alza) * (1 - Math.exp(-14 * dtR));
-    cam.rotation.set(pitch + pitchSveglia + alza + sh * 0.05 * Math.sin(tReale * 51) + Math.sin(tReale * 1.1) * 0.022 * eb, yaw + sh * 0.05 * Math.sin(tReale * 43) + 0 + Math.sin(tReale * 0.8) * 0.03 * eb, sh * 0.06 * Math.sin(tReale * 37) + Math.sin(tReale * 0.9) * 0.07 * eb + rollio + (cine?.rollio ?? 0) + giu * 1.2 + pitchSveglia * 0.35 + Math.sin(passoT) * 0.006 * camminata, 'YXZ');
+    inclina += ((terreno.acceso ? Math.atan(pendenza(io.x, io.z, -Math.sin(yaw), -Math.cos(yaw))) * (sella ? 0.8 : 0.35) : 0) - inclina) * (1 - Math.exp(-5 * dtR));
+    cam.rotation.set(pitch + inclina + pitchSveglia + alza + sh * 0.05 * Math.sin(tReale * 51) + Math.sin(tReale * 1.1) * 0.022 * eb, yaw + sh * 0.05 * Math.sin(tReale * 43) + 0 + Math.sin(tReale * 0.8) * 0.03 * eb, sh * 0.06 * Math.sin(tReale * 37) + Math.sin(tReale * 0.9) * 0.07 * eb + rollio + (cine?.rollio ?? 0) + giu * 1.2 + pitchSveglia * 0.35 + Math.sin(passoT) * 0.006 * camminata, 'YXZ');
   }
   fovExtra *= Math.exp(-5 * dtR); lente(); cam.updateMatrixWorld();
   tono.setRGB(1, 0.85, 0.68).multiplyScalar(1 - casa.buio * 0.8).lerp(freddo, cl(nemici.some((n) => n.specie === 'fantasma' && n.vivo && n.pos.distanceTo(io) < 3) ? 0.22 : 0, 0, 1));
@@ -986,7 +1003,7 @@ function fotogramma(dtR: number) {
   if (cieco) return;
   if (fase === 'replay') { ren.setRenderTarget(film.rt); ren.clear(); ren.render(moviola.sc, film.cam); film.fine(ren); return; }
   if (fase === 'gioco' && !giorno && !arcade) moviola.scatta(dtR * s.ts, ren, scena, !!cine);
-  ren.setRenderTarget(film.rt); ren.clear(); ren.render(scena, cine ? regista.cam : cam); film.occlude(ren, cine ? regista.cam : cam, !cine); if (!cine) { ren.clearDepth(); ren.render(mani.scena, mani.cam); } film.fine(ren);
+  ren.setRenderTarget(film.rt); ren.clear(); guardaDa(io.x, io.z); conSalite(scena, () => ren.render(scena, cine ? regista.cam : cam)); film.occlude(ren, cine ? regista.cam : cam, !cine); if (!cine) { ren.clearDepth(); ren.render(mani.scena, mani.cam); } film.fine(ren);
 }
 /** Le mosse finali si guardano da fuori: il personaggio copia le mani della scena, la regia taglia. */
 function girCamera(dt: number) {
@@ -1019,6 +1036,7 @@ async function via() {
   const q = $('#anello span'); q.innerHTML = `<svg viewBox="0 0 24 24" width="30" style="transform:none;fill:var(--crema);height:30px"><path d="M5 9.5C5 8 6 7 7.3 7c.4-1.3 1.3-1.8 2.3-1.8.8 0 1.5.3 1.9.9.5-.5 1.1-.7 1.8-.7 1 0 1.8.5 2.1 1.4.3-.1.6-.2 1-.2 1.500 0 2.600 1 2.600 2.500V14c0 3-2 5-5 5h-4C7 19 5 17 5 14zM8 8.500V12h1.500V8zm3.200-1V12h1.500V7.300zm3.200.300V12h1.500V8.300z"/></svg>`;
   prepara('casa', 'titolo'); misura(); lente(); titolo(); requestAnimationFrame(quadroVideo);
   // appiglio per le prove automatiche
-  Object.assign(window, { __botte: { film, vivo: { reato, legge, arrestato, chiacchiera, arruola, arrivaCapo, sfida, SFIDE, sali, scendi, allena, balla, extra, apriBanco, paesano, scheda, cresce, posaMoto, get lavoro() { return lavoro; }, set lavoro(x) { lavoro = x; }, get sella() { return sella; }, get v() { return v; }, get occupato() { return occupato; } }, amici, set calme(k: number) { calme = k; }, prendiPiede: () => { const t = trascinabile(); if (t) prendiPiede(t); return !!t; }, get trascino() { return trascino; }, tocca, DEF, mani, inizia, comincia, posto: vai, moviola, impugna, apriArredo, posaNuovo, compra, cambia, spara, ricaricaFerro, mira, get ferro() { return ferro; }, get fond() { return fond; }, regista, get attore() { return attore; }, trovaFerro: (i: IdFerro) => trova(fond, i), afferra2: () => az?.fai(), get az() { return az; }, get arr() { return arr; }, get arma() { return arma; }, get v() { return v; }, get dove() { return dove; }, premi: (b: boolean) => { premuto = b; }, effetto: (i: IdSostanza) => effetti.set(i, { t: 20, tot: 20 }), fineReplay, iniziaArcade, arc, viaCartello, get sangue() { return sangue; }, usa, pugno, calcio, salta, afferra, agguanta: () => { const n = agguantabile(); if (n) agguanta(n); return !!n; }, finisci: (id?: IdFinale) => { const n = stretta?.n ?? bersaglio(9, -2); if (n) finisci(n, id); return cine?.c.nome; }, get cine() { return cine; }, get stretta() { return stretta; }, para, get s() { return { fase, vita, carica, botta, ondata, nemici, casa, io, tasche, ha, media, occhi, presa, bn, notte: nNotte }; }, guarda: (y: number, p: number) => { yaw = y; pitch = p; }, vai: (x: number, z: number) => corpo.setTranslation({ x, y: 0.9, z }, true), manuale: (v: boolean) => { if (manuale && !v) requestAnimationFrame(quadroVideo); manuale = v; }, avanza: (s: number, dt = 1 / 60) => { cieco = true; for (let t = 0; t < s; t += dt) fotogramma(dt); cieco = false; }, regola: (o: { vita?: number; carica?: number; botta?: number; tasche?: number }) => { if (o.vita != null) vita = o.vita; if (o.carica != null) carica = o.carica; if (o.botta != null) botta = o.botta; if (o.tasche != null) { tasche = zaino(o.tasche); disegnaVizi(); } }, disegna: (dt = 0.001) => fotogramma(dt), pianta: PIANTA, apriMappa, conta: () => { ren.info.autoReset = false; ren.info.reset(); fotogramma(0.001); const r = { ...ren.info.render }; ren.info.autoReset = true; return r; }, info: () => ren.info.render, programmi: () => (ren.info.programs ?? []).map((p) => p.cacheKey) } });
+  const tP = setInterval(() => { if (!document.hidden && (fase === 'titolo' || fase === 'cartello' || dove === 'casa') && !preparaPaese(7)) clearInterval(tP); }, 60);
+  Object.assign(window, { __botte: { film, vivo: { reato, legge, arrestato, chiacchiera, arruola, arrivaCapo, sfida, SFIDE, sali, scendi, allena, balla, extra, apriBanco, paesano, scheda, cresce, posaMoto, get lavoro() { return lavoro; }, set lavoro(x) { lavoro = x; }, get sella() { return sella; }, get v() { return v; }, get occupato() { return occupato; } }, amici, set calme(k: number) { calme = k; }, prendiPiede: () => { const t = trascinabile(); if (t) prendiPiede(t); return !!t; }, get trascino() { return trascino; }, tocca, DEF, mani, inizia, comincia, posto: vai, moviola, impugna, apriArredo, posaNuovo, compra, cambia, spara, ricaricaFerro, mira, get ferro() { return ferro; }, get fond() { return fond; }, regista, get attore() { return attore; }, trovaFerro: (i: IdFerro) => trova(fond, i), afferra2: () => az?.fai(), get az() { return az; }, get arr() { return arr; }, get arma() { return arma; }, get v() { return v; }, get dove() { return dove; }, premi: (b: boolean) => { premuto = b; }, effetto: (i: IdSostanza) => effetti.set(i, { t: 20, tot: 20 }), fineReplay, iniziaArcade, arc, viaCartello, get sangue() { return sangue; }, usa, pugno, calcio, salta, afferra, agguanta: () => { const n = agguantabile(); if (n) agguanta(n); return !!n; }, finisci: (id?: IdFinale) => { const n = stretta?.n ?? bersaglio(9, -2); if (n) finisci(n, id); return cine?.c.nome; }, get cine() { return cine; }, get stretta() { return stretta; }, para, get s() { return { fase, vita, carica, botta, ondata, nemici, casa, io, tasche, ha, media, occhi, presa, bn, notte: nNotte }; }, guarda: (y: number, p: number) => { yaw = y; pitch = p; }, vai: (x: number, z: number) => corpo.setTranslation({ x, y: 0.9, z }, true), manuale: (v: boolean) => { if (manuale && !v) requestAnimationFrame(quadroVideo); manuale = v; }, avanza: (s: number, dt = 1 / 60) => { cieco = true; for (let t = 0; t < s; t += dt) fotogramma(dt); cieco = false; }, regola: (o: { vita?: number; carica?: number; botta?: number; tasche?: number }) => { if (o.vita != null) vita = o.vita; if (o.carica != null) carica = o.carica; if (o.botta != null) botta = o.botta; if (o.tasche != null) { tasche = zaino(o.tasche); disegnaVizi(); } }, disegna: (dt = 0.001) => fotogramma(dt), pianta: LOCALI, quota, libero, passo: (a: number, b: number, c: number, d: number) => casa.rete!.passo(a, b, c, d), suStrada: (x: number, z: number) => casa.passi.slice().sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z))[0], apriMappa, conta: () => { ren.info.autoReset = false; ren.info.reset(); fotogramma(0.001); const r = { ...ren.info.render }; ren.info.autoReset = true; return r; }, info: () => ren.info.render, programmi: () => (ren.info.programs ?? []).map((p) => p.cacheKey) } });
 }
 void via(); void FORI; void LX;
