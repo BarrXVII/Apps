@@ -71,7 +71,7 @@ export class Gioco {
   private beviDa(n = 30) { this.io.sete = Math.min(100, this.io.sete + n); this.au.suona('bevi', null, { vol: 0.8 }); }
   // ── tasti ──
   tasto(t: Tasto) {
-    if (this.morto_ || this.dorme) return; const io = this.io; if (t[0] === 's' && t.length === 2) { const a = this.fila()[+t[1]]; if (a) this.impugna(a); return; }
+    if (this.morto_ || this.dorme) return; const io = this.io; if (t[0] === 's' && t.length === 2) { const a = this.fila()[+t[1]]; if (a) this.impugna(a === this.mano ? null : a); return; } if (t === 'posa') { this.impugna(null); return; }
     switch (t) { case 'usa': this.oggetto?.a?.fn(); break; case 'ruota': if (this.mano === 'progetto') { this.giro = (this.giro + 1) % 16; this.au.suona('tocco', null, { vol: 0.5 }); } else if (this.oggetto?.b) this.oggetto.b.fn(); else if (io.tronchi) this.lasciaTronco(); break; case 'salta': if ((io.terra || io.nuota) && io.fiato > 6) { io.vy = io.nuota ? 4 : 6.3; io.terra = false; io.fiato -= 6; } break; case 'mangia': this.mangia(); break; case 'cura': this.cura(); break; case 'bevi': if (this.sorsi > 0) { this.sorsi--; this.beviDa(34); } else this.ui.nota(this.doti.includes('borraccia') ? 'La borraccia è vuota' : 'Ti serve una borraccia', 'male'); break; }
   }
   fila(): Attrezzo[] { return (['ascia', 'mazza', 'lancia', 'arco', 'torcia', 'progetto'] as Attrezzo[]).filter((a) => this.att.includes(a)); }
