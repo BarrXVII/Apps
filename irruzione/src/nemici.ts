@@ -9,7 +9,7 @@ import type { Frase } from './voci';
 import type { V } from './mondo';
 const cl = T.MathUtils.clamp, ang = (a: number) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI, rn = (a = 1) => (Math.random() * 2 - 1) * a;
 export class Persona {
-  corpo!: Corpo; vita = 100; strada: { x: number; z: number }[] = []; private pk = 0; passoD = 0; ammanettato = false; aTerra = false; guarda = new T.Vector3(); velMax = 0; nomeVoce = ''; tono = 1; parlato = 0; bloccato = 0;
+  corpo!: Corpo; vita = 100; strada: { x: number; z: number }[] = []; private pk = 0; passoD = 0; private vx = 0; private vz = 0; ammanettato = false; aTerra = false; guarda = new T.Vector3(); velMax = 0; nomeVoce = ''; tono = 1; parlato = 0; bloccato = 0;
   constructor(protected g: Gioco) {}
   get p() { return this.corpo.pos; } get vivo() { return this.vita > 0; }
   testa(o = new T.Vector3()) { return this.corpo.testa(o); }
@@ -18,8 +18,12 @@ export class Persona {
   get arrivato() { return this.pk >= this.strada.length; } ferma() { this.strada = []; this.pk = 0; this.velMax = 0; }
   /** Un passo lungo la strada; `mira` tiene il busto girato verso qualcosa mentre cammina. */
   cammina(dt: number, mira: boolean) {
-    const c = this.corpo; let v = 0, dir = c.verso; if (!this.arrivato) { const t = this.strada[this.pk], dx = t.x - this.p.x, dz = t.z - this.p.z, d = Math.hypot(dx, dz); if (d < 0.22) { this.pk++; } else { const po = this.g.portaDavanti(this.p, dx / d, dz / d); if (po && !po.aperta) { if (po.cuneo || po.carica) { this.bloccato += dt; if (this.bloccato > 1.2) this.ferma(); } else { if (po.stato === 'chiave') po.stato = 'chiusa'; po.apri(1, this.velMax > 2 ? 0.1 : 0.6); } } else { v = this.velMax * (c.zoppo ? 0.55 : 1); dir = Math.atan2(dx, dz); const o = { x: this.p.x, y: 0, z: this.p.z }; this.g.casa.mondo.sposta(o, (dx / d) * v * dt, (dz / d) * v * dt, 0.2, 1.7, 0.3, false); this.p.x = o.x; this.p.z = o.z; } } }
-    const verso = mira ? Math.atan2(this.guarda.x - this.p.x, this.guarda.z - this.p.z) : v > 0 ? dir : Math.atan2(this.guarda.x - this.p.x, this.guarda.z - this.p.z); c.verso += cl(ang(verso - c.verso), -dt * 7, dt * 7); const av = Math.cos(ang(dir - c.verso)); c.vel += (v * (av < -0.3 ? -1 : 1) - c.vel) * Math.min(1, dt * 9); this.passoD += v * dt; if (this.passoD > 0.75) { this.passoD = 0; this.g.passoSuono(this.p, v > 2.2 ? 0.95 : 0.4, false); } c.mira.lerp(this.guarda, Math.min(1, dt * 9));
+    const c = this.corpo; let v = 0, dir = c.verso; if (!this.arrivato) { const t = this.strada[this.pk], dx = t.x - this.p.x, dz = t.z - this.p.z, d = Math.hypot(dx, dz); if (d < 0.22) { this.pk++; } else { const po = this.g.portaDavanti(this.p, dx / d, dz / d); if (po && !po.aperta) { if (po.cuneo || po.carica) { this.bloccato += dt; if (this.bloccato > 1.2) this.ferma(); } else { if (po.stato === 'chiave') po.stato = 'chiusa'; po.apri(1, this.velMax > 2 ? 0.1 : 0.6); } } else { v = this.velMax * (c.zoppo ? 0.55 : 1); dir = Math.atan2(dx, dz); } } }
+    const verso = mira || v === 0 ? Math.atan2(this.guarda.x - this.p.x, this.guarda.z - this.p.z) : dir, dv = ang(verso - c.verso); c.verso += cl(dv * (1 - Math.exp(-dt * 9)), -dt * 6.5, dt * 6.5);
+    // si cammina dove si guarda: prima ci si gira, poi si parte. Chi punta l'arma può andare di fianco o indietro, ma più piano
+    if (v > 0) { const al = Math.cos(ang(dir - c.verso)); v *= mira ? (al > 0.5 ? 1 : al > -0.5 ? 0.72 : 0.6) : cl((al - 0.25) / 0.6, 0.04, 1); } const kk = 1 - Math.exp(-dt * (v > 0 ? 7 : 11)); this.vx += (Math.sin(dir) * v - this.vx) * kk; this.vz += (Math.cos(dir) * v - this.vz) * kk;
+    const x0 = this.p.x, z0 = this.p.z; if (Math.hypot(this.vx, this.vz) > 0.02) { const o = { x: x0, y: 0, z: z0 }; this.g.casa.mondo.sposta(o, this.vx * dt, this.vz * dt, 0.2, 1.7, 0.3, false); this.p.x = o.x; this.p.z = o.z; } const mx = this.p.x - x0, mz = this.p.z - z0, vr = dt > 0 ? Math.hypot(mx, mz) / dt : 0; c.vel += (vr - c.vel) * Math.min(1, dt * 10); if (vr > 0.08) { const m = Math.atan2(mx, mz); c.moto = c.moto == null || c.vel < 0.15 ? m : c.moto + ang(m - c.moto) * Math.min(1, dt * 10); }
+    this.passoD += vr * dt; if (this.passoD > (vr > 2.2 ? 1 : 0.75)) { this.passoD = 0; this.g.passoSuono(this.p, vr > 2.2 ? 0.95 : 0.4, false); } c.mira.lerp(this.guarda, Math.min(1, dt * 9));
     // non si sta uno dentro l'altro
     for (const q of this.g.persone) if (q !== this && q.vivo && !q.aTerra) { const x = this.p.x - q.p.x, z = this.p.z - q.p.z, d = Math.hypot(x, z); if (d < 0.5 && d > 0.01) { const o = { x: this.p.x, y: 0, z: this.p.z }; this.g.casa.mondo.sposta(o, (x / d) * dt * 0.8, (z / d) * dt * 0.8, 0.2, 1.7, 0.3, false); this.p.x = o.x; this.p.z = o.z; } }
   }
@@ -68,7 +72,7 @@ export class Nemico extends Persona {
   }
   override passo(dt: number) {
     this.t += dt; const C = this.corpo; C.luce(this.g.casa.sonde); if (C.morto) { if (this.stato === 'terra') { this.attesa -= dt; if (this.attesa < 0 && !this.ammanettato) { this.attesa = 5 + Math.random() * 6; if (this.g.t - this.g.ultimaVoce > 2) this.dice('ferito', '', 0.6); } } return; }
-    this.sotto = Math.max(0, this.sotto - dt * 0.5); C.paura += ((this.animo < 0.25 || this.stato === 'resa' ? 0.7 : 0) - C.paura) * Math.min(1, dt * 3); this.pensa -= dt; if (this.pensa <= 0) { this.pensa = 0.11 + Math.random() * 0.05; this.mente(0.13); } this.azione(dt); this.cammina(dt, this.stato === 'combatte' || (this.stato === 'cerca' && this.visto)); C.aggiorna(dt);
+    this.sotto = Math.max(0, this.sotto - dt * 0.5); C.paura += ((this.animo < 0.25 || this.stato === 'resa' ? 0.7 : 0) - C.paura) * Math.min(1, dt * 3); this.pensa -= dt; if (this.pensa <= 0) { this.pensa = 0.11 + Math.random() * 0.05; this.mente(0.13); } this.azione(dt); this.cammina(dt, (this.stato === 'combatte' && (this.arrivato || this.visto || this.g.t - this.vista < 0.8)) || (this.stato === 'cerca' && this.visto)); C.aggiorna(dt);
   }
   private mente(dt: number) {
     const G = this.g.io, t = this.g.t; if (!this.attivo) return; const q = this.stato === 'stordito' ? 0 : this.quantoVede(); this.visto = q > 0.02; const verso = this.g.torciaAddosso(this.testa()); this.frontale = verso; if (verso > 0.5 && this.stato === 'calmo') { this.stato = 'sospetto'; this.attesa = 0.5; this.ultima.copy(G.occhio); this.guarda.copy(G.occhio); this.dice('torcia'); }

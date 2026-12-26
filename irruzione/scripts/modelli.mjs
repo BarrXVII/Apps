@@ -49,12 +49,13 @@ async function persona(file, o = {}) {
 }
 async function arma(file, fuori) {
   const d = await io.read(`${DA}/${file}.glb`);
-  for (const a of d.getRoot().listAnimations()) a.setName(a.getName().replace(/^.*(FPS_Pistol_|KDW_)/, '').toLowerCase());
+  for (const a of d.getRoot().listAnimations()) a.setName(a.getName().replace(/^.*(FPS_Pistol_|KDW_|AK_|SRifle_|Saiga_|\|)/i, '').toLowerCase());
   await d.transform(metalRough(), resample(), dedup(), weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.55, error: 0.0008 }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 84 }), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await scrivi(d, fuori);
 }
 const fai = (n) => !solo || solo === n;
 if (fai('persone')) await Promise.all([persona('nathan', { anim: 'cammina' }), persona('manuel'), persona('eric'), persona('carla'), persona('claudia'), persona('sophia', { anim: 'ferma' })]);
 if (fai('armi')) await Promise.all([arma('fpspistola', 'pistola.glb'), arma('fpssmg', 'mitra.glb')]);
+if (fai('armi2')) await Promise.all([arma('fpsak', 'fucile.glb'), arma('fpssaiga', 'pompa.glb'), arma('fpssniper', 'cecchino.glb')]);
 if (fai('arredi')) {
   const l = [
     await arredo('divano', 'divano', { tex: 1024 }), await arredo('camera', 'letto', { no: /Plane/, tieni: (x, y, z) => x < (z < 0 ? 0.2 : 0.35), tri: 0.6, tex: 1024, scala: 0.82 }), await arredo('camera', 'scrivania', { no: /Plane/, tieni: (x, y, z) => x >= (z < 0 ? 0.2 : 0.35), gira: -0.36, tri: 0.7, tex: 512, scala: 0.88 }),
