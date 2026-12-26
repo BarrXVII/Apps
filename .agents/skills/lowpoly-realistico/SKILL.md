@@ -66,3 +66,15 @@ Tecniche note nel settore, qui riscritte da zero. Per approfondire:
 [Codrops, acqua stilizzata](https://tympanus.net/codrops/2025/03/04/creating-stylized-water-effects-with-react-three-fiber/).
 Le pagine sono state trovate con una ricerca ma non lette per intero (rete bloccata): i numeri qui
 sopra vengono dalle prove fatte in Selva, non da quegli articoli.
+
+## Grana dipinta, effetti e vista viva
+
+Aggiunte provate in `selva/`. "Senza texture" vale per le immagini fotografiche: una grana generata all'avvio lascia lo stile low poly e toglie l'effetto plastica.
+
+- **Una sola tela RGBA 512** disegnata a pennellate (legno, pietra, aghi, terra) con media riportata a metà, così la grana non schiarisce né scurisce. Proiezione sull'asse dominante della faccia; per tronchi e assi un attributo con giro e lunghezza, così la fibra segue il pezzo.
+- **Rilievo** dalle derivate della stessa grana, spento in qualità bassa. Tieni bassa la forza sul terreno: di sera la luce radente la esagera.
+- **Chiome sfrangiate**: scarta i pixel vicino al bordo delle frange dove la grana è scura. Sembrano aghi, senza un poligono in più.
+- **Fiamme** come pochi fogli verticali con rumore che sale e tre o quattro toni netti. Niente triangolini.
+- **Colpo che arriva**: lampo a schegge (0,2 s), trucioli nella direzione del colpo, scia della lama, polvere. Nell'ordine, tutti brevi.
+- **Vista viva**: ondeggio legato alla fase del passo, inclinazione di lato, molla all'atterraggio; sempre con un cursore per spegnerla e rispetto di `prefers-reduced-motion`.
+- **Mondo pieno**: ogni zona ha le sue piante a macchie (rumore a bassa frequenza), scenette rare distanti almeno 30 m, distanza di vista per genere. Togli i decori dove si costruisce o dove c'è qualcosa da raccogliere.

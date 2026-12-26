@@ -4,6 +4,7 @@ import '@fontsource/archivo-narrow/500.css';
 import '@fontsource/archivo-narrow/700.css';
 import './stile.css';
 import * as T from 'three';
+import { PIT } from './pittura';
 import { Scena, Occhio, U } from './scena';
 import { Gioco, type Salvo } from './gioco';
 import { Interfaccia, type Opzioni } from './interfaccia';
@@ -14,11 +15,11 @@ import { ritratto } from './ritratti';
 import { quota, LAGO } from './terreno';
 import { ARREDI, PEZZI, type Arredo, type Tipo } from './dati';
 const leggi = <X>(k: string): X | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as X; } catch { return null; } }, scrivi = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* vietato */ } };
-const tocco = matchMedia('(pointer: coarse)').matches, O: Opzioni = { qualita: 0, volume: 0.8, sens: 1, ...leggi<Opzioni>('selva-opz') }, tela = document.querySelector<HTMLCanvasElement>('#gioco')!, r = new T.WebGLRenderer({ canvas: tela, antialias: false, powerPreference: 'high-performance' }), ui = new Interfaccia(O), com = new Comandi(tela), au = new Suoni(), oc = new Occhio(r, tocco ? 2 : 4); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.info.autoReset = false; com.dita(document.querySelector('#hud')!); if (tocco) { com.tattile = true; document.body.classList.add('tocco'); }
+const tocco = matchMedia('(pointer: coarse)').matches, O: Opzioni = { qualita: 0, volume: 0.8, sens: 1, ondeggio: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1, ...leggi<Opzioni>('selva-opz') }, tela = document.querySelector<HTMLCanvasElement>('#gioco')!, r = new T.WebGLRenderer({ canvas: tela, antialias: false, powerPreference: 'high-performance' }), ui = new Interfaccia(O), com = new Comandi(tela), au = new Suoni(), oc = new Occhio(r, tocco ? 2 : 4); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.info.autoReset = false; com.dita(document.querySelector('#hud')!); if (tocco) { com.tattile = true; document.body.classList.add('tocco'); }
 let g: Gioco | null = null, usato = false, vivo = false, dens = 1, lente = 0, veloce = 0, prima = 0, giro = 0;
 const massimo = () => ({ 0: tocco ? 1.5 : 1.5, 1: 0.8, 2: 1.15, 3: 2 })[O.qualita]!;
 const livello = () => ({ 0: autoLiv, 1: 0, 2: 1, 3: 2 })[O.qualita]!; let autoLiv = 2;
-function misura() { oc.livello = livello(); if (g) for (const e of g.s.erba) e.g.instanceCount = Math.round(e.n * [0.45, 0.8, 1][oc.livello]); const w = innerWidth, h = innerHeight; r.setPixelRatio(Math.min(devicePixelRatio, massimo()) * dens); r.setSize(w, h, false); const d = r.getDrawingBufferSize(new T.Vector2()); oc.misura(d.x, d.y); if (g) { g.s.cam.aspect = w / h; g.s.cam.updateProjectionMatrix(); } }
+function misura() { oc.livello = livello(); PIT.uDett.value = oc.livello > 0 ? 1 : 0; if (g) g.s.leggera(oc.livello); if (g) for (const e of g.s.erba) e.g.instanceCount = Math.round(e.n * [0.45, 0.8, 1][oc.livello]); const w = innerWidth, h = innerHeight; r.setPixelRatio(Math.min(devicePixelRatio, massimo()) * dens); r.setSize(w, h, false); const d = r.getDrawingBufferSize(new T.Vector2()); oc.misura(d.x, d.y); if (g) { g.s.cam.aspect = w / h; g.s.cam.updateProjectionMatrix(); } }
 /** Mondo nuovo: la prima volta è già pronto dietro al titolo. */
 function mondo() { if (g && !usato) return g; if (g) { g.via(); g.s.sc.traverse((o) => (o as T.Mesh).geometry?.dispose()); } g = new Gioco(new Scena(tocco), oc, au, com, ui, tocco); usato = false; ui.g = g; for (const k of ['male', 'freddo', 'nero', 'grigio', 'urto']) oc.m.uniforms[k].value = 0; misura(); return g; }
 const schermoIntero = () => { if (!tocco) return; const d = document.documentElement; d.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (s: string) => Promise<void> }).lock?.('landscape').catch(() => {})).catch(() => {}); };
