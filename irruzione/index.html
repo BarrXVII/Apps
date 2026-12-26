@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Irruzione</title>
+    <meta name="claude:search" content="Sparatutto realistico in prima persona visto da una bodycam: si entra in un appartamento con pochi colpi, si intima la resa, si liberano ostaggi e si disinnescano ordigni. Si gioca col telefono in orizzontale o con mouse e tastiera." />
+<meta name="description" content="Uno sparatutto realistico visto da una bodycam: poche stanze, pochi colpi, ogni sparo pesa.">
+<link rel="icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+</head>
+<body>
+<canvas id="gioco"></canvas>
+<div id="hud" hidden>
+  <div class="area"></div>
+  <div class="ripresa"><b></b><span id="ora"></span></div>
+  <div class="alto"><p id="obiettivo"></p><p id="conto"></p></div>
+  <p id="tempo"></p>
+  <div class="basso"><p id="nota"></p><p id="sotto"></p><p id="contesto"><i></i><span></span></p></div>
+  <div class="levetta"><i></i></div>
+  <div class="tasti">
+    <button data-tasto="spara">Spara</button><button data-tasto="mira">Mira</button><button data-tasto="ricarica">Ricarica</button><button data-tasto="usa" class="solo">Usa</button><button data-tasto="calcio" class="solo">Calcio</button><button data-tasto="chino">Giù</button><button data-tasto="granata" class="solo">Granata</button><button data-tasto="intima">Intima</button><button data-tasto="cura" class="solo">Cura</button><button data-tasto="sx">Sporgi ‹</button><button data-tasto="dx">› Sporgi</button><button data-tasto="torcia">Torcia</button><button data-tasto="pausa">Pausa</button>
+  </div>
+</div>
+<div id="schermo"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
