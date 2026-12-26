@@ -1,5 +1,5 @@
 /** L'isola: altezze, luoghi, e dove crescono alberi, massi e cespugli. Sempre la stessa, così si impara. */
-export const CELLA = 3, LATI = 168, META = (CELLA * LATI) / 2, LAGO = { x: 62, z: -28, r: 34, y: 6.2 };
+export const CELLA = 2, LATI = 252, META = (CELLA * LATI) / 2, LAGO = { x: 62, z: -28, r: 34, y: 6.2 };
 const semi = (n: number) => { let a = n >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 export const caso = semi;
 const h2 = (x: number, y: number, s: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -16,7 +16,7 @@ function grezza(x: number, z: number) {
 }
 const quotaLuogo = new Map(LUOGHI.map((l) => [l.id, Math.max(2.4, grezza(l.x, l.z))]));
 function altezza(x: number, z: number) { let h = grezza(x, z); for (const l of LUOGHI) { const d = Math.hypot(x - l.x, z - l.z); if (d < l.r * 2) { const k = 1 - li(l.r * 0.75, l.r * 2, d); h = h * (1 - k) + quotaLuogo.get(l.id)! * k; } } return h; }
-const H = new Float32Array((LATI + 1) * (LATI + 1)); for (let j = 0; j <= LATI; j++) for (let i = 0; i <= LATI; i++) H[j * (LATI + 1) + i] = altezza(i * CELLA - META, j * CELLA - META) + (h2(i, j, 77) - 0.5) * 0.34;
+const H = new Float32Array((LATI + 1) * (LATI + 1)); for (let j = 0; j <= LATI; j++) for (let i = 0; i <= LATI; i++) H[j * (LATI + 1) + i] = altezza(i * CELLA - META, j * CELLA - META) + (h2(i, j, 77) - 0.5) * 0.16;
 export const vertice = (i: number, j: number) => H[Math.min(LATI, Math.max(0, j)) * (LATI + 1) + Math.min(LATI, Math.max(0, i))];
 /** Altezza del suolo, esattamente quella delle facce disegnate. */
 export function quota(x: number, z: number) { const u = (x + META) / CELLA, v = (z + META) / CELLA, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; if (i < 0 || j < 0 || i >= LATI || j >= LATI) return -7; const p = vertice(i, j), q = vertice(i + 1, j), r = vertice(i, j + 1), s = vertice(i + 1, j + 1); return a + b < 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b); }
