@@ -2,6 +2,7 @@
 // mostri e dai bauli, e la finestra della forgia di Gualtiero. Le regole stanno in game/forge.ts,
 // game/materials.ts e game/veins.ts; la grafica in render/veins.ts, render/forgefx.ts e
 // ui/forge.ts. main.ts lo chiama con pochi agganci, come mondo.ts.
+import { errante } from './game/erranti';
 import { eliteBonus } from './game/elites';
 import type { World, GameEvent } from './game/combat';
 import type { OverworldData } from './game/overworld';
@@ -157,8 +158,8 @@ export class Forgia {
   onKill(e: Extract<GameEvent, { k: 'uccisione' }>) {
     const w = this.host.world();
     if (!w || this.host.noDrops()) return;
-    // Barrù, il gigante errante, ha un bottino tutto suo (materials.ts, 'barru')
-    const src: DropSource = e.defId === 'boss-barru' ? 'barru' : e.boss ? 'boss' : e.elite ? 'elite' : 'mostro';
+    // i giganti erranti hanno un bottino tutto loro (materials.ts, 'barru')
+    const src: DropSource = errante(e.defId) ? 'barru' : e.boss ? 'boss' : e.elite ? 'elite' : 'mostro';
     const tier = e.tier ?? REGIONS[e.region]?.tier ?? 1;
     const drops = materialDrops(src, tier, this.rnd, e.region);
     // il campione lascia anche il materiale del suo tratto (elites.ts)

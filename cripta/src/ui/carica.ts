@@ -8,6 +8,7 @@ const CONSIGLI = [
   'Nerina, al pontile a est, ha una barca: ci sono isole che la mappa non segna.',
   'Alla forgia un’arma sale fino a +5 e prende elementi e gemme.',
   'Barrù non entra mai nel villaggio. Se la terra trema, guarda dove si alza la nebbia.',
+  'Avrà Aura passeggia sul prato a sud del villaggio e palleggia con un pezzo di sole: guarda dove rimbalza, i colpi arrivano lì.',
   'Un compagno al livello massimo si evolve, e il suo dono diventa più forte.',
   'In due ognuno tiene i propri bauli, compagni e monete.',
   'Le verdure dell’orto servono per le ricette migliori.',

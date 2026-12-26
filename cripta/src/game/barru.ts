@@ -47,7 +47,8 @@ export interface Route {
   len: number;
 }
 
-let cache: { d: OverworldData; r: Route } | null = null;
+/** I giri già calcolati: uno per ogni gigante errante, sulla stessa mappa. */
+const cache = new Map<string, { d: OverworldData; r: Route }>();
 
 /** Una casella dove il gigante sta in piedi: libera con tutte le vicine (è largo). */
 function roomy(d: OverworldData, x: number, y: number): boolean {
@@ -55,10 +56,14 @@ function roomy(d: OverworldData, x: number, y: number): boolean {
 }
 
 /** Il giro di Barrù sulla mappa (calcolato una volta: stessa mappa, stesso giro). */
-export function barruRoute(d: OverworldData): Route {
+export const barruRoute = (d: OverworldData): Route => giroErrante(d, BARRU, 118, 0.2);
+
+/** Un giro attorno al villaggio, fuori dalle sue mura: `R` quanto sta largo, `a0` da che angolo parte. */
+export function giroErrante(d: OverworldData, chi: string, R: number, a0: number): Route {
   // il giro resta quello di sempre: si calcola sulla terraferma di prima del mare
   d = d.mare?.terra ?? d;
-  if (cache && cache.d === d) return cache.r;
+  const fatto = cache.get(chi);
+  if (fatto?.d === d) return fatto.r;
   const W = d.w;
   const H = d.h;
   const N = W * H;
@@ -104,10 +109,9 @@ export function barruRoute(d: OverworldData): Route {
   }
   for (let i = 0; i < N; i++) if (comp[i] !== bigC) ok[i] = 0;
   // otto tappe attorno al villaggio: una per ogni regione che tocca
-  const R = 118;
   const stops: [number, number][] = [];
   for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2 + 0.2;
+    const a = (k / 8) * Math.PI * 2 + a0;
     const cx = Math.round(VILLAGE.x + Math.cos(a) * R);
     const cy = Math.round(VILLAGE.y + Math.sin(a) * R);
     let best = -1;
@@ -147,7 +151,7 @@ export function barruRoute(d: OverworldData): Route {
     cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
   }
   const r: Route = { pts: thin, cum, len: cum[thin.length] };
-  cache = { d, r };
+  cache.set(chi, { d, r });
   return r;
 }
 
@@ -244,8 +248,10 @@ export function barruAt(d: OverworldData, tempo: number): { x: number; z: number
 
 /** Le orme lasciate dietro di sé (dalla più vecchia alla più fresca), per la mappa. */
 export function barruTrail(d: OverworldData, tempo: number, n = 8, every = 9): { x: number; z: number; face: number }[] {
-  const r = barruRoute(d);
-  const s = tempo * ROAM_SPEED;
+  return trailOn(barruRoute(d), tempo * ROAM_SPEED, n, every);
+}
+/** Le orme dietro al punto `s` di un giro. */
+export function trailOn(r: Route, s: number, n: number, every: number): { x: number; z: number; face: number }[] {
   const out: { x: number; z: number; face: number }[] = [];
   for (let i = n; i >= 1; i--) out.push(routeAt(r, s - i * every));
   return out;
@@ -290,6 +296,8 @@ export interface BarruCtx {
   shake(a: number): void;
   /** effetti della scena: fase nuova, gesto, pestone (grafica e suoni) */
   fx(what: 'fase' | 'gesto' | 'pestone' | 'masso', ph: number, tx?: number, tz?: number): void;
+  /** il pallone di Avrà Aura: dove e quando tocca terra (solo grafica) */
+  palla?(pts: [number, number, number][]): void;
   /** fa partire qualcosa fra `t` secondi (se Barrù è ancora in piedi) */
   later(t: number, fn: () => void): void;
 }

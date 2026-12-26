@@ -116,6 +116,7 @@ describe('il diario si scrive da solo', () => {
     for (const f of FESTE) annota(p, 'festa', [f.id, '2'], { t: 200 });
     for (const s of ['primavera', 'estate', 'autunno', 'inverno']) annota(p, 'stagione', [s, '1'], { t: 1 });
     annota(p, 'barru-visto', [], { t: 1 });
+    annota(p, 'aura-visto', [], { t: 1 });
     annota(p, 'insieme', ['Lia'], { t: 1 });
     annota(p, 'scambio', ['Lia', '1'], { t: 1 }, ['una mela', '3 monete']);
     const g = pagine(p);

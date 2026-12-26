@@ -75,6 +75,7 @@ export const EFFETTI_BOSS: Record<string, EffettiBoss> = {
   'boss-golem': { colpi: ['fire/flame-pillar', 'impacts/ground-slam'], morte: 'explosions/big-explosion', 0: { zona: 'fire/meteor' }, 1: { onda: 'fire/fire-ring', tiro: 'fire/fireball' } },
   'boss-vigilio': { colpi: ['shadow/shadow-flames', 'impacts/crit-hit', 'impacts/hit-spark'], morte: 'spawn/soul-rise', 0: { zona: 'shadow/grasping-hands' }, 1: { carica: 'shadow/hex-sigil', zona: 'shadow/shadow-tendrils', onda: 'shadow/dark-explosion', tiro: 'shadow/necro-skulls' } },
   'boss-custode': { colpi: ['lightning/zap-hit', 'impacts/ground-slam'], morte: 'lightning/thunderclap', 0: { zona: 'lightning/lightning-strike' }, 1: { carica: 'lightning/charge-up', zona: 'lightning/lightning-strike', onda: 'lightning/thunderclap' } },
+  'boss-aura': { colpi: ['impacts/ground-slam', 'impacts/crit-hit', 'impacts/blunt-hit'], morte: 'holy/sunburst', 0: { zona: 'holy/sunburst', onda: 'holy/sunburst' }, 1: { carica: 'holy/blessing', zona: 'arcane/mana-burst', onda: 'impacts/ground-slam', tiro: 'arcane/arcane-orb' } },
   'boss-barru': { colpi: ['impacts/ground-slam', 'impacts/blunt-hit', 'impacts/ground-slam'], morte: 'shadow/dark-explosion', 0: { zona: 'nature/quake', onda: 'nature/quake' }, 1: { carica: 'explosions/smoke-bomb', zona: 'nature/boulder', onda: 'impacts/ground-slam', tiro: 'nature/boulder' } },
 };
 
@@ -104,6 +105,7 @@ export const COMPOSIZIONI: Record<string, { 0: Composizione; 1: Composizione }> 
   'boss-golem': { 0: { tinta: 'lava', n: 3, forma: 'singolo', scala: 1.1 }, 1: { tinta: 'lava', n: 12, forma: 'spirale', scala: 1.2 } },
   'boss-vigilio': { 0: { tinta: 'anime', n: 5, forma: 'fila', scala: 1.1 }, 1: { tinta: 'anime', n: 6, forma: 'corona', scala: 1.2 } },
   'boss-custode': { 0: { tinta: 'ottone', n: 1, forma: 'fila', scala: 0.9 }, 1: { tinta: 'ottone', n: 3, forma: 'corona', scala: 1.1 } },
+  'boss-aura': { 0: { tinta: 'oro', n: 3, forma: 'fila', scala: 1.4 }, 1: { tinta: 'viola', n: 3, forma: 'doppio', scala: 1.4 } },
   'boss-barru': { 0: { tinta: 'nebbia', n: 3, forma: 'fila', scala: 1.4 }, 1: { tinta: 'nebbia', n: 3, forma: 'doppio', scala: 1.4 } },
 };
 

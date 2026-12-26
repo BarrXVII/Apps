@@ -7,7 +7,7 @@
 // pescare o cucinare, le commissioni chiedono altro; i ricercati non sono la bestia dell'incarico.
 // Solo dati e regole, niente grafica.
 import { addBond } from './bonds';
-import { BARRU } from './barru';
+import { errante } from './erranti';
 import type { DailyState } from './daily';
 import { TRAITS, eliteName, pickTrait, type EliteTrait } from './elites';
 import { ENEMY_BY_ID } from './enemies';
@@ -123,7 +123,7 @@ function seeded(s: string) {
 
 /** Dove sta un boss (tana, grotta, o in giro). */
 export function casaBoss(id: string): RegionId | null {
-  if (id === BARRU) return null;
+  if (errante(id)) return null;
   return LAIRS[id]?.region ?? CAVE_BOSSES[id] ?? null;
 }
 

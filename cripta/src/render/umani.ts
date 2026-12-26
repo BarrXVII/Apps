@@ -1,6 +1,7 @@
 // Persone: eroi con tutte le skin, abitanti, mercanti e bambini. Un corpo solo, continuo e
 // rastremato (busto, braccia, gambe, testa scolpiti ad anelli), su cui si appoggiano i vestiti:
 // ogni stoffa segue il profilo del busto e ogni segno del viso è un ritaglio sulla pelle.
+import { FELPA, FELPA_S, cappuccioGiuFelpa, lacci, stemma } from './felpa';
 import * as THREE from 'three';
 import type { Extra, HairStyle, Hat, HeroDef, Skin } from '../game/heroes';
 import type { GearDef } from '../game/gear';
@@ -1774,7 +1775,17 @@ function dressGear(k: Kit, worn: Map<string, GearDef>, d: GearCtx) {
   if (arm) {
     const m = mainOf(arm);
     const L = 0.034;
-    if (soft(arm)) {
+    const felpa = arm.id === 'felpa-tramonto';
+    if (felpa) {
+      // la felpa di Avrà Aura: elastico in vita, tascone, lo stemma sul petto, lacci e cappuccio
+      const st1 = { a: 0.001, b: 0.001 };
+      d.body.add(k.geo(wrap(P, [Y(-0.03), Y(0.0), Y(0.05), Y(0.14), Y(0.28), Y(0.38), Y(0.44)], L, FELPA, { tone: (_y, i) => ({ l: [0.7, 0.95, 1.04, 0.98, 1.05, 1.14, 1.18][i], f: i < 3 ? 0.02 : 0 }), folds: 7, seg: 18, ...st1 })));
+      d.body.add(k.geo(wrap(P, [Y(-0.09), Y(-0.055), Y(-0.02)], L - 0.008, FELPA_S, { tone: (_y, i) => ({ l: [0.8, 1.05, 1.15][i], f: 0.018 }), folds: 12, seg: 24, ...st1 })));
+      d.body.add(k.geo(sheet((u, v) => on((u - 0.5) * 2 * tw * (0.6 - v * 0.2), Y(0.0) + v * 0.1, L + 0.008), 6, 3, 0.012, FELPA, (_u, v) => 0.78 + v * 0.3)));
+      d.body.add(...stemma(k, (x, y) => on(x, y, L)[2], Y(0.245), tw * 0.36, 0.006));
+      d.body.add(...lacci(k, (x, y, l) => on(x, y, L + l), tw * 0.2, Y(0.41), Y(0.33), 0.007, 0.012));
+      d.body.add(...cappuccioGiuFelpa(k, [[0.02, Y(0.4), 0.17], [tw * 0.42, Y(0.43), 0.14], [tw * 0.7, Y(0.47), 0.03], [tw * 0.62, Y(0.5), -0.1], [0, Y(0.505), -0.17]], 0.036, { y: Y(0.46), z: -0.19, w: tw * 0.6 }));
+    } else if (soft(arm)) {
       // giubba o manto: lembi incrociati, orlo che scende sui fianchi, fascia e mantella sulla schiena
       d.body.add(k.geo(wrap(P, [Y(-0.1), Y(-0.04), Y(0.04), Y(0.13), Y(0.28), Y(0.39), Y(0.44)], L, arm.color, { tone: (_y, i) => ({ l: [0.6, 0.72, 0.84, 0.92, 1.06, 1.16, 1.2][i], f: i < 2 ? 0.03 : 0 }), folds: 7, seg: 16 }), m));
       const st = (x0: number, y0: number, x1: number, y1: number, w: number, c: string, l: number, mm: MatOpt) => d.body.add(k.geo(sheet((u, v) => { const n = Math.hypot(x1 - x0, y1 - y0); const nx = (y1 - y0) / n, ny = -(x1 - x0) / n, o = (u - 0.5) * w; return on(x0 + (x1 - x0) * v + nx * o, y0 + (y1 - y0) * v + ny * o, l); }, 1, 6, 0.012, c), mm));
@@ -1799,6 +1810,11 @@ function dressGear(k: Kit, worn: Map<string, GearDef>, d: GearCtx) {
       d.body.add(at(k.mesh(new THREE.OctahedronGeometry(0.038), arm.trim, { emissive: arm.trim, ei: rare(arm) ? 1.5 : 0.35 }), ...g));
     }
     for (const [a, side] of [[d.armL, -1], [d.armR, 1]] as const) {
+      if (felpa) {
+        // maniche morbide coi polsini
+        a.add(k.loft([{ p: [0, 0.06, 0], w: 0.084, d: 0.098, l: 1.15 }, { p: [side * 0.012, 0, 0], w: 0.108, d: 0.116, l: 1.08 }, { p: [side * 0.012, -0.12, 0], w: 0.1, d: 0.106 }, { p: [side * 0.01, -0.19, 0], w: 0.104, d: 0.11, l: 1.12 }, { p: [side * 0.01, -0.215, 0], w: 0.092, d: 0.098, l: 0.78 }, { p: [side * 0.01, -0.262, 0], w: 0.092, d: 0.096 }], FELPA, undefined, { seg: 10, a: 0.01, b: 0.001 }), k.loft([{ p: [side * 0.01, -0.258, 0], w: 0.082 }, { p: [side * 0.01, -0.292, 0], w: 0.08, l: 1.2 }], FELPA_S, undefined, { seg: 10, a: 0.001, b: 0.001 }));
+        continue;
+      }
       const p = new THREE.Group();
       at(p, side * 0.014, 0.008, 0, 0, 0, -side * 0.34);
       p.add(k.loft([{ p: [0, -0.07, 0], w: 0.126, d: 0.134, l: 0.75 }, { p: [0, -0.02, 0], w: 0.138, d: 0.146 }, { p: [0, 0.04, 0], w: 0.116, d: 0.124, l: 1.15 }, { p: [0, 0.082, 0], w: 0.066, d: 0.074, l: 1.3 }], arm.color, m, { seg: 9, a: 0.001, b: 0.02 }));

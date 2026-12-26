@@ -22,7 +22,8 @@ export function dimora(id: string): string {
 export function homesOf(id: string): RegionId[] {
   const lair = LAIRS[id];
   if (lair) return [lair.region];
-  // Barrù cammina avanti e indietro fra queste regioni (mai nel villaggio)
+  // i giganti erranti camminano avanti e indietro fra queste regioni (mai nel villaggio)
+  if (id === 'boss-aura') return ['prati'];
   if (id === 'boss-barru') return ['gelo', 'dune', 'selva', 'palude', 'cenere', 'cimitero', 'bosco'];
   if (CAVE_BOSSES[id]) return [CAVE_BOSSES[id]];
   if (sotto(id)) return [];

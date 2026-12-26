@@ -18,7 +18,7 @@ function world(tempo = 0) {
   w.units = w.units.filter((u) => u.team !== 'mostri');
   const clock = { t: tempo };
   w.roamClock = () => clock.t;
-  w.barruBack = () => true;
+  w.erranteBack = () => true;
   return { w, clock };
 }
 const barru = (w: World) => w.units.find((u) => u.defId === BARRU && !u.dead) as Unit | undefined;
@@ -94,7 +94,7 @@ describe('Barrù: nel mondo', () => {
     w.step(1.1);
     expect(barru(w)).toBeFalsy();
     const b = world(500);
-    b.w.barruBack = () => false;
+    b.w.erranteBack = () => false;
     b.w.hero.x = p.x + 60;
     b.w.step(1.1);
     expect(barru(b.w)).toBeFalsy();

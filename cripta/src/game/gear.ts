@@ -49,6 +49,7 @@ export const GEAR: GearDef[] = [
   { id: 'armatura-ossa', name: 'Armatura del re caduto', slot: 'armatura', rarity: 'epica', tier: 0, boss: 'boss-cavaliere', def: 18, hp: 0.12, color: '#6a6a7a', trim: '#b98cff', lore: 'Il cavaliere non l’ha mai tolta. Ora è tua.' },
   { id: 'piastre-cenere', name: 'Piastre di cenere', slot: 'armatura', rarity: 'epica', tier: 8, def: 22, hp: 0.1, atk: 0.05, color: '#3a2a26', trim: '#ff5a1a', lore: 'Forgiate nella lava, ancora tiepide.' },
   { id: 'manto-sabbia', name: 'Manto delle dune', slot: 'armatura', rarity: 'epica', tier: 9, def: 14, spd: 0.08, rate: 0.06, color: '#d8b878', trim: '#8a5a2a', lore: 'Leggero come il vento caldo del sud.' },
+  { id: 'felpa-tramonto', name: 'Felpa del Tramonto', slot: 'armatura', rarity: 'leggendaria', tier: 0, boss: 'boss-aura', def: 20, hp: 0.14, spd: 0.07, crit: 0.04, color: '#5b3aa6', trim: '#ffc52e', lore: 'Taglia gigante, maniche da arrotolare. Tiene caldo come le sette di sera d’agosto.' },
   { id: 'corazza-wyrm', name: 'Corazza del Wyrm', slot: 'armatura', rarity: 'leggendaria', tier: 0, boss: 'boss-wyrm', def: 28, hp: 0.18, color: '#5a86b8', trim: '#dff4ff', lore: 'Ogni scaglia è un pezzo di inverno.' },
   // ── guanti ──
   { id: 'guanti-cuoio', name: 'Guanti di cuoio', slot: 'guanti', rarity: 'comune', tier: 1, def: 2, rate: 0.03, color: '#8a5a3a', trim: '#c8a070', lore: 'Consumati sul palmo a forza di stringere.' },

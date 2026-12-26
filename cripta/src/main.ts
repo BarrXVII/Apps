@@ -307,7 +307,7 @@ import { awaySales, newMarket } from "./game/market";
 import { xpBonus } from "./game/items";
 // --- rivincite dei boss ---
 import { bossAway, bossesAway, bossRankNext, fmtTime, RANK_MAX, rankLabel, rankRoman, recordBossWin } from "./game/rematch";
-import { BARRU, barruAt, barruTrail } from "./game/barru";
+import { ERRANTE_BY_ID, ERRANTI, errante } from "./game/erranti";
 import { newCaravan } from "./game/caravan";
 // --- talenti e compagni ---
 import {
@@ -1540,9 +1540,9 @@ const lairsDown = () => bossesAway(profile);
 const rankOpts = { bossRank: (id: string) => bossRankNext(profile, id) };
 function rematchWorld(w: World) {
   w.bossBack = (id) => !bossAway(profile, id);
-  // Barrù, il gigante errante: dove si trova dipende dal tempo del mondo; torna un giorno dopo la vittoria
+  // i giganti erranti: dove si trovano dipende dal tempo del mondo; tornano un giorno dopo la vittoria
   w.roamClock = () => worldTempo();
-  w.barruBack = () => !bossAway(profile, BARRU);
+  w.erranteBack = (id) => !bossAway(profile, id);
   // la carovana in viaggio (caravan.ts): la muove chi ospita, l'amico la riceve nello stato
   if (w.open) w.car = w.carSim = newCaravan(MAP, worldTempo());
   return w;
@@ -2760,11 +2760,12 @@ function drawMarkers(
   for (const [id, l] of Object.entries(LAIRS))
     if (!bossAway(profile, id))
       dot(l.x + 0.5, l.y + 0.5, full ? 3 : 3, "#ff3030");
-  // Barrù in cammino: un punto color nebbia dove si trova ora
-  if (!bossAway(profile, BARRU)) {
-    const b = barruAt(MAP, worldTempo());
+  // i giganti in cammino: un punto del loro colore dove si trovano ora
+  for (const e of ERRANTI) {
+    if (bossAway(profile, e.id)) continue;
+    const b = e.at(MAP, worldTempo());
     dot(b.x, b.z, 4, "#0a0c10");
-    dot(b.x, b.z, 3, "#cfd8e3");
+    dot(b.x, b.z, 3, e.colore);
   }
   for (const c of paese().covi()) dot(c.x, c.y, 3, "#ffb03a");
   // la carovana in viaggio: un quadratino color legno
@@ -3037,10 +3038,11 @@ function segniMondo(): Segno[] {
     add({ id, cat: "boss", x, z, nome: nome.split(",")[0], intero: nome, tipo: "Boss", info: rk ? `rivincita ${rankRoman(rk)}` : undefined, colore: "#e23a34", icona: "teschio", forma: "tondo", rango: 4, nomeDa: 1.5, ...extra });
   };
   for (const [id, l] of Object.entries(LAIRS)) if (!bossAway(profile, id)) boss(id, l.x + 0.5, l.y + 0.5);
-  if (!bossAway(profile, BARRU)) {
-    const trail = barruTrail(MAP, worldTempo(), 7, 7);
+  for (const e of ERRANTI) {
+    if (bossAway(profile, e.id)) continue;
+    const trail = e.trail(MAP, worldTempo(), 7, 7);
     const l = trail[trail.length - 1];
-    boss(BARRU, l.x, l.z, { nome: "Barrù", tipo: "Boss errante", info: "le orme portano a lui", colore: "#7a88a8", rango: 3.5 });
+    boss(e.id, l.x, l.z, { nome: e.nome.split(",")[0], tipo: "Boss errante", info: "le orme portano a lui", colore: e.segno, rango: 3.5 });
   }
   for (const c of paese().covi()) add({ id: `t-${c.t.name}`, cat: "boss", x: c.x, z: c.y, nome: c.t.name.split(" ")[0], intero: c.t.name, tipo: "Ricercato", info: "taglia di oggi", colore: "#ff9a2a", icona: "bersaglio", forma: "tondo", rango: 5, nomeDa: 1.8 });
   for (const b of MAP.buildings) {
@@ -3114,7 +3116,7 @@ function apriMappa(from?: string) {
       const h = outHero();
       return { x: h.x, z: h.z, face: h.face };
     },
-    orme: () => (bossAway(profile, BARRU) ? [] : barruTrail(MAP, worldTempo(), 7, 7)),
+    orme: () => ERRANTI.filter((e) => !bossAway(profile, e.id)).flatMap((e) => e.trail(MAP, worldTempo(), 7, 7)),
     notte: isNight,
     invito: !puo ? undefined : profile.pietre.length > 1 ? "Per viaggiare tocca un avamposto acceso" : "Attiva le pietre degli avamposti per viaggiare",
     viaggia: puo
@@ -5292,7 +5294,7 @@ function bossWin(e: Extract<GameEvent, { k: "uccisione" }>) {
   if (r.newBest && r.best) toast(`Nuovo record contro ${name}: ${fmtTime(r.best)}`, 4, "#ffd166");
   else if (next > rank)
     // Barrù: l'avviso arriva mentre crolla, prima del suo berretto (che si apre a caduta finita)
-    setTimeout(() => toast(e.defId === ARES ? `${name} tornerà più forte: ${rankLabel(next)}` : `Fra un giorno ${name} tornerà più forte: ${rankLabel(next)}`, 4.5, "#ff8a80"), e.defId === BARRU ? 900 : 4200);
+    setTimeout(() => toast(e.defId === ARES ? `${name} tornerà più forte: ${rankLabel(next)}` : `Fra un giorno ${name} tornerà più forte: ${rankLabel(next)}`, 4.5, "#ff8a80"), errante(e.defId) ? 900 : 4200);
 }
 
 /** Barrù si fa sentire: passi da lontano, il richiamo, l'entrata e la caduta (suoni e scritte, anche per l'amico). */
@@ -5301,18 +5303,19 @@ function giantNews(e: Extract<GameEvent, { k: "gigante" }>) {
   const d = Math.hypot(e.x - world.hero.x, e.z - world.hero.z);
   if (e.what === "passo") playGiant("passo", 1 - d / 48);
   else if (e.what === "richiamo") {
-    playGiant("richiamo");
-    hud.flash("Un richiamo nella nebbia: Barrù è vicino!", "bad");
+    playGiant(e.chi === "boss-aura" ? "rimbalzo" : "richiamo");
+    hud.flash(ERRANTE_BY_ID[e.chi]?.richiamo ?? "", "bad");
     if (settings.vibrate) navigator.vibrate?.([60, 80, 60]);
   } else if (e.what === "entrata") {
     playGiant("entrata");
-    if (d < 40 && annota(profile, "barru-visto", [], diaryNow())) diaryWritten();
+    if (d < 40 && annota(profile, ERRANTE_BY_ID[e.chi]?.diario ?? "barru-visto", [], diaryNow())) diaryWritten();
     hitStop = Math.max(hitStop, 0.12);
     if (settings.vibrate) navigator.vibrate?.([80, 40, 120]);
   } else if (e.what === "fase") {
     playGiant("fase");
     hitStop = Math.max(hitStop, 0.1);
   } else if (e.what === "pestone") playGiant("pestone");
+  else if (e.what === "palla") for (const [, , t] of e.pts ?? []) setTimeout(() => playGiant("palla", 1 - d / 40), t * 1000);
   else if (e.what === "caduta") {
     playGiant("caduta");
     if (settings.vibrate) navigator.vibrate?.([60, 60, 60, 60, 200]);
@@ -5466,7 +5469,8 @@ function handleEvents(events: GameEvent[]) {
     else if (e.k === "entrata") {
       story.entrata(e);
       if (settings.vibrate) navigator.vibrate?.([80, 40, 120]);
-      if (world.units.find((u) => u.id === e.id)?.defId === BARRU && annota(profile, "barru-visto", [], diaryNow())) diaryWritten();
+      const g = ERRANTE_BY_ID[world.units.find((u) => u.id === e.id)?.defId ?? ""];
+      if (g && annota(profile, g.diario, [], diaryNow())) diaryWritten();
     } else if (e.k === "gigante") giantNews(e);
     else if (e.k === "carovana") caravanNews(e);
     else if (e.k === "barca") isole().onEvent(e);
@@ -5511,8 +5515,8 @@ function handleEvents(events: GameEvent[]) {
         }
         hud.flash(`${ENEMY_BY_ID[e.defId].name} sconfitto!`, "ult");
         play("vittoria");
-        // Barrù crolla piano (5 secondi): il suo premio si apre quando è a terra
-        const late = e.defId === BARRU ? 4600 : 0;
+        // i giganti crollano piano (5 secondi): il suo premio si apre quando è a terra
+        const late = errante(e.defId) ? 4600 : 0;
         const bw = bossWeapon(e.defId);
         if (bw) setTimeout(() => grantWeapon(bw), 1200 + late);
         const bg = bossGear(e.defId);

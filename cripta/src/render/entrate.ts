@@ -58,6 +58,7 @@ export const COPIONI: Record<string, Copione> = {
   'boss-ares': { mossa: 'torce', buio: 0.93, colpo: 'fuoco', luce: '#ff8a2a', chiaro: '#ffe0a0', lastra: '#5a4438', suoni: [[0.6, 'fuoco'], [0.82, 'fuoco'], [1.04, 'fuoco'], [1.26, 'fuoco'], [2, 'tonfo']] },
   'boss-custode': { mossa: 'ferro', buio: 0.5, colpo: 'acciaio', luce: '#7fe6ff', chiaro: '#eaffff', lastra: '#8a6a3a', segno: 'ruota', fascia: { tema: 'ottone', testo: 'ALLARME' }, suoni: [[0.4, 'ingranaggio'], [0.8, 'campana'], [1.5, 'ingranaggio'], [2, 'martello']] },
   'boss-barru': { mossa: 'nebbia', buio: 0.55, colpo: 'vento', luce: '#cfd8e3', chiaro: '#ffffff', lastra: '#5c6068', suoni: [[0.9, 'tonfo'], [1.45, 'tonfo'], [2, 'tonfo']] },
+  'boss-aura': { mossa: 'nebbia', buio: 0.6, colpo: 'sacro', luce: '#ffc52e', chiaro: '#fff0b8', lastra: '#5a4a78', suoni: [[0.6, 'tonfo'], [1.1, 'tonfo'], [1.5, 'tonfo'], [2, 'esplosione']] },
   'boss-vigilio': { mossa: 'rune', buio: 0.8, colpo: 'spettro', luce: '#4dffc0', chiaro: '#e6fff6', lastra: '#3f4a55', segno: 'rune', pilastro: true, suoni: [[0.3, 'runa'], [0.9, 'runa'], [1.6, 'portale'], [2, 'altare']] },
 };
 
@@ -542,7 +543,7 @@ export class Entrate {
     const poco = this.hooks.lowFx();
 
     // camera: si avvicina, all'arrivo la botta la allarga, col ruggito stringe
-    const grande = o.def === 'boss-barru' ? 1.35 : c.largo ? c.largo : Math.min(1.35, Math.max(1, o.h / 2.75));
+    const grande = o.def === 'boss-barru' || o.def === 'boss-aura' ? 1.35 : c.largo ? c.largo : Math.min(1.35, Math.max(1, o.h / 2.75));
     const vicino = 1 - 0.24 * easeInOutSine(tra(T, 0, 0.7));
     const ruggito = easeOutCubic(tra(T, RUGGITO, RUGGITO + 0.35)) * (1 - easeInOutSine(tra(T, 4.05, FINE)));
     const torna = easeInOutSine(tra(T, 4.05, FINE));
@@ -580,7 +581,7 @@ export class Entrate {
 
     // il ruggito
     this.una('ruggito', T, RUGGITO, () => {
-      this.hooks.suono(o.def === 'boss-barru' ? 'barru' : 'ruggito');
+      this.hooks.suono(o.def === 'boss-barru' || o.def === 'boss-aura' ? 'barru' : 'ruggito');
       this.hooks.shake(o.calm ? 0.2 : 0.6);
     });
     this.onde(o, T, cam, poco);
