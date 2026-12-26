@@ -1,0 +1,6 @@
+import type * as T from 'three';
+import type { Cosa } from './dati';
+import { Fig } from './forme';
+/** Un fagottino di stoffa legato, tinto come quello che contiene. */
+const TINTA: Partial<Record<Cosa, [number, number]>> = { ambra: [0xffa320, 0xffd27a], stoffa: [0xc9b88f, 0x8f3a26], nastro: [0x9aa3a4, 0x33363a], chiodi: [0x7d8a90, 0x45484c], lattina: [0xb3271f, 0xc9cdca], acqua: [0x4fa3c4, 0xe9eff1], benda: [0xe9e0c8, 0xb3271f], razione: [0x6d7b4a, 0xc9b88f], secca: [0x8a3f2a, 0x5a2a1c], corda: [0xb59d74, 0x9b8253], rottame: [0x8a939a, 0x96583a], freccia: [0x9b6f43, 0xe8e2d2], osso: [0xe0d6bd, 0xb59d74], pelle: [0x8a5a35, 0x6b4128], bacche: [0xa8202c, 0x4d7f38], fibra: [0x5d8f3c, 0x4d7f38], batteria: [0x2f8a86, 0xc9cdca], antenna: [0xc9cdca, 0xb3271f], valvola: [0xffb040, 0x8a939a] }, fag = new Map<Cosa, T.BufferGeometry>();
+export const fagotto = (c: Cosa) => { if (!fag.has(c)) { const [a, b] = TINTA[c] ?? [0xc9b88f, 0x8a6a45], f = new Fig(c.length * 7, 0.16); f.massa(0, 0, 0, 0.11, 0.085, 0.09, a, 0.14, 1, 0.3); f.canna([[-0.1, 0.02, 0], [0, 0.088, 0.01], [0.1, 0.02, 0]], [0.012, 0.014, 0.012], 5, b); f.canna([[0, 0.085, 0], [0.03, 0.13, 0.02], [0.06, 0.12, 0.05]], [0.016, 0.02, 0.004], 5, b); f.canna([[0, 0.085, 0], [-0.03, 0.13, -0.02], [-0.065, 0.115, -0.04]], [0.016, 0.02, 0.004], 5, b); fag.set(c, f.geo()); } return fag.get(c)!; };

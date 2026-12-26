@@ -3,6 +3,7 @@ import * as T from 'three';
 import { cosa } from './modelli';
 import { piatto } from './scena';
 import { Fig, tronco } from './forme';
+import { dentona } from './fabbrica';
 import type { Attrezzo } from './dati';
 type Posa = [number, number, number, number, number, number]; type Chiave = [number, Posa];
 const Z: Posa = [0, 0, 0, 0, 0, 0];
@@ -14,6 +15,7 @@ const GESTI: Record<string, { d: number; urto: number; k: Chiave[] }> = {
   torcia: { d: 0.6, urto: 0.42, k: [[0, Z], [0.26, [0.12, 0.12, 0.06, 0.4, -0.5, -0.5]], [0.42, [-0.24, 0.02, -0.16, -0.7, 0.4, 0.6]], [1, Z]] },
   arco: { d: 0.4, urto: 0.05, k: [[0, Z], [0.1, [0, 0.02, 0.06, 0.05, 0, 0]], [1, Z]] },
   progetto: { d: 0.5, urto: 0.3, k: [[0, Z], [0.3, [0, -0.04, -0.12, -0.15, 0, 0]], [1, Z]] },
+  mostra: { d: 2.3, urto: 0.34, k: [[0, [0.02, -0.28, 0.1, 0.5, 0.2, 0.3]], [0.2, [-0.2, 0.17, 0, 0.12, 1.15, 0.12]], [0.36, [-0.21, 0.18, -0.01, 0.05, 1.5, 0]], [0.6, [-0.2, 0.17, 0, -0.12, 0.55, -0.12]], [0.72, [0, 0.2, 0.08, 0.7, -0.2, -0.4]], [0.82, [-0.16, 0, -0.16, -0.6, 0.35, 0.4]], [1, Z]] },
   prendi: { d: 0.42, urto: 0.4, k: [[0, Z], [0.45, [-0.08, 0.02, -0.26, -0.35, 0.2, 0]], [1, Z]] },
 };
 const lis = (x: number) => x * x * (3 - 2 * x);
@@ -28,7 +30,7 @@ export class Mani {
     this.dx.add(this.pdx, M(manica(1))); this.pdx.add(M(mano('manoR'))); this.sx.add(this.psx, M(manica(-1))); this.psx.add(M(mano('manoL')));
     const A = (n: Attrezzo, g: T.BufferGeometry, a = this.pdx) => { const mt = piatto(), m = M(g, mt), c = new T.Group(); c.add(m); c.visible = false; a.add(c); this.attr.set(n, c); this.lame.push(mt); };
     const ci = Math.cos(-0.26), si = Math.sin(-0.26);
-    A('ascia', mappa(cosa('ascia'), (x, y, z) => [(y - 0.05) * 0.84, (0.2 - z) * 0.84, -(x + 0.066) * 0.84])); A('mazza', mappa(cosa('martello'), (x, y, z) => [x, y - 0.09, z - 0.034]));
+    A('ascia', dentona().geo().scale(0.74, 0.74, 0.74)); A('mazza', mappa(cosa('martello'), (x, y, z) => [x, y - 0.09, z - 0.034]));
     A('lancia', mappa(cosa('lancia'), (x, y, z) => { const d = y * 0.574 - z * 0.819, e = y * 0.819 + z * 0.574 - 0.51, t = d + 0.709 - 0.95; return [x - 0.004, t * si + e * ci, -t * ci + e * si]; }));
     A('torcia', mappa(cosa('torcia'), (x, y, z) => [x + 0.012, y - 0.3, z - 0.021])); this.fiamma.position.set(0, 0.35, -0.02); this.attr.get('torcia')!.add(this.fiamma);
     A('arco', mappa(cosa('arco'), (x, y, z) => [y - 0.02, z - 0.04, x + 0.08], (_, l) => l < 0.9), this.psx); const f = new Fig(2, 0.1); f.asta([0, 0, 0], [0, 0, -0.78], 0.006, 0.006, 4, 0x9b6f43); f.asta([0, 0, -0.78], [0, 0, -0.84], 0.016, 0.001, 4, 0x6d7274); for (const x of [-1, 1]) f.quad([0, 0, -0.02], [x * 0.03, 0, 0.01], [x * 0.03, 0, -0.1], [0, 0, -0.14], 0xe8e2d2); this.freccia = M(f.geo(), piatto({ side: T.DoubleSide })); this.g.add(this.freccia); const co = new Fig(3, 0).asta([0, 0, 0], [0, 0, 1], 0.0014, 0.0014, 3, 0xd8d0bc).geo(); for (let i = 0; i < 2; i++) { const q = M(co); this.corde.push(q); this.g.add(q); }
@@ -41,13 +43,21 @@ export class Mani {
   fai(n: string, colpo: () => void) { this.gesto = n; this.t = 0; this.fatto = false; this.colpo = colpo; }
   /** Fermo-immagine e contraccolpo quando la lama trova qualcosa. */
   morde(s = 0.07) { this.fermo = s; this.rinculo = 1; }
+  /** L'arnese pesante in mano: inclinazione (x) e rollio (z) come un pendolo, da 0 = dritto. */
+  private peso = { p: -1.6, vp: 0, r: 0, vr: 0, w: 1, corre: 0, va: 0, pronto: 0, y: 0, vy: 0, v0: 0, terra: true };
+  /** Fermo pende in basso; al passo dondola; in corsa risale e si inclina verso di te. Quando colpisci torna dritto. */
+  private porta(dt: number, v: number, terra: boolean) {
+    const q = this.peso, d = Math.min(dt, 0.05), usa = this.gesto && this.gesto !== 'prendi'; if (usa) q.pronto = 0.75; else q.pronto -= d; q.w += ((usa || q.pronto > 0 ? 0 : 1) - q.w) * (1 - Math.exp(-d * (usa ? 16 : 3.2))); q.corre += (Math.min(1, Math.max(0, (v - 3.4) / 1.6)) - q.corre) * (1 - Math.exp(-d * 5)); q.va += (Math.min(1, v / 2) - q.va) * (1 - Math.exp(-d * 6));
+    const f = Math.sin(this.on), f2 = Math.cos(this.on * 2), c = q.corre, a = q.va * (1 - c), P = -1.62 * (1 - c) + 0.42 * c + a * (0.2 + f * 0.13) + c * f2 * 0.2 + Math.sin(performance.now() * 0.0013) * 0.025 * (1 - q.va), R = 0.1 * (1 - c) - 0.3 * c + f * (0.07 * a + 0.13 * c), sc = (v - q.v0) * 0.5; q.v0 = v; if (terra && !q.terra) { q.vp -= 5; q.vy -= 0.7; } q.terra = terra;
+    /* molla poco smorzata: il peso arriva in ritardo e oscilla prima di fermarsi */ q.vp += ((P - q.p) * 62 - q.vp * 7.4) * d + sc * 0.6; q.p += q.vp * d; q.vr += ((R + this.sw.x * 5 - q.r) * 55 - q.vr * 6.6) * d; q.r += q.vr * d; q.vy += (-q.y * 90 - q.vy * 11) * d; q.y += q.vy * d; return q;
+  }
   passo(dt: number, s: { v: number; terra: boolean; sx: number; sy: number; tronchi: number; tendi: boolean; frecce: number; velocita: number }) {
     if (this.quale !== this.prossimo) { this.su -= dt * 6; if (this.su <= 0) { this.su = 0; this.quale = this.prossimo; for (const [k, o] of this.attr) o.visible = k === this.quale; } } else this.su = Math.min(1, this.su + dt * 4.2);
     if (this.fermo > 0) this.fermo -= dt; else if (this.gesto) { const g = GESTI[this.gesto]; this.t += (dt / g.d) * s.velocita; if (!this.fatto && this.t >= g.urto) { this.fatto = true; this.colpo(); } if (this.t >= 1) this.gesto = null; }
     this.rinculo *= Math.exp(-dt * 12); this.tesa = s.tendi && this.quale === 'arco' ? Math.min(1, this.tesa + dt * 1.7) : 0; if (s.terra) this.on += s.v * dt * 1.75; const k = Math.min(1, s.v / 5), ox = Math.sin(this.on) * 0.014 * k, oy = -Math.abs(Math.cos(this.on)) * 0.02 * k; this.sw.x += (Math.max(-0.05, Math.min(0.05, s.sx * 0.0011)) - this.sw.x) * Math.min(1, dt * 9); this.sw.y += (Math.max(-0.04, Math.min(0.04, s.sy * 0.0011)) - this.sw.y) * Math.min(1, dt * 9);
     const o = this.gesto ? campione(GESTI[this.gesto].k, this.t, this.o) : (this.o.fill(0) as unknown as Posa), giu = (1 - lis(this.su)) * 0.5, re = Math.sin(performance.now() * 0.0016) * 0.004, a = this.quale, tr = this.rinculo * Math.sin(this.rinculo * 40) * 0.02;
     const te = this.tesa, R: Posa = a === 'lancia' ? [0.32, -0.32, -0.5, 0.4, 0.12, 0] : a === 'arco' ? [0.04 + te * 0.09, -0.2, -0.76 + te * 0.24, 0.05, 0.5, -0.9] : a === 'torcia' ? [0.42, -0.36, -0.62, 0, 0.3, 0] : a === 'progetto' ? [0.3, -0.62, -0.45, 0.4, 0.3, 0] : a ? [0.42, -0.37, -0.6, -0.05, 0.32, 0] : [0.27, -0.34, -0.45, 0.3, 0.28, 0.1], B = 0.35;
-    this.dx.position.set(R[0] + o[0] + ox + tr, R[1] + o[1] + oy - giu + re, R[2] + o[2] + this.rinculo * 0.03); this.dx.rotation.set(R[3] + o[3] * B, R[4] + o[4] * B, R[5] + o[5] * B, 'YXZ'); this.pdx.rotation.set(o[3] * (1 - B) + this.rinculo * 0.12, o[4] * (1 - B), o[5] * (1 - B), 'YXZ');
+    const gr = a === 'ascia' || a === 'mazza' ? this.porta(dt, s.terra ? s.v : 0, s.terra) : null, W = gr ? gr.w : 0, c0 = gr ? gr.corre : 0, fo = Math.sin(this.on); this.dx.position.set(R[0] + o[0] + ox * (1 + W * 1.4) + tr - W * 0.05 * c0, R[1] + o[1] + oy * (1 + W * 1.2) - giu + re + (gr ? gr.y * 0.4 : 0) + W * (0.075 * (1 - c0) + 0.06 * c0), R[2] + o[2] + this.rinculo * 0.03 + W * (0.05 * (1 - c0) + fo * 0.055 * c0)); this.dx.rotation.set(R[3] + o[3] * B, R[4] + o[4] * B, R[5] + o[5] * B, 'YXZ'); this.pdx.rotation.set(o[3] * (1 - B) + this.rinculo * 0.12 + (gr ? (gr.p - 0.26 * (1 - c0)) * W : 0), o[4] * (1 - B), o[5] * (1 - B) + (gr ? gr.r * W : 0), 'YXZ'); if (gr) this.dx.rotation.x += W * (0.42 * (1 - c0) + 0.1 * c0 * fo);
     const L: Posa = a === 'arco' ? [-0.02, -0.2, -0.92, 0.02, -0.3, -0.12] : a === 'progetto' ? [-0.36, -0.31, -0.52, 0.2, 0.12, 0.05] : [-0.27, -0.42, -0.42, 0.3, -0.3, -0.1], sL = a === 'arco' || a === 'progetto' || !a; this.sx.visible = sL && !(s.tronchi && !a); if (sL) { const c = a === 'progetto' ? o : Z; this.sx.position.set(L[0] - ox + c[0], L[1] + oy - giu - re + c[1], L[2] + c[2] + (a === 'arco' ? o[2] * 0.3 : 0)); this.sx.rotation.set(L[3] + c[3], L[4], L[5], 'YXZ'); this.psx.rotation.set(0, a === 'arco' ? 0.3 : 0, 0); }
     // corda e freccia: dalla punta di ogni flettente alla mano che tira
     const ar = a === 'arco', scocca = ar && this.gesto === 'arco'; for (const c of this.corde) c.visible = ar; this.freccia.visible = ar && s.frecce > 0 && !(scocca && this.t < 0.9); if (ar) { this.sx.updateMatrix(); this.psx.updateMatrix(); const m = new T.Matrix4().multiplyMatrices(this.sx.matrix, this.psx.matrix), n = scocca ? new T.Vector3(0, 0, 0.2 + Math.sin(this.t * 60) * 0.02 * (1 - this.t)).applyMatrix4(m) : this.dx.position.clone(); [-0.72, 0.68].forEach((y, i) => { const p = new T.Vector3(0, y, y < 0 ? 0.185 : 0.22).applyMatrix4(m), q = this.corde[i]; q.position.copy(p); q.scale.z = p.distanceTo(n); q.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n.clone().sub(p).normalize()); }); this.freccia.position.copy(n); this.freccia.quaternion.setFromUnitVectors(new T.Vector3(0, 0, -1), new T.Vector3(0.02, 0.045, -0.02).applyMatrix4(m).sub(n).normalize()); }
