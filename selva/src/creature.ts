@@ -92,7 +92,11 @@ export class Creatura {
     if (h.sede) { const q = Math.hypot(h.sede.x - this.x, h.sede.z - this.z); if (q > 0.35) { this.muovi(G, h.sede.x, h.sede.z, S.passo, dt); this.anima('passo', S.vp); if (q < 1) { const k = Math.min(1, dt * 5); this.x += (h.sede.x - this.x) * k; this.z += (h.sede.z - this.z) * k; } } else { this.x = h.sede.x; this.z = h.sede.z; this.vx = this.vz = 0; this.a = ruota(this.a, h.sede.a, 1 - Math.exp(-dt * 6)); this.anima('siede', 0.8); } return; }
     if (d < 6 && !G.morto_) { guarda(); if (this.saluto <= 0 && this.t > 1) { this.saluto = 14; this.t = 0; } this.anima(this.saluto > 12.4 ? 'saluta' : 'fermo'); return; } this.gironzola(dt, G, 6);
   }
+  /** Colpo parato all'ultimo istante: barcolla indietro e per un po' non attacca. */
+  stordisci(t: number, dx: number, dz: number) { this.stordito = t; this.va('carica'); this.vx = dx * 7; this.vz = dz * 7; if (!this.az.has('colpo')) { this.c.rotation.x = 0; this.c.position.set(0, this.S.su ?? 0, 0); } }
+  stordito = 0;
   private nemico(dt: number, G: Gioco, d: number, dx: number, dz: number) {
+    if (this.stordito > 0) { this.stordito -= dt; const f = Math.exp(-dt * 6); this.vx *= f; this.vz *= f; this.x += this.vx * dt; this.z += this.vz * dt; this.anima('fermo', 0.5); this.c.rotation.z = Math.sin(this.stordito * 9) * 0.12 * Math.min(1, this.stordito * 2); if (this.stordito <= 0) this.c.rotation.z = 0; return; }
     const S = this.S, io = G.io, os = this.ostile, vede = !G.morto_ && (!os || d < (io.chino ? 12 : 26) || (G.notte && d < 38) || this.assale), gira = () => (this.a = ruota(this.a, Math.atan2(dx, dz), 1 - Math.exp(-dt * 9)));
     // il fuoco tiene a distanza Pallidi e lupi, le Radici no
     const fu = S.teme ? G.fuocoVicino(this.x, this.z, 4.2) : null; if (fu && this.stato !== 'colpisce' && this.pauraFuoco <= 0 && Math.random() < dt * 1.2) this.pauraFuoco = 1.6;
