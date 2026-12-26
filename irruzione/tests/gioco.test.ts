@@ -3,7 +3,7 @@ import { costruisci } from '../src/geometria';
 import { INGOMBRI, posa } from '../src/ingombri';
 import { PIANTE } from '../src/pianta';
 import { Mondo, Percorsi } from '../src/mondo';
-import { ARMI, PEZZI, SLOT, SOGLIE, colpiPer, livello, monta, MONTAGGIO, type IdArma, type Slot } from '../src/dati';
+import { IDARMI, ARMI, PEZZI, SLOT, SOGLIE, colpiPer, livello, monta, MONTAGGIO, type IdArma, type Slot } from '../src/dati';
 import { TIPI, contoNuovo, genera, giudica, type Tipo } from '../src/missione';
 import { Giocatore } from '../src/giocatore';
 import { giusto } from '../src/gioco';
@@ -13,7 +13,7 @@ const strade = (m: Mondo) => { const r = P.stanze.map((s) => s.r); return new Pe
 describe('armi', () => {
   it('quanti colpi servono e in quanto tempo', () => { for (const id of ['pistola', 'mitra'] as IdArma[]) { const t = colpiPer(ARMI[id], 100, 'testa'), p = colpiPer(ARMI[id], 100, 'petto'); expect(t.colpi).toBe(1); expect(p.colpi).toBeGreaterThanOrEqual(2); expect(p.colpi).toBeLessThanOrEqual(5); expect(p.tempo).toBeLessThan(0.6); } });
   it('la raffica non dipende dai fotogrammi', () => { const D = { ...ARMI.mitra }; for (const fps of [30, 60, 144]) { let n = 0; const io = { arma: {}, occupato: false, alza: 0, morto: false, corre: false, dati: D, prossimo: 0, grilletto: false, spara: () => { n++; return true; } }; for (let k = 1; k <= fps * 10; k++) (Giocatore.prototype as unknown as { fuoco: (this: unknown, p: boolean, t: number) => void }).fuoco.call(io, true, 5 + k / fps); expect(Math.abs(n - D.cadenza * 10)).toBeLessThanOrEqual(1.01); } });
-  it('ogni pezzo cambia davvero qualcosa e ha un prezzo', () => { for (const p of PEZZI) { expect(p.pro.length * p.contro.length).toBeGreaterThan(0); for (const id of (p.per ? [p.per] : ['pistola', 'mitra']) as IdArma[]) { const base = Object.fromEntries(Object.keys(SLOT).map((s) => [s, 'niente'])) as Record<Slot, string>; const d = monta(id, { ...base, [p.slot]: p.id }); expect(Number.isFinite(d.danno * d.rumore * d.lungo * d.peso * d.cadenza)).toBe(true); expect(d.colpi).toBeGreaterThan(0); } } expect(monta('pistola', MONTAGGIO).danno).toBe(ARMI.pistola.danno); });
+  it('ogni pezzo cambia davvero qualcosa e ha un prezzo', () => { for (const p of PEZZI) { expect(p.pro.length * p.contro.length).toBeGreaterThan(0); for (const id of (p.per ?? IDARMI)) { const base = Object.fromEntries(Object.keys(SLOT).map((s) => [s, 'niente'])) as Record<Slot, string>; const d = monta(id, { ...base, [p.slot]: p.id }); expect(Number.isFinite(d.danno * d.rumore * d.lungo * d.peso * d.cadenza)).toBe(true); expect(d.colpi).toBeGreaterThan(0); } } expect(monta('pistola', MONTAGGIO).danno).toBe(ARMI.pistola.danno); });
 });
 describe('colpi e muri', () => {
   const M = casa(), at = P.stanze.find((s) => s.id === 'soggiorno')!.r;
