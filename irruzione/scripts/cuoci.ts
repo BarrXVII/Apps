@@ -7,19 +7,19 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { PIANTE, gradi } from '../src/pianta';
+import { PIANTE, gradi, type IdPianta } from '../src/pianta';
 import { costruisci, trianguliListelli, grigliaSonde, SONDE, LATO, SEMPLICI, type Listello } from '../src/geometria';
 
 const RAD = process.cwd(), CAN = 9, RAGGI = 48;
 type M4 = T.Matrix4;
 async function prepara(id: string) {
-  await MeshoptDecoder.ready; const P = PIANTE[id], G = costruisci(P), io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }), doc = await io.read(`${RAD}/public/m/arredi.glb`);
+  await MeshoptDecoder.ready; const P = PIANTE[id as IdPianta], G = costruisci(P), io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }), doc = await io.read(`${RAD}/public/m/arredi.glb`), doc2 = P.arredi2 ? await io.read(`${RAD}/public/m/arredi2.glb`) : null;
   const reali = (a: import('@gltf-transform/core').Accessor) => { const o = new Float32Array(a.getCount() * 3), e: number[] = []; for (let i = 0; i < a.getCount(); i++) { a.getElement(i, e); o.set(e.slice(0, 3), i * 3); } return o; };
   // elementi: prima i punti della mappa, poi i vertici, poi le sonde
   const nm = LATO * G.altezzaMappa, pos: number[] = new Array(nm * 3).fill(0), nor: number[] = new Array(nm * 3).fill(0), alb: number[] = new Array(nm).fill(0), vale = new Uint8Array(nm);
   const tri: number[] = [], chi: number[] = []; // per ogni triangolo: -1-faccia oppure indice del primo vertice
   const pieno = (x: number, y: number, z: number) => G.scatole.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1), c = new T.Color();
-  const ALB: Record<string, number> = { parquet: 0.3, piastrelle: 0.55, maiolica: 0.7, cemento: 0.4, mattoni: 0.3, soffitto: 0.75, intonaco: 1 };
+  const ALB: Record<string, number> = { parquet: 0.3, piastrelle: 0.55, maiolica: 0.7, cemento: 0.4, mattoni: 0.3, soffitto: 0.75, intonaco: 1, lamiera: 0.45 };
   G.facce.forEach((f, k) => { const [X, Y, w, h] = f.lm, l = f.fin === 'intonaco' ? c.set(f.tinta).getHSL({ h: 0, s: 0, l: 0 }).l * 0.95 : ALB[f.fin];
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = i / (w - 1), b = j / (h - 1), e = (Y + j) * LATO + X + i, a2 = Math.min(Math.max(a, 0.02 / f.lu), 1 - 0.02 / f.lu), b2 = Math.min(Math.max(b, 0.02 / f.lv), 1 - 0.02 / f.lv); const q = [0, 1, 2].map((t) => f.o[t] + f.u[t] * a2 + f.v[t] * b2 + f.n[t] * 0.012); for (let t = 0; t < 3; t++) { pos[e * 3 + t] = q[t]; nor[e * 3 + t] = f.n[t]; } alb[e] = l; vale[e] = pieno(q[0], q[1], q[2]) ? 2 : 1; }
     const v = (a: number, b: number) => [0, 1, 2].map((t) => f.o[t] + f.u[t] * a + f.v[t] * b); tri.push(...v(0, 0), ...v(1, 0), ...v(1, 1), ...v(0, 0), ...v(1, 1), ...v(0, 1)); chi.push(-1 - k, -1 - k); });
@@ -27,14 +27,14 @@ async function prepara(id: string) {
   const pezzo = (nome: string, p: ArrayLike<number>, n: ArrayLike<number>, idx: ArrayLike<number>, m: M4, a: number) => { const base = pos.length / 3, v = new T.Vector3(), N = new T.Matrix3().getNormalMatrix(m); for (let i = 0; i < p.length; i += 3) { v.set(n[i], n[i + 1], n[i + 2]).applyMatrix3(N).normalize(); const nx = v.x, ny = v.y, nz = v.z; v.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m); pos.push(v.x + nx * 0.008, v.y + ny * 0.008, v.z + nz * 0.008); nor.push(nx, ny, nz); alb.push(a); } for (let i = 0; i < idx.length; i += 3) { for (let k = 0; k < 3; k++) { const j = base + idx[i + k]; tri.push(pos[j * 3] - nor[j * 3] * 0.008, pos[j * 3 + 1] - nor[j * 3 + 1] * 0.008, pos[j * 3 + 2] - nor[j * 3 + 2] * 0.008); } chi.push(base + idx[i]); } blocchi.push({ nome, da: base, n: p.length / 3 }); };
   const L = trianguliListelli(G.listelli); pezzo('listelli', L.p, L.n, L.idx, new T.Matrix4(), 0.4);
   P.mobili.forEach((o, i) => { const m = new T.Matrix4().makeRotationY(gradi(o.g ?? 0)).setPosition(o.p[0], o.y ?? 0, o.p[1]); if (SEMPLICI[o.m]) { const l = trianguliListelli(SEMPLICI[o.m].l as Listello[]); pezzo(`${i}`, l.p, l.n, l.idx, m, 0.3); return; }
-    const nodo = doc.getRoot().listNodes().find((n) => n.getName() === o.m); if (!nodo) throw new Error('manca ' + o.m); const mm = m.clone().multiply(new T.Matrix4().fromArray(nodo.getWorldMatrix())); nodo.getMesh()!.listPrimitives().forEach((q, k) => pezzo(`${i}/${k}`, reali(q.getAttribute('POSITION')!), reali(q.getAttribute('NORMAL')!), q.getIndices()!.getArray()!, mm, 0.32)); });
+    const nodo = [doc, ...(doc2 ? [doc2] : [])].flatMap((d) => d.getRoot().listNodes()).find((n) => n.getName() === o.m); if (!nodo) throw new Error('manca ' + o.m); const mm = m.clone().multiply(new T.Matrix4().fromArray(nodo.getWorldMatrix())); nodo.getMesh()!.listPrimitives().forEach((q, k) => pezzo(`${i}/${k}`, reali(q.getAttribute('POSITION')!), reali(q.getAttribute('NORMAL')!), q.getIndices()!.getArray()!, mm, 0.32)); });
   const daSonde = pos.length / 3, g = grigliaSonde(P); for (let y = 0; y < g.ny; y++) for (let z = 0; z < g.nz; z++) for (let x = 0; x < g.nx; x++) for (let d = 0; d < 6; d++) { pos.push(g.x0 + x * SONDE.passo, SONDE.y[y], g.z0 + z * SONDE.passo); const n = [0, 0, 0]; n[d >> 1] = d & 1 ? -1 : 1; nor.push(...n); alb.push(0); }
   return { P, G, nm, pos: new Float32Array(pos), nor: new Float32Array(nor), alb: new Float32Array(alb), vale, tri: new Float32Array(tri), chi: new Int32Array(chi), blocchi, daSonde, g };
 }
 type Dati = Awaited<ReturnType<typeof prepara>>;
 if (!isMainThread) {
   const { id, E0, E, hit, parte, parti } = workerData as { id: string; E0: Float32Array; E: Float32Array; hit: Int32Array; parte: number; parti: number }, D = await prepara(id), geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(D.tri, 3));
-  const perTri = D.chi, bvh = new MeshBVH(geo, { indirect: true, targetLeafSize: 6 } as object), r = new T.Ray(), N = D.pos.length / 3, luci = [...D.P.lampade.map((l) => ({ p: l.p, f: l.forza, c: 0, t: l.tipo })), ...D.P.esterne.map((l) => ({ p: l.p, f: l.forza, c: 8, t: 'plafoniera' }))]; luci.forEach((l, i) => { if (i < 8 && l.c !== 8) l.c = i; });
+  const perTri = D.chi, bvh = new MeshBVH(geo, { indirect: true, targetLeafSize: 6 } as object), r = new T.Ray(), N = D.pos.length / 3, luci = [...D.P.lampade.flatMap((l, i) => [l.p, ...(l.copie ?? [])].map((p) => ({ p, f: l.forza, c: i, t: l.tipo as string }))), ...D.P.esterne.map((l) => ({ p: l.p, f: l.forza, c: 8, t: 'plafoniera' }))];
   let s = 1234 + parte * 77; const caso = () => ((s = (s * 16807) % 2147483647) / 2147483647), v = new T.Vector3(), t1 = new T.Vector3(), t2 = new T.Vector3(), n = new T.Vector3();
   const lavora = (fase: string) => { const A = fase === 'rimbalzo0' ? E0 : E;
     if (fase === 'fine') { for (let e = parte; e < N; e += parti) for (let c = 0; c < CAN; c++) E[e * CAN + c] = E0[e * CAN + c] + E[e * CAN + c]; return; }

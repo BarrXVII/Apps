@@ -56,6 +56,11 @@ const fai = (n) => !solo || solo === n;
 if (fai('persone')) await Promise.all([persona('nathan', { anim: 'cammina' }), persona('manuel'), persona('eric'), persona('carla'), persona('claudia'), persona('sophia', { anim: 'ferma' })]);
 if (fai('armi')) await Promise.all([arma('fpspistola', 'pistola.glb'), arma('fpssmg', 'mitra.glb')]);
 if (fai('armi2')) await Promise.all([arma('fpsak', 'fucile.glb'), arma('fpssaiga', 'pompa.glb'), arma('fpssniper', 'cecchino.glb')]);
+const unisci = async (l, f) => { const d = l[0]; for (const x of l.slice(1)) mergeDocuments(d, x); const [s, ...altre] = d.getRoot().listScenes(); for (const a of altre) { for (const n of a.listChildren()) s.addChild(n); a.dispose(); } await d.transform(unpartition(), dedup(), prune({ keepAttributes: false, keepLeaves: true })); await d.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14 })); await scrivi(d, f); };
+if (fai('arredi2')) await unisci([
+  await arredo('container', 'container', { scala: 0.5, tex: 1024 }), await arredo('scaffale', 'scaffale', { si: /PalletRacking_1/, scala: 0.65, tex: 512 }), await arredo('cassa', 'cassa', { si: /crate_2/, scala: 0.5 }), await arredo('cassa', 'cassa2', { si: /crate_1/, scala: 0.5 }), await arredo('fusto', 'fusto', { si: /Object_4/, scala: 0.58, tri: 0.5 }), await arredo('fusto', 'fusto2', { si: /Object_6/, scala: 0.58, tri: 0.5 }), await arredo('bancale', 'bancale', { si: /Pallet_1/, scala: 0.6 }), await arredo('barriera', 'barriera', { si: /orange/, scala: 0.5 }), await arredo('muletto', 'muletto', { scala: 0.01, tri: 0.6 }),
+  await arredo('cestino', 'cestino', { si: /Outside/, tex: 256 }), await arredo('distributore', 'distributore', { si: /Metal_0|Drink_[1-8]_|Money_Slot_Drink_Buttons_0$/, scala: 0.0254, tieni: (x, y, z) => z < 20, tri: 0.5 }), await arredo('panca', 'panca', { scala: 0.7, tri: 0.5, tex: 256 }), await arredo('tornello', 'tornello', { scala: 0.01, tri: 0.4 }),
+], 'arredi2.glb');
 if (fai('arredi')) {
   const l = [
     await arredo('divano', 'divano', { tex: 1024 }), await arredo('camera', 'letto', { no: /Plane/, tieni: (x, y, z) => x < (z < 0 ? 0.2 : 0.35), tri: 0.6, tex: 1024, scala: 0.82 }), await arredo('camera', 'scrivania', { no: /Plane/, tieni: (x, y, z) => x >= (z < 0 ? 0.2 : 0.35), gira: -0.36, tri: 0.7, tex: 512, scala: 0.88 }),

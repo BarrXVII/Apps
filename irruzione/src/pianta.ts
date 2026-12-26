@@ -1,18 +1,19 @@
 /** Le case, solo dati: muri, porte, finestre, mobili, lampade. Metri; x verso est, z verso sud, y in alto. */
 export type Materia = 'cartongesso' | 'mattone' | 'cemento' | 'legno' | 'stoffa' | 'metallo' | 'ceramica' | 'vetro' | 'carta' | 'carne' | 'terra';
-export type Finitura = 'parquet' | 'piastrelle' | 'intonaco' | 'maiolica' | 'cemento' | 'mattoni' | 'soffitto';
+export type Finitura = 'parquet' | 'piastrelle' | 'intonaco' | 'maiolica' | 'cemento' | 'mattoni' | 'soffitto' | 'lamiera';
 export interface Stanza { id: string; nome: string; r: [number, number, number, number]; pav: Finitura; muro: Finitura; tinta: number; fuori?: boolean; /** quanto rimbomba: secondi di coda */ eco: number; soffitto?: boolean }
 export interface Buco { da: number; a: number; tipo: 'porta' | 'vano' | 'finestra' | 'vetrata'; base?: number; alto?: number; id?: string; blindata?: boolean; /** da che parte apre: 1 verso le coordinate maggiori */ apre?: 1 | -1; cardine?: 0 | 1 }
-export interface Muro { a: [number, number]; b: [number, number]; t: number; m: Materia; buchi?: Buco[]; alto?: number }
+export interface Muro { a: [number, number]; b: [number, number]; t: number; m: Materia; buchi?: Buco[]; alto?: number; /** finitura e tinta proprie, se diverse da quelle della stanza */ fin?: Finitura; tinta?: number }
 export interface Mobile { m: string; p: [number, number]; g?: number; y?: number; mat?: Materia; id?: string; /** ingombro dimezzato o nullo: ci si passa */ libero?: boolean }
-export interface Lampada { id: string; nome: string; p: [number, number, number]; colore: number; forza: number; raggio?: number; tipo: 'plafoniera' | 'sospesa' | 'neon' }
+export interface Lampada { id: string; nome: string; p: [number, number, number]; /** altre lampade sulla stessa linea */ copie?: [number, number, number][]; colore: number; forza: number; raggio?: number; tipo: 'plafoniera' | 'sospesa' | 'neon' }
 export interface Ingresso { id: string; nome: string; nota: string; p: [number, number]; g: number; porta: string }
 export interface Pianta {
-  id: string; nome: string; indirizzo: string; alto: number; stanze: Stanza[]; muri: Muro[]; mobili: Mobile[]; lampade: Lampada[]; esterne: { p: [number, number, number]; forza: number }[]; ingressi: Ingresso[];
+  id: string; nome: string; indirizzo: string; alto: number; /** metri per punto nella mappa delle luci */ passo?: number; /** usa anche gli arredi da esterno e da magazzino */ arredi2?: boolean; /** sottoterra: fuori non c'è il cielo */ buio?: boolean; /** quanti in squadra, quanti in tutti contro tutti, e da dove si parte */ partita: { squadre: number; ffa: number; nota: string; campi: [[number, number, number, number], [number, number, number, number]] }; stanze: Stanza[]; muri: Muro[]; mobili: Mobile[]; lampade: Lampada[]; esterne: { p: [number, number, number]; forza: number }[]; ingressi: Ingresso[];
   /** posti dove può stare qualcuno: x, z, verso in gradi; `copre` = dietro un riparo */
   posti: { p: [number, number]; g: number; st: string; copre?: boolean; seduto?: boolean }[]; crollo?: { r: [number, number, number, number]; y: number }; quadro: [number, number, number];
   tavola?: { p: [number, number]; y: number; posti: [number, number][] }; scarpe?: { p: [number, number]; passo: [number, number] }; bombe: [number, number, number][]; tubi: [number, number, number, number, number, number][];
 }
+import { DEPOSITO, METRO } from './mappe';
 const gradi = (g: number) => (g * Math.PI) / 180;
 export { gradi };
 
@@ -74,9 +75,11 @@ export const APPARTAMENTO: Pianta = {
     { p: [1, 4.95], g: 90, st: 'corridoio' }, { p: [9.6, 4.95], g: -90, st: 'corridoio' }, { p: [13.3, 6.7], g: -90, st: 'ingresso', copre: true }, { p: [11.2, 5.4], g: 90, st: 'ingresso' }, { p: [12.6, 8.2], g: 180, st: 'ripostiglio' },
     { p: [1.8, 8.4], g: 180, st: 'cucina' }, { p: [3.6, 8.9], g: 200, st: 'cucina', copre: true }, { p: [0.9, 6.3], g: 90, st: 'cucina' }, { p: [6.2, 8], g: 180, st: 'soggiorno' }, { p: [7.9, 7.4], g: 90, st: 'soggiorno' }, { p: [8.1, 9.4], g: 0, st: 'soggiorno', copre: true }, { p: [5.2, 8.6], g: 200, st: 'soggiorno' },
   ],
+  partita: { squadre: 3, ffa: 5, nota: 'Stanze strette, si spara da vicino.', campi: [[-2.2, 0, 4.4, 10], [10.4, 0, 17, 10]] },
   crollo: { r: [3.2, 4.26, 9, 5.64], y: 2.4 }, quadro: [13.6, 1.45, 8.7],
   tavola: { p: [9.3, 8.45], y: 0.735, posti: [[-0.5, -0.45], [-0.5, 0.45], [0.5, -0.45], [0.5, 0.45], [0, 0.95], [0, -0.95]] }, scarpe: { p: [12.55, 4.45], passo: [0.36, 0] },
   bombe: [[13.1, 0.12, 9.5], [3.6, 0.1, 3.7], [6.65, 0.1, 3.9], [0.5, 0.12, 8.6], [8.5, 0.12, 9.75], [10.8, 0.12, 0.4]],
   tubi: [[4.52, 0.62, 3.15, 4.52, 0.25, 3.15], [12.3, 2.2, 9.78, 12.3, 0.4, 9.78], [4.52, 0.7, 2.15, 4.52, 0.2, 2.15]],
 };
-export const PIANTE: Record<string, Pianta> = { appartamento: APPARTAMENTO };
+export type IdPianta = 'appartamento' | 'deposito' | 'metro';
+export const PIANTE: Record<IdPianta, Pianta> = { appartamento: APPARTAMENTO, deposito: DEPOSITO, metro: METRO };

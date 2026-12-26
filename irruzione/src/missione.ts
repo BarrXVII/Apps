@@ -1,5 +1,6 @@
 /** Ogni partita si costruisce da un numero: stessi numeri, stessa partita. Chi c'è, dove, luci, porte, indizi. */
 import type { Pianta } from './pianta';
+import type { IdArma } from './dati';
 export type Tipo = 'arresto' | 'ostaggi' | 'bomba' | 'scorta' | 'difesa' | 'fuga';
 export const TIPI: Record<Tipo, { nome: string; breve: string; testo: string; livello: number }> = {
   arresto: { nome: 'Arresto', breve: 'Prendi vivo il ricercato', testo: 'Un ricercato si nasconde in casa con i suoi. Lui ci serve vivo.', livello: 1 },
@@ -10,9 +11,9 @@ export const TIPI: Record<Tipo, { nome: string; breve: string; testo: string; li
   fuga: { nome: 'Fuga', breve: 'Esci senz’arma', testo: 'Ti hanno preso l’arma e chiuso in una stanza. Esci di qui. Un’arma puoi sempre rubarla.', livello: 3 },
 };
 export const dado = (seme: number) => { let s = (seme * 2654435761) >>> 0 || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
-export interface Cattivo { id: number; nome: string; posto: number; modello: 'nathan' | 'manuel' | 'eric'; tinta: number; cappuccio: boolean; arma: 'pistola' | 'mitra' | null; coraggio: number; mira: number; giubbotto: boolean; finto: boolean; ricercato: boolean; ronda: number[]; ondata: number; tono: number }
+export interface Cattivo { id: number; nome: string; posto: number; modello: 'nathan' | 'manuel' | 'eric'; tinta: number; cappuccio: boolean; arma: IdArma | null; coraggio: number; mira: number; giubbotto: boolean; finto: boolean; ricercato: boolean; ronda: number[]; ondata: number; tono: number }
 export interface Innocente { id: number; nome: string; posto: number; modello: 'carla' | 'claudia' | 'sophia'; ruolo: 'ostaggio' | 'testimone' | 'civile'; tono: number }
-export interface Missione { seme: number; tipo: Tipo; livello: number; cattivi: Cattivo[]; innocenti: Innocente[]; spente: string[]; tremola: string | null; porte: Record<string, 'chiusa' | 'chiave' | 'socchiusa' | 'aperta'>; bomba: number; tempoBomba: number; scarpe: number; tavola: number; inizio: string | null; durata: number; esca: number; codice: string; taglio: 0 | 1 | 2 }
+export interface Missione { /** le regole, se è una partita e non una missione */ sfida?: import('./sfida').Sfida; seme: number; tipo: Tipo | 'sfida'; livello: number; cattivi: Cattivo[]; innocenti: Innocente[]; spente: string[]; tremola: string | null; porte: Record<string, 'chiusa' | 'chiave' | 'socchiusa' | 'aperta'>; bomba: number; tempoBomba: number; scarpe: number; tavola: number; inizio: string | null; durata: number; esca: number; codice: string; taglio: 0 | 1 | 2 }
 const NOMI = ['Sandro', 'Mirko', 'Dino', 'Nico', 'Tano', 'Ivan', 'Rocco', 'Saverio', 'Bruno', 'Gerry', 'Lele', 'Omar'], DONNE = ['Marta', 'Elena', 'Giulia', 'Sara', 'Irene', 'Paola'];
 export function genera(P: Pianta, tipo: Tipo, seme: number, livello: number): Missione {
   const r = dado(seme * 31 + tipo.length * 7 + livello), uno = <A>(l: A[]) => l[Math.floor(r() * l.length)], togli = <A>(l: A[]) => l.splice(Math.floor(r() * l.length), 1)[0];

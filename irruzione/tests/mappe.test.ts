@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest';
+import { costruisci, LATO } from '../src/geometria';
+import { INGOMBRI, posa } from '../src/ingombri';
+import { PIANTE, type Pianta } from '../src/pianta';
+import { Mondo, Percorsi } from '../src/mondo';
+const mondo = (P: Pianta) => { const m = new Mondo(costruisci(P).scatole.slice()); for (const o of P.mobili) for (const q of INGOMBRI[o.m] ?? []) m.scatole.push({ ...posa(q, o.p[0], o.y ?? 0, o.p[1], ((o.g ?? 0) * Math.PI) / 180), m: q[6] ?? o.mat ?? 'legno', di: o }); return m; };
+describe.each(Object.values(PIANTE))('mappa $id', (P) => {
+  const M = mondo(P), r = P.stanze.map((s) => s.r), W = new Percorsi(M, Math.min(...r.map((q) => q[0])), Math.min(...r.map((q) => q[1])), Math.max(...r.map((q) => q[2])), Math.max(...r.map((q) => q[3])), (x, z) => P.stanze.some((s) => x > s.r[0] && x < s.r[2] && z > s.r[1] && z < s.r[3]));
+  const alto = (m: { y0: number; y1: number }) => m.y1 > 0.3 && m.y0 < 1.7;
+  it('ogni posto è libero e collegato agli altri', () => { const no: string[] = []; const a = P.posti[0]; for (const q of P.posti) { const s = P.stanze.find((x) => q.p[0] > x.r[0] && q.p[0] < x.r[2] && q.p[1] > x.r[1] && q.p[1] < x.r[3]); if (s?.id !== q.st) no.push(`${q.p} sta in ${s?.id}, non in ${q.st}`); for (const b of M.scatole) if (alto(b)) { const d = Math.hypot(q.p[0] - Math.max(b.x0, Math.min(b.x1, q.p[0])), q.p[1] - Math.max(b.z0, Math.min(b.z1, q.p[1]))); if (d < 0.22) no.push(`${q.p} tocca ${(b.di as { m?: string })?.m ?? 'muro'} (${d.toFixed(2)})`); } if (!W.trova(a.p[0], a.p[1], q.p[0], q.p[1])) no.push(`${q.p} non si raggiunge`); } expect(no).toEqual([]); });
+  it('i mobili stanno dentro e non si compenetrano', () => { if (P.id === 'appartamento') return; const no: string[] = []; const l = M.scatole.filter((b) => (b.di as { m?: string })?.m), muri = M.scatole.filter((b) => b.muro); const tocca = (a: typeof l[0], b: typeof l[0], e = 0.03) => a.x0 < b.x1 - e && a.x1 > b.x0 + e && a.y0 < b.y1 - e && a.y1 > b.y0 + e && a.z0 < b.z1 - e && a.z1 > b.z0 + e; l.forEach((a, i) => { const n = (a.di as { m: string; p: number[] }); for (const b of muri) if (tocca(a, b)) no.push(`${n.m} ${n.p} nel muro`); for (const b of l.slice(i + 1)) if (b.di !== a.di && tocca(a, b)) no.push(`${n.m} ${n.p} dentro ${(b.di as { m: string; p: number[] }).m} ${(b.di as { p: number[] }).p}`); }); expect([...new Set(no)]).toEqual([]); });
+  it('la mappa delle luci resta piccola', () => { const G = costruisci(P); expect(G.altezzaMappa).toBeLessThan(2048); expect(P.lampade.length).toBeLessThanOrEqual(8); for (const f of G.facce) expect(f.lm[2]).toBeLessThanOrEqual(LATO); });
+});
