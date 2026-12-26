@@ -1,5 +1,5 @@
 # Compila le app e le pubblica insieme su GitHub Pages a ogni push su master che le tocca.
-# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/, Avamposto in /avamposto/, Barrù in /barru/, Furia in /furia/, Botte di Notte in /botte/, Irruzione in /irruzione/ e Sigillo in /sigillo/.
+# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/, Avamposto in /avamposto/, Barrù in /barru/, Furia in /furia/, Botte di Notte in /botte/, Irruzione in /irruzione/, Sigillo in /sigillo/ e Selva in /selva/.
 # Una volta: Settings → Pages → Source: "GitHub Actions".
 # Indirizzo: https://barrxvii.github.io/Apps/ (prima era https://barrxvii.github.io/eattheblocks/).
 name: App su GitHub Pages
@@ -7,7 +7,7 @@ name: App su GitHub Pages
 on:
   push:
     branches: [master]
-    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', 'barru/**', 'furia/**', 'botte/**', 'irruzione/**', 'sigillo/**', '.github/workflows/pages.yml']
+    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', 'barru/**', 'furia/**', 'botte/**', 'irruzione/**', 'sigillo/**', 'selva/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -40,6 +40,7 @@ jobs:
             botte/package-lock.json
             irruzione/package-lock.json
             sigillo/package-lock.json
+            selva/package-lock.json
       - name: Luna
         working-directory: luna
         run: npm ci && npm test && npm run build
@@ -73,6 +74,9 @@ jobs:
       - name: Sigillo
         working-directory: sigillo
         run: ./prepara.sh
+      - name: Selva
+        working-directory: selva
+        run: npm ci && npm test && npm run build
       - name: Unisci le app in un solo sito
         run: |
           mkdir -p site
@@ -95,6 +99,8 @@ jobs:
           cp -r botte/dist/. site/botte/
           mkdir -p site/irruzione
           cp -r irruzione/dist/. site/irruzione/
+          mkdir -p site/selva
+          cp -r selva/dist/. site/selva/
           mkdir -p site/sigillo
           cp -r sigillo/index.html sigillo/manifest.webmanifest sigillo/*.png sigillo/js sigillo/lib site/sigillo/
       - uses: actions/upload-pages-artifact@v3

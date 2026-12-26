@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#16283f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Selva</title>
+    <meta name="claude:search" content="Gioco di sopravvivenza in prima persona in stile low poly: si abbattono alberi, si costruisce una base pezzo per pezzo, si migliora da rami a ferro e si resiste agli assalti notturni. Si gioca col telefono in orizzontale o con mouse e tastiera." />
+<meta name="description" content="Sopravvivenza e costruzione in prima persona: abbatti alberi, alza la base pezzo per pezzo, resisti alla notte.">
+<link rel="icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+</head>
+<body>
+<canvas id="gioco"></canvas>
+<div id="hud" hidden>
+  <div class="area"></div>
+  <div class="mirino"><i></i></div>
+  <div class="sinistra"><ul class="gauge"></ul><div class="fiato via"><i></i></div><p class="spalla" hidden></p><ul class="presi"></ul></div>
+  <div class="alto"><p class="ora"></p><div class="sole"><i></i></div><div class="dove"><svg viewBox="0 0 24 24"><path d="M12 3l7 17-7-4-7 4z"/></svg><p></p></div><div class="grande" hidden></div><div class="note"></div></div>
+  <div class="basso"><div class="cosa"></div><div class="piano"></div><div class="fila"></div></div>
+  <div class="levetta"><i></i></div>
+  <div class="angolo"><button data-tasto="zaino" data-ic="zaino" aria-label="Zaino"></button><button data-tasto="pausa" data-ic="pausa" aria-label="Pausa"></button></div>
+  <div class="scorte"><button data-tasto="mangia" data-ic="fame" aria-label="Mangia" hidden><b></b></button><button data-tasto="cura" data-ic="benda" aria-label="Benda" hidden><b></b></button><button data-tasto="bevi" data-ic="borraccia" aria-label="Bevi" hidden><b></b></button></div>
+  <div class="tasti"><button data-tasto="fuoco" data-ic="colpo" aria-label="Colpisci"></button><button data-tasto="salta" data-ic="salta" aria-label="Salta"></button><button data-tasto="chino" data-ic="chino" aria-label="Accucciati"></button></div>
+</div>
+<div id="schermo" hidden></div>
+<div id="carica"><p>Selva</p><b><i></i></b></div>
+<div id="gira"><svg viewBox="0 0 24 24"><path d="M7 3h10v18H7zM3 9c0-3 1-5 3-6M21 15c0 3-1 5-3 6"/></svg><p>Gira il telefono in orizzontale</p></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { getBounds } from '@gltf-transform/functions'; import { MeshoptDecoder } from 'meshoptimizer';
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
+for (const f of process.argv.slice(2)) { const d = await io.read(f), r = d.getRoot(), b = getBounds(r.listScenes()[0]); console.log('\n## ' + f.split('/').pop(), 'min', b.min.map(x=>+x.toFixed(2)).join(), 'max', b.max.map(x=>+x.toFixed(2)).join(), 'giunti', r.listSkins().map(s=>s.listJoints().length).join());
+ const a = r.listAnimations(); if (a.length) console.log('anim', a.map(x=>x.getName()+':'+Math.max(...x.listSamplers().map(s=>s.getInput().getMax([])[0])).toFixed(1)).join(' | '));
+ for (const n of r.listNodes()) if (n.getMesh()) { const bb = getBounds(n); console.log(' ', n.getName(), '|', n.getMesh().listPrimitives().map(p => (p.getMaterial()?.getName()??'-') + ' ' + ((p.getIndices()??p.getAttribute('POSITION')).getCount()/3|0)+'t').join('; '), '| y', bb.min[1].toFixed(1), bb.max[1].toFixed(1), 'x', bb.min[0].toFixed(1), bb.max[0].toFixed(1), 'z', bb.min[2].toFixed(1), bb.max[2].toFixed(1)); }
+ console.log('  tex', r.listTextures().map(t => (t.getName()||t.getURI()) + ' ' + (t.getSize()??[]).join('x')).join(', ')); }
