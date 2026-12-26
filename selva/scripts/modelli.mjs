@@ -5,6 +5,8 @@ import { dedup, prune, weld, simplify, meshopt, resample, metalRough } from '@gl
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import fs from 'node:fs';
+/** Secondo argomento facoltativo: quali file rifare, separati da virgole. */
+const SOLO = process.argv[3]?.split(',');
 const DA = process.argv[2], A = new URL('../public/m/', import.meta.url).pathname; fs.mkdirSync(A, { recursive: true });
 await MeshoptSimplifier.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
@@ -16,7 +18,7 @@ const nude = (d) => { for (const m of d.getRoot().listMeshes()) for (const p of 
 async function tavola(mat, tinta) {
   const t = mat?.getBaseColorTexture(), f = mat?.getBaseColorFactor() ?? [1, 1, 1, 1], N = 96; let px = null;
   if (t) px = await sharp(Buffer.from(t.getImage())).flatten({ background: '#555' }).resize(N, N, { fit: 'fill' }).removeAlpha().toColourspace('srgb').raw().toBuffer();
-  return (u, v) => { let c = [1, 1, 1]; if (px) { const w = (a) => Math.min(N - 1, Math.floor((a - Math.floor(a)) * N)), i = (w(v) * N + w(u)) * 3; c = [0, 1, 2].map((k) => lin(px[i + k] / 255)); } c = c.map((q, k) => q * f[k]); return tinta ? tinta(c) : c; };
+  return (u, v) => { let c = [1, 1, 1]; if (px) { const w = (a) => Math.min(N - 1, Math.floor((a - Math.floor(a)) * N)), i = (w(v) * N + w(u)) * 3; c = [0, 1, 2].map((k) => lin(px[i + k] / 255)); } c = c.map((q, k) => q * f[k]); return tinta ? tinta(c, mat?.getName() ?? '') : c; };
 }
 /** Da maglia con indici a facce separate, ognuna col suo colore. */
 async function sfaccetta(d, buf, p, tinta) {
@@ -36,13 +38,14 @@ async function oggetto(out, file, nome, o = {}) {
 }
 const metti = (out, buf, nome, P, C) => { const sc = out.getRoot().listScenes()[0] ?? out.createScene(), M = out.getRoot().listMaterials()[0] ?? out.createMaterial('piatto').setRoughnessFactor(0.9).setMetallicFactor(0); const ac = (a) => out.createAccessor().setType('VEC3').setArray(a).setBuffer(buf); sc.addChild(out.createNode(nome).setMesh(out.createMesh(nome).addPrimitive(out.createPrimitive().setMaterial(M).setAttribute('POSITION', ac(new Float32Array(P))).setAttribute('COLOR_0', ac(new Uint16Array(C)).setNormalized(true))))); };
 /** Bestia o nemico: tiene solo le animazioni che servono, con nomi corti. */
-async function bestia(file, anim, facce, tinta, err = 0.05) {
+async function bestia(file, anim, facce, tinta, err = 0.05, esce = file) {
+  if (SOLO && !SOLO.includes(esce)) return;
   const d = await io.read(`${DA}/${file}.glb`), r = d.getRoot(), buf = r.listBuffers()[0];
   for (const a of r.listAnimations()) { const k = Object.keys(anim).find((k) => a.getName().trim() === anim[k]); if (k) a.setName(k); else { for (const x of [...a.listChannels(), ...a.listSamplers()]) x.dispose(); a.dispose(); } }
   nude(d); for (const a of r.listAnimations()) for (const c of a.listChannels()) if (c.getTargetPath() === 'scale') c.dispose();
   await d.transform(metalRough(), resample(), weld()); const tot = r.listMeshes().flatMap((m) => m.listPrimitives()).reduce((a, p) => a + p.getIndices().getCount() / 3, 0); await d.transform(simplify({ simplifier: MeshoptSimplifier, ratio: facce / tot, error: err }));
   const M = d.createMaterial('piatto').setRoughnessFactor(0.9).setMetallicFactor(0); for (const m of r.listMeshes()) for (const p of m.listPrimitives()) { const f = await sfaccetta(d, buf, p, tinta); m.removePrimitive(p); m.addPrimitive(f.setMaterial(M)); p.dispose(); }
-  await d.transform(prune({ keepAttributes: true }), dedup(), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await scrivi(d, file + '.glb');
+  await d.transform(prune({ keepAttributes: true }), dedup(), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await scrivi(d, esce + '.glb');
 }
 /** Le braccia del giocatore: posa a pugno cotta nella maglia. Origine nel centro della presa, +Y lungo il manico, +Z verso il gomito. */
 async function braccia(out) {
@@ -62,7 +65,15 @@ await Promise.all([
   bestia('radice', { fermo: 'idle', passo: 'walk', corsa: 'run', colpo: 'attack', morte: 'death' }, 4200, (c) => { const x = sat(c, 0.8, 2.2); return [x[0] * 0.75 + 0.012, x[1] * 0.95 + 0.012, x[2] * 0.8 + 0.006]; }, 0.08),
   bestia('cervo', { mangia: 'Stand_Eating_01', fermo: 'Stand_Breathing_01', passo: 'Walk', corsa: 'Run', morte: 'Death_Stand_R01' }, 1500, (c) => sat(c, 1.15, 1.5)),
   bestia('lepre', { fermo: 'Armature|Idle', corsa: 'Armature|run', passo: 'Armature|walk' }, 520, () => [0.36, 0.23, 0.13]),
-  (async () => { const d = new Document(), O = (...a) => oggetto(d, ...a); await braccia(d);
+  bestia('orso', { fermo: 'Stand_Breathing_01', mangia: 'Stand_Eating_01', passo: 'Walk', corsa: 'Run', colpo: 'Attack_Run_01_AttackF', morte: 'Death_Stand_R01' }, 1700, (c) => sat(c, 1.1, 1.25)),
+  bestia('volpe', { fermo: 'Fox_Idle', passo: 'Fox_Walk_InPlace', corsa: 'Fox_Run_InPlace', siede: 'Fox_Sit2_Idle' }, 1000, (c) => sat(c, 1.05, 1.2)),
+  bestia('cinghiale', { fermo: 'idle', corsa: 'run', colpo: 'attack1', morte: 'die' }, 1300, (c) => sat(c, 1.1, 1.3)),
+  bestia('lupo', { fermo: 'idle', passo: 'walk' }, 1700, (c, m) => (m === 'Material.001' || c[0] > c[2] * 1.6 ? [0.3, 0.26, 0.21] : c[0] > 0.5 ? c : c.map((x, k) => x * [0.52, 0.55, 0.6][k] + 0.012)), 0.02),
+  ...[['ocra', { Skin: 0x8d5534, Shirt: 0xb04a24, Pants: 0xb39250, Eyes: 0x1a1210, Socks: 0x6b4128, Hair: 0x1b1411 }], ['lago', { Skin: 0xa97850, Shirt: 0x2c6c84, Pants: 0x274356, Eyes: 0x1a1210, Socks: 0x5a4636, Hair: 0x2b211a }]].map(([n, col]) => bestia('uomo', { fermo: 'HumanArmature|Man_Idle', passo: 'HumanArmature|Man_Walk', corsa: 'HumanArmature|Man_Run', colpo: 'HumanArmature|Man_SwordSlash', morte: 'HumanArmature|Man_Death', siede: 'HumanArmature|Man_Sitting', saluta: 'HumanArmature|Man_Clapping' }, 1800, (c, m) => { const k = Object.keys(col).find((q) => m.startsWith(q)); return k ? [16, 8, 0].map((b) => lin(((col[k] >> b) & 255) / 255)) : c; }, 0.01, n)),
+  (async () => { if (SOLO && !SOLO.includes('roba')) return; const d = new Document(), O = (...a) => oggetto(d, ...a), hex = (h) => [16, 8, 0].map((b) => lin(((h >> b) & 255) / 255)), V = { chrome: 0xc9cdca, body: 0x2f8a86, body_2: 0xe9dfc4, rear_light: 0xa52a1c, windos: 0x24343c, rubber: 0x1d1d1f, lites: 0xf4ecc8 };
+    await O('camper', 'camper', { facce: 5200, err: 0.002, tinta: (c, m) => (V[m] ? hex(V[m]) : c) }); await O('zaino', 'zaino', { facce: 620, err: 0.02, tinta: (c) => sat(c, 1.1, 1.5) }); await O('borsone', 'borsone', { facce: 420, err: 0.02, tinta: (c) => { const g = c[0] * 0.4 + 0.3 * c[1] + 0.3 * c[2]; return [0.05 + g * 1.4, 0.09 + g * 1.8, 0.07 + g * 1.5]; } }); await O('valigia', 'valigia', { facce: 460, err: 0.02, tinta: (c) => sat(c, 1.3, 2.1) }); await O('cesta', 'cesta', { facce: 620, err: 0.03, tinta: (c) => sat(c, 1.1, 1.3) });
+    await d.transform(prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await scrivi(d, 'roba.glb'); })(),
+  (async () => { if (SOLO && !SOLO.includes('cose')) return; const d = new Document(), O = (...a) => oggetto(d, ...a); await braccia(d);
     await O('ascia', 'ascia', { scala: 0.034, facce: 260, tinta: (c) => sat(c, 1.1, 1.4) }); await O('martello', 'martello', { scala: 0.0021, facce: 420, tinta: (c) => sat(c, 1.1, 1.5) }); await O('lancia', 'lancia', { scala: 0.122, facce: 240, tinta: (c) => sat(c, 1.1, 1.6) }); await O('arco', 'arco', { scala: 0.105, facce: 420, tinta: (c) => sat(c, 1.2, 1.7) }); await O('torcia', 'torcia', { scala: 0.5, facce: 220, tinta: (c) => sat(c, 1, 1.4) });
     await O('banco', 'banco', { gira: Math.PI / 2, scala: 1.05, facce: 900, no: /Stool/, tinta: (c) => sat(c, 1.1, 1.3) }); await O('cassa', 'cassa', { scala: 0.25, facce: 520, tinta: (c) => sat(c, 1.15, 1.2) }); await O('radio', 'radio', { scala: 0.13, facce: 800, tinta: (c) => sat(c, 1, 1.8) }); await O('sacco', 'sacco', { scala: 1.02, facce: 220, tinta: (c) => sat(c, 1.05, 1) }); await O('totem', 'totem', { scala: 0.0075, facce: 2200, err: 0.03, tinta: (c) => sat(c, 1, 2.4) }); await O('aereo', 'aereo', { scala: 9.2, facce: 2400, err: 0.01 });
     await d.transform(prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await scrivi(d, 'cose.glb'); })()]);

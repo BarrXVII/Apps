@@ -1,6 +1,6 @@
 # Selva
 
-Sopravvivenza e costruzione in prima persona, in stile low poly. Il tuo aereo è caduto su un'isola abitata: si abbattono alberi, si alza una base pezzo per pezzo, si resiste agli assalti notturni e si ripara una radio per chiamare aiuto. C'è anche una modalità pacifica, senza nemici. Si gioca nel browser, col telefono in orizzontale o con mouse e tastiera.
+Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è rotto a metà escursione, su un'isola abitata: si impara a giocare con una breve lezione, si raccoglie la Dentona (un'ascia fatta coi pezzi del camper), si abbattono alberi, si alza una base pezzo per pezzo, si resiste agli assalti notturni e si ripara una radio per chiamare aiuto. Nei villaggi ci sono bottini, una tribù che baratta e una che va convinta; borse e zaini perduti si aprono; prede e trappole danno carne da cuocere sul fuoco. Il quaderno segna ogni creatura incontrata. C'è anche una modalità pacifica, senza nemici. Si gioca nel browser, col telefono in orizzontale o con mouse e tastiera.
 
     npm ci
     npm run dev      # prova in locale
@@ -13,7 +13,9 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il tuo aereo è
 - `src/base.ts`: griglia, stabilità, crolli, urti. Senza grafica. `src/cantiere.ts`: anteprima, aggancio, montaggio, oggetti posati.
 - `src/terreno.ts`: isola, lago, alberi e cose da raccogliere, tutto da un seme. `src/scena.ts`: cielo, luci, bosco, effetti sull'immagine.
 - `src/forme.ts`: alberi, muri e oggetti fatti a mano, un colore per faccia. Nessuna texture.
-- `src/gioco.ts`: la partita. `src/creature.ts`: Pallidi, Radici, cervi, lepri. `src/mani.ts`: braccia e attrezzi.
+- `src/gioco.ts`: la partita. `src/creature.ts`: chi vive sull'isola. `src/ritratti.ts`: i ritratti del quaderno. `src/mani.ts`: braccia e attrezzi.
+- `src/luoghi.ts`: camper, campi, villaggi, borse da aprire. `src/fabbrica.ts`: Dentona, mobili, trappole, capanne, abiti.
+- `src/caduta.ts`: come cade un albero. `src/caccia.ts`: carne, cottura, trappole.
 - `src/suoni.ts`: tutti i suoni, sintetizzati.
 - `scripts/modelli.mjs`: riduce i modelli scaricati in low poly e scrive `public/m/`.
 - `?prova` nell'indirizzo mette a disposizione gli strumenti di collaudo nella console.
@@ -22,6 +24,6 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il tuo aereo è
 
 Modelli 3D da Sketchfab, licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), ridotti in low poly e ricolorati:
 
-jazbattgl (Terror Engine – Decayed, Terror Engine – Medusa) · WildMesh_3D (Realistic Animated Elk) · bluekiwi.dog (Hare animated) · bamenwo05 (FPS Female Arms) · skyjimtw (Stone Axe) · Got2b (Primitive stone axe) · Faust_D_Readfull (Spear) · JeanStroh (Recurve Bow) · bumstrum (Torch stick) · volvor (Wooden Workbench) · Melonpolygons (Medieval Chest) · Batuhan13 (Old transmitter) · jhepic (Sleeping bag) · LostModels2025 (Totem) · INGSOC1984 (Piper PA-28)
+jazbattgl (Terror Engine – Decayed, Terror Engine – Medusa) · WildMesh_3D (Realistic Animated Elk) · bluekiwi.dog (Hare animated) · bamenwo05 (FPS Female Arms) · skyjimtw (Stone Axe) · Got2b (Primitive stone axe) · Faust_D_Readfull (Spear) · JeanStroh (Recurve Bow) · bumstrum (Torch stick) · volvor (Wooden Workbench) · Melonpolygons (Medieval Chest) · Batuhan13 (Old transmitter) · jhepic (Sleeping bag) · LostModels2025 (Totem) · INGSOC1984 (Piper PA-28) · robinmikart (Free Low-poly Vintage Hippy Camper Van) · kobiS21 (Low-poly animated Man) · WildMesh_3D (Realistic Animated Bear) · pxltiger (Fox) · anru97580 (Boar) · victory_ (wolf low poly rigged) · thomaslean (A Backpack For An Adventure) · amineloop (Duffel Bag) · sergeilihandristov (Suitcase) · herda (Basket)
 
 Luce, vento, erba, alberi e acqua: le tecniche sono spiegate nella skill `lowpoly-realistico` (`.agents/skills`), il codice in `src/natura.ts` e `src/scena.ts`.
