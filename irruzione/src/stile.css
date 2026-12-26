@@ -36,3 +36,4 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 @media (orientation: portrait) and (max-width: 700px) { body.tocco::after { content: 'Gira il telefono in orizzontale'; position: fixed; inset: 0; background: #0c0d0d; display: grid; place-items: center; font-size: 24px; z-index: 9; } }
 @media (prefers-reduced-motion: reduce) { .ripresa b { animation: none; } }
 .pianta svg text { paint-order: stroke; stroke: #d9d1bd; stroke-width: 7px; stroke-linejoin: round; }
+.indietro, .armi button { white-space: nowrap; } .armi button { line-height: 1.15; } .armi button small { display: block; font-size: 13px; } @media (max-width: 800px) { .armi button { padding: 7px 10px; } #schermo.officina header { gap: 14px; } }
