@@ -6,8 +6,9 @@ const h2 = (x: number, y: number, s: number) => { let h = Math.imul(x, 374761393
 export const rumore = (x: number, y: number, s = 1) => { const X = Math.floor(x), Y = Math.floor(y), l = (t: number) => t * t * (3 - 2 * t), a = l(x - X), b = l(y - Y); return (h2(X, Y, s) * (1 - a) + h2(X + 1, Y, s) * a) * (1 - b) + (h2(X, Y + 1, s) * (1 - a) + h2(X + 1, Y + 1, s) * a) * b; };
 const frat = (x: number, y: number, s: number, o = 4) => { let r = 0, a = 0.5; for (let i = 0; i < o; i++) { r += rumore(x, y, s + i) * a; a *= 0.5; x *= 2.03; y *= 2.03; } return r; };
 const li = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export interface Luogo { id: 'relitto' | 'campo' | 'villaggio' | 'vetta'; nome: string; x: number; z: number; r: number }
-export const LUOGHI: Luogo[] = [{ id: 'relitto', nome: 'Relitto', x: -58, z: 138, r: 15 }, { id: 'campo', nome: 'Campo abbandonato', x: 138, z: 62, r: 13 }, { id: 'villaggio', nome: 'Cerchio dei Pallidi', x: -128, z: -48, r: 17 }, { id: 'vetta', nome: 'Stazione in vetta', x: 8, z: -142, r: 11 }];
+export interface Luogo { id: 'camper' | 'campo' | 'villaggio' | 'vetta' | 'ocra' | 'lago' | 'borgo' | 'segheria' | 'tana'; nome: string; x: number; z: number; r: number }
+export const LUOGHI: Luogo[] = [{ id: 'camper', nome: 'Camper', x: -58, z: 138, r: 15 }, { id: 'campo', nome: 'Campo abbandonato', x: 138, z: 62, r: 13 }, { id: 'villaggio', nome: 'Cerchio dei Pallidi', x: -128, z: -48, r: 17 }, { id: 'vetta', nome: 'Stazione in vetta', x: 8, z: -142, r: 11 },
+  { id: 'ocra', nome: 'Villaggio dell’Ocra', x: -124, z: 66, r: 19 }, { id: 'lago', nome: 'Villaggio del Lago', x: 14, z: 4, r: 15 }, { id: 'borgo', nome: 'Borgo dei pescatori', x: 172, z: -34, r: 16 }, { id: 'segheria', nome: 'Segheria', x: 74, z: 104, r: 14 }, { id: 'tana', nome: 'Tana dei Pallidi', x: -84, z: -104, r: 13 }];
 function grezza(x: number, z: number) {
   const r = Math.hypot(x, z) / META, o = frat(x * 0.011 + 40, z * 0.011 + 7, 11, 3), costa = 1 - li(0.6, 0.93, r + (o - 0.45) * 0.45);
   let h = -7 + costa * (9 + frat(x * 0.013, z * 0.013, 3) * 14 + frat(x * 0.05, z * 0.05, 23, 2) * 3);
