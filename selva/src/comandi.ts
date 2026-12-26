@@ -1,6 +1,6 @@
 /** Mouse, tastiera e dita: tutto diventa le stesse poche intenzioni. */
-export type Tasto = 'usa' | 'salta' | 'zaino' | 'pausa' | 'mangia' | 'cura' | 'ruota' | 'chino' | 'alto' | 'modo' | 'bevi' | `s${number}`;
-const TASTI: Record<string, Tasto> = { KeyE: 'usa', Space: 'salta', Tab: 'zaino', KeyI: 'zaino', KeyP: 'pausa', Escape: 'pausa', KeyQ: 'mangia', KeyH: 'cura', KeyR: 'ruota', KeyC: 'chino', KeyX: 'modo', KeyG: 'bevi', Digit1: 's0', Digit2: 's1', Digit3: 's2', Digit4: 's3', Digit5: 's4', Digit6: 's5' };
+export type Tasto = 'usa' | 'salta' | 'zaino' | 'pausa' | 'mangia' | 'cura' | 'ruota' | 'chino' | 'alto' | 'modo' | 'bevi' | 'posa' | `s${number}`;
+const TASTI: Record<string, Tasto> = { KeyE: 'usa', Space: 'salta', Tab: 'zaino', KeyI: 'zaino', KeyP: 'pausa', Escape: 'pausa', KeyQ: 'mangia', KeyH: 'cura', KeyR: 'ruota', KeyC: 'chino', KeyX: 'modo', KeyG: 'bevi', KeyF: 'posa', Digit1: 's0', Digit2: 's1', Digit3: 's2', Digit4: 's3', Digit5: 's4', Digit6: 's5' };
 export class Comandi {
   private giu = new Set<string>(); private mx = 0; private my = 0; private sx = 0; private sy = 0; private corsaT = false; private negato = 0; tattile = false; fuoco = false; chino = false; attivo = false; sens = 1; su: (t: Tasto) => void = () => {}; rotella: (k: number) => void = () => {}; persoMouse: () => void = () => {}; premuto: () => void = () => {};
   constructor(private tela: HTMLElement) {
