@@ -49,7 +49,7 @@ let avvisoT = 0;
 function avviso(t: string) { let a = document.querySelector<HTMLElement>('.avviso'); if (!a) { a = document.createElement('div'); a.className = 'avviso'; document.body.append(a); } a.textContent = t; a.classList.add('su'); clearTimeout(avvisoT); avvisoT = window.setTimeout(() => a!.classList.remove('su'), 3400); }
 
 function casa() {
-  demo(); musica('menu');
+  annulla?.(); annulla = null; demo(); musica('menu');
   pagina('casa', `<div class="logo"><h1 data-t="FURIA">FURIA</h1><p>${FIGHTERS.length} lottatori · 8 arene · 3 giganti</p></div>
   <nav><button class="gran" data-a="off" data-s="ok"><b>Gioca offline</b><span>Da solo o in due qui</span></button><button class="gran blu" data-a="on" data-s="ok"><b>Gioca online</b><span>Con un amico, col codice</span></button>
   <div class="riga"><button data-a="crea">Crea</button><button data-a="sfide">Sfide</button><button data-a="aiuto">Comandi</button><button data-a="opz">Opzioni</button></div></nav>`,
@@ -347,23 +347,31 @@ let pronto = false, lui: Io | null = null, reg: Regole | null = null, partita = 
 const io = (): Io => ({ ch: chiDi(miei[0]) ?? { id: 'kael', sk: 0 }, due: chiDi(miei[1]), p: pronto, id: sal.mio, nome: sal.nome });
 const amico = () => (lui?.nome || 'Il tuo amico');
 function lascia() { annulla?.(); annulla = null; if (link) { const l = link; link = null; l.onClose = l.onMsg = l.onWobble = () => {}; l.close(); } lui = null; inLotta = false; document.querySelector('.rete')?.remove(); }
+let invito = false;
 function online() {
   demo(); musica('menu'); lascia();
   pagina('online', `${testa('Gioca online')}<div class="due"><section><h3>Crea una partita</h3><p>Ricevi un codice di quattro lettere da mandare al tuo amico.</p><button class="ok" data-a="crea" data-s="ok">Crea</button></section><section><h3>Entra con un codice</h3><p>Scrivi le lettere che ti ha mandato.</p><form><input maxlength="4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="ABCD" aria-label="Codice" /><button class="ok">Entra</button></form></section></div><div class="chiamo"><label for="nome">Come ti chiami?</label><input id="nome" class="nomec" maxlength="12" value="${sal.nome}" placeholder="Il tuo nome" autocomplete="off" spellcheck="false" /></div><p class="stato"></p>`, { crea }, casa);
   $<HTMLInputElement>('#nome').onchange = (e) => { const x = e.target as HTMLInputElement; x.value = sal.nome = pulito(x.value, 12); salva(); };
   const f = $('form') as unknown as HTMLFormElement, i = $<HTMLInputElement>('form input'); i.oninput = () => { i.value = i.value.toUpperCase().replace(/[^A-Z]/g, ''); };
   const q = new URLSearchParams(location.search).get('codice'); if (q) i.value = q.slice(0, 4).toUpperCase();
-  f.onsubmit = async (e) => { e.preventDefault(); if (i.value.length < 4) { clic('no'); $('.stato').textContent = 'Il codice ha quattro lettere.'; return; } clic('ok'); i.blur(); const b = $<HTMLButtonElement>('form button'); b.disabled = true; $('.stato').textContent = 'Mi collego…'; try { const l = await joinGame(i.value); if (!ui.classList.contains('online')) { l.close(); return; } ospite = true; collega(l); } catch (x) { if (!ui.classList.contains('online')) return; clic('no'); $('.stato').textContent = x instanceof Error ? x.message : 'Collegamento non riuscito.'; b.disabled = false; } };
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const st = $('.stato'); if (i.value.length < 4) { clic('no'); st.textContent = 'Il codice ha quattro lettere.'; return; }
+    clic('ok'); i.blur(); annulla?.(); st.textContent = 'Mi collego…'; const c = i.value;
+    const r = joinGame(c, (s) => { if (st.isConnected) st.textContent = s === 'offline' ? 'Non riesco a raggiungere il server. Controlla internet: continuo a provare…' : s === 'assente' ? `Non trovo la partita ${c}. Se le lettere sono giuste, il tuo amico deve riaprire il gioco: continuo a cercare…` : 'Ci sono quasi…'; }); annulla = r.cancel;
+    try { const l = await r.link; if (!st.isConnected || annulla !== r.cancel) { l.close(); return; } annulla = null; ospite = true; collega(l); } catch (x) { if (!st.isConnected || annulla !== r.cancel) return; annulla = null; clic('no'); st.textContent = x instanceof Error ? x.message : 'Collegamento non riuscito.'; }
+  };
+  // chi arriva dal link dell'amico entra da solo
+  if (q && !invito) { invito = true; if (i.value.length === 4) f.requestSubmit(); }
 }
 async function crea() {
   const st = $('.stato'); st.textContent = 'Preparo la partita…'; ui.querySelectorAll('button').forEach((b) => { if (!b.classList.contains('ind')) b.disabled = true; });
   let via = false; annulla = () => { via = true; };
   try {
-    const h = await hostGame((l) => { if (via) { l.close(); return; } annulla = null; ospite = false; collega(l); }, (m) => { if (!via) avviso(m); });
+    const h = await hostGame((l) => { if (via) { l.close(); return; } annulla = null; ospite = false; collega(l); });
     if (via) { h.cancel(); return; } annulla = () => { via = true; h.cancel(); };
     const url = `${location.origin}${location.pathname}?codice=${h.code}`;
-    pagina('online aspetta', `${testa('La tua partita')}<div class="codice"><p>Manda questo codice al tuo amico</p><b>${h.code}</b><button data-a="manda">Condividi il link</button><p class="pic">Aspetto che si colleghi… tieni aperta questa pagina.</p></div>`, { manda: () => void condividi(`Ti sfido a Furia! Codice ${h.code}`, url) }, online);
-  } catch { if (!via) online(); }
+    pagina('online aspetta', `${testa('La tua partita')}<div class="codice"><p>Manda questo codice al tuo amico</p><b>${h.code}</b><button data-a="manda">Condividi il link</button><p class="pic">Aspetto che si colleghi… Se esci per mandare il codice, poi torna qui.</p></div>`, { manda: () => void condividi(`Ti sfido a Furia! Codice ${h.code}`, url) }, online);
+  } catch (x) { if (!via) { online(); avviso(x instanceof Error ? x.message : 'Collegamento non riuscito.'); } }
 }
 function collega(l: Link) {
   link = l; partita = 0; ultimoVia = null; lui = null; reg = null; inLotta = false; if (chiDi(miei[0])?.id === 'azrak' && !sal.azrak) miei[0] = S('kael'); pronto = false;
