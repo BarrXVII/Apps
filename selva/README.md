@@ -1,6 +1,6 @@
 # Selva
 
-Sopravvivenza e costruzione in prima persona, in stile low poly. Il tuo aereo è caduto su un'isola abitata: si abbattono alberi, si alza una base pezzo per pezzo, si resiste agli assalti notturni e si ripara una radio per chiamare aiuto. Si gioca nel browser, col telefono in orizzontale o con mouse e tastiera.
+Sopravvivenza e costruzione in prima persona, in stile low poly. Il tuo aereo è caduto su un'isola abitata: si abbattono alberi, si alza una base pezzo per pezzo, si resiste agli assalti notturni e si ripara una radio per chiamare aiuto. C'è anche una modalità pacifica, senza nemici. Si gioca nel browser, col telefono in orizzontale o con mouse e tastiera.
 
     npm ci
     npm run dev      # prova in locale
