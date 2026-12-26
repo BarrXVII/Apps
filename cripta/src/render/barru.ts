@@ -34,11 +34,14 @@ const JEANS = '#4a5064';
 
 /** pezzi da animare a parte (avambracci, occhi), per ogni modello di Barrù */
 interface Parts {
+  chi: string;
   foreL: THREE.Object3D;
   foreR: THREE.Object3D;
   /** le due mani destre: a riposo e a dita raccolte (se ne vede una per volta) */
-  riposo: THREE.Object3D;
-  raccolta: THREE.Object3D;
+  riposo?: THREE.Object3D;
+  raccolta?: THREE.Object3D;
+  /** palleggia invece di fare il gesto con la mano raccolta */
+  palla?: boolean;
   eyes: THREE.MeshStandardMaterial;
   /** stato morbido delle pose */
   gw: number;
@@ -46,7 +49,13 @@ interface Parts {
   eyeK: number;
 }
 const PARTS = new WeakMap<Rig, Parts>();
+export const diChi = (r: Rig) => PARTS.get(r)?.chi;
 export const isBarruRig = (r: Rig) => PARTS.has(r);
+/** Registra un modello come gigante errante: pose, occhi delle fasi e caduta li fa questo file. */
+export function gigante(rig: Rig, p: Omit<Parts, 'gw' | 'talk' | 'eyeK'>): Rig {
+  PARTS.set(rig, { ...p, gw: 0, talk: 0, eyeK: 0 });
+  return rig;
+}
 
 /** Ossa: mascella squadrata, zigomi alti, arcata marcata, mento forte, naso dritto. */
 const BARRU_OSSA: Ossa = { ...OSSA, zigomi: 1.0, mascella: 1.05, mento: 1.12, orbita: 0.08, arcata: 0.05, zig: 0.045, incavo: 0.045, angolo: 0.05, fuori: 0.085, nw: 0.125, nl: 0.165, nh: 0.31, gobba: 0.012 };
@@ -255,8 +264,7 @@ function buildBarru(def: EnemyDef): Rig {
     mass: 3.4,
     tip: new THREE.Vector3(0, -0.42, 0.02),
   };
-  PARTS.set(rig, { foreL: L.fore, foreR: R.fore, riposo, raccolta, eyes, gw: 0, talk: 0, eyeK: 0 });
-  return rig;
+  return gigante(rig, { chi: BARRU, foreL: L.fore, foreR: R.fore, riposo, raccolta, eyes });
 }
 
 /** La mano del "ma che vuoi?": palmo verso di sé e le cinque dita che si toccano in punta. */
@@ -361,9 +369,24 @@ export function animateBarru(rig: Rig, u: Unit, t: number, dt: number) {
   p.foreL.rotation.set(-0.22, 0, 0);
   p.foreR.rotation.set(-0.22, 0, 0);
   const w = p.gw;
-  p.raccolta.visible = w > 0.35;
-  p.riposo.visible = !p.raccolta.visible;
-  if (w > 0.01 && rig.armR) {
+  if (p.riposo && p.raccolta) {
+    p.raccolta.visible = w > 0.35;
+    p.riposo.visible = !p.raccolta.visible;
+  }
+  if (p.palla && w > 0.01 && rig.armR) {
+    // carica il tiro: ginocchia molli, il braccio sale alto col pallone e l'altro lo accompagna
+    const su = Math.min(1, w * 1.1), molla = Math.sin(t * 9) * 0.05;
+    rig.armR.rotation.x = rig.armR.rotation.x * (1 - w) + (-2.55 + molla) * su;
+    rig.armR.rotation.z = rig.armR.rotation.z * (1 - w) - 0.12 * w;
+    p.foreR.rotation.x = -0.22 * (1 - w) - (0.5 + molla) * w;
+    if (rig.armL) {
+      rig.armL.rotation.x = rig.armL.rotation.x * (1 - w) - 1.35 * w;
+      rig.armL.rotation.z = rig.armL.rotation.z * (1 - w) + 0.3 * w;
+    }
+    p.foreL.rotation.x = -0.22 - 0.75 * w;
+    rig.body.rotation.x -= 0.12 * w;
+    if (rig.head) rig.head.rotation.x = -0.18 * w;
+  } else if (w > 0.01 && rig.armR) {
     // braccio in avanti, avambraccio dritto in su, la mano raccolta che va su e giù
     const pump = Math.sin(t * 12) * 0.24;
     rig.armR.rotation.x = rig.armR.rotation.x * (1 - w) + (-0.72 + pump * 0.3) * w;
@@ -440,7 +463,14 @@ export class BarruFx {
   constructor(
     private scene: THREE.Scene,
     private hooks: BarruFxHooks,
+    /** di quale gigante, il colore dei suoi sbuffi, e il suo pallone (se ne ha uno al posto del masso) */
+    private chi: string = BARRU,
+    private tinta: string = MIST,
+    private lampo: string = EYES,
+    private palla?: THREE.BufferGeometry,
   ) {
+    this.col.mist.set(tinta);
+    this.col.eyes.set(lampo);
     // un'orma: il disegno della suola (tacchetti e tacco), scura e un po' trasparente, piatta sul terreno
     const geo = mergeGeometries([
       ...[0.36, 0.23, 0.1, -0.03].map((z, i) => decal(oval(0, z, [0.17, 0.23, 0.235, 0.2][i], 0.05, 3, 12), () => 0, 0.005, '#ffffff')),
@@ -455,12 +485,12 @@ export class BarruFx {
     for (let i = 0; i < MAX_PRINTS; i++) this.prints.setMatrixAt(i, this.m4.makeScale(0, 0, 0));
     this.scene.add(this.prints);
     for (let i = 0; i < MIST_N; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex(), color: MIST, transparent: true, opacity: 0, depthWrite: false }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex(), color: tinta, transparent: true, opacity: 0, depthWrite: false }));
       s.visible = false;
       this.scene.add(s);
       this.mist.push({ s, t: 1, max: 1, vx: 0, vz: 0, vy: 0, s0: 1 });
     }
-    this.rock = new THREE.Mesh(jaggedGeo(0.28, 71).scale(0.56, 0.5, 0.56), new THREE.MeshStandardMaterial({ color: '#7a7064', roughness: 0.95, flatShading: true }));
+    this.rock = palla ? new THREE.Mesh(palla, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })) : new THREE.Mesh(jaggedGeo(0.28, 71).scale(0.56, 0.5, 0.56), new THREE.MeshStandardMaterial({ color: '#7a7064', roughness: 0.95, flatShading: true }));
     this.rock.visible = false;
     this.scene.add(this.rock);
   }
@@ -483,6 +513,7 @@ export class BarruFx {
     for (const m of this.mist) (m.s.visible = false), (m.t = m.max);
     this.rock.visible = false;
     this.rockFly = null;
+    this.voli.length = 0;
     if (this.dying) this.hooks.dispose(this.dying.rig);
     this.dying = null;
     this.at = null;
@@ -490,6 +521,7 @@ export class BarruFx {
 
   /** Un evento del gigante. `hx`,`hz`: dov'è il mio eroe (per quanto forte arrivano i passi). */
   event(e: Extract<GameEvent, { k: 'gigante' }>, hx: number, hz: number) {
+    if (e.chi !== this.chi) return;
     const d = Math.hypot(e.x - hx, e.z - hz);
     const near = Math.max(0, 1 - d / STEP_HEAR_R);
     const R = Math.random;
@@ -511,7 +543,7 @@ export class BarruFx {
       case 'entrata':
         // l'entrata: la nebbia esplode attorno, polvere, un anello e la terra che sobbalza
         this.hooks.shake(0.6);
-        this.hooks.ring(e.x, e.z, 5.5, MIST);
+        this.hooks.ring(e.x, e.z, 5.5, this.tinta);
         this.puffBurst(e.x, e.z, MIST_N, 5);
         for (let i = 0; i < (this.hooks.lowFx() ? 18 : 40); i++) {
           const a = R() * Math.PI * 2;
@@ -522,7 +554,7 @@ export class BarruFx {
       case 'fase':
         // fase nuova: gli occhi si accendono con un lampo azzurro e la nebbia si alza
         this.hooks.shake(0.5);
-        this.hooks.ring(e.x, e.z, 4 + (e.ph ?? 1), EYES);
+        this.hooks.ring(e.x, e.z, 4 + (e.ph ?? 1), this.lampo);
         this.puffBurst(e.x, e.z, 10, 4);
         for (let i = 0; i < 26; i++) {
           const a = R() * Math.PI * 2;
@@ -534,6 +566,11 @@ export class BarruFx {
         // la mano raccolta su e giù: sbuffi di nebbia attorno, e per il pestone la polvere
         this.puffBurst(e.x, e.z, 4, 1.5);
         if (e.what === 'pestone') this.hooks.ring(e.x, e.z, 3, '#ff8a6a');
+        break;
+      case 'palla':
+        this.voli = (e.pts ?? []).map(([x, z, t]) => ({ x, z, t }));
+        this.voloT = 0;
+        this.voloDa.set(e.x, HAND_Y, e.z);
         break;
       case 'masso':
         // strappa un masso e lo lancia ad arco sul bersaglio (che si accende a terra)
@@ -548,6 +585,71 @@ export class BarruFx {
         break;
     }
   }
+
+  /** il pallone: i punti dove tocca terra e quando, il tempo passato, da dove è partito */
+  private voli: { x: number; z: number; t: number }[] = [];
+  private voloT = 0;
+  private voloDa = new THREE.Vector3();
+  private scia = 0;
+
+  /** Il pallone vola da un rimbalzo all'altro con gli stessi tempi dei colpi; a riposo ci palleggia. */
+  private rimbalza(dt: number) {
+    const b = this.rock, a = this.at;
+    const lampo = (x: number, y: number, z: number, n: number, f: number) => {
+      for (let i = 0; i < n; i++) {
+        const q = Math.random() * Math.PI * 2;
+        this.hooks.spark(x, y, z, Math.cos(q) * f, f * (0.5 + Math.random() * 0.8), Math.sin(q) * f, 0.45 + Math.random() * 0.35, 0.1 + Math.random() * 0.08, i % 3 ? this.col.eyes : this.col.mist, 7);
+      }
+    };
+    let schiaccia = 1;
+    if (this.voli.length) {
+      const p = this.voli[0], prima = this.voloT;
+      this.voloT += dt;
+      const inizio = this.voloDa.y > 1 ? Math.max(0.55, p.t - 1.1) : this.inizio;
+      const T = this.voloT;
+      b.visible = true;
+      if (T < inizio) {
+        // sta caricando il tiro: il pallone è nella mano alzata
+        const f = this.face;
+        b.position.set((a?.x ?? this.voloDa.x) + Math.sin(f) * 0.5 - Math.cos(f) * -1, HAND_Y + 0.35, (a?.z ?? this.voloDa.z) + Math.cos(f) * 0.5 - Math.sin(f) * 1);
+        this.voloDa.set(b.position.x, HAND_Y, b.position.z);
+      } else {
+        const k = Math.min(1, (T - inizio) / Math.max(0.05, p.t - inizio));
+        const L = Math.hypot(p.x - this.voloDa.x, p.z - this.voloDa.z);
+        b.position.set(this.voloDa.x + (p.x - this.voloDa.x) * k, this.voloDa.y * (1 - k) + 0.55 * k + Math.sin(k * Math.PI) * (this.voloDa.y > 1 ? 2.6 : 1.2 + L * 0.35), this.voloDa.z + (p.z - this.voloDa.z) * k);
+        this.scia += dt;
+        if (this.scia > (this.hooks.lowFx() ? 0.06 : 0.03)) {
+          this.scia = 0;
+          this.hooks.spark(b.position.x, b.position.y, b.position.z, (Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6, 0.45, 0.2, Math.random() < 0.6 ? this.col.eyes : this.col.mist, 0);
+        }
+        if (k >= 1) {
+          lampo(p.x, 0.3, p.z, this.hooks.lowFx() ? 8 : 18, 3.4);
+          this.hooks.shake(0.22);
+          this.voloDa.set(p.x, 0.55, p.z);
+          this.inizio = Math.max(prima, p.t);
+          this.voli.shift();
+        }
+      }
+    } else if (a && !this.salto) {
+      // palleggia accanto alla mano destra mentre cammina
+      this.voloT += dt;
+      const k = (this.voloT * 1.25) % 1, f = this.face, h = Math.abs(Math.sin(k * Math.PI));
+      b.visible = true;
+      const X = a.x + Math.cos(f) * 1.35 + Math.sin(f) * 0.75, Z = a.z - Math.sin(f) * 1.35 + Math.cos(f) * 0.75, m = Math.min(1, dt * 14);
+      b.position.set(b.position.x + (X - b.position.x) * (Math.abs(X - b.position.x) > 6 ? 1 : m), 0.5 + h * 1.15, b.position.z + (Z - b.position.z) * (Math.abs(Z - b.position.z) > 6 ? 1 : m));
+      schiaccia = h < 0.16 ? 0.84 : 1;
+    } else if (a && this.salto) {
+      // la schiacciata: lo porta sopra la testa
+      b.visible = true;
+      b.position.set(this.salto.x + Math.sin(this.face) * 0.6, this.salto.y + HAND_Y + 0.4, this.salto.z + Math.cos(this.face) * 0.6);
+    } else b.visible = false;
+    b.scale.set(1 / Math.sqrt(schiaccia), schiaccia, 1 / Math.sqrt(schiaccia));
+    b.rotation.x += dt * 6;
+    b.rotation.z += dt * 2.5;
+  }
+  private inizio = 0;
+  /** dove si trova mentre è in aria (la schiacciata) */
+  salto: { x: number; y: number; z: number } | null = null;
 
   /** dove guardava Barrù l'ultima volta (le orme vanno nel verso del passo) */
   private face = 0;
@@ -586,7 +688,7 @@ export class BarruFx {
     // dov'è Barrù (vivo e vicino alla camera)
     this.at = null;
     for (const u of units)
-      if (u.defId === BARRU && !u.dead && Math.abs(u.x - camX) < 40 && Math.abs(u.z - camZ) < 40) {
+      if (u.defId === this.chi && !u.dead && Math.abs(u.x - camX) < 40 && Math.abs(u.z - camZ) < 40) {
         this.at = { x: u.x, z: u.z, ph: barruPhase(u.hp, u.maxHp), awake: u.awake };
         this.face = u.face;
         break;
@@ -643,6 +745,7 @@ export class BarruFx {
       m.s.scale.setScalar(m.s0 * (0.6 + k * 0.9));
       (m.s.material as THREE.SpriteMaterial).opacity = Math.sin(k * Math.PI) * 0.42;
     }
+    if (this.palla) this.rimbalza(dt);
     // il masso: parte dalla mano alzata, vola ad arco e si schianta
     const rf = this.rockFly;
     if (rf) {
@@ -675,6 +778,7 @@ export class BarruFx {
    * enorme e affonda piano nella sua nebbia. Prende il modello al posto della caduta comune.
    */
   die(rig: Rig) {
+    this.voli.length = 0;
     if (this.dying) this.hooks.dispose(this.dying.rig);
     // niente lampo rosso rimasto dalla carica: crolla coi suoi colori
     for (const m of rig.mats) {
@@ -717,7 +821,7 @@ export class BarruFx {
         this.hooks.shake(0.9);
         const fx = r.root.position.x + Math.sin(r.root.rotation.y) * 3;
         const fz = r.root.position.z + Math.cos(r.root.rotation.y) * 3;
-        this.hooks.ring(fx, fz, 6, MIST);
+        this.hooks.ring(fx, fz, 6, this.tinta);
         this.puffBurst(fx, fz, MIST_N, 4);
         for (let i = 0; i < (this.hooks.lowFx() ? 25 : 60); i++) {
           const a = Math.random() * Math.PI * 2;

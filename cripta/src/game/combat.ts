@@ -22,7 +22,8 @@ import { vigilioSpecial } from './vigilio';
 import { custodeSpecial } from './custode';
 import { caravanStep, type CarState, type CarView } from './caravan';
 import { avampostoAt, distanza, fuoriDa, piuVicino, zonaSicura } from './avamposti';
-import { BARRU, CALL_R, GIVE_UP_R, MIST, STEP_HEAR_R, WAKE_R, barruAt, barruSpecial, nearVillage } from './barru';
+import { CALL_R, GIVE_UP_R, STEP_HEAR_R, WAKE_R, nearVillage } from './barru';
+import { ERRANTE_BY_ID, ERRANTI, type Errante } from './erranti';
 import { covo, type Ricercato } from './bacheca';
 import { ARMOR_DR, ELITE_ROAM_CHANCE, eliteName, pickTrait, SUMMON_EVERY, SUMMON_MAX, TRAITS, VAMP_LEECH, type EliteTrait } from './elites';
 import { rankStats } from './rematch';
@@ -281,7 +282,7 @@ export type GameEvent =
   | { k: 'carovana'; what: 'partenza' | 'scorta' | 'assalto' | 'salvi' | 'paga'; x: number; z: number; to: RegionId; coins?: number; hp?: number; p2?: boolean }
   /** un boss si sveglia: la sua entrata in scena, lunga `secs` secondi per tutti e due i giocatori */
   | { k: 'entrata'; id: number; x: number; z: number; secs: number }
-  | { k: 'gigante'; what: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'gesto' | 'pestone' | 'masso' | 'caduta'; id: number; x: number; z: number; ph?: number; foot?: number; tx?: number; tz?: number }
+  | { k: 'gigante'; what: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'gesto' | 'pestone' | 'masso' | 'palla' | 'caduta'; chi: string; id: number; x: number; z: number; ph?: number; foot?: number; tx?: number; tz?: number; pts?: [number, number, number][] }
   /** scia di un attacco in mischia: arco davanti a chi colpisce */
   | { k: 'fendente'; id?: number; x: number; z: number; face: number; r: number; color: string; big: boolean; flip: boolean; shape?: SwingShape; style?: UniqueStyle }
   /** un attacco base è arrivato: la firma dell'eroe sul bersaglio (ghiaccio, petali, note, braci...) */
@@ -861,17 +862,16 @@ export class World {
   bossBack: ((id: string) => boolean) | null = null;
   /** il tempo del mondo (`tempo`): dove si trova Barrù sul suo giro. Senza, Barrù non c'è */
   roamClock: (() => number) | null = null;
-  /** Barrù può essere in giro? (no se battuto da meno di un giorno) */
-  barruBack: (() => boolean) | null = null;
+  /** questo gigante errante può essere in giro? (no se battuto da meno di un giorno) */
+  erranteBack: ((id: string) => boolean) | null = null;
   /** la carovana in viaggio (caravan.ts): cosa si disegna (anche all'amico) */
   car: CarView | null = null;
   /** chi ospita la fa muovere: lo stato intero (lo stesso oggetto di `car`) */
   carSim: CarState | null = null;
   /** le barche lasciate a riva: quella di chi ospita e quella di chi si è unito */
   ormeggi: [Ormeggio | null, Ormeggio | null] = [null, null];
-  private barruStep = 0;
-  private barruFoot = 0;
-  private barruCalled = false;
+  /** passi e richiamo di ogni gigante errante */
+  private giganti: Record<string, { step: number; foot: number; called: boolean }> = Object.fromEntries(ERRANTI.map((e) => [e.id, { step: 0, foot: 0, called: false }]));
 
   /** Un boss al grado `rank`: più vita, attacco e difesa, più monete e un livello di bottino più alto. */
   applyRank(u: Unit, rank: number) {
@@ -911,46 +911,47 @@ export class World {
     if (t === 'evocatore') u.eliteT = 2.5;
   }
 
-  // ───────────────────────── Barrù, il gigante errante (barru.ts) ─────────────────────────
+  // ───────────────────────── i giganti erranti (erranti.ts) ─────────────────────────
 
-  /** livello di Barrù: uguale ovunque (è un gigante: forte anche nei Prati) */
+  /** livello dei giganti: uguale ovunque (forti anche nei Prati) */
   static readonly BARRU_TIER = 9;
 
-  /** Barrù non c'è e può tornare: ricompare sul suo giro, lontano dagli occhi degli eroi. */
-  private barruPresence() {
+  /** Un gigante che non c'è e può tornare ricompare sul suo giro, lontano dagli occhi degli eroi. */
+  private barruPresence(e: Errante) {
     if (!this.roamClock || !isOverworld(this.d)) return;
-    if (this.units.some((u) => u.defId === BARRU && !u.dead)) return;
-    if (this.barruBack && !this.barruBack()) return;
-    const p = barruAt(this.d, this.roamClock());
+    if (this.units.some((u) => u.defId === e.id && !u.dead)) return;
+    if (this.erranteBack && !this.erranteBack(e.id)) return;
+    const p = e.at(this.d, this.roamClock());
     const h2 = this.p2?.hero;
-    if (dist(p.x, p.z, this.hero.x, this.hero.z) < 30 || (h2 && dist(p.x, p.z, h2.x, h2.z) < 30)) return;
+    if (dist(p.x, p.z, this.hero.x, this.hero.z) < e.comparsa || (h2 && dist(p.x, p.z, h2.x, h2.z) < e.comparsa)) return;
     const tier = World.BARRU_TIER;
-    const u = this.spawnEnemy(ENEMY_BY_ID[BARRU], p.x, p.z, floorScale(tier), false, tier);
+    const u = this.spawnEnemy(ENEMY_BY_ID[e.id], p.x, p.z, floorScale(tier), false, tier);
     u.face = p.face;
     u.homeX = p.x;
     u.homeZ = p.z;
-    this.barruCalled = false;
+    this.giganti[e.id].called = false;
   }
 
   /**
-   * Barrù fuori dal combattimento: segue il suo giro (dove deve essere a quest'ora), si annuncia da
+   * Un gigante fuori dal combattimento: segue il suo giro (dove deve essere a quest'ora), si annuncia da
    * lontano e si sveglia con un'entrata quando un eroe gli arriva vicino. Restituisce true se ha già
    * fatto tutto lui (false: combatte con l'intelligenza dei boss).
    */
-  private barruRoam(u: Unit, dt: number): boolean {
+  private barruRoam(u: Unit, dt: number, e: Errante): boolean {
+    const G = this.giganti[e.id];
     const h = this.nearHero(u);
     const d = dist(u.x, u.z, h.x, h.z);
-    if (!u.awake && d < CALL_R && !this.barruCalled && !h.dead) {
-      this.barruCalled = true;
-      this.events.push({ k: 'gigante', what: 'richiamo', id: u.id, x: u.x, z: u.z });
-    } else if (d > CALL_R + 14) this.barruCalled = false;
+    if (!u.awake && d < CALL_R && !G.called && !h.dead) {
+      G.called = true;
+      this.events.push({ k: 'gigante', what: 'richiamo', chi: e.id, id: u.id, x: u.x, z: u.z });
+    } else if (d > CALL_R + 14) G.called = false;
     if (u.awake) {
       // l'eroe è scappato, è caduto o si è messo al sicuro nel villaggio: torna a camminare
       if (h.dead || d > GIVE_UP_R || this.sicura(h.x, h.z) || nearVillage(h.x, h.z)) {
         u.awake = false;
         u.state = 'idle';
         u.cast = null;
-        this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: 'Ma va’ là…', color: MIST });
+        this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: e.basta, color: e.colore });
         return true;
       }
       if (u.stun > 0 || u.freeze > 0) return false;
@@ -958,12 +959,14 @@ export class World {
     }
     // a riposo si rimette in forze, piano
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.02 * dt);
-    if (d < WAKE_R && !h.dead && !this.sicura(h.x, h.z) && !nearVillage(h.x, h.z)) {
+    // uno alla volta: se l'altro gigante sta già combattendo qui vicino, tira dritto
+    const occupato = this.units.some((o) => o !== u && !o.dead && o.awake && ERRANTE_BY_ID[o.defId] && dist(o.x, o.z, u.x, u.z) < 45);
+    if (d < WAKE_R && !occupato && !h.dead && !this.sicura(h.x, h.z) && !nearVillage(h.x, h.z)) {
       this.wake(u);
       // l'entrata: si gira, fa il suo gesto e la nebbia esplode attorno (prima mossa dopo un po')
       if (!u.entra) {
-        this.events.push({ k: 'gigante', what: 'entrata', id: u.id, x: u.x, z: u.z, ph: 1 });
-        this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: 'Ma che vuoi? Ma chi sei?', color: MIST });
+        this.events.push({ k: 'gigante', what: 'entrata', chi: e.id, id: u.id, x: u.x, z: u.z, ph: 1 });
+        this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: e.ciao, color: e.colore });
       }
       u.face = Math.atan2(h.x - u.x, h.z - u.z);
       u.state = 'gesto';
@@ -973,7 +976,7 @@ export class World {
       u.moving = false;
       return true;
     }
-    const p = barruAt(this.d as OverworldData, this.roamClock?.() ?? 0);
+    const p = e.at(this.d as OverworldData, this.roamClock?.() ?? 0);
     const dd = dist(u.x, u.z, p.x, p.z);
     const h2 = this.p2?.hero;
     const seen = (x: number, z: number) => dist(x, z, this.hero.x, this.hero.z) < 30 || (!!h2 && dist(x, z, h2.x, h2.z) < 30);
@@ -1005,14 +1008,15 @@ export class World {
   /** I passi del gigante: ognuno un evento (chi è vicino sente la terra tremare). */
   private barruSteps(u: Unit, dt: number) {
     if (!u.moving || u.dead) return;
-    this.barruStep += dt;
+    const G = this.giganti[u.defId];
+    G.step += dt;
     const every = u.awake ? 0.55 : 0.85;
-    if (this.barruStep < every) return;
-    this.barruStep = 0;
-    this.barruFoot = 1 - this.barruFoot;
+    if (G.step < every) return;
+    G.step = 0;
+    G.foot = 1 - G.foot;
     const h2 = this.p2?.hero;
     if (dist(u.x, u.z, this.hero.x, this.hero.z) > STEP_HEAR_R && (!h2 || dist(u.x, u.z, h2.x, h2.z) > STEP_HEAR_R)) return;
-    this.events.push({ k: 'gigante', what: 'passo', id: u.id, x: u.x, z: u.z, foot: this.barruFoot });
+    this.events.push({ k: 'gigante', what: 'passo', chi: u.defId, id: u.id, x: u.x, z: u.z, foot: G.foot });
   }
 
   /** Popola un campo del mondo aperto attorno al suo centro. */
@@ -1135,7 +1139,7 @@ export class World {
         this.fillCamp(c);
       }
     }
-    this.barruPresence();
+    for (const e of ERRANTI) this.barruPresence(e);
     this.placeWanted();
     // il livello della zona in cui si trova l'eroe: scala vasi, bare e premi
     if (isOverworld(this.d)) {
@@ -1786,7 +1790,7 @@ export class World {
     u.hp = 0;
     const color = u.team === 'mostri' ? ENEMY_BY_ID[u.defId]?.color ?? '#fff' : '#9fe7ff';
     this.events.push({ k: 'morte', id: u.id, x: u.x, z: u.z, color, boss: u.boss });
-    if (u.defId === BARRU) this.events.push({ k: 'gigante', what: 'caduta', id: u.id, x: u.x, z: u.z, ph: 3 });
+    if (ERRANTE_BY_ID[u.defId]) this.events.push({ k: 'gigante', what: 'caduta', chi: u.defId, id: u.id, x: u.x, z: u.z, ph: 3 });
 
     if (u.kind === 'eroe') {
       this.asOwner(u, () => {
@@ -3112,7 +3116,7 @@ export class World {
     for (const u of [...this.units]) {
       if (u.dead || u === this.hero || u === h2) continue;
       // nel mondo aperto i mostri lontani e tranquilli restano fermi: non costano nulla
-      if (this.open && !u.awake && !u.returning && u.defId !== BARRU && Math.abs(u.x - hx) + Math.abs(u.z - hz) > 30 && (!h2 || Math.abs(u.x - h2.x) + Math.abs(u.z - h2.z) > 30)) continue;
+      if (this.open && !u.awake && !u.returning && !ERRANTE_BY_ID[u.defId] && Math.abs(u.x - hx) + Math.abs(u.z - hz) > 30 && (!h2 || Math.abs(u.x - h2.x) + Math.abs(u.z - h2.z) > 30)) continue;
       this.tickStatus(u, dt);
       if (u.dead) continue;
       if (u.kind === 'compagno') updatePet(this, u, dt);
@@ -3589,11 +3593,12 @@ export class World {
       u.face = Math.atan2(h.x - u.x, h.z - u.z);
       return;
     }
-    if (u.defId === BARRU && this.open) {
+    const err = ERRANTE_BY_ID[u.defId];
+    if (err && this.open) {
       // il gigante errante: cammina sul suo giro, si annuncia, combatte, e non entra mai nel villaggio
       const px = u.x;
       const pz = u.z;
-      if (!this.barruRoam(u, dt)) this.updateEnemyCore(u, dt);
+      if (!this.barruRoam(u, dt, err)) this.updateEnemyCore(u, dt);
       if (nearVillage(u.x, u.z)) {
         u.x = px;
         u.z = pz;
@@ -3822,7 +3827,7 @@ export class World {
 
   /** racconta a chi disegna la mossa appena scelta: tempi e bersaglio veri, presi da quello che ha messo in campo */
   private dichiara(u: Unit, n: number, prima: number) {
-    if (u.defId === BARRU) return; // il gigante ha i suoi gesti (render/barru.ts)
+    if (ERRANTE_BY_ID[u.defId]) return; // i giganti hanno i loro gesti (render/barru.ts)
     let w = u.state === 'salto' || u.state === 'carica-mira' ? u.stateT : Infinity;
     let onda = false;
     if (w === Infinity)
@@ -4001,8 +4006,9 @@ export class World {
         this.shoot(u, kind, Math.sin(a), Math.cos(a), speed, atk * k, { r: 0.3, life: 2.2, color });
       }
     };
-    if (def.id === BARRU) {
-      barruSpecial({
+    const errante = ERRANTE_BY_ID[def.id];
+    if (errante) {
+      errante.special({
         atk,
         u,
         t,
@@ -4015,7 +4021,8 @@ export class World {
         aimAt,
         text: (s, color) => this.events.push({ k: 'testo', x: u.x, z: u.z + 0.5, text: s, color }),
         shake: (amount) => this.events.push({ k: 'scuoti', amount }),
-        fx: (what, ph, tx, tz) => this.events.push({ k: 'gigante', what, id: u.id, x: u.x, z: u.z, ph, tx, tz }),
+        palla: (pts) => this.events.push({ k: 'gigante', what: 'palla', chi: def.id, id: u.id, x: u.x, z: u.z, pts }),
+        fx: (what, ph, tx, tz) => this.events.push({ k: 'gigante', what, chi: def.id, id: u.id, x: u.x, z: u.z, ph, tx, tz }),
         later: (t, fn) => this.delayed.push({ t, fn: () => !u.dead && fn() }),
       });
       return;

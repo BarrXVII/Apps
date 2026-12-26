@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildEnemy, buildHero } from '../src/render/models';
 import { BOSSES, ENEMIES, WANDERERS } from '../src/game/enemies';
 import '../src/render/barru';
+import '../src/render/aura';
 import { MOUNTS } from '../src/game/cavalcature';
 import { buildMount } from '../src/render/cavalcature';
 import { HEROES, skinOf } from '../src/game/heroes';

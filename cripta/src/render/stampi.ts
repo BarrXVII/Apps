@@ -185,7 +185,7 @@ const stampi = new Map<string, Rig | null>();
 /** Un mostro pronto da mettere in scena. */
 export function mostro(def: EnemyDef): Rig {
   // Barrù ha un modello speciale, seguito pezzo per pezzo da render/barru.ts
-  if (def.id === 'boss-barru') return buildEnemy(def);
+  if (def.id === 'boss-barru' || def.id === 'boss-aura') return buildEnemy(def);
   let s = stampi.get(def.id);
   if (s === undefined) {
     s = unisciMostro(buildEnemy(def));

@@ -55,7 +55,7 @@ const UV_LISCIA = 0.88;
 /** Mette sul piedistallo la testa del boss, com'è nel suo modello. Falso se non ne ha una. */
 export function testaVera(id: string, solido: Forme, luce: Forme, x: number, y: number, z: number): boolean {
   const def = ENEMY_BY_ID[id];
-  if (!def || id === 'boss-barru') return false;
+  if (!def || id === 'boss-barru' || id === 'boss-aura') return false;
   const rig = buildEnemy(def);
   if (!rig.head) return false;
   rig.head.removeFromParent();

@@ -1,0 +1,44 @@
+/** Ogni partita si costruisce da un numero: stessi numeri, stessa partita. Chi c'è, dove, luci, porte, indizi. */
+import type { Pianta } from './pianta';
+import type { IdArma } from './dati';
+export type Tipo = 'arresto' | 'ostaggi' | 'bomba' | 'scorta' | 'difesa' | 'fuga';
+export const TIPI: Record<Tipo, { nome: string; breve: string; testo: string; livello: number }> = {
+  arresto: { nome: 'Arresto', breve: 'Prendi vivo il ricercato', testo: 'Un ricercato si nasconde in casa con i suoi. Lui ci serve vivo.', livello: 1 },
+  ostaggi: { nome: 'Ostaggi', breve: 'Porta fuori chi è trattenuto', testo: 'Tengono delle persone in casa. Prima gli ostaggi, poi tutto il resto.', livello: 1 },
+  bomba: { nome: 'Ordigno', breve: 'Trova e disinnesca', testo: 'C’è un ordigno a tempo in una delle stanze. Segui il ticchettio.', livello: 2 },
+  scorta: { nome: 'Scorta', breve: 'Accompagna fuori il testimone', testo: 'Un testimone è chiuso in una stanza. Raggiungilo e riportalo all’ingresso, vivo.', livello: 2 },
+  difesa: { nome: 'Difesa', breve: 'Reggi fino ai rinforzi', testo: 'Il testimone non si può spostare. Stanno arrivando a prenderlo: blocca le porte e resisti.', livello: 3 },
+  fuga: { nome: 'Fuga', breve: 'Esci senz’arma', testo: 'Ti hanno preso l’arma e chiuso in una stanza. Esci di qui. Un’arma puoi sempre rubarla.', livello: 3 },
+};
+export const dado = (seme: number) => { let s = (seme * 2654435761) >>> 0 || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+export interface Cattivo { id: number; nome: string; posto: number; modello: 'nathan' | 'manuel' | 'eric'; tinta: number; cappuccio: boolean; arma: IdArma | null; coraggio: number; mira: number; giubbotto: boolean; finto: boolean; ricercato: boolean; ronda: number[]; ondata: number; tono: number }
+export interface Innocente { id: number; nome: string; posto: number; modello: 'carla' | 'claudia' | 'sophia'; ruolo: 'ostaggio' | 'testimone' | 'civile'; tono: number }
+export interface Missione { /** le regole, se è una partita e non una missione */ sfida?: import('./sfida').Sfida; seme: number; tipo: Tipo | 'sfida'; livello: number; cattivi: Cattivo[]; innocenti: Innocente[]; spente: string[]; tremola: string | null; porte: Record<string, 'chiusa' | 'chiave' | 'socchiusa' | 'aperta'>; bomba: number; tempoBomba: number; scarpe: number; tavola: number; inizio: string | null; durata: number; esca: number; codice: string; taglio: 0 | 1 | 2 }
+const NOMI = ['Sandro', 'Mirko', 'Dino', 'Nico', 'Tano', 'Ivan', 'Rocco', 'Saverio', 'Bruno', 'Gerry', 'Lele', 'Omar'], DONNE = ['Marta', 'Elena', 'Giulia', 'Sara', 'Irene', 'Paola'];
+export function genera(P: Pianta, tipo: Tipo, seme: number, livello: number): Missione {
+  const r = dado(seme * 31 + tipo.length * 7 + livello), uno = <A>(l: A[]) => l[Math.floor(r() * l.length)], togli = <A>(l: A[]) => l.splice(Math.floor(r() * l.length), 1)[0];
+  const nomi = NOMI.slice(), donne = DONNE.slice(), posti = P.posti.map((_, i) => i), stanze = [...new Set(P.posti.map((p) => p.st))], lontane = stanze.filter((s) => s !== 'corridoio' && s !== 'ingresso' && s !== 'soggiorno');
+  const base = { arresto: 4, ostaggi: 4, bomba: 4, scorta: 4, difesa: 7, fuga: 4 }[tipo], n = Math.min(9, base + Math.floor((livello - 1) * 0.7) + (r() < 0.4 ? 1 : 0));
+  const inn: Innocente[] = [], cat: Cattivo[] = [], usa = (st: string | null, copre?: boolean) => { const l = posti.filter((i) => (!st || P.posti[i].st === st) && (copre == null || !!P.posti[i].copre === copre)); const i = l.length ? uno(l) : posti[0]; posti.splice(posti.indexOf(i), 1); return i; };
+  const covo = uno(lontane), donna = (ruolo: Innocente['ruolo'], st: string | null) => inn.push({ id: inn.length, nome: togli(donne), posto: usa(st), modello: (['carla', 'claudia', 'sophia'] as const)[inn.length % 3], ruolo, tono: 1.3 + r() * 0.3 });
+  if (tipo === 'ostaggi') { donna('ostaggio', covo); if (livello > 1 || r() < 0.5) donna('ostaggio', uno(lontane)); } else if (tipo === 'scorta') donna('testimone', covo); else if (tipo === 'difesa') donna('testimone', 'studio'); else if (r() < 0.45) donna('civile', uno(lontane));
+  const look = [{ modello: 'nathan' as const, tinta: 0x8a8f98 }, { modello: 'manuel' as const, tinta: 0x7d7468 }, { modello: 'eric' as const, tinta: 0xb8b2a8 }, { modello: 'nathan' as const, tinta: 0x5c6650 }, { modello: 'manuel' as const, tinta: 0x4a5058 }, { modello: 'eric' as const, tinta: 0x77736c }];
+  const inizio = tipo === 'fuga' ? uno(['bagno', 'cameretta', 'camera']) : null;
+  for (let i = 0; i < n; i++) { const guardia = (tipo === 'ostaggi' || tipo === 'scorta') && i === 0, ondata = tipo === 'difesa' ? Math.floor(i / 2.4) : 0; const st = guardia ? covo : tipo === 'arresto' && i === 0 ? covo : null; let posto = tipo === 'difesa' ? -1 : usa(st); if (inizio && posto >= 0 && P.posti[posto].st === inizio) posto = usa(uno(stanze.filter((s) => s !== inizio))); const l = look[(i + Math.floor(r() * 2)) % look.length], ric = tipo === 'arresto' && i === 0;
+    cat.push({ id: i, nome: togli(nomi), posto, ...l, cappuccio: !ric && r() < 0.45, arma: tipo === 'fuga' || r() > 0.12 || guardia ? (r() < 0.12 + livello * 0.06 ? 'mitra' : 'pistola') : null, coraggio: ric ? 0.35 + r() * 0.25 : 0.25 + r() * 0.5 + livello * 0.04, mira: 0.35 + r() * 0.3 + livello * 0.05, giubbotto: r() < 0.08 + livello * 0.06, finto: !ric && r() < 0.16, ricercato: ric, ronda: r() < 0.45 && !guardia ? [uno(P.posti.map((_, k) => k)), uno(P.posti.map((_, k) => k))] : [], ondata, tono: 0.5 + r() * 0.55 }); }
+  const spente = P.lampade.map((l) => l.id).filter((id) => id !== inizio && r() < (tipo === 'difesa' ? 0.15 : 0.34)), acc = P.lampade.map((l) => l.id).filter((l) => !spente.includes(l));
+  const porte: Missione['porte'] = {}; for (const m of P.muri) for (const b of m.buchi ?? []) if (b.tipo === 'porta' && b.id) porte[b.id] = P.ingressi.some((i) => i.porta === b.id) ? 'chiave' : r() < 0.16 ? 'chiave' : r() < 0.3 ? 'socchiusa' : r() < 0.25 ? 'aperta' : 'chiusa';
+  for (const i of P.ingressi) if (!porte[i.porta]) porte[i.porta] = 'chiusa'; if (tipo === 'fuga') for (const k in porte) if (porte[k] === 'chiave' && !P.ingressi.some((i) => i.porta === k)) porte[k] = 'chiusa'; if (tipo === 'difesa') for (const k in porte) porte[k] = porte[k] === 'chiave' && P.ingressi.some((i) => i.porta === k) ? 'chiave' : 'chiusa';
+  const dentro = cat.filter((c) => c.ondata === 0).length + inn.length;
+  return { seme, tipo, livello, cattivi: cat, innocenti: inn, spente, tremola: r() < 0.4 && acc.length ? uno(acc) : null, porte, bomba: tipo === 'bomba' ? Math.floor(r() * P.bombe.length) : -1, tempoBomba: 300 - livello * 15, scarpe: tipo === 'difesa' ? 2 : Math.max(1, dentro - (r() < 0.25 ? 1 : 0)), tavola: tipo === 'difesa' ? 2 : Math.min(6, dentro), inizio, durata: 95 + livello * 7, esca: 0, codice: `${String.fromCharCode(65 + Math.floor(r() * 26))}${100 + Math.floor(r() * 900)}`, taglio: Math.floor(r() * 3) as 0 | 1 | 2 };
+}
+export interface Conto { sparati: number; aSegno: number; arrestati: number; uccisi: number; illeciti: number; civiliFeriti: number; civiliMorti: number; salvati: number; ostaggi: number; ferite: number; tempo: number; indizi: number; riuscita: boolean; ricercatoVivo: boolean; morto: boolean; cattivi: number }
+export const contoNuovo = (): Conto => ({ sparati: 0, aSegno: 0, arrestati: 0, uccisi: 0, illeciti: 0, civiliFeriti: 0, civiliMorti: 0, salvati: 0, ostaggi: 0, ferite: 0, tempo: 0, indizi: 0, riuscita: false, ricercatoVivo: true, morto: false, cattivi: 0 });
+export function giudica(c: Conto, livello: number) {
+  const v: { testo: string; punti: number }[] = []; const riga = (testo: string, punti: number) => { if (punti) v.push({ testo, punti: Math.round(punti) }); };
+  riga(c.riuscita ? 'Missione riuscita' : 'Missione fallita', c.riuscita ? 100 + livello * 10 : 10); riga(`Arrestati: ${c.arrestati} su ${c.cattivi}`, c.arrestati * 25); if (c.ostaggi) riga(`Salvati: ${c.salvati} su ${c.ostaggi}`, c.salvati * 40);
+  const pre = c.sparati ? c.aSegno / c.sparati : 1; if (c.riuscita) riga(c.sparati ? `Precisione: ${Math.round(pre * 100)}%` : 'Neanche un colpo sparato', c.sparati ? pre * 40 : 60); riga(`Indizi trovati: ${c.indizi}`, c.indizi * 10); if (c.riuscita && !c.ferite) riga('Nemmeno un graffio', 25);
+  riga(`Colpi contro chi si era arreso o era disarmato: ${c.illeciti}`, -60 * c.illeciti); riga('Innocenti feriti', -50 * c.civiliFeriti); riga('Innocenti uccisi', -150 * c.civiliMorti);
+  const tot = Math.max(0, v.reduce((s, x) => s + x.punti, 0)), max = 100 + livello * 10 + c.cattivi * 25 + c.ostaggi * 40 + 85, k = tot / max; const grave = c.civiliMorti > 0 || c.illeciti > 1;
+  const voto = !c.riuscita ? 'F' : grave ? 'D' : k > 0.8 ? 'S' : k > 0.62 ? 'A' : k > 0.45 ? 'B' : k > 0.3 ? 'C' : 'D'; return { voci: v, tot, voto };
+}

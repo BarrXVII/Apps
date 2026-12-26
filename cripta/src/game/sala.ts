@@ -2,6 +2,7 @@
 // ricava da ciò che il salvataggio registra già (boss battuti, rivincite, pesci, armi, campioni,
 // imprese): niente campi nuovi, e chi gioca da prima li trova tutti al loro posto.
 // Solo dati: la pianta (piedistalli e targhe) e cosa c'è sopra. Il disegno è in render/trofei.ts.
+import { AURA } from './aura';
 import { BARRU } from './barru';
 import { BOSSES, ENEMY_BY_ID } from './enemies';
 import { FISH, FISH_DEF, fmtKg, sizeLabel } from './fish';
@@ -49,13 +50,15 @@ export const POSTI_SALA: PostoSala[] = (() => {
   put('imprese', X + 12, 13, 2, 1);
   // contro la parete ovest, fuori dal passaggio: Ottone, venuto su dai sotterranei
   put('boss:boss-custode', X, 11, 1, 1);
+  // dirimpetto, contro la parete est: il pallone di Avrà Aura
+  put(`boss:${AURA}`, X + SALA_W - 1, 11, 1, 1);
   return P;
 })();
 // il posto di Barrù sta fra due caselle: piene tutte e due
 for (const p of POSTI_SALA) if (p.key === `boss:${BARRU}`) (p.x = SALA_X + 6), (p.px = SALA_X + 7);
 
 /** Boss che un domani non hanno un posto disegnato: si leggono comunque nell'elenco della sala. */
-export const bossDellaSala = (): string[] => [...new Set([...FONDO, ...MEZZO, ...BOSSES.map((b) => b.id), BARRU])].filter((id) => ENEMY_BY_ID[id]);
+export const bossDellaSala = (): string[] => [...new Set([...FONDO, ...MEZZO, ...BOSSES.map((b) => b.id), BARRU, AURA])].filter((id) => ENEMY_BY_ID[id]);
 
 export interface SalaData {
   /** boss battuti: vittorie e tempo migliore in secondi */
@@ -146,6 +149,7 @@ const INCISIONI: Record<string, string> = {
   'boss-vigilio': 'La corona del Re Senza Sepolcro. Nessuno la indossi.',
   'boss-custode': 'Ogni tanto fa clac. Nessuno ha più la chiave per fermarlo.',
   [BARRU]: 'Il berretto del Gigante delle Nebbie. Ci sta dentro una barca.',
+  [AURA]: 'Il pallone del Gigante del Tramonto. Di notte si legge senza candela.',
 };
 
 export interface Targa {

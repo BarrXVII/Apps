@@ -306,7 +306,7 @@ export class StoryDirector {
     this.cine = true;
     const view = this.host.view;
     const E = view.entrate;
-    const barru = b.defId === 'boss-barru';
+    const barru = b.defId === 'boss-barru' || b.defId === 'boss-aura';
     let vista: EntrataVista | null = null;
     const fine = () => {
       if (!this.cine) return;

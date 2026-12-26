@@ -30,7 +30,7 @@ export interface EnemyDef {
     | 'topo'
     | 'scheletro' | 'arciere' | 'melma' | 'pipistrello' | 'orco' | 'sciamano' | 'ragno' | 'fantasma' | 'boss-ratto' | 'boss-cavaliere' | 'boss-ragno' | 'boss-golem'
     | 'scorpione' | 'mummia' | 'avvoltoio' | 'yeti' | 'fungo' | 'falena' | 'boss-scorpione' | 'boss-wyrm' | 'boss-spore'
-    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares' | 'boss-barru' | 'granchio'
+    | 'goblin' | 'troll' | 'cristallino' | 'verme' | 'boss-troll' | 'boss-cristallo' | 'boss-verme' | 'boss-ares' | 'boss-barru' | 'boss-aura' | 'granchio'
     // i sotterranei
     | 'salamandra' | 'ossario' | 'lanterna' | 'automa' | 'boss-custode';
   boss?: boolean;
@@ -104,6 +104,8 @@ export const BOSSES: EnemyDef[] = [
 export const WANDERERS: EnemyDef[] = [
   // il boss errante: Barrù, il Gigante delle Nebbie (cammina fra le regioni, mai nel villaggio; barru.ts)
   { id: 'boss-barru', name: 'Barrù, il Gigante delle Nebbie', ai: 'boss', hp: 4200, atk: 64, def: 24, spd: 2.5, rate: 0.6, range: 2.4, radius: 1.45, coins: 420, from: 99, weight: 0, color: '#1c1c22', accent: '#cfd8e3', shape: 'boss-barru', boss: true },
+  // il secondo: Avrà Aura, il Gigante del Tramonto (aura.ts), più svelto e un po' meno coriaceo
+  { id: 'boss-aura', name: 'Avrà Aura, il Gigante del Tramonto', ai: 'boss', hp: 3900, atk: 66, def: 22, spd: 2.8, rate: 0.65, range: 2.4, radius: 1.45, coins: 420, from: 99, weight: 0, color: '#5a3a9c', accent: '#ffc52e', shape: 'boss-aura', boss: true },
 ];
 
 export const ENEMY_BY_ID: Record<string, EnemyDef> = Object.fromEntries([...ENEMIES, ...BOSSES, ...WANDERERS].map((e) => [e.id, e]));

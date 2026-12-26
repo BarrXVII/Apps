@@ -3,6 +3,7 @@
 // imprese. Tutto ciò che è fermo finisce in tre mesh (solido, metallo, luce): la stanza piena costa
 // quasi quanto quella vuota.
 import * as THREE from 'three';
+import { pallone } from './aura';
 import { FISH_DEF, sizeK } from '../game/fish';
 import { POSTI_SALA, SOGLIE_CAMPIONI, type SalaData } from '../game/sala';
 import { ARMA_BY_ID } from '../game/weapons';
@@ -63,6 +64,22 @@ const CIMELI: Record<string, (B: Banco) => void> = {
       if (Math.cos(a) > 0.86) continue;
       B.s(masso(i + 3, 0.12, 0.11, 0.12, 11), i % 2 ? '#4a3020' : '#3a2418', Math.sin(a) * 0.45, 0.46 + (i % 3) * 0.03, -0.02 + Math.cos(a) * 0.42);
     }
+  },
+  // Avrà Aura: il suo pallone di sole su un anello di ferro
+  'boss-aura'(B) {
+    B.s(tornito([[0, 0], [0.3, 0], [0.2, 0.05], [0.13, 0.12], [0.2, 0.2], [0.24, 0.22], [0, 0.22]], 10), '#4a3a6a');
+    const g = pallone(0.38), c = g.attributes.color, n = c.count / 3;
+    // oro e cuciture: due pezzi, uno acceso e uno di stoffa
+    for (const viola of [false, true]) {
+      const pos: number[] = [];
+      for (let t = 0; t < n; t++) if (c.getZ(t * 3) > c.getX(t * 3) === viola) for (let i = 0; i < 3; i++) pos.push(g.attributes.position.getX(t * 3 + i), g.attributes.position.getY(t * 3 + i), g.attributes.position.getZ(t * 3 + i));
+      const q = new THREE.BufferGeometry();
+      q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      q.computeVertexNormals();
+      if (viola) B.s(q, '#4a2f8a', 0, 0.56, 0);
+      else B.l(q, '#e8a820', 0, 0.56, 0);
+    }
+    g.dispose();
   },
 };
 

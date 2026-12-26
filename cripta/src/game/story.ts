@@ -637,6 +637,7 @@ export const BOSS_INTROS: Record<string, BossIntro> = {
   'boss-ares': { title: 'Ares', epithet: 'il Gatto di Brace', line: 'Mrrraaaow… ROOOAR!', color: '#ffb347' },
   'boss-custode': { title: 'Ottone', epithet: 'il Guardiano senza Chiave', line: 'CHI VA LÀ. FORNIRE LA CHIAVE.', color: '#8fe8ff' },
   'boss-barru': { title: 'Barrù', epithet: 'il Gigante delle Nebbie', line: 'Ma che vuoi? Ma chi ti conosce? Vieni qua, vieni!', color: '#cfd8e3' },
+  'boss-aura': { title: 'Avrà Aura', epithet: 'il Gigante del Tramonto', line: 'La senti? È la mia aura. Vieni a prenderla!', color: '#ffc52e' },
   'boss-vigilio': { title: 'Vigilio', epithet: 'il Re Senza Sepolcro', line: 'Grazie per aver spezzato le mie catene. Ora inginocchiati.', color: '#7dffcf' },
 };
 

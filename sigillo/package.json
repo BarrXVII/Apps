@@ -1,0 +1,14 @@
+{
+  "name": "sigillo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "prepara": "./prepara.sh",
+    "dev": "npx http-server -c-1 -p 5199 ."
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.4.0",
+    "three": "0.187.0"
+  }
+}

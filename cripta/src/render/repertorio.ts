@@ -257,6 +257,14 @@ export const BASE: Record<string, MossaBestia[]> = {
     // calcione
     M({ legR: 1.0, lean: 0.12, aLx: -0.8, aRx: 0.7, push: -0.15 }, { legR: -1.5, lean: -0.3, aLx: 0.7, aRx: -0.8, push: 0.45 }, { d: 0.11, fermo: 0.15, rec: 0.55, taglio: 'montante', stile: 'roccia', colore: '#cfd8e3' }),
   ],
+  'boss-aura': [
+    // schiacciata dall'alto a due mani
+    M({ lean: -0.32, aRx: -3.0, aLx: -2.8, aLz: -0.15, aRz: -0.1, push: -0.1, sq: 0.1 }, { lean: 0.48, aRx: -0.5, aLx: -0.5, push: 0.4, sq: -0.12, legL: 0.5, legR: -0.6 }, { d: 0.11, fermo: 0.16, rec: 0.5, taglio: 'verticale', terra: true, stile: 'sacro', colore: '#ffc52e' }),
+    // passaggio di petto: spinge in avanti con le due braccia
+    M({ lean: -0.15, aRx: -0.9, aLx: -0.9, aRz: 0.5, aLz: -0.5, push: -0.25 }, { lean: 0.3, aRx: -1.6, aLx: -1.6, aRz: -0.1, aLz: 0.1, push: 0.5, legR: -0.6, legL: 0.4 }, { d: 0.1, fermo: 0.14, rec: 0.45, taglio: 'affondo', stile: 'stelle', colore: '#ffc52e' }),
+    // giro sul perno e gomito
+    M({ twist: -0.95, aRx: -1.3, aRz: 0.9, lean: -0.05, push: -0.1 }, { twist: 0.9, aRx: -1.4, aRz: -0.5, lean: 0.22, push: 0.4, legL: -0.5 }, { d: 0.12, fermo: 0.14, rec: 0.5, taglio: 'falce', senso: 1, colore: '#8d62d8' }),
+  ],
   'boss-vigilio': [
     M({ lean: -0.3, aRx: -3.0, aLx: -2.7, aLz: -0.2, aRz: -0.1, push: -0.15, sq: 0.08 }, { lean: 0.5, aRx: -0.6, aLx: -0.6, push: 0.45, sq: -0.12, legL: 0.6, legR: -0.6, jaw: 1 }, { d: 0.1, fermo: 0.15, rec: 0.5, taglio: 'verticale', terra: true, stile: 'spettro' }),
     M({ twist: -0.95, aRx: -1.5, aRz: -0.9, lean: -0.05, push: -0.25 }, { twist: 0.9, aRx: -1.4, aRz: 1.2, lean: 0.28, push: 0.55, legR: 0.6, legL: -0.6 }, { d: 0.12, fermo: 0.13, rec: 0.5, taglio: 'falce', senso: 1 }),

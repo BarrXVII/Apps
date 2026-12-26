@@ -19,7 +19,9 @@
 // - `testo` si calcola quando si sfoglia: si può riscrivere anche per le pagine già salvate.
 // - una regola o un argomento sconosciuti restano nel salvataggio ma non si mostrano.
 import { AVAMPOSTO_BY_ID } from './avamposti';
+import { AURA } from './aura';
 import { BARRU } from './barru';
+import { errante } from './erranti';
 import { DAYS_PER_SEASON, FESTA_BY_ID, SEASONS, calendarAt, dayIndex, type FestaId } from './calendar';
 import { MOUNT_BY_ID, type MountId } from './cavalcature';
 import { ENEMY_BY_ID } from './enemies';
@@ -175,7 +177,7 @@ export const REGOLE: Regola[] = [
   {
     id: 'boss',
     cap: 'battaglie',
-    trova: (p) => p.bosses.filter((b) => b !== BARRU && boss(b)),
+    trova: (p) => p.bosses.filter((b) => !errante(b) && boss(b)),
     ricorda: (p, [id]) => [squadra(p), p.bossRanks?.[id]?.best ? fmtTime(p.bossRanks[id].best!) : ''],
     testo: ([id], v) => {
       const n = boss(id);
@@ -205,6 +207,18 @@ export const REGOLE: Regola[] = [
     trova: (p) => (p.bosses.includes(BARRU) ? ['1'] : []),
     ricorda: (p) => [squadra(p)],
     testo: (_, v) => ({ titolo: 'Barrù è crollato', testo: `Il Gigante delle Nebbie è venuto giù piano, come una torre. Dove è caduto la nebbia si è aperta.${chi(v.x?.[0])}`, icona: { mostro: BARRU } }),
+  },
+  {
+    id: 'aura-visto',
+    cap: 'battaglie',
+    testo: () => ({ titolo: 'Il sole nel pallone', testo: 'Un tonfo, poi un altro, sempre più vicini. In mezzo alla strada un gigante con la felpa viola palleggiava con un pezzo di sole. «Oh! La senti l’aura?»', icona: { mostro: AURA } }),
+  },
+  {
+    id: 'aura',
+    cap: 'battaglie',
+    trova: (p) => (p.bosses.includes(AURA) ? ['1'] : []),
+    ricorda: (p) => [squadra(p)],
+    testo: (_, v) => ({ titolo: 'Partita finita con Avrà Aura', testo: `Il Gigante del Tramonto ha perso, e il pallone è rotolato via illuminando i sassi. Poi, finalmente, è scesa la sera.${chi(v.x?.[0])}`, icona: { mostro: AURA } }),
   },
   {
     id: 'campioni',

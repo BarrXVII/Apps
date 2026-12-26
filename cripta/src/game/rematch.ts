@@ -10,11 +10,11 @@
 // Nel profilo `bossRanks`: per ogni boss vittorie, tempo migliore e quando è stato battuto l'ultima volta.
 import { DAY_SECS } from './calendar';
 import { bossStaysDefeated } from './pets';
-import { BARRU } from './barru';
+import { errante } from './erranti';
 import type { Profile } from './save';
 
-/** Il boss resta giù dopo la vittoria? Barrù sì (non ha un cucciolo da lasciare), gli altri dopo il cucciolo. */
-const staysDown = (p: Profile, id: string) => (id === BARRU ? p.bosses.includes(id) : bossStaysDefeated(p, id));
+/** Il boss resta giù dopo la vittoria? I giganti erranti sì (non hanno un cucciolo da lasciare), gli altri dopo il cucciolo. */
+const staysDown = (p: Profile, id: string) => (errante(id) ? p.bosses.includes(id) : bossStaysDefeated(p, id));
 
 export const RANK_MAX = 5;
 /** quanto resta giù un boss dopo la vittoria (in secondi di gioco): un giorno intero */

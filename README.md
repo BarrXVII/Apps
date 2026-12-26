@@ -12,6 +12,10 @@ Le mie app web (PWA), pubblicate insieme su GitHub Pages:
 | Avamposto | survival zombie dall'alto: costruisci la base, recluta sopravvissuti, scopri chi comanda i morti | https://barrxvii.github.io/Apps/avamposto/ |
 | Barrù | avventura in prima persona nella valle di Pietranera: storia, missioni e magie disegnate col dito | https://barrxvii.github.io/Apps/barru/ |
 | Furia | combattimento 2D in pixel art: 16 lottatori, 8 arene, storie, giganti, da soli o online con un amico | https://barrxvii.github.io/Apps/furia/ |
+| Botte di Notte | picchiaduro 3D in prima persona: ogni notte qualcuno entra in casa, tu bevi, fumi e lo meni (per adulti) | https://barrxvii.github.io/Apps/botte/ |
+| Irruzione | sparatutto realistico visto da una bodycam: poche stanze, pochi colpi, nemici che hanno paura e si arrendono | https://barrxvii.github.io/Apps/irruzione/ |
+| Sigillo | bozza: dieci magie 3D in terza persona in un villaggio, lanciate con le mani davanti alla webcam (o col dito) | https://barrxvii.github.io/Apps/sigillo/ |
+| Selva | sopravvivenza e costruzione in prima persona, low poly: abbatti alberi, alza la base pezzo per pezzo, resisti alla notte | https://barrxvii.github.io/Apps/selva/ |
 
 Ogni app sta nella sua cartella ed è un progetto Vite a sé (`npm ci`, `npm test`, `npm run build`).
 La pubblicazione è in `.github/workflows/pages.yml` e parte a ogni push su `master`.

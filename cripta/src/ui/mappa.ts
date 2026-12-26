@@ -410,13 +410,13 @@ export function mapDialog(parent: HTMLElement, hooks: MapHooks) {
     const campo: Rett = { x: 2, y: 2, w: W - 4, h: H - 4 };
     const siVede = (r: Rett) => r.x >= campo.x && r.y >= campo.y && r.x + r.w <= campo.x + campo.w && r.y + r.h <= campo.y + campo.h && !tasti.some((q) => tocca(r, q));
 
-    // le orme di Barrù, sotto a tutto
+    // le orme dei giganti (sette a testa), sotto a tutto
     if (mode === 'mondo' && hooks.orme && (!filtro || filtro === 'tutto' || filtro === 'boss')) {
       const or = hooks.orme();
       or.forEach((o, i) => {
         const x = o.x * k + ox, y = o.z * k + oy;
         const fx = Math.sin(o.face), fz = Math.cos(o.face);
-        g.fillStyle = `rgba(16,20,30,${0.25 + (0.6 * i) / or.length})`;
+        g.fillStyle = `rgba(16,20,30,${0.25 + (0.6 * (i % 7)) / 7})`;
         for (const q of [-1, 1]) {
           g.save();
           g.translate(x + fz * q * 2.4, y - fx * q * 2.4);

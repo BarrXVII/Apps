@@ -57,10 +57,13 @@ import { SkillFx } from './skillfx';
 import { makeAura, traitColors, updateAura, warmAura, type Aura } from './elitefx';
 import { CaravanView } from './carovana';
 import { CARATTERE, sguardo } from './viso';
-import { BarruFx, animateBarru, isBarruRig } from './barru';
+import { BarruFx, animateBarru, diChi, isBarruRig, type BarruFxHooks } from './barru';
+import { pallone } from './aura';
 import { ARRIVO, Entrate } from './entrate';
 import { Belve, segnoCarica } from './belve';
 import { BARRU } from '../game/barru';
+import { AURA, ORO, VIOLA } from '../game/aura';
+import { errante } from '../game/erranti';
 import { animateShot, buildShot } from './basicfx';
 import { urta, vesti } from './tiri';
 import { columnGeo, discGeo, energyTex, flareTex, glowMat, glowSprite, glowTex, guardGeo, jaggedGeo, puffTex, quadGeo, runeTex, shockTex, spireGeo, streakTex, teleEffetti } from './fxtex';
@@ -417,6 +420,8 @@ export class GameView {
   private skillFx: SkillFx;
   /** Barrù, il gigante errante: orme, nebbia, masso, caduta (render/barru.ts) */
   private barruFx: BarruFx;
+  /** gli stessi effetti per Avrà Aura, col suo pallone (render/aura.ts) */
+  private auraFx: BarruFx;
   /** le entrate in scena dei boss (render/entrate.ts) */
   readonly entrate: Entrate;
   /** le mosse di mostri e boss: attacchi, comparse, barcollamenti, morti */
@@ -496,13 +501,15 @@ export class GameView {
       camera: () => this.camera,
       scene: this.scene,
     });
-    this.barruFx = new BarruFx(this.scene, {
+    const passi: BarruFxHooks = {
       spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
       ring: (x, z, r, c) => this.ring(x, z, r, c),
       shake: (a) => (this.trauma = Math.min(1, this.trauma + a * (this.calm ? 0.3 : 1) * this.shakeMul)),
       lowFx: () => this.lowFx,
       dispose: (rig) => this.disposeRig(rig),
-    });
+    };
+    this.barruFx = new BarruFx(this.scene, passi);
+    this.auraFx = new BarruFx(this.scene, passi, AURA, VIOLA, ORO, pallone(0.52));
     this.carView = new CaravanView(this.scene, {
       spark: (x, y, z, vx, vy, vz, max, size, color, g) => this.spark(x, y, z, vx, vy, vz, max, size, color, g),
       lowFx: () => this.lowFx,
@@ -1143,6 +1150,7 @@ export class GameView {
     this.props.clear();
     for (const d of this.dying) this.disposeRig(d.rig);
     this.barruFx.clear();
+    this.auraFx.clear();
     this.barche?.clear();
     this.carView.clear();
     this.cavalli.clear();
@@ -2455,7 +2463,7 @@ export class GameView {
     metti(buildBeam({ color: '#ffd23f', h: 2, r: 0.3, tier: 2 }));
     // aure dei campioni e dei boss di grado
     metti(warmAura());
-    metti(...this.barruFx.warmObjects());
+    metti(...this.barruFx.warmObjects(), ...this.auraFx.warmObjects());
     yield;
     metti(...this.entrate.warmObjects());
     metti(...this.belve.warmObjects());
@@ -2741,6 +2749,7 @@ export class GameView {
           break;
         case 'gigante':
           this.barruFx.event(e, this.camTarget.x, this.camTarget.z);
+          this.auraFx.event(e, this.camTarget.x, this.camTarget.z);
           break;
         case 'scuoti':
           this.trauma = Math.min(1, this.trauma + e.amount);
@@ -3654,7 +3663,7 @@ export class GameView {
       let b: Unit | null = null, bd = 13;
       if (attivo && !h.dead)
         for (const u of w.units) {
-          if (!u.boss || u.dead || !u.awake || u.defId === BARRU) continue;
+          if (!u.boss || u.dead || !u.awake || errante(u.defId)) continue;
           const d = Math.hypot(u.x - h.x, u.z - h.z);
           if (d < bd) (bd = d), (b = u);
         }
@@ -3692,10 +3701,11 @@ export class GameView {
     // sulla scala della Torre di Guardia la camera segue il corpo che sale, poi la quota della terrazza
     const hc = this.heroClimb;
     // Barrù vicino: la camera guarda un po' verso il gigante e si allarga (render/barru.ts)
-    const gk = cine || hc ? 0 : this.barruFx.camK;
+    const gf = this.auraFx.camK > this.barruFx.camK ? this.auraFx : this.barruFx;
+    const gk = cine || hc ? 0 : gf.camK;
     const gs = gk * gk * (3 - 2 * gk);
-    const gdx = this.barruFx.camX - h.x;
-    const gdz = this.barruFx.camZ - h.z;
+    const gdx = gf.camX - h.x;
+    const gdz = gf.camZ - h.z;
     // al massimo 3 unità verso di lui: l'eroe resta sempre ben dentro lo schermo
     const gm = gs * Math.min(0.4, 3 / Math.max(0.01, Math.hypot(gdx, gdz)));
     const bq = this.quadroBoss(w, real, !cine && !hc && gk < 0.05);
@@ -3897,7 +3907,7 @@ export class GameView {
       v.rig.root.rotation.order = 'YXZ';
       // Barrù non vola via: barcolla, cade in ginocchio e crolla in avanti (render/barru.ts)
       if (isBarruRig(v.rig)) {
-        this.barruFx.die(v.rig);
+        (diChi(v.rig) === BARRU ? this.barruFx : this.auraFx).die(v.rig);
         continue;
       }
       // vola via nella direzione dell'ultimo colpo, più lontano se era un colpo finale
@@ -3990,6 +4000,7 @@ export class GameView {
     this.syncPickups(w.pickups);
     this.syncProps(w, dt);
     this.barruFx.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
+    this.auraFx.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
     this.solido = w;
     this.cavalli.frame(dt, w.units, this.camTarget.x, this.camTarget.z);
     this.carView.frame(dt, w.open ? w.car : null, this.camTarget.x, this.camTarget.z, this.camera.quaternion);
@@ -4387,7 +4398,10 @@ export class GameView {
     }
     if (u.kind === 'eroe') this.cavalli.siedi(u, rig, v.face, frozen ? 0 : dt, w.units, w.slotOf(u)?.def.id ?? '');
     this.poseHook?.(u, rig, dt);
-    if (u.defId === BARRU) animateBarru(rig, u, this.time, frozen ? 0 : dt);
+    if (errante(u.defId)) {
+      animateBarru(rig, u, this.time, frozen ? 0 : dt);
+      if (u.defId === AURA) this.auraFx.salto = u.state === 'salto' ? rig.root.position : null;
+    }
     if (u.kind === 'eroe') this.abilita.controlla(u.id, !!u.cast, dt);
     if (v.belva && !u.dead) {
       this.belve.posa(u, rig, v.face, frozen ? 0 : dt, this.time);

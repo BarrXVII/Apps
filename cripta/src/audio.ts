@@ -1757,7 +1757,7 @@ export function playBanco(s: 'invito' | 'posa' | 'sigillo' | 'stretta' | 'penna'
 // ───────────────────────── Barrù, il gigante errante ─────────────────────────
 
 /** I suoni del gigante: passi che arrivano da lontano (k = vicinanza 0..1), il richiamo, l'entrata, la caduta. */
-export function playGiant(s: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'pestone' | 'caduta' | 'carro' | 'paga', k = 1) {
+export function playGiant(s: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'pestone' | 'caduta' | 'carro' | 'paga' | 'palla' | 'rimbalzo', k = 1) {
   if (!ctx || !enabled) return;
   const v = 0.92 + Math.random() * 0.16;
   const T = ctx.currentTime;
@@ -1787,6 +1787,17 @@ export function playGiant(s: 'passo' | 'richiamo' | 'entrata' | 'fase' | 'peston
       voice(T, 40, 1.4, 'sawtooth', 0.12, 2.2, { lp: 300, attack: 0.3, rev: 0.5 });
       [116.5, 123.5, 174.6].forEach((f, i) => voice(T + 0.3 + i * 0.05, f, 1.6, 'square', 0.025, 1, { lp: 900, rev: 0.8 }));
       drum(T + 1.2, 50, 0.55);
+      break;
+    case 'rimbalzo':
+      // un pallone enorme che rimbalza lontano: quattro tonfi sempre più fitti, e una nota calda
+      [0, 0.62, 1.08, 1.4].forEach((d, i) => { voice(T + d, 92 - i * 4, 0.3, 'sine', 0.3 - i * 0.05, 0.45, { rev: 0.7, lp: 420 }); noiseAt(T + d, 0.08, 0.05, 900, { type: 'lowpass' }); });
+      choir(T + 0.4, 196, 2, 0.03, 'sfx', 0.9);
+      break;
+    case 'palla':
+      // il pallone tocca terra: gomma tesa, un tonfo e un lampo di luce
+      voice(T, 120 * v, 0.28, 'sine', 0.36 * q, 0.42, { rev: 0.25, lp: 700 });
+      noiseAt(T, 0.1, 0.13 * q, 1200, { type: 'lowpass', sweep: 200 });
+      voice(T + 0.02, 660 * v, 0.35, 'triangle', 0.035 * q, 0.7, { rev: 0.6 });
       break;
     case 'pestone':
       drum(T, 44 * v, 0.6);
