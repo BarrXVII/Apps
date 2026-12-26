@@ -23,3 +23,5 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il tuo aereo è
 Modelli 3D da Sketchfab, licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), ridotti in low poly e ricolorati:
 
 jazbattgl (Terror Engine – Decayed, Terror Engine – Medusa) · WildMesh_3D (Realistic Animated Elk) · bluekiwi.dog (Hare animated) · bamenwo05 (FPS Female Arms) · skyjimtw (Stone Axe) · Got2b (Primitive stone axe) · Faust_D_Readfull (Spear) · JeanStroh (Recurve Bow) · bumstrum (Torch stick) · volvor (Wooden Workbench) · Melonpolygons (Medieval Chest) · Batuhan13 (Old transmitter) · jhepic (Sleeping bag) · LostModels2025 (Totem) · INGSOC1984 (Piper PA-28)
+
+Luce, vento, erba, alberi e acqua: le tecniche sono spiegate nella skill `lowpoly-realistico` (`.agents/skills`), il codice in `src/natura.ts` e `src/scena.ts`.

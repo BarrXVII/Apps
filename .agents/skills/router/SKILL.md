@@ -89,6 +89,7 @@ remaining problem. A list of companions in a genre guide is a set of options.
 | “Keep the sparkles, stop the slowdown” | `performance-optimization` to measure the cause | `game-visuals` to preserve the look as effects get cheaper |
 | Silent Godot sound or a broken shader | `godot-audio` / `godot-shaders` | `audio-design` / `shader-programming` for the underlying technique |
 | Unreal Blackboard, EQS or StateTree | `unreal-behavior-trees` | `ai-behavior-trees-utility-ai` for portable selection logic |
+| Low poly three.js world that looks flat or static (light, grass, trees, wind, water) | `lowpoly-realistico` | `threejs-materials-lighting` for the material API |
 | A roguelike dungeon | `procedural-gen` for layout | `roguelike` for runs and progression |
 | Roguelike deckbuilder | `card-game` | `procedural-gen` for the map |
 | Inventory | `rpg` for equipment and stats, `survival-crafting` for gathering and recipes | `save-systems` for persistence |
@@ -124,7 +125,7 @@ Names only, for hosts that hide or cut descriptions. Open the one that fits by n
 - **Roblox:** `roblox-luau`, `roblox-studio-workflow`, `roblox-ui`, `roblox-networking`,
   `roblox-characters`, `roblox-physics`, `roblox-datastores`, `roblox-simulator-economy`
 - **Other engines:** `ebitengine-game`, `bevy-ecs`, `defold-core`, `love2d-core`, `pygame-core`
-- **Disciplines:** `game-visuals`, `create-game-assets`, `game-feel`, `camera-systems`,
+- **Disciplines:** `game-visuals`, `lowpoly-realistico`, `create-game-assets`, `game-feel`, `camera-systems`,
   `input-systems`, `physics-tuning`, `level-design`, `game-ui-ux`, `audio-design`,
   `shader-programming`, `game-ai`, `ai-behavior-trees-utility-ai`, `procedural-gen`,
   `dialogue-systems`, `save-systems`, `performance-optimization`
