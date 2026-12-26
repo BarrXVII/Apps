@@ -15,6 +15,7 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è
 - `src/forme.ts`: alberi, muri e oggetti fatti a mano, un colore per faccia, più la direzione della fibra. `src/pittura.ts`: la grana dipinta all'avvio (legno, pietra, aghi, terra) e il rilievo; nessun file di texture.
 - `src/decoro.ts`: tutto il riempimento dell'isola, con posti e ingombri. `src/natura.ts`: vento, acqua, stormi, farfalle. `src/effetti.ts`: fiamme, fumo, urti, schegge.
 - `src/scheletro.ts`: ossa, braccia e corpo di chi gioca.
+- `src/filo.ts`: il collegamento diretto fra due giocatori (PeerJS: codice, ricollegamento). `src/rete.ts`: la partita in due. Chi ospita muove creature, tempo e trappole; il resto viaggia come differenze. `src/amico.ts`: l'altro giocatore. In locale: `npx peerjs --port 9000` e `?peer=127.0.0.1:9000`.
 - `src/gioco.ts`: la partita. `src/creature.ts`: chi vive sull'isola. `src/ritratti.ts`: i ritratti del quaderno. `src/mani.ts`: braccia e attrezzi.
 - `src/luoghi.ts`: camper, campi, villaggi, borse da aprire. `src/fabbrica.ts`: Dentona, mobili, trappole, capanne, abiti.
 - `src/caduta.ts`: come cade un albero. `src/caccia.ts`: carne, cottura, trappole.
