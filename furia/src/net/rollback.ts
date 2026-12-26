@@ -33,6 +33,8 @@ export class Rollback {
   private remoteFrame = 0;
   private remoteAhead = 0;
   fixes = 0; rollbacks = 0;
+  /** si spedisce un fotogramma ogni tanti: sul server di riserva se ne mandano meno (i tasti viaggiano comunque tutti) */
+  ogni = 1; private giro = 0;
 
   constructor(public fight: Fight, private me: 0 | 1, private send: (m: NetMsg) => void) {
     for (let i = 0; i < DELAY; i++) { this.mine.set(i, 0); this.theirs.set(i, 0); }
@@ -105,7 +107,7 @@ export class Rollback {
     this.evs.set(this.frame, ev);
     out.push(...ev);
     this.frame++;
-    if (this.me === 0 && this.frame % 60 === 0) {
+    if (this.me === 0 && this.frame % (this.ogni > 1 ? 240 : 60) === 0) {
       const sure = Math.min(this.got + 1, this.frame), s = this.saves.get(sure);
       if (s && this.redo < 0) this.send({ t: 'st', f: sure, s });
     }
@@ -115,6 +117,7 @@ export class Rollback {
   }
   /** rimanda anche i tasti non ancora confermati: un messaggio perso non ferma niente */
   flush() {
+    if (++this.giro % this.ogni) return;
     const a: number[] = [], from = this.acked + 1;
     for (let f = from; this.mine.has(f) && a.length < 90; f++) a.push(this.mine.get(f)!);
     this.send({ t: 'i', f: from, a, k: this.got, g: this.frame });

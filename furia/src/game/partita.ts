@@ -48,6 +48,7 @@ export class Partita {
     if (this.rep >= 0) return this.replay();
     const rate = this.f.rate; this.simAcc += rate;
     if (this.roll) {
+      this.roll.ogni = this.o.link?.lento ? 3 : 1;
       // chi è avanti rallenta un poco, chi è rimasto indietro recupera
       const l = this.roll.lead; if (l > 1.5 && this.n % 6 === 0) this.simAcc -= 1; else if (l < -3 && this.n % 3 === 0) this.simAcc += 1;
     }

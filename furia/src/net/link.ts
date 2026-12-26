@@ -1,9 +1,11 @@
 /**
  * Due dispositivi collegati direttamente (WebRTC, tramite PeerJS): chi crea la partita riceve un codice
  * di 4 lettere, l'altro lo scrive. Internet serve per trovarsi; poi i tasti viaggiano da un telefono all'altro.
+ * Se la rete non permette il collegamento diretto si passa dal ponte (vedi ponte.ts).
  * Il collegamento regge i cali di rete: un battito al secondo e, se cade, si richiama da solo.
  */
 import type { DataConnection, Peer } from 'peerjs';
+import { ascolta, bussa, casuale, passaDalPonte, type Filo, type Ponte } from './ponte';
 import type { ArenaId } from '../game/arenas';
 import type { Chi } from '../game/fighters';
 import type { BossId } from '../game/boss';
@@ -26,6 +28,8 @@ export type Msg =
   /** lotta finita: si torna alla sala */
   | { t: 'sala' }
   | { t: 'battito' }
+  /** la partita ha già due giocatori */
+  | { t: 'pieno' }
   | { t: 'ciao-ciao' };
 /** cambia quando cambiano le regole della lotta: due versioni diverse non possono giocare insieme */
 export const VERSIONE = 5;
@@ -34,7 +38,9 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 /** Server per trovarsi: quello pubblico di PeerJS, oppure ?peer=host:porta (prove in locale). */
 export function peerOptions() {
   const o = new URLSearchParams(location.search).get('peer');
-  if (!o) return { debug: 0 };
+  // i ripetitori predefiniti di PeerJS non esistono più: solo server per scoprire il proprio indirizzo
+  const config = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }] };
+  if (!o) return { debug: 0, config };
   const [host, port] = o.split(':');
   return { host, port: Number(port) || 9000, path: '/', secure: false, debug: 0 };
 }
@@ -54,6 +60,8 @@ export interface Link {
   readonly open: boolean;
   /** troppi dati in coda (rete lenta): conviene saltare un messaggio */
   readonly busy: boolean;
+  /** si passa dal server di riserva: meglio mandare meno messaggi */
+  readonly lento: boolean;
 }
 
 /**
@@ -63,26 +71,64 @@ export interface Link {
  * quando questa pagina era sveglia (vedi `awake`), e chi ospita tiene il posto all'amico a lungo.
  */
 export const QUIET_MS = 7000;
-export const GIVE_UP_MS = 45000;
+export const GIVE_UP_MS = 90000;
 /** un battito che arriva con più di questo ritardo vuol dire che eravamo fermi noi (non l'altro) */
 const STALL_MS = 2500;
+/** quanto si dà al collegamento diretto prima di accettare anche il ponte */
+const DIRETTO_MS = 4000;
+/** oltre questo tempo una chiamata diretta senza risposta si rifà da capo */
+const CHIAMATA_MS = 9000;
 
-/** quello che serve a `wrap` del Peer di PeerJS (così si prova anche con un finto) */
-type PeerLike = Pick<Peer, 'destroy' | 'reconnect' | 'disconnected' | 'destroyed'>;
+const visibile = (f: () => void) => {
+  const g = () => { if (!document.hidden) f(); };
+  document.addEventListener('visibilitychange', g); addEventListener('online', g);
+  return () => { document.removeEventListener('visibilitychange', g); removeEventListener('online', g); };
+};
+
+/**
+ * Il posto sul server per trovarsi, tenuto vivo: se il telefono va in tasca (o si esce per mandare
+ * il codice) il server ci dimentica, e bisogna ripresentarsi con lo stesso nome.
+ */
+class Centralino {
+  peer: Peer | null = null; onPeer: (p: Peer) => void = () => {}; onErrore: (tipo: string) => void = () => {}; onAperto = () => {};
+  private viva = true; private ultimo = 0; private entrato = false; private nascosta = 0; private stacca: () => void; private timer: ReturnType<typeof setInterval>; private readonly token = casuale(12);
+  constructor(private P: typeof Peer, private id: string) {
+    this.timer = setInterval(() => this.cura(), 1000);
+    const nas = () => { if (document.hidden) this.nascosta = Date.now(); }; document.addEventListener('visibilitychange', nas);
+    // dopo una pausa il canale può sembrare vivo ed essere morto: si rifà, i fili già aperti restano
+    const v = visibile(() => { if (this.nascosta && Date.now() - this.nascosta > 4000 && this.peer?.open) try { this.peer.disconnect(); } catch { /* era già giù */ } this.nascosta = 0; this.ultimo = 0; this.cura(); });
+    this.stacca = () => { v(); document.removeEventListener('visibilitychange', nas); };
+  }
+  avvia() { this.cura(); }
+  get aperto() { return !!this.peer?.open && !this.peer.disconnected; }
+  private cura() {
+    const o = Date.now(); if (!this.viva || this.aperto || o - this.ultimo < 3000) return;
+    const p = this.peer;
+    if (p && !p.destroyed && !p.disconnected && o - this.ultimo < 10000) return; // si sta ancora collegando
+    this.ultimo = o;
+    if (p && !p.destroyed && p.disconnected) { try { p.reconnect(); return; } catch { /* se ne fa uno nuovo */ } }
+    // un Peer che è già stato dentro può avere una lotta in corso: non si butta, si richiama
+    if (p && !p.destroyed && this.entrato) { try { p.disconnect(); this.ultimo = o - 3000; } catch { /* riprova dopo */ } return; }
+    try { p?.destroy(); } catch { /* già andato */ }
+    const n = new this.P(this.id, { ...peerOptions(), token: this.token }); this.peer = n; this.entrato = false;
+    n.on('open', () => { if (this.peer !== n) return; this.entrato = true; this.onAperto(); }); n.on('error', (e) => this.peer === n && this.onErrore((e as { type?: string }).type ?? '')); this.onPeer(n);
+  }
+  chiudi() { this.viva = false; clearInterval(this.timer); this.stacca(); const p = this.peer; setTimeout(() => p?.destroy(), 300); }
+}
 
 /**
  * Un collegamento che sopporta i cali di rete: un errore passeggero non chiude la partita, un
  * battito ogni secondo dice che l'altro c'è ancora e, se si perde, chi si è unito si ricollega da
  * solo allo stesso codice (chi ospita lo riaccoglie nella stessa partita).
  */
-interface Wire extends Link {
-  attach(conn: DataConnection): void;
+export interface Wire extends Link {
+  attach(conn: Filo, primo?: unknown): void;
   readonly dropped: boolean;
 }
 
-export function wrap(peer: PeerLike, code: string, redial: (() => void) | null): Wire {
+export function wrap(chiudiRete: () => void, code: string, redial: (() => void) | null): Wire {
   let open = true;
-  let conn: DataConnection | null = null;
+  let conn: Filo | null = null;
   let lastSeen = Date.now();
   let lastTick = Date.now();
   let droppedAt = 0;
@@ -92,7 +138,7 @@ export function wrap(peer: PeerLike, code: string, redial: (() => void) | null):
     clearInterval(beat);
     unwatch();
     link.onClose();
-    setTimeout(() => peer.destroy(), 200);
+    chiudiRete();
   };
   const drop = () => {
     if (!open || droppedAt) return;
@@ -106,12 +152,13 @@ export function wrap(peer: PeerLike, code: string, redial: (() => void) | null):
     droppedAt = 0;
     link.onWobble(false);
   };
-  const sendBeat = () => {
-    if (!conn?.open) return;
+  const manda = (m: Msg) => {
+    if (!conn?.open) return false;
     try {
-      conn.send({ t: 'battito' });
+      conn.send(m);
+      return true;
     } catch {
-      /* coda piena: il prossimo battito riproverà */
+      return false; // coda piena: i tasti e i battiti si rimandano da soli
     }
   };
   /**
@@ -119,55 +166,42 @@ export function wrap(peer: PeerLike, code: string, redial: (() => void) | null):
    * i messaggi dell'altro aspettano in coda dietro di noi, quindi il silenzio non è colpa sua.
    */
   const awake = (now: number) => {
-    if (now - lastTick > STALL_MS) lastSeen = Math.max(lastSeen, now - 1000);
+    if (now - lastTick > STALL_MS) { lastSeen = Math.max(lastSeen, now - 1000); if (droppedAt) droppedAt = Math.max(droppedAt, now - 1000); }
     lastTick = now;
   };
   const beat = setInterval(() => {
     if (!open) return;
     const now = Date.now();
     awake(now);
-    sendBeat();
+    manda({ t: 'battito' });
     if (!droppedAt && now - lastSeen > QUIET_MS) drop();
     if (droppedAt) {
       if (now - droppedAt > GIVE_UP_MS) end();
-      else if (redial && (now - droppedAt) % 4000 < 1000) redial();
-    }
-    // il server per trovarsi si è perso (telefono in tasca): ci si riaggancia per i ricollegamenti
-    if (peer.disconnected && !peer.destroyed) {
-      try {
-        peer.reconnect();
-      } catch {
-        /* riprova al prossimo battito */
-      }
+      else redial?.();
     }
   }, 1000);
   // si torna in primo piano: un battito subito e, se eravamo caduti, si richiama senza aspettare
-  const onVis = () => {
-    if (typeof document === 'undefined' || document.hidden || !open) return;
-    const now = Date.now();
-    lastTick = now - STALL_MS - 1;
-    awake(now);
-    sendBeat();
+  const unwatch = visibile(() => {
+    if (!open) return;
+    awake(Date.now());
+    manda({ t: 'battito' });
     if (droppedAt) redial?.();
+  });
+  const riceve = (m: Msg) => {
+    lastSeen = Date.now();
+    // era solo un silenzio lungo (non una caduta): l'altro parla ancora su questo canale
+    back();
+    if (!m || m.t === 'battito') return;
+    if (m.t === 'ciao-ciao') return end();
+    if (su) su(m); else attesa.push(m);
   };
-  const hasDoc = typeof document !== 'undefined' && typeof document.addEventListener === 'function';
-  if (hasDoc) document.addEventListener('visibilitychange', onVis);
-  const unwatch = () => {
-    if (hasDoc) document.removeEventListener('visibilitychange', onVis);
-  };
+  // quello che arriva prima che il gioco sia in ascolto non si perde
+  let su: ((m: Msg) => void) | null = null; const attesa: Msg[] = [];
   const link: Wire = {
     code,
-    send: (m) => {
-      if (!open || !conn?.open) return false;
-      try {
-        conn.send(m);
-        return true;
-      } catch {
-        /* rete momentaneamente piena: i tasti si rimandano da soli */
-        return false;
-      }
-    },
-    onMsg: () => {},
+    send: (m) => open && manda(m),
+    get onMsg() { return su ?? (() => {}); },
+    set onMsg(f) { su = f; for (const m of attesa.splice(0)) f(m); },
     onClose: () => {},
     onWobble: () => {},
     close: () => {
@@ -175,24 +209,23 @@ export function wrap(peer: PeerLike, code: string, redial: (() => void) | null):
       open = false;
       clearInterval(beat);
       unwatch();
-      try {
-        conn?.send({ t: 'ciao-ciao' });
-      } catch {
-        /* già chiuso */
-      }
-      setTimeout(() => peer.destroy(), 200);
+      manda({ t: 'ciao-ciao' });
+      chiudiRete();
     },
     get open() {
       return open && !!conn?.open;
     },
     get busy() {
       const dc = (conn as unknown as { dataChannel?: RTCDataChannel } | null)?.dataChannel;
-      return !!dc && dc.bufferedAmount > 192 * 1024;
+      return !!dc && dc.bufferedAmount > (passaDalPonte(conn) ? 24 : 192) * 1024;
+    },
+    get lento() {
+      return passaDalPonte(conn);
     },
     get dropped() {
       return !!droppedAt;
     },
-    attach(c: DataConnection) {
+    attach(c, primo) {
       const old = conn;
       conn = c;
       if (old && old !== c) {
@@ -203,20 +236,14 @@ export function wrap(peer: PeerLike, code: string, redial: (() => void) | null):
         }
       }
       lastSeen = Date.now();
-      back();
-      c.on('data', (d) => {
-        if (conn !== c) return;
-        lastSeen = Date.now();
-        // era solo un silenzio lungo (non una caduta): l'altro parla ancora su questo canale
-        back();
-        const m = d as Msg;
-        if (m.t === 'battito') return;
-        if (m.t === 'ciao-ciao') return end();
-        link.onMsg(m);
-      });
+      c.on('data', (d) => conn === c && open && riceve(d as Msg));
       // un errore o una chiusura non chiudono la partita: si prova a ricollegarsi
       c.on('close', () => conn === c && drop());
       c.on('error', () => conn === c && drop());
+      back();
+      // il primo messaggio dice a chi ospita quale delle due strade si è scelta
+      manda({ t: 'battito' });
+      if (primo) riceve(primo as Msg);
     },
   };
   return link;
@@ -226,110 +253,76 @@ export function wrap(peer: PeerLike, code: string, redial: (() => void) | null):
  * Crea una partita: restituisce il codice da dire all'altro giocatore e chiama `onJoin`
  * quando si collega. `cancel` chiude tutto.
  */
-export async function hostGame(onJoin: (l: Link) => void, onError: (msg: string) => void): Promise<{ code: string; cancel: () => void }> {
+export async function hostGame(onJoin: (l: Link) => void): Promise<{ code: string; cancel: () => void }> {
   const { Peer } = await import('peerjs');
-  const make = (): Promise<{ peer: Peer; code: string }> =>
-    new Promise((res, rej) => {
-      const code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
-      const peer = new Peer(PREFIX + code, peerOptions());
-      peer.on('open', () => res({ peer, code }));
-      peer.on('error', (e) => rej(e));
+  for (let giro = 0; giro < 4; giro++) {
+    const code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+    let link: Wire | null = null, friend = '';
+    /** due strade verso lo stesso amico: vale quella su cui arriva il suo primo messaggio */
+    const arriva = (c: Filo, io: string) => {
+      let visto = false;
+      c.on('data', (d) => {
+        if (visto) return; visto = true;
+        if (link && io !== friend) { try { c.send({ t: 'pieno' }); } catch { /* pazienza */ } setTimeout(() => c.close(), 800); return; }
+        if (link) return link.attach(c, d);
+        friend = io;
+        const l = (link = wrap(chiudi, code, null)); l.attach(c, d);
+        onJoin(l);
+      });
+    };
+    const cen = new Centralino(Peer, PREFIX + code), ponte: Ponte = ascolta(code, arriva);
+    const chiudi = () => { cen.chiudi(); ponte.chiudi(); togli(); }, togli = visibile(() => ponte.rinfresca());
+    cen.onPeer = (p) => p.on('connection', (c) => arriva(c as unknown as Filo, String((c as DataConnection).metadata?.io ?? c.peer)));
+    const esito = await new Promise<'ok' | 'preso' | 'giu'>((res) => {
+      const t0 = Date.now(), g = setInterval(() => { const giu = Date.now() - t0; if (cen.aperto || (ponte.pronto && giu > 3500)) fine('ok'); else if (giu > 15000) fine('giu'); }, 150);
+      const fine = (e: 'ok' | 'preso' | 'giu') => { clearInterval(g); res(e); };
+      cen.onErrore = (t) => t === 'unavailable-id' && fine('preso'); cen.avvia();
     });
-  let got: { peer: Peer; code: string } | null = null;
-  for (let i = 0; i < 3 && !got; i++) {
-    try {
-      got = await make();
-    } catch (e) {
-      // codice già preso: se ne prova un altro; per gli altri errori ci si arrende
-      if ((e as { type?: string }).type !== 'unavailable-id') {
-        onError(netError(e));
-        throw e;
-      }
-    }
+    cen.onErrore = () => {};
+    if (esito === 'ok') return { code, cancel: () => { if (!link) chiudi(); } };
+    chiudi();
+    if (esito === 'giu') break;
   }
-  if (!got) throw new Error('nessun codice libero');
-  const { peer, code } = got;
-  let link: Wire | null = null;
-  let friend = '';
-  peer.on('connection', (conn) => {
-    // lo stesso amico che torna dopo un calo di rete riprende la sua partita
-    if (link && conn.peer === friend) {
-      conn.on('open', () => link?.attach(conn));
-      return;
-    }
-    if (link) {
-      conn.on('open', () => conn.close());
-      return;
-    }
-    conn.on('open', () => {
-      friend = conn.peer;
-      link = wrap(peer, code, null);
-      link.attach(conn);
-      onJoin(link);
-    });
-  });
-  peer.on('error', (e) => {
-    if (!link) onError(netError(e));
-  });
-  return {
-    code,
-    cancel: () => {
-      if (!link) peer.destroy();
-    },
+  throw new Error('Non riesco a raggiungere il server per trovarvi. Controlla la connessione a internet e riprova.');
+}
+
+export type Ricerca = 'cerco' | 'assente' | 'offline';
+/** Si collega alla partita di un amico col suo codice. Continua a cercarla finché non si annulla. */
+export function joinGame(code: string, stato: (s: Ricerca) => void): { link: Promise<Link>; cancel: () => void } {
+  const clean = code.trim().toUpperCase(), io = casuale(16);
+  let link: Wire | null = null, cen: Centralino | null = null, ponte: Ponte | null = null, viva = true, chiama: DataConnection | null = null, dal = 0, t0 = Date.now(), assente = false, mai = false, riserva: Filo | null = null, ok: (l: Link) => void = () => {}, ko: (e: Error) => void = () => {};
+  const chiudi = () => { viva = false; clearInterval(g); togli(); try { if (!link) chiama?.close(); } catch { /* mai aperta */ } cen?.chiudi(); ponte?.chiudi(); };
+  const scelto = (c: Filo) => {
+    if (!viva) return;
+    if (link && !link.dropped) { c.close(); return; }
+    riserva = null;
+    if (!passaDalPonte(c)) { ponte?.chiudi(); ponte = null; }
+    if (link) return link.attach(c);
+    const l = (link = wrap(chiudi, clean, () => { if (!t0) t0 = Date.now(); giro(); }));
+    c.on('data', (d) => { if ((d as Msg)?.t === 'pieno') { l.onClose = () => {}; l.close(); ko(new Error('In questa partita ci sono già due giocatori.')); } else ok(l); });
+    l.attach(c); t0 = 0;
   };
-}
-
-/** Si collega alla partita di un amico col suo codice. */
-export async function joinGame(code: string): Promise<Link> {
-  const { Peer } = await import('peerjs');
-  const clean = code.trim().toUpperCase();
-  return new Promise((res, rej) => {
-    const peer = new Peer(peerOptions());
-    let link: Wire | null = null;
-    let dialing = false;
-    const dial = () => {
-      if (dialing || peer.destroyed || peer.disconnected) return;
-      dialing = true;
-      const conn = peer.connect(PREFIX + clean, { reliable: true });
-      const t = setTimeout(() => (dialing = false), 3500);
-      conn.on('open', () => {
-        clearTimeout(t);
-        dialing = false;
-        if (!link) {
-          clearTimeout(timer);
-          link = wrap(peer, clean, dial);
-          link.attach(conn);
-          res(link);
-        } else link.attach(conn);
-      });
-      conn.on('error', () => {
-        clearTimeout(t);
-        dialing = false;
-      });
-    };
-    const fail = (e: unknown) => {
-      peer.destroy();
-      rej(new Error(netError(e)));
-    };
-    const timer = setTimeout(() => !link && fail({ type: 'timeout' }), 15000);
-    peer.on('error', (e) => {
-      // dopo il primo collegamento gli errori del server (o "partita non trovata" mentre l'amico
-      // si riaggancia) non chiudono niente: ci pensa il battito
-      if (link) return;
-      clearTimeout(timer);
-      fail(e);
-    });
-    peer.on('open', () => {
-      if (!link) dial();
-    });
-  });
-}
-
-function netError(e: unknown): string {
-  const t = (e as { type?: string }).type;
-  if (t === 'peer-unavailable') return 'Nessuna partita con questo codice. Controlla le lettere.';
-  if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') return 'Non riesco a raggiungere il server per trovarvi. Controlla la connessione a internet.';
-  if (t === 'browser-incompatible') return 'Questo browser non supporta il gioco in due.';
-  if (t === 'timeout') return 'L’altro giocatore non risponde. Riprova.';
-  return 'Collegamento non riuscito. Riprova.';
+  /** un passo della ricerca: vale per il primo collegamento e per ogni ritorno dopo un calo */
+  const giro = () => {
+    if (!viva || (link && !link.dropped)) { t0 = link && !link.dropped ? 0 : t0; return; }
+    const o = Date.now(); t0 ||= o;
+    if (cen?.aperto && (!chiama || o - dal > (assente ? 2000 : CHIAMATA_MS))) {
+      try { chiama?.close(); } catch { /* mai aperta */ }
+      assente = false; dal = o; const c = cen.peer!.connect(PREFIX + clean, { reliable: true, metadata: { io } }); chiama = c;
+      c?.on('open', () => { if (chiama === c) scelto(c as unknown as Filo); else c.close(); });
+      c?.on('error', () => { if (chiama === c) assente = true; });
+    }
+    if (!ponte) ponte = bussa(clean, io, (f) => { riserva = f; f.on('close', () => { if (riserva === f) riserva = null; }); });
+    if (riserva && o - t0 > DIRETTO_MS) { const r = riserva; scelto(r); return; }
+    if (!link && o - t0 > 7000) stato(cen?.aperto || ponte.pronto ? (mai || o - t0 > 12000 ? 'assente' : 'cerco') : 'offline');
+  };
+  const g = setInterval(giro, 400), togli = visibile(() => { ponte?.rinfresca(); giro(); });
+  const promessa = new Promise<Link>((res, rej) => { ok = res; ko = rej; });
+  void import('peerjs').then(({ Peer }) => {
+    if (!viva) return; const c = new Centralino(Peer, PREFIX + 'a-' + io); cen = c;
+    c.onErrore = (t) => { if (t === 'peer-unavailable') assente = mai = true; };
+    c.onAperto = giro; c.avvia();
+  }).catch(() => { /* resta il ponte */ });
+  giro();
+  return { link: promessa, cancel: () => { if (!link) chiudi(); else link.close(); } };
 }
