@@ -29,7 +29,7 @@ export const pittura = (terra: boolean, chioma: boolean, pelo = false, frange = 
   else if (gri > 0.5${pelo ? ' && false' : ''}) { q *= 0.62; ch = vec4(0.0, 1.0, 0.0, 0.0); am = 0.85; ri = 0.07; } else { q *= ${pelo ? '0.62' : '1.7'}; ch = vec4(0.0, 0.0, 0.0, 1.0); am = ${pelo ? '1.0' : '0.42'}; ri = ${pelo ? '0.03' : '0.006'}; }`}
   float h = dot(texture2D(uTex, q), ch); hT = h; gT = vec2(dFdx(h), dFdy(h)) * ri * step(0.5, uDett) * (1.0 - smoothstep(16.0, 26.0, vViewPosition.z));
   ${chioma && frange ? 'if (vTes.z > 1.5 && vTes.x < 0.42) { /* il bordo dei rami si sfrangia in aghi */ if (h < 0.78 - vTes.x * 1.75) discard; c0 *= 1.0 + (0.42 - vTes.x) * 0.9; }' : ''}
-  float d = (h - 0.5) * 2.0 * svP, ma = (texture2D(uTex, q * 0.173 + 0.31).g - 0.5) * svP; c0 *= max(0.12, 1.0 + d * am * 0.85) * (1.0 + ma * 0.45); c0 = mix(c0, c0 * (d > 0.0 ? vec3(1.16, 1.05, 0.8) : vec3(0.8, 0.95, 1.22)), min(1.0, abs(d) * am * 1.3)); 
+  float d = (h - 0.5) * 2.0 * svP, ma = (texture2D(uTex, q * 0.173 + 0.31).g - 0.5) * svP; c0 *= max(${chioma ? "0.5" : "0.12"}, 1.0 + d * am * 0.85) * (1.0 + ma * 0.45); c0 = mix(c0, c0 * (d > 0.0 ? vec3(1.16, 1.05, 0.8) : vec3(0.8, 0.95, 1.22)), min(1.0, abs(d) * am * 1.3)); 
   ${chioma ? 'if (fo < 0.5) { float mu = smoothstep(2.6, 0.1, vPo.y + ma * 2.0) * smoothstep(0.38, 0.6, h * 0.5 + ma + 0.4) * svP; c0 = mix(c0, vec3(0.10, 0.17, 0.035) * (0.6 + h), mu * 0.85); }' : ''} diffuseColor.rgb = c0; }`;
 /** Rilievo: piega la normale dove la pennellata sale o scende. */
 export const RILIEVO = `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float de = dot(sx, r1); normal = normalize(abs(de) * normal - sign(de) * (gT.x * r1 + gT.y * r2)); }`;
