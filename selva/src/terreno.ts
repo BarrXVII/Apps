@@ -28,6 +28,8 @@ export const acqua = (x: number, z: number): { y: number; dolce: boolean } | nul
 export const boscoFitto = (x: number, z: number) => rumore(x * 0.018 + 9, z * 0.018, 51) * 0.7 + rumore(x * 0.06, z * 0.06, 52) * 0.3;
 export const autunno = (x: number, z: number) => rumore(x * 0.0125 + 3.3, z * 0.0125 + 8.1, 61);
 
+/** Sentieri di terra battuta che serpeggiano per l'isola: 1 al centro, 0 nel prato. */
+export const sentiero = (x: number, z: number) => { const f = Math.sin(x * 0.041 + 1.7 * Math.sin(z * 0.029)) + Math.cos(z * 0.047 + 1.4 * Math.sin(x * 0.024)); return 1 - li(0.045, 0.125, Math.abs(f)); };
 export type Specie = 'pino' | 'abete' | 'betulla' | 'secco';
 export interface Albero { id: number; s: Specie; x: number; y: number; z: number; k: number; g: number; r: number; tronchi: number }
 export type Nodo = 'ramo' | 'sasso' | 'felce' | 'bacche' | 'erba' | 'masso' | 'rottame';
