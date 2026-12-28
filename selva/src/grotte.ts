@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { COL, Fig } from './forme';
 import { MATTE, piatto } from './scena';
-import { caso, quota } from './terreno';
+import { ISOLOTTO, caso, quota } from './terreno';
 import { GROTTE, PG, aria, dentro, fuori, griglia, grottaDi, soffitto, uscita, type Grotta } from './sotto';
 import { elmetto } from './armi';
 import { Creatura } from './creature';
@@ -39,6 +39,7 @@ export class Grotte {
       const h = quota(g.x, g.z) - 0.35, b = new T.Mesh(bocca((x, z) => quota(g.x + x * Math.cos(g.a) + z * Math.sin(g.a), g.z - x * Math.sin(g.a) + z * Math.cos(g.a)) - quota(g.x, g.z)).geo(), MATTE), n = new T.Mesh(go, BUIO); for (const m of [b, n]) { m.position.set(g.x, h, g.z); m.rotation.y = g.a; m.castShadow = m === b; m.receiveShadow = true; sc.add(m); } const c = Math.cos(g.a), s = Math.sin(g.a); for (const [x, z, r] of [[-2.6, 0.2, 1.25], [2.6, 0.2, 1.25], [0, -1.7, 2.4], [-2.8, -1.8, 1.5], [2.8, -1.8, 1.5]]) this.bocche.push([g.x + x * c + z * s, g.z - x * s + z * c, r]); G.s.spiana(g.x, g.z, 4.5); const da = fuori(g); G.s.spiana(da.x, da.z, 2);
       this.scava(g, cr, fu);
     }
+    { /* l'isolotto: cerchio di pietre, l'idolo al centro */ const { x, z } = ISOLOTTO, f = new Fig(616, 0.14), y0 = quota(x, z); for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.3, r = 4.1, X = Math.cos(a) * r, Z = Math.sin(a) * r, y = quota(x + X, z + Z) - y0, h = 1.1 + ((i * 5) % 4) * 0.38; f.parte().roccia(X, y + h * 0.55, Z, 0.42, h, 0.34, (n) => (n > 0.5 ? 0x6f8450 : n > 0 ? 0x8b8d8e : 0x6d7174), 2, 12); this.bocche.push([x + X, z + Z, 0.5]); } f.parte().roccia(0, 0.12, 0, 0.8, 0.5, 0.75, (n) => (n > 0.4 ? 0x8f9191 : 0x707478), 2, 13); this.bocche.push([x, z, 0.75]); const m = new T.Mesh(f.geo(), MATTE); m.position.set(x, y0, z); m.castShadow = m.receiveShadow = true; sc.add(m); G.s.spiana(x, z, 5); this.aggiungiIdolo('idolo3', x, y0 + 0.52, z); G.lg.scorta('isolotto', 'cassa', x + 2.3, z + 1.6, 0.9, { cristallo: 3, chiodi: 12, ambra: 4, corda: 3 }); }
     const f = new T.Mesh(elmetto().geo(), MATTE), g = GROTTE[2], p = this.punto(g, 4, 0.55, 2.2); f.position.set(p.x, p.y + 0.42, p.z); f.rotation.set(0.15, 2.4, 0.1); sc.add(f); this.elmo = { m: f, x: p.x, y: p.y + 0.45, z: p.z };
     for (const [i, [id, st, tipo, d]] of BOTTINO.entries()) { const g = GROTTE.find((q) => q.id === id)!, p = this.punto(g, st, 0.7, i * 2.3 + 1); G.lg.scorta(`g${i}`, tipo, p.x, p.z, i * 1.7, d); }
   }

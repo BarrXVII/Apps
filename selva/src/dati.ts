@@ -74,7 +74,7 @@ export const vitaPezzo = (t: Tipo, g: number) => Math.round(VITA_GRADO[g] * PEZZ
 export const costoGrado = (t: Tipo, g: number): Costo => { const p = PEZZI[t]; return g === 0 ? { ramo: p.rami } : g === 1 ? { tronco: p.tronchi } : g === 2 ? { pietra: p.pietre } : { rottame: p.ferro }; };
 
 /** Oggetti che si posano dove si vuole. */
-export type Arredo = 'falo' | 'sacco' | 'banco' | 'cassa' | 'catasta' | 'barile' | 'fiaccola' | 'spine' | 'palizzata' | 'radio' | 'letto' | 'tenda' | 'scaffale' | 'tavolo' | 'sedia' | 'tappeto' | 'lanterna' | 'camino' | 'orto' | 'essiccatoio' | 'trappola' | 'pozzo' | 'staccionata' | 'trofeo' | 'gabbia' | 'schiaccia' | 'tagliola' | 'cappio' | 'frusta' | 'filo' | 'baule' | 'credenza' | 'armadio' | 'rastrelliera' | 'pentola';
+export type Arredo = 'falo' | 'sacco' | 'banco' | 'cassa' | 'catasta' | 'barile' | 'fiaccola' | 'spine' | 'palizzata' | 'radio' | 'letto' | 'tenda' | 'scaffale' | 'tavolo' | 'sedia' | 'tappeto' | 'lanterna' | 'camino' | 'orto' | 'essiccatoio' | 'trappola' | 'pozzo' | 'staccionata' | 'trofeo' | 'gabbia' | 'schiaccia' | 'tagliola' | 'cappio' | 'frusta' | 'filo' | 'baule' | 'credenza' | 'armadio' | 'rastrelliera' | 'pentola' | 'zattera';
 /** Quanti tipi di cose tiene ogni mobile. */
 export const DEPOSITI: Partial<Record<Arredo, number>> = { cassa: 10, scaffale: 10, credenza: 14, baule: 18, armadio: 24 };
 /** Quanti tronchi tiene ogni legnaia. A mano se ne portano tre, mai nello zaino. */
@@ -101,6 +101,7 @@ export const ARREDI: Record<Arredo, { nome: string; nota: string; costo: Costo; 
   tenda: { nome: 'Tenda', nota: 'Riparo e letto in un colpo solo', costo: { stoffa: 8, ramo: 6, corda: 2 }, vita: 90, r: 1.3, h: 1.6, solido: false },
   scaffale: { nome: 'Scaffale', nota: 'Una cassa in piedi, contro il muro', costo: { tronco: 1, ramo: 6, chiodi: 8 }, vita: 150, r: 0.5, h: 1.8, solido: true },
   tavolo: { nome: 'Tavolo', nota: 'Per una casa vera', costo: { tronco: 1, ramo: 4, chiodi: 4 }, vita: 140, r: 0.7, h: 0.78, solido: true },
+  zattera: { nome: 'Zattera', nota: 'Si mette in acqua. Ci si sale in due', costo: { tronco: 3, corda: 4, ramo: 6 }, vita: 200, r: 1.5, h: 0.4, solido: false },
   sedia: { nome: 'Sedia', nota: 'Siediti: riprendi vita più in fretta', costo: { ramo: 5, chiodi: 2 }, vita: 70, r: 0.32, h: 0.5, solido: false },
   tappeto: { nome: 'Tappeto', nota: 'Pelle e stoffa, scalda la stanza', costo: { pelle: 2, stoffa: 3 }, vita: 40, r: 1.1, h: 0.05, solido: false },
   lanterna: { nome: 'Lanterna', nota: 'Luce calda che non si spegne mai', costo: { rottame: 3, stoffa: 1, nastro: 1 }, vita: 60, r: 0.2, h: 1.9, solido: false },
@@ -149,3 +150,11 @@ export const BESTIARIO: Record<Genere, { nome: string; gruppo: 'Animali' | 'Nemi
 radice: { nome: 'Radice', gruppo: 'Nemici', indole: 'Sfonda i muri', dove: 'Sotto terra, dalla quarta notte', testo: 'Il legno non la ferma. Il fuoco le fa il doppio del male.', dopo: { ramo: 12, rottame: 8, fibra: 8 } },
   lago: { nome: 'Gente del Lago', gruppo: 'Tribù', indole: 'Amichevole', dove: 'Villaggio sulla riva del lago', testo: 'Pescano e barattano in ambra. Se li colpisci, per quel giorno non trattano più.', dopo: { ambra: 2, stoffa: 1 } }, ocra: { nome: 'Popolo dell’Ocra', gruppo: 'Tribù', indole: 'Diffidente', dove: 'Villaggio a ovest', testo: 'Avvertono una volta sola. Sei ambre in dono e il villaggio è aperto anche per te.', dopo: { ambra: 2, corda: 1 } },
 };
+export type Stagione = 'autunno' | 'inverno' | 'primavera' | 'estate';
+export const STAGIONI: Record<Stagione, { nome: string; nota: string }> = { autunno: { nome: 'Autunno', nota: 'Foglie rosse e aria fresca' }, inverno: { nome: 'Inverno', nota: 'Il lago gela, niente bacche: vestiti e accendi fuochi' }, primavera: { nome: 'Primavera', nota: 'Tornano le bacche e gli animali' }, estate: { nome: 'Estate', nota: 'Fa caldo: si beve di più' } };
+/** Sedici giorni all'anno: autunno 1-6, inverno 7-10, primavera 11-13, estate 14-16. */
+export const stagione = (giorno: number): Stagione => { const g = (giorno - 1) % 16; return g < 6 ? 'autunno' : g < 10 ? 'inverno' : g < 13 ? 'primavera' : 'estate'; };
+/** Quanta neve c'è, da 0 a 1: arriva e si scioglie in mezza giornata. */
+export const neve = (giorno: number, ora: number) => { const t = ((giorno - 1) % 16) + ((ora - 6 + 24) % 24) / 24, l = (v: number) => Math.min(1, Math.max(0, v)); return l((t - 6) / 0.3) * (1 - l((t - 10) / 0.3)); };
+/** Quanto sono verdi le chiome, da 0 a 1. */
+export const verde = (giorno: number, ora: number) => { const t = ((giorno - 1) % 16) + ((ora - 6 + 24) % 24) / 24, l = (v: number) => Math.min(1, Math.max(0, v)); return giorno < 10 ? 0 : t < 6 ? 1 - l(t / 0.4) : l((t - 10) / 0.4); };
