@@ -64,6 +64,7 @@ export class Grotte {
   }
   /** L'aggiunge chi sta fuori: l'isolotto e altri posti. */
   aggiungiIdolo(id: string, x: number, y: number, z: number) { const gr = new T.Group(); gr.add(new T.Mesh(IDOLO(), MATTE), new T.Mesh(occhiIdolo().geo(), BUIO)); gr.position.set(x, y, z); this.G.s.sc.add(gr); this.idoli.push({ id, m: gr, x, y: y + 0.35, z, g: GROTTE[0] }); }
+  ostacolo(x: number, z: number, r: number) { this.bocche.push([x, z, r]); }
   get presi() { return ['idolo1', 'idolo2', 'idolo3'].filter((i) => this.G.fatti.has(i)).length; }
   urta(q: { x: number; z: number }, r: number) { const u = q.x > 600 ? this.tane.get(grottaDi(q.x, q.z)?.id ?? '')?.urti : this.bocche; let hit = false; for (const o of u ?? []) { const dx = q.x - o[0], dz = q.z - o[1], R = o[2] + r; if (Math.abs(dx) > R || Math.abs(dz) > R) continue; const d = Math.hypot(dx, dz); if (d >= R || d < 1e-4) continue; q.x = o[0] + (dx / d) * R; q.z = o[1] + (dz / d) * R; hit = true; } return hit; }
   /** Dove si illumina, per i tre lumi più vicini. */

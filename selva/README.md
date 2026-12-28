@@ -1,6 +1,6 @@
 # Selva
 
-Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è rotto a metà escursione, su un'isola abitata: si impara a giocare con una breve lezione, si raccoglie la Dentona (un'ascia fatta coi pezzi del camper), si abbattono alberi, si alza una base pezzo per pezzo, si resiste agli assalti notturni e si ripara una radio per chiamare aiuto. Nei villaggi ci sono bottini, una tribù che baratta e una che va convinta; borse e zaini perduti si aprono; prede e trappole danno carne da cuocere sul fuoco. Il quaderno segna ogni creatura incontrata. C'è anche una modalità pacifica, senza nemici. Si gioca nel browser, col telefono in orizzontale o con mouse e tastiera.
+Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è rotto a metà escursione, su un'isola abitata: si impara a giocare con una breve lezione, si raccoglie la Dentona (un'ascia fatta coi pezzi del camper), si abbattono alberi, si alza una base pezzo per pezzo, si resiste agli assalti notturni e si ripara una radio per chiamare aiuto. In alternativa si cercano tre idoli e si sfida il Re Pallido. Nei villaggi ci sono bottini, una tribù che baratta e una che va convinta; borse e zaini perduti si aprono; prede e trappole danno carne da cuocere sul fuoco. Il quaderno segna ogni creatura incontrata. C'è anche una modalità pacifica, senza nemici. Si gioca nel browser, col telefono in orizzontale o con mouse e tastiera.
 
     npm ci
     npm run dev      # prova in locale
@@ -18,6 +18,8 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è
 - `src/filo.ts`: il collegamento diretto fra due giocatori (PeerJS: codice, ricollegamento). `src/rete.ts`: la partita in due. Chi ospita muove creature, tempo e trappole; il resto viaggia come differenze. `src/amico.ts`: l'altro giocatore. In locale: `npx peerjs --port 9000` e `?peer=127.0.0.1:9000`.
 - `src/gioco.ts`: la partita. `src/creature.ts`: chi vive sull'isola. `src/ritratti.ts`: i ritratti del quaderno. `src/mani.ts`: braccia e attrezzi.
 - `src/luoghi.ts`: camper, campi, villaggi, borse da aprire. `src/fabbrica.ts`: Dentona, mobili, trappole, capanne, abiti.
+- `src/sotto.ts` e `src/grotte.ts`: le tre grotte (stanno lontano sulla stessa griglia, oltre `SOTTO`), i cristalli e gli idoli. `src/re.ts`: l'altare, il duello col Re Pallido e il finale alternativo.
+- `src/armi.ts`: armi e armature. `src/zattera.ts`: navigazione. Stagioni in `src/dati.ts` (`stagione`, 16 giorni a giro), neve e ghiaccio in `src/natura.ts`.
 - `src/caduta.ts`: come cade un albero. `src/caccia.ts`: carne, cottura, trappole.
 - `src/suoni.ts`: tutti i suoni, sintetizzati.
 - `scripts/modelli.mjs`: riduce i modelli scaricati in low poly e scrive `public/m/`.
