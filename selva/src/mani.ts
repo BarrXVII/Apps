@@ -17,6 +17,8 @@ const GESTI: Record<string, { d: number; urto: number; k: Chiave[] }> = {
   arco: { d: 0.4, urto: 0.05, k: [[0, Z], [0.1, [0, 0.02, 0.06, 0.05, 0, 0]], [1, Z]] },
   progetto: { d: 0.5, urto: 0.3, k: [[0, Z], [0.3, [0, -0.04, -0.12, -0.15, 0, 0]], [1, Z]] },
   mostra: { d: 2.3, urto: 0.34, k: [[0, [0.02, -0.28, 0.1, 0.5, 0.2, 0.3]], [0.2, [-0.2, 0.17, 0, 0.12, 1.15, 0.12]], [0.36, [-0.21, 0.18, -0.01, 0.05, 1.5, 0]], [0.6, [-0.2, 0.17, 0, -0.12, 0.55, -0.12]], [0.72, [0, 0.2, 0.08, 0.7, -0.2, -0.4]], [0.82, [-0.16, 0, -0.16, -0.6, 0.35, 0.4]], [1, Z]] },
+  cenno: { d: 1.5, urto: 0.99, k: [[0, Z], [0.2, [-0.06, 0.3, -0.1, 0.35, 0.1, 0.35]], [0.36, [-0.12, 0.3, -0.1, 0.35, 0.1, -0.3]], [0.52, [-0.05, 0.31, -0.1, 0.35, 0.1, 0.35]], [0.68, [-0.12, 0.3, -0.1, 0.35, 0.1, -0.3]], [1, Z]] },
+  punta: { d: 1.1, urto: 0.99, k: [[0, Z], [0.24, [-0.16, 0.14, -0.26, -0.5, 0.25, 0]], [0.66, [-0.17, 0.15, -0.28, -0.5, 0.25, 0]], [1, Z]] },
   prendi: { d: 0.42, urto: 0.4, k: [[0, Z], [0.45, [-0.08, 0.02, -0.26, -0.35, 0.2, 0]], [1, Z]] },
 };
 const lis = (x: number) => x * x * (3 - 2 * x);
@@ -41,6 +43,8 @@ export class Mani {
   cambia(a: Attrezzo | null) { if (this.prossimo === a) return; this.prossimo = a; this.gesto = null; this.tesa = 0; }
   get libera() { return !this.gesto && this.su > 0.85 && this.quale === this.prossimo; }
   gesto_: (n: string, d: number) => void = () => {}; fai(n: string, colpo: () => void) { this.gesto_(n, GESTI[n].d); this.gesto = n; this.t = 0; this.fatto = false; this.colpo = colpo; }
+  /** Un cenno con la mano, senza che valga come colpo. */
+  cenno(t: string) { if (!this.libera || this.quale === 'arco' || this.para) return; this.gesto = t === 'qui' ? 'punta' : 'cenno'; this.t = 0; this.fatto = false; this.colpo = () => {}; }
   /** Fermo-immagine e contraccolpo quando la lama trova qualcosa. */
   morde(s = 0.07) { this.fermo = s; this.rinculo = 1; }
   /** L'arnese pesante in mano: inclinazione (x) e rollio (z) come un pendolo, da 0 = dritto. */
