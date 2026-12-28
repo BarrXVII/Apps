@@ -65,7 +65,7 @@ export class Corpo {
   colpo(d = 0.75) { this.tg = 0; this.dg = d; }
   private abiti: T.Object3D[] = []; private addosso = -1;
   /** Corazze, elmi e mantelli che si vedono addosso. */
-  vesti(d: Dote[], mio = false) { const k = DOTI.reduce((a, q, i) => a + (d.includes(q) ? 1 << i : 0), 0); if (k === this.addosso) return; this.addosso = k; for (const o of this.abiti) o.removeFromParent(); this.abiti = []; const ferro = d.includes('corazzaferro'); for (const q of d) { if (q === 'corazza' && ferro) continue; const w = veste(q); if (w) for (const [g, o] of [[w.testa, TE], [w.busto, BU]] as const) if (g) { const m = new T.Mesh(g, mio ? OMBRA : this.mat); m.castShadow = true; m.receiveShadow = !mio; this.ossa[o].add(m); this.abiti.push(m); } } }
+  vesti(d: Dote[], mio = false) { const k = DOTI.reduce((a, q, i) => a + (d.includes(q) ? 1 << i : 0), 0); if (k === this.addosso) return; this.addosso = k; for (const o of this.abiti) o.removeFromParent(); this.abiti = []; const ferro = d.includes('corazzaferro'); for (const q of d) { if ((q === 'corazza' && ferro) || (q === 'lampada' && d.includes('elmo'))) continue; const w = veste(q); if (w) for (const [g, o] of [[w.testa, TE], [w.busto, BU]] as const) if (g) { const m = new T.Mesh(g, mio ? OMBRA : this.mat); m.castShadow = true; m.receiveShadow = !mio; this.ossa[o].add(m); this.abiti.push(m); } } }
   private osso(i: number, q: T.Quaternion) { this.q[i].copy(q); const a = PAPA[i]; if (a < 0) this.ossa[i].quaternion.copy(q); else this.ossa[i].quaternion.copy(this.q[a]).invert().multiply(q); }
   /** Dove si trova un punto che nello scheletro fermo sta in (x,y,z), attaccato all'osso i. */
   private da(i: number, x: number, y: number, z: number, o: V) { return v3(x, y, z).applyQuaternion(this.q[i]).add(o); }
