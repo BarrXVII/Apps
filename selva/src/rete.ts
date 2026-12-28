@@ -6,8 +6,9 @@ import { Amico, posa } from './amico';
 import { Creatura, SCHEDE, type Foto } from './creature';
 import { OBIETTIVI, brucia, type Gioco, type Salvo } from './gioco';
 import type { Posato } from './cantiere';
+import { GESTI_ } from './mappa';
 import type { Busta, Linea } from './filo';
-export const VERSIONE = 1;
+export const VERSIONE = 2;
 /** Quello che è di ognuno e non si divide: corpo, zaino, attrezzi, lezioni. */
 export type Mio = Pick<Salvo, 'io' | 'borsa' | 'att' | 'doti' | 'sorsi' | 'tronchi' | 'sacca'> & { lez: string[] };
 type Ev = [string, ...unknown[]];
@@ -22,7 +23,7 @@ export class Rete {
     for (const k of EFF) { const f = ef[k] as (...a: unknown[]) => void; (ef as unknown as Record<string, unknown>)[k] = (...a: unknown[]) => { if (G.modo === 2) return; f.apply(ef, a); if (G.modo === 0 && this.vicino(a[0] as number, a[2] as number)) this.ev('e', k, ...a.map((v) => (typeof v === 'number' ? ar(v) : v))); }; }
     this.disfa.push(() => { delete (au as Partial<typeof au>).suona; delete (ui as Partial<typeof ui>).nota; delete (ui as Partial<typeof ui>).titolo; for (const k of EFF) delete (ef as unknown as Record<string, unknown>)[k]; });
   }
-  stacca() { this.disfa.forEach((f) => f()); this.disfa = []; this.amico.togli(); if (this.G.rete === this) this.G.rete = null; }
+  stacca() { for (const s of this.G.segni.l.filter((q) => !q.mio)) this.G.segni.togli(s); this.disfa.forEach((f) => f()); this.disfa = []; this.amico.togli(); if (this.G.rete === this) this.G.rete = null; }
   private vicino(x: number, z: number) { const a = this.amico.io; return !this.ferma && Math.abs(a.x - x) < 80 && Math.abs(a.z - z) < 80; }
   /** Un fatto da raccontare all'altro. */
   ev(k: string, ...a: unknown[]) { if (this.ferma) return; if ((k === 's' || k === 'e') && this.coda.length > 70) return; this.coda.push([k, ...a]); }
@@ -74,6 +75,7 @@ export class Rete {
       case 'co': if (String(a[1]) in COSE) G.ca.arriva(String(a[0]), a[1] as Cosa, n(2, 1), n(3), n(4), n(5), n(6), n(7), n(8), n(9), n(10)); break; case 'cop': G.ca.presa(String(a[0]), n(1)); break;
       case 'fr': G.freccia(n(0), n(1), n(2), n(3), n(4), n(5), true); break; case 'ge': this.amico.corpo.colpo(Math.max(0.2, n(0, 0.75))); break;
       case 'fe': { const q = G.creature.find((w) => w.id === n(4)); G.con(0, () => G.colpito(q ?? null, n(0), n(1), n(2), !!n(3))); break; } case 'ae': if (!G.aereo) G.arrivaAereo(); break; case 'fi': qui(() => G.ca.avvisa(n(0), n(1))); break;
+      case 'gs': { const t = GESTI_.find((q) => q.id === a[0]); if (t) G.visto_(t.id, this.amico.nome); break; } case 'sg': { const t = GESTI_.find((q) => q.id === a[0]); if (t) G.con(1, () => G.segni.metti(t.id, n(1), n(2), n(3), false, this.amico.nome)); break; }
       case 'ri': G.con(0, () => G.rialzato(this.amico.nome)); break; case 'da': { const q = String(a[0]) as Cosa; if (q in COSE) G.con(1, () => { const p = G.da(q, Math.max(0, Math.min(999, n(1)))); if (p < n(1)) this.ev('re', q, n(1) - p); if (p) { G.ui.nota(`${this.amico.nome} ti ha dato: ${COSE[q].nome.toLowerCase()}`, 'bene'); G.au.suona('raccogli', null, { vol: 0.8 }); } }); break; } case 're': { const q = String(a[0]) as Cosa; if (q in COSE) G.con(1, () => { G.da(q, n(1), true); G.ui.nota(`${this.amico.nome} non può portarne altri`, 'male'); }); break; }
       case 'dt': G.con(1, () => { if (G.io.tronchi < G.maxTronchi) { G.io.tronchi++; G.ui.nota(`${this.amico.nome} ti ha passato un tronco`, 'bene'); G.au.suona('posa', null, { vol: 0.7 }); } else { const io = G.io; G.con(0, () => G.cadeTronco(io.x, io.y + 0.8, io.z, io.g, 0)); } }); break;
       /* ordini di chi raggiunge a chi ospita */ default: if (this.ospite) return; G.con(0, () => { switch (k) { case 'ocolpo': { const q = c(); if (q?.viva) { if (n(5)) q.pauraFuoco = 2.5; q.soffre(G, Math.max(0, Math.min(500, n(1))), n(2), n(3), n(4, 1), !!n(5)); } break; } case 'ofruga': { const q = c(); if (q) q.frugato = true; break; } case 'ostord': { const q = c(); if (q?.viva) q.stordisci(n(1, 1), n(2), n(3)); break; } case 'oira': G.adira(n(0, 35)); break; case 'orad': G.creature.push(new Creatura('radice', G.s.sc, n(0), n(1))); break; case 'ochiama': { const r = G.can.posati.find((q) => q.t === 'radio'); if (r && !G.finale) G.chiama(r); break; } case 'opace': G.pace(!!n(0)); break; } });
