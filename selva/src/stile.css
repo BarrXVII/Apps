@@ -68,3 +68,6 @@ input[type=text] { font: 700 17px/1.2 var(--n); color: var(--blu); background: #
 
 /* mappa */
 .scheda.mappa { width: auto; max-width: 100%; } .carta { display: flex; gap: 16px; min-height: 0; } .carta canvas { height: min(560px, calc(100dvh - 104px)); aspect-ratio: 1; border-radius: 6px; flex: none; touch-action: manipulation; cursor: crosshair; } .carta .corre { width: 190px; } .carta dl { grid-template-columns: auto; gap: 1px; } .carta dd { margin-bottom: 6px; color: var(--blu2); } @media (max-width: 800px) { .carta .corre { width: 158px; } }
+
+.fila.fitta { gap: 3px; } .fila.fitta button { width: 38px; } .addosso { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 0 0 10px; } .addosso svg { width: 20px; height: 20px; margin-right: 5px; vertical-align: middle; } .lista h3 { grid-column: 1 / -1; margin: 6px 0 0; }
+@media (max-width: 800px) { .fila.fitta { gap: 2px; } .fila.fitta button { width: 34px; } }

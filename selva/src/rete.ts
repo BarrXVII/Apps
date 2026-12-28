@@ -8,13 +8,13 @@ import { OBIETTIVI, brucia, type Gioco, type Salvo } from './gioco';
 import type { Posato } from './cantiere';
 import { GESTI_ } from './mappa';
 import type { Busta, Linea } from './filo';
-export const VERSIONE = 2;
+export const VERSIONE = 3;
 /** Quello che è di ognuno e non si divide: corpo, zaino, attrezzi, lezioni. */
 export type Mio = Pick<Salvo, 'io' | 'borsa' | 'att' | 'doti' | 'sorsi' | 'tronchi' | 'sacca'> & { lez: string[] };
 type Ev = [string, ...unknown[]];
 interface Om { v: number; t: number; a: number; f: number; s: number; p: string; sp: string; c: Partial<Record<Cosa, number>> }
 interface Opz { bx: number; by: number; bz: number; bg: number; k: string; g: number; v: number; o: boolean }
-const LEZ = new Set(OBIETTIVI.filter((o) => o.lez).map((o) => o.id)), N = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d), ar = (v: number) => Math.round(v * 100) / 100, kb = (b: Base) => `${b.x.toFixed(2)},${b.z.toFixed(2)}`, firma = (a: Posato) => (a.spiedi ?? []).map((q) => q.c).join(), DIV = ['alberi', 'pezzi', 'nemici'], EFF = ['schegge', 'foglie', 'polvere', 'scintille', 'urto'] as const;
+const LEZ = new Set(OBIETTIVI.filter((o) => o.lez).map((o) => o.id)), N = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d), ar = (v: number) => Math.round(v * 100) / 100, kb = (b: Base) => `${b.x.toFixed(2)},${b.z.toFixed(2)}`, firma = (a: Posato) => (a.spiedi ?? []).map((q) => q.c).join(), DIV = ['alberi', 'pezzi', 'nemici', 'pesci'], EFF = ['schegge', 'foglie', 'polvere', 'scintille', 'urto'] as const;
 export class Rete {
   amico: Amico; ferma = true; private coda: Ev[] = []; private t = 0; private op = new Map<number, Om>(); private oz = new Map<string, Opz>(); private ot = new Map<number, number>(); private oc = new Map<number, number>(); private oa = new Set<string>(); private of = new Set<string>(); private ov = new Map<string, number>(); private on: Record<string, number> = {}; private visti = new Set<number>(); private disfa: (() => void)[] = []; private avvisato = 0;
   constructor(public G: Gioco, private l: Linea, public ospite: boolean, nome: string, public mondo: string) {
@@ -23,7 +23,7 @@ export class Rete {
     for (const k of EFF) { const f = ef[k] as (...a: unknown[]) => void; (ef as unknown as Record<string, unknown>)[k] = (...a: unknown[]) => { if (G.modo === 2) return; f.apply(ef, a); if (G.modo === 0 && this.vicino(a[0] as number, a[2] as number)) this.ev('e', k, ...a.map((v) => (typeof v === 'number' ? ar(v) : v))); }; }
     this.disfa.push(() => { delete (au as Partial<typeof au>).suona; delete (ui as Partial<typeof ui>).nota; delete (ui as Partial<typeof ui>).titolo; for (const k of EFF) delete (ef as unknown as Record<string, unknown>)[k]; });
   }
-  stacca() { for (const s of this.G.segni.l.filter((q) => !q.mio)) this.G.segni.togli(s); this.disfa.forEach((f) => f()); this.disfa = []; this.amico.togli(); if (this.G.rete === this) this.G.rete = null; }
+  stacca() { this.G.esca.altrui = null; for (const s of this.G.segni.l.filter((q) => !q.mio)) this.G.segni.togli(s); this.disfa.forEach((f) => f()); this.disfa = []; this.amico.togli(); if (this.G.rete === this) this.G.rete = null; }
   private vicino(x: number, z: number) { const a = this.amico.io; return !this.ferma && Math.abs(a.x - x) < 80 && Math.abs(a.z - z) < 80; }
   /** Un fatto da raccontare all'altro. */
   ev(k: string, ...a: unknown[]) { if (this.ferma) return; if ((k === 's' || k === 'e') && this.coda.length > 70) return; this.coda.push([k, ...a]); }
@@ -73,7 +73,7 @@ export class Rete {
       case 'cade': { const q = ALBERI.find((w) => w.id === n(0)); if (q && G.s.alberi.get(q.id)?.su) G.stacca(q, n(1), true); break; } case 'tacca': if (n(0) < 0) { if (NODI.some((q) => q.id === -n(0))) { G.tacche.set(n(0), { n: n(1), m: null as never }); G.s.nodo(-n(0), true, 1 - n(1) * 0.08); } } else { const q = ALBERI.find((w) => w.id === n(0)); if (q && G.s.alberi.get(q.id)?.su) G.intacca(q, n(1), n(2), n(3), n(4), n(5, 7)); } break;
       case 'tr': G.legna.push({ id: String(a[0]), x: n(1), y: n(2), z: n(3), g: n(4), b: n(5) ? 1 : 0, vx: n(6), vy: n(7), vz: n(8), r: n(9), fermo: 0 }); break; case 'trv': { const i = G.legna.findIndex((q) => q.id === a[0]); if (i >= 0) G.legna.splice(i, 1); break; } case 'trf': { const q = G.legna.find((w) => w.id === a[0]); if (q) { q.x = n(1); q.y = n(2); q.z = n(3); q.r = n(4); q.fermo = 1; } break; }
       case 'co': if (String(a[1]) in COSE) G.ca.arriva(String(a[0]), a[1] as Cosa, n(2, 1), n(3), n(4), n(5), n(6), n(7), n(8), n(9), n(10)); break; case 'cop': G.ca.presa(String(a[0]), n(1)); break;
-      case 'fr': G.freccia(n(0), n(1), n(2), n(3), n(4), n(5), true); break; case 'ge': this.amico.corpo.colpo(Math.max(0.2, n(0, 0.75))); break;
+      case 'fr': G.freccia(n(0), n(1), n(2), n(3), n(4), n(5), true); break; case 'pe': G.esca.altrui = a.length ? { x: n(0), y: n(1), z: n(2), giu: n(3) } : null; break; case 'ge': this.amico.corpo.colpo(Math.max(0.2, n(0, 0.75))); break;
       case 'fe': { const q = G.creature.find((w) => w.id === n(4)); G.con(0, () => G.colpito(q ?? null, n(0), n(1), n(2), !!n(3))); break; } case 'ae': if (!G.aereo) G.arrivaAereo(); break; case 'fi': qui(() => G.ca.avvisa(n(0), n(1))); break;
       case 'gs': { const t = GESTI_.find((q) => q.id === a[0]); if (t) G.visto_(t.id, this.amico.nome); break; } case 'sg': { const t = GESTI_.find((q) => q.id === a[0]); if (t) G.con(1, () => G.segni.metti(t.id, n(1), n(2), n(3), false, this.amico.nome)); break; }
       case 'ri': G.con(0, () => G.rialzato(this.amico.nome)); break; case 'da': { const q = String(a[0]) as Cosa; if (q in COSE) G.con(1, () => { const p = G.da(q, Math.max(0, Math.min(999, n(1)))); if (p < n(1)) this.ev('re', q, n(1) - p); if (p) { G.ui.nota(`${this.amico.nome} ti ha dato: ${COSE[q].nome.toLowerCase()}`, 'bene'); G.au.suona('raccogli', null, { vol: 0.8 }); } }); break; } case 're': { const q = String(a[0]) as Cosa; if (q in COSE) G.con(1, () => { G.da(q, n(1), true); G.ui.nota(`${this.amico.nome} non può portarne altri`, 'male'); }); break; }

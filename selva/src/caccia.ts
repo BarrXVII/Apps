@@ -3,6 +3,7 @@ import * as T from 'three';
 import { BESTIARIO, COSE, COTTURA, TRAPPOLE, type Cosa, type Genere } from './dati';
 import { carneFig, spiedo } from './fabbrica';
 import { fagotto } from './fagotti';
+import { pesceGeo } from './pesca';
 import { quota } from './terreno';
 import { piatto } from './scena';
 import type { Creatura } from './creature';
@@ -11,8 +12,8 @@ import type { Gioco, Oggetto } from './gioco';
 interface ATerra { id: string; m: T.Mesh; c: Cosa; n: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; pieno: number; fermo: boolean }
 interface Spiedo { g: T.Group; carne: T.Mesh; c: Cosa }
 const uno = (f: () => T.BufferGeometry) => { let g: T.BufferGeometry | null = null; return () => (g ??= f()); }, grande = uno(() => carneFig(false).geo()), coscia = uno(() => carneFig(true).geo()), stecco = uno(() => spiedo().geo());
-const CRUDA = new T.Color(0.5, 0.5, 0.42), COTTA = new T.Color(0.3, 0.3, 0.17), POSTI = 4, crude: Cosa[] = ['coniglio', 'carne'], nomeC = (c: Cosa) => COSE[c].nome.toLowerCase();
-export const forma = (c: Cosa) => (c === 'carne' || c === 'arrosto' ? grande() : c === 'coniglio' || c === 'coniglioarrosto' ? coscia() : fagotto(c));
+const CRUDA = new T.Color(0.5, 0.5, 0.42), COTTA = new T.Color(0.3, 0.3, 0.17), POSTI = 4, crude: Cosa[] = ['coniglio', 'carne', 'pesce', 'patata'], nomeC = (c: Cosa) => COSE[c].nome.toLowerCase();
+export const forma = (c: Cosa) => (c === 'carne' || c === 'arrosto' ? grande() : c === 'coniglio' || c === 'coniglioarrosto' ? coscia() : c === 'pesce' || c === 'pescearrosto' ? pesceGeo() : fagotto(c));
 /** Quanto regge un tipo prima di liberarsi. */
 const forza: Partial<Record<Genere, number>> = { radice: 0.3, orso: 0.45, capo: 0.5 };
 export class Caccia {
@@ -43,7 +44,7 @@ export class Caccia {
   /** Gli spiedi seguono quello che c'è sul fuoco: la carne gira, fuma e si scurisce. */
   private cuociono(dt: number) {
     const G = this.G; for (const a of G.can.posati) { const sp = a.spiedi; if (!sp) continue; let v = this.spiedi.get(a); if (!v) this.spiedi.set(a, (v = [])); while (v.length > sp.length) a.m!.remove(v.pop()!.g); while (v.length < sp.length) { const i = v.length, g = new T.Group(), s = new T.Mesh(stecco(), piatto()), carne = new T.Mesh(coscia(), piatto()); s.castShadow = carne.castShadow = true; g.add(s, carne); if (a.t === 'camino') { g.position.set(-0.3 + i * 0.2, 0.62, 0.5); g.rotation.y = Math.PI / 2; } else { const r = i * 1.571 + 0.5; g.position.set(Math.cos(r) * 0.2, 0.6 + (i % 2) * 0.05, Math.sin(r) * 0.2); g.rotation.y = Math.PI - r; } g.scale.setScalar(0.01); a.m!.add(g); v.push({ g, carne, c: 'coniglio' }); }
-      sp.forEach((q, i) => { const w = v![i], era = q.t; if (w.c !== q.c) { w.c = q.c; w.carne.geometry = q.c === 'carne' ? grande() : coscia(); } w.g.scale.setScalar(Math.min(1, w.g.scale.x + dt * 5)); if (a.fuoco > 0 && q.t < 1) { q.t = Math.min(1, q.t + dt / COTTURA[q.c]!.t); w.carne.rotation.x += dt * 1.5; const p = w.carne.getWorldPosition(new T.Vector3()); if (Math.random() < dt * 5) G.ef.fumi.metti({ x: p.x, y: p.y + 0.1, z: p.z, a: 0.1, b: 0.8, g: -0.2, d: 1.3, s: 0.07, cr: 2, k: new T.Color(0xcfc6b8) }); if (Math.random() < dt * 3) G.ef.scintille(p.x, p.y - 0.15, p.z, 2, 1.1, 0xffb050); if (era < 1 && q.t >= 1) { G.ef.scintille(p.x, p.y, p.z, 14, 1.6, 0xffd27a); G.au.suona('nota', a, { vol: 0.35 }); if (Math.hypot(a.x - G.io.x, a.z - G.io.z) < 30) G.ui.nota(`${COSE[COTTURA[q.c]!.in].nome} pronto`, 'bene'); } } const k = q.t * q.t * (3 - 2 * q.t); (w.carne.material as T.MeshLambertMaterial).color.copy(CRUDA).lerp(COTTA, k); w.carne.scale.setScalar(1.12 - k * 0.14); }); }
+      sp.forEach((q, i) => { const w = v![i], era = q.t; if (w.c !== q.c) { w.c = q.c; w.carne.geometry = forma(q.c); } w.g.scale.setScalar(Math.min(1, w.g.scale.x + dt * 5)); if (a.fuoco > 0 && q.t < 1) { q.t = Math.min(1, q.t + dt / COTTURA[q.c]!.t); w.carne.rotation.x += dt * 1.5; const p = w.carne.getWorldPosition(new T.Vector3()); if (Math.random() < dt * 5) G.ef.fumi.metti({ x: p.x, y: p.y + 0.1, z: p.z, a: 0.1, b: 0.8, g: -0.2, d: 1.3, s: 0.07, cr: 2, k: new T.Color(0xcfc6b8) }); if (Math.random() < dt * 3) G.ef.scintille(p.x, p.y - 0.15, p.z, 2, 1.1, 0xffb050); if (era < 1 && q.t >= 1) { G.ef.scintille(p.x, p.y, p.z, 14, 1.6, 0xffd27a); G.au.suona('nota', a, { vol: 0.35 }); if (Math.hypot(a.x - G.io.x, a.z - G.io.z) < 30) G.ui.nota(`${COSE[COTTURA[q.c]!.in].nome} pronto`, 'bene'); } } const k = q.t * q.t * (3 - 2 * q.t); (w.carne.material as T.MeshLambertMaterial).color.copy(CRUDA).lerp(COTTA, k); w.carne.scale.setScalar(1.12 - k * 0.14); }); }
     for (const a of this.spiedi.keys()) if (!G.can.posati.includes(a)) { if (!G.rete?.ospite) for (const q of a.spiedi ?? []) this.getta(q.t >= 1 ? COTTURA[q.c]!.in : q.c, 1, a.x, a.y + 0.5, a.z, 0); this.spiedi.delete(a); }
   }
   // ── trappole ──

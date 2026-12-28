@@ -2,13 +2,13 @@
 import * as T from 'three';
 import { ABITI, Corpo } from './scheletro';
 import { piatto } from './scena';
-import { ATTREZZI, type Attrezzo } from './dati';
+import { ATTREZZI, DOTI, type Attrezzo } from './dati';
 import { acqua, quota } from './terreno';
 import type { Gioco } from './gioco';
 const FILA = Object.keys(ATTREZZI) as Attrezzo[], T1 = 1, CH = 2, NU = 4, SE = 8, MO = 16, DO = 32;
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d), arr = (v: number) => Math.round(v * 100) / 100;
 /** Quello che ogni giocatore racconta di sé, dieci volte al secondo. */
-export function posa(G: Gioco): number[] { const io = G.io; return [arr(io.x), arr(io.y), arr(io.z), arr(io.g % 6.28319), arr(io.i), arr(io.v), arr(io.vx), arr(io.vz), (io.terra ? T1 : 0) | (io.chino ? CH : 0) | (io.nuota ? NU : 0) | (G.sedutoOra ? SE : 0) | (G.morto_ ? MO : 0) | (G.dorme ? DO : 0), G.mano ? FILA.indexOf(G.mano) : -1, arr(G.mani.tesa), io.tronchi, arr(G.mani.para), Math.round(io.vita)]; }
+export function posa(G: Gioco): number[] { const io = G.io; return [arr(io.x), arr(io.y), arr(io.z), arr(io.g % 6.28319), arr(io.i), arr(io.v), arr(io.vx), arr(io.vz), (io.terra ? T1 : 0) | (io.chino ? CH : 0) | (io.nuota ? NU : 0) | (G.sedutoOra ? SE : 0) | (G.morto_ ? MO : 0) | (G.dorme ? DO : 0), G.mano ? FILA.indexOf(G.mano) : -1, arr(G.mani.tesa), io.tronchi, arr(G.mani.para), Math.round(io.vita), DOTI.reduce((a, q, i) => a + (G.doti.includes(q) ? 1 << i : 0), 0)]; }
 export class Amico {
   io = { x: 0, y: 0, z: 0, g: 0, i: 0, v: 0, vx: 0, vz: 0, vita: 100, chino: false, terra: true, nuota: false, seduto: false, tesa: 0, tronchi: 0, para: 0 }; morto = false; dorme = false; mano: Attrezzo | null = null; corpo: Corpo; via = false; private m = { x: 0, y: 0, z: 0, g: 0 }; private gf = 0; private nuovo = true; private passi = 0; private tela = document.createElement('canvas'); private tx: T.CanvasTexture; private et: T.Sprite; private scritto = ''; private nascosto = 1;
   constructor(private G: Gioco, public nome: string, abito: number) {
@@ -16,7 +16,7 @@ export class Amico {
   }
   get vivo() { return !this.morto && !this.nuovo && !this.via; }
   get torcia() { return this.vivo && this.mano === 'torcia' && !this.dorme; }
-  ricevi(a: unknown) { if (!Array.isArray(a)) return; const n = (i: number, d = 0) => num(a[i], d), f = n(8), io = this.io; this.m = { x: n(0), y: n(1), z: n(2), g: n(3) }; io.i = n(4); io.v = n(5); io.vx = n(6); io.vz = n(7); io.terra = !!(f & T1); io.chino = !!(f & CH); io.nuota = !!(f & NU); io.seduto = !!(f & SE); this.morto = !!(f & MO); this.dorme = !!(f & DO); this.mano = FILA[n(9, -1)] ?? null; io.tesa = n(10); io.tronchi = Math.max(0, Math.min(3, n(11))); io.para = n(12); io.vita = n(13, 100); if (this.nuovo || Math.hypot(this.m.x - io.x, this.m.z - io.z) > 8) { Object.assign(io, this.m); this.gf = io.g; this.nuovo = false; } }
+  ricevi(a: unknown) { if (!Array.isArray(a)) return; const n = (i: number, d = 0) => num(a[i], d), f = n(8), io = this.io; this.m = { x: n(0), y: n(1), z: n(2), g: n(3) }; io.i = n(4); io.v = n(5); io.vx = n(6); io.vz = n(7); io.terra = !!(f & T1); io.chino = !!(f & CH); io.nuota = !!(f & NU); io.seduto = !!(f & SE); this.morto = !!(f & MO); this.dorme = !!(f & DO); this.mano = FILA[n(9, -1)] ?? null; io.tesa = n(10); io.tronchi = Math.max(0, Math.min(3, n(11))); io.para = n(12); io.vita = n(13, 100); const dt = n(14); this.corpo.vesti(DOTI.filter((_, i) => dt & (1 << i))); if (this.nuovo || Math.hypot(this.m.x - io.x, this.m.z - io.z) > 8) { Object.assign(io, this.m); this.gf = io.g; this.nuovo = false; } }
   passo(dt: number) {
     const io = this.io, m = this.m, G = this.G; if (this.nuovo) return; m.x += io.vx * dt; m.z += io.vz * dt; const k = 1 - Math.exp(-dt * 13); io.x += (m.x - io.x) * k; io.y += (m.y - io.y) * k; io.z += (m.z - io.z) * k; const giro = (a: number, b: number) => { let d = (b - a) % 6.28319; if (d > Math.PI) d -= 6.28319; if (d < -Math.PI) d += 6.28319; return d; }; io.g += giro(io.g, m.g) * k; const d = giro(this.gf, io.g); this.gf += d * (io.v > 0.4 ? 1 - Math.exp(-dt * 14) : Math.abs(d) > 0.75 ? 1 - Math.exp(-dt * 7) : 0);
     const c = Math.cos(io.g), n = Math.sin(io.g), av = -(io.vx * n + io.vz * c), la = io.vx * c - io.vz * n, giu = this.morto || this.dorme, qui = !this.via; this.corpo.passo(dt, { v: io.v, dir: io.v > 0.3 ? Math.atan2(la, av) : 0, terra: io.terra, chino: io.chino, nuota: io.nuota, seduto: io.seduto, steso: giu, i: io.i, mano: giu ? null : this.mano, tesa: io.tesa, tronchi: io.tronchi, para: io.para }); this.corpo.poni(io.x, io.y, io.z, this.gf); this.corpo.g.visible = qui;
