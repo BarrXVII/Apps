@@ -1,0 +1,43 @@
+/** La pesca: si lancia, si aspetta, il galleggiante va giù, poi si tira senza spezzare il filo. */
+import * as T from 'three';
+import { pesceFig } from './armi';
+import { Fig } from './forme';
+import { piatto } from './scena';
+import { acqua } from './terreno';
+import type { Gioco, Oggetto } from './gioco';
+type Stato = 'nulla' | 'lancio' | 'attesa' | 'abbocca' | 'lotta';
+const N = 14, uno = (f: () => T.BufferGeometry) => { let g: T.BufferGeometry | null = null; return () => (g ??= f()); };
+const galla = uno(() => { const f = new Fig(4, 0.05); f.massa(0, 0.02, 0, 0.055, 0.06, 0.055, (n) => (n > 0 ? 0xd8321f : 0xf2ead2), 0.02, 2, 0.1); f.asta([0, 0.06, 0], [0, 0.17, 0], 0.009, 0.006, 5, 0xf2ead2); return f.geo(); });
+export const pesceGeo = uno(() => pesceFig().geo());
+class Filo { l: T.Line; m: T.Mesh; private p = new Float32Array(N * 3); constructor(sc: T.Scene) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(this.p, 3)); this.l = new T.Line(g, new T.LineBasicMaterial({ color: 0xf4f1e6, transparent: true, opacity: 0.75 })); this.l.frustumCulled = false; this.m = new T.Mesh(galla(), piatto()); this.m.scale.setScalar(1.7); this.m.castShadow = true; sc.add(this.l, this.m); this.vedi(false); }
+  vedi(v: boolean) { this.l.visible = this.m.visible = v; }
+  tra(a: T.Vector3, b: T.Vector3, molle: number, teso: number) { for (let i = 0; i < N; i++) { const t = i / (N - 1), y = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * molle; this.p.set([a.x + (b.x - a.x) * t, y, a.z + (b.z - a.z) * t], i * 3); } this.l.geometry.attributes.position.needsUpdate = true; (this.l.material as T.LineBasicMaterial).color.setRGB(1, 1 - teso * 0.75, 0.92 - teso * 0.85); }
+}
+export class Pesca {
+  stato: Stato = 'nulla'; private t = 0; private fine = 0; private mio: Filo | null = null; private suo: Filo | null = null; private g = new T.Vector3(); private da = new T.Vector3(); private a = new T.Vector3(); private piede = { x: 0, z: 0 }; /** quanto è teso il filo e quanto manca, 0-1 */ teso = 0; preso = 0; private tira = 0; private tTira = 0; private grosso = 1; private era = false; /** il galleggiante dell'altro giocatore */ altrui: { x: number; y: number; z: number; giu: number } | null = null;
+  constructor(private G: Gioco) {}
+  get attiva() { return this.stato !== 'nulla'; }
+  /** Un tocco: lancia, ferra o ritira. */
+  tocco() {
+    const G = this.G; if (this.stato === 'abbocca') { this.stato = 'lotta'; this.teso = 0.25; this.preso = 0.12; this.tira = 0; this.tTira = 0.8; this.grosso = Math.random() < 0.6 ? 1 : Math.random() < 0.75 ? 2 : 3; G.trauma = Math.min(1, G.trauma + 0.2); G.au.suona('corda', null, { vol: 0.5, tono: 1.5 }); G.mani.fai('canna2', () => {}); return; }
+    if (this.stato === 'attesa') { if (this.t > 0.6) { this.smetti(); G.mani.fai('canna2', () => {}); } return; } if (this.stato !== 'nulla' || !G.mani.libera) return;
+    const o = G.occhio(), d = G.avanti(); let ok = false; for (let t = 1.5; t < 17; t += 0.25) { const x = o.x + d.x * t, z = o.z + d.z * t, w = acqua(x, z); if (w && o.y + d.y * t <= w.y) { this.a.set(x, w.y, z); ok = true; break; } } if (!ok) { G.ui.nota('Mira l’acqua, non troppo lontano'); return; }
+    this.stato = 'lancio'; this.t = -1; this.piede = { x: G.io.x, z: G.io.z }; G.au.suona('vento', null, { vol: 0.4, tono: 1.5 }); G.mani.fai('canna', () => { this.t = 0; G.mani.cima.getWorldPosition(this.da); this.g.copy(this.da); G.au.suona('corda', null, { vol: 0.4, tono: 2 }); });
+  }
+  smetti(detto = '') { if (this.stato === 'nulla') return; this.stato = 'nulla'; this.teso = this.preso = 0; this.mio?.vedi(false); this.G.rete?.ev('pe'); if (detto) this.G.ui.nota(detto, 'male'); }
+  /** Quello che si legge al centro mentre si pesca. */
+  scritta(): Oggetto | null { switch (this.stato) { case 'attesa': return { nome: 'Il galleggiante dondola', nota: this.t < 0.8 ? undefined : 'aspetta che vada giù' }; case 'abbocca': return { nome: 'Abbocca!', nota: 'colpisci adesso' }; case 'lotta': return this.tira > 0.5 ? { nome: 'Molla, sta tirando', nota: `filo teso ${Math.round(this.teso * 100)}%` } : { nome: 'Tieni premuto e tira', nota: `a riva ${Math.round(this.preso * 100)}%` }; default: return null; } }
+  passo(dt: number) {
+    const G = this.G, io = G.io, am = G.altro; if (this.altrui && am) { this.suo ??= new Filo(G.s.sc); this.suo.vedi(true); const q = this.altrui, y = q.y + Math.sin(G.tempo * 2.2) * 0.02 - q.giu * 0.12; this.suo.m.position.set(q.x, y, q.z); const c = am.io; this.suo.tra(new T.Vector3(c.x - Math.sin(c.g) * 1.05 + Math.cos(c.g) * 0.26, c.y + 2.25, c.z - Math.cos(c.g) * 1.05 - Math.sin(c.g) * 0.26), new T.Vector3(q.x, y + 0.1, q.z), 0.35, 0); } else this.suo?.vedi(false);
+    if (this.stato === 'nulla') return; if (G.mano !== 'canna' || G.morto_ || G.dorme || io.nuota) { this.smetti(); return; } if (Math.hypot(io.x - this.piede.x, io.z - this.piede.z) > 3.5) { this.smetti('Ti sei allontanato: il filo è tornato indietro'); return; }
+    this.t += dt; this.mio ??= new Filo(G.s.sc); const cima = G.mani.cima.getWorldPosition(new T.Vector3()), g = this.g, a = this.a; let giu = 0;
+    if (this.stato === 'lancio') { if (this.t < 0) return; const k = Math.min(1, this.t / 0.75); g.lerpVectors(this.da, a, k); g.y += Math.sin(k * Math.PI) * 1.7; this.mio.vedi(true); if (k >= 1) { this.stato = 'attesa'; this.t = 0; this.fine = (3.5 + Math.random() * 8) * (G.s.pioggia ? 0.6 : 1); G.ef.schegge(a.x, a.y + 0.02, a.z, [0xcfe9ea, 0xffffff], 9, 1.7, 0, 0, 0.03); G.au.suona('splash', a, { vol: 0.45, tono: 1.5 }); G.rete?.ev('pe', a.x, a.y, a.z, 0); } }
+    else if (this.stato === 'attesa') { /* ogni tanto un pesce assaggia soltanto */ giu = Math.max(0, Math.sin(this.t * 1.9) ** 24) * 0.05; if (this.t > this.fine) { this.stato = 'abbocca'; this.t = 0; G.ef.schegge(a.x, a.y + 0.03, a.z, [0xcfe9ea, 0xffffff, 0xa9d5d6], 20, 2.6, 0, 0, 0.035); G.au.suona('splash', a, { vol: 0.9, rag: 20 }); G.rete?.ev('pe', a.x, a.y, a.z, 1); } }
+    else if (this.stato === 'abbocca') { giu = 0.24; if (this.t > 1.5) { this.stato = 'attesa'; this.t = 0; this.fine = 3 + Math.random() * 6; G.ui.nota('Troppo tardi, se n’è andato'); G.rete?.ev('pe', a.x, a.y, a.z, 0); } }
+    else { /* il pesce alterna strappi e riposo: tenere durante lo strappo spezza il filo */ if ((this.tTira -= dt) < 0) { this.tira = this.tira > 0.5 ? 0 : 1; this.tTira = this.tira ? 0.7 + Math.random() * 0.8 + this.grosso * 0.15 : 1 + Math.random() * 1.3; if (this.tira) { G.au.suona('splash', g, { vol: 0.6, rag: 16 }); G.ef.schegge(g.x, a.y + 0.03, g.z, [0xcfe9ea, 0xffffff], 14, 2.8, 0, 0, 0.035); } }
+      const su = G.com.fuoco; this.teso = Math.max(0.05, this.teso + dt * (su ? (this.tira > 0.5 ? 0.75 + this.grosso * 0.14 : 0.1) : -0.75)); this.preso = Math.max(0, this.preso + dt * (su ? (this.tira > 0.5 ? 0.06 : 0.34 - this.grosso * 0.045) : this.tira > 0.5 ? -0.07 : -0.02)); if (su && !this.era) G.au.suona('corda', null, { vol: 0.35, tono: 1.8 }); this.era = su; const dx = io.x - a.x, dz = io.z - a.z, l = Math.hypot(dx, dz) || 1, k = this.preso * Math.max(0, 1 - 2.6 / l), s = Math.sin(this.t * 3.1) * 0.5 * (this.tira > 0.5 ? 1.6 : 0.8); g.set(a.x + dx * k - (dz / l) * s, a.y, a.z + dz * k + (dx / l) * s); giu = 0.1 + this.tira * 0.16; if (Math.random() < dt * 7) G.ef.schegge(g.x, a.y + 0.02, g.z, [0xcfe9ea, 0xffffff], 3, 1.3, 0, 0, 0.025);
+      if (this.teso >= 1) { G.au.suona('scocca', null, { vol: 0.7, tono: 1.6 }); G.trauma = Math.min(1, G.trauma + 0.25); this.smetti('Il filo si è spezzato: molla quando tira'); return; } if (this.preso >= 1) { this.pescato(); return; } }
+    if (this.stato !== 'lancio') { if (this.stato !== 'lotta') g.set(a.x, a.y, a.z); g.y = a.y + Math.sin(this.t * 2.3) * 0.018 - giu; } this.mio.m.position.copy(g); this.mio.m.rotation.set(this.teso * 0.8 + Math.sin(this.t * 1.7) * 0.12, 0, Math.sin(this.t * 2.1) * 0.1); this.mio.tra(cima, new T.Vector3(g.x, g.y + 0.12, g.z), this.stato === 'lancio' ? 0.1 : (1 - this.teso) * 0.5, this.stato === 'lotta' ? this.teso : 0);
+  }
+  private pescato() { const G = this.G, n = this.grosso, g = this.g, m = new T.Mesh(pesceGeo(), piatto()); m.castShadow = true; m.scale.setScalar(0.8 + n * 0.35); G.s.sc.add(m); G.doni.push({ m, x: g.x, y: g.y, z: g.z, t: 0, g: Math.random() * 6 }); G.ef.schegge(g.x, g.y + 0.05, g.z, [0xcfe9ea, 0xffffff, 0xa9d5d6], 30, 3.6, 0, 0, 0.04); G.au.suona('splash', g, { vol: 1 }); G.da('pesce', n); G.ui.nota(n === 3 ? 'Un luccio enorme: vale tre porzioni' : n === 2 ? 'Bello grosso: due porzioni' : 'Preso!', 'bene'); G.conti.pesci = (G.conti.pesci ?? 0) + n; this.smetti(); }
+}
