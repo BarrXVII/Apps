@@ -3,7 +3,7 @@ import * as T from 'three';
 import { pesceFig } from './armi';
 import { Fig } from './forme';
 import { piatto } from './scena';
-import { acqua } from './terreno';
+import { fondale } from './terreno';
 import type { Gioco, Oggetto } from './gioco';
 type Stato = 'nulla' | 'lancio' | 'attesa' | 'abbocca' | 'lotta';
 const N = 14, uno = (f: () => T.BufferGeometry) => { let g: T.BufferGeometry | null = null; return () => (g ??= f()); };
@@ -21,7 +21,7 @@ export class Pesca {
   tocco() {
     const G = this.G; if (this.stato === 'abbocca') { this.stato = 'lotta'; this.teso = 0.25; this.preso = 0.12; this.tira = 0; this.tTira = 0.8; this.grosso = Math.random() < 0.6 ? 1 : Math.random() < 0.75 ? 2 : 3; G.trauma = Math.min(1, G.trauma + 0.2); G.au.suona('corda', null, { vol: 0.5, tono: 1.5 }); G.mani.fai('canna2', () => {}); return; }
     if (this.stato === 'attesa') { if (this.t > 0.6) { this.smetti(); G.mani.fai('canna2', () => {}); } return; } if (this.stato !== 'nulla' || !G.mani.libera) return;
-    const o = G.occhio(), d = G.avanti(); let ok = false; for (let t = 1.5; t < 17; t += 0.25) { const x = o.x + d.x * t, z = o.z + d.z * t, w = acqua(x, z); if (w && o.y + d.y * t <= w.y) { this.a.set(x, w.y, z); ok = true; break; } } if (!ok) { G.ui.nota('Mira l’acqua, non troppo lontano'); return; }
+    const o = G.occhio(), d = G.avanti(); let ok = false; for (let t = 1.5; t < 17; t += 0.25) { const x = o.x + d.x * t, z = o.z + d.z * t, w = fondale(x, z); if (w && o.y + d.y * t <= w.y) { this.a.set(x, w.y, z); ok = true; break; } } if (!ok) { G.ui.nota('Mira l’acqua, non troppo lontano'); return; }
     this.stato = 'lancio'; this.t = -1; this.piede = { x: G.io.x, z: G.io.z }; G.au.suona('vento', null, { vol: 0.4, tono: 1.5 }); G.mani.fai('canna', () => { this.t = 0; G.mani.cima.getWorldPosition(this.da); this.g.copy(this.da); G.au.suona('corda', null, { vol: 0.4, tono: 2 }); });
   }
   smetti(detto = '') { if (this.stato === 'nulla') return; this.stato = 'nulla'; this.teso = this.preso = 0; this.mio?.vedi(false); this.G.rete?.ev('pe'); if (detto) this.G.ui.nota(detto, 'male'); }

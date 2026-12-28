@@ -21,8 +21,14 @@ function altezza(x: number, z: number) { let h = grezza(x, z); for (const l of L
 const H = new Float32Array((LATI + 1) * (LATI + 1)); for (let j = 0; j <= LATI; j++) for (let i = 0; i <= LATI; i++) H[j * (LATI + 1) + i] = altezza(i * CELLA - META, j * CELLA - META) + (h2(i, j, 77) - 0.5) * 0.16;
 export const vertice = (i: number, j: number) => H[Math.min(LATI, Math.max(0, j)) * (LATI + 1) + Math.min(LATI, Math.max(0, i))];
 /** Altezza del suolo, esattamente quella delle facce disegnate. */
-export function quota(x: number, z: number) { if (x > SOTTO) return pavimento(x, z); const u = (x + META) / CELLA, v = (z + META) / CELLA, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; if (i < 0 || j < 0 || i >= LATI || j >= LATI) return -7; const p = vertice(i, j), q = vertice(i + 1, j), r = vertice(i, j + 1), s = vertice(i + 1, j + 1); return a + b < 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b); }
+export function quota(x: number, z: number) { if (x > SOTTO) return pavimento(x, z); const h = terra(x, z); return clima.gelo && h < LAGO.y && Math.hypot(x - LAGO.x, z - LAGO.z) < LAGO.r + 14 ? LAGO.y : h; }
+/** L'acqua che c'è davvero, anche sotto il ghiaccio, e il suo fondo. */
+export const fondale = (x: number, z: number): { y: number; f: number; dolce: boolean } | null => { if (x > SOTTO) return null; const h = terra(x, z); return Math.hypot(x - LAGO.x, z - LAGO.z) < LAGO.r + 14 && h < LAGO.y ? { y: LAGO.y, f: h, dolce: true } : h < 0 ? { y: 0, f: h, dolce: false } : null; };
+function terra(x: number, z: number) { const u = (x + META) / CELLA, v = (z + META) / CELLA, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; if (i < 0 || j < 0 || i >= LATI || j >= LATI) return -7; const p = vertice(i, j), q = vertice(i + 1, j), r = vertice(i, j + 1), s = vertice(i + 1, j + 1); return a + b < 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b); }
 export const pendenza = (x: number, z: number) => Math.hypot(quota(x + 1.5, z) - quota(x - 1.5, z), quota(x, z + 1.5) - quota(x, z - 1.5)) / 3;
+/** Che tempo fa: il gelo rende il lago camminabile. */
+export const clima = { gelo: false };
+export const ISOLOTTO = { x: 72, z: -36, r: 8 };
 export const inLago = (x: number, z: number) => Math.hypot(x - LAGO.x, z - LAGO.z) < LAGO.r + 14 && quota(x, z) < LAGO.y;
 /** Livello dell'acqua sopra questo punto, o null se è asciutto. */
 export const acqua = (x: number, z: number): { y: number; dolce: boolean } | null => { if (x > SOTTO) return null; const h = quota(x, z); return inLago(x, z) ? { y: LAGO.y, dolce: true } : h < 0 ? { y: 0, dolce: false } : null; };
@@ -58,3 +64,5 @@ export const ALBERI: Albero[] = [], NODI: Raccolta[] = [];
   const gira = (l: Luogo, t: Nodo, n: number, d: number) => { for (let i = 0; i < n; i++) { id++; const g = (i / n) * 6.283 + r() * 0.7, q = d * (0.7 + r() * 0.5); metti(t, l.x + Math.cos(g) * q, l.z + Math.sin(g) * q); } };
   gira(LUOGHI[0], 'ramo', 4, 13); gira(LUOGHI[0], 'sasso', 4, 12); gira(LUOGHI[0], 'rottame', 5, 8); gira(LUOGHI[0], 'felce', 3, 15); gira(LUOGHI[1], 'rottame', 7, 9); gira(LUOGHI[2], 'rottame', 4, 12); gira(LUOGHI[3], 'rottame', 9, 7);
 }
+/* L'isolotto spunta per ultimo, così alberi e raccolte restano dov'erano. */
+for (let j = 0; j <= LATI; j++) for (let i = 0; i <= LATI; i++) { const x = i * CELLA - META, z = j * CELLA - META, d = Math.hypot(x - ISOLOTTO.x, z - ISOLOTTO.z) + (rumore(x * 0.2, z * 0.2, 91) - 0.5) * 3; if (d < 15) { const k = j * (LATI + 1) + i, h = LAGO.y + 1.9 - Math.max(0, d - 4) * 0.52; if (h > H[k]) H[k] = h; } }
