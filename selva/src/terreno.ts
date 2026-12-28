@@ -1,5 +1,6 @@
 /** L'isola: altezze, luoghi, e dove crescono alberi, massi e cespugli. Sempre la stessa, così si impara. */
 export const CELLA = 2, LATI = 252, META = (CELLA * LATI) / 2, LAGO = { x: 62, z: -28, r: 34, y: 6.2 };
+import { SOTTO, pavimento } from './sotto';
 const semi = (n: number) => { let a = n >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 export const caso = semi;
 const h2 = (x: number, y: number, s: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -20,11 +21,11 @@ function altezza(x: number, z: number) { let h = grezza(x, z); for (const l of L
 const H = new Float32Array((LATI + 1) * (LATI + 1)); for (let j = 0; j <= LATI; j++) for (let i = 0; i <= LATI; i++) H[j * (LATI + 1) + i] = altezza(i * CELLA - META, j * CELLA - META) + (h2(i, j, 77) - 0.5) * 0.16;
 export const vertice = (i: number, j: number) => H[Math.min(LATI, Math.max(0, j)) * (LATI + 1) + Math.min(LATI, Math.max(0, i))];
 /** Altezza del suolo, esattamente quella delle facce disegnate. */
-export function quota(x: number, z: number) { const u = (x + META) / CELLA, v = (z + META) / CELLA, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; if (i < 0 || j < 0 || i >= LATI || j >= LATI) return -7; const p = vertice(i, j), q = vertice(i + 1, j), r = vertice(i, j + 1), s = vertice(i + 1, j + 1); return a + b < 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b); }
+export function quota(x: number, z: number) { if (x > SOTTO) return pavimento(x, z); const u = (x + META) / CELLA, v = (z + META) / CELLA, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; if (i < 0 || j < 0 || i >= LATI || j >= LATI) return -7; const p = vertice(i, j), q = vertice(i + 1, j), r = vertice(i, j + 1), s = vertice(i + 1, j + 1); return a + b < 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b); }
 export const pendenza = (x: number, z: number) => Math.hypot(quota(x + 1.5, z) - quota(x - 1.5, z), quota(x, z + 1.5) - quota(x, z - 1.5)) / 3;
 export const inLago = (x: number, z: number) => Math.hypot(x - LAGO.x, z - LAGO.z) < LAGO.r + 14 && quota(x, z) < LAGO.y;
 /** Livello dell'acqua sopra questo punto, o null se è asciutto. */
-export const acqua = (x: number, z: number): { y: number; dolce: boolean } | null => { const h = quota(x, z); return inLago(x, z) ? { y: LAGO.y, dolce: true } : h < 0 ? { y: 0, dolce: false } : null; };
+export const acqua = (x: number, z: number): { y: number; dolce: boolean } | null => { if (x > SOTTO) return null; const h = quota(x, z); return inLago(x, z) ? { y: LAGO.y, dolce: true } : h < 0 ? { y: 0, dolce: false } : null; };
 export const boscoFitto = (x: number, z: number) => rumore(x * 0.018 + 9, z * 0.018, 51) * 0.7 + rumore(x * 0.06, z * 0.06, 52) * 0.3;
 export const autunno = (x: number, z: number) => rumore(x * 0.0125 + 3.3, z * 0.0125 + 8.1, 61);
 

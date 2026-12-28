@@ -8,7 +8,7 @@ import { OBIETTIVI, brucia, type Gioco, type Salvo } from './gioco';
 import type { Posato } from './cantiere';
 import { GESTI_ } from './mappa';
 import type { Busta, Linea } from './filo';
-export const VERSIONE = 3;
+export const VERSIONE = 4;
 /** Quello che è di ognuno e non si divide: corpo, zaino, attrezzi, lezioni. */
 export type Mio = Pick<Salvo, 'io' | 'borsa' | 'att' | 'doti' | 'sorsi' | 'tronchi' | 'sacca'> & { lez: string[] };
 type Ev = [string, ...unknown[]];
@@ -73,7 +73,7 @@ export class Rete {
       case 'cade': { const q = ALBERI.find((w) => w.id === n(0)); if (q && G.s.alberi.get(q.id)?.su) G.stacca(q, n(1), true); break; } case 'tacca': if (n(0) < 0) { if (NODI.some((q) => q.id === -n(0))) { G.tacche.set(n(0), { n: n(1), m: null as never }); G.s.nodo(-n(0), true, 1 - n(1) * 0.08); } } else { const q = ALBERI.find((w) => w.id === n(0)); if (q && G.s.alberi.get(q.id)?.su) G.intacca(q, n(1), n(2), n(3), n(4), n(5, 7)); } break;
       case 'tr': G.legna.push({ id: String(a[0]), x: n(1), y: n(2), z: n(3), g: n(4), b: n(5) ? 1 : 0, vx: n(6), vy: n(7), vz: n(8), r: n(9), fermo: 0 }); break; case 'trv': { const i = G.legna.findIndex((q) => q.id === a[0]); if (i >= 0) G.legna.splice(i, 1); break; } case 'trf': { const q = G.legna.find((w) => w.id === a[0]); if (q) { q.x = n(1); q.y = n(2); q.z = n(3); q.r = n(4); q.fermo = 1; } break; }
       case 'co': if (String(a[1]) in COSE) G.ca.arriva(String(a[0]), a[1] as Cosa, n(2, 1), n(3), n(4), n(5), n(6), n(7), n(8), n(9), n(10)); break; case 'cop': G.ca.presa(String(a[0]), n(1)); break;
-      case 'fr': G.freccia(n(0), n(1), n(2), n(3), n(4), n(5), true); break; case 'pe': G.esca.altrui = a.length ? { x: n(0), y: n(1), z: n(2), giu: n(3) } : null; break; case 'ge': this.amico.corpo.colpo(Math.max(0.2, n(0, 0.75))); break;
+      case 'fr': G.freccia(n(0), n(1), n(2), n(3), n(4), n(5), true); break; case 'gr': G.grotte.fracasso = 1; break; case 'pe': G.esca.altrui = a.length ? { x: n(0), y: n(1), z: n(2), giu: n(3) } : null; break; case 'ge': this.amico.corpo.colpo(Math.max(0.2, n(0, 0.75))); break;
       case 'fe': { const q = G.creature.find((w) => w.id === n(4)); G.con(0, () => G.colpito(q ?? null, n(0), n(1), n(2), !!n(3))); break; } case 'ae': if (!G.aereo) G.arrivaAereo(); break; case 'fi': qui(() => G.ca.avvisa(n(0), n(1))); break;
       case 'gs': { const t = GESTI_.find((q) => q.id === a[0]); if (t) G.visto_(t.id, this.amico.nome); break; } case 'sg': { const t = GESTI_.find((q) => q.id === a[0]); if (t) G.con(1, () => G.segni.metti(t.id, n(1), n(2), n(3), false, this.amico.nome)); break; }
       case 'ri': G.con(0, () => G.rialzato(this.amico.nome)); break; case 'da': { const q = String(a[0]) as Cosa; if (q in COSE) G.con(1, () => { const p = G.da(q, Math.max(0, Math.min(999, n(1)))); if (p < n(1)) this.ev('re', q, n(1) - p); if (p) { G.ui.nota(`${this.amico.nome} ti ha dato: ${COSE[q].nome.toLowerCase()}`, 'bene'); G.au.suona('raccogli', null, { vol: 0.8 }); } }); break; } case 're': { const q = String(a[0]) as Cosa; if (q in COSE) G.con(1, () => { G.da(q, n(1), true); G.ui.nota(`${this.amico.nome} non può portarne altri`, 'male'); }); break; }
