@@ -130,12 +130,12 @@ export const EROI: Record<IdEroe, Eroe> = {
   bruna: {
     id: 'bruna', nome: 'Bruna', titolo: 'la Fabbra', testo: 'Resistente. Sta davanti e colpisce più nemici insieme.',
     suprema: 'Martello del Cielo', testoSuprema: 'Un martello enorme cade dove si trova Bruna: danno, stordimento e ponti distrutti.',
-    corpo: { hp: 1650, danno: 126, cadenza: 1.3, gesto: 0.45, gittata: 0.9, velocita: 1.6, raggio: 0.55, massa: 8, bersagli: 'terra', area: 1.1 },
+    corpo: { hp: 1800, danno: 138, cadenza: 1.3, gesto: 0.45, gittata: 0.9, velocita: 1.6, raggio: 0.55, massa: 8, bersagli: 'terra', area: 1.1 },
   },
   vesper: {
     id: 'vesper', nome: 'Vesper', titolo: 'l’Arciera', testo: 'Fragile. Colpisce da lontano, anche chi vola.',
     suprema: 'Falco di Tempesta', testoSuprema: 'Un falco di fulmini attraversa il campo e travolge tutto quello che incontra.',
-    corpo: { hp: 400, danno: 46, cadenza: 0.95, gesto: 0.35, gittata: 5, velocita: 1.6, raggio: 0.45, massa: 5, bersagli: 'tutti', proiettile: 16 },
+    corpo: { hp: 390, danno: 40, cadenza: 0.95, gesto: 0.35, gittata: 5, velocita: 1.6, raggio: 0.45, massa: 5, bersagli: 'tutti', proiettile: 16 },
   },
 };
 
