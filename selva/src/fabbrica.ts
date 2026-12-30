@@ -1,8 +1,10 @@
 /** Cose fatte a mano per questo mondo: la Dentona, mobili, capanne, maschere. Un colore per faccia, niente texture. */
 import { zattera } from './zattera';
 import * as T from 'three';
-import { COL, Fig } from './forme';
+import { COL, Fig as Figura } from './forme';
+import { OPERA } from './materia';
 import type { Arredo } from './dati';
+class Fig extends Figura { modo = OPERA; }
 type P3 = [number, number, number];
 const PAGLIA = 0xb59a52, PAGLIA2 = 0x9c8345, OSSO = 0xe0d6bd, OCRA = 0xc4622a, FANGO = 0x9a6a45, TELA = 0xc9b88f;
 /** Un disco dentato di taglio nel piano yz, visto di lato. */

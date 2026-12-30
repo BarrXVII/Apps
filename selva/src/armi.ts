@@ -1,7 +1,9 @@
 /** Armi e armature fatte a mano: osso, zanne, ferraglia. Impugnatura nell'origine, manico verso +y, testa verso -z. */
 import * as T from 'three';
-import { COL, Fig } from './forme';
+import { COL, Fig as Figura } from './forme';
+import { ARMI } from './materia';
 import type { Dote } from './dati';
+class Fig extends Figura { modo = ARMI; }
 type P3 = [number, number, number]; type P2 = [number, number];
 const OSSO = 0xe0d6bd, OSSO2 = 0xcabd9a, ROSSO = 0xb3271f, CUOIO = 0x4a3222;
 /** Lama piatta tra il dorso e il filo, vista di lato nel piano yz: il filo è più chiaro. */

@@ -3,14 +3,14 @@ import * as T from 'three';
 import { caso } from './terreno';
 import type { Tipo, Arredo } from './dati';
 import { L } from './base';
-import { materiaDi } from './materia';
+import { materiaDi, NATURA } from './materia';
 export type P3 = [number, number, number];
 export class Fig {
   p: number[] = []; c: number[] = []; /** dove corre la fibra: giro, lunghezza, 1 se c'è */ t: number[] = []; o: number[] = []; ord = 0; m: T.Matrix4 | null = null; r: () => number; private k = new T.Color(); private v = new T.Vector3();
-  constructor(seme = 7, public varia = 0.1) { this.r = caso(seme); }
+  /** di che cosa sono fatti i colori senza nome */ modo = NATURA; constructor(seme = 7, public varia = 0.1) { this.r = caso(seme); }
   /** Da qui comincia un nuovo pezzo: serve a farli arrivare uno per volta quando si costruisce. */
   parte() { this.ord++; return this; }
-  tri(a: P3, b: P3, c: P3, col: number, luce: number | [number, number, number] = 1, te?: number[][]) { const ma = materiaDi(col); if (te) for (const q of te) this.t.push(q[0], q[1], q[2] ?? (ma >= 0 ? 30 + ma : 1)); else for (let i = 0; i < 3; i++) this.t.push(0, 0, ma >= 0 ? 10 + ma : 0); this.k.set(col); const va = 1 - this.varia / 2 + this.r() * this.varia; let i = 0; for (const q of [a, b, c]) { const l = (typeof luce === 'number' ? luce : luce[i++]) * va; this.v.set(...q); if (this.m) this.v.applyMatrix4(this.m); this.p.push(this.v.x, this.v.y, this.v.z); this.c.push(this.k.r * l, this.k.g * l, this.k.b * l); this.o.push(this.ord); } }
+  tri(a: P3, b: P3, c: P3, col: number, luce: number | [number, number, number] = 1, te?: number[][]) { const ma = materiaDi(col, this.modo); if (te) for (const q of te) this.t.push(q[0], q[1], q[2] ?? (ma >= 0 ? 30 + ma : 1)); else for (let i = 0; i < 3; i++) this.t.push(0, 0, ma >= 0 ? 10 + ma : 0); this.k.set(col); const va = 1 - this.varia / 2 + this.r() * this.varia; let i = 0; for (const q of [a, b, c]) { const l = (typeof luce === 'number' ? luce : luce[i++]) * va; this.v.set(...q); if (this.m) this.v.applyMatrix4(this.m); this.p.push(this.v.x, this.v.y, this.v.z); this.c.push(this.k.r * l, this.k.g * l, this.k.b * l); this.o.push(this.ord); } }
   quad(a: P3, b: P3, c: P3, d: P3, col: number, luce = 1, te?: number[][]) { this.tri(a, b, c, col, luce, te && [te[0], te[1], te[2]]); this.tri(a, c, d, col, luce, te && [te[0], te[2], te[3]]); }
   /** Parallelepipedo dal centro, con angoli un po' storti. */
   box(x: number, y: number, z: number, sx: number, sy: number, sz: number, col: number, st = 0) { const j = () => (this.r() - 0.5) * st, V = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-1, 1].map((c) => [x + (a * sx) / 2 + j(), y + (b * sy) / 2 + j(), z + (c * sz) / 2 + j()] as P3))); for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) { const S = [sx, sy, sz], lu = S.indexOf(Math.max(...S)), of = this.r() * 3, F = [a, b, c, d].map((i) => V[i]), sc = [0, 1, 2].map((k) => Math.max(...F.map((q) => q[k])) - Math.min(...F.map((q) => q[k]))), tr = [0, 1, 2].filter((k) => k !== lu).sort((i, j) => sc[j] - sc[i])[0]; this.quad(V[a], V[b], V[c], V[d], col, 1, F.map((q) => [q[tr] + of, q[lu] + of * 1.7])); } return this; }
