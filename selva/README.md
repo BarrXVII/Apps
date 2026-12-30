@@ -32,3 +32,9 @@ Modelli 3D da Sketchfab, licenza [CC BY 4.0](https://creativecommons.org/license
 jazbattgl (Terror Engine – Decayed, Terror Engine – Medusa) · WildMesh_3D (Realistic Animated Elk) · bluekiwi.dog (Hare animated) · bamenwo05 (FPS Female Arms) · skyjimtw (Stone Axe) · Got2b (Primitive stone axe) · Faust_D_Readfull (Spear) · JeanStroh (Recurve Bow) · bumstrum (Torch stick) · volvor (Wooden Workbench) · Melonpolygons (Medieval Chest) · Batuhan13 (Old transmitter) · jhepic (Sleeping bag) · LostModels2025 (Totem) · INGSOC1984 (Piper PA-28) · robinmikart (Free Low-poly Vintage Hippy Camper Van) · kobiS21 (Low-poly animated Man) · WildMesh_3D (Realistic Animated Bear) · pxltiger (Fox) · anru97580 (Boar) · victory_ (wolf low poly rigged) · thomaslean (A Backpack For An Adventure) · amineloop (Duffel Bag) · sergeilihandristov (Suitcase) · herda (Basket)
 
 Luce, vento, erba, alberi e acqua: le tecniche sono spiegate nella skill `lowpoly-realistico` (`.agents/skills`), il codice in `src/natura.ts` e `src/scena.ts`.
+
+## Materiali
+
+Forme low poly, superfici realistiche: `src/materia.ts` sceglie il materiale dal colore di ogni faccia e lo proietta nello spazio, senza coordinate disegnate a mano. Le immagini stanno in `public/t` (512, telefono) e `public/t2` (1024, computer in Alta); `python3 scripts/texture.py CARTELLA_DI_LAVORO` le rifà.
+Origine: texture CC0 di [Poly Haven](https://polyhaven.com) (i nomi sono in `scripts/texture.py`); taglio del legno, acciaio, fogliame, pelo, pelle e osso sono generati dallo script.
+Bassa usa solo il colore, Media rilievo da vicino, Alta tutto. I danni dei pezzi passano per il canale rosso del colore dell'istanza, col blu a 2 come segnale.

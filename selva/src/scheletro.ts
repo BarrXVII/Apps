@@ -1,9 +1,11 @@
 /** Lo scheletro del personaggio: ossa vere, pelle che si piega ai gomiti e alle ginocchia, mani e piedi che trovano da soli il loro posto. */
 import * as T from 'three';
-import { Fig } from './forme';
+import { Fig as Figura } from './forme';
+import { materiaDi, ABITO } from './materia';
 import { cosa } from './modelli';
 import { DOTI, type Attrezzo, type Dote } from './dati';
 import { veste } from './armi';
+class Fig extends Figura { modo = ABITO; }
 type P3 = [number, number, number]; type V = T.Vector3; type Peso = [number, number][];
 const v3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), lim = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x)), lis = (x: number) => { const u = lim(x, 0, 1); return u * u * (3 - 2 * u); }, MA = new T.Matrix4(), W1 = v3(), W2 = v3(), W3 = v3();
 /** Orienta un osso: il suo verso (0,-1,0) va lungo dir, il suo davanti (0,0,-1) sta il più possibile verso av. */
@@ -14,11 +16,11 @@ export function due(a: V, b: V, l1: number, l2: number, polo: V) { const d = b.c
 export function presa(q: T.Quaternion, h: V, w: V) { const y = h.clone().normalize(), z = w.clone().normalize(), s = y.dot(z), fuori = Math.asin(lim(s, -1, 1)), oltre = Math.sign(fuori) * lim(Math.abs(fuori) - 0.7, 0, 0.55); z.addScaledVector(y, -s); if (z.lengthSq() < 1e-5) z.set(0, 0, 1).addScaledVector(y, -y.z); z.normalize(); if (oltre) { const y2 = y.clone().multiplyScalar(Math.cos(oltre)).addScaledVector(z, -Math.sin(oltre)); z.multiplyScalar(Math.cos(oltre)).addScaledVector(y, Math.sin(oltre)); y.copy(y2); } q.setFromRotationMatrix(MA.makeBasis(v3().crossVectors(y, z), y, z)); return fuori; }
 /** Raccoglie anelli e pezzi rigidi, ognuno col peso delle sue ossa. */
 class Pelle {
-  p: number[] = []; c: number[] = []; i: number[] = []; w: number[] = []; private k = new T.Color(); private s = 5; private r() { this.s = (this.s * 16807) % 2147483647; return this.s / 2147483647; }
-  private v(a: P3, w: Peso, l: number) { this.p.push(...a); this.c.push(this.k.r * l, this.k.g * l, this.k.b * l); for (let n = 0; n < 4; n++) { this.i.push(w[n]?.[0] ?? 0); this.w.push(w[n]?.[1] ?? 0); } }
-  tubo(A: { c: P3; rx: number; rz?: number; w: Peso; col: number }[], n = 9) { const P = A.map((a, j) => Array.from({ length: n }, (_, i): P3 => { const g = ((i + (j % 2) * 0.5) / n) * 6.2832; return [a.c[0] + Math.cos(g) * a.rx, a.c[1], a.c[2] + Math.sin(g) * (a.rz ?? a.rx)]; })); for (let j = 0; j < A.length - 1; j++) for (let i = 0; i < n; i++) { const o = (i + 1) % n, a = P[j][i], b = P[j][o], c = P[j + 1][i], d = P[j + 1][o], wa = A[j].w, wb = A[j + 1].w; this.k.set(A[j].col); const T3 = (x: P3, wx: Peso, y: P3, wy: Peso, z: P3, wz: Peso) => { const l = 0.93 + this.r() * 0.13; this.v(x, wx, l); this.v(y, wy, l); this.v(z, wz, l); }; if (j % 2) { T3(a, wa, d, wb, c, wb); T3(a, wa, b, wa, d, wb); } else { T3(a, wa, b, wa, c, wb); T3(b, wa, d, wb, c, wb); } } return this; }
-  rigido(g: T.BufferGeometry, osso: number, m?: T.Matrix4) { const p = g.attributes.position, c = g.attributes.color, a = v3(); for (let i = 0; i < p.count; i++) { a.fromBufferAttribute(p, i); if (m) a.applyMatrix4(m); this.k.setRGB(c.getX(i), c.getY(i), c.getZ(i)); this.v([a.x, a.y, a.z], [[osso, 1]], 1); } return this; }
-  geo() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(this.i, 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(this.w, 4)); g.computeVertexNormals(); return g; }
+  p: number[] = []; c: number[] = []; i: number[] = []; w: number[] = []; t: number[] = []; private ma = 0; private k = new T.Color(); private s = 5; private r() { this.s = (this.s * 16807) % 2147483647; return this.s / 2147483647; }
+  private v(a: P3, w: Peso, l: number) { this.p.push(...a); this.t.push(0, 0, this.ma); this.c.push(this.k.r * l, this.k.g * l, this.k.b * l); for (let n = 0; n < 4; n++) { this.i.push(w[n]?.[0] ?? 0); this.w.push(w[n]?.[1] ?? 0); } }
+  tubo(A: { c: P3; rx: number; rz?: number; w: Peso; col: number }[], n = 9) { const P = A.map((a, j) => Array.from({ length: n }, (_, i): P3 => { const g = ((i + (j % 2) * 0.5) / n) * 6.2832; return [a.c[0] + Math.cos(g) * a.rx, a.c[1], a.c[2] + Math.sin(g) * (a.rz ?? a.rx)]; })); for (let j = 0; j < A.length - 1; j++) for (let i = 0; i < n; i++) { const o = (i + 1) % n, a = P[j][i], b = P[j][o], c = P[j + 1][i], d = P[j + 1][o], wa = A[j].w, wb = A[j + 1].w; this.k.set(A[j].col); { const m = materiaDi(A[j].col, ABITO); this.ma = m < 0 ? 0 : 10 + m; } const T3 = (x: P3, wx: Peso, y: P3, wy: Peso, z: P3, wz: Peso) => { const l = 0.93 + this.r() * 0.13; this.v(x, wx, l); this.v(y, wy, l); this.v(z, wz, l); }; if (j % 2) { T3(a, wa, d, wb, c, wb); T3(a, wa, b, wa, d, wb); } else { T3(a, wa, b, wa, c, wb); T3(b, wa, d, wb, c, wb); } } return this; }
+  rigido(g: T.BufferGeometry, osso: number, m?: T.Matrix4) { const p = g.attributes.position, c = g.attributes.color, te = g.attributes.tes, a = v3(); for (let i = 0; i < p.count; i++) { a.fromBufferAttribute(p, i); if (m) a.applyMatrix4(m); { const z = te ? te.getZ(i) : 0; this.ma = z > 29.5 ? z - 20 : z; } this.k.setRGB(c.getX(i), c.getY(i), c.getZ(i)); this.v([a.x, a.y, a.z], [[osso, 1]], 1); } return this; }
+  geo() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('tes', new T.Float32BufferAttribute(this.t, 3)); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(this.i, 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(this.w, 4)); g.computeVertexNormals(); return g; }
 }
 export interface Vestito { giacca: number; polsino: number; calzoni: number; scarpe: number; cappello: number; zaino: number; pelle: number }
 /** Quale dei due abiti porta chi gioca qui. */
