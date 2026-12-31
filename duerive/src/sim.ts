@@ -34,7 +34,7 @@ export interface Corpo {
   muove: boolean;
   corsia?: -1 | 0 | 1;
   sveglia: boolean;
-  ordine?: { x: number; z: number; fermo: boolean };
+  ordine?: { x: number; z: number; fermo: boolean; /** nemico da inseguire */ chi?: number };
   prossimo: number;
 }
 export interface Proiettile {
@@ -181,7 +181,25 @@ export class Partita {
     }
   }
 
-  comanda(l: Lato, x: number, z: number) {
+  /** l'ordine del giocatore vale subito: se il colpo è appena partito, l'eroe lo lascia a metà */
+  private interrompi(e: Corpo) { if (e.colpo > e.c.gesto * 0.35) { e.colpo = -1; e.pausa = 0.25; } if (e.colpo < 0) e.mira = 0; }
+  /** manda l'eroe addosso a un nemico, e lo insegue finché cade */
+  attacca(l: Lato, id: number) {
+    const e = this.eroe(l), b = this.perId.get(id);
+    if (!e || !b || b.lato === l || b.hp <= 0 || !this.puoColpire(e, b)) return false;
+    if (e.mira !== id) this.interrompi(e);
+    e.ordine = { x: b.x, z: b.z, fermo: true, chi: id };
+    return true;
+  }
+  /** la strada fino a un punto, per disegnarla: dritta, o passando dal ponte aperto più comodo */
+  strada(c: Corpo, x: number, z: number): { x: number; z: number }[] {
+    const s = c.z > 0 ? 1 : -1; if (z * s >= -FIUME) return [{ x, z }];
+    let b = -1, bd = Infinity; PONTI.forEach((p, i) => { if (this.ponti[i].giu > 0) return; const d = Math.hypot(Math.max(0, Math.abs(c.x - p.x) - p.l), c.z) + Math.hypot(Math.max(0, Math.abs(x - p.x) - p.l), z); if (d < bd) { bd = d; b = i; } });
+    if (b < 0) return [{ x, z }]; const p = PONTI[b], px = stringi(c.x, p.x - p.l * 0.6, p.x + p.l * 0.6), R = FIUME + 0.5;
+    return c.z * s > R ? [{ x: px, z: R * s }, { x: px, z: -R * s }, { x, z }] : [{ x: px, z: -R * s }, { x, z }];
+  }
+
+  comanda(l: Lato, x: number, z: number, subito = false) {
     const e = this.eroe(l);
     if (!e) return false;
     x = stringi(x, -MX + 0.5, MX - 0.5); z = stringi(z, -MZ + 0.5, MZ - 0.5);
@@ -191,7 +209,7 @@ export class Partita {
       if (d < m) { x = ax + ((x - ax) / d) * m; z = c.z + ((z - c.z) / d) * m; }
     }
     e.ordine = { x, z, fermo: false };
-    if (e.colpo < 0) e.mira = 0;
+    if (subito) this.interrompi(e); else if (e.colpo < 0) e.mira = 0;
     return true;
   }
   private suPonteAperto(x: number) { return PONTI.some((p, i) => !this.ponti[i].giu && Math.abs(x - p.x) < p.l - 0.2); }
@@ -380,6 +398,11 @@ export class Partita {
       return;
     }
     const o = c.ordine;
+    if (o?.chi) {
+      const b = this.perId.get(o.chi);
+      if (b && b.hp > 0) { o.x = b.x; o.z = b.z; o.fermo = true; c.mira = b.id; mira = b; c.cerca = 0.3; }
+      else { o.chi = 0; o.x = c.x; o.z = c.z; o.fermo = true; mira = undefined; c.mira = 0; }
+    }
     if (o && !o.fermo) {
       if (Math.hypot(o.x - c.x, o.z - c.z) < 0.25) o.fermo = true;
       else { this.vai(c, o.x, o.z, dt); return; }

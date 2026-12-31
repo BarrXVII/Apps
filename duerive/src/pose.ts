@@ -203,3 +203,11 @@ export function posaArrivo(id: IdFigura, m: Modello, A: Arrivo, k: number) {
 
 /** il colpo nel tempo: carica lenta, scatto, ritorno morbido */
 export function curvaColpo(q: number, w: number, ritorno = 0.4) { return q < w * 0.72 ? -esci(q / (w * 0.72)) : q < w ? -1 + 2 * entra((q - w * 0.72) / (w * 0.28)) : 1 - dolce((q - w) / ritorno); }
+
+/** esulta: alza al cielo la mano dell'arma, l'altra resta com'è; h segna il ritmo dei salti */
+const ARMA: Partial<Record<IdFigura, ['S' | 'D', number]>> = { scudiero: ['D', -1.45], strega: ['D', -1.5], bruna: ['D', -1.4], arcieri: ['S', 0], vesper: ['S', 0], bombardiere: ['D', -1.2] };
+export function esulta(id: IdFigura, m: Modello, h: number) {
+  const o = m.ossa, a = ARMA[id]; if (o.testa) o.testa.rotation.x -= 0.22; if (o.busto) o.busto.rotation.x -= 0.08; if (!a) return;
+  const [l, giro] = a, lato = l === 'S' ? 1 : -1, br = o[('braccio' + l) as Osso]; if (!br) return; const L = o[('mano' + l) as Osso]!.position.length() + (o[('polso' + l) as Osso]?.position.length() ?? 0.3), su = 0.8 + Math.abs(sin(h)) * 0.14;
+  porta(m, l, punto(br.parent as THREE.Bone, 0, 0, 0).add(v3().copy(br.position)).add(v3().set(0.42 * L * lato, su * L, 0.3 * L)), 1, [1 * lato, -0.15, 0.1]); dritto(o[('polso' + l) as Osso], 1, giro);
+}

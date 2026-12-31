@@ -44,13 +44,14 @@ h1, h2, p { margin: 0; } h1, h2 { font-weight: 900; line-height: 1; text-wrap: b
 .carta img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
 .carta .c { position: absolute; left: -5px; top: -7px; width: 27px; height: 30px; display: grid; place-items: center; font-size: 16px; font-weight: 900; padding-top: 7px; color: #fff; } .carta .c svg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; } .carta .c { z-index: 1; isolation: isolate; }
 .carta .l { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 12px; line-height: 1; padding: 4px 0 1px; background: var(--inchiostro); border-radius: 0 0 7px 7px; }
-.mano .carta { touch-action: none; } .mano .carta.scelta { transform: translateY(-13px) scale(1.05); border-color: #fff; } .mano .carta.fuori { opacity: .35; }
+.mano .carta { touch-action: none; } .mano .carta.scelta { transform: translateY(-13px) scale(1.05); border-color: #fff; } .mano .carta.fuori { opacity: .3; transform: translateY(6px) scale(.9); } .mano .carta.tira { transition: none; z-index: 5; } .mano .carta:active { filter: brightness(1.12); }
+.mano .carta.attesa { animation: attesa .55s infinite alternate ease-in-out; } @keyframes attesa { from { border-color: #fff; } to { border-color: var(--energia); box-shadow: 0 3px 0 var(--inchiostro), 0 0 16px 3px #b65cff; } }
 .mano .carta .manca { position: absolute; inset: 0; border-radius: 8px; background: #221633b8; transform-origin: top; } .mano .carta.no img { filter: grayscale(.85); }
 .mano .carta.arriva { animation: arriva .34s cubic-bezier(.22, 1, .36, 1); } @keyframes arriva { from { transform: translate(-60px, 40px) scale(.4) rotate(-14deg); opacity: 0; } }
-.mano .carta.pronta { animation: pronta .4s; } @keyframes pronta { 40% { transform: translateY(-6px); } }
+.mano .carta.pronta { animation: pronta .4s; } @keyframes pronta { 40% { transform: translateY(-7px) scale(1.04); filter: brightness(1.35); } }
 .mano.scuoti { animation: scuoti .3s; } @keyframes scuoti { 25% { transform: translateX(-6px); } 60% { transform: translateX(5px); } }
 .eroe { position: relative; border-radius: 16px; border: 3px solid var(--inchiostro); background: #4b356e; box-shadow: 0 3px 0 var(--inchiostro); overflow: hidden; min-width: 0; }
-.eroe img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; } .eroe .q { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: linear-gradient(#ffd75a, #ff9a2e); transform-origin: bottom; opacity: .92; }
+.eroe:active { transform: translateY(2px) scale(.97); } .eroe img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; } .eroe .q { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: linear-gradient(#ffd75a, #ff9a2e); transform-origin: bottom; opacity: .92; }
 .eroe .n { position: absolute; left: 0; right: 0; bottom: 0; background: var(--inchiostro); font-size: 11px; padding: 4px 0 1px; line-height: 1; text-align: center; } .eroe.morto img { filter: grayscale(1) brightness(.55); } .eroe .rit { position: absolute; inset: 0 0 14px; display: grid; place-items: center; font-size: 30px; font-weight: 900; }
 .eroe.carica { border-color: #fff; animation: carica 1s infinite alternate ease-in-out; } @keyframes carica { to { transform: translateY(-4px) scale(1.04); box-shadow: 0 7px 0 var(--inchiostro), 0 0 22px 4px #ffb13d; } }
 .eroe.carica .n { background: var(--oro); color: var(--inchiostro); }
