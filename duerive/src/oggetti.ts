@@ -6,21 +6,21 @@ const TR = '#b98a5c', TR_S = '#8a6040', LEGNO = '#a5683a', LEGNO_S = '#6d4028', 
 const nuovo = () => new Fig().osso('anca', 0, 0, 0);
 
 /** fronda di palma: nervatura che ricade, foglioline ai lati, un po' piegata a V */
-const fronda = (L: number, cade: number) => doppia(pelle(9, 4, (u, v) => { const a = (v - 0.5) * 2, w = 0.36 * Math.sin(Math.min(1, u * 1.12 + 0.08) * 3.0) * (1 - 0.16 * Math.abs(Math.sin(u * 22))); return [a * w, 0.42 * Math.sin(u * 2.1) - cade * u * u - Math.abs(a) * w * 0.55, u * L]; }), 0.012);
+const fronda = (L: number, cade: number) => doppia(pelle(7, 2, (u, v) => { const a = (v - 0.5) * 2, w = 0.36 * Math.sin(Math.min(1, u * 1.12 + 0.08) * 3.0) * (1 - 0.16 * Math.abs(Math.sin(u * 22))); return [a * w, 0.42 * Math.sin(u * 2.1) - cade * u * u - Math.abs(a) * w * 0.55, u * L]; }), 0.012);
 
 export function palma(foglie: string[], seme: number) {
   const f = nuovo(), px = (t: number) => 0.55 * t * t * (seme % 2 ? 1 : -1), H = 2.5;
   // tronco ad anelli, ognuno un po' svasato
-  for (let i = 0; i < 8; i++) { const t = i / 8; f.p('anca', cil(0.2 - t * 0.07, 0.155 - t * 0.055, H / 8 + 0.05, 9), i % 2 ? TR : TR_S, { x: px(t + 0.06), y: t * H + H / 16, rz: -px(1) * t * 0.7, mat: 'legno' }); }
+  for (let i = 0; i < 8; i++) { const t = i / 8; f.p('anca', cil(0.2 - t * 0.07, 0.155 - t * 0.055, H / 8 + 0.05, 7), i % 2 ? TR : TR_S, { x: px(t + 0.06), y: t * H + H / 16, rz: -px(1) * t * 0.7, mat: 'legno' }); }
   const cx = px(1), n = 9;
   for (let i = 0; i < n; i++) f.p('anca', fronda(1.55 + (i % 3) * 0.2, 0.75 + (i % 2) * 0.35), foglie[i % foglie.length], { x: cx, y: H - 0.02, ry: (i / n) * 6.283 + seme, mat: 'foglia' });
   for (let i = 0; i < 4; i++) f.p('anca', fronda(1.0, 0.1), foglie[(i + 1) % foglie.length], { x: cx, y: H + 0.02, ry: i * 1.57 + 0.5 + seme, rx: -0.55, mat: 'foglia' });
-  for (let i = 0; i < 3; i++) f.p('anca', sfera(0.14, 9), '#6b4330', { x: cx + Math.cos(i * 2.1) * 0.17, y: H - 0.16, z: Math.sin(i * 2.1) * 0.17, mat: 'pelo' });
+  for (let i = 0; i < 3; i++) f.p('anca', sfera(0.14, 6), '#6b4330', { x: cx + Math.cos(i * 2.1) * 0.17, y: H - 0.16, z: Math.sin(i * 2.1) * 0.17, mat: 'pelo' });
   return f.geometria();
 }
 export function cespuglio(c: string[]) {
   const f = nuovo();
-  for (const [x, y, z, r, k] of [[0, 0.32, 0, 0.5, 0], [0.45, 0.22, 0.1, 0.36, 1], [-0.42, 0.24, 0.05, 0.38, 2], [0.1, 0.24, 0.38, 0.36, 1], [-0.1, 0.58, -0.1, 0.34, 2]]) f.p('anca', new THREE.IcosahedronGeometry(r, 2), c[k], { x, y, z, sy: 0.85, mat: 'foglia' });
+  for (const [x, y, z, r, k] of [[0, 0.32, 0, 0.5, 0], [0.45, 0.22, 0.1, 0.36, 1], [-0.42, 0.24, 0.05, 0.38, 2], [0.1, 0.24, 0.38, 0.36, 1], [-0.1, 0.58, -0.1, 0.34, 2]]) f.p('anca', new THREE.IcosahedronGeometry(r, 1), c[k], { x, y, z, sy: 0.85, mat: 'foglia' });
   for (let i = 0; i < 9; i++) f.p('anca', lama([[0, 0], [0.12, 0.2], [0, 0.42], [-0.12, 0.2]], 0.02, 0), c[i % 3], { x: Math.cos(i * 0.7) * 0.42, y: 0.32, z: Math.sin(i * 0.7) * 0.42, ry: 1.57 - i * 0.7, rx: 0.8, mat: 'foglia' });
   return f.geometria();
 }
@@ -45,7 +45,7 @@ export function carico(t: number) {
   if (t === 2) { f.p('anca', caps(0.14, 1.5, 9), TR, { y: 0.13, rz: 1.571, ry: 0.2, mat: 'legno' }).p('anca', caps(0.08, 0.5, 7), TR_S, { x: 0.45, y: 0.32, z: 0, rz: -0.7, mat: 'legno' }).p('anca', caps(0.06, 0.35, 7), TR_S, { x: -0.4, y: 0.25, z: 0.12, rx: 0.8, mat: 'legno' }); }
   return f.geometria();
 }
-export const palo = () => nuovo().p('anca', cil(0.13, 0.16, 0.95, 9), LEGNO, { y: 0.35, mat: 'legno' }).p('anca', cil(0.09, 0.14, 0.08, 9), '#d69a5c', { y: 0.86, mat: 'legno' }).p('anca', toro(0.16, 0.04, 12), CORDA, { y: 0.62, rx: 1.571, mat: 'corda' }).p('anca', toro(0.155, 0.035, 12), CORDA, { y: 0.55, rx: 1.571, mat: 'corda' }).geometria();
+export const palo = () => nuovo().p('anca', cil(0.13, 0.16, 0.95, 7), LEGNO, { y: 0.35, mat: 'legno' }).p('anca', cil(0.09, 0.14, 0.08, 7), '#d69a5c', { y: 0.86, mat: 'legno' }).p('anca', toro(0.16, 0.04, 8), CORDA, { y: 0.62, rx: 1.571, mat: 'corda' }).p('anca', toro(0.155, 0.035, 8), CORDA, { y: 0.55, rx: 1.571, mat: 'corda' }).geometria();
 /** corda lasca fra due pali, lunga L lungo z */
 export const cordaLasca = (L: number, giu = 0.2, y = 0.6, r = 0.045) => nuovo().p('anca', tubo(Array.from({ length: 7 }, (_, i) => { const t = i / 6; return [0, y - Math.sin(t * Math.PI) * giu, (t - 0.5) * L]; }), r, 10, 6), CORDA, { mat: 'corda' }).geometria();
 export const palone = (s: number) => nuovo().p('anca', cil(0.2 * s, 0.25 * s, 1.9, 11), LEGNO, { y: 0.0, mat: 'legno' }).p('anca', cil(0.13 * s, 0.21 * s, 0.12, 11), '#d69a5c', { y: 1.0, mat: 'legno' }).p('anca', toro(0.23 * s, 0.05, 14), CORDA, { y: 0.72, rx: 1.571, mat: 'corda' }).p('anca', toro(0.225 * s, 0.045, 14), CORDA, { y: 0.63, rx: 1.571, mat: 'corda' }).geometria();

@@ -1,7 +1,7 @@
 // I personaggi e le costruzioni, fatti a pezzi in codice. Ogni figura diventa una sola
 // geometria con le sue ossa, così in campo costa un disegno solo.
 import * as THREE from 'three';
-import { snellisci } from './snello';
+import { granaVera, snellisci } from './snello';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { IdFigura } from './carte';
 import type { Lato } from './sim';
@@ -334,7 +334,7 @@ const pronte = new Map<string, { g: THREE.BufferGeometry; f: Fig }>();
 export function figura(id: IdFigura, lato: Lato, grana = 1.45) {
   const k = id + lato + grana;
   let r = pronte.get(k);
-  if (!r) { const f = new Fig(id, grana); FIGURE[id](f, SQUADRA[lato]); r = { g: grana > 1 ? snellisci(f.geometria(), id) : f.geometria(), f }; pronte.set(k, r); }
+  if (!r) { const f = new Fig(id, granaVera(grana)); FIGURE[id](f, SQUADRA[lato]); r = { g: grana > 1 ? snellisci(f.geometria(), id) : f.geometria(), f }; pronte.set(k, r); }
   return r;
 }
 
