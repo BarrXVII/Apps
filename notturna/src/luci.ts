@@ -1,0 +1,10 @@
+/** La mappa delle luci: ogni lampione, vetrina e insegna lascia una macchia colorata. Si calcola una volta, all'avvio. */
+import * as T from 'three'; import { PISTA } from './pista'; import { U } from './materia';
+export interface Luce { x: number; z: number; r: number; g: number; b: number; raggio: number }
+export function stendi(luci: Luce[], alMetro: number) {
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of PISTA.p) { x0 = Math.min(x0, p.x); z0 = Math.min(z0, p.z); x1 = Math.max(x1, p.x); z1 = Math.max(z1, p.z); } x0 -= 60; z0 -= 60; x1 += 60; z1 += 60; alMetro = Math.min(alMetro, 2048 / Math.max(x1 - x0, z1 - z0));
+  const fai = (q: number, largo: number, forza: number) => { const w = Math.ceil((x1 - x0) * q), h = Math.ceil((z1 - z0) * q), a = new Float32Array(w * h * 3); for (const l of luci) { const R = l.raggio * largo, px = (l.x - x0) * q, pz = (l.z - z0) * q, rr = R * q * 2.4, a0 = Math.max(0, Math.floor(px - rr)), a1 = Math.min(w - 1, Math.ceil(px + rr)), b0 = Math.max(0, Math.floor(pz - rr)), b1 = Math.min(h - 1, Math.ceil(pz + rr)), R2 = (R * q) ** 2; for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) { const d = ((i + 0.5 - px) ** 2 + (j + 0.5 - pz) ** 2) / R2; if (d > 5.7) continue; const t = 1 - d / 5.76, k = forza * t * t / (1 + d * 2.4), o = (j * w + i) * 3; a[o] += l.r * k; a[o + 1] += l.g * k; a[o + 2] += l.b * k; } }
+    for (let i = 0; i < w; i++) for (const j of [0, h - 1]) a.fill(0, (j * w + i) * 3, (j * w + i) * 3 + 3); for (let j = 0; j < h; j++) for (const i of [0, w - 1]) a.fill(0, (j * w + i) * 3, (j * w + i) * 3 + 3);
+    const m = new Uint16Array(w * h * 4), H = T.DataUtils.toHalfFloat; for (let i = 0; i < w * h; i++) { m[i * 4] = H(a[i * 3]); m[i * 4 + 1] = H(a[i * 3 + 1]); m[i * 4 + 2] = H(a[i * 3 + 2]); m[i * 4 + 3] = 15360; } const t = new T.DataTexture(m, w, h, T.RGBAFormat, T.HalfFloatType); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t; };
+  U.uLuci.value?.dispose(); U.uAlone.value?.dispose(); U.uLuci.value = fai(alMetro, 1, 1); U.uAlone.value = fai(0.25, 2.1, 0.42); U.uArea.value.set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0));
+}

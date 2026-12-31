@@ -17,6 +17,7 @@ Le mie app web (PWA), pubblicate insieme su GitHub Pages:
 | Sigillo | bozza: dieci magie 3D in terza persona in un villaggio, lanciate con le mani davanti alla webcam (o col dito) | https://barrxvii.github.io/Apps/sigillo/ |
 | Selva | sopravvivenza e costruzione in prima persona, low poly: abbatti alberi, alza la base pezzo per pezzo, resisti alla notte | https://barrxvii.github.io/Apps/selva/ |
 | Due Rive | duello di carte in tempo reale, in verticale: schiera le truppe, guida l'eroe, fai crollare i ponti e affonda il galeone nemico | https://barrxvii.github.io/Apps/duerive/ |
+| Notturna | corse notturne in 3D sotto la pioggia, fra neon e riflessi: derapate, NOS, cinque rivali, e le vere strade di Tollo con percorso a scelta | https://barrxvii.github.io/Apps/notturna/ |
 
 Ogni app sta nella sua cartella ed è un progetto Vite a sé (`npm ci`, `npm test`, `npm run build`).
 La pubblicazione è in `.github/workflows/pages.yml` e parte a ogni push su `master`.

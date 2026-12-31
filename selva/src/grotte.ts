@@ -1,6 +1,7 @@
 /** Le grotte da vedere e da vivere: bocche sull'isola, roccia, cristalli, funghi, bottino, idoli e chi ci striscia. */
 import * as T from 'three';
-import { COL, Fig } from './forme';
+import { COL, Fig as Figura } from './forme';
+import { SOTTOTERRA } from './materia';
 import { MATTE, piatto } from './scena';
 import { ISOLOTTO, caso, quota } from './terreno';
 import { GROTTE, PG, aria, dentro, fuori, griglia, grottaDi, soffitto, uscita, type Grotta } from './sotto';
@@ -8,6 +9,7 @@ import { elmetto } from './armi';
 import { Creatura } from './creature';
 import type { Cosa, Dote } from './dati';
 import type { Gioco, Oggetto } from './gioco';
+class Fig extends Figura { modo = SOTTOTERRA; }
 type P3 = [number, number, number];
 export interface Vena { id: number; x: number; y: number; z: number; k: number; m: T.Mesh; g: Grotta }
 const BUIO = new T.MeshBasicMaterial({ vertexColors: true, fog: false }), VIVO = piatto({ emissive: 0x1d7fc4, emissiveIntensity: 1.1 }, 'liscio'), FUNGO = piatto({ emissive: 0x2f8f6a, emissiveIntensity: 0.55 }, 'liscio');
@@ -48,7 +50,7 @@ export class Grotte {
   private scava(g: Grotta, cr: T.BufferGeometry[], fu: T.BufferGeometry[]) {
     const G = griglia(g), W = G.n + 1, sc = this.G.s.sc, C = TONI[g.id].map((c) => new T.Color(c)), rn = caso(g.seme * 97), M: T.Object3D[] = [], urti: [number, number, number][] = [], luci: P3[] = [], q = new T.Color(), O = 22;
     /* roccia: pavimento e soffitto si toccano dove finisce la grotta; divisa in riquadri per disegnare solo quelli davanti */
-    for (let J = 0; J < G.m; J += O) for (let I = 0; I < G.n; I += O) { const p: number[] = [], c: number[] = [], tri = (a: number[], b: number[], e: number[], giu: boolean) => { const t = giu ? [a, b, e] : [a, e, b], r = rn(), md = (a[3] + b[3] + e[3]) / 3; q.copy(C[giu ? (r < 0.5 ? 0 : 1) : r < 0.6 ? 1 : 3]); if (giu && md > 2) q.lerp(C[2], 0.5); if (!giu) q.multiplyScalar(0.8); q.multiplyScalar((0.72 + r * 0.3) * (0.62 + Math.min(1, Math.max(0, md) / 2.5) * 0.38)); for (const v of t) { p.push(v[0], v[1], v[2]); c.push(q.r, q.g, q.b); } }; for (let j = J; j < Math.min(G.m, J + O); j++) for (let i = I; i < Math.min(G.n, I + O); i++) { const k = [j * W + i, j * W + i + 1, (j + 1) * W + i, (j + 1) * W + i + 1]; if (Math.max(...k.map((e) => G.d[e])) <= 0) continue; for (const giu of [true, false]) { const V = k.map((e, n) => [G.x0 + (i + (n & 1)) * PG, (giu ? G.f : G.c)[e], G.z0 + (j + (n >> 1)) * PG, G.d[e]]); tri(V[0], V[2], V[1], giu); tri(V[1], V[2], V[3], giu); } } if (!p.length) continue; const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(p, 3)); b.setAttribute('color', new T.Float32BufferAttribute(c, 3)); b.computeVertexNormals(); const m = new T.Mesh(b, MATTE); m.matrixAutoUpdate = false; M.push(m); }
+    for (let J = 0; J < G.m; J += O) for (let I = 0; I < G.n; I += O) { const p: number[] = [], c: number[] = [], tri = (a: number[], b: number[], e: number[], giu: boolean) => { const t = giu ? [a, b, e] : [a, e, b], r = rn(), md = (a[3] + b[3] + e[3]) / 3; q.copy(C[giu ? (r < 0.5 ? 0 : 1) : r < 0.6 ? 1 : 3]); if (giu && md > 2) q.lerp(C[2], 0.5); if (!giu) q.multiplyScalar(0.8); q.multiplyScalar((0.72 + r * 0.3) * (0.62 + Math.min(1, Math.max(0, md) / 2.5) * 0.38)); for (const v of t) { p.push(v[0], v[1], v[2]); c.push(q.r, q.g, q.b); } }; for (let j = J; j < Math.min(G.m, J + O); j++) for (let i = I; i < Math.min(G.n, I + O); i++) { const k = [j * W + i, j * W + i + 1, (j + 1) * W + i, (j + 1) * W + i + 1]; if (Math.max(...k.map((e) => G.d[e])) <= 0) continue; for (const giu of [true, false]) { const V = k.map((e, n) => [G.x0 + (i + (n & 1)) * PG, (giu ? G.f : G.c)[e], G.z0 + (j + (n >> 1)) * PG, G.d[e]]); tri(V[0], V[2], V[1], giu); tri(V[1], V[2], V[3], giu); } } if (!p.length) continue; const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(p, 3)); b.setAttribute('color', new T.Float32BufferAttribute(c, 3)); { const t = new Float32Array(p.length); for (let i = 2; i < t.length; i += 3) t[i] = 11; b.setAttribute('tes', new T.BufferAttribute(t, 3)); } b.computeVertexNormals(); const m = new T.Mesh(b, MATTE); m.matrixAutoUpdate = false; M.push(m); }
     const f = new Fig(g.seme, 0.12), libero = (x: number, z: number, r: number) => urti.every((u) => Math.hypot(u[0] - x, u[1] - z) > u[2] + r) && Math.hypot(x - uscita(g).x, z - uscita(g).z) > 3 && Math.hypot(x - dentro(g).x, z - dentro(g).z) > 2.4, col = TONI[g.id]; let nv = 0, nf = 0; const tv = { cristalli: 17, ciechi: 5, miniera: 5 }[g.id], tf = { cristalli: 12, ciechi: 30, miniera: 9 }[g.id];
     for (const [i, s] of g.S.entries()) for (let k = 0; k < s[2] * 5; k++) { const a = rn() * 6.283, r = Math.sqrt(rn()) * (s[2] + 1.5), x = g.X + s[0] + Math.cos(a) * r, z = g.Z + s[1] + Math.sin(a) * r, d = aria(x, z), t = rn(); if (d < 0.7) continue; const y = quota(x, z), alto = soffitto(x, z);
       if (t < 0.5) { const h = Math.min((alto - y) * 0.42, 0.7 + rn() * 2.4); cono(f, x, alto, z, 0.12 + h * 0.1, -h, col[k % 2 ? 1 : 3], rn); }

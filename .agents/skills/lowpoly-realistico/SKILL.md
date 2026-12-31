@@ -78,3 +78,13 @@ Aggiunte provate in `selva/`. "Senza texture" vale per le immagini fotografiche:
 - **Colpo che arriva**: lampo a schegge (0,2 s), trucioli nella direzione del colpo, scia della lama, polvere. Nell'ordine, tutti brevi.
 - **Vista viva**: ondeggio legato alla fase del passo, inclinazione di lato, molla all'atterraggio; sempre con un cursore per spegnerla e rispetto di `prefers-reduced-motion`.
 - **Mondo pieno**: ogni zona ha le sue piante a macchie (rumore a bassa frequenza), scenette rare distanti almeno 30 m, distanza di vista per genere. Togli i decori dove si costruisce o dove c'è qualcosa da raccogliere.
+
+## Materiali fotografici su facce piatte
+
+Se l'utente vuole superfici "da AAA", si tengono le forme e si aggiungono texture CC0 in un `sampler2DArray` (colore+altezza, normale+ruvidità+ombra). Provato in `selva/src/materia.ts`.
+
+- Il materiale si sceglie dal colore della faccia e si proietta sull'asse dominante, seguendo la fibra: niente UV da fare.
+- La tinta della faccia resta: la texture porta solo il dettaglio attorno alla sua media.
+- Una seconda lettura a scala 0,21 rompe la ripetizione, soprattutto sul metallo.
+- Un livello Bassa va compilato a parte (una lettura, niente rilievo): spegnerlo con un `if` lo rende comunque più lento.
+- In Media il rilievo solo sotto i 24 metri ha tolto gran parte del costo in più.
