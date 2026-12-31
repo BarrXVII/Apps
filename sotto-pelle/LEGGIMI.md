@@ -40,5 +40,11 @@ Dati usati: fino a 150 dB di picco a circa 1 metro (ASHA), cellule ciliate umane
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).
-- Superfici con grana: `trama.value=1` in `scene.js` del video (0 = lisce, come nel primo). `uMat`: 0 grana, 1 maglia, 2 legno.
+- Superfici con grana: `trama.value=1` in `scene.js` del video (0 = lisce). `uMat`: 0 grana, 1 maglia, 2 legno.
 - Nessuna scena ripetuta da un video all'altro: se torna lo stesso organo, cambiano modello, inquadratura e azione.
+
+## Profilo TikTok (cartella `profilo/`)
+
+`profilo/immagine-profilo.png` (1080×1080, pensata per il ritaglio tondo). Nome: Corpo a Cubetti, `@corpoacubetti`.
+Bio: "Cosa succede dentro di te 🧠 / Caffè, sigarette, botti: un cubetto alla volta".
+Per rifarla: `python3 profilo/modelli_profilo.py`, `profilo/ritaglia.sh 2`.

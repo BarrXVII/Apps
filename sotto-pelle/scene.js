@@ -1,5 +1,6 @@
 // Le scene del film. Il tempo e' in battute (b): ogni cosa cade sul colpo di cassa.
-import {THREE,cl,mix,ss,out,inn,back,hash,luci,modello,Sciame} from './motore.js';
+import {THREE,cl,mix,ss,out,inn,back,hash,luci,modello,Sciame,trama} from './motore.js';
+trama.value=1;
 export const BPM=168, BEAT=60/BPM, BAR=4*BEAT, BATTUTE=23, DURATA=BATTUTE*BAR;
 const TAU=Math.PI*2, V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const colpo=b=>Math.exp(-((b*4)%1)*4.5);            // 1 sul battito, poi cala

@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Immagine del profilo</title><canvas id="v"></canvas>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import {carica,Resa} from '../motore.js';
+await carica(); const {quadro}=await import('./scene.js');
+const s=+(new URLSearchParams(location.search).get('s')||1),gl=document.getElementById('v'),R=new Resa(gl,s);
+window.DURATA=1; window.scatta=t=>{const {S,cam,o}=quadro(t);R.disegna(S,cam,o);return gl.toDataURL('image/jpeg',.97).split(',')[1]}; window.pronto=1;
+</script>
