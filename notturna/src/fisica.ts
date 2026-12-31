@@ -1,19 +1,19 @@
 /** Come si muove un'auto. Il muso (g) e la direzione in cui si va davvero (v) sono due angoli: la differenza è la derapata. */
-import { LIMITE, PISTA, dove, punto } from './pista';
-import type { Scheda } from './dati';
+import { GALLERIA, LIMITE, PISTA, dove, fra, punto } from './pista';
+import { METEO, pozza } from './meteo'; import type { Scheda } from './dati';
 export interface Comando { gas: number; freno: number; sterzo: number; deriva: boolean; turbo: boolean } // sterzo: +1 = sinistra
 export const FERMO: Comando = { gas: 0, freno: 0, sterzo: 0, deriva: false, turbo: false };
 const T = Math.PI * 2, ang = (a: number) => { a = (a + Math.PI) % T; return (a < 0 ? a + T : a) - Math.PI; }, stringi = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export class Auto {
   x = 0; z = 0; g = 0; dir = 0; vel = 0; i = 0; s = 0; d = 0; giri = -1;
-  sterzo = 0; verso = 0; tDeriva = 0; slitta = 0; turbo = 0.35; spinge = 0; premio = 0; freno = false; scia = 0;
+  sterzo = 0; verso = 0; tDeriva = 0; slitta = 0; turbo = 0.35; spinge = 0; premio = 0; freno = false; scia = 0; /** Acqua sotto le ruote, a sinistra e a destra. */ acqua = [0, 0]; bagnata = 0;
   /** Urti dell'ultimo passo, letti da suoni ed effetti. */
   botto = 0; bottoLato = 0; acc = 0; giraV = 0; fattore = 1;
   constructor(public scheda: Scheda, public id: number) {}
   metti(x: number, z: number, g: number) { this.x = x; this.z = z; this.g = this.dir = g; this.vel = 0; const q = dove(x, z); this.i = q.i; this.s = q.s; this.d = q.d; }
   get avanti() { return this.giri * PISTA.lunga + this.s; }
   passo(c: Comando, dt: number) {
-    const A = this.scheda, v0 = this.vel; this.botto = Math.max(0, this.botto - dt * 4); this.sterzo += (stringi(c.sterzo, -1, 1) - this.sterzo) * Math.min(1, dt * (Math.abs(c.sterzo) > 0.05 ? 7 : 11));
+    const A = this.scheda, presa = A.tenuta * (1 - 0.13 * this.bagnata * METEO.forte), v0 = this.vel; this.botto = Math.max(0, this.botto - dt * 4); this.sterzo += (stringi(c.sterzo, -1, 1) - this.sterzo) * Math.min(1, dt * (Math.abs(c.sterzo) > 0.05 ? 7 : 11));
     // turbo: brucia finché si tiene premuto e ce n'è
     const brucia = c.turbo && this.turbo > (this.spinge > 0 ? 0 : 0.12) && c.gas > 0; if (brucia) { this.turbo = Math.max(0, this.turbo - dt * 0.3); this.spinge = Math.min(1, this.spinge + dt * 6); } else this.spinge = Math.max(0, this.spinge - dt * 2.5);
     this.premio = Math.max(0, this.premio - dt);
@@ -24,12 +24,12 @@ export class Auto {
     const vv = Math.max(this.vel, 6); let gira: number;
     if (this.verso) {
       this.tDeriva += dt; const dentro = this.sterzo * this.verso, meta = this.verso * stringi(0.34 + dentro * 0.3, 0.06, 0.64);
-      this.slitta += (meta - this.slitta) * Math.min(1, dt * 4.2); gira = (this.slitta / 0.55) * A.tenuta * 1.42 / vv; this.dir = ang(this.dir + gira * dt); this.g = ang(this.dir + this.slitta);
+      this.slitta += (meta - this.slitta) * Math.min(1, dt * 4.2); gira = (this.slitta / 0.55) * presa * 1.42 / vv; this.dir = ang(this.dir + gira * dt); this.g = ang(this.dir + this.slitta);
       this.turbo = Math.min(1, this.turbo + dt * 0.2 * A.deriva * Math.abs(this.slitta) / 0.5);
-    } else { gira = this.sterzo * Math.min(1.9, A.tenuta / vv) * Math.min(1, this.vel / 5); this.g = ang(this.g + gira * dt); this.slitta = ang(this.g - this.dir); this.slitta *= Math.exp(-dt * 6.5); this.dir = ang(this.g - this.slitta); }
+    } else { gira = this.sterzo * Math.min(1.9, presa / vv) * Math.min(1, this.vel / 5); this.g = ang(this.g + gira * dt); this.slitta = ang(this.g - this.dir); this.slitta *= Math.exp(-dt * 6.5); this.dir = ang(this.g - this.slitta); }
     this.giraV = gira;
     const vm = A.vmax * this.fattore * (1 + 0.24 * this.spinge + (this.premio > 0 ? 0.07 : 0) + 0.04 * this.scia), q = this.vel / vm;
-    let a = q < 1 ? c.gas * (A.spinta + 11 * this.spinge + (this.premio > 0 ? 7 : 0)) * (1 - q ** 2.2) : -(this.vel - vm) * 1.4; a -= c.freno * 34 + (1 - c.gas) * 3 + (this.verso ? Math.abs(this.slitta) * 5.5 : Math.abs(this.sterzo) * q * 2.2);
+    let a = q < 1 ? c.gas * (A.spinta + 11 * this.spinge + (this.premio > 0 ? 7 : 0)) * (1 - q ** 2.2) : -(this.vel - vm) * 1.4; a -= this.bagnata * METEO.forte * this.vel * 0.028 + c.freno * 34 + (1 - c.gas) * 3 + (this.verso ? Math.abs(this.slitta) * 5.5 : Math.abs(this.sterzo) * q * 2.2);
     this.freno = c.freno > 0.1; this.vel = Math.max(0, this.vel + a * dt); this.x += Math.sin(this.dir) * this.vel * dt; this.z += Math.cos(this.dir) * this.vel * dt; this.acc += ((this.vel - v0) / dt - this.acc) * Math.min(1, dt * 9);
     this.bordo(); this.segna();
   }
@@ -39,7 +39,7 @@ export class Auto {
     const tg = Math.atan2(p.tx, p.tz), r = ang(this.dir - tg), fuori = Math.sin(r) * l; if (fuori <= 0) return; // il lato sinistro è a +90° dall'avanti
     const colpo = fuori * this.vel; if (colpo > 1) { this.botto = Math.max(this.botto, Math.min(1, colpo / 14)); this.bottoLato = l; } this.vel *= 1 - Math.min(0.55, fuori * 0.75); this.dir = ang(tg - l * Math.min(0.12, fuori * 0.3) + (Math.cos(r) < 0 ? Math.PI : 0)); const s = ang(this.g - tg); this.g = ang(tg + (Math.sign(s) === l ? s * 0.35 : s * 0.8)); if (colpo > 7) this.verso = 0;
   }
-  segna() { const q = dove(this.x, this.z, this.i), prima = this.s; this.i = q.i; this.s = q.s; this.d = q.d; if (prima > PISTA.lunga * 0.75 && q.s < PISTA.lunga * 0.25) this.giri++; else if (prima < PISTA.lunga * 0.25 && q.s > PISTA.lunga * 0.75) this.giri--; }
+  segna() { const q = dove(this.x, this.z, this.i), prima = this.s; this.i = q.i; this.s = q.s; this.d = q.d; if (this.vel > 1) { const fx = Math.sin(this.g), fz = Math.cos(this.g), sotto = fra(q.s, GALLERIA[0]) > -6 && fra(GALLERIA[1], q.s) > -6; for (let i = 0; i < 2; i++) { const l = i ? -0.8 : 0.8; this.acqua[i] = sotto ? 0 : pozza(this.x + fx * 1.3 + fz * l, this.z + fz * 1.3 - fx * l, q.d + l); } this.bagnata += (Math.max(this.acqua[0], this.acqua[1]) - this.bagnata) * 0.08; } if (prima > PISTA.lunga * 0.75 && q.s < PISTA.lunga * 0.25) this.giri++; else if (prima < PISTA.lunga * 0.25 && q.s > PISTA.lunga * 0.75) this.giri--; }
 }
 /** Due auto si toccano: tre cerchi lungo ognuna, spinta alla pari, un po' di velocità passa dall'una all'altra. */
 export function urto(a: Auto, b: Auto) {

@@ -1,7 +1,7 @@
 /** La gara: griglia, conto alla rovescia, rivali, classifica. Nessuna grafica qui dentro. */
 import { AUTO, DT, GIRI, RIVALI, type Scheda } from './dati';
 import { Auto, FERMO, urto, type Comando } from './fisica';
-import { PISTA, fra, posto, punto } from './pista';
+import { METEO } from './meteo'; import { PISTA, fra, posto, punto } from './pista';
 export interface Pilota { nome: string; auto: Auto; colore: string; bravura: number; tu: boolean; tempo: number; giri: number[]; inizio: number; linea: number; fase: number; posto: number }
 export type Fatto = { che: 'giro' | 'fine' | 'botto' | 'via' | 'conta' | 'sorpasso' | 'sorpassato' | 'scatto' | 'record'; n?: number; chi?: Pilota };
 const stringi = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
@@ -13,7 +13,8 @@ export class Gara {
   }
   passa(dt: number, c: Comando) { this.resto = Math.min(this.resto + dt, 0.1); while (this.resto >= DT) { this.resto -= DT; this.uno(c, DT); } }
   private uno(c: Comando, dt: number) {
-    const prima = this.t; this.t += dt; for (const n of [3, 2, 1]) if (prima < -n && this.t >= -n) this.fatti.push({ che: 'conta', n });
+    const prima = this.t; this.t += dt; METEO.forte = 0.34 + 0.66 * stringi(this.io.auto.avanti / (GIRI * PISTA.lunga), 0, 1); // leggera al via, diluvio all'ultimo giro
+    for (const n of [3, 2, 1]) if (prima < -n && this.t >= -n) this.fatti.push({ che: 'conta', n });
     if (this.t < 0) { this.gasPresto = c.gas > 0.5 ? this.gasPresto + dt : 0; return; }
     if (prima < 0) { this.fatti.push({ che: 'via' }); if (this.gasPresto > 0.05 && this.gasPresto < 1) { this.io.auto.premio = 1.6; this.fatti.push({ che: 'scatto' }); } } // gas dato nell'ultimo secondo: partenza a razzo
     for (const p of this.piloti) { const a = p.auto; this.vicini(p); a.passo(p.tu && !p.tempo ? c : p.tu ? this.guida(p, dt, 0.7) : this.guida(p, dt, 1), dt); }

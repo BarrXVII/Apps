@@ -20,7 +20,9 @@ Gas premuto nell'ultimo secondo prima del via: partenza perfetta. Derapate e sci
 
 - `pista`, `fisica`, `cambio`, `gara`, `dati`: il gioco, senza grafica (provato in `tests/`).
 - `citta`, `luci`, `materia`: la città generata, la mappa delle luci, i materiali bagnati.
-- `effetti`, `fiamme`: pioggia, vapore, scintille, NOS e scie dei fanali.
+- `meteo`: il temporale che cresce coi giri, il vento, le pozzanghere (contano anche nella guida).
+- `effetti`, `fiamme`: pioggia a strati, schizzi, vapore, muri d'acqua, scintille, NOS e scie dei fanali.
+- `obiettivo`: le gocce che si attaccano allo schermo, si uniscono e colano. `nebbia`: nebbia volumetrica aperta dalle auto.
 - `scena`: passaggi di disegno e scelta di cosa disegnare. Si disegna solo ciò che è inquadrato: la città è divisa in 24 tratti, quelli nascosti dietro ai palazzi si saltano, le auto lontane usano modelli leggeri, i dettagli minuti solo da vicino.
 - `regia`, `cruscotto`, `interfaccia`, `comandi`, `suoni`: telecamera, strumenti, schermate, comandi, audio sintetizzato.
 - `?prova` nell'indirizzo espone su `window` gli appigli per le prove (`tieni`, `avanza`, `disegna`, `bot`, `guida`...).
