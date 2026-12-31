@@ -3,3 +3,4 @@ modelli/
 fotogrammi/
 bozze/
 *.wav
+__pycache__/

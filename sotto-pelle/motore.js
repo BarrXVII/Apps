@@ -15,17 +15,24 @@ export const luci=()=>({uTime:{value:0},uKey:{value:V3(-.55,.75,.75).normalize()
 const VS=`
 attribute vec3 iPos,iCol,iData; attribute vec4 iRot;
 uniform float uSize,uTime,uEsp,uPulse,uRiv,uChiudi,uGonfia; uniform vec3 uCen;
-varying vec3 vC,vN,vW,vL,vF; varying vec3 vD; varying float vR,vZ;
+varying vec3 vC,vN,vW,vL,vF; varying vec3 vD; varying float vR,vZ; varying vec3 vP; uniform float uJaw,uSorriso,uCapelli,uOcchioS,uBrowA; uniform vec2 uBrow;
 float h1(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.71)))*43758.54);}
 vec3 rot(vec3 v,vec3 a,float t){float c=cos(t),s=sin(t);return v*c+cross(a,v)*s+a*dot(a,v)*(1.-c);}
 void main(){
-  float r=h1(iPos); vR=r; vC=pow(iCol,vec3(1.5)); vD=iData; float k=iData.z; float sc=1.;
+  float r=h1(iPos); vR=r; vC=pow(iCol,vec3(1.5)); vP=iPos; vD=iData; float k=iData.z; float sc=1.;
   vec3 p=iPos; vec3 q=position; vec3 n=normal;
   #ifdef SCIAME
     sc=iRot.w; float an=iRot.x; vec3 ax=normalize(vec3(sin(iRot.y),cos(iRot.y),sin(iRot.y*2.3)+.01)); q=rot(q,ax,an); n=rot(n,ax,an);
   #else
   if(k>8.5&&k<9.5){ vec3 d=p-vec3(.15,-.5,0.); float w=uPulse; p+=d*w*(.085)*(1.+.5*sin(p.y*3.)); }
-  if(k>19.){ float a=k-20.; float g=smoothstep(a-.02,a+.05,uRiv); sc*=g; p.y+=(1.-g)*.5; p+=.035*sin(p.yxz*4.+uTime*3.); }
+  if(k>19.&&k<22.){ float a=k-20.; float g=smoothstep(a-.02,a+.05,uRiv); sc*=g; p.y+=(1.-g)*.5; p+=.035*sin(p.yxz*4.+uTime*3.); }
+  if(k>29.5&&k<34.5){ float sx=sign(p.x),ax=abs(p.x);
+    if(k<30.5||k>33.5){ float s=smoothstep(.17,.52,ax),lo=mix(-.476,-.80,s),hi=mix(-.462,-.12,s); float w=(k>33.5?1.:1.-smoothstep(lo,hi,p.y))*smoothstep(-.35,.25,p.z);
+      float a=uJaw*.62*w,y=p.y+.10,z=p.z+.10; p.y=-.10+y*cos(a)-z*sin(a); p.z=-.10+z*cos(a)+y*sin(a); sc*=1.+1.1*uJaw*w*(1.-w)*4.*step(.17,ax);
+      float g=exp(-(pow(ax-.24,2.)+pow(iPos.y+.46,2.)*1.4)/.022); p.y+=g*.10*uSorriso; p.x+=sx*g*.05*uSorriso; float gg=exp(-(pow(ax-.42,2.)+pow(iPos.y+.18,2.))/.03); p.z+=gg*.05*max(uSorriso,0.); p.x*=1.-.10*uJaw*w; if(k>33.5)sc*=smoothstep(.22,.6,uJaw); }
+    else if(k<31.5){ vec3 e=vec3(sx*.275,.055,.585); p=e+(p-e)*uOcchioS; sc*=uOcchioS; }
+    else if(k<32.5){ p.y+=(sx<0.?uBrow.x:uBrow.y)+uBrowA*(ax-.28); p.z+=.02; }
+    else { float t=max(p.y-.62,0.); p+=normalize(vec3(p.x*.9,1.,p.z*.6-.1))*uCapelli*t*(.45+1.1*fract(sin(floor(p.x*5.)*12.9+floor(p.z*5.)*78.2)*437.5)); sc*=1.+uCapelli*t*3.2; } }
   p+=uGonfia*normalize(p-uCen+1e-4)*(.5+r);
   if(uEsp>0.){ vec3 d=normalize(p-uCen+vec3(r-.5,h1(iPos.zxy)-.5,h1(iPos.yzx)-.5)*.9); float e=uEsp*(.35+1.4*r*r+.4*r); p+=d*e; p.y-=uEsp*uEsp*.05; q=rot(q,normalize(vec3(r,.4,1.-r)),uEsp*(r*9.)); n=rot(n,normalize(vec3(r,.4,1.-r)),uEsp*(r*9.)); }
   sc*=1.-uChiudi*smoothstep(r-.05,r+.05,uChiudi*1.1);
@@ -37,13 +44,16 @@ void main(){
 const FS=`
 precision highp float;
 uniform vec3 uKey,uKeyC,uRim,uRimC,uAmb,uAmb2,uFog,uTinta; uniform float uTime,uFogD,uFog0,uOcchi,uBrace,uCaldo,uEmis,uPalp,uPulse,uTintaK; uniform vec3 uOcchiC; uniform vec4 uPL[4]; uniform vec3 uPC[4];
-varying vec3 vC,vN,vW,vL,vF,vD; varying float vR,vZ;
+varying vec3 vC,vN,vW,vL,vF,vD,vP; varying float vR,vZ; uniform vec2 uGaze,uPalpe; uniform float uBassa,uPup; uniform vec3 uPresa,uIride,uPelle;
 void main(){
   vec3 a=abs(vL)*(1.-abs(vF)); float e=max(a.x,max(a.y,a.z)); float bev=smoothstep(.70,1.,e);
   vec3 t=vL*(1.-abs(vF)); t*=step(.70,abs(t));
   vec3 n=normalize(vN+ (dot(t,t)>0.? normalize(t)*bev*.85:vec3(0.)));
   vec3 v=normalize(cameraPosition-vW); float k=vD.z; vec3 c=vC; float ao=vD.x;
   if(uPalp>0.&&k>.5&&k<4.5&&vW.y>mix(.25,-.1,uPalp)) {c=vec3(.62,.36,.25);k=0.;}
+  float occ=0.; if(k>30.5&&k<31.5){ float sx=sign(vP.x); vec2 q=vP.xy-vec2(sx*.275,.055); float ap=sx<0.?uPalpe.x:uPalpe.y; float su=-.135+.285*ap-.9*q.x*q.x,gi=-.165+.13*uBassa+.6*q.x*q.x; vec2 g=q-uGaze*vec2(.085,.07); float ri=length(g);
+    c=vec3(.93,.92,.88); if(ri<.098){occ=.35+.65*smoothstep(.03,.098,ri);if(ri<uPup)occ=0.;}else occ=.10; if(ri<.098)c=uIride*(.7+.6*smoothstep(.03,.098,ri)); if(ri<uPup)c=vec3(.01); if(length(g-vec2(-.032,.038))<.024)c=vec3(1.5);
+    if(q.y>su-.022&&q.y<su+.012)c=vec3(.035,.015,.012); else if(q.y>=su||q.y<gi)c=uPelle; if(q.y>su-.022||q.y<gi)occ=0.; }
   float seam=1.-.42*smoothstep(.86,1.,e);
   vec3 L=mix(uAmb2,uAmb,.5+.5*n.y)*ao;
   float kd=max(dot(n,uKey),0.); L+=uKeyC*kd*mix(.22,1.,vD.y)*mix(.6,1.,ao);
@@ -55,11 +65,14 @@ void main(){
   if(k>.5&&k<1.5) o=mix(o,uOcchiC*(1.+1.2*bev),clamp(uOcchi,0.,1.))+uOcchiC*max(uOcchi-1.,0.)*2.;
   if(k>1.5&&k<2.5) o+=uOcchiC*max(uOcchi-1.,0.)*3.;
   if(k>2.5&&k<3.5) o+=uOcchiC*max(uOcchi-1.,0.)*.5;
+  o+=uOcchiC*uOcchi*occ;
   if(k>6.5&&k<7.5) o+=c*(.22+.2*bev);
   if(k>7.5&&k<8.5){ float f=.55+.45*sin(uTime*7.*(.5+vR)+vR*40.); o+=mix(vec3(.75,.045,.004),vec3(2.6,.62,.06),f*f*vR)*uBrace*(.45+.9*bev); }
   if(k>9.5&&k<10.5) o+=c*(.55+1.5*bev);
   if(k>10.5&&k<11.5) o+=c*vec3(1.5,.45,.3)*uCaldo*(.4+.9*vR);
-  if(k>19.) { o+=c*c*.22+vec3(1.,.55,.12)*pow(fr,1.2)*.9+vec3(1.9,1.5,.9)*(pow(max(dot(n,normalize(uKey+v)),0.),34.)+.7*pow(max(dot(n,normalize(uRim+v)),0.),24.)); }
+  if(k>34.5&&k<35.5) o+=c*(.16+.30*bev);
+  if(k>35.5&&k<36.5) o+=uPresa*(.5+.5*bev);
+  if(k>19.&&k<22.) { o+=c*c*.22+vec3(1.,.55,.12)*pow(fr,1.2)*.9+vec3(1.9,1.5,.9)*(pow(max(dot(n,normalize(uKey+v)),0.),34.)+.7*pow(max(dot(n,normalize(uRim+v)),0.),24.)); }
   #ifdef SCIAME
   o+=c*k;
   #endif
@@ -67,7 +80,8 @@ void main(){
   float f=1.-exp(-max(vZ-uFog0,0.)*uFogD); o=mix(o,uFog,f); gl_FragColor=vec4(o,1.);
 }`;
 const cubo=new THREE.BoxGeometry(1,1,1);
-function mat(L,size,def){return new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:FS,defines:def||{},uniforms:{...L,uSize:{value:size},uEsp:{value:0},uPulse:{value:0},uRiv:{value:0},uChiudi:{value:0},uGonfia:{value:0},uCen:{value:V3()},uOcchi:{value:0},uOcchiC:{value:V3(.25,1.5,2.6)},uBrace:{value:0},uCaldo:{value:0},uEmis:{value:0},uPalp:{value:0},uTinta:{value:V3(1,.1,.1)},uTintaK:{value:0}}})}
+function mat(L,size,def){return new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:FS,defines:def||{},uniforms:{...L,uSize:{value:size},uEsp:{value:0},uPulse:{value:0},uRiv:{value:0},uChiudi:{value:0},uGonfia:{value:0},uCen:{value:V3()},uOcchi:{value:0},uOcchiC:{value:V3(.25,1.5,2.6)},uBrace:{value:0},uCaldo:{value:0},uEmis:{value:0},uPalp:{value:0},uTinta:{value:V3(1,.1,.1)},uTintaK:{value:0},...faccia()}})}
+export function faccia(){return {uJaw:{value:0},uSorriso:{value:0},uCapelli:{value:0},uOcchioS:{value:1},uBrowA:{value:0},uBrow:{value:new THREE.Vector2()},uGaze:{value:new THREE.Vector2()},uPalpe:{value:new THREE.Vector2(1,1)},uBassa:{value:0},uPup:{value:.045},uPresa:{value:V3()},uIride:{value:V3(.10,.42,.55)},uPelle:{value:V3(.62,.27,.15)}}}
 const dati={}; let indice;
 export async function carica(){indice=await (await fetch('modelli/indice.json')).json();
   await Promise.all(Object.keys(indice).map(async n=>{const a=new Float32Array(await (await fetch(`modelli/${n}.bin`)).arrayBuffer());
