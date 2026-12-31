@@ -11,5 +11,5 @@ export function umano(seme = 7, ritardo = 0.2, passo = 0.12) {
 /** Una gara intera: urti contro i muretti e contro gli altri, secondi a contatto col bordo, tempo e posto. */
 export function gioca(g: Gara, seme = 7, ritardo = 0.2) {
   const m = umano(seme, ritardo); let muri = 0, strofina = 0, auto = 0, prima = 0; for (let i = 0; i < 120 * 400 && !g.finita; i++) { g.passa(DT, g.t > 0 ? m(g.io.auto) : FERMO); const b = g.io.auto.botto; for (const f of g.fatti.splice(0)) if (f.che === 'botto') auto++; if (Math.abs(g.io.auto.d) > g.bordo - 0.05) { if (b > prima + 0.08) muri++; strofina += DT; } prima = b; }
-  return { muri, strofina: +strofina.toFixed(1), auto, tempo: +g.io.tempo.toFixed(1), posto: g.io.posto };
+  return { muri, strofina: +strofina.toFixed(1), auto, tempo: +g.io.tempo.toFixed(1), posto: g.esito || g.io.posto, punti: Math.round(g.punti), cattura: +g.cattura.toFixed(2) };
 }
