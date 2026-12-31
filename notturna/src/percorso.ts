@@ -1,8 +1,10 @@
 /** Dalle strade toccate sulla mappa a un circuito: trova il giro più corto che le attraversa tutte senza ripassare da nessuna parte, poi ne arrotonda gli angoli quanto basta per un'auto da corsa. Nessuna grafica. */
-export interface Tratta { a: number; b: number; p: number[]; nome: string; l: number }
-export interface Edificio { p: number[]; h: number; t: number; u: string; c: string }
-export interface Dati { scala: number; incroci: [number, number][]; tratti: Tratta[]; edifici: Edificio[]; negozi: [number, number, string][]; alberi: [number, number][] }
-export interface Tracciato { punti: [number, number][]; vie: string[]; archi: number[]; /** Sterzata massima, 1/m. */ stretta: number; lunga: number }
+import type { Rilievo } from './terreno';
+/** f: fondo (0 asfalto, 1 pietra, 2 sterrato). c: corsie. */ export interface Tratta { a: number; b: number; p: number[]; nome: string; l: number; f: number; c: number }
+/** f: piani; h: altezza al colmo; t: tetto (0 piano, 1 due falde, 2 padiglione, 3 una falda, 4 falde incrociate); g: verso in cui scende la falda; c, k: colore di muri e tetto; m: tetto in lamiera; b: mattoni; y: da che altezza parte; e: servizio pubblico. */
+export interface Edificio { p: number[]; h: number; t: number; u: string; f: number; c?: string; k?: string; g?: number; m?: number; b?: number; q?: number; y?: number; e?: string; torre?: number }
+export interface Dati { scala: number; incroci: [number, number][]; tratti: Tratta[]; edifici: Edificio[]; negozi: [number, number, string][]; /** Terzo valore: 1 olivo, 2 conifera. */ alberi: [number, number, number][]; lampioni: [number, number][]; pali: [number, number][]; cavi: number[][]; strisce: [number, number][]; confini: [number, number][]; /** t: 0 ringhiera, 1 muro, 2 siepe, 3 guardrail. */ recinti: { p: number[]; t: number; h: number }[]; /** t: 0 verde, 1 vigna, 2 oliveto, 3 bosco. */ campi: { p: number[]; t: number }[]; /** x, z, raggio, altezza. */ serbatoi: [number, number, number, number][]; rilievo: Rilievo }
+export interface Tracciato { punti: [number, number][]; vie: string[]; /** Di che tratto è ogni punto. */ di: number[]; archi: number[]; /** Sterzata massima, 1/m. */ stretta: number; lunga: number }
 export const LARGA = 4.9, RAGGIO = 14, MINIMO = 480, MASSIMO = 5200; const PASSO = 2;
 const lungo = (p: number[]) => { let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return l; };
 /** Il verso in cui si parte da un capo, guardando una decina di metri avanti. */
@@ -50,13 +52,13 @@ export class Rete {
     const lato = 12, celle = new Map<string, number[]>(); c.forEach((q, i) => { const k = `${Math.floor(q.x / lato)},${Math.floor(q.z / lato)}`; celle.set(k, [...(celle.get(k) ?? []), i]); }); for (let i = 0; i < N; i += 2) { const q = c[i], a = Math.floor(q.x / lato), b = Math.floor(q.z / lato); for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) for (const j of celle.get(`${a + x},${b + z}`) ?? []) { const s = Math.abs(i - j), d = Math.min(s, N - s); if (d > 24 && Math.hypot(c[j].x - q.x, c[j].z - q.z) < LARGA * 2 + 2) return null; } }
     // la partenza sta dove dietro c'è più dritto per la griglia
     let m = 1e9, i0 = 0; for (let i = 0; i < N; i += 2) { let k = 0; for (let j = -32; j <= 22; j++) k += piega(c, (i + j + N) % N) ** 2 * (j < 0 ? 1.6 : 1); if (k < m) { m = k; i0 = i; } } c = [...c.slice(i0), ...c.slice(0, i0)];
-    return { punti: c.map((q) => [q.x, q.z]), vie: c.map((q) => this.d.tratti[q.e].nome), archi: v.map((p) => p[0]), stretta: max, lunga: N * PASSO };
+    return { punti: c.map((q) => [q.x, q.z]), vie: c.map((q) => this.d.tratti[q.e].nome), di: c.map((q) => q.e), archi: v.map((p) => p[0]), stretta: max, lunga: N * PASSO };
   }
 }
 /** La strada più vicina a un punto della mappa. */
 export function vicina(d: Dati, x: number, z: number, max = 60, ok: (e: number) => boolean = () => true) { let m = max, r = -1; d.tratti.forEach((t, e) => { if (!ok(e)) return; for (let i = 2; i < t.p.length; i += 2) { const q = alTratto(x, z, t.p[i - 2], t.p[i - 1], t.p[i], t.p[i + 1]); if (q < m) { m = q; r = e; } } }); return r; }
 export const alTratto = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
-export const inverti = (t: Tracciato): Tracciato => ({ ...t, punti: [t.punti[0], ...t.punti.slice(1).reverse()], vie: [t.vie[0], ...t.vie.slice(1).reverse()] });
+export const inverti = (t: Tracciato): Tracciato => ({ ...t, punti: [t.punti[0], ...t.punti.slice(1).reverse()], vie: [t.vie[0], ...t.vie.slice(1).reverse()], di: [t.di[0], ...t.di.slice(1).reverse()] });
 type Q = { x: number; z: number; e: number };
 const piega = (c: Q[], i: number) => { const n = c.length, a = c[(i + n - 2) % n], b = c[i], d = c[(i + 2) % n], g = Math.atan2(d.x - b.x, d.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z); return Math.abs(Math.atan2(Math.sin(g), Math.cos(g))) / Math.max(1, (Math.hypot(b.x - a.x, b.z - a.z) + Math.hypot(d.x - b.x, d.z - b.z)) / 2); };
 /** Ripassa l'anello con punti alla stessa distanza. */

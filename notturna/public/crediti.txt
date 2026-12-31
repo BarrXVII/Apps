@@ -10,4 +10,5 @@ Auto da Sketchfab, licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4
 
 Texture da [Poly Haven](https://polyhaven.com), CC0. Caratteri da Fontsource, licenza OFL.
 
-Mappa di Tollo: © OpenStreetMap contributors, licenza ODbL 1.0 (https://www.openstreetmap.org/copyright), modificata: scala 1,3, solo strade, edifici, negozi e alberi.
+Mappa di Tollo: © OpenStreetMap contributors, licenza ODbL 1.0 (https://www.openstreetmap.org/copyright), modificata: scala 1,3, contorni semplificati.
+Quote di Tollo: contiene dati Copernicus modificati (Copernicus DEM GLO-30). © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.

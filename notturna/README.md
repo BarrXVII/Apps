@@ -19,7 +19,7 @@ Gas premuto nell'ultimo secondo prima del via: partenza perfetta. Derapate e sci
 ## Com'è fatto
 
 - `pista`, `fisica`, `cambio`, `gara`, `dati`: il gioco, senza grafica (provato in `tests/`).
-- `mappe`, `percorso`, `carta`, `paese`: le mappe personalizzate. `percorso` trova il circuito che passa per le strade scelte, `carta` è la mappa da toccare, `paese` costruisce il mondo con edifici, altezze e negozi veri. Pianta in scala 1,3; il terreno è piatto. Per un altro paese: `scripts/mappa.mjs` e una voce in `src/mappe/indice.ts`.
+- `mappe`, `percorso`, `carta`, `paese`: le mappe personalizzate. `percorso` trova il circuito che passa per le strade scelte, `carta` è la mappa da toccare, `paese` costruisce il mondo con edifici (altezza, piani, colori, tetti), lampioni, vigne, recinti e negozi veri. Pianta in scala 1,3. `terreno`: le quote. Il gioco ragiona su un mondo piatto (y = altezza da terra); ogni vertice sale della quota solo all'ultimo, in `materia.ts` (RILIEVO). Per un altro paese: `scripts/mappa.mjs` e una voce in `src/mappe/indice.ts`.
 - `citta`, `luci`, `materia`: la città generata, la mappa delle luci, i materiali bagnati.
 - `meteo`: il temporale che cresce coi giri, il vento, le pozzanghere (contano anche nella guida).
 - `effetti`, `fiamme`: pioggia a strati, schizzi, vapore, muri d'acqua, scintille, NOS e scie dei fanali.
@@ -42,3 +42,5 @@ Auto da Sketchfab, licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4
 Texture da [Poly Haven](https://polyhaven.com), CC0. Caratteri da Fontsource, licenza OFL.
 
 Mappa di Tollo: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licenza ODbL 1.0; i dati ricavati sono in `src/mappe/tollo.json`.
+
+Quote di Tollo: contiene dati Copernicus modificati (Copernicus DEM GLO-30). © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
