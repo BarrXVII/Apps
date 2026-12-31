@@ -45,6 +45,5 @@ Dati usati: fino a 150 dB di picco a circa 1 metro (ASHA), cellule ciliate umane
 
 ## Profilo TikTok (cartella `profilo/`)
 
-`profilo/immagine-profilo.png` (1080×1080, pensata per il ritaglio tondo). Nome: Corpo a Cubetti, `@corpoacubetti`.
-Bio: "Cosa succede dentro di te 🧠 / Caffè, sigarette, botti: un cubetto alla volta".
+`profilo/immagine-profilo.png` (1080×1080, pensata per il ritaglio tondo). Nome del canale: Sottocute (`@sottocute`). Bio, descrizioni e hashtag in `profilo/testi.md`.
 Per rifarla: `python3 profilo/modelli_profilo.py`, `profilo/ritaglia.sh 2`.
