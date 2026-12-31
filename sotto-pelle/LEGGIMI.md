@@ -37,6 +37,22 @@ Per rifarlo: `python3 botti/modelli_botti.py`, `python3 botti/musica_botti.py`, 
 
 Dati usati: fino a 150 dB di picco a circa 1 metro (ASHA), cellule ciliate umane che non si riparano (NIDCD), riflesso acustico troppo lento per i suoni improvvisi. I 3 millesimi di secondo sono un calcolo: 1 metro a circa 343 m/s.
 
+## Quarto video: la cocaina (cartella `coca/`)
+
+`coca/cosa-ti-fa-la-cocaina.mp4` (34 s, 178 bpm). Pupille, cristallo, vasca della dopamina con lo scarico tappato, arteria strozzata, cuore a pistoni che si grippa, palla da discoteca in pezzi, insegne che si spengono. In alto il tracciato del cuore.
+
+Per rifarlo: `python3 coca/modelli_coca.py`, `python3 coca/musica_coca.py`, `VIDEO=coca node gira.js film 1`, `VIDEO=coca ./monta.sh coca/cosa-ti-fa-la-cocaina.mp4`.
+
+Dati usati: blocco del riciclo della dopamina, vasi ristretti, pupille dilatate, effetto di 15-30 minuti se sniffata (NIDA). Rischio di infarto 23,7 volte nei primi 60 minuti (PubMed 10351966; stima incerta, intervallo 8,5-66,3). I battiti in alto sono illustrativi.
+
+## Quinto video: la marijuana (cartella `canna/`)
+
+`canna/cosa-ti-fa-una-canna.mp4` (35 s, 170 bpm). Fumo, chiave falsa, serratura, clessidra ferma, cassetta mangiata, panino, cantiere che crolla, tre omini su dieci che affondano, frenata in ritardo. In alto un lettore che rallenta fino alla pausa; anche la musica rallenta.
+
+Per rifarlo: `python3 canna/modelli_canna.py`, `python3 canna/musica_canna.py`, `VIDEO=canna node gira.js film 1`, `VIDEO=canna ./monta.sh canna/cosa-ti-fa-una-canna.mp4`.
+
+Dati usati: il THC somiglia all'anandamide e altera memoria, tempo e appetito (NIDA); cervello in sviluppo fino a circa 25 anni e circa 3 consumatori su 10 con un disturbo da uso (CDC); reazioni piu' lente alla guida (NIDA).
+
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).

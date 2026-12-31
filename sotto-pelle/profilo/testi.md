@@ -35,3 +35,21 @@ Tagga chi dice "fumo solo quando bevo"
 #nicotina #alcol #cervello #corpoumano #sottocute
 
 Commento da fissare: Quale abitudine ti spiego nel prossimo? 👇
+
+## Cocaina (`coca/cosa-ti-fa-la-cocaina.mp4`)
+
+La festa dura 15-30 minuti. Il conto lo paga il cuore 🫀
+Lo sapevi? Se vuoi parlarne, anche in anonimo: 800 186070, gratis (ISS, lun-ven 10-16)
+
+#cocaina #dipendenza #prevenzione #corpoumano #sottocute
+
+Commento da fissare: Se ti riguarda, o riguarda qualcuno a cui tieni: 800 186070, gratis e anonimo, lun-ven 10-16
+
+## Marijuana (`canna/cosa-ti-fa-una-canna.mp4`)
+
+Una canna non ti rilassa: ti mette in pausa ⏸️🧠
+Tempo, memoria, riflessi: quale ti ha sorpreso di più?
+
+#cannabis #thc #prevenzione #corpoumano #sottocute
+
+Commento da fissare: Quale luogo comune sulle canne vuoi che controlli nel prossimo? 👇

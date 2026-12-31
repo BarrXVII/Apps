@@ -12,8 +12,12 @@
   "dependencies": {
     "@fontsource/anton": "^6.0.2",
     "@fontsource/bowlby-one": "^6.0.0",
+    "@fontsource/chakra-petch": "^6.0.2",
+    "@fontsource/chango": "^6.0.0",
+    "@fontsource/dela-gothic-one": "^6.0.1",
     "@fontsource/russo-one": "^6.0.0",
     "@fontsource/share-tech-mono": "^6.0.0",
+    "@fontsource/space-mono": "^6.0.2",
     "@fontsource/vt323": "^6.0.2",
     "three": "^0.188.0"
   }
