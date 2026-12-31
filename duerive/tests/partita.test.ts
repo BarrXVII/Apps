@@ -6,7 +6,7 @@ import { sfida } from './sfida';
 const mazzo = MAZZO_INIZIALE;
 const nuova = (seme = 1) => new Partita({ mazzo, eroe: 'bruna' }, { mazzo, eroe: 'vesper' }, seme);
 const avanti = (p: Partita, s: number) => { const e: Evento[] = []; for (let i = 0; i < s / PASSO; i++) { p.passo(); e.push(...p.eventi); p.eventi = []; } return e; };
-const senzaEroi = (p: Partita) => { for (const l of [0, 1] as const) { p.comanda(l, -8, l ? -15 : 15); } };
+const senzaEroi = (p: Partita) => { for (const l of [0, 1] as const) { p.comanda(l, -8, l ? -21 : 21); } };
 
 describe('carte', () => {
   it('giocare una carta costa energia e la carta torna dopo quattro giocate', () => {
@@ -17,17 +17,18 @@ describe('carte', () => {
     expect(new Set([...m.mano, ...m.coda]).size).toBe(8);
     expect(m.coda[3]).toBe(id);
   });
-  it('non si gioca senza energia, nel fiume, dal nemico o sopra una torre', () => {
+  it('non si gioca senza energia, nel fiume, dal nemico o sopra una difesa', () => {
     const p = nuova(); const m = p.mani[0]; m.energia = 0;
     expect(p.gioca(0, m.mano[0], 0, 6)).toBe(false);
     m.energia = 10;
     expect(p.valido(0, 'scudiero', 0, 0)).toBe(false);
     expect(p.valido(0, 'scudiero', 5, -5)).toBe(false);
-    expect(p.valido(0, 'scudiero', 6.6, 9.2)).toBe(false);
+    expect(p.valido(0, 'scudiero', 7.2, 12.6)).toBe(false);
     expect(p.valido(0, 'meteora', 5, -5)).toBe(true);
     expect(p.valido(1, 'scudiero', 5, -5)).toBe(true);
   });
-  it('una torretta caduta apre solo la sua corsia', () => {
+  it('non si schiera addosso al galeone, che è lungo', () => { const p = nuova(); expect(p.valido(0, 'scudiero', -5.2, 18.6)).toBe(false); expect(p.valido(0, 'scudiero', -7.5, 18.6)).toBe(true); });
+  it('una difesa caduta apre solo la sua corsia', () => {
     const p = nuova(); p.corpi.find((c) => c.lato === 1 && c.corsia === 1)!.hp = 0; p.passo();
     expect(p.valido(0, 'scudiero', 5, -5)).toBe(true);
     expect(p.valido(0, 'scudiero', -5, -5)).toBe(false);

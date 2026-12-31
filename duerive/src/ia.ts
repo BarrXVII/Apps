@@ -2,7 +2,7 @@
 // Prima pensa a qualche mossa sensata, poi le prova una per una su una copia della partita
 // portata avanti di qualche secondo, e fa quella che finisce meglio.
 import { CARTE, type IdCarta } from './carte';
-import { FIUME, PONTI, corsia, verso, type Corpo, type Lato, type Partita } from './sim';
+import { FIUME, PONTI, corsia, scarto, verso, type Corpo, type Lato, type Partita } from './sim';
 
 export type Difficolta = 'facile' | 'medio' | 'difficile';
 interface Testa { ogni: number; errore: number; soglia: number; magie: boolean; suprema: number; eroe: number; /** quanto deve essere entrato il nemico prima che se ne accorga */ sveglio: number; /** quante mosse prova prima di decidere: 0 = gioca d'istinto */ prove: number }
@@ -45,7 +45,7 @@ export class Avversario {
     let v = p.mani[l].corone * 1.5 - p.mani[1 - l].corone * 1.5;
     for (const c of p.corpi) {
       const io = c.lato === l ? 1 : -1, vita = c.hp / c.hpMax;
-      if (c.genere === 'torre') v += io * (c.figura === 'rocca' ? 1.7 : c.figura === 'baluardo' ? 1.2 : 1) * (0.7 * vita + 0.3 * Math.sqrt(vita));
+      if (c.genere === 'torre') v += io * (c.figura === 'galeone' ? 1.7 : c.figura === 'zattera' ? 1.2 : 1) * (0.7 * vita + 0.3 * Math.sqrt(vita));
       else v += io * valore(c) * 0.05 * (0.35 + 0.65 * vita) * (c.genere === 'edificio' ? 0.7 : 1 - 0.02 * c.z * verso(c.lato));
     }
     return v;
@@ -64,7 +64,7 @@ export class Avversario {
     if (!pronte.length) return;
     const idee: Mossa[] = [];
     const proponi = (v: number, id: IdCarta, x: number, z: number) => {
-      x = Math.max(-8.4, Math.min(8.4, x));
+      x = Math.max(-9.3, Math.min(9.3, x));
       v += (rnd() - 0.5) * this.testa.errore;
       if (!p.valido(l, id, x, z)) { const q = [2, -2].find((d) => p.valido(l, id, x + d, z)); if (!q) return; x += q; }
       idee.push({ v, id, x, z });
@@ -113,15 +113,15 @@ export class Avversario {
         if (id === 'fungaia') v -= 3;
         if (k.tipo === 'edificio' && edif) v += 2.5;
         const lontano = c.gittata > 3;
-        const zz = Math.max(FIUME + 0.6, Math.min(13, capo.z * s + (k.tipo === 'edificio' ? 4 : lontano ? 4.2 : 1.6)));
-        proponi(v + 3, id, k.tipo === 'edificio' ? cx * 3.6 : capo.x * 0.75 + (rnd() - 0.5), s * (k.tipo === 'edificio' ? Math.min(zz, 7) : zz));
+        const zz = Math.max(FIUME + 0.6, Math.min(18, capo.z * s + (k.tipo === 'edificio' ? 4 : lontano ? 4.2 : 1.6)));
+        proponi(v + 3, id, k.tipo === 'edificio' ? cx * 4.2 : capo.x * 0.75 + (rnd() - 0.5), s * (k.tipo === 'edificio' ? Math.min(zz, 8) : zz));
       }
     }
 
     // attacco: con abbastanza energia, o per dare una mano a chi sta già spingendo
     const fretta = p.doppia ? 1 : 0;
     if (pericolo < 1.5) for (const cx of [-1, 0, 1]) {
-      const spinta = this.miei(cx).filter((c) => c.z * s < 6), tank = spinta.find((c) => c.c.massa >= 5);
+      const spinta = this.miei(cx).filter((c) => c.z * s < 8), tank = spinta.find((c) => c.c.massa >= 5);
       const torre = nemiciTorri.find((t) => t.corsia === cx);
       const debole = torre ? 1.5 * (1 - torre.hp / torre.hpMax) : -0.5;
       const giu = p.ponti[cx + 1].giu > 3;
@@ -131,14 +131,14 @@ export class Avversario {
         if (!c) continue;
         let v = debole + (tank ? 1.5 : 0) + rnd();
         let z = 3;
-        if (id === 'golem') { v += tank ? 0 : m.energia > 8.5 ? 3 : -2; z = 12; }
+        if (id === 'golem') { v += tank ? 0 : m.energia > 8.5 ? 3 : -2; z = 14; }
         else if (id === 'cinghiale') v += 2.5 + (giu ? 1.5 : 0);
-        else if (k.tipo === 'edificio') { v += id === 'fungaia' ? 0.8 : -2; z = 6; }
-        else if (c.gittata > 3) { v += tank ? 2.5 : 0.5; z = tank ? Math.min(13, Math.max(2.4, tank.z * s + 3)) : 9; }
+        else if (k.tipo === 'edificio') { v += id === 'fungaia' ? 0.8 : -2; z = 6.5; }
+        else if (c.gittata > 3) { v += tank ? 2.5 : 0.5; z = tank ? Math.min(18, Math.max(2.6, tank.z * s + 3)) : 11; }
         else if (c.vola) v += tank ? 2 : 1;
         else v += tank ? 1 : 0.8;
         if (giu && !c.vola && !c.salta) v -= 3;
-        proponi(v, id, k.tipo === 'edificio' ? cx * 4 : id === 'golem' ? cx * 5 : PONTI[cx + 1].x * 0.95 + (rnd() - 0.5), s * z);
+        proponi(v, id, k.tipo === 'edificio' ? cx * 4.4 : id === 'golem' ? cx * 5 : PONTI[cx + 1].x * 0.95 + (rnd() - 0.5), s * z);
       }
     }
     if (!idee.length) return;
@@ -157,18 +157,18 @@ export class Avversario {
     if (m.carica >= 100) {
       const r = m.eroe === 'bruna' ? 3.4 : 9;
       let v = 0;
-      for (const c of p.corpi) if (c.lato !== l && Math.hypot(c.x - e.x, c.z - e.z) < r + c.c.raggio) v += c.genere === 'torre' ? 2.5 : valore(c) * 0.7;
+      for (const c of p.corpi) if (c.lato !== l && scarto(e.x, e.z, c) < r + c.c.raggio) v += c.genere === 'torre' ? 2.5 : valore(c) * 0.7;
       if (v >= this.testa.suprema * 2) { p.suprema(l); return; }
     }
-    if (e.hp < e.hpMax * 0.3) { p.comanda(l, 2.6 * s, 11.5 * s); return; }
+    if (e.hp < e.hpMax * 0.3) { p.comanda(l, 5 * s, 17 * s); return; }
     const dist = e.c.gittata > 3 ? 4.5 : 0.5;
     // prima si difende
     let m1: Corpo | undefined, mz = -Infinity;
     for (const cx of [-1, 0, 1]) for (const c of this.minacce(cx)) if (c.z * s > mz && !(c.c.vola && e.c.bersagli === 'terra')) { mz = c.z * s; m1 = c; }
-    if (m1 && mz > -1) { p.comanda(l, m1.x * 0.9, s * Math.min(13, Math.max(FIUME + 0.4, mz + dist))); return; }
+    if (m1 && mz > -1) { p.comanda(l, m1.x * 0.9, s * Math.min(18, Math.max(FIUME + 0.4, mz + dist))); return; }
     // poi accompagna la spinta più avanzata
     const sp = p.corpi.filter((c) => c.lato === l && c.genere === 'truppa' && c.c.massa >= 4 && c.z * s < 3).sort((a, b) => a.z * s - b.z * s)[0];
     if (sp && e.hp > e.hpMax * 0.55) { p.comanda(l, sp.x * 0.95, sp.z + s * (dist + 0.6)); return; }
-    p.comanda(l, 0, 3.6 * s);
+    p.comanda(l, 0, 4.6 * s);
   }
 }

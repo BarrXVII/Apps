@@ -1,5 +1,6 @@
 // Suoni e musica fatti in codice: niente file da scaricare.
 export type Nome = 'freccia' | 'fuoco' | 'lancio' | 'fulmine' | 'crepa' | 'crollo' | 'legno' | 'falco' | 'botto' | 'gelo' | 'vampa' | 'scoppio' | 'masso' | 'martello' | 'punta' | 'spada' | 'brina' | 'fischio' | 'carica' | 'suprema' | 'torre' | 'eroeMorto' | 'via' | 'passo' | 'tonfo' | 'posa'
+  | 'cannone' | 'getto' | 'tuffo' | 'scricchiolio' | 'fendente' | 'scudo' | 'terra' | 'ali' | 'magia' | 'fungo' | 'schiocco'
   | 'tocco' | 'carta' | 'no' | 'monete' | 'livello' | 'vittoria' | 'sconfitta' | 'corno' | 'conta' | 'pronta';
 
 export class Suoni {
@@ -38,6 +39,17 @@ export class Suoni {
     switch (n) {
       case 'freccia': N(2600, 900, 0.13, 0.13, 1.5); T(520, 240, 0.07, 0.07, 'triangle'); break;
       case 'punta': N(1900, 500, 0.07, 0.16); T(300, 110, 0.08, 0.14, 'triangle'); break;
+      case 'cannone': T(150, 38, 0.32, 0.55); N(2200, 160, 0.3, 0.42, 0.5, 'lowpass'); N(4200, 900, 0.07, 0.2); break;
+      case 'getto': N(900, 2600, 0.24, 0.2, 1.2); N(3000, 1200, 0.3, 0.12, 2, 'bandpass', 0.05); break;
+      case 'tuffo': N(700, 2600, 0.35, 0.3, 0.7); T(210, 70, 0.22, 0.28); N(3800, 1400, 0.4, 0.12, 1, 'bandpass', 0.12); break;
+      case 'scricchiolio': for (let i = 0; i < 7; i++) T(170 + i * 22, 120 + i * 26, 0.09, 0.1, 'sawtooth', i * 0.085); N(500, 260, 0.7, 0.2, 3); break;
+      case 'fendente': N(900, 3800, 0.15, 0.17, 1.6); break;
+      case 'scudo': T(420, 300, 0.4, 0.13, 'triangle'); T(1180, 1100, 0.45, 0.05, 'triangle'); T(130, 50, 0.2, 0.45); N(3000, 900, 0.09, 0.2); break;
+      case 'terra': for (let i = 0; i < 6; i++) N(420 - i * 30, 120, 0.16, 0.3, 0.8, 'lowpass', i * 0.09); T(60, 95, 0.6, 0.4); break;
+      case 'ali': for (let i = 0; i < 3; i++) N(700, 300, 0.1, 0.2, 1, 'bandpass', i * 0.11); T(900, 640, 0.13, 0.07, 'sawtooth', 0.1); break;
+      case 'magia': note([392, 523, 622, 784], 0.07, 0.08, 'triangle', 0.35); N(500, 2600, 0.5, 0.18, 1.5); break;
+      case 'fungo': for (let i = 0; i < 3; i++) T(260 + i * 90, 520 + i * 130, 0.1, 0.16, 'sine', i * 0.08); break;
+      case 'schiocco': T(700, 180, 0.09, 0.2, 'triangle'); N(2600, 800, 0.06, 0.18); break;
       case 'spada': N(5200, 2600, 0.12, 0.12, 5); T(1450, 900, 0.14, 0.05, 'square'); T(210, 90, 0.09, 0.18); break;
       case 'martello': T(170, 50, 0.24, 0.5); T(880, 660, 0.35, 0.09, 'triangle'); N(1500, 250, 0.16, 0.3); break;
       case 'masso': T(120, 42, 0.26, 0.5); N(700, 160, 0.2, 0.35, 0.7, 'lowpass'); break;

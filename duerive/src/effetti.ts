@@ -1,15 +1,15 @@
 // Particelle, segni a terra e detriti. Due soli disegni per tutte le particelle:
 // quelle che sommano luce (fuoco, scintille) e quelle che coprono (fumo, crepe, polvere).
 import * as THREE from 'three';
-import { caso } from './sim';
+import { FIUME, caso } from './sim';
 
-export const TEX = { alone: 0, fumo: 1, scia: 2, fiamma: 3, crepa: 4, rune: 5, stella: 6, foglia: 7, bruciato: 8, goccia: 9, onda: 10, fiocco: 11, piuma: 12, fulmine: 13, scheggia: 14, mira: 15 } as const;
+export const TEX = { alone: 0, fumo: 1, scia: 2, fiamma: 3, crepa: 4, rune: 5, stella: 6, foglia: 7, bruciato: 8, goccia: 9, onda: 10, fiocco: 11, piuma: 12, fulmine: 13, scheggia: 14, mira: 15, fendente: 16, bolla: 17, moneta: 18, spora: 19, zampillo: 20 } as const;
 type Tex = keyof typeof TEX;
 
 function atlante() {
-  const S = 128, c = document.createElement('canvas'); c.width = c.height = S * 4;
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S * 5;
   const g = c.getContext('2d')!, r = caso(7);
-  const cella = (t: Tex, f: () => void) => { const i = TEX[t]; g.save(); g.beginPath(); g.rect((i % 4) * S, Math.floor(i / 4) * S, S, S); g.clip(); g.translate((i % 4) * S + S / 2, Math.floor(i / 4) * S + S / 2); f(); g.restore(); };
+  const cella = (t: Tex, f: () => void) => { const i = TEX[t]; g.save(); g.beginPath(); g.rect((i % 5) * S, Math.floor(i / 5) * S, S, S); g.clip(); g.translate((i % 5) * S + S / 2, Math.floor(i / 5) * S + S / 2); f(); g.restore(); };
   const sfuma = (x: number, y: number, R: number, a: number) => { const q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(0.4, `rgba(255,255,255,${a * 0.45})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); };
   g.fillStyle = g.strokeStyle = '#fff'; g.lineCap = g.lineJoin = 'round';
   cella('alone', () => sfuma(0, 0, 60, 1));
@@ -32,6 +32,13 @@ function atlante() {
   cella('fulmine', () => { const p = [[4, -62], [-12, -26], [6, -20], [-10, 14], [8, 18], [-4, 62]]; for (const [w, a] of [[16, 0.22], [8, 0.6], [3.5, 1]]) { g.globalAlpha = a; g.lineWidth = w; g.beginPath(); p.forEach(([x, y]) => g.lineTo(x, y)); g.stroke(); } });
   cella('scheggia', () => { g.fillStyle = '#d5d5dd'; g.beginPath(); g.moveTo(-30, 24); g.lineTo(-18, -26); g.lineTo(20, -34); g.lineTo(34, 12); g.lineTo(4, 34); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-18, -26); g.lineTo(20, -34); g.lineTo(8, -4); g.fill(); });
   cella('mira', () => { g.lineWidth = 5; for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283; g.beginPath(); g.arc(0, 0, 57, a, a + 0.27); g.stroke(); } const q = g.createRadialGradient(0, 0, 20, 0, 0, 57); q.addColorStop(0, 'rgba(255,255,255,.05)'); q.addColorStop(1, 'rgba(255,255,255,.35)'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 55, 0, 7); g.fill(); });
+  cella('fendente', () => { // falce di luce: spessa in testa, sfilacciata in coda
+    for (let i = 0; i < 26; i++) { const k = i / 25, R = 54 - k * 22; g.globalAlpha = (1 - k) * 0.5; g.lineWidth = 3.2; g.beginPath(); g.arc(0, 8, R, -2.75 + k * 0.7 + r() * 0.12, -0.3 - k * 0.25); g.stroke(); }
+    g.globalAlpha = 1; g.lineWidth = 3; g.beginPath(); g.arc(0, 8, 54, -2.3, -0.32); g.stroke(); });
+  cella('bolla', () => { g.lineWidth = 5; g.globalAlpha = 0.9; g.beginPath(); g.arc(0, 0, 44, 0.4, 5.6); g.stroke(); g.globalAlpha = 0.22; g.beginPath(); g.arc(0, 0, 42, 0, 7); g.fill(); g.globalAlpha = 1; g.beginPath(); g.ellipse(-16, -20, 11, 7, -0.7, 0, 7); g.fill(); });
+  cella('moneta', () => { g.fillStyle = '#c9c9c9'; g.beginPath(); g.arc(0, 3, 40, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, -2, 36, 0, 7); g.fill(); g.fillStyle = '#d2d2d2'; g.beginPath(); g.moveTo(0, -20); g.lineTo(15, -2); g.lineTo(0, 16); g.lineTo(-15, -2); g.fill(); });
+  cella('spora', () => { sfuma(0, 0, 50, 0.7); g.beginPath(); g.arc(0, 0, 15, 0, 7); g.fill(); });
+  cella('zampillo', () => { for (let i = 0; i < 9; i++) { const x = (i - 4) * 9, h = 56 - Math.abs(i - 4) * 9; const q = g.createLinearGradient(0, 58, 0, -h); q.addColorStop(0, 'rgba(255,255,255,.95)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(x * 0.5 - 7, 58); g.quadraticCurveTo(x - 6, 0, x * 1.25, -h); g.quadraticCurveTo(x + 6, 0, x * 0.5 + 7, 58); g.fill(); } });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -57,7 +64,7 @@ class Strato {
     const m = new THREE.ShaderMaterial({
       uniforms: { t: { value: tex } }, transparent: true, depthWrite: false, blending: luce ? THREE.AdditiveBlending : THREE.NormalBlending,
       vertexShader: `attribute vec3 iP; attribute vec4 iC, iD; varying vec2 vU; varying vec4 vC;
-      void main(){ vC=iC; float f=iD.z; vec2 b=uv; b.y=1.0-b.y; vU=(vec2(mod(f,4.0),floor(f/4.0+0.001))+clamp(b,0.01,0.99))/4.0; vU.y=1.0-vU.y;
+      void main(){ vC=iC; float f=iD.z; vec2 b=uv; b.y=1.0-b.y; vU=(vec2(mod(f+0.001,5.0),floor(f/5.0+0.001))+clamp(b,0.01,0.99))/5.0; vU.x=(floor(mod(f+0.001,5.0))+clamp(b.x,0.01,0.99))/5.0; vU.y=1.0-vU.y;
         float s=sin(iD.y),c=cos(iD.y); vec2 p=position.xy; p.y*=abs(iD.w)>9.0?abs(iD.w)-9.0:1.0; p=mat2(c,s,-s,c)*p*iD.x;
         if(iD.w<0.0){ gl_Position=projectionMatrix*viewMatrix*vec4(iP+vec3(p.x,0.0,-p.y),1.0); }
         else { vec4 v=viewMatrix*vec4(iP,1.0); v.xy+=p; v.z+=0.4; gl_Position=projectionMatrix*v; } }`,
@@ -98,12 +105,12 @@ class Strato {
   }
 }
 
-interface Detrito { x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; wx: number; wz: number; s: number; t: number; vita: number; i: number; acqua: boolean }
+interface Detrito { x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; wx: number; wz: number; s: number; t: number; vita: number; i: number; acqua: boolean; asse: boolean }
 
 export class Effetti {
   gruppo = new THREE.Group();
   private copre: Strato; private luce: Strato;
-  private sassi: THREE.InstancedMesh; private det: Detrito[] = []; private libero = 0;
+  private sassi: THREE.InstancedMesh; private assi: THREE.InstancedMesh; private det: Detrito[] = []; private libero = 0;
   trauma = 0; quanti = 1;
   /** quanto è inclinata la vista: serve a girare le scie */
   incl = 0.55;
@@ -116,26 +123,32 @@ export class Effetti {
     this.sassi.castShadow = true; this.sassi.frustumCulled = false;
     const z = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < 220; i++) { this.sassi.setMatrixAt(i, z); this.sassi.setColorAt(i, col('#ffffff')); }
-    this.gruppo.add(this.copre.mesh, this.luce.mesh, this.sassi);
+    // schegge di legno: lunghe, spezzate in punta
+    const l = new THREE.BoxGeometry(1.25, 0.09, 0.24, 3, 1, 1), lp = l.attributes.position; for (let i = 0; i < lp.count; i++) { const px = lp.getX(i); if (Math.abs(px) > 0.6) lp.setX(i, px + (lp.getZ(i) > 0 ? 0.16 : -0.1) * Math.sign(px)); lp.setY(i, lp.getY(i) + Math.abs(px) * 0.05); } l.computeVertexNormals();
+    this.assi = new THREE.InstancedMesh(l, new THREE.MeshLambertMaterial({ flatShading: true }), 160); this.assi.castShadow = true; this.assi.frustumCulled = false;
+    for (let i = 0; i < 160; i++) { this.assi.setMatrixAt(i, z); this.assi.setColorAt(i, col('#a5683a')); }
+    this.gruppo.add(this.copre.mesh, this.luce.mesh, this.sassi, this.assi);
   }
   metti(o: Grano) {
     const s = o.luce ? this.luce : this.copre;
     if (s.vivi.length > 1050 && !o.attimo) return;
     // niente bruciature e crepe che galleggiano sull'acqua
-    if (o.terra && !o.attimo && (o.tex === 'bruciato' || o.tex === 'crepa') && Math.abs(o.z) < 1.5) return;
+    if (o.terra && !o.attimo && (o.tex === 'bruciato' || o.tex === 'crepa') && Math.abs(o.z) < FIUME) return;
     s.vivi.push({ vx: 0, vy: 0, vz: 0, g: 0, frena: 0, attesa: 0, a: o.da, alfa: 1, rot: 0, vr: 0, terra: false, lungo: false, luce: false, sale: 0, alto: 1, attimo: false, ...o, c1: col(o.col), c2: col(o.col2 ?? o.col), t: 0 });
   }
   tra(a: number, b: number) { return a + (b - a) * this.r(); }
   n(k: number) { return Math.max(1, Math.round(k * this.quanti)); }
   scossa(v: number) { this.trauma = Math.min(1, this.trauma + v); }
-  pietre(x: number, y: number, z: number, n: number, colori: string[], forza = 5, s = 0.4, acqua = false) {
+  legni(x: number, y: number, z: number, n: number, forza = 5, acqua = false, s = 0.7, colori = ['#a5683a', '#6d4028', '#c08a52', '#8a5130']) { this.pietre(x, y, z, n, colori, forza, s, acqua, true); }
+  pietre(x: number, y: number, z: number, n: number, colori: string[], forza = 5, s = 0.4, acqua = false, asse = false) {
+    const max = asse ? 160 : 220, dove = asse ? this.assi : this.sassi;
     for (let i = 0; i < this.n(n); i++) {
-      const a = this.r() * 6.283, f = forza * this.tra(0.3, 1), k = this.libero++ % 220;
-      this.det = this.det.filter((d) => d.i !== k);
-      this.det.push({ x: x + Math.cos(a) * 0.4, y: y * this.tra(0.3, 1), z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * f, vy: this.tra(0.7, 1.5) * forza, vz: Math.sin(a) * f, rx: a, ry: a * 2, rz: 0, wx: this.tra(-9, 9), wz: this.tra(-9, 9), s: s * this.tra(0.45, 1.3), t: 0, vita: this.tra(1.4, 2.4), i: k, acqua });
-      this.sassi.setColorAt(k, col(colori[i % colori.length]));
+      const a = this.r() * 6.283, f = forza * this.tra(0.3, 1), k = this.libero++ % max;
+      this.det = this.det.filter((d) => d.i !== k || d.asse !== asse);
+      this.det.push({ x: x + Math.cos(a) * 0.4, y: y * this.tra(0.3, 1), z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * f, vy: this.tra(0.7, 1.5) * forza, vz: Math.sin(a) * f, rx: a, ry: a * 2, rz: 0, wx: this.tra(-9, 9), wz: this.tra(-9, 9), s: s * this.tra(0.45, 1.3), t: 0, vita: this.tra(1.4, 2.4), i: k, acqua, asse });
+      dove.setColorAt(k, col(colori[i % colori.length]));
     }
-    this.sassi.instanceColor!.needsUpdate = true;
+    dove.instanceColor!.needsUpdate = true;
   }
 
   // ---------- ricette ----------
@@ -164,6 +177,22 @@ export class Effetti {
     for (let i = 0; i < this.n(n); i++) { const a = this.r() * 6.283, v = f * this.tra(0.15, 0.5); this.metti({ x, y: 0, z, vx: Math.cos(a) * v, vy: f * this.tra(0.6, 1.2), vz: Math.sin(a) * v, g: 14, vita: this.tra(0.5, 0.9), da: this.tra(0.2, 0.45), a: 0.12, col: '#ffffff', col2: '#8fe0f5', tex: 'goccia', lungo: true, alfa: 0.95 }); }
     this.metti({ x, y: 0.02, z, vita: 0.7, da: 0.5, a: 3.2, col: '#ffffff', tex: 'onda', terra: true, alfa: 0.8 });
   }
+  /** acqua che si alza e ricade: polena, tuffi, relitti */
+  zampillo(x: number, z: number, s = 1) {
+    for (let i = 0; i < 2; i++) this.metti({ x: x + (i - 0.5) * 0.5 * s, y: 0.75 * s, z, vita: 0.42 + i * 0.1, da: 0.8 * s, a: 2.0 * s, alto: 1.25, col: '#ffffff', col2: '#8fe0f5', tex: 'zampillo', alfa: 0.95 });
+    this.spruzzo(x, z, 9 * s, 4 + s);
+  }
+  /** scia dell'arma: una falce che ruota e svanisce */
+  fendente(x: number, y: number, z: number, rot: number, s: number, c = '#cfe6ff') { this.metti({ x, y, z, vita: 0.2, da: s * 0.8, a: s * 1.25, col: '#ffffff', col2: c, tex: 'fendente', rot, vr: -5, luce: true }); }
+  /** bocca da fuoco: lampo in avanti e fumo che si apre */
+  bocca(x: number, y: number, z: number, dx: number, dz: number, s = 1) {
+    this.metti({ x: x + dx * 0.3, y, z: z + dz * 0.3, vita: 0.12, da: 0.8 * s, a: 2.2 * s, col: '#ffffff', col2: '#ffb347', tex: 'stella', rot: this.r() * 3, luce: true });
+    for (let i = 0; i < this.n(4 * s + 2); i++) { const v = this.tra(1.5, 5) * s; this.metti({ x, y, z, vx: dx * v + this.tra(-0.7, 0.7), vy: this.tra(0.1, 0.9), vz: dz * v + this.tra(-0.7, 0.7), frena: 4, vita: this.tra(0.4, 0.9), da: 0.35 * s, a: this.tra(0.9, 1.5) * s, col: '#fff3e0', col2: '#b9adb8', tex: 'fumo', alfa: 0.75, rot: this.r() * 6, vr: this.tra(-1.5, 1.5) }); }
+    for (let i = 0; i < this.n(4 * s); i++) this.metti({ x, y, z, vx: dx * this.tra(4, 9) + this.tra(-2, 2), vy: this.tra(0, 2.5), vz: dz * this.tra(4, 9) + this.tra(-2, 2), g: 9, vita: this.tra(0.15, 0.35), da: 0.45, a: 0.1, col: '#fff0b0', col2: '#ff7a2a', tex: 'scia', lungo: true, luce: true });
+  }
+  piume(x: number, y: number, z: number, n: number, c: string, f = 3) { for (let i = 0; i < this.n(n); i++) { const a = this.r() * 6.283; this.metti({ x, y, z, vx: Math.cos(a) * f * this.r(), vy: this.tra(0.3, 1) * f, vz: Math.sin(a) * f * this.r(), g: 3, frena: 2, vita: this.tra(0.6, 1.3), da: this.tra(0.3, 0.55), a: 0.25, col: c, tex: 'piuma', rot: this.r() * 6, vr: this.tra(-5, 5) }); } }
+  spore(x: number, y: number, z: number, n: number, c: string) { for (let i = 0; i < this.n(n); i++) { const a = this.r() * 6.283, v = this.tra(0.6, 2.2); this.metti({ x, y, z, vx: Math.cos(a) * v, vy: this.tra(0.5, 2.4), vz: Math.sin(a) * v, frena: 2.2, vita: this.tra(0.5, 1.2), da: this.tra(0.2, 0.45), a: 0.08, col: '#ffffff', col2: c, tex: 'spora', luce: true }); } }
+  monete(x: number, y: number, z: number, n: number, f = 7) { for (let i = 0; i < this.n(n); i++) { const a = this.r() * 6.283, v = f * this.tra(0.1, 0.55); this.metti({ x, y, z, vx: Math.cos(a) * v, vy: f * this.tra(0.7, 1.4), vz: Math.sin(a) * v, g: 15, attesa: this.r() * 0.5, vita: this.tra(1.1, 1.9), da: 0.5, a: 0.42, col: '#ffd35a', col2: '#ffb52e', tex: 'moneta', rot: this.r() * 6, vr: this.tra(-8, 8) }); } }
   anima(x: number, y: number, z: number, c: string, s = 1) {
     this.polvere(x, z, 5, 0.55 * s, '#f5ead6');
     for (let i = 0; i < this.n(5 * s); i++) this.metti({ x: x + this.tra(-0.3, 0.3) * s, y: y * this.r(), z: z + this.tra(-0.3, 0.3) * s, vy: this.tra(1.2, 3), vx: this.tra(-0.6, 0.6), frena: 1, vita: this.tra(0.5, 1), da: 0.45 * s, a: 0.05, col: '#ffffff', col2: c, tex: 'stella', luce: true, vr: 3 });
@@ -182,15 +211,15 @@ export class Effetti {
     const o = new THREE.Object3D();
     this.det = this.det.filter((d) => {
       d.t += dt; d.vy -= 17 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.rx += d.wx * dt; d.rz += d.wz * dt;
-      const fiume = Math.abs(d.z) < 1.2;
+      const fiume = Math.abs(d.z) < FIUME - 0.2;
       if (d.y < d.s * 0.3 && d.vy < 0) {
         if (fiume && d.acqua) { this.spruzzo(d.x, d.z, 4, 3); d.t = d.vita; }
         else { d.y = d.s * 0.3; d.vy *= -0.38; d.vx *= 0.55; d.vz *= 0.55; d.wx *= 0.5; d.wz *= 0.5; }
       }
       const k = d.t >= d.vita ? 0 : Math.min(1, (d.vita - d.t) * 3);
-      o.position.set(d.x, d.y, d.z); o.rotation.set(d.rx, d.ry, d.rz); o.scale.setScalar(d.s * k); o.updateMatrix(); this.sassi.setMatrixAt(d.i, o.matrix);
+      o.position.set(d.x, d.y, d.z); o.rotation.set(d.rx, d.ry, d.rz); o.scale.setScalar(d.s * k); o.updateMatrix(); (d.asse ? this.assi : this.sassi).setMatrixAt(d.i, o.matrix);
       return d.t < d.vita;
     });
-    this.sassi.instanceMatrix.needsUpdate = true;
+    this.sassi.instanceMatrix.needsUpdate = this.assi.instanceMatrix.needsUpdate = true;
   }
 }

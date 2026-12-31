@@ -1,6 +1,7 @@
 const s = (d: string, v = 24) => `<svg viewBox="0 0 ${v} ${v}" fill="currentColor" aria-hidden="true">${d}</svg>`;
 export const IC = {
-  torre: s('<path d="M4 3h4v3h2.500V3h3v3H16V3h4v7l-2 1.500V18l2 3H4l2-3v-6.500L4 10z" stroke="#221633" stroke-width="1.6" stroke-linejoin="round"/>'),
+  nave: s('<path d="M1.500 14.500h21c-.4 3.800-2.600 6.700-5.500 7H7c-3-.3-5.100-3.200-5.500-7z" stroke="#221633" stroke-width="1.600" stroke-linejoin="round"/><path d="M11 1.500h2V14h-2z"/><path d="M13.700 3c4.300 1.200 6.800 4.500 6.600 9.500h-6.600zM10.300 4.500C6.600 5.600 4 8.300 3.700 12.500h6.600z" stroke="#221633" stroke-width="1.200" stroke-linejoin="round"/>'),
+  mappa: s('<path d="M8.500 3L2 5.500v15.500l6.500-2.500 7 2.500 6.500-2.500V3l-6.500 2.500zM9.500 5.300l5 1.800v11.600l-5-1.800z" fill-rule="evenodd"/>'),
   moneta: s('<circle cx="12" cy="12" r="10" fill="#d98a16" stroke="#221633" stroke-width="1.6"/><circle cx="12" cy="11.2" r="8" fill="#ffc23c"/><path d="M8 13.8l-.7-5 2.7 2L12 7.600l2 3.200 2.700-2-.7 5z" fill="#d98a16"/>'),
   goccia: s('<path d="M12 1.500C16 7 21 10.500 21 15.500a9 7.800 0 0 1-18 0C3 10.500 8 7 12 1.500z" fill="#a944f5" stroke="#221633" stroke-width="2"/>'),
   pausa: s('<rect x="5" y="4" width="5" height="16" rx="1.500"/><rect x="14" y="4" width="5" height="16" rx="1.500"/>'),
