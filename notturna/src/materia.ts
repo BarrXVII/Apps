@@ -1,9 +1,9 @@
 /** I materiali, scritti a mano. La luce della città non sono lampade vere: è una mappa vista dall'alto (chi illumina dove), letta da strada, muri e auto. */
-import * as T from 'three';
+import * as T from 'three'; import { seme } from './meteo';
 export const MAX_AUTO = 6;
 /** Valori in comune: ogni materiale vede gli stessi oggetti. */
 export const U = {
-  uT: { value: 0 }, uLuci: { value: null as T.Texture | null }, uAlone: { value: null as T.Texture | null }, uArea: { value: new T.Vector4() }, uNebbia: { value: new T.Color(0.0085, 0.0135, 0.026) }, uFitta: { value: 0.0052 }, uLampo: { value: 0 },
+  uGrana: { value: (() => { const a = new Uint8Array(65536); for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) a[j * 256 + i] = Math.round(seme(i, j) * 255); const t = new T.DataTexture(a, 256, 256, T.RedFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t; })() }, uT: { value: 0 }, uLuci: { value: null as T.Texture | null }, uAlone: { value: null as T.Texture | null }, uArea: { value: new T.Vector4() }, uNebbia: { value: new T.Color(0.0085, 0.0135, 0.026) }, uFitta: { value: 0.0052 }, uLampo: { value: 0 },
   uAuto: { value: Array.from({ length: MAX_AUTO }, () => new T.Vector4(0, 0, 0, 1)) }, uAutoK: { value: Array.from({ length: MAX_AUTO }, () => new T.Vector4()) }, // x: fari, y: stop, z: turbo, w: presente
   uSpecchio: { value: null as T.Texture | null }, uSpecchioM: { value: new T.Matrix4() }, uCubo: { value: null as T.CubeTexture | null }, uSchermo: { value: new T.Vector2(1, 1) }, uFine: { value: 1 }, uCopia: { value: 0 }, uPioggia: { value: 1 },
   /** Il temporale: forza, vento, dove la nebbia ristagna (x, z, 1/raggio², quanta), dove è caduto il fulmine. */ uForte: { value: 0.5 }, uVento: { value: new T.Vector2(1.6, 0.8) }, uBanchi: { value: [] as T.Vector4[] }, uFulmine: { value: new T.Vector2() },
@@ -21,10 +21,10 @@ vec3 posa(vec3 p, float b){ return p + vec3(0, b * uVerso, 0); }
 `;
 export const COMUNE = /* glsl */ `
 precision highp float; precision highp sampler2D; precision highp samplerCube;
-${RILIEVO}uniform float uT, uFitta, uLampo, uFine, uCopia, uPioggia, uForte; uniform vec2 uVento; uniform vec4 uBanchi[3]; uniform sampler2D uLuci, uAlone; uniform vec4 uArea; uniform vec3 uNebbia; uniform vec4 uAuto[${MAX_AUTO}]; uniform vec4 uAutoK[${MAX_AUTO}]; uniform samplerCube uCubo;
+${RILIEVO}uniform float uT, uFitta, uLampo, uFine, uCopia, uPioggia, uForte; uniform vec2 uVento; uniform vec4 uBanchi[3]; uniform sampler2D uLuci, uAlone; uniform vec4 uArea; uniform vec3 uNebbia; uniform vec4 uAuto[${MAX_AUTO}]; uniform vec4 uAutoK[${MAX_AUTO}]; uniform samplerCube uCubo; uniform highp sampler2D uGrana;
 float caso(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 caso2(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
-float grana(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(caso(i), caso(i + vec2(1, 0)), f.x), mix(caso(i + vec2(0, 1)), caso(i + vec2(1, 1)), f.x), f.y); }
+float grana(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uGrana, (i + f + .5) / 256., 0.).r; }
 vec2 mappa(vec2 p){ return (p - uArea.xy) * uArea.zw; }
 vec3 luce(vec2 p){ return texture(uLuci, mappa(p)).rgb; }
 vec3 alone(vec2 p){ return texture(uAlone, mappa(p)).rgb; }
@@ -35,7 +35,7 @@ vec3 aria(vec3 c, vec3 p){ vec3 v = p - uVista; float l = length(v), banco = gra
 float coperto(vec2 a, vec2 b, int salta){ float o = 1.; for (int j = 0; j < ${MAX_AUTO}; j++) { if (j == salta || uAutoK[j].w < .5) continue; vec4 k = uAuto[j]; vec2 m = b - a; float t = clamp(dot(k.xy - a, m) / dot(m, m), 0., 1.); vec2 r = a + m * t - k.xy; if (dot(r, r) > 9.) continue; vec2 la = vec2(k.w, -k.z), A = vec2(dot(a - k.xy, la), dot(a - k.xy, k.zw)), B = vec2(dot(b - k.xy, la), dot(b - k.xy, k.zw)), D = B - A; D += vec2(1e-4); float s = .12 + .2 * t; vec2 t1 = (-vec2(.86, 2.1) - A) / D, t2 = (vec2(.86, 2.1) - A) / D, lo = min(t1, t2), hi = max(t1, t2); float e = max(max(lo.x, lo.y), 0.), u = min(min(hi.x, hi.y), 1.); o *= 1. - smoothstep(0., s * 3. / length(D), u - e) * .93; } return o; }
 /** Fari davanti e stop dietro, per ogni auto. h: quanto è alto il punto. */
 vec3 fari(vec3 p, vec3 n, float muro){ vec3 o = vec3(0);
-  for (int i = 0; i < ${MAX_AUTO}; i++) { vec4 a = uAuto[i], k = uAutoK[i]; if (k.w < .5) continue; vec2 r = p.xz - a.xy; float q = dot(r, r); if (q > 4600.) continue; float av = dot(r, a.zw), la = abs(r.x * a.w - r.y * a.z), d = av - 2.1;
+  for (int i = 0; i < ${MAX_AUTO}; i++) { vec4 a = uAuto[i], k = uAutoK[i]; if (k.w < .5) continue; vec2 r = p.xz - a.xy; float q = dot(r, r); if (q > 4600.) continue; float av = dot(r, a.zw), la = abs(r.x * a.w - r.y * a.z), d = av - 2.1; if (av < -32. || la > 3.3 + max(d * .9, -av * 1.5)) continue; // fuori dai coni non arriva niente
     if (d > 0.) { float w = 1.1 + d * .3, h = p.y / (.75 + d * .085), g = exp(-la * la / (w * w)) * exp(-h * h) * smoothstep(.2, 3.5, d) / (1. + d * d * .0045); float inc = mix(1., clamp(-dot(n.xz, a.zw), 0., 1.), muro); float lu = g * k.x * inc; if (lu > .012 && uFine > .5 && d > 3.) lu *= coperto(a.xy + a.zw * 2.2, p.xz, i); o += vec3(1., .95, .84) * lu * mix(1., 1.4, muro); }
     float b = -av - 1.9; if (b > -.6) { float w = 1. + max(b, 0.) * .5; o += vec3(1., .035, .015) * (k.y * 1.1 + .16) * exp(-la * la / (w * w)) * exp(-p.y * .7) * smoothstep(-.6, .3, b) / (1. + b * b * .28); }
     if (k.z > .01) { float b2 = -av - 2.; if (b2 > -.5) o += vec3(.12, .42, 1.25) * k.z * 1.5 * smoothstep(-.5, .8, b2) * exp(-la * la * .28) * exp(-p.y * .7) / (1. + b2 * b2 * .16); } }
@@ -70,19 +70,20 @@ void main(){
     alb = mix(alb, vec3(.62, .62, .58), clamp(riga, 0., 1.) * usura * .85); alb *= .5;
   } else if (vTipo < 1.5) { vec2 uv = p * .42; alb = texture(uG, uv).rgb * .75; vec3 t = texture(uGN, uv).rgb; nt = vec3(t.xy * 2. - 1., 0); ruv = t.b; acqua = smoothstep(.56, .72, zone) * .8; }
   else if (vTipo > 2.5) { // fuori dalla strada: selciato fra le case, erba e terra nei campi
-    float g = grana(p * .9) * .5 + grana(p * 3.7) * .3 + grana(p * 11.) * .2, cit = smoothstep(.42, .58, d + (zone - .5) * .5 + (g - .5) * .25); vec3 t = texture(uAN, p * .3).rgb; vec3 erba = mix(vec3(.028, .042, .012), vec3(.075, .058, .034), smoothstep(.42, .62, zone + (g - .5) * .3)) * (.45 + 1.1 * g); alb = mix(erba, texture(uA, p * .3).rgb * .5, cit); nt = vec3(mix(vec2(g - .5, grana(p * 7.) - .5) * 1.4, t.xy * 2. - 1., cit), 0); ruv = mix(1., t.b, cit); acqua = smoothstep(.55, .7, zone) * mix(.35, .9, cit); asc = 1. - cit * .9; }
+    float g = grana(p * .9) * .5 + grana(p * 3.7) * .3 + (dist < 60. ? grana(p * 11.) * .2 : .1), cit = smoothstep(.42, .58, d + (zone - .5) * .5 + (g - .5) * .25); vec3 t = texture(uAN, p * .3).rgb; vec3 erba = mix(vec3(.028, .042, .012), vec3(.075, .058, .034), smoothstep(.42, .62, zone + (g - .5) * .3)) * (.45 + 1.1 * g); alb = mix(erba, texture(uA, p * .3).rgb * .5, cit); nt = vec3(mix(vec2(g - .5, zone - .5) * 1.4, t.xy * 2. - 1., cit), 0); ruv = mix(1., t.b, cit); acqua = smoothstep(.55, .7, zone) * mix(.35, .9, cit); asc = 1. - cit * .9; }
   else { alb = vec3(.004, .008, .012); float w = uT * .55; vec2 g = vec2(0); for (int i = 0; i < 4; i++) { float f = float(i), k = .35 * pow(1.9, f); vec2 dir = vec2(cos(f * 2.1 + .4), sin(f * 2.1 + .4)); g += dir * cos(dot(p, dir) * k + w * sqrt(k) * 2.4 + grana(p * k * .4) * 5.) * .1; } nt = vec3(g * 1.4 * smoothstep(400., 30., dist), 0); ruv = .25; acqua = .75; }
   acqua *= 1. - asc * .85; float bagnato = mix(1., .42, asc);
   vec2 n2 = nt.xy * mix(.55, .03, acqua) * (vTipo > 1.5 && vTipo < 2.5 ? 6. : 1.);
   if (vicino > .01 && asc < .5 && uPioggia > .1) n2 += (cerchi(p, 2.9) + (uForte > .55 && dist < 22. ? cerchi(p + 5.3, 4.3) * (uForte - .55) * 1.8 : vec2(0))) * (.02 + .06 * acqua) * (.6 + .7 * uForte) * vicino * uPioggia;
   vec3 N = normalize(vec3(n2.x, 1., n2.y)); float nv = max(dot(vec3(0, 1, 0), V), 0.), fr = .022 + .978 * pow(1. - nv, 5.); alb *= mix(1., .5, bagnato * (.5 + .5 * acqua));
-  vec3 E = luce(p), ff = fari(vP, N, 0.); float ombra = 1.; const vec3 LU = vec3(.3, .6, .1); vec2 gr = vec2(dot(luce(p + vec2(1.6, 0)) - luce(p - vec2(1.6, 0)), LU), dot(luce(p + vec2(0, 1.6)) - luce(p - vec2(0, 1.6)), LU)); vec2 spinta = -gr / (dot(E, LU) + .06) * 1.5; float sl = length(spinta); spinta *= min(1., 1.1 / (sl + .001));
-  for (int i = 0; i < ${MAX_AUTO}; i++) { if (uAutoK[i].w < .5) continue; vec2 r0 = p - uAuto[i].xy; if (dot(r0, r0) > 40.) continue; vec2 r = r0 - spinta * .6; vec2 q = vec2(abs(r.x * uAuto[i].w - r.y * uAuto[i].z), abs(dot(r, uAuto[i].zw))) - vec2(.72, 1.85); float l = length(max(q, 0.)) + min(max(q.x, q.y), 0.); ombra *= mix(.22, 1., smoothstep(-.35, .55, l)); q = vec2(abs(r0.x * uAuto[i].w - r0.y * uAuto[i].z), abs(dot(r0, uAuto[i].zw))) - vec2(.7, 1.8); l = length(max(q, 0.)) + min(max(q.x, q.y), 0.); ombra *= mix(.25, 1., smoothstep(-.4, .35, l)); }
+  vec3 E = luce(p), ff = dist < 130. ? fari(vP, N, 0.) : vec3(0); float ombra = 1.; bool sotto = false; for (int i = 0; i < ${MAX_AUTO}; i++) { vec2 r = p - uAuto[i].xy; if (uAutoK[i].w > .5 && dot(r, r) < 40.) sotto = true; }
+  if (sotto) { const vec3 LU = vec3(.3, .6, .1); vec2 gr = vec2(dot(luce(p + vec2(1.6, 0)) - luce(p - vec2(1.6, 0)), LU), dot(luce(p + vec2(0, 1.6)) - luce(p - vec2(0, 1.6)), LU)); vec2 spinta = -gr / (dot(E, LU) + .06) * 1.5; float sl = length(spinta); spinta *= min(1., 1.1 / (sl + .001));
+  for (int i = 0; i < ${MAX_AUTO}; i++) { if (uAutoK[i].w < .5) continue; vec2 r0 = p - uAuto[i].xy; if (dot(r0, r0) > 40.) continue; vec2 r = r0 - spinta * .6; vec2 q = vec2(abs(r.x * uAuto[i].w - r.y * uAuto[i].z), abs(dot(r, uAuto[i].zw))) - vec2(.72, 1.85); float l = length(max(q, 0.)) + min(max(q.x, q.y), 0.); ombra *= mix(.22, 1., smoothstep(-.35, .55, l)); q = vec2(abs(r0.x * uAuto[i].w - r0.y * uAuto[i].z), abs(dot(r0, uAuto[i].zw))) - vec2(.7, 1.8); l = length(max(q, 0.)) + min(max(q.x, q.y), 0.); ombra *= mix(.25, 1., smoothstep(-.4, .35, l)); } }
   vec3 c = alb * (E * ombra * 1.25 + ff * 5.5 + vec3(.012, .015, .024) + uLampo * vec3(.25, .3, .42) * (1. - asc));
   float ro = mix(mix(.34, .24, bagnato) + ruv * .12, .035, acqua); vec3 riflesso;
-  if (uCopia > .5) riflesso = alone(p) * .5; // nel cubo riflesso delle auto basta un'idea
+  if (uCopia > .5 || (vTipo > 2.5 && (asc > .5 || dist > 60.))) riflesso = alone(p) * .5; // nel cubo riflesso delle auto e nell'erba basta un'idea
   else { vec2 uv = vS.xy / vS.w, st = n2 * vec2(.32, .5) * clamp(9. / dist, .1, 1.3); float lung = ro * clamp(.62 - dist * .0022, .1, .62), lod = log2(1. + ro * 26.); riflesso = vec3(0); float tot = 0., j = caso(gl_FragCoord.xy) - .5;
-    for (int i = -3; i <= 3; i++) { float k = (float(i) + j) / 3., w = exp(-k * k * 1.6); vec3 r = textureLod(uSpecchio, uv + st + vec2(0, k * lung), lod).rgb; riflesso += min(r, vec3(14.)) * w; tot += w; } riflesso /= tot; }
+    int giri = dist > 45. || asc > .5 || uFine < .5 ? 2 : 3; for (int i = -giri; i <= giri; i++) { float k = (float(i) + j) / float(giri), w = exp(-k * k * 1.6); vec3 r = textureLod(uSpecchio, uv + st + vec2(0, k * lung), lod).rgb; riflesso += min(r, vec3(14.)) * w; tot += w; } riflesso /= tot; }
   float forza = mix(mix(.3, .75, bagnato) * (1. - ruv * .3), 1., acqua); c = c * (1. - fr * forza) + riflesso * clamp(fr * 1.5 + .115 * bagnato + .03 * acqua, 0., 1.) * forza * mix(.75, 1., ombra);
   // luccichio dei fari sull'asfalto davanti
   fuori = vec4(aria(c, vP), 1.);
