@@ -1,0 +1,542 @@
+// Fa vedere la partita: legge lo stato e gli eventi della simulazione, non li cambia mai.
+import * as THREE from 'three';
+import { Arena } from './arena';
+import { CARTE, type IdCarta, type IdEroe, type IdFigura } from './carte';
+import { Effetti, type Grano } from './effetti';
+import { BOCCA, GUARDIA, SQUADRA, modello, monta, speciale, type Modello, type Osso } from './figure';
+import { materiale } from './tessuti';
+import { PASSI, arrivo, curvaColpo, dolce, entra, esci, posa, posaArrivo, stringi } from './pose';
+import { FIUME, MX, MZ, PONTI, type Corpo, type Evento, type Falco, type Lato, type Partita } from './sim';
+import type { Suoni } from './suono';
+
+const SCALA: Partial<Record<IdFigura, number>> = { scudiero: 1.12, arcieri: 1.0, golem: 1.14, fungacci: 0.9, cinghiale: 1.05, strega: 1.05, corvi: 1.1, bombardiere: 1.18, balestra: 1.05, fungaia: 1, bruna: 1.18, vesper: 1.12 };
+const ALTO: Partial<Record<IdFigura, number>> = { golem: 2.9, corvi: 3.0, fungacci: 1.5, fungaia: 2.6, balestra: 2.5, strega: 2.75, cinghiale: 1.9, bombardiere: 1.95, bruna: 2.55, vesper: 2.45, scudiero: 2.35 };
+/** di che cosa è fatto, per scegliere i pezzi che saltano via */
+const LEGNO = new Set<IdFigura>(['coffa', 'zattera', 'polena', 'galeone', 'balestra']);
+const CARTONE = '#8fd8e2';
+const mischia = (a: number, b: number, k: number) => a + (b - a) * k;
+
+interface Attore {
+  id: number; c: Corpo; m: Modello; guardia?: Modello; s: number; yaw: number; fase: number; t: number;
+  gesto: number; lungo: number; botta: number; schiaccia: number; muore: number; nato: number; veloce: boolean; suprema: number; atterrato: boolean; serie: number;
+  /** spinta ricevuta: sposta e inclina, poi torna */ sx: number; sz: number; vx: number; vz: number; va: number; passo: number;
+  /** danni della nave: quando si è rotto ogni pezzo */ rotto: number[]; rinculo: number;
+}
+
+/** barre della vita: un disegno solo per tutte */
+class Barre {
+  mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private p: THREE.InstancedBufferAttribute; private d: THREE.InstancedBufferAttribute; n = 0;
+  constructor() {
+    const q = new THREE.PlaneGeometry(1, 1); this.g.index = q.index; this.g.setAttribute('position', q.attributes.position); this.g.setAttribute('uv', q.attributes.uv);
+    this.p = new THREE.InstancedBufferAttribute(new Float32Array(90 * 3), 3); this.d = new THREE.InstancedBufferAttribute(new Float32Array(90 * 4), 4);
+    this.g.setAttribute('iP', this.p); this.g.setAttribute('iD', this.d);
+    this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: 'attribute vec3 iP; attribute vec4 iD; varying vec2 u; varying vec4 d; void main(){ u=uv; d=iD; vec4 v=viewMatrix*vec4(iP,1.0); v.xy+=position.xy*vec2(iD.y,iD.w); gl_Position=projectionMatrix*v; }',
+      fragmentShader: 'varying vec2 u; varying vec4 d; void main(){ vec2 s=vec2(d.y,d.w), q=(u-0.5)*s, b=abs(q)-s*0.5+0.1; float r=length(max(b,0.0))-0.1; if(r>0.0) discard; vec3 c=vec3(0.133,0.086,0.2); if(r<-0.055){ vec3 f=d.z<0.5?vec3(0.24,0.86,0.92):d.z<1.5?vec3(1.0,0.4,0.28):vec3(1.0,0.78,0.24); float x=(u.x*s.x-0.055)/(s.x-0.11); c=x<d.x?f*(u.y>0.55?1.15:0.86):vec3(0.24,0.17,0.32);} gl_FragColor=vec4(c,1.0); }' }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 9;
+  }
+  metti(x: number, y: number, z: number, v: number, w: number, col: number, h = 0.27) { const i = this.n++; if (i >= 90) return; this.p.setXYZ(i, x, y, z); this.d.setXYZW(i, v, w, col, h); }
+  chiudi() { this.g.instanceCount = Math.min(90, this.n); this.p.needsUpdate = this.d.needsUpdate = true; this.n = 0; }
+}
+
+export class Vista {
+  r: THREE.WebGLRenderer; scena = new THREE.Scene(); cam = new THREE.PerspectiveCamera(24, 1, 1, 220);
+  arena = new Arena(); fx = new Effetti(); private barre = new Barre();
+  private attori = new Map<number, Attore>(); private morti: Attore[] = [];
+  private sole = new THREE.DirectionalLight('#fff0cf', 2.7); private cielo = new THREE.HemisphereLight('#dcecff', '#94809c', 1.55);
+  private frecce: THREE.InstancedMesh[] = []; private bombe: THREE.InstancedMesh;
+  private falchi = new Map<Falco, Modello>(); private martelli: { m: Modello; t: number; x: number; z: number; giu: boolean; lato: Lato }[] = [];
+  private meteore: { m: Modello; t: number; tra: number; x: number; z: number; id: IdCarta; r: number; lato: Lato }[] = [];
+  private rovine: THREE.Object3D[] = [];
+  private fant?: { id: IdCarta; m: Modello[] };
+  t = 0; private cosmo = 0; private cosmoT = 0; private bn = 0; private ferma = 0; private lenta = 0; private zoom = 0; private zx = 0; private zz = 0;
+  /** dove guarda la telecamera, quanto è vicina, e dove sta andando */
+  fuoco = { x: 0, z: 15.5 }; ingr = 1; private vel = { x: 0, z: 0 }; private meta?: { x: number; z: number; g: number }; private tenuto = false; private incl = 0.95; private ppu = 20; largo = 17; private numeriCb?: (id: number, danno: number, lato: Lato, grosso: boolean) => void;
+  private affondi: { m: Modello; c: Corpo; t: number; dura: number; s: number; ry: number; fatto: number }[] = [];
+  private base = new THREE.Vector3(); private guarda = new THREE.Vector3(); casa?: { id: IdEroe; m: Modello; s: number };
+  margini = { su: 60, giu: 180 }; scosse = true; W = 1; H = 1;
+  p?: Partita;
+
+  constructor(public tela: HTMLCanvasElement, private suoni: Suoni, private bassa = false) {
+    this.r = new THREE.WebGLRenderer({ canvas: tela, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    this.r.toneMapping = THREE.NoToneMapping;
+    this.qualita(bassa);
+    this.scena.background = new THREE.Color(CARTONE); this.scena.fog = new THREE.Fog(CARTONE, 70, 130);
+    this.sole.position.set(-13, 29, 13); this.sole.castShadow = true; this.sole.shadow.mapSize.set(2048, 2048); this.sole.shadow.normalBias = 0.05; this.sole.shadow.bias = -0.0005;
+    Object.assign(this.sole.shadow.camera, { left: -15, right: 15, top: 27, bottom: -27, near: 1, far: 80 });
+    this.scena.add(this.sole, this.sole.target, this.cielo, this.arena.gruppo, this.fx.gruppo, this.barre.mesh);
+    for (const l of [0, 1] as Lato[]) { const { g } = speciale('freccia', l); const { m } = materiale(), im = new THREE.InstancedMesh(g, m, 60); im.frustumCulled = false; this.frecce.push(im); this.scena.add(im); }
+    this.bombe = new THREE.InstancedMesh(speciale('bomba', 0).g, materiale().m, 24); this.bombe.frustumCulled = false; this.scena.add(this.bombe);
+  }
+  qualita(bassa: boolean) { this.bassa = bassa; this.r.shadowMap.enabled = !bassa; this.r.shadowMap.type = THREE.PCFShadowMap; this.fx.quanti = bassa ? 0.55 : 1; this.scena.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m)) m.needsUpdate = true; }); if (this.W > 1) this.misura(this.W, this.H); }
+
+  misura(W: number, H: number) {
+    this.W = W; this.H = H;
+    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.bassa ? 1.25 : 2)); this.r.setSize(W, H, false);
+    this.inquadra();
+  }
+  /** quanto campo si vede: la larghezza comoda sul telefono, di più se lo schermo è largo */
+  inquadra() {
+    const { W, H, cam } = this; cam.aspect = W / H; cam.clearViewOffset();
+    if (this.casa) {
+      const st = W / H; cam.fov = st < 0.8 ? 38 : 28; this.base.set(-4.4, 2.5, 38.2); this.guarda.set(-2.3, st < 0.8 ? 1.0 : 0.9, 24);
+      cam.updateProjectionMatrix(); cam.position.copy(this.base); cam.lookAt(this.guarda); this.scena.fog = new THREE.Fog(CARTONE, 40, 90); return;
+    }
+    const alt = H - this.margini.su - this.margini.giu; cam.fov = 24; cam.updateProjectionMatrix();
+    this.ppu = Math.max(alt / 34, Math.min(W / this.largo, alt / 20)); this.fx.incl = Math.cos(this.incl);
+    cam.setViewOffset(W, H, 0, H / 2 - (this.margini.su + alt / 2), W, H); this.ingr = Math.max(this.minimo(), Math.min(1.5, this.ingr)); this.punta();
+  }
+  private get alt() { return this.H - this.margini.su - this.margini.giu; }
+  /** ingrandimento a cui entra tutta la mappa */
+  minimo() { return Math.min(1, this.alt / (this.ppu * 47 * Math.sin(this.incl)), this.W / (this.ppu * 21)); }
+  private limiti() { const p = this.ppu * this.ingr, hx = this.W / p / 2, hz = this.alt / (p * Math.sin(this.incl)) / 2; return { x: Math.max(0, MX + 0.6 - hx), z: Math.max(0, MZ + 1.2 - hz), hx, hz }; }
+  private punta() {
+    const l = this.limiti(); this.fuoco.x = stringi(this.fuoco.x, -l.x, l.x); this.fuoco.z = stringi(this.fuoco.z, -l.z, l.z);
+    const D = this.H / 2 / (Math.tan((12 * Math.PI) / 180) * this.ppu * this.ingr); this.guarda.set(this.fuoco.x, 0, this.fuoco.z); this.base.set(this.fuoco.x, Math.sin(this.incl) * D, this.fuoco.z + Math.cos(this.incl) * D);
+    const f = this.scena.fog as THREE.Fog; if (f) { f.near = D + 26; f.far = D + 80; }
+  }
+  /** il dito trascina il campo */
+  prendi() { this.tenuto = true; this.meta = undefined; this.vel.x = this.vel.z = 0; }
+  sposta(px: number, py: number, dt = 0.016) { const p = this.ppu * this.ingr, x = -px / p, z = -py / (p * Math.sin(this.incl)); this.fuoco.x += x; this.fuoco.z += z; this.meta = undefined; const k = 0.35, d = Math.max(0.008, dt); this.vel.x += (x / d - this.vel.x) * k; this.vel.z += (z / d - this.vel.z) * k; }
+  molla() { this.tenuto = false; }
+  zooma(k: number) { this.meta = undefined; this.ingr = stringi(this.ingr * k, this.minimo(), 1.5); }
+  vai(x: number, z: number, g = Math.max(this.ingr, 1)) { this.meta = { x, z, g }; this.vel.x = this.vel.z = 0; }
+  /** tutta la mappa, e di nuovo da vicino */
+  tutta() { const m = this.minimo(); if ((this.meta?.g ?? this.ingr) > m + 0.05) this.vai(0, 0, m); else this.vai(0, 15.5, 1); }
+  get lontana() { return (this.meta?.g ?? this.ingr) < Math.min(0.97, this.minimo() + 0.06); }
+  /** si vede? m = margine in metri */
+  inVista(x: number, z: number, m = 0) { const l = this.limiti(); return Math.abs(x - this.fuoco.x) < l.hx + m && Math.abs(z - this.fuoco.z) < l.hz + m; }
+  numeri(f: NonNullable<Vista['numeriCb']>) { this.numeriCb = f; }
+  private telecamera(dt: number) {
+    if (this.casa) return;
+    if (this.meta) { const m = this.meta, k = 1 - Math.exp(-dt * 6.5), l = this.limiti(); this.ingr += (m.g - this.ingr) * k; const tx = stringi(m.x, -l.x, l.x), tz = stringi(m.z, -l.z, l.z); this.fuoco.x += (tx - this.fuoco.x) * k; this.fuoco.z += (tz - this.fuoco.z) * k; if (Math.abs(tx - this.fuoco.x) + Math.abs(tz - this.fuoco.z) + Math.abs(m.g - this.ingr) * 9 < 0.04) this.meta = undefined; }
+    else if (!this.tenuto) { this.fuoco.x += this.vel.x * dt; this.fuoco.z += this.vel.z * dt; const f = Math.exp(-dt * 5.5); this.vel.x *= f; this.vel.z *= f; } else { const f = Math.exp(-dt * 9); this.vel.x *= f; this.vel.z *= f; }
+    this.punta();
+  }
+  aTerra(px: number, py: number) {
+    const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((px / this.W) * 2 - 1, 1 - (py / this.H) * 2), this.cam);
+    const v = new THREE.Vector3(); return r.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v) ? { x: v.x, z: v.z } : undefined;
+  }
+  suSchermo(x: number, y: number, z: number) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x + 1) * this.W / 2, y: (1 - v.y) * this.H / 2 }; }
+
+  /** disegni delle carte: gli stessi personaggi, fotografati da vicino */
+  ritratti(lista: IdFigura[]): Record<string, string> {
+    const out: Record<string, string> = {}, s = new THREE.Scene(), W = 300, H = 340, cam = new THREE.PerspectiveCamera(22, W / H, 0.1, 50), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const l = new THREE.DirectionalLight('#fff0cf', 2.8); l.position.set(-3, 5, 5); s.add(l, new THREE.HemisphereLight('#e4efff', '#8a739c', 1.7));
+    const vp = this.r.getPixelRatio(), ombre = this.r.shadowMap.enabled; this.r.shadowMap.enabled = false; this.r.setPixelRatio(1); this.r.setSize(W, H, false); this.r.setClearColor(0, 0);
+    const Q: Partial<Record<IdFigura, [number, number, number, number]>> = { scudiero: [1.42, 4.5, 0.4, 0.04], arcieri: [1.48, 4.1, 0.5, 0.02], golem: [1.55, 7.2, 0.45, 0.12], fungacci: [0.82, 4.4, 0.4, 0.05], cinghiale: [0.95, 5.6, 0.75, 0.2], corvi: [0.8, 5.4, 0.55, 0.15], balestra: [1.25, 7.4, 0.6, 0.35], fungaia: [1.2, 7.8, 0.3, 0.15], meteora: [0, 5.2, 0.4, 0.2], gelo: [0, 5.2, 0.2, 0.2], strega: [1.72, 4.9, 0.35, -0.02], bruna: [1.62, 4.9, 0.35, 0.03], vesper: [1.72, 4.6, 0.4, 0.02], bombardiere: [1.12, 4.4, 0.3, 0.05] };
+    for (const id of lista) {
+      const m = modello(id, 0, 1), [y, d, ry, pit] = Q[id] ?? [1.35, 5.1, 0.45, 0.05]; m.radice.rotation.y = ry; this.posaRitratto(id, m); s.add(m.radice);
+      cam.position.set(0, y + Math.sin(pit) * d, Math.cos(pit) * d); cam.lookAt(0, y, 0); this.r.render(s, cam);
+      const g = c.getContext('2d')!; g.clearRect(0, 0, W, H); g.drawImage(this.r.domElement, 0, 0); out[id] = c.toDataURL('image/webp', 0.9); m.butta();
+    }
+    this.r.shadowMap.enabled = ombre; this.r.setPixelRatio(vp);
+    return out;
+  }
+  private posaRitratto(id: IdFigura, m: Modello) {
+    const [t, fase, va, colpo] = ({ arcieri: [0.4, 0, 0, -0.95], vesper: [0.4, 0, 0, -0.95], scudiero: [1.4, 0, 0, 0], strega: [2.1, 0, 0, 0], bruna: [1.0, 0, 0, 0], bombardiere: [0.2, 0, 0, -0.5], golem: [0.5, 0, 0, -0.9], fungacci: [1, 1.6, 1, 0], cinghiale: [1, 2.0, 1, 0], corvi: [0.62, 0, 0, 0] } as Record<string, number[]>)[id] ?? [0, 0, 0, 0];
+    const R = posa(id, m, { t, fase, va, colpo, serie: 0 }); m.radice.position.y = id === 'corvi' ? 0 : R.y;
+    const o = m.ossa; if (id === 'arcieri' || id === 'vesper') o.testa!.rotation.y -= 0.35; if (id === 'cinghiale') { m.radice.rotation.x = -0.12; o.testa!.rotation.y -= 0.35; }
+  }
+
+  // ---------- partita ----------
+
+  nuova(p: Partita) {
+    for (const a of [...this.attori.values(), ...this.morti]) { a.m.butta(); a.guardia?.butta(); }
+    this.attori.clear(); this.morti = []; this.rovine.forEach((o) => o.removeFromParent()); this.rovine = [];
+    for (const m of [...this.falchi.values(), ...this.martelli.map((x) => x.m), ...this.meteore.map((x) => x.m), ...this.affondi.map((x) => x.m)]) m.butta(); this.affondi = [];
+    this.falchi.clear(); this.martelli = []; this.meteore = []; this.cosmoT = this.cosmo = this.bn = this.ferma = this.lenta = this.zoom = 0; this.fx.trauma = 0;
+    this.anteprima(); this.p = p;
+    for (const c of p.corpi) this.entra(c, true);
+  }
+  mostraCasa(id?: IdEroe) {
+    this.casa?.m.butta(); this.casa = undefined;
+    if (id) { const m = modello(id, 0, 1); m.radice.position.set(-2.4, 0, 28.6); m.radice.scale.setScalar(1.15); m.radice.rotation.y = -0.02; this.scena.add(m.radice); this.casa = { id, m, s: 0 }; }
+    for (const a of this.attori.values()) if (a.c.genere === 'eroe') a.m.radice.visible = !id;
+    this.inquadra();
+  }
+
+  private entra(c: Corpo, subito = false) {
+    const m = modello(c.figura, c.lato), s = SCALA[c.figura] ?? 1;
+    m.radice.scale.setScalar(s); this.scena.add(m.radice);
+    const a: Attore = { id: c.id, c, m, s, yaw: Math.atan2(c.dx, c.dz), fase: (c.id % 7) * 0.9, t: c.id * 0.37, gesto: -1, lungo: 1, botta: 0, schiaccia: 0, muore: 0, nato: subito ? 9 : 0, veloce: false, suprema: 0, atterrato: subito, serie: c.id % 2, sx: 0, sz: 0, vx: 0, vz: 0, va: 0, passo: 0, rotto: [], rinculo: 0 };
+    if (c.genere === 'torre') {
+      m.radice.position.set(c.x, 0, c.z); m.radice.rotation.y = a.yaw = c.lato ? 0 : Math.PI; const gd = GUARDIA[c.figura];
+      if (gd) { a.guardia = modello(gd.id, c.lato); a.guardia.radice.scale.setScalar(gd.s); a.guardia.radice.position.set(gd.x, gd.y, gd.z); m.radice.add(a.guardia.radice); }
+    }
+    this.attori.set(c.id, a);
+    return a;
+  }
+
+  eventi(ev: Evento[]) {
+    const fx = this.fx, S = this.suoni;
+    for (const e of ev) switch (e.t) {
+      case 'schiera': { const c = this.p!.corpo(e.id); if (c && !this.attori.has(e.id)) this.entra(c); break; }
+      case 'gesto': { const a = this.attori.get(e.id); if (a) { a.gesto = 0; a.lungo = Math.max(0.12, a.c.c.gesto); a.serie++; if (a.c.figura === 'scudiero' || a.c.figura === 'bruna') this.suoni.suona('fendente', a.c.x); } break; }
+      case 'spara': { const a = this.attori.get(e.id); if (a) this.sparo(a); break; }
+      case 'colpito': {
+        const a = this.attori.get(e.id); if (!a) break;
+        this.botta(a, e.danno, e.dx, e.dz, e.da);
+        if (e.da === 'falco') { fx.colpo(a.c.x, 1.2, a.c.z, '#6fe3ff', 2.2); for (let i = 0; i < 3; i++) fx.metti({ x: a.c.x + fx.tra(-0.6, 0.6), y: 2 + i * 0.5, z: a.c.z, vita: 0.25, attesa: i * 0.05, da: 2, a: 3, alto: 1.8, col: '#ffffff', col2: '#58c8ff', tex: 'fulmine', rot: fx.tra(-0.3, 0.3), luce: true }); fx.scossa(0.16); S.suona('fulmine', a.c.x); }
+        if (e.da === 'fiume') fx.spruzzo(a.c.x, 0, 8, 6);
+        break;
+      }
+      case 'impatto': this.impatto(e); break;
+      case 'magia': this.lanciaMagia(e); break;
+      case 'crepa': { const x = PONTI[e.ponte].x; fx.scossa(0.15); fx.legni(x, 0.4, 0, 6, 3.4, true, 0.45); S.suona('crepa', x); break; }
+      case 'crollo': this.arena.crollo(e.ponte, fx); S.suona('crollo', PONTI[e.ponte].x); break;
+      case 'riparato': S.suona('legno', PONTI[e.ponte].x); break;
+      case 'suprema': this.suprema(e); break;
+      case 'martello': this.martellata(e.x, e.z, e.r); break;
+      case 'falco': S.suona('falco'); fx.scossa(0.5); this.bn = 0.16; break;
+      case 'fine': { const g = this.p!.corpi.find((c) => c.figura === 'galeone' && c.lato === (e.esito > 0 ? 0 : 1)); if (e.esito > 0 && g) { for (let i = 0; i < 3; i++) fx.monete(g.x - 1.5 + i * 1.5, 3, g.z, 12); } break; }
+      case 'torre': case 'sveglia': case 'doppia': case 'supplementari': break;
+      case 'morto': this.morte(e.c); break;
+    }
+  }
+
+  /** chi spara: lampo, fumo e rinculo alla bocca dell'arma */
+  private sparo(a: Attore) {
+    const c = a.c, f = c.figura, fx = this.fx, S = this.suoni, { dx, dz } = c, y = BOCCA[f] ?? 1.5; a.rinculo = 1;
+    switch (f) {
+      case 'coffa': fx.bocca(c.x + dx * 0.9, y, c.z + dz * 0.9, dx, dz, 0.45); S.suona('schiocco', c.x); break;
+      case 'zattera': fx.bocca(c.x + dx * 1.3, y, c.z + dz * 1.3, dx, dz, 1.1); fx.scossa(0.06); S.suona('cannone', c.x); break;
+      case 'galeone': fx.bocca(c.x + Math.sin(a.serie * 2.1) * 1.5 + dx * 0.5, y, c.z + dz * 1.3, dx, dz, 0.9); fx.scossa(0.05); S.suona('cannone', c.x); break;
+      case 'polena': for (let i = 0; i < 7; i++) fx.metti({ x: c.x + dx * 0.7, y, z: c.z + dz * 0.7, vx: dx * fx.tra(2, 6) + fx.tra(-1, 1), vy: fx.tra(0, 1.8), vz: dz * fx.tra(2, 6) + fx.tra(-1, 1), g: 7, vita: fx.tra(0.25, 0.5), da: 0.35, a: 0.12, col: '#ffffff', col2: '#7fdcf2', tex: 'goccia', lungo: true }); S.suona('getto', c.x); break;
+      case 'strega': S.suona('fuoco', c.x); break;
+      case 'bombardiere': S.suona('lancio', c.x); break;
+      case 'balestra': fx.polvere(c.x, c.z, 2, 0.35); S.suona('freccia', c.x); break;
+      default: S.suona('freccia', c.x);
+    }
+  }
+  /** chi prende un colpo si sposta, si inclina dalla parte giusta e perde pezzi di quello che è */
+  private botta(a: Attore, danno: number, dx: number, dz: number, da: string) {
+    const c = a.c, fx = this.fx, f = c.figura, torre = c.genere === 'torre', peso = Math.sqrt(c.c.massa || 6), v = Math.min(1, 0.25 + danno / 140), x = c.x - dx * Math.min(1.5, c.c.raggio), z = c.z - dz * Math.min(1.5, c.c.raggio);
+    a.botta = Math.max(a.botta, torre ? 0.55 : 1); a.schiaccia = Math.min(1, a.schiaccia + 0.25 + v * 0.35);
+    const k = (torre ? 0.9 : c.genere === 'edificio' ? 1.3 : 7 / peso) * v; a.vx = stringi(a.vx + dx * k, -7, 7); a.vz = stringi(a.vz + dz * k, -7, 7);
+    if (this.inVista(c.x, c.z, 2)) {
+      if (LEGNO.has(f)) fx.legni(x, 0.9, z, danno > 70 ? 3 : 1, 3, false, 0.38); else if (f === 'golem') fx.pietre(x, 1.2, z, danno > 70 ? 3 : 1, ['#8b8fa3', '#a5a8ba'], 2.8, 0.2);
+      else if (f === 'fungacci' || f === 'fungaia') fx.spore(x, 0.9, z, 3, '#ffd98a'); else if (f === 'corvi') fx.piume(x, 1.9, z, 1, '#5d5890', 2); else if (f === 'scudiero') fx.scintille(x, 1.1, z, 2, '#ffffff', '#ffd36a', 4, 0.32);
+    }
+    this.numeriCb?.(a.id, danno, c.lato, danno > 150 || da === 'martello' || da === 'falco' || da === 'meteora');
+  }
+
+  private impatto(e: Extract<Evento, { t: 'impatto' }>) {
+    const fx = this.fx, S = this.suoni, q = SQUADRA[e.lato];
+    switch (e.da) {
+      case 'meteora': fx.scoppio(e.x, e.z, e.r, 2); fx.scossa(0.75); this.ferma = Math.max(this.ferma, 0.07); fx.metti({ x: e.x, y: 0.055, z: e.z, vita: 4, da: e.r * 1.4, a: e.r * 1.9, col: '#ff9a3a', col2: '#3a1a22', tex: 'crepa', terra: true, rot: fx.r() * 6 }); fx.pietre(e.x, 0.5, e.z, 18, ['#5a3340', '#7a4148', '#ff8a1e'], 7, 0.42); S.suona('botto', e.x); break;
+      case 'gelo': fx.gelata(e.x, e.z, e.r); fx.scossa(0.2); S.suona('gelo', e.x); break;
+      case 'strega': fx.scoppio(e.x, e.z, e.r * 0.72, 0.7); fx.scossa(0.08); S.suona('vampa', e.x); break;
+      case 'zattera': case 'bombardiere': fx.scoppio(e.x, e.z, e.r * 0.85, 1); fx.pietre(e.x, 0.3, e.z, 5, ['#d9b77a', '#b39a74'], 4, 0.2); fx.scossa(0.16); S.suona('scoppio', e.x); break;
+      case 'galeone': fx.colpo(e.x, 0.7, e.z, '#ffb347', 1.4); fx.polvere(e.x, e.z, 5, 0.6); fx.pietre(e.x, 0.3, e.z, 3, ['#d9b77a', '#b39a74'], 3.5, 0.16); S.suona('masso', e.x); break;
+      case 'polena': fx.zampillo(e.x, e.z, 0.8); S.suona('tuffo', e.x); break;
+      case 'coffa': fx.scintille(e.x, 0.9, e.z, 4, '#fff3c4', '#ffb347', 4, 0.35); fx.polvere(e.x, e.z, 2, 0.3); S.suona('punta', e.x); break;
+      case 'golem': if (e.r) { fx.scoppio(e.x, e.z, e.r * 0.9, 1); fx.pietre(e.x, 1, e.z, 16, ['#8b8fa3', '#6c6f88', '#6fae4a'], 6, 0.5); fx.scossa(0.4); S.suona('scoppio', e.x); } else { fx.colpo(e.x, 1, e.z, '#ffd9a0', 1.8); fx.pietre(e.x, 0.6, e.z, 5, ['#b3a294', '#d8cbb8'], 4, 0.24); fx.polvere(e.x, e.z, 6, 0.8); fx.scossa(0.2); S.suona('masso', e.x); } break;
+      case 'bruna': if (e.r < 2) { fx.colpo(e.x, 0.8, e.z, '#ffb13d', 1.6); fx.metti({ x: e.x, y: 0.05, z: e.z, vita: 0.4, da: 0.6, a: 3, col: '#fff2d0', tex: 'onda', terra: true, rot: fx.r() * 6 }); fx.polvere(e.x, e.z, 5, 0.7); fx.scossa(0.12); S.suona('martello', e.x); } break;
+      case 'cinghiale': fx.colpo(e.x, 0.9, e.z, '#ffd9a0', 1.4); fx.polvere(e.x, e.z, 5, 0.6); fx.scossa(0.1); S.suona('masso', e.x); break;
+      case 'vesper': fx.colpo(e.x, 1, e.z, '#6fe3ff', 1); S.suona('punta', e.x); break;
+      case 'scudiero': fx.colpo(e.x, 1.1, e.z, '#dfe9ff', 1.1); S.suona('spada', e.x); break;
+      default: fx.colpo(e.x, 0.9, e.z, q.chiaro, 0.7); S.suona('punta', e.x);
+    }
+  }
+
+  private lanciaMagia(e: Extract<Evento, { t: 'magia' }>) {
+    this.fx.metti({ x: e.x, y: 0.08, z: e.z, vita: e.tra + 0.1, da: e.r * 2.3, a: e.r * 2.1, col: SQUADRA[e.lato].chiaro, tex: 'mira', terra: true, vr: 1.5, sale: 0.12 });
+    const m = modello(e.carta, e.lato); m.radice.visible = false; this.scena.add(m.radice);
+    this.meteore.push({ m, t: 0, tra: e.tra, x: e.x, z: e.z, id: e.carta, r: e.r, lato: e.lato }); this.suoni.suona(e.carta === 'gelo' ? 'brina' : 'fischio', e.x);
+  }
+
+  private suprema(e: Extract<Evento, { t: 'suprema' }>) {
+    const a = this.attori.get(e.id); if (a) { a.suprema = 0.0001; a.gesto = -1; }
+    this.arena.centraCosmo(e.x, e.z, e.eroe === 'bruna' ? (e.lato ? '#ff4a6a' : '#8a3cff') : e.lato ? '#c03cff' : '#2f7dff');
+    this.cosmoT = e.eroe === 'bruna' ? 2.0 : 2.5; this.zoom = this.inVista(e.x, e.z) ? 1 : 0; this.zx = e.x; this.zz = e.z;
+    this.suoni.suona('carica');
+    if (e.eroe === 'bruna') { const m = monta(speciale('martello', e.lato)); this.scena.add(m.radice); this.martelli.push({ m, t: 0, x: e.x, z: e.z, giu: false, lato: e.lato }); }
+  }
+  private martellata(x: number, z: number, r: number) {
+    const fx = this.fx;
+    fx.scossa(1); this.ferma = 0.13; this.bn = 0.42; this.lenta = 0.35;
+    fx.scoppio(x, z, r * 0.95, 2.4);
+    for (const [k, c] of [[1, '#ffcf5a'], [1.35, '#ff7a3a']] as [number, string][]) fx.metti({ x, y: 0.06, z, vita: 5, da: r * 1.6 * k, a: r * 2.0 * k, col: c, col2: '#2a1a22', tex: 'crepa', terra: true, rot: fx.r() * 6 });
+    fx.metti({ x, y: 0.08, z, vita: 0.8, da: r, a: r * 5.5, col: '#ffffff', tex: 'onda', terra: true, rot: 1 }); fx.metti({ x, y: 0.1, z, vita: 0.6, attesa: 0.12, da: r, a: r * 4, col: '#ffcf5a', tex: 'onda', terra: true, luce: true });
+    fx.pietre(x, 0.6, z, 34, ['#8b7a60', '#b39a74', '#6c6f88', '#d8cbb8'], 9, 0.6);
+    for (let i = 0; i < fx.n(12); i++) { const a = (i / 12) * 6.283; fx.metti({ x: x + Math.cos(a) * r * 0.75, y: 1.6, z: z + Math.sin(a) * r * 0.75, vita: 0.35, attesa: fx.r() * 0.25, da: 2.4, a: 3.4, alto: 2, col: '#ffffff', col2: '#ffcf5a', tex: 'fulmine', rot: fx.tra(-0.4, 0.4), luce: true }); }
+    fx.fuoco(x, 0.2, z, r, 40); this.suoni.suona('suprema');
+  }
+
+  private morte(c: Corpo) {
+    const a = this.attori.get(c.id); if (!a) return;
+    this.attori.delete(c.id); const fx = this.fx, q = SQUADRA[c.lato];
+    if (c.genere === 'torre') {
+      const g = c.figura === 'galeone'; fx.scossa(g ? 0.8 : 0.5); this.ferma = 0.09; this.lenta = g ? 1.5 : 0.3; this.suoni.suona('scricchiolio', c.x); this.suoni.suona('scoppio', c.x);
+      fx.legni(c.x, 1.6, c.z, g ? 26 : 14, 6.5); fx.metti({ x: c.x, y: 1.5, z: c.z, vita: 0.25, da: 2, a: g ? 9 : 5, col: '#ffffff', col2: '#ffb347', tex: 'stella', luce: true });
+      if (a.guardia) { const h = a.guardia; h.radice.removeFromParent(); const v = new THREE.Vector3(GUARDIA[c.figura]!.x * (c.lato ? 1 : -1), GUARDIA[c.figura]!.y, 0); h.radice.position.set(c.x + v.x, v.y, c.z); this.scena.add(h.radice); const s = GUARDIA[c.figura]!.s; this.morti.push({ ...a, m: h, guardia: undefined, s, muore: 0.0001, vx: (c.x > 0 ? -1 : 1) * 3, vz: 0 }); a.guardia = undefined; }
+      this.affondi.push({ m: a.m, c, t: 0, dura: g ? 2.6 : c.figura === 'coffa' ? 1.15 : 1.6, s: a.m.radice.scale.x, ry: a.m.radice.rotation.y, fatto: 0 }); return;
+    }
+    if (c.genere === 'edificio') { if (c.figura === 'balestra') fx.legni(c.x, 1, c.z, 14, 5); else { fx.pietre(c.x, 1, c.z, 9, ['#ffe7c2', '#6d4b3c', q.base], 5, 0.36); fx.spore(c.x, 1.2, c.z, 14, '#ffd98a'); } fx.polvere(c.x, c.z, 10, 1.1); fx.scossa(0.2); this.suoni.suona('crepa', c.x); a.m.butta(); return; }
+    if (c.genere === 'eroe') { fx.scossa(0.4); this.ferma = 0.08; fx.metti({ x: c.x, y: 1.2, z: c.z, vita: 0.5, da: 1, a: 6, col: '#ffffff', col2: '#ffc23c', tex: 'stella', luce: true }); for (let i = 0; i < 14; i++) fx.metti({ x: c.x, y: 1, z: c.z, vx: fx.tra(-3, 3), vy: fx.tra(2, 7), vz: fx.tra(-3, 3), g: 5, vita: fx.tra(0.8, 1.6), da: 0.5, a: 0.1, col: '#ffe48a', col2: '#ff9a2e', tex: 'stella', luce: true }); this.suoni.suona('eroeMorto', c.x); }
+    else this.suoni.suona('via', c.x);
+    if (c.figura === 'golem') fx.pietre(c.x, 1.4, c.z, 16, ['#8b8fa3', '#6c6f88', '#6fae4a'], 4.5, 0.5);
+    if (c.figura === 'corvi') fx.piume(c.x, 1.8, c.z, 9, '#5d5890'); if (c.figura === 'fungacci') fx.spore(c.x, 0.8, c.z, 8, '#ffd98a');
+    a.muore = 0.0001; this.morti.push(a);
+  }
+
+  anteprima(id?: IdCarta, x = 0, z = 0, ok = true) {
+    const u = this.arena.zona.uniforms, magia = !!id && CARTE[id].tipo === 'magia';
+    u.k.value += ((id && !magia ? 1 : 0) - u.k.value) * 0.25;
+    if (this.fant && this.fant.id !== id) { this.fant.m.forEach((m) => m.butta()); this.fant = undefined; }
+    if (!id) return;
+    if (this.p) { const giu = (cx: number) => !this.p!.corpi.some((c) => c.genere === 'torre' && c.lato === 1 && c.corsia === cx); u.lib.value.set(+giu(-1), +giu(0), +giu(1)); }
+    const carta = CARTE[id], n = carta.quanti ?? 1;
+    if (!this.fant) { this.fant = { id, m: magia ? [] : Array.from({ length: n }, () => { const m = modello(id, 0); posa(id, m, { t: 0.6, fase: 0, va: 0, colpo: 0, serie: 0 }); return m; }) }; this.fant.m.forEach((m) => { m.radice.scale.setScalar(SCALA[id] ?? 1); m.radice.rotation.y = Math.PI; this.scena.add(m.radice); }); }
+    this.fant.m.forEach((m, j) => { const a = (j / n) * 6.283 + (n === 2 ? 0 : 0.6), r = n > 1 ? 0.55 + n * 0.06 : 0; m.radice.position.set(x + Math.cos(a) * r, 0.25 + Math.sin(this.t * 6) * 0.08 + (carta.corpo?.vola ? 1.2 : 0), z + Math.sin(a) * r); m.u.tinta.value.set(ok ? '#bff6ff' : '#ff4a4a'); m.u.lampo.value = ok ? 0.3 : 0.65; });
+    const R = carta.magia?.raggio ?? 0;
+    const c = ok ? '#ffffff' : '#ff5a5a';
+    this.istante({ x, y: 0.09, z, da: R ? R * 2.2 : 1.6 + n * 0.25, col: c, tex: 'mira', rot: this.t });
+    // per chi tira da lontano si vede fin dove arriva
+    if (carta.corpo && carta.corpo.gittata > 3) this.istante({ x, y: 0.08, z, da: (carta.corpo.gittata + carta.corpo.raggio + 0.5) * 2.25, col: '#ffffff', tex: 'mira', rot: -this.t * 0.2, alfa: 0.45 });
+  }
+  /** segno a terra che dura un fotogramma */
+  private istante(o: Omit<Grano, 'vita'>) { this.fx.metti({ ...o, vita: 1, terra: true, attimo: true }); }
+  bandiera(x: number, z: number) { for (let i = 0; i < 2; i++) this.fx.metti({ x, y: 0.09, z, vita: 0.5, attesa: i * 0.12, da: 2.2, a: 0.7, col: '#ffe48a', tex: 'mira', terra: true, vr: 3 }); this.fx.metti({ x, y: 0.9, z, vita: 0.4, da: 0.4, a: 1.4, col: '#ffffff', col2: '#ffc23c', tex: 'stella', luce: true }); }
+
+  /** quanto corre il tempo della partita: si ferma un attimo sui colpi grossi */
+  tempo(dt: number) { if (this.ferma > 0) { this.ferma -= dt; return 0; } if (this.lenta > 0) { this.lenta -= dt; return 0.35; } return 1; }
+
+  // ---------- fotogramma ----------
+
+  disegna(dt: number, k: number) {
+    this.t += dt;
+    const p = this.p, fx = this.fx, fermo = this.ferma > 0 ? 0 : 1, dv = dt * fermo * (this.lenta > 0 ? 0.35 : 1);
+    if (p) for (const c of p.corpi) if (!this.attori.has(c.id)) this.entra(c);
+    for (const a of this.attori.values()) this.muovi(a, dv, k);
+    for (const a of this.morti) {
+      a.muore += dt; const t = a.muore / 0.5, m = a.m, R = m.radice, sp = Math.hypot(a.vx, a.vz) || 1, px = a.vx / sp, pz = a.vz / sp;
+      // cade dalla parte in cui l'hanno spinto, poi si dissolve
+      if (!R.userData.y0) R.userData.y0 = R.position.y + 0.0001; R.position.x += px * dt * 2.6 * (1 - t); R.position.z += pz * dt * 2.6 * (1 - t); R.position.y = R.userData.y0 * (1 - entra(t)) + Math.sin(stringi(t) * Math.PI) * 0.7;
+      R.rotation.set(0, a.yaw, 0); R.rotateOnWorldAxis(new THREE.Vector3(pz || 0.001, 0, -px), esci(t) * 1.5); m.u.lampo.value = stringi((t - 0.45) * 2); m.u.tinta.value.set('#fff6e0'); R.scale.setScalar(a.s * (1 - entra((t - 0.5) * 2)) + 0.001);
+      if (t >= 1) { fx.anima(R.position.x, 1.4, R.position.z, SQUADRA[a.c.lato].chiaro, a.c.c.massa > 5 ? 1.7 : 1); m.butta(); }
+    }
+    this.morti = this.morti.filter((a) => a.muore < 0.5);
+    if (p) this.proiettili(p, k);
+    this.speciali(dv, k);
+    if (this.casa) { const c = this.casa; c.s += dt; this.riposa(c.m); const R = posa(c.id, c.m, { t: c.s, fase: 0, va: 0, colpo: 0, serie: 0 }); c.m.radice.position.y = R.y; }
+    this.telecamera(dt); this.affonda(dv);
+    if (this.casa) this.barre.n = 0;
+    this.barre.chiudi();
+    fx.passo(dv);
+    this.arena.passo(this.t, dv, p, fx, (i, z) => { let s = 0; for (const a of this.attori.values()) { const c = a.c; if (!c.c.vola && Math.abs(c.x - PONTI[i].x) < PONTI[i].l + 0.2 && Math.abs(c.z - z) < 0.5) s += Math.min(1.6, c.c.massa / 6); } return Math.min(1.8, s); });
+
+    // il cielo cambia durante le supreme
+    this.cosmoT = Math.max(0, this.cosmoT - dv); this.cosmo += ((this.cosmoT > 0 ? 1 : 0) - this.cosmo) * Math.min(1, dt * (this.cosmoT > 0 ? 2.6 : 5)); if (this.cosmo < 0.01 && !this.cosmoT) this.cosmo = 0;
+    this.arena.cosmo.uniforms.k.value = this.cosmo;
+    const f = this.cosmo; this.sole.intensity = 2.7 - f * 1.5; this.cielo.intensity = 1.55 - f * 0.25; this.sole.color.set('#fff0cf').lerp(new THREE.Color('#b9a0ff'), f); this.cielo.color.set('#dcecff').lerp(new THREE.Color('#9a7bff'), f);
+    (this.scena.background as THREE.Color).set(CARTONE).lerp(new THREE.Color('#160a34'), f); this.scena.fog!.color.copy(this.scena.background as THREE.Color);
+    this.bn = Math.max(0, this.bn - dt); const filtro = this.bn > 0 ? 'grayscale(1) contrast(1.55) brightness(1.12)' : ''; if (this.tela.style.filter !== filtro) this.tela.style.filter = filtro;
+
+    // camera: scossa e avvicinamento
+    this.zoom = Math.max(0, this.zoom - dv / 1.7); const z = Math.sin(dolce(1 - this.zoom) * Math.PI) * (this.zoom > 0 ? 1 : 0), tr = this.scosse ? fx.trauma * fx.trauma : 0, T = this.t * 30;
+    const vx = this.casa ? 0 : (this.zx - this.fuoco.x) * z * 0.3, vz = this.casa ? 0 : (this.zz - this.fuoco.z) * z * 0.3, vic = 1 - z * 0.1;
+    this.cam.position.set(this.guarda.x + (this.base.x - this.guarda.x) * vic + vx + Math.sin(T * 1.7) * tr * 0.6, this.guarda.y + (this.base.y - this.guarda.y) * vic + Math.sin(T * 2.3) * tr * 0.45, this.guarda.z + (this.base.z - this.guarda.z) * vic + vz);
+    if (this.casa) this.cam.position.x += Math.sin(this.t * 0.25) * 0.35;
+    this.cam.lookAt(this.guarda.x + vx, this.guarda.y, this.guarda.z + vz); this.cam.rotateZ(Math.sin(T * 1.1) * tr * 0.025);
+    this.r.render(this.scena, this.cam);
+  }
+
+  private riposa(m: Modello) { for (const k in m.ossa) { const b = m.ossa[k as Osso]!; b.rotation.set(0, 0, 0); b.position.copy(m.riposo[k as Osso]!); } }
+
+  /** le pose non scattano mai: ogni osso raggiunge la sua, così capelli e mantelli restano un attimo indietro */
+  private ammorbida(a: Attore, m: Modello, k: number) { for (const n in m.ossa) { const b = m.ossa[n as Osso]!, p = (b.userData.q ??= b.quaternion.clone()) as THREE.Quaternion; p.slerp(b.quaternion, n === 'extra' || n === 'extra2' ? k * 0.45 : k); b.quaternion.copy(p); } void a; }
+  private molleggia(a: Attore, dt: number) { const K = 190, C = 15, n = 2, h = dt / n; for (let i = 0; i < n; i++) { a.vx += (-a.sx * K - a.vx * C) * h; a.vz += (-a.sz * K - a.vz * C) * h; a.sx += a.vx * h; a.sz += a.vz * h; } }
+  private inclina(a: Attore, forza: number) { const R = a.m.radice, l = Math.hypot(a.sx, a.sz); if (l > 0.002) R.rotateOnWorldAxis(new THREE.Vector3(a.sz / l, 0, -a.sx / l), Math.min(0.5, l * forza)); }
+
+  private muovi(a: Attore, dt: number, k: number) {
+    const { c, m } = a, o = m.ossa, fx = this.fx, gelato = c.gelo > 0, d = gelato ? 0 : dt;
+    a.t += d; a.nato += dt; a.botta = Math.max(0, a.botta - dt * 7); a.schiaccia = Math.max(0, a.schiaccia - dt * 5); a.rinculo = Math.max(0, a.rinculo - dt * 3.2); this.molleggia(a, dt);
+    m.u.lampo.value = a.botta * 0.7; m.u.tinta.value.set('#ffffff');
+    m.u.gelo.value += ((gelato ? 1 : 0) - m.u.gelo.value) * Math.min(1, dt * 9);
+    const x = mischia(c.px, c.x, k), z = mischia(c.pz, c.z, k), R = m.radice, f = c.figura, vola = !!c.c.vola;
+    // colpo: carica lenta, scatto veloce, ritorno morbido
+    let colpo = 0;
+    if (a.gesto >= 0) { a.gesto += d; const w = a.lungo, q = a.gesto; colpo = curvaColpo(q, w); if (q > w + 0.4 || (c.colpo < 0 && q < w * 0.7 && q > 0.1)) { a.gesto = -1; if (q < w * 0.7) colpo = 0; } }
+    const y0 = Math.atan2(c.dx, c.dz); let dy = y0 - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (c.c.velocita || c.genere === 'torre' || f === 'balestra') a.yaw += dy * Math.min(1, d * 12);
+    if (c.genere === 'torre') { this.torre(a, d, colpo); return; }
+    const cam = c.muove && !gelato && c.stordito <= 0 && c.nasce <= 0; if (cam) a.fase += (d * c.c.velocita * (PASSI[f] ?? 5)) / a.s;
+    R.visible = !(this.casa && c.genere === 'eroe') && this.inVista(x, z, 5); if (!R.visible) { a.passo = colpo; if (a.nato > 1.2) a.atterrato = true; return; }
+
+    // supreme: la stessa arma, il gesto più grande che ha
+    let y = 0, sy = 1, dietro = 0, rx = 0, ry = 0, sc = 1;
+    if (a.suprema > 0) {
+      a.suprema += d; const t = a.suprema;
+      if (f === 'bruna') { colpo = t < 1.02 ? -esci((t - 0.15) / 0.35) : t < 1.2 ? -1 + 2 * entra((t - 1.02) / 0.18) : 1 - dolce((t - 1.4) / 0.3); y += t < 0.35 ? 0 : t < 1.2 ? Math.sin(stringi((t - 0.35) / 0.85) * Math.PI) * 2.8 : 0; sy = t < 0.35 ? 1 - 0.18 * esci(t / 0.35) : t < 1.2 ? 1.05 : 1 - 0.2 * (1 - dolce((t - 1.2) / 0.4)); }
+      else { colpo = t < 1.2 ? -esci(t / 0.3) : 1 - dolce((t - 1.2) / 0.5); y += t < 1.2 ? Math.sin(stringi(t / 1.2) * Math.PI * 0.5) * 0.9 : 0.9 * (1 - dolce((t - 1.2) / 0.5)); }
+      if (t < 1.15) for (let i = 0; i < 2; i++) { const an = fx.r() * 6.283, D = fx.tra(1.5, 3.2), cl = f === 'bruna' ? '#ffcf5a' : '#6fe3ff'; fx.metti({ x: x + Math.cos(an) * D, y: fx.tra(0.2, 2.8), z: z + Math.sin(an) * D, vx: -Math.cos(an) * D * 2.6, vy: 0.5, vz: -Math.sin(an) * D * 2.6, vita: 0.36, da: 0.75, a: 0.15, col: '#ffffff', col2: cl, tex: f === 'bruna' ? 'scia' : i ? 'piuma' : 'scia', lungo: true, luce: true }); }
+      if (t < 1.2) this.istante({ x, y: 0.09, z, da: 4.4, col: f === 'bruna' ? '#ffcf5a' : '#8fe9ff', tex: 'rune', rot: this.t * 2 });
+      if (t > 1.7) a.suprema = 0;
+    }
+    this.riposa(m);
+    const P = posa(f, m, { t: a.t, fase: a.fase, va: cam ? 1 : 0, colpo, serie: a.serie }); y += P.y; sy *= P.sy; dietro -= P.avanti;
+    if (f === 'fungaia' && c.prossimo < 0.6) sy += Math.sin((0.6 - c.prossimo) * 18) * 0.09;
+    // il momento in cui l'arma passa: falce di luce
+    if (a.passo < 0 && colpo >= 0 && colpo !== 0) {
+      const X = x + Math.sin(a.yaw) * 0.9, Z = z + Math.cos(a.yaw) * 0.9, verso = Math.atan2(c.dx, -c.dz);
+      if (f === 'scudiero') fx.fendente(X, 1.35, Z, (a.serie % 2 ? 0.9 : -0.5) - verso, 2.7, SQUADRA[c.lato].chiaro);
+      if (f === 'bruna' && a.suprema <= 0) fx.fendente(X, 1.6, Z, 0.5 - verso, 3.4, '#ffcf5a');
+      if (f === 'corvi') fx.fendente(X, 1.8, Z, -verso, 1.7, '#dcd6ff');
+    }
+    a.passo = colpo;
+    if (f === 'strega' && colpo < -0.3) fx.metti({ x: x + Math.sin(a.yaw - 0.6) * 0.5, y: 2.6 + y, z: z + Math.cos(a.yaw - 0.6) * 0.5, vy: 1, vita: 0.2, da: -colpo * 0.9, a: 0.2, col: '#ffe28a', col2: '#ff5a1f', tex: 'fiamma', rot: fx.tra(-0.5, 0.5), luce: true });
+    if (f === 'cinghiale') {
+      if (cam && fx.r() < d * 9) fx.polvere(x - c.dx * 0.7, z - c.dz * 0.7, 1, 0.42);
+      if (Math.abs(z) < FIUME + 0.5) { const t = stringi((z + FIUME + 0.5) / (2 * FIUME + 1)); y += Math.sin(t * Math.PI) * 1.7; rx += (t - 0.5) * 0.9 * -Math.sign(c.dz || 1); }
+    }
+    if (f === 'golem' && cam && Math.sign(Math.sin(a.fase)) !== Math.sign(Math.sin(a.fase - d * c.c.velocita * 2.4))) { fx.polvere(x, z, 4, 0.6); fx.scossa(0.05); this.suoni.suona('passo', x); }
+
+    // entrata in campo: ognuno a modo suo
+    if (a.nato < 1.25 && !(a.atterrato && a.nato > 1.1)) {
+      const kk = Math.max(0, a.nato - (CARTE[f as IdCarta]?.quanti ? (c.id % 3) * 0.09 : 0)), A = arrivo(f, kk);
+      if (kk < A.dura) { y += A.y; dietro += A.dietro; sy *= A.sy; rx += A.rx; ry += A.ry; sc *= A.s; y += posaArrivo(f, m, A, kk); if (kk < A.tocca) this.arrivando(a, kk / A.tocca, x, z, y, dietro); }
+      if (!a.atterrato && kk >= A.tocca) { a.atterrato = true; this.atterra(a, x, z); }
+    }
+    if (c.stordito > 0 && a.suprema <= 0) { if (o.testa) o.testa.rotation.z += Math.sin(a.t * 7) * 0.2; if (fx.r() < dt * 7) { const an = this.t * 5; fx.metti({ x: x + Math.cos(an) * 0.6, y: (ALTO[f] ?? 2.1) + 0.1, z: z + Math.sin(an) * 0.6, vita: 0.4, da: 0.5, a: 0.2, col: '#fff6c0', col2: '#ffc23c', tex: 'stella', luce: true, vr: 4 }); } }
+    if (d > 0) this.ammorbida(a, m, 1 - Math.exp(-d * (colpo > 0 || colpo < -0.95 ? 60 : 20)));
+    sy *= 1 - a.schiaccia * 0.1; const s = a.s * sc, sl = s / Math.sqrt(sy), ponte = !vola && Math.abs(z) < FIUME ? 0.06 : 0;
+    R.position.set(x + a.sx - Math.sin(a.yaw) * dietro, y * a.s + ponte, z + a.sz - Math.cos(a.yaw) * dietro); R.rotation.set(rx, a.yaw + ry, 0, 'YXZ'); this.inclina(a, 1.3); R.scale.set(sl, s * sy, sl);
+    if (c.genere === 'eroe') this.istante({ x, y: 0.07, z, da: 2.2, col: c.lato ? '#ff8a5c' : '#ffd75a', tex: 'rune', rot: this.t * 0.7, alfa: 0.95 });
+    else this.istante({ x, y: 0.065, z, da: c.c.raggio * 3.4 * Math.min(1, a.nato * 4), col: SQUADRA[c.lato].base, tex: 'bruciato', alfa: 0.6 });
+    if (c.hp < c.hpMax - 0.5 || c.genere === 'eroe') this.barre.metti(x, (ALTO[f] ?? 2.15) * (vola ? 1 : a.s) + 0.45, z, stringi(c.hp / c.hpMax), c.genere === 'eroe' ? 1.9 : c.c.massa > 5 ? 1.6 : 1.15, c.genere === 'eroe' && !c.lato ? 2 : c.lato, c.genere === 'eroe' ? 0.33 : 0.25);
+  }
+  /** mentre arriva: la scia giusta per ognuno */
+  private arrivando(a: Attore, t: number, x: number, z: number, y: number, dietro: number) {
+    const fx = this.fx, c = a.c, px = x - Math.sin(a.yaw) * dietro, pz = z - Math.cos(a.yaw) * dietro, Y = y * a.s;
+    switch (c.figura) {
+      case 'golem': if (fx.r() < 0.55) { const an = fx.r() * 6.283; fx.pietre(x + Math.cos(an) * 0.9, 0.1, z + Math.sin(an) * 0.9, 1, ['#8b7a60', '#b39a74', '#6c6f88'], 3.4, 0.24); fx.polvere(x + Math.cos(an), z + Math.sin(an), 1, 0.6); } if (a.nato < 0.05) { this.suoni.suona('terra', x); fx.metti({ x, y: 0.05, z, vita: 2.2, da: 1.5, a: 3.6, col: '#4a3328', tex: 'crepa', terra: true, rot: fx.r() * 6 }); } fx.trauma = Math.max(fx.trauma, 0.22); break;
+      case 'cinghiale': if (fx.r() < 0.6) fx.polvere(px, pz, 1, 0.6); break;
+      case 'strega': for (let i = 0; i < 2; i++) { const an = t * 11 + i * Math.PI, r = 1.15 * (1 - t * 0.6); fx.metti({ x: x + Math.cos(an) * r, y: 0.3 + t * 2, z: z + Math.sin(an) * r, vy: 1.2, vita: 0.35, da: 0.85, a: 0.12, col: '#ffe28a', col2: '#b03cff', tex: 'fiamma', rot: fx.tra(-0.5, 0.5), luce: true }); } if (a.nato < 0.05) this.suoni.suona('magia', x); break;
+      case 'corvi': if (fx.r() < 0.35) fx.piume(px, Y, pz, 1, '#5d5890', 1.4); if (a.nato < 0.05) this.suoni.suona('ali', x); break;
+      case 'vesper': if (fx.r() < 0.7) { const an = t * 9 + fx.r(); fx.metti({ x: x + Math.cos(an) * 1.1, y: Y + fx.tra(0.2, 2), z: z + Math.sin(an) * 1.1, vy: -0.8, frena: 1, vita: 0.6, da: 0.5, a: 0.15, col: '#ffffff', col2: '#6fe3ff', tex: 'piuma', rot: fx.r() * 6, vr: 4, luce: true }); } break;
+      case 'bombardiere': fx.metti({ x: px, y: Y + 1, z: pz, vita: 0.4, da: 0.5, a: 1, col: '#fff0d8', col2: '#b9adb8', tex: 'fumo', alfa: 0.55, rot: fx.r() * 6 }); break;
+      case 'bruna': fx.metti({ x: px + fx.tra(-0.3, 0.3), y: Y + 1.5, z: pz, vy: 8, vita: 0.2, da: 1.1, a: 0.2, col: '#ffffff', col2: '#ffb13d', tex: 'scia', lungo: true, luce: true }); break;
+      case 'fungacci': case 'fungaia': if (a.nato < 0.05) { this.suoni.suona('fungo', x); fx.pietre(x, 0.1, z, 3, ['#8b7a60', '#6fae4a'], 2.6, 0.16); } break;
+    }
+  }
+  /** quando tocca terra */
+  private atterra(a: Attore, x: number, z: number) {
+    const fx = this.fx, c = a.c, q = SQUADRA[c.lato], S = this.suoni, onda = (d: number, col = '#fff6e0') => fx.metti({ x, y: 0.05, z, vita: 0.42, da: d * 0.35, a: d, col, tex: 'onda', terra: true, rot: fx.r() * 6 });
+    switch (c.figura) {
+      case 'scudiero': fx.polvere(x, z, 7, 0.7); onda(3.2, q.chiaro); fx.scintille(x + Math.sin(a.yaw) * 0.6, 0.5, z + Math.cos(a.yaw) * 0.6, 7, '#ffffff', '#ffd36a', 5, 0.42); fx.scossa(0.12); S.suona('scudo', x); break;
+      case 'arcieri': fx.polvere(x, z, 4, 0.45); S.suona('posa', x); break;
+      case 'golem': fx.pietre(x, 0.4, z, 12, ['#8b8fa3', '#6c6f88', '#6fae4a', '#b39a74'], 5, 0.36); fx.polvere(x, z, 12, 1.3); onda(5); fx.scossa(0.32); S.suona('tonfo', x); break;
+      case 'fungacci': fx.spore(x, 0.8, z, 4, q.chiaro); S.suona('posa', x); break;
+      case 'fungaia': fx.spore(x, 1.3, z, 16, '#ffd98a'); fx.polvere(x, z, 8, 0.8); S.suona('fungo', x); break;
+      case 'cinghiale': fx.polvere(x + Math.sin(a.yaw) * 0.8, z + Math.cos(a.yaw) * 0.8, 10, 0.9); fx.pietre(x + Math.sin(a.yaw) * 0.8, 0.2, z + Math.cos(a.yaw) * 0.8, 4, ['#8b7a60', '#b39a74'], 3.5, 0.18); fx.scossa(0.12); S.suona('masso', x); break;
+      case 'strega': fx.metti({ x, y: 1.2, z, vita: 0.25, da: 1.2, a: 4, col: '#ffffff', col2: '#ff9a2e', tex: 'stella', luce: true }); fx.metti({ x, y: 0.07, z, vita: 1.1, da: 1.6, a: 3.2, col: '#ff9a3a', col2: '#b03cff', tex: 'rune', terra: true, luce: true, vr: 2 }); fx.fuoco(x, 0.2, z, 0.7, 9); S.suona('vampa', x); break;
+      case 'corvi': fx.piume(x, 1.8, z, 5, '#5d5890', 2.4); fx.polvere(x, z, 3, 0.5); break;
+      case 'bombardiere': fx.polvere(x, z, 9, 0.9); onda(3.4); fx.scossa(0.16); S.suona('tonfo', x); break;
+      case 'balestra': fx.legni(x, 0.3, z, 7, 3.6, false, 0.45); fx.polvere(x, z, 9, 1); onda(4); fx.scossa(0.2); S.suona('legno', x); S.suona('tonfo', x); break;
+      case 'bruna': fx.metti({ x, y: 0.055, z, vita: 3, da: 2, a: 4.2, col: '#ffcf5a', col2: '#4a3328', tex: 'crepa', terra: true, rot: fx.r() * 6 }); fx.pietre(x, 0.3, z, 12, ['#8b7a60', '#b39a74', '#d8cbb8'], 5.5, 0.32); fx.polvere(x, z, 12, 1.1); onda(6); fx.scossa(0.35); S.suona('martello', x); S.suona('tonfo', x); break;
+      case 'vesper': fx.piume(x, 1, z, 9, '#e8fbff', 3); onda(3.6, '#8fe9ff'); fx.metti({ x, y: 1.3, z, vita: 0.3, da: 1, a: 3.6, col: '#ffffff', col2: '#6fe3ff', tex: 'stella', luce: true }); S.suona('ali', x); break;
+      default: fx.polvere(x, z, 5, 0.6); S.suona('posa', x);
+    }
+  }
+
+  /** le difese: oscillano, rinculano, si rompono un pezzo alla volta */
+  private torre(a: Attore, d: number, colpo: number) {
+    const { c, m } = a, o = m.ossa, fx = this.fx, R = m.radice, f = c.figura, v = c.hp / c.hpMax, base = c.lato ? 0 : Math.PI, t = a.t, w = Math.sin(t * 1.1);
+    R.visible = this.inVista(c.x, c.z, 8); if (!R.visible) return;
+    this.riposa(m); R.position.set(c.x + a.sx * 0.7, 0, c.z + a.sz * 0.7); R.rotation.set(0, base, 0); this.inclina(a, 0.5); m.u.lampo.value = a.botta * 0.4;
+    let mira = a.yaw - base; mira = Math.atan2(Math.sin(mira), Math.cos(mira));
+    /** un pezzo si rompe quando la vita scende sotto la soglia, e poi cade */
+    const cede = (i: number, soglia: number, px: number, py: number) => { if (v < soglia && !a.rotto[i]) { a.rotto[i] = 0.0001; fx.legni(c.x + px * (c.lato ? 1 : -1), py, c.z, 12, 5); fx.scossa(0.28); this.suoni.suona('scricchiolio', c.x); this.suoni.suona('crepa', c.x); } if (!a.rotto[i]) return 0; a.rotto[i] += d; const q = a.rotto[i], T = 0.75; return q < T ? entra(q / T) : 1 - Math.abs(Math.sin((q - T) * 8)) * Math.exp(-(q - T) * 5) * 0.14; };
+    if (f === 'galeone') {
+      const r = a.rinculo * a.rinculo, p = cede(0, 0.75, 1.9, 3), s = cede(1, 0.5, 0.1, 4), k = cede(2, 0.25, 3.2, 2.2);
+      o.busto!.rotation.x = w * 0.012 - r * 0.035 + k * 0.1; o.busto!.position.y += w * 0.02 - k * 0.15;
+      o.albero2!.rotation.z = -p * 1.2 + Math.sin(t * 0.9) * 0.01; o.albero2!.rotation.x = p * 0.25; o.extra!.rotation.x = Math.sin(t * 1.3) * 0.02 + s * 0.35; o.extra!.rotation.z = s * 0.5; o.extra!.position.y -= s * 1.1; o.extra!.scale.set(1, 1 - s * 0.35, 1);
+      o.albero1!.rotation.z = k * 0.35; o.prua!.rotation.z = -k * 0.55; o.prua!.position.y -= k * 0.35;
+    } else if (f === 'zattera') { const k = cede(0, 0.4, 0.6, 1), r = a.rinculo * a.rinculo; o.busto!.position.y += w * 0.03 - k * 0.12; o.busto!.rotation.z = w * 0.015 + k * 0.14; o.testa!.rotation.y = mira; o.testa!.rotation.x = -r * 0.16; o.testa!.position.x -= Math.sin(mira) * r * 0.42; o.testa!.position.z -= Math.cos(mira) * r * 0.42; o.testa!.scale.set(1 + r * 0.06, 1 + r * 0.06, 1 - r * 0.08); o.extra!.rotation.y = Math.sin(t * 2.6) * 0.2; }
+    else if (f === 'coffa') { const k = cede(0, 0.4, 0, 3); o.busto!.rotation.z = Math.sin(t * 0.8) * 0.012 + k * 0.13; o.busto!.rotation.x = Math.cos(t * 0.7) * 0.01; o.extra!.rotation.y = Math.sin(t * 2.8) * 0.22; }
+    else { const k = cede(0, 0.4, 0, 1.5); posa('polena', m, { t, fase: 0, va: 0, colpo, serie: 0 }); o.busto!.rotation.y += stringi(mira, -1.1, 1.1); o.anca!.rotation.z = k * 0.12; if (fx.r() < d * 1.5) fx.metti({ x: c.x + fx.tra(-0.8, 0.8), y: 0.3, z: c.z + fx.tra(-0.8, 0.8), vy: fx.tra(0.5, 1), vita: 1.2, da: 0.14, a: 0.3, col: '#e8fbff', tex: 'bolla', alfa: 0.8 }); }
+    const g = a.guardia; if (g) { this.riposa(g); const P = posa(GUARDIA[f]!.id, g, { t, fase: 0, va: 0, colpo: f === 'galeone' ? colpo : colpo, serie: a.serie }), gd = GUARDIA[f]!; g.radice.rotation.y = this.casa ? Math.PI + 0.5 - base : mira; g.radice.position.set(gd.x, gd.y + P.y, gd.z); if (o.busto) { g.radice.rotation.z = o.busto.rotation.z; g.radice.position.x -= Math.sin(o.busto.rotation.z) * gd.y; g.radice.position.y += o.busto.position.y - m.riposo.busto!.y; } g.u.gelo.value = m.u.gelo.value; g.u.lampo.value = a.botta * 0.4; if (d > 0) this.ammorbida(a, g, 1 - Math.exp(-d * (colpo > 0 ? 60 : 18))); }
+    // fuma quando è messa male
+    if (v < 0.55 && fx.r() < d * (v < 0.28 ? 6 : 2.5)) { const l = f === 'galeone' ? 2 : 0.7; fx.metti({ x: c.x + fx.tra(-l, l), y: fx.tra(1.2, 2.4), z: c.z, vx: 0.4, vy: fx.tra(1, 2), vita: fx.tra(0.9, 1.6), da: 0.5, a: 1.7, col: '#5d4a58', col2: '#a294a0', tex: 'fumo', alfa: 0.55, rot: fx.r() * 6 }); if (v < 0.28) fx.fuoco(c.x + fx.tra(-l, l), fx.tra(0.9, 2), c.z + 0.5, 0.3, 2); }
+  }
+  /** la fine di una difesa: la coffa cade come un albero, le altre si spezzano, il galeone si corica fra gli scoppi */
+  private affonda(dt: number) {
+    const fx = this.fx;
+    for (const q of this.affondi) {
+      q.t += dt; const { m, c } = q, R = m.radice, t = q.t / q.dura, o = m.ossa, g = c.figura === 'galeone', lat = c.x > 0 ? 1 : -1; m.u.lampo.value = Math.max(0, 0.7 - q.t * 4); R.rotation.set(0, q.ry, 0); R.visible = true;
+      if (c.figura === 'coffa') { const k = t < 0.62 ? entra(t / 0.62) : 1 - Math.abs(Math.sin((t - 0.62) * 14)) * Math.exp(-(t - 0.62) * 9) * 0.1; R.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), -lat * -1 * k * 1.45); if (t > 0.62 && !q.fatto) { q.fatto = 1; const X = c.x - lat * 3; fx.legni(X, 0.6, c.z, 18, 6); fx.polvere(X, c.z, 12, 1.2); fx.scossa(0.45); this.suoni.suona('crollo', c.x); } }
+      else {
+        const k = dolce(t); R.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), (g ? -0.75 : -0.55) * k * (c.lato ? 1 : -1)); R.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), lat * 0.18 * k); R.position.y = -entra(t) * (g ? 3.2 : 2.4); R.position.x = c.x + Math.sin(q.t * 50) * 0.05 * (1 - t);
+        if (g) { o.albero1!.rotation.z = 1.1 * entra(t * 1.6); o.poppa!.rotation.z = 0.25 * k; o.prua!.rotation.z = -0.8 * k; }
+        const n = Math.floor(t * (g ? 7 : 3)); if (n > q.fatto) { q.fatto = n; const X = c.x + fx.tra(-1, 1) * (g ? 2.6 : 0.8), Z = c.z + fx.tra(-0.6, 0.6); fx.scoppio(X, Z, g ? 1.7 : 1.3, 0.9); fx.legni(X, 1.2, Z, 7, 6); fx.scossa(0.3); this.suoni.suona('scoppio', c.x); }
+      }
+      if (t >= 1) {
+        const k = g ? 1.7 : c.figura === 'zattera' ? 1.3 : 1.05; if (g) { fx.scoppio(c.x, c.z, 3.4, 2); fx.scossa(0.9); this.suoni.suona('torre', c.x); fx.monete(c.x, 1, c.z, 16); } fx.legni(c.x, 0.8, c.z, 12 * k, 6); fx.polvere(c.x, c.z, 14, 1.4 * k);
+        const { g: geo } = speciale('relitto', c.lato), { m: mat } = materiale(), rel = new THREE.Mesh(geo, mat); rel.castShadow = rel.receiveShadow = true; rel.position.set(c.x, 0, c.z); rel.rotation.y = c.id; rel.scale.setScalar(k); this.scena.add(rel); this.rovine.push(rel); m.butta();
+      }
+    }
+    this.affondi = this.affondi.filter((q) => q.t < q.dura);
+  }
+
+  private proiettili(p: Partita, k: number) {
+    const n = [0, 0]; let nb = 0; const O = new THREE.Object3D(), fx = this.fx;
+    for (const b of p.proiettili) {
+      const x = mischia(b.px, b.x, k), z = mischia(b.pz, b.z, k), t = stringi(b.fatto / b.lungo), y0 = BOCCA[b.da] ?? (b.da === 'strega' ? 2.4 : b.da === 'bombardiere' ? 1.9 : 1.4), bom = b.da === 'bombardiere' || b.da === 'zattera' || b.da === 'galeone', brace = b.da === 'strega', arco = b.da === 'galeone' ? b.lungo * 0.1 : bom ? b.lungo * 0.26 : b.da === 'polena' ? b.lungo * 0.14 : brace ? 0.4 : b.da === 'coffa' ? 0 : b.lungo * 0.09;
+      const y = mischia(y0, 0.8, t) + 4 * arco * t * (1 - t), dy = (0.8 - y0 + 4 * arco * (1 - 2 * t)) / b.lungo, an = Math.atan2(b.tx - b.x, b.tz - b.z);
+      if (!this.inVista(x, z, 4)) continue;
+      if (b.da === 'polena') { // getto d'acqua continuo
+        for (let i = 0; i < 3; i++) { const q = i * 0.16; fx.metti({ x: x - Math.sin(an) * q + fx.tra(-0.06, 0.06), y: y - dy * q + fx.tra(-0.06, 0.06), z: z - Math.cos(an) * q, vx: Math.sin(an) * 3, vy: dy * 3, vz: Math.cos(an) * 3, g: 5, vita: fx.tra(0.14, 0.32), da: 0.62 - i * 0.1, a: 0.16, col: i ? '#7fdcf2' : '#ffffff', col2: '#4ab8dc', tex: i === 1 ? 'bolla' : 'goccia', lungo: i !== 1, alfa: 0.95 }); }
+      } else if (b.da === 'coffa') { fx.metti({ x, y, z, vx: Math.sin(an), vy: dy, vz: Math.cos(an), vita: 0.09, da: 0.85, a: 0.4, col: '#ffffff', col2: '#ffb347', tex: 'scia', lungo: true, luce: true });
+      } else if (brace) {
+        fx.metti({ x, y, z, vita: 0.09, da: 1.5, a: 1.1, col: '#fff3c0', col2: '#ff9a2e', tex: 'alone', luce: true });
+        for (let i = 0; i < 2; i++) fx.metti({ x: x + fx.tra(-0.15, 0.15), y: y + fx.tra(-0.15, 0.15), z, vx: fx.tra(-0.8, 0.8), vy: fx.tra(-0.2, 1), vz: fx.tra(-0.8, 0.8), vita: 0.3, da: 0.85, a: 0.15, col: '#ffd34d', col2: '#ff3a1a', tex: 'fiamma', rot: fx.r() * 6, luce: true });
+      } else if (bom) { O.position.set(x, y, z); O.rotation.set(this.t * 9, 0, 0); O.scale.setScalar(b.da === 'galeone' ? 0.8 : 1.15); O.updateMatrix(); if (nb < 24) this.bombe.setMatrixAt(nb++, O.matrix); fx.metti({ x, y: y + 0.3, z, vita: 0.4, da: 0.35, a: 0.7, col: '#fff0d8', col2: '#a294a0', tex: 'fumo', alfa: 0.5, rot: fx.r() * 6 }); }
+      else {
+        const l = b.lato, gr = b.da === 'balestra' ? 1.5 : 1.1; O.position.set(x, y, z); O.rotation.set(-Math.atan(dy), an, 0, 'YXZ'); O.scale.setScalar(gr); O.updateMatrix(); if (n[l] < 60) this.frecce[l].setMatrixAt(n[l]++, O.matrix);
+        if (b.da === 'vesper') { fx.metti({ x, y, z, vx: Math.sin(an) * 3, vz: Math.cos(an) * 3, vita: 0.16, da: 1.1, a: 0.3, col: '#ffffff', col2: l ? '#c07aff' : '#6fe3ff', tex: 'scia', lungo: true, luce: true }); }
+        else fx.metti({ x, y, z, vita: 0.12, da: 0.22, a: 0.05, col: '#ffffff', tex: 'alone', alfa: 0.7, luce: true });
+      }
+    }
+    for (const l of [0, 1]) { this.frecce[l].count = n[l]; this.frecce[l].instanceMatrix.needsUpdate = true; } this.bombe.count = nb; this.bombe.instanceMatrix.needsUpdate = true;
+  }
+
+  private speciali(dt: number, k: number) {
+    const fx = this.fx, p = this.p;
+    for (const q of this.meteore) {
+      q.t += dt; const t = stringi(q.t / q.tra), R = q.m.radice;
+      if (q.id === 'meteora') {
+        const v = stringi((t - 0.25) / 0.75); R.visible = t > 0.25; const h = 1 - v; R.position.set(q.x + h * 7, h * 21 + 0.4, q.z - h * 5); R.rotation.set(q.t * 7, q.t * 5, 0); R.scale.setScalar(1.5);
+        if (R.visible) for (let i = 0; i < 3; i++) { fx.metti({ x: R.position.x + fx.tra(-0.6, 0.6), y: R.position.y + fx.tra(-0.4, 0.8), z: R.position.z, vx: 3, vy: 7, vz: -2, vita: fx.tra(0.25, 0.5), da: 2.3, a: 0.3, col: '#ffe28a', col2: '#ff3a1a', tex: 'fiamma', rot: -0.35 + fx.tra(-0.3, 0.3), luce: true }); if (!i) fx.metti({ x: R.position.x, y: R.position.y + 0.6, z: R.position.z, vy: 2, vita: 0.7, da: 1.2, a: 2.6, col: '#6b4a55', col2: '#b0a0a8', tex: 'fumo', alfa: 0.5, rot: fx.r() * 6 }); }
+      } else { R.visible = true; R.position.set(q.x, 4.5 - entra(t) * 3.5, q.z); R.rotation.y = q.t * 6; R.scale.setScalar(esci(t * 2) * 1.2 + 0.01); fx.metti({ x: q.x + fx.tra(-1, 1) * q.r, y: 3, z: q.z + fx.tra(-1, 1) * q.r, vy: -4, vita: 0.5, da: 0.5, a: 0.2, col: '#ffffff', col2: '#8fdcff', tex: 'fiocco', luce: true, vr: 3 }); }
+      if (q.t >= q.tra) q.m.butta();
+    }
+    this.meteore = this.meteore.filter((q) => q.t < q.tra);
+
+    for (const h of this.martelli) {
+      h.t += dt; const R = h.m.radice, t = h.t;
+      if (t < 1.2) {
+        const app = esci((t - 0.12) / 0.4), cade = entra((t - 0.88) / 0.32); R.visible = t > 0.12; R.position.set(h.x, mischia(9 + Math.sin(t * 5) * 0.3 + app * 1.5, 0, cade), h.z); R.rotation.set(0, 0.5 + (1 - app) * 4, (1 - cade) * Math.sin(t * 4) * 0.12); R.scale.setScalar(Math.max(0.01, app) * 1.0); h.m.u.lampo.value = 1 - app;
+        h.m.u.tinta.value.set('#fff0b8');
+        for (let i = 0; i < 2; i++) fx.metti({ x: h.x + fx.tra(-2, 2), y: R.position.y + fx.tra(0, 3), z: h.z + fx.tra(-1, 1), vy: cade > 0 ? 14 : 2, vita: 0.35, da: 1.1, a: 0.1, col: '#ffffff', col2: '#ffb13d', tex: 'scia', lungo: true, luce: true });
+        if (fx.r() < 0.25) fx.metti({ x: h.x + fx.tra(-2.4, 2.4), y: R.position.y + 1.5, z: h.z + 1, vita: 0.14, da: 2, a: 2.6, alto: 1.7, col: '#ffffff', col2: '#ffcf5a', tex: 'fulmine', rot: fx.tra(-1, 1), luce: true });
+        this.istante({ x: h.x, y: 0.1, z: h.z, da: 7.6, col: '#ffcf5a', tex: 'mira', rot: this.t * 2, alfa: app });
+      } else { R.position.y = 0; const v = (t - 1.9) / 0.35; h.m.u.lampo.value = Math.max(0, 1 - (t - 1.2) * 4, stringi(v)); if (v > 0) R.scale.setScalar(Math.max(0.001, 1 - entra(v))); if (t > 1.9 && !h.giu) { h.giu = true; fx.scintille(h.x, 2, h.z, 40, '#ffffff', '#ffb13d', 9, 1); } }
+    }
+    this.martelli = this.martelli.filter((h) => { if (h.t > 2.3) { h.m.butta(); return false; } return true; });
+
+    if (!p) return;
+    for (const f of p.falchi) {
+      let m = this.falchi.get(f); if (!m) { m = monta(speciale('falco', f.lato)); this.scena.add(m.radice); this.falchi.set(f, m); m.u.tinta.value.set('#c07aff'); }
+      const x = mischia(f.px, f.x, k), z = mischia(f.pz, f.z, k), R = m.radice, b = Math.sin(this.t * 13); R.position.set(x, 1.9 + b * 0.15, z); R.rotation.set(0, Math.atan2(f.dx, f.dz), 0); R.scale.setScalar(1.25);
+      if (f.lato) m.u.lampo.value = 0.35;
+      m.ossa.braccioS!.rotation.z = b * 0.55; m.ossa.braccioD!.rotation.z = -b * 0.55; m.ossa.manoS!.rotation.z = Math.sin(this.t * 13 - 0.8) * 0.5; m.ossa.manoD!.rotation.z = -Math.sin(this.t * 13 - 0.8) * 0.5;
+      const cl = f.lato ? '#b06aff' : '#58c8ff', nx = -f.dz, nz = f.dx;
+      for (let i = 0; i < 4; i++) { const l = fx.tra(-2.8, 2.8); fx.metti({ x: x + nx * l, y: fx.tra(0.8, 2.4), z: z + nz * l, vx: -f.dx * 3, vy: fx.tra(-0.5, 1.5), vz: -f.dz * 3, vita: fx.tra(0.3, 0.7), da: fx.tra(0.6, 1.3), a: 0.1, col: '#ffffff', col2: cl, tex: i % 2 ? 'piuma' : 'scia', lungo: i % 2 === 0, rot: fx.r() * 6, vr: 4, luce: true }); }
+      if (fx.r() < 0.5) { const l = fx.tra(-2, 2); fx.metti({ x: x + nx * l, y: 1.1, z: z + nz * l, vita: 0.18, da: 2, a: 2.6, alto: 1.5, col: '#ffffff', col2: cl, tex: 'fulmine', rot: fx.tra(-0.6, 0.6), luce: true }); }
+      fx.metti({ x, y: 0.06, z, vita: 1.6, da: 2.6, a: 3.4, col: cl, tex: 'crepa', terra: true, luce: true, alfa: 0.35, rot: fx.r() * 6 }); fx.metti({ x, y: 1.6, z, vita: 0.1, da: 6, a: 5, col: cl, tex: 'alone', luce: true, alfa: 0.6 });
+      fx.trauma = Math.max(fx.trauma, 0.3);
+    }
+    for (const [f, m] of this.falchi) if (!p.falchi.includes(f)) { fx.scintille(m.radice.position.x, 1.8, m.radice.position.z, 26, '#ffffff', '#58c8ff', 8, 0.9); m.butta(); this.falchi.delete(f); }
+  }
+}

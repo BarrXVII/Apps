@@ -1,5 +1,5 @@
 # Compila le app e le pubblica insieme su GitHub Pages a ogni push su master che le tocca.
-# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/, Avamposto in /avamposto/, Barrù in /barru/, Furia in /furia/, Botte di Notte in /botte/, Irruzione in /irruzione/, Sigillo in /sigillo/, Selva in /selva/ e Notturna in /notturna/.
+# Luna resta alla radice del sito, Garage va in /garage/, Vero? in /vero/, Spunta in /spunta/, Cripta in /cripta/, Avamposto in /avamposto/, Barrù in /barru/, Furia in /furia/, Botte di Notte in /botte/, Irruzione in /irruzione/, Sigillo in /sigillo/, Selva in /selva/, Due Rive in /duerive/ e Notturna in /notturna/.
 # Una volta: Settings → Pages → Source: "GitHub Actions".
 # Indirizzo: https://barrxvii.github.io/Apps/ (prima era https://barrxvii.github.io/eattheblocks/).
 name: App su GitHub Pages
@@ -7,7 +7,7 @@ name: App su GitHub Pages
 on:
   push:
     branches: [master]
-    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', 'barru/**', 'furia/**', 'botte/**', 'irruzione/**', 'sigillo/**', 'selva/**', 'notturna/**', '.github/workflows/pages.yml']
+    paths: ['luna/**', 'garage/**', 'vero/**', 'spunta/**', 'cripta/**', 'avamposto/**', 'barru/**', 'furia/**', 'botte/**', 'irruzione/**', 'sigillo/**', 'selva/**', 'duerive/**', 'notturna/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -41,6 +41,7 @@ jobs:
             irruzione/package-lock.json
             sigillo/package-lock.json
             selva/package-lock.json
+            duerive/package-lock.json
             notturna/package-lock.json
       - name: Luna
         working-directory: luna
@@ -78,6 +79,9 @@ jobs:
       - name: Selva
         working-directory: selva
         run: npm ci && npm test && npm run build
+      - name: Due Rive
+        working-directory: duerive
+        run: npm ci && npm test && npm run build
       - name: Notturna
         working-directory: notturna
         run: npm ci && npm test && npm run build
@@ -105,6 +109,8 @@ jobs:
           cp -r irruzione/dist/. site/irruzione/
           mkdir -p site/selva
           cp -r selva/dist/. site/selva/
+          mkdir -p site/duerive
+          cp -r duerive/dist/. site/duerive/
           mkdir -p site/notturna
           cp -r notturna/dist/. site/notturna/
           mkdir -p site/sigillo
