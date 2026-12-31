@@ -1,5 +1,5 @@
 /** Come si muove un'auto. Il muso (g) e la direzione in cui si va davvero (v) sono due angoli: la differenza è la derapata. */
-import { GALLERIA, LIMITE, PISTA, dove, fra, punto } from './pista';
+import { LIMITE, PISTA, dove, largo, punto, sotto } from './pista';
 import { METEO, pozza } from './meteo'; import type { Scheda } from './dati';
 export interface Comando { gas: number; freno: number; sterzo: number; deriva: boolean; turbo: boolean } // sterzo: +1 = sinistra
 export const FERMO: Comando = { gas: 0, freno: 0, sterzo: 0, deriva: false, turbo: false };
@@ -39,7 +39,7 @@ export class Auto {
     const tg = Math.atan2(p.tx, p.tz), r = ang(this.dir - tg), fuori = Math.sin(r) * l; if (fuori <= 0) return; // il lato sinistro è a +90° dall'avanti
     const colpo = fuori * this.vel; if (colpo > 1) { this.botto = Math.max(this.botto, Math.min(1, colpo / 14)); this.bottoLato = l; } this.vel *= 1 - Math.min(0.55, fuori * 0.75); this.dir = ang(tg - l * Math.min(0.12, fuori * 0.3) + (Math.cos(r) < 0 ? Math.PI : 0)); const s = ang(this.g - tg); this.g = ang(tg + (Math.sign(s) === l ? s * 0.35 : s * 0.8)); if (colpo > 7) this.verso = 0;
   }
-  segna() { const q = dove(this.x, this.z, this.i), prima = this.s; this.i = q.i; this.s = q.s; this.d = q.d; if (this.vel > 1) { const fx = Math.sin(this.g), fz = Math.cos(this.g), sotto = fra(q.s, GALLERIA[0]) > -6 && fra(GALLERIA[1], q.s) > -6; for (let i = 0; i < 2; i++) { const l = i ? -0.8 : 0.8; this.acqua[i] = sotto ? 0 : pozza(this.x + fx * 1.3 + fz * l, this.z + fz * 1.3 - fx * l, q.d + l); } this.bagnata += (Math.max(this.acqua[0], this.acqua[1]) - this.bagnata) * 0.08; } if (prima > PISTA.lunga * 0.75 && q.s < PISTA.lunga * 0.25) this.giri++; else if (prima < PISTA.lunga * 0.25 && q.s > PISTA.lunga * 0.75) this.giri--; }
+  segna() { const q = dove(this.x, this.z, this.i), prima = this.s; this.i = q.i; this.s = q.s; this.d = q.d; if (this.vel > 1) { const fx = Math.sin(this.g), fz = Math.cos(this.g), asciutto = sotto(q.s) > -6; for (let i = 0; i < 2; i++) { const l = i ? -0.8 : 0.8; this.acqua[i] = asciutto ? 0 : pozza(this.x + fx * 1.3 + fz * l, this.z + fz * 1.3 - fx * l, largo(q.d + l)); } this.bagnata += (Math.max(this.acqua[0], this.acqua[1]) - this.bagnata) * 0.08; } if (prima > PISTA.lunga * 0.75 && q.s < PISTA.lunga * 0.25) this.giri++; else if (prima < PISTA.lunga * 0.25 && q.s > PISTA.lunga * 0.75) this.giri--; }
 }
 /** Due auto si toccano: tre cerchi lungo ognuna, spinta alla pari, un po' di velocità passa dall'una all'altra. */
 export function urto(a: Auto, b: Auto) {
