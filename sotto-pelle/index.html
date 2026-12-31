@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Sotto pelle</title>
+<style>@font-face{font-family:Anton;src:url(node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2)}body{margin:0;background:#000}canvas{height:100vh}</style>
+<canvas id="v"></canvas>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import {carica,Resa} from './motore.js';
+await carica(); await document.fonts.load('80px Anton'); await document.fonts.load('80px Anton','è’');
+const {quadro,DURATA}=await import('./scene.js'); const {scritte}=await import('./scritte.js');
+const s=+(new URLSearchParams(location.search).get('s')||1),gl=document.createElement('canvas'),R=new Resa(gl,s),v=document.getElementById('v');v.width=R.w;v.height=R.h;const g=v.getContext('2d');
+window.DURATA=DURATA;
+window.scatta=(t,q=.95)=>{const {S,cam,o}=quadro(t);R.disegna(S,cam,o);g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.drawImage(gl,0,0);const k=R.w/1080;
+  const st=g.setTransform.bind(g);g.setTransform(k,0,0,k,0,0);const orig=o.proietta;scritte(g,t,o,k);return v.toDataURL('image/jpeg',q).split(',')[1]};
+window.pronto=1;
+</script>
