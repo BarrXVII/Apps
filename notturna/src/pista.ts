@@ -1,4 +1,5 @@
 /** Il circuito: una linea chiusa di punti ogni 2 metri. Tutto il resto (palazzi, rivali, urti) ragiona in s = metri dalla partenza e d = metri a sinistra della mezzeria. */
+import { TERRENO, type Rilievo } from './terreno';
 export const PASSO = 2, MEZZA = 7.5, SOSTA = 9.9, MARCIAPIEDE = 14, PIENA = 7.3;
 /** Fin dove si può andare di lato: i muretti. Cambia con la pista. */ export let LIMITE = PIENA;
 /** Gli incroci: dove, e raggio della curva. La gara parte sul viale, verso +z. */
@@ -41,8 +42,8 @@ export const sotto = (s: number) => (GALLERIA[0] === GALLERIA[1] ? -99 : Math.mi
 /** Dove si corre. nome: la scritta sul portale. chiave: per i record. */
 export const LUOGO = { id: 'citta', nome: 'NOTTURNA', chiave: 'citta', vie: [] as string[] };
 /** Cambia pista: senza niente si torna alla città al neon. */
-export function cambia(t?: { punti: [number, number][]; larga: number; vie: string[]; id: string; nome: string; chiave: string }) {
-  Object.assign(PISTA, anello(t ? t.punti : citta())); LIMITE = t ? t.larga : PIENA; const niente: Zona = [0, 0]; [GALLERIA, PORTO] = t ? [niente, niente] : zone(); Object.assign(LUOGO, t ? { id: t.id, nome: t.nome, chiave: t.chiave, vie: t.vie } : { id: 'citta', nome: 'NOTTURNA', chiave: 'citta', vie: [] });
+export function cambia(t?: { punti: [number, number][]; larga: number; vie: string[]; id: string; nome: string; chiave: string; rilievo?: Rilievo }) {
+  Object.assign(PISTA, anello(t ? t.punti : citta())); LIMITE = t ? t.larga : PIENA; if (t?.rilievo) TERRENO.scava(t.rilievo, PISTA, t.larga); else TERRENO.spiana(); const niente: Zona = [0, 0]; [GALLERIA, PORTO] = t ? [niente, niente] : zone(); Object.assign(LUOGO, t ? { id: t.id, nome: t.nome, chiave: t.chiave, vie: t.vie } : { id: 'citta', nome: 'NOTTURNA', chiave: 'citta', vie: [] });
 }
 /** Le strade di paese sono più strette: riporta una distanza dal centro a quella della strada larga, per disegni e pozzanghere. */
 export const largo = (d: number) => d * PIENA / LIMITE;

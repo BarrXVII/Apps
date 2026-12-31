@@ -1,21 +1,25 @@
 /** Costruisce la città attorno al circuito: strada, marciapiedi, palazzi, galleria, lungomare, insegne, arredi. Divisa in tratti, così si disegna solo quello che si vede. */
 import * as T from 'three';
-import { GALLERIA, MARCIAPIEDE, PISTA, PORTO, SOSTA, dentro, dove, giro, posto, punto } from './pista';
-import type { Luce } from './luci';
+import { GALLERIA, LUOGO, MARCIAPIEDE, PISTA, PORTO, SOSTA, dentro, dove, giro, posto, punto } from './pista';
+import type { Luce } from './luci'; import { alto } from './terreno';
 export type C3 = [number, number, number]; export type C4 = [number, number, number, number];
 export interface Alone3 { x: number; y: number; z: number; l: number; c: C3; cono: number }
 export interface Sosta { x: number; z: number; g: number; tipo: number; c: C3 }
 export const TRATTI = 24; export const NERO: C4 = [0, 0, 0, 0];
 export const caso = (seme: number) => () => { seme = (seme + 0x6d2b79f5) | 0; let t = Math.imul(seme ^ (seme >>> 15), 1 | seme); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
+/** Dove poggia quello che si sta costruendo: null = sulla terra che ha sotto; un numero = tutto alla stessa quota (un edificio resta dritto anche in salita). */
+export const POSA = { quota: null as number | null };
 /** Raccoglie facce con attributi qualunque. */
 export class Cumulo {
-  p: number[] = []; n: number[] = []; a: Record<string, number[]> = {}; i: number[] = [];
+  p: number[] = []; n: number[] = []; b: number[] = []; a: Record<string, number[]> = {}; i: number[] = [];
   constructor(private forma: Record<string, number>) { for (const k in forma) this.a[k] = []; }
-  punto(p: C3, n: C3, v: Record<string, number[]>) { this.p.push(...p); this.n.push(...n); for (const k in this.forma) this.a[k].push(...v[k]); return this.p.length / 3 - 1; }
+  punto(p: C3, n: C3, v: Record<string, number[]>) { this.p.push(...p); this.n.push(...n); this.b.push(POSA.quota ?? alto(p[0], p[2])); for (const k in this.forma) this.a[k].push(...v[k]); return this.p.length / 3 - 1; }
   /** Quattro punti in senso antiorario visti da fuori. */
   faccia(q: C3[], n: C3, v: (k: number) => Record<string, number[]>) { const b = q.map((p, k) => this.punto(p, n, v(k))); this.i.push(b[0], b[1], b[2], b[0], b[2], b[3]); }
-  chiudi() { if (!this.i.length) return null; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); for (const k in this.forma) g.setAttribute(k, new T.Float32BufferAttribute(this.a[k], this.forma[k])); g.setIndex(this.i); g.computeBoundingSphere(); return g; }
+  chiudi() { if (!this.i.length) return null; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); for (const k in this.forma) g.setAttribute(k, new T.Float32BufferAttribute(this.a[k], this.forma[k])); g.setAttribute('base', new T.Float32BufferAttribute(this.b, 1)); g.setIndex(this.i);
+    // due sfere: dove sta davvero, e dove sta nello specchio
+    for (const v of [1, -1]) { const q = new T.Box3(), c = new T.Vector3(); for (let i = 0; i < this.b.length; i++) q.expandByPoint(c.set(this.p[i * 3], this.p[i * 3 + 1] + v * this.b[i], this.p[i * 3 + 2])); g.userData[v > 0 ? 'su' : 'giu'] = q.getBoundingSphere(new T.Sphere()); } g.boundingSphere = g.userData.su; return g; }
 }
 /** Le facce di una scatola girata di g attorno a y: [punti, normale, larga, alta]. */
 function scatola(x: number, y: number, z: number, lx: number, ly: number, lz: number, g: number) {
@@ -33,13 +37,19 @@ export class Tratto {
 const ORIZ = ['BAR ROMA', 'Hotel Aurora', 'PIZZERIA', 'Gelateria', 'TABACCHI', 'ODEON', 'Jazz Club', 'FARMACIA', 'LOTTO', 'Trattoria', 'VINILI', 'Mezzanotte', 'LIQUORI', 'SALA GIOCHI', 'Radio Notte', 'BALLO', 'OTTICO', 'Sartoria', 'EDICOLA', 'LUNA PARK', 'Il Gatto Nero', 'BILIARDO', 'APERTO', 'Pensione', 'CAFFÈ', 'Forno', 'KARAOKE', 'La Sirena', 'MOTORI', 'Fiori', 'NOTTURNA', '› › › ›'];
 const VERT = ['HOTEL', 'BAR', 'CINEMA', 'JAZZ', 'PIZZA', 'FARMACIA', 'GIOCHI', 'TEATRO', 'BALLO', 'VINO', 'MOTEL', 'DISCO', 'SUSHI', 'PIANO', 'APERTO', 'LOTTO'];
 export const NEON: C3[] = [[1, 0.08, 0.22], [0.1, 0.75, 1], [1, 0.42, 0.06], [0.95, 0.12, 0.85], [0.12, 1, 0.5], [1, 0.72, 0.25], [0.3, 0.32, 1]];
+/** In paese le scritte da discoteca diventano botteghe e uffici: solo il genere, mai il nome vero dell'attività. */
+const PAESANE: Record<number, string> = { 1: 'BANCA', 5: 'ALIMENTARI', 6: 'Macelleria', 10: 'PARRUCCHIERE', 13: 'SCUOLA', 14: 'Cantina', 15: 'UFFICIO POSTALE', 19: 'MUNICIPIO', 20: 'Abbigliamento', 21: 'LAVANDERIA', 23: 'Ferramenta', 26: 'SUPERMERCATO', 27: 'Calzature', 28: 'OFFICINA' };
+/** Le targhe del foglio: il nome del paese, poi le vie del percorso. */
+export const targhe = () => [LUOGO.nome, ...new Set(LUOGO.vie.filter(Boolean))].slice(0, 16);
+export const uvT = (i: number): C4 => { const x = (128 + (i % 4) * 480) / 2048, y = 1 - (1536 + Math.floor(i / 4) * 128) / 2048; return [x, y - 116 / 2048, x + 468 / 2048, y]; };
 /** Il foglio delle insegne. Rosso: tubo; verde: alone; blu: anima bianca; alfa: fondo. */
 export async function foglioInsegne(nome = 'NOTTURNA') {
   await Promise.all(['64px Monoton', '64px "Tilt Neon"', '64px Pacifico'].map((f) => document.fonts.load(f, 'BARè'))).catch(() => {}); const c = document.createElement('canvas'); c.width = c.height = 2048; const x = c.getContext('2d')!; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   const scrivi = (t: string, cx: number, cy: number, font: string, max: number) => { x.font = font; const k = Math.min(1, max / x.measureText(t).width); x.save(); x.translate(cx, cy); x.scale(k, 1); x.shadowColor = '#0f0'; x.fillStyle = x.strokeStyle = '#0f0'; x.shadowBlur = 26; x.globalAlpha = 0.55; x.fillText(t, 0, 0); x.shadowBlur = 10; x.fillText(t, 0, 0); x.shadowBlur = 0; x.globalAlpha = 1; x.globalCompositeOperation = 'lighter'; x.strokeStyle = x.fillStyle = '#f00'; x.lineWidth = 3; x.strokeText(t, 0, 0); x.fillText(t, 0, 0); x.fillStyle = '#00f'; x.globalAlpha = 0.5; x.fillText(t, 0, 0); x.restore(); };
-  ORIZ.map((t) => (t === 'NOTTURNA' ? nome : t)).forEach((t, i) => scrivi(t, (i % 4) * 512 + 256, Math.floor(i / 4) * 128 + 66, i === 30 || (i % 5 === 0 && t.length < 9) ? '64px Monoton' : t !== t.toUpperCase() ? '62px Pacifico' : '78px "Tilt Neon"', 440));
+  ORIZ.map((t, i) => (t === 'NOTTURNA' ? nome : LUOGO.id === 'citta' ? t : PAESANE[i] ?? t)).forEach((t, i) => scrivi(t, (i % 4) * 512 + 256, Math.floor(i / 4) * 128 + 66, i === 30 || (i % 5 === 0 && t.length < 9) ? '64px Monoton' : t !== t.toUpperCase() ? '62px Pacifico' : '78px "Tilt Neon"', 440));
   VERT.forEach((t, i) => { const cx = i * 128 + 64, y0 = 1024 + 26, H = 512 - 52; x.save(); x.strokeStyle = '#0a0'; x.shadowColor = '#0f0'; x.shadowBlur = 14; x.lineWidth = 3; x.strokeRect(cx - 44, y0 - 8, 88, H + 16); x.globalCompositeOperation = 'lighter'; x.strokeStyle = '#a00'; x.shadowBlur = 0; x.strokeRect(cx - 44, y0 - 8, 88, H + 16); x.restore(); [...t].forEach((l, k) => scrivi(l, cx, y0 + (k + 0.5) * H / t.length, `${Math.min(84, H / t.length * 1.02)}px "Tilt Neon"`, 80)); });
   { const cx = 64, cy = 1536 + 256; x.save(); x.shadowColor = '#0f0'; x.shadowBlur = 24; for (const [w, k] of [[52, '#0a0'], [40, '#f00'], [22, '#f00']] as const) { x.strokeStyle = k; x.lineWidth = 5; const a = w, b = w / 3; x.beginPath(); for (const [p, q] of [[-b, -a], [b, -a], [b, -b], [a, -b], [a, b], [b, b], [b, a], [-b, a], [-b, b], [-a, b], [-a, -b], [-b, -b]]) x.lineTo(cx + p, cy + q); x.closePath(); x.stroke(); x.shadowBlur = 0; } x.restore(); }
+  if (LUOGO.id !== 'citta') targhe().forEach((n, i) => { const px = 128 + (i % 4) * 480, py = 1536 + Math.floor(i / 4) * 128; x.fillStyle = '#4a0000'; x.fillRect(px, py, 468, 116); x.strokeStyle = '#010101'; x.lineWidth = 5; x.strokeRect(px + 9, py + 9, 450, 98); x.fillStyle = '#010101'; x.font = '700 62px "Saira Condensed"'; const w = x.measureText(n).width, k = Math.min(1, 420 / w); x.save(); x.translate(px + 234, py + 62); x.scale(k, 1); x.fillText(n, 0, 0); x.restore(); });
   const t = new T.CanvasTexture(c); t.colorSpace = T.NoColorSpace; t.anisotropy = 4; t.premultiplyAlpha = false; return t;
 }
 export const uvO = (i: number): C4 => { const a = (i % 4) / 4, b = 1 - Math.floor(i / 4) / 16; return [a, b - 1 / 16, a + 0.25, b]; }, uvV = (i: number): C4 => [i / 16, 0.25, (i + 1) / 16, 0.5], CROCE: C4 = [0, 0.125 - 64 / 2048, 1 / 16, 0.125 + 64 / 2048];
@@ -50,8 +60,8 @@ export interface Citta { tratti: Tratto[]; lontano: Tratto; luci: Luce[]; aloni:
 /** Il portale luminoso della partenza. m: quanto stanno larghi i piloni. */
 export function portale(t: Tratto, m: number, lume: (x: number, z: number, c: C3, k: number, raggio: number) => void, bagliore: (x: number, y: number, z: number, l: number, c: C3) => void) { const G: C3 = [0.07, 0.07, 0.08], s = 3, v = punto(s), r: C3 = [-v.tz, 0, v.tx]; for (const l of [-1, 1]) for (const [dd, ds] of [[m, 0], [m + 0.8, 0], [m, 0.8], [m + 0.8, 0.8]]) { const a = posto(s + ds, l * dd); t.asta([a.x, 0, a.z], [a.x, 8, a.z], 0.06, G); if (dd === m) for (let y = 0; y < 8; y += 1) { const b = posto(s + ds, l * (dd + 0.8)); t.asta(y % 2 ? [a.x, y, a.z] : [b.x, y, b.z], y % 2 ? [b.x, y + 1, b.z] : [a.x, y + 1, a.z], 0.03, G); } } const c = posto(s + 0.4, 0); t.cosa(c.x, 7.5, c.z, m * 2, 1.9, 0.7, c.g, [0.012, 0.012, 0.016]); for (const y of [6.45, 8.55]) t.cosa(c.x, y, c.z, m * 2, 0.09, 0.8, c.g, [0, 0, 0], [0.25, 1.6, 6, 0]); const f = posto(s - 0.05, 0); t.quadro('insegne', [f.x, 7.5, f.z], r, m * 0.8, m * 0.2, uvO(30), [1, 0.08, 0.22, 0.1]); for (const l of [-1, 1]) { const q = posto(s - 0.05, l * m * 0.67); t.quadro('insegne', [q.x, 7.5, q.z], r, m * 0.53, m * 0.132, uvO(31), [0.1, 0.75, 1, 0.1]); } lume(c.x - v.tx * 3, c.z - v.tz * 3, [0.25, 0.5, 1], 1.2, 10); bagliore(c.x - v.tx, 7.5, c.z - v.tz, 13, [0.05, 0.03, 0.08]); }
 /** Dal tratto i si vede la strada del tratto j? Linee tese fra le strade, fermate dai muri alti. */
-export function visibili(muri: { x: number; z: number; g: number; a: number; b: number }[], w: number): boolean[][] {
-  const libera = (ax: number, az: number, bx: number, bz: number) => !muri.some((q) => { const co = Math.cos(q.g), si = Math.sin(q.g), t = (x: number, z: number) => [(x - q.x) * co - (z - q.z) * si, (x - q.x) * si + (z - q.z) * co], [x0, y0] = t(ax, az), [x1, y1] = t(bx, bz); let lo = 0, hi = 1; for (const [o, d, m] of [[x0, x1 - x0, q.a], [y0, y1 - y0, q.b]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > m) return false; continue; } const u = (-m - o) / d, v = (m - o) / d; lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v)); } return lo < hi; });
+export function visibili(muri: { x: number; z: number; g: number; a: number; b: number; /** Quota della cima: chi guarda da più in alto ci vede sopra. */ su?: number }[], w: number): boolean[][] {
+  const libera = (ax: number, az: number, bx: number, bz: number) => !muri.some((q) => { const co = Math.cos(q.g), si = Math.sin(q.g), t = (x: number, z: number) => [(x - q.x) * co - (z - q.z) * si, (x - q.x) * si + (z - q.z) * co], [x0, y0] = t(ax, az), [x1, y1] = t(bx, bz); let lo = 0, hi = 1; for (const [o, d, m] of [[x0, x1 - x0, q.a], [y0, y1 - y0, q.b]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > m) return false; continue; } const u = (-m - o) / d, v = (m - o) / d; lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v)); } if (lo >= hi) return false; if (q.su === undefined) return true; const ha = alto(ax, az) + 2.5, hb = alto(bx, bz) + 3; return Math.min(ha + (hb - ha) * lo, ha + (hb - ha) * hi) < q.su; });
   const n = Array.from({ length: TRATTI }), punti = n.map((_, i) => [0.05, 0.35, 0.65, 0.95].flatMap((f) => [-w, 0, w].map((d) => posto((i + f) / TRATTI * PISTA.lunga, d)))); return n.map((_, i) => n.map((_, j) => { const k = Math.min(Math.abs(i - j), TRATTI - Math.abs(i - j)); return k < 2 || punti[i].some((a) => punti[j].some((b) => libera(a.x, a.z, b.x, b.z))); }));
 }
 export function costruisci(): Citta {

@@ -1,5 +1,5 @@
 /** Il NOS: fiamme vere, calcolate dentro un volume dietro a ogni scarico, e le scie rosse dei fanali. */
-import * as T from 'three'; import { COMUNE, U } from './materia'; import type { Auto } from './fisica';
+import * as T from 'three'; import { COMUNE, RILIEVO, U } from './materia'; import type { Auto } from './fisica';
 /** Dove stanno gli scarichi (x, y, z, raggio) e i fanali (x, y, z) di ogni auto. */
 const SCARICHI: Record<string, { bocche: number[][]; fanali: number[] }> = {
   goblin: { bocche: [[0.27, 0.25, -2.02, 0.075], [-0.27, 0.25, -2.02, 0.075]], fanali: [0.25, 0.63, -2.1] },
@@ -13,7 +13,7 @@ export class Fiamme {
   constructor(id: string) {
     this.s = SCARICHI[id]; const g = new T.BufferGeometry(), P: number[] = [], O: number[] = [], I: number[] = []; for (const b of this.s.bocche) { const c = new T.BoxGeometry(1.1, 1.1, LUNGA), q = c.getAttribute('position'), n = P.length / 3; for (let i = 0; i < q.count; i++) { P.push(q.getX(i), q.getY(i), q.getZ(i) - LUNGA / 2); O.push(...b); } for (const i of c.index!.array) I.push(i + n); }
     g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('bocca', new T.Float32BufferAttribute(O, 4)); g.setIndex(I); this.u = { ...U, uForza: { value: 0 }, uColpo: { value: 0 }, uCaldo: { value: 0 }, uPiega: { value: 0 }, uSeme: { value: Math.random() * 50 }, uOcchio: { value: new T.Vector3() } };
-    this.m = new T.Mesh(g, new T.ShaderMaterial({ ...SOMMA, glslVersion: T.GLSL3, uniforms: this.u, vertexShader: `in vec4 bocca; uniform vec3 uOcchio; out vec3 vL; flat out vec3 vO; flat out float vR; void main(){ vL = position; vO = uOcchio - bocca.xyz; vR = bocca.w; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + bocca.xyz, 1.); }`,
+    this.m = new T.Mesh(g, new T.ShaderMaterial({ ...SOMMA, glslVersion: T.GLSL3, uniforms: this.u, vertexShader: RILIEVO + `in vec4 bocca; uniform vec3 uOcchio; out vec3 vL; flat out vec3 vO; flat out float vR; void main(){ vL = position; vO = uOcchio - bocca.xyz; vR = bocca.w; gl_Position = projectionMatrix * viewMatrix * vec4(alza((modelMatrix * vec4(position + bocca.xyz, 1.)).xyz), 1.); }`,
       fragmentShader: COMUNE + /* glsl */ `in vec3 vL; flat in vec3 vO; flat in float vR; uniform float uForza, uColpo, uCaldo, uPiega, uSeme; out vec4 fuori;
 float soffio(vec3 p){ float z = floor(p.z), f = fract(p.z); f = f * f * (3. - 2. * f); return mix(grana(p.xy + z * 17.3), grana(p.xy + (z + 1.) * 17.3), f); }
 void main(){
@@ -29,10 +29,10 @@ void main(){
     c += (blu * (corpo * .5 + orlo * .5) * (1.15 - t * .6) + bianco * cuore * nodi * 1.7) * passo * 6.;
   }
   fuori = vec4(c * min(1., uForza * 1.6 + uColpo * 1.4), 0.); }` })); this.m.renderOrder = 5; this.m.visible = false; this.m.frustumCulled = false;
-    this.m.onBeforeRender = (_r, _s, cam) => { this.u.uOcchio.value.setFromMatrixPosition(cam.matrixWorld); this.m.worldToLocal(this.u.uOcchio.value); (this.m.material as T.ShaderMaterial).uniformsNeedUpdate = true; };
+    this.m.onBeforeRender = () => { this.u.uOcchio.value.copy(U.uVista.value); this.m.worldToLocal(this.u.uOcchio.value); (this.m.material as T.ShaderMaterial).uniformsNeedUpdate = true; };
     const h = new T.BufferGeometry(), la: number[] = [], ix: number[] = []; for (let l = 0; l < 2; l++) for (let j = 0; j < N; j++) { la.push(-1, 1); const o = (l * N + j) * 2; if (j < N - 1) ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
     h.setAttribute('position', new T.BufferAttribute(this.p, 3)); h.setAttribute('dir', new T.BufferAttribute(this.d, 3)); h.setAttribute('forza', new T.BufferAttribute(this.k, 1)); h.setAttribute('lato', new T.Float32BufferAttribute(la, 1)); h.setIndex(ix);
-    this.nastri = new T.Mesh(h, new T.ShaderMaterial({ ...SOMMA, side: T.DoubleSide, glslVersion: T.GLSL3, uniforms: { ...U }, vertexShader: `in vec3 dir; in float forza, lato; out float vF, vX; void main(){ vec3 v = cameraPosition - position, s = normalize(cross(dir, v) + 1e-5); vX = lato; vF = forza * smoothstep(1.5, 5., length(v)); gl_Position = projectionMatrix * viewMatrix * vec4(position + s * lato * (.05 + .05 * (1. - forza)), 1.); }`,
+    this.nastri = new T.Mesh(h, new T.ShaderMaterial({ ...SOMMA, side: T.DoubleSide, glslVersion: T.GLSL3, uniforms: { ...U }, vertexShader: RILIEVO + `in vec3 dir; in float forza, lato; out float vF, vX; void main(){ vec3 v = uVista - position, s = normalize(cross(dir, v) + 1e-5); vX = lato; vF = forza * smoothstep(1.5, 5., length(v)); gl_Position = projectionMatrix * viewMatrix * vec4(alza(position + s * lato * (.05 + .05 * (1. - forza))), 1.); }`,
       fragmentShader: `in float vF, vX; out vec4 fuori; void main(){ float x = 1. - abs(vX); fuori = vec4((vec3(1.5, .05, .03) * x * x + vec3(1.6, .5, .4) * pow(x, 9.)) * vF * vF * .75, 0.); }` })); this.nastri.frustumCulled = false; this.nastri.renderOrder = 5; this.nastri.visible = false;
   }
   /** Una vampata: accensione, cambiata, ritorno di fiamma. */

@@ -4,8 +4,10 @@ export interface Dati { kmh: number; marcia: string; giri: number; nos: number; 
 export class Cruscotto {
   private x: CanvasRenderingContext2D; private fondo?: HTMLCanvasElement; private firma = ''; private ago = 0; private fiato = 0;
   constructor(private c: HTMLCanvasElement) { this.x = c.getContext('2d')!; }
+  private attesa = 0; private n = 0; private lw = 0; private lh = 0;
   disegna(o: Dati, mezzo: boolean, dt: number) {
-    const w = this.c.clientWidth, h = this.c.clientHeight; if (!w) return; const k = Math.min(2.5, devicePixelRatio || 1), W = Math.round(w * k), H = Math.round(h * k), f = `${W}x${H}${mezzo}`; if (f !== this.firma) { this.firma = f; this.c.width = W; this.c.height = H; this.fondo = undefined; }
+    // sul telefono basta ridisegnarlo una volta sì e una no; le misure si rileggono di rado, perché costano
+    this.attesa += dt; if (mezzo && this.attesa < 0.03) return; dt = this.attesa; this.attesa = 0; if (this.n++ % 30 === 0 || !this.lw) { this.lw = this.c.clientWidth; this.lh = this.c.clientHeight; } const w = this.lw, h = this.lh; if (!w) return; const k = Math.min(2.5, devicePixelRatio || 1), W = Math.round(w * k), H = Math.round(h * k), f = `${W}x${H}${mezzo}`; if (f !== this.firma) { this.firma = f; this.c.width = W; this.c.height = H; this.fondo = undefined; }
     const x = this.x, m = 12, cx = w / 2, R = mezzo ? Math.min(w / 2 - m, h - m - 6) : w / 2 - m, cy = mezzo ? h - 6 : h / 2, A = mezzo ? Math.PI : Math.PI * 0.75, B = mezzo ? TAU : Math.PI * 2.25, ang = (v: number) => A + (B - A) * Math.min(1, Math.max(0, v)), Ri = R * 0.86;
     this.fondo ??= this.base(W, H, k, cx, cy, R, Ri, A, B, ang, mezzo); this.ago += (Math.min(1.02, o.giri * 0.93) - this.ago) * Math.min(1, dt * 22); this.fiato += (o.brucia - this.fiato) * Math.min(1, dt * 12);
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.drawImage(this.fondo, 0, 0); x.setTransform(k, 0, 0, k, 0, 0); x.lineCap = 'butt';
