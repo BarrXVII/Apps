@@ -53,3 +53,30 @@ Tempo, memoria, riflessi: quale ti ha sorpreso di più?
 #cannabis #thc #prevenzione #corpoumano #sottocute
 
 Commento da fissare: Quale luogo comune sulle canne vuoi che controlli nel prossimo? 👇
+
+## Peperoncino (`pepe/cosa-ti-fa-il-peperoncino.mp4`)
+
+Il peperoncino non ti brucia: inganna il tuo allarme del caldo 🌶️🔥
+Fin dove arrivi, da 1 a 5 peperoncini?
+
+#peperoncino #piccante #cibo #corpoumano #sottocute
+
+Commento da fissare: Acqua o latte? Dimmi cosa bevi tu quando brucia 👇
+
+## Tatuaggio (`tattoo/cosa-ti-fa-un-tatuaggio.mp4`)
+
+Il tuo tatuaggio resta perché le tue cellule continuano a mangiarselo 🖋️🦠
+Quanti ne hai?
+
+#tatuaggio #tattoo #pelle #corpoumano #sottocute
+
+Commento da fissare: Il primo tatuaggio: lo rifaresti? 👇
+
+## Telefono a letto (`letto/cosa-ti-fa-il-telefono-a-letto.mp4`)
+
+"Altri 5 minuti" e sono le 3 📱😵
+A che ora stai guardando questo video? Sii sincero
+
+#telefono #sonno #insonnia #corpoumano #sottocute
+
+Commento da fissare: Scrivi l'ora in cui lo stai guardando 👇

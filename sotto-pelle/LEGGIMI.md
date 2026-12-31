@@ -53,6 +53,18 @@ Per rifarlo: `python3 canna/modelli_canna.py`, `python3 canna/musica_canna.py`, 
 
 Dati usati: il THC somiglia all'anandamide e altera memoria, tempo e appetito (NIDA); cervello in sviluppo fino a circa 25 anni e circa 3 consumatori su 10 con un disturbo da uso (CDC); reazioni piu' lente alla guida (NIDA).
 
+## Sesto, settimo e ottavo video (cartelle `pepe/`, `tattoo/`, `letto/`)
+
+Usano gli attrezzi comuni: `comuni.js` (scene, telecamera, schegge), `comuni_modelli.py` (viso, busto), `comuni_musica.py` (tamburi, campanelle, suoni), `nuovo_indice.sh` (pagina e font), `coda_video.sh` (fotogrammi, montaggio e controllo in un colpo).
+
+- **Peperoncino** (172 bpm): sezione del peperoncino, lingua, allarme, termometro a 43 gradi, casa di cartone con fiamme finte, idrante, acqua e latte, pentolaccia. In alto cinque peperoncini.
+- **Tatuaggio** (174 bpm): ago, pelle a strati, castello assediato, cellula spazzino che mangia e si blocca, staffetta, metropolitana, laser. In alto il conto dei colpi d'ago.
+- **Telefono a letto** (168 bpm): tunnel di video, slot, vertebre sotto 27 kg, pianeta con luna e sole, pecore al cancello, letto segato, occhi, amo. In alto ora e batteria di chi guarda.
+
+Per rifarne uno: `python3 pepe/modelli_pepe.py`, `python3 pepe/musica_pepe.py`, `./coda_video.sh pepe cosa-ti-fa-il-peperoncino.mp4` (idem per gli altri).
+
+Dati usati: TRPV1 si attiva a circa 43 gradi (PubMed 9349813); macrofagi che liberano e rimangiano il pigmento, studio su topi (PMC5881476); 27 kg sul collo a 60 gradi, modello al computer (PubMed 25393825); +59% di insonnia e -24 minuti per ogni ora di schermo a letto, studenti norvegesi, correlazione e non causa.
+
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).
