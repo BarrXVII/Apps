@@ -4,10 +4,10 @@ import type { Difficolta } from './ia';
 
 export interface Dati {
   v: 1; monete: number; livelli: Record<IdCarta, number>; eroi: Record<IdEroe, number>; mazzo: IdCarta[]; eroe: IdEroe; difficolta: Difficolta;
-  vinte: number; perse: number; pari: number; visto: number; musica: boolean; suoni: boolean; scosse: boolean; grafica: 'auto' | 'alta' | 'bassa';
+  vinte: number; perse: number; pari: number; visto: number; musica: boolean; suoni: boolean; scosse: boolean; vibra: boolean; grafica: 'auto' | 'alta' | 'bassa';
 }
 const CHIAVE = 'duerive.v1';
-export const nuovi = (): Dati => ({ v: 1, monete: 120, livelli: Object.fromEntries(ELENCO.map((i) => [i, 1])) as Dati['livelli'], eroi: { bruna: 1, vesper: 1 }, mazzo: [...MAZZO_INIZIALE], eroe: 'bruna', difficolta: 'facile', vinte: 0, perse: 0, pari: 0, visto: 0, musica: true, suoni: true, scosse: true, grafica: 'auto' });
+export const nuovi = (): Dati => ({ v: 1, monete: 120, livelli: Object.fromEntries(ELENCO.map((i) => [i, 1])) as Dati['livelli'], eroi: { bruna: 1, vesper: 1 }, mazzo: [...MAZZO_INIZIALE], eroe: 'bruna', difficolta: 'facile', vinte: 0, perse: 0, pari: 0, visto: 0, musica: true, suoni: true, scosse: true, vibra: true, grafica: 'auto' });
 
 /** rimette a posto un salvataggio vecchio o rovinato senza buttare quello che è buono */
 export function sistema(x: unknown): Dati {
@@ -21,7 +21,7 @@ export function sistema(x: unknown): Dati {
   if (d.difficolta && ['facile', 'medio', 'difficile'].includes(d.difficolta)) n.difficolta = d.difficolta;
   if (d.grafica && ['auto', 'alta', 'bassa'].includes(d.grafica)) n.grafica = d.grafica;
   n.vinte = num(d.vinte, 0, 1e9, 0); n.perse = num(d.perse, 0, 1e9, 0); n.pari = num(d.pari, 0, 1e9, 0); n.visto = num(d.visto, 0, 9, 0);
-  n.musica = si(d.musica, true); n.suoni = si(d.suoni, true); n.scosse = si(d.scosse, true);
+  n.musica = si(d.musica, true); n.suoni = si(d.suoni, true); n.scosse = si(d.scosse, true); n.vibra = si(d.vibra, true);
   return n;
 }
 export function carica(): Dati { try { return sistema(JSON.parse(localStorage.getItem(CHIAVE) ?? 'null')); } catch { return nuovi(); } }

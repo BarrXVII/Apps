@@ -5,12 +5,15 @@ import { CARTE, type IdCarta, type IdEroe, type IdFigura } from './carte';
 import { Effetti, type Grano } from './effetti';
 import { BOCCA, GUARDIA, SQUADRA, modello, monta, speciale, type Modello, type Osso } from './figure';
 import { materiale } from './tessuti';
-import { PASSI, arrivo, curvaColpo, dolce, entra, esci, posa, posaArrivo, stringi } from './pose';
+import { PASSI, arrivo, curvaColpo, dolce, entra, esci, esulta, molla, posa, posaArrivo, stringi } from './pose';
+import type { Tocco } from './vibra';
 import { FIUME, MX, MZ, PONTI, type Corpo, type Evento, type Falco, type Lato, type Partita } from './sim';
 import type { Suoni } from './suono';
 
 const SCALA: Partial<Record<IdFigura, number>> = { scudiero: 1.12, arcieri: 1.0, golem: 1.14, fungacci: 0.9, cinghiale: 1.05, strega: 1.05, corvi: 1.1, bombardiere: 1.18, balestra: 1.05, fungaia: 1, bruna: 1.18, vesper: 1.12 };
 const ALTO: Partial<Record<IdFigura, number>> = { golem: 2.9, corvi: 3.0, fungacci: 1.5, fungaia: 2.6, balestra: 2.5, strega: 2.75, cinghiale: 1.9, bombardiere: 1.95, bruna: 2.55, vesper: 2.45, scudiero: 2.35 };
+/** quanto dura la caduta, in secondi */
+const durataMorte = (f: IdFigura) => ({ golem: 0.95, corvi: 0.7, strega: 0.75, fungacci: 0.5, cinghiale: 0.75, bruna: 1.1, vesper: 1.1, scudiero: 0.75, arcieri: 0.65 } as Partial<Record<IdFigura, number>>)[f] ?? 0.7;
 /** di che cosa è fatto, per scegliere i pezzi che saltano via */
 const LEGNO = new Set<IdFigura>(['coffa', 'zattera', 'polena', 'galeone', 'balestra']);
 const CARTONE = '#8fd8e2';
@@ -21,6 +24,7 @@ interface Attore {
   gesto: number; lungo: number; botta: number; schiaccia: number; muore: number; nato: number; veloce: boolean; suprema: number; atterrato: boolean; serie: number;
   /** spinta ricevuta: sposta e inclina, poi torna */ sx: number; sz: number; vx: number; vz: number; va: number; passo: number;
   /** danni della nave: quando si è rotto ogni pezzo */ rotto: number[]; rinculo: number;
+  /** inclinazione nelle curve, scatto quando riceve un ordine, da dove è arrivato l'ultimo colpo, passo fatto */ curva: number; scatto: number; bx: number; bz: number; orma: number; gira: number;
 }
 
 /** barre della vita: un disegno solo per tutte */
@@ -48,7 +52,7 @@ export class Vista {
   private falchi = new Map<Falco, Modello>(); private martelli: { m: Modello; t: number; x: number; z: number; giu: boolean; lato: Lato }[] = [];
   private meteore: { m: Modello; t: number; tra: number; x: number; z: number; id: IdCarta; r: number; lato: Lato }[] = [];
   private rovine: THREE.Object3D[] = [];
-  private fant?: { id: IdCarta; m: Modello[] };
+  private fant?: { id: IdCarta; m: Modello[]; x: number; z: number; t: number; vx: number; vz: number };
   t = 0; private cosmo = 0; private cosmoT = 0; private bn = 0; private ferma = 0; private lenta = 0; private zoom = 0; private zx = 0; private zz = 0;
   /** dove guarda la telecamera, quanto è vicina, e dove sta andando */
   fuoco = { x: 0, z: 15.5 }; ingr = 1; private vel = { x: 0, z: 0 }; private meta?: { x: number; z: number; g: number }; private tenuto = false; private incl = 0.95; private ppu = 20; largo = 17; private numeriCb?: (id: number, danno: number, lato: Lato, grosso: boolean) => void;
@@ -106,6 +110,13 @@ export class Vista {
   get lontana() { return (this.meta?.g ?? this.ingr) < Math.min(0.97, this.minimo() + 0.06); }
   /** si vede? m = margine in metri */
   inVista(x: number, z: number, m = 0) { const l = this.limiti(); return Math.abs(x - this.fuoco.x) < l.hx + m && Math.abs(z - this.fuoco.z) < l.hz + m; }
+  private tatto?: (q: Tocco) => void; private festa = -1;
+  /** avvisa quando la mano deve sentire qualcosa */
+  sente(f: (q: Tocco) => void) { this.tatto = f; }
+  /** quanti punti di schermo vale un metro */
+  get scala() { return this.ppu * this.ingr; }
+  /** l'eroe ha capito: scatta subito verso l'ordine */
+  obbedisci() { const e = this.p?.eroe(0), a = e && this.attori.get(e.id); if (!a) return; a.scatto = 1; if (a.gesto >= 0 && e.colpo < 0) a.gesto = -1; this.fx.polvere(e.x, e.z, 3, 0.45); }
   numeri(f: NonNullable<Vista['numeriCb']>) { this.numeriCb = f; }
   private telecamera(dt: number) {
     if (this.casa) return;
@@ -146,7 +157,7 @@ export class Vista {
     this.attori.clear(); this.morti = []; this.rovine.forEach((o) => o.removeFromParent()); this.rovine = [];
     for (const m of [...this.falchi.values(), ...this.martelli.map((x) => x.m), ...this.meteore.map((x) => x.m), ...this.affondi.map((x) => x.m)]) m.butta(); this.affondi = [];
     this.falchi.clear(); this.martelli = []; this.meteore = []; this.cosmoT = this.cosmo = this.bn = this.ferma = this.lenta = this.zoom = 0; this.fx.trauma = 0;
-    this.anteprima(); this.p = p;
+    this.anteprima(); this.p = p; this.festa = -1;
     for (const c of p.corpi) this.entra(c, true);
   }
   mostraCasa(id?: IdEroe) {
@@ -159,7 +170,7 @@ export class Vista {
   private entra(c: Corpo, subito = false) {
     const m = modello(c.figura, c.lato), s = SCALA[c.figura] ?? 1;
     m.radice.scale.setScalar(s); this.scena.add(m.radice);
-    const a: Attore = { id: c.id, c, m, s, yaw: Math.atan2(c.dx, c.dz), fase: (c.id % 7) * 0.9, t: c.id * 0.37, gesto: -1, lungo: 1, botta: 0, schiaccia: 0, muore: 0, nato: subito ? 9 : 0, veloce: false, suprema: 0, atterrato: subito, serie: c.id % 2, sx: 0, sz: 0, vx: 0, vz: 0, va: 0, passo: 0, rotto: [], rinculo: 0 };
+    const a: Attore = { id: c.id, c, m, s, yaw: Math.atan2(c.dx, c.dz), fase: (c.id % 7) * 0.9, t: c.id * 0.37, gesto: -1, lungo: 1, botta: 0, schiaccia: 0, muore: 0, nato: subito ? 9 : 0, veloce: false, suprema: 0, atterrato: subito, serie: c.id % 2, sx: 0, sz: 0, vx: 0, vz: 0, va: 0, passo: 0, rotto: [], rinculo: 0, curva: 0, scatto: 0, bx: 0, bz: 0, orma: 0, gira: c.id * 1.7 };
     if (c.genere === 'torre') {
       m.radice.position.set(c.x, 0, c.z); m.radice.rotation.y = a.yaw = c.lato ? 0 : Math.PI; const gd = GUARDIA[c.figura];
       if (gd) { a.guardia = modello(gd.id, c.lato); a.guardia.radice.scale.setScalar(gd.s); a.guardia.radice.position.set(gd.x, gd.y, gd.z); m.radice.add(a.guardia.radice); }
@@ -176,20 +187,20 @@ export class Vista {
       case 'spara': { const a = this.attori.get(e.id); if (a) this.sparo(a); break; }
       case 'colpito': {
         const a = this.attori.get(e.id); if (!a) break;
-        this.botta(a, e.danno, e.dx, e.dz, e.da);
+        this.botta(a, e.danno, e.dx, e.dz, e.da); if (!a.c.lato && a.c.figura === 'galeone') this.tatto?.('ferita');
         if (e.da === 'falco') { fx.colpo(a.c.x, 1.2, a.c.z, '#6fe3ff', 2.2); for (let i = 0; i < 3; i++) fx.metti({ x: a.c.x + fx.tra(-0.6, 0.6), y: 2 + i * 0.5, z: a.c.z, vita: 0.25, attesa: i * 0.05, da: 2, a: 3, alto: 1.8, col: '#ffffff', col2: '#58c8ff', tex: 'fulmine', rot: fx.tra(-0.3, 0.3), luce: true }); fx.scossa(0.16); S.suona('fulmine', a.c.x); }
         if (e.da === 'fiume') fx.spruzzo(a.c.x, 0, 8, 6);
         break;
       }
-      case 'impatto': this.impatto(e); break;
+      case 'impatto': this.impatto(e); if (!e.lato && (e.da === 'bruna' || e.da === 'golem')) this.tatto?.('botta'); if (!e.lato && e.da === 'meteora') this.tatto?.('pesante'); break;
       case 'magia': this.lanciaMagia(e); break;
       case 'crepa': { const x = PONTI[e.ponte].x; fx.scossa(0.15); fx.legni(x, 0.4, 0, 6, 3.4, true, 0.45); S.suona('crepa', x); break; }
-      case 'crollo': this.arena.crollo(e.ponte, fx); S.suona('crollo', PONTI[e.ponte].x); break;
+      case 'crollo': this.tatto?.('ponte'); this.arena.crollo(e.ponte, fx); S.suona('crollo', PONTI[e.ponte].x); break;
       case 'riparato': S.suona('legno', PONTI[e.ponte].x); break;
       case 'suprema': this.suprema(e); break;
-      case 'martello': this.martellata(e.x, e.z, e.r); break;
-      case 'falco': S.suona('falco'); fx.scossa(0.5); this.bn = 0.16; break;
-      case 'fine': { const g = this.p!.corpi.find((c) => c.figura === 'galeone' && c.lato === (e.esito > 0 ? 0 : 1)); if (e.esito > 0 && g) { for (let i = 0; i < 3; i++) fx.monete(g.x - 1.5 + i * 1.5, 3, g.z, 12); } break; }
+      case 'martello': this.martellata(e.x, e.z, e.r); this.tatto?.('suprema'); break;
+      case 'falco': this.tatto?.('suprema'); S.suona('falco'); fx.scossa(0.5); this.bn = 0.16; break;
+      case 'fine': { for (const a of this.attori.values()) a.gesto = -1; this.festa = e.esito > 0 ? 0 : e.esito < 0 ? 1 : -1; const g = this.p!.corpi.find((c) => c.figura === 'galeone' && c.lato === (e.esito > 0 ? 0 : 1)); if (e.esito > 0 && g) { for (let i = 0; i < 3; i++) fx.monete(g.x - 1.5 + i * 1.5, 3, g.z, 12); } break; }
       case 'torre': case 'sveglia': case 'doppia': case 'supplementari': break;
       case 'morto': this.morte(e.c); break;
     }
@@ -212,7 +223,7 @@ export class Vista {
   /** chi prende un colpo si sposta, si inclina dalla parte giusta e perde pezzi di quello che è */
   private botta(a: Attore, danno: number, dx: number, dz: number, da: string) {
     const c = a.c, fx = this.fx, f = c.figura, torre = c.genere === 'torre', peso = Math.sqrt(c.c.massa || 6), v = Math.min(1, 0.25 + danno / 140), x = c.x - dx * Math.min(1.5, c.c.raggio), z = c.z - dz * Math.min(1.5, c.c.raggio);
-    a.botta = Math.max(a.botta, torre ? 0.55 : 1); a.schiaccia = Math.min(1, a.schiaccia + 0.25 + v * 0.35);
+    a.botta = Math.max(a.botta, torre ? 0.55 : 1); a.schiaccia = Math.min(1, a.schiaccia + 0.25 + v * 0.35); a.bx = dx; a.bz = dz;
     const k = (torre ? 0.9 : c.genere === 'edificio' ? 1.3 : 7 / peso) * v; a.vx = stringi(a.vx + dx * k, -7, 7); a.vz = stringi(a.vz + dz * k, -7, 7);
     if (this.inVista(c.x, c.z, 2)) {
       if (LEGNO.has(f)) fx.legni(x, 0.9, z, danno > 70 ? 3 : 1, 3, false, 0.38); else if (f === 'golem') fx.pietre(x, 1.2, z, danno > 70 ? 3 : 1, ['#8b8fa3', '#a5a8ba'], 2.8, 0.2);
@@ -264,6 +275,32 @@ export class Vista {
     fx.fuoco(x, 0.2, z, r, 40); this.suoni.suona('suprema');
   }
 
+  /** ognuno cade a modo suo */
+  private cade(a: Attore, dt: number) {
+    const f = a.c.figura, m = a.m, o = m.ossa, R = m.radice, fx = this.fx, t = a.muore / durataMorte(f), sp = Math.hypot(a.vx, a.vz) || 1, px = a.vx / sp, pz = a.vz / sp, S = a.s, via = stringi((t - 0.72) / 0.28);
+    if (R.userData.y0 === undefined) R.userData.y0 = R.position.y; const y0 = R.userData.y0 as number, spinta = (k: number) => { R.position.x += px * dt * k * (1 - t); R.position.z += pz * dt * k * (1 - t); };
+    const asse = new THREE.Vector3(pz || 0.001, 0, -px); m.u.tinta.value.set('#fff6e0'); m.u.lampo.value = Math.max(0, 0.6 - a.muore * 5) + via * 0.8; R.rotation.set(0, a.yaw, 0, 'YXZ'); R.scale.setScalar(S * (1 - entra(via)) + 0.001);
+    const ginocchia = (k: number) => { for (const n of ['S', 'D']) { o[('gamba' + n) as Osso]?.rotation.set(-0.55 * k, 0, 0); o[('gamba' + n + '2') as Osso]?.rotation.set(2.0 * k, 0, 0); } R.position.y = y0 - 0.42 * S * k; if (o.testa) o.testa.rotation.x += 0.05 * k; };
+    switch (f) {
+      case 'golem': { // si sgretola: trema, si siede e resta un mucchio di sassi
+        const k = dolce(stringi((t - 0.08) / 0.5)); R.position.x += Math.sin(a.muore * 70) * 0.05 * (1 - t); R.scale.set(S * (1 + k * 0.35), S * (1 - k * 0.8) + 0.001, S * (1 + k * 0.35)); if (via) R.scale.multiplyScalar(1 - via + 0.001); if (o.testa) o.testa.position.y -= k * 0.02;
+        if (fx.r() < dt * 26) { fx.pietre(R.position.x + fx.tra(-0.8, 0.8), 1.6 * (1 - k) + 0.3, R.position.z + fx.tra(-0.6, 0.6), 1, ['#8b8fa3', '#6c6f88', '#6fae4a'], 2.2, 0.4); fx.polvere(R.position.x + fx.tra(-0.8, 0.8), R.position.z, 1, 0.8); } break; }
+      case 'corvi': { // precipita in vite
+        const k = entra(t); R.position.y = y0 - (y0 + 1.6 * S) * stringi(k * 1.15); spinta(3); R.rotation.set(1.1 * esci(t * 2), a.yaw + a.muore * 15, 0.7, 'YXZ'); if (fx.r() < dt * 16) fx.piume(R.position.x, R.position.y + 1.6, R.position.z, 1, '#5d5890', 1.6); break; }
+      case 'strega': { // si avvita e se la portano via le sue fiamme
+        const k = dolce(t); R.position.y = y0 + k * 1.1; R.rotation.y = a.yaw + entra(t) * 13; R.scale.set(S * (1 - entra(t) * 0.92), S * (1 + k * 0.25 - via), S * (1 - entra(t) * 0.92)); for (let i = 0; i < 1; i++) { const q = a.muore * 13 + fx.r(); fx.metti({ x: R.position.x + Math.cos(q) * 0.6, y: y0 + fx.tra(0.2, 2.2), z: R.position.z + Math.sin(q) * 0.6, vy: 2, vita: 0.4, da: 0.8, a: 0.1, col: '#ffd0ff', col2: '#b03cff', tex: 'fiamma', luce: true }); } break; }
+      case 'fungacci': { // si gonfia e scoppia in spore
+        const k = stringi(t / 0.55); R.scale.setScalar(S * (k < 1 ? 1 + esci(k) * 0.45 + Math.sin(a.muore * 60) * 0.05 : 0.001)); if (k >= 1 && !R.userData.b) { R.userData.b = 1; fx.spore(R.position.x, 0.8, R.position.z, 10, SQUADRA[a.c.lato].chiaro); } break; }
+      case 'cinghiale': { // slitta sul fianco sollevando terra
+        spinta(7); R.rotateOnWorldAxis(new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), esci(t * 1.6) * 1.45); R.position.y = Math.sin(stringi(t * 2) * Math.PI) * 0.5; if (t < 0.6 && fx.r() < dt * 30) fx.polvere(R.position.x, R.position.z, 1, 0.55); break; }
+      case 'bruna': case 'vesper': { // un ginocchio a terra, poi diventa luce
+        const k = dolce(t * 2.6); ginocchia(k); spinta(1.2); if (o.busto) o.busto.rotation.x += 0.03 * k; const s = entra(stringi((t - 0.5) / 0.5)); m.u.lampo.value = s; R.position.y += s * 0.9; R.scale.set(S * (1 - s * 0.75), S * (1 + s * 0.5) * (1 - via) + 0.001, S * (1 - s * 0.75)); if (t > 0.4) fx.metti({ x: R.position.x + fx.tra(-0.5, 0.5), y: fx.tra(0.2, 2), z: R.position.z + fx.tra(-0.5, 0.5), vy: fx.tra(2, 5), vita: 0.6, da: 0.45, a: 0.08, col: '#ffffff', col2: f === 'bruna' ? '#ffc23c' : '#6fe3ff', tex: 'stella', luce: true }); break; }
+      case 'scudiero': case 'arcieri': { // cede sulle ginocchia e poi va giù lungo
+        ginocchia(dolce(t * 3)); const k = entra(stringi((t - 0.25) / 0.35)); spinta(2); R.rotateOnWorldAxis(asse, k * 1.45); if (k >= 1 && !R.userData.b) { R.userData.b = 1; fx.polvere(R.position.x + px, R.position.z + pz, 5, 0.55); } R.position.y += k * 0.42 * S; break; }
+      default: { // sbalzato: vola, ricade, rimbalza
+        spinta(5); const k = stringi(t / 0.6); R.position.y = y0 * (1 - entra(k)) + Math.sin(k * Math.PI) * 1.0; R.rotateOnWorldAxis(asse, esci(k) * 1.5); }
+    }
+  }
   private morte(c: Corpo) {
     const a = this.attori.get(c.id); if (!a) return;
     this.attori.delete(c.id); const fx = this.fx, q = SQUADRA[c.lato];
@@ -276,28 +313,44 @@ export class Vista {
     if (c.genere === 'edificio') { if (c.figura === 'balestra') fx.legni(c.x, 1, c.z, 14, 5); else { fx.pietre(c.x, 1, c.z, 9, ['#ffe7c2', '#6d4b3c', q.base], 5, 0.36); fx.spore(c.x, 1.2, c.z, 14, '#ffd98a'); } fx.polvere(c.x, c.z, 10, 1.1); fx.scossa(0.2); this.suoni.suona('crepa', c.x); a.m.butta(); return; }
     if (c.genere === 'eroe') { fx.scossa(0.4); this.ferma = 0.08; fx.metti({ x: c.x, y: 1.2, z: c.z, vita: 0.5, da: 1, a: 6, col: '#ffffff', col2: '#ffc23c', tex: 'stella', luce: true }); for (let i = 0; i < 14; i++) fx.metti({ x: c.x, y: 1, z: c.z, vx: fx.tra(-3, 3), vy: fx.tra(2, 7), vz: fx.tra(-3, 3), g: 5, vita: fx.tra(0.8, 1.6), da: 0.5, a: 0.1, col: '#ffe48a', col2: '#ff9a2e', tex: 'stella', luce: true }); this.suoni.suona('eroeMorto', c.x); }
     else this.suoni.suona('via', c.x);
-    if (c.figura === 'golem') fx.pietre(c.x, 1.4, c.z, 16, ['#8b8fa3', '#6c6f88', '#6fae4a'], 4.5, 0.5);
-    if (c.figura === 'corvi') fx.piume(c.x, 1.8, c.z, 9, '#5d5890'); if (c.figura === 'fungacci') fx.spore(c.x, 0.8, c.z, 8, '#ffd98a');
+    if (c.figura === 'golem') fx.pietre(c.x, 1.4, c.z, 6, ['#8b8fa3', '#6c6f88', '#6fae4a'], 4.5, 0.5);
+    if (c.figura === 'corvi') fx.piume(c.x, 1.8, c.z, 9, '#5d5890');
     a.muore = 0.0001; this.morti.push(a);
   }
 
-  anteprima(id?: IdCarta, x = 0, z = 0, ok = true) {
-    const u = this.arena.zona.uniforms, magia = !!id && CARTE[id].tipo === 'magia';
-    u.k.value += ((id && !magia ? 1 : 0) - u.k.value) * 0.25;
+  anteprima(id?: IdCarta, x = 0, z = 0, ok = true, dt = 0.016, pronta = -1) {
+    const u = this.arena.zona.uniforms, magia = !!id && CARTE[id].tipo === 'magia', attende = pronta >= 0;
+    u.k.value += ((id && !magia && !attende ? 1 : 0) - u.k.value) * 0.25;
     if (this.fant && this.fant.id !== id) { this.fant.m.forEach((m) => m.butta()); this.fant = undefined; }
     if (!id) return;
     if (this.p) { const giu = (cx: number) => !this.p!.corpi.some((c) => c.genere === 'torre' && c.lato === 1 && c.corsia === cx); u.lib.value.set(+giu(-1), +giu(0), +giu(1)); }
-    const carta = CARTE[id], n = carta.quanti ?? 1;
-    if (!this.fant) { this.fant = { id, m: magia ? [] : Array.from({ length: n }, () => { const m = modello(id, 0); posa(id, m, { t: 0.6, fase: 0, va: 0, colpo: 0, serie: 0 }); return m; }) }; this.fant.m.forEach((m) => { m.radice.scale.setScalar(SCALA[id] ?? 1); m.radice.rotation.y = Math.PI; this.scena.add(m.radice); }); }
-    this.fant.m.forEach((m, j) => { const a = (j / n) * 6.283 + (n === 2 ? 0 : 0.6), r = n > 1 ? 0.55 + n * 0.06 : 0; m.radice.position.set(x + Math.cos(a) * r, 0.25 + Math.sin(this.t * 6) * 0.08 + (carta.corpo?.vola ? 1.2 : 0), z + Math.sin(a) * r); m.u.tinta.value.set(ok ? '#bff6ff' : '#ff4a4a'); m.u.lampo.value = ok ? 0.3 : 0.65; });
-    const R = carta.magia?.raggio ?? 0;
-    const c = ok ? '#ffffff' : '#ff5a5a';
-    this.istante({ x, y: 0.09, z, da: R ? R * 2.2 : 1.6 + n * 0.25, col: c, tex: 'mira', rot: this.t });
+    const carta = CARTE[id], n = carta.quanti ?? 1, S = SCALA[id] ?? 1;
+    if (!this.fant) { this.fant = { id, x, z, t: 0, vx: 0, vz: 0, m: magia ? [] : Array.from({ length: n }, () => modello(id, 0)) }; this.fant.m.forEach((m) => this.scena.add(m.radice)); }
+    // la figura insegue il dito, dondola con la velocità e si muove già da viva
+    const F = this.fant, k = 1 - Math.exp(-dt * 26), ox = F.x, oz = F.z; F.t += dt; F.x += (x - F.x) * k; F.z += (z - F.z) * k; const d = Math.max(0.008, dt); F.vx += ((F.x - ox) / d - F.vx) * 0.2; F.vz += ((F.z - oz) / d - F.vz) * 0.2;
+    const nasce = molla(stringi(F.t / 0.32));
+    F.m.forEach((m, j) => {
+      const a = (j / n) * 6.283 + (n === 2 ? 0 : 0.6), r = n > 1 ? 0.55 + n * 0.06 : 0; this.riposa(m); const P = posa(id, m, { t: F.t + j * 0.7, fase: 0, va: 0, colpo: 0, serie: 0 });
+      m.radice.position.set(F.x + Math.cos(a) * r, (attende ? 0.05 : 0.45 + Math.sin(F.t * 5 + j) * 0.09) + P.y, F.z + Math.sin(a) * r); m.radice.rotation.set(stringi(F.vz * 0.045, -0.45, 0.45) * -1, Math.PI, stringi(F.vx * 0.05, -0.5, 0.5), 'YXZ'); m.radice.scale.setScalar(S * (0.3 + 0.7 * nasce));
+      m.u.tinta.value.set(ok ? (attende ? '#d9a6ff' : '#bff6ff') : '#ff4a4a'); m.u.lampo.value = !ok ? 0.65 : attende ? 0.75 - pronta * 0.6 : 0.22;
+    });
+    const R = carta.magia?.raggio ?? 0, c = !ok ? '#ff5a5a' : attende ? '#d08aff' : '#ffffff', batte = 1 + Math.sin(F.t * 7) * 0.04;
+    this.istante({ x, y: 0.09, z, da: (R ? R * 2.2 : 1.6 + n * 0.25) * batte, col: c, tex: 'mira', rot: F.t });
+    if (R && !attende) this.istante({ x, y: 0.085, z, da: R * 1.5 * batte, col: carta.id === 'gelo' ? '#8fe9ff' : '#ff9a3a', tex: 'rune', rot: -F.t * 1.4, alfa: 0.8 });
     // per chi tira da lontano si vede fin dove arriva
-    if (carta.corpo && carta.corpo.gittata > 3) this.istante({ x, y: 0.08, z, da: (carta.corpo.gittata + carta.corpo.raggio + 0.5) * 2.25, col: '#ffffff', tex: 'mira', rot: -this.t * 0.2, alfa: 0.45 });
+    if (carta.corpo && carta.corpo.gittata > 3 && !attende) this.istante({ x, y: 0.08, z, da: (carta.corpo.gittata + carta.corpo.raggio + 0.5) * 2.25, col: '#ffffff', tex: 'mira', rot: -F.t * 0.2, alfa: 0.45 });
   }
   /** segno a terra che dura un fotogramma */
   private istante(o: Omit<Grano, 'vita'>) { this.fx.metti({ ...o, vita: 1, terra: true, attimo: true }); }
+  /** strada dell'eroe: puntini fino alla meta, o cerchio rosso sul nemico scelto */
+  private guida() {
+    const p = this.p; if (!p || this.casa || p.fase === 'finita') return; const e = p.eroe(0), o = e?.ordine; if (!e || !o || e.nasce > 0) return;
+    const b = o.chi ? p.corpo(o.chi) : undefined, meta = o.chi ? b : o; if (!meta || (!b && o.fermo)) return;
+    if (b) this.istante({ x: b.x, y: 0.1, z: b.z, da: (b.c.raggio + (b.c.mezza ?? 0) * 0.5) * 2.6 + 0.9 + Math.sin(this.t * 7) * 0.12, col: '#ff5a4a', tex: 'mira', rot: this.t * 1.5 });
+    else this.istante({ x: o.x, y: 0.1, z: o.z, da: 1.8 + Math.sin(this.t * 7) * 0.14, col: '#ffffff', tex: 'mira', rot: this.t * 1.5 });
+    let x = e.x, z = e.z, resto = 1.1 - ((this.t * 2.4) % 0.8), q = 0; if (b && Math.hypot(b.x - x, b.z - z) < e.c.gittata + b.c.raggio + 1) return;
+    for (const v of p.strada(e, meta.x, meta.z)) { const L = Math.hypot(v.x - x, v.z - z); for (; resto < L && q < 40; resto += 0.8, q++) this.istante({ x: x + ((v.x - x) * resto) / L, y: 0.11, z: z + ((v.z - z) * resto) / L, da: 0.62, col: b ? '#ff6a4a' : '#ffffff', tex: 'moneta' as const, alfa: 0.95 }); resto -= L; x = v.x; z = v.z; }
+  }
   bandiera(x: number, z: number) { for (let i = 0; i < 2; i++) this.fx.metti({ x, y: 0.09, z, vita: 0.5, attesa: i * 0.12, da: 2.2, a: 0.7, col: '#ffe48a', tex: 'mira', terra: true, vr: 3 }); this.fx.metti({ x, y: 0.9, z, vita: 0.4, da: 0.4, a: 1.4, col: '#ffffff', col2: '#ffc23c', tex: 'stella', luce: true }); }
 
   /** quanto corre il tempo della partita: si ferma un attimo sui colpi grossi */
@@ -311,17 +364,14 @@ export class Vista {
     if (p) for (const c of p.corpi) if (!this.attori.has(c.id)) this.entra(c);
     for (const a of this.attori.values()) this.muovi(a, dv, k);
     for (const a of this.morti) {
-      a.muore += dt; const t = a.muore / 0.5, m = a.m, R = m.radice, sp = Math.hypot(a.vx, a.vz) || 1, px = a.vx / sp, pz = a.vz / sp;
-      // cade dalla parte in cui l'hanno spinto, poi si dissolve
-      if (!R.userData.y0) R.userData.y0 = R.position.y + 0.0001; R.position.x += px * dt * 2.6 * (1 - t); R.position.z += pz * dt * 2.6 * (1 - t); R.position.y = R.userData.y0 * (1 - entra(t)) + Math.sin(stringi(t) * Math.PI) * 0.7;
-      R.rotation.set(0, a.yaw, 0); R.rotateOnWorldAxis(new THREE.Vector3(pz || 0.001, 0, -px), esci(t) * 1.5); m.u.lampo.value = stringi((t - 0.45) * 2); m.u.tinta.value.set('#fff6e0'); R.scale.setScalar(a.s * (1 - entra((t - 0.5) * 2)) + 0.001);
-      if (t >= 1) { fx.anima(R.position.x, 1.4, R.position.z, SQUADRA[a.c.lato].chiaro, a.c.c.massa > 5 ? 1.7 : 1); m.butta(); }
+      a.muore += dt; this.cade(a, dt);
+      if (a.muore >= durataMorte(a.c.figura)) { const R = a.m.radice; if (!['golem', 'strega'].includes(a.c.figura)) this.fx.anima(R.position.x, 1.1, R.position.z, SQUADRA[a.c.lato].chiaro, a.c.c.massa > 5 ? 1.7 : 1); a.m.butta(); }
     }
-    this.morti = this.morti.filter((a) => a.muore < 0.5);
+    this.morti = this.morti.filter((a) => a.muore < durataMorte(a.c.figura));
     if (p) this.proiettili(p, k);
     this.speciali(dv, k);
     if (this.casa) { const c = this.casa; c.s += dt; this.riposa(c.m); const R = posa(c.id, c.m, { t: c.s, fase: 0, va: 0, colpo: 0, serie: 0 }); c.m.radice.position.y = R.y; }
-    this.telecamera(dt); this.affonda(dv);
+    this.guida(); this.telecamera(dt); this.affonda(dv);
     if (this.casa) this.barre.n = 0;
     this.barre.chiudi();
     fx.passo(dv);
@@ -390,6 +440,19 @@ export class Vista {
       if (cam && fx.r() < d * 9) fx.polvere(x - c.dx * 0.7, z - c.dz * 0.7, 1, 0.42);
       if (Math.abs(z) < FIUME + 0.5) { const t = stringi((z + FIUME + 0.5) / (2 * FIUME + 1)); y += Math.sin(t * Math.PI) * 1.7; rx += (t - 0.5) * 0.9 * -Math.sign(c.dz || 1); }
     }
+    // passo pesante: uno sbuffo a ogni piede
+    if (cam && !vola && f !== 'golem' && f !== 'cinghiale') { const o2 = Math.floor(a.fase / Math.PI); if (o2 !== a.orma) { a.orma = o2; if (c.c.massa > 3 || c.genere === 'eroe') fx.polvere(x - c.dx * 0.25, z - c.dz * 0.25, 1, 0.3); } }
+    // nelle curve si piega verso l'interno; quando riceve un ordine scatta
+    a.curva += (stringi((cam ? dy : 0) * 0.5, -0.32, 0.32) - a.curva) * Math.min(1, d * 9); a.scatto = Math.max(0, a.scatto - d * 3.4);
+    if (a.scatto > 0) { const h = 1 - a.scatto; y += Math.sin(h * Math.PI) * 0.34; sy *= 1 + Math.sin(h * Math.PI * 2) * -0.13; rx += Math.sin(h * Math.PI) * 0.16; }
+    // il colpo subito piega busto e testa, non solo il corpo intero
+    if (a.schiaccia > 0.05 && a.suprema <= 0) { const av = a.bx * Math.sin(a.yaw) + a.bz * Math.cos(a.yaw), la = a.bx * Math.cos(a.yaw) - a.bz * Math.sin(a.yaw), h = a.schiaccia; if (o.busto) { o.busto.rotation.x += av * h * 0.34; o.busto.rotation.z -= la * h * 0.3; } if (o.testa) { o.testa.rotation.x -= av * h * 0.3; o.testa.rotation.z -= la * h * 0.32; } }
+    // fine partita: chi vince salta e alza le armi, chi perde abbassa la testa
+    if (this.festa >= 0 && c.genere !== 'edificio') {
+      const h = this.t * 5.4 + a.gira;
+      if (c.lato === this.festa) { y += Math.abs(Math.sin(h)) * (f === 'golem' ? 0.22 : 0.55); sy *= 1 + Math.cos(h * 2) * -0.05; esulta(f, a.m, h); }
+      else { if (o.testa) { o.testa.rotation.x += 0.5; o.testa.rotation.y += Math.sin(this.t * 2 + a.gira) * 0.18; } if (o.busto) o.busto.rotation.x += 0.2; }
+    }
     if (f === 'golem' && cam && Math.sign(Math.sin(a.fase)) !== Math.sign(Math.sin(a.fase - d * c.c.velocita * 2.4))) { fx.polvere(x, z, 4, 0.6); fx.scossa(0.05); this.suoni.suona('passo', x); }
 
     // entrata in campo: ognuno a modo suo
@@ -401,13 +464,14 @@ export class Vista {
     if (c.stordito > 0 && a.suprema <= 0) { if (o.testa) o.testa.rotation.z += Math.sin(a.t * 7) * 0.2; if (fx.r() < dt * 7) { const an = this.t * 5; fx.metti({ x: x + Math.cos(an) * 0.6, y: (ALTO[f] ?? 2.1) + 0.1, z: z + Math.sin(an) * 0.6, vita: 0.4, da: 0.5, a: 0.2, col: '#fff6c0', col2: '#ffc23c', tex: 'stella', luce: true, vr: 4 }); } }
     if (d > 0) this.ammorbida(a, m, 1 - Math.exp(-d * (colpo > 0 || colpo < -0.95 ? 60 : 20)));
     sy *= 1 - a.schiaccia * 0.1; const s = a.s * sc, sl = s / Math.sqrt(sy), ponte = !vola && Math.abs(z) < FIUME ? 0.06 : 0;
-    R.position.set(x + a.sx - Math.sin(a.yaw) * dietro, y * a.s + ponte, z + a.sz - Math.cos(a.yaw) * dietro); R.rotation.set(rx, a.yaw + ry, 0, 'YXZ'); this.inclina(a, 1.3); R.scale.set(sl, s * sy, sl);
+    R.position.set(x + a.sx - Math.sin(a.yaw) * dietro, y * a.s + ponte, z + a.sz - Math.cos(a.yaw) * dietro); R.rotation.set(rx, a.yaw + ry, a.curva, 'YXZ'); this.inclina(a, 1.3); R.scale.set(sl, s * sy, sl);
     if (c.genere === 'eroe') this.istante({ x, y: 0.07, z, da: 2.2, col: c.lato ? '#ff8a5c' : '#ffd75a', tex: 'rune', rot: this.t * 0.7, alfa: 0.95 });
     else this.istante({ x, y: 0.065, z, da: c.c.raggio * 3.4 * Math.min(1, a.nato * 4), col: SQUADRA[c.lato].base, tex: 'bruciato', alfa: 0.6 });
     if (c.hp < c.hpMax - 0.5 || c.genere === 'eroe') this.barre.metti(x, (ALTO[f] ?? 2.15) * (vola ? 1 : a.s) + 0.45, z, stringi(c.hp / c.hpMax), c.genere === 'eroe' ? 1.9 : c.c.massa > 5 ? 1.6 : 1.15, c.genere === 'eroe' && !c.lato ? 2 : c.lato, c.genere === 'eroe' ? 0.33 : 0.25);
   }
   /** mentre arriva: la scia giusta per ognuno */
   private arrivando(a: Attore, t: number, x: number, z: number, y: number, dietro: number) {
+    if (!a.c.c.vola) this.istante({ x, y: 0.095, z, da: a.c.c.raggio * 2 + 0.9 + (1 - t) * 2.2, col: SQUADRA[a.c.lato].chiaro, tex: 'mira', rot: t * 2.5, alfa: 0.35 + t * 0.65 });
     const fx = this.fx, c = a.c, px = x - Math.sin(a.yaw) * dietro, pz = z - Math.cos(a.yaw) * dietro, Y = y * a.s;
     switch (c.figura) {
       case 'golem': if (fx.r() < 0.55) { const an = fx.r() * 6.283; fx.pietre(x + Math.cos(an) * 0.9, 0.1, z + Math.sin(an) * 0.9, 1, ['#8b7a60', '#b39a74', '#6c6f88'], 3.4, 0.24); fx.polvere(x + Math.cos(an), z + Math.sin(an), 1, 0.6); } if (a.nato < 0.05) { this.suoni.suona('terra', x); fx.metti({ x, y: 0.05, z, vita: 2.2, da: 1.5, a: 3.6, col: '#4a3328', tex: 'crepa', terra: true, rot: fx.r() * 6 }); } fx.trauma = Math.max(fx.trauma, 0.22); break;
@@ -423,6 +487,10 @@ export class Vista {
   /** quando tocca terra */
   private atterra(a: Attore, x: number, z: number) {
     const fx = this.fx, c = a.c, q = SQUADRA[c.lato], S = this.suoni, onda = (d: number, col = '#fff6e0') => fx.metti({ x, y: 0.05, z, vita: 0.42, da: d * 0.35, a: d, col, tex: 'onda', terra: true, rot: fx.r() * 6 });
+    const peso = c.figura === 'golem' || c.figura === 'bruna' ? 2 : c.figura === 'balestra' || c.figura === 'bombardiere' || c.figura === 'cinghiale' || c.figura === 'scudiero' ? 1 : 0;
+    if (!c.lato && c.genere !== 'torre') this.tatto?.(peso === 2 ? 'pesante' : peso ? 'medio' : 'leggero');
+    // chi sta vicino sobbalza
+    if (peso) for (const b of this.attori.values()) { if (b === a || b.c.genere === 'torre' || b.c.c.vola) continue; const dx = b.c.x - x, dz = b.c.z - z, d = Math.hypot(dx, dz) || 1, R = 1.6 + peso * 0.9; if (d < R) { const k = ((1 - d / R) * (3 + peso * 2)) / Math.sqrt(b.c.c.massa || 4); b.vx += (dx / d) * k; b.vz += (dz / d) * k; b.schiaccia = Math.min(1, b.schiaccia + 0.5 * (1 - d / R)); } }
     switch (c.figura) {
       case 'scudiero': fx.polvere(x, z, 7, 0.7); onda(3.2, q.chiaro); fx.scintille(x + Math.sin(a.yaw) * 0.6, 0.5, z + Math.cos(a.yaw) * 0.6, 7, '#ffffff', '#ffd36a', 5, 0.42); fx.scossa(0.12); S.suona('scudo', x); break;
       case 'arcieri': fx.polvere(x, z, 4, 0.45); S.suona('posa', x); break;

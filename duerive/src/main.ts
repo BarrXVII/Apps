@@ -1,4 +1,5 @@
 import { prontoSnello } from './snello';
+import { accendiVibra, vibra } from './vibra';
 import './stile.css';
 import { CARTE, ELENCO, EROI, LIVELLO_MAX, NOMI_TORRI, POSTI, forza, type IdCarta, type IdEroe, type IdTorre } from './carte';
 import { Avversario, TESTE, type Difficolta } from './ia';
@@ -13,7 +14,8 @@ const dati = carica(), suoni = new Suoni(), tela = $<HTMLCanvasElement>('#campo'
 const applicaSuoni = () => { suoni.musica = dati.musica ? 0.7 : 0; suoni.effetti = dati.suoni ? 0.9 : 0; suoni.volumi(); };
 applicaSuoni();
 const vista = new Vista(tela, suoni, dati.grafica === 'bassa');
-vista.scosse = dati.scosse;
+vista.scosse = dati.scosse; accendiVibra(dati.vibra);
+vista.sente((q) => stato === 'partita' && vibra(q));
 let disegni: Record<string, string> = {};
 type Stato = 'casa' | 'partita' | 'pausa' | 'fine';
 let stato: Stato = 'casa', scheda: 'battaglia' | 'mazzo' | 'eroi' = 'battaglia', partita: Partita | undefined, nemico: Avversario | undefined, resto = 0, scambia: IdCarta | undefined;
@@ -53,8 +55,8 @@ function dettaglio(id: IdCarta) {
   finestra(`<div class="foglio" role="dialog" aria-label="${c.nome}"><div class="testa">${carta(id, '', `<span class="l">Liv. ${l}</span>`)}<div><h2>${c.nome}</h2><p>${c.testo}</p></div></div><div class="numeri">${n.join('')}</div>${max ? '' : `<button class="grosso" data-sali="${id}" ${dati.monete < costo ? 'disabled' : ''}>Potenzia ${IC.moneta} ${costo}</button>`}${dentro ? '' : `<button class="grosso piano" data-usa="${id}">Metti nel mazzo</button>`}<button class="grosso piano" data-fa="chiudi">Chiudi</button></div>`);
 }
 function finestra(h: string) { velo.innerHTML = h; velo.hidden = false; }
-const levetta = (k: 'musica' | 'suoni' | 'scosse', n: string) => `<button class="riga" role="switch" aria-checked="${dati[k]}" data-lev="${k}">${n}<i></i></button>`;
-const opzioni = () => levetta('musica', 'Musica') + levetta('suoni', 'Suoni') + levetta('scosse', 'Scosse dello schermo') + `<button class="riga" data-fa="grafica">Grafica<strong>${{ auto: 'Automatica', alta: 'Alta', bassa: 'Leggera' }[dati.grafica]}</strong></button>`;
+const levetta = (k: 'musica' | 'suoni' | 'scosse' | 'vibra', n: string) => `<button class="riga" role="switch" aria-checked="${dati[k]}" data-lev="${k}">${n}<i></i></button>`;
+const opzioni = () => levetta('musica', 'Musica') + levetta('suoni', 'Suoni') + levetta('scosse', 'Scosse dello schermo') + levetta('vibra', 'Vibrazione') + `<button class="riga" data-fa="grafica">Grafica<strong>${{ auto: 'Automatica', alta: 'Alta', bassa: 'Leggera' }[dati.grafica]}</strong></button>`;
 const impostazioni = () => finestra(`<div class="foglio" role="dialog" aria-label="Impostazioni"><h2>Impostazioni</h2>${opzioni()}<p class="spiega">Vinte ${dati.vinte}, perse ${dati.perse}, pari ${dati.pari}</p><button class="grosso piano" data-fa="chiudi">Chiudi</button></div>`);
 const pausa = () => { stato = 'pausa'; annullaPresa(); finestra(`<div class="foglio" role="dialog" aria-label="Pausa"><h2>Pausa</h2>${opzioni()}<div style="height:8px"></div><button class="grosso" data-fa="riprendi">Riprendi</button><button class="grosso piano" data-fa="abbandona">Abbandona</button></div>`); };
 
@@ -75,7 +77,7 @@ function inizia() {
   elGioco.innerHTML = `<div class="torri"></div><div class="numeri-danno"></div><button class="allarme" data-fa="corri" hidden></button><div class="avviso bordo" role="status"></div>
     <div class="alto"><div class="sin"><button class="tondo" data-fa="pausa" aria-label="Pausa">${IC.pausa}</button><button class="tondo" data-fa="mappa" aria-label="Vedi tutta la mappa">${IC.mappa}</button></div><div class="tempo">3:00</div><div class="corone"><span class="m">${IC.nave}<b>0</b></span><span class="s">${IC.nave}<b>0</b></span></div></div>
     <div class="basso"><button class="eroe" data-fa="suprema" aria-label="Suprema: ${EROI[dati.eroe].suprema}"><span class="q"></span><img src="${disegni[dati.eroe]}" alt=""><span class="rit"></span><span class="n">0%</span></button><div class="mano"></div><div class="dopo"></div><div class="energia"><s></s><u></u>${Array.from({ length: 9 }, (_, i) => `<i style="left:${(i + 1) * 10}%"></i>`).join('')}<b>5</b></div></div>`;
-  vista.mostraCasa(); vista.nuova(partita); vista.ingr = 1; vista.fuoco = { x: 2.4, z: -17 }; misura(); numeri.clear(); allarme = undefined; toccato = false; introT = 0.9; fineT = 0; rimisura = true;
+  vista.mostraCasa(); vista.nuova(partita); vista.ingr = 1; vista.fuoco = { x: 2.4, z: -17 }; misura(); numeri.clear(); allarme = undefined; toccato = false; introT = 0.9; fineT = 0; rimisura = true; attesa = undefined;
   const T = $('.torri', elGioco);
   torri = partita.corpi.filter((c) => c.genere === 'torre').map((c) => { const el = document.createElement('div'); el.className = `torre ${c.figura} ` + (c.lato ? 's' : 'm'); el.innerHTML = `<b>${c.hp}</b><i><u></u></i>`; T.append(el); return { el, id: c.id, hp: -1, x: c.x, z: c.z, alto: ALTE[c.figura], w: c.figura === 'galeone' ? 92 : 70 }; });
   stato = 'partita'; mettiTorri(); suoni.suonaBrano('campo'); suoni.suona('corno');
@@ -128,12 +130,12 @@ function aggiornaHud() {
   [...mano.children].forEach((el, i) => {
     const id = m.mano[i], q = Math.min(1, m.energia / CARTE[id].costo), ok = q >= 1, e = el as HTMLElement;
     if (e.classList.contains('no') && ok) e.classList.add('pronta'); e.classList.toggle('no', !ok); ($('.manca', e)).style.transform = `scaleY(${ok ? 0 : 1 - q})`;
-    e.classList.toggle('scelta', presa?.id === id); e.classList.toggle('fuori', !!presa && presa.id === id && presa.campo);
+    e.classList.toggle('scelta', presa?.id === id || attesa?.id === id); e.classList.toggle('attesa', attesa?.id === id); e.classList.toggle('fuori', !!presa && presa.id === id && presa.campo);
   });
-  $('.energia u', elGioco).style.transform = $('.energia s', elGioco).style.transform = `scaleX(${m.energia / 10})`; if (E !== ultimaE) { ultimaE = E; $('.energia b', elGioco).textContent = String(E); $('.energia', elGioco).classList.toggle('piena', m.energia >= 9.95); }
+  $('.energia u', elGioco).style.transform = $('.energia s', elGioco).style.transform = `scaleX(${m.energia / 10})`; if (E !== ultimaE) { const eb = $('.energia b', elGioco); if (E > ultimaE && ultimaE >= 0) eb.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); ultimaE = E; eb.textContent = String(E); $('.energia', elGioco).classList.toggle('piena', m.energia >= 9.95); }
   const er = $('.eroe', elGioco), vivo = !!p.eroe(0), car = vivo && m.carica >= 100, n = $('.n', er), tn = !vivo ? 'Torna' : car ? 'Suprema!' : Math.floor(m.carica) + '%';
   $('.q', er).style.transform = `scaleY(${m.carica / 100})`; er.classList.toggle('morto', !vivo); er.classList.toggle('carica', car); if (n.textContent !== tn) n.textContent = tn; const rit = vivo ? '' : String(Math.ceil(m.ritorno)); if ($('.rit', er).textContent !== rit) $('.rit', er).textContent = rit;
-  if (car && !eraCarica) { suoni.suona('pronta'); if (passiIntro < 3) { passiIntro = 3; avvisa('Suprema carica: tocca il tuo eroe', 'piccolo', 4); } } eraCarica = car;
+  if (car && !eraCarica) { suoni.suona('pronta'); vibra('carica'); if (passiIntro < 3) { passiIntro = 3; avvisa('Suprema carica: tocca il tuo eroe', 'piccolo', 4); } } eraCarica = car;
   for (const t of torri) { const c = p.corpo(t.id), hp = Math.max(0, Math.ceil(c?.hp ?? 0)); if (hp === t.hp) continue; t.hp = hp; if (!c) { t.el.remove(); continue; } $('b', t.el).textContent = String(hp); $('u', t.el).style.transform = `scaleX(${hp / c.hpMax})`; }
   (['m', 's'] as const).forEach((k, i) => { const el = $('.corone .' + k, elGioco), b = $('b', el), v = String(p.mani[i].corone); if (b.textContent !== v) { b.textContent = v; el.classList.add('bum'); setTimeout(() => el.classList.remove('bum'), 650); } });
 }
@@ -151,7 +153,8 @@ function ascolta(ev: Evento[]) {
     if (e.t === 'torre' && !e.galeone) avvisa(e.lato ? 'Difesa distrutta!' : 'Hai perso una difesa!', e.lato ? 'oro' : 'male', 1.8, true);
     if (e.t === 'crollo') avvisa('Ponte crollato!', '', 1.2);
     if (e.t === 'suprema') avvisa(EROI[e.eroe].suprema, e.lato ? 'male' : 'oro', 1.5, true);
-    if (e.t === 'fine') { avvisi.length = 0; const av = $('.avviso', elGioco); av.classList.remove('va'); avvisoFino = 0; avvisoR = undefined; fineT = partita!.corpi.filter((c) => c.figura === 'galeone' && c.hp > 0).length > 1 ? 2.6 : 4.5; esito = e.esito; dati.visto = 1; }
+    if (e.t === 'torre' && !e.galeone) vibra(e.lato ? 'difesa' : 'persa');
+    if (e.t === 'fine') { vibra(e.esito > 0 ? 'vinto' : 'sconfitto'); avvisi.length = 0; const av = $('.avviso', elGioco); av.classList.remove('va'); avvisoFino = 0; avvisoR = undefined; fineT = partita!.corpi.filter((c) => c.figura === 'galeone' && c.hp > 0).length > 1 ? 2.6 : 4.5; esito = e.esito; dati.visto = 1; }
   }
 }
 function fine(esito: -1 | 0 | 1) {
@@ -166,8 +169,13 @@ function fine(esito: -1 | 0 | 1) {
 // ================= dita =================
 
 /** carta in mano: trascinata, oppure toccata e poi un tocco sul campo */
-let presa: { id: IdCarta; dito: number; x0: number; y0: number; mossa: boolean; campo: boolean; eraScelta: boolean; px: number; py: number } | undefined, punta: { x: number; z: number } | undefined;
-function annullaPresa() { presa = undefined; punta = undefined; }
+let presa: { id: IdCarta; dito: number; x0: number; y0: number; mossa: boolean; campo: boolean; eraScelta: boolean; px: number; py: number; alza: number; buono: boolean } | undefined, punta: { x: number; z: number } | undefined;
+function annullaPresa() { if (presa) { const el = $(`.mano [data-carta=${presa.id}]`, elGioco); if (el) { el.style.transform = ''; el.classList.remove('tira'); } } presa = undefined; punta = undefined; }
+/** carta già posata ma con l'energia ancora in arrivo: entra da sola appena basta */
+let attesa: { id: IdCarta; x: number; z: number } | undefined;
+const MANCA = 1.6;
+/** col dito la figura sta un po' più su, così si vede dove cade */
+const mirino = () => { const p = presa!; return vista.aTerra(p.px, p.py - p.alza); };
 const sulCampo = (y: number) => y < innerHeight - vista.margini.giu;
 function aggancia(x: number, z: number) {
   // vicino al bordo della zona permessa la carta si appoggia al posto buono più vicino
@@ -181,32 +189,39 @@ function volaCarta(id: IdCarta, x: number, z: number) {
   const dx = a.x - da.left - da.width / 2, dy = a.y - da.top - da.height / 2; el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx * 0.75}px, ${dy * 0.85}px) scale(.75) rotate(-8deg)`, opacity: 1, offset: 0.7 }, { transform: `translate(${dx}px, ${dy}px) scale(.12)`, opacity: 0 }], { duration: 240, easing: 'cubic-bezier(.3,.1,.5,1)' }).onfinish = () => el.remove();
 }
 function gioca(x: number, z: number) {
-  const p = partita!, id = presa!.id, m = p.mani[0], q = aggancia(x, z);
-  if (p.gioca(0, id, q.x, q.z)) { suoni.suona('carta'); volaCarta(id, q.x, q.z); if (passiIntro === 0) { passiIntro = 1; avvisa('Tocca il campo: il tuo eroe ci va', 'piccolo', 4.5, true); } annullaPresa(); navigator.vibrate?.(12); return true; }
-  suoni.suona('no'); const M = $('.mano', elGioco); M.classList.remove('scuoti'); void M.offsetWidth; M.classList.add('scuoti');
+  const p = partita!, id = presa!.id, m = p.mani[0], q = aggancia(x, z), manca = CARTE[id].costo - m.energia;
+  if (manca > 0 && manca <= MANCA && p.valido(0, id, q.x, q.z)) { attesa = { id, x: q.x, z: q.z }; annullaPresa(); suoni.suona('tocco'); vibra('presa'); return true; }
+  attesa = undefined;
+  if (p.gioca(0, id, q.x, q.z)) { suoni.suona('carta'); volaCarta(id, q.x, q.z); if (passiIntro === 0) { passiIntro = 1; avvisa('Tocca il campo: il tuo eroe ci va', 'piccolo', 4.5, true); } annullaPresa(); vibra('giu'); return true; }
+  suoni.suona('no'); vibra('no'); { const el = $(`.mano [data-carta=${id}]`, elGioco); if (el) { el.style.transform = ''; el.classList.remove('tira'); } } const M = $('.mano', elGioco); M.classList.remove('scuoti'); void M.offsetWidth; M.classList.add('scuoti');
   if (m.energia < CARTE[id].costo) avvisa('Manca energia', 'piccolo', 0.9, true); else avvisa('Qui non puoi schierare', 'piccolo', 0.9, true);
   return false;
 }
 addEventListener('pointerdown', (e) => {
   suoni.sveglia(); if (stato !== 'partita' || !partita) return;
   const t = e.target as HTMLElement, c = t.closest<HTMLElement>('.mano .carta');
-  if (c) { const id = c.dataset.carta as IdCarta, era = presa?.id === id; presa = { id, dito: e.pointerId, x0: e.clientX, y0: e.clientY, mossa: false, campo: false, eraScelta: era, px: e.clientX, py: e.clientY }; punta = undefined; if (!era) suoni.suona('tocco'); return; }
+  if (c) { const id = c.dataset.carta as IdCarta, era = presa?.id === id; presa = { id, dito: e.pointerId, x0: e.clientX, y0: e.clientY, mossa: false, campo: false, eraScelta: era, px: e.clientX, py: e.clientY, alza: e.pointerType === 'touch' ? 34 : 0, buono: true }; punta = undefined; if (attesa?.id === id) { attesa = undefined; presa.eraScelta = true; } if (!era) { suoni.suona('tocco'); vibra('presa'); } c.classList.add('scelta'); return; }
   if (t !== tela) return; toccato = true;
-  if (presa) { const q = vista.aTerra(e.clientX, e.clientY); if (q) { presa.dito = e.pointerId; presa.mossa = presa.campo = true; presa.px = e.clientX; presa.py = e.clientY; punta = q; } return; }
+  if (presa) { const q = vista.aTerra(e.clientX, e.clientY); if (q) { presa.dito = e.pointerId; presa.mossa = presa.campo = true; presa.px = e.clientX; presa.py = e.clientY; presa.alza = 0; punta = q; } return; }
   dita.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), mosso: dita.size > 0 }); vista.prendi(); if (dita.size > 1) for (const d of dita.values()) d.mosso = true;
 });
 /** dita sul campo: una scorre, due ingrandiscono, un tocco muove l'eroe */
 const dita = new Map<number, { x: number; y: number; x0: number; y0: number; t: number; mosso: boolean }>();
 function toccoCampo(x: number, y: number) {
   const q = vista.aTerra(x, y); if (!q || !partita) return;
-  if (Math.abs(q.x) < 10 && Math.abs(q.z) < 23 && partita.comanda(0, q.x, q.z)) { const o = partita.eroe(0)!.ordine!; vista.bandiera(o.x, o.z); suoni.suona('tocco'); if (passiIntro === 1) { passiIntro = 2; avvisa('Golem e meteora fanno crollare i ponti', 'piccolo', 4, true); } }
+  // un tocco sopra un nemico: l'eroe va a prenderlo
+  let chi = 0, md = 36; for (const c of partita.corpi) { if (!c.lato || c.hp <= 0) continue; const s = vista.suSchermo(c.x, c.c.vola ? 2.2 : 1, c.z), m = (c.c.mezza ?? 0) * vista.scala, d = Math.hypot(Math.max(0, Math.abs(s.x - x) - m), s.y - y) - (c.c.raggio - 0.4) * vista.scala * 0.6; if (d < md) { md = d; chi = c.id; } }
+  if (chi && partita.attacca(0, chi)) { vista.obbedisci(); suoni.suona('scudo'); vibra('bersaglio'); return; }
+  if (Math.abs(q.x) < 10 && Math.abs(q.z) < 23 && partita.comanda(0, q.x, q.z, true)) { vista.obbedisci(); vibra('ordine'); const o = partita.eroe(0)!.ordine!; vista.bandiera(o.x, o.z); suoni.suona('tocco'); if (passiIntro === 1) { passiIntro = 2; avvisa('Golem e meteora fanno crollare i ponti', 'piccolo', 4, true); } }
 }
 addEventListener('pointermove', (e) => {
   if (stato !== 'partita') return;
   if (presa) {
     if (presa.dito !== e.pointerId) return; presa.px = e.clientX; presa.py = e.clientY;
     if (Math.hypot(e.clientX - presa.x0, e.clientY - presa.y0) > 10) presa.mossa = true;
-    if (presa.mossa) { presa.campo = sulCampo(e.clientY); punta = presa.campo ? vista.aTerra(e.clientX, e.clientY) : undefined; } return;
+    if (presa.mossa) { const era = presa.campo; presa.campo = sulCampo(e.clientY - presa.alza); punta = presa.campo ? mirino() ?? undefined : undefined; if (presa.campo && !era) vibra('campo');
+      // finché è sopra la mano, la carta segue il dito
+      const el = $(`.mano [data-carta=${presa.id}]`, elGioco); if (el) { el.classList.toggle('tira', !presa.campo); el.style.transform = presa.campo ? '' : `translate(${e.clientX - presa.x0}px, ${e.clientY - presa.y0 - 13}px) scale(1.08) rotate(${Math.max(-14, Math.min(14, (e.clientX - presa.x0) * 0.12))}deg)`; } } return;
   }
   const d = dita.get(e.pointerId); if (!d) return; const ora = performance.now(), dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (dita.size > 1) { const o = [...dita.entries()].find(([k]) => k !== e.pointerId)![1], prima = Math.hypot(d.x - o.x, d.y - o.y), dopo = Math.hypot(e.clientX - o.x, e.clientY - o.y); if (prima > 20) vista.zooma(dopo / prima); vista.sposta(dx / 2, dy / 2, (ora - d.t) / 1000); }
@@ -233,7 +248,7 @@ addEventListener('click', (e) => {
   else if (d.eroe) { dati.eroe = d.eroe as IdEroe; salva(dati); vista.mostraCasa(dati.eroe); mostraScheda(); }
   else if (d.sali) { if (sali(dati, d.sali as IdCarta)) { salva(dati); suoni.suona('livello'); mostraScheda(); dettaglio(d.sali as IdCarta); } }
   else if (d.usa) { scambia = d.usa as IdCarta; velo.hidden = true; mostraScheda(); }
-  else if (d.lev) { const k = d.lev as 'musica'; dati[k] = !dati[k]; salva(dati); applicaSuoni(); vista.scosse = dati.scosse; stato === 'pausa' ? pausa() : impostazioni(); }
+  else if (d.lev) { const k = d.lev as 'musica'; dati[k] = !dati[k]; salva(dati); applicaSuoni(); vista.scosse = dati.scosse; accendiVibra(dati.vibra); if (k === ('vibra' as string) && dati.vibra) vibra('medio'); stato === 'pausa' ? pausa() : impostazioni(); }
   else if (d.carta && !velo.contains(b)) { const id = d.carta as IdCarta; if (scambia && dati.mazzo.includes(id)) { dati.mazzo[dati.mazzo.indexOf(id)] = scambia; scambia = undefined; salva(dati); mostraScheda(); } else if (!scambia) dettaglio(id); }
   else switch (d.fa) {
     case 'gioca': inizia(); break;
@@ -248,13 +263,13 @@ addEventListener('click', (e) => {
     case 'pausa': if (stato === 'partita' && partita?.fase !== 'finita') pausa(); break;
     case 'riprendi': velo.hidden = true; stato = 'partita'; break;
     case 'abbandona': casa(); break;
-    case 'suprema': if (stato === 'partita' && partita) { if (partita.suprema(0)) navigator.vibrate?.([20, 60, 40]); else suoni.suona('no'); } break;
+    case 'suprema': if (stato === 'partita' && partita) { if (partita.suprema(0)) vibra('pesante'); else { suoni.suona('no'); vibra('no'); } } break;
   }
 });
 addEventListener('keydown', (e) => {
   if (stato !== 'partita' || !partita) { if (e.key === 'Escape' && !velo.hidden) velo.querySelector<HTMLElement>('[data-fa=riprendi],[data-fa=chiudi]')?.click(); return; }
   const fr = ({ ArrowUp: [0, -5], ArrowDown: [0, 5], ArrowLeft: [-4, 0], ArrowRight: [4, 0] } as Record<string, number[]>)[e.key]; if (fr) { toccato = true; vista.vai(vista.fuoco.x + fr[0], vista.fuoco.z + fr[1]); return; } if (e.key === 'm') { vista.tutta(); return; }
-  if (e.key >= '1' && e.key <= '4') presa = { id: partita.mani[0].mano[+e.key - 1], dito: -1, x0: 0, y0: 0, mossa: false, campo: false, eraScelta: false, px: 0, py: 0 }; else if (e.key === ' ') { e.preventDefault(); partita.suprema(0); } else if (e.key === 'Escape') presa ? annullaPresa() : pausa();
+  if (e.key >= '1' && e.key <= '4') presa = { id: partita.mani[0].mano[+e.key - 1], dito: -1, x0: 0, y0: 0, mossa: false, campo: false, eraScelta: false, px: 0, py: 0, alza: 0, buono: true }; else if (e.key === ' ') { e.preventDefault(); partita.suprema(0); } else if (e.key === 'Escape') presa ? annullaPresa() : pausa();
 });
 document.addEventListener('visibilitychange', () => { suoni.pausa(document.hidden); if (document.hidden && stato === 'partita' && partita?.fase !== 'finita') pausa(); });
 
@@ -279,9 +294,15 @@ function giro(ora: number) {
     if (presa && !partita.mani[0].mano.includes(presa.id)) annullaPresa();
     if (presa?.campo) { // carta vicino al bordo: il campo scorre da solo
       const su = vista.margini.su + 46, giu = innerHeight - vista.margini.giu - 26, f = vista.fuoco; let dz = 0, dx = 0; if (presa.dito >= 0) { if (presa.py < su) dz = -1; else if (presa.py > giu) dz = 1; if (presa.px < colX + 30) dx = -1; else if (presa.px > colX + colW - 30) dx = 1; }
-      if (dz || dx) { f.z += dz * dt * 12; f.x += dx * dt * 6; punta = vista.aTerra(presa.px, presa.py); }
+      if (dz || dx) { f.z += dz * dt * 12; f.x += dx * dt * 6; punta = mirino() ?? undefined; }
     }
-    if (presa?.campo && punta) { const q = aggancia(punta.x, punta.z); vista.anteprima(presa.id, q.x, q.z, partita.valido(0, presa.id, q.x, q.z)); } else vista.anteprima();
+    if (presa?.campo && punta) { const q = aggancia(punta.x, punta.z), ok = partita.valido(0, presa.id, q.x, q.z); if (ok !== presa.buono) { presa.buono = ok; vibra('campo'); } vista.anteprima(presa.id, q.x, q.z, ok, dt); }
+    else if (attesa) {
+      const a = attesa, m = partita.mani[0], libera = partita.valido(0, a.id, a.x, a.z);
+      if (!m.mano.includes(a.id) || !libera) attesa = undefined;
+      else if (m.energia >= CARTE[a.id].costo) { attesa = undefined; if (partita.gioca(0, a.id, a.x, a.z)) { suoni.suona('carta'); volaCarta(a.id, a.x, a.z); vibra('giu'); } }
+      else vista.anteprima(a.id, a.x, a.z, true, dt, 1 - (CARTE[a.id].costo - m.energia) / MANCA);
+    } else vista.anteprima();
     if (fineT > 0 && (fineT -= dt) <= 0) { fine(esito); return; }
     if (introT > 0 && (introT -= dt) <= 0 && !toccato) vista.vai(0, 15.5, 1);
     for (const n of numeri.values()) n.t += dt; aggiornaHud(); if (rimisura) { rimisura = false; misura(); } giraAvvisi(dt); girAllarme();

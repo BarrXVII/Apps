@@ -111,4 +111,10 @@ describe('partite intere fra computer', () => {
     const a = sfida(5, 'medio', 'medio').p, b = sfida(5, 'medio', 'medio').p;
     expect(a.t).toBe(b.t); expect(a.esito).toBe(b.esito); expect(a.t).toBeLessThanOrEqual(DURATA + SUPPLEMENTARI + 1);
   });
+  it("l'eroe insegue il nemico indicato e molla il colpo se riceve un altro ordine", () => {
+    const p = nuova(); const e = p.eroe(0)!; p.passo(); for (let i = 0; i < 60; i++) p.passo();
+    p.eroe(1)!.hp = 0; p.schiera(1, 'golem', 6, -6); const g = p.corpi.at(-1)!; g.hp = g.hpMax = 1e6; expect(p.attacca(0, g.id)).toBe(true); expect(p.attacca(0, e.id)).toBe(false);
+    let colpito = false; for (let i = 0; i < 1200 && !colpito; i++) { p.eventi = []; e.hp = e.hpMax; p.passo(); colpito = p.eventi.some((v) => v.t === 'gesto' && v.id === e.id && v.mira === g.id); }
+    expect(colpito).toBe(true); expect(e.colpo).toBeGreaterThan(0); p.comanda(0, e.x > 0 ? -5 : 5, 8, true); expect(e.colpo).toBe(-1); expect(e.ordine!.chi).toBeUndefined();
+  });
 });
