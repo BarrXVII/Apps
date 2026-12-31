@@ -17,6 +17,8 @@ export class Vettura {
   lontana(si: boolean) { const b = si ? this.s.lieve : this.s; if (!b || si === this.leggera) return; this.leggera = si; this.c.geometry = b.corpo; if (this.v && b.vetro) this.v.geometry = b.vetro; this.gomme.forEach((m, i) => (m.geometry = b.ruota[i < 2 ? 0 : 1])); }
   /** Fuori dall'inquadratura non si disegna niente. */
   visto(f: T.Frustum) { this.sfera.center.copy(this.o.position); this.sfera.center.y += 0.6 + alto(this.o.position.x, this.o.position.z); return f.intersectsSphere(this.sfera); }
+  /** Quanto è piena (1) o dissolta (0) quando sta fra l'obiettivo e chi gioca. */
+  velo = 1; dissolvi(k: number) { this.velo = k; for (const m of [this.mat, this.mv, this.mr]) m.uniforms.uVelo.value = k; this.fiamme.m.visible = k > 0.5; }
   tinta(c: string) { this.mat.uniforms.uVernice.value.set(c); }
   luci(fari: number, stop: number, chiaro = 0) { this.mat.uniforms.uLuciAuto.value.set(fari, stop, 0, 0); (this.fascio.material as T.ShaderMaterial).uniforms.uForza.value = fari; this.mat.uniforms.uChiaro.value.setScalar(chiaro); this.mr.uniforms.uChiaro.value.setScalar(chiaro * 0.6); }
   segui(a: Auto, dt: number) {

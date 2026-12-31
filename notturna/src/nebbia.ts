@@ -11,7 +11,7 @@ float densa(vec3 p){
 void main(){
   float z = texture(uProf, vU).r; vec4 q = uInv * vec4(vU * 2. - 1., z * 2. - 1., 1.); vec3 d = q.xyz / q.w - uCam; float l = length(d); d /= l; l = min(l, 95.); if (d.y > 0.) l = min(l, 14. / d.y);
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uT * 7.13), tr = 1., prima = 0.; vec3 c = vec3(0);
-  for (float k = 0.; k < uPassi; k++) { float a = (k + j) / uPassi, s = l * a * a, h = l * ((k + 1.) / uPassi) * ((k + 1.) / uPassi), e = h - prima; prima = h; vec3 p = uCam + d * s; p.y = max(p.y - quota(p.xz), 0.); float de = densa(p) * .085 * uPioggia * smoothstep(.4, 3., s); if (de < .0004) continue;
-    vec3 al = alone(p.xz), L = al * .42 * exp(-max(p.y, 0.) * .06) + luce(p.xz) * .05 + uNebbia * 1.5 + fari(p, vec3(0, 1, 0), 0.) * .42 + uLampo * vec3(.1, .12, .19); float a2 = 1. - exp(-de * e); c += tr * a2 * L; tr *= 1. - a2; if (tr < .03) break; }
+  for (float k = 0.; k < uPassi; k++) { float a = (k + j) / uPassi, s = l * a * a, h = l * ((k + 1.) / uPassi) * ((k + 1.) / uPassi), e = h - prima; prima = h; vec3 p = uCam + d * s; p.y = max(p.y - quota(p.xz), 0.); float de = densa(p) * .062 * uPioggia * smoothstep(.4, 3., s); if (de < .0004) continue;
+    vec3 al = alone(p.xz), L = al * .42 * exp(-max(p.y, 0.) * .06) + luce(p.xz) * .05 + uNebbia * 1.5 + min(fari(p, vec3(0, 1, 0), 0.) * .3, vec3(.34)) + uLampo * vec3(.05, .06, .095); float a2 = 1. - exp(-de * e); c += tr * a2 * L; tr *= 1. - a2; if (tr < .03) break; }
   fuori = vec4(c, tr);
 }` });

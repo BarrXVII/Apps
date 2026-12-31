@@ -37,9 +37,9 @@ float coperto(vec2 a, vec2 b, int salta){ float o = 1.; for (int j = 0; j < ${MA
 vec3 fari(vec3 p, vec3 n, float muro){ vec3 o = vec3(0);
   for (int i = 0; i < ${MAX_AUTO}; i++) { vec4 a = uAuto[i], k = uAutoK[i]; if (k.w < .5) continue; vec2 r = p.xz - a.xy; float q = dot(r, r); if (q > 4600.) continue; float av = dot(r, a.zw), la = abs(r.x * a.w - r.y * a.z), d = av - 2.1; if (av < -32. || la > 3.3 + max(d * .9, -av * 1.5)) continue; // fuori dai coni non arriva niente
     if (d > 0.) { float w = 1.1 + d * .3, h = p.y / (.75 + d * .085), g = exp(-la * la / (w * w)) * exp(-h * h) * smoothstep(.2, 3.5, d) / (1. + d * d * .0045); float inc = mix(1., clamp(-dot(n.xz, a.zw), 0., 1.), muro); float lu = g * k.x * inc; if (lu > .012 && uFine > .5 && d > 3.) lu *= coperto(a.xy + a.zw * 2.2, p.xz, i); o += vec3(1., .95, .84) * lu * mix(1., 1.4, muro); }
-    float b = -av - 1.9; if (b > -.6) { float w = 1. + max(b, 0.) * .5; o += vec3(1., .035, .015) * (k.y * 1.1 + .16) * exp(-la * la / (w * w)) * exp(-p.y * .7) * smoothstep(-.6, .3, b) / (1. + b * b * .28); }
+    float b = -av - 1.9; if (b > -.6) { float w = 1. + max(b, 0.) * .5; o += vec3(1., .035, .015) * (k.y * .62 + .14) * exp(-la * la / (w * w)) * exp(-p.y * .7) * smoothstep(-.6, .3, b) / (1. + b * b * .28); }
     if (k.z > .01) { float b2 = -av - 2.; if (b2 > -.5) o += vec3(.12, .42, 1.25) * k.z * 1.5 * smoothstep(-.5, .8, b2) * exp(-la * la * .28) * exp(-p.y * .7) / (1. + b2 * b2 * .16); } }
-  return o; }
+  return o / (1. + .3 * max(o.r, max(o.g, o.b))); } // tanti fari nello stesso punto non diventano una palla bianca
 `;
 const inc = (s: string) => COMUNE + s, mat = (o: T.ShaderMaterialParameters & { nome: string }) => { const { nome, uniforms, ...r } = o; const m = new T.ShaderMaterial({ ...r, glslVersion: T.GLSL3, uniforms: { ...U, ...uniforms } }); m.name = nome; return m; };
 const FUORI = 'out vec4 fuori;\n';
@@ -163,7 +163,7 @@ void main(){ float t = uT * .13 + vS * 7., k = floor(t), e = fract(t), h = caso(
 
 /** Carrozzerie. aC: colore e tipo di pezzo; aR: ruvidezza e metallo. Gocce ferme e rivoli che scorrono con la velocità. */
 export function carrozzeria(o: { sosta?: boolean } = {}) {
-  return mat({ nome: 'auto', defines: o.sosta ? { SOSTA: 1 } : {}, uniforms: { uVernice: { value: new T.Color(0.05, 0.3, 0.1) }, uLuciAuto: { value: new T.Vector4(1, 0, 0, 0) }, uVel: { value: 0 }, uChiaro: { value: new T.Vector3() }, uGocce: { value: 1 } },
+  return mat({ nome: 'auto', defines: o.sosta ? { SOSTA: 1 } : {}, uniforms: { uVernice: { value: new T.Color(0.05, 0.3, 0.1) }, uLuciAuto: { value: new T.Vector4(1, 0, 0, 0) }, uVel: { value: 0 }, uChiaro: { value: new T.Vector3() }, uGocce: { value: 1 }, uVelo: { value: 1 } },
     vertexShader: RILIEVO + `in vec4 aC; in vec4 aR; out vec3 vP; out vec3 vL; out vec3 vN; out vec3 vNl; out vec4 vC; out vec2 vR; out vec3 vV;
 #ifdef SOSTA
 in vec3 vernice;
@@ -173,9 +173,11 @@ void main(){ mat4 m = modelMatrix;
 m = m * instanceMatrix; vV = vernice;
 #endif
 vP = (m * vec4(position, 1.)).xyz; vL = position; vNl = normal; vN = mat3(m) * normal; vC = aC; vR = aR.xy; gl_Position = projectionMatrix * viewMatrix * vec4(alza(vP), 1.); }`,
-    fragmentShader: inc(FUORI + /* glsl */ `in vec3 vP; in vec3 vL; in vec3 vN; in vec3 vNl; in vec4 vC; in vec2 vR; in vec3 vV; uniform vec3 uVernice, uChiaro; uniform vec4 uLuciAuto; uniform float uVel, uGocce;
+    fragmentShader: inc(FUORI + /* glsl */ `in vec3 vP; in vec3 vL; in vec3 vN; in vec3 vNl; in vec4 vC; in vec2 vR; in vec3 vV; uniform vec3 uVernice, uChiaro; uniform vec4 uLuciAuto; uniform float uVel, uGocce, uVelo;
+/** Puntini regolari: un'auto si dissolve senza dover essere trasparente. */
+float retino(){ return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))); }
 vec3 cubo(vec3 r, float l){ return min(textureLod(uCubo, vec3(-r.x, r.yz), l).rgb, vec3(16.)); }
-void main(){ vec3 N = normalize(vN), V = normalize(uVista - vP), L = normalize(vNl); if (!gl_FrontFacing) N = -N; float dist = length(uVista - vP), tipo = vC.a * 4.; bool ver = abs(tipo - 1.) < .3, faro = abs(tipo - 2.) < .3, fan = abs(tipo - 3.) < .3; vec3 alb = vC.rgb; float ru = vR.x, me = vR.y; vec3 v = uVernice;
+void main(){ if (uVelo < .99 && retino() >= uVelo) discard; vec3 N = normalize(vN), V = normalize(uVista - vP), L = normalize(vNl); if (!gl_FrontFacing) N = -N; float dist = length(uVista - vP), tipo = vC.a * 4.; bool ver = abs(tipo - 1.) < .3, faro = abs(tipo - 2.) < .3, fan = abs(tipo - 3.) < .3; vec3 alb = vC.rgb; float ru = vR.x, me = vR.y; vec3 v = uVernice;
 #ifdef SOSTA
 v = vV;
 #endif
@@ -192,5 +194,5 @@ v = vV;
   fuori = vec4(aria(c, vP), 1.); }`) });
 }
 /** Vetri delle auto: scuri, lucidi, con le gocce tirate dal vento. */
-export const vetri = () => mat({ nome: 'vetri', transparent: true, depthWrite: false, uniforms: { uVel: { value: 0 } }, vertexShader: RILIEVO + `in vec4 aC; out vec3 vP; out vec3 vN; out vec3 vL; out vec4 vC; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; vL = position; vN = mat3(modelMatrix) * normal; vC = aC; gl_Position = projectionMatrix * viewMatrix * vec4(alza(vP), 1.); }`,
-  fragmentShader: inc(FUORI + `in vec3 vP; in vec3 vN; in vec3 vL; in vec4 vC; uniform float uVel; void main(){ vec3 N = normalize(vN), V = normalize(uVista - vP); if (!gl_FrontFacing) N = -N; vec2 q = vL.xz * 38.; q.y += uT * uVel * .25 * step(.6, caso(vec2(floor(q.x), 1.))); vec2 o = fract(q) - .5; float g = smoothstep(.3, .1, length(o)) * step(.55, caso(floor(q))) * uFine; vec3 Nc = normalize(N + vec3(o.x, 0, o.y) * g * 2.); float rx = vL.x * 17. + (grana(vec2(vL.z * 4., floor(vL.x * 17.))) - .5) * .9, hr = caso(vec2(floor(rx), 9.)), xr = fract(rx) - .5, co = smoothstep(.35, 1., fract(vL.z * .9 + uT * (.2 + hr * .4 + uVel * .035) + hr * 5.)); Nc = normalize(Nc + vec3(xr, 0, 0) * smoothstep(.22, .04, abs(xr)) * co * step(.35, hr) * 5. * uForte * uFine); float f = .06 + .94 * pow(1. - max(dot(Nc, V), 0.), 5.); vec3 r = reflect(-V, Nc), c = min(textureLod(uCubo, vec3(-r.x, r.yz), 0.).rgb, vec3(16.)) * f * 1.4; fuori = vec4(aria(c + alone(vP.xz) * .02, vP), clamp(.78 + f, 0., 1.)); }`) });
+export const vetri = () => mat({ nome: 'vetri', transparent: true, depthWrite: false, uniforms: { uVel: { value: 0 }, uVelo: { value: 1 } }, vertexShader: RILIEVO + `in vec4 aC; out vec3 vP; out vec3 vN; out vec3 vL; out vec4 vC; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; vL = position; vN = mat3(modelMatrix) * normal; vC = aC; gl_Position = projectionMatrix * viewMatrix * vec4(alza(vP), 1.); }`,
+  fragmentShader: inc(FUORI + `in vec3 vP; in vec3 vN; in vec3 vL; in vec4 vC; uniform float uVel, uVelo; void main(){ vec3 N = normalize(vN), V = normalize(uVista - vP); if (!gl_FrontFacing) N = -N; vec2 q = vL.xz * 38.; q.y += uT * uVel * .25 * step(.6, caso(vec2(floor(q.x), 1.))); vec2 o = fract(q) - .5; float g = smoothstep(.3, .1, length(o)) * step(.55, caso(floor(q))) * uFine; vec3 Nc = normalize(N + vec3(o.x, 0, o.y) * g * 2.); float rx = vL.x * 17. + (grana(vec2(vL.z * 4., floor(vL.x * 17.))) - .5) * .9, hr = caso(vec2(floor(rx), 9.)), xr = fract(rx) - .5, co = smoothstep(.35, 1., fract(vL.z * .9 + uT * (.2 + hr * .4 + uVel * .035) + hr * 5.)); Nc = normalize(Nc + vec3(xr, 0, 0) * smoothstep(.22, .04, abs(xr)) * co * step(.35, hr) * 5. * uForte * uFine); float f = .06 + .94 * pow(1. - max(dot(Nc, V), 0.), 5.); vec3 r = reflect(-V, Nc), c = min(textureLod(uCubo, vec3(-r.x, r.yz), 0.).rgb, vec3(16.)) * f * 1.4; fuori = vec4(aria(c + alone(vP.xz) * .02, vP), clamp(.78 + f, 0., 1.) * uVelo); }`) });
