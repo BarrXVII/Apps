@@ -12,10 +12,12 @@ export const lerp3=(a,b,t)=>V3(mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t
 
 export const luci=()=>({uTime:{value:0},uKey:{value:V3(-.55,.75,.75).normalize()},uKeyC:{value:V3(2.2,1.8,1.5)},uRim:{value:V3(.8,.35,-.6).normalize()},uRimC:{value:V3(.3,.8,1.6)},
  uAmb:{value:V3(.25,.28,.42)},uAmb2:{value:V3(.12,.07,.08)},uPL:{value:[0,1,2,3].map(()=>new THREE.Vector4(0,0,0,1))},uPC:{value:[0,1,2,3].map(()=>V3())},uFog:{value:V3(.02,.01,.03)},uFogD:{value:.05},uFog0:{value:0}});
+// trama: 0 = superfici lisce (primo video), 1 = pelle, stoffa, graffi e grana sui cubetti
+export const trama={value:0};
 const VS=`
 attribute vec3 iPos,iCol,iData; attribute vec4 iRot;
 uniform float uSize,uTime,uEsp,uPulse,uRiv,uChiudi,uGonfia; uniform vec3 uCen;
-varying vec3 vC,vN,vW,vL,vF; varying vec3 vD; varying float vR,vZ; varying vec3 vP; uniform float uJaw,uSorriso,uCapelli,uOcchioS,uBrowA; uniform vec2 uBrow;
+varying vec3 vC,vN,vW,vL,vF; varying vec3 vD; varying float vR,vZ,vId; varying vec3 vP; uniform float uTrama; uniform float uJaw,uSorriso,uCapelli,uOcchioS,uBrowA; uniform vec2 uBrow;
 float h1(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.71)))*43758.54);}
 vec3 rot(vec3 v,vec3 a,float t){float c=cos(t),s=sin(t);return v*c+cross(a,v)*s+a*dot(a,v)*(1.-c);}
 void main(){
@@ -37,6 +39,11 @@ void main(){
   if(uEsp>0.){ vec3 d=normalize(p-uCen+vec3(r-.5,h1(iPos.zxy)-.5,h1(iPos.yzx)-.5)*.9); float e=uEsp*(.35+1.4*r*r+.4*r); p+=d*e; p.y-=uEsp*uEsp*.05; q=rot(q,normalize(vec3(r,.4,1.-r)),uEsp*(r*9.)); n=rot(n,normalize(vec3(r,.4,1.-r)),uEsp*(r*9.)); }
   sc*=1.-uChiudi*smoothstep(r-.05,r+.05,uChiudi*1.1);
   #endif
+  #ifdef SCIAME
+  vId=fract(float(gl_InstanceID)*.61803)*31.;
+  #else
+  vId=r*31.; if(k<30.5||k>32.5){ float m=k>29.5&&k<31.?.35:1.; sc*=1.+uTrama*m*(h1(iPos.zxy)-.35)*.5; p+=uTrama*m*uSize*.55*(vec3(r,h1(iPos.yzx),h1(iPos.zxy+3.))-.5); }
+  #endif
   vL=position*2.; vF=normal;
   vec4 w=modelMatrix*vec4(p+q*uSize*sc,1.); vW=w.xyz; vN=normalize(mat3(modelMatrix)*n);
   vec4 mv=viewMatrix*w; vZ=-mv.z; gl_Position=projectionMatrix*mv;
@@ -44,7 +51,9 @@ void main(){
 const FS=`
 precision highp float;
 uniform vec3 uKey,uKeyC,uRim,uRimC,uAmb,uAmb2,uFog,uTinta; uniform float uTime,uFogD,uFog0,uOcchi,uBrace,uCaldo,uEmis,uPalp,uPulse,uTintaK; uniform vec3 uOcchiC; uniform vec4 uPL[4]; uniform vec3 uPC[4];
-varying vec3 vC,vN,vW,vL,vF,vD,vP; varying float vR,vZ; uniform vec2 uGaze,uPalpe; uniform float uBassa,uPup; uniform vec3 uPresa,uIride,uPelle;
+varying vec3 vC,vN,vW,vL,vF,vD,vP; varying float vR,vZ,vId; uniform float uTrama,uMat; uniform vec2 uGaze,uPalpe; uniform float uBassa,uPup; uniform vec3 uPresa,uIride,uPelle;
+float hh(vec3 p){p=fract(p*.3183099+vec3(.1,.17,.13));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
 void main(){
   vec3 a=abs(vL)*(1.-abs(vF)); float e=max(a.x,max(a.y,a.z)); float bev=smoothstep(.70,1.,e);
   vec3 t=vL*(1.-abs(vF)); t*=step(.70,abs(t));
@@ -54,6 +63,19 @@ void main(){
   float occ=0.; if(k>30.5&&k<31.5){ float sx=sign(vP.x); vec2 q=vP.xy-vec2(sx*.275,.055); float ap=sx<0.?uPalpe.x:uPalpe.y; float su=-.135+.285*ap-.9*q.x*q.x,gi=-.165+.13*uBassa+.6*q.x*q.x; vec2 g=q-uGaze*vec2(.085,.07); float ri=length(g);
     c=vec3(.93,.92,.88); if(ri<.098){occ=.35+.65*smoothstep(.03,.098,ri);if(ri<uPup)occ=0.;}else occ=.10; if(ri<.098)c=uIride*(.7+.6*smoothstep(.03,.098,ri)); if(ri<uPup)c=vec3(.01); if(length(g-vec2(-.032,.038))<.024)c=vec3(1.5);
     if(q.y>su-.022&&q.y<su+.012)c=vec3(.035,.015,.012); else if(q.y>=su||q.y<gi)c=uPelle; if(q.y>su-.022||q.y<gi)occ=0.; }
+  float lus=1.;
+  if(uTrama>0.&&!(k>30.5&&k<31.5)){
+    #ifndef SCIAME
+    vec3 P=vP; float n1=vn(P*4.5),n2=vn(P*17.+3.),n3=vn(P*43.);
+    if(k>29.5&&k<30.5){ c*=1.+uTrama*((n1-.5)*.30+(n2-.5)*.22); c=mix(c,c*vec3(1.12,.80,.74),uTrama*smoothstep(.50,.85,n1)*.7); c*=1.-uTrama*.38*smoothstep(.66,.80,n3); c=mix(c,c*vec3(.62,.44,.36),uTrama*smoothstep(.80,.88,vn(P*23.+9.))*step(-.25,P.y)*.8); lus=.6+1.3*n2; }
+    else if(k>32.5&&k<33.5){ float st=vn(vec3(P.x*30.,P.y*5.,P.z*30.)); c*=1.+uTrama*(st-.45)*1.5; lus=.4+2.*st; }
+    else if(uMat>.5&&uMat<1.5){ float x=P.x*13.+sin(P.y*3.)*.3,y=P.y*17.; float v=abs(fract(x)-.5)*2.; float m=fract(y+v*.9); c*=1.+uTrama*(.55*smoothstep(.0,.5,m)*smoothstep(1.,.6,m)-.38*step(.86,v)-.10+(n2-.5)*.35); }
+    else if(uMat>1.5&&uMat<2.5){ float g=vn(vec3(P.x*3.,P.y*46.,P.z*3.)); c*=1.+uTrama*((g-.5)*.8+(n1-.5)*.4); lus=.5+1.6*g; }
+    else { c*=1.+uTrama*((n1-.5)*.50+(n2-.5)*.50+(n3-.5)*.42); lus=.5+1.4*n2; }
+    #endif
+    float fw=max(max(fwidth(vL.x),fwidth(vL.y)),fwidth(vL.z)),fa=1.-smoothstep(.16,.55,fw);
+    if(fa>0.){ vec3 g=vL*1.3+vId*vec3(3.1,5.7,2.3); float m=vn(g*1.4)*.55+vn(g*4.2)*.45; float gr=smoothstep(.055,.0,abs(vn(g*vec3(1.1,3.6,1.7)+5.)-.5)); c*=1.+uTrama*fa*((m-.5)*1.1-.34*gr); n=normalize(n+uTrama*fa*.75*(vec3(vn(g*3.1+1.7),vn(g*3.1+9.1),vn(g*3.1+4.3))-.5)); lus*=mix(1.,.4+1.3*m,fa); }
+  }
   float seam=1.-.42*smoothstep(.86,1.,e);
   vec3 L=mix(uAmb2,uAmb,.5+.5*n.y)*ao;
   float kd=max(dot(n,uKey),0.); L+=uKeyC*kd*mix(.22,1.,vD.y)*mix(.6,1.,ao);
@@ -61,7 +83,7 @@ void main(){
   float glo=(k>5.5&&k<7.5)?1.:.22; vec3 S=vec3(0.);
   S+=uKeyC*pow(max(dot(n,normalize(uKey+v)),0.),36.)*glo*vD.y; S+=uRimC*pow(max(dot(n,normalize(uRim+v)),0.),20.)*glo*.8;
   for(int i=0;i<4;i++){ vec3 d=uPL[i].xyz-vW; float q=length(d); d/=q; float at=1./(1.+q*q/(uPL[i].w*uPL[i].w)); at*=at*1.0+.0; L+=uPC[i]*at*(max(dot(n,d),0.)*.85+.15)*mix(.5,1.,ao); S+=uPC[i]*at*pow(max(dot(n,normalize(d+v)),0.),24.)*glo; }
-  vec3 o=c*L*seam+S*.35*seam;
+  vec3 o=c*L*seam+S*.35*seam*lus;
   if(k>.5&&k<1.5) o=mix(o,uOcchiC*(1.+1.2*bev),clamp(uOcchi,0.,1.))+uOcchiC*max(uOcchi-1.,0.)*2.;
   if(k>1.5&&k<2.5) o+=uOcchiC*max(uOcchi-1.,0.)*3.;
   if(k>2.5&&k<3.5) o+=uOcchiC*max(uOcchi-1.,0.)*.5;
@@ -80,7 +102,7 @@ void main(){
   float f=1.-exp(-max(vZ-uFog0,0.)*uFogD); o=mix(o,uFog,f); gl_FragColor=vec4(o,1.);
 }`;
 const cubo=new THREE.BoxGeometry(1,1,1);
-function mat(L,size,def){return new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:FS,defines:def||{},uniforms:{...L,uSize:{value:size},uEsp:{value:0},uPulse:{value:0},uRiv:{value:0},uChiudi:{value:0},uGonfia:{value:0},uCen:{value:V3()},uOcchi:{value:0},uOcchiC:{value:V3(.25,1.5,2.6)},uBrace:{value:0},uCaldo:{value:0},uEmis:{value:0},uPalp:{value:0},uTinta:{value:V3(1,.1,.1)},uTintaK:{value:0},...faccia()}})}
+function mat(L,size,def){return new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:FS,defines:def||{},uniforms:{...L,uSize:{value:size},uEsp:{value:0},uPulse:{value:0},uRiv:{value:0},uChiudi:{value:0},uGonfia:{value:0},uCen:{value:V3()},uOcchi:{value:0},uOcchiC:{value:V3(.25,1.5,2.6)},uBrace:{value:0},uCaldo:{value:0},uEmis:{value:0},uPalp:{value:0},uTinta:{value:V3(1,.1,.1)},uTintaK:{value:0},uTrama:trama,uMat:{value:0},...faccia()}})}
 export function faccia(){return {uJaw:{value:0},uSorriso:{value:0},uCapelli:{value:0},uOcchioS:{value:1},uBrowA:{value:0},uBrow:{value:new THREE.Vector2()},uGaze:{value:new THREE.Vector2()},uPalpe:{value:new THREE.Vector2(1,1)},uBassa:{value:0},uPup:{value:.045},uPresa:{value:V3()},uIride:{value:V3(.10,.42,.55)},uPelle:{value:V3(.62,.27,.15)}}}
 const dati={}; let indice;
 export async function carica(){indice=await (await fetch('modelli/indice.json')).json();

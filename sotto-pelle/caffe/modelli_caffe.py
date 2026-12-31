@@ -109,20 +109,20 @@ def verdi():
             x=col(p,q); return np.stack([x[...,0]*.5+x[...,1]*.42,x[...,1],x[...,2]*.18+x[...,0]*.4],-1).clip(0,1.3) if nome=='caffeina' else x
         return vera(nome,P,d,c,h,tipo,ombra)
     globals()['salva']=s; molecole(); globals()['salva']=vera
-def dal_primo():
-    # organi del primo video, con i colori di questo
-    vera=M.salva
-    def tinge(m):
-        def s(nome,P,d,col,h,tipo=None,ombra=True): return vera(nome,P,d,lambda p,q:np.clip(col(p,q)@np.array(m,float),0,1.4),h,tipo,ombra)
-        return s
-    M.salva=tinge([[.95,.04,.10],[0,.95,.05],[0,.05,.95]]); M.cuore(); M.polmoni(); M.globulo()
-    M.salva=tinge([[.42,.26,.70],[.10,.62,.25],[.05,.35,.35]]); M.testa()
-    M.salva=tinge([[.05,.34,.46],[.25,.45,.40],[.05,.30,.55]]); M.petalo()
-    M.salva=tinge([[.22,.16,.52],[.05,.32,.30],[.30,.10,.50]]); M.neurone()
-    M.salva=vera
+def poltrona():
+    # vecchia poltrona di velluto, imbottita e con i bottoni
+    h=.035; P=grid((-1.5,-.3,-1.2),(1.5,2.6,1.2),h); X,Y,Z=P; A=[np.abs(X),Y,Z]; VE=V(.62,.16,.30)
+    se=box(P,(0,.78,.18),(.80,.24,.78),.16); se=smin(se,ell(P,(0,1.0,.22),(.72,.16,.66)),.10); ba=box(P,(0,.38,.05),(1.12,.24,.92),.10)
+    zs=Z+.62+.20*(Y-.8)*.5; bott=np.zeros(X.shape)
+    for by in (1.30,1.72,2.10):
+        for bx in ((-.5,0,.5) if by!=1.72 else (-.25,.25)): bott=np.maximum(bott,np.exp(-((X-bx)**2+(Y-by)**2)/.012))
+    sc=smin(np.maximum(np.maximum(np.abs(zs)-.20,np.abs(X)-.98+.12*np.clip(Y-1.6,0,1)**2*3),np.maximum(Y-2.35+.28*X**2,.4-Y))-.02,9*np.ones(X.shape),.01); q=.05*np.abs(np.sin((X+Y)*6.2)*np.sin((X-Y)*6.2)); sc=sc-q*(zs>0)+.07*bott*(zs>0)
+    br=smin(box(A,(1.06,.78,.10),(.16,.42,.80),.10),cap(A,(1.08,1.24,-.62),(1.08,1.24,.86),.235),.08); pi=cap(A,(.92,.12,.72),(.96,-.22,.80),.09,.05); pi=np.minimum(pi,cap(A,(.92,.12,-.7),(.96,-.22,-.8),.09,.05))
+    D=np.minimum.reduce([se,ba,sc,br,pi]); n=noise(P,7,2); C=strati(P,VE); C+=n[...,None]*V(.10,.03,.05); C[(bott>.55)&(sc<=D+1e-9)]=V(.95,.72,.25); rr=np.hypot(A[0]-1.08,Y-1.24); C[(br<=D+1e-9)&(Z>.80)&(rr<.20)]=VE*.55; C[(br<=D+1e-9)&(Z>.80)&(rr<.07)]=V(.95,.72,.25); C[pi<=D+1e-9]=V(.30,.16,.08); C[(noise(P,3.3,8)>.52)]*=.72
+    salva('poltrona',P,D,paint(C),h,np.zeros(X.shape))
 if __name__=='__main__':
     f=M.OUT+'/indice.json'; q=sys.argv[1:]
     if os.path.exists(f): M.IDX.update(json.load(open(f)))
-    for n,g in dict(viso=lambda:testa_viva('viso',.0200),bocca=bocca,busto=busto,tazza_mano=tazza_mano,mano_aperta=mano_aperta,moka=moka,molecole=verdi,chicco=chicco,chicchino=chicchino,dal_primo=dal_primo).items():
+    for n,g in dict(viso=lambda:testa_viva('viso',.0200),bocca=bocca,busto=busto,tazza_mano=tazza_mano,mano_aperta=mano_aperta,moka=moka,molecole=verdi,chicco=chicco,chicchino=chicchino,poltrona=poltrona).items():
         if not q or n in q: g()
     json.dump(M.IDX,open(f,'w'))

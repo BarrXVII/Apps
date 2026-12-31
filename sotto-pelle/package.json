@@ -11,8 +11,10 @@
   "license": "ISC",
   "dependencies": {
     "@fontsource/anton": "^6.0.2",
+    "@fontsource/bowlby-one": "^6.0.0",
     "@fontsource/russo-one": "^6.0.0",
     "@fontsource/share-tech-mono": "^6.0.0",
+    "@fontsource/vt323": "^6.0.2",
     "three": "^0.188.0"
   }
 }

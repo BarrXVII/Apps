@@ -1,9 +1,10 @@
 // Le scene del secondo film: stessa ossatura del primo (volto, tuffo, viaggio, ritorno), nel buio, a 174 bpm.
 // Verde acido = caffeina, viola = adenosina (il sonno). Il tempo e' in battute.
-import {THREE,cl,mix,ss,out,inn,back,hash,luci,modello,Sciame} from '../motore.js';
+import {THREE,cl,mix,ss,out,inn,back,hash,luci,modello,Sciame,trama} from '../motore.js';
 import {Testa,faccia_} from './attori.js';
+trama.value=1;
 export const BPM=174, BEAT=60/BPM, BAR=4*BEAT, BATTUTE=25, DURATA=BATTUTE*BAR;
-const TAU=Math.PI*2, V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const TAU=Math.PI*2, PI=Math.PI, V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const colpo=b=>Math.exp(-((b*4)%1)*4.5);            // 1 sul battito, poi cala
 const base=()=>({sfondo:[.02,.01,.03],fuoco:5,apertura:.8,bagliore:.8,espo:.80,su:0,radiale:0,aberr:.004,lampo:0,lampoC:[1,1,1],vign:.75,sat:1.12,ombra:1,centro:[.5,.5]});
 const punto=(L,i,p,c,r)=>{L.uPL.value[i].set(p[0],p[1],p[2],r);L.uPC.value[i].set(c[0],c[1],c[2])};
@@ -15,7 +16,7 @@ const scossa=(c,t,k)=>{c.position.x+=Math.sin(t*61)*k;c.position.y+=Math.cos(t*7
 // ---------- lui, in cucina al buio (apertura e chiusura)
 function cucina(){
   const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),te=new Testa(L),bu=modello('busto',L),tz=modello('tazza_mano',L),mo=modello('moka',L),va=new Sciame(520,L),citta=new Sciame(300,L),scaf=new Sciame(1700,L),fu=new Sciame(120,L),col=new THREE.Group();
-  col.position.set(0,-.80,-.15);te.position.set(0,.80,.15);col.add(te);S.add(col,bu,tz,mo,va,citta,scaf,fu);
+  col.position.set(0,-.80,-.15);te.position.set(0,.80,.15);col.add(te);bu.u.uMat.value=1;S.add(col,bu,tz,mo,va,citta,scaf,fu);
   // mensole con tazze e barattoli, finestra sulla citta'
   let k=0;for(let r=0;r<6;r++)for(let j=0;j<13;j++){const x=(j-6)*.95+hash(r*31+j)*.25,y=-3.9+r*1.55,h=2+Math.floor(hash(j*7+r)*3),c=[[.10,.42,.12],[.30,.12,.50],[.50,.24,.05],[.34,.30,.26],[.06,.20,.22]][Math.floor(hash(j*3+r*11)*5)];
     for(let q=0;q<h;q++)for(let w=0;w<2;w++)if(k<1100)scaf.set(k++,x+w*.27,y+q*.27,-6.4,.26,...c,.05,0,1,.8);if(k<1100)scaf.set(k++,x+.60,y+.27,-6.4,.15,...c,.05,0,1,.8)}
@@ -48,101 +49,92 @@ function cucina(){
     cam.position.copy(pos);cam.lookAt(mira);o.occhiPos=()=>[V(-.275,.055,.70),V(.275,.055,.70)].map(v=>v.applyMatrix4(te.matrixWorld).project(cam));
   }}}
 
-// ---------- il chicco che brucia
+// ---------- il chicco nel vortice della tostatura
 function chicco(){
-  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),ch=modello('chicco',L),pio=[...Array(16)].map(()=>modello('chicchino',L)),raggi=new Sciame(1720,L),anello=new Sciame(64,L),sc=new Sciame(1000,L);S.add(ch,...pio,raggi,anello,sc);
+  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),ch=modello('chicco',L),pio=[...Array(90)].map(()=>modello('chicchino',L)),fuo=new Sciame(2200,L),sc=new Sciame(1000,L);S.add(ch,...pio,fuo,sc);
   return {S,cam,L,upd(b,t,o){const p=colpo(b),r=ss(.98,1.04,b),en=inn(1.62,2,b),sp=b>=1?Math.exp(-(b-1)*3):0;L.uTime.value=t;
-    ch.rotation.set(-.25+.15*Math.sin(t*2),mix(-.7,.45,out(0,1.6,b)),.95+t*.10+.5*r);ch.scale.setScalar(1.18+.09*p);ch.u.uBrace.value=1.0+1.4*p+.8*r;
-    let k=0;const col=[mix(1,.35,r),mix(.42,1,r),mix(.05,.10,r)],gir=t*.35+r*(b-1)*4.5;
-    for(let i=0;i<40;i++){const a=i/40*TAU+gir;for(let j=0;j<43;j++){const q=2.35+j*.20,alt=i%2;raggi.set(k++,Math.cos(a)*q,Math.sin(a)*q,-2.2-j*.05+(alt?.28:0)+.1*Math.sin(j*.7-t*9),.215*(1+q*.06),...(alt?col:[col[0]*.22,col[1]*.16,.03]),alt?.10+.7*Math.exp(-Math.abs(j-((b*4)%1)*30)*.35):.05,a,1.5708,1)}}raggi.fatto();
-    for(let i=0;i<64;i++){const a=i/64*TAU-t*.5,on=(i+Math.floor(b*16))%4==0?4:.7;anello.set(i,Math.cos(a)*2.2,Math.sin(a)*2.2,-1.6,.12,mix(1,.5,r),mix(.65,1,r),mix(.2,.2,r),on*(1+p*.5),a)}anello.fatto();
-    for(let i=0;i<1000;i++){const ph=(b*4+hash(i)*.25)%1,ba=Math.floor(b*4+hash(i)*.25),h=j=>hash(i*7.3+ba*91+j),a=h(1)*TAU,z=h(2)*2-1,q=Math.sqrt(1-z*z),v=(1.0+2.8*h(3)*h(3))*(1-Math.pow(1-ph,2.2)),v2=h(5)<.25+.5*r;sc.set(i,Math.cos(a)*q*v,Math.sin(a)*q*v-ph*ph*.3,z*v+.3,(.028+.05*h(4))*(1-ph),...(v2?[.4,1,.15]:[1,.42,.05]),h(6)<.7?3.2*(1-ph):.05,ph*8*h(7),i)}sc.fatto();
-    pio.forEach((c,i)=>{const f=(hash(i)+b*.55)%1,a=i*2.4;c.position.set(Math.cos(a)*(1.5+1.1*hash(i*3)),6-f*12,-1+2.4*hash(i*5));c.rotation.set(t*2+i,t*1.4+i,i);c.scale.setScalar(.16+.12*hash(i*7))});
-    punto(L,0,[.3,.2,1.7],[4+4*p,1.6+1.2*p+3*r,.25],1.0);punto(L,1,[0,0,-1.3],[3*(1-r)+1.2,1.6+2*r,.3],1.6);punto(L,2,[2,2.4,2],[1.6,1.1,.7],2);punto(L,3,[-2,-1.5,1.6],[.7+.6*r,.4+2*r,.5],1.6);
-    L.uKeyC.value.set(1.7,1.3,.95);L.uRimC.value.set(mix(2.4,.8,r),mix(1.2,2.4,r),.3);L.uAmb.value.set(.24,.15,.12);L.uFogD.value=.03;L.uFog0.value=5;L.uFog.value.set(.05,.022,.010);o.sfondo=r>.5?[.010,.026,.010]:[.036,.014,.006];
-    const a=mix(-.4,.32,b/2);cam.position.set(Math.sin(a)*9.6,mix(-.9,.35,b/2),Math.cos(a)*mix(11.0,9.4,out(0,.5,b)));cam.position.lerp(V(0,0,.5),en);cam.lookAt(0,0,en>.96?-3:0);scossa(cam,t,.03*p+.06*sp);
-    o.fuoco=mix(cam.position.length()-.7,1.4,en);o.apertura=.75;o.radiale=.30*(1-out(0,.3,b))+.06*p+.5*en;o.lampo=Math.max(.9*(1-ss(0,.13,b)),.55*Math.exp(-Math.max(0,b-1)*22)*(b>=1?1:0),.7*inn(.8,1,en));o.lampoC=b<.5?[1,.45,.12]:b<1.5?[.45,1,.2]:[1,.5,.15];o.bagliore=.62;o.aberr=.004+.010*p;o.su=150*(1-en);
+    ch.position.y=.15+.12*Math.sin(t*3);ch.rotation.set(-.25+.15*Math.sin(t*2),mix(-.7,.45,out(0,1.6,b)),.95+t*.10+.5*r);ch.scale.setScalar(1.18+.09*p);ch.u.uBrace.value=1.0+1.4*p+.8*r;
+    pio.forEach((c,i)=>{const u=(hash(i)+b*.42*(1+.4*hash(i*3)))%1,a=i*2.4+t*(3.4-1.6*u)+u*5,R=1.75+2.6*Math.pow(u,1.4)+.35*hash(i*5);c.position.set(Math.cos(a)*R,mix(-5.4,6.2,u),Math.sin(a)*R*.9);c.rotation.set(t*3+i,t*2.2+i,i);c.scale.setScalar(.22+.15*hash(i*7))});
+    for(let i=0;i<2200;i++){const f=(hash(i)+t*(1.0+.7*hash(i*3)))%1,a=hash(i*5)*TAU+f*2.2,R=mix(3.4,.6+1.2*r,Math.pow(f,.7))*Math.sqrt(hash(i*7)),v2=hash(i*9)<r*.75;fuo.set(i,Math.cos(a)*R,-5.6+f*(4.6+1.6*p),Math.sin(a)*R*.8,(.26*(1-f)+.03)*(.4+hash(i*11)),...(v2?[mix(.8,.15,f),1,.10]:[1,mix(.62,.10,f),mix(.16,.02,f)]),2.4*(1-f*.8),t*5+i,i)}fuo.fatto();
+    for(let i=0;i<1000;i++){const ph=(b*4+hash(i)*.25)%1,ba=Math.floor(b*4+hash(i)*.25),h=j=>hash(i*7.3+ba*91+j),a=h(1)*TAU,z=h(2)*2-1,q=Math.sqrt(1-z*z),v=(1.0+2.8*h(3)*h(3))*(1-Math.pow(1-ph,2.2)),v2=h(5)<.25+.5*r;sc.set(i,Math.cos(a)*q*v,Math.sin(a)*q*v+ph*.6,z*v+.3,(.028+.05*h(4))*(1-ph),...(v2?[.4,1,.15]:[1,.42,.05]),h(6)<.7?3.2*(1-ph):.05,ph*8*h(7),i)}sc.fatto();
+    punto(L,0,[.3,.2,1.9],[2.6+2.6*p,1.1+.9*p+2*r,.25],1.0);punto(L,1,[0,-4.2,1],[7*(1-.6*r)+2*p,2.6+3*r,.3],3.0);punto(L,2,[2,2.4,2],[1.3,.9,.6],2);punto(L,3,[-2.6,-1,1.6],[1.2+.4*r,.5+2*r,.3],2);
+    L.uKeyC.value.set(1.5,1.2,.95);L.uRimC.value.set(mix(2.4,.8,r),mix(1.0,2.4,r),.3);L.uAmb.value.set(.20,.14,.14);L.uFogD.value=.06;L.uFog0.value=10;L.uFog.value.set(.030,.014,.010);o.sfondo=r>.5?[.007,.018,.008]:[.022,.009,.005];
+    const a=mix(-.5,.4,b/2);cam.position.set(Math.sin(a)*10,mix(2.6,-.8,b/2),Math.cos(a)*mix(11.6,9.8,out(0,.5,b)));cam.position.lerp(V(0,.15,.5),en);cam.lookAt(0,.1,en>.96?-3:0);scossa(cam,t,.03*p+.06*sp);
+    o.fuoco=mix(cam.position.length()-.7,1.4,en);o.apertura=.75;o.radiale=.30*(1-out(0,.3,b))+.05*p+.5*en;o.lampo=Math.max(.9*(1-ss(0,.13,b)),.45*Math.exp(-Math.max(0,b-1)*22)*(b>=1?1:0),.7*inn(.8,1,en));o.lampoC=b<.5?[1,.45,.12]:b<1.5?[.45,1,.2]:[.10,.04,.02];o.bagliore=.62;o.aberr=.004+.010*p;o.su=150*(1-en);
   }}}
 
-// ---------- gola e vena
-function galleria(tipo){
-  const S=new THREE.Scene(),L=luci(),cam=nuovaCam();cam.fov=58;cam.updateProjectionMatrix();const f=tipo=='fumo',NA=66,NZ=190,PAS=.175;
-  const m=new Sciame(NA*NZ,L),pol=new Sciame(1300,L);S.add(m,pol);const cx=z=>Math.sin(z*.22)*.75,cy=z=>Math.cos(z*.17)*.55;
-  let k=0;for(let j=0;j<NZ;j++)for(let i=0;i<NA;i++){const z=-j*PAS,a=i/NA*TAU,n=Math.sin(a*3+z*1.1)*.5+Math.sin(a*5-z*2.1+2)*.35+hash(k)*.8-.4,an=f?.34*Math.pow(Math.abs(Math.sin(z*1.6)),3):.13*Math.sin(z*2.2+a*2);const R=2.0+n*.13-an;const h=hash(k*3);
-    const c=f?(h>.55+.4*Math.sin(z*.4)?[.16,.07,.03]:[.46,.16+.1*h,.13]):[.62+.2*h,.05,.07];const ao=cl(.62+.35*(-n)+an*.9,.25,1);
-    m.set(k,cx(z)+Math.cos(a)*R,cy(z)+Math.sin(a)*R,z,.205,...c,0,a,1.5708*0,ao);k++} m.fatto();
-  const es=[...Array(f?7:8)].map(()=>{const e=modello('caffeina',L);S.add(e);return e}),gl=f?[]:[...Array(17)].map(()=>{const g=modello('globulo',L);S.add(g);return g});
-  return {S,cam,L,upd(b,t,o,q){const p=colpo(b),N=q||1;L.uTime.value=t;const z0=-1-(b/N)*(f?16:15)-.25*p*0;
-    cam.position.set(cx(z0)*.9,cy(z0)*.9,z0);cam.lookAt(cx(z0-4),cy(z0-4),z0-4);cam.rotation.z=(f?1:-1)*(.25-b/N*.5);scossa(cam,t,.012*p);
-    es.forEach((e,i)=>{const z=z0-2.6-i*.95-.35*Math.sin(t*3+i*2)-(i?0:.0),a=i*2.4+t*1.1,r=i==0?.10:.42+.4*hash(i);e.position.set(cx(z)+Math.cos(a)*r,cy(z)+Math.sin(a)*r-.05,z);e.rotation.set(t*2.1+i,t*1.4+i*2,i);e.scale.setScalar((i==0?.27:.10+.07*hash(i*3))*(1+.14*p))});
-    gl.forEach((g,i)=>{const giro=((i*1.13+b/N*13.5*(1+.25*hash(i)))%19),z=z0+1.5-giro-0,a=i*2.399+t*.35,r=.75+.65*hash(i*5);const zz=z0-17+giro;g.position.set(cx(zz)+Math.cos(a)*r,cy(zz)+Math.sin(a)*r,zz);g.rotation.set(t*1.3+i,i*2+t*.7,i*3);g.scale.setScalar(.40+.14*hash(i*9))});
-    for(let i=0;i<1300;i++){const z=z0-((hash(i)*18+t*(f?2:5)*(.4+hash(i*2)))%18),a=hash(i*3)*TAU+t*.4*(f?1:0),r=(f?1.55:1.7)*Math.sqrt(hash(i*5));const br=i%9==0;pol.set(i,cx(z)+Math.cos(a)*r,cy(z)+Math.sin(a)*r,z,(f?.045:.03)*(.4+hash(i*7)),...(br?(f?[1,.35,.08]:[.35,1,.2]):(f?[.40,.20,.09]:[.75,.10,.10])),br?3:.08,t*2+i)} pol.fatto();
-    const e=es[0].position;punto(L,0,[e.x,e.y,e.z+.4],[1.6+.8*p,5+3*p,.9],.9);punto(L,1,[cx(z0-9),cy(z0-9),z0-9],f?[5+3*p,1.3,.35]:[8+5*p,1.3,.6],3.2);punto(L,2,[cam.position.x,cam.position.y+.6,z0-.6],f?[1.8,1.3,1.2]:[2.6,1.1,.9],1.7);punto(L,3,[cx(z0-5),cy(z0-5)+1,z0-5],f?[1.4,.6,.2]:[2.2,.4,.4],1.6);
-    L.uKey.value.set(.2,.9,.5).normalize();L.uKeyC.value.set(.35,.28,.30);L.uRimC.value.set(.15,.10,.22);L.uAmb.value.set(.16,.13,.20);L.uFogD.value=.13;L.uFog0.value=3;L.uFog.value.set(...(f?[.085,.035,.012]:[.15,.008,.020]));o.sfondo=L.uFog.value.toArray();
-    o.fuoco=2.7;o.apertura=.9;o.radiale=.02+.04*p;o.su=230;o.bagliore=.8;o.ombra=ss(0,.05,b);o.lampo=f?0:.8*(1-ss(0,.12,b));o.lampoC=[1,.12,.12];
-    if(f){const e2=inn(N-.18,N,b);o.radiale+=.4*e2;o.lampo=.8*e2;o.lampoC=[1,.45,.12]}else{const e2=inn(N-.15,N,b);o.radiale+=.4*e2;o.lampo=Math.max(o.lampo,.8*e2);if(b>.5)o.lampoC=[.35,1,.2]}
+// ---------- la cascata di caffe' nello stomaco
+function stomaco(){
+  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(44),NX=74,NZ=84,la=new Sciame(NX*NZ,L),pa=new Sciame(5200,L),ca=new Sciame(3400,L),sp=new Sciame(1300,L),mo=[...Array(16)].map(()=>modello('caffeina',L));S.add(la,pa,ca,sp,...mo);
+  for(let i=0;i<5200;i++){const a=mix(-PI-.15,.15,hash(i)),y=-2.4+Math.pow(hash(i*3),.8)*11,pl=Math.pow(Math.abs(Math.sin(a*7+Math.sin(y*.9)*1.1)),.6),R=8.6-1.5*pl+.35*hash(i*5)-Math.max(0,y-3)*.35;pa.set(i,Math.cos(a)*R,y,Math.sin(a)*R-3,.50+.22*hash(i*7),.62+.14*pl,.17+.06*pl,.17,0,a,1.57,cl(.30+.7*pl))}pa.fatto();
+  return {S,cam,L,upd(b,t,o){const p=colpo(b),en=inn(1.68,2,b);L.uTime.value=t;let k=0;
+    for(let z=0;z<NZ;z++)for(let x=0;x<NX;x++){const X=(x-NX/2+.5)*.21,Z=5-z*.21,r=Math.hypot(X,Z+3),y=.10*Math.sin(X*2.2+t*4)+.09*Math.cos(Z*1.9-t*3)+.55*Math.exp(-r*.35)*Math.sin(r*2.6-t*13)+.9*Math.exp(-r*r*.9),cr=Math.sin(X*1.7+Math.sin(Z*1.3+t)*1.6)*Math.cos(Z*1.4-t*.7)>.42||r<1.1;la.set(k++,X,-2.35+y,Z,r<7.9?.215:0,...(cr?[.72,.42,.16]:[.13,.055,.025]),cr?.05:0,0,1,cl(.55+y*.8))}la.fatto();
+    for(let i=0;i<3400;i++){const f=(hash(i)+t*(1.5+.5*hash(i*3)))%1,a=hash(i*5)*TAU,R=(.50+.16*Math.sin(f*9+t*6))*Math.sqrt(hash(i*7))*(1+.4*f*f);ca.set(i,Math.cos(a)*R+.12*Math.sin(f*5+t*4),mix(8.5,-2.2,f*f*.6+f*.4),-3+Math.sin(a)*R,.13+.10*hash(i*9),...(hash(i*11)<.22?[.80,.50,.20]:[.20,.085,.035]),hash(i*13)<.06?.9:.02,f*9+i,i)}ca.fatto();
+    for(let i=0;i<1300;i++){const f=(b*4*.5+hash(i))%1,a=hash(i*3)*TAU,v=(1+4.2*hash(i*5))*f,g=i%5==0;sp.set(i,Math.cos(a)*v,-2.1+(2.6+3.4*hash(i*7))*f*(1-f)*2.2,-3+Math.sin(a)*v,(.05+.11*hash(i*9))*(1-f),...(g?[.45,1,.15]:[.45,.22,.08]),g?2.4:.05,f*8+i,i)}sp.fatto();
+    mo.forEach((m,i)=>{const e=i<6;if(e){const f=(i/6+t*.75)%1;m.position.set(.25*Math.sin(i*5),mix(8,-2.2,f*f),-2.5);m.scale.setScalar(.34)}else{const a=i*2.4+t*.5,R=1.8+3.2*hash(i);m.position.set(Math.cos(a)*R,-1.85+.22*Math.sin(t*4+i)+.3*Math.exp(-R*.35)*Math.sin(R*2.6-t*13),-3+Math.sin(a)*R);m.scale.setScalar(.42*(1+.12*p))}m.rotation.set(t*(e?5:1.2)+i,t*(e?4:.9)+i*2,i)});
+    punto(L,0,[0,-.6,-1.4],[1.4+.9*p,3.8+2.4*p,.6],2.4);punto(L,1,[-4.5,3.5,-2],[4,1.1,.5],4);punto(L,2,[4.5,1.5,1],[2.6,1.0,.5],3.4);punto(L,3,[0,6.5,-1],[2.2,1.3,.6],3);
+    L.uKey.value.set(-.3,.85,.5).normalize();L.uKeyC.value.set(1.1,.85,.7);L.uRimC.value.set(1.3,.55,.4);L.uAmb.value.set(.20,.10,.10);L.uFogD.value=.055;L.uFog0.value=9;L.uFog.value.set(.050,.012,.010);o.sfondo=[.022,.006,.006];
+    const a=mix(-.55,.45,b/2);cam.position.set(Math.sin(a)*8.5,mix(5.6,.6,out(0,1.6,b,2)),-3+Math.cos(a)*mix(13.2,10.8,ss(0,1.7,b)));cam.position.lerp(V(0,-2.6,-2.6),en);cam.lookAt(0,mix(-.6,.2,b/2),-3);cam.rotateZ(mix(.14,-.12,b/2));scossa(cam,t,.03*p);
+    o.fuoco=10.2-2*en;o.apertura=.7;o.radiale=.3*(1-out(0,.2,b))+.5*en;o.lampo=Math.max(.85*(1-ss(0,.14,b)),.9*inn(.7,1,en));o.lampoC=b<.5?[.10,.04,.02]:[.05,.02,.08];o.aberr=.004+.007*p;o.su=230*(1-en);
   }}}
 
-// ---------- cuore
-function torace(){
-  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),c=modello('cuore',L),po=modello('polmoni',L),pol=new Sciame(800,L),es=[...Array(9)].map(()=>modello('caffeina',L));S.add(c,po,pol,...es);
-  const via=new THREE.CatmullRomCurve3([V(-2.4,.7,.6),V(-1.3,1.05,.75),V(-.1,1.15,.95),V(.45,.5,1.15),V(.2,-.3,1.35),V(-.5,-.7,1.3),V(-.7,.3,1.0),V(-.35,1.3,.7),V(.15,2.1,.5),V(.5,3.6,.4)]);
-  return {S,cam,L,upd(b,t,o){const fb=(b*2)%1,bt=Math.exp(-fb*5)+.55*Math.exp(-Math.max(0,fb-.3)*7)*(fb>.3?1:0),N=1.25;L.uTime.value=t;c.u.uPulse.value=bt;po.u.uGonfia.value=.05*Math.sin(b*3);po.position.set(0,.1,-1.3);po.scale.setScalar(1.04);c.rotation.set(0,-.25+b*.4,-.06*bt);
-    es.forEach((e,i)=>{const q=cl(b/N*1.05-i*.055+.12);e.position.copy(via.getPoint(q));e.position.x+=Math.sin(i*5+t*3)*.08;e.rotation.set(t*3+i,t*2,i);e.scale.setScalar((i?.09:.15)*(1+.2*bt)*ss(0,.03,q)*(1-ss(.97,1,q)))});
-    for(let i=0;i<800;i++){const a=hash(i)*TAU,r=1.5+3*hash(i*3);pol.set(i,Math.cos(a+t*.1)*r,(hash(i*5)-.5)*9+Math.sin(t+i)*.1,Math.sin(a)*r-.5,.02+.035*hash(i*7),...(i%5?[.9,.12,.10]:[1,.6,.25]),i%5?.5:3,t+i)} pol.fatto();
-    const e=es[0].position;punto(L,0,[e.x,e.y,e.z+.3],[2,6.5,1.2],.7);punto(L,1,[0,-.4,2.6],[1.4+3.6*bt,.4+.5*bt,.25],1.7);punto(L,2,[0,1,-2.6],[5,.5,.5],2.6);punto(L,3,[2.6,-1.5,1],[1.4,.3,1.6],1.6);
-    L.uKeyC.value.set(2.3,1.9,1.75);L.uRimC.value.set(.7,1.9,.7);L.uAmb.value.set(.20,.17,.30);L.uFogD.value=.07;L.uFog0.value=8;L.uFog.value.set(.09,.01,.025);o.sfondo=[.045,.007,.016];
-    const a=mix(.55,-.45,b/N),en=inn(N-.3,N,b),z=mix(15.5,12.6,out(0,.9,b));cam.position.set(Math.sin(a)*z,mix(-.8,.7,b/N),Math.cos(a)*z);const g=V(.1,.35,0);cam.position.lerp(V(.2,-.2,1.6),en);cam.lookAt(g.lerp(V(.2,-.3,0),en));scossa(cam,t,.02*bt);
-    o.fuoco=Math.max(.8,cam.position.distanceTo(V(.1,0,.8)));o.apertura=.9;o.radiale=.3*(1-out(0,.25,b))+.03*bt+.45*en;o.lampo=Math.max(.8*(1-ss(0,.12,b)),en*.8);o.lampoC=[1,.2,.15];o.aberr=.004+.008*bt;o.su=230*(1-en);
+// ---------- il cervello visto come una citta' di notte, sotto una pioggia di caffeina
+function citta(){
+  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(40),NX=120,NZ=110,te=new Sciame(NX*NZ,L),ma=new Sciame(1800,L),sc=new Sciame(1500,L),M=14,mo=[...Array(M)].map(()=>modello('caffeina',L));S.add(te,ma,sc,...mo);
+  const piega=(x,z)=>{const u=x*.75+1.7*Math.sin(z*.45)+1.0*Math.sin(x*.55+z*.75),w=z*.85+1.7*Math.sin(x*.5)+.8*Math.cos(z*.8-x*.4);return Math.sin(u*1.7+2.1*Math.sin(w))};
+  // due emisferi come un'isola: cupola, fessura in mezzo, pieghe con le strade accese nei solchi
+  const cup=(X,Z)=>1-Math.pow(X/(4.9-.35*Math.max(0,(-Z-3)*.12)),2)-Math.pow((Z+3)/6.6,2),alt=(X,Z)=>{const d=Math.max(0,cup(X,Z)),v=Math.max(Math.pow(1-Math.abs(piega(X,Z)),1.7),Math.exp(-X*X*7));return [3.3*Math.sqrt(d)-v*(.55+.25*d)-1.5*Math.exp(-X*X*5)*d,v]};
+  const G=[];for(let z=0;z<NZ;z++)for(let x=0;x<NX;x++){const X=(x-NX/2+.5)*.13,Z=4.15-z*.13;if(cup(X,Z)>0){const [h,v]=alt(X,Z);G.push([X,Z,h,v])}}
+  const cad=i=>{const n=.15+i*.105;return [n,(hash(i*3+1)<.5?-1:1)*(1+2.4*hash(i*5+1)),-6.2+hash(i*7+2)*6.6]};
+  return {S,cam,L,upd(b,t,o){const p=colpo(b),en=inn(1.70,2,b);L.uTime.value=t;let k=0;
+    for(const [X,Z,h,v] of G){let ac=0,al=0;for(let i=0;i<M;i++){const [n,x,z]=cad(i),f=b-n;if(f<=0)continue;const d=Math.hypot(X-x,Z-z),R=f*7;ac=Math.max(ac,cl((R-d)*1.2)*Math.exp(-d*.30));al+=.35*Math.exp(-Math.pow((d-R)*1.3,2))*Math.exp(-f*2.5)}
+      const lum=v>.60&&hash(k*3)<.7,str=lum?(.5+.5*Math.sin(t*6-Z*1.5+hash(k)*4)):0;te.set(k,X,-2.6+h+al,Z,.150,...(lum?(ac>.25?[.45,1,.15]:[.66,.45,1]):[mix(.66,.44,ac),mix(.30,.46,ac),mix(.42,.32,ac)]),lum?.7+(ac>.25?2.4:1.5)*str:al*.5+ac*.05*p,0,1,cl(1.05-.85*v));k++}for(;k<NX*NZ;k++)te.set(k,0,-90,0,0,0,0,0);te.fatto();
+    let q=0;mo.forEach((m,i)=>{const [n,x,z]=cad(i),f=b-n,y0=-2.6+alt(x,z)[0]+.35,y=f<0?y0-f*22:y0;m.visible=y<13;m.position.set(x+(f<0?f*3:0),y+(f>0?.12*p:0),z);m.rotation.set(-PI/2*ss(-.02,.1,f)+(f<0?t*7:0),f<0?t*5:0,i+(f>0?t*.4:0));m.scale.setScalar(.50*(1+(f>0?.5*Math.exp(-f*9):0)));for(let j=0;j<128;j++){const u=j/128,sc_=f<0?1:Math.max(0,1-f*9);ma.set(q++,x+(f<0?f*3:0)-u*.7*0+(hash(j+i*9)-.5)*.35*(1-u),y+u*4.8,z+(hash(j*3+i)-.5)*.35*(1-u),.15*(1-u)*sc_*(m.visible?1:0),.45,1,.15,2.6*(1-u),j,j)}});for(;q<1800;q++)ma.set(q,0,-50,0,0,0,0,0);ma.fatto();
+    for(let i=0;i<1500;i++){const j=i%M,[n,x,z]=cad(j),f=(b-n)*BAR,a=hash(i)*TAU,v=1+4.5*hash(i*3);sc.set(i,x+Math.cos(a)*v*f,-2.2+alt(x,z)[0]+(3+4*hash(i*5))*f-6*f*f,z+Math.sin(a)*v*f,(f>0&&f<1?1:0)*.10*(1-f)*(.4+hash(i*7)),...(i%3?[.5,1,.2]:[.7,.5,1]),2.6*(1-f),f*8+i,i)}sc.fatto();
+    punto(L,0,[0,1.5,-3],[.5+.3*p,1.1+1.0*p,.4],3.2);punto(L,1,[-6,1,-6],[1.6,.7,3.8],3.4);punto(L,2,[6,.5,1],[1.8,.6,2.4],3);punto(L,3,[0,-1,5],[.9,.4,1.8],3);
+    L.uKey.value.set(-.6,.6,-.3).normalize();L.uKeyC.value.set(1.15,.85,.95);L.uRimC.value.set(.7,.4,1.7);L.uAmb.value.set(.10,.08,.20);L.uFogD.value=.075;L.uFog0.value=30;L.uFog.value.set(.022,.012,.060);o.sfondo=[.010,.006,.032];
+    const an=mix(-.75,.55,b/2),di=mix(16,27,out(0,.8,b,2))-3*ss(1,1.7,b),el=mix(.55,.92,ss(0,1.5,b));cam.position.set(Math.sin(an)*Math.cos(el)*di,Math.sin(el)*di-1,-3+Math.cos(an)*Math.cos(el)*di);cam.position.lerp(V(0,.4,-3),en);cam.lookAt(0,-.6,-3);cam.rotateZ(mix(.16,-.14,b/2));scossa(cam,t,.035*p);
+    o.fuoco=Math.max(1,cam.position.distanceTo(V(0,.8,-2)));o.apertura=.75;o.radiale=.3*(1-out(0,.2,b))+.04*p+.5*en;o.lampo=Math.max(.9*(1-ss(0,.14,b)),.9*inn(.7,1,en));o.lampoC=[.05,.02,.08];o.aberr=.004+.008*p;o.su=230*(1-en);
   }}}
 
-// ---------- testa in sezione
-function cervello(){
-  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),te=modello('testa',L),st=new Sciame(700,L),sci=new Sciame(1100,L),es=[...Array(8)].map(()=>modello('caffeina',L));S.add(te,st,sci,...es);
-  const via=new THREE.CatmullRomCurve3([V(-.55,-2.6,.65),V(-.46,-1.6,.65),V(-.30,-.7,.65),V(-.15,.1,.75),V(.0,.55,.82)]);
-  return {S,cam,L,upd(b,t,o){const p=colpo(b),arr=ss(.62,.72,b);L.uTime.value=t;te.rotation.y=0;
-    es.forEach((e,i)=>{const q=cl(b*1.45-i*.07);e.position.copy(via.getPoint(q));e.position.x+=Math.sin(i*4+t*4)*.10*(i?1:0);e.rotation.set(t*3+i,t*2+i,0);e.scale.setScalar((i?.075:.15)*(1+.2*p))});
-    for(let i=0;i<700;i++){st.set(i,(hash(i)-.5)*12,(hash(i*3)-.5)*16,-3-hash(i*5)*6,.02+.03*hash(i*7),.55,.35,1,hash(i*9)<.4?3.5:.4)} st.fatto();
-    for(let i=0;i<1100;i++){const a=hash(i)*TAU,z=hash(i*3)*2-1,q=Math.sqrt(1-z*z),x=cl((b-.66)*2.2-hash(i*5)*.25),r=.25+1.35*x;sci.set(i,Math.cos(a)*q*r,.58+Math.sin(a)*q*r*.8,.45+Math.abs(z)*r*.5,(x>0?1:0)*.042*(1-x*.8)*(.4+hash(i*11)),...(i%3?[.4,1,.2]:[1,.65,.2]),3*(1-x),t*3+i)} sci.fatto();
-    const e=es[0].position;punto(L,0,[e.x,e.y,e.z+.3],[2,7,1.2],.65);punto(L,1,[0,.75,1.5],[arr*(2.6+3*p),arr*(1.1+1.2*p),arr*.3],1.0);punto(L,2,[-2,-2,1.6],[1.1,.4,2.6],2);punto(L,3,[1.9,1.6,1.2],[1.5,.7,.7],1.4);
-    L.uKeyC.value.set(1.9,1.75,1.9);L.uRimC.value.set(1.3,.6,3.4);L.uAmb.value.set(.26,.17,.48);L.uFogD.value=.05;L.uFog0.value=9;L.uFog.value.set(.025,.010,.06);o.sfondo=[.014,.006,.034];
-    const en=inn(.78,1,b),a=mix(-.5,.22,b),z=mix(12,10.2,b);cam.position.set(Math.sin(a)*z,mix(-2.0,.6,out(0,.8,b)),Math.cos(a)*z);const g=V(.05,mix(-.9,.12,out(0,.7,b)),0);cam.position.lerp(V(0,.6,1.0),en);g.lerp(V(0,.6,0),en);cam.lookAt(g);scossa(cam,t,.012*p);
-    o.fuoco=Math.max(.7,cam.position.distanceTo(V(0,.3,.55)));o.apertura=.8;o.radiale=.3*(1-out(0,.2,b))+.45*en;o.lampo=Math.max(.8*(1-ss(0,.12,b)),en*.7);o.lampoC=b<.5?[.35,1,.2]:[.55,.25,1];o.bagliore=.8;o.su=230*(1-en);
+// ---------- la poltrona del sonno: ci si siede l'adenosina, poi la caffeina le ruba il posto
+function poltrona(caffe){
+  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),po=modello('poltrona',L),A=modello('adenosina',L),C=modello('caffeina',L),al=[...Array(caffe?7:4)].map(()=>modello('adenosina',L)),pv=new Sciame(1536,L),po2=new Sciame(1300,L),zz=new Sciame(340,L),fa=new Sciame(700,L);S.add(po,A,C,...al,pv,po2,zz,fa);po.u.uMat.value=0;
+  const ZM=[];['11111','00010','00100','01000','11111'].forEach((s,r)=>[...s].forEach((c,i)=>c=='1'&&ZM.push([i-2,2-r])));
+  return {S,cam,L,upd(b,t,o){const p=colpo(b),en=inn(1.70,2,b),q0=.5,f=(b-q0)*BAR,urto=b>q0?Math.exp(-(b-q0)*7):0,sed=b>q0?1:0;L.uTime.value=t;
+    const sq=1+.16*urto*Math.sin((b-q0)*46);po.scale.set(1.25*(2-sq),1.25*sq,1.25*(2-sq));po.position.set(0,-1.75,0);po.rotation.y=.10*Math.sin(b*PI)+.05*urto*Math.sin(t*40);
+    const posto=V(0,-.05,.42);
+    if(!caffe){C.visible=false;const y=b<q0?mix(8,0,inn(0,q0,b,2)):.0;A.position.set(posto.x,posto.y+y-.22*urto*Math.sin((b-q0)*30)-.12*ss(.7,1.2,b),posto.z);A.rotation.set(b<q0?(q0-b)*9:-.22+.05*Math.sin(t*2),0,.20+(b<q0?(q0-b)*7:.12*ss(.8,1.3,b)+.04*Math.sin(t*1.6)));A.scale.set(.78*(1+.12*urto),.78*(1-.16*urto),.78);
+      al.forEach((m,i)=>{const a=i/4*TAU+t*.6;m.position.set(Math.cos(a)*3.0,2.2+.4*Math.sin(t*2+i),Math.sin(a)*2.2-1.2);m.rotation.set(t+i,t*.7+i,i);m.scale.setScalar(.34)})}
+    else{const g=Math.max(0,f);A.position.set(posto.x-g*8.5,posto.y-.12+g*7.5-g*g*6.5,posto.z+g*2.4);A.rotation.set(-.22-g*8,g*5,.32+g*9);A.scale.setScalar(.78);A.visible=g<1.4;const h=inn(.12,q0,b,2);C.visible=b>.12;C.position.set(mix(5.5,posto.x,h),posto.y+mix(3.4,0,h)+.10*p*sed-.2*urto*Math.sin((b-q0)*30),mix(3.0,posto.z,h));C.rotation.set((1-h)*7-.12,(1-h)*5,-.10*sed*Math.sin(t*9)+(1-h)*6);C.scale.setScalar(.80*(1+.10*p*sed));
+      // le altre arrivano e rimbalzano via
+      al.forEach((m,i)=>{const n=.95+i*.125,u=(b-n)/.15,s=i%2?1:-1,h=Math.abs(u);m.visible=u>-1.8&&u<3.6;m.scale.setScalar(.46);m.position.set(s*(u<0?1.0+h*2.2:1.0+h*1.7),.55+(u<0?h*1.3:h*1.6-h*h*.42),.9+(u<0?-h*.5:h*.7));m.rotation.set(h*2,h*3*s,h*4*s)})}
+    // pavimento a scacchi, polvere, zeta, faro
+    let k=0;for(let z=0;z<32;z++)for(let x=0;x<48;x++){const X=(x-23.5)*.42,Z=4.5-z*.42,r=Math.hypot(X,Z),on=urto*.30*Math.exp(-Math.pow(r-(b-q0)*14,2)*.5),sc=(Math.floor(x/2)+Math.floor(z/2))%2;pv.set(k++,X,-2.05+on-.03*hash(k),Z,.41,...(sc?(caffe?[.13,.24,.14]:[.20,.15,.34]):[.045,.040,.07]),0,0,1,cl(1.05-.05*r))}pv.fatto();
+    for(let i=0;i<1300;i++){const g=Math.max(0,f),a=hash(i)*TAU,v=1+3.4*hash(i*3),j=i<800;if(j)po2.set(i,Math.cos(a)*(.5+v*(1-Math.exp(-g*2.2))),-1.6+hash(i*5)*1.6*(1-Math.exp(-g*3)),Math.sin(a)*(.5+v*(1-Math.exp(-g*2.2))),(g>0?1:0)*.12*(.3+hash(i*7))*Math.max(0,1-g*.9),...(caffe?[.45,1,.18]:[.62,.45,.95]),caffe?1.6*Math.max(0,1-g*1.3):.12,g*5+i,i);else po2.set(i,(hash(i)-.5)*8,-2+hash(i*3)*8,(hash(i*5)-.5)*5+Math.sin(t+i)*.1,.02+.025*hash(i*9),.9,.85,.7,.5,t+i)}po2.fatto();
+    for(let i=0;i<340;i++){const n=Math.floor(i/17),q=ZM[i%ZM.length]||[0,0],g=(b-.75)*1.9-n*.33,v=!caffe&&n<6&&g>0?ss(0,.12,g)*(1-ss(.75,1,g)):0,s=.075+.045*n;zz.set(i,.75+g*1.0+Math.sin(g*6+n)*.18+q[0]*s,1.0+g*2.0+q[1]*s,.9,s*.95*v,.72,.52,1,1.1)}zz.fatto();
+    for(let i=0;i<700;i++){const a=i/700*TAU,g=i%2,R=g?2.75:2.95+.4*(1-Math.exp(-Math.max(0,f)*3))*sed;fa.set(i,Math.cos(a)*R,-1.80,Math.sin(a)*R,g?.05:.07*sed*Math.max(.3,1-f),...(caffe&&sed?[.45,1,.15]:[.66,.42,1]),(1.2+1.4*p),a,1)}fa.fatto();
+    const ver=caffe?sed:0,buio=caffe?0:ss(.6,1.4,b);punto(L,0,[0,3.4,2.0],[mix(4.4,1.8,ver)*(1-.55*buio),mix(3.4,4.8,ver)*(1-.62*buio),mix(2.8,1.2,ver)*(1-.2*buio)],2.7);punto(L,1,[0,.4,1.9],ver?[1+.8*p+3*urto,3.2+1.8*p+5*urto,.5]:[1.2+.6*p,.8+.3*p,2.8+1.2*p],1.2);punto(L,2,[-3.6,1.5,2.4],[1.3,.5,2.4],2.2);punto(L,3,[3.6,.5,-1.6],ver?[.8,2.4,.5]:[1.2,.7,2.8],2.4);
+    L.uKey.value.set(-.45,.8,.5).normalize();L.uKeyC.value.set(mix(1.25,.55,buio),mix(1.1,.48,buio),mix(1.05,.75,buio));L.uRimC.value.set(1.0,.6,2.0);L.uAmb.value.set(.13,.12,.24);L.uFogD.value=.09;L.uFog0.value=11;L.uFog.value.set(...(ver?[.010,.026,.014]:[.018,.010,.045]));o.sfondo=ver?[.006,.015,.010]:[.010,.006,.028];
+    const a=caffe?mix(.62,-.45,b/2):mix(-.60,.35,b/2),z=caffe?mix(10.6,12.6,out(.45,.8,b)):mix(13.6,10.6,ss(.2,1.7,b));cam.position.set(Math.sin(a)*z,mix(3.2,1.2,ss(0,1.6,b)),Math.cos(a)*z);cam.position.lerp(V(0,.1,1.0),en);cam.lookAt(0,-.1,0);cam.rotateZ((caffe?-1:1)*mix(.10,-.10,b/2));scossa(cam,t,.012*p+.16*urto);
+    o.fuoco=Math.max(.7,cam.position.distanceTo(V(0,0,.5)));o.apertura=.85;o.radiale=.3*(1-out(0,.2,b))+.16*urto+.5*en;o.aberr=.004+.016*urto;o.lampo=Math.max(.8*(1-ss(0,.13,b)),caffe?.28*urto:.12*urto,.85*inn(.7,1,en));o.lampoC=caffe?(b<.4?[.05,.02,.08]:b<1.5?[.45,1,.2]:[.02,.05,.02]):[.05,.02,.08];o.su=230*(1-en);
   }}}
 
-// ---------- il posto dell'adenosina
-function recettore(caffe){
-  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),pe=[...Array(5)].map(()=>modello('petalo',L)),e=modello(caffe?'caffeina':'adenosina',L),vec=modello('adenosina',L),rim=[...Array(caffe?6:0)].map(()=>modello('adenosina',L)),N=72,mem=new Sciame(N*N,L),soc=new Sciame(72,L),ion=new Sciame(1000,L),pol=new Sciame(400,L);S.add(...pe,e,vec,...rim,mem,soc,ion,pol);
-  return {S,cam,L,upd(b,t,o){const p=colpo(b),cad=inn(.35,.75,b,2.2),scat=b>.75?Math.exp(-(b-.75)*9):0,ap=caffe?0:.34*back(.98,1.3,b)+.05*p*ss(1,1.2,b),en=inn(1.6,2,b);L.uTime.value=t;
-    pe.forEach((m,i)=>{const a=i/5*TAU+.3+.35*ap,r=.80+.46*ap;m.position.set(Math.cos(a)*r,-.1+.12*scat,-Math.sin(a)*r);m.rotation.set(0,a,-.24*ap,'YXZ');m.scale.setScalar(.92)});
-    let k=0;for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i-N/2+.5)*.2,z=(j-N/2+.5)*.2-1.2,r=Math.hypot(x,z),on=Math.sin(x*1.5+t*1.1)*.12+Math.cos(z*1.3-t*.9)*.12+.45*Math.exp(-Math.pow((r-(b-.75)*9),2)*1.2)*(b>.75?1:0),h=hash(k),bu=.42*Math.pow(.5+.5*Math.sin(x*2.6+Math.sin(z*1.7)*1.2),2)*Math.pow(.5+.5*Math.cos(z*2.5),1);const v=r>1.95;mem.set(k++,x,-.75+on+bu+(h-.5)*.12,z,v?.205:0,...(caffe?[.10+.06*h,mix(.26,.46,h*.5+bu),mix(.24,.20,bu*2)]:[mix(.24,.40,h*.5+bu),.12+.06*h,mix(.46,.62,bu)]),0,0,0,cl(.45+bu+.3*h))} mem.fatto();
-    const ay=1.12+.10*p*(b<.75?1:0); for(let i=0;i<72;i++){const s=Math.floor(i/12),q=(i%12)/12,a0=s/6*TAU+Math.PI/6,a1=(s+1)/6*TAU+Math.PI/6,R=.68+.75*ap;soc.set(i,mix(Math.cos(a0),Math.cos(a1),q)*R,ay-.02,mix(Math.sin(a0),Math.sin(a1),q)*R,.10,...(b<.75?[.95,.62,.45]:caffe?[.4,1,.15]:[.6,.35,1]),b<.75?.25+.8*p:2.2*Math.exp(-(b-.75)*2.2)+.6)} soc.fatto();
-    e.scale.setScalar(.60*(1+.25*scat));const giu=0;e.position.set(mix(1.5,0,cad),mix(4.6,1.12,cad)+.25*scat*Math.sin((b-.75)*40)*(b>.75?1:0)-giu*0,mix(1.2,0,cad));e.rotation.set(-Math.PI/2+(1-cad)*6,(1-cad)*4,0);e.position.y+=giu*1.0;
-    // l'adenosina gia' seduta viene scalzata; le altre arrivano, sbattono e rimbalzano
-    vec.visible=!!caffe;if(caffe){const f=Math.max(0,b-.72)*BAR,q=cl(f/.03);vec.scale.setScalar(.60);vec.position.set(-f*7.5,1.12+.06*p*(1-q)+f*6.5-f*f*6,f*1.6);vec.rotation.set(-Math.PI/2-f*7,f*5,0);
-      rim.forEach((r,i)=>{const n=1+i*.125,f=(b-n)/.16,g=i%2?1:-1,h=f<0?-f:f*.9;r.visible=f>-1.6&&f<4;r.scale.setScalar(.40);r.position.set(g*(f<0?h*.5:.25+h*1.5),1.75+(f<0?h*2.6:h*1.5-h*h*.35),.3+(f<0?0:h*.5)*(i%3-1));r.rotation.set(-Math.PI/2+h*2*g,h*3,0)})}
-    for(let i=0;i<1000;i++){const v=caffe?0:ss(.8,1.0,b),f=(hash(i)+t*(1.3+hash(i*3)*.6))%1,a=hash(i*5)*TAU+f*2.5,r=mix(.3,3.6,f)*(.4+.6*hash(i*7));ion.set(i,Math.cos(a)*r,mix(.6,-3.4,f),Math.sin(a)*r,(.045+.05*hash(i*9))*v*Math.min(1,f*6),...(i%3?[.6,.35,1]:[.95,.85,1]),i%3?1.3:.8,t*4+i)} ion.fatto();
-    for(let i=0;i<400;i++){pol.set(i,(hash(i)-.5)*9,hash(i*3)*6-1,(hash(i*5)-.5)*8,.02+.03*hash(i*7),.45,.4,1,hash(i*9)<.3?4:.4,t+i)} pol.fatto();
-    punto(L,0,[e.position.x,e.position.y+.3,e.position.z+.3],caffe?[1.6+2*scat,4+6*scat,.8]:[2+2*scat,1+1*scat,5+5*scat],1.0);punto(L,1,[0,-.4,0],[5*ap*(1+.6*p),1.6*ap,9*ap],1.0);punto(L,2,[-3,2.5,3],[1.6,.6,1.7],2.2);punto(L,3,[3,1,-3],[.5,.5,2.6],2.6);
-    L.uKey.value.set(-.4,.85,.5).normalize();L.uKeyC.value.set(1.9,1.4,1.5);L.uRimC.value.set(...(caffe?[.5,2.0,.7]:[1.0,.5,2.6]));L.uAmb.value.set(...(caffe?[.14,.26,.26]:[.22,.15,.42]));L.uFogD.value=.09;L.uFog0.value=8;L.uFog.value.set(...(caffe?[.006,.035,.030]:[.022,.010,.070]));o.sfondo=caffe?[.004,.022,.020]:[.014,.007,.046];
-    const a=mix(-.35,.45,b/2),z=mix(12.6,11.2,b/2),el=mix(.62,1.0,ss(.2,1.7,b));cam.position.set(Math.sin(a)*Math.cos(el)*z,Math.sin(el)*z,Math.cos(a)*Math.cos(el)*z);const g=V(0,.42,0);cam.position.lerp(V(0,1.7,.02),en);g.lerp(V(0,-2,0),en);cam.lookAt(g);scossa(cam,t,.01*p+.07*scat);
-    o.fuoco=Math.max(1,cam.position.distanceTo(V(0,1,.2)));o.apertura=.95;o.radiale=.3*(1-out(0,.2,b))+.10*scat+.5*en;o.lampo=Math.max(.7*(1-ss(0,.12,b)),.30*scat,.8*inn(.8,1,en));o.lampoC=b<.5?[.5,.3,.9]:caffe?[.5,1,.25]:[.55,.3,1];o.aberr=.004+.014*scat;o.su=260*(1-en);
-  }}}
-
-// ---------- ti senti carico, ma intanto si accumula
-function neurone(sveglio){
-  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),ne=modello('neurone',L),nu=new Sciame(1500,L),esp=new Sciame(1500,L),es=[...Array(9)].map(()=>modello('adenosina',L)),ca=[...Array(5)].map(()=>modello('caffeina',L));S.add(ne,nu,esp,...es,...ca);
-  return {S,cam,L,upd(b,t,o){const p=colpo(b),cr=mix(.95,1.25,b/2);L.uTime.value=t;ne.rotation.z=.05*Math.sin(t*.7);ne.u.uGonfia.value=.05*p;
-    const arr=ss(.2,1.7,b);
-    for(let i=0;i<1500;i++){const a=hash(i)*TAU,z=hash(i*3)*2-1,q=Math.sqrt(1-z*z),r=.62*cr*Math.cbrt(hash(i*5))*(1+.22*p);nu.set(i,Math.cos(a+t*.6)*q*r,Math.sin(a+t*.6)*q*r,z*r*.8+.35,(.075+.06*hash(i*7))*cr*.9,mix(.40,.80,hash(i*9)),1,.10,.22+.9*p*hash(i*13),t+i)} nu.fatto();
-    for(let i=0;i<1500;i++){const f0=b*2+hash(i)*.5,ph=f0%1,n=Math.floor(f0),h=j=>hash(i*3.7+n*57+j),a=h(1)*TAU,z=h(2)*1.6-.6,q=Math.sqrt(Math.max(0,1-z*z*.8)),v=(1+4.4*h(3))*(1-Math.pow(1-ph,2))*1;
-      esp.set(i,Math.cos(a)*q*v,Math.sin(a)*q*v,.4+z*v*.8,(.03+.075*h(4)*h(4)*1.2)*(1-ph)*1.25,mix(.35,.95,h(5)),1,.10,h(6)<.6?1.7*(1-ph):.12,ph*9+i)} esp.fatto();
-    es.forEach((e,i)=>{const q=back(.35+i*.14,.62+i*.14,b),a=i*2.4+t*(.35+.1*hash(i)),r=mix(9,1.75+.75*hash(i*3),cl(q));e.visible=q>0;e.position.set(Math.cos(a)*r,Math.sin(a)*r*1.1,.9+.5*Math.sin(i*2+t));e.rotation.set(t*1.3+i,t*.9+i*2,i);e.scale.setScalar((.30+.10*hash(i*7))*(1+.10*p))});
-    ca.forEach((e,i)=>{const a=i/5*TAU-t*1.3,r=1.05;e.position.set(Math.cos(a)*r,Math.sin(a)*r,1.0);e.rotation.set(.3*Math.sin(t*3+i),t*2+i,a);e.scale.setScalar(.20*(1+.2*p))});
-    punto(L,0,[0,0,1.2],[(1.6+1.6*p)*cr,(3.6+3.6*p)*cr,.3],1.1*cr);punto(L,1,[1.6,2.4,1.9],[1.6*arr,.7*arr,4.5*arr],1.2);punto(L,2,[-1.6,1.8,1.9],[1.4*arr,.7*arr,4*arr],1);punto(L,3,[-2,-3,2],[1.8,.35,1.1],2);
-    L.uKeyC.value.set(1.1,.75,.65);L.uRimC.value.set(.9,.5,2.2);L.uAmb.value.set(.17,.13,.30);L.uFogD.value=.06;L.uFog0.value=9;L.uFog.value.set(.018,.010,.045);o.sfondo=[.012,.007,.030];
-    const en=inn(1.65,2,b),a=1*mix(-.45,.35,b/2),z=mix(4,13.4,out(0,1.0,b,3));cam.position.set(Math.sin(a)*z,mix(-.9,.6,b/2),Math.cos(a)*z);const g=V(0,.45*.6,0);cam.position.lerp(V(0,0,1.1),en);g.lerp(V(0,0,0),en);cam.lookAt(g);cam.rotateZ(mix(-.12,.12,b/2));scossa(cam,t,.025*p*cr);
-    o.fuoco=Math.max(.8,cam.position.distanceTo(V(0,0,.6)));o.apertura=1.0;o.radiale=.35*(1-out(0,.25,b))+.04*p*cr+.45*en;o.lampo=Math.max(.9*(1-ss(0,.14,b)),.85*inn(.7,1,en));o.lampoC=b<1?[.55,1,.2]:[.5,.25,1];o.bagliore=.62;o.aberr=.004+.008*p;o.su=250*(1-en);
+// ---------- la spia del sonno sale, ma qualcuno ci ha attaccato sopra la caffeina
+function spia(){
+  const S=new THREE.Scene(),L=luci(),cam=nuovaCam(),NT=56,arc=new Sciame(NT*9,L),pan=new Sciame(3600,L),lam=new Sciame(620,L),ago=new Sciame(120,L),sc=new Sciame(900,L),mo=[...Array(5)].map(()=>modello('caffeina',L));S.add(arc,pan,lam,ago,sc,...mo);
+  {let k=0;for(let y=0;y<60;y++)for(let x=0;x<60;x++){const X=(x-29.5)*.30,Y=(y-29.5)*.30,r=Math.hypot(X,Y),bo=r>3.35&&r<3.75;pan.set(k++,X,Y,(bo?-.1:r<3.35?-.75:-.42)-.05*hash(k),.295,...(bo?[.55,.56,.60]:r<3.35?[.035,.035,.06]:[.13,.12,.15]),0,0,1,r<3.35?.6:1)}pan.fatto()}
+  return {S,cam,L,upd(b,t,o){const p=colpo(b),en=inn(1.70,2,b),liv=mix(.42,.97,ss(.7,1.6,b))+.02*p,cop=[.50,.625,.75,.875,1.0],cos=b>.5?1:0;L.uTime.value=t;let k=0,urto=0;cop.forEach(n=>{if(b>n)urto=Math.max(urto,Math.exp(-(b-n)*16))});
+    for(let i=0;i<NT;i++){const u=i/(NT-1),a=mix(225,-45,u)*PI/180,on=u<=liv,c=u>.82?[1,.22,.25]:[.62,.40,1];for(let j=0;j<9;j++){const R=2.25+j*.105;arc.set(k++,Math.cos(a)*R,Math.sin(a)*R,-.35+(on?.10+.10*p*(j/9):0),.10,...(on?c:[.13,.12,.19]),on?.8+1.5*p*u:0,a,0)}}arc.fatto();
+    const aa=mix(225,-45,liv+.012*Math.sin(t*50))*PI/180;for(let i=0;i<120;i++){const u=i/120*2.05;ago.set(i,Math.cos(aa)*u+(i%2?.05:-.05)*Math.sin(aa),Math.sin(aa)*u-(i%2?.05:-.05)*Math.cos(aa),-.12,.12*(1-u*.25),1,.92,.85,.8,aa,0)}ago.fatto();
+    // spia rotonda con una Z, lampeggia sotto le molecole
+    for(let i=0;i<620;i++){const r=1.02*Math.sqrt(i/620),a=i*2.39996,X=Math.cos(a)*r,Y=Math.sin(a)*r,z=(Math.abs(Y-.42)<.13&&Math.abs(X)<.5)||(Math.abs(Y+.42)<.13&&Math.abs(X)<.5)||(Math.abs(Y-X*.95)<.17&&Math.abs(Y)<.45);lam.set(i,X,Y,.05+.06*(1-r),.10,...(z?[1,.92,1]:[1,.20,.32]),(z?1.6:1.3)*(.25+1.1*p)*(1-.55*cos*ss(.9,1.1,b)),0,1)}lam.fatto();
+    const D=[[0,.12,.85],[-.72,.58,1.05],[.74,-.42,1.12],[.62,.66,1.25],[-.68,-.55,1.32]];mo.forEach((m,i)=>{const f=b-cop[i],h=f<0?cl(1+f/.22):1;m.visible=f>-.22;m.position.set(D[i][0]+(1-h)*(i%2?-5:5),D[i][1]+(1-h)*4,mix(8,D[i][2]*.55,h));m.rotation.set((1-h)*6+.12*Math.sin(t*3+i),(1-h)*5,i*1.3+(1-h)*4);m.scale.setScalar((i?.60:.78)*(1+.45*(f>0?Math.exp(-f*22):0)+.04*p))});
+    for(let i=0;i<900;i++){const n=cop[i%5],f=(b-n)*BAR,d=D[i%5],a=hash(i)*TAU,v=1.2+4.4*hash(i*3);sc.set(i,d[0]+Math.cos(a)*v*f,d[1]+Math.sin(a)*v*f-2*f*f,.7+2.5*hash(i*5)*f,(f>0&&f<.9?1:0)*.09*(1-f/.9)*(.4+hash(i*7)),...(i%4?[.5,1,.18]:[1,.4,.5]),2.6*(1-f/.9),f*9+i,i)}sc.fatto();
+    punto(L,0,[0,0,1.6],[4.4*p*(1-.7*cos)+.8*cos,.8+3.2*cos+1.6*p*cos,1.0*(1-cos)+.5],1.5);punto(L,1,[-3,3,2.4],[1.4,1.0,2.6],2.4);punto(L,2,[3,-2.6,2.2],[1.0+2.4*ss(.9,1.6,b),.7,1.8],2.2);punto(L,3,[2.4,2.6,1.6],[2.6*ss(1,1.6,b)*(.5+p),.4,.7],1.6);
+    L.uKey.value.set(-.5,.7,.6).normalize();L.uKeyC.value.set(1.15,1.05,1.15);L.uRimC.value.set(.7,.5,1.5);L.uAmb.value.set(.13,.12,.22);L.uFogD.value=.06;L.uFog0.value=13;L.uFog.value.set(.010,.008,.030);o.sfondo=[.006,.005,.020];
+    const a=mix(-.62,.48,b/2);cam.position.set(Math.sin(a)*13,mix(-2.4,1.4,b/2),Math.cos(a)*mix(17,14.8,out(0,.9,b)));cam.position.lerp(V(0,.1,1.4),en);cam.lookAt(0,-.05,0);cam.rotateZ(mix(-.14,.10,b/2));scossa(cam,t,.012*p+.10*urto);
+    o.fuoco=Math.max(.8,cam.position.length()-.4);o.apertura=.85;o.radiale=.3*(1-out(0,.2,b))+.08*urto+.5*en;o.aberr=.004+.012*urto;o.lampo=Math.max(.8*(1-ss(0,.13,b)),.10*urto,.8*inn(.7,1,en));o.lampoC=b<.4?[.02,.05,.02]:b<1.5?[.5,1,.3]:[.05,.02,.08];o.su=240*(1-en);
   }}}
 
 // ---------- alle 22 ne resta circa meta'
@@ -176,6 +168,6 @@ function muro(){
   }}}
 
 const lui=cucina();
-const R=[[0,4,lui,0],[4,6,chicco()],[6,6.8,galleria('fumo'),.8],[6.8,8,torace()],[8,9,galleria('vena'),1],[9,10,cervello()],[10,12,recettore(false)],[12,14,recettore(true)],[14,16,neurone(true)],[16,18,meta()],[18,21,muro()],[21,25,lui,1]];
+const R=[[0,4,lui,0],[4,6,chicco()],[6,8,stomaco()],[8,10,citta()],[10,12,poltrona(false)],[12,14,poltrona(true)],[14,16,spia()],[16,18,meta()],[18,21,muro()],[21,25,lui,1]];
 export const TAGLI=R.map(r=>r[0]);
 export function quadro(t){const b=Math.min(t/BAR,BATTUTE-1e-4),r=R.find(r=>b<r[1]);const o={...base(),t};r[2].upd(b-r[0],t,o,r[3]);r[2].cam.setViewOffset(1080,1920,0,o.su,1080,1920);r[2].S.updateMatrixWorld();r[2].cam.updateMatrixWorld();if(o.occhiPos)o.proietta=o.occhiPos();return {S:r[2].S,cam:r[2].cam,o,b}}
