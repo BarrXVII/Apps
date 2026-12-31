@@ -17,7 +17,7 @@ export class Auto {
   passo(c: Comando, dt: number) {
     const A = this.scheda, aria = this.salto > 0.06, presa = (aria ? 0.35 : 1) * A.tenuta * (1 - 0.13 * this.bagnata * METEO.forte), v0 = this.vel; this.botto = Math.max(0, this.botto - dt * 4); this.sterzo += (stringi(c.sterzo, -1, 1) - this.sterzo) * Math.min(1, dt * (Math.abs(c.sterzo) > 0.05 ? 7 : 11));
     // turbo: brucia finché si tiene premuto e ce n'è
-    const brucia = c.turbo && this.turbo > (this.spinge > 0 ? 0 : 0.12) && c.gas > 0; this.pendenza = pende(this.x, this.z, Math.sin(this.dir), Math.cos(this.dir)); if (brucia) { this.turbo = Math.max(0, this.turbo - dt * 0.3); this.spinge = Math.min(1, this.spinge + dt * 6); } else this.spinge = Math.max(0, this.spinge - dt * 2.5);
+    const brucia = c.turbo && this.turbo > (this.spinge > 0 ? 0 : 0.12) && c.gas > 0; this.pendenza = pende(this.x, this.z, Math.sin(this.dir), Math.cos(this.dir)); if (brucia) { this.turbo = Math.max(0, this.turbo - dt * 0.3 / (A.nos ?? 1)); this.spinge = Math.min(1, this.spinge + dt * 6); } else this.spinge = Math.max(0, this.spinge - dt * 2.5);
     this.premio = Math.max(0, this.premio - dt);
     // derapata: parte col pulsante e lo sterzo, finisce lasciando o andando piano
     if (!this.verso && c.deriva && Math.abs(c.sterzo) > 0.25 && this.vel > 17) { this.verso = Math.sign(c.sterzo); this.tDeriva = 0; }

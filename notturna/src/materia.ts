@@ -190,7 +190,7 @@ v = vV;
   vec3 c = alb * (1. - me * .6) * E; c += (F0 + (max(vec3(1. - ru), F0) - F0) * f5) * cubo(R, ru * 6.) * occ * (ver ? 1.7 : 1.) * (uChiaro.x > 0. ? 1.1 : 1.);
   if (ver) { float sq = caso(floor(vL.xz * 900.) + floor(vL.y * 900.)); sq = sq * sq * smoothstep(6., 1.5, dist); c += v * sq * E * .7 * nv; }
   if (ver || vR.x < .1) { float fc = .07 + .93 * pow(1. - max(dot(Nc, V), 0.), 5.); c = c * (1. - fc) + cubo(Rc, .0) * fc * 1.35 * occ; }
-  if (faro) c = c * .5 + vec3(1., .96, .88) * uLuciAuto.x * (3. + 9. * pow(max(dot(N, V), 0.), 3.)); if (fan) c = c * .3 + vec3(1., .0, .012) * (uLuciAuto.x * 1.5 + uLuciAuto.y * 5.);
+  if (faro) c = c * .5 + vec3(1., .96, .88) * uLuciAuto.x * (3. + 9. * pow(max(dot(N, V), 0.), 3.)); if (fan) c = c * .3 + vec3(1., .0, .012) * (uLuciAuto.x * 1.5 + uLuciAuto.y * 5.); if (uLuciAuto.z > 0.) c = (vec3(.05, .34, .8) + vec3(.35, 1.5, 3.) * pow(1. - nv, 2.)) * (.8 + .2 * sin(vP.y * 60. - uT * 9.)) + alb * .1; // il fantasma
   fuori = vec4(aria(c, vP), 1.); }`) });
 }
 /** Vetri delle auto: scuri, lucidi, con le gocce tirate dal vento. */
