@@ -1,7 +1,7 @@
 /** Cose, ricette, pezzi e numeri del gioco. Niente grafica qui dentro. */
 export type Cosa = 'ramo' | 'pietra' | 'fibra' | 'corda' | 'bacche' | 'erba' | 'carne' | 'arrosto' | 'razione' | 'benda' | 'pelle' | 'osso' | 'rottame' | 'freccia' | 'batteria' | 'valvola' | 'antenna' | 'stoffa' | 'nastro' | 'chiodi' | 'lattina' | 'acqua' | 'secca' | 'ambra' | 'coniglio' | 'coniglioarrosto' | 'zanna' | 'pesce' | 'pescearrosto' | 'patata' | 'patatacotta' | 'zucca' | 'stufato' | 'zuppa' | 'vellutata' | 'marmellata' | 'tisana' | 'cristallo';
 export type Attrezzo = 'ascia' | 'mazza' | 'lancia' | 'arco' | 'torcia' | 'progetto' | 'roncola' | 'frantuma' | 'balestra' | 'canna';
-export type Dote = 'asciaferro' | 'lanciaferro' | 'corazza' | 'zaino' | 'borraccia' | 'elmo' | 'corazzaferro' | 'stivali' | 'mantello' | 'lampada' | 'lame' | 'corona';
+export type Dote = 'asciaferro' | 'lanciaferro' | 'corazza' | 'zaino' | 'borraccia' | 'elmo' | 'corazzaferro' | 'stivali' | 'mantello' | 'lampada' | 'lame' | 'corona' | 'mappa';
 export interface VoceCosa { nome: string; max: number; uso?: string }
 export const COSE: Record<Cosa, VoceCosa> = {
   ramo: { nome: 'Rami', max: 80 }, pietra: { nome: 'Pietre', max: 80 }, fibra: { nome: 'Fibre', max: 60 }, corda: { nome: 'Corda', max: 20 },
@@ -23,7 +23,7 @@ export const ARMI: Partial<Record<Attrezzo, { danno: number; forte?: [Dote, numb
 /** Quanto passa di un colpo con quello che si ha addosso. */
 export const difesa = (d: Dote[]) => (d.includes('corazzaferro') ? 0.52 : d.includes('corazza') ? 0.67 : 1) * (d.includes('elmo') ? 0.85 : 1) * (d.includes('corona') ? 0.9 : 1);
 /** L'ordine con cui si raccontano all'altro giocatore: si aggiunge solo in fondo. */
-export const DOTI: Dote[] = ['asciaferro', 'lanciaferro', 'corazza', 'zaino', 'borraccia', 'elmo', 'corazzaferro', 'stivali', 'mantello', 'lampada', 'lame', 'corona'];
+export const DOTI: Dote[] = ['asciaferro', 'lanciaferro', 'corazza', 'zaino', 'borraccia', 'elmo', 'corazzaferro', 'stivali', 'mantello', 'lampada', 'lame', 'corona', 'mappa'];
 export interface Ricetta { id: string; nome: string; nota: string; costo: Costo; banco?: boolean; /** si fa al pentolone acceso */ pentola?: boolean; da: { cosa: Cosa; n: number } | { attrezzo: Attrezzo } | { dote: Dote } }
 export const RICETTE: Ricetta[] = [
   { id: 'corda', nome: 'Corda', nota: 'Tiene insieme quasi tutto', costo: { fibra: 3 }, da: { cosa: 'corda', n: 1 } },
@@ -36,6 +36,7 @@ export const RICETTE: Ricetta[] = [
   { id: 'bendastoffa', nome: 'Benda di stoffa', nota: 'Ridà 45 di vita', costo: { stoffa: 2 }, da: { cosa: 'benda', n: 1 } },
   { id: 'stoffa', nome: 'Tela grezza', nota: 'Per letti, tende e tappeti', costo: { fibra: 6 }, da: { cosa: 'stoffa', n: 2 } },
   { id: 'chiodi', nome: 'Otto chiodi', nota: 'Tengono insieme mobili e portoni', costo: { rottame: 2 }, banco: true, da: { cosa: 'chiodi', n: 8 } },
+  { id: 'mappa', nome: 'Mappa', nota: 'Un foglio bianco: si disegna da sola dove cammini', costo: { fibra: 6, bacche: 2, ramo: 1 }, da: { dote: 'mappa' } },
   { id: 'borraccia', nome: 'Borraccia', nota: 'Quattro sorsi da portare con te', costo: { pelle: 2, corda: 1 }, da: { dote: 'borraccia' } },
   { id: 'zaino', nome: 'Zaino grande', nota: 'Raddoppia quello che porti nello zaino', costo: { pelle: 4, corda: 4 }, banco: true, da: { dote: 'zaino' } },
   { id: 'asciaferro', nome: 'Denti d’acciaio', nota: 'La Dentona abbatte in metà dei colpi e ferisce di più', costo: { rottame: 8, ramo: 4, corda: 2 }, banco: true, da: { dote: 'asciaferro' } },
@@ -59,7 +60,7 @@ export const RICETTE: Ricetta[] = [
 ];
 /** Il capitolo del quaderno dove sta una ricetta. */
 export const CAPITOLI = ['Attrezzi e armi', 'Addosso', 'Materiali', 'Cucina'] as const;
-export const capitolo = (r: Ricetta): (typeof CAPITOLI)[number] => (r.pentola ? 'Cucina' : 'cosa' in r.da ? 'Materiali' : 'attrezzo' in r.da || r.id.endsWith('ferro') && !r.id.startsWith('corazza') ? 'Attrezzi e armi' : 'Addosso');
+export const capitolo = (r: Ricetta): (typeof CAPITOLI)[number] => (r.pentola ? 'Cucina' : 'cosa' in r.da ? 'Materiali' : r.id === 'mappa' || 'attrezzo' in r.da || r.id.endsWith('ferro') && !r.id.startsWith('corazza') ? 'Attrezzi e armi' : 'Addosso');
 
 /** Pezzi della base: si incastrano su una griglia, come mattoncini. */
 export type Tipo = 'fondamenta' | 'muro' | 'porta' | 'finestra' | 'parapetto' | 'pavimento' | 'tetto' | 'scale' | 'arco' | 'portone' | 'finestrone' | 'mezzomuro' | 'timpano' | 'lucernario';

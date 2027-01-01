@@ -17,6 +17,7 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è
 - `src/scheletro.ts`: ossa, braccia e corpo di chi gioca.
 - `src/filo.ts`: il collegamento diretto fra due giocatori (PeerJS: codice, ricollegamento). `src/rete.ts`: la partita in due. Chi ospita muove creature, tempo e trappole; il resto viaggia come differenze. `src/amico.ts`: l'altro giocatore. In locale: `npx peerjs --port 9000` e `?peer=127.0.0.1:9000`.
 - `src/gioco.ts`: la partita. `src/creature.ts`: chi vive sull'isola. `src/ritratti.ts`: i ritratti del quaderno. `src/mani.ts`: braccia e attrezzi.
+- `src/legna.ts`: i tronchi a terra, con la loro fisica (capsule con due capi, pile, sonno). `src/mappa.ts`: la carta che si disegna camminando e i segni.
 - `src/luoghi.ts`: camper, campi, villaggi, borse da aprire. `src/fabbrica.ts`: Dentona, mobili, trappole, capanne, abiti.
 - `src/sotto.ts` e `src/grotte.ts`: le tre grotte (stanno lontano sulla stessa griglia, oltre `SOTTO`), i cristalli e gli idoli. `src/re.ts`: l'altare, il duello col Re Pallido e il finale alternativo.
 - `src/armi.ts`: armi e armature. `src/zattera.ts`: navigazione. Stagioni in `src/dati.ts` (`stagione`, 16 giorni a giro), neve e ghiaccio in `src/natura.ts`.
