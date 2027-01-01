@@ -33,7 +33,7 @@ export class Tempesta {
     setTimeout(() => G.con(1, () => { if (d < 75) { G.au.suona('fulmine', { x, y, z }, { vol: 1.5, rag: 70 }); G.terremoto(x, z, d < 30 ? 0.7 : 0.3); } else G.au.suona('tuono', null, { vol: Math.max(0.35, 1.15 - d / 260), tono: 0.85 + Math.random() * 0.25 }); }), Math.min(2200, (d / 120) * 1000)); if (d < 90) G.con(1, () => { G.ef.scintille(x, y, z, 40, 7, 0xcfe0ff); G.ef.urto(x, y, z, 0xcfe0ff, 2, Math.max(0, quota(x, z))); }); if (d < 4.5 && !G.morto_) G.ferito(30, x, z, true, true);
   }
   // ── incendi ──
-  private accendi(x: number, y: number, z: number, a = -1) { if (this.roghi.length >= MAX) return; const id = this.num++; this.G.rete?.ev('fo', id, x, y, z, a); this.nuovo(id, x, y, z, a); }
+  private accendi(x: number, y: number, z: number, a = -1) { if (this.roghi.length >= MAX) return; const id = this.num++; this.G.rete?.ev('fuo', id, x, y, z, a); this.nuovo(id, x, y, z, a); }
   nuovo(id: number, x: number, y: number, z: number, a: number) { if (!this.roghi.some((r) => r.id === id)) this.roghi.push({ id, x, y, z, t: DURA, a, morso: 3 }); }
   /** Toglie vita al fuoco; l'acqua lo spegne subito. */
   smorza(id: number, n: number) { const r = this.roghi.find((q) => q.id === id); if (!r) return; r.t -= n; if (r.t <= 0) this.G.con(1, () => { this.G.au.suona('splash', r, { vol: 0.7, tono: 1.5 }); this.G.ef.polvere(r.x, r.y + 0.5, r.z, 14, 1, 0xb8bcc0, 0.5); }); }
