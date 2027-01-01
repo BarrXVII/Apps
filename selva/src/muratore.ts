@@ -5,7 +5,7 @@ import { Stampi, type Stampo, type Voglia } from './stampi';
 import type { Mira, Posato } from './cantiere';
 import type { Gioco, Oggetto } from './gioco';
 type Fatto = { c: Costo } & ({ b: Base; p: Pezzo } | { a: Posato });
-const SI_SPOSTA = (a: Posato) => !['quadro', 'zattera', 'botola', 'passaggio', 'radio', 'nido', 'carrello', 'teleferica'].includes(a.t) && a.segno !== 1;
+const SI_SPOSTA = (a: Posato) => !['quadro', 'testa', 'pescemuro', 'pollaio', 'ovile', 'zattera', 'botola', 'passaggio', 'radio', 'nido', 'carrello', 'teleferica'].includes(a.t) && a.segno !== 1;
 export class Muratore {
   sag: Stampi; fatti: Fatto[] = []; voglia: Voglia | null = null; preso: Posato | null = null; private tieni = 0; private prima: { d: number; l: number; t: string } | null = null; private scala: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; x2: number; z2: number; t: number; d: number } | null = null; private sm: { s: Stampo; t: number } | null = null; private ms: (Mira & { s: Stampo }) | null = null; private giriV = 0;
   constructor(private G: Gioco) { this.sag = new Stampi(G.s.sc, G.can); }

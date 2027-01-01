@@ -25,6 +25,9 @@ export const vertice = (i: number, j: number) => H[Math.min(LATI, Math.max(0, j)
 /** Altezza del suolo, esattamente quella delle facce disegnate. */
 export function quota(x: number, z: number) { if (x > SOTTO) return pavimento(x, z); const h = terra(x, z); return clima.gelo && h < LAGO.y && Math.hypot(x - LAGO.x, z - LAGO.z) < LAGO.r + 14 ? LAGO.y : h; }
 /** L'acqua che c'è davvero, anche sotto il ghiaccio, e il suo fondo. */
+/** Da qui in su la montagna a nord è sempre bianca. */
+export const CIMA_DA = 24;
+export const inCima = (x: number, z: number) => x < SOTTO && z < -60 && quota(x, z) > CIMA_DA + 2;
 export const fondale = (x: number, z: number): { y: number; f: number; dolce: boolean } | null => { if (x > SOTTO) return null; const h = terra(x, z); return Math.hypot(x - LAGO.x, z - LAGO.z) < LAGO.r + 14 && h < LAGO.y ? { y: LAGO.y, f: h, dolce: true } : h < 0 ? { y: 0, f: h, dolce: false } : null; };
 function terra(x: number, z: number) { const u = (x + META) / CELLA, v = (z + META) / CELLA, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; if (i < 0 || j < 0 || i >= LATI || j >= LATI) return -7; const p = vertice(i, j), q = vertice(i + 1, j), r = vertice(i, j + 1), s = vertice(i + 1, j + 1); return a + b < 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b); }
 export const pendenza = (x: number, z: number) => Math.hypot(quota(x + 1.5, z) - quota(x - 1.5, z), quota(x, z + 1.5) - quota(x, z - 1.5)) / 3;
