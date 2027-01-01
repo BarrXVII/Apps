@@ -56,8 +56,8 @@ export function pesoTotale(z: Zaino) { return monta(z.arma, z.pezzi[z.arma]).pes
 export const passoPeso = (kg: number) => ({ vel: Math.max(0.72, 1.06 - kg * 0.022), rumore: Math.min(1.5, 0.72 + kg * 0.05) });
 
 export interface Profilo { punti: number; seme: number; missioni: number; migliori: Record<string, string>; zaino: Zaino; pulizia: Record<IdArma, number>; opz: Opzioni; sfida: { modo: 'squadre' | 'ffa'; mappa: 'appartamento' | 'deposito' | 'metro'; classe: 'assalto' | 'incursore' | 'breccia' | 'tiratore' | 'medico'; mano: 'calmi' | 'svegli' | 'duri' }; vinte: number }
-export interface Opzioni { sens: number; sensMira: number; ondeggia: number; lente: number; grana: number; aiuto: number; vibra: boolean; voci: boolean; volume: number; qualita: 0 | 1 | 2 | 3; sottotitoli: boolean; posti?: Record<string, [number, number]> }
-export const OPZIONI: Opzioni = { sens: 1, sensMira: 1, ondeggia: 0.7, lente: 0.8, grana: 0.7, aiuto: 0.5, vibra: true, voci: true, volume: 0.9, qualita: 0, sottotitoli: true };
+export interface Opzioni { /** premendo spara si mira da soli */ autoMira: boolean; sens: number; sensMira: number; ondeggia: number; lente: number; grana: number; aiuto: number; vibra: boolean; voci: boolean; volume: number; qualita: 0 | 1 | 2 | 3; sottotitoli: boolean; posti?: Record<string, [number, number]> }
+export const OPZIONI: Opzioni = { autoMira: true, sens: 1, sensMira: 1, ondeggia: 0.7, lente: 0.8, grana: 0.7, aiuto: 0.5, vibra: true, voci: true, volume: 0.9, qualita: 0, sottotitoli: true };
 export const SOGLIE = [0, 250, 700, 1400, 2400, 3800];
 export const livello = (p: number) => { let l = 1; SOGLIE.forEach((s, i) => { if (p >= s) l = i + 1; }); return l; };
 const CHIAVE = 'irruzione-1';

@@ -82,13 +82,13 @@ export const FIGHTERS: FighterDef[] = [
   { id: 'marea', name: 'Marea', title: 'Figlia dell’Abisso', elem: 'acqua', style: 'onda', build: B(96, 57, 70, 0.88, 14, 16), hp: 980, speed: 4.3, power: 1.12, jump: 15.6,
     p: ['backfist', 'cross', 'palm'], k: ['roundhouse', 'lowkick', 'flipkick'], dp: 'uppercut', dk: 'slide', rp: 'palm', rk: 'slide', s1: 'onda', s2: 'bolla', supName: 'Leviatano', win: 'vince', lancio: 'alto',
     bio: 'Calma piatta, poi all’improvviso no.' },
-  { id: 'toro', name: 'Toro', title: 'El Campeón', elem: 'oro', style: 'campione', build: B(93, 70, 78, 1.3, 22, 17), hp: 1020, speed: 3.5, power: 0.88, jump: 14,
+  { id: 'toro', name: 'Toro', title: 'El Campeón', elem: 'oro', style: 'campione', build: B(93, 70, 78, 1.3, 22, 17), hp: 1020, speed: 3.5, power: 0.82, jump: 14,
     p: ['cross', 'hook', 'palm'], k: ['knee', 'frontkick', 'sidekick'], dp: 'uppercut', dk: 'slide', rp: 'shoulder', rk: 'flyknee', s1: 'presa', s2: 'carica', supName: 'Toro d’Oro', win: 'vince', lancio: 'dietro',
     bio: 'Il pubblico è ovunque, dice lui. Anche quando non c’è nessuno.' },
   { id: 'azrak', name: 'Azrak', title: 'Re del Vuoto', elem: 'vuoto', style: 're', build: B(104, 70, 80, 1.2, 21, 18), hp: 1240, speed: 3.8, power: 1.28, jump: 15, boss: true,
     p: ['backfist', 'hook', 'hammer'], k: ['sidekick', 'roundhouse', 'axe'], dp: 'uppercut', dk: 'sweep', rp: 'shoulder', rk: 'flyknee', s1: 'artiglio', s2: 'meteore', supName: 'Eclissi', win: 'braccia', lancio: 'giu',
     bio: 'Aspetta in fondo al torneo. Ha già visto come finisce.' },
-  { id: 'zaira', name: 'Zaira', title: 'La Domatrice', elem: 'bestia', style: 'belva', build: B(96, 57, 69, 0.88, 14, 16), hp: 960, speed: 4.4, power: 1.09, jump: 15.8,
+  { id: 'zaira', name: 'Zaira', title: 'La Domatrice', elem: 'bestia', style: 'belva', build: B(96, 57, 69, 0.88, 14, 16), hp: 960, speed: 4.4, power: 1.14, jump: 15.8,
     p: ['backfist', 'elbow', 'palm'], k: ['sidekick', 'lowkick', 'axe'], dp: 'flipkick', dk: 'sweep', rp: 'palm', rk: 'flyknee', s1: 'lupo', s2: 'falco', supName: 'Il Branco', win: 'braccia', lancio: 'avanti',
     bio: 'Il lupo morde, il falco piomba. Lei sorride e basta.' },
   { id: 'fosco', name: 'Fosco', title: 'Il Burattinaio', elem: 'filo', style: 'fili', build: B(101, 60, 74, 0.84, 14, 16.5), hp: 920, speed: 4.0, power: 1.08, jump: 15.2,
@@ -97,10 +97,10 @@ export const FIGHTERS: FighterDef[] = [
   { id: 'sahir', name: 'Sahir', title: 'Pugno di Sabbia', elem: 'sabbia', style: 'pugile', build: B(94, 64, 73, 1.12, 19, 16.5), hp: 1010, speed: 4.2, power: 0.98, jump: 14.6,
     p: ['jab', 'cross', 'hook'], k: ['knee', 'lowkick', 'roundhouse'], dp: 'uppercut', dk: 'sweep', rp: 'elbow', rk: 'shoulder', s1: 'pugnosabbia', s2: 'miraggio', supName: 'Tempesta del Deserto', win: 'vince', lancio: 'giu',
     bio: 'Colpisci pure: metà delle volte non era lui.' },
-  { id: 'dissa', name: 'Dissa', title: 'Regina del Rumore', elem: 'suono', style: 'rock', build: B(97, 57, 69, 0.9, 14.5, 16.5), hp: 990, speed: 4.5, power: 1.12, jump: 15.6, blade: 'chitarra',
+  { id: 'dissa', name: 'Dissa', title: 'Regina del Rumore', elem: 'suono', style: 'rock', build: B(97, 57, 69, 0.9, 14.5, 16.5), hp: 990, speed: 4.5, power: 1.27, jump: 15.6, blade: 'chitarra',
     p: ['risalita', 'fendente', 'mulinello'], k: ['sidekick', 'frontkick', 'roundhouse'], dp: 'risalita', dk: 'slide', rp: 'mulinello', rk: 'flyknee', s1: 'accordo', s2: 'assolo', supName: 'Ultimo Concerto', win: 'vince', lancio: 'dietro',
     bio: 'Tre accordi, zero pietà. Il volume non si abbassa.' },
-  { id: 'ora', name: 'Ora', title: 'Custode del Tempo', elem: 'tempo', style: 'orologio', build: B(100, 57, 70, 0.82, 13.5, 16), hp: 930, speed: 4.2, power: 1.08, jump: 15.8,
+  { id: 'ora', name: 'Ora', title: 'Custode del Tempo', elem: 'tempo', style: 'orologio', build: B(100, 57, 70, 0.82, 13.5, 16), hp: 930, speed: 4.2, power: 1.17, jump: 15.8,
     p: ['jab', 'backfist', 'palm'], k: ['roundhouse', 'sidekick', 'flipkick'], dp: 'uppercut', dk: 'sweep', rp: 'palm', rk: 'flyknee', s1: 'rallenta', s2: 'riavvolgi', supName: 'Mezzanotte', win: 'braccia', lancio: 'alto',
     bio: 'Sa già che mossa farai. L’hai fatta un attimo fa.' },
 ];
@@ -195,7 +195,7 @@ const STILI: Record<FighterId, Stile2> = {
   ora: ['Pendolo', 'Lancetta', 'monaco', ['elbow', 'cross', 'hammer'], ['frontkick', 'spinheel', 'axe'], ['flipkick', 'slide', 'elbow', 'flyknee'], 'rallenta', 'scia', 'Secondo Rubato'],
 };
 /** ritocchi trovati facendo combattere tutti contro tutti */
-const FORZA2: Partial<Record<FighterId, number>> = { toro: 1.32, dissa: 1.1, nyx: 1.07, kael: 1.05, vesna: 0.94, mirta: 0.92, azrak: 0.88, zaira: 1.06, boro: 1.0, ora: 0.94 };
+const FORZA2: Partial<Record<FighterId, number>> = { toro: 1.44, dissa: 0.94, nyx: 1.15, kael: 1.11, volt: 1.07, vesna: 0.92, mirta: 0.88, azrak: 0.86, zaira: 0.98, boro: 0.98, ora: 0.86, fosco: 1.05 };
 export const nomeStile = (id: FighterId, st: number) => STILI[id][st ? 0 : 1];
 
 // ------------------------------------------------------------------ lottatore creato

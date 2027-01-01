@@ -1235,8 +1235,8 @@ export class Fight {
         if (f.clip === 'barcolla') t = f.t < 10 ? f.t : 10 + ((f.t - 10) % 56);
         if (f.st === 'prende' && f.ct === 0) t = Math.min(18, 10 + f.t);
         if (f.st === 'cast' && f.ab === 'pestata') t = f.t < 14 ? f.t : f.t < 900 ? 17 : 25 + Math.min(15, f.t - 900);
-        if (f.st === 'cast' && f.ab === 'raffica' && f.t >= 12 && f.t < 50) { const q = (f.t - 12) % 12; p = sample(q < 6 ? 'jab' : 'cross', st, q < 6 ? 6 + q : 5 + q - 6 + 3); break; }
-        if (f.st === 'cast' && f.ab === 'raffica' && f.t >= 50) { p = sample('palm', st, 8 + (f.t - 50)); break; }
+        if (f.st === 'cast' && f.ab === 'raffica' && f.t >= 12 && f.t < 50) { const q = (f.t - 12) % 12; p = sample(q < 6 ? 'jab' : 'cross', st, q < 6 ? 6 + q : 5 + q - 6 + 3, this.def(f.i).id); break; }
+        if (f.st === 'cast' && f.ab === 'raffica' && f.t >= 50) { p = sample('palm', st, 8 + (f.t - 50), this.def(f.i).id); break; }
         p = sample(f.clip, st, t, this.def(f.i).id);
         if (f.wk && f.st !== 'atk' && f.st !== 'cast' && p.wp === STANCE[st].wp) p.wp += Math.sin(s.n * 0.05) * 3;
         if (f.st === 'volo' && f.clip !== 'voloGiu') p.rot += f.rot;

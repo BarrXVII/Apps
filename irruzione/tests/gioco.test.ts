@@ -1,3 +1,4 @@
+import { OPZIONI } from '../src/dati';
 import { describe, expect, it } from 'vitest';
 import { costruisci } from '../src/geometria';
 import { INGOMBRI, posa } from '../src/ingombri';
@@ -30,4 +31,10 @@ describe('missioni', () => {
   it('il filo giusto segue la regola', () => { expect(giusto('A-113')).toBe(0); expect(giusto('K-114')).toBe(1); expect(giusto('K-113')).toBe(2); });
   it('sparare agli inermi e perdere costano', () => { const b = { ...contoNuovo(), riuscita: true, cattivi: 4, arrestati: 4 }; const s = giudica(b, 1); expect(s.voto).toBe('S'); expect(giudica({ ...b, illeciti: 2 }, 1).voto).toBe('D'); expect(giudica({ ...b, riuscita: false }, 1).voto).toBe('F'); expect(giudica({ ...b, civiliMorti: 1 }, 1).tot).toBeLessThan(s.tot); });
   it('i gradi salgono', () => { SOGLIE.forEach((x, i) => expect(livello(x)).toBe(i + 1)); });
+  it('si scavalca solo quello che è basso e ha posto dietro', () => {
+    const b = (x0: number, x1: number, y1: number) => ({ x0, x1, y0: 0, y1, z0: -1, z1: 1, m: 'legno' }) as never, da = { x: 0, y: 0, z: 0 };
+    const s = new Mondo([b(0.6, 1, 1)]).scavalca(da, 1, 0); expect(s && s.x > 1.2 && s.h === 1).toBe(true);
+    expect(new Mondo([b(0.6, 1, 1.6)]).scavalca(da, 1, 0)).toBeNull(); expect(new Mondo([b(0.6, 1, 1), b(1.3, 4, 2.5)]).scavalca(da, 1, 0)).toBeNull(); expect(new Mondo([b(1.6, 2, 1)]).scavalca(da, 1, 0)).toBeNull();
+  });
+  it('la mira da sola è accesa anche per chi ha già giocato', () => { expect(OPZIONI.autoMira).toBe(true); });
 });

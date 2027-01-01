@@ -10,6 +10,8 @@ export interface Joints {
   shN: V; elN: V; haN: V; shF: V; elF: V; haF: V;
   hiN: V; knN: V; anN: V; hiF: V; knF: V; anF: V;
   ftN: number; ftF: number; back: boolean; wp: number;
+  /** il busto mostra la schiena; la testa si vede da dietro */
+  dorso: boolean; nuca: boolean;
 }
 
 function ik(a: V, b: V, l1: number, l2: number, side: number): [V, V] {
@@ -35,7 +37,7 @@ export function solve(p: Pose, b: Build): Joints {
   const neck = { x: chest.x + u2.x * 7 + uh.x * 3, y: chest.y + u2.y * 7 + uh.y * 3 };
   const head = { x: neck.x + uh.x * b.head * 0.95 + Math.cos(ha * DEG) * 3, y: neck.y + uh.y * b.head * 0.95 + Math.sin(ha * DEG) * 3 };
   // larghezza delle spalle: ruotando il busto si aprono o si chiudono
-  const w = b.sho * p.tw * c, px = -u2.y, py = u2.x;
+  const sg = Math.sin(p.yaw * DEG), fr = p.tw * c - sg * 0.9, w = b.sho * fr, px = -u2.y, py = u2.x;
   const drop = b.torso * 0.13;
   const sx = chest.x - u2.x * drop, sy = chest.y - u2.y * drop;
   const shN = { x: sx - px * w, y: sy - py * w + 2 }, shF = { x: sx + px * w, y: sy + py * w - 3 };
@@ -44,13 +46,13 @@ export function solve(p: Pose, b: Build): Joints {
     return ik(s, { x: s.x + d.x * l, y: s.y + d.y * l }, b.arm * 0.48, b.arm * 0.52, 1);
   };
   const [elN, haN] = arm(shN, p.aN, p.rN), [elF, haF] = arm(shF, p.aF, p.rF);
-  const hw = b.sho * 0.34 * p.tw * c;
+  const hw = b.sho * 0.34 * fr;
   const hiN = { x: hip.x - hw, y: hip.y + 3 }, hiF = { x: hip.x + hw, y: hip.y };
   const [knN, anN] = ik(hiN, { x: p.nx * L, y: -p.ny * L - 7 }, L * 0.5, L * 0.5, -1);
   const [knF, anF] = ik(hiF, { x: p.fx * L, y: -p.fy * L - 7 }, L * 0.5, L * 0.5, -1);
   const j: Joints = {
     hip, waist, chest, neck, head, headA: ha * DEG, shN, elN, haN, shF, elF, haF, hiN, knN, anN, hiF, knF, anF,
-    ftN: -p.tN * DEG, ftF: -p.tF * DEG, back: c < -0.1, wp: p.wp,
+    ftN: -p.tN * DEG, ftF: -p.tF * DEG, back: c < -0.1, wp: p.wp, dorso: fr < -0.62, nuca: sg > 0.62,
   };
   if (p.rot) {
     const s = Math.sin(p.rot * DEG), k = Math.cos(p.rot * DEG), o = { ...hip };
@@ -113,7 +115,7 @@ export class Ragdoll {
     }
   }
   joints(ox: number, oy: number): Joints {
-    const o = { back: false, wp: 0 } as unknown as Joints;
+    const o = { back: false, wp: 0, dorso: false, nuca: false } as unknown as Joints;
     for (const k of PTS) o[k] = { x: (this.p[k].x - ox) * this.dir, y: this.p[k].y - oy };
     o.headA = Math.atan2(o.head.x - o.neck.x, -(o.head.y - o.neck.y));
     const ft = (k: V, a: V) => Math.atan2(a.y - k.y, a.x - k.x) - Math.PI / 2;
