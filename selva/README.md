@@ -42,3 +42,9 @@ Luce, vento, erba, alberi e acqua: le tecniche sono spiegate nella skill `lowpol
 Forme low poly, superfici realistiche: `src/materia.ts` sceglie il materiale dal colore di ogni faccia e lo proietta nello spazio, senza coordinate disegnate a mano. Le immagini stanno in `public/t` (512, telefono) e `public/t2` (1024, computer in Alta); `python3 scripts/texture.py CARTELLA_DI_LAVORO` le rifà.
 Origine: texture CC0 di [Poly Haven](https://polyhaven.com) (i nomi sono in `scripts/texture.py`); taglio del legno, acciaio, fogliame, pelo, pelle e osso sono generati dallo script.
 Bassa usa solo il colore, Media rilievo da vicino, Alta tutto. I danni dei pezzi passano per il canale rosso del colore dell'istanza, col blu a 2 come segnale.
+
+## Guida e HUD
+
+- `src/guida.ts`: le cinque pagine del manualetto (mostrato una volta prima della prima partita, poi da «Come si gioca»), il progresso degli obiettivi e i consigli che arrivano una volta sola quando servono. Le foto sono in `public/guida/`.
+- `src/taglio.ts`: il taglio dell'ascia. L'albero colpito esce dalla folla, lo shader toglie il cuneo e una mesh mostra il legno vivo; a ogni colpo il cuneo si allarga, poi resta il ceppo.
+- HUD: vita, fiato, fame, sete e caldo a sinistra; bussola, ora e obiettivo in alto. Il titolo grande prende per un attimo il posto dell'obiettivo, così non si sovrappongono.
