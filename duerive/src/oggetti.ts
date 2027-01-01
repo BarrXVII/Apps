@@ -50,3 +50,19 @@ export const palo = () => nuovo().p('anca', cil(0.13, 0.16, 0.95, 7), LEGNO, { y
 export const cordaLasca = (L: number, giu = 0.2, y = 0.6, r = 0.045) => nuovo().p('anca', tubo(Array.from({ length: 7 }, (_, i) => { const t = i / 6; return [0, y - Math.sin(t * Math.PI) * giu, (t - 0.5) * L]; }), r, 10, 6), CORDA, { mat: 'corda' }).geometria();
 export const palone = (s: number) => nuovo().p('anca', cil(0.2 * s, 0.25 * s, 1.9, 11), LEGNO, { y: 0.0, mat: 'legno' }).p('anca', cil(0.13 * s, 0.21 * s, 0.12, 11), '#d69a5c', { y: 1.0, mat: 'legno' }).p('anca', toro(0.23 * s, 0.05, 14), CORDA, { y: 0.72, rx: 1.571, mat: 'corda' }).p('anca', toro(0.225 * s, 0.045, 14), CORDA, { y: 0.63, rx: 1.571, mat: 'corda' }).geometria();
 export const asse = (L: number) => nuovo().p('anca', box(L, 0.15, 0.345, 0.05), '#ffffff', { mat: 'legno', netto: true }).geometria();
+
+/** abete carico di neve, per il Picco Brina */
+export function pino(foglie: string[], seme: number) {
+  const f = nuovo(); f.p('anca', cil(0.12, 0.2, 0.9, 7), TR_S, { y: 0.35, mat: 'legno' });
+  for (let i = 0; i < 4; i++) { const r = 1.05 - i * 0.22, y = 0.95 + i * 0.58, n = 9; f.p('anca', new THREE.ConeGeometry(r, 0.95, n), foglie[(i + seme) % foglie.length], { y, ry: i * 0.7 + seme, mat: 'foglia' }); for (let k = 0; k < n; k++) { const a = (k / n) * 6.283 + i * 0.7 + seme; f.p('anca', sfera(0.17 - i * 0.02, 7), '#f6fbff', { x: Math.sin(a) * r * 0.86, y: y - 0.36, z: Math.cos(a) * r * 0.86, sy: 0.6 }); } f.p('anca', new THREE.ConeGeometry(r * 0.66, 0.5, n), '#f6fbff', { y: y + 0.27, ry: i * 0.7 + seme }); }
+  return f.geometria();
+}
+/** mucchietto di neve e lastra di ghiaccio */
+export const mucchio = () => nuovo().p('anca', sfera(0.4, 12), '#f8fcff', { sy: 0.42 }).p('anca', sfera(0.26, 10), '#e6f1fb', { x: 0.34, z: 0.1, sy: 0.45 }).p('anca', sfera(0.2, 9), '#ffffff', { x: -0.28, z: 0.16, sy: 0.5 }).geometria();
+export const lastra = (seme: number) => nuovo().p('anca', sasso(0.85, seme, 1), '#dff3fb', { sy: 0.16, piatto: true }).p('anca', sasso(0.7, seme, 1), '#ffffff', { y: 0.07, sy: 0.13 }).geometria();
+/** lanterna su un paletto: la luce è dipinta, non costa niente */
+export const lanterna = () => nuovo().p('anca', cil(0.06, 0.09, 1.7, 7), LEGNO, { y: 0.8, mat: 'legno' }).p('anca', box(0.42, 0.07, 0.07, 0.02), LEGNO, { x: 0.14, y: 1.6, mat: 'legno' }).p('anca', box(0.24, 0.3, 0.24, 0.05), '#ffd36a', { x: 0.3, y: 1.34 }, 1).p('anca', new THREE.ConeGeometry(0.22, 0.16, 6), '#3a2c3c', { x: 0.3, y: 1.55, mat: 'metallo' }).p('anca', box(0.28, 0.05, 0.28, 0.02), '#3a2c3c', { x: 0.3, y: 1.17, mat: 'metallo' }).geometria();
+/** funghi che brillano di notte */
+export const lucciolo = (c: string) => { const f = nuovo(); for (const [x, z, s] of [[0, 0, 1], [0.2, 0.08, 0.65], [-0.15, 0.13, 0.55]]) f.p('anca', cil(0.035 * s, 0.05 * s, 0.26 * s, 6), '#efe6ff', { x, y: 0.12 * s, z }, 0.3).p('anca', new THREE.SphereGeometry(0.15 * s, 10, 5, 0, 6.3, 0, 1.5), c, { x, y: 0.22 * s, z, sy: 0.85 }, 0.85); return f.geometria(); };
+/** corallo a rami */
+export const corallo = (c: string, seme: number) => { const f = nuovo(); for (let i = 0; i < 6; i++) { const a = i * 1.05 + seme, h = 0.45 + ((i * 7 + seme) % 4) * 0.13, x = Math.cos(a) * 0.3, z = Math.sin(a) * 0.3; f.p('anca', tubo([[x * 0.2, -0.05, z * 0.2], [x * 0.6, h * 0.5, z * 0.6], [x, h, z]], 0.06, 7, 6), c, { mat: 'pietra' }).p('anca', sfera(0.085, 7), '#ffe9dc', { x, y: h, z }); } return f.geometria(); };

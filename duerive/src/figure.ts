@@ -52,6 +52,12 @@ export const sasso = (r: number, seme = 1, det = 1) => {
   g.computeVertexNormals();
   return g;
 };
+/** masso squadrato e liscio, con gli spigoli tondi: la pietra dei personaggi */
+export const masso = (r: number, seme = 1, lati = 4.2) => {
+  const g = new THREE.SphereGeometry(r, 22, 16), p = g.attributes.position, n = g.attributes.normal, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(seme * 2.1) * 0.3, seme * 1.3, Math.cos(seme * 3.7) * 0.28)), q1 = q.clone().invert(), v = new THREE.Vector3(), w = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize().applyQuaternion(q); const [x, y, z] = v.toArray(), k = Math.pow(Math.abs(x) ** lati + Math.abs(y) ** lati + Math.abs(z) ** lati, -1 / lati) * 0.88 * r, d = (a: number) => Math.sign(a) * Math.abs(a) ** (lati - 1); w.set(d(x), d(y), d(z)).normalize().applyQuaternion(q1); v.multiplyScalar(k).applyQuaternion(q1); p.setXYZ(i, v.x, v.y, v.z); n.setXYZ(i, w.x, w.y, w.z); }
+  return g;
+};
 /** lamina sagomata: spade, ali, foglie, mantelli */
 export const lama = (p: number[][], sp: number, smusso = 0.02) => {
   const s = new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -127,18 +133,29 @@ export class Fig {
   private cuoci() {
     const nomi = new Map(this.ossa.map((o, i) => [o.nome, i])), c = new THREE.Color(), t = new THREE.Color();
     for (const k of this.crete) {
-      const S = k.superficie, ao = k.ombre(this.crete), n = S.chi.length, col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const [x, y, z] = [S.pos[i * 3], S.pos[i * 3 + 1], S.pos[i * 3 + 2]]; c.set(k.tinge?.(x, y, z) ?? k.prim[S.chi[i]].c);
-        for (const m of k.macchie) { const d = Math.hypot(x - m.p[0], y - m.p[1], z - m.p[2]) / m.r; if (d < 1) c.lerp(t.set(m.c), m.a * (1 - d * d)); }
-        const a = ao[i]; col[i * 3] = c.r * a; col[i * 3 + 1] = c.g * a * (0.94 + 0.06 * a); col[i * 3 + 2] = c.b * a;
-      }
-      for (let i = 0; i < S.ix.length; i += 3) {
-        const v = [S.ix[i], S.ix[i + 1], S.ix[i + 2]], m = k.prim[S.chi[v[0]]].m, N = [0, 1, 2].map((q) => Math.abs(S.nor[v[0] * 3 + q] + S.nor[v[1] * 3 + q] + S.nor[v[2] * 3 + q])), A = N[0] > N[1] && N[0] > N[2] ? 0 : N[1] > N[2] ? 1 : 2, U = A === 1 ? 0 : 1, W = 3 - A - U, p = passoMat(m);
-        for (const j of v) {
-          this.pos.push(S.pos[j * 3], S.pos[j * 3 + 1], S.pos[j * 3 + 2]); this.nor.push(S.nor[j * 3], S.nor[j * 3 + 1], S.nor[j * 3 + 2]); this.col.push(col[j * 3], col[j * 3 + 1], col[j * 3 + 2]);
-          this.pez.push(S.pos[j * 3 + U] * p, S.pos[j * 3 + W] * p, MAT[m], 0); for (let q = 0; q < 4; q++) { const w = S.pesi[j][q]; this.oss.push(w ? nomi.get(w.o) ?? 0 : 0); this.pes.push(w?.w ?? 0); }
+      const S = k.superficie, ao = k.ombre(this.crete), n = S.chi.length;
+      interface Vt { p: number[]; n: number[]; a: number; w: { o: Osso; w: number }[] }
+      const vt = (j: number): Vt => ({ p: [S.pos[j * 3], S.pos[j * 3 + 1], S.pos[j * 3 + 2]], n: [S.nor[j * 3], S.nor[j * 3 + 1], S.nor[j * 3 + 2]], a: ao[j], w: S.pesi[j] });
+      const ch = Array.from({ length: n }, (_, i) => ({ c: k.tinge?.(S.pos[i * 3], S.pos[i * 3 + 1], S.pos[i * 3 + 2]) ?? k.prim[S.chi[i]].c, m: k.prim[S.chi[i]].m })), tagli = new Map<number, Vt>();
+      const tri = (v: Vt[], col: string, m: Mat) => {
+        const N = [0, 1, 2].map((q) => Math.abs(v[0].n[q] + v[1].n[q] + v[2].n[q])), A = N[0] > N[1] && N[0] > N[2] ? 0 : N[1] > N[2] ? 1 : 2, U = A === 1 ? 0 : 1, W = 3 - A - U, p = passoMat(m);
+        for (const q of v) {
+          c.set(col); for (const s of k.macchie) { const d = Math.hypot(q.p[0] - s.p[0], q.p[1] - s.p[1], q.p[2] - s.p[2]) / s.r; if (d < 1) c.lerp(t.set(s.c), s.a * (1 - d * d)); }
+          this.pos.push(...q.p); this.nor.push(...q.n); this.col.push(c.r * q.a, c.g * q.a * (0.94 + 0.06 * q.a), c.b * q.a); this.pez.push(q.p[U] * p, q.p[W] * p, MAT[m], 0);
+          for (let i = 0; i < 4; i++) { const w = q.w[i]; this.oss.push(w ? nomi.get(w.o) ?? 0 : 0); this.pes.push(w?.w ?? 0); }
         }
+      };
+      /** il punto del lato dove cambia colore: il bordo viene dritto e non a denti */
+      const taglia = (i: number, j: number): Vt => {
+        if (i > j) [i, j] = [j, i]; const id = i * n + j, g = tagli.get(id); if (g) return g; const A = vt(i), B = vt(j), mix = (u: number[], v: number[], h: number) => u.map((x, q) => x + (v[q] - x) * h); let lo = 0, hi = 1;
+        for (let s = 0; s < 7; s++) { const h = (lo + hi) / 2, p = mix(A.p, B.p, h); if (k.chiave(p[0], p[1], p[2]).c === ch[i].c) lo = h; else hi = h; }
+        const h = Math.max(0.04, Math.min(0.96, lo)), w = new Map<Osso, number>(); for (const q of A.w) w.set(q.o, q.w * (1 - h)); for (const q of B.w) w.set(q.o, (w.get(q.o) ?? 0) + q.w * h); const L = [...w].map(([o, x]) => ({ o, w: x })).sort((x, y) => y.w - x.w).slice(0, 4), T = L.reduce((x, y) => x + y.w, 0); L.forEach((q) => (q.w /= T));
+        const r = { p: mix(A.p, B.p, h), n: mix(A.n, B.n, h), a: A.a + (B.a - A.a) * h, w: L }; tagli.set(id, r); return r;
+      };
+      for (let i = 0; i < S.ix.length; i += 3) {
+        const v = [S.ix[i], S.ix[i + 1], S.ix[i + 2]], u = [0, 1, 2].find((q) => ch[v[q]].c !== ch[v[(q + 1) % 3]].c && ch[v[q]].c !== ch[v[(q + 2) % 3]].c && ch[v[(q + 1) % 3]].c === ch[v[(q + 2) % 3]].c);
+        if (u === undefined) { tri(v.map(vt), ch[v[0]].c, ch[v[0]].m); continue; }
+        const [a, b, d] = [v[u], v[(u + 1) % 3], v[(u + 2) % 3]], x = taglia(a, b), y = taglia(a, d); tri([vt(a), x, y], ch[a].c, ch[a].m); tri([x, vt(b), vt(d)], ch[b].c, ch[b].m); tri([x, vt(d), y], ch[b].c, ch[b].m);
       }
     }
   }
@@ -176,19 +193,19 @@ const FIGURE: Record<string, Costruttore> = {
   golem(f, q) {
     const R = '#8b8fa3', S = '#6c6f88', M = '#6fae4a';
     f.osso('anca', 0, 0.75, 0).osso('busto', 0, 0.95, 0, 'anca').osso('testa', 0, 1.75, 0.35, 'busto').osso('braccioS', 0.85, 1.65, 0, 'busto').osso('manoS', 1.12, 1.0, 0.1, 'braccioS').osso('braccioD', -0.85, 1.65, 0, 'busto').osso('manoD', -1.12, 1.0, 0.1, 'braccioD').osso('gambaS', 0.4, 0.75, 0, 'anca').osso('gambaD', -0.4, 0.75, 0, 'anca').osso('extra', 0, 2, -0.3, 'busto');
-    f.p('busto', sasso(0.86, 2), R, { y: 1.45, sx: 1.12, sz: 0.88, piatto: true }).p('anca', sasso(0.52, 3), S, { y: 0.85, sx: 1.2, piatto: true });
-    f.p('gambaS', sasso(0.33, 4), S, { x: 0.42, y: 0.52, piatto: true, specchio: true }).p('gambaS', sasso(0.38, 5), R, { x: 0.45, y: 0.22, z: 0.08, sy: 0.7, piatto: true, specchio: true });
-    f.p('braccioS', sasso(0.44, 6), R, { x: 0.98, y: 1.62, piatto: true, specchio: true }).p('manoS', sasso(0.32, 7), S, { x: 1.14, y: 1.02, piatto: true, specchio: true }).p('manoS', sasso(0.46, 8), R, { x: 1.18, y: 0.62, z: 0.12, piatto: true, specchio: true });
-    f.p('testa', sasso(0.42, 9), R, { y: 1.88, z: 0.42, sx: 1.15, piatto: true }).p('testa', box(0.66, 0.16, 0.2, 0.05), S, { y: 2.02, z: 0.74 });
-    f.p('testa', sfera(0.1, 8), '#fff3a8', { x: 0.17, y: 1.87, z: 0.8, sz: 0.5, specchio: true }, 1);
+    f.p('busto', masso(0.86, 2), R, { y: 1.45, sx: 1.12, sz: 0.88 }).p('anca', masso(0.52, 3), S, { y: 0.85, sx: 1.2 });
+    f.p('gambaS', masso(0.33, 4), S, { x: 0.42, y: 0.52, specchio: true }).p('gambaS', masso(0.38, 5), R, { x: 0.45, y: 0.22, z: 0.08, sy: 0.7, specchio: true });
+    f.p('braccioS', masso(0.44, 6), R, { x: 0.98, y: 1.62, specchio: true }).p('manoS', masso(0.32, 7), S, { x: 1.14, y: 1.02, specchio: true }).p('manoS', masso(0.46, 8), R, { x: 1.18, y: 0.62, z: 0.12, specchio: true });
+    f.p('testa', masso(0.42, 9), R, { y: 1.88, z: 0.42, sx: 1.15 }).p('testa', box(0.74, 0.2, 0.24, 0.09), S, { y: 2.02, z: 0.74 });
+    f.p('testa', sfera(0.12, 14), '#fff3a8', { x: 0.17, y: 1.87, z: 0.8, sz: 0.5, specchio: true }, 1);
     f.p('busto', box(0.5, 0.8, 0.08, 0.03), q.base, { y: 1.12, z: 0.78, rx: 0.14 }).p('busto', lama([[0, 0.24], [0.15, 0], [0, -0.24], [-0.15, 0]], 0.05), ORO, { y: 1.14, z: 0.84, rx: 0.14 }, 0.5).p('busto', lama([[0, 0.1], [0.07, 0], [0, -0.1], [-0.07, 0]], 0.05), q.scuro, { y: 1.14, z: 0.88, rx: 0.14 });
-    f.p('braccioS', toro(0.42, 0.09, 14), q.base, { x: 1.02, y: 1.45, rx: 1.57, specchio: true });
-    f.p('busto', sfera(0.42, 9), M, { x: 0.35, y: 2.12, z: -0.15, sy: 0.4, piatto: true }).p('braccioD', sfera(0.36, 9), M, { x: -1.0, y: 1.94, sy: 0.45, piatto: true }).p('extra', cil(0.05, 0.08, 0.42, 6), LEGNO, { x: 0.3, y: 2.36, z: -0.2, rz: -0.2 }).p('extra', sfera(0.26, 8), '#8fce5a', { x: 0.36, y: 2.68, z: -0.2, piatto: true });
+    f.p('braccioS', toro(0.42, 0.09, 26), q.base, { x: 1.02, y: 1.45, rx: 1.57, specchio: true });
+    f.p('busto', sfera(0.42, 16), M, { x: 0.35, y: 2.12, z: -0.15, sy: 0.4 }).p('braccioD', sfera(0.36, 16), M, { x: -1.0, y: 1.94, sy: 0.45 }).p('extra', cil(0.05, 0.08, 0.42, 6), LEGNO, { x: 0.3, y: 2.36, z: -0.2, rz: -0.2 }).p('extra', sfera(0.3, 14), '#8fce5a', { x: 0.36, y: 2.68, z: -0.2 });
   },
   balestra(f, q) {
     f.osso('anca', 0, 0, 0).osso('busto', 0, 1.05, 0, 'anca').osso('testa', 0, 1.2, 0, 'busto');
     for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; f.p('anca', box(0.2, 1.15, 0.2, 0.05), LEGNO, { x: Math.cos(a) * 0.5, y: 0.5, z: Math.sin(a) * 0.5, rx: -Math.sin(a) * 0.35, rz: Math.cos(a) * 0.35 }); }
-    f.p('anca', cil(0.5, 0.62, 0.22, 10), LEGNO_S, { y: 0.96 }).p('anca', toro(0.56, 0.07, 14), q.base, { y: 0.98, rx: 1.57 }).p('anca', cil(0.82, 0.9, 0.16, 12), '#8b8fa3', { y: 0.08 });
+    f.p('anca', cil(0.5, 0.62, 0.22, 24), LEGNO_S, { y: 0.96 }).p('anca', toro(0.56, 0.07, 28), q.base, { y: 0.98, rx: 1.57 }).p('anca', cil(0.82, 0.9, 0.18, 30), '#8b8fa3', { y: 0.08 });
     f.p('busto', box(0.32, 0.26, 1.7, 0.08), LEGNO, { y: 1.34, z: 0.1 }).p('busto', box(0.4, 0.36, 0.4, 0.08), q.base, { y: 1.34, z: -0.55 });
     f.p('busto', toro(0.85, 0.085, 18, 2.2), FERRO, { y: 1.4, z: 0.1, rx: -1.57, rz: 0.47 + Math.PI, sx: 1 }).p('busto', cil(0.02, 0.02, 1.42, 4), '#fff1d6', { y: 1.42, z: 0.38, rz: 1.57 });
     f.p('busto', cil(0.05, 0.05, 1.5, 6), LEGNO_S, { y: 1.52, z: 0.35, rx: 1.57 }).p('busto', new THREE.ConeGeometry(0.14, 0.36, 6), FERRO, { y: 1.52, z: 1.2, rx: 1.57 });
@@ -199,7 +216,7 @@ const FIGURE: Record<string, Costruttore> = {
     f.p('anca', sasso(0.9, 3), '#6d4b3c', { y: 0.1, sy: 0.4, piatto: true });
     f.p('busto', giro([[0, 0], [0.7, 0], [0.58, 0.4], [0.5, 0.95], [0.55, 1.2], [0, 1.2]], 14), '#ffe7c2', { y: 0.1 });
     f.p('busto', giro([[0, 0], [0.26, 0.02], [0.3, 0.3], [0.22, 0.52], [0, 0.6]], 10), INCHIOSTRO, { y: 0.2, z: 0.36, sz: 0.8 }).p('busto', toro(0.27, 0.06, 12, 3.3), LEGNO, { y: 0.48, z: 0.6, rz: -0.08 }).p('busto', sfera(0.07, 7), '#ffe86b', { x: 0.1, y: 0.5, z: 0.58, specchio: true }, 1);
-    f.p('testa', giro([[0.3, -0.05], [1.12, -0.12], [1.28, 0.06], [1.12, 0.42], [0.7, 0.85], [0, 1.02]], 18), q.base, { y: 1.22 }).p('testa', giro([[0, 0], [1.1, -0.06]], 14), '#f3c79a', { y: 1.12, rx: Math.PI, sy: 0.3 });
+    f.p('testa', giro([[0.3, -0.05], [1.08, -0.14], [1.22, -0.08], [1.29, 0.06], [1.27, 0.22], [1.18, 0.42], [1.02, 0.62], [0.8, 0.8], [0.52, 0.94], [0.26, 1.01], [0, 1.03]], 32), q.base, { y: 1.22 }).p('testa', giro([[0, 0], [1.1, -0.06]], 14), '#f3c79a', { y: 1.12, rx: Math.PI, sy: 0.3 });
     for (const [a, r, y, s] of [[1.2, 0.95, 1.72, 0.24], [2.8, 0.9, 1.76, 0.2], [4.4, 0.98, 1.7, 0.26], [5.8, 0.92, 1.76, 0.2], [0.3, 0.35, 2.14, 0.22]]) f.p('testa', sfera(s, 9), '#fff6e0', { x: Math.cos(a) * r, y, z: Math.sin(a) * r, sy: 0.45 });
     for (const [x, z, s] of [[0.85, 0.35, 0.5], [-0.8, 0.5, 0.4], [-0.75, -0.5, 0.55]]) f.p('anca', cil(0.09 * s * 2, 0.12 * s * 2, 0.5 * s, 7), '#ffe7c2', { x, y: 0.4, z }).p('anca', new THREE.SphereGeometry(0.42 * s, 10, 6, 0, 6.3, 0, 1.6), q.chiaro, { x, y: 0.4 + 0.2 * s, z });
   },
@@ -340,8 +357,15 @@ export function figura(id: IdFigura, lato: Lato, grana = 1.45) {
   return r;
 }
 
+/** la stessa figura con meno triangoli, per quando in campo è grande quanto un'unghia */
+const leggere = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+export function leggera(g: THREE.BufferGeometry) { let l = leggere.get(g); if (!l) { const n = (g.index?.count ?? 0) / 3; l = n > 1500 ? snellisci(g.clone(), Math.max(1100, Math.round(n * 0.36))) : g; leggere.set(g, l); } return l; }
+export const haLeggera = (g: THREE.BufferGeometry) => leggere.has(g);
+
 export interface Modello { radice: THREE.Group; mesh: THREE.SkinnedMesh; ossa: Partial<Record<Osso, THREE.Bone>>; riposo: Partial<Record<Osso, THREE.Vector3>>; u: Uni; butta: () => void }
-export const modello = (id: IdFigura, lato: Lato, grana?: number) => monta(figura(id, lato, grana));
+/** le persone hanno la testa un po' più grande del vero: da lontano si legge subito chi è */
+const TESTONE: Partial<Record<IdFigura, number>> = { scudiero: 1.16, arcieri: 1.18, strega: 1.15, bombardiere: 1.1, bruna: 1.17, vesper: 1.2, mozzo: 1.2, capitano: 1.15, polena: 1.12 };
+export const modello = (id: IdFigura, lato: Lato, grana?: number) => { const m = monta(figura(id, lato, grana)); m.ossa.testa?.scale.setScalar(TESTONE[id] ?? 1); return m; };
 export function monta({ g, f }: { g: THREE.BufferGeometry; f: Fig }): Modello {
   const ossa: Modello['ossa'] = {}, riposo: Modello['riposo'] = {}, lista: THREE.Bone[] = [];
   f.ossa.forEach((o) => {

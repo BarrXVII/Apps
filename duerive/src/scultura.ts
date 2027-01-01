@@ -55,6 +55,8 @@ export class Creta {
   /** davanti a (x, y), a che z comincia la superficie: serve ad appoggiare bocca e ciglia */
   davanti(x: number, y: number, z1 = 0.8) { let b = z1; for (let i = 0; i < 90; i++) { const d = this.campo(x, y, b); if (d < 0.0008) break; b -= Math.max(0.0015, d * 0.7); } return b; }
   tinge?: (x: number, y: number, z: number) => string | undefined;
+  /** di che colore e materiale è un punto: serve a tagliare i triangoli proprio sul confine */
+  chiave(x: number, y: number, z: number): { c: string; m: Mat } { let m = 9, q = this.prim[0]; for (const p of this.prim) { if (p.via) continue; const d = this.uno(p, x, y, z); if (d < m) { m = d; q = p; } } return { c: this.tinge?.(x, y, z) ?? q.c, m: q.m }; }
   /** colore deciso da una regola: righe, orli */
   dipingi(f: (x: number, y: number, z: number) => string | undefined) { this.tinge = f; return this; }
   fine() {

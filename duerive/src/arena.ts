@@ -1,12 +1,31 @@
 // Il campo: due spiagge, un fiume, tre ponti di corda. In basso la riva verde, in alto quella del tramonto.
 import * as THREE from 'three';
-import { APERTA, CORSIA, FIUME, MX, MZ, PONTE_GIU, PONTI, caso, type Partita } from './sim';
+import { APERTA, CORSIA, FIUME, MX, MZ, PONTE_GIU, PONTI, caso, type Campo, type Partita } from './sim';
 import { POSTI } from './carte';
-import { asse, carico, cespuglio, ciuffo, conchiglia, cordaLasca, fiore, palma, palo, palone, scoglio, stella } from './oggetti';
+import { asse, carico, cespuglio, ciuffo, conchiglia, corallo, cordaLasca, fiore, lanterna, lastra, lucciolo, mucchio, palma, palo, palone, pino, scoglio, stella } from './oggetti';
 import { materiale } from './tessuti';
 import type { Effetti } from './effetti';
 
-const RIVE = [
+interface Riva { a: string; b: string; scura: string; chiara: string; sab: string; sab2: string; bagnata: string; foglie: string[]; fiori: string[] }
+/** luce, cielo e mare di ogni arena. Le regole non cambiano: cambia l'aria */
+export const ARIA: Record<Campo, { cielo: string; sole: string; fs: number; su: string; giu: string; fc: number; mare: [string, string, string]; schiuma: string; nome: string }> = {
+  isola: { cielo: '#8fd8e2', sole: '#fff0cf', fs: 2.7, su: '#dcecff', giu: '#94809c', fc: 1.55, mare: ['#00264d', '#14a5b8', '#4fd8e6'], schiuma: '#f8ffff', nome: 'Isola al sole' },
+  notte: { cielo: '#1d2a5c', sole: '#a9b9ff', fs: 1.75, su: '#8796ff', giu: '#5a3f7c', fc: 1.5, mare: ['#050b33', '#1c4a96', '#5f8cf0'], schiuma: '#bcd0ff', nome: 'Notte di luna' },
+  neve: { cielo: '#cfe4f2', sole: '#fff3e2', fs: 2.25, su: '#e8f3ff', giu: '#8f9cc4', fc: 1.5, mare: ['#0c3b63', '#3f93bd', '#a8e2f2'], schiuma: '#ffffff', nome: 'Baia di ghiaccio' },
+  marea: { cielo: '#ffcf9e', sole: '#ffd9a0', fs: 2.6, su: '#ffe6d6', giu: '#7f7fa8', fc: 1.5, mare: ['#053a5c', '#0fb0a6', '#7df0d4'], schiuma: '#fffdf0', nome: 'Banco della marea' },
+};
+const SPONDE: Partial<Record<Campo, Riva[]>> = {
+  notte: [
+    { a: '#4f9a86', b: '#3d8078', scura: '#2a5a62', chiara: '#7cc79a', sab: '#c9bfae', sab2: '#a89c98', bagnata: '#7d7386', foglie: ['#2f7f7a', '#3f9a80', '#27636c'], fiori: ['#8ff5e0', '#c9a6ff'] },
+    { a: '#8a6ba0', b: '#755a8f', scura: '#523e70', chiara: '#b48cc0', sab: '#cbb3ae', sab2: '#ab9298', bagnata: '#7f6a80', foglie: ['#9c4a86', '#b8608c', '#743a78'], fiori: ['#ffc98a', '#ff9ad8'] }],
+  neve: [
+    { a: '#eaf4fb', b: '#d3e6f3', scura: '#a9c8de', chiara: '#ffffff', sab: '#d9cfc6', sab2: '#bfb6b6', bagnata: '#93a3b4', foglie: ['#2f7566', '#3b8a72', '#276055'], fiori: ['#7fd0ff', '#ffffff'] },
+    { a: '#f6ecf0', b: '#e6d6e2', scura: '#c6aec6', chiara: '#ffffff', sab: '#dccdc4', sab2: '#c3b2b4', bagnata: '#9c94ac', foglie: ['#7a4a70', '#8f5a7c', '#643c62'], fiori: ['#ffb0c8', '#ffffff'] }],
+  marea: [
+    { a: '#a9c95a', b: '#8db54e', scura: '#5f8f44', chiara: '#d8e57e', sab: '#ffe3b0', sab2: '#f0c88a', bagnata: '#cfa068', foglie: ['#3fa06a', '#5cbb62', '#2f8862'], fiori: ['#ff9f7a', '#fff2c8'] },
+    { a: '#ee9a6a', b: '#dc8058', scura: '#b05a48', chiara: '#ffc48c', sab: '#ffd6b0', sab2: '#eeb48c', bagnata: '#c98a68', foglie: ['#e0556a', '#f27a5a', '#b83f60'], fiori: ['#ffe9a0', '#d85aa0'] }],
+};
+const RIVA_ISOLA: Riva[] = [
   { a: '#8fcf52', b: '#6fb544', scura: '#4c9038', chiara: '#c4ea73', sab: '#f3d998', sab2: '#e2bd74', bagnata: '#c79c5c', foglie: ['#4fa046', '#6cbb4a', '#3b8a44'], fiori: ['#fff6df', '#ff8fb0'] },
   { a: '#e6a24a', b: '#d3853a', scura: '#a85e2e', chiara: '#ffd07a', sab: '#f2c79a', sab2: '#dca274', bagnata: '#b8784f', foglie: ['#d9542f', '#f0862f', '#b53a34'], fiori: ['#ffe9b0', '#c2407a'] },
 ];
@@ -18,7 +37,7 @@ const VIE: [number, number][][] = [[[-3.6, 17], [-6.4, 12.4], [-7.4, 7.6], [-7.2
 const via = (x: number, z: number) => { const s = z > 0 ? 1 : -1, px = x * s, pz = z * s; let m = 99; for (const v of VIE) for (let i = 1; i < v.length; i++) { const a = v[i - 1], b = v[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(a[0] + dx * t - px, a[1] + dz * t - pz)); } return m; };
 const libero = (x: number, z: number, m: number) => { const s = z > 0 ? 1 : -1; return !POSTI.some((p) => Math.hypot(Math.max(0, Math.abs(p.x - x * s) - (p.id === 'galeone' ? 3 : 0)), p.z - z * s) < 2.2) && via(x, z) > m; };
 
-function terreno() {
+function terreno(RIVE: Riva[]) {
   const S = 44, c = document.createElement('canvas'); c.width = LX * S; c.height = LZ * S;
   const g = c.getContext('2d')!, r = caso(3), tra = (a: number, b: number) => a + (b - a) * r();
   g.scale(S, S); g.translate(LX / 2, LZ / 2); g.lineCap = g.lineJoin = 'round';
@@ -63,9 +82,11 @@ export class Arena {
   cosmo: THREE.ShaderMaterial; private cosmoM: THREE.Mesh;
   zona: THREE.ShaderMaterial; zonaM: THREE.Mesh;
 
-  constructor() {
+  private tetti: THREE.Mesh; private alta = 0; private forti: number[] = [0, 0, 0];
+  constructor(readonly tema: Campo = 'isola') {
+    const RIVE = SPONDE[tema] ?? RIVA_ISOLA, AR = ARIA[tema], neve = tema === 'neve', notte = tema === 'notte', marea = tema === 'marea', C3 = (c: string) => ({ value: new THREE.Color(c).convertLinearToSRGB() });
     const g = this.gruppo, r = caso(11), tra = (a: number, b: number) => a + (b - a) * r();
-    const mt = new THREE.MeshLambertMaterial({ map: terreno() });
+    const mt = new THREE.MeshLambertMaterial({ map: terreno(RIVE) }); mt.userData.mia = true;
     for (const s of [1, -1]) {
       const L = LZ / 2 - FIUME, p = new THREE.PlaneGeometry(LX, L); p.rotateX(-Math.PI / 2);
       const uv = p.attributes.uv, pos = p.attributes.position;
@@ -75,20 +96,21 @@ export class Arena {
     for (const [s, c] of [[1, RIVE[0].a], [-1, RIVE[1].a]] as [number, string][]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(200, 90), new THREE.MeshLambertMaterial({ color: c })); m.rotation.x = -Math.PI / 2; m.position.set(0, -0.06, s * (45 + FIUME)); m.receiveShadow = true; g.add(m); }
 
     this.acqua = new THREE.ShaderMaterial({
-      uniforms: { t: { value: 0 } },
+      uniforms: { t: { value: 0 }, fondo: C3(AR.mare[0]), basso: C3(AR.mare[1]), rete: C3(AR.mare[2]), spuma: C3(AR.schiuma), agita: { value: 0 }, largo: { value: FIUME } },
       vertexShader: 'varying vec3 p; void main(){ vec4 w=modelMatrix*vec4(position,1.0); p=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `uniform float t; varying vec3 p;
+      fragmentShader: `uniform float t,agita,largo; uniform vec3 fondo,basso,rete,spuma; varying vec3 p;
+      vec3 li(vec3 c){ return pow(c,vec3(2.2)); }
       vec2 h(vec2 q){ return fract(sin(vec2(dot(q,vec2(127.1,311.7)),dot(q,vec2(269.5,183.3))))*43758.5453); }
       float celle(vec2 q){ vec2 i=floor(q),f=fract(q); float a=1.0,b=1.0; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),o=0.5+0.45*sin(t*0.9+6.28*h(i+g)); float d=length(g+o-f); if(d<a){b=a;a=d;}else if(d<b)b=d; } return b-a; }
-      void main(){ vec2 q=vec2(p.x*0.7-t*0.5,p.z*1.15); float e=abs(p.z)/${FIUME.toFixed(2)};
-        vec3 c=mix(vec3(0.02,0.36,0.56),vec3(0.10,0.66,0.74),smoothstep(0.1,0.95,e));
-        float k2=celle(q*0.5+vec2(3.0-t*0.2,1.0)); c=mix(c,vec3(0.01,0.27,0.48),smoothstep(0.3,0.7,k2)*0.5);
-        float k=celle(q); c=mix(c,vec3(0.30,0.84,0.90),smoothstep(0.10,0.04,k)*0.7); c+=smoothstep(0.035,0.0,k)*0.28*step(0.55,h(floor(q*3.0)).x);
+      void main(){ vec2 q=vec2(p.x*0.7-t*0.5,p.z*1.15); float e=abs(p.z)/largo;
+        vec3 c=mix(mix(li(fondo),li(basso),0.5),li(basso)*1.35,smoothstep(0.1,0.95,e));
+        float k2=celle(q*0.5+vec2(3.0-t*0.2,1.0)); c=mix(c,mix(li(fondo),li(basso),0.3),smoothstep(0.3,0.7,k2)*0.5);
+        float k=celle(q); c=mix(c,li(rete),smoothstep(0.10+agita*0.08,0.04,k)*0.7); c+=smoothstep(0.035,0.0,k)*0.28*step(0.55,h(floor(q*3.0)).x);
         float s=e+0.07*sin(p.x*2.3+t*1.2)+0.05*sin(p.x*5.3-t*1.9)+0.02*sin(p.x*11.0+t*3.0);
-        c=mix(c,vec3(0.55,0.93,0.95),smoothstep(0.66,0.78,s)*0.55); float o=0.5+0.5*sin(t*0.9+p.x*0.35); c=mix(c,vec3(0.97,1.0,1.0),smoothstep(0.84,0.88,s)+smoothstep(0.05,0.02,abs(s-0.62-o*0.12))*0.75*(1.0-o*0.5));
+        c=mix(c,mix(li(rete),li(spuma),0.4),smoothstep(0.66,0.78,s)*0.55); float o=0.5+0.5*sin(t*0.9+p.x*0.35); c=mix(c,li(spuma),smoothstep(0.84,0.88,s)+smoothstep(0.05,0.02,abs(s-0.62-o*0.12))*0.75*(1.0-o*0.5));
         gl_FragColor=vec4(c,1.0);\n#include <colorspace_fragment>\n}`,
     });
-    const ac = new THREE.Mesh(new THREE.PlaneGeometry(200, FIUME * 2 + 0.5), this.acqua); ac.rotation.x = -Math.PI / 2; ac.position.y = -0.28; g.add(ac);
+    const ac = new THREE.Mesh(new THREE.PlaneGeometry(200, FIUME * 2 + 0.5), this.acqua); ac.rotation.x = -Math.PI / 2; ac.position.y = -0.28; g.add(ac); this.tetti = ac;
 
     const O = new THREE.Object3D(), C = new THREE.Color(), fermo = materiale().m, mosso = materiale(this.vento).m;
     const semina = (geo: THREE.BufferGeometry, n: number, f: (i: number) => string | null, o: { ombra?: boolean; vento?: boolean } = {}) => {
@@ -96,7 +118,7 @@ export class Arena {
       for (let i = 0; i < n; i++) { O.position.set(0, 0, 0); O.rotation.set(0, 0, 0); O.scale.setScalar(1); const c = f(i); if (!c) continue; O.updateMatrix(); m.setMatrixAt(k, O.matrix); m.setColorAt(k, C.set(c)); k++; }
       m.count = k; m.castShadow = o.ombra !== false; m.receiveShadow = true; m.computeBoundingSphere(); g.add(m); return m;
     };
-    const tono = () => ['#ffffff', '#ece4e4', '#fff4e2', '#dfe2ea'][Math.floor(r() * 4)];
+    const tono = () => (notte ? ['#d8dcff', '#c4c6f0', '#e6e2ff', '#cfd4f4'] : ['#ffffff', '#ece4e4', '#fff4e2', '#dfe2ea'])[Math.floor(r() * 4)];
     // scogli sulla riva
     for (const k of [1, 2, 4]) semina(scoglio(k), 34, (i) => {
       const s = i % 2 ? 1 : -1, x = -17 + ((i + k * 0.33) / 34) * 34; if (PONTI.some((p) => Math.abs(x - p.x) < p.l + 0.6)) return null;
@@ -114,14 +136,18 @@ export class Arena {
       const z = tra(-36, 29), dietro = z < -MZ - 2, x = dietro ? tra(-20, 20) : (r() < 0.5 ? -1 : 1) * (MX + tra(1.7, 8.5));
       if (Math.abs(z) < FIUME + 1.6 || posti.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2.1)) continue; posti.push([x, z, tra(0.85, 1.35)]);
     }
-    for (const lato of [0, 1]) for (const v of [0, 1]) semina(palma(RIVE[lato].foglie, v), posti.length, (i) => { const [x, z, s] = posti[i]; if ((z > 0 ? 0 : 1) !== lato || i % 2 !== v) return null; O.position.set(x, -0.05, z); O.rotation.y = r() * 6; O.scale.setScalar(s); return tono(); }, { vento: true });
+    for (const lato of [0, 1]) for (const v of [0, 1]) semina(neve ? pino(RIVE[lato].foglie, v) : palma(RIVE[lato].foglie, v), posti.length, (i) => { const [x, z, s] = posti[i]; if ((z > 0 ? 0 : 1) !== lato || i % 2 !== v) return null; O.position.set(x, -0.05, z); O.rotation.y = r() * 6; O.scale.setScalar(s); return tono(); }, { vento: !neve });
     for (const lato of [0, 1]) semina(cespuglio(RIVE[lato].foglie), 60, () => { const s = lato ? -1 : 1, z = s * tra(3.6, 30), fuori = Math.abs(z) > MZ + 1.5; if (lato === 0 && fuori) return null; O.position.set(fuori ? tra(-14, 14) : (r() < 0.5 ? -1 : 1) * (MX + tra(1.1, 5)), -0.05, z); O.rotation.y = r() * 6; O.scale.setScalar(tra(0.7, 1.25)); return tono(); }, { vento: true });
     // dentro il campo solo cose basse: ciuffi, fiori, conchiglie
     for (const lato of [0, 1]) {
       const s = lato ? -1 : 1, v = RIVE[lato];
       semina(ciuffo(v.scura, v.b), 150, () => { const x = tra(-MX - 1, MX + 1), z = s * tra(3.9, MZ); if (!libero(x, z, 1.35)) return null; O.position.set(x, 0, z); O.rotation.y = r() * 6; O.scale.setScalar(tra(0.7, 1.25)); return '#ffffff'; }, { ombra: false, vento: true });
-      v.fiori.forEach((c) => semina(fiore(c), 34, () => { const x = tra(-MX, MX), z = s * tra(4.2, MZ); if (!libero(x, z, 1.45)) return null; O.position.set(x, 0, z); O.rotation.y = r() * 6; O.scale.setScalar(tra(0.8, 1.3)); return '#ffffff'; }, { ombra: false, vento: true }));
+      v.fiori.forEach((c, n) => semina(neve ? mucchio() : notte ? lucciolo(c) : fiore(c), neve ? 20 : notte && n ? 20 : 34, () => { const x = tra(-MX, MX), z = s * tra(4.2, MZ); if (!libero(x, z, 1.45)) return null; O.position.set(x, 0, z); O.rotation.y = r() * 6; O.scale.setScalar(tra(0.8, 1.3)); return '#ffffff'; }, { ombra: false, vento: !neve }));
     }
+    // il segno di ogni arena: lastre alla deriva, lanterne, coralli
+    if (neve) for (const k of [1, 3]) semina(lastra(k), 16, (i) => { const x = -15 + ((i + k * 0.2) / 16) * 30; if (PONTI.some((p) => Math.abs(x - p.x) < p.l + 0.9)) return null; O.position.set(x, -0.27, tra(-0.75, 0.75)); O.rotation.y = r() * 6; O.scale.setScalar(tra(0.55, 1)); return '#ffffff'; }, { ombra: false });
+    if (notte) semina(lanterna(), 14, (i) => { const l = i % 2 ? 1 : -1, z = (Math.floor(i / 2) - 3) * 6.1 + 0.9 * (i < 6 ? -1 : 1); if (Math.abs(z) < 3) return null; O.position.set(l * (MX + 0.15), 0, z); O.rotation.y = l > 0 ? Math.PI : 0; return '#ffffff'; });
+    if (marea) for (const [k, c] of [[1, '#ff7f6a'], [2, '#ffb04a'], [3, '#d86ab8']] as [number, string][]) semina(corallo(c, k), 18, (i) => { const s = i % 2 ? 1 : -1, x = -15 + ((i + k * 0.31) / 18) * 30; if (PONTI.some((p) => Math.abs(x - p.x) < p.l + 0.7)) return null; O.position.set(x, -0.12, s * (FIUME + tra(-0.3, 0.55))); O.rotation.y = r() * 6; O.scale.setScalar(tra(0.7, 1.25)); return '#ffffff'; });
     semina(stella(), 26, (i) => { const s = i % 2 ? 1 : -1; O.position.set(tra(-13, 13), 0, s * tra(2, 3)); O.rotation.y = r() * 6; O.scale.setScalar(tra(0.7, 1.1)); return ['#ffffff', '#ffd9a8', '#ffb0b0'][i % 3]; });
     semina(conchiglia(), 30, (i) => { const s = i % 2 ? 1 : -1; O.position.set(tra(-13, 13), 0, s * tra(1.9, 3.1)); O.rotation.y = r() * 6; O.scale.setScalar(tra(0.7, 1.2)); return tono(); });
     // roba persa in mare, accanto ai galeoni e fuori dai bordi
@@ -168,6 +194,10 @@ export class Arena {
     this.zonaM = new THREE.Mesh(new THREE.PlaneGeometry(MX * 2 + 2, MZ * 2 + 6), this.zona); this.zonaM.rotation.x = -Math.PI / 2; this.zonaM.position.y = 0.05; this.zonaM.renderOrder = 2; this.zonaM.visible = false; g.add(this.zonaM);
   }
 
+  /** libera la memoria della scheda grafica quando si cambia arena */
+  butta() { const visti = new Set<THREE.Material>(); this.gruppo.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); visti.add(m.material as THREE.Material); if ((m as unknown as THREE.InstancedMesh).isInstancedMesh) (m as unknown as THREE.InstancedMesh).dispose(); }); for (const m of visti) { const t = (m as THREE.MeshLambertMaterial).map; if (t && m.userData.mia) t.dispose(); m.dispose(); } this.gruppo.removeFromParent(); }
+  /** quanto è alta l'acqua adesso: 0 normale, 1 marea piena. Chi sta sul ponte grande sale con lei */
+  get livello() { return this.alta; }
   crollo(i: number, e: Effetti) {
     for (let k = 0; k < 9; k++) { const s = this.stato[i * 9 + k]; s.vy = 3 + Math.random() * 5; s.vx = (Math.random() - 0.5) * 5; s.vz = (Math.random() - 0.5) * 4; s.s = 1; }
     const { x, l } = PONTI[i];
@@ -183,6 +213,10 @@ export class Arena {
   passo(t: number, dt: number, p: Partita | undefined, e: Effetti, peso: (i: number, z: number) => number) {
     this.acqua.uniforms.t.value = t; this.vento.value = t; this.cosmo.uniforms.t.value = t; this.zona.uniforms.t.value = t;
     this.cosmoM.visible = this.cosmo.uniforms.k.value > 0.01; this.zonaM.visible = this.zona.uniforms.k.value > 0.01;
+    // marea: l'acqua sale, i ponticelli vanno sotto e quello grande galleggia
+    const su = p?.marea.alta ? 1 : 0, arriva = !!p && !su && p.campo === 'marea' && p.marea.detto; this.alta += (su - this.alta) * Math.min(1, dt * 2.2); if (this.alta < 0.002 && !su) this.alta = 0;
+    const U = this.acqua.uniforms; U.agita.value += ((arriva || su ? 1 : 0) - U.agita.value) * Math.min(1, dt * 3); const onda = arriva ? Math.sin(t * 9) * 0.03 + 0.06 : 0; this.tetti.position.y = -0.28 + this.alta * 0.5 + onda * (1 - this.alta); this.tetti.scale.y = 1 + this.alta * 0.22; U.largo.value = FIUME * (1 + this.alta * 0.3);
+    for (let b = 0; b < 3; b++) { const q = p?.ponti[b]?.forte ?? 0; if ((q > 0) !== (this.forti[b] > 0)) { const C = new THREE.Color(); for (let i = 0; i < N_ASSI; i++) this.assi[b].setColorAt(i, C.set(q > 0 ? ['#ffd277', '#f0b454', '#ffe09a'][(i * 7 + b) % 3] : ['#d0945a', '#b87a43', '#e0a868'][(i * 7 + b) % 3])); this.assi[b].instanceColor!.needsUpdate = true; } this.forti[b] = q; }
     for (let i = 0; i < ASSI; i++) {
       const b = Math.floor(i / 9), s = this.stato[i], st = p?.ponti[b] ?? { giu: 0, crepe: 0 }, j = i % 9;
       if (st.giu > 0) {
@@ -198,12 +232,12 @@ export class Arena {
         }
       } else {
         const giu = peso(b, s.oz), storto = st.crepe * 0.07 * ((j % 3) - 1);
-        s.x = s.ox; s.z = s.oz; s.s = 1; s.y += (-giu * 0.1 - st.crepe * 0.02 * (j % 2) - s.y) * Math.min(1, dt * 14); s.rz += (storto - s.rz) * Math.min(1, dt * 10); s.rx += (storto * 0.6 - s.rx) * Math.min(1, dt * 10);
+        s.x = s.ox; s.z = s.oz; s.s = 1; s.y += ((b === 1 ? this.alta * 0.42 : -this.alta * 0.3) - giu * 0.1 - st.crepe * 0.02 * (j % 2) - s.y) * Math.min(1, dt * 14); s.rz += (storto - s.rz) * Math.min(1, dt * 10); s.rx += (storto * 0.6 - s.rx) * Math.min(1, dt * 10);
       }
     }
     this.mettiAssi();
     // le corde cedono col ponte e tornano tese quando è riparato
-    for (const c of this.corde) { const giu = (p?.ponti[c.ponte]?.giu ?? 0) > 0.5; c.giu += ((giu ? 1 : 0) - c.giu) * Math.min(1, dt * (giu ? 9 : 5)); c.m.scale.set(1, 1 + c.giu * 0.2, 1); c.m.rotation.x = 0; c.m.visible = c.giu < 0.9; c.m.position.y = (PONTI[c.ponte].l > 1.5 ? 0.32 : 0.18) - c.giu * 1.1; }
+    for (const c of this.corde) { const giu = (p?.ponti[c.ponte]?.giu ?? 0) > 0.5; c.giu += ((giu ? 1 : 0) - c.giu) * Math.min(1, dt * (giu ? 9 : 5)); c.m.scale.set(1, 1 + c.giu * 0.2, 1); c.m.rotation.x = 0; c.m.visible = c.giu < 0.9; c.m.position.y = (PONTI[c.ponte].l > 1.5 ? 0.32 : 0.18) - c.giu * 1.1 + (c.ponte === 1 ? this.alta * 0.42 : 0); }
   }
   centraCosmo(x: number, z: number, tono: string) { this.cosmo.uniforms.c.value.set(x, z); this.cosmo.uniforms.tono.value.set(tono); }
 }

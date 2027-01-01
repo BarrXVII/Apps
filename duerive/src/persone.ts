@@ -43,7 +43,13 @@ export function braccia(k: Creta, p: Punti, g = 0, fino = 2, t: { c?: string } =
   const m = mix(p.S, p.G, 0.48); k.cono('braccioS', p.S, m, p.spalla * 0.8 + g, p.rBr + g, { due: true, k: 0.06, ...t });
   if (fino > 0.5) k.cono('braccioS', s2(m, 0, 0, 0.012), p.G, p.rBr * 1.04 + g, p.rBr * 0.76 + g, { due: true, k: 0.05, ...t });
   if (fino > 1) { const a = mix(p.G, p.P, 0.32); k.cono('manoS', p.G, a, p.rBr * 0.76 + g, p.rAv + g, { due: true, k: 0.05, ...t }).cono('manoS', a, p.P, p.rAv + g, p.rAv * 0.68 + g, { due: true, k: 0.05, ...t }); }
+  if (fino === 1) orlo(k, 'braccioS', p.S, p.G, 0.97, p.rBr * 0.8 + g, t.c);
   return k;
+}
+/** cordone di stoffa che chiude una manica o un calzone: il bordo resta pulito */
+function orlo(k: Creta, o: Osso, a: V, b: V, u: number, r: number, c?: string) {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), e = new THREE.Vector3(0, 0, 1).cross(d).normalize(), h = d.clone().cross(e), m = mix(a, b, u);
+  k.filo(o, Array.from({ length: 9 }, (_, i) => { const t = i * 0.7854, x = Math.cos(t) * r, y = Math.sin(t) * r; return [m[0] + e.x * x + h.x * y, m[1] + e.y * x + h.y * y, m[2] + e.z * x + h.z * y] as V; }), [0.021], { due: true, k: 0.012, c });
 }
 /** mano chiusa a pugno morbido attorno a qualcosa che corre lungo z */
 export function mani(f: Fig, p: Punti, c: string, m: 'liscio' | 'pelle' | 'cuoio' | 'metallo' = 'pelle', due = true) {
@@ -69,52 +75,57 @@ function stivali(f: Fig, p: Punti, c: string, o: { alto?: number; m?: 'cuoio' | 
 }
 
 interface Viso {
+  donna?: boolean;
   w: number; h: number; d: number; c: string; iride: string; ciglia: string;
   mascella: number; mento: number; /** sporge */ ment2?: number; zigomi?: number; naso: { l: number; w: number; giu: number; gobba?: number }; labbra?: string; spesse?: number; sorriso?: number;
   occhi: { x: number; y?: number; r: number; tag?: number; palp?: number }; fronte?: number; cattivo?: number; sopra?: number; orecchie?: 'umane' | 'punta' | 'grandi' | 'no'; guance?: string; collo?: Punti;
 }
-/** testa vera: cranio, zigomi, mascella, mento, naso, labbra e orbite scavate, tutto fuso col collo */
+/** Testa da personaggio: poche forme grandi e pulite. Faccia larga e piatta davanti, mascella a blocco, nasone, occhi grandi, sopracciglia spesse. */
 function viso(f: Fig, T: V, o: Viso, extra?: (k: Creta) => void) {
-  const { w, h, d } = o, k = f.creta(0.029, { c: o.c, m: 'pelle', k: 0.05, morbido: 0.05, chiara: true }), y = (v: number) => T[1] + v * h, z = (v: number) => T[2] + v * d, x = (v: number) => v * w, n = o.naso, p = o.collo;
-  if (p) k.cono('busto', [0, p.collo - 0.1, -0.02], [0, p.collo - 0.02, -0.01], p.rCollo * 1.25, p.rCollo, { k: 0.06 }).cono('testa', [0, p.collo - 0.02, -0.01], [0, y(-0.35), z(-0.18)], p.rCollo, p.rCollo * 0.98, { k: 0.07 });
-  // cranio, poi il volto sotto agli occhi come un volume solo: guance piene, mandibola che gira fino all'orecchio, mento largo
-  const M = o.mascella, my = y(-0.76 * o.mento), mz = z(0.44 + (o.ment2 ?? 0) * 0.7);
-  k.uovo('testa', [0, y(0.2), z(-0.06)], [w, h * 0.78, d], { k: 0.08 }).uovo('testa', [0, y(-0.2), z(0.12)], [w * (0.5 + M * 0.47), h * 0.52, d * 0.83], { k: 0.12 });
-  k.uovo('testa', [0, y(-0.47), z(0.1)], [w * (0.06 + M * 0.76), h * 0.36, d * 0.74], { k: 0.1 }).cono('testa', [x(0.72 * M), y(-0.42), z(-0.02)], [x(0.2 * M), my + h * 0.0, mz + d * 0.08], w * 0.19, w * 0.17, { due: true, k: 0.08 });
-  k.uovo('testa', [0, my - h * 0.03, mz + d * 0.05], [w * 0.36 * M, h * 0.17, d * 0.34], { k: 0.07 }).uovo('testa', [0, y(-0.46), z(0.5)], [w * 0.46, h * 0.24, d * 0.4], { k: 0.12 });
-  k.uovo('testa', [x(0.5), y(-0.2), z(0.5)], [w * 0.36, h * 0.24, d * 0.32 * (o.zigomi ?? 1)], { due: true, k: 0.11 });
-  k.cono('testa', [x(0.12), y(0.25), z(0.86 + 0.06 * (o.fronte ?? 1))], [x(0.66), y(0.27), z(0.62)], 0.04 * (o.fronte ?? 1), 0.03, { due: true, k: 0.05 });
-  const E: V = [x(o.occhi.x), y(o.occhi.y ?? 0.04), z(0.86)]; k.uovo('testa', s2(E, 0.004, 0, 0.05), [o.occhi.r * 1.25, o.occhi.r * 0.95, 0.06], { via: true, due: true, k: 0.045 });
-  // naso: radice, dorso, punta, narici
-  k.filo('testa', [[0, y(0.16), z(0.86)], [0, y(-0.02), z(0.96) + (n.gobba ?? 0) + n.l * 0.4], [0, y(-0.2) - n.giu, z(0.94) + n.l]], [n.w * 0.55, n.w * 0.62, n.w], { k: 0.035 }).uovo('testa', [n.w * 0.85, y(-0.2) - n.giu * 0.75, z(0.93) + n.l * 0.55], [n.w * 0.62, n.w * 0.52, n.w * 0.7], { due: true, k: 0.02 });
-  // labbra stese sulla superficie vera del viso, più una linea scura in mezzo
-  const lb = o.labbra ?? new THREE.Color(o.c).multiplyScalar(0.8).getStyle(), sp = o.spesse ?? 0.8, sr = o.sorriso ?? 0.006, by = y(-0.52), bw = x(0.4);
-  const P = (t: number, dy: number, dz: number): V => { const X = t * bw, Y = by + dy + sr * t * t * 1.6; return [X, Y, k.davanti(X, Y, T[2] + 0.6) + dz]; };
-  const su = [0, 0.35, 0.7, 1].map((t) => P(t, 0.011 * sp * (1 - t * 0.7), -0.003)), giu = [0, 0.35, 0.7, 0.95].map((t) => P(t, -0.014 * sp * (1 - t * 0.8), -0.004)), riga = [-1, -0.6, -0.25, 0, 0.25, 0.6, 1].map((t) => P(t, 0.0005, 0.004 + 0.006 * sp * (1 - t * t)));
-  k.filo('testa', su, [0.0125 * sp, 0.011 * sp, 0.005], { due: true, k: 0.016 }).filo('testa', giu, [0.0155 * sp, 0.012 * sp, 0.005], { due: true, k: 0.016 });
-  for (const t of [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75]) k.macchia(P(t, -0.002, 0.004), 0.034 * Math.sqrt(sp) * (1 - Math.abs(t) * 0.35), lb, 0.62);
-  const pz = k.davanti(0, y(-0.67), T[2] + 0.6); k.uovo('testa', [0, y(-0.67), pz + 0.012], [w * 0.26, h * 0.045, 0.024], { via: true, k: 0.035 });
-  f.p('testa', tubo(riga, 0.0065, 14, 5), '#5a1f26', { netto: true, mat: 'liscio' });
+  const { w, h, d } = o, k = f.creta(0.029, { c: o.c, m: 'pelle', k: 0.05, morbido: 0.06, chiara: true }), y = (v: number) => T[1] + v * h, z = (v: number) => T[2] + v * d, x = (v: number) => v * w, n = o.naso, p = o.collo, M = o.mascella, donna = !!o.donna;
+  if (p) k.cono('busto', [0, p.collo - 0.1, -0.02], [0, p.collo - 0.02, -0.01], p.rCollo * 1.3, p.rCollo * 1.05, { k: 0.06 }).cono('testa', [0, p.collo - 0.02, -0.01], [0, y(-0.35), z(-0.18)], p.rCollo * 1.05, p.rCollo * 1.05, { k: 0.06 });
+  // cranio, guance e mascella: tre volumi fusi, poi il mento come un blocco a sé
+  k.uovo('testa', [0, y(0.2), z(-0.06)], [w, h * 0.78, d], { k: 0.08 }).uovo('testa', [0, y(-0.18), z(0.14)], [w * (0.62 + M * 0.38), h * 0.5, d * 0.84], { k: 0.1 });
+  k.uovo('testa', [0, y(-0.5), z(0.16)], [w * (0.16 + M * 0.74), h * 0.34, d * 0.76], { k: 0.08 });
+  const my = y(-0.74 * o.mento), mz = z(0.56 + (o.ment2 ?? 0) * 0.8); k.uovo('testa', [0, my, mz], [w * (0.12 + 0.38 * M), h * 0.19, d * 0.36], { k: 0.045 });
+  k.uovo('testa', [x(0.52), y(-0.22), z(0.52)], [w * 0.34, h * 0.21, d * 0.33], { due: true, k: 0.07 });
+  // arcata: una mensola netta sopra gli occhi
+  const r = o.occhi.r * (donna ? 1.3 : 1.22), E: V = [Math.max(x(o.occhi.x), r * 1.02), y((o.occhi.y ?? 0.04) + 0.02), z(0.86)];
+  if (!donna) k.cono('testa', [x(0.1), E[1] + r * 1.15, z(0.9)], [x(0.66), E[1] + r * 1.1, z(0.66)], 0.046 * (o.fronte ?? 1), 0.036, { due: true, k: 0.035 });
+  k.uovo('testa', [E[0], E[1], E[2] + 0.05], [r * 1.12, r * 1.0, 0.055], { via: true, due: true, k: 0.03 });
+  // naso: un solo volume, grosso e tondo per gli uomini, piccolo e all'insù per le donne
+  const nw = n.w * (donna ? 1.08 : 1.42), nl = n.l * (donna ? 1.0 : 1.35) + 0.012;
+  k.filo('testa', [[0, E[1] + r * 0.2, z(0.86)], [0, y(-0.06), z(0.95) + nl * 0.45 + (n.gobba ?? 0)], [0, y(-0.2) - n.giu * 0.8, z(0.93) + nl]], [nw * 0.5, nw * 0.68, nw], { k: 0.028 }); if (!donna) k.uovo('testa', [nw * 0.8, y(-0.22) - n.giu * 0.7, z(0.93) + nl * 0.5], [nw * 0.55, nw * 0.5, nw * 0.6], { due: true, k: 0.018 });
   if (o.orecchie !== 'no') {
-    const g = o.orecchie === 'grandi' ? 1.5 : 1, e: V = [x(0.98), y(-0.02), z(-0.08)];
-    k.uovo('testa', s2(e, 0.012 * g, 0, 0), [0.03, 0.078 * g, 0.05 * g], { due: true, ry: 0.45, k: 0.03 }).uovo('testa', s2(e, 0.04 * g, 0.008, 0.012), [0.022, 0.05 * g, 0.028 * g], { due: true, via: true, ry: 0.45, k: 0.018 });
-    if (o.orecchie === 'punta') k.filo('testa', [s2(e, 0.01, 0.03), s2(e, 0.075, 0.09, -0.05), s2(e, 0.155, 0.2, -0.12)], [0.045, 0.03, 0.006], { due: true, k: 0.03 });
+    const g = o.orecchie === 'grandi' ? 1.6 : 1.12, e: V = [x(1.0), y(-0.04), z(-0.06)];
+    k.uovo('testa', s2(e, 0.012 * g, 0, 0), [0.034, 0.08 * g, 0.054 * g], { due: true, ry: 0.5, k: 0.02 }).uovo('testa', s2(e, 0.046 * g, 0.004, 0.014), [0.024, 0.046 * g, 0.03 * g], { due: true, via: true, ry: 0.5, k: 0.012 });
+    if (o.orecchie === 'punta') k.filo('testa', [s2(e, 0.01, 0.03), s2(e, 0.085, 0.09, -0.05), s2(e, 0.175, 0.2, -0.12)], [0.05, 0.034, 0.006], { due: true, k: 0.03 });
   }
-  k.macchia([x(0.62), y(-0.24), z(0.72)], w * 0.5, o.guance ?? '#e8745c', 0.42, true).macchia([0, y(-0.2) - n.giu, z(1) + n.l], n.w * 1.9, '#e8745c', 0.35).macchia(E, o.occhi.r * 1.75, '#9a5148', 0.2, true).macchia([-E[0], E[1], E[2]], o.occhi.r * 1.75, '#9a5148', 0.2).macchia([x(0.98), y(0), z(-0.05)], 0.07, '#d9644c', 0.4, true);
+  // colore: una sola velatura calda su guance e naso, bordi morbidi
+  k.macchia([x(0.6), y(-0.26), z(0.76)], w * 0.42, o.guance ?? '#ee7f62', donna ? 0.42 : 0.3, true).macchia([0, y(-0.2) - n.giu, z(1) + nl], nw * 1.7, '#ee7f62', 0.34);
+  // bocca: una linea decisa, più alta da un lato (il ghigno), sopra un labbro pieno
+  const sr = (o.sorriso ?? 0.006) + 0.01, by = y(-0.5), bw = x(donna ? 0.3 : 0.42), P = (t: number, dy: number, dz: number): V => { const X = t * bw, Y = by + dy + sr * t * t * 1.3 + t * 0.008; return [X, Y, k.davanti(X, Y, T[2] + 0.6) + dz]; }, lb = o.labbra ?? new THREE.Color(o.c).multiplyScalar(0.8).getStyle(), sp = o.spesse ?? 0.8;
+  if (donna) k.filo('testa', [-0.7, -0.25, 0.25, 0.7].map((t) => P(t, 0.012 * sp, -0.004)), [0.011, 0.017 * sp, 0.011], { k: 0.01 }).filo('testa', [-0.6, 0, 0.6].map((t) => P(t, -0.017 * sp, -0.003)), [0.011, 0.02 * sp, 0.011], { k: 0.01 });
+  else k.uovo('testa', s2(P(0, -0.034, -0.004)), [bw * 0.55, 0.016, 0.018], { k: 0.02 });
+  if (donna) for (const t of [-0.8, -0.5, -0.25, 0, 0.25, 0.5, 0.8]) k.macchia(P(t, -0.002, 0.008), 0.033 * (1 - Math.abs(t) * 0.3), lb, 0.9);
+  const riga = [-1, -0.6, -0.25, 0, 0.25, 0.6, 1].map((t) => P(t, 0, donna ? 0.012 * (1 - t * t) + 0.004 : 0.004));
   extra?.(k); k.fine();
-  // occhi: bulbo dentro l'orbita, iride, luce, palpebre, sopracciglia
-  const r = o.occhi.r, ez = z(0.86) - r * 0.32, cat = o.cattivo ?? 0, tg = o.occhi.tag ?? 0.08;
-  f.p('testa', sfera(r, 14), '#fffaf0', { x: E[0], y: E[1], z: ez, sz: 0.82, specchio: true, netto: true, mat: 'liscio' }, 0.25);
-  for (const l of [1, -1]) f.p('testa', sfera(r * 0.62, 12), o.iride, { x: l * (E[0] - r * 0.1), y: E[1] + r * 0.02, z: ez + r * 0.5, sz: 0.5, netto: true, mat: 'liscio' }, 0.35).p('testa', sfera(r * 0.36, 10), '#1a1020', { x: l * (E[0] - r * 0.1), y: E[1] + r * 0.02, z: ez + r * 0.72, sz: 0.36, netto: true, mat: 'liscio' }).p('testa', sfera(r * 0.17, 7), '#ffffff', { x: l * (E[0] - r * 0.1) + r * 0.2, y: E[1] + r * 0.26, z: ez + r * 0.84, sz: 0.5, netto: true, mat: 'liscio' }, 1);
-  const pal = new THREE.SphereGeometry(r * 1.12, 16, 7, 0, 6.3, 0, 0.86 + (o.occhi.palp ?? 0.1)), sotto = new THREE.SphereGeometry(r * 1.09, 14, 5, 0, 6.3, 2.3, 0.84), sc = new THREE.Color(o.c).multiplyScalar(0.86).getStyle();
-  f.p('testa', pal, sc, { x: E[0], y: E[1], z: ez, rx: 0.12, rz: tg - cat * 0.8, sz: 0.86, specchio: true, mat: 'pelle', netto: true }).p('testa', sotto, sc, { x: E[0], y: E[1], z: ez, rz: tg, sz: 0.84, specchio: true, mat: 'pelle', netto: true });
-  f.p('testa', tubo([[-r * 1.02, -r * 0.1, r * 0.35], [-r * 0.2, r * 0.42, r * 0.95], [r * 0.8, r * 0.2, r * 0.6], [r * 1.25, r * 0.25, r * 0.2]], r * 0.12, 9, 5), '#2a1620', { x: E[0], y: E[1] + r * 0.12, z: ez, rz: tg - cat * 0.8, specchio: true, netto: true, mat: 'liscio' });
-  const sb = o.sopra ?? 0.024; f.p('testa', tubo([[-w * 0.26, -0.012 - cat * 0.075, 0.018], [-w * 0.05, 0.012 - cat * 0.02, 0.024], [w * 0.2, 0.016 + cat * 0.03, -0.012], [w * 0.4, -0.016 + cat * 0.03, -0.07]], sb, 10, 6), o.ciglia, { x: E[0], y: E[1] + r * 1.5 + 0.012, z: z(0.88) + 0.012, specchio: true, mat: 'pelo', netto: true });
+  f.p('testa', tubo(riga, donna ? 0.0075 : 0.0115, 14, 6), '#4a1822', { netto: true, mat: 'liscio' }); for (const l of [0, 6]) f.p('testa', sfera(donna ? 0.0085 : 0.014, 7), '#4a1822', { x: riga[l][0], y: riga[l][1] + 0.002, z: riga[l][2], netto: true, mat: 'liscio' });
+  // occhi: bianco pieno, iride larga, una sola luce; palpebra dritta e pesante
+  const ez = z(0.86) - r * 0.36, cat = o.cattivo ?? 0, px = E[0] - r * 0.05, py = E[1] - r * 0.04, L = { netto: true, mat: 'liscio' } as const;
+  f.p('testa', sfera(r, 18), '#ffffff', { x: E[0], y: E[1], z: ez, sz: 0.84, specchio: true, ...L }, 0.3);
+  for (const l of [1, -1]) f.p('testa', sfera(r * 0.56, 14), o.iride, { x: l * px, y: py, z: ez + r * 0.56, sz: 0.46, ...L }, 0.35).p('testa', sfera(r * 0.34, 12), '#140c1a', { x: l * px, y: py, z: ez + r * 0.76, sz: 0.3, ...L }).p('testa', sfera(r * 0.17, 8), '#ffffff', { x: l * px + r * 0.2, y: py + r * 0.24, z: ez + r * 0.82, sz: 0.4, ...L }, 1);
+  const pal = new THREE.SphereGeometry(r * 1.13, 20, 8, 0, 6.3, 0, 0.95 + (o.occhi.palp ?? 0.1) * 0.8), sc = new THREE.Color(o.c).multiplyScalar(0.84).getStyle(), incl = (o.occhi.tag ?? 0.06) - cat * 0.75;
+  f.p('testa', pal, sc, { x: E[0], y: E[1], z: ez, rx: 0.22, rz: incl, sz: 0.88, specchio: true, mat: 'pelle', netto: true });
+  if (donna) f.p('testa', tubo([[-r * 0.95, r * 0.16, r * 0.42], [-r * 0.1, r * 0.5, r * 0.92], [r * 0.8, r * 0.34, r * 0.62], [r * 1.5, r * 0.62, r * 0.16]], r * 0.15, 10, 6), '#2a1620', { x: E[0], y: E[1] + r * 0.02, z: ez, rz: incl, specchio: true, ...L });
+  // sopracciglia: due blocchi spessi che fanno l'espressione
+  const sb = (o.sopra ?? 0.024) * (donna ? 1.05 : 1.45), g = tubo([[-r * 1.0, -cat * 0.07, 0.03], [-r * 0.1, 0.014, 0.036], [r * 0.75, 0.018 + cat * 0.03, 0.006], [r * 1.5, -0.012 + cat * 0.03, -0.06]], sb, 12, 8);
+  f.p('testa', g, o.ciglia, { x: E[0], y: E[1] + r * (donna ? 1.16 : 1.24) + sb * 0.6, z: z(0.9) + 0.012, specchio: true, mat: 'liscio', netto: true });
 }
 /** calotta di capelli che segue il cranio, con l'attaccatura scavata intorno al viso */
 function capelli(f: Fig, T: V, o: Viso, c: string, a: { gonfi?: number; su?: number; viso?: number; passo?: number } = {}) {
   const g = a.gonfi ?? 0.045, { w, h, d } = o, k = f.creta(a.passo ?? 0.036, { c, m: 'pelo', k: 0.04, morbido: 0.06 });
-  return k.uovo('testa', [0, T[1] + h * 0.24 + (a.su ?? 0), T[2] - d * 0.1], [w + g, h * 0.8 + g, d + g]).uovo('testa', [0, T[1] - h * 0.12, T[2] - d * 0.32], [w + g * 0.8, h * 0.66, d * 0.74 + g]).uovo('testa', [0, T[1] - h * 0.42 + (a.viso ?? 0), T[2] + d * 1.02], [w * 0.98, h * 0.98, d * 1.0], { via: true, k: 0.03 });
+  return k.uovo('testa', [0, T[1] + h * 0.24 + (a.su ?? 0), T[2] - d * 0.1], [w + g, h * 0.8 + g, d + g]).uovo('testa', [0, T[1] - h * 0.12, T[2] - d * 0.32], [w + g * 0.8, h * 0.66, d * 0.74 + g]).uovo('testa', [0, T[1] - h * 0.4 + (a.viso ?? 0) + 0.02, T[2] + d * 1.02], [w * 1.0, h * 1.04, d * 1.0], { via: true, k: 0.03 });
 }
 
 export const PERSONE: Record<string, Costruttore> = {
@@ -157,7 +168,7 @@ export const PERSONE: Record<string, Costruttore> = {
     for (let i = 0; i < 4; i++) f.p('busto', tubo([[-0.045, 0, 0], [0, -0.012, 0.014], [0.045, 0, 0]], 0.009, 5, 5), '#f3e3c3', { y: p.vita - 0.06 + i * 0.05, z: 0.124, mat: 'corda' });
     f.creta(0.038, { c: q.base, m: 'stoffa', k: 0.05 }).uovo('anca', [0, p.anca + 0.06, 0], [0.18, 0.1, 0.15]).cono('extra2', [0, p.anca, 0.0], [0, p.anca - 0.24, 0.0], 0.15, 0.2).cono('gambaS', [0.07, p.anca, 0.04], [0.15, p.anca - 0.24, 0.1], 0.13, 0.115, { due: true }).cono('gambaS', [0.07, p.anca, -0.05], [0.15, p.anca - 0.26, -0.12], 0.13, 0.12, { due: true }).uovo('anca', [0, p.anca - 0.42, 0], [0.5, 0.16, 0.5], { via: true, k: 0.02 }).fine();
     f.p('anca', toro(0.165, 0.026, 20), CUOIO_S, { y: p.anca + 0.12, rx: 1.45, rz: 0.12, sy: 0.84, mat: 'cuoio' }).p('anca', box(0.09, 0.1, 0.06, 0.025), CUOIO, { x: 0.15, y: p.anca + 0.06, z: 0.08, ry: 0.9, mat: 'cuoio' });
-    const T = p.testa, o: Viso = { w: 0.205, h: 0.275, d: 0.215, c: P2, iride: '#46a052', ciglia: '#7a3416', mascella: 0.74, mento: 0.96, naso: { l: 0.022, w: 0.026, giu: -0.012 }, labbra: '#b5493f', spesse: 1.15, sorriso: 0.012, occhi: { x: 0.44, r: 0.066, tag: 0.2 }, cattivo: 0.12, sopra: 0.018, orecchie: 'no', collo: p, fronte: 0.6 };
+    const T = p.testa, o: Viso = { w: 0.205, h: 0.275, d: 0.215, c: P2, donna: true, iride: '#46a052', ciglia: '#7a3416', mascella: 0.74, mento: 0.96, naso: { l: 0.022, w: 0.026, giu: -0.012 }, labbra: '#b5493f', spesse: 1.15, sorriso: 0.012, occhi: { x: 0.44, r: 0.066, tag: 0.2 }, cattivo: 0.12, sopra: 0.018, orecchie: 'no', collo: p, fronte: 0.6 };
     viso(f, T, o, (k) => { for (const [x, y] of [[0.05, -0.05], [0.085, -0.035], [0.11, -0.06], [0.07, -0.078]]) k.macchia([x, T[1] + y, 0.24], 0.019, '#8f4d2c', 0.75, true); });
     // capelli: frangia che nasce dalla riga e treccia che esce dal cappuccio
     capelli(f, T, o, '#d9662a', { gonfi: 0.03, viso: 0.0 }).filo('testa', [[-0.05, T[1] + 0.25, 0.17], [0.06, T[1] + 0.2, 0.245], [0.155, T[1] + 0.09, 0.215], [0.19, T[1] - 0.06, 0.15]], [0.045, 0.055, 0.045, 0.018]).filo('testa', [[-0.05, T[1] + 0.25, 0.17], [-0.12, T[1] + 0.17, 0.22], [-0.175, T[1] + 0.03, 0.17], [-0.18, T[1] - 0.08, 0.13]], [0.045, 0.045, 0.034, 0.014]).fine();
@@ -185,7 +196,7 @@ export const PERSONE: Record<string, Costruttore> = {
     // maniche a campana
     const mg = braccia(f.creta(0.038, { c: q.base, m: 'stoffa' }), p, 0.012, 1); mg.cono('manoS', p.G, mix(p.G, p.P, 0.95), 0.062, 0.135, { due: true }).cono('manoS', mix(p.G, p.P, 0.8), s2(p.P, 0.05, -0.12, -0.12), 0.09, 0.05, { due: true }).uovo('manoS', s2(p.P, 0.01, -0.09, 0.02), [0.1, 0.12, 0.1], { via: true, due: true, k: 0.02 }).fine();
     mani(f, p, P3); f.p('busto', toro(0.142, 0.03, 22), '#ff9a2e', { y: p.vita - 0.09, rx: 1.45, sy: 0.84, mat: 'cuoio' }, 0.15).p('busto', lama([[0, 0.07], [0.05, 0], [0, -0.07], [-0.05, 0]], 0.03), ORO, { y: p.vita - 0.09, z: 0.13, mat: 'oro' });
-    const T = p.testa, o: Viso = { w: 0.2, h: 0.285, d: 0.215, c: P3, iride: '#ffa02a', ciglia: '#2a1420', mascella: 0.68, mento: 1.02, ment2: 0.03, zigomi: 1.25, naso: { l: 0.04, w: 0.027, giu: 0.014, gobba: 0.012 }, labbra: '#8c1f3a', spesse: 1.45, sorriso: 0.016, occhi: { x: 0.45, r: 0.062, tag: 0.32, palp: 0.32 }, cattivo: 0.32, sopra: 0.018, orecchie: 'no', collo: p, fronte: 0.7, guance: '#b04a3a' };
+    const T = p.testa, o: Viso = { w: 0.2, h: 0.285, d: 0.215, c: P3, donna: true, iride: '#ffa02a', ciglia: '#2a1420', mascella: 0.68, mento: 1.02, ment2: 0.03, zigomi: 1.25, naso: { l: 0.04, w: 0.027, giu: 0.014, gobba: 0.012 }, labbra: '#8c1f3a', spesse: 1.45, sorriso: 0.016, occhi: { x: 0.45, r: 0.062, tag: 0.32, palp: 0.32 }, cattivo: 0.32, sopra: 0.018, orecchie: 'no', collo: p, fronte: 0.7, guance: '#b04a3a' };
     viso(f, T, o, (k) => k.cono('busto', [0, p.collo - 0.1, 0.0], [0, p.tor + 0.06, 0.05], 0.07, 0.09, { k: 0.08 }).uovo('busto', [0.075, p.tor, 0.08], [0.088, 0.085, 0.085], { due: true }).cono('busto', [0.02, p.collo - 0.05, -0.02], [0.17, p.sp - 0.02, -0.01], 0.04, 0.05, { due: true, k: 0.08 }));
     const h = capelli(f, T, o, '#4a2140', { gonfi: 0.045 });
     for (const s of [1, -1]) h.filo(['testa', 'testa', 'extra'], [[s * 0.1, T[1] + 0.2, 0.14], [s * 0.225, T[1] + 0.02, 0.1], [s * 0.2, T[1] - 0.2, 0.06], [s * 0.255, T[1] - 0.42, 0.1], [s * 0.2, T[1] - 0.62, 0.08], [s * 0.25, T[1] - 0.8, 0.07]], [0.05, 0.075, 0.07, 0.065, 0.012]);
@@ -234,7 +245,7 @@ export const PERSONE: Record<string, Costruttore> = {
     f.p('braccioS', doppia(pelle(12, 6, (u, v) => { const a = u * 3.6 - 1.8, r = 0.17 * Math.sin(0.35 + v * 1.25); return [Math.cos(a) * r + 0.02, 0.16 * Math.cos(0.2 + v * 1.35) - 0.02, Math.sin(a) * r]; }), 0.018), ORO, { x: p.S[0] + 0.02, y: p.S[1] + 0.03, rz: -0.3, mat: 'oro' });
     for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.283, s = Math.sin(a); f.p(s > 0.25 ? 'gambaS' : s < -0.25 ? 'gambaD' : 'extra2', lama([[-0.07, 0], [0.07, 0], [0.082, -0.26], [0, -0.33], [-0.082, -0.26]], 0.02), i % 2 ? CUOIO : q.scuro, { x: s * 0.25, y: p.anca + 0.06, z: Math.cos(a) * 0.205, ry: a, rx: -0.2, mat: 'cuoio' }).p(s > 0.25 ? 'gambaS' : s < -0.25 ? 'gambaD' : 'extra2', sfera(0.022, 8), ORO, { x: s * 0.31, y: p.anca - 0.17, z: Math.cos(a) * 0.265, mat: 'oro' }); }
     f.p('anca', toro(0.235, 0.045, 24), CUOIO_S, { y: p.anca + 0.09, rx: 1.571, sy: 0.82, mat: 'cuoio' }).p('anca', giro([[0, 0.05], [0.08, 0.04], [0.105, 0], [0.08, -0.02]], 18), ORO, { y: p.anca + 0.09, z: 0.2, rx: 1.571, mat: 'oro' }).p('anca', sfera(0.04, 10), q.chiaro, { y: p.anca + 0.09, z: 0.25 }, 0.5);
-    const T = p.testa, o: Viso = { w: 0.222, h: 0.295, d: 0.235, c: P1, iride: '#3fae5a', ciglia: '#a8321a', mascella: 0.88, mento: 1.0, ment2: 0.08, zigomi: 1.15, naso: { l: 0.034, w: 0.034, giu: -0.008 }, labbra: '#c24a40', spesse: 1.3, sorriso: 0.02, occhi: { x: 0.43, r: 0.064, tag: 0.14, palp: 0.12 }, cattivo: 0.28, sopra: 0.025, orecchie: 'umane', collo: p, fronte: 1 };
+    const T = p.testa, o: Viso = { w: 0.222, h: 0.295, d: 0.235, c: P1, donna: true, iride: '#3fae5a', ciglia: '#a8321a', mascella: 0.88, mento: 1.0, ment2: 0.08, zigomi: 1.15, naso: { l: 0.034, w: 0.034, giu: -0.008 }, labbra: '#c24a40', spesse: 1.3, sorriso: 0.02, occhi: { x: 0.43, r: 0.064, tag: 0.14, palp: 0.12 }, cattivo: 0.28, sopra: 0.025, orecchie: 'umane', collo: p, fronte: 1 };
     viso(f, T, o, (k) => { for (const [x, y] of [[0.06, -0.06], [0.1, -0.05], [0.12, -0.075]]) k.macchia([x, T[1] + y, 0.27], 0.02, '#c26a42', 0.7, true); k.macchia([-0.12, T[1] - 0.03, 0.24], 0.03, '#fff0e0', 0.5); });
     // capelli raccolti: ciuffo all'indietro e treccia grossa come un braccio
     const h = capelli(f, T, o, '#d63f1e', { gonfi: 0.045, viso: -0.02 });
@@ -256,7 +267,7 @@ export const PERSONE: Record<string, Costruttore> = {
     f.creta(0.038, { c: q.base, m: 'stoffa', k: 0.06, morbido: 0.12 }).uovo('busto', [0, p.tor, 0], [0.2, 0.225, 0.146]).uovo('busto', [0, p.vita, 0], [0.138, 0.18, 0.113]).cono('busto', [0.03, p.collo - 0.05, -0.03], s2(p.S, 0.02, 0.0), 0.08, 0.1, { due: true }).uovo('anca', [0, p.anca + 0.05, -0.01], [0.175, 0.13, 0.14]).cono('extra2', [0.08, p.anca, -0.07], [0.15, 0.5, -0.17], 0.12, 0.085, { due: true }).cono('extra2', [0.14, p.anca, -0.01], [0.21, 0.6, -0.06], 0.07, 0.07, { due: true }).cono('extra2', [0.15, 0.52, -0.17], [0.17, 0.33, -0.2], 0.08, 0.015, { due: true }).uovo('busto', [0, p.vita - 0.12, 0.2], [0.045, 0.62, 0.17], { via: true, k: 0.02 }).uovo('busto', [0, p.collo + 0.02, 0.06], [0.08, 0.1, 0.12], { via: true, k: 0.02 }).fine();
     f.p('busto', tubo([[0.055, 1.62, 0.13], [0.05, 1.45, 0.155], [0.045, 1.25, 0.118], [0.06, 1.05, 0.135]], 0.012, 14, 5), ORO, { specchio: true, mat: 'oro' }).p('busto', sfera(0.045, 12), q.chiaro, { y: p.sp - 0.04, z: 0.145 }, 0.7).p('busto', toro(0.05, 0.014, 14), ORO, { y: p.sp - 0.04, z: 0.145, mat: 'oro' }).p('anca', toro(0.145, 0.022, 20), '#ece6ff', { y: p.anca + 0.14, rx: 1.5, sy: 0.8, mat: 'cuoio' });
     for (const s of [1, -1]) f.p(s > 0 ? 'braccioS' : 'braccioD', doppia(pelle(6, 6, (u, v) => { const a = (u - 0.5) * 2.4, r = 0.115; return [r * Math.cos(a) + v * 0.13, 0.05 + 0.09 * Math.cos(a) * (1 - v) + v * 0.1, r * Math.sin(a) * (1 - v * 0.8)]; }), 0.012), ORO, { x: p.S[0], y: p.S[1], mir: s < 0, mat: 'oro' });
-    const T = p.testa, o: Viso = { w: 0.185, h: 0.29, d: 0.205, c: P4, iride: '#7d6bff', ciglia: '#c3bdf0', mascella: 0.7, mento: 1.05, ment2: 0.04, zigomi: 1.2, naso: { l: 0.032, w: 0.022, giu: 0.0 }, labbra: '#c98078', spesse: 1, sorriso: 0.004, occhi: { x: 0.45, r: 0.06, tag: 0.3, palp: 0.25 }, cattivo: 0.22, sopra: 0.015, orecchie: 'punta', collo: p, fronte: 0.8, guance: '#f0a08c' };
+    const T = p.testa, o: Viso = { w: 0.185, h: 0.29, d: 0.205, c: P4, donna: true, iride: '#7d6bff', ciglia: '#c3bdf0', mascella: 0.7, mento: 1.05, ment2: 0.04, zigomi: 1.2, naso: { l: 0.032, w: 0.022, giu: 0.0 }, labbra: '#c98078', spesse: 1, sorriso: 0.004, occhi: { x: 0.45, r: 0.06, tag: 0.3, palp: 0.25 }, cattivo: 0.22, sopra: 0.015, orecchie: 'punta', collo: p, fronte: 0.8, guance: '#f0a08c' };
     viso(f, T, o);
     const h = capelli(f, T, o, '#e6e2ff', { gonfi: 0.03 }); // riga in mezzo, due bande tese dietro le orecchie, poi una cascata
     h.filo('testa', [[0.01, T[1] + 0.28, 0.13], [0.1, T[1] + 0.2, 0.19], [0.175, T[1] + 0.07, 0.11], [0.185, T[1] - 0.02, -0.02]], [0.034, 0.045, 0.045, 0.04], { due: true });
@@ -321,7 +332,7 @@ export const PERSONE: Record<string, Costruttore> = {
     f.creta(0.04, { c: q.chiaro, m: 'foglia', k: 0.05 }).filo('extra', [[0, 1.4, -0.82], [0.2, 1.62, -0.86], [0.42, 1.95, -0.92], [0.5, 2.12, -0.9]], [0.07, 0.085, 0.06, 0.01], { due: true }).filo('extra', [[0, 1.42, -0.82], [0.1, 1.65, -0.85], [0.17, 1.9, -0.9]], [0.07, 0.07, 0.01], { due: true }).fine();
     f.p('busto', tubo(Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * 6.283; return [Math.cos(a) * 0.222, 1.66 + Math.cos(a * 2) * 0.02, 0.04 + Math.sin(a) * 0.21]; }), 0.034, 32, 7), ORO, { mat: 'oro' });
     // busto, spalle, collo e viso: un'unica pelle
-    const T: V = [0, 2.68, 0.16], o: Viso = { w: 0.215, h: 0.29, d: 0.23, c: P, iride: '#1fa3b8', ciglia: '#a8641a', mascella: 0.74, mento: 0.98, naso: { l: 0.026, w: 0.026, giu: -0.006 }, labbra: '#d14a58', spesse: 1.5, occhi: { x: 0.44, r: 0.068, tag: 0.2 }, cattivo: -0.05, sopra: 0.018, orecchie: 'no', fronte: 0.6 };
+    const T: V = [0, 2.68, 0.16], o: Viso = { w: 0.215, h: 0.29, d: 0.23, c: P, donna: true, iride: '#1fa3b8', ciglia: '#a8641a', mascella: 0.74, mento: 0.98, naso: { l: 0.026, w: 0.026, giu: -0.006 }, labbra: '#d14a58', spesse: 1.5, occhi: { x: 0.44, r: 0.068, tag: 0.2 }, cattivo: -0.05, sopra: 0.018, orecchie: 'no', fronte: 0.6 };
     viso(f, T, o, (k) => { k.cono('busto', [0, 2.2, 0.05], [0, 2.36, 0.09], 0.1, 0.07, { k: 0.08 }).cono('testa', [0, 2.34, 0.09], [0, 2.56, 0.11], 0.068, 0.068).uovo('busto', [0, 1.84, 0.05], [0.18, 0.2, 0.15], { k: 0.1 }).uovo('busto', [0, 2.08, 0.05], [0.215, 0.18, 0.15], { k: 0.1 }).uovo('busto', [0.1, 2.04, 0.14], [0.115, 0.11, 0.11], { due: true }).cono('busto', [0.03, 2.28, 0.04], [0.25, 2.19, 0.06], 0.05, 0.075, { due: true, k: 0.09 });
       k.uovo('braccioS', [0.265, 2.18, 0.07], [0.085, 0.095, 0.085], { due: true }).cono('braccioS', [0.27, 2.17, 0.08], [0.42, 1.93, 0.26], 0.068, 0.052, { due: true }).cono('manoS', [0.42, 1.93, 0.26], [0.2, 2.24, 0.62], 0.052, 0.04, { due: true }); });
     const m = f.creta(0.026, { c: P, m: 'pelle', k: 0.025 }); m.uovo('manoS', [0.165, 2.29, 0.66], [0.05, 0.075, 0.065], { due: true, rz: 0.4 }); for (let i = 0; i < 4; i++) m.filo('manoS', [[0.16, 2.32 - i * 0.028, 0.7], [0.11, 2.36 - i * 0.034, 0.75], [0.05, 2.375 - i * 0.034, 0.745]], [0.024, 0.017], { due: true, k: 0.012 }); m.filo('manoS', [[0.17, 2.34, 0.64], [0.13, 2.41, 0.65], [0.07, 2.44, 0.66]], [0.028, 0.02], { due: true }).fine();

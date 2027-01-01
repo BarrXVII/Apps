@@ -6,7 +6,7 @@ export type IdCarta =
 export type IdEroe = 'bruna' | 'vesper';
 /** le difese: coffa con la vedetta, cannone sulla zattera, polena che sputa acqua, e il galeone che non deve cadere */
 export type IdTorre = 'coffa' | 'zattera' | 'polena' | 'galeone';
-export type IdFigura = IdCarta | IdEroe | IdTorre | 'mozzo' | 'capitano';
+export type IdFigura = IdCarta | IdEroe | IdTorre | 'mozzo' | 'capitano' | 'baule0' | 'baule1' | 'baule2';
 
 export interface Combattente {
   hp: number;

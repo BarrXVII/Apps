@@ -1,22 +1,21 @@
 // Fa vedere la partita: legge lo stato e gli eventi della simulazione, non li cambia mai.
 import * as THREE from 'three';
-import { Arena } from './arena';
-import { CARTE, type IdCarta, type IdEroe, type IdFigura } from './carte';
+import { ARIA, Arena } from './arena';
+import { CARTE, type IdCarta, type IdFigura } from './carte';
 import { Effetti, type Grano } from './effetti';
-import { BOCCA, GUARDIA, SQUADRA, modello, monta, speciale, type Modello, type Osso } from './figure';
+import { BOCCA, GUARDIA, SQUADRA, haLeggera, leggera, modello, monta, speciale, type Modello, type Osso } from './figure';
 import { materiale } from './tessuti';
 import { PASSI, arrivo, curvaColpo, dolce, entra, esci, esulta, molla, posa, posaArrivo, stringi } from './pose';
 import type { Tocco } from './vibra';
-import { FIUME, MX, MZ, PONTI, type Corpo, type Evento, type Falco, type Lato, type Partita } from './sim';
+import { FIUME, MX, MZ, ONDA_L, PONTI, type Campo, type Onda, type Corpo, type Evento, type Falco, type Lato, type Partita } from './sim';
 import type { Suoni } from './suono';
 
-const SCALA: Partial<Record<IdFigura, number>> = { scudiero: 1.12, arcieri: 1.0, golem: 1.14, fungacci: 0.9, cinghiale: 1.05, strega: 1.05, corvi: 1.1, bombardiere: 1.18, balestra: 1.05, fungaia: 1, bruna: 1.18, vesper: 1.12 };
-const ALTO: Partial<Record<IdFigura, number>> = { golem: 2.9, corvi: 3.0, fungacci: 1.5, fungaia: 2.6, balestra: 2.5, strega: 2.75, cinghiale: 1.9, bombardiere: 1.95, bruna: 2.55, vesper: 2.45, scudiero: 2.35 };
+const SCALA: Partial<Record<IdFigura, number>> = { scudiero: 1.12, arcieri: 1.0, golem: 1.14, fungacci: 0.9, cinghiale: 1.05, strega: 1.05, corvi: 1.1, bombardiere: 1.18, balestra: 1.05, fungaia: 1, bruna: 1.18, vesper: 1.12, medusa: 1, talpa: 1.2, castoro: 1.14, granchio: 0.95, spettro: 1.08 };
+const ALTO: Partial<Record<IdFigura, number>> = { golem: 2.9, corvi: 3.0, fungacci: 1.5, fungaia: 2.6, balestra: 2.5, strega: 2.75, cinghiale: 1.9, bombardiere: 1.95, bruna: 2.55, vesper: 2.45, scudiero: 2.35, medusa: 3.1, talpa: 1.85, castoro: 2.05, granchio: 1.6, spettro: 2.5, tamburo: 2.8 };
 /** quanto dura la caduta, in secondi */
-const durataMorte = (f: IdFigura) => ({ golem: 0.95, corvi: 0.7, strega: 0.75, fungacci: 0.5, cinghiale: 0.75, bruna: 1.1, vesper: 1.1, scudiero: 0.75, arcieri: 0.65 } as Partial<Record<IdFigura, number>>)[f] ?? 0.7;
+const durataMorte = (f: IdFigura) => ({ golem: 0.95, corvi: 0.7, strega: 0.75, fungacci: 0.5, cinghiale: 0.75, bruna: 1.1, vesper: 1.1, scudiero: 0.75, arcieri: 0.65, medusa: 0.8, granchio: 0.9, spettro: 0.8, talpa: 0.7 } as Partial<Record<IdFigura, number>>)[f] ?? 0.7;
 /** di che cosa è fatto, per scegliere i pezzi che saltano via */
-const LEGNO = new Set<IdFigura>(['coffa', 'zattera', 'polena', 'galeone', 'balestra']);
-const CARTONE = '#8fd8e2';
+const LEGNO = new Set<IdFigura>(['coffa', 'zattera', 'polena', 'galeone', 'balestra', 'tamburo']);
 const mischia = (a: number, b: number, k: number) => a + (b - a) * k;
 
 interface Attore {
@@ -45,11 +44,11 @@ class Barre {
 
 export class Vista {
   r: THREE.WebGLRenderer; scena = new THREE.Scene(); cam = new THREE.PerspectiveCamera(24, 1, 1, 220);
-  arena = new Arena(); fx = new Effetti(); private barre = new Barre();
+  arena = new Arena('isola'); private aria = ARIA.isola; fx = new Effetti(); private barre = new Barre();
   private attori = new Map<number, Attore>(); private morti: Attore[] = [];
   private sole = new THREE.DirectionalLight('#fff0cf', 2.7); private cielo = new THREE.HemisphereLight('#dcecff', '#94809c', 1.55);
   private frecce: THREE.InstancedMesh[] = []; private bombe: THREE.InstancedMesh;
-  private falchi = new Map<Falco, Modello>(); private martelli: { m: Modello; t: number; x: number; z: number; giu: boolean; lato: Lato }[] = [];
+  private falchi = new Map<Falco, Modello>(); private onde = new Map<Onda, Modello>(); private martelli: { m: Modello; t: number; x: number; z: number; giu: boolean; lato: Lato }[] = [];
   private meteore: { m: Modello; t: number; tra: number; x: number; z: number; id: IdCarta; r: number; lato: Lato }[] = [];
   private rovine: THREE.Object3D[] = [];
   private fant?: { id: IdCarta; m: Modello[]; x: number; z: number; t: number; vx: number; vz: number };
@@ -57,26 +56,33 @@ export class Vista {
   /** dove guarda la telecamera, quanto è vicina, e dove sta andando */
   fuoco = { x: 0, z: 15.5 }; ingr = 1; private vel = { x: 0, z: 0 }; private meta?: { x: number; z: number; g: number }; private tenuto = false; private incl = 0.95; private ppu = 20; largo = 17; private numeriCb?: (id: number, danno: number, lato: Lato, grosso: boolean) => void;
   private affondi: { m: Modello; c: Corpo; t: number; dura: number; s: number; ry: number; fatto: number }[] = [];
-  private base = new THREE.Vector3(); private guarda = new THREE.Vector3(); casa?: { id: IdEroe; m: Modello; s: number };
+  private base = new THREE.Vector3(); private guarda = new THREE.Vector3(); casa?: { id: IdFigura; m: Modello; s: number };
   margini = { su: 60, giu: 180 }; scosse = true; W = 1; H = 1;
   p?: Partita;
 
-  constructor(public tela: HTMLCanvasElement, private suoni: Suoni, private bassa = false) {
+  constructor(public tela: HTMLCanvasElement, private suoni: Suoni, bassa = false) {
     this.r = new THREE.WebGLRenderer({ canvas: tela, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.r.toneMapping = THREE.NoToneMapping;
     this.qualita(bassa);
-    this.scena.background = new THREE.Color(CARTONE); this.scena.fog = new THREE.Fog(CARTONE, 70, 130);
+    this.scena.background = new THREE.Color(this.aria.cielo); this.scena.fog = new THREE.Fog(this.aria.cielo, 70, 130);
     this.sole.position.set(-13, 29, 13); this.sole.castShadow = true; this.sole.shadow.mapSize.set(2048, 2048); this.sole.shadow.normalBias = 0.05; this.sole.shadow.bias = -0.0005;
     Object.assign(this.sole.shadow.camera, { left: -15, right: 15, top: 27, bottom: -27, near: 1, far: 80 });
     this.scena.add(this.sole, this.sole.target, this.cielo, this.arena.gruppo, this.fx.gruppo, this.barre.mesh);
     for (const l of [0, 1] as Lato[]) { const { g } = speciale('freccia', l); const { m } = materiale(), im = new THREE.InstancedMesh(g, m, 60); im.frustumCulled = false; this.frecce.push(im); this.scena.add(im); }
     this.bombe = new THREE.InstancedMesh(speciale('bomba', 0).g, materiale().m, 24); this.bombe.frustumCulled = false; this.scena.add(this.bombe);
   }
-  qualita(bassa: boolean) { this.bassa = bassa; this.r.shadowMap.enabled = !bassa; this.r.shadowMap.type = THREE.PCFShadowMap; this.fx.quanti = bassa ? 0.55 : 1; this.scena.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m)) m.needsUpdate = true; }); if (this.W > 1) this.misura(this.W, this.H); }
+  /** cambia arena: terreno, piante, mare e luce */
+  tema(c: Campo) {
+    if (this.arena.tema === c) return; this.arena.butta(); this.arena = new Arena(c); this.aria = ARIA[c]; this.scena.add(this.arena.gruppo); this.cielo.groundColor.set(this.aria.giu);
+  }
+  /** 0 tutto, 1 figure leggere e meno punti, 2 ombre più piccole, 3 senza ombre: scende da sola se il telefono fatica */
+  peso = 0;
+  alleggerisci() { if (this.peso >= 3) return false; this.peso++; if (this.peso === 3) this.qualita(true); else { this.fx.quanti = this.peso > 1 ? 0.6 : 0.8; if (this.peso === 2) { const s = this.sole.shadow; s.mapSize.set(1024, 1024); s.map?.dispose(); s.map = null; } this.misura(this.W, this.H); } return true; }
+  qualita(bassa: boolean) { this.peso = bassa ? 3 : Math.min(this.peso, 2); this.r.shadowMap.enabled = !bassa; this.r.shadowMap.type = THREE.PCFShadowMap; this.fx.quanti = bassa ? 0.55 : 1; this.scena.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m)) m.needsUpdate = true; }); if (this.W > 1) this.misura(this.W, this.H); }
 
   misura(W: number, H: number) {
     this.W = W; this.H = H;
-    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.bassa ? 1.25 : 2)); this.r.setSize(W, H, false);
+    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, [2, 1.6, 1.35, 1.25][this.peso])); this.r.setSize(W, H, false);
     this.inquadra();
   }
   /** quanto campo si vede: la larghezza comoda sul telefono, di più se lo schermo è largo */
@@ -84,7 +90,7 @@ export class Vista {
     const { W, H, cam } = this; cam.aspect = W / H; cam.clearViewOffset();
     if (this.casa) {
       const st = W / H; cam.fov = st < 0.8 ? 38 : 28; this.base.set(-4.4, 2.5, 38.2); this.guarda.set(-2.3, st < 0.8 ? 1.0 : 0.9, 24);
-      cam.updateProjectionMatrix(); cam.position.copy(this.base); cam.lookAt(this.guarda); this.scena.fog = new THREE.Fog(CARTONE, 40, 90); return;
+      cam.updateProjectionMatrix(); cam.position.copy(this.base); cam.lookAt(this.guarda); this.scena.fog = new THREE.Fog(this.aria.cielo, 40, 90); return;
     }
     const alt = H - this.margini.su - this.margini.giu; cam.fov = 24; cam.updateProjectionMatrix();
     this.ppu = Math.max(alt / 34, Math.min(W / this.largo, alt / 20)); this.fx.incl = Math.cos(this.incl);
@@ -131,21 +137,21 @@ export class Vista {
   suSchermo(x: number, y: number, z: number) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x + 1) * this.W / 2, y: (1 - v.y) * this.H / 2 }; }
 
   /** disegni delle carte: gli stessi personaggi, fotografati da vicino */
-  ritratti(lista: IdFigura[]): Record<string, string> {
+  ritratti(lista: IdFigura[], lato: Lato = 0, aperto = false): Record<string, string> {
     const out: Record<string, string> = {}, s = new THREE.Scene(), W = 300, H = 340, cam = new THREE.PerspectiveCamera(22, W / H, 0.1, 50), c = document.createElement('canvas'); c.width = W; c.height = H;
     const l = new THREE.DirectionalLight('#fff0cf', 2.8); l.position.set(-3, 5, 5); s.add(l, new THREE.HemisphereLight('#e4efff', '#8a739c', 1.7));
     const vp = this.r.getPixelRatio(), ombre = this.r.shadowMap.enabled; this.r.shadowMap.enabled = false; this.r.setPixelRatio(1); this.r.setSize(W, H, false); this.r.setClearColor(0, 0);
-    const Q: Partial<Record<IdFigura, [number, number, number, number]>> = { scudiero: [1.42, 4.5, 0.4, 0.04], arcieri: [1.48, 4.1, 0.5, 0.02], golem: [1.55, 7.2, 0.45, 0.12], fungacci: [0.82, 4.4, 0.4, 0.05], cinghiale: [0.95, 5.6, 0.75, 0.2], corvi: [0.8, 5.4, 0.55, 0.15], balestra: [1.25, 7.4, 0.6, 0.35], fungaia: [1.2, 7.8, 0.3, 0.15], meteora: [0, 5.2, 0.4, 0.2], gelo: [0, 5.2, 0.2, 0.2], strega: [1.72, 4.9, 0.35, -0.02], bruna: [1.62, 4.9, 0.35, 0.03], vesper: [1.72, 4.6, 0.4, 0.02], bombardiere: [1.12, 4.4, 0.3, 0.05] };
+    const Q: Partial<Record<IdFigura, [number, number, number, number]>> = { scudiero: [1.42, 4.5, 0.4, 0.04], arcieri: [1.48, 4.1, 0.5, 0.02], golem: [1.55, 7.2, 0.45, 0.12], fungacci: [0.82, 4.4, 0.4, 0.05], cinghiale: [0.95, 5.6, 0.75, 0.2], corvi: [0.8, 5.4, 0.55, 0.15], balestra: [1.25, 7.4, 0.6, 0.35], fungaia: [1.2, 7.8, 0.3, 0.15], meteora: [0, 5.2, 0.4, 0.2], gelo: [0, 5.2, 0.2, 0.2], strega: [1.72, 4.9, 0.35, -0.02], bruna: [1.62, 4.9, 0.35, 0.03], vesper: [1.72, 4.6, 0.4, 0.02], bombardiere: [1.12, 4.4, 0.3, 0.05], medusa: [1.5, 6.3, 0.25, 0.04], talpa: [0.98, 4.4, 0.4, 0.06], castoro: [1.25, 4.5, 0.4, 0.04], granchio: [0.82, 7.4, 0.4, 0.28], spettro: [1.62, 5.0, 0.4, 0.02], onda: [0.02, 6.4, 0.5, 0.18], tamburo: [1.35, 8.4, 0.4, 0.22], mozzo: [1.35, 4.2, 0.4, 0.03], capitano: [1.42, 4.3, 0.4, 0.03], polena: [2.0, 5.2, 0.35, 0.05], baule0: [0.85, 6.6, 0.5, 0.35], baule1: [0.85, 6.6, 0.5, 0.35], baule2: [0.85, 6.6, 0.5, 0.35] };
     for (const id of lista) {
-      const m = modello(id, 0, 1), [y, d, ry, pit] = Q[id] ?? [1.35, 5.1, 0.45, 0.05]; m.radice.rotation.y = ry; this.posaRitratto(id, m); s.add(m.radice);
+      const m = modello(id, lato, 1), [y, d, ry, pit] = Q[id] ?? [1.35, 5.1, 0.45, 0.05]; m.radice.rotation.y = ry; this.posaRitratto(id, m); if (aperto) m.ossa.testa!.rotation.x = -1.25; s.add(m.radice);
       cam.position.set(0, y + Math.sin(pit) * d, Math.cos(pit) * d); cam.lookAt(0, y, 0); this.r.render(s, cam);
-      const g = c.getContext('2d')!; g.clearRect(0, 0, W, H); g.drawImage(this.r.domElement, 0, 0); out[id] = c.toDataURL('image/webp', 0.9); m.butta();
+      const g = c.getContext('2d')!; g.clearRect(0, 0, W, H); g.drawImage(this.r.domElement, 0, 0); out[id + (lato ? '1' : '')] = c.toDataURL('image/webp', 0.9); m.butta();
     }
     this.r.shadowMap.enabled = ombre; this.r.setPixelRatio(vp);
     return out;
   }
   private posaRitratto(id: IdFigura, m: Modello) {
-    const [t, fase, va, colpo] = ({ arcieri: [0.4, 0, 0, -0.95], vesper: [0.4, 0, 0, -0.95], scudiero: [1.4, 0, 0, 0], strega: [2.1, 0, 0, 0], bruna: [1.0, 0, 0, 0], bombardiere: [0.2, 0, 0, -0.5], golem: [0.5, 0, 0, -0.9], fungacci: [1, 1.6, 1, 0], cinghiale: [1, 2.0, 1, 0], corvi: [0.62, 0, 0, 0] } as Record<string, number[]>)[id] ?? [0, 0, 0, 0];
+    const [t, fase, va, colpo] = ({ arcieri: [0.4, 0, 0, -0.95], vesper: [0.4, 0, 0, -0.95], scudiero: [1.4, 0, 0, 0], strega: [2.1, 0, 0, 0], bruna: [1.0, 0, 0, 0], bombardiere: [0.2, 0, 0, -0.5], golem: [0.5, 0, 0, -0.9], fungacci: [1, 1.6, 1, 0], cinghiale: [1, 2.0, 1, 0], corvi: [0.62, 0, 0, 0], granchio: [1, 0, 0, 0], spettro: [1, 0, 0, 0], castoro: [2.6, 0, 0, 0], tamburo: [0.2, 0, 0, 0] } as Record<string, number[]>)[id] ?? [0, 0, 0, 0];
     const R = posa(id, m, { t, fase, va, colpo, serie: 0 }); m.radice.position.y = id === 'corvi' ? 0 : R.y;
     const o = m.ossa; if (id === 'arcieri' || id === 'vesper') o.testa!.rotation.y -= 0.35; if (id === 'cinghiale') { m.radice.rotation.x = -0.12; o.testa!.rotation.y -= 0.35; }
   }
@@ -155,15 +161,29 @@ export class Vista {
   nuova(p: Partita) {
     for (const a of [...this.attori.values(), ...this.morti]) { a.m.butta(); a.guardia?.butta(); }
     this.attori.clear(); this.morti = []; this.rovine.forEach((o) => o.removeFromParent()); this.rovine = [];
-    for (const m of [...this.falchi.values(), ...this.martelli.map((x) => x.m), ...this.meteore.map((x) => x.m), ...this.affondi.map((x) => x.m)]) m.butta(); this.affondi = [];
-    this.falchi.clear(); this.martelli = []; this.meteore = []; this.cosmoT = this.cosmo = this.bn = this.ferma = this.lenta = this.zoom = 0; this.fx.trauma = 0;
+    this.tema(p.campo); for (const m of [...this.onde.values(), ...this.falchi.values(), ...this.martelli.map((x) => x.m), ...this.meteore.map((x) => x.m), ...this.affondi.map((x) => x.m)]) m.butta(); this.affondi = [];
+    this.onde.clear(); this.falchi.clear(); this.martelli = []; this.meteore = []; this.cosmoT = this.cosmo = this.bn = this.ferma = this.lenta = this.zoom = 0; this.fx.trauma = 0;
     this.anteprima(); this.p = p; this.festa = -1;
     for (const c of p.corpi) this.entra(c, true);
   }
-  mostraCasa(id?: IdEroe) {
-    this.casa?.m.butta(); this.casa = undefined;
-    if (id) { const m = modello(id, 0, 1); m.radice.position.set(-2.4, 0, 28.6); m.radice.scale.setScalar(1.15); m.radice.rotation.y = -0.02; this.scena.add(m.radice); this.casa = { id, m, s: 0 }; }
-    for (const a of this.attori.values()) if (a.c.genere === 'eroe') a.m.radice.visible = !id;
+  /** fondale della schermata principale: tramonto sul mare, sole basso coi raggi, nuvole tonde, isole lontane */
+  private fondale?: THREE.Mesh;
+  private tramonto() {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d')!, oriz = 560, sx = 455, sy = 335;
+    let q = g.createLinearGradient(0, 0, 0, oriz); for (const [k, v] of [[0, '#3d4fa8'], [0.35, '#b565b0'], [0.68, '#ff8f6e'], [1, '#ffd98a']] as [number, string][]) q.addColorStop(k, v); g.fillStyle = q; g.fillRect(0, 0, 1024, oriz);
+    for (let i = 0; i < 18; i++) { const a = i * 0.349 + 0.1, w = i % 2 ? 0.05 : 0.085; q = g.createRadialGradient(sx, sy, 50, sx, sy, 620); q.addColorStop(0, '#fff0b055'); q.addColorStop(1, '#fff0b000'); g.fillStyle = q; g.beginPath(); g.moveTo(sx, sy); g.arc(sx, sy, 640, a - w, a + w); g.fill(); }
+    q = g.createRadialGradient(sx, sy, 50, sx, sy, 230); q.addColorStop(0, '#fff3c0cc'); q.addColorStop(1, '#ffd98a00'); g.fillStyle = q; g.fillRect(0, 0, 1024, oriz); g.fillStyle = '#fff6d2'; g.beginPath(); g.arc(sx, sy, 58, 0, 7); g.fill();
+    const nube = (x: number, y: number, s: number, su: string, giu: string) => { const P = [[-1.5, 0, 0.55], [-0.75, -0.35, 0.8], [0.15, -0.6, 1], [1, -0.25, 0.75], [1.7, 0.05, 0.5]]; for (const [col, dy] of [[giu, 0.16], [su, 0]] as [string, number][]) { g.fillStyle = col; g.beginPath(); for (const [a, b, r] of P) { g.moveTo(x + a * s + r * s, y + (b + dy) * s); g.arc(x + a * s, y + (b + dy) * s, r * s, 0, 7); } g.rect(x - 1.5 * s, y + dy * s, 3.2 * s, 0.54 * s); g.fill(); } };
+    nube(270, 330, 36, '#ffd9c4', '#e98fa0'); nube(860, 265, 36, '#ffe2bd', '#f09a8c'); nube(590, 190, 32, '#ffc9c9', '#c8709e'); nube(545, 395, 26, '#ffe4b8', '#ffab80');
+    for (const [x, w, h, k] of [[170, 190, 92, '#b0618f'], [330, 120, 54, '#c9708f'], [900, 170, 76, '#b0618f']] as [number, number, number, string][]) { g.fillStyle = k; g.beginPath(); g.moveTo(x - w, oriz); g.bezierCurveTo(x - w * 0.5, oriz - h * 0.3, x - w * 0.35, oriz - h, x, oriz - h); g.bezierCurveTo(x + w * 0.3, oriz - h, x + w * 0.4, oriz - h * 0.2, x + w, oriz); g.fill(); }
+    q = g.createLinearGradient(0, oriz, 0, 768); q.addColorStop(0, '#ffc98a'); q.addColorStop(0.25, '#4fc0b8'); q.addColorStop(1, '#168fa6'); g.fillStyle = q; g.fillRect(0, oriz, 1024, 208);
+    g.fillStyle = '#fff3c0'; for (let i = 0; i < 9; i++) { const y = oriz + 5 + i * 9, w = (74 - i * 3) * (i % 2 ? 0.62 : 1); g.beginPath(); g.ellipse(sx + (i % 3 - 1) * 9, y, w, 2.6, 0, 0, 7); g.fill(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(56, 42), new THREE.MeshBasicMaterial({ map: t, fog: false })); m.position.set(3, 7.6, -4); m.rotation.y = -0.15; return m;
+  }
+  mostraCasa(id?: IdFigura) {
+    this.casa?.m.butta(); this.casa = undefined; if (id) this.scena.add((this.fondale ??= this.tramonto())); else this.fondale?.removeFromParent();
+    if (id) { const m = modello(id, 0, 1); m.radice.position.set(-2.4, 0, 28.6); m.radice.scale.setScalar(1.15); m.radice.rotation.y = id === 'capitano' ? -0.3 : -0.02; this.scena.add(m.radice); this.casa = { id, m, s: 0 }; }
+    for (const a of this.attori.values()) { if (a.c.genere === 'eroe') a.m.radice.visible = !id; if (a.guardia && a.c.figura === 'galeone') a.guardia.radice.visible = id !== 'capitano'; }
     this.inquadra();
   }
 
@@ -197,6 +217,14 @@ export class Vista {
       case 'crepa': { const x = PONTI[e.ponte].x; fx.scossa(0.15); fx.legni(x, 0.4, 0, 6, 3.4, true, 0.45); S.suona('crepa', x); break; }
       case 'crollo': this.tatto?.('ponte'); this.arena.crollo(e.ponte, fx); S.suona('crollo', PONTI[e.ponte].x); break;
       case 'riparato': S.suona('legno', PONTI[e.ponte].x); break;
+      case 'lavora': S.suona('legno', PONTI[e.ponte].x); break;
+      case 'rinforzo': { const P = PONTI[e.ponte]; for (const s of [-1, 1]) for (let i = 0; i < 7; i++) fx.metti({ x: P.x + s * P.l, y: 0.5, z: (i / 6 - 0.5) * FIUME * 2, vy: fx.tra(1.5, 3.5), g: 2, vita: fx.tra(0.5, 0.9), attesa: i * 0.05, da: 0.6, a: 0.1, col: '#ffffff', col2: '#ffc23c', tex: 'stella', luce: true, vr: 3 }); fx.metti({ x: P.x, y: 0.2, z: 0, vita: 0.6, da: 1, a: P.l * 3 + 2, col: '#ffe48a', tex: 'onda', terra: true, luce: true }); S.suona('pronta', P.x); break; }
+      case 'cura': { const m = this.attori.get(e.id); if (m) { fx.metti({ x: m.c.x, y: 0.09, z: m.c.z, vita: 0.7, da: 1.2, a: 6.6, col: '#b8ffd8', col2: '#4fe0b0', tex: 'onda', terra: true, luce: true, rot: fx.r() * 6 }); fx.metti({ x: m.c.x, y: 2, z: m.c.z, vita: 0.35, da: 1.4, a: 3.2, col: '#ffffff', col2: '#7dffc8', tex: 'stella', luce: true }); } for (const id of e.chi) { const b = this.attori.get(id); if (b) for (let i = 0; i < 5; i++) { const an = i * 1.26 + fx.r(); fx.metti({ x: b.c.x + Math.cos(an) * 0.5, y: fx.tra(0.2, 0.9), z: b.c.z + Math.sin(an) * 0.5, vy: fx.tra(1.6, 2.8), vita: fx.tra(0.45, 0.8), attesa: i * 0.05, da: 0.42, a: 0.12, col: '#eafff2', col2: '#4fe0a0', tex: i % 2 ? 'stella' : 'bolla', luce: true }); } } S.suona('cura', m?.c.x); break; }
+      case 'scava': { const a = this.attori.get(e.id); if (a && a.atterrato) { fx.pietre(a.c.x, 0.3, a.c.z, 7, ['#8b7a60', '#b39a74', '#6a4a38'], 4, 0.22); fx.polvere(a.c.x, a.c.z, 6, 0.8); S.suona('scavo', a.c.x); } break; }
+      case 'emerge': { const a = this.attori.get(e.id); if (a) { a.nato = 0; a.atterrato = false; fx.pietre(a.c.x, 0.2, a.c.z, 12, ['#8b7a60', '#b39a74', '#6a4a38'], 6, 0.3); fx.polvere(a.c.x, a.c.z, 9, 1); fx.metti({ x: a.c.x, y: 0.05, z: a.c.z, vita: 2.4, da: 1.2, a: 2.4, col: '#4a3328', tex: 'crepa', terra: true, rot: fx.r() * 6 }); fx.scossa(0.14); S.suona('terra', a.c.x); } break; }
+      case 'svelato': { const a = this.attori.get(e.id); if (a) { for (let i = 0; i < 9; i++) { const an = i * 0.7; fx.metti({ x: a.c.x + Math.cos(an) * 0.7, y: fx.tra(0.3, 1.8), z: a.c.z + Math.sin(an) * 0.7, vx: Math.cos(an) * 1.6, vy: 1, vz: Math.sin(an) * 1.6, vita: 0.5, da: 0.9, a: 1.6, col: '#dffff4', col2: '#4fbfae', tex: 'fumo', alfa: 0.6, rot: an }); } fx.metti({ x: a.c.x, y: 1.3, z: a.c.z, vita: 0.28, da: 1, a: 3.4, col: '#ffffff', col2: '#8dffe0', tex: 'stella', luce: true }); S.suona('spettro', a.c.x); } break; }
+      case 'onda': S.suona('onda', e.x); fx.scossa(0.2); break;
+      case 'marea': if (e.fase === 'avviso') { for (let i = -6; i <= 6; i++) fx.spruzzo(i * 1.9, 0, 3, 3); } else if (e.fase === 'alta') { fx.scossa(0.35); S.suona('onda'); for (const i of [0, 2]) for (let j = -2; j <= 2; j++) fx.spruzzo(PONTI[i].x + j * 0.4, j * 0.4, 5, 5); } else S.suona('getto'); break;
       case 'suprema': this.suprema(e); break;
       case 'martello': this.martellata(e.x, e.z, e.r); this.tatto?.('suprema'); break;
       case 'falco': this.tatto?.('suprema'); S.suona('falco'); fx.scossa(0.5); this.bn = 0.16; break;
@@ -245,6 +273,10 @@ export class Vista {
       case 'golem': if (e.r) { fx.scoppio(e.x, e.z, e.r * 0.9, 1); fx.pietre(e.x, 1, e.z, 16, ['#8b8fa3', '#6c6f88', '#6fae4a'], 6, 0.5); fx.scossa(0.4); S.suona('scoppio', e.x); } else { fx.colpo(e.x, 1, e.z, '#ffd9a0', 1.8); fx.pietre(e.x, 0.6, e.z, 5, ['#b3a294', '#d8cbb8'], 4, 0.24); fx.polvere(e.x, e.z, 6, 0.8); fx.scossa(0.2); S.suona('masso', e.x); } break;
       case 'bruna': if (e.r < 2) { fx.colpo(e.x, 0.8, e.z, '#ffb13d', 1.6); fx.metti({ x: e.x, y: 0.05, z: e.z, vita: 0.4, da: 0.6, a: 3, col: '#fff2d0', tex: 'onda', terra: true, rot: fx.r() * 6 }); fx.polvere(e.x, e.z, 5, 0.7); fx.scossa(0.12); S.suona('martello', e.x); } break;
       case 'cinghiale': fx.colpo(e.x, 0.9, e.z, '#ffd9a0', 1.4); fx.polvere(e.x, e.z, 5, 0.6); fx.scossa(0.1); S.suona('masso', e.x); break;
+      case 'talpa': fx.colpo(e.x, 0.8, e.z, '#ffe2b0', 1.1); fx.pietre(e.x, 0.5, e.z, 4, ['#b39a74', '#8b7a60'], 3.6, 0.18); S.suona('scavo', e.x); break;
+      case 'castoro': fx.colpo(e.x, 0.9, e.z, '#ffd9a0', 1.3); fx.legni(e.x, 0.8, e.z, 2, 3, false, 0.3); S.suona('martello', e.x); break;
+      case 'granchio': fx.colpo(e.x, 0.9, e.z, '#ffb98a', 1.4); fx.scintille(e.x, 0.9, e.z, 4, '#ffffff', '#ffb98a', 5, 0.35); fx.polvere(e.x, e.z, 3, 0.5); fx.scossa(0.06); S.suona('chela', e.x); break;
+      case 'spettro': fx.colpo(e.x, 1.1, e.z, '#8dffe0', 1.3); S.suona('spada', e.x); break;
       case 'vesper': fx.colpo(e.x, 1, e.z, '#6fe3ff', 1); S.suona('punta', e.x); break;
       case 'scudiero': fx.colpo(e.x, 1.1, e.z, '#dfe9ff', 1.1); S.suona('spada', e.x); break;
       default: fx.colpo(e.x, 0.9, e.z, q.chiaro, 0.7); S.suona('punta', e.x);
@@ -254,7 +286,7 @@ export class Vista {
   private lanciaMagia(e: Extract<Evento, { t: 'magia' }>) {
     this.fx.metti({ x: e.x, y: 0.08, z: e.z, vita: e.tra + 0.1, da: e.r * 2.3, a: e.r * 2.1, col: SQUADRA[e.lato].chiaro, tex: 'mira', terra: true, vr: 1.5, sale: 0.12 });
     const m = modello(e.carta, e.lato); m.radice.visible = false; this.scena.add(m.radice);
-    this.meteore.push({ m, t: 0, tra: e.tra, x: e.x, z: e.z, id: e.carta, r: e.r, lato: e.lato }); this.suoni.suona(e.carta === 'gelo' ? 'brina' : 'fischio', e.x);
+    this.meteore.push({ m, t: 0, tra: e.tra, x: e.x, z: e.z, id: e.carta, r: e.r, lato: e.lato }); this.suoni.suona(e.carta === 'gelo' ? 'brina' : e.carta === 'onda' ? 'getto' : 'fischio', e.x);
   }
 
   private suprema(e: Extract<Evento, { t: 'suprema' }>) {
@@ -293,6 +325,14 @@ export class Vista {
         const k = stringi(t / 0.55); R.scale.setScalar(S * (k < 1 ? 1 + esci(k) * 0.45 + Math.sin(a.muore * 60) * 0.05 : 0.001)); if (k >= 1 && !R.userData.b) { R.userData.b = 1; fx.spore(R.position.x, 0.8, R.position.z, 10, SQUADRA[a.c.lato].chiaro); } break; }
       case 'cinghiale': { // slitta sul fianco sollevando terra
         spinta(7); R.rotateOnWorldAxis(new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), esci(t * 1.6) * 1.45); R.position.y = Math.sin(stringi(t * 2) * Math.PI) * 0.5; if (t < 0.6 && fx.r() < dt * 30) fx.polvere(R.position.x, R.position.z, 1, 0.55); break; }
+      case 'medusa': { // si sgonfia e sale come una bolla
+        const k = esci(t); R.position.y = y0 + k * 1.6; R.scale.set(S * (1 + k * 0.35) * (1 - via) + 0.001, S * (1 - k * 0.55) * (1 - via) + 0.001, S * (1 + k * 0.35) * (1 - via) + 0.001); if (fx.r() < dt * 24) fx.metti({ x: R.position.x + fx.tra(-0.6, 0.6), y: R.position.y + fx.tra(0.6, 1.8), z: R.position.z + fx.tra(-0.4, 0.4), vy: 1.6, vita: 0.7, da: 0.4, a: 0.7, col: '#eafcff', col2: SQUADRA[a.c.lato].chiaro, tex: 'bolla', alfa: 0.9 }); break; }
+      case 'spettro': { // torna fumo
+        const k = dolce(t); R.position.y = y0 + k * 1.3; R.rotation.y = a.yaw + k * 5; R.scale.set(S * (1 - k * 0.7) * (1 - via) + 0.001, S * (1 + k * 0.7) * (1 - via) + 0.001, S * (1 - k * 0.7) * (1 - via) + 0.001); m.u.tinta.value.set('#8dffe0'); m.u.lampo.value = 0.3 + k * 0.7; if (fx.r() < dt * 30) fx.metti({ x: R.position.x + fx.tra(-0.5, 0.5), y: R.position.y + fx.tra(0.1, 1.6), z: R.position.z, vy: 1.4, vita: 0.6, da: 0.7, a: 1.3, col: '#dffff4', col2: '#4fbfae', tex: 'fumo', alfa: 0.55, rot: fx.r() * 6 }); break; }
+      case 'granchio': { // si ribalta a pancia in su e scalcia
+        const k = esci(stringi(t * 2.2)); R.position.y = Math.sin(stringi(t * 2.2) * Math.PI) * 1.1 + k * 0.95 * S; spinta(2.5); R.rotateOnWorldAxis(new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), k * Math.PI); for (const [i, n] of (['gambaS', 'gambaD', 'gambaS2', 'gambaD2'] as Osso[]).entries()) o[n]?.rotation.set(0, 0, Math.sin(a.muore * 26 + i * 1.6) * 0.4); break; }
+      case 'talpa': { // gira su sé stessa e si tappa la buca
+        const k = entra(t); R.position.y = y0 - k * 2.1 * S; R.rotation.y = a.yaw + k * 9; if (t < 0.8 && fx.r() < dt * 26) { fx.pietre(R.position.x, 0.2, R.position.z, 1, ['#8b7a60', '#b39a74'], 3, 0.2); fx.polvere(R.position.x, R.position.z, 1, 0.6); } break; }
       case 'bruna': case 'vesper': { // un ginocchio a terra, poi diventa luce
         const k = dolce(t * 2.6); ginocchia(k); spinta(1.2); if (o.busto) o.busto.rotation.x += 0.03 * k; const s = entra(stringi((t - 0.5) / 0.5)); m.u.lampo.value = s; R.position.y += s * 0.9; R.scale.set(S * (1 - s * 0.75), S * (1 + s * 0.5) * (1 - via) + 0.001, S * (1 - s * 0.75)); if (t > 0.4) fx.metti({ x: R.position.x + fx.tra(-0.5, 0.5), y: fx.tra(0.2, 2), z: R.position.z + fx.tra(-0.5, 0.5), vy: fx.tra(2, 5), vita: 0.6, da: 0.45, a: 0.08, col: '#ffffff', col2: f === 'bruna' ? '#ffc23c' : '#6fe3ff', tex: 'stella', luce: true }); break; }
       case 'scudiero': case 'arcieri': { // cede sulle ginocchia e poi va giù lungo
@@ -310,7 +350,7 @@ export class Vista {
       if (a.guardia) { const h = a.guardia; h.radice.removeFromParent(); const v = new THREE.Vector3(GUARDIA[c.figura]!.x * (c.lato ? 1 : -1), GUARDIA[c.figura]!.y, 0); h.radice.position.set(c.x + v.x, v.y, c.z); this.scena.add(h.radice); const s = GUARDIA[c.figura]!.s; this.morti.push({ ...a, m: h, guardia: undefined, s, muore: 0.0001, vx: (c.x > 0 ? -1 : 1) * 3, vz: 0 }); a.guardia = undefined; }
       this.affondi.push({ m: a.m, c, t: 0, dura: g ? 2.6 : c.figura === 'coffa' ? 1.15 : 1.6, s: a.m.radice.scale.x, ry: a.m.radice.rotation.y, fatto: 0 }); return;
     }
-    if (c.genere === 'edificio') { if (c.figura === 'balestra') fx.legni(c.x, 1, c.z, 14, 5); else { fx.pietre(c.x, 1, c.z, 9, ['#ffe7c2', '#6d4b3c', q.base], 5, 0.36); fx.spore(c.x, 1.2, c.z, 14, '#ffd98a'); } fx.polvere(c.x, c.z, 10, 1.1); fx.scossa(0.2); this.suoni.suona('crepa', c.x); a.m.butta(); return; }
+    if (c.genere === 'edificio') { if (c.figura === 'balestra' || c.figura === 'tamburo') fx.legni(c.x, 1, c.z, 14, 5); else { fx.pietre(c.x, 1, c.z, 9, ['#ffe7c2', '#6d4b3c', q.base], 5, 0.36); fx.spore(c.x, 1.2, c.z, 14, '#ffd98a'); } fx.polvere(c.x, c.z, 10, 1.1); fx.scossa(0.2); this.suoni.suona('crepa', c.x); a.m.butta(); return; }
     if (c.genere === 'eroe') { fx.scossa(0.4); this.ferma = 0.08; fx.metti({ x: c.x, y: 1.2, z: c.z, vita: 0.5, da: 1, a: 6, col: '#ffffff', col2: '#ffc23c', tex: 'stella', luce: true }); for (let i = 0; i < 14; i++) fx.metti({ x: c.x, y: 1, z: c.z, vx: fx.tra(-3, 3), vy: fx.tra(2, 7), vz: fx.tra(-3, 3), g: 5, vita: fx.tra(0.8, 1.6), da: 0.5, a: 0.1, col: '#ffe48a', col2: '#ff9a2e', tex: 'stella', luce: true }); this.suoni.suona('eroeMorto', c.x); }
     else this.suoni.suona('via', c.x);
     if (c.figura === 'golem') fx.pietre(c.x, 1.4, c.z, 6, ['#8b8fa3', '#6c6f88', '#6fae4a'], 4.5, 0.5);
@@ -336,7 +376,9 @@ export class Vista {
     });
     const R = carta.magia?.raggio ?? 0, c = !ok ? '#ff5a5a' : attende ? '#d08aff' : '#ffffff', batte = 1 + Math.sin(F.t * 7) * 0.04;
     this.istante({ x, y: 0.09, z, da: (R ? R * 2.2 : 1.6 + n * 0.25) * batte, col: c, tex: 'mira', rot: F.t });
-    if (R && !attende) this.istante({ x, y: 0.085, z, da: R * 1.5 * batte, col: carta.id === 'gelo' ? '#8fe9ff' : '#ff9a3a', tex: 'rune', rot: -F.t * 1.4, alfa: 0.8 });
+    if (R && !attende) this.istante({ x, y: 0.085, z, da: R * 1.5 * batte, col: carta.id === 'gelo' ? '#8fe9ff' : carta.id === 'onda' ? '#5fd8f0' : '#ff9a3a', tex: 'rune', rot: -F.t * 1.4, alfa: 0.8 });
+    if (carta.magia?.corre && !attende) for (let i = 1; i < 4; i++) this.istante({ x, y: 0.085, z: z - (i / 3) * carta.magia.corre + Math.sin(F.t * 6 - i) * 0.12, da: R * 2 * (1 - i * 0.12), col: '#bff2fb', tex: 'onda', rot: Math.PI, alfa: 0.75 - i * 0.14 });
+    const portata = carta.ritmo ?? carta.corpo?.cura?.raggio; if (portata && !attende) this.istante({ x, y: 0.08, z, da: portata * 2.2, col: carta.ritmo ? '#ffb13d' : '#7dffc8', tex: 'mira', rot: -F.t * 0.3, alfa: 0.7 });
     // per chi tira da lontano si vede fin dove arriva
     if (carta.corpo && carta.corpo.gittata > 3 && !attende) this.istante({ x, y: 0.08, z, da: (carta.corpo.gittata + carta.corpo.raggio + 0.5) * 2.25, col: '#ffffff', tex: 'mira', rot: -F.t * 0.2, alfa: 0.45 });
   }
@@ -368,7 +410,7 @@ export class Vista {
       if (a.muore >= durataMorte(a.c.figura)) { const R = a.m.radice; if (!['golem', 'strega'].includes(a.c.figura)) this.fx.anima(R.position.x, 1.1, R.position.z, SQUADRA[a.c.lato].chiaro, a.c.c.massa > 5 ? 1.7 : 1); a.m.butta(); }
     }
     this.morti = this.morti.filter((a) => a.muore < durataMorte(a.c.figura));
-    if (p) this.proiettili(p, k);
+    if (p) { this.proiettili(p, k); this.atmosfera(dt); this.dettaglio(p); }
     this.speciali(dv, k);
     if (this.casa) { const c = this.casa; c.s += dt; this.riposa(c.m); const R = posa(c.id, c.m, { t: c.s, fase: 0, va: 0, colpo: 0, serie: 0 }); c.m.radice.position.y = R.y; }
     this.guida(); this.telecamera(dt); this.affonda(dv);
@@ -380,8 +422,8 @@ export class Vista {
     // il cielo cambia durante le supreme
     this.cosmoT = Math.max(0, this.cosmoT - dv); this.cosmo += ((this.cosmoT > 0 ? 1 : 0) - this.cosmo) * Math.min(1, dt * (this.cosmoT > 0 ? 2.6 : 5)); if (this.cosmo < 0.01 && !this.cosmoT) this.cosmo = 0;
     this.arena.cosmo.uniforms.k.value = this.cosmo;
-    const f = this.cosmo; this.sole.intensity = 2.7 - f * 1.5; this.cielo.intensity = 1.55 - f * 0.25; this.sole.color.set('#fff0cf').lerp(new THREE.Color('#b9a0ff'), f); this.cielo.color.set('#dcecff').lerp(new THREE.Color('#9a7bff'), f);
-    (this.scena.background as THREE.Color).set(CARTONE).lerp(new THREE.Color('#160a34'), f); this.scena.fog!.color.copy(this.scena.background as THREE.Color);
+    const f = this.cosmo, A = this.aria; this.sole.intensity = A.fs - f * A.fs * 0.55; this.cielo.intensity = A.fc - f * 0.2; this.sole.color.set(A.sole).lerp(new THREE.Color('#b9a0ff'), f); this.cielo.color.set(A.su).lerp(new THREE.Color('#9a7bff'), f);
+    (this.scena.background as THREE.Color).set(A.cielo).lerp(new THREE.Color('#160a34'), f); this.scena.fog!.color.copy(this.scena.background as THREE.Color);
     this.bn = Math.max(0, this.bn - dt); const filtro = this.bn > 0 ? 'grayscale(1) contrast(1.55) brightness(1.12)' : ''; if (this.tela.style.filter !== filtro) this.tela.style.filter = filtro;
 
     // camera: scossa e avvicinamento
@@ -393,6 +435,21 @@ export class Vista {
     this.r.render(this.scena, this.cam);
   }
 
+  /** l'aria dell'arena: fiocchi, lucciole, spruzzi. Pochi, e solo dove si guarda */
+  private atmosfera(dt: number) {
+    const fx = this.fx, c = this.arena.tema; if (this.casa || c === 'isola') return; const l = this.limiti(), x = this.fuoco.x + fx.tra(-1, 1) * (l.hx + 1), z = this.fuoco.z + fx.tra(-1, 1) * (l.hz + 2);
+    if (c === 'neve' && fx.r() < dt * 15) fx.metti({ x, y: 6, z, vx: fx.tra(-0.6, 0.3), vy: -1.7, vz: fx.tra(-0.2, 0.3), vita: 3.4, da: fx.tra(0.14, 0.3), a: 0.16, col: '#ffffff', tex: 'fiocco', alfa: 0.85, vr: fx.tra(-1, 1), rot: fx.r() * 6 });
+    if (c === 'notte' && fx.r() < dt * 5) fx.metti({ x, y: fx.tra(0.4, 1.8), z, vx: fx.tra(-0.5, 0.5), vy: fx.tra(-0.1, 0.35), vz: fx.tra(-0.5, 0.5), vita: fx.tra(1.6, 2.8), da: 0.1, a: 0.42, col: '#fff6b0', col2: '#b8ff7a', tex: 'alone', luce: true });
+    if (c === 'marea' && fx.r() < dt * (this.arena.livello > 0.3 || this.p?.marea.detto ? 20 : 4)) fx.metti({ x, y: -0.1 + this.arena.livello * 0.4, z: fx.tra(-1.4, 1.4), vy: fx.tra(0.5, 1.4), vita: 0.9, da: 0.15, a: 0.36, col: '#f2fffb', tex: 'bolla', alfa: 0.85 });
+  }
+  /** figure leggere quando sono piccole o quando sono tante: una conversione per fotogramma, così non c'è scatto */
+  private dettaglio(p: Partita) {
+    const fitte = this.peso > 0 || this.scala * this.r.getPixelRatio() < 30 || p.corpi.length > 26; let una = true;
+    for (const a of this.attori.values()) {
+      const g = a.m.radice.userData, M = a.m.mesh, piena = (g.piena ??= M.geometry) as THREE.BufferGeometry, torre = a.c.genere === 'torre', vuole = fitte && (!torre || this.peso > 0 || this.scala * this.r.getPixelRatio() < 30);
+      if (!vuole) { M.geometry = piena; continue; } if (M.geometry !== piena) continue; if (!haLeggera(piena)) { if (!una) continue; una = false; } M.geometry = leggera(piena);
+    }
+  }
   private riposa(m: Modello) { for (const k in m.ossa) { const b = m.ossa[k as Osso]!; b.rotation.set(0, 0, 0); b.position.copy(m.riposo[k as Osso]!); } }
 
   /** le pose non scattano mai: ogni osso raggiunge la sua, così capelli e mantelli restano un attimo indietro */
@@ -412,6 +469,16 @@ export class Vista {
     const y0 = Math.atan2(c.dx, c.dz); let dy = y0 - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (c.c.velocita || c.genere === 'torre' || f === 'balestra') a.yaw += dy * Math.min(1, d * 12);
     if (c.genere === 'torre') { this.torre(a, d, colpo); return; }
     const cam = c.muove && !gelato && c.stordito <= 0 && c.nasce <= 0; if (cam) a.fase += (d * c.c.velocita * (PASSI[f] ?? 5)) / a.s;
+    // sottoterra: resta solo la scia di terra smossa; invisibile: solo qualche ricciolo di nebbia, se è nemico
+    if (a.atterrato && (c.nascosto === 2 || (c.nascosto === 1 && c.lato === 1))) {
+      R.visible = false; a.passo = 0; if (!this.inVista(x, z, 2) || this.casa) return;
+      if (c.nascosto === 2) { const acqua = Math.abs(z) < FIUME; if (fx.r() < d * 22) { if (acqua) fx.metti({ x: x + fx.tra(-0.4, 0.4), y: 0, z: z + fx.tra(-0.4, 0.4), vy: 1.2, vita: 0.6, da: 0.16, a: 0.4, col: '#eafcff', tex: 'bolla' }); else { fx.pietre(x + fx.tra(-0.4, 0.4), 0.05, z + fx.tra(-0.3, 0.3), 1, ['#8b7a60', '#b39a74', '#6a4a38'], 2.2, 0.2); fx.polvere(x + fx.tra(-0.3, 0.3), z + fx.tra(-0.3, 0.3), 1, 0.45); } } if (!acqua && fx.r() < d * 7) fx.metti({ x: x + fx.tra(-0.15, 0.15), y: 0.045, z, vita: 1.8, da: 1.1, a: 0.9, col: '#6a4a38', tex: 'crepa', terra: true, alfa: 0.75, rot: fx.r() * 6 }); this.istante({ x, y: 0.07, z, da: 1.3 + Math.sin(a.t * 12) * 0.12, col: SQUADRA[c.lato].chiaro, tex: 'mira', rot: a.t * 2, alfa: 0.7 }); }
+      else if (fx.r() < d * 5) fx.metti({ x: x + fx.tra(-0.4, 0.4), y: fx.tra(0.2, 0.9), z, vy: 0.5, vita: 0.9, da: 0.5, a: 1.1, col: '#dffff4', col2: '#9fd8d0', tex: 'fumo', alfa: 0.28, rot: fx.r() * 6 });
+      return;
+    }
+    if (c.nascosto === 1) { m.u.tinta.value.set('#8dffe0'); m.u.lampo.value = 0.5 + Math.sin(a.t * 4) * 0.12; }
+    if (c.lavora > 0) { const q = (a.t * 1.7) % 1; colpo = curvaColpo(q * 0.75, 0.42, 0.3); if (a.passo < 0 && colpo >= 0) { fx.legni(x, 0.4, z - Math.sign(z) * 0.9, 2, 3, true, 0.3); fx.scintille(x, 0.5, z - Math.sign(z) * 0.9, 3, '#ffffff', '#ffc23c', 4, 0.35); this.suoni.suona('martello', x); } }
+    if (c.ritmo > 0 && cam && fx.r() < d * 7) fx.metti({ x: x + fx.tra(-0.35, 0.35), y: fx.tra(0.2, 1.2), z, vx: -c.dx * 2.5, vz: -c.dz * 2.5, vita: 0.3, da: 0.9, a: 0.2, col: '#ffe2a0', col2: '#ff8a2e', tex: 'scia', lungo: true, luce: true });
     R.visible = !(this.casa && c.genere === 'eroe') && this.inVista(x, z, 5); if (!R.visible) { a.passo = colpo; if (a.nato > 1.2) a.atterrato = true; return; }
 
     // supreme: la stessa arma, il gesto più grande che ha
@@ -432,10 +499,14 @@ export class Vista {
       const X = x + Math.sin(a.yaw) * 0.9, Z = z + Math.cos(a.yaw) * 0.9, verso = Math.atan2(c.dx, -c.dz);
       if (f === 'scudiero') fx.fendente(X, 1.35, Z, (a.serie % 2 ? 0.9 : -0.5) - verso, 2.7, SQUADRA[c.lato].chiaro);
       if (f === 'bruna' && a.suprema <= 0) fx.fendente(X, 1.6, Z, 0.5 - verso, 3.4, '#ffcf5a');
+      if (f === 'spettro') fx.fendente(X, 1.5, Z, 0.4 - verso, 3.1, '#8dffe0');
+      if (f === 'granchio') fx.fendente(X, 1, Z, (a.serie % 2 ? 0.8 : -0.4) - verso, 2.3, '#ffc9a0');
       if (f === 'corvi') fx.fendente(X, 1.8, Z, -verso, 1.7, '#dcd6ff');
     }
     a.passo = colpo;
     if (f === 'strega' && colpo < -0.3) fx.metti({ x: x + Math.sin(a.yaw - 0.6) * 0.5, y: 2.6 + y, z: z + Math.cos(a.yaw - 0.6) * 0.5, vy: 1, vita: 0.2, da: -colpo * 0.9, a: 0.2, col: '#ffe28a', col2: '#ff5a1f', tex: 'fiamma', rot: fx.tra(-0.5, 0.5), luce: true });
+    if (f === 'tamburo' && !this.casa) { const b = Math.floor(a.t * 3.8); if (b !== a.orma) { a.orma = b; this.suoni.suona('tamburo', x); fx.metti({ x, y: 1.55, z, vita: 0.22, da: 0.8, a: 2, col: '#fff0c8', tex: 'onda', terra: true, rot: fx.r() * 6 }); if (b % 2 === 0) fx.metti({ x, y: 0.08, z, vita: 0.7, da: 1.5, a: CARTE.tamburo.ritmo! * 2.1, col: SQUADRA[c.lato].chiaro, tex: 'onda', terra: true, alfa: 0.55, rot: fx.r() * 6 }); } }
+    if ((f === 'spettro' || f === 'granchio') && cam && Math.abs(z) < FIUME && fx.r() < d * 14) fx.spruzzo(x, z, 1, 2.4); if (f === 'granchio') y -= dolce(stringi((FIUME + 0.35 - Math.abs(z)) / 0.7)) * 0.85;
     if (f === 'cinghiale') {
       if (cam && fx.r() < d * 9) fx.polvere(x - c.dx * 0.7, z - c.dz * 0.7, 1, 0.42);
       if (Math.abs(z) < FIUME + 0.5) { const t = stringi((z + FIUME + 0.5) / (2 * FIUME + 1)); y += Math.sin(t * Math.PI) * 1.7; rx += (t - 0.5) * 0.9 * -Math.sign(c.dz || 1); }
@@ -463,7 +534,7 @@ export class Vista {
     }
     if (c.stordito > 0 && a.suprema <= 0) { if (o.testa) o.testa.rotation.z += Math.sin(a.t * 7) * 0.2; if (fx.r() < dt * 7) { const an = this.t * 5; fx.metti({ x: x + Math.cos(an) * 0.6, y: (ALTO[f] ?? 2.1) + 0.1, z: z + Math.sin(an) * 0.6, vita: 0.4, da: 0.5, a: 0.2, col: '#fff6c0', col2: '#ffc23c', tex: 'stella', luce: true, vr: 4 }); } }
     if (d > 0) this.ammorbida(a, m, 1 - Math.exp(-d * (colpo > 0 || colpo < -0.95 ? 60 : 20)));
-    sy *= 1 - a.schiaccia * 0.1; const s = a.s * sc, sl = s / Math.sqrt(sy), ponte = !vola && Math.abs(z) < FIUME ? 0.06 : 0;
+    sy *= 1 - a.schiaccia * 0.1; const s = a.s * sc, sl = s / Math.sqrt(sy), ponte = !vola && Math.abs(z) < FIUME ? 0.06 + this.arena.livello * (Math.abs(x) < 2.2 ? 0.42 : 0) : 0;
     R.position.set(x + a.sx - Math.sin(a.yaw) * dietro, y * a.s + ponte, z + a.sz - Math.cos(a.yaw) * dietro); R.rotation.set(rx, a.yaw + ry, a.curva, 'YXZ'); this.inclina(a, 1.3); R.scale.set(sl, s * sy, sl);
     if (c.genere === 'eroe') this.istante({ x, y: 0.07, z, da: 2.2, col: c.lato ? '#ff8a5c' : '#ffd75a', tex: 'rune', rot: this.t * 0.7, alfa: 0.95 });
     else this.istante({ x, y: 0.065, z, da: c.c.raggio * 3.4 * Math.min(1, a.nato * 4), col: SQUADRA[c.lato].base, tex: 'bruciato', alfa: 0.6 });
@@ -476,6 +547,9 @@ export class Vista {
     switch (c.figura) {
       case 'golem': if (fx.r() < 0.55) { const an = fx.r() * 6.283; fx.pietre(x + Math.cos(an) * 0.9, 0.1, z + Math.sin(an) * 0.9, 1, ['#8b7a60', '#b39a74', '#6c6f88'], 3.4, 0.24); fx.polvere(x + Math.cos(an), z + Math.sin(an), 1, 0.6); } if (a.nato < 0.05) { this.suoni.suona('terra', x); fx.metti({ x, y: 0.05, z, vita: 2.2, da: 1.5, a: 3.6, col: '#4a3328', tex: 'crepa', terra: true, rot: fx.r() * 6 }); } fx.trauma = Math.max(fx.trauma, 0.22); break;
       case 'cinghiale': if (fx.r() < 0.6) fx.polvere(px, pz, 1, 0.6); break;
+      case 'talpa': if (fx.r() < 0.5) { fx.pietre(x, 0.1, z, 1, ['#8b7a60', '#b39a74', '#6a4a38'], 4, 0.22); fx.polvere(x, z, 1, 0.5); } if (a.nato < 0.05) this.suoni.suona('scavo', x); break;
+      case 'medusa': for (let i = 0; i < 2; i++) { const an = t * 8 + i * Math.PI; fx.metti({ x: x + Math.cos(an) * 0.9, y: 0.3 + t * 2.2, z: z + Math.sin(an) * 0.9, vy: 1, vita: 0.5, da: 0.3, a: 0.55, col: '#eafcff', col2: '#7fe0f2', tex: 'bolla' }); } if (a.nato < 0.05) this.suoni.suona('cura', x); break;
+      case 'spettro': { const an = t * 10; fx.metti({ x: x + Math.cos(an) * 1.2 * (1 - t * 0.6), y: fx.tra(0.1, 1.6), z: z + Math.sin(an) * 1.2 * (1 - t * 0.6), vy: 0.8, vita: 0.5, da: 0.8, a: 1.4, col: '#dffff4', col2: '#4fbfae', tex: 'fumo', alfa: 0.5, rot: an }); if (a.nato < 0.05) this.suoni.suona('spettro', x); break; }
       case 'strega': for (let i = 0; i < 2; i++) { const an = t * 11 + i * Math.PI, r = 1.15 * (1 - t * 0.6); fx.metti({ x: x + Math.cos(an) * r, y: 0.3 + t * 2, z: z + Math.sin(an) * r, vy: 1.2, vita: 0.35, da: 0.85, a: 0.12, col: '#ffe28a', col2: '#b03cff', tex: 'fiamma', rot: fx.tra(-0.5, 0.5), luce: true }); } if (a.nato < 0.05) this.suoni.suona('magia', x); break;
       case 'corvi': if (fx.r() < 0.35) fx.piume(px, Y, pz, 1, '#5d5890', 1.4); if (a.nato < 0.05) this.suoni.suona('ali', x); break;
       case 'vesper': if (fx.r() < 0.7) { const an = t * 9 + fx.r(); fx.metti({ x: x + Math.cos(an) * 1.1, y: Y + fx.tra(0.2, 2), z: z + Math.sin(an) * 1.1, vy: -0.8, frena: 1, vita: 0.6, da: 0.5, a: 0.15, col: '#ffffff', col2: '#6fe3ff', tex: 'piuma', rot: fx.r() * 6, vr: 4, luce: true }); } break;
@@ -487,7 +561,7 @@ export class Vista {
   /** quando tocca terra */
   private atterra(a: Attore, x: number, z: number) {
     const fx = this.fx, c = a.c, q = SQUADRA[c.lato], S = this.suoni, onda = (d: number, col = '#fff6e0') => fx.metti({ x, y: 0.05, z, vita: 0.42, da: d * 0.35, a: d, col, tex: 'onda', terra: true, rot: fx.r() * 6 });
-    const peso = c.figura === 'golem' || c.figura === 'bruna' ? 2 : c.figura === 'balestra' || c.figura === 'bombardiere' || c.figura === 'cinghiale' || c.figura === 'scudiero' ? 1 : 0;
+    const peso = c.figura === 'golem' || c.figura === 'bruna' ? 2 : c.figura === 'balestra' || c.figura === 'bombardiere' || c.figura === 'cinghiale' || c.figura === 'scudiero' || c.figura === 'granchio' || c.figura === 'tamburo' ? 1 : 0;
     if (!c.lato && c.genere !== 'torre') this.tatto?.(peso === 2 ? 'pesante' : peso ? 'medio' : 'leggero');
     // chi sta vicino sobbalza
     if (peso) for (const b of this.attori.values()) { if (b === a || b.c.genere === 'torre' || b.c.c.vola) continue; const dx = b.c.x - x, dz = b.c.z - z, d = Math.hypot(dx, dz) || 1, R = 1.6 + peso * 0.9; if (d < R) { const k = ((1 - d / R) * (3 + peso * 2)) / Math.sqrt(b.c.c.massa || 4); b.vx += (dx / d) * k; b.vz += (dz / d) * k; b.schiaccia = Math.min(1, b.schiaccia + 0.5 * (1 - d / R)); } }
@@ -496,6 +570,12 @@ export class Vista {
       case 'arcieri': fx.polvere(x, z, 4, 0.45); S.suona('posa', x); break;
       case 'golem': fx.pietre(x, 0.4, z, 12, ['#8b8fa3', '#6c6f88', '#6fae4a', '#b39a74'], 5, 0.36); fx.polvere(x, z, 12, 1.3); onda(5); fx.scossa(0.32); S.suona('tonfo', x); break;
       case 'fungacci': fx.spore(x, 0.8, z, 4, q.chiaro); S.suona('posa', x); break;
+      case 'granchio': fx.polvere(x, z, 10, 0.9); fx.pietre(x, 0.3, z, 5, ['#d9b77a', '#b39a74'], 4, 0.2); onda(4.2, '#ffe0c0'); fx.scossa(0.2); S.suona('chela', x); S.suona('tonfo', x); break;
+      case 'castoro': fx.polvere(x, z, 6, 0.6); fx.legni(x, 0.4, z, 4, 3, false, 0.34); onda(2.6); S.suona('legno', x); break;
+      case 'talpa': fx.pietre(x, 0.2, z, 8, ['#8b7a60', '#b39a74', '#6a4a38'], 4.5, 0.24); fx.polvere(x, z, 7, 0.7); fx.metti({ x, y: 0.05, z, vita: 2, da: 1, a: 2, col: '#4a3328', tex: 'crepa', terra: true, rot: fx.r() * 6 }); S.suona('posa', x); break;
+      case 'medusa': for (let i = 0; i < 9; i++) { const an = i * 0.7; fx.metti({ x, y: 1.9, z, vx: Math.cos(an) * 2.4, vy: fx.tra(-0.3, 1.2), vz: Math.sin(an) * 2.4, vita: 0.7, da: 0.25, a: 0.5, col: '#eafcff', col2: q.chiaro, tex: 'bolla' }); } onda(3, '#b8ffd8'); break;
+      case 'spettro': onda(2.8, '#8dffe0'); fx.metti({ x, y: 1.2, z, vita: 0.3, da: 0.8, a: 2.8, col: '#ffffff', col2: '#8dffe0', tex: 'stella', luce: true }); break;
+      case 'tamburo': fx.legni(x, 0.3, z, 6, 3.4, false, 0.4); fx.polvere(x, z, 9, 1); onda(4.4, '#ffe2a0'); fx.scossa(0.22); S.suona('tonfo', x); S.suona('tamburo', x); break;
       case 'fungaia': fx.spore(x, 1.3, z, 16, '#ffd98a'); fx.polvere(x, z, 8, 0.8); S.suona('fungo', x); break;
       case 'cinghiale': fx.polvere(x + Math.sin(a.yaw) * 0.8, z + Math.cos(a.yaw) * 0.8, 10, 0.9); fx.pietre(x + Math.sin(a.yaw) * 0.8, 0.2, z + Math.cos(a.yaw) * 0.8, 4, ['#8b7a60', '#b39a74'], 3.5, 0.18); fx.scossa(0.12); S.suona('masso', x); break;
       case 'strega': fx.metti({ x, y: 1.2, z, vita: 0.25, da: 1.2, a: 4, col: '#ffffff', col2: '#ff9a2e', tex: 'stella', luce: true }); fx.metti({ x, y: 0.07, z, vita: 1.1, da: 1.6, a: 3.2, col: '#ff9a3a', col2: '#b03cff', tex: 'rune', terra: true, luce: true, vr: 2 }); fx.fuoco(x, 0.2, z, 0.7, 9); S.suona('vampa', x); break;
@@ -576,6 +656,7 @@ export class Vista {
       if (q.id === 'meteora') {
         const v = stringi((t - 0.25) / 0.75); R.visible = t > 0.25; const h = 1 - v; R.position.set(q.x + h * 7, h * 21 + 0.4, q.z - h * 5); R.rotation.set(q.t * 7, q.t * 5, 0); R.scale.setScalar(1.5);
         if (R.visible) for (let i = 0; i < 3; i++) { fx.metti({ x: R.position.x + fx.tra(-0.6, 0.6), y: R.position.y + fx.tra(-0.4, 0.8), z: R.position.z, vx: 3, vy: 7, vz: -2, vita: fx.tra(0.25, 0.5), da: 2.3, a: 0.3, col: '#ffe28a', col2: '#ff3a1a', tex: 'fiamma', rot: -0.35 + fx.tra(-0.3, 0.3), luce: true }); if (!i) fx.metti({ x: R.position.x, y: R.position.y + 0.6, z: R.position.z, vy: 2, vita: 0.7, da: 1.2, a: 2.6, col: '#6b4a55', col2: '#b0a0a8', tex: 'fumo', alfa: 0.5, rot: fx.r() * 6 }); }
+      } else if (q.id === 'onda') { R.visible = false; if (fx.r() < 0.8) { const l = fx.tra(-1, 1) * ONDA_L; fx.spruzzo(q.x + l, q.z, 1, 3.4); fx.metti({ x: q.x + l, y: 0.06, z: q.z, vita: 0.5, da: 0.8, a: 1.9, col: '#7fe0f2', tex: 'bruciato', terra: true, alfa: 0.6 }); }
       } else { R.visible = true; R.position.set(q.x, 4.5 - entra(t) * 3.5, q.z); R.rotation.y = q.t * 6; R.scale.setScalar(esci(t * 2) * 1.2 + 0.01); fx.metti({ x: q.x + fx.tra(-1, 1) * q.r, y: 3, z: q.z + fx.tra(-1, 1) * q.r, vy: -4, vita: 0.5, da: 0.5, a: 0.2, col: '#ffffff', col2: '#8fdcff', tex: 'fiocco', luce: true, vr: 3 }); }
       if (q.t >= q.tra) q.m.butta();
     }
@@ -594,6 +675,13 @@ export class Vista {
     this.martelli = this.martelli.filter((h) => { if (h.t > 2.3) { h.m.butta(); return false; } return true; });
 
     if (!p) return;
+    // l'onda: si gonfia, corre e si rompe in schiuma
+    for (const w of p.onde) {
+      let m = this.onde.get(w); if (!m) { m = modello('onda', w.lato); m.radice.userData.n = 0; m.mesh.castShadow = false; this.scena.add(m.radice); this.onde.set(w, m); }
+      const R = m.radice, z = mischia(w.pz, w.z, k), n = (R.userData.n += dt) as number, su = molla(stringi(n / 0.35)), via = dolce(stringi(w.resta / 1.6)); R.position.set(w.x, 0.95 * su * via - 0.1, z); R.rotation.set(Math.sin(n * 9) * 0.05, w.dz < 0 ? Math.PI : 0, 0); R.scale.set(ONDA_L * (0.7 + 0.3 * su), 0.05 + 1.35 * su * via, 1.25); R.visible = true; if (w.lato) { m.u.tinta.value.set('#ff8a7a'); m.u.lampo.value = 0.22; }
+      for (let i = 0; i < 2; i++) { const l = fx.tra(-1, 1) * ONDA_L; fx.spruzzo(w.x + l, z + w.dz * 0.7, 1, 3.6); fx.metti({ x: w.x + l, y: 0.055, z: z - w.dz * 0.5, vita: 1.3, da: 1.3, a: 2, col: '#bff2fb', col2: '#4fb8dc', tex: 'bruciato', terra: true, alfa: 0.42, rot: fx.r() * 6 }); } fx.trauma = Math.max(fx.trauma, 0.16);
+    }
+    for (const [w, m] of this.onde) if (!p.onde.includes(w)) { const q = m.radice.position; for (let i = -3; i <= 3; i++) fx.spruzzo(q.x + i * 0.8, q.z, 4, 4.5); this.suoni.suona('tuffo', q.x); m.butta(); this.onde.delete(w); }
     for (const f of p.falchi) {
       let m = this.falchi.get(f); if (!m) { m = monta(speciale('falco', f.lato)); this.scena.add(m.radice); this.falchi.set(f, m); m.u.tinta.value.set('#c07aff'); }
       const x = mischia(f.px, f.x, k), z = mischia(f.pz, f.z, k), R = m.radice, b = Math.sin(this.t * 13); R.position.set(x, 1.9 + b * 0.15, z); R.rotation.set(0, Math.atan2(f.dx, f.dz), 0); R.scale.setScalar(1.25);

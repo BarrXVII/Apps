@@ -146,4 +146,21 @@ export const CREATURE: Record<string, Costruttore> = {
     for (let i = 0; i < 9; i++) { const a = (i / 8) * 1.9 - 0.95, h = 1 - 0.3 * a * a; f.p('anca', sfera(0.15 + 0.05 * Math.sin(i * 2.3), 10), '#ffffff', { x: a, y: (0.55 + 0.72) * h - 0.72, z: 0.6 - 0.16 * a * a + 0.05 * Math.sin(i * 3), sz: 1.1 }, 0.55).p('anca', sfera(0.1 + 0.03 * Math.sin(i * 1.7), 9), '#e8fbff', { x: a + 0.08, y: (0.85 + 0.72) * h - 0.76, z: 0.34 - 0.16 * a * a }, 0.5).p('anca', sfera(0.12, 9), '#f4fdff', { x: a, y: -0.68, z: 0.74 - 0.16 * a * a, sy: 0.6 }, 0.5); }
     for (let i = 0; i < 5; i++) { const a = -0.8 + i * 0.4; f.p('anca', tubo([0.1, 0.3, 0.5, 0.7].map((v) => { const p = c1.getPoint(v), h = 1 - 0.3 * a * a; return [a + 0.05 * Math.sin(v * 9), (p.y + 0.74) * h - 0.72, p.z - 0.02 - 0.16 * a * a + 0.1 * Math.sin(a * 5)]; }), 0.022, 12, 5), '#bff2fb', { netto: true }, 0.5); }
   },
+  ...Object.fromEntries([['#a5683a', '#c3ccde', '#8792ad'], ['#5d6a8c', '#dfe6f4', '#9aa6c4'], ['#7a2f6a', '#ffc23c', '#d98a16']].map(([c, m, m2], n) => ['baule' + n, ((f) => baule(f, c, m, m2, n)) as Costruttore])),
 };
+/** forziere: cassa a doghe cerchiata, coperchio bombato che si apre e, dentro, monete e gemme */
+function baule(f: Parameters<Costruttore>[0], c: string, m: string, m2: string, n: number) {
+  f.osso('anca', 0, 0, 0).osso('testa', 0, 0.82, -0.52, 'anca'); const mat = n === 2 ? 'oro' : 'metallo', G = pelle;
+  for (let i = 0; i < 4; i++) f.p('anca', box(1.72, 0.2, 1.06, 0.05), c, { y: 0.14 + i * 0.2, mat: 'legno' });
+  f.p('anca', box(1.56, 0.05, 0.9, 0.02), '#2a1626', { y: 0.84 });
+  for (const x of [-0.68, 0.68]) f.p('anca', box(0.2, 0.86, 1.16, 0.05), m, { x, y: 0.43, mat }); f.p('anca', box(1.82, 0.14, 1.16, 0.05), m2, { y: 0.07, mat }).p('anca', box(1.8, 0.12, 1.14, 0.04), m, { y: 0.79, mat });
+  for (const s of [-1, 1]) for (const y of [0.24, 0.6]) f.p('anca', sfera(0.06, 9), m2, { x: s * 0.68, y, z: 0.59, mat }).p('anca', sfera(0.06, 9), m2, { x: s * 0.87, y, z: 0.3, mat });
+  // tesoro
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.62 * Math.sqrt(i / 26); f.p('anca', cil(0.13, 0.13, 0.04, 12), i % 3 ? '#ffc23c' : '#ffe07a', { x: Math.cos(a) * r, y: 0.94 + (0.62 - r) * 0.34, z: Math.sin(a) * r * 0.55, rx: Math.sin(i * 3) * 0.6, rz: Math.cos(i * 5) * 0.6, mat: 'oro' }, 0.25); }
+  for (const [x, z, k, r] of [[-0.35, 0.16, '#7ff0c0', 0.3], [0.3, 0.2, '#ff8ad0', -0.4], [0.02, 0.05, '#8fd8ff', 0]] as [number, number, string, number][]) f.p('anca', lama([[-0.08, 0], [0.08, 0], [0.12, 0.12], [0, 0.28], [-0.12, 0.12]], 0.1, 0.02), k, { x, y: 0.95, z, rz: r }, 0.5);
+  // coperchio bombato
+  const volta = (r: number, w: number) => G(22, 2, (u, v) => { const a = Math.PI * (1 - u); return [(v - 0.5) * w, 0.84 + Math.sin(a) * r * 0.86, Math.cos(a) * r]; });
+  f.p('testa', doppia(volta(0.54, 1.7), 0.06), c, { mat: 'legno' }); for (const x of [-0.68, 0.68]) f.p('testa', doppia(volta(0.585, 0.2), 0.05), m, { x, mat });
+  for (const s of [-1, 1]) f.p('testa', giro([[0, 0.04], [0.5, 0.04], [0.5, -0.03], [0, -0.03]], 20), c, { x: s * 0.82, y: 0.84, rz: 1.571, sz: 1, mat: 'legno' });
+  f.p('testa', box(1.8, 0.11, 1.14, 0.04), m2, { y: 0.89, mat }).p('testa', box(0.34, 0.4, 0.12, 0.06), m, { y: 0.84, z: 0.58, mat }).p('testa', sfera(0.07, 10), '#2a1626', { y: 0.87, z: 0.64, sz: 0.5 }).p('testa', box(0.05, 0.13, 0.05, 0.015), '#2a1626', { y: 0.79, z: 0.64 });
+}

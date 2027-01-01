@@ -1,6 +1,7 @@
 // Suoni e musica fatti in codice: niente file da scaricare.
 export type Nome = 'freccia' | 'fuoco' | 'lancio' | 'fulmine' | 'crepa' | 'crollo' | 'legno' | 'falco' | 'botto' | 'gelo' | 'vampa' | 'scoppio' | 'masso' | 'martello' | 'punta' | 'spada' | 'brina' | 'fischio' | 'carica' | 'suprema' | 'torre' | 'eroeMorto' | 'via' | 'passo' | 'tonfo' | 'posa'
   | 'cannone' | 'getto' | 'tuffo' | 'scricchiolio' | 'fendente' | 'scudo' | 'terra' | 'ali' | 'magia' | 'fungo' | 'schiocco'
+  | 'cura' | 'scavo' | 'onda' | 'tamburo' | 'spettro' | 'chela' | 'baule'
   | 'tocco' | 'carta' | 'no' | 'monete' | 'livello' | 'vittoria' | 'sconfitta' | 'corno' | 'conta' | 'pronta';
 
 export class Suoni {
@@ -74,6 +75,13 @@ export class Suoni {
       case 'passo': T(85, 40, 0.16, 0.3); break;
       case 'tonfo': T(120, 36, 0.32, 0.65); N(700, 140, 0.24, 0.3, 0.6, 'lowpass'); break;
       case 'posa': T(240, 90, 0.11, 0.24); N(1100, 380, 0.09, 0.14); break;
+      case 'cura': note([784, 988, 1319], 0.06, 0.06, 'sine', 0.35); break;
+      case 'scavo': for (let i = 0; i < 4; i++) N(520 - i * 50, 180, 0.1, 0.22, 0.9, 'lowpass', i * 0.07); T(90, 60, 0.25, 0.2); break;
+      case 'onda': N(260, 1500, 0.9, 0.4, 0.6); N(3200, 900, 1.1, 0.16, 0.8, 'bandpass', 0.15); T(75, 48, 0.9, 0.35); break;
+      case 'tamburo': T(125, 62, 0.22, 0.26); N(500, 160, 0.08, 0.1, 0.7, 'lowpass'); break;
+      case 'spettro': T(620, 330, 0.5, 0.09); T(655, 350, 0.55, 0.07); N(1200, 3400, 0.4, 0.09, 3); break;
+      case 'chela': N(2600, 1200, 0.05, 0.25, 3); T(300, 120, 0.14, 0.28, 'triangle'); break;
+      case 'baule': N(300, 900, 0.35, 0.2, 2); T(140, 260, 0.4, 0.16, 'triangle'); note([523, 659, 784, 1047, 1319, 1568], 0.07, 0.1, 'triangle', 0.5); break;
       case 'tocco': T(520, 700, 0.06, 0.12, 'triangle'); break;
       case 'carta': N(3200, 1300, 0.08, 0.12, 1); T(440, 660, 0.07, 0.08, 'triangle'); break;
       case 'no': T(190, 140, 0.14, 0.14, 'square'); break;
