@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ELENCO, MAZZO_INIZIALE, type IdCarta } from '../src/carte';
+import { CARTE, ELENCO, MAZZO_INIZIALE, type IdCarta } from '../src/carte';
 import { MAREA, PASSO, Partita, type Campo, type Evento } from '../src/sim';
 import { Avversario, TESTE } from '../src/ia';
 
@@ -25,7 +25,7 @@ describe('carte nuove', () => {
   });
   it('il granchio dimezza i colpi da lontano, non quelli da vicino', () => {
     const danni = (chi: IdCarta) => { const p = nuova(); p.schiera(1, 'granchio', 9, 20); p.schiera(0, chi, 9, chi === 'arcieri' ? 17 : 18.5); const e = corri(p, 4).find((e) => e.t === 'colpito' && e.da === chi); return e?.t === 'colpito' ? e.danno : 0; };
-    expect(danni('arcieri')).toBe(22); expect(danni('scudiero')).toBe(78);
+    const pieno = (c: IdCarta) => CARTE[c].corpo!.danno; expect(Math.abs(danni('arcieri') - pieno('arcieri') / 2)).toBeLessThanOrEqual(0.5); expect(danni('scudiero')).toBe(pieno('scudiero'));
   });
   it('l’onda spinge indietro i nemici e non sposta le navi', () => {
     const p = nuova(); p.schiera(1, 'scudiero', 0, 3); corri(p, 1.2); const s = di(p, 'scudiero')[0], z = s.z; p.mani[0].mano[0] = 'onda'; p.mani[0].energia = 10; expect(p.gioca(0, 'onda', 0, z + 1.5)).toBe(true); corri(p, 1.6); expect(s.z).toBeLessThan(z - 1); expect(s.hp).toBeLessThan(s.hpMax);

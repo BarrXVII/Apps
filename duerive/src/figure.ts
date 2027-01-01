@@ -114,6 +114,12 @@ export class Fig {
     if (t.specchio) this.p(osso.endsWith('S') ? ((osso.slice(0, -1) + 'D') as Osso) : osso, g0, colore, { ...t, specchio: false, mir: true }, luce);
     return this;
   }
+  /** come p(), ma ogni vertice ha il suo colore: guance, lentiggini, barba corta */
+  tinta(osso: Osso, g: THREE.BufferGeometry, colore: (x: number, y: number, z: number, c: THREE.Color) => void, mat: Mat) {
+    const da = this.pos.length / 3, c = new THREE.Color(); this.p(osso, g, '#ffffff', { mat });
+    for (let i = da; i < this.pos.length / 3; i++) { colore(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2], c); this.col[i * 3] = c.r; this.col[i * 3 + 1] = c.g; this.col[i * 3 + 2] = c.b; }
+    return this;
+  }
   /** dove due pezzi si toccano c'è ombra: ogni vertice guarda quanto è vicino ai pezzi attorno */
   private ombre() {
     const v = new THREE.Vector3();
@@ -350,7 +356,9 @@ export function speciale(id: 'martello' | 'falco' | 'freccia' | 'bomba' | 'relit
 }
 
 const pronte = new Map<string, { g: THREE.BufferGeometry; f: Fig }>();
-export function figura(id: IdFigura, lato: Lato, grana = 1.45) {
+/** gli eroi si guardano da vicino: niente versione sgrossata */
+const FINI: IdFigura[] = ['bruna', 'vesper'];
+export function figura(id: IdFigura, lato: Lato, grana = FINI.includes(id) ? 1 : 1.45) {
   const k = id + lato + grana;
   let r = pronte.get(k);
   if (!r) { const f = new Fig(id, granaVera(grana)); FIGURE[id](f, SQUADRA[lato]); r = { g: grana > 1 ? snellisci(f.geometria(), id) : f.geometria(), f }; pronte.set(k, r); }
