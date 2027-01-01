@@ -84,7 +84,7 @@ export function fiocchi(n: number) {
   const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...legami(), k: { value: 0 } } as unknown as Record<string, T.IUniform>, vertexShader: `attribute vec4 seme; varying float vA; uniform float uTempo, uVento, k; ${VENTO}
     void main() { float t = uTempo, f = seme.w * 90.0; vec3 S = vec3(24.0, 13.0, 24.0), p = seme.xyz * S; p.y -= t * (1.1 + seme.w * 0.9); p.xz += VD * t * (0.8 + seme.x) * uVento + vec2(sin(t * 1.1 + f), cos(t * 0.9 + f)) * 0.45; p = mod(p - cameraPosition + S * 0.5, S) - S * 0.5; float d = length(p); vec4 w = viewMatrix * vec4(p + cameraPosition, 1.0); w.xy += position.xy * (0.016 + seme.y * 0.022) * step(seme.w, k); vA = smoothstep(0.7, 1.8, d) * (1.0 - smoothstep(9.0, 12.0, d)) * 0.85; gl_Position = projectionMatrix * w; }`, fragmentShader: 'varying float vA; uniform vec3 uBasso; void main() { gl_FragColor = vec4(clamp(uBasso * 1.5 + 0.12, 0.0, 1.1), vA); }' })); m.frustumCulled = false; m.visible = false; return m;
 }
-export interface Uno { x: number; y: number; z: number; m: T.Matrix4; su: boolean }
+export interface Uno { x: number; y: number; z: number; m: T.Matrix4; su: boolean; /** disegnato a parte: ha il taglio dell'ascia */ solo?: boolean }
 export interface Livello { geo: T.BufferGeometry; mat: T.Material; fino: number; ombra: boolean; max: number }
 /** Tante copie della stessa cosa: disegna solo quelle davanti a chi guarda, con meno facce man mano che si allontanano. */
 export class Folla {
@@ -94,7 +94,7 @@ export class Folla {
   vicino = 1; private k = 1; private om: boolean[] | null = null;
   sconto(k: number, ombre: boolean) { this.k = k; this.om ??= this.mesh.map((m) => m.castShadow); this.mesh.forEach((m, i) => { m.castShadow = ombre && this.om![i]; }); }
   riempi(cx: number, cz: number, fx: number, fz: number, cos: number, ombra: number) {
-    const n = this.liv.map(() => 0), L = this.liv, sk = 1 / (this.k * this.k); for (const u of this.tutti) { if (!u.su) continue; const dx = u.x - cx, dz = u.z - cz, d2 = (dx * dx + dz * dz) * sk; if (d2 > L[L.length - 1].fino ** 2) continue; const d = Math.sqrt(d2); if (d * this.k > ombra && dx * fx + dz * fz < cos * d * this.k - 7) continue; let i = 0; while (i < L.length && (d > L[i].fino * (i < L.length - 1 ? this.vicino : 1) || n[i] >= this.mesh[i].instanceMatrix.count)) i++; if (i < L.length) u.m.toArray(this.mesh[i].instanceMatrix.array, n[i]++ * 16); }
+    const n = this.liv.map(() => 0), L = this.liv, sk = 1 / (this.k * this.k); for (const u of this.tutti) { if (!u.su || u.solo) continue; const dx = u.x - cx, dz = u.z - cz, d2 = (dx * dx + dz * dz) * sk; if (d2 > L[L.length - 1].fino ** 2) continue; const d = Math.sqrt(d2); if (d * this.k > ombra && dx * fx + dz * fz < cos * d * this.k - 7) continue; let i = 0; while (i < L.length && (d > L[i].fino * (i < L.length - 1 ? this.vicino : 1) || n[i] >= this.mesh[i].instanceMatrix.count)) i++; if (i < L.length) u.m.toArray(this.mesh[i].instanceMatrix.array, n[i]++ * 16); }
     this.mesh.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; const a = m.instanceMatrix; a.clearUpdateRanges(); if (n[i]) { a.addUpdateRange(0, n[i] * 16); a.needsUpdate = true; } });
   }
 }
