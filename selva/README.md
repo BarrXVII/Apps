@@ -31,6 +31,7 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è
 - `src/caduta.ts`: come cade un albero. `src/caccia.ts`: carne, cottura, trappole.
 - `src/suoni.ts`: tutti i suoni, sintetizzati.
 - `scripts/modelli.mjs`: riduce i modelli scaricati in low poly e scrive `public/m/`.
+- I modelli si muovono sul posto: è il gioco a spostarli. Se un file nuovo fa avanzare la radice (come cervo e orso) ci pensa `sulPosto` in `src/modelli.ts`; `vp` e `vc` in `src/creature.ts` accordano le zampe alla velocità. Lo controlla `tests/corsa.test.ts`.
 - `?prova` nell'indirizzo mette a disposizione gli strumenti di collaudo nella console.
 
 ## Crediti

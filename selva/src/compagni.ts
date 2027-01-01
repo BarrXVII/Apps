@@ -49,7 +49,7 @@ export class Compagni {
   private cammina(c: Creatura, dt: number, x: number, z: number, v: number, corre = false) { c.muovi(this.G, x, z, v, dt); c.anima(corre ? 'corsa' : 'passo', corre ? c.S.vc * (v / c.S.corsa) : c.S.vp * (v / c.S.passo)); }
   private fermo(c: Creatura, k = 1) { c.vx *= 0.82; c.vz *= 0.82; c.anima('fermo', k); }
   /** Segue una persona; se resta troppo indietro la raggiunge. */
-  private segue(c: Creatura, dt: number, p: { x: number; y: number; z: number; v: number }, vicino: number) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d > 65 && p.x < SOTTO && !acqua(p.x, p.z)) { const q = this.G.branco.accanto(p.x, p.z); c.x = q.x; c.z = q.z; c.y = this.G.suolo(q.x, q.z, p.y + 1); return; } if (d < vicino || p.x > SOTTO) { this.fermo(c); return; } const co = d > 8 || p.v > 4.5; this.cammina(c, dt, p.x, p.z, co ? c.S.corsa * Math.min(1, 0.5 + d * 0.05) : c.S.passo * (1 + d * 0.15), co); }
+  private segue(c: Creatura, dt: number, p: { x: number; y: number; z: number; v: number; g: number }, vicino: number) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d > 65 && p.x < SOTTO && !acqua(p.x, p.z)) { const q = this.G.branco.accanto(p.x, p.z, p.g); c.x = q.x; c.z = q.z; c.y = this.G.suolo(q.x, q.z, p.y + 1); return; } if (d < vicino || p.x > SOTTO) { this.fermo(c); return; } const co = d > 8 || p.v > 4.5; this.cammina(c, dt, p.x, p.z, co ? c.S.corsa * Math.min(1, 0.5 + d * 0.05) : c.S.passo * (1 + d * 0.15), co); }
   /** Il cervo: in groppa va dove va chi lo cavalca. */
   muoveCervo(c: Creatura, dt: number) { const G = this.G; if (G.conti.montaSta) { this.fermo(c); return; } this.segue(c, dt, this.padrone(G.conti.montaDi ?? 1), 4.5); }
   // ── il lavoro ──

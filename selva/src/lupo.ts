@@ -31,7 +31,8 @@ export class Branco {
   }
   private nasce(x: number, z: number) { const c = new Creatura('fido', this.G.s.sc, x, z); this.G.creature.push(c); return c; }
   /** Un punto asciutto e libero alle spalle di chi segue. */
-  accanto(x: number, z: number) { const G = this.G; for (let i = 0; i < 14; i++) { const g = G.io.g + (i - 7) * 0.4, p = { x: x + Math.sin(g) * (2.6 + (i % 3)), z: z + Math.cos(g) * (2.6 + (i % 3)) }; if (x < SOTTO && (acqua(p.x, p.z) || quota(p.x, p.z) < 0.8)) continue; if (x > SOTTO && Math.abs(quota(p.x, p.z) - quota(x, z)) > 1) continue; const q = { ...p }; G.urta(q, G.suolo(p.x, p.z, 99), 1, 0.4); if (Math.hypot(q.x - p.x, q.z - p.z) < 0.05) return p; } return { x, z }; }
+  /** Un posto libero lì vicino, prima di tutto alle spalle: nessuno deve comparire davanti agli occhi. */
+  accanto(x: number, z: number, da = this.G.io.g) { const G = this.G; for (let i = 0; i < 15; i++) { const g = da + (i % 2 ? -1 : 1) * ((i + 1) >> 1) * 0.4, p = { x: x + Math.sin(g) * (2.6 + (i % 3)), z: z + Math.cos(g) * (2.6 + (i % 3)) }; if (x < SOTTO && (acqua(p.x, p.z) || quota(p.x, p.z) < 0.8)) continue; if (x > SOTTO && Math.abs(quota(p.x, p.z) - quota(x, z)) > 1) continue; const q = { ...p }; G.urta(q, G.suolo(p.x, p.z, 99), 1, 0.4); if (Math.hypot(q.x - p.x, q.z - p.z) < 0.05) return p; } return { x, z }; }
   /** Chi sta seguendo in questo momento. */
   get capo() { const G = this.G, a = G.altro; return a && G.conti.lupoDi === 1 ? { ...a.io, morto: a.morto } : { ...G.io, morto: G.morto_ }; }
 }
