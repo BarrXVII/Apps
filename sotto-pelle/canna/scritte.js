@@ -4,14 +4,14 @@ import {parole} from '../testi.js';
 import {BAR} from './scene.js';
 const C={w:['#fff8ea','#4a2f5c'],v:['#4dffa0','#0a6b3a'],a:['#ffa032','#94380a'],l:['#c79bff','#4f1f9a'],r:['#ff5348','#7c0d12']};
 export const L=[
- {a:.08,f:3.3,y:215,via:'vola',r:[[['w','COSA TI FA',110,'gira',.08]],[['w','UNA',96,'sale',.375],['v','CANNA?',170,'sbatte',.5]]]},
- {a:4.1,f:4.98,y:215,via:'risucchio',r:[[['w','IL',100,'cade',4.1],['v','THC',230,'gira',4.125]]]},{a:5,f:5.95,y:215,via:'esplode',r:[[['w','È UNA',92,'cade',5]],[['l','CHIAVE FALSA.',140,'trema',5.125]]]},
+ {a:.08,f:3.3,y:215,via:'vola',r:[[['w','COSA TI FA',110,'gira',.08]],[['w','UNA',96,'sale',.375],['v','C*NNA?',170,'sbatte',.5]]]},
+ {a:4.1,f:4.98,y:215,via:'risucchio',r:[[['w','IL',100,'cade',4.1],['v','T*C',230,'gira',4.125]]]},{a:5,f:5.95,y:215,via:'esplode',r:[[['w','È UNA',92,'cade',5]],[['l','CHIAVE FALSA.',140,'trema',5.125]]]},
  {a:6.1,f:7.85,y:1200,via:'risucchio',r:[[['w','APRE LE',92,'lato',6.1],['a','PORTE',150,'sbatte',6.5]],[['w','DEL TUO',92,'lato',6.75],['l','CERVELLO.',134,'sbatte',7]]]},
  {a:8.1,f:9.88,y:1230,via:'vola',r:[[['w','IL TEMPO',116,'cade',8.1]],[['a','RALLENTA.',160,'sale',8.75]]]},
  {a:10.1,f:11.88,y:1230,via:'crolla',al:'s',r:[[['w','I',92,'sale',10.1],['l','RICORDI',150,'gira',10.15]],[['w','NON SI',96,'lato',10.5],['a','SALVANO.',140,'scoppia',10.75]]]},
  {a:12.1,f:13.88,y:1260,via:'esplode',r:[[['w','E TI VIENE',96,'sale',12.1]],[['a','UNA FAME…',160,'scoppia',13.06]]]},
  {a:14.1,f:15.5,y:1200,via:'crolla',r:[[['w','FINO A',92,'cade',14.1],['a','25 ANNI',150,'sbatte',14.25]],[['w','IL CERVELLO È',92,'lato',14.625]],[['v','UN CANTIERE.',134,'sale',14.875]]]},
- {a:15.6,f:16.9,y:1230,via:'esplode',r:[[['w','LE CANNE',120,'sbatte',15.6],['w','POSSONO',84,'lato',15.75]],[['r','DISTURBARLO.',140,'trema',15.95]]]},
+ {a:15.6,f:16.9,y:1230,via:'esplode',r:[[['w','LE C*NNE',120,'sbatte',15.6],['w','POSSONO',84,'lato',15.75]],[['r','DISTURBARLO.',140,'trema',15.95]]]},
  {a:17.1,f:18.88,y:1230,via:'risucchio',r:[[['w','SU 10 CHE FUMANO,',92,'cade',17.1]],[['v','3 CI RESTANO',130,'sbatte',17.5]],[['v','SOTTO.',160,'cade',17.875]]]},
  {a:19.1,f:20.85,y:1240,via:'crolla',r:[[['w','E SE',92,'cade',19.1],['a','GUIDI,',140,'lato',19.2]],[['r','FRENI TARDI.',150,'sbatte',20.1]]]},
  {a:21.25,f:22.9,y:215,via:'vola',r:[[['w','NON TI',104,'cade',21.25]],[['v','RILASSA.',160,'sale',21.5]]]},
