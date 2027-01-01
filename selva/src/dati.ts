@@ -1,7 +1,7 @@
 /** Cose, ricette, pezzi e numeri del gioco. Niente grafica qui dentro. */
 export type Cosa = 'ramo' | 'pietra' | 'fibra' | 'corda' | 'bacche' | 'erba' | 'carne' | 'arrosto' | 'razione' | 'benda' | 'pelle' | 'osso' | 'rottame' | 'freccia' | 'batteria' | 'valvola' | 'antenna' | 'stoffa' | 'nastro' | 'chiodi' | 'lattina' | 'acqua' | 'secca' | 'ambra' | 'coniglio' | 'coniglioarrosto' | 'zanna' | 'pesce' | 'pescearrosto' | 'patata' | 'patatacotta' | 'zucca' | 'stufato' | 'zuppa' | 'vellutata' | 'marmellata' | 'tisana' | 'cristallo' | 'pigna';
 export type Attrezzo = 'ascia' | 'mazza' | 'lancia' | 'arco' | 'torcia' | 'progetto' | 'roncola' | 'frantuma' | 'balestra' | 'canna' | 'fischietto' | 'fotocamera';
-export type Dote = 'asciaferro' | 'lanciaferro' | 'corazza' | 'zaino' | 'borraccia' | 'elmo' | 'corazzaferro' | 'stivali' | 'mantello' | 'lampada' | 'lame' | 'corona' | 'mappa' | 'maschera' | 'walkie' | 'voltopallido' | 'amuleto';
+export type Dote = 'asciaferro' | 'lanciaferro' | 'corazza' | 'zaino' | 'borraccia' | 'elmo' | 'corazzaferro' | 'stivali' | 'mantello' | 'lampada' | 'lame' | 'corona' | 'mappa' | 'maschera' | 'walkie' | 'voltopallido' | 'amuleto' | 'sella';
 export interface VoceCosa { nome: string; max: number; uso?: string }
 export const COSE: Record<Cosa, VoceCosa> = {
   ramo: { nome: 'Rami', max: 80 }, pietra: { nome: 'Pietre', max: 80 }, fibra: { nome: 'Fibre', max: 60 }, corda: { nome: 'Corda', max: 20 },
@@ -24,7 +24,7 @@ export const ARMI: Partial<Record<Attrezzo, { danno: number; forte?: [Dote, numb
 /** Quanto passa di un colpo con quello che si ha addosso. */
 export const difesa = (d: Dote[]) => (d.includes('corazzaferro') ? 0.52 : d.includes('corazza') ? 0.67 : 1) * (d.includes('elmo') ? 0.85 : 1) * (d.includes('corona') ? 0.9 : 1);
 /** L'ordine con cui si raccontano all'altro giocatore: si aggiunge solo in fondo. */
-export const DOTI: Dote[] = ['asciaferro', 'lanciaferro', 'corazza', 'zaino', 'borraccia', 'elmo', 'corazzaferro', 'stivali', 'mantello', 'lampada', 'lame', 'corona', 'mappa', 'maschera', 'walkie', 'voltopallido', 'amuleto'];
+export const DOTI: Dote[] = ['asciaferro', 'lanciaferro', 'corazza', 'zaino', 'borraccia', 'elmo', 'corazzaferro', 'stivali', 'mantello', 'lampada', 'lame', 'corona', 'mappa', 'maschera', 'walkie', 'voltopallido', 'amuleto', 'sella'];
 export interface Ricetta { id: string; nome: string; nota: string; costo: Costo; banco?: boolean; /** si fa al pentolone acceso */ pentola?: boolean; da: { cosa: Cosa; n: number } | { attrezzo: Attrezzo } | { dote: Dote } }
 export const RICETTE: Ricetta[] = [
   { id: 'corda', nome: 'Corda', nota: 'Tiene insieme quasi tutto', costo: { fibra: 3 }, da: { cosa: 'corda', n: 1 } },
@@ -53,6 +53,7 @@ export const RICETTE: Ricetta[] = [
   { id: 'voltopallido', nome: 'Volto pallido', nota: 'Una maschera d’osso: nella notte della luna rossa ti credono dei loro', costo: { osso: 6, pelle: 2, ambra: 2 }, banco: true, da: { dote: 'voltopallido' } },
   { id: 'elmo', nome: 'Elmo di teschio', nota: 'Toglie un altro 15% a ogni colpo', costo: { osso: 8, zanna: 2, pelle: 2 }, banco: true, da: { dote: 'elmo' } },
   { id: 'corazzaferro', nome: 'Corazza di ferro', nota: 'Dimezza i colpi, al posto di quella d’osso', costo: { rottame: 24, pelle: 4, chiodi: 12, nastro: 2 }, banco: true, da: { dote: 'corazzaferro' } },
+  { id: 'sella', nome: 'Sella', nota: 'Per cavalcare un cervo che si fida', costo: { pelle: 4, corda: 3, stoffa: 1 }, banco: true, da: { dote: 'sella' } },
   { id: 'stivali', nome: 'Stivali imbottiti', nota: 'Corri di più, cadi senza farti male quasi mai', costo: { pelle: 4, stoffa: 3, corda: 1 }, banco: true, da: { dote: 'stivali' } },
   { id: 'mantello', nome: 'Mantello di pelliccia', nota: 'Il freddo ti toglie meno della metà', costo: { pelle: 8, corda: 2, ambra: 1 }, banco: true, da: { dote: 'mantello' } },
   { id: 'lame', nome: 'Lame di cristallo', nota: 'Tutte le armi da mischia fanno un terzo di danno in più', costo: { cristallo: 12, corda: 3, nastro: 1 }, banco: true, da: { dote: 'lame' } },
@@ -68,21 +69,27 @@ export const CAPITOLI = ['Attrezzi e armi', 'Addosso', 'Materiali', 'Cucina'] as
 export const capitolo = (r: Ricetta): (typeof CAPITOLI)[number] => (r.pentola ? 'Cucina' : 'cosa' in r.da ? 'Materiali' : r.id === 'mappa' || 'attrezzo' in r.da || r.id.endsWith('ferro') && !r.id.startsWith('corazza') ? 'Attrezzi e armi' : 'Addosso');
 
 /** Pezzi della base: si incastrano su una griglia, come mattoncini. */
-export type Tipo = 'fondamenta' | 'muro' | 'porta' | 'finestra' | 'parapetto' | 'pavimento' | 'tetto' | 'scale' | 'arco' | 'portone' | 'finestrone' | 'mezzomuro' | 'timpano' | 'lucernario' | 'chiocciola' | 'balcone' | 'feritoia' | 'oblo' | 'colmo' | 'angolo' | 'padiglione';
+export type Tipo = 'fondamenta' | 'muro' | 'porta' | 'finestra' | 'parapetto' | 'pavimento' | 'tetto' | 'scale' | 'arco' | 'portone' | 'finestrone' | 'mezzomuro' | 'timpano' | 'lucernario' | 'chiocciola' | 'balcone' | 'feritoia' | 'oblo' | 'colmo' | 'angolo' | 'padiglione' | 'curvo' | 'diagonale' | 'pavtri' | 'pavtondo' | 'tettocono' | 'palafitta' | 'ponte' | 'nido' | 'pioli' | 'levatoio' | 'saracinesca';
 export const PEZZI: Record<Tipo, { nome: string; rami: number; tronchi: number; pietre: number; ferro: number; vita: number }> = {
   fondamenta: { nome: 'Fondamenta', rami: 8, tronchi: 3, pietre: 12, ferro: 6, vita: 1.6 }, muro: { nome: 'Muro', rami: 6, tronchi: 2, pietre: 10, ferro: 5, vita: 1 }, porta: { nome: 'Porta', rami: 7, tronchi: 2, pietre: 10, ferro: 5, vita: 0.8 }, finestra: { nome: 'Finestra', rami: 6, tronchi: 2, pietre: 8, ferro: 4, vita: 0.9 },
   parapetto: { nome: 'Parapetto', rami: 4, tronchi: 1, pietre: 5, ferro: 3, vita: 0.7 }, pavimento: { nome: 'Pavimento', rami: 6, tronchi: 2, pietre: 8, ferro: 4, vita: 1 }, tetto: { nome: 'Tetto', rami: 6, tronchi: 2, pietre: 8, ferro: 4, vita: 1 }, scale: { nome: 'Scale', rami: 7, tronchi: 2, pietre: 8, ferro: 4, vita: 1 },
   arco: { nome: 'Arco', rami: 6, tronchi: 2, pietre: 9, ferro: 4, vita: 0.9 }, portone: { nome: 'Portone', rami: 10, tronchi: 3, pietre: 10, ferro: 6, vita: 1 }, finestrone: { nome: 'Finestrone', rami: 6, tronchi: 2, pietre: 7, ferro: 4, vita: 0.75 }, mezzomuro: { nome: 'Mezzo muro', rami: 4, tronchi: 1, pietre: 6, ferro: 3, vita: 0.8 }, timpano: { nome: 'Timpano', rami: 4, tronchi: 1, pietre: 6, ferro: 3, vita: 0.8 }, lucernario: { nome: 'Lucernario', rami: 6, tronchi: 2, pietre: 7, ferro: 4, vita: 0.8 },
   chiocciola: { nome: 'Scala a chiocciola', rami: 9, tronchi: 3, pietre: 9, ferro: 5, vita: 1 }, balcone: { nome: 'Balcone', rami: 8, tronchi: 3, pietre: 9, ferro: 5, vita: 0.9 }, feritoia: { nome: 'Feritoia', rami: 6, tronchi: 2, pietre: 9, ferro: 5, vita: 1 }, oblo: { nome: 'Oblò', rami: 7, tronchi: 2, pietre: 9, ferro: 4, vita: 0.85 },
   colmo: { nome: 'Tetto a due falde', rami: 7, tronchi: 2, pietre: 8, ferro: 4, vita: 1 }, angolo: { nome: 'Tetto d’angolo', rami: 7, tronchi: 2, pietre: 8, ferro: 4, vita: 1 }, padiglione: { nome: 'Tetto a punta', rami: 8, tronchi: 3, pietre: 9, ferro: 5, vita: 1 },
+  curvo: { nome: 'Muro curvo', rami: 8, tronchi: 3, pietre: 12, ferro: 6, vita: 1.1 }, diagonale: { nome: 'Muro in diagonale', rami: 8, tronchi: 3, pietre: 12, ferro: 6, vita: 1.1 }, pavtri: { nome: 'Pavimento a triangolo', rami: 4, tronchi: 1, pietre: 5, ferro: 3, vita: 0.8 }, pavtondo: { nome: 'Pavimento tondo', rami: 5, tronchi: 2, pietre: 7, ferro: 4, vita: 0.9 }, tettocono: { nome: 'Tetto a cono', rami: 7, tronchi: 2, pietre: 8, ferro: 4, vita: 1 },
+  palafitta: { nome: 'Palafitta', rami: 10, tronchi: 4, pietre: 14, ferro: 7, vita: 1.4 }, ponte: { nome: 'Ponte', rami: 6, tronchi: 2, pietre: 9, ferro: 4, vita: 1 }, nido: { nome: 'Piattaforma sull’albero', rami: 9, tronchi: 3, pietre: 8, ferro: 5, vita: 1.2 }, pioli: { nome: 'Scala a pioli', rami: 5, tronchi: 1, pietre: 4, ferro: 2, vita: 0.6 },
+  levatoio: { nome: 'Ponte levatoio', rami: 14, tronchi: 4, pietre: 12, ferro: 8, vita: 1.4 }, saracinesca: { nome: 'Saracinesca', rami: 12, tronchi: 3, pietre: 10, ferro: 8, vita: 1.5 },
 };
+/** Vernici e rivestimenti: il numero è salvato col pezzo. Le tinte valgono per tutto, le altre solo dove hanno senso. */
+export interface Finitura { id: number; nome: string; nota: string; costo: Costo; tinta?: number; su?: 'muri' | 'tetti' }
+export const FINITURE: Finitura[] = [{ id: 1, nome: 'Calce', nota: 'Bianca, per qualsiasi pezzo', costo: { pietra: 1 }, tinta: 0xf0ead8 }, { id: 2, nome: 'Ocra', nota: 'Gialla, per qualsiasi pezzo', costo: { fibra: 1 }, tinta: 0xe0a945 }, { id: 3, nome: 'Rosso mattone', nota: 'Dalle bacche, per qualsiasi pezzo', costo: { bacche: 1 }, tinta: 0xb64a38 }, { id: 4, nome: 'Azzurro', nota: 'Per qualsiasi pezzo', costo: { bacche: 1 }, tinta: 0x5f93b5 }, { id: 5, nome: 'Verde bosco', nota: 'Dalle foglie, per qualsiasi pezzo', costo: { fibra: 1 }, tinta: 0x5f8a50 }, { id: 6, nome: 'Catrame', nota: 'Nero, per qualsiasi pezzo', costo: { pigna: 1 }, tinta: 0x4a4644 }, { id: 7, nome: 'Intonaco', nota: 'Muro liscio con le travi a vista', costo: { pietra: 2, fibra: 2 }, su: 'muri' }, { id: 8, nome: 'Paglia', nota: 'Per i tetti', costo: { fibra: 4 }, su: 'tetti' }, { id: 9, nome: 'Tegole', nota: 'Di terracotta, per i tetti', costo: { pietra: 4 }, su: 'tetti' }];
 export const GRADI = ['Rami', 'Tronchi', 'Pietra', 'Ferro'] as const, VITA_GRADO = [60, 300, 700, 1400];
 export const vitaPezzo = (t: Tipo, g: number) => Math.round(VITA_GRADO[g] * PEZZI[t].vita);
 /** Quanto costa portare un pezzo al grado g (0 = piazzarlo). */
 export const costoGrado = (t: Tipo, g: number): Costo => { const p = PEZZI[t]; return g === 0 ? { ramo: p.rami } : g === 1 ? { tronco: p.tronchi } : g === 2 ? { pietra: p.pietre } : { rottame: p.ferro }; };
 
 /** Oggetti che si posano dove si vuole. */
-export type Arredo = 'falo' | 'sacco' | 'banco' | 'cassa' | 'catasta' | 'barile' | 'fiaccola' | 'spine' | 'palizzata' | 'radio' | 'letto' | 'tenda' | 'scaffale' | 'tavolo' | 'sedia' | 'tappeto' | 'lanterna' | 'camino' | 'orto' | 'essiccatoio' | 'trappola' | 'pozzo' | 'staccionata' | 'trofeo' | 'quadro' | 'peso' | 'rotolo' | 'campana' | 'leva' | 'gabbia' | 'schiaccia' | 'tagliola' | 'cappio' | 'frusta' | 'filo' | 'baule' | 'credenza' | 'armadio' | 'rastrelliera' | 'pentola' | 'zattera' | 'carrello' | 'teleferica' | 'parafulmine';
+export type Arredo = 'falo' | 'sacco' | 'banco' | 'cassa' | 'catasta' | 'barile' | 'fiaccola' | 'spine' | 'palizzata' | 'radio' | 'letto' | 'tenda' | 'scaffale' | 'tavolo' | 'sedia' | 'tappeto' | 'lanterna' | 'camino' | 'orto' | 'essiccatoio' | 'trappola' | 'pozzo' | 'staccionata' | 'trofeo' | 'quadro' | 'peso' | 'rotolo' | 'campana' | 'leva' | 'gabbia' | 'schiaccia' | 'tagliola' | 'cappio' | 'frusta' | 'filo' | 'baule' | 'credenza' | 'armadio' | 'rastrelliera' | 'pentola' | 'zattera' | 'carrello' | 'teleferica' | 'parafulmine' | 'argano' | 'fosso' | 'botola' | 'passaggio' | 'mulino' | 'idro' | 'palo' | 'lampadina' | 'recinto';
 /** Quanti tipi di cose tiene ogni mobile. */
 export const DEPOSITI: Partial<Record<Arredo, number>> = { cassa: 10, scaffale: 10, credenza: 14, baule: 18, armadio: 24 };
 /** Quanti tronchi tiene ogni legnaia. A mano se ne portano tre, mai nello zaino. */
@@ -98,7 +105,7 @@ export const ARREDI: Record<Arredo, { nome: string; nota: string; costo: Costo; 
   falo: { nome: 'Falò', nota: 'Scalda, cuoce, tiene lontani i Pallidi', costo: { ramo: 6, pietra: 5 }, vita: 80, r: 0.6, h: 0.4, solido: false },
   sacco: { nome: 'Sacco a pelo', nota: 'Dormi fino all’alba e torni qui se muori', costo: { fibra: 12 }, vita: 50, r: 0.8, h: 0.25, solido: false },
   banco: { nome: 'Banco da lavoro', nota: 'Per gli attrezzi migliori', costo: { tronco: 2, ramo: 8, pietra: 6 }, vita: 200, r: 0.75, h: 1, solido: true },
-  cassa: { nome: 'Cassa', nota: 'Tieni al sicuro quello che non porti', costo: { tronco: 2, ramo: 6 }, vita: 200, r: 0.6, h: 0.55, solido: true },
+  cassa: { nome: 'Cassa', nota: 'Tieni al sicuro quello che non porti', costo: { tronco: 2, ramo: 6 }, vita: 200, r: 0.6, h: 0.68, solido: true },
   catasta: { nome: 'Catasta', nota: 'Regge 24 tronchi; chi costruisce vicino li prende da qui', costo: { ramo: 4 }, vita: 200, r: 1, h: 0.9, solido: true },
   barile: { nome: 'Raccogli pioggia', nota: 'Acqua da bere senza uscire', costo: { tronco: 2, corda: 2 }, vita: 150, r: 0.55, h: 1, solido: true },
   fiaccola: { nome: 'Fiaccola', nota: 'Luce che resta accesa', costo: { ramo: 2, fibra: 3 }, vita: 40, r: 0.15, h: 1.5, solido: false },
@@ -111,6 +118,15 @@ export const ARREDI: Record<Arredo, { nome: string; nota: string; costo: Costo; 
   tavolo: { nome: 'Tavolo', nota: 'Per una casa vera', costo: { tronco: 1, ramo: 4, chiodi: 4 }, vita: 140, r: 0.7, h: 0.78, solido: true },
   carrello: { nome: 'Carrello', nota: 'Porta 10 tronchi: lo spingi camminando', costo: { tronco: 2, ramo: 8, fibra: 8 }, vita: 160, r: 0.75, h: 0.9, solido: true },
   teleferica: { nome: 'Teleferica', nota: 'Mettine due, da 6 a 70 metri: manda i tronchi o vacci tu', costo: { tronco: 3, ramo: 6, fibra: 14, rottame: 2 }, vita: 260, r: 0.75, h: 2.4, solido: true },
+  argano: { nome: 'Argano', nota: 'Muove ponti levatoi e saracinesche entro 16 metri', costo: { tronco: 1, ramo: 8, rottame: 3, corda: 2 }, vita: 220, r: 0.55, h: 1.1, solido: true },
+  fosso: { nome: 'Fossato', nota: 'Rallenta e ferisce chi ci passa. Si mette in fila', costo: { ramo: 10, pietra: 4 }, vita: 400, r: 1.5, h: 0.4, solido: false },
+  botola: { nome: 'Botola', nota: 'Sul pavimento a terra: scavi sotto una cantina vera', costo: { tronco: 2, ramo: 6, rottame: 2 }, vita: 400, r: 0.62, h: 0.14, solido: false },
+  passaggio: { nome: 'Passaggio segreto', nota: 'Un masso finto fuori di casa, collegato alla tua cantina', costo: { pietra: 14, tronco: 2, corda: 1 }, vita: 600, r: 0.9, h: 1.3, solido: true },
+  mulino: { nome: 'Mulino a vento', nota: 'Dà corrente a 6 lampade, di più quando tira vento', costo: { tronco: 4, ramo: 10, rottame: 8, stoffa: 3 }, vita: 320, r: 0.95, h: 5.6, solido: true },
+  idro: { nome: 'Ruota ad acqua', nota: 'Nell’acqua bassa: corrente per 10 lampade, sempre', costo: { tronco: 4, ramo: 12, rottame: 8 }, vita: 320, r: 0.9, h: 1.4, solido: true },
+  palo: { nome: 'Palo della luce', nota: 'I cavi si tendono da soli, fino a 16 metri', costo: { tronco: 1, rottame: 1, corda: 1 }, vita: 120, r: 0.15, h: 4.2, solido: true },
+  lampadina: { nome: 'Lampada elettrica', nota: 'Luce forte, con l’interruttore. Vuole corrente', costo: { rottame: 2, cristallo: 1 }, vita: 50, r: 0.2, h: 1.5, solido: false },
+  recinto: { nome: 'Recinto elettrico', nota: 'Dà la scossa a chi lo tocca, se ha corrente', costo: { ramo: 4, rottame: 3, corda: 1 }, vita: 180, r: 1.5, h: 1.6, solido: true },
   parafulmine: { nome: 'Parafulmine', nota: 'Attira i fulmini: protegge 45 metri di bosco e di base', costo: { rottame: 6, ramo: 4, corda: 2 }, vita: 200, r: 0.6, h: 4, solido: true },
   zattera: { nome: 'Zattera', nota: 'Si mette in acqua. Ci si sale in due', costo: { tronco: 3, corda: 4, ramo: 6 }, vita: 200, r: 1.5, h: 0.4, solido: false },
   sedia: { nome: 'Sedia', nota: 'Siediti: riprendi vita più in fretta', costo: { ramo: 5, chiodi: 2 }, vita: 70, r: 0.32, h: 0.5, solido: false },
@@ -149,7 +165,7 @@ export const TRAPPOLE: Partial<Record<Arredo, { chi: Genere[]; r: number; male: 
 /** Quanto può essere lunga una corda fra due trappole. */
 export const FUNE = 12;
 /** Oggetti lunghi tre metri che si agganciano uno in fila all'altro. */
-export const inFila = (t: Arredo) => t === 'palizzata' || t === 'staccionata';
+export const inFila = (t: Arredo) => t === 'palizzata' || t === 'staccionata' || t === 'fosso' || t === 'recinto';
 /** Quello che la Gente del Lago accetta in cambio. */
 export const BARATTI: { chiede: Partial<Record<Cosa, number>>; dona: Partial<Record<Cosa, number>>; /** chi lo propone */ chi?: 'lago' | 'ocra'; /** da quanta stima in su */ stima?: number }[] = [
   { chiede: { arrosto: 2 }, dona: { ambra: 3 } }, { chiede: { pelle: 2 }, dona: { ambra: 4 } }, { chiede: { ambra: 2 }, dona: { benda: 2 } }, { chiede: { ambra: 3 }, dona: { corda: 4 } }, { chiede: { ambra: 4 }, dona: { stoffa: 8 } }, { chiede: { ambra: 5 }, dona: { freccia: 12 } }, { chiede: { ambra: 6 }, dona: { rottame: 12 } }, { chiede: { ambra: 6 }, dona: { nastro: 2, chiodi: 10 } }, { chiede: { pesce: 2 }, dona: { ambra: 3 } }, { chiede: { ambra: 2 }, dona: { patata: 4 } }, { chiede: { ambra: 3 }, dona: { zucca: 2 } }, { chiede: { ambra: 5 }, dona: { zanna: 4 } },
@@ -162,7 +178,7 @@ export const oreAlSecondo = (ora: number) => (ora >= ALBA && ora < TRAMONTO ? 14
 export const notte = (ora: number) => ora < ALBA - 0.5 || ora >= TRAMONTO + 0.5;
 /** Quanti attaccano nella notte n e se arriva una Radice. */
 export const assalto = (n: number) => ({ pallidi: n < 2 ? 0 : Math.min(9, 1 + Math.floor((n - 1) * 1.15)), radici: n < 4 ? 0 : n % 2 === 0 ? Math.min(3, Math.floor(n / 4)) : 0 });
-export type Genere = 'pallido' | 'capo' | 'radice' | 'cervo' | 'lepre' | 'volpe' | 'cinghiale' | 'lupo' | 'orso' | 'ocra' | 'lago' | 'strisciante' | 're' | 'sfondatore' | 'scalatore' | 'fromboliere' | 'fido';
+export type Genere = 'pallido' | 'capo' | 'radice' | 'cervo' | 'lepre' | 'volpe' | 'cinghiale' | 'lupo' | 'orso' | 'ocra' | 'lago' | 'strisciante' | 're' | 'sfondatore' | 'scalatore' | 'fromboliere' | 'fido' | 'aiutante' | 'monta';
 /** Chi viene insieme ai Pallidi quando le notti si fanno serie. */
 export const rinforzi = (n: number) => ({ fromboliere: n < 3 ? 0 : Math.min(3, Math.floor((n - 1) / 2)), scalatore: n < 5 ? 0 : Math.min(3, 1 + Math.floor((n - 5) / 3)), sfondatore: n < 6 || n % 3 ? 0 : Math.min(2, Math.floor(n / 6)) });
 /** Quanto è dura la partita: danni subiti, vita dei nemici, quanti ne arrivano, ogni quanto attaccano insieme. */
@@ -174,6 +190,7 @@ export const BESTIARIO: Record<Genere, { nome: string; gruppo: 'Animali' | 'Nemi
   sfondatore: { nome: 'Sfondatore', gruppo: 'Nemici', indole: 'Abbatte porte e muri', dove: 'Negli assalti, dalla sesta notte', testo: 'Porta un ariete di tronco. È lento: fermalo prima che arrivi alla porta, o colpiscilo mentre prende la rincorsa.', dopo: { osso: 4, corda: 2, zanna: 2 } },
   scalatore: { nome: 'Scalatore', gruppo: 'Nemici', indole: 'Scavalca i muri', dove: 'Negli assalti, dalla quinta notte', testo: 'Appoggia una scala e sale. Se lo colpisci mentre è sulla scala, cade e resta stordito.', dopo: { ramo: 6, corda: 1, osso: 2 } },
   fromboliere: { nome: 'Lanciasassi', gruppo: 'Nemici', indole: 'Tira da lontano', dove: 'Negli assalti, dalla terza notte', testo: 'Resta a distanza e lancia sassi. Mettiti dietro un muro, oppure alza la guardia e vagli addosso.', dopo: { pietra: 5, osso: 1, ambra: 1 } },
+  aiutante: { nome: 'Aiutante', gruppo: 'Tribù', indole: 'Lavora per te', dove: 'Dove lo mandi', testo: 'Si assume parlando con la Gente del Lago, con stima 2 e 8 ambre. Fa legna e la porta nelle legnaie, oppure ripara la base.', dopo: {} }, monta: { nome: 'Il tuo cervo', gruppo: 'Animali', indole: 'Si fa cavalcare', dove: 'Vicino a te', testo: 'Lancia tre manciate di bacche a un cervo selvatico e si fiderà. Con una sella corre quasi il doppio di te. Non entra in acqua alta né nelle grotte.', dopo: {} },
   fido: { nome: 'Il tuo lupo', gruppo: 'Animali', indole: 'Cammina con te', dove: 'Al tuo fianco', testo: 'Lancia tre pasti a un lupo selvatico e si fiderà. Ringhia quando sente i nemici e li morde. Se è sfinito si rialza da solo.', dopo: {} },
   pallido: { nome: 'Pallido', gruppo: 'Nemici', indole: 'Attacca, soprattutto di notte', dove: 'Cerchio a ovest, poi ovunque', testo: 'Prima osserva, poi accerchia. Teme il fuoco. Un cappio lo lascia appeso a testa in giù.', dopo: { osso: 2, fibra: 3 } }, capo: { nome: 'Capo dei Pallidi', gruppo: 'Nemici', indole: 'Attacca a vista', dove: 'Tana a nord-ovest', testo: 'Porta un teschio di cervo e non teme il fuoco. Sorveglia il bottino più ricco.', dopo: { osso: 5, ambra: 5, zanna: 4 } }, re: { nome: 'Re Pallido', gruppo: 'Nemici', indole: 'Dorme finché non lo svegli', dove: 'Altare del Cerchio dei Pallidi', testo: 'Si sveglia di notte se posi i tre idoli sull’altare. Salta, chiama i suoi e fa uscire zanne da terra. Dopo ogni mossa resta senza fiato.', dopo: { zanna: 12, osso: 10, cristallo: 6 } },
   strisciante: { nome: 'Strisciante', gruppo: 'Nemici', indole: 'Cieco, attacca quello che sente', dove: 'Nelle grotte', testo: 'Vive al buio da così tanto che ha perso gli occhi. Se cammini chinato ti passa accanto; se corri o batti sulla roccia ti trova.', dopo: { osso: 2, pelle: 1, zanna: 1 } },

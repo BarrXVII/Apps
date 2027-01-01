@@ -1,5 +1,5 @@
 /** Le grotte: stanno lontano dall'isola, in un posto loro. Qui solo forma e misure, senza disegno. */
-import { ALTROVE, suoloAltrove } from './altrove';
+import { ALTROVE, CANTINE, stanzaDi, suoloAltrove } from './altrove';
 export { ALTROVE } from './altrove';
 type Stanza = [x: number, z: number, r: number, h: number, alta: number];
 export interface Grotta { id: 'cristalli' | 'ciechi' | 'miniera'; nome: string; /** la bocca sull'isola e dove guarda */ x: number; z: number; a: number; /** dove sta davvero */ X: number; Z: number; S: Stanza[]; C: [number, number, number][]; mostri: number; seme: number }
@@ -35,7 +35,7 @@ export function parete(q: { x: number; z: number }, r: number) { let hit = false
 /** Dove si vede sull'isola chi sta in una grotta. */
 /** Dove sono, sull'isola, le bocche dei pozzi (lo scrive pozzi.ts). */
 export const BOCCHE: { x: number; z: number }[] = [];
-export const inSuperficie = (p: { x: number; z: number }) => { if (p.x > ALTROVE && p.z < 0) { const b = BOCCHE[Math.max(0, Math.min(2, Math.round((p.x - 900) / 60)))]; if (b) return { x: b.x, z: b.z }; } const g = grottaDi(p.x, p.z); return g ? { x: g.x, z: g.z } : { x: p.x, z: p.z }; };
+export const inSuperficie = (p: { x: number; z: number }) => { const ca = stanzaDi(p.x, p.z); if (ca >= 0 && CANTINE[ca]) return { x: CANTINE[ca]!.x, z: CANTINE[ca]!.z }; if (p.x > ALTROVE && p.z < 0) { const b = BOCCHE[Math.max(0, Math.min(2, Math.round((p.x - 900) / 60)))]; if (b) return { x: b.x, z: b.z }; } const g = grottaDi(p.x, p.z); return g ? { x: g.x, z: g.z } : { x: p.x, z: p.z }; };
 /** Il punto davanti alla bocca, fuori, e quello appena dentro. */
 export const fuori = (g: Grotta) => ({ x: g.x + Math.sin(g.a) * 4.6, z: g.z + Math.cos(g.a) * 4.6 });
 export const dentro = (g: Grotta) => ({ x: g.X, z: g.Z + 0.4 }), uscita = (g: Grotta) => ({ x: g.X, z: g.Z + g.S[0][2] - 1.2 });

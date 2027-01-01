@@ -24,6 +24,10 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è
 - `src/carro.ts`: carrello spinto a mano e teleferica (le torri si accoppiano da sole per vicinanza, in ordine di id). Note sulla mappa in `gioco.note`. I pezzi nuovi vanno aggiunti solo in fondo a `PEZZI`: i salvataggi usano la posizione.
 - `src/lupo.ts`: il lupo da addomesticare. `src/tempesta.ts`: temporali, fulmini, incendi, nebbia. `src/assalto.ts`: ariete, scala e sassi dei nuovi nemici (`rinforzi` e `DUREZZA` in `src/dati.ts`).
 - `src/incarichi.ts`: incarichi, stima e scambi dei due villaggi (stato in `gioco.conti`, condiviso in due). `src/relitto.ts`: il peschereccio affondato; immersione e fiato in `gioco.muoviti` e `gioco.bisogni`.
+- `src/nuovi.ts`: geometria dei pezzi nuovi (curvi, triangolari, palafitte, ponti, levatoio), degli arredi tecnici e della cassa. `src/stampi.ts`: le costruzioni pronte e i progetti salvati, come sagoma da completare pezzo per pezzo. `src/muratore.ts`: annulla, posa continua, spostare, rinforzare, verniciare, copiare. `src/libretto.ts`: il menu a schede con i preferiti.
+- `src/corrente.ts`: mulini, ruote, cavi automatici, lampade, recinto elettrico e fossati. La rete è calcolata uguale dalle due parti. `src/cantina.ts`: stanze sotto le botole (coordinate x > 850, z > 700) e passaggi segreti.
+- `src/compagni.ts`: l'aiutante (legna, riparazioni) e il cervo da cavalcare; lo stato sta in `gioco.conti` e viaggia da solo.
+- `src/sviluppo.ts`: cassa dello sviluppatore, sbloccata da un codice di cui qui c'è solo l'impronta.
 - `src/caduta.ts`: come cade un albero. `src/caccia.ts`: carne, cottura, trappole.
 - `src/suoni.ts`: tutti i suoni, sintetizzati.
 - `scripts/modelli.mjs`: riduce i modelli scaricati in low poly e scrive `public/m/`.

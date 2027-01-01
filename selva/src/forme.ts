@@ -1,4 +1,5 @@
 /** Geometrie low poly fatte a mano: facce piatte, un colore per faccia. */
+import { arredoBase, copertura, pezzoNuovo } from './nuovi';
 import * as T from 'three';
 import { caso } from './terreno';
 import type { Tipo, Arredo } from './dati';
@@ -89,21 +90,22 @@ export function nodo(t: string, v = 0) {
 export function nodoLontano(t: string) { const f = new Fig(60, 0.16); if (t === 'masso') { f.bozzo(0, 0.55, 0, 1.15, 0.85, 0.95, (n) => (n > 0.5 ? 0x7d8a63 : 0x82868a), 0.2); return f; } if (t === 'bacche') { f.bozzo(0, 0.42, 0, 0.62, 0.45, 0.6, 0x42703a, 0.2); return f; } if (t === 'felce') { for (let i = 0; i < 5; i++) { const g = (i / 5) * 6.28, c = Math.cos(g), s = Math.sin(g); f.tri([0, 0.05, 0], [c * 0.5 - s * 0.16, 0.48, s * 0.5 + c * 0.16], [c * 0.85, 0.3, s * 0.85], 0x558838); f.tri([0, 0.05, 0], [c * 0.85, 0.3, s * 0.85], [c * 0.5 + s * 0.16, 0.48, s * 0.5 - c * 0.16], 0x467533); } return f; } if (t === 'sasso') { f.bozzo(0, 0.09, 0, 0.22, 0.15, 0.18, 0x888a8a, 0.2); return f; } return nodo(t); }
 
 /** Riempie un rettangolo di muro (x da a, y da b) col materiale del grado. */
-function riempi(f: Fig, x0: number, x1: number, y0: number, y1: number, g: number) {
-  const w = x1 - x0, h = y1 - y0; if (g === 0) { const n = Math.max(2, Math.round(w / 0.27)); for (let i = 0; i <= n; i++) { const x = x0 + 0.05 + ((w - 0.1) * i) / n; f.parte().asta([x, y0, (i % 2 ? 0.03 : -0.03)], [x + (f.r() - 0.5) * 0.1, y1 - f.r() * 0.08, (i % 2 ? 0.03 : -0.03)], 0.045, 0.034, 5, i % 3 ? COL.ramo : 0x8a6a45, COL.taglio); } for (const y of h > 1.6 ? [0.35, h / 2, h - 0.35] : [h / 2]) f.parte().asta([x0, y0 + y, 0.075], [x1, y0 + y + 0.05, 0.075], 0.04, 0.04, 5, 0x6b4e33, COL.taglio); return; }
+let calce = false; /** Gli stessi muri, ma intonacati. */ export const intonaca = (v: boolean) => { calce = v; };
+export function riempi(f: Fig, x0: number, x1: number, y0: number, y1: number, g: number) {
+  const w = x1 - x0, h = y1 - y0; if (calce) { f.parte().box((x0 + x1) / 2, y0 + h / 2, 0, w, h, 0.26, 0xd9cfb8, 0.006); if (w > 1.2 && h > 0.9) { for (const s of [-1, 1]) { f.parte().box(x0 + 0.07, y0 + h / 2, s * 0.14, 0.14, h, 0.05, COL.legno2, 0.008); f.box(x1 - 0.07, y0 + h / 2, s * 0.14, 0.14, h, 0.05, COL.legno2, 0.008); f.box((x0 + x1) / 2, y1 - 0.07, s * 0.142, w, 0.14, 0.05, 0x7a5535, 0.008); f.box((x0 + x1) / 2, y0 + 0.07, s * 0.142, w, 0.14, 0.05, 0x7a5535, 0.008); } } return; } if (g === 0) { const n = Math.max(2, Math.round(w / 0.27)); for (let i = 0; i <= n; i++) { const x = x0 + 0.05 + ((w - 0.1) * i) / n; f.parte().asta([x, y0, (i % 2 ? 0.03 : -0.03)], [x + (f.r() - 0.5) * 0.1, y1 - f.r() * 0.08, (i % 2 ? 0.03 : -0.03)], 0.045, 0.034, 5, i % 3 ? COL.ramo : 0x8a6a45, COL.taglio); } for (const y of h > 1.6 ? [0.35, h / 2, h - 0.35] : [h / 2]) f.parte().asta([x0, y0 + y, 0.075], [x1, y0 + y + 0.05, 0.075], 0.04, 0.04, 5, 0x6b4e33, COL.taglio); return; }
   if (g === 1) { const n = Math.max(1, Math.round(h / 0.375)), q = h / n; for (let i = 0; i < n; i++) f.parte().asta([x0 - (i % 2 ? 0.1 : 0.02), y0 + (i + 0.5) * q, 0], [x1 + (i % 2 ? 0.02 : 0.1), y0 + (i + 0.5) * q, 0], q * 0.56, q * 0.54, 10, i % 3 === 1 ? COL.corteccia : COL.corteccia2, COL.taglio, 0.07); return; }
   if (g === 2) { f.parte().box((x0 + x1) / 2, y0 + h / 2, 0, w - 0.06, h - 0.06, 0.26, 0x6a6d70); const n = Math.max(1, Math.round(h / 0.5)), q = h / n; for (let i = 0; i < n; i++) { const m = Math.max(1, Math.round(w / 0.8)); let x = x0; for (let k = 0; k < m; k++) { const e = k === m - 1 ? x1 : x0 + ((k + 1 + (i % 2 ? 0.28 : -0.22) * (m > 1 ? 1 : 0)) * w) / m; f.parte().box((x + e) / 2, y0 + (i + 0.5) * q, 0, e - x - 0.02, q - 0.02, 0.36 + f.r() * 0.06, f.r() < 0.5 ? COL.pietra : f.r() < 0.6 ? COL.pietra2 : 0x92918b, 0.035); x = e; } } return; }
   f.parte().box((x0 + x1) / 2, y0 + 0.08, 0, w, 0.16, 0.26, COL.legno2); f.parte().box((x0 + x1) / 2, y1 - 0.08, 0, w, 0.16, 0.26, COL.legno2); const n = Math.max(2, Math.round(w / 0.25)); for (let i = 0; i < n; i++) { const x = x0 + (w * (i + 0.5)) / n; if (i % 4 === 0) f.parte(); f.box(x, (y0 + y1) / 2, i % 2 ? 0.035 : -0.035, w / n + 0.005, h - 0.2, 0.06, f.r() < 0.22 ? COL.ruggine : i % 8 < 4 ? COL.ferro : 0x6f7d84); }
 }
 /** Un piano orizzontale 3x3 con il bordo superiore a y=0. */
-function piano(f: Fig, g: number, s = 1.5) {
+export function piano(f: Fig, g: number, s = 1.5) {
   if (g === 0) { for (const x of [-1.1, 1.1]) f.parte().asta([x, -0.13, -s], [x, -0.13, s], 0.06, 0.06, 5, 0x6b4e33, COL.taglio); for (let i = 0; i < 16; i++) { if (i % 2 === 0) f.parte(); const z = -s + (s * 2 * (i + 0.5)) / 16; f.asta([-s, -0.055, z], [s, -0.055, z + 0.03], 0.075, 0.07, 5, i % 3 ? COL.ramo : 0x8a6a45, COL.taglio); } return; }
   if (g === 1) { for (const x of [-1.2, 0, 1.2]) f.parte().asta([x, -0.17, -s], [x, -0.17, s], 0.1, 0.1, 6, COL.corteccia, COL.taglio); for (let i = 0; i < 9; i++) f.parte().box(0, -0.045, -s + (s * 2 * (i + 0.5)) / 9, s * 2, 0.09, (s * 2) / 9 - 0.015, i % 3 ? COL.legno : COL.legno2, 0.012); return; }
   if (g === 2) { for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) f.parte().box(-s + (s * (i + 0.5)) / 2, -0.09, -s + (s * (k + 0.5)) / 2, s / 2 - 0.02, 0.18, s / 2 - 0.02, (i + k) % 2 ? COL.pietra : f.r() < 0.5 ? COL.pietra2 : 0x92918b, 0.02); return; }
   f.parte().box(0, -0.13, 0, s * 2, 0.08, s * 2, COL.legno2); for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) { f.parte().box(-s / 2 + i * s, -0.045, -s / 2 + k * s, s - 0.02, 0.09, s - 0.02, i === k ? COL.ferro : 0x6f7d84, 0.01); for (const a of [-1, 1]) for (const b of [-1, 1]) f.box(-s / 2 + i * s + a * 0.62, 0.005, -s / 2 + k * s + b * 0.62, 0.07, 0.03, 0.07, COL.ruggine); }
 }
-export function pezzo(t: Tipo, g: number) {
-  const f = new Fig(90 + g * 13, 0.12), M = L / 2;
+export function pezzo(t: Tipo, g: number, fin = 0): Fig {
+  const f = new Fig(90 + g * 13, 0.12), M = L / 2; if (fin) { intonaca(fin === 7); const q = pezzo(t, g); intonaca(false); if (fin > 7) { q.varia = 0.1; copertura(q, t, fin === 9); } return q; } if (pezzoNuovo(f, t, g)) return f;
   switch (t) {
     case 'muro': riempi(f, -M, M, 0, L, g); break; case 'parapetto': riempi(f, -M, M, 0, 1.15, g); break;
     case 'finestra': riempi(f, -M, M, 0, 1.05, g); riempi(f, -M, -0.55, 1.05, 2.05, g); riempi(f, 0.55, M, 1.05, 2.05, g); riempi(f, -M, M, 2.05, L, g); f.parte().box(0, 1.08, 0, 1.24, 0.07, 0.4, COL.legno); f.box(0, 2.03, 0, 1.24, 0.07, 0.4, COL.legno); break;
@@ -133,7 +135,7 @@ export function pezzo(t: Tipo, g: number) {
 /** L'anta della porta: cardine nell'origine, si estende lungo +x. */
 export function anta(g: number) { const f = new Fig(44, 0.12); if (g === 0) { for (let i = 0; i < 8; i++) f.asta([0.08 + i * 0.16, 0.05, 0], [0.08 + i * 0.16, 2.18, 0], 0.05, 0.045, 5, i % 2 ? COL.ramo : 0x8a6a45, COL.taglio); f.asta([0, 0.5, 0.06], [1.26, 0.5, 0.06], 0.04, 0.04, 4, 0x6b4e33); f.asta([0, 1.7, 0.06], [1.26, 1.7, 0.06], 0.04, 0.04, 4, 0x6b4e33); } else { const c = g === 3 ? [COL.ferro, 0x6f7d84] : [COL.legno, COL.legno2]; for (let i = 0; i < 5; i++) f.box(0.13 + i * 0.255, 1.11, 0, 0.245, 2.16, 0.09, c[i % 2], 0.01); for (const y of [0.45, 1.75]) f.box(0.63, y, 0, 1.2, 0.16, 0.15, g === 1 ? 0x6b4e33 : COL.ruggine); } f.box(1.12, 1.05, 0, 0.08, 0.22, 0.22, 0x3c3a38); return f; }
 export function arredo(t: Arredo): Fig | null {
-  const f = new Fig(71, 0.14);
+  const f = new Fig(71, 0.14); if (arredoBase(f, t)) return f;
   switch (t) {
     case 'falo': for (let i = 0; i < 9; i++) { const g = (i / 9) * 6.28; f.parte().bozzo(Math.cos(g) * 0.5, 0.08, Math.sin(g) * 0.5, 0.15, 0.13, 0.13, i % 2 ? COL.pietra : COL.pietra2, 0.2); } for (let i = 0; i < 6; i++) { const g = i * 1.05 + 0.3; f.parte().asta([Math.cos(g) * 0.36, 0.03, Math.sin(g) * 0.36], [-Math.cos(g) * 0.04, 0.42, -Math.sin(g) * 0.04], 0.055, 0.04, 5, i % 2 ? 0x3d2c22 : COL.corteccia2, 0x2a1d17); } break;
     case 'catasta': for (const x of [-0.85, 0.85]) for (const z of [-0.95, 0.95]) f.parte().asta([x, 0, z], [x, 1.5, z * 1.04], 0.06, 0.045, 5, COL.ramo, COL.taglio); for (const x of [-0.6, 0.6]) f.parte().asta([x, 0.06, -1], [x, 0.06, 1], 0.06, 0.06, 5, COL.ramo, COL.taglio); break;
