@@ -63,11 +63,13 @@ export const CAPITOLI = ['Attrezzi e armi', 'Addosso', 'Materiali', 'Cucina'] as
 export const capitolo = (r: Ricetta): (typeof CAPITOLI)[number] => (r.pentola ? 'Cucina' : 'cosa' in r.da ? 'Materiali' : r.id === 'mappa' || 'attrezzo' in r.da || r.id.endsWith('ferro') && !r.id.startsWith('corazza') ? 'Attrezzi e armi' : 'Addosso');
 
 /** Pezzi della base: si incastrano su una griglia, come mattoncini. */
-export type Tipo = 'fondamenta' | 'muro' | 'porta' | 'finestra' | 'parapetto' | 'pavimento' | 'tetto' | 'scale' | 'arco' | 'portone' | 'finestrone' | 'mezzomuro' | 'timpano' | 'lucernario';
+export type Tipo = 'fondamenta' | 'muro' | 'porta' | 'finestra' | 'parapetto' | 'pavimento' | 'tetto' | 'scale' | 'arco' | 'portone' | 'finestrone' | 'mezzomuro' | 'timpano' | 'lucernario' | 'chiocciola' | 'balcone' | 'feritoia' | 'oblo' | 'colmo' | 'angolo' | 'padiglione';
 export const PEZZI: Record<Tipo, { nome: string; rami: number; tronchi: number; pietre: number; ferro: number; vita: number }> = {
   fondamenta: { nome: 'Fondamenta', rami: 8, tronchi: 3, pietre: 12, ferro: 6, vita: 1.6 }, muro: { nome: 'Muro', rami: 6, tronchi: 2, pietre: 10, ferro: 5, vita: 1 }, porta: { nome: 'Porta', rami: 7, tronchi: 2, pietre: 10, ferro: 5, vita: 0.8 }, finestra: { nome: 'Finestra', rami: 6, tronchi: 2, pietre: 8, ferro: 4, vita: 0.9 },
   parapetto: { nome: 'Parapetto', rami: 4, tronchi: 1, pietre: 5, ferro: 3, vita: 0.7 }, pavimento: { nome: 'Pavimento', rami: 6, tronchi: 2, pietre: 8, ferro: 4, vita: 1 }, tetto: { nome: 'Tetto', rami: 6, tronchi: 2, pietre: 8, ferro: 4, vita: 1 }, scale: { nome: 'Scale', rami: 7, tronchi: 2, pietre: 8, ferro: 4, vita: 1 },
   arco: { nome: 'Arco', rami: 6, tronchi: 2, pietre: 9, ferro: 4, vita: 0.9 }, portone: { nome: 'Portone', rami: 10, tronchi: 3, pietre: 10, ferro: 6, vita: 1 }, finestrone: { nome: 'Finestrone', rami: 6, tronchi: 2, pietre: 7, ferro: 4, vita: 0.75 }, mezzomuro: { nome: 'Mezzo muro', rami: 4, tronchi: 1, pietre: 6, ferro: 3, vita: 0.8 }, timpano: { nome: 'Timpano', rami: 4, tronchi: 1, pietre: 6, ferro: 3, vita: 0.8 }, lucernario: { nome: 'Lucernario', rami: 6, tronchi: 2, pietre: 7, ferro: 4, vita: 0.8 },
+  chiocciola: { nome: 'Scala a chiocciola', rami: 9, tronchi: 3, pietre: 9, ferro: 5, vita: 1 }, balcone: { nome: 'Balcone', rami: 8, tronchi: 3, pietre: 9, ferro: 5, vita: 0.9 }, feritoia: { nome: 'Feritoia', rami: 6, tronchi: 2, pietre: 9, ferro: 5, vita: 1 }, oblo: { nome: 'Oblò', rami: 7, tronchi: 2, pietre: 9, ferro: 4, vita: 0.85 },
+  colmo: { nome: 'Tetto a due falde', rami: 7, tronchi: 2, pietre: 8, ferro: 4, vita: 1 }, angolo: { nome: 'Tetto d’angolo', rami: 7, tronchi: 2, pietre: 8, ferro: 4, vita: 1 }, padiglione: { nome: 'Tetto a punta', rami: 8, tronchi: 3, pietre: 9, ferro: 5, vita: 1 },
 };
 export const GRADI = ['Rami', 'Tronchi', 'Pietra', 'Ferro'] as const, VITA_GRADO = [60, 300, 700, 1400];
 export const vitaPezzo = (t: Tipo, g: number) => Math.round(VITA_GRADO[g] * PEZZI[t].vita);
@@ -75,11 +77,11 @@ export const vitaPezzo = (t: Tipo, g: number) => Math.round(VITA_GRADO[g] * PEZZ
 export const costoGrado = (t: Tipo, g: number): Costo => { const p = PEZZI[t]; return g === 0 ? { ramo: p.rami } : g === 1 ? { tronco: p.tronchi } : g === 2 ? { pietra: p.pietre } : { rottame: p.ferro }; };
 
 /** Oggetti che si posano dove si vuole. */
-export type Arredo = 'falo' | 'sacco' | 'banco' | 'cassa' | 'catasta' | 'barile' | 'fiaccola' | 'spine' | 'palizzata' | 'radio' | 'letto' | 'tenda' | 'scaffale' | 'tavolo' | 'sedia' | 'tappeto' | 'lanterna' | 'camino' | 'orto' | 'essiccatoio' | 'trappola' | 'pozzo' | 'staccionata' | 'trofeo' | 'gabbia' | 'schiaccia' | 'tagliola' | 'cappio' | 'frusta' | 'filo' | 'baule' | 'credenza' | 'armadio' | 'rastrelliera' | 'pentola' | 'zattera';
+export type Arredo = 'falo' | 'sacco' | 'banco' | 'cassa' | 'catasta' | 'barile' | 'fiaccola' | 'spine' | 'palizzata' | 'radio' | 'letto' | 'tenda' | 'scaffale' | 'tavolo' | 'sedia' | 'tappeto' | 'lanterna' | 'camino' | 'orto' | 'essiccatoio' | 'trappola' | 'pozzo' | 'staccionata' | 'trofeo' | 'gabbia' | 'schiaccia' | 'tagliola' | 'cappio' | 'frusta' | 'filo' | 'baule' | 'credenza' | 'armadio' | 'rastrelliera' | 'pentola' | 'zattera' | 'carrello' | 'teleferica';
 /** Quanti tipi di cose tiene ogni mobile. */
 export const DEPOSITI: Partial<Record<Arredo, number>> = { cassa: 10, scaffale: 10, credenza: 14, baule: 18, armadio: 24 };
 /** Quanti tronchi tiene ogni legnaia. A mano se ne portano tre, mai nello zaino. */
-export const LEGNAIE: Partial<Record<Arredo, number>> = { catasta: 24, rastrelliera: 12 };
+export const LEGNAIE: Partial<Record<Arredo, number>> = { catasta: 24, rastrelliera: 12, carrello: 10, teleferica: 12 };
 export const IN_SPALLA = 3;
 /** Cosa diventa la carne sul fuoco e in quanti secondi. */
 export const COTTURA: Partial<Record<Cosa, { in: Cosa; t: number }>> = { coniglio: { in: 'coniglioarrosto', t: 9 }, carne: { in: 'arrosto', t: 14 }, pesce: { in: 'pescearrosto', t: 8 }, patata: { in: 'patatacotta', t: 10 } };
@@ -102,6 +104,8 @@ export const ARREDI: Record<Arredo, { nome: string; nota: string; costo: Costo; 
   tenda: { nome: 'Tenda', nota: 'Riparo e letto in un colpo solo', costo: { stoffa: 8, ramo: 6, corda: 2 }, vita: 90, r: 1.3, h: 1.6, solido: false },
   scaffale: { nome: 'Scaffale', nota: 'Una cassa in piedi, contro il muro', costo: { tronco: 1, ramo: 6, chiodi: 8 }, vita: 150, r: 0.5, h: 1.8, solido: true },
   tavolo: { nome: 'Tavolo', nota: 'Per una casa vera', costo: { tronco: 1, ramo: 4, chiodi: 4 }, vita: 140, r: 0.7, h: 0.78, solido: true },
+  carrello: { nome: 'Carrello', nota: 'Porta 10 tronchi: lo spingi camminando', costo: { tronco: 2, ramo: 8, fibra: 8 }, vita: 160, r: 0.75, h: 0.9, solido: true },
+  teleferica: { nome: 'Teleferica', nota: 'Mettine due, da 6 a 70 metri: manda i tronchi o vacci tu', costo: { tronco: 3, ramo: 6, fibra: 14, rottame: 2 }, vita: 260, r: 0.75, h: 2.4, solido: true },
   zattera: { nome: 'Zattera', nota: 'Si mette in acqua. Ci si sale in due', costo: { tronco: 3, corda: 4, ramo: 6 }, vita: 200, r: 1.5, h: 0.4, solido: false },
   sedia: { nome: 'Sedia', nota: 'Siediti: riprendi vita più in fretta', costo: { ramo: 5, chiodi: 2 }, vita: 70, r: 0.32, h: 0.5, solido: false },
   tappeto: { nome: 'Tappeto', nota: 'Pelle e stoffa, scalda la stanza', costo: { pelle: 2, stoffa: 3 }, vita: 40, r: 1.1, h: 0.05, solido: false },
