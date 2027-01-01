@@ -1,7 +1,7 @@
 /** Cose, ricette, pezzi e numeri del gioco. Niente grafica qui dentro. */
-export type Cosa = 'ramo' | 'pietra' | 'fibra' | 'corda' | 'bacche' | 'erba' | 'carne' | 'arrosto' | 'razione' | 'benda' | 'pelle' | 'osso' | 'rottame' | 'freccia' | 'batteria' | 'valvola' | 'antenna' | 'stoffa' | 'nastro' | 'chiodi' | 'lattina' | 'acqua' | 'secca' | 'ambra' | 'coniglio' | 'coniglioarrosto' | 'zanna' | 'pesce' | 'pescearrosto' | 'patata' | 'patatacotta' | 'zucca' | 'stufato' | 'zuppa' | 'vellutata' | 'marmellata' | 'tisana' | 'cristallo';
-export type Attrezzo = 'ascia' | 'mazza' | 'lancia' | 'arco' | 'torcia' | 'progetto' | 'roncola' | 'frantuma' | 'balestra' | 'canna';
-export type Dote = 'asciaferro' | 'lanciaferro' | 'corazza' | 'zaino' | 'borraccia' | 'elmo' | 'corazzaferro' | 'stivali' | 'mantello' | 'lampada' | 'lame' | 'corona' | 'mappa' | 'maschera';
+export type Cosa = 'ramo' | 'pietra' | 'fibra' | 'corda' | 'bacche' | 'erba' | 'carne' | 'arrosto' | 'razione' | 'benda' | 'pelle' | 'osso' | 'rottame' | 'freccia' | 'batteria' | 'valvola' | 'antenna' | 'stoffa' | 'nastro' | 'chiodi' | 'lattina' | 'acqua' | 'secca' | 'ambra' | 'coniglio' | 'coniglioarrosto' | 'zanna' | 'pesce' | 'pescearrosto' | 'patata' | 'patatacotta' | 'zucca' | 'stufato' | 'zuppa' | 'vellutata' | 'marmellata' | 'tisana' | 'cristallo' | 'pigna';
+export type Attrezzo = 'ascia' | 'mazza' | 'lancia' | 'arco' | 'torcia' | 'progetto' | 'roncola' | 'frantuma' | 'balestra' | 'canna' | 'fischietto' | 'fotocamera';
+export type Dote = 'asciaferro' | 'lanciaferro' | 'corazza' | 'zaino' | 'borraccia' | 'elmo' | 'corazzaferro' | 'stivali' | 'mantello' | 'lampada' | 'lame' | 'corona' | 'mappa' | 'maschera' | 'walkie' | 'voltopallido' | 'amuleto';
 export interface VoceCosa { nome: string; max: number; uso?: string }
 export const COSE: Record<Cosa, VoceCosa> = {
   ramo: { nome: 'Rami', max: 80 }, pietra: { nome: 'Pietre', max: 80 }, fibra: { nome: 'Fibre', max: 60 }, corda: { nome: 'Corda', max: 20 },
@@ -9,7 +9,7 @@ export const COSE: Record<Cosa, VoceCosa> = {
   pelle: { nome: 'Pelli', max: 20 }, osso: { nome: 'Ossa', max: 30 }, rottame: { nome: 'Rottami', max: 80 }, freccia: { nome: 'Frecce', max: 40 },
   batteria: { nome: 'Batteria', max: 1 }, valvola: { nome: 'Valvola', max: 1 }, antenna: { nome: 'Antenna', max: 1 },
   stoffa: { nome: 'Stoffa', max: 30 }, nastro: { nome: 'Nastro adesivo', max: 10 }, chiodi: { nome: 'Chiodi', max: 80 }, lattina: { nome: 'Scatoletta', max: 8, uso: 'sfama bene' }, acqua: { nome: 'Bottiglia d’acqua', max: 6, uso: 'disseta molto' }, secca: { nome: 'Carne secca', max: 12, uso: 'sfama, non va mai a male' }, ambra: { nome: 'Ambra', max: 30, uso: 'la Gente del Lago la scambia volentieri' },
-  cristallo: { nome: 'Cristalli', max: 30 }, zanna: { nome: 'Zanne', max: 30 }, pesce: { nome: 'Pesce', max: 12, uso: 'cuocilo sul falò' }, pescearrosto: { nome: 'Pesce arrosto', max: 12 }, patata: { nome: 'Patate', max: 20 }, patatacotta: { nome: 'Patate cotte', max: 12 }, zucca: { nome: 'Zucche', max: 10 }, stufato: { nome: 'Stufato', max: 6 }, zuppa: { nome: 'Zuppa di pesce', max: 6 }, vellutata: { nome: 'Vellutata di zucca', max: 6 }, marmellata: { nome: 'Marmellata', max: 12 }, tisana: { nome: 'Tisana di achillea', max: 6 },
+  pigna: { nome: 'Pigne', max: 20, uso: 'piantale sui ceppi: il bosco ricresce' }, cristallo: { nome: 'Cristalli', max: 30 }, zanna: { nome: 'Zanne', max: 30 }, pesce: { nome: 'Pesce', max: 12, uso: 'cuocilo sul falò' }, pescearrosto: { nome: 'Pesce arrosto', max: 12 }, patata: { nome: 'Patate', max: 20 }, patatacotta: { nome: 'Patate cotte', max: 12 }, zucca: { nome: 'Zucche', max: 10 }, stufato: { nome: 'Stufato', max: 6 }, zuppa: { nome: 'Zuppa di pesce', max: 6 }, vellutata: { nome: 'Vellutata di zucca', max: 6 }, marmellata: { nome: 'Marmellata', max: 12 }, tisana: { nome: 'Tisana di achillea', max: 6 },
 };
 /** Quanto ridà ogni cibo. */
 export const CIBI: Partial<Record<Cosa, { fame: number; sete?: number; vita?: number; calore?: number }>> = { bacche: { fame: 9, sete: 6 }, patatacotta: { fame: 24 }, marmellata: { fame: 22, sete: 4 }, coniglioarrosto: { fame: 28 }, secca: { fame: 30 }, pescearrosto: { fame: 32 }, lattina: { fame: 38 }, arrosto: { fame: 42 }, razione: { fame: 45 }, vellutata: { fame: 40, sete: 20, calore: 40 }, zuppa: { fame: 55, sete: 25, vita: 25 }, stufato: { fame: 80, calore: 35, vita: 12 }, tisana: { fame: 2, sete: 40, vita: 25, calore: 40 } };
@@ -17,13 +17,14 @@ export type Costo = Partial<Record<Cosa | 'tronco', number>>;
 export const ATTREZZI: Record<Attrezzo, { nome: string; uso: string }> = {
   ascia: { nome: 'Dentona', uso: 'abbatte gli alberi' }, mazza: { nome: 'Mazza', uso: 'spacca i massi, migliora e ripara la base' }, lancia: { nome: 'Lancia', uso: 'tiene lontano chi attacca' }, arco: { nome: 'Arco', uso: 'tieni premuto per tendere' }, torcia: { nome: 'Torcia', uso: 'fa luce, scalda e spaventa' }, progetto: { nome: 'Progetto', uso: 'costruisce la base' },
   roncola: { nome: 'Zannuta', uso: 'veloce, il terzo colpo di fila vale doppio' }, frantuma: { nome: 'Frantumaossa', uso: 'lenta e tremenda, colpisce tutti quelli davanti' }, balestra: { nome: 'Balestra', uso: 'un dardo alla volta, dritto e forte' }, canna: { nome: 'Canna da pesca', uso: 'mira l’acqua e lancia' },
+  fischietto: { nome: 'Fischietto d’osso', uso: 'tre richiami: cervo, belve, Pallidi' }, fotocamera: { nome: 'Macchina fotografica', uso: 'scatta ricordi da appendere in casa' },
 };
 /** Le armi da mischia: danno, con la miglioria, portata, fiato, spinta. */
 export const ARMI: Partial<Record<Attrezzo, { danno: number; forte?: [Dote, number]; portata: number; fiato: number; spinta: number }>> = { ascia: { danno: 24, forte: ['asciaferro', 40], portata: 2.7, fiato: 6, spinta: 1 }, mazza: { danno: 28, portata: 2.7, fiato: 9, spinta: 1.6 }, lancia: { danno: 32, forte: ['lanciaferro', 56], portata: 3.5, fiato: 6, spinta: 1 }, torcia: { danno: 14, portata: 2.7, fiato: 6, spinta: 1 }, roncola: { danno: 27, portata: 2.6, fiato: 4, spinta: 0.5 }, frantuma: { danno: 78, portata: 3, fiato: 16, spinta: 2.7 } };
 /** Quanto passa di un colpo con quello che si ha addosso. */
 export const difesa = (d: Dote[]) => (d.includes('corazzaferro') ? 0.52 : d.includes('corazza') ? 0.67 : 1) * (d.includes('elmo') ? 0.85 : 1) * (d.includes('corona') ? 0.9 : 1);
 /** L'ordine con cui si raccontano all'altro giocatore: si aggiunge solo in fondo. */
-export const DOTI: Dote[] = ['asciaferro', 'lanciaferro', 'corazza', 'zaino', 'borraccia', 'elmo', 'corazzaferro', 'stivali', 'mantello', 'lampada', 'lame', 'corona', 'mappa', 'maschera'];
+export const DOTI: Dote[] = ['asciaferro', 'lanciaferro', 'corazza', 'zaino', 'borraccia', 'elmo', 'corazzaferro', 'stivali', 'mantello', 'lampada', 'lame', 'corona', 'mappa', 'maschera', 'walkie', 'voltopallido', 'amuleto'];
 export interface Ricetta { id: string; nome: string; nota: string; costo: Costo; banco?: boolean; /** si fa al pentolone acceso */ pentola?: boolean; da: { cosa: Cosa; n: number } | { attrezzo: Attrezzo } | { dote: Dote } }
 export const RICETTE: Ricetta[] = [
   { id: 'corda', nome: 'Corda', nota: 'Tiene insieme quasi tutto', costo: { fibra: 3 }, da: { cosa: 'corda', n: 1 } },
@@ -47,6 +48,9 @@ export const RICETTE: Ricetta[] = [
   { id: 'frantuma', nome: 'Frantumaossa', nota: 'Lenta e tremenda: travolge tutti quelli che hai davanti', costo: { osso: 10, zanna: 6, pietra: 8, corda: 4 }, banco: true, da: { attrezzo: 'frantuma' } },
   { id: 'balestra', nome: 'Balestra', nota: 'Usa le frecce, tira dritto e fortissimo, poi va ricaricata', costo: { rottame: 14, ramo: 6, corda: 5, chiodi: 6 }, banco: true, da: { attrezzo: 'balestra' } },
   { id: 'canna', nome: 'Canna da pesca', nota: 'Per il lago e per il mare', costo: { ramo: 4, corda: 2, osso: 1 }, da: { attrezzo: 'canna' } },
+  { id: 'fischietto', nome: 'Fischietto d’osso', nota: 'Chiama i cervi, scaccia i lupi, inganna i Pallidi', costo: { osso: 3, corda: 1 }, da: { attrezzo: 'fischietto' } },
+  { id: 'walkie', nome: 'Coppia di radioline', nota: 'In due: parlatevi a voce anche da lontano. Basta che le faccia uno', costo: { rottame: 10, nastro: 2, chiodi: 4 }, banco: true, da: { dote: 'walkie' } },
+  { id: 'voltopallido', nome: 'Volto pallido', nota: 'Una maschera d’osso: nella notte della luna rossa ti credono dei loro', costo: { osso: 6, pelle: 2, ambra: 2 }, banco: true, da: { dote: 'voltopallido' } },
   { id: 'elmo', nome: 'Elmo di teschio', nota: 'Toglie un altro 15% a ogni colpo', costo: { osso: 8, zanna: 2, pelle: 2 }, banco: true, da: { dote: 'elmo' } },
   { id: 'corazzaferro', nome: 'Corazza di ferro', nota: 'Dimezza i colpi, al posto di quella d’osso', costo: { rottame: 24, pelle: 4, chiodi: 12, nastro: 2 }, banco: true, da: { dote: 'corazzaferro' } },
   { id: 'stivali', nome: 'Stivali imbottiti', nota: 'Corri di più, cadi senza farti male quasi mai', costo: { pelle: 4, stoffa: 3, corda: 1 }, banco: true, da: { dote: 'stivali' } },
@@ -78,7 +82,7 @@ export const vitaPezzo = (t: Tipo, g: number) => Math.round(VITA_GRADO[g] * PEZZ
 export const costoGrado = (t: Tipo, g: number): Costo => { const p = PEZZI[t]; return g === 0 ? { ramo: p.rami } : g === 1 ? { tronco: p.tronchi } : g === 2 ? { pietra: p.pietre } : { rottame: p.ferro }; };
 
 /** Oggetti che si posano dove si vuole. */
-export type Arredo = 'falo' | 'sacco' | 'banco' | 'cassa' | 'catasta' | 'barile' | 'fiaccola' | 'spine' | 'palizzata' | 'radio' | 'letto' | 'tenda' | 'scaffale' | 'tavolo' | 'sedia' | 'tappeto' | 'lanterna' | 'camino' | 'orto' | 'essiccatoio' | 'trappola' | 'pozzo' | 'staccionata' | 'trofeo' | 'gabbia' | 'schiaccia' | 'tagliola' | 'cappio' | 'frusta' | 'filo' | 'baule' | 'credenza' | 'armadio' | 'rastrelliera' | 'pentola' | 'zattera' | 'carrello' | 'teleferica' | 'parafulmine';
+export type Arredo = 'falo' | 'sacco' | 'banco' | 'cassa' | 'catasta' | 'barile' | 'fiaccola' | 'spine' | 'palizzata' | 'radio' | 'letto' | 'tenda' | 'scaffale' | 'tavolo' | 'sedia' | 'tappeto' | 'lanterna' | 'camino' | 'orto' | 'essiccatoio' | 'trappola' | 'pozzo' | 'staccionata' | 'trofeo' | 'quadro' | 'peso' | 'rotolo' | 'campana' | 'leva' | 'gabbia' | 'schiaccia' | 'tagliola' | 'cappio' | 'frusta' | 'filo' | 'baule' | 'credenza' | 'armadio' | 'rastrelliera' | 'pentola' | 'zattera' | 'carrello' | 'teleferica' | 'parafulmine';
 /** Quanti tipi di cose tiene ogni mobile. */
 export const DEPOSITI: Partial<Record<Arredo, number>> = { cassa: 10, scaffale: 10, credenza: 14, baule: 18, armadio: 24 };
 /** Quanti tronchi tiene ogni legnaia. A mano se ne portano tre, mai nello zaino. */
@@ -129,13 +133,21 @@ export const ARREDI: Record<Arredo, { nome: string; nota: string; costo: Costo; 
   tagliola: { nome: 'Tagliola', nota: 'Scatta alla gamba e blocca per otto secondi', costo: { rottame: 6, chiodi: 4 }, vita: 120, r: 0.5, h: 0.2, solido: false },
   cappio: { nome: 'Cappio', nota: 'Appende a testa in giù Pallidi e guerrieri', costo: { tronco: 1, ramo: 4, corda: 4 }, vita: 120, r: 0.6, h: 0.3, solido: false },
   frusta: { nome: 'Palo frustante', nota: 'Un palo teso pieno di punte: ferisce e scaraventa via', costo: { tronco: 1, ramo: 8, corda: 3 }, vita: 150, r: 0.9, h: 1.2, solido: false },
-  filo: { nome: 'Filo coi barattoli', nota: 'Suona se qualcuno lo attraversa, e non si consuma', costo: { ramo: 2, corda: 1, lattina: 1 }, vita: 50, r: 1.5, h: 0.5, solido: false },
+  quadro: { nome: 'Quadro', nota: 'Si appende al muro e mostra una tua foto', costo: { ramo: 3 }, vita: 30, r: 0.42, h: 0.5, solido: false },
+  peso: { nome: 'Masso appeso', nota: 'Oscilla e travolge tutto quello che ha davanti', costo: { tronco: 2, pietra: 12, corda: 3 }, vita: 220, r: 1.1, h: 3.8, solido: false },
+  rotolo: { nome: 'Tronchi in discesa', nota: 'Tre tronchi che rotolano per quattordici metri', costo: { tronco: 3, ramo: 5, corda: 2 }, vita: 200, r: 1.3, h: 1.2, solido: false },
+  campana: { nome: 'Campana d’allarme', nota: 'Legala a una trappola: suona e li confonde un momento', costo: { rottame: 5, ramo: 4, corda: 1 }, vita: 120, r: 0.3, h: 2.2, solido: true },
+  leva: { nome: 'Leva', nota: 'Legala a una trappola e falla scattare tu', costo: { ramo: 4, pietra: 2, corda: 1 }, vita: 100, r: 0.3, h: 1.1, solido: true },
+  filo: { nome: 'Filo coi barattoli', nota: 'Suona se qualcuno lo attraversa. Legalo ad altre trappole per farle scattare', costo: { ramo: 2, corda: 1, lattina: 1 }, vita: 50, r: 1.5, h: 0.5, solido: false },
 };
 /** Chi fa scattare cosa, a che distanza, quanto fa male e per quanto trattiene. */
 export const TRAPPOLE: Partial<Record<Arredo, { chi: Genere[]; r: number; male: number; tiene: number; modo?: 'appeso' }>> = {
+  peso: { chi: ['pallido', 'sfondatore', 'scalatore', 'fromboliere', 'capo', 'radice', 'ocra', 'lago', 'cervo', 'cinghiale', 'lupo', 'orso'], r: 1.15, male: 140, tiene: 0 }, rotolo: { chi: ['pallido', 'sfondatore', 'scalatore', 'fromboliere', 'capo', 'radice', 'ocra', 'lago', 'cervo', 'cinghiale', 'lupo', 'orso'], r: 1.2, male: 95, tiene: 0 }, campana: { chi: [], r: 0, male: 0, tiene: 0 }, leva: { chi: [], r: 0, male: 0, tiene: 0 },
   trappola: { chi: ['lepre'], r: 0.7, male: 999, tiene: 0 }, gabbia: { chi: ['lepre', 'volpe'], r: 0.8, male: 0, tiene: 0 }, schiaccia: { chi: ['cervo', 'cinghiale', 'lupo', 'orso', 'volpe', 'pallido', 'sfondatore', 'scalatore', 'fromboliere', 'capo', 'ocra', 'lago'], r: 0.85, male: 130, tiene: 1.5 }, tagliola: { chi: ['pallido', 'sfondatore', 'scalatore', 'fromboliere', 'capo', 'radice', 'ocra', 'lago', 'cervo', 'cinghiale', 'lupo', 'orso', 'volpe'], r: 0.85, male: 38, tiene: 8 },
   cappio: { chi: ['pallido', 'sfondatore', 'scalatore', 'fromboliere', 'ocra', 'lago'], r: 1, male: 8, tiene: 14, modo: 'appeso' }, frusta: { chi: ['pallido', 'sfondatore', 'scalatore', 'fromboliere', 'capo', 'radice', 'ocra', 'lago', 'cervo', 'cinghiale', 'lupo', 'orso'], r: 1.45, male: 88, tiene: 0 }, filo: { chi: ['pallido', 'sfondatore', 'scalatore', 'fromboliere', 'capo', 'radice', 'ocra', 'cinghiale', 'lupo', 'orso'], r: 1.6, male: 0, tiene: 0 },
 };
+/** Quanto può essere lunga una corda fra due trappole. */
+export const FUNE = 12;
 /** Oggetti lunghi tre metri che si agganciano uno in fila all'altro. */
 export const inFila = (t: Arredo) => t === 'palizzata' || t === 'staccionata';
 /** Quello che la Gente del Lago accetta in cambio. */

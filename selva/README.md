@@ -48,3 +48,10 @@ Bassa usa solo il colore, Media rilievo da vicino, Alta tutto. I danni dei pezzi
 - `src/guida.ts`: le cinque pagine del manualetto (mostrato una volta prima della prima partita, poi da «Come si gioca»), il progresso degli obiettivi e i consigli che arrivano una volta sola quando servono. Le foto sono in `public/guida/`.
 - `src/taglio.ts`: il taglio dell'ascia. L'albero colpito esce dalla folla, lo shader toglie il cuneo e una mesh mostra il legno vivo; a ogni colpo il cuneo si allarga, poi resta il ceppo.
 - HUD: vita, fiato, fame, sete e caldo a sinistra; bussola, ora e obiettivo in alto. Il titolo grande prende per un attimo il posto dell'obiettivo, così non si sovrappongono.
+
+## Meccanico e mondo che reagisce
+
+- `src/meccanico.ts`: Impostazioni → «Qualcosa non va?». Ogni problema (`GUASTI`) è una lista di prove che controllano e riparano lo stato della partita; chi è ospite chiede a chi ospita. Gira tutto nel gioco, senza servizi esterni; il rapporto da copiare non contiene nomi.
+- `src/memoria.ts`: tagli e pigne per zona, astuzia dei Pallidi (`conti.im_*`, `tat_*`) e orme. `src/notti.ts`: fischietto, luna rossa, casa accogliente. `src/album.ts`: foto e quadri. `src/voce.ts`: microfono vicino o via radio.
+- `src/pozzi.ts` e `src/sogni.ts`: posti oltre `ALTROVE` (`src/altrove.ts`). `src/caccia.ts`: trappole legate fra loro (`lega`).
+- `src/sagoma.ts`: ricava gli urti dalla forma vera di tende, capanne, barche e borse. `ingombro` in `src/decoro.ts` è lo spazio di ogni decorazione: chi aggiunge un genere nuovo lo deve mettere in `LARGO`, così niente finisce dentro qualcos'altro.
