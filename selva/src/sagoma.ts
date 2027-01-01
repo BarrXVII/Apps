@@ -1,0 +1,18 @@
+/** L'ingombro vero di una forma: le caselle che i suoi triangoli occupano, viste dall'alto, con le altezze a fasce. */
+export const FASCIA = 0.15;
+export interface Casella { x: number; z: number; /** un bit per ogni fascia di 15 cm dal basso */ m: number }
+/** p = vertici a terne (già al loro posto), base = altezza da cui contare. */
+export function caselle(p: ArrayLike<number>, base: number, c = 0.2) {
+  const o = new Map<string, Casella>(), segna = (x: number, y: number, z: number) => { const h = Math.floor((y - base) / FASCIA); if (h < 0 || h > 30) return; const i = Math.floor(x / c), j = Math.floor(z / c), k = `${i},${j}`; let q = o.get(k); if (!q) o.set(k, (q = { x: (i + 0.5) * c, z: (j + 0.5) * c, m: 0 })); q.m |= 1 << h; };
+  for (let t = 0; t + 8 < p.length; t += 9) { const ax = p[t], ay = p[t + 1], az = p[t + 2], bx = p[t + 3] - ax, by = p[t + 4] - ay, bz = p[t + 5] - az, dx = p[t + 6] - ax, dy = p[t + 7] - ay, dz = p[t + 8] - az, n = Math.min(60, Math.max(1, Math.ceil(Math.max(Math.hypot(bx, by, bz), Math.hypot(dx, dy, dz), Math.hypot(dx - bx, dy - by, dz - bz)) / 0.13))); for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const u = i / n, v = j / n; segna(ax + bx * u + dx * v, ay + by * u + dy * v, az + bz * u + dz * v); } } return o;
+}
+/** Fasce che fermano un corpo in cammino: da sopra il ginocchio alla testa. */
+export const CORPO = ((1 << 12) - 1) & ~7;
+/** Cerchietti che fermano chi cammina, con l'altezza a cui finiscono. I vuoti piccoli e chiusi (una barca, una catasta) contano come pieni. */
+export function urtiDi(p: ArrayLike<number>, base: number, c = 0.24) {
+  const o = caselle(p, base, c), s = new Map<string, { i: number; j: number; y: number }>(); let a = 1e9, b = -1e9, d = 1e9, e = -1e9; for (const [k, q] of o) { if (!(q.m & CORPO)) continue; const [i, j] = k.split(',').map(Number); s.set(k, { i, j, y: q.m >> 11 ? 3 : (32 - Math.clz32(q.m)) * FASCIA }); a = Math.min(a, i); b = Math.max(b, i); d = Math.min(d, j); e = Math.max(e, j); }
+  const visto = new Set<string>(); if ((b - a) * (e - d) < 6000) for (let i = a; i <= b; i++) for (let j = d; j <= e; j++) { const k = `${i},${j}`; if (s.has(k) || visto.has(k)) continue; const coda: [number, number][] = [[i, j]], zona: [number, number][] = []; let aperta = false; visto.add(k); while (coda.length) { const [x, z] = coda.pop()!; zona.push([x, z]); for (const [u, v] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) { if (u < a || u > b || v < d || v > e) { aperta = true; continue; } const w = `${u},${v}`; if (!s.has(w) && !visto.has(w)) { visto.add(w); coda.push([u, v]); } } } if (!aperta && zona.length * c * c < 2.6) for (const [x, z] of zona) s.set(`${x},${z}`, { i: x, j: z, y: 0.7 }); }
+  return [...s.values()].map((q) => ({ x: (q.i + 0.5) * c, z: (q.j + 0.5) * c, r: c * 0.66, y: base + q.y }));
+}
+/** Spinge fuori da un rettangolo girato di g. */
+export function fuoriDa(q: { x: number; z: number }, o: { x: number; z: number; g: number; a: number; b: number; u?: number; v?: number }, r: number) { const c = Math.cos(o.g), s = Math.sin(o.g), dx = q.x - o.x, dz = q.z - o.z; let u = dx * c - dz * s - (o.u ?? 0), v = dx * s + dz * c - (o.v ?? 0); const pu = Math.max(-o.a, Math.min(o.a, u)), pv = Math.max(-o.b, Math.min(o.b, v)), eu = u - pu, ev = v - pv, d = Math.hypot(eu, ev); if (d >= r) return false; if (d > 1e-5) { u = pu + (eu / d) * r; v = pv + (ev / d) * r; } else if (o.a - Math.abs(u) < o.b - Math.abs(v)) u = Math.sign(u || 1) * (o.a + r); else v = Math.sign(v || 1) * (o.b + r); u += o.u ?? 0; v += o.v ?? 0; q.x = o.x + u * c + v * s; q.z = o.z - u * s + v * c; return true; }

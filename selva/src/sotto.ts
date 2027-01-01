@@ -1,4 +1,6 @@
 /** Le grotte: stanno lontano dall'isola, in un posto loro. Qui solo forma e misure, senza disegno. */
+import { ALTROVE, suoloAltrove } from './altrove';
+export { ALTROVE } from './altrove';
 type Stanza = [x: number, z: number, r: number, h: number, alta: number];
 export interface Grotta { id: 'cristalli' | 'ciechi' | 'miniera'; nome: string; /** la bocca sull'isola e dove guarda */ x: number; z: number; a: number; /** dove sta davvero */ X: number; Z: number; S: Stanza[]; C: [number, number, number][]; mostri: number; seme: number }
 export const SOTTO = 600, PIANO = 15;
@@ -22,16 +24,18 @@ export function griglia(g: Grotta): Griglia {
   }
   const o = { x0, z0, n, m, d, f, c }; fatte.set(g.id, o); return o;
 }
-export const grottaDi = (x: number, z: number) => (x < SOTTO ? null : (GROTTE.find((g) => Math.abs(z - g.Z) < 150) ?? null));
+export const grottaDi = (x: number, z: number) => (x < SOTTO || x > ALTROVE ? null : (GROTTE.find((g) => Math.abs(z - g.Z) < 150) ?? null));
 const su = (G: Griglia, V: Float32Array, x: number, z: number) => { const u = (x - G.x0) / PG, v = (z - G.z0) / PG, i = Math.min(G.n - 1, Math.max(0, Math.floor(u))), j = Math.min(G.m - 1, Math.max(0, Math.floor(v))), a = Math.min(1, Math.max(0, u - i)), b = Math.min(1, Math.max(0, v - j)), W = G.n + 1, p = V[j * W + i], q = V[j * W + i + 1], r = V[(j + 1) * W + i], s = V[(j + 1) * W + i + 1]; return a + b < 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b); };
-export const pavimento = (x: number, z: number) => { const g = grottaDi(x, z); if (!g) return -7; const G = griglia(g); return su(G, G.f, x, z); };
+export const pavimento = (x: number, z: number) => { if (x > ALTROVE) return suoloAltrove(x, z); const g = grottaDi(x, z); if (!g) return -7; const G = griglia(g); return su(G, G.f, x, z); };
 export const soffitto = (x: number, z: number) => { const g = grottaDi(x, z); if (!g) return 1e9; const G = griglia(g); return su(G, G.c, x, z); };
 /** Quanti metri mancano alla parete, negativo dentro la roccia. */
 export const aria = (x: number, z: number) => { const g = grottaDi(x, z); if (!g) return 99; const G = griglia(g); return su(G, G.d, x, z); };
 /** Spinge fuori dalla parete. */
 export function parete(q: { x: number; z: number }, r: number) { let hit = false; for (let i = 0; i < 3; i++) { const d = aria(q.x, q.z), m = r + 0.6; if (d >= m) break; const e = 0.6, gx = aria(q.x + e, q.z) - aria(q.x - e, q.z), gz = aria(q.x, q.z + e) - aria(q.x, q.z - e), l = Math.hypot(gx, gz) || 1; q.x += (gx / l) * Math.min(1, m - d); q.z += (gz / l) * Math.min(1, m - d); hit = true; } return hit; }
 /** Dove si vede sull'isola chi sta in una grotta. */
-export const inSuperficie = (p: { x: number; z: number }) => { const g = grottaDi(p.x, p.z); return g ? { x: g.x, z: g.z } : { x: p.x, z: p.z }; };
+/** Dove sono, sull'isola, le bocche dei pozzi (lo scrive pozzi.ts). */
+export const BOCCHE: { x: number; z: number }[] = [];
+export const inSuperficie = (p: { x: number; z: number }) => { if (p.x > ALTROVE && p.z < 0) { const b = BOCCHE[Math.max(0, Math.min(2, Math.round((p.x - 900) / 60)))]; if (b) return { x: b.x, z: b.z }; } const g = grottaDi(p.x, p.z); return g ? { x: g.x, z: g.z } : { x: p.x, z: p.z }; };
 /** Il punto davanti alla bocca, fuori, e quello appena dentro. */
 export const fuori = (g: Grotta) => ({ x: g.x + Math.sin(g.a) * 4.6, z: g.z + Math.cos(g.a) * 4.6 });
 export const dentro = (g: Grotta) => ({ x: g.X, z: g.Z + 0.4 }), uscita = (g: Grotta) => ({ x: g.X, z: g.Z + g.S[0][2] - 1.2 });

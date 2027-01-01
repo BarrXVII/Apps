@@ -66,5 +66,12 @@ export const ALBERI: Albero[] = [], NODI: Raccolta[] = [];
   const gira = (l: Luogo, t: Nodo, n: number, d: number) => { for (let i = 0; i < n; i++) { id++; const g = (i / n) * 6.283 + r() * 0.7, q = d * (0.7 + r() * 0.5); metti(t, l.x + Math.cos(g) * q, l.z + Math.sin(g) * q); } };
   gira(LUOGHI[0], 'ramo', 4, 13); gira(LUOGHI[0], 'sasso', 4, 12); gira(LUOGHI[0], 'rottame', 5, 8); gira(LUOGHI[0], 'felce', 3, 15); gira(LUOGHI[1], 'rottame', 7, 9); gira(LUOGHI[2], 'rottame', 4, 12); gira(LUOGHI[3], 'rottame', 9, 7);
 }
+/* Niente raccolte dentro alberi, massi, totem o borse: si spostano di poco; se non c'è posto, non ci sono. Gli id non cambiano. */
+{
+  const largo = (n: Raccolta) => (n.t === 'masso' ? 1.3 * n.k : n.t === 'felce' || n.t === 'bacche' ? 0.7 * n.k : 0.3), fissi = [{ x: -26, z: -25, r: 0.9 }, { x: -123.3, z: -55.6, r: 1.1 }, { x: 11.95, z: -145.25, r: 0.9 }], buoni: Raccolta[] = [], G = new Map<string, Raccolta[]>(), K = (x: number, z: number) => `${Math.floor(x / 5)},${Math.floor(z / 5)}`, A = new Map<string, Albero[]>(); for (const a of ALBERI) { const k = K(a.x, a.z); if (!A.has(k)) A.set(k, []); A.get(k)!.push(a); }
+  const ok = (n: Raccolta, x: number, z: number) => { const q = largo(n); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = K(x + i * 5, z + j * 5); if ((A.get(k) ?? []).some((a) => Math.hypot(a.x - x, a.z - z) < a.r + q) || (G.get(k) ?? []).some((b) => Math.hypot(b.x - x, b.z - z) < largo(b) + q)) return false; } return !fissi.some((f) => Math.hypot(f.x - x, f.z - z) < f.r + q); };
+  for (const n of [...NODI].sort((a, b) => largo(b) - largo(a))) { let x = n.x, z = n.z, si = ok(n, x, z); for (let d = 0.5; !si && d < 2.6; d += 0.5) for (let g = 0; g < 6.28 && !si; g += 0.785) { const u = n.x + Math.cos(g) * d, v = n.z + Math.sin(g) * d, h = quota(u, v); if (h > 0.9 && !inLago(u, v) && Math.abs(h - n.y) < 0.8 && ok(n, u, v)) { x = u; z = v; si = true; } } if (!si) continue; n.x = x; n.z = z; n.y = quota(x, z); const k = K(x, z); if (!G.has(k)) G.set(k, []); G.get(k)!.push(n); buoni.push(n); }
+  buoni.sort((a, b) => a.id - b.id); NODI.length = 0; NODI.push(...buoni);
+}
 /* L'isolotto spunta per ultimo, così alberi e raccolte restano dov'erano. */
 for (let j = 0; j <= LATI; j++) for (let i = 0; i <= LATI; i++) { const x = i * CELLA - META, z = j * CELLA - META, d = Math.hypot(x - ISOLOTTO.x, z - ISOLOTTO.z) + (rumore(x * 0.2, z * 0.2, 91) - 0.5) * 3; if (d < 15) { const k = j * (LATI + 1) + i, h = LAGO.y + 1.9 - Math.max(0, d - 4) * 0.52; if (h > H[k]) H[k] = h; } }
