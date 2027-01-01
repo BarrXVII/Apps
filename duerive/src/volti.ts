@@ -5,41 +5,45 @@ import type { Fig } from './figure';
 import type { V } from './scultura';
 
 /** L'espressione. Bocca: larga, curva (+ sorride), storta (un angolo più su), apre, denti.
- *  Occhi: palp cala la palpebra, piega la inclina (+ arrabbiato, - preoccupato), sotto alza quella di sotto, grandi.
+ *  Occhi: palp cala la palpebra, piega la inclina (+ arrabbiato, - preoccupato), sotto alza quella di sotto.
  *  Sopracciglia: dentro e fuori spostano i due capi, arco le incurva; diversi alza solo quella destra */
-interface Umore { larga: number; curva: number; storta?: number; apre?: number; denti?: boolean; palp: number; piega?: number; sotto?: number; grandi?: number; pup?: number; dentro: number; fuori: number; arco: number; diversi?: number }
+interface Umore { larga: number; curva: number; storta?: number; apre?: number; denti?: boolean; palp: number; piega?: number; sotto?: number; pup?: number; dentro: number; fuori: number; arco: number; diversi?: number }
 export const UMORI = {
   serio: { larga: 0.3, curva: -0.018, palp: 0.26, piega: 0.1, sotto: 0.15, dentro: -0.05, fuori: 0.01, arco: 0.02 },
   furbo: { larga: 0.29, curva: 0.05, storta: 0.045, palp: 0.22, piega: 0.05, sotto: 0.25, dentro: -0.01, fuori: 0.02, arco: 0.05, diversi: 0.07 },
-  neutro: { larga: 0.27, curva: 0.0, palp: 0.34, dentro: 0.0, fuori: 0.0, arco: 0.05 },
-  matto: { larga: 0.42, curva: 0.1, apre: 0.15, denti: true, palp: -0.08, grandi: 1.1, pup: 0.8, dentro: 0.05, fuori: 0.05, arco: 0.07, diversi: 0.04 },
+  neutro: { larga: 0.27, curva: 0.0, palp: 0.26, dentro: 0.0, fuori: 0.0, arco: 0.05 },
+  matto: { larga: 0.42, curva: 0.1, apre: 0.15, denti: true, palp: 0.0, pup: 0.8, dentro: 0.05, fuori: 0.05, arco: 0.07, diversi: 0.04 },
   fiero: { larga: 0.33, curva: 0.07, storta: 0.03, palp: 0.14, piega: 0.1, sotto: 0.2, dentro: -0.035, fuori: 0.045, arco: 0.045 },
-  freddo: { larga: 0.25, curva: -0.008, palp: 0.42, piega: 0.05, dentro: -0.015, fuori: 0.05, arco: 0.03 },
-  pauroso: { larga: 0.16, curva: -0.02, apre: 0.11, palp: -0.12, piega: -0.12, grandi: 1.12, pup: 0.78, dentro: 0.13, fuori: -0.01, arco: 0.03 },
-  furioso: { larga: 0.36, curva: -0.05, apre: 0.13, denti: true, palp: 0.2, piega: 0.42, sotto: 0.3, pup: 0.85, dentro: -0.11, fuori: 0.07, arco: 0.0 },
-  sereno: { larga: 0.28, curva: 0.055, palp: 0.36, sotto: 0.1, dentro: 0.03, fuori: 0.0, arco: 0.06 },
+  freddo: { larga: 0.25, curva: -0.008, palp: 0.3, piega: 0.05, dentro: -0.015, fuori: 0.05, arco: 0.03 },
+  pauroso: { larga: 0.16, curva: -0.02, apre: 0.11, palp: 0.0, piega: -0.08, pup: 0.78, dentro: 0.13, fuori: -0.01, arco: 0.03 },
+  furioso: { larga: 0.36, curva: -0.05, apre: 0.13, denti: true, palp: 0.2, piega: 0.3, sotto: 0.3, pup: 0.85, dentro: -0.11, fuori: 0.07, arco: 0.0 },
+  sereno: { larga: 0.28, curva: 0.055, palp: 0.28, sotto: 0.1, dentro: 0.03, fuori: 0.0, arco: 0.06 },
 } satisfies Record<string, Umore>;
 export interface Viso {
   donna?: boolean; umore: keyof typeof UMORI; w: number; h: number; d: number; c: string; iride: string; ciglia: string;
-  /** 0 = affilata, 1 = squadrata */ mascella: number; /** quanto sporge */ mento: number; /** larghezza del mento */ mentone?: number; zigomi?: number;
+  /** 0 = affilata, 1 = squadrata */ mascella: number; /** quanto sporge */ mento: number; /** larghezza del mento */ mentone?: number;
   naso: { l: number; w: number; /** + all'insù */ su?: number; gobba?: number }; labbra: string; carnose: number; bocca?: number;
-  occhi: { x?: number; y?: number; w: number; h: number; tag?: number }; sopra: number; arcata?: number; orecchie: 'umane' | 'grandi' | 'no'; guance?: string; rossore?: number;
+  /** la forma è una sola per tutti (OCCHIO): qui solo l'altezza sul viso */ occhi: { y?: number }; sopra: number; arcata?: number; orecchie: 'umane' | 'grandi' | 'no'; guance?: string; rossore?: number;
   /** lentiggini, barba corta, nei: in unità di viso */ segni?: { x: number; y: number; rx: number; ry: number; c: string; a: number; due?: boolean }[];
   collo?: { collo: number; rCollo: number };
 }
+/** l'occhio, uguale per tutti: larghezza e altezza in metri, inclinazione, distanza dal centro */
+const OCCHIO = { w: 0.053, h: 0.041, tag: 0.1, x: 0.45 };
 const mo = THREE.MathUtils.lerp, liscio = THREE.MathUtils.smoothstep;
 
 export function volto(f: Fig, T: V, o: Viso) {
   const { w, h, d } = o, U: Umore = UMORI[o.umore], donna = !!o.donna, M = o.mascella, nl = o.naso.l, nw = o.naso.w, su = o.naso.su ?? 0;
-  const ey = o.occhi.y ?? -0.03, ex = (o.occhi.x ?? 0.44) * w, my = o.bocca ?? -0.585, g = (X: number, Y: number, cx: number, cy: number, sx: number, sy: number) => Math.exp(-(((X - cx) / sx) ** 2) - ((Y - cy) / sy) ** 2);
+  const ey = o.occhi.y ?? -0.03, ex = OCCHIO.x * w, my = o.bocca ?? -0.585, g = (X: number, Y: number, cx: number, cy: number, sx: number, sy: number) => Math.exp(-(((X - cx) / sx) ** 2) - ((Y - cy) / sy) ** 2);
   // ---- forma della testa: larghezza, profondità e centro a ogni altezza
   const sin = (Y: number) => Math.sqrt(Math.max(0, 1 - Y * Y)), E = 2.25;
-  const W = (Y: number) => w * sin(Y) * (Y > 0 ? mo(1, 0.97, Y) : mo(1, 0.6 + M * 0.32, liscio(-Y, 0.1, 0.95))), D = (Y: number) => d * sin(Y) * (Y > 0 ? 1 : mo(1, 0.84, -Y)), C = (Y: number) => T[2] + d * (Y > 0 ? -0.05 * Y : 0.2 * liscio(-Y, 0.15, 1));
+  // sotto gli occhi il viso resta pieno e si chiude in tondo: mai a V, nemmeno nei più magri
+  const tondo = (Y: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(Y), 2.5)), 1 / 2.1);
+  const W = (Y: number) => w * (Y > 0 ? sin(Y) * mo(1, 0.97, Y) : tondo(Y) * mo(1, 0.8 + M * 0.14, liscio(-Y, 0.05, 0.95))), D = (Y: number) => d * sin(Y) * (Y > 0 ? 1 : mo(1, 0.84, -Y)), C = (Y: number) => T[2] + d * (Y > 0 ? -0.05 * Y : 0.27 * liscio(-Y, 0.15, 1));
   const rilievo = (X: number, Y: number) => {
     const A = Math.abs(X), n = -0.3 + su * 0.05;
-    let z = -0.085 * g(A, Y, ex / w, ey, 0.25, 0.16) + (o.arcata ?? 0.03) * g(A, Y, 0.34, ey + 0.27, 0.34, 0.1) + 0.06 * (o.zigomi ?? 1) * g(A, Y, 0.55, -0.27, 0.24, 0.2);
-    z += nl * (0.11 * g(X, Y, 0, ey - 0.08, 0.1 * nw, 0.19) + 0.27 * g(X, Y, 0, n, 0.145 * nw, 0.105) + 0.1 * g(A, Y, 0.17 * nw, n - 0.035, 0.085 * nw, 0.07) + (o.naso.gobba ?? 0) * g(X, Y, 0, ey - 0.12, 0.1 * nw, 0.09));
-    z += 0.055 * g(X, Y, 0, my, 0.36, 0.17) - 0.028 * g(X, Y, 0, my - 0.15, 0.22, 0.05) + 0.1 * o.mento * g(X, Y, 0, -0.85, 0.27 * (o.mentone ?? 1), 0.13) - 0.02 * g(X, Y, 0, my + 0.13, 0.05, 0.06);
+    let z = -0.085 * g(A, Y, ex / w, ey, 0.25, 0.16) + (o.arcata ?? 0.03) * g(A, Y, 0.34, ey + 0.27, 0.34, 0.1) + 0.022 * g(A, Y, 0.5, -0.33, 0.34, 0.28);
+    z += nl * (0.12 * g(X, Y, 0, ey - 0.1, 0.105 * nw, 0.2) + 0.19 * Math.exp(-((Math.abs(X) / (0.155 * nw)) ** 2.4) - (Math.abs(Y - n) / 0.125) ** 2.8) + 0.1 * g(A, Y, 0.17 * nw, n - 0.035, 0.085 * nw, 0.07) + (o.naso.gobba ?? 0) * g(X, Y, 0, ey - 0.12, 0.1 * nw, 0.09));
+    z += 0.055 * g(X, Y, 0, my, 0.36, 0.17) - 0.028 * g(X, Y, 0, my - 0.15, 0.22, 0.05) + 0.13 * o.mento * g(X, Y, 0, -0.83, 0.36 * (o.mentone ?? 1), 0.17) - 0.02 * g(X, Y, 0, my + 0.13, 0.05, 0.06);
     return z * d;
   };
   const xy = (X: number, Y: number) => [X / w, (Y - T[1]) / h] as const;
@@ -72,7 +76,7 @@ export function volto(f: Fig, T: V, o: Viso) {
   const pelleScura = (k: number) => t.copy(base).multiplyScalar(k).getStyle(), su1 = (v: number) => Math.sin(Math.PI * v);
   // ---- occhi
   for (const l of [1, -1]) {
-    const G = U.grandi ?? 1, ew = o.occhi.w * (0.5 + G * 0.5), eh = o.occhi.h * G, cy = T[1] + ey * h, tag = (o.occhi.tag ?? 0.08) * ew, alto = l < 0 ? U.diversi ?? 0 : 0, pal = U.palp - alto * 1.6;
+    const ew = OCCHIO.w, eh = OCCHIO.h, cy = T[1] + ey * h, tag = OCCHIO.tag * ew, alto = l < 0 ? U.diversi ?? 0 : 0, pal = U.palp - alto * 1.6;
     const arc = (s: number, e: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(s), e)), 0.62);
     // s va dall'angolo interno (-1) a quello esterno (+1)
     const sopra = (s: number) => { const a = eh * arc(s, 2.1), b = eh * (1 - pal * 1.25) + (U.piega ?? 0) * eh * (s - 0.25), k = eh * 0.16, H = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - H * H * k * 0.25 + tag * s; }, sotto = (s: number) => -eh * 0.72 * (1 - (U.sotto ?? 0) * 0.55) * arc(s, 2.3) + tag * s;
