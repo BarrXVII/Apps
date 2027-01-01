@@ -65,6 +65,12 @@ Per rifarne uno: `python3 pepe/modelli_pepe.py`, `python3 pepe/musica_pepe.py`, 
 
 Dati usati: TRPV1 si attiva a circa 43 gradi (PubMed 9349813); macrofagi che liberano e rimangiano il pigmento, studio su topi (PMC5881476); 27 kg sul collo a 60 gradi, modello al computer (PubMed 25393825); +59% di insonnia e -24 minuti per ogni ora di schermo a letto, studenti norvegesi, correlazione e non causa.
 
+## Nono video: gli energy drink (cartella `energy/`)
+
+`energy/cosa-ti-fa-un-energy-drink.mp4` (34 s, 176 bpm). Lattina tra i fulmini, undici zollette sulla bilancia, spina, pentola a pressione, metronomo che perde il tempo, montagne russe, scontrino "SONNO", altalena con lo zaino. In alto i giri del motore. Si rifa' come i tre precedenti.
+
+Dati usati: 55 g di zuccheri in 500 ml (scheda Monster, zollette da 5 g) e circa 160 mg di caffeina (Altroconsumo); pressione e QTc piu' alti in 34 adulti sani dopo quasi un litro (PubMed 31137991); 3 mg di caffeina per kg, cioe' 150 mg a 50 kg (EFSA).
+
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).
