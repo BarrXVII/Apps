@@ -1,6 +1,6 @@
 /** Vento, nubi, acqua e folle di piante: quello che fa sembrare vivo un mondo a facce piatte. */
 import * as T from 'three';
-import { CELLA, LATI, META, LAGO } from './terreno';
+import { CIMA_DA, CELLA, LATI, META, LAGO } from './terreno';
 
 /** Rumore che si ripete senza bordi. Non è una texture da vedere: guida vento, nubi e increspature con una sola lettura. */
 function rumoreGpu() {
@@ -20,7 +20,7 @@ export const legami = () => ({ uTempo: U.tempo, uSole: U.sole, uAlto: U.alto, uB
 export const VENTO = `uniform highp sampler2D uRum; const vec2 VD = vec2(0.86, 0.51);
 float raffica(vec2 p) { float a = textureLod(uRum, p / 95.0 - VD * uTempo * 0.055, 0.0).r, b = textureLod(uRum, p / 31.0 - VD * uTempo * 0.11, 0.0).g; return smoothstep(0.3, 0.78, a * 0.7 + b * 0.3); }`;
 /** Neve sulle facce che guardano in su; chioma verde quando non è autunno. */
-export const NEVE = (chioma: boolean) => `${chioma ? '{ float ro = smoothstep(-0.02, 0.06, diffuseColor.r - diffuseColor.g) * uVerde * vFo; float lo = dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 1.05, 0.2) * lo, ro); }' : ''} if (uNeve > 0.001) { vec3 nW = inverseTransformDirection(normal, viewMatrix), pW = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz; float gr = texture2D(uRum, pW.xz * 0.11).g * 0.6 + texture2D(uRum, pW.xz * 0.45).b * 0.4; float su = smoothstep(1.05 - uNeve * 0.73, 1.2 - uNeve * 0.68, nW.y * 0.75 + gr * 0.45${chioma ? ' + vFo * 0.12' : ''}) * smoothstep(1.3, 2.0, vViewPosition.z) * step(0.15, pW.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.95) * (0.9 + gr * 0.16), su * 0.94); }`;
+export const NEVE = (chioma: boolean) => `${chioma ? '{ float ro = smoothstep(-0.02, 0.06, diffuseColor.r - diffuseColor.g) * uVerde * vFo; float lo = dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 1.05, 0.2) * lo, ro); }' : ''} vec3 pW = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz; float neve = max(uNeve, smoothstep(${CIMA_DA.toFixed(1)}, ${(CIMA_DA + 8).toFixed(1)}, pW.y) * step(pW.x, 600.0) * (1.0 - smoothstep(-72.0, -58.0, pW.z))); if (neve > 0.001) { vec3 nW = inverseTransformDirection(normal, viewMatrix); float gr = texture2D(uRum, pW.xz * 0.11).g * 0.6 + texture2D(uRum, pW.xz * 0.45).b * 0.4; float su = smoothstep(1.05 - neve * 0.73, 1.2 - neve * 0.68, nW.y * 0.75 + gr * 0.45${chioma ? ' + vFo * 0.12' : ''}) * smoothstep(1.3, 2.0, vViewPosition.z) * step(0.15, pW.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.95) * (0.9 + gr * 0.16), su * 0.94); }`;
 /** Ombre delle nubi che scorrono sul terreno. */
 export const NUBI = `uniform float uNubi; float nubi(vec3 w) { vec2 p = w.xz + uSole.xz * (60.0 / max(uSole.y, 0.25)); float a = texture2D(uRum, p / 430.0 - vec2(0.0052, 0.003) * uTempo).r * 0.72 + texture2D(uRum, p / 150.0 - vec2(0.01, 0.006) * uTempo).g * 0.28; return 1.0 - 0.62 * uNubi * smoothstep(0.5, 0.64, a); }`;
 /** Piega l'albero intero (lunghezza conservata), poi i rami, poi le punte. */

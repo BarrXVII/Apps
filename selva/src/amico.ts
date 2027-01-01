@@ -1,6 +1,6 @@
 /** L'altro giocatore: il suo corpo, il nome sopra la testa, la sua torcia. */
 import * as T from 'three';
-import { ABITI, Corpo } from './scheletro';
+import { Corpo, type Vestito } from './scheletro';
 import { piatto } from './scena';
 import { grottaDi, uscita } from './sotto';
 import { ATTREZZI, DOTI, type Attrezzo } from './dati';
@@ -12,9 +12,11 @@ const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) 
 export function posa(G: Gioco): number[] { const so = G.sogni.attivo, io = so ? { ...G.io, ...so.casa, v: 0, vx: 0, vz: 0, terra: true } : G.io; return [arr(io.x), arr(io.y), arr(io.z), arr(io.g % 6.28319), arr(io.i), arr(io.v), arr(io.vx), arr(io.vz), (io.terra ? T1 : 0) | (io.chino ? CH : 0) | (io.nuota ? NU : 0) | (G.sedutoOra ? SE : 0) | (G.morto_ ? MO : 0) | (G.dorme || so ? DO : 0) | (G.aBordo && !G.nave.posto ? 128 : 0), G.mano ? FILA.indexOf(G.mano) : -1, arr(G.mani.tesa), io.tronchi, arr(G.mani.para), Math.round(io.vita), DOTI.reduce((a, q, i) => a + (G.doti.includes(q) ? 1 << i : 0), 0)]; }
 export class Amico {
   io = { x: 0, y: 0, z: 0, g: 0, i: 0, v: 0, vx: 0, vz: 0, vita: 100, chino: false, terra: true, nuota: false, seduto: false, rema: false, tesa: 0, tronchi: 0, para: 0 }; morto = false; dorme = false; mano: Attrezzo | null = null; corpo: Corpo; via = false; private m = { x: 0, y: 0, z: 0, g: 0 }; private gf = 0; private nuovo = true; private passi = 0; private tela = document.createElement('canvas'); private tx: T.CanvasTexture; private et: T.Sprite; private scritto = ''; private nascosto = 1;
-  constructor(private G: Gioco, public nome: string, abito: number) {
-    this.corpo = new Corpo(piatto(), G.mani.forme, ABITI[abito]); G.s.sc.add(this.corpo.g); this.corpo.g.visible = false; this.tela.width = 512; this.tela.height = 128; this.tx = new T.CanvasTexture(this.tela); this.tx.colorSpace = T.SRGBColorSpace; this.et = new T.Sprite(new T.SpriteMaterial({ map: this.tx, transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false, toneMapped: false })); this.et.scale.set(0.72, 0.18, 1); this.et.renderOrder = 9; this.et.visible = false; G.s.sc.add(this.et);
+  constructor(private G: Gioco, public nome: string, abito: Vestito) {
+    this.corpo = new Corpo(piatto(), G.mani.forme, abito); G.s.sc.add(this.corpo.g); this.corpo.g.visible = false; this.tela.width = 512; this.tela.height = 128; this.tx = new T.CanvasTexture(this.tela); this.tx.colorSpace = T.SRGBColorSpace; this.et = new T.Sprite(new T.SpriteMaterial({ map: this.tx, transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false, toneMapped: false })); this.et.scale.set(0.72, 0.18, 1); this.et.renderOrder = 9; this.et.visible = false; G.s.sc.add(this.et);
   }
+  /** Ha cambiato aspetto: si rifà il corpo. */
+  cambia(v: Vestito) { const su = this.corpo.g.visible; this.G.s.sc.remove(this.corpo.g); this.corpo = new Corpo(piatto(), this.G.mani.forme, v); this.corpo.g.visible = su; this.G.s.sc.add(this.corpo.g); }
   get vivo() { return !this.morto && !this.nuovo && !this.via; }
   /** Luce sulla testa, solo al buio. */ lampada = false; /** porta il Volto pallido */ mascherato = false;
   get torcia() { return this.vivo && this.mano === 'torcia' && !this.dorme; }

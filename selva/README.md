@@ -65,3 +65,12 @@ Bassa usa solo il colore, Media rilievo da vicino, Alta tutto. I danni dei pezzi
 - `src/memoria.ts`: tagli e pigne per zona, astuzia dei Pallidi (`conti.im_*`, `tat_*`) e orme. `src/notti.ts`: fischietto, luna rossa, casa accogliente. `src/album.ts`: foto e quadri. `src/voce.ts`: microfono vicino o via radio.
 - `src/pozzi.ts` e `src/sogni.ts`: posti oltre `ALTROVE` (`src/altrove.ts`). `src/caccia.ts`: trappole legate fra loro (`lega`).
 - `src/sagoma.ts`: ricava gli urti dalla forma vera di tende, capanne, barche e borse. `ingombro` in `src/decoro.ts` è lo spazio di ogni decorazione: chi aggiunge un genere nuovo lo deve mettere in `LARGO`, così niente finisce dentro qualcos'altro.
+
+## Cima Bianca, tempio e storia
+
+- `src/cima.ts`: la montagna a nord, sopra `CIMA_DA` metri: neve eterna, ghiaccio, stambecchi, lupi bianchi e Gelidi. `cima.qui` (0-1) dice quanto si è nella neve e comanda freddo, passo e neve che cade.
+- `src/tempio.ts`: la quarta grotta, con tre prove: piastre, leve, anelli. In due servono entrambi; da soli bastano 12 pietre e una corsa. Lo stato sta in `fatti` (`@t1`-`@t3`) e `conti`.
+- `src/storia.ts`: otto fogli. In due il segno a margine lo vede solo chi ha trovato il foglio (`conti.tr_*`).
+- `src/eventi.ts`: mercante, lancio dall'aereo e mandria, tre ogni cinque giorni. Il giorno dice quale, chi ospita decide dove.
+- `src/allevamento.ts`: pollaio e ovile. In un `Posato` gli animali stanno in `tronchi`, i giorni di cibo in `acqua`, i prodotti in `cose`.
+- `src/trofei.ts`: teste e pesci da appendere, primati. `src/aspetto.ts`: vestiti e capelli, salvati sul dispositivo e mandati all'altro.

@@ -4,13 +4,15 @@ import { ALBERI, NODI } from './terreno';
 import { ARREDI, COSE, PEZZI, TRAPPOLE, type Arredo, type Cosa, type Genere, type Tipo } from './dati';
 import { Base, chiave, type Pezzo } from './base';
 import { Amico, posa } from './amico';
+import { abito, mia, scelta } from './aspetto';
+import { ABITI } from './scheletro';
 import { Creatura, SCHEDE, type Foto } from './creature';
 import { OBIETTIVI, brucia, type Gioco, type Salvo } from './gioco';
 import type { Posato } from './cantiere';
 import { GESTI_ } from './mappa';
 import type { Tronco } from './legna';
 import type { Busta, Linea } from './filo';
-export const VERSIONE = 11;
+export const VERSIONE = 12;
 /** Quello che è di ognuno e non si divide: corpo, zaino, attrezzi, lezioni. */
 export type Mio = Pick<Salvo, 'io' | 'borsa' | 'att' | 'doti' | 'sorsi' | 'tronchi' | 'sacca'> & { lez: string[] };
 type Ev = [string, ...unknown[]];
@@ -19,8 +21,8 @@ interface Opz { bx: number; by: number; bz: number; bg: number; k: string; g: nu
 const LEZ_ = new Set(OBIETTIVI.filter((o) => o.lez).map((o) => o.id)), /* lezioni e consigli sono di ognuno */ LEZ = { has: (i: string) => LEZ_.has(i) || i[0] === '?' }, N = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d), ar = (v: number) => Math.round(v * 100) / 100, kb = (b: Base) => `${b.x.toFixed(2)},${b.z.toFixed(2)}`, firma = (a: Posato) => (a.spiedi ?? []).map((q) => q.c).join(), DIV = ['piantati', 'alberi', 'pezzi', 'nemici', 'pesci'], EFF = ['schegge', 'foglie', 'polvere', 'scintille', 'urto'] as const;
 export class Rete {
   amico: Amico; ferma = true; private coda: Ev[] = []; private t = 0; private op = new Map<number, Om>(); private oz = new Map<string, Opz>(); private ot = new Map<number, number>(); private oc = new Map<number, number>(); private oa = new Set<string>(); private of = new Set<string>(); private ov = new Map<string, number>(); private on: Record<string, number> = {}; private visti = new Set<number>(); private disfa: (() => void)[] = []; private avvisato = 0;
-  constructor(public G: Gioco, private l: Linea, public ospite: boolean, nome: string, public mondo: string) {
-    this.amico = new Amico(G, nome, ospite ? 0 : 1); if (!ospite) { let k = 1000; for (const a of G.can.posati) if (a.segno !== 1) a.id = k += 2; } G.can.numera(ospite ? 1 : 0); this.fotografa(); const au = G.au, su = au.suona, ui = G.ui, no = ui.nota, ti = ui.titolo, ef = G.ef;
+  constructor(public G: Gioco, private l: Linea, public ospite: boolean, nome: string, public mondo: string, aspetto: unknown = null) {
+    this.amico = new Amico(G, nome, ((a) => (a ? abito(a) : ABITI[ospite ? 0 : 1]))(scelta(aspetto))); if (!ospite) { let k = 1000; for (const a of G.can.posati) if (a.segno !== 1) a.id = k += 2; } G.can.numera(ospite ? 1 : 0); this.fotografa(); const au = G.au, su = au.suona, ui = G.ui, no = ui.nota, ti = ui.titolo, ef = G.ef;
     au.suona = (n, p = null, o = {}) => { if (G.modo === 2) return; su.call(au, n, p, o); if (G.modo === 0 && (p ? this.vicino(p.x, p.z) : G.coro)) this.ev('s', n, p ? [ar(p.x), ar(p.y), ar(p.z)] : 0, o.vol ?? 1, o.tono ?? 1, o.rag ?? 0); }; ui.nota = (s, t) => { no.call(ui, s, t); if (G.coro) this.ev('n', s, t ?? ''); }; ui.titolo = (a, b) => { ti.call(ui, a, b); if (G.coro) this.ev('N', a, b ?? ''); };
     for (const k of EFF) { const f = ef[k] as (...a: unknown[]) => void; (ef as unknown as Record<string, unknown>)[k] = (...a: unknown[]) => { if (G.modo === 2) return; f.apply(ef, a); if (G.modo === 0 && this.vicino(a[0] as number, a[2] as number)) this.ev('e', k, ...a.map((v) => (typeof v === 'number' ? ar(v) : v))); }; }
     this.disfa.push(() => { delete (au as Partial<typeof au>).suona; delete (ui as Partial<typeof ui>).nota; delete (ui as Partial<typeof ui>).titolo; for (const k of EFF) delete (ef as unknown as Record<string, unknown>)[k]; });
@@ -72,6 +74,7 @@ export class Rete {
     const G = this.G, n = (i: number, d = 0) => N(a[i], d), qui = (f: () => void) => G.con(1, f), c = () => G.creature.find((q) => q.id === n(0)); switch (k) {
       case 's': { const p = a[1] as number[]; qui(() => G.au.suona(String(a[0]), Array.isArray(p) ? { x: N(p[0]), y: N(p[1]), z: N(p[2]) } : null, { vol: n(2, 1), tono: n(3, 1), ...(n(4) ? { rag: n(4) } : {}) })); break; }
       case 'e': { const f = EFF.find((q) => q === a[0]); if (f) qui(() => (G.ef[f] as (...v: unknown[]) => void)(...a.slice(1).map((v) => v ?? undefined))); break; }
+      case 'tl': if (n(0) === 0 || n(0) === 1) G.tempio.tira(n(0)); break; case 'as': { const v = scelta(a); if (v) this.amico.cambia(abito(v)); break; }
       case 'q': qui(() => G.terremoto(n(0), n(1), n(2))); break; case 'n': G.ui.nota(testo(a[0]), a[1] === 'male' || a[1] === 'bene' ? a[1] : ''); break; case 'N': G.ui.titolo(testo(a[0]), testo(a[1])); break;
       case 'cade': { const q = ALBERI.find((w) => w.id === n(0)); if (q && G.s.alberi.get(q.id)?.su) G.stacca(q, n(1), true); break; } case 'tacca': if (n(0) < 0) { if (NODI.some((q) => q.id === -n(0))) { G.tacche.set(n(0), { n: n(1) }); G.s.nodo(-n(0), true, 1 - n(1) * 0.08); } } else { const q = ALBERI.find((w) => w.id === n(0)); if (q && G.s.alberi.get(q.id)?.su) G.intacca(q, n(1), n(2), n(3), n(4), n(5, 7)); } break;
       case 'tr': G.legna.metti({ id: String(a[0]), x: n(1), y: n(2), z: n(3), g: n(4), p: 0, b: n(5) ? 1 : 0, vx: n(6), vy: n(7), vz: n(8), r: n(9), fermo: 0 }); break; case 'trv': { const q = G.legna.l.find((w) => w.id === a[0]); if (q) G.legna.togli(q); break; } case 'trf': { const q = G.legna.l.find((w) => w.id === a[0]); if (q) G.legna.fissa(q, n(1), n(2), n(3), n(5), n(6), n(4)); break; }
@@ -85,7 +88,7 @@ export class Rete {
     }
   }
   // ── il mondo intero, quando si entra o ci si ricollega ──
-  spedisci(nome: string) { const G = this.G, { io, borsa, att, doti, sorsi, tronchi, sacca, legna, ...s } = G.json(); void legna; void borsa; void att; void doti; void sorsi; void tronchi; void sacca; this.coda = []; this.fotografa(); this.ferma = false; return this.l.manda({ t: 'mondo', v: VERSIONE, nome, id: this.mondo, dove: [io.x, io.y, io.z], s: { ...s, fatti: s.fatti.filter((q) => !LEZ.has(q)), aperte: s.aperte.filter((q) => !G.mia(q)), conti: { ...s.conti, morti: 0 } }, legna: G.legna.l, terra: G.ca.terra.map((q) => [q.id, q.c, q.n, q.x, q.y, q.z]), tacche: [...G.tacche].map(([i, t]) => [i, t.n, t.t?.q.x ?? 0, t.t?.q.y ?? 0, t.t?.q.z ?? 0]) }); }
+  spedisci(nome: string) { const G = this.G, { io, borsa, att, doti, sorsi, tronchi, sacca, legna, ...s } = G.json(); void legna; void borsa; void att; void doti; void sorsi; void tronchi; void sacca; this.coda = []; this.fotografa(); this.ferma = false; return this.l.manda({ t: 'mondo', v: VERSIONE, nome, a: mia(), id: this.mondo, dove: [io.x, io.y, io.z], s: { ...s, fatti: s.fatti.filter((q) => !LEZ.has(q)), aperte: s.aperte.filter((q) => !G.mia(q)), conti: { ...s.conti, morti: 0 } }, legna: G.legna.l, terra: G.ca.terra.map((q) => [q.id, q.c, q.n, q.x, q.y, q.z]), tacche: [...G.tacche].map(([i, t]) => [i, t.n, t.t?.q.x ?? 0, t.t?.q.y ?? 0, t.t?.q.z ?? 0]) }); }
   /** Dopo aver caricato il mondo di chi ospita. */
   avvia(b: Busta) { const G = this.G; G.con(2, () => { for (const q of (b.legna as Tronco[]) ?? []) G.legna.metti({ ...q, p: q.p ?? 0, v: undefined }); for (const q of (b.terra as [string, Cosa, number, number, number, number][]) ?? []) if (q[1] in COSE) G.ca.arriva(q[0], q[1], N(q[2], 1), N(q[3]), N(q[4]) + 0.1, N(q[5]), 0, 0, 0, 0, 0); for (const [i, n, x, y, z] of (b.tacche as number[][]) ?? []) this.evento(['tacca', i, n, x, y, z, 7]); }); G.creature.forEach((c) => c.via(G.s.sc)); G.creature = []; this.fotografa(); this.ferma = false; }
   mio(): Mio { const G = this.G, s = G.json(); return { io: s.io, borsa: s.borsa, att: s.att, doti: s.doti, sorsi: s.sorsi, tronchi: s.tronchi, sacca: s.sacca, lez: s.fatti.filter((q) => LEZ.has(q)).concat(s.aperte.filter((q) => G.mia(q)).map((q) => `@${q}`)) }; }

@@ -2,12 +2,13 @@
 import { ALTROVE, CANTINE, stanzaDi, suoloAltrove } from './altrove';
 export { ALTROVE } from './altrove';
 type Stanza = [x: number, z: number, r: number, h: number, alta: number];
-export interface Grotta { id: 'cristalli' | 'ciechi' | 'miniera'; nome: string; /** la bocca sull'isola e dove guarda */ x: number; z: number; a: number; /** dove sta davvero */ X: number; Z: number; S: Stanza[]; C: [number, number, number][]; mostri: number; seme: number }
+export interface Grotta { id: 'cristalli' | 'ciechi' | 'miniera' | 'tempio'; nome: string; /** la bocca sull'isola e dove guarda */ x: number; z: number; a: number; /** dove sta davvero */ X: number; Z: number; S: Stanza[]; C: [number, number, number][]; mostri: number; seme: number }
 export const SOTTO = 600, PIANO = 15;
 export const GROTTE: Grotta[] = [
   { id: 'cristalli', nome: 'Grotta dei Cristalli', x: 53, z: -85, a: -0.18, X: 760, Z: -300, mostri: 3, seme: 5, S: [[0, 0, 5, 0, 5], [3, -21, 6.5, -2, 6], [21, -33, 8, -4, 8.5], [-15, -38, 7, -4, 6.5], [4, -58, 13, -7, 14], [33, -57, 6, -6, 5.5]], C: [[0, 1, 2.5], [1, 2, 2.5], [1, 3, 2.3], [2, 4, 2.8], [3, 4, 2.4], [4, 5, 2.4]] },
   { id: 'ciechi', nome: 'Gola dei Ciechi', x: -158, z: 22, a: -1.74, X: 760, Z: 0, mostri: 6, seme: 17, S: [[0, 0, 4.5, 0, 4.6], [-6, -20, 5, -2, 5], [-27, -29, 7.5, -4, 7], [13, -35, 7, -4, 6.5], [-9, -51, 9.5, -6, 9], [-36, -56, 6, -6, 5.5], [16, -63, 8, -8, 8], [-8, -80, 10.5, -10, 11]], C: [[0, 1, 2.3], [1, 2, 2.2], [1, 3, 2.3], [2, 4, 2.4], [3, 4, 2.3], [2, 5, 2.2], [3, 6, 2.2], [4, 7, 2.6], [6, 7, 2.3]] },
   { id: 'miniera', nome: 'Miniera abbandonata', x: 110, z: 95, a: 0.2, X: 760, Z: 300, mostri: 3, seme: 31, S: [[0, 0, 4.5, 0, 4.6], [0, -26, 5, -1.5, 4.8], [24, -28, 6, -3, 5.5], [-22, -30, 6.5, -3, 5.5], [0, -52, 9, -4.5, 8], [25, -56, 6, -5, 5.5]], C: [[0, 1, 2.6], [1, 2, 2.4], [1, 3, 2.4], [1, 4, 2.6], [4, 5, 2.4], [2, 5, 2.3]] },
+  /* una fila di sale: tra l'una e l'altra c'è una porta */ { id: 'tempio', nome: 'Tempio sotto il monte', x: -30, z: -110, a: -1.1, X: 760, Z: 600, mostri: 0, seme: 43, S: [[0, 0, 5, 0, 5], [0, -22, 8, -1, 7], [0, -48, 9, -2, 8], [0, -76, 9, -3, 8], [0, -104, 11, -4, 12]], C: [[0, 1, 2.4], [1, 2, 2.2], [2, 3, 2.2], [3, 4, 2.4]] },
 ];
 const h2 = (x: number, y: number, s: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 const ru = (x: number, y: number, s: number) => { const X = Math.floor(x), Y = Math.floor(y), l = (t: number) => t * t * (3 - 2 * t), a = l(x - X), b = l(y - Y); return (h2(X, Y, s) * (1 - a) + h2(X + 1, Y, s) * a) * (1 - b) + (h2(X, Y + 1, s) * (1 - a) + h2(X + 1, Y + 1, s) * a) * b; };
