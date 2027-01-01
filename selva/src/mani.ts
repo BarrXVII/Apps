@@ -34,6 +34,8 @@ const GESTI: Record<string, { d: number; urto: number; k: Chiave[] }> = {
 };
 /** Arnesi con un peso vero: a riposo pendono, in corsa si inclinano. */
 const PESANTI: Attrezzo[] = ['ascia', 'mazza', 'roncola', 'frantuma'];
+/** I colpi che si possono caricare. */
+const CARICHI = new Set(['ascia', 'mazza', 'lancia', 'torcia', 'roncola', 'roncola2', 'frantuma']);
 /** Quelli con cui non si para e non si fende. */
 const FERME: Attrezzo[] = ['arco', 'progetto', 'balestra', 'canna', 'fischietto', 'fotocamera'];
 const lis = (x: number) => x * x * (3 - 2 * x);
@@ -57,6 +59,7 @@ export class Mani {
   }
   ferro(ascia: boolean, lancia: boolean) { this.lame[0].color.setHex(ascia ? 0xc4d6e2 : 0xffffff); this.lame[2].color.setHex(lancia ? 0xc4d6e2 : 0xffffff); }
   cambia(a: Attrezzo | null) { if (this.prossimo === a) return; this.prossimo = a; this.gesto = null; this.tesa = 0; }
+  /** il dito è ancora giù: il colpo resta alzato prima di scendere */ trattieni = false; alzato = false;
   get libera() { return !this.gesto && this.su > 0.85 && this.quale === this.prossimo; }
   gesto_: (n: string, d: number) => void = () => {}; fai(n: string, colpo: () => void) { this.gesto_(n, GESTI[n].d); this.gesto = n; this.t = 0; this.fatto = false; this.colpo = colpo; }
   /** Un cenno con la mano, senza che valga come colpo. */
@@ -74,7 +77,7 @@ export class Mani {
   passo(dt: number, s: { v: number; terra: boolean; sx: number; sy: number; tronchi: number; tendi: boolean; frecce: number; velocita: number; para: boolean }) {
     this.para += ((s.para ? 1 : 0) - this.para) * (1 - Math.exp(-dt * (s.para ? 22 : 9))); if (this.para < 0.002) this.para = 0; const pa = this.para;
     if (this.quale !== this.prossimo) { this.su -= dt * 6; if (this.su <= 0) { this.su = 0; this.quale = this.prossimo; for (const [k, o] of this.attr) o.visible = k === this.quale; } } else this.su = Math.min(1, this.su + dt * 4.2);
-    if (this.fermo > 0) this.fermo -= dt; else if (this.gesto) { const g = GESTI[this.gesto]; this.t += (dt / g.d) * s.velocita; if (!this.fatto && this.t >= g.urto) { this.fatto = true; this.colpo(); } if (this.t >= 1) this.gesto = null; }
+    if (this.fermo > 0) this.fermo -= dt; else if (this.gesto) { const g = GESTI[this.gesto]; this.t += (dt / g.d) * s.velocita; { const su = g.urto * 0.76, q = this.trattieni && !this.fatto && CARICHI.has(this.gesto) && this.t >= su; this.alzato = q; if (q) this.t = su; } if (!this.fatto && this.t >= g.urto) { this.fatto = true; this.colpo(); } if (this.t >= 1) this.gesto = null; } if (!this.gesto) this.alzato = false;
     this.rinculo *= Math.exp(-dt * 12); this.tesa = s.tendi && this.quale === 'arco' ? Math.min(1, this.tesa + dt * 1.7) : 0; if (s.terra) this.on += s.v * dt * 1.75; const k = Math.min(1, s.v / 5), ox = Math.sin(this.on) * 0.014 * k, oy = -Math.abs(Math.cos(this.on)) * 0.02 * k; this.sw.x += (Math.max(-0.05, Math.min(0.05, s.sx * 0.0011)) - this.sw.x) * Math.min(1, dt * 9); this.sw.y += (Math.max(-0.04, Math.min(0.04, s.sy * 0.0011)) - this.sw.y) * Math.min(1, dt * 9);
     const o = this.gesto ? campione(GESTI[this.gesto].k, this.t, this.o) : (this.o.fill(0) as unknown as Posa), giu = (1 - lis(this.su)) * 0.5, re = Math.sin(performance.now() * 0.0016) * 0.004, a = this.quale, tr = this.rinculo * Math.sin(this.rinculo * 40) * 0.02;
     const te = this.tesa, R: Posa = a === 'lancia' ? [0.32, -0.32, -0.5, 0.4, 0.12, 0] : a === 'arco' ? [0.04 + te * 0.09, -0.2, -0.76 + te * 0.24, 0.05, 0.5, -0.9] : a === 'torcia' ? [0.42, -0.36, -0.62, 0, 0.3, 0] : a === 'progetto' ? [0.3, -0.62, -0.45, 0.4, 0.3, 0] : a === 'balestra' ? [0.2, -0.24, -0.4, 0.02, 0.07, 0] : a === 'canna' ? [0.34, -0.36, -0.55, -0.12, 0.12, 0] : a === 'fischietto' ? [0.3, -0.33, -0.5, 0.25, 0.3, 0.05] : a === 'fotocamera' ? [0.3, -0.33, -0.52, 0.05, 0.3, 0] : a ? [0.42, -0.37, -0.6, -0.05, 0.32, 0] : [0.27, -0.34, -0.45, 0.3, 0.28, 0.1], B = 0.35;
