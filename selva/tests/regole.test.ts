@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Base, MINIMO } from '../src/base';
-import { ARREDI, COSE, PEZZI, RICETTE, assalto, costoGrado, oreAlSecondo, vitaPezzo, BARATTI, type Cosa, type Costo, type Tipo } from '../src/dati';
+import { nebbione } from '../src/tempesta';
+import { rinforzi, ARREDI, COSE, PEZZI, RICETTE, assalto, costoGrado, oreAlSecondo, vitaPezzo, BARATTI, type Cosa, type Costo, type Tipo } from '../src/dati';
 import { cade, inPiedi } from '../src/caduta';
 import { ALBERI, LUOGHI, NODI, acqua, quota } from '../src/terreno';
 const casa = () => { const b = new Base(0, 0, 0, 0); b.metti('fondamenta', 0, 0, 0, 0); b.metti('muro', 0, 0, 0, 0); b.metti('muro', 0, 1, 0, 0); b.metti('muro', 0, 0, 0, 1); b.metti('porta', 1, 0, 0, 1); return b; };
@@ -36,4 +37,8 @@ describe('isola', () => {
   it('i luoghi della storia sono all’asciutto', () => { for (const l of LUOGHI) { expect(quota(l.x, l.z)).toBeGreaterThan(1.5); expect(acqua(l.x, l.z)).toBeNull(); } });
   it('vicino al camper c’è quello che serve per cominciare', () => { const [r] = LUOGHI, v = (t: string) => NODI.filter((n) => n.t === t && Math.hypot(n.x - r.x, n.z - r.z) < 70).length; for (const t of ['ramo', 'sasso', 'felce']) expect(v(t), t).toBeGreaterThan(4); expect(ALBERI.filter((a) => Math.hypot(a.x - r.x, a.z - r.z) < 60).length).toBeGreaterThan(15); });
   it('niente spunta sott’acqua', () => { for (const a of [...ALBERI, ...NODI]) expect(a.y).toBeGreaterThan(0); });
+});
+describe('notti dure', () => {
+  it('i rinforzi arrivano piano e non sono mai troppi', () => { const n = (k: number) => Object.values(rinforzi(k)).reduce((a, b) => a + b, 0); expect(n(1) + n(2)).toBe(0); expect(rinforzi(3).fromboliere).toBe(1); expect(rinforzi(5).scalatore).toBe(1); expect(rinforzi(6).sfondatore).toBe(1); for (let i = 1; i < 60; i++) expect(n(i)).toBeLessThanOrEqual(8); });
+  it('la nebbia fitta c’è solo certe mattine', () => { let g = 0; for (let d = 2; d < 200; d++) if (nebbione(d, 7) > 0.9) g++; expect(g).toBeGreaterThan(35); expect(g).toBeLessThan(110); for (let d = 1; d < 50; d++) expect(nebbione(d, 14)).toBe(0); });
 });

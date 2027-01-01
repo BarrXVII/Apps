@@ -22,6 +22,8 @@ Sopravvivenza e costruzione in prima persona, in stile low poly. Il camper si è
 - `src/sotto.ts` e `src/grotte.ts`: le tre grotte (stanno lontano sulla stessa griglia, oltre `SOTTO`), i cristalli e gli idoli. `src/re.ts`: l'altare, il duello col Re Pallido e il finale alternativo.
 - `src/armi.ts`: armi e armature. `src/zattera.ts`: navigazione. Stagioni in `src/dati.ts` (`stagione`, 16 giorni a giro), neve e ghiaccio in `src/natura.ts`.
 - `src/carro.ts`: carrello spinto a mano e teleferica (le torri si accoppiano da sole per vicinanza, in ordine di id). Note sulla mappa in `gioco.note`. I pezzi nuovi vanno aggiunti solo in fondo a `PEZZI`: i salvataggi usano la posizione.
+- `src/lupo.ts`: il lupo da addomesticare. `src/tempesta.ts`: temporali, fulmini, incendi, nebbia. `src/assalto.ts`: ariete, scala e sassi dei nuovi nemici (`rinforzi` e `DUREZZA` in `src/dati.ts`).
+- `src/incarichi.ts`: incarichi, stima e scambi dei due villaggi (stato in `gioco.conti`, condiviso in due). `src/relitto.ts`: il peschereccio affondato; immersione e fiato in `gioco.muoviti` e `gioco.bisogni`.
 - `src/caduta.ts`: come cade un albero. `src/caccia.ts`: carne, cottura, trappole.
 - `src/suoni.ts`: tutti i suoni, sintetizzati.
 - `scripts/modelli.mjs`: riduce i modelli scaricati in low poly e scrive `public/m/`.
