@@ -1,7 +1,8 @@
 // Tutte le carte e gli eroi, come dati. Le misure sono in caselle, i tempi in secondi.
 export type IdCarta =
   | 'scudiero' | 'arcieri' | 'golem' | 'fungacci' | 'cinghiale' | 'strega'
-  | 'corvi' | 'bombardiere' | 'meteora' | 'gelo' | 'balestra' | 'fungaia';
+  | 'corvi' | 'bombardiere' | 'meteora' | 'gelo' | 'balestra' | 'fungaia'
+  | 'medusa' | 'talpa' | 'castoro' | 'granchio' | 'spettro' | 'onda' | 'tamburo';
 export type IdEroe = 'bruna' | 'vesper';
 /** le difese: coffa con la vedetta, cannone sulla zattera, polena che sputa acqua, e il galeone che non deve cadere */
 export type IdTorre = 'coffa' | 'zattera' | 'polena' | 'galeone';
@@ -34,6 +35,16 @@ export interface Combattente {
   /** il ponte crolla appena finisce di attraversarlo */
   sfondaPonte?: boolean;
   morte?: { danno: number; raggio: number };
+  /** viaggia sottoterra: finché scava nessuno lo tocca */
+  scava?: boolean;
+  /** invisibile finché non colpisce per la prima volta */
+  velato?: boolean;
+  /** quanto passa dei colpi tirati da lontano (0.5 = metà) */
+  scudo?: number;
+  /** non combatte: segue i compagni e li cura */
+  cura?: { quanto: number; raggio: number; ogni: number };
+  /** appena arriva va a sistemare un ponte, poi combatte */
+  ripara?: boolean;
 }
 
 export interface Carta {
@@ -47,7 +58,9 @@ export interface Carta {
   /** per gli edifici: quanto restano in piedi */
   durata?: number;
   genera?: { id: IdCarta; quanti: number; ogni: number };
-  magia?: { danno: number; raggio: number; ritardo: number; gelo?: number; crepe?: number };
+  /** per gli edifici: chi sta vicino va più veloce */
+  ritmo?: number;
+  magia?: { danno: number; raggio: number; ritardo: number; gelo?: number; crepe?: number; /** avanza per questi metri e spinge indietro */ corre?: number };
 }
 
 const c = (x: Carta) => x;
@@ -86,7 +99,7 @@ export const CARTE: Record<IdCarta, Carta> = {
   corvi: c({
     id: 'corvi', nome: 'Corvi corazzati', tipo: 'truppa', costo: 3, quanti: 3,
     testo: 'Tre corvi con l’elmo. Volano sopra il fiume e sopra le spade.',
-    corpo: { hp: 105, danno: 42, cadenza: 1, gesto: 0.3, gittata: 0.8, velocita: 2.1, raggio: 0.4, massa: 2, bersagli: 'tutti', vola: true },
+    corpo: { hp: 96, danno: 40, cadenza: 1, gesto: 0.3, gittata: 0.8, velocita: 2.1, raggio: 0.4, massa: 2, bersagli: 'tutti', vola: true },
   }),
   bombardiere: c({
     id: 'bombardiere', nome: 'Bombardiere', tipo: 'truppa', costo: 4,
@@ -106,13 +119,48 @@ export const CARTE: Record<IdCarta, Carta> = {
   balestra: c({
     id: 'balestra', nome: 'Balestrone', tipo: 'edificio', costo: 4, durata: 32,
     testo: 'Una balestra fissa che colpisce terra e cielo. Dura 32 secondi.',
-    corpo: { hp: 720, danno: 56, cadenza: 0.9, gesto: 0.25, gittata: 5.5, velocita: 0, raggio: 0.8, massa: 999, bersagli: 'tutti', proiettile: 15 },
+    corpo: { hp: 800, danno: 60, cadenza: 0.9, gesto: 0.25, gittata: 5.5, velocita: 0, raggio: 0.8, massa: 999, bersagli: 'tutti', proiettile: 15 },
   }),
   fungaia: c({
     id: 'fungaia', nome: 'Fungaia', tipo: 'edificio', costo: 4, durata: 40,
     testo: 'Ogni 6 secondi spuntano due Fungacci.',
     corpo: { hp: 640, danno: 0, cadenza: 9, gesto: 0, gittata: 0, velocita: 0, raggio: 0.9, massa: 999, bersagli: 'terra' },
     genera: { id: 'fungacci', quanti: 2, ogni: 6 },
+  }),
+  medusa: c({
+    id: 'medusa', nome: 'Medusa Lanterna', tipo: 'truppa', costo: 4,
+    testo: 'Non combatte: galleggia dietro ai compagni e li cura tutti.',
+    corpo: { hp: 360, danno: 0, cadenza: 1, gesto: 0, gittata: 0, velocita: 1.7, raggio: 0.5, massa: 3, bersagli: 'terra', vola: true, cura: { quanto: 46, raggio: 3.2, ogni: 1.2 } },
+  }),
+  talpa: c({
+    id: 'talpa', nome: 'Talpa Minatrice', tipo: 'truppa', costo: 4,
+    testo: 'Scava sotto il fiume e spunta davanti a una difesa. Finché è sottoterra nessuno la tocca.',
+    corpo: { hp: 520, danno: 74, cadenza: 1.3, gesto: 0.4, gittata: 0.7, velocita: 1.8, raggio: 0.55, massa: 6, bersagli: 'edifici', scava: true },
+  }),
+  castoro: c({
+    id: 'castoro', nome: 'Castoro Carpentiere', tipo: 'truppa', costo: 3,
+    testo: 'Ripara il ponte messo peggio e lo rinforza contro i crolli. Poi mena col martello.',
+    corpo: { hp: 640, danno: 84, cadenza: 1.1, gesto: 0.4, gittata: 0.7, velocita: 1.7, raggio: 0.5, massa: 5, bersagli: 'terra', ripara: true },
+  }),
+  granchio: c({
+    id: 'granchio', nome: 'Granchio Corazza', tipo: 'truppa', costo: 5,
+    testo: 'Attraversa il fiume sul fondo. Frecce e cannonate gli fanno metà danno.',
+    corpo: { hp: 960, danno: 88, cadenza: 1.5, gesto: 0.5, gittata: 0.7, velocita: 1.2, raggio: 0.8, massa: 11, bersagli: 'terra', salta: true, scudo: 0.5 },
+  }),
+  spettro: c({
+    id: 'spettro', nome: 'Spettro Corsaro', tipo: 'truppa', costo: 4,
+    testo: 'Cammina sull’acqua e nessuno lo vede finché non colpisce.',
+    corpo: { hp: 420, danno: 150, cadenza: 1.5, gesto: 0.5, gittata: 0.9, velocita: 1.6, raggio: 0.45, massa: 4, bersagli: 'terra', salta: true, velato: true },
+  }),
+  onda: c({
+    id: 'onda', nome: 'Onda Anomala', tipo: 'magia', costo: 3,
+    testo: 'Corre in avanti e trascina indietro tutti i nemici a terra. Le navi non si spostano.',
+    magia: { danno: 140, raggio: 2.6, ritardo: 0.35, corre: 9 },
+  }),
+  tamburo: c({
+    id: 'tamburo', nome: 'Tamburo di Guerra', tipo: 'edificio', costo: 3, durata: 26, ritmo: 4.6,
+    testo: 'Chi combatte vicino al tamburo corre e colpisce più in fretta. Dura 26 secondi.',
+    corpo: { hp: 560, danno: 0, cadenza: 9, gesto: 0, gittata: 0, velocita: 0, raggio: 0.8, massa: 999, bersagli: 'terra' },
   }),
 };
 
@@ -138,7 +186,7 @@ export const EROI: Record<IdEroe, Eroe> = {
   vesper: {
     id: 'vesper', nome: 'Vesper', titolo: 'l’Arciera', testo: 'Fragile. Colpisce da lontano, anche chi vola.',
     suprema: 'Falco di Tempesta', testoSuprema: 'Un falco di fulmini attraversa il campo e travolge tutto quello che incontra.',
-    corpo: { hp: 390, danno: 40, cadenza: 0.95, gesto: 0.35, gittata: 5, velocita: 1.92, raggio: 0.45, massa: 5, bersagli: 'tutti', proiettile: 16 },
+    corpo: { hp: 400, danno: 40, cadenza: 0.95, gesto: 0.35, gittata: 5, velocita: 1.92, raggio: 0.45, massa: 5, bersagli: 'tutti', proiettile: 16 },
   },
 };
 
@@ -155,6 +203,7 @@ export const POSTI: { id: IdTorre; x: number; z: number }[] = [
 ];
 
 export const LIVELLO_MAX = 10;
-export const forza = (livello: number) => Math.pow(1.1, livello - 1);
+/** moltiplicata passo per passo: così due telefoni diversi danno lo stesso numero fino all'ultima cifra */
+export const forza = (livello: number) => { let k = 1; for (let i = 1; i < livello; i++) k *= 1.1; return k; };
 /** monete per passare da questo livello al prossimo */
 export const prezzo = (livello: number) => Math.round((50 * Math.pow(1.5, livello - 1)) / 5) * 5;

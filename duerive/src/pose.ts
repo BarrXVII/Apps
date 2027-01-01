@@ -17,7 +17,7 @@ export const esci = (t: number) => 1 - Math.pow(1 - stringi(t), 3), entra = (t: 
 export const molla = (t: number) => { t = stringi(t); return 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2); };
 
 /** radianti di passo per ogni metro: gambe lunghe, passi lunghi */
-export const PASSI: Partial<Record<IdFigura, number>> = { scudiero: 4.4, arcieri: 4.3, strega: 3.9, bombardiere: 6, bruna: 3.3, vesper: 3.1, golem: 2.7, fungacci: 6.5, cinghiale: 3.1 };
+export const PASSI: Partial<Record<IdFigura, number>> = { scudiero: 4.4, arcieri: 4.3, strega: 3.9, bombardiere: 6, bruna: 3.3, vesper: 3.1, golem: 2.7, fungacci: 6.5, cinghiale: 3.1, talpa: 6, castoro: 5.2, granchio: 4.6, spettro: 2.5 };
 
 /** posizione e giro di un osso rispetto al personaggio */
 const catena = (b: THREE.Object3D, fuori = new THREE.Matrix4()) => { fuori.identity(); for (let k: THREE.Object3D | null = b; k && (k as THREE.Bone).isBone; k = k.parent) { k.updateMatrix(); fuori.premultiply(k.matrix); } return fuori; };
@@ -150,6 +150,44 @@ export function posa(id: IdFigura, m: Modello, q: Moto): Corpo {
     }
     case 'balestra': if (o.busto) { o.busto.position.z -= giu * 0.32; } g('busto', -su * 0.05 - giu * 0.12, (1 - at) * sin(t * 0.5) * 0.04); break;
     case 'fungaia': R.sy = 1 + w * 0.02; g('testa', 0, 0, w2 * 0.035); break;
+    case 'medusa': { // pulsa: si stringe e sale, si apre e plana; i tentacoli arrivano dopo
+      const b = t * (va ? 4.2 : 2.6), c = sin(b), h = Math.max(0, c); R.y += 0.55 + sin(b - 1.1) * 0.16; R.sy = 1 + c * 0.05;
+      if (o.busto) o.busto.scale.set(1 - h * 0.1, 1 + h * 0.09, 1 - h * 0.1); g('busto', va * 0.2, 0, w2 * 0.06); if (o.testa) o.testa.scale.setScalar(1 + sin(t * 5) * 0.12);
+      (['braccioS', 'braccioD', 'gambaS', 'gambaD', 'extra'] as Osso[]).forEach((n, i) => { const l = n.endsWith('S') ? 1 : n.endsWith('D') ? -1 : 0, r = sin(b - 1.3 - i * 0.25); g(n, va * 0.45 + r * 0.14, 0, l * (0.16 - c * 0.2)); g((i < 2 ? n.replace('braccio', 'mano') : i < 4 ? n + '2' : 'extra2') as Osso, va * 0.3 + sin(b - 2.1 - i * 0.25) * 0.28, 0, l * sin(b - 2.2) * 0.2); });
+      break;
+    }
+    case 'talpa': { // trotterella bassa annusando; colpisce a due mani come chi scava
+      cammina({ falcata: 0.5, gin: 0.5, alza: 0.05, torsione: 0.16, anche: 0.14, braccia: 0.4, piega: 0.7, largo: 0.06 }); respira(1.6);
+      const an = ogni(5, 1.6, 1); g('testa', -an * 0.25 + sin(t * 17) * 0.05 * an, sin(t * 0.9) * 0.3 * resta, 0);
+      if (!at) { g('braccioS', -0.5 * (1 - va), 0.2, 0.1); g('manoS', -0.9 * (1 - va)); g('braccioD', -0.5 * (1 - va), -0.2, -0.1); g('manoD', -0.9 * (1 - va)); }
+      if (at) { const d = q.serie % 2 ? 1 : -1; g('busto', -su * 0.3 + giu * 0.45, d * (su * 0.35 - giu * 0.3)); g('braccioS', -2.3 * su - 0.9 * giu, 0, 0.05); g('braccioD', -2.3 * su - 0.9 * giu, 0, -0.05); g('manoS', -0.8 * su - 0.3 * giu); g('manoD', -0.8 * su - 0.3 * giu); g('testa', su * 0.2 - giu * 0.3); accuccia(giu * 0.3); R.avanti += giu * 0.2; }
+      g('extra', va * sin(f * 2) * 0.07); break;
+    }
+    case 'castoro': { // camminata da operaio, mazzuolo in spalla; la coda batte a terra
+      cammina({ falcata: 0.52, gin: 0.6, alza: 0.06, torsione: 0.15, anche: 0.12, braccia: 0.4, piega: 0.5, largo: 0.05 }); respira(1.6);
+      g('braccioD', -0.5 * resta, 0, -0.16); g('manoD', -1.85 * resta); g('polsoD', -0.3 * resta);
+      if (!va && !at) { const so = ogni(6, 1.8, 2); porta(m, 'S', punto(o.anca!, 0.32, 0.12, 0.12), 1, [1, -0.2, -0.7]); g('testa', -so * 0.15, sin(t * 0.7) * 0.3, so * 0.15); }
+      if (at) { g('busto', -su * 0.35 + giu * 0.5, -su * 0.25 + giu * 0.2); g('braccioD', -2.7 * su - 1.0 * giu, 0.1 * at); g('manoD', -1.0 * su - 0.15 * giu); g('polsoD', su * 0.2 + giu * 0.3); g('testa', su * 0.25 - giu * 0.35); accuccia(giu * 0.35); R.y += su * 0.1; porta(m, 'S', punto(o.polsoD!, 0.02, -0.06, 0.24), dolce(at * 1.6), [1, -0.5, -0.1]); }
+      g('extra2', va ? -0.1 + sin(f * 2) * 0.12 : -Math.max(0, sin(t * 3)) * 0.22 * (ogni(5, 2.1) > 0 ? 1 : 0.15), sin(f) * va * 0.2); break;
+    }
+    case 'granchio': { // zampe a onda, chele in guardia; il colpo è una cheleta in avanti
+      const z2 = [0, PI, PI * 0.5, PI * 1.5]; (['gambaS', 'gambaD2', 'gambaS2', 'gambaD'] as Osso[]).forEach((n, i) => { const s = sin(f + z2[i]), l = n.includes('S') ? 1 : -1; g(n, 0, s * 0.4 * va, l * Math.max(0, cos(f + z2[i])) * 0.32 * va); });
+      R.y += va * Math.abs(sin(f)) * 0.05 + w * 0.012; g('busto', w * 0.015, sin(f) * va * 0.1, sin(f * 0.5) * va * 0.06); g('testa', 0, sin(t * 0.8) * 0.25 * resta);
+      const cl = ogni(4, 1.2); g('braccioS', -0.1 * w - cl * 0.2, 0.15 + sin(t * 1.9) * 0.08, 0.05); g('braccioD', -0.1 * w2 - cl * 0.2, -0.15 - sin(t * 1.7) * 0.08, -0.05); g('polsoS', 0, sin(t * 9) * 0.25 * cl); g('polsoD', 0, -sin(t * 9) * 0.25 * cl);
+      if (at) { const d = q.serie % 2, br = (d ? 'braccioS' : 'braccioD') as Osso, ma = (d ? 'manoS' : 'manoD') as Osso, l = d ? 1 : -1; g(br, -su * 0.75 + giu * 0.35, l * (su * 0.5 - giu * 0.55)); g(ma, -su * 0.35 + giu * 0.1, l * (su * 0.3 - giu * 0.35)); g('busto', -su * 0.1 + giu * 0.12, l * (su * 0.3 - giu * 0.35)); R.avanti += giu * 0.4 - su * 0.15; R.y += su * 0.08; }
+      break;
+    }
+    case 'spettro': { // scivola sospeso, la veste strascica dietro; taglia girando su sé stesso
+      R.y += 0.16 + sin(t * 1.9) * 0.09; respira(1.5); g('anca', va * 0.16, 0, w2 * 0.05); g('busto', va * 0.08, sin(t * 0.9) * 0.08); g('testa', -va * 0.14, sin(t * 0.6) * 0.3 * resta, w2 * 0.07);
+      g('extra2', va * 0.55 + sin(t * 2.6) * 0.1, sin(t * 1.6) * 0.15, sin(t * 2.1) * 0.12); g('gambaD2', va * 0.4 + sin(t * 2.6 - 0.9) * 0.25, 0, sin(t * 2.1 - 1) * 0.2);
+      g('braccioS', -0.75 * resta - 0.2 * at + sin(t * 1.5) * 0.1, 0, 0.3); g('manoS', -0.65 * resta - 0.4 * at + sin(t * 1.5 - 0.8) * 0.15); g('polsoS', 0.4 * resta); g('braccioD', -0.4 * resta, 0, -0.2); g('manoD', -0.95 * resta); g('polsoD', -0.2 * resta);
+      if (at) { g('busto', giu * 0.2, su * 0.85 - giu * 0.75); g('braccioD', -1.5 * su - 1.2 * giu, su * 0.9 - giu * 0.7); g('manoD', -1.0 * su - 0.1 * giu); g('polsoD', 0, 0, 0.3 * at); g('testa', 0, -su * 0.5 + giu * 0.45); R.y += su * 0.18; R.avanti += giu * 0.45 - su * 0.15; }
+      break;
+    }
+    case 'tamburo': { // due colpi e una pausa, sempre uguali: si sente il ritmo
+      const b = (t * 1.9) % 1, c = (t * 1.9 + 0.5) % 1, k = (x: number) => (x < 0.55 ? esci(x / 0.55) : 1 - entra((x - 0.55) / 0.45)), kS = k(b), kD = k(c), hit = Math.max(b < 0.18 ? 1 - b / 0.18 : 0, c < 0.18 ? 1 - c / 0.18 : 0);
+      g('braccioS', 0, 0, -0.95 * kS + 0.62); g('braccioD', 0, 0, 0.95 * kD - 0.62); if (o.testa) o.testa.position.y -= hit * 0.05; R.sy = 1 - hit * 0.05; g('extra', w * 0.05 + hit * 0.08, 0, w2 * 0.04); break;
+    }
     case 'mozzo': { // appoggiato al parapetto, poi spalla al fucile e rinculo
       respira(); if (!at) { const sb = ogni(9, 2.8, 4); g('busto', 0.12 - sb * 0.25, 0, 0.06); g('testa', 0.08 - sb * 0.3, sin(t * 0.55) * 0.7 * (1 - sb), 0.05); g('braccioD', -0.35, 0.25, -0.1); g('manoD', -1.35); g('polsoD', 0.2); g('braccioS', -0.35 - sb * 2.4, 0.3 - sb * 0.3, 0.15 + sb * 0.4); g('manoS', -1.1 + sb * 0.7); }
       else { const h = Math.min(1, su * 1.6 + giu); g('busto', 0.08 * h - giu * 0.22, -0.4 * h);  g('testa', 0.1 * h, 0.35 * h, -0.14 * h); R.avanti -= giu * 0.12; porta(m, 'D', punto(o.braccioD!.parent as THREE.Bone, -0.13, 0.24, 0.3), h, [-1, -0.6, 0]); dritto(o.polsoD, h, 0.05 - giu * 0.2); porta(m, 'S', punto(o.polsoD!, 0.03, -0.1, 0.42), h, [0.6, -1, 0]); } break;
@@ -167,7 +205,7 @@ export function posa(id: IdFigura, m: Modello, q: Moto): Corpo {
 
 /** entrata in campo: ognuno arriva a modo suo. k = secondi da quando è stato giocato */
 export interface Arrivo { y: number; dietro: number; sy: number; s: number; rx: number; ry: number; /** momento in cui tocca terra */ tocca: number; dura: number; piega: number }
-const TOCCA: Partial<Record<IdFigura, [number, number]>> = { scudiero: [0.4, 0.95], arcieri: [0.46, 0.85], golem: [0.62, 1.0], fungacci: [0.22, 0.7], cinghiale: [0.48, 0.95], strega: [0.55, 0.95], corvi: [0.5, 0.9], bombardiere: [0.36, 1.0], balestra: [0.34, 0.9], fungaia: [0.45, 1.0], bruna: [0.5, 1.05], vesper: [0.7, 1.05] };
+const TOCCA: Partial<Record<IdFigura, [number, number]>> = { scudiero: [0.4, 0.95], arcieri: [0.46, 0.85], golem: [0.62, 1.0], fungacci: [0.22, 0.7], cinghiale: [0.48, 0.95], strega: [0.55, 0.95], corvi: [0.5, 0.9], bombardiere: [0.36, 1.0], balestra: [0.34, 0.9], fungaia: [0.45, 1.0], bruna: [0.5, 1.05], vesper: [0.7, 1.05], medusa: [0.6, 1.0], talpa: [0.42, 1.0], castoro: [0.4, 1.0], granchio: [0.5, 1.0], spettro: [0.7, 1.1], tamburo: [0.36, 0.95] };
 export function arrivo(id: IdFigura, k: number): Arrivo {
   const [tc, dura] = TOCCA[id] ?? [0.3, 0.75], a = stringi(k / tc), r = stringi((k - tc) / (dura - tc)), A: Arrivo = { y: 0, dietro: 0, sy: 1, s: 1, rx: 0, ry: 0, tocca: tc, dura, piega: 0 };
   const rimbalzo = (f: number) => (r > 0 && r < 1 ? 1 - cos(r * 9) * Math.exp(-r * 4.5) * f : 1);
@@ -180,7 +218,12 @@ export function arrivo(id: IdFigura, k: number): Arrivo {
     case 'strega': A.s = 0.02 + 0.98 * molla(k / tc); A.ry = (1 - esci(a)) * 9; A.y = (1 - dolce(a)) * 1.6; break;
     case 'corvi': A.y = 7.5 * (1 - esci(a)); A.dietro = 5 * (1 - esci(a)); A.rx = (1 - a) * 0.9; A.ry = sin(a * PI) * 0.7; break;
     case 'bombardiere': A.y = a < 1 ? 6.5 * (1 - a * a) : r < 0.45 ? sin((r / 0.45) * PI) * 0.75 : 0; A.rx = a < 1 ? a * PI * 2 : 0; A.sy = r > 0.45 ? 1 - cos((r - 0.45) * 12) * Math.exp(-(r - 0.45) * 7) * 0.25 : a >= 1 ? 1.08 : 1.1; break;
-    case 'balestra': A.y = a < 1 ? 6.5 * (1 - a * a) : Math.abs(sin(r * PI * 2)) * 0.35 * (1 - r); A.rx = (1 - a) * -0.25; A.sy = rimbalzo(0.14); break;
+    case 'medusa': A.y = -1.2 * (1 - esci(a)) + sin(stringi(k / dura) * PI) * 0.5; A.s = 0.05 + 0.95 * molla(k / (dura * 0.8)); A.ry = (1 - esci(a)) * 4; break;
+    case 'talpa': A.y = a < 1 ? -1.9 * (1 - esci(a * 1.4)) + sin(a * PI) * 1.3 : 0; A.ry = (1 - a) * (1 - a) * 9; A.sy = rimbalzo(0.2); break;
+    case 'castoro': A.y = a < 1 ? 4.4 * (1 - a * a) : 0; A.dietro = (1 - a) * 1.6; A.rx = (1 - a) * -0.5; A.piega = r > 0 ? 0.8 * (1 - dolce(r)) : 0.5; A.sy = rimbalzo(0.16); break;
+    case 'granchio': A.y = a < 1 ? 4.8 * (1 - a * a) : Math.abs(sin(r * PI * 2)) * 0.25 * (1 - r); A.ry = (1 - a) * 5; A.sy = rimbalzo(0.2); break;
+    case 'spettro': A.y = (1 - dolce(a)) * 1.5; A.s = 0.1 + 0.9 * esci(a); A.sy = 1 + (1 - a) * 0.8; A.ry = (1 - esci(a)) * 3; break;
+    case 'balestra': case 'tamburo': A.y = a < 1 ? 6.5 * (1 - a * a) : Math.abs(sin(r * PI * 2)) * 0.35 * (1 - r); A.rx = (1 - a) * -0.25; A.sy = rimbalzo(0.14); break;
     case 'bruna': A.y = a < 1 ? 7 * (1 - entra(a)) : 0; A.piega = r > 0 ? 1 - dolce(r) : 0; A.sy = a < 1 ? 1.1 : rimbalzo(0.22); break;
     case 'vesper': A.y = 5.5 * (1 - dolce(a)); A.ry = (1 - a) * (1 - a) * 5; A.piega = r > 0 ? 0.3 * (1 - r) : 0.25; break;
     default: A.y = (1 - entra(a)) * 6; A.sy = rimbalzo(0.25);
@@ -198,6 +241,9 @@ export function posaArrivo(id: IdFigura, m: Modello, A: Arrivo, k: number) {
   if (id === 'strega') { const h = Math.max(0, 1 - k / A.dura); g('braccioS', -1.2 * h, 0, 1.2 * h); g('braccioD', -1.2 * h, 0, -1.0 * h); }
   if (id === 'vesper' && k < A.tocca) { g('braccioS', 0, 0, 0.9); g('braccioD', 0, 0, -0.9); g('gambaS2', 0.5); }
   if (id === 'bombardiere' && k < A.tocca) { g('gambaS', -1.3); g('gambaD', -1.3); g('gambaS2', 1.8); g('gambaD2', 1.8); g('busto', 0.5); }
+  if (id === 'castoro') { const su = k < A.tocca ? 1 : 0; g('braccioD', -1.9 * su - 0.5 * p); g('manoD', 1.0 * su); }
+  if (id === 'granchio' && k < A.tocca) { g('braccioS', -0.8); g('braccioD', -0.8); }
+  if (id === 'talpa' && k < A.tocca) { g('braccioS', -2.4); g('braccioD', -2.4); }
   return p * p * -0.3;
 }
 
@@ -205,7 +251,7 @@ export function posaArrivo(id: IdFigura, m: Modello, A: Arrivo, k: number) {
 export function curvaColpo(q: number, w: number, ritorno = 0.4) { return q < w * 0.72 ? -esci(q / (w * 0.72)) : q < w ? -1 + 2 * entra((q - w * 0.72) / (w * 0.28)) : 1 - dolce((q - w) / ritorno); }
 
 /** esulta: alza al cielo la mano dell'arma, l'altra resta com'è; h segna il ritmo dei salti */
-const ARMA: Partial<Record<IdFigura, ['S' | 'D', number]>> = { scudiero: ['D', -1.45], strega: ['D', -1.5], bruna: ['D', -1.4], arcieri: ['S', 0], vesper: ['S', 0], bombardiere: ['D', -1.2] };
+const ARMA: Partial<Record<IdFigura, ['S' | 'D', number]>> = { scudiero: ['D', -1.45], strega: ['D', -1.5], bruna: ['D', -1.4], arcieri: ['S', 0], vesper: ['S', 0], bombardiere: ['D', -1.2], castoro: ['D', -1.4], spettro: ['D', -1.4] };
 export function esulta(id: IdFigura, m: Modello, h: number) {
   const o = m.ossa, a = ARMA[id]; if (o.testa) o.testa.rotation.x -= 0.22; if (o.busto) o.busto.rotation.x -= 0.08; if (!a) return;
   const [l, giro] = a, lato = l === 'S' ? 1 : -1, br = o[('braccio' + l) as Osso]; if (!br) return; const L = o[('mano' + l) as Osso]!.position.length() + (o[('polso' + l) as Osso]?.position.length() ?? 0.3), su = 0.8 + Math.abs(sin(h)) * 0.14;

@@ -14,10 +14,10 @@ interface Corpo {
   seno?: number; pancia?: [number, number, number]; sedere?: number;
 }
 interface Punti extends Corpo { S: V; G: V; P: V; A: V; K: V; C: V; M: V }
-const s2 = (v: V, dx = 0, dy = 0, dz = 0): V => [v[0] + dx, v[1] + dy, v[2] + dz];
-const mix = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const s2 = (v: V, dx = 0, dy = 0, dz = 0): V => [v[0] + dx, v[1] + dy, v[2] + dz];
+export const mix = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-function ossa(f: Fig, c: Corpo): Punti {
+export function ossa(f: Fig, c: Corpo): Punti {
   const ap = c.largo ?? 0.22, S: V = [c.sx, c.sp, 0], G: V = [c.sx + Math.sin(ap) * c.br, c.sp - Math.cos(ap) * c.br, -0.01], P: V = [G[0] + Math.sin(ap * 0.55) * c.av, G[1] - Math.cos(ap * 0.55) * c.av, 0.03];
   const A: V = [c.hx, c.anca - 0.04, 0], K: V = [c.hx + (c.passo ?? 0.02), c.gin, 0.015], C: V = [c.hx + (c.passo ?? 0.02) * 1.5, 0.1, -0.01], M: V = s2(P, -0.02, -0.1 * c.mano, 0.02);
   f.osso('anca', 0, c.anca, 0).osso('busto', 0, c.anca + 0.06, 0, 'anca').osso('testa', 0, c.collo, c.testa[2] * 0.5, 'busto');
@@ -26,7 +26,7 @@ function ossa(f: Fig, c: Corpo): Punti {
   return { ...c, S, G, P, A, K, C, M };
 }
 /** bacino, vita, torace, spalle: g = quanto sta sopra la pelle (stoffa, corazza) */
-function busto(k: Creta, p: Punti, g = 0) {
+export function busto(k: Creta, p: Punti, g = 0) {
   k.uovo('anca', [0, p.anca, 0], [p.rAnca[0] + g, p.rAnca[1] + g, p.rAnca[2] + g]);
   if (p.sedere) k.uovo('anca', [p.hx * 0.8, p.anca - 0.02, -p.rAnca[2] * 0.55], [p.sedere + g, p.sedere * 1.05 + g, p.sedere + g], { due: true });
   k.uovo('busto', [0, p.vita, 0], [p.rVita[0] + g, 0.16, p.rVita[1] + g], { k: 0.12 });
@@ -38,7 +38,7 @@ function busto(k: Creta, p: Punti, g = 0) {
   k.cono('busto', [0.02, p.collo - 0.02, -0.03], s2(p.S, -0.04, 0.0, -0.01), p.rCollo * 0.8 + g, p.spalla * 0.72 + g, { due: true, k: 0.1 });
   return k;
 }
-function braccia(k: Creta, p: Punti, g = 0, fino = 2, t: { c?: string } = {}) {
+export function braccia(k: Creta, p: Punti, g = 0, fino = 2, t: { c?: string } = {}) {
   k.uovo('braccioS', s2(p.S, 0.01, -0.02), [p.spalla + g, p.spalla * 1.15 + g, p.spalla + g], { due: true, k: 0.08, ...t });
   const m = mix(p.S, p.G, 0.48); k.cono('braccioS', p.S, m, p.spalla * 0.8 + g, p.rBr + g, { due: true, k: 0.06, ...t });
   if (fino > 0.5) k.cono('braccioS', s2(m, 0, 0, 0.012), p.G, p.rBr * 1.04 + g, p.rBr * 0.76 + g, { due: true, k: 0.05, ...t });
@@ -46,14 +46,14 @@ function braccia(k: Creta, p: Punti, g = 0, fino = 2, t: { c?: string } = {}) {
   return k;
 }
 /** mano chiusa a pugno morbido attorno a qualcosa che corre lungo z */
-function mani(f: Fig, p: Punti, c: string, m: 'liscio' | 'pelle' | 'cuoio' | 'metallo' = 'pelle', due = true) {
+export function mani(f: Fig, p: Punti, c: string, m: 'liscio' | 'pelle' | 'cuoio' | 'metallo' = 'pelle', due = true) {
   const q = p.mano, k = f.creta(0.026, { c, m, k: 0.025, morbido: 0.05 }), [x, y, z] = p.P;
   k.cono('manoS', s2(p.P, 0, 0.09), p.P, p.rAv * 0.6, p.rAv * 0.62, { due }).uovo('polsoS', [x + 0.012 * q, y - 0.075 * q, z + 0.012], [0.043 * q, 0.075 * q, 0.068 * q], { due, k: 0.05 });
   for (let i = 0; i < 4; i++) { const zz = z + (0.066 - i * 0.036) * q, r = (0.0245 - Math.abs(i - 1.2) * 0.0018) * q; k.filo('polsoS', [[x + 0.018 * q, y - 0.12 * q, zz], [x - 0.018 * q, y - 0.163 * q, zz], [x - 0.066 * q, y - 0.15 * q, zz + 0.004], [x - 0.072 * q, y - 0.105 * q, zz + 0.006]], [r, r * 0.86], { due, k: 0.014 }); }
   k.filo('polsoS', [[x - 0.01 * q, y - 0.045 * q, z + 0.055 * q], [x - 0.045 * q, y - 0.075 * q, z + 0.095 * q], [x - 0.07 * q, y - 0.11 * q, z + 0.078 * q]], [0.031 * q, 0.022 * q], { due, k: 0.02 });
   return k.fine();
 }
-function gambe(k: Creta, p: Punti, g = 0, fino = 2) {
+export function gambe(k: Creta, p: Punti, g = 0, fino = 2) {
   const m = mix(p.A, p.K, 0.45); k.cono('gambaS', p.A, m, p.coscia * 1.08 + g, p.coscia * 0.9 + g, { due: true, k: 0.08 }).cono('gambaS', m, p.K, p.coscia * 0.9 + g, p.polp * 0.86 + g, { due: true, k: 0.06 });
   if (fino > 1) { const a = s2(mix(p.K, p.C, 0.3), 0, 0, -0.022); k.uovo('gambaS2', s2(p.K, 0, 0.005, 0.028), [p.polp * 0.72 + g, p.polp * 0.82 + g, p.polp * 0.72 + g], { due: true }).cono('gambaS2', p.K, a, p.polp * 0.82 + g, p.polp + g, { due: true }).cono('gambaS2', a, p.C, p.polp + g, p.cav + g, { due: true }); }
   return k;
@@ -384,7 +384,7 @@ export const PERSONE: Record<string, Costruttore> = {
 };
 
 /** mantello che nasce largo sulle spalle e si apre in pieghe */
-function manto(w: number, h: number, giu: number) { return doppia(pelle(18, 9, (u, v) => { const a = (u - 0.5) * 2, l = w * (0.62 + 0.4 * v); return [-a * l, -v * h * (1 - 0.05 * Math.cos(a * 9)) - a * a * 0.05 * (1 - v), a * a * giu * (1 - v) - 0.16 * v - Math.cos(a * 9 + 0.5) * 0.04 * v]; }), 0.012); }
+export function manto(w: number, h: number, giu: number) { return doppia(pelle(18, 9, (u, v) => { const a = (u - 0.5) * 2, l = w * (0.62 + 0.4 * v); return [-a * l, -v * h * (1 - 0.05 * Math.cos(a * 9)) - a * a * 0.05 * (1 - v), a * a * giu * (1 - v) - 0.16 * v - Math.cos(a * 9 + 0.5) * 0.04 * v]; }), 0.012); }
 /** arco ricurvo impugnato nella sinistra: due flettenti con le punte girate, corda, freccia incoccata */
 function arco(f: Fig, p: Punti, L: number, c: string, m: 'legno' | 'oro', corda: string, luce: number, gemma?: string) {
   const [x, y, z] = p.M, k = f.creta(0.03, { c, m, k: 0.025 });

@@ -7,6 +7,7 @@ import type { IdFigura } from './carte';
 import type { Lato } from './sim';
 import { Creta } from './scultura';
 import { PERSONE } from './persone';
+import { CREATURE } from './creature';
 import { MAT, materiale, passoMat, type Mat, type Uni } from './tessuti';
 
 export const SQUADRA = [
@@ -171,6 +172,7 @@ for (const q of SQUADRA) tinta('stoffa', q.chiaro, q.base, q.scuro);
 
 const FIGURE: Record<string, Costruttore> = {
   ...PERSONE,
+  ...CREATURE,
   golem(f, q) {
     const R = '#8b8fa3', S = '#6c6f88', M = '#6fae4a';
     f.osso('anca', 0, 0.75, 0).osso('busto', 0, 0.95, 0, 'anca').osso('testa', 0, 1.75, 0.35, 'busto').osso('braccioS', 0.85, 1.65, 0, 'busto').osso('manoS', 1.12, 1.0, 0.1, 'braccioS').osso('braccioD', -0.85, 1.65, 0, 'busto').osso('manoD', -1.12, 1.0, 0.1, 'braccioD').osso('gambaS', 0.4, 0.75, 0, 'anca').osso('gambaD', -0.4, 0.75, 0, 'anca').osso('extra', 0, 2, -0.3, 'busto');

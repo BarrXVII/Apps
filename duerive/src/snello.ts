@@ -8,7 +8,7 @@ let pronto = false;
 /** dove il browser blocca WebAssembly si scolpisce più grosso, così il peso resta basso lo stesso */
 export const granaVera = (g: number) => (g > 1 && !pronto ? g * 1.45 : g);
 export const prontoSnello = S.ready.then(() => { pronto = S.supported; }, () => {});
-const TETTO: Partial<Record<IdFigura, number>> = { arcieri: 4200, fungacci: 2600, corvi: 3000, golem: 5200, cinghiale: 4800, polena: 8500, galeone: 15000, zattera: 7000, coffa: 7000, balestra: 5000, fungaia: 4000, mozzo: 4500, capitano: 5500, bruna: 7000, vesper: 7000 };
+const TETTO: Partial<Record<IdFigura, number>> = { arcieri: 4200, fungacci: 2600, corvi: 3000, golem: 5200, cinghiale: 4800, polena: 8500, galeone: 15000, zattera: 7000, coffa: 7000, balestra: 5000, fungaia: 4000, mozzo: 4500, capitano: 5500, bruna: 7000, vesper: 7000, medusa: 4200, talpa: 4800, castoro: 5000, granchio: 5500, spettro: 4800, tamburo: 4500, onda: 1600 };
 
 export function snellisci(g0: THREE.BufferGeometry, id: IdFigura | number): THREE.BufferGeometry {
   const g = mergeVertices(g0, 1e-3); if (!pronto) return g;
