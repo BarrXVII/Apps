@@ -39,20 +39,20 @@ Commento da fissare: Quale abitudine ti spiego nel prossimo? 👇
 ## Cocaina (`coca/cosa-ti-fa-la-cocaina.mp4`)
 
 La festa dura 15-30 minuti. Il conto lo paga il cuore 🫀
-Lo sapevi? Se vuoi parlarne, anche in anonimo: 800 186070, gratis (ISS, lun-ven 10-16)
+Lo sapevi?
 
-#cocaina #dipendenza #prevenzione #corpoumano #sottocute
+#cuore #cervello #prevenzione #corpoumano #sottocute
 
-Commento da fissare: Se ti riguarda, o riguarda qualcuno a cui tieni: 800 186070, gratis e anonimo, lun-ven 10-16
+Commento da fissare: Se ti riguarda, o riguarda qualcuno a cui tieni: 800 940 789, gratis e anonimo
 
 ## Marijuana (`canna/cosa-ti-fa-una-canna.mp4`)
 
-Una canna non ti rilassa: ti mette in pausa ⏸️🧠
+Una c*nna non ti rilassa: ti mette in pausa ⏸️🧠
 Tempo, memoria, riflessi: quale ti ha sorpreso di più?
 
-#cannabis #thc #prevenzione #corpoumano #sottocute
+#cervello #memoria #prevenzione #corpoumano #sottocute
 
-Commento da fissare: Quale luogo comune sulle canne vuoi che controlli nel prossimo? 👇
+Commento da fissare: Quale luogo comune vuoi che controlli nel prossimo? 👇
 
 ## Peperoncino (`pepe/cosa-ti-fa-il-peperoncino.mp4`)
 
@@ -116,3 +116,30 @@ Tagga chi ignora tutte le red flag
 #amore #redflag #cervello #corpoumano #sottocute
 
 Commento da fissare: La red flag più grande che hai ignorato? 👇
+
+## Gas dei palloncini (`gas/cosa-ti-fa-il-gas-dei-palloncini.mp4`)
+
+Tu ridi per un minuto. I nervi no 🎈⚡
+Pensavi fosse innocuo?
+
+#palloncini #nervi #prevenzione #corpoumano #sottocute
+
+Commento da fissare: Formicolii a mani o piedi che non passano? Parlane con un medico, e digli del gas. Per parlarne in anonimo: 800 940 789, gratis
+
+## Pasticca della festa (`emme/cosa-ti-fa-la-pasticca-della-festa.mp4`)
+
+Sabato accende tutto. Lunedì non si accende niente 🎡🔌
+Lo sapevi che succede questo?
+
+#festa #serotonina #prevenzione #corpoumano #sottocute
+
+Commento da fissare: Qualcuno scotta, è confuso o sviene? Chiama subito il 112. Per parlarne in anonimo: 800 940 789, gratis
+
+## Calmante e alcol (`calmanti/calmante-e-alcol.mp4`)
+
+Da solo calma. Con l'alcol può spegnere 💡🍷
+Mandalo a chi dice "tanto è solo un bicchiere"
+
+#alcol #respiro #prevenzione #corpoumano #sottocute
+
+Commento da fissare: Se qualcuno non si sveglia o respira piano, chiama il 112: non aspettare. Prendi un calmante? Non smettere di colpo da solo: chiedi al medico

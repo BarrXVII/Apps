@@ -4,10 +4,10 @@ import {parole} from '../testi.js';
 import {BAR} from './scene.js';
 const C={w:['#f4fbff','#2c3c4c'],g:['#9fe6ff','#0f5c80'],r:['#ff3344','#74040f'],o:['#ffc02e','#8a4a00']};
 export const L=[
- {a:.08,f:3.3,y:215,via:'crolla',r:[[['w','COSA TI FA',104,'cade',.08]],[['w','LA',90,'lato',.375],['g','COCAINA?',150,'sbatte',.5]]]},
- {a:4.1,f:4.98,y:215,via:'risucchio',r:[[['g','COCAINA',170,'gira',4.1]]]},{a:5,f:5.95,y:215,via:'esplode',r:[[['r','COCAINA',170,'trema',5]]]},
+ {a:.08,f:3.3,y:215,via:'crolla',r:[[['w','COSA TI FA',104,'cade',.08]],[['w','LA',90,'lato',.375],['g','C*C*INA?',150,'sbatte',.5]]]},
+ {a:4.1,f:4.98,y:215,via:'risucchio',r:[[['g','C*C*INA',170,'gira',4.1]]]},{a:5,f:5.95,y:215,via:'esplode',r:[[['r','C*C*INA',170,'trema',5]]]},
  {a:6.1,f:7.85,y:1180,via:'crolla',al:'s',r:[[['w','LA',84,'cade',6.1],['o','DOPAMINA',140,'cade',6.2]],[['w','ARRIVA,',96,'lato',6.625]],[['w','POI',84,'sale',7],['g','VA VIA.',120,'gira',7.125]]]},
- {a:8.1,f:9.88,y:1200,via:'esplode',r:[[['w','LA',84,'lato',8.1],['g','COCAINA',130,'lato',8.2]],[['r','TAPPA',150,'sbatte',8.5]],[['w','LO SCARICO.',110,'sbatte',8.75]]]},
+ {a:8.1,f:9.88,y:1200,via:'esplode',r:[[['w','LA',84,'lato',8.1],['g','C*C*INA',130,'lato',8.2]],[['r','TAPPA',150,'sbatte',8.5]],[['w','LO SCARICO.',110,'sbatte',8.75]]]},
  {a:10.1,f:11.88,y:1230,via:'risucchio',r:[[['w','E IL PIACERE',96,'sale',10.1]],[['o','TRABOCCA.',150,'scoppia',10.5]]]},
  {a:12.1,f:13.88,y:1200,via:'vola',al:'d',r:[[['w','MA',90,'cade',12.1],['r','STRINGE',140,'trema',12.25]],[['w','LE ARTERIE.',120,'sbatte',12.75]]]},
  {a:14.1,f:15.3,y:1230,via:'crolla',r:[[['w','IL',84,'cade',14.1],['r','CUORE',150,'sbatte',14.25]],[['w','VA FUORI GIRI.',104,'lato',14.5]]]},

@@ -10,6 +10,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@fontsource/alfa-slab-one": "^6.0.2",
     "@fontsource/anton": "^6.0.2",
     "@fontsource/audiowide": "^6.0.0",
     "@fontsource/bangers": "^6.0.2",
@@ -31,7 +32,10 @@
     "@fontsource/rubik-mono-one": "^6.0.1",
     "@fontsource/russo-one": "^6.0.0",
     "@fontsource/share-tech-mono": "^6.0.0",
+    "@fontsource/shrikhand": "^6.0.0",
+    "@fontsource/silkscreen": "^6.0.0",
     "@fontsource/space-mono": "^6.0.2",
+    "@fontsource/special-elite": "^6.0.0",
     "@fontsource/teko": "^6.0.0",
     "@fontsource/titan-one": "^6.0.1",
     "@fontsource/ultra": "^6.0.0",

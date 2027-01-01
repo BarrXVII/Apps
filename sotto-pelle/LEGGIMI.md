@@ -77,6 +77,14 @@ Dati usati: 55 g di zuccheri in 500 ml (scheda Monster, zollette da 5 g) e circa
 - **Doccia gelata** (174 bpm, Titan One): soffione, fisarmonica, grancassa, saracinesche, pinguini, razzo, dentiera, blocco di ghiaccio. In alto la manopola con i gradi. Il +530% di noradrenalina vale per un'ora in acqua a 14 gradi, non per una doccia: la scritta lo dice.
 - **Innamorarsi** (172 bpm, Luckiest Guy): scanner, flipper, calamita, farfalle, occhiali rosa, pianoforte, vinile, faro. In alto lo stato della chat.
 
+## Dal tredicesimo al quindicesimo video (cartelle `gas/`, `emme/`, `calmanti/`)
+
+- `gas/`: il gas dei palloncini, 174 bpm, Bangers e Press Start 2P, in alto palloncini che scoppiano.
+- `emme/`: la pasticca della festa, 176 bpm, Shrikhand e Silkscreen, in alto equalizzatore con giorno e ora.
+- `calmanti/`: calmante e alcol, 168 bpm, Alfa Slab One e Special Elite, in alto il cursore di una lampadina.
+- **Nomi delle sostanze sempre censurati**, nei video e nei testi (M*MA, C*C*INA, C*NNA, T*C).
+- `gira.js film` salta i fotogrammi già presenti: se cambiano scritte o scene, cancellare prima quelli interessati.
+
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).
