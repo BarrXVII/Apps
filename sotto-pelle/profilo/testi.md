@@ -130,7 +130,15 @@ Pensavi fosse innocuo?
 
 #palloncini #nervi #prevenzione #corpoumano #sottocute
 
-Commento da fissare: Formicolii a mani o piedi che non passano? Parlane con un medico, e digli del gas. Per parlarne in anonimo: 800 940 789, gratis
+Commento da fissare: Prima di questo video pensavi fosse innocuo? Sì o no, sincero 🎈👇
+
+Alternative:
+- Quale scena ti ha fatto più impressione: la pila, il filo o le formiche? 👇
+- Tagga chi alle feste dice "tanto è solo aria" 🎈👀
+- A scuola te ne hanno mai parlato? Scrivi sì o no 👇
+- Scrivi 🎈 se non lo sapevi, ⚡ se lo sapevi già
+
+Da scrivere come prima risposta sotto il commento fissato: Formicolii a mani o piedi che non passano? Parlane con un medico, e digli del gas. Per parlarne in anonimo: 800 940 789, gratis
 
 ## Pasticca della festa (`emme/cosa-ti-fa-la-pasticca-della-festa.mp4`)
 
