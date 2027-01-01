@@ -90,10 +90,11 @@ export interface Livello { geo: T.BufferGeometry; mat: T.Material; fino: number;
 export class Folla {
   private mesh: T.InstancedMesh[];
   constructor(sc: T.Scene, public tutti: Uno[], private liv: Livello[], ombraMat?: T.Material) { this.mesh = liv.map((l, i) => { const m = new T.InstancedMesh(l.geo, l.mat, Math.max(1, Math.min(l.max, tutti.length))); m.count = 0; m.frustumCulled = false; m.castShadow = l.ombra; m.receiveShadow = true; m.renderOrder = i * 4; /* prima i vicini, che coprono il resto */ if (ombraMat) m.customDepthMaterial = ombraMat; m.instanceMatrix.setUsage(T.DynamicDrawUsage); sc.add(m); return m; }); }
-  private k = 1; private om: boolean[] | null = null;
+  /** Con la grafica leggera le forme ricche si vedono solo più da vicino. */
+  vicino = 1; private k = 1; private om: boolean[] | null = null;
   sconto(k: number, ombre: boolean) { this.k = k; this.om ??= this.mesh.map((m) => m.castShadow); this.mesh.forEach((m, i) => { m.castShadow = ombre && this.om![i]; }); }
   riempi(cx: number, cz: number, fx: number, fz: number, cos: number, ombra: number) {
-    const n = this.liv.map(() => 0), L = this.liv, sk = 1 / (this.k * this.k); for (const u of this.tutti) { if (!u.su) continue; const dx = u.x - cx, dz = u.z - cz, d2 = (dx * dx + dz * dz) * sk; if (d2 > L[L.length - 1].fino ** 2) continue; const d = Math.sqrt(d2); if (d * this.k > ombra && dx * fx + dz * fz < cos * d * this.k - 7) continue; let i = 0; while (i < L.length && (d > L[i].fino || n[i] >= this.mesh[i].instanceMatrix.count)) i++; if (i < L.length) u.m.toArray(this.mesh[i].instanceMatrix.array, n[i]++ * 16); }
+    const n = this.liv.map(() => 0), L = this.liv, sk = 1 / (this.k * this.k); for (const u of this.tutti) { if (!u.su) continue; const dx = u.x - cx, dz = u.z - cz, d2 = (dx * dx + dz * dz) * sk; if (d2 > L[L.length - 1].fino ** 2) continue; const d = Math.sqrt(d2); if (d * this.k > ombra && dx * fx + dz * fz < cos * d * this.k - 7) continue; let i = 0; while (i < L.length && (d > L[i].fino * (i < L.length - 1 ? this.vicino : 1) || n[i] >= this.mesh[i].instanceMatrix.count)) i++; if (i < L.length) u.m.toArray(this.mesh[i].instanceMatrix.array, n[i]++ * 16); }
     this.mesh.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; const a = m.instanceMatrix; a.clearUpdateRanges(); if (n[i]) { a.addUpdateRange(0, n[i] * 16); a.needsUpdate = true; } });
   }
 }

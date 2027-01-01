@@ -7,8 +7,9 @@ import { Creatura, SCHEDE, type Foto } from './creature';
 import { OBIETTIVI, brucia, type Gioco, type Salvo } from './gioco';
 import type { Posato } from './cantiere';
 import { GESTI_ } from './mappa';
+import type { Tronco } from './legna';
 import type { Busta, Linea } from './filo';
-export const VERSIONE = 5;
+export const VERSIONE = 6;
 /** Quello che è di ognuno e non si divide: corpo, zaino, attrezzi, lezioni. */
 export type Mio = Pick<Salvo, 'io' | 'borsa' | 'att' | 'doti' | 'sorsi' | 'tronchi' | 'sacca'> & { lez: string[] };
 type Ev = [string, ...unknown[]];
@@ -71,7 +72,7 @@ export class Rete {
       case 'e': { const f = EFF.find((q) => q === a[0]); if (f) qui(() => (G.ef[f] as (...v: unknown[]) => void)(...a.slice(1).map((v) => v ?? undefined))); break; }
       case 'q': qui(() => G.terremoto(n(0), n(1), n(2))); break; case 'n': G.ui.nota(testo(a[0]), a[1] === 'male' || a[1] === 'bene' ? a[1] : ''); break; case 'N': G.ui.titolo(testo(a[0]), testo(a[1])); break;
       case 'cade': { const q = ALBERI.find((w) => w.id === n(0)); if (q && G.s.alberi.get(q.id)?.su) G.stacca(q, n(1), true); break; } case 'tacca': if (n(0) < 0) { if (NODI.some((q) => q.id === -n(0))) { G.tacche.set(n(0), { n: n(1), m: null as never }); G.s.nodo(-n(0), true, 1 - n(1) * 0.08); } } else { const q = ALBERI.find((w) => w.id === n(0)); if (q && G.s.alberi.get(q.id)?.su) G.intacca(q, n(1), n(2), n(3), n(4), n(5, 7)); } break;
-      case 'tr': G.legna.push({ id: String(a[0]), x: n(1), y: n(2), z: n(3), g: n(4), b: n(5) ? 1 : 0, vx: n(6), vy: n(7), vz: n(8), r: n(9), fermo: 0 }); break; case 'trv': { const i = G.legna.findIndex((q) => q.id === a[0]); if (i >= 0) G.legna.splice(i, 1); break; } case 'trf': { const q = G.legna.find((w) => w.id === a[0]); if (q) { q.x = n(1); q.y = n(2); q.z = n(3); q.r = n(4); q.fermo = 1; } break; }
+      case 'tr': G.legna.metti({ id: String(a[0]), x: n(1), y: n(2), z: n(3), g: n(4), p: 0, b: n(5) ? 1 : 0, vx: n(6), vy: n(7), vz: n(8), r: n(9), fermo: 0 }); break; case 'trv': { const q = G.legna.l.find((w) => w.id === a[0]); if (q) G.legna.togli(q); break; } case 'trf': { const q = G.legna.l.find((w) => w.id === a[0]); if (q) G.legna.fissa(q, n(1), n(2), n(3), n(5), n(6), n(4)); break; }
       case 'co': if (String(a[1]) in COSE) G.ca.arriva(String(a[0]), a[1] as Cosa, n(2, 1), n(3), n(4), n(5), n(6), n(7), n(8), n(9), n(10)); break; case 'cop': G.ca.presa(String(a[0]), n(1)); break;
       case 'fr': G.freccia(n(0), n(1), n(2), n(3), n(4), n(5), true); break; case 'zt': { const a = G.can.posati.find((q) => q.id === n(0)); if (a) { a.dove = [n(1), n(2), n(3)]; a.mossa = n(4); } break; } case 'rs': if (n(0) >= 0 && n(0) < 8) G.duello.mostra(n(0), n(1), n(2), n(3), Math.min(40, n(4))); break; case 'gr': G.grotte.fracasso = 1; break; case 'pe': G.esca.altrui = a.length ? { x: n(0), y: n(1), z: n(2), giu: n(3) } : null; break; case 'ge': this.amico.corpo.colpo(Math.max(0.2, n(0, 0.75))); break;
       case 'fe': { const q = G.creature.find((w) => w.id === n(4)); G.con(0, () => G.colpito(q ?? null, n(0), n(1), n(2), !!n(3))); break; } case 'ae': if (!G.aereo) G.arrivaAereo(); break; case 'fi': qui(() => G.ca.avvisa(n(0), n(1))); break;
@@ -82,9 +83,9 @@ export class Rete {
     }
   }
   // ── il mondo intero, quando si entra o ci si ricollega ──
-  spedisci(nome: string) { const G = this.G, { io, borsa, att, doti, sorsi, tronchi, sacca, ...s } = G.json(); void borsa; void att; void doti; void sorsi; void tronchi; void sacca; this.coda = []; this.fotografa(); this.ferma = false; return this.l.manda({ t: 'mondo', v: VERSIONE, nome, id: this.mondo, dove: [io.x, io.y, io.z], s: { ...s, fatti: s.fatti.filter((q) => !LEZ.has(q)), aperte: s.aperte.filter((q) => !G.mia(q)), conti: { ...s.conti, morti: 0 } }, legna: G.legna, terra: G.ca.terra.map((q) => [q.id, q.c, q.n, q.x, q.y, q.z]), tacche: [...G.tacche].map(([i, t]) => [i, t.n, t.m?.position.x ?? 0, t.m?.position.y ?? 0, t.m?.position.z ?? 0]) }); }
+  spedisci(nome: string) { const G = this.G, { io, borsa, att, doti, sorsi, tronchi, sacca, legna, ...s } = G.json(); void legna; void borsa; void att; void doti; void sorsi; void tronchi; void sacca; this.coda = []; this.fotografa(); this.ferma = false; return this.l.manda({ t: 'mondo', v: VERSIONE, nome, id: this.mondo, dove: [io.x, io.y, io.z], s: { ...s, fatti: s.fatti.filter((q) => !LEZ.has(q)), aperte: s.aperte.filter((q) => !G.mia(q)), conti: { ...s.conti, morti: 0 } }, legna: G.legna.l, terra: G.ca.terra.map((q) => [q.id, q.c, q.n, q.x, q.y, q.z]), tacche: [...G.tacche].map(([i, t]) => [i, t.n, t.m?.position.x ?? 0, t.m?.position.y ?? 0, t.m?.position.z ?? 0]) }); }
   /** Dopo aver caricato il mondo di chi ospita. */
-  avvia(b: Busta) { const G = this.G; G.con(2, () => { for (const q of (b.legna as Gioco['legna']) ?? []) G.legna.push({ ...q }); for (const q of (b.terra as [string, Cosa, number, number, number, number][]) ?? []) if (q[1] in COSE) G.ca.arriva(q[0], q[1], N(q[2], 1), N(q[3]), N(q[4]) + 0.1, N(q[5]), 0, 0, 0, 0, 0); for (const [i, n, x, y, z] of (b.tacche as number[][]) ?? []) this.evento(['tacca', i, n, x, y, z, 7]); }); G.creature.forEach((c) => c.via(G.s.sc)); G.creature = []; this.fotografa(); this.ferma = false; }
+  avvia(b: Busta) { const G = this.G; G.con(2, () => { for (const q of (b.legna as Tronco[]) ?? []) G.legna.metti({ ...q, p: q.p ?? 0, v: undefined }); for (const q of (b.terra as [string, Cosa, number, number, number, number][]) ?? []) if (q[1] in COSE) G.ca.arriva(q[0], q[1], N(q[2], 1), N(q[3]), N(q[4]) + 0.1, N(q[5]), 0, 0, 0, 0, 0); for (const [i, n, x, y, z] of (b.tacche as number[][]) ?? []) this.evento(['tacca', i, n, x, y, z, 7]); }); G.creature.forEach((c) => c.via(G.s.sc)); G.creature = []; this.fotografa(); this.ferma = false; }
   mio(): Mio { const G = this.G, s = G.json(); return { io: s.io, borsa: s.borsa, att: s.att, doti: s.doti, sorsi: s.sorsi, tronchi: s.tronchi, sacca: s.sacca, lez: s.fatti.filter((q) => LEZ.has(q)).concat(s.aperte.filter((q) => G.mia(q)).map((q) => `@${q}`)) }; }
   salva() { try { localStorage.setItem(`selva-con-${this.mondo}`, JSON.stringify(this.mio())); } catch { /* memoria piena */ } }
 }
