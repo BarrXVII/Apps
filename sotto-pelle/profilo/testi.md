@@ -89,3 +89,30 @@ Quanti ne bevi a settimana?
 #energydrink #caffeina #zucchero #corpoumano #sottocute
 
 Commento da fissare: Il tuo record in un giorno? Sii sincero 👇
+
+## Sbornia (`sbornia/cosa-ti-fa-la-sbornia.mp4`)
+
+Il peggio della sbornia arriva quando l'alcol è già a zero 🤕🎉
+"Mai più": quante volte l'hai detto?
+
+#sbornia #capodanno #alcol #corpoumano #sottocute
+
+Commento da fissare: Il tuo rimedio segreto? (spoiler: non funziona) 👇
+
+## Doccia gelata (`gelo/cosa-ti-fa-una-doccia-gelata.mp4`)
+
+La doccia gelata non è solo coraggio: il tuo corpo va in allarme 🥶🚨
+La fai o scappi?
+
+#docciafredda #freddo #benessere #corpoumano #sottocute
+
+Commento da fissare: Quanti secondi resisti? Sii sincero 👇
+
+## Innamorarsi (`amore/cosa-ti-fa-innamorarti.mp4`)
+
+Innamorarti manda il cervello in tilt 💘🧠
+Tagga chi ignora tutte le red flag
+
+#amore #redflag #cervello #corpoumano #sottocute
+
+Commento da fissare: La red flag più grande che hai ignorato? 👇

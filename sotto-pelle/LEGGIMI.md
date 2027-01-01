@@ -71,6 +71,12 @@ Dati usati: TRPV1 si attiva a circa 43 gradi (PubMed 9349813); macrofagi che lib
 
 Dati usati: 55 g di zuccheri in 500 ml (scheda Monster, zollette da 5 g) e circa 160 mg di caffeina (Altroconsumo); pressione e QTc piu' alti in 34 adulti sani dopo quasi un litro (PubMed 31137991); 3 mg di caffeina per kg, cioe' 150 mg a 50 kg (EFSA).
 
+## Decimo, undicesimo e dodicesimo video (cartelle `sbornia/`, `gelo/`, `amore/`)
+
+- **Sbornia** (170 bpm, Lilita One): martello pneumatico, secchio bucato, fabbrica, lavatrice, cuscino, ascensore, lumaca con l'orologio, bowling. In alto il "riavvio" che non finisce mai.
+- **Doccia gelata** (174 bpm, Titan One): soffione, fisarmonica, grancassa, saracinesche, pinguini, razzo, dentiera, blocco di ghiaccio. In alto la manopola con i gradi. Il +530% di noradrenalina vale per un'ora in acqua a 14 gradi, non per una doccia: la scritta lo dice.
+- **Innamorarsi** (172 bpm, Luckiest Guy): scanner, flipper, calamita, farfalle, occhiali rosa, pianoforte, vinile, faro. In alto lo stato della chat.
+
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).
