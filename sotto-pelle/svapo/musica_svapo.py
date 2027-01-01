@@ -1,0 +1,36 @@
+"""Lo svapo: 172 bpm, caramella elettronica che perde colore; soffio, spray, bulloni, criceto, trappola, telefono."""
+import sys,os; sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import comuni_musica as m; m.prepara(172,367)
+from comuni_musica import *
+vuoto=lambda b:b<.5 or (1<=b<1.25) or (2.5<=b<2.75) or (3.5<=b<4) or (4.75<=b<4.875) or (5.75<=b<6) or (6.25<=b<6.5) or (7.75<=b<8) or (9.75<=b<10) or (11.75<=b<12) or (13.75<=b<14) or (15.5<=b<17) or (18.75<=b<19.25) or (20.75<=b<21) or (22.75<=b<23.25) or b>=24.75
+tamburi([58.27,69.3,51.91,77.78],vuoto,piena_da=.5,spezzata=True,sposta=lambda b:2**(-1/12) if b>=14 else 1,basso=(600,2100))
+def cara(h): t=T(.3); return (np.sin(2*np.pi*h*t+2.2*np.exp(-t/.05)*np.sin(2*np.pi*h*2*t)))*np.exp(-t/.09)
+mel=((0,1864.7),(.125,2217.5),(.375,1864.7),(.5,1396.9),(.75,1661.2),(.875,1864.7),(1,2489),(1.25,2217.5),(1.375,1864.7),(1.625,1661.2),(1.75,1396.9))
+for s in range(0,23,2):
+    for d,h in mel:
+        b=s+d
+        if b<22.7 and not vuoto(b) : k=max(0,(b-4)/18); metti(f(cara(h*2**(-.5*k*(s%4==2)/12*2)),None,9000*(1-.75*k)+600),b,.20,(-1)**int(d*8)*.4); metti(cara(h),b,.06*(1-k),0,bus)
+tappeti([(0,3.5,116.5),(4,5.7,138.6),(6,7.7,103.8),(8,9.7,92.5),(10,11.7,103.8),(12,13.7,116.5),(14,15.7,77.8),(17,18.7,92.5),(19.25,20.7,138.6),(21,22.7,116.5),(23.25,25,58.3)]); tagli([4,6,8,10,12,14,17,19,21])
+tocchi([.5,1.25,4.875,6.5,8.625,10.625,12.5,14.5,15.9,17.625,19.625,21.5,23.25])
+metti(soffio(.8,True,5000),.55,1.1); metti(soffio(1.3,False,4200),1.25,1.5)
+for k in range(30): metti(f(rum(T(.02)),1500,6000)*np.exp(-T(.02)/.004),.55+.6*k/30,.35)
+metti(soffio(.3),4.65,.6); metti(botto(),4.875,1.1); metti(vetro(520,.3),4.88,.4); t=T(.9*BAR); metti(f(rum(t),2500,9000)*(.5+.5*np.sin(2*np.pi*50*t))*np.hanning(len(t)),4.95,.25)
+for k in range(4): metti(vetro(1900,.03),6.05+k*.11,.5,(-1)**k*.3)
+t=T(1.3*BAR); metti(f(rum(t),3000,14000)*np.minimum(t/.02,1)*np.minimum(1,(t[-1]-t)/.05),6.5,.34)
+for k in range(50): metti(vetro(float(r.uniform(1800,4200)),.03),8.1+1.6*r.random(),.07,float(r.uniform(-.9,.9)))
+metti(voce(1.0,120,95,(400,300),(1100,800)),8.7,.25)
+for k in range(26): metti(vetro(float(r.uniform(500,2600)),.07),10.05+1.65*r.random(),.20,float(r.uniform(-.9,.9)))
+for k in range(3): metti(vetro(740*2**(k*3/12),.3),10.25+k*.375,.5,(k-1)*.4); metti(tonfo(),10.25+k*.375,.7)
+t=T(1.7*BAR); w=2*np.pi*np.cumsum(5+10*np.clip(t/t[-1]*1.6,0,1))/48000; metti(f(rum(t),600,3500)*np.clip(np.sin(w),0,1)**6,12.04,.8); metti(f(np.sin(2*np.pi*1750*t),800,4000)*np.clip(np.sin(w/2),0,1)**12,12.04,.12,.3)
+for k in range(13): metti(tonfo(),12.05+1.65*(k/13)**.75,.35)
+t=T(1.75*BAR); metti(f(saw(215+0*t,t+.0006*np.sin(2*np.pi*6*t)),300,4200)*(.5+.5*np.sin(2*np.pi*.9*t)**2),14.1,.15,.3)
+metti(soffio(.3),15.68,.9); metti(f(rum(T(.1)),300,4000)*np.exp(-T(.1)/.02),15.875,3); metti(botto(),15.875,1.3)
+for k in range(3): metti(splat_:=f(rum(T(.2)),200,1400)*np.hanning(len(T(.2))),16.25+k*.2,.9)
+for k in range(4): metti(tonfo(),17.3+k*.5,.8); metti(vetro(880+110*k,.12),17.02+k*.5,.3)
+def trillo(): t=T(.31*BAR); return (vetro(1318.5,.6)[:len(t)]*0+np.sin(2*np.pi*1318.5*t)+np.sin(2*np.pi*1661*t)+.5*np.sin(2*np.pi*3100*t))*(.5+.5*np.sign(np.sin(2*np.pi*22*t)))*np.minimum(1,(t[-1]-t)/.02)
+for b in (19.0,19.5,20.0): metti(f(trillo(),600),b,.15)
+metti(vetro(900,.05),20.125,.8); t=T(.5*BAR); metti(np.sin(2*np.pi*425*t)*np.minimum(1,(t[-1]-t)/.02),20.2,.12)
+metti(soffio(1.1,False,3000),22,1.3)
+for b in (23.03,23.28,23.53,23.78): metti(f(voce(.2,190,110,(700,500),(1500,1100))+rum(T(.2))*np.exp(-T(.2)/.05)*.3,200,3500),b,.5)
+metti(botto(),23.25,1)
+chiudi(__file__,([0,.45,.5,1,1.05,1.24,1.25,6.2,6.3,6.48,6.5,15.4,15.87,15.95,16.9,17,18.9,19,22.6,22.8,23.2,23.3,25],[.4,.4,0,0,.6,.6,0,0,.7,.7,0,.2,0,.8,.8,.1,.2,.2,.3,.7,.5,.3,.85]),340)

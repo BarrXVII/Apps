@@ -175,3 +175,50 @@ Manda questo video a chi ordina sempre sushi
 #sushi #anisakis #pescecrudo #corpoumano #sottocute
 
 Commento da fissare: Dopo questo video il sushi lo mangi ancora? Sì o no 👇
+
+## Paralisi nel sonno (`paralisi/che-cose-la-paralisi-nel-sonno.mp4`)
+
+Ti svegli, apri gli occhi e non riesci a muoverti 😳🛏️
+Ti è mai successo?
+
+#paralisidelsonno #sonno #incubi #corpoumano #sottocute
+
+Commento da fissare: Cosa hai visto in quel momento? Raccontalo 👇
+
+## Notte in bianco (`notte/cosa-ti-fa-una-notte-in-bianco.mp4`)
+
+24 ore senza dormire: tu sei sveglio, il cervello no 🌙🧠
+Il tuo record?
+
+#nottebianca #sonno #insonnia #corpoumano #sottocute
+
+Commento da fissare: Quante ore sei rimasto sveglio al massimo? Scrivi il numero 👇
+
+## Scrocchiarsi le dita (`dita/cosa-succede-se-ti-scrocchi-le-dita.mp4`)
+
+Il crac delle dita non sono le ossa 🫧🦴
+Tagga chi lo fa sempre accanto a te
+
+#scrocchiare #dita #curiosità #corpoumano #sottocute
+
+Commento da fissare: Lo hai fatto mentre guardavi il video? Sii sincero 👇
+
+## Brufoli (`brufoli/cosa-succede-se-schiacci-un-brufolo.mp4`)
+
+Tu schiacci. Lui scava 🌋
+Ci riesci a lasciarlo stare?
+
+#brufoli #acne #pelle #corpoumano #sottocute
+
+Commento da fissare: Schiacci o resisti? Scrivi S o R 👇
+
+## Svapo (`svapo/cosa-ti-fa-lo-svapo.mp4`)
+
+Sa di fragola. Non è frutta 🍓🌫️
+Tu sapevi cosa c'è dentro?
+
+#prevenzione #polmoni #salute #corpoumano #sottocute
+
+Commento da fissare: Hai iniziato "solo per provare"? Sì o no 👇
+
+Da scrivere come prima risposta sotto il commento fissato: Vuoi smettere? 800 554 088, anonimo e gratis, lun-ven 10-16

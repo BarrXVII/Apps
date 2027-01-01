@@ -1,0 +1,36 @@
+"""Lo svapo: lui (ciuffo turchese, orecchino, colletto), fragola di lamiera, bomboletta, criceto, pianta carnivora, pacco misterioso, telefono a disco, dadi e viti."""
+import sys,os; sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from comuni_modelli import *
+PEL=V(.90,.70,.60); NER=V(.05,.05,.07); BIA=V(.96,.95,.97); ROS=V(.96,.12,.22); VER=V(.20,.68,.28); MEN=V(.35,.95,.80); ROA=V(1,.42,.72); GIA=V(1,.82,.22); CRO=V(.72,.77,.86); VIO=V(.48,.28,.90)
+def volto(): viso("np.minimum(np.minimum(smax(ell(P,(0,.44,-.18),(.86,.80,1.06)),-np.maximum(np.maximum(np.abs(X)-.66,Y-.58+.2*np.abs(X)),-(Z-.05)),.04),9),np.minimum.reduce([cap(P,(-.48+.24*k,.86+.05*k,.46),(-.30+.27*k,1.24+.07*np.sin(k*2),.66-.05*k),.21,.10) for k in range(5)]))+.022*np.sin(X*25+Z*16)",PEL,MEN*.62,0,(.82,.38,.40),sop=.05,luce_cap=(.55,1,.92))
+def maglia():
+    def col(P,b): X,Y,Z=P; C=strati(P,V(.20,.10,.34)); C[(np.abs(X)<.05)]=CRO; C[(np.abs(np.abs(X)-.62-.25*(Y+1.6))<.06)&(Z>-.2)]=ROA; C[(Y>-1.62)&(Y<-1.50)]=MEN*.8; q=(np.sin(X*9+np.sin(Y*7)*2)>.86); C[q&(np.abs(X)>.2)]=V(.34,.18,.55); return C
+    busto('maglia',col,PEL)
+def fragola():
+    h=.055; P=grid((-1.35,-1.65,-1.25),(1.35,1.15,1.25),h); X,Y,Z=P; R=np.hypot(X,Z); a=np.arctan2(X,Z); w=1.15*np.sqrt(np.clip(1-((Y-.05)/1.0)**2,0,1)); w=np.where(Y<.05,1.15*np.clip((Y+1.55)/1.6,0,1)**.62,w); D=(R-w)*.75; D=np.maximum(np.abs(D+.05)-.06,np.abs(Y+.25)-1.35); k=np.floor((Y+2)*4.2); u=((a*6/np.pi+.5*(k%2))%1)-.5; v=(((Y+2)*4.2)%1)-.5; se=(np.hypot(u*1.0,v*.8)<.17); C=strati(P,ROS); C[noise(P,4,6)>.5]=ROS*.78; C[se]=V(1,.84,.35)
+    for n,s in (('frag_s',-1),('frag_d',1)): D_=np.maximum(D,-s*X); C_=C.copy(); C_[(R<w-.10)]=CRO*.55; C_[(np.abs(X)<.07)]=CRO; salva(n,P,D_,paint(C_),h,np.full(X.shape,6.))
+    P=grid((-1.15,-.25,-1.15),(1.15,.75,1.15),h); X,Y,Z=P; R=np.hypot(X,Z); a=np.arctan2(X,Z); D=np.minimum(np.maximum(np.maximum(np.abs(Y-.10+.30*R**2)-.05,R-.62-.42*np.cos(a*6)),-9),cap(P,(0,.1,0),(.14,.66,0),.09,.07)); C=strati(P,VER); C[np.abs(np.sin(a*3))<.12]=VER*1.5; salva('picciolo',P,D,paint(C),h,np.zeros(X.shape))
+def bomboletta():
+    h=.055; P=grid((-.75,-1.75,-.75),(.75,1.55,.75),h); X,Y,Z=P; R=np.hypot(X,Z); D=np.minimum.reduce([np.maximum(R-.62,np.abs(Y+.45)-1.20),np.maximum(R-.62+.9*(Y-.75),np.abs(Y-.92)-.18),np.maximum(R-.25,np.abs(Y-1.22)-.17),box(P,(.20,1.26,0),(.12,.07,.07),.02)]); C=strati(P,VIO); a=np.arctan2(X,Z); C[(Y<.20)&(Y>-1.0)]=ROA; C[np.abs(Y-.20)<.05]=BIA; C[np.abs(Y+1.0)<.05]=BIA; C[Y>.74]=CRO; C[Y>1.06]=BIA; f=Z>.1; q=np.hypot(X+.0,(Y+.40)); C[f&(q<.40)]=BIA; C[f&(np.maximum(np.abs(X)*1.3-(.28-(Y+.35)*-.0)+.25*np.clip(-(Y+.25),0,1)*2,np.abs(Y+.42)-.24)<0)]=ROS; C[f&(np.hypot(X,Y+.14)<.12)]=VER; C[R>.60]=C[R>.60]; salva('bomboletta',P,D,paint(C),h,np.full(X.shape,6.))
+def criceto():
+    h=.042; P=grid((-.95,-.72,-.5),(.95,.72,.5),h); X,Y,Z=P; A=[X,Y,np.abs(Z)]; co=smin(ell(P,(-.15,-.05,0),(.58,.42,.38)),ell(P,(.42,.10,0),(.36,.34,.34)),.12); co=smin(co,ell(A,(.50,-.02,.20),(.20,.17,.16)),.05); or_=sph(A,(.30,.42,.20),.12); na=sph(P,(.79,.12,0),.05); cd=sph(P,(-.76,.0,0),.09); D=np.minimum.reduce([co,or_,na,cd]); C=strati(P,V(.92,.58,.24)); C[Y<-.12]=BIA; C[(A[2]>.20)&(X>.3)&(Y<.08)]=BIA; C[np.abs(Z)<.05]=np.where((Y>.2)[np.abs(Z)<.05][:,None],V(.50,.28,.12),C[np.abs(Z)<.05]); C[(or_<=D+1e-9)&(X>.32)]=ROA; C[na<=D+1e-9]=ROA*.8; C[(np.hypot(X-.58,Y-.20)<.065)&(A[2]>.15)]=NER; salva('criceto',P,D,paint(C),h,np.zeros(X.shape))
+    P=grid((-.1,-.30,-.1),(.16,.08,.1),h); X,Y,Z=P; D=np.minimum(cap(P,(0,0,0),(0,-.2,0),.07,.05),ell(P,(.04,-.22,0),(.10,.05,.07))); salva('zampa',P,D,paint(strati(P,V(1,.72,.62))),h,np.zeros(X.shape))
+def carnivora():
+    h=.055; P=grid((-1.45,-.2,-1.2),(1.45,.75,1.45),h); X,Y,Z=P; r=np.sqrt((X/1.20)**2+((Z-.10)/1.05)**2); D=np.maximum(np.abs(Y-.06-.42*r*r*0-.52*(1-np.clip(r,0,1)**2)**.5*1.0+.0)*.7-.07,r*1.0-1.0) ; de=np.minimum.reduce([cap(P,(1.16*np.sin(a),.05,.10+1.0*np.cos(a)),(1.34*np.sin(a),-.16,.10+1.18*np.cos(a)),.055,.012) for a in np.linspace(-1.9,1.9,13)]); D=np.minimum(D,de); C=strati(P,VER); C[noise(P,7,3)>.45]=VER*1.5; u=Y<.06+.52*np.sqrt(np.clip(1-np.clip(r,0,1)**2,0,1)); C[u]=V(.95,.16,.42); C[u&(noise(P,10,8)>.5)]=V(1,.48,.62); C[de<=D+1e-9]=V(.95,1,.72); salva('ganascia',P,D,paint(C),h,np.full(X.shape,6.))
+    P=grid((-.35,-.30,-.3),(.35,.35,.3),.04); X,Y,Z=P; D=np.minimum.reduce([ell(P,(-.06,0,0),(.19,.13,.13)),sph(P,(.15,.03,0),.11),sph([X,Y,np.abs(Z)],(.20,.07,.09),.07)]); C=strati(P,V(.12,.14,.20)); C[sph([X,Y,np.abs(Z)],(.20,.07,.09),.07)<.01]=ROS; salva('mosca',P,D,paint(C),.04,np.full(X.shape,6.))
+def pacco():
+    h=.06; P=grid((-1.15,-1.15,-1.15),(1.15,.95,1.15),h); X,Y,Z=P; D=np.maximum(box(P,(0,-.1,0),(1.0,.92,1.0),.03),-box(P,(0,.5,0),(.90,1.0,.90))); C=strati(P,VIO); C[(np.abs(X)<.16)|(np.abs(Z)<.16)]=GIA
+    Q=['.###.','#...#','....#','..##.','..#..','.....','..#..']
+    for j,r in enumerate(Q):
+        for i,q in enumerate(r):
+            if q=='#':
+                for s in (-.5,.5): C[(Z>.9)&(np.abs(X-s-(i-2)*.10)<.053)&(np.abs(Y-(.27-j*.115))<.060)]=BIA; C[(X>.9)&(np.abs(-Z-s-(i-2)*.10)<.053)&(np.abs(Y-(.27-j*.115))<.060)]=BIA
+    salva('pacco',P,D,paint(C),h,np.full(X.shape,6.))
+    P=grid((-1.25,-.2,-1.25),(1.25,.95,1.25),h); X,Y,Z=P; D=np.minimum(box(P,(0,0,0),(1.10,.13,1.10),.03),np.minimum.reduce([np.sqrt((np.hypot(X-s*.34,(Y-.42)*.9)-.25)**2+Z*Z)-.10 for s in (1,-1)])); D=np.minimum(D,sph(P,(0,.26,0),.15)); C=strati(P,VIO*1.15); C[(np.abs(X)<.16)|(np.abs(Z)<.16)|(Y>.16)]=GIA; salva('coperchio',P,D,paint(C),h,np.full(X.shape,6.))
+def telefono():
+    h=.055; P=grid((-1.35,-.95,-.95),(1.35,.55,1.05),h); X,Y,Z=P; w=np.clip((Y+.85)/1.2,0,1); co=np.maximum(np.maximum(np.abs(X)-1.20+.55*w,np.abs(Z)-.80+.38*w),np.abs(Y+.30)-.55)*.85; fo=np.minimum(box([np.abs(X),Y,Z],(.42,.36,0),(.10,.16,.20),.03),9); n=V(0,.52,.85); d=(Y+.18)*n[1]+(Z-.56)*n[2]; v=(Y+.18)*n[2]-(Z-.56)*n[1]; R=np.hypot(X,v); di=np.maximum(R-.50,np.abs(d-.04)-.07); D=np.minimum.reduce([co,fo,di]); C=strati(P,VER*.9); dd=di<=D+.02; C[dd]=BIA; a=np.arctan2(v,X); u=((a*10/(2*np.pi))%1)-.5; C[dd&(np.hypot((R-.36),u*.225)<.065)]=NER; C[dd&(R<.16)]=GIA; C[Y<-.76]=NER*2; salva('telefono',P,D,paint(C),h,np.full(X.shape,6.))
+    P=grid((-1.25,-.35,-.35),(1.25,.38,.35),h); X,Y,Z=P; A=[np.abs(X),Y,Z]; D=np.minimum(cap(P,(-.85,.12,0),(.85,.12,0),.17,.17),np.maximum(np.hypot(A[0]-.90,Z)-.28,np.abs(Y+.02)-.22)); C=strati(P,VER*1.05); C[(Y<-.14)]=NER*2; salva('cornetta',P,D,paint(C),h,np.full(X.shape,6.))
+def ferri():
+    h=.05; P=grid((-.5,-.5,-.2),(.5,.5,.2),h); X,Y,Z=P; a=np.arctan2(Y,X); R=np.hypot(X,Y); D=np.maximum(np.maximum(R*np.cos(((a+np.pi/6)%(np.pi/3))-np.pi/6)-.40,np.abs(Z)-.13),-(R-.20)); salva('dado',P,D,paint(strati(P,CRO)),h,np.full(X.shape,6.))
+    P=grid((-.35,-.85,-.35),(.35,.5,.35),h); X,Y,Z=P; a=np.arctan2(Z,X); R=np.hypot(X,Z); D=np.minimum(np.maximum(R-.13-.03*np.sin(Y*34+a),np.abs(Y+.25)-.55),np.maximum(R-.30,np.abs(Y-.36)-.09)); C=strati(P,V(.70,.60,.46)); C[(Y>.42)&(np.abs(X)<.05)]=NER; salva('vite',P,D,paint(C),h,np.full(X.shape,6.))
+if __name__=='__main__': avvia(__file__,dict(viso=volto,bocca=K_.bocca,maglia=maglia,fragola=fragola,bomboletta=bomboletta,criceto=criceto,carnivora=carnivora,pacco=pacco,telefono=telefono,ferri=ferri))

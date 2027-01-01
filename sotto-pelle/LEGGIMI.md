@@ -90,6 +90,15 @@ Dati usati: 55 g di zuccheri in 500 ml (scheda Monster, zollette da 5 g) e circa
 - `liquirizia/`: 172 bpm, Sigmar One e Bebas Neue, in alto pressione e potassio.
 - `sushi/`: il pesce crudo e l'anisakis, 176 bpm, Reggae One e DotGothic16, in alto il nastro del sushi con la temperatura.
 
+## Dal diciottesimo al ventiduesimo video (`paralisi/`, `notte/`, `dita/`, `brufoli/`, `svapo/`)
+
+- Scheletro comune in `regista.js`: `attore` per il volto, `scenetta` per le scene da due battute.
+- `paralisi/`: 168 bpm, Creepster e Cutive Mono, in alto gli interruttori MENTE e CORPO.
+- `notte/`: 176 bpm, Kanit e Wallpoet, in alto le ore di veglia.
+- `dita/`: 170 bpm, Black Han Sans (senza lettere accentate) e Oxanium, in alto il sonar e i crac.
+- `brufoli/`: 174 bpm, Rubik Wet Paint e Sniglet, in alto la fila di brufoli.
+- `svapo/`: 172 bpm, Bagel Fat One e Syncopate, in alto i frutti che perdono colore.
+
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).
