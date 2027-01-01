@@ -52,7 +52,13 @@ Tempo, memoria, riflessi: quale ti ha sorpreso di più?
 
 #cervello #memoria #prevenzione #corpoumano #sottocute
 
-Commento da fissare: Quale luogo comune vuoi che controlli nel prossimo? 👇
+Commento da fissare: Da 1 a 10, quanto ti ha dato fastidio questo video? 👇
+
+Alternative:
+- "Io guido meglio dopo": taggalo qui sotto 🚗👇
+- Tagga l'amico che dice "smetto quando voglio" 👀
+- Su cosa ho torto? La risposta più convincente diventa un video 👇
+- Peggio questa o l'alcol? Scegli e spiega perché 👇
 
 ## Peperoncino (`pepe/cosa-ti-fa-il-peperoncino.mp4`)
 
@@ -143,3 +149,21 @@ Mandalo a chi dice "tanto è solo un bicchiere"
 #alcol #respiro #prevenzione #corpoumano #sottocute
 
 Commento da fissare: Se qualcuno non si sveglia o respira piano, chiama il 112: non aspettare. Prendi un calmante? Non smettere di colpo da solo: chiedi al medico
+
+## Liquirizia (`liquirizia/cosa-ti-fa-la-liquirizia.mp4`)
+
+La liquirizia può farti salire la pressione. Sì, quella nera che tieni in borsa 🖤🍬
+Team liquirizia o team "che schifo"?
+
+#liquirizia #pressione #cibo #corpoumano #sottocute
+
+Commento da fissare: Liquirizia: la ami o la odi? Niente vie di mezzo 👇
+
+## Pesce crudo (`sushi/cosa-ti-fa-il-pesce-crudo.mp4`)
+
+Nel pesce crudo può esserci un passeggero. E il limone non lo ferma 🍣🪱
+Manda questo video a chi ordina sempre sushi
+
+#sushi #anisakis #pescecrudo #corpoumano #sottocute
+
+Commento da fissare: Dopo questo video il sushi lo mangi ancora? Sì o no 👇

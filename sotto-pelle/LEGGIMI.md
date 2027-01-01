@@ -85,6 +85,11 @@ Dati usati: 55 g di zuccheri in 500 ml (scheda Monster, zollette da 5 g) e circa
 - **Nomi delle sostanze sempre censurati**, nei video e nei testi (M*MA, C*C*INA, C*NNA, T*C).
 - `gira.js film` salta i fotogrammi già presenti: se cambiano scritte o scene, cancellare prima quelli interessati.
 
+## Sedicesimo e diciassettesimo video (cartelle `liquirizia/`, `sushi/`)
+
+- `liquirizia/`: 172 bpm, Sigmar One e Bebas Neue, in alto pressione e potassio.
+- `sushi/`: il pesce crudo e l'anisakis, 176 bpm, Reggae One e DotGothic16, in alto il nastro del sushi con la temperatura.
+
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).
