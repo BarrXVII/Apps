@@ -16,8 +16,10 @@ function grezza(x: number, z: number) {
   const mx = x - 8, mz = z + 148, m = Math.exp(-(mx * mx + mz * mz) / 5200); h += m * costa * (34 + frat(x * 0.03, z * 0.03, 31, 3) * 22);
   const dl = Math.hypot(x - LAGO.x, z - LAGO.z) + (rumore(x * 0.06, z * 0.06, 9) - 0.5) * 14, k = 1 - li(LAGO.r - 9, LAGO.r + 9, dl); h = Math.max(h, LAGO.y + 1.4 - 9 * li(LAGO.r + 6, LAGO.r + 26, dl)) * (1 - k) + (LAGO.y - 3.4) * k; return h;
 }
+/** Il peschereccio affondato, in fondo a una fossa a sud. */
+export const RELITTO = { x: 54, z: 201 };
 const quotaLuogo = new Map(LUOGHI.map((l) => [l.id, Math.max(2.4, grezza(l.x, l.z))]));
-function altezza(x: number, z: number) { let h = grezza(x, z); for (const l of LUOGHI) { const d = Math.hypot(x - l.x, z - l.z); if (d < l.r * 2) { const k = 1 - li(l.r * 0.75, l.r * 2, d); h = h * (1 - k) + quotaLuogo.get(l.id)! * k; } } return h; }
+function altezza(x: number, z: number) { let h = grezza(x, z); for (const l of LUOGHI) { const d = Math.hypot(x - l.x, z - l.z); if (d < l.r * 2) { const k = 1 - li(l.r * 0.75, l.r * 2, d); h = h * (1 - k) + quotaLuogo.get(l.id)! * k; } } { const d = Math.hypot(x - RELITTO.x, z - RELITTO.z); if (d < 25) h -= 9 * (1 - li(9, 25, d)) * (1 - li(-1, 0.2, h)); } return h; }
 const H = new Float32Array((LATI + 1) * (LATI + 1)); for (let j = 0; j <= LATI; j++) for (let i = 0; i <= LATI; i++) H[j * (LATI + 1) + i] = altezza(i * CELLA - META, j * CELLA - META) + (h2(i, j, 77) - 0.5) * 0.16;
 export const vertice = (i: number, j: number) => H[Math.min(LATI, Math.max(0, j)) * (LATI + 1) + Math.min(LATI, Math.max(0, i))];
 /** Altezza del suolo, esattamente quella delle facce disegnate. */
