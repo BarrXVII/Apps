@@ -1,4 +1,5 @@
 /** Superfici dipinte: pennellate generate all'avvio, senza file. Le facce restano piatte, ma corteccia, pietra, aghi e terra hanno grana e rilievo. */
+import { FINITURE } from './dati';
 import * as T from 'three';
 import { FOGLIE, MAT_P, MATERIA, MATERIA_N, MATERIA_T } from './materia';
 const N = 512;
@@ -19,9 +20,14 @@ function dipingi(): T.Texture {
 }
 /** uDett: 0 solo colore, 1 anche rilievo. */
 export const PIT = { uTex: { value: dipingi() }, uDett: { value: 1 } };
-export const PIT_V = 'attribute vec3 tes; varying vec3 vPo, vTes; varying float vDan;';
-export const PIT_VM = 'vPo = position; vTes = tes; vDan = 0.0;';
-export const PIT_P = 'varying vec3 vPo, vTes; varying float vDan; uniform sampler2D uTex; uniform float uDett; uniform sampler2D uRumT, uCol; bool matG = false; float hT = 0.0; vec2 gT = vec2(0.0);' + MAT_P;
+export const PIT_V = 'attribute vec3 tes; varying vec3 vPo, vTes; varying float vDan; varying vec4 vTin;';
+export const PIT_VM = 'vPo = position; vTes = tes; vDan = 0.0; vTin = vec4(0.0);';
+const lin = (h: number) => { const c = new T.Color(h); return `vec3(${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)})`; };
+/** Nel verde del colore di ogni pezzo: 1 + vernice + 16 per quanto è saldo (da 1, sta per cadere, a 8). */
+export const TINGI_V = `float cod = floor(instanceColor.g - 0.5), fi = mod(cod, 16.0), sa = floor(cod / 16.0); ${FINITURE.filter((f) => f.tinta).map((f) => `if (fi == ${f.id}.0) vTin = vec4(${lin(f.tinta!)}, 0.86);`).join(' ')} if (sa > 0.5) { float k = (sa - 1.0) / 7.0; vTin = vec4(mix(mix(vec3(0.75, 0.04, 0.02), vec3(0.85, 0.55, 0.03), smoothstep(0.0, 0.45, k)), vec3(0.1, 0.6, 0.12), smoothstep(0.4, 0.9, k)), 0.78); }`;
+/** La vernice copre ma lascia passare venature e fughe, e si consuma dove il pezzo è rovinato. */
+export const TINGI_P = 'if (vTin.a > 0.01) { float lu = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); diffuseColor.rgb = mix(diffuseColor.rgb, vTin.rgb * clamp(0.42 + lu * 2.6, 0.35, 1.15), vTin.a * (1.0 - vDan * 0.55)); }';
+export const PIT_P = 'varying vec3 vPo, vTes; varying float vDan; varying vec4 vTin; uniform sampler2D uTex; uniform float uDett; uniform sampler2D uRumT, uCol; bool matG = false; float hT = 0.0; vec2 gT = vec2(0.0);' + MAT_P;
 /** Sceglie la grana dal colore della faccia: grigio è pietra o ferro, chioma è aghi, il resto è fibra o pelo. */
 export const pittura = (terra: boolean, chioma: boolean, pelo = false, frange = true, l = 2, bassa = l === 0) => `${terra ? MATERIA_T(l) : `if (uMat > 0.5 && vViewPosition.z < ${['30.0', '45.0', '90.0'][l]}) ${MATERIA(chioma ? 0 : 6, pelo, bassa, l === 1)}`} if (!matG${terra && bassa ? ' && false' : ''}) { float liP = uDett > 0.5 ? 75.0 : 30.0, svP = 1.0 - smoothstep(liP * 0.6, liP, vViewPosition.z); if (svP > 0.0) { vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b)), cr = (mx - min(c0.r, min(c0.g, c0.b))) / (mx + 0.002), gri = 1.0 - smoothstep(0.12, 0.3, cr), fo = ${chioma ? 'step(0.05, vFo)' : '0.0'}, fi = step(0.5, vTes.z) * step(vTes.z, 1.5) * (1.0 - fo);
   vec3 aP = abs(cross(dFdx(vPo), dFdy(vPo))); vec2 q = aP.y > max(aP.x, aP.z) ? vPo.xz : aP.x > aP.z ? vPo.zy : vPo.xy; vec4 ch; float am, ri;
