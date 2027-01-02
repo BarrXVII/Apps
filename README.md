@@ -18,6 +18,7 @@ Le mie app web (PWA), pubblicate insieme su GitHub Pages:
 | Selva | sopravvivenza e costruzione in prima persona, low poly: abbatti alberi, alza la base pezzo per pezzo, resisti alla notte | https://barrxvii.github.io/Apps/selva/ |
 | Due Rive | duello di carte in tempo reale, in verticale: schiera le truppe, guida l'eroe, fai crollare i ponti e affonda il galeone nemico; otto isole con i loro capitani, carte da sbloccare e sfida con un amico | https://barrxvii.github.io/Apps/duerive/ |
 | Notturna | corse notturne in 3D sotto la pioggia, fra neon e riflessi: derapate, NOS, cinque rivali, e le vere strade di Tollo con percorso a scelta | https://barrxvii.github.io/Apps/notturna/ |
+| Caccia li sold | gioco da tavolo di compravendita in Abruzzo, in verticale: dadi, borghi, aste, scambi, stagioni e pecore; da soli, in casa o online con un codice | https://barrxvii.github.io/Apps/caccialisold/ |
 
 Ogni app sta nella sua cartella ed è un progetto Vite a sé (`npm ci`, `npm test`, `npm run build`).
 La pubblicazione è in `.github/workflows/pages.yml` e parte a ogni push su `master`.
