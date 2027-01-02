@@ -14,7 +14,7 @@ def effetti(E,w,fine,SC,END):
     for i,k in enumerate(('cosa','quanto','quanti')):E(plop(420+i*110),w(3,k)-(.1 if i==0 else 0),.8);E(schiaffo(),w(3,k),.3)
     E(din(91),fine(3)-.1,.14);E(carta(.2,2500,11000),fine(3)-.1,.5)
     for i in range(3):E(plop(330),SC[4]+.17+i*.13,.25)
-    E(tonfo(80,.35),w(3,'tocchino'),.6);n=w(4,'lavoro');E(carta(.16),n,.7);E(schiaffo(),n+.12,.8);E(carta(.16),n+.1,.7);E(schiaffo(),n+.23,.8);E(tonfo(75,.45),w(4,'parte'),1.2)
+    E(tonfo(70,.45),w(3,'prima')-.03,.9);E(schiaffo(),w(3,'prima')-.03,.5);E(tonfo(80,.35),w(3,'tocchino'),.6);n=w(4,'lavoro');E(carta(.16),n,.7);E(schiaffo(),n+.12,.8);E(carta(.16),n+.1,.7);E(schiaffo(),n+.23,.8);E(tonfo(75,.45),w(4,'parte'),1.2)
     E(plop(620),w(4,'arriva'),.6);f=w(4,'confermo');E(din(84),f,.2);E(din(91),f+.1,.2);E(carta(.3),f+.35,.7);E(tonfo(80,.35),f+.52,.8)
     E(tonfo(110,.25),SC[5]+.16,.6);E(carta(.2),END-.5,.5)
 monta([.38,.35,.4,.35,.4,0],effetti,lambda w,fine,SC:[(w(1,'errore'),SC[2]),(w(4,'lavoro'),w(4,'arriva'))])
