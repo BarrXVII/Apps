@@ -3,7 +3,7 @@ Uso: python allinea.py modello_whisper registrazione.wav [--salva]"""
 import sys,re,json,difflib,unicodedata,numpy as np,soundfile as sf
 from scipy.signal import resample_poly
 from faster_whisper import WhisperModel
-from copione import SCENE
+sys.path.insert(0,'.');from copione import SCENE
 n1=lambda s:re.sub(r'[^a-z0-9]','',unicodedata.normalize('NFD',s.lower()).encode('ascii','ignore').decode())
 W=WhisperModel(sys.argv[1],device='cpu',compute_type='int8',cpu_threads=4)
 def prova(f,salva=False):

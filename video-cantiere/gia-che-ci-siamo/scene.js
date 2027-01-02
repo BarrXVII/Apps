@@ -1,19 +1,6 @@
+import {rnd,cl,ease,molla,colpo,mat,sagoma,poli,ret,ovale,tondo,foglio,lettere,gruppo as g,at,operaio,padrona,guarda,palpebre,bocca} from '../carta.js';
 import * as T from 'three';
-import {rnd,cl,ease,molla,colpo,mat,sagoma,poli,ret,ovale,tondo,foglio,lettere,gruppo as g,at,operaio,padrona,guarda,palpebre,bocca} from './carta.js';
-const C=document.getElementById('c'),X=C.getContext('2d');
-let R,S,K,sole,TL,M=[],tela,velo;
-const w=(s,p,n=0)=>{const q=TL.words.filter(o=>o.s==s&&o.w.toLowerCase().replace(/[^a-zàèéìòù]/g,'').includes(p));return (q[n]||q[0]).a};
-const fine=s=>Math.max(...TL.words.filter(o=>o.s==s).map(o=>o.b));
-const INK='#231b18',ROSSO='#d4362a';
-const voceA=t=>TL.talk[Math.min(TL.talk.length-1,Math.max(0,Math.round(t*30)))]||0;
-const parla=(p,t,riposo=0)=>{const v=voceA(t);bocca(p,v<.12?riposo:v<.4?1:v<.7?3:2)};
-const batti=(p,t,k)=>{const q=(t*.37+k)%1;palpebre(p,q<.045?.12:1)};
-const parete=(a,b,righe=true)=>{const q=new T.Group();q.add(at(ret(15,17,a,.1,0),0,1,-1.2));if(righe)for(let i=-6;i<7;i++)q.add(at(ret(.3,13,b,.03,.02,i+9),i*.95,2,-1.06));return q};
-const pavimento=(c1,c2,y=-2.55)=>{const q=new T.Group();for(let i=0;i<16;i++){const b=ret(13,.62,i%2?c1:c2,.08,.02,i+2);b.rotation.x=-Math.PI/2;b.position.set((i%2)*.3,y,-.9+i*.62);q.add(b)}q.add(at(ret(13,.3,'#f6ead2',.1,.02,77),0,y+.16,-.95));return q};
-const fumetto=(W,H,dis,coda=-1)=>foglio(W+.3,H+.8,c=>{c.fillStyle='#fffaf0';c.beginPath();c.moveTo(-W/2,-H/2-.15);c.lineTo(W/2+.03,-H/2-.22);c.lineTo(W/2-.03,H/2-.18);c.lineTo(coda*.1+.25,H/2-.16);c.lineTo(coda*.75,H/2+.36);c.lineTo(coda*.1-.3,H/2-.16);c.lineTo(-W/2+.04,H/2-.12);c.closePath();c.fill();c.translate(0,-.17);dis(c)});
-const testo=(c,s,x,y,h,col=INK,f='Titolo',al='center')=>{c.font=`${h}px ${f}`;c.fillStyle=col;c.textAlign=al;c.textBaseline='middle';c.fillText(s,x,y)};
-const cartellino=(s,col=ROSSO,W=1.5,h=.42)=>foglio(W,.82,c=>{c.fillStyle=col;c.beginPath();c.moveTo(-W/2+.28,-.38);c.lineTo(W/2-.03,-.36);c.lineTo(W/2-.05,.37);c.lineTo(-W/2+.27,.36);c.lineTo(-W/2+.03,0);c.closePath();c.fill();c.globalCompositeOperation='destination-out';c.beginPath();c.arc(-W/2+.27,0,.07,0,7);c.fill();c.globalCompositeOperation='source-over';testo(c,s,.13,.03,h,'#fff8e7')});
-function porta(){const q=g(at(ret(1.75,3.5,'#f3e3c3',.14,.02,2),0,0,0),at(ret(1.45,3.25,'#c65a34',.1,.02,3),0,-.07,.12));[[0,.75,1.3],[0,-.85,1.45]].forEach(([x,y,h])=>q.add(at(ret(1.02,h,'#a94826',.03,.02,h),x,y,.23),at(ret(.84,h-.18,'#d46b42',.03,.02,h+1),x,y,.27)));q.add(at(ovale(.1,.1,'#f0b429',.1,4),-.56,-.12,.25));return q}
+import {K,TL,w,fine,parla,batti,parete,pavimento,fumetto,testo,cartellino,porta,scena,INK,ROSSO} from '../base.js';
 // scena 0 e 5: la stanza con la porta
 function stanza(){const q=new T.Group(),o=operaio(),p=porta();q.add(parete('#1f6f6b','#2a817a'),pavimento('#b9794a','#a86a3e'));
  const buco=poli([[-.95,-1.8],[.9,-1.8],[.98,-.4],[.86,.7],[1,1.75],[.3,1.92],[-.3,1.8],[-.92,1.95],[-1.02,.9],[-.88,-.3]],'#14100f',.02);at(buco,.72,-.78,-1.03);
@@ -50,7 +37,7 @@ function si(){const q=new T.Group(),p=padrona();q.add(parete('#e9a13b','#f0b355'
  const f=fumetto(3.5,1.9,c=>{testo(c,'SÌ,',0,-.42,.6);testo(c,'FATE PURE',0,.33,.42)},-1);q.add(f);
  const x=g(at(ret(3.9,.5,ROSSO,.1,.04,2),0,0,0,.5),at(ret(3.9,.5,ROSSO,.1,.04,5),0,0,.12,-.5));q.add(x);
  const tg=['+ €','+ €','+ €'].map((s,i)=>{const c=cartellino(s,i%2?'#7c1f24':ROSSO,1.7,.5);q.add(c);return c});
- q.userData.anima=t=>{const t0=TL.scenes[1],a=t-w(1,'fate'),e=t-w(1,'errore'),z=p.userData;
+ q.userData.anima=t=>{const t0=TL.scenes[1],a=t-w(1,'fate'),e=t-w(1,'errore'),co=t-w(1,'quanto')+.1,z=p.userData;
   z.corpo.position.y=.05*Math.sin(t*7)+.25*colpo(a,5)*(a>0)-(e>0?.18*molla(e,5,9):0);z.corpo.rotation.z=.04*Math.sin(t*5);
   const s=molla(a+.18,7,12);z.bs.rotation.z=.3+s*.95;z.bs.userData.go.rotation.z=.2+s*1.5+(a>0?Math.sin(a*16)*.12*Math.exp(-a*2):0);z.bs.userData.m.rotation.z=-s*2.7;
   z.bd.rotation.z=-.25;z.bd.userData.go.rotation.z=.5;
@@ -58,7 +45,7 @@ function si(){const q=new T.Group(),p=padrona();q.add(parete('#e9a13b','#f0b355'
   if(e>0)bocca(p,3);else parla(p,t,1);batti(p,t,.55);
   const b=molla(t-t0-.02,8,13);at(f,-.1,2.75,1.1,.02+Math.sin(t*4)*.015+(e>0?.05*colpo(e,3)*Math.sin(e*40):0));f.scale.setScalar(Math.max(.01,b));
   x.visible=e>0;const k=e>0?1+2.2*Math.exp(-e*16):1;x.scale.setScalar(k*.86);at(x,-.1,2.85,1.35,colpo(e,6)*.15);
-  tg.forEach((c,i)=>{const d=e-.16-i*.13;c.visible=d>0;const X0=[1.45,-1.85,-1.65][i],Y0=[1.6,-.15,1.8][i];at(c,X0,Y0+(1-molla(d,8,12))*4,1.5+i*.05,(rnd(i+3)-.5)*.5+Math.sin(d*12)*.2*Math.exp(-d*3))});
+  tg.forEach((c,i)=>{const d=co-i*.16;c.visible=d>0;const X0=[1.45,-1.85,-1.65][i],Y0=[1.6,-.15,1.8][i];at(c,X0,Y0+(1-molla(d,8,12))*4,1.5+i*.05,(rnd(i+3)-.5)*.5+Math.sin(d*12)*.2*Math.exp(-d*3))});
   K.pos(0,.25+.15*ease((t-t0)/1),15.6-1.5*ease((t-t0)/2)+(e>0?.5*molla(e):0),colpo(e,7)*(e>0)*.22)};
  return q}
 // scena 2: la torre. Ogni blocco vale 10.000 euro: l'altezza e' in scala
@@ -90,10 +77,10 @@ function telefono(){const q=new T.Group();q.add(parete('#f0e2c6','#e7d3ae',false
  const ic=[c=>{c.fillStyle='#c65a34';c.fillRect(-.2,-.34,.4,.68);c.fillStyle='#f5b81c';c.beginPath();c.arc(.1,0,.045,0,7);c.fill()},c=>{c.fillStyle='#f5b81c';c.beginPath();c.arc(0,0,.35,0,7);c.fill();testo(c,'€',0,.03,.46)},c=>{c.fillStyle='#fff';c.fillRect(-.32,-.28,.64,.62);c.fillStyle=ROSSO;c.fillRect(-.32,-.34,.64,.2);c.fillStyle=INK;for(let i=0;i<6;i++)c.fillRect(-.23+(i%3)*.18,-.04+(i>2)*.18,.1,.1)}];
  const B=[['CHE COSA?',.31],['QUANTO?',.4],['GIORNI?',.4]].map(([s,h],i)=>{const b=foglio(3.7,1.25,c=>{c.fillStyle=['#fffaf0','#fdeec2','#ffe0d3'][i];c.beginPath();c.moveTo(-1.78,-.54);c.lineTo(1.76,-.57);c.lineTo(1.74,.4);c.lineTo(1.84,.6);c.lineTo(1.4,.54);c.lineTo(-1.76,.56);c.fill();c.save();c.translate(-1.35,0);ic[i](c);c.restore();testo(c,s,.36,.03,h)},250);q.add(b);return b});
  const arr=foglio(3,.95,c=>{c.fillStyle='#fff8e7';c.beginPath();c.moveTo(-1.45,.45);c.lineTo(-1.3,.2);c.lineTo(-1.28,-.4);c.lineTo(1.43,-.42);c.lineTo(1.45,.38);c.fill();testo(c,'Già che ci siamo…',.07,.02,.31,INK,'Mano')});q.add(arr);const manda=g(at(ovale(.46,.46,'#f5b81c',.1,6),0,0,0),at(poli([[-.2,-.2],[.27,0],[-.2,.2],[-.1,0]],'#231b18',.04),0,0,.12));q.add(manda);
- q.userData.anima=t=>{const t0=TL.scenes[3],a=[w(3,'cosa')-.12,w(3,'quanto')-.02,w(3,'quanti')-.02],e=molla(t-t0+.05,5,9);
+ q.userData.anima=t=>{const t0=TL.scenes[3],a=[w(3,'cosa')-.12,w(3,'quanto')-.02,w(3,'quanti')-.02],ev=t-w(3,'tocchino'),e=molla(t-t0+.05,5,9);
   const spinta=a.reduce((s,x)=>s+colpo(t-x,7)*(t>x),0);at(tel,-.12,.35-(1-e)*7,.1,-.05+.03*Math.sin(t*3)+spinta*.02);
   B.forEach((b,i)=>{const d=t-a[i];b.visible=d>0;const k=molla(d,8,13);at(b,-.1+(1-k)*(i%2?4:-4),1.3-i*1.12+Math.sin(t*4+i)*.02,.75+.12*i,(rnd(i+2)-.5)*.1+(1-k)*.5);b.scale.setScalar(.9+.14*colpo(d,8)*(d>0))});
-  const ka=molla(t-t0-.1,8,13);at(arr,-.42-(1-ka)*3,2.32,.7,.02);arr.visible=t-t0>.1;const q0=t-w(3,'questo');manda.visible=q0>-.05;const f=t-fine(3)+.12,pr=f>0?.3*colpo(f,8):0;at(manda,1.25,-2.2,.75,Math.sin(t*5)*.08);manda.scale.setScalar(Math.max(.01,molla(q0+.05,7,12)*(1-pr)));
+  const ka=molla(t-t0-.1,8,13);at(arr,-.42-(1-ka)*3,2.32,.7,.02);arr.visible=t-t0>.1;arr.rotation.z+=colpo(ev,4)*(ev>0)*.12*Math.sin(ev*30);const q0=t-w(3,'questo');manda.visible=q0>-.05;const f=t-fine(3)+.12,pr=f>0?.3*colpo(f,8):0;at(manda,1.25,-2.2,.75,Math.sin(t*5)*.08);manda.scale.setScalar(Math.max(.01,molla(q0+.05,7,12)*(1-pr)));
   K.pos(-.05,.25-.55*ease((t-a[1])/1.2)*(t>a[1]),16.4-1.9*ease((t-t0)/2.4),spinta*.1)};
  return q}
 // scena 4: niente risposta scritta, niente lavoro
@@ -104,36 +91,16 @@ function fermo(){const q=new T.Group(),o=operaio();q.add(parete('#8f2f2a','#9d3a
  const st=g(at(poli([...Array(8)].map((_,i)=>[Math.cos(i/8*6.283+.39)*1.25,Math.sin(i/8*6.283+.39)*1.25]),'#fff8e7',.1),0,0,0),at(poli([...Array(8)].map((_,i)=>[Math.cos(i/8*6.283+.39)*1.12,Math.sin(i/8*6.283+.39)*1.12]),ROSSO,.05),0,0,.12),at(foglio(2.3,.9,c=>testo(c,'STOP',0,.03,.47,'#fff8e7')),0,0,.22));q.add(st);
  const fu=fumetto(3.5,1.7,c=>{testo(c,'Porta: 480 €',0,-.36,.4,INK,'Mano');testo(c,'2 giorni in più',0,.12,.4,INK,'Mano');testo(c,'(esempio)',0,.52,.22,'#7b6d62','Mano')},1),ok=g(at(ovale(.55,.55,'#2f8f5b',.1,3),0,0,0),at(poli([[-.3,.02],[-.18,.14],[-.06,.0],[.22,.3],[.33,.19],[-.06,-.22]],'#fff8e7',.05),0,0,.12));q.add(fu,ok);
  const pen=[0,1,2].map(i=>{const m=ovale(.13,.13,'#fff8e7',.06,i);q.add(m);return m});
- q.userData.anima=t=>{const t0=TL.scenes[4],b=t-w(4,'niente',1),e=fine(4),z=o.userData,d=t-t0,ri=t-e-.18,via=ri-.55;
+ q.userData.anima=t=>{const t0=TL.scenes[4],b=t-w(4,'lavoro'),z=o.userData,d=t-t0,ri=t-w(4,'arriva'),via=t-w(4,'confermo')-.35;
   // mazza alzata, trema, aspetta
   const colpisce=via>0?molla(via,7,10):0;z.bs.rotation.z=2.35+Math.sin(t*22)*.025*(b<0)+.1*Math.sin(t*3)-colpisce*.9;z.bs.userData.go.rotation.z=.35;maz.rotation.z=2.9-.5*colpisce;
   z.bd.rotation.z=-.5-.5*ease(d/.5);z.bd.userData.go.rotation.z=1.5;z.corpo.rotation.z=.05*Math.sin(t*4)-.03;z.corpo.position.y=.05*Math.abs(Math.sin(t*6));
   z.testa.rotation.z=b>0?-.12+.25*Math.sin(b*9)*Math.exp(-b*1.5):.08*Math.sin(t*5);guarda(o,ri>0?.2:b>0?.8:Math.sin(d*4),ri>0?1:b>0?.3:.6);palpebre(o,(t*.4)%1<.05?.1:1);bocca(o,ri>.1?1:b>0?3:0);z.sop.forEach((s,i)=>{s.position.y=.83+(b>0?.1:0);s.rotation.z=(i?-1:1)*.2});
   pen.forEach((m,i)=>{m.visible=b<-.05&&d>.15+i*.13;at(m,-.95+i*.38,2.15+Math.sin(t*9-i*.9)*.1,.9)});
   const k1=ease(b/.13),k2=ease((b-.1)/.13),v=ease(via/.3)*(via>0);na.visible=b>0;nb.visible=b>.1;at(na,-7*(1-k1)-8*v,-.85,1.35,-.17+colpo(b-.13,6)*.06*Math.sin(t*50)*(b>.13));at(nb,7*(1-k2)+8*v,-1.6,1.42,.14);
-  const s=t-w(4,'lavoro');st.visible=s>-.05;at(st,-.2,2.75+6*v,1.5,.06*Math.sin(t*6)-.05);st.scale.setScalar(Math.max(.01,(s<0?.4:1+1.3*Math.exp(-s*15))));
-  fu.visible=ok.visible=ri>0;at(fu,-.15,2.75,1.6,.02);fu.scale.setScalar(Math.max(.01,molla(ri,9,13)));const r2=ri-.3;at(ok,1.45,2.05,1.9,.1);ok.scale.setScalar(Math.max(.01,r2>0?molla(r2,8,13):.01));if(ri>.05)st.visible=false;
-  K.pos(0,.1,15.8-1.3*ease(d/2),colpo(b-.1,8)*(b>.1)*.1+colpo(s,8)*(s>0)*.2)};
+  const s=t-w(4,'parte');st.visible=s>-.05;at(st,-.2,2.75+6*v,1.5,.06*Math.sin(t*6)-.05);st.scale.setScalar(Math.max(.01,(s<0?.4:1+1.3*Math.exp(-s*15))));
+  fu.visible=ok.visible=ri>0;at(fu,-.15,2.75,1.6,.02);fu.scale.setScalar(Math.max(.01,molla(ri,9,13)));const r2=t-w(4,'confermo');at(ok,1.45,2.05,1.9,.1);ok.scale.setScalar(Math.max(.01,r2>0?molla(r2,8,13):.01));if(ri>.05)st.visible=false;
+  K.pos(0,.1,15.8-1.3*ease(d/2),colpo(b-.1,8)*(b>.1)*.1+colpo(s,8)*(s>0)*.2+colpo(r2,8)*(r2>0)*.12)};
  return q}
-window.init=async()=>{await Promise.all(['80px Titolo','80px Mano'].map(f=>document.fonts.load(f,'ÀÌ€')));TL=await(await fetch('timeline.json')).json();
- tela=document.createElement('canvas');R=new T.WebGLRenderer({canvas:tela,antialias:true,preserveDrawingBuffer:true});R.setSize(1080,1920,false);R.shadowMap.enabled=true;R.shadowMap.type=T.PCFShadowMap;R.toneMapping=T.NoToneMapping;
- S=new T.Scene();S.background=new T.Color('#1a1512');const cam=new T.PerspectiveCamera(30,1080/1920,.1,80);
- sole=new T.DirectionalLight('#fff0d8',2.75);sole.castShadow=true;sole.shadow.mapSize.set(2048,2048);Object.assign(sole.shadow.camera,{left:-7,right:7,top:9,bottom:-8,near:1,far:40});sole.shadow.radius=5;sole.shadow.bias=-.0006;sole.shadow.normalBias=.02;S.add(sole,sole.target,new T.HemisphereLight('#fdf3e6','#8a7460',1.35));
- K={cam,f:0,pos(x,y,z,tr=0){const n=K.f;x+=(rnd(n+.3)-.5)*(.012+tr);y+=(rnd(n+.7)-.5)*(.012+tr);cam.position.set(x*1.6,y+.25,z+2.2);cam.lookAt(x,y+.15,0);cam.rotation.z+=(rnd(n+.5)-.5)*tr*.12;sole.position.set(x-4.5,y+8,11);sole.target.position.set(x,y,0)}};
- const st=stanza();M=[st,si(),torre(),telefono(),fermo(),st];M.forEach(m=>{S.add(m);m.visible=false});
- // passaggio di scena: un foglio strappato attraversa l'obiettivo
- velo=COL.map((c,k)=>{const p=[];for(let i=0;i<=16;i++)p.push([-2.1+(rnd(i+k*20)-.5)*.16,-2.6+i*.325]);for(let i=16;i>=0;i--)p.push([2.1+(rnd(i+50+k*20)-.5)*.16,-2.6+i*.325]);const m=poli(p,c,.02);m.castShadow=false;cam.add(m);return m});S.add(cam);
- return Math.round(TL.end*30)};
-const COL=['#f5b81c','#d4362a','#fff3d6','#2a817a','#e8862e'];
-window.renderFrame=n=>{n=Math.floor(n/2)*2;const t=n/30;K.f=n; // a due fotogrammi, come la stop-motion
- let s=0;TL.scenes.forEach((a,i)=>{if(t>=a)s=i});M.forEach(m=>m.visible=false);M[s].visible=true;M[s].userData.anima(t,s);
- velo.forEach((m,k)=>{const d=t-TL.scenes[k+1];m.visible=Math.abs(d)<.16;const a=k%2?1:-1;m.position.set(a*(d/.16)*3.9,0,-5);m.rotation.z=a*.1+d*.4});
- R.render(S,K.cam);X.drawImage(tela,0,0);sotto(t,s);vela(n)};
-// sottotitoli: striscia di carta, la parola che si sente prende l'evidenziatore
-function sotto(t,s){const W=TL.words.filter(o=>o.s==s);let f=-1;W.forEach(o=>{if(t>=o.a-.06)f=Math.max(f,o.f)});if(f<0||t>fine(s)+.45)return;if(s==0&&f==0&&t<0)return;
- const L=W.filter(o=>o.f==f),h=70;X.font=`${h}px Titolo`;X.textBaseline='middle';X.textAlign='left';const sp=20,wd=L.map(o=>X.measureText(o.w).width),tot=wd.reduce((a,b)=>a+b+sp,-sp),k=Math.min(1,840/tot),d=t-L[0].a+.06,pop=.8+.2*molla(d+.05,11,16);
- X.save();X.translate(510,1330);X.rotate((rnd(s*7+f)-.5)*.035);X.scale(k*pop,k*pop);const a=tot/2+34;X.shadowColor='rgba(20,10,5,.5)';X.shadowBlur=14;X.shadowOffsetX=7;X.shadowOffsetY=12;X.fillStyle='#fff8e7';X.beginPath();X.moveTo(-a,-62);for(let i=1;i<=12;i++)X.lineTo(-a+2*a*i/12,-62+(rnd(i+f*3+s)-.5)*7);X.lineTo(a+5,58);for(let i=11;i>=0;i--)X.lineTo(-a+2*a*i/12,60+(rnd(i+f*5+s)-.5)*7);X.closePath();X.fill();X.shadowColor='transparent';
- let x=-tot/2;L.forEach((o,i)=>{const on=t>=o.a-.04;if(o.hot&&on){const e=ease((t-o.a+.04)/.16);X.fillStyle='#ffc928';X.beginPath();X.moveTo(x-10,-42);X.lineTo(x-10+(wd[i]+20)*e,-46);X.lineTo(x-14+(wd[i]+22)*e,44);X.lineTo(x-8,40);X.fill()}X.fillStyle=on?INK:'rgba(35,27,24,.32)';X.fillText(o.w,x,3);x+=wd[i]+sp});X.restore();
- if(s==2&&t>w(2,'centomila')-.1)nota(t<w(2,'altri')?'racconto dal forum Lavorincasa, 2012':'nei 46.000: 14.000 già previsti · e un ampliamento chiesto da chi scrive')}
-function nota(s){const L=s.split(' · ');X.save();X.font='35px Mano';X.textAlign='center';X.textBaseline='middle';const a=Math.max(...L.map(l=>X.measureText(l).width))/2+20;X.translate(510,1455);X.rotate(-.006);X.fillStyle='rgba(35,27,24,.92)';X.fillRect(-a,-46,2*a,L.length>1?92:50);X.fillStyle='#fff3d6';L.forEach((l,i)=>X.fillText(l,0,-17+i*41));X.restore()}
-function vela(n){const g=X.createRadialGradient(540,900,620,540,960,1250);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(20,8,0,.42)');X.fillStyle=g;X.fillRect(0,0,1080,1920);X.fillStyle=`rgba(255,240,210,${.012*rnd(n)})`;X.fillRect(0,0,1080,1920)}
+scena({mondi(){const s=stanza();return[s,si(),torre(),telefono(),fermo(),s]},
+ nota:(t,s)=>s==2&&t>w(2,'centomila')-.1?(t<w(2,'altri')?'racconto dal forum Lavorincasa, 2012':'nei 46.000: 14.000 già previsti · e un ampliamento chiesto da chi scrive'):''});

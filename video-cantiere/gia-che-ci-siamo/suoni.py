@@ -1,0 +1,20 @@
+import sys;sys.path.insert(0,'..')
+from suono import *
+def effetti(E,w,fine,SC,END):
+    E(crepa(),w(0,'spostiamo')+.12,.5);E(tonfo(60,.5),w(0,'spostiamo')+.12,.7);E(carta(.15),w(0,'porta'),.5);E(din(84),w(0,'porta')+.12,.16)
+    E(plop(),SC[1]+.05,.5);E(plop(560),w(1,'fate'),.25);e=w(1,'errore');E(tonfo(70,.5),e+.03,1.3);E(schiaffo(),e+.03,1)
+    q=w(1,'quanto')-.1
+    for i in range(3):E(schiaffo(),q+i*.16,.6);E(din(88+i*2),q+i*.16,.1)
+    c=w(2,'centomila');E(carta(.18),SC[2]+.14,.5)
+    for i in range(10):E(legno(330+i*38,.12),c+.06+i*.045,.5)
+    E(plop(),c+.15,.4);a=w(2,'altri')
+    for i in range(5):E(tonfo(120-i*12,.3),a+.17+i*.085,.85);E(legno(500-i*40,.1),a+.17+i*.085,.4)
+    E(tonfo(55,.6),w(2,'quarantaseimila')+.05,.9)
+    E(carta(.3),SC[3]+.05,.5);E(plop(700),SC[3]+.14,.5)
+    for i,k in enumerate(('cosa','quanto','quanti')):E(plop(420+i*110),w(3,k)-(.1 if i==0 else 0),.8);E(schiaffo(),w(3,k),.3)
+    E(din(91),fine(3)-.1,.14);E(carta(.2,2500,11000),fine(3)-.1,.5)
+    for i in range(3):E(plop(330),SC[4]+.17+i*.13,.25)
+    E(tonfo(80,.35),w(3,'tocchino'),.6);n=w(4,'lavoro');E(carta(.16),n,.7);E(schiaffo(),n+.12,.8);E(carta(.16),n+.1,.7);E(schiaffo(),n+.23,.8);E(tonfo(75,.45),w(4,'parte'),1.2)
+    E(plop(620),w(4,'arriva'),.6);f=w(4,'confermo');E(din(84),f,.2);E(din(91),f+.1,.2);E(carta(.3),f+.35,.7);E(tonfo(80,.35),f+.52,.8)
+    E(tonfo(110,.25),SC[5]+.16,.6);E(carta(.2),END-.5,.5)
+monta([.38,.35,.4,.35,.4,0],effetti,lambda w,fine,SC:[(w(1,'errore'),SC[2]),(w(4,'lavoro'),w(4,'arriva'))])
