@@ -222,3 +222,7 @@ Tu sapevi cosa c'è dentro?
 Commento da fissare: Hai iniziato "solo per provare"? Sì o no 👇
 
 Da scrivere come prima risposta sotto il commento fissato: Vuoi smettere? 800 554 088, anonimo e gratis, lun-ven 10-16
+
+## Copertine (`profilo/copertine/`)
+
+Una per video, con il titolo nella fascia che si vede anche nella griglia del profilo. Si rifanno con `node copertine.js 1`.
