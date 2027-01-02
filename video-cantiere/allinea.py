@@ -12,7 +12,7 @@ def prova(f,salva=False):
     print('\n'+f,round(len(a)/sr,1),'s:',''.join(w.word for w in L))
     ch='';tt=[]
     for w in L:
-        k={'100':'cento','100000':'centomila','46000':'quarantaseimila','46':'quarantasei'}.get(n1(w.word),n1(w.word))
+        k={'100':'cento','100000':'centomila','46000':'quarantaseimila','46':'quarantasei','5000':'cinquemila','10':'dieci'}.get(n1(w.word),n1(w.word))
         for j,q in enumerate(k):ch+=q;tt.append((w.start+(w.end-w.start)*j/len(k),w.start+(w.end-w.start)*(j+1)/len(k)))
     P=[];mine='';own=[]
     for s,l in enumerate(SCENE):

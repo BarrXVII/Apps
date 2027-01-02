@@ -57,7 +57,7 @@ def monta(DOPO,effetti,muti=lambda w,fine,SC:[],bpm=118,AC=AC,ME=ME):
     sala=np.zeros(N)   # un filo di stanza, per togliere il secco
     for d,g in((.011,.22),(.019,.16),(.031,.1),(.047,.07)):add(sala,bp(voce+.6*fx*.2,200,5000),d,g)
     mus/=np.abs(mus).max();mix=voce+sala*.6+mus*.2*duck+fx*.17*(.55+.45*duck);mix=np.tanh(mix*3)/3
-    mix*=.8/np.abs(mix).max();sf.write('audio.wav',mix.astype('f'),SR,subtype='PCM_16')
+    mix*=.62/np.abs(mix).max();sf.write('audio.wav',mix.astype('f'),SR,subtype='PCM_16')
     lv=[float(np.abs(voce[int(i/30*SR):int(i/30*SR)+1600]).mean()) for i in range(int(END*30))];mx=np.percentile(lv,97)
     json.dump(dict(end=END,scenes=SC,words=W,talk=[round(min(1,x/mx),2) for x in lv]),open('timeline.json','w'),ensure_ascii=False)
     print('durata',round(END,2),SC)
