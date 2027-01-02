@@ -52,13 +52,20 @@ Bassa usa solo il colore, Media rilievo da vicino, Alta tutto. I danni dei pezzi
 
 - `src/guida.ts`: le cinque pagine del manualetto (mostrato una volta prima della prima partita, poi da «Come si gioca»), il progresso degli obiettivi e i consigli che arrivano una volta sola quando servono. Le foto sono in `public/guida/`.
 - `src/taglio.ts`: il taglio dell'ascia. L'albero colpito esce dalla folla, lo shader toglie il cuneo e una mesh mostra il legno vivo; a ogni colpo il cuneo si allarga, poi resta il ceppo.
-- HUD: vita, fiato, fame, sete e caldo a sinistra; bussola, ora e obiettivo in alto. Il titolo grande prende per un attimo il posto dell'obiettivo, così non si sovrappongono.
+- HUD: vita, fiato, fame, sete e caldo a sinistra; bussola, ora e obiettivo in alto. Il titolo grande prende per un attimo il posto dell'obiettivo, così non si sovrappongono. Finché c'è il titolo gli avvisi aspettano in fila; poi se ne vedono due al massimo, o uno se sono lunghi e arriverebbero al mirino, ognuno per almeno due secondi e mezzo. Lo controlla `scripts/prova-hud.cjs` nel browser.
 
 ## Regole che non si vedono ma contano
 
 - Posto occupato: `Gioco.gia` dice se lì c'è un masso o un oggetto dell'isola, `Gioco.sgombra` raccoglie le piante piccole sotto fondamenta e mobili, `Cantiere.libero` tiene lontani i massi e gli alberi che ricrescono all'alba.
 - Muri: `Gioco.murato` ferma i colpi in mischia, le frecce si fermano al primo muro o tronco. Le finestre lasciano passare.
 - Niente si perde: la sacca resta sul pavimento dove si è caduti e tiene ciò che non entra nello zaino; le cose a terra si salvano (`terra`, al massimo 80).
+- Zaini persi: `G.sacche` è un elenco (`src/perso.ts`). Una seconda caduta ne aggiunge uno; se si cade entro cinque metri da un altro le cose si uniscono. Stanno tutti sulla mappa, il più vicino anche sulla bussola.
+- Smontare (`src/smonta.ts`): pezzi e mobili, con la mazza in mano o dal libretto, sempre con una conferma che vale tre secondi. Torna metà di quello che il pezzo è fatto adesso, meno se è rovinato (`resaPezzo`, `resaArredo` in `src/dati.ts`). Chi aggiunge un mobile che tiene qualcosa lo deve mettere in `contenuto`, così non si perde se si smonta o se lo rompono.
+- Muri e mani: una cosa si usa solo se fra gli occhi e lei non c'è un muro o una porta chiusa (`davanti` in `src/gioco.ts`).
+- Ricaricare la pagina: l'assalto riparte con gli stessi nemici, almeno a 34 metri e con sette secondi di respiro; chi era caduto si risveglia e lo zaino resta a terra. Un salvataggio con campi rovinati si apre lo stesso.
+- Assalti (`src/dati.ts`): quanti (`assalto`), quanto picchiano (`ferocia`), quanto rompono (`furia`, `SFONDA`), quanti insieme (`addosso`) e dopo quante ore si stancano (`ritirata`). Ognuno cresce piano con le notti; `DUREZZA` separa Facile, Normale e Difficile.
+- Avvio: prima del titolo arrivano solo `cose.glb` e `roba.glb`, dietro al titolo le creature e poi i materiali. Chi tocca Gioca prima aspetta davanti alla barra (`attendi` in `src/main.ts`): in partita non manca mai nessuno. Dopo aver rifatto i modelli lanciare `node scripts/sfoglia.mjs`, che toglie le immagini rimaste dentro senza servire a niente.
+- Terra sotto gli alberi: è una sfumatura nello shader del terreno (`uCol` in `src/scena.ts`, `src/materia.ts`), non un colore per faccia, altrimenti tornano gli spigoli.
 - Chiudere una partita passa da `Scena.via()`: libera ombre, scheletri e trame. Chi aggiunge una risorsa nuova alla scena la liberi lì.
 
 ## Meccanico e mondo che reagisce
