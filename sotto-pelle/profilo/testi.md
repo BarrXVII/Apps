@@ -226,3 +226,12 @@ Da scrivere come prima risposta sotto il commento fissato: Vuoi smettere? 800 55
 ## Copertine (`profilo/copertine/`)
 
 Una per video, con il titolo nella fascia che si vede anche nella griglia del profilo. Si rifanno con `node copertine.js 1`.
+
+## Dita, versione corta (`dita_corto/il-crac-delle-dita-corto.mp4`)
+
+Il crac delle dita non sono le ossa 🫧
+Tagga chi lo fa sempre accanto a te
+
+#scrocchiare #dita #curiosità #corpoumano #sottocute
+
+Commento da fissare: Lo hai fatto mentre guardavi il video? Sii sincero 👇

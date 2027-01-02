@@ -54,3 +54,4 @@ const gatto=scenetta(T,({m,s})=>{const ga=m('gatto'),on=s(900),fu=s(900),pa=s(15
 
 const R=[[0,4,lui,0],[4,6,osso],[6,8,fondo],[8,10,ventosa],[10,12,bolla],[12,14,attesa],[14,17,coppa],[17,19,trappola],[19,21,gatto],[21,25,lui,1]];
 export const quadro=regia(R,BAR,BATTUTE);
+export {lui,ventosa,bolla,coppa,gatto};

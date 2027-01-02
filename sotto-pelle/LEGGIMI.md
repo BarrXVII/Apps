@@ -99,6 +99,10 @@ Dati usati: 55 g di zuccheri in 500 ml (scheda Monster, zollette da 5 g) e circa
 - `brufoli/`: 174 bpm, Rubik Wet Paint e Sniglet, in alto la fila di brufoli.
 - `svapo/`: 172 bpm, Bagel Fat One e Syncopate, in alto i frutti che perdono colore.
 
+## Versioni corte (`dita_corto/`)
+
+17,7 secondi, 176 bpm: il primo fotogramma e' nitido con la frase gia' intera, quattro scene, l'ultima battuta torna al volto d'apertura. Riusa le scene di `dita/`; `modelli` e' un collegamento a `dita/modelli`, da rigenerare con `dita/modelli_dita.py`.
+
 ## Regole valide per tutta la serie
 
 - Scritte senza riquadri: parole libere che entrano ed escono, con `testi.js` (`parole`).
