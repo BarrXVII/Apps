@@ -60,7 +60,7 @@ export const edificio = (i: number) => { const p = POSTO[i], d = (interna(i) ? V
 /** posti delle pedine: sulla figura, così il nome resta scoperto. Più pedine, più piccole */
 type Fila = { s: number; p: Punto[] };
 const LARGHI: Fila[] = [{ s: 1.2, p: [[-0.3, -0.26]] }, { s: 1.1, p: [[-0.52, -0.3], [0.52, -0.3]] }, { s: 0.92, p: [[-0.74, -0.24], [0, -0.32], [0.74, -0.24]] }, { s: 0.7, p: [[-0.78, -0.2], [-0.26, -0.3], [0.26, -0.3], [0.78, -0.2]] }], ALTI: Fila[] = [{ s: 1.4, p: [[0, -0.35]] }, { s: 0.84, p: [[-0.31, -0.4], [0.31, -0.4]] }, { s: 0.9, p: [[-0.33, -0.05], [0.33, -0.05], [0, -0.68]] }, { s: 0.84, p: [[-0.31, -0.7], [0.31, -0.7], [-0.31, -0.02], [0.31, -0.02]] }];
-export const posti = (i: number, n: number): Fila => { const q = (largo(i) ? LARGHI : ALTI)[Math.max(1, Math.min(4, n)) - 1]; return interna(i) ? { s: q.s * 0.88, p: q.p.map(([x, z]) => [x * 0.88, z] as Punto) } : q; };
+export const posti = (i: number, n: number): Fila => { const q = (largo(i) ? LARGHI : ALTI)[Math.max(1, Math.min(4, n)) - 1]; return interna(i) ? { s: q.s * 0.88, p: q.p.map(([x, z]) => [x * 0.88, z] as Punto) } : i > 0 && i < 5 ? { s: q.s, p: q.p.map(([x, z]) => [x, z - (n < 3 ? 0.14 : 0)] as Punto) } : q; };
 export const INGOMBRO = { pedina: 0.36, edificio: 0.7 };
 /** il centro libero: scritta, gregge, mazzo e conca */
 export const SCRITTA = { x0: -3.3, x1: 3.3, z0: -6.7, z1: -0.6 }, MAZZO = { x: -2.35, z: 2.75 }, CONCA = { x: 2.35, z: 2.75 }, PASCOLO = { x: 2.9, z0: 0.35, z1: 1.55 };
