@@ -45,7 +45,9 @@ let media = 30; const ferri = {
   ritmo: () => media,
 };
 /** Mondo nuovo: la prima volta è già pronto dietro al titolo. */
-function mondo() { if (g && !usato) return g; if (g) { g.rete?.stacca(); g.via(); g.s.sc.traverse((o) => (o as T.Mesh).geometry?.dispose()); } g = new Gioco(new Scena(tocco), oc, au, com, ui, tocco); usato = false; ui.g = g; g.mec.ferri = ferri; for (const k of ['male', 'freddo', 'nero', 'grigio', 'urto']) oc.m.uniforms[k].value = 0; misura(); return g; }
+/** Una partita chiusa può avere ancora qualcosa in sospeso: non deve più scrivere sullo schermo. */
+const MUTO = new Proxy({ ondeggio: 0 } as unknown as Gioco['ui'], { get: (_, k) => (k === 'ondeggio' ? 0 : () => {}) });
+function mondo() { if (g && !usato) return g; if (g) { g.rete?.stacca(); g.via(); g.s.via(); g.ui = MUTO; } g = new Gioco(new Scena(tocco), oc, au, com, ui, tocco); usato = false; ui.g = g; g.mec.ferri = ferri; for (const k of ['male', 'freddo', 'nero', 'grigio', 'urto']) oc.m.uniforms[k].value = 0; misura(); return g; }
 const schermoIntero = () => { if (!tocco) return; const d = document.documentElement; d.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (s: string) => Promise<void> }).lock?.('landscape').catch(() => {})).catch(() => {}); };
 const via = () => { vivo = true; com.lascia(); com.attivo = true; ui.gioca(true); com.blocca(); au.ferma(false); };
 const apri = (q: Parameters<typeof ui.mostra>[0]) => { vivo = false; com.attivo = false; com.lascia(); ui.apriGesti(false); ui.mostra(q); document.exitPointerLock?.(); if (q === 'pausa') au.ferma(true); };

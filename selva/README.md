@@ -54,6 +54,13 @@ Bassa usa solo il colore, Media rilievo da vicino, Alta tutto. I danni dei pezzi
 - `src/taglio.ts`: il taglio dell'ascia. L'albero colpito esce dalla folla, lo shader toglie il cuneo e una mesh mostra il legno vivo; a ogni colpo il cuneo si allarga, poi resta il ceppo.
 - HUD: vita, fiato, fame, sete e caldo a sinistra; bussola, ora e obiettivo in alto. Il titolo grande prende per un attimo il posto dell'obiettivo, così non si sovrappongono.
 
+## Regole che non si vedono ma contano
+
+- Posto occupato: `Gioco.gia` dice se lì c'è un masso o un oggetto dell'isola, `Gioco.sgombra` raccoglie le piante piccole sotto fondamenta e mobili, `Cantiere.libero` tiene lontani i massi e gli alberi che ricrescono all'alba.
+- Muri: `Gioco.murato` ferma i colpi in mischia, le frecce si fermano al primo muro o tronco. Le finestre lasciano passare.
+- Niente si perde: la sacca resta sul pavimento dove si è caduti e tiene ciò che non entra nello zaino; le cose a terra si salvano (`terra`, al massimo 80).
+- Chiudere una partita passa da `Scena.via()`: libera ombre, scheletri e trame. Chi aggiunge una risorsa nuova alla scena la liberi lì.
+
 ## Meccanico e mondo che reagisce
 
 - `src/meccanico.ts`: Impostazioni → «Qualcosa non va?». Ogni problema (`GUASTI`) è una lista di prove che controllano e riparano lo stato della partita; chi è ospite chiede a chi ospita. Gira tutto nel gioco, senza servizi esterni; il rapporto da copiare non contiene nomi.
