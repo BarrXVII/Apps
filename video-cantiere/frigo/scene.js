@@ -16,6 +16,7 @@ const letto=()=>{const q=g(at(tondo(2.3,1.7,.3,'#8a5a36',.16),0,.35,-.3),at(ret(
 const scatola=(col,k)=>{const q=g(at(tondo(1.45,1.6,.12,col,.4),0,0,-.2),at(ret(1.35,.3,'#3b4350',.05,.01,k),0,.58,.24));[-.45,-.2].forEach(x=>q.add(at(ovale(.08,.08,'#f5b81c',.06,x),x,.58,.3)));return q};
 const forno=()=>{const q=scatola('#6c7480',3),f=at(faccia(.85),0,-.05,.34);q.add(at(tondo(1.15,.9,.1,'#e8862e',.05),0,-.15,.24),f);q.userData.f=f;return q};
 const lavatrice=()=>{const q=scatola('#e9ecea',5),f=at(faccia(.8),0,-.06,.38);q.add(at(ovale(.56,.56,'#8aa1ad',.07,4),0,-.15,.24),at(ovale(.45,.45,'#7fc4d8',.05,5),0,-.15,.32),f);q.userData.f=f;return q};
+const casco=()=>{const q=new T.Group(),el=new T.Shape();el.moveTo(-.64,0);el.bezierCurveTo(-.64,.78,.64,.78,.64,0);q.add(at(sagoma(el,'#f5b81c',.2),0,0,0),at(tondo(1.5,.16,.07,'#e5a50f',.3),.04,.01,.06),at(tondo(.2,.62,.08,'#ffd04a',.05),0,.27,.2));return q};
 // scena 0 e 5: la cucina
 function cucina(){const q=new T.Group(),p=padrona(),f=frigo();q.add(parete('#e7b04a','#dca03a',false),pavimento('#6d4a73','#5f3f66'));
  for(let i=0;i<8;i++)for(let j=0;j<5;j++)q.add(at(ret(.86,.86,(i+j)%2?'#f6d98b':'#efc565',.04,.015,i*j+1),-3.1+i*.9,-1.9+j*.9,-1.07));
@@ -38,13 +39,16 @@ function calendario(){const q=new T.Group();q.add(parete('#5a2f5f','#67386c'));
  const pag=(a,b,c1)=>foglio(3.5,3.3,c=>{const r=rett(c);r(-1.72,-1.62,3.44,3.24,'#fffaf0');r(-1.72,-1.62,3.44,.85,c1);testo(c,a,0,-1.17,.46,'#fffaf0');testo(c,b,0,.42,1.5,INK)},260);
  const p2=pag('GENNAIO','1','#2a817a'),p1=pag('DICEMBRE','31',ROSSO),an=at(lettere('2027',.55,['#f5b81c'],INK),0,0,0);const cal=g(at(ret(3.8,3.7,'#c79a5c',.12,.03,4),0,.05,-.15),p2,p1);[-1.1,1.1].forEach(x=>cal.add(at(tondo(.16,.6,.07,'#d9dee2',.1),x,1.72,.1)));q.add(cal,an);
  const cart=g(at(ret(4.3,2.5,'#1f6f6b',.14,.03,6),0,0,-.1),at(lettere('BONUS',.6,['#fff8e7'],INK),0,.62,.1),at(lettere('MOBILI',.66,['#f5b81c'],INK),0,-.45,.1)),el=at(g(at(ret(3.9,.72,ROSSO,.1,.03,8),0,0,0),at(foglio(3.9,.7,c=>testo(c,'+ elettrodomestici',0,.03,.33,'#fff8e7')),0,0,.13)),0,0,0);q.add(cart,el);
- const occhi=at(ovale(2.35,.62,'#f5b81c',.03,5),0,0,0);occhi.visible=false;q.add(occhi);
+ const occhi=at(ovale(2.35,.62,'#f5b81c',.03,5),0,0,0);occhi.visible=false;q.add(occhi);const ca0=casco(),mD=divano(),mF=frigo();mD.scale.setScalar(.48);mF.scale.setScalar(.36);q.add(ca0,mD,mF);
  q.userData.anima=t=>{const t0=TL.scenes[1],a=t-w(1,'gennaio')+.05,el0=t-w(1,'elettrodomestici')+.1,c=t-w(1,'solo'),m=t-w(1,'mobili',1),e=molla(t-t0+.05,6,10),k=molla(t-t0-.25,7,11);
   const v=cl(a/.55);p1.visible=v<1;p1.position.set(v*5,-v*v*4,.15+v*4);p1.rotation.set(-v*1.6,v*.9,-v*1.1);p2.position.z=.06;
   const zo=ease((a+.35)/.3)*(1-ease((a-.75)/.3));at(cal,-.1,3.1+(1-e)*4-1.1*zo,.2+zo*1.4,Math.sin(t*4)*.03+colpo(a,5)*(a>0)*.1*Math.sin(a*30));cal.scale.setScalar(.5+.34*zo);
   an.visible=a>.2&&a<1.05;at(an,.75,.75,2.2,-.12);an.scale.setScalar(Math.max(.01,molla(a-.2,8,13)*(1-ease((a-.85)/.2))));
   at(cart,-.05,.72+(1-k)*-7,0,Math.sin(t*3.5)*.02+colpo(c,6)*(c>0)*.06*Math.sin(c*36));
   const d=c>0?c:0,ca=Math.max(0,d-.28),ke=molla(el0,7,12);el.visible=el0>0;at(el,-.05+ca*.8+(1-ke)*5,-.92-ca*ca*13,.35+ca*2,d>0?-.42*molla(Math.min(d,.5),7,14)-ca*2.2:Math.sin(t*3.5)*.02+colpo(el0,5)*(el0>0)*.08*Math.sin(el0*30));
+  const h=t-w(1,'ristrutturava')-.1,hv=ease((a+.3)/.3);ca0.visible=h>-.05&&hv<1;ca0.scale.setScalar(.82);at(ca0,-.1,3.98+(h<.1?(1-cl((h+.05)/.15))*3:.25*Math.abs(Math.sin((h-.1)*10))*Math.exp(-(h-.1)*4))+hv*4,.75,-.12+.1*Math.sin(t*7));
+  const salta=(m,d,x,y)=>{m.visible=d>0;const k=cl(d/.35);at(m,x*(1+(1-k)*1.6),y+Math.sin(k*3.14)*1.1+(k==1?Math.abs(Math.sin((d-.35)*9))*.16:0),.25,(1-k)*-x*.5+Math.sin(d*9)*.06)};
+  salta(mD,t-w(1,'mobili')+.15,1.58,2.3);mD.userData.f.userData.umore(1,-.6,.3);salta(mF,el0,-1.6,2.62);const gF=Math.max(0,d-.2);mF.position.x-=gF*1.2;mF.position.y-=gF*gF*13-gF*3;mF.rotation.z+=gF*4;mF.position.z+=gF*3;mF.userData.f.userData.umore(c>0?0:1,.8,.2);
   cart.children[2].scale.setScalar(1+(m>0?.16*colpo(m,4)+.05*Math.sin(m*12)*Math.exp(-m):0));
   K.pos(0,-.1,16.9-1.3*ease((t-t0)/2.5)-.7*ease(c/1),colpo(el0-.05,8)*(el0>.05)*.1+colpo(a,8)*(a>0)*.08+colpo(ca,6)*(ca>0&&ca<.5)*.1)};
  return q}
@@ -71,7 +75,7 @@ function meta(){const q=new T.Group();q.add(parete('#2f6b4f','#387a5a',false));f
  const S=(x0,x1)=>{const W=4.1,H=2.3;return foglio(W,H,c=>{c.beginPath();c.rect(x0*W-W/2,-H/2,(x1-x0)*W,H);c.clip();const r=rett(c);r(-2.02,-1.12,4.04,2.24,'#fffaf0');r(-2.02,-1.12,4.04,.55,x0<.5?'#c8452f':'#c8452f');testo(c,'SPESA PER I MOBILI',0,-.83,.25,'#fffaf0');testo(c,'5.000 €',0,.12,.82,INK);testo(c,'massimo che conta',0,.8,.27,'#7b6d62','Mano')},260)};
  const sx=S(0,.5),dx=S(.5,1),fo=new T.Group(),lama=r=>g(at(poli([[-.1,0],[.1,0],[.05,2.3],[-.12,2.1]],'#cfd6db',.06),0,0,0),at(ovale(.36,.46,ROSSO,.1,r),.0,-.6,0),at(ovale(.2,.28,'#2f6b4f',.03,r+1),0,-.6,.12),at(ret(.2,.5,ROSSO,.1,.02,r),0,-.15,0)),A=lama(2),B=lama(5);fo.add(A,at(B,0,0,.1));q.add(sx,dx,fo);
  const fe=[...Array(10)].map((_,i)=>{const m=g(at(ret(.74,1.02,i%2?'#f5b81c':'#ffd04a',.06,.03,i+2),0,0,0),at(foglio(.74,1,c=>{testo(c,'250 €',0,-.1,.165,INK);testo(c,(i+1)+'° anno',0,.24,.17,INK,'Mano')},420),0,0,.1));q.add(m);return m});
- const num=g(at(ovale(1.15,1.15,'#fff8e7',.1,3),0,0,0),at(ovale(1.02,1.02,'#d4362a',.06,4),0,0,.12),at(foglio(1.6,1.6,c=>testo(c,'1',0,.06,1.25,'#fff8e7')),0,0,.24)),pd=[...Array(3)].map((_,i)=>at(lettere('?',1.1,[['#f5b81c','#fff3d6','#e8862e'][i]],INK),0,0,0));q.add(num,...pd);const tit=at(lettere('METÀ',.8,['#f5b81c'],INK),0,0,0),cas=new T.Group(),el=new T.Shape();el.moveTo(-.64,0);el.bezierCurveTo(-.64,.78,.64,.78,.64,0);cas.add(at(sagoma(el,'#f5b81c',.2),0,0,0),at(tondo(1.5,.16,.07,'#e5a50f',.3),.04,.01,.06),at(tondo(.2,.62,.08,'#ffd04a',.05),0,.27,.2));cas.scale.setScalar(1.75);
+ const num=g(at(ovale(1.15,1.15,'#fff8e7',.1,3),0,0,0),at(ovale(1.02,1.02,'#d4362a',.06,4),0,0,.12),at(foglio(1.6,1.6,c=>testo(c,'1',0,.06,1.25,'#fff8e7')),0,0,.24)),pd=[...Array(3)].map((_,i)=>at(lettere('?',1.1,[['#f5b81c','#fff3d6','#e8862e'][i]],INK),0,0,0));q.add(num,...pd);const tit=at(lettere('METÀ',.8,['#f5b81c'],INK),0,0,0),cas=casco();cas.scale.setScalar(1.75);
  const solo=foglio(4.2,1.5,c=>{rett(c)(-2.05,-.7,4.1,1.4,ROSSO);testo(c,'STAI',0,-.3,.36,'#fff8e7');testo(c,'RISTRUTTURANDO?',0,.26,.29,'#fff8e7')},260);q.add(tit,solo,cas);
  q.userData.anima=t=>{const t0=TL.scenes[3],n=t-w(3,'uno')+.08,s=t-w(3,'ristrutturando')+.05,us=t-w(3,'usa')+.05,m=t-w(3,'metà'),c=t-w(3,'cinquemila'),dd=t-w(3,'dieci'),e=molla(us-.05,6,10),ap=molla(m,6,9)*(m>0),vi=ease(us/.25);
   pd.forEach((p,i)=>{const d=t-t0-i*.16,k=molla(d,7,12)*(1-ease((n+.05)/.15));p.visible=k>.02;at(p,-1.35+i*1.3,1.6+Math.sin(t*6+i)*.15+(i==1?.5:0),.6,Math.sin(t*5+i*2)*.15);p.scale.setScalar(Math.max(.01,k))});
@@ -95,7 +99,7 @@ function sportello(){const q=new T.Group(),f=frigo();q.add(parete('#d98a8f','#cf
   const giù=ease((d+.05)/.16);ser.position.set(.72,1.18+2.1*(1-giù)*1.02,-.62);ser.children.forEach((m,i)=>m.visible=ser.position.y-i*.31<1.45);
   const k=molla(b+.05,7,11),vi=ease((d-.02)/.2);bu.visible=b>-.05&&vi<1;at(bu,.72,.35+(1-k)*-1.6+Math.sin(t*6)*.05,.3-vi*.9,Math.sin(t*5)*.07);bu.scale.setScalar(Math.max(.01,k*(1-vi*.5)));
   ch.visible=n>0;const kk=molla(n,6,10);at(ch,.72,.15+(1-kk)*4,.25,Math.sin(Math.max(0,n)*8)*.22*Math.exp(-Math.max(0,n)*1.5)+.03);ch.scale.setScalar(1+.14*colpo(a,5)*(a>0));
-  const tr=d>0&&z1<0||z2>0;f.position.y=-1.25+(tr?-.05:Math.abs(Math.sin(t*9))*.14);f.rotation.z=tr?.1*molla(d,5,8):Math.sin(t*9)*.04;u.f.userData.umore(tr?-1:b>0?1:0,.8,tr?.9:.5);u.f.userData.occhi.scale.y=(t*.5)%1<.05?.15:1;
+  const tr=d>0&&z1<0||z2>0;f.position.y=-1.25+(tr&&z2<0?-.05:Math.abs(Math.sin(t*9))*(z1>0?.26:.14)*(z2>0?.2:1));f.rotation.z=z2>0?.1+Math.sin(t*26)*.05:tr?.1*molla(d,5,8):Math.sin(t*9)*(z1>0?.1:.04);u.sp.rotation.y=z2>.15?-1.1*molla(z2-.15,5,9)-.25*Math.sin(t*8):0;u.f.userData.umore(tr?-1:b>0?1:0,.8,tr?.9:.5);u.f.userData.occhi.scale.y=(t*.5)%1<.05?.15:1;
   go.forEach((m,i)=>{const g0=n-.1-i*.45;m.visible=g0>0;const y=(g0*1.1)%1;at(m,-1.35+(i?.24:-.1),-.5-y*1.1,1.15)});
   K.pos(.05,.35,15.3-1.2*ease((t-t0)/2)-.6*ease(n/1.2),colpo(d-.1,8)*(d>.1)*.16)};
  return q}

@@ -3,7 +3,7 @@ from suono import *
 def effetti(E,w,fine,SC,END):
     E(carta(.2),.42,.4);E(din(84),.5,.14);a=w(0,'aspetta');E(tonfo(60,.5),a,1.1);E(schiaffo(),a,.8)
     E(carta(.3),SC[1]+.05,.5);E(plop(500),SC[1]+.25,.4);E(schiaffo(),w(1,'elettrodomestici')-.05,.8);E(din(88),w(1,'elettrodomestici')-.03,.14)
-    g=w(1,'gennaio')-.05;E(carta(.5),g,.9);E(plop(700),g+.2,.4);c=w(1,'solo');E(crepa(),c,.5);E(tonfo(75,.4),c+.5,.8)
+    E(tonfo(110,.3),w(1,'ristrutturava')+.2,.8);E(plop(480),w(1,'mobili')-.15,.5);E(tonfo(120,.25),w(1,'mobili')+.2,.5);g=w(1,'gennaio')-.05;E(carta(.5),g,.9);E(plop(700),g+.2,.4);c=w(1,'solo');E(crepa(),c,.5);E(tonfo(75,.4),c+.5,.8)
     for i,k in enumerate(('dentro',)*2):E(din(88+i*3),w(2,k,i),.22);E(schiaffo(),w(2,k,i),.4)
     for i,k in enumerate(('frigo','forno','lavatrice')):E(tonfo(110-i*10,.25),w(2,k)-.02,.7)
     u=w(2,'fuori');E(tonfo(55,.6),u,1.3);E(schiaffo(),u,1);E(carta(.5),u+.05,.9)
