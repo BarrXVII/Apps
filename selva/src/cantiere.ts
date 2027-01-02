@@ -17,7 +17,7 @@ import { clima, fondale, quota, acqua, ALBERI } from './terreno';
 import { adagia } from './pendio';
 import type { Effetti } from './effetti';
 export interface Posato { /** zattera: dove la porta chi rema altrove */ dove?: [number, number, number]; id: number; t: Arredo; x: number; y: number; z: number; g: number; vita: number; tronchi: number; acqua: number; fuoco: number; cose: Partial<Record<Cosa, number>>; m?: T.Group; segno: number; /** cosa c'è in trappola */ preda?: Genere; /** carne sul fuoco, t da 0 a 1 */ spiedi?: { c: Cosa; t: number }[]; /** secondi da quando è scattata */ mossa?: number; /** le trappole che si tira dietro */ lega?: number[] }
-export type Scelta = { k: 'pezzo'; t: Tipo } | { k: 'arredo'; t: Arredo } | { k: 'finitura'; f: number } | { k: 'sposta' } | { k: 'tutto' } | { k: 'copia' } | { k: 'stampo'; n: string } | { k: 'sagoma' };
+export type Scelta = { k: 'pezzo'; t: Tipo } | { k: 'arredo'; t: Arredo } | { k: 'finitura'; f: number } | { k: 'sposta' } | { k: 'smonta' } | { k: 'tutto' } | { k: 'copia' } | { k: 'stampo'; n: string } | { k: 'sagoma' };
 /** La mano è su un pezzo o un oggetto da posare, non su uno strumento. */
 export const daPosare = (s: Scelta): s is { k: 'pezzo'; t: Tipo } | { k: 'arredo'; t: Arredo } => s.k === 'pezzo' || s.k === 'arredo';
 export interface Mira { ok: boolean; perche: string; m: T.Matrix4; base?: Base; p?: Posto; g: number; x: number; y: number; z: number; tenuta: number }

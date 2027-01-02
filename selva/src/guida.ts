@@ -15,7 +15,7 @@ export const figura = (id: string) => FIG[id] ?? id;
 /** A che punto è un compito che si fa a pezzi: fatti, totale, e come dirlo. */
 export function progresso(G: Gioco, o: Compito): [number, number, string] | null {
   if (o.id === 'rami') { const n = Math.min(8, G.n('ramo')); return [n, 8, `${n} su 8`]; } if (o.id === 'fondamenta' && !G.puo({ ramo: 8 })) { const n = G.n('ramo'); return [n, 8, `${n} rami su 8`]; }
-  if (o.id === 'albero') { let n = 0; for (const [id, t] of G.tacche) if (id > 0) n = Math.max(n, t.n); return n ? [n, 7, 'continua sullo stesso albero'] : null; }
+  if (o.id === 'albero') { let n = 0; for (const [id, t] of G.tacche) if (id > 0) n = Math.max(n, t.n); return n ? [Math.min(n, 3), 3, 'continua sullo stesso albero'] : null; }
   if (o.id === 'riparo') { let m = 0, p = 0, t = 0; for (const b of G.can.basi) for (const q of b.pezzi.values()) { if (['muro', 'finestra', 'arco', 'finestrone'].includes(q.t)) m++; else if (q.t === 'porta' || q.t === 'portone') p = 1; else if (eTetto(q.t) || (q.t === 'pavimento' && q.l > 0)) t = 1; } m = Math.min(3, m); return [m + p + t, 5, `muri ${m} su 3, porta ${p ? 'fatta' : 'manca'}, tetto ${t ? 'fatto' : 'manca'}`]; }
   return null;
 }

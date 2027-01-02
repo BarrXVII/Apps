@@ -104,6 +104,12 @@ export const IN_SPALLA = 3;
 /** Cosa diventa la carne sul fuoco e in quanti secondi. */
 export const COTTURA: Partial<Record<Cosa, { in: Cosa; t: number }>> = { coniglio: { in: 'coniglioarrosto', t: 9 }, carne: { in: 'arrosto', t: 14 }, pesce: { in: 'pescearrosto', t: 8 }, patata: { in: 'patatacotta', t: 10 }, uovo: { in: 'frittata', t: 6 }, ghiaccio: { in: 'acqua', t: 8 } };
 /** Cosa si può piantare nell'orto: quanto costa, quanto rende. Il segno è salvato con l'orto. */
+/** Un pezzo smontato rende metà del materiale di cui è fatto adesso, meno se è rovinato: mai più di quanto è costato. Il mezzo tronco che avanza diventa rami. */
+export const resaPezzo = (t: Tipo, g: number, vita: number): Costo => { const c = costoGrado(t, g), k = 0.5 * Math.max(0, Math.min(1, vita / vitaPezzo(t, g))); if (c.tronco === undefined) { const q = Object.keys(c)[0] as Cosa, n = Math.floor(c[q]! * k + 1e-6); return n ? { [q]: n } : {}; } const n = Math.floor(c.tronco * k + 1e-6), r = Math.floor((c.tronco * k - n) * 4 + 1e-6); return { ...(n ? { tronco: n } : {}), ...(r ? { ramo: r } : {}) }; };
+/** Cose uniche o delicate: tornano intere. */
+const INTERE: (keyof Costo)[] = ['batteria', 'valvola', 'antenna', 'cristallo', 'lattina'];
+/** Un mobile smontato rende metà di quello che è costato, meno se è rovinato. */
+export const resaArredo = (t: Arredo, vita: number): Costo => { const c = ARREDI[t].costo, k = 0.5 * Math.max(0, Math.min(1, vita / ARREDI[t].vita)), o: Costo = {}; for (const q of Object.keys(c) as (keyof Costo)[]) { const n = INTERE.includes(q) ? c[q]! : Math.floor(c[q]! * k + 1e-6); if (n) o[q] = (o[q] ?? 0) + n; if (q === 'tronco') { const r = Math.floor((c.tronco! * k - Math.floor(c.tronco! * k + 1e-6)) * 4 + 1e-6); if (r) o.ramo = (o.ramo ?? 0) + r; } } return o; };
 export const COLTURE: { segno: number; cosa: Cosa; semi: number; resa: Partial<Record<Cosa, number>> }[] = [{ segno: 0, cosa: 'bacche', semi: 2, resa: { bacche: 7, erba: 2 } }, { segno: 2, cosa: 'patata', semi: 1, resa: { patata: 5 } }, { segno: 3, cosa: 'zucca', semi: 1, resa: { zucca: 3 } }];
 /** Il segno di un orto vuoto. */
 export const INCOLTO = 4;
@@ -189,12 +195,24 @@ export const GIORNO = 600, ALBA = 6, TRAMONTO = 20;
 export const oreAlSecondo = (ora: number) => (ora >= ALBA && ora < TRAMONTO ? 14 / 400 : 10 / 200);
 export const notte = (ora: number) => ora < ALBA - 0.5 || ora >= TRAMONTO + 0.5;
 /** Quanti attaccano nella notte n e se arriva una Radice. */
-export const assalto = (n: number) => ({ pallidi: n < 2 ? 0 : Math.min(9, 1 + Math.floor((n - 1) * 1.15)), radici: n < 4 ? 0 : n % 2 === 0 ? Math.min(3, Math.floor(n / 4)) : 0 });
+export const assalto = (n: number) => ({ pallidi: n < 2 ? 0 : Math.min(9, 2 + Math.ceil(n / 2)), radici: n < 4 || n % 2 ? 0 : Math.min(3, 1 + Math.floor(n / 12)) });
+/** Le prime Radici sono ancora giovani: meno vita fino alla decima notte. */
+export const radiceGiovane = (n: number) => Math.min(1, 0.45 + n * 0.055);
+/** Di quanto crescono i colpi dei nemici col passare dei giorni. */
+export const ferocia = (n: number) => 1 + Math.min(0.6, Math.max(0, n - 2) * 0.035);
+/** Quanti si buttano addosso insieme durante un assalto: pochi le prime notti. */
+export const addosso = (n: number) => Math.min(5, 2 + Math.floor(n / 5));
+/** Quanto picchiano sui muri: le prime notti provano, poi fanno sul serio. */
+export const furia = (n: number) => Math.min(1.2, 0.55 + n * 0.045);
+/** Dopo quante ore chi assale si stanca e se ne va: le prime notti presto, poi quasi all'alba. */
+export const ritirata = (n: number, dura: number) => Math.min(8, 1.2 + n * 0.4 + dura * 0.8);
+/** Quanto fa un colpo contro un muro: rami, tronchi, pietra, ferro. Le mani si fermano sulla pietra, le Radici e l'ariete sul ferro. */
+export const SFONDA = { mani: [1, 0.7, 0.5, 0.35], peso: [1, 0.7, 0.55, 0.35] } as const;
 export type Genere = 'pallido' | 'capo' | 'radice' | 'cervo' | 'lepre' | 'volpe' | 'cinghiale' | 'lupo' | 'orso' | 'ocra' | 'lago' | 'strisciante' | 're' | 'sfondatore' | 'scalatore' | 'fromboliere' | 'fido' | 'aiutante' | 'monta' | 'stambecco' | 'lupobianco' | 'gelido' | 'mercante';
 /** Chi viene insieme ai Pallidi quando le notti si fanno serie. */
 export const rinforzi = (n: number) => ({ fromboliere: n < 3 ? 0 : Math.min(3, Math.floor((n - 1) / 2)), scalatore: n < 5 ? 0 : Math.min(3, 1 + Math.floor((n - 5) / 3)), sfondatore: n < 6 || n % 3 ? 0 : Math.min(2, Math.floor(n / 6)) });
-/** Quanto è dura la partita: danni subiti, vita dei nemici, quanti ne arrivano, ogni quanto attaccano insieme. */
-export const DUREZZA = [{ nome: 'Facile', danno: 0.62, vita: 0.8, quanti: 0.65, insieme: -1 }, { nome: 'Normale', danno: 0.9, vita: 1, quanti: 1, insieme: 0 }, { nome: 'Difficile', danno: 1.3, vita: 1.22, quanti: 1.3, insieme: 1 }];
+/** Quanto è dura la partita: danni subiti, vita dei nemici, quanti ne arrivano, ogni quanto attaccano insieme, quanto rompono. */
+export const DUREZZA = [{ nome: 'Facile', danno: 0.55, vita: 0.8, quanti: 0.65, insieme: -1, rompe: 0.6 }, { nome: 'Normale', danno: 0.8, vita: 1, quanti: 1, insieme: 0, rompe: 1 }, { nome: 'Difficile', danno: 1.2, vita: 1.22, quanti: 1.3, insieme: 1, rompe: 1.3 }];
 /** Il quaderno: chi vive sull'isola, dove, come comportarsi e cosa lascia. */
 export const BESTIARIO: Record<Genere, { nome: string; gruppo: 'Animali' | 'Nemici' | 'Tribù'; indole: string; dove: string; testo: string; dopo: Partial<Record<Cosa, number>> }> = {
   lepre: { nome: 'Coniglio', gruppo: 'Animali', indole: 'Scappa', dove: 'Prati e radure', testo: 'Ti sente a dieci metri. Accucciati, oppure usa laccio e gabbia. La carne si cuoce sul falò.', dopo: { coniglio: 1, pelle: 1 } }, cervo: { nome: 'Cervo', gruppo: 'Animali', indole: 'Scappa', dove: 'Boschi radi', testo: 'Corre più di te: serve l’arco, controvento e senza fretta.', dopo: { carne: 4, pelle: 2, osso: 2 } }, volpe: { nome: 'Volpe', gruppo: 'Animali', indole: 'Scappa', dove: 'Margini del bosco', testo: 'Curiosa ma prudente. La pelle vale bene dalla Gente del Lago.', dopo: { carne: 1, pelle: 2 } },
