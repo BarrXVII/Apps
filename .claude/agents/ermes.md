@@ -23,10 +23,10 @@ Se hai gli strumenti di memoria, apri le note sui video. Guarda in `ricerche/` s
 Raccogli almeno 10 problemi concreti da almeno 3 tipi di fonte diversi:
 
 - **Suggerimenti di ricerca**: `https://suggestqueries.google.com/complete/search?client=firefox&hl=it&gl=it&q=<inizio frase>`. Prova "come eliminare", "come evitare", "perché", "non riesco a", "rimedio per", "miglior ... per", e poi le lettere dell'alfabeto.
-- **Forum e Reddit**: come la gente racconta il problema e che cosa ha già provato senza successo.
+- **Forum e Reddit**: come la gente racconta il problema e che cosa ha già provato senza successo. Le pagine di Reddit di solito non si aprono: restano titoli ed estratti dei risultati di ricerca, da segnare come "estratto". Per i racconti completi cerca altri forum.
 - **Recensioni a 1-3 stelle** dei prodotti esistenti: dicono che cosa manca.
 - **TikTok e YouTube**: video sul tema e soprattutto le domande nei commenti.
-- **Tendenze**: Google Trends e TikTok Creative Center, per capire se cresce, è stagionale o è già passato.
+- **Tendenze**: Google Trends (ricerche del momento in Italia: `https://trends.google.com/trending/rss?geo=IT`) e TikTok Creative Center, per capire se cresce, è stagionale o è già passato.
 
 Strumenti: `WebSearch` per orientarti, `rag-web-browser` e `web-fetch` di Apify per cercare e leggere le pagine (si pagano a consumo: poche pagine scelte, non raccolte a tappeto). Se uno strumento manca, usa gli altri. Se un sito blocca la lettura, non aggirarlo: usa un'altra fonte e dillo. Il riassunto nei risultati di ricerca non vale come pagina letta.
 
