@@ -10,6 +10,8 @@ def effetti(E,w,fine,SC,END):
     E(plop(),c+.15,.4);a=w(2,'altri')
     for i in range(5):E(tonfo(120-i*12,.3),a+.17+i*.085,.85);E(legno(500-i*40,.1),a+.17+i*.085,.4)
     E(tonfo(55,.6),w(2,'quarantaseimila')+.05,.9)
+    E(tonfo(65,.5),w(2,'fatti')-.05,1);E(schiaffo(),w(2,'fatti')-.05,.8)
+    for i in range(4):E(legno(240+i*30,.12),w(2,'trattare')+.1+i*.3,.35)
     E(carta(.3),SC[3]+.05,.5);E(plop(700),SC[3]+.14,.5)
     for i,k in enumerate(('cosa','quanto','quanti')):E(plop(420+i*110),w(3,k)-(.1 if i==0 else 0),.8);E(schiaffo(),w(3,k),.3)
     E(din(91),fine(3)-.1,.14);E(carta(.2,2500,11000),fine(3)-.1,.5)
