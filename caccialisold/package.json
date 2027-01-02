@@ -10,12 +10,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^6.0.3",
+    "@fontsource/sansita-swashed": "^6.0.2",
     "peerjs": "^1.5.5",
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@fontsource/alegreya-sans": "^5.0.0",
-    "@fontsource/caprasimo": "^5.0.0",
     "@types/node": "^22.0.0",
     "@types/three": "^0.188.0",
     "peer": "^1.0.2",

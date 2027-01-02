@@ -1,12 +1,12 @@
 /** Disegni a pennello in stile maiolica: piccole figure in un quadrato da -50 a 50. */
-export const BLU = '#1f3f86', BLU2 = '#5c83c4', OCRA = '#d99a2b', VERDE = '#3c8a5a', CREMA = '#fbf3df';
+export const BLU = '#143a42', BLU2 = '#4b97a3', OCRA = '#eda31c', VERDE = '#4f8a3c', CREMA = '#fbf4e4';
 export type C = CanvasRenderingContext2D;
 export function ell(c: C, x: number, y: number, a: number, b: number, r = 0) { c.beginPath(); c.ellipse(x, y, a, b, r, 0, 6.3); }
 export function poli(c: C, p: number[][]) { c.beginPath(); p.forEach(([x, y]) => c.lineTo(x, y)); c.closePath(); c.fill(); c.stroke(); }
 export function rett(c: C, x: number, y: number, w: number, h: number) { c.beginPath(); c.rect(x, y, w, h); c.fill(); if (w > 4) c.stroke(); }
 export function riga(c: C, p: number[][], col = BLU, w = 3.4) { c.save(); c.strokeStyle = col; c.lineWidth = w; c.beginPath(); p.forEach(([x, y]) => c.lineTo(x, y)); c.stroke(); c.restore(); }
 export function nuvola(c: C, x: number, y: number, a: number, b: number) { c.beginPath(); for (let i = 0; i < 9; i++) { const t = i / 9 * 6.283, u = (i + 1) / 9 * 6.283, m = (t + u) / 2; if (!i) c.moveTo(x + a, y); c.quadraticCurveTo(x + Math.cos(m) * a * 1.32, y + Math.sin(m) * b * 1.32, x + Math.cos(u) * a, y + Math.sin(u) * b); } c.fill(); c.stroke(); }
-export function casa(c: C, x: number, y: number, w: number, h: number) { c.fillStyle = CREMA; rett(c, x - w / 2, y - h, w, h); c.fillStyle = '#cf6a3c'; poli(c, [[x - w / 2 - 3, y - h], [x, y - h - w * 0.45], [x + w / 2 + 3, y - h]]); c.fillStyle = BLU; rett(c, x - 1.5, y - h * 0.6, 3.5, 5); }
+export function casa(c: C, x: number, y: number, w: number, h: number) { c.fillStyle = CREMA; rett(c, x - w / 2, y - h, w, h); c.fillStyle = '#b8432b'; poli(c, [[x - w / 2 - 3, y - h], [x, y - h - w * 0.45], [x + w / 2 + 3, y - h]]); c.fillStyle = BLU; rett(c, x - 1.5, y - h * 0.6, 3.5, 5); }
 export function torre(c: C, x: number, y: number, w: number, h: number) { c.fillStyle = CREMA; rett(c, x - w / 2, y - h, w, h); for (let i = 0; i < 3; i++) rett(c, x - w / 2 - 1 + i * (w - 2) / 2.2, y - h - 5, w / 4, 5); c.fillStyle = BLU; rett(c, x - 1.5, y - h * 0.7, 3.5, 7); }
 export function arco(c: C, x: number, y: number, w: number, h: number) { c.beginPath(); c.moveTo(x - w, y); c.lineTo(x - w, y - h + w); c.arc(x, y - h + w, w, Math.PI, 0); c.lineTo(x + w, y); c.fill(); }
 export function onde(c: C, y: number) { for (const k of [0, 9]) riga(c, Array.from({ length: 24 }, (_, i) => [-46 + i * 4, y + k - 4 + Math.sin((-46 + i * 4) * 0.32 + k) * 3]), k ? BLU2 : BLU, 3); }
@@ -47,5 +47,31 @@ export const FIGURE: Record<string, (c: C) => void> = {
   rocce: (c) => { c.fillStyle = '#c9b48a'; poli(c, [[-46, 36], [-36, 16], [36, 16], [46, 36]]); c.fillStyle = CREMA; rett(c, -22, -16, 44, 32); for (const x of [-25, 25]) torre(c, x, 18, 16, 42); c.fillStyle = BLU; arco(c, 0, 16, 7, 16); rett(c, -10, -9, 5, 6); rett(c, 5, -9, 5, 6); },
   spiga: (c) => { riga(c, [[0, 42], [0, -10]], OCRA, 4); for (let i = 0; i < 5; i++) { foglia(c, 0, 14 - i * 11, -0.9, 21, OCRA); foglia(c, 0, 14 - i * 11, -2.24, 21, OCRA); } foglia(c, 0, -26, -1.57, 18, OCRA); riga(c, [[-44, 42], [44, 42]], VERDE, 5); },
   obelisco: (c) => { casa(c, -33, 36, 20, 26); casa(c, 33, 36, 20, 26); c.fillStyle = CREMA; rett(c, -20, 28, 40, 8); rett(c, -13, 20, 26, 8); poli(c, [[-7, 20], [-4, -34], [0, -42], [4, -34], [7, 20]]); },
+  busta: (c) => { c.save(); c.rotate(-0.12); c.fillStyle = '#9dc49a'; rett(c, -26, -38, 52, 40); ell(c, 0, -20, 9, 9); c.stroke(); c.fillStyle = CREMA; rett(c, -40, -18, 80, 52); c.beginPath(); c.moveTo(-40, -18); c.lineTo(0, 14); c.lineTo(40, -18); c.stroke(); c.fillStyle = '#b3262e'; cuore(c, 0, 12, 9); c.restore(); },
+  spiedi: (c) => { for (let i = 0; i < 4; i++) { c.save(); c.translate(-27 + i * 18, 0); c.rotate(-0.12 + i * 0.08); riga(c, [[0, 44], [0, -44]], '#c79a55', 4); for (let k = 0; k < 6; k++) { c.fillStyle = k % 3 === 2 ? '#f0cf9a' : k % 2 ? '#8d3f22' : '#a8532c'; rett(c, -7, -38 + k * 10, 14, 9); } c.restore(); } },
+  carte: (c) => { for (const [a, k] of [[-0.4, 0], [0, 1], [0.4, 2]]) { c.save(); c.translate(0, 34); c.rotate(a); c.fillStyle = '#fffaf0'; rett(c, -18, -72, 36, 58); if (k === 0) { riga(c, [[0, -62], [0, -24]], BLU2, 5); riga(c, [[-8, -34], [8, -34]], OCRA, 5); } else if (k === 1) { fiore(c, 0, -43, 13, OCRA); } else { c.fillStyle = '#b3262e'; arco(c, 0, -32, 9, 22); riga(c, [[-9, -28], [9, -28]], '#b3262e', 5); } c.restore(); } },
+  barca: (c) => { riga(c, [[0, 12], [0, -42]], '#8a5a35', 4); c.fillStyle = '#ef8f1e'; poli(c, [[3, -40], [36, 4], [3, 4]]); c.fillStyle = '#b3262e'; poli(c, [[-3, -30], [-26, 4], [-3, 4]]); c.fillStyle = CREMA; poli(c, [[-40, 10], [42, 10], [28, 28], [-26, 28]]); onde(c, 36); },
+  botte: (c) => { c.fillStyle = '#a8713c'; ell(c, 0, 0, 38, 34); c.fill(); c.stroke(); c.fillStyle = '#d7a45f'; ell(c, 0, 0, 27, 24); c.fill(); c.stroke(); for (const x of [-12, 0, 12]) riga(c, [[x, -21], [x, 21]], '#a8713c', 2.5); c.fillStyle = BLU; ell(c, 0, 12, 4, 4); c.fill(); riga(c, [[0, 15], [0, 40]], '#8f1d3a', 5); riga(c, [[-44, 42], [44, 42]], VERDE, 5); },
+  tetto: (c) => { c.fillStyle = CREMA; rett(c, -30, -2, 60, 38); c.fillStyle = '#b8432b'; poli(c, [[-42, 0], [0, -36], [42, 0]]); for (const y of [-10, -20]) riga(c, [[-30 - y * 0.2, y + 2], [30 + y * 0.2, y + 2]], '#7e2a1c', 2.5); riga(c, [[24, 38], [40, -30]], '#a8713c', 4); riga(c, [[34, 38], [50, -30]], '#a8713c', 4); for (let i = 0; i < 5; i++) riga(c, [[27 + i * 3.2, 28 - i * 13], [37 + i * 3.2, 28 - i * 13]], '#a8713c', 3); },
+  trattore: (c) => { c.fillStyle = '#b3262e'; rett(c, -8, -10, 46, 24); rett(c, -26, -32, 26, 46); c.fillStyle = '#bfe0e6'; rett(c, -20, -26, 15, 18); riga(c, [[26, -10], [26, -30]], BLU, 5); c.fillStyle = BLU; ell(c, -16, 20, 20, 20); c.fill(); ell(c, 30, 27, 12, 12); c.fill(); c.fillStyle = OCRA; ell(c, -16, 20, 9, 9); c.fill(); ell(c, 30, 27, 5, 5); c.fill(); },
+  tempo: (c) => { c.fillStyle = OCRA; for (let i = 0; i < 10; i++) { c.save(); c.translate(-10, -10); c.rotate(i * 0.628); poli(c, [[-4, -25], [0, -38], [4, -25]]); c.restore(); } ell(c, -10, -10, 20, 20); c.fill(); c.stroke(); c.fillStyle = '#fff'; nuvola(c, 14, 14, 24, 12); for (const x of [2, 14, 26]) { riga(c, [[x - 4, 36], [x + 4, 42]], BLU2, 3); riga(c, [[x + 4, 36], [x - 4, 42]], BLU2, 3); } },
+  tartufo: (c) => { c.fillStyle = '#5a3d2b'; nuvola(c, 0, 8, 28, 22); for (const [x, y] of [[-12, 2], [6, -4], [12, 12], [-4, 16]]) { c.fillStyle = '#8a6242'; ell(c, x, y, 5, 4); c.fill(); } for (const x of [-38, -28, 30, 40]) riga(c, [[x, 38], [x + 4, 18]], VERDE, 4); riga(c, [[-46, 38], [46, 38]], VERDE, 5); },
+  coro: (c) => { for (const [x, y, k] of [[-26, 2, '#b3262e'], [26, 2, '#4b97a3'], [0, 8, OCRA]] as [number, number, string][]) { c.fillStyle = k; c.beginPath(); c.arc(x, y + 32, 18, Math.PI, 0); c.fill(); c.stroke(); c.fillStyle = '#eac39a'; ell(c, x, y, 12, 13); c.fill(); c.stroke(); c.fillStyle = BLU; ell(c, x, y + 5, 4, 5); c.fill(); } riga(c, [[-6, -22], [-6, -42], [10, -46], [10, -28]], BLU, 3.5); c.fillStyle = BLU; ell(c, -10, -22, 5, 4); c.fill(); ell(c, 6, -28, 5, 4); c.fill(); },
   voce: (c) => { c.save(); c.rotate(-0.2); c.fillStyle = OCRA; rett(c, -30, -30, 40, 58); c.restore(); c.save(); c.rotate(0.14); c.fillStyle = '#fff'; rett(c, -14, -32, 42, 62); fiore(c, 7, -1, 12, '#c33b2a'); c.restore(); },
 };
+
+/** figura di ogni carta, nello stesso ordine di CARTE */
+export const FIG_CARTE = ['busta', 'spiedi', 'lupo', 'pecora', 'busta', 'botte', 'pecora', 'sbarra', 'neve', 'orso', 'confetti', 'carte', 'barca', 'uva', 'monte', 'tetto', 'bivio', 'trattore', 'tempo', 'tetto', 'coro', 'tartufo'];
+/** simbolo di zona: una sagoma piena, riconoscibile anche senza colore (raggio circa 1) */
+export const SEGNI: string[] = [
+  'M-1 .7L-.25 -.75L.15 -.05L.4 -.4L1 .7Z', // vetta
+  'M-.6 .8V-.35H-.75V-.85H-.4V-.6H-.17V-.85H.17V-.6H.4V-.85H.75V-.35H.6V.8Z', // torre
+  'M-.12 .85V.25H-.9L-.45 -.2H-.7L0 -.95L.7 -.2H.45L.9 .25H.12V.85Z', // pino
+  'M0 -1L.27 -.33L1 -.31L.43 .14L.62 .83L0 .43L-.62 .83L-.43 .14L-1 -.31L-.27 -.33Z', // stella
+  'M0 .95C-.35 .95 -.4 .6 -.25 .45C-.6 .5 -.75 .1 -.5 -.08C-.85 -.15 -.8 -.65 -.4 -.62C-.25 -.62 -.12 -.55 0 -.42V-1H.2V-.5C.3 -.6 .8 -.7 .83 -.33C.85 -.15 .7 -.08 .55 -.05C.78 .15 .6 .5 .25 .45C.4 .6 .35 .95 0 .95Z', // grappolo
+  'M-1 -.1C-.55 -.75 .1 -.7 .5 -.15L1 -.6V.6L.5 .15C.1 .7 -.55 .7 -1 -.1Z', // pesce
+  'M0 -1C.25 -.6 .25 -.3 0 0C-.25 -.3 -.25 -.6 0 -1ZM1 0C.6 .25 .3 .25 0 0C.3 -.25 .6 -.25 1 0ZM0 1C-.25 .6 -.25 .3 0 0C.25 .3 .25 .6 0 1ZM-1 0C-.6 -.25 -.3 -.25 0 0C-.3 .25 -.6 .25 -1 0Z', // fiore a quattro petali
+  'M-.55 .55C-.55 .15 -.2 0 0 0C.2 0 .55 .15 .55 .55C.55 .95 .2 .75 0 .75C-.2 .75 -.55 .95 -.55 .55ZM-.95 -.05A.2 .28 0 1 0 -.55 -.05A.2 .28 0 1 0 -.95 -.05ZM-.45 -.6A.2 .28 0 1 0 -.05 -.6A.2 .28 0 1 0 -.45 -.6ZM.05 -.6A.2 .28 0 1 0 .45 -.6A.2 .28 0 1 0 .05 -.6ZM.55 -.05A.2 .28 0 1 0 .95 -.05A.2 .28 0 1 0 .55 -.05Z', // zampa
+  'M0 .9C-1.4 -.05 -.75 -1.05 0 -.4C.75 -1.05 1.4 -.05 0 .9Z', // cuore
+  'M-.09 1V.2C-.55 .2 -.55 -.15 -.55 -.25C-.3 -.25 -.15 -.15 -.09 0V-.25C-.5 -.25 -.5 -.6 -.5 -.7C-.2 -.7 0 -.55 0 -1C0 -.55 .2 -.7 .5 -.7C.5 -.6 .5 -.25 .09 -.25V0C.15 -.15 .3 -.25 .55 -.25C.55 -.15 .55 .2 .09 .2V1Z', // spiga
+];

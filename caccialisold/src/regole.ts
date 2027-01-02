@@ -71,10 +71,10 @@ export function vieta(s: Stato, g: number, m: 'costruisci' | 'vendi' | 'ipoteca'
   const z = CASELLE[l].zona;
   if (m === 'costruisci') {
     if (s.fase === 'debito' || s.fase === 'compra') return 'Non adesso'; if (z === undefined) return 'Nelle botteghe non si costruisce'; if (zonaDi(s, z) !== g) return 'Ti serve tutta la zona';
-    if (DI_ZONA[z].some((k) => s.luoghi[k].ip)) return 'C’è un’ipoteca nella zona'; if (p.liv >= 4) return 'È già al massimo'; if (s.cantieri.includes(z)) return 'Un cantiere per zona a ogni turno'; if (!G.gratis && G.soldi < costo(l)) return 'Non hai abbastanza ducati';
+    if (DI_ZONA[z].some((k) => s.luoghi[k].ip)) return 'C’è un’ipoteca nella zona'; if (p.liv >= 4) return 'È già al massimo'; if (s.cantieri.includes(z)) return 'Una costruzione per zona a ogni turno'; if (!G.gratis && G.soldi < costo(l)) return 'Non hai abbastanza soldi';
   } else if (m === 'vendi') { if (!p.liv) return 'Non c’è niente da vendere'; }
   else if (m === 'ipoteca') { if (p.ip) return 'È già ipotecato'; if (z !== undefined && DI_ZONA[z].some((k) => s.luoghi[k]?.liv)) return 'Prima vendi le costruzioni della zona'; }
-  else { if (!p.ip) return 'Non è ipotecato'; if (s.fase === 'debito') return 'Prima paga il debito'; if (G.soldi < costaRiscatto(l)) return 'Non hai abbastanza ducati'; }
+  else { if (!p.ip) return 'Non è ipotecato'; if (s.fase === 'debito') return 'Prima paga il debito'; if (G.soldi < costaRiscatto(l)) return 'Non hai abbastanza soldi'; }
   return null;
 }
 /** Controlla un'offerta di scambio. */
@@ -84,7 +84,7 @@ export function offertaNo(s: Stato, o: Offerta): string | null {
   if (new Set([...o.dai, ...o.vuoi]).size !== o.dai.length + o.vuoi.length) return 'Scambio non valido';
   const bloccato = (l: number, g: number) => !n(l) || s.luoghi[l]?.g !== g || (CASELLE[l].zona !== undefined && DI_ZONA[CASELLE[l].zona!].some((k) => s.luoghi[k]?.liv));
   if (o.dai.some((l) => bloccato(l, o.da)) || o.vuoi.some((l) => bloccato(l, o.a))) return 'Le zone con costruzioni non si scambiano';
-  if (o.soldi > A.soldi || -o.soldi > B.soldi) return 'Non ci sono abbastanza ducati'; if (o.pecore > A.pecore || -o.pecore > B.pecore) return 'Non ci sono abbastanza pecore';
+  if (o.soldi > A.soldi || -o.soldi > B.soldi) return 'Non ci sono abbastanza soldi'; if (o.pecore > A.pecore || -o.pecore > B.pecore) return 'Non ci sono abbastanza pecore';
   const da = o.dai.length + (o.soldi > 0 ? 1 : 0) + (o.pecore > 0 ? 1 : 0), ri = o.vuoi.length + (o.soldi < 0 ? 1 : 0) + (o.pecore < 0 ? 1 : 0);
   return da && ri ? null : 'Ognuno deve dare qualcosa';
 }
@@ -156,9 +156,9 @@ export function applica(prima: Stato, g: number, m: Mossa): { s: Stato; ev: Even
       if (a === b && !s.rilanciato) { s.rilancio = true; ev.push({ e: 'doppio', g }); } cammina(a + b); break;
     }
     case 'bivio': { F('bivio'); if (!CASELLE[BIVIO].poi.includes(m.via)) no('Strada sconosciuta'); passo(m.via); if (s.passi) cammina(s.passi); else arriva(); break; }
-    case 'compra': { F('compra'); const l = G.pos, p = CASELLE[l].prezzo!; if (G.soldi < p) no('Non hai abbastanza ducati'); G.soldi -= p; prendi(g, l); ev.push({ e: 'acquisto', g, l, somma: p }); intera(l); dopo(); break; }
+    case 'compra': { F('compra'); const l = G.pos, p = CASELLE[l].prezzo!; if (G.soldi < p) no('Non hai abbastanza soldi'); G.soldi -= p; prendi(g, l); ev.push({ e: 'acquisto', g, l, somma: p }); intera(l); dopo(); break; }
     case 'rinuncia': { F('compra'); s.fase = 'asta'; s.asta = { l: G.pos, somma: 0, chi: -1, tocca: g, dentro: vivi(s) }; ev.push({ e: 'astaVia', l: G.pos }); astaAvanti(); break; }
-    case 'offri': { F('asta'); const a = s.asta!; if (!Number.isInteger(m.somma) || m.somma < a.somma + 5) no('Devi rilanciare di almeno 5'); if (m.somma > G.soldi) no('Non hai abbastanza ducati'); a.somma = m.somma; a.chi = g; ev.push({ e: 'offerta', g, somma: m.somma }); astaAvanti(); break; }
+    case 'offri': { F('asta'); const a = s.asta!; if (!Number.isInteger(m.somma) || m.somma < a.somma + 5) no('Devi rilanciare di almeno 5'); if (m.somma > G.soldi) no('Non hai abbastanza soldi'); a.somma = m.somma; a.chi = g; ev.push({ e: 'offerta', g, somma: m.somma }); astaAvanti(); break; }
     case 'passa': { F('asta'); s.asta!.dentro = s.asta!.dentro.filter((x) => x !== g); ev.push({ e: 'lascia', g }); astaAvanti(); break; }
     case 'costruisci': { const q = vieta(s, g, 'costruisci', m.l); if (q) no(q); if (G.gratis) G.gratis = false; else G.soldi -= costo(m.l); s.cantieri.push(CASELLE[m.l].zona!); const liv = ++s.luoghi[m.l].liv; ev.push({ e: 'costruito', g, l: m.l, liv }); break; }
     case 'vendi': { const q = vieta(s, g, 'vendi', m.l); if (q) no(q); G.soldi += valeVendita(m.l); ev.push({ e: 'venduto', g, l: m.l, liv: --s.luoghi[m.l].liv }); break; }

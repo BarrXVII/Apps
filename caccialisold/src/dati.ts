@@ -4,16 +4,16 @@ export type Tipo = 'raduno' | 'luogo' | 'bottega' | 'carta' | 'casello' | 'campo
 
 export interface Zona { nome: string; ambito: Ambito; colore: string; costo: number }
 export const ZONE: Zona[] = [
-  { nome: 'Gran Sasso', ambito: 'monte', colore: '#3f7fc4', costo: 55 },
-  { nome: 'Colli di Teramo', ambito: 'citta', colore: '#d98a1f', costo: 65 },
-  { nome: 'Costa delle Pinete', ambito: 'mare', colore: '#2f9e6b', costo: 75 },
-  { nome: 'Le due città', ambito: 'citta', colore: '#b5372f', costo: 140 },
-  { nome: 'Terre del vino', ambito: 'valle', colore: '#8a2f63', costo: 95 },
-  { nome: 'Costa dei Trabocchi', ambito: 'mare', colore: '#1ba3b8', costo: 120 },
-  { nome: 'Majella', ambito: 'monte', colore: '#7a5bb5', costo: 110 },
-  { nome: 'Parco Nazionale', ambito: 'monte', colore: '#4f7a2c', costo: 130 },
-  { nome: 'Valle Peligna', ambito: 'valle', colore: '#d9659a', costo: 85 },
-  { nome: 'Marsica', ambito: 'valle', colore: '#a8703a', costo: 60 },
+  { nome: 'Gran Sasso', ambito: 'monte', colore: '#2c64a8', costo: 55 },
+  { nome: 'Colli di Teramo', ambito: 'citta', colore: '#b06a12', costo: 65 },
+  { nome: 'Costa delle Pinete', ambito: 'mare', colore: '#23764a', costo: 75 },
+  { nome: 'Le due città', ambito: 'citta', colore: '#b02a2c', costo: 140 },
+  { nome: 'Terre del vino', ambito: 'valle', colore: '#6b1c4b', costo: 95 },
+  { nome: 'Costa dei Trabocchi', ambito: 'mare', colore: '#0c7f8e', costo: 120 },
+  { nome: 'Majella', ambito: 'monte', colore: '#6550a6', costo: 110 },
+  { nome: 'Parco Nazionale', ambito: 'monte', colore: '#56661a', costo: 130 },
+  { nome: 'Valle Peligna', ambito: 'valle', colore: '#bf4377', costo: 85 },
+  { nome: 'Marsica', ambito: 'valle', colore: '#7b4826', costo: 60 },
 ];
 
 export interface Casella { tipo: Tipo; nome: string; zona?: number; prezzo?: number; nota: string; poi: number[] }
@@ -31,7 +31,7 @@ export const CASELLE: Casella[] = [
   L('Teramo', 1, 132, 'Il duomo, il teatro romano e le virtù del Primo Maggio.'),
   S('carta', 'Voci di piazza', 'Pesca una carta.'),
   L('Civitella del Tronto', 1, 124, 'La fortezza lunga mezzo chilometro, a guardia del confine.'),
-  S('casello', 'Casello A14', 'Paghi 12 ducati per ogni luogo che possiedi, almeno 30.'),
+  S('casello', 'Casello A14', 'Paghi 12 € per ogni luogo che possiedi, almeno 30.'),
   L('Roseto degli Abruzzi', 2, 148, 'Il lido delle rose.'),
   L('Pineto', 2, 156, 'La pineta sul mare e la Torre di Cerrano.'),
   L('Pescara', 3, 310, 'La città di D’Annunzio e Flaiano.'),
@@ -66,15 +66,15 @@ export const COMPRABILI = CASELLE.map((_, i) => i).filter((i) => CASELLE[i].prez
 export const DI_ZONA = ZONE.map((_, z) => CASELLE.map((_, i) => i).filter((i) => CASELLE[i].zona === z));
 export const BOTTEGHE = COMPRABILI.filter((i) => CASELLE[i].tipo === 'bottega');
 
-/** Affitto = prezzo × questo numero, per livello (0 = nudo). Con la zona completa il nudo raddoppia. */
+/** Affitto = prezzo × questo numero, per livello (0 = base). Con la zona completa la base raddoppia. */
 export const CURVA = [0.11, 0.48, 1.15, 2.1, 3.3];
 export const BOTTEGA = { sosta: [28, 70, 135], passaggio: 7 };
 export const PARTENZA = { soldi: 950, pecore: 4 }, LANA = { base: 90, pecora: 10 };
 export const LIVELLI: Record<Ambito, string[]> = {
-  monte: ['Bancarella di arrosticini', 'Trattoria', 'Agriturismo', 'Rifugio'],
-  mare: ['Banchetto del pesce', 'Trattoria', 'Agriturismo', 'Trabocco'],
-  citta: ['Bancarella di arrosticini', 'Trattoria', 'Locanda', 'Teatro'],
-  valle: ['Bancarella di arrosticini', 'Trattoria', 'Agriturismo', 'Cantina'],
+  monte: ['Chiosco', 'Ristorante', 'B&B', 'Rifugio'],
+  mare: ['Chiosco', 'Ristorante', 'B&B', 'Trabocco'],
+  citta: ['Chiosco', 'Ristorante', 'B&B', 'Teatro'],
+  valle: ['Chiosco', 'Ristorante', 'B&B', 'Cantina'],
 };
 export const STAGIONI: { nome: string; ambito: Ambito; detto: string; dove: string }[] = [
   { nome: 'Primavera', ambito: 'citta', detto: 'Si torna in piazza', dove: 'città' },
@@ -93,16 +93,16 @@ export const CARTE: { titolo: string; testo: string; fa: Effetto }[] = [
   { titolo: 'Notte di agnelli', testo: 'Sei entrato nell’ovile in quattro, siete usciti in sette.', fa: { pecore: 3 } },
   { titolo: 'Si sposa il cugino', testo: 'Nove portate, due orchestre e una busta che non può essere leggera.', fa: { soldi: -70 } },
   { titolo: 'Genziana da esportazione', testo: 'Un turista di Monaco ha finito la damigiana e ne vuole un’altra.', fa: { soldi: 80 } },
-  { titolo: 'Giorno di tosatura', testo: 'Forbici, polvere e belati: la lana si vende a 10 ducati a pecora.', fa: { perPecora: 10 } },
+  { titolo: 'Giorno di tosatura', testo: 'Forbici, polvere e belati: la lana si vende a 10 € a pecora.', fa: { perPecora: 10 } },
   { titolo: 'Sosta nel vicolo', testo: 'Il vigile è tuo cognato. Oggi, però, è in servizio.', fa: { soldi: -40 } },
   { titolo: 'Tormenta in arrivo', testo: 'Il pastore guarda il cielo, scuote la testa e rientra. Dovresti farlo anche tu.', fa: { bufera: true } },
   { titolo: 'L’orso nel pollaio', testo: 'Ha mangiato bene e ha chiuso il cancello. Il Parco ti rimborsa.', fa: { soldi: 70 } },
   { titolo: 'È il tuo onomastico', testo: 'Nessuno si presenta a mani vuote.', fa: { daOgnuno: 25 } },
   { titolo: 'Briscola al bar', testo: 'Avevi il tre, avevi l’asso, avevi torto. Offri tu.', fa: { daOgnuno: -20 } },
-  { titolo: 'Reti piene', testo: 'Il mare è stato generoso con chi ci ha casa: 35 ducati per ogni tuo luogo di mare.', fa: { perAmbito: ['mare', 35] } },
-  { titolo: 'Annata buona', testo: 'Il vino nuovo promette: 30 ducati per ogni tuo luogo delle valli.', fa: { perAmbito: ['valle', 30] } },
-  { titolo: 'Settimana bianca', testo: 'Sci ai piedi e fila alla cassa: 30 ducati per ogni tuo luogo di monte.', fa: { perAmbito: ['monte', 30] } },
-  { titolo: 'Tetti da rifare', testo: 'Prima della neve conviene: 18 ducati per ogni livello costruito.', fa: { perLivello: -18 } },
+  { titolo: 'Reti piene', testo: 'Il mare è stato generoso con chi ci ha casa: 35 € per ogni tuo luogo di mare.', fa: { perAmbito: ['mare', 35] } },
+  { titolo: 'Annata buona', testo: 'Il vino nuovo promette: 30 € per ogni tuo luogo delle valli.', fa: { perAmbito: ['valle', 30] } },
+  { titolo: 'Settimana bianca', testo: 'Sci ai piedi e fila alla cassa: 30 € per ogni tuo luogo di monte.', fa: { perAmbito: ['monte', 30] } },
+  { titolo: 'Tetti da rifare', testo: 'Prima della neve conviene: 18 € per ogni livello costruito.', fa: { perLivello: -18 } },
   { titolo: 'La scorciatoia del pastore', testo: '«Sempre dritto, non ti sbagli.» Vai avanti di 3 caselle.', fa: { avanti: 3 } },
   { titolo: 'Passaggio sul trattore', testo: 'Lento, ma ti porta avanti di 5 caselle. Tieniti.', fa: { avanti: 5 } },
   { titolo: 'Il tempo è impazzito', testo: 'Ieri il costume, oggi la sciarpa: la stagione cambia adesso.', fa: { stagione: true } },
@@ -117,5 +117,7 @@ export const PEDINE = [
 ] as const;
 export type PedinaId = typeof PEDINE[number]['id'];
 /** colori dei giocatori: distinguibili fra loro e dai colori di zona grazie alla forma (bandiera) */
-export const COLORI = ['#e8452c', '#1f6fe0', '#f2b61c', '#1f9d57'];
+/** gli importi si scrivono all'italiana: 1.250 € (spazio che non va a capo) */
+export const euro = (n: number) => `${n < 0 ? '−' : ''}${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, '.')}\u00a0€`;
+export const COLORI = ['#ec4a2a', '#2a7cf0', '#ffc21f', '#22a866'];
 export const NOMI_CPU = ['Zi’ Nicola', 'Donna Filomena', 'Compare Rocco', 'Zia Concetta'];

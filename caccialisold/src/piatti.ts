@@ -1,83 +1,105 @@
-/** I piatti di maiolica delle caselle e il piano del tabellone, dipinti in codice. */
+/** I conci di maiolica, le medaglie delle schede e la lastra del tabellone, dipinti in codice. */
 import { CASELLE, ZONE, type Ambito } from './dati';
-import { LATO, MAZZO, PIATTO, POSTO, SCRITTA, anello } from './tavola';
-import { BLU, BLU2, CREMA, FIGURE, OCRA, casa, fiore, foglia, torre, type C } from './pennello';
-import { larga, scrivi } from './lettere';
+import { ANG, AX, CONCA, FONDO, LATO, MAZZO, PERIM, POSTO, angolo, anello, largo, profilo, rientra, sagoma, SCRITTA, type Punto } from './tavola';
+import { BLU, CREMA, FIGURE, FIG_CARTE, SEGNI, casa, fiore, foglia, torre, type C } from './pennello';
+import { larga, scrivi, type Tinta } from './lettere';
+export const VIA_Z = POSTO[22].z;
+const TITOLO = '"Sansita Swashed", serif', TESTO = '"Barlow Semi Condensed", sans-serif';
 const FIG = ['pecora', 'borgo', 'croco', 'rocca', 'monte', 'vaso', 'duomo', 'voce', 'fortezza', 'sbarra', 'rosa', 'pino', 'ponte', 'voce', 'guerriero', 'bivio', 'uva', 'castello', 'trabocco', 'abbazia', 'golfo', 'lupo', 'presentosa', 'torri', 'neve', 'lago', 'orso', 'cuore', 'lumi', 'acquedotto', 'confetti', 'rocce', 'spiga', 'obelisco', 'voce'];
-const SPECIALI: Record<string, string> = { raduno: '#a5781f', bottega: '#2c5aa8', carta: '#9c3d5d', casello: '#5f6672', campo: '#5f9440', bivio: '#a36b35', bufera: '#5f87ab', sagra: '#c4471f' };
+const SPECIALI: Record<string, string> = { raduno: '#8c1c34', bottega: '#173f5c', carta: '#e39a17', casello: '#4c545c', campo: '#6f9a3a', bivio: '#0d5a5f', bufera: '#4d6f96', sagra: '#d1471c' };
 export const coloreCasella = (i: number) => CASELLE[i].zona !== undefined ? ZONE[CASELLE[i].zona!].colore : SPECIALI[CASELLE[i].tipo];
-
-/** ogni ambiente ha il suo motivo sul bordo: onde, cime, foglie, losanghe */
-function bordo(c: C, col: string, a: Ambito | null, R: number) {
-  c.fillStyle = col; c.beginPath(); c.arc(0, 0, R, 0, 6.3); c.arc(0, 0, R * 0.8, 0, 6.3, true); c.fill(); c.strokeStyle = BLU; c.lineWidth = R * 0.02; for (const r of [0.985, 0.8]) { c.beginPath(); c.arc(0, 0, R * r, 0, 6.3); c.stroke(); }
-  const n = a === 'mare' ? 24 : a === 'monte' ? 22 : a === 'valle' ? 18 : 20; c.fillStyle = c.strokeStyle = CREMA; c.lineWidth = R * 0.028;
-  for (let i = 0; i < n; i++) {
-    c.save(); c.rotate(i / n * 6.2832); c.translate(0, -R * 0.89); c.beginPath(); const u = R * 0.048;
-    if (a === 'mare') { c.arc(0, u * 0.5, u * 1.15, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); } else if (a === 'monte') { c.moveTo(-u * 1.3, u); c.lineTo(0, -u * 1.1); c.lineTo(u * 1.3, u); c.fill(); }
-    else if (a === 'valle') { c.ellipse(-u * 0.6, 0, u * 0.5, u * 1.3, 0.6, 0, 6.3); c.ellipse(u * 0.9, 0, u * 0.5, u * 1.3, -0.6, 0, 6.3); c.fill(); } else if (a === 'citta') { c.moveTo(0, -u * 1.2); c.lineTo(u, 0); c.lineTo(0, u * 1.2); c.lineTo(-u, 0); c.fill(); } else { c.arc(0, 0, u * 0.6, 0, 6.3); c.fill(); }
-    c.restore();
-  }
-}
+const mescola = (a: string, b: string, k: number) => { const p = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)), x = p(a), y = p(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
+const traccia = (c: C, P: Punto[], ox = 0, oz = 0) => { c.beginPath(); P.forEach(([x, z]) => c.lineTo(x - ox, z - oz)); c.closePath(); };
+const segno = (c: C, z: number, x: number, y: number, r: number, col: string) => { c.save(); c.translate(x, y); c.scale(r, r); c.fillStyle = col; c.fill(new Path2D(SEGNI[z])); c.restore(); };
+const figura = (c: C, n: string, x: number, y: number, r: number) => { c.save(); c.translate(x, y); c.scale(r / 50, r / 50); c.lineWidth = 3.2; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = BLU; c.fillStyle = CREMA; FIGURE[n](c); c.restore(); };
 const spezza = (n: string, max: number): string[] => { if (n.length <= max || !n.includes(' ')) return [n]; const p = n.split(' '); let m = [n], d = 99; for (let i = 1; i < p.length; i++) { const a = p.slice(0, i).join(' '), b = p.slice(i).join(' '), k = Math.abs(a.length - b.length); if (k < d) { d = k; m = [a, b]; } } return m; };
-/** figura in alto, nome nella fascia, prezzo sotto */
-export function piatto(i: number, lato = 320, testo = true): HTMLCanvasElement {
-  const t = document.createElement('canvas'); t.width = t.height = lato; const c = t.getContext('2d')!, R = lato / 2, q = CASELLE[i]; c.translate(R, R);
-  const g = c.createRadialGradient(-R * 0.25, -R * 0.3, R * 0.1, 0, 0, R); g.addColorStop(0, '#fffdf4'); g.addColorStop(0.75, CREMA); g.addColorStop(1, '#e9dbb8'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, 0, 6.3); c.fill();
-  bordo(c, coloreCasella(i), q.zona !== undefined ? ZONE[q.zona].ambito : null, R * 0.99);
-  c.save(); if (testo) c.translate(0, -R * 0.27); const k = R * (testo ? 0.0098 : 0.0142); c.scale(k, k); c.lineWidth = 3; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = BLU; c.fillStyle = CREMA; FIGURE[FIG[i]](c); c.restore();
-  if (testo) {
-    const r = spezza(q.nome, 12); let f = R * 0.2; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#1b2d57'; const y0 = R * (r.length > 1 ? 0.25 : 0.32);
-    do c.font = `800 ${f}px "Alegreya Sans", sans-serif`; while (r.some((s, n) => c.measureText(s).width > 2 * Math.sqrt((R * 0.77) ** 2 - (y0 + (n + 0.35) * f * 0.9) ** 2) - 2) && (f -= 1) > 12);
-    r.forEach((s, n) => c.fillText(s, 0, y0 + n * f * 0.92)); if (q.prezzo) { c.font = `800 ${R * 0.2}px "Alegreya Sans", sans-serif`; c.fillStyle = '#9a4a12'; c.fillText(String(q.prezzo), 0, R * 0.64); }
-  }
+/** motivo leggero nello smalto: cime, onde, tetti, foglie */
+function motivo(c: C, a: Ambito | null, r: number, col: string) {
+  c.strokeStyle = c.fillStyle = col; c.lineWidth = 0.03; c.lineCap = 'round'; for (let z = -r; z < r; z += 0.3) for (let k = 0, x = -r; x < r; x += 0.36, k++) { const u = x + (Math.round(z / 0.3) % 2 ? 0.18 : 0); c.beginPath(); if (a === 'mare') { c.arc(u, z, 0.13, 0.2, 2.94); c.stroke(); } else if (a === 'monte') { c.moveTo(u - 0.1, z + 0.06); c.lineTo(u, z - 0.08); c.lineTo(u + 0.1, z + 0.06); c.stroke(); } else if (a === 'valle') { c.ellipse(u, z, 0.035, 0.1, 0.6, 0, 6.3); c.fill(); } else if (a === 'citta') { c.moveTo(u, z - 0.07); c.lineTo(u + 0.06, z); c.lineTo(u, z + 0.07); c.lineTo(u - 0.06, z); c.fill(); } else { c.arc(u, z, 0.035, 0, 6.3); c.fill(); } }
+}
+/** finestra a ogiva dove sta la figura */
+const ogiva = (c: C, w: number, h: number) => { c.beginPath(); c.moveTo(0, -h); c.bezierCurveTo(w * 0.35, -h * 0.72, w, -h * 0.62, w, -h * 0.05); c.bezierCurveTo(w, h * 0.72, w * 0.55, h, 0, h); c.bezierCurveTo(-w * 0.55, h, -w, h * 0.72, -w, -h * 0.05); c.bezierCurveTo(-w, -h * 0.62, -w * 0.35, -h * 0.72, 0, -h); c.closePath(); };
+export interface Quadro { x0: number; z0: number; lato: number }
+/** riquadro del concio nel suo sistema, centrato in POSTO */
+export const quadro = (i: number): Quadro => { const P = profilo(i), p = POSTO[i], X = P.map((q) => q[0] - p.x), Z = P.map((q) => q[1] - p.z), x0 = Math.min(...X) - 0.05, z0 = Math.min(...Z) - 0.05; return { x0, z0, lato: Math.max(Math.max(...X) - x0, Math.max(...Z) - z0) + 0.05 }; };
+export function concio(i: number, lato = 384): HTMLCanvasElement {
+  const t = document.createElement('canvas'); t.width = t.height = lato; const c = t.getContext('2d')!, Q = quadro(i), q = CASELLE[i], p = POSTO[i], P = profilo(i), col = coloreCasella(i), chiara = q.tipo === 'carta', ink = chiara ? '#4b0d1e' : '#fff7e6', am = q.zona !== undefined ? ZONE[q.zona].ambito : null, L = largo(i), A = angolo(i);
+  c.scale(lato / Q.lato, lato / Q.lato); c.translate(-Q.x0, -Q.z0); c.lineJoin = c.lineCap = 'round'; c.fillStyle = mescola(col, '#000000', 0.2); c.fillRect(Q.x0, Q.z0, Q.lato, Q.lato);
+  c.save(); traccia(c, P, p.x, p.z); c.clip(); const g = c.createRadialGradient(-0.3, -0.5, 0.1, 0, 0, 1.9); g.addColorStop(0, mescola(col, '#ffffff', 0.2)); g.addColorStop(0.55, col); g.addColorStop(1, mescola(col, '#000000', 0.26)); c.fillStyle = g; c.fillRect(-3, -3, 6, 6); motivo(c, am, 2.2, (chiara ? '#8c1c34' : '#ffffff') + '20'); c.restore();
+  c.strokeStyle = chiara ? '#8c1c34' : '#f3c55f'; c.lineWidth = 0.022; traccia(c, rientra(P, 0.1), p.x, p.z); c.stroke();
+  // figura nella sua ogiva
+  const V = i > 20 && i < 24, fx = L && q.prezzo ? -0.34 : 0, su = i > 0 && i < 5 ? 0.13 : 0, fy = A ? -0.5 : L ? -0.37 : -0.52 - su, w = A ? 0.78 : 0.56, h = A ? 0.7 : L ? 0.42 : 0.52; c.save(); c.translate(fx, fy); ogiva(c, w, h); c.fillStyle = '#00000038'; c.save(); c.translate(0.03, 0.05); ogiva(c, w, h); c.fill(); c.restore(); ogiva(c, w, h); const s = c.createLinearGradient(0, -h, 0, h); s.addColorStop(0, '#fffdf3'); s.addColorStop(1, '#f2e2c2'); c.fillStyle = s; c.fill(); c.lineWidth = 0.05; c.strokeStyle = chiara ? '#8c1c34' : '#f3c55f'; c.stroke(); c.restore(); figura(c, FIG[i], fx, fy + 0.03, Math.min(w * 0.8, h * 0.84));
+  // nome: grande quanto ci sta davvero dentro la cornice del proprietario; i nomi lunghi si stringono un poco
+  const R = rientra(P, 0.125), fetta = (z: number) => { let a = -9, b = 9; for (let k = 0; k < R.length; k++) { const [x1, z1] = R[k], [x2, z2] = R[(k + 1) % R.length], u = z + p.z; if ((z1 > u) === (z2 > u)) continue; const x = x1 + (x2 - x1) * (u - z1) / (z2 - z1) - p.x; if (x < 0) a = Math.max(a, x); else b = Math.min(b, x); } return [a, b]; };
+  const campo = (z: number, f: number) => { const q = [fetta(z - f * 0.5), fetta(z), fetta(z + f * 0.5)], a = Math.max(...q.map((v) => v[0])), b = Math.min(...q.map((v) => v[1])); return { m: (a + b) / 2, w: b - a - 0.07 }; };
+  const r = spezza(q.nome, L ? 12 : 9), due = r.length > 1, STR = 0.84, passo = 0.94, y0 = A ? (due ? (i === 5 ? 0.37 : 0.42) : 0.42) : L ? (due ? 0.22 : 0.4) : (due ? 0.2 : 0.36) - su; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = ink; c.shadowColor = chiara ? '#0000' : '#00000066'; c.shadowBlur = 2; c.shadowOffsetY = 1.5; const riq: Riquadro[] = [];
+  const scritta = (s: string, x: number, z: number, f: number, font: string, k = 1) => { c.save(); c.translate(x, z); c.scale(0.01 * k, 0.01); c.font = font.replace('$', String(f * 100)); const m = c.measureText(s); c.fillText(s, 0, 0); c.restore(); riq.push({ s, x0: x - m.width * 0.005 * k, x1: x + m.width * 0.005 * k, z0: z - m.actualBoundingBoxAscent * 0.01, z1: z + m.actualBoundingBoxDescent * 0.01 }); };
+  const NF = `700 $px ${TITOLO}`, lar = (s: string, f: number) => { c.font = NF.replace('$', '100'); return c.measureText(s).width * 0.01 * f; }; let f = due ? (L && !q.prezzo ? 0.31 : 0.345) : 0.5; c.save(); while (f > 0.18 && r.some((s, n) => lar(s, f) * STR > campo(y0 + n * f * passo, f).w - 0.03)) f -= 0.005; const zf = (n: number) => y0 + n * f * passo; const ks = r.map((_, n) => campo(zf(n), f)), sx = Math.max(...ks.map((k) => k.m - k.w / 2)), dx = Math.min(...ks.map((k) => k.m + k.w / 2)), pari = r.every((s) => lar(s, f) * STR <= dx - sx); r.forEach((s, n) => { const k = pari ? { m: (sx + dx) / 2, w: dx - sx } : ks[n]; scritta(s, k.m, zf(n), f, NF, Math.min(1, (k.w - 0.02) / lar(s, f))); }); c.restore();
+  // prezzo e simbolo di zona
+  if (q.prezzo) { const e = `${q.prezzo} €`, PF = `800 $px ${TESTO}`, z = q.zona !== undefined; if (L) { const px = Math.min(V ? 0.58 : 0.68, campo(-0.16, 0.3).m + campo(-0.16, 0.3).w / 2 - 0.25); scritta(e, px, z ? -0.16 : -0.3, 0.28, PF); if (z) segno(c, q.zona!, px, -0.5, 0.19, '#fff7e6'); } else { const y = A ? 0.98 : 0.91 - su, k = campo(y, 0.24); scritta(e, k.m + (z ? 0.16 : 0), y, 0.29, PF); if (z) segno(c, q.zona!, k.m - 0.42, y - 0.01, 0.15, '#fff7e6'); } }
+  MISURE[i] = { riq, R: R.map(([x, z]) => [x - p.x, z - p.z] as Punto), ogiva: { x: fx, z: fy, w, h } };
   return t;
 }
-const cache = new Map<number, string>();
-export const piattoUrl = (i: number) => { let u = cache.get(i); if (!u) cache.set(i, (u = piatto(i, 200, false).toDataURL())); return u; };
+export interface Riquadro { s: string; x0: number; x1: number; z0: number; z1: number }
+/** ingombri dei testi di ogni concio, per le prove */
+export const MISURE: { riq: Riquadro[]; R: Punto[]; ogiva: { x: number; z: number; w: number; h: number } }[] = [];
+/** medaglia a quattro lobi per schede, elenchi e regole */
+function medaglia(n: string, col: string, z?: number): HTMLCanvasElement {
+  const t = document.createElement('canvas'); t.width = t.height = 220; const c = t.getContext('2d')!; c.translate(110, 110); const quad = (r: number) => { c.beginPath(); for (let i = 0; i <= 160; i++) { const a = i / 160 * 6.2832, k = r * (0.86 + 0.14 * Math.abs(Math.cos(a * 2)) ** 0.6); c.lineTo(Math.cos(a + 0.785) * k, Math.sin(a + 0.785) * k); } c.closePath(); };
+  c.fillStyle = mescola(col, '#000000', 0.35); quad(108); c.fill(); c.fillStyle = col; quad(103); c.fill(); c.strokeStyle = '#f3c55f'; c.lineWidth = 4; quad(91); c.stroke(); const g = c.createLinearGradient(0, -80, 0, 80); g.addColorStop(0, '#fffdf3'); g.addColorStop(1, '#f0dfbd'); c.fillStyle = g; quad(82); c.fill(); figura(c, n, 0, 0, 62);
+  if (z !== undefined) { c.fillStyle = mescola(col, '#000000', 0.25); c.beginPath(); c.arc(76, 76, 30, 0, 6.3); c.fill(); c.strokeStyle = '#f3c55f'; c.lineWidth = 4; c.stroke(); segno(c, z, 76, 76, 18, '#fff7e6'); } return t;
+}
+const cache = new Map<string, string>(), url = (k: string, f: () => HTMLCanvasElement) => { let u = cache.get(k); if (!u) cache.set(k, (u = f().toDataURL())); return u; };
+export const piattoUrl = (i: number) => url('p' + i, () => medaglia(FIG[i], coloreCasella(i), CASELLE[i].zona));
+/** illustrazione di una carta: la figura in un tondo di raggi, con i tralci ai lati */
+export const cartaUrl = (k: number) => url('c' + k, () => { const t = document.createElement('canvas'); t.width = 520; t.height = 230; const c = t.getContext('2d')!, col = ['#f2b233', '#8fc0b8', '#e58a5a', '#b7c56a'][k % 4]; c.fillStyle = col; c.fillRect(0, 0, 520, 230); c.save(); c.translate(260, 126); for (let i = 0; i < 28; i++) { c.rotate(6.2832 / 28); if (i % 2) { c.fillStyle = '#ffffff33'; c.beginPath(); c.moveTo(0, 0); c.lineTo(-34, -320); c.lineTo(34, -320); c.fill(); } } c.fillStyle = '#fff8e6'; c.beginPath(); c.arc(0, 0, 98, 0, 6.3); c.fill(); c.strokeStyle = '#8c1c34'; c.lineWidth = 5; c.stroke(); c.restore(); figura(c, FIG_CARTE[k], 260, 124, 74); for (const s of [-1, 1]) { c.save(); c.translate(260 + s * 170, 130); c.scale(s, 1); c.lineWidth = 3; c.strokeStyle = BLU; for (let i = 0; i < 5; i++) { foglia(c, -40 + i * 20, 24 - i * 14, -1.2, 30, '#0d5a5f'); foglia(c, -40 + i * 20, 24 - i * 14, 0.5, 30, '#0d5a5f'); } fiore(c, 52, -44, 17, '#8c1c34'); c.restore(); } return t; });
+/** banconota nostra: pecora, orso o trabocco davanti al Gran Sasso */
+export function banconota(k: number): HTMLCanvasElement { const t = document.createElement('canvas'); t.width = 256; t.height = 128; const c = t.getContext('2d')!, [col, n, v] = [['#8fb7a0', 'pecora', '10'], ['#d99a74', 'orso', '50'], ['#8fb3cc', 'trabocco', '100']][k % 3]; c.fillStyle = col; c.fillRect(0, 0, 256, 128); c.fillStyle = '#ffffff44'; c.beginPath(); c.moveTo(0, 128); for (const [x, y] of [[40, 66], [70, 86], [120, 34], [160, 80], [200, 58], [256, 128]]) c.lineTo(x, y); c.fill(); c.strokeStyle = '#5c0f24'; c.lineWidth = 4; c.strokeRect(7, 7, 242, 114); c.fillStyle = '#fff8e6'; c.beginPath(); c.ellipse(170, 64, 50, 48, 0, 0, 6.3); c.fill(); c.lineWidth = 2.5; c.stroke(); figura(c, n, 170, 64, 38); c.fillStyle = '#5c0f24'; c.font = `800 44px ${TITOLO}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(v + ' €', 66, 66); return t; }
+export const banconotaUrl = (k: number) => url('b' + k, () => banconota(k));
 
-/* ---------- il piano ---------- */
-/** sagoma a smerli, come un vassoio di ceramica */
-export function sagoma(f = 0, n = 420): [number, number][] { return Array.from({ length: n }, (_, k) => { const p = anello(k / n * perim), o = 1.15 + PIATTO + f + 0.13 * Math.abs(Math.sin(k / n * Math.PI * 40)); return [p.x + p.nx * o, p.z + p.nz * o] as [number, number]; }); }
-const perim = (() => { let l = 0; for (let s = 0.01; s < 200; s += 0.01) { const a = anello(0), b = anello(s); if (s > 20 && Math.hypot(a.x - b.x, a.z - b.z) < 0.006) { l = s; break; } } return l; })();
-interface Aria { cielo: [string, string]; sole: string; neve: number; prato: [string, string, string]; mare: [string, string]; chioma: string; lettere: [string, string] }
+/* ---------- la lastra ---------- */
+interface Aria { cielo: [string, string, string]; sole: string; roccia: [string, string, string]; neve: number; prato: [string, string, string, string]; mare: [string, string]; chioma: string; lettere: Tinta }
 const ARIE: Aria[] = [
-  { cielo: ['#a9d9ef', '#eaf6e4'], sole: '#ffe27a', neve: 0.45, prato: ['#8cc268', '#a9d47c', '#6fae55'], mare: ['#57b3cf', '#2d83b4'], chioma: '#f2a9c4', lettere: ['#f3a81f', '#d8452b'] },
-  { cielo: ['#6cc4f0', '#fdeebb'], sole: '#fff3a0', neve: 0.12, prato: ['#d9c35c', '#e8d67e', '#9cb64c'], mare: ['#35c3d6', '#1678b8'], chioma: '#3f9448', lettere: ['#ffc12e', '#e8622a'] },
-  { cielo: ['#f2b98a', '#fbe3bd'], sole: '#ff9d4d', neve: 0.22, prato: ['#c98b46', '#dba95c', '#9c7a3c'], mare: ['#4f9bb0', '#2a6690'], chioma: '#cf5a26', lettere: ['#e88b21', '#a5263c'] },
-  { cielo: ['#9db7d8', '#e6eef6'], sole: '#fff8e8', neve: 1, prato: ['#eef3f7', '#ffffff', '#cddbe6'], mare: ['#5a8fb5', '#2e5f8f'], chioma: '#dfeaf2', lettere: ['#58b2e6', '#2455a4'] },
+  { cielo: ['#3f9fa6', '#a5d3c0', '#fbe6b5'], sole: '#ffd65c', roccia: ['#c6cdbf', '#8d9f9d', '#5d7c80'], neve: 0.55, prato: ['#4f8a4a', '#7db04e', '#a9c957', '#5f9a48'], mare: ['#2fa7ab', '#0d6d78'], chioma: '#f0a3b6', lettere: { su: '#ffdc62', giu: '#ef8c1d', filo: '#fff6e0', bordo: '#7a1230', lato: '#0b4a50' } },
+  { cielo: ['#1f8f9c', '#8ed0c0', '#fff0b0'], sole: '#fff0a0', roccia: ['#d8cdb0', '#a89f8a', '#75827c'], neve: 0.15, prato: ['#8a9a35', '#e3bd45', '#f2d774', '#b8a83c'], mare: ['#22b5b4', '#0a7385'], chioma: '#3d7f3e', lettere: { su: '#fff3a0', giu: '#f4a51e', filo: '#fffbe6', bordo: '#a3241f', lato: '#0a4f5a' } },
+  { cielo: ['#8b3a4a', '#e08a52', '#ffd891'], sole: '#ffb347', roccia: ['#c9a58c', '#98707a', '#6a5066'], neve: 0.25, prato: ['#7c4a2a', '#c06f2e', '#dd9c3f', '#8e5a2c'], mare: ['#3e8a93', '#1d5564'], chioma: '#c8391f', lettere: { su: '#ffe2a0', giu: '#e8882a', filo: '#fff3dc', bordo: '#5c0f24', lato: '#3b0c19' } },
+  { cielo: ['#35587c', '#8fb2c9', '#e9eef0'], sole: '#fdf6df', roccia: ['#e3e9ec', '#a5b6c4', '#708699'], neve: 1, prato: ['#b9cdd8', '#e6eef2', '#fbfdfd', '#cfdde5'], mare: ['#47829a', '#1f4f6c'], chioma: '#e6f0f5', lettere: { su: '#ffffff', giu: '#a9dfe2', filo: '#ffffff', bordo: '#0f5a6b', lato: '#0a3340' } },
 ];
 export const PX = 64;
-/** il piano del tabellone in una stagione */
 export function piano(st: number): HTMLCanvasElement {
-  const A = ARIE[st], t = document.createElement('canvas'), mx = LATO.x + 0.3, mz = LATO.z + 0.3; t.width = Math.round(mx * 2 * PX); t.height = Math.round(mz * 2 * PX); const c = t.getContext('2d')!; c.scale(PX, PX); c.translate(mx, mz); c.lineJoin = c.lineCap = 'round';
-  c.fillStyle = '#f6ead0'; c.fillRect(-mx, -mz, mx * 2, mz * 2);
-  const via = (f: number) => { c.beginPath(); for (let i = 0; i <= 200; i++) { const p = anello(i / 200 * perim, f); c.lineTo(p.x, p.z); } c.closePath(); };
-  // cornice: tralcio blu cobalto con fiori
-  c.strokeStyle = BLU; c.lineWidth = 0.09; via(2); c.stroke(); c.lineWidth = 0.035; via(1.84); c.stroke();
-  const N = 64; for (let i = 0; i < N; i++) { const s = (i + 0.5) / N * perim, p = anello(s, 1.42 + (i % 2 ? 0.1 : -0.1)), an = Math.atan2(p.nz, p.nx); c.save(); c.translate(p.x, p.z); c.rotate(an); c.scale(0.0095, 0.0095); c.lineWidth = 3; c.strokeStyle = BLU; c.globalAlpha = 0.5; if (i % 4 === 0) fiore(c, 0, 0, 15, OCRA); else { foglia(c, 0, 0, 1.2, 34, BLU2); foglia(c, 0, 0, -1.2, 34, BLU2); } c.restore(); }
-  // corsia dell'anello e scorciatoia
-  c.strokeStyle = '#e2c78f'; c.lineWidth = 1.5; via(0); c.stroke(); c.strokeStyle = '#eed9ab'; c.lineWidth = 1.24; via(0); c.stroke();
-  // centro: un solo paesaggio, dal Gran Sasso al mare
-  c.save(); via(-1.12); c.clip(); const cielo = c.createLinearGradient(0, -10.2, 0, -1); cielo.addColorStop(0, A.cielo[0]); cielo.addColorStop(1, A.cielo[1]); c.fillStyle = cielo; c.fillRect(-7, -11, 14, 22);
-  const so = c.createRadialGradient(3.4, -8.7, 0.1, 3.4, -8.7, 2.6); so.addColorStop(0, A.sole); so.addColorStop(0.28, A.sole); so.addColorStop(0.34, A.sole + '66'); so.addColorStop(1, A.sole + '00'); c.fillStyle = so; c.fillRect(0, -11, 7, 6);
-  const cime = (y: number, h: number, col: string, om: string, k: number, neve: number) => { const P: [number, number][] = []; for (let x = -7; x <= 7.01; x += 0.5) { const q = Math.abs(Math.sin(x * 0.9 + k)) * 0.6 + Math.abs(Math.sin(x * 2.3 + k * 2)) * 0.25 + Math.exp(-((x + 1.4 * Math.cos(k)) ** 2) / 3) * 0.9; P.push([x, y - q * h]); } c.fillStyle = col; c.beginPath(); c.moveTo(-7, 11); P.forEach(([a, b]) => c.lineTo(a, b)); c.lineTo(7, 11); c.fill(); P.forEach(([a, b], i) => { if (!i || i === P.length - 1) return; const s = P[i + 1]; c.fillStyle = om; c.beginPath(); c.moveTo(a, b); c.lineTo(s[0], s[1]); c.lineTo(a + 0.28, y + 0.4); c.fill(); if (b < P[i - 1][1] && b < s[1] && neve > 0.05) { c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(a, b - 0.02); c.lineTo(a - 0.34 * neve - 0.12, b + 0.75 * neve + 0.15); c.lineTo(a - 0.05, b + 0.5 * neve + 0.05); c.lineTo(a + 0.16, b + 0.8 * neve + 0.1); c.lineTo(a + 0.3 * neve + 0.12, b + 0.55 * neve + 0.12); c.fill(); } }); };
-  cime(-6.7, 1.3, '#9db6d6', '#8ba6ca', 2.2, A.neve * 0.8); cime(-6.1, 1.5, '#7f9cc2', '#6a88b2', 0.3, A.neve);
-  const colle = (y: number, a: number, k: number, col: string) => { c.fillStyle = col; c.beginPath(); c.moveTo(-7, 11); for (let x = -7; x <= 7; x += 0.25) c.lineTo(x, y + Math.sin(x * 0.7 + k) * a + Math.sin(x * 1.9 + k) * a * 0.25); c.lineTo(7, 11); c.fill(); };
-  colle(-5.7, 0.35, 1, A.prato[2]); colle(-3.9, 0.3, 2.6, A.prato[1]); colle(-0.6, 0.35, 0.4, A.prato[0]); colle(1.5, 0.3, 2, A.prato[1]); colle(4.9, 0.3, 4, A.prato[2]);
-  // filari, borgo e alberi dipinti
-  c.strokeStyle = A.prato[2]; c.lineWidth = 0.06; c.globalAlpha = 0.7; for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(2.2 + i * 0.5, -0.1); c.quadraticCurveTo(2.6 + i * 0.55, 0.7, 2.9 + i * 0.62, 1.35); c.stroke(); } c.globalAlpha = 1;
-  c.save(); c.translate(-3.5, 0.75); c.scale(0.019, 0.019); c.lineWidth = 2.4; c.strokeStyle = BLU; casa(c, -28, 0, 26, 22); casa(c, 30, 2, 26, 24); torre(c, 12, 0, 14, 52); casa(c, -6, 4, 26, 32); c.restore();
-  const albero = (x: number, z: number, r: number) => { c.strokeStyle = '#7a5233'; c.lineWidth = r * 0.3; c.beginPath(); c.moveTo(x, z); c.lineTo(x, z - r * 1.3); c.stroke(); c.fillStyle = A.chioma; for (const [a, b] of [[0, -2], [-0.6, -1.4], [0.6, -1.45]]) { c.beginPath(); c.arc(x + a * r, z + b * r, r * 0.75, 0, 6.3); c.fill(); } c.fillStyle = '#ffffff44'; c.beginPath(); c.arc(x - r * 0.3, z - r * 2.1, r * 0.35, 0, 6.3); c.fill(); };
-  for (const [x, z, r] of [[-5, 1.1, 0.24], [-4.7, 1.6, 0.2], [0.9, 0.5, 0.22], [1.35, 0.72, 0.18], [4.9, 1.9, 0.24], [-5.1, 5.1, 0.22], [5, 5.3, 0.2]]) albero(x, z, r);
-  // la costa: spiaggia e Adriatico sotto la Majella
-  const riva = (f: number) => { c.beginPath(); c.moveTo(-7, 11); for (let x = -7; x <= 7; x += 0.2) c.lineTo(x, 9.15 + f + Math.sin(x * 0.9) * 0.16); c.lineTo(7, 11); }; c.fillStyle = '#f0d9a0'; riva(-0.32); c.fill(); const ma = c.createLinearGradient(0, 8.8, 0, 10.4); ma.addColorStop(0, A.mare[0]); ma.addColorStop(1, A.mare[1]); c.fillStyle = ma; riva(0); c.fill();
-  c.restore();
-  // scorciatoia
-  c.strokeStyle = '#e2c78f'; const sc = () => { c.beginPath(); const P = [15, 21, 22, 23, 24].map((i) => POSTO[i]); c.moveTo(P[0].x, P[0].z); for (let i = 1; i < P.length; i++) c.lineTo(P[i].x, P[i].z); c.stroke(); }; c.lineWidth = 1.1; sc(); c.strokeStyle = '#eed9ab'; c.lineWidth = 0.86; sc();
-  c.strokeStyle = BLU; c.lineWidth = 0.06; via(-1.12); c.stroke(); c.lineWidth = 0.03; via(-1.2); c.stroke();
-  // rosette sotto i mazzi
-  for (const x of [MAZZO.x, -MAZZO.x]) { c.save(); c.translate(x, MAZZO.z); c.fillStyle = '#fff6dfcc'; c.beginPath(); for (let i = 0; i <= 64; i++) { const a = i / 64 * 6.2832, r = 1.2 + 0.09 * Math.abs(Math.sin(a * 6)); c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.strokeStyle = BLU; c.lineWidth = 0.05; c.stroke(); c.restore(); }
+  const A = ARIE[st], t = document.createElement('canvas'), mx = LATO.x + 0.3, mz = LATO.z + 0.3; t.width = Math.round(mx * 2 * PX); t.height = Math.round(mz * 2 * PX); const c = t.getContext('2d')!; c.scale(PX, PX); c.translate(mx, mz); c.lineJoin = c.lineCap = 'round'; let sm = 7; const caso = () => { sm = (sm * 16807) % 2147483647; return sm / 2147483647; };
+  // pietra della Majella, con venature e fossili
+  c.fillStyle = st === 3 ? '#dfe3e2' : '#ded3bf'; c.fillRect(-mx, -mz, mx * 2, mz * 2); for (let i = 0; i < 1500; i++) { c.fillStyle = caso() < 0.5 ? '#ffffff26' : '#6d5b4618'; c.beginPath(); c.ellipse((caso() - 0.5) * 2 * mx, (caso() - 0.5) * 2 * mz, 0.02 + caso() * 0.16, 0.01 + caso() * 0.05, caso() * 3, 0, 6.3); c.fill(); }
+  c.strokeStyle = '#8c1c34'; c.lineWidth = 0.07; traccia(c, sagoma(-0.13)); c.stroke(); c.strokeStyle = '#6d5b4688'; c.lineWidth = 0.02; traccia(c, sagoma(-0.02)); c.stroke();
+  const via = (f: number) => { c.beginPath(); for (let i = 0; i <= 240; i++) { const p = anello(i / 240 * PERIM, f); c.lineTo(p.x, p.z); } c.closePath(); };
+  c.fillStyle = '#4a2a25'; via(FONDO / 2 + 0.1); c.fill();
+  // il paesaggio: un manifesto dell'Abruzzo, dal Gran Sasso al mare
+  c.save(); via(-FONDO / 2 + 0.16); c.clip(); const cielo = c.createLinearGradient(0, -10.1, 0, -4.9); A.cielo.forEach((k, i) => cielo.addColorStop(i / 2, k)); c.fillStyle = cielo; c.fillRect(-6, -11, 12, 22);
+  c.save(); c.translate(2.35, -8.45); c.fillStyle = A.sole; c.globalAlpha = 0.2; for (let i = 0; i < 24; i++) { c.rotate(6.2832 / 24); if (i % 2) { c.beginPath(); c.moveTo(0, 0); c.lineTo(-0.9, -12); c.lineTo(0.9, -12); c.fill(); } } c.globalAlpha = 0.45; c.beginPath(); c.arc(0, 0, 1.0, 0, 6.3); c.fill(); c.globalAlpha = 1; c.beginPath(); c.arc(0, 0, 0.72, 0, 6.3); c.fill(); c.restore();
+  c.translate(0, -0.7); const nube = (x: number, z: number, r: number) => { c.fillStyle = '#fffaf0cc'; c.beginPath(); for (const [a, b, k] of [[-1, 0, 0.5], [-0.35, -0.25, 0.7], [0.4, -0.12, 0.6], [1.05, 0.05, 0.42]]) { c.moveTo(x + a * r + k * r, z + b * r); c.arc(x + a * r, z + b * r, k * r, 0, 6.3); } c.fill(); }; nube(-3.1, -8.6, 0.42); nube(0.2, -8.85, 0.3);
+  // le cime: facce in luce, facce in ombra, neve sulle creste
+  const cime = (P: Punto[], base: number, [lu, me, om]: string[], neve: number) => { c.fillStyle = me; c.beginPath(); c.moveTo(-6, base + 6); P.forEach(([x, y]) => c.lineTo(x, y)); c.lineTo(6, base + 6); c.fill(); P.forEach(([x, y], i) => { const a = P[i - 1], b = P[i + 1]; if (!a || !b || y > a[1] || y > b[1]) return; const h = base - y; c.fillStyle = lu; c.beginPath(); c.moveTo(x, y); c.lineTo(a[0], a[1]); c.lineTo(a[0] + (x - a[0]) * 0.5, base); c.lineTo(x - h * 0.12, y + h * 0.5); c.fill(); c.fillStyle = om; c.beginPath(); c.moveTo(x, y); c.lineTo(b[0], b[1]); c.lineTo(x + (b[0] - x) * 0.4, base + 0.3); c.lineTo(x + h * 0.1, y + h * 0.55); c.lineTo(x - h * 0.04, y + h * 0.3); c.fill(); const n = h * (0.18 + neve * 0.34); c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(x, y - 0.03); const q = (r: Punto, k: number): Punto => [x + (r[0] - x) * k, y + (r[1] - y) * k]; const l = q(a, 0.25 + neve * 0.45), d = q(b, 0.25 + neve * 0.45); c.lineTo(...l); c.lineTo(l[0] + (x - l[0]) * 0.35, l[1] + n * 0.25); c.lineTo(x - n * 0.25, y + n * 0.75); c.lineTo(x, y + n * 0.55); c.lineTo(x + n * 0.22, y + n); c.lineTo(d[0] - (d[0] - x) * 0.3, d[1] + n * 0.2); c.lineTo(...d); c.fill(); }); };
+  cime([[-6, -6.3], [-4.9, -7.2], [-4.1, -6.7], [-3, -7.5], [-2.1, -6.8], [0.4, -7.1], [1.5, -6.6], [2.6, -7.3], [3.5, -6.7], [4.6, -7.4], [6, -6.5]], -5.4, [mescola(A.roccia[0], A.cielo[1], 0.5), mescola(A.roccia[1], A.cielo[1], 0.5), mescola(A.roccia[2], A.cielo[1], 0.45)], A.neve * 0.7);
+  cime([[-6, -5.5], [-4.6, -6.5], [-3.9, -6], [-2.5, -7.4], [-1.9, -7.05], [-0.95, -8.75], [-0.3, -7.6], [0.25, -7.95], [1.2, -6.5], [2.2, -7.05], [3.2, -6], [4.2, -6.6], [6, -5.4]], -4.6, A.roccia, A.neve);
+  c.translate(0, 0.7); const colle = (y: number, a: number, k: number, col: string) => { const g = c.createLinearGradient(0, y - 0.5, 0, y + 3); g.addColorStop(0, mescola(col, '#ffffff', 0.16)); g.addColorStop(1, mescola(col, '#000000', 0.1)); c.fillStyle = g; c.beginPath(); c.moveTo(-6, 11); for (let x = -6; x <= 6; x += 0.2) c.lineTo(x, y + Math.sin(x * 0.75 + k) * a + Math.sin(x * 1.9 + k) * a * 0.25); c.lineTo(6, 12); c.fill(); };
+  const filari = (x: number, z: number, n: number, l: number, col: string, inc: number) => { c.strokeStyle = col; c.lineWidth = 0.09; c.setLineDash([0.02, 0.17]); for (let i = 0; i < n; i++) { c.beginPath(); c.moveTo(x + i * 0.24, z + i * 0.03); c.quadraticCurveTo(x + i * 0.27 + inc * 0.5, z + l * 0.5, x + i * 0.34 + inc, z + l); c.stroke(); } c.setLineDash([]); };
+  colle(-5.5, 0.3, 1, A.prato[0]); filari(-4.6, -4.9, 7, 1, mescola(A.prato[0], '#000000', 0.25), 0.3); colle(-3.5, 0.32, 2.7, A.prato[1]); filari(2.5, -3.2, 8, 1.1, mescola(A.prato[1], '#000000', 0.24), -0.5); colle(-1.3, 0.3, 0.4, A.prato[2]); colle(0.15, 0.22, 2, A.prato[1]); colle(2.0, 0.25, 3.5, A.prato[3]); colle(4.35, 0.18, 1, A.prato[2]);
+  // il tratturo che scende dai monti
+  c.strokeStyle = '#fff3d2'; c.globalAlpha = 0.75; for (const [w, a] of [[0.34, 0.5], [0.2, 1]]) { c.lineWidth = w; c.globalAlpha = a * 0.75; c.beginPath(); c.moveTo(0.4, -0.1); c.bezierCurveTo(1.9, 0.5, -1.6, 1.3, -0.2, 2.2); c.bezierCurveTo(1.1, 3, -0.7, 3.8, 0, 5.2); c.stroke(); } c.globalAlpha = 1;
+  // borghi, cipressi e alberi
+  const borgo = (x: number, z: number, k: number, f: (c: C) => void) => { c.save(); c.translate(x, z); c.scale(k, k); c.lineWidth = 2.6; c.strokeStyle = BLU; f(c); c.restore(); }; borgo(-3.1, 0.55, 0.014, (c) => { casa(c, -34, 0, 24, 20); casa(c, 34, 2, 26, 22); torre(c, 14, 0, 14, 56); casa(c, -8, 3, 26, 30); }); borgo(3.15, 0.5, 0.0125, (c) => { FIGURE.rocca(c); });
+  const cipresso = (x: number, z: number, h: number) => { c.fillStyle = st === 3 ? '#8fa9ad' : '#1f5a4a'; c.beginPath(); c.moveTo(x, z - h); c.quadraticCurveTo(x + h * 0.26, z - h * 0.3, x, z); c.quadraticCurveTo(x - h * 0.26, z - h * 0.3, x, z - h); c.fill(); }, albero = (x: number, z: number, r: number) => { c.strokeStyle = '#6b4029'; c.lineWidth = r * 0.3; c.beginPath(); c.moveTo(x, z); c.lineTo(x, z - r * 1.3); c.stroke(); c.fillStyle = mescola(A.chioma, '#000000', 0.18); for (const [a, b] of [[0, -2], [-0.6, -1.4], [0.6, -1.45]]) { c.beginPath(); c.arc(x + a * r, z + b * r, r * 0.75, 0, 6.3); c.fill(); } c.fillStyle = A.chioma; for (const [a, b] of [[-0.12, -2.15], [-0.7, -1.55], [0.45, -1.6]]) { c.beginPath(); c.arc(x + a * r, z + b * r, r * 0.55, 0, 6.3); c.fill(); } };
+  for (const [x, z, h] of [[-2.35, 0.6, 0.55], [-2.2, 0.66, 0.42], [2.4, 0.55, 0.5], [0.95, 2.5, 0.5], [1.1, 2.62, 0.38], [-1, 4.5, 0.45]]) cipresso(x, z, h); for (const [x, z, r] of [[-0.95, 2.35, 0.17], [-0.65, 2.62, 0.13], [0.75, 4.35, 0.16], [1.0, 4.6, 0.12], [-3.75, 1.9, 0.16], [3.75, 1.75, 0.15]]) albero(x, z, r);
+  c.save(); c.translate(0, 0.7);
+  // la costa e l'Adriatico: qui sorgono i trabocchi
+  const riva = (y: number, a: number) => { c.beginPath(); c.moveTo(-6, 11); for (let x = -6; x <= 6; x += 0.15) c.lineTo(x, y + Math.sin(x * 1.1) * a); c.lineTo(6, 11); }; c.fillStyle = '#f5dfa6'; riva(8.02, 0.05); c.fill(); c.fillStyle = '#fffaf0'; riva(8.17, 0.07); c.fill(); const ma = c.createLinearGradient(0, 8.1, 0, 9.5); ma.addColorStop(0, A.mare[0]); ma.addColorStop(1, A.mare[1]); c.fillStyle = ma; riva(8.25, 0.07); c.fill(); c.strokeStyle = '#ffffff66'; c.lineWidth = 0.035; for (let i = 0; i < 46; i++) { const x = (caso() - 0.5) * 10, z = 8.45 + caso() * 0.85; c.beginPath(); c.arc(x, z, 0.12, 3.6, 5.8); c.stroke(); }
+  // discesa e salita della scorciatoia
+  for (const k of [-1, 1]) { const P: Punto[] = k > 0 ? [[AX - ANG + 0.35, 8.9], [4.2, 8.1], [3.25, VIA_Z - 0.65]] : [[-AX + ANG - 0.35, 8.9], [-4.2, 8.1], [-3.25, VIA_Z - 0.65]]; for (const [w, s] of [[0.62, '#8a6a48'], [0.5, '#f4e2b8']] as [number, string][]) { c.strokeStyle = s; c.lineWidth = w; c.beginPath(); c.moveTo(...P[0]); c.quadraticCurveTo(...P[1], ...P[2]); c.stroke(); } }
+  c.fillStyle = '#4a2a25'; c.fillRect(-3.3, VIA_Z - 0.7 - 1.0, 6.6, 2.0); c.restore(); c.restore(); c.strokeStyle = '#8c1c34'; c.lineWidth = 0.06; via(-FONDO / 2 + 0.13); c.stroke();
+  // vassoi di pietra per il mazzo e la conca
+  for (const m of [MAZZO, CONCA]) { c.save(); c.translate(m.x, m.z); const q = (r: number) => { c.beginPath(); for (let i = 0; i <= 96; i++) { const a = i / 96 * 6.2832, k = r + 0.07 * Math.cos(a * 8); c.lineTo(Math.cos(a) * k, Math.sin(a) * k); } }; c.fillStyle = '#0003'; c.translate(0.05, 0.08); q(1.12); c.fill(); c.translate(-0.05, -0.08); c.fillStyle = '#efe5d2'; q(1.12); c.fill(); c.strokeStyle = '#8c1c34'; c.lineWidth = 0.05; q(1.0); c.stroke(); c.fillStyle = '#0d5a5f'; for (let i = 0; i < 16; i++) { c.rotate(6.2832 / 16); c.beginPath(); c.ellipse(0, -0.9, 0.035, 0.07, 0, 0, 6.3); c.fill(); } c.restore(); }
   // la scritta
-  const a1 = "'Ngul", a2 = 'a mammt', lw = SCRITTA.x1 - SCRITTA.x0 - 0.5, h2 = Math.min(1.16, lw / larga(a2)), h1 = h2 * 1.16; scrivi(c, a1, -0.15, SCRITTA.z0 + h1 * 1.62 + 0.2, h1, A.lettere, 0.05); scrivi(c, a2, 0, SCRITTA.z1 - 0.3, h2, A.lettere, 0.05);
+  const w = SCRITTA.x1 - SCRITTA.x0 - 0.3, riga = (s: string, y: number, alt: number, max: number, cu: number) => { const h = Math.min(max, w / (larga(s) + 0.3)); scrivi(c, s, 0, y, h, A.lettere, cu, alt); }; riga("'Ngul", SCRITTA.z0 + 2.35, 1.42, 1.5, 0.1); riga('a mammt', SCRITTA.z1 - 1.05, 1.72, 1.5, 0.1);
+  for (let i = -4; i <= 4; i++) { const s = i % 2 ? 0.1 : 0.17, x = i * 0.42, z = SCRITTA.z1 - 0.42 + i * i * 0.006; c.fillStyle = A.lettere.bordo; c.beginPath(); c.moveTo(x - s * 1.2, z); c.quadraticCurveTo(x, z - s * 0.3, x, z - s); c.quadraticCurveTo(x, z - s * 0.3, x + s * 1.2, z); c.quadraticCurveTo(x, z + s * 0.3, x, z + s); c.quadraticCurveTo(x, z + s * 0.3, x - s * 1.2, z); c.fill(); }
   return t;
 }

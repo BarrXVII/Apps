@@ -1,26 +1,19 @@
-/** Lettering fatto da noi: ogni lettera è un gesto di pennello, non un carattere. Linea di base a 0, verso l'alto è negativo. */
-import { BLU } from './pennello';
+/** Carattere da insegna incisa, disegnato da noi: aste che si allargano alle estremità, filo inciso al centro, spessore di ceramica. Alto 1, linea di base a 0. */
 const G: Record<string, [number, string]> = {
-  a: [1.0, 'M.78 -.7C.6 -1.04 .05 -1 .05 -.48C.05 .06 .58 .1 .78 -.38M.8 -.95C.74 -.5 .74 -.1 .98 -.05'],
-  c: [0.84, 'M.76 -.76C.5 -1.1 .05 -.95 .05 -.45C.05 .1 .55 .1 .8 -.18'],
-  C: [1.28, 'M1.14 -1.3C.9 -1.88 .05 -1.62 .05 -.75C.05 .15 .85 .15 1.2 -.3'],
-  i: [0.46, 'M.16 -.92C.1 -.4 .1 0 .4 -.05M.2 -1.36L.21 -1.34'],
-  l: [0.5, 'M.17 -1.66C.1 -.8 .05 0 .44 -.05'],
-  s: [0.8, 'M.7 -.82C.4 -1.12 .05 -.9 .12 -.66C.2 -.44 .72 -.5 .68 -.2C.62 .1 .2 .08 .03 -.14'],
-  o: [0.95, 'M.45 -.95C-.1 -.95 -.05 .03 .43 .03C.96 .03 .95 -.95 .41 -.94'],
-  d: [1.02, 'M.74 -.65C.55 -1.0 .05 -.95 .05 -.45C.05 .08 .6 .1 .76 -.4M.84 -1.66C.74 -.8 .74 -.05 1.0 -.05'],
-  N: [1.34, 'M.08 .02C.15 -.5 .12 -1.1 .2 -1.5C.45 -1 .8 -.5 1.03 -.02C1.05 -.6 1.1 -1.1 1.24 -1.62'],
-  g: [0.98, 'M.76 -.7C.6 -1.0 .05 -.98 .05 -.5C.05 0 .6 0 .77 -.42M.82 -.95C.8 -.3 .95 .62 .46 .66C.2 .68 -.02 .5 .0 .3'],
-  u: [1.02, 'M.1 -.92C.02 -.4 .08 .02 .38 .02C.65 .02 .76 -.4 .78 -.92C.75 -.5 .74 -.05 1.0 -.04'],
-  m: [1.4, 'M.1 -.92C.12 -.6 .1 -.3 .1 0M.1 -.5C.2 -1.05 .62 -1.05 .62 -.55L.62 0M.62 -.5C.72 -1.05 1.14 -1.05 1.14 -.55C1.14 -.2 1.12 0 1.36 -.04'],
-  t: [0.72, 'M.36 -1.42C.3 -.7 .2 .03 .62 0M.02 -.9C.25 -.86 .5 -.9 .74 -.97'],
-  "'": [0.34, 'M.22 -1.62C.28 -1.45 .22 -1.28 .08 -1.18'], ' ': [0.5, ''],
+  A: [0.96, 'M.07 0L.44 -1M.5 -1L.89 0M.24 -.3H.72'], C: [0.9, 'M.84 -.78C.68 -1.08 .13 -1.1 .13 -.5C.13 .1 .68 .08 .84 -.22'], D: [0.94, 'M.14 -1V0M.02 -.93H.3C1 -.93 1 -.07 .3 -.07H.02'], G: [0.98, 'M.86 -.78C.7 -1.08 .13 -1.1 .13 -.5C.13 .1 .7 .08 .84 -.14M.84 .02V-.46M.54 -.43H.97'],
+  I: [0.34, 'M.17 -1V0'], L: [0.76, 'M.15 -1V0M.06 -.07H.74'], M: [1.14, 'M.11 0L.2 -1M.22 -.98L.57 -.22M.57 -.22L.92 -.98M.94 -1L1.03 0'], N: [0.96, 'M.14 0V-1M.14 -.98L.82 -.02M.82 0V-1'],
+  O: [1, 'M.5 -.95C-.01 -.95 -.01 -.05 .5 -.05C1.01 -.05 1.01 -.95 .5 -.95'], S: [0.76, 'M.67 -.78C.52 -1.06 .1 -1 .13 -.73C.17 -.44 .66 -.56 .64 -.26C.62 .06 .18 .04 .07 -.24'], T: [0.84, 'M.42 -.96V0M.03 -.93H.81'], U: [0.92, 'M.14 -1V-.4C.14 .08 .78 .08 .78 -.4V-1'], "'": [0.3, 'M.2 -1.02L.13 -.76'], ' ': [0.36, ''],
 };
-export const larga = (t: string) => [...t].reduce((a, l) => a + G[l][0] + 0.12, 0);
-/** scrive `t` centrato in x: `h` è quanto vale un'unità; le lettere ballano un poco, come dipinte */
-export function scrivi(c: CanvasRenderingContext2D, t: string, x: number, y: number, h: number, col: [string, string], curva = 0.1) {
-  const W = larga(t), passi: [number, string, number, number][] = [[0.62, '#00000033', 0.05, 0.09], [0.56, BLU, 0, 0], [0.4, '#fff6df', 0, 0], [0.27, '', 0, 0], [0.06, '#ffffffb0', -0.05, -0.06]];
-  c.save(); c.lineCap = c.lineJoin = 'round'; const g = c.createLinearGradient(0, -1.5, 0, 0.3); g.addColorStop(0, col[0]); g.addColorStop(1, col[1]);
-  for (const [w, s, dx, dy] of passi) { let p = -W / 2; [...t].forEach((l, i) => { const m = (p + G[l][0] / 2) / (W / 2); c.save(); c.translate(x + (p + dx) * h, y + (dy + curva * m * m * 2.2 + (i % 2 ? 0.05 : -0.04)) * h); c.rotate(curva * m * 0.9 + (i % 3 - 1) * 0.025); c.scale(h, h); c.lineWidth = w; c.strokeStyle = s || g; if (G[l][1]) c.stroke(new Path2D(G[l][1])); c.restore(); p += G[l][0] + 0.12; }); }
-  c.restore();
+const SP = 0.13; export const larga = (t: string) => [...t.toUpperCase()].reduce((a, l) => a + G[l][0] + SP, -SP);
+type Asta = { x: number; y: number; nx: number; ny: number; u: number }[]; const fatte = new Map<string, Asta[]>();
+function aste(l: string): Asta[] { let r = fatte.get(l); if (!r) { const e = document.createElementNS('http://www.w3.org/2000/svg', 'path'); r = G[l][1].split(/(?=M)/).filter(Boolean).map((d) => { e.setAttribute('d', d); const L = e.getTotalLength(), n = Math.max(8, Math.ceil(L / 0.04)); return Array.from({ length: n + 1 }, (_, i) => { const p = e.getPointAtLength(L * i / n), a = e.getPointAtLength(Math.max(0, L * i / n - 0.01)), b = e.getPointAtLength(Math.min(L, L * i / n + 0.01)), m = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: p.x, y: p.y, nx: -(b.y - a.y) / m, ny: (b.x - a.x) / m, u: i / n }; }); }); fatte.set(l, r); } return r; }
+export interface Tinta { su: string; giu: string; filo: string; bordo: string; lato: string }
+export const ROSSO: Tinta = { su: '#ffd257', giu: '#e8801a', filo: '#fff4dc', bordo: '#6b1029', lato: '#0b3f45' };
+/** scrive `t` centrato in x sulla linea di base y: `h` è quanto vale un'unità in larghezza, `alt` quanto sono slanciate le lettere, `curva` l'arco della riga */
+export function scrivi(c: CanvasRenderingContext2D, testo: string, x: number, y: number, h: number, k: Tinta = ROSSO, curva = 0.08, alt = 1.2) {
+  const t = testo.toUpperCase(), W = larga(t); let p = -W / 2; const S: Asta[] = [];
+  [...t].forEach((l) => { const a = p; aste(l).forEach((s) => S.push(s.map((q) => { const X = a + q.x, m = X / (W / 2); return { ...q, x: X, y: q.y * alt + curva * m * m }; }))); p += G[l][0] + SP; });
+  const passa = (w: number, e: number, dx: number, dy: number, st: string | CanvasGradient) => { c.fillStyle = c.strokeStyle = st; c.lineWidth = Math.max(0.001, e * 2); c.lineJoin = 'round'; for (const s of S) { c.beginPath(); const g = (q: Asta[0], v: number) => { const a = (w * (1 + 0.42 * Math.abs(2 * q.u - 1) ** 5)) * (Math.abs(q.nx) > 0.5 ? 1 : 0.84); c.lineTo(q.x + dx + q.nx * a * v, q.y + dy + q.ny * a * v); }; s.forEach((q) => g(q, 1)); [...s].reverse().forEach((q) => g(q, -1)); c.closePath(); c.fill(); if (e > 0) c.stroke(); } };
+  c.save(); c.translate(x, y); c.scale(h, h); const g = c.createLinearGradient(0, -alt, 0, curva * 0.6); g.addColorStop(0, k.su); g.addColorStop(0.5, k.su); g.addColorStop(0.53, k.giu); g.addColorStop(1, k.giu);
+  c.globalAlpha = 0.25; passa(0.145, 0.1, 0.06, 0.2, '#000'); c.globalAlpha = 1; for (let i = 7; i > 0; i--) passa(0.145, 0.085, 0, i * 0.02, k.lato); passa(0.145, 0.085, 0, 0, k.filo); passa(0.145, 0.045, 0, 0, k.bordo); passa(0.145, 0, 0, 0, g); passa(0.014, 0, 0, 0, k.bordo); c.restore();
 }

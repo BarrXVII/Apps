@@ -8,9 +8,9 @@ Gioco da tavolo di compravendita ambientato in Abruzzo, pensato per il telefono 
 - Si tirano due dadi e si gira un anello di luoghi veri, dall'Aquila alla costa e ritorno. Il doppio dà un tiro in più, una volta sola.
 - Al **Bivio** si sceglie: la costa (5 luoghi) o la Majella (3 luoghi, più corta).
 - Un luogo libero si compra, oppure va all'asta fra tutti. Chi si ferma dagli altri paga l'affitto; alle botteghe lascia qualcosa anche chi passa.
-- Con una zona intera l'affitto raddoppia e si costruisce, un cantiere per zona a turno: bancarella, trattoria, agriturismo, poi rifugio, trabocco, cantina o teatro.
+- Con una zona completa l'affitto raddoppia e si costruisce, una costruzione per zona a turno: chiosco, ristorante, B&B, poi rifugio, trabocco, cantina o teatro.
 - Le **stagioni** cambiano ogni tre mesi e danno il 50% in più a mare, valli, monti o città. Ogni anno gli affitti salgono del 20%.
-- A ogni giro si vende la lana: 90 ducati più 10 per pecora.
+- A ogni giro si vende la lana: 90 € più 10 € per pecora.
 - Scambi, ipoteche e costruzioni si fanno nel proprio turno. Chi non riesce a pagare esce.
 - Partita breve: due anni, vince il più ricco. Partita lunga: vince l'ultimo in piedi.
 
@@ -43,5 +43,6 @@ Si gioca da 2 a 4, persone o computer, sullo stesso telefono oppure online: chi 
 ## Licenze
 
 - three.js, PeerJS: MIT.
-- Caratteri Caprasimo e Alegreya Sans (da Fontsource): SIL Open Font License 1.1.
+- Caratteri Sansita Swashed (The Sansita Swashed Project Authors) e Barlow Semi Condensed (The Barlow Project Authors), presi da Fontsource e inclusi nel gioco: SIL Open Font License 1.1.
+- Le scritte "Caccia li sold" e "'Ngul a mammt", le banconote e le monete sono disegnate in codice con soggetti nostri (pecora, orso, trabocco, Gran Sasso): non riproducono denaro vero.
 - Nessun'altra immagine, suono o modello esterno.
