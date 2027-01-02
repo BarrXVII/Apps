@@ -6,6 +6,8 @@ Il messaggio da mandare PRIMA di ogni lavoro extra:
 
 "Prima di procedere mi scrivi: 1. che cosa si fa di diverso 2. quanto costa in tutto, IVA compresa 3. quanti giorni in più servono. Il lavoro parte solo dopo il mio ok scritto."
 
+Arriva il prezzo e ti va bene? Rispondi "confermo": così resta tutto scritto.
+
 Salvalo: in cantiere serve sempre.
 
 #ristrutturazione #ristrutturarecasa #preventivo #lavoriincasa #consiglicasa
